@@ -2,6 +2,9 @@
 
 > **最近更新：2026-09-11**（三条巡检 routine 上线并实跑；F3 选股、F5 期权组合 skill 实跑；结构门改为 routine 级 `disallowed_tools`；用户开通 usage credits）
 
+> **网页版手册**：https://claude.ai/code/artifact/57464ee8-bc0c-4d3e-bf4b-5fe164aec9d9
+> 适合在手机上读，内容更完整：每天自动发生什么、四个随问能力、从想法到下单、安全三层、运维日历、出问题怎么办。本文件是配置与运维的速查记录，两者内容一致，改动要同步。
+
 面向你本人。模型侧约定在 [CLAUDE.md](CLAUDE.md)，设计决策在 [docs/](docs/)，实测证据在 [tests/实测清单.md](tests/实测清单.md)。
 
 ## 配置速查（谁配在哪）
