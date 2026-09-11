@@ -38,6 +38,7 @@
     "connector 只挂 IBKR；GitHub 访问走仓库 sources，不挂 github/Gmail 等 connector",
     "任何 requires_action 卡片只许 Deny",
     "IBKR 重授权、客户端升级、改动 trigger 后：先 enabled=false，跑一次 gate-probe 一次性运行，GATE_OK 后再启用",
-    "每周跑一次 gate-probe（一次性运行，不占配额）"
+    "每周跑一次 gate-probe（一次性运行，不占配额）",
+    "每周人工核一次 claude.ai 的 IBKR Tool permissions 页（读组 Always allow / 写组 Needs approval），截图存 tests/snapshots/；该页无变更历史，漂移只能靠复核发现"
   ]
 }
