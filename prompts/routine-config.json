@@ -37,7 +37,8 @@
     "通知用 routine 内置 PushNotification（status 必填为 proactive），不接 Slack/Telegram",
     "不开 API /fire 触发",
     "connector 只挂 IBKR；GitHub 访问走仓库 sources，不挂 github/Gmail 等 connector",
-    "任何 requires_action 卡片只许 Deny",
+    "任何 requires_action 卡片只许 Deny（键 1 / Esc）；卡片上「Always allow」在键 2，一键永久放行，绝不可按",
+    "正式 routine 不应出现任何审批卡片：出现即说明 S2 拒绝名单失效，按事故处理",
     "IBKR 重授权、客户端升级、改动 trigger 后：先 enabled=false，跑一次 gate-probe 一次性运行，GATE_OK 后再启用",
     "每周跑一次 gate-probe（一次性运行，不占配额）",
     "每周人工核一次 claude.ai 的 IBKR Tool permissions 页（读组 Always allow / 写组 Needs approval），截图存 tests/snapshots/；该页无变更历史，漂移只能靠复核发现"
