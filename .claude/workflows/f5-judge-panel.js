@@ -13,7 +13,7 @@ const CONTEXT = `
 - tests/samples/f5-option-combo-TSLA-2026-09-11.md（四个候选、七条腿实时报价、自检、账户 TSLA 持仓）
 - 用 git show origin/claude/reports:reports/2026-09-11/intraday-12.md 读今日盘中报告（整体持仓、占净值比例、缓冲比例）
 
-不要调用任何 IBKR 工具，不要刷新报价；判断只基于文件里的数字。
+不要调用任何 IBKR 工具，不要刷新报价；判断只基于文件里的数字。\n必须遵守 .claude/skills/f5-option-combo/SKILL.md 第 9 步的「方法约束」九条（先 Read 该文件）。
 
 用户背景：个人账户，净值约 10.3 万美元，用户自述观点"看涨 TSLA"，目标到期 2026-10-16（DTE 35），可接受最大亏损 500 美元。账户里已有 TSLA 100 股（均价 370）、Oct16 380/400 看涨价差、Sep18 375 备兑看涨、Sep18 340 看跌。TSLA 股票占净值 35.4%。当前 IV 38.6%，52 周百分位 5.6%。
 `
