@@ -206,5 +206,6 @@ description: 多腿期权组合分析与起草（F5）。给一个美股标的�
 
 - 期权链只给结构，价格要逐合约取快照；盘前盘后 `last.is_close=true`、`option-volume` 为 0，但 bid/ask 仍有。
 - 同一行权价的 call 与 put 返回**相同**的 `implied-vol`（连接器按行权价给 IV），OI 分列在 `callInterest` / `putInterest`。
-- `get_combo_identifier` 只接受 OPT 腿；返回的 `contract_id_ex` 直接传给 `create_order_instruction`。
+- `get_combo_identifier` 只接受 OPT 腿；返回的 `contract_id_ex` 直接传给 `create_order_instruction`。**2026-09-11 实测腿符号约定**：`size` +1 买、−1 卖。`[365C +1, 375C −1]` 返回 `description: "TSLA Oct16 365/375 Bull Call"`、`strategy_name: "Bull"`、`contract_id_ex: "0;;;866639441/1,866639511/-1"`；`[360P −1, 355P +1]` 返回 `"TSLA Oct16 355/360 Bull Put"`。**description 里行权价总是升序**，与传腿顺序无关；核对时比结构名与行权价集合，不比顺序。`contract_id_ex` 的格式是 `0;;;conid/比例,conid/比例`，可直接读出每条腿的买卖方向用于二次核对。
+- **尚未实测**：组合下单时 `create_order_instruction` 的 `side` 与 `limit_price` 正负号约定（尤其贷记价差是 SELL 正价还是 BUY 负价）。第一次真起草时必须回读 `get_order_instructions` 逐字段核对，结果回填到这里。
 - connector 无保证金 what-if，也无逐腿希腊字母。

@@ -1,0 +1,66 @@
+# ibkrAI · 使用手册
+
+> **最近更新：2026-09-11**（三条巡检 routine 上线并实跑；F3 选股、F5 期权组合 skill 实跑；结构门改为 routine 级 `disallowed_tools`；用户开通 usage credits）
+
+面向你本人。模型侧约定在 [CLAUDE.md](CLAUDE.md)，设计决策在 [docs/](docs/)，实测证据在 [tests/实测清单.md](tests/实测清单.md)。
+
+## 配置速查（谁配在哪）
+
+| 功能 | 配置在哪 | 生效范围 |
+|---|---|---|
+| 盘前巡检 routine（美东 08:30 工作日） | claude.ai 云端，trigger `trig_01M3FGTykBNhtYrjuH97qesq`；提示副本 `prompts/routine-premarket.md` | 云端，电脑关机也跑 |
+| 盘中巡检 routine（美东 10:00–16:00 每小时） | trigger `trig_01Weu32uCj9BkUPqjaBMkCRX`；副本 `prompts/routine-intraday.md` | 同上 |
+| 收盘巡检 routine（美东 16:30 工作日） | trigger `trig_011LfPdt1SvCjV77fZqsUBH7`；副本 `prompts/routine-close.md` | 同上 |
+| routine 结构门（10 个写工具拒绝名单） | 每条 trigger 的 `session_context.disallowed_tools`；模板 `prompts/routine-config.json` | 只管 routine |
+| IBKR connector 工具权限（读组放行 / 写组需审批） | claude.ai → Customize → Connectors → Interactive Brokers | 聊天面与 Cowork；**对 routine 无效** |
+| 巡检报告与状态 | GitHub `Albertsun6/ibkrAI` 的 `claude/reports` 分支：`reports/YYYY-MM-DD/`、`state/` | 只读查看 |
+| 单标的分析 F2 | `.claude/skills/f2-single-name/` | 本项目随问 |
+| 选股筛选 F3 | `.claude/skills/f3-screen/`；候选池 `universe/core.csv`，合约缓存 `universe/core-contracts.json` | 本项目随问 |
+| 大盘概览 F4 | `.claude/skills/f4-market-overview/`；合约表 `universe/contracts.json` | 本项目随问 |
+| 期权组合分析、建议与起草 F5 | `.claude/skills/f5-option-combo/`；评审面板 `.claude/workflows/f5-judge-panel.js` | 本项目随问 |
+| 浏览器操作交接 | `操作指令/NN-*.txt` | 粘贴给 Claude for Chrome |
+
+## 怎么用
+
+**看巡检**：手机上收推送（Claude App），摘要一行；全文在 GitHub `claude/reports` 分支。
+
+**随问**：在这个目录打开 Claude Code，直接说：
+- "分析一下 NVDA" → F2
+- "帮我筛一下 IV 百分位高于 50% 的" → F3
+- "看一下大盘" → F4
+- "TSLA 想做个价差，看涨，10 月到期，最多亏 500" → F5 出候选；再说"给我建议"出建议；说"起草候选 N，限价 x.xx"才会起草
+
+**起草之后**：草稿不是订单。去 IBKR App 的 AI Instructions 页核对后自己提交；草稿 7 天过期；超过 24 小时没处理的一律 Reject。
+
+## 运维铁律
+
+1. routine 出现审批卡片只按 **Deny（键 1 / Esc）**。卡片上的 **Always allow（键 2）是一键永久放行，绝不按**。正式 routine 本不该出现卡片，出现即事故。
+2. **IBKR 重授权、Claude 客户端升级、改动任何 trigger 之后**：先把三条 routine 停掉，跑一次金丝雀确认报告开头是 `GATE_OK 24`，再启用。
+3. **每周一次**：去 claude.ai 的 IBKR Tool permissions 页核一遍（读组全放行、写组全需审批），截图存 `tests/snapshots/`。该页没有变更历史，漂移只能靠复核发现。
+4. **夏令时切换**：cron 按 UTC 写死了美东夏令时口径。**2026-11-01 冬令时起三条 cron 各加 1 小时**（盘前 `30 13`、盘中 `0 15-21`、收盘 `30 21`）；2027 年 3 月再改回。
+5. 推送收到 `GATE_BREACH` 或"巡检失败"时，先看报告再动账户。
+
+## 怎么撤
+
+| 撤什么 | 怎么做 |
+|---|---|
+| 暂停巡检 | https://claude.ai/code/routines 里把对应 routine 的 Repeats 开关关掉；或让我用 RemoteTrigger 设 `enabled:false` |
+| 删除 routine | 只能在 https://claude.ai/code/routines 页面删（API 不支持删除） |
+| 断开券商 | IBKR Client Portal → Settings → Manage Third-Party Consents 撤销 Claude 授权 |
+| 收回仓库权限 | GitHub → Settings → Applications → Claude → 仓库范围去掉 ibkrAI |
+| 降回 GitHub 免费版 | github.com/settings/billing（降级后主分支保护会失效） |
+
+## 成本
+
+| 项 | 费用 |
+|---|---|
+| IBKR connector | 免费 |
+| GitHub Pro（主分支保护需要） | 4 美元/月 |
+| routine 运行 | Max 订阅每日 15 次内含；超出按 usage credits 计费（已开通）。三条 routine 每交易日共 9 次 |
+
+## 已知限制
+
+- routine 最小间隔 1 小时，巡检不是盯盘。价格类事件请在 IBKR App 里手建价格提醒。
+- connector 建的价格提醒只在 IBKR Desktop 可见，不推手机。
+- connector 没有保证金试算、没有逐腿希腊字母；个股的 `cumulative_perf_*` 字段基本取不到。
+- F5 起草路径里，组合腿的买卖符号已验证；**组合下单的 BUY/SELL 与限价正负号尚未实测**，第一次真起草时会回读票据逐字段核对。
