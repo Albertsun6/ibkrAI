@@ -34,7 +34,7 @@ IV / HV / IV−HV；IV 百分位 13w/26w/52w；今日期权成交量 vs 均值
 ```
 
 ## 已知数据行为（2026-09-11 实测，样例见 tests/samples/）
-- 股票的 `cumulative_perf_*` 可能为空（TSLA 盘前全空），1 周 / 1 月 / YTD 改用 `get_price_history` 日线计算。
+- 股票的 `cumulative_perf_*` **对个股极不可靠**：TSLA 盘前全空；2026-09-11 收盘后 F3 实测 56 个个股 56/56 全空。ETF 正常。单标的分析里 1 周 / 1 月 / YTD 一律改用 `get_price_history` 日线计算（单标的只多 1 次调用，值得）。
 - 盘前或盘后期权快照：`last.is_close=true`、`option-volume` 为 0、bid/ask 仍有报价；报告用 bid/ask，注明 last 为前收。
 - 同一行权价的 Call 与 Put 返回相同 `implied-vol`，OI 分别在 `callInterest` / `putInterest`。
 - 一次完整运行的调用量：1 快照 + 1 日线 + 1 到期表 + 3 链 + 32 合约快照 = 38 次，并行发出约 1 分钟。
