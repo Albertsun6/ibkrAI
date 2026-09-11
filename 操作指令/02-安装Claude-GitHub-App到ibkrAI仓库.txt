@@ -1,0 +1,17 @@
+你是在我的 Chrome 里替我操作的助手。请完成下面的任务,按步骤来;每步做完一句话确认,
+遇到页面和描述对不上、或要输入密码/密钥时就【停下问我】,不要乱猜、不要重试有副作用的操作。
+
+【任务】把 Claude 的 GitHub App 安装到我的私有仓库 Albertsun6/ibkrAI(只授权这一个仓库),这样 Claude Code 的云端 routine 才能 clone 和推送这个仓库。
+
+【前置】需要已登录 GitHub 账号 Albertsun6,以及已登录 claude.ai。如未登录请先让我登录后再继续。
+
+【步骤】
+1. 打开 https://github.com/apps/claude 。
+2. 点 "Install"(若已安装则显示 "Configure",点它)。
+3. 选择账户 "Albertsun6"(个人账户,不是组织)。
+4. 在仓库范围里选 "Only select repositories",在下拉里勾选 "ibkrAI";不要选 "All repositories"。
+5. 点 "Install"(或 "Save")。若 GitHub 要求确认密码或 2FA,停下让我本人操作。
+6. 安装完成后打开 https://claude.ai/code ,看仓库选择器里能否找到 Albertsun6/ibkrAI;能找到就点进去但不要开始任何任务。
+
+【完成判据】GitHub 的 App 设置页显示 Claude 已安装且仓库范围只有 ibkrAI,并且 claude.ai/code 的仓库列表里出现 Albertsun6/ibkrAI = 成功;任何一处没有 = 失败。
+【做完请回报我】成功/失败;GitHub 上显示的仓库范围;claude.ai/code 是否列出 ibkrAI;若失败把报错原文整段复制回来。

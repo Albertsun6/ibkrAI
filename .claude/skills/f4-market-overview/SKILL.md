@@ -30,3 +30,11 @@ VIX9D / VIX / VIX3M / VIX6M 数值；期限结构描述
 数据缺失项；DELAYED 的标的
 ```
 调用量：≤ 20 次快照。
+
+## 已知数据行为（2026-09-11 实测，样例见 tests/samples/）
+- VIX 系列指数在本账户为 DELAYED / FROZEN_DELAYED：只报数值并标注状态；盘前 VIX9D/3M/6M 只有前收，`change` 为空。
+- 盘前或盘后 `last.is_close=true` 的标的没有 `change`，写"前收"，不要写 0。
+- `last.ts` 是 epoch 秒，换算成美东时间写入报告；若落在隔夜时段要注明。
+- 52 周位置 =（现价 − 52 周低）÷（52 周高 − 52 周低），用 `misc-statistics` 的 high_52w/low_52w。
+- 20 次快照一次并行发出即可，无需串行。
+

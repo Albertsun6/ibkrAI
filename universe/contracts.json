@@ -1,0 +1,30 @@
+{
+  "_note": "IBKR 合约 ID（search_contracts 2026-09-11 查得），快照时直接用，不要重查。指数类 security_type=IND、exchange=CBOE。",
+  "index_etf": {
+    "SPY": {"contract_id": 756733, "exchange": "ARCA", "name": "SPDR S&P 500"},
+    "QQQ": {"contract_id": 320227571, "exchange": "NASDAQ", "name": "Invesco QQQ"},
+    "IWM": {"contract_id": 9579970, "exchange": "ARCA", "name": "iShares Russell 2000"},
+    "DIA": {"contract_id": 73128548, "exchange": "ARCA", "name": "SPDR Dow Jones"},
+    "TLT": {"contract_id": 15547841, "exchange": "NASDAQ", "name": "iShares 20+ Year Treasury"}
+  },
+  "volatility_index": {
+    "VIX1D": {"contract_id": 627990891, "exchange": "CBOE", "security_type": "IND"},
+    "VIX9D": {"contract_id": 322592334, "exchange": "CBOE", "security_type": "IND"},
+    "VIX":   {"contract_id": 13455763,  "exchange": "CBOE", "security_type": "IND"},
+    "VIX3M": {"contract_id": 47511905,  "exchange": "CBOE", "security_type": "IND"},
+    "VIX6M": {"contract_id": 322592386, "exchange": "CBOE", "security_type": "IND"}
+  },
+  "sector_etf": {
+    "XLK":  {"contract_id": 4215230,   "sector": "科技"},
+    "XLF":  {"contract_id": 4215220,   "sector": "金融"},
+    "XLE":  {"contract_id": 4215217,   "sector": "能源"},
+    "XLV":  {"contract_id": 4215205,   "sector": "医疗"},
+    "XLY":  {"contract_id": 4215215,   "sector": "可选消费"},
+    "XLP":  {"contract_id": 4215210,   "sector": "必需消费"},
+    "XLI":  {"contract_id": 4215227,   "sector": "工业"},
+    "XLU":  {"contract_id": 4215235,   "sector": "公用事业"},
+    "XLB":  {"contract_id": 4215200,   "sector": "材料"},
+    "XLRE": {"contract_id": 209048377, "sector": "房地产"},
+    "XLC":  {"contract_id": 322317077, "sector": "通信"}
+  }
+}

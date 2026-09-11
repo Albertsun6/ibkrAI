@@ -1,0 +1,31 @@
+你是在我的 Chrome 里替我操作的助手。请完成下面的任务,按步骤来;每步做完一句话确认,
+遇到页面和描述对不上、或要输入密码/密钥时就【停下问我】,不要乱猜、不要重试有副作用的操作。
+
+【任务】把 claude.ai 上 Interactive Brokers (IBKR) connector 的所有"写"类工具改成"需要审批"(Needs approval),读类工具保持"始终允许"。目的:云端 routine 没有审批界面,这样 routine 就结构性地只能读、不能起草订单或改提醒;而我本人在聊天里用时仍可逐次批准。
+
+【前置】需要已登录 claude.ai(我的账号)。如未登录请先让我登录后再继续。
+
+【步骤】
+1. 打开 https://claude.ai/customize/connectors 。
+2. 在已连接的 connector 列表里找到 "Interactive Brokers" 或 "IBKR",点它右侧的设置/齿轮(或"Configure"、"Manage")进入工具权限页。
+3. 在工具列表里,把下面【内容A】里列出的每一个工具的权限选成 "Needs approval"(可能显示为"需要审批"/"Requires approval");不要选 "Blocked"。
+4. 其余未列出的工具(get_*、search_*、whats_new 等读类)保持 "Always allow";如果它们当前是 "Needs approval",改成 "Always allow"。
+5. 保存(若有 Save 按钮)。刷新页面再打开一次,逐条核对【内容A】里的工具都显示 "Needs approval"。
+6. 顺手记录:这个页面上是否存在"Blocked"选项,以及是否有"按类别(读/写)一键设置"的开关。
+
+【内容A】(需改为 Needs approval 的工具名,原样对照)
+<<<
+create_order_instruction
+delete_order_instruction
+create_alert
+update_alert
+delete_alert
+set_alert_status
+create_watchlist
+edit_watchlist
+delete_watchlist
+provide_customer_feedback
+>>>
+
+【完成判据】刷新后【内容A】10 个工具全部显示 Needs approval,且读类工具显示 Always allow = 成功;找不到工具权限页,或某个工具名不存在 = 失败(把页面上实际的工具名列表整段复制给我)。
+【做完请回报我】成功/失败;页面上实际的工具名清单(尤其是与【内容A】不一致的);是否有 Blocked 选项;是否有按类别设置的开关。
