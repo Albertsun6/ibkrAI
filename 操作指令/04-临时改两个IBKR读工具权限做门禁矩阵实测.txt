@@ -1,0 +1,16 @@
+你是在我的 Chrome 里替我操作的助手。请完成下面的任务,按步骤来;每步做完一句话确认,
+遇到页面和描述对不上、或要输入密码/密钥时就【停下问我】,不要乱猜、不要重试有副作用的操作。
+
+【任务】临时把 claude.ai 上 Interactive Brokers (IBKR) connector 的两个"只读"工具改成不同的权限档,用来做一次无风险的门禁矩阵实测(实测完我会再让你改回来)。目的:确认云端 routine 到底认不认 claude.ai 上的工具权限设置。
+
+【前置】需要已登录 claude.ai(我的账号)。如未登录请先让我登录后再继续。
+
+【步骤】
+1. 打开 https://claude.ai/customize/connectors ,进入 "Interactive Brokers" 的 Tool permissions 页(上次你已经找到过)。
+2. 在 "Read-only tools" 分组里找到工具 whats_new(显示名可能是 "Whats New" 或 "What's New"),把它单独改成 "Needs approval"。注意只改这一个,分组整体仍保持 Always allow(分组下拉可能会变成 Custom,这是正常的)。
+3. 在同一分组里找到工具 get_pa_allocation(显示名可能是 "Get Pa Allocation" 或 "Get PA Allocation"),把它单独改成 "Blocked"。
+4. "Write/delete tools" 分组保持 Needs approval 不动。
+5. 刷新页面,逐条核对:whats_new = Needs approval;get_pa_allocation = Blocked;其余读工具 = Always allow;写组 = Needs approval。
+
+【完成判据】刷新后上述四条全部成立 = 成功;找不到这两个工具名或改不了单个工具 = 失败(把页面上实际的名字和可选项整段复制给我)。
+【做完请回报我】成功/失败;这两个工具在页面上的显示名;分组下拉最终显示的是什么(Custom / Always allow 等)。
