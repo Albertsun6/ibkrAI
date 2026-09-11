@@ -1,0 +1,78 @@
+{
+  "as_of": "2026-09-11T20:40:17Z",
+  "data_time_et": "2026-09-11 16:40 EDT",
+  "source": "get_account_positions + get_account_summary (close routine)",
+  "account_summary": {
+    "net_liquidation": 103555.39,
+    "equity_with_loan_value": 103530.39,
+    "buying_power": 592348.73,
+    "gross_position_value": 93942.29,
+    "total_cash_value": 12115.25,
+    "available_funds": 88852.31,
+    "initial_margin": 14678.08,
+    "maintenance_margin": 13198.71,
+    "excess_liquidity": 90356.68,
+    "dividends": 0.26,
+    "leverage": "0.91",
+    "buffer_ratio_excess_liq_over_navi": 0.8725
+  },
+  "positions": [
+    {
+      "raw": {"contract_id":901984658,"contract_description":"GPRO Sep18'26 1 PUT @AMEX","position":10,"market_price":0.0062864,"market_value":6.2864,"currency":"USD","average_price":0.0429028,"unrealized_pnl":-36.6164,"daily_pnl":1.2864,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"GPRO","expiry":"2026-09-18","dte":7,"strike":1,"right":"PUT","direction":"long","contracts":10,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":1.375,"moneyness":"OTM","distance_pct":27.27}
+    },
+    {
+      "raw": {"contract_id":43645865,"contract_description":"IBKR","position":3.5733,"market_price":91.37000275,"market_value":326.49243083,"currency":"USD","average_price":91.41656172,"unrealized_pnl":-0.16636917,"daily_pnl":6.96794483,"asset_class":"STK"}
+    },
+    {
+      "raw": {"contract_id":9939,"contract_description":"MU","position":0,"market_price":974.34869385,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":-0.00000455,"daily_pnl":145.6414,"asset_class":"STK"},
+      "note": "position closed today (position=0); daily_pnl reflects today's realized close"
+    },
+    {
+      "raw": {"contract_id":661513,"contract_description":"NOK","position":1101.909,"market_price":11.15999985,"market_value":12297.30427471,"currency":"USD","average_price":10.38489814,"unrealized_pnl":854.09154641,"daily_pnl":810.46649471,"asset_class":"STK"}
+    },
+    {
+      "raw": {"contract_id":914678292,"contract_description":"NOK Sep18'26 10.5 PUT @AMEX","position":0,"market_price":0.10720555,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":0,"daily_pnl":67.1335,"asset_class":"OPT"},
+      "note": "position closed today (position=0)"
+    },
+    {
+      "raw": {"contract_id":909112598,"contract_description":"SPCX Sep25'26 140 PUT @AMEX","position":-1,"market_price":1.84000005,"market_value":-184.000005,"currency":"USD","average_price":2.539582,"unrealized_pnl":69.958195,"daily_pnl":69.958195,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"SPCX","expiry":"2026-09-25","dte":14,"strike":140,"right":"PUT","direction":"short","contracts":1,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":150.88,"moneyness":"OTM","distance_pct":7.21}
+    },
+    {
+      "raw": {"contract_id":76792991,"contract_description":"TSLA","position":100,"market_price":365.2029114,"market_value":36520.29114,"currency":"USD","average_price":370,"unrealized_pnl":-479.70886,"daily_pnl":164.29114,"asset_class":"STK"}
+    },
+    {
+      "raw": {"contract_id":866639541,"contract_description":"TSLA Oct16'26 380 CALL @AMEX","position":1,"market_price":12.3000002,"market_value":1230.00002,"currency":"USD","average_price":15.280333,"unrealized_pnl":-298.03328,"daily_pnl":-17.49998,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"TSLA","expiry":"2026-10-16","dte":35,"strike":380,"right":"CALL","direction":"long","contracts":1,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":365.2029114,"moneyness":"OTM","distance_pct":4.05}
+    },
+    {
+      "raw": {"contract_id":866639701,"contract_description":"TSLA Oct16'26 400 CALL @AMEX","position":-1,"market_price":6.75,"market_value":-675,"currency":"USD","average_price":9.059447,"unrealized_pnl":230.9447,"daily_pnl":25,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"TSLA","expiry":"2026-10-16","dte":35,"strike":400,"right":"CALL","direction":"short","contracts":1,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":365.2029114,"moneyness":"OTM","distance_pct":9.53}
+    },
+    {
+      "raw": {"contract_id":914711492,"contract_description":"TSLA Sep11'26 362.5 PUT @AMEX","position":0,"market_price":0.00346405,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":-0.0000332,"daily_pnl":17.9155,"asset_class":"OPT"},
+      "note": "position closed today (position=0); same contract_id referenced by existing order-instruction draft id 124 (see AI Instructions section)"
+    },
+    {
+      "raw": {"contract_id":907141266,"contract_description":"TSLA Sep11'26 375 CALL @AMEX","position":0,"market_price":0.0049479,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":-0.000023,"daily_pnl":34.4223,"asset_class":"OPT"},
+      "note": "position closed today (position=0)"
+    },
+    {
+      "raw": {"contract_id":919542030,"contract_description":"TSLA Sep16'26 365 PUT @AMEX","position":0,"market_price":5.75,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":0,"daily_pnl":202.8067,"asset_class":"OPT"},
+      "note": "position closed (position=0)"
+    },
+    {
+      "raw": {"contract_id":760015926,"contract_description":"TSLA Sep18'26 340 PUT @AMEX","position":1,"market_price":0.9,"market_value":90,"currency":"USD","average_price":1.000333,"unrealized_pnl":-10.0333,"daily_pnl":-10.0333,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"TSLA","expiry":"2026-09-18","dte":7,"strike":340,"right":"PUT","direction":"long","contracts":1,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":365.2029114,"moneyness":"OTM","distance_pct":6.90}
+    },
+    {
+      "raw": {"contract_id":846709613,"contract_description":"TSLA Sep18'26 375 CALL @AMEX","position":-1,"market_price":4,"market_value":-400,"currency":"USD","average_price":4.789535,"unrealized_pnl":78.9535,"daily_pnl":78.9535,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"TSLA","expiry":"2026-09-18","dte":7,"strike":375,"right":"CALL","direction":"short","contracts":1,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":365.2029114,"moneyness":"OTM","distance_pct":2.68}
+    },
+    {
+      "raw": {"contract_id":375855577,"contract_description":"VWRA @LSEETF","position":218,"market_price":193.66000365,"market_value":42217.8807957,"currency":"USD","average_price":194.55794128,"unrealized_pnl":-195.7504043,"daily_pnl":335.72186015,"asset_class":"STK"}
+    }
+  ],
+  "daily_pnl_sum_all_rows": 1933.03165469
+}
