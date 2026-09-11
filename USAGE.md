@@ -64,3 +64,4 @@
 - connector 建的价格提醒只在 IBKR Desktop 可见，不推手机。
 - connector 没有保证金试算、没有逐腿希腊字母；个股的 `cumulative_perf_*` 字段基本取不到。
 - F5 起草路径里，组合腿的买卖符号已验证；**组合下单的 BUY/SELL 与限价正负号尚未实测**，第一次真起草时会回读票据逐字段核对。
+- `get_account_orders` 只返回存续挂单，已成交的委托要看 `get_account_trades`。
