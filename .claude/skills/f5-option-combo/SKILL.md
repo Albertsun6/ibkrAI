@@ -165,6 +165,18 @@ description: 多腿期权组合分析与起草（F5）。给一个美股标的�
 
 候选表阶段不写"建议选哪个"。用户要建议时走第 9 步。
 
+### 8. 起草（只在用户明确选定后）
+
+通常先经第 9 步给出建议、用户选定候选与限价后才进入本步。
+
+1. 用户说出选哪个候选、几张、限价多少。**限价必须由用户说出具体数字**，不能用"就按你给的中值"。
+2. `get_combo_identifier(legs)`：每条腿 `contract_id_ex` 取自 `get_option_data` 的 `call_contract_id_ex` / `put_contract_id_ex`，**原样传**；`size` 正数为买、负数为卖，比例照结构（蝶式中间腿是 ∓2）。
+3. **核对返回**：把返回的 `description` 与 `strategy_name` 原样念给用户，确认与他选的结构一致。不一致就停下，不要起草。
+4. `create_order_instruction`：`contract_id_ex` 用组合返回的那个，`order_type: "LIMIT"`，`limit_price` 用户给的数字，`quantity` 张数，`side` 与 `time_in_force` 向用户确认后填。
+   - 组合的 BUY / SELL 与限价符号约定不可臆断。把即将提交的完整参数原样列给用户看，确认后再调。
+5. **回读票据**：起草后立即 `get_order_instructions`，把新建那条的 `symbol`、`side`、`quantity`、`order_type`、`limit_price`、`tif`、`expiration` 原样列出，与用户的意图逐字段对照。**不一致就当场说明，并提示用户在 IBKR 里 Reject。**
+6. 提醒三句：草稿不是订单，要在 IBKR 的 AI Instructions 页人工提交；草稿 7 天后过期；超过 24 小时没处理的草稿按仓库规矩一律 Reject。
+
 ### 9. 建议（只在用户明确要求时；routine 永远不做这一步）
 
 先说清两件事，再给判断：
@@ -202,16 +214,6 @@ description: 多腿期权组合分析与起草（F5）。给一个美股标的�
 9. 评审面板是同一模型族，结论必须再过跨模型复核（codex GPT 族 + cursor-agent grok 族）才算定稿，判定矩阵与复核原文存 `docs/reviews/`。
 
 判断要敢下、理由要可核，但最终选择与提交由用户在 IBKR 完成。**金额或影响较大的决策，用户可要求跑评审面板**：`.claude/workflows/f5-judge-panel.js`（风险 / 期望 / 组合契合三视角各自排序，两个红队分别攻击首选与「要不要加仓」的前提，再综合），把候选样例文件路径与账户背景填进脚本的 CONTEXT 后用 Workflow 工具运行。**如果集中度或现有持仓叠加已经让"加仓"本身不合适，建议就要直说"不加"，而不是硬从四个里挑一个。**
-
-### 8. 起草（只在用户明确选定后）
-
-1. 用户说出选哪个候选、几张、限价多少。**限价必须由用户说出具体数字**，不能用"就按你给的中值"。
-2. `get_combo_identifier(legs)`：每条腿 `contract_id_ex` 取自 `get_option_data` 的 `call_contract_id_ex` / `put_contract_id_ex`，**原样传**；`size` 正数为买、负数为卖，比例照结构（蝶式中间腿是 ∓2）。
-3. **核对返回**：把返回的 `description` 与 `strategy_name` 原样念给用户，确认与他选的结构一致。不一致就停下，不要起草。
-4. `create_order_instruction`：`contract_id_ex` 用组合返回的那个，`order_type: "LIMIT"`，`limit_price` 用户给的数字，`quantity` 张数，`side` 与 `time_in_force` 向用户确认后填。
-   - 组合的 BUY / SELL 与限价符号约定不可臆断。把即将提交的完整参数原样列给用户看，确认后再调。
-5. **回读票据**：起草后立即 `get_order_instructions`，把新建那条的 `symbol`、`side`、`quantity`、`order_type`、`limit_price`、`tif`、`expiration` 原样列出，与用户的意图逐字段对照。**不一致就当场说明，并提示用户在 IBKR 里 Reject。**
-6. 提醒三句：草稿不是订单，要在 IBKR 的 AI Instructions 页人工提交；草稿 7 天后过期；超过 24 小时没处理的草稿按仓库规矩一律 Reject。
 
 ## 已知数据行为
 
