@@ -34,6 +34,7 @@
     "close": "30 21 * * 1-5"
   },
   "rules": [
+    "通知用 routine 内置 PushNotification（status 必填为 proactive），不接 Slack/Telegram",
     "不开 API /fire 触发",
     "connector 只挂 IBKR；GitHub 访问走仓库 sources，不挂 github/Gmail 等 connector",
     "任何 requires_action 卡片只许 Deny",
