@@ -1,0 +1,16 @@
+你是在我的 Chrome 里替我操作的助手。请完成下面的任务,按步骤来;每步做完一句话确认,
+遇到页面和描述对不上、或要输入密码/密钥/付款信息时就【停下问我】,不要乱猜、不要重试有副作用的操作。
+
+【任务】把我的 GitHub 个人账号 Albertsun6 从 Free 升级到 GitHub Pro(按月付),目的是给私有仓库 Albertsun6/ibkrAI 的 main 分支开启分支保护。付款步骤由我本人完成,你只负责导航到付款前一步。
+
+【前置】需要已登录 GitHub 账号 Albertsun6。如未登录请先让我登录后再继续。
+
+【步骤】
+1. 打开 https://github.com/settings/billing/plans 。
+2. 找到 "Pro" 方案,点 "Upgrade"(或 "Upgrade to Pro")。
+3. 若出现按月/按年选择,选按月(Monthly)。
+4. 进入付款页后【停下】,把页面显示的方案名和价格告诉我,由我本人填写付款信息并确认;不要替我输入任何卡号或密码。
+5. 我确认付款完成后,打开 https://github.com/settings/billing/summary ,核对当前方案显示为 "GitHub Pro"。
+
+【完成判据】billing summary 页显示当前方案为 GitHub Pro = 成功;仍显示 Free 或付款报错 = 失败。
+【做完请回报我】成功/失败;billing summary 显示的方案名;若失败把报错原文整段复制回来。
