@@ -29,3 +29,9 @@
 premarket / intraday-10 … / close 链接
 ## 异常
 ```
+
+## 推送（每次运行结束，最后一步）
+用 `PushNotification` 发一条摘要，参数 `{message: "...", status: "proactive"}`（`status` 必填，缺省会报 InputValidationError）。
+格式：`收盘巡检 <YYYY-MM-DD>：GATE_OK | 净值 <x> | 缓冲 <y>% | 7日内到期 <n> | 新增草稿 <n>`。
+巡检失败时改发：`收盘巡检 <YYYY-MM-DD>：巡检失败 · 缺 <项>`。
+推送只给数值与状态，不写建议、不写代码、不贴长文；报告全文在仓库。
