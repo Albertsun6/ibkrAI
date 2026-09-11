@@ -1,5 +1,12 @@
 {
   "_note": "正式 routine 的 RemoteTrigger create 模板（2026-09-11 v2.2）。三条 routine 共用；prompt 内容取 prompts/routine-*.md 全文。cron 为 UTC，需按美东夏令时/冬令时各改一次。",
+  "_live_triggers": {
+    "premarket": "trig_01M3FGTykBNhtYrjuH97qesq",
+    "intraday": "trig_01Weu32uCj9BkUPqjaBMkCRX",
+    "close": "trig_011LfPdt1SvCjV77fZqsUBH7",
+    "created": "2026-09-11",
+    "note": "提示全文存在 claude.ai routine 配置里，不由仓库读取；本目录的 md 是可版本化的副本，改提示要两边同步"
+  },
   "mcp_connections": [
     {"connector_uuid": "4fad5237-1d43-4adb-9644-2b5b0a2e89f4", "name": "Interactive-Brokers-IBKR", "url": "https://api.ibkr.com/v1/api/mcp"}
   ],
