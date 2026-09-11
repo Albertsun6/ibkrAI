@@ -1,0 +1,34 @@
+---
+name: f2-single-name
+description: 单标的分析与期权链分析（F2）。给一个美股 ticker，用 IBKR connector 输出价格与趋势、波动率（IV/HV/IV 百分位）、期权链切片（含 bid/ask/IV/OI）、主题与关联公司。可给观察与情景，不写买卖指令。触发："分析一下 XXX" / "看看 XXX 的期权链" / "/f2-single-name XXX"。
+---
+
+# F2 单标的分析
+
+不写"应买 / 应卖"；情景只用条件句描述。持仓相关数值从 `get_account_positions` 读，不臆测。
+
+## 步骤
+1. `search_contracts(query=ticker)`，选 symbol 精确匹配、sections 含 OPT 的美国主上市行，取 `underlying_contract_id`。
+2. `get_price_snapshot`，字段 `["last","bid_ask","change","top_status","volume","avg_90d_usd_volume","misc_statistics","implied_vol_underlying","implied_volatility_percentile","historical_vol","cumulative_perf_1w","cumulative_perf_1m","cumulative_perf_ytd","cumulative_perf_1y","dividend_yield","underlying_today_option_volume","underlying_avg_option_volume"]`。
+3. `get_price_history`(security_type=STK, step=ONE_DAY, period=SIX_MONTHS, outside_rth=false)：算 20/50/120 日均线位置、6 个月高低、近 5 日涨跌。
+4. `get_option_parameters(underlying_contract_id)`：取最近 1 个周度 + 最近 2 个 regular 月度到期（优先无 trading_class 的行）。
+5. 每个到期 `get_option_data(expiration_id, min_strike, max_strike)`，范围 = 现价 ×(1±8%)，取现价上下各 5 档。
+6. 对切片里每张 call 与 put 调 `get_price_snapshot`（字段 `["bid_ask","last","implied_vol","option_open_interest","option_volume"]`），总数 ≤ 40 次；超出则缩到上下各 3 档。
+7. `get_company_themes` 与 `get_company_connections` 各一次。
+8. 若账户持有该标的或其期权，附「本账户持仓」段（数量、均价、盈亏、期权 DTE 与价内外）。
+
+## 输出模板
+```
+# 单标的 · TICKER · YYYY-MM-DD HH:MM ET
+数据时间 | 行情状态 | 失败调用
+## 价格与趋势
+现价 / 当日% / 1周 / 1月 / YTD / 1年；52 周高低与位置%；6 个月高低；20/50/120 日均线相对位置；90 日日均成交额
+## 波动率
+IV / HV / IV−HV；IV 百分位 13w/26w/52w；今日期权成交量 vs 均值
+## 期权链切片
+每个到期一张表：| 行权 | Call bid/ask | Call IV | Call OI | Put bid/ask | Put IV | Put OI |
+## 主题与关联
+## 本账户持仓（若有）
+## 情景（条件句，不含指令）
+## 说明
+```
