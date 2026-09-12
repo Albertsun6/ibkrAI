@@ -217,6 +217,8 @@ description: 多腿期权组合分析与起草（F5）。给一个美股标的�
 
 ## 已知数据行为
 
+- **美股期权为实时权限（2026-09-12 实测）**：逐腿快照 `top_status` 返回 `FROZEN` 而非 `FROZEN_DELAYED`。取腿报价时把 `top_status` 一并请求并写进输出，不要再默认「可能是延迟」。
+- **`option_midpoint_iv` 与 `implied_vol` 是两个字段**，同时返回且数值略有差异（实测 TSLA Sep18 375C：implied_vol 38.14%、option_midpoint_iv 38.26%）。前者是该合约 IV，后者按中值价反推。报 IV 时注明用的是哪一个，不要混用。
 - 期权链只给结构，价格要逐合约取快照；盘前盘后 `last.is_close=true`、`option-volume` 为 0，但 bid/ask 仍有。
 - 同一行权价的 call 与 put 返回**相同**的 `implied-vol`（连接器按行权价给 IV），OI 分列在 `callInterest` / `putInterest`。
 - `get_combo_identifier` 只接受 OPT 腿；返回的 `contract_id_ex` 直接传给 `create_order_instruction`。**2026-09-11 实测腿符号约定**：`size` +1 买、−1 卖。`[365C +1, 375C −1]` 返回 `description: "TSLA Oct16 365/375 Bull Call"`、`strategy_name: "Bull"`、`contract_id_ex: "0;;;866639441/1,866639511/-1"`；`[360P −1, 355P +1]` 返回 `"TSLA Oct16 355/360 Bull Put"`。**description 里行权价总是升序**，与传腿顺序无关；核对时比结构名与行权价集合，不比顺序。`contract_id_ex` 的格式是 `0;;;conid/比例,conid/比例`，可直接读出每条腿的买卖方向用于二次核对。

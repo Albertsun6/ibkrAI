@@ -66,5 +66,6 @@
 - routine 最小间隔 1 小时，巡检不是盯盘。价格类事件请在 IBKR App 里手建价格提醒。
 - connector 建的价格提醒只在 IBKR Desktop 可见，不推手机。
 - connector 没有保证金试算、没有逐腿希腊字母；个股的 `cumulative_perf_*` 字段基本取不到。
+- **行情权限（2026-09-12 实测）**：美股股票、美股期权、VIX 全系列指数均为实时；**非美股上市标的仍是延迟**，VWRA 返回 `FROZEN_DELAYED` 且无买卖盘，而它占净值约四成。
 - F5 起草路径里，组合腿的买卖符号已验证；**组合下单的 BUY/SELL 与限价正负号尚未实测**，第一次真起草时会回读票据逐字段核对。
 - `get_account_orders` 只返回存续挂单，已成交的委托要看 `get_account_trades`。
