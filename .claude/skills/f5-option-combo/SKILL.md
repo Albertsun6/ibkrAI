@@ -44,7 +44,7 @@ description: 多腿期权组合分析与起草（F5）。给一个美股标的�
 ### 3. 取链与腿报价
 1. `get_option_data(expiration_id, min_strike, max_strike)`，范围 = 现价 ×(1 ± 10%)。
 2. 只在 5 美元网格上取腿（链里有 2.5 的中间档时跳过），候选结构围绕现价上下各 3 到 4 档。
-3. 对**实际要用到的每一条腿**调 `get_price_snapshot`，字段 `["bid_ask","last","implied_vol","option_open_interest","option_volume"]`。
+3. 对**实际要用到的每一条腿**调 `get_price_snapshot`，字段 `["bid_ask","last","top_status","implied_vol","option_midpoint_iv","option_open_interest","option_volume"]`。
 4. **调用量上限 30 次快照**。超了就缩窄行权价范围或减少候选数量，并在输出里写明缩减了什么。
 
 ### 4. 生成候选

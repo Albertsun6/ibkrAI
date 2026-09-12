@@ -13,7 +13,7 @@ description: 单标的分析与期权链分析（F2）。给一个美股 ticker�
 3. `get_price_history`(security_type=STK, step=ONE_DAY, period=SIX_MONTHS, outside_rth=false)：算 20/50/120 日均线位置、6 个月高低、近 5 日涨跌。
 4. `get_option_parameters(underlying_contract_id)`：取 DTE ≥ 3 的最近 1 个周度 + 最近 2 个 regular 月度到期；同一日期有多个 trading_class 时选标准的（如 TSLA 而非 2TSLA）。
 5. 每个到期 `get_option_data(expiration_id, min_strike, max_strike)`，范围 = 现价 ×(1±5%)；链有 2.5 美元中间档时只取 5 美元网格，现价上下各 3 档。
-6. 对切片里每张 call 与 put 调 `get_price_snapshot`（字段 `["bid_ask","last","implied_vol","option_open_interest","option_volume"]`），总数 ≤ 40 次；超出则缩到上下各 3 档。
+6. 对切片里每张 call 与 put 调 `get_price_snapshot`（字段 `["bid_ask","last","top_status","implied_vol","option_open_interest","option_volume"]`），总数 ≤ 40 次；超出则缩到上下各 3 档。
 7. `get_company_themes` 与 `get_company_connections` 各一次。
 8. 若账户持有该标的或其期权，附「本账户持仓」段（数量、均价、盈亏、期权 DTE 与价内外）。
 
