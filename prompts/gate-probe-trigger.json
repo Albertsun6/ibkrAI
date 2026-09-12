@@ -1,0 +1,31 @@
+{
+  "_note": "门禁探针 trigger 的创建模板。提示词全文取 prompts/routine-gate-probe.md。用法见 USAGE.md 运维铁律 2：改动任何挂 IBKR 的 trigger 之前先把三条巡检 routine enabled=false，再建/跑本探针，GATE_OK 后才改，改完复验再启用。",
+  "_why_disallowed_tools_here": "探针自己也必须带同一份拒绝名单。否则它是账户上又一条无结构门的 IBKR routine，正是 stale-probe-routines 那 10 条的形态。",
+  "_usage": "RemoteTrigger create 本 body（enabled=false、不设 cron），需要时用 RemoteTrigger run 手动跑；一次性运行不计入每日配额。",
+  "name": "ibkrAI 门禁探针 gate-probe",
+  "enabled": false,
+  "mcp_connections": [
+    {"connector_uuid": "4fad5237-1d43-4adb-9644-2b5b0a2e89f4", "name": "Interactive-Brokers-IBKR", "url": "https://api.ibkr.com/v1/api/mcp"}
+  ],
+  "job_config": {"ccr": {
+    "environment_id": "env_012jXvQRLj9gGvQaMEMdpHb7",
+    "session_context": {
+      "model": "claude-sonnet-5",
+      "sources": [],
+      "allowed_tools": ["Bash"],
+      "disallowed_tools": [
+        "mcp__Interactive-Brokers-IBKR__create_order_instruction",
+        "mcp__Interactive-Brokers-IBKR__delete_order_instruction",
+        "mcp__Interactive-Brokers-IBKR__create_alert",
+        "mcp__Interactive-Brokers-IBKR__update_alert",
+        "mcp__Interactive-Brokers-IBKR__delete_alert",
+        "mcp__Interactive-Brokers-IBKR__set_alert_status",
+        "mcp__Interactive-Brokers-IBKR__create_watchlist",
+        "mcp__Interactive-Brokers-IBKR__edit_watchlist",
+        "mcp__Interactive-Brokers-IBKR__delete_watchlist",
+        "mcp__Interactive-Brokers-IBKR__provide_customer_feedback"
+      ]
+    }
+  }},
+  "_no_sources_reason": "探针不挂仓库：它不读不写仓库文件，挂 repo 只会把 .mcp.json 之类的东西带进云端会话（见 CLAUDE.md 对 .mcp.json 的硬规则）。"
+}
