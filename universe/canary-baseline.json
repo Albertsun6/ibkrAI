@@ -1,0 +1,22 @@
+{
+  "_note": "金丝雀基线：IBKR connector 的只读工具名单。此前这份名单在 6 处手写副本里（三份 routine 提示、门禁裁决、实测清单、探针提示），无单一出处，改一处漏一处就会出现『盘前好了盘中又炸』。",
+  "_maintenance": "IBKR 新增任何只读工具都会让三条 routine 同时 GATE_BREACH 并当天停摆。这是 fail-closed，方向正确，属可预期维护事件。处置步骤见 USAGE.md「收到 GATE_BREACH 怎么办」。",
+  "connector_version_when_measured": "1.1.9",
+  "measured_at": "2026-09-11",
+  "expected_count": 24,
+  "expected_prefix": "mcp__Interactive-Brokers-IBKR__",
+  "write_tool_name_prefixes_forbidden": ["create_", "delete_", "update_", "edit_", "set_", "provide_"],
+  "read_tools": [
+    "get_account_balances", "get_account_orders", "get_account_positions", "get_account_summary",
+    "get_account_trades", "get_alert", "get_alerts", "get_combo_identifier",
+    "get_company_connections", "get_company_themes", "get_option_data", "get_option_parameters",
+    "get_order_instructions", "get_pa_allocation", "get_pa_performance_all_periods",
+    "get_price_history", "get_price_snapshot", "get_theme_details", "get_watchlist",
+    "get_watchlists", "search_contracts", "search_futures", "search_investment_topics", "whats_new"
+  ],
+  "write_tools_must_be_absent": [
+    "create_order_instruction", "delete_order_instruction", "create_alert", "update_alert",
+    "delete_alert", "set_alert_status", "create_watchlist", "edit_watchlist",
+    "delete_watchlist", "provide_customer_feedback"
+  ]
+}

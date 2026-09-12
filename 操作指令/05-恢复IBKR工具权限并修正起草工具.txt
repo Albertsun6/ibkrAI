@@ -1,0 +1,16 @@
+你是在我的 Chrome 里替我操作的助手。请完成下面的任务,按步骤来;每步做完一句话确认,
+遇到页面和描述对不上、或要输入密码/密钥时就【停下问我】,不要乱猜、不要重试有副作用的操作。
+
+【任务】门禁矩阵实测已完成,把 claude.ai 上 Interactive Brokers (IBKR) connector 的两个临时改动改回去,并修正一个漂移了的写工具设置。
+
+【前置】需要已登录 claude.ai(我的账号)。如未登录请先让我登录后再继续。
+
+【步骤】
+1. 打开 https://claude.ai/customize/connectors ,进入 "Interactive Brokers" 的 Tool permissions 页。
+2. Read-only tools 分组:把 "What's New"(whats_new)改回 Always allow;把 "Portfolio Allocation"(get_pa_allocation)从 Blocked 改回 Always allow。改完该分组的下拉应回到 Always allow(不再是 Custom)。
+3. Write/delete tools 分组:把 "Create Order Instruction"(create_order_instruction)从 Always allow 改成 Needs approval。改完该分组 10 个工具应全部是 Needs approval,分组下拉回到 Needs approval(不再是 Custom)。
+4. 刷新页面,逐条核对:读组 24 个全部 Always allow;写组 10 个全部 Needs approval;两个分组下拉都不显示 Custom。
+5. 顺便记录:页面上有没有"最近修改时间"或变更历史之类的信息(用来追查 Create Order Instruction 为什么会变成 Always allow)。
+
+【完成判据】第 4 步四条全部成立 = 成功;任一条不成立 = 失败(把页面实际状态整段复制给我)。
+【做完请回报我】成功/失败;两个分组下拉最终显示;是否看到任何变更历史信息。

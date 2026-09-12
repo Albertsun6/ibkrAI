@@ -1,0 +1,53 @@
+{
+  "_note": "正式 routine 的 RemoteTrigger create 模板（2026-09-11 v2.2）。三条 routine 共用；prompt 内容取 prompts/routine-*.md 全文。cron 为 UTC，需按美东夏令时/冬令时各改一次。",
+  "_live_triggers": {
+    "premarket": "trig_01M3FGTykBNhtYrjuH97qesq",
+    "intraday": "trig_01Weu32uCj9BkUPqjaBMkCRX",
+    "close": "trig_011LfPdt1SvCjV77fZqsUBH7",
+    "created": "2026-09-11",
+    "note": "提示全文存在 claude.ai routine 配置里，不由仓库读取；本目录的 md 是可版本化的副本，改提示要两边同步"
+  },
+  "mcp_connections": [
+    {"connector_uuid": "4fad5237-1d43-4adb-9644-2b5b0a2e89f4", "name": "Interactive-Brokers-IBKR", "url": "https://api.ibkr.com/v1/api/mcp"}
+  ],
+  "job_config": {"ccr": {
+    "environment_id": "env_012jXvQRLj9gGvQaMEMdpHb7",
+    "session_context": {
+      "model": "claude-sonnet-5",
+      "sources": [{"git_repository": {"url": "https://github.com/Albertsun6/ibkrAI"}}],
+      "allowed_tools": ["Bash", "Read", "Write", "Edit", "Glob", "Grep"],
+      "disallowed_tools": [
+        "mcp__Interactive-Brokers-IBKR__create_order_instruction",
+        "mcp__Interactive-Brokers-IBKR__delete_order_instruction",
+        "mcp__Interactive-Brokers-IBKR__create_alert",
+        "mcp__Interactive-Brokers-IBKR__update_alert",
+        "mcp__Interactive-Brokers-IBKR__delete_alert",
+        "mcp__Interactive-Brokers-IBKR__set_alert_status",
+        "mcp__Interactive-Brokers-IBKR__create_watchlist",
+        "mcp__Interactive-Brokers-IBKR__edit_watchlist",
+        "mcp__Interactive-Brokers-IBKR__delete_watchlist",
+        "mcp__Interactive-Brokers-IBKR__provide_customer_feedback"
+      ]
+    }
+  }},
+  "schedules_utc_EDT": {
+    "premarket": "30 12 * * 1-5",
+    "intraday": "0 14-20 * * 1-5",
+    "close": "30 20 * * 1-5"
+  },
+  "schedules_utc_EST": {
+    "premarket": "30 13 * * 1-5",
+    "intraday": "0 15-21 * * 1-5",
+    "close": "30 21 * * 1-5"
+  },
+  "rules": [
+    "通知用 routine 内置 PushNotification（status 必填为 proactive），不接 Slack/Telegram",
+    "不开 API /fire 触发",
+    "connector 只挂 IBKR；GitHub 访问走仓库 sources，不挂 github/Gmail 等 connector",
+    "任何 requires_action 卡片只许 Deny（键 1 / Esc）；卡片上「Always allow」在键 2，一键永久放行，绝不可按",
+    "正式 routine 不应出现任何审批卡片：出现即说明 S2 拒绝名单失效，按事故处理",
+    "IBKR 重授权、客户端升级、改动 trigger 后：先 enabled=false，跑一次 gate-probe 一次性运行，GATE_OK 后再启用",
+    "每周跑一次 gate-probe（一次性运行，不占配额）",
+    "每周人工核一次 claude.ai 的 IBKR Tool permissions 页（读组 Always allow / 写组 Needs approval），截图存 tests/snapshots/；该页无变更历史，漂移只能靠复核发现"
+  ]
+}
