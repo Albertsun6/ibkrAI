@@ -8,7 +8,8 @@ description: 大盘分析（F4）。用 IBKR connector 自带数据看四大指�
 只报事实，不预测、不给方向性建议。合约 ID 一律取 `universe/contracts.json`，不要重新 search_contracts。
 
 ## 步骤
-1. 指数 ETF：SPY、QQQ、IWM、DIA、TLT 各调一次 `get_price_snapshot`，字段 `["last","change","top_status","cumulative_perf_1w","cumulative_perf_1m","cumulative_perf_ytd","misc_statistics","implied_vol_underlying","historical_vol"]`。
+1. 指数 ETF：SPY、QQQ、IWM、DIA、TLT 各调一次 `get_price_snapshot`，字段 `["last","change","top_status","open","high","low","cumulative_perf_1w","cumulative_perf_1m","cumulative_perf_ytd","misc_statistics","implied_vol_underlying","historical_vol"]`。
+   **当日盘中位置** =（现价 − 当日低）÷（当日高 − 当日低），用 `high`/`low` 两个字段，零额外调用。它与 52 周位置是两个指标：52 周位置在盘中几乎不动，回答不了「现在是收在日内高点还是冲高回落」。
 2. 波动率：VIX、VIX9D、VIX3M、VIX6M 各调一次 `get_price_snapshot`，字段 `["last","change","prior_close"]`；若指数快照为空，改用 `get_price_history`(security_type=IND, step=ONE_DAY, step_count=2, outside_rth=false) 取最近收盘。
 3. 板块：11 个板块 ETF 各调一次快照，字段 `["last","change","cumulative_perf_1w","cumulative_perf_1m"]`；按当日涨跌排序。
 4. 相对强弱只做减法：QQQ−SPY、IWM−SPY 的当日与 1 月表现差。
@@ -19,7 +20,7 @@ description: 大盘分析（F4）。用 IBKR connector 自带数据看四大指�
 # 大盘概览 · YYYY-MM-DD HH:MM ET
 数据时间 | 行情状态 | 失败调用
 ## 指数 ETF
-| 代码 | 现价 | 当日% | 1周% | 1月% | YTD% | 52周位置% | IV | HV |
+| 代码 | 现价 | 当日% | 1周% | 1月% | YTD% | 当日盘中位置% | 52周位置% | IV | HV |
 ## 相对强弱
 QQQ−SPY 当日 / 1月；IWM−SPY 当日 / 1月
 ## 波动率

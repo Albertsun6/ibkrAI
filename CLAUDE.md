@@ -9,6 +9,11 @@
 6. routine 只写 `reports/` 与 `state/`，只推 `claude/reports` 分支；不改 `prompts/`、`rules/`、`.claude/`、`CLAUDE.md`、`docs/`。
 7. 敏感数据最小化：报告不写账户号、邮箱、token。金额与持仓允许出现（私有仓库）。
 
+.mcp.json **永不进入本仓库**。付费数据源若要接，只走随问面本机的 user/local scope 配置。
+理由：三条巡检 routine 都挂着本仓库（`sources` 里的 git_repository），云端会话会加载仓库里的 `.mcp.json`；
+而 S2 结构门只硬编码了 IBKR 那 10 个写工具的全名、金丝雀也只数 IBKR 工具，
+新 server 的全部工具会无门、无计数、无告警地进入工具表。这是一条绕过主门的路径。
+
 ## 期权持仓解析
 `contract_description` 形如 `NOK Sep18'26 10.5 PUT @AMEX` → 标的 NOK、到期 2026-09-18、行权 10.5、PUT。`position` 正数为多头、负数为空头。乘数默认 100，非标合约（描述含数字前缀或异常行权价）标注「乘数未确认」。持仓无 delta，指派风险只用「价内外距离 %」与 DTE 表达。
 

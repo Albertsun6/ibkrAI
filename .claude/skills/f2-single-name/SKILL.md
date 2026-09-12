@@ -15,6 +15,8 @@ description: 单标的分析与期权链分析（F2）。给一个美股 ticker�
 5. 每个到期 `get_option_data(expiration_id, min_strike, max_strike)`，范围 = 现价 ×(1±5%)；链有 2.5 美元中间档时只取 5 美元网格，现价上下各 3 档。
 6. 对切片里每张 call 与 put 调 `get_price_snapshot`（字段 `["bid_ask","last","top_status","implied_vol","option_open_interest","option_volume"]`），总数 ≤ 40 次；超出则缩到上下各 3 档。
 7. `get_company_themes` 与 `get_company_connections` 各一次。
+7b. **相对 SPY**：对 SPY（contract_id 756733，已在 `universe/contracts.json` 缓存）调一次 `get_price_history`，与第 3 步的日线序列做差，给出近 5 日、1 月、YTD 的超额收益。做法与 F4 的 QQQ−SPY 减法相同。只多 1 次调用。
+7c. **事件**：本机随问面用 WebSearch 查该标的最近与下一次财报日；查不到、或在云端无联网时，按规格的降级写法固定写「财报日：未知（未接外部源）」。**不允许省略这一段**——规格作者正是预见到接不到源，才要求把不确定性显式摆出来。IV 百分位的解释高度依赖是否临近财报。
 8. 若账户持有该标的或其期权，附「本账户持仓」段（数量、均价、盈亏、期权 DTE 与价内外）。
 
 ## 输出模板
@@ -27,6 +29,10 @@ description: 单标的分析与期权链分析（F2）。给一个美股 ticker�
 IV / HV / IV−HV；IV 百分位 13w/26w/52w；今日期权成交量 vs 均值
 ## 期权链切片
 每个到期一张表：| 行权 | Call bid/ask | Call IV | Call OI | Put bid/ask | Put IV | Put OI |
+## 相对 SPY
+近 5 日 / 1 月 / YTD 的超额收益（个股 − SPY）
+## 事件
+财报日：<日期> 或「未知（未接外部源）」；其它已知事件
 ## 主题与关联
 ## 本账户持仓（若有）
 ## 情景（条件句，不含指令）
