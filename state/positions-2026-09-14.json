@@ -1,0 +1,82 @@
+{
+  "as_of": "2026-09-14T20:32:38Z",
+  "data_time_et": "2026-09-14 16:32 EDT",
+  "source": "get_account_positions + get_account_summary (close routine)",
+  "account_summary": {
+    "currency": "USD",
+    "net_liquidation": 100088.36,
+    "equity_with_loan_value": 100065.67,
+    "buying_power": 554065.52,
+    "gross_position_value": 118965.04,
+    "total_cash_value": -16983.46,
+    "available_funds": 83109.83,
+    "initial_margin": 16955.84,
+    "maintenance_margin": 15336.83,
+    "excess_liquidity": 84751.52,
+    "dividends": 0,
+    "leverage": "1.19",
+    "buffer_ratio_excess_liq_over_navi": 0.8468
+  },
+  "positions": [
+    {
+      "raw": {"contract_id":922310521,"contract_description":"AAPL Sep14'26 332.5 PUT @AMEX","position":2,"market_price":0.01,"market_value":2,"currency":"USD","average_price":0.386833,"unrealized_pnl":-75.3666,"daily_pnl":-75.3666,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"AAPL","expiry":"2026-09-14","dte":0,"strike":332.5,"right":"PUT","direction":"long","contracts":2,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":332.93,"moneyness":"OTM","distance_pct":0.13}
+    },
+    {
+      "raw": {"contract_id":919177716,"contract_description":"AAPL Sep14'26 335 CALL @AMEX","position":2,"market_price":0.0015243,"market_value":0.30486,"currency":"USD","average_price":0.5820531,"unrealized_pnl":-116.10576,"daily_pnl":65.47036,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"AAPL","expiry":"2026-09-14","dte":0,"strike":335,"right":"CALL","direction":"long","contracts":2,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":332.93,"moneyness":"OTM","distance_pct":0.62}
+    },
+    {
+      "raw": {"contract_id":901984658,"contract_description":"GPRO Sep18'26 1 PUT @AMEX","position":10,"market_price":0.00606465,"market_value":6.06465,"currency":"USD","average_price":0.0429028,"unrealized_pnl":-36.83815,"daily_pnl":-1.93535,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"GPRO","expiry":"2026-09-18","dte":4,"strike":1,"right":"PUT","direction":"long","contracts":10,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":1.3503,"moneyness":"OTM","distance_pct":25.94}
+    },
+    {
+      "raw": {"contract_id":43645865,"contract_description":"IBKR","position":3.5733,"market_price":90.58999635,"market_value":323.70523396,"currency":"USD","average_price":91.41656172,"unrealized_pnl":-2.95356604,"daily_pnl":-2.78718704,"asset_class":"STK"}
+    },
+    {
+      "raw": {"contract_id":661513,"contract_description":"NOK","position":4001.909,"market_price":9.6999998,"market_value":38818.51649962,"currency":"USD","average_price":10.10901466,"unrealized_pnl":-1636.84026428,"daily_pnl":-2474.92897038,"asset_class":"STK"},
+      "note": "top_status REALTIME, last 9.71, change_pct -12.76% (hit ±5% threshold); market value 38.8% of NAV (hit ≥20% threshold)"
+    },
+    {
+      "raw": {"contract_id":827927499,"contract_description":"NOK Sep18'26 10 CALL @AMEX","position":-15,"market_price":0.18591035,"market_value":-278.865525,"currency":"USD","average_price":0.2131596,"unrealized_pnl":40.873875,"daily_pnl":40.873875,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"NOK","expiry":"2026-09-18","dte":4,"strike":10,"right":"CALL","direction":"short","contracts":15,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":9.71,"moneyness":"OTM","distance_pct":2.99}
+    },
+    {
+      "raw": {"contract_id":908840319,"contract_description":"NOK Sep25'26 9.5 PUT @AMEX","position":-5,"market_price":0.31792075,"market_value":-158.960375,"currency":"USD","average_price":0.3031578,"unrealized_pnl":-7.381475,"daily_pnl":-7.381475,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"NOK","expiry":"2026-09-25","dte":11,"strike":9.5,"right":"PUT","direction":"short","contracts":5,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":9.71,"moneyness":"OTM","distance_pct":2.16}
+    },
+    {
+      "raw": {"contract_id":909112598,"contract_description":"SPCX Sep25'26 140 PUT @AMEX","position":0,"market_price":2.18000005,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":0,"daily_pnl":-4.0333,"asset_class":"OPT"},
+      "note": "position closed (position=0); daily_pnl reflects today's realized close"
+    },
+    {
+      "raw": {"contract_id":919207468,"contract_description":"SPY Sep14'26 755 PUT @AMEX","position":1,"market_price":0.01233965,"market_value":1.233965,"currency":"USD","average_price":0.178573,"unrealized_pnl":-16.623335,"daily_pnl":-16.623335,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"SPY","expiry":"2026-09-14","dte":0,"strike":755,"right":"PUT","direction":"long","contracts":1,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":760.96,"moneyness":"OTM","distance_pct":0.78}
+    },
+    {
+      "raw": {"contract_id":76792991,"contract_description":"TSLA","position":100,"market_price":359.25,"market_value":35925,"currency":"USD","average_price":369.32147534,"unrealized_pnl":-1007.14753385,"daily_pnl":-655.9705,"asset_class":"STK"},
+      "note": "market value 35.9% of NAV (hit ≥20% threshold); last 359.26, change_pct -1.69%"
+    },
+    {
+      "raw": {"contract_id":866639541,"contract_description":"TSLA Oct16'26 380 CALL @AMEX","position":1,"market_price":9.6999998,"market_value":969.99998,"currency":"USD","average_price":15.280333,"unrealized_pnl":-558.03332,"daily_pnl":-267.50002,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"TSLA","expiry":"2026-10-16","dte":32,"strike":380,"right":"CALL","direction":"long","contracts":1,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":359.26,"moneyness":"OTM","distance_pct":5.77}
+    },
+    {
+      "raw": {"contract_id":866639701,"contract_description":"TSLA Oct16'26 400 CALL @AMEX","position":-1,"market_price":5.1500001,"market_value":-515.00001,"currency":"USD","average_price":9.059447,"unrealized_pnl":390.94469,"daily_pnl":164.99999,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"TSLA","expiry":"2026-10-16","dte":32,"strike":400,"right":"CALL","direction":"short","contracts":1,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":359.26,"moneyness":"OTM","distance_pct":11.34}
+    },
+    {
+      "raw": {"contract_id":760015926,"contract_description":"TSLA Sep18'26 340 PUT @AMEX","position":1,"market_price":1.08000005,"market_value":108.000005,"currency":"USD","average_price":1.000333,"unrealized_pnl":7.966705,"daily_pnl":19.000005,"asset_class":"OPT"},
+      "parsed_option": {"underlying":"TSLA","expiry":"2026-09-18","dte":4,"strike":340,"right":"PUT","direction":"long","contracts":1,"multiplier_assumed":100,"multiplier_confirmed":true,"underlying_spot":359.26,"moneyness":"OTM","distance_pct":5.36}
+    },
+    {
+      "raw": {"contract_id":846709613,"contract_description":"TSLA Sep18'26 375 CALL @AMEX","position":0,"market_price":1.83000005,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":0,"daily_pnl":114.4667,"asset_class":"OPT"},
+      "note": "position closed (position=0); daily_pnl reflects today's realized close"
+    },
+    {
+      "raw": {"contract_id":375855577,"contract_description":"VWRA @LSEETF","position":218,"market_price":191.9600067,"market_value":41847.2814606,"currency":"USD","average_price":194.55794128,"unrealized_pnl":-566.3497394,"daily_pnl":-370.5985394,"asset_class":"STK"},
+      "note": "top_status FROZEN_DELAYED, quote timestamp 2026-09-14T11:35:18-04:00 (~4h57m stale vs data time); market value 41.8% of NAV (hit ≥20% threshold); daily_pnl/change_pct derived from this stale quote, unreliable for today's actual move"
+    }
+  ],
+  "daily_pnl_sum_all_rows": -3472.31434682
+}
