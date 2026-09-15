@@ -1,1 +1,1 @@
-{"premarket": "2026-09-11T15:48:00Z", "intraday": "2026-09-14T20:17:09Z", "close": "2026-09-14T20:32:38Z", "status": "ok", "missing": [], "intraday_runs": 6, "intraday_expected": 7}
+{"premarket": "2026-09-11T15:48:00Z", "intraday": "2026-09-14T20:17:09Z", "close": "2026-09-14T20:32:38Z", "status": "failed", "missing": ["VIX/VIX9D/VIX3M/VIX6M: get_price_snapshot all REJECT, get_price_history all error"], "intraday_runs": 6, "intraday_expected": 7, "last_attempt_premarket": "2026-09-15T12:40:24Z", "last_attempt_premarket_status": "failed"}
