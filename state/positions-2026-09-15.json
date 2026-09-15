@@ -1,0 +1,45 @@
+{
+  "_meta": {
+    "snapshot_time_utc": "2026-09-15T20:33:40Z",
+    "snapshot_time_edt_approx": "2026-09-15 16:33 EDT",
+    "source": "get_account_positions (raw) + get_account_summary; option fields parsed per CLAUDE.md 期权持仓解析规则",
+    "net_liquidation": 99839.58,
+    "gross_position_value": 99672.91,
+    "option_parse_note": "乘数默认100，均为标准合约，未见数字前缀或异常行权价，未标注'乘数未确认'"
+  },
+  "positions_raw": [
+    {"contract_id":922311491,"contract_description":"AAPL Sep16'26 332.5 CALL @AMEX","position":0,"market_price":1.42999995,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":-0.000038,"daily_pnl":18.4056,"asset_class":"OPT"},
+    {"contract_id":901984658,"contract_description":"GPRO Sep18'26 1 PUT @AMEX","position":10,"market_price":0.005471,"market_value":5.471,"currency":"USD","average_price":0.0429028,"unrealized_pnl":-37.4318,"daily_pnl":-0.129,"asset_class":"OPT"},
+    {"contract_id":43645865,"contract_description":"IBKR","position":3.5761,"market_price":88.80000305,"market_value":317.55769091,"currency":"USD","average_price":91.41568001,"unrealized_pnl":-9.35392239,"daily_pnl":-6.42368409,"asset_class":"STK"},
+    {"contract_id":9939,"contract_description":"MU","position":10,"market_price":926.6799927,"market_value":9266.799927,"currency":"USD","average_price":934.03522873,"unrealized_pnl":-73.55236025,"daily_pnl":-73.552373,"asset_class":"STK"},
+    {"contract_id":919543080,"contract_description":"MU Sep16'26 920 PUT @AMEX","position":0,"market_price":7.9000001,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":0.00002,"daily_pnl":160.3625,"asset_class":"OPT"},
+    {"contract_id":919541322,"contract_description":"MU Sep16'26 935 CALL @AMEX","position":0,"market_price":7.30619715,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":-0.0000466,"daily_pnl":-275.1061,"asset_class":"OPT"},
+    {"contract_id":661513,"contract_description":"NOK","position":3001.909,"market_price":9.8394003,"market_value":29536.98431517,"currency":"USD","average_price":10.10901467,"unrealized_pnl":-809.35781208,"daily_pnl":847.05736517,"asset_class":"STK"},
+    {"contract_id":827927499,"contract_description":"NOK Sep18'26 10 CALL @AMEX","position":0,"market_price":0.16,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":0,"daily_pnl":26.8455,"asset_class":"OPT"},
+    {"contract_id":908840319,"contract_description":"NOK Sep25'26 9.5 PUT @AMEX","position":-5,"market_price":0.20823825,"market_value":-104.119125,"currency":"USD","average_price":0.3031578,"unrealized_pnl":47.459775,"daily_pnl":60.980875,"asset_class":"OPT"},
+    {"contract_id":914705503,"contract_description":"SPCX Sep18'26 142 PUT @AMEX","position":-1,"market_price":2.51,"market_value":-251,"currency":"USD","average_price":2.239588,"unrealized_pnl":-27.0412,"daily_pnl":-27.0412,"asset_class":"OPT"},
+    {"contract_id":922523228,"contract_description":"SPY Sep15'26 757 PUT @AMEX","position":0,"market_price":0.0100547,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":0.0000266,"daily_pnl":-51.0921,"asset_class":"OPT"},
+    {"contract_id":76792991,"contract_description":"TSLA","position":100,"market_price":356.58999635,"market_value":35658.999635,"currency":"USD","average_price":369.321475,"unrealized_pnl":-1273.147865,"daily_pnl":-238.000365,"asset_class":"STK"},
+    {"contract_id":866639541,"contract_description":"TSLA Oct16'26 380 CALL @AMEX","position":1,"market_price":8.94707205,"market_value":894.707205,"currency":"USD","average_price":15.280333,"unrealized_pnl":-633.326095,"daily_pnl":-67.792795,"asset_class":"OPT"},
+    {"contract_id":866639701,"contract_description":"TSLA Oct16'26 400 CALL @AMEX","position":-1,"market_price":4.68732595,"market_value":-468.732595,"currency":"USD","average_price":9.059447,"unrealized_pnl":437.212105,"daily_pnl":41.267405,"asset_class":"OPT"},
+    {"contract_id":760015926,"contract_description":"TSLA Sep18'26 340 PUT @AMEX","position":0,"market_price":1.13,"market_value":0,"currency":"USD","average_price":0,"unrealized_pnl":-0.0000384,"daily_pnl":-24.0384,"asset_class":"OPT"},
+    {"contract_id":760015937,"contract_description":"TSLA Sep18'26 350 PUT @AMEX","position":-1,"market_price":3.29999995,"market_value":-329.999995,"currency":"USD","average_price":3.489492,"unrealized_pnl":18.949205,"daily_pnl":18.949205,"asset_class":"OPT"},
+    {"contract_id":846709559,"contract_description":"TSLA Sep18'26 365 CALL @AMEX","position":-1,"market_price":3,"market_value":-300,"currency":"USD","average_price":2.774357,"unrealized_pnl":-22.5643,"daily_pnl":-22.5643,"asset_class":"OPT"},
+    {"contract_id":375855577,"contract_description":"VWRA @LSEETF","position":118,"market_price":190.91999815,"market_value":22528.5597817,"currency":"USD","average_price":194.55794128,"unrealized_pnl":-429.27728985,"daily_pnl":-264.2536819,"asset_class":"STK"}
+  ],
+  "options_parsed": [
+    {"contract_id":922311491,"underlying":"AAPL","expiry":"2026-09-16","strike":332.5,"type":"CALL","position":0,"direction":"flat(closed)","multiplier":100},
+    {"contract_id":901984658,"underlying":"GPRO","expiry":"2026-09-18","strike":1,"type":"PUT","position":10,"direction":"long","multiplier":100},
+    {"contract_id":919543080,"underlying":"MU","expiry":"2026-09-16","strike":920,"type":"PUT","position":0,"direction":"flat(closed)","multiplier":100},
+    {"contract_id":919541322,"underlying":"MU","expiry":"2026-09-16","strike":935,"type":"CALL","position":0,"direction":"flat(closed)","multiplier":100},
+    {"contract_id":827927499,"underlying":"NOK","expiry":"2026-09-18","strike":10,"type":"CALL","position":0,"direction":"flat(closed_today)","multiplier":100},
+    {"contract_id":908840319,"underlying":"NOK","expiry":"2026-09-25","strike":9.5,"type":"PUT","position":-5,"direction":"short","multiplier":100},
+    {"contract_id":914705503,"underlying":"SPCX","expiry":"2026-09-18","strike":142,"type":"PUT","position":-1,"direction":"short","multiplier":100},
+    {"contract_id":922523228,"underlying":"SPY","expiry":"2026-09-15","strike":757,"type":"PUT","position":0,"direction":"flat(closed_today)","multiplier":100},
+    {"contract_id":866639541,"underlying":"TSLA","expiry":"2026-10-16","strike":380,"type":"CALL","position":1,"direction":"long","multiplier":100},
+    {"contract_id":866639701,"underlying":"TSLA","expiry":"2026-10-16","strike":400,"type":"CALL","position":-1,"direction":"short","multiplier":100},
+    {"contract_id":760015926,"underlying":"TSLA","expiry":"2026-09-18","strike":340,"type":"PUT","position":0,"direction":"flat(closed)","multiplier":100},
+    {"contract_id":760015937,"underlying":"TSLA","expiry":"2026-09-18","strike":350,"type":"PUT","position":-1,"direction":"short","multiplier":100},
+    {"contract_id":846709559,"underlying":"TSLA","expiry":"2026-09-18","strike":365,"type":"CALL","position":-1,"direction":"short","multiplier":100}
+  ]
+}
