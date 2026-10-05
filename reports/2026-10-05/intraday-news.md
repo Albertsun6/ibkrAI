@@ -263,3 +263,44 @@ IBKR、NOK、NVDA、TSLA、VWRA 本窗在公开源无新稿；持仓标的本窗
 - 期权腿到期日：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
 - 降级说明：MacBook 恢复在线前，持仓沿用上段快照，Finnhub 公司新闻缺席。
 - 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
+
+---
+
+## 盘中 · 2026-10-05 14:36 ET（10-06 02:36 HKT）· 定时 · 盘中新闻
+
+窗口：Finnhub 接 11:51 ET（上一段 13:40 ET 降级缺 Finnhub，本段补齐）；CNBC、SEC EDGAR 接 13:40 ET；已与前几段去重。Finnhub 本窗最新一条为 14:25 ET。
+数据源：MacBook 恢复在线，引擎持仓读取成功；Finnhub 35 次调用全部成功；SEC EDGAR 由 Mac mini 读取，34 个发行人全部成功（VWRA 无美股发行人）；CNBC 公开 RSS 补充宏观。
+分析范围（去重 35 只，沿用 12:40 ET 段范围并合并本次持仓）：股票持仓 IBKR、INTC、NOK、NVDA、SPCX、TSLA、VWRA；选股 30 只；关注 NOK（关注面板仅 NOK，另有 AAPL 在选股名单关注区）；期权相关标的 INTC、NOK、SPCX、TSLA、TSM。
+
+### 持仓快照异常
+
+本次引擎 `positions` 只返回 4 条股票：IBKR（市值 320）、INTC（17,540）、NOK（36,102）、SPCX（**−167,573**），无任何期权腿。与 10-05 16:53 HKT 快照相比，NVDA、TSLA、VWRA、CRCL 股票及 INTC、NOK、SPCX、TSLA、TSM 期权腿均未出现，SPCX 市值由 160 变为负值。今日成交记录里有 CRCL 买 50 卖 50、SPCX 买入约 101 股等，不足以解释上述变化，需峰哥在面板或 IBKR 核对是数据不全还是真实变动。本段新闻范围仍按原持仓全覆盖。
+
+### 宏观
+
+1. 纳指续创新高，领涨为 SpaceX、Meta、英伟达，10 年期美债收益率维持在约 5.3%；道指同步上涨，巴西股市因大选结果大涨。13:19–14:03 ET · [CNBC](https://www.cnbc.com/2026/10/04/stock-market-today-live-updates.html)
+2. Dan Niles 在 CNBC 表示对科技股转谨慎，认为债市与股市之间「总有一方是错的」。12:59 ET · Yahoo · [Finnhub](https://finnhub.io/api/news?id=cce2b8118f4ec0562be2b34fb75a4187fb2c2fd4ce6fa84035917edcd60d451e)
+3. 加密 PAC Fairshake 支持 32 名众议院中期选举候选人（CLARITY 法案在参议院未通过）。14:12 ET · [CNBC](https://www.cnbc.com/2026/10/05/fairshake-crypto-super-pac-house-races.html)
+4. 并购（与范围无交集）：Andersen 完成英国 Andersen Tax 收购。13:21 ET · BusinessWire
+
+### 公司
+
+- <span style="color:red">**持仓 NVDA**</span> · 13:15–13:30 ET · Groq 授权协议诉讼细节：前 Groq 工程师在特拉华州起诉 Groq 董事会，称其向英伟达出售资产（约 200 亿美元）未经必要的股东投票、也未做价值最大化程序；更新稿已加入 Groq 回应。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=c99392af2b2f5014b8d1f8e54738b2c274e6759ebd9e79b512491bfc3afadbbf) · [Finnhub 更新稿](https://finnhub.io/api/news?id=fc8b7cc40778760cd801d893c78a61d0c7b3c7168227bee09f2e07d9c25f25e2)
+- <span style="color:red">**持仓 NVDA**</span> · 14:25 ET · CNBC 投资俱乐部：英伟达冲击收盘历史新高；另 12:29 ET 稿关注英伟达大额回购。 · [CNBC](https://www.cnbc.com/investingclub/2026/10/05/nvidia-looks-to-take-out-its-record-high-close-plus-dont-worry-about-intels-dip.html)
+- <span style="color:red">**持仓 SPCX**</span> · 12:16–13:14 ET · 摩根士丹利称 SpaceX 股价「便宜且越来越便宜」，盘中大涨；Bernstein 认为微软可能成为 SpaceX AI 算力新客户（The Information 报道双方夏季曾商谈租用算力，进展未明）；福布斯称马斯克身家再度破万亿美元。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=cc58f147e5481fb7ac681178bf7a7af144b6c866327e35e44d404a1c5ce3f466) · [Finnhub](https://finnhub.io/api/news?id=7a1ef4b353803a86b9a65a1303e55934980eb1f99ebd72801ecc9f6d9d4199ef) · [Finnhub](https://finnhub.io/api/news?id=b5ef63599ec0bfc98f61bad8ae77bf7f5a7b79dc409669a30f45e8a2aa7fdf10)
+- <span style="color:red">**持仓 TSLA**</span> · 12:40–13:03 ET · UBS：特斯拉三季度交付 48.7 万辆，高于一致预期约 5%，环比 +1%、同比 −2%；储能部署低于预期，UBS 维持中性。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=e94e180a4f48c060279a3c14a01df16278c14b6020ffbf83aa6ba3d924e1e351)
+- <span style="color:red">**持仓 INTC**</span> · 12:12–14:25 ET · 英特尔因 Terafab 与台积电商谈获确认而盘中走低（前段已列），CNBC 投资俱乐部稿称「不必担心英特尔回落」；14:05 ET 列入标普 500 最活跃个股。 · [CNBC](https://www.cnbc.com/investingclub/2026/10/05/nvidia-looks-to-take-out-its-record-high-close-plus-dont-worry-about-intels-dip.html)
+- 选股 AMD · 12:25 ET · 两家机构上调 AMD 目标价，费城半导体指数横盘。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=b40c2c521c39f6ec64c152ebc17bb9bfffb234d657e103ec700698322dc97149)
+- 选股 LITE · 12:45 ET · Lumentum 股价创新高，最近一季盈利增 267%。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=00f223ad7c53f69da50288905875f75fc1fbe05a1c0415d7efc7abda982224e6)
+- 选股 MU · 12:37–13:20 ET · 评论稿：美光四季度营收增 379% 但股价反应平淡；三星或报首个 100 万亿韩元营业利润季度。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=30e0aa6547ccac2cebdf7dfd1a36d5faee9da95cd93b985a520dc7ed5bc593f3)
+- 选股 MSFT · 12:07–13:31 ET · Melius 上调至买入、目标价 665 美元（前段已列，本窗多篇跟进稿）。 · Yahoo
+- 选股 JPM · SEC 424B2 结构性票据定价补充 4 份（13:41–14:24 ET），属常规发行文件。 · 例：`0001213900-26-106768` · [EDGAR](https://www.sec.gov/Archives/edgar/data/19617/000121390026106768/0001213900-26-106768-index.htm)
+
+IBKR、NOK、VWRA 和期权标的 TSM（除前段 Terafab 稿外）本窗无新稿；持仓标的本窗无新 SEC 申报。
+
+### 盘中突发提示
+
+- 持仓命中：NVDA（Groq 诉讼细节）、SPCX（大摩看多、微软潜在客户）、TSLA（UBS 交付稿）。本段短推峰哥。无持仓停牌或突发 8-K。
+- 持仓快照与上午不一致（见上），请峰哥核对。
+- 期权腿到期日（按 16:53 HKT 快照）：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
+- 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
