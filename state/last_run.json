@@ -115,5 +115,41 @@
       "company": 21
     }
   },
-  "intraday_news_holdings_universe": "engine /assistant/v1/positions"
+  "intraday_news_holdings_universe": "engine /assistant/v1/positions",
+  "premarket_news": "2026-10-05T13:51:00Z",
+  "premarket_news_status": "ok_partial_edgar",
+  "last_attempt_premarket_news": "2026-10-05T13:51:00Z",
+  "premarket_news_failed": [
+    "EDGAR INTC IncompleteRead",
+    "EDGAR CVX IncompleteRead"
+  ],
+  "premarket_news_universe": {
+    "holdings": [
+      "IBKR",
+      "INTC",
+      "NOK",
+      "NVDA",
+      "SPCX",
+      "TSLA",
+      "VWRA"
+    ],
+    "opt_underlyings": [
+      "INTC",
+      "NOK",
+      "SPCX",
+      "TSLA",
+      "TSM"
+    ],
+    "picks": 30,
+    "watchlist_panel": [],
+    "watchlist_fg": [
+      "NOK"
+    ],
+    "unique": 34
+  },
+  "premarket_news_finnhub": {
+    "calls": 36,
+    "http_200": 36,
+    "http_429": 0
+  }
 }
