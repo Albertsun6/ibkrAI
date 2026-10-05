@@ -304,3 +304,36 @@ IBKR、NOK、VWRA 和期权标的 TSM（除前段 Terafab 稿外）本窗无新�
 - 持仓快照与上午不一致（见上），请峰哥核对。
 - 期权腿到期日（按 16:53 HKT 快照）：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
 - 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
+
+---
+
+## 盘中 · 2026-10-05 15:38 ET（10-06 03:38 HKT）· 定时 · 盘中新闻（降级）
+
+窗口：Finnhub 接 14:25 ET，CNBC 接 14:36 ET；已与前几段去重。Finnhub 本窗最新一条为 15:10 ET。
+数据源：MacBook 在线，引擎持仓读取成功；Finnhub 37 次调用 36 次成功（VWRA 连接中断，该标的历来无稿）；**SEC EDGAR 本段不可用**（Mac mini、MacBook 两端均返回 HTTP 403，持仓标的本窗申报未核）；CNBC 公开 RSS 补充宏观。
+分析范围（去重 35 只，沿用上段范围）：股票持仓 IBKR、INTC、NOK、SPCX；选股 30 只；关注 NOK、AAPL；期权相关标的 SPCX、TSM。
+
+### 持仓快照
+
+引擎 `positions` 本次返回 6 条：股票 IBKR 3.5761 股（市值 320）、INTC 150 股（17,415）、NOK 3,523.909 股（36,120）、SPCX **−1,199 股（−203,195）**；期权 SPCX 10/9 C172.5 −1 张（−252）、TSM 10/9 C490 −1 张（−469）。与上段相比 SPCX 市值由 −167,573 变为 −203,195；期权腿重新出现但只有 2 条，与 10-05 16:53 HKT 快照（INTC、NOK、SPCX、TSLA、TSM 五条腿）仍不一致，请峰哥在面板或 IBKR 核对。
+
+### 宏观
+
+1. 纳指在科技股带动下再创新高，交易员关注油价和美债收益率（前段已列，本窗更新稿）。15:17 ET · [CNBC](https://www.cnbc.com/2026/10/04/stock-market-today-live-updates.html)
+2. 纽约市议会 AI 听证会续：有 AI 研究员警告「我们在竞相制造并壮大自己的对手」。15:38 ET · [CNBC](https://www.cnbc.com/2026/10/05/anthropic-openai-google-meta-execs-testify-nyc-council-ai-hearing.html)
+3. 与范围无交集：派拉蒙 Skydance 体育业务人事调整（TNT Sports 负责人离任）；Starbucks 期权交易评论。14:40–15:39 ET · CNBC
+
+### 公司
+
+- 选股 MSFT · 14:43 ET · CNBC 投资俱乐部：Melius 的 Ben Reitzes 由长期看空转为看多微软的 AI 布局（Melius 上调评级前段已列）。 · [CNBC](https://www.cnbc.com/investingclub/2026/10/05/wall-street-rewards-microsofts-ai-pivot-a-longtime-skeptic-flips-bullish.html)
+- 选股 NVDA、MSFT、GOOGL、V、JNJ、UNH、MRK、AMZN、CAT · 15:05–15:10 ET · ChartMill 道指、标普盘中涨跌榜，泛列表稿，无个股事件。 · [Finnhub](https://finnhub.io/api/news?id=0e88a10f0ad90454a5ff9c1b9d8c6be70f11a0beeaf98797fe4fc38372abaa20)
+
+持仓 IBKR、INTC、NOK、SPCX 及期权标的 TSM 本窗在 Finnhub、CNBC 均无新稿。
+
+### 盘中突发提示
+
+- 本段无持仓命中、无重大宏观，不单独短推。
+- SEC EDGAR 403 未恢复前，持仓 8-K 等申报无法核对；下一段继续重试。
+- 持仓快照与上午不一致（见上），请峰哥核对。
+- 期权腿到期日（本次快照）：10/9（SPCX C172.5、TSM C490）。
+- 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
