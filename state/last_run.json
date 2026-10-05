@@ -1,1 +1,30 @@
-{"premarket": "2026-09-11T15:48:00Z", "intraday": "2026-09-15T20:16:00Z", "close": "2026-09-14T20:32:38Z", "status": "failed", "missing": ["close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"], "intraday_runs": 7, "intraday_expected": 7, "last_attempt_premarket": "2026-09-15T12:40:24Z", "last_attempt_premarket_status": "failed", "last_attempt_close": "2026-09-15T20:36:24Z", "last_attempt_close_status": "failed"}
+{
+  "premarket": "2026-09-11T15:48:00Z",
+  "intraday": "2026-09-15T20:16:00Z",
+  "close": "2026-09-14T20:32:38Z",
+  "status": "failed",
+  "missing": [
+    "close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"
+  ],
+  "intraday_runs": 7,
+  "intraday_expected": 7,
+  "last_attempt_premarket": "2026-09-15T12:40:24Z",
+  "last_attempt_premarket_status": "failed",
+  "last_attempt_close": "2026-09-15T20:36:24Z",
+  "last_attempt_close_status": "failed",
+  "intraday_range": "2026-10-05T08:34:20Z",
+  "intraday_range_status": "ok",
+  "intraday_range_symbols": [
+    "CRCL",
+    "IBKR",
+    "INTC",
+    "NOK",
+    "NVDA",
+    "SPCX",
+    "TSLA",
+    "VWRA",
+    "TSM(opts)"
+  ],
+  "last_attempt_intraday_range": "2026-10-05T08:34:20Z",
+  "last_attempt_intraday_range_status": "ok"
+}
