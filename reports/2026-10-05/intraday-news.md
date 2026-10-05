@@ -234,3 +234,32 @@ IBKR、INTC、NOK、SPCX、VWRA 和期权标的 TSM 本窗无新稿、无新 SEC
 - 持仓命中：NVDA（Groq 授权协议诉讼传闻），本段短推峰哥。无持仓停牌或突发 8-K。
 - 期权腿到期日：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
 - 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
+
+---
+
+## 盘中 · 2026-10-05 13:40 ET（10-06 01:40 HKT）· 定时 · 盘中新闻（降级）
+
+窗口：12:40 ET 之后（接 12:40 ET 盘中段，与上段去重）。
+数据源：MacBook 离线（Tailscale 显示 1 天前最后在线），本段未能读取引擎持仓、Finnhub 未调用（密钥只在 MacBook 钥匙串）；SEC EDGAR 由 Mac mini 读取，33 个发行人全部成功（VWRA 无美股发行人）；宏观与公司稿由 CNBC 公开 RSS 补充（CNBC Top 9 条新稿，Economy、Markets、Fed 本窗无新稿）。
+分析范围（沿用 12:40 ET 段快照，去重 34 只）：股票持仓 IBKR、INTC、NOK、NVDA、SPCX、TSLA、VWRA；选股 30 只；关注 NOK；期权相关标的 INTC、NOK、SPCX、TSLA、TSM。
+
+### 宏观
+
+1. 10 年期美债收益率升至 5.347%（约 +7bp），为 2002 年 4 月以来最高；30 年期 5.702%，为 2002 年 5 月以来最高。9 月 ISM 服务业 PMI 54.9，价格分项升 1.4 至 74；CME FedWatch 显示 10 月按兵不动概率约 82%；Fed 9 月会议纪要周三公布。13:41 ET · [CNBC](https://www.cnbc.com/2026/10/05/treasury-yields-bonds-fed-rates.html)
+2. 纳指在科技股带动下再创新高，交易员关注油价和收益率。13:25 ET · [CNBC](https://www.cnbc.com/2026/10/04/stock-market-today-live-updates.html)
+3. 并购（与范围无交集）：施耐德电气以每股 205 美元收购 PTC，股权价值超 220 亿美元，PTC 涨 33%。13:13 ET · [CNBC](https://www.cnbc.com/2026/10/05/stocks-making-the-biggest-moves-midday-msft-spcx-pcvx-bbd-dkng.html)
+
+### 公司
+
+- <span style="color:red">**持仓 SPCX、INTC**</span> + <span style="color:#c00">**期权标的 TSM**</span> · 13:13 ET · 马斯克确认与台积电商谈协助 Terafab 芯片项目运营德州工厂；盘中 SPCX 涨约 6%，同样参与 Terafab 的英特尔跌约 2%，TSM 涨约 2%。 · [CNBC](https://www.cnbc.com/2026/10/05/stocks-making-the-biggest-moves-midday-msft-spcx-pcvx-bbd-dkng.html)
+- 选股 MSFT · 13:13 ET · Melius Research 上调评级至买入，盘中涨超 1%。另有 13:40 ET 纳德拉专题评论稿。 · [CNBC](https://www.cnbc.com/2026/10/05/stocks-making-the-biggest-moves-midday-msft-spcx-pcvx-bbd-dkng.html) · [CNBC](https://www.cnbc.com/2026/10/05/satya-nadella-reinvented-microsoft-once-can-he-do-it-in-the-ai-era.html)
+- 选股 JPM · SEC 424B2/424B3 结构性票据定价补充 11 份（13:05–13:40 ET），属常规发行文件。 · 例：`0001918704-26-030567` · [EDGAR](https://www.sec.gov/Archives/edgar/data/19617/000191870426030567/0001918704-26-030567-index.htm)
+
+IBKR、NOK、NVDA、TSLA、VWRA 本窗在公开源无新稿；持仓标的本窗无新 SEC 申报。
+
+### 盘中突发提示
+
+- 持仓命中：SPCX、INTC（Terafab 与台积电商谈获马斯克确认，盘中价格异动）；重大宏观：10 年期美债收益率创 2002 年以来新高。本段短推峰哥。无持仓停牌或突发 8-K。
+- 期权腿到期日：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
+- 降级说明：MacBook 恢复在线前，持仓沿用上段快照，Finnhub 公司新闻缺席。
+- 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
