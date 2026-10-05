@@ -51,8 +51,8 @@
     "NFLX",
     "COST"
   ],
-  "last_attempt_intraday_range": "2026-10-05T08:54:44Z",
-  "last_attempt_intraday_range_status": "ok",
+  "last_attempt_intraday_range": "2026-10-05T21:04:23Z",
+  "last_attempt_intraday_range_status": "failed_partial_macbook_offline_snapshot",
   "intraday_news": "2026-10-05T09:00:00Z",
   "intraday_news_status": "ok",
   "last_attempt_intraday_news": "2026-10-05T09:00:00Z",
