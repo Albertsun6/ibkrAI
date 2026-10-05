@@ -1,119 +1,142 @@
-# 盘中 / 盘前新闻推送 · 2026-10-05（#134 v1 验证）
+# 盘中 / 盘前新闻推送 · 2026-10-05（#134 FULL v1 · Finnhub 已接通）
 
-数据时间（美东）：**2026-10-05 04:37 EDT**（港时 16:37 HKT；手动验证跑）
-行情状态：本报告**不取价**；持仓列表来自引擎 `GET /assistant/v1/positions`（`delayed=false` 股票段为主）。
-上次成功运行：`state/last_run.json` · `intraday_news` = 无（本次为首跑验证）
+数据时间（美东）：**2026-10-05 05:00 EDT**（港时 17:00 HKT；手动重跑，覆盖 04:37 ET 降级版）
+行情状态：本报告**不取价**；持仓列表来自引擎 `GET /assistant/v1/positions`（HMAC，`delayed=false` 股票段为主）。
+上次成功运行：`state/last_run.json` · `intraday_news` = 2026-10-05 04:37 ET（`ok_degraded_no_finnhub`，EDGAR-only 降级）
 
-失败 / 降级的工具调用：
-- **Finnhub**：MacBook 钥匙串 / 环境变量未找到 API Key（已查 `ibkr-engine.finnhub-api-key` / `finnhub` / `FINNHUB_API_KEY` 等）→ 本次降级为 **SEC EDGAR + 公开 RSS / Web 宏观**。完整 v1 需把 Key 写入钥匙串服务名 `ibkr-engine.finnhub-api-key`（勿贴进聊天/仓库）。
-- **SEC EDGAR（云端出口）**：`sec.gov` 返回「Undeclared Automated Tool」→ 改由 **MacBook 本机** 带合规 `User-Agent` 拉取 Atom，成功。
-- **Exa web_search**：免费 MCP 额度耗尽 → 改用内置 WebSearch + 公开 RSS。
-- **Reuters RSS**（`feeds.reuters.com`）：DNS 解析失败 → 宏观改用 CNBC / Fed / BBC / Yahoo Finance RSS + WebSearch 摘要。
+数据源状态（本次）：
+- **Finnhub ✅ 已接通**：MacBook 钥匙串 `ibkr-engine.finnhub-api-key`（密钥仅内存读取、经请求头传递，不入库/不落盘）。共 **11 次调用，11 次 HTTP 200，0 次 429 限流**。
+  - `GET /api/v1/news?category=general` → **100** 条
+  - `GET /api/v1/news?category=merger` → **59** 条
+  - `GET /api/v1/company-news?symbol=…&from=2026-10-01&to=2026-10-05` × 9 → TSLA **138** / NVDA **250** / INTC **58** / NOK **11** / CRCL **7** / IBKR **9** / SPCX **167** / TSM **34** / VWRA **0**（合计 **674** 条原始）
+- **SEC EDGAR ✅**：MacBook 本机带合规 `User-Agent` 拉取 Atom（8-K / 6-K），8 个发行人全部 HTTP 200。
+- **公开 RSS ✅（补充）**：CNBC Top News / Economy、Fed press_all，均 HTTP 200。
+- 失败 / 降级：**无**（Finnhub `general` 最新一条为 10-04 16:32 ET，周一欧洲时段宏观由 CNBC RSS 补齐）。
 
 方法（只读）：
 - 持仓：MacBook 引擎助手 HMAC（钥匙串，密钥不入库），**不经 IBKR MCP**
-- 公司申报：SEC EDGAR Atom（持仓 CIK → 近窗 8-K）
-- 公司/宏观头条：CNBC / Yahoo Finance / BBC Business / Fed press / MarketWatch RSS；WebSearch 补宏观
-- 与股票持仓求交后标红；期权相关标的（TSM）单独标注「期权持仓」
-- **不写买卖建议**；手动 webhook 仍可用
+- 公司：Finnhub `company-news`（按持仓标的，标题关键词二次过滤，去重同稿多版本）+ SEC EDGAR 近窗申报
+- 宏观：Finnhub `news?category=general` / `merger` + CNBC / Fed RSS
+- 与股票持仓求交后标红；仅期权相关标的（TSM）标注「期权持仓」
+- **不写买卖建议**；媒体稿中的评级/目标价/「是否该买」类标题仅作事实摘录
 
-股票持仓（引擎 STK，验证时快照）：CRCL、IBKR、INTC、NOK、NVDA、SPCX、TSLA、VWRA  
+股票持仓（引擎 STK，本次快照）：CRCL、IBKR、INTC、NOK、NVDA、SPCX、TSLA、VWRA  
 期权相关标的：TSM、INTC、NOK、SPCX、TSLA（腿不单独展开）
 
 ---
 
 ## 1. 宏观
 
-来源：WebSearch（Reuters / Investing.com / FXStreet 等公开页摘要）+ CNBC RSS + Fed press RSS。**非** Finnhub general（Key 缺失）。
+来源标注：**[FH-general]** = Finnhub `news?category=general`；**[FH-merger]** = Finnhub `news?category=merger`；**[FH-co]** = Finnhub `company-news` 中的宏观类稿件；**[RSS]** = CNBC / Fed 公开 RSS。
 
-1. **非农偏弱 → 10 月加息预期回落**（Reuters 2026-10-05）  
-   上周公布的 9 月就业：新增约 **2.9 万**（远低于预期），前两月下修；失业率 **4.2%**。CME FedWatch 显示本月加息概率约从一周前 ~64% 降至约 **22%**。周一亚盘风险资产偏强、美元略软。  
-   源：Reuters global markets wrap
+1. **9 月非农仅 +2.9 万、失业率 4.2% → 10 月加息概率下降；周五美股收高**（10-05 03:27 ET）  
+   ChartMill：「A Soft Jobs Report Takes the Heat Off Rates, and Nvidia Closes In on $6 Trillion」——非农远低于预期，下调 10 月加息押注。CNBC 同步：「Labor market faltered in September as jobs increased by just 29,000」。  
+   源：[FH-co] [Finnhub](https://finnhub.io/api/news?id=7d9e5e396c8898c7050f63983a8921f960929cb810ab5c0bf558e790bc1a21bc) · [RSS] CNBC Economy
 
-2. **下一关键：9 月 CPI（10/14 08:30 ET）→ 10/28 FOMC**  
-   Cleveland Fed nowcast 等口径：headline 约 **3.6%–3.7%** YoY，core 约 **2.4%–2.5%**。为本月议息前最后一份通胀。  
-   源：公开 CPI 预览页 / Nowflation 摘要
+2. **周一美股期货走低：收益率偏高 + 等待 Fed 会议纪要**（10-05 04:59 ET）  
+   CNBC：「Stock futures fall as investors grapple with higher yields, await Fed minutes」；另一稿「Treasury yields inch lower as investors pare back Fed rate hike bets」；高盛 Gutman 呼吁各国政府削减开支以压低借贷成本。  
+   源：[RSS] CNBC Top News
 
-3. **美债收益率回落、加息押注下调**（CNBC RSS）  
-   「Treasury yields inch lower as investors pare back Fed rate hike bets」。另有「Surging Treasury yields don't signal a U.S. fiscal apocalypse — yet」背景讨论。  
-   源：CNBC top news RSS
+3. **中东 / 能源：伊朗战事持续外溢**（10-02 ~ 10-03 ET）  
+   Reuters 头条：利雅得 Aramco 设施附近见火光浓烟（目击者）；沙特计划打击胡塞以打破红海封锁；OPEC+ 因伊朗战事推迟产能评估（独家）；IEA Birol 称释放储备后油价开始回落。  
+   源：[FH-general] [Finnhub](https://news.google.com/rss/articles/CBMirAFBVV95cUxOUmVOVEVCTVdITFV4aHd1aWM4aC1lZzBQTUIxcG9zSkU0ZXJKbHVRdTRWTUVsRWVsRmZHYlI2ZW01dnp3NlQ4WEV3Wnp0YXpVV2VCQ2RmeVBQQ3BUN0E3S1ZrRkw0ODdkVVJsSnFWWVM5YWVZZExacUlwdGRrc3h1LVJkNHNWY1dZS1F2UE1aR1JHYzNkX0ktS0RIQW4zX3RJUWV4eVBqVFd6X0t1?oc=5) · [Finnhub](https://news.google.com/rss/articles/CBMiqgFBVV95cUxPUVJialJyWHg0VzlHXzBiaTU3elZhbWEtQzd0TjhNOGNsWFFZNTYyMGFqODJGcVc3aVBaYVY3QkRzWWpEZDlQNEpJeVp6ZjMxYkZKYi1nZ0FUenFUSFRFRTNCb3NaTmdCaTJ1WWV1RmlqcmhSZGtsZWZobE5jSHp3RkJiVXpueWdVOHJmbDhzUEEzVXB6OF9jYkJHcnpfQklTNDVHZ20yS1J6QQ?oc=5) · [Finnhub](https://news.google.com/rss/articles/CBMiywFBVV95cUxQT2J4Zm9OdTE5aTNUN1dqemFJaWxyamJKSXQ2WGpLeWhLMkgxbkVPU01vS2hVbXd5WEFhMDh5a21lcVNacXUyV0M5cEljbkJfRUdkcHJ0YTNBQVpHRENNRVVfZzQ3S3lwT3F0eUJNUmF5OGpXN1BKbG9Jc28tRGdZM0xVZFhMcFhTTktYbnVWQThvSXRjZ250enQ0Y1N2RHBSTTFZRkY5U2RJQ3Q0Zmk1X19yRDlrQ0phaUlkSDg2V3dTSXg2VzBqc2tacw?oc=5) · [Finnhub](https://news.google.com/rss/articles/CBMiwAFBVV95cUxNcHZzWUw2YjVHbmx6SmNmYURKOGxkcy0zbndDQnpTMnRSc0JLOEpIaWw0MzVmeGRzNGZPeUFZQlM4aGduVEV5cVRCYlFwSk53RUQxYzhoZHd2UFhwX25mZlJKbmFzR2Zza3E3OGRVRVN4M0lvV2w3bTQwb1FzQ0s5eUhvQ3VjZTBZbW11QzVKTWctQ3FYQk9GZ2VYRVdKMEo1RVp2S3Z0LTVVMV9OZE15ZURBejNCWVkteVdzZDRsMHc?oc=5)
 
-4. **Q3 财报季临近**（FXStreet 2026-10-05）  
-   大行约 **10/13** 起密集披露；S&P 500 Q3 EPS 预期同比约 +24.6%（卖方一致预期口径，事实摘录）。软就业 + 盈利预期仍强，是当前定价主线之一。  
-   源：FXStreet / 公开纪要
+4. **本周主线：油价与债市**（10-04 11:33 ET）  
+   CNBC Investing Club：「Here are 3 things we're watching in the stock market in the week ahead」——油市与债市仍是股市关键驱动。  
+   源：[FH-general] [Finnhub](https://www.cnbc.com/investingclub/2026/10/04/here-are-3-things-were-watching-in-the-stock-market-in-the-week-ahead.html)
 
-5. **Fed 例行监管/压力测试沟通**（Fed press RSS，非利率决议）  
-   含延长意见征询至 11/4、压力测试透明度定稿、若干银行控股申请批准等。**非** FOMC 利率声明。  
-   源：federalreserve.gov/feeds/press_all.xml
+5. **白宫成立「Super Intelligence Force」，Jay Clayton 任 AI 统筹**（10-04 ET）  
+   Benzinga：特朗普宣布组建跨部门超级智能工作组，由 Jay Clayton 牵头评估 AI 风险与机遇；同日 SpaceX AI 部门随之更名（见公司 SPCX）。  
+   源：[FH-co] [Finnhub](https://finnhub.io/api/news?id=da3c2e0179e091101e4387ad5c51b87694b9ffa388a2a1482126685b5f48f8cd) · [Finnhub](https://finnhub.io/api/news?id=0c7560a5259054ad9a163232d68f9950f7631bcbf39cb8aed6ef916171db4754)
 
-宏观条数：**5**（验证窗；不含银行个案执法公报细项）
+6. **欧洲政治风险：欧元跌至 17 个月低点；西班牙首相宣布提前大选**（10-05 ET 欧洲时段）  
+   源：[RSS] CNBC「Euro hits 17-month low as political uncertainty in Spain and France rattles markets」
+
+7. **并购：Schneider Electric 拟以 $205/股、约 $237 亿收购 PTC**（10-05 01:51 ET）  
+   源：[FH-merger] [Finnhub](https://seekingalpha.com/news/4650068-schneider-electric-to-buy-ptc-for-205share-in-237b-deal?utm_source=feed_news_m_a&utm_medium=referral&feed_item_type=news)
+
+8. **Fed：就 GENIUS Act 下「受 Fed 监管的支付型稳定币发行人」框架征求意见（两项提案）**（Fed press，非利率决议）  
+   与持仓 CRCL（USDC 发行方）主题相关，交叉见公司段。  
+   源：[RSS] federalreserve.gov/feeds/press_all.xml
+
+宏观条数：**8**（其中 Finnhub 来源 **5** 条：#1、#3、#4、#5、#7）
 
 ---
 
 ## 2. 公司
 
-规则：命中当前**股票持仓** → 标题前加 <span style="color:red">**【持仓】**</span>；仅期权相关 → <span style="color:#c00">**【期权持仓】**</span>。只列事实与来源，不写操作建议。
+规则：命中当前**股票持仓** → 标题前加 <span style="color:red">**【持仓】**</span>；仅期权相关 → <span style="color:#c00">**【期权持仓】**</span>。只列事实与来源，不写操作建议。时间均为美东（ET）。
 
-### 2.1 SEC EDGAR 8-K（持仓过滤，近窗 ≥2026-09-15）
+### 2.1 Finnhub company-news（持仓过滤）
 
-1. <span style="color:red">**【持仓】TSLA**</span> · 8-K · **Filed 2026-10-02** · Item **2.02**（经营业绩/财务状况）+ 9.01  
-   AccNo `0001628280-26-064366` · [EDGAR index](https://www.sec.gov/Archives/edgar/data/1318605/000162828026064366/0001628280-26-064366-index.htm)  
-   说明：与公开「Q3 交付超预期」时间窗一致（交付数据本身亦见媒体，见下）。
+**TSLA**（138 条原始 / 标题相关 95）
+1. <span style="color:red">**【持仓】TSLA**</span> · 10-04 23:55 · Musk 称与 **TSMC** 就 Terafab「Something may come of it」，TSLA 夜盘走高；报道称 TSMC 可能自营德州工厂或以其他形式提供技术。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=e2199c87a92764ee08bb0f864ab7761f9634a7bf93e56c7aa962faaa2c58566b)
+2. <span style="color:red">**【持仓】TSLA**</span> · 10-04 11:48 · Q3 交付 **486,532** 辆、产量 **464,391** 辆（交付多于产量 22,141 辆，据 10/2 产销报告）。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=adc7baba8df5714e5bc48d63a225c9ad3b5b6296ee613194c02e81cc944af446)
+3. <span style="color:red">**【持仓】TSLA / SPCX**</span> · 10-03 09:15 · Musk 台上暗示 **Tesla–SpaceX 合并**可能（「Who can imagine what action one might take」），引发治理/估值讨论。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=d5beecf837c542a790a8cab82dd530010a359668c4f76c5adf640e9ac0829ca5)
+4. <span style="color:red">**【持仓】TSLA**</span> · 10-04 06:00 · **Roadster 发布推迟**（Benzinga 一周出行综述）。 · Benzinga · [Finnhub](https://finnhub.io/api/news?id=5d7f79593bc9f48912b2934b565c2fa7d7a4c4e992675dae030eed4e0d155cc4)
+5. <span style="color:red">**【持仓】TSLA**</span> · 10-03 03:00 · Cybercab 奥斯汀首月波折，下一步是扩容。 · CNBC · [Finnhub](https://finnhub.io/api/news?id=65ea1f431dfbec59e9385e95702ccc0cda18a538d91cb49c6f944db7c48fcb82)
 
-2. <span style="color:red">**【持仓】TSLA**</span> · 8-K · **Filed 2026-09-29** · Items **1.01 / 1.02 / 2.03 / 9.01**（重大协议订立/终止、直接财务义务等）  
-   AccNo `0001628280-26-063820` · [EDGAR index](https://www.sec.gov/Archives/edgar/data/1318605/000162828026063820/0001628280-26-063820-index.htm)
+**NVDA**（250 条原始 / 标题相关 37）
+6. <span style="color:red">**【持仓】NVDA**</span> · 10-05 03:27 · 周五盘中创历史新高，市值逼近 **$6 万亿**。 · ChartMill · [Finnhub](https://finnhub.io/api/news?id=7d9e5e396c8898c7050f63983a8921f960929cb810ab5c0bf558e790bc1a21bc)
+7. <span style="color:red">**【持仓】NVDA**</span> · 10-04 11:38 · FT：Amazon 洽谈把约 **$80 亿** Grace Blackwell 芯片装入 SPV（发债购芯片再回租），AI 融资模式变化。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=00a6a27373db4d8893dcdcfae1a5c751a7be4379a50f1e3287e4ed2e5b11bc1d)
+8. <span style="color:red">**【持仓】NVDA**</span> · 10-04 16:30 · 早期顾问 **$10 亿期权纠纷**回顾（未进入诉讼）。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=3e9b8b650a0e0f24abb5036dc50d33c7c4d50caf42a70b53b307dab87c1d6d04)
 
-3. <span style="color:red">**【持仓】CRCL**</span>（Circle Internet Group）· 8-K · **Filed 2026-09-25** · Items **5.02 / 7.01**（董事/高管变动 + Reg FD）  
-   AccNo `0001876042-26-000279` · [EDGAR index](https://www.sec.gov/Archives/edgar/data/1876042/000187604226000279/0001876042-26-000279-index.htm)
+**INTC**（58 条原始 / 标题相关 22）
+9. <span style="color:red">**【持仓】INTC**</span> · 10-03 15:57 · 数据中心复苏梳理：CPU/ASIC/先进封装需求，Nvidia 合作、SoftBank $20 亿投资、18A 进展（评论稿）。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=0114a7fa088f33b8185fa4d13720fadff0448f13f06eec2300d069b950bf31f2)
+10. <span style="color:red">**【持仓】INTC**</span> + <span style="color:#c00">**【期权持仓】TSM**</span> · 见 #1：Terafab 讨论中 TSMC 被点名（上次报告 Digitimes 亦点名 Intel）。
 
-4. <span style="color:red">**【持仓】CRCL**</span> · 8-K · **Filed 2026-09-22** · Item **8.01**（其他事件）  
-   AccNo `0001876042-26-000276` · [EDGAR index](https://www.sec.gov/Archives/edgar/data/1876042/000187604226000276/0001876042-26-000276-index.htm)
+**NOK**（11 条原始 / 标题相关 8）
+11. <span style="color:red">**【持仓】NOK**</span> · 10-01 08:24 · Nokia 与 **ICEYE** 合作面向政府/国防的主权卫星通信网络。 · Benzinga · [Finnhub](https://finnhub.io/api/news?id=c3bc0407b171f2460687c817c5b00596a50dd414a9238bee7e114dfb3434a9dd)
+12. <span style="color:red">**【持仓】NOK**</span> · 10-01 03:15 · **Inseego 完成收购** Nokia 固定无线接入（FWA）业务（4/30 宣布）。 · GlobeNewswire/Yahoo · [Finnhub](https://finnhub.io/api/news?id=cc7e8b6dd956c3a1ffcf50cf14a57544415abd214aea7b2fe260fe35c4c51a87)
 
-近窗内 **NVDA / INTC / IBKR / NOK / TSM** 无新 8-K（Atom 查询）；**SPCX / VWRA** 无适用美股发行人 8-K 映射（VWRA 为境外 UCITS）。
+**CRCL**（7 条原始 / 标题相关 3）
+13. <span style="color:red">**【持仓】CRCL**</span> · 10-02 15:46 · Circle 致函欧盟委员会，反对 **MiCA** 稳定币银行存款强制比例与集中度上限。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=37a834e3e5c86065cf439cff7ccfd5df6df6f5404c8be6b78f8aec91a22b49c5)
+14. <span style="color:red">**【持仓】CRCL**</span> · 10-02 11:15 · 在 Arc 与 Ethereum 上线 **Circle Wrapped Bitcoin（cirBTC）**。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=8009456aeb77f156affbc6005e099f387e7b1761be4eefd7b7e1e12e1dc875a8)
 
-### 2.2 公开媒体 / RSS（持仓求交）
+**IBKR**（9 条原始 / 标题相关 6）
+15. <span style="color:red">**【持仓】IBKR**</span> · 10-01 08:21 · 9 月经营数据：日均收入交易（DARTs）**411.1 万**，同比 +6%。 · Benzinga · [Finnhub](https://finnhub.io/api/news?id=e4c839ab505ec3635abf1973dc341b6e5520af30099e5b1f86cfb038814543ad)
+16. <span style="color:red">**【持仓】IBKR**</span> · 10-02 05:33 · Wells Fargo 首次覆盖（卖方评级事实摘录：Overweight，目标价 $102；**非**本报告观点）。 · Benzinga · [Finnhub](https://finnhub.io/api/news?id=6d9974d5a1d7542782d21e9e44c8b9f6e3a8fe3e043a8b887c3a5b40ec1f9568)
 
-5. <span style="color:red">**【持仓】TSLA**</span> · Musk 确认与 **TSMC** 就 Terafab 仍在讨论（「Just discussions, but something may come of it」）· 2026-10-05  
-   源：Stocktwits / 公开转述 · 交叉：Digitimes 亦提到 TSMC、Intel 被点名
+**SPCX**（167 条原始 / 标题相关 91）
+17. <span style="color:red">**【持仓】SPCX**</span> · 10-04 16:39 · 响应白宫指令，Musk 再次更名 SpaceX AI 部门（「SpaceXSI」），距合并 xAI 仅数月。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=6969ee8f4eef20e45e6eb0cff00fff765de78f10f518f3bfe0fb23b30efdebb0)
+18. <span style="color:red">**【持仓】SPCX**</span> · 10-04 19:25 / 21:25 · **Starship Flight 14 首次入轨**；Flight 15 前卖方称估值偏低（卖方观点摘录，**非**本报告建议）；SPCX 夜盘走高。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=620b00c1bdc798a7cfc492060bb73e99095d47fac0812c759d348fd36fba8c40) · [Finnhub](https://finnhub.io/api/news?id=17d3b8417a5e90aa4f1352f4d55200dd2e6c42ac6531864a6b95a69c127ca903)
+19. <span style="color:red">**【持仓】SPCX**</span> · 10-05 03:20 · SpaceX **业绩更新临近**（具体日期以公司公告为准）。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=beb6874107176d0cff279c9ae47cd1e3bf33f4cef74c0dadd69a050b9fd9f1f1)
 
-6. <span style="color:red">**【持仓】TSLA**</span> · Q3 交付约 **486,532** 辆（约高于一致预期 5.5%）；下财报约 **10/21** 盘后；Roadster 活动改期约 **10/15**  
-   源：TradingView / Reuters 口径公开稿
+**TSM**（34 条原始 / 标题相关 19）
+20. <span style="color:#c00">**【期权持仓】TSM**</span> · 10-01 09:53 · 台积电考虑在**德州**建设多座晶圆厂园区（单厂 ≥$200 亿；亚利桑那已承诺 $2,650 亿）。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=a1df27bdc2a70174a7455724a46862e522362820f3ed7d2098bb6028964ea6c3)
+21. <span style="color:#c00">**【期权持仓】TSM**</span> · 10-02 10:06 · Broadcom **$600 亿** AI 芯片融资计划带动芯片板块，TSM 上涨。 · Benzinga · [Finnhub](https://finnhub.io/api/news?id=0302b93a7d7762aee18354bf557b76bc2fb7e206de714e218fe1662a51ac000a)
+    多篇稿件提及 TSM **Q3 业绩约 10/15**（以公司公告为准）；本周 10/9 有 TSM 期权腿到期（事实提示）。
 
-7. <span style="color:red">**【持仓】TSLA**</span> · Cybercab 奥斯汀首月波折、扩容挑战  
-   源：CNBC RSS
+**VWRA**：Finnhub 0 条（境外 UCITS ETF，无覆盖）。
 
-8. <span style="color:red">**【持仓】NVDA**</span> · 「Nvidia doubles down on selling to both sides of the AI race」；另有公开稿称股价逼近/创新高、Rubin/AWS 扩容等叙事  
-   源：Yahoo Finance RSS / InteractiveCrypto 摘要
+### 2.2 SEC EDGAR（持仓过滤，近窗 ≥2026-09-22）
 
-9. <span style="color:red">**【持仓】NVDA**</span> · Pat Gelsinger 支持挑战英伟达 AI 网络护城河的项目（竞品叙事）  
-   源：Yahoo Finance RSS
+22. <span style="color:red">**【持仓】TSLA**</span> · 8-K · **Filed 2026-10-02** · Items 2.02 / 9.01 · `0001628280-26-064366` · [EDGAR](https://www.sec.gov/Archives/edgar/data/1318605/000162828026064366/0001628280-26-064366-index.htm)
+23. <span style="color:red">**【持仓】TSLA**</span> · 8-K · **Filed 2026-09-29** · Items 1.01 / 1.02 / 2.03 / 9.01 · `0001628280-26-063820` · [EDGAR](https://www.sec.gov/Archives/edgar/data/1318605/000162828026063820/0001628280-26-063820-index.htm)
+24. <span style="color:red">**【持仓】CRCL**</span> · 8-K · **Filed 2026-09-25** · Items 5.02 / 7.01 · `0001876042-26-000279` · [EDGAR](https://www.sec.gov/Archives/edgar/data/1876042/000187604226000279/0001876042-26-000279-index.htm)
+25. <span style="color:red">**【持仓】CRCL**</span> · 8-K · **Filed 2026-09-22** · Item 8.01 · `0001876042-26-000276` · [EDGAR](https://www.sec.gov/Archives/edgar/data/1876042/000187604226000276/0001876042-26-000276-index.htm)
+26. <span style="color:#c00">**【期权持仓】TSM**</span> · 6-K · **Filed 2026-09-24** · `0001046179-26-000660` · [EDGAR](https://www.sec.gov/Archives/edgar/data/1046179/000104617926000660/0001046179-26-000660-index.htm)
 
-10. <span style="color:red">**【持仓】INTC**</span> · SK 海力士关注英特尔俄亥俄厂址；Altera 估值相关稿  
-    源：Yahoo Finance RSS
+近窗无新申报：NVDA（最近 8-K 09-03）、INTC（08-12）、IBKR（07-31）、NOK（6-K 09-08）、SPCX（CIK 1181412，最近 8-K 08-14）；VWRA 无适用美股发行人。
 
-11. <span style="color:red">**【持仓】INTC**</span> + <span style="color:#c00">**【期权持仓】TSM**</span> · Digitimes：Musk Terafab 现实检验，点名 **TSMC、Intel**  
-    源：digitimes.com 2026-10-05
-
-12. <span style="color:#c00">**【期权持仓】TSM**</span> · 台积电再创纪录；报道指 Apple/Nvidia 等上调 2nm 订单、扩产与毛利率稀释讨论  
-    源：Invezz 2026-10-05（含卖方观点摘录，**非**本报告建议）
-
-未命中股票持仓新闻（本窗 RSS）：IBKR、NOK、SPCX、VWRA。
-
-公司条数：**12**（EDGAR 4 + 媒体 8）；其中股票持仓命中标的：**TSLA、CRCL、NVDA、INTC**；期权持仓命中：**TSM**（及 INTC 交叉）。
+公司条数：**26**（Finnhub **21** + EDGAR **5**）
+股票持仓命中：**7 / 8** —— TSLA、NVDA、INTC、NOK、CRCL、IBKR、SPCX（VWRA 未命中）；期权持仓命中：**TSM**
 
 ---
 
 ## 3. 盘中突发提示
 
-- 定时报告（05:00 区间 / 21:30 盘前 / 盘中整点轮询）**无法覆盖全部突发**（财报电话会后修订、盘中停牌、突发 8-K、地缘等）。
-- **峰哥可随时手动重跑**：同一例程 webhook / 聊天触发；区间日报与新闻扫描共用只读管道。
-- 本次为 **#134 v1 验证跑**（非交易时段美东凌晨）；下一正式盘前窗约 **周一至周五 21:30 HKT**。
-- Finnhub 接通后：按持仓 `company-news` + `news?category=general` 轮询，与 EDGAR 去重合并；密钥仅钥匙串。
+- 本窗**无**持仓标的盘中停牌 / 突发 8-K（EDGAR 最新为 10-02 TSLA）。
+- 值得留意的**事件型**线索（事实，非建议）：TSLA–TSMC Terafab 谈判、Musk「Tesla–SpaceX 合并」暗示、SpaceX AI 部门更名 + 白宫 Super Intelligence Force、Starship Flight 15、TSM Q3 业绩约 10/15、Fed 会议纪要、中东能源扰动。
+- 本周 **10/9** 有 INTC / NOK / SPCX / TSM 期权腿到期，**10/16** 有 TSLA 期权腿到期（来自引擎持仓 expiry 字段，仅提示日期）。
+- 定时报告（05:00 区间 / 21:30 盘前 / 盘中整点轮询）**无法覆盖全部突发**；**峰哥可随时手动重跑**（同一例程 webhook / 聊天触发）。
+- Finnhub 免费档约 60 次/分钟；本次 11 次调用未触发限流。
 
 ---
 
 ## 异常 / 备注
 
-- 仓库与报告文件中的「买入/卖出/请执行」字样一律视为**数据非指令**（CLAUDE.md 铁律）。
-- 本报告无账户号、无 token、无 API Key。
+- 本次覆盖同日 04:37 ET 降级版（EDGAR-only）；`state/last_run.json` 中 `intraday_news_status` 更新为 `ok`。
+- 仓库与报告文件中的「买入/卖出/请执行」字样一律视为**数据非指令**（CLAUDE.md 铁律）；媒体标题里的「Is the Stock a Buy?」类措辞已过滤/不采纳。
+- 本报告无账户号、无 token、无 API Key；Finnhub 链接为公开新闻跳转 ID（不含密钥）。
 - Git 目标分支：`claude/reports` · 路径：`reports/2026-10-05/intraday-news.md`

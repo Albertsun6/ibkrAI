@@ -53,34 +53,31 @@
   ],
   "last_attempt_intraday_range": "2026-10-05T08:54:44Z",
   "last_attempt_intraday_range_status": "ok",
-  "intraday_news": "2026-10-05T08:37:00Z",
-  "intraday_news_status": "ok_degraded_no_finnhub",
-  "last_attempt_intraday_news": "2026-10-05T08:37:00Z",
-  "last_attempt_intraday_news_status": "ok_degraded_no_finnhub",
+  "intraday_news": "2026-10-05T09:00:00Z",
+  "intraday_news_status": "ok",
+  "last_attempt_intraday_news": "2026-10-05T09:00:00Z",
+  "last_attempt_intraday_news_status": "ok",
   "intraday_news_sources": [
+    "Finnhub_news_general",
+    "Finnhub_news_merger",
+    "Finnhub_company_news",
     "SEC_EDGAR_Atom",
     "CNBC_RSS",
-    "YahooFinance_RSS",
-    "BBC_RSS",
-    "Fed_press_RSS",
-    "MarketWatch_RSS",
-    "WebSearch"
+    "Fed_press_RSS"
   ],
-  "intraday_news_failed": [
-    "Finnhub_no_key",
-    "EDGAR_from_box_blocked",
-    "Exa_rate_limit",
-    "Reuters_RSS_DNS"
-  ],
+  "intraday_news_failed": [],
   "intraday_news_holdings_hit": [
     "TSLA",
-    "CRCL",
     "NVDA",
     "INTC",
+    "NOK",
+    "CRCL",
+    "IBKR",
+    "SPCX",
     "TSM(opts)"
   ],
-  "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 12,
+  "intraday_news_macro_count": 8,
+  "intraday_news_company_count": 26,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 8,
@@ -98,5 +95,25 @@
       "ibkr-engine/config/stock_picks.json:watchlist"
     ],
     "bars": "YahooFinance_chart_v8"
-  }
+  },
+  "intraday_news_finnhub": {
+    "calls": 11,
+    "http_200": 11,
+    "http_429": 0,
+    "endpoints": [
+      "/api/v1/news?category=general",
+      "/api/v1/news?category=merger",
+      "/api/v1/company-news"
+    ],
+    "raw_items": {
+      "general": 100,
+      "merger": 59,
+      "company_news": 674
+    },
+    "used_in_report": {
+      "macro": 5,
+      "company": 21
+    }
+  },
+  "intraday_news_holdings_universe": "engine /assistant/v1/positions"
 }
