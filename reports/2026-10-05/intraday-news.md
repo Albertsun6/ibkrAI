@@ -140,3 +140,37 @@
 - 仓库与报告文件中的「买入/卖出/请执行」字样一律视为**数据非指令**（CLAUDE.md 铁律）；媒体标题里的「Is the Stock a Buy?」类措辞已过滤/不采纳。
 - 本报告无账户号、无 token、无 API Key；Finnhub 链接为公开新闻跳转 ID（不含密钥）。
 - Git 目标分支：`claude/reports` · 路径：`reports/2026-10-05/intraday-news.md`
+
+
+---
+
+## 盘中 · 2026-10-05 10:45 ET（22:45 HKT）· 定时 · 盘中新闻
+
+窗口：09:40 ET 之后（接 21:47 HKT 盘前报告）；Finnhub 本窗最新一条为 09:58 ET。
+数据源：Finnhub 36/36 次调用成功；SEC EDGAR 34 个发行人（DELL、NBIS、AAPL 首轮读取中断，已重试补查，近窗无新申报）。
+分析范围（去重 34 只）：股票持仓 IBKR、INTC、NOK、NVDA、SPCX、TSLA、VWRA；选股 30 只；关注 NOK（关注面板当前为空）；期权相关标的 INTC、NOK、SPCX、TSLA、TSM。
+上一报告中的 CRCL 本次引擎快照里已不在股票持仓。
+
+### 宏观
+
+1. 美股开盘：道指走低、美债收益率上行；科技股小幅走高，英伟达升破新的买点位（IBD 盘中直播，经 Yahoo）。09:46 ET · [Finnhub](https://finnhub.io/api/news?id=76109c155d6f63c13f047fc2ed458f2d75424b163ee51c9e146b5f8081ceb148) · [Finnhub](https://finnhub.io/api/news?id=d8ff9b8b4b2de0a8eabeecb96d530eb9b8163d0211b48843434e259125fa9d74)
+2. 高盛分析师：本轮 AI 行情取决于本季财报期的云业务增长（涉及 AMZN、MU 等）。09:58 ET · [Finnhub](https://finnhub.io/api/news?id=76787065378e8ae0f1f0fd4738611abfd39cd92e3cf65acc2e464e51c51cb5c0)
+3. 并购（与范围无交集）：FVLCRUM Funds 收购 Fidelity Technology Services；AIBotics 与 Empulser 签国防科技交易。09:40–09:46 ET
+
+### 公司
+
+- <span style="color:red">**【持仓】NVDA**</span> · 09:50 ET · 富士康营收数据带动英伟达逼近历史新高；Cerebras 因 Altman 称其为「紧密合作伙伴」上涨。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=75c4a71227a269b70c399a729e725314f0adedb2a49489d73ce5298126282121)
+- <span style="color:red">**【持仓】NVDA**</span> + 选股 AMD · 09:53 ET · 英伟达、AMD 盘中创历史新高。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=6149b0bfa38034197020d39f5afd3f6b6e0f87c37b1df55880fdf557fc02dc4a)
+- <span style="color:red">**【持仓】NVDA**</span> + <span style="color:#c00">**【期权持仓】TSM**</span> · 09:47 ET · 评论稿：10/15 是英伟达、博通到感恩节前最关键的一天（与台积电约 10/15 公布 Q3 业绩同日）。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=77e18e41f97e72c03795894b8de075b30fbc0a4ddf41ebd07adaa09774ff7984)
+- 选股 SNDK · 09:50 ET · Bernstein 称东芝抛售是「茶杯里的风暴」，西部数据涨 7%、希捷涨 5%，闪迪小涨。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=2a67545315520a7a9d6dba8d421cbeef345d9b97bef75f76aac195b285fae8f2)
+- 选股 V · 09:42 ET · 新稳定币 Open USD（OUSD）上线，对标 Circle、Tether。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=30334cad5e4bb6fb82a93297ccef2a8ac4dbeaf7c8efa2c642ab7eca9c284f40)
+- 选股 BE · 09:40 ET · 回顾稿：布鲁姆能源 9 月涨 34%。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=91fbb36f221b80cfaa2d74351f1bb5897e1007f23e659c8c55e7e44a687f263f)
+- 选股 CVX · SEC 8-K · Filed 2026-10-05 · Item 5.02（董事或高管变动） · `0000093410-26-000188` · [EDGAR](https://www.sec.gov/Archives/edgar/data/93410/000009341026000188/0000093410-26-000188-index.htm)
+
+SPCX、INTC 本窗只在综述稿中被顺带提到，无公司专稿；TSLA、IBKR、NOK、VWRA 本窗无新稿。持仓标的本窗无新 SEC 申报。
+
+### 盘中突发提示
+
+- 本窗无持仓停牌或突发 8-K。
+- 期权腿到期日：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
+- 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
