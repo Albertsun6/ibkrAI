@@ -26,5 +26,33 @@
     "TSM(opts)"
   ],
   "last_attempt_intraday_range": "2026-10-05T08:34:20Z",
-  "last_attempt_intraday_range_status": "ok"
+  "last_attempt_intraday_range_status": "ok",
+  "intraday_news": "2026-10-05T08:37:00Z",
+  "intraday_news_status": "ok_degraded_no_finnhub",
+  "last_attempt_intraday_news": "2026-10-05T08:37:00Z",
+  "last_attempt_intraday_news_status": "ok_degraded_no_finnhub",
+  "intraday_news_sources": [
+    "SEC_EDGAR_Atom",
+    "CNBC_RSS",
+    "YahooFinance_RSS",
+    "BBC_RSS",
+    "Fed_press_RSS",
+    "MarketWatch_RSS",
+    "WebSearch"
+  ],
+  "intraday_news_failed": [
+    "Finnhub_no_key",
+    "EDGAR_from_box_blocked",
+    "Exa_rate_limit",
+    "Reuters_RSS_DNS"
+  ],
+  "intraday_news_holdings_hit": [
+    "TSLA",
+    "CRCL",
+    "NVDA",
+    "INTC",
+    "TSM(opts)"
+  ],
+  "intraday_news_macro_count": 5,
+  "intraday_news_company_count": 12
 }
