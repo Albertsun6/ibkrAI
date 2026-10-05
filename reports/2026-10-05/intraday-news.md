@@ -174,3 +174,31 @@ SPCX、INTC 本窗只在综述稿中被顺带提到，无公司专稿；TSLA、I
 - 本窗无持仓停牌或突发 8-K。
 - 期权腿到期日：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
 - 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
+
+---
+
+## 盘中 · 2026-10-05 11:50 ET（23:50 HKT）· 定时 · 盘中新闻
+
+窗口：09:58 ET 之后（接 10:45 ET 盘中段）；Finnhub 本窗最新一条为 11:38 ET。
+数据源：Finnhub 36 次调用，34 次首轮成功，META、AAPL 首轮连接中断，已重试补查成功，本窗无新稿；SEC EDGAR 34 个发行人，WMT 首轮读取中断，改用 EDGAR Atom 补查，近窗无新申报；CNBC 公开 RSS 补充宏观。
+分析范围（去重 34 只）：股票持仓 IBKR、INTC、NOK、NVDA、SPCX、TSLA、VWRA；选股 30 只；关注 NOK（关注面板当前为空）；期权相关标的 INTC、NOK、SPCX、TSLA、TSM。
+
+### 宏观
+
+1. 纳指在科技股带动下再创新高；交易员关注油价和收益率。11:49 ET · [CNBC](https://www.cnbc.com/2026/10/04/stock-market-today-live-updates.html)
+2. 美债收益率周一走高，市场等待 Fed 会议纪要。10:53 ET · [CNBC](https://www.cnbc.com/2026/10/05/treasury-yields-bonds-fed-rates.html)
+3. 并购（与范围无交集）：WIZE Solutions 多项收购；Lanterne Dx 完成与 Flagship Biosciences 合并；Davidson Kempner 披露 Tate & Lyle、DCC 的 Form 8.3。10:15–10:51 ET
+
+### 公司
+
+- 选股 MRK · 10:35 ET · 出现在 ChartMill「标普 500 今日跳空个股」名单。 · ChartMill · [Finnhub](https://finnhub.io/api/news?id=29efb9272e34194989ca6cbc84d29c5a3f9fe9d98e4e151f9a926c3e72b44583)
+- 选股 MSFT · 11:36 ET · CNBC 专题稿：纳德拉在 AI 时代能否再次重塑微软。 · [CNBC](https://www.cnbc.com/2026/10/05/satya-nadella-reinvented-microsoft-once-can-he-do-it-in-the-ai-era.html)
+- 选股 NBIS · SEC Form 4 ×2（内部人交易申报） · Filed 2026-10-05 · `0001513845-26-000122` · [EDGAR](https://www.sec.gov/Archives/edgar/data/1513845/000151384526000122/0001513845-26-000122-index.htm) · `0001513845-26-000120` · [EDGAR](https://www.sec.gov/Archives/edgar/data/1513845/000151384526000120/0001513845-26-000120-index.htm)
+
+股票持仓（IBKR、INTC、NOK、NVDA、SPCX、TSLA、VWRA）和期权标的 TSM 本窗无新稿、无新 SEC 申报。CVX 8-K（Item 5.02）已在 10:45 ET 段列出。
+
+### 盘中突发提示
+
+- 本窗无持仓停牌或突发 8-K；无持仓命中，无重大宏观，本段不单独推送。
+- 期权腿到期日：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
+- 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
