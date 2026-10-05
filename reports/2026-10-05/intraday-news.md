@@ -202,3 +202,35 @@ SPCX、INTC 本窗只在综述稿中被顺带提到，无公司专稿；TSLA、I
 - 本窗无持仓停牌或突发 8-K；无持仓命中，无重大宏观，本段不单独推送。
 - 期权腿到期日：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
 - 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
+
+---
+
+## 盘中 · 2026-10-05 12:40 ET（10-06 00:40 HKT）· 定时 · 盘中新闻
+
+窗口：11:38 ET 之后（接 11:50 ET 盘中段，与上段去重）；Finnhub 本窗最新一条为 11:51 ET。
+数据源：Finnhub 36 次调用全部成功；SEC EDGAR 34 个发行人全部读取成功；CNBC 公开 RSS 补充宏观。
+分析范围（去重 34 只）：股票持仓 IBKR、INTC、NOK、NVDA、SPCX、TSLA、VWRA；选股 30 只；关注 NOK（关注面板当前为空）；期权相关标的 INTC、NOK、SPCX、TSLA、TSM。
+
+### 宏观
+
+1. 中国关闭数百家银行，北京推动金融体系整固。12:41 ET · [CNBC](https://www.cnbc.com/2026/10/05/china-banks-consolidation-economy.html)
+2. 纽约市议会 AI 听证会，Anthropic、OpenAI、Google、Meta 高管出席作证。12:40 ET · [CNBC](https://www.cnbc.com/2026/10/05/anthropic-openai-google-meta-execs-testify-nyc-council-ai-hearing.html)
+3. 巴西股市大涨，博索纳罗被视为总统大选热门。11:47 ET · [CNBC](https://www.cnbc.com/2026/10/05/brazilian-stocks-jump-bolsonaro-now-heavy-favorite-to-win-presidency.html)
+4. 并购（与范围无交集）：SPIE 收购法国 Clauser。11:45 ET · GlobeNewswire
+
+### 公司
+
+- <span style="color:red">**持仓 NVDA**</span> · 11:51 ET · 市场传闻稿：英伟达与 Groq 的 200 亿美元授权协议遭诉讼（摘要截断，原告与诉由未在摘要中披露）。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=0e0f43adf0b5f8db069d376e6b7bc50d4a689700c98641f1d5ae87933f96ab9b)
+- <span style="color:red">**持仓 NVDA**</span> · 11:51 ET · 评论稿：英伟达人均营收约 720 万美元，三年增约 5 倍（过去 12 个月营收 3029.7 亿美元，约 4.2 万员工）。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=fb56f6ad3dd10485a7f4e1b6c50af21909d14625d8bbab09f52060bc2db42aac)
+- <span style="color:red">**持仓 TSLA**</span> · 11:48 ET · 评论稿：a16z 投资人 David George 预计十年内美国新车将全部自动驾驶。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=84aa24016f5b425448c206757725b5c904116005fbae15fc807502632a367645)
+- 选股 AMZN · 11:47 ET · 评论稿：亚马逊估值处于上市以来最低。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=d985d2d97711e1405e8d19af8541f91db6012ed3f4220423367f5e98b89a30b5)
+- 选股 MU、DELL · 11:40 ET · 西部数据 10/2 跌 10.2% 回顾稿，顺带提及。 · Yahoo · [Finnhub](https://finnhub.io/api/news?id=c8d26ec5076685da25ed7fb8ed71dc77812927c41c813ed3dab87f182b50b78d)
+- 选股 NBIS · SEC Form 4（内部人交易申报，本窗新增 1 份） · Filed 2026-10-05 · `0001513845-26-000124` · [EDGAR](https://www.sec.gov/Archives/edgar/data/1513845/000151384526000124/0001513845-26-000124-index.htm)
+
+IBKR、INTC、NOK、SPCX、VWRA 和期权标的 TSM 本窗无新稿、无新 SEC 申报。CVX 8-K（Item 5.02）、NBIS 另两份 Form 4 已在前段列出。
+
+### 盘中突发提示
+
+- 持仓命中：NVDA（Groq 授权协议诉讼传闻），本段短推峰哥。无持仓停牌或突发 8-K。
+- 期权腿到期日：10/9（INTC、NOK、SPCX、TSM），10/16（TSLA）。
+- 可随时手动重跑区间（同一例程 webhook 或聊天触发）。
