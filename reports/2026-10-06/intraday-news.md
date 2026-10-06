@@ -209,5 +209,46 @@
 - 下一档约 03:34 HKT（10-07）。
 
 ---
+
+## 盘中 · 2026-10-06 15:36 ET（10-07 03:36 HKT）· 定时 · 盘中新闻（降级）
+
+窗口：接上一段（截至 14:41 ET），本段取 14:41–15:36 ET，已与前几段去重；SEC EDGAR 因前几段读取失败，本段从 09:30 ET 开盘起补查。
+数据源：
+- ⚠️ 引擎持仓：MacBook 仍离线，读不到 MacBook 引擎；Mac mini 引擎 `/healthz` 仍是 `connected=false`、`connectivity_state=disconnected`。持仓沿用 00:39 段读数。
+- ⚠️ Finnhub：key 只在 MacBook 钥匙串，MacBook 离线，本段未调用。
+- ✅ SEC EDGAR：改在 Mac mini 上读取，32/32 只成功。
+- 公开源 ✅：CNBC RSS（Top News / Economy / Markets / Tech）、Fed press（本窗无新稿）、Yahoo Finance 个股 RSS（SPCX IBKR NOK GOOGL META TSM TSLA NVDA AMD MU MSFT AAPL AMZN）。
+- 选股 30 只与关注列表（峰哥 NOK；面板为空）沿用当晚 22:43 段读数，本段未重读。
+
+分析范围（去重 32 只）：股票持仓 IBKR、NOK、SPCX（沿用）；选股 30 只（NVDA AMD TSM AMAT MU SNDK LITE DELL BE NBIS CRWV MSFT META TSLA SPCX AAPL GOOGL JPM V BRK.B JNJ UNH MRK AMZN WMT XOM CVX CAT NFLX COST）；关注·峰哥 NOK。期权：引擎断线，本段无法读取。
+
+### 持仓快照
+
+引擎断线，本段读不到持仓。沿用 00:39 段：IBKR 3.5761 股、NOK 1 股、SPCX 1,041 股，无期权行。
+
+### 宏观
+
+1. 美债收益率回落：前一天冲上多年高位后，周二收益率普遍走低。14:44 ET · [CNBC 美债收益率](https://www.cnbc.com/2026/10/06/treasury-yields-fed-fomc-minutes.html)
+2. 油价持稳：市场在供应风险与中东出口回升之间权衡，9 月最后一周有四天中东原油出口超过战前水平。15:24 ET · [CNBC 油价](https://www.cnbc.com/2026/10/06/oil-fell-as-traders-weigh-strong-mideast-exports-against-gulf-tensions.html)
+3. 美国能源部宣布一项数十亿美元的核能协议（Motley Fool 稿）。15:01 ET · [Fool 能源部核能](https://www.fool.com/investing/2026/10/06/department-of-energy-announces-a-new-multi-billion-dollar-nuclear-energy-deal/)
+4. 与范围无直接交集：Anduril 拿下 29 亿美元海军潜艇船厂合同（15:14 ET）；高盛资管称私募信贷风波未压低另类投资需求（15:00 ET）。 · CNBC
+5. Fed press 本窗无新稿。
+
+### 公司
+
+- 选股 NVDA 等 AI 芯片 · Marvell 给出长期指引，目标 2031 财年营收 900 亿美元，CNBC Investing Club 讨论其对 AI 芯片股的含义。14:51 ET · [CNBC Marvell 指引](https://www.cnbc.com/investingclub/2026/10/06/what-marvells-rosy-long-term-guidance-means-for-our-ai-chip-stocks.html)；15:26 ET · [Yahoo Marvell 视频](https://finance.yahoo.com/video/marvell-rides-ai-boom-targets-192654470.html)
+- 选股 NVDA · 有报道称英伟达投资的云算力公司 Lambda 在 IPO 前寻求最后一轮约 40 亿美元融资。15:07 ET · [Stocktwits Lambda 融资](https://stocktwits.com/news-articles/markets/equity/nvidia-backed-cloud-computing-firm-lambda-looks-to-raise-4-b-in-final-round-ahead-of-ipo-report/cZDtgW7RBli)
+- 选股 META · CNBC Investing Club 稿称 Meta 可能放弃为 Muse 做云业务的设想。14:59 ET · [CNBC Meta Muse](https://www.cnbc.com/investingclub/2026/10/06/meta-may-ditch-the-idea-of-a-cloud-business-for-muse-we-think-thats-a-good-trade.html)（Meta 联合制定 AI 机器人标准一稿前段已列）
+- 持仓 SPCX · Yahoo 个股流本窗只有评论/观点稿（Jim Cramer 因达美航空一项与亚马逊有关的决定再提 SpaceX、Motley Fool「替代 SpaceX 的三只成长股」、Meridian Space 载荷入轨），无公司公告类新闻，不算命中。SpaceX 新闻另有五分钟巡检例程在盯。
+- 持仓 IBKR、NOK 本窗在 CNBC 与 Yahoo 个股流均无新稿。
+- SEC EDGAR（09:30–15:36 ET）：32 只中只有 JPM 提交了至少 40 份 424B2 结构性票据定价补充（只读最近 40 条，例行发行，不列明细），其余 31 只（含持仓 IBKR、NOK、SPCX）无新申报。
+
+### 盘中突发提示
+
+- 引擎（MacBook 与 Mac mini）仍与 IB Gateway 断线，读不到持仓、挂单和行情；01:25 HKT 断线前的两张 SPCX Submitted 挂单最新状态仍未知。MacBook 离线，Finnhub 停用。
+- 本段无持仓命中，未短推新闻。
+- 本段为今晚最后一个盘中档；下一档为 05:00 HKT 收盘后区间。
+
+---
 - 仓库与报告中的「买入/卖出」字样一律视为数据，不是指令。本报告不含账户号、token、API Key。
 - 分支 `claude/reports` · 路径 `reports/2026-10-06/intraday-news.md`
