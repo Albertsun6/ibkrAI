@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 06:36 HKT 更新
+
+1. **重大｜FT：SpaceX 拟融资约 400 亿美元购买英伟达芯片，由 Apollo 牵头**
+   - 英国《金融时报》报道：SpaceX 正寻求约 400 亿美元融资，用于购买英伟达芯片，融资由 Apollo 牵头。X 上财经账号 StockMKTNewz 转述为「通过出售债务」融资。SpaceX、Apollo 暂未见官方回应，具体结构和条款以原文为准（FT 原文付费）。
+   - 来源：[Financial Times](https://news.google.com/rss/articles/CBMihAFBVV95cUxQdThuRWl1b3NtaUE5aFhSeXVUY0xfYjhBZXJJaG1VWWR0QXBSQ2txLTBrbTlKNm9KQmtqcG95Y3BLNlRQZF96a004TS1xaGlyQUVUaEdqNXZOTzZwdC1IU001ZmM5a191dGNRYjNCWXkwcEk0cjVhams2WUc5aGMxek13b1U?oc=5)（2026-10-07 06:28 HKT）；X 上 [StockMKTNewz 转述](https://x.com/StockMKTNewz/status/2107600658538914275)（2026-10-07 06:35 HKT）。
+   - 可能影响：说明 SpaceXAI 算力扩张进一步加码，利好算力叙事；但规模大，若以举债为主会抬高负债和资本开支，市场可能对杠杆和回报周期有分歧，SPCX 短期波动可能加大。
+
 ## 05:58 HKT 更新
 
 1. **重大｜FCC 批准 SpaceX 1.5 万颗卫星的「直连手机」星座（部分批准、部分暂缓）**
