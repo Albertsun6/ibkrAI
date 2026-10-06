@@ -116,40 +116,29 @@
     }
   },
   "intraday_news_holdings_universe": "engine /assistant/v1/positions",
-  "premarket_news": "2026-10-05T13:51:00Z",
+  "premarket_news": "2026-10-06T13:50:00Z",
   "premarket_news_status": "ok_partial_edgar",
-  "last_attempt_premarket_news": "2026-10-05T13:51:00Z",
+  "last_attempt_premarket_news": "2026-10-06T13:50:00Z",
   "premarket_news_failed": [
-    "EDGAR INTC IncompleteRead",
-    "EDGAR CVX IncompleteRead"
+    "EDGAR META timeout"
   ],
   "premarket_news_universe": {
     "holdings": [
       "IBKR",
-      "INTC",
       "NOK",
-      "NVDA",
-      "SPCX",
-      "TSLA",
-      "VWRA"
+      "SPCX"
     ],
-    "opt_underlyings": [
-      "INTC",
-      "NOK",
-      "SPCX",
-      "TSLA",
-      "TSM"
-    ],
+    "opt_underlyings": [],
     "picks": 30,
     "watchlist_panel": [],
     "watchlist_fg": [
       "NOK"
     ],
-    "unique": 34
+    "unique": 32
   },
   "premarket_news_finnhub": {
-    "calls": 36,
-    "http_200": 36,
+    "calls": 34,
+    "http_200": 34,
     "http_429": 0
   }
 }
