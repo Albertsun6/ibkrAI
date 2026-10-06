@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 07:46 HKT 更新
+
+1. **美国交通部和 FAA 提出五项规则，简化商业火箭发射和再入许可（Part 450）**
+   - 交通部长 Duffy 宣布，FAA 提出五项规则草案：发射申请可以电子提交，证明「同等安全水平」的方式更灵活，三项必需的安全分析合并成一次提交，已经用其他获批方法满足的安全要求不再重复分析；另外还有闪电风险豁免、物理隔离要求简化、超压爆炸分析澄清。目标配合特朗普行政令，把美国发射频率大幅提高。五项规则的公众意见期都到 2026-11-04 截止，还不是最终规则。
+   - 来源：[美国交通部新闻稿](https://www.transportation.gov/briefing-room/trumps-transportation-secretary-sean-p-duffy-announces-five-actions-accelerate)（2026-10-06，约 2026-10-07 02:43 HKT 发出）；[Federal Register 规则草案之一](https://www.federalregister.gov/documents/2026/10/05/2026-20388/streamlining-flight-safety-analysis-methodology-means-of-compliance)（2026-10-05）；路透社稿经 [StreetInsider](https://news.google.com/search?q=US+FAA+looks+to+streamline+rules+for+commercial+space+launches) 转载（2026-10-07 07:42 HKT）。
+   - 可能影响：SpaceX 是发射次数最多的商业运营方，许可流程变快对 Starship 提高发射频率是监管面的利好，但只是草案、落地要等意见期结束，对 SPCX 短期股价影响偏小、方向偏正面。
+
 ## 06:36 HKT 更新
 
 1. **重大｜FT：SpaceX 拟融资约 400 亿美元购买英伟达芯片，由 Apollo 牵头**
