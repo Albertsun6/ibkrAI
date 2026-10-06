@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-06
 
+## 23:15 HKT 更新
+
+1. **斗山能源向 SpaceXAI 发出首台 380 兆瓦燃气轮机**
+   - 韩国斗山能源（Doosan Enerbility）10/6 在昌原总部为 SpaceXAI 举行出货仪式，型号 DGT6-300H，用于 SpaceXAI 在美国的数据中心能源基础设施项目；这是斗山首台出口美国的大型燃气轮机。业内估计斗山对美 12 台订单里有 5 台给 SpaceXAI，合计约 1.9 吉瓦，此前合同估值超过 4000 亿韩元。
+   - 来源：[韩联社](https://en.yna.co.kr/view/AEN20261006006200320)（2026-10-06 14:15 HKT）；[MoneyToday](https://www.mt.co.kr/en/industry/2026/10/06/2026100613384882979)（2026-10-06 12:55 HKT）；[Seoul Economic Daily](https://en.sedaily.com/finance/2026/10/06/doosan-enerbility-ships-first-gas-turbine-to-us-for-spacexai)（2026-10-06）。
+   - 可能影响：说明 SpaceXAI 自建电力、绕开电网排队的算力扩张在按计划推进，属于中长期利好佐证，短期股价影响有限。
+
 ## 22:20 HKT 更新
 
 1. **SPCX 解禁日程：10/9 首批最多 3.284 亿股可卖**
