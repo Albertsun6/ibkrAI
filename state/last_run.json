@@ -51,8 +51,8 @@
     "NFLX",
     "COST"
   ],
-  "last_attempt_intraday_range": "2026-10-05T21:04:23Z",
-  "last_attempt_intraday_range_status": "failed_partial_macbook_offline_snapshot",
+  "last_attempt_intraday_range": "2026-10-06T21:07:54Z",
+  "last_attempt_intraday_range_status": "failed_partial_macbook_offline_carryover",
   "intraday_news": "2026-10-06T19:36:00Z",
   "intraday_news_status": "degraded",
   "last_attempt_intraday_news": "2026-10-06T19:36:00Z",
@@ -72,11 +72,11 @@
   "intraday_news_company_count": 6,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
-    "holdings": 8,
+    "holdings": 3,
     "picks": 30,
-    "watchlist": 2,
-    "unique": 35,
-    "computed": 35
+    "watchlist": 1,
+    "unique": 32,
+    "computed": 32
   },
   "intraday_range_watchlist_available": true,
   "intraday_range_sources": {
@@ -141,5 +141,6 @@
     "errors": 0,
     "window_et": "2026-10-06T09:30/15:36",
     "non_routine_hits": 0
-  }
+  },
+  "intraday_range_last_report": "reports/2026-10-07/intraday-range.md"
 }
