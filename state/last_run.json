@@ -53,10 +53,10 @@
   ],
   "last_attempt_intraday_range": "2026-10-05T21:04:23Z",
   "last_attempt_intraday_range_status": "failed_partial_macbook_offline_snapshot",
-  "intraday_news": "2026-10-06T16:39:00Z",
-  "intraday_news_status": "ok",
-  "last_attempt_intraday_news": "2026-10-06T16:39:00Z",
-  "last_attempt_intraday_news_status": "ok",
+  "intraday_news": "2026-10-06T17:43:00Z",
+  "intraday_news_status": "degraded",
+  "last_attempt_intraday_news": "2026-10-06T17:43:00Z",
+  "last_attempt_intraday_news_status": "degraded",
   "intraday_news_sources": [
     "Finnhub_news_general",
     "Finnhub_news_merger",
@@ -65,12 +65,15 @@
     "CNBC_RSS",
     "Fed_press_RSS"
   ],
-  "intraday_news_failed": [],
+  "intraday_news_failed": [
+    "engine positions: gateway disconnected since 2026-10-06T17:26:05Z (1100/502), positions empty, used 16:39Z snapshot",
+    "SEC_EDGAR: HTTP 403 from MacBook and box"
+  ],
   "intraday_news_holdings_hit": [
     "SPCX"
   ],
   "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 7,
+  "intraday_news_company_count": 5,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 8,
@@ -133,6 +136,7 @@
     "watchlist_fg": [
       "NOK"
     ],
-    "unique": 32
+    "unique": 32,
+    "holdings_source": "snapshot 2026-10-06T16:39Z (engine disconnected)"
   }
 }
