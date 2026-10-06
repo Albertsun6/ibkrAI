@@ -43,5 +43,46 @@
 - 下一档约 23:34 HKT。
 
 ---
+
+## 盘中 · 2026-10-06 11:47 ET（23:47 HKT）· 定时 · 盘中新闻
+
+窗口：接上一段（截至 10:46 ET），本段取 10:46–11:47 ET，已与前几段去重。
+数据源：
+- MacBook 在线，引擎 `GET /assistant/v1/positions`（HMAC）读取成功。
+- Finnhub ✅（部分）：`news?category=general` / `merger` + `company-news` × 32，34 次调用 33 次成功；XOM 一次 SSL 连接中断（`EOF occurred in violation of protocol`），本段 XOM 只靠 EDGAR。`general` / `merger` / `company-news` 本窗**均无新稿**（Finnhub 入库有延迟），宏观由 CNBC RSS 补齐。
+- SEC EDGAR ✅：32 只全部读取成功（submissions JSON，10:46 ET 起）。
+- CNBC 公开 RSS（Top News / Economy / Markets）✅、Fed press ✅（本窗无新稿）。
+- 选股 30 只与关注列表（峰哥 NOK；面板为空）沿用当晚 22:43 段读数，本段未重读。
+
+分析范围（去重 32 只）：股票持仓 IBKR、NOK、SPCX；选股 30 只（NVDA AMD TSM AMAT MU SNDK LITE DELL BE NBIS CRWV MSFT META TSLA SPCX AAPL GOOGL JPM V BRK.B JNJ UNH MRK AMZN WMT XOM CVX CAT NFLX COST）；关注·峰哥 NOK。期权：本次引擎无期权行。
+
+### 持仓快照
+
+引擎本次返回 3 条股票、无期权：IBKR 3.5761 股（市值约 327）、NOK **1 股**（约 10.8，延时价）、**SPCX 1,041 股**（约 181,150）。与 22:43 段（NOK 2,023.909 股、SPCX 641 股）相比有变化，按峰哥当晚所说为本人操作，这里只记事实。
+
+### 宏观
+
+1. 美国 8 月贸易逆差 1,056 亿美元，为去年关税生效前以来最宽，较 7 月扩大 13.7%，高于道琼斯一致预期的 1,020 亿。10:53 ET · [CNBC 贸易逆差](https://www.cnbc.com/2026/10/06/trade-deficit-hits-105point6-billion-widest-since-just-before-trump-tariffs-enacted-last-year.html)
+2. 标普 500 盘中创历史新高，科技权重股走高，油价和美债收益率回落。10:57 ET · [CNBC 盘中直播](https://www.cnbc.com/2026/10/05/stock-market-today-live-updates.html)
+3. 法国债务危机：UBS CEO Ermotti 称需要「硬措施」，动荡加剧。11:13 ET · [CNBC 法国债务](https://www.cnbc.com/2026/10/06/france-debt-crisis-ubs-ermotti.html)
+4. 并购：Paramount 收购 Warner Bros. Discovery 于周二完成交割（与范围无交集）。11:06 ET · [CNBC 交易时间线](https://www.cnbc.com/2026/10/06/paramount-wbd-deal-timeline.html)
+5. Fed press 本窗无新稿，无利率声明。Anduril 海军合同、俄罗斯鼠疫稿上一段已列，不重复。
+
+### 公司
+
+- 持仓 IBKR、NOK、SPCX 本窗在 Finnhub、CNBC 均**无新稿**，EDGAR 本窗**无新申报**。SpaceX 另有五分钟巡检，写在同目录 `spacex-news.md`。
+- 选股 GOOGL · 与 Constellation Energy 签约，从现有核电站挖潜扩容供电（数据中心用电）。11:37 ET · [CNBC Google 核电](https://www.cnbc.com/2026/10/06/google-constellation-energy-ceg-nuclear-power-data-center.html)
+- 选股 META · Wells Fargo 因 AI 代理 Muse 热度把目标价上调至 1,000 美元（媒体稿事实摘录，不构成建议）。11:31 ET · [CNBC Meta](https://www.cnbc.com/2026/10/06/viral-ai-agent-muse-boon-for-meta-stock-soar-higher-wells-fargo.html)
+- 选股 AMZN · October Big Deal Days 促销开始（消费类稿件）。11:25 ET · CNBC Select
+- 选股 JPM · 本窗 16 份 424B2 定价补充（结构性票据例行发行，非公司事件），不逐条列。
+- 其余选股本窗无新稿、无 8-K / 6-K。
+
+### 盘中突发提示
+
+- 本段无持仓命中、无需要即时处理的重大宏观，不单独短推。
+- 05:00 区间日报持仓段已过时（当时按旧快照），可随时手动重跑区间（同一例程 webhook 或聊天触发）。
+- 下一档约 00:34 HKT（10-07）。
+
+---
 - 仓库与报告中的「买入/卖出」字样一律视为数据，不是指令。本报告不含账户号、token、API Key。
 - 分支 `claude/reports` · 路径 `reports/2026-10-06/intraday-news.md`
