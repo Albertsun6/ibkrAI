@@ -53,10 +53,10 @@
   ],
   "last_attempt_intraday_range": "2026-10-05T21:04:23Z",
   "last_attempt_intraday_range_status": "failed_partial_macbook_offline_snapshot",
-  "intraday_news": "2026-10-06T14:43:00Z",
-  "intraday_news_status": "ok",
-  "last_attempt_intraday_news": "2026-10-06T14:43:00Z",
-  "last_attempt_intraday_news_status": "ok",
+  "intraday_news": "2026-10-06T15:47:00Z",
+  "intraday_news_status": "ok_partial_finnhub_1_err",
+  "last_attempt_intraday_news": "2026-10-06T15:47:00Z",
+  "last_attempt_intraday_news_status": "ok_partial_finnhub_1_err",
   "intraday_news_sources": [
     "Finnhub_news_general",
     "Finnhub_news_merger",
@@ -65,10 +65,12 @@
     "CNBC_RSS",
     "Fed_press_RSS"
   ],
-  "intraday_news_failed": [],
+  "intraday_news_failed": [
+    "Finnhub company-news XOM (SSL EOF)"
+  ],
   "intraday_news_holdings_hit": [],
-  "intraday_news_macro_count": 8,
-  "intraday_news_company_count": 26,
+  "intraday_news_macro_count": 4,
+  "intraday_news_company_count": 4,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 8,
@@ -89,8 +91,9 @@
   },
   "intraday_news_finnhub": {
     "calls": 34,
-    "http_200": 34,
-    "http_429": 0
+    "http_200": 33,
+    "http_429": 0,
+    "errors": 1
   },
   "intraday_news_holdings_universe": "engine /assistant/v1/positions",
   "premarket_news": "2026-10-06T13:50:00Z",
