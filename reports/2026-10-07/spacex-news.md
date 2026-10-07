@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 14:49 HKT 更新
+
+1. **马斯克：SpaceX 的 Grok Bot 以后按任务挑最好的后端模型，包括 Claude Opus 5.5、MidJourney、Suno 等外部模型**
+   - 马斯克在 X 上发「关于 Grok @Bot 的重要说明」：今后 @SpaceX 会针对每项任务选用最合适的后端模型，点名 Claude Opus 5.5、MidJourney、Suno 和其他主流 API，「哪个最可能给你最好的结果就用哪个」。
+   - 来源：[马斯克 X 帖](https://x.com/elonmusk/status/2107724314451878104)（2026-10-07 14:46 HKT）。
+   - 可能影响：说明 SpaceX 的 AI 产品不再只绑自家 Grok 模型，会接入 Anthropic 等外部模型；一方面可能让产品更好用、和已有的 Anthropic 算力合作更紧，另一方面市场可能把它理解成自家模型不够领先，对 SpaceXSI 估值叙事好坏参半，短期影响偏小。
+
 ## 14:46 HKT 更新
 
 1. **马斯克否认 The Information「SpaceX 数据中心扩张放缓」的报道：「不对，我们在快速加速」**
