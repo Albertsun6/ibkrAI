@@ -1,5 +1,47 @@
 # 盘中新闻 · 2026-10-07（#134）
 
+## 盘中 · 2026-10-07 14:41 ET（10/08 02:41 HKT）· 定时 · 盘中新闻（部分降级）
+
+窗口：接上段（截至 13:41 ET），本段取 13:41–14:41 ET，已与盘前报告、前四段和 `spacex-news.md` 去重。
+数据源：
+- MacBook ✅ 在线；合天引擎在跑，但 IB Gateway 仍未运行，`/assistant/v1/positions` 返回空。持仓沿用 10/07 00:39 HKT 快照。
+- 选股 ✅ 重读 `stock_picks.json`，35 只不变；关注 ✅ 峰哥 NOK（`watchlist_panel.json` 为空）。
+- Finnhub ✅ 38/38 次调用成功（钥匙串 key）；本窗综合新闻 1 条、个股新闻多为转载和成交活跃榜。Yahoo 个股 RSS 35/37 补充（AMZN、WAL 返回 502，AMZN 由 Finnhub 覆盖，WAL 本窗无稿）。
+- SEC EDGAR ✅ 盒子 37/37（submissions JSON，13:41 ET 起）。
+- CNBC 公开 RSS（Top / Economy / Markets / Tech）✅、Fed press ✅。
+
+分析范围（去重 37 只）：<span style="color:red">**持仓**</span> IBKR、NOK、SPCX（快照）；选股 35 只（同上段）；关注·峰哥 NOK。期权：快照无期权行。
+
+### 宏观
+
+1. **FOMC 会议纪要（9 月 15–16 日会议）**：官员认为还会再加息，但没给出时点。14:00 ET 发布；SpaceX 巡检已于 02:32 HKT 短推过，此处只记录。· [Fed 纪要](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261007a.htm) · [CNBC 纪要解读](https://www.cnbc.com/2026/10/07/fed-officials-see-another-hike-coming-but-no-sign-as-to-when-minutes-show.html)
+2. **通胀预期**：纽约联储消费者预期调查，未来 12 个月通胀预期中位数升到 3.9%，为 2023 年 5 月以来最高；民众对自身财务更悲观。14:22 ET · [CNBC 通胀预期](https://www.cnbc.com/2026/10/07/inflation-fears-on-the-rise-as-one-year-outlook-in-fed-survey-hits-highest-since-may-2023.html)
+3. **能源 / 地缘**：IEA 成员同意优先释放柴油储备，油价回落；伊朗加大对霍尔木兹海峡油轮的袭击，供应担忧仍在（14:18 ET）。超大型油轮美湾到中国运费达 7,600 万美元，约为战前 10 倍（14:32 ET）。特朗普签柴油相关行政令应对油价（14:09 ET）。· [CNBC 油价](https://www.cnbc.com/2026/10/07/oil-prices-today-brent-wti-hormuz.html)
+4. **其他**：特朗普称不认为俄罗斯鼠疫事件是生物武器，计划周三与普京通话（14:38 ET）；三季度财报季本周开始（CNBC 14:19 ET）。
+
+### 公司
+
+- <span style="color:red">**【持仓】SPCX**</span> · 本窗是延伸和评论稿：Stocktwits 转述摩根士丹利称 SpaceX 可能带动「数百万」就业（14:15 ET，非新评级）；评论稿称其股价因 AI 举债计划仍有溢价（Yahoo 14:16 ET）；400 亿美元买英伟达芯片的转载稿（Yahoo 13:45、Motley Fool 14:01 ET）。EDGAR 无新申报。不短推。
+- <span style="color:red">**【持仓】NOK**</span> · 只出现在成交活跃榜汇总（ChartMill 14:00 ET），无公司事件。EDGAR 无新申报。
+- <span style="color:red">**【持仓】IBKR**</span> · 本窗无稿，EDGAR 无新申报。
+- 【选股】MSFT、NVDA · 微软开放 Surface Laptop Ultra 预订，售价 2,599 美元，搭载英伟达 AI 芯片（CNBC 14:34 ET，上段 TIKR 稿的正式消息）。· [CNBC Surface](https://www.cnbc.com/2026/10/07/microsoft-starts-taking-preorders-for-2599-surface-laptop-ultra.html)
+- 【选股】CVX · 雪佛龙出售 Hess Midstream 相关资产，Hess Midstream 买下其 DJ 盆地资产（MarketBeat 14:02 ET）；评论稿称雪佛龙将为此承担 30 亿到 40 亿美元减值（Motley Fool 14:25 ET）。午后能源板块回落（Yahoo 13:54 ET）。· [Motley Fool 雪佛龙](https://www.fool.com/investing/2026/10/07/chevron-is-offloading-hess-midstream-and-taking-a-3-billion-to-4-billion-hit-heres-what-it-means-f)
+- 【选股】XOM、COP、MPC · 本窗无公司稿；油价回落和柴油储备释放（见宏观 3）列此备查。
+- 【选股】TSLA · Tesla Semi 获货运公司 IMC 50 辆订单（Yahoo 14:05 ET）；另有 Waymo 借款 50 亿美元扩张自动驾驶出租车（Benzinga 14:09 ET）。
+- 【选股】META、GOOGL · 两家共同向一家扎克伯格支持、估值 18 亿美元的 AI 生物公司投资 3 亿美元（Benzinga 14:30 ET）。
+- 【选股】LLY · 评论稿讨论一笔 8.7 亿美元的药物研发合作（Yahoo 14:15 ET）。
+- 【选股】MU · CNBC 投资俱乐部评论「美光能否再涨三倍」（13:52 ET）。
+- 【选股】DELL · 服务器股逆势走高，戴尔小涨（247wallst 14:05 ET）；戴尔发布新款 Windows AI 电脑（14:01 ET）。
+- 【选股】CAT · 农业股继续走弱（Yahoo 14:27 ET），农机调查上段已列。
+- 【选股】JPM · EDGAR 本窗 6 份 424B2（结构性票据例行定价补充），非公司事件。
+- 其余选股（AMD、TSM、AMAT、SNDK、LITE、BE、NBIS、CRWV、AAPL、V、BRK.B、JNJ、UNH、MRK、AMZN、WMT、NFLX、COST、ZION、WAL）本窗只有评论稿、汇总稿或无稿，EDGAR 无 8-K / 6-K。
+
+### 盘中突发提示
+
+- 持仓本窗无新事实，不短推。宏观新增 FOMC 纪要（偏鹰，已由 SpaceX 巡检短推）和通胀预期升到 3.9%。
+- 持仓仍是 00:39 HKT 快照；01:25 HKT 两张 SPCX 挂单是否成交仍未知，要等 IB Gateway 登录后核对，届时可手动重跑区间（webhook 或聊天）。
+- 下一档约 03:34 HKT。
+
 ## 盘中 · 2026-10-07 13:41 ET（10/08 01:41 HKT）· 定时 · 盘中新闻（部分降级）
 
 窗口：接上段（截至 12:40 ET），本段取 12:40–13:41 ET，已与盘前报告、前三段和 `spacex-news.md` 去重。
