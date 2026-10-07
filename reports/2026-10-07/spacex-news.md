@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 14:46 HKT 更新
+
+1. **马斯克否认 The Information「SpaceX 数据中心扩张放缓」的报道：「不对，我们在快速加速」**
+   - The Information 10 月 5 日在 X 上再推旧报道（原文 9 月 10 日刊发）：SpaceX 换了一批火箭和 Starlink 出身的工程师管数据中心，改为先装好、测好备用电力和冷却再上线，少用临时设备，可能拖慢新园区建设。马斯克今天直接回复该帖：「False, we are accelerating rapidly」（不对，我们在快速加速）。
+   - 来源：[马斯克 X 回复](https://x.com/elonmusk/status/2107722901642461384)（2026-10-07 14:41 HKT）；[The Information X 帖](https://x.com/theinformation/status/2107069826086899883)（2026-10-05 19:26 HKT）；[Seeking Alpha 对原报道的转述](https://seekingalpha.com/news/4641678-spacex-shifting-gears-with-data-center-buildout-may-slow-expansion-report)（2026-09-10）。
+   - 可能影响：CEO 公开否认算力扩张放缓，配合正在谈的 400 亿美元买芯片借款，算是给 AI 算力叙事撑腰；但只是一句回复，没给具体数据，对 SPCX 影响偏小。
+
 ## 14:39 HKT 更新
 
 1. **马斯克：Terafab 由我们自己建、自己运营，台积电最多转租其中一部分**
