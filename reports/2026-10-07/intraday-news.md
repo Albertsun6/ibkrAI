@@ -1,5 +1,46 @@
 # 盘中新闻 · 2026-10-07（#134）
 
+## 盘中 · 2026-10-07 11:50 ET（23:50 HKT）· 定时 · 盘中新闻（部分降级）
+
+窗口：接上段（截至 10:44 ET），本段取 10:44–11:50 ET，已与盘前报告、上段和 `spacex-news.md` 去重。
+数据源：
+- MacBook ✅ 本段短暂在线（中途掉线一次后恢复）；合天引擎在跑，但 IB Gateway 未运行（4001 无监听），`/assistant/v1/positions` 返回空。持仓沿用 10/07 00:39 HKT 快照。
+- Finnhub ✅ 39/39 次调用成功（钥匙串 key）；本窗综合新闻 2 条，37 只个股公司新闻本窗 0 条（Finnhub 入库有延迟），改用 Yahoo 个股 RSS ✅ 37/37 补充。
+- SEC EDGAR ✅ MacBook 37/37 + 盒子 37/37（submissions JSON，10:44 ET 起）。
+- CNBC 公开 RSS（Top / Economy / Markets / Tech）✅、Fed press ✅（本窗无新稿）。
+
+分析范围（去重 37 只）：<span style="color:red">**持仓**</span> IBKR、NOK、SPCX（快照）；选股 35 只（同上段）；关注·峰哥 NOK。期权：快照无期权行。
+
+### 宏观
+
+1. 通胀预期：纽约联储消费者预期调查显示，未来 12 个月通胀预期中位数升到 3.9%，为 2023 年 5 月以来最高。11:46 ET · [CNBC 通胀预期](https://www.cnbc.com/2026/10/07/inflation-fears-on-the-rise-as-one-year-outlook-in-fed-survey-hits-highest-since-may-2023.html)
+2. 利率：评论稿称利率超过 5% 后经济开始承压（247wallst 11:22 ET，评论稿，列此备查）；10 年期收益率创 2002 年来新高一事已在上段列出。
+3. 地缘：路透独家称黎巴嫩真主党从伊朗获得 2 亿美元用于安置流离失所者（Finnhub 11:04 ET）。
+4. 盘面：Cramer 晨会稿提到英特尔在一则负面报道后获得缓解（CNBC 11:38 ET）。Fed press 本窗无新稿。
+
+### 公司
+
+- <span style="color:red">**【持仓】SPCX**</span> · 本窗多为评论稿：Axios「SpaceX 大举发债」（10:59 ET）、Motley Fool「4 个月内寻求融资超过 1,500 亿美元」（11:47 ET）、TIKR「400 亿美元买英伟达芯片」（11:28 ET），都是盘前已推的 400 亿举债一事的延伸，无新事实。另：IBD 称 Cathie Wood（ARK）减持 SpaceX（11:01 ET），属基金持仓变动报道；马斯克澄清台积电在 Terafab 中的角色（11:05 ET）。EDGAR 无新申报。不短推。· [Axios](https://www.axios.com/2026/10/07/spacex-bond-binge-nvidia-apollo) · [IBD ARK 减持](https://finance.yahoo.com/m/c52f313d-b6ac-3875-a2e8-639cec1860a1/cathie-wood-trims-spacex%2C.html)
+- <span style="color:red">**【持仓】NOK**</span> · TheStreet 评论稿「诺基亚 CEO 的 AI 提速两倍说法有供应链隐忧」（11:07 ET）。EDGAR 无新申报。· [TheStreet](https://www.thestreet.com/investing/nokia-ceo-ai-claim-supply-chain-catch)
+- <span style="color:red">**【持仓】IBKR**</span> · 本窗无新稿，EDGAR 无新申报。
+- 【选股】MRK · Halozyme 在与默沙东的专利诉讼中获得禁令，Halozyme 股价上涨（Yahoo / BioPharma Dive 11:21 ET）。· [BioPharma Dive](https://www.biopharmadive.com/news/halozyme-merck-europe-enliven-insmed-rougetx-kymathera/832282/)
+- 【选股】LLY · Nektar 对礼来的 1.15 亿美元诉讼胜诉（Yahoo 11:33 ET）。· [Yahoo](https://finance.yahoo.com/healthcare/articles/nektar-therapeutics-nktr-115-million-153342225.html)
+- 【选股】GOOGL · Alphabet 签下 43 亿美元核电供电协议，用于 AI 数据中心（Yahoo 11:11 ET）。· [Yahoo](https://finance.yahoo.com/technology/ai/articles/alphabet-googl-locks-4-3-151144292.html)
+- 【选股】NVDA · IBD 称英伟达股价创新高（11:19 ET）；Yahoo 稿「英伟达和美光将主导财报季」（11:06 ET）。
+- 【选股】MU · 评论稿称美光回落源于对 AI 资本开支可持续性的争论（11:45 ET）。
+- 【选股】CVX · Hess Midstream 因雪佛龙转让股权和资产跌 16%（Proactive 10:57 ET，续上段）。
+- 【选股】AMD · 分析师上调公允价值（Yahoo 11:12 ET）；HPE 推 AMD 服务器一事上段已列。
+- 【选股】META · Muse 登顶应用榜，但仍需找到商业模式（CNBC 11:01 ET）。
+- 【选股】JPM · EDGAR 本窗 10 份 424B2（结构性票据例行定价补充），非公司事件。
+- 其余选股（TSM、AMAT、SNDK、LITE、DELL、BE、NBIS、CRWV、MSFT、TSLA、AAPL、V、BRK.B、JNJ、UNH、AMZN、WMT、XOM、CAT、NFLX、COST、COP、MPC、ZION、WAL）本窗只有评论稿或无稿，EDGAR 无 8-K / 6-K。
+
+### 盘中突发提示
+
+- 持仓本窗无新事实，宏观新增通胀预期升温，不单独短推。
+- 持仓仍是 00:39 HKT 快照；01:25 HKT 两张 SPCX 挂单是否成交仍未知，要等 IB Gateway 登录后核对，届时可手动重跑区间（webhook 或聊天）。
+- 今晚时点：13:00 ET（港时周四 01:00）10 年期国债拍卖结果；14:00 ET（港时周四 02:00）FOMC 会议纪要。
+- 下一档约 00:34 HKT。
+
 ## 盘中 · 2026-10-07 10:50 ET（22:50 HKT）· 定时 · 盘中新闻（降级）
 
 窗口：接盘前报告（截至 09:44 ET），本段取 09:44–10:50 ET，已与盘前报告和 `spacex-news.md` 去重。
