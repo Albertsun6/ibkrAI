@@ -53,23 +53,25 @@
   ],
   "last_attempt_intraday_range": "2026-10-06T21:07:54Z",
   "last_attempt_intraday_range_status": "failed_partial_macbook_offline_carryover",
-  "intraday_news": "2026-10-06T19:36:00Z",
+  "intraday_news": "2026-10-07T14:50:00Z",
   "intraday_news_status": "degraded",
-  "last_attempt_intraday_news": "2026-10-06T19:36:00Z",
+  "last_attempt_intraday_news": "2026-10-07T14:50:00Z",
   "last_attempt_intraday_news_status": "degraded",
   "intraday_news_sources": [
     "CNBC_RSS",
     "Fed_press_RSS",
-    "Yahoo_ticker_RSS",
-    "SEC_EDGAR_submissions(Mac mini)"
+    "Yahoo_ticker_RSS(37/37)",
+    "SEC_EDGAR_submissions(box,37/37)"
   ],
   "intraday_news_failed": [
     "MacBook offline: no engine positions, no Finnhub key",
     "Mac mini engine: gateway disconnected"
   ],
-  "intraday_news_holdings_hit": [],
+  "intraday_news_holdings_hit": [
+    "SPCX(no new facts, deduped)"
+  ],
   "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 6,
+  "intraday_news_company_count": 12,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 3,
@@ -128,18 +130,18 @@
       "SPCX"
     ],
     "opt_underlyings": [],
-    "picks": 30,
+    "picks": 35,
     "watchlist_panel": [],
     "watchlist_fg": [
       "NOK"
     ],
-    "unique": 32,
+    "unique": 37,
     "holdings_source": "snapshot 2026-10-06T16:39Z (MacBook offline, engines disconnected)"
   },
   "intraday_news_edgar": {
-    "ok": 32,
+    "ok": 37,
     "errors": 0,
-    "window_et": "2026-10-06T09:30/15:36",
+    "window_et": "2026-10-07T09:44/10:50",
     "non_routine_hits": 0
   },
   "intraday_range_last_report": "reports/2026-10-07/intraday-range.md",
@@ -160,5 +162,6 @@
   "premarket_news_holdings_hit": [
     "SPCX",
     "IBKR"
-  ]
+  ],
+  "intraday_news_path": "reports/2026-10-07/intraday-news.md"
 }
