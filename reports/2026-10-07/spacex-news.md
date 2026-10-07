@@ -1,5 +1,22 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 14:20 HKT 更新
+
+1. **ARK（木头姐）10 月 6 日减持 SpaceX 约 940 万美元**
+   - ARK 旗下 ARKW 基金 10 月 6 日卖出 54,873 股 SPCX，按当天收盘价 171.92 美元算约 940 万美元，约占 ARK 这只基金所持 SPCX 的 8.4%；同一天 ARK 加仓了 Meta、亚马逊和 CoreWeave。报道提到，这笔减持发生在 FT 曝出 SpaceX 拟融资 400 亿美元买英伟达芯片的同时。
+   - 来源：[Benzinga](https://www.benzinga.com/markets/equities/26/10/62208213/cathie-wood-trims-elon-musks-spacex-ark-invest-adds-to-meta-amazon-and-coreweave-positions)（2026-10-07 10:29 HKT）；[cathiesark.com ARKW 交易记录](https://cathiesark.com/arkw/trades)（交易日 2026-10-06）。
+   - 可能影响：减持规模相对 SPCX 成交量很小，更多是情绪面信号；ARK 一向是 SPCX 的看多方，市场可能把它解读成大涨后获利了结。
+
+2. **英特尔 CEO：继续参与马斯克的 Terafab 芯片厂项目，不受台积电洽谈影响**
+   - 英特尔 CEO 陈立武在东京活动前对彭博社表示，英特尔会继续和马斯克合作 Terafab。英特尔是 4 月签约的开发合作方（提供 14A 工艺）；马斯克上周说和台积电「只是在讨论」，双方没有宣布任何协议。Terafab 首批产品计划 2028 年中推出。
+   - 来源：彭博社报道，经路透社转载于 [Investing.com](https://ca.investing.com/news/stock-market-news/intel-to-continue-working-on-musks-terafab-despite-tsmc-talks--bloomberg-4868775)（2026-10-07 13:52 HKT）和 [Global Banking & Finance](https://www.globalbankingandfinance.com/intel-keep-working-musks-terafab-chipmaking-venture/)（2026-10-07）。
+   - 可能影响：说明 Terafab 可能同时有英特尔和台积电两家合作方，算力和芯片自给的叙事更稳，对 SPCX 偏中性略正面；主要影响的是英特尔股价。
+
+3. **Starbase Massey's 试验场一个液氧「着陆储罐」测试件解体（SpaceX 未说明，是否计划内未证实）**
+   - Starbase 观察者 Zack Golden（@CSI_Starbase）称，一个 Starship 助推器回收和着陆系统相关的液氧着陆储罐测试件在 Massey's 测试时解体，LabPadre 拍到了视频。他说故意测到破坏也有可能，但在 Massey's 不常见；SpaceX 没有公开说明。这是地面测试件，不是飞行器。
+   - 来源：[BASENOR](https://www.basenor.com/blogs/news/spacex-lox-landing-tank-test-article-ruds-at-masseys)（2026-10-07 11:07 HKT）；[@CSI_Starbase 原帖](https://x.com/CSI_Starbase/status/2107667187242836186)（2026-10-07）。
+   - 可能影响：测试件损坏一般不直接影响飞行计划，对 SPCX 影响很小；如果后续证实是意外并拖慢 Flight 15（目前外界追踪约 10 月 19 日），才值得再关注。
+
 ## 07:46 HKT 更新
 
 1. **美国交通部和 FAA 提出五项规则，简化商业火箭发射和再入许可（Part 450）**
