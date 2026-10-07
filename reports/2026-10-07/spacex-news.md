@@ -1,5 +1,17 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 23:25 HKT 更新
+
+1. **彭博社：SpaceX 信用违约互换（CDS）涨到上市以来最高，债券也走弱**
+   - 受「SpaceX 要借 400 亿美元买英伟达芯片」的报道影响，ICE Data Services 数据显示，SpaceX 五年期 CDS 盘中最多涨 14.5 个基点，到约 195.4 个基点，是 6 月开始活跃交易以来的盘中最高。二级债市也在走弱：截至纽约时间上午 9:40，SpaceX 2056 年到期、票息 6.65% 的债券利差扩大 12 个基点到 238 个基点，明显高于 6 月发行时的 175 个基点。德国财经网站 finanzmarktwelt 同时写到 SPCX 当天跌约 2.55%。
+   - 来源：[彭博社（BizToc 转载入口）](https://biztoc.com/x/b572bd4f5b11a89b)（2026-10-07 21:01 HKT）；[GMT Eight 快讯](https://www.gmt8press.com/flash/detail/1545130)（2026-10-07）；[finanzmarktwelt](https://finanzmarktwelt.de/spacex-kreditausfallversicherungen-405348/)（2026-10-07）；[Advisor Perspectives 转载](https://news.google.com/rss/articles/CBMisgFBVV95cUxOalkwSWxKT05sUUJJMW1BSnc3SUNuQWRGMEI1Vl9wODczMURDQld4XzlNMDVoRVhpOE12ZGV4MDI2OWRMaXg5UXN3TWtTeEoyTUhka1J3enhDOEw1YnN3OFNNVFgzTnV5S3lSUngtb2ktZ1oxWEtGYURpSG1IV0ZTMGxqZGFsZ2pQMUhrNlU1bld5aGI0aWM0RTNlcmRkWERNdjM4SVJEMGtMZWpJOFBramln?oc=5)（2026-10-07 23:10 HKT）。
+   - 可能影响：说明债券投资者对 SpaceX 继续大举借债、负自由现金流更担心了，这是 400 亿举债消息在信用市场上的直接反应；如果利差继续扩大，可能拖累股价情绪，也会抬高后续融资成本。
+
+2. **期权异动：SPCX 回调时，有人砸约 1,320 万美元押注 11 月反弹**
+   - Moomoo「Options Chatter」栏目报道，SpaceX 股价下跌时出现一笔约 1,320 万美元的期权押注，赌 11 月前后反弹。目前只拿到标题，具体行权价、到期日和买卖方向还没核实到。
+   - 来源：[Moomoo（Google 新闻入口）](https://news.google.com/rss/articles/CBMioAFBVV95cUxNQWtoa1FWRDJ0YloyLUpEZ2JfWWp2WFVONElfbDg5OVRzVWR2S3ducnhQUkI2TW9NVG1YVTBGc3ZaeGtRa3NsSEtIcmtVbWJtaWsyRTFmZFhMOHB5UklWOUMwTTBGcUVTSU1CU0Jab1hpVUdBMWQwM0ktWE5Sb0s4MS1VdnhUZTNXSDhhVU5hSU9TQ3ZTRXVTUXd1dV9JZ2FJ?oc=5)（2026-10-07 23:10 HKT）。
+   - 可能影响：反映有资金在回调时看多 11 月（SPCX 首份财报预计 11 月 3 日、Starship 第 15 次试飞预计 10 月底到 11 月初），属于情绪参考，单笔期权不代表整体方向。
+
 ## 21:03 HKT 更新
 
 1. **Susquehanna 把 SPCX 目标价从 144 美元上调到 173 美元，评级维持「中性」**
