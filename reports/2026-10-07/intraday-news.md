@@ -1,5 +1,42 @@
 # 盘中新闻 · 2026-10-07（#134）
 
+## 盘中 · 2026-10-07 15:41 ET（10/08 03:41 HKT）· 定时 · 盘中新闻（降级）
+
+窗口：接上段（截至 14:41 ET），本段取 14:41–15:41 ET，已与盘前报告、前五段和 `spacex-news.md` 去重。
+数据源：
+- MacBook ❌ 离线（Grok Bot 桌面端未连），读不到引擎持仓，也拿不到钥匙串里的 Finnhub key。持仓沿用 10/07 00:39 HKT 快照；选股沿用上段名单 35 只、关注沿用峰哥 NOK。
+- Finnhub ❌ 本段 0 次调用（无 key）；改用 Yahoo 个股 RSS ✅ 37/37，个别稿件用 Google News 交叉核对发布时间。
+- SEC EDGAR ✅ 盒子 37/37（submissions JSON，14:41 ET 起）。
+- CNBC 公开 RSS（Top / Economy / Markets / Tech）✅、Fed press ✅（本窗无新稿）。
+
+分析范围（去重 37 只）：<span style="color:red">**持仓**</span> IBKR、NOK、SPCX（快照）；选股 35 只（同上段）；关注·峰哥 NOK。期权：快照无期权行。
+
+### 宏观
+
+1. **股指尾盘收窄跌幅**：油价和美债收益率回落，标普 500 收窄跌幅，但卡特彼勒继续大跌（Yahoo 实时稿 15:28 ET）。10 年期收益率在拍卖后从 24 年高位回落、FOMC 纪要偏鹰、纽约联储通胀预期升到 3.9%，都已在前段列出。· [Yahoo 盘面](https://finance.yahoo.com/m/06a29f87-8869-33a5-8fbe-90d7976fe7e3/stock-market-today%3A-s%26p-500.html)
+2. **能源 / 柴油**：CNBC 分析稿称特朗普的柴油行政令（放开红色染料非道路柴油）显示白宫压油价的手段有限，中期选举一个月后举行（15:11 ET）；油价因 IEA 释放柴油储备回落（续前段）。· [CNBC 柴油令](https://www.cnbc.com/2026/10/07/trump-red-dye-offroad-diesel-price-iran-ukraine-war-midterm.html)
+3. **消费**：纽约联储调查显示民众对自身财务更悲观（15:40 ET，续前段同一调查）；品牌消费股持续走弱（CNBC 15:23 ET）；Constellation Brands 财报营收和利润超预期，但啤酒整体需求走弱（15:14 ET，不在范围内，列此备查）。
+
+### 公司
+
+- <span style="color:red">**【持仓】SPCX**</span> · 马斯克称 Starlink 进入印度被「寡头」阻挠，是「对印度人民的犯罪」；SpaceX 方面称服务已准备好进入印度（TheStreet 15:27 ET；Google News 显示印度媒体从 12:18 ET 起陆续报道）。属于高管表态，无监管新决定。另有 AI 算力业务评论稿（Yahoo 15:08 ET）。EDGAR 无新申报。不短推。· [Yahoo SPCX 新闻](https://finance.yahoo.com/quote/SPCX/news/)
+- <span style="color:red">**【持仓】NOK**</span> · Simply Wall St 汇总稿：诺基亚与芬兰卫星公司 ICEYE 合作做政府和国防用的低轨宽带，同时停掉与 InCoax 合作的 MoCA 宽带产品（Yahoo 15:09 ET）。ICEYE 合作 10/01 已公布，本窗是回顾稿，非新事件。EDGAR 无新申报。· [Yahoo 诺基亚](https://finance.yahoo.com/technology/articles/nokia-oyj-hlse-nokia-targets-190926131.html)
+- <span style="color:red">**【持仓】IBKR**</span> · 本窗无稿，EDGAR 无新申报。
+- 【选股】MRK · 续前段：荷兰法院裁定支持 Halozyme，禁止默沙东在 8 个欧洲市场销售皮下注射版 Keytruda（Barron's 15:00 ET，路透 14:31 ET）。· [Barron's Keytruda](https://finance.yahoo.com/m/c99b739c-6866-338d-84f4-99a566a20d9b/merck%E2%80%99s-keytruda-is-dealt-a.html)
+- 【选股】CAT · 尾盘继续大跌（Yahoo 实时稿 15:28 ET），原因前段已列（农机调查和长端收益率）。
+- 【选股】LLY · EDGAR 一份 Form 144（拟出售限制股申报，15:24 ET），属常规申报，未看到公司事件。· [EDGAR LLY 144](https://www.sec.gov/Archives/edgar/data/59478/000031601126000031/0000316011-26-000031-index.htm)
+- 【选股】JPM · EDGAR 本窗 13 份 424B2（结构性票据定价补充，例行），非公司事件。
+- 【选股】MSFT、NVDA、AMD、AAPL · Surface Laptop Ultra 的转载和评论稿（Yahoo 14:56、CNBC 14:55 ET），前段已列；Dan Ives 把 NVDA、MSFT、AAPL 列为 AI 首选（Stocktwits 15:00 ET，评论稿）。
+- 【选股】META、GOOGL、AMZN、MU、DELL、TSM、BRK.B · 本窗只有评论稿或汇总稿（Meta AI 收入讨论、亚马逊和谷歌看多稿、美光市值预测、HPE 和西部数据稿等）。
+- 其余选股（AMAT、SNDK、LITE、BE、NBIS、CRWV、TSLA、V、JNJ、UNH、WMT、XOM、CVX、NFLX、COST、COP、MPC、ZION、WAL）本窗无稿或只有转载，EDGAR 无 8-K / 6-K。
+
+### 盘中突发提示
+
+- 持仓本窗无新的公司事件，不短推。SPCX 的 Starlink 印度一事是马斯克表态，记录备查。
+- 持仓仍是 00:39 HKT 快照，**01:25 HKT 两张 SPCX 挂单是否成交仍未知**；要等 MacBook 上线、IB Gateway 登录后核对，届时可手动重跑区间（webhook 或聊天）。
+- 本时段是今天最后一档盘中新闻；下一份是 05:00 HKT 收盘后区间。
+
+
 ## 盘中 · 2026-10-07 14:41 ET（10/08 02:41 HKT）· 定时 · 盘中新闻（部分降级）
 
 窗口：接上段（截至 13:41 ET），本段取 13:41–14:41 ET，已与盘前报告、前四段和 `spacex-news.md` 去重。
