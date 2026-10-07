@@ -1,5 +1,44 @@
 # 盘中新闻 · 2026-10-07（#134）
 
+## 盘中 · 2026-10-07 12:40 ET（10/08 00:40 HKT）· 定时 · 盘中新闻（部分降级）
+
+窗口：接上段（截至 11:50 ET），本段取 11:50–12:40 ET，已与盘前报告、前两段和 `spacex-news.md` 去重。
+数据源：
+- MacBook ✅ 在线；合天引擎在跑，但 IB Gateway 未运行（4001 / 4002 无监听），`/assistant/v1/positions` 和 `/orders` 都返回空。持仓沿用 10/07 00:39 HKT 快照。
+- 选股 ✅ 重读 `stock_picks.json`，35 只不变；关注沿用（峰哥 NOK，面板为空）。
+- Finnhub ✅ 38/38 次调用成功（钥匙串 key）；本窗综合新闻 0 条，个股新闻 4 条（均与 Yahoo 重复）；Yahoo 个股 RSS ✅ 37/37 补充。
+- SEC EDGAR ✅ 盒子 37/37（submissions JSON，11:50 ET 起）。
+- CNBC 公开 RSS（Top / Economy / Markets / Tech）✅、Fed press ✅（本窗无新稿）。
+
+分析范围（去重 37 只）：<span style="color:red">**持仓**</span> IBKR、NOK、SPCX（快照）；选股 35 只（同上段）；关注·峰哥 NOK。期权：快照无期权行。
+
+### 宏观
+
+1. **中东 / 油价**：有警告称伊朗在霍尔木兹海峡加大袭击，油价上涨、股市承压；鲁比奥同日称伊朗已「完全失去对霍尔木兹海峡的控制」。12:02 ET · [Yahoo 油价与股市](https://finance.yahoo.com/energy/articles/oil-rises-stocks-fall-hormuz-023838273.html)。另有小网站稿称油价已过 100 美元（11:57 ET，来源质量一般，价格未核实，列此备查）。
+2. **工业股抛售**：长端收益率处于二十年高位，卡特彼勒跌 6%、迪尔跌 4%（247wallst 11:57 ET）。· [247wallst 工业股](https://247wallst.com/investing/2026/10/07/caterpillar-drops-6-as-industrials-sell-off-with-long-yields-at-a-two-decade-high-deere-falls-4-paccar-eases/)
+3. 通胀预期升到 3.9%（纽约联储调查）CNBC 12:18 ET 更新，上段已列。三季度二手车价格下跌（Cox，CNBC 12:25 ET 更新，盘前已列）。
+4. 盘面：CNBC 午盘异动榜点名高盛、Webull、Worthington Steel、美光（12:24 ET）。· [CNBC 午盘异动](https://www.cnbc.com/2026/10/07/stocks-making-the-biggest-moves-midday-gs-bull-ws-mu.html) Fed press 本窗无新稿。
+
+### 公司
+
+- <span style="color:red">**【持仓】SPCX**</span> · Yahoo 午盘要闻汇总（12:00 ET）再提 400 亿美元举债买英伟达芯片；TIKR 稿「马斯克：Terafab 毫无疑问由 SpaceX 运营」（12:13 ET），Motley Fool 评论稿（12:28 ET）。都是已推事项的延伸，无新事实。EDGAR 无新申报。不短推。· [Yahoo 午盘要闻](https://finance.yahoo.com/markets/stocks/articles/top-midday-stories-spacex-said-160015511.html)
+- <span style="color:red">**【持仓】IBKR、NOK**</span> · 本窗无新稿，EDGAR 无新申报。
+- 【选股】CAT · 盘中跌 6%，随工业股因长端收益率走高而回落（见宏观 2）。
+- 【选股】MU、SNDK · 247wallst 称闪迪、美光涨 3%，存储供给偏紧（11:54 ET）；CNBC 午盘异动榜点名美光；台湾工会罢工授权一事盘前已列（TIKR 11:54 ET 再报）。· [247wallst 存储](https://247wallst.com/investing/2026/10/07/sandisk-and-micron-rise-3-as-tight-memory-supply-outruns-a-softer-tech-tape-western-digital-lags/)
+- 【选股】CVX · TheStreet 稿称雪佛龙 Bakken 决定解决 37 亿美元债务问题（12:03 ET，续前段 Hess Midstream 一事）。
+- 【选股】GOOGL、MSFT、AMZN、META · 谷歌与 Constellation 扩建、延长核电容量协议（ESG Dive 12:28 ET，续上段 43 亿美元核电协议）；博通公布给 Anthropic 的大额 AI 芯片融资计划，博通涨 5.8%（Yahoo 12:13 ET，博通不在范围内，列此备查）。
+- 【选股】AAPL · IBD 当日之星，智能家居发布前股价接近买点（12:34 ET，IBD 技术面说法，不构成建议）。
+- 【选股】NFLX · Skydance 完成收购华纳兄弟探索后跌 8%，奈飞持平（247wallst 12:03 ET）。
+- 【选股】JPM · EDGAR 本窗 2 份 424B2（结构性票据例行定价补充），非公司事件。
+- 其余选股（NVDA、AMD、TSM、AMAT、LITE、DELL、BE、NBIS、CRWV、TSLA、V、BRK.B、JNJ、UNH、MRK、WMT、XOM、COST、COP、MPC、ZION、WAL、LLY）本窗只有评论稿或无稿，EDGAR 无 8-K / 6-K。
+
+### 盘中突发提示
+
+- 持仓本窗无新事实；宏观新增霍尔木兹海峡局势升温、工业股抛售，不单独短推。
+- 持仓仍是 00:39 HKT 快照；引擎现在读到的挂单和成交都为空（Gateway 未运行，不代表真实账户状态），01:25 HKT 两张 SPCX 挂单是否成交仍未知，要等 IB Gateway 登录后核对，届时可手动重跑区间（webhook 或聊天）。
+- 今晚时点：13:00 ET（港时 01:00）10 年期国债拍卖结果；14:00 ET（港时 02:00）FOMC 会议纪要。
+- 下一档约 01:34 HKT。
+
 ## 盘中 · 2026-10-07 11:50 ET（23:50 HKT）· 定时 · 盘中新闻（部分降级）
 
 窗口：接上段（截至 10:44 ET），本段取 10:44–11:50 ET，已与盘前报告、上段和 `spacex-news.md` 去重。
