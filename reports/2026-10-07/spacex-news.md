@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 18:05 HKT 更新
+
+1. **彭博社：SpaceX 争取更多频谱使用权，遭航空航天业界反对**
+   - 彭博社发稿称，SpaceX 在频谱使用权上的推进遭到航空航天业界的反弹。正文在付费墙后，目前只拿到标题，反对方是谁、针对哪个频段、提交给哪个监管机构，都还没核实到。背景：FCC 10 月 6 日刚批准 SpaceX 1.5 万颗直连手机卫星，并动用从 EchoStar 买来的频谱；Viasat、Globalstar、Iridium 等此前已向 FCC 提出过干扰和垄断方面的异议。
+   - 来源：[彭博社](https://www.bloomberg.com/news/articles/2026-10-07/spacex-push-on-spectrum-access-gets-aerospace-industry-backlash)（2026-10-07 17:45 HKT；链接为推测的文章地址，打不开时用 [Google 新闻入口](https://news.google.com/rss/articles/CBMitAFBVV95cUxQNVJEekt2MFhKTkFuNnNCUmsyNWVadldJZHhPakRzaU5ONjRMQnNCWmEzM1JxNld2d0N1b3dzMmgzd0JNd2xQaVQ1NXN4SXJ3akFOT2NjSTJreHRteVlhWUc4SzlmMXdRN1I3NF8xLWYtOWU0ZFFLYzJ2Z21kYW9FOG5GRzhWLWF4WUZFYmZwWm0ycS1UcHB2anpLUUwxX3M5Rzh1QVM3aFhsVDdaQS1MOXBPckE?oc=5)）。
+   - 可能影响：属于监管层面的阻力，短期多是情绪面；如果后续演变成 FCC 推迟或收紧频谱授权，才会实质影响 Starlink 手机业务的扩张节奏。
+
 ## 14:49 HKT 更新
 
 1. **马斯克：SpaceX 的 Grok Bot 以后按任务挑最好的后端模型，包括 Claude Opus 5.5、MidJourney、Suno 等外部模型**
