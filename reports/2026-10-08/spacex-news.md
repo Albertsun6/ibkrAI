@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-08
 
+## 07:30 HKT 更新
+
+1. **荷航（KLM）长途航班改用 Starlink 机上 Wi-Fi，2027 年年中开始安装**
+   - 荷兰《电讯报》报道，KLM 决定把远程洲际航班的机上 Wi-Fi 换成 Starlink，飞越海洋时也能上网；荷兰商旅媒体 Zakenreisnieuws 补充说从 2027 年年中开始安装。KLM 原来的长途机队用的是 Panasonic 和 Gogo，今年 1 月欧洲短途航班刚选了 Viasat 做免费 Wi-Fi，所以这次算是从竞争对手手里抢下长途这块。姐妹公司法航早已在用 Starlink。
+   - 来源：[De Telegraaf](https://www.telegraaf.nl/financieel/klm-overstag-ook-met-starlink-in-zee-op-verre-vluchten/162710694.html)（2026-10-08 01:20 HKT）；[Zakenreisnieuws（Headliner 转载）](https://www.headliner.nl/item/volgend-jaar-ook-starlink-op-intercontinentale-vluchten-klm-zakenreisnieuws-11308)（2026-10-08 02:40 HKT）；英文转述见 [Drive Tesla Canada](https://driveteslacanada.ca/)（2026-10-08 07:27 HKT）。
+   - 可能影响：偏正面但量级小。又一家大型航司从 Viasat、Gogo 这类对手转向 Starlink，航空业务继续扩张；单个航司合同金额不大，短期对股价多半只是情绪层面。
+
 ## 03:14 HKT 更新
 
 1. **白宫将向马斯克颁发国家科学奖章，马斯克再回特朗普身边**
