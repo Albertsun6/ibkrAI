@@ -1,5 +1,45 @@
 # 盘中新闻 · 2026-10-07（#134）
 
+## 盘中 · 2026-10-07 13:41 ET（10/08 01:41 HKT）· 定时 · 盘中新闻（部分降级）
+
+窗口：接上段（截至 12:40 ET），本段取 12:40–13:41 ET，已与盘前报告、前三段和 `spacex-news.md` 去重。
+数据源：
+- MacBook ✅ 在线；合天引擎在跑，但 IB Gateway 仍未运行，`/assistant/v1/positions` 返回空。持仓沿用 10/07 00:39 HKT 快照。
+- 选股 ✅ 重读 `stock_picks.json`，35 只不变；关注 ✅ 峰哥 NOK（`watchlist_panel.json` 为空）。
+- Finnhub ✅ 38/38 次调用成功（钥匙串 key）；本窗综合新闻 0 条，个股新闻只有 1 条道指成分股异动汇总（ChartMill 12:40 ET），无单独公司事件；Yahoo 个股 RSS ✅ 37/37 补充。
+- SEC EDGAR ✅ 盒子 37/37（submissions JSON，12:40 ET 起）。
+- CNBC 公开 RSS（Top / Economy / Markets / Tech）✅、Fed press ✅（本窗无新稿）。
+
+分析范围（去重 37 只）：<span style="color:red">**持仓**</span> IBKR、NOK、SPCX（快照）；选股 35 只（同上段）；关注·峰哥 NOK。期权：快照无期权行。
+
+### 宏观
+
+1. **10 年期国债拍卖**：拍卖结果稳健，需求担忧缓解，10 年期美债收益率从 24 年高位回落。13:27 ET · [CNBC 国债拍卖](https://www.cnbc.com/2026/10/07/treasury-yields-auction-fomc-minutes.html)
+2. 盘面：道指收窄大部分跌幅，部分科技股反弹（IBD 盘中直播 12:58 ET）。· [Yahoo 盘中直播](https://finance.yahoo.com/m/06a29f87-8869-33a5-8fbe-90d7976fe7e3/stock-market-today%3A-dow-cuts.html)
+3. **天气 / 能源**：热带风暴 Isaias 预计周四增强为飓风，周六清晨在美国墨西哥湾沿岸登陆（NHC 预报）。13:40 ET · [CNBC 风暴预报](https://www.cnbc.com/2026/10/07/tropical-storm-isaias-us-gulf-coast.html)
+4. 监管：FTC 和美国农业部调查农机市场做法，迪尔、CNH、卡特彼勒、AGCO 走低（Stocktwits 13:07 ET）。Fed press 本窗无新稿。
+
+### 公司
+
+- <span style="color:red">**【持仓】SPCX**</span> · 本窗仍是 400 亿美元举债买英伟达芯片的延伸稿（Yahoo 视频 12:41 ET、TIKR 13:08 ET、Motley Fool 13:20 ET），无新事实。EDGAR 无新申报。不短推。
+- <span style="color:red">**【持仓】NOK**</span> · 评论稿称分析师看好 AI 与云业务，公允价值估算上调（Yahoo 13:11 ET）。EDGAR 无新申报。· [Yahoo NOK](https://finance.yahoo.com/markets/stocks/articles/nokia-hlse-nokia-stock-fair-171111898.html)
+- <span style="color:red">**【持仓】IBKR**</span> · 评论稿把盈透列为利率敏感金融股之一（Yahoo 13:14 ET），无公司事件。EDGAR 无新申报。
+- 【选股】GOOGL · 芬兰下令谷歌暂停两座数据中心施工（CNBC 13:16 ET）；另有评论稿称谷歌云积压订单超过 5,000 亿美元（Motley Fool 12:59 ET）。· [CNBC 芬兰数据中心](https://www.cnbc.com/2026/10/07/google-finland-data-center-halt.html)
+- 【选股】CAT · FTC 和农业部的农机调查波及卡特彼勒（见宏观 4）；午盘跌超 6% 上段已列。· [Stocktwits 农机调查](https://stocktwits.com/news-articles/markets/equity/de-cnh-cat-agco-stocks-slump-ftc-usda-inquiry-puts-farm-equipment-market-practices-in-fo)
+- 【选股】XOM、CVX、COP、MPC · 本窗无公司稿；墨西哥湾风暴（见宏观 3）涉及湾区油气生产和炼厂，列此备查。
+- 【选股】META · CNBC 称 Meta 出现「黄金交叉」技术形态（13:31 ET，技术面说法，不构成建议）；Muse 一稿上段已列。
+- 【选股】MSFT、NVDA · TIKR 稿称微软推出搭载英伟达芯片的 AI 笔记本（13:19 ET）。
+- 【选股】CRWV · 评论稿称获「白金级 AI 云」评级后股价或高于公允价值（Yahoo 13:10 ET）。
+- 【选股】JPM · EDGAR 本窗 4 份 424B2（结构性票据例行定价补充），非公司事件。
+- 其余选股（AMD、TSM、AMAT、MU、SNDK、LITE、DELL、BE、NBIS、TSLA、AAPL、V、BRK.B、JNJ、UNH、MRK、AMZN、WMT、NFLX、COST、ZION、WAL、LLY）本窗只有评论稿或无稿，EDGAR 无 8-K / 6-K。
+
+### 盘中突发提示
+
+- 持仓本窗无新事实；宏观新增国债拍卖稳健、收益率回落，以及墨西哥湾风暴，不单独短推。
+- 持仓仍是 00:39 HKT 快照；01:25 HKT 两张 SPCX 挂单是否成交仍未知，要等 IB Gateway 登录后核对，届时可手动重跑区间（webhook 或聊天）。
+- 今晚时点：14:00 ET（港时 02:00）FOMC 会议纪要。
+- 下一档约 02:34 HKT。
+
 ## 盘中 · 2026-10-07 12:40 ET（10/08 00:40 HKT）· 定时 · 盘中新闻（部分降级）
 
 窗口：接上段（截至 11:50 ET），本段取 11:50–12:40 ET，已与盘前报告、前两段和 `spacex-news.md` 去重。
