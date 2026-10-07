@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 23:38 HKT 更新
+
+1. **路透社：美国 FCC 定于 10 月 29 日投票，决定是否推进一轮新的「直连手机」（D2D）频谱拍卖**
+   - FCC 10 月 7 日宣布，10 月 29 日开会表决是否推进一轮新的无线频谱拍卖，用来扩大卫星直连手机服务；同场还会对 D2D 规则现代化做初步表决，并敲定允许无人机使用 800 MHz 蜂窝频段的规则。路透社点名 SpaceX 和亚马逊的 Leo 都在做 D2D。具体拍卖哪个频段、规模多大，报道里还没写。背景：FCC 8 月已就开放 2.4 GHz、5.8 GHz 免授权频段给 D2D 征求意见；10 月 6 日刚批准 SpaceX 1.5 万颗直连手机卫星。
+   - 来源：[路透社（Devdiscourse 转载）](https://www.devdiscourse.com/article/international/3988411-us-fcc-to-vote-on-advancing-new-spectrum-auction-to-boost-direct-to-device-services)（2026-10-07 21:55 HKT）；[MarketScreener 转载](https://www.marketscreener.com/news/us-fcc-to-vote-on-advancing-new-spectrum-auction-to-boost-direct-to-device-services-ce785ddedb8aff24)（2026-10-07 21:55 HKT）。
+   - 可能影响：两面都有。新增 D2D 频谱供应，SpaceX 可以竞拍、扩充手机直连容量；但也会让亚马逊 Leo、AST 等对手更容易拿到频谱，削弱 SpaceX 花 196 亿美元从 EchoStar 买来的频谱的稀缺性。10 月 29 日的投票结果值得关注，短期多半是情绪层面的影响。
+
 ## 23:25 HKT 更新
 
 1. **彭博社：SpaceX 信用违约互换（CDS）涨到上市以来最高，债券也走弱**
