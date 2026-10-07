@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 21:03 HKT 更新
+
+1. **Susquehanna 把 SPCX 目标价从 144 美元上调到 173 美元，评级维持「中性」**
+   - Susquehanna 分析师 Charles Minervino 10 月 7 日发报告，SPCX 目标价由 144 美元调到 173 美元，仍是中性（Hold）。MarketBeat 称新目标价只比当时股价高约 0.6%；MarketBeat 统计的分析师一致目标价约 218.76 美元，TipRanks 统计约 215.39 美元。该行 6 月首次覆盖时给的是中性、170 美元，理由是估值太高，建议等更好的买点。
+   - 来源：[MarketBeat](https://www.marketbeat.com/instant-alerts/analyst-spacex-nasdaq-spcx-stock-price-target-raised-at-susquehanna-2026-10-07/)（2026-10-07 20:48 HKT）；[TipRanks](https://www.tipranks.com/news/blurbs/spacex-spcx-gets-a-hold-from-susquehanna-blurbs-news)（2026-10-07）。
+   - 可能影响：目标价上调了，但基本只追到现价，评级也没改，等于说「现价合理、上涨空间不大」，对 SPCX 偏中性；和摩根士丹利 300 美元的看多目标形成对照。
+
 ## 18:40 HKT 更新
 
 1. **WIRED 调查：SpaceXAI 总法律顾问 James Burnham 挂名的非营利基金会，在给白宫「国家设计工作室」的部分人员发工资**
