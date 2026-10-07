@@ -1,5 +1,12 @@
 # SpaceX（SPCX）新闻巡检 · 2026-10-07
 
+## 18:40 HKT 更新
+
+1. **WIRED 调查：SpaceXAI 总法律顾问 James Burnham 挂名的非营利基金会，在给白宫「国家设计工作室」的部分人员发工资**
+   - WIRED 调查称，白宫下属的国家设计工作室（National Design Studio，被视为 DOGE 的后继机构，负责改版政府网站，最近上线了 America.gov）至少有两名成员实际受雇于 2025 年 8 月成立的非营利组织 America by Design Foundation，以政府间人事交流的方式借调到人事管理局（OPM）。文件显示该基金会的管理人是 SpaceXAI 的总法律顾问、前 DOGE 总法律顾问 Burnham，登记地址疑似他家，资金来源不明。受访学者质疑这种安排是在绕开联邦用人和信息披露规定。Burnham、白宫和 OPM 都没有回应。
+   - 来源：[WIRED](https://www.wired.com/story/mysterious-nonprofit-spacexai-national-design-studio-elon-musk-doge/)（2026-10-07 18:30 HKT）。
+   - 可能影响：这是治理和政商关系方面的负面报道。文章特别点出 SpaceXAI 拿了数十亿美元联邦合同、在政府面前有大量监管事务，可能引来国会或监管方追问利益冲突。目前只是媒体调查，没有正式调查或处罚，短期对股价影响偏小，后续要看有没有议员跟进或官方介入。
+
 ## 18:05 HKT 更新
 
 1. **彭博社：SpaceX 争取更多频谱使用权，遭航空航天业界反对**
