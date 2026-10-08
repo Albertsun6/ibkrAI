@@ -53,27 +53,25 @@
   ],
   "last_attempt_intraday_range": "2026-10-07T21:04:50Z",
   "last_attempt_intraday_range_status": "failed_partial_macbook_offline_carryover",
-  "intraday_news": "2026-10-07T19:41:00Z",
-  "intraday_news_status": "degraded_macbook_offline",
-  "last_attempt_intraday_news": "2026-10-07T19:41:00Z",
-  "last_attempt_intraday_news_status": "degraded_macbook_offline",
+  "intraday_news": "2026-10-08T19:06:00Z",
+  "intraday_news_status": "ok",
+  "last_attempt_intraday_news": "2026-10-08T19:06:00Z",
+  "last_attempt_intraday_news_status": "ok",
   "intraday_news_sources": [
-    "Yahoo_ticker_RSS(37/37)",
-    "SEC_EDGAR_submissions(box 37/37)",
+    "Finnhub(40/40, MacBook keychain)",
+    "SEC_EDGAR_submissions(box 38/38)",
     "CNBC_RSS",
-    "Fed_press_RSS",
-    "GoogleNews_RSS(cross-check)"
+    "Fed_press_RSS"
   ],
   "intraday_news_failed": [
-    "MacBook offline: no engine positions, no keychain Finnhub key; holdings from 2026-10-06T16:39Z snapshot",
-    "Finnhub 0 calls (no key)"
+    "22:34/23:34/00:34/01:30 HKT segments not produced; this run backfills 09:54-15:06 ET"
   ],
   "intraday_news_holdings_hit": [
-    "SPCX(Musk Starlink India remarks, no push)",
-    "NOK(recap of 10/01 ICEYE deal)"
+    "SPCX(American Airlines Starlink expansion; Trump disclosed SpaceX debt purchase)",
+    "INTC(chip selloff, most active)"
   ],
-  "intraday_news_macro_count": 3,
-  "intraday_news_company_count": 9,
+  "intraday_news_macro_count": 5,
+  "intraday_news_company_count": 15,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 3,
@@ -93,11 +91,10 @@
     "bars": "YahooFinance_chart_v8"
   },
   "intraday_news_finnhub": {
-    "calls": 0,
-    "http_200": 0,
+    "calls": 40,
+    "http_200": 40,
     "http_429": 0,
-    "errors": 0,
-    "note": "no key (MacBook offline)"
+    "errors": 0
   },
   "intraday_news_holdings_universe": "engine /assistant/v1/positions",
   "premarket_news": "2026-10-08T13:54:00Z",
@@ -170,5 +167,13 @@
   ],
   "intraday_news_path": "reports/2026-10-07/intraday-news.md",
   "intraday_range_total_risk_usd": 7327.34,
-  "premarket_news_note": "holdings changed vs 2026-10-06T16:39Z snapshot: SPCX 1041->1, NOK 1->6010; 05:00 HKT intraday_range holdings section stale"
+  "premarket_news_note": "holdings changed vs 2026-10-06T16:39Z snapshot: SPCX 1041->1, NOK 1->6010; 05:00 HKT intraday_range holdings section stale",
+  "intraday_news_holdings": {
+    "INTC": 201,
+    "NOK": 13010,
+    "SPCX": -99,
+    "IBKR": 3.5761,
+    "source": "engine /assistant/v1/positions 2026-10-08T19:06Z"
+  },
+  "intraday_news_pushed": true
 }
