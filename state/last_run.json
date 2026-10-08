@@ -100,29 +100,32 @@
     "note": "no key (MacBook offline)"
   },
   "intraday_news_holdings_universe": "engine /assistant/v1/positions",
-  "premarket_news": "2026-10-07T13:50:00Z",
-  "premarket_news_status": "ok_partial_holdings_snapshot",
-  "last_attempt_premarket_news": "2026-10-07T13:50:00Z",
-  "premarket_news_failed": [
-    "MacBook IB Gateway not running: engine connected=false, positions empty; holdings carried over from 2026-10-06T16:39Z snapshot"
-  ],
+  "premarket_news": "2026-10-08T13:54:00Z",
+  "premarket_news_status": "ok",
+  "last_attempt_premarket_news": "2026-10-08T13:54:00Z",
+  "premarket_news_failed": [],
   "premarket_news_universe": {
     "holdings": [
       "IBKR",
       "NOK",
       "SPCX"
     ],
+    "holdings_qty": {
+      "IBKR": 3.5761,
+      "NOK": 6010,
+      "SPCX": 1
+    },
     "opt_underlyings": [],
-    "picks": 30,
+    "picks": 35,
     "watchlist_panel": [],
     "watchlist_fg": [
       "NOK"
     ],
-    "unique": 32
+    "unique": 37
   },
   "premarket_news_finnhub": {
-    "calls": 34,
-    "http_200": 34,
+    "calls": 39,
+    "http_200": 39,
     "http_429": 0
   },
   "intraday_news_universe": {
@@ -147,13 +150,14 @@
     "non_routine_hits": 0
   },
   "intraday_range_last_report": "reports/2026-10-08/intraday-range.md",
-  "last_attempt_premarket_news_status": "ok_partial_holdings_snapshot",
-  "premarket_news_path": "reports/2026-10-07/premarket-news.md",
+  "last_attempt_premarket_news_status": "ok",
+  "premarket_news_path": "reports/2026-10-08/premarket-news.md",
   "premarket_news_sources": [
     "Finnhub(39/39)",
-    "SEC_EDGAR_submissions(MacBook,37/37)",
+    "SEC_EDGAR_submissions(box,37/37)",
     "CNBC_RSS",
-    "Fed_press_RSS"
+    "Fed_press_RSS",
+    "Engine_positions_live"
   ],
   "premarket_news_universe_counts": {
     "holdings": 3,
@@ -162,9 +166,9 @@
     "unique": 37
   },
   "premarket_news_holdings_hit": [
-    "SPCX",
-    "IBKR"
+    "SPCX"
   ],
   "intraday_news_path": "reports/2026-10-07/intraday-news.md",
-  "intraday_range_total_risk_usd": 7327.34
+  "intraday_range_total_risk_usd": 7327.34,
+  "premarket_news_note": "holdings changed vs 2026-10-06T16:39Z snapshot: SPCX 1041->1, NOK 1->6010; 05:00 HKT intraday_range holdings section stale"
 }
