@@ -97,33 +97,38 @@
     "errors": 0
   },
   "intraday_news_holdings_universe": "engine /assistant/v1/positions",
-  "premarket_news": "2026-10-08T13:54:00Z",
+  "premarket_news": "2026-10-09T14:13:00Z",
   "premarket_news_status": "ok",
-  "last_attempt_premarket_news": "2026-10-08T13:54:00Z",
+  "last_attempt_premarket_news": "2026-10-09T14:13:00Z",
   "premarket_news_failed": [],
   "premarket_news_universe": {
     "holdings": [
       "IBKR",
+      "INTC",
       "NOK",
       "SPCX"
     ],
     "holdings_qty": {
       "IBKR": 3.5761,
-      "NOK": 6010,
-      "SPCX": 1
+      "INTC": 401.0,
+      "NOK": 11010.0,
+      "SPCX": 1.0
     },
     "opt_underlyings": [],
-    "picks": 35,
+    "picks": 54,
     "watchlist_panel": [],
     "watchlist_fg": [
       "NOK"
     ],
-    "unique": 37
+    "unique": 57,
+    "holdings_source": "engine /assistant/v1/positions live MacBook 2026-10-09T13:58:51Z"
   },
   "premarket_news_finnhub": {
-    "calls": 39,
-    "http_200": 39,
-    "http_429": 0
+    "calls": 59,
+    "http_200": 59,
+    "http_429": 0,
+    "errors": 0,
+    "err_detail": []
   },
   "intraday_news_universe": {
     "holdings": [
@@ -148,26 +153,28 @@
   },
   "intraday_range_last_report": "reports/2026-10-08/intraday-range.md",
   "last_attempt_premarket_news_status": "ok",
-  "premarket_news_path": "reports/2026-10-08/premarket-news.md",
+  "premarket_news_path": "reports/2026-10-09/premarket-news.md",
   "premarket_news_sources": [
-    "Finnhub(39/39)",
-    "SEC_EDGAR_submissions(box,37/37)",
+    "Finnhub(59/59, MacBook keychain)",
+    "SEC_EDGAR_submissions(box,57/57)",
     "CNBC_RSS",
     "Fed_press_RSS",
     "Engine_positions_live"
   ],
   "premarket_news_universe_counts": {
-    "holdings": 3,
-    "picks": 35,
+    "holdings": 4,
+    "picks": 54,
     "watchlist": 1,
-    "unique": 37
+    "unique": 57
   },
   "premarket_news_holdings_hit": [
-    "SPCX"
+    "SPCX(Grain 800MHz spectrum / Starlink Mobile; telecoms tumble)",
+    "INTC(chip selloff on OpenAI revenue gap; Terafab comments; ahead of 10/29)",
+    "IBKR(Yahoo customer-cash vs Robinhood commentary)"
   ],
   "intraday_news_path": "reports/2026-10-07/intraday-news.md",
   "intraday_range_total_risk_usd": 7327.34,
-  "premarket_news_note": "holdings changed vs 2026-10-06T16:39Z snapshot: SPCX 1041->1, NOK 1->6010; 05:00 HKT intraday_range holdings section stale",
+  "premarket_news_note": "holdings vs intraday_news 2026-10-08T19:06Z: INTC 201->401, NOK 13010->11010, SPCX -99->1, IBKR unchanged; farm alarms 2103/2105 present but positions OK",
   "intraday_news_holdings": {
     "INTC": 201,
     "NOK": 13010,
@@ -175,5 +182,53 @@
     "IBKR": 3.5761,
     "source": "engine /assistant/v1/positions 2026-10-08T19:06Z"
   },
-  "intraday_news_pushed": true
+  "intraday_news_pushed": true,
+  "premarket_news_edgar": {
+    "ok": 57,
+    "errors": 0,
+    "window_et": "2026-10-08T15:06/2026-10-09T10:13",
+    "non_routine_hits": 2
+  },
+  "universe": {
+    "holdings": [
+      "IBKR",
+      "INTC",
+      "NOK",
+      "SPCX"
+    ],
+    "picks": 54,
+    "watchlist": 1,
+    "unique": 57
+  },
+  "finnhub": {
+    "calls": 59,
+    "http_200": 59,
+    "http_429": 0,
+    "errors": 0,
+    "err_detail": []
+  },
+  "edgar": {
+    "ok": 57,
+    "errors": 0,
+    "hits": 56
+  },
+  "holdings": {
+    "IBKR": 3.5761,
+    "INTC": 401.0,
+    "NOK": 11010.0,
+    "SPCX": 1.0
+  },
+  "hits": [
+    "SPCX",
+    "INTC",
+    "IBKR"
+  ],
+  "sources": [
+    "Finnhub",
+    "SEC_EDGAR",
+    "CNBC_RSS",
+    "Fed_press_RSS",
+    "Engine_positions"
+  ],
+  "failed": []
 }
