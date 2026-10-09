@@ -53,26 +53,29 @@
   ],
   "last_attempt_intraday_range": "2026-10-07T21:04:50Z",
   "last_attempt_intraday_range_status": "failed_partial_macbook_offline_carryover",
-  "intraday_news": "2026-10-09T15:12:00Z",
-  "intraday_news_status": "ok",
-  "last_attempt_intraday_news": "2026-10-09T15:12:00Z",
-  "last_attempt_intraday_news_status": "ok",
+  "intraday_news": "2026-10-09T15:58:00Z",
+  "intraday_news_status": "ok_degraded",
+  "last_attempt_intraday_news": "2026-10-09T15:58:00Z",
+  "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
-    "Finnhub(69 calls,68/200,1 SSL CRWV; company in-window 0)",
+    "Finnhub_unavailable(MacBook_offline_MacMini_no_key)",
     "Yahoo_RSS_holdings_picks",
-    "GoogleNews_RSS_SpaceX_NOK",
+    "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
     "SEC_EDGAR_submissions(box,67/67)",
     "CNBC_RSS",
     "Fed_press_RSS(0)",
-    "Engine_positions_live"
+    "Engine_positions_empty_MacMini_carryover_snapshot"
   ],
-  "intraday_news_failed": [],
+  "intraday_news_failed": [
+    "Finnhub",
+    "live_positions"
+  ],
   "intraday_news_holdings_hit": [
-    "SPCX(WSJ Oracle/Broadcom/SpaceX AI-chip debt deals; Reuters telecoms slide on spectrum)",
-    "INTC(most-active list; Terafab/Musk follow-up)"
+    "SPCX(CNBC wireless/tower stocks; Crown Castle +13% on ~$8B spectrum; telecom AT&T/VZ pressure)",
+    "NOK(ADR price note only, non-substantive)"
   ],
-  "intraday_news_macro_count": 3,
-  "intraday_news_company_count": 8,
+  "intraday_news_macro_count": 1,
+  "intraday_news_company_count": 6,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 3,
@@ -92,12 +95,12 @@
     "bars": "YahooFinance_chart_v8"
   },
   "intraday_news_finnhub": {
-    "calls": 69,
-    "http_200": 68,
+    "calls": 0,
+    "http_200": 0,
     "http_429": 0,
-    "errors": 1,
+    "errors": 0,
     "err_detail": [
-      "CRWV SSL EOF once"
+      "MacBook offline; Mac mini keychain missing finnhub-api-key; degraded"
     ]
   },
   "intraday_news_holdings_universe": "engine /assistant/v1/positions",
@@ -135,26 +138,11 @@
     "err_detail": []
   },
   "intraday_news_universe": {
-    "holdings": [
-      "IBKR",
-      "INTC",
-      "NOK",
-      "SPCX"
-    ],
-    "holdings_qty": {
-      "IBKR": 3.5761,
-      "INTC": 401.0,
-      "NOK": 11010.0,
-      "SPCX": 1.0
-    },
-    "opt_underlyings": [],
+    "holdings": 4,
     "picks": 64,
-    "watchlist_panel": [],
-    "watchlist_fg": [
-      "NOK"
-    ],
+    "watchlist": 1,
     "unique": 67,
-    "holdings_source": "engine /assistant/v1/positions live MacBook 2026-10-09T14:42:38Z"
+    "holdings_source": "snapshot carryover run1009i MacBook 2026-10-09T14:42:38Z"
   },
   "intraday_news_edgar": {
     "ok": 67,
