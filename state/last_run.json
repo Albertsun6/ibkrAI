@@ -12,17 +12,14 @@
   "last_attempt_premarket_status": "failed",
   "last_attempt_close": "2026-09-15T20:36:24Z",
   "last_attempt_close_status": "failed",
-  "intraday_range": "2026-10-05T08:54:44Z",
+  "intraday_range": "2026-10-09T21:09:07Z",
   "intraday_range_status": "ok",
   "intraday_range_symbols": [
-    "TSLA",
-    "NOK",
-    "VWRA",
-    "INTC",
-    "NVDA",
-    "CRCL",
     "IBKR",
+    "INTC",
+    "NOK",
     "SPCX",
+    "NVDA",
     "AMD",
     "TSM",
     "AMAT",
@@ -30,11 +27,11 @@
     "SNDK",
     "LITE",
     "DELL",
-    "BE",
     "NBIS",
     "CRWV",
     "MSFT",
     "META",
+    "TSLA",
     "AAPL",
     "GOOGL",
     "JPM",
@@ -49,10 +46,45 @@
     "CVX",
     "CAT",
     "NFLX",
-    "COST"
+    "COST",
+    "COP",
+    "MPC",
+    "ZION",
+    "WAL",
+    "LLY",
+    "NEM",
+    "AEM",
+    "B",
+    "AU",
+    "GFI",
+    "KGC",
+    "WPM",
+    "FNV",
+    "RGLD",
+    "SIG",
+    "SII",
+    "CEG",
+    "VST",
+    "TLN",
+    "NRG",
+    "NEE",
+    "ETR",
+    "BEP",
+    "D",
+    "AEP",
+    "SO",
+    "DUK",
+    "XEL",
+    "PCG",
+    "AES",
+    "OKLO",
+    "SMR",
+    "CCJ",
+    "GEV",
+    "BE"
   ],
-  "last_attempt_intraday_range": "2026-10-07T21:04:50Z",
-  "last_attempt_intraday_range_status": "failed_partial_macbook_offline_carryover",
+  "last_attempt_intraday_range": "2026-10-09T21:09:07Z",
+  "last_attempt_intraday_range_status": "ok",
   "intraday_news": "2026-10-09T19:48:00Z",
   "intraday_news_status": "ok",
   "last_attempt_intraday_news": "2026-10-09T19:48:00Z",
@@ -74,21 +106,23 @@
   "intraday_news_company_count": 8,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
-    "holdings": 3,
-    "picks": 35,
+    "holdings": 4,
+    "picks": 64,
     "watchlist": 1,
-    "unique": 37,
-    "computed": 37
+    "unique": 67,
+    "computed": 67,
+    "failed": 0
   },
   "intraday_range_watchlist_available": true,
   "intraday_range_sources": {
-    "holdings": "snapshot 2026-10-06T16:39Z (MacBook offline; Mac mini engine disconnected)",
-    "picks": "main 2a917d4 restart/engine/config/stock_picks.json:stocks",
+    "holdings": "engine /assistant/v1/positions live MacBook fetched 2026-10-09T21:07Z (row updated_at 16:54:52Z)",
+    "picks": "main restart/engine/config/stock_picks.json:stocks (generated_at 2026-10-04T21:09+08)",
     "watchlist": [
       "main restart/engine/config/watchlist_panel.json (empty)",
-      "main stock_picks.json:watchlist"
+      "main stock_picks.json:watchlist (NOK)"
     ],
-    "bars": "YahooFinance_chart_v8"
+    "bars": "YahooFinance_chart_v8",
+    "overnight_news": "CNBC_RSS + Yahoo_RSS_holdings + prior intraday-news 2026-10-09 close segment (no Finnhub full-pool)"
   },
   "intraday_news_finnhub": {
     "calls": 69,
@@ -145,7 +179,7 @@
     "non_routine_hits": 0,
     "hits": 5
   },
-  "intraday_range_last_report": "reports/2026-10-08/intraday-range.md",
+  "intraday_range_last_report": "reports/2026-10-10/intraday-range.md",
   "last_attempt_premarket_news_status": "ok",
   "premarket_news_path": "reports/2026-10-09/premarket-news.md",
   "premarket_news_sources": [
@@ -167,7 +201,7 @@
     "IBKR(Yahoo customer-cash vs Robinhood commentary)"
   ],
   "intraday_news_path": "reports/2026-10-09/intraday-news.md",
-  "intraday_range_total_risk_usd": 7327.34,
+  "intraday_range_total_risk_usd": 7753.24,
   "premarket_news_note": "holdings vs intraday_news 2026-10-08T19:06Z: INTC 201->401, NOK 13010->11010, SPCX -99->1, IBKR unchanged; farm alarms 2103/2105 present but positions OK",
   "intraday_news_holdings": {
     "IBKR": 3.5761,
@@ -225,5 +259,19 @@
     "Engine_positions_live_MacBook"
   ],
   "failed": [],
-  "intraday_news_note": "window 13:46-14:38 ET ok; SPCX T-Mobile/Starlink + Hormuz tanker attacks macro"
+  "intraday_news_note": "window 13:46-14:38 ET ok; SPCX T-Mobile/Starlink + Hormuz tanker attacks macro",
+  "intraday_range_holdings": {
+    "IBKR": 3.5761,
+    "INTC": 401.0,
+    "NOK": 11010.0,
+    "SPCX": 1.0,
+    "source": "engine /assistant/v1/positions live MacBook",
+    "atr_pct": {
+      "IBKR": 3.06,
+      "INTC": 5.61,
+      "NOK": 4.72,
+      "SPCX": 4.29
+    },
+    "yahoo_close_date": "2026-10-09"
+  }
 }
