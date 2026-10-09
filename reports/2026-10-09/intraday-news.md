@@ -1,6 +1,82 @@
 # 盘中新闻 · 2026-10-09
 
 
+## 盘中 · 2026-10-09 13:46 ET（01:46 HKT）· 定时 · 盘中新闻
+
+窗口：接上一档盘中新闻结束 **12:56 ET**（`intraday_news`=2026-10-09T16:56:00Z，提交 fce998d，状态 ok）→ 本段约 **13:46 ET**（01:46 HKT）。只收本窗新事实，已与本文件既有 12:56 / 11:58 / 11:12 段及盘前新闻去重。
+
+数据源状态：
+- MacBook ✅ 在线；合天引擎 `healthz`：`connected=true`、`account_ready=true`、`mode=live`（8787）；`GET /assistant/v1/positions`（HMAC `/tmp/asst_get.py`）**实时成功**（拉取约 2026-10-09T17:47Z；持仓行 `updated_at` 仍≈2026-10-09T16:54:52Z，数量未变）
+- Mac mini ✅ 在线；本档持仓以 MacBook 为准（未依赖 mini）
+- Finnhub ✅（MacBook 钥匙串，前台）：`news?category=general` / `merger` + `company-news` × 67，**calls=69，HTTP 200=69，429=0，errors=0**。本窗 general 命中 1（Tesla 欧洲更名）；个股窗内 company-news **0**
+- SEC EDGAR ✅（盒子，submissions JSON，UA `ibkrAI research`）：**67/67**，本窗命中 5（均为 JPM 424B2 例行，约 13:01–13:29 ET）
+- 公开 RSS ✅：CNBC Top / Economy / Markets / Tech；Fed press_all（本窗 0 条）
+- 补充 ✅：Yahoo Finance RSS（持仓/重点选股）+ Google News RSS（SpaceX/NOK/INTC/IBKR）
+- 失败 / 降级：无。状态记 **ok**
+
+股票池（去重 **67**）：
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | MacBook 引擎 `GET /assistant/v1/positions` | 成功（实时） | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 持仓·期权标的 | 同上 | 成功（无期权行） | — |
+| 选股 | GitHub `main` `restart/engine/config/stock_picks.json` → `stocks` | 成功（**64**） | 见 universe |
+| 关注·面板 | `watchlist_panel.json`（main 空） | 成功（空） | — |
+| 关注·峰哥 | `stock_picks.json` → `watchlist` | 成功 | NOK |
+
+持仓相对上一档：**数量未变**（IBKR 3.5761 / INTC 401 / NOK 11,010 / SPCX 1）。
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，**不写买卖建议**。
+
+---
+
+### 宏观
+
+1. **飓风 Isaias**：CNBC 称扰动墨西哥湾美国油气生产并威胁炼厂（约 13:12 ET）· [CNBC](https://www.cnbc.com/2026/10/09/hurricane-isaias-gulf-mexico-oil-refinery.html)
+2. **盘面续更**：股指走高、科技股自抛售后反弹直播更新（CNBC 约 13:34 ET）；午盘大涨跌名单含 T-Mobile、Verizon、AT&T、Crown Castle、Teva 等（约 13:16 ET）· [CNBC 直播](https://www.cnbc.com/2026/10/08/stock-market-today-live-updates.html) · [午盘异动](https://www.cnbc.com/2026/10/09/stocks-making-the-biggest-moves-midday-tmus-vz-t-cci-teva.html)
+3. **银行股**：华尔街视财报前银行股下挫为买入机会类稿（CNBC Markets 约 13:32 ET）· [CNBC](https://www.cnbc.com/2026/10/09/bank-stocks-selloff-q3-earnings.html)
+4. Verizon「约 2002 年来最差单日 / SpaceX 美国网络」RSS 本窗再次出现时间戳（约 13:18 ET）· **同链重推**，事实主体已在 12:56 段，本窗不重复展开 · [CNBC](https://www.cnbc.com/2026/10/09/verizon-att-tmobile-stocks-spacex-network.html)
+5. Fed press 本窗无新稿。
+
+### 公司
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（1 股）
+   - **新角度**：MoffettNathanson 称 SpaceX 低频频谱交易**不足以挑战三大运营商**（Yahoo 约 13:30 ET）· [Yahoo](https://finance.yahoo.com/technology/articles/spacex-apos-low-band-spectrum-173024231.html)
+   - Blue Origin 未来 IPO 前景与 SpaceX 对比讨论视频（Yahoo 约 13:41 ET）· [Yahoo 视频](https://finance.yahoo.com/video/jeff-bezos-said-a-blue-origin-ipo-is-on-the-horizon-what-could-that-mean-for-spacex-174109.html)
+   - 频谱交易冲击电信股续报（Quartz/CBS 约 13:00–13:22 ET）；T-Mobile 股价承压评论（Fool 约 13:41 ET）；AST SpaceMobile 在 SpaceX/FCC 相关消息后大跌类稿（GNews 约 13:01 ET）
+   - 白宫向马斯克等科技高管颁发国家勋章相关视频（约 13:45 ET，软性）
+   - Finnhub company-news 本窗 **0**；EDGAR 无新申报。Verizon 最差单日主链见上「同链重推」。
+2. <span style="color:red">**【持仓】INTC**</span>（401 股）
+   - 评论稿：仍为「翻身赌」、2026 年已大涨约 200%、华尔街多持有评级类（247/AOL 约 13:00 ET）；另有机构增持 18,788 股类披露稿（MarketBeat 约 13:45 ET）· 非公司公告
+   - Finnhub company-news 本窗 0；EDGAR 无新申报。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；11,010 股）
+   - Yahoo / GNews / Finnhub 本窗无公司新闻；EDGAR 无新申报。
+4. <span style="color:red">**【持仓】IBKR**</span>（3.5761 股）
+   - GNews 仅有欧市成交量偏低价格快讯（约 13:10 ET，非公告）；Finnhub/Yahoo 无稿；EDGAR 无新申报。
+
+#### 选股 / 关注（摘要）
+5. **【选股】TSLA** · 欧洲监管压力下弃用「Full Self-Driving」品牌名（CNBC/Finnhub general 约 13:12 ET）· [CNBC](https://www.cnbc.com/2026/10/09/tesla-full-self-driving-europe-regulator.html)
+6. **【选股】AAPL** · iPhone 18 Pro 零部件订单削减、需求偏软类跟进（Yahoo 约 13:29 ET）。
+7. **【选股】AMAT** · Cramer 对三只设备股排序；「AI 预期已计价」类评论（约 13:06–13:21 ET）。
+8. **【选股】NVDA / AMD / MSFT / GOOGL / DELL / AMZN** · 多为 AI/对比/勋章典礼聚合稿；无本窗 EDGAR 实质事件。
+9. **【选股】JPM** · 银行股财报前瞻评论；EDGAR 本窗再录 **5×424B2** 定价补充（例行，约 13:01–13:29 ET）。
+10. **【选股】XOM** · 飓风 Isaias 墨西哥湾油气/炼厂扰动为宏观侧关联（见上）；Yahoo 个股 RSS 本窗无独立公司公告。
+
+### SEC EDGAR（12:56 ET 起，67/67）
+- **JPM** 424B2 ×5（pricing / preliminary pricing supplement，例行，约 13:01–13:29 ET）
+- 其余标的（含 SPCX、INTC、NOK、IBKR）本窗无新申报
+- 无 8-K / 6-K / 10-K 类非例行命中
+
+### 盘中突发提示
+
+- **持仓新事实**：SPCX — MoffettNathanson 称低频频谱交易不足以挑战三大运营商；Blue Origin IPO 前景对比；电信股/ASTS 续压。INTC 仅评论/持股披露。NOK/IBKR 无实质新稿。
+- **重大宏观**：飓风 Isaias 扰动墨西哥湾油气与炼厂；盘面科技反弹与银行股财报前下挫叙事。
+- **短推**：建议短推（持仓 SPCX 新分析师结论 + 飓风宏观新主线；Verizon 最差单日同链不重复主推）。
+- 下一档：按例程继续盘中轮询；收盘后区间日报按最新持仓重算。
+- 近期日程（承接）：**JNJ 10/13**、**CPI 10/14**、**TSM 10/15**、**INTC 10/29**、**FOMC 10/28**。
+
+---
+
 ## 盘中 · 2026-10-09 12:56 ET（00:56 HKT）· 定时 · 盘中新闻
 
 窗口：接上一档盘中新闻结束 **11:58 ET**（`intraday_news`=2026-10-09T15:58:00Z，提交 09164bb，状态 ok_degraded）→ 本段约 **12:56 ET**（00:56 HKT）。只收本窗新事实，已与 `reports/2026-10-09/premarket-news.md` 及本文件既有 11:58 / 11:12 段去重。
