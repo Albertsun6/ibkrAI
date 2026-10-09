@@ -53,9 +53,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-07T21:04:50Z",
   "last_attempt_intraday_range_status": "failed_partial_macbook_offline_carryover",
-  "intraday_news": "2026-10-09T18:38:00Z",
+  "intraday_news": "2026-10-09T19:48:00Z",
   "intraday_news_status": "ok",
-  "last_attempt_intraday_news": "2026-10-09T18:38:00Z",
+  "last_attempt_intraday_news": "2026-10-09T19:48:00Z",
   "last_attempt_intraday_news_status": "ok",
   "intraday_news_sources": [
     "Finnhub(69/69, MacBook keychain foreground)",
@@ -68,7 +68,7 @@
   ],
   "intraday_news_failed": [],
   "intraday_news_holdings_hit": [
-    "SPCX(T-Mobile removed Starlink from T-Satellite site; Roth low-band spectrum value)"
+    "SPCX(Starlink Mobile V2 ~100x bandwidth; ASTS -13%~-16% on 800MHz deal follow-through)"
   ],
   "intraday_news_macro_count": 3,
   "intraday_news_company_count": 8,
