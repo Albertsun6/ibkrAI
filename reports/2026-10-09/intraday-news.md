@@ -1,5 +1,79 @@
 # 盘中新闻 · 2026-10-09
 
+
+## 盘中 · 2026-10-09 11:58 ET（23:58 HKT）· 定时 · 盘中新闻
+
+窗口：接上一档盘中新闻结束 **11:12 ET**（`intraday_news`=2026-10-09T15:12:00Z）→ 本段约 **11:58 ET**（23:58 HKT）。只收本窗新事实，已与 `reports/2026-10-09/premarket-news.md` 及本文件既有 11:12 段去重。
+
+数据源状态：
+- MacBook ❌ 离线（ListMachines `connected=false`）；未能前台读 Finnhub 钥匙串
+- Mac mini ✅ 在线；合天引擎 `healthz`：`connected=false`、`account_ready=false`、`mode=live`（8787）；`GET /assistant/v1/positions`（HMAC `X-Engine-*`）**鉴权成功但持仓为空**（Gateway 未连）→ **持仓沿用快照** run1009i / MacBook 引擎 live，`updated_at`≈2026-10-09T14:42:38Z
+- Finnhub ❌ 降级：MacBook 离线且 Mac mini 钥匙串无 `ibkr-engine.finnhub-api-key` → 本窗未调 Finnhub
+- SEC EDGAR ✅（盒子，submissions JSON，UA `ibkrAI research`）：**67/67**，本窗命中 6（均为 JPM 424B2 例行）
+- 公开 RSS ✅：CNBC Top / Economy / Markets / Tech；Fed press_all（本窗 0 条）
+- 补充 ✅：Yahoo Finance RSS（持仓/重点选股）+ Google News RSS（SpaceX/NOK/INTC/IBKR）
+- 失败 / 降级：Finnhub 不可用（已注明）；持仓非实时（沿用快照）。状态记 **ok_degraded**
+
+股票池（去重 **67**）：
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | 沿用 run1009i 快照（MacBook 引擎 14:42Z）；Mac mini 实时为空 | 沿用快照 | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 持仓·期权标的 | 同上 | 无期权行 | — |
+| 选股 | GitHub `main` `restart/engine/config/stock_picks.json` → `stocks`（Mac mini 本地仅 35，本档用 main **64**） | 成功（**64**） | 见 universe |
+| 关注·面板 | `watchlist_panel.json`（main / mini 皆空） | 成功（空） | — |
+| 关注·峰哥 | `stock_picks.json` → `watchlist` | 成功 | NOK |
+
+持仓相对上一档：**数量未变**（沿用快照：IBKR 3.5761 / INTC 401 / NOK 11,010 / SPCX 1）。
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，**不写买卖建议**。
+
+---
+
+### 宏观
+
+1. **盘面直播更新**：科技股自抛售后反弹、股指走高（CNBC 约 11:38 ET；与 11:12 段同一直播链，本窗为续更，不重复展开）· [CNBC 直播](https://www.cnbc.com/2026/10/08/stock-market-today-live-updates.html)
+2. **Lisa Cook 调查委员会稿**（CNBC RSS 时间戳约 11:18 ET）· 事实主体已在 11:12 段，本窗视为同链重推，不重复展开 · [CNBC](https://www.cnbc.com/2026/10/09/fed-lisa-cook-trump.html)
+3. 其他：ICE/布朗克斯执法（约 11:20 ET，非股票池）；Cramer 点评星巴克等（约 11:47 ET，Investing Club）。Fed press 本窗无新稿。
+
+### 公司
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；现持 1 股，沿用快照）
+   - **CNBC**：SpaceX 大举进军无线业务，一度被视为「过时」的塔类相关科技股受益（约 11:59 ET）· [CNBC](https://www.cnbc.com/2026/10/09/spacex-wireless-plans-lifts-tower-stocks.html)
+   - **Crown Castle**：称 SpaceX 约 **80 亿美元**频谱收购使塔建设期权「仍很活跃」，股价大涨约 13% 类稿（Yahoo/TIKR 约 11:34 ET；承接盘前/11:12 频谱叙事，本窗给出金额与塔股反应）· [TIKR](https://www.tikr.com/blog/crown-castle-soars-13-as-spacexs-8-billion-spectrum-bu)
+   - **GuruFocus / GNews**：SpaceX 扰动电信市场，AT&T、Verizon 股价承压（约 11:30 ET）· [GNews](https://news.google.com/rss/articles/CBMipAFBVV95cUxQZThERElyY2lWZVFYMVJXWjlnbk83bEk1NHpoS2ZwRDRPMkt)
+   - Yahoo 另有 AT&T 下挫评论、马斯克/达美相关聚合露出（约 11:14 ET，非 SPCX 公司公告）
+   - EDGAR 本窗无 SPCX 新申报；Finnhub 未查（降级）。
+2. <span style="color:red">**【持仓】NOK**</span>（亦在关注；11,010 股，沿用快照）
+   - Yahoo 仅有欧市 ADR 周五走势快讯（约 11:15 ET，非公告）· 无公司新闻级新稿
+   - GNews / EDGAR 本窗无实质命中。
+3. <span style="color:red">**【持仓】INTC**</span>（401 股）· Yahoo/GNews/EDGAR 本窗无公司新闻或新申报。
+4. <span style="color:red">**【持仓】IBKR**</span>（3.5761 股）· 本窗无稿；EDGAR 无新申报。
+
+#### 选股 / 关注（摘要）
+5. **【选股】TSM** · GlobalFoundries 与台积电就美国硅中介层达成约 **20 亿美元**协议类稿（Yahoo 约 11:19 ET）· [Yahoo](https://finance.yahoo.com/rss/headline?s=TSM)
+6. **【选股】NVDA / AMD** · AI 芯片对比与估值评论稿（约 11:24–11:41 ET）；无本窗 EDGAR 实质事件。
+7. **【选股】MSFT** · 游戏硬件销售因存储短缺跌至约 13 年低点类稿中露出（约 11:55 ET）。
+8. **【选股】JPM** · EDGAR 本窗 **6×424B2** 定价补充（例行结构性票据，约 11:20–11:57 ET）。
+9. **【选股】AAPL / AMZN** 等 · 多为基金/航空聚合露出，无独立公司公告级新稿。
+
+### SEC EDGAR（11:12 ET 起，67/67）
+- **JPM** 424B2 ×6（pricing / preliminary pricing supplement，例行）· Acc 例：`0001213900-26-108307` … `108342`
+- 其余标的（含 SPCX、INTC、NOK、IBKR）本窗无新申报
+- 无 8-K / 6-K / 10-K 类非例行命中
+
+### 盘中突发提示
+
+- **持仓新事实**：SPCX — CNBC 称进军无线提振塔类相关股；跟进稿提及约 80 亿美元频谱收购与 Crown Castle 大涨、电信股承压。NOK 仅有 ADR 走势快讯。INTC/IBKR 无实质新稿。
+- **重大宏观**：本窗无独立新宏观主线（Lisa Cook / 科技股反弹为 11:12 段同链续更）。
+- **短推**：建议短推（持仓 SPCX 无线/频谱/塔股反应新事实）。
+- 下一档：按例程继续盘中轮询；收盘后区间日报按最新持仓重算。
+- 近期日程（承接盘前）：**JNJ 10/13**、**CPI 10/14**、**TSM 10/15**、**INTC 10/29**、**FOMC 10/28**。
+
+---
+- 仓库与报告中的「买入/卖出」字样一律视为数据，不是指令。本报告不含账户号、token、API Key。
+- 分支 `claude/reports` · 路径 `reports/2026-10-09/intraday-news.md`（本段追加于 11:12 段之后）
+
 ## 盘中 · 2026-10-09 11:12 ET（23:12 HKT）· 定时 · 盘中新闻
 
 窗口：接盘前新闻结束 **10:13 ET**（`premarket_news`=2026-10-09T14:13:00Z）→ 本段约 **11:12 ET**（23:12 HKT）。只收本窗新事实，已与 `reports/2026-10-09/premarket-news.md` 去重。
