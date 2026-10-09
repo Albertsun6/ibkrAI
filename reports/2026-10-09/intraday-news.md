@@ -1,6 +1,60 @@
 # 盘中新闻 · 2026-10-09
 
 
+## 盘中 · 2026-10-09 15:43 ET（03:43 HKT）· 定时 · 盘中新闻
+
+窗口：接上一档盘中新闻结束 **14:38 ET**（`intraday_news`=2026-10-09T18:38:00Z，提交 c351099 / state 7926994，状态 ok）→ 本段约 **15:43 ET**（03:43 HKT）。只收本窗新事实，已与本文件既有 14:38 / 13:46 / 12:56 / 11:58 / 11:12 段及盘前新闻去重。
+
+数据源状态：
+- MacBook ✅ 在线；`GET /assistant/v1/positions`（HMAC `/tmp/asst_get.py`）**实时成功**（拉取约 2026-10-09T19:44Z；持仓行 `updated_at`≈16:54:52Z，数量未变：IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1）
+- 股票池：持仓 4 + 选股 64 + 关注 1（NOK）= 去重 **67**（选股 `main` `stock_picks.json:stocks`；关注 `watchlist_panel.json` 空 + `stock_picks.json:watchlist`=NOK）
+- Finnhub ✅（MacBook 钥匙串，前台）：general / merger + company-news × 67，**calls=69，HTTP 200=69，429=0，errors=0**
+- SEC EDGAR ✅（盒子）：**67/67**，本窗命中 8（JPM 424B2 ×7；OKLO Form 144 ×1）
+- 补充源：Yahoo 个股 RSS、Google News（持仓）、CNBC RSS、Fed 新闻稿（本窗 0）
+
+### 宏观
+1. **报道称特朗普与普京达成协议，向美国及全球市场供应俄罗斯柴油**（CNBC 约 15:40 ET）· [CNBC](https://www.cnbc.com/2026/10/09/trump-putin-russian-diesel-us-global-markets.html)
+2. **道指盘中涨约 500 点**，华尔街试图以高点收住波动周（CNBC/Yahoo 直播稿，约 14:57–15:26 ET；14:38 段为约 400 点，本窗上修）· [CNBC](https://www.cnbc.com/2026/10/08/stock-market-today-live-updates.html)
+3. **垃圾债「亮黄灯」**，提示需关注的预警信号（CNBC 约 15:43 ET）· [CNBC](https://www.cnbc.com/2026/10/09/junk-bonds-are-flashing-yellow-watch-these-warning-signs.html)
+4. 存储芯片股陷入「萎靡」，Jay Woods 称或是买入机会（CNBC 约 15:33 ET）；另有 Micron / Nvidia「两笔大额交易」解读（CNBC 约 14:50 ET，Finnhub general 同链）· [CNBC 存储](https://www.cnbc.com/2026/10/09/jay.html) · [CNBC 大额交易](https://www.cnbc.com/2026/10/09/two-massive-trades-just-happened-in-micron-and-nvidia-what-they-could-mean-for-chips.html)
+5. 美国消费债务警示、Lisa Cook 调查委员会解读稿本窗再推（CNBC 约 15:18–15:19 ET）；事实主体已在 11:12 / 12:56 段，不重复展开。
+
+### 公司
+#### 持仓
+1. <span style="color:red">**【持仓】SPCX**</span>（1 股）
+   - **Musk：Starlink Mobile V2 带宽约为现有 100 倍**，抬高对 Verizon / AT&T 的竞争叙事（TIKR 约 14:42 ET）· [TIKR](https://www.tikr.com/blog/musk-starlink-mobile-v2-brings-100-times-the-bandwidth-raising-the-stakes-for-verizon-and-att)
+   - AST SpaceMobile（ASTS）因 SpaceX **800 MHz 频谱交易**大跌约 13%–16% 的跟进稿（Stocktwits/TradingKey 约 15:05–15:16 ET；午间已有 ASTS 承压，本窗为盘中续跌量化）· [Stocktwits](https://stocktwits.com/news-articles/markets/equity/asts-slides-13-on-space-x-800-m-hz-deal-but-ceo-says-carriers-already-hold-1-000-m-hz-for-its-satellites/cZDaUaSRBnL)
+   - Fool「SpaceX 秘密武器」评论（约 14:56–15:11 ET）；BeInCrypto：Musk 对垒安巴尼约 100 亿美元 Starlink 竞品叙事（约 14:55 ET）；「近 8% 上涨助 Musk 重回万亿身家」类稿（约 14:54 ET，评论）。
+   - T-Mobile 撤下 Starlink 字样、Roth 频谱价值等主链见 14:38 段，不重复。EDGAR 本窗无 SPCX 新申报。
+2. <span style="color:red">**【持仓】INTC**</span>（401 股）
+   - Super Micro 任命前英特尔老将进董事会的稿件再推（GuruFocus/GNews 约 15:30 ET）；事实已在 14:38 段，本窗视为同链重推。无公司公告；EDGAR 无新申报。Yahoo 个股 RSS 本窗 0。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；11,010 股）
+   - Kalkine：诺基亚因 AI 网络热度被讨论（GNews 约 14:48 ET，评论稿）。无公告；EDGAR 无新申报。
+4. <span style="color:red">**【持仓】IBKR**</span>（3.5761 股）· 本窗无稿；EDGAR 无新申报。
+
+#### 选股 / 关注（摘要）
+5. **【选股】NVDA / MU** · CNBC：周五半导体空头延续、Micron 与 Nvidia「两笔大额交易」解读（约 14:50 ET）；Finnhub general 同链。
+6. **【选股】AMD** · CEO 苏姿丰向投资者分享供应相关消息（TheStreet 约 15:13 ET）· [TheStreet](https://www.thestreet.com/investing/stocks/amd-ceo-su-shares-important-supply-news-with-stock-market-investors)
+7. **【选股】AAPL** · 报道称苹果曾考虑用 AI 替换约 5,000 名 AppleCare 员工，并可能继续裁员（TIKR 约 15:28 ET）· [TIKR](https://www.tikr.com/blog/apple-weighed-replacing-5000-applecare-employees-with-ai-and-more-cuts-are-coming)
+8. **【选股】MSFT / AMZN / CRWV** · 微软反对 H-1B 限制、Bezos 关注 Blue Origin IPO 视频续更（Yahoo 约 15:13 ET，H-1B 主链已在 14:38）；Fool：CoreWeave 积压巨大但需警惕风险（约 15:35 ET）；大盘股科技助推美股指数（Yahoo 约 15:41 ET）。
+9. **【选股】TSLA** · 欧洲弃用「Full Self-Driving」品牌名（监管压力）稿件再推（CNBC 约 15:21 ET；更早时段已见）；中国零售下滑/上海出口跳升评论（Benzinga 约 14:45 ET）。
+10. **【选股】JPM** · EDGAR 7×424B2 例行定价补充（约 14:47–15:29 ET）；Yahoo 直播提大行财报在即。
+11. **【选股】OKLO** · EDGAR Form 144（约 15:14 ET，例行减持预告类）。
+12. Finnhub company-news 窗内多条为 ChartMill「道指涨跌榜」模板稿（NVDA/MSFT/AAPL/V/JNJ/UNH/MRK/AMZN/CVX/LITE），无独立事实，不展开。
+
+### SEC EDGAR（14:38 ET 起，67/67）
+- **JPM** 424B2 ×7（pricing / preliminary pricing supplement，例行）
+- **OKLO** Form 144 ×1（约 15:14 ET）
+- 其余标的（含 SPCX、INTC、NOK、IBKR）本窗无新申报；无 8-K / 6-K 非例行命中
+
+### 盘中突发提示
+- **持仓新事实**：SPCX — Starlink Mobile V2「约 100 倍带宽」表述；ASTS 对 800 MHz 交易续跌量化。INTC 为同链重推。NOK 仅评论。IBKR 无稿。
+- **重大宏观**：特朗普—普京俄罗斯柴油供应协议报道；道指约 +500；垃圾债「亮黄灯」。
+- **短推**：建议短推。
+- 近期日程（承接盘前）：**JNJ 10/13**、**CPI 10/14**、**TSM 10/15**、**FOMC 10/28**、**INTC 10/29**。
+
+---
+
 ## 盘中 · 2026-10-09 14:38 ET（02:38 HKT）· 定时 · 盘中新闻
 
 窗口：接上一档盘中新闻结束 **13:46 ET**（`intraday_news`=2026-10-09T17:46:00Z，提交 b4ac6ed，状态 ok）→ 本段约 **14:38 ET**（02:38 HKT）。只收本窗新事实，已与本文件既有 13:46 / 12:56 / 11:58 / 11:12 段及盘前新闻去重。
