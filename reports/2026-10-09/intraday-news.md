@@ -1,6 +1,54 @@
 # 盘中新闻 · 2026-10-09
 
 
+## 盘中 · 2026-10-09 14:38 ET（02:38 HKT）· 定时 · 盘中新闻
+
+窗口：接上一档盘中新闻结束 **13:46 ET**（`intraday_news`=2026-10-09T17:46:00Z，提交 b4ac6ed，状态 ok）→ 本段约 **14:38 ET**（02:38 HKT）。只收本窗新事实，已与本文件既有 13:46 / 12:56 / 11:58 / 11:12 段及盘前新闻去重。
+
+数据源状态：
+- MacBook ✅ 在线（本档中途短暂不可达一次，重试成功）；`GET /assistant/v1/positions`（HMAC `/tmp/asst_get.py`）**实时成功**（拉取约 2026-10-09T18:39Z；持仓行 `updated_at`≈16:54:52Z，数量未变）
+- 股票池：持仓 4 + 选股 64 + 关注 1（NOK）= 去重 **67**（选股/关注名单沿用 13:46 档同源快照，本档未变动）
+- Finnhub ✅（MacBook 钥匙串，前台）：general / merger + company-news × 67，**calls=69，HTTP 200=69，errors=0**
+- SEC EDGAR ✅（盒子）：**67/67**，本窗命中 5（均为 JPM 424B2 例行，约 14:08–14:36 ET）
+- 补充源：Yahoo 个股 RSS、Google News（持仓）、CNBC RSS、Fed 新闻稿（本窗 0）
+
+### 宏观
+1. **霍尔木兹海峡油轮遇袭次数升至战时高位**，报道称伊朗试图阻断石油出口（CNBC 约 14:02 ET）· [CNBC](https://www.cnbc.com/2026/10/09/iran-war-strait-hormuz-tanker-attack-oil.html)
+2. 道指盘中涨约 400 点，能源股创新高（CNBC/Yahoo 直播稿，约 13:49–14:34 ET）· [CNBC](https://www.cnbc.com/2026/10/08/stock-market-today-live-updates.html)
+3. 下周大行财报开启财报季前瞻（CNBC 约 14:15 ET）· [CNBC](https://www.cnbc.com/2026/10/09/earnings-season-kicks-into-high-gear-as-big-banks-report-next-week.html)
+4. Lisa Cook 调查委员会解读稿（CNBC/Finnhub 约 13:56–14:20 ET；事实主体已在 11:12 段）。
+
+### 公司
+#### 持仓
+1. <span style="color:red">**【持仓】SPCX**</span>（1 股）
+   - **T-Mobile 官网 T-Satellite 页面撤下 Starlink 字样**，双方合作出现变数（TheStreet 约 14:17 ET）· [TheStreet](https://www.thestreet.com/retail/t-mobile-removes-starlink-from-t-satellite-website)
+   - Roth Capital：SpaceX 约 80 亿美元频谱交易可能抬升低频频谱价值，ATEX、NN、GOGO 走高（约 14:10 ET）· [Stocktwits](https://stocktwits.com/news-articles/markets/equity/atex-nn-gogo-stocks-can-be-winners-of-spacex-deal-says-roth/cZD6UasRBnL)
+   - 欧洲电信股（德国电信）受卫星直连威胁的评论（约 14:16 ET）；Benzinga 分析师担心美国运营商定价与留存（约 13:56 ET）；Verizon「2002 年来最差单日」为同链续更（CNBC 约 14:32 ET），不重复展开。
+   - EDGAR 本窗无 SPCX 新申报。
+2. <span style="color:red">**【持仓】INTC**</span>（401 股）
+   - GuruFocus：英特尔与 Applied Materials 合作瞄准 AI 瓶颈，英特尔股价约跌 1%（约 14:00 ET，评论稿）；Super Micro 任命 35 年英特尔老将进董事会（约 14:11 ET）。无公司公告；EDGAR 无新申报。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；11,010 股）· 本窗无稿；EDGAR 无新申报。
+4. <span style="color:red">**【持仓】IBKR**</span>（3.5761 股）· 本窗无稿；EDGAR 无新申报。
+
+#### 选股 / 关注（摘要）
+5. **【选股】CEG / GOOGL / AMZN** · Constellation 因 Google 支持 20 年核电扩张合约上涨约 10%（Yahoo 约 14:08 ET；盘前已有相关事实，本窗为跟进）。
+6. **【选股】NVDA / META** · 英伟达支持的 Firmus 曾寻求约 300 亿美元估值、营收约 5100 万美元（Benzinga 约 14:20 ET）；其余为 AI 估值评论。
+7. **【选股】AAPL / NVDA / TSLA** · Securitize 在 Solana 上推出代币化股票的评论稿（约 14:00 ET）；AAPL iPhone 18 Pro 砍单为续更。
+8. **【选股】MSFT** · 微软反对 H-1B 限制（Yahoo 视频约 13:55 ET）。
+9. **【选股】JPM** · EDGAR 5×424B2 例行定价补充。
+
+### SEC EDGAR（13:46 ET 起，67/67）
+- **JPM** 424B2 ×5（pricing / preliminary pricing supplement，例行）
+- 其余标的（含 SPCX、INTC、NOK、IBKR）本窗无新申报；无 8-K / 6-K 非例行命中
+
+### 盘中突发提示
+- **持仓新事实**：SPCX — T-Mobile 官网撤下 Starlink 字样；Roth 称低频频谱价值或被抬升。INTC 仅评论稿。NOK/IBKR 无新稿。
+- **重大宏观**：霍尔木兹海峡油轮遇袭升至战时高位（油价、能源相关）。
+- **短推**：建议短推。
+- 近期日程（承接盘前）：**JNJ 10/13**、**CPI 10/14**、**TSM 10/15**、**FOMC 10/28**、**INTC 10/29**。
+
+---
+
 ## 盘中 · 2026-10-09 13:46 ET（01:46 HKT）· 定时 · 盘中新闻
 
 窗口：接上一档盘中新闻结束 **12:56 ET**（`intraday_news`=2026-10-09T16:56:00Z，提交 fce998d，状态 ok）→ 本段约 **13:46 ET**（01:46 HKT）。只收本窗新事实，已与本文件既有 12:56 / 11:58 / 11:12 段及盘前新闻去重。
