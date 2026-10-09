@@ -53,25 +53,26 @@
   ],
   "last_attempt_intraday_range": "2026-10-07T21:04:50Z",
   "last_attempt_intraday_range_status": "failed_partial_macbook_offline_carryover",
-  "intraday_news": "2026-10-08T19:06:00Z",
+  "intraday_news": "2026-10-09T15:12:00Z",
   "intraday_news_status": "ok",
-  "last_attempt_intraday_news": "2026-10-08T19:06:00Z",
+  "last_attempt_intraday_news": "2026-10-09T15:12:00Z",
   "last_attempt_intraday_news_status": "ok",
   "intraday_news_sources": [
-    "Finnhub(40/40, MacBook keychain)",
-    "SEC_EDGAR_submissions(box 38/38)",
+    "Finnhub(69 calls,68/200,1 SSL CRWV; company in-window 0)",
+    "Yahoo_RSS_holdings_picks",
+    "GoogleNews_RSS_SpaceX_NOK",
+    "SEC_EDGAR_submissions(box,67/67)",
     "CNBC_RSS",
-    "Fed_press_RSS"
+    "Fed_press_RSS(0)",
+    "Engine_positions_live"
   ],
-  "intraday_news_failed": [
-    "22:34/23:34/00:34/01:30 HKT segments not produced; this run backfills 09:54-15:06 ET"
-  ],
+  "intraday_news_failed": [],
   "intraday_news_holdings_hit": [
-    "SPCX(American Airlines Starlink expansion; Trump disclosed SpaceX debt purchase)",
-    "INTC(chip selloff, most active)"
+    "SPCX(WSJ Oracle/Broadcom/SpaceX AI-chip debt deals; Reuters telecoms slide on spectrum)",
+    "INTC(most-active list; Terafab/Musk follow-up)"
   ],
-  "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 15,
+  "intraday_news_macro_count": 3,
+  "intraday_news_company_count": 8,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 3,
@@ -91,10 +92,13 @@
     "bars": "YahooFinance_chart_v8"
   },
   "intraday_news_finnhub": {
-    "calls": 40,
-    "http_200": 40,
+    "calls": 69,
+    "http_200": 68,
     "http_429": 0,
-    "errors": 0
+    "errors": 1,
+    "err_detail": [
+      "CRWV SSL EOF once"
+    ]
   },
   "intraday_news_holdings_universe": "engine /assistant/v1/positions",
   "premarket_news": "2026-10-09T14:13:00Z",
@@ -133,23 +137,31 @@
   "intraday_news_universe": {
     "holdings": [
       "IBKR",
+      "INTC",
       "NOK",
       "SPCX"
     ],
+    "holdings_qty": {
+      "IBKR": 3.5761,
+      "INTC": 401.0,
+      "NOK": 11010.0,
+      "SPCX": 1.0
+    },
     "opt_underlyings": [],
-    "picks": 35,
+    "picks": 64,
     "watchlist_panel": [],
     "watchlist_fg": [
       "NOK"
     ],
-    "unique": 37,
-    "holdings_source": "snapshot 2026-10-06T16:39Z (MacBook offline, engines disconnected)"
+    "unique": 67,
+    "holdings_source": "engine /assistant/v1/positions live MacBook 2026-10-09T14:42:38Z"
   },
   "intraday_news_edgar": {
-    "ok": 37,
+    "ok": 67,
     "errors": 0,
-    "window_et": "2026-10-07T14:41/15:41",
-    "non_routine_hits": 0
+    "window_et": "2026-10-09T10:13/11:12",
+    "non_routine_hits": 0,
+    "hits": 5
   },
   "intraday_range_last_report": "reports/2026-10-08/intraday-range.md",
   "last_attempt_premarket_news_status": "ok",
@@ -172,15 +184,15 @@
     "INTC(chip selloff on OpenAI revenue gap; Terafab comments; ahead of 10/29)",
     "IBKR(Yahoo customer-cash vs Robinhood commentary)"
   ],
-  "intraday_news_path": "reports/2026-10-07/intraday-news.md",
+  "intraday_news_path": "reports/2026-10-09/intraday-news.md",
   "intraday_range_total_risk_usd": 7327.34,
   "premarket_news_note": "holdings vs intraday_news 2026-10-08T19:06Z: INTC 201->401, NOK 13010->11010, SPCX -99->1, IBKR unchanged; farm alarms 2103/2105 present but positions OK",
   "intraday_news_holdings": {
-    "INTC": 201,
-    "NOK": 13010,
-    "SPCX": -99,
     "IBKR": 3.5761,
-    "source": "engine /assistant/v1/positions 2026-10-08T19:06Z"
+    "INTC": 401.0,
+    "NOK": 11010.0,
+    "SPCX": 1.0,
+    "source": "engine /assistant/v1/positions 2026-10-09T14:42:38Z"
   },
   "intraday_news_pushed": true,
   "premarket_news_edgar": {
@@ -196,21 +208,23 @@
       "NOK",
       "SPCX"
     ],
-    "picks": 54,
+    "picks": 64,
     "watchlist": 1,
-    "unique": 57
+    "unique": 67
   },
   "finnhub": {
-    "calls": 59,
-    "http_200": 59,
+    "calls": 69,
+    "http_200": 68,
     "http_429": 0,
-    "errors": 0,
-    "err_detail": []
+    "errors": 1,
+    "err_detail": [
+      "CRWV SSL EOF once"
+    ]
   },
   "edgar": {
-    "ok": 57,
+    "ok": 67,
     "errors": 0,
-    "hits": 56
+    "hits": 5
   },
   "holdings": {
     "IBKR": 3.5761,
@@ -220,15 +234,17 @@
   },
   "hits": [
     "SPCX",
-    "INTC",
-    "IBKR"
+    "INTC"
   ],
   "sources": [
     "Finnhub",
+    "Yahoo_RSS",
+    "GoogleNews_RSS",
     "SEC_EDGAR",
     "CNBC_RSS",
     "Fed_press_RSS",
     "Engine_positions"
   ],
-  "failed": []
+  "failed": [],
+  "intraday_news_note": "window after premarket_news 10:13 ET; Finnhub company-news all pre-window (covered by premarket); Yahoo/GNews used for holdings; picks 54->64 (gold group)"
 }
