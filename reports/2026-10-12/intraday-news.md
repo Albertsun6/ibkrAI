@@ -60,3 +60,68 @@
 
 ---
 来源：Finnhub、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、合天引擎（MacBook）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-12 13:50 ET（01:50 HKT 10/13）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-12 11:04 – 13:50 ET**（港时 23:04 HKT 10/12 – 01:50 HKT 10/13；接上一档 run1012i）
+行情状态：本报告**不取价**；美国哥伦布日股市照常交易。
+
+数据源状态：
+- MacBook ❌ **离线**（`connected: false`）；Mac mini ❌ **离线** → **Finnhub 不可用**（钥匙串在 MacBook，本档无 key）
+- 合天引擎 / 关注页：无法刷新；**关注列表**沿用上次缓存（`universe.json` / run1012i）
+- Finnhub ❌ **不可用**（机器离线）
+- SEC EDGAR ✅（盒子，submissions JSON）：11:04 ET 起，**67/67 读取成功，本窗 0 份新申报**
+- 公开 RSS ✅：CNBC Top（15）/ Markets（3）/ Tech（1）/ Economy（0）；Fed press_all（本窗 0）
+- Yahoo 个股 RSS ✅：持仓 + 重点选股 21 只；Google News ✅：SPCX / INTC / NOK / IBKR
+- 失败 / 降级：Finnhub 缺；持仓非实时（10/10 05:07 HKT 快照）；关注页无法刷新
+
+股票池（去重 67；来自上次缓存）：
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | 上次快照（机器离线无法读引擎） | ⚠️ 非实时，沿用 10/10 05:07 HKT | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 持仓·期权标的 | 同上 | 快照无期权行 | — |
+| 选股 | 缓存 `stock_picks.json` → `stocks` | 缓存（64） | NVDA AMD TSM AMAT MU SNDK LITE DELL NBIS CRWV MSFT META TSLA SPCX AAPL GOOGL JPM V BRK.B JNJ UNH MRK AMZN WMT XOM CVX CAT NFLX COST COP MPC ZION WAL LLY NEM AEM B AU GFI KGC WPM FNV RGLD SIG SII CEG VST TLN NRG NEE ETR BEP D AEP SO DUK XEL PCG AES OKLO SMR CCJ GEV BE |
+| 关注·面板 | 缓存 `watchlist_panel.json` | 缓存为空 | — |
+| 关注·峰哥 | 缓存 `watchlist` | 缓存 | NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **盘面（午后）**：S&P 500 基本持平、美光领跌科技；CNBC 实时稿至约 13:46 ET 仍称标普变动不大、本周大行财报与通胀数据在前（[CNBC 实时](https://www.cnbc.com/2026/10/11/stock-market-today-live-updates.html)）。午间报道称能源与银行相对走强、科技偏弱的轮动（公开午间综述）。
+2. **Fed 官员**：克利夫兰联储主席 Hammack 称可能需要更高利率，以免「通胀思维」固化（[CNBC](https://www.cnbc.com/2026/10/12/beth-hammack-fed-inflation-policy.html) 13:15 ET）。Fed press_all 本窗无新闻稿。
+3. **午间个股异动（CNBC）**：存储股因 CXMT 继续走弱——美光约 −3%、闪迪（SNDK）跌逾 5%、西数跌逾 2%；光模块回吐——Lumentum 约 −9%、Ciena 跌逾 8%；Meta 午间曾涨逾 3%（新模型传闻）；eBay 因摩根士丹利上调大涨逾 5%（[CNBC midday](https://www.cnbc.com/2026/10/12/midday-stock-movers-ebay-meta-ionq-lumentum.html) 约 12:35–12:43 ET）。
+4. **地缘 / 航空（续）**：FAA 沙特空域安全警告、达美推迟利雅得航线至明年 3 月等仍有更新稿（[CNBC](https://www.cnbc.com/2026/10/12/faa-saudi-arabia-flight-risks.html) 12:50 ET；[Delta](https://www.cnbc.com/2026/10/12/delta-riyadh-nonstop-service-delay.html) 11:48 ET）。
+5. **银行财报前瞻**：摩根大通、高盛、花旗、富国等明日（10/13）起报三季报（多家 Yahoo / 公开稿，约 13:07 ET）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照持 1 股）· Barron's 称 SpaceX 股价上涨并列举三点驱动（[Barron's via GNews](https://news.google.com/rss/articles/CBMidEFVX3lxTFBMN1ltTDE3NW1LeFNPWWt2QUIxYVg1QWd5T3QwM1BwaDYtVUd0SkZaVnZzb2dkT1dTckk1UzZINWk1d3lyelp2elFLcXR5VHFkSUJsVjJ4dEdXZl9ZU29tTnVBMXozc2dDUFpkajRkX2) 13:12 ET）；摩根士丹利星舰催化剂稿继续流转（[TipRanks/GNews](https://news.google.com/rss/articles/CBMirwFBVV95cUxQWndjUDZlY2VPOGw4cXFtZG9aV2gzVEdhT1ZXSFc4ajR5UE84eE8wX1pCTnBjcXFydmVWMG9mbE9MWVNkenowY0V2bUNUV09YcDlDZTBBNEV5SFNVSXF0WTV5VXh3djh) 12:41 ET）；Pivotal 称 Starlink 或至 2036 年占美国无线市场约 13%，并有目标价上调至 230 美元的稿件（[Seeking Alpha](https://news.google.com/rss/articles/CBMiswFBVV95cUxQcnpEMmlaQ05FY0tBZVAxTzA2ejhpdFdBNUlGbXRTRURoaUlNNDg2UGU1MUFTYzJGZU5HMWhEbkU2QjIxLVh6clhrNkhZc0k1LWdSWnNSQW40N193NlZ6QVpEejVNNEZ) 11:34 ET；[CoinGape](https://news.google.com/rss/articles/CBMitgFBVV95cUxPcDJJQXc1X0JVY3Z1cnNEblpvWkFjZUxwR2lUMDMwcE4tamFCQ3ZhZ09qWkc4Wm5fX2ZkYmozcDczYnJTQWdOREc5bG5Cb09kVnZrZEdEWjBsSGlITHoyUHZqWlVfMmZ) 11:27 ET）；TheStreet 称 SpaceX 再融资债以支持大额订单（[TheStreet](https://news.google.com/rss/articles/CBMimwFBVV95cUxNS29aeUswVUlvNVZad2h3cjI0aWM1dmxoYTY1dl9idWZQd0d3RkYzU0VMZVl6am1LSDhIUnBiS2pnV3kyRTdJQkZ1RmJLd0dCa016SzNwZzU1V3piMWtNZ19ORHJybWt) 13:23 ET）。无公司 8-K；EDGAR 无新申报。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· 多篇稿称英特尔随 AI 芯片板块回落：TradingView 称跌约 3.6%、归因于廉价中国型号扩散更快（[TradingView/GNews](https://news.google.com/rss/articles/CBMiuwFBVV95cUxOcUtUY2Q0MXU2eU1HcGFsQXZUZkVYbUZRSEZ4dGlZaFNEdkFSYzRkcDBkR3puVWpaaDVjTUJ5VjliNGcwU0RSWjRSLUNOVGk2bXVKaVJfUWlBb3FSZjFRZmlMRnRiSmR) 12:31 ET）；午后「Nvidia / AMD / Intel 齐跌」类综述（[Stocks Down Under](https://news.google.com/rss/articles/CBMiekFVX3lxTFBwQjkyMXh0YndVRlJhS3FBSll4dVB4akV2TWoyclpKWEE3RXEzODUwYWxtczdwdV9PUFFLUnVfenNtSWpZWnlGRUMzbGJiVHpaOVA0WEVmQ3RzSHFOalAzWENZWFVJeW1) 13:16 ET）。无公司公告；EDGAR 无新申报。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· Benzinga / Quiver 称周一跌逾约 3%（约 10.02 美元附近），主因科技板块抛压、三季报约 10/22，非公司突发公告（[Benzinga](https://www.benzinga.com/markets/tech/26/10/62303624/nokia-stock-is-falling-monday-whats-going-on) 11:42 ET；[Quiver](https://www.quiverquant.com/news/Why+Nokia+Corporation+%28NOK%29+Stock+Is+Down+Today) 11:32 ET）；Zacks 前瞻三季报（[Zacks/GNews](https://news.google.com/rss/articles/CBMipAFBVV95cUxPOS1iMk9FOFl1cXE0N3QwWXhOcGJlM0g4S21YMGNYcTc5a2ZvOUNxcmp4UmFYVnBON0JWYTc1ZkI5bkJMNDNnd0pHYTFpdnBOb3I4TWFIN0hvZ2tlSG43ZDh4c2NnZll) 11:39 ET）。EDGAR 无新申报。
+4. <span style="color:red">**【持仓】IBKR**</span>（3.5761 股）· Google News 本窗出现 Evercore ISI **给予 Outperform、目标价 100 美元**的覆盖稿（[GuruFocus/GNews](https://news.google.com/rss/articles/CBMipAFBVV95cUxPNFB0REVtdGhQVW5VTDgzeHRzaVJOb2tGaEQ5dWYyM1o0V2MtX1RDMjZtLTc4NWppVlgzd3hGX2VWWTJVenZVdzlib2hkdDg5cXBqcE5jYmdJWVhNXzBnaFhfYWFEbW9) 13:11 ET；公开稿称强调净利息收入引擎与超 75% 营业利润率）。Yahoo 个股 RSS 本窗 0 条。EDGAR 无新申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】MU、SNDK、LITE** · CXMT 更高密度存储芯片消息续压存储：MU 多篇午后跌幅稿（[Yahoo](https://finance.yahoo.com/rss/headline?s=MU) 至 13:33 ET）；CNBC 午间称 SNDK 跌逾 5%、MU 约 −3%；光模块 LITE / Ciena 大幅回吐（见宏观 3）。
+6. **【选股】MSFT、NVDA、AMD** · **微软公布自研 Maia 300 AI 芯片**，称部署约 2027 年起、目标明年扩至最多约 100 万颗量级报道；Nadella 称是「自家硅片最大赌注」；多篇稿称 NVDA 盘中受压约 1%（[Yahoo MSFT/NVDA RSS](https://finance.yahoo.com/rss/headline?s=MSFT) 11:39–13:35 ET）。
+7. **【选股】META** · **推出 Muse Wonder AI 模型**（订阅访问，[CNBC](https://www.cnbc.com/2026/10/12/meta-muse-wonder-ai-model-agent.html) 13:34 ET）；扎克伯格称已达 AI「前沿」并拒放缓开支（Yahoo 约 13:00 ET）；午间曾因新模型传闻走强（CNBC midday）。
+8. **【选股】TSM** · 月度营收相关「强季度」解读稿与历史高位讨论（Yahoo 13:07 / 13:20 ET）。
+9. **【选股】JPM** · 明日大行财报前瞻；Jamie Dimon 企业信贷紧缩警告类稿（Yahoo 13:05–13:07 ET）。
+10. **【选股】AAPL** · 摩根大通上调目标价、看好假日季与智能家居（Yahoo 12:14 ET）。
+11. **【选股】XOM** · 报道称阻拦与哈萨克斯坦 Kashagan 约 52 亿美元环境罚款和解相关安排（[Yahoo](https://finance.yahoo.com/rss/headline?s=XOM) 13:08 ET）。
+12. **【选股】UNH** · CNBC 称财报前期权/股价异动（[CNBC](https://www.cnbc.com/2026/10/12/unitedhealth-shares-are-doing-something-unusual-ahead-of-earnings.html) 12:42 ET）。
+13. **【选股】AMZN、GOOGL、TSLA、LLY、NEE、DELL** 等本窗以评论或板块综述为主，无公司级突发公告。
+14. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（11:04 ET 起，67/67 读取成功）
+- 本窗**0 份新申报**。
+
+### 3. 盘中突发提示
+- 本窗**无持仓公司的 8-K / 重大 EDGAR 申报**。
+- 持仓侧：NOK / INTC 随科技抛压走弱的盘中报道；SPCX 分析师与融资评论续出；IBKR 出现 Evercore ISI 覆盖稿流转。
+- 选股侧：微软 Maia 300、Meta Muse Wonder、存储/光模块继续承压、明日大行财报。
+- **降级**：MacBook / Mac mini 均离线 → Finnhub 不可用；持仓与关注均为缓存/快照，Gateway 重新登录且机器上线后可补跑。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、公开网页（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
