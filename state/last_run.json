@@ -132,10 +132,12 @@
     "err_detail": []
   },
   "intraday_news_holdings_universe": "engine /assistant/v1/positions",
-  "premarket_news": "2026-10-09T14:13:00Z",
-  "premarket_news_status": "ok",
-  "last_attempt_premarket_news": "2026-10-09T14:13:00Z",
-  "premarket_news_failed": [],
+  "premarket_news": "2026-10-12T14:09:55Z",
+  "premarket_news_status": "ok_degraded",
+  "last_attempt_premarket_news": "2026-10-12T14:09:55Z",
+  "premarket_news_failed": [
+    "engine_positions_live(Gateway disconnected; snapshot 2026-10-10T05:07+08:00)"
+  ],
   "premarket_news_universe": {
     "holdings": [
       "IBKR",
@@ -159,11 +161,10 @@
     "holdings_source": "engine /assistant/v1/positions live MacBook 2026-10-09T13:58:51Z"
   },
   "premarket_news_finnhub": {
-    "calls": 59,
-    "http_200": 59,
+    "calls": 69,
+    "http_200": 69,
     "http_429": 0,
-    "errors": 0,
-    "err_detail": []
+    "errors": 0
   },
   "intraday_news_universe": {
     "holdings": 4,
@@ -180,29 +181,30 @@
     "hits": 5
   },
   "intraday_range_last_report": "reports/2026-10-10/intraday-range.md",
-  "last_attempt_premarket_news_status": "ok",
-  "premarket_news_path": "reports/2026-10-09/premarket-news.md",
+  "last_attempt_premarket_news_status": "ok_degraded",
+  "premarket_news_path": "reports/2026-10-12/premarket-news.md",
   "premarket_news_sources": [
-    "Finnhub(59/59, MacBook keychain)",
-    "SEC_EDGAR_submissions(box,57/57)",
+    "Finnhub(69/69, MacBook keychain)",
+    "SEC_EDGAR_submissions(box,67/67)",
     "CNBC_RSS",
     "Fed_press_RSS",
-    "Engine_positions_live"
+    "Engine_positions_snapshot"
   ],
   "premarket_news_universe_counts": {
     "holdings": 4,
-    "picks": 54,
+    "picks": 64,
     "watchlist": 1,
-    "unique": 57
+    "unique": 67
   },
   "premarket_news_holdings_hit": [
-    "SPCX(Grain 800MHz spectrum / Starlink Mobile; telecoms tumble)",
-    "INTC(chip selloff on OpenAI revenue gap; Terafab comments; ahead of 10/29)",
-    "IBKR(Yahoo customer-cash vs Robinhood commentary)"
+    "SPCX(spectrum deal aftermath; FCC 15k D2D sats; $40B GPU debt report; Trump bond purchase report)",
+    "INTC(CEO capital-crunch warning; China AI models)",
+    "NOK(50G PON launch PR)",
+    "IBKR(valuation commentary)"
   ],
   "intraday_news_path": "reports/2026-10-09/intraday-news.md",
   "intraday_range_total_risk_usd": 7753.24,
-  "premarket_news_note": "holdings vs intraday_news 2026-10-08T19:06Z: INTC 201->401, NOK 13010->11010, SPCX -99->1, IBKR unchanged; farm alarms 2103/2105 present but positions OK",
+  "premarket_news_note": "IB Gateway disconnected (last heartbeat 2026-10-11T06:19Z); positions endpoint empty; holdings from 2026-10-10 05:07 HKT snapshot; /tmp/asst_get.py rebuilt",
   "intraday_news_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -212,10 +214,10 @@
   },
   "intraday_news_pushed": true,
   "premarket_news_edgar": {
-    "ok": 57,
+    "ok": 67,
     "errors": 0,
-    "window_et": "2026-10-08T15:06/2026-10-09T10:13",
-    "non_routine_hits": 2
+    "window_et": "2026-10-09T15:48/2026-10-12T10:08",
+    "non_routine_hits": 1
   },
   "universe": {
     "holdings": [
