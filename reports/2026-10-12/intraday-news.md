@@ -187,3 +187,64 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、公开网页（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-12 15:49 ET（03:49 HKT 10/13）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-12 14:48 – 15:49 ET**（港时 02:48 – 03:49 HKT 10/13；接上一档 run1013b）
+行情状态：本报告**不取价**；美国哥伦布日股市照常交易；临近美股收盘。
+
+数据源状态：
+- MacBook ❌ **离线**（`connected: false`）；Mac mini ❌ **离线** → **Finnhub 不可用**（钥匙串在 MacBook，本档无 key）
+- 合天引擎 / 关注页：无法刷新；**关注列表**沿用上次缓存（`universe.json` / run1013b←run1013a←run1012i）
+- Finnhub ❌ **不可用**（机器离线）
+- SEC EDGAR ✅（盒子，submissions JSON）：14:48 ET 起，**67/67 读取成功，本窗 0 份新申报**
+- 公开 RSS ✅：CNBC Top（2）/ Markets（1）/ Tech（1）/ Economy（0）；Fed press_all（本窗 0）
+- Yahoo 个股 RSS ✅：持仓 + 重点选股 21 只；Google News ✅：SPCX / INTC / NOK / IBKR
+- 失败 / 降级：Finnhub 缺；持仓非实时（10/10 05:07 HKT 快照）；关注页无法刷新（缓存可用，面板为空、峰哥关注 NOK）
+
+股票池（去重 67；来自上次缓存）：
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | 上次快照（机器离线无法读引擎） | ⚠️ 非实时，沿用 10/10 05:07 HKT | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 持仓·期权标的 | 同上 | 快照无期权行 | — |
+| 选股 | 缓存 `stock_picks.json` → `stocks` | 缓存（64） | NVDA AMD TSM AMAT MU SNDK LITE DELL NBIS CRWV MSFT META TSLA SPCX AAPL GOOGL JPM V BRK.B JNJ UNH MRK AMZN WMT XOM CVX CAT NFLX COST COP MPC ZION WAL LLY NEM AEM B AU GFI KGC WPM FNV RGLD SIG SII CEG VST TLN NRG NEE ETR BEP D AEP SO DUK XEL PCG AES OKLO SMR CCJ GEV BE |
+| 关注·面板 | 缓存 `watchlist_panel.json` | 缓存为空 | — |
+| 关注·峰哥 | 缓存 `watchlist` | 缓存 | NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **零售反弹讨论**：Katie Stockton 称零售股或迎逆势反弹、部分标的或领涨（[CNBC](https://www.cnbc.com/2026/10/12/katie-stockton-says-retail-stocks-could-be-primed-for-a-counter-trend-rally-these-stocks-may-lead-the-bounce.html) 15:09 ET）。
+2. **尾盘科技偏弱（续）**：Yahoo 实时/板块稿称 **Nasdaq 下跌、Lumentum 大跌、美光因竞争担忧走弱**；科技板块午后偏弱（[Yahoo 盘面](https://finance.yahoo.com/m/f6194faa-ca8b-383a-a9ab-a53b13d91fd1/stock-market-today%3A-nas) 15:37 ET；[Sector Update](https://finance.yahoo.com/markets/stocks/articles/sector-tech-stocks-fall-afternoon-194546) 15:45 ET）。
+3. **并购（续）**：IonQ 拟全股票收购 Elisity、最高约 13 亿美元 —— 本窗 CNBC RSS 再发（[CNBC](https://www.cnbc.com/2026/10/12/ionq-elisity-acquisition-cybersecurity.html) 15:35 ET；上一档已报）。
+4. **银行财报前瞻（续）**：摩根大通、高盛、花旗、富国等 **明日（10/13）** 起报三季报（见上一档）。Fed press_all 本窗无新闻稿。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照持 1 股）· Google News：TradingView/分析师 **Starlink 移动业务大胆预测、SpaceX 走高**（[GNews](https://news.google.com/rss/articles/CBMiwgFBVV95cUxOUXJrUTljN1otRHFjSm1zNHZiYUNoNXAtT0I4QjY5MUoxek00RnZvNC1WSEZrMlhtV1pfSklPU0cxVGRTcXVQMEtHYnZob09UQVFjLTNJUVo5elpRdk5rUGI4LTZiYlQzbEUtcHRQYncxc2RMR1Y) 14:55 ET，接上一档同类稿）；Seeking Alpha 称 **SpaceX 不太可能实质冲击 Verizon**（[GNews](https://news.google.com/rss/articles/CBMikAFBVV95cUxQN1FyanVnSlNGZldZcGZaZWdPc0ZOZEIwNm1FYWRaTFZoZGxMSzR3dlh2WGlteEZaeHRtWlVDSVlYRWRINE5UVVp6aWMxX0lmMV9nZjZldGZDYWpSVWs1Q1l5bXpkR2lNMDRsN2lCb1NHckZ3NFh) 15:10 ET）；Benzinga 独家称 **Starship 货运保险约 6.5 亿美元缺口、承保方覆盖不足**（[GNews](https://news.google.com/rss/articles/CBMimAFBVV95cUxOeUxNeE5XMFdCTUZCUFNWemdDdzM5V3BPd0ZwSGltQVlNQkswX0dSS0Q3djF2RnRBNV92aTVhcXNuOXg1RzdSRFVSTTZ4WDdUeTFOMFBDZDBTNXhCUVM0MnZmaEgwVlYtWXpDdl85THhuVll1MXV) 15:12 ET）。Yahoo 个股 RSS 本窗 0 条；无公司 8-K；EDGAR 无新申报。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· Yahoo：Intel **推出新 AI GPU 欲对标 Nvidia、推进 AI 转机**（[Yahoo](https://finance.yahoo.com/technology/article/intel-aims-to-boost-ai-turnaround-with-new-gpu-chips-to-take-on-nvidia-192916083.html?.tsrc=rss) 15:29 ET）；公司稿称加速面向 Agentic AI 的开放基础设施（GPU D-series / Xeon 等）（[Yahoo](https://finance.yahoo.com/technology/ai/articles/intel-accelerates-open-infrastructure-agentic-193200979.html?.tsrc=rss) 15:32 ET）；24/7 Wall St 评论 **英特尔年内约 +174%、AMD 约 +175%**（[247](https://247wallst.com/investing/2026/10/12/intel-is-up-174-in-2026-and-amd-is-up-175-take-profits-or) 15:05 ET）。GNews 另有「测试约 $100 支撑、中美/微软芯片竞争」「与 Broadcom CEO AI 警告致股价承压（续）」「Applied Materials 因与 Intel 合作走弱约 1.5%」等（15:08–15:32 ET）。无公司 8-K；EDGAR 无新申报。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· Google News：Timothy Sykes / StocksToTrade 称 **NOK 随欧洲 ADR 走弱下滑、反复抛压**（[GNews Sykes](https://news.google.com/rss/articles/CBMiigFBVV95cUxPcTREQnBOUVNxZmdTRy1jOThvUU5zcm1kRExGRm1rOHVfeW5pcEJYTzdiVUtMWmtNV1JrLTlqdi05SUZiQ1BjTUhWaUhEV2tUYnI3aWlFNlVuY3VKNVpuM0szelJQeTVUMTRfVnZmdDRtUjFycWR) 15:02 ET；[GNews STT](https://news.google.com/rss/articles/CBMihgFBVV95cUxNRkpnVnRrX3RqcndhQXZIQk9OZmtsTUszNHJhYnhkWUJhOWZyemIwb244ZnU1RnpEd3NaWDB2bklyRG1wb18xRllXdG5WOVNESGtDa3NhUWJoZEdHSmJzUzl6YThOSFAxVjh3VTQ4X21kZEJRRUl) 15:04 ET）。Yahoo 个股 RSS 本窗 0 条；EDGAR 无新申报。
+4. <span style="color:red">**【持仓】IBKR**</span>（3.5761 股）· 本窗 **Yahoo / Google News 无新稿**；EDGAR 无新申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】NVDA** · Intel 新 GPU「对标 Nvidia」交叉稿；另有「Nvidia 股权投资约占自由现金流一半」类评论（Yahoo 15:29 ET）；与 Marvell 对比 AI 数据中心开支（Trefis 15:11 ET）。
+6. **【选股】MSFT** · Maia 300 / 自研芯片续报；Yahoo 视频称 **微软凭 Maia 300 重回约 4 万亿美元市值**（[Yahoo](https://finance.yahoo.com/video/microsoft-just-reclaimed-its-4t-market-cap-thanks-to-its-maia-300-ai-chip-194708647.html?.tsrc=rss) 15:47 ET；[Maia 300 文](https://finance.yahoo.com/technology/ai/articles/maia-300-microsoft-builds-exit-193001930) 15:30 ET）。
+7. **【选股】META** · Muse Wonder 前沿模型续报（Yahoo 视频 15:35 ET）；Fool「为何 Meta 周一早盘走高」（15:28 ET）；同时命中尾盘科技偏弱盘面稿。
+8. **【选股】AMD、TSM、DELL** · AMD 与 Intel 年内涨幅对比稿；TSM vs ASML 买点评论（Fool 15:20 ET）；DELL RSS 命中 Intel GPU 交叉稿。
+9. **【选股】AAPL、GOOGL、AMZN** · 本窗多为交叉/板块评论（Netflix 估值、微软 4T 视频等）；无公司级突发公告。
+10. **【选股】JPM、MU、AMAT、CEG、NEE、LLY、XOM、TSLA** · 本窗 Yahoo RSS **0 条**新稿（JPM 明日财报见宏观；AMAT 见 INTC GNews 交叉）。
+11. **【关注】NOK** · 见持仓条（本窗 ADR 走弱评论命中）。
+
+#### SEC EDGAR（14:48 ET 起，67/67 读取成功）
+- 本窗**0 份新申报**。
+
+### 3. 盘中突发提示
+- 本窗**无持仓公司的 8-K / 重大 EDGAR 申报**。
+- 持仓侧：SPCX 见 Starlink 移动预测续报、Verizon 冲击有限评论、Starship 货运保险缺口独家；INTC 见新 AI GPU / 开放基础设施公司侧稿与年内大涨评论；**NOK 本窗有 ADR 走弱评论命中**；**IBKR 本窗无新命中**。
+- 选股侧：微软 Maia 300 与约 4T 市值、Meta Muse Wonder、Intel–Nvidia GPU 竞争叙事、尾盘科技偏弱；**明日大行财报**仍为下一交易日主线。
+- **降级**：MacBook / Mac mini 均离线 → Finnhub 不可用；持仓与关注均为缓存/快照，Gateway 重新登录且机器上线后可补跑。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、公开网页（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
