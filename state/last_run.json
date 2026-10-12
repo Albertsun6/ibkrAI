@@ -1,301 +1,302 @@
 {
- "premarket": "2026-09-11T15:48:00Z",
- "intraday": "2026-09-15T20:16:00Z",
- "close": "2026-09-14T20:32:38Z",
- "status": "failed",
- "missing": [
-  "close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"
- ],
- "intraday_runs": 7,
- "intraday_expected": 7,
- "last_attempt_premarket": "2026-09-15T12:40:24Z",
- "last_attempt_premarket_status": "failed",
- "last_attempt_close": "2026-09-15T20:36:24Z",
- "last_attempt_close_status": "failed",
- "intraday_range": "2026-10-09T21:09:07Z",
- "intraday_range_status": "ok",
- "intraday_range_symbols": [
-  "IBKR",
-  "INTC",
-  "NOK",
-  "SPCX",
-  "NVDA",
-  "AMD",
-  "TSM",
-  "AMAT",
-  "MU",
-  "SNDK",
-  "LITE",
-  "DELL",
-  "NBIS",
-  "CRWV",
-  "MSFT",
-  "META",
-  "TSLA",
-  "AAPL",
-  "GOOGL",
-  "JPM",
-  "V",
-  "BRK.B",
-  "JNJ",
-  "UNH",
-  "MRK",
-  "AMZN",
-  "WMT",
-  "XOM",
-  "CVX",
-  "CAT",
-  "NFLX",
-  "COST",
-  "COP",
-  "MPC",
-  "ZION",
-  "WAL",
-  "LLY",
-  "NEM",
-  "AEM",
-  "B",
-  "AU",
-  "GFI",
-  "KGC",
-  "WPM",
-  "FNV",
-  "RGLD",
-  "SIG",
-  "SII",
-  "CEG",
-  "VST",
-  "TLN",
-  "NRG",
-  "NEE",
-  "ETR",
-  "BEP",
-  "D",
-  "AEP",
-  "SO",
-  "DUK",
-  "XEL",
-  "PCG",
-  "AES",
-  "OKLO",
-  "SMR",
-  "CCJ",
-  "GEV",
-  "BE"
- ],
- "last_attempt_intraday_range": "2026-10-09T21:09:07Z",
- "last_attempt_intraday_range_status": "ok",
- "intraday_news": "2026-10-12T19:49:00Z",
- "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-12T19:49:00Z",
- "last_attempt_intraday_news_status": "ok_degraded",
- "intraday_news_sources": [
-  "Finnhub(unavailable; MacBook+Mac mini offline)",
-  "Yahoo_RSS_holdings_picks",
-  "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
-  "SEC_EDGAR_submissions(box,67/67)",
-  "CNBC_RSS",
-  "Fed_press_RSS(0)",
-  "universe_cache_run1013b"
- ],
- "intraday_news_failed": [
-  "finnhub(MacBook offline; keychain unavailable)",
-  "MacBook_offline",
-  "Mac_mini_offline",
-  "engine_positions_live(machines offline; snapshot 2026-10-10T05:07+08:00)",
-  "watchlist_panel_refresh(machines offline; used cache)"
- ],
- "intraday_news_holdings_hit": [
-  "SPCX(Starlink mobile forecast cont; SA Verizon dent limited; Benzinga Starship $650M cargo insurance gap)",
-  "INTC(new AI GPU vs Nvidia; open agentic AI infra; +174% YTD commentary)",
-  "NOK(ADR weakness / slides commentary — new this window)",
-  "IBKR(none this window)"
- ],
- "intraday_news_macro_count": 4,
- "intraday_news_company_count": 10,
- "intraday_range_universe": "holdings+picks+watchlist",
- "intraday_range_counts": {
-  "holdings": 4,
-  "picks": 64,
-  "watchlist": 1,
-  "unique": 67,
-  "computed": 67,
-  "failed": 0
- },
- "intraday_range_watchlist_available": true,
- "intraday_range_sources": {
-  "holdings": "engine /assistant/v1/positions live MacBook fetched 2026-10-09T21:07Z (row updated_at 16:54:52Z)",
-  "picks": "main restart/engine/config/stock_picks.json:stocks (generated_at 2026-10-04T21:09+08)",
-  "watchlist": [
-   "main restart/engine/config/watchlist_panel.json (empty)",
-   "main stock_picks.json:watchlist (NOK)"
+  "premarket": "2026-09-11T15:48:00Z",
+  "intraday": "2026-09-15T20:16:00Z",
+  "close": "2026-09-14T20:32:38Z",
+  "status": "failed",
+  "missing": [
+    "close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"
   ],
-  "bars": "YahooFinance_chart_v8",
-  "overnight_news": "CNBC_RSS + Yahoo_RSS_holdings + prior intraday-news 2026-10-09 close segment (no Finnhub full-pool)"
- },
- "intraday_news_finnhub": {
-  "status": "unavailable",
-  "calls": 0,
-  "http_200": 0,
-  "http_429": 0,
-  "errors": 0,
-  "err_detail": [
-   "MacBook offline; Finnhub key in keychain not reachable"
-  ]
- },
- "intraday_news_holdings_universe": "cache snapshot (machines offline)",
- "premarket_news": "2026-10-12T14:09:55Z",
- "premarket_news_status": "ok_degraded",
- "last_attempt_premarket_news": "2026-10-12T14:09:55Z",
- "premarket_news_failed": [
-  "engine_positions_live(Gateway disconnected; snapshot 2026-10-10T05:07+08:00)"
- ],
- "premarket_news_universe": {
-  "holdings": [
-   "IBKR",
-   "INTC",
-   "NOK",
-   "SPCX"
+  "intraday_runs": 7,
+  "intraday_expected": 7,
+  "last_attempt_premarket": "2026-09-15T12:40:24Z",
+  "last_attempt_premarket_status": "failed",
+  "last_attempt_close": "2026-09-15T20:36:24Z",
+  "last_attempt_close_status": "failed",
+  "intraday_range": "2026-10-12T21:12:07Z",
+  "intraday_range_status": "ok_degraded",
+  "intraday_range_symbols": [
+    "IBKR",
+    "INTC",
+    "NOK",
+    "SPCX",
+    "NVDA",
+    "AMD",
+    "TSM",
+    "AMAT",
+    "MU",
+    "SNDK",
+    "LITE",
+    "DELL",
+    "NBIS",
+    "CRWV",
+    "MSFT",
+    "META",
+    "TSLA",
+    "AAPL",
+    "GOOGL",
+    "JPM",
+    "V",
+    "BRK.B",
+    "JNJ",
+    "UNH",
+    "MRK",
+    "AMZN",
+    "WMT",
+    "XOM",
+    "CVX",
+    "CAT",
+    "NFLX",
+    "COST",
+    "COP",
+    "MPC",
+    "ZION",
+    "WAL",
+    "LLY",
+    "NEM",
+    "AEM",
+    "B",
+    "AU",
+    "GFI",
+    "KGC",
+    "WPM",
+    "FNV",
+    "RGLD",
+    "SIG",
+    "SII",
+    "CEG",
+    "VST",
+    "TLN",
+    "NRG",
+    "NEE",
+    "ETR",
+    "BEP",
+    "D",
+    "AEP",
+    "SO",
+    "DUK",
+    "XEL",
+    "PCG",
+    "AES",
+    "OKLO",
+    "SMR",
+    "CCJ",
+    "GEV",
+    "BE"
   ],
-  "holdings_qty": {
-   "IBKR": 3.5761,
-   "INTC": 401.0,
-   "NOK": 11010.0,
-   "SPCX": 1.0
+  "last_attempt_intraday_range": "2026-10-12T21:12:07Z",
+  "last_attempt_intraday_range_status": "ok_degraded",
+  "intraday_news": "2026-10-12T19:49:00Z",
+  "intraday_news_status": "ok_degraded",
+  "last_attempt_intraday_news": "2026-10-12T19:49:00Z",
+  "last_attempt_intraday_news_status": "ok_degraded",
+  "intraday_news_sources": [
+    "Finnhub(unavailable; MacBook+Mac mini offline)",
+    "Yahoo_RSS_holdings_picks",
+    "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
+    "SEC_EDGAR_submissions(box,67/67)",
+    "CNBC_RSS",
+    "Fed_press_RSS(0)",
+    "universe_cache_run1013b"
+  ],
+  "intraday_news_failed": [
+    "finnhub(MacBook offline; keychain unavailable)",
+    "MacBook_offline",
+    "Mac_mini_offline",
+    "engine_positions_live(machines offline; snapshot 2026-10-10T05:07+08:00)",
+    "watchlist_panel_refresh(machines offline; used cache)"
+  ],
+  "intraday_news_holdings_hit": [
+    "SPCX(Starlink mobile forecast cont; SA Verizon dent limited; Benzinga Starship $650M cargo insurance gap)",
+    "INTC(new AI GPU vs Nvidia; open agentic AI infra; +174% YTD commentary)",
+    "NOK(ADR weakness / slides commentary — new this window)",
+    "IBKR(none this window)"
+  ],
+  "intraday_news_macro_count": 4,
+  "intraday_news_company_count": 10,
+  "intraday_range_universe": "holdings+picks+watchlist",
+  "intraday_range_counts": {
+    "holdings": 4,
+    "picks": 64,
+    "watchlist": 1,
+    "unique": 67,
+    "computed": 67,
+    "failed": 0
   },
-  "opt_underlyings": [],
-  "picks": 54,
-  "watchlist_panel": [],
-  "watchlist_fg": [
-   "NOK"
-  ],
-  "unique": 57,
-  "holdings_source": "engine /assistant/v1/positions live MacBook 2026-10-09T13:58:51Z"
- },
- "premarket_news_finnhub": {
-  "calls": 69,
-  "http_200": 69,
-  "http_429": 0,
-  "errors": 0
- },
- "intraday_news_universe": {
-  "holdings": 4,
-  "picks": 64,
-  "watchlist": 1,
-  "unique": 67,
-  "holdings_source": "snapshot 2026-10-10 05:07 HKT (machines offline; cache from run1013b)"
- },
- "intraday_news_edgar": {
-  "ok": 67,
-  "errors": 0,
-  "window_et": "2026-10-12T14:48/15:49",
-  "non_routine_hits": 0,
-  "hits": 0
- },
- "intraday_range_last_report": "reports/2026-10-10/intraday-range.md",
- "last_attempt_premarket_news_status": "ok_degraded",
- "premarket_news_path": "reports/2026-10-12/premarket-news.md",
- "premarket_news_sources": [
-  "Finnhub(69/69, MacBook keychain)",
-  "SEC_EDGAR_submissions(box,67/67)",
-  "CNBC_RSS",
-  "Fed_press_RSS",
-  "Engine_positions_snapshot"
- ],
- "premarket_news_universe_counts": {
-  "holdings": 4,
-  "picks": 64,
-  "watchlist": 1,
-  "unique": 67
- },
- "premarket_news_holdings_hit": [
-  "SPCX(spectrum deal aftermath; FCC 15k D2D sats; $40B GPU debt report; Trump bond purchase report)",
-  "INTC(CEO capital-crunch warning; China AI models)",
-  "NOK(50G PON launch PR)",
-  "IBKR(valuation commentary)"
- ],
- "intraday_news_path": "reports/2026-10-12/intraday-news.md",
- "intraday_range_total_risk_usd": 7753.24,
- "premarket_news_note": "IB Gateway disconnected (last heartbeat 2026-10-11T06:19Z); positions endpoint empty; holdings from 2026-10-10 05:07 HKT snapshot; /tmp/asst_get.py rebuilt",
- "intraday_news_holdings": {
-  "IBKR": 3.5761,
-  "INTC": 401.0,
-  "NOK": 11010.0,
-  "SPCX": 1.0,
-  "source": "snapshot 2026-10-10T05:07+08:00 (machines offline 2026-10-13T03:49+08)"
- },
- "intraday_news_pushed": false,
- "premarket_news_edgar": {
-  "ok": 67,
-  "errors": 0,
-  "window_et": "2026-10-09T15:48/2026-10-12T10:08",
-  "non_routine_hits": 1
- },
- "universe": {
-  "holdings": [
-   "IBKR",
-   "INTC",
-   "NOK",
-   "SPCX"
-  ],
-  "picks": 64,
-  "watchlist": 1,
-  "unique": 67
- },
- "finnhub": {
-  "status": "unavailable",
-  "calls": 0,
-  "http_200": 0,
-  "http_429": 0,
-  "errors": 0,
-  "err_detail": [
-   "MacBook offline; Finnhub key in keychain not reachable"
-  ]
- },
- "edgar": {
-  "ok": 67,
-  "errors": 0,
-  "hits": 0
- },
- "holdings": {
-  "IBKR": 3.5761,
-  "INTC": 401.0,
-  "NOK": 11010.0,
-  "SPCX": 1.0
- },
- "hits": [
-  "SPCX",
-  "INTC"
- ],
- "sources": [
-  "Finnhub(unavailable; MacBook+Mac mini offline)",
-  "Yahoo_RSS_holdings_picks",
-  "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
-  "SEC_EDGAR_submissions(box,67/67)",
-  "CNBC_RSS",
-  "Fed_press_RSS(0)",
-  "universe_cache_run1013a"
- ],
- "failed": [
-  "finnhub",
-  "MacBook_offline",
-  "Mac_mini_offline",
-  "engine_positions_live"
- ],
- "intraday_news_note": "run1013c window 14:48-15:49 ET; MacBook+Mac mini offline; Finnhub unavailable; holdings/watchlist from cache; EDGAR 0; SPCX Starship insurance/Verizon; INTC AI GPU; NOK ADR weakness; IBKR none; MSFT Maia 300 ~4T; bank earnings 10/13",
- "intraday_range_holdings": {
-  "IBKR": 3.5761,
-  "INTC": 401.0,
-  "NOK": 11010.0,
-  "SPCX": 1.0,
-  "source": "engine /assistant/v1/positions live MacBook",
-  "atr_pct": {
-   "IBKR": 3.06,
-   "INTC": 5.61,
-   "NOK": 4.72,
-   "SPCX": 4.29
+  "intraday_range_watchlist_available": false,
+  "intraday_range_sources": {
+    "holdings": "snapshot 2026-10-10 05:07 HKT (MacBook+Mac mini offline 2026-10-13)",
+    "picks": "repo copy restart/engine/config/stock_picks.json:stocks (generated_at 2026-10-04T21:09+08)",
+    "watchlist": [
+      "repo copy watchlist_panel.json (empty; machines offline cannot refresh)",
+      "stock_picks.json:watchlist (NOK)"
+    ],
+    "bars": "YahooFinance_chart_v8",
+    "overnight_news": "CNBC_RSS + Yahoo_RSS_holdings + Fed_press + prior intraday-news 2026-10-12 (no Finnhub; keychain unreachable)"
   },
-  "yahoo_close_date": "2026-10-09"
- },
- "intraday_news_window_et": "2026-10-12T14:48/15:49"
+  "intraday_news_finnhub": {
+    "status": "unavailable",
+    "calls": 0,
+    "http_200": 0,
+    "http_429": 0,
+    "errors": 0,
+    "err_detail": [
+      "MacBook offline; Finnhub key in keychain not reachable"
+    ]
+  },
+  "intraday_news_holdings_universe": "cache snapshot (machines offline)",
+  "premarket_news": "2026-10-12T14:09:55Z",
+  "premarket_news_status": "ok_degraded",
+  "last_attempt_premarket_news": "2026-10-12T14:09:55Z",
+  "premarket_news_failed": [
+    "engine_positions_live(Gateway disconnected; snapshot 2026-10-10T05:07+08:00)"
+  ],
+  "premarket_news_universe": {
+    "holdings": [
+      "IBKR",
+      "INTC",
+      "NOK",
+      "SPCX"
+    ],
+    "holdings_qty": {
+      "IBKR": 3.5761,
+      "INTC": 401.0,
+      "NOK": 11010.0,
+      "SPCX": 1.0
+    },
+    "opt_underlyings": [],
+    "picks": 54,
+    "watchlist_panel": [],
+    "watchlist_fg": [
+      "NOK"
+    ],
+    "unique": 57,
+    "holdings_source": "engine /assistant/v1/positions live MacBook 2026-10-09T13:58:51Z"
+  },
+  "premarket_news_finnhub": {
+    "calls": 69,
+    "http_200": 69,
+    "http_429": 0,
+    "errors": 0
+  },
+  "intraday_news_universe": {
+    "holdings": 4,
+    "picks": 64,
+    "watchlist": 1,
+    "unique": 67,
+    "holdings_source": "snapshot 2026-10-10 05:07 HKT (machines offline; cache from run1013b)"
+  },
+  "intraday_news_edgar": {
+    "ok": 67,
+    "errors": 0,
+    "window_et": "2026-10-12T14:48/15:49",
+    "non_routine_hits": 0,
+    "hits": 0
+  },
+  "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
+  "last_attempt_premarket_news_status": "ok_degraded",
+  "premarket_news_path": "reports/2026-10-12/premarket-news.md",
+  "premarket_news_sources": [
+    "Finnhub(69/69, MacBook keychain)",
+    "SEC_EDGAR_submissions(box,67/67)",
+    "CNBC_RSS",
+    "Fed_press_RSS",
+    "Engine_positions_snapshot"
+  ],
+  "premarket_news_universe_counts": {
+    "holdings": 4,
+    "picks": 64,
+    "watchlist": 1,
+    "unique": 67
+  },
+  "premarket_news_holdings_hit": [
+    "SPCX(spectrum deal aftermath; FCC 15k D2D sats; $40B GPU debt report; Trump bond purchase report)",
+    "INTC(CEO capital-crunch warning; China AI models)",
+    "NOK(50G PON launch PR)",
+    "IBKR(valuation commentary)"
+  ],
+  "intraday_news_path": "reports/2026-10-12/intraday-news.md",
+  "intraday_range_total_risk_usd": 7686.85,
+  "premarket_news_note": "IB Gateway disconnected (last heartbeat 2026-10-11T06:19Z); positions endpoint empty; holdings from 2026-10-10 05:07 HKT snapshot; /tmp/asst_get.py rebuilt",
+  "intraday_news_holdings": {
+    "IBKR": 3.5761,
+    "INTC": 401.0,
+    "NOK": 11010.0,
+    "SPCX": 1.0,
+    "source": "snapshot 2026-10-10T05:07+08:00 (machines offline 2026-10-13T03:49+08)"
+  },
+  "intraday_news_pushed": false,
+  "premarket_news_edgar": {
+    "ok": 67,
+    "errors": 0,
+    "window_et": "2026-10-09T15:48/2026-10-12T10:08",
+    "non_routine_hits": 1
+  },
+  "universe": {
+    "holdings": [
+      "IBKR",
+      "INTC",
+      "NOK",
+      "SPCX"
+    ],
+    "picks": 64,
+    "watchlist": 1,
+    "unique": 67
+  },
+  "finnhub": {
+    "status": "unavailable",
+    "calls": 0,
+    "http_200": 0,
+    "http_429": 0,
+    "errors": 0,
+    "err_detail": [
+      "MacBook offline; Finnhub key in keychain not reachable"
+    ]
+  },
+  "edgar": {
+    "ok": 67,
+    "errors": 0,
+    "hits": 0
+  },
+  "holdings": {
+    "IBKR": 3.5761,
+    "INTC": 401.0,
+    "NOK": 11010.0,
+    "SPCX": 1.0
+  },
+  "hits": [
+    "SPCX",
+    "INTC"
+  ],
+  "sources": [
+    "Finnhub(unavailable; MacBook+Mac mini offline)",
+    "Yahoo_RSS_holdings_picks",
+    "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
+    "SEC_EDGAR_submissions(box,67/67)",
+    "CNBC_RSS",
+    "Fed_press_RSS(0)",
+    "universe_cache_run1013a"
+  ],
+  "failed": [
+    "finnhub",
+    "MacBook_offline",
+    "Mac_mini_offline",
+    "engine_positions_live"
+  ],
+  "intraday_news_note": "run1013c window 14:48-15:49 ET; MacBook+Mac mini offline; Finnhub unavailable; holdings/watchlist from cache; EDGAR 0; SPCX Starship insurance/Verizon; INTC AI GPU; NOK ADR weakness; IBKR none; MSFT Maia 300 ~4T; bank earnings 10/13",
+  "intraday_range_holdings": {
+    "IBKR": 3.5761,
+    "INTC": 401.0,
+    "NOK": 11010.0,
+    "SPCX": 1.0,
+    "source": "snapshot 2026-10-10 05:07 HKT",
+    "atr_pct": {
+      "IBKR": 2.96,
+      "INTC": 5.67,
+      "NOK": 4.92,
+      "SPCX": 4.24
+    },
+    "yahoo_close_date": "2026-10-12"
+  },
+  "intraday_news_window_et": "2026-10-12T14:48/15:49",
+  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok"
 }
