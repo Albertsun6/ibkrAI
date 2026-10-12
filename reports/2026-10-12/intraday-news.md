@@ -125,3 +125,65 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、公开网页（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-12 14:48 ET（02:48 HKT 10/13）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-12 13:50 – 14:48 ET**（港时 01:50 – 02:48 HKT 10/13；接上一档 run1013a）
+行情状态：本报告**不取价**；美国哥伦布日股市照常交易；临近美股尾盘。
+
+数据源状态：
+- MacBook ❌ **离线**（`connected: false`）；Mac mini ❌ **离线** → **Finnhub 不可用**（钥匙串在 MacBook，本档无 key）
+- 合天引擎 / 关注页：无法刷新；**关注列表**沿用上次缓存（`universe.json` / run1013a←run1012i）
+- Finnhub ❌ **不可用**（机器离线）
+- SEC EDGAR ✅（盒子，submissions JSON）：13:50 ET 起，**67/67 读取成功，本窗 0 份新申报**
+- 公开 RSS ✅：CNBC Top（6）/ Markets（1）/ Tech（1）/ Economy（0）；Fed press_all（本窗 0）
+- Yahoo 个股 RSS ✅：持仓 + 重点选股 21 只；Google News ✅：SPCX / INTC / NOK / IBKR
+- 失败 / 降级：Finnhub 缺；持仓非实时（10/10 05:07 HKT 快照）；关注页无法刷新（缓存可用，面板为空、峰哥关注 NOK）
+
+股票池（去重 67；来自上次缓存）：
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | 上次快照（机器离线无法读引擎） | ⚠️ 非实时，沿用 10/10 05:07 HKT | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 持仓·期权标的 | 同上 | 快照无期权行 | — |
+| 选股 | 缓存 `stock_picks.json` → `stocks` | 缓存（64） | NVDA AMD TSM AMAT MU SNDK LITE DELL NBIS CRWV MSFT META TSLA SPCX AAPL GOOGL JPM V BRK.B JNJ UNH MRK AMZN WMT XOM CVX CAT NFLX COST COP MPC ZION WAL LLY NEM AEM B AU GFI KGC WPM FNV RGLD SIG SII CEG VST TLN NRG NEE ETR BEP D AEP SO DUK XEL PCG AES OKLO SMR CCJ GEV BE |
+| 关注·面板 | 缓存 `watchlist_panel.json` | 缓存为空 | — |
+| 关注·峰哥 | 缓存 `watchlist` | 缓存 | NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **盘面（尾盘前）**：CNBC 实时稿至约 14:16 ET 仍称 **S&P 500 基本持平、美光领跌科技**；投资者关注本周大行财报与通胀数据（[CNBC 实时](https://www.cnbc.com/2026/10/11/stock-market-today-live-updates.html) 14:16 ET）。
+2. **牛市满 4 年**：CNBC 称自 2022-10-12 收盘低点以来 S&P 500 累计涨约近 120%，并讨论迈向第 5 年的难度（[CNBC](https://www.cnbc.com/2026/10/12/the-bull-market-just-turned-four-after-climbing-a-wall-of-worry.html) 14:18 ET）。
+3. **地缘 / 能源（续）**：特朗普就俄罗斯柴油相关安排回应两党批评（[CNBC](https://www.cnbc.com/2026/10/12/trump-russia-diesel-putin.html) 14:32 ET）；前窗 Hammack「或需更高利率」稿仍在流转（见上一档）。
+4. **异动 / 并购（非并集核心）**：Snap 盘中大额期权交易、押注约 30% 涨幅（[CNBC](https://www.cnbc.com/2026/10/12/a-massive-trade-just-happens-in-surging-shares-of-snap.html) 14:43 ET）；IonQ 拟全股票收购网络安全公司 Elisity，最高约 13 亿美元（[CNBC](https://www.cnbc.com/2026/10/12/ionq-elisity-acquisition-cybersecurity.html) 14:14 ET）。
+5. **银行财报前瞻**：摩根大通、高盛、花旗、富国等 **明日（10/13）** 起报三季报（多家 CNBC / 公开稿；期权隐含约 2.5%–3.5% 波动量级）。Fed press_all 本窗无新闻稿。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照持 1 股）· 美银警告 **Starlink 或对苹果构成三大风险**（[Yahoo](https://finance.yahoo.com/technology/article/spacexs-starlink-could-pose-3-big-risks-to-apple-bofa-warns-175500290.html) 13:55 ET）；24/7 Wall St 称 **T-Mobile 在 Starlink 频谱冲击后反弹约 3%**、SpaceX 小幅走高、Verizon 略升（[链接](https://247wallst.com/investing/2026/10/12/t-mobile-rebounds-3-after-record-drop-on-starlink-spectrum-move-spacex-ticks-up-verizon-edges-higher/) 13:51 ET）；GuruFocus 称 SpaceX 上涨并有分析师抛出 Starlink 移动业务大胆预测（[GNews](https://news.google.com/rss/articles/CBMipgFBVV95cUxNWUxWa1RTZHRiZUx2Sl9VNXpObzg1TW05Y3BtQWN4T25ra18tdjVDMmlVeTVVQVpNam9rUFc0a0l6ZC1KM0E1NTF) 14:01 ET）；Barchart 评论稿讨论 SpaceX 内部人卖出（[GNews](https://news.google.com/rss/articles/CBMingFBVV95cUxPRFp6MHFoQzdUM3UxOVhwQnNGOXp6dTBYUE9oSnpMUFZ1ZF9FYkR3dFFjUW9CREdBeHlBZmdOaVZfT0tMOEdDQ2R) 13:53 ET）。无公司 8-K；EDGAR 无新申报。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· IBD/Yahoo 称 **芯片股下跌，Broadcom、英特尔 CEO 警告 AI 融资**（[Yahoo](https://finance.yahoo.com/m/f5aa1d57-d78a-3377-89e8-88d6bebd9938/chip-stocks-fall-as-broadcom%2C.html) 13:52 ET）；Motley Fool / Yahoo 评论「不是闪迪、不是英特尔，谁将领跑明年 S&P 500」（[Fool](https://www.fool.com/investing/2026/10/12/not-sandisk-not-intel-this-stock-will-lead-the-sp/) 14:05 ET）。无公司公告；EDGAR 无新申报。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· 本窗 **Yahoo / Google News 无新稿**；EDGAR 无新申报。（上一档已报科技抛压与约 −3% 盘中报道。）
+4. <span style="color:red">**【持仓】IBKR**</span>（3.5761 股）· 本窗 **Yahoo / Google News 无新稿**；EDGAR 无新申报。（上一档 Evercore ISI 覆盖稿本窗未再出现。）
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】NVDA、AMD、MU** · 芯片/存储续压：多篇「芯片股」综述点名 AI 融资担忧；美光相关评论与「Micron 说了可能改变投资者看法的话」类稿（Yahoo MU RSS 13:50–14:19 ET）；Fool 称「不是闪迪/英特尔」的领跑讨论亦命中 NVDA/AMD RSS。
+6. **【选股】MSFT** · 「微软加大自研 AI 芯片推进」续报（[Yahoo](https://finance.yahoo.com/rss/headline?s=MSFT) 14:05 ET；接上一档 Maia 300）。
+7. **【选股】META** · Muse Wonder AI 模型家族续报；「Meta 股价随扎克伯格称 Muse Wonder 达前沿而走高」类稿（Yahoo 13:55 / 14:08 ET）。
+8. **【选股】AAPL** · **美银 Starlink 对苹果三大风险**（见 SPCX）；另有「苹果削减 iPhone 18 Pro 订单、AI 抬高成本」类稿（Yahoo 14:17 ET）。
+9. **【选股】GOOGL、AMZN、TSLA、XOM** · 评论/板块稿为主（巴菲特 AI 股回顾、网络安全、油价相关买点讨论等）；无公司级突发公告。
+10. **【选股】JPM、TSM、AMAT、DELL、CEG、NEE、LLY** · 本窗 Yahoo RSS **0 条**新稿（JPM 明日财报前瞻见宏观）。
+11. **【关注】NOK** · 见持仓条（本窗无新稿）。
+
+#### SEC EDGAR（13:50 ET 起，67/67 读取成功）
+- 本窗**0 份新申报**。
+
+### 3. 盘中突发提示
+- 本窗**无持仓公司的 8-K / 重大 EDGAR 申报**。
+- 持仓侧：SPCX 以 Starlink/频谱外溢与分析师评论为主（含美银对苹果风险稿）；INTC 随芯片股 AI 融资担忧走弱的报道；**NOK、IBKR 本窗无新命中**。
+- 选股侧：微软自研芯片、Meta Muse Wonder、存储/芯片板块续压、苹果订单/Starlink 交叉；**明日大行财报**为下一交易日主线。
+- **降级**：MacBook / Mac mini 均离线 → Finnhub 不可用；持仓与关注均为缓存/快照，Gateway 重新登录且机器上线后可补跑。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、公开网页（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
