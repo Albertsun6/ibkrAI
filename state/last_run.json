@@ -85,28 +85,34 @@
  ],
  "last_attempt_intraday_range": "2026-10-09T21:09:07Z",
  "last_attempt_intraday_range_status": "ok",
- "intraday_news": "2026-10-12T15:04:38Z",
+ "intraday_news": "2026-10-12T17:50:00Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-12T15:04:38Z",
+ "last_attempt_intraday_news": "2026-10-12T17:50:00Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
-  "Finnhub(69/69, MacBook keychain foreground)",
+  "Finnhub(unavailable; MacBook+Mac mini offline)",
   "Yahoo_RSS_holdings_picks",
   "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
   "SEC_EDGAR_submissions(box,67/67)",
   "CNBC_RSS",
   "Fed_press_RSS(0)",
-  "Engine_positions_snapshot"
+  "universe_cache_run1012i"
  ],
  "intraday_news_failed": [
-  "engine_positions_live(Gateway disconnected; snapshot 2026-10-10T05:07+08:00)"
+  "finnhub(MacBook offline; keychain unavailable)",
+  "MacBook_offline",
+  "Mac_mini_offline",
+  "engine_positions_live(machines offline; snapshot 2026-10-10T05:07+08:00)",
+  "watchlist_panel_refresh(machines offline; used cache)"
  ],
  "intraday_news_holdings_hit": [
-  "SPCX(Morgan Stanley Starship catalyst note; PT-raise/ARK-sale commentary)",
-  "INTC(intraday ~-3% report; commentary)"
+  "SPCX(Barrons rise / MS Starship / Pivotal PT / debt-order commentary)",
+  "INTC(AI-chip selloff ~-3.6% reports)",
+  "NOK(~-3% tech sector pressure ahead of 10/22 earnings)",
+  "IBKR(Evercore ISI Outperform $100 coverage recirculation)"
  ],
- "intraday_news_macro_count": 4,
- "intraday_news_company_count": 10,
+ "intraday_news_macro_count": 5,
+ "intraday_news_company_count": 12,
  "intraday_range_universe": "holdings+picks+watchlist",
  "intraday_range_counts": {
   "holdings": 4,
@@ -128,13 +134,16 @@
   "overnight_news": "CNBC_RSS + Yahoo_RSS_holdings + prior intraday-news 2026-10-09 close segment (no Finnhub full-pool)"
  },
  "intraday_news_finnhub": {
-  "calls": 69,
-  "http_200": 69,
+  "status": "unavailable",
+  "calls": 0,
+  "http_200": 0,
   "http_429": 0,
   "errors": 0,
-  "err_detail": []
+  "err_detail": [
+   "MacBook offline; Finnhub key in keychain not reachable"
+  ]
  },
- "intraday_news_holdings_universe": "engine /assistant/v1/positions",
+ "intraday_news_holdings_universe": "cache snapshot (machines offline)",
  "premarket_news": "2026-10-12T14:09:55Z",
  "premarket_news_status": "ok_degraded",
  "last_attempt_premarket_news": "2026-10-12T14:09:55Z",
@@ -174,12 +183,12 @@
   "picks": 64,
   "watchlist": 1,
   "unique": 67,
-  "holdings_source": "snapshot 2026-10-10 05:07 HKT (engine positions empty, Gateway disconnected)"
+  "holdings_source": "snapshot 2026-10-10 05:07 HKT (machines offline; cache from run1012i)"
  },
  "intraday_news_edgar": {
   "ok": 67,
   "errors": 0,
-  "window_et": "2026-10-12T10:08/11:04",
+  "window_et": "2026-10-12T11:04/13:50",
   "non_routine_hits": 0,
   "hits": 0
  },
@@ -213,7 +222,7 @@
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0,
-  "source": "snapshot 2026-10-10T05:07+08:00 (positions endpoint empty 2026-10-12T15:08Z)"
+  "source": "snapshot 2026-10-10T05:07+08:00 (machines offline 2026-10-13T01:47+08)"
  },
  "intraday_news_pushed": true,
  "premarket_news_edgar": {
@@ -234,11 +243,14 @@
   "unique": 67
  },
  "finnhub": {
-  "calls": 69,
-  "http_200": 69,
+  "status": "unavailable",
+  "calls": 0,
+  "http_200": 0,
   "http_429": 0,
   "errors": 0,
-  "err_detail": []
+  "err_detail": [
+   "MacBook offline; Finnhub key in keychain not reachable"
+  ]
  },
  "edgar": {
   "ok": 67,
@@ -253,21 +265,26 @@
  },
  "hits": [
   "SPCX",
-  "INTC"
+  "INTC",
+  "NOK",
+  "IBKR"
  ],
  "sources": [
-  "Finnhub(69/69, MacBook keychain foreground)",
+  "Finnhub(unavailable; MacBook+Mac mini offline)",
   "Yahoo_RSS_holdings_picks",
   "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
   "SEC_EDGAR_submissions(box,67/67)",
   "CNBC_RSS",
   "Fed_press_RSS(0)",
-  "Engine_positions_snapshot"
+  "universe_cache_run1012i"
  ],
  "failed": [
+  "finnhub",
+  "MacBook_offline",
+  "Mac_mini_offline",
   "engine_positions_live"
  ],
- "intraday_news_note": "run1012i window 10:08-11:04 ET; Gateway disconnected (last heartbeat 2026-10-11T06:19Z); holdings snapshot; EDGAR 0 hits; MU CXMT/buyback, TSLA NHTSA",
+ "intraday_news_note": "run1013a window 11:04-13:50 ET; MacBook+Mac mini offline; Finnhub unavailable; holdings/watchlist from cache; EDGAR 0 hits; MSFT Maia 300; META Muse Wonder; NOK/INTC sector weakness",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -282,5 +299,5 @@
   },
   "yahoo_close_date": "2026-10-09"
  },
- "intraday_news_window_et": "2026-10-12T10:08/11:04"
+ "intraday_news_window_et": "2026-10-12T11:04/13:50"
 }
