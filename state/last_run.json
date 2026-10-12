@@ -85,9 +85,9 @@
  ],
  "last_attempt_intraday_range": "2026-10-09T21:09:07Z",
  "last_attempt_intraday_range_status": "ok",
- "intraday_news": "2026-10-12T18:48:00Z",
+ "intraday_news": "2026-10-12T19:49:00Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-12T18:48:00Z",
+ "last_attempt_intraday_news": "2026-10-12T19:49:00Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
   "Finnhub(unavailable; MacBook+Mac mini offline)",
@@ -96,7 +96,7 @@
   "SEC_EDGAR_submissions(box,67/67)",
   "CNBC_RSS",
   "Fed_press_RSS(0)",
-  "universe_cache_run1013a"
+  "universe_cache_run1013b"
  ],
  "intraday_news_failed": [
   "finnhub(MacBook offline; keychain unavailable)",
@@ -106,12 +106,12 @@
   "watchlist_panel_refresh(machines offline; used cache)"
  ],
  "intraday_news_holdings_hit": [
-  "SPCX(BofA Starlink-Apple risks / T-Mobile rebound / Starlink mobile forecast)",
-  "INTC(chip selloff; Broadcom/Intel CEOs warn AI funding)",
-  "NOK(none this window)",
+  "SPCX(Starlink mobile forecast cont; SA Verizon dent limited; Benzinga Starship $650M cargo insurance gap)",
+  "INTC(new AI GPU vs Nvidia; open agentic AI infra; +174% YTD commentary)",
+  "NOK(ADR weakness / slides commentary — new this window)",
   "IBKR(none this window)"
  ],
- "intraday_news_macro_count": 5,
+ "intraday_news_macro_count": 4,
  "intraday_news_company_count": 10,
  "intraday_range_universe": "holdings+picks+watchlist",
  "intraday_range_counts": {
@@ -183,12 +183,12 @@
   "picks": 64,
   "watchlist": 1,
   "unique": 67,
-  "holdings_source": "snapshot 2026-10-10 05:07 HKT (machines offline; cache from run1013a)"
+  "holdings_source": "snapshot 2026-10-10 05:07 HKT (machines offline; cache from run1013b)"
  },
  "intraday_news_edgar": {
   "ok": 67,
   "errors": 0,
-  "window_et": "2026-10-12T13:50/14:48",
+  "window_et": "2026-10-12T14:48/15:49",
   "non_routine_hits": 0,
   "hits": 0
  },
@@ -222,7 +222,7 @@
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0,
-  "source": "snapshot 2026-10-10T05:07+08:00 (machines offline 2026-10-13T02:48+08)"
+  "source": "snapshot 2026-10-10T05:07+08:00 (machines offline 2026-10-13T03:49+08)"
  },
  "intraday_news_pushed": false,
  "premarket_news_edgar": {
@@ -282,7 +282,7 @@
   "Mac_mini_offline",
   "engine_positions_live"
  ],
- "intraday_news_note": "run1013b window 13:50-14:48 ET; MacBook+Mac mini offline; Finnhub unavailable; holdings/watchlist from cache; EDGAR 0 hits; SPCX Starlink-Apple BofA; INTC AI-funding chip selloff; NOK/IBKR no new hits; bank earnings 10/13",
+ "intraday_news_note": "run1013c window 14:48-15:49 ET; MacBook+Mac mini offline; Finnhub unavailable; holdings/watchlist from cache; EDGAR 0; SPCX Starship insurance/Verizon; INTC AI GPU; NOK ADR weakness; IBKR none; MSFT Maia 300 ~4T; bank earnings 10/13",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -297,5 +297,5 @@
   },
   "yahoo_close_date": "2026-10-09"
  },
- "intraday_news_window_et": "2026-10-12T13:50/14:48"
+ "intraday_news_window_et": "2026-10-12T14:48/15:49"
 }
