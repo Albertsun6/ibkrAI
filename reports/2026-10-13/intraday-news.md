@@ -214,3 +214,55 @@
 
 ---
 来源：Finnhub company-news（本窗过滤 0 命中）、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch 核实。只读，不下单，不含买卖建议。
+
+
+## 盘中 · 2026-10-13 14:45 ET（02:45 HKT）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-13 13:49 – 14:45 ET**（港时 01:49 – 02:45 HKT；接上一档 run1014b）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ✅ **MacBook 已连接**；⚠️ 引擎 `connected=false`（Gateway 断线，`positions=[]`，心跳停于 2026-10-11）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）
+- ⚠️ **Mac mini 离线**（不影响本档密钥与公开源）
+- ⚠️ **Finnhub**：MacBook 钥匙串取钥，company-news 调用 67（HTTP 200×60 / 429×7），**本窗时间过滤后命中 20**（尾部 PCG–BE 等 7 只限流）；正文以 Yahoo/GNews/EDGAR/CNBC 为主，Finnhub 作补充
+- SEC EDGAR ✅：13:49 ET 起申报，**67/67 读取成功**，本窗 9 份（均为 JPM 424B2 例行定价补充）
+- 公开 RSS ✅：CNBC Top（本窗 8 条）；Economy 1；Markets 2；Tech 0；Fed press_all 1（贴现率会议纪要）；Yahoo 个股 RSS（27 只）；Google News（SPCX/INTC/NOK/IBKR）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 自 MacBook `stock_picks.json` 刷新 + 关注 NOK）。关注面板 follow=0；引擎 `/assistant/v1/watchlist` 读到峰哥关注 **NOK**（可用）。
+
+### 1. 宏观
+1. **午后大盘平淡、芯片续弱**：CNBC 实时更新称标普大致持平、交易者消化银行财报，**芯片股下滑**（[CNBC](https://www.cnbc.com/2026/10/12/stock-market-today-live-updates.html) 14:45 ET）。
+2. **通胀预期**：9 月 CPI 前瞻稿称物价涨幅或加速（[CNBC](https://www.cnbc.com/2026/10/13/september-consumer-price-index-inflation.html) 14:05 ET）。
+3. **芯片诉讼**：特拉华州陪审团认定 **Arm 违反与高通许可协议**，仅判名义赔偿 **2 美元**，并认定干涉高通与 Meta 业务关系（[CNBC](https://www.cnbc.com/2026/10/13/delaware-jury-qualcomm-arm-license-agreement.html) 约 13:58–14:39 ET）——与选股 **META** 相关语境。
+4. **Fed**：发布 8/17、9/9、9/16 贴现率会议纪要（[Fed](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261013a.htm) 14:00 ET）。其他：共和党反对柴油交易、机场地缘冲突、高盛获投行俱乐部上调等。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Google News **以太坊质押续报细节**：Finance Magnates 称费用合计上限为奖励的 **30%**、zerohash 托管不在 SIPC 保护内（[Finance Magnates/GNews](https://www.financemagnates.com/forex/interactive-brokers-adds-ether-staking-with-fees-capped-at-30-of-rewards/) 14:00 ET）；Crypto News / marketscreener 同步「9000 亿美元经纪商扩加密」「为合格客户上线加密质押」（14:05 ET）。三季报仍定 **10/15**。Yahoo 本窗 0；EDGAR 无新申报。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· 本窗 **无 FAA 扩容新料**（上一档 13:40 ET 已报）。Yahoo 连锁稿：Bernstein 下调 AT&T 等电信目标，归因 **SpaceX 扩大无线野心**（[Yahoo/Barron's](https://finance.yahoo.com/m/31ea68fa-e047-3319-9bd7-5c6dbb28260b/at%26t-stock-got-downgraded..html) 14:35 ET）；另 Musk 评论中国存储芯片牵连美光标题（[Yahoo](https://finance.yahoo.com/m/2090cc23-fb93-31af-93ed-5e8f238b941d/micron-stock-is-falling.-elon.html) 14:29 ET，属 Musk/存储语境，非 SPCX 公司公告）。GNews/EDGAR 本窗 SPCX 0。
+3. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· Finnhub 仅「最活跃股」列表类标题（14:00–14:05）；Yahoo MSI/OCP 数据中心展会稿与 INTC 共现弱相关。**无公司事件级公告**；EDGAR 无新申报。
+4. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· Finnhub 仅「最活跃」列表共现；Yahoo/GNews/EDGAR **无新实质稿**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】UNH** · 上调全年盈利展望、三季报超预期续报；稿称盘前曾涨约 3.9%（[Yahoo](https://finance.yahoo.com/) 14:07 / 13:55 ET 标题）。
+6. **【选股】MSFT** · Barron's/Yahoo：微软股价冲向纪录高位、华尔街上调 AI 赢家叙事（[Yahoo](https://finance.yahoo.com/) 14:23 ET）。
+7. **【选股】META** · Truist 续看多：Muse 提振后仍可再涨约 35% 类标题（[Yahoo](https://finance.yahoo.com/) 14:25 ET）；宏观条 Arm–高通案提及 Meta。
+8. **【选股】MU、AMAT、SNDK** · 存储/设备续弱：稿称美光早盘跌约 4.1%、应用材料遭重挫；盘中直播「芯片下滑」（[Yahoo](https://finance.yahoo.com/) 14:11–14:29 ET）。
+9. **【选股】NVDA** · Les Echos/Investing：英伟达拟入股四家法国科技初创；另少数股权入股法国医疗站 Doctolib（[Yahoo](https://finance.yahoo.com/) 13:53–14:26 ET）。
+10. **【选股】AAPL、GOOGL、AMZN** · 苹果传闻约 299–350 美元 Siri 智能家居设备挑战亚马逊/谷歌（多稿 13:50–14:13 ET）。
+11. **【选股】JPM** · 杰米·戴蒙预警下一轮信用周期（[Yahoo](https://finance.yahoo.com/) 14:03 ET）；银行信贷「干净」但投资者担忧后续。EDGAR：**424B2 ×9**（14:02–14:41 ET，例行定价补充）。
+12. **【选股】WMT、DELL、NEE** · 沃尔玛 AI 聊天机器人助业务；戴尔估值/积压讨论；NextEra 估值相对历史便宜类评论。**【关注】NOK** 见持仓条（本窗无实质稿）。
+
+#### SEC EDGAR（13:49 ET 起，67/67）
+- JPM：424B2 ×9（14:02–14:41 ET，定价/初步定价补充，例行）。**无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**IBKR** 质押续报（费率上限 30%、临近 10/15 财报）；**SPCX** 本窗无 FAA 新料，仅电信竞争/Musk 语境连带；**INTC/NOK** 无实质新料。均无 8-K。
+- 选股侧：UNH 展望上调续；MSFT 冲高叙事；META/Muse；MU/AMAT 芯片承压；NVDA 法国投资；JPM 信用周期警示 + 例行 EDGAR。
+- 宏观：芯片股下滑、CPI 前瞻、Arm–高通名义赔偿、Fed 贴现率纪要。
+- 降级说明：Gateway 未连 → 持仓为 10/10 快照；Finnhub 7 只 429（PCG–BE）→ 公开 RSS/EDGAR 已覆盖重点；选股/关注（NOK）已从 MacBook 刷新。
+
+---
+来源：Finnhub company-news（本窗过滤 20 命中）、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch 核实。只读，不下单，不含买卖建议。
