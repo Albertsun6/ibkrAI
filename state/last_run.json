@@ -85,7 +85,7 @@
  ],
  "last_attempt_intraday_range": "2026-10-12T21:12:07Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-10-13T18:45:00Z",
+ "intraday_news": "2026-10-13T19:44:00Z",
  "intraday_news_status": "ok_degraded",
  "last_attempt_intraday_news": "2026-10-13T18:45:00Z",
  "last_attempt_intraday_news_status": "ok_degraded",
@@ -238,7 +238,7 @@
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0,
-  "source": "snapshot 2026-10-10T05:07+08:00 (Gateway disconnected 2026-10-14T02:45+08; positions empty)"
+  "source": "snapshot 2026-10-10T05:07+08:00 (Gateway disconnected 2026-10-14T03:44+08; positions empty)"
  },
  "intraday_news_pushed": true,
  "premarket_news_edgar": {
@@ -271,16 +271,17 @@
   "http_200": 60,
   "http_429": 7,
   "errors": 0,
-  "window_hits": 20,
+  "window_hits": 12,
   "err_detail": [
-   "429 on PCG AES OKLO SMR CCJ GEV BE"
+   "429 on tail symbols (pattern similar to prior PCG–BE); holdings Finnhub 0 substantive"
   ]
  },
  "edgar": {
   "ok": 67,
   "errors": 0,
-  "hits": 9,
-  "non_routine": 0
+  "hits": 17,
+  "non_routine": 0,
+  "note": "JPM 424B2×13+FWP×2; COST 144; FNV 6-K earnings calendar"
  },
  "holdings": {
   "IBKR": 3.5761,
@@ -289,26 +290,26 @@
   "SPCX": 1.0
  },
  "hits": [
-  "IBKR",
-  "SPCX"
+  "SPCX",
+  "IBKR"
  ],
  "sources": [
-  "Finnhub(company-news; MacBook keychain; 60/67 http200 +7×429; window hits 20)",
+  "Finnhub(company-news; MacBook keychain; 60/67 http200 +7×429; window hits 12 list-like)",
   "Yahoo_RSS_holdings_picks",
   "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
   "SEC_EDGAR_submissions(box,67/67)",
   "CNBC_RSS",
-  "Fed_press_RSS(1 discount-rate minutes)",
+  "Fed_press_RSS(0)",
   "universe_MacBook_stock_picks+watchlist_api",
-  "WebSearch_verify_IBKR_staking_Arm_Qualcomm"
+  "WebSearch_verify_SPCX_Terafab_Musk_NW_IBKR_staking_AAPL_HomeView_JPM_agents"
  ],
  "failed": [
   "engine_positions_live(Gateway disconnected; positions=[]; snapshot 2026-10-10T05:07+08:00)",
   "Mac_mini_offline",
   "watchlist_panel_empty(follow=0; watch NOK via stock_picks/watchlist API ok)",
-  "Finnhub_7x429(PCG AES OKLO SMR CCJ GEV BE)"
+  "Finnhub_7x429(tail symbols)"
  ],
- "intraday_news_note": "run1014c window 13:49-14:45 ET; MacBook online; Gateway down→snapshot; Finnhub 20 hits+7×429; IBKR staking fee detail; SPCX no new FAA; chips soft; Arm-Qualcomm $2; Fed discount-rate minutes",
+ "intraday_news_note": "run1014d window 14:45-15:44 ET; MacBook online; Gateway down→snapshot; Finnhub 12 list hits+7×429; SPCX Terafab+Musk NW; IBKR staking cont; AAPL HomeView; JPM blocks AI agents",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -323,7 +324,7 @@
   },
   "yahoo_close_date": "2026-10-12"
  },
- "intraday_news_window_et": "2026-10-13 13:49-14:45",
+ "intraday_news_window_et": "2026-10-13 14:45-15:44",
  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
  "premarket_news_macro_count": 6,
  "premarket_news_company_count": 16,
@@ -336,7 +337,7 @@
  },
  "premarket_news_window_et": "2026-10-12T15:49/2026-10-13T09:53",
  "premarket_news_pushed": false,
- "intraday_news_report": "reports/2026-10-13/intraday-news.md#1445ET",
- "intraday_news_run": "run1014c",
- "intraday_news_trigger": "2026-10-13T18:45:00Z"
+ "intraday_news_report": "reports/2026-10-13/intraday-news.md#1544ET",
+ "intraday_news_run": "run1014d",
+ "intraday_news_trigger": "2026-10-13T19:44:25Z"
 }
