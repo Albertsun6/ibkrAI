@@ -85,31 +85,29 @@
  ],
  "last_attempt_intraday_range": "2026-10-12T21:12:07Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-10-13T15:47:00Z",
+ "intraday_news": "2026-10-13T16:57:00Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-13T15:47:00Z",
+ "last_attempt_intraday_news": "2026-10-13T16:57:00Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
-  "Finnhub(unavailable; MacBook+Mac mini offline)",
+  "Finnhub(company-news; MacBook keychain; 67/67)",
   "Yahoo_RSS_holdings_picks",
   "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
   "SEC_EDGAR_submissions(box,67/67)",
   "CNBC_RSS",
   "Fed_press_RSS(0)",
-  "universe_cache_run1013pm"
+  "universe_MacBook_stock_picks+watchlist_api"
  ],
  "intraday_news_failed": [
-  "finnhub(MacBook offline; keychain unavailable)",
-  "MacBook_offline",
+  "engine_positions_live(Gateway disconnected; positions=[]; snapshot 2026-10-10T05:07+08:00)",
   "Mac_mini_offline",
-  "engine_positions_live(machines offline; snapshot 2026-10-10T05:07+08:00)",
-  "watchlist_panel_refresh(machines offline; cache)"
+  "watchlist_panel_empty(follow=0; watch NOK via stock_picks/watchlist API ok)"
  ],
  "intraday_news_holdings_hit": [
-  "SPCX(down ~4% per TradingKey/24/7 Wall St; NYC council AI-safety testimony; Piper ASTS downgrade; T-Mobile pushback; AT&T downgrade)",
-  "IBKR(ETH staking launch follow-ups)",
-  "INTC(commentary only)",
-  "NOK(none this window)"
+  "SPCX(Yahoo/Finnhub AI-memory Korea rout slam; CNBC telecom threat; NYC AI-safety ~4% follow; Starship 456/yr approval seek; ASTS squeeze)",
+  "IBKR(ETH staking follow-ups; GuruFocus stock falls after crypto staking)",
+  "INTC(Simply Wall St ~31% overvalued commentary)",
+  "NOK(Kalkine slide / 69M shares traded)"
  ],
  "intraday_news_macro_count": 4,
  "intraday_news_company_count": 14,
@@ -134,16 +132,15 @@
   "overnight_news": "CNBC_RSS + Yahoo_RSS_holdings + Fed_press + prior intraday-news 2026-10-12 (no Finnhub; keychain unreachable)"
  },
  "intraday_news_finnhub": {
-  "status": "unavailable",
-  "calls": 0,
-  "http_200": 0,
+  "status": "ok",
+  "calls": 67,
+  "http_200": 67,
   "http_429": 0,
   "errors": 0,
-  "err_detail": [
-   "MacBook offline; Finnhub key in keychain not reachable"
-  ]
+  "syms_with_hits": 6,
+  "window_hits_note": "SPCX/MU/SNDK/META/AAPL/JPM in 11:47-12:57 ET"
  },
- "intraday_news_holdings_universe": "cache snapshot (machines offline)",
+ "intraday_news_holdings_universe": "snapshot + MacBook picks refresh + watch NOK",
  "premarket_news": "2026-10-13T13:57:00Z",
  "premarket_news_status": "ok_degraded",
  "last_attempt_premarket_news": "2026-10-13T13:57:00Z",
@@ -191,15 +188,21 @@
   "picks": 64,
   "watchlist": 1,
   "unique": 67,
-  "holdings_source": "snapshot 2026-10-10 05:07 HKT (cache run1013pm)"
+  "holdings_source": "snapshot 2026-10-10 05:07 HKT (engine connected=false Gateway down)",
+  "picks_source": "MacBook /Users/yongqian/ibkr-engine/config/stock_picks.json stocks",
+  "watchlist_source": "engine /assistant/v1/watchlist → NOK (panel empty)"
  },
  "intraday_news_edgar": {
   "status": "ok",
   "ok": 67,
   "miss": 0,
   "err": 0,
-  "hits": 7,
-  "holdings_hits": 0
+  "hits": 13,
+  "holdings_hits": 0,
+  "non_routine": [
+   "MRK 8-K 5.02 board Diaz"
+  ],
+  "window_et": "2026-10-13T11:47/2026-10-13T12:57"
  },
  "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -234,7 +237,7 @@
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0,
-  "source": "snapshot 2026-10-10T05:07+08:00 (machines offline 2026-10-13T22:57+08)"
+  "source": "snapshot 2026-10-10T05:07+08:00 (Gateway disconnected 2026-10-14T00:57+08; positions empty)"
  },
  "intraday_news_pushed": true,
  "premarket_news_edgar": {
@@ -306,7 +309,7 @@
   "engine_positions_live(machines offline; snapshot 2026-10-10T05:07+08:00)",
   "watchlist_panel_refresh(machines offline; empty cache)"
  ],
- "intraday_news_note": "run1013i window 09:53-10:57 ET; both machines offline; Finnhub 0; EDGAR 3 routine; SPCX -3.4% reports; IBKR crypto staking + 10/15 earnings; INTC Mizuho PT; bank earnings split; memory selloff; AAPL record; NVDA-Reflection AI",
+ "intraday_news_note": "run1014a window 11:47-12:57 ET; MacBook online Finnhub ok; Gateway disconnected → holdings snapshot; SPCX memory-rout slam + telecom; IBKR staking; NOK volume slide; MRK 8-K board; JNJ soft devices; AMAT ~-7% print; CXMT memory rout macro",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -321,7 +324,7 @@
   },
   "yahoo_close_date": "2026-10-12"
  },
- "intraday_news_window_et": "2026-10-13 10:57-11:47",
+ "intraday_news_window_et": "2026-10-13 11:47-12:57",
  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
  "premarket_news_macro_count": 6,
  "premarket_news_company_count": 16,
@@ -334,5 +337,7 @@
  },
  "premarket_news_window_et": "2026-10-12T15:49/2026-10-13T09:53",
  "premarket_news_pushed": false,
- "intraday_news_report": "reports/2026-10-13/intraday-news.md#1147ET"
+ "intraday_news_report": "reports/2026-10-13/intraday-news.md#1257ET",
+ "intraday_news_run": "run1014a",
+ "intraday_news_trigger": "2026-10-13T16:57:22Z"
 }
