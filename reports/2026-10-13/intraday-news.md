@@ -109,3 +109,57 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS。只读，不下单，不含买卖建议。
+
+
+## 盘中 · 2026-10-13 12:57 ET（00:57 HKT）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-13 11:47 – 12:57 ET**（港时 23:47 – 00:57+1 HKT；接上一档 run1013j）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ✅ **MacBook 已连接**；⚠️ 引擎 `connected=false`（Gateway 断线，`positions=[]`，心跳停于 2026-10-11）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）
+- ⚠️ **Mac mini 离线**（不影响本档密钥与公开源）
+- ✅ **Finnhub**：MacBook 钥匙串取钥，company-news 对股票池 67/67 成功，本窗有命中（见持仓/选股）
+- SEC EDGAR ✅：11:47 ET 起申报，**67/67 读取成功**，本窗 13 份（JPM 424B2 ×12 例行；**MRK 8-K Item 5.02**）
+- 公开 RSS ✅：CNBC Top/Economy/Markets/Tech；Fed press_all（本窗 0 条）；Yahoo 个股 RSS（21 只）；Google News（SPCX/INTC/NOK/IBKR）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 自 MacBook `stock_picks.json` 刷新 + 关注 NOK）。关注面板 `watchlist_panel.json` 为空；引擎 `/assistant/v1/watchlist` 读到峰哥关注 **NOK**（可用）。
+
+### 1. 宏观
+1. **午盘走弱、芯片承压**：CNBC 实时称大行财报潮后股市下跌、芯片股下滑（[CNBC](https://www.cnbc.com/2026/10/12/stock-market-today-live-updates.html) 12:49 ET）；另文梳理大行三季报要点（[CNBC](https://www.cnbc.com/2026/10/13/bank-earnings-live-updates.html) 12:36 ET）；Yahoo/IBD 盘面稿称纳指领跌、存储遭抛售（Finnhub/Yahoo 11:48 ET 稿摘要：美光、闪迪、SK 海力士卖压）。
+2. **中国存储冲击续报**：CNBC 专题称长鑫存储（CXMT）等进展引发全球存储股抛售（[CNBC](https://www.cnbc.com/2026/10/13/cxmt-memory-chip-stock-rout.html) 12:28 ET）。
+3. **地缘 / 能源**：伊朗加固核设施报道续见（[CNBC](https://www.cnbc.com/2026/10/13/iran-us-war-houthis-saudi-arabia-airport.html) 11:57 ET）；Paul Tudor Jones 称油价或因伊朗冲突再涨约 20–25 美元、并预警 2027 年股市承压（[CNBC 油](https://www.cnbc.com/2026/10/13/paul-tudor-jones-oil-iran.html)、[CNBC 2027](https://www.cnbc.com/2026/10/13/paul-tudor-jones-2027-really-challenging-year.html) 11:52 ET）；特朗普与俄柴油协议量级报道（[CNBC](https://www.cnbc.com/2026/10/13/trump-putin-zelenskyy-russia-ukraine-diesel-oil-price.html) 12:53 ET）。
+4. 其他：午盘异动股含 Apple、Meta、Bumble、Fermi、高盛等（[CNBC](https://www.cnbc.com/2026/10/13/stocks-making-the-biggest-moves-midday-aapl-meta-bmbl-frmi-gs.html) 12:25 ET）；Character.ai 申请第 11 章破产（[CNBC](https://www.cnbc.com/2026/10/13/character-ai-chapter-11-disney-bid.html) 12:13 ET）。Fed 本窗无新闻稿。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· Yahoo/Finnhub：**SpaceX 股价因韩国 AI 存储交易崩盘遭重挫**，称回吐自 4 月初以来大部分涨幅（[Yahoo](https://finance.yahoo.com/markets/stocks/article/spacex-stock-slammed-as-ai-memory-trade-crumbles-in-south-korea-155356794.html) 11:53 ET）。Google News 续见「同意出席纽约市议会 AI 安全调查后跌约 4%」类稿（[Pluang/GNews](https://news.google.com/rss/articles/CBMipAFBVV95cUxNbm42RWpoTG8ya3ExSTFfdktmWkFnNDdhZVJVN2tlVFUyV2NoT2UzV3lzT29QZWFXdk1aS2xpNlczUVJwREdjNm9zZ1R2VU9VWlZ1SUpxR1ZEUmJqbk5uTGx5UTdwQmd0ejNldUczNURwWlVudnNRZV9feXp4SHh4WEZITFNBcjliNC1jWGlwVDdreVljSHUtWVdlZllDZTJZS2tzQQ?oc=5) 11:54 ET）。**CNBC：SpaceX 对电信威胁真实、路径分析**（[CNBC](https://www.cnbc.com/2026/10/13/spacex-wireless-telecom-threat.html) 11:59 ET）；Benzinga 分析师称 SpaceX 在发射准入与定价上挤压 AST SpaceMobile（[Benzinga/GNews](https://news.google.com/rss/articles/CBMi0AFBVV95cUxNV0pRcWhLZHNpazRsQzdaU2JCd3lMRzg2MTBndkFkVG53ZzJ3eGY5Nk9KNHpxaVFvY0sxR08yOE5VUFhzbWR1Q0RWd1BRTDV6NlA3djlIM3lpbjU3ajVIWnlrNF9QejEzdFFOVEZXRHgwUm8zUHpNaUs4OVVlM3M4RUdESURhWXRjLUgteGFXdlI4c2pucUxiVnU1T2JCeXhtWjM0ejNWWWxqUzFaeGJiWGZCN0JOTkFfTlg1ZFN4VS12U0pkVDJueHFzbXE0ZW1Q?oc=5) 12:12 ET）；Seeking Alpha 称 SpaceX 申请每年 456 次可复用星舰发射许可（[SA/GNews](https://news.google.com/rss/articles/CBMitAFBVV95cUxQcE1mcVdtbGtWalhMNDE1OGVJNDRFMlRiMkRvNlB4Wml6bnEyUUxremo4SnViQXBscXh0TG1QZk1oV2hqcTlDcDYxRG8zd0N5OHdqMEhyOG5kcnZFem1MLXF0ajdMazRTbEpZbnhUSkZWYXFlMWQwSjB6VmZYZXJ0dlFUNHJraUZSUjdzdkV5ejZ2Wms5SXNDYXlxWDM4QkpOVjVJemNKLUFSUFBEejVIWXRhNHY?oc=5) 11:54 ET）。EDGAR 无新申报。
+2. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· 以太坊质押上线续报；GuruFocus 标题称**加入加密质押后股价下跌**（[GuruFocus/GNews](https://news.google.com/rss/articles/CBMitgFBVV95cUxQVWhHRWRPcXd1V3h0LURiV0RzMUpmLWdsUnpvbGFlMUd1MmVKOXMyczg0YmhrcUFELUQ1emY2SEdteHJaQVJnN1ZMbmV4Yjg4NTdZMHBKbm9SUFAxcjBLSnFKQW5WandDZjhBNE1SVllkWk9lUXFHS3lZZWJsMnRtLXY3VGZTaE0zNzZRaXU0YS1PUHFGMlNhVDlBd19vOFBzYzV6NS1DaVVsOXBHRmFRVGtqUXFYdw?oc=5) 12:03 ET；[Cryptonews/GNews](https://news.google.com/rss/articles/CBMiV0FVX3lxTE55aUp6TW1QNDhPX25GVzh6X21HdWpObGUtUmdFbUJMcDdFYzVYR0hSTWVXb2VNSXFSRjl3YVpMdERGTUhLNUhQM1M2SUgyLTR4dFo4VEdMYw?oc=5) 11:47 ET）。三季报日程 10/15（此前已报）。EDGAR 无新申报。
+3. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· Simply Wall St 评论稿称在 AI 资本开支预警后**或被高估约 31%**（[SWS/GNews](https://news.google.com/rss/articles/CBMiygFBVV95cUxNeU9vSFZ0bUJlVDNmU2VLS3EtNVlrVDVlM0NZMG5FaTVGbzUtSXQtaXZFZ21DdGZRSWp3dldZR25fYUduZkdOaWtFNXM0NThTTGJwUEtaY0ZUSEpBRUhRR0ZmN3diZ1N5T2hhWTFmVndTdVJPa3NWY0VrbE96NEI4ZU9hS0M4bDJ1NnJLMUlQMVYtUmhRU19oVEdIVDZsdU03Nm9CX0xHZ2ZWYW1IcnZCeDQwb1Fyb0lmM2ZIeEU2SWR1dXhXNlZBUV9R0gHPAUFVX3lxTFBLYWRlM0JmLURMZ0wzTEdnVThBeWhUelVkdjRPM0w4cjJvLTg4clRVa0RmazlfQTFJai1XSS1GNTJVaDJfWjBjQV9hNVAxTjRzeTFkelE1QmdQMEJiamxRUjhON000akJTZVJfOUR6NDFQd0ROOWNaV1doNDFVLVdVS2xlUkJMWEJfV2ZuNVNBcXJoMVFxQzk2azJBTEdVSFcybnE1ZXJaUHdSekltRm1qSkhsYmwxeDlyNkhuQ0pLeHNGRWpxVHhWTUo1RXFUTQ?oc=5) 12:35 ET）；另有成交活跃度评论稿。无公司事件级公告；EDGAR 无新申报。
+4. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· Kalkine 标题称**股价下滑、成交约 6,900 万股**（[Kalkine/GNews](https://news.google.com/rss/articles/CBMilAFBVV95cUxPQ01pZGFpcjBiWVJ6MGxYaExDeTNJVTBjQmR3c1J1ZUwtR0pHOTBrUFRSZUc0SXdtS3hFa0psN0lxM1VocnZGUDBsdTJSYWgzSzdtWTlSaWQyNmpmcFRsdFlzNFVIZFdLanVjLW8tZG1EbVlmZTRIOTJRVkRrWUlpTEM4UVlHa0pKZXl2eXphU19JemR2?oc=5) 12:03 ET）。Yahoo 另见 Inseego 宽带射频稿（弱相关）。EDGAR 无新申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】JNJ** · CNBC：医疗器械销售偏弱，股价下跌（[CNBC](https://www.cnbc.com/2026/10/13/jnj-earnings-q3-2026.html) 12:41 ET）；Yahoo 午间综述称 EPS 指引不及预期（[Yahoo](https://finance.yahoo.com/markets/stocks/articles/top-midday-stories-jpmorgan-shares-160059935.html?.tsrc=rss) 12:00 ET）。
+6. **【选股】JPM** · 三季报电话会要点续报；CEO Dimon 警告客户面临 AI「责任转移」（[Banking Dive](https://www.bankingdive.com/news/jpmorgan-dimon-ai-agents-bank-customers-liability-transfer/832870/?.tsrc=rss) 11:59 ET）；Yahoo 称尽管三季报未达预期股价仍上涨（同上午间综述）。EDGAR **424B2 ×12**（例行票据定价）。
+7. **【选股】MRK** · **EDGAR 8-K Item 5.02（12:36 ET）**：公告 Paul J. Diaz（Cressey & Company）自 2026-11-01 起加入默沙东董事会，2027 年 5 月股东会选举（[8-K 索引](https://www.sec.gov/Archives/edgar/data/310158/000031015826000237/0000310158-26-000237-index.htm)；[Exhibit 99.1](https://www.sec.gov/Archives/edgar/data/310158/000031015826000237/exhibit9911.htm)）。
+8. **【选股】AAPL** · 发布 HomeView 智能家居屏端、展示 Siri AI（[CNBC](https://www.cnbc.com/2026/10/13/apple-homeview-smart-home-siri-ai.html) 12:52 ET）；Independent 称欧洲暂不销售（[Independent](https://www.independent.co.uk/tech/homeview-apple-europe-eu-siri-ai-b3066085.html?.tsrc=rss) 12:18 ET）。
+9. **【选股】META** · Muse 相关财富效应稿；挑战英国在线安全监管费计算（[Yahoo](https://finance.yahoo.com/media-advertising/articles/meta-challenges-uk-media-regulator-161125967.html?.tsrc=rss) 12:11 ET）；Frontier 模型扩 AI 布局稿（[IBTimes](https://www.ibtimes.com/meta-unveiled-new-frontier-model-it-expands-its-ai-footprint-its-stock-climbing-3808529?.tsrc=rss) 12:03 ET）。
+10. **【选股】AMAT** · 24/7 Wall St 称半导体设备股获利了结，**Applied Materials 跌约 7%**（[24/7 Wall St](https://247wallst.com/investing/2026/10/13/semiconductor-equipment-stocks-slide-as-investors-take-profits-on-a-huge-year-applied-materials-sinks-7-lam/) 12:53 ET）。
+11. **【选股】AMD** · Fermi 因 AMD 支持其德州 222 MW AI 租约报道大涨约 16%（[TIKR](https://www.tikr.com/blog/fermi-soars-16-as-amd-backs-its-222-mw-texas-ai-lease-an-important-step?ref=yahoofinance&.tsrc=rss) 11:57 ET）。
+12. **【选股】MU、SNDK** · 存储抛售与 SPCX/韩国 AI 存储叙事同框（见宏观 2、Finnhub 交叉命中）。
+13. **【选股】AMZN** · 据报权衡 Decart 交易（[Yahoo](https://finance.yahoo.com/markets/stocks/articles/amazon-com-amzn-weighs-decart-160953253.html?.tsrc=rss) 12:09 ET）。
+14. **【选股】OKLO、GEV** · Fool 评论稿（拆股关注 / 核燃料叙事），无公司公告。**【关注】NOK** 见持仓条。
+
+#### SEC EDGAR（11:47 ET 起，67/67）
+- JPM 424B2 ×12（11:53–12:47 ET，结构化票据定价/初步定价补充，例行）。
+- **MRK 8-K Item 5.02**（12:36 ET，董事会增补 Paul J. Diaz）。**无持仓公司新申报。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 存储/韩国 AI 交易叙事下遭重挫报道，并续见电信竞争与星舰发射许可申请；**IBKR** 加密质押续报（有「股价下跌」类标题）；**NOK** 大成交下滑标题；**INTC** 仅估值评论。均无 8-K。
+- 选股侧：JNJ 器械偏弱/指引；AAPL HomeView；AMAT 设备股获利了结（稿称跌约 7%）；**MRK 8-K 董事会人选**；AMD–Fermi；存储续压。
+- 降级说明：Gateway 未连 → 持仓为 10/10 快照；Finnhub/选股/关注（NOK）已从 MacBook 刷新。
+
+---
+来源：Finnhub company-news、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS。只读，不下单，不含买卖建议。
