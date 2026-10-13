@@ -85,34 +85,34 @@
  ],
  "last_attempt_intraday_range": "2026-10-12T21:12:07Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-10-13T17:49:00Z",
+ "intraday_news": "2026-10-13T18:45:00Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-13T17:49:00Z",
+ "last_attempt_intraday_news": "2026-10-13T18:45:00Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
-  "Finnhub(company-news; MacBook keychain; 60/67 http200 +7×429; window hits 0)",
+  "Finnhub(company-news; MacBook keychain; 60/67 http200 +7×429; window hits 20)",
   "Yahoo_RSS_holdings_picks",
   "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
   "SEC_EDGAR_submissions(box,67/67)",
   "CNBC_RSS",
-  "Fed_press_RSS(0)",
+  "Fed_press_RSS(1 discount-rate minutes)",
   "universe_MacBook_stock_picks+watchlist_api",
-  "WebSearch_verify_SPCX_FAA_IBKR_staking"
+  "WebSearch_verify_IBKR_staking_Arm_Qualcomm"
  ],
  "intraday_news_failed": [
   "engine_positions_live(Gateway disconnected; positions=[]; snapshot 2026-10-10T05:07+08:00)",
   "Mac_mini_offline",
   "watchlist_panel_empty(follow=0; watch NOK via stock_picks/watchlist API ok)",
-  "Finnhub_window_hits_0(60 ok + 7×429 on PCG-BE tail)"
+  "Finnhub_7x429(PCG AES OKLO SMR CCJ GEV BE)"
  ],
  "intraday_news_holdings_hit": [
-  "SPCX(Yahoo Stocktwits: ~5% drop; FAA PEIS/scoping for ~456 Starship launches/yr Starbase)",
-  "IBKR(ETH staking follow-ups; TradingView/Yahoo stock falls before 10/15 earnings)",
-  "INTC(MarketBeat Fragasso stake purchase disclosure-style)",
-  "NOK(none in window)"
+  "IBKR(GNews: ETH staking fee cap ~30% / zerohash; before 10/15 earnings)",
+  "SPCX(no new FAA in window; Yahoo AT&T downgrade cites SpaceX wireless; Musk/China chips tangential)",
+  "INTC(Finnhub most-active list only; no company event)",
+  "NOK(none material in window)"
  ],
  "intraday_news_macro_count": 4,
- "intraday_news_company_count": 11,
+ "intraday_news_company_count": 12,
  "intraday_range_universe": "holdings+picks+watchlist",
  "intraday_range_counts": {
   "holdings": 4,
@@ -139,8 +139,9 @@
   "http_200": 60,
   "http_429": 7,
   "errors": 0,
-  "syms_with_hits": 0,
-  "window_hits_note": "no company-news in 12:57-13:49 ET after filter; 429 on PCG AES OKLO SMR CCJ GEV BE"
+  "syms_with_hits": 13,
+  "window_hits": 20,
+  "window_hits_note": "20 company-news in 13:49-14:45 ET after filter; 429 on PCG AES OKLO SMR CCJ GEV BE"
  },
  "intraday_news_holdings_universe": "snapshot + MacBook picks refresh + watch NOK",
  "premarket_news": "2026-10-13T13:57:00Z",
@@ -201,10 +202,8 @@
   "err": 0,
   "hits": 9,
   "holdings_hits": 0,
-  "non_routine": [
-   "ETR SCHEDULE 13G/A"
-  ],
-  "window_et": "2026-10-13T12:57/2026-10-13T13:49"
+  "non_routine": [],
+  "window_et": "2026-10-13T13:49/2026-10-13T14:45"
  },
  "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -239,7 +238,7 @@
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0,
-  "source": "snapshot 2026-10-10T05:07+08:00 (Gateway disconnected 2026-10-14T01:49+08; positions empty)"
+  "source": "snapshot 2026-10-10T05:07+08:00 (Gateway disconnected 2026-10-14T02:45+08; positions empty)"
  },
  "intraday_news_pushed": true,
  "premarket_news_edgar": {
@@ -267,20 +266,21 @@
   "unique": 67
  },
  "finnhub": {
-  "status": "unavailable",
-  "calls": 0,
-  "http_200": 0,
-  "http_429": 0,
+  "status": "ok_degraded",
+  "calls": 67,
+  "http_200": 60,
+  "http_429": 7,
   "errors": 0,
+  "window_hits": 20,
   "err_detail": [
-   "MacBook offline; Finnhub key in keychain not reachable"
+   "429 on PCG AES OKLO SMR CCJ GEV BE"
   ]
  },
  "edgar": {
   "ok": 67,
   "errors": 0,
-  "hits": 39,
-  "non_routine": 4
+  "hits": 9,
+  "non_routine": 0
  },
  "holdings": {
   "IBKR": 3.5761,
@@ -289,29 +289,26 @@
   "SPCX": 1.0
  },
  "hits": [
-  "SPCX",
-  "INTC",
-  "NOK",
-  "IBKR"
+  "IBKR",
+  "SPCX"
  ],
  "sources": [
-  "Finnhub(unavailable; MacBook+Mac mini offline)",
+  "Finnhub(company-news; MacBook keychain; 60/67 http200 +7×429; window hits 20)",
+  "Yahoo_RSS_holdings_picks",
+  "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
   "SEC_EDGAR_submissions(box,67/67)",
   "CNBC_RSS",
-  "Fed_press_RSS(0)",
-  "Yahoo_RSS_holdings_picks",
-  "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR_UNH_JNJ",
-  "WebSearch_earnings_verify",
-  "universe_cache_run1013e+github_main_picks"
+  "Fed_press_RSS(1 discount-rate minutes)",
+  "universe_MacBook_stock_picks+watchlist_api",
+  "WebSearch_verify_IBKR_staking_Arm_Qualcomm"
  ],
  "failed": [
-  "finnhub(MacBook offline; keychain unavailable)",
-  "MacBook_offline",
+  "engine_positions_live(Gateway disconnected; positions=[]; snapshot 2026-10-10T05:07+08:00)",
   "Mac_mini_offline",
-  "engine_positions_live(machines offline; snapshot 2026-10-10T05:07+08:00)",
-  "watchlist_panel_refresh(machines offline; empty cache)"
+  "watchlist_panel_empty(follow=0; watch NOK via stock_picks/watchlist API ok)",
+  "Finnhub_7x429(PCG AES OKLO SMR CCJ GEV BE)"
  ],
- "intraday_news_note": "run1014b window 12:57-13:49 ET; MacBook online; Gateway down→snapshot; Finnhub window 0+7×429; SPCX FAA PEIS ~5% print; IBKR staking follow; AMAT slide; WMT GLP-1 benefits",
+ "intraday_news_note": "run1014c window 13:49-14:45 ET; MacBook online; Gateway down→snapshot; Finnhub 20 hits+7×429; IBKR staking fee detail; SPCX no new FAA; chips soft; Arm-Qualcomm $2; Fed discount-rate minutes",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -326,7 +323,7 @@
   },
   "yahoo_close_date": "2026-10-12"
  },
- "intraday_news_window_et": "2026-10-13 12:57-13:49",
+ "intraday_news_window_et": "2026-10-13 13:49-14:45",
  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
  "premarket_news_macro_count": 6,
  "premarket_news_company_count": 16,
@@ -339,7 +336,7 @@
  },
  "premarket_news_window_et": "2026-10-12T15:49/2026-10-13T09:53",
  "premarket_news_pushed": false,
- "intraday_news_report": "reports/2026-10-13/intraday-news.md#1349ET",
- "intraday_news_run": "run1014b",
- "intraday_news_trigger": "2026-10-13T17:49:00Z"
+ "intraday_news_report": "reports/2026-10-13/intraday-news.md#1445ET",
+ "intraday_news_run": "run1014c",
+ "intraday_news_trigger": "2026-10-13T18:45:00Z"
 }
