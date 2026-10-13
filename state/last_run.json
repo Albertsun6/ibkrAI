@@ -85,9 +85,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-12T21:12:07Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-12T19:49:00Z",
+  "intraday_news": "2026-10-13T14:57:00Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-12T19:49:00Z",
+  "last_attempt_intraday_news": "2026-10-13T14:57:00Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "Finnhub(unavailable; MacBook+Mac mini offline)",
@@ -96,23 +96,23 @@
     "SEC_EDGAR_submissions(box,67/67)",
     "CNBC_RSS",
     "Fed_press_RSS(0)",
-    "universe_cache_run1013b"
+    "universe_cache_run1013pm"
   ],
   "intraday_news_failed": [
     "finnhub(MacBook offline; keychain unavailable)",
     "MacBook_offline",
     "Mac_mini_offline",
     "engine_positions_live(machines offline; snapshot 2026-10-10T05:07+08:00)",
-    "watchlist_panel_refresh(machines offline; used cache)"
+    "watchlist_panel_refresh(machines offline; cache)"
   ],
   "intraday_news_holdings_hit": [
-    "SPCX(Starlink mobile forecast cont; SA Verizon dent limited; Benzinga Starship $650M cargo insurance gap)",
-    "INTC(new AI GPU vs Nvidia; open agentic AI infra; +174% YTD commentary)",
-    "NOK(ADR weakness / slides commentary — new this window)",
-    "IBKR(none this window)"
+    "SPCX(down ~3.43% per TradingKey; Musk no longer trillionaire per Forbes; CDS/borrowing; Bernstein telco PT cuts; Piper ASTS downgrade)",
+    "INTC(Mizuho PT $114 per ad-hoc-news)",
+    "IBKR(crypto/ETH staking launch; Q3 results 10/15)",
+    "NOK(none this window)"
   ],
-  "intraday_news_macro_count": 4,
-  "intraday_news_company_count": 10,
+  "intraday_news_macro_count": 3,
+  "intraday_news_company_count": 13,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -191,14 +191,18 @@
     "picks": 64,
     "watchlist": 1,
     "unique": 67,
-    "holdings_source": "snapshot 2026-10-10 05:07 HKT (machines offline; cache from run1013b)"
+    "holdings_source": "snapshot 2026-10-10 05:07 HKT (cache run1013pm)"
   },
   "intraday_news_edgar": {
     "ok": 67,
     "errors": 0,
-    "window_et": "2026-10-12T14:48/15:49",
+    "window_et": "2026-10-13T09:53/10:57",
+    "hits": 3,
     "non_routine_hits": 0,
-    "hits": 0
+    "list": [
+      "JPM 424B2 x2",
+      "META 144"
+    ]
   },
   "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -225,7 +229,7 @@
     "NOK(sell Enterprise Campus Edge to AURELIUS; close H1 2027; price undisclosed; shares fall)",
     "IBKR(Deutsche Bank Buy / $102 PT report only)"
   ],
-  "intraday_news_path": "reports/2026-10-12/intraday-news.md",
+  "intraday_news_path": "reports/2026-10-13/intraday-news.md",
   "intraday_range_total_risk_usd": 7686.85,
   "premarket_news_note": "degraded: MacBook+Mac mini offline; Finnhub 0; holdings snapshot 2026-10-10; window from intraday_news 15:49 ET 10/12; NOK ECE sale; SPCX/Bernstein AT&T; JPM/UNH/JNJ earnings 8-K",
   "intraday_news_holdings": {
@@ -233,9 +237,9 @@
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0,
-    "source": "snapshot 2026-10-10T05:07+08:00 (machines offline 2026-10-13T03:49+08)"
+    "source": "snapshot 2026-10-10T05:07+08:00 (machines offline 2026-10-13T22:57+08)"
   },
-  "intraday_news_pushed": false,
+  "intraday_news_pushed": true,
   "premarket_news_edgar": {
     "ok": 67,
     "errors": 0,
@@ -305,7 +309,7 @@
     "engine_positions_live(machines offline; snapshot 2026-10-10T05:07+08:00)",
     "watchlist_panel_refresh(machines offline; empty cache)"
   ],
-  "intraday_news_note": "run1013c window 14:48-15:49 ET; MacBook+Mac mini offline; Finnhub unavailable; holdings/watchlist from cache; EDGAR 0; SPCX Starship insurance/Verizon; INTC AI GPU; NOK ADR weakness; IBKR none; MSFT Maia 300 ~4T; bank earnings 10/13",
+  "intraday_news_note": "run1013i window 09:53-10:57 ET; both machines offline; Finnhub 0; EDGAR 3 routine; SPCX -3.4% reports; IBKR crypto staking + 10/15 earnings; INTC Mizuho PT; bank earnings split; memory selloff; AAPL record; NVDA-Reflection AI",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -320,7 +324,7 @@
     },
     "yahoo_close_date": "2026-10-12"
   },
-  "intraday_news_window_et": "2026-10-12T14:48/15:49",
+  "intraday_news_window_et": "2026-10-13T09:53/10:57",
   "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 16,
