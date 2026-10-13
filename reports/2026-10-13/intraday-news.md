@@ -266,3 +266,58 @@
 
 ---
 来源：Finnhub company-news（本窗过滤 20 命中）、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch 核实。只读，不下单，不含买卖建议。
+
+
+## 盘中 · 2026-10-13 15:44 ET（03:44 HKT）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-13 14:45 – 15:44 ET**（港时 02:45 – 03:44 HKT；接上一档 run1014c）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ✅ **MacBook 已连接**；⚠️ 引擎 `connected=false`（Gateway 断线，`positions=[]`，心跳停于 2026-10-11）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）
+- ⚠️ **Mac mini 离线**（不影响本档密钥与公开源）
+- ⚠️ **Finnhub**：MacBook 钥匙串取钥，company-news 调用 67（HTTP 200×60 / 429×7），**本窗时间过滤后命中 12**（多为「盘中活跃股」列表共现，无持仓实质稿）；正文以 Yahoo/GNews/EDGAR/CNBC 为主
+- SEC EDGAR ✅：14:45 ET 起申报，**67/67 读取成功**，本窗 17 份（JPM 424B2×13 + FWP×2；COST 144×1；FNV 6-K×1 例行财报日程）
+- 公开 RSS ✅：CNBC Top 9；Economy/Markets/Fed 0；Tech 2；Yahoo 个股 RSS（持仓+焦点）；Google News（SPCX/INTC/NOK/IBKR）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 自 MacBook `stock_picks.json` + 关注 NOK）。关注面板 follow=0；引擎 `/assistant/v1/watchlist` 读到峰哥关注 **NOK**（可用）。
+
+### 1. 宏观
+1. **尾盘大盘大致持平、芯片续弱**：CNBC 实时更新称标普变动不大、交易者消化银行财报，**芯片股下滑**（[CNBC](https://www.cnbc.com/2026/10/12/stock-market-today-live-updates.html) 15:38 ET）。
+2. **银行财报收束**：CNBC 汇总摩根大通、高盛、富国、花旗三季报要点（[CNBC](https://www.cnbc.com/2026/10/13/bank-earnings-live-updates.html) 15:12 ET）；**杰米·戴蒙称摩根大通阻断 Muse、Instinct 等外部 AI 代理直接操作用户账户**（[CNBC](https://www.cnbc.com/2026/10/13/jpmorgan-ai-agents-account-access.html) 14:46 ET），并试点内部 Smart Cash。
+3. **Paul Tudor Jones** 称 2027 年可能对股市「非常艰难」（[CNBC](https://www.cnbc.com/2026/10/13/paul-tudor-jones-2027-really-challenging-year.html) 15:21 ET）。
+4. 其他：社保 2027 年 COLA 或高于均值的讨论稿（[CNBC](https://www.cnbc.com/2026/10/13/social-security-cola-2027.html) 14:51 ET）。Fed 本窗无新闻稿。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· Yahoo 解读稿：**SpaceX/Tesla 德州 Terafab 芯片园区**（Grimes County；一期刊约 **168 亿美元**、远期四期申请合计可达约 **1194 亿美元** 量级，属激励申请口径）（[Yahoo](https://finance.yahoo.com/technology/ai/articles/spacex-spcx-building-texas-chip-191455161.html) 15:14 ET；[SpaceX Updates](https://www.spacex.com/updates/terafab)）。Google News：**SpaceX 股价回落致马斯克身家再次跌破 1 万亿美元**，稿称 SpaceX 跌逾约 3%、财富蒸发约 **263 亿美元**量级（[bloomingbit/GNews](https://en.bloomingbit.io/feed/news/122154) 约 15:01 ET；另有稿称跌约 4.3%/Forbes 估约 9720 亿美元）。EDGAR 无新申报。
+2. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Google News **以太坊质押续报**（Altcoin Buzz 等，[GNews](https://news.google.com/rss/search?q=Interactive%20Brokers%20OR%20IBKR&hl=en-US&gl=US&ceid=US:en) 14:46 ET）；Finance Magnates 等同日细节（费用合计上限奖励 **30%**、zerohash 托管、非 SIPC）上一档已报。三季报仍定 **10/15**。Finnhub/Yahoo 本窗 0 实质新稿；EDGAR 无新申报。
+3. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· Yahoo 仅弱相关/列表类（最高法院案评论、美光连带标题）；**无公司事件级公告**；EDGAR 无新申报。
+4. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· Yahoo/GNews/Finnhub/EDGAR **无新实质稿**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】AAPL** · **发布 HomeView 智能家居中枢**（约 **299 美元**、7 寸屏、Siri AI；预售即日起、约 11/13 发货）；CNBC/Apple Newsroom（[CNBC](https://www.cnbc.com/2026/10/13/apple-homeview-smart-home-siri-ai.html) 15:23 ET；[Apple](https://www.apple.com/newsroom/2026/10/meet-apple-homeview-a-new-way-to-enjoy-entertainment-and-manage-the-home/)）。独立报称欧洲暂不销售。
+6. **【选股】JPM** · 阻断外部 AI 代理直连账户（见宏观 2）；EDGAR：**424B2 ×13 + FWP ×2**（14:46–15:41 ET，例行票据/定价补充）。
+7. **【选股】META** · CNBC 称 Muse 家族发布后连续第二日上涨（[CNBC Investing Club](https://www.cnbc.com/investingclub/2026/10/13/meta-shares-rise-for-a-second-straight-day-as-new-ai-model-family-impresses.html) 14:55 ET）；TheStreet/Yahoo：Cathie Wood 在发布后卖出 META 类标题（14:48 ET）。
+8. **【选股】DELL** · Michael Dell 称 AI 需要保障与政府角色（[CNBC](https://www.cnbc.com/2026/10/13/michael-dell-ai-safeguards-government.html) 15:08 ET）。
+9. **【选股】MU、AMAT、LITE** · 美光续跌叙事（Rosenblatt 看涨空间类评论；Trefis）；Lumentum/光模块涨幅对比稿；尾盘「科技股走软」（[Yahoo](https://finance.yahoo.com/markets/stocks/articles/sector-tech-stocks-softer-afternoon-1941) 约 15:41 ET）。
+10. **【选股】WMT** · 为员工免费覆盖部分 GLP-1、吸入剂与胰岛素（[CNBC](https://www.cnbc.com/2026/10/13/walmart-glp-1s-inhalers-insulin-employee-benefits.html) 14:48 ET）。
+11. **【选股】FNV** · EDGAR **6-K**：宣布 **11/11 盘后**发布三季报、**11/12 08:00 ET** 电话会（[SEC](https://www.sec.gov/Archives/edgar/data/1456346/000110465926115442/0001104659-26-115442-index.htm) 15:25 ET）——例行日程，非经营公告。
+12. **【选股】COST** · Form **144**（15:26 ET，例行）。**【关注】NOK** 见持仓条（本窗无实质稿）。Finnhub 12 条本窗命中均为指数活跃股列表，未单列。
+
+#### SEC EDGAR（14:45 ET 起，67/67）
+- JPM：424B2 ×13、FWP ×2（例行）。
+- FNV：6-K（三季报日程）。
+- COST：144。
+- **无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** Terafab 芯片园区续解读 + 多稿称股价回落拖累马斯克身家；**IBKR** 质押续报、临近 10/15 财报；**INTC/NOK** 无实质新料。均无 8-K。
+- 选股侧：AAPL HomeView 正式发布；JPM 阻断外部 AI 代理；META/Muse 续；MU/科技尾盘走软；WMT 员工 GLP-1 福利；FNV 例行财报日程 6-K。
+- 宏观：尾盘平淡、芯片续弱；PTJ 看淡 2027；银行财报收束。
+- 降级说明：Gateway 未连 → 持仓为 10/10 快照；Finnhub 7 只 429 且本窗实质命中弱 → 公开 RSS/EDGAR/WebSearch 已覆盖重点；选股/关注（NOK）已从 MacBook 刷新。
+
+---
+来源：Finnhub company-news（本窗过滤 12 命中，多为列表共现）、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch 核实。只读，不下单，不含买卖建议。
