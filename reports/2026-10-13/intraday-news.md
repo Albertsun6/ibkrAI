@@ -57,3 +57,55 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS。只读，不下单，不含买卖建议。
+
+
+## 盘中 · 2026-10-13 11:47 ET（23:47 HKT）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-13 10:57 – 11:47 ET**（港时 22:57 – 23:47 HKT；接上一档）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ⚠️ **MacBook、Mac mini 仍均离线** → 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；关注面板用缓存
+- ⚠️ **Finnhub 不可用**（密钥只在 MacBook 钥匙串）→ 公开 RSS + EDGAR
+- SEC EDGAR ✅：10:57 ET 起申报，**67/67 读取成功**，本窗 7 份（均为 JPM 424B2 例行票据定价）
+- 公开 RSS ✅：CNBC Top/Economy/Markets/Tech；Fed press_all（本窗 0 条）；Yahoo 个股 RSS（21 只）；Google News（SPCX/INTC/NOK/IBKR）
+
+股票池：去重 67，同上一档缓存（持仓 4 快照 + 选股 64 + 关注 NOK）。关注面板缓存为空，**关注列表暂不可用**（仅峰哥关注 NOK 计入）。
+
+### 1. 宏观
+1. **美股午盘走弱**：CNBC 称大行财报潮后股市下跌、芯片股下滑（[CNBC](https://www.cnbc.com/2026/10/12/stock-market-today-live-updates.html) 11:01 ET）；Yahoo/IBD 称道指走平、纳指收窄跌幅，美光、闪迪、SK 海力士遭抛售（[IBD/Yahoo](https://finance.yahoo.com/m/53f0b0da-d3c5-3ed1-b95b-353bb359f22f/stock-market-today%3A-dow.html?.tsrc=rss) 10:58 ET）。
+2. **地缘**：CNBC 引述报道称**伊朗加固核设施，为美国中期选举后可能的打击做准备**（[CNBC](https://www.cnbc.com/2026/10/13/iran-us-war-houthis-saudi-arabia-airport.html) 11:24 ET）。
+3. **医疗大票财报**：**联合健康三季度超预期并上调全年利润指引**（[CNBC](https://www.cnbc.com/2026/10/13/unitedhealth-group-unh-earnings-q3-2026.html) 11:04 ET）；**强生超预期，计划 2027 年中分拆髋膝关节业务**（[CNBC](https://www.cnbc.com/2026/10/13/jnj-earnings-q3-2026.html) 11:45 ET）；花旗电话会进行中（[CNBC](https://www.cnbc.com/2026/10/13/bank-earnings-live-updates.html) 11:19 ET）。
+4. 其他：Paul Tudor Jones 称 2027 年股票供给增加可能令市场承压（[Investing.com/Yahoo](https://finance.yahoo.com/markets/stocks/articles/paul-tudor-jones-warns-2027-151936443.html?.tsrc=rss) 11:19 ET）；Character.ai 申请破产保护（[CNBC](https://www.cnbc.com/2026/10/13/character-ai-chapter-11-disney-bid.html) 11:45 ET）。Fed 本窗无新闻稿。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· 两篇稿件称 **SpaceX 盘中跌约 4%**：TradingKey 归因 Falcon 9 发射后回落、下一催化剂为星舰第 15 次试飞（[TradingKey](https://news.google.com/rss/articles/CBMiuAFBVV95cUxNSjgycVBEbk5uT1dabUIwcGJfZlhkVzAxRVNnMFdjV1lPbjJVRnV4VzlYZFpsS2xSTjJxTEJqWVF1NXR2VWkzNlFWYkMyaXVnWGZxMTgxQlpkWko0cHFQMFpKYmo3elprdU45Y0N3clVmVHhUQXRiaGNVM1ViMjMwMnNWM0xZVGJHWXRvRmZ0ZUxVQXVkQXJwMmV4cnVPTkg3cWx6VnpoazQzUmQ0SXdJM2pzZ2dqNTZf?oc=5) 11:10 ET）；24/7 Wall St 归因**同意就 AI 安全调查出席纽约市议会作证**（[24/7 Wall St](https://news.google.com/rss/articles/CBMigwJBVV95cUxQNjZrMmN0d1QwWW5oNzZONGVBd0M3T3p4X25nSXhqUTJuTzlQM21xLVl4N2t2ZFFqbHJBWmpuemhiUVVfM3AzVW1uUEstUlJ0aWdkVHc4SUNNOHFKUC1VLTRaa1J0ZlVadWZvak1wakRfVWZhRVdmSzBVMERySWhDRTdVMVFiRjNGSXpqTFh3bm1XTl9CRjZqdkRLeTVZeFp4RWRsaDB5TDZpN0ZiM2xkSFhsLWxZTFp1cW5UYUh5LW9RUnIyWjlzdENlZU5WWks3MExnTF9DckRxTnZ0QTl4VWtTVENFSk5QclQ2dkZnUDE4SmdTY2FWMmRVekplRlVzMVlv?oc=5) 11:42 ET）。竞争连带：**Piper Sandler 以 SpaceX 直连手机威胁下调 AST SpaceMobile 至中性，ASTS 跌约 9%**（[24/7 Wall St](https://247wallst.com/investing/2026/10/13/ast-spacemobile-sinks-9-as-piper-sandler-cuts-to-neutral-on-spacex-direct-to-cell-threat-planet-labs-drops-4-rocket-lab-slips/?.tsrc=rss) 10:59 ET）；**T-Mobile CTO 反驳 SpaceX 争夺其用户**（[TheStreet](https://www.thestreet.com/retail/t-mobile-cto-challenges-spacex-wireless-ambitions?.tsrc=rss) 11:17 ET）；Barron's 称 AT&T 虽因 SpaceX 竞争遭下调仍上涨（[Barron's](https://news.google.com/rss/articles/CBMid0FVX3lxTE1fb3VyY1pjQVdfRWhneTRUdGp4TmRqeFRNNjlZUEhkcWd5a1Z2SlM4VkZqZVlUWS1TVnVDaERLNWFka0s2Q0kyX0tPbk5EREp2TGVrcm9JV0tLMGpHTUlaVXZuUXRVRTdfRlBQRXB5WDJmQlJuXzlv?oc=5) 11:34 ET）。EDGAR 无新申报。
+2. <span style="color:red">**【持仓】IBKR**</span>（3.5761 股）· **以太坊质押上线续报**（[National Law Review](https://news.google.com/rss/articles/CBMiswFBVV95cUxNMERLenozaEg5WXY0YzdCd3FWeGJXbXVxSHRDWXBUQ2NtYlFINGNGQ2RsZXVrcjhrLWhSMEZVQnoyWm5uWmtzZEtGR210M2tfU3dDUkF0VXk5eTRzMGVqeEl0OFRDMU1hdUNPbjdFd1hHTzlnT082SXJyaWtyZUJsaWJ3ZEdlYjNSV245RUlCdEcwRG1tTXRGWXpRUWZRLWhidVpvTjAyQnhScllLN01zZDIzVQ?oc=5)、[GuruFocus](https://news.google.com/rss/articles/CBMitwFBVV95cUxNTldONEN2ZUhNcFplSDFpUUIyYll1ZFh5OWlpSjE1cGZBUGEwZVNVdS1acG9xSHFKb0h3UEhQcWxnekhSY2kyUjBTX2xyX2FUUU5GX3cyeU9SNkVWbkN6czdZU3RUVmJPT3JjOGE2LUxBZmtDbDZONXBrQmdLZGh4Y0NxMDk1NGNLY2tuRTIwdTNiWmEzTTd5NG03blZZMmVzNFptakFZeTlEWDBxTlRHVXVRVU8zUjQ?oc=5)、[FX News Group](https://news.google.com/rss/articles/CBMipAFBVV95cUxOXzBpYWEtV0lsUG9VNi1xX1lHMUlQb0h5ZFlUMlN0Q3ZBZGtaaHJJWGJVRm8wLWpIZGhCRXFId1B5MXVCdU5PUVRFZHRHdU9Ld1FYRmNnbkJsYS1PYmJGeE5LUjVCYmMwQk8wUnY0anBNSER4YzVwY1JJbXdjX1NQU25ERjgta3lyM0Y5US00STd3YVIwcHd4dnREZ25PLXVtMkFiZw?oc=5) 11:11–11:31 ET），GuruFocus 标题称市场反应不一。三季报 10/15（上一档已报）。EDGAR 无新申报。
+3. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· 本窗仅评论稿（Globe and Mail：英特尔对比 Sanmina），无公司事件；EDGAR 无新申报。
+4. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· 本窗**无新闻**、EDGAR 无新申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】UNH** · 三季度超预期、上调利润指引（见宏观 3）。
+6. **【选股】JNJ** · 三季度超预期、计划 2027 年中分拆骨科髋膝业务（见宏观 3）。
+7. **【选股】META** · **Truist 给出华尔街最高 1,000 美元目标价，META 涨约 4%**（[24/7 Wall St](https://247wallst.com/investing/2026/10/13/social-media-stocks-rally-as-truist-sets-1000-street-high-meta-target-on-muse-adoption-meta-and-snap-climb-4-reddit-ticks-up/?.tsrc=rss) 11:04 ET；[IBD](https://finance.yahoo.com/m/70351b88-65ff-3ce3-b6ff-6a2fa8c91c85/meta-stock-rallies-again-as.html?.tsrc=rss) 11:23 ET）。
+8. **【选股】LITE** · **Lumentum 跌约 8.8%**，Simply Wall St 稿称长期 AI 光学承诺引发需求疑问（[Yahoo](https://finance.yahoo.com/technology/ai/articles/lumentum-lite-down-8-8-151309863.html?.tsrc=rss) 11:13 ET）。
+9. **【选股】MU、SNDK** · 存储续跌，Fool 归因长鑫存储（CXMT）威胁（[Fool](https://www.fool.com/investing/2026/10/13/why-micron-stock-dropped-again-on-tuesday/?.tsrc=rss) 11:00 ET）。
+10. **【选股】AMZN** · 据报**亚马逊拟以约 70 亿美元收购一家 AI 推理加速初创**（[24/7 Wall St](https://247wallst.com/investing/2026/10/13/amazon-wants-to-pay-7-billion-for-a-3-year-old-ai-startup-that-makes-ai-run-faster-on-nvidias-chips-and-its-own/?.tsrc=rss) 11:32 ET）。
+11. **【选股】JPM** · 任命 Rob Sweeney 为全球投行主席（[Yahoo](https://finance.yahoo.com/markets/stocks/articles/jpmorgan-chase-jpm-taps-rob-151544363.html?.tsrc=rss) 11:15 ET）；市场传闻摩根大通、高盛限制对 AI 初创 Volta 50 亿美元贷款的敞口（[Yahoo](https://finance.yahoo.com/markets/stocks/articles/market-chatter-jpmorgan-goldman-limit-153026290.html?.tsrc=rss) 11:30 ET）；EDGAR 7 份 424B2（例行）。
+12. **【选股】AMD** · 与 Fermi 达成信用支持协议，FRMI 反弹（[Stocktwits](https://stocktwits.com/news-articles/markets/equity/frmi-stock-rallies-amd-credit-support-deal-evercore-flags-hurdle/cZxBZ5FRBYI?.tsrc=rss) 11:12 ET）。
+13. **【选股】WMT、LLY** · 沃尔玛据报将为员工免费覆盖 GLP-1 与胰岛素（[Investing.com/Yahoo](https://finance.yahoo.com/healthcare/articles/walmart-cover-glp-1s-insulin-153659647.html?.tsrc=rss) 11:36 ET）。
+14. 其他选股（黄金、电力/核能、能源组等）本窗无公司级新闻。**【关注】NOK** 见持仓条。
+
+#### SEC EDGAR（10:57 ET 起，67/67）
+- JPM 424B2 ×7（11:04–11:42 ET，结构化票据定价/初步定价补充，例行）。**无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX 报道跌约 4%**（归因说法不一：Falcon 9 后回落 / 纽约市议会 AI 安全作证），卫星直连竞争连带 ASTS、T-Mobile、AT&T；IBKR 以太坊质押续报；INTC、NOK 无事件。均无 8-K。
+- 选股侧：UNH、JNJ 财报超预期；META 获 1,000 美元最高目标价涨约 4%；LITE 跌约 8.8%；存储续跌。宏观：伊朗核设施加固报道。
+- **两台 Mac 仍离线**：持仓为 10/10 快照、Finnhub 未跑；机器恢复后可手动重跑。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS。只读，不下单，不含买卖建议。
