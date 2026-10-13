@@ -163,3 +163,54 @@
 
 ---
 来源：Finnhub company-news、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS。只读，不下单，不含买卖建议。
+
+
+## 盘中 · 2026-10-13 13:49 ET（01:49 HKT）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-13 12:57 – 13:49 ET**（港时 00:57 – 01:49 HKT；接上一档 run1014a）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ✅ **MacBook 已连接**；⚠️ 引擎 `connected=false`（Gateway 断线，`positions=[]`，心跳停于 2026-10-11）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）
+- ⚠️ **Mac mini 离线**（不影响本档密钥与公开源）
+- ⚠️ **Finnhub**：MacBook 钥匙串取钥，company-news 调用 67（HTTP 200×60 / 429×7），**本窗时间过滤后命中 0**（尾部 PCG–BE 等 7 只限流）；正文以 Yahoo/GNews/EDGAR/CNBC 为主
+- SEC EDGAR ✅：12:57 ET 起申报，**67/67 读取成功**，本窗 9 份（JPM 424B2×2 + SCHEDULE 13G/13G/A×6；**ETR SCHEDULE 13G/A**）
+- 公开 RSS ✅：CNBC Top（本窗 5 条）；Economy/Markets/Tech 本窗 0；Fed press_all 本窗 0；Yahoo 个股 RSS（21 只）；Google News（SPCX/INTC/NOK/IBKR）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 自 MacBook `stock_picks.json` 刷新 + 关注 NOK）。关注面板 follow=0；引擎 `/assistant/v1/watchlist` 读到峰哥关注 **NOK**（可用）。
+
+### 1. 宏观
+1. **午后续弱、芯片承压**：CNBC 实时更新称大行财报潮后股市下跌、芯片股下滑，并提及韩国隔夜重挫对存储的压力（[CNBC](https://www.cnbc.com/2026/10/12/stock-market-today-live-updates.html) 13:18 ET）。
+2. **员工福利 / 医疗**：沃尔玛扩大员工福利，覆盖部分 GLP-1、吸入剂与胰岛素（含诺和诺德 Ozempic、礼来 Mounjaro 等，须事先授权）（[CNBC](https://www.cnbc.com/2026/10/13/walmart-glp-1s-inhalers-insulin-employee-benefits.html) 13:07 ET）——与选股 **WMT / LLY** 相关。
+3. **政策与社安**：社安 2027 年 COLA 或高于平均的讨论稿（[CNBC](https://www.cnbc.com/2026/10/13/social-security-cola-2027.html) 13:34 ET）；大使人事变动（[CNBC](https://www.cnbc.com/2026/10/13/kimberly-guilfoyle-resign-trump-ambassador.html) 13:29 ET）。
+4. 其他：波音 9 月交付 57 架（[CNBC](https://www.cnbc.com/2026/10/13/boeing-deliveries-september.html) 13:09 ET）。Fed 本窗无新闻稿。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· Yahoo/Stocktwits：**稿称 SPCX 跌约 5%**，因 **FAA 启动对 SpaceX 南德州拟扩至每年约 456 次星舰发射（及相应着陆）的环境审查（PEIS/公开征求意见）**（[Stocktwits/Yahoo](https://stocktwits.com/news-articles/markets/equity/spcx-stock-drops-5-faa-begins-environmental-review-of-space-x-s-ambitious-456-starships-a-year-expansion/cZxBoTuRBYj) 13:40 ET；[Bloomberg Law](https://news.bloomberglaw.com/environment-and-energy/spacex-plan-to-launch-456-starships-a-year-in-texas-under-review)；[Seeking Alpha](https://seekingalpha.com/news/4652557-spacex-seeks-approval-for-456-yearly-starship-launches-with-reusable-rockets)）。公开征求意见期至约 2026-11-30；现授权仍约 25 次发射/年量级——**审查≠批准**。Google News 本窗 SPCX 查询 0 条新链（Yahoo 已覆盖）。EDGAR 无新申报。
+2. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Google News 续报：**以太坊质押上线**（[Benzinga/GNews](https://news.google.com/rss/articles/CBMixwFBVV95cUxQYU9jc2JqREFQbGFDdUhPVGVGRnB3aWxyenFMcFdpQVo4OHVyZnp6ZERqdzd6NlRHaUNaWUZuWVNyVGdPdjVycEIzS3hLSU41S) 13:14 ET）；TradingView/Yahoo 标题称**加入加密质押后股价下跌**、临近 10/15 财报（[TradingView/GNews](https://news.google.com/rss/articles/CBMi0gFBVV95cUxNR01ERzNaakptNGx0Tk1wdVdnc0lhdGdfNkFaU1dDZk5hNGhzOFk1dXlBNGxBYXZBckZfb3kyMzd6eGQ4MGZSdmFiMDhNRFpfM) 12:58 ET；[Yahoo](https://finance.yahoo.com/markets/crypto/articles/interactive-brokers-stock-falls-adds-165843673.html)）。EDGAR 无新申报。
+3. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· MarketBeat/GNews：机构 Fragasso 增持相关标题（[MarketBeat/GNews](https://news.google.com/rss/articles/CBMi0AFBVV95cUxQRTRoX0ZBWXU3WTF5NVBHS2tHUmdhSkVaQXdpM0dYVFU4RUQ2UzgyNHJ2UjJ3ZFNyOThxd251YTVHMTZTd3pHSWJ4RGNSQWFkd) 13:28 ET），属持股披露类，无公司事件级公告。EDGAR 无新申报。
+4. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· 本窗 **Yahoo/GNews/EDGAR 均无新实质稿**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】AMAT** · Investing.com/Yahoo：半导体设备前景不确定，**Applied Materials 股价大幅下滑**（稿称公司未给出行业开支展望）（[Yahoo](https://finance.yahoo.com/markets/stocks/articles/applied-materials-shares-slide-chip-170346016.html?.tsrc=rss) 13:03 ET）。
+6. **【选股】DELL** · Dell CEO 否认 AI 泡沫担忧，称芯片供应紧张或延至 2030（[Stocktwits](https://stocktwits.com/news-articles/markets/equity/dell-ceo-rejects-ai-bubble-fears-says-chip-supply-could-stay-tight-through-2030) 13:19 ET）。
+7. **【选股】WMT、LLY** · 见宏观 2（沃尔玛员工 GLP-1/胰岛素福利）；另 Prelude 与礼来合作乳腺癌试验 Phase 1 标题（[Stocktwits](https://stocktwits.com/news-articles/markets/equity/prelude-therapeutics-teams-up-with-lilly-to-test-experimental-breast-cancer-drug-in-phase-1-trial) 13:11 ET）。
+8. **【选股】JPM** · 大行财报语境下财富收入等综述（[Yahoo 视频](https://finance.yahoo.com/video/why-jpmorgan-can-do-well-in-any-rate-environment-171201795.html?.tsrc=rss) 13:12 ET；[WealthManagement](https://www.wealthmanagement.com/wirehouse-news/wealth-revenues-climb-at-major-firms-masking-weaknesses-in-divisions) 13:39 ET）。EDGAR：**424B2×2** + **SCHEDULE 13G/13G/A×6**（例行/持股披露）。
+9. **【选股】GOOGL** · Alphabet 与 Unity 合作 AI 游戏创作平台 Unity Spark（计划 2026 年晚些时候推出）（[Yahoo](https://finance.yahoo.com/technology/ai/articles/alphabet-googl-backs-ai-game-171359787.html?.tsrc=rss) 13:13 ET）。
+10. **【选股】META、AAPL、NVDA、MU、AMD** · 评论/展望稿为主（Muse/$1,000 目标价讨论、苹果隐私与 AI 手机、Nvidia 牛市论点、美光对照等），无本窗公司 8-K。
+11. **【选股】ETR** · EDGAR **SCHEDULE 13G/A**（13:46 ET，持股披露修订）。**【关注】NOK** 见持仓条（本窗无稿）。
+
+#### SEC EDGAR（12:57 ET 起，67/67）
+- JPM：424B2 ×2（13:14、13:32 ET，初步定价补充，例行）；SCHEDULE 13G/13G/A ×6（13:37 ET）。
+- **ETR SCHEDULE 13G/A**（13:46 ET）。**无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 本窗实质新料——FAA 对每年约 456 次星舰发射扩容启动环境审查，稿称股价跌约 5%；**IBKR** 加密质押续报（有「股价下跌」标题，临近 10/15 财报）；**INTC** 仅机构持股披露类；**NOK** 无新料。均无 8-K。
+- 选股侧：AMAT 设备股下滑续报；DELL CEO 供应紧张至 2030；WMT/LLY 员工 GLP-1 福利；GOOGL–Unity Spark；JPM/ETR 例行 EDGAR。
+- 降级说明：Gateway 未连 → 持仓为 10/10 快照；Finnhub 本窗过滤命中 0 且 7 只 429 → 以公开 RSS/EDGAR 为主；选股/关注（NOK）已从 MacBook 刷新。
+
+---
+来源：Finnhub company-news（本窗过滤 0 命中）、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch 核实。只读，不下单，不含买卖建议。
