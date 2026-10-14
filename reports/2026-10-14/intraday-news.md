@@ -113,3 +113,59 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch（CNBC/Manufacturing Dive/24-7 Wall St. 等）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-14 12:36 ET（00:36 HKT 10/15）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-14 11:41 – 约 12:36 ET**（港时 23:41 – 00:36 HKT；接上一档终点 ≈ 11:41 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ✅ **MacBook 在线**，但 **IB Gateway 断线**（4001 端口未监听，引擎 `/assistant/v1/positions` 返回空）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；❌ Mac mini 离线
+- ✅ **Finnhub 恢复**：69 次调用全部 200（429 ×0）；本窗 general 2 条、个股命中 6 只（SPCX/NVDA/AMD/MSFT/GOOGL/AMZN，多为共现评论稿）
+- SEC EDGAR ✅：11:41 ET 起申报，**67/67 读取成功**，本窗 **4** 份（全部 **JPM 424B2** 例行定价补充；**无 8-K**；持仓四标的 **0** 命中）
+- 公开 RSS ✅：CNBC Top 11；Economy 0；Markets 1；Tech 1；Fed press_all 0
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）、Google News（SPCX/INTC/NOK/IBKR）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。关注面板 live **暂不可用**（沿用种子 NOK）。
+
+### 1. 宏观
+1. **霍尔木兹 / 伊朗升级**：CNBC 约 **11:47 ET**「伊朗加大袭击，一艘集装箱船在霍尔木兹海峡沉没」（[CNBC](https://www.cnbc.com/2026/10/14/container-ship-sinks-strait-hormuz-as-iran-war-attacks.html)）；约 **12:26 ET**「伊朗称『倒数』打击美舰、沙特阿美设施遭袭」（[CNBC](https://www.cnbc.com/2026/10/14/us-iran-war-trump-hormuz-saudi.html)）。能源选股（XOM/CVX/COP/MPC）相关。
+2. **Fink / 数据中心停建（续）**：CNBC 约 **12:27 ET** 再挂；Finnhub/Stocktwits 约 **11:44 ET** 同题（[CNBC](https://www.cnbc.com/2026/10/14/blackrocks-fink-warns-data-center-moratorium-could-spark-a-recession.html)）。
+3. **大行「去银行化」**：CNBC 约 **12:13 ET**「财政部称美国最大银行让政治影响谁能获得银行服务」；Yahoo 约 **12:06 ET**「联邦监管称 9 家大行因政治/宗教观点拒绝服务客户」（[CNBC](https://www.cnbc.com/2026/10/14/treasury-banks-debanking-trump-reputation-risk.html)）。JPM 在选股池。
+4. **财报季**：Morgan Stanley 三季报超预期，股票交易收入高出预期约 **9.09 亿美元**（约 11:49 ET，[CNBC](https://www.cnbc.com/2026/10/14/morgan-stanley-ms-q3-2026-earnings.html)）；UBS 列可能超预期名单（约 12:14 ET）。
+5. **通胀/风险偏好评论**：Fool「汽油一月涨 9.1%、CPI 3.7%」消费股解读（约 12:20 ET）；Burry 称股市或 9 个月内见顶、做空纳指与芯片股（247wallst 约 12:32 ET）。Fed press_all 本窗 **0**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· Finnhub/Yahoo/Fool 约 **11:45–11:50 ET**「SpaceX 股价跌破 **170 美元**：历史怎么说」评论稿（[Motley Fool](https://www.fool.com/investing/2026/10/14/spacex-stock-drops-below-170-here-is-what-history/)）；CoinGape 约 11:50 ET 复述 MS **300 美元**目标价。CNBC 约 **12:34 ET**「乌克兰警告 **Starlink 限制**正干扰军事行动」（[CNBC](https://www.cnbc.com/2026/10/14/russia-ukraine-energy-ceasefire-power-outages.html)），与上一档 Starshield 限速话题相连。EDGAR **无** SPCX 申报。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· GNews：TradingKey 约 **12:15 ET**「INTC 10/14 跌 **4.24%**」驱动分析；Barron's 约 11:47 ET「ASML 强财报后 Intel、AMD 等芯片股下跌」；MarketBeat 约 12:16 ET「Intel 押注更便宜 AI、代工亏损扩大」；Fool AMAT vs INTC 对比稿。本窗**无**新公司公告，EDGAR 无新申报。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· Finnhub/Yahoo/GNews/EDGAR 本窗 **0** 实质新稿。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· 本窗 **0** 实质新稿；**三季报仍定 10/15 盘后**（美东 10/15 约 16:00，即港时 10/16 约 04:00）。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV** · CNBC 约 **12:24 ET**「CoreWeave 股价大跌，债券收益率逼近 **15%**，市场担忧 AI 举债」（[CNBC](https://www.cnbc.com/2026/10/14/coreweave-stock-bond-yields-ai-debt.html)）。
+6. **【选股】AAPL** · 市值重回 **5 万亿美元**（Yahoo 约 12:16 ET）；JPMorgan 调整 AAPL 目标价（TheStreet 约 12:03 ET）。
+7. **【选股】NFLX** · 裁员约 1,000 人 / 6% 续报，「股价因裁员与流失数据下跌」（Yahoo/IBTimes 约 12:02–12:23 ET），公司称全年指引不变。
+8. **【选股】TSLA** · Roadster 发布活动恢复于美东周四晚（Yahoo 约 12:33 ET）。
+9. **【选股】NVDA / AMAT / AMD / TSM / MU** · NVIDIA 与半导体厂商 AI 芯片设计/制造合作稿（约 12:10 ET）；存储芯片定价权评论（约 12:05 ET）；Burry 做空芯片股评论连带。
+10. **【选股】META** · WhatsApp 非账号访客通话（约 11:59 ET）；Truist 1,000 美元目标价评论（247wallst 约 12:30 ET）。
+11. **【选股】JPM** · 「去银行化」监管报告（见宏观 3）；EDGAR 424B2 ×4 例行。
+12. **【选股】MSFT / GOOGL / AMZN** · 云厂商对比评论稿（Fool 约 11:43 ET），无实质事件。
+13. **【选股】DELL** · 「Dell 下挫」盘中综述（IBD 约 11:45 ET），上一档下调不复述。
+14. **【选股】XOM / CVX / COP / MPC** · 无个股新稿；霍尔木兹/阿美袭击属板块相关宏观。
+15. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（11:41 ET 起，67/67）
+- **JPM**：424B2 ×4（11:51 / 12:05 / 12:08 / 12:22 ET，初步定价补充，例行）。
+- **无持仓公司新申报，无 8-K，无其他股票池标的命中。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 跌破 170 美元评论 + 乌克兰 Starlink 限制；**INTC** 当日跌约 4.24%（媒体口径）、芯片链承压，无新公告；**IBKR** 明天盘后财报；**NOK** 无新料。均无 8-K。
+- 选股侧：**CRWV 债券收益率近 15% 股价大跌**；AAPL 重回 5 万亿；NFLX 裁员续；JPM 去银行化报告。
+- 宏观：**霍尔木兹沉船 + 伊朗威胁美舰、阿美设施遭袭**；Fink 数据中心；MS 财报超预期；Burry 看空。
+- 降级说明：Gateway 断线 → 持仓为 10/10 快照；Mac mini 离线；关注 live 暂不可用（种子 NOK）。Finnhub 已恢复。
+
+---
+来源：Finnhub、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS。只读，不下单，不含买卖建议。
