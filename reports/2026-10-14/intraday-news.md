@@ -169,3 +169,61 @@
 
 ---
 来源：Finnhub、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-14 13:38 ET（01:38 HKT 10/15）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-14 12:36 – 约 13:38 ET**（港时 00:36 – 01:38 HKT 10/15；接上一档终点 ≈ 12:36 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ✅ **MacBook 在线**，引擎监听 **8787**，但 **IB Gateway 断线**（4001 未监听；`/assistant/v1/positions` 返回空）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；❌ Mac mini 离线
+- ✅ **Finnhub**：69 次调用全部 200（429 ×0）；本窗 general 4 条、个股命中 12 只（多为 ChartMill 共现盘中综述，实质事件见 RSS/补充）
+- SEC EDGAR ✅：12:36 ET 起申报，**67/67 读取成功**，本窗 **4** 份（全部 **JPM 424B2** 例行定价补充；**无 8-K**；持仓四标的 **0** 命中）
+- 公开 RSS ✅：CNBC Top 14；Economy 1；Markets 1；Tech 2；Fed press_all 0
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）、Google News（SPCX/INTC/NOK/IBKR/Hormuz/CRWV）、WebSearch 核对
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。关注面板 live **暂不可用**（symbols=[]；沿用种子 NOK）。
+
+### 1. 宏观
+1. **霍尔木兹（续·新进展）**：Reuters/Finnhub 约 **13:22 ET**「两艘船在霍尔木兹附近遭弹体击中后沉没、袭击激增」（上一档已报单艘集装箱船沉没与伊朗威胁，本窗只记「双船沉没」升级）；GNews 约 **13:20 ET** 另有胡塞袭击阿美设施与利雅得机场口径。能源选股（XOM/CVX/COP/MPC）相关。
+2. **OpenAI 基建人事**：CNBC 约 **13:25 ET**「Sachin Katti 将卸任基础设施职务、留任顾问」；媒体称前 xAI 的 Uday Ruddarraju 接手基建/算力（含 Stargate）（[CNBC](https://www.cnbc.com/2026/10/14/openais-sachin-katti-to-leave-infrastructure-role-stay-on-as-advisor.html)）。
+3. **美银（续）**：CNBC/Yahoo 约 **12:49–12:58 ET** 再挂「跌约 **7–8%**、收入不及预期 + 约 **12 亿美元**监管和解计提」盘中跟进（早盘档已详写，本窗不展开）（[CNBC](https://www.cnbc.com/2026/10/14/bank-of-america-bac-q3-2026-earnings.html)）。
+4. **通胀/债市评论**：CNBC 约 **13:20 ET**「高通胀成美国『既成事实』」；盘中综述称热通胀压制科技股（Fool/Yahoo 约 12:41–12:54 ET）。Fannie Mae **上调 2027 房贷利率预期**续挂（约 13:08 ET，11:41 档已报，不展开）。Fed press_all 本窗 **0**。
+5. **芯片设备侧写**：CNBC Investing Club 约 **13:04 ET**「『shrink 之力』——芯片厂离不开的约 **250 亿美元**量级公司」导览（ASML 光刻语境；ASML 不在本池）。
+6. **默沙东**：Finnhub/CNBC 约 **13:24 ET**「Merck CEO 称预期突破性癌症疫苗将更快量产」。MRK 在选股。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· Stocktwits/Yahoo 约 **13:19 ET**「Starship 扩张叙事下 Raymond James **重申 800 美元**目标价」；Fool 约 **13:20 ET**「SpaceX 对苹果股东『好坏参半』」评论稿。GNews：13F 增持披露、Seeking Alpha「对 AT&T/Verizon/T-Mobile 威胁」问答。**不复述**上一档跌破 170 / 乌克兰 Starlink。EDGAR **无** SPCX 申报。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· TheStreet/Yahoo 约 **13:17 ET** 再挂 CEO Lip-Bu Tan「中国『够用』模型靠价格取胜」言论（原发言约 10/12 新加坡 DBS 面板，本窗为转载）。Fool「2027 前买 Intel 三理由」评论稿。本窗**无**新公司公告，EDGAR 无新申报；**不复述**上一档当日跌约 4.24%。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· MarketBeat 约 **13:12 ET**「Generate Investment Management 新建持仓」13F 类披露；无经营实质新稿。EDGAR 无。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· 本窗实质新稿仍 **0**（仅加密货币推广稿连带提及）；**三季报仍定 10/15 盘后**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV** · **续**：CNBC Markets 约 **13:10 ET**「交易员涌入 CoreWeave『泡沫看跌期权』，新云股跳水」；Yahoo 约 **13:06 ET**「Gartner AI 展望拖累 CRWV/新云」；盘中综述称股价再挫约 **15–16%**、债收益率近 15%（上一档已报债近 15%，本窗补看跌期权与 Gartner 角度）（[CNBC Tech/Markets](https://www.cnbc.com/2026/10/14/coreweave-stock-bond-yields-ai-debt.html)）。
+6. **【选股】MRK** · CEO 癌症疫苗量产预期（见宏观 6）。
+7. **【选股】NFLX** · 裁员约 6% 续挂（Yahoo 约 13:11 ET），**不展开**上一档已写内容。
+8. **【选股】MSFT** · Maia 300 AI 芯片 rollout 收益评论（Yahoo 约 13:09 ET）。
+9. **【选股】GOOGL** · Gemini 4 Argon 会计基准「最准/最稳」稿（约 13:15 ET）；Berkshire Alphabet 仓位评论稿共现。
+10. **【选股】META** · Cathie Wood 买入约 **1,730 万美元** META（TheStreet 约 12:47 ET）。
+11. **【选股】TSM / AMD / NVDA / AMAT** · TSMC 营收/Terafab 与德州议题前瞻（约 13:00 ET）；Broadcom/台积电评论共现；AMAT vs INTC 对比稿。
+12. **【选股】UNH** · 「大行上调目标、称三个月大跌后或有约 40% 空间」评论（247wallst 约 12:45 ET）。
+13. **【选股】CEG / VST / TLN** · 核能+AI 需求对照评论（约 12:41 ET）。
+14. **【选股】JPM** · 大行对照/「比 JPM 更有上行」视频评论；EDGAR 424B2 ×4 例行。
+15. **【选股】AAPL / WMT / COST / CVX** · 多为共现评论；AAPL 5 万亿叙事**不复述**。
+16. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（12:36 ET 起，67/67）
+- **JPM**：424B2 ×4（13:05 / 13:29 / 13:29 / 13:32 ET，初步定价补充，例行）。
+- **无持仓公司新申报，无 8-K，无其他股票池标的命中。**（上一窗 JPM 票据不重复）
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** RJ 重申 800 目标/Starship 扩张评论稿；**INTC** CEO 中国模型言论转载、无新公告；**IBKR** 仍明天盘后财报；**NOK** 仅 13F 类。均无 8-K。
+- 选股侧：**CRWV 续跌 + 泡沫看跌期权 + Gartner 角度**；MRK CEO 疫苗；OpenAI 基建人事（板块相关）；META Cathie 买入。
+- 宏观：**霍尔木兹双船沉没升级**；美银跌约 7–8%（罚金+交易收入不及预期）；通胀「既成事实」评论；ASML「shrink」导览。
+- 降级说明：Gateway 断线 → 持仓为 10/10 快照；Mac mini 离线；关注 live 暂不可用（种子 NOK）。Finnhub 正常。
+
+---
+来源：Finnhub、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch。只读，不下单，不含买卖建议。
