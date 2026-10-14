@@ -287,3 +287,61 @@
 
 ---
 来源：Finnhub、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-14 15:36 ET（03:36 HKT 10/15）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日最后一档盘中，收盘 16:00 ET）
+时间窗（美东）：**2026-10-14 14:41 – 约 15:36 ET**（港时 02:41 – 03:36 HKT 10/15；接上一档终点 ≈ 14:41 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ✅ **MacBook 在线**，引擎监听 **8787**，但 **IB Gateway 断线**（4001 未监听；`/assistant/v1/positions` 返回 `positions=[]`）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；❌ Mac mini 离线
+- ✅ **Finnhub**：69 次调用全部 200（429 ×0）；本窗 general **2** 条、个股命中 **0** 只（公司新闻本窗时间过滤无命中；实质事件见 RSS/补充）
+- SEC EDGAR ✅：14:41 ET 起申报，**67/67 读取成功**，本窗 **11** 份（**JPM** 424B2 ×7 + 424B3 ×3 例行；**OKLO** Form 144 ×1；**无 8-K**；持仓四标的 **0** 命中；上一窗 JPM/WMT 不重复）
+- 公开 RSS ✅：CNBC Top 9；Economy 0；Markets 3；Tech 2；Fed press_all 0
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）、Google News（SPCX/INTC/NOK/IBKR/Hormuz/CRWV）、WebFetch/WebSearch 核对（CNBC、Bloomberg 转述、SEC Form 144、MarketBeat）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。关注面板 live **暂不可用**（symbols=[]；沿用种子 NOK）。
+
+### 1. 宏观
+1. **AI 基建尾盘续砸（新进展）**：CNBC 约 **15:04 ET** 更新称 **CRWV** 股债双杀、2032 年 9.625% 债 YTM 约 **14.8%**、2031 年 9.75% 债约 **14.9%**；稿中援引盘中跌幅约 **16%**；同稿称 **ORCL** 约跌 **9%**、**NBIS** 约 **11%**、**DELL** 近 **12%**，纳指约跌 **1.4%**（[CNBC](https://www.cnbc.com/2026/10/14/coreweave-stock-bond-yields-ai-debt.html)）。CNBC Markets 约 **15:03 ET**「交易者涌入 CRWV『泡沫看跌期权』」。前日加息押注/SOXX 七连跌前档已写，不复述。
+2. **霍尔木兹（新进展）**：CNBC 约 **15:22 ET**「霍尔木兹集装箱船沉没，伊朗加码袭击」；新加坡海事港口局确认注册船 **GFS Pride** 遭不明投射物击中起火后**已沉没**、21 名船员全部安全撤离；同组 **GFS Giselle** 船体受损后抵安全锚地（BBC/Al Arabiya/WaPo 同日转述）。前档「双船沉没升级」基础上，本窗落锤 Pride 沉没确认。
+3. **OCC「去银行化」报告**：CNBC 约 **14:51 ET** 称财政部货币监理署审查九家最大国民银行（含 **JPM**/BofA/Citi 等），称均存在可让政治/宗教/社会因素影响开户的「声誉风险」政策；审查约 10 万投诉、约 42 万页材料；未当日宣布罚款（[CNBC](https://www.cnbc.com/2026/10/14/treasury-banks-debanking-trump-reputation-risk.html)）。
+4. **防御资金 / 伯克希尔连涨**：CNBC 约 **14:56 ET** 称 Berkshire Class A 有望录得**连续第 10 个交易日上涨**（若收盘确认，为 2018 年 1 月以来首次 10 连阳）；稿中提及 Abel 接任后现金配置、对 Bending Spoons 追加约 **3.3 亿美元**、Lennar 持股升至逾 **13%**（[CNBC](https://www.cnbc.com/2026/10/14/berkshire-hathaway-stock-winning-streak.html)）。CNBC 约 **15:10 ET**「10 年期美债收益率回落，交易员展望周四经济数据」。
+5. **其他**：CNBC 约 **14:48 ET**「美银雇约 1,000 名承包商修补 Anthropic Mythos 暴露的软件漏洞」；约 **15:01 ET** 特朗普就禁止 MS NOW/CNN/Politico 进白宫被法院阻止一事上诉（窗边续）。Fed press_all 本窗 **0**。
+6. **明日日程**：周四 PPI、零售销售；盘前 TSMC/Schwab 等；**Interactive Brokers 三季报约 16:00 ET 盘后发布、电话会约 16:30 ET**（MarketBeat/公司新闻稿口径不变）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续（以色列工厂）+ 产品评论**：GNews/Globe and Mail 约 **14:54 ET** 再挂 Fool「为何 Intel 周三走弱」气瓶爆炸稿（细节前档已写）；GuruFocus 约 **15:03 ET**「股价约跌 2.7%，尽管 350 瓦推理 GPU 进入客户测试」；Simply Wall Street 约 **15:12 ET**「新 AI 芯片需证明什么」评论。**无 Intel 公司新公告**，EDGAR 无新申报。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· Barron's/Yahoo 约 **14:50 ET**「SpaceX 下跌，是 CoreWeave 死亡螺旋」（把 SPCX 拖累与 CRWV 债慌叙事并提）；TradingKey 约 **15:15 ET** 称 SPCX 当日约跌 **3.28%** 并列举驱动因素；Musk 对 Chamath 晒出的 CRWV 债收益率图回「yikes」（CNBC 同稿）。**不复述**跌破 170 / RJ 800 / CNBC Pro 161 加仓。EDGAR **无** SPCX 申报。
+3. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· 本窗实质新稿 **0**；MarketBeat/公司口径再确认：**Q3 2026 于 10/15 盘后约 16:00 ET 发布，电话会约 16:30 ET**；共识 EPS 约 **0.67**、营收约 **18.3–18.6 亿美元**量级（只记事实）。Yahoo 约 15:12 经纪同业 Robinhood 评论稿非 IBKR 本体新闻。
+4. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· 本窗 Yahoo/GNews/Finnhub **0** 条。EDGAR 无。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV** · **尾盘新进展**：CNBC 约 **15:04 ET** 全文更新债收益率约 14.8%/14.9%、股约跌 16%；Bloomberg/BI/Yahoo 约 **15:10–15:21 ET**「收益率触及/超过 15%、债进入困境区」；CNBC Markets 约 **15:03 ET**「泡沫看跌期权」涌入；Quartz 约 **15:35 ET** 再挂 CEO Intrator 备忘录称抛售「非理性」、backlog「足以覆盖」债务（前档已报邮件主旨，本窗补债价与期权侧）。**不复述** Gartner 80% 新云预测。
+6. **【选股】NBIS / DELL** · 随 AI 债慌同跌（CNBC 称约 11% / 近 12%）。
+7. **【选股】ORCL** · 非池内核心，但同稿称约跌 9%、2032 年 6.25% 债 YTM 约 7.24%，作板块背景。
+8. **【选股】BRK.B / BRK** · 见宏观「10 连阳」条（公司侧）。
+9. **【选股】MU** · Yahoo 约 **14:49 ET**「Musk 称 Micron 在存储上是『聪明之举』，股价仍跌」评论。
+10. **【选股】NFLX** · Axios/Yahoo 约 **14:58–15:24 ET** 再挂裁员约 1,000 人，**不展开**。
+11. **【选股】WMT / COST** · Yahoo 约 **15:34 ET**「防御股突破」盘中综述（窗边）。
+12. **【选股】OKLO** · EDGAR **Form 144**（15:26 ET）：高管 **Alexandra Renner** 拟售 Class A **688** 股、约合 **21,155** 美元，来源为 **10/13 限制性股票归属**，经纪 Fidelity（[SEC](https://www.sec.gov/Archives/edgar/data/1849056/000195917326007371/0001959173-26-007371-index.htm)）。
+13. **【选股】JPM** · 本窗仅例行 424B2/424B3 票据补充；OCC 去银行化报告点名含 JPM 子品牌 WePay 案例（见宏观）。
+14. **【选股】AMZN / MSFT / AAPL / NVDA / CEG** · 多为 AI 基建/评论共现或旧闻改挂（OpenAI 基建人事：前 xAI 高管 Uday Ruddarraju 掌舵算力、Sachin Katti 卸任续挂）；无本窗事件级新申报。
+15. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（14:41 ET 起，67/67）
+- **JPM**：424B2 ×7（14:42 / 14:48 / 15:10 / 15:18 / 15:20 / 15:30 / 15:33 ET）+ 424B3 ×3（15:02 / 15:07×2 ET），结构化票据定价/补充，例行（上一窗 JPM 票据不重复）。
+- **OKLO**：Form 144 ×1（15:26 ET，高管拟售限制性股票归属所得股份，约 688 股 / ~2.1 万美元）。
+- **无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**INTC** 以色列工厂续报+推理 GPU 测试评论，公司仍无新公告；**SPCX** 被 Barron's 等与 CRWV 债慌并提、TradingKey 称约跌 3.28%；**IBKR** 仍明天盘后财报；**NOK** 无。均无 8-K。
+- 选股侧：**CRWV 债 YTM 约 14.8–15%、股约跌 16%、泡沫看跌期权**；NBIS/DELL/ORCL 同跌；OKLO Form 144；Berkshire 有望 10 连阳。
+- 宏观：**GFS Pride 霍尔木兹沉没确认**；OCC 九大行「去银行化」报告；AI 债慌尾盘延续；10 年期收益率回落、明日 PPI/零售+IBKR 财报。
+- 降级说明：Gateway 断线 → 持仓为 10/10 快照；Mac mini 离线；关注 live 暂不可用（种子 NOK）。Finnhub 正常（公司新闻本窗 0 命中，以 RSS/补充为准）。
+
+---
+来源：Finnhub、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch。只读，不下单，不含买卖建议。
