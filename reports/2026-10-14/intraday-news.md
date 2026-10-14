@@ -57,3 +57,59 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch（Reuters/CNBC/WSJ/公司侧）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-14 11:41 ET（23:41 HKT）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-14 10:42 – 约 11:41 ET**（港时 22:42 – 23:41 HKT；接上一档盘中终点 ≈ 10:42 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**；❌ **Mac mini 离线** → 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用种子（`universe_seed.json` / `stock_picks.json`）；关注列表写「暂不可用」（种子保留 NOK）
+- ❌ **Finnhub**：钥匙串在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebSearch 为主
+- SEC EDGAR ✅：10:42 ET 起申报，**67/67 读取成功**，本窗 **10** 份（全部 **JPM**：424B2 ×9 + FWP ×1；**无 8-K**；**持仓四标的 0 命中**；上一窗已报之 JPM 票据未重复计入）
+- 公开 RSS ✅：CNBC Top 10；Economy **0**；Markets 2；Tech **0**；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）、Google News（SPCX/INTC/NOK/IBKR）、WebSearch 核对 Fink/Fannie/MU Genesis/芯片链等
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。关注面板/引擎 live **暂不可用**（机器离线）。
+
+### 1. 宏观
+1. **热 CPI 叙事续写（续）**：CNBC 约 **10:56 ET** 再发「9 月通胀拆解一图」（同比 **3.7%** / 环比约 **0.6%** 汽油推动口径仍主导）（[CNBC](https://www.cnbc.com/2026/10/14/cpi-inflation-breakdown-september-2026.html)）。盘中指数走弱与加息押注抬升已在上一档写明，本窗不整段复述。
+2. **Larry Fink / 数据中心停建风险**：CNBC 约 **11:19 ET** 称 BlackRock CEO 警告州级数据中心 **moratorium** 可能触发衰退；另有稿称其对数据中心恐惧「基于错误信息」、并强调需加快电力建设（[CNBC](https://www.cnbc.com/2026/10/14/blackrocks-fink-warns-data-center-moratorium-could-spark-a-recession.html)）。（早间财报会上「结构性更高利率更久」属盘前/开盘初，本窗以午间媒体跟进为主。）
+3. **房贷利率预期上修**：CNBC 约 **11:20 ET**「Fannie Mae 大幅上调 **2027** 年房贷利率预测」类标题（[CNBC](https://www.cnbc.com/2026/10/14/fannie-mae-sharply-raises-mortgage-rate-forecast-for-2027-.html)）。
+4. **BofA / COLA / 地缘（续）**：BofA 股价跌约 **8%**（收入逊预期 + 约 **12 亿美元**监管罚金）与社安 **2027 COLA 3.6%** 本窗仍有 CNBC 再发时间戳（约 11:00 / 11:25 ET）；伊朗/阿美设施遭袭相关标题约 **11:03 ET**。Fed press_all 本窗 **0**。
+5. **通胀对冲评论**：CNBC Markets 约 **11:20 ET**「用 TIPS、商品与基建基金对冲通胀」类服务稿。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· 本窗新进展：GNews **Benzinga** 约 **10:57 ET**「东岸火箭发射后 SPCX 跌约 **4%**」类标题；Outlook/估值/成交量评论约 **11:10 ET**（finchannel）。Yahoo：**Alaska Communications 成为 Starlink 授权经销商**约 **11:00 ET**；TMUS「频谱威胁」评论连带约 **11:18 ET**；盘中多股综述（含 MS/BofA/Dell）约 **11:36 ET**。上一档已报的 MS 目标价 / ASTS–Piper / Starshield 限速本窗不整段复述（可视为续评）。EDGAR **无** SPCX 申报。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· 本窗无新公司事件级公告。Yahoo/GNews：约 **10:45 ET**「Qualcomm vs Intel：市场否定双方 AI 改牌叙事」（[24/7 Wall St.](https://247wallst.com/investing/2026/10/14/qualcomm-vs-intel-the-market-is-refuting-both-ai-rebrand-attempts/)）；约 **11:07 ET**「ASML 强财报后芯片股跌势加深」综述（含 INTC/AMD）。Kiryat Gat 工厂事故仍无本窗新公告。EDGAR 无新申报。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· Yahoo/GNews/EDGAR 本窗 **0** 实质公司新稿。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo/GNews/EDGAR 本窗 **0** 实质新稿；**三季报仍定 10/15 盘后**（约 16:00 ET 发布口径仍有效）；ETH 质押（zerohash）仍为 10/13 已披露事项。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】NFLX** · 裁员约 **6% / ~1,000 人** 媒体续报（CNBC 约 11:03 ET 再挂；Yahoo/CBS 约 10:50–11:30 ET）。硬事实以上一档 WSJ/CNBC 为准，本窗为跟进。
+6. **【选股】MU** · **Manufacturing Dive** 约 **10:52 ET**：美光拟至多 **5,000 万美元**（五年）支持 DOE **Genesis Mission** 研究生奖学金试点及相关研究（[Manufacturing Dive](https://www.manufacturingdive.com/news/micron-doe-genesis-mission-graduate-fellowship-pilot-program/832895/)）。另有存储股连跌三日、Rosenblatt 称 CXMT 驱动抛售「过度」类评论约 **11:03 ET**。
+7. **【选股】JPM** · EDGAR 本窗 **424B2 ×9 + FWP ×1**（10:42–11:37 ET，例行票据/定价补充）；无 8-K。
+8. **【选股】AMAT** · RBC 称 2030 利润率目标偏「保守」、需求仍强类标题约 **11:28 ET**（Yahoo）。
+9. **【选股】JNJ** · Morgan Stanley 称企业复盘有望「理顺前景」类标题约 **10:57 ET**（上一档器械逊预期跌约 6% 叙事之分析师跟进）。
+10. **【选股】DELL / CRWV** · 盘中综述标题连带 Dell/CoreWeave/HPE/BofA 等约 **11:36 ET**；上一档 Barclays 下调不复述。
+11. **【选股】AMD / TSM / NVDA / SNDK / LITE** · ASML 财报后芯片/AI 需求评论约 **11:07–11:38 ET**；存储/光模块评论稿。
+12. **【选股】META** · Muse / AI 开支担忧「暂被股价消化」类评论约 **10:45–11:38 ET**。
+13. **【选股】NEE** · MS：清洁能源标的面临更高利率对 Q3 估值影响约 **11:03 ET**。
+14. **【选股】XOM / CAT / COST / AAPL** · XOM 估值/Kashagan 风险评论；CAT 股息稿「更正」标题约 **11:06 ET**；COST 限时糖果（轻）；AAPL agentic AI 怀疑论评论。
+15. **【关注】NOK** · 见持仓条（本窗无实质公司稿）。
+
+#### SEC EDGAR（10:42 ET 起，67/67）
+- **JPM**：424B2 ×9、FWP ×1（例行；本窗新接受，不含上一窗已列票据）。
+- **无持仓公司新申报，无 8-K，无其他股票池标的命中。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 东岸发射后跌约 4% 叙事 + Starlink 经销商；**INTC** 仍无新公司公告、芯片链/对标高通评论；**IBKR/NOK** 无实质新料。均无 8-K。
+- 选股侧：**MU Genesis/$50M**；**NFLX 裁员续报**；AMAT/JNJ 分析师跟进；JPM 例行票据 ×10。
+- 宏观：CPI 拆解再发；**Fink 警告数据中心停建**；**Fannie 上调 2027 房贷利率预期**；BofA/COLA/地缘续。
+- 降级说明：MacBook+Mac mini 均离线 → 持仓为 10/10 快照；Finnhub 整档跳过；关注 live 暂不可用（种子 NOK）；公开 RSS/EDGAR/WebSearch 已覆盖重点。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch（CNBC/Manufacturing Dive/24-7 Wall St. 等）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
