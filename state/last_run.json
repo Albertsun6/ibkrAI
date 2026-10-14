@@ -85,9 +85,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-13T21:11:09Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-14T18:41:00Z",
+  "intraday_news": "2026-10-14T19:36:00Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-14T18:41:00Z",
+  "last_attempt_intraday_news": "2026-10-14T19:36:00Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "Finnhub",
@@ -106,13 +106,13 @@
     "watchlist_live_unavailable(seed NOK)"
   ],
   "intraday_news_holdings_hit": [
-    "INTC: Kiryat Gat fab explosion follow-up (suspected gas cylinder, fire out, no terror; no company filing)",
-    "SPCX: CNBC Pro contributor added ~$161; TradingView orbital data center commentary; no filing",
-    "IBKR: none material; earnings 10/15 AMC (Investing.com Thursday list)",
+    "INTC: Kiryat Gat fab blast follow-up + 350W inference GPU customer-testing commentary; no company filing",
+    "SPCX: Barron's/Yahoo CRWV-death-spiral framing; TradingKey ~-3.28%; Musk yikes on CRWV yields; no filing",
+    "IBKR: none material; Q3 earnings 10/15 AMC ~16:00 ET, call ~16:30 ET (consensus EPS ~0.67)",
     "NOK: none"
   ],
   "intraday_news_macro_count": 6,
-  "intraday_news_company_count": 17,
+  "intraday_news_company_count": 15,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -141,9 +141,9 @@
     "http_200": 69,
     "http_429": 0,
     "errors": 0,
-    "syms_with_hits": 15,
-    "window_hits": 15,
-    "general_hits": 0
+    "syms_with_hits": 0,
+    "window_hits": 0,
+    "general_hits": 2
   },
   "intraday_news_holdings_universe": "snapshot + seed picks + seed watch NOK",
   "premarket_news": "2026-10-14T13:42:00Z",
@@ -205,9 +205,9 @@
     "hits": 11,
     "non_routine": 1,
     "non_routine_list": [
-      "WMT Form 144 13:59 ET (officer proposed sale, RSU vesting)"
+      "OKLO Form 144 15:26 ET (officer Alexandra Renner, 688 Class A ~$21.2k, RSU vesting 10/13)"
     ],
-    "note": "JPM 424B2 x9 + FWP x1 routine; WMT Form 144 x1; no 8-K; holdings 0; since=13:38 excludes prior-slot JPM"
+    "note": "JPM 424B2 x7 + 424B3 x3 routine; OKLO Form 144 x1; no 8-K; holdings 0; since=14:41 excludes prior-slot JPM/WMT"
   },
   "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -316,14 +316,14 @@
     "Mac_mini_offline",
     "watchlist_live_unavailable(seed NOK)"
   ],
-  "intraday_news_note": "MacBook online Gateway disconnected→snapshot; Finnhub 69/69; Oct hike odds ~37% (FedWatch), Nasdaq -2%, SOXX 7-day losing streak ~12%; Hormuz escalation续; INTC Israel fab blast follow-up; CRWV CEO backlog memo; SPCX CNBC Pro add; EDGAR JPM x10 + WMT 144",
+  "intraday_news_note": "MacBook online Gateway disconnected→snapshot; Finnhub 69/69 general2 company0; CRWV yields~14.8-15% stock~-16% bubble puts; Hormuz GFS Pride sunk confirmed; OCC debanking 9 banks; Berkshire on pace 10-day win streak; SPCX Barrons/CRWV framing ~-3.28%; IBKR still 10/15 AMC; EDGAR JPM x10 + OKLO 144",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-14T13:38/2026-10-14T14:41",
+  "intraday_news_window_et": "2026-10-14T14:41/2026-10-14T15:36",
   "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
   "premarket_news_macro_count": 7,
   "premarket_news_company_count": 15,
@@ -337,7 +337,7 @@
   "premarket_news_window_et": "2026-10-13T15:44/2026-10-14T09:36",
   "premarket_news_pushed": true,
   "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-14/intraday-news.md",
-  "intraday_news_run": "2026-10-15T02:41+08:00 scheduled",
+  "intraday_news_run": "2026-10-15T03:36+08:00 scheduled",
   "intraday_news_trigger": "cron",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; Gateway disconnected (MacBook engine online, connected=false, positions=[])",
