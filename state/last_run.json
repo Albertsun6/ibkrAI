@@ -85,9 +85,9 @@
  ],
  "last_attempt_intraday_range": "2026-10-13T21:11:09Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-10-14T16:36:00Z",
+ "intraday_news": "2026-10-14T17:38:00Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-14T16:36:00Z",
+ "last_attempt_intraday_news": "2026-10-14T17:38:00Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
   "Finnhub",
@@ -96,6 +96,7 @@
   "Fed_press_RSS",
   "Yahoo_RSS",
   "GoogleNews_RSS",
+  "WebSearch",
   "universe_seed"
  ],
  "intraday_news_failed": [
@@ -104,13 +105,13 @@
   "watchlist_live_unavailable(seed NOK)"
  ],
  "intraday_news_holdings_hit": [
-  "SPCX: below $170 commentary; Ukraine Starlink limits (CNBC)",
-  "INTC: -4.24% per TradingKey; chip slump after ASML; no filing",
-  "NOK: none",
-  "IBKR: none; earnings 10/15 AMC"
+  "SPCX: RJ reiterates $800 PT / Starship expansion commentary; Fool Apple-shareholder piece",
+  "INTC: Lip-Bu Tan Chinese models recirculation (orig 10/12); no filing",
+  "NOK: Generate IM 13F-style new holdings only",
+  "IBKR: none material; earnings 10/15 AMC"
  ],
- "intraday_news_macro_count": 5,
- "intraday_news_company_count": 15,
+ "intraday_news_macro_count": 6,
+ "intraday_news_company_count": 16,
  "intraday_range_universe": "holdings+picks+watchlist",
  "intraday_range_counts": {
   "holdings": 4,
@@ -139,9 +140,9 @@
   "http_200": 69,
   "http_429": 0,
   "errors": 0,
-  "syms_with_hits": 6,
-  "window_hits": 6,
-  "general_hits": 2
+  "syms_with_hits": 12,
+  "window_hits": 12,
+  "general_hits": 4
  },
  "intraday_news_holdings_universe": "snapshot + seed picks + seed watch NOK",
  "premarket_news": "2026-10-14T13:42:00Z",
@@ -193,16 +194,16 @@
   "picks": 64,
   "watchlist": 1,
   "unique": 67,
-  "holdings_source": "snapshot 2026-10-10 05:07 HKT (machines offline)",
-  "picks_source": "seed run1014pm/stock_picks.json (MacBook offline)",
-  "watchlist_source": "seed NOK (watchlist live unavailable)"
+  "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook online; Gateway disconnected; positions=[])",
+  "picks_source": "seed stock_picks.json",
+  "watchlist_source": "seed NOK (panel symbols=[])"
  },
  "intraday_news_edgar": {
   "ok": 67,
   "errors": 0,
   "hits": 4,
   "non_routine": 0,
-  "note": "JPM 424B2 x4 only; no 8-K; holdings 0"
+  "note": "JPM 424B2 x4 only; no 8-K; holdings 0; since=12:36 excludes prior-slot JPM"
  },
  "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -264,21 +265,21 @@
   "unique": 67
  },
  "finnhub": {
-  "status": "skipped_unavailable",
-  "calls": 0,
-  "http_200": 0,
+  "status": "ok",
+  "calls": 69,
+  "http_200": 69,
   "http_429": 0,
   "errors": 0,
-  "syms_with_hits": 0,
-  "window_hits": 0,
-  "window_hits_note": "MacBook offline; keychain Finnhub key unreachable; used public RSS/EDGAR/WebSearch"
+  "syms_with_hits": 12,
+  "window_hits": 12,
+  "general_hits": 4
  },
  "edgar": {
   "ok": 67,
   "errors": 0,
-  "hits": 10,
+  "hits": 4,
   "non_routine": 0,
-  "note": "JPM 424B2×9+FWP×1 only"
+  "note": "JPM 424B2 x4 only; no 8-K; holdings 0; since=12:36 excludes prior-slot JPM"
  },
  "holdings": {
   "IBKR": 3.5761,
@@ -291,30 +292,28 @@
   "MU"
  ],
  "sources": [
-  "SEC_EDGAR_submissions(box,67/67; hits 10 all JPM routine)",
+  "Finnhub",
+  "SEC_EDGAR",
   "CNBC_RSS",
-  "Fed_press_RSS(0)",
-  "Yahoo_RSS_holdings_picks",
-  "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
-  "WebSearch_verify_Fink_Fannie_MU_Genesis_SPCX_INTC",
-  "universe_seed_from_run1014pm(stock_picks+watch NOK)",
-  "Finnhub_skipped(MacBook offline)"
+  "Fed_press_RSS",
+  "Yahoo_RSS",
+  "GoogleNews_RSS",
+  "WebSearch",
+  "universe_seed"
  ],
  "failed": [
-  "MacBook_offline",
+  "Gateway_disconnected(positions=[]; snapshot 2026-10-10T05:07+08:00)",
   "Mac_mini_offline",
-  "engine_positions_live(machines offline; snapshot 2026-10-10T05:07+08:00)",
-  "finnhub_key_unavailable(MacBook keychain unreachable)",
-  "watchlist_live_unavailable(machines offline; seed NOK only)"
+  "watchlist_live_unavailable(seed NOK)"
  ],
- "intraday_news_note": "MacBook online, Gateway disconnected→snapshot; Finnhub restored 69/69; Hormuz ship sunk/Iran threats; CRWV bond yields ~15%; SPCX < $170 + Ukraine Starlink limits; INTC -4.24%; EDGAR JPM x4",
+ "intraday_news_note": "MacBook online Gateway disconnected→snapshot; Finnhub 69/69; Hormuz two ships sunk (escalation); OpenAI Katti leave infra; CRWV bubble puts+Gartner; SPCX RJ $800; BofA/Fannie续; EDGAR JPM x4",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0
  },
- "intraday_news_window_et": "2026-10-14T11:41/2026-10-14T12:36",
+ "intraday_news_window_et": "2026-10-14T12:36/2026-10-14T13:38",
  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
  "premarket_news_macro_count": 7,
  "premarket_news_company_count": 15,
@@ -328,7 +327,7 @@
  "premarket_news_window_et": "2026-10-13T15:44/2026-10-14T09:36",
  "premarket_news_pushed": true,
  "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-14/intraday-news.md",
- "intraday_news_run": "2026-10-15T00:36+08:00 scheduled",
+ "intraday_news_run": "2026-10-15T01:38+08:00 scheduled",
  "intraday_news_trigger": "cron",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; Gateway disconnected (MacBook engine online, connected=false, positions=[])",
