@@ -227,3 +227,63 @@
 
 ---
 来源：Finnhub、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebSearch。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-14 14:41 ET（02:41 HKT 10/15）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级）
+时间窗（美东）：**2026-10-14 13:38 – 约 14:41 ET**（港时 01:38 – 02:41 HKT 10/15；接上一档终点 ≈ 13:38 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ✅ **MacBook 在线**，引擎监听 **8787**，但 **IB Gateway 断线**（4001 未监听；`/assistant/v1/positions` 返回空）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；❌ Mac mini 离线
+- ✅ **Finnhub**：69 次调用全部 200（429 ×0）；本窗 general **0** 条、个股命中 **15** 只（多为 ChartMill/基金月报/盘中综述共现，实质事件见 RSS/补充）
+- SEC EDGAR ✅：13:38 ET 起申报，**67/67 读取成功**，本窗 **11** 份（**JPM** 424B2 ×9 + FWP ×1 例行；**WMT** Form 144 ×1；**无 8-K**；持仓四标的 **0** 命中）
+- 公开 RSS ✅：CNBC Top 7；Economy 0；Markets 1；Tech 1；Fed press_all 0
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股 36 只）、Google News（SPCX/INTC/NOK/IBKR/Hormuz/CRWV）、WebFetch/WebSearch 核对（CNBC、Fool、TipRanks/Bloomberg 转述）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。关注面板 live **暂不可用**（symbols=[]；沿用种子 NOK）。
+
+### 1. 宏观
+1. **加息押注再抬升 + 纳指扩大跌幅（新进展）**：CNBC Investing Club 约 **14:41 ET** 称纳指尾盘前跌约 **2%**、标普跌逾 **1%**；CME FedWatch 显示 10 月会议加息 25bp 概率约 **37%**（周二约 22%、一周前约 18%）；资金转向医疗、必选消费防御板块；债收益率早盘急升后略回落（[CNBC](https://www.cnbc.com/investingclub/2026/10/14/ai-infrastructure-stocks-tumble-heres-a-few-reasons-for-the-sell-off-.html)）。IBD 约 **14:26 ET** 同题「纳指跌 2%、Exxon 突破」。热 CPI 数字（同比 3.7%）前几档已写，不复述。
+2. **半导体七连跌**：同稿称 SOXX 当日再跌约 **4%**，**连跌 7 个交易日**、累计近 **12%**，为 2025 年 5 月以来最长；Yahoo 约 **13:43 ET**「芯片股约 1 万亿美元市值蒸发」、UBS 称属「预期再校准」。同稿提示 **Anthropic** 预计当日向机构投资者披露最新财务数据。
+3. **霍尔木兹（续）**：NYT 约 **14:20 ET**「海峡袭船事件急剧升级」；CNBC 约 **14:18 ET** 再挂集装箱船沉没稿；胡塞袭击阿美总部、油价走高类转载约 **14:01–14:20 ET**（上一档已报双船沉没与阿美遇袭，本窗只记「升级」延续，无新的单一事件）。
+4. **美联储人事/政治**：CNBC 约 **14:02 ET**「Lisa Cook 律师质疑特朗普委员会公正性，总统称她是『当然的反对票』」（[CNBC](https://www.cnbc.com/2026/10/14/lisa-cook-trump-committee-hearing.html)）。Fed press_all 本窗 **0**。
+5. **其他**：CNBC 约 **14:43 ET**（窗边）特朗普将就「禁止 MS NOW/CNN/Politico 进白宫」被法院阻止一事上诉；社安 2027 COLA 3.6% 再挂（约 13:54 ET，前几档已报）。
+6. **明日日程**：周四盘前 TSMC、Schwab、BNY、Prologis 等财报；9 月零售销售与 PPI（CNBC）；Investing.com 约 **14:07 ET** 列出周四发布名单含 **Interactive Brokers**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续（以色列工厂爆炸后续细节）**：Fool 约 **14:12 ET**（Yahoo/GNews 约 14:16–14:37 ET 转载）称 Kiryat Gat 工厂爆炸约 3 人重伤，当地警消初步怀疑**气瓶爆炸**、起因仍在调查，火已扑灭，正排查危化品泄漏，**无恐袭证据**（[Fool](https://www.fool.com/investing/2026/10/14/why-intel-stock-hit-the-skids-on-wednesday/)）。爆炸本身盘前已报；本窗**无 Intel 公司公告**，EDGAR 无新申报。另有 Trefis「创纪录营收增长」、TradingView「涨 175% 后是否已定价」评论稿。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· CNBC Pro 专栏约 **13:43 ET**：Capital Wealth Planning 的 Kevin Simpson 称其组合在约 **161 美元**加仓（此前约 121 美元买入），文中援引 Q2 连接业务收入同比约 **+66%**、AI 业务收入约 **25.6 亿美元**、上半年资本开支约 **285 亿美元**（vs 经营现金流约 35 亿），并称股价约 **154 美元**、较 52 周高点 225.64 低约 32%（[CNBC](https://www.cnbc.com/2026/10/14/spacex-stock-starlink-ai-buying-more.html)）。GNews 约 **13:50 ET** TradingView「SpaceX 下跌，Musk 轨道数据中心计划或改变增长叙事」评论。**不复述**跌破 170 / 乌克兰 Starlink / RJ 800 目标。EDGAR **无** SPCX 申报。
+3. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· 本窗实质新稿 **0**；Investing.com 周四财报名单再确认（**三季报 10/15 盘后**口径不变）。
+4. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· 本窗 Yahoo/GNews/Finnhub **0** 条。EDGAR 无。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV** · **新进展**：Bloomberg 引 CEO **Michael Intrator** 内部邮件（约 **13:43–14:04 ET** 多家转述）：对融资、销售和 backlog 有信心，backlog「**足以覆盖**」债务义务，称其他 IPO 推迟「渗入」了 CoreWeave 叙事、市场「**非理性**」（[TipRanks/TheFly](https://blog.tipranks.com/coreweave-ceo-says-backlog-more-than-supports-debt-obligations-bloomberg-says-thefly-news/)）。Stocktwits 约 **14:10 ET**：Gartner 预测约 **80%** 新云市场到 2030 年将消失，CRWV/NBIS/IREN 同跌。CNBC 约 **14:23 ET** 再挂「跌约 15%、债收益率近 15%」（前档已报，不复述）。
+6. **【选股】NBIS** · 随 Gartner 新云预测与 CRWV 同跌（GuruFocus 约 14:17 ET）。
+7. **【选股】MU** · 247wallst 约 **14:01 ET**「SK 海力士跌约 5%、Micron 跌约 3%，中国 CXMT 瞄准服务器内存」（CXMT 叙事前档已报，本窗为盘中幅度更新）。
+8. **【选股】GEV** · CNBC Investing Club 称 GE Vernova 为其组合当日最大拖累之一（AI 基建/资金成本叙事）。
+9. **【选股】NVDA** · Synopsys 采用 NVIDIA CUDA-X 与 cuPotential 库用于 AI 芯片制造流程（Yahoo 约 14:15 ET）。
+10. **【选股】MSFT** · Marvell 与 Microsoft、Oracle 组建 OCP 服务器芯片安全工作组（Yahoo 约 14:17 ET）；Trefis「新高」评论稿。
+11. **【选股】AMZN** · 约 **3.095 亿美元**消费者集体诉讼和解、部分用户可获赔（Yahoo 约 13:48 ET）。
+12. **【选股】WMT / COST** · 247wallst 约 **14:06 ET**「通胀数据推动资金转向防御，Walmart 涨约 3%」；EDGAR：WMT 高管 Latriece Watkins 提交 **Form 144**（拟售 5,000 股、约 57.5 万美元，来源为限制性股票归属）。
+13. **【选股】XOM** · IBD「Exxon 突破」盘中综述（约 14:26 ET）。
+14. **【选股】DELL** · 「Dell 下跌」再挂（Barclays 下调前档已报，不复述）。
+15. **【选股】NFLX** · 裁员约 1,000 人续挂（约 13:45–14:05 ET），**不展开**。
+16. **【选股】GOOGL / META / AAPL / V / TSLA / AMD / LLY / AEP** · 多为基金月报、活跃股列表、板块综述共现；无事件级新稿。
+17. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（13:38 ET 起，67/67）
+- **JPM**：424B2 ×9（13:42 / 13:45 / 13:51 / 14:00 / 14:02 / 14:07 / 14:11 / 14:17 / 14:42 ET）+ FWP ×1（14:09 ET），结构化票据定价补充，例行（上一窗 JPM 票据不重复）。
+- **WMT**：Form 144 ×1（13:59 ET，高管拟售限制性股票归属所得股份）。
+- **无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**INTC** 以色列 Kiryat Gat 工厂爆炸续报（疑气瓶、无恐袭、火已灭，公司无新公告）；**SPCX** 仅 CNBC Pro 专栏加仓观点与轨道数据中心评论；**IBKR** 仍明天盘后财报；**NOK** 无。均无 8-K。
+- 选股侧：**CRWV CEO 发邮件称 backlog 足以覆盖债务、市场非理性**；Gartner 新云 80% 消失预测拖累 CRWV/NBIS；存储股（MU）因 CXMT 续跌；WMT 防御资金流入。
+- 宏观：**10 月加息概率升至约 37%**（CME FedWatch）、纳指跌约 2%；**SOXX 七连跌近 12%**；霍尔木兹袭船急剧升级（续）；Lisa Cook 听证政治化；明日 PPI/零售销售 + TSMC/Schwab/IBKR 财报。
+- 降级说明：Gateway 断线 → 持仓为 10/10 快照；Mac mini 离线；关注 live 暂不可用（种子 NOK）。Finnhub 正常。
+
+---
+来源：Finnhub、SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch。只读，不下单，不含买卖建议。
