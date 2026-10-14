@@ -85,17 +85,17 @@
  ],
  "last_attempt_intraday_range": "2026-10-13T21:11:09Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-10-14T14:42:00Z",
+ "intraday_news": "2026-10-14T15:41:00Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-14T14:42:00Z",
+ "last_attempt_intraday_news": "2026-10-14T15:41:00Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
-  "SEC_EDGAR_submissions(box,67/67; hits 26 all JPM routine)",
+  "SEC_EDGAR_submissions(box,67/67; hits 10 all JPM routine)",
   "CNBC_RSS",
   "Fed_press_RSS(0)",
   "Yahoo_RSS_holdings_picks",
   "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
-  "WebSearch_verify_CPI_BofA_NFLX_SPCX_Starshield_INTC",
+  "WebSearch_verify_Fink_Fannie_MU_Genesis_SPCX_INTC",
   "universe_seed_from_run1014pm(stock_picks+watch NOK)",
   "Finnhub_skipped(MacBook offline)"
  ],
@@ -107,13 +107,13 @@
   "watchlist_live_unavailable(machines offline; seed NOK only)"
  ],
  "intraday_news_holdings_hit": [
-  "SPCX(MS price-target headline; ASTS/Piper SpaceX competition; Starshield ~100mph follow-ups; spectrum comments)",
-  "INTC(no new company event in window; chip-weak/CXMT commentary; Kiryat Gat blast was premarket)",
-  "NOK(none material; Eastlink unrelated)",
+  "SPCX(East Coast launch -4% Benzinga; Alaska Starlink reseller; TMUS spectrum comments; MS/ASTS/Starshield cont from prior slot)",
+  "INTC(no new company event; Qualcomm vs Intel AI rebrand commentary; chip slump after ASML)",
+  "NOK(none material)",
   "IBKR(none material; still Q3 10/15 AMC + ETH staking 10/13)"
  ],
- "intraday_news_macro_count": 6,
- "intraday_news_company_count": 14,
+ "intraday_news_macro_count": 5,
+ "intraday_news_company_count": 15,
  "intraday_range_universe": "holdings+picks+watchlist",
  "intraday_range_counts": {
   "holdings": 4,
@@ -205,11 +205,11 @@
   "ok": 67,
   "miss": 0,
   "err": 0,
-  "hits": 26,
+  "hits": 10,
   "holdings_hits": 0,
   "non_routine": [],
-  "window_et": "2026-10-14T09:36/2026-10-14T10:42",
-  "note": "JPM 424B2×24 + FWP×2 only; no 8-K"
+  "window_et": "2026-10-14T10:42/2026-10-14T11:41",
+  "note": "JPM 424B2×9 + FWP×1 only; no 8-K; prior-slot JPM filings excluded by since=10:42"
  },
  "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -244,7 +244,7 @@
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0,
-  "source": "snapshot 2026-10-10T05:07+08:00 (MacBook+Mac_mini disconnected 2026-10-14T22:43+08)"
+  "source": "snapshot 2026-10-10T05:07+08:00 (MacBook+Mac_mini disconnected 2026-10-14T23:43+08)"
  },
  "intraday_news_pushed": true,
  "premarket_news_edgar": {
@@ -282,9 +282,9 @@
  "edgar": {
   "ok": 67,
   "errors": 0,
-  "hits": 26,
+  "hits": 10,
   "non_routine": 0,
-  "note": "JPM 424B2×24+FWP×2 only"
+  "note": "JPM 424B2×9+FWP×1 only"
  },
  "holdings": {
   "IBKR": 3.5761,
@@ -294,15 +294,15 @@
  },
  "hits": [
   "SPCX",
-  "NFLX"
+  "MU"
  ],
  "sources": [
-  "SEC_EDGAR_submissions(box,67/67; hits 26 all JPM routine)",
+  "SEC_EDGAR_submissions(box,67/67; hits 10 all JPM routine)",
   "CNBC_RSS",
   "Fed_press_RSS(0)",
   "Yahoo_RSS_holdings_picks",
   "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR",
-  "WebSearch_verify_CPI_BofA_NFLX_SPCX_Starshield_INTC",
+  "WebSearch_verify_Fink_Fannie_MU_Genesis_SPCX_INTC",
   "universe_seed_from_run1014pm(stock_picks+watch NOK)",
   "Finnhub_skipped(MacBook offline)"
  ],
@@ -313,14 +313,14 @@
   "finnhub_key_unavailable(MacBook keychain unreachable)",
   "watchlist_live_unavailable(machines offline; seed NOK only)"
  ],
- "intraday_news_note": "run1014i first intraday slot 09:36-10:42 ET; both machines offline→snapshot+seed universe; Finnhub skipped; NFLX 6% layoff; BofA -7~8% narrative; SPCX MS PT/ASTS; EDGAR JPM-only routine 26",
+ "intraday_news_note": "run1014j second intraday slot 10:42-11:41 ET; both machines offline→snapshot+seed; Finnhub skipped; SPCX -4% after East Coast launch narrative; MU Genesis $50M; Fink data-center moratorium; Fannie 2027 mortgage rate; EDGAR JPM-only 10",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0
  },
- "intraday_news_window_et": "2026-10-14T09:36/2026-10-14T10:42",
+ "intraday_news_window_et": "2026-10-14T10:42/2026-10-14T11:41",
  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
  "premarket_news_macro_count": 7,
  "premarket_news_company_count": 15,
@@ -333,9 +333,9 @@
  },
  "premarket_news_window_et": "2026-10-13T15:44/2026-10-14T09:36",
  "premarket_news_pushed": true,
- "intraday_news_report": "reports/2026-10-14/intraday-news.md#1042ET",
- "intraday_news_run": "run1014i",
- "intraday_news_trigger": "2026-10-14T14:42:00Z",
+ "intraday_news_report": "reports/2026-10-14/intraday-news.md#1141ET",
+ "intraday_news_run": "run1014j",
+ "intraday_news_trigger": "2026-10-14T15:41:52Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; Gateway disconnected (MacBook engine online, connected=false, positions=[])",
  "intraday_range_yahoo_close_date": "2026-10-13",
