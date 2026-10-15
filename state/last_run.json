@@ -146,14 +146,13 @@
   "general_hits": 2
  },
  "intraday_news_holdings_universe": "snapshot + seed picks + seed watch NOK",
- "premarket_news": "2026-10-14T13:42:00Z",
+ "premarket_news": "2026-10-15T13:52:00Z",
  "premarket_news_status": "ok_degraded",
- "last_attempt_premarket_news": "2026-10-14T13:42:00Z",
+ "last_attempt_premarket_news": "2026-10-15T13:52:00Z",
  "premarket_news_failed": [
   "engine_positions_live(Gateway disconnected; positions=[]; snapshot 2026-10-10T05:07+08:00)",
   "Mac_mini_offline",
-  "watchlist_panel_empty(follow=0; watch NOK via stock_picks/watchlist API ok)",
-  "Finnhub_7x429(PCG AES OKLO SMR CCJ GEV BE)"
+  "watchlist_panel_empty(follow=0; watch NOK ok)"
  ],
  "premarket_news_universe": {
   "holdings": [
@@ -178,17 +177,15 @@
   "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook online; Gateway connected=false; positions=[])"
  },
  "premarket_news_finnhub": {
-  "status": "ok_degraded",
-  "calls": 71,
-  "http_200": 64,
-  "http_429": 7,
+  "status": "ok",
+  "calls": 136,
+  "http_200": 136,
+  "http_429": 0,
   "errors": 0,
-  "syms_with_hits": 44,
-  "window_hits": 487,
-  "err_detail": [
-   "429 on PCG AES OKLO SMR CCJ GEV BE"
-  ],
-  "window_hits_note": "company-news filtered to 15:44 ET 10/13 – ~09:40 ET 10/14; plus general/merger macros"
+  "syms_with_hits": 48,
+  "window_hits": 708,
+  "err_detail": [],
+  "window_hits_note": "company-news filtered to 15:36 ET 10/14 – ~09:52 ET 10/15; plus general/merger macros"
  },
  "intraday_news_universe": {
   "holdings": 4,
@@ -211,15 +208,15 @@
  },
  "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
- "premarket_news_path": "reports/2026-10-14/premarket-news.md",
+ "premarket_news_path": "reports/2026-10-15/premarket-news.md",
  "premarket_news_sources": [
-  "Finnhub(company-news+general/merger; MacBook keychain; 60/67 http200 +7×429; window hits ~487)",
+  "Finnhub(company-news+general/merger; MacBook keychain; 136/136 http200; 0×429; window hits ~708)",
   "SEC_EDGAR_submissions(box,67/67)",
   "CNBC_RSS",
   "Fed_press_RSS(0)",
   "Yahoo_RSS_holdings_picks",
-  "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR_macro",
-  "WebSearch_verify_CPI_Starlink_INTC_blast_IBKR_BofA",
+  "GoogleNews_RSS_SpaceX_NOK_INTC_IBKR_TSM_CPI_chips",
+  "WebSearch_verify_IBKR_TSM_CPI_Starshield_chip_rout",
   "universe_MacBook_stock_picks+watchlist_api"
  ],
  "premarket_news_universe_counts": {
@@ -229,14 +226,14 @@
   "unique": 67
  },
  "premarket_news_holdings_hit": [
-  "SPCX(Ukraine: Starshield/Starlink ~100mph motion cap; Grain 800MHz spectrum narrative cont; Ron Baron valuation comments)",
-  "INTC(Kiryat Gat factory explosion; 3 seriously injured; gas cylinder/hazmat suspected)",
-  "NOK(ECE→AURELIUS follow-ups; drones unit stays; MPW remains)",
-  "IBKR(Q3 earnings 10/15 AMC; ETH staking via zerohash launched 10/13)"
+  "IBKR(Q3 earnings 10/15 AMC ~16:00 ET release / 16:30 call; consensus ~$0.67 EPS / ~$1.86B rev; ETH staking via zerohash 10/13)",
+  "INTC(chip/AI selloff; ~3–4%+ weakness vs AMD/MU/CRWV narrative; GF NY fab financing contrast)",
+  "NOK(Finnhub 0 hits; ADR pressure / next-week earnings chatter; ECE→AURELIUS no new hard filing)",
+  "SPCX(Starshield ~100mph cap then Ukraine MoD source says restored 10/15; Musk: US controls Starshield; FAA Starship PEIS; merger chatter)"
  ],
  "intraday_news_path": "reports/2026-10-14/intraday-news.md",
  "intraday_range_total_risk_usd": 7604.63,
- "premarket_news_note": "degraded: Gateway disconnected→snapshot holdings; Mac mini offline; Finnhub 7×429; window from intraday_news 15:44 ET 10/13; CPI 3.7%; SPCX Starshield cap; INTC Kiryat Gat blast; IBKR 10/15 earnings+ETH staking",
+ "premarket_news_note": "degraded: Gateway disconnected→snapshot holdings; Mac mini offline; window from intraday_news 15:36 ET 10/14; IBKR AMC tonight; TSM record Q3 but stock soft; chip rout; CPI/PPI hot; Starshield restored claim",
  "intraday_news_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -249,12 +246,12 @@
  "premarket_news_edgar": {
   "ok": 67,
   "errors": 0,
-  "hits": 48,
+  "hits": 57,
   "non_routine_hits": 2,
-  "window_et": "2026-10-13T15:44/2026-10-14T09:36",
+  "window_et": "2026-10-14T15:36/2026-10-15T09:52",
   "non_routine": [
-   "MRK 8-K 5.02",
-   "FNV 6-K"
+   "TSM 6-K",
+   "COST 8-K 8.01,9.01"
   ]
  },
  "universe": {
@@ -325,16 +322,16 @@
  },
  "intraday_news_window_et": "2026-10-14T14:41/2026-10-14T15:36",
  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
- "premarket_news_macro_count": 7,
- "premarket_news_company_count": 15,
+ "premarket_news_macro_count": 6,
+ "premarket_news_company_count": 14,
  "premarket_news_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0,
-  "source": "snapshot 2026-10-10T05:07+08:00 (Gateway disconnected 2026-10-14T21:39+08; positions empty)"
+  "source": "snapshot 2026-10-10T05:07+08:00 (Gateway disconnected 2026-10-15T21:55+08; positions empty)"
  },
- "premarket_news_window_et": "2026-10-13T15:44/2026-10-14T09:36",
+ "premarket_news_window_et": "2026-10-14T15:36/2026-10-15T09:52",
  "premarket_news_pushed": true,
  "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-14/intraday-news.md",
  "intraday_news_run": "2026-10-15T03:36+08:00 scheduled",
