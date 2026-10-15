@@ -279,3 +279,60 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-15 15:35 ET（03:35 HKT 10/16）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第六档盘中，收盘前约 25 分钟）
+时间窗（美东）：**2026-10-15 14:38 – 约 15:35 ET**（港时 02:38 – 03:35 HKT 10/16；接上一档盘中 `intraday_news_window_et` 终点 14:38 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**、❌ **Mac mini 离线**（ListMachines 约 03:37 HKT connected=false；MacBook Shell 再试一次报「未连接」）→ 引擎 `/assistant/v1/positions` 不可达，持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用今晚种子（`universe_seed.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：14:38 ET 起申报，**67/67 读取成功**，本窗 **6** 份新申报（**CAT 8-K**（5.02/8.01/9.01，高管变动）×1；**JPM** 例行 424B2×4；**LLY** Form 144×1；与上一档 JPM/ETR 申报无重叠）
+- 公开 RSS ✅：CNBC Top 5；Economy 0；Markets 1；Tech 2；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股 37 只）；Google News（持仓/宏观关键词）；WebFetch 核对 CNBC 盘中直播（**15:29 ET** 更新）、CNBC 全球科技抛售稿与 neocloud 稿、Simply Wall St Intel 稿、CAT 8-K 原文；WebSearch 核对 Intel 遇难者身份、Barclays 合并稿时间、IBKR 财报日程
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。**关注列表暂不可用**（机器离线；种子保留 NOK）。
+
+### 1. 宏观
+1. **指数（尾盘新口径）**：CNBC 盘中直播 **15:29 ET** 更新：道指约 **+533 点（+1%）**、**纳指转涨约 +0.1%**、标普约 **+0.4%**（上一档 13:57 口径纳指约 −0.1%、标普约 +0.3%）；资金续轮出 AI 交易，WMT 近 +2%、NKE 逾 +5%（上一档已写）（[CNBC](https://www.cnbc.com/2026/10/14/stock-market-today-live-updates.html)）。IBD 约 14:52 ET 直播标题「道指涨 450 点、**收益率大跌**、LLY 走高」（Yahoo 转载，正文未展开，具体收益率数值本报告不报）。
+2. **全球 AI/芯片抛售（新硬数字）**：CNBC 约 **15:07 ET** 更新稿：全球市值最大的 **20 只 AI/半导体股本周合计蒸发逾 1 万亿美元**；美股盘中 **NVDA 约 −2%、AMD 逾 −2%、INTC 约 −4%、DELL 约 −9%**，MU 午后小幅下跌；归因于借贷成本上升压制 AI 资本开支、2029 年起内存或过剩、长鑫存储（CXMT）架构突破、Broadcom/Intel CEO 周一警告融资成为 AI 扩张逆风；Yorkville 的 Dan Ives 称「利率是融资问题、不是需求问题」（[CNBC](https://www.cnbc.com/2026/10/15/sk-hynix-samsung-softbank-stocks-asia-tech-rout-ai-funding-worries.html)）。SOXX/SMH 8 连跌上一档已写（直播仍称 SOXX 约 −2%），本窗续。
+3. **Neocloud 回稳（新进展）**：同一 CNBC 稿称 **CRWV 午后转涨近 5%**、NBIS 小幅下跌、IREN 约 −3%；回升与 **NVIDIA CEO 黄仁勋**在斯德哥尔摩对 Bloomberg 表示「不认为需要为 CoreWeave 兜底」「其资本成本实际在下降」有关；直播另记 CRWV **14:53 ET 约 +3.5%**（早盘一度 −9.5%），引 Deutsche Bank 周三「错杀/买入机会」观点。CNBC Markets 约 15:12 ET 专稿：CRWV **2032 年债收益率升至约 15.77%**、5 年期 CDS 约 **1,140 基点**（稿件早盘口径），Gartner 预测 2030 年前逾 80% neocloud 将无法独立经营（[CNBC](https://www.cnbc.com/2026/10/15/whats-behind-the-sell-off-in-ai-neocloud-stocks-like-coreweave-and-nebius-.html)）。
+4. **国债/通胀**：PPI 同比 +6.3%/环比 +1.3% 早段已报；GNews 约 14:45 Forbes「CPI 加速提高进一步加息可能」（评论）。CNBC 直播引述：美债收益率约 **5%**、为本世纪初以来最高（MAI Capital 观点）。Fed press_all 本窗 **0**。
+5. **能源/伊朗（续）**：本窗 GNews 仅地方油价/汽油价格稿（AAA Texas 称原油「接近每桶 100 美元」），**未见霍尔木兹新官方事件**；早盘 Brent/WTI 口径上一档前已写，不报未核实尾盘油价。
+6. **其他**：CNBC 直播 Baird 上调 BAC 至跑赢（目标 $62，非股票池）；约 15:26 ET 美司法部起诉加州邮寄选票公民身份核查（政治，非市场主线）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续（Kiryat Gat 爆炸 + 芯片抛售）**：ynetnews 更新确认两名遇难者身份为 **Yakir Kosashvili（35 岁）** 与 **Ilya Chechulin（49 岁，Be'er Sheva 居民）**；第三名 20 多岁员工仍插管镇静、情况严重（Times of Israel 引 Soroka 医院）；初判 NF₃ 储罐颈部技术故障、暂无刑事/疏忽嫌疑、Intel 哀悼并配合调查均为上一档已报（[ynetnews](https://www.ynetnews.com/article/r1yz700rjfx)；[ToI](https://www.timesofisrael.com/liveblog_entry/second-worker-dies-of-wounds-sustained-in-intel-plant-blast-in-southern-israel/)）。**产量影响仍未见公司披露**（GNews 约 15:09 TradingView 转 GuruFocus「致命爆炸后跌 4.25%、产量影响不明」为 12:52 ET 口径再推）。股价口径：CNBC 约 15:07 ET 称 Intel 约 **−4%**；Simply Wall St 约 15:18 ET 称单日约 −4.56%、7 日约 −8.37%（归因芯片板块、CXMT 进展与利率）（[Yahoo/SWS](https://finance.yahoo.com/markets/stocks/articles/intel-intc-stock-dropped-driving-191808161.html)）；GNews 约 15:02 FXLeaders「自 $90 支撑反弹」、约 14:53 Benzinga 技术信号稿（二手，口径不一，以 CNBC 为准）。Terafab-台积电报道早段已报。EDGAR **无** 8-K。
+2. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **续，截至本窗未提前发布**：公司日程仍为约 **16:00 ET** 发稿、**16:30 ET** 电话会（[IBKR IR](https://www.interactivebrokers.com/en/general/about/mediaRelations/7-24-26.php)）；MarketBeat 共识 EPS 约 **$0.668**、营收约 **$18.6 亿**（Zacks 口径 $0.66 / $18.3 亿）。WebSearch 出现一则 ORTEX 自动稿称「已发布、股价跌 3.8%」，与公司日程及时间戳矛盾，**未采信**。Yahoo 本窗 0 条；EDGAR 无。**财报将在本报告之后发布，留待盘后档。**
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **续，无新公告**：Yahoo 本窗 0 条；GNews「NOK」命中仅为挪威克朗计价的 Aker BP 目标价稿（与 Nokia 无关）；Ericsson Q3 好于预期上一档已报。EDGAR 无。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续，无公司新公告/无 EDGAR**：IBD 约 **14:57 ET**「Musk 或在未来几周宣布特斯拉-SpaceX 合并：分析师」——为 **Barclays（Dan Levy）10/14 研报**再推（12/6 前股东大会前宣布情景、SpaceX 全股票收购特斯拉为最可能结构，10:02 ET 档已详写），**分析师情景，非公司公告**；CNBC 约 15:29 ET 特斯拉今晚 Roadster 发布稿再推。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】NVDA / AMD / DELL / MU** · 见宏观第 2 条（CNBC：NVDA 约 −2%、AMD 逾 −2%、DELL 约 −9%、MU 小跌）；Yahoo 约 15:13 Cadence 与 NVIDIA 等合作 AI 芯片设计流程（合作稿）。
+6. **【选股】CRWV / NBIS** · 见宏观第 3 条（CRWV 午后近 +5%、黄仁勋称无需兜底；NBIS 小跌）；Yahoo 约 15:16 Moby「Anthropic 寻求 2 万亿美元 IPO、增速放缓」（二手，Anthropic Q3 营收 $168 亿/+45% 早段已报）。
+7. **【选股】TSM** · IBD 约 14:59「台积电 Q3 超预期并上调指引、但股价下跌」、约 14:57「芯片股因 AI 投资担忧下挫」（财报早段已报）；CNBC 称台积电台股收跌 1.81%。
+8. **【选股】TSLA** · 今晚 Roadster 发布（CNBC 15:29 再推）；Fool 约 15:25「Cybercab 无人出租车奥斯汀车队一个月增至 300 余辆、下一站达拉斯」（评论稿）；合并情景见 SPCX 条。
+9. **【选股】CAT** · **EDGAR 8-K（15:31 ET，Item 5.02/8.01/9.01）**：Resource Industries 集团总裁 **Denise Johnson** 将于 2027-02-01 退休，**Derrick York**（现 Solar Turbines 总裁、高级副总裁）自 **2026-11-01** 接任，Johnson 届时转任顾问（[8-K](https://www.sec.gov/Archives/edgar/data/18230/000110465926116198/0001104659-26-116198-index.htm)）——高管交接，非财务事项。
+10. **【选股】LLY / UNH** · IBD 直播标题「LLY 走高」（约 14:52）；EDGAR LLY Form 144（14:44 ET，内部人拟售股通知，例行）。
+11. **【选股】ASML / MU** · Fool 约 14:40「ASML 给 Micron 投资者带来好消息」（供应紧张评论稿）。
+12. **【选股】JPM** · EDGAR 例行（见下）。
+13. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（14:38 ET 起，67/67）
+- **CAT**：**8-K ×1**（15:31 ET，Item 5.02/8.01/9.01，Resource Industries 集团总裁交接，见上）——本窗唯一非例行申报。
+- **JPM**：424B2 ×4（14:52–15:14 ET 定价/初步定价补充），例行结构性票据；与上一档无重叠。
+- **LLY**：Form 144 ×1（14:44 ET），例行。
+- **无持仓公司新申报**（INTC/IBKR/NOK/SPCX 均无）。
+
+### 3. 盘中突发提示
+- 持仓侧：**INTC** 爆炸遇难者身份公布（35 岁、49 岁两名员工），第三人仍危重，**产量影响仍未披露**；盘中约 −4%（CNBC 15:07），叠加全球 AI/芯片抛售；**IBKR** 截至 15:35 ET 未提前发布，约 16:00 ET 发稿/16:30 电话会；**NOK / SPCX** 无公司新公告、无 8-K（SPCX 为 Barclays 合并情景再推）。
+- 选股侧：全球前 20 大 AI/芯片股本周蒸发逾 1 万亿美元；DELL 约 −9%；CRWV 午后近 +5%（黄仁勋称无需兜底）；**CAT 8-K** 高管交接。
+- 宏观：道指约 +1%、纳指尾盘转涨约 +0.1%、标普约 +0.4%（CNBC 15:29 ET）；收益率回落（IBD 标题）；Fed 本窗无新稿；霍尔木兹无新官方事件。
+- 降级说明：MacBook、Mac mini 均离线 → 持仓为 10/10 快照、Finnhub 不可用、关注列表暂不可用（种子 NOK）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
