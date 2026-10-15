@@ -221,3 +221,61 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-15 14:38 ET（02:38 HKT 10/16）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第五档盘中）
+时间窗（美东）：**2026-10-15 13:42 – 约 14:38 ET**（港时 01:42 – 02:38 HKT 10/16；接上一档盘中 `intraday_news_window_et` 终点 13:42 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**、❌ **Mac mini 离线**（ListMachines 约 02:40 HKT connected=false）→ 引擎 `/assistant/v1/positions` 不可达，持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用今晚种子（`universe_seed.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：13:42 ET 起申报，**67/67 读取成功**，本窗 **14** 份新申报（**JPM** 例行 424B2×11 / FWP×2；**ETR** Form 3×1；**无 8-K**；与上一档 NOK 6-K 等无重叠）
+- 公开 RSS ✅：CNBC Top 13；Economy 0；Markets 2；Tech 3；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）；Google News（持仓/宏观关键词）；WebFetch 核对 CNBC 盘中直播（约 13:57 ET 更新）、ynetnews Intel 爆炸后续、Fool Ericsson 稿、Blockspace Bernstein/CRWV 稿；WebSearch 核对 Intel 伤亡与 IBKR 财报日程
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。**关注列表暂不可用**（机器离线；种子保留 NOK）。
+
+### 1. 宏观
+1. **指数（新口径）**：CNBC 盘中直播约 **13:57 ET** 更新：道指约 **+533 点（+1%）**、标普约 **+0.3%**、纳指约 **−0.1%**（较上一档 13:37 口径道 +454/纳 −0.3% 进一步走强/收窄）；资金续轮出 AI 交易、WMT 约 +2%、MRK 近 +2%、NKE 逾 +5%（轮动主题上一档已写）（[CNBC](https://www.cnbc.com/2026/10/14/stock-market-today-live-updates.html)）。Yahoo/IBD 约 13:49「纳指随收益率下挫收窄跌幅、一药企创历史新高」。
+2. **芯片 ETF 连跌纪录（本窗硬数字）**：CNBC 直播：**SOXX 连跌第 8 个交易日**，为 2015 年 9 月以来首次 8 连跌（2006 年 5 月曾 9 连跌），期间累计跌逾 **15%**，最新约 −2%；**SMH** 同为 8 连跌、2006 年 5 月以来最长（上一档仅写「拟第八连跌」）。直播另称 Seagate/WDC 与 SK Hynix 续跌、交易员担心**内存过剩**，Musk 在 X 称「China will be making a LOT of RAM in 2028」（[CNBC](https://www.cnbc.com/2026/10/14/stock-market-today-live-updates.html)）。GNews 约 14:19 二手标题称欧洲芯片股领跌、热通胀重燃加息押注（未逐一核实）。
+3. **广度/小盘**：CNBC 直播：标普成分股中逾半数站上 200 日均线（9 月底约 40%），WMT、KR、HCA、UHS 首次在一个月内站上；Russell 2000 周三收盘较 8/14 纪录低约 11%、进入调整区间（[CNBC](https://www.cnbc.com/2026/10/14/stock-market-today-live-updates.html)）。
+4. **国债/通胀**：Yahoo 约 13:46「热 PPI 后股指分化、科技跌伴随收益率下滑」；XTB 约 14:15「收益率回落、贵金属与股指反弹」（二手）。PPI 同比 +6.3%/环比 +1.3% 早段已报，本窗不复述。
+5. **能源/伊朗（续）**：GNews 约 13:45 WSJ「油价涨跌互现、交易员权衡需求与霍尔木兹航运风险」；约 14:22 The National「IEA 供应承诺将超目标、加大释放剩余库存」（IEA 柴油释放上一档已详写，本条为二手续报，不报未核实油价）。本窗未见霍尔木兹新的官方袭击事件。
+6. **其他**：Fed press_all 本窗 **0**；CNBC 约 14:26 Warren/Garcia 推动立法要求与 Epstein 有关银行披露记录（非市场主线）；约 14:16 BNY 财报后电话会推动股价由平转涨逾 3%（非股票池）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **Kiryat Gat 工厂爆炸升级为致死事故（本报告首次纳入；事实发生于窗前，本窗 GNews 约 14:33 GuruFocus「致命工厂爆炸、产量影响仍不明」再推）**：据 ynetnews / Israel National News，**两名 Intel 员工遇难**（一名气体技术员 10/14 当日伤重不治；另一名 49 岁员工 10/15 晨在 Soroka 医院去世），第三名 20 多岁员工仍在 ICU 危重；以色列消防救援局初步认定为一个装约 **8 吨三氟化氮（NF₃）** 储罐颈部的**技术故障**（卸货换车时发生），属罕见事件，是否磨损/可否避免仍在调查；警方称暂无刑事或疏忽嫌疑。**Intel 声明**：对两名员工离世深表哀悼，全力配合调查（[ynetnews](https://www.ynetnews.com/article/r1yz700rjfx)；[INN](https://www.israelnationalnews.com/news/434651)）。**对生产的影响未见公司披露**；EDGAR 无 8-K。另 GNews 约 13:44 MarketBeat 机构持仓稿（例行）；芯片抛售见宏观第 2 条。
+2. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **续，未提前发布**：公司日程不变，约 **16:00 ET** 发稿、**16:30 ET** 电话会；Investing.com 约 13:47 ET 前瞻稿；前瞻口径（Zacks）EPS 约 $0.66、营收约 $1.83B（[IBKR IR](https://www.interactivebrokers.com/en/general/about/mediaRelations/7-24-26.php)）。Yahoo 本窗 0 条；EDGAR 无。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **续，无新公告**：13:37 ET 6-K（高管激励+库存股交割）上一档已报。同业背景续：Fool 约 **13:57 ET** 称 Ericsson（ERIC）截至 13:12 ET 约 **+8.2%**（Q3 销售 595 亿瑞典克朗、EPS 1.77 克朗均好于预期；CEO 称 RAN 需求持平、零部件成本上升，2027 为「过渡期」）（[Fool](https://www.fool.com/investing/2026/10/15/why-ericsson-stock-soared-today/)；Yahoo 约 14:17 转载）。Yahoo/GNews 本窗 Nokia 关键词 **0** 条；EDGAR 无。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续，无公司新公告/无 EDGAR**：CNBC 约 14:19 ET 特斯拉今晚 Roadster 发布前瞻稿（自 2017 年概念后屡次跳票）、Yahoo 约 13:51 视频「Roadster 不会推动股价」（SPCX 标签；Barclays 称将展示 SpaceX 冷气推进器为上午档已报）；Fool 约 14:17「Rocket Lab 盘中一度跌 16%」（同业，Neutron 推迟续）。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV / NBIS / NVDA** · CNBC 直播约 13:57 ET 称 **CRWV 当日转涨约 3%**（扭转前日 −15.5% 后的跌势；与上一档午盘稿约 −2% 口径不同，以最新为准）；Blockspace 约 13:52：**Bernstein 维持 CRWV「跑输大盘」、目标价 $74**，指 2032 年 9.625% 票据收益率约 14.8%，二季度经营现金流 6.79 亿 vs 调整后资本开支 94 亿（[Blockspace](https://blockspace.media/insight/coreweave-bond-yields-underperform-target/)）；TheStreet 约 13:47「NBIS 跌破 $200」；Barron's 约 14:12「NVDA 难逃 AI 抛售」；Yahoo 约 14:08「CoreWeave 如何成为 AI 交易最新恐慌点」。
+6. **【选股】AMD / MU / SNDK** · Yahoo 约 14:19「Anthropic 让 AI 股担忧更糟」（Anthropic 营收上一档/早段已报，本条为评论）；AMD 约 14:10 AI 基础设施液冷扩展评论稿。
+7. **【选股】TSM** · GNews 约 13:58 Business Journals「TSMC 考察德州作为第二个美国晶圆厂选址」（二手标题，未见公司公告）。
+8. **【选股】TSLA** · 今晚 Roadster 发布（CNBC 约 14:19）；Yahoo 约 14:00 视频合辑。
+9. **【选股】GOOGL / AMZN** · Barron's 约 13:48「J.P. Morgan 称 Alphabet 可涨 22%」（分析师观点，非公司公告）。
+10. **【选股】AAPL / META** · Muse Spark Open 本地 Mac 合作上一档已报（CNBC RSS 13:52 再推）；TheStreet 约 14:33 Meta 青少年时限漏洞评论。
+11. **【选股】LLY / UNH / JNJ** · Yahoo 约 13:54 医疗板块午后走强；约 14:13 LLY IBD 一年免激素控制数据稿。
+12. **【选股】CAT / BE** · 24/7 Wall St. 约 13:47「AI 电力交易退潮：Bloom Energy 约 −4%、Caterpillar 约 −3%」。
+13. **【选股】WMT / COST** · IBD 约 13:45「收益率暴跌、AI 资金出逃下折扣零售股走强」。
+14. **【选股】JPM / ETR** · EDGAR 例行（见下）。
+15. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（13:42 ET 起，67/67）
+- **JPM**：424B2 ×11（13:50–14:32 ET 定价/初步定价补充）、FWP ×2（13:47 / 14:00 ET 事实清单），例行结构性票据；与上一档无重叠。
+- **ETR**：Form 3 ×1（14:12 ET，内部人初始持股声明），例行。
+- **无 8-K**；**无持仓公司新申报**（NOK 13:37 ET 6-K 为上一档已报，已过滤）。
+
+### 3. 盘中突发提示
+- 持仓侧：**INTC** Kiryat Gat 爆炸已致 **2 名员工死亡**、1 人危重，初判 NF₃ 储罐技术故障，Intel 发哀悼并配合调查，**产量影响未披露**（本报告首次纳入）；**IBKR** 未提前发布，16:00 ET 发稿/16:30 电话会不变；**NOK / SPCX** 无公司新公告、无 8-K。
+- 选股侧：SOXX/SMH 8 连跌（2006/2015 以来纪录级）、内存过剩担忧；CRWV 盘中转涨约 3%，Bernstein 维持跑输/$74；AI 电力链（BE/CAT）走弱。
+- 宏观：道指约 +1%、纳指跌幅收窄至约 −0.1%（13:57 ET）；收益率回落续；油价/IEA 为二手续报。
+- 降级说明：MacBook、Mac mini 均离线 → 持仓为 10/10 快照、Finnhub 不可用、关注列表暂不可用（种子 NOK）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
