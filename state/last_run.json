@@ -85,9 +85,9 @@
  ],
  "last_attempt_intraday_range": "2026-10-14T21:09:42Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-10-15T16:51:05Z",
+ "intraday_news": "2026-10-15T17:42:01Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-15T16:51:05Z",
+ "last_attempt_intraday_news": "2026-10-15T17:42:01Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
   "SEC_EDGAR",
@@ -103,17 +103,16 @@
   "MacBook_offline(engine positions unreachable; snapshot 2026-10-10T05:07+08:00)",
   "Mac_mini_offline",
   "Finnhub_unavailable(key only in MacBook keychain)",
-  "watchlist_unavailable(seed NOK)",
-  "GoogleNews_503_first_pass(SPCX/IBKR/IRAN; retry partial)"
+  "watchlist_unavailable(seed NOK)"
  ],
  "intraday_news_holdings_hit": [
-  "SPCX: cont. — no company news/filing; Yahoo 11:57 Tesla-merge speculation; Blumenthal Starshield (GNews 12:08); Rocket Lab Neutron delay vs SpaceX (12:35); Ukraine full-capacity restore cont. (Axios, unofficial)",
-  "INTC: no company news/filing; chip selloff cont.; prior-window TSMC CEO EMIB-T peer remark not restated; ignore conflicting +14% secondhand",
-  "NOK: no new release in window; ECE→AURELIUS was 10/13 (premarket already noted); ADR/ERIC split prior window",
-  "IBKR: no new facts; Q3 AMC ~16:00 ET / call 16:30 ET unchanged; ORTEX already-reported still erroneous"
+  "NOK: NEW 6-K 13:37 ET — managers share-based incentives (Hammarén 8505 / Heard 35110 / Mahajan 35192 / Owczarek 45275) + treasury transfer 2,142,361 shares for equity plans; remaining treasury ~81,161,716; routine, not business change; Q3 report due 10/22 noted",
+  "SPCX: cont. — no company news/filing; Yahoo 13:21 X Shop/Grok agents commentary; GNews 13:17 Starlink Mobile comment; prior merge/Blumenthal/Rocket Lab not restated",
+  "INTC: no company news/filing; Yahoo 13:36 chip-sector selloff comment naming Intel (not company release)",
+  "IBKR: no new facts; Q3 AMC ~16:00 ET / call 16:30 ET unchanged"
  ],
  "intraday_news_macro_count": 6,
- "intraday_news_company_count": 12,
+ "intraday_news_company_count": 11,
  "intraday_range_universe": "holdings+picks+watchlist",
  "intraday_range_counts": {
   "holdings": 4,
@@ -193,20 +192,20 @@
   "picks": 64,
   "watchlist": 1,
   "unique": 67,
-  "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook offline)",
-  "picks_source": "seed stock_picks.json",
-  "watchlist_source": "seed NOK (watchlist unavailable)"
+  "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook offline)"
  },
  "intraday_news_edgar": {
   "ok": 67,
   "errors": 0,
   "miss": 0,
-  "hits": 11,
-  "hits_raw": 11,
+  "hits": 12,
+  "hits_raw": 12,
   "excluded_prev": 0,
-  "non_routine": 0,
-  "non_routine_list": [],
-  "note": "JPM 424B2 x4 + 424B3 x4 + FWP x3 routine (12:15–12:32 ET); no 8-K; holdings 0; since=2026-10-15T11:54 ET"
+  "non_routine": 1,
+  "non_routine_list": [
+   "NOK 6-K 13:37 ET managers tx + own shares settlement"
+  ],
+  "note": "NOK 6-K x1 (managers transactions + 2,142,361 treasury share settlement) + JPM 424B2 x7 + FWP x1 + 13G/A x3; no 8-K; since=2026-10-15T12:51 ET"
  },
  "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -315,14 +314,14 @@
   "Mac_mini_offline",
   "watchlist_live_unavailable(seed NOK)"
  ],
- "intraday_news_note": "Both Macs offline→snapshot, Finnhub unavailable; IEA >20M bbl diesel ASAP (12:37 ET); Dow ~+0.9%/Nasdaq ~-0.3% at 12:08; Huang says CRWV needs no Nvidia backstop; holdings no new filings; EDGAR JPM routine x11",
+ "intraday_news_note": "Both Macs offline→snapshot, Finnhub unavailable; NOK routine 6-K (managers tx + own shares); CRWV CDS ~1088–1140 bps / 2031 YTM ~15.78%; Dow ~+0.9%/Nasdaq ~-0.3% (CNBC ~13:37); Apple–Meta Muse on Mac Studio; EDGAR NOK 6-K + JPM routine x11",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0
  },
- "intraday_news_window_et": "2026-10-15T11:54/2026-10-15T12:51",
+ "intraday_news_window_et": "2026-10-15T12:51/2026-10-15T13:42",
  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
  "premarket_news_macro_count": 6,
  "premarket_news_company_count": 14,
@@ -336,7 +335,7 @@
  "premarket_news_window_et": "2026-10-14T15:36/2026-10-15T09:52",
  "premarket_news_pushed": true,
  "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-15/intraday-news.md",
- "intraday_news_run": "2026-10-16T00:51+08:00 scheduled",
+ "intraday_news_run": "2026-10-16T01:42+08:00 scheduled",
  "intraday_news_trigger": "cron",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; Gateway disconnected (MacBook engine online, connected=false, positions=[], port 4001 closed)",
@@ -365,5 +364,5 @@
  "intraday_range_trigger": "2026-10-15 ~05:05 HKT routine 持仓区间日报与新闻",
  "intraday_news_material_new_holding_event": false,
  "intraday_news_major_macro": true,
- "intraday_news_report_commit": "4b97aa22f6a519658e02be7d1c90412894e2ca4c"
+ "intraday_news_report_commit": "827dc89a836b7690aed131c3dc90199b9b53cb90"
 }
