@@ -167,3 +167,57 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-15 13:42 ET（01:42 HKT 10/16）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第四档盘中）
+时间窗（美东）：**2026-10-15 12:51 – 约 13:42 ET**（港时 00:51 – 01:42 HKT 10/16；接上一档盘中 `intraday_news_window_et` 终点 12:51 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**、❌ **Mac mini 离线**（ListMachines 约 01:43 HKT connected=false）→ 引擎 `/assistant/v1/positions` 不可达，持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用今晚种子（`universe_seed.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：12:51 ET 起申报，**67/67 读取成功**，本窗 **12** 份新申报（**NOK 6-K×1** 于 13:37 ET；**JPM** 例行 424B2×7 / FWP×1 / SCHEDULE 13G/A×3；**无 8-K**；与上一档 11 份无重叠）
+- 公开 RSS ✅：CNBC Top 10；Economy 0；Markets 2；Tech 3；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）；Google News（持仓/宏观关键词）；WebFetch 核对 CNBC 盘中直播（约 13:37 ET 更新）、CNBC CRWV CDS 稿（12:52 ET）、CNBC 午盘异动（约 12:46/更新）、CNBC Apple–Meta Muse 稿（约 13:00 ET）、NOK 6-K 正文、Nokia 交易所公告页
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。**关注列表暂不可用**（机器离线；种子保留 NOK）。
+
+### 1. 宏观
+1. **指数（续/微调）**：CNBC 盘中直播约 **13:37 ET** 更新口径仍为道指约 **+454 点（+0.9%）**、标普约 **+0.2%**、纳指约 **−0.3%**（与上一档 12:08 口径同向，未报新的权威盘中点位切换）；Yahoo 约 **13:03 ET** 另称道指涨逾 400 点（约 **+0.8%**）、标普近平、纳指约 **−0.4%**（较早段曾跌逾 1% 后收窄）（[CNBC](https://www.cnbc.com/2026/10/14/stock-market-today-live-updates.html)；[Yahoo](https://finance.yahoo.com/markets/live/stock-market-today-dow-sp-500-rise-nasdaq-trims-losses-as-treasury-yields-sink-153611834.html)）。Reuters/GNews 约 13:09：标普/纳指缩减跌幅、医疗与必需消费偏强。资金续轮出科技、NKE/WMT/MRK 等非科技偏强主题上一档已写，本窗不复述涨幅。
+2. **CoreWeave 信用压力加深（本窗硬数字）**：CNBC 约 **12:52 ET**：CRWV **5 年 CDS** 一度逾 **1,140 bp**、最新约 **1,088 bp**（周环比约 +33%、同比约 +177%）；2031 年 9.75% 债到期收益率约 **15.78%**；S&P Global 称 ≥1,000 bp 一般视为困境水平；Evercore 称市场对无经营现金流支撑的 AI 债务说「no mas」；同日 NBIS 约 −5%、IREN 约 −8%；ORCL 5 年 CDS 约 288 bp（周环比逾 +12%）（[CNBC](https://www.cnbc.com/2026/10/15/coreweave-credit-default-swaps-hit-distress-levels-as-investors-sour-on-ai-debt.html)）。Huang「无需 Nvidia backstop」上一档已报；本窗 Yahoo 约 13:25 再推 Huang 称 CRWV 财务改善/资本成本下降的评论稿（续）。
+3. **午盘异动（CNBC 约 12:46 ET 稿，页面后续更新）**：SMH 当日约 −2%、拟第八连跌；NVDA 约 −2%、AMD/MRVL 跌逾 3%；软件 IGV 约 +1%（CRM 近 +4%、ADBE 逾 +3%、ORCL 约 +2%）；CRWV 约 −2%、NBIS 约 −5%、IREN 近 −8%、DELL 约 −8%；Rocket Lab 约 −11%（Neutron 推迟至 2027，续）；WMT 逾 +2%（德银上调至买入）；FMC 约 −32%（大幅下调指引）（[CNBC](https://www.cnbc.com/2026/10/15/stocks-making-the-biggest-moves-midday-crwv-crm-rklb-kmb.html)）。
+4. **国债/轮动**：Yahoo 约 13:03 称 10 年期收益率滑落至约 **5.10%**；Business Insider/GNews 约 13:19「债市急回」标题（不另报未经核对的点位）。PPI 批发价同比 +6.3% 等上一档/早段已报，本窗不复述。
+5. **能源/伊朗**：本窗未见霍尔木兹新的官方袭击事件；GNews 有油轮船龄溢价、海湾经济等评论稿，不报新权威油价。IEA 柴油释放上一档已详写，本窗一句「续」。
+6. **其他**：Fed press_all 本窗 **0**；CNBC 约 13:36 美司法部诉加州邮寄选票公民资格核查（非市场主线）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **本窗新申报**：EDGAR **6-K** 于 **13:37 ET** 接受（[索引](https://www.sec.gov/Archives/edgar/data/924613/000110465926116141/0001104659-26-116141-index.htm)）。正文为例行 **Managers’ transactions**（Hammarén 收激励股 8,505；Heard 35,110；Mahajan 35,192；Owczarek 45,275；场外、单价 N/A）及 **Changes in own shares**：当日无偿转让公司库存股 **2,142,361** 股用于股权激励计划交割，转让后库存股约 **81,161,716**（[6-K](https://www.sec.gov/Archives/edgar/data/924613/000110465926116141/tm2627676d1_6k.htm)；Nokia 交易所公告页同日 Managers’ transactions / own shares）。**非业务实质变更**；ECE→AURELIUS 仍为 10/13；Yahoo/GNews 本窗持仓关键词无新商业稿。Q3 中期报告预定 **10/22**（公司 09:02 阿姆斯特丹时区公告，早于本窗，仅备忘）。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续，无公司新公告/无 EDGAR**：Yahoo 约 13:21 Musk 谈「X Shop」/Amazon 限制 Grok agents（非 SPCX 公告）；GNews 约 13:17 Benzinga「$100T / Starlink Mobile」评论稿。合并炒作、Blumenthal/Starshield、Rocket Lab Neutron 推迟上一档已报，本窗不复述。
+3. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续，无公司公告**：Yahoo 约 13:36「FormFactor/Teradyne/AMAT/AMD/**Intel** 大跌」板块评论稿（**非 Intel 公告**）；芯片抛售/同业压力续。EDGAR 无。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **续，无新事实**：今日盘后约 **16:00 ET** 发稿、**16:30 ET** 电话会不变。Yahoo/GNews 本窗 **0** 条。EDGAR 无。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV / NBIS / NVDA / AMD / DELL** · CDS/债收益率硬数字见宏观第 2 条；午盘异动见第 3 条；CNBC 约 13:04「新云抛售背后」；Yahoo 约 13:00 Adobe–NVIDIA 代理创作合作稿；芯片 ETF/个股跌幅见午盘稿。
+6. **【选股】AAPL / META** · CNBC 约 **13:00/13:29 ET**：Apple 与 Meta 合作，使 Meta **Muse Spark Open**（约 8160 亿参数 MoE 开源权重）可在高端 **Mac Studio**（文称 M5 Ultra、多机 2–4 台）本地运行；Mac Studio 配置示例起价文称至少约 **$10,799**（256GB）（[CNBC](https://www.cnbc.com/2026/10/15/apple-meta-partner-ai.html)）。Yahoo 约 13:40 视频讨论是否重启换机周期。
+7. **【选股】TSM** · CNBC 约 12:56「产能激烈争夺」续（上一档已详写法说会）；GNews 约 12:52 亚利桑那二厂建设完成二手标题。
+8. **【选股】MSFT** · Yahoo 约 12:56「2.8 万亿参数模型」评论；约 13:07 Morgan Stanley AI 故事新角度；UBS Azure/M365 前瞻上一档窗沿已提。
+9. **【选股】WMT** · 德银上调至买入、股约 +2%（午盘稿）；Yahoo 约 13:20「今日为何上涨」评论。
+10. **【选股】JPM** · EDGAR 本窗例行 424B2×7 + FWP×1 + SCHEDULE 13G/A×3（见下）。
+11. **【关注】NOK** · 见持仓条（6-K）。
+
+#### SEC EDGAR（12:51 ET 起，67/67）
+- **NOK**：6-K ×1（13:37 ET）— Managers’ transactions + own shares 激励交割（见上）；**持仓命中**。
+- **JPM**：424B2 ×7（13:12–13:39 ET 定价/初步定价补充）、FWP ×1（13:22 ET 事实清单）、SCHEDULE 13G/A ×3（13:39 ET），例行；与上一档无重叠。
+- **无 8-K**；除 NOK 外无其他持仓公司新申报。
+
+### 3. 盘中突发提示
+- 持仓侧：**NOK** 本窗有 **6-K**（高管激励收股 + 库存股 214 万股交割，例行）；**SPCX / INTC / IBKR** 无公司新公告、无 8-K；IBKR 盘后财报日程不变。
+- 选股侧：CRWV CDS 进入文称困境水平（硬数字见上）；Apple–Meta Muse 本地 Mac 合作；芯片/新云午盘续弱、软件相对偏强。
+- 宏观：指数午后仍「道强纳弱」；国债收益率回落避险续；IEA 柴油释放上一档已报。
+- 降级说明：MacBook、Mac mini 均离线 → 持仓为 10/10 快照、Finnhub 不可用、关注列表暂不可用（种子 NOK）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
