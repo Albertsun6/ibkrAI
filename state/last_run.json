@@ -85,9 +85,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-14T21:09:42Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-15T18:38:20Z",
+  "intraday_news": "2026-10-15T19:35:27Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-15T18:38:20Z",
+  "last_attempt_intraday_news": "2026-10-15T19:35:27Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -106,13 +106,13 @@
     "watchlist_unavailable(seed NOK)"
   ],
   "intraday_news_holdings_hit": [
-    "INTC: Kiryat Gat blast now fatal — 2 employees dead, 1 critical (ynetnews/INN); prelim NF3 tank-neck technical failure; Intel condolence statement, cooperating; output impact undisclosed; first included this report (incident pre-window, GNews 14:33 repost); no 8-K",
-    "IBKR: not released early; Q3 ~16:00 ET / call 16:30 ET unchanged",
-    "NOK: no new company news (13:37 6-K prior window); peer Ericsson ~+8.2% (Fool 13:57)",
-    "SPCX: cont. — no company news/filing; Tesla Roadster reveal tonight preview; Rocket Lab intraday -16%"
+    "INTC: cont. — Kiryat Gat victims identified (Yakir Kosashvili 35, Ilya Chechulin 49; ynetnews), 3rd worker still critical/ventilated (ToI); output impact still undisclosed; CNBC 15:07 ET ~-4% amid global AI/chip rout; no 8-K",
+    "IBKR: not released early as of 15:35 ET; ~16:00 ET release / 16:30 call; MarketBeat consensus EPS ~$0.668 / rev ~$1.86B; contradictory ORTEX auto-article not adopted",
+    "NOK: no new company news; GNews 'NOK' hit was NOK-currency Aker BP target (unrelated)",
+    "SPCX: cont. — no company news/filing; IBD 14:57 repost of Barclays 10/14 Tesla-SpaceX merger scenario (analyst view, already reported 10:02 ET)"
   ],
   "intraday_news_macro_count": 6,
-  "intraday_news_company_count": 15,
+  "intraday_news_company_count": 13,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -198,12 +198,14 @@
     "ok": 67,
     "errors": 0,
     "miss": 0,
-    "hits": 14,
-    "hits_raw": 14,
+    "hits": 6,
+    "hits_raw": 6,
     "excluded_prev": 0,
-    "non_routine": 0,
-    "non_routine_list": [],
-    "note": "JPM 424B2 x11 + FWP x2 + ETR Form 3 x1; no 8-K; no holdings filings; since=2026-10-15T13:42 ET"
+    "non_routine": 1,
+    "non_routine_list": [
+      "CAT 8-K 5.02/8.01/9.01 15:31 ET (Resource Industries group president transition: Denise Johnson retiring, Derrick York from 2026-11-01)"
+    ],
+    "note": "CAT 8-K x1 + JPM 424B2 x4 + LLY Form 144 x1; no holdings filings; since=2026-10-15T14:38 ET"
   },
   "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -312,14 +314,14 @@
     "Mac_mini_offline",
     "watchlist_live_unavailable(seed NOK)"
   ],
-  "intraday_news_note": "Both Macs offline→snapshot, Finnhub unavailable; INTC fab blast 2 deaths (first included); IBKR AMC unchanged; Dow ~+1%/Nasdaq ~-0.1% (CNBC 13:57); SOXX/SMH 8-day losing streak; CRWV +3% intraday, Bernstein UP/$74; EDGAR JPM routine x13 + ETR Form 3",
+  "intraday_news_note": "Both Macs offline→snapshot, Finnhub unavailable; INTC victims identified, output impact undisclosed, ~-4%; IBKR not early (16:00 ET); Dow +1%/Nasdaq +0.1%/S&P +0.4% (CNBC 15:29); >$1T AI/chip wipeout this week; CRWV +5% on Huang; EDGAR CAT 8-K exec transition + JPM x4 + LLY 144",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-15T13:42/2026-10-15T14:38",
+  "intraday_news_window_et": "2026-10-15T14:38/2026-10-15T15:35",
   "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 14,
@@ -333,7 +335,7 @@
   "premarket_news_window_et": "2026-10-14T15:36/2026-10-15T09:52",
   "premarket_news_pushed": true,
   "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-15/intraday-news.md",
-  "intraday_news_run": "2026-10-16T02:38+08:00 scheduled",
+  "intraday_news_run": "2026-10-16T03:35+08:00 scheduled",
   "intraday_news_trigger": "cron",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; Gateway disconnected (MacBook engine online, connected=false, positions=[], port 4001 closed)",
@@ -362,5 +364,5 @@
   "intraday_range_trigger": "2026-10-15 ~05:05 HKT routine 持仓区间日报与新闻",
   "intraday_news_material_new_holding_event": true,
   "intraday_news_major_macro": true,
-  "intraday_news_report_commit": "fe6085698056f2762ab795d4f0aa7577705debb7"
+  "intraday_news_report_commit": "488996d5828bf0a0965b9dd30185c61fa8a0ceea"
 }
