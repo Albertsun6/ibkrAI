@@ -113,3 +113,57 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-15 12:51 ET（00:51 HKT 10/16）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第三档盘中）
+时间窗（美东）：**2026-10-15 11:54 – 约 12:51 ET**（港时 23:54 HKT 10/15 – 00:51 HKT 10/16；接上一档盘中 `intraday_news_window_et` 终点 11:54 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**、❌ **Mac mini 离线**（ListMachines 约 00:52 HKT connected=false）→ 引擎 `/assistant/v1/positions` 不可达，持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用今晚种子（`universe_seed.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：11:54 ET 起申报，**67/67 读取成功**，本窗 **11** 份新申报（均为 **JPM** 例行 424B2×4 / 424B3×4 / FWP×3；**无 8-K**；持仓四标的 **0** 命中；与上一档 2 份无重叠）
+- 公开 RSS ✅：CNBC Top 9；Economy 1；Markets 2；Tech 1；Fed press_all **0**（含约 12:52 ET 标题，正文以窗内更新为准）
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股 37 只）；Google News（NOK/INTC/TSM/FED/chips 等；SPCX/IBKR/伊朗三组首轮 503，重试部分成功）；WebFetch 核对 CNBC 盘中直播（12:08 ET 更新）、CNBC IEA 柴油稿（12:37 ET）、Motley Fool 午盘稿；WebSearch 核对 Huang/CoreWeave、IEA 声明、IBKR 盘后日程
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。**关注列表暂不可用**（机器离线；种子保留 NOK）。
+
+### 1. 宏观
+1. **指数（新进展）**：CNBC 盘中直播 **12:08 ET** 更新：道指约 **+454 点（+0.9%）**、标普 500 约 **+0.2%**、纳指约 **−0.3%**（较 11:54 ET 档 11:49 口径的道指 +1.1%/纳指 −0.2% 略有回吐）；资金续轮出科技，**NKE 涨逾 5%**、WMT 约 +2%、MRK 约 +2% 续（[CNBC](https://www.cnbc.com/2026/10/14/stock-market-today-live-updates.html)）。IBD 约 12:35 ET「道指加强、纳指跌幅收窄」；Fool 约 11:38 ET 午盘稿口径接近（道约 +0.98%、纳约 −0.36%）。10 年期美债收益率 CNBC 约 12:14 ET 称因避险滑落（Yahoo 另有约 5.05% 口径）。
+2. **IEA 加速释放柴油库存（本窗新硬事实）**：CNBC 约 **12:37 ET**（标题约 12:47）：国际能源署成员国同意**尽快释放逾 2,000 万桶柴油**（不到全球一日需求、约合美国五日消费）；未给具体日程；G7 此前曾称约 20 日内部署；柴油期货当日约跌逾 1% 至约 **4.86 美元**；AAA 称美国零售柴油均价约 **6.32 美元/加仑**（同比高约 70%）；IEA 称 3 月承诺的 4 亿桶中已释放约 3.3 亿、余约 1 亿将适时释放（[CNBC](https://www.cnbc.com/2026/10/15/iea-diesel-price-ukraine-iran-oil.html)；Reuters/GNews 约 12:09 同向）。分析师称此举**不解决**中东/俄炼厂受损与美国炼厂满负荷的产能问题。
+3. **AI 融资/新云信用（新进展）**：CNBC 约 12:01 ET「新云抛售背后」；约 12:19 ET Nvidia/AMD/Dell 全球科技抛售稿。Yahoo/Bloomberg 约 **12:20–12:27 ET**：Nvidia CEO **Jensen Huang** 称 **CoreWeave 不需要（Nvidia）背书/救助**（backstop），并称其财务在改善、资本成本在下降；同期 CRWV 股/债续承压。CNBC Markets 标题约 12:52 ET（窗沿）称 CoreWeave **CDS 触及困境水平**——窗内以 Yahoo 约 11:56「信用风险盘中高点」与 Huang 表态为主，不凭印象报具体利差。
+4. **PPI/加息预期**：CNBC Top 约 12:15 ET 再推「批发价同比 +6.3%」头条（数字上一档已报）；本窗无新的权威 PCE/FedWatch 百分比更新，不复述 11:54 档核心 PCE 预估与加息概率。
+5. **能源/伊朗**：本窗未见霍尔木兹新的官方袭击事件；宏观焦点转向 IEA 柴油释放（见上）。油价早段 Brent/WTI 口径上一档已引，本窗无新的权威盘中报价。
+6. **其他**：Warren/Garcia 盯爱泼斯坦关联银行续（CNBC 约 12:39 ET）；Fed press_all 本窗 **0**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续，无公司新公告**：盘中走弱与 Musk 涉乌/Starshield 言论、乌方称连接已恢复等上一档已报，本窗不复述跌幅。Yahoo 约 **11:57 ET**「SpaceX 与特斯拉合并」再炒作（分析师情景续）；约 12:25 ET 特斯拉飞行 Roadster 演示相关（非 SPCX 公司公告）。GNews 约 **12:08 ET** 参议员 Blumenthal 谈 Starshield 与对乌施压；约 **12:35 ET** Rocket Lab 将 Neutron 首飞推迟至 2027、竞对 SpaceX 市占受挫的评论稿。Axios 等称乌方官员表示 Starlink/Starshield **已恢复满负荷**（非 SpaceX 官方确认，续）。EDGAR **无** SPCX 申报。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续，无公司新闻**：台积电 CEO EMIB-T 同业表态与产能争夺稿上一档已报。本窗 Yahoo 约 12:30 ET 有 AMD 评论稿顺带提及芯片板块，**非 Intel 公告**；GNews/CNBC 芯片抛售续（NVDA/AMD 等）。未采信与盘中抛售叙事明显矛盾的「INTC 大涨」二手稿。EDGAR 无。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **本窗无新公告**：ECE→AURELIUS 出售为 **10/13** 公告（盘前档已记「后续无新硬公告」）；10:00 ET 股权激励上一档已报；ADR −1.3% vs ERIC +9.1% 上一档已报。Yahoo/GNews 本窗持仓关键词 **0** 条新命中。EDGAR 无。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **续，无新事实**：今日盘后约 **16:00 ET** 发稿、**16:30 ET** 电话会（公司 9/24 公告）；共识口径上一档已引。Yahoo 本窗 **0** 条；GNews IBKR 组仍 503。ORTEX「已公布」类稿与公司日程矛盾，**继续不采信**。EDGAR 无。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV / NBIS / NVDA / AMD / DELL** · Huang「无需 backstop」见宏观第 3 条；CNBC 约 12:01/12:19 新云与芯片抛售；Yahoo 约 12:07「BofA 看好 CoreWeave 营收预测」评论与抛售并存；DELL 约 12:27 ET「什么变了/什么没变」评论稿。
+6. **【选股】TSM** · 法说会实录/指引续（Yahoo 约 11:58）；CNBC 产能争夺稿上一档已详写；GNews 约 12:00「德州再增设施」等二手标题，未逐一核实。
+7. **【选股】MSFT** · Yahoo 约 12:51 ET（窗沿）UBS：Azure/M365 增长预期上调、财报前瞻。
+8. **【选股】WMT** · Yahoo 约 12:25–12:36 ET：扩大员工健康福利（免费处方/GLP-1、NICU 带薪假等）公司侧报道。
+9. **【选股】NFLX** · Yahoo 约 12:01 ET：Skydance 反弹语境下 Netflix 约 +3% 的评论稿。
+10. **【选股】AAPL** · Yahoo 约 12:47 ET「苹果市值触及约 5 万亿美元」类标题（与 NVDA 市值差距收窄的评论）；不报价凭印象核对。
+11. **【选股】JPM** · EDGAR 本窗例行票据/事实清单 ×11（见下）。
+12. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（11:54 ET 起，67/67）
+- **JPM**：424B2 ×4（12:15–12:23 ET 初步定价补充等）、424B3 ×4（12:30–12:32 ET）、FWP ×3（12:19–12:21 ET），结构化票据/事实清单，例行；与上一档 2 份不重复。
+- **无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX / INTC / NOK / IBKR** 本窗均**无公司新公告、无 8-K**；SPCX 为合并炒作/Blumenthal/Rocket Lab 评论续；IBKR 盘后财报日程不变。
+- 选股侧：Huang 称 CRWV 无需 Nvidia backstop，但新云/芯片抛售与信用担忧续；WMT 员工福利稿；MSFT UBS 前瞻（窗沿）。
+- 宏观：**IEA 尽快释放逾 2,000 万桶柴油**为本窗主要新硬事实；指数 12:08 ET 口径道约 +0.9%/纳约 −0.3%；国债收益率回落避险。
+- 降级说明：MacBook、Mac mini 均离线 → 持仓为 10/10 快照、Finnhub 不可用、关注列表暂不可用（种子 NOK）；GNews 部分查询 503。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
