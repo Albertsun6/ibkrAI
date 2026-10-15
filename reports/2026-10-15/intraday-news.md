@@ -56,3 +56,60 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-15 11:54 ET（23:54 HKT 10/15）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第二档盘中）
+时间窗（美东）：**2026-10-15 11:00 – 约 11:54 ET**（港时 23:00 – 23:54 HKT 10/15；接上一档盘中 `intraday_news_window_et` 终点 11:00 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**、❌ **Mac mini 离线**（ListMachines 约 23:56 HKT connected=false）→ 引擎 `/assistant/v1/positions` 不可达，持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用今晚种子（`universe_seed.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：11:00 ET 起申报，**67/67 读取成功**，本窗 **2** 份新申报（均为 **JPM 424B2**；**无 8-K**；持仓四标的 **0** 命中；与上一档 26 份无重叠）
+- 公开 RSS ✅：CNBC Top 6；Economy 1；Markets 1；Tech 2；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股 37 只）；Google News（SPCX/NOK/INTC/IBKR/TSM/宏观/芯片；INTC/IBKR/伊朗三组首轮 503，重试成功）；WebFetch 核对 CNBC 盘中直播（11:49 ET 更新）、CNBC PPI/PCE 稿、CNBC 台积电产能稿、Motley Fool SpaceX 稿、MT Newswires 欧洲 ADR 稿；WebSearch 核对台积电法说会 EMIB-T 问答、Musk/Starshield 报道、Barclays 合并时间表
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。**关注列表暂不可用**（机器离线；种子保留 NOK）。
+
+### 1. 宏观
+1. **指数（新进展）**：CNBC 盘中直播 **11:49 ET** 更新：道指约 **+553 点（+1.1%）**、标普 500 约 **+0.2%**、纳指约 **−0.2%**（较 11:00 ET 档的纳指 −0.5% 收窄，标普由持平转小涨）；资金从科技股轮动至非科技板块，**NKE 涨逾 5%**、**Crocs 约 +6%**（Barclays 上调至增持，目标价 139 美元），WMT 约 +4%、MRK 涨逾 3% 续（[CNBC](https://www.cnbc.com/2026/10/14/stock-market-today-live-updates.html)）。Barchart 约 11:27 ET 标题「指数反弹，资金轮出芯片股」。
+2. **PPI → 加息预期（新进展）**：CNBC 约 **11:37 ET**：7 家华尔街机构据 CPI+PPI 估算 9 月**核心 PCE 环比约 +0.32%**（8 月 0.25%；区间 Barclays 0.35% – Oxford 0.29%），核心 PCE 同比将升至约 **3.1%**；Fed 期货显示**月底会议加息概率约 29%**、**12 月前至少加息一次约 91%**；PPI 剔除食品/能源/贸易服务后仍 **+0.5%**，汽油价格 +20% 领涨；Nationwide 首席经济学家称「两周后再加息有真实风险」，Mizuho 称「仅看数据，美联储没有理由犹豫」（[CNBC](https://www.cnbc.com/2026/10/15/pce-ppi-september-fed-reserve-rate-hike.html)）。FOREX.com 约 11:22 ET 称美元指数与美债收益率回落。
+3. **Anthropic 营收引发 AI 担忧（新进展）**：CNBC 直播：DA Davidson 分析师 Gil Luria 称 Anthropic 三季度营收约 **168 亿美元**（二季度 116 亿、一季度 47 亿）「不是任何人想看到的」，增速放缓；但 FT 报道其三季度**现金流为正**；Luria 认为整体 AI 支出仍将陡升（CNBC 直播）。Yahoo 约 11:24 ET「Anthropic 营收报道为何加重 AI 股跌势」。（营收数上一档已报，本条只补分析师观点与现金流。）
+4. **芯片抛售续**：Stocktwits 约 11:28 ET 援引 Saxo 称 AI 融资收紧或波及供应链，AMD/NVDA 等续跌；Morningstar 约 11:32 ET「芯片股抛售由亚洲蔓延至欧美」；Yahoo 约 11:34 ET「NVDA 领跌芯片股」。具体跌幅本窗无新的权威数，不复述上一档。
+5. **能源/伊朗**：本窗未见伊朗/霍尔木兹新的官方事件；The Independent 约 11:16 ET 称美国汽油均价高于 4 美元的天数创年度纪录；OilPrice 约 11:30 ET 称若霍尔木兹 LNG 持续受阻、巴基斯坦冬季将缺气。油价无新的盘中报价（CNBC 直播仍为早段 Brent 约 104.31 / WTI 约 94.05 美元口径）。
+6. **其他**：参议员 Warren 与众议员 Garcia 推动立法，要求与爱泼斯坦有关的银行及部分高管公开记录（CNBC 约 11:30 ET；未逐一核实点名机构）。Fed press_all 本窗 **0**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **新进展：盘中走弱，媒体归因 Musk 涉乌言论**：Motley Fool（约 10:58 ET 发稿，Yahoo 11:18 ET 转载）称 SpaceX 截至 **10:50 ET 约跌 3.5%**（早盘低点后有所回升），归因于 Musk 在 X 上称 Starshield（军用版）限速「由美军、最终由总统决定」、并发文「**Time for Zelensky to go**」，或疏远 Starlink 客户群；稿内称截至 Q2 Starlink 在轨卫星逾 1 万颗、服务 167 国约 1,200 万用户，为 SpaceX 唯一盈利板块、上半年约占营收 60%（[Motley Fool](https://www.fool.com/investing/2026/10/15/why-spacex-stock-is-sinking-today/)；言论另见 [BBC](https://www.bbc.co.uk/news/articles/c8wy9veedgygo)、[AFP](https://www.afp.com/en/musk-calls-ukraines-zelensky-go-after-satellite-slowdown-row)）。**乌克兰连接状态**：Al Jazeera（10/15 发稿）援引乌国防部消息人士称 **Starshield 连接已恢复**；前防长 Fedorov 称时速 160 km/h 以内的 Starlink 连接正在恢复，并要求完全解除 Starshield 限速（[Al Jazeera](https://www.aljazeera.com/news/2026/10/15/what-is-starshield-and-who-limited-ukraines-access-to-it)）——**非 SpaceX/美方官方确认**。其他：Seeking Alpha 约 11:27 ET「SpaceX 的乌克兰动作将加剧 Starlink 竞争」；Guardian 约 11:42 ET Starshield 解读稿；TradingKey 约 10:57 ET 转述 Barclays 合并时间表细节（**10 月下旬至 11 月初**宣布亦有可能，但会增加在股东大会上获批的难度）——续上一档，属分析师情景。EDGAR **无** SPCX 申报。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **新进展（同业表态）**：台积电董事长魏哲家在 10/15 法说会被问及「若客户先选 Intel **EMIB-T** 封装但供应不足，台积电是否支援」时表示，首要任务是确保客户产品顺利上市，「这个暗示已经很足够了」；称台积电已量产 5 倍光罩尺寸先进封装、良率优异，CoWoS 仍是客户首选（Stocktwits 约 **11:19 ET**；[Investing.com 法说会实录](https://www.investing.com/news/transcripts/earnings-call-transcript-tsmc-beats-q3-2026-estimates-as-stock-slips-93CH-4950695)、[镜报](https://www.mirrordaily.news/story/91784)）。镜报另提「近期传出 Google 下一代 TPU 将改用 Intel EMIB-T」——**传闻，台积电/Google/Intel 均未证实**。CNBC 约 11:04 ET（11:51 更新）台积电产能稿引 TechInsights 称大型芯片商「都在 Intel 测试」，Intel 或成第二供应源（[CNBC](https://www.cnbc.com/2026/10/15/nvidia-apple-broadcom-in-fierce-battle-to-make-chips-at-tsmc.html)）。盘中跌幅本窗无新的权威数（上一档约 −6.5%，不复述）。**Intel 无新公告**，EDGAR 无。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **ADR 走弱、同业分化**：MT Newswires 约 **11:19 ET**：S&P 欧洲精选 ADR 指数 +1.3%，**Nokia ADR 约 −1.3%**、为欧洲大陆 ADR 跌幅之首，同业 **Ericsson ADR 约 +9.1%**（Q3 好于预期，上一档已报业绩细节）（[Yahoo/MT Newswires](https://finance.yahoo.com/markets/stocks/articles/european-equities-traded-us-american-151951049.html)）。本窗**无 Nokia 新公告**（10:00 ET 的例行股权激励公告上一档已报）。EDGAR 无。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **续，无新事实**：今日盘后约 **16:00 ET** 发稿、**16:30 ET** 电话会（公司 9/24 公告，即港时 10/16 04:00 / 04:30）；MarketBeat 共识 **EPS 0.668 / 营收约 18.6 亿美元**（与上一档 Investing.com 口径一致）。注：搜索结果中 ORTEX 一篇称「昨日已公布 Q3」的稿件与公司公布日程矛盾，判为错误稿，**不采信**。EDGAR 无。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】TSM** · CNBC 约 11:04/11:51 ET：台积电连续第六个季度创纪录利润，指引 **Q4 营收同比约 +58%**；北美 CEO Sajiv Dalal 称每天至少接 10 通产能电话，NVDA/AAPL/AVGO/AMD 争抢产能；Mizuho 称若算力需求维持现速，未来 12–18 个月产能约束或威胁部分 AI 基建计划（[CNBC](https://www.cnbc.com/2026/10/15/nvidia-apple-broadcom-in-fierce-battle-to-make-chips-at-tsmc.html)）。EMIB-T 表态见 INTC 条。
+6. **【选股】NVDA / AMD / MU / SNDK** · 见宏观第 4 条；德国据报将与 NVIDIA 合作 AI 发展计划（Yahoo 约 11:28 ET）；Fool 约 11:15 ET「Micron 为何仍在跌」。
+7. **【选股】CRWV / NBIS** · CNBC 直播 11:49 版：CRWV 约 **−7%**（续跌）；247wallst 约 11:19 ET「Cramer：内部人抛售」评论稿。前档已报的债券/CEO 备忘录不复述。
+8. **【选股】MSFT** · Stocktwits 约 11:13 ET：财报前获多家上调目标价，TD Cowen 称 Azure 超预期潜力「高于往常」；247wallst 称据报仍在寻求 20% 成本削减。
+9. **【选股】META / NFLX** · Oppenheimer：META 投资者关注 AI 助手 Muse 的回报（约 11:44 ET）；NFLX 因定价与内容片单情绪改善（约 11:43 ET）。
+10. **【选股】NEE** · Yahoo 约 11:36 ET：拟议 **670 亿美元**收购面临不确定性（评论稿）。
+11. **【选股】GOOGL / AAPL** · 小鹏扩大与 Google 合作、座舱接入 Google Play（约 11:33 ET）；Yahoo 约 11:04 ET「AI 股暴跌之际苹果走强」。Google TPU 改用 EMIB-T 为传闻（见 INTC 条）。
+12. **【选股】WMT / MRK** · CNBC 直播：WMT 约 +4%、MRK 涨逾 3%（续）。
+13. **【选股】CAT** · 公司公告投资北卡制造业人才培训（约 11:00 ET，例行）。
+14. **【选股】JPM** · EDGAR 本窗例行 424B2 ×2（见下）。
+15. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（11:00 ET 起，67/67）
+- **JPM**：424B2 ×2（11:31 ET 定价补充；11:43 ET 初步定价补充），结构化票据，例行；与上一档 26 份不重复。
+- **无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 盘中约跌 3–3.5%，媒体归因 Musk「Time for Zelensky to go」与 Starshield 由美方控制的言论；乌方消息称 Starshield 已恢复（非官方确认）。**INTC** 无公司新闻，台积电 CEO 暗示可在 Intel EMIB-T 供应不足时支援客户（同业表态）。**NOK** ADR 约 −1.3%，Ericsson ADR 约 +9.1%，无 Nokia 新公告。**IBKR** 今日盘后财报不变。均无 8-K。
+- 选股侧：芯片/新云续弱（CRWV 约 −7%）；非科技板块轮动走强（NKE、WMT、MRK）；TSM 产能争夺稿。
+- 宏观：道指约 +1.1%、纳指约 −0.2%（跌幅收窄）；核心 PCE 预估 +0.32%，Fed 期货 12 月前加息概率约 91%（月底约 29%）；DA Davidson 称 Anthropic 营收令人失望但 FT 称现金流为正。
+- 降级说明：MacBook、Mac mini 均离线 → 持仓为 10/10 快照、Finnhub 不可用、关注列表暂不可用（种子 NOK）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
