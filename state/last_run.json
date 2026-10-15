@@ -85,12 +85,11 @@
  ],
  "last_attempt_intraday_range": "2026-10-14T21:09:42Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-10-14T19:36:00Z",
+ "intraday_news": "2026-10-15T15:00:00Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-14T19:36:00Z",
+ "last_attempt_intraday_news": "2026-10-15T15:00:00Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
-  "Finnhub",
   "SEC_EDGAR",
   "CNBC_RSS",
   "Fed_press_RSS",
@@ -101,18 +100,19 @@
   "universe_seed"
  ],
  "intraday_news_failed": [
-  "Gateway_disconnected(positions=[]; snapshot 2026-10-10T05:07+08:00)",
+  "MacBook_offline(engine positions unreachable; snapshot 2026-10-10T05:07+08:00)",
   "Mac_mini_offline",
-  "watchlist_live_unavailable(seed NOK)"
+  "Finnhub_unavailable(key only in MacBook keychain)",
+  "watchlist_unavailable(seed NOK)"
  ],
  "intraday_news_holdings_hit": [
-  "INTC: Kiryat Gat fab blast follow-up + 350W inference GPU customer-testing commentary; no company filing",
-  "SPCX: Barron's/Yahoo CRWV-death-spiral framing; TradingKey ~-3.28%; Musk yikes on CRWV yields; no filing",
-  "IBKR: none material; Q3 earnings 10/15 AMC ~16:00 ET, call ~16:30 ET (consensus EPS ~0.67)",
-  "NOK: none"
+  "INTC: intraday ~-6.5%/-6.66%; new driver Terafab reportedly in talks with TSMC (media), Kiryat Gat risk; no filing",
+  "SPCX: Barclays sees Tesla-SpaceX merger possibly announced before Dec (SpaceX acquirer, all-stock; analyst scenario); Starlink on ~half United flights; Ukraine throttling dispute continues; no filing",
+  "NOK: routine managers' transactions (share-based incentive receipts, e.g. Heard 35,110) + own shares change; no filing",
+  "IBKR: Q3 tonight AMC ~16:00 ET / call 16:30; consensus EPS 0.67, rev ~$1.87B (Investing.com)"
  ],
- "intraday_news_macro_count": 6,
- "intraday_news_company_count": 15,
+ "intraday_news_macro_count": 5,
+ "intraday_news_company_count": 14,
  "intraday_range_universe": "holdings+picks+watchlist",
  "intraday_range_counts": {
   "holdings": 4,
@@ -136,14 +136,14 @@
   "intraday-news_2026-10-14_carry"
  ],
  "intraday_news_finnhub": {
-  "status": "ok",
-  "calls": 69,
-  "http_200": 69,
+  "status": "unavailable",
+  "calls": 0,
+  "http_200": 0,
   "http_429": 0,
   "errors": 0,
   "syms_with_hits": 0,
   "window_hits": 0,
-  "general_hits": 2
+  "reason": "MacBook offline; key only in MacBook keychain"
  },
  "intraday_news_holdings_universe": "snapshot + seed picks + seed watch NOK",
  "premarket_news": "2026-10-15T13:52:00Z",
@@ -192,19 +192,19 @@
   "picks": 64,
   "watchlist": 1,
   "unique": 67,
-  "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook online; Gateway disconnected; positions=[])",
+  "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook offline)",
   "picks_source": "seed stock_picks.json",
-  "watchlist_source": "seed NOK (panel symbols=[])"
+  "watchlist_source": "seed NOK (watchlist unavailable)"
  },
  "intraday_news_edgar": {
   "ok": 67,
   "errors": 0,
-  "hits": 11,
-  "non_routine": 1,
-  "non_routine_list": [
-   "OKLO Form 144 15:26 ET (officer Alexandra Renner, 688 Class A ~$21.2k, RSU vesting 10/13)"
-  ],
-  "note": "JPM 424B2 x7 + 424B3 x3 routine; OKLO Form 144 x1; no 8-K; holdings 0; since=14:41 excludes prior-slot JPM/WMT"
+  "hits": 26,
+  "hits_raw": 28,
+  "excluded_prev": 2,
+  "non_routine": 0,
+  "non_routine_list": [],
+  "note": "JPM 424B2 x26 routine; no 8-K; holdings 0; since=2026-10-15T09:52 ET; 2 premarket-slot JPM filings excluded"
  },
  "intraday_range_last_report": "reports/2026-10-13/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -231,7 +231,7 @@
   "NOK(Finnhub 0 hits; ADR pressure / next-week earnings chatter; ECE→AURELIUS no new hard filing)",
   "SPCX(Starshield ~100mph cap then Ukraine MoD source says restored 10/15; Musk: US controls Starshield; FAA Starship PEIS; merger chatter)"
  ],
- "intraday_news_path": "reports/2026-10-14/intraday-news.md",
+ "intraday_news_path": "reports/2026-10-15/intraday-news.md",
  "intraday_range_total_risk_usd": 7604.63,
  "premarket_news_note": "degraded: Gateway disconnected→snapshot holdings; Mac mini offline; window from intraday_news 15:36 ET 10/14; IBKR AMC tonight; TSM record Q3 but stock soft; chip rout; CPI/PPI hot; Starshield restored claim",
  "intraday_news_holdings": {
@@ -313,14 +313,14 @@
   "Mac_mini_offline",
   "watchlist_live_unavailable(seed NOK)"
  ],
- "intraday_news_note": "MacBook online Gateway disconnected→snapshot; Finnhub 69/69 general2 company0; CRWV yields~14.8-15% stock~-16% bubble puts; Hormuz GFS Pride sunk confirmed; OCC debanking 9 banks; Berkshire on pace 10-day win streak; SPCX Barrons/CRWV framing ~-3.28%; IBKR still 10/15 AMC; EDGAR JPM x10 + OKLO 144",
+ "intraday_news_note": "Both Macs offline→snapshot, Finnhub unavailable; INTC ~-6.5% Terafab-TSMC report; SPCX Barclays Tesla merger scenario; NOK routine incentive notices; IBKR AMC tonight; PPI 6.3%/1.3% m/m; global AI chips -$1T this week; MOAB Iran report; Dow +0.9% Nasdaq -0.5%; EDGAR JPM 424B2 x26",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0
  },
- "intraday_news_window_et": "2026-10-14T14:41/2026-10-14T15:36",
+ "intraday_news_window_et": "2026-10-15T09:52/2026-10-15T11:00",
  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok",
  "premarket_news_macro_count": 6,
  "premarket_news_company_count": 14,
@@ -333,8 +333,8 @@
  },
  "premarket_news_window_et": "2026-10-14T15:36/2026-10-15T09:52",
  "premarket_news_pushed": true,
- "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-14/intraday-news.md",
- "intraday_news_run": "2026-10-15T03:36+08:00 scheduled",
+ "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-15/intraday-news.md",
+ "intraday_news_run": "2026-10-15T23:00+08:00 scheduled",
  "intraday_news_trigger": "cron",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; Gateway disconnected (MacBook engine online, connected=false, positions=[], port 4001 closed)",
@@ -360,5 +360,7 @@
   "Fed press RSS 404"
  ],
  "intraday_range_run_hkt": "2026-10-15 05:09 HKT",
- "intraday_range_trigger": "2026-10-15 ~05:05 HKT routine 持仓区间日报与新闻"
+ "intraday_range_trigger": "2026-10-15 ~05:05 HKT routine 持仓区间日报与新闻",
+ "intraday_news_material_new_holding_event": true,
+ "intraday_news_major_macro": true
 }
