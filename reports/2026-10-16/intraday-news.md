@@ -274,3 +274,56 @@
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS（0）、Yahoo 个股 RSS、Google News RSS、WebFetch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
 
+## 盘中 · 2026-10-16 15:43 ET（03:43 HKT 10/17）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第六档盘中；例程约 0–3 点 :34–:43 HKT 窗）
+时间窗（美东）：**2026-10-16 14:43 – 约 15:43 ET**（港时 02:43 – 03:43 HKT 10/17；接今日第五档盘中终点 ≈ 14:43 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）
+- ✅ **Mac mini 在线**（`072d4fa3-…`）：合天引擎 **8787** `healthz` 可达（`mode=live`，**`connected=false` / `account_ready=false`**）；HMAC（钥匙串 `ibkr-engine.assistant-hmac`，头 `X-Engine-Timestamp/Nonce/Signature`）**GET `/assistant/v1/positions` → `positions=[]`** → 持仓**仍沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）。选股：既有种子 **64**（mini `config/stock_picks.json` 现 35，并集仍按种子 64）；关注面板 **symbols=[]**
+- ❌ **Finnhub**：Mac mini 钥匙串 **无** `ibkr-engine.finnhub-api-key`；MacBook 离线不可取钥 → 本档未调 company-news；正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch 为主
+- SEC EDGAR ✅：自 **14:43 ET** 起，**67/67**，本窗命中 **1**（**JPM 424B2 ×1** 约 15:42 ET；**无 8-K**；持仓四标的 **0**）
+- 公开 RSS ✅（本窗 14:43+）：CNBC Top 12；Markets 2；Tech 3；Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS、Google News（SPCX/INTC/Fed/Iran-oil）、WebFetch CNBC 直播页（页标更新约 **15:45 ET / 3:45 PM EDT**）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注种子 NOK）。**关注列表暂不可用**（面板空；种子保留 NOK）。
+
+### 1. 宏观
+1. **尾盘前再加深：纳指约 −2.4%、SMH 周线约 −10%（新口径）**：CNBC 直播页约 **15:45 ET** 更新：标普约 **−1.2%**、纳指约 **−2.4%**、道指约 **−266 点 / −0.5%**；周线：标普逾 **−2%**、纳指近 **−5%**（自 2025 年 4 月来最差周节奏）、道指周线仍约 **+1% 以内**。相对第五档约 14:38 ET（标普 −1.2% / 纳 −2.2% / 道 −0.5%），纳指跌幅口径再加深。SMH 约 **−3%**、周线约 **−10%**（第五档曾约 −1% / −8%）。CRWV 约 **−13%**、周线逾 **−26%**（第五档约 −10% / −23%+）（[CNBC 直播](https://www.cnbc.com/2026/10/15/stock-market-today-live-updates.html)）。
+2. **VIX 升至约 21.32（新）**：CNBC 约 **15:10 ET** 段：Cboe VIX 约 **21.32**（相对当日约 **+4.8** 点），为约 6 月 10 日收盘水平以来最高收盘节奏；通常 >20 视为恐惧升温。RSS「fear gauge is ripping」约 15:28 ET 同题。
+3. **油价结算口径更新（新）**：直播页写 WTI 结算约 **$101.41（+3.51%）**、Brent 约 **$109.86（+3.72%）**（相对第五档盘中约 $100.78 / $109.37）。CNBC Top 约 **15:45 ET**「Brent oil touches $110…」；GNews 亦见「Oil surges to $110…」（约 14:46 ET 起）。地缘：伊朗霍尔木兹 / 乌克兰打击俄炼厂叙事续。
+4. **Warsh / FedWatch 约 82%（口径微调）**：直播页仍写 Warsh 曼谷 IMF「不预判」；CME FedWatch 约 **82%** 10/27–28 按兵不动（第五档约 85%）。GNews：Warsh「经济韧性、下步利率仍暧昧」（约 14:54 ET）。Fed press_all 本窗 **0**。
+5. **下周财报季担忧（新题头）**：CNBC Markets/Top 约 **15:39 ET**「Major earnings reports are due next week, but strong results may not be enough…」。政治旁支：Katie Zacharia 卸任白宫新闻秘书（约 14:55 ET），与持仓无直接求交。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **本窗软稿**：Yahoo 约 **15:15 ET**「Ethereum Staking Launch 对客户意味」评论类；无新 EDGAR；财报后跌幅分析见第五档，本窗不复述。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· GNews/StockStory 约 **15:09 ET**「Intel、Lam、Amkor… 下跌」芯片链二级评论；无公司新公告、无 EDGAR。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· 本窗 Yahoo/GNews **0**；无新 6-K。EDGAR **0**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）·
+   - **白宫否认 Starlink 限制（续）**：CNBC Tech/Top 约 **15:28 ET** 再推「Trump says White House didn't order Starlink restrictions in Ukraine」（第五档约 14:27 已报硬口径，本窗为媒体再推）。
+   - **新旁支**：CNBC 约 **15:30 ET**「SpaceX AI policy leader grilled by NYC Council on Grok safety, sexualized images」——公司政策/舆情侧，非 SEC 申报。
+   - TradingKey/GNews 约 **15:15 ET** 称 SPCX 10/16 约 **−3.36%** 驱动分析（只引来源）。EDGAR **无** SPCX 申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV / NVDA / AMD / TSM / ASML 等** · 见宏观第 1 条；Yahoo：CRWV/Nebius「neoclouds 下挫 + fear index」（约 15:37 ET）；「非 NVDA/TSM、设备商才是瓶颈」类（约 15:15 ET）；NVDA 市值蒸发叙事多条（约 14:51–15:15 ET）。
+6. **【选股】AAPL / Mag7** · Yahoo 约 **15:34 ET**「Apple 成 2026 Mag7 年内表现最佳」；CNBC Tech 约 14:55 ET iPhone Duo $1,999 题头。
+7. **【选股】JPM** · EDGAR 本窗 **424B2 ×1**（约 15:42 ET，定价补充），例行；无 8-K。
+8. **【选股】XOM / 能源** · Yahoo 炼油利润叙事约 15:05 ET；能源板块跟涨见宏观油价。
+9. **【关注】NOK** · 见持仓条（本窗静默）。
+
+#### SEC EDGAR（14:43 ET 起，67/67）
+- **JPM**：424B2 ×1（约 15:42 ET），结构化票据定价补充，例行。
+- **无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：<span style="color:red">SPCX</span> 以白宫否认续推 + NYC Council/Grok 安全听证旁支为主；<span style="color:red">IBKR</span> 仅 staking 软稿；<span style="color:red">INTC</span> 芯片链二级；<span style="color:red">NOK</span> 静默。均无 8-K。
+- 选股侧：AI/芯片尾盘前再压（SMH 周约 −10%、CRWV 约 −13%）；油价结算抬升；AAPL 相对抗跌叙事。
+- 宏观：纳指近 −2.4% / 周近 −5%；**VIX≈21.32**；WTI/Brent 结算约 **$101.41 / $109.86**；FedWatch 约 82%。
+- 降级说明：MacBook 离线；Mac mini 引擎 HMAC 通但 Gateway 未连→持仓快照；Finnhub 不可用；**关注列表暂不可用**（种子 NOK）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS（0）、Yahoo 个股 RSS、Google News RSS、WebFetch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
