@@ -162,3 +162,59 @@
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS（0）、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
 
+## 盘中 · 2026-10-16 13:43 ET（01:43 HKT 10/17）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第四档盘中；例程约 0–3 点 :34–:43 HKT 窗）
+时间窗（美东）：**2026-10-16 12:41 – 约 13:43 ET**（港时 00:41 – 01:43 HKT 10/17；接今日第三档盘中终点 ≈ 12:41 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）
+- ✅ **Mac mini 在线**（`072d4fa3-…`）：合天引擎 **8787** `healthz` 可达（`mode=live`，**`connected=false` / `account_ready=false`**）；HMAC（钥匙串 `ibkr-engine.assistant-hmac`）**GET `/assistant/v1/positions` → `positions=[]`** → 持仓**仍沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）。选股：既有种子 **64**；关注面板 **symbols=[]**
+- ❌ **Finnhub**：Mac mini 无 Finnhub key（历史 key 在 MacBook 钥匙串）→ 本档未调 company-news；正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：自 **12:41 ET** 起，**67/67**，本窗命中 **3**（**JPM 424B2 ×3** 约 12:51 / 13:33 / 13:35 ET；**无 8-K**；持仓四标的 **0**）
+- 公开 RSS ✅（窗滤 12:41 ET 起）：CNBC Top 7；Markets 2；Tech 0；Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS、Google News（SPCX/Fed/油价等）、WebFetch CNBC 直播页（页标更新约 **13:35 ET**）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注种子 NOK）。**关注列表暂不可用**（面板空；种子保留 NOK）。
+
+### 1. 宏观
+1. **午后加深：标普/纳指跌幅扩大（新口径）**：CNBC 直播页约 **13:35 ET** 更新：标普约 **−1%**、纳指约 **−1.9%**、道指约 **−241 点 / −0.5%**；周线：标普约 **−2%**、纳指逾 **−4%**、道指周线仍约 **+1% 以内**。相对第三档约 12:17 ET（标普 −0.4% / 纳 −1.1% / 道相对抗跌），午后三大指数跌幅口径加深，道指由相对抗跌转为小幅下跌（[CNBC 直播](https://www.cnbc.com/2026/10/15/stock-market-today-live-updates.html)）。
+2. **芯片 / AI 续压**：SMH 约 **−1%**、周线约 **−8%**（自 7 月来最差周节奏，与上档同口径）；MU/AMD/SNDK 领跌叙述续。CRWV 约 **−10%**、周线约 **−23%+**；CNBC 约 **13:36 ET**「买被打压 CRWV 的鼓点变响」续推（上档已有同题，本窗为午后再推）。
+3. **油价午后上冲（新硬印）**：直播页称 WTI 约 **+2.9% 至 $100.78**、Brent 约 **+3.3% 至 $109.37**（能源股如 CVX 支撑道指叙述）；GNews/CNBC 题头亦见「原油上破 $100 / 霍尔木兹与俄乌炼厂」类 midday 稿。另有独立油评早些时仍写 WTI 约 **$99** 一带——以直播页 **13:35 ET** 口径为本窗主引用。
+4. **美银短期 risk-off（新稿）**：CNBC 称 BofA Michael Hartnett 列未来约一个月「risk-off」四点：更高收益率与「10/28 需加息」叙述、中东/乌克兰推高油价、民主党「浪潮式」中期选举风险、AI 相关价格动作。Warsh/FedWatch 约 **85%** 10 月按兵不动口径仍在直播页（续，非新决议）。Fed press_all 本窗 **0**。
+5. **其他**：CNBC 约 **13:02 ET** 预测市场 Tesla–SpaceX 合并赔率「高于 50%、指向 2027 年初」（Kalshi/Evercore 主链见更早档，本窗为 midday 再推）；美方曼谷谈及 Mastercard/花旗对华准入上档已报，RSS 再推不展开。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· 本窗 **Yahoo/GNews 0 条新稿**；BMO $105→$100 与财报后首日叙事见更早档。无新 EDGAR。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· Yahoo 约 **13:01 ET**「Chip Stocks Continue Downward Streak…」二级评论（非公司公告）；芯片链弱势见宏观第 2 条。EDGAR **0**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· 本窗 **0** 新稿；EDGAR **0**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **本窗新进展**：
+   - **乌克兰 / Starshield 叙事续乱**：Yahoo/Barron's 约 **12:43 ET**「The SpaceX-Ukraine Situation Gets More Confusing」；白宫下令限速主链与 Zelenskyy「尚未完全恢复」等已在更早/上档，本窗为 midday 再梳理，不复述数字。
+   - **财报/合并 buzz**：IBD 约 **13:32 ET**「SpaceX Earnings Due Amid AI Revenue Surge, Tesla Merger Buzz」；CNBC/Briefs 约 **13:02–13:28 ET** 预测市场合并赔率「高于 50%」（上档 Kalshi≈56%/Evercore $275 主链见更早，本窗只记 midday 再推）。
+   - **侧翼**：Rocket Lab 目标下调/Planet Labs 下滑连带「SpaceX 小跌」叙述（约 12:51 ET）；SpaceX 直连手机 vs Verizon 牛案讨论（约 13:14 ET）；TSLA「飞行 Roadster 后回落、Musk 称 SpaceX 协作」约 12:41 ET 边界稿。
+   - EDGAR **无** SPCX 申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】TSLA** · 与 SPCX Roadster/合并同主题；见持仓 SPCX 条。
+6. **【选股】CRWV / NVDA / AMD / MU / SNDK / ASML** · 见宏观第 2 条；Yahoo：MU Netlist **$6 亿**和解类（约 13:24 ET）；SNDK 营收/存储定价评论；ASML「三要点」评论约 13:36 ET。
+7. **【选股】JPM** · EDGAR 本窗 **424B2 ×3**（约 12:51 / 13:33 / 13:35 ET，例行定价补充）；Yahoo 长期投资者评论约 12:51 ET。
+8. **【选股】NFLX** · CNBC 约 **13:02 ET**「新内容负责人到任」人事稿（非持仓）。
+9. **【选股】AAPL / META / MSFT / GOOGL / AMZN / XOM / CVX 等** · Yahoo 有条目（白宫球室捐赠叙事、Mag7 财报前瞻、亚马逊距高点约 11% 等），无本窗优先硬公告；能源见宏观油价条。
+10. **【关注】NOK** · 见持仓条（本窗无新事实）。
+
+#### SEC EDGAR（12:41 ET 起，67/67）
+- **JPM**：424B2 ×3（约 12:51 / 13:33 / 13:35 ET；PRELIMINARY/PRICING SUPPLEMENT），例行。上档 11:54 ET 那份不在本窗。
+- **无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：本窗**无** IBKR/NOK 新硬稿；**INTC** 仅芯片链二级评论；**SPCX** 主新事实为乌克兰叙事 midday 再梳理 + 财报/合并赔率再推；均无持仓 8-K。
+- 选股侧：CRWV 鼓点稿再推；MU $6 亿和解类；NFLX 内容负责人人事。
+- 宏观：13:35 ET 口径标普 −1%/纳 −1.9%/道 −0.5%（较 12:17 加深）；WTI≈$100.78 / Brent≈$109.37；BofA 短期 risk-off；Warsh→10 月按兵不动约 85% 续。
+- 降级说明：MacBook 离线；Mac mini 引擎 HMAC 通但 Gateway 未连→持仓快照；Finnhub 不可用；**关注列表暂不可用**（种子 NOK）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS（0）、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
