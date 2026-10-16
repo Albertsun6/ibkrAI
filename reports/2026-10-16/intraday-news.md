@@ -54,3 +54,55 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-16 11:34 ET（23:34 HKT 10/16）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第二档盘中）
+时间窗（美东）：**2026-10-16 10:41 – 约 11:34 ET**（港时 22:41 – 23:34 HKT 10/16；接今日首档盘中终点 ≈ 10:41 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false）；✅ **Mac mini 在线**（`072d4fa3-…`）但本机 **8780/8790/4001/5000 不通**（盒子侧 Tailscale 亦超时）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用种子（`universe.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：10:41 ET 起申报，**67/67 读取成功**，本窗 **5** 份（**JPM 424B2 ×4** + **XOM DEFA14A ×1**；**无 8-K**；持仓四标的 **0** 命中；相对首档新增，未重复 SIG 144）
+- 公开 RSS ✅（本窗过滤）：CNBC Top 7；Markets 1；Tech 2；Economy 0；Fed press_all **1**（例行终止执法行动）
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）、Google News（IBKR/INTC/NOK/SPCX/Fed/MKT）、WebFetch 核对 CNBC 周五盘中直播页（约 11:31 ET 更新）、Kalshi 合并赔率稿、Investing.com BMO/IBKR 目标价稿
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。**关注列表暂不可用**（面板空；种子保留 NOK）。
+
+### 1. 宏观
+1. **盘中段更新：道指仍涨、纳指跌幅加深（新）**：CNBC 直播约 **11:31 ET** 更新：道指约 **+129 点（+0.3%）**、纳指约 **−1.1%**、标普约 **−0.4%**（相对今日首档约 10:20 ET 的道 +0.4% / 纳 −0.6% / 标普 −0.1%，纳指与标普跌幅加深）。周线：标普约 −1%、纳指约 −3%、道指周线仍约 **+1%+**。SMH 约 **−1%**、周线约 **−8%**（[CNBC 直播](https://www.cnbc.com/2026/10/15/stock-market-today-live-updates.html)）。Investopedia 约 11:18 ET「纳指或结束连周上涨」题头（GNews）。
+2. **芯片→软件轮动（新稿）**：CNBC 约 **11:09 ET**「Semiconductors are out, software is in」论述轮动未结束（[CNBC](https://www.cnbc.com/2026/10/16/software-stocks-semiconductor-rotation.html)）。
+3. **Warsh / 10 月按兵不动押注（续）**：CME FedWatch 约 **85%** 维持不变口径仍见于 CNBC 直播；本窗无新 Fed 利率路径声明。Fed press_all：约 **11:00 ET** 终止对 Gardner Bancshares / Small Business Bank 的执法行动（例行机构处置，非利率决议）。
+4. **AI 融资 / CRWV（续压加深）**：CNBC 称 CoreWeave 周五约 **−9%**、周线约 **−22%+**（首档开盘表约 −7% 之后的盘中口径）；债务叙事与「是否系统性」评论续现。BofA「未来一个月 risk-off」四理由稿首档已报，本窗不复述。
+5. **进口价格 / PPI / 地缘油价（续）**：首档已报进口价格「四年最大同比」与 PPI 偏热；本窗无新官方数据稿，只记盘中仍在消化通胀与中东油价溢价（CNBC 直播叙述）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **新：BMO 下调目标价**：Investing.com 约 **10:42–10:49 ET** 称 BMO Capital 将目标价 **$105→$100**，维持 **Outperform**；理由为佣金收入逆风（Q3 平均佣金率偏低拖累佣金项约 3 美分 vs 共识），利息净收入仍超预期（[Investing.com](https://uk.investing.com/news/stock-market-news/bmo-cuts-interactive-brokers-stock-price-target-on-commission-headwinds-93CH-4914834)）。财报后首日反应续（首档已报盘前约 −1% / Evercore $100 短讯）；本窗 **无新 EDGAR**；Yahoo 个股 RSS 本窗 **0** 条。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续压，媒体盘中跌幅叙事**：247 Wall St. 约 10:54 ET「Intel and AMD Drop **3%**…NVIDIA Holds Steady」；TradingKey 约 11:15 ET 称 INTC 约 **−4.38%**（只引来源，本报告不取价）；BeInCrypto 约 11:00 ET「芯片股连跌 8 日」类题头。Kiryat Gat 产出影响仍未披露主线首档已报。EDGAR **0**；无公司新公告硬稿。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **软稿**：GNews 约 11:21 ET「Nokia's October Playbook: AI Field Trial…」类评论（ad-hoc）；**无新 6-K/业绩**。EDGAR **0**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **新：预测市场合并赔率升破 50%**：CNBC 约 **11:10 ET** 称 Kalshi「Tesla–SpaceX 于 2027 年 3 月前合并」合约赔率约 **56%**（周五早间自约 **29%** 跳升）；4 月/5 月前合约同步抬升；Roadster/SpaceX 推进器亮相与 Barclays 合并情景为首档已报背景（[CNBC Kalshi](https://www.cnbc.com/2026/10/16/tesla-spacex-merger-odds-rise-on-kalshi.html)）。**续**：Evercore $275 / 87% upside 类稿再传播（Yahoo/GNews 约 10:45 ET）；IBTimes 约 10:55 ET 称 Roadster 亮相后 TSLA/SPCX「股价变动不大」。**侧翼**：CNBC 约 11:18 ET SpaceX AI 政策负责人就 Grok 安全/性化图像在纽约市议会接受质询（非公司财务 8-K）。EDGAR **无** SPCX 申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】TSLA** · 与 SPCX 合并赔率/Roadster 同主题；首档盘中约 +1% 口径后，本窗以合并叙事与「股价变动不大」类稿为主。
+6. **【选股】CRWV / NVDA / AMD / MU / SNDK / ASML** · 见宏观第 1、4 条；芯片链盘中续弱；Yahoo NVDA 多条（Nemotron / Texas supply / Super Micro 台湾芯片法评论等），多为二级评论。
+7. **【选股】JPM / 金融** · CNBC：JPM 约 +2%、GS 约 +1%；EDGAR 本窗 JPM 例行 424B2 ×4。
+8. **【选股】XOM** · EDGAR **DEFA14A** ×1（约 11:24 ET；额外代理材料），非 8-K。
+9. **【选股】NFLX / UNH / META / GOOGL 等** · Yahoo 有条目，无本窗硬公司公告优先项。
+10. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（10:41 ET 起，67/67）
+- **JPM**：424B2 ×4（约 10:44–10:45 ET；定价补充），结构化票据，例行。
+- **XOM**：DEFA14A ×1（约 11:24 ET）。
+- **无持仓公司新申报，无 8-K。**（首档已报之 SIG Form 144 不复述。）
+
+### 3. 盘中突发提示
+- 持仓侧：**IBKR** 本窗新硬事实是 BMO 目标价 $105→$100（佣金逆风，评级仍 Outperform）；**SPCX** 新进展是 Kalshi 合并赔率升破 50% + NYC 议会 Grok 安全质询侧翼；**INTC** 媒体跌幅叙事加深但仍无公司新申报；**NOK** 仅软评。均无持仓 8-K。
+- 选股侧：纳指跌幅加深、SMH 周线约 −8%、CRWV 周五约 −9%；软件相对芯片轮动稿出现。
+- 宏观：道+/纳− 格局延续且纳指加深；Warsh→10 月按兵不动约 85% 续；Fed 例行终止两家银行执法行动。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini 在线但引擎端口不通；**关注列表暂不可用**（种子 NOK）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
