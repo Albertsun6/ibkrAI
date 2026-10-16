@@ -1,6 +1,6 @@
 # 盘中新闻 · 2026-10-16（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` = 2026-10-15T15:35 / 2026-10-16T09:32；本档为今日**首档**盘中新闻。
+接盘前指针：`premarket_news_window_et` = 2026-10-15T15:35 / 2026-10-16T09:32；今日盘中新闻多档追加（首档 10:41 ET / 二档 11:34 ET / 本档 12:41 ET）。
 
 ## 盘中 · 2026-10-16 10:41 ET（22:41 HKT 10/16）· 定时 · 盘中新闻
 
@@ -106,3 +106,59 @@
 
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
+## 盘中 · 2026-10-16 12:41 ET（00:41 HKT 10/17）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第三档盘中；例程约 0–3 点 :34–:41 HKT 窗）
+时间窗（美东）：**2026-10-16 11:34 – 约 12:41 ET**（港时 23:34 HKT 10/16 – 00:41 HKT 10/17；接今日第二档盘中终点 ≈ 11:34 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）
+- ✅ **Mac mini 在线**（`072d4fa3-…`）：合天引擎 **8787** `healthz` 可达（`mode=live`，**`connected=false` / `account_ready=false`**）；HMAC（钥匙串 `ibkr-engine.assistant-hmac`，头 `X-Engine-*`）**GET `/assistant/v1/positions` 成功但返回 `positions=[]`** → 持仓**仍沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）。选股：Mac mini `config/stock_picks.json`（35）∪ 既有种子（64）= **64**；关注面板 `watchlist_panel.json` **symbols=[]**
+- ❌ **Finnhub**：Mac mini `.env`/钥匙串**无** Finnhub key（历史 key 在 MacBook 钥匙串）→ 本档未调 company-news；正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：自 **11:34 ET** 起，**67/67**，本窗命中 **1**（**JPM 424B2 ×1** 约 11:54 ET；**无 8-K**；持仓四标的 **0**）
+- 公开 RSS ✅（窗滤 11:34 ET 起）：CNBC Top 11；Markets 2；Tech 4；Economy 1；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS、Google News（SPCX/Fed/油价等）、WebFetch CNBC 直播页（页标更新约 **12:17 ET**）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注种子 NOK）。**关注列表暂不可用**（面板空；种子保留 NOK）。
+
+### 1. 宏观
+1. **盘中段更新：纳指/标普续弱、道指仍相对抗跌（新口径）**：CNBC 直播页约 **12:17 ET** 更新：标普约 **−0.4%**、纳指约 **−1.1%**、道指仍在平盘上方；SMH 约 **−1%**、周线约 **−8%**（自 7 月来最差周节奏）。周线：标普约 **−1.4%**、纳指约 **−3.6%**、道指周线仍约 **+1%+**（[CNBC 直播](https://www.cnbc.com/2026/10/15/stock-market-today-live-updates.html)）。相对第二档约 11:31 ET（道 +0.3% / 纳 −1.1% / 标普 −0.4%），三大指数点位叙事大体同向，周线跌幅口径略加深。
+2. **「非 AI」相对走强 / 轮动续（新稿）**：CNBC Markets 约 **12:38 ET**「Anything not tied to artificial intelligence took off this week」；金融等相对科技占优叙述续（JPM 约 +2% 等仍见直播页）。
+3. **CRWV / AI 融资压力加深（新口径）**：CNBC 称 CoreWeave 约 **−10%**、周线约 **−23%+**（第二档约 −9% / −22%+ 之后的盘中加深）；约 **12:42 ET**「买被打压 CRWV 的鼓点变响」评论稿；Yahoo  midday 题头提联合创始人 IPO 以来约售 **$33 亿**股（二级评论）。债务「是否系统性」问答续（Angeles Rosen 等，直播页）。
+4. **Warsh / 10 月按兵不动（续+分析）**：CME FedWatch 约 **85%** 按兵不动口径仍在直播页；CNBC 约 **12:27 ET** 分析稿称「人人预期 10 月按兵不动，Warsh 仍可能让市场意外」（非新利率决议）。Fed press_all 本窗 **0**。
+5. **其他**：美方在曼谷双边谈及 Mastercard / 花旗对华市场准入（CNBC 约 12:46 ET）；OpenAI 相关「沙特籍雇员窃听案」与美国 AI 领导力评论（约 12:27 ET，非池内硬公告）。进口价格「四年最大同比」与 PPI 偏热主线第二档已报，本窗不重复展开。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· 本窗 **Yahoo/GNews 0 条新稿**；BMO 目标价 **$105→$100**（仍 Outperform）事实已在第二档；本窗无新 EDGAR。财报后首日盘中续压为媒体价格叙事（本报告不取价）。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· 本窗 **Yahoo/GNews 0**；芯片链弱势见宏观第 1 条（SMH/MU/AMD 题头）。无新公司公告；EDGAR **0**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· 本窗 **0** 新稿；EDGAR **0**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **本窗新进展**：
+   - **Starshield / 乌克兰限制续更**：Yahoo/GNews 约 **12:00–12:23 ET**「Starshield 服务放缓/突然限制乌克兰使用」类更新稿（盘前/早盘已有相关叙事，本窗为 midday 续推）。
+   - **合并叙事分化**：Yahoo 约 **11:43 ET**「There's no point」——Roadster 高调亮相**不代表**与 SpaceX 合并；Fool 约 12:15–12:20 ET 仍写「飞行车/SpaceX 技术」与长期预测评论；Kalshi 赔率升破 50% / Evercore $275 已在第二档，本窗不复述数字。
+   - **侧翼**：AST SpaceMobile 大跌与 SpaceX 直连手机竞争叙事（GNews 约 12:37 ET）；频谱交易后仍难比肩电信巨头的分析（约 12:02 ET）；Benzinga「Q3 财报倒计时五大争议」（约 11:48 ET）。
+   - EDGAR **无** SPCX 申报。NYC 议会 Grok 安全质询已在第二档，本窗 RSS 再推不展开。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】TSLA** · 与 SPCX Roadster/合并同主题；Yahoo 多条 midday「飞行 Roadster」评论；首档/二档已覆盖主链。
+6. **【选股】CRWV / NVDA / AMD / MU / SNDK** · 见宏观第 1、3 条；Yahoo：MU  pledges **$50M** 美国存储研究（约 12:17 ET）；CoreWeave CEO 回应支出账单担忧（约 12:03 ET）。
+7. **【选股】JPM** · 直播页称约 +2%；EDGAR 本窗 **424B2 ×1**（约 11:54 ET，例行定价补充）。
+8. **【选股】AAPL / META / MSFT / GOOGL / LLY / NFLX 等** · Yahoo 有条目（AAPL 对英监管 Apple Pay；LLY Foundayo 获欧监管背书类；META 营收/AI 广告前瞻等），无本窗优先硬公告。
+9. **【关注】NOK** · 见持仓条（本窗无新事实）。
+
+#### SEC EDGAR（11:34 ET 起，67/67）
+- **JPM**：424B2 ×1（约 11:54 ET；PRELIMINARY PRICING SUPPLEMENT），例行。
+- **无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：本窗**无** IBKR/INTC/NOK 新硬稿；**SPCX** 主新事实为 Starshield/乌克兰限制 midday 续更 + 合并叙事出现「亮相≠合并」反向评论；均无持仓 8-K。
+- 选股侧：CRWV 盘中跌幅口径加深至约 −10%/周 −23%+；「非 AI」相对走强稿；MU $50M 研究承诺。
+- 宏观：12:17 ET 口径标普 −0.4%/纳 −1.1%/道相对抗跌；Warsh→10 月按兵不动约 85% 续；中美金融准入谈及。
+- 降级说明：MacBook 离线；Mac mini 引擎 HMAC 通但 Gateway 未连→持仓快照；Finnhub 不可用；**关注列表暂不可用**（种子 NOK）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS（0）、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
