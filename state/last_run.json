@@ -85,9 +85,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-15T21:05:02Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-16T16:49:45Z",
+  "intraday_news": "2026-10-16T17:43:49Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-16T16:49:45Z",
+  "last_attempt_intraday_news": "2026-10-16T17:43:49Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -107,13 +107,13 @@
     "watchlist_unavailable(panel symbols=[]; seed NOK)"
   ],
   "intraday_news_holdings_hit": [
-    "IBKR: no new hard copy this window (BMO PT $105→$100 in prior 11:34); Yahoo/GNews 0; no EDGAR",
-    "INTC: no new hard copy; chip weakness via SMH/MU/AMD headlines; no EDGAR",
+    "IBKR: no new hard copy; Yahoo/GNews 0; no EDGAR",
+    "INTC: Yahoo chip-streak secondary comment ~13:01; no company filing; no EDGAR",
     "NOK: no new copy; no EDGAR",
-    "SPCX: Starshield/Ukraine restriction midday updates; merger narrative pushback (\"Roadster≠merger\"); ASTS side-story; no EDGAR"
+    "SPCX: Ukraine narrative midday rehash (Barron's ~12:43); earnings/merger odds >50% re-push (IBD/CNBC); Rocket Lab/VZ side; no EDGAR"
   ],
   "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 9,
+  "intraday_news_company_count": 10,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -200,12 +200,12 @@
     "ok": 67,
     "errors": 0,
     "miss": 0,
-    "hits": 1,
-    "hits_raw": 1,
+    "hits": 3,
+    "hits_raw": 3,
     "excluded_prev": 0,
     "non_routine": 0,
     "non_routine_list": [],
-    "note": "JPM 424B2 x1; no 8-K; holdings 0; since=2026-10-16T11:34 ET"
+    "note": "JPM 424B2 x3 (~12:51/13:33/13:35 ET); no 8-K; holdings 0; since=2026-10-16T12:41 ET"
   },
   "intraday_range_last_report": "reports/2026-10-15/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -315,14 +315,14 @@
     "Mac_mini_offline",
     "watchlist_live_unavailable(seed NOK)"
   ],
-  "intraday_news_note": "MacBook offline; mini 8787 HMAC OK but Gateway down→snapshot; Finnhub unavailable; midday CNBC ~12:17 S&P -0.4%/Nasdaq -1.1%; CRWV ~-10%; SPCX Starshield/merger pushback; IBKR/INTC/NOK quiet; EDGAR JPM 424B2 x1",
+  "intraday_news_note": "MacBook offline; mini 8787 HMAC OK but Gateway down→snapshot; Finnhub unavailable; CNBC ~13:35 S&P -1%/Nasdaq -1.9%/Dow -0.5%; WTI~$100.78/Brent~$109.37; BofA risk-off; SPCX Ukraine/merger re-push; IBKR/NOK quiet; EDGAR JPM 424B2 x3",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-16T11:34/2026-10-16T12:41",
+  "intraday_news_window_et": "2026-10-16T12:41/2026-10-16T13:43",
   "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok; IBKR Q3 verified",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 14,
@@ -337,7 +337,7 @@
   "premarket_news_window_et": "2026-10-15T15:35/2026-10-16T09:32",
   "premarket_news_pushed": true,
   "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/intraday-news.md",
-  "intraday_news_run": "2026-10-17T00:41+08:00 scheduled",
+  "intraday_news_run": "2026-10-17T01:48+08:00 scheduled",
   "intraday_news_trigger": "cron",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline (ListMachines connected=false); Gateway unreachable",
@@ -370,5 +370,5 @@
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/premarket-news.md",
   "premarket_news_report_commit": "8a8af16b9bd72cc831d28447fd1cb164e3eaa7c3",
-  "intraday_news_report_commit": "d5990f299bad38b7fdbc8420b3b4fc8679a33686"
+  "intraday_news_report_commit": "082bf410cc7549913db12ad18b13f2e0214c250f"
 }
