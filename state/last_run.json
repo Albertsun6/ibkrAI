@@ -12,7 +12,7 @@
   "last_attempt_premarket_status": "failed",
   "last_attempt_close": "2026-09-15T20:36:24Z",
   "last_attempt_close_status": "failed",
-  "intraday_range": "2026-10-15T21:05:02Z",
+  "intraday_range": "2026-10-16T21:15:15Z",
   "intraday_range_status": "ok_degraded",
   "intraday_range_symbols": [
     "IBKR",
@@ -83,7 +83,7 @@
     "GEV",
     "BE"
   ],
-  "last_attempt_intraday_range": "2026-10-15T21:05:02Z",
+  "last_attempt_intraday_range": "2026-10-16T21:15:15Z",
   "last_attempt_intraday_range_status": "ok_degraded",
   "intraday_news": "2026-10-16T19:43:00Z",
   "intraday_news_status": "ok_degraded",
@@ -123,17 +123,18 @@
     "yahoo_atr_ok": 67,
     "yahoo_atr_failed": 0
   },
-  "intraday_range_watchlist_available": false,
+  "intraday_range_watchlist_available": true,
   "intraday_range_sources": [
     "positions_snapshot_2026-10-10",
-    "stock_picks_local_copy_run1015e",
-    "watchlist_seed_NOK",
+    "Mac_mini_engine_HMAC_positions_empty_Gateway_disconnected",
+    "stock_picks_repo_64",
+    "watchlist_api_live_NOK",
+    "watchlist_panel_empty",
     "Yahoo_Finance_daily_ATR14",
     "CNBC_RSS",
     "Yahoo_RSS",
     "Fed_press_RSS(0)",
-    "WebSearch_IBKR_TSM_INTC",
-    "intraday-news_2026-10-15_carry"
+    "WebSearch_IBKR_INTC_NOK_SPCX"
   ],
   "intraday_news_finnhub": {
     "status": "unavailable",
@@ -206,7 +207,7 @@
     "non_routine_list": [],
     "note": "JPM 424B2 x1; no 8-K; holdings 0; since=2026-10-16T14:43 ET"
   },
-  "intraday_range_last_report": "reports/2026-10-15/intraday-range.md",
+  "intraday_range_last_report": "reports/2026-10-17/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
   "premarket_news_path": "reports/2026-10-16/premarket-news.md",
   "premarket_news_sources": [
@@ -231,7 +232,7 @@
     "SPCX(Starshield White House order reporting; Evercore buy-ahead-of-earnings; merger odds chatter; no EDGAR)"
   ],
   "intraday_news_path": "reports/2026-10-16/intraday-news.md",
-  "intraday_range_total_risk_usd": 7701.75,
+  "intraday_range_total_risk_usd": 7699.34,
   "premarket_news_note": "degraded: MacBook offline→snapshot+no Finnhub; IBKR Q3 printed; NOK 6-K; Warsh no guide; AI debt/CRWV; Starshield",
   "intraday_news_holdings": {
     "IBKR": 3.5761,
@@ -320,7 +321,7 @@
     "SPCX": 1.0
   },
   "intraday_news_window_et": "2026-10-16T14:43/2026-10-16T15:43",
-  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok; IBKR Q3 verified",
+  "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 ok; watchlist live (NOK)",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 14,
   "premarket_news_holdings": {
@@ -337,35 +338,36 @@
   "intraday_news_run": "2026-10-17T03:43+08:00 scheduled",
   "intraday_news_trigger": "cron",
   "intraday_range_holdings_live": false,
-  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline (ListMachines connected=false); Gateway unreachable",
-  "intraday_range_yahoo_close_date": "2026-10-15",
+  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected (positions=[])",
+  "intraday_range_yahoo_close_date": "2026-10-16",
   "intraday_range_risk_by_symbol": {
-    "IBKR": 10.12,
-    "INTC": 2327.88,
-    "NOK": 5356.56,
-    "SPCX": 7.19
+    "IBKR": 10.59,
+    "INTC": 2339.3,
+    "NOK": 5342.37,
+    "SPCX": 7.08
   },
   "intraday_range_atr_pct": {
-    "IBKR": 3.29,
-    "INTC": 6.09,
-    "NOK": 5.08,
-    "SPCX": 4.83
+    "IBKR": 3.58,
+    "INTC": 6.49,
+    "NOK": 5.31,
+    "SPCX": 4.85
   },
-  "intraday_range_report": "reports/2026-10-16/intraday-range.md",
+  "intraday_range_report": "reports/2026-10-17/intraday-range.md",
   "intraday_range_mode": "收盘后区间",
-  "intraday_range_based_on": "2026-10-15 close for 2026-10-16 session",
+  "intraday_range_based_on": "2026-10-16 close for next trading week",
   "intraday_range_degradation": [
-    "MacBook offline (ListMachines connected=false) — cannot reach engine/Gateway/keychain",
-    "Mac mini offline",
+    "MacBook offline (ListMachines connected=false)",
+    "Mac mini online; engine HMAC ok; IB Gateway disconnected (positions empty)",
     "Positions snapshot 2026-10-10 05:07 HKT (IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1)",
-    "stock_picks/watchlist reused from run1015e local copy; 关注列表暂不可用 (seed NOK)",
-    "Finnhub skipped (keychain on MacBook unreachable)"
+    "Mac mini stock_picks.json only 35 symbols; used repo 64-symbol list",
+    "Finnhub skipped (no finnhub keychain on Mac mini)"
   ],
-  "intraday_range_run_hkt": "2026-10-16 05:05 HKT",
-  "intraday_range_trigger": "2026-10-16 ~05:00 HKT routine 收盘后区间 #134",
+  "intraday_range_run_hkt": "2026-10-17 05:15 HKT",
+  "intraday_range_trigger": "2026-10-17 ~05:00 HKT routine 收盘后区间 #134",
   "intraday_news_material_new_holding_event": true,
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/premarket-news.md",
   "premarket_news_report_commit": "8a8af16b9bd72cc831d28447fd1cb164e3eaa7c3",
-  "intraday_news_report_commit": "849fb23e2d88d0afe8371e3d9eab36be02347740"
+  "intraday_news_report_commit": "849fb23e2d88d0afe8371e3d9eab36be02347740",
+  "intraday_range_report_commit": "93594e6b4e31b89a47c640b7abd51943a7d3dae7"
 }
