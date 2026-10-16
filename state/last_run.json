@@ -85,34 +85,35 @@
   ],
   "last_attempt_intraday_range": "2026-10-15T21:05:02Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-16T15:39:09Z",
+  "intraday_news": "2026-10-16T16:49:45Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-16T15:39:09Z",
+  "last_attempt_intraday_news": "2026-10-16T16:49:45Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
     "CNBC_RSS",
-    "Fed_press_RSS",
+    "Fed_press_RSS(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
     "WebFetch",
     "WebSearch",
-    "universe_seed"
+    "universe_seed",
+    "Mac_mini_engine_HMAC"
   ],
   "intraday_news_failed": [
-    "MacBook_offline(engine positions unreachable; snapshot 2026-10-10T05:07+08:00)",
-    "Mac_mini_engine_ports_down(8780/8790/4001/5000 closed on mini; box Tailscale timeout)",
-    "Finnhub_unavailable(key only in MacBook keychain)",
-    "watchlist_unavailable(seed NOK)"
+    "MacBook_offline(ListMachines connected=false)",
+    "Gateway_disconnected_on_Mac_mini(8787 HMAC OK but positions=[]; connected=false)",
+    "Finnhub_unavailable(no key on Mac mini; MacBook keychain unreachable)",
+    "watchlist_unavailable(panel symbols=[]; seed NOK)"
   ],
   "intraday_news_holdings_hit": [
-    "IBKR: BMO PT $105→$100 Outperform (commission headwinds; Investing.com ~10:42–10:49 ET); no new EDGAR; post-Q3 day1 cont.",
-    "INTC: media ~-3% w/ AMD (247wallst) / TradingKey ~-4.38%; chip 8-day streak narrative; no new filing",
-    "NOK: soft October Playbook blurb only; no new 6-K",
-    "SPCX: Kalshi merger-before-Mar odds ~56% (from ~29%; CNBC ~11:10); NYC Council Grok-safety grilling SpaceX policy lead; Evercore $275 cont.; no EDGAR"
+    "IBKR: no new hard copy this window (BMO PT $105→$100 in prior 11:34); Yahoo/GNews 0; no EDGAR",
+    "INTC: no new hard copy; chip weakness via SMH/MU/AMD headlines; no EDGAR",
+    "NOK: no new copy; no EDGAR",
+    "SPCX: Starshield/Ukraine restriction midday updates; merger narrative pushback (\"Roadster≠merger\"); ASTS side-story; no EDGAR"
   ],
   "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 10,
+  "intraday_news_company_count": 9,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -137,7 +138,7 @@
   ],
   "intraday_news_finnhub": {
     "status": "unavailable",
-    "reason": "MacBook offline; key only in MacBook keychain",
+    "reason": "no Finnhub key on Mac mini; MacBook offline",
     "calls": 0,
     "http_200": 0,
     "http_429": 0,
@@ -193,18 +194,18 @@
     "picks": 64,
     "watchlist": 1,
     "unique": 67,
-    "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook offline)"
+    "holdings_source": "snapshot; Mac mini HMAC positions=[]"
   },
   "intraday_news_edgar": {
     "ok": 67,
     "errors": 0,
     "miss": 0,
-    "hits": 5,
-    "hits_raw": 5,
+    "hits": 1,
+    "hits_raw": 1,
     "excluded_prev": 0,
     "non_routine": 0,
     "non_routine_list": [],
-    "note": "JPM 424B2 x4 + XOM DEFA14A x1; no 8-K; holdings 0; since=2026-10-16T10:41 ET"
+    "note": "JPM 424B2 x1; no 8-K; holdings 0; since=2026-10-16T11:34 ET"
   },
   "intraday_range_last_report": "reports/2026-10-15/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -314,14 +315,14 @@
     "Mac_mini_offline",
     "watchlist_live_unavailable(seed NOK)"
   ],
-  "intraday_news_note": "MacBook offline + mini engine ports down→snapshot, Finnhub unavailable; Dow +0.3%/Nasdaq -1.1% midday; Warsh→~85% Oct hold cont.; CRWV ~-9%; IBKR BMO PT $105→$100; SPCX Kalshi merger odds ~56%; INTC/NOK soft; EDGAR JPM 424B2 x4 + XOM DEFA14A",
+  "intraday_news_note": "MacBook offline; mini 8787 HMAC OK but Gateway down→snapshot; Finnhub unavailable; midday CNBC ~12:17 S&P -0.4%/Nasdaq -1.1%; CRWV ~-10%; SPCX Starshield/merger pushback; IBKR/INTC/NOK quiet; EDGAR JPM 424B2 x1",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-16T10:41/2026-10-16T11:34",
+  "intraday_news_window_et": "2026-10-16T11:34/2026-10-16T12:41",
   "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok; IBKR Q3 verified",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 14,
@@ -336,7 +337,7 @@
   "premarket_news_window_et": "2026-10-15T15:35/2026-10-16T09:32",
   "premarket_news_pushed": true,
   "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/intraday-news.md",
-  "intraday_news_run": "2026-10-16T23:34+08:00 scheduled",
+  "intraday_news_run": "2026-10-17T00:41+08:00 scheduled",
   "intraday_news_trigger": "cron",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline (ListMachines connected=false); Gateway unreachable",
