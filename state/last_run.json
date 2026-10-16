@@ -85,9 +85,9 @@
  ],
  "last_attempt_intraday_range": "2026-10-15T21:05:02Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-10-15T19:35:27Z",
+ "intraday_news": "2026-10-16T14:47:08Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-15T19:35:27Z",
+ "last_attempt_intraday_news": "2026-10-16T14:47:08Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
   "SEC_EDGAR",
@@ -101,18 +101,18 @@
  ],
  "intraday_news_failed": [
   "MacBook_offline(engine positions unreachable; snapshot 2026-10-10T05:07+08:00)",
-  "Mac_mini_offline",
+  "Mac_mini_engine_ports_down(8780/8790/4001; :5000 not assistant)",
   "Finnhub_unavailable(key only in MacBook keychain)",
   "watchlist_unavailable(seed NOK)"
  ],
  "intraday_news_holdings_hit": [
-  "INTC: cont. — Kiryat Gat victims identified (Yakir Kosashvili 35, Ilya Chechulin 49; ynetnews), 3rd worker still critical/ventilated (ToI); output impact still undisclosed; CNBC 15:07 ET ~-4% amid global AI/chip rout; no 8-K",
-  "IBKR: not released early as of 15:35 ET; ~16:00 ET release / 16:30 call; MarketBeat consensus EPS ~$0.668 / rev ~$1.86B; contradictory ORTEX auto-article not adopted",
-  "NOK: no new company news; GNews 'NOK' hit was NOK-currency Aker BP target (unrelated)",
-  "SPCX: cont. — no company news/filing; IBD 14:57 repost of Barclays 10/14 Tesla-SpaceX merger scenario (analyst view, already reported 10:02 ET)"
+  "IBKR: first regular session after Q3; no new EDGAR; GuruFocus ~-1% premarket narrative; Evercore $100 PT blurb (soft); Yahoo RSS 0",
+  "INTC: cont. chip pressure + Kiryat Gat impact still undisclosed; no new filing/hard company news in window",
+  "NOK: soft consensus-target blurb only; no new 6-K/earnings",
+  "SPCX: Roadster unveiled with SpaceX thrusters (CNBC ~09:44); merger chatter; Eutelsat ~+19% on Starshield limits; Evercore $275 (pm); Reuters open table ~-2.24%; no EDGAR"
  ],
  "intraday_news_macro_count": 6,
- "intraday_news_company_count": 13,
+ "intraday_news_company_count": 10,
  "intraday_range_universe": "holdings+picks+watchlist",
  "intraday_range_counts": {
   "holdings": 4,
@@ -199,14 +199,12 @@
   "ok": 67,
   "errors": 0,
   "miss": 0,
-  "hits": 6,
-  "hits_raw": 6,
+  "hits": 22,
+  "hits_raw": 22,
   "excluded_prev": 0,
-  "non_routine": 1,
-  "non_routine_list": [
-   "CAT 8-K 5.02/8.01/9.01 15:31 ET (Resource Industries group president transition: Denise Johnson retiring, Derrick York from 2026-11-01)"
-  ],
-  "note": "CAT 8-K x1 + JPM 424B2 x4 + LLY Form 144 x1; no holdings filings; since=2026-10-15T14:38 ET"
+  "non_routine": 0,
+  "non_routine_list": [],
+  "note": "JPM 424B2 x21 + SIG Form 144 x1; no 8-K; holdings 0; since=2026-10-16T09:32 ET"
  },
  "intraday_range_last_report": "reports/2026-10-15/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -232,7 +230,7 @@
   "NOK(6-K incentive transfer 2.14M shares; own shares left 81.16M; next-week earnings chatter)",
   "SPCX(Starshield White House order reporting; Evercore buy-ahead-of-earnings; merger odds chatter; no EDGAR)"
  ],
- "intraday_news_path": "reports/2026-10-15/intraday-news.md",
+ "intraday_news_path": "reports/2026-10-16/intraday-news.md",
  "intraday_range_total_risk_usd": 7701.75,
  "premarket_news_note": "degraded: MacBook offline→snapshot+no Finnhub; IBKR Q3 printed; NOK 6-K; Warsh no guide; AI debt/CRWV; Starshield",
  "intraday_news_holdings": {
@@ -316,14 +314,14 @@
   "Mac_mini_offline",
   "watchlist_live_unavailable(seed NOK)"
  ],
- "intraday_news_note": "Both Macs offline→snapshot, Finnhub unavailable; INTC victims identified, output impact undisclosed, ~-4%; IBKR not early (16:00 ET); Dow +1%/Nasdaq +0.1%/S&P +0.4% (CNBC 15:29); >$1T AI/chip wipeout this week; CRWV +5% on Huang; EDGAR CAT 8-K exec transition + JPM x4 + LLY 144",
+ "intraday_news_note": "MacBook offline + mini engine down→snapshot, Finnhub unavailable; Dow +/Nasdaq - open hour; Warsh→~85% Oct hold; import prices 4yr largest y/y headline; SPCX Roadster+SpaceX thrusters; IBKR post-earnings day1; INTC/NOK soft; EDGAR JPM 424B2 x21 + SIG 144",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0
  },
- "intraday_news_window_et": "2026-10-15T14:38/2026-10-15T15:35",
+ "intraday_news_window_et": "2026-10-16T09:32/2026-10-16T10:41",
  "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok; IBKR Q3 verified",
  "premarket_news_macro_count": 6,
  "premarket_news_company_count": 14,
@@ -337,8 +335,8 @@
  },
  "premarket_news_window_et": "2026-10-15T15:35/2026-10-16T09:32",
  "premarket_news_pushed": true,
- "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-15/intraday-news.md",
- "intraday_news_run": "2026-10-16T03:35+08:00 scheduled",
+ "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/intraday-news.md",
+ "intraday_news_run": "2026-10-16T22:41+08:00 scheduled",
  "intraday_news_trigger": "cron",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline (ListMachines connected=false); Gateway unreachable",
@@ -369,7 +367,7 @@
  "intraday_range_trigger": "2026-10-16 ~05:00 HKT routine 收盘后区间 #134",
  "intraday_news_material_new_holding_event": true,
  "intraday_news_major_macro": true,
- "intraday_news_report_commit": "488996d5828bf0a0965b9dd30185c61fa8a0ceea",
  "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/premarket-news.md",
- "premarket_news_report_commit": "8a8af16b9bd72cc831d28447fd1cb164e3eaa7c3"
+ "premarket_news_report_commit": "8a8af16b9bd72cc831d28447fd1cb164e3eaa7c3",
+ "intraday_news_report_commit": "ad149178b348455a0b47e2b53b405a36b20926ea"
 }
