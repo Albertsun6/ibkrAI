@@ -85,9 +85,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-15T21:05:02Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-16T18:43:01Z",
+  "intraday_news": "2026-10-16T19:43:00Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-16T18:43:01Z",
+  "last_attempt_intraday_news": "2026-10-16T19:43:00Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -96,8 +96,8 @@
     "Yahoo_RSS",
     "GoogleNews_RSS",
     "WebFetch",
-    "universe_seed",
-    "Mac_mini_engine_HMAC"
+    "Mac_mini_HMAC",
+    "universe_seed"
   ],
   "intraday_news_failed": [
     "MacBook_offline(ListMachines connected=false)",
@@ -106,10 +106,10 @@
     "watchlist_unavailable(panel symbols=[]; seed NOK)"
   ],
   "intraday_news_holdings_hit": [
-    "IBKR: TradingKey ~-3.67% day analysis soft; Simply Wall St dividend rehash; no EDGAR",
-    "INTC: no company copy; chip-streak secondary only; no EDGAR",
-    "NOK: short-interest soft; no EDGAR",
-    "SPCX: Trump/WH denies ordering Starlink Ukraine restrictions (~14:27 CNBC); merger sizing rehash; no EDGAR"
+    "IBKR: Yahoo ETH staking soft ~15:15; no EDGAR",
+    "INTC: StockStory chip-chain secondary ~15:09; no EDGAR",
+    "NOK: quiet; no EDGAR",
+    "SPCX: WH Starlink denial re-push ~15:28; NYC Council Grok safety grill ~15:30; TradingKey ~-3.36%; no EDGAR"
   ],
   "intraday_news_macro_count": 5,
   "intraday_news_company_count": 9,
@@ -199,12 +199,12 @@
     "ok": 67,
     "errors": 0,
     "miss": 0,
-    "hits": 11,
-    "hits_raw": 11,
+    "hits": 1,
+    "hits_raw": 1,
     "excluded_prev": 0,
     "non_routine": 0,
     "non_routine_list": [],
-    "note": "JPM 424B2 x5 + SCHEDULE 13G/A x6; no 8-K; holdings 0; since=2026-10-16T13:43 ET"
+    "note": "JPM 424B2 x1; no 8-K; holdings 0; since=2026-10-16T14:43 ET"
   },
   "intraday_range_last_report": "reports/2026-10-15/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -268,16 +268,21 @@
   },
   "finnhub": {
     "status": "unavailable",
+    "reason": "no Finnhub key on Mac mini; MacBook offline",
     "calls": 0,
-    "reason": "no key on Mac mini; MacBook offline"
+    "http_200": 0,
+    "http_429": 0,
+    "errors": 0,
+    "syms_with_hits": 0,
+    "window_hits": 0
   },
   "edgar": {
     "ok": 67,
     "errors": 0,
-    "hits": 11,
+    "hits": 1,
     "non_routine": 0,
     "non_routine_list": [],
-    "note": "JPM 424B2 x5 + 13G/A x6; no 8-K; holdings 0; since=13:43"
+    "note": "JPM 424B2 x1; no 8-K; holdings 0; since=2026-10-16T14:43 ET"
   },
   "holdings": {
     "IBKR": 3.5761,
@@ -298,7 +303,8 @@
     "Yahoo_RSS",
     "GoogleNews_RSS",
     "WebFetch",
-    "Mac_mini_HMAC"
+    "Mac_mini_HMAC",
+    "universe_seed"
   ],
   "failed": [
     "MacBook_offline(ListMachines connected=false)",
@@ -306,14 +312,14 @@
     "Finnhub_unavailable",
     "watchlist_live_unavailable(seed NOK)"
   ],
-  "intraday_news_note": "MacBook offline; mini 8787 HMAC OK but Gateway down→snapshot; Finnhub unavailable; CNBC ~14:38 S&P -1.2%/Nasdaq -2.2%/Dow -0.5%; deficit ~$2T FY2026; SPCX WH denies Starlink order; EDGAR JPM 424B2 x5 + 13G/A x6",
+  "intraday_news_note": "MacBook offline; mini 8787 HMAC OK but Gateway down→snapshot; Finnhub unavailable; CNBC ~15:45 S&P-1.2%/Nasdaq-2.4%; VIX~21.32; WTI/Brent settle ~$101.41/$109.86; SPCX NYC Council+WH denial re-push; EDGAR JPM 424B2 x1",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-16T13:43/2026-10-16T14:43",
+  "intraday_news_window_et": "2026-10-16T14:43/2026-10-16T15:43",
   "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok; IBKR Q3 verified",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 14,
@@ -328,7 +334,7 @@
   "premarket_news_window_et": "2026-10-15T15:35/2026-10-16T09:32",
   "premarket_news_pushed": true,
   "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/intraday-news.md",
-  "intraday_news_run": "2026-10-17T02:43+08:00 scheduled",
+  "intraday_news_run": "2026-10-17T03:43+08:00 scheduled",
   "intraday_news_trigger": "cron",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline (ListMachines connected=false); Gateway unreachable",
