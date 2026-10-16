@@ -218,3 +218,59 @@
 ---
 来源：SEC EDGAR、CNBC RSS、Fed press RSS（0）、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
 
+
+## 盘中 · 2026-10-16 14:43 ET（02:43 HKT 10/17）· 定时 · 盘中新闻
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第五档盘中；例程约 0–3 点 :34–:43 HKT 窗）
+时间窗（美东）：**2026-10-16 13:43 – 约 14:43 ET**（港时 01:43 – 02:43 HKT 10/17；接今日第四档盘中终点 ≈ 13:43 ET）
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）
+- ✅ **Mac mini 在线**（`072d4fa3-…`）：合天引擎 **8787** `healthz` 可达（`mode=live`，**`connected=false` / `account_ready=false`**）；HMAC（钥匙串 `ibkr-engine.assistant-hmac`）**GET `/assistant/v1/positions` → `positions=[]`** → 持仓**仍沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）。选股：既有种子 **64**；关注面板 **symbols=[]**
+- ❌ **Finnhub**：Mac mini 无 Finnhub key（历史 key 在 MacBook 钥匙串）→ 本档未调 company-news；正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch 为主
+- SEC EDGAR ✅：自 **13:43 ET** 起，**67/67**，本窗命中 **11**（**JPM 424B2 ×5** 约 13:54 / 14:14 / 14:26 / 14:29 / 14:32 ET + **JPM SCHEDULE 13G/A ×6** 约 14:01 ET；**无 8-K**；持仓四标的 **0**）
+- 公开 RSS ✅（窗滤约 12:41 ET 起、本窗重点 13:43+）：CNBC Top 10；Markets 2；Tech 1；Economy 2；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS、Google News（SPCX/IBKR/NOK/Fed/chips）、WebFetch CNBC 直播页（页标更新约 **14:38 ET / 2:38 PM EDT**）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注种子 NOK）。**关注列表暂不可用**（面板空；种子保留 NOK）。
+
+### 1. 宏观
+1. **午后加深：纳指跌约 2%、标普约 −1.2%（新口径）**：CNBC 直播页约 **14:38 ET** 更新：标普约 **−1.2%**、纳指约 **−2.2%**、道指约 **−268 点 / −0.5%**；周线：标普约 **−2%**、纳指逾 **−4%**（自 6 月来最差周节奏）、道指周线仍约 **+1% 以内**。相对第四档约 13:35 ET（标普 −1% / 纳 −1.9% / 道 −0.5%），午后纳指与标普跌幅口径再加深（[CNBC 直播](https://www.cnbc.com/2026/10/15/stock-market-today-live-updates.html)）。通信服务 / 信息技术领跌标普板块约 **−2.7% / −2.4%**（CNBC 板块段）。
+2. **芯片 / AI 续压 + 做空获利题头（新）**：SMH 约 **−1%**、周线约 **−8%**（与上档同口径）；Bloomberg/GNews 约 **13:44 ET**「自 2006 年来最长芯片抛售、空头约赚 **$320 亿**」题头；Yahoo 约 **14:35 ET**「芯片设备股创历史连跌纪录」类。CRWV 约 **−10%**、周线约 **−23%+**（与上档同口径续）；CNBC 约 **14:24 ET**「Austin Powers steamroller」CRWV 慢危机交易稿。
+3. **油价硬印续（同口径）**：直播页仍写 WTI 约 **+2.9% 至 $100.78**、Brent 约 **+3.3% 至 $109.37**（上档已引，本窗直播页 14:38 仍保留同数）；GNews 亦见「油价跳至近 $110」类题头。
+4. **财政赤字近 $2 万亿（新硬稿）**：CNBC 约 **14:00 ET**「美国 2026 财年预算赤字膨胀至近 **$2 万亿**，一年内升约 **12%**」；同窗分析稿把「近 $2T 赤字 + 美债收益率约 5%」并列为挑战题头。收益率续扰：CNBC 约 **14:26 ET**「Yields continue to rattle investors…」；WSJ/GNews 约 14:21 ET 美欧国债收益率略升。
+5. **Warsh / FedWatch 约 85% 续；BofA risk-off 续**：直播页仍写 CME FedWatch 约 **85%** 10/27–28 按兵不动；BofA Hartnett 四点 risk-off 上档已报，本窗 RSS 再推不展开。Fed press_all 本窗 **0**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **本窗软稿**：GNews/TradingKey 约 **14:15 ET** 称 IBKR 10/16 约 **−3.67%** 全日分析（只引来源，本报告不取价）；Simply Wall Street 约 **13:43 ET**「上调股息、Q3 利润与账户增长」复述类（财报主链见更早档）。BMO $105→$100 见第二档。无新 EDGAR。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· 本窗 Yahoo/GNews **0** 条公司级新稿；芯片链弱势见宏观第 2 条。EDGAR **0**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· GNews 约 **14:04 ET**「9 月空头兴趣报告」类软稿；无新 6-K/业绩。EDGAR **0**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **本窗新硬稿**：
+   - **白宫澄清 Starlink 限制**：CNBC/GNews 约 **14:27 ET**「Trump says White House didn't order Starlink restrictions in Ukraine」——相对早盘/midday「白宫指令/限速」主链，本窗为官方否认口径（[CNBC](https://www.cnbc.com/2026/10/16/)；RSS Tech 同步）。
+   - **合并叙事续**：Investopedia/GNews 约 **13:47 ET**「Wall Street Can’t Stop Sizing Up A Tesla-SpaceX Merger」；Kalshi≈56%/Evercore $275 见更早档，本窗不复述数字。
+   - Yahoo 约 14:19–14:23 ET 多为 TSLA Roadster/财报日历带签，非 SPCX 公司公告。
+   - EDGAR **无** SPCX 申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】TSLA** · Roadster「飞行演示后交付赔率下滑」类 Yahoo 稿约 14:19 ET；与 SPCX 合并同题见上。
+6. **【选股】CRWV / NVDA / AMD / MU / TSM / ASML 等** · 见宏观第 2 条；Yahoo：Arm/AMD 约 −5% + Qualcomm 裁决加深抛售、TSM 跟跌（约 14:10 ET）；芯片设备连跌纪录（约 14:35 ET）；TSM 分析师 CapEx/Buy 评级再确认类（GNews）。
+7. **【选股】JPM** · EDGAR 本窗 **424B2 ×5** + **SCHEDULE 13G/A ×6**（约 13:54–14:32 ET；例行定价补充与 13G/A），无 8-K。
+8. **【选股】其他** · Yahoo 有 NFLX/TSLA 财报日历、XOM/CVX 能源跟涨叙述等，无本窗优先硬公告。
+9. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（13:43 ET 起，67/67）
+- **JPM**：424B2 ×5（约 13:54 / 14:14 / 14:26 / 14:29 / 14:32 ET；PRELIMINARY/PRICING SUPPLEMENT）+ SCHEDULE 13G/A ×6（约 14:01 ET），例行。上档 12:41–13:43 之 424B2×3 不在本窗。
+- **无持仓公司新申报，无 8-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 本窗主新事实为 Trump/白宫否认下令限制乌克兰 Starlink（约 14:27 ET）；**IBKR** 仅全日跌幅分析软稿；**INTC/NOK** 无新硬公告；均无持仓 8-K。
+- 选股侧：纳指约 −2.2% 口径再加深；芯片抛售「自 2006 最长」+ 空头约 $320 亿题头；CRWV 慢危机交易稿。
+- 宏观：14:38 ET 口径标普 −1.2%/纳 −2.2%/道 −0.5%；财年赤字近 $2T（新）；油价 WTI≈$100.78 / Brent≈$109.37 续；Warsh→10 月按兵不动约 85% 续。
+- 降级说明：MacBook 离线；Mac mini 引擎 HMAC 通但 Gateway 未连→持仓快照；Finnhub 不可用；**关注列表暂不可用**（种子 NOK）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS（0）、Yahoo 个股 RSS、Google News RSS、WebFetch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
+
