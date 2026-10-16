@@ -2,7 +2,7 @@
   "premarket": "2026-09-11T15:48:00Z",
   "intraday": "2026-09-15T20:16:00Z",
   "close": "2026-09-14T20:32:38Z",
-  "status": "failed",
+  "status": "ok_degraded",
   "missing": [
     "close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"
   ],
@@ -85,9 +85,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-15T21:05:02Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-16T17:43:49Z",
+  "intraday_news": "2026-10-16T18:43:01Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-16T17:43:49Z",
+  "last_attempt_intraday_news": "2026-10-16T18:43:01Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -96,7 +96,6 @@
     "Yahoo_RSS",
     "GoogleNews_RSS",
     "WebFetch",
-    "WebSearch",
     "universe_seed",
     "Mac_mini_engine_HMAC"
   ],
@@ -107,13 +106,13 @@
     "watchlist_unavailable(panel symbols=[]; seed NOK)"
   ],
   "intraday_news_holdings_hit": [
-    "IBKR: no new hard copy; Yahoo/GNews 0; no EDGAR",
-    "INTC: Yahoo chip-streak secondary comment ~13:01; no company filing; no EDGAR",
-    "NOK: no new copy; no EDGAR",
-    "SPCX: Ukraine narrative midday rehash (Barron's ~12:43); earnings/merger odds >50% re-push (IBD/CNBC); Rocket Lab/VZ side; no EDGAR"
+    "IBKR: TradingKey ~-3.67% day analysis soft; Simply Wall St dividend rehash; no EDGAR",
+    "INTC: no company copy; chip-streak secondary only; no EDGAR",
+    "NOK: short-interest soft; no EDGAR",
+    "SPCX: Trump/WH denies ordering Starlink Ukraine restrictions (~14:27 CNBC); merger sizing rehash; no EDGAR"
   ],
   "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 10,
+  "intraday_news_company_count": 9,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -200,12 +199,12 @@
     "ok": 67,
     "errors": 0,
     "miss": 0,
-    "hits": 3,
-    "hits_raw": 3,
+    "hits": 11,
+    "hits_raw": 11,
     "excluded_prev": 0,
     "non_routine": 0,
     "non_routine_list": [],
-    "note": "JPM 424B2 x3 (~12:51/13:33/13:35 ET); no 8-K; holdings 0; since=2026-10-16T12:41 ET"
+    "note": "JPM 424B2 x5 + SCHEDULE 13G/A x6; no 8-K; holdings 0; since=2026-10-16T13:43 ET"
   },
   "intraday_range_last_report": "reports/2026-10-15/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -268,24 +267,17 @@
     "unique": 67
   },
   "finnhub": {
-    "status": "ok",
-    "calls": 69,
-    "http_200": 69,
-    "http_429": 0,
-    "errors": 0,
-    "syms_with_hits": 15,
-    "window_hits": 15,
-    "general_hits": 0
+    "status": "unavailable",
+    "calls": 0,
+    "reason": "no key on Mac mini; MacBook offline"
   },
   "edgar": {
     "ok": 67,
     "errors": 0,
     "hits": 11,
-    "non_routine": 1,
-    "non_routine_list": [
-      "WMT Form 144 13:59 ET (officer proposed sale, RSU vesting)"
-    ],
-    "note": "JPM 424B2 x9 + FWP x1 routine; WMT Form 144 x1; no 8-K; holdings 0; since=13:38 excludes prior-slot JPM"
+    "non_routine": 0,
+    "non_routine_list": [],
+    "note": "JPM 424B2 x5 + 13G/A x6; no 8-K; holdings 0; since=13:43"
   },
   "holdings": {
     "IBKR": 3.5761,
@@ -300,29 +292,28 @@
     "MU"
   ],
   "sources": [
-    "Finnhub",
     "SEC_EDGAR",
     "CNBC_RSS",
-    "Fed_press_RSS",
+    "Fed_press_RSS(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
     "WebFetch",
-    "WebSearch",
-    "universe_seed"
+    "Mac_mini_HMAC"
   ],
   "failed": [
-    "Gateway_disconnected(positions=[]; snapshot 2026-10-10T05:07+08:00)",
-    "Mac_mini_offline",
+    "MacBook_offline(ListMachines connected=false)",
+    "Gateway_disconnected_on_Mac_mini(8787 HMAC OK but positions=[])",
+    "Finnhub_unavailable",
     "watchlist_live_unavailable(seed NOK)"
   ],
-  "intraday_news_note": "MacBook offline; mini 8787 HMAC OK but Gateway down→snapshot; Finnhub unavailable; CNBC ~13:35 S&P -1%/Nasdaq -1.9%/Dow -0.5%; WTI~$100.78/Brent~$109.37; BofA risk-off; SPCX Ukraine/merger re-push; IBKR/NOK quiet; EDGAR JPM 424B2 x3",
+  "intraday_news_note": "MacBook offline; mini 8787 HMAC OK but Gateway down→snapshot; Finnhub unavailable; CNBC ~14:38 S&P -1.2%/Nasdaq -2.2%/Dow -0.5%; deficit ~$2T FY2026; SPCX WH denies Starlink order; EDGAR JPM 424B2 x5 + 13G/A x6",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-16T12:41/2026-10-16T13:43",
+  "intraday_news_window_et": "2026-10-16T13:43/2026-10-16T14:43",
   "intraday_range_note": "degraded: both machines offline; snapshot positions; Yahoo ATR 67/67 ok; IBKR Q3 verified",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 14,
@@ -337,7 +328,7 @@
   "premarket_news_window_et": "2026-10-15T15:35/2026-10-16T09:32",
   "premarket_news_pushed": true,
   "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/intraday-news.md",
-  "intraday_news_run": "2026-10-17T01:48+08:00 scheduled",
+  "intraday_news_run": "2026-10-17T02:43+08:00 scheduled",
   "intraday_news_trigger": "cron",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline (ListMachines connected=false); Gateway unreachable",
@@ -370,5 +361,5 @@
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/premarket-news.md",
   "premarket_news_report_commit": "8a8af16b9bd72cc831d28447fd1cb164e3eaa7c3",
-  "intraday_news_report_commit": "082bf410cc7549913db12ad18b13f2e0214c250f"
+  "intraday_news_report_commit": "849fb23e2d88d0afe8371e3d9eab36be02347740"
 }
