@@ -85,9 +85,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-16T21:15:15Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-19T17:43:08.555Z",
+  "intraday_news": "2026-10-19T18:42:55.352Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-19T17:43:08.555Z",
+  "last_attempt_intraday_news": "2026-10-19T18:42:55.352Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -104,16 +104,17 @@
     "MacBook_offline(ListMachines connected=false; snapshot 2026-10-10T05:07+08:00)",
     "Gateway_disconnected_on_Mac_mini(8787 HMAC OK but positions=[]; connected=false)",
     "Finnhub_unavailable(key only in MacBook keychain)",
-    "watchlist_panel_empty(follow=0; watch=NOK live)"
+    "watchlist_panel_empty(follow=0; watch=NOK live)",
+    "SNDK_EDGAR_CIK_404"
   ],
   "intraday_news_holdings_hit": [
     "IBKR: quiet; no new EDGAR/Yahoo hard copy",
-    "INTC: afternoon follow-through CNBC ~+4%; JPM upgrade narrative continues; no new EDGAR",
-    "NOK: near-quiet (MarketBeat institutional stats only); ahead of 10/22; no new EDGAR",
-    "SPCX: gift narrative continues + Bloomberg skepticism + RBC merger interest + earnings preview; 10/20 AMC ahead; no EDGAR"
+    "INTC: fade to CNBC ~+2% (from ~+4%); Barrons/TheStreet upgrade commentary; no new EDGAR",
+    "NOK: light (capacity crunch / SoftBank trial / Q3 preview media); ahead of 10/22; no new EDGAR",
+    "SPCX: gift narrative dense + merger not-so-easy analyst + earnings-signal media; 10/20 AMC ahead; no EDGAR"
   ],
   "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 11,
+  "intraday_news_company_count": 10,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -197,15 +198,15 @@
     "holdings_source": "snapshot; Mac mini HMAC positions=[]"
   },
   "intraday_news_edgar": {
-    "ok": 38,
-    "errors": 0,
-    "miss": 0,
-    "hits": 5,
-    "hits_raw": 5,
+    "ok": 37,
+    "errors": 1,
+    "miss": 1,
+    "hits": 6,
+    "hits_raw": 6,
     "excluded_prev": 0,
     "non_routine": 0,
     "non_routine_list": [],
-    "note": "JPM 424B2 x3 + FWP x1; WMT 424B5 x1; no 8-K; holdings 0; since=2026-10-19T12:43 ET"
+    "note": "JPM 424B2 x3 + FWP x2 + 424B3 x1; SNDK CIK 404; no 8-K; holdings 0; since=2026-10-19T13:43 ET"
   },
   "intraday_range_last_report": "reports/2026-10-17/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -314,14 +315,14 @@
     "Finnhub_unavailable(key only in MacBook keychain)",
     "watchlist_panel_empty(follow=0; watch=NOK live)"
   ],
-  "intraday_news_note": "MacBook offline; mini 8787 HMAC OK but Gateway down→snapshot; Finnhub unavailable; CNBC ~13:27 Nasdaq+1.3%/S&P+0.6%/Dow flat; INTC ~+4%; CRWV ~+1%; Brent~$109; Saudi conference→2027; EDGAR JPM 424B2×3+FWP + WMT 424B5; SPCX gift+earnings preview",
+  "intraday_news_note": "MacBook offline; mini 8787 HMAC OK but Gateway down→snapshot; Finnhub unavailable; CNBC ~14:39 Nasdaq+1.2%/S&P+0.5%/Dow flat; INTC ~+2%; CRWV ~-3%; Brent~$110; Gartner AI/neocloud returns doubt; EDGAR JPM 6 routine; SPCX gift+merger difficulty+earnings eve",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-19T12:43/2026-10-19T13:43",
+  "intraday_news_window_et": "2026-10-19T13:43/2026-10-19T14:36",
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 ok; watchlist live (NOK)",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 14,
@@ -336,7 +337,7 @@
   "premarket_news_window_et": "2026-10-15T15:35/2026-10-16T09:32",
   "premarket_news_pushed": true,
   "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-19/intraday-news.md",
-  "intraday_news_run": "2026-10-20T01:43+08:00 scheduled",
+  "intraday_news_run": "2026-10-20T02:42+08:00 scheduled",
   "intraday_news_trigger": "cron",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected (positions=[])",
@@ -369,9 +370,9 @@
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/premarket-news.md",
   "premarket_news_report_commit": "8a8af16b9bd72cc831d28447fd1cb164e3eaa7c3",
-  "intraday_news_report_commit": "fc8ed06677a20d2492772ca8fc31ae951dfaf137",
+  "intraday_news_report_commit": "",
   "intraday_range_report_commit": "93594e6b4e31b89a47c640b7abd51943a7d3dae7",
-  "intraday_news_slot": "fourth ~13:43 ET / 01:43 HKT 10/20",
+  "intraday_news_slot": "fifth ~14:36 ET / 02:36 HKT 10/20",
   "intraday_news_universe_count": 38,
   "intraday_news_universe_counts": {
     "holdings_snapshot": 4,
