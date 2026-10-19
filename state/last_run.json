@@ -370,7 +370,7 @@
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-16/premarket-news.md",
   "premarket_news_report_commit": "8a8af16b9bd72cc831d28447fd1cb164e3eaa7c3",
-  "intraday_news_report_commit": "",
+  "intraday_news_report_commit": "085b6be23ad33a21897c5e770b78d38433494fb5",
   "intraday_range_report_commit": "93594e6b4e31b89a47c640b7abd51943a7d3dae7",
   "intraday_news_slot": "fifth ~14:36 ET / 02:36 HKT 10/20",
   "intraday_news_universe_count": 38,
