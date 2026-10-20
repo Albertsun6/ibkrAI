@@ -6,7 +6,7 @@
  "missing": [
   "close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"
  ],
- "intraday_runs": 9,
+ "intraday_runs": 10,
  "intraday_expected": 7,
  "last_attempt_premarket": "2026-09-15T12:40:24Z",
  "last_attempt_premarket_status": "failed",
@@ -85,15 +85,14 @@
  ],
  "last_attempt_intraday_range": "2026-10-19T21:05:18Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-10-20T16:34:23.636Z",
+ "intraday_news": "2026-10-20T17:40:08.939Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-10-20T16:34:23.636Z",
+ "last_attempt_intraday_news": "2026-10-20T17:40:08.939Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
   "SEC_EDGAR",
   "CNBC_RSS",
   "CNBC_SPCX_Live_WebFetch",
-  "MotleyFool_Midday_WebFetch",
   "Fed_press_RSS(0)",
   "Yahoo_RSS",
   "GoogleNews_RSS",
@@ -109,10 +108,10 @@
   "watchlist_panel_empty(follow=0; watch=NOK live)"
  ],
  "intraday_news_holdings_hit": [
-  "IBKR: quiet; Yahoo crypto-Telegram noise only; no new EDGAR",
-  "INTC: chip rebound narrative cont; no new Kiryat Gat 8-K; no new EDGAR",
-  "NOK: quiet ahead of 10/22; no new EDGAR",
-  "SPCX: Q3 AMC preview heat again (CNBC live ~12:28 analysts bullish; options ~12:34); LSEG ~$12.72B/$0.13; gift/merger/Starshield cont; no EDGAR"
+  "IBKR: quiet; Yahoo/GNews 0; no new EDGAR",
+  "INTC: media cont (CXMT vs MU; JPM upgrade narrative); no new Kiryat Gat 8-K; no new EDGAR",
+  "NOK: quiet ahead of 10/22; NOK currency false-positive only; no new EDGAR",
+  "SPCX: Q3 AMC preview heat again (CNBC live ~13:03 analysts bullish; options ~13:35); LSEG ~$12.72B/$0.13; gift/Starshield/AI-debt cont; earnings NOT out yet; no EDGAR"
  ],
  "intraday_news_macro_count": 5,
  "intraday_news_company_count": 10,
@@ -200,12 +199,12 @@
   "ok": 67,
   "errors": 0,
   "miss": [],
-  "hits": 4,
-  "hits_raw": 4,
+  "hits": 18,
+  "hits_raw": 18,
   "excluded_prev": 0,
   "non_routine": 0,
   "non_routine_list": [],
-  "note": "JPM 424B2 x4; no 8-K/144/FWP; holdings 0; since=2026-10-20T11:41 ET; filtered prior-slot JPM 424B2/FWP and OKLO 144"
+  "note": "JPM 424B2 x18; no 8-K/144/FWP; holdings 0; since=2026-10-20T12:34 ET; filtered prior-slot JPM 424B2/FWP and OKLO 144"
  },
  "intraday_range_last_report": "reports/2026-10-20/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -314,14 +313,14 @@
   "Finnhub_unavailable(key only in MacBook keychain)",
   "watchlist_panel_empty(follow=0; watch=NOK live)"
  ],
- "intraday_news_note": "MacBook offline+mini Gateway down→snapshot+no Finnhub; midday Dow blue-chip lead (~+500–+700 pts caliber); oil pullback on diplomatic hopes; LLY ~+5%; data-center pressure cont; Goldman risk appetite worst since March; SPCX AMC preview heat again ~12:28; EDGAR JPM 424B2 x4; window 2026-10-20 11:41–~12:34 ET third slot",
+ "intraday_news_note": "MacBook offline+mini Gateway down→snapshot+no Finnhub; afternoon Dow blue-chip lead (~+500 pts / +0.97% Reuters 12:06; CNBC ~13:24); oil pullback on diplomatic hopes; healthcare record high / LLY ~+4.7–5%; Equifax/Hasbro/3M movers; Meta ~-2%; SPCX AMC preview heat again ~13:03 (earnings still pending); EDGAR JPM 424B2 x18; window 2026-10-20 12:34–~13:40 ET fourth slot",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
   "NOK": 11010.0,
   "SPCX": 1.0
  },
- "intraday_news_window_et": "2026-10-20T11:41/2026-10-20T12:34",
+ "intraday_news_window_et": "2026-10-20T12:34/2026-10-20T13:40",
  "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 ok; watchlist live (NOK); based on 2026-10-19 close for 2026-10-20 session",
  "premarket_news_macro_count": 6,
  "premarket_news_company_count": 16,
@@ -336,8 +335,8 @@
  "premarket_news_window_et": "2026-10-19T09:35/2026-10-20T09:30",
  "premarket_news_pushed": true,
  "intraday_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-20/intraday-news.md",
- "intraday_news_run": "2026-10-21T00:34+08:00",
- "intraday_news_trigger": "2026-10-20T16:34:23.636Z",
+ "intraday_news_run": "2026-10-21T01:40+08:00",
+ "intraday_news_trigger": "2026-10-20T17:40:08.939Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected (positions=[])",
  "intraday_range_yahoo_close_date": "2026-10-19",
@@ -370,9 +369,9 @@
  "intraday_news_major_macro": true,
  "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-20/premarket-news.md",
  "premarket_news_report_commit": "cbc0abeffb25e5682cdc074dfc3532eb93394b95",
- "intraday_news_report_commit": "853513d5e39d57275ce5270deabf0d15e06fe1d4",
+ "intraday_news_report_commit": "72c6fb0f033951773e2bf2150a6049e4cd4e9d60",
  "intraday_range_report_commit": "660483736b4c360eeffaa555e22d19cdf49e7de4",
- "intraday_news_slot": "third ~12:34 ET / 00:34 HKT 10/21",
+ "intraday_news_slot": "fourth ~13:40 ET / 01:40 HKT 10/21",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
   "holdings": 4,
@@ -408,6 +407,15 @@
    "window_et": "2026-10-20T10:38/2026-10-20T11:41",
    "status": "ok_degraded",
    "report_commit": "3043f7f1b923571386595e00cb442dce1bc3f06a",
+   "major_macro": true,
+   "material_new_holding_event": false
+  },
+  {
+   "trigger": "2026-10-20T16:34:23.636Z",
+   "slot": "third",
+   "window_et": "2026-10-20T11:41/2026-10-20T12:34",
+   "status": "ok_degraded",
+   "report_commit": "853513d5e39d57275ce5270deabf0d15e06fe1d4",
    "major_macro": true,
    "material_new_holding_event": false
   }
