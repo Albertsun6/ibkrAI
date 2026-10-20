@@ -313,10 +313,10 @@
  ],
  "intraday_news_note": "MacBook offline+mini Gateway down→snapshot+no Finnhub; late-session Dow blue-chip (CNBC ~15:29 ~+471/+0.9% title +400; S&P ~+0.3% Nasdaq ~+0.1%); oil pullback; housing warning+yields down; SPCX AMC today still pending; NFLX ~-1% ahead AMC; EDGAR JPM 424B2 x5",
  "intraday_range_holdings": {
-  "IBKR": 82.91,
-  "INTC": 91.69,
-  "NOK": 9.02,
-  "SPCX": 147.79
+  "IBKR": 3.5761,
+  "INTC": 401.0,
+  "NOK": 11010.0,
+  "SPCX": 1.0
  },
  "intraday_news_window_et": "2026-10-20T14:39/2026-10-20T15:39",
  "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67; SPCX Q3 results verified post-close",
