@@ -1,6 +1,58 @@
 # 盘中新闻 · 2026-10-20（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-19T09:35 / 2026-10-20T09:30；报告 `reports/2026-10-20/premarket-news.md`（commit `cbc0abe`）；本档为今日**首档**盘中新闻。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-19T09:35 / 2026-10-20T09:30；报告 `reports/2026-10-20/premarket-news.md`（commit `cbc0abe`）；今日盘中已出**第一档**（约 10:38 ET，commit `b69d13b`）；本节为**第二档**置顶追加。
+
+## 盘中 · 2026-10-20 约 11:41 ET（23:41 HKT 10/20）· 定时 · 盘中新闻 · 第二档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第二档盘中；slot=`second ~11:41 ET / 23:41 HKT 10/20`）
+时间窗（美东）：**2026-10-20 10:38 – 约 11:41 ET**（港时 22:38 – 23:41 HKT 10/20；接今日第一档 `intraday_news` 终点 ≈ 10:38 ET）
+触发：`2026-10-20T15:41:08.065Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 HMAC **OK** 但 Gateway **disconnected** → `positions=[]` → 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用种子（`universe.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：10:38 ET 起申报，**67/67 读取成功**，本窗 **45** 份（**JPM 424B2 ×44** + **JPM FWP ×1**；**无 8-K / 无 Form 144**；持仓四标的 **0** 命中；第一档已报 JPM 424B2×23 / OKLO 144 **不复述**）
+- 公开 RSS ✅：CNBC Top 7；Markets 0；Tech 1；Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）、Google News（SPCX/INTC/NOK/油价/盘中）、WebFetch 核对 CNBC 直播页（更新约 **11:21 ET**）与 SPCX 财报直播页（约 **11:42 ET**）、WebSearch
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。**关注列表暂不可用**（面板 follow=0；引擎 watch=NOK live）。
+
+### 1. 宏观
+1. **盘中段：道指仍领涨但幅度较约 10:40 回落（新）**：第一档约 10:40 记道指约 **+618（+1.2%）**/标普约 **+0.7%**/纳指约 **+0.6%**。本窗 CNBC 直播更新约 **11:21 ET**：道指约 **+523 点（+1%）**、标普约 **+0.4%**、纳指约 **+0.2%**（工业/国防财报 + 油价回落；[CNBC 直播](https://www.cnbc.com/2026/10/19/stock-market-today-live-updates.html)）。Reuters 约 **10:31 ET** 口径仍接近第一档高点（道约 +1.22% / 标普约 +0.70% / 纳约 +0.59%）。只记来源数字，不调和。
+2. **油价续跌 / 外交预期（新）**：CNBC 约 11:21：WTI 约 **−1% 弱至 ~$103**、Brent 约 **−1%+ 至 ~$107**；RSS「Oil prices fall as traders hope for diplomatic progress in Middle East」（约 11:32）。Reuters：Brent 约 **−1.3%**（早盘曾近五个月高位后回落）。
+3. **板块轮动（新）**：Reuters：医疗约 **+1.8%**（纪录高）、金融约 **+1%**；能源领跌；Meta 约 **−2%** 拖累通信。3M 财报后约 **+5%+**（数据中心/Amazon 合作叙事）；Northrop 约 **+6%**；GM 虽 beat 但仍弱（盘前约 −7% 叙事续）。CNBC Tech/Top：数据中心股在韩国 Elice IPO 约 **−30%** 后**仍承压**（约 11:41）。
+4. **AI / 芯片：回升大致延续（续）**：CNBC 约 11:21 仍记 MU/INTC/SNDK 约 **+1%**、AMD 约 **+1%+**、Seagate 约 **+2%**、SMH 约 **+1%**、CRWV 约 **+2%+**；CRWV CDS 约 **>1,121** 压力续。Yahoo「Chip stocks shrug off a scary morning…」约 11:42。
+5. **财报日历（续）**：SPCX / NFLX 今日盘后；UAL 盘后；TSLA / META 周三。NFLX：Yahoo 称电影部门负责人 Dan Lin 离职（约 11:16，管理层变动叙事）。Fed press_all 本窗 **0**。住房开工第一档已报，本窗不复述。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静（续）**：Yahoo/GNews **0**；**无新 EDGAR**。开盘后第二小时无新硬稿。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **芯片回升续 + Kiryat Gat 事故媒体（续）**：CNBC 盘中仍约 **+1%**（随 MU/SNDK）。GNews：Kiryat Gat 工厂气体爆炸、两名工人死亡题头（约 10:53；盘前/第一档已有 Kiryat Gat NF3 线索，本窗为伤亡报道，**无公司 8-K**）。Yahoo 芯片板块综述命中。**无新 EDGAR**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **静（续等 10/22）**：GNews 命中为 Equinor 目标价（挪威克朗 NOK 误匹配）；Yahoo **0**；**无新 6-K**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续（盘后三季报前瞻升温）**：CNBC [Q3 直播页](https://www.cnbc.com/2026/10/20/spacex-spcx-earnings-live-updates-q3-2026html.html) 约 **11:42** 更新：LSEG 共识仍约 **$12.72B / $0.13**；StreetAccount AI 约 $6.47B / connectivity 约 $4.84B / space 约 $1.41B；分析师前瞻（Mizuho $200、Cantor $246、RBC $225 等转述）；赠股/合并/Starshield–乌克兰叙事媒体续。Yahoo/GNews 多条「What to expect / prediction market / Zelenskyy Starlink」题头。**EDGAR 无** SPCX；财报尚未发布。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV / NVDA / AMD / MU / SNDK** · 见宏观第 3–4 条；芯片回升续；数据中心叙事仍紧；CRWV CDS 仍高。
+6. **【选股】NFLX / TSLA / META** · NFLX 今日盘后 + 管理层变动媒体；TSLA/META 周三；META 盘中约 −2%（Reuters）。
+7. **【选股】AMZN / 3M 相关** · 3M–Amazon 数据中心合作/权证叙事推升 3M（宏观背景）。
+8. **【选股】JPM** · EDGAR 本窗仅例行 **424B2 ×44 + FWP ×1**（结构化票据）。
+9. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（10:38 ET 起，67/67）
+- **JPM**：424B2 ×44 + FWP ×1，例行。
+- **无持仓公司新申报，无 8-K，无 Form 144。**（第一档 JPM×23 / OKLO 144 已报，不复述）
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 盘后财报前瞻是本窗最高可见度续篇；**INTC** 跟芯片约 +1% 且 Kiryat Gat 伤亡媒体升温（无 8-K）；**IBKR/NOK** 无新硬公告（NOK 续等 10/22）。
+- 选股侧：芯片回升大致延续；数据中心/Elice 压力仍在；NFLX 管理层变动 + 今日盘后。
+- 宏观：约 11:21 道指仍约 +1% 但低于约 10:40 峰值；油价因外交预期续跌；医疗/金融领涨；Fed 本窗无官方稿。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 Gateway 断；**关注列表暂不可用**（种子 NOK）。
+- 区间可手动重跑；关注 SPCX / NFLX 盘后发布。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
 
 ## 盘中 · 2026-10-20 约 10:38 ET（22:38 HKT 10/20）· 定时 · 盘中新闻 · 第一档
 
