@@ -1,6 +1,58 @@
 # 盘中新闻 · 2026-10-20（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-19T09:35 / 2026-10-20T09:30；报告 `reports/2026-10-20/premarket-news.md`（commit `cbc0abe`）；今日盘中已出**第一档**（约 10:38 ET，commit `b69d13b`）、**第二档**（约 11:41 ET，commit `3043f7f`）、**第三档**（约 12:34 ET，commit `853513d`）、**第四档**（约 13:40 ET，commit `72c6fb0`）；本节为**第五档**置顶追加。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-19T09:35 / 2026-10-20T09:30；报告 `reports/2026-10-20/premarket-news.md`（commit `cbc0abe`）；今日盘中已出**第一档**（约 10:38 ET，commit `b69d13b`）、**第二档**（约 11:41 ET，commit `3043f7f`）、**第三档**（约 12:34 ET，commit `853513d`）、**第四档**（约 13:40 ET，commit `72c6fb0`）、**第五档**（约 14:39 ET，commit `733469e`）；本节为**第六档**置顶追加。
+
+## 盘中 · 2026-10-20 约 15:39 ET（03:39 HKT 10/21）· 定时 · 盘中新闻 · 第六档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第六档盘中；slot=`sixth ~15:39 ET / 03:39 HKT 10/21`）
+时间窗（美东）：**2026-10-20 14:39 – 约 15:39 ET**（港时 02:39 HKT 10/21 – 03:39 HKT 10/21；接今日第五档 `intraday_news` 终点 ≈ 14:39 ET；接近收盘/盘后前）
+触发：`2026-10-20T19:39:42.407Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 HMAC **OK**（`/tmp/asst_get.py`）但 Gateway **disconnected** → `positions=[]` → 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用种子（`universe.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：14:39 ET 起申报，**67/67 读取成功**，本窗 **5** 份（**JPM 424B2 ×5**；**无 8-K / 无 Form 144 / 无 FWP**；持仓四标的 **0** 命中；前五档已报 JPM 424B2/FWP、OKLO 144 **不复述**）
+- 公开 RSS ✅：CNBC Top 8；Markets 0；Tech 1；Economy 1；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）、Google News（SPCX/INTC/油价/收盘段/Fed）、WebFetch 核对 CNBC SPCX 财报直播页（更新约 **15:24 ET**）与 CNBC 盘中直播（约 **15:29 ET**）、WebSearch（Reuters/CNBC/Yahoo 等口径）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。**关注列表暂不可用**（面板 follow=0；引擎 watch=NOK live）。
+
+### 1. 宏观
+1. **收盘前段：道指蓝筹续强，口径从「+500」收窄至约 +400～+470（续/刷新）**：第五档已记 AP 约 13:48 道约 **+539**、CNBC 约 14:34「+500 点」/约 **+514**。本窗 CNBC 盘中直播约 **15:29 ET** 标题「Dow jumps **400** points…」；正文道约 **+471（+0.9%）**、标普约 **+0.3%**、纳约 **+0.1%**；WTI 约 **−不到 1% 至 ~$103**/Brent 约 **−1% 至 ~$108**。Reuters 收盘口径（Euronext 转载）道约 **+490.46（+0.94%）至 52,453.89**、标普约 **+0.4% 至 7,721.27**、纳约 **+0.2% 至 26,484.11**（稿时间偏收盘后，作对照）。只记来源数字，不调和。
+2. **油价续跌 / 中东外交预期（续）**：CNBC Top 约 **15:40**「Oil prices fall as traders hope for diplomatic progress in Middle East」；油价稿 WTI 约 **−0.9% 至 $102.75**/Brent 约 **−1% 至 $108.31**（自盘中高位回落）。航空股受益油价回落题头（Benzinga 约 14:42，跨窗边界）。
+3. **住房 / 利率敏感叙事（续）**：CNBC Top/Economy 约 **15:28**「Housing is flashing warning signs…」；WSJ 约 **14:51**「Treasury Yields Fall on String of Weak Housing Data」。早盘住房开工 −5.2% / pending 低点前档已报，本窗不复述细节。Fed press_all 本窗 **0**。
+4. **板块与个股异动（收盘前）**：CNBC 约 15:20 口径：标普 414 涨 / 89 跌；医疗约 **+2%**、房地产近 **+2%**/公用事业 **+1%+** 领涨；通信/科技/能源偏弱。NFLX 盘前约 **−1%+** 等待盘后财报（CNBC 约 15:29 段）；GM 财报题头约 **15:07**（窄指引/通胀成本叙事）；Boeing 获 FAA 737 Max 10 批准约 **15:38**（非股票池核心，记宏观噪声）。
+5. **财报日历（临近盘后）**：SPCX / NFLX **今日盘后仍未出**；CNBC SPCX 直播约 **15:24** 再更（「ahead of the report」）；webcast 仍约 **16:30 ET**。TSLA / META 周三。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静（续）**：Yahoo/GNews **0**；**无新 EDGAR**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **媒体续、无新 8-K（续）**：GNews FXLeaders「INTC Stock Revives on JPMorgan Intel Upgrade…」（约 **15:12**）；Yahoo 本窗 **0**。本窗**无新 Kiryat Gat / CXMT 8-K**、无公司新公告。**无新 EDGAR**。前档芯片链综述不复述细节。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **静（续等 10/22）**：Yahoo/GNews **0**；**无新 6-K**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续（盘后三季报前瞻再升温；财报尚未发布）**：CNBC [Q3 直播页](https://www.cnbc.com/2026/10/20/spacex-spcx-earnings-live-updates-q3-2026html.html) 约 **15:24 ET** 更新：「Here's why analysts are bullish ahead of the report」；LSEG 共识仍约 **$12.72B / $0.13**；StreetAccount AI 约 $6.47B / connectivity 约 $4.84B / space 约 $1.41B；页内记股价约 **$147.50**。Yahoo 直播覆盖约 **15:06**「AI Wins, Starlink Growth, Starship Plans」。GNews：股价约 **$148** 前瞻（FXLeaders 约 **15:32**）、Louisiana 养老基金新建仓题头（约 **14:53**）、Deutsche Bank 维持 Buy（约 **15:05**）、赠股 catch 续（约 **15:00**）。**EDGAR 无** SPCX；**三季报仍未出**（约 16:00+ ET / webcast 16:30 ET）。注：第三方「Listen to the call」题头仅为前瞻链接，**不记为已发布**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】NVDA / AMZN / MU / AMD / CRWV / ASML** · Amazon 增购 Nvidia 硬件传闻（Yahoo 约 15:29）；MU/记忆体周期题头；CRWV「Big Short」WeWork 类比约 15:12；Neocloud 压力叙事续。
+6. **【选股】LLY / META / NFLX / AAPL / TSLA** · RBC 医疗 overweight 题头（约 15:27）；META 周三 AI 开支前瞻；NFLX 盘前约 −1% 等盘后；AAPL UBS 毛利率压力题头（约 14:46）。
+7. **【选股】JPM** · EDGAR 本窗仅例行 **424B2 ×5**（结构化票据定价补充；前五档大量 424B2/FWP 已过滤）。
+8. **【选股】V / GOOGL / TSM** · Yahoo 个股 RSS 有产品/板块题头（非突发 8-K）。
+9. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（14:39 ET 起，67/67）
+- **JPM**：424B2 ×5，例行（约 14:39–15:01 ET）。
+- **无持仓公司新申报，无 8-K，无 Form 144，无 FWP。**（前五档 JPM 大量 424B2/FWP / OKLO 144 已报，不复述）
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 盘后财报前瞻在约 15:24 再度升温（分析师偏多直播+股价/机构题头），**财报仍未出**；**INTC** 媒体续（JPM 调升叙事）、无新 8-K；**IBKR/NOK** 无新硬公告（NOK 续等 10/22）。
+- 选股侧：NVDA/AMZN AI 硬件传闻；医疗续强；NFLX 盘前偏弱等盘后；CRWV 信用/隐喻压力题头。
+- 宏观：收盘前道指约 +400～+470 点口径（CNBC 15:29）；油价外交预期续跌；住房警告+收益率下行；Fed 本窗无官方稿。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 Gateway 断；**关注列表暂不可用**（种子 NOK）。
+- 区间可手动重跑；下一关注点：**SPCX / NFLX 今日盘后**发布（webcast SPCX 约 16:30 ET）。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
 
 ## 盘中 · 2026-10-20 约 14:39 ET（02:39 HKT 10/21）· 定时 · 盘中新闻 · 第五档
 
