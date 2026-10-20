@@ -1,0 +1,58 @@
+# 盘中新闻 · 2026-10-20（#134 · 模式：盘中定时 · 部分降级）
+
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-19T09:35 / 2026-10-20T09:30；报告 `reports/2026-10-20/premarket-news.md`（commit `cbc0abe`）；本档为今日**首档**盘中新闻。
+
+## 盘中 · 2026-10-20 约 10:38 ET（22:38 HKT 10/20）· 定时 · 盘中新闻 · 第一档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日首档盘中；slot=`first ~10:38 ET / 22:38 HKT 10/20`）
+时间窗（美东）：**2026-10-20 09:30 – 约 10:38 ET**（港时 21:30 – 22:38 HKT 10/20；接今晚盘前 `premarket_news` 终点 ≈ 09:30 ET）
+触发：`2026-10-20T14:38:17.801Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 HMAC **OK** 但 Gateway **disconnected** → `positions=[]` → 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股/关注复用盘前种子（`universe.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：09:30 ET 起申报，**67/67 读取成功**，本窗 **24** 份（**JPM 424B2 ×23** + **OKLO Form 144 ×1**；**无 8-K**；持仓四标的 **0** 命中；盘前已报 ZION/WAL/RGLD/AES 8-K **不复述**）
+- 公开 RSS ✅：CNBC Top 12；Markets 1；Tech 3；Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓+焦点选股）、Google News（SPCX/INTC/NOK/油价/开盘）、WebFetch 核对 CNBC 直播页（更新约 **10:40 ET**）、WebSearch
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注种子 NOK）。**关注列表暂不可用**（面板 follow=0；引擎 watch=NOK live）。
+
+### 1. 宏观
+1. **开盘段先弱后强（新）**：CNBC 称约 **09:30 ET** 标普约 **−0.2%**、纳指约 **−0.4%**、道指接近平盘；约 **10:40 ET** 更新：道指约 **+618 点（+1.2%）**、标普约 **+0.7%**、纳指约 **+0.6%**（工业/国防财报 + 油价回落支撑；[CNBC 直播](https://www.cnbc.com/2026/10/19/stock-market-today-live-updates.html)）。Yahoo 另口径（更新约 PDT 07:25 ≈ 10:25 ET）：道指约 +0.8%、标普约 +0.4%、纳指约 +0.2%（[Yahoo](https://finance.yahoo.com/markets/live/copy-stock-market-today-dow-sp-500-nasdaq-futures-mixed-amid-volatile-week-111612062.html)）。只记来源数字，不调和。
+2. **AI / 芯片：早盘卖压后回升（新）**：开盘段 CNBC 称 MU/INTC/SNDK 约 **−2%**、AMD/Seagate 约 **−1%+**、CRWV 约 **−3%+**（韩国 Elice IPO 约 **−30%** 续压）。同直播约 10:40：MU/INTC/SNDK 约 **+1%**、AMD 约 **+1%+**、Seagate 约 **+2%**、SMH 约 **+1%**、CRWV 约 **+2%+**。CRWV 五年 CDS 约 **>1,121**（日约 +2.22%、周约 +17%）。Anthropic–Nscale 据称磋商第二笔数十亿美元数据中心协议（CNBC 约 10:12 ET）。
+3. **油价：冲高后回落（新）**：早盘媒体称 Brent/WTI 冲高（中东供应担忧）；CNBC 约 10:40：WTI 约 **−1%+ 至 ~$102**、Brent 约 **−2%+ 至 ~$106**。Yahoo 另口径 Brent ~$109 / WTI ~$98（时间略早）。
+4. **住房开工（新）**：商务部：9 月住房开工年化 **122 万**（环比 **−5.2%**，低于共识约 130 万）；单户约 85.9 万（−4.6%）；许可约 140 万（略好于预期）。CNBC 另篇称销售/开工/情绪均弱于预期。
+5. **财报日历（续）**：SPCX / NFLX 今日盘后；UAL 盘后；TSLA / META 周三。GM 盘前报 Q3 过预期并宣布约 **$200 亿**回购计划，盘前约 −7%（非股票池，宏观背景）。Fed press_all 本窗 **0**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静（续）**：盘前已报周一约 $81.35（−1.6%）、Jefferies~$118 / Barclays $117 / BMO $100。本窗：Yahoo/GNews **0**；**无新 EDGAR**。开盘段具体涨跌幅本报告不取价。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **开盘段跟芯片：先弱后回升（JPM 上调续）**：盘前已报周一 JPM→Neutral 后收约 $92.03（+2.4%）+ Kiryat Gat NF3。本窗 CNBC：早盘约 **−2%**，约 10:40 约 **+1%**；GNews 另有欧股约 −6.5% 题头（Xetra 口径，非美股主盘）。**无新 EDGAR**；无公司新公告。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **静（续等 10/22）**：盘前已报 FactSet 约 €5.06B / €462M adj EBIT。本窗 GNews：Inderes 预测营收约 **€5.00B** 题头；另有「管线延至 2027、市场等 10/22」叙事。Yahoo **0**；**无新 6-K**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续（今日盘后三季报前瞻升温）**：盘前已报 AMC + webcast **16:30 ET**、LSEG 共识约 **$12.72B / $0.13**、Musk 赠股叙事。本窗：CNBC 开设 [Q3 直播页](https://www.cnbc.com/2026/10/20/spacex-spcx-earnings-live-updates-q3-2026html.html)（Starlink / AI 收入 / 合并猜测）；期权交易员预期盘后（CNBC 约 10:01）；Yahoo「SpaceX earnings: Live updates」约 09:32；赠股叙事媒体续转。StreetAccount 口径：AI 收入共识约 $6.47B、connectivity 约 $4.84B、space 约 $1.41B（CNBC 直播页）。**EDGAR 无** SPCX 申报。无新公司硬公告（财报尚未发布）。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV / NVDA / AMD / MU / SNDK** · 见宏观第 2 条；芯片早盘卖压后回升；CRWV CDS 仍处压力区。
+6. **【选股】NFLX / TSLA / META** · 本周财报日历：NFLX 今日盘后；TSLA+META 周三。
+7. **【选股】AAPL** · Yahoo：有分析师下调题头；CNBC 期权/估值讨论（约 09:43）。
+8. **【选股】MSFT** · Yahoo：Boeing/Microsoft AI 飞机平台题头；数据中心扩张（Sturtevant）叙事。
+9. **【选股】OKLO** · EDGAR 本窗 **Form 144** ×1（约 09:42 ET）；非 8-K。
+10. **【选股】JPM** · EDGAR 本窗仅例行 **424B2 ×23**（结构化票据定价补充）。
+11. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（09:30 ET 起，67/67）
+- **JPM**：424B2 ×23，例行。
+- **OKLO**：Form 144 ×1。
+- **无持仓公司新申报，无 8-K。**（盘前 ZION/WAL/RGLD/AES 8-K 已报，不复述）
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 今日盘后财报+webcast 是本窗最高可见度前瞻；**INTC** 开盘段跟芯片先弱后回升；**IBKR/NOK** 本窗无新硬公告（NOK 续等 10/22）。
+- 选股侧：AI/芯片早盘卖压后反弹；CRWV CDS 仍紧；NFLX 今日盘后。
+- 宏观：开盘弱 → 约 10:40 道指领涨；油价冲高后回落；住房开工偏弱；Fed 本窗无官方稿。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 Gateway 断；**关注列表暂不可用**（种子 NOK）。
+- 区间可手动重跑；关注 SPCX 盘后发布。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch/WebSearch（Finnhub 本档不可用）。只读，不下单，不含买卖建议。
