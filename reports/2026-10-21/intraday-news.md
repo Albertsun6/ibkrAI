@@ -1,6 +1,60 @@
 # 盘中新闻 · 2026-10-21（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；今日已有**第一档**（约 10:42 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:41 ET）、**第四档**（约 13:41 ET）、**第五档**（约 14:34 ET，置顶）。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；今日已有**第一档**（约 10:42 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:41 ET）、**第四档**（约 13:41 ET）、**第五档**（约 14:34 ET）、**第六档**（约 15:38 ET，置顶）。
+
+## 盘中 · 2026-10-21 约 15:38 ET（03:38 HKT 10/22）· 定时 · 盘中新闻 · 第六档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`sixth ~15:38 ET / 03:38 HKT 10/22`）
+时间窗（美东）：**2026-10-21 14:34 – 约 15:38 ET**（港时 02:34 – 03:38 HKT 10/22；接第五档终点；收盘前约 20 分钟）
+触发：`2026-10-21T19:38:10.282Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（ListMachines connected=false）；✅ **Mac mini 在线** · 8787 HMAC **OK** 但 Gateway 未连（`positions=[]`）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档无法取钥 → 降级为 EDGAR + 公开源
+- SEC EDGAR ✅：14:34 ET 起，**67/67 读取成功**，本窗新 **8** 份，全部为 JPM 例行（424B2 ×7：14:55 / 15:06 / 15:07 / 15:25 / 15:26 / 15:30 / 15:33 ET；FWP ×1：14:43 ET）；**无 8-K / 无 Form 4 / 无 Form 144**；持仓四标的 **0**
+- 公开 RSS ✅：CNBC Top 8 / Markets 2 / Tech 2 / Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 34 只焦点选股）、Google News、WebFetch（CNBC 直播 15:32 ET）、WebSearch（Investing.com / TheFly / Benzinga / Barchart）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注种子 NOK）。**关注列表暂不可用**（面板 follow=0；引擎 watch=NOK）。
+
+### 1. 宏观
+1. **指数（尾盘，较第五档略回落）**：CNBC 直播（更新于 **15:32 ET**）：纳指综指 **+1.1%**、标普 500 **+0.6%**、道指 **+271 点（+0.5%）**（第五档 14:26 为 +1.3% / +0.7% / +317 点）。标题「Musk 的 SpaceX 与 Tesla 重燃科技涨势」。NVDA、SpaceX 为纳指前两大贡献者。
+2. **芯片**：CNBC 15:32 仍写 AMD 涨近 4%、NVDA 超 2%、MU / MRVL 各超 2%、SMH +2%（续）。CNBC Investing Club 15:01「SpaceX 给 AI 交易打了一针」。
+3. **美债 / 债市**：CNBC 早段 10 年期约 5.119%、2 年期约 4.789%（本窗无新收益率数字）；BlackRock Rieder（CNBC 15:32）称高等级债券有「历史性」机会。
+4. **原油**：Barchart（GNews 15:25 收录）标题「原油收盘后因美国国务院警告走高」——本档未能读到正文与价位，只记标题；FXEmpire 15:01 称美方尝试重启俄乌谈判、WTI 走低。美油已于 14:30 ET 结算，价位以收盘报为准。
+5. **日历**：META（CNBC 15:38 直播已开）、TSLA、IBM、Southwest **今日盘后**，截至本窗终点**均未发布**；NOK 明日 10/22 三季报（约 13:00 HKT 10/22）；Fed press_all 本窗 **0**（议息前静默期）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静**：本窗 Yahoo / GNews 无新稿；**无新 EDGAR**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续**：Columbus Dispatch（GNews 15:01）「Intel 发布 New Albany 芯片厂施工进展」，为俄亥俄厂桁架稿延续；**无新 EDGAR / 无 8-K**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **静**：本窗无新稿；**无新 6-K**，续等 10/22。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续**：CNBC 15:32 仍写 **+7%**（与第五档同；Benzinga 13:49 稿曾引 +9.83%，窗前）。本窗新稿多为点评与转载：Yahoo 14:36 JPM（Anmuth 目标价 $240→$500，「triple」，第一档已报）；Teslarati 14:56「财报电话会后多家上调目标价」汇总稿；各家数字据 Investing.com / TheFly / Benzinga 当日早段稿（窗前）：Goldman $245、Citi $240、Pivotal $260、Mizuho $205、TD Cowen $224、Cantor $345；Stocktwits 14:49 引 Bloomberg：John Malone 称 SpaceX 或向 Skydance 投资约 80–100 亿美元（媒体转述，非公司公告）；Motley Fool 15:25 称 AST SpaceMobile 跌至 52 周低与 SpaceX 80 亿美元频谱交易有关；TIKR 15:19 Musk 称 AI 瓶颈在「电力与冷却」带动 Bloom Energy +8%。**EDGAR 本窗无** SPCX 新申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】META** · 新墨西哥 250 亿美元罚款稿续（CNBC 15:20、Yahoo 15:02–15:13，第四档已报）；今日盘后财报，CNBC 直播 15:38 已开。
+6. **【选股】TSLA** · CNBC 15:32「涨超 3%」（续）；今日盘后财报。
+7. **【选股】NVDA / AMD / MU / ASML** · 见宏观 2；Yahoo 14:45「Nvidia 11 亿美元 KYEC 交易」、14:52 ASML 相关点评（评论稿）。
+8. **【选股】NFLX** · CNBC 15:32 跌超 5%（续）。
+9. **【选股】BRK.B** · CNBC：A/B 股创 52 周新高（续）。
+10. **【选股】NEE** · Q3 2026 业绩电话会文字稿（Yahoo 14:57）。
+11. **【选股】JPM** · EDGAR 例行 **424B2 ×7 + FWP ×1**。
+12. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（14:34 ET 起，67/67）
+- JPM：424B2 ×7（例行初步定价补充，14:55 / 15:06 / 15:07 / 15:25 / 15:26 / 15:30 / 15:33 ET）+ FWP ×1（14:43 ET）。
+- **持仓公司无新申报；无 8-K、无 Form 4、无 Form 144。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 尾盘仍约 +7%（CNBC 15:32），本窗为目标价汇总 / Skydance / AST 等评论与转载；**INTC** 俄亥俄厂施工稿续；**IBKR**、**NOK** 本窗静。本窗无持仓公司新公告。
+- 宏观：指数尾盘维持涨势但较第五档略收（CNBC 15:32 纳 +1.1% / 标普 +0.6% / 道 +271 点）；原油有「收盘后因美国国务院警告走高」标题（Barchart，未读到正文）。本窗无新的重大宏观突发。META / TSLA / IBM 盘后待出。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini Gateway 未连；**关注列表暂不可用**（种子 NOK）。
+- 区间可手动重跑。
+
+---
+来源：SEC EDGAR、CNBC RSS / 直播（15:32 ET）、Fed press RSS、Yahoo 个股 RSS、Google News RSS（Teslarati / Columbus Dispatch / Barchart / FXEmpire）、Stocktwits、Motley Fool、TIKR、Investing.com / TheFly / Benzinga（经 WebSearch）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
 
 ## 盘中 · 2026-10-21 约 14:34 ET（02:34 HKT 10/22）· 定时 · 盘中新闻 · 第五档
 
