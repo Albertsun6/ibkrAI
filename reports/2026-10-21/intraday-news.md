@@ -1,6 +1,57 @@
 # 盘中新闻 · 2026-10-21（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；本节为今日**第一档**。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；今日已有**第一档**（约 10:42 ET）、**第二档**（约 11:36 ET，置顶）。
+
+## 盘中 · 2026-10-21 约 11:36 ET（23:36 HKT 10/21）· 定时 · 盘中新闻 · 第二档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`second ~11:36 ET / 23:36 HKT 10/21`）
+时间窗（美东）：**2026-10-21 10:42 – 约 11:36 ET**（港时 22:42 – 23:36 HKT；接第一档终点）
+触发：`2026-10-21T15:36:17.720Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（ListMachines connected=false）；✅ **Mac mini 在线** · 8787 HMAC **OK** 但 Gateway **disconnected**（`connectivity_state=disconnected`，`positions=[]`）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档无法取钥 → 降级为 EDGAR + 公开源
+- SEC EDGAR ✅：10:42 ET 起，**67/67 读取成功**，本窗 **18** 份，全部为 JPM 例行 424B2；**无 8-K / 无 Form 4 / 无 Form 144**；持仓四标的 **0**（第一档 JPM 424B2 ×4、AEP Form 4 ×2 已过滤）
+- 公开 RSS ✅：CNBC Top 7 / Markets 1 / Tech 1 / Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 34 只焦点选股）、Google News、WebSearch / WebFetch（Reuters、AP、Proactive 直播、SquawkNews、Investing.com）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注种子 NOK）。**关注列表暂不可用**（面板 follow=0；引擎 watch=NOK）。
+
+### 1. 宏观
+1. **指数（盘中段）**：SquawkNews 约 **11:15 ET**（15:15 UTC）跨资产口径：标普 500 **+0.32%**、纳指 100 **+0.93%**、罗素 2000 **+0.52%**；VIX **16.79（−3%）**；10 年美债 **5.111%（−0.6bp）**、5 年 4.929%、30 年 5.418%；美元指数 +0.08%。较早口径对照：AP 约 10:15 ET 道 −30 点（−0.1%）/ 标普约平 / 纳 +0.4%；Reuters 09:54 ET 道 +0.17% / 标普 +0.23% / 纳 +0.56%，费城半导体 +1.2%。各源时点不同，只记来源数字，不调和。
+2. **原油 / 地缘（新）**：Brent **突破 $110**（GreekReporter 约 10:57「Middle East tensions」）、Crux Investor 约 11:18 称 Brent **五个月高位**（霍尔木兹航运威胁、胡塞袭击沙特能源设施）；XTB 约 11:14 EIA 原油库存降幅超预期但馏分油增加；SquawkNews 11:15 口径 WTI 约 −0.04%（日内基本平）。CNBC 约 11:35：乌克兰无人机打击令俄罗斯柴油出口受重创，Trump 把柴油涨价归咎乌克兰（中期选举两周后）。
+3. **企业 / 行业面**：Super Micro 上调指引后约 +12%（Reuters），Dell/HPE 跟涨；Netflix 遭多家券商下调目标价（Yahoo 约 11:23）；eBay 裁员 9%（CNBC 约 11:17）；Salesforce 收购 Braze（CNBC 约 11:27）；CNBC 约 11:30：高盛/摩根大通/大摩今年股票交易收入约 $520 亿、占约 80% 份额。
+4. **日历**：TSLA、META **今日盘后**财报；NOK 明日 10/22 三季报；Fed press_all 本窗 **0**（下周议息前静默期）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **续**：Autonomous Trading 转载续（Investing.com、StockTitan 原稿复述）；本窗**无新公司公告、无新 EDGAR**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **新（媒体）**：CNBC **11:00 ET**「Intel 俄亥俄晶圆厂完成首个主体桁架安装」，该厂较原计划至少晚 5 年、仍未宣布大型外部客户。另：Susquehanna 芯片目标价调整（Seeking Alpha 约 11:03，第一档已报的续）；24/7 Wall St. 约 11:04「SpaceX 一句话带动 NVDA/INTC/SNDK 反弹」。**无新 EDGAR / 无 8-K**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **静**：GuruFocus 约 11:12 财报前瞻（关注股息可持续性）；本窗**无新 6-K**，续等 10/22。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续（财报后大涨 + 券商点评）**：Morgan Stanley 称 Q3 与算力扩建强化 AI 增长逻辑（Yahoo 约 11:22）；BofA 称 Q3 超预期由 Super Intelligence、Connectivity 分部驱动（约 10:53）；Musk 称 2027 年末营收年化或达 $1 万亿（约 10:50）。Proactive **11:05 ET**：Musk 支持与 Tesla 合并的战略逻辑但称远未确定，需两个特委会谈条款并经 Tesla 股东投票。另：欧盟要求 SpaceX 恢复对乌克兰的完整 Starlink 服务（Anadolu 约 10:52）；Larry Ellison 以所持 Tesla/SpaceX 股票质押融资（24/7 Wall St. 约 11:27）。涨幅口径仍为第一档报的约 +9%～+11%（Reuters 10.7%）。**EDGAR 本窗无** SPCX 新申报；10/22 约 13 亿股解禁（盘前档已报）。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】TSLA / META** · 今日盘后财报；TSLA 随合并题材续涨（Reuters 约 +3.7%）；META「财报前上涨」（IBD 约 11:03）。
+6. **【选股】NFLX** · 财报后遭券商集体下调目标价（Yahoo 约 11:23）；BofA 称 Q3「不改变叙事」（约 11:11）。
+7. **【选股】NVDA / AMD / DELL / CRWV / NBIS / MU** · 黄仁勋谈 AI 瓶颈「持续转移」（约 11:15）；CrowdStrike 扩大与 NVIDIA AI 智能体安全合作；Dell 随 Super Micro 跳涨；CRWV 债务与客户集中度看空文（约 11:06）；Burry 做空 Nebius 题头（约 11:10）；MU 财报前预期上调榜（约 11:02）。
+8. **【选股】JPM** · EDGAR 例行 **424B2 ×18**；CNBC 约 11:30 三大投行股票交易收入题头。
+9. **【选股】GOOGL / AMZN / AAPL** · Pichai 称云业务为 AI 竞赛牺牲收入（约 10:49）；Apple 扩大美国 iPhone 供应商网络（约 11:05）。
+10. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（10:42 ET 起，67/67）
+- JPM：424B2 ×18（例行结构化票据）。
+- **持仓公司无新申报；无 8-K、无 Form 4、无 Form 144。**
+
+### 3. 盘中突发提示
+- 持仓侧：**INTC** 俄亥俄晶圆厂进度报道（媒体，非公司申报）；**SPCX** 券商点评（MS / BofA）+ 合并「远未确定」表态续；**IBKR / NOK** 本窗无新硬稿。
+- 宏观：Brent 破 $110、五个月高位（中东航运风险）；纳指 100 约 +0.9%（11:15 口径），标普小涨、VIX 回落；TSLA / META 盘后。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini Gateway 断；**关注列表暂不可用**（种子 NOK）。
+- 区间可手动重跑。
+
+---
+来源：SEC EDGAR、CNBC RSS、Fed press RSS、Yahoo 个股 RSS、Google News RSS、Reuters / AP / Proactive Investors / SquawkNews / Investing.com（经 WebSearch / WebFetch）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
 
 ## 盘中 · 2026-10-21 约 10:42 ET（22:42 HKT）· 定时 · 盘中新闻 · 第一档
 
