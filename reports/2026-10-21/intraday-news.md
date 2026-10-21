@@ -1,6 +1,62 @@
 # 盘中新闻 · 2026-10-21（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；今日已有**第一档**（约 10:42 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:41 ET）、**第四档**（约 13:41 ET，置顶）。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；今日已有**第一档**（约 10:42 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:41 ET）、**第四档**（约 13:41 ET）、**第五档**（约 14:34 ET，置顶）。
+
+## 盘中 · 2026-10-21 约 14:34 ET（02:34 HKT 10/22）· 定时 · 盘中新闻 · 第五档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`fifth ~14:34 ET / 02:34 HKT 10/22`）
+时间窗（美东）：**2026-10-21 13:41 – 约 14:34 ET**（港时 01:41 – 02:34 HKT 10/22；接第四档终点）
+触发：`2026-10-21T18:34:55.998Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（ListMachines connected=false）；✅ **Mac mini 在线** · 8787 HMAC **OK** 但 Gateway **disconnected**（`connected=false`，`positions=[]`）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档无法取钥 → 降级为 EDGAR + 公开源
+- SEC EDGAR ✅：13:41 ET 起，**67/67 读取成功**，原始 5 份，剔除第四档已报 2 份（13:41 / 13:42 ET）后本窗新 **3** 份（13:52 / 13:59 / 14:18 ET），全部为 JPM 例行 424B2；**无 8-K / 无 Form 4 / 无 Form 144**；持仓四标的 **0**
+- 公开 RSS ✅：CNBC Top 7 / Markets 0 / Tech 2 / Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 34 只焦点选股）、Google News、WebFetch（CNBC 直播 14:26 ET、MT Newswires 14:11 ET）、WebSearch（GuruFocus / The Fly / CBS / Nokia / Fierce Network）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注种子 NOK）。**关注列表暂不可用**（面板 follow=0；引擎 watch=NOK）。
+
+### 1. 宏观
+1. **指数（午后，续高位）**：CNBC 直播（更新于 **14:26 ET**）：纳指综指 **+1.3%**、标普 500 **+0.7%**、道指 **+317 点（+0.6%）**（第四档 13:21 ET 为 +234 点）。MT Newswires **14:11 ET**：纳指 +1.3% 至 26,756、标普 +0.7% 至 7,764.6、道指 +0.4% 至 52,722.8；科技板块领涨，通信服务跌幅最大。各源时点不同，只记来源数字，不调和。
+2. **芯片**：CNBC 14:26：AMD 涨近 4%，NVDA 涨超 2%，MU、MRVL 各涨超 2%，SMH +2%（SpaceX AI 业务增长九倍带动 AI 交易）。
+3. **美债**：MT 14:11：2 年期 **4.79%**、10 年期 **5.11%**，盘中变化不大（第四档已报 20 年期拍卖 5.469%，续）。
+4. **原油 / 贵金属**：MT 14:11：WTI −1.3% 至 **$96.58**、Brent −0.3% 至 **$108.50**（第四档 12:53 为 $97.22 / $108.89，小幅回落）；同稿引 CNBC：伊朗革命卫队周二称水雷阻止三艘油轮走霍尔木兹「未授权航线」。现货黄金 +0.2% 至 **$4,131.84**，白银 −0.5% 至 $57.71。
+5. **日历**：META、TSLA、IBM、Southwest **今日盘后**（CNBC Meta 直播 14:28 已开）；NOK 明日 10/22 三季报（芬兰时间约 08:00 ≈ 13:00 HKT 10/22）；Fed press_all 本窗 **0**（议息前静默期，下周议息）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静**：本窗 Yahoo / GNews 无新稿；**无新 EDGAR**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续（转载）**：GuruFocus（GNews 14:18 收录）汇总 Susquehanna 目标价 $115→$105、维持 Neutral（第一档已报），并列 TD Cowen $95、JPMorgan 上调至 Neutral（$85）；称 INTC 近期约 $92、10/29 发三季报。Stocktwits（13:41）再发俄亥俄厂桁架稿，称亚利桑那厂目标 2028 年投产。**无新 EDGAR / 无 8-K**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **静**：本窗无新稿（窗前已有 Nokia / T-Mobile / NVIDIA 首次商用网 AI-RAN 通话博文，第一档 GTC Berlin 条已覆盖）；**无新 6-K**，续等 10/22。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续（涨幅较第四档收窄）**：CNBC 14:26：SpaceX **+7%**；MT 14:11：**+8.3%**（第四档 12:53 MT 为 +9.8%）。合并话题续：Yahoo 视频 14:17「Musk 称 SpaceX 与 Tesla 合并说得通」（财报 webcast 发言，续）；TIKR 14:07 引 Gary Black 称合并「不会增加多少价值」、预计约 $420/股全股票报价；Altimeter Gerstner 给 Tesla 合并情景 $420–$550 区间（Yahoo 13:42）；Saxo 估两家合并市值约 3.5 万亿美元（MT）。**Starlink / 乌克兰**：GNews 14:20 收录 CBS 稿「Musk 本人决定限制乌克兰使用 SpaceX 卫星网络」——CBS 首发于 10/20 21:17 ET（窗前，WSJ 首报），本窗为重现，非新事件。**EDGAR 本窗无** SPCX 新申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】TSLA** · CNBC 14:26 涨超 3%、MT 14:11 +3.6%；今日盘后财报，合并 / Robotaxi / Optimus / 资本开支为焦点（Yahoo 14:10 直播）。
+6. **【选股】META** · 新墨西哥 250 亿美元罚款稿多家转载（Yahoo 13:44 / 14:01 / 14:23，第四档已报，续）；今日盘后财报。
+7. **【选股】AMD / NVDA / MU** · 见宏观 2（CNBC 14:26）。
+8. **【选股】AMZN / NVDA** · Business Insider（Yahoo 14:06 转）：亚马逊部分 Nvidia 芯片因缺电闲置在仓库。
+9. **【选股】NFLX** · MT 14:11 −4.4%、CNBC 14:26 跌超 5%（四季度指引偏弱、下调广告收入指引，续）。
+10. **【选股】BRK.B** · CNBC 直播：B 股 +0.5% 至 $543，创 52 周新高。
+11. **【选股】CAT** · IronSight AI 与 Fast Iron 合作，为 Caterpillar 等经销商提供 AI 库存采集（Yahoo 13:50，非公司公告）。
+12. **【选股】JPM** · EDGAR 例行 **424B2 ×3**。
+13. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（13:41 ET 起，67/67）
+- JPM：424B2 ×3（例行结构化票据，13:52 / 13:59 / 14:18 ET；另 13:41 / 13:42 两份第四档已报，已剔除）。
+- **持仓公司无新申报；无 8-K、无 Form 4、无 Form 144。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 仍涨但幅度收窄（CNBC 14:26 +7% / MT 14:11 +8.3%，第四档约 +10%），合并评论续，乌克兰 Starlink 稿为旧闻重现；**INTC** 目标价 / 工厂稿转载；**IBKR**、**NOK** 本窗静。本窗无持仓公司新公告。
+- 宏观：指数午后维持高位（CNBC 14:26 纳 +1.3% / 标普 +0.7% / 道 +317 点）；10 年期约 5.11%；WTI 跌至约 $96.6、Brent 约 $108.5；金价约 $4,132。本窗无新的重大宏观突发。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini Gateway 断；**关注列表暂不可用**（种子 NOK）。
+- 区间可手动重跑。
+
+---
+来源：SEC EDGAR、CNBC RSS / 直播（14:26 ET）、Fed press RSS、Yahoo 个股 RSS、Google News RSS、MT Newswires（14:11 ET）、TIKR、Business Insider、GuruFocus / The Fly、Stocktwits、CBS News、Nokia / Fierce Network（经 WebSearch / WebFetch）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
+
 
 ## 盘中 · 2026-10-21 约 13:41 ET（01:41 HKT 10/22）· 定时 · 盘中新闻 · 第四档
 
