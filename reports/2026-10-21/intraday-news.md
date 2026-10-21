@@ -1,6 +1,61 @@
 # 盘中新闻 · 2026-10-21（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；今日已有**第一档**（约 10:42 ET）、**第二档**（约 11:36 ET，置顶）。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；今日已有**第一档**（约 10:42 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:41 ET，置顶）。
+
+## 盘中 · 2026-10-21 约 12:41 ET（00:41 HKT 10/22）· 定时 · 盘中新闻 · 第三档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`third ~12:41 ET / 00:41 HKT 10/22`）
+时间窗（美东）：**2026-10-21 11:36 – 约 12:41 ET**（港时 23:36 HKT 10/21 – 00:41 HKT 10/22；接第二档终点）
+触发：`2026-10-21T16:41:10.896Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（ListMachines connected=false）；✅ **Mac mini 在线** · 8787 HMAC **OK** 但 Gateway **disconnected**（`connectivity_state=disconnected`，`positions=[]`）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档无法取钥 → 降级为 EDGAR + 公开源
+- SEC EDGAR ✅：11:36 ET 起，**67/67 读取成功**，本窗 **15** 份（11:42–12:38 ET），全部为 JPM 例行 424B2；**无 8-K / 无 Form 4 / 无 Form 144**；持仓四标的 **0**；与第二档 18 份无重复
+- 公开 RSS ✅：CNBC Top 11 / Markets 2 / Tech 4 / Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 34 只焦点选股）、Google News、WebSearch / WebFetch（CNBC 直播、Reuters、AP、Radiocor、Investing.com、Inderes）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注种子 NOK）。**关注列表暂不可用**（面板 follow=0；引擎 watch=NOK）。
+
+### 1. 宏观
+1. **指数（午盘）**：CNBC 直播 **12:38 ET** 口径：纳指综指 **+1%**、标普 500 **+0.5%**、道指 **+142 点（+0.3%）**；科技回流由 SpaceX / Tesla 带动。较早口径对照：AP 11:30 ET 标普 +0.4% / 道 +127 点 / 纳 +1%；Radiocor 15:18 GMT（11:18 ET）道 +0.07% / 标普 +0.34% / 纳 +0.86%。各源时点不同，只记来源数字，不调和。本窗**无新的 10 年美债 / VIX 盘中口径**（第二档 11:15 ET：10 年 5.111%、VIX 16.79）。
+2. **芯片链**：CNBC 12:38：AMD 约 +3%、NVDA 近 +2%、MU / MRVL 各约 +2%、SMH 近 +1%；Moody's 把 TSMC 评级上调至 **Aa2**（Yahoo 约 12:16）；Micron 称对手 DRAM 设计有「根本问题」、2027 年推 3D DRAM（约 12:18）。
+3. **原油 / 地缘**：Reuters（稿件更新约 11:41 ET）：Brent 10:50 ET **$109.04（+0.2%）**、WTI **$97.72（−0.1%）**，两者日内一度涨约 $2、Brent 仍近五个月高；克里姆林宫称普京同意最早下月恢复美方斡旋的俄乌谈判；霍尔木兹船只遇袭续。IBD 11:43：WTI 约 $97。United Airlines 因燃油成本下调 Q4 利润指引（预计 Q4 燃油均价 $4.80/加仑），股价仍约 +4%（CNBC）。CNBC 12:18：乌克兰无人机重创俄柴油出口（第二档已报，续）。
+4. **突发 / 其他**：CNBC **12:17**：PHP 语言曝严重漏洞，欧洲多国政府网站等下线，修复已部署。CNBC 12:16：「市场脆弱平静将从周五起受考验」。Netflix 跌超 5%（CNBC 12:38）；Berkshire B 创新高约 $543（CNBC）。
+5. **日历**：TSLA、META、IBM、Southwest **今日盘后**；NOK 明日 10/22 三季报（Inderes：芬兰时间 08:00 发布 ≈ 01:00 ET / 13:00 HKT 10/22）；Fed press_all 本窗 **0**（下周议息前静默期）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **旧闻转载**：AD HOC NEWS 约 11:55「BMO 目标价降至 $100」——经核为 **10/16** 旧稿（BMO 105→100、维持 Outperform；TheFly / Investing.com 10/16 原稿）。本窗**无新公司公告、无新 EDGAR**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续（媒体）**：CNBC 12:03 重发俄亥俄晶圆厂首个主体桁架稿（第二档 11:00 已报）；Yahoo 约 11:46「Intel 推进亚利桑那、俄亥俄工厂项目，芯片需求前景改善」；Seeking Alpha 12:07 观点文。**无新 EDGAR / 无 8-K**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **静**：本窗无新稿；财报前共识（Seeking Alpha 09:51 ET，窗前）GAAP EPS €0.05、营收 €50.6 亿；MarketWatch 10/20 前瞻：焦点为是否上调全年指引与元件供给。**无新 6-K**，续等 10/22。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续（财报后大涨）**：CNBC 12:08 / 12:38「SpaceX 涨约 10%」，Q3 营收 +161%、AI 业务增长九倍，与 Tesla 已成立特委会商议合并；Proactive 11:58「AI 基础设施带动扭亏，但资本开支攀升」；StockTwits 11:44 解读 JPM $500 目标价（第一档已报的续）；CNBC 12:01 Musk 称合并是「好主意」、Tesla 盘后财报；CNBC 11:58 Gerstner 谈 Musk 经 Trump Accounts 赠股；Decrypt 12:16 合并后约 3 万枚比特币持仓题头。**EDGAR 本窗无** SPCX 新申报；10/22 约 13 亿股解禁（盘前档已报）。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】TSLA / META** · 今日盘后财报；TSLA 午盘涨超 3%（CNBC 12:38）；META 盘前上涨、CNBC 开财报直播（12:20）。
+6. **【选股】NVDA / AMD / MU / TSM** · 见宏观第 2 条（午盘芯片走强、TSMC 评级上调、Micron 3D DRAM）；黄仁勋谈 RTK Spark（约 12:31）。
+7. **【选股】NFLX** · 跌超 5%（全年营收指引低于预期、下调广告营收指引，CNBC）；Wedbush 称广告需求完好（约 12:27）。
+8. **【选股】GOOGL / AMZN / MSFT / AAPL** · Alphabet 约 −2%（Pichai 称云业务为 AI 容量让出营收，约 11:48），Amazon 微跌、Microsoft 持平；Morgan Stanley 称 Apple 财报前布局「略具挑战」（约 11:41）。
+9. **【选股】BRK.B** · 创 52 周新高约 $543（CNBC）。
+10. **【选股】JPM** · EDGAR 例行 **424B2 ×15**。
+11. **【选股】BE** · Musk 称电力是 AI 真正瓶颈，Bloom Energy 财报前约 +7%（24/7 Wall St. 约 11:57）。
+12. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（11:36 ET 起，67/67）
+- JPM：424B2 ×15（例行结构化票据，11:42–12:38 ET）。
+- **持仓公司无新申报；无 8-K、无 Form 4、无 Form 144。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 续涨约 10%（CNBC 午盘口径）+ 合并题材续；**INTC** 工厂进度媒体稿续；**IBKR** 仅 10/16 旧稿转载；**NOK** 静等财报。本窗无持仓公司新公告。
+- 宏观：午盘纳指约 +1%、标普 +0.5%（CNBC 12:38），芯片走强；Brent 约 $109、近五个月高；PHP 漏洞致欧洲政府网站下线。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini Gateway 断；**关注列表暂不可用**（种子 NOK）。
+- 区间可手动重跑。
+
+---
+来源：SEC EDGAR、CNBC RSS / 直播、Fed press RSS、Yahoo 个股 RSS、Google News RSS、Reuters / AP / Radiocor / Investing.com / Inderes / MarketWatch（经 WebSearch / WebFetch）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
+
 
 ## 盘中 · 2026-10-21 约 11:36 ET（23:36 HKT 10/21）· 定时 · 盘中新闻 · 第二档
 
