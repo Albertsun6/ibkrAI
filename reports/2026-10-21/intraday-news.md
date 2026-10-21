@@ -1,6 +1,62 @@
 # 盘中新闻 · 2026-10-21（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；今日已有**第一档**（约 10:42 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:41 ET，置顶）。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-20T15:40 / 2026-10-21T09:32；报告 `reports/2026-10-21/premarket-news.md`（commit `34d0b66`）；今日已有**第一档**（约 10:42 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:41 ET）、**第四档**（约 13:41 ET，置顶）。
+
+## 盘中 · 2026-10-21 约 13:41 ET（01:41 HKT 10/22）· 定时 · 盘中新闻 · 第四档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`fourth ~13:41 ET / 01:41 HKT 10/22`）
+时间窗（美东）：**2026-10-21 12:41 – 约 13:41 ET**（港时 00:41 – 01:41 HKT 10/22；接第三档终点）
+触发：`2026-10-21T17:41:26.754Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文。
+
+数据源状态：
+- ❌ **MacBook 离线**（ListMachines connected=false）；✅ **Mac mini 在线** · 8787 HMAC **OK** 但 Gateway **disconnected**（`connected=false`，`connectivity_state=disconnected`，`positions=[]`）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档无法取钥 → 降级为 EDGAR + 公开源
+- SEC EDGAR ✅：12:41 ET 起，**67/67 读取成功**，本窗 **5** 份（13:09–13:42 ET），全部为 JPM 例行 424B2；**无 8-K / 无 Form 4 / 无 Form 144**；持仓四标的 **0**；与第三档 15 份无重复
+- 公开 RSS ✅：CNBC Top 8 / Markets 0 / Tech 3 / Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 34 只焦点选股）、Google News、WebSearch / WebFetch（CNBC 直播 / 午盘异动、MT Newswires、AP、RTTNews、investingLive、Nokia IR、Panke 解禁表、Motley Fool）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注种子 NOK）。**关注列表暂不可用**（面板 follow=0；引擎 watch=NOK）。
+
+### 1. 宏观
+1. **指数（午后）**：CNBC 直播（更新于 **13:21 ET**）：纳指综指 **+1.3%**、标普 500 **+0.7%**、道指 **+234 点（+0.5%）**，较第三档（12:38 ET 纳 +1% / 标普 +0.5% / 道 +142 点）进一步走高。MT Newswires **12:53 ET**：纳指 +1.2% 至 26,739.1、标普 +0.6% 至 7,757.9、道指 +0.4% 至 52,681.9。AP 约 12:50「SpaceX 带动 AI 股，华尔街走高」。各源时点不同，只记来源数字，不调和。
+2. **美债**：**13:00 ET 20 年期国债增发 130 亿美元**：中标利率 **5.469%**（前次 5.420%），尾差 **0.9bp**（均值 0.2bp），投标倍数 **2.73**（前次 2.57），间接认购 58.2%（均值 65.2%）；investingLive 评级 C（RTTNews 13:12、investingLive 13:03）。同稿 10 年期约 **5.106%**、30 年期约 5.413%。本窗无新 VIX 口径（第二档 11:15 ET：16.79）。
+3. **原油**：MT Newswires 12:53：WTI −0.6% 至 **$97.22**、Brent +0.1% 至 **$108.89**；EIA 原油库存降 310 万桶（预期降 34 万桶，第一档已报，续）。CNBC 13:27 专题：乌克兰无人机打击令俄罗斯柴油出口受重创，Trump 把柴油涨价归咎乌克兰（续）。
+4. **加密 / 风险偏好**：CNBC 午盘异动（12:48）：比特币涨超 2%、站上 $84,000，Strategy +7%、MARA +3%；Quartz 13:11 称比特币逼近 $85,000。
+5. **日历**：TSLA、META、IBM、Southwest **今日盘后**；NOK 明日 10/22 三季报（Nokia IR：芬兰时间约 08:00 ≈ 01:00 ET / 13:00 HKT 10/22）；SPCX 10/22 解禁（见持仓条）；Fed press_all 本窗 **0**（议息前静默期）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静**：本窗无新稿；Autonomous Trading（10:00 ET 发布，第一档已报）仅有转载（Investing.com 10:07、StockTitan）；Yahoo 13:30 一篇 Coinbase 稿被挂到 IBKR 标签，内容与 IBKR 无关。**无新 EDGAR**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续（媒体）**：CNBC 12:55 第三次重发俄亥俄晶圆厂首个主体桁架稿（「较计划至少晚 5 年、尚无大型外部客户」）；StocksToTrade 称 INTC 周三约 +2.3%（AI 押注与 Terafab 担忧交织）；MarketBeat：Susquehanna 目标价降至 $105、维持 Neutral（第一档已报的续）。**无新 EDGAR / 无 8-K**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注种子；快照 11,010 股）· **静**：本窗无新稿；Nokia IR 页 18:48 EEST（11:48 ET，窗前）显示纽交所 $9.20 +2.00%、赫尔辛基 €8.23 +1.13%；共识仍为 GAAP EPS €0.05、营收 €50.6 亿（Seeking Alpha，窗前）。**无新 6-K**，续等 10/22。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续（财报后大涨）**：MT Newswires 12:53：SpaceX **+9.8%**，领涨市值超 2000 亿美元的大盘股及纳指；CNBC 午盘异动 12:48：+10%，持有 SpaceX 股份的 EchoStar +8%，Rocket Lab +4%、Firefly +5%；Yahoo 13:01：Tesla 涨 4%，因 Musk 支持合并设想。**解禁口径分歧**：Yahoo 13:08 视频标题「23 亿股退出锁定」；Panke 按 424B4 时间表列 10/22 **至多约 13.1 亿股**（180 天组 28%）；Motley Fool（10/21）写约 9.115 亿股 + 10/26 约 3.19 亿股。各源不一致，以招股书为准，此处只列出处。**EDGAR 本窗无** SPCX 新申报。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】META** · **新**：新墨西哥州法院判 Meta 就 Cambridge Analytica 数据隐私案支付 **250 亿美元**罚款（州方获判 2195 亿美元后被减至 250 亿美元，年息 15%；CNBC 13:21 / Yahoo 13:18）；Meta 午盘涨 2%，今日盘后财报（CNBC 直播 13:42 开）。
+6. **【选股】TSLA** · 午后约 +3~4%，今日盘后财报，合并 / Robotaxi / Optimus / 资本开支为焦点（Yahoo 13:01 / 13:30）。
+7. **【选股】GOOGL** · 约 −2%：OpenAI 称其模型将通过 Google Cloud 向开发者开放（CNBC 12:48）。
+8. **【选股】DELL** · 受 SMCI 上调指引带动，近 +5%（HPE +3%，SMCI +9%）（CNBC 12:48）。
+9. **【选股】NFLX** · 近 −5%（全年营收收窄至 511 亿美元）；UBS 称基本面定位未变（Yahoo 12:55）。
+10. **【选股】BE** · 涨超 6%，周四三季报前（CNBC 12:48；第三档已报，续）。
+11. **【选股】NVDA / MU / CRWV / NBIS** · 黄仁勋谈 OpenShell 保护 AI 代理（Yahoo 13:30）；Micron 发布 HBM / DRAM / NAND 路线图（13:04）；Yahoo 13:01 称 SpaceX 定价或助新云厂商回升（CRWV 一周跌近 25%）。
+12. **【选股】JPM** · EDGAR 例行 **424B2 ×5**。
+13. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（12:41 ET 起，67/67）
+- JPM：424B2 ×5（例行结构化票据，13:09 / 13:25 / 13:27 / 13:41 / 13:42 ET）。
+- **持仓公司无新申报；无 8-K、无 Form 4、无 Form 144。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 续涨约 10%（MT Newswires 12:53 +9.8%），10/22 解禁股数各源不一；**INTC** 工厂进度稿续；**IBKR**、**NOK** 本窗静。本窗无持仓公司新公告。
+- 宏观：午后指数续走高（CNBC 13:21 纳 +1.3% / 标普 +0.7% / 道 +0.5%）；20 年期国债拍卖尾差 0.9bp、中标利率 5.469%；Brent 约 $109、WTI 约 $97；比特币站上 $84k。选股侧新事件：Meta 被判 250 亿美元罚款（盘后财报前）。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini Gateway 断；**关注列表暂不可用**（种子 NOK）。
+- 区间可手动重跑。
+
+---
+来源：SEC EDGAR、CNBC RSS / 直播 / 午盘异动、Fed press RSS、Yahoo 个股 RSS、Google News RSS、MT Newswires / AP / RTTNews / investingLive / Nokia IR / Panke / Motley Fool / StocksToTrade / MarketBeat（经 WebSearch / WebFetch）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
+
 
 ## 盘中 · 2026-10-21 约 12:41 ET（00:41 HKT 10/22）· 定时 · 盘中新闻 · 第三档
 
