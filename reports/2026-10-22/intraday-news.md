@@ -1,6 +1,58 @@
 # 盘中新闻 · 2026-10-22（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-21T15:38 / 2026-10-22T09:32；报告 `reports/2026-10-22/premarket-news.md`（commit `3001e85`；state `31776bf`）；今日已有**第一档**（约 10:43 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:43 ET，置顶）。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-21T15:38 / 2026-10-22T09:32；报告 `reports/2026-10-22/premarket-news.md`（commit `3001e85`；state `31776bf`）；今日已有**第一档**（约 10:43 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:43 ET）、**第四档**（约 13:41 ET，置顶）。
+
+## 盘中 · 2026-10-22 约 13:41 ET（01:41 HKT 10/23）· 定时 · 盘中新闻 · 第四档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`fourth ~13:41 ET / 01:41 HKT 10/23`）
+时间窗（美东）：**2026-10-22 12:43 – 约 13:41 ET**（港时 00:43 – 01:41 HKT 10/23；接第三档终点）
+触发：`2026-10-22T17:41:55.501Z`
+行情状态：本报告**不取价做交易判断**；下列涨跌幅只引用 Yahoo Finance 盘中面板 / 新闻稿原文（各源时点不一）。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 Gateway 断，HMAC（`/tmp/asst_get.py`）**GET `/assistant/v1/positions` OK 但 `positions=[]`** → 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交，股数可能不准）；选股复用种子（`universe.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级
+- SEC EDGAR ✅：12:43 ET 起申报，**67/67 读取成功**，本窗 **2** 份，均为 **JPM 424B2**（12:44 / 13:01 ET，例行定价补充）；**无 8-K / 6-K / Form 4 / 144**；持仓四标的 **0**
+- 公开 RSS ✅：CNBC Top 11 / Tech 2 / Economy 0 / Markets 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 焦点选股）、Google News、WebFetch（CNBC Starlink 更新稿 / CNBC midday movers / 24/7 Wall St Gerstner / Yahoo Finance live）、Yahoo chart 盘中报价核对
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注 NOK）。**关注列表暂不可用**（面板 follow=0；峰哥关注 NOK 沿用第一档 Mac mini 读数）。
+
+### 1. 宏观
+1. **美债收益率跌破 5%（新）**：Yahoo Finance live（约窗末）：10 年期 **^TNX ≈ 4.961%**（日内约 −3.6% / −18 bp，稿称「逾两年最大单日跌幅」、重新跌回 5% 以下）；CNBC/Yahoo 侧 10-Yr Bond 约 **4.965**。避险买债与股指/油价背离同现。
+2. **指数（续/加深）**：Yahoo 盘中约 **纳指 ^IXIC −2.43%**（≈26,055）、**标普 ^GSPC −1.27%**（≈7,659）、**道指 ^DJI −0.13%**（≈52,786）——较第三档 MT 12:19 口径（纳 −2.2% / 标普 −1.3% / 道指持平）纳指略加深、道指仍近平。
+3. **油价（续）**：Yahoo：**Brent BZ=F ≈ $112.56（+3.4%）**、**WTI CL=F ≈ $99.48（+2.4%）**；Yahoo live 稿指中东升级后 Brent 约 $112、WTI 曾近 $100。第三档沙特撤离/阿美总部撤离**不复述**。
+4. **芯片抛压（新价量）**：CNBC midday movers（**12:54 ET**）：**Lam Research（LRCX）跌超 11%**（财报后指引）；Yahoo：**SOXX ≈ −6.0%**、**SOXL ≈ −18%**；LRCX Yahoo ≈ −11%。AI/半导体抛压延续第三档 Lam 供应约束主题。
+5. **防御（新）**：CNBC midday：**宝洁（PG）约 +6%**（超预期）；Yahoo PG ≈ +5.9%。Fed press_all 本窗 **0**（10/27–28 议息前静默）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静（续）**：本窗 Yahoo / GNews **0** 条；**无新 EDGAR**。Yahoo 盘中约 **$82.34（−3.5%）**，无公司新闻驱动。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **跌幅续（约 −6.8%）**：本窗**无新公司稿**（Yahoo/GNews 仍指向第三档 11:45 的 24/7 Wall St / Lam 供应约束）；Yahoo 盘中约 **$86.61（−6.84%）**。芯片板块随 LRCX/SOXX 加深。**无新 EDGAR**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **跌幅加深至约 −12.7%（新价量）**：本窗**无新公司新闻**（Stocktwits「结构性成本上升 / 六个月低位」属第三档 11:58）；Yahoo 盘中约 **$8.08（−12.7%）**，较第三档「跌超 10%」进一步走弱。**无新 6-K**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **跌幅扩至约 −7.9%（新价量）+ Gerstner/$400B 算力（新）+ Starlink 替代（更新）**：Yahoo 盘中约 **$146.77（−7.87%）**。**新**：24/7 Wall St（**13:08 ET**）引 Altimeter Brad Gerstner：称达超级智能需约 **$4000 亿**级算力资本、SpaceX 现每月装约 **20 万片 GB300**（数月前为全年节奏）。CNBC Tech/Top（RSS 标 **12:54 ET**，初发 11:08、窗内更新）：乌克兰冲突加速对 **Starlink 替代**需求，但 Amazon Kuiper / Eutelsat OneWeb 等尚未追上。24/7 Wall St 13:08 另提 SpaceX 频谱交易与 Verizon 财报对照（第三档 FCC/Tristar **续**）。TSLA–SpaceX 合并猜测视频（Yahoo 13:05）属评论续。**无 EDGAR**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】META** · Yahoo 盘中约 −7.2%；本窗多条复盘/评论（FCF/CDS 第三档已报，不展开）。
+6. **【选股】LRCX / SOXX 链** · CNBC 12:54 Lam 跌超 11%；SOXX/SOXL 见宏观。
+7. **【选股】PG** · CNBC midday +6%（超预期）。
+8. **【选股】TSLA** · 与 SPCX 合并猜测续（Yahoo 视频）。
+9. **【选股】JPM** · EDGAR 例行 **424B2 ×2**（12:44 / 13:01 ET）。
+10. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（12:43 ET 起，67/67）
+- JPM：424B2 ×2（12:44 / 13:01 ET）。
+- **持仓公司无新申报；无 8-K / 6-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 约 **−7.9%**（Yahoo），并有 Gerstner **$400B** 算力建置评论（24/7 13:08）及 Starlink 替代需求稿更新（CNBC）；**NOK** 约 **−12.7%**（价量加深，无新公司稿）；**INTC** 约 **−6.8%**（续）；**IBKR** 静约 −3.5%。本窗无持仓公司新 EDGAR。
+- 宏观：**10 年期跌破 5%**（^TNX ≈ 4.96%，Yahoo 称逾两年最大单日跌幅）；纳指约 −2.4%、标普 −1.3%、道指近平；Brent ≈ $112.6；Lam 盘中 −11%、SOXX ≈ −6%。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 positions 空（Gateway 断）；**关注列表暂不可用**（峰哥关注 NOK）。
+- 今日盘后 NEM / BE（续）；下周 Intel 10/29 盘后（续）。
+
+---
+来源：SEC EDGAR、CNBC RSS（Starlink 更新 / midday movers）、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch（CNBC / 24/7 Wall St Gerstner / Yahoo Finance live）、Yahoo chart。Finnhub 本档不可用。只读，不下单，不含买卖建议。
 
 ## 盘中 · 2026-10-22 约 12:43 ET（00:43 HKT 10/23）· 定时 · 盘中新闻 · 第三档
 
