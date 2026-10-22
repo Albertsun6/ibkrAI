@@ -6,7 +6,7 @@
   "missing": [
     "close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"
   ],
-  "intraday_runs": 20,
+  "intraday_runs": 21,
   "intraday_expected": 7,
   "last_attempt_premarket": "2026-09-15T12:40:24Z",
   "last_attempt_premarket_status": "failed",
@@ -85,9 +85,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-21T21:09:18Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-22T16:43:11Z",
+  "intraday_news": "2026-10-22T17:41:55.501Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-22T16:43:11Z",
+  "last_attempt_intraday_news": "2026-10-22T17:41:55.501Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -95,8 +95,8 @@
     "Fed_press_RSS(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
-    "WebFetch(CNBC/MT Newswires/Motley Fool/24/7 Wall St/Stocktwits/PCMag)",
-    "WebSearch(AP/NBC/Motley Fool/FCC)",
+    "WebFetch(CNBC Starlink/midday; 24/7 Gerstner; Yahoo live)",
+    "Yahoo_chart_quotes",
     "Mac_mini_HMAC_8787",
     "universe_seed"
   ],
@@ -107,13 +107,13 @@
     "watchlist_panel_empty(follow=0; watch=NOK carried from first slot; 关注列表暂不可用)"
   ],
   "intraday_news_holdings_hit": [
-    "IBKR: quiet; no new stories; no new EDGAR",
-    "INTC: ~-7% to $86.64 (24/7 Wall St 11:45); Lam supply constraints through 2027; no EDGAR",
-    "NOK: 6-month low, >-10% (Stocktwits 11:58); CEO 'structural cost increase', price hikes; Q4 pull-forward; 2027 Optical+IP +25-30%; no new 6-K",
-    "SPCX: ~-5.8% at 11:45 (Motley Fool); FCC approved Tristar 1695-1700MHz licenses w/o reauction (PCMag 11:55); TSLA merger speculation; no EDGAR"
+    "IBKR: quiet ~-3.5% Yahoo; no new stories; no EDGAR",
+    "INTC: ~-6.8% Yahoo cont; no new company news this window; Lam/SOXX drag; no EDGAR",
+    "NOK: ~-12.7% Yahoo price deepen (no new company copy; structural-cost/6mo-low was third slot); no new 6-K",
+    "SPCX: ~-7.9% Yahoo; Gerstner $400B compute + 200k GB300/mo (24/7 13:08); CNBC Starlink alternatives update (RSS 12:54); no EDGAR"
   ],
   "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 13,
+  "intraday_news_company_count": 10,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -200,7 +200,7 @@
     "excluded_prev": 0,
     "non_routine": 0,
     "non_routine_list": [],
-    "note": "JPM 424B2 x2 (11:37/12:41 ET); no 8-K/6-K/144; holdings 0; since=2026-10-22T11:36 ET"
+    "note": "JPM 424B2 x2 (12:44/13:01 ET); no 8-K/6-K/144; holdings 0; since=2026-10-22T12:43 ET"
   },
   "intraday_range_last_report": "reports/2026-10-22/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -238,7 +238,7 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "intraday_news_pushed": "short_push(third slot)",
+  "intraday_news_pushed": "short_push(fourth slot)",
   "premarket_news_edgar": {
     "ok": 67,
     "errors": 0,
@@ -315,14 +315,14 @@
     "Finnhub_unavailable(key only in MacBook keychain)",
     "watchlist_panel_empty(follow=0; watch=NOK live)"
   ],
-  "intraday_news_note": "degraded; MT 12:19 Nasdaq -2.2%/S&P -1.3%/Dow ~flat; US orders non-emergency staff out of Saudi, Aramco HQ evacuation; Brent ~$111.7-111.8; 10y ~5.01%; gold -2.1%; SPCX ~-6% + FCC license approval; INTC ~-7%; NOK 6-month low; EDGAR JPM 424B2 x2",
+  "intraday_news_note": "degraded; 10y below 5% (^TNX~4.96%, biggest 1d drop >2y per Yahoo); Nasdaq~-2.4%/S&P~-1.3%/Dow flat; Brent~$112.6; Lam -11% midday/SOXX~-6%; SPCX~-7.9% + Gerstner $400B compute (24/7 13:08) + Starlink alts CNBC update; NOK~-12.7% price deepen; INTC~-6.8% cont; EDGAR JPM 424B2 x2",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-22T11:36/2026-10-22T12:43",
+  "intraday_news_window_et": "2026-10-22T12:43/2026-10-22T13:41",
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-21); SPCX 10/22 ~1.3136B-share unlock + NOK Q3 10/22 verified",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 16,
@@ -337,8 +337,8 @@
   "premarket_news_window_et": "2026-10-21T15:38/2026-10-22T09:32",
   "premarket_news_pushed": true,
   "intraday_news_report": "reports/2026-10-22/intraday-news.md",
-  "intraday_news_run": "2026-10-23T00:43+08:00",
-  "intraday_news_trigger": "2026-10-22T16:43:11Z",
+  "intraday_news_run": "2026-10-23T01:41+08:00",
+  "intraday_news_trigger": "2026-10-22T17:41:55.501Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected",
   "intraday_range_yahoo_close_date": "2026-10-21",
@@ -368,13 +368,13 @@
   ],
   "intraday_range_run_hkt": "2026-10-22 05:09 HKT",
   "intraday_range_trigger": "2026-10-22 ~05:00 HKT routine 收盘后区间 #134",
-  "intraday_news_report_commit": "80eda2e96581ef0b50476253b20b92a29652e57c",
+  "intraday_news_report_commit": "917ea23170caefaf75fc8d15ff0c867d7d12f084",
   "intraday_news_material_new_holding_event": true,
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-22/premarket-news.md",
   "premarket_news_report_commit": "3001e855986f1fe60afd93406205a0182a5db3c4",
   "intraday_range_report_commit": "1fdbd37e02b15cfcaec2197a7ec5a765715886af",
-  "intraday_news_slot": "third ~12:43 ET / 00:43 HKT 10/23",
+  "intraday_news_slot": "fourth ~13:41 ET / 01:41 HKT 10/23",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "hold": 4,
@@ -505,6 +505,14 @@
       "status": "ok_degraded",
       "report_commit": "80eda2e96581ef0b50476253b20b92a29652e57c",
       "note": "degraded; MT 12:19 Nasdaq -2.2%/S&P -1.3%/Dow ~flat; US orders non-emergency staff out of Saudi, Aramco HQ evacuation; Brent ~$111.7-111.8; 10y ~5.01%; gold -2.1%; SPCX ~-6% + FCC license approval; INTC ~-7%; NOK 6-month low; EDGAR JPM 424B2 x2"
+    },
+    {
+      "trigger": "2026-10-22T17:41:55.501Z",
+      "window_et": "2026-10-22T12:43/2026-10-22T13:41",
+      "slot": "fourth ~13:41 ET / 01:41 HKT 10/23",
+      "status": "ok_degraded",
+      "report_commit": "917ea23170caefaf75fc8d15ff0c867d7d12f084",
+      "note": "degraded; 10y below 5% (^TNX~4.96%, biggest 1d drop >2y per Yahoo); Nasdaq~-2.4%/S&P~-1.3%/Dow flat; Brent~$112.6; Lam -11% midday/SOXX~-6%; SPCX~-7.9% + Gerstner $400B compute (24/7 13:08) + Starlink alts CNBC update; NOK~-12.7% price deepen; INTC~-6.8% cont; EDGAR JPM 424B2 x2"
     }
   ],
   "premarket_news_run": "2026-10-22T21:45+08:00"
