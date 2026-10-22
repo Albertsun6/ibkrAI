@@ -1,6 +1,62 @@
 # 盘中新闻 · 2026-10-22（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-21T15:38 / 2026-10-22T09:32；报告 `reports/2026-10-22/premarket-news.md`（commit `3001e85`；state `31776bf`）；今日已有**第一档**（约 10:43 ET）、**第二档**（约 11:36 ET，置顶）。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-21T15:38 / 2026-10-22T09:32；报告 `reports/2026-10-22/premarket-news.md`（commit `3001e85`；state `31776bf`）；今日已有**第一档**（约 10:43 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:43 ET，置顶）。
+
+## 盘中 · 2026-10-22 约 12:43 ET（00:43 HKT 10/23）· 定时 · 盘中新闻 · 第三档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`third ~12:43 ET / 00:43 HKT 10/23`）
+时间窗（美东）：**2026-10-22 11:36 – 约 12:43 ET**（港时 23:36 HKT 10/22 – 00:43 HKT 10/23；接第二档终点）
+触发：`2026-10-22T16:43:11Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文（各源时点不一）。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 `healthz` `connected=false` / `account_ready=false`，HMAC（`/tmp/asst_get.py`，钥匙串）**GET `/assistant/v1/positions` OK 但 `positions=[]`**（Gateway 断）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交，股数可能不准）；选股复用种子（`universe.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级
+- SEC EDGAR ✅：11:36 ET 起申报，**67/67 读取成功**，本窗 **2** 份，均为 **JPM 424B2**（11:37 / 12:41 ET，例行定价补充）；**无 8-K / 6-K / Form 4 / 144**；持仓四标的 **0**（前两档已报申报不复述）
+- 公开 RSS ✅：CNBC Top 12 / Economy 1 / Markets 0 / Tech 4；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 34 只焦点选股）、Google News、WebFetch（CNBC 油价稿 / MT Newswires / Motley Fool / 24/7 Wall St / Stocktwits / PCMag）、WebSearch（AP / NBC / Motley Fool midday / FCC 背景）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注 NOK）。**关注列表暂不可用**（面板 follow=0；峰哥关注 NOK 沿用第一档 Mac mini 读数）。
+
+### 1. 宏观
+1. **指数分化（新）**：MT Newswires 12:19 ET：纳指 **−2.2%** 至 26,099.2、标普 **−1.3%** 至 7,654.3，**道指转为基本持平**（52,848.7，早盘曾跌近 300 点）；AP 正午：标普 −1%、纳指 −2%、道指 −14 点。科技/通信服务领跌；SOXX **−5.2%**（MT）至 −6%（24/7 Wall St 11:45）；Finviz：市值 >$2,000 亿组别最差 20 只中 15 只为科技股。必需消费/公用事业领涨（Motley Fool 12:27）。
+2. **中东升级（新细节）**：CNBC（11:07 ET 价位）：Brent **+2.8% 至 $111.81**（早盘近 $113），WTI **+1.7% 至 $98.83**（早盘曾破 $100）；**美国国务院下令非紧急人员及家属撤离沙特**（仅限沙特，起因胡塞袭击，达曼机场遇袭 2 死 8 伤）；Reuters：**沙特阿美要求达兰总部员工撤离、远程办公**；特朗普称伊朗问题「很快」会有动作。MT 12:19：伊朗革命卫队称若美国再袭，可能进入邻国并打击美军所用基地（Al Jazeera）；WTI $98.90 / Brent $111.68。
+3. **美债/黄金（续）**：Motley Fool 11:31 ET 口径 10 年期约 **5.01%**（与第二档 WSJ 一致）；黄金 **−2.1% 至 $4,054**。
+4. **AI 资金链（续）**：MT/DA Davidson：META、TSLA 财报未能缓解 AI 开支担忧；CNBC 11:45 META 跌 6%、自由现金流转负，**5 年期 CDS 创历史新高**；Motley Fool：CoreWeave 遭下调。
+5. 数据：CNBC 12:40 新稿称初请 **19.4 万**、近 1960 年代以来低位（数据 08:30 ET 发布，属窗前）。Fed press_all 本窗 **0**（10/27–28 议息前静默）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静（续）**：本窗 Yahoo / GNews **0** 条；**无新 EDGAR**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **跌幅扩至约 −7%（新价量）**：24/7 Wall St 11:45 ET：INTC **−7% 至 $86.64**，跌幅大于 SOXX（−6%）；AMD、MRVL 各 −8%。驱动：Lam Research CEO 称洁净室与部分零部件约束将持续限制产能至 **2027 年**、CFO 称 12 月季度指引受供应约束拖累（但称「与疫情短缺不同、很快追上」）；稿件指 Intel 自有晶圆厂所需设备/洁净室/基板与该瓶颈重叠。Quiver 12:16：VOO 当日 −1.1%，INTC 为拖累之一。财报 10/29 盘后（第二档已核实，不复述）。**无新 EDGAR**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **六个月低位（新稿，电话会细节）**：Stocktwits 11:58 ET：股价跌超 10%、创 **6 个月低位**。电话会新信息：CEO Hotard 称 AI 带来的芯片/内存/电路板供应紧张是「**结构性成本上升，不只是短缺**」，传统电信市场预计持平但**将提价**，要求客户给 12–18 个月可见度；CFO Wirén 称 Q3 部分强势来自 **Q4 提前拉货**，亦见 Ericsson 所提 2027 年利润率压力；Q3 FCF 约 **−€9,900 万**，期末净现金约 $29 亿；重申可比经营利润指引并预计高于中值；**首次给出 2027 年**光网络 + IP 网络合计增长 **25–30%**；AI-RAN 与 19 家客户合作（T-Mobile 完成首个商网语音通话）。（FCF 转换率 35–55%、重组费用、AI&Cloud +123% 第二档已报。）**本窗无新 6-K**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **跌幅扩至约 −6%（新价量）+ FCC 新批（新）**：Motley Fool（12:04 ET 发）：**11:45 ET −5.8%**（页面行情 $149.05、−6.44%，时点未标）；前日财报后 +7.8%（Q3 EPS $0.35 vs 预期 $0.16，「Super Intelligence」业务转盈利、季度利润 $4.31 亿）；稿件列跌因：与 TSLA 合并猜测（Morningstar 11:58「估值是合并谈判关键」）、乌克兰 Starlink 降速争议的监管风险、年内现金消耗超 **$350 亿**。24/7 Wall St 11:56：SPCX 与 ASTS −6%、RKLB −5%。**FCC（新）**：PCMag 11:55：FCC 周三批准 SpaceX 收购 Tristar 3 张 **1695–1700 MHz** 上行频谱牌照（8 州 62 县，约覆盖 4% 人口），豁免重新拍卖，要求 2029 年 11 月起达上行指标；另 Grain 800 MHz 14 MHz 交易（10/8 宣布）仍待 FCC 批；FCC 10/29 会议拟扩 SCS 频段。Florida Today 11:39：首次佛州 Starship 发射后塔架将尝试接住助推器。**无 EDGAR**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】META** · CNBC 11:45 跌 6%、FCF 转负、CDS 创新高；MT：$98.9 亿青少年心理健康诉讼和解费用、capex 指引升至 $1,350–1,450 亿、董事会批准 2027 年 1 月起新设无投票权上市股类；Wedbush：未给 2027 成本/capex 指引。
+6. **【选股】NVDA / AMD / MU / TSM / ASML / SNDK** · 见 INTC 条（AMD −8%）；TSM 确认与 SpaceX 洽谈 Terafab（10/15 电话会内容，24/7 Wall St 12:28 回顾，非新公告）。
+7. **【选股】TSLA** · Truist：AI 相关投入致经营利润率不及预期；RBC 看好 FSD/Robotaxi；多家上调目标价；Q3 未出售比特币；与 SpaceX 合并猜测升温（Morningstar / Zacks）。
+8. **【选股】JNJ** · 防御买盘 **+3%**（P&G +6%，Yahoo 12:01）；与香港 OASES 战略合作（11:50）。
+9. **【选股】XOM / CVX** · 近一月分别 +12% / +11%（Motley Fool 12:08，随油价）。
+10. **【选股】WMT / COST** · Oppenheimer：沃尔玛联合会员增强价值主张（12:05）。
+11. **【选股】AMZN** · 3M 扩大与亚马逊合作（12:02）。
+12. **【选股】JPM** · EDGAR 例行 **424B2 ×2**。
+13. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（11:36 ET 起，67/67）
+- JPM：424B2 ×2（11:37 / 12:41 ET）。
+- **持仓公司无新申报；无 8-K / 6-K。**（前两档已报申报已过滤）
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 跌幅扩至约 **−6%**（Motley Fool 11:45 ET −5.8%），并获 **FCC 批准**收购 Tristar 频谱牌照（非申报）；**INTC** 约 **−7%**（24/7 Wall St 11:45，$86.64）；**NOK** 创 6 个月低位（Stocktwits 11:58，跌超 10%），CEO 称供应链为结构性成本上升；**IBKR** 静。本窗无持仓公司新 EDGAR 申报。
+- 宏观：**道指收复跌幅至持平**、纳指仍约 −2.2%（MT 12:19）；**美国下令撤离驻沙特非紧急人员、沙特阿美撤离总部**，Brent 约 $111.7–111.8；10 年期约 5.01%、黄金 −2.1%。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 positions 空（Gateway 断）；**关注列表暂不可用**（峰哥关注 NOK）。
+- 今日盘后 NEM / BE（续）。
+
+---
+来源：SEC EDGAR、CNBC RSS / 油价稿、Fed press RSS、Yahoo 个股 RSS、Google News RSS（MT Newswires / Motley Fool / 24/7 Wall St / Stocktwits / PCMag / Morningstar / Florida Today / Quiver）、WebSearch（AP / NBC / Motley Fool midday）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
+
 
 ## 盘中 · 2026-10-22 约 11:36 ET（23:36 HKT）· 定时 · 盘中新闻 · 第二档
 
