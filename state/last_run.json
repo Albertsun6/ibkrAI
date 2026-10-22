@@ -6,7 +6,7 @@
   "missing": [
     "close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"
   ],
-  "intraday_runs": 18,
+  "intraday_runs": 19,
   "intraday_expected": 7,
   "last_attempt_premarket": "2026-09-15T12:40:24Z",
   "last_attempt_premarket_status": "failed",
@@ -85,35 +85,36 @@
   ],
   "last_attempt_intraday_range": "2026-10-21T21:09:18Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-22T14:43:21.175Z",
+  "intraday_news": "2026-10-22T15:36:37.513Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-22T14:43:21.175Z",
+  "last_attempt_intraday_news": "2026-10-22T15:36:37.513Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
     "CNBC_RSS",
-    "CNBC_live(WebFetch 10:30 ET)",
+    "CNBC_live(WebFetch, last update 10:30 ET)",
     "Fed_press_RSS(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
-    "WebSearch(StreetInsider/Investing.com/TradingKey/Reuters/Kauppalehti/LightReading/Nokia PDF)",
+    "WebFetch(24/7 Wall St)",
+    "WebSearch(AP/Investing.com/Reuters/WSJ/Intel IR/Invezz/Kalkine)",
     "Mac_mini_HMAC_8787",
     "universe_seed"
   ],
   "intraday_news_failed": [
     "MacBook_offline(ListMachines connected=false; snapshot 2026-10-10T05:07+08:00)",
-    "Gateway_disconnected_on_Mac_mini(8787 HMAC OK but positions=[]; connected=false)",
+    "Gateway_disconnected_on_Mac_mini(8787 HMAC OK but positions=[])",
     "Finnhub_unavailable(key only in MacBook keychain)",
-    "watchlist_panel_empty(follow=0; watch=NOK live; 关注列表暂不可用)"
+    "watchlist_panel_empty(follow=0; watch=NOK carried from first slot; 关注列表暂不可用)"
   ],
   "intraday_news_holdings_hit": [
     "IBKR: quiet; no new stories; no new EDGAR",
-    "INTC: chip selloff ~-5.4% to $87.96 early (StreetInsider/Investing), ~-5.06% (TradingKey); Susquehanna PT $105 cont; 10/29 earnings (one source says today AMC—conflict); no EDGAR",
-    "NOK: post-earnings decline continues (StreetInsider 10:42; Investing page ~-9.6%; Light Reading ~-5%); call: Q3 FCF -€99M, restructuring ~€1.1B, +€400M working capital, Q4 sales +20-24% QoQ, FY comp EBIT €2.1-2.6B unchanged; no new 6-K",
-    "SPCX: lockup day open ~-4.22% (TradingKey; others -2.3%~-3.3%); Reuters merger political risk; Bloomberg 1H27 target, no terms; next 328M 10/24 (trades 10/26); no EDGAR"
+    "INTC: ~-6.17% morning (Invezz); LRCX supply constraints drag equipment (LRCX -9%, AMAT -6%, ASML -4%); earnings date VERIFIED via Intel IR: 10/29 after close, call 2pm PDT — 'today AMC' was erroneous; Ohio fab milestone (Barchart); no EDGAR",
+    "NOK: ~-10% (24/7 Wall St 10:57, ~$8.34; ERIC -1%; Pluang 11:36 -10%); FCF conversion target cut to 35-55%; ADR dividend $0.0337 record 10/27 pay 11/5; no new 6-K",
+    "SPCX: lockup day weak, no new in-window price (last Reuters 09:41 -3.9%); CNBC Starlink alternatives demand amid Musk-Ukraine clash; Mizuho Buy reiterated (PT $205, 10/21); no EDGAR"
   ],
   "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 16,
+  "intraday_news_company_count": 14,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -195,12 +196,12 @@
     "ok": 67,
     "errors": 0,
     "miss": [],
-    "hits": 3,
-    "hits_raw": 3,
+    "hits": 10,
+    "hits_raw": 10,
     "excluded_prev": 0,
     "non_routine": 0,
     "non_routine_list": [],
-    "note": "JPM 424B2 x2 (09:48/10:28 ET) + DELL Form 144 x1 (10:10 ET); no 8-K/6-K; holdings 0; since=2026-10-22T09:32 ET; premarket filings filtered"
+    "note": "JPM 424B2 x10 (10:44-11:32 ET); no 8-K/6-K/144; holdings 0; since=2026-10-22T10:43 ET; first-slot filings filtered"
   },
   "intraday_range_last_report": "reports/2026-10-22/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -315,14 +316,14 @@
     "Finnhub_unavailable(key only in MacBook keychain)",
     "watchlist_panel_empty(follow=0; watch=NOK live)"
   ],
-  "intraday_news_note": "degraded; CNBC 10:30 Nasdaq -2.1%/S&P -1.3%/Dow -279 on AI spending worries (Huang neocloud capital scarce, META ~-5%, AMD >-5%); NYT US/Israel Iran strike plans → Brent +3% >$112.45, WTI >$99.95; 10y -9bp 5.048%; NOK post-earnings down; SPCX lockup day ~-4%; INTC ~-5%; EDGAR JPM 424B2 x2 + DELL 144",
+  "intraday_news_note": "degraded; AP 10:45 Nasdaq -2.2%/S&P -1.4%/Dow -295; oil highest since May ~$111.60; 10y ~5.01% (WSJ); AI funding worries (Huang, CRWV); NOK ~-10%; INTC ~-6%, earnings 10/29 AMC verified via Intel IR; SPCX lockup day weak; EDGAR JPM 424B2 x10",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-22T09:32/2026-10-22T10:43",
+  "intraday_news_window_et": "2026-10-22T10:43/2026-10-22T11:36",
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-21); SPCX 10/22 ~1.3136B-share unlock + NOK Q3 10/22 verified",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 16,
@@ -337,8 +338,8 @@
   "premarket_news_window_et": "2026-10-21T15:38/2026-10-22T09:32",
   "premarket_news_pushed": true,
   "intraday_news_report": "reports/2026-10-22/intraday-news.md",
-  "intraday_news_run": "2026-10-22T22:43+08:00",
-  "intraday_news_trigger": "2026-10-22T14:43:21.175Z",
+  "intraday_news_run": "2026-10-22T23:36+08:00",
+  "intraday_news_trigger": "2026-10-22T15:36:37.513Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected",
   "intraday_range_yahoo_close_date": "2026-10-21",
@@ -368,13 +369,13 @@
   ],
   "intraday_range_run_hkt": "2026-10-22 05:09 HKT",
   "intraday_range_trigger": "2026-10-22 ~05:00 HKT routine 收盘后区间 #134",
-  "intraday_news_report_commit": "99345e3b77c840614fad58705e0bc4f9a4b904a3",
+  "intraday_news_report_commit": "e0c07639477de3d58e6d19466112c3643218de67",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-22/premarket-news.md",
   "premarket_news_report_commit": "3001e855986f1fe60afd93406205a0182a5db3c4",
   "intraday_range_report_commit": "1fdbd37e02b15cfcaec2197a7ec5a765715886af",
-  "intraday_news_slot": "first ~10:43 ET / 22:43 HKT 10/22",
+  "intraday_news_slot": "second ~11:36 ET / 23:36 HKT 10/22",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "hold": 4,
@@ -489,6 +490,14 @@
       "status": "ok_degraded",
       "report_commit": "99345e3b77c840614fad58705e0bc4f9a4b904a3",
       "note": "degraded; CNBC 10:30 Nasdaq -2.1%/S&P -1.3%/Dow -279 on AI spending worries (Huang neocloud capital scarce, META ~-5%, AMD >-5%); NYT US/Israel Iran strike plans → Brent +3% >$112.45, WTI >$99.95; 10y -9bp 5.048%; NOK post-earnings down; SPCX lockup day ~-4%; INTC ~-5%; EDGAR JPM 424B2 x2 + DELL 144"
+    },
+    {
+      "trigger": "2026-10-22T15:36:37.513Z",
+      "window_et": "2026-10-22T10:43/2026-10-22T11:36",
+      "slot": "second ~11:36 ET / 23:36 HKT 10/22",
+      "status": "ok_degraded",
+      "report_commit": "e0c07639477de3d58e6d19466112c3643218de67",
+      "note": "degraded; AP 10:45 Nasdaq -2.2%/S&P -1.4%/Dow -295; oil highest since May ~$111.60; 10y ~5.01% (WSJ); AI funding worries (Huang, CRWV); NOK ~-10%; INTC ~-6%, earnings 10/29 AMC verified via Intel IR; SPCX lockup day weak; EDGAR JPM 424B2 x10"
     }
   ],
   "premarket_news_run": "2026-10-22T21:45+08:00"
