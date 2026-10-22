@@ -1,3 +1,58 @@
+## 盘中 · 2026-10-22 约 15:40 ET（03:40 HKT 10/23）· 定时 · 盘中新闻 · 第六档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`sixth ~15:40 ET / 03:40 HKT 10/23`）
+时间窗（美东）：**2026-10-22 14:42 – 约 15:40 ET**（港时 02:42 – 03:40 HKT 10/23；接第五档终点；收盘前约 20 分钟）
+触发：`2026-10-22T19:40:15.649Z`
+行情状态：本报告**不取价做交易判断**；下列涨跌幅只引用 Yahoo Finance 盘中面板 / 新闻稿原文（各源时点不一；Yahoo 用近两日收盘序列核对日涨跌）。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 HMAC（`/tmp/asst_get.py`）**GET `/assistant/v1/positions` OK 但 `positions=[]`**，status `connected=false` / `connectivity_state=disconnected`（Gateway 断）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交，股数可能不准）；选股复用种子（`universe.json` / `stock_picks.json`）；watchlist HMAC 读到峰哥关注 **NOK**（面板 follow=0）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级；公司新闻改走 EDGAR + CNBC/Yahoo/GNews/WebFetch
+- SEC EDGAR ✅：14:42 ET 起申报，**67/67 读取成功**，本窗 **8** 份（**JPM 424B2 ×7** + **FWP ×1**，14:51–15:33 ET，例行）；**无 8-K / 6-K / Form 4 / 144**；持仓四标的 **0**
+- 公开 RSS ✅：CNBC Top 9 / Tech 3 / Markets 0 / Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 焦点选股）、Google News、WebFetch（CNBC Trump–Musk Starlink / Meta FCF / oil Brent 收盘口径）、Yahoo chart 尾盘报价核对
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注 NOK）。**关注列表暂不可用**（面板 follow=0；峰哥关注 NOK 本档 Mac mini watchlist HMAC 确认）。
+
+### 1. 宏观
+1. **油价尾盘定调（新收盘口径）**：CNBC oil（RSS **15:19 ET** / 稿更新）：**Brent 收盘约 $113.17（+4%）**，为 **5 月 4 日以来最高**；**WTI 结算约 $99.47（+2.4%）**。驱动续：纽时美以拟中期选举后对伊再动手、特朗普称「fairly soon」、胡塞袭击沙特 / 非紧急人员撤离。Yahoo chart 核对：**BZ=F ≈ $113.18（+4.0% vs 昨收）**、**CL=F ≈ $99.37（+2.3%）**。第五档「触及 ~$113」本窗以**收盘价**确认。
+2. **Meta / AI 开支抛压（续，尾盘稿）**：CNBC Tech（RSS **15:40 ET**）：**META 约 −7%**，Q3 **FCF −$21.2 亿**、全年 capex **$1350–1450 亿**（下沿上调）、拟发非投票 **Class C**；CDS 利差创新高。Yahoo 尾盘约 **$643.3（−7.8% vs 昨收 $697.52）**——较第五档价量基本持平，属**续**。
+3. **指数（尾盘）**：Yahoo：**纳指 ^IXIC ≈ −2.86%**（≈25,938）、**标普 ^GSPC ≈ −1.44%**（≈7,646）、**道指 ^DJI ≈ −0.07%**（≈52,821）——纳/标普与第五档（−2.8% / −1.5%）相近；道指由第五档约 −0.2% **收窄至近平**。
+4. **10 年期仍处 5% 下方（续）**：Yahoo **^TNX ≈ 4.953%**（昨收约 5.146%）；本窗无新 Fed 稿（press_all **0**）。
+5. **芯片链（续/略加深）**：Yahoo 尾盘：**LRCX ≈ −12.3%**、**SOXX ≈ −7.2%**、**AMAT ≈ −8.0%**、**AMD ≈ −8.9%**、**MU ≈ −6.7%**——较第五档 Lam/SOXX 抛压略加深或持平。
+6. **突发（池外续）**：**Moderna（MRNA）** CNBC **15:26 ET** 泄密/暴跌头条仍在 Top（第五档已报，本窗**续一句**）。
+7. **其他头条（非并集）**：CNBC 15:34 政治广告/Ramaswamy 等，与股票池无交，不展开。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静（续）**：本窗 Yahoo / GNews **0** 条公司稿；**无新 EDGAR**。Yahoo 尾盘约 **$82.31（−3.5%）**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **跌幅加深至约 −8.4%（新价量）**：本窗无重大新公司新闻；芯片链拖累续。Yahoo 尾盘约 **$85.14（−8.4%）**（第五档约 −7.4%）。**无新 EDGAR**。下周 10/29 盘后财报（续）。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **约 −15% 价量续；本窗无新公司稿**：Yahoo 尾盘约 **$7.86（−15.1%）**。第五档 ICEYE–乌克兰国防部 LOI（Yahoo 13:52）**续一句**；本窗 Yahoo/GNews 持仓窗内 **0** 新条。**无新 6-K**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **约 −8.8%（略收于第五档 −9%）+ Trump 请 Musk 解除 Starlink 限速（新）+ 选举/Skydance 续**：Yahoo 尾盘约 **$145.25（−8.8% vs 昨收 $159.31）**。**新**：CNBC（RSS **15:05 ET**，稿约 14:35 EDT）——据 WSJ，特朗普致电 Musk，要求放宽其对乌克兰所用 **Starshield**（军用级 Starlink）的限速；官员称通话后系统「working more normally」；Blumenthal 参议员对 SpaceX/国防部发函质询。CNBC Tech **15:09** 选举开支约 **$3.66 亿** / SpaceX 联邦合同稿**更新**（第五档 14:37 主题**续**）。CNBC Top **15:34** Musk→**Skydance ~$10 亿**（Semafor；第五档 14:02 已报，本窗 RSS 再推为**续**）。Starlink 替代需求稿（14:55）相对第五档 14:38 **续**。GNews：SpaceX 随科技股下挫复盘（Yahoo 15:20）等。Gerstner 算力主题**续一句**。**无 EDGAR**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】META** · 见宏观；Yahoo ≈ −7.8%；CNBC 15:40 FCF/Class C 尾盘更新稿。
+6. **【选股】NVDA / AMD / AMAT / MU / TSM / LRCX** · 芯片抛压续；NVDA Yahoo ≈ −4.6%；见宏观 5。
+7. **【选股】TSLA** · 与 SPCX/Skydance / 合并 buzz 评论续（Yahoo/GNews）；Yahoo ≈ −2.4%。
+8. **【选股】JPM** · EDGAR 例行 **424B2 ×7 + FWP ×1**（14:51–15:33 ET）。
+9. **【选股】IBM** · Yahoo 尾盘约 **$251.8（≈平）**；本窗无新重大公司稿（盘后窗口若有更新未在本档截止前出现）。
+10. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（14:42 ET 起，67/67）
+- JPM：424B2 ×7（15:33 / 15:33 / 15:24 / 15:17 / 15:08 / 14:58 / 14:54 ET）+ FWP ×1（14:51 ET）。
+- **持仓公司无新申报；无 8-K / 6-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 尾盘约 **−8.8%**（Yahoo）+ **Trump→Musk 解除 Starlink/Starshield 限速**（CNBC/WSJ 15:05）+ Skydance/选举**续**；**NOK** 约 **−15%** 价量续、本窗无新稿；**INTC** 约 **−8.4%**（加深）；**IBKR** 静约 −3.5%。本窗无持仓公司新 EDGAR。
+- 宏观：**Brent 收盘 ~$113.17**（CNBC）；**META 约 −7–8%** FCF/AI 开支续；纳指约 −2.9%、标普 −1.4%、道指近平；10 年期仍 ~4.95%；Lam/SOXX 续挫。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 positions 空（Gateway 断）；**关注列表暂不可用**（峰哥关注 NOK 本档 HMAC 确认）。
+- 今日盘后 NEM / BE（续）；下周 Intel 10/29 盘后（续）。
+
+---
+来源：SEC EDGAR、CNBC RSS（Trump–Musk Starlink / Meta FCF / oil Brent 收盘 / Skydance 续 / 选举续 / Moderna）、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch（CNBC Trump–Starlink / Meta / oil）、Yahoo chart。Finnhub 本档不可用。只读，不下单，不含买卖建议。
+
+
 ## 盘中 · 2026-10-22 约 14:42 ET（02:42 HKT 10/23）· 定时 · 盘中新闻 · 第五档
 
 模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`fifth ~14:42 ET / 02:42 HKT 10/23`）
