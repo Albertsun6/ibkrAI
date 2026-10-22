@@ -1,3 +1,58 @@
+## 盘中 · 2026-10-22 约 14:42 ET（02:42 HKT 10/23）· 定时 · 盘中新闻 · 第五档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`fifth ~14:42 ET / 02:42 HKT 10/23`）
+时间窗（美东）：**2026-10-22 13:41 – 约 14:42 ET**（港时 01:41 – 02:42 HKT 10/23；接第四档终点）
+触发：`2026-10-22T18:42:13.453Z`
+行情状态：本报告**不取价做交易判断**；下列涨跌幅只引用 Yahoo Finance 盘中面板 / 新闻稿原文（各源时点不一）。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 `healthz` `connected=false` / `account_ready=false`，HMAC（`/tmp/asst_get.py`）**GET `/assistant/v1/positions` OK 但 `positions=[]`**（Gateway 断）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交，股数可能不准）；选股复用种子（`universe.json` / `stock_picks.json`）；watchlist HMAC 读到峰哥关注 **NOK**（面板 follow=0）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级；公司新闻改走 EDGAR + CNBC/Yahoo/GNews/WebFetch
+- SEC EDGAR ✅：13:41 ET 起申报，**67/67 读取成功**，本窗 **14** 份，均为 **JPM 424B2**（13:42–14:37 ET，例行定价补充）；**无 8-K / 6-K / Form 4 / 144**；持仓四标的 **0**
+- 公开 RSS ✅：CNBC Top 11 / Tech 3 / Markets 1 / Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 焦点选股）、Google News、WebFetch（CNBC Meta FCF / Skydance $1B / Starlink 替代更新 / 选举开支 / Moderna 泄密 / oil Brent $113；Yahoo ICEYE–Nokia LOI）、Yahoo chart 盘中报价核对
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注 NOK）。**关注列表暂不可用**（面板 follow=0；峰哥关注 NOK 本档 Mac mini watchlist HMAC 确认）。
+
+### 1. 宏观
+1. **Meta / AI 开支担忧加深（新）**：CNBC（RSS/稿约 **14:38 ET**，初发午前）：**META 约 −7%**，Q3 **自由现金流 −$21.2 亿**、全年 capex 区间下沿上调至 **$1350–1450 亿**、拟发非投票 **Class C**；CDS 利差创新高。Yahoo 盘中约 **$642.9（−7.8%）**。IBD/Yahoo 复盘「AI spending fears reignite」（约 14:29）。第四档已报的 FCF/CDS 主题**本窗以价量与更新稿加深**。
+2. **油价再冲高（新价）**：CNBC oil（RSS **14:08 ET**）：**Brent 触及约 $113.40**（5 月来高）、稿称现约 **$113.25（+4%）**；WTI 约 **$100**。Yahoo chart：**BZ=F ≈ $112.98（+3.8%）**、**CL=F ≈ $99.31（+2.2%）**。驱动续：纽时美以拟中期选举后对伊再动手、特朗普称「fairly soon」、胡塞袭击沙特；第四档沙特撤离**不复述**。
+3. **指数（续/略加深）**：Yahoo 盘中约 **纳指 ^IXIC −2.77%**（≈25,963）、**标普 ^GSPC −1.45%**（≈7,645）、**道指 ^DJI −0.22%**（≈52,738）——较第四档（纳 −2.4% / 标普 −1.3% / 道指近平）略加深。
+4. **10 年期仍处 5% 下方（续）**：Yahoo **^TNX ≈ 4.949%**（较昨收 5.146% 约 −20 bp）；第四档「跌破 5% / 逾两年最大单日跌幅」**续**，本窗无新 Fed 稿（press_all **0**）。
+5. **芯片链抛压（续）**：Yahoo：**LRCX ≈ −11.6%**、**SOXX ≈ −6.5%**、**SOXL ≈ −19.5%**；Yahoo 13:50「Chip rebound undone after Lam」。GE Vernova 等 AI 基建名随 Meta 再挫（Yahoo/IBD 约 13:41–14:39，GEV 约 −10% 量级）。
+6. **突发（池外但头条）**：**Moderna（MRNA）** CNBC **14:28/14:41 ET**：个性化癌症疫苗 III 期部分数据提前泄露，盘中曾跌约 **25%**（尽管完整数据看似阳性）；Yahoo 约 **−23%**。不在并集，仅作盘中突发记录。
+7. **其他**：CNBC **14:02** Elon Musk 向 **Skydance** 注资约 **$10 亿**（Semafor 首报；与 SPCX 条交叉）；Ackman 称 2027 看好（13:53，评论）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静（续）**：本窗 Yahoo / GNews **0** 条公司稿；**无新 EDGAR**。Yahoo 盘中约 **$82.24（−3.6%）**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **跌幅续（约 −7.4%）**：本窗无重大新公司新闻；Yahoo 13:50 Lam 抛压复盘、14:25 Nvidia 进军 CPU/agent 评论提及 Intel。Yahoo 盘中约 **$86.06（−7.4%）**。**无新 EDGAR**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **跌幅加深至约 −15%（新价量）+ ICEYE/乌克兰主权卫星通信 LOI（新）**：Yahoo 盘中约 **$7.87（−15.0%）**。**新**：Nokia 稿（Yahoo **13:52 ET**）——ICEYE 与 Nokia 同乌克兰国防部签署 **Letter of Intent**，探索主权卫星通信（芬兰总理访乌期间宣布）；本月初 ICEYE–Nokia 已宣布政府 LEO 宽带合作。另有 Agentic AI 推进评论（Yahoo 14:12）。第三档结构性成本/六个月低位**续**。**无新 6-K**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **跌幅扩至约 −9.0%（新价量）+ Musk→Skydance $10 亿（新）+ 选举/Starlink 替代更新（新/续）**：Yahoo 盘中约 **$144.93（−9.0%）**（昨收 $159.31）。**新**：CNBC **14:02 ET**——Musk 向 David Ellison 的 **Skydance** 注资约 **$10 亿**（Semafor 首报；Paramount–WBD 合并后实体）。CNBC Tech **14:37**——Musk 本选举周期投入约 **$3.66 亿**，SpaceX 今年联邦合同约 **$67.8 亿**。CNBC **14:38** Starlink 替代需求稿**更新**（乌克兰冲突/Starshield 限速；第四档已报主题**续**）。Yahoo/GNews：Diamandis 称帝国收入或 2028–29 达万亿（14:20，评论）；CLSA 谈合并 buzz（13:53–56）；BofA 上调目标价（13:57）。第四档 Gerstner $4000 亿算力 / 月装 20 万 GB300 **续一句**。**无 EDGAR**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】META** · 见宏观；Yahoo ≈ −7.8%；Muse/Class C/FCF 更新稿（CNBC/Yahoo 14:xx）。
+6. **【选股】NVDA / AMD / AMAT / MU / TSM** · 随芯片抛压；NVDA Yahoo ≈ −4.4%；MU ≈ −5.7%；AMAT ≈ −7.3%；AMD ≈ −7.9%；TSM ≈ −4.7%。
+7. **【选股】TSLA** · 与 SPCX 合并 buzz / 财报后波动续（CLSA、Yahoo）。
+8. **【选股】JPM** · EDGAR 例行 **424B2 ×14**（13:42–14:37 ET）。
+9. **【选股】MRK** · Moderna 癌症疫苗泄密头条关联（MRK 合作方；MRNA 不在池）。
+10. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（13:41 ET 起，67/67）
+- JPM：424B2 ×14（13:42 / 13:45 / 13:59 / 14:04 / 14:06 / 14:12 / 14:16 / 14:18 / 14:19 / 14:22 / 14:23 / 14:26 / 14:34 / 14:37 ET）。
+- **持仓公司无新申报；无 8-K / 6-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**SPCX** 约 **−9%**（Yahoo）+ Musk **Skydance $10 亿**（CNBC 14:02）+ 选举开支/Starlink 替代更新；**NOK** 约 **−15%** + ICEYE–乌克兰国防部 LOI（Yahoo 13:52）；**INTC** 约 **−7.4%**（续）；**IBKR** 静约 −3.6%。本窗无持仓公司新 EDGAR。
+- 宏观：**META FCF 转负 / 约 −7–8%** 加深 AI 抛压；**Brent 触及 ~$113**；纳指约 −2.8%、标普 −1.5%、道指 −0.2%；10 年期仍 ~4.95%；Lam/SOXX 续挫；**Moderna** 泄密盘中大跌（池外）。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 positions 空（Gateway 断）；**关注列表暂不可用**（峰哥关注 NOK 本档 HMAC 确认）。
+- 今日盘后 NEM / BE（续）；下周 Intel 10/29 盘后（续）。
+
+---
+来源：SEC EDGAR、CNBC RSS（Meta FCF / Skydance / Starlink 更新 / 选举 / oil Brent $113 / Moderna）、Fed press RSS、Yahoo 个股 RSS、Google News RSS、WebFetch（CNBC / Yahoo ICEYE–Nokia LOI）、Yahoo chart。Finnhub 本档不可用。只读，不下单，不含买卖建议。
+
+
 # 盘中新闻 · 2026-10-22（#134 · 模式：盘中定时 · 部分降级）
 
 接盘前指针：`premarket_news_window_et` ≈ 2026-10-21T15:38 / 2026-10-22T09:32；报告 `reports/2026-10-22/premarket-news.md`（commit `3001e85`；state `31776bf`）；今日已有**第一档**（约 10:43 ET）、**第二档**（约 11:36 ET）、**第三档**（约 12:43 ET）、**第四档**（约 13:41 ET，置顶）。
