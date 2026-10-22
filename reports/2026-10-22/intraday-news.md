@@ -1,6 +1,63 @@
 # 盘中新闻 · 2026-10-22（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-21T15:38 / 2026-10-22T09:32；报告 `reports/2026-10-22/premarket-news.md`（commit `3001e85`；state `31776bf`）；本档为今日**首档**盘中新闻。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-21T15:38 / 2026-10-22T09:32；报告 `reports/2026-10-22/premarket-news.md`（commit `3001e85`；state `31776bf`）；今日已有**第一档**（约 10:43 ET）、**第二档**（约 11:36 ET，置顶）。
+
+## 盘中 · 2026-10-22 约 11:36 ET（23:36 HKT）· 定时 · 盘中新闻 · 第二档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；slot=`second ~11:36 ET / 23:36 HKT 10/22`）
+时间窗（美东）：**2026-10-22 10:43 – 约 11:36 ET**（港时 22:43 – 23:36 HKT 10/22；接第一档终点）
+触发：`2026-10-22T15:36:37.513Z`
+行情状态：本报告**不取价**；涨跌幅只引用新闻稿原文（各源时点不一）。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 HMAC **OK** 但 `positions=[]`（Gateway 断）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1）；选股复用种子（`universe.json` / `stock_picks.json`）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级
+- SEC EDGAR ✅：10:43 ET 起申报，**67/67 读取成功**，本窗 **10** 份，全为 **JPM 424B2**（10:44–11:32 ET，例行定价补充）；**无 8-K / 6-K / Form 4 / 144**；持仓四标的 **0**（第一档已报 JPM 424B2×2、DELL 144 不复述）
+- 公开 RSS ✅：CNBC Top 9 / Markets 1 / Tech 2 / Economy 0；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS（持仓 + 34 只焦点选股；SPCX 一次 SSL 失败，GNews 补）、Google News、WebFetch（CNBC 直播页仍停在 10:30 ET 更新、24/7 Wall St）、WebSearch（AP / Investing.com / Reuters / WSJ / Intel IR / Invezz / Kalkine）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注 NOK）。**关注列表暂不可用**（面板 follow=0；峰哥关注 NOK 沿用第一档 Mac mini 读数）。
+
+### 1. 宏观
+1. **指数跌幅小幅扩大（新）**：AP 10:45 ET：标普 **−1.4%**、纳指 **−2.2%**、道指 **−0.6%（−295 点）**；Investing.com 10:35：标普 −1.4% 至 7,648.23、道指 −0.6% 至 52,535.67。Reuters：VIX 三连跌后回升，11 个板块中 6 个下跌，科技领跌、必需消费/医疗为最强防御板块。（CNBC 10:30 纳指 −2.1% 已报，续）
+2. **油价（续，新增口径）**：AP 称原油触及**5 月以来最高**，约 **$111.60**；Reuters 补充胡塞武装再袭沙特加剧供应担忧。AAA：汽油全国均价降 6 美分但原油逼近 $100（WTI）。伊朗打击计划报道（NYT）续。
+3. **美债（续）**：WSJ 直播：10 年期收益率 **−11bp 至约 5.01%**（避险买盘；第一档 CNBC 口径 5.048%）。
+4. **AI 资金链（新稿）**：Yahoo 11:26「Nvidia CEO 警告 AI 融资放缓，科技股走低」；CNBC 11:35「债券收益率飙升、股价下跌，CoreWeave 市场信心受侵蚀」；Yahoo「投资者撤出科技基金」。
+5. Fed press_all 本窗 **0**（10/28 议息前静默）；本窗无新经济数据。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **静（续）**：本窗 Yahoo / GNews **0** 条；**无新 EDGAR**。（10/21 推出 AI 自主交易、UBS 目标价降至 $97 属窗前。）
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **财报日核实（新）+ 续跌**：**Intel 官方 IR（10/6 公告）确认 Q3 财报在 10/29（周四）收盘后发布，电话会 14:00 PDT / 17:00 ET** → 第一档「今日盘后」系 StreetInsider 稿误写，**以 10/29 为准，冲突已消**。价量：Invezz（约 10:51 ET 发）称早盘 **−6.17%**（AMD −6.64%，费城半导体约 −4%）；驱动续：Lam Research 称供应链约束压低指引（LRCX −9%、AMAT −6%、ASML −4%，Yahoo 10:44）+ AI 开支疑虑 + 油价。Barchart 10:48：俄亥俄晶圆厂达成建设里程碑。**无新 EDGAR**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **跌幅约 10%（新价量）**：24/7 Wall St 10:57「Nokia 尽管 AI 数据中心驱动利润超预期仍跌 10%」，早盘约 **$8.34**，同期 ERIC 仅 −1%（稿件判断为 NOK 自身因素：FCF 为负、FCF 转换率目标下调至 35–55%、重组费用升至 €11 亿）；Pluang 11:36 亦称 −10%。新细节：AI & Cloud 销售同比 +123%、新获 €15 亿订单、新增 2 家超大规模客户；ADR 股息每股 **$0.0337**，**10/27 登记、11/5 派发**。**本窗无新 6-K**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **解禁首日续弱，无新价位稿**：本窗未见新的盘中价位；最近口径 Reuters 09:41 **−3.9%**（第一档窗内），Kalkine 10:53 复盘：盘前 −3.21% 至约 $154（前收 $159.31、+7.79%）。新稿：CNBC 11:08「Musk 与乌克兰冲突加速对 Starlink 替代方案的需求，但替代者寥寥」；Globe and Mail 11:07 Mizuho 维持买入（10/21 目标价 $200→$205，窗前）；Motley Fool 解读 Musk「2027 年底年化营收 $1 万亿」；Starlink 15-15 发射推迟至 10/22。解禁：今日至多约 13.1 亿股、10/24（10/26 交易）约 3.28 亿股（续）。**无 EDGAR**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】META** · Yahoo 11:12「Q3 强劲+拆股仍跌超 6%」；Seeking Alpha 11:32：有望连续第三次财报后单日跌超 5%；Morgan Stanley / BofA 维持看多论述（Muse、广告）。
+6. **【选股】NVDA / AMD / AMAT / ASML / MU / TSM** · 见 INTC 条：LRCX 供应约束拖累设备股；Needham 称 MU 自 6 月高点跌 25%（Yahoo 11:28）；SOXX ETF 3 拆 1（Yahoo 11:05）。
+7. **【选股】CRWV / NBIS** · Yahoo 10:47：NBIS −6%（尽管获 Citi 新融资）、CRWV −5%；CNBC 11:35 CoreWeave 信心受侵蚀。
+8. **【选股】TSLA** · Yahoo 11:16「Q3 利润降 43%、运营成本上升」；capex 下调续。
+9. **【选股】GOOGL** · OpenAI 模型上架 Google Cloud（Yahoo 11:10）；Eric Schmidt 否认 AI 泡沫（11:04）。
+10. **【选股】CEG / NEE** · CEG 与 Google 核电协议估值稿（Simply Wall St 11:15，非新公告）。
+11. **【选股】WMT** · 推出 $120/年联合会员套餐（Yahoo 11:11）。
+12. **【选股】XOM / CVX / COP / MPC** · CNBC 11:16「油价再涨，能源交易下一程的冷门股」（板块随油价）。
+13. **【选股】JPM** · EDGAR 例行 **424B2 ×10**。
+14. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（10:43 ET 起，67/67）
+- JPM：424B2 ×10（10:44 / 10:46 / 10:49 / 11:00 ×2 / 11:02 / 11:03 / 11:09 / 11:16 / 11:32 ET）。
+- **持仓公司无新申报；无 8-K / 6-K。**（第一档已报申报已过滤）
+
+### 3. 盘中突发提示
+- 持仓侧：**NOK** 跌幅扩至约 −10%（24/7 Wall St / Pluang）；**INTC** 约 −6%（Invezz），**财报日经 Intel IR 核实为 10/29 盘后**；**SPCX** 解禁首日续弱、本窗无新价位稿；**IBKR** 静。本窗无持仓公司新申报/公告。
+- 宏观：纳指约 **−2.2%** / 标普 **−1.4%**（AP 10:45），原油 **5 月以来最高**（约 $111.60），10 年期约 **5.01%**（WSJ）；AI 融资担忧主导。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 positions 空（Gateway 断）；**关注列表暂不可用**（峰哥关注 NOK）。
+- 今日盘后 NEM / BE（续）。
+
+---
+来源：SEC EDGAR、CNBC RSS / 直播页（10:30 ET）、Fed press RSS、Yahoo 个股 RSS、Google News RSS（24/7 Wall St / Pluang / Barchart / Globe and Mail / Motley Fool / AAA）、WebSearch（AP / Investing.com / Reuters / WSJ / Intel IR intc.com / Invezz / Kalkine）。Finnhub 本档不可用。只读，不下单，不含买卖建议。
+
 
 ## 盘中 · 2026-10-22 约 10:43 ET（22:43 HKT）· 定时 · 盘中新闻 · 第一档
 
