@@ -1,6 +1,68 @@
 # 盘中新闻 · 2026-10-23（#134 · 模式：盘中定时 · 部分降级）
 
-接盘前指针：`premarket_news_window_et` ≈ 2026-10-22T15:40 / 2026-10-23T09:40；报告 `reports/2026-10-23/premarket-news.md`（commit `e20d287`；state `0bc7ecf`）；本档为今日**首档**盘中新闻。
+接盘前指针：`premarket_news_window_et` ≈ 2026-10-22T15:40 / 2026-10-23T09:40；报告 `reports/2026-10-23/premarket-news.md`（commit `e20d287`；state `0bc7ecf`）；当日首档盘中新闻（commit `b5ff721`）。
+
+上一档指针：第一档 window ≈ 2026-10-23T09:40 / 2026-10-23T10:38；报告同文件（commit `b5ff721`；state `60a5083`）；本档为今日**第二档**盘中新闻（置顶追加）。
+
+## 盘中 · 2026-10-23 约 11:37 ET（23:37 HKT）· 定时 · 盘中新闻 · 第二档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日第二档盘中；slot=`second ~11:37 ET / 23:37 HKT 10/23`）
+时间窗（美东）：**2026-10-23 10:38 – 约 11:37 ET**（港时 22:38 – 23:37 HKT 10/23；接第一档终点 ≈ 10:38 ET）
+触发：`2026-10-23T15:37:02.471Z`
+行情状态：指数/油价以 CNBC 直播稿为准（更新于 **11:19 ET**）；持仓个股涨跌幅另引用 Yahoo chart（约 23:40 HKT / ~11:40 ET）；第一档已报事项只写「续」。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false，23:38 HKT）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 HMAC **OK** 但 Gateway **disconnected**（`connected=false`、`positions=[]`、`account_ready=false`）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交股数可能不准）；选股复用种子（`universe.json` / `stock_picks.json` 64）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebFetch/WebSearch 为主
+- SEC EDGAR ✅：10:38 ET 起申报，**67/67 读取成功**，本窗 **4** 份（**JPM 424B2 ×4**：10:56×2 / 11:11 / 11:13 ET；Accepted 以 index 页为准）；**无 8-K / 6-K / 10-Q**；持仓四标的 **0**（第一档 JPM 424B2×6 已过滤）
+- 公开 RSS ✅：CNBC Top 9 / Markets 0 / Economy 0 / Tech 2；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS、Google News、WebFetch CNBC 直播（**11:19 ET**）/ Starlink 国会稿、WebSearch（Investing.com / MarketBeat / Politico / Verge / Benzinga）、Yahoo chart 报价（约 23:40 HKT）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 种子 + 关注 NOK）。**关注列表暂不可用**（面板 follow=0；引擎峰哥关注 watch=NOK，Mac mini HMAC 实时读到）。
+
+### 1. 宏观
+1. **道指仍跌、纳指翻红（新，重大）**：CNBC 直播更新于 **11:19 ET**：道指 **−515 点（−1%）**、标普 **−0.2%**、纳指 **+0.2%**（相对第一档 CNBC 10:30 道指约 −805/−1.5%、标普 −0.6%、纳 −0.3%：**跌幅收窄、纳指由负转正**）。标题仍写「中东紧张升温，抛售扩至科技以外」；防御板块（必需消费/公用事业/医疗）承压。Yahoo chart 约 11:40：道指约 −0.98%、标普 −0.15%、纳指 +0.22%（只记来源时点）。
+2. **原油续涨（新口径，重大）**：CNBC 11:19：**WTI +2.7% 至约 $102.18**、**Brent +2.6% 至约 $116.19**（第一档 10:30 口径 WTI≈$100.90 / Brent≈$114）。驱动续：美以拟中期选举后再打伊朗、伊朗「非对称战」、胡塞袭沙特。Yahoo futures 同时点约 CL=$102.17/+2.7%、BZ≈$111.5（与 CNBC Brent 口径不一致，**以 CNBC 为主**）。
+3. **美债（新）**：CNBC 11:19：10 年期约 **4.994%**（稿称 steadystead）；另 CNBC Top 11:27「本周一度回落至 5% 下方」。Yahoo ^TNX 约 **4.992**。
+4. **AmEx 裁员（新）**：CNBC 11:04：American Express 裁约 **5%** 全球员工「为 AI 做准备」，Q3 记约 **$3.36 亿**重组费用；道指成分、盘中跌超 3%（CNBC）。
+5. **CRWV / AI 融资（新）**：CNBC：Morgan Stanley 将 CoreWeave 目标价 **$99→$70**（仍 equal-weight），称融资不确定性上升；周五跌约 2%（续周四重挫）。
+6. **情绪 / 波动（新）**：UMich 终值约 **48**（几乎持平，好于预期 46.3）；VIX 续升约至 **20.24**（第一档已报量级，续）。
+7. Fed press_all 本窗 **0**（10/28 议息前静默续）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **偏弱 + 新稿**：Yahoo chart 约 **$81.37（−1.11%）**（第一档约 $81.64/−0.8%，续弱）。GNews：Zacks 11:00「3 Buy-Rated Stocks Breaking Quarterly Records: VLO, RTX, IBKR」（业绩纪录口径，非新公告）。**无新 EDGAR**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **随芯片续涨、涨幅略收**：Yahoo chart 约 **$87.12（+1.91%）**（第一档约 +2.5%）。Yahoo 11:11：Hyperscalers（MSFT/AMZN）与 ServiceNow、**Intel** 进入财报密集期叙事。财报仍 **10/29 盘后**（续）。**无新 EDGAR**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **反弹延续、幅度略收（续）**：Yahoo chart 约 **$8.175（+3.74%）**（第一档约 +4.3%~+4.6%）。本窗 Yahoo/GNews **无**新分析师专稿；第一档已报 Handelsbanken/OP/SHB Buy/€10、Rosenblatt Buy/$14「抛售过度」**不复述**。**本窗无新 6-K**。
+4. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **反弹延续 + Starshield/基站续（新进展）**：
+   - **价量**：Yahoo chart 约 **$147.43（+1.85%）**（第一档约 +2%~+3%，涨幅略收）。
+   - **Starshield / 乌克兰（窗内续发）**：CNBC Tech RSS **11:33**「硅谷民主党要求调查 Starlink 在乌克兰限速」；Politico **10:40 ET** 同题；Reuters/Investing.com 11:34 解释稿。第一档已报调查要求（约 08:00/10:01），本窗为国会侧跟进传播。
+   - **基站 / 电信冲击（续）**：GNews 窗内多条（Verge 11:16、Benzinga CCI 跳涨/AT&T 跌、Coinpaper 等）复述 Bloomberg「约 8 万基站」洽谈；电信承压叙事续。
+   - **PhillipCapital 双升 Buy/$250**：第一档已报，本窗不复述为新。
+   - **EDGAR**：本窗 **无** SPCX 新申报。约 3.28 亿股 **10/26** 起可交易（续）。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】NVDA / AMD / MU / TSM** · CNBC：MU/AMD 盘中较强（稿称约 +3%/+2%）；Yahoo chart：MU 约 +3.4%、AMD 约 +2.1%、TSM 约 +1.5%、NVDA 约平。Seaport NVDA Sell/$180 第一档已报（续）。
+6. **【选股】CRWV** · Morgan Stanley 目标价下调（见宏观）；Yahoo 多条融资/做空叙事。
+7. **【选股】AAPL** · Yahoo：市值超 NVDA、iPhone 双机型推升至纪录高位等稿（11:08/11:20）。
+8. **【选股】NEM** · Yahoo 11:16：尽管 Q3 利润纪录，金价回落拖累股价约 −4%。
+9. **【选股】META / MSFT / AMZN / GOOGL** · 财报周叙事（Yahoo 11:11 hyperscalers）。
+10. **【选股】JPM** · EDGAR 例行 **424B2 ×4**（本窗）。
+11. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（10:38 ET 起，67/67）
+- JPM：424B2 ×4（10:56×2 / 11:11 / 11:13 ET，例行定价补充）。
+- **持仓公司无新申报；无 8-K / 6-K。**（第一档 JPM×6 已过滤）
+
+### 3. 盘中突发提示
+- 持仓侧：**NOK** 反弹续约 +3.7%（较第一档峰值略收）；**SPCX** 约 +1.9% + Starshield 调查稿续发（CNBC 11:33 / Politico 10:40）+ 基站冲击电信续；**INTC** 约 +1.9%；**IBKR** 约 −1.1% + Zacks 业绩纪录稿。本窗无持仓公司新 EDGAR。
+- 宏观：**CNBC 11:19 道指约 −515/−1%、标普 −0.2%、纳指 +0.2%**（较 10:30 收窄）；**WTI≈$102 / Brent≈$116**；AmEx 裁 5%；MS 下调 CRWV 目标价；中东紧张续。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 Gateway 断；**关注列表暂不可用**（峰哥关注 NOK）。
+- 区间可手动重跑；下一档约 12:3x ET。
+
+---
+来源：SEC EDGAR、CNBC RSS / 直播（11:19 ET）/ Starlink 国会稿、Fed press RSS、Yahoo 个股 RSS / chart、Google News（Politico / Verge / Benzinga / Zacks / Investing.com）、WebSearch、WebFetch。Finnhub 本档不可用。只读，不下单，不含买卖建议。
 
 ## 盘中 · 2026-10-23 约 10:38 ET（22:38 HKT）· 定时 · 盘中新闻 · 第一档
 
