@@ -6,7 +6,7 @@
   "missing": [
     "close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"
   ],
-  "intraday_runs": 23,
+  "intraday_runs": 24,
   "intraday_expected": 7,
   "last_attempt_premarket": "2026-09-15T12:40:24Z",
   "last_attempt_premarket_status": "failed",
@@ -85,17 +85,19 @@
   ],
   "last_attempt_intraday_range": "2026-10-22T21:11:30Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-22T19:40:15.649Z",
+  "intraday_news": "2026-10-23T15:37:02.471Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-22T19:40:15.649Z",
+  "last_attempt_intraday_news": "2026-10-23T15:37:02.471Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
     "CNBC_RSS",
+    "CNBC_Live_WebFetch_11:19ET",
     "Fed_press_RSS(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
-    "WebFetch(CNBC Trump-Starlink/Meta/oil Brent close)",
+    "WebSearch",
+    "WebFetch",
     "Yahoo_chart_quotes",
     "Mac_mini_HMAC_8787",
     "universe_seed"
@@ -104,16 +106,16 @@
     "MacBook_offline(ListMachines connected=false; snapshot 2026-10-10T05:07+08:00)",
     "Gateway_disconnected_on_Mac_mini(8787 HMAC OK but positions=[])",
     "Finnhub_unavailable(key only in MacBook keychain)",
-    "watchlist_panel_empty(follow=0; watch=NOK confirmed via mini HMAC; 关注列表暂不可用)"
+    "watchlist_panel_empty(follow=0; watch=NOK live)"
   ],
   "intraday_news_holdings_hit": [
-    "IBKR: quiet ~-3.5% Yahoo; no new stories; no EDGAR",
-    "INTC: ~-8.4% Yahoo deepen vs fifth ~-7.4%; chip drag; no material new company news; no EDGAR",
-    "NOK: ~-15% Yahoo price cont; no new company story this window; ICEYE-Ukraine MoD LOI cont; no new 6-K",
-    "SPCX: ~-8.8% Yahoo (off fifth ~-9%); NEW Trump asks Musk lift Starshield slowdown (CNBC/WSJ 15:05); Skydance $1B + election $366M cont; no EDGAR"
+    "IBKR: ~-1.11% Yahoo; Zacks records list mention; no EDGAR",
+    "INTC: ~+1.91% Yahoo (off first-slot ~+2.5%); earnings-week narrative; no EDGAR",
+    "NOK: rebound cont ~+3.74% Yahoo (off first ~+4.6%); no new analyst note in-window; no 6-K",
+    "SPCX: ~+1.85% Yahoo; Starshield probe follow (CNBC 11:33/Politico 10:40); cell-tower cont; no EDGAR"
   ],
   "intraday_news_macro_count": 7,
-  "intraday_news_company_count": 10,
+  "intraday_news_company_count": 11,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -194,12 +196,12 @@
     "ok": 67,
     "errors": 0,
     "miss": [],
-    "hits": 8,
-    "hits_raw": 8,
-    "excluded_prev": 0,
+    "hits": 4,
+    "hits_raw": 4,
+    "excluded_prev": 6,
     "non_routine": 0,
     "non_routine_list": [],
-    "note": "JPM 424B2 x7 + FWP x1 (14:51-15:33 ET); no 8-K/6-K/144; holdings 0; since=2026-10-22T14:42 ET"
+    "note": "JPM 424B2 x4 (10:56-11:13 ET); holdings 0; since=2026-10-23T10:38 ET; filtered first-slot JPM×6"
   },
   "intraday_range_last_report": "reports/2026-10-23/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -227,7 +229,7 @@
     "INTC(10/22 close $85.49 −8.0%; Public ~$85.96 +0.55%; earnings 10/29 AMC; FCC AGV waiver media; no EDGAR)",
     "IBKR(10/22 close $82.28 −3.6%; Public ~$81.15 −1.4%; quiet/AI Autonomous Trading reprints; no EDGAR)"
   ],
-  "intraday_news_path": "reports/2026-10-22/intraday-news.md",
+  "intraday_news_path": "reports/2026-10-23/intraday-news.md",
   "intraday_range_total_risk_usd": 8164.9,
   "premarket_news_note": "degraded: MacBook offline+Gateway down→snapshot+no Finnhub; NOK day-after Q3 rebound ~+2.5%; SPCX day-after unlock + cell-site/Bloomberg story + 10-Q/S-8; Brent ~$115 WTI>$100; open soft; Fed silent to 10/28",
   "intraday_news_holdings": {
@@ -238,7 +240,7 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "intraday_news_pushed": "short_push(sixth slot)",
+  "intraday_news_pushed": "short_push(second slot)",
   "premarket_news_edgar": {
     "ok": 67,
     "errors": 0,
@@ -320,14 +322,14 @@
     "Finnhub_unavailable(key only in MacBook keychain)",
     "watchlist_panel_empty(follow=0; watch=NOK live; 关注列表暂不可用)"
   ],
-  "intraday_news_note": "degraded; Brent close ~$113.17 (CNBC); META ~-7-8% FCF/capex cont; Nasdaq~-2.9%/S&P~-1.4%/Dow~flat; 10y~4.95% cont; Lam~-12%/SOXX~-7%; SPCX~-8.8% + NEW Trump asks Musk lift Starshield (CNBC/WSJ 15:05) + Skydance/election cont; NOK~-15% price cont no new story; INTC~-8.4% deepen; EDGAR JPM 424B2 x7+FWP x1",
+  "intraday_news_note": "degraded; CNBC 11:19 Dow~-515/-1% S&P-0.2% Nasdaq+0.2% (narrowed vs 10:30); WTI~$102.18 Brent~$116.19; AmEx -5% workforce; MS CRWV PT $99→$70; NOK rebound cont ~+3.7%; SPCX Starshield/cell cont; EDGAR JPM 424B2 x4; Finnhub unavailable",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-22T14:42/2026-10-22T15:40",
+  "intraday_news_window_et": "2026-10-23T10:38/2026-10-23T11:37",
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-22); SPCX unlock-day ~-9.1% + NOK Q3 ~-14.8% + Starshield/Trump-Musk",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 13,
@@ -341,9 +343,9 @@
   },
   "premarket_news_window_et": "2026-10-22T15:40/2026-10-23T09:40",
   "premarket_news_pushed": true,
-  "intraday_news_report": "reports/2026-10-22/intraday-news.md",
-  "intraday_news_run": "2026-10-23T03:40+08:00",
-  "intraday_news_trigger": "2026-10-22T19:40:15.649Z",
+  "intraday_news_report": "reports/2026-10-23/intraday-news.md",
+  "intraday_news_run": "2026-10-23 23:43+08:00",
+  "intraday_news_trigger": "2026-10-23T15:37:02.471Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected",
   "intraday_range_yahoo_close_date": "2026-10-22",
@@ -372,13 +374,13 @@
   ],
   "intraday_range_run_hkt": "2026-10-23 05:11 HKT",
   "intraday_range_trigger": "2026-10-23 ~05:00 HKT routine 收盘后区间 #134",
-  "intraday_news_report_commit": "9485c51b94f32ec913795ad47686c727b5c7d197",
+  "intraday_news_report_commit": "7cd1dd7e8e30148e8af18a1e06697e4b031741dd",
   "intraday_news_material_new_holding_event": true,
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-23/premarket-news.md",
   "premarket_news_report_commit": "e20d2874aae29db514155b0da75cd0752efe58b0",
   "intraday_range_report_commit": "b201713f458c8fd61ce515904b60666f146e37f6",
-  "intraday_news_slot": "sixth ~15:40 ET / 03:40 HKT 10/23",
+  "intraday_news_slot": "second ~11:37 ET / 23:37 HKT 10/23",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "hold": 4,
@@ -535,11 +537,27 @@
       "note": "degraded; Brent close ~$113.17 (CNBC); META ~-7-8% FCF/capex cont; Nasdaq~-2.9%/S&P~-1.4%/Dow~flat; 10y~4.95% cont; Lam~-12%/SOXX~-7%; SPCX~-8.8% + NEW Trump asks Musk lift Starshield (CNBC/WSJ 15:05) + Skydance/election cont; NOK~-15% price cont no new story; INTC~-8.4% deepen; EDGAR JPM 424B2 x7+FWP x1",
       "major_macro": true,
       "material_new_holding_event": true
+    },
+    {
+      "trigger": "2026-10-23T14:38:39.082Z",
+      "window_et": "2026-10-23T09:40/2026-10-23T10:38",
+      "slot": "first ~10:38 ET / 22:38 HKT 10/23",
+      "status": "ok_degraded",
+      "report_commit": "b5ff7218f581bac38d318e0d685125a26e4b1681",
+      "note": "degraded; first slot; NOK rebound ~+4-4.6%; SPCX +PhillipCapital Buy/$250 +Starshield; Dow CNBC10:30 ~-805; EDGAR JPM424B2 x6; Finnhub unavailable"
+    },
+    {
+      "trigger": "2026-10-23T15:37:02.471Z",
+      "window_et": "2026-10-23T10:38/2026-10-23T11:37",
+      "slot": "second ~11:37 ET / 23:37 HKT 10/23",
+      "status": "ok_degraded",
+      "report_commit": "7cd1dd7e8e30148e8af18a1e06697e4b031741dd",
+      "note": "degraded; CNBC 11:19 Dow~-515/-1% S&P-0.2% Nasdaq+0.2% (narrowed vs 10:30); WTI~$102.18 Brent~$116.19; AmEx -5% workforce; MS CRWV PT $99→$70; NOK rebound cont ~+3.7%; SPCX Starshield/cell cont; EDGAR JPM 424B2 x4; Finnhub unavailable"
     }
   ],
   "premarket_news_run": "2026-10-23T21:47+08:00",
   "mode": "intraday_news",
-  "slot": "first",
+  "slot": "second",
   "slot_label": "first ~10:38 ET / 22:38 HKT 10/23",
   "triggered_at": "2026-10-23T14:38:39.082Z",
   "window_et_start": "2026-10-23T09:40:00",
