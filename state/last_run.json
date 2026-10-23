@@ -6,7 +6,7 @@
   "missing": [
     "close 2026-09-15: VIX/VIX9D/VIX3M/VIX6M get_price_snapshot 全部 REJECT，get_price_history 全部报错，无法给出波动率期限结构"
   ],
-  "intraday_runs": 26,
+  "intraday_runs": 27,
   "intraday_expected": 7,
   "last_attempt_premarket": "2026-09-15T12:40:24Z",
   "last_attempt_premarket_status": "failed",
@@ -85,15 +85,15 @@
   ],
   "last_attempt_intraday_range": "2026-10-22T21:11:30Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-23T17:35:41.974Z",
+  "intraday_news": "2026-10-23T18:34:42.891Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-23T17:35:41.974Z",
+  "last_attempt_intraday_news": "2026-10-23T18:34:42.891Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
     "CNBC_RSS",
-    "CNBC_Live_WebFetch_13:05ET",
-    "CNBC_Starlink_Ukraine_13:04ET",
+    "CNBC_Live_WebFetch_14:09ET",
+    "CNBC_Oil_14:23ET",
     "Fed_press_RSS(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
@@ -110,13 +110,13 @@
     "Finnhub key unavailable (MacBook offline)"
   ],
   "intraday_news_holdings_hit": [
-    "IBKR: ~-1.38% Yahoo (widened vs third ~-0.67%); no new company news; no EDGAR",
-    "INTC: ~+1.45% Yahoo (fade vs third ~+1.93%); IBD midday Micron/Intel lead NDX; earnings 10/29 AMC; no EDGAR",
-    "NOK: rebound cont ~+2.78% Yahoo (fade vs third ~+2.98%); no new company news; no 6-K",
-    "SPCX: ~+1.50% Yahoo; CNBC 13:04 Starlink/Ukraine restrictions remain (new in window); cell/telecom follow; Benzinga 13:00 $40B debt>8%; no EDGAR"
+    "IBKR: ~-1.64% Yahoo (widened vs fourth ~-1.38%); no new company news; no EDGAR",
+    "INTC: ~+1.76% Yahoo (expanded vs fourth ~+1.45%); chips cont (MU/AMD CNBC); earnings 10/29 AMC; no EDGAR",
+    "NOK: rebound re-strengthened ~+3.68% Yahoo (vs fourth ~+2.78%); Barclays telecom-equip weakness GNews 14:28; no 6-K",
+    "SPCX: ~+1.68% Yahoo; cell/telecom Motley Fool 14:33 + PCMag 13:52 cont; Starlink/Ukraine CNBC 13:41 cont; FCF/gift side notes; no EDGAR"
   ],
-  "intraday_news_macro_count": 6,
-  "intraday_news_company_count": 10,
+  "intraday_news_macro_count": 7,
+  "intraday_news_company_count": 11,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -196,10 +196,10 @@
   "intraday_news_edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "filings_in_window": 4,
+    "filings_in_window": 2,
     "holdings_filings": 0,
-    "detail": "JPM 424B2 x3 + FWP x1 (filtered first+second+third slots x6+x4+x7)",
-    "since_et": "2026-10-23T12:36",
+    "detail": "JPM 424B2 x2 (filtered first+second+third+fourth slots x6+x4+x7+x3+FWP x1)",
+    "since_et": "2026-10-23T13:35",
     "time_source": "EDGAR index Accepted (ET)"
   },
   "intraday_range_last_report": "reports/2026-10-23/intraday-range.md",
@@ -239,7 +239,7 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "intraday_news_pushed": "short_push(fourth slot)",
+  "intraday_news_pushed": "short_push(fifth slot)",
   "premarket_news_edgar": {
     "ok": 67,
     "errors": 0,
@@ -282,16 +282,18 @@
   },
   "finnhub": {
     "ok": false,
-    "reason": "MacBook offline / keychain unavailable",
     "company_news": 0,
-    "market_news": 0
+    "market_news": 0,
+    "reason": "MacBook offline"
   },
   "edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "filings_in_window": 6,
+    "filings_in_window": 2,
     "holdings_filings": 0,
-    "note": "JPM 424B2 x6; filtered premarket WMT/NEM/SO/BE 8-K and SPCX 10-Q+S-8"
+    "detail": "JPM 424B2 x2 (filtered first+second+third+fourth slots x6+x4+x7+x3+FWP x1)",
+    "since_et": "2026-10-23T13:35",
+    "time_source": "EDGAR index Accepted (ET)"
   },
   "holdings": {
     "IBKR": 3.5761,
@@ -316,19 +318,19 @@
     "stock_picks_repo_copy"
   ],
   "failed": [
-    "MacBook_offline(ListMachines connected=false; snapshot 2026-10-10T05:07+08:00)",
-    "Gateway_disconnected_on_Mac_mini(8787 HMAC OK positions=[])",
-    "Finnhub_unavailable(key only in MacBook keychain)",
-    "watchlist_panel_empty(follow=0; watch=NOK live; 关注列表暂不可用)"
+    "MacBook offline — no Finnhub",
+    "Mac mini Gateway disconnected — holdings snapshot 2026-10-10",
+    "关注列表暂不可用",
+    "Finnhub key unavailable (MacBook offline)"
   ],
-  "intraday_news_note": "degraded; CNBC 13:05 Dow~-543/-1% S&P-0.3% Nasdaq+0.7%; WTI~$102.98 Brent~$117.10 (highs cont); NOK rebound cont ~+2.8% (fade vs +3.0%); SPCX Starlink/Ukraine CNBC 13:04 + cell cont; INTC ~+1.5%; IBKR ~-1.4%; EDGAR JPM 424B2 x3+FWP x1; Finnhub unavailable",
+  "intraday_news_note": "degraded; CNBC 14:09 Dow~-602/-1.1% S&P-0.4% Nasdaq flat (was +0.7%); WTI~$103 Brent~$116 (hit~$117.45); NOK rebound re-strengthened ~+3.7% (vs fourth +2.8%); SPCX cell/Starlink cont; INTC ~+1.8%; IBKR ~-1.6%; EDGAR JPM 424B2 x2; Finnhub unavailable",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-23T12:36/2026-10-23T13:35",
+  "intraday_news_window_et": "2026-10-23T13:35/2026-10-23T14:34",
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-22); SPCX unlock-day ~-9.1% + NOK Q3 ~-14.8% + Starshield/Trump-Musk",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 13,
@@ -343,8 +345,8 @@
   "premarket_news_window_et": "2026-10-22T15:40/2026-10-23T09:40",
   "premarket_news_pushed": true,
   "intraday_news_report": "reports/2026-10-23/intraday-news.md",
-  "intraday_news_run": "2026-10-24 01:41+08:00",
-  "intraday_news_trigger": "2026-10-23T17:35:41.974Z",
+  "intraday_news_run": "2026-10-24 02:40+08:00",
+  "intraday_news_trigger": "2026-10-23T18:34:42.891Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected",
   "intraday_range_yahoo_close_date": "2026-10-22",
@@ -373,13 +375,13 @@
   ],
   "intraday_range_run_hkt": "2026-10-23 05:11 HKT",
   "intraday_range_trigger": "2026-10-23 ~05:00 HKT routine 收盘后区间 #134",
-  "intraday_news_report_commit": "3603432207625582b78ea62f3211f26a272240fc",
+  "intraday_news_report_commit": "94c67ee09c047e1343edc7e3b80ebb71a3395501",
   "intraday_news_material_new_holding_event": true,
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-23/premarket-news.md",
   "premarket_news_report_commit": "e20d2874aae29db514155b0da75cd0752efe58b0",
   "intraday_range_report_commit": "b201713f458c8fd61ce515904b60666f146e37f6",
-  "intraday_news_slot": "fourth ~13:35 ET / 01:35 HKT 10/24",
+  "intraday_news_slot": "fifth ~14:34 ET / 02:34 HKT 10/24",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "hold": 4,
@@ -568,13 +570,21 @@
       "status": "ok_degraded",
       "report_commit": "3603432207625582b78ea62f3211f26a272240fc",
       "note": "degraded; CNBC 13:05 Dow~-543/-1% S&P-0.3% Nasdaq+0.7%; WTI~$102.98 Brent~$117.10 (highs cont); NOK rebound cont ~+2.8% (fade vs +3.0%); SPCX Starlink/Ukraine CNBC 13:04 + cell cont; INTC ~+1.5%; IBKR ~-1.4%; EDGAR JPM 424B2 x3+FWP x1; Finnhub unavailable"
+    },
+    {
+      "trigger": "2026-10-23T18:34:42.891Z",
+      "window_et": "2026-10-23T13:35/2026-10-23T14:34",
+      "slot": "fifth ~14:34 ET / 02:34 HKT 10/24",
+      "status": "ok_degraded",
+      "report_commit": "94c67ee09c047e1343edc7e3b80ebb71a3395501",
+      "note": "degraded; CNBC 14:09 Dow~-602/-1.1% S&P-0.4% Nasdaq flat (was +0.7%); WTI~$103 Brent~$116 (hit~$117.45); NOK rebound re-strengthened ~+3.7% (vs fourth +2.8%); SPCX cell/Starlink cont; INTC ~+1.8%; IBKR ~-1.6%; EDGAR JPM 424B2 x2; Finnhub unavailable"
     }
   ],
   "premarket_news_run": "2026-10-23T21:47+08:00",
   "mode": "intraday_news",
-  "slot": "fourth",
+  "slot": "fifth",
   "slot_label": "first ~10:38 ET / 22:38 HKT 10/23",
-  "triggered_at": "2026-10-23T17:35:41.974Z",
+  "triggered_at": "2026-10-23T18:34:42.891Z",
   "window_et_start": "2026-10-23T09:40:00",
   "window_et_end": "2026-10-23T10:38:00",
   "window": {
@@ -586,10 +596,9 @@
   "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-23/intraday-news.md",
   "degraded": true,
   "degraded_reasons": [
-    "MacBook offline (connected=false) — no Finnhub keychain / no live HMAC on MacBook",
-    "Mac mini Gateway disconnected (HMAC OK, positions=[]) — holdings snapshot 2026-10-10 05:07 HKT",
-    "watchlist panel follow=0 → 关注列表暂不可用 (NOK from engine watch)",
-    "Finnhub unavailable this slot"
+    "MacBook offline — no Finnhub",
+    "Mac mini Gateway disconnected — holdings snapshot 2026-10-10",
+    "关注列表暂不可用"
   ],
   "holdings_live": false,
   "holdings_source": "snapshot_2026-10-10_05:07_HKT",
