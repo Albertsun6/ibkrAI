@@ -149,9 +149,9 @@
     "NOK",
     "SPCX"
   ],
-  "premarket_news": "2026-10-22T13:32:32Z",
+  "premarket_news": "2026-10-23T13:40:33.900Z",
   "premarket_news_status": "ok_degraded",
-  "last_attempt_premarket_news": "2026-10-22T13:32:32Z",
+  "last_attempt_premarket_news": "2026-10-23T13:40:33.900Z",
   "premarket_news_failed": [
     "MacBook_offline(ListMachines connected=false; snapshot 2026-10-10T05:07+08:00)",
     "Gateway_disconnected_on_Mac_mini(8787 HMAC OK positions=[])",
@@ -177,8 +177,7 @@
     "watchlist_fg": [
       "NOK"
     ],
-    "unique": 67,
-    "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook offline; Mac mini 8787 HMAC OK but Gateway disconnected positions=[]; 2026-10-22 ~21:35 HKT)"
+    "unique": 67
   },
   "premarket_news_finnhub": {
     "status": "unavailable",
@@ -204,14 +203,15 @@
   },
   "intraday_range_last_report": "reports/2026-10-23/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
-  "premarket_news_path": "reports/2026-10-22/premarket-news.md",
+  "premarket_news_path": "reports/2026-10-23/premarket-news.md",
   "premarket_news_sources": [
     "SEC_EDGAR",
     "CNBC_RSS",
-    "Fed_press_RSS(0; curl)",
+    "Fed_press_RSS(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
     "WebSearch",
+    "Public.com",
     "Mac_mini_HMAC_8787",
     "stock_picks_repo_copy"
   ],
@@ -222,14 +222,14 @@
     "unique": 67
   },
   "premarket_news_holdings_hit": [
-    "NOK(Q3 10/22 01:00 ET: comp rev €5.154B vs €5.05B; comp EBIT €605M vs €453M; comp EPS €0.09; FY outlook unchanged; FCF conversion 55-75%→35-55%; restructuring €357M; premarket ~-3% to -8%; 6-K 07:51 ET)",
-    "SPCX(1.31B unlock 10/22; premarket ~-3%; BofA PT $275; next 328M tradable 10/26; no EDGAR)",
-    "INTC(10/29 AMC; chips weak premarket; no EDGAR)",
-    "IBKR(quiet; no EDGAR)"
+    "NOK(day-after Q3; 10/22 close $7.88 −14.8%; Public 09:30 ET ~$8.08 +2.5%; Handelsbanken Buy/€10; no new 6-K this window)",
+    "SPCX(day-after unlock; 10/22 close $144.75 −9.1%; Public ~$147.90 +2.2%; Bloomberg ~80k cell sites/Crown Castle; EDGAR 10-Q 16:03 ET + S-8 16:24 ET; next ~328M tradable 10/26)",
+    "INTC(10/22 close $85.49 −8.0%; Public ~$85.96 +0.55%; earnings 10/29 AMC; FCC AGV waiver media; no EDGAR)",
+    "IBKR(10/22 close $82.28 −3.6%; Public ~$81.15 −1.4%; quiet/AI Autonomous Trading reprints; no EDGAR)"
   ],
   "intraday_news_path": "reports/2026-10-22/intraday-news.md",
   "intraday_range_total_risk_usd": 8164.9,
-  "premarket_news_note": "degraded: MacBook offline+Gateway down→snapshot+no Finnhub; NOK Q3 beat (comp EBIT €605M vs €453M) but FCF conversion guide cut, premarket down; SPCX 1.31B unlock day, premarket ~-3%; TSLA capex cut ~-4%; META -3%; Brent ~$112; Nasdaq100 fut ~-1.7%",
+  "premarket_news_note": "degraded: MacBook offline+Gateway down→snapshot+no Finnhub; NOK day-after Q3 rebound ~+2.5%; SPCX day-after unlock + cell-site/Bloomberg story + 10-Q/S-8; Brent ~$115 WTI>$100; open soft; Fed silent to 10/28",
   "intraday_news_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -243,20 +243,20 @@
     "ok": 67,
     "errors": 0,
     "miss": [],
-    "hits": 37,
-    "hits_raw": 68,
-    "non_routine_hits": 7,
+    "hits": 32,
+    "hits_raw": 57,
+    "non_routine_hits": 4,
     "non_routine": [
-      "NOK 6-K",
-      "META 8-K 1.01,2.02,8.01,9.01",
-      "TSLA 8-K 2.02,9.01",
-      "DELL 8-K 5.02",
-      "PCG 8-K 2.02,7.01,9.01",
-      "TSM 6-K",
-      "NBIS 6-K"
+      "WMT 8-K 8.01,9.01",
+      "NEM 8-K 2.02,9.01",
+      "SO 8-K 5.03,8.01,9.01",
+      "BE 8-K 2.02,7.01,9.01"
     ],
-    "window_et": "2026-10-21T15:38/2026-10-22T09:32",
-    "time_source": "EDGAR index Accepted (ET)"
+    "time_source": "EDGAR index Accepted (ET)",
+    "holdings_filings": [
+      "SPCX 10-Q",
+      "SPCX S-8"
+    ]
   },
   "universe": {
     "holdings": [
@@ -265,8 +265,18 @@
       "NOK",
       "SPCX"
     ],
+    "holdings_qty": {
+      "IBKR": 3.5761,
+      "INTC": 401.0,
+      "NOK": 11010.0,
+      "SPCX": 1.0
+    },
+    "opt_underlyings": [],
     "picks": 64,
-    "watchlist": 1,
+    "watchlist_panel": [],
+    "watchlist_fg": [
+      "NOK"
+    ],
     "unique": 67
   },
   "finnhub": {
@@ -282,38 +292,51 @@
   "edgar": {
     "ok": 67,
     "errors": 0,
-    "hits": 24,
-    "non_routine": 0,
-    "non_routine_list": [],
-    "note": "JPM 424B2 x23 + OKLO Form 144 x1; no 8-K; holdings 0; since=2026-10-20T09:30 ET; filtered premarket ZION/WAL/RGLD/AES"
+    "miss": [],
+    "hits": 32,
+    "hits_raw": 57,
+    "non_routine_hits": 4,
+    "non_routine": [
+      "WMT 8-K 8.01,9.01",
+      "NEM 8-K 2.02,9.01",
+      "SO 8-K 5.03,8.01,9.01",
+      "BE 8-K 2.02,7.01,9.01"
+    ],
+    "time_source": "EDGAR index Accepted (ET)",
+    "holdings_filings": [
+      "SPCX 10-Q",
+      "SPCX S-8"
+    ]
   },
   "holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
-    "SPCX": 1.0
+    "SPCX": 1.0,
+    "source": "snapshot 2026-10-10T05:07+08:00",
+    "live": false
   },
-  "hits": [
-    "IBKR: quiet day2 post-Q3 digest; no new EDGAR/Yahoo hard copy",
-    "INTC: chips open soft then recover (CNBC early ~-2% → ~10:40 ~+1%); JPM Neutral continuation; no new EDGAR",
-    "NOK: quiet ahead of 10/22; Inderes ~€5.00B media; no new EDGAR",
-    "SPCX: Q3 AMC today + webcast 16:30 ET preview heat (CNBC live); LSEG ~$12.72B/$0.13; gift narrative cont; no EDGAR"
-  ],
+  "hits": {
+    "edgar": 32,
+    "edgar_raw": 57,
+    "non_routine": 4
+  },
   "sources": [
-    "SEC_EDGAR_submissions(box,67/67)",
-    "CNBC_RSS(Top/Economy/Markets/Tech)",
+    "SEC_EDGAR",
+    "CNBC_RSS",
     "Fed_press_RSS(0)",
-    "Yahoo_RSS_holdings_picks",
-    "GoogleNews_RSS_IBKR_INTC_NOK_SPCX_Fed_oil_chips",
-    "WebSearch_IBKR_INTC_NOK_SPCX_macro",
+    "Yahoo_RSS",
+    "GoogleNews_RSS",
+    "WebSearch",
+    "Public.com",
     "Mac_mini_HMAC_8787",
-    "stock_picks_repo"
+    "stock_picks_repo_copy"
   ],
   "failed": [
     "MacBook_offline(ListMachines connected=false; snapshot 2026-10-10T05:07+08:00)",
-    "Gateway_disconnected_on_Mac_mini(8787 HMAC OK but positions=[]; connected=false)",
+    "Gateway_disconnected_on_Mac_mini(8787 HMAC OK positions=[])",
     "Finnhub_unavailable(key only in MacBook keychain)",
-    "watchlist_panel_empty(follow=0; watch=NOK live)"
+    "watchlist_panel_empty(follow=0; watch=NOK live; 关注列表暂不可用)"
   ],
   "intraday_news_note": "degraded; Brent close ~$113.17 (CNBC); META ~-7-8% FCF/capex cont; Nasdaq~-2.9%/S&P~-1.4%/Dow~flat; 10y~4.95% cont; Lam~-12%/SOXX~-7%; SPCX~-8.8% + NEW Trump asks Musk lift Starshield (CNBC/WSJ 15:05) + Skydance/election cont; NOK~-15% price cont no new story; INTC~-8.4% deepen; EDGAR JPM 424B2 x7+FWP x1",
   "intraday_range_holdings": {
@@ -325,7 +348,7 @@
   "intraday_news_window_et": "2026-10-22T14:42/2026-10-22T15:40",
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-22); SPCX unlock-day ~-9.1% + NOK Q3 ~-14.8% + Starshield/Trump-Musk",
   "premarket_news_macro_count": 6,
-  "premarket_news_company_count": 16,
+  "premarket_news_company_count": 13,
   "premarket_news_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -334,7 +357,7 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "premarket_news_window_et": "2026-10-21T15:38/2026-10-22T09:32",
+  "premarket_news_window_et": "2026-10-22T15:40/2026-10-23T09:40",
   "premarket_news_pushed": true,
   "intraday_news_report": "reports/2026-10-22/intraday-news.md",
   "intraday_news_run": "2026-10-23T03:40+08:00",
@@ -370,8 +393,8 @@
   "intraday_news_report_commit": "9485c51b94f32ec913795ad47686c727b5c7d197",
   "intraday_news_material_new_holding_event": true,
   "intraday_news_major_macro": true,
-  "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-22/premarket-news.md",
-  "premarket_news_report_commit": "3001e855986f1fe60afd93406205a0182a5db3c4",
+  "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-23/premarket-news.md",
+  "premarket_news_report_commit": "e20d2874aae29db514155b0da75cd0752efe58b0",
   "intraday_range_report_commit": "b201713f458c8fd61ce515904b60666f146e37f6",
   "intraday_news_slot": "sixth ~15:40 ET / 03:40 HKT 10/23",
   "intraday_news_universe_count": 67,
@@ -532,5 +555,5 @@
       "material_new_holding_event": true
     }
   ],
-  "premarket_news_run": "2026-10-22T21:45+08:00"
+  "premarket_news_run": "2026-10-23T21:47+08:00"
 }
