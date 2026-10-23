@@ -280,41 +280,23 @@
     "unique": 67
   },
   "finnhub": {
-    "status": "unavailable",
-    "calls": 0,
-    "http_200": 0,
-    "http_429": 0,
-    "errors": 0,
-    "syms_with_hits": 0,
-    "window_hits": 0,
-    "reason": "MacBook offline; key only in MacBook keychain"
+    "ok": false,
+    "reason": "MacBook offline / keychain unavailable",
+    "company_news": 0,
+    "market_news": 0
   },
   "edgar": {
-    "ok": 67,
-    "errors": 0,
-    "miss": [],
-    "hits": 32,
-    "hits_raw": 57,
-    "non_routine_hits": 4,
-    "non_routine": [
-      "WMT 8-K 8.01,9.01",
-      "NEM 8-K 2.02,9.01",
-      "SO 8-K 5.03,8.01,9.01",
-      "BE 8-K 2.02,7.01,9.01"
-    ],
-    "time_source": "EDGAR index Accepted (ET)",
-    "holdings_filings": [
-      "SPCX 10-Q",
-      "SPCX S-8"
-    ]
+    "ok": true,
+    "symbols_checked": 67,
+    "filings_in_window": 6,
+    "holdings_filings": 0,
+    "note": "JPM 424B2 x6; filtered premarket WMT/NEM/SO/BE 8-K and SPCX 10-Q+S-8"
   },
   "holdings": {
     "IBKR": 3.5761,
-    "INTC": 401.0,
-    "NOK": 11010.0,
-    "SPCX": 1.0,
-    "source": "snapshot 2026-10-10T05:07+08:00",
-    "live": false
+    "INTC": 401,
+    "NOK": 11010,
+    "SPCX": 1
   },
   "hits": {
     "edgar": 32,
@@ -555,5 +537,52 @@
       "material_new_holding_event": true
     }
   ],
-  "premarket_news_run": "2026-10-23T21:47+08:00"
+  "premarket_news_run": "2026-10-23T21:47+08:00",
+  "mode": "intraday_news",
+  "slot": "first",
+  "slot_label": "first ~10:38 ET / 22:38 HKT 10/23",
+  "triggered_at": "2026-10-23T14:38:39.082Z",
+  "window_et_start": "2026-10-23T09:40:00",
+  "window_et_end": "2026-10-23T10:38:00",
+  "window": {
+    "start": "2026-10-23T09:40:00",
+    "end": "2026-10-23T10:38:00",
+    "tz": "America/New_York"
+  },
+  "report_path": "reports/2026-10-23/intraday-news.md",
+  "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-23/intraday-news.md",
+  "degraded": true,
+  "degraded_reasons": [
+    "MacBook offline (connected=false) — no Finnhub keychain / no live HMAC on MacBook",
+    "Mac mini Gateway disconnected (HMAC OK, positions=[]) — holdings snapshot 2026-10-10 05:07 HKT",
+    "watchlist panel follow=0 → 关注列表暂不可用 (NOK from engine watch)",
+    "Finnhub unavailable this slot"
+  ],
+  "holdings_live": false,
+  "holdings_source": "snapshot_2026-10-10_05:07_HKT",
+  "universe_count": 67,
+  "rss": {
+    "cnbc_top": 9,
+    "cnbc_markets": 1,
+    "cnbc_economy": 0,
+    "cnbc_tech": 2,
+    "fed_press_all": 0
+  },
+  "material_new_holding_event": true,
+  "material_new_holding_event_note": "NOK analyst-overdone rebound; SPCX PhillipCapital Buy/$250 + Starshield Ukraine Democrat letter (no new holdings EDGAR)",
+  "major_macro": true,
+  "major_macro_note": "Dow ~-805/-1.5% (CNBC 10:30); oil elevated WTI>$100 / Brent ~$114; MidEast/Iran tension",
+  "prev_premarket": {
+    "report": "reports/2026-10-23/premarket-news.md",
+    "commit": "e20d287",
+    "state_commit": "0bc7ecf",
+    "window_et": "2026-10-22T15:40/2026-10-23T09:40"
+  },
+  "machines": {
+    "MacBook": "6720f21c-8259-4c20-8b58-44e78fdb6418 connected=false",
+    "Mac_mini": "072d4fa3-50eb-4a0a-9cbe-791dc8dec7e5 connected=true Gateway=disconnected"
+  },
+  "run_id": "r134-20261023-intraday-first",
+  "updated_at": "2026-10-23T14:45:00Z",
+  "last_premarket_report": "reports/2026-10-23/premarket-news.md"
 }
