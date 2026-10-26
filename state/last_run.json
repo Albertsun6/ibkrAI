@@ -152,9 +152,9 @@
   "NOK",
   "SPCX"
  ],
- "premarket_news": "2026-10-23T13:40:33.900Z",
+ "premarket_news": "2026-10-26T13:43:41Z",
  "premarket_news_status": "ok_degraded",
- "last_attempt_premarket_news": "2026-10-23T13:40:33.900Z",
+ "last_attempt_premarket_news": "2026-10-26T13:43:41Z",
  "premarket_news_failed": [
   "MacBook_offline(ListMachines connected=false; snapshot 2026-10-10T05:07+08:00)",
   "Gateway_disconnected_on_Mac_mini(8787 HMAC OK positions=[])",
@@ -204,7 +204,7 @@
  },
  "intraday_range_last_report": "reports/2026-10-24/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
- "premarket_news_path": "reports/2026-10-23/premarket-news.md",
+ "premarket_news_path": "reports/2026-10-26/premarket-news.md",
  "premarket_news_sources": [
   "SEC_EDGAR",
   "CNBC_RSS",
@@ -212,9 +212,11 @@
   "Yahoo_RSS",
   "GoogleNews_RSS",
   "WebSearch",
-  "Public.com",
+  "Yahoo_chart_quotes",
+  "StockTitan_8K",
+  "Panke_unlocks",
   "Mac_mini_HMAC_8787",
-  "stock_picks_repo_copy"
+  "github_main_stock_picks_64"
  ],
  "premarket_news_universe_counts": {
   "holdings": 4,
@@ -223,14 +225,14 @@
   "unique": 67
  },
  "premarket_news_holdings_hit": [
-  "NOK(day-after Q3; 10/22 close $7.88 −14.8%; Public 09:30 ET ~$8.08 +2.5%; Handelsbanken Buy/€10; no new 6-K this window)",
-  "SPCX(day-after unlock; 10/22 close $144.75 −9.1%; Public ~$147.90 +2.2%; Bloomberg ~80k cell sites/Crown Castle; EDGAR 10-Q 16:03 ET + S-8 16:24 ET; next ~328M tradable 10/26)",
-  "INTC(10/22 close $85.49 −8.0%; Public ~$85.96 +0.55%; earnings 10/29 AMC; FCC AGV waiver media; no EDGAR)",
-  "IBKR(10/22 close $82.28 −3.6%; Public ~$81.15 −1.4%; quiet/AI Autonomous Trading reprints; no EDGAR)"
+  "SPCX(8-K Item 8.01 08:00 ET Apollo GPU master finance lease ~$40B principal expected; Day-135 unlock up to ~328.4M tradable today; Yahoo ~$146.40 −0.74%)",
+  "NOK(IndeRes Sell→Reduce PT €7; AI-RAN/Nvidia; ex-div 10/27; Ukraine×Nokia×ICEYE CNBC Fri 16:52; Yahoo ~$8.44 +3.69%; no new 6-K)",
+  "INTC(earnings 10/29 AMC; Yahoo ~$87.61 +0.75%; no EDGAR)",
+  "IBKR(quiet; Yahoo ~$79.97 −0.39%; no EDGAR)"
  ],
  "intraday_news_path": "reports/2026-10-23/intraday-news.md",
  "intraday_range_total_risk_usd": 7973.57,
- "premarket_news_note": "degraded: MacBook offline+Gateway down→snapshot+no Finnhub; NOK day-after Q3 rebound ~+2.5%; SPCX day-after unlock + cell-site/Bloomberg story + 10-Q/S-8; Brent ~$115 WTI>$100; open soft; Fed silent to 10/28",
+ "premarket_news_note": "degraded: MacBook offline+Gateway down→snapshot+no Finnhub; SPCX 8-K Apollo ~$40B GPU lease + unlock ~328M tradable Mon; NOK IndeRes bump + rebound ~+3.7%; oil pullback; open higher; FOMC 10/28; META ~$95B offering",
  "intraday_news_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -244,20 +246,19 @@
   "ok": 67,
   "errors": 0,
   "miss": [],
-  "hits": 32,
-  "hits_raw": 57,
-  "non_routine_hits": 4,
+  "hits": 29,
+  "hits_raw": 29,
+  "non_routine_hits": 2,
   "non_routine": [
-   "WMT 8-K 8.01,9.01",
-   "NEM 8-K 2.02,9.01",
-   "SO 8-K 5.03,8.01,9.01",
-   "BE 8-K 2.02,7.01,9.01"
+   "SPCX 8-K 8.01",
+   "META S-3ASR"
   ],
   "time_source": "EDGAR index Accepted (ET)",
   "holdings_filings": [
-   "SPCX 10-Q",
-   "SPCX S-8"
-  ]
+   "SPCX 8-K 8.01"
+  ],
+  "since_et": "2026-10-23T15:40",
+  "until_et": "2026-10-26T09:43"
  },
  "universe": {
   "holdings": [
@@ -289,10 +290,11 @@
  "edgar": {
   "ok": true,
   "symbols_checked": 67,
-  "filings_in_window": 8,
-  "holdings_filings": 0,
-  "detail": "JPM 424B2 x7 + FWP x1 (filtered first–fifth slots prior JPM filings)",
-  "since_et": "2026-10-23T14:34",
+  "filings_in_window": 29,
+  "holdings_filings": 1,
+  "detail": "SPCX 8-K 8.01; META S-3ASR+424B5/FWP; JPM 424B2×19 + FWP; Form 4×2",
+  "since_et": "2026-10-23T15:40",
+  "until_et": "2026-10-26T09:43",
   "time_source": "EDGAR index Accepted (ET)"
  },
  "holdings": {
@@ -302,9 +304,9 @@
   "SPCX": 1
  },
  "hits": {
-  "edgar": 32,
-  "edgar_raw": 57,
-  "non_routine": 4
+  "edgar": 29,
+  "edgar_raw": 29,
+  "non_routine": 2
  },
  "sources": [
   "SEC_EDGAR",
@@ -313,9 +315,11 @@
   "Yahoo_RSS",
   "GoogleNews_RSS",
   "WebSearch",
-  "Public.com",
+  "Yahoo_chart_quotes",
+  "StockTitan_8K",
+  "Panke_unlocks",
   "Mac_mini_HMAC_8787",
-  "stock_picks_repo_copy"
+  "github_main_stock_picks_64"
  ],
  "failed": [
   "MacBook offline — no Finnhub",
@@ -333,7 +337,7 @@
  "intraday_news_window_et": "2026-10-23T14:34/2026-10-23T15:40",
  "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-23); Fri close rebound SPCX/NOK/INTC vs IBKR; SPCX next unlock 10/24 tradable 10/26; Dow -652 / Brent settle $116.72",
  "premarket_news_macro_count": 6,
- "premarket_news_company_count": 13,
+ "premarket_news_company_count": 11,
  "premarket_news_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -342,7 +346,7 @@
   "source": "snapshot 2026-10-10T05:07+08:00",
   "live": false
  },
- "premarket_news_window_et": "2026-10-22T15:40/2026-10-23T09:40",
+ "premarket_news_window_et": "2026-10-23T15:40/2026-10-26T09:43",
  "premarket_news_pushed": true,
  "intraday_news_report": "reports/2026-10-23/intraday-news.md",
  "intraday_news_run": "2026-10-24 03:45+08:00",
@@ -378,8 +382,8 @@
  "intraday_news_report_commit": "9d7c89fddc3063c459c6eef621dd6a33ed2b390f",
  "intraday_news_material_new_holding_event": true,
  "intraday_news_major_macro": true,
- "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-23/premarket-news.md",
- "premarket_news_report_commit": "e20d2874aae29db514155b0da75cd0752efe58b0",
+ "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-26/premarket-news.md",
+ "premarket_news_report_commit": "34d5256c44dafd778d09e71fd94e03aac3c52d54",
  "intraday_range_report_commit": "820419824415a0c03d600b04a3dfbc227698d2f3",
  "intraday_news_slot": "sixth ~15:40 ET / 03:40 HKT 10/24",
  "intraday_news_universe_count": 67,
@@ -588,16 +592,16 @@
    "note": "degraded; CNBC 14:55 Dow~-601/-1.1% S&P-0.5% Nasdaq flat; WTI settle~$103.27 Brent settle~$116.72 (6mo high); NOK ~+3.0% + CNBC 14:52 Ukraine×Nokia×ICEYE LOI (material new); SPCX ~+2.0% + Starlink/Ukraine CNBC 14:59 cont; INTC ~+1.2%; IBKR ~-2.4%; EDGAR JPM 424B2 x7+FWP x1; Finnhub unavailable"
   }
  ],
- "premarket_news_run": "2026-10-23T21:47+08:00",
+ "premarket_news_run": "2026-10-26T21:48+08:00",
  "mode": "intraday_news",
  "slot": "sixth",
  "slot_label": "first ~10:38 ET / 22:38 HKT 10/23",
  "triggered_at": "2026-10-23T19:40:34.449Z",
- "window_et_start": "2026-10-23T09:40:00",
- "window_et_end": "2026-10-23T10:38:00",
+ "window_et_start": "2026-10-23T15:40:00",
+ "window_et_end": "2026-10-26T09:43:00",
  "window": {
-  "start": "2026-10-23T09:40:00",
-  "end": "2026-10-23T10:38:00",
+  "start": "2026-10-23T15:40:00",
+  "end": "2026-10-26T09:43:00",
   "tz": "America/New_York"
  },
  "report_path": "reports/2026-10-23/intraday-news.md",
@@ -634,5 +638,8 @@
  },
  "run_id": "r134-20261023-intraday-first",
  "updated_at": "2026-10-23T14:45:00Z",
- "last_premarket_report": "reports/2026-10-23/premarket-news.md"
+ "last_premarket_report": "reports/2026-10-23/premarket-news.md",
+ "premarket_news_should_push_user": true,
+ "premarket_news_major_macro": true,
+ "premarket_news_material_new_holding_event": true
 }
