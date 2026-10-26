@@ -685,7 +685,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "62cec2b981bf33a2f11ecffd17cdad122e58cc6d",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "third",
