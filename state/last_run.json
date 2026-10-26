@@ -85,9 +85,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-23T21:09:54Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-26T14:46:44.245Z",
+  "intraday_news": "2026-10-26T15:40:12.264Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-26T14:46:44.245Z",
+  "last_attempt_intraday_news": "2026-10-26T15:40:12.264Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -97,25 +97,24 @@
     "GoogleNews_RSS",
     "WebSearch",
     "Yahoo_chart_quotes",
-    "LTTS_PR",
-    "247WallSt",
+    "AP_midday",
     "Mac_mini_HMAC_8787",
-    "github_main_stock_picks"
+    "github_main_stock_picks_via_run1026i"
   ],
   "intraday_news_failed": [
     "MacBook_offline(ListMachines connected=false; snapshot 2026-10-10T05:07+08:00)",
-    "Gateway_disconnected_on_Mac_mini(8787 HMAC OK positions=[]; gw4001 refused)",
+    "Gateway_disconnected_on_Mac_mini(8787 HMAC OK positions=[]; gw4001 down)",
     "Finnhub_unavailable(key only in MacBook keychain)",
     "panel_follow=0(关注列表暂不可用; watch=NOK live)"
   ],
   "intraday_news_holdings_hit": [
-    "NOK(LTTS 5y India R&D/ODC deal NEW ~10:03 ET; Yahoo ~$8.53 +4.79%; no new 6-K; ex-div 10/27 cont)",
-    "SPCX(Apollo~$40B GPU lease + unlock day CONTINUATION; Yahoo ~$148.62 +0.77%; no new EDGAR)",
-    "INTC(earnings 10/29 cont; Yahoo ~$88.68 +1.98%; analyst notes only)",
-    "IBKR(quiet; Yahoo ~$80.97 +0.86%; no new EDGAR)"
+    "NOK(LTTS 5y India R&D CONT not NEW; Yahoo ~$8.655 +6.33% vs first +4.79%; no new 6-K; ex-div 10/27 cont)",
+    "SPCX(Apollo~$40B + unlock day CONT; Yahoo ~$149.76 +1.54%; CNBC AI infra not fully priced analysts; no new EDGAR)",
+    "INTC(earnings 10/29 cont; Yahoo ~$91.07 +4.73% vs first +1.98%; analyst notes only; no new EDGAR)",
+    "IBKR(quiet; Yahoo ~$81.32 +1.30%; no new EDGAR)"
   ],
   "intraday_news_macro_count": 6,
-  "intraday_news_company_count": 11,
+  "intraday_news_company_count": 12,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -193,19 +192,15 @@
   },
   "intraday_news_universe": 67,
   "intraday_news_edgar": {
-    "ok": 67,
+    "ok": true,
     "symbols_checked": 67,
-    "filings_in_window": 13,
-    "holdings_filings": [],
-    "detail": {
-      "JPM": {
-        "424B2": 13
-      },
-      "non_routine": 0,
-      "holdings": 0
+    "hits": 3,
+    "breakdown": {
+      "JPM_424B2": 1,
+      "AEP_Form3": 2
     },
-    "since_et": "2026-10-26T09:43",
-    "until_et": "2026-10-26T10:46",
+    "non_routine_8k_6k_10q": 0,
+    "holdings_filings": [],
     "time_source": "EDGAR index Accepted (ET)"
   },
   "intraday_range_last_report": "reports/2026-10-24/intraday-range.md",
@@ -340,7 +335,11 @@
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-26T09:43/2026-10-26T10:46",
+  "intraday_news_window_et": {
+    "since": "2026-10-26T10:46",
+    "until": "2026-10-26T11:40",
+    "note": "接第一档终点; OBS-038 second same-day run"
+  },
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-23); Fri close rebound SPCX/NOK/INTC vs IBKR; SPCX next unlock 10/24 tradable 10/26; Dow -652 / Brent settle $116.72",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 11,
@@ -386,12 +385,12 @@
   "intraday_range_run_hkt": "2026-10-24 05:09 HKT",
   "intraday_range_trigger": "2026-10-24 ~05:00 HKT routine 收盘后区间 #134 (Tue–Sat)",
   "intraday_news_report_commit": "807736b1ffd224fb31f9d6c7f448de08f9d73c03",
-  "intraday_news_material_new_holding_event": true,
+  "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-26/premarket-news.md",
   "premarket_news_report_commit": "34d5256c44dafd778d09e71fd94e03aac3c52d54",
   "intraday_range_report_commit": "820419824415a0c03d600b04a3dfbc227698d2f3",
-  "intraday_news_slot": "first ~10:46 ET / 22:46 HKT",
+  "intraday_news_slot": "second",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "hold": 4,
@@ -636,9 +635,9 @@
     "cnbc_tech": 2,
     "fed_press_all": 0
   },
-  "material_new_holding_event": true,
+  "material_new_holding_event": false,
   "material_new_holding_event_note": "NOK analyst-overdone rebound; SPCX PhillipCapital Buy/$250 + Starshield Ukraine Democrat letter (no new holdings EDGAR)",
-  "major_macro": true,
+  "major_macro": false,
   "major_macro_note": "Dow ~-805/-1.5% (CNBC 10:30); oil elevated WTI>$100 / Brent ~$114; MidEast/Iran tension",
   "prev_premarket": {
     "report": "reports/2026-10-23/premarket-news.md",
@@ -656,5 +655,57 @@
   "premarket_news_should_push_user": true,
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
-  "intraday_news_should_push_user": true
+  "intraday_news_should_push_user": false,
+  "intraday_news_state_commit": "faf06ff15f876e0267462ad563713eb146b752e4",
+  "intraday_news_mode": "intraday_news",
+  "intraday_news_prior_slot": {
+    "slot": "first",
+    "window_et": "2026-10-26T09:43/2026-10-26T10:46",
+    "report_commit": "807736b1ffd224fb31f9d6c7f448de08f9d73c03",
+    "state_commit": "faf06ff15f876e0267462ad563713eb146b752e4"
+  },
+  "intraday_news_push_reason": "SILENT: no new material holding company event vs first slot (NOK LTTS/SPCX Apollo/INTC earnings-preview all CONT); indices/oil mild → major_macro=false",
+  "intraday_news_report_path": "reports/2026-10-26/intraday-news.md",
+  "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-26/intraday-news.md",
+  "intraday_news_degraded": true,
+  "intraday_news_quotes_sample": {
+    "NOK": {
+      "price": 8.655,
+      "chg_pct": 6.33
+    },
+    "SPCX": {
+      "price": 149.763,
+      "chg_pct": 1.54
+    },
+    "INTC": {
+      "price": 91.071,
+      "chg_pct": 4.73
+    },
+    "IBKR": {
+      "price": 81.32,
+      "chg_pct": 1.3
+    },
+    "DJI": {
+      "chg_pct": 0.35
+    },
+    "GSPC": {
+      "chg_pct": 0.92
+    },
+    "IXIC": {
+      "chg_pct": 1.23
+    },
+    "CL": {
+      "chg_pct": -1.15
+    },
+    "BZ": {
+      "chg_pct": -0.53
+    },
+    "VIX": {
+      "price": 17.83,
+      "chg_pct": -8.33
+    }
+  },
+  "intraday_news_run_hkt": "2026-10-26T23:43:50+08:00",
+  "intraday_news_obs038": "flagged second same-day slot; did not reuse first-slot news body as new discoveries",
+  "should_push_user": false
 }
