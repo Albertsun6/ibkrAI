@@ -626,7 +626,8 @@
       "note": "degraded; third Mon; holdings CONT (NOK LTTS/SPCX Apollo-unlock/INTC pre-earn); Yahoo Dow~+0.24% S&P~+0.72% Nasdaq~+0.98%; oil mixed WTI~-0.3% Brent Yahoo~+0.3%; MSFT VEO picks-side; EDGAR JPM 424B2x4+FWP; SILENT",
       "major_macro": false,
       "material_new_holding_event": false,
-      "should_push_user": false
+      "should_push_user": false,
+      "state_commit": "bbc627fa8139e08e57a2c4147648fba6604247a6"
     }
   ],
   "premarket_news_run": "2026-10-26T21:48+08:00",
@@ -680,7 +681,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "bbc627fa8139e08e57a2c4147648fba6604247a6",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "second",
