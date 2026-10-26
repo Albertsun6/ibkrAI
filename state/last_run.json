@@ -709,7 +709,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "90d351f666ced20517b2744b4896fdcf3610d0d6",
+  "intraday_news_state_commit": "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "fifth",
@@ -760,5 +760,8 @@
   },
   "intraday_news_run_hkt": "2026-10-27T03:38:42+08:00",
   "intraday_news_obs038": "flagged sixth same-day slot (final intraday); did not reuse first–fifth-slot news body as new discoveries",
-  "should_push_user": false
+  "should_push_user": false,
+  "intraday_news_state_commits": [
+    "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f"
+  ]
 }
