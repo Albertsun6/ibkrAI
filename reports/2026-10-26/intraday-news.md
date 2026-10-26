@@ -2,7 +2,71 @@
 
 接盘前指针：`premarket_news_window_et` ≈ 2026-10-23T15:40 / 2026-10-26T09:43；报告 `reports/2026-10-26/premarket-news.md`（commit `34d5256`；state `0edba74`）。
 
-上一档指针：第四档 window ≈ 2026-10-26T12:37 / 2026-10-26T13:43；报告同文件（commit `a207d94`；state `2e94d7f`/`62cec2b`）；本档为今日**第五档**盘中新闻（置顶追加；OBS-038 同周期二次及以上旗标，不把上档正文当「新」）。
+上一档指针：第五档 window ≈ 2026-10-26T13:43 / 2026-10-26T14:36；报告同文件（commit `4fc6f0d`；state `afc19db`/`90d351f`）；本档为今日**第六档**（最后一档）盘中新闻（置顶追加；OBS-038 同周期二次及以上旗标，不把上档正文当「新」）。
+
+
+## 盘中 · 2026-10-26 约 15:34 ET（03:34 HKT 10/27）· 定时 · 盘中新闻 · 第六档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第六档 / 最后一档**盘中；slot=`sixth ~15:34 ET / 03:34 HKT`；**接第五档**，OBS-038 同周期六次跑）
+时间窗（美东）：**2026-10-26 14:36 – 约 15:34 ET**（港时 02:36 – 约 03:34 HKT 10/27；接第五档终点 ≈ 14:36 ET；触发 UTC `2026-10-26T19:34:30.845Z`）
+行情状态：指数/油价/持仓以 Yahoo Finance chart 为准（取样约 **03:37 HKT / ~15:37 ET**）；第一–五档已报事项只写「续」；**不复用上档新闻正文当本窗新发现**，本窗条目均重新拉源判定。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines connected=false，03:36 HKT）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 HMAC **OK** 但 Gateway **disconnected**（`positions=[]`）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交股数可能不准）；选股复用 run1026m / GitHub main 同源 `stock_picks.json`（64，注明同源未变）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebSearch/公开稿为主
+- SEC EDGAR ✅：14:36 ET 起申报，**67/67 读取成功**，本窗 **12** 份（**JPM 424B2 ×10** Accepted **14:46–15:24 ET**；**JPM FWP ×1** Accepted **15:02 ET**；**MSFT PX14A6G ×1** Accepted **15:35 ET**）；**无 8-K / 6-K / 10-Q**；持仓四标的 **0**
+- 公开 RSS ✅：CNBC Top 7 / Markets 0 / Economy 0 / Tech 2；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价、WebSearch（盘中收盘前宏观/持仓）；Exa MCP **未用**（前档常 429，本档未强拉）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。**关注列表暂不可用**（面板 follow=0；引擎峰哥关注 watch=NOK，Mac mini HMAC `/assistant/v1/watchlist` 实时读到）。
+
+### 1. 宏观
+1. **三大指数尾盘仍温和上涨（相对第五档大致持平，仍非剧烈）**：Yahoo chart 约 15:37 ET：道指 **$52337.32（+0.23%）**、标普 **$7682.5（+0.77%）**、纳指 **$26212.89（+0.99%）**（第五档约 +0.26% / +0.74% / +0.97%：**基本持平**）。CNBC Top **15:28** Anthropic IPO lock-up 时点 live；驱动续：Anthropic IPO、半导体/AI。**幅度仍温和，不作重大宏观异动。**
+2. **油价回落略收（续地缘缓和叙事，非突发新冲击）**：Yahoo futures 约：WTI **$102.33（-0.91%）**、Brent **$111.17（-0.47%）**（第五档约 −1.5% / −0.9%；**回落幅度收窄**）。CNBC Top **14:50**「Oil ticks lower as Saudi defense minister meets with Iran's president in Tehran to de-escalate」；GNews/Bloomberg **15:09–15:24** Markets Wrap / WTI pullback。中东风险仍在背景，**本窗无新爆发式地缘突发**，不作 major_macro。
+3. **利率 / Fed（续）**：Yahoo ^TNX 约 **$4.986（-0.04%）**；FOMC **10/28** 前静默；Fed press_all 本窗 **0**。CNBC Top **14:51**「Fed likely to hold…」；GNews Fed 多为周前瞻/持仓概率旁注——记来源，不作新政策事件。
+4. **VIX / 情绪**：Yahoo VIX 约 **$18.31（-5.86%）**（第五档约 $18.34 / −5.71%：波动续回落）。
+5. **AI / 融资叙事（续深）**：CNBC Top/Tech **15:28** Anthropic IPO lock-up 时点；WebSearch/Investopedia 全日口径：纳指约 +1%、Anthropic S-1「ANT」——相对前档 Anthropic 叙事为**续深**，非突发政策。
+6. **选股侧旁注（非持仓、非重大宏观）**：Yahoo MSFT **14:37–15:04** 自愿离职要约约 **6 万**人资格传播续；CNBC Top **14:37** FTC+20 州诉 Dollar General；**14:43** Apple iPhone Duo 屏幕回应——均非重大宏观。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **LTTS / Q3·AI-RAN 传播续 + 价量略扩，无本窗新公司催化**：
+   - **价量**：Yahoo chart 约 **$8.735（+7.31%）**（第五档约 +7.19% / $8.725：**涨幅略扩**，仍归因第一档已报 LTTS 合同）。
+   - **公司事件**：本窗 Yahoo `NOK` **0**；GNews `NOK` **15:11 / 15:19** MarketBeat「Shares Climb 7.2%」与 TimothySykes「Q3 Beat Fuels AI-RAN Hype」——均为**已报叙事之尾盘价量/传播续**（LTTS 第一档 NEW；IndeRes/AI-RAN 盘前–午盘已述）。`NOK_LTTS` / `NOK_earn` 本窗 **0**。除息日仍为 **10/27**（续）。
+   - **无新 EDGAR 6-K**。相对第一–五档：**本窗无新实质公司事件**。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **Apollo ~$40B GPU 租赁 + Anthropic 旁注（续）+ 价量回吐**：
+   - **价量**：Yahoo chart 约 **$148.085（+0.4%）**（第五档约 +1.23% / $149.31：**涨幅明显收窄**）。
+   - **Apollo / 8-K**：盘前 8-K 与前档已详报；本窗 Yahoo **14:46–14:59** Anthropic IPO×SpaceX 算力受益 / 非最大合作方对比 + GNews **15:02**「$40 Billion GPU Lease Deal With Apollo」——**续，不复述为新申报**。Yahoo **14:53** Musk neocloud「Death and Consolidation」旁注续。
+   - **解禁日（续）**：GNews `SPCX_lockup` 本窗 **0**。
+   - **本窗无新 EDGAR**。
+3. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **财报前 + New Street 上调尾盘再传（续；非窗内新公司事件）**：Yahoo chart 约 **$91.365（+5.07%）**（第五档约 +5.52% / $91.76：**涨幅略收**）。Yahoo `INTC` 本窗 **0**；GNews **15:35**「New Street…Target to $125」——**第三档已报 New Street 上调**；本窗为**尾盘再传播**，**不作窗内新公司事件**（第三方分析师上调≠公司 8-K/合作/并购）。财报仍 **10/29 盘后**（续）。**无新 EDGAR**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **安静小涨**：Yahoo chart 约 **$81.125（+1.05%）**（第五档约 +1.22%）。Yahoo/GNews 本窗 **0** 专稿。**无新 EDGAR**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】MSFT** · **窗内续**：自愿离职要约约 6 万人资格（Yahoo **14:37–15:04**）；EDGAR **PX14A6G** Accepted **15:35 ET**（股东提案通知类，非 8-K 实质经营事件）；Yahoo chart 约 **$531.89（+1.41%）**。
+6. **【选股】META** · $95B 融资叙事续（Yahoo/GNews **14:37–15:20**）；Yahoo chart 约 **$634.313（-1.29%）**。
+7. **【选股】TSLA** · SpaceX 合并前景 / 机器人旁注续（GNews **14:41–15:23**）；Yahoo chart 约 **$393.64（+5.75%）**。
+8. **【选股】NVDA / AMD / MU / TSM / CRWV** · Yahoo：NVDA **$216.405（+2.58%）**、AMD **$531.865（+2.92%）**、MU **$910.8（+3.79%）**、TSM **$427.925（+2.25%）**、CRWV **$56.425（+4.04%）**。
+9. **【选股】AAPL / GOOGL / AMZN** · Yahoo：AAPL **$344.495（-0.93%）**、GOOGL **$317.24（-0.93%）**、AMZN **$249.089（+0.44%）**；AAPL 另有 Duo 屏幕回应旁注（CNBC **14:43**）。
+10. **【选股】JPM** · EDGAR 例行 **424B2 ×10 + FWP ×1**（本窗）；Yahoo 约 **$334.74（+0.95%）**。
+11. **【选股】XOM / CVX / NEM / LITE / CAT** · Yahoo：XOM **$184.065（+0.47%）**、CVX **$231.896（-0.56%）**、NEM **$109.975（+1.01%）**；LITE StoneX 覆盖续（**15:24**）；CAT 旁注。
+12. **【关注】NOK** · 见持仓条（LTTS / Q3·AI-RAN **续**，无本窗新催化）。
+
+#### SEC EDGAR（14:36–15:40 ET，67/67）
+- JPM：424B2 ×10（14:46–15:24 ET）+ FWP ×1（15:02 ET）——例行定价补充 / fact sheet。
+- MSFT：PX14A6G ×1（15:35 ET）——股东提案通知类。
+- **持仓公司无新申报；无 8-K / 6-K / 非例行实质经营事件。**
+
+### 3. 盘中突发提示
+- 持仓侧：**NOK** 约 **+7.31%**（较第五档略扩）但 LTTS/Q3·AI-RAN **仅续、无本窗新事件**；**SPCX** 约 +0.4%（Apollo/$40B 与 Anthropic 旁注续，涨幅明显收窄）；**INTC** 约 +5.07%（New Street 上调为早盘/第三档已报之尾盘再传，等 10/29）；**IBKR** 约 +1.05%、无新稿。本窗无持仓公司新 EDGAR。
+- 宏观：三大指数尾盘仍温和上涨、油价自高位回落略收、VIX 续降、**10/28 FOMC**；Anthropic IPO lock-up live 续深。**未达重大宏观异动。**
+- **推送判定**：`material_new_holding_event=false`（持仓侧本窗无新实质公司事件；LTTS/Apollo/New Street 均为相对前档的续）；`major_macro=false` → **`should_push_user=false`（静默）**。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 Gateway 断；**关注列表暂不可用**（峰哥关注 NOK）；Exa 未强拉。
+- 本档为开盘后约第 6 小时、**当日盘中最后一档**；区间可手动重跑。
+
+---
+来源：SEC EDGAR（submissions + filing index Accepted ET）、CNBC RSS、Fed press RSS、Yahoo 个股 RSS / chart、Google News RSS、WebSearch、Mac mini HMAC watchlist。Finnhub 本档不可用。只读，不下单，不含买卖建议。
 
 
 ## 盘中 · 2026-10-26 约 14:36 ET（02:36 HKT 10/27）· 定时 · 盘中新闻 · 第五档
