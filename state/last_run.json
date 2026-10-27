@@ -384,7 +384,7 @@
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-27/premarket-news.md",
-  "premarket_news_report_commit": "34d5256c44dafd778d09e71fd94e03aac3c52d54",
+  "premarket_news_report_commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d",
   "intraday_range_report_commit": "90612a57c90a0dbdafc432d4fae4bfc1e0b62a8a",
   "intraday_news_slot": "sixth",
   "intraday_news_universe_count": 67,
@@ -762,5 +762,7 @@
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-27/premarket-news.md",
-  "premarket_window_et": "2026-10-26T15:40/2026-10-27T09:40"
+  "premarket_window_et": "2026-10-26T15:40/2026-10-27T09:40",
+  "premarket_news_state_commit": "6254c61ce6278e6b2255d0463c9d36192be0d4ab",
+  "report_commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d"
 }
