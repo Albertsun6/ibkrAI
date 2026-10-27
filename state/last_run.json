@@ -8,7 +8,7 @@
     "live_positions",
     "watchlist_panel"
   ],
-  "intraday_runs": 30,
+  "intraday_runs": 31,
   "intraday_expected": 7,
   "last_attempt_premarket": "2026-10-27T13:40:27.516Z",
   "last_attempt_premarket_status": "ok_degraded",
@@ -87,9 +87,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-26T21:10:18.532Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-27T15:39:19.113Z",
+  "intraday_news": "2026-10-27T16:37:45.291Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-27T15:39:19.113Z",
+  "last_attempt_intraday_news": "2026-10-27T16:37:45.291Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -110,9 +110,9 @@
     "Exa 429 skipped"
   ],
   "intraday_news_holdings_hit": [
+    "INTC",
     "NOK",
     "SPCX",
-    "INTC",
     "IBKR"
   ],
   "intraday_news_macro_count": 6,
@@ -188,14 +188,14 @@
   "intraday_news_edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "hits": 12,
+    "hits": 2,
     "breakdown": {
-      "JPM_424B2": 12
+      "JPM_424B2": 2
     },
     "non_routine_8k_6k_10q": 0,
     "holdings_filings": [],
     "time_source": "EDGAR index Accepted ET",
-    "window_et": "2026-10-27T10:45/2026-10-27T11:40",
+    "window_et": "2026-10-27T11:40/2026-10-27T12:37",
     "reads": "67/67"
   },
   "intraday_range_last_report": "reports/2026-10-27/intraday-range.md",
@@ -235,7 +235,7 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "intraday_news_pushed": "SILENT(second slot)",
+  "intraday_news_pushed": "SILENT(third slot)",
   "premarket_news_edgar": {
     "ok": 67,
     "errors": 0,
@@ -315,7 +315,7 @@
     "github_main_stock_picks_64"
   ],
   "failed": [],
-  "intraday_news_note": "degraded; Tue second intraday; OBS-038; holdings CONT (Classiq/Apollo/LTTS/ex-div); indices Dow~+0.21% S&P~+0.61% Nasdaq~+1.08%; oil soft; FOMC day1; EDGAR JPM424B2×12; SILENT",
+  "intraday_news_note": "degraded third Tue; INTC Oracle collab PR soft-new + Classiq CONT; NOK ex-div CONT + GS PT; SPCX Apollo/Anthropic CONT; IBKR Rothschild PT; Yahoo Dow~+0.02% S&P~+0.59% Nasdaq~+1.20%; oil WTI~-1.9% Brent~-1.2%; FOMC 10/28; EDGAR JPM424B2x2; Finnhub unavailable; major_macro=false; SILENT",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -323,9 +323,9 @@
     "SPCX": 1.0
   },
   "intraday_news_window_et": {
-    "since": "2026-10-27T10:45",
-    "until": "2026-10-27T11:40",
-    "note": "接第一档终点≈10:45 ET; 今日第二档盘中; 置顶追加; OBS-038 同周期二次跑旗标"
+    "since": "2026-10-27T11:40",
+    "until": "2026-10-27T12:37",
+    "note": "接第二档终点≈11:40 ET; 今日第三档盘中; 置顶追加; OBS-038 同周期三次跑旗标"
   },
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-26); INTC Classiq M&A after-hours NEW → material_new_holding_event; NOK +6.1%/INTC +4.0% RTH; SPCX −0.4%; Dow +146/+0.28% Anthropic IPO sentiment; oil pullback; FOMC 10/28; INTC ER 10/29; NOK ex-div 10/27",
   "premarket_news_macro_count": 6,
@@ -341,8 +341,14 @@
   "premarket_news_window_et": "2026-10-26T15:40/2026-10-27T09:40",
   "premarket_news_pushed": false,
   "intraday_news_report": "reports/2026-10-27/intraday-news.md",
-  "intraday_news_run": "2026-10-27T23:43:08+08:00",
-  "intraday_news_trigger": "2026-10-27T15:39:19.113Z",
+  "intraday_news_run": {
+    "slot": "third",
+    "trigger": "2026-10-27T16:37:45.291Z",
+    "run_hkt": "2026-10-28T00:45:00+08:00",
+    "window_et": "2026-10-27T11:40/2026-10-27T12:37",
+    "status": "ok_degraded"
+  },
+  "intraday_news_trigger": "2026-10-27T16:37:45.291Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected",
   "intraday_range_yahoo_close_date": "2026-10-26",
@@ -371,19 +377,20 @@
   ],
   "intraday_range_run_hkt": "2026-10-27 05:15 HKT",
   "intraday_range_trigger": "2026-10-27 ~05:00 HKT routine 收盘后区间 #134 (Tue–Sat)",
-  "intraday_news_report_commit": "97619d5c00e5fb2a2d795ff39aa6f9213d262fdd",
+  "intraday_news_report_commit": "6390cd4e453656c8d6ab877d29aec486b25ee7ab",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-27/premarket-news.md",
   "premarket_news_report_commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d",
   "intraday_range_report_commit": "90612a57c90a0dbdafc432d4fae4bfc1e0b62a8a",
-  "intraday_news_slot": "second",
+  "intraday_news_slot": "third",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
-    "hold": 4,
+    "holdings": 4,
     "picks": 64,
-    "watch": 1,
-    "universe": 67
+    "watchlist": 1,
+    "watchlist_panel": 0,
+    "unique": 67
   },
   "intraday_range_closes": {
     "IBKR": 80.59,
@@ -664,6 +671,19 @@
       "should_push_user": false,
       "status": "ok_degraded",
       "run_hkt": "2026-10-27T23:43:08+08:00"
+    },
+    {
+      "slot": "third",
+      "trigger": "2026-10-27T16:37:45.291Z",
+      "window_et": "2026-10-27T11:40/2026-10-27T12:37",
+      "should_push_user": false,
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "status": "ok_degraded",
+      "note": "third Tue; INTC Oracle soft-new + Classiq CONT; NOK ex-div CONT; SILENT; EDGAR JPM424B2x2",
+      "report_commit": "6390cd4e453656c8d6ab877d29aec486b25ee7ab",
+      "state_commit": null,
+      "run_hkt": "2026-10-28T00:45:00+08:00"
     }
   ],
   "premarket_news_run": "2026-10-27T21:44+08:00",
@@ -716,63 +736,62 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
+  "intraday_news_state_commit": null,
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
-    "slot": "first",
-    "window_et": "2026-10-27T09:40/2026-10-27T10:45",
-    "report_commit": "d897cba12d926351779b26b8d5644520db9a2625",
-    "state_commit": "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
-    "trigger": "2026-10-27T14:44:38.011Z"
+    "slot": "second",
+    "commit": "97619d5",
+    "state": "91d18a6",
+    "window_et": "2026-10-27T10:45/2026-10-27T11:40"
   },
-  "intraday_news_push_reason": "SILENT: no new material holding company event vs premarket/range/first (Classiq/Apollo/LTTS/ex-div all CONT); mild midday + FOMC day1 → major_macro=false",
+  "intraday_news_push_reason": "SILENT: Intel-Oracle multiyear Xeon/OCI collab PR is in-window NEW but soft (plans, no $, no 8-K) → below material bar vs Classiq definitive; Classiq/Apollo/LTTS/ex-div CONT; GS NOK & Rothschild IBKR PT not material; mild midday + FOMC day1 → major_macro=false",
   "intraday_news_report_path": "reports/2026-10-27/intraday-news.md",
   "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-27/intraday-news.md",
   "intraday_news_degraded": true,
   "intraday_news_quotes_sample": {
     "IBKR": {
-      "price": 82.1,
-      "chg_pct": 1.87
+      "price": 82.34,
+      "chg_pct": 2.17
     },
     "INTC": {
-      "price": 93.16,
-      "chg_pct": 2.97
+      "price": 93.715,
+      "chg_pct": 3.59
     },
     "NOK": {
-      "price": 8.84,
-      "chg_pct": 2.71
+      "price": 8.905,
+      "chg_pct": 3.47
     },
     "SPCX": {
-      "price": 149.62,
-      "chg_pct": 1.85
+      "price": 150.6,
+      "chg_pct": 2.52
     },
     "^DJI": {
-      "price": 52469.65,
-      "chg_pct": 0.21
+      "price": 52372.26,
+      "chg_pct": 0.02
     },
     "^GSPC": {
-      "price": 7723.25,
-      "chg_pct": 0.61
+      "price": 7721.75,
+      "chg_pct": 0.59
     },
     "^IXIC": {
-      "price": 26451.37,
-      "chg_pct": 1.08
+      "price": 26482.566,
+      "chg_pct": 1.2
     },
     "^VIX": {
-      "price": 17.6,
-      "chg_pct": -4.3
+      "price": 17.55,
+      "chg_pct": -4.57
     },
     "CL=F": {
-      "price": 100.19,
-      "chg_pct": -1.54
+      "price": 99.82,
+      "chg_pct": -1.91
     },
     "BZ=F": {
-      "price": 109.52,
-      "chg_pct": -1.1
+      "price": 109.37,
+      "chg_pct": -1.24
     }
   },
-  "intraday_news_run_hkt": "2026-10-27T23:43:08+08:00",
-  "intraday_news_obs038": "flagged second same-day slot; did not reuse first-slot news body as new discoveries",
+  "intraday_news_run_hkt": "2026-10-28T00:45:00+08:00",
+  "intraday_news_obs038": "flagged third same-day slot; did not reuse first/second body as new discoveries",
   "should_push_user": false,
   "intraday_news_state_commits": [
     "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f"
