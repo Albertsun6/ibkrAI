@@ -8,7 +8,7 @@
     "live_positions",
     "watchlist_panel"
   ],
-  "intraday_runs": 32,
+  "intraday_runs": 33,
   "intraday_expected": 7,
   "last_attempt_premarket": "2026-10-27T13:40:27.516Z",
   "last_attempt_premarket_status": "ok_degraded",
@@ -87,9 +87,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-26T21:10:18.532Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-27T18:34:13.648Z",
+  "intraday_news": "2026-10-27T19:39:46.441Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-27T18:34:13.648Z",
+  "last_attempt_intraday_news": "2026-10-27T19:39:46.441Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -107,7 +107,7 @@
     "Gateway disconnected→snapshot",
     "Finnhub unavailable",
     "panel follow=0",
-    "Exa 429 skipped"
+    "Exa skipped"
   ],
   "intraday_news_holdings_hit": [
     "INTC",
@@ -188,16 +188,21 @@
   "intraday_news_edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "hits": 24,
+    "hits": 21,
     "breakdown": {
-      "JPM_424B2": 24
+      "JPM_424B2": 17,
+      "CAT_4": 3,
+      "MSFT_PX14A6G": 1
     },
     "non_routine_8k_6k_10q": 0,
+    "non_routine_other": [
+      "MSFT PX14A6G"
+    ],
     "holdings_filings": [],
     "time_source": "EDGAR index Accepted ET",
-    "window_et": "2026-10-27T13:36/2026-10-27T14:34",
+    "window_et": "2026-10-27T14:34/2026-10-27T15:39",
     "reads": "67/67",
-    "excluded_prior_slot_last": "2026-10-27 13:36:07 JPM 424B2 (fourth)"
+    "excluded_prior_slot_last": "2026-10-27 14:33:35 JPM 424B2 (fifth)"
   },
   "intraday_range_last_report": "reports/2026-10-27/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -236,7 +241,7 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "intraday_news_pushed": "SILENT(fifth slot)",
+  "intraday_news_pushed": "SILENT(sixth slot)",
   "premarket_news_edgar": {
     "ok": 67,
     "errors": 0,
@@ -279,16 +284,21 @@
   "edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "hits": 24,
+    "hits": 21,
     "breakdown": {
-      "JPM_424B2": 24
+      "JPM_424B2": 17,
+      "CAT_4": 3,
+      "MSFT_PX14A6G": 1
     },
     "non_routine_8k_6k_10q": 0,
+    "non_routine_other": [
+      "MSFT PX14A6G"
+    ],
     "holdings_filings": [],
     "time_source": "EDGAR index Accepted ET",
-    "window_et": "2026-10-27T13:36/2026-10-27T14:34",
+    "window_et": "2026-10-27T14:34/2026-10-27T15:39",
     "reads": "67/67",
-    "excluded_prior_slot_last": "2026-10-27 13:36:07 JPM 424B2 (fourth)"
+    "excluded_prior_slot_last": "2026-10-27 14:33:35 JPM 424B2 (fifth)"
   },
   "holdings": {
     "IBKR": 3.5761,
@@ -298,26 +308,26 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "hits": 24,
+  "hits": 21,
   "sources": [
     "SEC_EDGAR",
     "CNBC_RSS",
     "Fed_press_RSS(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
-    "WebSearch",
     "Yahoo_chart_quotes",
+    "WebSearch",
     "Mac_mini_HMAC_8787",
-    "github_main_stock_picks_64"
+    "github_main_stock_picks"
   ],
   "failed": [
     "MacBook offline",
     "Gateway disconnected→snapshot",
     "Finnhub unavailable",
     "panel follow=0",
-    "Exa 429 skipped"
+    "Exa skipped"
   ],
-  "intraday_news_note": "degraded fifth Tue; INTC Oracle CONT (no $/8-K) + Classiq CONT; NOK ex-div CONT; SPCX Apollo/Anthropic CONT; IBKR quiet; Yahoo Dow~-0.01% S&P~+0.52% Nasdaq~+1.11%; oil WTI~-1.9% Brent~-1.2%; FOMC 10/28 day1; EDGAR JPM 424B2×24 holdings0; SILENT",
+  "intraday_news_note": "degraded sixth Tue; INTC Classiq/Oracle CONT; NOK ex-div CONT; SPCX Apollo/Anthropic CONT; IBKR quiet; Yahoo Dow~+0.13% S&P~+0.72% Nasdaq~+1.35%; oil WTI~-2.0% Brent~-1.2%; FOMC 10/28 day1; EDGAR JPM 424B2×17 + CAT4×3 + MSFT PX14A6G×1 holdings0; SILENT",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -325,9 +335,9 @@
     "SPCX": 1.0
   },
   "intraday_news_window_et": {
-    "since": "2026-10-27T13:36",
-    "until": "2026-10-27T14:34",
-    "note": "接第四档终点≈13:36 ET; 今日第五档盘中; 置顶追加; OBS-038 同周期五次跑旗标"
+    "since": "2026-10-27T14:34",
+    "until": "2026-10-27T15:39",
+    "note": "接第五档终点≈14:34 ET; 今日第六档盘中; 置顶追加; OBS-038 同周期六次跑旗标"
   },
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-26); INTC Classiq M&A after-hours NEW → material_new_holding_event; NOK +6.1%/INTC +4.0% RTH; SPCX −0.4%; Dow +146/+0.28% Anthropic IPO sentiment; oil pullback; FOMC 10/28; INTC ER 10/29; NOK ex-div 10/27",
   "premarket_news_macro_count": 6,
@@ -344,13 +354,13 @@
   "premarket_news_pushed": false,
   "intraday_news_report": "reports/2026-10-27/intraday-news.md",
   "intraday_news_run": {
-    "slot": "fifth",
-    "trigger": "2026-10-27T18:34:13.648Z",
-    "run_hkt": "2026-10-28T02:45:00+08:00",
-    "window_et": "2026-10-27T13:36/2026-10-27T14:34",
+    "slot": "sixth",
+    "trigger": "2026-10-27T19:39:46.441Z",
+    "run_hkt": "2026-10-28T03:45:00+08:00",
+    "window_et": "2026-10-27T14:34/2026-10-27T15:39",
     "status": "ok_degraded"
   },
-  "intraday_news_trigger": "2026-10-27T18:34:13.648Z",
+  "intraday_news_trigger": "2026-10-27T19:39:46.441Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected",
   "intraday_range_yahoo_close_date": "2026-10-26",
@@ -379,13 +389,13 @@
   ],
   "intraday_range_run_hkt": "2026-10-27 05:15 HKT",
   "intraday_range_trigger": "2026-10-27 ~05:00 HKT routine 收盘后区间 #134 (Tue–Sat)",
-  "intraday_news_report_commit": "0520081c191e7d32ad0bda9f0c8abf9fb96e4bad",
+  "intraday_news_report_commit": "02c75040373968a0595ba20af4933120ca4d7d10",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-27/premarket-news.md",
   "premarket_news_report_commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d",
   "intraday_range_report_commit": "90612a57c90a0dbdafc432d4fae4bfc1e0b62a8a",
-  "intraday_news_slot": "fifth",
+  "intraday_news_slot": "sixth",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "holdings": 4,
@@ -712,6 +722,16 @@
       "run_hkt": "2026-10-28T02:45:00+08:00",
       "report_commit": "0520081c191e7d32ad0bda9f0c8abf9fb96e4bad",
       "state_commit": "dc07c4cd0ed0b13ba470926215eff83b95d4fa02"
+    },
+    {
+      "trigger": "2026-10-27T19:39:46.441Z",
+      "window_et": "2026-10-27T14:34/2026-10-27T15:39",
+      "slot": "sixth ~15:39 ET / 03:39 HKT 10/28",
+      "status": "ok_degraded",
+      "report_commit": "02c75040373968a0595ba20af4933120ca4d7d10",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "note": "degraded sixth Tue; INTC Classiq/Oracle CONT; NOK ex-div CONT; SPCX Apollo/Anthropic CONT; IBKR quiet; Yahoo Dow~+0.13% S&P~+0.72% Nasdaq~+1.35%; oil WTI~-2.0% Brent~-1.2%; FOMC 10/28 day1; EDGAR JPM 424B2×17 + CAT4×3 + MSFT PX14A6G×1 holdings0; SILENT"
     }
   ],
   "premarket_news_run": "2026-10-27T21:44+08:00",
