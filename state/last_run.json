@@ -8,7 +8,7 @@
     "live_positions",
     "watchlist_panel"
   ],
-  "intraday_runs": 28,
+  "intraday_runs": 29,
   "intraday_expected": 7,
   "last_attempt_premarket": "2026-10-27T13:40:27.516Z",
   "last_attempt_premarket_status": "ok_degraded",
@@ -87,9 +87,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-26T21:10:18.532Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-26T19:34:30.845Z",
+  "intraday_news": "2026-10-27T14:44:38.011Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-26T19:34:30.845Z",
+  "last_attempt_intraday_news": "2026-10-27T14:44:38.011Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -100,14 +100,14 @@
     "Yahoo_chart_quotes",
     "WebSearch",
     "Mac_mini_HMAC_8787",
-    "github_main_stock_picks_via_run1026m"
+    "github_main_stock_picks"
   ],
   "intraday_news_failed": [
     "MacBook offline",
     "Gateway disconnected→snapshot",
     "Finnhub unavailable",
     "panel follow=0",
-    "Exa not forced (prior 429)"
+    "Exa 429 skipped"
   ],
   "intraday_news_holdings_hit": [
     "NOK",
@@ -116,7 +116,7 @@
     "IBKR"
   ],
   "intraday_news_macro_count": 6,
-  "intraday_news_company_count": 12,
+  "intraday_news_company_count": 11,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -136,16 +136,7 @@
     "Yahoo_v8_daily_ATR14",
     "CNBC_Yahoo_Fed_RSS_WebSearch"
   ],
-  "intraday_news_finnhub": {
-    "status": "unavailable",
-    "calls": 0,
-    "http_200": 0,
-    "http_429": 0,
-    "errors": 0,
-    "syms_with_hits": 0,
-    "window_hits": 0,
-    "reason": "MacBook offline; key only in MacBook keychain"
-  },
+  "intraday_news_finnhub": "unavailable",
   "intraday_news_holdings_universe": [
     "IBKR",
     "INTC",
@@ -193,19 +184,18 @@
     "window_hits": 0,
     "reason": "MacBook offline; key only in MacBook keychain"
   },
-  "intraday_news_universe": 67,
+  "intraday_news_universe": "holdings+picks+watchlist",
   "intraday_news_edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "hits": 12,
+    "hits": 30,
     "breakdown": {
-      "JPM_424B2": 10,
-      "JPM_FWP": 1,
-      "MSFT_PX14A6G": 1
+      "JPM_424B2": 30
     },
     "non_routine_8k_6k_10q": 0,
     "holdings_filings": [],
-    "time_source": "EDGAR index Accepted (ET)"
+    "time_source": "EDGAR index Accepted ET",
+    "reads": "67/67"
   },
   "intraday_range_last_report": "reports/2026-10-27/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -233,7 +223,7 @@
     "NOK(ex-div ADR today ~$0.0337 record 10/27 pay ~11/10; BofA RAN spillover mention; LTTS/AI-RAN 续; Yahoo ~$8.73 +1.5%; no new 6-K)",
     "IBKR(quiet; no new EDGAR; Yahoo ~$82.64 +2.5%)"
   ],
-  "intraday_news_path": "reports/2026-10-26/intraday-news.md",
+  "intraday_news_path": "reports/2026-10-27/intraday-news.md",
   "intraday_range_total_risk_usd": 8062.06,
   "premarket_news_note": "degraded: MacBook offline+Gateway down→snapshot+no Finnhub+Exa429; Classiq/Apollo/LTTS 续; NOK ex-div; AMAT 8-K Besi~20%; open higher oil soft; FOMC 10/28; SILENT",
   "intraday_news_holdings": {
@@ -244,7 +234,7 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "intraday_news_pushed": "SILENT(sixth/final slot)",
+  "intraday_news_pushed": "SILENT(first slot)",
   "premarket_news_edgar": {
     "ok": 67,
     "errors": 0,
@@ -324,7 +314,7 @@
     "github_main_stock_picks_64"
   ],
   "failed": [],
-  "intraday_news_note": "degraded; sixth/final Mon intraday; holdings CONT; indices mild Dow~+0.23% S&P~+0.77% Nasdaq~+0.99%; oil mild pullback; Anthropic IPO lock-up cont; FOMC 10/28; EDGAR JPM424B2x10+FWP+MSFT PX14A6G; Finnhub unavailable; major_macro=false",
+  "intraday_news_note": "degraded; Tue first intraday; holdings CONT (Classiq/Apollo/LTTS/ex-div); indices Dow~-0.1% S&P~+0.33% Nasdaq~+0.74%; oil soft; NVDA/AMD→Meta $4B window-propagation; FOMC 10/28; EDGAR JPM424B2×30; Finnhub/Exa unavailable; SILENT",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -332,9 +322,9 @@
     "SPCX": 1.0
   },
   "intraday_news_window_et": {
-    "since": "2026-10-26T14:36",
-    "until": "2026-10-26T15:34",
-    "note": "接第五档终点; OBS-038 sixth/final same-day run"
+    "since": "2026-10-27T09:40",
+    "until": "2026-10-27T10:45",
+    "note": "接盘前终点≈09:40 ET; 今日第一档盘中; 新建 intraday-news.md"
   },
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-26); INTC Classiq M&A after-hours NEW → material_new_holding_event; NOK +6.1%/INTC +4.0% RTH; SPCX −0.4%; Dow +146/+0.28% Anthropic IPO sentiment; oil pullback; FOMC 10/28; INTC ER 10/29; NOK ex-div 10/27",
   "premarket_news_macro_count": 6,
@@ -349,9 +339,9 @@
   },
   "premarket_news_window_et": "2026-10-26T15:40/2026-10-27T09:40",
   "premarket_news_pushed": false,
-  "intraday_news_report": "reports/2026-10-26/intraday-news.md",
-  "intraday_news_run": "2026-10-27T03:38:42+08:00",
-  "intraday_news_trigger": "2026-10-26T19:34:30.845Z",
+  "intraday_news_report": "reports/2026-10-27/intraday-news.md",
+  "intraday_news_run": "2026-10-27T22:48:40+08:00",
+  "intraday_news_trigger": "2026-10-27T14:44:38.011Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected",
   "intraday_range_yahoo_close_date": "2026-10-26",
@@ -380,13 +370,13 @@
   ],
   "intraday_range_run_hkt": "2026-10-27 05:15 HKT",
   "intraday_range_trigger": "2026-10-27 ~05:00 HKT routine 收盘后区间 #134 (Tue–Sat)",
-  "intraday_news_report_commit": "921ce8f4e0f052a810ede8dfa6827ba317221e27",
+  "intraday_news_report_commit": "d897cba12d926351779b26b8d5644520db9a2625",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-27/premarket-news.md",
   "premarket_news_report_commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d",
   "intraday_range_report_commit": "90612a57c90a0dbdafc432d4fae4bfc1e0b62a8a",
-  "intraday_news_slot": "sixth",
+  "intraday_news_slot": "first",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "hold": 4,
@@ -653,15 +643,25 @@
       "should_push_user": false,
       "status": "ok_degraded",
       "run_hkt": "2026-10-27T03:38:42+08:00"
+    },
+    {
+      "slot": "first",
+      "trigger": "2026-10-27T14:44:38.011Z",
+      "window_et": "2026-10-27T09:40/2026-10-27T10:45",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "status": "ok_degraded",
+      "run_hkt": "2026-10-27T22:48:40+08:00"
     }
   ],
   "premarket_news_run": "2026-10-27T21:44+08:00",
-  "mode": "premarket_news",
-  "slot": "sixth",
-  "slot_label": "fifth ~14:36 ET / 02:36 HKT 10/27",
+  "mode": "intraday_news",
+  "slot": "first",
+  "slot_label": "first ~10:45 ET / 22:45 HKT 10/27",
   "triggered_at": "2026-10-27T13:40:27.516Z",
-  "window_et_start": "2026-10-26T15:40",
-  "window_et_end": "2026-10-27T09:40",
+  "window_et_start": "2026-10-27T09:40",
+  "window_et_end": "2026-10-27T10:45",
   "window": "2026-10-26T15:40/2026-10-27T09:40",
   "report_path": "reports/2026-10-27/premarket-news.md",
   "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-27/premarket-news.md",
@@ -764,6 +764,7 @@
   "premarket_report": "reports/2026-10-27/premarket-news.md",
   "premarket_window_et": "2026-10-26T15:40/2026-10-27T09:40",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
-  "report_commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d",
-  "state_commit": "9467dcb028dc23efe802a656e75218ebb101a420"
+  "report_commit": "d897cba12d926351779b26b8d5644520db9a2625",
+  "state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
+  "push_reason": "SILENT: Classiq/Apollo/LTTS/除息均为续; 价量波动 alone 不够; FOMC前夜温和开盘非major_macro"
 }
