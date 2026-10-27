@@ -2,7 +2,70 @@
 
 接盘前指针：`premarket_news_window_et` ≈ 2026-10-26T15:40 / 2026-10-27T09:40；报告 `reports/2026-10-27/premarket-news.md`（commit `747356c`；state `40981d3`）。
 
-上一档指针：第一档 window ≈ 2026-10-27T09:40 / 2026-10-27T10:45；报告同文件（commit `d897cba`；state `371c873`）；本档为今日**第二档**盘中新闻（置顶追加；OBS-038 同周期二次跑旗标）。
+上一档指针：第二档 window ≈ 2026-10-27T10:45 / 2026-10-27T11:40；报告同文件（commit `97619d5`；state `91d18a6`）；本档为今日**第三档**盘中新闻（置顶追加；**OBS-038 同周期三次跑旗标**）。
+
+
+## 盘中 · 2026-10-27 约 12:37 ET（00:37 HKT 10/28）· 定时 · 盘中新闻 · 第三档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第三档**盘中；slot=`third ~12:37 ET / 00:37 HKT 10/28`；**接第二档**；**OBS-038 同周期三次跑旗标**）
+时间窗（美东）：**2026-10-27 11:40 – 约 12:37 ET**（港时 23:40 10/27 – 约 00:37 HKT 10/28；接第二档终点 ≈ 11:40 ET；触发 UTC `2026-10-27T16:37:45.291Z`）
+行情状态：指数/油价/持仓以 Yahoo Finance chart 为准（取样约 **00:41 HKT 10/28 / ~12:41 ET 10/27**）；第一/二档与盘前已报事项只写「续」；**不复用第一/二档新闻正文当本窗新发现**，本窗条目均重新拉源判定。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…`）；✅ **Mac mini 在线**（`072d4fa3-…`）· 8787 HMAC **OK** 但 Gateway **disconnected**（`connected=false`、`positions=[]`、port 4001；00:40 HKT 再验）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交股数可能不准）；选股复用 GitHub main `stock_picks.json`（64）
+- ❌ **Finnhub**：钥匙串只在 MacBook，本档**无法取钥** → 降级，正文以 CNBC/Yahoo/GNews/EDGAR/WebSearch/公开稿为主（**Exa MCP 429，未用**）
+- SEC EDGAR ✅：11:40 ET 起申报，**67/67 读取成功**，本窗 **2** 份（**JPM 424B2 ×2**；Accepted 以 index 页为准，11:43:36–12:31:09 ET）；**无 8-K / 6-K / 10-Q / 非例行**；持仓四标的 **0**
+- 公开 RSS ✅：CNBC Top 12 / Markets 1 / Economy 2 / Tech 2；Fed press_all **0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo Finance / AP / WSJ / Reuters 午盘口径、BusinessWire/Oracle 新闻室（Intel×Oracle）、Yahoo chart 报价（约 00:41 HKT）；WebSearch 核验 Classiq / NOK 除息 / Apollo / Intel–Oracle；Exa 429 跳过
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。**关注列表暂不可用**（面板 follow=0；引擎峰哥关注 watch=NOK，Mac mini HMAC 可读）。
+
+### 1. 宏观
+1. **三大指数午盘续温和偏强（新口径相对第二档，仍非大幅波动）**：Yahoo chart 约 12:41 ET：道指 **$52372.26（+0.02%）**、标普 **$7721.75（+0.59%）**、纳指 **$26482.57（+1.20%）**（相对第二档约 +0.21% / +0.61% / +1.08%：**道指涨幅回落近平，标普略收、纳指再扩**）。AP 约正午：道指约 +98 点 / +0.2%、标普约 +0.7%、纳指约 +1.3%；Yahoo live / CNBC Top **12:19**「S&P 500 rises as chip stocks gain… oil prices ease」；Reuters GNews **12:35**「Wall St rises as AI momentum holds…」。驱动续：AI/半导体、油价回落、**FOMC 两日会进行中（决议 10/28）**。**幅度仍温和，不作重大宏观异动。**
+2. **油价续软（续）**：Yahoo futures 约：WTI **$99.82（−1.91%）**、Brent **$109.37（−1.24%）**（相对第二档约 −1.54% / −1.10%：WTI 跌幅略扩）。WSJ live / Barchart：Brent 仍约 $109 一带、航运/伊朗叙事旁注续。相对盘前/第一二档「油价自高位回落」为续。
+3. **利率 / Fed（续）**：Yahoo ^TNX 约 **$4.993（+0.14%）**；FOMC **10/28** 决议日将近；Fed press_all 本窗 **0**。CNBC Top **11:52**「Fed expected to hold… Warsh may point way to more hikes」；Economy **11:51**「Fed rate hikes are coming, but not this week: CNBC survey」；GNews Fed/FOMC 续（Axios / BNY）——与第一二档同题续热；CME 等口径仍偏持稳（Yahoo live）。**不作突发政策冲击。**
+4. **VIX / 情绪**：Yahoo VIX 约 **$17.55（−4.57%）**（相对第二档约 $17.60 / −4.30%：波动续回落）。
+5. **AI / 融资叙事（续）**：Anthropic S-1 / IPO 时间线（Yahoo SPCX 串题约 **11:54**「could start trading as soon as Nov. 16」）、Meta ~$95B/$100B 融资叙事（GNews META **11:52**）与芯片情绪续推纳指——均为第一二档已报主线续发，**不复述为新宏观冲击**。
+6. **企业旁注（非股票池主线）**：CNBC Top Boeing 称 737 Max 至 2027 末前不显著提产 → 股价约 −9%（**11:45**）；Honda 对加关税警告（**11:48**）；Oracle 整合 ChatGPT/Codex 并扩云端芯片阵容（**12:28**）；Ripple×Robinhood RLUSD（**12:35**）；Lula 巴西选情（**12:12**）——不进主线。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **Classiq（续）+ 窗内新：与 Oracle 多年期 Xeon/OCI 扩容协作稿 + 财报前价量再扩**：
+   - **价量**：Yahoo chart 约 **$93.72（+3.59%）**（第二档约 +2.97% / $93.16：**涨幅再扩**）。
+   - **Intel × Oracle（窗内新稿，软协作）**：Yahoo 个股 RSS / StockTitan / StreetInsider 约 **12:00–12:01 ET**；BusinessWire / Oracle AI World（拉斯维加斯）联合稿：宣布**计划**多年期协作，扩大 OCI 上 Intel Xeon 算力（企业应用 / agentic AI / 推理）；含规划中的 OCI X14（基于下一代服务器处理器 Diamond Rapids）、AMX FP8/FP16/BF16 与 APX 等能力表述；强调路线图与产能协调。文稿大量 forward-looking /「intended」「plans」措辞；**未披露合同金额、未伴本窗新 8-K**（INTC 近期 submissions 无本窗新申报）。相对 Classiq definitive 级硬事实：**记为窗内新公司稿，但偏软协作意向 → 本档不抬 `material_new_holding_event`**。
+   - **Classiq（续）**：GNews `INTC_classiq` 本窗 **0**；媒体 ~$2.3B / 2027H1 口径相对盘后官方 definitive agreement——**无新官方金额披露、无新监管/条款硬变更** → 标「续」。GNews 另有 NVIDIA CPU 叙事旁注（**11:54**）、分析师升级情绪稿（**12:36**）记来源。财报仍 **10/29 盘后**。**无新 EDGAR。**
+2. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **除息日价量（续）+ 分析师目标价旁注**：
+   - **价量**：Yahoo chart 约 **$8.91（+3.47%）**（第二档约 +2.71% / $8.84：**涨幅再扩**；含除息效应，未拆分）。
+   - **除息（续，今日）**：ADR record **10/27**、gross 约 **$0.0337**/ADR、支付约 **11/10**（Citi DR / MarketBeat）；Helsinki 普通股 record **10/27**、€0.03（Nokia IR）。**除息本身按例程通常不算 material_new。**
+   - **LTTS / IndeRes / AI-RAN（续）**：GNews `NOK_earn` 本窗 **0**；Yahoo 个股 RSS **0**。GNews `NOK` **12:17** ad-hoc「Goldman Sachs lifts target… EUR 8.80」——**分析师目标价，不作公司硬事件**。**无新 EDGAR 6-K。**
+3. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **Apollo ~$40B GPU 租赁 + 解禁 / Anthropic 叙事（续）+ 价量再扩**：
+   - **价量**：Yahoo chart 约 **$150.60（+2.52%）**（第二档约 +1.85% / $149.62：**涨幅再扩**）。
+   - **Apollo / 解禁 / Anthropic-neocloud**：GNews `SPCX` / `SPCX_lockup` 本窗 **0** 新专稿；Yahoo 个股 RSS 多为同窗杂讯串题（小型航天股反弹、Anthropic IPO 时间线、Starlink/乌克兰卫星等）——**无新 8-K / 承诺函变更**。解禁可交易日程无新硬变更。**本窗无新 EDGAR。**
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **本窗安静偏强 + 目标价旁注**：Yahoo chart 约 **$82.34（+2.17%）**（第二档约 +1.87%）。GNews **12:29** ad-hoc「Rothschild lifts target… USD 94」——**分析师目标价，不作公司硬事件**。Yahoo 个股 RSS **0**。**无新 EDGAR。**
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】NVDA / AMD / META** · Meta 融资 / AMD 扩 AI 基建叙事续（GNews META **11:52–12:17**）；Yahoo：META **$624.90（−0.90%）**、NVDA **$217.93（+0.89%）**、AMD **$558.65（+5.15%）**（相对第二档 AMD 约 +4.82% 再扩）。Oracle 多芯片阵容（Yahoo NVDA **12:00**）为云厂商侧旁注。
+6. **【选股】TSLA** · Yahoo 约 **$405.23（+3.48%）**；GNews 盈利下滑仍撑股价 / SpaceX–Tesla 合并叙事旁注续（约 12:17–12:38）。
+7. **【选股】MU / TSM / CRWV** · Yahoo：MU **$929.63（+2.87%）**、TSM **$436.54（+2.87%）**、CRWV **$59.15（+7.18%）**（芯片/neocloud 续强；Yahoo CRWV **11:43** Oppenheimer 债市评论旁注）。
+8. **【选股】AAPL / MSFT / GOOGL** · Yahoo：AAPL **$346.23（+0.67%）**、MSFT **$532.75（+0.03%）**、GOOGL **$321.60（+1.52%）**；MSFT 财报前瞻（Yahoo **12:08**）与 Big Tech 本周财报续。
+9. **【选股】JPM** · EDGAR 例行 **424B2 ×2**（本窗）；Yahoo 约 **$336.18（+0.64%）**。
+10. **【选股】XOM / CVX / NEM** · Yahoo：XOM **$180.84（−2.00%）**、CVX **$228.07（−1.70%）**、NEM **$112.50（+1.91%）**（油价回落压制能源）。
+11. **【关注】NOK** · 见持仓条（除息日续 + GS 目标价旁注）。
+
+#### SEC EDGAR（11:40–约 12:37 ET，67/67）
+- JPM：424B2 ×2（Accepted **11:43:36**、**12:31:09** ET，例行定价补充；Accepted 以 index 页为准）。
+- **持仓公司无新申报；无 8-K / 6-K / 非例行。**
+
+### 3. 盘中突发提示
+- 持仓侧：**INTC** 约 **+3.6%**——**窗内新** Oracle AI World 联合稿（多年期 Xeon/OCI 扩容**计划**，无金额/无本窗 8-K，偏软）；Classiq 续转，等 **10/29**。**NOK** 约 **+3.5%**（**除息日**续；LTTS/AI-RAN 无新硬进展；GS 目标价旁注）。**SPCX** 约 +2.5%（Apollo/解禁/Anthropic 叙事续、本窗无新专稿）。**IBKR** 约 +2.2%（Rothschild 目标价旁注）。本窗无持仓公司新 EDGAR。
+- 宏观：纳指续强、道指近平、油价续软、**10/28 FOMC**；Boeing/Oracle 云芯片阵容等为窗内企业旁注，**未达重大宏观异动**。
+- **推送判定**：`material_new_holding_event=false`（Intel–Oracle 为窗内新官方协作稿但偏软意向、无金额/无 8-K，未达 Classiq definitive 级硬事件；Classiq/Apollo/LTTS/除息均为续；分析师目标价与价量 alone 不够）；`major_macro=false` → **`should_push_user=false`（静默）**。
+- 降级说明：MacBook 离线 → 持仓为 10/10 快照、Finnhub 不可用；Mac mini HMAC OK 但 Gateway 断；**关注列表暂不可用**（峰哥关注 NOK）；Exa 429 未用；**OBS-038 同周期三次跑旗标**已写，未复用第一/二档正文当新发现。
+- 区间可手动重跑；本档为开盘后约第 3 小时；下一档视例程。
+
+---
+来源：SEC EDGAR（submissions + filing index Accepted ET）、CNBC RSS、Fed press RSS、Yahoo 个股 RSS / chart / live、Google News RSS、AP/WSJ/Reuters 午盘口径、BusinessWire / Oracle 新闻室（Intel×Oracle）、Citi DR / Nokia IR（除息）、WebSearch。Finnhub 本档不可用；Exa 429。只读，不下单，不含买卖建议。
 
 
 ## 盘中 · 2026-10-27 约 11:40 ET（23:40 HKT）· 定时 · 盘中新闻 · 第二档
