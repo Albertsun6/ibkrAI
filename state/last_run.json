@@ -783,7 +783,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "dc07c4cd0ed0b13ba470926215eff83b95d4fa02",
+  "intraday_news_state_commit": "f44151eba65c7185f8d8d9f276f41ce65c47875a",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "fourth",
