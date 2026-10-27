@@ -763,6 +763,7 @@
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-27/premarket-news.md",
   "premarket_window_et": "2026-10-26T15:40/2026-10-27T09:40",
-  "premarket_news_state_commit": "6254c61ce6278e6b2255d0463c9d36192be0d4ab",
-  "report_commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d"
+  "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
+  "report_commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d",
+  "state_commit": "9467dcb028dc23efe802a656e75218ebb101a420"
 }
