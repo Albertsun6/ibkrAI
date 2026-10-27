@@ -709,7 +709,9 @@
       "should_push_user": false,
       "edgar_hits": 24,
       "note": "fifth SILENT; Oracle/Classiq/Apollo/ex-div CONT; JPM 424B2×24",
-      "run_hkt": "2026-10-28T02:45:00+08:00"
+      "run_hkt": "2026-10-28T02:45:00+08:00",
+      "report_commit": "0520081c191e7d32ad0bda9f0c8abf9fb96e4bad",
+      "state_commit": "dc07c4cd0ed0b13ba470926215eff83b95d4fa02"
     }
   ],
   "premarket_news_run": "2026-10-27T21:44+08:00",
@@ -761,7 +763,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "dc07c4cd0ed0b13ba470926215eff83b95d4fa02",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "fourth",
@@ -820,7 +822,8 @@
   "should_push_user": false,
   "intraday_news_state_commits": [
     "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
-    "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781"
+    "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781",
+    "dc07c4cd0ed0b13ba470926215eff83b95d4fa02"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-27/premarket-news.md",
