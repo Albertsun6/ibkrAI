@@ -829,6 +829,6 @@
   "premarket_window_et": "2026-10-26T15:40/2026-10-27T09:40",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
   "report_commit": "f7842970647f57bc4a8b652a5307e200125c09c3",
-  "state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
+  "state_commit": "be8616f8a9ce2ade65551f925c4dbb0934fb20e0",
   "push_reason": "SILENT: Classiq/ex-div/Apollo/Anthropic all CONT from 10/27 range+premarket+intraday; no new holding hard fact; FOMC 10/28 not yet released; range formula alone not push reason"
 }
