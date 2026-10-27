@@ -14,7 +14,7 @@
   "last_attempt_premarket_status": "ok_degraded",
   "last_attempt_close": "2026-09-15T20:36:24Z",
   "last_attempt_close_status": "failed",
-  "intraday_range": "2026-10-26T21:10:18.532Z",
+  "intraday_range": "2026-10-27T21:03:02.332Z",
   "intraday_range_status": "ok_degraded",
   "intraday_range_symbols": [
     "IBKR",
@@ -85,7 +85,7 @@
     "GEV",
     "BE"
   ],
-  "last_attempt_intraday_range": "2026-10-26T21:10:18.532Z",
+  "last_attempt_intraday_range": "2026-10-27T21:03:02.332Z",
   "last_attempt_intraday_range_status": "ok_degraded",
   "intraday_news": "2026-10-27T19:39:46.441Z",
   "intraday_news_status": "ok_degraded",
@@ -132,9 +132,11 @@
     "positions_snapshot_2026-10-10",
     "Mac_mini_engine_HMAC_positions_empty_Gateway_disconnected",
     "github_main_stock_picks_64",
-    "watchlist_api_NOK",
-    "Yahoo_v8_daily_ATR14",
-    "CNBC_Yahoo_Fed_RSS_WebSearch"
+    "Yahoo_chart_v8_ATR14",
+    "CNBC_RSS",
+    "Yahoo_RSS",
+    "Fed_press_RSS(0)",
+    "WebSearch"
   ],
   "intraday_news_finnhub": "unavailable",
   "intraday_news_holdings_universe": [
@@ -204,7 +206,7 @@
     "reads": "67/67",
     "excluded_prior_slot_last": "2026-10-27 14:33:35 JPM 424B2 (fifth)"
   },
-  "intraday_range_last_report": "reports/2026-10-27/intraday-range.md",
+  "intraday_range_last_report": "reports/2026-10-28/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
   "premarket_news_path": "reports/2026-10-27/premarket-news.md",
   "premarket_news_sources": [
@@ -231,7 +233,7 @@
     "IBKR(quiet; no new EDGAR; Yahoo ~$82.64 +2.5%)"
   ],
   "intraday_news_path": "reports/2026-10-27/intraday-news.md",
-  "intraday_range_total_risk_usd": 8062.06,
+  "intraday_range_total_risk_usd": 7863.12,
   "premarket_news_note": "degraded: MacBook offline+Gateway down→snapshot+no Finnhub+Exa429; Classiq/Apollo/LTTS 续; NOK ex-div; AMAT 8-K Besi~20%; open higher oil soft; FOMC 10/28; SILENT",
   "intraday_news_holdings": {
     "IBKR": 3.5761,
@@ -259,27 +261,7 @@
     "since_et": "2026-10-26T15:40",
     "until_et": "2026-10-27T09:40"
   },
-  "universe": {
-    "holdings": [
-      "IBKR",
-      "INTC",
-      "NOK",
-      "SPCX"
-    ],
-    "holdings_qty": {
-      "IBKR": 3.5761,
-      "INTC": 401.0,
-      "NOK": 11010.0,
-      "SPCX": 1.0
-    },
-    "opt_underlyings": [],
-    "picks": 64,
-    "watchlist_panel": [],
-    "watchlist_engine": [
-      "NOK"
-    ],
-    "unique": 67
-  },
+  "universe": "holdings+picks+watchlist",
   "finnhub": "unavailable",
   "edgar": {
     "ok": true,
@@ -310,15 +292,14 @@
   },
   "hits": 21,
   "sources": [
-    "SEC_EDGAR",
+    "positions_snapshot_2026-10-10",
+    "Mac_mini_engine_HMAC_positions_empty_Gateway_disconnected",
+    "github_main_stock_picks_64",
+    "Yahoo_chart_v8_ATR14",
     "CNBC_RSS",
-    "Fed_press_RSS(0)",
     "Yahoo_RSS",
-    "GoogleNews_RSS",
-    "Yahoo_chart_quotes",
-    "WebSearch",
-    "Mac_mini_HMAC_8787",
-    "github_main_stock_picks"
+    "Fed_press_RSS(0)",
+    "WebSearch"
   ],
   "failed": [
     "MacBook offline",
@@ -339,7 +320,7 @@
     "until": "2026-10-27T15:39",
     "note": "接第五档终点≈14:34 ET; 今日第六档盘中; 置顶追加; OBS-038 同周期六次跑旗标"
   },
-  "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-26); INTC Classiq M&A after-hours NEW → material_new_holding_event; NOK +6.1%/INTC +4.0% RTH; SPCX −0.4%; Dow +146/+0.28% Anthropic IPO sentiment; oil pullback; FOMC 10/28; INTC ER 10/29; NOK ex-div 10/27",
+  "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-27); INTC Classiq CONT (was material 10/27 range; RTH +3.61% to 93.74); NOK ex-div day CONT (+2.89% to 8.89); SPCX Apollo/Anthropic CONT (+1.14% to 148.58); IBKR quiet +2.06% to 82.25; total_risk $7,863.12; FOMC 10/28 day1 not yet; INTC ER 10/29; SILENT",
   "premarket_news_macro_count": 6,
   "premarket_news_company_count": 13,
   "premarket_news_holdings": {
@@ -363,38 +344,37 @@
   "intraday_news_trigger": "2026-10-27T19:39:46.441Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected",
-  "intraday_range_yahoo_close_date": "2026-10-26",
+  "intraday_range_yahoo_close_date": "2026-10-27",
   "intraday_range_risk_by_symbol": {
-    "IBKR": 10.41,
-    "INTC": 2248.51,
-    "NOK": 5795.23,
-    "SPCX": 7.91
+    "IBKR": 10.25,
+    "INTC": 2214.31,
+    "NOK": 5630.88,
+    "SPCX": 7.69
   },
   "intraday_range_atr_pct": {
-    "IBKR": 3.61,
-    "INTC": 6.2,
-    "NOK": 6.09,
-    "SPCX": 5.38
+    "IBKR": 3.48,
+    "INTC": 5.89,
+    "NOK": 5.75,
+    "SPCX": 5.17
   },
-  "intraday_range_report": "reports/2026-10-27/intraday-range.md",
+  "intraday_range_report": "reports/2026-10-28/intraday-range.md",
   "intraday_range_mode": "收盘后区间",
-  "intraday_range_based_on": "2026-10-26 Monday RTH close for 2026-10-27 Tuesday US session (Tue 05:00 HKT slot)",
+  "intraday_range_based_on": "2026-10-27 Tuesday RTH close for 2026-10-28 Wednesday US session (Wed 05:00 HKT slot; FOMC day1)",
   "intraday_range_degradation": [
     "MacBook offline (ListMachines connected=false)",
-    "Mac mini online; engine HMAC ok; IB Gateway disconnected (connectivity_state=disconnected, positions=[])",
-    "Positions snapshot 2026-10-10 05:07 HKT (IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1)",
-    "Finnhub skipped (keychain only on MacBook)",
-    "Watchlist panel follow=0 (关注列表暂不可用); watch API NOK available",
-    "Exa 429 skipped"
+    "Mac mini online; engine HMAC ok; IB Gateway disconnected (connected=false, positions=[], port 4001 closed)",
+    "holdings qty from snapshot 2026-10-10 05:07 HKT",
+    "Finnhub unavailable (MacBook offline; keychain only on MacBook)",
+    "watchlist panel follow=0 (面板侧关注列表暂不可用); watch=NOK live"
   ],
-  "intraday_range_run_hkt": "2026-10-27 05:15 HKT",
-  "intraday_range_trigger": "2026-10-27 ~05:00 HKT routine 收盘后区间 #134 (Tue–Sat)",
+  "intraday_range_run_hkt": "2026-10-28 05:06 HKT",
+  "intraday_range_trigger": "2026-10-27T21:03:02.332Z",
   "intraday_news_report_commit": "02c75040373968a0595ba20af4933120ca4d7d10",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-27/premarket-news.md",
   "premarket_news_report_commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d",
-  "intraday_range_report_commit": "90612a57c90a0dbdafc432d4fae4bfc1e0b62a8a",
+  "intraday_range_report_commit": "f7842970647f57bc4a8b652a5307e200125c09c3",
   "intraday_news_slot": "sixth",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
@@ -405,16 +385,16 @@
     "unique": 67
   },
   "intraday_range_closes": {
-    "IBKR": 80.59,
-    "INTC": 90.47,
-    "NOK": 8.64,
-    "SPCX": 146.9
+    "IBKR": 82.25,
+    "INTC": 93.74,
+    "NOK": 8.89,
+    "SPCX": 148.58
   },
   "intraday_range_chg_pct_vs_prior": {
-    "IBKR": 0.39,
-    "INTC": 4.04,
-    "NOK": 6.14,
-    "SPCX": -0.4
+    "IBKR": 2.06,
+    "INTC": 3.61,
+    "NOK": 2.89,
+    "SPCX": 1.14
   },
   "intraday_news_history": [
     {
@@ -735,22 +715,21 @@
     }
   ],
   "premarket_news_run": "2026-10-27T21:44+08:00",
-  "mode": "intraday_news",
+  "mode": "intraday_range",
   "slot": "fourth",
   "slot_label": "first ~10:45 ET / 22:45 HKT 10/27",
-  "triggered_at": "2026-10-27T13:40:27.516Z",
+  "triggered_at": "2026-10-27T21:03:02.332Z",
   "window_et_start": "2026-10-27T09:40",
   "window_et_end": "2026-10-27T10:45",
   "window": "2026-10-26T15:40/2026-10-27T09:40",
-  "report_path": "reports/2026-10-27/premarket-news.md",
-  "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-27/premarket-news.md",
+  "report_path": "reports/2026-10-28/intraday-range.md",
+  "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-28/intraday-range.md",
   "degraded": true,
   "degraded_reasons": [
     "MacBook offline",
-    "Gateway disconnected→snapshot",
-    "Finnhub unavailable",
-    "panel follow=0",
-    "Exa 429 skipped"
+    "Gateway disconnected→snapshot 2026-10-10",
+    "Finnhub unavailable (key on MacBook only)",
+    "panel follow=0"
   ],
   "holdings_live": false,
   "holdings_source": "snapshot 2026-10-10 05:07 HKT",
@@ -763,9 +742,9 @@
     "Fed": 0
   },
   "material_new_holding_event": false,
-  "material_new_holding_event_note": "Classiq 无新硬进展标续; NOK除息不算; SPCX/IBKR无新公司硬申报",
+  "material_new_holding_event_note": "INTC Classiq already material in 10/27 range; 10/27 RTH reaction +3.61% CONT; NOK ex-div CONT; SPCX Apollo/Anthropic CONT; IBKR quiet",
   "major_macro": false,
-  "major_macro_note": "FOMC前夜静默+温和开盘，非突发系统性冲击",
+  "major_macro_note": "Yahoo: Dow +0.03% / S&P +0.60% / Nasdaq +1.18%; oil WTI -1.5% Brent -5.2%; VIX -4.7%; FOMC day1 preview not major_macro",
   "prev_premarket": {
     "report": "reports/2026-10-26/premarket-news.md",
     "commit": "34d5256c44dafd778d09e71fd94e03aac3c52d54",
@@ -774,10 +753,10 @@
   },
   "machines": {
     "MacBook": "offline",
-    "Mac_mini": "online; engine 8787 HMAC OK; Gateway disconnected"
+    "Mac_mini": "online; 8787 HMAC ok; Gateway disconnected"
   },
   "run_id": "r134-20261026-intraday-fourth",
-  "updated_at": "2026-10-27T21:44+08:00",
+  "updated_at": "2026-10-27T21:06:50Z",
   "last_premarket_report": "reports/2026-10-27/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
@@ -849,7 +828,7 @@
   "premarket_report": "reports/2026-10-27/premarket-news.md",
   "premarket_window_et": "2026-10-26T15:40/2026-10-27T09:40",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
-  "report_commit": "d897cba12d926351779b26b8d5644520db9a2625",
+  "report_commit": "f7842970647f57bc4a8b652a5307e200125c09c3",
   "state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
-  "push_reason": "SILENT: Classiq/Apollo/LTTS/除息均为续; 价量波动 alone 不够; FOMC前夜温和开盘非major_macro"
+  "push_reason": "SILENT: Classiq/ex-div/Apollo/Anthropic all CONT from 10/27 range+premarket+intraday; no new holding hard fact; FOMC 10/28 not yet released; range formula alone not push reason"
 }
