@@ -2,7 +2,72 @@
 
 接盘前指针：`premarket_news_window_et` ≈ 2026-10-27T15:40 / 2026-10-28T09:38；报告 `reports/2026-10-28/premarket-news.md`（commit `44fcc15`；state `18c0765`）。
 
-上一档指针：第三档 window ≈ 2026-10-28T11:39 / 2026-10-28T12:35；报告同文件（commit `712161c`；state `5d52dde`）；本档为今日**第四档**盘中新闻（置顶追加；**OBS-038 同周期四次跑旗标**）。
+上一档指针：第四档 window ≈ 2026-10-28T12:35 / 2026-10-28T13:38；报告同文件（commit `3a2841e`；state `9b7c78e`）；本档为今日**第五档**盘中新闻（置顶追加；**OBS-038 同周期五次跑旗标**）。
+
+
+## 盘中 · 2026-10-28 约 14:36 ET（02:36 HKT 10/29）· 定时 · 盘中新闻 · 第五档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第五档**盘中；slot=`fifth ~14:36 ET / 02:36 HKT 10/29`；**接第四档**；触发 UTC `2026-10-28T18:36:40.132Z`；**OBS-038 同周期五次跑旗标**）
+时间窗（美东）：**2026-10-28 13:38 – 约 14:36 ET**（港时 01:38 – 约 02:36 HKT 10/29；接第四档终点 ≈ 13:38 ET）
+行情状态：指数/油价/持仓以 Yahoo Finance chart 为准（取样约 **02:41 HKT 10/29 / ~14:41 ET**）；盘前与第一+二+三+四档已报事项只写「续」；**不复用第一/二/三/四档新闻正文当本窗新发现**，本窗条目均重新拉源判定。
+
+数据源状态：
+- ✅ **MacBook 在线**（`6720f21c-…`）；✅ **Mac mini 在线**（`072d4fa3-…`）· Gateway **disconnected**（`connected=false`、`positions=[]`、port 4001；父代理 ~02:37 HKT 再验）→ 持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交股数可能不准）；选股复用 GitHub main `stock_picks.json`（64）
+- ✅ **Finnhub**：MacBook 钥匙串 `ibkr-engine.finnhub-api-key` 可读；本窗 company-news **39 调用 + general 1 / 40×HTTP 200 / 0×429**；窗口命中 **16**（持仓侧 **INTC×1**；NOK/IBKR/SPCX 0；抽样选股含 NVDA/MU/MSFT/META/AAPL/GOOGL/WMT/LLY/GEV 等）；general 本窗 1（GEV 旁注）
+- SEC EDGAR ✅：13:38 ET 起申报，**67/67 读取成功**，本窗 **3** 份（**JPM 424B2 ×2 + JPM FWP ×1**；acceptance→ET；约 **14:10–14:32**）；**持仓四标的 0**；无持仓侧 8-K / 6-K；SPCX 无实质新申报
+- 公开 RSS ✅：CNBC Top 10 / Tech 2 / Markets 1 / Economy 0；**Fed press_all 1**、**press_monetary 1**（均为 **14:00 ET**「Federal Reserve issues FOMC statement」）；`monetary20261028a.htm` **HTTP 200**（正式声明）；`monetary20261028a1.htm` **HTTP 200**（**Implementation Note**）；federalreserve.gov FOMC 日历 **October 27-28 已挂 Statement HTML + Implementation Note** → **本窗正式公布**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch / CNBC（FOMC 利率决定）；Exa **未强制**
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。**关注列表暂不可用**（面板 follow=0；引擎峰哥关注 watch=NOK，Mac mini HMAC 可读）。
+
+### 1. 宏观
+1. **【重大】FOMC day2 正式声明已出（约 14:00 ET）→ 维持联邦基金目标区间 3.75%–4.00%（3-3/4 to 4 percent）**：Fed 官方 `monetary20261028a.htm` **200**；press_all / press_monetary **14:00 ET** 上线；FOMC 日历 Oct 27-28 **已挂 Statement + Implementation Note**。投票 **10–2**：Lisa D. Cook、Beth M. Hammack 反对，主张加息 **25 bp**。声明要点：经济活动「strong pace」；通胀「remains elevated」；「accumulation of more information」再定下一步；继续维持充足准备金。**Implementation Note**（`monetary20261028a1.htm`）：IORB **3.90%**（自 10/29 起）；ON RP **4.0%**；ON RRP **3.75%**（对手方限额 $160B/日）。CNBC / GNews / Reuters / AP / Bloomberg 同步「Fed holds rates steady」。**→ `major_macro=true`。** 主席 Warsh 新闻发布会约 **14:30 ET**（本档取样时进行中/刚开，不另作独立硬事实抬升）。
+2. **三大指数声明后偏正（相对第四档略抬）**：Yahoo chart 约 14:41 ET：道指 **$52,513.54（+0.26%）**、标普 **$7,743.97（+0.28%）**、纳指 **$26,522.63（+0.17%）**。相对第四档约 13:41（道 +0.24% / 标普 +0.17% / 纳 −0.02%）：三大指数均转/续正。CNBC live「S&P 500 remains higher as Fed leaves rates steady」。幅度仍温和；**重大宏观信号以利率决议本身为准，而非指数波动。**
+3. **油价续强略收**：Yahoo futures 约：WTI **$102.73（+2.83%）**、Brent **$111.58（+1.98%）**（第四档约 +2.94% / +2.09%）。GNews / WSJ / OilPrice 伊朗外交与沙特/也门叙事混杂——相对盘前/第一–四档「油价偏强」为续。**非独立突发系统性冲击（已被 FOMC 决议覆盖 major_macro）。**
+4. **利率曲线 / 波动**：Yahoo ^TNX 约 **$5.05（+1.04%）**；VIX 约 **$17.35（-0.97%）**。声明后长端略抬、波动续压。
+5. **AI / 芯片情绪续**：存储/设备续强（Yahoo MU **$975.78（+5.06%）**、AMAT **$419.16（+5.87%）**、SNDK **$1,398.20（+7.15%）**、AMD **$574.72（+2.58%）**）；NVDA 略弱 **$217.30（-0.29%）**；CRWV **$63.29（+6.24%）**、NBIS **$179.00（+5.00%）**。Big Tech **今夜盘后**临近。
+6. **旁注（非股票池主线）**：Anthropic IPO 保险风险披露（CNBC **14:32**）；Apple 触控 MacBook Pro（约 **13:47–14:02**）；TEC Summit 旁注——不进主线。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **Classiq（续）+ Intel×Oracle（续）+ 财报前瞻**：
+   - **价量**：Yahoo chart 约 **$95.14（+1.49%）**（第四档约 +0.33% / $94.05：**涨幅再扩**）。
+   - **Classiq（续）**：本窗 GNews `INTC_Classiq` **0**；TIKR 二次「$2.3B Quantum Buy」叙事（约 **13:39**，窗沿）与「Fell 24% in a Month」前瞻稿（约 **14:09**）为分析/情绪续写；官方 definitive agreement 仍为 **10/26**；**官方金额与条款无本窗新监管/IR 硬事实** → 标「续」，**不算 material_new**。
+   - **Intel×Oracle（续）**：Finnhub/Yahoo 约 **13:47**「Oracle has a spending question its new chip deals can’t answer」为代工/开支叙事软续，**非**新合作条款/监管硬事实。财报仍 **10/29 盘后**。**无新 EDGAR。** Finnhub 持仓窗命中 **INTC×1**（同上 Oracle 软稿）。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **Apollo / Fitch（续）+ 路易斯安那诉讼软稿（续）+ 价量仍弱**：
+   - **价量**：Yahoo chart 约 **$144.84（-2.52%）**（第四档约 −2.96% / $144.18：**跌幅略收、仍负**）。
+   - **Apollo / Fitch（续）**：本窗 GNews `SPCX_Apollo` **0**；无新承诺函/评级变更硬事实。
+   - **路易斯安那太空港 / PILOT 诉讼（续）**：本窗无新于第四档之后的硬诉讼进展稿；**无本窗新 EDGAR**；价量 alone + 软诉讼稿不够抬 material_new。
+   - Yahoo/GNews 本窗旁注：SA 分析师升降级串题（约 **14:14**，含 SPCX）、Anthropic IPO 零售旁注（Yahoo **14:10**，非 SPCX 本体）——串题软续。**无新 EDGAR。** Finnhub 持仓窗命中 **0**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **除息已过 + LTTS/AI-RAN（续）**：
+   - **价量**：Yahoo chart 约 **$9.18（+3.26%）**（第四档约 +2.06% / $9.07：**涨幅再扩**）。
+   - 除息日 **10/27 已过**；LTTS 五年印度 R&D 仍为 **10/26** 口径。GNews/Yahoo/Finnhub **无**本窗新公司专稿硬事实。**无新 EDGAR 6-K。**
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **本窗安静偏强**：Yahoo chart 约 **$83.23（+1.19%）**（第四档约 +0.83%：**涨幅再扩**）。Yahoo/GNews/Finnhub 本窗 **0** 新公司硬专稿。**无新 EDGAR。**
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】MU / AMD / AMAT / SNDK / NVDA** · 存储/设备续强：Yahoo MU **$975.78（+5.06%）**、AMAT **$419.16（+5.87%）**、SNDK **$1,398.20（+7.15%）**、AMD **$574.72（+2.58%）**、NVDA **$217.30（-0.29%）**。
+6. **【选股】GEV** · 盘前/第一–四档已报 Q3；Finnhub/Yahoo 约 **13:46**「posts strong earnings — but power is the new AI bottleneck」多为续/评论；Yahoo 约 **$882.94（-1.36%）**；**EDGAR 本窗无新 GEV**。
+7. **【选股】MSFT / GOOGL / AMZN / META / AAPL** · 今夜/本周财报前瞻续；Yahoo：GOOGL **$324.62（+1.26%）**、META **$612.28（-1.28%）**、MSFT **$528.78（-0.48%）**、AMZN **$253.43（+0.13%）**、AAPL **$344.68（-0.70%）**。
+8. **【选股】TSLA** · Yahoo 约 **$403.62（-0.94%）**；SpaceX 合并叙事旁注续。
+9. **【选股】JPM** · EDGAR 例行 **424B2 ×2 + FWP ×1**（本窗）；Yahoo 约 **$339.76（+1.18%）**。
+10. **【选股】CRWV / NBIS** · Yahoo：CRWV **$63.29（+6.24%）**、NBIS **$179.00（+5.00%）**。
+11. **【选股】XOM / CVX** · 油价抬升：Yahoo XOM **$182.14（+1.24%）**、CVX **$230.14（+0.84%）**。
+12. **【关注】NOK** · 见持仓条。
+
+#### SEC EDGAR（13:38–约 14:36 ET，67/67）
+- JPM：424B2 ×2（Accepted 约 **14:10 / 14:32** ET，例行定价补充）+ FWP ×1（约 **14:30** ET）。
+- **持仓公司无新申报；无持仓侧 8-K / 6-K。**
+
+### 3. 盘中突发提示
+- 持仓侧：**INTC** 约 **+1.5%**——Classiq / Oracle 软续 + 财报仍 **10/29** → **续**，**不抬 material_new**。**SPCX** 约 **−2.5%**——Apollo/Fitch 续 + 诉讼软稿续 → **不抬 material_new**。**NOK** 约 **+3.3%**（除息后 / LTTS 续）。**IBKR** 约 +1.2%（安静）。本窗无持仓公司新 EDGAR；Finnhub 持仓窗命中仅 INTC 软稿 ×1。
+- 宏观：**FOMC 正式声明约 14:00 ET 已公布**——**维持 3.75%–4.00%**，投票 **10–2**（Cook / Hammack 主张加息 25 bp）；Implementation Note 已发 → **`major_macro=true`**。
+- **推送判定**：`material_new_holding_event=false`（Classiq/Apollo/LTTS/除息/Intel×Oracle/诉讼软稿均为续；价量 alone 不够）；`major_macro=true`（FOMC 正式声明+利率决定）→ **`should_push_user=true`**。
+- 降级说明：Gateway 断 → 持仓为 10/10 快照；Finnhub 本档可用（窗命中 16 / 持仓 1）；**关注列表暂不可用**（峰哥关注 NOK）；Exa 未用；**OBS-038 同周期五次跑旗标**已写，未复用第一/二/三/四档正文当新发现。
+- 下一档视例程（约下一小时盘中；留意 Warsh 发布会口径与盘后 Big Tech）。
+
+---
+来源：SEC EDGAR（submissions acceptance→ET）、Finnhub company-news（MacBook keychain；本窗 16 hits / 持仓 INTC×1）、CNBC RSS、Fed press RSS / press_monetary、Yahoo 个股 RSS / chart、Google News RSS、WebSearch / CNBC（FOMC）、federalreserve.gov FOMC 日历页与 monetary20261028a.htm（200）+ monetary20261028a1.htm Implementation Note（200）。Exa 未用。只读，不下单，不含买卖建议。
 
 
 ## 盘中 · 2026-10-28 约 13:38 ET（01:38 HKT 10/29）· 定时 · 盘中新闻 · 第四档
