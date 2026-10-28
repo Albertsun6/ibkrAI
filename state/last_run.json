@@ -736,7 +736,7 @@
       "run_hkt": "2026-10-28T23:45:16+08:00",
       "note": "second Wed SILENT; Finnhub OK window0; Classiq/Oracle/Apollo/LTTS CONT; FOMC not out; EDGAR JPM424B2x10",
       "report_commit": "7918be986da49d27a9afd48cf10421bc2a7aa014",
-      "state_commit": null
+      "state_commit": "05b522ef0b6da7b1ebc7fae6078f9adb5e12d8b8"
     }
   ],
   "premarket_news_run": "2026-10-28T21:42+08:00",
@@ -793,7 +793,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": null,
+  "intraday_news_state_commit": "05b522ef0b6da7b1ebc7fae6078f9adb5e12d8b8",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "first",
@@ -869,14 +869,15 @@
   "intraday_news_state_commits": [
     "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
     "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781",
-    "dc07c4cd0ed0b13ba470926215eff83b95d4fa02"
+    "dc07c4cd0ed0b13ba470926215eff83b95d4fa02",
+    "2cd1571706b4508e34605ae03d188da7679c5890"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-28/premarket-news.md",
   "premarket_window_et": "2026-10-27T15:40/2026-10-28T09:38",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
   "report_commit": "7918be986da49d27a9afd48cf10421bc2a7aa014",
-  "state_commit": null,
+  "state_commit": "05b522ef0b6da7b1ebc7fae6078f9adb5e12d8b8",
   "push_reason": "SILENT: Classiq/ex-div/Apollo/Anthropic all CONT from 10/27 range+premarket+intraday; no new holding hard fact; FOMC 10/28 not yet released; range formula alone not push reason",
   "intraday_news_finnhub_detail": {
     "status": "ok",
