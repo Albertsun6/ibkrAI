@@ -888,7 +888,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "7f969e6a25addc5657fda7de1a188bcc40b7d51f",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "fifth",
@@ -957,7 +957,8 @@
     "a7325dc108cc77fae81c71e88bf5538b04705529",
     "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1",
     "0e9fb13050a10e4934e143aed3a88128f57f4ad4",
-    "f11c0207b323dcb1cd3e2d7b0ad7d3ce9c017825"
+    "f11c0207b323dcb1cd3e2d7b0ad7d3ce9c017825",
+    "7f969e6a25addc5657fda7de1a188bcc40b7d51f"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-28/premarket-news.md",
