@@ -373,7 +373,7 @@
   ],
   "intraday_range_run_hkt": "2026-10-28 05:06 HKT",
   "intraday_range_trigger": "2026-10-27T21:03:02.332Z",
-  "intraday_news_report_commit": "PENDING",
+  "intraday_news_report_commit": "7a102510e931999991250a8bfcb6fbb684f6c0a6",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-28/premarket-news.md",
@@ -818,8 +818,8 @@
       "window_et": "2026-10-29T10:35/2026-10-29T11:35",
       "slot": "third ~11:35 ET / 23:35 HKT 10/29",
       "status": "ok_degraded",
-      "report_commit": "PENDING",
-      "state_commit": "PENDING",
+      "report_commit": "7a10251",
+      "state_commit": "PENDING_PIN",
       "should_push": false,
       "note": "SILENT third OBS-038"
     }
