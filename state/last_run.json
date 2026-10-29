@@ -861,7 +861,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": true,
-  "intraday_news_state_commit": "11b3eef2429b718c81fa4b5d5f90bf687fe9c334",
+  "intraday_news_state_commit": "a7325dc108cc77fae81c71e88bf5538b04705529",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "first",
@@ -931,14 +931,15 @@
     "335aef5257b12f80e1926f85687321233ff8efac",
     "5894d681a630951bf9857a4d285b3bf039a968de",
     "358ae0c29f17f48b0d6c4615c2d24987341587ca",
-    "11b3eef2429b718c81fa4b5d5f90bf687fe9c334"
+    "11b3eef2429b718c81fa4b5d5f90bf687fe9c334",
+    "a7325dc108cc77fae81c71e88bf5538b04705529"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-28/premarket-news.md",
   "premarket_window_et": "2026-10-27T15:40/2026-10-28T09:38",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
   "report_commit": "a255dcc02cf95d3dc76c9b2779e729940d42ebff",
-  "state_commit": "11b3eef2429b718c81fa4b5d5f90bf687fe9c334",
+  "state_commit": "a7325dc108cc77fae81c71e88bf5538b04705529",
   "push_reason": "PUSH: Warsh press conference ~14:30–15:xx ET — NEW FOMC meeting calendar (2027: 1 strategy/no-vote; 2028: 2 strategy/6 policy) + hawkish lean/no forward guidance; rate hold itself CONT from fifth; material_new_holding=false",
   "intraday_news_finnhub_detail": {
     "status": "unavailable",
