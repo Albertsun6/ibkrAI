@@ -819,7 +819,7 @@
       "slot": "third ~11:35 ET / 23:35 HKT 10/29",
       "status": "ok_degraded",
       "report_commit": "7a10251",
-      "state_commit": "PENDING_PIN",
+      "state_commit": "f82d88a",
       "should_push": false,
       "note": "SILENT third OBS-038"
     }
@@ -872,7 +872,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "second",
@@ -962,7 +962,8 @@
     "5894d681a630951bf9857a4d285b3bf039a968de",
     "358ae0c29f17f48b0d6c4615c2d24987341587ca",
     "11b3eef2429b718c81fa4b5d5f90bf687fe9c334",
-    "a7325dc108cc77fae81c71e88bf5538b04705529"
+    "a7325dc108cc77fae81c71e88bf5538b04705529",
+    "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-28/premarket-news.md",
