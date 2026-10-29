@@ -883,7 +883,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": null,
+  "intraday_news_state_commit": "d466cb5c342c6f8f2d32ead5b7b1e6a2482f1c47",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "fourth",
@@ -959,7 +959,7 @@
   "premarket_window_et": "2026-10-27T15:40/2026-10-28T09:38",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
   "report_commit": "601f2d05298827dfe364d726b197d4bb3e4ea807",
-  "state_commit": null,
+  "state_commit": "d466cb5c342c6f8f2d32ead5b7b1e6a2482f1c47",
   "push_reason": "SILENT: no new holding hard event; GDP/inflation already pushed first slot — same-topic CONT; Europe oil release republication not new major_macro; Alphabet/Nasdaq continuation price-only; INTC AH tonight NOT OUT; FCC D2D NPRM same-topic CONT",
   "intraday_news_finnhub_detail": {
     "status": "ok",
