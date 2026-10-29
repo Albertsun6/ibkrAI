@@ -829,7 +829,8 @@
       "edgar_hits": 62,
       "note": "PUSH first Thu; GDP 3.4%+inflation accel; Alphabet open −13.6%; holdings CONT; MacBook offline no FH; Gateway snapshot",
       "run_hkt": "2026-10-29T21:45:01+08:00",
-      "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053"
+      "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053",
+      "state_commit": "bd6162db2d01289dd7b1d0335f990646426f7753"
     }
   ],
   "premarket_news_run": "2026-10-28T21:42+08:00",
@@ -887,7 +888,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": true,
-  "intraday_news_state_commit": null,
+  "intraday_news_state_commit": "bd6162db2d01289dd7b1d0335f990646426f7753",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "sixth",
@@ -981,14 +982,15 @@
     "c46494239625b53e1645bc346cfd7f486989a978",
     "9b7c78e158ac920309bce6df55dcda75fe0882d8",
     "933fa4bece423412ff3cf587dfdffa2721d21245",
-    "8a41a311be2840948ea304ac2b66bbcbe61a48a1"
+    "8a41a311be2840948ea304ac2b66bbcbe61a48a1",
+    "bd6162db2d01289dd7b1d0335f990646426f7753"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-28/premarket-news.md",
   "premarket_window_et": "2026-10-27T15:40/2026-10-28T09:38",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
   "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053",
-  "state_commit": null,
+  "state_commit": "bd6162db2d01289dd7b1d0335f990646426f7753",
   "push_reason": "PUSH: Warsh press conference ~14:30–15:xx ET — NEW FOMC meeting calendar (2027: 1 strategy/no-vote; 2028: 2 strategy/6 policy) + hawkish lean/no forward guidance; rate hold itself CONT from fifth; material_new_holding=false",
   "intraday_news_finnhub_detail": {
     "status": "unavailable",
@@ -1032,7 +1034,8 @@
       "edgar_hits": 62,
       "note": "PUSH first; GDP+inflation; FH 0 MacBook offline",
       "run_hkt": "2026-10-29T21:45:01+08:00",
-      "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053"
+      "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053",
+      "state_commit": "bd6162db2d01289dd7b1d0335f990646426f7753"
     }
   ]
 }
