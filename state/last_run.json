@@ -1133,5 +1133,6 @@
   "intraday_range_major_macro": false,
   "intraday_range_should_push_user": true,
   "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
-  "intraday_range_state_commit_body": "6172bc22ca173b823d2e8d49bc0513ee5c4ace00"
+  "intraday_range_state_commit_body": "6172bc22ca173b823d2e8d49bc0513ee5c4ace00",
+  "intraday_range_state_commit": "e5ce634a6dbc6f71f971f3029267ff0d9211cf21"
 }
