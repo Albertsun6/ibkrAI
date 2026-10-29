@@ -875,7 +875,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1",
+  "intraday_news_state_commit": "0e9fb13050a10e4934e143aed3a88128f57f4ad4",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "third",
@@ -938,14 +938,15 @@
     "358ae0c29f17f48b0d6c4615c2d24987341587ca",
     "11b3eef2429b718c81fa4b5d5f90bf687fe9c334",
     "a7325dc108cc77fae81c71e88bf5538b04705529",
-    "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1"
+    "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1",
+    "0e9fb13050a10e4934e143aed3a88128f57f4ad4"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-28/premarket-news.md",
   "premarket_window_et": "2026-10-27T15:40/2026-10-28T09:38",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
   "report_commit": "1adce7e3b0d9a046376394c52996b796ca3520b4",
-  "state_commit": "a7325dc108cc77fae81c71e88bf5538b04705529",
+  "state_commit": "0e9fb13050a10e4934e143aed3a88128f57f4ad4",
   "push_reason": "SILENT: no new holding hard event; GDP/inflation already pushed first slot — same-topic CONT; Alphabet/Nasdaq continuation price-only; INTC AH tonight NOT OUT; FCC D2D NPRM advance no spectrum grant",
   "intraday_news_finnhub_detail": {
     "status": "ok",
