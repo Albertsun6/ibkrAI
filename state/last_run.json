@@ -5,7 +5,8 @@
   "status": "ok_degraded",
   "missing": [
     "live_positions",
-    "watchlist_panel"
+    "watchlist_panel",
+    "finnhub_macbook_offline"
   ],
   "intraday_runs": 34,
   "intraday_expected": 7,
@@ -86,13 +87,12 @@
   ],
   "last_attempt_intraday_range": "2026-10-27T21:03:02.332Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-10-28T19:43:50.784Z",
+  "intraday_news": "2026-10-29T13:34:49Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-10-28T19:43:50.784Z",
+  "last_attempt_intraday_news": "2026-10-29T13:34:49Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
-    "Finnhub_company_news",
     "CNBC_RSS",
     "Fed_press_RSS(0)",
     "Fed_press_monetary(0)",
@@ -100,26 +100,26 @@
     "GoogleNews_RSS",
     "Yahoo_chart_quotes",
     "WebSearch",
-    "federalreserve.gov_FOMCpresconf20261028.pdf",
-    "CNBC_live_Warsh_PC",
     "Mac_mini_HMAC_8787",
-    "github_main_stock_picks",
-    "MacBook_finnhub_keychain"
+    "github_main_stock_picks_64"
   ],
   "intraday_news_failed": [
     "Gateway disconnected→snapshot",
+    "MacBook offline→Finnhub unavailable",
     "watchlist_panel_empty(follow=0; watch=NOK live; 关注列表暂不可用)",
     "positions_snapshot_2026-10-10(live empty)",
-    "Exa skipped"
+    "engine_stock_picks_main_table_truncated_35_vs_github_64(used 64; OBS for Eve)",
+    "Exa skipped",
+    "no_premarket_2026-10-29"
   ],
   "intraday_news_holdings_hit": [
-    "INTC(Classiq/Oracle 续; earn 10/29 AH; Yahoo ~$95.25 +1.6%; no new EDGAR; FH 0)",
-    "SPCX(Apollo/Fitch 续; soft CONT; Yahoo ~$145.72 −1.9%; no new EDGAR; FH 0)",
-    "NOK(ex-div 10/27 passed; LTTS/AI-RAN 续; Yahoo ~$9.22 +3.7%; no new 6-K; FH 0)",
-    "IBKR(quiet soft; Yahoo ~$83.54 +1.6%; no new EDGAR; FH 0)"
+    "INTC(Classiq/Oracle 续; earn 10/29 AH tonight; Yahoo ~$92.25 −3.4%; no new EDGAR; FH n/a)",
+    "SPCX(Apollo/Fitch 续; NVDA 13F Aug soft-reprint; Yahoo ~$141.65 −2.5%; no new EDGAR)",
+    "NOK(ex-div 10/27 passed; LTTS 续; MSFT Fabric flash=2026-09-17旧; Yahoo ~$9.11 −1.4%; no new 6-K)",
+    "IBKR(Autonomous Trading 10/21 续 soft; Yahoo ~$83.36 −0.2%; no new EDGAR)"
   ],
-  "intraday_news_macro_count": 6,
-  "intraday_news_company_count": 12,
+  "intraday_news_macro_count": 7,
+  "intraday_news_company_count": 14,
   "intraday_range_universe": "holdings+picks+watchlist",
   "intraday_range_counts": {
     "holdings": 4,
@@ -141,7 +141,7 @@
     "Fed_press_RSS(0)",
     "WebSearch"
   ],
-  "intraday_news_finnhub": "ok",
+  "intraday_news_finnhub": "unavailable",
   "intraday_news_holdings_universe": [
     "IBKR",
     "INTC",
@@ -193,17 +193,41 @@
   "intraday_news_edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "hits": 9,
+    "hits": 62,
     "breakdown": {
-      "JPM_424B2": 9
+      "JPM_424B2": 24,
+      "JPM_424B3": 12,
+      "JPM_FWP": 4,
+      "KGC_6-K": 3,
+      "META_4": 2,
+      "META_424B5": 2,
+      "MSFT_8-K": 2,
+      "GOOGL_8-K": 1,
+      "GOOGL_10-Q": 1,
+      "MSFT_10-Q": 1,
+      "MSFT_PX14A6G": 1,
+      "MSFT_424B2": 1,
+      "CAT_8-K": 1,
+      "LLY_8-K": 1,
+      "MRK_8-K": 1,
+      "XEL_8-K": 1,
+      "AES_8-K": 1,
+      "AEM_6-K": 1,
+      "NBIS_4": 1,
+      "NEM_4": 1
     },
-    "non_routine_8k_6k_10q": 0,
-    "non_routine_other": [],
+    "non_routine_8k_6k_10q": 15,
+    "non_routine_other": [
+      "GOOGL 8-K/10-Q",
+      "MSFT 8-K/10-Q/PX14A6G",
+      "CAT/LLY/MRK/XEL/AES 8-K",
+      "KGC/AEM 6-K"
+    ],
     "holdings_filings": [],
     "time_source": "EDGAR submissions acceptanceDateTime→ET (−4h EDT)",
-    "window_et": "2026-10-28T14:36/2026-10-28T15:43",
+    "window_et": "2026-10-28T15:43/2026-10-29T09:40",
     "reads": "67/67",
-    "note": "routine JPM 424B2×9; holdings 0"
+    "note": "overnight+open; holdings 0; JPM routine heavy; mega-cap earnings 8-K/10-Q"
   },
   "intraday_range_last_report": "reports/2026-10-28/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -231,7 +255,7 @@
     "NOK(ex-div 10/27 already passed; LTTS/AI-RAN 续; Yahoo ~$9.03 +1.5%; no new 6-K)",
     "IBKR(quiet; no new EDGAR; Yahoo ~$82.61 +0.4%)"
   ],
-  "intraday_news_path": "reports/2026-10-28/intraday-news.md",
+  "intraday_news_path": "reports/2026-10-29/intraday-news.md",
   "intraday_range_total_risk_usd": 7863.12,
   "premarket_news_note": "degraded: Gateway down→snapshot+no Finnhub; Classiq/Apollo/LTTS/除息 续; V/AEP/GEV 选股财报 8-K; FOMC day1 声明未出; open flat oil up; SILENT",
   "intraday_news_holdings": {
@@ -242,7 +266,7 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "intraday_news_pushed": "PUSH(sixth slot 10/28 Warsh PC meeting-calendar reform)",
+  "intraday_news_pushed": "PUSH(first slot 10/29 GDP 3.4% + Sept inflation accelerate)",
   "premarket_news_edgar": {
     "ok": 67,
     "errors": 0,
@@ -307,7 +331,7 @@
     "positions_snapshot_2026-10-10(live empty)",
     "Exa skipped"
   ],
-  "intraday_news_note": "degraded sixth Wed last; Finnhub OK MacBook window_hits=1 hold=0; Gateway down→snapshot; INTC Classiq/Oracle CONT; SPCX Apollo CONT; NOK ex-div CONT; IBKR quiet; Yahoo Dow~+0.22% S&P~+0.22% Nasdaq~+0.12%; oil WTI~+3.0% Brent~+2.1%; Warsh PC meeting calendar reform OUT; EDGAR JPM424B2×9 holdings0; PUSH major_macro; OBS-036 ~9min late vs 03:34",
+  "intraday_news_note": "degraded first Thu 10/29; MacBook offline→no Finnhub; Gateway down→snapshot; GDP+3.4%+inflation accel major_macro; Alphabet −13.6% open driver; INTC Classiq/Oracle CONT AH tonight; SPCX Apollo CONT; NOK MSFT flash=旧; IBKR AT CONT; EDGAR 62 hits holdings0; picks64 (engine live table 35 OBS); PUSH macro",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -315,9 +339,9 @@
     "SPCX": 1.0
   },
   "intraday_news_window_et": {
-    "since": "2026-10-28T14:36",
-    "until": "2026-10-28T15:43",
-    "note": "接第五档终点≈14:36 ET; 今日第六/末档盘中; 置顶追加; OBS-038 同周期六次跑旗标; 覆盖 Warsh 记者会日程改革"
+    "since": "2026-10-28T15:43",
+    "until": "2026-10-29T09:40",
+    "note": "接昨日第六/末档终点≈15:43 ET; 今日无盘前→第一档含隔夜+开盘; 新建 reports/2026-10-29/intraday-news.md"
   },
   "intraday_range_note": "degraded: MacBook offline + Gateway disconnected; snapshot positions; Yahoo ATR 67/67 (all last bar 2026-10-27); INTC Classiq CONT (was material 10/27 range; RTH +3.61% to 93.74); NOK ex-div day CONT (+2.89% to 8.89); SPCX Apollo/Anthropic CONT (+1.14% to 148.58); IBKR quiet +2.06% to 82.25; total_risk $7,863.12; FOMC 10/28 day1 not yet; INTC ER 10/29; SILENT",
   "premarket_news_macro_count": 6,
@@ -332,15 +356,15 @@
   },
   "premarket_news_window_et": "2026-10-27T15:40/2026-10-28T09:38",
   "premarket_news_pushed": false,
-  "intraday_news_report": "reports/2026-10-28/intraday-news.md",
+  "intraday_news_report": "reports/2026-10-29/intraday-news.md",
   "intraday_news_run": {
-    "slot": "sixth",
-    "trigger": "2026-10-28T19:43:50.784Z",
-    "run_hkt": "2026-10-29T03:50:00+08:00",
-    "window_et": "2026-10-28T14:36/2026-10-28T15:43",
+    "slot": "first",
+    "trigger": "2026-10-29T13:34:49Z",
+    "run_hkt": "2026-10-29T21:45:01+08:00",
+    "window_et": "2026-10-28T15:43/2026-10-29T09:40",
     "status": "ok_degraded"
   },
-  "intraday_news_trigger": "2026-10-28T18:36:40.132Z",
+  "intraday_news_trigger": "2026-10-29T13:34:49Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini engine ok but Gateway disconnected",
   "intraday_range_yahoo_close_date": "2026-10-27",
@@ -368,13 +392,13 @@
   ],
   "intraday_range_run_hkt": "2026-10-28 05:06 HKT",
   "intraday_range_trigger": "2026-10-27T21:03:02.332Z",
-  "intraday_news_report_commit": "1ca90dee81bded7f5e3fc24faacb5c89fffa2873",
+  "intraday_news_report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": true,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-28/premarket-news.md",
   "premarket_news_report_commit": "44fcc15e5c75b72fa795119f60719cfd23392789",
   "intraday_range_report_commit": "f7842970647f57bc4a8b652a5307e200125c09c3",
-  "intraday_news_slot": "fifth",
+  "intraday_news_slot": "first",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "holdings": 4,
@@ -791,16 +815,31 @@
       "run_hkt": "2026-10-29T03:50:00+08:00",
       "report_commit": "1ca90de",
       "state_commit": "8a41a31"
+    },
+    {
+      "trigger": "2026-10-29T13:34:49Z",
+      "window_et": "2026-10-28T15:43/2026-10-29T09:40",
+      "slot": "first ~09:40 ET / 21:40 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": true,
+      "should_push": true,
+      "finnhub_calls": 0,
+      "finnhub_window_hits": 0,
+      "edgar_hits": 62,
+      "note": "PUSH first Thu; GDP 3.4%+inflation accel; Alphabet open −13.6%; holdings CONT; MacBook offline no FH; Gateway snapshot",
+      "run_hkt": "2026-10-29T21:45:01+08:00",
+      "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053"
     }
   ],
   "premarket_news_run": "2026-10-28T21:42+08:00",
   "mode": "intraday_news",
-  "slot": "sixth",
-  "slot_label": "sixth ~15:43 ET / 03:43 HKT 10/29",
+  "slot": "first",
+  "slot_label": "first ~09:40 ET / 21:40 HKT",
   "triggered_at": "2026-10-28T19:43:50.784Z",
-  "window_et_start": "2026-10-28T14:36",
-  "window_et_end": "2026-10-28T15:43",
-  "window": "2026-10-28T14:36/2026-10-28T15:43",
+  "window_et_start": "2026-10-28T15:43",
+  "window_et_end": "2026-10-29T09:40",
+  "window": "2026-10-28T15:43/2026-10-29T09:40",
   "report_path": "reports/2026-10-28/intraday-news.md",
   "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-28/intraday-news.md",
   "degraded": true,
@@ -848,95 +887,91 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": true,
-  "intraday_news_state_commit": "8a41a311be2840948ea304ac2b66bbcbe61a48a1",
+  "intraday_news_state_commit": null,
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
-    "slot": "fifth",
-    "commit": "4c8d2a0",
-    "state": "933fa4b",
-    "amend": "76cffca",
-    "window_et": "2026-10-28T13:38/2026-10-28T14:36"
+    "slot": "sixth",
+    "commit": "1ca90de",
+    "state": "8a41a31",
+    "window_et": "2026-10-28T14:36/2026-10-28T15:43",
+    "date": "2026-10-28"
   },
-  "intraday_news_push_reason": "PUSH: Warsh press conference ~14:30–15:xx ET — NEW FOMC meeting calendar (2027: 1 strategy/no-vote; 2028: 2 strategy/6 policy) + hawkish lean/no forward guidance; rate hold itself CONT from fifth; material_new_holding=false",
-  "intraday_news_report_path": "reports/2026-10-28/intraday-news.md",
-  "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-28/intraday-news.md",
+  "intraday_news_push_reason": "PUSH: BEA/CNBC Q3 GDP +3.4% better-than-expected + September inflation accelerates ~09:08 ET (first hard data after 10/28 FOMC hold); FOMC/Warsh CONT; Alphabet open crash = market driver not second major_macro lift; holdings all CONT",
+  "intraday_news_report_path": "reports/2026-10-29/intraday-news.md",
+  "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-29/intraday-news.md",
   "intraday_news_degraded": true,
   "intraday_news_quotes_sample": {
     "IBKR": {
-      "price": 83.54,
-      "chg_pct": 1.57
+      "price": 83.36,
+      "chg_pct": -0.22
     },
     "INTC": {
-      "price": 95.245,
-      "chg_pct": 1.61
+      "price": 92.245,
+      "chg_pct": -3.44
     },
     "NOK": {
-      "price": 9.22,
-      "chg_pct": 3.71
+      "price": 9.105,
+      "chg_pct": -1.41
     },
     "SPCX": {
-      "price": 145.722,
-      "chg_pct": -1.92
+      "price": 141.646,
+      "chg_pct": -2.47
     },
     "^DJI": {
-      "price": 52494.15,
-      "chg_pct": 0.22
+      "price": 52247.12,
+      "chg_pct": -0.43
     },
     "^GSPC": {
-      "price": 7739.27,
-      "chg_pct": 0.22
+      "price": 7698.67,
+      "chg_pct": -0.59
     },
     "^IXIC": {
-      "price": 26509.213,
-      "chg_pct": 0.12
+      "price": 26072.363,
+      "chg_pct": -1.8
     },
     "CL=F": {
-      "price": 102.85,
-      "chg_pct": 2.95
+      "price": 100.48,
+      "chg_pct": -2.24
     },
     "BZ=F": {
-      "price": 111.68,
-      "chg_pct": 2.07
+      "price": 109.59,
+      "chg_pct": -1.84
     },
     "^TNX": {
-      "price": 5.045,
-      "chg_pct": 1.04
+      "price": 4.991,
+      "chg_pct": -1.07
     },
     "^VIX": {
-      "price": 17.08,
-      "chg_pct": -2.51
+      "price": 16.95,
+      "chg_pct": 0.24
     },
-    "MU": {
-      "price": 984.485,
-      "chg_pct": 6.0
+    "GOOGL": {
+      "price": 280.859,
+      "chg_pct": -13.55
     },
-    "AMAT": {
-      "price": 416.26,
-      "chg_pct": 5.13
+    "MSFT": {
+      "price": 530.315,
+      "chg_pct": -0.13
     },
-    "AMD": {
-      "price": 576.46,
-      "chg_pct": 2.89
+    "AMZN": {
+      "price": 241.428,
+      "chg_pct": -5.17
     },
     "NVDA": {
-      "price": 214.745,
-      "chg_pct": -1.47
+      "price": 212.995,
+      "chg_pct": -1.11
     },
-    "SNDK": {
-      "price": 1398.2,
-      "chg_pct": 7.15
+    "AMD": {
+      "price": 568.13,
+      "chg_pct": -1.78
     },
-    "CRWV": {
-      "price": 63.67,
-      "chg_pct": 6.88
-    },
-    "NBIS": {
-      "price": 181.415,
-      "chg_pct": 6.42
+    "MU": {
+      "price": 952.45,
+      "chg_pct": -3.13
     }
   },
-  "intraday_news_run_hkt": "2026-10-29T03:50:00+08:00",
-  "intraday_news_obs038": "flagged sixth/last Wed intraday after first+second+third+fourth+fifth; did not reuse prior-slot bodies as new discoveries; Warsh PC calendar reform verified live (fifth only had statement)",
+  "intraday_news_run_hkt": "2026-10-29T21:45:01+08:00",
+  "intraday_news_obs038": "first slot of new day 2026-10-29; no same-day prior intraday; OBS-038 N/A",
   "should_push_user": true,
   "intraday_news_state_commits": [
     "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
@@ -952,20 +987,20 @@
   "premarket_report": "reports/2026-10-28/premarket-news.md",
   "premarket_window_et": "2026-10-27T15:40/2026-10-28T09:38",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
-  "report_commit": "1ca90dee81bded7f5e3fc24faacb5c89fffa2873",
-  "state_commit": "8a41a311be2840948ea304ac2b66bbcbe61a48a1",
+  "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053",
+  "state_commit": null,
   "push_reason": "PUSH: Warsh press conference ~14:30–15:xx ET — NEW FOMC meeting calendar (2027: 1 strategy/no-vote; 2028: 2 strategy/6 policy) + hawkish lean/no forward guidance; rate hold itself CONT from fifth; material_new_holding=false",
   "intraday_news_finnhub_detail": {
-    "status": "ok",
-    "calls": 44,
-    "http_200": 44,
+    "status": "unavailable",
+    "calls": 0,
+    "http_200": 0,
     "http_429": 0,
     "errors": 0,
     "syms_with_hits": 0,
-    "window_hits": 1,
+    "window_hits": 0,
     "holdings_hits": {},
-    "general_window": 1,
-    "reason": "MacBook keychain OK; company-news 43 + general 1; window 14:36–15:43 ET hits=1 (general Gundlach/Warsh meetings; holdings 0)"
+    "general_window": 0,
+    "reason": "MacBook offline (ListMachines connected=false); Finnhub keychain only on MacBook; skipped"
   },
   "intraday_news_runs": [
     {
@@ -983,6 +1018,21 @@
       "run_hkt": "2026-10-29T03:50:00+08:00",
       "report_commit": "1ca90de",
       "state_commit": "8a41a31"
+    },
+    {
+      "trigger": "2026-10-29T13:34:49Z",
+      "window_et": "2026-10-28T15:43/2026-10-29T09:40",
+      "slot": "first ~09:40 ET / 21:40 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": true,
+      "should_push": true,
+      "finnhub_calls": 0,
+      "finnhub_window_hits": 0,
+      "edgar_hits": 62,
+      "note": "PUSH first; GDP+inflation; FH 0 MacBook offline",
+      "run_hkt": "2026-10-29T21:45:01+08:00",
+      "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053"
     }
   ]
 }
