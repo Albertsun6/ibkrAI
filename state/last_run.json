@@ -951,7 +951,7 @@
       "major_macro": false,
       "pushed": false,
       "report_commit": "5292e7ee0a1eba82fad1ae3111656a14ffabbaf1",
-      "state_commit": "PENDING",
+      "state_commit": "c9828577e594bf8493d2940f8ef66e7d7406fa0a",
       "note": "ok_degraded third; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 35=JPM×31+D10Q+DUK144+SMR13G+XOM13G; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; NOK Q3/FCF续"
     }
   ],
@@ -1005,7 +1005,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "c9828577e594bf8493d2940f8ef66e7d7406fa0a",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "second",
@@ -1113,6 +1113,12 @@
       "slot": "second",
       "state_commit": "ed48667e2f301ca8c0064230627343799301912a",
       "report_commit": "505815031fd17413cf4f8d6903dd249a548725fd"
+    },
+    {
+      "trigger": "2026-10-30T16:43:15.548Z",
+      "slot": "third",
+      "state_commit": "c9828577e594bf8493d2940f8ef66e7d7406fa0a",
+      "report_commit": "5292e7ee0a1eba82fad1ae3111656a14ffabbaf1"
     }
   ],
   "premarket_status": "ok_degraded",
