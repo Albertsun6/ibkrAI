@@ -925,7 +925,7 @@
       "major_macro": false,
       "pushed": false,
       "report_commit": "5e0e293df4e0545c1c63207de78e58a84aa667af",
-      "state_commit": null,
+      "state_commit": "4edec58877a3bfe45549abbd57b814c8a47ff6c7",
       "note": "ok_degraded first; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 38=JPM×36+FWP+WMT144; holdings filings=[]; INTC AH/RTH+PT cuts续; Nasdaq AI-spend续"
     }
   ],
@@ -979,7 +979,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "099efa356a792e60d5e1a68b2a35b5326c6336a5",
+  "intraday_news_state_commit": "4edec58877a3bfe45549abbd57b814c8a47ff6c7",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "seventh",
@@ -1078,7 +1078,13 @@
     "0e9fb13050a10e4934e143aed3a88128f57f4ad4",
     "f11c0207b323dcb1cd3e2d7b0ad7d3ce9c017825",
     "7f969e6a25addc5657fda7de1a188bcc40b7d51f",
-    "099efa356a792e60d5e1a68b2a35b5326c6336a5"
+    "099efa356a792e60d5e1a68b2a35b5326c6336a5",
+    {
+      "trigger": "2026-10-30T14:38:53Z",
+      "slot": "first",
+      "state_commit": "4edec58877a3bfe45549abbd57b814c8a47ff6c7",
+      "report_commit": "5e0e293df4e0545c1c63207de78e58a84aa667af"
+    }
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-30/premarket-news.md",
