@@ -1,6 +1,76 @@
 # 盘中新闻 · 2026-10-30（#134 · 模式：盘中定时 · 部分降级）
 
-接今日盘前：`premarket_news` window ≈ 2026-10-29 15:41 – 约 2026-10-30 **09:31 ET**；报告 `reports/2026-10-30/premarket-news.md`（commit `5728211`；state `1e3141a`；**SILENT**）。接今日第一档：`intraday_news` first ≈ 2026-10-30 09:31 – 约 **10:38 ET**（commit `5e0e293`；state `b5ea64b`；**SILENT**）。接今日第二档：`intraday_news` second ≈ 2026-10-30 10:38 – 约 **11:36 ET**（commit `5058150`；state `958961f` / body `ed48667`；**SILENT**）。本档为今日**盘中第三档**（slot=`third`；置顶追加）。
+接今日盘前：`premarket_news` window ≈ 2026-10-29 15:41 – 约 2026-10-30 **09:31 ET**；报告 `reports/2026-10-30/premarket-news.md`（commit `5728211`；state `1e3141a`；**SILENT**）。接今日第一档：`intraday_news` first ≈ 2026-10-30 09:31 – 约 **10:38 ET**（commit `5e0e293`；state `b5ea64b`；**SILENT**）。接今日第二档：`intraday_news` second ≈ 2026-10-30 10:38 – 约 **11:36 ET**（commit `5058150`；state `958961f` / body `ed48667`；**SILENT**）。接今日第三档：`intraday_news` third ≈ 2026-10-30 11:36 – 约 **12:44 ET**（commit `5292e7e`；state `fc3f3dc` / body `c982857`；**SILENT**）。本档为今日**盘中第四档**（slot=`fourth`；置顶追加）。
+
+## 盘中 · 2026-10-30 约 13:40 ET（01:40 HKT Sat Oct 31）· 定时 · 盘中新闻 · 第四档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第四档**盘中；slot=`fourth ~13:40 ET / 01:40 HKT`；触发 UTC `2026-10-30T17:40:22.591Z`；接第三档终点 ≈ **12:44 ET**；OBS-038：本档为同日**下一档**非同槽二次跑，**旗标不适用**；OBS-036：相对 :34 档约晚 **6 分**，只记勿改 cron；**不把第一/二/三档或盘前正文当本窗新发现**，本窗条目均重新拉源判定）
+时间窗（美东）：**2026-10-30 12:44 – 约 2026-10-30 13:40 ET**（港时约 00:44 – 01:40 Sat HKT）
+行情状态：指数/油价/持仓以 Yahoo Finance chart 为准（取样约 **01:43 HKT / ~13:43 ET**）；前档已报 INTC RTH / 纳指 AI 卖压 / 油价能源新高 / GDP·通胀 / Musalem / Binance 只写「续」。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）→ Finnhub 钥匙串不可达；本轮 **跳过** company-news（calls=0）
+- ✅ **Mac mini 在线**（`072d4fa3-…`）· asst_get HMAC **可用**：`GET /assistant/v1/positions` → **[]** → Gateway 未连；持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交股数可能不准）；watchlist follow=0 / watch=NOK
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**（与引擎同源口径）；universe unique **67**
+- Finnhub ❌（MacBook 离线；calls=0）
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **12:44–约 13:50**，**67/67 读取成功**，本窗命中 **8**（JPM 例行 **424B2×7** + **AEP SCHEDULE 13G×1**）；**持仓四标的 0**
+- 公开 RSS ✅：CNBC Top **11** / Economy **0** / Markets **1** / Tech **1**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch（纳指/Intel/Amazon 卖压续、Musalem/Logan 官员表态、SPCX×Anthropic 集中度软稿）
+- 关注：watchlist_panel follow=0 → **关注列表暂不可用**（引擎峰哥关注 watch=NOK live 可读）
+- 失败 / 降级：Gateway 断 → positions 空；持仓快照；Finnhub 不可用；关注面板空
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **科技卖压加深（续；盘前/第一/二/三档已记，不抬 major_macro）**：CNBC Top 约 **13:35 ET**「Nasdaq plunges 3%, heads for worst day since June…」；AP/Reuters/CNBC/Barron's WebSearch：纳指约 −2.5%–3.1%、AI capex / Intel·Amazon 财报叙事属同题复述。Yahoo chart 约 ~13:43 ET：道指约 **51,840（-0.96%）**、标普约 **7,575（-1.88%）**、纳指约 **25,368（-3.12%）**（相对第三档取样纳指约 −2.67%：**跌幅略加深仍同题**）。**重大宏观旗标不以开盘后同题价量/复述再抬。**
+2. **AI 开支 / 回报时点担忧（续）**：Amazon Capex / 负 FCF、Alphabet 周四大跌叙事仍在；盘前/第一/二/三档已覆盖 → **续**。
+3. **油价偏强 + 能源股新高（续；非政策硬冲击）**：Yahoo futures 约 WTI **$104.91（+2.85%）**、Brent **$114.10（+2.98%）**；CNBC Top 约 **12:44**「Chevron and Exxon hit all-time highs…」接第三档边界 + **13:21** Hormuz/伊朗油轮续 → **非突发政策硬冲击，不抬**。
+4. **利率 / 波动 + Fed 官员表态（不抬）**：Yahoo ^TNX 约 **4.937（-1.04%）**；VIX 约 **21.01（+22.15%）**（**alone 不够抬 major_macro**）。CNBC Top 约 **13:40 ET**「Fed officials are already saying they'll need to get back to hiking rates」（Musalem「soon」+ Logan「至少再加息两次」等）→ **官员个人表态，非 FOMC 决议/政策硬冲击**；第三档已记 Musalem → **续，不抬**。Fed Monetary / press_all 本窗 **0**。CNBC Top 约 **13:15** Series I bond **5.51%** 例行公布 → **不抬**。
+5. **GDP / 通胀（续）**：10/29 第一档已短推 → **续，不抬**。
+6. **加密 Binance 遭窃后续（续；偏加密）**：CNBC Top 约 **13:12** CZ↔Musk 互怼 → **不按股票系统性硬冲击抬 major_macro**（前档已记）。
+7. **日历**：周五盘中第四档；FOMC 本周已结束。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：Q3 AH 财报后 RTH 深跌 + 媒体/分析师复述**（区间档已 **material_new 并短推**；盘前/第一/二/三档已记）。
+   - **价量**：Yahoo 约 **$64.19（-30.29%）** vs 周四收 $92.07（相对第三档约 −29.6%：**深负略加深**）。
+   - **媒体**：CNBC Tech 约 **12:54**「worst day… >50 years / gov stake −$12B」；Yahoo/GNews「Why Intel Is Down / PC slump / Dell·HP 外溢 / narrative vs execution」→ **均为 AH 指引后的复述/评级/外溢口径，非新公司硬申报**。
+   - **EDGAR**：本窗持仓 **0**；无新 8-K/10-Q。Classiq / Intel×Oracle **无新硬进展** → **续**。价量 alone + 分析师/媒体稿 **不够再抬 material_new**。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续：科技风险偏好拖累 + Anthropic 集中度/无线软稿**。
+   - Yahoo 约 **$137.00（-4.79%）**；Yahoo/GNews：Anthropic 为最大客户 / 收入集中度（Bloomberg 等，多见于 10/29 晚–10/30 早，本窗复述）、T-Mobile 无线定价、TradingKey 开盘跌幅复盘 → **价格/叙事软稿；频谱/解禁/Apollo 无新条款硬变更**；本窗 **无新 EDGAR** → **续**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **续：LTTS / 除息已过；Q3/现金流展望属媒体复述**。
+   - Yahoo 约 **$8.525（-8.43%）**；GNews 约 **12:47**「NOK Stock Slides As Selling Pressure Builds After Q3」→ **价量/Q3 后卖压软稿；本窗无新 6-K/硬申报** → **续，不抬 material_new**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 约 **$76.08（-6.96%）**；Yahoo/GNews 约 **13:13**「24/7 Trading」软稿；本窗 **无新 EDGAR** → **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】AMZN** · 卖压续：Yahoo 约 **$239.58（-1.73%）**；AH 财报/Capex 叙事盘前已记 → **续**。
+6. **【选股】NVDA / AMD / MU / AMAT / SNDK / CRWV / NBIS / DELL / LITE** · 芯片/服务器/光模块外溢：Yahoo 约 NVDA **-4.92%**、AMD **-11.72%**、MU **-6.53%**、AMAT **-8.08%**、SNDK **-13.99%**、CRWV **-11.60%**、NBIS **-11.96%**；Dell/HP/光模块（LITE 等）受 Intel PC/内存叙事外溢。
+7. **【选股】GOOGL / MSFT / META** · Alphabet 约 **-1.70%**；MSFT 约 **-1.78%**；META 约 **-0.96%**。
+8. **【选股】XOM / CVX** · 油价偏强下相对抗跌：Yahoo 约 XOM **+1.90%**、CVX **+1.72%**。
+9. **【选股】LLY** · Yahoo 约 **+3.68%**（非持仓硬事件）。
+10. **【选股】JPM** · 本窗例行 **424B2×7**（过滤）。
+11. **【选股】AEP** · 本窗 **SCHEDULE 13G** · 10/30 **13:36 ET** · AccNo `0002100121-26-001031`（例行被动披露）。
+12. **【关注】NOK** · 见持仓条。
+
+### SEC EDGAR（10/30 12:44 ET – 约 13:50 ET）
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**8**（JPM **424B2×7**；AEP **SCHEDULE 13G×1**）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B2 / 13G **不够抬** material_new
+
+### 盘中突发提示
+- 无持仓新硬申报；无 FOMC 决议/突发政策硬冲击。
+- 纳指「worst day since June」与 Musalem/Logan 加息表态均为**同题加深/官员个人表态**，前档已覆盖主题 → **不另抬旗**。
+
+### 推送判定
+- `material_new_holding_event` = **false**（INTC AH 已短推；本窗仅价量加深+媒体复述；持仓 EDGAR 0；NOK/SPCX/IBKR 软稿）
+- `major_macro` = **false**（纳指/AI 卖压续；油价/能源续；Fed 官员非决议；GDP/通胀续；Binance 偏加密；VIX alone 不够）
+- `should_push_user` = **false** → **SILENT**（不短推峰哥）
+
+---
 
 ## 盘中 · 2026-10-30 约 12:44 ET（00:44 HKT Sat Oct 31）· 定时 · 盘中新闻 · 第三档
 
