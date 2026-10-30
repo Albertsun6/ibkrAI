@@ -323,7 +323,7 @@
  "intraday_news_major_macro": false,
  "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-30/premarket-news.md",
  "premarket_news_report_commit": "57282115413d67775ad6760c944493c26ecfd0ec",
- "intraday_range_report_commit": "62cf61724a0935639c61a5a199773c229ec3ddf5",
+ "intraday_range_report_commit": "a8902f8d845baa8b335850d4f4a15eb15bec1b1f",
  "intraday_news_slot": "sixth",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
@@ -1059,7 +1059,7 @@
  "premarket_report": "reports/2026-10-30/premarket-news.md",
  "premarket_window_et": "2026-10-29T15:41/2026-10-30T09:31",
  "premarket_news_state_commit": "b8547151928cbc1f87095ae0efaeb475f05bcab0",
- "report_commit": "986d73d9794273e5e445020688320cf395ff82fb",
+ "report_commit": "a8902f8d845baa8b335850d4f4a15eb15bec1b1f",
  "state_commit": "44af3e2a32df9ac3fbea51ed09090aa826a0ad3b",
  "push_reason": "SILENT: no new holding hard event (INTC AH already pushed; RTH/media CONT; NOK Q3/FCF CONT); major_macro false (AI-spend/Nasdaq CONT; Musalem speaker not hard shock)",
  "intraday_news_finnhub_detail": {
@@ -1285,5 +1285,6 @@
   "SPCX": 7.51
  },
  "intraday_range_material_new": false,
- "intraday_range_should_push": false
+ "intraday_range_should_push": false,
+ "state_commit_body": "11345071d721a996e98439d910d83cd868b1924a"
 }
