@@ -1,16 +1,17 @@
 {
-  "premarket": "2026-10-28T13:38:13.136Z",
+  "premarket": "2026-10-30T13:31:25.684Z",
   "intraday": "2026-09-15T20:16:00Z",
   "close": "2026-09-14T20:32:38Z",
   "status": "ok_degraded",
   "missing": [
     "live_positions",
     "watchlist_panel",
-    "gateway_disconnected_positions_empty"
+    "gateway_disconnected_positions_empty",
+    "finnhub_macbook_offline"
   ],
   "intraday_runs": 34,
   "intraday_expected": 7,
-  "last_attempt_premarket": "2026-10-28T13:38:13.136Z",
+  "last_attempt_premarket": "2026-10-30T13:31:25.684Z",
   "last_attempt_premarket_status": "ok_degraded",
   "last_attempt_close": "2026-09-15T20:36:24Z",
   "last_attempt_close_status": "failed",
@@ -149,15 +150,13 @@
     "NOK",
     "SPCX"
   ],
-  "premarket_news": "2026-10-28T13:38:13.136Z",
+  "premarket_news": "2026-10-30T13:31:25.684Z",
   "premarket_news_status": "ok_degraded",
-  "last_attempt_premarket_news": "2026-10-28T13:38:13.136Z",
+  "last_attempt_premarket_news": "2026-10-30T13:31:25.684Z",
   "premarket_news_failed": [
+    "MacBook_offline_Finnhub_skipped",
     "Gateway_disconnected_on_Mac_mini(8787 HMAC OK positions=[])",
-    "Finnhub_unavailable(no keychain on MacBook; MacBook online but key missing)",
-    "watchlist_panel_empty(follow=0; watch=NOK live; 关注列表暂不可用)",
-    "positions_snapshot_2026-10-10(live empty)",
-    "Exa_skipped"
+    "watchlist_panel_empty(follow=0; watch=NOK)"
   ],
   "premarket_news_universe": {
     "holdings": [
@@ -175,7 +174,7 @@
     "opt_underlyings": [],
     "picks": 64,
     "watchlist_panel": [],
-    "watchlist_fg": [
+    "watchlist": [
       "NOK"
     ],
     "unique": 67
@@ -183,12 +182,7 @@
   "premarket_news_finnhub": {
     "status": "unavailable",
     "calls": 0,
-    "http_200": 0,
-    "http_429": 0,
-    "errors": 0,
-    "syms_with_hits": 0,
-    "window_hits": 0,
-    "reason": "MacBook online but Finnhub keychain not found; skipped"
+    "reason": "MacBook offline; Finnhub keychain unreachable; skipped"
   },
   "intraday_news_universe": "holdings+picks+watchlist",
   "intraday_news_edgar": {
@@ -206,33 +200,36 @@
   },
   "intraday_range_last_report": "reports/2026-10-30/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
-  "premarket_news_path": "reports/2026-10-28/premarket-news.md",
+  "premarket_news_path": "reports/2026-10-30/premarket-news.md",
   "premarket_news_sources": [
     "SEC_EDGAR",
     "CNBC_RSS",
-    "Fed_press_RSS(0)",
+    "Fed_press_RSS(1_non_monetary)",
+    "Fed_press_monetary(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
     "WebSearch",
     "Yahoo_chart_quotes",
     "Mac_mini_HMAC_8787",
-    "github_main_stock_picks_64"
+    "github_main_stock_picks_64",
+    "positions_snapshot_2026-10-10"
   ],
   "premarket_news_universe_counts": {
     "holdings": 4,
     "picks": 64,
     "watchlist": 1,
+    "watchlist_panel": 0,
     "unique": 67
   },
   "premarket_news_holdings_hit": [
-    "INTC(Classiq 续 — no new official price/regulatory hard fact; earn 10/29 AH; Yahoo ~$94.33 +0.6%; no new EDGAR)",
-    "SPCX(Apollo ~$40B lease 续; Fitch rating note soft; Yahoo ~$145.30 −2.2%; no new EDGAR)",
-    "NOK(ex-div 10/27 already passed; LTTS/AI-RAN 续; Yahoo ~$9.03 +1.5%; no new 6-K)",
-    "IBKR(quiet; no new EDGAR; Yahoo ~$82.61 +0.4%)"
+    "INTC(AH Q3 续 — range already pushed; open ~-29% Yahoo price alone; 8-K/10-Q/IRANNOTICE in window)",
+    "SPCX(Apollo/解禁/Starlink 续; Yahoo ~-4.3%; no new EDGAR)",
+    "NOK(LTTS/除息 续; Yahoo ~-7.6%; no new EDGAR)",
+    "IBKR(Form4 routine insider; Yahoo ~-5.6%; no company 8-K)"
   ],
   "intraday_news_path": "reports/2026-10-29/intraday-news.md",
   "intraday_range_total_risk_usd": 7499.82,
-  "premarket_news_note": "degraded: Gateway down→snapshot+no Finnhub; Classiq/Apollo/LTTS/除息 续; V/AEP/GEV 选股财报 8-K; FOMC day1 声明未出; open flat oil up; SILENT",
+  "premarket_news_note": "ok_degraded premarket OBS-036 delay~56m; Finnhub skip MacBook offline; Gateway disc→snapshot; INTC AH续 SILENT; open Nasdaq~-2.5% Yahoo",
   "intraday_news_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -244,38 +241,112 @@
   },
   "intraday_news_pushed": "SILENT(seventh/near-close; GDP/通胀续勿再抬; no new holding hard event; INTC AH not out; OBS-038 seventh)",
   "premarket_news_edgar": {
-    "ok": 67,
-    "errors": 0,
-    "miss": [],
-    "hits": 52,
-    "hits_raw": 52,
-    "non_routine_hits": 7,
-    "non_routine": [
-      "V 8-K 2.02 Q4 earnings",
-      "AEP 8-K 2.02 Q3 + capex",
-      "GEV 8-K+10-Q Q3",
-      "D/NEE 425",
-      "NEE 13D/A"
+    "ok": true,
+    "symbols_checked": 67,
+    "hits": 66,
+    "hits_raw": 68,
+    "breakdown": {
+      "424B2": 39,
+      "8-K": 8,
+      "FWP": 6,
+      "4": 4,
+      "10-Q": 2,
+      "144": 2,
+      "6-K": 1,
+      "IRANNOTICE": 1,
+      "CERT": 1,
+      "8-A12B": 1,
+      "DEFA14A": 1
+    },
+    "holdings_filings": [
+      {
+        "sym": "IBKR",
+        "form": "4",
+        "et": "10-29 16:01",
+        "acc": "0001381197-26-000156",
+        "items": ""
+      },
+      {
+        "sym": "INTC",
+        "form": "IRANNOTICE",
+        "et": "10-29 19:01",
+        "acc": "0000050863-26-000193",
+        "items": ""
+      },
+      {
+        "sym": "INTC",
+        "form": "10-Q",
+        "et": "10-29 18:50",
+        "acc": "0000050863-26-000191",
+        "items": ""
+      },
+      {
+        "sym": "INTC",
+        "form": "8-K",
+        "et": "10-29 16:08",
+        "acc": "0000050863-26-000188",
+        "items": "2.02,9.01"
+      }
     ],
-    "time_source": "EDGAR submissions acceptanceDateTime→ET (−4h EDT)",
-    "holdings_filings": [],
-    "since_et": "2026-10-27T15:40",
-    "until_et": "2026-10-28T09:38",
-    "reads": "67/67"
+    "window_et": "2026-10-29T15:41/2026-10-30T09:31",
+    "reads": "67/67",
+    "miss": [],
+    "err": []
   },
   "universe": "holdings+picks+watchlist",
-  "finnhub": "ok",
+  "finnhub": "unavailable",
   "edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "hits": 17,
+    "hits": 66,
+    "hits_raw": 68,
     "breakdown": {
-      "JPM_424B2": 16,
-      "JPM_424B3": 1
+      "424B2": 39,
+      "8-K": 8,
+      "FWP": 6,
+      "4": 4,
+      "10-Q": 2,
+      "144": 2,
+      "6-K": 1,
+      "IRANNOTICE": 1,
+      "CERT": 1,
+      "8-A12B": 1,
+      "DEFA14A": 1
     },
-    "holdings_filings": [],
-    "window_et": "2026-10-29T13:42/2026-10-29T14:55",
-    "reads": "67/67"
+    "holdings_filings": [
+      {
+        "sym": "IBKR",
+        "form": "4",
+        "et": "10-29 16:01",
+        "acc": "0001381197-26-000156",
+        "items": ""
+      },
+      {
+        "sym": "INTC",
+        "form": "IRANNOTICE",
+        "et": "10-29 19:01",
+        "acc": "0000050863-26-000193",
+        "items": ""
+      },
+      {
+        "sym": "INTC",
+        "form": "10-Q",
+        "et": "10-29 18:50",
+        "acc": "0000050863-26-000191",
+        "items": ""
+      },
+      {
+        "sym": "INTC",
+        "form": "8-K",
+        "et": "10-29 16:08",
+        "acc": "0000050863-26-000188",
+        "items": "2.02,9.01"
+      }
+    ],
+    "window_et": "2026-10-29T15:41/2026-10-30T09:31",
+    "reads": "67/67",
+    "miss": [],
+    "err": []
   },
   "holdings": {
     "IBKR": 3.5761,
@@ -288,19 +359,16 @@
   "hits": 1,
   "sources": [
     "SEC_EDGAR",
-    "Finnhub_company_news",
     "CNBC_RSS",
-    "Fed_press_RSS(0)",
+    "Fed_press_RSS(1_non_monetary)",
     "Fed_press_monetary(0)",
     "Yahoo_RSS",
     "GoogleNews_RSS",
-    "Yahoo_chart_quotes",
     "WebSearch",
-    "federalreserve.gov_FOMCpresconf20261028.pdf",
-    "CNBC_live_Warsh_PC",
+    "Yahoo_chart_quotes",
     "Mac_mini_HMAC_8787",
-    "github_main_stock_picks",
-    "MacBook_finnhub_keychain"
+    "github_main_stock_picks_64",
+    "positions_snapshot_2026-10-10"
   ],
   "failed": [
     "Gateway disconnected→snapshot",
@@ -321,8 +389,8 @@
     "note": "接第六档终点≈14:42 ET; 今日第七档/近收盘末档; OBS-038 同周期七次跑旗标; OBS-036 ~7min; 置顶追加 reports/2026-10-29/intraday-news.md; 第六档曾写末档但cron仍触发"
   },
   "intraday_range_note": "ok_degraded range 10/30 based on 10/29 close; Yahoo ATR 67/67 last=2026-10-29; INTC Q3 AH earnings NEW material (rev $16.5B / nGAAP EPS $0.52 beat; Q4 guide $15-16B / $0.25 miss; Israel fab; AH -16~-20%); GDP/通胀续勿抬 major; 10/29 range slot skipped; Gateway disconnect→snapshot; total_risk $7499.82",
-  "premarket_news_macro_count": 6,
-  "premarket_news_company_count": 14,
+  "premarket_news_macro_count": 7,
+  "premarket_news_company_count": 16,
   "premarket_news_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -331,7 +399,7 @@
     "source": "snapshot 2026-10-10T05:07+08:00",
     "live": false
   },
-  "premarket_news_window_et": "2026-10-27T15:40/2026-10-28T09:38",
+  "premarket_news_window_et": "2026-10-29T15:41/2026-10-30T09:31",
   "premarket_news_pushed": false,
   "intraday_news_report": "reports/2026-10-29/intraday-news.md",
   "intraday_news_run": {
@@ -371,8 +439,8 @@
   "intraday_news_report_commit": "538e6f1cc61080f5a4b0dbdb9364cb9eba77e0f9",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
-  "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-28/premarket-news.md",
-  "premarket_news_report_commit": "44fcc15e5c75b72fa795119f60719cfd23392789",
+  "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-30/premarket-news.md",
+  "premarket_news_report_commit": "57282115413d67775ad6760c944493c26ecfd0ec",
   "intraday_range_report_commit": "62cf61724a0935639c61a5a199773c229ec3ddf5",
   "intraday_news_slot": "seventh",
   "intraday_news_universe_count": 67,
@@ -853,8 +921,8 @@
       "note": "ok_degraded seventh/near-close final; SILENT; GDP/通胀续勿七次抬; Classiq/Apollo/LTTS/除息/FCC NPRM续; INTC AH tonight未出; EDGAR 7=JPM×4+OKLO144×2+XEL10Q; Finnhub 67/0; NV"
     }
   ],
-  "premarket_news_run": "2026-10-28T21:42+08:00",
-  "mode": "intraday_range",
+  "premarket_news_run": "2026-10-30T21:37+08:00",
+  "mode": "premarket_news",
   "slot": "fifth",
   "slot_label": "fifth ~13:42 ET / 01:42 HKT 10/30",
   "triggered_at": "2026-10-29T17:42:04.428Z",
@@ -865,12 +933,11 @@
   "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-29/intraday-news.md",
   "degraded": true,
   "degraded_reasons": [
-    "Gateway disconnected→snapshot",
+    "Gateway disconnected→snapshot 2026-10-10",
+    "MacBook offline→Finnhub skipped",
     "watchlist_panel_empty(follow=0; watch=NOK; 关注列表暂不可用)",
-    "positions_snapshot_2026-10-10(live empty)",
-    "no_premarket_2026-10-29",
-    "OBS-038 sixth-slot same-cycle flag",
-    "OBS-036 ~7-8min queue delay (no cron change)"
+    "OBS-036 queue delay ~56m past 08:35 ET (classified premarket NOT first intraday; do not change cron)",
+    "no_premarket_2026-10-29 (prior day miss; today premarket ran delayed)"
   ],
   "holdings_live": false,
   "holdings_source": "snapshot 2026-10-10 05:07 HKT",
@@ -882,15 +949,16 @@
     "CNBC Tech": 0,
     "Fed": 0
   },
-  "material_new_holding_event": true,
-  "material_new_holding_event_note": "Classiq/Apollo/LTTS/除息/Intel×Oracle/IBKR AT/FCC NPRM 续/价量 alone/AH 前瞻未出均不够",
+  "material_new_holding_event": false,
+  "material_new_holding_event_note": "INTC AH already pushed in 10/30 range; Classiq/Apollo/LTTS/除息/Intel×Oracle 续; IBKR Form4 routine; open price alone not material",
   "major_macro": false,
-  "major_macro_note": "GDP/通胀第一档已短推→同题续勿五次抬; Alphabet/纳指延续弱势价量 alone 不够; Warsh 分析续; Europe 42M bbl 释储为 OilPrice 复述(窗外Bloomberg更早; G7/IEA既有)不抬; CAT/LLY/NOW 非持仓系统性冲击",
+  "major_macro_note": "GDP/通胀已短推→续; AMZN/Nasdaq AI-spend reaction not new hard systemic shock; Binance hack crypto-scoped; oil up not policy shock",
   "prev_premarket": {
-    "report": "reports/2026-10-27/premarket-news.md",
-    "commit": "747356c10e665bb1940b1bde3cfdffe21f9c6a1d",
-    "window_et": "2026-10-26T15:40/2026-10-27T09:40",
-    "trigger": "2026-10-27T13:40:27.516Z"
+    "report": "reports/2026-10-28/premarket-news.md",
+    "commit": "44fcc15e5c75b72fa795119f60719cfd23392789",
+    "window_et": "2026-10-27T15:40/2026-10-28T09:38",
+    "trigger": "2026-10-28T13:38:13.136Z",
+    "note": "prior successful premarket was 2026-10-28; 2026-10-29 premarket missed"
   },
   "machines": {
     "MacBook": "online; Finnhub OK",
@@ -898,7 +966,7 @@
   },
   "run_id": "r134-20261028-intraday-sixth",
   "updated_at": "2026-10-29T17:42:04.428Z",
-  "last_premarket_report": "reports/2026-10-27/premarket-news.md",
+  "last_premarket_report": "reports/2026-10-30/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
@@ -970,7 +1038,7 @@
   },
   "intraday_news_run_hkt": "2026-10-30T03:42:00+08:00",
   "intraday_news_obs038": "same-cycle seventh-slot flag 2026-10-29; prior sixth SILENT 35d8860/5ec1409",
-  "should_push_user": true,
+  "should_push_user": false,
   "intraday_news_state_commits": [
     "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
     "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781",
@@ -993,8 +1061,8 @@
     "099efa356a792e60d5e1a68b2a35b5326c6336a5"
   ],
   "premarket_status": "ok_degraded",
-  "premarket_report": "reports/2026-10-28/premarket-news.md",
-  "premarket_window_et": "2026-10-27T15:40/2026-10-28T09:38",
+  "premarket_report": "reports/2026-10-30/premarket-news.md",
+  "premarket_window_et": "2026-10-29T15:41/2026-10-30T09:31",
   "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
   "report_commit": "601f2d05298827dfe364d726b197d4bb3e4ea807",
   "state_commit": "d466cb5c342c6f8f2d32ead5b7b1e6a2482f1c47",
@@ -1134,5 +1202,72 @@
   "intraday_range_should_push_user": true,
   "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
   "intraday_range_state_commit_body": "6172bc22ca173b823d2e8d49bc0513ee5c4ace00",
-  "intraday_range_state_commit": "e5ce634a6dbc6f71f971f3029267ff0d9211cf21"
+  "intraday_range_state_commit": "e5ce634a6dbc6f71f971f3029267ff0d9211cf21",
+  "push": "SILENT",
+  "late_note": "queue delay ~56m past 08:35 ET target (OBS-036); classified as premarket NOT first intraday; do not change cron; trigger 09:31 ET / 21:31 HKT; market already open ~1m",
+  "obs036_trigger_et": "09:31",
+  "obs036": "premarket queue delay ~56m; NOT first intraday",
+  "premarket_news_quotes_sample": {
+    "IBKR": {
+      "price": 77.22,
+      "prev": 81.77,
+      "chg_pct": -5.56
+    },
+    "INTC": {
+      "price": 65.265,
+      "prev": 92.07,
+      "chg_pct": -29.11
+    },
+    "NOK": {
+      "price": 8.59,
+      "prev": 9.3006,
+      "chg_pct": -7.64
+    },
+    "SPCX": {
+      "price": 137.72,
+      "prev": 143.89,
+      "chg_pct": -4.29
+    },
+    "^DJI": {
+      "price": 52208.57,
+      "prev": 52342.56,
+      "chg_pct": -0.26
+    },
+    "^GSPC": {
+      "price": 7619.98,
+      "prev": 7720.39,
+      "chg_pct": -1.3
+    },
+    "^IXIC": {
+      "price": 25526.875,
+      "prev": 26184.725,
+      "chg_pct": -2.51
+    },
+    "CL=F": {
+      "price": 103.93,
+      "prev": 102.0,
+      "chg_pct": 1.89
+    },
+    "BZ=F": {
+      "price": 113.02,
+      "prev": 110.8,
+      "chg_pct": 2.0
+    },
+    "AMZN": {
+      "price": 233.84,
+      "prev": 243.79,
+      "chg_pct": -4.08
+    },
+    "NVDA": {
+      "price": 205.95,
+      "prev": 213.66,
+      "chg_pct": -3.61
+    },
+    "AMD": {
+      "price": 509.485,
+      "prev": 566.42,
+      "chg_pct": -10.05
+    }
+  },
+  "premarket_report_commit": "57282115413d67775ad6760c944493c26ecfd0ec"
 }
