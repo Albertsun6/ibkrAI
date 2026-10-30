@@ -937,7 +937,7 @@
       "major_macro": false,
       "pushed": false,
       "report_commit": "505815031fd17413cf4f8d6903dd249a548725fd",
-      "state_commit": "PENDING",
+      "state_commit": "ed48667e2f301ca8c0064230627343799301912a",
       "note": "ok_degraded second; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 5=JPM×3+BE13G+DUK144; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续"
     }
   ],
@@ -991,7 +991,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "4edec58877a3bfe45549abbd57b814c8a47ff6c7",
+  "intraday_news_state_commit": "ed48667e2f301ca8c0064230627343799301912a",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "first",
@@ -1106,6 +1106,12 @@
       "slot": "first",
       "state_commit": "4edec58877a3bfe45549abbd57b814c8a47ff6c7",
       "report_commit": "5e0e293df4e0545c1c63207de78e58a84aa667af"
+    },
+    {
+      "trigger": "2026-10-30T15:35:02Z",
+      "slot": "second",
+      "state_commit": "ed48667e2f301ca8c0064230627343799301912a",
+      "report_commit": "505815031fd17413cf4f8d6903dd249a548725fd"
     }
   ],
   "premarket_status": "ok_degraded",
@@ -1113,7 +1119,7 @@
   "premarket_window_et": "2026-10-29T15:41/2026-10-30T09:31",
   "premarket_news_state_commit": "b8547151928cbc1f87095ae0efaeb475f05bcab0",
   "report_commit": "505815031fd17413cf4f8d6903dd249a548725fd",
-  "state_commit": "d466cb5c342c6f8f2d32ead5b7b1e6a2482f1c47",
+  "state_commit": "ed48667e2f301ca8c0064230627343799301912a",
   "push_reason": "SILENT: no new holding hard event (INTC AH already pushed; RTH/PT cuts CONT); major_macro false (AI-spend/Nasdaq CONT from premarket; GDP/通胀续)",
   "intraday_news_finnhub_detail": {
     "status": "unavailable",
