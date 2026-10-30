@@ -1063,7 +1063,7 @@
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-30/premarket-news.md",
   "premarket_window_et": "2026-10-29T15:41/2026-10-30T09:31",
-  "premarket_news_state_commit": "9467dcb028dc23efe802a656e75218ebb101a420",
+  "premarket_news_state_commit": "b8547151928cbc1f87095ae0efaeb475f05bcab0",
   "report_commit": "601f2d05298827dfe364d726b197d4bb3e4ea807",
   "state_commit": "d466cb5c342c6f8f2d32ead5b7b1e6a2482f1c47",
   "push_reason": "SILENT: no new holding hard event; GDP/inflation already pushed first slot — same-topic CONT; Europe oil release republication not new major_macro; Alphabet/Nasdaq continuation price-only; INTC AH tonight NOT OUT; FCC D2D NPRM same-topic CONT",
@@ -1269,5 +1269,6 @@
       "chg_pct": -10.05
     }
   },
-  "premarket_report_commit": "57282115413d67775ad6760c944493c26ecfd0ec"
+  "premarket_report_commit": "57282115413d67775ad6760c944493c26ecfd0ec",
+  "premarket_state_commit": "b8547151928cbc1f87095ae0efaeb475f05bcab0"
 }
