@@ -943,7 +943,7 @@
       "major_macro": false,
       "pushed": false,
       "report_commit": "0d797e930f5876e87a09699a6a20f8665deefaf0",
-      "state_commit": "PENDING_BODY",
+      "state_commit": "105bef753ba3fa66d7210b01811536c7a11e603d",
       "note": "ok_degraded sixth; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 8=JPM×6+BEP6K+LLY144; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; no new FOMC",
       "run_hkt": "2026-10-31T03:48:00+08:00"
     }
@@ -998,7 +998,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "105bef753ba3fa66d7210b01811536c7a11e603d",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "fifth",
@@ -1117,7 +1117,13 @@
       "state_commit": "c9828577e594bf8493d2940f8ef66e7d7406fa0a",
       "report_commit": "5292e7ee0a1eba82fad1ae3111656a14ffabbaf1"
     },
-    "e303761cebc477c8e19b0a515590ef5672789e8e"
+    "e303761cebc477c8e19b0a515590ef5672789e8e",
+    {
+      "trigger": "2026-10-30T19:43:24.005Z",
+      "slot": "sixth",
+      "state_commit": "105bef753ba3fa66d7210b01811536c7a11e603d",
+      "report_commit": "0d797e930f5876e87a09699a6a20f8665deefaf0"
+    }
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-30/premarket-news.md",
@@ -1300,6 +1306,6 @@
     "MacBook": "offline",
     "Mac_mini": "online; Gateway disconnected"
   },
-  "intraday_news_state_commit_body": "PENDING",
+  "intraday_news_state_commit_body": "105bef753ba3fa66d7210b01811536c7a11e603d",
   "intraday_news_obs036": "~9 min past :34 (no cron change)"
 }
