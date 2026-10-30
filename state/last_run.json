@@ -998,7 +998,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "c9828577e594bf8493d2940f8ef66e7d7406fa0a",
+  "intraday_news_state_commit": "44af3e2a32df9ac3fbea51ed09090aa826a0ad3b",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "second",
@@ -1119,7 +1119,7 @@
   "premarket_window_et": "2026-10-29T15:41/2026-10-30T09:31",
   "premarket_news_state_commit": "b8547151928cbc1f87095ae0efaeb475f05bcab0",
   "report_commit": "986d73d9794273e5e445020688320cf395ff82fb",
-  "state_commit": "ed48667e2f301ca8c0064230627343799301912a",
+  "state_commit": "44af3e2a32df9ac3fbea51ed09090aa826a0ad3b",
   "push_reason": "SILENT: no new holding hard event (INTC AH already pushed; RTH/media CONT; NOK Q3/FCF CONT); major_macro false (AI-spend/Nasdaq CONT; Musalem speaker not hard shock)",
   "intraday_news_finnhub_detail": {
     "status": "unavailable",
@@ -1264,5 +1264,6 @@
   "intraday_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "online; Gateway disconnected"
-  }
+  },
+  "intraday_news_state_commit_body": "44af3e2a32df9ac3fbea51ed09090aa826a0ad3b"
 }
