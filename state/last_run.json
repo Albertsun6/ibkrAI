@@ -332,7 +332,7 @@
   ],
   "intraday_range_run_hkt": "2026-10-31T05:15+08:00",
   "intraday_range_trigger": "2026-10-29T21:08:13.366Z",
-  "intraday_news_report_commit": "08c0094d9c50b7104ad4e2700178858ccaa84734",
+  "intraday_news_report_commit": "bc0af567a6c1e683ff197d940e6cf6a0da07c612",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-30/premarket-news.md",
@@ -1275,7 +1275,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3",
+  "intraday_news_state_commit_body": "5af5dd824708f5e6ad2782901fd600ac1fb604ca",
   "intraday_news_obs036": "~0–6 min past :34 (trigger 13:33Z; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -1325,5 +1325,6 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "11345071d721a996e98439d910d83cd868b1924a"
+  "state_commit_body": "11345071d721a996e98439d910d83cd868b1924a",
+  "last_report_commit": "bc0af567a6c1e683ff197d940e6cf6a0da07c612"
 }
