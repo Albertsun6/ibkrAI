@@ -942,7 +942,7 @@
       "status": "ok_degraded",
       "report_commit": "a269d3b93dd2ecb804b58874759ca15a97347d56",
       "state_commit_body": "32680bd01ac7a174530a4fa4412ba89f701187bd",
-      "state_tip": "32680bd01ac7a174530a4fa4412ba89f701187bd",
+      "state_tip": "bc61b142a6633d658d5b5958b880618fac77e4ee",
       "material_new": false,
       "major_macro": false,
       "push": "SILENT",
@@ -998,7 +998,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "32680bd01ac7a174530a4fa4412ba89f701187bd",
+  "intraday_news_state_commit": "bc61b142a6633d658d5b5958b880618fac77e4ee",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "sixth",
@@ -1173,7 +1173,8 @@
     "8f951b5e433365d4d7ae9e50fdb4c29111ac32cf",
     "fbfa36083abe82c733e39d0562bc7855554561e8",
     "6f289a77dcd7977f675ae374fdf482beaf41a701",
-    "32680bd01ac7a174530a4fa4412ba89f701187bd"
+    "32680bd01ac7a174530a4fa4412ba89f701187bd",
+    "bc61b142a6633d658d5b5958b880618fac77e4ee"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-30/premarket-news.md",
@@ -1452,5 +1453,5 @@
   "intraday_range_should_push": false,
   "state_commit_body": "11345071d721a996e98439d910d83cd868b1924a",
   "last_report_commit": "61c29d6eb1112e2c337a789b0dcc4674a8f5e4ab",
-  "intraday_news_state_tip": "32680bd01ac7a174530a4fa4412ba89f701187bd"
+  "intraday_news_state_tip": "bc61b142a6633d658d5b5958b880618fac77e4ee"
 }
