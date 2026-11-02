@@ -15,7 +15,7 @@
   "last_attempt_premarket_status": "ok_degraded",
   "last_attempt_close": "2026-09-15T20:36:24Z",
   "last_attempt_close_status": "failed",
-  "intraday_range": "2026-10-30T21:09:45.139Z",
+  "intraday_range": "2026-11-02T21:06:37.452Z",
   "intraday_range_status": "ok_degraded",
   "intraday_range_symbols": [
     "IBKR",
@@ -23,7 +23,7 @@
     "NOK",
     "SPCX"
   ],
-  "last_attempt_intraday_range": "2026-10-30T21:09:45.139Z",
+  "last_attempt_intraday_range": "2026-11-02T21:06:37.452Z",
   "last_attempt_intraday_range_status": "ok_degraded",
   "intraday_news": "2026-11-02T19:42:33.719Z",
   "intraday_news_status": "ok_degraded",
@@ -126,7 +126,7 @@
     },
     "holdings_filings": []
   },
-  "intraday_range_last_report": "reports/2026-10-31/intraday-range.md",
+  "intraday_range_last_report": "reports/2026-11-03/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
   "premarket_news_path": "reports/2026-10-30/premarket-news.md",
   "premarket_news_sources": [
@@ -156,7 +156,7 @@
     "IBKR(Form4 routine insider; Yahoo ~-5.6%; no company 8-K)"
   ],
   "intraday_news_path": "reports/2026-11-02/intraday-news.md",
-  "intraday_range_total_risk_usd": 8529.26,
+  "intraday_range_total_risk_usd": 8473.92,
   "premarket_news_note": "ok_degraded premarket OBS-036 delay~56m; Finnhub skip MacBook offline; Gateway disc→snapshot; INTC AH续 SILENT; open Nasdaq~-2.5% Yahoo",
   "intraday_news_holdings": {
     "IBKR": 3.5761,
@@ -266,7 +266,7 @@
     "until": "2026-11-02T14:42",
     "note": "seventh slot; RTH sixth hour; EST UTC-5; after sixth ~13:38; OBS-038 same-day seventh run flag; Yahoo chart OK"
   },
-  "intraday_range_note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续；RTH −28.58% 入日K alone 不够；GDP/纳指卖压续；ATR 67/67 close=2026-10-30；风险合计≈$8529",
+  "intraday_range_note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续（周一 RTH 59.97 -8.80%）；SPCX Boost 媒体续无 EDGAR；GDP/油价·伊朗/午后回吐续；ATR 67/67 close=2026-11-02；风险合计≈$8,474",
   "premarket_news_macro_count": 7,
   "premarket_news_company_count": 16,
   "premarket_news_holdings": {
@@ -289,37 +289,37 @@
   },
   "intraday_news_trigger": "2026-11-02T19:42:33.719Z",
   "intraday_range_holdings_live": false,
-  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook online; Mac mini engine ok but Gateway disconnected",
-  "intraday_range_yahoo_close_date": "2026-10-30",
+  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini offline",
+  "intraday_range_yahoo_close_date": "2026-11-02",
   "intraday_range_risk_by_symbol": {
-    "IBKR": 10.02,
-    "INTC": 2113.05,
-    "NOK": 5369.39,
-    "SPCX": 7.36
+    "IBKR": 11.4,
+    "INTC": 2770.02,
+    "NOK": 5684.99,
+    "SPCX": 7.51
   },
   "intraday_range_atr_pct": {
-    "IBKR": 3.43,
-    "INTC": 5.72,
-    "NOK": 5.24,
-    "SPCX": 5.12
+    "IBKR": 4.26,
+    "INTC": 11.52,
+    "NOK": 6.22,
+    "SPCX": 5.51
   },
-  "intraday_range_report": "reports/2026-10-31/intraday-range.md",
+  "intraday_range_report": "reports/2026-11-03/intraday-range.md",
   "intraday_range_mode": "收盘后区间",
-  "intraday_range_based_on": "2026-10-30 Friday RTH close for 2026-11-02 Monday",
+  "intraday_range_based_on": "2026-11-02 Monday RTH close for 2026-11-03 Tuesday",
   "intraday_range_degradation": [
-    "Gateway disconnected→snapshot 2026-10-10",
-    "watchlist_panel_empty(follow=0; watch=NOK; 关注列表暂不可用)",
-    "missing_prior_range_2026-10-29 (only intraday-news exists)",
-    "Finnhub AH holdings window_hits=0 (INTC AH not yet indexed; used Intel IR/CNBC/Yahoo)"
+    "MacBook offline→Finnhub skipped",
+    "Mac mini offline→HMAC/Gateway unreachable→snapshot 2026-10-10",
+    "watchlist unavailable (machines offline; watch=NOK retained in universe)",
+    "Exa 429 skip if any"
   ],
-  "intraday_range_run_hkt": "2026-10-31T05:15+08:00",
-  "intraday_range_trigger": "2026-10-29T21:08:13.366Z",
+  "intraday_range_run_hkt": "2026-11-03T05:12+08:00",
+  "intraday_range_trigger": "2026-11-02T21:06:37.452Z",
   "intraday_news_report_commit": "a269d3b93dd2ecb804b58874759ca15a97347d56",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-30/premarket-news.md",
   "premarket_news_report_commit": "57282115413d67775ad6760c944493c26ecfd0ec",
-  "intraday_range_report_commit": "a8902f8d845baa8b335850d4f4a15eb15bec1b1f",
+  "intraday_range_report_commit": "b303030ee313a0d0881e191206fafa255415a525",
   "intraday_news_slot": "seventh",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
@@ -330,16 +330,16 @@
     "unique": 67
   },
   "intraday_range_closes": {
-    "IBKR": 81.77,
-    "INTC": 92.07,
-    "NOK": 9.31,
-    "SPCX": 143.89
+    "IBKR": 74.83,
+    "INTC": 59.97,
+    "NOK": 8.3,
+    "SPCX": 136.37
   },
   "intraday_range_chg_pct_vs_prior": {
-    "IBKR": -2.12,
-    "INTC": -3.62,
-    "NOK": 0.98,
-    "SPCX": -0.92
+    "IBKR": -2.69,
+    "INTC": -8.8,
+    "NOK": -3.1,
+    "SPCX": 1.22
   },
   "intraday_news_history": [
     {
@@ -951,7 +951,7 @@
     }
   ],
   "premarket_news_run": "2026-10-30T21:37+08:00",
-  "mode": "intraday_news",
+  "mode": "intraday_range",
   "slot": "fourth",
   "slot_label": "fourth ~11:38 ET / 00:38 HKT",
   "triggered_at": "2026-10-29T17:42:04.428Z",
@@ -1312,14 +1312,14 @@
     }
   ],
   "obs038": "same-day fourth intraday slot 2026-11-02 (flag)",
-  "note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续；RTH −28.58% 入日K alone 不够；GDP/纳指卖压续；ATR 67/67 close=2026-10-30；风险合计≈$8529",
-  "intraday_range_push_reason": "PUSH: material_new_holding_event — INTC Q3 FY2026 AH earnings (beat EPS, miss Q4 guide, Israel fab, AH -16~-20%); major_macro false (GDP/通胀续)",
-  "intraday_range_material_new_holding_event": true,
+  "note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续（周一 RTH 59.97 -8.80%）；SPCX Boost 媒体续无 EDGAR；GDP/油价·伊朗/午后回吐续；ATR 67/67 close=2026-11-02；风险合计≈$8,474",
+  "intraday_range_push_reason": "SILENT: material_new false (INTC AH already pushed 10/30 range; Mon RTH price alone insufficient; SPCX Boost/Shotwell media talks no EDGAR/deal; IBKR/NOK soft CONT); major_macro false (GDP/通胀 already pushed 10/29; FOMC 10/28 CONT; afternoon pullback+oil/Iran same-theme CONT; midterms calendar alone insufficient)",
+  "intraday_range_material_new_holding_event": false,
   "intraday_range_major_macro": false,
-  "intraday_range_should_push_user": true,
+  "intraday_range_should_push_user": false,
   "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
-  "intraday_range_state_commit_body": "6172bc22ca173b823d2e8d49bc0513ee5c4ace00",
-  "intraday_range_state_commit": "e5ce634a6dbc6f71f971f3029267ff0d9211cf21",
+  "intraday_range_state_commit_body": null,
+  "intraday_range_state_commit": null,
   "push": "SILENT",
   "late_note": "queue delay ~56m past 08:35 ET target (OBS-036); classified as premarket NOT first intraday; do not change cron; trigger 09:31 ET / 21:31 HKT; market already open ~1m",
   "obs036_trigger_et": "09:31",
@@ -1438,15 +1438,15 @@
     "watchlist panel follow=0"
   ],
   "intraday_range_holdings_closes": {
-    "IBKR": 76.9,
-    "INTC": 65.76,
-    "NOK": 8.56,
-    "SPCX": 134.72
+    "IBKR": 74.83,
+    "INTC": 59.97,
+    "NOK": 8.3,
+    "SPCX": 136.37
   },
   "intraday_range_risk_by": {
-    "IBKR": 10.92,
-    "INTC": 2787.82,
-    "NOK": 5723.01,
+    "IBKR": 11.4,
+    "INTC": 2770.02,
+    "NOK": 5684.99,
     "SPCX": 7.51
   },
   "intraday_range_material_new": false,
