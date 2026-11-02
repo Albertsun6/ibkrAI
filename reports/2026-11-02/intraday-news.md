@@ -1,0 +1,78 @@
+# 盘中新闻 · 2026-11-02（#134 · 模式：盘中定时 · 部分降级）
+
+接上周五盘中末档：`intraday_news` sixth ≈ 2026-10-30 **14:38 – 约 15:43 ET**；报告 `reports/2026-10-30/intraday-news.md`（commit `0d797e9`；state body `105bef7` / tip `42e63a2`；**SILENT**）。接周末收盘后区间：`intraday_range` 基于 10/30 收盘 · 供 11/02 交易日；报告 `reports/2026-10-31/intraday-range.md`（commit `a8902f8`；state tip `893af69`；**SILENT**）。**本档日期目录无盘前新闻文件**（分支上尚无 `reports/2026-11-01/*` / `2026-11-02/premarket-news.md`）→ 本档按例程 **slot=`first`** 承接上周五第六档终点，覆盖周末过夜至周一盘前取样。本档为 **2026-11-02 第一档**盘中新闻（新建文件；置顶正文）。
+
+## 盘中 · 2026-11-02 约 08:40 ET（21:40 HKT Mon Nov 2）· 定时 · 盘中新闻 · 第一档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第一档**盘中；slot=`first ~08:40 ET / 21:40 HKT`；触发 UTC `2026-11-02T13:33:38Z`；接上周五第六档终点 ≈ **15:43 ET**；OBS-038：跨周末**新日第一档**非同槽二次跑，**旗标不适用**；OBS-036：相对 :34 档约晚 **~0–6 分**（触发 ~13:33Z），只记勿改 cron；**不把上周五盘中/周末区间正文当本窗新发现**，本窗条目均重新拉源判定）
+时间窗（美东）：**2026-10-30 15:43 – 约 2026-11-02 08:40 ET**（港时约 10/31 03:43 – 11/02 21:40 HKT；EST UTC−5）
+行情状态：个股/指数 Yahoo chart 多为 **10/30 周五 RTH 收盘锚**（周一 RTH 尚未开盘；取样约 **21:38 HKT / ~08:38 ET**）；期货/油价为周一盘前活跃报价。上周五已报 INTC AH/RTH、纳指 AI 卖压、油价、Binance 等只写「续」。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）→ Finnhub 钥匙串不可达；本轮 **跳过** company-news（calls=0）
+- ❌ **Mac mini 离线**（`072d4fa3-…` ListMachines `connected=false`）→ 无法 HMAC `asst_get` / Gateway；持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交股数可能不准）；watchlist 面板不可达 → **关注列表暂不可用**（宇宙仍并入既有 watch=NOK）
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**（与引擎同源口径）；universe unique **67**
+- Finnhub ❌（MacBook 离线；calls=0）
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **15:43 Fri – 约 08:40 Mon**，**67/67 读取成功**，本窗命中 **38**（JPM 例行 **424B2×17 + 424B8×1 + FWP×1 + 424B3×1**；另有选股侧 **LITE 8-K×1**、**ETR 8-K×1**、**XEL 8-K×2 + 424B5×1**、**WAL 8-K×1 + 10-Q×1**、**SNDK 10-Q×1**、**GOOGL 424B5×1 + 4×1**、**MSFT 424B2×1**、**GFI/SII 6-K**、**CRWV/NBIS/PCG Form 4**、**V 144** 等）；**持仓四标的 0**
+- 公开 RSS ✅：CNBC Top **30** / Economy **1** / Markets **10** / Tech **18**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch（周一期货反弹 / 油价回落 / Intel 分析师复述 / SpaceX–Boost Mobile 报道）
+- 关注：Mac mini 离线 → **关注列表暂不可用**（宇宙仍含既有 watch=NOK）
+- 失败 / 降级：MacBook+Mac mini 均离线 → Finnhub 不可用；Gateway/HMAC 不可达 → 持仓快照；关注面板空
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **上周五科技卖压收盘（续；上周五盘中/周末区间已记，不抬 major_macro）**：Yahoo 周五收：道指约 **51770.31（−1.09%）**、标普约 **7580.07（−1.82%）**、纳指约 **25436.998（−2.86%）**。CNBC/Reuters/Yahoo WebSearch：10 月纳指 AI capex 卖压、Intel/Amazon 财报叙事属同题复述。**重大宏观旗标不以隔夜同题复述再抬。**
+2. **周一盘前期货回稳（新取样；非硬冲击，不抬）**：WebSearch（Reuters/Investing/Sharecast 约 07:00–12:00 GMT）：道指期货约 **+0.5%–0.6%**、标普期货约 **+0.5%**、纳指期货约 **+0.7%–0.84%**；叙事为「AI 股喘息 + 中期选举前复位」。**回稳/喘息 alone 不够抬 major_macro。**
+3. **油价回落 + 美伊外交预期（新取样；非政策硬冲击）**：Yahoo futures 约 WTI **99.8（−4.15%）**、Brent **108.91（−3.98%）**；CNBC Top 约 **07:40 ET**「U.S. crude falls below $100 amid reports of U.S.-Iran diplomatic efforts」→ **非突发政策硬冲击，不抬**。
+4. **利率 / 波动（续，不抬）**：Yahoo ^TNX 约 **4.906（−0.47%）**；VIX 约 **19.42（0.0%）**（相对上周五尾盘 ~21 **回落持平，alone 不够抬**）。Fed Monetary / press_all 本窗 **0**；FOMC 决议仍为 **10/28** 已公布 → **无新决议**。
+5. **中期选举日历（周二 11/03；不抬）**：CNBC Top 约 **08:23 / 08:12** 中期选举对国防/医疗/加密/AI 与分析师电话会旁注 → **日历事件，非已落地政策硬冲击**。
+6. **加密 Binance 遭窃后续（续；偏加密）**：CNBC Top 约 **00:09** 净流出 / 提款恢复叙事 → **不按股票系统性硬冲击抬 major_macro**（上周五已记）。
+7. **日历**：周一盘前第一档；ISM Manufacturing / JOLTS 等当日数据窗口；非农约 11/06；FOMC 本周无新会。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：Q3 AH 财报后周五深跌 + 周末/周一分析师复述**（区间档已 **material_new 并短推**；上周五盘中各档已记）。
+   - **价量**：Yahoo 周五收约 **65.76（−28.58%）** vs 周四收 $92.07；周一 RTH 未开盘。
+   - **媒体**：CNBC Markets 约 **10/31 09:02**「Intel stock plunges 29%. Analysts urge caution…」；周一 Yahoo/Seeking Alpha/WebSearch：Barclays 目标价降至 $75、GF 降至 $120、多家维持中性/降级复述 → **均为 AH 指引后的评级/价量口径，非新公司硬申报**。
+   - **EDGAR**：本窗持仓 **0**；无新 8-K/10-Q。Classiq / Intel×Oracle **无新硬进展** → **续**。价量 alone + 分析师/媒体稿 **不够再抬 material_new**。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **新媒体：WaPo 等称与 EchoStar 洽购 Boost Mobile / 网络接入** + **续：科技风险偏好拖累**。
+   - **价量**：Yahoo 周五收约 **134.72（−6.37%）**；盘前媒体称反弹（Investing/TipRanks 约 +1.9% 量级，未并入 Yahoo 收盘锚）。
+   - **媒体（新）**：Yahoo 约 **06:33–08:07 ET**「EchoStar rises… SpaceX in talks to buy Boost Mobile or tap its network」「SpaceX In Boost Mobile Talks With Ergen's EchoStar」等（Washington Post 报道口径）→ **报道级战略洽谈，非成交公告**。
+   - **旁注**：NAACP Memphis 诉讼续（上周五 CNBC Tech 约 10/31 16:12）；Musk 周末 capex/Colossus 软评论；TSMC Terafab 软稿 → **叙事软稿**。
+   - **EDGAR**：本窗持仓 **0**；无新 8-K/招股条款硬变更 → **洽谈报道 alone 不够抬 material_new**（与既有 Starlink Mobile / EchoStar 频谱叙事同族延伸；无条款硬变更）。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **续：Q3/AI 订单与现金流转换下调属前档媒体复述**。
+   - Yahoo 周五收约 **8.56（−8.06%）**；GNews 约 **11-02 03:58** ad-hoc「balances AI growth against lower cash conversion」→ **10/22 报告后的复述**；除息支付约 **11/05** 日历旁注；Jefferies 维持 Buy 欧元目标复述 → **无新 6-K/硬申报** → **续，不抬 material_new**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 周五收约 **76.9（−5.96%）**；GNews「Autonomous Trading / Still Outgrowing」软稿；本窗 **无新 EDGAR** → **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】LITE** · 本窗 **8-K**（items 2.02,9.01）· 11/02 **07:12 ET** · AccNo `0001628280-26-068655`；CNBC Top 约 **07:22**「Marvell to buy Lumentum in $115 billion deal…」→ **选股命中；非持仓，不抬 material_new_holding**。
+6. **【选股】NVDA / AMD / MU / AMAT / SNDK / CRWV / NBIS** · 芯片外溢（周五收）：Yahoo 约 NVDA **204.64（−4.22%）**、AMD **504.8（−10.88%）**、MU **884.74（−5.3%）**、AMAT **390.09（−7.49%）**、SNDK **1150.89（−13.47%）** + 本窗 **10-Q**（10/30 16:42）、CRWV **54.87（−9.66%）** + Form **4**、NBIS **154.14（−10.38%）** + Form **4×2**。
+7. **【选股】GOOGL / MSFT / META / AAPL / AMZN** · 周五收约 GOOGL **279.84（−1.4%）** + 本窗 **424B5/4**；MSFT **521.91（−1.55%）** + **424B2**；META **614.99（−1.53%）**；AAPL **344.63（−1.23%）**（周一盘后财报日历）；AMZN **240.35（−1.41%）**。
+8. **【选股】XOM / CVX** · 油价回落前周五收仍相对抗跌：XOM **187.25（+2.16%）**、CVX **235.52（+1.75%）**（周一油价跌幅另计）。
+9. **【选股】ETR / XEL / WAL** · 本窗 **ETR 8-K**（11/02 08:04，items 2.02,7.01,9.01）；**XEL 8-K×2 + 424B5**；**WAL 8-K + 10-Q** → 例行/发行人披露，非持仓。
+10. **【选股】JPM** · 本窗例行 **424B2×17** 等（过滤）。
+11. **【选股】LLY / GFI / SII / V** · LLY 周五收约 **1417.54（+3.19%）**；GFI/SII **6-K**；V **144**。
+12. **【关注】NOK** · 见持仓条。
+
+### SEC EDGAR（10/30 15:43 ET – 约 11/02 08:40 ET）
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**38**（JPM 例行 **424B2×17 + 424B8×1 + FWP×1 + 424B3×1**；LITE **8-K×1**；ETR **8-K×1**；XEL **8-K×2 + 424B5×1**；WAL **8-K×1 + 10-Q×1**；SNDK **10-Q×1**；GOOGL **424B5×1 + 4×1**；MSFT **424B2×1**；GFI/SII **6-K**；CRWV/NBIS/PCG **4**；V **144** 等）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B / 4 / 144 / 选股侧 8-K/10-Q **不够抬** material_new_holding
+
+### 盘中突发提示
+- 无持仓新硬申报；无 FOMC 决议/突发政策硬冲击。
+- SPCX Boost Mobile 为**报道级洽谈**（无成交/无 EDGAR）→ 记入持仓条，**不抬短推旗**。
+- 周一盘前期货回稳 + 油价回落属风险偏好/地缘预期，**不作重大宏观异动**。
+- Marvell×Lumentum 属选股 LITE 侧，非持仓。
+
+### 推送判定
+- `material_new_holding_event` = **false**（INTC AH 已短推；本窗仅价量/评级复述；SPCX Boost 报道级洽谈无 EDGAR；NOK/IBKR 软稿；持仓 EDGAR 0）
+- `major_macro` = **false**（纳指/AI 卖压续；盘前期货回稳 alone 不够；油价/外交预期非政策硬冲击；无新 FOMC；Binance 偏加密；VIX alone 不够；中期选举为日历）
+- `should_push_user` = **false** → **SILENT**（不短推峰哥）
+
+---
