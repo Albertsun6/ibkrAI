@@ -961,7 +961,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "ec4647d03754c72cca7727cde09aa0a610727f4d",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "third",
@@ -1409,5 +1409,6 @@
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
   "state_commit_body": "11345071d721a996e98439d910d83cd868b1924a",
-  "last_report_commit": "bc0af567a6c1e683ff197d940e6cf6a0da07c612"
+  "last_report_commit": "bc0af567a6c1e683ff197d940e6cf6a0da07c612",
+  "intraday_news_state_tip": "PENDING"
 }
