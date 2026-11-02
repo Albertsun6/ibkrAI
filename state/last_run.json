@@ -912,7 +912,7 @@
       "major_macro": false,
       "pushed": false,
       "report_commit": "08c0094d9c50b7104ad4e2700178858ccaa84734",
-      "state_commit": null,
+      "state_commit": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3",
       "note": "ok_degraded first ~08:40 ET Mon 11/02 (weekend window from Fri 15:43); SILENT; MacBook+Mac mini offline Finnhub 0; snapshot 2026-10-10; EDGAR 67/67 hits=38 (JPM424B2×17 + LITE/ETR/"
     }
   ],
@@ -964,7 +964,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": null,
+  "intraday_news_state_commit": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "sixth",
@@ -1082,6 +1082,12 @@
       "slot": "sixth",
       "state_commit": "105bef753ba3fa66d7210b01811536c7a11e603d",
       "report_commit": "0d797e930f5876e87a09699a6a20f8665deefaf0"
+    },
+    {
+      "trigger": "2026-11-02T13:33:38Z",
+      "report": "08c0094d9c50b7104ad4e2700178858ccaa84734",
+      "state_body": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3",
+      "slot": "first"
     }
   ],
   "premarket_status": "ok_degraded",
@@ -1187,7 +1193,8 @@
       "edgar_hits": 38,
       "finnhub": "unavailable",
       "universe": 67,
-      "run_hkt": "2026-11-02T21:40:15+08:00"
+      "run_hkt": "2026-11-02T21:40:15+08:00",
+      "state_commit": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3"
     }
   ],
   "obs038": "same-cycle fifth-slot flag",
@@ -1280,7 +1287,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": null,
+  "intraday_news_state_commit_body": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3",
   "intraday_news_obs036": "~0–6 min past :34 (trigger 13:33Z; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
