@@ -950,7 +950,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": null,
+  "intraday_news_state_commit": "7ee5a324318ab805270b2a7e9bd57bfca9a3b33b",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "second",
@@ -1138,6 +1138,11 @@
       "report": "08c0094d9c50b7104ad4e2700178858ccaa84734",
       "state_body": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3",
       "slot": "first"
+    },
+    {
+      "slot": "third",
+      "body": "ca9c09f45253abd4f040d5c94bf8797fe967a8ce",
+      "report": "ecd0ec4290a259d1135888791bb03549867986e7"
     }
   ],
   "premarket_status": "ok_degraded",
@@ -1345,7 +1350,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": null,
+  "intraday_news_state_commit_body": "ca9c09f45253abd4f040d5c94bf8797fe967a8ce",
   "intraday_news_obs036": "~on-time at :34 (trigger 15:34:10Z; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
