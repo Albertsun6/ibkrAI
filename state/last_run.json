@@ -941,8 +941,8 @@
       "slot": "seventh ~14:42 ET / 03:42 HKT 11/03",
       "status": "ok_degraded",
       "report_commit": "a269d3b93dd2ecb804b58874759ca15a97347d56",
-      "state_commit_body": "PENDING",
-      "state_tip": "PENDING",
+      "state_commit_body": "32680bd01ac7a174530a4fa4412ba89f701187bd",
+      "state_tip": "32680bd01ac7a174530a4fa4412ba89f701187bd",
       "material_new": false,
       "major_macro": false,
       "push": "SILENT",
@@ -998,19 +998,15 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "32680bd01ac7a174530a4fa4412ba89f701187bd",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
-    "slot": "fifth",
-    "trigger": "2026-11-02T17:34:21.026Z",
-    "window_et": {
-      "since": "2026-11-02T11:38",
-      "until": "2026-11-02T12:34",
-      "note": "fifth slot; RTH fourth hour; EST UTC-5; after fourth ~11:38; OBS-038 same-day fifth run flag; Yahoo chart OK"
-    },
-    "report_commit": "8e5a1bdd36d7fa0e2fbc9c006ded062c5859ff7c",
-    "state_commit_body": "3bad158298ca5a650fe0d5908822977604d2c051",
-    "state_tip": "8f951b5e433365d4d7ae9e50fdb4c29111ac32cf"
+    "slot": "sixth",
+    "trigger": "2026-11-02T18:38:18.398Z",
+    "window_et": "2026-11-02T12:34/2026-11-02T13:38",
+    "report_commit": "1381893c33ba29a0ced80fca8facfa30c8c7bee2",
+    "state_tip": "3a9dd972b85b2f6b4d5fffbde9c32f9bfc97037e",
+    "status": "ok_degraded"
   },
   "intraday_news_push_reason": "SILENT: no new holding hard event (INTC AH already pushed; rating/price CONT; SPCX Boost Mobile = media talks no EDGAR/deal; IBKR Oct brokerage metrics routine CONT; NOK soft CONT); major_macro false (RTH rebound alone insufficient; oil/Iran diplomacy same-theme deepen not policy shock; no new FOMC; midterms calendar; Anthropic/Oracle/Apple side-notes not systemic)",
   "intraday_news_report_path": "reports/2026-11-02/intraday-news.md",
@@ -1176,7 +1172,8 @@
     "3bad158298ca5a650fe0d5908822977604d2c051",
     "8f951b5e433365d4d7ae9e50fdb4c29111ac32cf",
     "fbfa36083abe82c733e39d0562bc7855554561e8",
-    "6f289a77dcd7977f675ae374fdf482beaf41a701"
+    "6f289a77dcd7977f675ae374fdf482beaf41a701",
+    "32680bd01ac7a174530a4fa4412ba89f701187bd"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-10-30/premarket-news.md",
@@ -1403,8 +1400,8 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "fbfa36083abe82c733e39d0562bc7855554561e8",
-  "intraday_news_obs036": "~+4 min past :34 (trigger 18:38:18Z; cron 02:34 HKT; no cron change)",
+  "intraday_news_state_commit_body": "32680bd01ac7a174530a4fa4412ba89f701187bd",
+  "intraday_news_obs036": "~+8 min past :34 (trigger 19:42:33Z; cron 03:34 HKT; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
   "yahoo_close_date": "2026-10-30",
@@ -1455,5 +1452,5 @@
   "intraday_range_should_push": false,
   "state_commit_body": "11345071d721a996e98439d910d83cd868b1924a",
   "last_report_commit": "61c29d6eb1112e2c337a789b0dcc4674a8f5e4ab",
-  "intraday_news_state_tip": "6f289a77dcd7977f675ae374fdf482beaf41a701"
+  "intraday_news_state_tip": "32680bd01ac7a174530a4fa4412ba89f701187bd"
 }
