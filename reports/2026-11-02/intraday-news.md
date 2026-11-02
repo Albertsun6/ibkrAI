@@ -1,6 +1,77 @@
 # 盘中新闻 · 2026-11-02（#134 · 模式：盘中定时 · 部分降级）
 
-接上周五盘中末档：`intraday_news` sixth ≈ 2026-10-30 **14:38 – 约 15:43 ET**；报告 `reports/2026-10-30/intraday-news.md`（commit `0d797e9`；state body `105bef7` / tip `42e63a2`；**SILENT**）。接周末收盘后区间：`intraday_range` 基于 10/30 收盘 · 供 11/02 交易日；报告 `reports/2026-10-31/intraday-range.md`（commit `a8902f8`；state tip `893af69`；**SILENT**）。**本档日期目录无盘前新闻文件**。第一档 window ≈ **10/30 15:43 – 约 11/02 08:40 ET**；同文件报告（commit `08c0094` / state body `c5e492c` / tip `80a3e31`；**SILENT**）。本档为今日**第二档**（置顶追加；**OBS-038 同周期二次跑旗标**）。
+接上周五盘中末档：`intraday_news` sixth ≈ 2026-10-30 **14:38 – 约 15:43 ET**；报告 `reports/2026-10-30/intraday-news.md`（commit `0d797e9`；state body `105bef7` / tip `42e63a2`；**SILENT**）。接周末收盘后区间：`intraday_range` 基于 10/30 收盘 · 供 11/02 交易日；报告 `reports/2026-10-31/intraday-range.md`（commit `a8902f8`；state tip `893af69`；**SILENT**）。**本档日期目录无盘前新闻文件**。第一档 window ≈ **10/30 15:43 – 约 11/02 08:40 ET**；同文件报告（commit `08c0094` / state body `c5e492c` / tip `80a3e31`；**SILENT**）。第二档 window ≈ **11/02 08:40 – 约 09:36 ET**；同文件报告（commit `bc0af56` / state body `5af5dd8` / tip `feccd69`；**SILENT**）。本档为今日**第三档**（置顶追加；**OBS-038 同周期二次跑旗标**）。
+
+## 盘中 · 2026-11-02 约 10:34 ET（23:34 HKT Mon Nov 2）· 定时 · 盘中新闻 · 第三档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第三档**盘中；slot=`third ~10:34 ET / 23:34 HKT`；触发 UTC `2026-11-02T15:34:10.169Z`；接第二档终点 ≈ **09:36 ET**；**OBS-038 同周期二次跑旗标**（同日第三档再跑）；OBS-036：相对 :34 档约准时（触发 ~15:34Z），只记勿改 cron；**不把第一/二档正文当本窗新发现**，本窗条目均重新拉源判定）
+时间窗（美东）：**2026-11-02 09:36 – 约 10:34 ET**（港时约 22:36 – 23:34 HKT；EST UTC−5）
+行情状态：RTH 已开；Yahoo chart 取样约 **10:36 ET / 23:36 HKT**（盘中第二小时）。第一/二档已报 INTC AH/评级、SPCX Boost/T-Mobile 媒体洽谈、NOK/IBKR 软稿、开盘回稳/油价外交/选举日历/Oracle 融资等只写「续」。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）→ Finnhub 钥匙串不可达；本轮 **跳过** company-news（calls=0）
+- ❌ **Mac mini 离线**（`072d4fa3-…` ListMachines `connected=false`）→ 无法 HMAC `asst_get` / Gateway；持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交股数可能不准）；watchlist 面板不可达 → **关注列表暂不可用**（宇宙仍并入既有 watch=NOK）
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**；universe unique **67**
+- Finnhub ❌（MacBook 离线；calls=0）
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **09:36 – 约 10:50 ET**，**67/67 读取成功**，本窗命中 **10**（**JPM 424B2×7 + FWP×2**；**CAT Form 3×1**）；**持仓四标的 0**
+- 公开 RSS ✅：CNBC Top **10** / Economy **0** / Markets **1** / Tech **3**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch（盘中回稳 / 油价加深 / Intel 评级复述 / SPCX Boost 媒体续）
+- 关注：Mac mini 离线 → **关注列表暂不可用**（宇宙仍含既有 watch=NOK）
+- 失败 / 降级：MacBook+Mac mini 均离线 → Finnhub 不可用；Gateway/HMAC 不可达 → 持仓快照；关注面板空
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **盘中回稳加深（新取样；alone 不够抬）**：Yahoo 约 10:36 ET：道指 **52316.58（+1.06%）**、标普 **7648.68（+0.91%）**、纳指 **25754.414（+1.25%）**；VIX **18.39（−5.3%）**；^TNX **4.89（−0.79%）**。AP/CNBC/WebSearch：油价回落托举 + 科技喘息 + 中期选举前复位。**盘中波动/回稳 alone 不够抬 major_macro**（第一/二档同题延伸）。
+2. **油价续跌 + 美伊外交预期（续写加深；非政策硬冲击）**：Yahoo futures 约 WTI **97.22（−6.63%）**、Brent **105.94（−6.6%）**；CNBC Top 约 **10:33 ET**「Crude oil dives to session low on Iran peace talk hopes ahead of midterms」。第二档已记约 −6% → **同题加深 alone 不够再抬 major_macro**（无新 FOMC / 无已落地停火或封锁解除硬政策）。
+3. **中期选举日历（周二 11/03；不抬）**：Bloomberg/GNews 预选旁注；开盘叙事仍以选举前定位为主 → **日历事件，非已落地政策硬冲击**。
+4. **Oracle 拟发售约 $20B 股票+债券融资 AI（续；选股旁注；不抬）**：CNBC Top 约 **09:57 ET** 同题再刊（第二档已记）→ **发行人融资续写，非系统性突发政策冲击**。
+5. **Anthropic 修订 S-1 / Apple 盘后财报日历（旁注；不抬）**：CNBC Top 约 **10:23** Anthropic Q3 营收约 $17B / 采购承诺旁注；约 **10:01** Apple 盘后财报直播预告 → **非持仓系统性硬冲击**。
+6. **利率 / Fed（续，不抬）**：Fed Monetary / press_all 本窗 **0**；GNews 利率 ETF 软稿 → **无新决议**。
+7. **其他**：CNBC Top VIX「Fear Index」软解读 / 乌克兰假核警报 / 欧洲冰箱供应链网络攻击 → **政治/地缘/运营软稿，不按股票系统性硬冲击抬**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：AH 已短推后的盘中价量 + 分析师目标价复述**。
+   - **价量**：Yahoo 约 **64.24（−2.31%）** vs 周五收 $65.76（取样 ~10:36 ET）；仍处 AH/周五深跌后的消化带（相对第二档 ~64.44 小幅续弱）。
+   - **媒体**：Yahoo/WebSearch：Barclays 目标 $100→$75、Citi $130→$100 等 11/02 复述；量子/边缘计算软稿 → **非新公司硬申报**。
+   - **EDGAR**：本窗持仓 **0**；Classiq / Intel×Oracle **无新硬进展** → **续**。价量 alone + 评级复述 **不够再抬 material_new**。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续：Boost Mobile / EchoStar 媒体洽谈 + 盘中反弹；无成交/无 EDGAR**。
+   - **价量**：Yahoo 约 **141.49（+5.03%）** vs 周五收 $134.72（相对第二档 ~138.65 续涨）。
+   - **媒体**：Yahoo 约 **09:51**「SpaceX–Boost Mobile… Musk's unique vision…」；约 **09:41** midterms/Boost 洽谈综述；WaPo/Reuters 同族延伸 → **均为报道级，无成交公告**。第二档 T-Mobile CEO 排除重大 MVNO 软口径 → **续，不抬**。
+   - **EDGAR**：本窗持仓 **0** → **洽谈媒体续写 alone 不够抬 material_new**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **续：Q3/FCF 与 Jefferies Buy 复述**。
+   - Yahoo 约 **8.645（+0.99%）**；本窗 Yahoo/GNews **0**；除息约 **11/05** 日历旁注 → **无新 6-K/硬申报** → **续，不抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 约 **79.365（+3.21%）**；本窗 Yahoo RSS **0**；**无新 EDGAR** → **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CAT** · 本窗 **Form 3×1**（约 10:07 ET）· AccNo `0001104659-26-121054`（OWNERSHIP）→ **例行所有权文件；非持仓，不抬 material_new_holding**。Yahoo 约 CAT **624.52（+0.28%）**。
+6. **【选股】JPM** · 本窗例行 **424B2×7 + FWP×2**。Yahoo 约 **340.965（+1.16%）**。
+7. **【选股】NVDA / AMZN / AAPL / LITE** · 盘中：NVDA **209.145（+2.2%）**、AMZN **252.968（+5.25%）**、AAPL **340.43（−1.22%）**（盘后财报日历）；LITE 媒体多为大盘综述续写（第二档 425/Marvell 叙事已记）。
+8. **【选股】XOM / CVX** · 油价回落：XOM **183.765（−1.86%）**、CVX **232.59（−1.24%）**。
+9. **【关注】NOK** · 见持仓条。
+
+### SEC EDGAR（11/02 09:36 ET – 约 10:50 ET）
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**10**（JPM **424B2×7 + FWP×2**；CAT **Form 3×1**）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B/FWP / 选股侧 Form 3 **不够抬** material_new_holding
+
+### 盘中突发提示
+- 无持仓新硬申报；无 FOMC 决议/突发政策硬冲击。
+- SPCX Boost 仍为**报道级洽谈**；T-Mobile CEO 排除重大 MVNO = 既有软口径续 → **不抬短推旗**。
+- 盘中指数回稳加深 + 油价续跌属风险偏好/地缘预期续写，**不作重大宏观异动**。
+- Anthropic S-1 / Apple 盘后 / Oracle $20B 融资属旁注，非持仓硬事件。
+
+### 推送判定
+- `material_new_holding_event` = **false**（INTC AH 已短推；本窗仅盘中价量/评级复述；SPCX Boost 媒体续写无 EDGAR；NOK/IBKR 软稿；持仓 EDGAR 0）
+- `major_macro` = **false**（盘中回稳 alone 不够；油价/外交同题加深不抬；无新 FOMC；中期选举为日历；Oracle/Anthropic/Apple 旁注不抬）
+- `should_push_user` = **false** → **SILENT**（不短推峰哥）
+
+---
 
 ## 盘中 · 2026-11-02 约 09:36 ET（22:36 HKT Mon Nov 2）· 定时 · 盘中新闻 · 第二档
 
