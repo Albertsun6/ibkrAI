@@ -1,7 +1,77 @@
 # 盘中新闻 · 2026-11-02（#134 · 模式：盘中定时 · 部分降级）
 
-接上周五盘中末档：`intraday_news` sixth ≈ 2026-10-30 **14:38 – 约 15:43 ET**；报告 `reports/2026-10-30/intraday-news.md`（commit `0d797e9`；state body `105bef7` / tip `42e63a2`；**SILENT**）。接周末收盘后区间：`intraday_range` 基于 10/30 收盘 · 供 11/02 交易日；报告 `reports/2026-10-31/intraday-range.md`（commit `a8902f8`；state tip `893af69`；**SILENT**）。**本档日期目录无盘前新闻文件**。第一档 window ≈ **10/30 15:43 – 约 11/02 08:40 ET**；同文件报告（commit `08c0094` / state body `c5e492c` / tip `80a3e31`；**SILENT**）。第二档 window ≈ **11/02 08:40 – 约 09:36 ET**；同文件报告（commit `bc0af56` / state body `5af5dd8` / tip `feccd69`；**SILENT**）。第三档 window ≈ **11/02 09:36 – 约 10:34 ET**；同文件报告（commit `ecd0ec4` / state body `ca9c09f` / tip `bb05d8b`；**SILENT**）。第四档 window ≈ **11/02 10:34 – 约 11:38 ET**；同文件报告（commit `61c29d6` / state body `ec4647d` / tip `3f196ac`；**SILENT**）。第五档 window ≈ **11/02 11:38 – 约 12:34 ET**；同文件报告（commit `8e5a1bd` / state body `3bad158` / tip `30ea8eb`；**SILENT**）。本档为今日**第六档**（置顶追加；**OBS-038 同周期二次跑旗标**）。
+接上周五盘中末档：`intraday_news` sixth ≈ 2026-10-30 **14:38 – 约 15:43 ET**；报告 `reports/2026-10-30/intraday-news.md`（commit `0d797e9`；state body `105bef7` / tip `42e63a2`；**SILENT**）。接周末收盘后区间：`intraday_range` 基于 10/30 收盘 · 供 11/02 交易日；报告 `reports/2026-10-31/intraday-range.md`（commit `a8902f8`；state tip `893af69`；**SILENT**）。**本档日期目录无盘前新闻文件**。第一档 window ≈ **10/30 15:43 – 约 11/02 08:40 ET**；同文件报告（commit `08c0094` / state body `c5e492c` / tip `80a3e31`；**SILENT**）。第二档 window ≈ **11/02 08:40 – 约 09:36 ET**；同文件报告（commit `bc0af56` / state body `5af5dd8` / tip `feccd69`；**SILENT**）。第三档 window ≈ **11/02 09:36 – 约 10:34 ET**；同文件报告（commit `ecd0ec4` / state body `ca9c09f` / tip `bb05d8b`；**SILENT**）。第四档 window ≈ **11/02 10:34 – 约 11:38 ET**；同文件报告（commit `61c29d6` / state body `ec4647d` / tip `3f196ac`；**SILENT**）。第五档 window ≈ **11/02 11:38 – 约 12:34 ET**；同文件报告（commit `8e5a1bd` / state body `3bad158` / tip `30ea8eb`；**SILENT**）。第六档 window ≈ **11/02 12:34 – 约 13:38 ET**；同文件报告（commit `1381893` / state body `fbfa360` / tip `3a9dd97`；**SILENT**）。本档为今日**第七档**（置顶追加；**OBS-038 同周期二次跑旗标**）。
 
+## 盘中 · 2026-11-02 约 14:42 ET（03:42 HKT Tue Nov 3）· 定时 · 盘中新闻 · 第七档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第七档**盘中；slot=`seventh ~14:42 ET / 03:42 HKT`；触发 UTC `2026-11-02T19:42:33.719Z`；接第六档终点 ≈ **13:38 ET**；**OBS-038 同周期二次跑旗标**（同日第七档再跑）；OBS-036：相对 :34 档约晚 **~8 分**（触发 ~19:42Z / cron 03:34 HKT），只记勿改 cron；**不把第一～六档正文当本窗新发现**，本窗条目均重新拉源判定）
+时间窗（美东）：**2026-11-02 13:38 – 约 14:42 ET**（港时约 02:38 – 03:42 HKT Tue；EST UTC−5）
+行情状态：RTH 已开；Yahoo chart 取样约 **14:41 ET / 03:41 HKT**（本档 Yahoo chart **可用**）。第一～六档已报 INTC AH/评级、SPCX Boost/T-Mobile 媒体洽谈、NOK/IBKR 软稿、开盘回稳→午后回吐/油价外交/选举日历/Oracle·Anthropic·Apple·Marvell 旁注等只写「续」。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）→ Finnhub 钥匙串不可达；本轮 **跳过** company-news（calls=0）
+- ❌ **Mac mini 离线**（`072d4fa3-…` ListMachines `connected=false`）→ 无法 HMAC `asst_get` / Gateway；持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交股数可能不准）；watchlist 面板不可达 → **关注列表暂不可用**（宇宙仍并入既有 watch=NOK）
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**；universe unique **67**
+- Finnhub ❌（MacBook 离线；calls=0）
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **13:38 – 约 14:55 ET**，**67/67 读取成功**，本窗命中 **11**（**JPM 424B2×11**）；**持仓四标的 0**
+- 公开 RSS ✅：CNBC Top **14** / Economy **0** / Markets **0** / Tech **2**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价、WebSearch（午后回吐 / 油价续跌 / Intel 价量加深 / SPCX Boost+Shotwell Trump Account 媒体续 / Fed 会议投票次数媒体复述 / 中期选举日历）
+- 关注：Mac mini 离线 → **关注列表暂不可用**（宇宙仍含既有 watch=NOK）
+- 失败 / 降级：MacBook+Mac mini 均离线 → Finnhub 不可用；Gateway/HMAC 不可达 → 持仓快照；关注面板空
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **午后回吐 / 分化续写（新取样；alone 不够抬）**：Yahoo 约 14:41 ET：道指 **52087.08（+0.61%）**、标普 **7563.24（−0.22%）**、纳指 **25278.166（−0.62%）**；VIX **21.11（+8.70%）**；美债 10Y **4.886%（−0.87%）**。相对第六档约 13:40（道 +0.99% / 标普 +0.30% / 纳 +0.18% / VIX +1.34%）标普与纳指翻绿、波动明显回升。CNBC Top 约 **14:43 ET**「S&P 500 pulls back as tech stock losses outweigh cooler oil prices ahead of midterms…」；NYPost/AP/Yahoo live 午后综述同族（道指仍偏强、科技回吐）。**盘中回吐/分化 alone 不够抬 major_macro**（第一～六档同题延伸）。
+2. **油价续跌 + 美伊外交预期（续写；非政策硬冲击）**：Yahoo futures 约 WTI **96.60（−7.22%）**、Brent **104.85（−7.56%）**；午后略自低点回弹但仍处大幅下跌带；媒体仍以 Iran peace-talk hopes / 油价大跌支撑道指叙事为主。第六档约 −8% → **同题续写 alone 不够再抬 major_macro**（无新 FOMC / 无已落地停火或封锁解除硬政策）。
+3. **中期选举日历（周二 11/03；不抬）**：CNBC Top 约 **14:15** prediction-market 参院概率；约 **14:38** DOJ/加州邮寄选票最高法院请求；约 **13:59**「Defense, healthcare, crypto and AI: How the midterm election could affect stocks」；GNews/USA Today 选举后股史旁注 → **日历/政治程序，非已落地政策硬冲击**。
+4. **Fed「少投票次数」媒体复述（续；不抬）**：CNBC Top 约 **14:21 ET**「Fed will vote on rates less often…」复述 10/28 Warsh 记者会已宣布的 2027/2028 会议日程结构调整（非本窗新决议）；Fed press_all / monetary 本窗仍 **0** → **制度日程媒体复述，非利率决议硬冲击**。
+5. **Apple 盘后财报日历（旁注；不抬）**：CNBC Top/Tech 约 **13:43** Apple earnings live / New CEO John Ternus → **非持仓系统性硬冲击**。
+6. **其他**：CNBC Tech/Top 约 **14:32** Lumentum/Marvell AI connectivity deal 软稿（选股 LITE 旁注）；约 **14:32** 佛州坠机调查；法官驳回 DOJ 案等 → **运营/本地/选股旁注，不按股票系统性硬冲击抬**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：AH 已短推后的盘中价量加深 + 分析师/财报复述**。
+   - **价量**：Yahoo 约 **60.485（−8.02%）** vs 周五收 $65.76（取样 ~14:41 ET）；相对第六档 Yahoo ~61.615/−6.30% **继续走弱**（仍处 AH/周五深跌后的消化带）。
+   - **媒体**：Yahoo 约 **14:03–14:30**「AMD to report…following disappointing showing from Intel」「Intel’s 29% Plunge Its Worst In Decades」等复述周五暴跌/指引与评级；Investing.com 等午间仍复述 Q4 指引与目标价下调（第一～六档已记）→ **非新公司硬申报**。
+   - **EDGAR**：本窗持仓 **0**；Classiq / Intel×Oracle **无新硬进展** → **续**。价量 alone + 评级复述 **不够再抬 material_new**。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续：Boost Mobile 媒体洽谈 + Shotwell Trump Account 赠股媒体；无成交/无 EDGAR**。
+   - **价量**：Yahoo 约 **137.63（+2.16%）** vs 周五收 $134.72（相对第六档 ~139.19/+3.32% 回吐部分涨幅）。
+   - **媒体**：CNBC/GNews 约 **13:38**「Trump Account holders to receive SpaceX stock from Gwynne Shotwell in December」（个人/家庭赠股入儿童账户，**非公司并购成交**）；Yahoo 约 **13:58–14:14** Musk telecom / Verizon CEO 对 SpaceX 移动计划警告软稿；Boost/EchoStar 洽谈仍为报道级（第一～六档已记）→ **均为报道级，无成交公告**。
+   - **EDGAR**：本窗持仓 **0** → **媒体续写 alone 不够抬 material_new**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **续：Q3/FCF 与评级复述空窗**。
+   - Yahoo 约 **8.325（−2.75%）**；本窗 Yahoo/GNews 持仓窗内 **0** 新硬稿；除息约 **11/05** 日历旁注 → **无新 6-K/硬申报** → **续，不抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **续：10 月经纪指标例行（本窗无新硬稿）**。
+   - Yahoo 约 **75.77（−1.47%）**；本窗 Yahoo/GNews **0**；第六档已记 Oct DARTs/经纪指标例行 → **无新 8-K/并购**；**无新 EDGAR** → **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】JPM** · 本窗例行 **424B2×11**。Yahoo 约 **341.22（+1.24%）**。
+6. **【选股】LITE / AMD / NVDA / AMZN / AAPL / CRWV** · 盘中：Lumentum/Marvell AI connectivity 媒体旁注；AMD **471.73（−6.55%）**、NVDA **203.29（−0.66%）**、AMZN **247.78（+3.09%）**、AAPL **337.16（−2.17%）**（盘后财报日历）；CRWV **50.457（−8.04%）**；芯片/AI 回吐续写。
+7. **【选股】XOM / CVX** · 油价续跌旁注：XOM **180.73（−3.48%）**、CVX **228.57（−2.95%）**；本窗无新持仓相关 10-Q（XOM 10-Q 已在第六档记）。
+8. **【关注】NOK** · 见持仓条。
+
+### SEC EDGAR（11/02 13:38 ET – 约 14:55 ET）
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**11**（JPM **424B2×11**）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B **不够抬** material_new_holding
+
+### 盘中突发提示
+- 无持仓新硬申报；无 FOMC 利率决议；Fed press 本窗 0（「少投票」为 10/28 日程复述）。
+- SPCX Boost 仍为**报道级洽谈**；Shotwell Trump Account 赠股为**个人捐赠媒体**，无公司成交/无 EDGAR → **不抬短推旗**。
+- INTC 盘中续弱至约 −8% 仍属 AH 已短推后的价量加深 → **不按 material_new**。
+- 午后指数回吐 + 油价续跌属风险偏好/地缘预期续写，**不作重大宏观异动**。
+- Apple 盘后 / Lumentum–Marvell / 选举日历属旁注，非持仓硬事件。
+
+### 推送判定
+- `material_new_holding_event` = **false**（INTC AH 已短推；本窗仅盘中价量加深/评级复述；SPCX Boost+Shotwell 媒体续写无 EDGAR；IBKR/NOK 软；持仓 EDGAR 0）
+- `major_macro` = **false**（午后回吐 alone 不够；油价/外交同题续写不抬；无新 FOMC；中期选举为日历；Fed 投票次数为既有日程复述；Apple/LITE 旁注不抬）
+- `should_push_user` = **false** → **SILENT**（不短推峰哥）
+
+---
 ## 盘中 · 2026-11-02 约 13:38 ET（02:38 HKT Tue Nov 3）· 定时 · 盘中新闻 · 第六档
 
 模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第六档**盘中；slot=`sixth ~13:38 ET / 02:38 HKT`；触发 UTC `2026-11-02T18:38:18.398Z`；接第五档终点 ≈ **12:34 ET**；**OBS-038 同周期二次跑旗标**（同日第六档再跑）；OBS-036：相对 :34 档约晚 **~4 分**（触发 ~18:38Z / cron 02:34 HKT），只记勿改 cron；**不把第一/二/三/四/五档正文当本窗新发现**，本窗条目均重新拉源判定）
