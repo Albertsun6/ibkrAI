@@ -4,12 +4,13 @@
   "close": "2026-09-14T20:32:38Z",
   "status": "ok_degraded",
   "missing": [
-    "live_positions",
-    "watchlist_panel",
+    "finnhub_macbook_offline",
     "gateway_disconnected_positions_empty",
-    "finnhub_macbook_offline"
+    "gateway_unreachable_both_offline",
+    "live_positions",
+    "watchlist_panel"
   ],
-  "intraday_runs": 38,
+  "intraday_runs": 39,
   "intraday_expected": 7,
   "last_attempt_premarket": "2026-10-30T13:31:25.684Z",
   "last_attempt_premarket_status": "ok_degraded",
@@ -25,9 +26,9 @@
   ],
   "last_attempt_intraday_range": "2026-10-30T21:09:45.139Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-11-02T13:33:38Z",
+  "intraday_news": "2026-11-02T14:36:47.495Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-11-02T13:33:38Z",
+  "last_attempt_intraday_news": "2026-11-02T14:36:47.495Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -52,8 +53,8 @@
     "NOK",
     "SPCX"
   ],
-  "intraday_news_macro_count": 7,
-  "intraday_news_company_count": 12,
+  "intraday_news_macro_count": 6,
+  "intraday_news_company_count": 9,
   "intraday_range_universe": 67,
   "intraday_range_counts": {
     "holdings": 4,
@@ -118,30 +119,13 @@
   "intraday_news_edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "hits": 38,
+    "hits": 6,
     "reads": "67/67",
-    "window_et": "2026-10-30T15:43/2026-11-02T08:40",
+    "window_et": "2026-11-02T08:40/2026-11-02T09:50",
     "breakdown": {
-      "JPM_424B2": 17,
-      "NBIS_4": 2,
-      "XEL_8-K": 2,
-      "CRWV_4": 1,
-      "ETR_8-K": 1,
-      "GFI_6-K": 1,
-      "GOOGL_424B5": 1,
-      "GOOGL_4": 1,
-      "JPM_424B8": 1,
-      "JPM_FWP": 1,
-      "JPM_424B3": 1,
-      "LITE_8-K": 1,
-      "MSFT_424B2": 1,
-      "PCG_4": 1,
-      "SII_6-K": 1,
-      "SNDK_10-Q": 1,
-      "V_144": 1,
-      "WAL_8-K": 1,
-      "WAL_10-Q": 1,
-      "XEL_424B5": 1
+      "LITE_425": 3,
+      "JPM_424B2": 2,
+      "D_424B5": 1
     },
     "holdings_filings": []
   },
@@ -184,9 +168,9 @@
     "SPCX": 1.0,
     "live": false,
     "source": "snapshot 2026-10-10 05:07 HKT",
-    "gateway": "Mac mini offline (ListMachines connected=false); cannot HMAC; reuse snapshot"
+    "gateway": "MacBook+Mac mini both ListMachines connected=false; cannot HMAC; reuse snapshot"
   },
-  "intraday_news_pushed": "SILENT(first; weekend→Mon premarket; INTC CONT; SPCX Boost media soft; futures rebound+oil−4% not major; holdings EDGAR 0; Finnhub skip; both machines offline)",
+  "intraday_news_pushed": "SILENT(second; OBS-038 same-day flag; INTC CONT open −2%; SPCX Boost media+T-Mobile CEO soft no EDGAR; oil−6% diplomacy CONT not major; holdings EDGAR 0; Finnhub skip; both machines offline)",
   "premarket_news_edgar": {
     "ok": true,
     "symbols_checked": 67,
@@ -295,7 +279,11 @@
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "intraday_news_window_et": "2026-10-30T15:43/2026-11-02T08:40",
+  "intraday_news_window_et": {
+    "since": "2026-11-02T08:40",
+    "until": "2026-11-02T09:36",
+    "note": "second slot; RTH first hour; EST UTC-5; after first ~08:40; OBS-038 same-day second run flag"
+  },
   "intraday_range_note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续；RTH −28.58% 入日K alone 不够；GDP/纳指卖压续；ATR 67/67 close=2026-10-30；风险合计≈$8529",
   "premarket_news_macro_count": 7,
   "premarket_news_company_count": 16,
@@ -350,7 +338,7 @@
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-30/premarket-news.md",
   "premarket_news_report_commit": "57282115413d67775ad6760c944493c26ecfd0ec",
   "intraday_range_report_commit": "a8902f8d845baa8b335850d4f4a15eb15bec1b1f",
-  "intraday_news_slot": "first",
+  "intraday_news_slot": "second",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "holdings": 4,
@@ -928,9 +916,9 @@
   "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-10-30/intraday-news.md",
   "degraded": true,
   "degraded_reasons": [
-    "MacBook offline → Finnhub keychain unreachable (calls=0)",
-    "Mac mini offline → cannot HMAC asst_get / Gateway; positions snapshot 2026-10-10",
-    "watchlist panel unavailable (Mac mini offline)"
+    "MacBook offline → Finnhub skipped",
+    "Mac mini offline → Gateway/HMAC unreachable → positions snapshot 2026-10-10",
+    "watchlist panel unavailable"
   ],
   "holdings_live": false,
   "holdings_source": "snapshot 2026-10-10 05:07 HKT",
@@ -955,7 +943,7 @@
   },
   "machines": {
     "MacBook": "offline",
-    "Mac_mini": "online; Gateway disconnected"
+    "Mac_mini": "offline"
   },
   "run_id": "r134-20261028-intraday-sixth",
   "updated_at": "2026-10-29T17:42:04.428Z",
@@ -1197,7 +1185,7 @@
       "state_commit": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3"
     }
   ],
-  "obs038": "same-cycle fifth-slot flag",
+  "obs038": "same-day second intraday slot 2026-11-02 (flag)",
   "note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续；RTH −28.58% 入日K alone 不够；GDP/纳指卖压续；ATR 67/67 close=2026-10-30；风险合计≈$8529",
   "intraday_range_push_reason": "PUSH: material_new_holding_event — INTC Q3 FY2026 AH earnings (beat EPS, miss Q4 guide, Israel fab, AH -16~-20%); major_macro false (GDP/通胀续)",
   "intraday_range_material_new_holding_event": true,
@@ -1209,7 +1197,7 @@
   "push": "SILENT",
   "late_note": "queue delay ~56m past 08:35 ET target (OBS-036); classified as premarket NOT first intraday; do not change cron; trigger 09:31 ET / 21:31 HKT; market already open ~1m",
   "obs036_trigger_et": "09:31",
-  "obs036": "premarket queue delay ~56m; NOT first intraday",
+  "obs036": "~0–3 min past :34 (trigger 14:36:47Z; no cron change)",
   "premarket_news_quotes_sample": {
     "IBKR": {
       "price": 77.22,
