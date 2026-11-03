@@ -852,7 +852,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "1f91602297973841616c548bf65e8a969bee13ac",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "seventh",
@@ -1052,7 +1052,14 @@
     "fbfa36083abe82c733e39d0562bc7855554561e8",
     "6f289a77dcd7977f675ae374fdf482beaf41a701",
     "32680bd01ac7a174530a4fa4412ba89f701187bd",
-    "bc61b142a6633d658d5b5958b880618fac77e4ee"
+    "bc61b142a6633d658d5b5958b880618fac77e4ee",
+    "1f91602297973841616c548bf65e8a969bee13ac",
+    {
+      "trigger": "2026-11-03T14:42:01.039Z",
+      "slot": "first",
+      "state_body": "1f91602297973841616c548bf65e8a969bee13ac",
+      "report": "5002f66190ac06a9602b02fa6246632da8b5fbb8"
+    }
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-03/premarket-news.md",
@@ -1280,7 +1287,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "PENDING",
+  "intraday_news_state_commit_body": "1f91602297973841616c548bf65e8a969bee13ac",
   "intraday_news_obs036": "~+8 min past :34 (trigger 14:42:01Z; cron ~:34; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -1332,7 +1339,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "11345071d721a996e98439d910d83cd868b1924a",
   "last_report_commit": "61c29d6eb1112e2c337a789b0dcc4674a8f5e4ab",
-  "intraday_news_state_tip": "PENDING",
+  "intraday_news_state_tip": "1f91602297973841616c548bf65e8a969bee13ac",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
