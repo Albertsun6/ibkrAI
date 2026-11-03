@@ -1,6 +1,94 @@
 # 盘中新闻 · 2026-11-03（#134 · 模式：盘中定时 · 部分降级）
 
-接上档盘前：`premarket_news` ≈ **2026-11-02 14:42 – 2026-11-03 约 08:33 ET**；报告 `reports/2026-11-03/premarket-news.md`（commit `668705d`；state body `fc8fc8f` / tip `82dcab8`；**SILENT**）。接上档盘中末档：`intraday_news` seventh ≈ 2026-11-02 **13:38 – 约 14:42 ET**；报告 `reports/2026-11-02/intraday-news.md`（commit `a269d3b`；state tip `bc61b14`；**SILENT**）。第一档 window ≈ **08:33 – 约 09:42 ET**；报告同文件（commit `5002f66` / state body `1f91602` / tip `e14f20d`；**SILENT**）。本档为今日**第二档**（置顶追加；**OBS-038 同周期二次跑旗标**）。
+接上档盘前：`premarket_news` ≈ **2026-11-02 14:42 – 2026-11-03 约 08:33 ET**；报告 `reports/2026-11-03/premarket-news.md`（commit `668705d`；state body `fc8fc8f` / tip `82dcab8`；**SILENT**）。接上档盘中末档：`intraday_news` seventh ≈ 2026-11-02 **13:38 – 约 14:42 ET**；报告 `reports/2026-11-02/intraday-news.md`（commit `a269d3b`；state tip `bc61b14`；**SILENT**）。第一档 window ≈ **08:33 – 约 09:42 ET**；报告同文件（commit `5002f66` / state body `1f91602` / tip `e14f20d`；**SILENT**）。第二档 window ≈ **09:42 – 约 10:42 ET**；报告同文件（commit `0428bc3` / state body `69d5781` / tip `4be66f1`；**SILENT**）。本档为今日**第三档**（置顶追加；**OBS-038 同周期再跑旗标**）。
+
+## 盘中 · 2026-11-03 约 11:35 ET（00:35 HKT Wed Nov 4）· 定时 · 盘中新闻 · 第三档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第三档**盘中；slot=`third ~11:35 ET / 00:35 HKT`；触发 UTC `2026-11-03T16:35:44.963Z`；接第二档终点 ≈ **10:42 ET**；**OBS-038 同周期再跑旗标 · 第三档**（同日第三档再跑；双机离线；不把第一/二档/盘前正文当本窗新发现）；OBS-036：相对 :34 档约晚 **~+1 分**（触发 ~16:35Z / cron 00:34 HKT），只记勿改 cron；本窗条目均重新拉源判定）
+时间窗（美东）：**2026-11-03 10:42 – 约 11:35 ET**（港时约 23:42 HKT Tue – 00:35 HKT Wed；EST UTC−5）
+行情状态：RTH 已开约 130 分钟；Yahoo chart 取样约 **11:37 ET / 00:37 HKT**（开盘后第三小时）。第一/二档/盘前已报 INTC AH/Form4/价量、SPCX Boost/Shotwell 媒体洽谈、NOK/IBKR 软续、盘中分化/油价·伊朗同主题、中期选举日历、AAPL 内存/芯片续涨、就业/Disney/Shopify 旁注等只写「续」。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）→ Finnhub 钥匙串不可达；本轮 **跳过** company-news（calls=0）
+- ❌ **Mac mini 离线**（`072d4fa3-…` ListMachines `connected=false`）→ 无法 HMAC `asst_get` / Gateway；持仓**沿用 2026-10-10 05:07 HKT 快照**（IBKR 3.5761、INTC 401、NOK 11,010、SPCX 1；快照后若有成交股数可能不准）；watchlist 面板不可达 → **关注列表暂不可用**（宇宙仍并入既有 watch=NOK）
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**；universe unique **67**
+- Finnhub ❌（MacBook 离线；calls=0）
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **10:42 – 约 11:45 ET**，**67/67 读取成功**，本窗命中 **74**（**JPM 424B2×68 + FWP×5 + 424B3×1**）；**持仓四标的 0**
+- 公开 RSS ✅：CNBC Top **11** / Economy **1** / Markets **0** / Tech **3**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch（盘中分化续 / 中期选举日 / 油价续落·伊朗外交同题 / 芯片续涨·AMD 盘后日历 / SPCX Boost 媒体续 / INTC 价量复述 / NOK Moody's 评级）
+- 关注：Mac mini 离线 → **关注列表暂不可用**（宇宙仍含既有 watch=NOK）
+- 失败 / 降级：MacBook+Mac mini 均离线 → Finnhub 不可用；Gateway/HMAC 不可达 → 持仓快照；关注面板空
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **中期选举日盘中分化续（日历；不抬）**：Yahoo 约 11:37 ET：道指 **51798.42（−0.36%）**、标普 **7573.11（+0.42%）**、纳指 **25366.502（+0.80%）**；VIX **20.59（−2.65%）**；^TNX **4.933（+0.80%）**。CNBC Top 约 **11:31**「Midterm elections could jolt stocks if Democrats sweep Congress」；约 **11:00**「The most bearish post-midterm scenario…」；Yahoo/WebSearch：选举日盘中分化、AMD 盘后财报日历。**盘中涨跌 alone + 选举日历不够抬 major_macro**（第一/二档同题延伸）。
+2. **油价续落 + 美伊外交同题（同题加深；非政策硬冲击）**：Yahoo futures 约 WTI **95.74（−0.75%）**、Brent **103.21（−1.49%）**；CNBC Top 约 **11:01 ET**「Crude oil prices fall for second day as market hopes for diplomatic resolution to Iran war」；GNews/CNBC/WebSearch：卡塔尔斡旋、外交乐观与盘中油价续落（同题复述，无已落地停火/封锁解除硬政策）。盘前/第一/二档已记同题 → **同题加深 alone 不够再抬 major_macro**（无新 FOMC）。
+3. **就业/公司旁注（不抬）**：CNBC Economy/Top 约 **11:10**「Job openings posted big September gain…」；约 **10:51** Disney 裁员计划；约 **10:58** Shopify 财报后回落；约 **10:52** Palantir 财报后回落 → **第二档已旁注同题；非系统性突发政策冲击**。
+4. **芯片盘中续涨 / AMD 盘后日历（风险偏好续；不抬）**：Yahoo：NVDA **208.12（+3.00%）**、AMD **488.059（+4.55%）**、MU **849.24（+1.88%）**、SNDK **1116.07（+3.81%）**、AMAT **380.32（+1.55%）**；Yahoo/WebSearch 续写芯片反弹与 AMD 盘后 → **价量 alone 不够抬 major_macro**。
+5. **利率 / Fed（续，不抬）**：Fed Monetary / press_all 本窗 **0**；GNews 软旁注 → **无新决议**。
+6. **AAPL 内存成本指引拖累续（选股旁注；不抬）**：Yahoo AAPL 约 **331.87（−1.91%）**；第一/二档已记 → **续，不抬**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：AH/周一深跌后的盘中反弹价量 + 分析师/媒体复述**。
+   - **价量**：Yahoo 约 **60.725（+1.26%）** vs 周一收 $59.97（取样 ~11:37 ET）；较第二档 ~+2.7% / 第一档 ~+3.6% 进一步收敛，仍处消化带。
+   - **媒体**：Yahoo/GNews/WebSearch Motley Fool/StreetInsider/Investing「Intel shares rise…」「Why Intel Stock Collapsed…」「Cash Flow Problems…」复述 AH 后跌幅、数据中心收入与开盘反弹；New Street/Classiq/Oracle 续 → **非新公司硬申报**。
+   - **EDGAR**：本窗持仓 **0**（盘前 Form4 例行已记）；Classiq / Intel×Oracle **无新硬进展** → **续**。价量 alone + 评级/媒体复述 **不够再抬 material_new**。
+2. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续：Boost Mobile / EchoStar 媒体洽谈复述；旁注估值/运营商软稿**。
+   - **价量**：Yahoo 约 **140.61（+3.11%）** vs 周一收 $136.37（较第二档 ~+4.2% 略收敛）。
+   - **媒体**：Yahoo/GNews/WebSearch Motley Fool「Monster Quarter… Still Down 38%」；TheStreet「fires back at T-Mobile…」；Telecoms/Investing 续写 Boost/EchoStar 洽谈与 MVNO 门槛 → **均为报道级复述，无成交公告、无 SPCX EDGAR**（GNews SPCX_Boost 本窗 0 新硬条目）。
+   - **EDGAR**：本窗持仓 **0** → **媒体续写 alone 不够抬 material_new**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **本窗新：Moody's 上调至 Baa3（投资级）旁注；仍不抬**。
+   - **价量**：Yahoo 约 **8.475（+2.11%）**。
+   - **媒体**：Yahoo RSS 约 **11:08**「Moody's lifts Nokia to Baa3 investment grade on AI and cloud momentum」；Investing.com 约 10:38 ET 同题。属**第三方信用评级动作**（非公司 6-K/成交/EDGAR）；近端仍记重组费用与 FCF 承压 → **不够抬 material_new**（类比 INTC 分析师上调不抬）。
+   - **EDGAR**：本窗持仓 **0** → **续/旁注，不抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 约 **77.12（+3.06%）**；GNews/ad-hoc 约 **10:43**「…autonomous AI trading toolkit」属产品/Connector 软稿（公司 10/21–10/27 已发 Autonomous Trading；本窗无新 EDGAR）→ **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】AAPL** · 内存成本指引拖累续：Yahoo 约 **331.87（−1.91%）** → **选股旁注，非持仓**。
+6. **【选股】NVDA / AMD / MU / SNDK / AMAT** · 盘中续涨；AMD 盘后财报日历（见宏观）。
+7. **【选股】SHOP / 旁注 PLTR** · Shopify/Palantir 财报后回落（CNBC Tech；第二档已旁注）→ **选股旁注**。
+8. **【选股】JPM** · 本窗例行 **JPM 424B2×68 + FWP×5 + 424B3×1**。
+9. **【关注】NOK** · 见持仓条（Moody's 旁注）。
+
+### SEC EDGAR（11/03 10:42 ET – 约 11:45 ET）
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**74**（JPM **424B2×68 + FWP×5 + 424B3×1**）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B/FWP **不够抬** material_new_holding
+
+### 行情样本（Yahoo chart ~11:37 ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 77.12 | +3.06 |
+| INTC | 60.725 | +1.26 |
+| NOK | 8.475 | +2.11 |
+| SPCX | 140.61 | +3.11 |
+| ^DJI | 51798.42 | −0.36 |
+| ^GSPC | 7573.11 | +0.42 |
+| ^IXIC | 25366.502 | +0.80 |
+| CL=F | 95.74 | −0.75 |
+| BZ=F | 103.21 | −1.49 |
+| ^VIX | 20.59 | −2.65 |
+| ^TNX | 4.933 | +0.80 |
+
+### 盘中突发提示
+- 无持仓新硬申报；无 FOMC 决议/突发政策硬冲击。
+- SPCX Boost 仍为**报道级洽谈**复述 → **不抬短推旗**。
+- NOK Moody's Baa3 上调为本窗新旁注，属第三方评级、无公司 EDGAR → **不抬短推旗**。
+- 盘中指数分化 + 油价同题续落属风险偏好/地缘预期续写，**不作重大宏观异动**。
+- 就业空缺/Disney/Shopify/Palantir 属旁注，非持仓硬事件。
+
+### 推送判定
+- `material_new_holding_event` = **false**（INTC AH/Form4/价量续；本窗仅盘中反弹收敛/媒体复述；SPCX Boost 媒体续写无 EDGAR；NOK Moody's 第三方评级旁注不够；IBKR 产品软稿；持仓 EDGAR 0）
+- `major_macro` = **false**（盘中涨跌 alone 不够；油价/伊朗同题加深不抬；无新 FOMC；中期选举为日历；就业/公司旁注不抬）
+- `should_push_user` = **false** → **SILENT**（不短推峰哥）
+
+---
 
 ## 盘中 · 2026-11-03 约 10:42 ET（23:42 HKT Tue Nov 3）· 定时 · 盘中新闻 · 第二档
 
