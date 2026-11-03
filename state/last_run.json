@@ -899,7 +899,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "e4243c8d0f339c636ebb14114083851b5fdaef63",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "second",
@@ -1009,12 +1009,6 @@
       "state_commit": "ed48667e2f301ca8c0064230627343799301912a",
       "report_commit": "505815031fd17413cf4f8d6903dd249a548725fd"
     },
-    {
-      "trigger": "2026-10-30T16:43:15.548Z",
-      "slot": "third",
-      "state_commit": "c9828577e594bf8493d2940f8ef66e7d7406fa0a",
-      "report_commit": "5292e7ee0a1eba82fad1ae3111656a14ffabbaf1"
-    },
     "e303761cebc477c8e19b0a515590ef5672789e8e",
     {
       "trigger": "2026-10-30T19:43:24.005Z",
@@ -1027,11 +1021,6 @@
       "report": "08c0094d9c50b7104ad4e2700178858ccaa84734",
       "state_body": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3",
       "slot": "first"
-    },
-    {
-      "slot": "third",
-      "body": "ca9c09f45253abd4f040d5c94bf8797fe967a8ce",
-      "report": "ecd0ec4290a259d1135888791bb03549867986e7"
     },
     {
       "slot": "fourth",
@@ -1060,14 +1049,21 @@
       "slot": "second",
       "state_body": "69d578146e03947d30960baa024769e1eea175d3",
       "report": "0428bc34164c963d62c22ca2966e7d2043f9235b"
-    }
+    },
+    {
+      "trigger": "2026-11-03T16:35:44.963Z",
+      "slot": "third",
+      "state_body": "e4243c8d0f339c636ebb14114083851b5fdaef63",
+      "report": "7ac0bfdf62e20d557efefcffe29368df4888c9c2"
+    },
+    "e4243c8d0f339c636ebb14114083851b5fdaef63"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-03/premarket-news.md",
   "premarket_window_et": "2026-11-02T14:42/2026-11-03T08:33",
   "premarket_news_state_commit": "fc8fc8f34f929d1579e4f2db898faea31e554294",
   "report_commit": "a8902f8d845baa8b335850d4f4a15eb15bec1b1f",
-  "state_commit": "44af3e2a32df9ac3fbea51ed09090aa826a0ad3b",
+  "state_commit": "bc2f8cbfd9c0da602772ca02bb639386741cb283",
   "push_reason": "SILENT: no new holding hard event (INTC CONT price/media; SPCX Boost media CONT no EDGAR; NOK/IBKR soft; holdings EDGAR 0); major_macro false (midday mix + oil/Iran续 + midterms calendar; no FOMC)",
   "intraday_news_finnhub_detail": {
     "skipped": true,
@@ -1311,7 +1307,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "PENDING",
+  "intraday_news_state_commit_body": "e4243c8d0f339c636ebb14114083851b5fdaef63",
   "intraday_news_obs036": "~+1 min past :34 (trigger 16:35:44Z; cron 00:34 HKT; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -1361,9 +1357,9 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "11345071d721a996e98439d910d83cd868b1924a",
+  "state_commit_body": "e4243c8d0f339c636ebb14114083851b5fdaef63",
   "last_report_commit": "7ac0bfdf62e20d557efefcffe29368df4888c9c2",
-  "intraday_news_state_tip": "PENDING",
+  "intraday_news_state_tip": "e4243c8d0f339c636ebb14114083851b5fdaef63",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
