@@ -1198,7 +1198,7 @@
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-03/premarket-news.md",
   "premarket_window_et": "2026-11-02T14:42/2026-11-03T08:33",
-  "premarket_news_state_commit": "PENDING",
+  "premarket_news_state_commit": "fc8fc8f34f929d1579e4f2db898faea31e554294",
   "report_commit": "a8902f8d845baa8b335850d4f4a15eb15bec1b1f",
   "state_commit": "44af3e2a32df9ac3fbea51ed09090aa826a0ad3b",
   "push_reason": "SILENT: no new holding hard event (INTC AH already pushed; RTH/media CONT; NOK Q3/FCF CONT); major_macro false (AI-spend/Nasdaq CONT; Musalem speaker not hard shock)",
@@ -1395,7 +1395,7 @@
     }
   },
   "premarket_report_commit": "668705dc765a796ee7f59bbb44405903562b9775",
-  "premarket_state_commit": "PENDING",
+  "premarket_state_commit": "fc8fc8f34f929d1579e4f2db898faea31e554294",
   "intraday_news_premarket_bridge": {
     "mode": "missing",
     "note": "no reports/2026-11-01 or 2026-11-02/premarket-news.md on claude/reports; bridged from Fri sixth + weekend range",
