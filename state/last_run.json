@@ -28,14 +28,14 @@
   ],
   "last_attempt_intraday_range": "2026-11-03T21:00:53.139Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-11-04T16:34:38.342Z",
+  "intraday_news": "2026-11-04T17:42:04.717Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-11-04T16:34:38.342Z",
+  "last_attempt_intraday_news": "2026-11-04T17:42:04.717Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
-    "SEC_EDGAR_hardcoded_CIK",
+    "SEC_EDGAR",
     "Finnhub",
-    "CNBC_RSS_partial",
+    "CNBC_RSS",
     "CNBC_live",
     "Fed_press_RSS(0)",
     "Fed_press_monetary(0)",
@@ -47,9 +47,7 @@
   ],
   "intraday_news_failed": [
     "Mac mini offline",
-    "Gateway positions empty → snapshot fallback",
-    "SEC company_tickers 403 → hardcoded CIK (AU/CCJ/KGC/SNDK 404)",
-    "CNBC Top RSS empty"
+    "Gateway positions empty → snapshot fallback"
   ],
   "intraday_news_holdings_hit": [
     "IBKR",
@@ -124,15 +122,23 @@
   "intraday_news_edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "reads": "63/67",
-    "hits": 16,
-    "window_et": "2026-11-04T10:35/2026-11-04T11:45",
+    "reads": "67/67",
+    "hits": 5,
+    "window_et": "2026-11-04T11:34/2026-11-04T12:50",
     "breakdown": {
-      "JPM_424B2": 15,
-      "CAT_10Q": 1
+      "JPM_424B2": 4,
+      "INTC_Form4": 1
     },
-    "holdings_filings": [],
-    "note": "company_tickers.json 403; hardcoded CIK + SPCX=0001181412; AU/CCJ/KGC/SNDK 404"
+    "holdings_filings": [
+      {
+        "sym": "INTC",
+        "form": "4",
+        "et": "2026-11-04T12:19",
+        "acc": "0000050863-26-000195",
+        "desc": "CEO TAN LIP BU P 150000 @64.7312 (~$9.71M) Family Trust; txnDate 2026-11-02"
+      }
+    ],
+    "note": "company_tickers readable; INTC Form4 P treated as routine per #134 practice → not material"
   },
   "intraday_range_last_report": "reports/2026-11-04/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -251,7 +257,7 @@
     "SEC company_tickers 403 → hardcoded CIK (AU/CCJ/KGC/SNDK 404)",
     "CNBC Top RSS empty"
   ],
-  "intraday_news_note": "ok_degraded third ~11:34 ET Wed 11/04; SILENT; MacBook online Finnhub 67/67 win29; positions=[]→snapshot; watch=NOK live; EDGAR hardcoded CIK",
+  "intraday_news_note": "ok_degraded fourth ~12:42 ET Wed 11/04; SILENT; MacBook online Finnhub 67/67 win0; positions=[]→snapshot; watch=NOK live; EDGAR 67/67 hits5 incl INTC Form4",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -259,9 +265,9 @@
     "SPCX": 1.0
   },
   "intraday_news_window_et": {
-    "since": "2026-11-04T10:35",
-    "until": "2026-11-04T11:34",
-    "note": "third slot Wed 11/04; after second ~10:35; EST UTC-5; OBS-038 same-day third intraday after PUSH premarket + SILENT first/second"
+    "since": "2026-11-04T11:34",
+    "until": "2026-11-04T12:42",
+    "note": "fourth slot Wed 11/04; after third ~11:34; EST UTC-5; OBS-038 same-day fourth intraday after PUSH premarket + SILENT first/second/third"
   },
   "intraday_range_note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续（周二 RTH 60.55 +0.97%；SK hynix Ohio 媒体续）；SPCX Boost 媒体续无 EDGAR；NOK Moody Baa3 续；IBKR 软续；GDP/油价·伊朗/中期选举日历续不抬；ATR 67/67 close=2026-11-03；风险合计≈$8,192",
   "premarket_news_macro_count": 7,
@@ -278,8 +284,8 @@
   "premarket_news_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_pushed": false,
   "intraday_news_report": "reports/2026-11-04/intraday-news.md",
-  "intraday_news_run": "2026-11-04T16:34:38.342Z",
-  "intraday_news_trigger": "2026-11-04T16:34:38.342Z",
+  "intraday_news_run": "2026-11-04T17:42:04.717Z",
+  "intraday_news_trigger": "2026-11-04T17:42:04.717Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini offline",
   "intraday_range_yahoo_close_date": "2026-11-03",
@@ -306,13 +312,13 @@
   ],
   "intraday_range_run_hkt": "2026-11-04T05:04+08:00",
   "intraday_range_trigger": "2026-11-03T21:00:53.139Z",
-  "intraday_news_report_commit": "c129198",
+  "intraday_news_report_commit": "7fd9de2",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-04/premarket-news.md",
   "premarket_news_report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
   "intraday_range_report_commit": "e73660b144b0943d352d1cd57a98a3027d4a0b25",
-  "intraday_news_slot": "third",
+  "intraday_news_slot": "fourth",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "holdings": 4,
@@ -699,11 +705,22 @@
       },
       "material_new_holding_event": false,
       "major_macro": false
+    },
+    {
+      "slot": "fourth",
+      "trigger": "2026-11-04T17:42:04.717Z",
+      "status": "ok_degraded",
+      "push": "SILENT",
+      "report_commit": "7fd9de2",
+      "state_commit": null,
+      "window_et": "2026-11-04T11:34/12:42",
+      "material_new_holding_event": false,
+      "major_macro": false
     }
   ],
   "premarket_news_run": "2026-11-04T21:39+08:00",
   "mode": "intraday_news",
-  "slot": "third",
+  "slot": "fourth",
   "slot_label": "third ~11:34 ET / 00:34 HKT",
   "triggered_at": "2026-11-04T16:34:38.342Z",
   "window_et_start": "2026-11-04T10:35",
@@ -758,60 +775,60 @@
   "intraday_news_should_push_user": false,
   "intraday_news_state_commit": "a47adc9",
   "intraday_news_mode": "intraday_news",
-  "intraday_news_prior_slot": "second_2026-11-04",
-  "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; first/second CONT; midday price/media alone not enough)",
+  "intraday_news_prior_slot": "third_2026-11-04",
+  "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed; slots1-3 CONT; INTC Form4 CEO P logged as routine Form4; oil/Vance same-theme deepen not enough)",
   "intraday_news_report_path": "reports/2026-11-04/intraday-news.md",
   "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-04/intraday-news.md",
   "intraday_news_degraded": true,
   "intraday_news_quotes_sample": {
-    "sampled_et": "2026-11-04T11:37",
+    "sampled_et": "2026-11-04T12:49",
     "IBKR": {
-      "price": 77.61,
-      "chg_pct": 0.19
+      "price": 78.04,
+      "chg_pct": 0.75
     },
     "INTC": {
-      "price": 57.59,
-      "chg_pct": -4.89
+      "price": 58.82,
+      "chg_pct": -2.86
     },
     "NOK": {
-      "price": 8.23,
-      "chg_pct": -2.95
+      "price": 8.285,
+      "chg_pct": -2.3
     },
     "SPCX": {
-      "price": 135.785,
-      "chg_pct": -3.91
+      "price": 137.265,
+      "chg_pct": -2.86
     },
     "^DJI": {
-      "price": 53078.91,
-      "chg_pct": 2.5
+      "price": 53287.28,
+      "chg_pct": 2.9
     },
     "^GSPC": {
-      "price": 7675.68,
-      "chg_pct": 1.41
+      "price": 7707.79,
+      "chg_pct": 1.83
     },
     "^IXIC": {
-      "price": 25749.344,
-      "chg_pct": 1.49
+      "price": 25906.969,
+      "chg_pct": 2.11
     },
     "CL=F": {
-      "price": 91.96,
-      "chg_pct": -4.3
+      "price": 87.25,
+      "chg_pct": -9.2
     },
     "BZ=F": {
-      "price": 98.75,
-      "chg_pct": -4.68
+      "price": 93.52,
+      "chg_pct": -9.73
     },
     "^VIX": {
-      "price": 17.8,
-      "chg_pct": -14.55
+      "price": 17.09,
+      "chg_pct": -17.95
     },
     "^TNX": {
-      "price": 4.917,
-      "chg_pct": -0.71
+      "price": 4.896,
+      "chg_pct": -1.13
     }
   },
-  "intraday_news_run_hkt": "2026-11-05T00:44+08:00",
-  "intraday_news_obs038": "same-day third intraday slot 2026-11-04 after premarket PUSH + first/second SILENT (Qualcomm+midterms CONT; do not re-raise)",
+  "intraday_news_run_hkt": "2026-11-05T01:53+08:00",
+  "intraday_news_obs038": "same-day fourth intraday slot 2026-11-04 after premarket PUSH + first/second/third SILENT (Qualcomm+midterms CONT; INTC Form4 routine; do not re-raise)",
   "should_push_user": false,
   "intraday_news_state_commits": [
     "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
@@ -840,20 +857,20 @@
   "premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
-  "report_commit": "c129198",
+  "report_commit": "7fd9de2",
   "state_commit": "a47adc9",
   "push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; first/second CONT; midday price/media alone not enough)",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
     "fail_count": 0,
-    "window_hits": 29,
+    "window_hits": 0,
     "holdings_window_hits": {
-      "INTC": 1,
-      "SPCX": 3,
+      "INTC": 0,
+      "SPCX": 0,
       "IBKR": 0,
       "NOK": 0
     },
-    "window_et": "2026-11-04T10:35/11:34"
+    "window_et": "2026-11-04T11:34/12:42"
   },
   "intraday_news_runs": [
     {
@@ -1089,9 +1106,22 @@
       "report_commit": "c129198",
       "state_commit": "1e868a6",
       "state_body": "9c2dfd2"
+    },
+    {
+      "slot": "fourth",
+      "trigger": "2026-11-04T17:42:04.717Z",
+      "status": "ok_degraded",
+      "push": "SILENT",
+      "window_et": "2026-11-04T11:34/12:42",
+      "report_commit": "7fd9de2",
+      "state_commit": null,
+      "state_body": null,
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false
     }
   ],
-  "obs038": "same-day third intraday slot 2026-11-04 after premarket PUSH + first/second SILENT (Qualcomm+midterms CONT; do not re-raise)",
+  "obs038": "same-day fourth intraday slot 2026-11-04 after premarket PUSH + first/second/third SILENT (Qualcomm+midterms CONT; INTC Form4 routine; do not re-raise)",
   "note": "ok_degraded third ~11:34 ET Wed 11/04; SILENT; MacBook online Finnhub 67/67 win29; positions=[]→snapshot; watch=NOK live; EDGAR hardcoded CIK",
   "intraday_range_push_reason": "SILENT: material_new false (INTC AH already pushed 10/30 range; Tue RTH price alone insufficient; SK hynix Ohio unsigned media CONT; SPCX Boost/Shotwell media talks no EDGAR/deal; NOK Moody Baa3 media CONT; IBKR soft CONT); major_macro false (GDP/通胀 already pushed 10/29; FOMC 10/28 CONT; oil/Iran same-theme CONT; midterms Election Day calendar/no verified major result shock at ~16:00 ET)",
   "intraday_range_material_new_holding_event": false,
@@ -1200,7 +1230,7 @@
     "Mac_mini": "offline"
   },
   "intraday_news_state_commit_body": "9c2dfd2",
-  "intraday_news_obs036": "~on-time :34 (trigger 16:34:38Z; no cron change)",
+  "intraday_news_obs036": "~on-time :34-family (trigger 17:42:04Z ≈12:42 ET; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
   "yahoo_close_date": "2026-10-30",
