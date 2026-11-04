@@ -1,6 +1,92 @@
 # 盘中新闻 · 2026-11-04（#134 · 模式：盘中定时 · 部分降级）
 
-接上档盘前：`premarket_news` ≈ **2026-11-03 14:43 – 2026-11-04 约 08:33 ET**；报告 `reports/2026-11-04/premarket-news.md`（commit `0a7f78c`；state tip `7b54f6c`；**已短推** · SPCX–Qualcomm Dragonwing + 民主党翻控众参）。第一档 commit `64e3de7` / tip `f02853c`（**SILENT**）；第二档 commit `2c30233` / tip `8de0836`（**SILENT**）。本文件置顶为今日**第三档**盘中；第一/二档全文保留在下方。
+接上档盘前：`premarket_news` ≈ **2026-11-03 14:43 – 2026-11-04 约 08:33 ET**；报告 `reports/2026-11-04/premarket-news.md`（commit `0a7f78c`；state tip `7b54f6c`；**已短推** · SPCX–Qualcomm Dragonwing + 民主党翻控众参）。第一档 commit `64e3de7` / tip `f02853c`（**SILENT**）；第二档 commit `2c30233` / tip `8de0836`（**SILENT**）；第三档 commit `c129198` / tip `1e933e3`（**SILENT**）。本文件置顶为今日**第四档**盘中；第一/二/三档全文保留在下方。
+
+## 盘中 · 2026-11-04 约 12:42 ET（01:42 HKT Thu Nov 5）· 定时 · 盘中新闻 · 第四档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第四档**盘中；slot=`fourth ~12:42 ET / 01:42 HKT`；触发 UTC `2026-11-04T17:42:04.717Z`；接第三档终点 ≈ **11:34 ET**；**OBS-038 同日第四档盘中旗标**（盘前已 PUSH Qualcomm+民主党翻控众参；第一/二/三档 SILENT；本档一律标「续」，不把上档正文当本窗新发现）；OBS-036：相对 :34 档几乎准时（触发 ~17:42Z），只记勿改 cron；本窗条目均重新拉源判定）
+时间窗（美东）：**2026-11-04 11:34 – 约 12:42 ET**（港时约 00:34–01:42 HKT Thu；EST UTC−5）
+行情状态：RTH 已开约 3 小时；Yahoo chart 取样约 **12:49 ET / 01:49 HKT**。盘前已短推：SPCX–Qualcomm Dragonwing/Starlink Mobile、民主党翻控众参；第一/二/三档已写开盘与盘中价量/媒体续写 → 本档续，不抬。
+
+数据源状态：
+- ✅ **MacBook 在线**（`6720f21c-…` ListMachines `connected=true`）→ 引擎 :8787 可达；HMAC `GET /assistant/v1/positions` **ok 但 positions=[]** → 按铁律**不写无持仓**，回退 **2026-10-10 05:07 HKT 快照**；Finnhub 钥匙串可读；watchlist HMAC 可读
+- ❌ **Mac mini 离线**（`072d4fa3-…`）→ **不硬连**
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**；universe unique **67**
+- Finnhub ✅：MacBook 钥匙串拉 company-news；**calls=67**，成功 **67/67**；本窗 window_hits **0**（持仓窗 0；最近持仓命中仍落在上档 ≤11:03 ET）
+- SEC EDGAR ✅：`company_tickers.json` 本档可读；成功 **67/67**；Accepted（ET）过滤本窗 **11:34 – 约 12:50 ET**，本窗命中 **5**（**JPM 424B2×4** + **INTC Form4×1**）；持仓新申报仅 INTC Form4（CEO open-market P）
+- 公开 RSS ✅：CNBC Top 本窗 **10**；Economy **1**；Markets **2**；Tech **2**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch/CNBC live（选举后午间延续、油价·Vance/伊朗、SPCX/Qualcomm 媒体复述、INTC Form4 媒体）
+- 关注：MacBook HMAC watchlist ✅ → **watch=NOK**（sources=[watch]；follow 空）
+- 失败 / 降级：Mac mini 离线；Gateway 持仓空列表 → 快照回退；Finnhub 本窗窗命中 0（非失败）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | MacBook HMAC positions=[] → 快照 10/10 05:07 HKT；Mac mini 离线 | ⚠️ 快照 | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 选股 | GitHub main stock_picks.json | ✅ 64 | （略，同盘前/前三档） |
+| 关注·面板/峰哥 | MacBook HMAC `/assistant/v1/watchlist` | ✅ | NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **民主党翻控众参后的盘中反弹延续（续；不抬）**：CNBC live 约 **12:21 ET**「Dow rallies 1,500 points…」；Yahoo 约 12:49 ET：道指 **53287.28（+2.9%）**、标普 **7707.79（+1.83%）**、纳指 **25906.969（+2.11%）**；VIX **17.09（-17.95%）**；^TNX **4.896（-1.13%）**。CNBC Top 本窗多条选举复述（Vance/Iran、concession 分析等）→ **盘前已短推选举翻盘；前三档已写开盘与盘中大涨 → 盘中涨跌/媒体 alone 不够再抬 major_macro**。
+2. **油价加深回落 / Vance 归咎伊朗战争（同题续；不抬）**：CNBC 约 **11:43 ET**「Crude oil prices fall below $90… Vance blames GOP election defeat on Iran war」；Yahoo 约 WTI **87.25（-9.2%）**、Brent **93.52（-9.73%）**。选举后谈判预期 + Vance 表态加深油价跌幅 → **仍属已推中期选举/伊朗同题加深，无新停火硬协议/无新 FOMC → 不够再抬 major_macro**。
+3. **利率 / Fed（续，不抬）**：Fed Monetary / press_all 本窗 **0** → **无新决议**（最近 FOMC 声明仍为 10/28）。
+4. **板块分化续：Mag7/消费偏强 vs AI 基建/能源国防偏弱（价量；不抬）**：Yahoo：AMZN **+7.45%**、MSFT **+6.6%**、AAPL **+6.64%**；GEV **-10.75%**、CRWV **-9.12%**、TSLA **-2.22%**、NVDA **-1.62%**；XOM/CVX 随油价偏弱 → **价量 alone 不够抬 major_macro**。
+5. **CNBC 午间个股异动旁注（非系统性；不抬）**：约 **12:46 ET** midday movers（CRWV/MU/Booking/MCD/CVS 等）；约 **12:45 ET** CVS 分拆药店业务 → **非持仓/非系统性宏观冲击**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续：Qualcomm Dragonwing/Starlink Mobile 多年期协议（盘前已 PUSH）+ 选举后价量/媒体复述**。
+   - **价量**：Yahoo 约 **137.265（-2.86%）** vs 周二收 $141.31（较第三档约 −3.91% 跌幅收窄）。
+   - **媒体**：Yahoo/GNews 本窗多条 Tesla/SpaceX 选举后承压、Qualcomm 协议复述（约 11:52–12:31 ET）→ **盘前 ~08:30 已短推协议** → **标续，勿再抬**；Boost/Shotwell 洽谈本窗仍无新成交公告；Finnhub 本窗窗命中 **0**。
+   - **EDGAR**：本窗持仓 SPCX **0**（最近 8-K 仍 10/26）→ **已推协议 + 价量/媒体续写 alone 不够再抬 material_new**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：价量/软稿 + 本窗新 Form4（CEO open-market P；例程惯例不抬）**。
+   - **价量**：Yahoo 约 **58.82（-2.86%）** vs 周二收 $60.55（较第三档约 −4.89% 跌幅收窄）。
+   - **EDGAR 本窗**：Accepted **12:19 ET** Form **4**（reporting **TAN LIP BU / CEO**；交易日 **2026-11-02**；code **P** 购入 **150,000** 股 @ 加权均价 **$64.7312** ≈ **$9.71M**，Family Trust 间接持有；accession `0000050863-26-000195`）。GNews/Investing 约 12:24–12:47 ET 媒体复述。
+   - **判定**：本窗确有持仓硬申报（Form4 P），但 #134 对 Form4 按**例行**处理（盘前/前档 IBKR·INTC Form4 均标例行不抬）；**非**新成交公告/监管行动/未披露重大合同 → **material_new_holding_event=false**（记实，不短推）。价量/AMD 对比软稿续，不抬。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **续：软**。
+   - Yahoo 约 **8.285（-2.3%）**；本窗 Finnhub 窗 **0**；GNews 软稿「AI Orders…Nokia」；Moody Baa3 **续**；无新 6-K/硬申报 → **续，不抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 约 **78.04（+0.75%）**；本窗 Finnhub 窗 **0**；GNews 旁注 X Integration 软稿；盘前 Form4 例行已记 → **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】AMD / NVDA / MU / TSLA / CRWV / GEV / NBIS / SNDK** · 选举后 AI/数据中心与个股分化价量（GEV 约 -10.75%、CRWV 约 -9.12%、SNDK 约 -7.74%、MU 约 -5.38%）→ 选股旁注。
+6. **【选股】AMZN / MSFT / AAPL / GOOGL / META** · 盘中 Mag7 偏强价量 → 选股旁注。
+7. **【选股】JPM** · 本窗例行 **424B2×4**。
+8. **【选股】XOM / CVX / CAT** · 随油价/板块偏弱价量；CAT 上档 10-Q **续**。
+9. **【关注】NOK** · 见持仓条。
+
+### SEC EDGAR（11/04 11:34 ET – 约 12:50 ET）
+- 读取：**67/67** 成功（company_tickers 本档可读）
+- 本窗命中：**5**（JPM **424B2×4**；INTC **Form4×1**）
+- **持仓四标的新申报：INTC Form4×1**（IBKR/NOK/SPCX **0**）
+- Form4 例行 + 例行 424B **不够抬** material_new_holding（见上 INTC 条判定）
+
+### 行情样本（Yahoo chart ~12:49 ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 78.04 | +0.75 |
+| INTC | 58.82 | -2.86 |
+| NOK | 8.285 | -2.3 |
+| SPCX | 137.265 | -2.86 |
+| ^DJI | 53287.28 | +2.9 |
+| ^GSPC | 7707.79 | +1.83 |
+| ^IXIC | 25906.969 | +2.11 |
+| CL=F | 87.25 | -9.2 |
+| BZ=F | 93.52 | -9.73 |
+| ^VIX | 17.09 | -17.95 |
+| ^TNX | 4.896 | -1.13 |
+
+来源：合天引擎 HMAC（MacBook；positions=[]→快照）、Finnhub company-news、SEC EDGAR submissions、CNBC/Fed RSS、Yahoo/Google News RSS、Yahoo chart、WebSearch/CNBC live。只读巡检，不构成买卖建议。
+
+推送判定：
+- material_new_holding_event: **false**（INTC Form4 CEO P 记实但按例程例行不抬；Qualcomm/选举/价量续）
+- major_macro: **false**（选举反弹+油价/Vance 同题续；涨跌 alone 不够）
+- should_push_user: **false** → **SILENT**
+
+---
 
 ## 盘中 · 2026-11-04 约 11:34 ET（00:34 HKT Thu Nov 5）· 定时 · 盘中新闻 · 第三档
 
