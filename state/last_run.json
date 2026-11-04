@@ -712,7 +712,7 @@
       "status": "ok_degraded",
       "push": "SILENT",
       "report_commit": "7fd9de2",
-      "state_commit": "179944a",
+      "state_commit": "2243d1b",
       "window_et": "2026-11-04T11:34/12:42",
       "material_new_holding_event": false,
       "major_macro": false
@@ -773,7 +773,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "179944a",
+  "intraday_news_state_commit": "2243d1b",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "third_2026-11-04",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed; slots1-3 CONT; INTC Form4 CEO P logged as routine Form4; oil/Vance same-theme deepen not enough)",
@@ -860,7 +860,7 @@
   "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "report_commit": "7fd9de2",
-  "state_commit": "179944a",
+  "state_commit": "2243d1b",
   "push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; first/second CONT; midday price/media alone not enough)",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -1116,7 +1116,7 @@
       "push": "SILENT",
       "window_et": "2026-11-04T11:34/12:42",
       "report_commit": "7fd9de2",
-      "state_commit": "179944a",
+      "state_commit": "2243d1b",
       "state_body": "3a5a75a",
       "material_new": false,
       "major_macro": false,
@@ -1283,7 +1283,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
   "last_report_commit": "2c30233c9d4eebd1d66cee06b9ce3cab533f2715",
-  "intraday_news_state_tip": "179944a",
+  "intraday_news_state_tip": "2243d1b",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
