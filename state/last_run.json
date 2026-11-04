@@ -918,7 +918,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
+  "intraday_news_state_commit": "8de083642aaac9bfd2ea2efbe90f85ec42ce3bac",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "first_2026-11-04",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; first slot CONT; midday price alone insufficient)",
@@ -1000,7 +1000,8 @@
     "0e9fb13050a10e4934e143aed3a88128f57f4ad4",
     "f11c0207b323dcb1cd3e2d7b0ad7d3ce9c017825",
     "7f969e6a25addc5657fda7de1a188bcc40b7d51f",
-    "94d838b8047d373c01f1545972ea4aae8f9c7bd6"
+    "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
+    "8de083642aaac9bfd2ea2efbe90f85ec42ce3bac"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-04/premarket-news.md",
@@ -1356,7 +1357,7 @@
     "MacBook": "online",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
+  "intraday_news_state_commit_body": "8de083642aaac9bfd2ea2efbe90f85ec42ce3bac",
   "intraday_news_obs036": "~on-time :34 (trigger 15:35:12Z; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -1408,7 +1409,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
   "last_report_commit": "2c30233c9d4eebd1d66cee06b9ce3cab533f2715",
-  "intraday_news_state_tip": "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
+  "intraday_news_state_tip": "8de083642aaac9bfd2ea2efbe90f85ec42ce3bac",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
