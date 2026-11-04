@@ -1,6 +1,98 @@
 # 盘中新闻 · 2026-11-04（#134 · 模式：盘中定时 · 部分降级）
 
-接上档盘前：`premarket_news` ≈ **2026-11-03 14:43 – 2026-11-04 约 08:33 ET**；报告 `reports/2026-11-04/premarket-news.md`（commit `0a7f78c`；state tip `7b54f6c`；**已短推** · SPCX–Qualcomm Dragonwing + 民主党翻控众参）。本档为今日**第一档**盘中（新建日目录 `intraday-news.md`）。
+接上档盘前：`premarket_news` ≈ **2026-11-03 14:43 – 2026-11-04 约 08:33 ET**；报告 `reports/2026-11-04/premarket-news.md`（commit `0a7f78c`；state tip `7b54f6c`；**已短推** · SPCX–Qualcomm Dragonwing + 民主党翻控众参）。第一档 commit `64e3de7` / tip `f02853c`（**SILENT**）。本文件置顶为今日**第二档**盘中；第一档全文保留在下方。
+
+## 盘中 · 2026-11-04 约 10:35 ET（23:35 HKT Wed Nov 4）· 定时 · 盘中新闻 · 第二档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第二档**盘中；slot=`second ~10:35 ET / 23:35 HKT`；触发 UTC `2026-11-04T15:35:12.386Z`；接第一档终点 ≈ **09:34 ET**；**OBS-038 同日第二档盘中旗标**（盘前已 PUSH Qualcomm+民主党翻控众参；第一档 SILENT；本档一律标「续」，不把上档正文当本窗新发现）；OBS-036：相对 :34 档几乎准时（触发 ~15:35Z），只记勿改 cron；本窗条目均重新拉源判定）
+时间窗（美东）：**2026-11-04 09:34 – 约 10:35 ET**（港时约 22:34 – 23:35 HKT；EST UTC−5）
+行情状态：RTH 已开约 1 小时；Yahoo chart 取样约 **10:38 ET / 23:38 HKT**。盘前已短推：SPCX–Qualcomm Dragonwing/Starlink Mobile、民主党翻控众参；第一档已写开盘价量与续写 → 本档续，不抬。
+
+数据源状态：
+- ✅ **MacBook 在线**（`6720f21c-…` ListMachines `connected=true`）→ 引擎 :8787 可达；HMAC `GET /assistant/v1/positions` **ok 但 positions=[]** → 按铁律**不写无持仓**，回退 **2026-10-10 05:07 HKT 快照**；Finnhub 钥匙串可读；watchlist HMAC 可读
+- ❌ **Mac mini 离线**（`072d4fa3-…`）→ **不硬连**
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**；universe unique **67**
+- Finnhub ⚠️：MacBook 钥匙串拉 company-news；**calls=67**，成功 **66/67**（AMD 连接失败 1）；本窗 window_hits **0**（日稿多在 ≤08:51 ET，落在上档/盘前；持仓窗命中 0）
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **09:34 – 约 10:45 ET**，**67/67 读取成功**，本窗命中 **9**（**JPM 424B2×8** + **AMZN 144×1**）；**持仓四标的 0**
+- 公开 RSS ✅：CNBC Top **12** / Economy **1** / Markets **0** / Tech **1**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch（盘中选举后交易延续、SPCX/Qualcomm 媒体复述、INTC、油价·伊朗）
+- 关注：MacBook HMAC watchlist ✅ → **watch=NOK**（sources=[watch]；follow 空）
+- 失败 / 降级：Mac mini 离线；Gateway 持仓空列表 → 快照回退；Finnhub AMD 1 失败；本窗 Finnhub 窗命中 0（改依 Yahoo/GNews/CNBC/EDGAR）
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | MacBook HMAC positions=[] → 快照 10/10 05:07 HKT；Mac mini 离线 | ⚠️ 快照 | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 选股 | GitHub main stock_picks.json | ✅ 64 | （略，同盘前/第一档） |
+| 关注·面板/峰哥 | MacBook HMAC `/assistant/v1/watchlist` | ✅ | NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **民主党翻控众参后的盘中反弹延续（续；不抬）**：CNBC Top 约 **10:28–10:35 ET**「Dow rallies 1,000 points… / Midterm Election Day recap」；Yahoo 约 10:38 ET：道指 **52966.46（+2.28%）**、标普 **7697.44（+1.7%）**、纳指 **25935.303（+2.22%）**；VIX **17.24（-17.23%）**；^TNX **4.958（+0.12%）**。盘前已短推选举翻盘；第一档已写开盘大涨 → **盘中涨跌 alone 不够再抬 major_macro**。
+2. **油价 / 伊朗同题续（不抬）**：Yahoo futures 约 WTI **94.0（-2.18%）**、Brent **101.48（-2.05%）**；GNews/CNBC 油价随选举与伊朗谈判预期波动 → **同题加深 alone 不够再抬**（无新 FOMC / 无已落地停火硬政策）。
+3. **利率 / Fed（续，不抬）**：Fed Monetary / press_all 本窗 **0** → **无新决议**。
+4. **板块分化续：Mag7/消费偏强 vs AI 基建偏弱（价量；不抬）**：Yahoo：AMZN **7.09%**、MSFT **6.6%**、AAPL **6.62%**；GEV **-10.59%**、CRWV **-6.59%**、TSLA **-2.02%** → **价量 alone 不够抬 major_macro**。
+5. **CVS 分拆药店业务等个股头条（非持仓；不抬）**：CNBC 约 **10:26 ET** CVS 分拆；Kraft Heinz 咖啡业务出售 → **非系统性冲击**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续：Qualcomm Dragonwing/Starlink Mobile 多年期协议（盘前已 PUSH）+ 选举后价量/媒体复述**。
+   - **价量**：Yahoo 约 **138.93（-1.68%）** vs 周二收 $141.31（较第一档约 −4% 有所收窄）。
+   - **媒体**：Yahoo/GNews/CNBC 本窗多条 Qualcomm 协议与中期选举后 SpaceX/Tesla 承压复述（约 09:38–10:30 ET）→ **盘前 ~08:30 已短推协议** → **标续，勿再抬**；Boost/Shotwell 洽谈本窗仍无新成交公告。
+   - **EDGAR**：本窗持仓 **0**；Finnhub 本窗 SPCX **0** → **已推协议 + 价量/媒体续写 alone 不够再抬 material_new**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：价量 + 软稿**。
+   - **价量**：Yahoo 约 **58.75（-2.97%）** vs 周二收 $60.55。
+   - **媒体**：GNews/Yahoo 约「Why is Intel stock sliding」「AMD vs Intel」旁注 → **非新公司硬申报**。
+   - **EDGAR**：本窗持仓 **0** → **价量 alone + 软稿不够再抬 material_new**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **续：软**。
+   - Yahoo 约 **8.455（-0.29%）**；本窗 Yahoo/GNews/Finnhub 窗 **0**；Moody Baa3 **续**；无新 6-K/硬申报 → **续，不抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 约 **77.76（+0.39%）**；本窗 Yahoo/GNews/Finnhub 窗 **0**；盘前 Form4 例行已记 → **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】AMD / NVDA / MU / TSLA / CRWV / GEV** · 选举后 AI/数据中心与个股分化价量（GEV 约 -10.59%、CRWV 约 -6.59%、TSLA 约 -2.02%）→ 选股旁注。
+6. **【选股】AMZN / MSFT / AAPL / GOOGL / META** · 盘中偏强价量 → 选股旁注。
+7. **【选股】JPM** · 本窗例行 **424B2×8**。
+8. **【选股】AMZN** · 本窗 EDGAR **144×1**（例行）。
+9. **【关注】NOK** · 见持仓条。
+
+### SEC EDGAR（11/04 09:34 ET – 约 10:45 ET）
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**9**（JPM **424B2×8**，09:35–10:32 ET；AMZN **144×1**，10:20 ET）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B / Form 144 **不够抬** material_new_holding
+
+### 行情样本（Yahoo chart ~10:38 ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 77.76 | +0.39 |
+| INTC | 58.75 | -2.97 |
+| NOK | 8.455 | -0.29 |
+| SPCX | 138.93 | -1.68 |
+| ^DJI | 52966.46 | +2.28 |
+| ^GSPC | 7697.44 | +1.7 |
+| ^IXIC | 25935.303 | +2.22 |
+| CL=F | 94.0 | -2.18 |
+| BZ=F | 101.48 | -2.05 |
+| ^VIX | 17.24 | -17.23 |
+| ^TNX | 4.958 | +0.12 |
+
+### 盘中突发提示
+- 无持仓新硬申报；无 FOMC 决议/突发政策硬冲击。
+- SPCX Qualcomm 协议与民主党翻控众参均已在**盘前短推**；第一档已写开盘反应 → 本档**续**；盘中道指仍大涨 / SPCX 收窄跌幅属价量反应，**不抬短推旗**。
+- INTC/NOK/IBKR 无本窗新 EDGAR；Boost 洽谈无成交确认。
+- 降级：Mac mini 离线；持仓空列表回退 10/10 快照；Finnhub 本窗窗命中 0 + AMD 1 失败。
+
+### 推送判定
+- `material_new_holding_event` = **false**（Qualcomm 协议盘前已 PUSH→续；本窗仅价量/媒体复述；INTC/NOK/IBKR 软续；持仓 EDGAR 0；Finnhub 窗 0）
+- `major_macro` = **false**（选举翻盘盘前已 PUSH→续；盘中涨跌 alone 不够；油价/伊朗同题不够；无新 FOMC）
+- `should_push_user` = **false** → **SILENT**（不短推峰哥）
+
+---
+来源：SEC EDGAR（submissions acceptance→EST）、Finnhub company-news（MacBook 钥匙串；66/67；窗命中 0）、CNBC RSS、Fed press RSS、Yahoo/Google News RSS、Yahoo Finance chart、WebSearch（CNBC/Yahoo/Reuters/AP/Benzinga 等公开页）。只读，不下单，不含买卖建议。
+
 
 ## 盘中 · 2026-11-04 约 09:34 ET（22:34 HKT Wed Nov 4）· 定时 · 盘中新闻 · 第一档
 
