@@ -893,7 +893,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
+  "intraday_news_state_commit": "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "premarket_2026-11-04",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; open price alone insufficient)",
@@ -950,8 +950,6 @@
   "intraday_news_obs038": "same-day first intraday slot 2026-11-04 after premarket PUSH (Qualcomm+midterms CONT; do not re-raise)",
   "should_push_user": false,
   "intraday_news_state_commits": [
-    "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
-    "4243487e20cce542b6170c3035b7e75364739101",
     "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
     "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
     "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781",
@@ -970,7 +968,8 @@
     "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1",
     "0e9fb13050a10e4934e143aed3a88128f57f4ad4",
     "f11c0207b323dcb1cd3e2d7b0ad7d3ce9c017825",
-    "7f969e6a25addc5657fda7de1a188bcc40b7d51f"
+    "7f969e6a25addc5657fda7de1a188bcc40b7d51f",
+    "94d838b8047d373c01f1545972ea4aae8f9c7bd6"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-04/premarket-news.md",
@@ -1321,7 +1320,7 @@
     "MacBook": "online",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
+  "intraday_news_state_commit_body": "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
   "intraday_news_obs036": "~on-time :34 (trigger 14:34:08Z; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -1373,7 +1372,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
   "last_report_commit": "64e3de7a4ab326fc409b7efddb0e36a12bd5b8e0",
-  "intraday_news_state_tip": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
+  "intraday_news_state_tip": "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
