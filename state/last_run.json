@@ -2,10 +2,10 @@
   "premarket": "2026-11-04T13:33:53.151Z",
   "intraday": "2026-09-15T20:16:00Z",
   "close": {
-    "IBKR": 77.46,
-    "INTC": 60.55,
-    "NOK": 8.48,
-    "SPCX": 141.31
+    "IBKR": 77.88,
+    "INTC": 58.27,
+    "NOK": 8.25,
+    "SPCX": 135.92
   },
   "status": "ok_degraded",
   "missing": [
@@ -18,15 +18,10 @@
   "last_attempt_premarket_status": "ok_degraded",
   "last_attempt_close": "2026-09-15T20:36:24Z",
   "last_attempt_close_status": "failed",
-  "intraday_range": "2026-11-03T21:00:53.139Z",
+  "intraday_range": "2026-11-04T21:03:08.530Z",
   "intraday_range_status": "ok_degraded",
-  "intraday_range_symbols": [
-    "IBKR",
-    "INTC",
-    "NOK",
-    "SPCX"
-  ],
-  "last_attempt_intraday_range": "2026-11-03T21:00:53.139Z",
+  "intraday_range_symbols": 67,
+  "last_attempt_intraday_range": "2026-11-04T21:03:08.530Z",
   "last_attempt_intraday_range_status": "ok_degraded",
   "intraday_news": "2026-11-04T19:41:34.926Z",
   "intraday_news_status": "ok_degraded",
@@ -59,23 +54,26 @@
   "intraday_news_company_count": 9,
   "intraday_range_universe": 67,
   "intraday_range_counts": {
+    "universe": 67,
+    "yahoo_atr_ok": 67,
+    "yahoo_failed": 0,
     "holdings": 4,
     "picks": 64,
     "watchlist": 1,
-    "unique": 67,
-    "atr_ok": 67,
-    "atr_failed": 0
+    "finnhub_reads": "67/67",
+    "finnhub_window_hits": 1,
+    "expand": 22
   },
-  "intraday_range_watchlist_available": false,
+  "intraday_range_watchlist_available": true,
   "intraday_range_sources": {
     "yahoo_daily": true,
-    "finnhub": "skipped_MacBook_offline",
+    "finnhub": true,
     "cnbc_rss": true,
     "yahoo_rss": true,
-    "fed_press": 0,
+    "fed_rss": true,
     "websearch": true,
-    "exa": "skipped_or_429",
-    "holdings": "snapshot"
+    "edgar": "not_primary_this_slot",
+    "gateway_positions": false
   },
   "intraday_news_finnhub": "ok",
   "intraday_news_holdings_universe": [
@@ -135,7 +133,7 @@
     "holdings_filings": [],
     "note": "no holdings filings this window; prior Form4 CONT from fourth slot"
   },
-  "intraday_range_last_report": "reports/2026-11-04/intraday-range.md",
+  "intraday_range_last_report": "reports/2026-11-05/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
   "premarket_news_path": "reports/2026-11-04/premarket-news.md",
   "premarket_news_sources": [
@@ -164,7 +162,7 @@
     "SPCX"
   ],
   "intraday_news_path": "reports/2026-11-04/intraday-news.md",
-  "intraday_range_total_risk_usd": 8191.71,
+  "intraday_range_total_risk_usd": 8030.91,
   "premarket_news_note": "ok_degraded 盘前 OBS-036 ~08:33 ET；Finnhub跳过双机离线；SPCX Qualcomm协议→material；民主党翻控国会→major_macro；PUSH；INTC/NOK/Boost续；EDGAR 106；EST",
   "intraday_news_holdings": [
     "IBKR",
@@ -262,7 +260,7 @@
     "until": "2026-11-04T14:41",
     "note": "sixth slot Wed 11/04; after fifth ~13:41; EST UTC-5; OBS-038 same-day sixth intraday after PUSH premarket + SILENT first–fifth"
   },
-  "intraday_range_note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续（周二 RTH 60.55 +0.97%；SK hynix Ohio 媒体续）；SPCX Boost 媒体续无 EDGAR；NOK Moody Baa3 续；IBKR 软续；GDP/油价·伊朗/中期选举日历续不抬；ATR 67/67 close=2026-11-03；风险合计≈$8,192",
+  "intraday_range_note": "11/05 05:00 收盘后区间 ok_degraded：Yahoo 67/67 close=2026-11-04；持仓快照(MacBook Gateway断线 positions=[]+Mac mini离线)；关注可用 watch=NOK；Finnhub 67/67 窗命中1(SPCX软)；SPCX–Qualcomm/中期选举/INTC AH 均续 → SILENT；risk≈$8031",
   "premarket_news_macro_count": 7,
   "premarket_news_company_count": 14,
   "premarket_news_holdings": {
@@ -280,37 +278,36 @@
   "intraday_news_run": "2026-11-04T19:41:34.926Z",
   "intraday_news_trigger": "2026-11-04T19:41:34.926Z",
   "intraday_range_holdings_live": false,
-  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini offline",
-  "intraday_range_yahoo_close_date": "2026-11-03",
+  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT",
+  "intraday_range_yahoo_close_date": "2026-11-04",
   "intraday_range_risk_by_symbol": {
-    "IBKR": 11.27,
-    "INTC": 2647.68,
-    "NOK": 5525.34,
-    "SPCX": 7.43
+    "IBKR": 11.18,
+    "INTC": 2565.78,
+    "NOK": 5446.49,
+    "SPCX": 7.47
   },
   "intraday_range_atr_pct": {
-    "IBKR": 4.07,
-    "INTC": 10.9,
-    "NOK": 5.92,
-    "SPCX": 5.25
+    "IBKR": 4.01,
+    "INTC": 10.98,
+    "NOK": 6.0,
+    "SPCX": 5.49
   },
-  "intraday_range_report": "reports/2026-11-04/intraday-range.md",
-  "intraday_range_mode": "收盘后区间",
-  "intraday_range_based_on": "2026-11-03 Tuesday RTH close for 2026-11-04 Wednesday",
+  "intraday_range_report": "reports/2026-11-05/intraday-range.md",
+  "intraday_range_mode": "intraday_range",
+  "intraday_range_based_on": "2026-11-04 Wednesday RTH close for 2026-11-05 Thursday",
   "intraday_range_degradation": [
-    "MacBook offline → Finnhub skipped",
-    "Mac mini offline → holdings/watchlist snapshot",
-    "holdings snapshot 2026-10-10 05:07 HKT",
-    "watchlist panel unavailable (watch=NOK union only)"
+    "MacBook online but Gateway disconnected; HMAC positions=[] → snapshot 2026-10-10",
+    "Mac mini offline",
+    "holdings not live"
   ],
-  "intraday_range_run_hkt": "2026-11-04T05:04+08:00",
-  "intraday_range_trigger": "2026-11-03T21:00:53.139Z",
+  "intraday_range_run_hkt": "2026-11-05T05:11+08:00",
+  "intraday_range_trigger": "2026-11-04T21:03:08.530Z",
   "intraday_news_report_commit": "7ee7b24",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-04/premarket-news.md",
   "premarket_news_report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
-  "intraday_range_report_commit": "e73660b144b0943d352d1cd57a98a3027d4a0b25",
+  "intraday_range_report_commit": "a686a1e",
   "intraday_news_slot": "sixth",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
@@ -320,16 +317,16 @@
     "unique": 67
   },
   "intraday_range_closes": {
-    "IBKR": 77.46,
-    "INTC": 60.55,
-    "NOK": 8.48,
-    "SPCX": 141.31
+    "IBKR": 77.88,
+    "INTC": 58.27,
+    "NOK": 8.25,
+    "SPCX": 135.92
   },
   "intraday_range_chg_pct_vs_prior": {
-    "IBKR": 3.51,
-    "INTC": 0.97,
-    "NOK": 2.11,
-    "SPCX": 3.62
+    "IBKR": 0.54,
+    "INTC": -3.77,
+    "NOK": -2.71,
+    "SPCX": -3.81
   },
   "intraday_news_history": [
     {
@@ -734,7 +731,7 @@
     }
   ],
   "premarket_news_run": "2026-11-04T21:39+08:00",
-  "mode": "intraday_news",
+  "mode": "intraday_range",
   "slot": "sixth",
   "slot_label": "fifth ~13:41 ET / 02:41 HKT",
   "triggered_at": "2026-11-04T16:34:38.342Z",
@@ -1166,14 +1163,14 @@
     }
   ],
   "obs038": "same-day fifth intraday slot 2026-11-04 after premarket PUSH + first/second/third/fourth SILENT (Qualcomm+midterms CONT; do not re-raise)",
-  "note": "ok_degraded third ~11:34 ET Wed 11/04; SILENT; MacBook online Finnhub 67/67 win29; positions=[]→snapshot; watch=NOK live; EDGAR hardcoded CIK",
-  "intraday_range_push_reason": "SILENT: material_new false (INTC AH already pushed 10/30 range; Tue RTH price alone insufficient; SK hynix Ohio unsigned media CONT; SPCX Boost/Shotwell media talks no EDGAR/deal; NOK Moody Baa3 media CONT; IBKR soft CONT); major_macro false (GDP/通胀 already pushed 10/29; FOMC 10/28 CONT; oil/Iran same-theme CONT; midterms Election Day calendar/no verified major result shock at ~16:00 ET)",
+  "note": "11/05 05:00 收盘后区间 ok_degraded：Yahoo 67/67 close=2026-11-04；持仓快照(MacBook Gateway断线 positions=[]+Mac mini离线)；关注可用 watch=NOK；Finnhub 67/67 窗命中1(SPCX软)；SPCX–Qualcomm/中期选举/INTC AH 均续 → SILENT；risk≈$8031",
+  "intraday_range_push_reason": "SILENT: material_new=false AND major_macro=false (SPCX–Qualcomm CONT premarket PUSH; midterms CONT premarket PUSH; INTC AH CONT 10/30; close px alone not enough; Finnhub win holdings soft=1)",
   "intraday_range_material_new_holding_event": false,
   "intraday_range_major_macro": false,
   "intraday_range_should_push_user": false,
   "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
-  "intraday_range_state_commit_body": "ecb949051d80a30c3092c245f27b2f74d903c701",
-  "intraday_range_state_commit": "ecb949051d80a30c3092c245f27b2f74d903c701",
+  "intraday_range_state_commit_body": null,
+  "intraday_range_state_commit": null,
   "push": "SILENT",
   "late_note": "almost on-time ~08:33 ET vs 08:35 target (OBS-036); EST UTC-5; classified as premarket NOT first intraday; do not change cron",
   "obs036_trigger_et": "2026-11-04T11:34",
@@ -1309,16 +1306,16 @@
     "MacBook HMAC positions=[] → snapshot 2026-10-10 05:07 HKT fallback"
   ],
   "intraday_range_holdings_closes": {
-    "IBKR": 77.46,
-    "INTC": 60.55,
-    "NOK": 8.48,
-    "SPCX": 141.31
+    "IBKR": 77.88,
+    "INTC": 58.27,
+    "NOK": 8.25,
+    "SPCX": 135.92
   },
   "intraday_range_risk_by": {
-    "IBKR": 11.27,
-    "INTC": 2647.68,
-    "NOK": 5525.34,
-    "SPCX": 7.43
+    "IBKR": 11.18,
+    "INTC": 2565.78,
+    "NOK": 5446.49,
+    "SPCX": 7.47
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
@@ -1409,5 +1406,7 @@
   "state_tip": "d60b725",
   "date": "2026-11-04",
   "trigger_utc": "2026-11-04T18:41:55.669Z",
-  "pushed": false
+  "pushed": false,
+  "updated_at_utc": "2026-11-04T21:12:20Z",
+  "updated_at_hkt": "2026-11-05 05:11 HKT"
 }
