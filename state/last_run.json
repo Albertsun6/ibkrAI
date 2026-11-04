@@ -1001,9 +1001,9 @@
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
-  "premarket_news_state_commit": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
+  "premarket_news_state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
-  "state_commit": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
+  "state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "push_reason": "material_new=true (SPCX Qualcomm) OR major_macro=true (midterm results) → PUSH",
   "intraday_news_finnhub_detail": {
     "skipped": true,
@@ -1315,7 +1315,7 @@
     }
   },
   "premarket_report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
-  "premarket_state_commit": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
+  "premarket_state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "intraday_news_premarket_bridge": false,
   "intraday_news_push": "SILENT",
   "intraday_news_machines": {
@@ -1487,5 +1487,7 @@
     }
   },
   "trigger": "2026-11-04T13:33:53.151Z",
-  "run_hkt": "2026-11-04T21:39+08:00"
+  "run_hkt": "2026-11-04T21:39+08:00",
+  "premarket_news_state_tip": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
+  "premarket_news_state_commit_body": "c1adc7ce52a1d347f1b8322050481fb335c19cdc"
 }
