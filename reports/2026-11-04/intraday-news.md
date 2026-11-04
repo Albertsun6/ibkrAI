@@ -1,0 +1,95 @@
+# 盘中新闻 · 2026-11-04（#134 · 模式：盘中定时 · 部分降级）
+
+接上档盘前：`premarket_news` ≈ **2026-11-03 14:43 – 2026-11-04 约 08:33 ET**；报告 `reports/2026-11-04/premarket-news.md`（commit `0a7f78c`；state tip `7b54f6c`；**已短推** · SPCX–Qualcomm Dragonwing + 民主党翻控众参）。本档为今日**第一档**盘中（新建日目录 `intraday-news.md`）。
+
+## 盘中 · 2026-11-04 约 09:34 ET（22:34 HKT Wed Nov 4）· 定时 · 盘中新闻 · 第一档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第一档**盘中；slot=`first ~09:34 ET / 22:34 HKT`；触发 UTC `2026-11-04T14:34:08.989Z`；接盘前终点 ≈ **08:33 ET**；**OBS-038 同日第一档盘中旗标**（盘前已 PUSH；Qualcomm/选举翻盘本档一律标「续」，不把盘前正文当本窗新发现）；OBS-036：相对 :34 档几乎准时（触发 ~14:34Z），只记勿改 cron；本窗条目均重新拉源判定）
+时间窗（美东）：**2026-11-04 08:33 – 约 09:34 ET**（港时约 21:33 – 22:34 HKT；EST UTC−5）
+行情状态：RTH 已开约 4 分钟；Yahoo chart 取样约 **09:37–09:38 ET / 22:37–22:38 HKT**（开盘后首刻）。盘前已报并短推：SPCX–Qualcomm Dragonwing/Starlink Mobile、民主党翻控众参 + 道指期货大涨；INTC AH、Boost 洽谈、NOK Moody、IBKR Form4 等只写「续」。
+
+数据源状态：
+- ✅ **MacBook 在线**（`6720f21c-…` ListMachines `connected=true`）→ 引擎 :8787 可达；HMAC `GET /assistant/v1/positions` **ok 但 positions=[]** → 按铁律**不写无持仓**，回退 **2026-10-10 05:07 HKT 快照**；Finnhub 钥匙串可读；watchlist HMAC 可读
+- ❌ **Mac mini 离线**（`072d4fa3-…`）→ **不硬连**
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**；universe unique **67**
+- Finnhub ⚠️：MacBook 钥匙串拉 company-news；**calls=66**，成功 **56/66**，末段 **10** 标的 429（SO/DUK/XEL/PCG/AES/OKLO/SMR/CCJ/GEV/BE）；本窗 window_hits **31**（持仓窗命中 INTC×1 + SPCX×4；IBKR/NOK 本窗 0）
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **08:33 – 约 09:45 ET**，**67/67 读取成功**，本窗命中 **5**（**JPM 424B2×5**）；**持仓四标的 0**
+- 公开 RSS ✅：CNBC Top **8** / Economy **1** / Markets **0** / Tech **4**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch（开盘/选举后交易、SPCX Qualcomm 开盘反应、INTC、油价·伊朗）
+- 关注：MacBook HMAC watchlist ✅ → **watch=NOK**（sources=[watch]；follow 空）
+- 失败 / 降级：Mac mini 离线；Gateway 持仓空列表 → 快照回退；Finnhub 末 10 只 429
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | MacBook HMAC positions=[] → 快照 10/10 05:07 HKT；Mac mini 离线 | ⚠️ 快照 | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 选股 | GitHub main stock_picks.json | ✅ 64 | （略，同盘前） |
+| 关注·面板/峰哥 | MacBook HMAC `/assistant/v1/watchlist` | ✅ | NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **民主党翻控众参后的开盘反弹（续；不抬）**：CNBC Top 约 **09:34 ET**「Dow rallies 1,000 points… after resounding Democratic victory」；Yahoo 约 09:37 ET：道指 **52958.78（+2.26%）**、标普 **7676.36（+1.42%）**、纳指 **25751.627（+1.50%）**；VIX **17.84（−14.35%）**；^TNX **4.919（−0.67%）**。盘前已短推选举翻盘 + 期货大涨 → **开盘涨跌 alone 不够再抬 major_macro**。
+2. **油价 / 伊朗同题续（不抬）**：Yahoo futures 约 WTI **93.08（−3.13%）**、Brent **100.48（−3.01%）**；CNBC 约 **08:43** 伊朗议长「NO TO WAR」评论；GNews/WSJ 油价随选举与伊朗风险波动 → **同题加深 alone 不够再抬**（无新 FOMC / 无已落地停火硬政策）。
+3. **ADP 10 月私营就业 +86k（软；不抬）**：CNBC Economy 约 **08:49 ET** → **就业例行数据 alone 不够抬 major_macro**（且盘前宏观已由选举抬过）。
+4. **利率 / Fed（续，不抬）**：Fed Monetary / press_all 本窗 **0**；GNews「Fed Wins Protection With Democrats…」属选举后续媒体旁注 → **无新决议**。
+5. **板块分化：Mag7/消费偏强 vs AI 基建/能源偏弱（价量；不抬）**：Yahoo：AMZN **+7.33%**、MSFT **+5.44%**、AAPL **+4.76%**；GEV **−8.04%**、CRWV **−5.44%**、SNDK **−4.99%**、XOM **−3.56%** → **开盘价量 alone 不够抬 major_macro**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续：Qualcomm Dragonwing/Starlink Mobile 多年期协议（盘前已 PUSH）+ 选举后价量承压媒体复述**。
+   - **价量**：Yahoo 约 **135.55（−4.08%）** vs 周二收 $141.31；媒体见约 −4.5%～−6% 量级（IBD/Yahoo/Finviz 监管与政治敞口叙事）。
+   - **媒体**：CNBC/Yahoo 约 **08:35–08:53** Qualcomm 协议稿为本窗仍可见，但**盘前 ~08:30 已短推** → **标续，勿再抬**；另有「Democrats victory major hurdles for AI build-out / Tesla·SpaceX dive」价量复述；Boost/Shotwell 洽谈本窗无新成交公告。
+   - **EDGAR**：本窗持仓 **0**；Finnhub 本窗 SPCX×4（含 Qualcomm 标题与选举价量）→ **已推协议 + 价量/媒体续写 alone 不够再抬 material_new**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：AH/盘前偏弱后的开盘价量 + 软稿**。
+   - **价量**：Yahoo 约 **58.875（−2.77%）** vs 周二收 $60.55。
+   - **媒体**：Yahoo/Finnhub 约 **08:35**「If You Invested $10,000…」历史软稿；对照 AMD 数据中心强叙事旁注 → **非新公司硬申报**。
+   - **EDGAR**：本窗持仓 **0** → **价量 alone + 软稿不够再抬 material_new**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **续：软**。
+   - Yahoo 约 **8.395（−0.94%）**；本窗 Yahoo RSS **0**、Finnhub 窗 **0**；Moody Baa3 **续**；无新 6-K/硬申报 → **续，不抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 约 **77.28（−0.23%）**；本窗 Yahoo/GNews/Finnhub **0**；盘前 Form4 例行已记 → **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】AMD** · CNBC Tech 约 **09:23** 数据中心收入近翻倍 / Su 展望；Yahoo 约 **486.34（+0.50%）** → 选股旁注（盘前已记 AH）。
+6. **【选股】TSLA / CRWV / NVDA / MU / SNDK / GEV** · 选举后 AI/数据中心承压价量（TSLA 约 **−4.89%** 等）→ 选股旁注，非持仓硬申报。
+7. **【选股】AMZN / MSFT / AAPL / GOOGL / META** · 开盘偏强价量 → 选股旁注。
+8. **【选股】JPM** · 本窗例行 **424B2×5**。
+9. **【选股】MPC** · Yahoo/GNews 约炼厂交易软稿旁注。
+10. **【关注】NOK** · 见持仓条。
+
+### SEC EDGAR（11/04 08:33 ET – 约 09:45 ET）
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**5**（JPM **424B2×5**，09:12–09:33 ET）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B **不够抬** material_new_holding
+
+### 行情样本（Yahoo chart ~09:37 ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 77.28 | −0.23 |
+| INTC | 58.875 | −2.77 |
+| NOK | 8.395 | −0.94 |
+| SPCX | 135.55 | −4.08 |
+| ^DJI | 52958.78 | +2.26 |
+| ^GSPC | 7676.36 | +1.42 |
+| ^IXIC | 25751.627 | +1.50 |
+| CL=F | 93.08 | −3.13 |
+| BZ=F | 100.48 | −3.01 |
+| ^VIX | 17.84 | −14.35 |
+| ^TNX | 4.919 | −0.67 |
+
+### 盘中突发提示
+- 无持仓新硬申报；无 FOMC 决议/突发政策硬冲击。
+- SPCX Qualcomm 协议与民主党翻控众参均已在**盘前短推** → 本档**续**；开盘道指大涨 / SPCX·TSLA 承压属价量反应，**不抬短推旗**。
+- INTC/NOK/IBKR 无本窗新 EDGAR；Boost 洽谈无成交确认。
+- 降级：Mac mini 离线；持仓空列表回退 10/10 快照；Finnhub 末 10 只 429。
+
+### 推送判定
+- `material_new_holding_event` = **false**（Qualcomm 协议盘前已 PUSH→续；本窗仅价量/媒体复述；INTC/NOK/IBKR 软续；持仓 EDGAR 0）
+- `major_macro` = **false**（选举翻盘盘前已 PUSH→续；开盘涨跌 alone 不够；油价/伊朗同题+ADP 不够；无新 FOMC）
+- `should_push_user` = **false** → **SILENT**（不短推峰哥）
+
+---
+来源：SEC EDGAR（submissions acceptance→EST）、Finnhub company-news（MacBook 钥匙串；56/66）、CNBC RSS、Fed press RSS、Yahoo/Google News RSS、Yahoo Finance chart、WebSearch（CNBC/Yahoo/IBD/Investopedia/Reuters 等公开页）。只读，不下单，不含买卖建议。
