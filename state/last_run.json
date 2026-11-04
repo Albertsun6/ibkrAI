@@ -750,13 +750,13 @@
     "Mac_mini": "offline"
   },
   "run_id": "r134-intraday-news-2026-11-04-third-2026-11-04T16:34:38.342Z",
-  "updated_at": "2026-11-04T16:45:02.265Z",
+  "updated_at": "2026-11-04T16:45:02.291Z",
   "last_premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_news_should_push_user": true,
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "1e868a6",
+  "intraday_news_state_commit": "c27f814",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "second_2026-11-04",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; first/second CONT; midday price/media alone not enough)",
@@ -841,7 +841,7 @@
   "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "report_commit": "c129198",
-  "state_commit": "1e868a6",
+  "state_commit": "c27f814",
   "push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; first/second CONT; midday price/media alone not enough)",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -1251,7 +1251,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
   "last_report_commit": "2c30233c9d4eebd1d66cee06b9ce3cab533f2715",
-  "intraday_news_state_tip": "1e868a6",
+  "intraday_news_state_tip": "c27f814",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
@@ -1333,5 +1333,5 @@
   "run_hkt": "2026-11-05T00:44+08:00",
   "premarket_news_state_tip": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "premarket_news_state_commit_body": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
-  "state_tip": "1e868a6"
+  "state_tip": "c27f814"
 }
