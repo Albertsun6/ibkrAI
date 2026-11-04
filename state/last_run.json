@@ -31,9 +31,9 @@
   ],
   "last_attempt_intraday_range": "2026-11-03T21:00:53.139Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-11-04T14:34:08.989Z",
+  "intraday_news": "2026-11-04T15:35:12.386Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-11-04T14:34:08.989Z",
+  "last_attempt_intraday_news": "2026-11-04T15:35:12.386Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC_EDGAR",
@@ -50,7 +50,7 @@
   "intraday_news_failed": [
     "Mac mini offline",
     "Gateway positions empty → snapshot fallback",
-    "Finnhub 429 on 10 symbols"
+    "Finnhub window_hits=0 (AMD 1 fail)"
   ],
   "intraday_news_holdings_hit": [
     "IBKR",
@@ -59,7 +59,7 @@
     "SPCX"
   ],
   "intraday_news_macro_count": 5,
-  "intraday_news_company_count": 10,
+  "intraday_news_company_count": 9,
   "intraday_range_universe": 67,
   "intraday_range_counts": {
     "holdings": 4,
@@ -125,11 +125,12 @@
   "intraday_news_edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "hits": 5,
+    "hits": 9,
     "reads": "67/67",
-    "window_et": "2026-11-04T08:33/2026-11-04T09:45",
+    "window_et": "2026-11-04T09:34/2026-11-04T10:45",
     "breakdown": {
-      "JPM_424B2": 5
+      "JPM_424B2": 8,
+      "AMZN_144": 1
     },
     "holdings_filings": []
   },
@@ -210,15 +211,28 @@
     ]
   },
   "universe": 67,
-  "finnhub": "partial",
+  "finnhub": {
+    "skipped": false,
+    "reason": "MacBook online; keychain ok; window 09:34–10:45 ET hits=0; AMD 1 connection fail; prior 429 symbols recovered",
+    "calls": 67,
+    "ok": 66,
+    "fail": 1,
+    "reads": "66/67",
+    "window_hits": 0,
+    "holdings_window_hits": 0,
+    "errors_sample": [
+      "AMD"
+    ]
+  },
   "edgar": {
     "ok": true,
     "symbols_checked": 67,
-    "hits": 5,
+    "hits": 9,
     "reads": "67/67",
-    "window_et": "2026-11-04T08:33/2026-11-04T09:45",
+    "window_et": "2026-11-04T09:34/2026-11-04T10:45",
     "breakdown": {
-      "JPM_424B2": 5
+      "JPM_424B2": 8,
+      "AMZN_144": 1
     },
     "holdings_filings": []
   },
@@ -228,7 +242,7 @@
     "NOK": 11010.0,
     "SPCX": 1.0
   },
-  "hits": 5,
+  "hits": 9,
   "sources": {
     "yahoo_daily": true,
     "cnbc_rss": true,
@@ -245,7 +259,7 @@
     "Gateway positions empty → snapshot fallback",
     "Finnhub 429 on 10 symbols"
   ],
-  "intraday_news_note": "ok_degraded first ~09:34 ET Wed 11/04; SILENT; MacBook online Finnhub partial; positions=[]→snapshot; watch=NOK live; premarket Qualcomm+midterms CONT",
+  "intraday_news_note": "ok_degraded second ~10:35 ET Wed 11/04; SILENT; MacBook online Finnhub 66/67 win0; positions=[]→snapshot; watch=NOK live; Qualcomm+midterms CONT",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -253,9 +267,9 @@
     "SPCX": 1.0
   },
   "intraday_news_window_et": {
-    "since": "2026-11-04T08:33",
-    "until": "2026-11-04T09:34",
-    "note": "first slot Wed 11/04; after premarket ~08:33; EST UTC-5; OBS-038 same-day first intraday after PUSH premarket"
+    "since": "2026-11-04T09:34",
+    "until": "2026-11-04T10:35",
+    "note": "second slot Wed 11/04; after first ~09:34; EST UTC-5; OBS-038 same-day second intraday after PUSH premarket + SILENT first"
   },
   "intraday_range_note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续（周二 RTH 60.55 +0.97%；SK hynix Ohio 媒体续）；SPCX Boost 媒体续无 EDGAR；NOK Moody Baa3 续；IBKR 软续；GDP/油价·伊朗/中期选举日历续不抬；ATR 67/67 close=2026-11-03；风险合计≈$8,192",
   "premarket_news_macro_count": 7,
@@ -272,8 +286,8 @@
   "premarket_news_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_pushed": false,
   "intraday_news_report": "reports/2026-11-04/intraday-news.md",
-  "intraday_news_run": "2026-11-04T14:34:08.989Z",
-  "intraday_news_trigger": "2026-11-04T14:34:08.989Z",
+  "intraday_news_run": "2026-11-04T15:35:12.386Z",
+  "intraday_news_trigger": "2026-11-04T15:35:12.386Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini offline",
   "intraday_range_yahoo_close_date": "2026-11-03",
@@ -300,13 +314,13 @@
   ],
   "intraday_range_run_hkt": "2026-11-04T05:04+08:00",
   "intraday_range_trigger": "2026-11-03T21:00:53.139Z",
-  "intraday_news_report_commit": "64e3de7a4ab326fc409b7efddb0e36a12bd5b8e0",
+  "intraday_news_report_commit": "2c30233c9d4eebd1d66cee06b9ce3cab533f2715",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-04/premarket-news.md",
   "premarket_news_report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
   "intraday_range_report_commit": "e73660b144b0943d352d1cd57a98a3027d4a0b25",
-  "intraday_news_slot": "first",
+  "intraday_news_slot": "second",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "holdings": 4,
@@ -842,11 +856,22 @@
       "material_new": false,
       "major_macro": false,
       "pushed": false
+    },
+    {
+      "trigger": "2026-11-04T15:35:12.386Z",
+      "window_et": "2026-11-04T09:34/2026-11-04T10:35",
+      "slot": "second ~10:35 ET / 23:35 HKT",
+      "status": "ok_degraded",
+      "report_commit": "2c30233c9d4eebd1d66cee06b9ce3cab533f2715",
+      "note": "degraded second Wed; SILENT; Qualcomm+midterms CONT; Finnhub 66/67 win0; positions snapshot",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false
     }
   ],
   "premarket_news_run": "2026-11-04T21:39+08:00",
   "mode": "intraday_news",
-  "slot": "first",
+  "slot": "second",
   "slot_label": "sixth ~14:43 ET / 03:43 HKT 11/04",
   "triggered_at": "2026-11-04T13:33:53.151Z",
   "window_et_start": "2026-11-03T14:43:00",
@@ -856,12 +881,12 @@
   "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-04/premarket-news.md",
   "degraded": true,
   "degraded_reasons": [
-    "Mac mini offline → no mini HMAC",
-    "MacBook HMAC positions=[] → snapshot 2026-10-10 05:07 HKT fallback",
-    "Finnhub partial 429 on last 10 symbols (56/66 ok)"
+    "Mac mini offline",
+    "Gateway positions empty → snapshot fallback",
+    "Finnhub window_hits=0 (AMD 1 fail)"
   ],
   "holdings_live": false,
-  "holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook HMAC positions=[]; Mac mini offline",
+  "holdings_source": "snapshot 2026-10-10 05:07 HKT (HMAC positions empty)",
   "universe_count": 67,
   "rss": {
     "CNBC_Top": 28,
@@ -883,7 +908,7 @@
     "note": "prior premarket 2026-11-03"
   },
   "machines": {
-    "MacBook": "offline",
+    "MacBook": "online",
     "Mac_mini": "offline"
   },
   "run_id": "r134-20261104-premarket",
@@ -895,59 +920,65 @@
   "intraday_news_should_push_user": false,
   "intraday_news_state_commit": "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
   "intraday_news_mode": "intraday_news",
-  "intraday_news_prior_slot": "premarket_2026-11-04",
-  "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; open price alone insufficient)",
+  "intraday_news_prior_slot": "first_2026-11-04",
+  "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; first slot CONT; midday price alone insufficient)",
   "intraday_news_report_path": "reports/2026-11-04/intraday-news.md",
   "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-04/intraday-news.md",
   "intraday_news_degraded": true,
   "intraday_news_quotes_sample": {
     "IBKR": {
-      "price": 77.28,
-      "chg_pct": -0.23,
+      "price": 77.76,
+      "chg_pct": 0.39,
       "prev": 77.46
     },
     "INTC": {
-      "price": 58.875,
-      "chg_pct": -2.77,
+      "price": 58.75,
+      "chg_pct": -2.97,
       "prev": 60.55
     },
     "NOK": {
-      "price": 8.395,
-      "chg_pct": -0.94,
-      "prev": 8.475
+      "price": 8.455,
+      "chg_pct": -0.29,
+      "prev": 8.48
     },
     "SPCX": {
-      "price": 135.55,
-      "chg_pct": -4.08,
+      "price": 138.93,
+      "chg_pct": -1.68,
       "prev": 141.31
     },
     "^DJI": {
-      "price": 52958.78,
-      "chg_pct": 2.26
+      "price": 52966.46,
+      "chg_pct": 2.28,
+      "prev": 51786.72
     },
     "^GSPC": {
-      "price": 7676.36,
-      "chg_pct": 1.42
+      "price": 7697.44,
+      "chg_pct": 1.7,
+      "prev": 7568.92
     },
     "^IXIC": {
-      "price": 25751.627,
-      "chg_pct": 1.5
+      "price": 25935.303,
+      "chg_pct": 2.22,
+      "prev": 25372.01
     },
     "CL=F": {
-      "price": 93.08,
-      "chg_pct": -3.13
+      "price": 94.0,
+      "chg_pct": -2.18,
+      "prev": 96.09
     },
     "BZ=F": {
-      "price": 100.48,
-      "chg_pct": -3.01
+      "price": 101.48,
+      "chg_pct": -2.05,
+      "prev": 103.6
     },
     "^VIX": {
-      "price": 17.84,
-      "chg_pct": -14.35
+      "price": 17.24,
+      "chg_pct": -17.23,
+      "prev": 20.83
     }
   },
-  "intraday_news_run_hkt": "2026-11-04T22:41+08:00",
-  "intraday_news_obs038": "same-day first intraday slot 2026-11-04 after premarket PUSH (Qualcomm+midterms CONT; do not re-raise)",
+  "intraday_news_run_hkt": "2026-11-04T23:40+08:00",
+  "intraday_news_obs038": "same-day second intraday slot 2026-11-04 after premarket PUSH + first SILENT (Qualcomm+midterms CONT; do not re-raise)",
   "should_push_user": false,
   "intraday_news_state_commits": [
     "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
@@ -980,24 +1011,15 @@
   "push_reason": "material_new=true (SPCX Qualcomm) OR major_macro=true (midterm results) → PUSH",
   "intraday_news_finnhub_detail": {
     "skipped": false,
-    "reason": "MacBook online; keychain ok; 10 symbols 429 near end",
-    "calls": 66,
-    "ok": 56,
-    "fail": 10,
-    "reads": "56/66",
-    "window_hits": 31,
-    "holdings_window_hits": 5,
+    "reason": "MacBook online; keychain ok; window 09:34–10:45 ET hits=0; AMD 1 connection fail; prior 429 symbols recovered",
+    "calls": 67,
+    "ok": 66,
+    "fail": 1,
+    "reads": "66/67",
+    "window_hits": 0,
+    "holdings_window_hits": 0,
     "errors_sample": [
-      "SO",
-      "DUK",
-      "XEL",
-      "PCG",
-      "AES",
-      "OKLO",
-      "SMR",
-      "CCJ",
-      "GEV",
-      "BE"
+      "AMD"
     ]
   },
   "intraday_news_runs": [
@@ -1205,14 +1227,28 @@
         "Mac_mini": "offline"
       },
       "report_commit": "64e3de7a4ab326fc409b7efddb0e36a12bd5b8e0"
+    },
+    {
+      "trigger": "2026-11-04T15:35:12.386Z",
+      "window_et": "2026-11-04T09:34/2026-11-04T10:35",
+      "slot": "second ~10:35 ET / 23:35 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "material_new_holding_event": false,
+      "should_push_user": false,
+      "edgar_hits": 9,
+      "finnhub": "66/67 win0",
+      "machines": {
+        "MacBook": "online",
+        "Mac_mini": "offline"
+      },
+      "report_commit": "2c30233c9d4eebd1d66cee06b9ce3cab533f2715",
+      "run_hkt": "2026-11-04T23:40+08:00"
     }
   ],
-  "obs038": {
-    "no_reuse_old_as_new": true,
-    "holdings_snapshot_labeled": true,
-    "first_premarket_2026-11-04": true,
-    "no_intraday_yet_today": true
-  },
+  "obs038": "same-day second intraday slot 2026-11-04 after premarket PUSH + first SILENT (Qualcomm+midterms CONT; do not re-raise)",
   "note": "ok_degraded 盘前 OBS-036 ~08:33 ET；Finnhub跳过双机离线；SPCX Qualcomm协议→material；民主党翻控国会→major_macro；PUSH；INTC/NOK/Boost续；EDGAR 106；EST",
   "intraday_range_push_reason": "SILENT: material_new false (INTC AH already pushed 10/30 range; Tue RTH price alone insufficient; SK hynix Ohio unsigned media CONT; SPCX Boost/Shotwell media talks no EDGAR/deal; NOK Moody Baa3 media CONT; IBKR soft CONT); major_macro false (GDP/通胀 already pushed 10/29; FOMC 10/28 CONT; oil/Iran same-theme CONT; midterms Election Day calendar/no verified major result shock at ~16:00 ET)",
   "intraday_range_material_new_holding_event": false,
@@ -1321,7 +1357,7 @@
     "Mac_mini": "offline"
   },
   "intraday_news_state_commit_body": "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
-  "intraday_news_obs036": "~on-time :34 (trigger 14:34:08Z; no cron change)",
+  "intraday_news_obs036": "~on-time :34 (trigger 15:35:12Z; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
   "yahoo_close_date": "2026-10-30",
@@ -1350,7 +1386,7 @@
     "NOK": 2.11,
     "SPCX": 3.62
   },
-  "finnhub_calls": 66,
+  "finnhub_calls": 67,
   "degradation": [
     "Mac mini offline → no mini HMAC",
     "MacBook HMAC positions=[] → snapshot 2026-10-10 05:07 HKT fallback",
@@ -1371,7 +1407,7 @@
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
   "state_commit_body": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
-  "last_report_commit": "64e3de7a4ab326fc409b7efddb0e36a12bd5b8e0",
+  "last_report_commit": "2c30233c9d4eebd1d66cee06b9ce3cab533f2715",
   "intraday_news_state_tip": "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
   "premarket_news_machines": {
     "MacBook": "offline",
