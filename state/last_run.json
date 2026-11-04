@@ -851,14 +851,15 @@
     "f11c0207b323dcb1cd3e2d7b0ad7d3ce9c017825",
     "7f969e6a25addc5657fda7de1a188bcc40b7d51f",
     "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
-    "8de083642aaac9bfd2ea2efbe90f85ec42ce3bac"
+    "8de083642aaac9bfd2ea2efbe90f85ec42ce3bac",
+    "3a5a75ae17ca52c199efc71a21ba6a863b05eb4f"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "report_commit": "7fd9de2",
-  "state_commit": "a47adc9",
+  "state_commit": "3a5a75a",
   "push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed in premarket; first/second CONT; midday price/media alone not enough)",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -1115,7 +1116,7 @@
       "window_et": "2026-11-04T11:34/12:42",
       "report_commit": "7fd9de2",
       "state_commit": null,
-      "state_body": null,
+      "state_body": "3a5a75a",
       "material_new": false,
       "major_macro": false,
       "pushed": false
@@ -1229,7 +1230,7 @@
     "MacBook": "online",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "9c2dfd2",
+  "intraday_news_state_commit_body": "3a5a75a",
   "intraday_news_obs036": "~on-time :34-family (trigger 17:42:04Z ≈12:42 ET; no cron change)",
   "ok": true,
   "yahoo_atr_ok": 67,
