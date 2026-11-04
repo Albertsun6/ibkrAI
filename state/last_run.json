@@ -718,7 +718,7 @@
       "status": "ok_degraded",
       "push": "SILENT",
       "report_commit": "64c5a1e",
-      "state_commit": "0b28e40",
+      "state_commit": "d60b725",
       "window_et": "2026-11-04T12:42/13:41",
       "material_new_holding_event": false,
       "major_macro": false
@@ -779,7 +779,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "0b28e40",
+  "intraday_news_state_commit": "d60b725",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "fourth_2026-11-04",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed; slots1-4 CONT; EDGAR holdings 0 this window; oil/Vance same-theme deepen not enough)",
@@ -860,14 +860,15 @@
     "8de083642aaac9bfd2ea2efbe90f85ec42ce3bac",
     "3a5a75ae17ca52c199efc71a21ba6a863b05eb4f",
     "d0d805b0b41ed36a4f8a7486b644561b9af01eb1",
-    "0b28e40"
+    "0b28e40",
+    "d60b725"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "report_commit": "64c5a1e",
-  "state_commit": "0b28e40",
+  "state_commit": "d60b725",
   "push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed; slots1-4 CONT; EDGAR holdings 0 this window; oil/Vance same-theme deepen not enough)",
   "intraday_news_finnhub_detail": {
     "reads": "66/67",
@@ -1139,7 +1140,7 @@
       "push": "SILENT",
       "window_et": "2026-11-04T12:42/13:41",
       "report_commit": "64c5a1e",
-      "state_commit": "0b28e40",
+      "state_commit": "d60b725",
       "state_body": "0b28e40",
       "material_new": false,
       "major_macro": false,
@@ -1306,7 +1307,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "0b28e40",
   "last_report_commit": "64c5a1e",
-  "intraday_news_state_tip": "0b28e40",
+  "intraday_news_state_tip": "d60b725",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
@@ -1388,7 +1389,7 @@
   "run_hkt": "2026-11-05T00:44+08:00",
   "premarket_news_state_tip": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "premarket_news_state_commit_body": "c1adc7ce52a1d347f1b8322050481fb335c19cdc",
-  "state_tip": "0b28e40",
+  "state_tip": "d60b725",
   "date": "2026-11-04",
   "trigger_utc": "2026-11-04T18:41:55.669Z",
   "pushed": false
