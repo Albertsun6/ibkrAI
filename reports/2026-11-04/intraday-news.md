@@ -1,6 +1,98 @@
 # 盘中新闻 · 2026-11-04（#134 · 模式：盘中定时 · 部分降级）
 
-接上档盘前：`premarket_news` ≈ **2026-11-03 14:43 – 2026-11-04 约 08:33 ET**；报告 `reports/2026-11-04/premarket-news.md`（commit `0a7f78c`；state tip `7b54f6c`；**已短推** · SPCX–Qualcomm Dragonwing + 民主党翻控众参）。第一档 commit `64e3de7` / tip `f02853c`（**SILENT**）。本文件置顶为今日**第二档**盘中；第一档全文保留在下方。
+接上档盘前：`premarket_news` ≈ **2026-11-03 14:43 – 2026-11-04 约 08:33 ET**；报告 `reports/2026-11-04/premarket-news.md`（commit `0a7f78c`；state tip `7b54f6c`；**已短推** · SPCX–Qualcomm Dragonwing + 民主党翻控众参）。第一档 commit `64e3de7` / tip `f02853c`（**SILENT**）；第二档 commit `2c30233` / tip `8de0836`（**SILENT**）。本文件置顶为今日**第三档**盘中；第一/二档全文保留在下方。
+
+## 盘中 · 2026-11-04 约 11:34 ET（00:34 HKT Thu Nov 5）· 定时 · 盘中新闻 · 第三档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第三档**盘中；slot=`third ~11:34 ET / 00:34 HKT`；触发 UTC `2026-11-04T16:34:38.342Z`；接第二档终点 ≈ **10:35 ET**；**OBS-038 同日第三档盘中旗标**（盘前已 PUSH Qualcomm+民主党翻控众参；第一/二档 SILENT；本档一律标「续」，不把上档正文当本窗新发现）；OBS-036：相对 :34 档几乎准时（触发 ~16:34Z），只记勿改 cron；本窗条目均重新拉源判定）
+时间窗（美东）：**2026-11-04 10:35 – 约 11:34 ET**（港时约 23:35 HKT Wed – 00:34 HKT Thu；EST UTC−5）
+行情状态：RTH 已开约 2 小时；Yahoo chart 取样约 **11:37 ET / 00:37 HKT**。盘前已短推：SPCX–Qualcomm Dragonwing/Starlink Mobile、民主党翻控众参；第一/二档已写开盘与盘中价量续写 → 本档续，不抬。
+
+数据源状态：
+- ✅ **MacBook 在线**（`6720f21c-…` ListMachines `connected=true`）→ 引擎 :8787 可达；HMAC `GET /assistant/v1/positions` **ok 但 positions=[]** → 按铁律**不写无持仓**，回退 **2026-10-10 05:07 HKT 快照**；Finnhub 钥匙串可读；watchlist HMAC 可读
+- ❌ **Mac mini 离线**（`072d4fa3-…`）→ **不硬连**
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**；universe unique **67**
+- Finnhub ✅：MacBook 钥匙串拉 company-news；**calls=67**，成功 **67/67**；本窗 window_hits **29**（持仓窗命中 INTC×1 + SPCX×3；IBKR/NOK 本窗 0）→ 均为媒体/软稿复述
+- SEC EDGAR ⚠️：`company_tickers.json` 本档 **403 rate-limit** → 改用硬编码 CIK + SPCX=`0001181412` 直读 submissions；成功约 **63/67**（AU/CCJ/KGC/SNDK CIK 404；BE/LITE/SII 等个别 CIK 可能错配但不影响持仓）；Accepted（ET）过滤本窗 **10:35 – 约 11:45 ET**，本窗命中 **16**（**JPM 424B2×15** + **CAT 10-Q×1**）；**持仓四标的 0**（SPCX 最近 8-K 仍为 10/26）
+- 公开 RSS ⚠️/✅：CNBC Top 源本档空；Economy/Markets 本窗窗内 0（最近条约 10:05 ET 落上档）；Tech 本窗 **1**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch/CNBC live（选举后交易延续、SPCX/Qualcomm 媒体复述、INTC、油价·伊朗）
+- 关注：MacBook HMAC watchlist ✅ → **watch=NOK**（sources=[watch]；follow 空）
+- 失败 / 降级：Mac mini 离线；Gateway 持仓空列表 → 快照回退；SEC company_tickers 403 → CIK 硬编码（4 只 404）；CNBC Top RSS 空
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | MacBook HMAC positions=[] → 快照 10/10 05:07 HKT；Mac mini 离线 | ⚠️ 快照 | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 选股 | GitHub main stock_picks.json | ✅ 64 | （略，同盘前/第一/二档） |
+| 关注·面板/峰哥 | MacBook HMAC `/assistant/v1/watchlist` | ✅ | NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **民主党翻控众参后的盘中反弹延续（续；不抬）**：CNBC live 约 **11:03 ET**「Dow rallies 1,300 points…」；AP 约 11:15 ET 道指约 **+1,325（+2.6%）**；Yahoo 约 11:37 ET：道指 **53078.91（+2.5%）**、标普 **7675.68（+1.41%）**、纳指 **25749.344（+1.49%）**；VIX **17.8（-14.55%）**；^TNX **4.917（-0.71%）**。盘前已短推选举翻盘；第一/二档已写开盘与盘中大涨 → **盘中涨跌 alone 不够再抬 major_macro**。
+2. **油价 / 伊朗同题续（不抬）**：Yahoo futures 约 WTI **91.96（-4.3%）**、Brent **98.75（-4.68%）**；GNews/WSJ/Reuters 油价随选举与伊朗谈判预期波动 → **同题加深 alone 不够再抬**（无新 FOMC / 无已落地停火硬政策）。
+3. **利率 / Fed（续，不抬）**：Fed Monetary / press_all 本窗 **0** → **无新决议**（最近 FOMC 声明仍为 10/28）。
+4. **板块分化续：Mag7/消费偏强 vs AI 基建/Musk 链偏弱（价量；不抬）**：Yahoo：AMZN **+6.15%**、MSFT **+6.49%**、AAPL **+6.02%**；GEV **-11.67%**、CRWV **-10.21%**、TSLA **-3.68%**、NVDA **-2.07%** → **价量 alone 不够抬 major_macro**。
+5. **CNBC Tech 本窗旁注（非系统性；不抬）**：约 **11:30 ET**「AI-generated 'slopaganda' in political ads…」→ **非硬宏观冲击**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续：Qualcomm Dragonwing/Starlink Mobile 多年期协议（盘前已 PUSH）+ 选举后价量/媒体复述**。
+   - **价量**：Yahoo 约 **135.785（-3.91%）** vs 周二收 $141.31（较第二档约 −1.68% 跌幅扩大）。
+   - **媒体**：Finnhub/Yahoo 本窗 SPCX×3（约 10:48–11:03 ET：选举后政治/治理风险、Strategy CEO 旁注等）+ Yahoo RSS 多条 Tesla/SpaceX 承压复述 → **盘前 ~08:30 已短推协议** → **标续，勿再抬**；Boost/Shotwell 洽谈本窗仍无新成交公告。
+   - **EDGAR**：本窗持仓 **0**（SPCX CIK 0001181412 最近 8-K 仍 10/26）→ **已推协议 + 价量/媒体续写 alone 不够再抬 material_new**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：价量 + 软稿（AMD 对比 / 指引后抛压）**。
+   - **价量**：Yahoo 约 **57.59（-4.89%）** vs 周二收 $60.55。
+   - **媒体**：Finnhub 本窗 INTC×1「AMD vs Intel…」（约 10:54 ET）；Yahoo RSS「Semiconductor Pathways Fund」等软稿；Investing/Benzinga 复述 Q4 指引后抛压与 AMD 财报对比 → **非本窗新公司硬申报**。
+   - **EDGAR**：本窗持仓 **0** → **价量 alone + 软稿不够再抬 material_new**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **续：软**。
+   - Yahoo 约 **8.23（-2.95%）**；本窗 Finnhub/Yahoo/GNews 窗硬命中稀；Moody Baa3 **续**；无新 6-K/硬申报 → **续，不抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 约 **77.61（+0.19%）**；本窗 Finnhub 窗 **0**；盘前 Form4 例行已记 → **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】AMD / NVDA / MU / TSLA / CRWV / GEV / NBIS** · 选举后 AI/数据中心与个股分化价量（GEV 约 -11.67%、CRWV 约 -10.21%、TSLA 约 -3.68%；AMD 财报电话稿/分析师复述进 Finnhub 窗）→ 选股旁注。
+6. **【选股】AMZN / MSFT / AAPL / GOOGL / META** · 盘中 Mag7 偏强价量 → 选股旁注。
+7. **【选股】JPM** · 本窗例行 **424B2×15**。
+8. **【选股】CAT** · 本窗 EDGAR **10-Q×1**（约窗内 Accepted）。
+9. **【关注】NOK** · 见持仓条。
+
+### SEC EDGAR（11/04 10:35 ET – 约 11:45 ET）
+- 读取：约 **63/67** 成功（company_tickers 403 → 硬编码 CIK；AU/CCJ/KGC/SNDK 404；SPCX 单独核实 CIK 0001181412）
+- 本窗命中：**16**（JPM **424B2×15**；CAT **10-Q×1**）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B / 10-Q **不够抬** material_new_holding
+
+### 行情样本（Yahoo chart ~11:37 ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 77.61 | +0.19 |
+| INTC | 57.59 | -4.89 |
+| NOK | 8.23 | -2.95 |
+| SPCX | 135.785 | -3.91 |
+| ^DJI | 53078.91 | +2.5 |
+| ^GSPC | 7675.68 | +1.41 |
+| ^IXIC | 25749.344 | +1.49 |
+| CL=F | 91.96 | -4.3 |
+| BZ=F | 98.75 | -4.68 |
+| ^VIX | 17.8 | -14.55 |
+| ^TNX | 4.917 | -0.71 |
+
+### 盘中突发提示
+- 无持仓新硬申报；无 FOMC 决议/突发政策硬冲击。
+- SPCX Qualcomm 协议与民主党翻控众参均已在**盘前短推**；第一/二档已写开盘与盘中反应 → 本档**续**；道指仍大涨 / SPCX·INTC 跌幅扩大属价量反应，**不抬短推旗**。
+- INTC/NOK/IBKR 无本窗新 EDGAR；Boost 洽谈无成交确认。
+- 降级：Mac mini 离线；持仓空列表回退 10/10 快照；SEC company_tickers 403（硬编码 CIK，4 只 404）；CNBC Top RSS 空。
+
+### 推送判定
+- `material_new_holding_event` = **false**（Qualcomm 协议盘前已 PUSH→续；本窗仅价量/媒体复述；INTC/NOK/IBKR 软续；持仓 EDGAR 0）
+- `major_macro` = **false**（选举翻盘盘前已 PUSH→续；盘中涨跌 alone 不够；油价/伊朗同题不够；无新 FOMC）
+- `should_push_user` = **false** → **SILENT**（不短推峰哥）
+
+---
+来源：SEC EDGAR（submissions acceptance→EST；CIK 硬编码因 tickers 403）、Finnhub company-news（MacBook 钥匙串；67/67；窗命中 29）、CNBC RSS/live、Fed press RSS、Yahoo/Google News RSS、Yahoo Finance chart、WebSearch（CNBC/Yahoo/Reuters/AP/Benzinga 等公开页）。只读，不下单，不含买卖建议。
+
 
 ## 盘中 · 2026-11-04 约 10:35 ET（23:35 HKT Wed Nov 4）· 定时 · 盘中新闻 · 第二档
 
