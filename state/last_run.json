@@ -1,1405 +1,1491 @@
 {
- "premarket": "2026-11-03T13:33:34.421Z",
- "intraday": "2026-09-15T20:16:00Z",
- "close": {
-  "IBKR": 77.46,
-  "INTC": 60.55,
-  "NOK": 8.48,
-  "SPCX": 141.31
- },
- "status": "ok_degraded",
- "missing": [
-  "live_positions",
-  "MacBook_offline",
-  "Mac_mini_offline",
-  "Finnhub_skipped",
-  "watchlist_unavailable"
- ],
- "intraday_runs": 45,
- "intraday_expected": 7,
- "last_attempt_premarket": "2026-11-03T13:33:34.421Z",
- "last_attempt_premarket_status": "ok_degraded",
- "last_attempt_close": "2026-09-15T20:36:24Z",
- "last_attempt_close_status": "failed",
- "intraday_range": "2026-11-03T21:00:53.139Z",
- "intraday_range_status": "ok_degraded",
- "intraday_range_symbols": [
-  "IBKR",
-  "INTC",
-  "NOK",
-  "SPCX"
- ],
- "last_attempt_intraday_range": "2026-11-03T21:00:53.139Z",
- "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-11-03T19:43:42Z",
- "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-11-03T19:43:42Z",
- "last_attempt_intraday_news_status": "ok_degraded",
- "intraday_news_sources": [
-  "SEC_EDGAR",
-  "Finnhub_skipped",
-  "CNBC_RSS",
-  "Fed_press_RSS(0)",
-  "Fed_press_monetary(0)",
-  "Yahoo_RSS",
-  "GoogleNews_RSS",
-  "Yahoo_chart_quotes",
-  "WebSearch"
- ],
- "intraday_news_failed": [
-  "MacBook offline",
-  "Mac mini offline",
-  "Finnhub skipped"
- ],
- "intraday_news_holdings_hit": [
-  "IBKR",
-  "INTC",
-  "NOK",
-  "SPCX"
- ],
- "intraday_news_macro_count": 6,
- "intraday_news_company_count": 12,
- "intraday_range_universe": 67,
- "intraday_range_counts": {
-  "holdings": 4,
-  "picks": 64,
-  "watchlist": 1,
-  "unique": 67,
-  "atr_ok": 67,
-  "atr_failed": 0
- },
- "intraday_range_watchlist_available": false,
- "intraday_range_sources": {
-  "yahoo_daily": true,
-  "finnhub": "skipped_MacBook_offline",
-  "cnbc_rss": true,
-  "yahoo_rss": true,
-  "fed_press": 0,
-  "websearch": true,
-  "exa": "skipped_or_429",
-  "holdings": "snapshot"
- },
- "intraday_news_finnhub": "unavailable",
- "intraday_news_holdings_universe": [
-  "IBKR",
-  "INTC",
-  "NOK",
-  "SPCX"
- ],
- "premarket_news": "2026-11-03T13:33:34.421Z",
- "premarket_news_status": "ok_degraded",
- "last_attempt_premarket_news": "2026-11-03T13:33:34.421Z",
- "premarket_news_failed": [
-  "MacBook_offline_Finnhub_skipped",
-  "Mac_mini_offline_HMAC_Gateway_unreachable",
-  "watchlist_panel_unavailable(watch=NOK retained)"
- ],
- "premarket_news_universe": {
-  "holdings": [
-   "IBKR",
-   "INTC",
-   "NOK",
-   "SPCX"
+  "premarket": "2026-11-04T13:33:53.151Z",
+  "intraday": "2026-09-15T20:16:00Z",
+  "close": {
+    "IBKR": 77.46,
+    "INTC": 60.55,
+    "NOK": 8.48,
+    "SPCX": 141.31
+  },
+  "status": "ok_degraded",
+  "missing": [
+    "live_positions",
+    "MacBook_offline",
+    "Mac_mini_offline",
+    "Finnhub_skipped",
+    "watchlist_unavailable"
   ],
-  "holdings_qty": {
-   "IBKR": 3.5761,
-   "INTC": 401.0,
-   "NOK": 11010.0,
-   "SPCX": 1.0
-  },
-  "opt_underlyings": [],
-  "picks": 64,
-  "watchlist_panel": [],
-  "watch": [
-   "NOK"
+  "intraday_runs": 45,
+  "intraday_expected": 7,
+  "last_attempt_premarket": "2026-11-04T13:33:53.151Z",
+  "last_attempt_premarket_status": "ok_degraded",
+  "last_attempt_close": "2026-09-15T20:36:24Z",
+  "last_attempt_close_status": "failed",
+  "intraday_range": "2026-11-03T21:00:53.139Z",
+  "intraday_range_status": "ok_degraded",
+  "intraday_range_symbols": [
+    "IBKR",
+    "INTC",
+    "NOK",
+    "SPCX"
   ],
-  "unique": 67
- },
- "premarket_news_finnhub": {
-  "status": "unavailable",
-  "calls": 0,
-  "reason": "MacBook offline; Finnhub keychain unreachable; skipped"
- },
- "intraday_news_universe": 67,
- "intraday_news_edgar": {
-  "ok": true,
-  "symbols_checked": 67,
-  "hits": 40,
-  "reads": "67/67",
-  "window_et": "2026-11-03T13:36/2026-11-03T14:55",
-  "breakdown": {
-   "JPM_424B2": 20,
-   "JPM_FWP": 17,
-   "JPM_424B3": 2,
-   "MRK_3": 1
-  },
-  "holdings_filings": []
- },
- "intraday_range_last_report": "reports/2026-11-04/intraday-range.md",
- "last_attempt_premarket_news_status": "ok_degraded",
- "premarket_news_path": "reports/2026-11-03/premarket-news.md",
- "premarket_news_sources": [
-  "SEC_EDGAR",
-  "CNBC_RSS",
-  "Fed_press_RSS(0)",
-  "Fed_press_monetary(0)",
-  "Yahoo_RSS",
-  "GoogleNews_RSS",
-  "WebSearch",
-  "Yahoo_chart_quotes_futures",
-  "positions_snapshot_2026-10-10",
-  "github_stock_picks"
- ],
- "premarket_news_universe_counts": {
-  "holdings": 4,
-  "picks": 64,
-  "watchlist": 1,
-  "watchlist_panel": 0,
-  "unique": 67
- },
- "premarket_news_holdings_hit": [
-  "INTC(AH Q3 续 — 10/30 range already pushed; Mon RTH -8.8%; Form4 RSU routine; price/media alone insufficient)",
-  "SPCX(Boost Mobile/Shotwell Trump Account 媒体续; no EDGAR deal/8-K)",
-  "NOK(软续; no new EDGAR)",
-  "IBKR(软续; no new company 8-K)"
- ],
- "intraday_news_path": "reports/2026-11-03/intraday-news.md",
- "intraday_range_total_risk_usd": 8191.71,
- "premarket_news_note": "ok_degraded premarket OBS-036 almost on-time ~08:33 ET; Finnhub skip both machines offline; INTC AH/SPCX Boost续 SILENT; missed premarket 10/31+11/02 noted; EST",
- "intraday_news_holdings": [
-  "IBKR",
-  "INTC",
-  "NOK",
-  "SPCX"
- ],
- "intraday_news_pushed": false,
- "premarket_news_edgar": {
-  "ok": true,
-  "symbols_checked": 67,
-  "hits": 86,
-  "reads": "67/67",
-  "window_et": "2026-11-02T14:42/2026-11-03T08:33",
-  "breakdown": {
-   "424B2": 45,
-   "425": 10,
-   "144": 10,
-   "FWP": 6,
-   "4": 5,
-   "8-K": 4,
-   "10-K": 1,
-   "DEF 14C": 1,
-   "DEFA14C": 1,
-   "DEFA14A": 1,
-   "424B3": 1,
-   "424B5": 1
-  },
-  "holdings_filings": [
-   {
-    "sym": "INTC",
-    "form": "4",
-    "et": "2026-11-02T18:51",
-    "acc": "0000050863-26-000194",
-    "note": "RSU vest/tax withhold routine"
-   }
+  "last_attempt_intraday_range": "2026-11-03T21:00:53.139Z",
+  "last_attempt_intraday_range_status": "ok_degraded",
+  "intraday_news": "2026-11-03T19:43:42Z",
+  "intraday_news_status": "ok_degraded",
+  "last_attempt_intraday_news": "2026-11-03T19:43:42Z",
+  "last_attempt_intraday_news_status": "ok_degraded",
+  "intraday_news_sources": [
+    "SEC_EDGAR",
+    "Finnhub_skipped",
+    "CNBC_RSS",
+    "Fed_press_RSS(0)",
+    "Fed_press_monetary(0)",
+    "Yahoo_RSS",
+    "GoogleNews_RSS",
+    "Yahoo_chart_quotes",
+    "WebSearch"
   ],
-  "non_routine_notable": [
-   "AAPL_8-K",
-   "AAPL_10-K",
-   "MPC_8-K",
-   "TLN_8-K",
-   "XEL_8-K",
-   "LITE_425x10",
-   "META_DEF14C"
-  ]
- },
- "universe": 67,
- "finnhub": false,
- "edgar": {
-  "ok": true,
-  "symbols_checked": 67,
-  "hits": 40,
-  "reads": "67/67",
-  "window_et": "2026-11-03T13:36/2026-11-03T14:55",
-  "breakdown": {
-   "JPM_424B2": 20,
-   "JPM_FWP": 17,
-   "JPM_424B3": 2,
-   "MRK_3": 1
+  "intraday_news_failed": [
+    "MacBook offline",
+    "Mac mini offline",
+    "Finnhub skipped"
+  ],
+  "intraday_news_holdings_hit": [
+    "IBKR",
+    "INTC",
+    "NOK",
+    "SPCX"
+  ],
+  "intraday_news_macro_count": 6,
+  "intraday_news_company_count": 12,
+  "intraday_range_universe": 67,
+  "intraday_range_counts": {
+    "holdings": 4,
+    "picks": 64,
+    "watchlist": 1,
+    "unique": 67,
+    "atr_ok": 67,
+    "atr_failed": 0
   },
-  "holdings_filings": []
- },
- "holdings": {
-  "IBKR": 3.5761,
-  "INTC": 401.0,
-  "NOK": 11010.0,
-  "SPCX": 1.0
- },
- "hits": 40,
- "sources": {
-  "yahoo_daily": true,
-  "cnbc_rss": true,
-  "yahoo_rss": true,
-  "fed_rss": true,
+  "intraday_range_watchlist_available": false,
+  "intraday_range_sources": {
+    "yahoo_daily": true,
+    "finnhub": "skipped_MacBook_offline",
+    "cnbc_rss": true,
+    "yahoo_rss": true,
+    "fed_press": 0,
+    "websearch": true,
+    "exa": "skipped_or_429",
+    "holdings": "snapshot"
+  },
+  "intraday_news_finnhub": "unavailable",
+  "intraday_news_holdings_universe": [
+    "IBKR",
+    "INTC",
+    "NOK",
+    "SPCX"
+  ],
+  "premarket_news": "2026-11-04T13:33:53.151Z",
+  "premarket_news_status": "ok_degraded",
+  "last_attempt_premarket_news": "2026-11-04T13:33:53.151Z",
+  "premarket_news_failed": [
+    "MacBook_offline_Finnhub_skipped",
+    "Mac_mini_offline_HMAC_Gateway_unreachable",
+    "watchlist_panel_unavailable(watch=NOK retained)"
+  ],
+  "premarket_news_universe": {
+    "holdings": [
+      "IBKR",
+      "INTC",
+      "NOK",
+      "SPCX"
+    ],
+    "holdings_qty": {
+      "IBKR": 3.5761,
+      "INTC": 401.0,
+      "NOK": 11010.0,
+      "SPCX": 1.0
+    },
+    "opt_underlyings": [],
+    "picks_count": 64,
+    "watchlist_panel": [],
+    "watch": [
+      "NOK"
+    ],
+    "unique": 67
+  },
+  "premarket_news_finnhub": {
+    "status": "unavailable",
+    "calls": 0,
+    "reason": "MacBook offline; Finnhub keychain unreachable; skipped"
+  },
+  "intraday_news_universe": 67,
+  "intraday_news_edgar": {
+    "ok": true,
+    "symbols_checked": 67,
+    "hits": 40,
+    "reads": "67/67",
+    "window_et": "2026-11-03T13:36/2026-11-03T14:55",
+    "breakdown": {
+      "JPM_424B2": 20,
+      "JPM_FWP": 17,
+      "JPM_424B3": 2,
+      "MRK_3": 1
+    },
+    "holdings_filings": []
+  },
+  "intraday_range_last_report": "reports/2026-11-04/intraday-range.md",
+  "last_attempt_premarket_news_status": "ok_degraded",
+  "premarket_news_path": "reports/2026-11-04/premarket-news.md",
+  "premarket_news_sources": [
+    "SEC_EDGAR",
+    "CNBC_RSS",
+    "Fed_press_RSS(0)",
+    "Fed_press_monetary(0)",
+    "Yahoo_RSS",
+    "GoogleNews_RSS",
+    "WebSearch",
+    "Yahoo_chart_quotes_futures",
+    "CNBC_Qualcomm_article",
+    "positions_snapshot_2026-10-10"
+  ],
+  "premarket_news_universe_counts": {
+    "holdings": 4,
+    "picks": 64,
+    "watchlist": 1,
+    "watchlist_panel": 0,
+    "unique": 67
+  },
+  "premarket_news_holdings_hit": [
+    "IBKR",
+    "INTC",
+    "NOK",
+    "SPCX"
+  ],
+  "intraday_news_path": "reports/2026-11-03/intraday-news.md",
+  "intraday_range_total_risk_usd": 8191.71,
+  "premarket_news_note": "ok_degraded 盘前 OBS-036 ~08:33 ET；Finnhub跳过双机离线；SPCX Qualcomm协议→material；民主党翻控国会→major_macro；PUSH；INTC/NOK/Boost续；EDGAR 106；EST",
+  "intraday_news_holdings": [
+    "IBKR",
+    "INTC",
+    "NOK",
+    "SPCX"
+  ],
+  "intraday_news_pushed": false,
+  "premarket_news_edgar": {
+    "ok": true,
+    "symbols_checked": 67,
+    "hits": 106,
+    "reads": "67/67",
+    "window_et": "2026-11-03T14:43/2026-11-04T08:33",
+    "breakdown": {
+      "4": 31,
+      "10-Q": 4,
+      "8-K": 1,
+      "425": 8,
+      "424B5": 1,
+      "FWP": 14,
+      "424B3": 15,
+      "424B2": 22,
+      "S-8": 3,
+      "13F-HR": 1,
+      "SCHEDULE 13G/A": 1,
+      "6-K": 4,
+      "144": 1
+    },
+    "holdings_filings": [
+      {
+        "sym": "IBKR",
+        "form": "4",
+        "et": "11-03 16:01",
+        "acc": "0001381197-26-000158"
+      }
+    ],
+    "non_routine_notable": [
+      "AMD 8-K+10-Q",
+      "LITE 10-Q/425",
+      "UNH 10-Q",
+      "AES 10-Q",
+      "NEE/D 425",
+      "SII/BEP 6-K"
+    ]
+  },
+  "universe": 67,
   "finnhub": false,
-  "exa": false,
-  "cnbc_quote": false,
-  "websearch": true,
-  "gnews_rss": true
- },
- "failed": [],
- "intraday_news_note": "ok_degraded sixth ~14:43 ET Tue 11/03; SILENT; Finnhub skipped; EDGAR 40; watch unavailable; first..fifth retained below sixth prepend; both machines offline",
- "intraday_range_holdings": {
-  "IBKR": 3.5761,
-  "INTC": 401.0,
-  "NOK": 11010.0,
-  "SPCX": 1.0
- },
- "intraday_news_window_et": {
-  "since": "2026-11-03T13:36",
-  "until": "2026-11-03T14:43",
-  "note": "sixth slot; RTH sixth hour; EST UTC-5; after fifth ~13:36; OBS-038 same-day sixth run flag; Yahoo chart OK; Finnhub skipped; both machines offline"
- },
- "intraday_range_note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续（周二 RTH 60.55 +0.97%；SK hynix Ohio 媒体续）；SPCX Boost 媒体续无 EDGAR；NOK Moody Baa3 续；IBKR 软续；GDP/油价·伊朗/中期选举日历续不抬；ATR 67/67 close=2026-11-03；风险合计≈$8,192",
- "premarket_news_macro_count": 7,
- "premarket_news_company_count": 14,
- "premarket_news_holdings": {
-  "IBKR": 3.5761,
-  "INTC": 401.0,
-  "NOK": 11010.0,
-  "SPCX": 1.0,
-  "source": "snapshot 2026-10-10T05:07+08:00",
-  "live": false,
-  "note": "MacBook+Mac mini offline → no live Gateway/HMAC"
- },
- "premarket_news_window_et": "2026-11-02T14:42/2026-11-03T08:33",
- "premarket_news_pushed": false,
- "intraday_news_report": "reports/2026-11-03/intraday-news.md",
- "intraday_news_run": "2026-11-03T18:36:49.331Z",
- "intraday_news_trigger": "2026-11-03T19:43:42Z",
- "intraday_range_holdings_live": false,
- "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini offline",
- "intraday_range_yahoo_close_date": "2026-11-03",
- "intraday_range_risk_by_symbol": {
-  "IBKR": 11.27,
-  "INTC": 2647.68,
-  "NOK": 5525.34,
-  "SPCX": 7.43
- },
- "intraday_range_atr_pct": {
-  "IBKR": 4.07,
-  "INTC": 10.9,
-  "NOK": 5.92,
-  "SPCX": 5.25
- },
- "intraday_range_report": "reports/2026-11-04/intraday-range.md",
- "intraday_range_mode": "收盘后区间",
- "intraday_range_based_on": "2026-11-03 Tuesday RTH close for 2026-11-04 Wednesday",
- "intraday_range_degradation": [
-  "MacBook offline → Finnhub skipped",
-  "Mac mini offline → holdings/watchlist snapshot",
-  "holdings snapshot 2026-10-10 05:07 HKT",
-  "watchlist panel unavailable (watch=NOK union only)"
- ],
- "intraday_range_run_hkt": "2026-11-04T05:04+08:00",
- "intraday_range_trigger": "2026-11-03T21:00:53.139Z",
- "intraday_news_report_commit": "fed5ff2a268a2c5d908caf6639bba9ba92ef9501",
- "intraday_news_material_new_holding_event": false,
- "intraday_news_major_macro": false,
- "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-03/premarket-news.md",
- "premarket_news_report_commit": "668705dc765a796ee7f59bbb44405903562b9775",
- "intraday_range_report_commit": "e73660b144b0943d352d1cd57a98a3027d4a0b25",
- "intraday_news_slot": "sixth",
- "intraday_news_universe_count": 67,
- "intraday_news_universe_counts": {
-  "holdings": 4,
-  "picks": 64,
-  "watchlist": 0,
-  "unique": 67
- },
- "intraday_range_closes": {
-  "IBKR": 77.46,
-  "INTC": 60.55,
-  "NOK": 8.48,
-  "SPCX": 141.31
- },
- "intraday_range_chg_pct_vs_prior": {
-  "IBKR": 3.51,
-  "INTC": 0.97,
-  "NOK": 2.11,
-  "SPCX": 3.62
- },
- "intraday_news_history": [
-  {
-   "trigger": "2026-10-23T16:36:02.638Z",
-   "window_et": "2026-10-23T11:37/2026-10-23T12:36",
-   "slot": "third ~12:36 ET / 00:36 HKT 10/24",
-   "status": "ok_degraded",
-   "report_commit": "18b6186dfe58510bf2f87c37e7064f34180cf574",
-   "note": "degraded; CNBC 12:16 Dow~-513/-1% S&P-0.1% Nasdaq+0.3%; WTI~$102.98 Brent~$117.10 (new highs); NOK rebound cont ~+3.0% (fade vs +3.7%); SPCX cell/Starshield cont; INTC ~+1.9%; IBKR ~-0.7%; EDGAR JPM 424B2 x7; Finnhub unavailable"
+  "edgar": {
+    "ok": true,
+    "symbols_checked": 67,
+    "hits": 106,
+    "reads": "67/67",
+    "window_et": "2026-11-03T14:43/2026-11-04T08:33",
+    "breakdown": {
+      "4": 31,
+      "10-Q": 4,
+      "8-K": 1,
+      "425": 8,
+      "424B5": 1,
+      "FWP": 14,
+      "424B3": 15,
+      "424B2": 22,
+      "S-8": 3,
+      "13F-HR": 1,
+      "SCHEDULE 13G/A": 1,
+      "6-K": 4,
+      "144": 1
+    },
+    "holdings_filings": [
+      {
+        "sym": "IBKR",
+        "form": "4",
+        "et": "11-03 16:01",
+        "acc": "0001381197-26-000158"
+      }
+    ],
+    "non_routine_notable": [
+      "AMD 8-K+10-Q",
+      "LITE 10-Q/425",
+      "UNH 10-Q",
+      "AES 10-Q",
+      "NEE/D 425",
+      "SII/BEP 6-K"
+    ]
   },
-  {
-   "trigger": "2026-10-23T17:35:41.974Z",
-   "window_et": "2026-10-23T12:36/2026-10-23T13:35",
-   "slot": "fourth ~13:35 ET / 01:35 HKT 10/24",
-   "status": "ok_degraded",
-   "report_commit": "3603432207625582b78ea62f3211f26a272240fc",
-   "note": "degraded; CNBC 13:05 Dow~-543/-1% S&P-0.3% Nasdaq+0.7%; WTI~$102.98 Brent~$117.10 (highs cont); NOK rebound cont ~+2.8% (fade vs +3.0%); SPCX Starlink/Ukraine CNBC 13:04 + cell cont; INTC ~+1.5%; IBKR ~-1.4%; EDGAR JPM 424B2 x3+FWP x1; Finnhub unavailable"
+  "holdings": {
+    "IBKR": 3.5761,
+    "INTC": 401.0,
+    "NOK": 11010.0,
+    "SPCX": 1.0
   },
-  {
-   "trigger": "2026-10-23T18:34:42.891Z",
-   "window_et": "2026-10-23T13:35/2026-10-23T14:34",
-   "slot": "fifth ~14:34 ET / 02:34 HKT 10/24",
-   "status": "ok_degraded",
-   "report_commit": "94c67ee09c047e1343edc7e3b80ebb71a3395501",
-   "note": "degraded; CNBC 14:09 Dow~-602/-1.1% S&P-0.4% Nasdaq flat (was +0.7%); WTI~$103 Brent~$116 (hit~$117.45); NOK rebound re-strengthened ~+3.7% (vs fourth +2.8%); SPCX cell/Starlink cont; INTC ~+1.8%; IBKR ~-1.6%; EDGAR JPM 424B2 x2; Finnhub unavailable"
+  "hits": 106,
+  "sources": {
+    "yahoo_daily": true,
+    "cnbc_rss": true,
+    "yahoo_rss": true,
+    "fed_rss": true,
+    "finnhub": false,
+    "exa": false,
+    "cnbc_quote": false,
+    "websearch": true,
+    "gnews_rss": true
   },
-  {
-   "trigger": "2026-10-23T19:40:34.449Z",
-   "window_et": "2026-10-23T14:34/2026-10-23T15:40",
-   "slot": "sixth ~15:40 ET / 03:40 HKT 10/24",
-   "status": "ok_degraded",
-   "report_commit": "9d7c89fddc3063c459c6eef621dd6a33ed2b390f",
-   "note": "degraded; CNBC 14:55 Dow~-601/-1.1% S&P-0.5% Nasdaq flat; WTI settle~$103.27 Brent settle~$116.72 (6mo high); NOK ~+3.0% + CNBC 14:52 Ukraine×Nokia×ICEYE LOI (material new); SPCX ~+2.0% + Starlink/Ukraine CNBC 14:59 cont; INTC ~+1.2%; IBKR ~-2.4%; EDGAR JPM 424B2 x7+FWP x1; Finnhub unavailable"
+  "failed": [],
+  "intraday_news_note": "ok_degraded sixth ~14:43 ET Tue 11/03; SILENT; Finnhub skipped; EDGAR 40; watch unavailable; first..fifth retained below sixth prepend; both machines offline",
+  "intraday_range_holdings": {
+    "IBKR": 3.5761,
+    "INTC": 401.0,
+    "NOK": 11010.0,
+    "SPCX": 1.0
   },
-  {
-   "trigger": "2026-10-26T14:46:44.245Z",
-   "window_et": "2026-10-26T09:43/2026-10-26T10:46",
-   "slot": "first ~10:46 ET / 22:46 HKT",
-   "status": "ok_degraded",
-   "report_commit": "807736b1ffd224fb31f9d6c7f448de08f9d73c03",
-   "note": "degraded; first Mon intraday; NOK LTTS 5y India R&D NEW + Yahoo ~+4.8%; SPCX Apollo/unlock CONT ~+0.8%; INTC ~+2.0% ahead 10/29; IBKR quiet; indices mild green Dow~+0.5% S&P~+0.9% Nasdaq~+1.1%; oil WTI~-2.6% Brent~-1.8% cont; FOMC 10/28; EDGAR JPM 424B2 x13; Finnhub unavailable; major_macro=false"
+  "intraday_news_window_et": {
+    "since": "2026-11-03T13:36",
+    "until": "2026-11-03T14:43",
+    "note": "sixth slot; RTH sixth hour; EST UTC-5; after fifth ~13:36; OBS-038 same-day sixth run flag; Yahoo chart OK; Finnhub skipped; both machines offline"
   },
-  {
-   "trigger": "2026-10-26T15:40:12.264Z",
-   "window_et": "2026-10-26T10:46/2026-10-26T11:40",
-   "slot": "second ~11:40 ET / 23:40 HKT",
-   "status": "ok_degraded",
-   "report_commit": "2cc8d16351ad43b5ac6c07c377e3b8246e9fd65d",
-   "state_commit": "38e25cb8a0900d5ef1ef4cd2a26e3945b28aedc7",
-   "note": "degraded; second Mon; all holdings CONT vs first; indices mild; oil pullback narrowed; EDGAR JPM424B2x1+AEP Form3x2; SILENT",
-   "major_macro": false,
-   "material_new_holding_event": false,
-   "should_push_user": false
+  "intraday_range_note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续（周二 RTH 60.55 +0.97%；SK hynix Ohio 媒体续）；SPCX Boost 媒体续无 EDGAR；NOK Moody Baa3 续；IBKR 软续；GDP/油价·伊朗/中期选举日历续不抬；ATR 67/67 close=2026-11-03；风险合计≈$8,192",
+  "premarket_news_macro_count": 7,
+  "premarket_news_company_count": 14,
+  "premarket_news_holdings": {
+    "IBKR": 3.5761,
+    "INTC": 401.0,
+    "NOK": 11010.0,
+    "SPCX": 1.0,
+    "source": "snapshot 2026-10-10T05:07+08:00",
+    "live": false,
+    "note": "MacBook+Mac mini offline → no live Gateway/HMAC"
   },
-  {
-   "trigger": "2026-10-26T16:37:57.635Z",
-   "window_et": "2026-10-26T11:40/2026-10-26T12:37",
-   "slot": "third ~12:37 ET / 00:37 HKT 10/27",
-   "status": "ok_degraded",
-   "report_commit": "1d94f50082f62a9330e83ecdba3a0a7b96e31491",
-   "note": "degraded; third Mon; holdings CONT (NOK LTTS/SPCX Apollo-unlock/INTC pre-earn); Yahoo Dow~+0.24% S&P~+0.72% Nasdaq~+0.98%; oil mixed WTI~-0.3% Brent Yahoo~+0.3%; MSFT VEO picks-side; EDGAR JPM 424B2x4+FWP; SILENT",
-   "major_macro": false,
-   "material_new_holding_event": false,
-   "should_push_user": false,
-   "state_commit": "bbc627fa8139e08e57a2c4147648fba6604247a6"
+  "premarket_news_window_et": "2026-11-03T14:43/2026-11-04T08:33",
+  "premarket_news_pushed": false,
+  "intraday_news_report": "reports/2026-11-03/intraday-news.md",
+  "intraday_news_run": "2026-11-03T18:36:49.331Z",
+  "intraday_news_trigger": "2026-11-03T19:43:42Z",
+  "intraday_range_holdings_live": false,
+  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini offline",
+  "intraday_range_yahoo_close_date": "2026-11-03",
+  "intraday_range_risk_by_symbol": {
+    "IBKR": 11.27,
+    "INTC": 2647.68,
+    "NOK": 5525.34,
+    "SPCX": 7.43
   },
-  {
-   "trigger": "2026-10-26T17:43:17.341Z",
-   "window_et": "2026-10-26T12:37/2026-10-26T13:43",
-   "slot": "fourth ~13:43 ET / 01:43 HKT 10/27",
-   "status": "ok_degraded",
-   "report_commit": "a207d9403ad1a9fcbf9b0bc2d950b3057e2148fc",
-   "note": "degraded; fourth Mon; holdings CONT (NOK LTTS/SPCX Apollo-unlock/INTC pre-earn); Yahoo Dow~+0.16% S&P~+0.67% Nasdaq~+0.90%; oil WTI~-1.2% Brent~-0.8% + Saudi-Iran de-esc; MSFT VEO cont; FOMC 10/28; EDGAR JPM424B2x4+FWP; Finnhub unavailable; major_macro=false; SILENT"
+  "intraday_range_atr_pct": {
+    "IBKR": 4.07,
+    "INTC": 10.9,
+    "NOK": 5.92,
+    "SPCX": 5.25
   },
-  {
-   "trigger": "2026-10-26T17:43:17.341Z",
-   "window_et": "2026-10-26T12:37/2026-10-26T13:43",
-   "slot": "fourth ~13:43 ET / 01:43 HKT 10/27",
-   "status": "ok_degraded",
-   "report_commit": "a207d9403ad1a9fcbf9b0bc2d950b3057e2148fc",
-   "state_commit": "62cec2b981bf33a2f11ecffd17cdad122e58cc6d",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "pushed": "SILENT(fourth slot)",
-   "note": "fourth Mon intraday; holdings CONT; SILENT; EDGAR JPM424B2x4+FWP"
+  "intraday_range_report": "reports/2026-11-04/intraday-range.md",
+  "intraday_range_mode": "收盘后区间",
+  "intraday_range_based_on": "2026-11-03 Tuesday RTH close for 2026-11-04 Wednesday",
+  "intraday_range_degradation": [
+    "MacBook offline → Finnhub skipped",
+    "Mac mini offline → holdings/watchlist snapshot",
+    "holdings snapshot 2026-10-10 05:07 HKT",
+    "watchlist panel unavailable (watch=NOK union only)"
+  ],
+  "intraday_range_run_hkt": "2026-11-04T05:04+08:00",
+  "intraday_range_trigger": "2026-11-03T21:00:53.139Z",
+  "intraday_news_report_commit": "fed5ff2a268a2c5d908caf6639bba9ba92ef9501",
+  "intraday_news_material_new_holding_event": false,
+  "intraday_news_major_macro": false,
+  "premarket_news_report": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-04/premarket-news.md",
+  "premarket_news_report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
+  "intraday_range_report_commit": "e73660b144b0943d352d1cd57a98a3027d4a0b25",
+  "intraday_news_slot": "sixth",
+  "intraday_news_universe_count": 67,
+  "intraday_news_universe_counts": {
+    "holdings": 4,
+    "picks": 64,
+    "watchlist": 0,
+    "unique": 67
   },
-  {
-   "slot": "sixth",
-   "trigger": "2026-10-26T19:34:30.845Z",
-   "window_et": "2026-10-26T14:36/2026-10-26T15:34",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "status": "ok_degraded",
-   "run_hkt": "2026-10-27T03:38:42+08:00"
+  "intraday_range_closes": {
+    "IBKR": 77.46,
+    "INTC": 60.55,
+    "NOK": 8.48,
+    "SPCX": 141.31
   },
-  {
-   "slot": "first",
-   "trigger": "2026-10-27T14:44:38.011Z",
-   "window_et": "2026-10-27T09:40/2026-10-27T10:45",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "status": "ok_degraded",
-   "run_hkt": "2026-10-27T22:48:40+08:00"
+  "intraday_range_chg_pct_vs_prior": {
+    "IBKR": 3.51,
+    "INTC": 0.97,
+    "NOK": 2.11,
+    "SPCX": 3.62
   },
-  {
-   "slot": "second",
-   "trigger": "2026-10-27T15:39:19.113Z",
-   "window_et": "2026-10-27T10:45/2026-10-27T11:40",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "status": "ok_degraded",
-   "run_hkt": "2026-10-27T23:43:08+08:00"
+  "intraday_news_history": [
+    {
+      "trigger": "2026-10-23T16:36:02.638Z",
+      "window_et": "2026-10-23T11:37/2026-10-23T12:36",
+      "slot": "third ~12:36 ET / 00:36 HKT 10/24",
+      "status": "ok_degraded",
+      "report_commit": "18b6186dfe58510bf2f87c37e7064f34180cf574",
+      "note": "degraded; CNBC 12:16 Dow~-513/-1% S&P-0.1% Nasdaq+0.3%; WTI~$102.98 Brent~$117.10 (new highs); NOK rebound cont ~+3.0% (fade vs +3.7%); SPCX cell/Starshield cont; INTC ~+1.9%; IBKR ~-0.7%; EDGAR JPM 424B2 x7; Finnhub unavailable"
+    },
+    {
+      "trigger": "2026-10-23T17:35:41.974Z",
+      "window_et": "2026-10-23T12:36/2026-10-23T13:35",
+      "slot": "fourth ~13:35 ET / 01:35 HKT 10/24",
+      "status": "ok_degraded",
+      "report_commit": "3603432207625582b78ea62f3211f26a272240fc",
+      "note": "degraded; CNBC 13:05 Dow~-543/-1% S&P-0.3% Nasdaq+0.7%; WTI~$102.98 Brent~$117.10 (highs cont); NOK rebound cont ~+2.8% (fade vs +3.0%); SPCX Starlink/Ukraine CNBC 13:04 + cell cont; INTC ~+1.5%; IBKR ~-1.4%; EDGAR JPM 424B2 x3+FWP x1; Finnhub unavailable"
+    },
+    {
+      "trigger": "2026-10-23T18:34:42.891Z",
+      "window_et": "2026-10-23T13:35/2026-10-23T14:34",
+      "slot": "fifth ~14:34 ET / 02:34 HKT 10/24",
+      "status": "ok_degraded",
+      "report_commit": "94c67ee09c047e1343edc7e3b80ebb71a3395501",
+      "note": "degraded; CNBC 14:09 Dow~-602/-1.1% S&P-0.4% Nasdaq flat (was +0.7%); WTI~$103 Brent~$116 (hit~$117.45); NOK rebound re-strengthened ~+3.7% (vs fourth +2.8%); SPCX cell/Starlink cont; INTC ~+1.8%; IBKR ~-1.6%; EDGAR JPM 424B2 x2; Finnhub unavailable"
+    },
+    {
+      "trigger": "2026-10-23T19:40:34.449Z",
+      "window_et": "2026-10-23T14:34/2026-10-23T15:40",
+      "slot": "sixth ~15:40 ET / 03:40 HKT 10/24",
+      "status": "ok_degraded",
+      "report_commit": "9d7c89fddc3063c459c6eef621dd6a33ed2b390f",
+      "note": "degraded; CNBC 14:55 Dow~-601/-1.1% S&P-0.5% Nasdaq flat; WTI settle~$103.27 Brent settle~$116.72 (6mo high); NOK ~+3.0% + CNBC 14:52 Ukraine×Nokia×ICEYE LOI (material new); SPCX ~+2.0% + Starlink/Ukraine CNBC 14:59 cont; INTC ~+1.2%; IBKR ~-2.4%; EDGAR JPM 424B2 x7+FWP x1; Finnhub unavailable"
+    },
+    {
+      "trigger": "2026-10-26T14:46:44.245Z",
+      "window_et": "2026-10-26T09:43/2026-10-26T10:46",
+      "slot": "first ~10:46 ET / 22:46 HKT",
+      "status": "ok_degraded",
+      "report_commit": "807736b1ffd224fb31f9d6c7f448de08f9d73c03",
+      "note": "degraded; first Mon intraday; NOK LTTS 5y India R&D NEW + Yahoo ~+4.8%; SPCX Apollo/unlock CONT ~+0.8%; INTC ~+2.0% ahead 10/29; IBKR quiet; indices mild green Dow~+0.5% S&P~+0.9% Nasdaq~+1.1%; oil WTI~-2.6% Brent~-1.8% cont; FOMC 10/28; EDGAR JPM 424B2 x13; Finnhub unavailable; major_macro=false"
+    },
+    {
+      "trigger": "2026-10-26T15:40:12.264Z",
+      "window_et": "2026-10-26T10:46/2026-10-26T11:40",
+      "slot": "second ~11:40 ET / 23:40 HKT",
+      "status": "ok_degraded",
+      "report_commit": "2cc8d16351ad43b5ac6c07c377e3b8246e9fd65d",
+      "state_commit": "38e25cb8a0900d5ef1ef4cd2a26e3945b28aedc7",
+      "note": "degraded; second Mon; all holdings CONT vs first; indices mild; oil pullback narrowed; EDGAR JPM424B2x1+AEP Form3x2; SILENT",
+      "major_macro": false,
+      "material_new_holding_event": false,
+      "should_push_user": false
+    },
+    {
+      "trigger": "2026-10-26T16:37:57.635Z",
+      "window_et": "2026-10-26T11:40/2026-10-26T12:37",
+      "slot": "third ~12:37 ET / 00:37 HKT 10/27",
+      "status": "ok_degraded",
+      "report_commit": "1d94f50082f62a9330e83ecdba3a0a7b96e31491",
+      "note": "degraded; third Mon; holdings CONT (NOK LTTS/SPCX Apollo-unlock/INTC pre-earn); Yahoo Dow~+0.24% S&P~+0.72% Nasdaq~+0.98%; oil mixed WTI~-0.3% Brent Yahoo~+0.3%; MSFT VEO picks-side; EDGAR JPM 424B2x4+FWP; SILENT",
+      "major_macro": false,
+      "material_new_holding_event": false,
+      "should_push_user": false,
+      "state_commit": "bbc627fa8139e08e57a2c4147648fba6604247a6"
+    },
+    {
+      "trigger": "2026-10-26T17:43:17.341Z",
+      "window_et": "2026-10-26T12:37/2026-10-26T13:43",
+      "slot": "fourth ~13:43 ET / 01:43 HKT 10/27",
+      "status": "ok_degraded",
+      "report_commit": "a207d9403ad1a9fcbf9b0bc2d950b3057e2148fc",
+      "note": "degraded; fourth Mon; holdings CONT (NOK LTTS/SPCX Apollo-unlock/INTC pre-earn); Yahoo Dow~+0.16% S&P~+0.67% Nasdaq~+0.90%; oil WTI~-1.2% Brent~-0.8% + Saudi-Iran de-esc; MSFT VEO cont; FOMC 10/28; EDGAR JPM424B2x4+FWP; Finnhub unavailable; major_macro=false; SILENT"
+    },
+    {
+      "trigger": "2026-10-26T17:43:17.341Z",
+      "window_et": "2026-10-26T12:37/2026-10-26T13:43",
+      "slot": "fourth ~13:43 ET / 01:43 HKT 10/27",
+      "status": "ok_degraded",
+      "report_commit": "a207d9403ad1a9fcbf9b0bc2d950b3057e2148fc",
+      "state_commit": "62cec2b981bf33a2f11ecffd17cdad122e58cc6d",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "pushed": "SILENT(fourth slot)",
+      "note": "fourth Mon intraday; holdings CONT; SILENT; EDGAR JPM424B2x4+FWP"
+    },
+    {
+      "slot": "sixth",
+      "trigger": "2026-10-26T19:34:30.845Z",
+      "window_et": "2026-10-26T14:36/2026-10-26T15:34",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "status": "ok_degraded",
+      "run_hkt": "2026-10-27T03:38:42+08:00"
+    },
+    {
+      "slot": "first",
+      "trigger": "2026-10-27T14:44:38.011Z",
+      "window_et": "2026-10-27T09:40/2026-10-27T10:45",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "status": "ok_degraded",
+      "run_hkt": "2026-10-27T22:48:40+08:00"
+    },
+    {
+      "slot": "second",
+      "trigger": "2026-10-27T15:39:19.113Z",
+      "window_et": "2026-10-27T10:45/2026-10-27T11:40",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "status": "ok_degraded",
+      "run_hkt": "2026-10-27T23:43:08+08:00"
+    },
+    {
+      "slot": "third",
+      "trigger": "2026-10-27T16:37:45.291Z",
+      "window_et": "2026-10-27T11:40/2026-10-27T12:37",
+      "should_push_user": false,
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "status": "ok_degraded",
+      "note": "third Tue; INTC Oracle soft-new + Classiq CONT; NOK ex-div CONT; SILENT; EDGAR JPM424B2x2",
+      "report_commit": "6390cd4e453656c8d6ab877d29aec486b25ee7ab",
+      "state_commit": null,
+      "run_hkt": "2026-10-28T00:45:00+08:00"
+    },
+    {
+      "slot": "fourth",
+      "trigger": "2026-10-27T17:36:54.157Z",
+      "window_et": "2026-10-27T12:37/2026-10-27T13:36",
+      "should_push_user": false,
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "status": "ok_degraded",
+      "note": "fourth Tue; INTC Oracle CONT + Classiq CONT; NOK ex-div CONT; SILENT; EDGAR JPM424B2x6",
+      "report_commit": "94c4d4cc7378133b259249f83c6b57b9279888a8",
+      "state_commit": "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781"
+    },
+    {
+      "trigger": "2026-10-27T18:34:13.648Z",
+      "window_et": "2026-10-27T13:36/2026-10-27T14:34",
+      "slot": "fifth ~14:34 ET / 02:34 HKT 10/28",
+      "status": "ok_degraded",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "edgar_hits": 24,
+      "note": "fifth SILENT; Oracle/Classiq/Apollo/ex-div CONT; JPM 424B2×24",
+      "run_hkt": "2026-10-28T02:45:00+08:00",
+      "report_commit": "0520081c191e7d32ad0bda9f0c8abf9fb96e4bad",
+      "state_commit": "dc07c4cd0ed0b13ba470926215eff83b95d4fa02"
+    },
+    {
+      "trigger": "2026-10-27T19:39:46.441Z",
+      "window_et": "2026-10-27T14:34/2026-10-27T15:39",
+      "slot": "sixth ~15:39 ET / 03:39 HKT 10/28",
+      "status": "ok_degraded",
+      "report_commit": "02c75040373968a0595ba20af4933120ca4d7d10",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "note": "degraded sixth Tue; INTC Classiq/Oracle CONT; NOK ex-div CONT; SPCX Apollo/Anthropic CONT; IBKR quiet; Yahoo Dow~+0.13% S&P~+0.72% Nasdaq~+1.35%; oil WTI~-2.0% Brent~-1.2%; FOMC 10/28 day1; EDGAR JPM 424B2×17 + CAT4×3 + MSFT PX14A6G×1 holdings0; SILENT"
+    },
+    {
+      "slot": "first",
+      "trigger": "2026-10-28T14:37:09Z",
+      "window_et": "2026-10-28T09:38/2026-10-28T10:40",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "status": "ok_degraded",
+      "run_hkt": "2026-10-28T22:40:00+08:00",
+      "note": "first Wed SILENT; Finnhub OK; Classiq/Apollo/LTTS CONT; LA lawsuit soft; FOMC not out; EDGAR JPM424B2x6+AEP10Q",
+      "report_commit": "0db2d80bc2f7f52b3d29d40daf26b75c5cbdba19"
+    },
+    {
+      "slot": "second",
+      "trigger": "2026-10-28T15:45:16Z",
+      "window_et": "2026-10-28T10:40/2026-10-28T11:39",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "status": "ok_degraded",
+      "run_hkt": "2026-10-28T23:45:16+08:00",
+      "note": "second Wed SILENT; Finnhub OK window0; Classiq/Oracle/Apollo/LTTS CONT; FOMC not out; EDGAR JPM424B2x10",
+      "report_commit": "7918be986da49d27a9afd48cf10421bc2a7aa014",
+      "state_commit": "05b522ef0b6da7b1ebc7fae6078f9adb5e12d8b8"
+    },
+    {
+      "trigger": "2026-10-28T15:45:16Z",
+      "window_et": "2026-10-28T10:40/2026-10-28T11:39",
+      "slot": "second ~11:39 ET / 23:39 HKT 10/28",
+      "status": "ok_degraded",
+      "report_commit": "7918be9",
+      "state_commit": "05b522e",
+      "note": "degraded second Wed; Finnhub OK MacBook but window_hits=0; Gateway down→snapshot; INTC Classiq/Oracle CONT; SPCX Apollo/lawsuit CONT; NOK ex-div CONT; IBKR quiet; Yahoo Dow~+0.31% "
+    },
+    {
+      "trigger": "2026-10-28T17:38:15.270Z",
+      "window_et": "2026-10-28T12:35/2026-10-28T13:38",
+      "slot": "fourth ~13:38 ET / 01:38 HKT 10/29",
+      "status": "ok_degraded",
+      "report_commit": "3a2841e",
+      "state_commit": "9b7c78e",
+      "material_new": false,
+      "major_macro": false,
+      "should_push": false,
+      "finnhub_calls": 35,
+      "finnhub_window_hits": 0,
+      "edgar_hits": 5,
+      "note": "SILENT fourth; FOMC not out; FH 0 hits"
+    },
+    {
+      "trigger": "2026-10-28T18:36:40.132Z",
+      "window_et": "2026-10-28T13:38/2026-10-28T14:36",
+      "slot": "fifth ~14:36 ET / 02:36 HKT 10/29",
+      "status": "ok_degraded",
+      "report_commit": "4c8d2a0",
+      "state_commit": "933fa4b",
+      "material_new": false,
+      "major_macro": true,
+      "should_push": true,
+      "finnhub_calls": 40,
+      "finnhub_window_hits": 16,
+      "edgar_hits": 3,
+      "note": "PUSH fifth; FOMC hold 3.75-4.00 10-2; FH 16 hits hold1"
+    },
+    {
+      "trigger": "2026-10-28T19:43:50.784Z",
+      "window_et": "2026-10-28T14:36/2026-10-28T15:43",
+      "slot": "sixth ~15:43 ET / 03:43 HKT 10/29",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": true,
+      "should_push": true,
+      "finnhub_calls": 44,
+      "finnhub_window_hits": 1,
+      "edgar_hits": 9,
+      "note": "PUSH sixth/last; Warsh PC meeting calendar reform; FH 1 hit hold0; OBS-036 ~9min late",
+      "run_hkt": "2026-10-29T03:50:00+08:00",
+      "report_commit": "1ca90de",
+      "state_commit": "8a41a31"
+    },
+    {
+      "trigger": "2026-10-29T13:34:49Z",
+      "window_et": "2026-10-28T15:43/2026-10-29T09:40",
+      "slot": "first ~09:40 ET / 21:40 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": true,
+      "should_push": true,
+      "finnhub_calls": 0,
+      "finnhub_window_hits": 0,
+      "edgar_hits": 62,
+      "note": "PUSH first Thu; GDP 3.4%+inflation accel; Alphabet open −13.6%; holdings CONT; MacBook offline no FH; Gateway snapshot",
+      "run_hkt": "2026-10-29T21:45:01+08:00",
+      "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053",
+      "state_commit": "bd6162db2d01289dd7b1d0335f990646426f7753"
+    },
+    {
+      "trigger": "2026-10-29T15:35:12.569Z",
+      "window_et": "2026-10-29T10:35/2026-10-29T11:35",
+      "slot": "third ~11:35 ET / 23:35 HKT 10/29",
+      "status": "ok_degraded",
+      "report_commit": "7a10251",
+      "state_commit": "f82d88a",
+      "should_push": false,
+      "note": "SILENT third OBS-038"
+    },
+    {
+      "trigger": "2026-10-29T17:42:04.428Z",
+      "window_et": "2026-10-29T12:36/2026-10-29T13:42",
+      "slot": "fifth ~13:42 ET / 01:42 HKT 10/30",
+      "status": "ok_degraded",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "note": "SILENT fifth; FH 67/0; EDGAR JPM424B2x13; INTC AH not out; Europe 42M bbl oil release republication CONT; OBS-036 ~8min",
+      "report_commit": "601f2d05298827dfe364d726b197d4bb3e4ea807"
+    },
+    {
+      "trigger": "2026-10-29T18:41:46.385Z",
+      "window_et": "2026-10-29T13:42/2026-10-29T14:42",
+      "slot": "sixth ~14:42 ET / 02:42 HKT 10/30",
+      "status": "ok_degraded",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "note": "SILENT sixth/final; FH 67/8 (hold soft 2); EDGAR JPM424B2x16+424B3x1; INTC AH not out; OBS-036 ~7-8min",
+      "report_commit": "35d88609ebf92f15862363151b512d2de2ec7f0d"
+    },
+    {
+      "trigger": "2026-10-29T19:41:13.047Z",
+      "window_et": "2026-10-29T14:42/2026-10-29T15:41",
+      "slot": "seventh ~15:41 ET / 03:41 HKT 10/30",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "538e6f1cc61080f5a4b0dbdb9364cb9eba77e0f9",
+      "state_commit": "099efa356a792e60d5e1a68b2a35b5326c6336a5",
+      "note": "ok_degraded seventh/near-close final; SILENT; GDP/通胀续勿七次抬; Classiq/Apollo/LTTS/除息/FCC NPRM续; INTC AH tonight未出; EDGAR 7=JPM×4+OKLO144×2+XEL10Q; Finnhub 67/0; NV"
+    },
+    {
+      "trigger": "2026-10-30T14:38:53Z",
+      "window_et": "2026-10-30T09:31/2026-10-30T10:38",
+      "slot": "first ~10:38 ET / 22:38 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "5e0e293df4e0545c1c63207de78e58a84aa667af",
+      "state_commit": "4edec58877a3bfe45549abbd57b814c8a47ff6c7",
+      "note": "ok_degraded first; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 38=JPM×36+FWP+WMT144; holdings filings=[]; INTC AH/RTH+PT cuts续; Nasdaq AI-spend续"
+    },
+    {
+      "trigger": "2026-10-30T15:35:02Z",
+      "window_et": "2026-10-30T10:38/2026-10-30T11:36",
+      "slot": "second ~11:36 ET / 23:36 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "505815031fd17413cf4f8d6903dd249a548725fd",
+      "state_commit": "ed48667e2f301ca8c0064230627343799301912a",
+      "note": "ok_degraded second; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 5=JPM×3+BE13G+DUK144; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续"
+    },
+    {
+      "trigger": "2026-10-30T16:43:15.548Z",
+      "window_et": "2026-10-30T11:36/2026-10-30T12:44",
+      "slot": "third ~12:44 ET / 00:44 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "5292e7ee0a1eba82fad1ae3111656a14ffabbaf1",
+      "state_commit": "c9828577e594bf8493d2940f8ef66e7d7406fa0a",
+      "note": "ok_degraded third; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 35=JPM×31+D10Q+DUK144+SMR13G+XOM13G; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; NOK Q3/FCF续"
+    },
+    {
+      "trigger": "2026-10-30T17:40:22.591Z",
+      "window_et": "2026-10-30T12:44/2026-10-30T13:40",
+      "slot": "fourth ~13:40 ET / 01:40 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "986d73d9794273e5e445020688320cf395ff82fb",
+      "state_commit": "44af3e2a32df9ac3fbea51ed09090aa826a0ad3b",
+      "note": "ok_degraded fourth; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 8=JPM×7+AEP13G; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; Musalem/Logan续",
+      "run_hkt": "2026-10-31T01:43:00+08:00"
+    },
+    {
+      "trigger": "2026-10-30T18:38:43Z",
+      "window_et": "2026-10-30T13:40/2026-10-30T14:38",
+      "slot": "fifth ~14:38 ET / 02:38 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "dcff10ba2f6183fea3bf2685972a19b5b1551841",
+      "state_commit": "e303761cebc477c8e19b0a515590ef5672789e8e",
+      "note": "ok_degraded fifth; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 21=JPM×17+424B3+FWP+PCG13GA+WAL13GA; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; Musalem/Logan续",
+      "run_hkt": "2026-10-31T02:43:00+08:00"
+    },
+    {
+      "trigger": "2026-10-30T19:43:24.005Z",
+      "window_et": "2026-10-30T14:38/2026-10-30T15:43",
+      "slot": "sixth ~15:43 ET / 03:43 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "0d797e930f5876e87a09699a6a20f8665deefaf0",
+      "state_commit": "105bef753ba3fa66d7210b01811536c7a11e603d",
+      "note": "ok_degraded sixth; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 8=JPM×6+BEP6K+LLY144; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; no new FOMC",
+      "run_hkt": "2026-10-31T03:48:00+08:00"
+    },
+    {
+      "trigger": "2026-11-02T13:33:38Z",
+      "window_et": "2026-10-30T15:43/2026-11-02T08:40",
+      "slot": "first ~08:40 ET / 21:40 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "08c0094d9c50b7104ad4e2700178858ccaa84734",
+      "state_commit": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3",
+      "note": "ok_degraded first ~08:40 ET Mon 11/02 (weekend window from Fri 15:43); SILENT; MacBook+Mac mini offline Finnhub 0; snapshot 2026-10-10; EDGAR 67/67 hits=38 (JPM424B2×17 + LITE/ETR/"
+    },
+    {
+      "slot": "third",
+      "trigger": "2026-11-02T15:34:10.169Z",
+      "run_hkt": "2026-11-02T23:40:00+08:00",
+      "window_et": {
+        "since": "2026-11-02T09:36",
+        "until": "2026-11-02T10:34",
+        "note": "third slot; RTH second hour; EST UTC-5; after second ~09:36; OBS-038 same-day third run flag"
+      },
+      "status": "ok_degraded",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "edgar_hits": 10,
+      "push": "SILENT"
+    },
+    {
+      "trigger": "2026-11-02T15:34:10.169Z",
+      "window_et": "2026-11-02T09:36/2026-11-02T10:34",
+      "slot": "third",
+      "status": "ok_degraded",
+      "report_commit": "ecd0ec4290a259d1135888791bb03549867986e7",
+      "note": "SILENT third; EDGAR 10 JPM424B2/FWP+CAT3; INTC CONT; SPCX Boost CONT; oil~-6.6%"
+    },
+    {
+      "trigger": "2026-11-02T16:38:52.205Z",
+      "window_et": "2026-11-02T10:34/2026-11-02T11:38",
+      "slot": "fourth",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "61c29d6eb1112e2c337a789b0dcc4674a8f5e4ab",
+      "state_commit": "ec4647d03754c72cca7727cde09aa0a610727f4d",
+      "note": "SILENT fourth; EDGAR 7 JPM424B2/FWP; INTC CONT; SPCX Boost CONT; oil~-7%; Yahoo403→CNBC"
+    },
+    {
+      "trigger": "2026-11-02T18:38:18.398Z",
+      "window_et": "2026-11-02T12:34/2026-11-02T13:38",
+      "slot": "sixth ~13:38 ET / 02:38 HKT 11/03",
+      "status": "ok_degraded",
+      "report_commit": "1381893c33ba29a0ced80fca8facfa30c8c7bee2",
+      "state_commit_body": "fbfa36083abe82c733e39d0562bc7855554561e8",
+      "state_tip": "6f289a77dcd7977f675ae374fdf482beaf41a701",
+      "material_new": false,
+      "major_macro": false,
+      "push": "SILENT",
+      "edgar_hits": 13,
+      "finnhub_calls": 0
+    },
+    {
+      "trigger": "2026-11-02T19:42:33.719Z",
+      "window_et": "2026-11-02T13:38/2026-11-02T14:42",
+      "slot": "seventh ~14:42 ET / 03:42 HKT 11/03",
+      "status": "ok_degraded",
+      "report_commit": "a269d3b93dd2ecb804b58874759ca15a97347d56",
+      "state_commit_body": "32680bd01ac7a174530a4fa4412ba89f701187bd",
+      "state_tip": "bc61b142a6633d658d5b5958b880618fac77e4ee",
+      "material_new": false,
+      "major_macro": false,
+      "push": "SILENT",
+      "edgar_hits": 11,
+      "finnhub_calls": 0
+    },
+    {
+      "trigger": "2026-11-03T14:42:01.039Z",
+      "window_et": "2026-11-03T08:33/2026-11-03T09:42",
+      "slot": "first ~09:42 ET / 22:42 HKT 11/03",
+      "status": "ok_degraded",
+      "report_commit": "5002f66190ac06a9602b02fa6246632da8b5fbb8",
+      "push": "SILENT",
+      "material_new": false,
+      "major_macro": false,
+      "edgar_hits": 40,
+      "finnhub_calls": 0
+    },
+    {
+      "trigger": "2026-11-03T15:42:24.718Z",
+      "window_et": "2026-11-03T09:42/2026-11-03T10:42",
+      "slot": "second ~10:42 ET / 23:42 HKT 11/03",
+      "status": "ok_degraded",
+      "report_commit": "0428bc34164c963d62c22ca2966e7d2043f9235b",
+      "push": "SILENT",
+      "material_new": false,
+      "major_macro": false,
+      "edgar_hits": 48,
+      "finnhub_calls": 0
+    },
+    {
+      "trigger": "2026-11-03T16:35:44.963Z",
+      "window_et": "2026-11-03T10:42/2026-11-03T11:35",
+      "slot": "third ~11:35 ET / 00:35 HKT 11/03",
+      "status": "ok_degraded",
+      "report_commit": "7ac0bfdf62e20d557efefcffe29368df4888c9c2",
+      "push": "SILENT",
+      "material_new": false,
+      "major_macro": false,
+      "edgar_hits": 74
+    },
+    {
+      "trigger": "2026-11-03T17:37:40.253Z",
+      "window_et": "2026-11-03T11:35/2026-11-03T12:37",
+      "slot": "fourth ~12:37 ET / 01:37 HKT 11/04",
+      "status": "ok_degraded",
+      "report_commit": "4a6ad8694bbd3983c82c3ab438cf81a5eb11708d",
+      "note": "degraded holdings snapshot; Finnhub 67/67 window 0; EDGAR 25 JPM424B+CAT4; midterms midday mixed; oil/Iran cont; INTC/SPCX/NOK/IBKR续; SILENT"
+    },
+    {
+      "trigger": "2026-11-03T18:36:49.331Z",
+      "window_et": "2026-11-03T12:37/2026-11-03T13:36",
+      "slot": "fifth ~13:36 ET / 02:36 HKT 11/04",
+      "status": "ok_degraded",
+      "report_commit": "b26b441075eacba62c9c8644ac69bc16a73b7139",
+      "note": "degraded both offline holdings snapshot; Finnhub skipped; EDGAR 10 JPM424B+MPC10Q; midterms afternoon mixed; oil/Iran cont; INTC/SPCX/NOK/IBKR续 + SK hynix Ohio media旁注; SILENT"
+    }
+  ],
+  "premarket_news_run": "2026-11-04T21:39+08:00",
+  "mode": "premarket_news",
+  "slot": "sixth",
+  "slot_label": "sixth ~14:43 ET / 03:43 HKT 11/04",
+  "triggered_at": "2026-11-04T13:33:53.151Z",
+  "window_et_start": "2026-11-03T14:43:00",
+  "window_et_end": "2026-11-04T08:33:00",
+  "window": "2026-11-03T14:43/2026-11-04T08:33",
+  "report_path": "reports/2026-11-04/premarket-news.md",
+  "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-04/premarket-news.md",
+  "degraded": true,
+  "degraded_reasons": [
+    "MacBook offline → Finnhub skipped",
+    "Mac mini offline → holdings/watchlist snapshot",
+    "holdings snapshot 2026-10-10 05:07 HKT",
+    "watchlist panel unavailable (watch=NOK union only)"
+  ],
+  "holdings_live": false,
+  "holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini offline",
+  "universe_count": 67,
+  "rss": {
+    "CNBC_Top": 28,
+    "CNBC_Economy": 2,
+    "CNBC_Markets": 7,
+    "CNBC_Tech": 14,
+    "Fed": 0,
+    "Fed_Monetary": 0
   },
-  {
-   "slot": "third",
-   "trigger": "2026-10-27T16:37:45.291Z",
-   "window_et": "2026-10-27T11:40/2026-10-27T12:37",
-   "should_push_user": false,
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "status": "ok_degraded",
-   "note": "third Tue; INTC Oracle soft-new + Classiq CONT; NOK ex-div CONT; SILENT; EDGAR JPM424B2x2",
-   "report_commit": "6390cd4e453656c8d6ab877d29aec486b25ee7ab",
-   "state_commit": null,
-   "run_hkt": "2026-10-28T00:45:00+08:00"
+  "material_new_holding_event": true,
+  "material_new_holding_event_note": "SPCX–Qualcomm multiyear Dragonwing/Starlink Mobile terrestrial 5G infra deal ~08:30 ET (CNBC/Yahoo; Qualcomm statement; no EDGAR 8-K this window). INTC AH/price CONT; NOK Moody/outlook CONT; IBKR Form4 routine; Boost talks CONT.",
+  "major_macro": true,
+  "major_macro_note": "Democrats flip House+Senate midterms (hard result) + Dow futures ~+800–935 pts / ~+1.6–1.8%; oil/Iran/ADP/Fed CONT alone not additional raise.",
+  "prev_premarket": {
+    "report": "reports/2026-11-03/premarket-news.md",
+    "commit": "668705dc765a796ee7f59bbb44405903562b9775",
+    "window_et": "2026-11-02T14:42/2026-11-03T08:33",
+    "trigger": "2026-11-03T13:33:34.421Z",
+    "note": "prior premarket 2026-11-03"
   },
-  {
-   "slot": "fourth",
-   "trigger": "2026-10-27T17:36:54.157Z",
-   "window_et": "2026-10-27T12:37/2026-10-27T13:36",
-   "should_push_user": false,
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "status": "ok_degraded",
-   "note": "fourth Tue; INTC Oracle CONT + Classiq CONT; NOK ex-div CONT; SILENT; EDGAR JPM424B2x6",
-   "report_commit": "94c4d4cc7378133b259249f83c6b57b9279888a8",
-   "state_commit": "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781"
-  },
-  {
-   "trigger": "2026-10-27T18:34:13.648Z",
-   "window_et": "2026-10-27T13:36/2026-10-27T14:34",
-   "slot": "fifth ~14:34 ET / 02:34 HKT 10/28",
-   "status": "ok_degraded",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "edgar_hits": 24,
-   "note": "fifth SILENT; Oracle/Classiq/Apollo/ex-div CONT; JPM 424B2×24",
-   "run_hkt": "2026-10-28T02:45:00+08:00",
-   "report_commit": "0520081c191e7d32ad0bda9f0c8abf9fb96e4bad",
-   "state_commit": "dc07c4cd0ed0b13ba470926215eff83b95d4fa02"
-  },
-  {
-   "trigger": "2026-10-27T19:39:46.441Z",
-   "window_et": "2026-10-27T14:34/2026-10-27T15:39",
-   "slot": "sixth ~15:39 ET / 03:39 HKT 10/28",
-   "status": "ok_degraded",
-   "report_commit": "02c75040373968a0595ba20af4933120ca4d7d10",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "note": "degraded sixth Tue; INTC Classiq/Oracle CONT; NOK ex-div CONT; SPCX Apollo/Anthropic CONT; IBKR quiet; Yahoo Dow~+0.13% S&P~+0.72% Nasdaq~+1.35%; oil WTI~-2.0% Brent~-1.2%; FOMC 10/28 day1; EDGAR JPM 424B2×17 + CAT4×3 + MSFT PX14A6G×1 holdings0; SILENT"
-  },
-  {
-   "slot": "first",
-   "trigger": "2026-10-28T14:37:09Z",
-   "window_et": "2026-10-28T09:38/2026-10-28T10:40",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "status": "ok_degraded",
-   "run_hkt": "2026-10-28T22:40:00+08:00",
-   "note": "first Wed SILENT; Finnhub OK; Classiq/Apollo/LTTS CONT; LA lawsuit soft; FOMC not out; EDGAR JPM424B2x6+AEP10Q",
-   "report_commit": "0db2d80bc2f7f52b3d29d40daf26b75c5cbdba19"
-  },
-  {
-   "slot": "second",
-   "trigger": "2026-10-28T15:45:16Z",
-   "window_et": "2026-10-28T10:40/2026-10-28T11:39",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "status": "ok_degraded",
-   "run_hkt": "2026-10-28T23:45:16+08:00",
-   "note": "second Wed SILENT; Finnhub OK window0; Classiq/Oracle/Apollo/LTTS CONT; FOMC not out; EDGAR JPM424B2x10",
-   "report_commit": "7918be986da49d27a9afd48cf10421bc2a7aa014",
-   "state_commit": "05b522ef0b6da7b1ebc7fae6078f9adb5e12d8b8"
-  },
-  {
-   "trigger": "2026-10-28T15:45:16Z",
-   "window_et": "2026-10-28T10:40/2026-10-28T11:39",
-   "slot": "second ~11:39 ET / 23:39 HKT 10/28",
-   "status": "ok_degraded",
-   "report_commit": "7918be9",
-   "state_commit": "05b522e",
-   "note": "degraded second Wed; Finnhub OK MacBook but window_hits=0; Gateway down→snapshot; INTC Classiq/Oracle CONT; SPCX Apollo/lawsuit CONT; NOK ex-div CONT; IBKR quiet; Yahoo Dow~+0.31% "
-  },
-  {
-   "trigger": "2026-10-28T17:38:15.270Z",
-   "window_et": "2026-10-28T12:35/2026-10-28T13:38",
-   "slot": "fourth ~13:38 ET / 01:38 HKT 10/29",
-   "status": "ok_degraded",
-   "report_commit": "3a2841e",
-   "state_commit": "9b7c78e",
-   "material_new": false,
-   "major_macro": false,
-   "should_push": false,
-   "finnhub_calls": 35,
-   "finnhub_window_hits": 0,
-   "edgar_hits": 5,
-   "note": "SILENT fourth; FOMC not out; FH 0 hits"
-  },
-  {
-   "trigger": "2026-10-28T18:36:40.132Z",
-   "window_et": "2026-10-28T13:38/2026-10-28T14:36",
-   "slot": "fifth ~14:36 ET / 02:36 HKT 10/29",
-   "status": "ok_degraded",
-   "report_commit": "4c8d2a0",
-   "state_commit": "933fa4b",
-   "material_new": false,
-   "major_macro": true,
-   "should_push": true,
-   "finnhub_calls": 40,
-   "finnhub_window_hits": 16,
-   "edgar_hits": 3,
-   "note": "PUSH fifth; FOMC hold 3.75-4.00 10-2; FH 16 hits hold1"
-  },
-  {
-   "trigger": "2026-10-28T19:43:50.784Z",
-   "window_et": "2026-10-28T14:36/2026-10-28T15:43",
-   "slot": "sixth ~15:43 ET / 03:43 HKT 10/29",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": true,
-   "should_push": true,
-   "finnhub_calls": 44,
-   "finnhub_window_hits": 1,
-   "edgar_hits": 9,
-   "note": "PUSH sixth/last; Warsh PC meeting calendar reform; FH 1 hit hold0; OBS-036 ~9min late",
-   "run_hkt": "2026-10-29T03:50:00+08:00",
-   "report_commit": "1ca90de",
-   "state_commit": "8a41a31"
-  },
-  {
-   "trigger": "2026-10-29T13:34:49Z",
-   "window_et": "2026-10-28T15:43/2026-10-29T09:40",
-   "slot": "first ~09:40 ET / 21:40 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": true,
-   "should_push": true,
-   "finnhub_calls": 0,
-   "finnhub_window_hits": 0,
-   "edgar_hits": 62,
-   "note": "PUSH first Thu; GDP 3.4%+inflation accel; Alphabet open −13.6%; holdings CONT; MacBook offline no FH; Gateway snapshot",
-   "run_hkt": "2026-10-29T21:45:01+08:00",
-   "report_commit": "0898d654788d7f9f062bf4e454c06a864cd86053",
-   "state_commit": "bd6162db2d01289dd7b1d0335f990646426f7753"
-  },
-  {
-   "trigger": "2026-10-29T15:35:12.569Z",
-   "window_et": "2026-10-29T10:35/2026-10-29T11:35",
-   "slot": "third ~11:35 ET / 23:35 HKT 10/29",
-   "status": "ok_degraded",
-   "report_commit": "7a10251",
-   "state_commit": "f82d88a",
-   "should_push": false,
-   "note": "SILENT third OBS-038"
-  },
-  {
-   "trigger": "2026-10-29T17:42:04.428Z",
-   "window_et": "2026-10-29T12:36/2026-10-29T13:42",
-   "slot": "fifth ~13:42 ET / 01:42 HKT 10/30",
-   "status": "ok_degraded",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "note": "SILENT fifth; FH 67/0; EDGAR JPM424B2x13; INTC AH not out; Europe 42M bbl oil release republication CONT; OBS-036 ~8min",
-   "report_commit": "601f2d05298827dfe364d726b197d4bb3e4ea807"
-  },
-  {
-   "trigger": "2026-10-29T18:41:46.385Z",
-   "window_et": "2026-10-29T13:42/2026-10-29T14:42",
-   "slot": "sixth ~14:42 ET / 02:42 HKT 10/30",
-   "status": "ok_degraded",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "note": "SILENT sixth/final; FH 67/8 (hold soft 2); EDGAR JPM424B2x16+424B3x1; INTC AH not out; OBS-036 ~7-8min",
-   "report_commit": "35d88609ebf92f15862363151b512d2de2ec7f0d"
-  },
-  {
-   "trigger": "2026-10-29T19:41:13.047Z",
-   "window_et": "2026-10-29T14:42/2026-10-29T15:41",
-   "slot": "seventh ~15:41 ET / 03:41 HKT 10/30",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "538e6f1cc61080f5a4b0dbdb9364cb9eba77e0f9",
-   "state_commit": "099efa356a792e60d5e1a68b2a35b5326c6336a5",
-   "note": "ok_degraded seventh/near-close final; SILENT; GDP/通胀续勿七次抬; Classiq/Apollo/LTTS/除息/FCC NPRM续; INTC AH tonight未出; EDGAR 7=JPM×4+OKLO144×2+XEL10Q; Finnhub 67/0; NV"
-  },
-  {
-   "trigger": "2026-10-30T14:38:53Z",
-   "window_et": "2026-10-30T09:31/2026-10-30T10:38",
-   "slot": "first ~10:38 ET / 22:38 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "5e0e293df4e0545c1c63207de78e58a84aa667af",
-   "state_commit": "4edec58877a3bfe45549abbd57b814c8a47ff6c7",
-   "note": "ok_degraded first; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 38=JPM×36+FWP+WMT144; holdings filings=[]; INTC AH/RTH+PT cuts续; Nasdaq AI-spend续"
-  },
-  {
-   "trigger": "2026-10-30T15:35:02Z",
-   "window_et": "2026-10-30T10:38/2026-10-30T11:36",
-   "slot": "second ~11:36 ET / 23:36 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "505815031fd17413cf4f8d6903dd249a548725fd",
-   "state_commit": "ed48667e2f301ca8c0064230627343799301912a",
-   "note": "ok_degraded second; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 5=JPM×3+BE13G+DUK144; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续"
-  },
-  {
-   "trigger": "2026-10-30T16:43:15.548Z",
-   "window_et": "2026-10-30T11:36/2026-10-30T12:44",
-   "slot": "third ~12:44 ET / 00:44 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "5292e7ee0a1eba82fad1ae3111656a14ffabbaf1",
-   "state_commit": "c9828577e594bf8493d2940f8ef66e7d7406fa0a",
-   "note": "ok_degraded third; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 35=JPM×31+D10Q+DUK144+SMR13G+XOM13G; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; NOK Q3/FCF续"
-  },
-  {
-   "trigger": "2026-10-30T17:40:22.591Z",
-   "window_et": "2026-10-30T12:44/2026-10-30T13:40",
-   "slot": "fourth ~13:40 ET / 01:40 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "986d73d9794273e5e445020688320cf395ff82fb",
-   "state_commit": "44af3e2a32df9ac3fbea51ed09090aa826a0ad3b",
-   "note": "ok_degraded fourth; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 8=JPM×7+AEP13G; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; Musalem/Logan续",
-   "run_hkt": "2026-10-31T01:43:00+08:00"
-  },
-  {
-   "trigger": "2026-10-30T18:38:43Z",
-   "window_et": "2026-10-30T13:40/2026-10-30T14:38",
-   "slot": "fifth ~14:38 ET / 02:38 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "dcff10ba2f6183fea3bf2685972a19b5b1551841",
-   "state_commit": "e303761cebc477c8e19b0a515590ef5672789e8e",
-   "note": "ok_degraded fifth; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 21=JPM×17+424B3+FWP+PCG13GA+WAL13GA; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; Musalem/Logan续",
-   "run_hkt": "2026-10-31T02:43:00+08:00"
-  },
-  {
-   "trigger": "2026-10-30T19:43:24.005Z",
-   "window_et": "2026-10-30T14:38/2026-10-30T15:43",
-   "slot": "sixth ~15:43 ET / 03:43 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "0d797e930f5876e87a09699a6a20f8665deefaf0",
-   "state_commit": "105bef753ba3fa66d7210b01811536c7a11e603d",
-   "note": "ok_degraded sixth; SILENT; Finnhub skip MacBook offline; Gateway disc→snapshot; EDGAR 8=JPM×6+BEP6K+LLY144; holdings filings=[]; INTC AH/RTH续; Nasdaq AI-spend续; no new FOMC",
-   "run_hkt": "2026-10-31T03:48:00+08:00"
-  },
-  {
-   "trigger": "2026-11-02T13:33:38Z",
-   "window_et": "2026-10-30T15:43/2026-11-02T08:40",
-   "slot": "first ~08:40 ET / 21:40 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "08c0094d9c50b7104ad4e2700178858ccaa84734",
-   "state_commit": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3",
-   "note": "ok_degraded first ~08:40 ET Mon 11/02 (weekend window from Fri 15:43); SILENT; MacBook+Mac mini offline Finnhub 0; snapshot 2026-10-10; EDGAR 67/67 hits=38 (JPM424B2×17 + LITE/ETR/"
-  },
-  {
-   "slot": "third",
-   "trigger": "2026-11-02T15:34:10.169Z",
-   "run_hkt": "2026-11-02T23:40:00+08:00",
-   "window_et": {
-    "since": "2026-11-02T09:36",
-    "until": "2026-11-02T10:34",
-    "note": "third slot; RTH second hour; EST UTC-5; after second ~09:36; OBS-038 same-day third run flag"
-   },
-   "status": "ok_degraded",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "edgar_hits": 10,
-   "push": "SILENT"
-  },
-  {
-   "trigger": "2026-11-02T15:34:10.169Z",
-   "window_et": "2026-11-02T09:36/2026-11-02T10:34",
-   "slot": "third",
-   "status": "ok_degraded",
-   "report_commit": "ecd0ec4290a259d1135888791bb03549867986e7",
-   "note": "SILENT third; EDGAR 10 JPM424B2/FWP+CAT3; INTC CONT; SPCX Boost CONT; oil~-6.6%"
-  },
-  {
-   "trigger": "2026-11-02T16:38:52.205Z",
-   "window_et": "2026-11-02T10:34/2026-11-02T11:38",
-   "slot": "fourth",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "61c29d6eb1112e2c337a789b0dcc4674a8f5e4ab",
-   "state_commit": "ec4647d03754c72cca7727cde09aa0a610727f4d",
-   "note": "SILENT fourth; EDGAR 7 JPM424B2/FWP; INTC CONT; SPCX Boost CONT; oil~-7%; Yahoo403→CNBC"
-  },
-  {
-   "trigger": "2026-11-02T18:38:18.398Z",
-   "window_et": "2026-11-02T12:34/2026-11-02T13:38",
-   "slot": "sixth ~13:38 ET / 02:38 HKT 11/03",
-   "status": "ok_degraded",
-   "report_commit": "1381893c33ba29a0ced80fca8facfa30c8c7bee2",
-   "state_commit_body": "fbfa36083abe82c733e39d0562bc7855554561e8",
-   "state_tip": "6f289a77dcd7977f675ae374fdf482beaf41a701",
-   "material_new": false,
-   "major_macro": false,
-   "push": "SILENT",
-   "edgar_hits": 13,
-   "finnhub_calls": 0
-  },
-  {
-   "trigger": "2026-11-02T19:42:33.719Z",
-   "window_et": "2026-11-02T13:38/2026-11-02T14:42",
-   "slot": "seventh ~14:42 ET / 03:42 HKT 11/03",
-   "status": "ok_degraded",
-   "report_commit": "a269d3b93dd2ecb804b58874759ca15a97347d56",
-   "state_commit_body": "32680bd01ac7a174530a4fa4412ba89f701187bd",
-   "state_tip": "bc61b142a6633d658d5b5958b880618fac77e4ee",
-   "material_new": false,
-   "major_macro": false,
-   "push": "SILENT",
-   "edgar_hits": 11,
-   "finnhub_calls": 0
-  },
-  {
-   "trigger": "2026-11-03T14:42:01.039Z",
-   "window_et": "2026-11-03T08:33/2026-11-03T09:42",
-   "slot": "first ~09:42 ET / 22:42 HKT 11/03",
-   "status": "ok_degraded",
-   "report_commit": "5002f66190ac06a9602b02fa6246632da8b5fbb8",
-   "push": "SILENT",
-   "material_new": false,
-   "major_macro": false,
-   "edgar_hits": 40,
-   "finnhub_calls": 0
-  },
-  {
-   "trigger": "2026-11-03T15:42:24.718Z",
-   "window_et": "2026-11-03T09:42/2026-11-03T10:42",
-   "slot": "second ~10:42 ET / 23:42 HKT 11/03",
-   "status": "ok_degraded",
-   "report_commit": "0428bc34164c963d62c22ca2966e7d2043f9235b",
-   "push": "SILENT",
-   "material_new": false,
-   "major_macro": false,
-   "edgar_hits": 48,
-   "finnhub_calls": 0
-  },
-  {
-   "trigger": "2026-11-03T16:35:44.963Z",
-   "window_et": "2026-11-03T10:42/2026-11-03T11:35",
-   "slot": "third ~11:35 ET / 00:35 HKT 11/03",
-   "status": "ok_degraded",
-   "report_commit": "7ac0bfdf62e20d557efefcffe29368df4888c9c2",
-   "push": "SILENT",
-   "material_new": false,
-   "major_macro": false,
-   "edgar_hits": 74
-  },
-  {
-   "trigger": "2026-11-03T17:37:40.253Z",
-   "window_et": "2026-11-03T11:35/2026-11-03T12:37",
-   "slot": "fourth ~12:37 ET / 01:37 HKT 11/04",
-   "status": "ok_degraded",
-   "report_commit": "4a6ad8694bbd3983c82c3ab438cf81a5eb11708d",
-   "note": "degraded holdings snapshot; Finnhub 67/67 window 0; EDGAR 25 JPM424B+CAT4; midterms midday mixed; oil/Iran cont; INTC/SPCX/NOK/IBKR续; SILENT"
-  },
-  {
-   "trigger": "2026-11-03T18:36:49.331Z",
-   "window_et": "2026-11-03T12:37/2026-11-03T13:36",
-   "slot": "fifth ~13:36 ET / 02:36 HKT 11/04",
-   "status": "ok_degraded",
-   "report_commit": "b26b441075eacba62c9c8644ac69bc16a73b7139",
-   "note": "degraded both offline holdings snapshot; Finnhub skipped; EDGAR 10 JPM424B+MPC10Q; midterms afternoon mixed; oil/Iran cont; INTC/SPCX/NOK/IBKR续 + SK hynix Ohio media旁注; SILENT"
-  }
- ],
- "premarket_news_run": "2026-11-03T21:45+08:00",
- "mode": "intraday_range",
- "slot": "sixth",
- "slot_label": "sixth ~14:43 ET / 03:43 HKT 11/04",
- "triggered_at": "2026-11-03T19:43:42Z",
- "window_et_start": "2026-11-03T13:36:00",
- "window_et_end": "2026-11-03T14:43:00",
- "window": "2026-11-03T13:36/2026-11-03T14:43",
- "report_path": "reports/2026-11-03/intraday-news.md",
- "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-03/intraday-news.md",
- "degraded": true,
- "degraded_reasons": [
-  "MacBook offline → Finnhub skipped",
-  "Mac mini offline → holdings/watchlist snapshot",
-  "holdings snapshot 2026-10-10 05:07 HKT",
-  "watchlist panel unavailable (watch=NOK union only)"
- ],
- "holdings_live": false,
- "holdings_source": "snapshot 2026-10-10 05:07 HKT; MacBook offline; Mac mini offline",
- "universe_count": 67,
- "rss": {
-  "CNBC_Top": 10,
-  "CNBC_Economy": 0,
-  "CNBC_Markets": 1,
-  "CNBC_Tech": 2,
-  "Fed": 0,
-  "Fed_Monetary": 0
- },
- "material_new_holding_event": false,
- "material_new_holding_event_note": "INTC AH/Form4/price CONT (~+0.54% RTH alone) + SK hynix Ohio DRAM media talks旁注无成交/无EDGAR; SPCX Boost media talks续 no EDGAR/deal; NOK Moody Baa3旁注续不够; IBKR soft; holdings EDGAR 0; Finnhub skipped",
- "major_macro": false,
- "major_macro_note": "RTH afternoon mixed alone insufficient; oil/Iran same-theme deepen not policy shock; midterms calendar; no new FOMC; Meta/Binance side-notes not systemic",
- "prev_premarket": {
-  "report": "reports/2026-10-30/premarket-news.md",
-  "commit": "57282115413d67775ad6760c944493c26ecfd0ec",
-  "window_et": "2026-10-29T15:41/2026-10-30T09:31",
-  "trigger": "2026-10-30T13:31:25.684Z",
-  "note": "prior successful premarket; 10/31 and 11/02 missed"
- },
- "machines": {
-  "MacBook": "offline",
-  "Mac_mini": "offline"
- },
- "run_id": "r134-20261028-intraday-sixth",
- "updated_at": "2026-11-04T02:42:00+08:00",
- "last_premarket_report": "reports/2026-11-03/premarket-news.md",
- "premarket_news_should_push_user": false,
- "premarket_news_major_macro": false,
- "premarket_news_material_new_holding_event": false,
- "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
- "intraday_news_mode": "intraday_news",
- "intraday_news_prior_slot": "fifth",
- "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT",
- "intraday_news_report_path": "reports/2026-11-03/intraday-news.md",
- "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-03/intraday-news.md",
- "intraday_news_degraded": true,
- "intraday_news_quotes_sample": {
-  "IBKR": {
-   "price": 77.02,
-   "chg_pct": 2.93,
-   "prev": 74.83
-  },
-  "INTC": {
-   "price": 60.42,
-   "chg_pct": 0.75,
-   "prev": 59.97
-  },
-  "NOK": {
-   "price": 8.545,
-   "chg_pct": 2.95,
-   "prev": 8.3
-  },
-  "SPCX": {
-   "price": 141.06,
-   "chg_pct": 3.44,
-   "prev": 136.37
-  },
-  "^DJI": {
-   "price": 51881.26,
-   "chg_pct": -0.2,
-   "prev": 51983.98
-  },
-  "^GSPC": {
-   "price": 7588.39,
-   "chg_pct": 0.62,
-   "prev": 7541.4
-  },
-  "^IXIC": {
-   "price": 25440.01,
-   "chg_pct": 1.1,
-   "prev": 25164.363
-  },
-  "CL=F": {
-   "price": 96.06,
-   "chg_pct": -0.41,
-   "prev": 96.46
-  },
-  "BZ=F": {
-   "price": 103.57,
-   "chg_pct": -1.15,
-   "prev": 104.77
-  },
-  "^VIX": {
-   "price": 20.5,
-   "chg_pct": -3.07,
-   "prev": 21.15
-  },
-  "NVDA": {
-   "price": 208.072,
-   "chg_pct": 2.98,
-   "prev": 202.06
-  }
- },
- "intraday_news_run_hkt": "2026-11-04T02:40+08:00",
- "intraday_news_obs038": "same-day sixth intraday slot 2026-11-03 after fifth (flag; both machines offline; Finnhub skipped)",
- "should_push_user": false,
- "intraday_news_state_commits": [
-  "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
-  "4243487e20cce542b6170c3035b7e75364739101",
-  "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
-  "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
-  "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781",
-  "dc07c4cd0ed0b13ba470926215eff83b95d4fa02",
-  "2cd1571706b4508e34605ae03d188da7679c5890",
-  "c46494239625b53e1645bc346cfd7f486989a978",
-  "9b7c78e158ac920309bce6df55dcda75fe0882d8",
-  "933fa4bece423412ff3cf587dfdffa2721d21245",
-  "8a41a311be2840948ea304ac2b66bbcbe61a48a1",
-  "bd6162db2d01289dd7b1d0335f990646426f7753",
-  "335aef5257b12f80e1926f85687321233ff8efac",
-  "5894d681a630951bf9857a4d285b3bf039a968de",
-  "358ae0c29f17f48b0d6c4615c2d24987341587ca",
-  "11b3eef2429b718c81fa4b5d5f90bf687fe9c334",
-  "a7325dc108cc77fae81c71e88bf5538b04705529",
-  "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1",
-  "0e9fb13050a10e4934e143aed3a88128f57f4ad4",
-  "f11c0207b323dcb1cd3e2d7b0ad7d3ce9c017825",
-  "7f969e6a25addc5657fda7de1a188bcc40b7d51f"
- ],
- "premarket_status": "ok_degraded",
- "premarket_report": "reports/2026-11-03/premarket-news.md",
- "premarket_window_et": "2026-11-02T14:42/2026-11-03T08:33",
- "premarket_news_state_commit": "fc8fc8f34f929d1579e4f2db898faea31e554294",
- "report_commit": "e73660b144b0943d352d1cd57a98a3027d4a0b25",
- "state_commit": "ecb949051d80a30c3092c245f27b2f74d903c701",
- "push_reason": "material_new=false AND major_macro=false → SILENT",
- "intraday_news_finnhub_detail": {
-  "skipped": true,
-  "reason": "MacBook offline; Finnhub keychain unreachable; skipped",
-  "calls": 0,
-  "ok": 0,
-  "fail": 0,
-  "reads": "0/0",
-  "window_hits": 0,
-  "holdings_hits": 0,
-  "window_et": "2026-11-03T12:37/2026-11-03T13:36",
   "machines": {
-   "MacBook": "offline",
-   "Mac_mini": "offline"
-  }
- },
- "intraday_news_runs": [
-  {
-   "trigger": "2026-10-30T14:38:53Z",
-   "window_et": "2026-10-30T09:31/2026-10-30T10:38",
-   "slot": "first ~10:38 ET / 22:38 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "5e0e293df4e0545c1c63207de78e58a84aa667af"
+    "MacBook": "offline",
+    "Mac_mini": "offline"
   },
-  {
-   "trigger": "2026-10-30T15:35:02Z",
-   "window_et": "2026-10-30T10:38/2026-10-30T11:36",
-   "slot": "second ~11:36 ET / 23:36 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "505815031fd17413cf4f8d6903dd249a548725fd"
+  "run_id": "r134-20261104-premarket",
+  "updated_at": "2026-11-04T21:39+08:00",
+  "last_premarket_report": "reports/2026-11-04/premarket-news.md",
+  "premarket_news_should_push_user": true,
+  "premarket_news_major_macro": true,
+  "premarket_news_material_new_holding_event": true,
+  "intraday_news_should_push_user": false,
+  "intraday_news_state_commit": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
+  "intraday_news_mode": "intraday_news",
+  "intraday_news_prior_slot": "fifth",
+  "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT",
+  "intraday_news_report_path": "reports/2026-11-03/intraday-news.md",
+  "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-03/intraday-news.md",
+  "intraday_news_degraded": true,
+  "intraday_news_quotes_sample": {
+    "IBKR": {
+      "price": 77.02,
+      "chg_pct": 2.93,
+      "prev": 74.83
+    },
+    "INTC": {
+      "price": 60.42,
+      "chg_pct": 0.75,
+      "prev": 59.97
+    },
+    "NOK": {
+      "price": 8.545,
+      "chg_pct": 2.95,
+      "prev": 8.3
+    },
+    "SPCX": {
+      "price": 141.06,
+      "chg_pct": 3.44,
+      "prev": 136.37
+    },
+    "^DJI": {
+      "price": 51881.26,
+      "chg_pct": -0.2,
+      "prev": 51983.98
+    },
+    "^GSPC": {
+      "price": 7588.39,
+      "chg_pct": 0.62,
+      "prev": 7541.4
+    },
+    "^IXIC": {
+      "price": 25440.01,
+      "chg_pct": 1.1,
+      "prev": 25164.363
+    },
+    "CL=F": {
+      "price": 96.06,
+      "chg_pct": -0.41,
+      "prev": 96.46
+    },
+    "BZ=F": {
+      "price": 103.57,
+      "chg_pct": -1.15,
+      "prev": 104.77
+    },
+    "^VIX": {
+      "price": 20.5,
+      "chg_pct": -3.07,
+      "prev": 21.15
+    },
+    "NVDA": {
+      "price": 208.072,
+      "chg_pct": 2.98,
+      "prev": 202.06
+    }
   },
-  {
-   "trigger": "2026-10-30T16:43:15.548Z",
-   "window_et": "2026-10-30T11:36/2026-10-30T12:44",
-   "slot": "third ~12:44 ET / 00:44 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "5292e7ee0a1eba82fad1ae3111656a14ffabbaf1"
+  "intraday_news_run_hkt": "2026-11-04T02:40+08:00",
+  "intraday_news_obs038": "same-day sixth intraday slot 2026-11-03 after fifth (flag; both machines offline; Finnhub skipped)",
+  "should_push_user": true,
+  "intraday_news_state_commits": [
+    "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
+    "4243487e20cce542b6170c3035b7e75364739101",
+    "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
+    "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
+    "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781",
+    "dc07c4cd0ed0b13ba470926215eff83b95d4fa02",
+    "2cd1571706b4508e34605ae03d188da7679c5890",
+    "c46494239625b53e1645bc346cfd7f486989a978",
+    "9b7c78e158ac920309bce6df55dcda75fe0882d8",
+    "933fa4bece423412ff3cf587dfdffa2721d21245",
+    "8a41a311be2840948ea304ac2b66bbcbe61a48a1",
+    "bd6162db2d01289dd7b1d0335f990646426f7753",
+    "335aef5257b12f80e1926f85687321233ff8efac",
+    "5894d681a630951bf9857a4d285b3bf039a968de",
+    "358ae0c29f17f48b0d6c4615c2d24987341587ca",
+    "11b3eef2429b718c81fa4b5d5f90bf687fe9c334",
+    "a7325dc108cc77fae81c71e88bf5538b04705529",
+    "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1",
+    "0e9fb13050a10e4934e143aed3a88128f57f4ad4",
+    "f11c0207b323dcb1cd3e2d7b0ad7d3ce9c017825",
+    "7f969e6a25addc5657fda7de1a188bcc40b7d51f"
+  ],
+  "premarket_status": "ok_degraded",
+  "premarket_report": "reports/2026-11-04/premarket-news.md",
+  "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
+  "premarket_news_state_commit": "PENDING",
+  "report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
+  "state_commit": "PENDING",
+  "push_reason": "material_new=true (SPCX Qualcomm) OR major_macro=true (midterm results) → PUSH",
+  "intraday_news_finnhub_detail": {
+    "skipped": true,
+    "reason": "MacBook offline; Finnhub keychain unreachable; skipped",
+    "calls": 0,
+    "ok": 0,
+    "fail": 0,
+    "reads": "0/0",
+    "window_hits": 0,
+    "holdings_hits": 0,
+    "window_et": "2026-11-03T12:37/2026-11-03T13:36",
+    "machines": {
+      "MacBook": "offline",
+      "Mac_mini": "offline"
+    }
   },
-  {
-   "trigger": "2026-10-30T17:40:22.591Z",
-   "window_et": "2026-10-30T12:44/2026-10-30T13:40",
-   "slot": "fourth ~13:40 ET / 01:40 HKT",
-   "status": "ok_degraded",
-   "report_commit": "986d73d9794273e5e445020688320cf395ff82fb",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "push": "SILENT",
-   "edgar_hits": 8,
-   "finnhub": "unavailable",
-   "universe": 67,
-   "run_hkt": "2026-10-31T01:43:00+08:00"
+  "intraday_news_runs": [
+    {
+      "trigger": "2026-10-30T14:38:53Z",
+      "window_et": "2026-10-30T09:31/2026-10-30T10:38",
+      "slot": "first ~10:38 ET / 22:38 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "5e0e293df4e0545c1c63207de78e58a84aa667af"
+    },
+    {
+      "trigger": "2026-10-30T15:35:02Z",
+      "window_et": "2026-10-30T10:38/2026-10-30T11:36",
+      "slot": "second ~11:36 ET / 23:36 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "505815031fd17413cf4f8d6903dd249a548725fd"
+    },
+    {
+      "trigger": "2026-10-30T16:43:15.548Z",
+      "window_et": "2026-10-30T11:36/2026-10-30T12:44",
+      "slot": "third ~12:44 ET / 00:44 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "5292e7ee0a1eba82fad1ae3111656a14ffabbaf1"
+    },
+    {
+      "trigger": "2026-10-30T17:40:22.591Z",
+      "window_et": "2026-10-30T12:44/2026-10-30T13:40",
+      "slot": "fourth ~13:40 ET / 01:40 HKT",
+      "status": "ok_degraded",
+      "report_commit": "986d73d9794273e5e445020688320cf395ff82fb",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "push": "SILENT",
+      "edgar_hits": 8,
+      "finnhub": "unavailable",
+      "universe": 67,
+      "run_hkt": "2026-10-31T01:43:00+08:00"
+    },
+    {
+      "trigger": "2026-10-30T18:38:43Z",
+      "window_et": "2026-10-30T13:40/2026-10-30T14:38",
+      "slot": "fifth ~14:38 ET / 02:38 HKT",
+      "status": "ok_degraded",
+      "report_commit": "dcff10ba2f6183fea3bf2685972a19b5b1551841",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "push": "SILENT",
+      "edgar_hits": 21,
+      "finnhub": "unavailable",
+      "universe": 67,
+      "run_hkt": "2026-10-31T02:43:00+08:00"
+    },
+    {
+      "trigger": "2026-10-30T19:43:24.005Z",
+      "window_et": "2026-10-30T14:38/2026-10-30T15:43",
+      "slot": "sixth ~15:43 ET / 03:43 HKT",
+      "status": "ok_degraded",
+      "report_commit": "0d797e930f5876e87a09699a6a20f8665deefaf0",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "push": "SILENT",
+      "edgar_hits": 8,
+      "finnhub": "unavailable",
+      "universe": 67,
+      "run_hkt": "2026-10-31T03:48:00+08:00"
+    },
+    {
+      "trigger": "2026-11-02T13:33:38Z",
+      "window_et": "2026-10-30T15:43/2026-11-02T08:40",
+      "slot": "first ~08:40 ET / 21:40 HKT",
+      "status": "ok_degraded",
+      "report_commit": "08c0094d9c50b7104ad4e2700178858ccaa84734",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "push": "SILENT",
+      "edgar_hits": 38,
+      "finnhub": "unavailable",
+      "universe": 67,
+      "run_hkt": "2026-11-02T21:40:15+08:00",
+      "state_commit": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3"
+    },
+    {
+      "slot": "third",
+      "trigger": "2026-11-02T15:34:10.169Z",
+      "run_hkt": "2026-11-02T23:40:00+08:00",
+      "window_et": "2026-11-02T09:36/2026-11-02T10:34",
+      "status": "ok_degraded",
+      "push": "SILENT"
+    },
+    {
+      "trigger": "2026-11-02T16:38:52.205Z",
+      "window_et": "2026-11-02T10:34/2026-11-02T11:38",
+      "slot": "fourth",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "61c29d6eb1112e2c337a789b0dcc4674a8f5e4ab"
+    },
+    {
+      "trigger": "2026-11-02T18:38:18.398Z",
+      "window_et": "2026-11-02T12:34/2026-11-02T13:38",
+      "slot": "sixth ~13:38 ET / 02:38 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "push": "SILENT",
+      "edgar_hits": 13
+    },
+    {
+      "trigger": "2026-11-03T14:42:01.039Z",
+      "window_et": "2026-11-03T08:33/2026-11-03T09:42",
+      "slot": "first ~09:42 ET / 22:42 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "push": "SILENT",
+      "report_commit": "5002f66190ac06a9602b02fa6246632da8b5fbb8",
+      "edgar_hits": 40
+    },
+    {
+      "trigger": "2026-11-03T15:42:24.718Z",
+      "window_et": "2026-11-03T09:42/2026-11-03T10:42",
+      "slot": "second ~10:42 ET / 23:42 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "push": "SILENT",
+      "report_commit": "0428bc34164c963d62c22ca2966e7d2043f9235b",
+      "edgar_hits": 48,
+      "finnhub": "unavailable",
+      "universe": 67,
+      "run_hkt": "2026-11-03T23:45:00+08:00"
+    },
+    {
+      "trigger": "2026-11-03T16:35:44.963Z",
+      "window_et": "2026-11-03T10:42/2026-11-03T11:35",
+      "slot": "third ~11:35 ET / 00:35 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "push": "SILENT",
+      "report_commit": "7ac0bfdf62e20d557efefcffe29368df4888c9c2",
+      "edgar_hits": 74,
+      "finnhub": "unavailable",
+      "universe": 67,
+      "run_hkt": "2026-11-04T00:37:00+08:00"
+    },
+    {
+      "trigger": "2026-11-03T17:37:40.253Z",
+      "window_et": "2026-11-03T11:35/2026-11-03T12:37",
+      "slot": "fourth ~12:37 ET / 01:37 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "report_commit": "4a6ad8694bbd3983c82c3ab438cf81a5eb11708d",
+      "material_new_holding_event": false,
+      "should_push_user": false
+    },
+    {
+      "trigger": "2026-11-03T18:36:49.331Z",
+      "window_et": "2026-11-03T12:37/2026-11-03T13:36",
+      "slot": "fifth ~13:36 ET / 02:36 HKT 11/04",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "pushed": false,
+      "material_new_holding_event": false,
+      "should_push_user": false,
+      "push": "SILENT",
+      "report_commit": "b26b441075eacba62c9c8644ac69bc16a73b7139",
+      "edgar_hits": 10,
+      "finnhub": "unavailable",
+      "universe": 67,
+      "run_hkt": "2026-11-04T02:40+08:00"
+    }
+  ],
+  "obs038": {
+    "no_reuse_old_as_new": true,
+    "holdings_snapshot_labeled": true,
+    "first_premarket_2026-11-04": true,
+    "no_intraday_yet_today": true
   },
-  {
-   "trigger": "2026-10-30T18:38:43Z",
-   "window_et": "2026-10-30T13:40/2026-10-30T14:38",
-   "slot": "fifth ~14:38 ET / 02:38 HKT",
-   "status": "ok_degraded",
-   "report_commit": "dcff10ba2f6183fea3bf2685972a19b5b1551841",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "push": "SILENT",
-   "edgar_hits": 21,
-   "finnhub": "unavailable",
-   "universe": 67,
-   "run_hkt": "2026-10-31T02:43:00+08:00"
+  "note": "ok_degraded 盘前 OBS-036 ~08:33 ET；Finnhub跳过双机离线；SPCX Qualcomm协议→material；民主党翻控国会→major_macro；PUSH；INTC/NOK/Boost续；EDGAR 106；EST",
+  "intraday_range_push_reason": "SILENT: material_new false (INTC AH already pushed 10/30 range; Tue RTH price alone insufficient; SK hynix Ohio unsigned media CONT; SPCX Boost/Shotwell media talks no EDGAR/deal; NOK Moody Baa3 media CONT; IBKR soft CONT); major_macro false (GDP/通胀 already pushed 10/29; FOMC 10/28 CONT; oil/Iran same-theme CONT; midterms Election Day calendar/no verified major result shock at ~16:00 ET)",
+  "intraday_range_material_new_holding_event": false,
+  "intraday_range_major_macro": false,
+  "intraday_range_should_push_user": false,
+  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
+  "intraday_range_state_commit_body": "ecb949051d80a30c3092c245f27b2f74d903c701",
+  "intraday_range_state_commit": "ecb949051d80a30c3092c245f27b2f74d903c701",
+  "push": "PUSH",
+  "late_note": "almost on-time ~08:33 ET vs 08:35 target (OBS-036); EST UTC-5; classified as premarket NOT first intraday; do not change cron",
+  "obs036_trigger_et": "08:33",
+  "obs036": "~-2m vs 08:35 ET (trigger 08:33 ET / 21:33 HKT); no cron change; premarket not first intraday",
+  "premarket_news_quotes_sample": {
+    "IBKR": {
+      "price": 77.46,
+      "prev": 74.83,
+      "chg_pct": 3.51
+    },
+    "INTC": {
+      "price": 60.55,
+      "prev": 59.97,
+      "chg_pct": 0.97
+    },
+    "NOK": {
+      "price": 8.48,
+      "prev": 8.3,
+      "chg_pct": 2.17
+    },
+    "SPCX": {
+      "price": 141.31,
+      "prev": 136.37,
+      "chg_pct": 3.62
+    },
+    "YM=F": {
+      "price": 52874.0,
+      "prev": 51895.0,
+      "chg_pct": 1.89
+    },
+    "ES=F": {
+      "price": 7668.0,
+      "prev": 7596.75,
+      "chg_pct": 0.94
+    },
+    "NQ=F": {
+      "price": 28374.75,
+      "prev": 28305.75,
+      "chg_pct": 0.24
+    },
+    "CL=F": {
+      "price": 94.42,
+      "prev": 96.09,
+      "chg_pct": -1.74
+    },
+    "BZ=F": {
+      "price": 101.76,
+      "prev": 103.6,
+      "chg_pct": -1.78
+    },
+    "AMD": {
+      "price": 483.9,
+      "prev": 466.84,
+      "chg_pct": 3.65
+    },
+    "AAPL": {
+      "price": 331.9,
+      "prev": 338.32,
+      "chg_pct": -1.9
+    },
+    "TSLA": {
+      "price": 398.5,
+      "prev": 403.82,
+      "chg_pct": -1.32
+    },
+    "^VIX": {
+      "price": 18.52,
+      "prev": 20.83,
+      "chg_pct": -11.09
+    },
+    "^TNX": {
+      "price": 4.923,
+      "prev": 4.952,
+      "chg_pct": -0.59
+    },
+    "^DJI": {
+      "price": 51786.72,
+      "prev": 51984.0,
+      "chg_pct": -0.38
+    },
+    "^GSPC": {
+      "price": 7568.92,
+      "prev": 7541.4,
+      "chg_pct": 0.36
+    },
+    "^IXIC": {
+      "price": 25372.01,
+      "prev": 25164.363,
+      "chg_pct": 0.83
+    }
   },
-  {
-   "trigger": "2026-10-30T19:43:24.005Z",
-   "window_et": "2026-10-30T14:38/2026-10-30T15:43",
-   "slot": "sixth ~15:43 ET / 03:43 HKT",
-   "status": "ok_degraded",
-   "report_commit": "0d797e930f5876e87a09699a6a20f8665deefaf0",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "push": "SILENT",
-   "edgar_hits": 8,
-   "finnhub": "unavailable",
-   "universe": 67,
-   "run_hkt": "2026-10-31T03:48:00+08:00"
+  "premarket_report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
+  "premarket_state_commit": "PENDING",
+  "intraday_news_premarket_bridge": false,
+  "intraday_news_push": "SILENT",
+  "intraday_news_machines": {
+    "MacBook": "offline",
+    "Mac_mini": "offline"
   },
-  {
-   "trigger": "2026-11-02T13:33:38Z",
-   "window_et": "2026-10-30T15:43/2026-11-02T08:40",
-   "slot": "first ~08:40 ET / 21:40 HKT",
-   "status": "ok_degraded",
-   "report_commit": "08c0094d9c50b7104ad4e2700178858ccaa84734",
-   "material_new_holding_event": false,
-   "major_macro": false,
-   "should_push_user": false,
-   "push": "SILENT",
-   "edgar_hits": 38,
-   "finnhub": "unavailable",
-   "universe": 67,
-   "run_hkt": "2026-11-02T21:40:15+08:00",
-   "state_commit": "c5e492c7fb5aa77aeda7b1bd69936f12d5980af3"
+  "intraday_news_state_commit_body": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
+  "intraday_news_obs036": "~+9 min past :34 (trigger 19:43:42Z; cron 03:34 HKT; no cron change)",
+  "ok": true,
+  "yahoo_atr_ok": 67,
+  "yahoo_close_date": "2026-10-30",
+  "total_risk_usd": 8529.26,
+  "risk_by_symbol": {
+    "IBKR": 10.92,
+    "INTC": 2787.82,
+    "NOK": 5723.01,
+    "SPCX": 7.51
   },
-  {
-   "slot": "third",
-   "trigger": "2026-11-02T15:34:10.169Z",
-   "run_hkt": "2026-11-02T23:40:00+08:00",
-   "window_et": "2026-11-02T09:36/2026-11-02T10:34",
-   "status": "ok_degraded",
-   "push": "SILENT"
+  "holdings_closes": {
+    "IBKR": 77.46,
+    "INTC": 60.55,
+    "NOK": 8.48,
+    "SPCX": 141.31
   },
-  {
-   "trigger": "2026-11-02T16:38:52.205Z",
-   "window_et": "2026-11-02T10:34/2026-11-02T11:38",
-   "slot": "fourth",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "61c29d6eb1112e2c337a789b0dcc4674a8f5e4ab"
+  "atr_pct": {
+    "IBKR": 4.07,
+    "INTC": 10.9,
+    "NOK": 5.92,
+    "SPCX": 5.25
   },
-  {
-   "trigger": "2026-11-02T18:38:18.398Z",
-   "window_et": "2026-11-02T12:34/2026-11-02T13:38",
-   "slot": "sixth ~13:38 ET / 02:38 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "push": "SILENT",
-   "edgar_hits": 13
+  "chg_pct": {
+    "IBKR": 3.51,
+    "INTC": 0.97,
+    "NOK": 2.11,
+    "SPCX": 3.62
   },
-  {
-   "trigger": "2026-11-03T14:42:01.039Z",
-   "window_et": "2026-11-03T08:33/2026-11-03T09:42",
-   "slot": "first ~09:42 ET / 22:42 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "push": "SILENT",
-   "report_commit": "5002f66190ac06a9602b02fa6246632da8b5fbb8",
-   "edgar_hits": 40
+  "finnhub_calls": 0,
+  "degradation": [
+    "MacBook offline → Finnhub skipped",
+    "Mac mini offline → holdings/watchlist snapshot",
+    "holdings snapshot 2026-10-10 05:07 HKT",
+    "watchlist panel unavailable (watch=NOK union only)"
+  ],
+  "intraday_range_holdings_closes": {
+    "IBKR": 77.46,
+    "INTC": 60.55,
+    "NOK": 8.48,
+    "SPCX": 141.31
   },
-  {
-   "trigger": "2026-11-03T15:42:24.718Z",
-   "window_et": "2026-11-03T09:42/2026-11-03T10:42",
-   "slot": "second ~10:42 ET / 23:42 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "push": "SILENT",
-   "report_commit": "0428bc34164c963d62c22ca2966e7d2043f9235b",
-   "edgar_hits": 48,
-   "finnhub": "unavailable",
-   "universe": 67,
-   "run_hkt": "2026-11-03T23:45:00+08:00"
+  "intraday_range_risk_by": {
+    "IBKR": 11.27,
+    "INTC": 2647.68,
+    "NOK": 5525.34,
+    "SPCX": 7.43
   },
-  {
-   "trigger": "2026-11-03T16:35:44.963Z",
-   "window_et": "2026-11-03T10:42/2026-11-03T11:35",
-   "slot": "third ~11:35 ET / 00:35 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "push": "SILENT",
-   "report_commit": "7ac0bfdf62e20d557efefcffe29368df4888c9c2",
-   "edgar_hits": 74,
-   "finnhub": "unavailable",
-   "universe": 67,
-   "run_hkt": "2026-11-04T00:37:00+08:00"
+  "intraday_range_material_new": false,
+  "intraday_range_should_push": false,
+  "state_commit_body": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
+  "last_report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
+  "intraday_news_state_tip": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
+  "premarket_news_machines": {
+    "MacBook": "offline",
+    "Mac_mini": "offline"
   },
-  {
-   "trigger": "2026-11-03T17:37:40.253Z",
-   "window_et": "2026-11-03T11:35/2026-11-03T12:37",
-   "slot": "fourth ~12:37 ET / 01:37 HKT",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "report_commit": "4a6ad8694bbd3983c82c3ab438cf81a5eb11708d",
-   "material_new_holding_event": false,
-   "should_push_user": false
+  "premarket_news_obs036": "~-2m vs 08:35 ET (trigger 08:33 ET / 21:33 HKT); no cron change; premarket not first intraday",
+  "premarket_news_obs038": {
+    "no_reuse_old_as_new": true,
+    "holdings_snapshot_labeled": true,
+    "first_premarket_2026-11-04": true,
+    "no_intraday_yet_today": true
   },
-  {
-   "trigger": "2026-11-03T18:36:49.331Z",
-   "window_et": "2026-11-03T12:37/2026-11-03T13:36",
-   "slot": "fifth ~13:36 ET / 02:36 HKT 11/04",
-   "status": "ok_degraded",
-   "material_new": false,
-   "major_macro": false,
-   "pushed": false,
-   "material_new_holding_event": false,
-   "should_push_user": false,
-   "push": "SILENT",
-   "report_commit": "b26b441075eacba62c9c8644ac69bc16a73b7139",
-   "edgar_hits": 10,
-   "finnhub": "unavailable",
-   "universe": 67,
-   "run_hkt": "2026-11-04T02:40+08:00"
-  }
- ],
- "obs038": "same-day sixth intraday slot 2026-11-03 after fifth (flag; both machines offline; Finnhub skipped)",
- "note": "收盘后区间 ok_degraded SILENT：INTC AH 已短推→续（周二 RTH 60.55 +0.97%；SK hynix Ohio 媒体续）；SPCX Boost 媒体续无 EDGAR；NOK Moody Baa3 续；IBKR 软续；GDP/油价·伊朗/中期选举日历续不抬；ATR 67/67 close=2026-11-03；风险合计≈$8,192",
- "intraday_range_push_reason": "SILENT: material_new false (INTC AH already pushed 10/30 range; Tue RTH price alone insufficient; SK hynix Ohio unsigned media CONT; SPCX Boost/Shotwell media talks no EDGAR/deal; NOK Moody Baa3 media CONT; IBKR soft CONT); major_macro false (GDP/通胀 already pushed 10/29; FOMC 10/28 CONT; oil/Iran same-theme CONT; midterms Election Day calendar/no verified major result shock at ~16:00 ET)",
- "intraday_range_material_new_holding_event": false,
- "intraday_range_major_macro": false,
- "intraday_range_should_push_user": false,
- "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
- "intraday_range_state_commit_body": "ecb949051d80a30c3092c245f27b2f74d903c701",
- "intraday_range_state_commit": "ecb949051d80a30c3092c245f27b2f74d903c701",
- "push": "SILENT",
- "late_note": "almost on-time ~08:33 ET vs 08:35 target (OBS-036 ~-2m); EST UTC-5; classified as premarket NOT first intraday; do not change cron; note missed premarket 10/31 and 11/02",
- "obs036_trigger_et": "2026-11-03T14:43:42",
- "obs036": "~+9 min past :34 (trigger 19:43:42Z; cron 03:34 HKT; no cron change)",
- "premarket_news_quotes_sample": {
-  "IBKR": {
-   "price": 74.83,
-   "prev": 76.9,
-   "chg_pct": -2.69,
-   "note": "Mon RTH close anchor; preMarket empty"
+  "premarket_news_mode": "premarket_news",
+  "premarket_news_degraded": true,
+  "premarket_news_push": "PUSH",
+  "short_push": "见 short_push.txt",
+  "positions_source": "snapshot_2026-10-10_05:07_HKT",
+  "watchlist_available": false,
+  "finnhub_detail": {
+    "status": "unavailable",
+    "calls": 0,
+    "reason": "MacBook offline; Finnhub keychain unreachable; skipped"
   },
-  "INTC": {
-   "price": 59.97,
-   "prev": 65.76,
-   "chg_pct": -8.8,
-   "note": "Mon RTH close anchor"
+  "quotes_sample_et": "2026-11-04T08:36",
+  "quotes_sample": {
+    "IBKR": {
+      "price": 77.46,
+      "prev": 74.83,
+      "chg_pct": 3.51
+    },
+    "INTC": {
+      "price": 60.55,
+      "prev": 59.97,
+      "chg_pct": 0.97
+    },
+    "NOK": {
+      "price": 8.48,
+      "prev": 8.3,
+      "chg_pct": 2.17
+    },
+    "SPCX": {
+      "price": 141.31,
+      "prev": 136.37,
+      "chg_pct": 3.62
+    },
+    "YM=F": {
+      "price": 52874.0,
+      "prev": 51895.0,
+      "chg_pct": 1.89
+    },
+    "ES=F": {
+      "price": 7668.0,
+      "prev": 7596.75,
+      "chg_pct": 0.94
+    },
+    "NQ=F": {
+      "price": 28374.75,
+      "prev": 28305.75,
+      "chg_pct": 0.24
+    },
+    "CL=F": {
+      "price": 94.42,
+      "prev": 96.09,
+      "chg_pct": -1.74
+    },
+    "BZ=F": {
+      "price": 101.76,
+      "prev": 103.6,
+      "chg_pct": -1.78
+    },
+    "AMD": {
+      "price": 483.9,
+      "prev": 466.84,
+      "chg_pct": 3.65
+    },
+    "AAPL": {
+      "price": 331.9,
+      "prev": 338.32,
+      "chg_pct": -1.9
+    },
+    "TSLA": {
+      "price": 398.5,
+      "prev": 403.82,
+      "chg_pct": -1.32
+    },
+    "^VIX": {
+      "price": 18.52,
+      "prev": 20.83,
+      "chg_pct": -11.09
+    },
+    "^TNX": {
+      "price": 4.923,
+      "prev": 4.952,
+      "chg_pct": -0.59
+    },
+    "^DJI": {
+      "price": 51786.72,
+      "prev": 51984.0,
+      "chg_pct": -0.38
+    },
+    "^GSPC": {
+      "price": 7568.92,
+      "prev": 7541.4,
+      "chg_pct": 0.36
+    },
+    "^IXIC": {
+      "price": 25372.01,
+      "prev": 25164.363,
+      "chg_pct": 0.83
+    }
   },
-  "NOK": {
-   "price": 8.3,
-   "prev": 8.56,
-   "chg_pct": -3.04,
-   "note": "Mon RTH close anchor"
-  },
-  "SPCX": {
-   "price": 136.37,
-   "prev": 134.73,
-   "chg_pct": 1.22,
-   "note": "Mon RTH close anchor"
-  },
-  "YM=F": {
-   "price": 51855.0,
-   "chg_pct": -0.53
-  },
-  "ES=F": {
-   "price": 7574.75,
-   "chg_pct": 0.0
-  },
-  "NQ=F": {
-   "price": 28282.75,
-   "chg_pct": 0.55
-  },
-  "CL=F": {
-   "price": 96.77,
-   "chg_pct": 0.32
-  },
-  "BZ=F": {
-   "price": 104.38,
-   "chg_pct": -0.37
-  },
-  "AAPL": {
-   "price": 338.32,
-   "chg_pct": -1.83,
-   "media_premarket_chg_pct": -4.5
-  }
- },
- "premarket_report_commit": "668705dc765a796ee7f59bbb44405903562b9775",
- "premarket_state_commit": "fc8fc8f34f929d1579e4f2db898faea31e554294",
- "intraday_news_premarket_bridge": false,
- "intraday_news_push": "SILENT",
- "intraday_news_machines": {
-  "MacBook": "offline",
-  "Mac_mini": "offline"
- },
- "intraday_news_state_commit_body": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
- "intraday_news_obs036": "~+9 min past :34 (trigger 19:43:42Z; cron 03:34 HKT; no cron change)",
- "ok": true,
- "yahoo_atr_ok": 67,
- "yahoo_close_date": "2026-10-30",
- "total_risk_usd": 8529.26,
- "risk_by_symbol": {
-  "IBKR": 10.92,
-  "INTC": 2787.82,
-  "NOK": 5723.01,
-  "SPCX": 7.51
- },
- "holdings_closes": {
-  "IBKR": 77.46,
-  "INTC": 60.55,
-  "NOK": 8.48,
-  "SPCX": 141.31
- },
- "atr_pct": {
-  "IBKR": 4.07,
-  "INTC": 10.9,
-  "NOK": 5.92,
-  "SPCX": 5.25
- },
- "chg_pct": {
-  "IBKR": 3.51,
-  "INTC": 0.97,
-  "NOK": 2.11,
-  "SPCX": 3.62
- },
- "finnhub_calls": 0,
- "degradation": [
-  "MacBook offline → Finnhub skipped",
-  "Mac mini offline → holdings/watchlist snapshot",
-  "holdings snapshot 2026-10-10 05:07 HKT",
-  "watchlist panel unavailable (watch=NOK union only)"
- ],
- "intraday_range_holdings_closes": {
-  "IBKR": 77.46,
-  "INTC": 60.55,
-  "NOK": 8.48,
-  "SPCX": 141.31
- },
- "intraday_range_risk_by": {
-  "IBKR": 11.27,
-  "INTC": 2647.68,
-  "NOK": 5525.34,
-  "SPCX": 7.43
- },
- "intraday_range_material_new": false,
- "intraday_range_should_push": false,
- "state_commit_body": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
- "last_report_commit": "fed5ff2a268a2c5d908caf6639bba9ba92ef9501",
- "intraday_news_state_tip": "7ea51e7d2d867ffe2bd8e26bb32a778baee33521",
- "premarket_news_machines": {
-  "MacBook": "offline",
-  "Mac_mini": "offline"
- },
- "premarket_news_obs036": "~-2m vs 08:35 ET (trigger 08:33 ET / 21:33 HKT); no cron change; premarket not first intraday",
- "premarket_news_obs038": {
-  "no_reuse_old_as_new": true,
-  "holdings_snapshot_labeled": true,
-  "first_premarket_2026-11-03": true,
-  "no_intraday_yet_today": true
- },
- "premarket_news_mode": "premarket_news",
- "premarket_news_degraded": true,
- "premarket_news_push": "SILENT",
- "short_push": null,
- "positions_source": "snapshot_2026-10-10_05:07_HKT",
- "watchlist_available": false,
- "finnhub_detail": {
-  "status": "unavailable",
-  "calls": 0,
-  "reason": "MacBook offline; Finnhub keychain unreachable; skipped"
- },
- "quotes_sample_et": "2026-11-03T14:45",
- "quotes_sample": {
-  "IBKR": {
-   "price": 77.12,
-   "chg_pct": 3.06,
-   "prev": 74.83
-  },
-  "INTC": {
-   "price": 60.295,
-   "chg_pct": 0.54,
-   "prev": 59.97
-  },
-  "NOK": {
-   "price": 8.53,
-   "chg_pct": 2.77,
-   "prev": 8.3
-  },
-  "SPCX": {
-   "price": 141.4,
-   "chg_pct": 3.69,
-   "prev": 136.37
-  },
-  "^DJI": {
-   "price": 51807.12,
-   "chg_pct": -0.34,
-   "prev": 51983.98
-  },
-  "^GSPC": {
-   "price": 7572.74,
-   "chg_pct": 0.42,
-   "prev": 7541.4
-  },
-  "^IXIC": {
-   "price": 25381.668,
-   "chg_pct": 0.86,
-   "prev": 25164.363
-  },
-  "CL=F": {
-   "price": 96.11,
-   "chg_pct": -0.36,
-   "prev": 96.46
-  },
-  "BZ=F": {
-   "price": 103.65,
-   "chg_pct": -1.07,
-   "prev": 104.77
-  },
-  "^VIX": {
-   "price": 20.68,
-   "chg_pct": -2.22,
-   "prev": 21.15
-  },
-  "NVDA": {
-   "price": 206.919,
-   "chg_pct": 2.4,
-   "prev": 202.06
-  },
-  "AMD": {
-   "price": 487.45,
-   "chg_pct": 4.41,
-   "prev": 466.84
-  },
-  "AAPL": {
-   "price": 331.68,
-   "chg_pct": -1.96,
-   "prev": 338.32
-  }
- }
+  "trigger": "2026-11-04T13:33:53.151Z",
+  "run_hkt": "2026-11-04T21:39+08:00"
 }
