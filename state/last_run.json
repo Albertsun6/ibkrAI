@@ -727,7 +727,7 @@
       "status": "ok_degraded",
       "push": "SILENT",
       "report_commit": "7ee7b24",
-      "state_commit": "0ea3169",
+      "state_commit": "ce6191b",
       "window_et": "2026-11-04T13:41/14:41",
       "material_new_holding_event": false,
       "major_macro": false
@@ -786,7 +786,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": true,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "0ea3169",
+  "intraday_news_state_commit": "ce6191b",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "fifth_2026-11-04",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed; slots1-5 CONT; EDGAR holdings 0; Finnhub win0; oil/Vance same-theme deepen not enough)",
@@ -1158,7 +1158,7 @@
       "push": "SILENT",
       "window_et": "2026-11-04T13:41/14:41",
       "report_commit": "7ee7b24",
-      "state_commit": "0ea3169",
+      "state_commit": "ce6191b",
       "state_body": "0ea3169",
       "material_new": false,
       "major_macro": false,
@@ -1324,7 +1324,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "0b28e40",
   "last_report_commit": "64c5a1e",
-  "intraday_news_state_tip": "0ea3169",
+  "intraday_news_state_tip": "ce6191b",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
