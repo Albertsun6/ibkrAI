@@ -709,7 +709,7 @@
       "status": "ok_degraded",
       "push": "SILENT",
       "report_commit": "30603f3",
-      "state_commit": "7c6a696",
+      "state_commit": "8c7bdd4",
       "window_et": "2026-11-05T08:37/09:40",
       "material_new_holding_event": false,
       "major_macro": false
@@ -770,7 +770,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "aaabe6829a0abb9c9d6c0c356c867881ac9eea69",
+  "intraday_news_state_commit": "8c7bdd4ba5e969a79bbc5dfed832696ea8842874",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "premarket_2026-11-05",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+$40B+midterms+QCOM CONT; open/chip rotation alone insufficient; Barkin soft; holdings EDGAR 0; Finnhub skipped)",
@@ -863,7 +863,7 @@
   "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_state_commit": "8f3b6c4bdcf7ba7a0f925f101c84fe4f066c6f03",
   "report_commit": "30603f3c2ecfbea5fbf26d28766e3404a191c223",
-  "state_commit": "aaabe6829a0abb9c9d6c0c356c867881ac9eea69",
+  "state_commit": "8c7bdd4ba5e969a79bbc5dfed832696ea8842874",
   "push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed; slots1-4 CONT; EDGAR holdings 0 this window; oil/Vance same-theme deepen not enough)",
   "intraday_news_finnhub_detail": {
     "skipped": true,
@@ -1161,7 +1161,7 @@
       "push": "SILENT",
       "window_et": "2026-11-05T08:37/09:40",
       "report_commit": "30603f3",
-      "state_commit": "7c6a696",
+      "state_commit": "8c7bdd4",
       "state_body": "7c6a696",
       "material_new": false,
       "major_macro": false,
@@ -1286,7 +1286,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "0b28e40",
   "last_report_commit": "64c5a1e",
-  "intraday_news_state_tip": "aaabe6829a0abb9c9d6c0c356c867881ac9eea69",
+  "intraday_news_state_tip": "8c7bdd4ba5e969a79bbc5dfed832696ea8842874",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
