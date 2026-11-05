@@ -856,7 +856,8 @@
       },
       "report_path": "reports/2026-11-05/intraday-news.md",
       "completed_at_hkt": "2026-11-06T03:47+08:00",
-      "report_commit": "cecb696"
+      "report_commit": "cecb696",
+      "state_commit_body": "0db86ed"
     }
   ],
   "premarket_news_run": "2026-11-04T21:39+08:00",
@@ -1475,7 +1476,8 @@
       },
       "report_path": "reports/2026-11-05/intraday-news.md",
       "completed_at_hkt": "2026-11-06T03:47+08:00",
-      "report_commit": "cecb696"
+      "report_commit": "cecb696",
+      "state_commit_body": "0db86ed"
     }
   ],
   "obs038": "same-day sixth intraday after premarket SILENT + first SILENT + second SILENT + third SILENT + fourth SILENT + fifth SILENT; Qualcomm/$40B/midterms/QCOM/INTC/NOK/IBKR/Barkin/first–fifth price CONT; holdings EDGAR=0; IRS 2027 inflation adj routine not major",
@@ -1635,7 +1637,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "8eb1bc5286b5d9dafed1f9c1f2f5e0153f6b9254",
+  "state_commit_body": "0db86ed4c3f6b302afb5de4d510b6e05a9efe688",
   "last_report_commit": "64c5a1e",
   "intraday_news_state_tip": "b46bd78c1d20b29617d331a313238bbe200b3dab",
   "premarket_news_machines": {
@@ -1759,10 +1761,10 @@
     "follow": [],
     "note": "关注列表暂不可用（双机离线）"
   },
-  "last_run_note": "2026-11-05 intraday sixth ok_degraded SILENT; report cecb696; report/state shas filled after push",
+  "last_run_note": "2026-11-05 intraday sixth ok_degraded SILENT; report cecb696; state body pending tip sync",
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "cecb696",
-  "state_commit_body_short": "8eb1bc5",
+  "state_commit_body_short": "0db86ed",
   "state_tip_short": "c67658c"
 }
