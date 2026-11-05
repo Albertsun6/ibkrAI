@@ -857,7 +857,8 @@
       "report_path": "reports/2026-11-05/intraday-news.md",
       "completed_at_hkt": "2026-11-06T03:47+08:00",
       "report_commit": "cecb696",
-      "state_commit_body": "0db86ed"
+      "state_commit_body": "0db86ed",
+      "state_tip": "568f8d4"
     }
   ],
   "premarket_news_run": "2026-11-04T21:39+08:00",
@@ -915,7 +916,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "b46bd78c1d20b29617d331a313238bbe200b3dab",
+  "intraday_news_state_commit": "568f8d4c6e9f3b46a329f4f3504de80e83929da2",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "fifth_2026-11-05",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+$40B+midterms+QCOM CONT; Nasdaq correction/Dow plunge/chip rotation/VIX alone insufficient; election energy-probe aftermath CONT; IRS 2027 inflation adj routine; EDGAR holdings=0; Finnhub skipped; dual offline; OBS-038 sixth)",
@@ -1477,7 +1478,8 @@
       "report_path": "reports/2026-11-05/intraday-news.md",
       "completed_at_hkt": "2026-11-06T03:47+08:00",
       "report_commit": "cecb696",
-      "state_commit_body": "0db86ed"
+      "state_commit_body": "0db86ed",
+      "state_tip": "568f8d4"
     }
   ],
   "obs038": "same-day sixth intraday after premarket SILENT + first SILENT + second SILENT + third SILENT + fourth SILENT + fifth SILENT; Qualcomm/$40B/midterms/QCOM/INTC/NOK/IBKR/Barkin/first–fifth price CONT; holdings EDGAR=0; IRS 2027 inflation adj routine not major",
@@ -1639,7 +1641,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "0db86ed4c3f6b302afb5de4d510b6e05a9efe688",
   "last_report_commit": "64c5a1e",
-  "intraday_news_state_tip": "b46bd78c1d20b29617d331a313238bbe200b3dab",
+  "intraday_news_state_tip": "568f8d4c6e9f3b46a329f4f3504de80e83929da2",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
@@ -1730,7 +1732,7 @@
   "run_hkt": "2026-11-05T00:44+08:00",
   "premarket_news_state_tip": "80c28979c0d601cc1ea280af937449a630bed5cd",
   "premarket_news_state_commit_body": "8f3b6c4bdcf7ba7a0f925f101c84fe4f066c6f03",
-  "state_tip": "c67658cb96289a351716ae07e3a9479fd6ef972b",
+  "state_tip": "568f8d4c6e9f3b46a329f4f3504de80e83929da2",
   "date": "2026-11-04",
   "trigger_utc": "2026-11-04T18:41:55.669Z",
   "pushed": false,
@@ -1761,10 +1763,10 @@
     "follow": [],
     "note": "关注列表暂不可用（双机离线）"
   },
-  "last_run_note": "2026-11-05 intraday sixth ok_degraded SILENT; report cecb696; state body pending tip sync",
+  "last_run_note": "2026-11-05 intraday sixth ok_degraded SILENT; report cecb696; state body 0db86ed; tip 568f8d4",
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "cecb696",
   "state_commit_body_short": "0db86ed",
-  "state_tip_short": "c67658c"
+  "state_tip_short": "568f8d4"
 }
