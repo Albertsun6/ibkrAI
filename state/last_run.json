@@ -743,7 +743,7 @@
       "status": "ok_degraded",
       "push": "SILENT",
       "report_commit": "60f6399",
-      "state_commit": "PENDING",
+      "state_commit": "9e0623c",
       "window_et": "2026-11-05T11:35/12:40",
       "material_new_holding_event": false,
       "major_macro": false
@@ -904,14 +904,15 @@
     "3da40b1c71e8efcb92fbf0232336ad8633ffcbb0",
     "69afbf47c4465d9afef8bb8e0de42f44918ec6fe",
     "9794fa691c12649dbddeaedeae64293346b81420",
-    "8eb8b6e03316742ffb9eaba512ca5d5206152fcd"
+    "8eb8b6e03316742ffb9eaba512ca5d5206152fcd",
+    "9e0623c8a19a56f8822cb881c6215354ac594088"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_state_commit": "8f3b6c4bdcf7ba7a0f925f101c84fe4f066c6f03",
   "report_commit": "60f6399",
-  "state_commit": "57d3e69e01d8eb17815706d299aac5e730293317",
+  "state_commit": "9e0623c",
   "push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed; slots1-4 CONT; EDGAR holdings 0 this window; oil/Vance same-theme deepen not enough)",
   "intraday_news_finnhub_detail": {
     "skipped": true,
@@ -1258,8 +1259,8 @@
       "push": "SILENT",
       "window_et": "2026-11-05T11:35/12:40",
       "report_commit": "60f6399",
-      "state_commit": "PENDING",
-      "state_body": "PENDING",
+      "state_commit": "9e0623c",
+      "state_body": "9e0623c",
       "material_new": false,
       "major_macro": false,
       "pushed": false,
@@ -1360,7 +1361,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "d23f6eaa8015acf879928b81654665f84b4fe055",
+  "intraday_news_state_commit_body": "9e0623c8a19a56f8822cb881c6215354ac594088",
   "intraday_news_obs036": "trigger 17:40:42Z ≈12:40 ET ~+6min vs :34; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
