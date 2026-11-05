@@ -829,7 +829,8 @@
       "report_path": "reports/2026-11-05/intraday-news.md",
       "completed_at_hkt": "2026-11-06T02:50+08:00",
       "report_commit": "8dc3a68",
-      "state_commit_body": "8eb1bc5"
+      "state_commit_body": "8eb1bc5",
+      "state_tip": "c67658c"
     }
   ],
   "premarket_news_run": "2026-11-04T21:39+08:00",
@@ -1406,7 +1407,8 @@
       "report_path": "reports/2026-11-05/intraday-news.md",
       "completed_at_hkt": "2026-11-06T02:50+08:00",
       "report_commit": "8dc3a68",
-      "state_commit_body": "8eb1bc5"
+      "state_commit_body": "8eb1bc5",
+      "state_tip": "c67658c"
     }
   ],
   "obs038": "same-day fifth intraday after premarket SILENT + first SILENT + second SILENT + third SILENT + fourth SILENT; Qualcomm/$40B/midterms/QCOM/INTC/NOK/IBKR/Barkin/first+second+third+fourth price CONT; NOK FMR 13G/A passive amend not material",
@@ -1647,7 +1649,7 @@
   "run_hkt": "2026-11-05T00:44+08:00",
   "premarket_news_state_tip": "80c28979c0d601cc1ea280af937449a630bed5cd",
   "premarket_news_state_commit_body": "8f3b6c4bdcf7ba7a0f925f101c84fe4f066c6f03",
-  "state_tip": "d60b725",
+  "state_tip": "c67658cb96289a351716ae07e3a9479fd6ef972b",
   "date": "2026-11-04",
   "trigger_utc": "2026-11-04T18:41:55.669Z",
   "pushed": false,
@@ -1678,9 +1680,10 @@
     "follow": [],
     "note": "关注列表暂不可用（双机离线）"
   },
-  "last_run_note": "2026-11-05 intraday fifth ok_degraded SILENT; report 8dc3a68; state body pending tip sync",
+  "last_run_note": "2026-11-05 intraday fifth ok_degraded SILENT; report 8dc3a68; state body 8eb1bc5; tip c67658c",
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "8dc3a68",
-  "state_commit_body_short": "8eb1bc5"
+  "state_commit_body_short": "8eb1bc5",
+  "state_tip_short": "c67658c"
 }
