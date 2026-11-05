@@ -721,7 +721,7 @@
       "status": "ok_degraded",
       "push": "SILENT",
       "report_commit": "a7eb9d6",
-      "state_commit": "PENDING",
+      "state_commit": "70c8161",
       "window_et": "2026-11-05T09:40/10:38",
       "material_new_holding_event": false,
       "major_macro": false
@@ -782,7 +782,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "PENDING",
+  "intraday_news_state_commit": "70c8161932d4a6f1b33ce2f7c3ad0ce18e05e7b0",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "first_2026-11-05",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+$40B+midterms+QCOM CONT; Nasdaq correction/Dow plunge/chip rotation alone insufficient; Barkin CONT soft; holdings EDGAR 0; Finnhub skipped; dual offline)",
@@ -877,14 +877,15 @@
     "d0d805b0b41ed36a4f8a7486b644561b9af01eb1",
     "0b28e40",
     "d60b725",
-    "7c6a6960f15c01e4ffd09beb381bcaf5b7335c13"
+    "7c6a6960f15c01e4ffd09beb381bcaf5b7335c13",
+    "70c8161932d4a6f1b33ce2f7c3ad0ce18e05e7b0"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
   "premarket_news_state_commit": "8f3b6c4bdcf7ba7a0f925f101c84fe4f066c6f03",
   "report_commit": "a7eb9d658e19ec6b866b5bf0b85471e277fc73fc",
-  "state_commit": "PENDING",
+  "state_commit": "70c8161932d4a6f1b33ce2f7c3ad0ce18e05e7b0",
   "push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed; slots1-4 CONT; EDGAR holdings 0 this window; oil/Vance same-theme deepen not enough)",
   "intraday_news_finnhub_detail": {
     "skipped": true,
@@ -1198,8 +1199,8 @@
       "push": "SILENT",
       "window_et": "2026-11-05T09:40/10:38",
       "report_commit": "a7eb9d6",
-      "state_commit": "PENDING",
-      "state_body": "PENDING",
+      "state_commit": "70c8161",
+      "state_body": "70c8161",
       "material_new": false,
       "major_macro": false,
       "pushed": false,
@@ -1288,7 +1289,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "PENDING",
+  "intraday_news_state_commit_body": "70c8161932d4a6f1b33ce2f7c3ad0ce18e05e7b0",
   "intraday_news_obs036": "trigger 15:38:54Z ≈10:38 ET ~+4min vs :34; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -1339,7 +1340,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "0b28e40",
   "last_report_commit": "64c5a1e",
-  "intraday_news_state_tip": "PENDING",
+  "intraday_news_state_tip": "70c8161932d4a6f1b33ce2f7c3ad0ce18e05e7b0",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
