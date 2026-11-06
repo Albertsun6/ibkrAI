@@ -676,8 +676,8 @@
       "trigger": "2026-11-04T18:41:55.669Z",
       "status": "ok_degraded",
       "push": "SILENT",
-      "report_commit": "64c5a1e",
-      "state_commit": "d60b725",
+      "report_commit": "3aed39b",
+      "state_commit": "e03d9ff",
       "window_et": "2026-11-04T12:42/13:41",
       "material_new_holding_event": false,
       "major_macro": false
@@ -791,9 +791,10 @@
       },
       "report_path": "reports/2026-11-05/intraday-news.md",
       "completed_at_hkt": "2026-11-06T02:50+08:00",
-      "report_commit": "8dc3a68",
+      "report_commit": "3aed39b",
       "state_commit_body": "8eb1bc5",
-      "state_tip": "c67658c"
+      "state_tip": "c67658c",
+      "state_commit": "e03d9ff"
     },
     {
       "trigger_utc": "2026-11-05T19:43:36.612Z",
@@ -922,7 +923,7 @@
       "status": "ok_degraded",
       "push": "SILENT",
       "report_commit": "3aed39b",
-      "state_commit": null,
+      "state_commit": "e03d9ff",
       "state_tip": null,
       "window_et": {
         "since_et": "2026-11-06T12:39",
@@ -992,7 +993,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": null,
+  "intraday_news_state_commit": "e03d9ff2e34c8920c46988d55408f433c954485e",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "fourth_2026-11-06",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT; midday px/chip rebound/MS-neocloud·exec soft alone not enough; Qualcomm/$40B/midterms/QCOM/INTC Classiq/NOK/IBKR 10-Q/DB dip/FAA 11-05/CoreWeave·OpenAI soft CONT; holdings EDGAR 0)",
@@ -1126,14 +1127,21 @@
       "commit": "6c9e605ade8e608198bac29d0444c9d29ee63c90",
       "report": "88bb0d70e0cd03ddb3185253c1b103033878f7dc"
     },
-    "6c9e605ade8e608198bac29d0444c9d29ee63c90"
+    "6c9e605ade8e608198bac29d0444c9d29ee63c90",
+    {
+      "slot": "fifth",
+      "date": "2026-11-06",
+      "kind": "body",
+      "commit": "e03d9ff2e34c8920c46988d55408f433c954485e",
+      "report": "3aed39b8b3b19c6bf40cc0122cced94969ba698a"
+    }
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-06/premarket-news.md",
   "premarket_window_et": "2026-11-05T14:41/2026-11-06T08:45",
   "premarket_news_state_commit": "9cc4f2a7c005e1eb8c41c0b23b2703df4992026e",
   "report_commit": "3aed39b8b3b19c6bf40cc0122cced94969ba698a",
-  "state_commit": "7dfb604b7999b7705f077d29d5315d810a2e10b4",
+  "state_commit": "e03d9ff2e34c8920c46988d55408f433c954485e",
   "push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT; midday px/chip rebound/MS-neocloud·exec soft alone not enough; Qualcomm/$40B/midterms/QCOM/INTC Classiq/NOK/IBKR 10-Q/DB dip/FAA 11-05/CoreWeave·OpenAI soft CONT; holdings EDGAR 0)",
   "intraday_news_finnhub_detail": {
     "skipped": true,
@@ -1196,7 +1204,7 @@
       "window_et": "2026-10-30T13:40/2026-10-30T14:38",
       "slot": "fifth ~14:38 ET / 02:38 HKT",
       "status": "ok_degraded",
-      "report_commit": "dcff10ba2f6183fea3bf2685972a19b5b1551841",
+      "report_commit": "3aed39b8b3b19c6bf40cc0122cced94969ba698a",
       "material_new_holding_event": false,
       "major_macro": false,
       "should_push_user": false,
@@ -1204,7 +1212,11 @@
       "edgar_hits": 21,
       "finnhub": "unavailable",
       "universe": 67,
-      "run_hkt": "2026-10-31T02:43:00+08:00"
+      "run_hkt": "2026-10-31T02:43:00+08:00",
+      "state_commit_body": "e03d9ff2e34c8920c46988d55408f433c954485e",
+      "degraded": true,
+      "note": "ok_degraded fifth ~13:35 ET Fri 11/06; SILENT; dual machines offline Finnhub skipped; positions snapshot; watch=NOK retained; NFP CONT (premarket SHORT); first+second+third+fourth SILENT; midday chip rebound price-action; holdings EDGAR 0; JPM 424B2×9 + FWP×1 + AEP 144×1",
+      "report_path": "reports/2026-11-06/intraday-news.md"
     },
     {
       "trigger": "2026-10-30T19:43:24.005Z",
@@ -1330,11 +1342,15 @@
       "material_new_holding_event": false,
       "should_push_user": false,
       "push": "SILENT",
-      "report_commit": "b26b441075eacba62c9c8644ac69bc16a73b7139",
+      "report_commit": "3aed39b8b3b19c6bf40cc0122cced94969ba698a",
       "edgar_hits": 10,
       "finnhub": "unavailable",
       "universe": 67,
-      "run_hkt": "2026-11-04T02:40+08:00"
+      "run_hkt": "2026-11-04T02:40+08:00",
+      "state_commit_body": "e03d9ff2e34c8920c46988d55408f433c954485e",
+      "degraded": true,
+      "note": "ok_degraded fifth ~13:35 ET Fri 11/06; SILENT; dual machines offline Finnhub skipped; positions snapshot; watch=NOK retained; NFP CONT (premarket SHORT); first+second+third+fourth SILENT; midday chip rebound price-action; holdings EDGAR 0; JPM 424B2×9 + FWP×1 + AEP 144×1",
+      "report_path": "reports/2026-11-06/intraday-news.md"
     },
     {
       "trigger": "2026-11-04T14:34:08.989Z",
@@ -1402,12 +1418,17 @@
       "status": "ok_degraded",
       "push": "SILENT",
       "window_et": "2026-11-04T12:42/13:41",
-      "report_commit": "64c5a1e",
+      "report_commit": "3aed39b8b3b19c6bf40cc0122cced94969ba698a",
       "state_commit": "d60b725",
       "state_body": "0b28e40",
       "material_new": false,
       "major_macro": false,
-      "pushed": false
+      "pushed": false,
+      "state_commit_body": "e03d9ff2e34c8920c46988d55408f433c954485e",
+      "degraded": true,
+      "note": "ok_degraded fifth ~13:35 ET Fri 11/06; SILENT; dual machines offline Finnhub skipped; positions snapshot; watch=NOK retained; NFP CONT (premarket SHORT); first+second+third+fourth SILENT; midday chip rebound price-action; holdings EDGAR 0; JPM 424B2×9 + FWP×1 + AEP 144×1",
+      "report_path": "reports/2026-11-06/intraday-news.md",
+      "run_hkt": "2026-11-07T02:35+08:00"
     },
     {
       "slot": "sixth",
@@ -1542,9 +1563,12 @@
       },
       "report_path": "reports/2026-11-05/intraday-news.md",
       "completed_at_hkt": "2026-11-06T02:50+08:00",
-      "report_commit": "8dc3a68",
-      "state_commit_body": "8eb1bc5",
-      "state_tip": "c67658c"
+      "report_commit": "3aed39b8b3b19c6bf40cc0122cced94969ba698a",
+      "state_commit_body": "e03d9ff2e34c8920c46988d55408f433c954485e",
+      "state_tip": "c67658c",
+      "degraded": true,
+      "note": "ok_degraded fifth ~13:35 ET Fri 11/06; SILENT; dual machines offline Finnhub skipped; positions snapshot; watch=NOK retained; NFP CONT (premarket SHORT); first+second+third+fourth SILENT; midday chip rebound price-action; holdings EDGAR 0; JPM 424B2×9 + FWP×1 + AEP 144×1",
+      "run_hkt": "2026-11-07T02:35+08:00"
     },
     {
       "trigger_utc": "2026-11-05T19:43:36.612Z",
@@ -1747,7 +1771,12 @@
       "material_new": false,
       "major_macro": false,
       "pushed": false,
-      "report_commit": "3aed39b8b3b19c6bf40cc0122cced94969ba698a"
+      "report_commit": "3aed39b8b3b19c6bf40cc0122cced94969ba698a",
+      "state_commit_body": "e03d9ff2e34c8920c46988d55408f433c954485e",
+      "degraded": true,
+      "note": "ok_degraded fifth ~13:35 ET Fri 11/06; SILENT; dual machines offline Finnhub skipped; positions snapshot; watch=NOK retained; NFP CONT (premarket SHORT); first+second+third+fourth SILENT; midday chip rebound price-action; holdings EDGAR 0; JPM 424B2×9 + FWP×1 + AEP 144×1",
+      "report_path": "reports/2026-11-06/intraday-news.md",
+      "run_hkt": "2026-11-07T02:35+08:00"
     }
   ],
   "obs038": "same-day fifth intraday 2026-11-06 after premarket SHORT + first/second/third/fourth SILENT; CONT prior events; do not re-raise",
@@ -1875,7 +1904,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": null,
+  "intraday_news_state_commit_body": "e03d9ff2e34c8920c46988d55408f433c954485e",
   "intraday_news_obs036": "trigger 18:35:49Z ≈13:35 ET ~+1min vs :34; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -1927,9 +1956,9 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "6c9e605ade8e608198bac29d0444c9d29ee63c90",
+  "state_commit_body": "e03d9ff2e34c8920c46988d55408f433c954485e",
   "last_report_commit": "64c5a1e",
-  "intraday_news_state_tip": null,
+  "intraday_news_state_tip": "e03d9ff2e34c8920c46988d55408f433c954485e",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
@@ -2078,8 +2107,8 @@
   "last_run_note": "2026-11-05 intraday sixth ok_degraded SILENT; report cecb696; state body 0db86ed; tip 568f8d4",
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
-  "report_commit_short": "88bb0d7",
-  "state_commit_body_short": "6c9e605",
+  "report_commit_short": "3aed39b",
+  "state_commit_body_short": "e03d9ff",
   "state_tip_short": "568f8d4",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -2145,6 +2174,13 @@
       "body": "6c9e605ade8e608198bac29d0444c9d29ee63c90",
       "report": "88bb0d70e0cd03ddb3185253c1b103033878f7dc",
       "tip": "7dfb604b7999b7705f077d29d5315d810a2e10b4"
+    },
+    {
+      "slot": "fifth",
+      "date": "2026-11-06",
+      "body": "e03d9ff2e34c8920c46988d55408f433c954485e",
+      "report": "3aed39b8b3b19c6bf40cc0122cced94969ba698a",
+      "tip": null
     }
   ]
 }
