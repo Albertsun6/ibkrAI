@@ -1,6 +1,102 @@
 # 盘中新闻 · 2026-11-06（#134 · 模式：盘中定时 · 部分降级）
 
-接上档：盘前 `premarket_news`（commit `fdeaf77`；state tip `d9ea3c0`；**SHORT** · 十月非农）；第一档盘中（commit `53cbfc5`；state body `1c5d890`；tip `cbd3318`；**SILENT**）；第二档盘中（commit `6e14b07`；state body `257d6c5`；tip `e4fa3d4`；**SILENT**）。本档为今日**第三档**盘中（置顶 prepend；保留第一/第二档全文）。
+接上档：盘前 `premarket_news`（commit `fdeaf77`；state tip `d9ea3c0`；**SHORT** · 十月非农）；第一档盘中（commit `53cbfc5`；state body `1c5d890`；tip `cbd3318`；**SILENT**）；第二档盘中（commit `6e14b07`；state body `257d6c5`；tip `e4fa3d4`；**SILENT**）；第三档盘中（commit `81fb971`；state body `ccaffcc`；tip `cbf3724`；**SILENT**）。本档为今日**第四档**盘中（置顶 prepend；保留第一/第二/第三档全文）。
+
+## 盘中 · 2026-11-06 约 12:39 ET（01:39 HKT Sat Nov 7）· 定时 · 盘中新闻 · 第四档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第四档**盘中；slot=`fourth ~12:39 ET / 01:39 HKT Sat Nov 7`；触发 UTC `2026-11-06T17:39:41.689Z`；接第三档终点 ≈ **11:35 ET**；**OBS-038 同日第四档盘中旗标**（盘前 **SHORT** 已推十月非农；第一/第二/第三档 **SILENT**；非农/盘中价量、Qualcomm/$40B/选举/QCOM 拖累/INTC Classiq/NOK 软续/IBKR 10-Q 归档/Deutsche Bank dip 稿/FAA 11/05 提案复述/第一二三档 JPM 424B2·ZION 13F 与价量本档一律标「续」，不把上档正文当本窗新发现）；OBS-036：相对 :34 档约 **+5 分钟**（触发 ~17:39Z），只记**勿改 cron**；本窗条目均重新拉源判定）
+时间窗（美东）：**2026-11-06 11:35 – 约 12:39 ET**（港时约 00:35 – 01:39 Sat HKT；EST UTC−5）
+行情状态：RTH 已开约 3 小时；Yahoo chart 取样约 **12:3x ET / 01:3x HKT Sat**。盘前已 SHORT 非农；第一/二/三档 SILENT；本窗指数/芯片仍偏正但较第三档高点回吐一段涨幅（价量延续）。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）→ Finnhub 钥匙串不可达；**不要硬连**
+- ❌ **Mac mini 离线**（`072d4fa3-…`）→ HMAC/Gateway 不可达；**不要硬连**
+- 持仓：双机离线 → 回退 **2026-10-10 05:07 HKT 快照**（明确标注）
+- 选股：GitHub main `restart/engine/config/stock_picks.json` **64**；universe unique **67**
+- Finnhub ❌：双机离线 → **跳过**（`finnhub_news.json={"skipped":true,"reason":"MacBook+Mac mini offline"}`）；calls=0
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **11:35 – 约 12:50 ET**，**67/67 读取成功**，本窗命中 **16**（**JPM 424B2×15**；**CCJ 6-K×1**）；**持仓四标的 0**（第三档窗外 10:44–11:20 JPM×5 + ZION 13F 不重复计）
+- 公开 RSS ✅：CNBC Top **7** / Economy **0** / Markets **2** / Tech **1**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch（盘中延续、芯片/CoreWeave 债息、OpenAI CFO、SPCX/FAA/DB、INTC、NOK AI-RAN 复述、非农续）
+- 关注：**关注列表暂不可用**（双机离线）；watch=NOK 沿用进宇宙
+- 失败 / 降级：双机离线；Finnhub 跳过；持仓快照回退；关注面板不可用
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK）。
+
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | MacBook+Mac mini 离线 → 快照 10/10 05:07 HKT | ⚠️ 快照 | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 选股 | GitHub main stock_picks.json | ✅ 64 | （略，同宇宙 67） |
+| 关注·面板/峰哥 | 双机离线 → 面板暂不可用；沿用 watch=NOK | ⚠️ 沿用 | NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。
+
+### 1. 宏观
+1. **十月非农超预期 · 盘中续播（续；不抬）**：盘前已 SHORT 推 BLS **+165k** / 失业率 **4.1%**。本窗 Yahoo Live/Sharecast 等仍复述同题与「加息押注」媒体稿。→ **盘前已抬 major_macro 并 SHORT → 本档标续；盘中价量 / 加息押注媒体稿 alone 不够再抬**。
+2. **盘中延续反弹但自第三档高点回吐（价量；不抬）**：Yahoo 约取样：道指 **51450.15（-0.14%）**、标普 **7390.99（+0.51%）**、纳指 **24571.904（+1.06%）**；VIX **24.21（-14.09%）**；^TNX **4.853（+0.33%）**。CNBC Top 约 **12:35**「biggest moves midday」属盘中价量复述。→ **选举余波 + 非农后价量 alone 不够再抬 major_macro**。
+3. **AI/芯片涨幅较第三档收窄（价量；不抬）**：Yahoo：NVDA **186.025（+2.44%）**、AMD **435.8（+7.76%）**、MU **684.005（+4.21%）**、SNDK **824.675（+2.26%）**、AMAT **331.61（+3.87%）**、QCOM **163.23（+4.13%）**、SOXL **44.28（+8.34%）**。CNBC 约 **12:09/12:24** CoreWeave 债息逾 **16%**、OpenAI CFO「继续投数据中心」属 AI 信用/高管软稿续写（第三档已有 OpenAI·Hassett 软稿）。QCOM 财报拖累叙事盘前已记 → **板块价量 + 软稿 alone 不够抬**。
+4. **油价 / 同题续（不抬）**：Yahoo 约 WTI **90.17（-0.39%）**、Brent **97.56（-0.74%）** → **同题 alone 不够再抬**。
+5. **利率 / Fed（软；不抬）**：Fed Monetary / press_all 本窗 **0**；无新 FOMC 决议；仅有非农后加息押注 + AI 信用应力媒体稿 → **软，不够抬 major_macro**（非农本身已盘前抬过；CoreWeave 债息软稿 alone 不算系统性硬冲击）。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **续：选举/Musk 政治溢价媒体 + Deutsche Bank「buy the dip」分析师稿重印 + FAA 11/05 提案媒体复述 + 价量回补收窄 + Qualcomm/$40B 旧题**。
+   - **价量**：Yahoo 约 **131.014（+5.98%）**（较第三档约 +6.01% 略收）。
+   - **媒体**：Yahoo 约 **11:35–12:22**「Deutsche Bank says buy…」「Apple/Meta/Musk Face New Threat From Democrats」「AI stocks bounce」属选举叙事与**第二/三档已写** DB 分析师稿重印；MarketWatch/Investing.com FAA 精简许可提案复述（**非本窗新硬申报**）。**11/04 已短推 Qualcomm；盘前/第一/二/三档已标续** → **勿再抬**；$40B 续。
+   - **EDGAR**：本窗持仓 **0** → **价量/分析师/媒体续写 alone 不够再抬 material_new**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **续：芯片板块盘中反弹收窄 + Classiq 旧条款 / CEO 11/02 增持媒体复述**。
+   - **价量**：Yahoo 约 **55.36（+5.95%）**（较第三档约 +6.99% 收窄）。
+   - **媒体**：Yahoo/TIKR 约 **11:37–12:33**「chip rebound / Morningstar scorecard」含 Intel；以色列工厂扰动与 CEO 增持属前窗已知 → **CONT，不抬**。Classiq 条款盘前已记。
+   - **EDGAR**：本窗持仓 **0** → **价量 alone + 旧并购/增持复述不够再抬 material_new**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注；快照 11,010 股）· **续：软**。
+   - Yahoo 约 **7.655（+2.61%）**；GNews 约 **11:59**「AI-RAN partnership… commercial deployment」属 **10/21** 旧稿媒体复述；Moody Baa3 / Hotwire / FMR 13G/A **盘前及更早已标续**；无新 6-K/硬申报 → **续，不抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 约 **75.705（+4.09%）**；GNews 约 **11:51**「October DARTs Rebound」属活动量软稿；盘前已记 **10-Q**（=10/15 已披露业绩归档）→ **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】QCOM 相关旁注（非持仓）** · 约 **163.23（+4.13%）**；指引/手机芯片叙事盘前已记；与 SPCX Qualcomm 协议同题续 → 选股/板块背景，不抬 major。
+6. **【选股】NVDA / AMD / MU / SNDK / AMAT / CRWV / NBIS / GEV / TSLA** · 盘中芯片/AI 基建仍偏正但涨幅自第三档收窄（AMD 约 **435.8（+7.76%）**、NBIS 约 **126.96（+5.47%）**、TSLA 约 **358.47（+4.3%）**、CRWV 约 **44.53（+1.99%）** 等）→ 选股旁注；CoreWeave 债息软稿见宏观。
+7. **【选股】AAPL / AMZN / GOOGL / MSFT / META** · 分化（GOOGL/META/AMZN 偏正；AAPL/MSFT 近平）→ 选股旁注。
+8. **【选股】JPM** · 本窗例行 **424B2×15**（约 11:44–12:40 ET；第三档 10:44–11:12×5 不重复）。
+9. **【选股】CCJ** · 本窗 Accepted **6-K×1**（约 11:44 ET）→ 例行外国发行人申报，选股旁注，不抬。
+10. **【关注】NOK** · 见持仓条。
+
+### SEC EDGAR（11/06 11:35 ET – 约 12:50 ET）
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**16**（JPM **424B2×15**；CCJ **6-K×1**；约 11:44–12:40 ET）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B / 6-K **不够抬** material_new_holding；第三档窗外命中不重复计
+
+### 行情样本（Yahoo chart ~12:3x ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 75.705 | 4.09 |
+| INTC | 55.36 | 5.95 |
+| NOK | 7.655 | 2.61 |
+| SPCX | 131.014 | 5.98 |
+| ^DJI | 51450.15 | -0.14 |
+| ^GSPC | 7390.99 | 0.51 |
+| ^IXIC | 24571.904 | 1.06 |
+| CL=F | 90.17 | -0.39 |
+| BZ=F | 97.56 | -0.74 |
+| ^VIX | 24.21 | -14.09 |
+| ^TNX | 4.853 | 0.33 |
+| QCOM | 163.23 | 4.13 |
+
+### 盘中突发提示
+- 无持仓新硬申报；无 FOMC 决议/突发政策硬冲击。
+- **十月非农**盘前已 SHORT → 本档 **续**；盘中对非农的涨跌/加息押注 alone **不抬**。
+- SPCX Qualcomm 协议（11/04 已 PUSH）、$40B 融资二次营销、民主党翻控众参、QCOM 拖累叙事、Deutsche Bank 分析师 dip 稿（第二/三档已写）、FAA 11/05 提案媒体复述均 **续**；盘中道/纳分化与芯片涨幅收窄属价量反应，**不抬短推旗**。
+- CoreWeave 债息逾 16% / OpenAI CFO 数据中心软稿属 AI 信用/高管续写，**alone 不够抬 major_macro**。
+- INTC/NOK/IBKR 无本窗新 EDGAR；Classiq/Hotwire/Moody/IBKR 10-Q 归档/AI-RAN 旧稿复述均续。
+- 降级：MacBook+Mac mini 双机离线；Finnhub 跳过；持仓 10/10 快照；关注列表暂不可用。
+
+### 推送判定
+- `material_new_holding_event` = **false**（Qualcomm 协议 11/04 已 PUSH→续；$40B 续；Deutsche Bank/FAA/价量/媒体复述不够；INTC Classiq/NOK AI-RAN 旧稿/IBKR DARTs 软续；持仓 EDGAR 0）
+- `major_macro` = **false**（十月非农盘前已 SHORT→续；盘中涨跌/芯片回吐/加息押注/CoreWeave 债息·OpenAI 软稿 alone 不够；油价同题不够；无新 FOMC）
+- `should_push_user` = **false** → **SILENT**（不短推峰哥）
+
+---
+来源：SEC EDGAR（submissions acceptance→EST）、Finnhub company-news（跳过·双机离线）、CNBC RSS、Fed press RSS、Yahoo/Google News RSS、Yahoo Finance chart、WebSearch（CNBC/Yahoo/MarketWatch/Investing.com/AP/Sharecast/TIKR 等公开页）。只读，不下单，不含买卖建议。
 
 ## 盘中 · 2026-11-06 约 11:35 ET（00:35 HKT Sat Nov 7）· 定时 · 盘中新闻 · 第三档
 
