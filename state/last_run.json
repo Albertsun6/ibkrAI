@@ -854,7 +854,7 @@
       "push": "SILENT",
       "report_commit": "53cbfc5",
       "state_commit": "1c5d890",
-      "state_tip": "1c5d890",
+      "state_tip": "86677a9",
       "window_et": {
         "since_et": "2026-11-06T08:45",
         "until_et": "2026-11-06T09:49",
@@ -923,7 +923,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "1c5d890446f5abf78fea40dd8191007bd792c5d6",
+  "intraday_news_state_commit": "86677a9cb1c2bbcde15a07db1c2d8f7a325268d6",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "premarket_2026-11-06",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT; open/chip rebound/Fed-odds alone not enough; Qualcomm/$40B/midterms/QCOM/INTC Classiq/NOK/IBKR 10-Q CONT; holdings EDGAR 0)",
@@ -1030,7 +1030,8 @@
       "slot": "first",
       "date": "2026-11-06",
       "body": "1c5d890446f5abf78fea40dd8191007bd792c5d6",
-      "report": "53cbfc5073015c13595054461f3b9a15e4140659"
+      "report": "53cbfc5073015c13595054461f3b9a15e4140659",
+      "tip": "86677a9cb1c2bbcde15a07db1c2d8f7a325268d6"
     }
   ],
   "premarket_status": "ok_degraded",
@@ -1530,7 +1531,7 @@
       "report_path": "reports/2026-11-06/intraday-news.md",
       "degraded": true,
       "state_commit_body": "1c5d890446f5abf78fea40dd8191007bd792c5d6",
-      "state_tip": "1c5d890446f5abf78fea40dd8191007bd792c5d6"
+      "state_tip": "86677a9cb1c2bbcde15a07db1c2d8f7a325268d6"
     }
   ],
   "obs038": "same-day first premarket 2026-11-06 after prior SILENT chain; NFP NEW major_macro; holdings CONT",
@@ -1694,7 +1695,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "9cc4f2a7c005e1eb8c41c0b23b2703df4992026e",
   "last_report_commit": "64c5a1e",
-  "intraday_news_state_tip": "1c5d890446f5abf78fea40dd8191007bd792c5d6",
+  "intraday_news_state_tip": "86677a9cb1c2bbcde15a07db1c2d8f7a325268d6",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
