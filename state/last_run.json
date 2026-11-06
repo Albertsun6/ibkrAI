@@ -1005,7 +1005,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": null,
+  "intraday_news_state_commit": "f4280df478c82e958bb57a56706f1320c6163d05",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "fifth_2026-11-06",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT; midday px/chip rebound/Fed Daly soft alone not enough; Qualcomm/$40B/midterms/QCOM/INTC Classiq/NOK/IBKR 10-Q/DB dip/FAA 11-05/MS-neocloud·exec soft CONT; holdings EDGAR 0)",
@@ -1147,14 +1147,22 @@
       "commit": "e03d9ff2e34c8920c46988d55408f433c954485e",
       "report": "3aed39b8b3b19c6bf40cc0122cced94969ba698a"
     },
-    "e03d9ff2e34c8920c46988d55408f433c954485e"
+    "e03d9ff2e34c8920c46988d55408f433c954485e",
+    {
+      "slot": "sixth",
+      "date": "2026-11-06",
+      "kind": "body",
+      "commit": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
+      "report": "b1b51a8033da0f9fd229dd28eaecfbe27b4d2ed8"
+    },
+    "2e14fa25e5f46640a1af9b985d4406c9b336ea6f"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-06/premarket-news.md",
   "premarket_window_et": "2026-11-05T14:41/2026-11-06T08:45",
   "premarket_news_state_commit": "9cc4f2a7c005e1eb8c41c0b23b2703df4992026e",
   "report_commit": "b1b51a8033da0f9fd229dd28eaecfbe27b4d2ed8",
-  "state_commit": "7d158f8bc82321c13a72e9bd149dff92cde2c397",
+  "state_commit": "f4280df478c82e958bb57a56706f1320c6163d05",
   "push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT; midday px/chip rebound/Fed Daly soft alone not enough; Qualcomm/$40B/midterms/QCOM/INTC Classiq/NOK/IBKR 10-Q/DB dip/FAA 11-05/MS-neocloud·exec soft CONT; holdings EDGAR 0)",
   "intraday_news_finnhub_detail": {
     "skipped": true,
@@ -1809,7 +1817,7 @@
       "note": "ok_degraded sixth ~14:38 ET Fri 11/06; SILENT; dual machines offline Finnhub skipped; positions snapshot; watch=NOK retained; NFP CONT (premarket SHORT); first+second+third+fourth+fifth SILENT; midday chip rebound/Fed Daly soft; holdings EDGAR 0; JPM 424B2×2 + FWP×1 + D 13G/A×1",
       "report_path": "reports/2026-11-06/intraday-news.md",
       "run_hkt": "2026-11-07T03:38+08:00",
-      "state_tip": null
+      "state_tip": "f4280df478c82e958bb57a56706f1320c6163d05"
     }
   ],
   "obs038": "same-day sixth intraday 2026-11-06 after premarket SHORT + first/second/third/fourth/fifth SILENT; CONT prior events; do not re-raise",
@@ -1996,7 +2004,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
   "last_report_commit": "64c5a1e",
-  "intraday_news_state_tip": null,
+  "intraday_news_state_tip": "f4280df478c82e958bb57a56706f1320c6163d05",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
@@ -2219,6 +2227,13 @@
       "body": "e03d9ff2e34c8920c46988d55408f433c954485e",
       "report": "3aed39b8b3b19c6bf40cc0122cced94969ba698a",
       "tip": "716cf2aabcf59d681f2a7238428db69813cf34b6"
+    },
+    {
+      "slot": "sixth",
+      "date": "2026-11-06",
+      "body": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
+      "report": "b1b51a8033da0f9fd229dd28eaecfbe27b4d2ed8",
+      "tip": "f4280df478c82e958bb57a56706f1320c6163d05"
     }
   ]
 }
