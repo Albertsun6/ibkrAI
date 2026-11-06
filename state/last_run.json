@@ -1,5 +1,5 @@
 {
-  "premarket": "2026-11-05T13:37:09.678Z",
+  "premarket": "2026-11-06T13:35:38.431Z",
   "intraday": "2026-09-15T20:16:00Z",
   "close": {
     "IBKR": 72.73,
@@ -16,7 +16,7 @@
   ],
   "intraday_runs": 45,
   "intraday_expected": 7,
-  "last_attempt_premarket": "2026-11-05T13:37:09.678Z",
+  "last_attempt_premarket": "2026-11-06T13:35:38.431Z",
   "last_attempt_premarket_status": "ok_degraded",
   "last_attempt_close": "2026-09-15T20:36:24Z",
   "last_attempt_close_status": "failed",
@@ -91,39 +91,25 @@
     "NOK",
     "SPCX"
   ],
-  "premarket_news": "2026-11-05T13:37:09.678Z",
+  "premarket_news": "2026-11-06T13:35:38.431Z",
   "premarket_news_status": "ok_degraded",
-  "last_attempt_premarket_news": "2026-11-05T13:37:09.678Z",
+  "last_attempt_premarket_news": "2026-11-06T13:35:38.431Z",
   "premarket_news_failed": [
-    "MacBook_offline_Finnhub_skipped",
-    "Mac_mini_offline_HMAC_Gateway_unreachable",
-    "watchlist_panel_unavailable(watch=NOK retained)"
+    "Finnhub skipped (machines offline)",
+    "live holdings unavailable",
+    "watchlist panel unavailable"
   ],
   "premarket_news_universe": {
-    "holdings": [
-      "IBKR",
-      "INTC",
-      "NOK",
-      "SPCX"
-    ],
-    "holdings_qty": {
-      "IBKR": 3.5761,
-      "INTC": 401.0,
-      "NOK": 11010.0,
-      "SPCX": 1.0
-    },
-    "opt_underlyings": [],
-    "picks_count": 64,
-    "watchlist_panel": [],
-    "watch": [
-      "NOK"
-    ],
-    "unique": 67
+    "holdings": 4,
+    "picks": 64,
+    "watchlist": 1,
+    "unique": 67,
+    "watchlist_available": false
   },
   "premarket_news_finnhub": {
-    "status": "unavailable",
-    "calls": 0,
-    "reason": "MacBook+Mac mini offline; Finnhub keychain unreachable; skipped"
+    "skipped": true,
+    "reason": "MacBook+Mac mini offline; keychain unreachable",
+    "calls": 0
   },
   "intraday_news_universe": 67,
   "intraday_news_edgar": {
@@ -143,28 +129,29 @@
   },
   "intraday_range_last_report": "reports/2026-11-06/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
-  "premarket_news_path": "reports/2026-11-05/premarket-news.md",
+  "premarket_news_path": "reports/2026-11-06/premarket-news.md",
   "premarket_news_sources": [
-    "SEC_EDGAR",
-    "CNBC_RSS",
-    "Fed_press_RSS(0)",
-    "Fed_press_monetary(0)",
-    "Yahoo_RSS",
-    "GoogleNews_RSS",
-    "Yahoo_chart_quotes",
+    "SEC EDGAR",
+    "CNBC RSS",
+    "Yahoo Finance RSS",
+    "Google News RSS",
+    "Yahoo chart",
+    "Fed RSS",
     "WebSearch"
   ],
   "premarket_news_universe_counts": {
     "holdings": 4,
     "picks": 64,
     "watchlist": 1,
-    "watchlist_panel": 0,
-    "unique": 67
+    "unique": 67,
+    "watchlist_available": false
   },
-  "premarket_news_holdings_hit": [],
+  "premarket_news_holdings_hit": [
+    "IBKR"
+  ],
   "intraday_news_path": "reports/2026-11-05/intraday-news.md",
   "intraday_range_total_risk_usd": 8357.28,
-  "premarket_news_note": "ok_degraded 盘前 OBS-036 ~08:37 ET；Finnhub跳过；Qualcomm/中期选举/$40B续；SILENT；EDGAR 84 holdings0；双机离线持仓快照",
+  "premarket_news_note": "ok_degraded 盘前 OBS-036 ~08:35 ET；Finnhub跳过；十月非农超预期→SHORT；IBKR 10-Q=已披露业绩归档不够抬 material；Qualcomm/$40B/选举/Classiq CONT；EDGAR 72 hits holdings_filings=1",
   "intraday_news_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -173,44 +160,59 @@
   },
   "intraday_news_pushed": false,
   "premarket_news_edgar": {
-    "ok": true,
     "reads": "67/67",
-    "hits": 84,
-    "miss": 0,
-    "holdings_filings": [],
+    "hits": 72,
+    "holdings_filings": 1,
     "breakdown": {
-      "424B2": 29,
-      "4": 27,
-      "8-K": 7,
-      "FWP": 6,
-      "144": 4,
-      "10-Q": 4,
-      "6-K": 4,
-      "424B5": 1,
-      "424B3": 1,
-      "424B8": 1
-    },
-    "window_et": "2026-11-04T14:41/2026-11-05T08:37"
+      "IBKR_10-Q": 1,
+      "JPM_424B2": 23,
+      "JPM_FWP": 11,
+      "MU_8-K": 1,
+      "META_8-K": 1,
+      "GOOGL_8-K": 1,
+      "V_10-K": 1,
+      "VST_8-K": 1,
+      "NEE_8-K": 1,
+      "XEL_8-K": 1,
+      "SMR_8-K": 1,
+      "SMR_10-Q": 1,
+      "OKLO_10-Q": 1,
+      "SIG_8-K": 1,
+      "ZION_10-Q": 1,
+      "WPM_6-K": 2
+    }
   },
   "universe": 67,
-  "finnhub": "skipped",
+  "finnhub": "skipped (keychain unreachable; machines offline)",
   "edgar": {
-    "ok": true,
-    "symbols_checked": 67,
-    "hits": 3,
     "reads": "67/67",
-    "window_et": "2026-11-05T11:35/2026-11-05T12:55",
+    "hits": 72,
+    "holdings_filings": 1,
     "breakdown": {
-      "JPM_424B2": 3
-    },
-    "holdings_filings": 0
+      "IBKR_10-Q": 1,
+      "JPM_424B2": 23,
+      "JPM_FWP": 11,
+      "MU_8-K": 1,
+      "META_8-K": 1,
+      "GOOGL_8-K": 1,
+      "V_10-K": 1,
+      "VST_8-K": 1,
+      "NEE_8-K": 1,
+      "XEL_8-K": 1,
+      "SMR_8-K": 1,
+      "SMR_10-Q": 1,
+      "OKLO_10-Q": 1,
+      "SIG_8-K": 1,
+      "ZION_10-Q": 1,
+      "WPM_6-K": 2
+    }
   },
-  "holdings": {
-    "IBKR": 3.5761,
-    "INTC": 401.0,
-    "NOK": 11010.0,
-    "SPCX": 1.0
-  },
+  "holdings": [
+    "IBKR",
+    "INTC",
+    "NOK",
+    "SPCX"
+  ],
   "hits": 3,
   "sources": [
     "Yahoo_chart_daily",
@@ -239,18 +241,17 @@
   },
   "intraday_range_note": "11/06 05:00 收盘后区间 ok_degraded：Yahoo 67/67 close=2026-11-05；持仓快照(MacBook+Mac mini双机离线)；关注暂不可用 watch=NOK沿用；Finnhub跳过；SPCX–Qualcomm/中期选举/INTC AH/$40B/盘中价量均续 → SILENT；risk≈$8357",
   "premarket_news_macro_count": 7,
-  "premarket_news_company_count": 14,
+  "premarket_news_company_count": 17,
   "premarket_news_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
     "NOK": 11010.0,
     "SPCX": 1.0,
-    "source": "snapshot 2026-10-10T05:07+08:00",
-    "live": false,
-    "note": "MacBook+Mac mini offline → no live Gateway/HMAC"
+    "source": "snapshot_2026-10-10",
+    "live": false
   },
-  "premarket_news_window_et": "2026-11-04T14:41/2026-11-05T08:37",
-  "premarket_news_pushed": false,
+  "premarket_news_window_et": "2026-11-05T14:41/2026-11-06T08:45",
+  "premarket_news_pushed": true,
   "intraday_news_report": "reports/2026-11-05/intraday-news.md",
   "intraday_news_run": "2026-11-05T19:43:36.612Z",
   "intraday_news_trigger": "2026-11-05T19:43:36.612Z",
@@ -284,8 +285,8 @@
   "intraday_news_report_commit": "cecb6969ad4c2ccf13ffcd2a2bdc05cc69721b0e",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
-  "premarket_news_report": "reports/2026-11-05/premarket-news.md",
-  "premarket_news_report_commit": "a49dd4c072ea159e1689c3be9b01e44cbf46db95",
+  "premarket_news_report": "reports/2026-11-06/premarket-news.md",
+  "premarket_news_report_commit": "fdeaf77feedb30ffa5876fc6b15b41bada33c3d6",
   "intraday_range_report_commit": "38b7fc3",
   "intraday_news_slot": "sixth",
   "intraday_news_universe_count": 67,
@@ -857,8 +858,8 @@
       "state_tip": "568f8d4"
     }
   ],
-  "premarket_news_run": "2026-11-04T21:39+08:00",
-  "mode": "intraday_range",
+  "premarket_news_run": "2026-11-06T21:54+08:00",
+  "mode": "premarket_news",
   "slot": "sixth",
   "slot_label": "fifth ~13:41 ET / 02:41 HKT",
   "triggered_at": "2026-11-04T16:34:38.342Z",
@@ -870,8 +871,8 @@
     "tz": "America/New_York",
     "note": "third intraday news slot"
   },
-  "report_path": "reports/2026-11-05/intraday-news.md",
-  "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-05/intraday-news.md",
+  "report_path": "reports/2026-11-06/premarket-news.md",
+  "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-06/premarket-news.md",
   "degraded": true,
   "degraded_reasons": [
     "MacBook offline → Finnhub skipped",
@@ -880,7 +881,7 @@
     "watchlist panel unavailable (watch=NOK retained)"
   ],
   "holdings_live": false,
-  "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook+Mac mini offline)",
+  "holdings_source": "snapshot_2026-10-10 (MacBook+Mac mini offline)",
   "universe_count": 67,
   "rss": {
     "cnbc_top_win": 0,
@@ -892,7 +893,7 @@
   },
   "material_new_holding_event": false,
   "material_new_holding_event_note": "Qualcomm deal premarket PUSH; this window only price/media CONT; holdings EDGAR 0",
-  "major_macro": false,
+  "major_macro": true,
   "major_macro_note": "midterms premarket PUSH; midday rally CONT; oil/Iran CONT; no new FOMC",
   "prev_premarket": {
     "report": "reports/2026-11-03/premarket-news.md",
@@ -906,10 +907,10 @@
     "Mac_mini": "offline"
   },
   "run_id": "r134-intraday-news-2026-11-04-third-2026-11-04T16:34:38.342Z",
-  "updated_at": "2026-11-04T16:45:23.751Z",
+  "updated_at": "2026-11-06T13:54:58Z",
   "last_premarket_report": "reports/2026-11-04/premarket-news.md",
-  "premarket_news_should_push_user": false,
-  "premarket_news_major_macro": false,
+  "premarket_news_should_push_user": true,
+  "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
   "intraday_news_state_commit": "568f8d4c6e9f3b46a329f4f3504de80e83929da2",
@@ -979,7 +980,7 @@
   },
   "intraday_news_run_hkt": "2026-11-06T03:43+08:00",
   "intraday_news_obs038": "same-day sixth intraday slot 2026-11-05 after premarket SILENT + first–fifth SILENT (Qualcomm/$40B/midterms/QCOM/INTC/NOK/IBKR/Barkin/first–fifth price CONT; NOK FMR 13G/A prior window; do not re-raise)",
-  "should_push_user": false,
+  "should_push_user": true,
   "intraday_news_state_commits": [
     "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
     "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
@@ -1017,12 +1018,12 @@
     "510be25208b1071c224a6773c73889776b61c2a9"
   ],
   "premarket_status": "ok_degraded",
-  "premarket_report": "reports/2026-11-04/premarket-news.md",
-  "premarket_window_et": "2026-11-03T14:43/2026-11-04T08:33",
+  "premarket_report": "reports/2026-11-06/premarket-news.md",
+  "premarket_window_et": "2026-11-05T14:41/2026-11-06T08:45",
   "premarket_news_state_commit": "8f3b6c4bdcf7ba7a0f925f101c84fe4f066c6f03",
-  "report_commit": "cecb6969ad4c2ccf13ffcd2a2bdc05cc69721b0e",
+  "report_commit": "fdeaf77feedb30ffa5876fc6b15b41bada33c3d6",
   "state_commit": "b46bd78",
-  "push_reason": "material_new=false AND major_macro=false → SILENT (Qualcomm+midterms already pushed; slots1-4 CONT; EDGAR holdings 0 this window; oil/Vance same-theme deepen not enough)",
+  "push_reason": "major_macro=true (October NFP +165k beat) → SHORT; material_new=false (IBKR 10-Q=already-released Q3 archive; Qualcomm/$40B/midterms/Classiq CONT)",
   "intraday_news_finnhub_detail": {
     "skipped": true,
     "reason": "MacBook+Mac mini offline",
@@ -1478,8 +1479,8 @@
       "state_tip": "568f8d4"
     }
   ],
-  "obs038": "same-day sixth intraday after premarket SILENT + first SILENT + second SILENT + third SILENT + fourth SILENT + fifth SILENT; Qualcomm/$40B/midterms/QCOM/INTC/NOK/IBKR/Barkin/first–fifth price CONT; holdings EDGAR=0; IRS 2027 inflation adj routine not major",
-  "note": "11/06 05:00 收盘后区间 ok_degraded：Yahoo 67/67 close=2026-11-05；持仓快照(MacBook+Mac mini双机离线)；关注暂不可用 watch=NOK沿用；Finnhub跳过；SPCX–Qualcomm/中期选举/INTC AH/$40B/盘中价量均续 → SILENT；risk≈$8357",
+  "obs038": "same-day first premarket 2026-11-06 after prior SILENT chain; NFP NEW major_macro; holdings CONT",
+  "note": "ok_degraded 盘前 OBS-036 ~08:35 ET；Finnhub跳过；十月非农超预期→SHORT；IBKR 10-Q=已披露业绩归档不够抬 material；Qualcomm/$40B/选举/Classiq CONT；EDGAR 72 hits holdings_filings=1",
   "intraday_range_push_reason": "SILENT: material_new=false AND major_macro=false (SPCX–Qualcomm CONT premarket PUSH; midterms CONT; INTC AH CONT 10/30; $40B CONT; Thu close px alone not enough; Finnhub skipped)",
   "intraday_range_material_new_holding_event": false,
   "intraday_range_major_macro": false,
@@ -1487,49 +1488,81 @@
   "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
   "intraday_range_state_commit_body": "6f7837d",
   "intraday_range_state_commit": "6f7837d",
-  "push": "SILENT",
+  "push": "SHORT",
   "late_note": "almost on-time ~08:33 ET vs 08:35 target (OBS-036); EST UTC-5; classified as premarket NOT first intraday; do not change cron",
   "obs036_trigger_et": "2026-11-04T11:34",
-  "obs036": "trigger 19:43:36Z ≈14:43 ET ~+9min vs :34; no cron change",
+  "obs036": "trigger 2026-11-06T13:35:38Z ≈08:35 ET ~on-time vs 08:35; still premarket; do not change cron",
   "premarket_news_quotes_sample": {
     "IBKR": {
-      "price": 77.88,
-      "chg_pct": 0.54
+      "price": 72.73,
+      "chg_pct": -6.61
     },
     "INTC": {
-      "price": 58.27,
-      "chg_pct": -3.77
+      "price": 52.25,
+      "chg_pct": -10.33
     },
     "NOK": {
-      "price": 8.26,
-      "chg_pct": -2.59
+      "price": 7.46,
+      "chg_pct": -9.69
     },
     "SPCX": {
-      "price": 135.92,
-      "chg_pct": -3.81
+      "price": 123.62,
+      "chg_pct": -9.05
+    },
+    "^DJI": {
+      "price": 51523.06,
+      "chg_pct": -3.44
+    },
+    "^GSPC": {
+      "price": 7353.73,
+      "chg_pct": -4.36
+    },
+    "^IXIC": {
+      "price": 24314.998,
+      "chg_pct": -5.52
     },
     "YM=F": {
-      "price": 53849.0,
-      "chg_pct": 0.65
+      "price": 51131.0,
+      "chg_pct": -0.94
     },
     "ES=F": {
-      "price": 7730.5,
-      "chg_pct": 0.13
+      "price": 7391.5,
+      "chg_pct": 0.12
     },
     "NQ=F": {
-      "price": 28354.25,
-      "chg_pct": -0.74
+      "price": 27094.25,
+      "chg_pct": 1.28
     },
     "CL=F": {
-      "price": 89.7,
-      "chg_pct": 1.79
+      "price": 91.09,
+      "chg_pct": 0.63
     },
     "BZ=F": {
-      "price": 97.15,
-      "chg_pct": 2.67
+      "price": 98.67,
+      "chg_pct": 0.39
+    },
+    "^TNX": {
+      "price": 4.898,
+      "chg_pct": 1.26
+    },
+    "^VIX": {
+      "price": 26.81,
+      "chg_pct": -4.86
+    },
+    "NVDA": {
+      "price": 181.6,
+      "chg_pct": -9.26
+    },
+    "AMD": {
+      "price": 404.4,
+      "chg_pct": -17.26
+    },
+    "TSLA": {
+      "price": 343.69,
+      "chg_pct": -10.77
     }
   },
-  "premarket_report_commit": "0a7f78c2db59dcff3d091fe3d245f1fa43fc1125",
+  "premarket_report_commit": "fdeaf77feedb30ffa5876fc6b15b41bada33c3d6",
   "premarket_state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
   "intraday_news_premarket_bridge": {
     "commit": "a49dd4c",
@@ -1642,17 +1675,29 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "premarket_news_obs036": "trigger ~08:37 ET ≈+2min vs 08:35; still premarket; do not change cron",
+  "premarket_news_obs036": "trigger 2026-11-06T13:35:38Z ≈08:35 ET ~on-time vs 08:35; still premarket; do not change cron",
   "premarket_news_obs038": {
-    "no_reuse_old_as_new": true,
-    "holdings_snapshot_labeled": true,
-    "first_premarket_2026-11-04": true,
-    "no_intraday_yet_today": true
+    "flag": "first premarket of 2026-11-06 after 11/05 premarket SILENT + six intraday SILENT + 11/06 range SILENT",
+    "CONT": [
+      "SPCX-Qualcomm",
+      "$40B GPU",
+      "midterms",
+      "QCOM drag",
+      "INTC AH/Classiq",
+      "NOK soft/Moody/FMR",
+      "IBKR product soft + 10-Q archive of 10/15 earnings",
+      "Barkin",
+      "oil/Iran",
+      "Thu AI selloff price"
+    ],
+    "NEW": [
+      "October NFP +165k beat"
+    ]
   },
   "premarket_news_mode": "premarket_news",
   "premarket_news_degraded": true,
-  "premarket_news_push": "SILENT",
-  "short_push": null,
+  "premarket_news_push": "SHORT",
+  "short_push": "SHORT",
   "positions_source": "snapshot_2026-10-10_05:07_HKT (HMAC positions=[])",
   "watchlist_available": true,
   "finnhub_detail": {
@@ -1668,83 +1713,95 @@
   "quotes_sample_et": "2026-11-04T11:37",
   "quotes_sample": {
     "IBKR": {
-      "price": 72.76,
-      "chg_pct": -6.57
+      "price": 72.73,
+      "chg_pct": -6.61
     },
     "INTC": {
-      "price": 53.96,
-      "chg_pct": -7.4
+      "price": 52.25,
+      "chg_pct": -10.33
     },
     "NOK": {
-      "price": 7.485,
-      "chg_pct": -9.38
+      "price": 7.46,
+      "chg_pct": -9.69
     },
     "SPCX": {
-      "price": 124.47,
-      "chg_pct": -8.42
+      "price": 123.62,
+      "chg_pct": -9.05
     },
     "^DJI": {
-      "price": 51697.24,
-      "chg_pct": -3.11
+      "price": 51523.06,
+      "chg_pct": -3.44
     },
     "^GSPC": {
-      "price": 7380.08,
-      "chg_pct": -4.01
+      "price": 7353.73,
+      "chg_pct": -4.36
     },
     "^IXIC": {
-      "price": 24401.453,
-      "chg_pct": -5.19
+      "price": 24314.998,
+      "chg_pct": -5.52
+    },
+    "YM=F": {
+      "price": 51131.0,
+      "chg_pct": -0.94
+    },
+    "ES=F": {
+      "price": 7391.5,
+      "chg_pct": 0.12
+    },
+    "NQ=F": {
+      "price": 27094.25,
+      "chg_pct": 1.28
     },
     "CL=F": {
-      "price": 90.68,
-      "chg_pct": 2.91
+      "price": 91.09,
+      "chg_pct": 0.63
     },
     "BZ=F": {
-      "price": 98.18,
-      "chg_pct": 3.76
-    },
-    "^VIX": {
-      "price": 26.48,
-      "chg_pct": 59.42
+      "price": 98.67,
+      "chg_pct": 0.39
     },
     "^TNX": {
-      "price": 4.831,
-      "chg_pct": -1.29
+      "price": 4.898,
+      "chg_pct": 1.26
+    },
+    "^VIX": {
+      "price": 26.81,
+      "chg_pct": -4.86
     },
     "NVDA": {
-      "price": 182.82,
-      "chg_pct": -8.65
+      "price": 181.6,
+      "chg_pct": -9.26
     },
     "AMD": {
-      "price": 413.86,
-      "chg_pct": -15.33
+      "price": 404.4,
+      "chg_pct": -17.26
     },
     "TSLA": {
-      "price": 340.5,
-      "chg_pct": -11.6
+      "price": 343.69,
+      "chg_pct": -10.77
     }
   },
-  "trigger": "2026-11-05T17:40:42.207Z",
-  "run_hkt": "2026-11-05T00:44+08:00",
+  "trigger": "2026-11-06T13:35:38.431Z",
+  "run_hkt": "2026-11-06T21:54+08:00",
   "premarket_news_state_tip": "80c28979c0d601cc1ea280af937449a630bed5cd",
   "premarket_news_state_commit_body": "8f3b6c4bdcf7ba7a0f925f101c84fe4f066c6f03",
   "state_tip": "568f8d4c6e9f3b46a329f4f3504de80e83929da2",
-  "date": "2026-11-04",
-  "trigger_utc": "2026-11-04T18:41:55.669Z",
+  "date": "2026-11-06",
+  "trigger_utc": "2026-11-06T13:35:38.431Z",
   "pushed": false,
-  "updated_at_utc": "2026-11-04T21:12:20Z",
-  "updated_at_hkt": "2026-11-05 05:11 HKT",
-  "premarket_news_push_reason": "material_new=false AND major_macro=false (Qualcomm+$40B CONT; midterms CONT; holdings EDGAR 0; Finnhub skipped)",
-  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-05/premarket-news.md",
-  "premarket_news_run_hkt": "2026-11-05T21:37+08:00",
+  "updated_at_utc": "2026-11-06T13:54:58Z",
+  "updated_at_hkt": "2026-11-06 21:54 HKT",
+  "premarket_news_push_reason": "major_macro=true (October NFP +165k beat) → SHORT; material_new=false (IBKR 10-Q=already-released Q3 archive; Qualcomm/$40B/midterms/Classiq CONT)",
+  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-06/premarket-news.md",
+  "premarket_news_run_hkt": "2026-11-06T21:54+08:00",
   "premarket_news_holdings_universe": [
     "IBKR",
     "INTC",
     "NOK",
     "SPCX"
   ],
-  "premarket_news_material_note": "SPCX Qualcomm CONT; $40B GPU IR 10/26 syndication CONT; INTC/NOK/IBKR soft",
-  "premarket_news_macro_note": "midterms CONT; mixed futures/QCOM/oil alone not enough",
+  "premarket_news_material_note": "IBKR 10-Q 11/05 16:01 ET = formal archive of 10/15 already-released Q3 (rev~$1.91B EPS$0.69) → not new surprise; SPCX Qualcomm/$40B CONT; INTC Classiq terms CONT (10/26+10/30); NOK soft; INTC/NOK/SPCX EDGAR=0",
+  "premarket_news_macro_note": "October NFP +165k vs ~59–65k expected; U-rate 4.1%; AHE +0.4% m/m +3.1% y/y; Aug/Sep revised up — BLS ~08:30 ET / CNBC ~08:31–08:47 ET NEW (not CONT)",
   "intraday_news_window": {
     "since_et": "2026-11-05T13:43",
     "until_et": "2026-11-05T14:43",
@@ -1803,5 +1860,9 @@
     }
   },
   "intraday_range_report_commit_full": "38b7fc3b1431c55e741ee39ddcc0417efd922ccf",
-  "intraday_range_state_commit_full": "6f7837d0310b7a69fb70bec7b15a46f86d880dbe"
+  "intraday_range_state_commit_full": "6f7837d0310b7a69fb70bec7b15a46f86d880dbe",
+  "window_et": {
+    "since": "2026-11-05T14:41",
+    "until": "2026-11-06T08:45"
+  }
 }
