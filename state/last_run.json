@@ -874,7 +874,7 @@
       "push": "SILENT",
       "report_commit": "6e14b07",
       "state_commit": "257d6c5",
-      "state_tip": "257d6c5",
+      "state_tip": "66ff777",
       "window_et": {
         "since_et": "2026-11-06T09:49",
         "until_et": "2026-11-06T10:37",
@@ -943,7 +943,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "257d6c57969474aa330d731f347b4e5d99412eaa",
+  "intraday_news_state_commit": "66ff777536b04252229eaf131056b93976df18ec",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "first_2026-11-06",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT; midday px/chip fade/Fed-odds alone not enough; Qualcomm/$40B/midterms/QCOM/INTC Classiq/NOK/IBKR 10-Q/DB analyst note CONT; holdings EDGAR 0; first-slot JPM×6 outside window)",
@@ -1634,7 +1634,7 @@
       "report_path": "reports/2026-11-06/intraday-news.md",
       "degraded": true,
       "state_commit_body": "257d6c57969474aa330d731f347b4e5d99412eaa",
-      "state_tip": "257d6c57969474aa330d731f347b4e5d99412eaa"
+      "state_tip": "66ff777536b04252229eaf131056b93976df18ec"
     }
   ],
   "obs038": "same-day first premarket 2026-11-06 after prior SILENT chain; NFP NEW major_macro; holdings CONT",
@@ -1804,7 +1804,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "9cc4f2a7c005e1eb8c41c0b23b2703df4992026e",
   "last_report_commit": "64c5a1e",
-  "intraday_news_state_tip": "257d6c57969474aa330d731f347b4e5d99412eaa",
+  "intraday_news_state_tip": "66ff777536b04252229eaf131056b93976df18ec",
   "premarket_news_machines": {
     "MacBook": "offline",
     "Mac_mini": "offline"
@@ -1998,5 +1998,14 @@
   "window_et": {
     "since": "2026-11-05T14:41",
     "until": "2026-11-06T08:45"
-  }
+  },
+  "intraday_news_tip_syncs": [
+    {
+      "slot": "second",
+      "date": "2026-11-06",
+      "body": "257d6c57969474aa330d731f347b4e5d99412eaa",
+      "report": "6e14b0752a6af2d81b0601436bde2c44d79b43d7",
+      "tip": "66ff777536b04252229eaf131056b93976df18ec"
+    }
+  ]
 }
