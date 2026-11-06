@@ -1020,9 +1020,9 @@
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-06/premarket-news.md",
   "premarket_window_et": "2026-11-05T14:41/2026-11-06T08:45",
-  "premarket_news_state_commit": "8f3b6c4bdcf7ba7a0f925f101c84fe4f066c6f03",
+  "premarket_news_state_commit": "9cc4f2a7c005e1eb8c41c0b23b2703df4992026e",
   "report_commit": "fdeaf77feedb30ffa5876fc6b15b41bada33c3d6",
-  "state_commit": "b46bd78",
+  "state_commit": "9cc4f2a7c005e1eb8c41c0b23b2703df4992026e",
   "push_reason": "major_macro=true (October NFP +165k beat) → SHORT; material_new=false (IBKR 10-Q=already-released Q3 archive; Qualcomm/$40B/midterms/Classiq CONT)",
   "intraday_news_finnhub_detail": {
     "skipped": true,
@@ -1563,7 +1563,7 @@
     }
   },
   "premarket_report_commit": "fdeaf77feedb30ffa5876fc6b15b41bada33c3d6",
-  "premarket_state_commit": "005330e5fc47e0e6426e1e6987221eaddf3a8a8b",
+  "premarket_state_commit": "9cc4f2a7c005e1eb8c41c0b23b2703df4992026e",
   "intraday_news_premarket_bridge": {
     "commit": "a49dd4c",
     "state_tip": "3ed3981",
@@ -1668,7 +1668,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "0db86ed4c3f6b302afb5de4d510b6e05a9efe688",
+  "state_commit_body": "9cc4f2a7c005e1eb8c41c0b23b2703df4992026e",
   "last_report_commit": "64c5a1e",
   "intraday_news_state_tip": "568f8d4c6e9f3b46a329f4f3504de80e83929da2",
   "premarket_news_machines": {
@@ -1784,7 +1784,7 @@
   "trigger": "2026-11-06T13:35:38.431Z",
   "run_hkt": "2026-11-06T21:54+08:00",
   "premarket_news_state_tip": "80c28979c0d601cc1ea280af937449a630bed5cd",
-  "premarket_news_state_commit_body": "8f3b6c4bdcf7ba7a0f925f101c84fe4f066c6f03",
+  "premarket_news_state_commit_body": "9cc4f2a7c005e1eb8c41c0b23b2703df4992026e",
   "state_tip": "568f8d4c6e9f3b46a329f4f3504de80e83929da2",
   "date": "2026-11-06",
   "trigger_utc": "2026-11-06T13:35:38.431Z",
