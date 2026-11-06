@@ -1804,7 +1804,7 @@
       "major_macro": false,
       "pushed": false,
       "report_commit": "b1b51a8033da0f9fd229dd28eaecfbe27b4d2ed8",
-      "state_commit_body": null,
+      "state_commit_body": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
       "degraded": true,
       "note": "ok_degraded sixth ~14:38 ET Fri 11/06; SILENT; dual machines offline Finnhub skipped; positions snapshot; watch=NOK retained; NFP CONT (premarket SHORT); first+second+third+fourth+fifth SILENT; midday chip rebound/Fed Daly soft; holdings EDGAR 0; JPM 424B2×2 + FWP×1 + D 13G/A×1",
       "report_path": "reports/2026-11-06/intraday-news.md",
@@ -1942,7 +1942,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": null,
+  "intraday_news_state_commit_body": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
   "intraday_news_obs036": "trigger 19:38:51Z ≈14:38 ET ~+4min vs :34; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -1994,7 +1994,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": null,
+  "state_commit_body": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
   "last_report_commit": "64c5a1e",
   "intraday_news_state_tip": null,
   "premarket_news_machines": {
@@ -2146,7 +2146,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "b1b51a8",
-  "state_commit_body_short": "e03d9ff",
+  "state_commit_body_short": "2e14fa2",
   "state_tip_short": "568f8d4",
   "intraday_range_macro_quotes": {
     "^DJI": {
