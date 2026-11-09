@@ -24,9 +24,9 @@
   "intraday_range_symbols": 67,
   "last_attempt_intraday_range": "2026-11-06T21:06:19.469Z",
   "last_attempt_intraday_range_status": "ok_degraded",
-  "intraday_news": "2026-11-09T15:41:23.376Z",
+  "intraday_news": "2026-11-09T16:34:12.276Z",
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-11-09T15:41:23.376Z",
+  "last_attempt_intraday_news": "2026-11-09T16:34:12.276Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "SEC EDGAR submissions",
@@ -45,7 +45,7 @@
     "Mac mini offline"
   ],
   "intraday_news_holdings_hit": [],
-  "intraday_news_macro_count": 6,
+  "intraday_news_macro_count": 7,
   "intraday_news_company_count": 10,
   "intraday_range_universe": 67,
   "intraday_range_counts": {
@@ -72,15 +72,15 @@
     "reason": null,
     "calls": 68,
     "reads": "67/67",
-    "window_hits": 0,
-    "holdings_window_hits": 0,
+    "window_hits": 16,
+    "holdings_window_hits": 1,
     "fail": 0,
-    "general": 0,
+    "general": 1,
     "holdings_by_sym": {
       "IBKR": 0,
       "INTC": 0,
       "NOK": 0,
-      "SPCX": 0
+      "SPCX": 1
     }
   },
   "intraday_news_holdings_universe": [
@@ -125,12 +125,10 @@
     "hits": 14,
     "holdings_filings": 0,
     "breakdown": {
-      "JPM_424B2": 12,
-      "JPM_424B3": 1,
-      "JPM_FWP": 1
+      "JPM_424B2": 14
     },
     "holdings_detail": [],
-    "window_et": "2026-11-09T09:34/2026-11-09T11:00"
+    "window_et": "2026-11-09T10:41/2026-11-09T11:50"
   },
   "intraday_range_last_report": "reports/2026-11-07/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -237,7 +235,7 @@
     "watchlist_panel",
     "live_positions"
   ],
-  "intraday_news_note": "ok_degraded second ~10:41 ET Mon 11/09; SILENT; MacBook engine up Gateway down snapshot 10/10; Mac mini offline; watchlist readable follow empty watch=NOK; Finnhub 67/67 hits=0 holdings=0 (source lag, latest still first-slot ~08:45-08:54); EDGAR 67/67 hits=14 holdings=0 (JPM 424B2×12+424B3×1+FWP×1); NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/oil-futures CONT; Trump election comments CONT; NASA CLPS2 Saturday recap not raised; midday px not enough",
+  "intraday_news_note": "ok_degraded third ~11:34 ET Tue 11/10 HKT / Mon 11/09 ET; SILENT; MacBook engine up Gateway down snapshot 10/10; Mac mini offline; watchlist readable follow empty watch=NOK; Finnhub 67/67 hits=16 holdings=1 (SPCX Rocket Lab sector recap; source partially caught up to ~10:42-10:59, NOK transfer/ARK/Chamath not yet indexed); EDGAR 67/67 hits=14 holdings=0 (JPM 424B2×14, no overlap vs second); NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/oil-futures CONT; Trump election comments CONT; NOK routine incentive treasury transfer 847057 not raised; ARK $96M last-week flow recap not raised; Honda $3B Ohio plant not in universe; midday px/NVDA widen not enough",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -245,8 +243,8 @@
     "SPCX": 1.0
   },
   "intraday_news_window_et": {
-    "since": "2026-11-09T09:34",
-    "until": "2026-11-09T10:41"
+    "since": "2026-11-09T10:41",
+    "until": "2026-11-09T11:34"
   },
   "intraday_range_note": "11/07 05:00 收盘后区间 ok_degraded（周六档·基于周五收盘·供周一）：Yahoo 67/67 close=2026-11-06；持仓快照(MacBook+Mac mini双机离线)；关注暂不可用 watch=NOK沿用；Finnhub跳过；NFP/SPCX–Qualcomm/中期选举/INTC AH/$40B/周五反弹价量标续 → SILENT",
   "premarket_news_macro_count": 7,
@@ -262,8 +260,8 @@
   "premarket_news_window_et": "2026-11-06T14:38/2026-11-09T08:45",
   "premarket_news_pushed": false,
   "intraday_news_report": "reports/2026-11-09/intraday-news.md",
-  "intraday_news_run": "2026-11-09T15:41:23.376Z",
-  "intraday_news_trigger": "2026-11-09T15:41:23.376Z",
+  "intraday_news_run": "2026-11-09T16:34:12.276Z",
+  "intraday_news_trigger": "2026-11-09T16:34:12.276Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook+Mac mini offline)",
   "intraday_range_yahoo_close_date": "2026-11-06",
@@ -291,13 +289,13 @@
   ],
   "intraday_range_run_hkt": "2026-11-07T05:12+08:00",
   "intraday_range_trigger": "2026-11-06T21:06:19.469Z",
-  "intraday_news_report_commit": "ddb9699712151e707575db1a9f5a40d56ace62e7",
+  "intraday_news_report_commit": "e257be4b28fe9c8b9e085afebdfb4773a3241625",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "reports/2026-11-09/premarket-news.md",
   "premarket_news_report_commit": "25bbe4a32cd8991eec2383483b0ca3fe5914bbf5",
   "intraday_range_report_commit": "f0db8ab",
-  "intraday_news_slot": "second",
+  "intraday_news_slot": "third",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "holdings": 4,
@@ -1000,6 +998,18 @@
       "run_hkt": "2026-11-09T23:49+08:00",
       "note": "second slot Mon 11/09; NFP/midterms/NVDA probe/Harrison/Qualcomm CONT; Trump election comments CONT; NASA Sat recap not raised; SILENT; holdings EDGAR 0; JPM 424B2×12+424B3×1+FWP×1; Finnhub 67/67 hits=0 holdings=0",
       "report_commit": "ddb9699712151e707575db1a9f5a40d56ace62e7"
+    },
+    {
+      "slot": "third",
+      "trigger": "2026-11-09T16:34:12.276Z",
+      "window_et": "2026-11-09T10:41/2026-11-09T11:34",
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "status": "ok_degraded",
+      "run_hkt": "2026-11-10T00:46+08:00",
+      "note": "third slot Mon 11/09; NFP/midterms/NVDA probe/Harrison/Qualcomm CONT; Trump election comments CONT; NOK routine 847057 incentive transfer not raised; ARK last-week $96M recap not raised; SILENT; holdings EDGAR 0; JPM 424B2×14; Finnhub 67/67 hits=16 holdings=1",
+      "report_commit": "e257be4b28fe9c8b9e085afebdfb4773a3241625"
     }
   ],
   "premarket_news_run": "2026-11-09T21:42+08:00",
@@ -1059,71 +1069,55 @@
   "intraday_news_should_push_user": false,
   "intraday_news_state_commit": "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de",
   "intraday_news_mode": "intraday_news",
-  "intraday_news_prior_slot": "first_2026-11-09",
-  "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments not a new count/policy shock; NVDA board probe CONT premarket/first 选股 not macro, midday px recovery not enough; Harrison 8-K/Qualcomm/$40B/INTC Classiq/NOK/IBKR 10-Q CONT; NASA Moon Base is Sat 11/07 recap outside window; oil/Iran + index midday px alone not enough; holdings EDGAR 0)",
+  "intraday_news_prior_slot": "second_2026-11-09",
+  "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments CONT second slot; NVDA board probe CONT premarket/first/second 选股 not macro, midday px widen not enough; Harrison 8-K/Qualcomm/$40B/INTC Classiq/NOK Moody-FMR/IBKR 10-Q CONT; NOK routine incentive treasury transfer not enough; ARK last-week flow recap not a company event; Honda $3B Ohio plant not in universe; holdings EDGAR 0)",
   "intraday_news_report_path": "reports/2026-11-09/intraday-news.md",
   "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-09/intraday-news.md",
   "intraday_news_degraded": true,
   "intraday_news_quotes_sample": {
     "IBKR": {
-      "price": 78.17,
-      "chg_pct": 3.1
+      "price": 78.16,
+      "chg_pct": 3.09
     },
     "INTC": {
-      "price": 58.241,
-      "chg_pct": 3.48
+      "price": 58.155,
+      "chg_pct": 3.33
     },
     "NOK": {
-      "price": 8.2,
-      "chg_pct": 7.05
+      "price": 8.21,
+      "chg_pct": 7.18
     },
     "SPCX": {
-      "price": 142.06,
-      "chg_pct": 5.8
+      "price": 141.885,
+      "chg_pct": 5.67
     },
     "^DJI": {
-      "price": 52132.05,
-      "chg_pct": 1.65
+      "price": 52213.82,
+      "chg_pct": 1.81
     },
     "^GSPC": {
-      "price": 7522.63,
-      "chg_pct": 1.98
+      "price": 7520.81,
+      "chg_pct": 1.95
     },
     "^IXIC": {
-      "price": 25180.402,
-      "chg_pct": 2.45
-    },
-    "CL=F": {
-      "price": 87.97,
-      "chg_pct": -3.15
-    },
-    "BZ=F": {
-      "price": 94.44,
-      "chg_pct": -3.95
-    },
-    "^VIX": {
-      "price": 21.13,
-      "chg_pct": -17.59
-    },
-    "^TNX": {
-      "price": 4.864,
-      "chg_pct": 0.1
+      "price": 25129.525,
+      "chg_pct": 2.24
     },
     "NVDA": {
-      "price": 178.72,
-      "chg_pct": -4.24
+      "price": 174.87,
+      "chg_pct": -6.31
     },
-    "AMD": {
-      "price": 491.715,
-      "chg_pct": 9.5
+    "^VIX": {
+      "price": 20.82,
+      "chg_pct": -18.8
     },
-    "QCOM": {
-      "price": 173.94,
-      "chg_pct": 5.16
+    "CL=F": {
+      "price": 87.85,
+      "chg_pct": -3.28
     }
   },
   "intraday_news_run_hkt": "2026-11-09T23:49+08:00",
-  "intraday_news_obs038": "same-day second intradaily 2026-11-09 after premarket SILENT + first SILENT; CONT prior events (NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/oil-futures/INTC Classiq/NOK/IBKR 10-Q); Trump election comments CONT; NASA Sat recap not raised; do not re-raise",
+  "intraday_news_obs038": "same-day third intradaily 2026-11-09 after premarket SILENT + first SILENT + second SILENT; CONT prior events (NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/oil-futures/INTC Classiq/NOK/IBKR 10-Q); Trump election comments CONT; NOK routine incentive transfer not raised; ARK Sat-week flow recap not raised; Honda plant not in universe",
   "should_push_user": false,
   "intraday_news_state_commits": [
     "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
@@ -2004,7 +1998,7 @@
     "Mac_mini": "offline"
   },
   "intraday_news_state_commit_body": "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de",
-  "intraday_news_obs036": "trigger 15:41:23.376Z ≈10:41 ET ~+7min vs :34; do not change cron",
+  "intraday_news_obs036": "trigger 16:34:12.276Z = 11:34:12 ET ~on-time vs :34 (~+12s); do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
   "yahoo_close_date": "2026-11-06",
@@ -2193,10 +2187,10 @@
   "premarket_news_material_note": "SPCX 8-K 5.02 Harrison resignation (no disagreement) recorded as holdings_filings=1, not enough to raise; Qualcomm/$40B/Anthropic/$500B Baron outlook CONT; INTC/NOK/IBKR no new substance",
   "premarket_news_macro_note": "NVDA board investigation logged as 选股 not major_macro; NFP/midterms CONT; oil drop + futures rebound px alone not enough; no new FOMC/CPI print",
   "intraday_news_window": {
-    "since_et": "2026-11-09T09:34",
-    "until_et": "2026-11-09T10:41",
-    "since_utc": "2026-11-09T14:34:00Z",
-    "until_utc": "2026-11-09T15:41:00Z"
+    "since_et": "2026-11-09T10:41",
+    "until_et": "2026-11-09T11:34",
+    "since_utc": "2026-11-09T15:41:00Z",
+    "until_utc": "2026-11-09T16:34:00Z"
   },
   "watchlist": {
     "available": false,
