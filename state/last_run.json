@@ -1009,7 +1009,8 @@
       "status": "ok_degraded",
       "run_hkt": "2026-11-10T00:46+08:00",
       "note": "third slot Mon 11/09; NFP/midterms/NVDA probe/Harrison/Qualcomm CONT; Trump election comments CONT; NOK routine 847057 incentive transfer not raised; ARK last-week $96M recap not raised; SILENT; holdings EDGAR 0; JPM 424B2×14; Finnhub 67/67 hits=16 holdings=1",
-      "report_commit": "e257be4b28fe9c8b9e085afebdfb4773a3241625"
+      "report_commit": "e257be4b28fe9c8b9e085afebdfb4773a3241625",
+      "state_commit": "8489bead7f2e701c17b56089bfb7cca4455d193f"
     }
   ],
   "premarket_news_run": "2026-11-09T21:42+08:00",
@@ -1067,7 +1068,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de",
+  "intraday_news_state_commit": "8489bead7f2e701c17b56089bfb7cca4455d193f",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "second_2026-11-09",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments CONT second slot; NVDA board probe CONT premarket/first/second 选股 not macro, midday px widen not enough; Harrison 8-K/Qualcomm/$40B/INTC Classiq/NOK Moody-FMR/IBKR 10-Q CONT; NOK routine incentive treasury transfer not enough; ARK last-week flow recap not a company event; Honda $3B Ohio plant not in universe; holdings EDGAR 0)",
@@ -1997,7 +1998,7 @@
     "MacBook": "online_engine_gateway_down",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de",
+  "intraday_news_state_commit_body": "8489bead7f2e701c17b56089bfb7cca4455d193f",
   "intraday_news_obs036": "trigger 16:34:12.276Z = 11:34:12 ET ~on-time vs :34 (~+12s); do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -2250,6 +2251,13 @@
     "until": "2026-11-09T09:34"
   },
   "intraday_news_tip_syncs": [
+    {
+      "slot": "second",
+      "date": "2026-11-09",
+      "body": "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de",
+      "report": "ddb9699712151e707575db1a9f5a40d56ace62e7",
+      "tip": "73903b850b9bf5e680d8c8ce2dabbc1626aa23bc"
+    },
     {
       "slot": "second",
       "date": "2026-11-06",
