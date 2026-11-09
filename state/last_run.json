@@ -1057,7 +1057,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "bba7f4f322d928beb27481933f811cb779b79601",
+  "intraday_news_state_commit": "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "first_2026-11-09",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments not a new count/policy shock; NVDA board probe CONT premarket/first 选股 not macro, midday px recovery not enough; Harrison 8-K/Qualcomm/$40B/INTC Classiq/NOK/IBKR 10-Q CONT; NASA Moon Base is Sat 11/07 recap outside window; oil/Iran + index midday px alone not enough; holdings EDGAR 0)",
@@ -1200,7 +1200,8 @@
       "report": "b1b51a8033da0f9fd229dd28eaecfbe27b4d2ed8"
     },
     "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
-    "bba7f4f322d928beb27481933f811cb779b79601"
+    "bba7f4f322d928beb27481933f811cb779b79601",
+    "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-09/premarket-news.md",
@@ -1896,7 +1897,7 @@
       "major_macro": false,
       "pushed": false,
       "report_commit": "ddb9699712151e707575db1a9f5a40d56ace62e7",
-      "state_commit_body": "bba7f4f322d928beb27481933f811cb779b79601",
+      "state_commit_body": "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de",
       "degraded": true,
       "note": "ok_degraded second ~10:41 ET Mon 11/09; SILENT; MacBook engine up Gateway down snapshot 10/10; Mac mini offline; watchlist readable follow empty watch=NOK; Finnhub 67/67 hits=0 holdings=0 (source lag, latest still first-slot ~08:45-08:54); EDGAR 67/67 hits=14 holdings=0 (JPM 424B2×12+424B3×1+FWP×1); NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/oil-futures CONT; Trump election comments CONT; NASA CLPS2 Saturday recap not raised; midday px not enough",
       "report_path": "reports/2026-11-09/intraday-news.md",
@@ -2002,7 +2003,7 @@
     "MacBook": "online_engine_gateway_down",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "bba7f4f322d928beb27481933f811cb779b79601",
+  "intraday_news_state_commit_body": "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de",
   "intraday_news_obs036": "trigger 15:41:23.376Z ≈10:41 ET ~+7min vs :34; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
