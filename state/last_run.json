@@ -1045,7 +1045,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "f4280df478c82e958bb57a56706f1320c6163d05",
+  "intraday_news_state_commit": "bba7f4f322d928beb27481933f811cb779b79601",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "premarket_2026-11-09",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH; NVDA board probe CONT premarket 选股 not macro, open px alone not enough; Harrison 8-K/Qualcomm/$40B/INTC Classiq/NOK/IBKR 10-Q CONT; oil/Iran + index open px alone not enough; holdings EDGAR 0)",
@@ -1195,7 +1195,8 @@
       "commit": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
       "report": "b1b51a8033da0f9fd229dd28eaecfbe27b4d2ed8"
     },
-    "2e14fa25e5f46640a1af9b985d4406c9b336ea6f"
+    "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
+    "bba7f4f322d928beb27481933f811cb779b79601"
   ],
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-09/premarket-news.md",
@@ -1875,7 +1876,7 @@
       "major_macro": false,
       "pushed": false,
       "report_commit": "eca8cc4247d92d44f7707db62372138db5c1892c",
-      "state_commit_body": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
+      "state_commit_body": "bba7f4f322d928beb27481933f811cb779b79601",
       "degraded": true,
       "note": "ok_degraded first ~09:34 ET Mon 11/09; SILENT; MacBook engine up Gateway down snapshot 10/10; Mac mini offline; watchlist readable follow empty watch=NOK; Finnhub 67/67 hits=27 holdings=2 (SPCX1/INTC1); EDGAR 67/67 hits=5 holdings=0 (JPM 424B3×3+424B2×1+SO 4×1); NFP/midterms/NVDA probe/Harrison 8-K/Qualcomm/$40B/oil-futures CONT; open px/NVDA -6.5% not enough",
       "report_path": "reports/2026-11-09/intraday-news.md",
@@ -1973,7 +1974,7 @@
     "MacBook": "online_engine_gateway_down",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
+  "intraday_news_state_commit_body": "bba7f4f322d928beb27481933f811cb779b79601",
   "intraday_news_obs036": "trigger 14:34:40.999Z ≈09:34 ET ~on-time vs :34; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
