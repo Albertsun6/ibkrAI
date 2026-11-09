@@ -1096,13 +1096,13 @@
     "Mac_mini": "offline"
   },
   "run_id": "2026-11-09-intraday-fourth",
-  "updated_at": "2026-11-10T01:49:26+08:00",
+  "updated_at": "2026-11-10T01:49:40+08:00",
   "last_premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "8489bead7f2e701c17b56089bfb7cca4455d193f",
+  "intraday_news_state_commit": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "third_2026-11-09",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments CONT second/third; NVDA board probe CONT premarket/first/second/third 选股 not macro, Trump Sun stay-on + midday px recover not enough; Harrison 8-K/Qualcomm/$40B/NASA Sat Moon Base/INTC Classiq/NOK Moody-FMR/IBKR 10-Q CONT; 10/19 child-share pledge and Oct merger-committee talks are old recaps; Anthropic turbines adjacent; LLY FDA label not macro; Honda $3B Ohio plant CONT not in universe; holdings EDGAR 0)",
@@ -1155,6 +1155,7 @@
   "intraday_news_obs038": "same-day fourth intradaily 2026-11-09 after premarket SILENT + first SILENT + second SILENT + third SILENT; CONT prior events (NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/oil-futures/INTC Classiq/NOK/IBKR 10-Q/NASA Moon Base Sat recap); Trump election comments CONT; Trump Sun Huang comments not raised to macro; Musk 10/19 child-share and Oct merger-committee recaps not raised; Anthropic turbines adjacent not raised; LLY FDA GLP-1 label 选股 not macro",
   "should_push_user": false,
   "intraday_news_state_commits": [
+    "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
     "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
     "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
     "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781",
@@ -1237,7 +1238,7 @@
   "premarket_window_et": "2026-11-06T14:38/2026-11-09T08:45",
   "premarket_news_state_commit": "5de1901adb519b6cedc0c949a60e05966e5b546a",
   "report_commit": "50156e8e47c1b5623d161e3897f08bc2bc8bd3da",
-  "state_commit": "f4280df478c82e958bb57a56706f1320c6163d05",
+  "state_commit": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
   "push_reason": "material_new=false AND major_macro=false → SILENT (NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments CONT second/third; NVDA board probe CONT premarket/first/second/third 选股 not macro, Trump Sun stay-on + midday px recover not enough; Harrison 8-K/Qualcomm/$40B/NASA Sat Moon Base/INTC Classiq/NOK Moody-FMR/IBKR 10-Q CONT; 10/19 child-share pledge and Oct merger-committee talks are old recaps; Anthropic turbines adjacent; LLY FDA label not macro; Honda $3B Ohio plant CONT not in universe; holdings EDGAR 0)",
   "intraday_news_finnhub_detail": {
     "skipped": false,
@@ -2059,7 +2060,7 @@
     "MacBook": "online_engine_gateway_down",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "8489bead7f2e701c17b56089bfb7cca4455d193f",
+  "intraday_news_state_commit_body": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
   "intraday_news_obs036": "trigger 17:42:57.097Z = 12:42:57 ET ~+9 min vs :34; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -2111,7 +2112,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
+  "state_commit_body": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
   "last_report_commit": "50156e8e47c1b5623d161e3897f08bc2bc8bd3da",
   "intraday_news_state_tip": "f4280df478c82e958bb57a56706f1320c6163d05",
   "premarket_news_machines": {
@@ -2208,7 +2209,7 @@
   "trigger_utc": "2026-11-09T17:42:57.097Z",
   "pushed": false,
   "updated_at_utc": "2026-11-09T17:49:26.161388Z",
-  "updated_at_hkt": "2026-11-10T01:49:26+08:00",
+  "updated_at_hkt": "2026-11-10T01:49:40+08:00",
   "premarket_news_push_reason": "material_new=false AND major_macro=false → SILENT (SPCX 8-K 5.02 director resignation no-disagreement not enough; NVDA probe is 选股 not macro; NFP/midterms CONT; oil/futures px alone not enough)",
   "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-09/premarket-news.md",
   "premarket_news_run_hkt": "2026-11-09T21:42+08:00",
@@ -2238,7 +2239,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "50156e8",
-  "state_commit_body_short": "2e14fa2",
+  "state_commit_body_short": "f346c66",
   "state_tip_short": "28b3a47",
   "intraday_range_macro_quotes": {
     "^DJI": {
