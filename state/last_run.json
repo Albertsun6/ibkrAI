@@ -1095,7 +1095,7 @@
       "run_hkt": "2026-11-10T03:50+08:00",
       "note": "sixth/last slot Mon 11/09; holdings EDGAR 0; NFP/midterms/NVDA probe/Harrison/Qualcomm CONT; Trump election comments CONT; Warren banking agenda / Hegseth impeachment articles (vote not held) / DOL UI proposal / Anthropic models not raised; Finnhub 67/67 hits=0 holdings=0 source still ~12:43-13:03 ET; EDGAR raw=17 overlap=1 new=16; SILENT",
       "report_commit": "c46f020139d6c46149ae9322e629caa46e680ef0",
-      "state_commit": "23d033fc9c9ca9781ba0572c9737161eb52d9701"
+      "state_commit": "34f91ddf93c18032edb81ee6f4427605042e2c8b"
     }
   ],
   "premarket_news_run": "2026-11-09T21:42+08:00",
@@ -1146,13 +1146,13 @@
     "Mac_mini": "offline"
   },
   "run_id": "2026-11-09-intraday-fifth",
-  "updated_at": "2026-11-10T03:50:47+08:00",
+  "updated_at": "2026-11-10T03:51:20+08:00",
   "last_premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "23d033fc9c9ca9781ba0572c9737161eb52d9701",
+  "intraday_news_state_commit": "34f91ddf93c18032edb81ee6f4427605042e2c8b",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "fifth_2026-11-09",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (no new holdings 8-K/deal/reg action this window; NOK 6-K was fifth-slot SEC copy of third-slot 847057 transfer, not in this window; NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments CONT second–fifth, Warren banking agenda is committee planning after known flip; NVDA board probe CONT premarket through fifth 选股 not macro, same-topic recap + px slightly wider not enough; Harrison 8-K/Qualcomm/$40B/NASA Sat Moon Base/INTC Classiq/IBKR 10-Q/Musk 11/08 compute/Eisman wireless CONT; Massie reintroduced Hegseth impeachment articles, House vote not yet held, not a new military action; DOL unemployment 5-search rule still in 60-day comment; Anthropic Fable/Mythos 5.2 not in universe; Boeing 5% cut CONT not in universe; Honda $3B Ohio CONT not in universe; holdings new EDGAR = 0)",
@@ -1205,6 +1205,7 @@
   "intraday_news_obs038": "same-day sixth intradaily 2026-11-09 after premarket SILENT + first SILENT + second SILENT + third SILENT + fourth SILENT + fifth SILENT; CONT prior events (NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/oil-futures/INTC Classiq/NOK incentive 847057 + fifth-slot 6-K/IBKR 10-Q/NASA Moon Base Sat recap); Trump election comments CONT; Warren Senate banking agenda is post-election committee planning not raised; Massie reintroduced Hegseth impeachment articles (vote not yet held) not raised; DOL unemployment 5-search proposed rule (60-day comment) not raised; Anthropic Fable/Mythos 5.2 not in universe not macro; Musk 11/08 compute comment and Eisman wireless recap CONT; Boeing 5% commercial-airplane cut CONT not in universe; Honda $3B Ohio CONT; midday px/NVDA slightly wider not enough",
   "should_push_user": false,
   "intraday_news_state_commits": [
+    "34f91ddf93c18032edb81ee6f4427605042e2c8b",
     "23d033fc9c9ca9781ba0572c9737161eb52d9701",
     "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
     "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
@@ -1289,7 +1290,7 @@
   "premarket_window_et": "2026-11-06T14:38/2026-11-09T08:45",
   "premarket_news_state_commit": "5de1901adb519b6cedc0c949a60e05966e5b546a",
   "report_commit": "c46f020139d6c46149ae9322e629caa46e680ef0",
-  "state_commit": "23d033fc9c9ca9781ba0572c9737161eb52d9701",
+  "state_commit": "34f91ddf93c18032edb81ee6f4427605042e2c8b",
   "push_reason": "material_new=false AND major_macro=false → SILENT (NOK 6-K is SEC copy of third-slot 847057 incentive transfer, not raised; NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments CONT second/third/fourth; NVDA board probe CONT premarket through fourth 选股 not macro, options-flow writeup + px widen not enough; Harrison 8-K/Qualcomm/$40B/NASA Sat Moon Base/INTC Classiq/IBKR 10-Q CONT; 11/08 Musk compute comment and Eisman 11/06 wireless recap are media recaps; Boeing 5% cut not in universe; Honda $3B Ohio plant CONT not in universe; holdings new EDGAR = NOK 6-K CONT)",
   "intraday_news_finnhub_detail": {
     "skipped": false,
@@ -2148,7 +2149,7 @@
     "MacBook": "online_engine_gateway_down",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "23d033fc9c9ca9781ba0572c9737161eb52d9701",
+  "intraday_news_state_commit_body": "34f91ddf93c18032edb81ee6f4427605042e2c8b",
   "intraday_news_obs036": "trigger 19:40:28.286Z = 14:40:28 ET ~+6 min vs :34; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -2200,7 +2201,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "23d033fc9c9ca9781ba0572c9737161eb52d9701",
+  "state_commit_body": "34f91ddf93c18032edb81ee6f4427605042e2c8b",
   "last_report_commit": "c46f020139d6c46149ae9322e629caa46e680ef0",
   "intraday_news_state_tip": "f4280df478c82e958bb57a56706f1320c6163d05",
   "premarket_news_machines": {
@@ -2297,7 +2298,7 @@
   "trigger_utc": "2026-11-09T18:42:37.718Z",
   "pushed": false,
   "updated_at_utc": "2026-11-09T19:50:47.339217Z",
-  "updated_at_hkt": "2026-11-10T03:50:47+08:00",
+  "updated_at_hkt": "2026-11-10T03:51:20+08:00",
   "premarket_news_push_reason": "material_new=false AND major_macro=false → SILENT (SPCX 8-K 5.02 director resignation no-disagreement not enough; NVDA probe is 选股 not macro; NFP/midterms CONT; oil/futures px alone not enough)",
   "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-09/premarket-news.md",
   "premarket_news_run_hkt": "2026-11-09T21:42+08:00",
@@ -2327,7 +2328,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "c46f020",
-  "state_commit_body_short": "23d033f",
+  "state_commit_body_short": "34f91dd",
   "state_tip_short": "28b3a47",
   "intraday_range_macro_quotes": {
     "^DJI": {
