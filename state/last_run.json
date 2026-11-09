@@ -1080,7 +1080,7 @@
       "run_hkt": "2026-11-10T02:51+08:00",
       "note": "fifth slot Mon 11/09; NOK 6-K = third-slot 847057 incentive transfer SEC copy not raised; NFP/midterms/NVDA probe/Harrison/Qualcomm CONT; Trump election comments CONT; Musk 11/08 compute comment and Eisman wireless recap not raised; Boeing 5% cut not in universe; SILENT; holdings EDGAR 1 CONT; JPM 424B2×8+FWP×5; Finnhub 67/67 hits=25 holdings=3",
       "report_commit": "cd6c53e0250d0ed7bc0c397a500e20dc4fdedab8",
-      "state_commit": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa"
+      "state_commit": "23d033fc9c9ca9781ba0572c9737161eb52d9701"
     }
   ],
   "premarket_news_run": "2026-11-09T21:42+08:00",
@@ -1131,13 +1131,13 @@
     "Mac_mini": "offline"
   },
   "run_id": "2026-11-09-intraday-fifth",
-  "updated_at": "2026-11-10T02:51:55+08:00",
+  "updated_at": "2026-11-10T02:52:13+08:00",
   "last_premarket_report": "reports/2026-11-04/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
+  "intraday_news_state_commit": "23d033fc9c9ca9781ba0572c9737161eb52d9701",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "fourth_2026-11-09",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (NOK 6-K is SEC copy of third-slot 847057 incentive transfer, not raised; NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments CONT second/third/fourth; NVDA board probe CONT premarket through fourth 选股 not macro, options-flow writeup + px widen not enough; Harrison 8-K/Qualcomm/$40B/NASA Sat Moon Base/INTC Classiq/IBKR 10-Q CONT; 11/08 Musk compute comment and Eisman 11/06 wireless recap are media recaps; Boeing 5% cut not in universe; Honda $3B Ohio plant CONT not in universe; holdings new EDGAR = NOK 6-K CONT)",
@@ -1190,6 +1190,7 @@
   "intraday_news_obs038": "same-day fifth intradaily 2026-11-09 after premarket SILENT + first SILENT + second SILENT + third SILENT + fourth SILENT; CONT prior events (NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/oil-futures/INTC Classiq/NOK incentive 847057/IBKR 10-Q/NASA Moon Base Sat recap); Trump election comments CONT; NOK 6-K this window is SEC copy of third-slot transfer not raised; Musk 11/08 compute-glut comment and Eisman wireless recap not raised; Boeing 5% commercial-airplane cut not in universe not macro",
   "should_push_user": false,
   "intraday_news_state_commits": [
+    "23d033fc9c9ca9781ba0572c9737161eb52d9701",
     "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
     "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
     "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
@@ -1273,7 +1274,7 @@
   "premarket_window_et": "2026-11-06T14:38/2026-11-09T08:45",
   "premarket_news_state_commit": "5de1901adb519b6cedc0c949a60e05966e5b546a",
   "report_commit": "cd6c53e0250d0ed7bc0c397a500e20dc4fdedab8",
-  "state_commit": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
+  "state_commit": "23d033fc9c9ca9781ba0572c9737161eb52d9701",
   "push_reason": "material_new=false AND major_macro=false → SILENT (NOK 6-K is SEC copy of third-slot 847057 incentive transfer, not raised; NFP CONT premarket SHORT 11/06; midterms CONT 11/04 PUSH, Trump Mon comments CONT second/third/fourth; NVDA board probe CONT premarket through fourth 选股 not macro, options-flow writeup + px widen not enough; Harrison 8-K/Qualcomm/$40B/NASA Sat Moon Base/INTC Classiq/IBKR 10-Q CONT; 11/08 Musk compute comment and Eisman 11/06 wireless recap are media recaps; Boeing 5% cut not in universe; Honda $3B Ohio plant CONT not in universe; holdings new EDGAR = NOK 6-K CONT)",
   "intraday_news_finnhub_detail": {
     "skipped": false,
@@ -1990,7 +1991,7 @@
       "major_macro": false,
       "pushed": false,
       "report_commit": "cd6c53e0250d0ed7bc0c397a500e20dc4fdedab8",
-      "state_commit_body": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
+      "state_commit_body": "23d033fc9c9ca9781ba0572c9737161eb52d9701",
       "degraded": true,
       "note": "ok_degraded fifth ~13:42 ET Tue 11/10 HKT / Mon 11/09 ET; SILENT; MacBook engine up Gateway down snapshot 10/10; Mac mini offline; watchlist readable follow empty watch=NOK; Finnhub 67/67 hits=25 holdings=3 (SPCX 3; source caught up past ~10:59 ET to ~12:43-13:03 ET; no 429); EDGAR 67/67 raw=14 overlap=0 vs fourth new=14 holdings=1 (NOK 6-K of third-slot 847057 incentive transfer + JPM 424B2×8+FWP×5); NOK 6-K CONT not raised; NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/oil-futures/INTC Classiq/NOK/IBKR 10-Q/NASA Moon Base Sat recap CONT; Trump election comments CONT; Musk 11/08 compute-glut X comment and Eisman wireless recap not raised; Boeing 5% commercial-airplane cut not in universe not macro; midday px/NVDA wider not enough",
       "report_path": "reports/2026-11-09/intraday-news.md",
@@ -2108,7 +2109,7 @@
     "MacBook": "online_engine_gateway_down",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
+  "intraday_news_state_commit_body": "23d033fc9c9ca9781ba0572c9737161eb52d9701",
   "intraday_news_obs036": "trigger 18:42:37.718Z = 13:42:37 ET ~+8 min vs :34; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -2160,7 +2161,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
+  "state_commit_body": "23d033fc9c9ca9781ba0572c9737161eb52d9701",
   "last_report_commit": "cd6c53e0250d0ed7bc0c397a500e20dc4fdedab8",
   "intraday_news_state_tip": "f4280df478c82e958bb57a56706f1320c6163d05",
   "premarket_news_machines": {
@@ -2257,7 +2258,7 @@
   "trigger_utc": "2026-11-09T18:42:37.718Z",
   "pushed": false,
   "updated_at_utc": "2026-11-09T18:51:55.102880Z",
-  "updated_at_hkt": "2026-11-10T02:51:55+08:00",
+  "updated_at_hkt": "2026-11-10T02:52:13+08:00",
   "premarket_news_push_reason": "material_new=false AND major_macro=false → SILENT (SPCX 8-K 5.02 director resignation no-disagreement not enough; NVDA probe is 选股 not macro; NFP/midterms CONT; oil/futures px alone not enough)",
   "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-09/premarket-news.md",
   "premarket_news_run_hkt": "2026-11-09T21:42+08:00",
@@ -2287,7 +2288,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "cd6c53e",
-  "state_commit_body_short": "f346c66",
+  "state_commit_body_short": "23d033f",
   "state_tip_short": "28b3a47",
   "intraday_range_macro_quotes": {
     "^DJI": {
