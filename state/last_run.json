@@ -1434,7 +1434,7 @@
  "premarket_window_et": "2026-11-09T14:40/2026-11-10T08:45",
  "premarket_news_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "report_commit": "9aa26644ee896709717785ecd24e2b88943e7b99",
- "state_commit": "d31191aed9cc2793e043eaff99f9fd7652a58400",
+ "state_commit": "2a5e038d394c7444e6936d935a0d59877ede4a8a",
  "push_reason": "SILENT: material_new=false AND major_macro=false (October CPI CONT 11/10 SHORT; NFP CONT 11/06 SHORT; midterms CONT 11/04 PUSH; SPCX–Qualcomm CONT; INTC AH CONT 10/30; $40B/Harrison/NVDA probe+Wachtell/NOK incentive 6-K/Starbase $24B CONT; Tuesday close px alone not enough; Hegseth House procedural vote still pending ~17:30 ET, not raised; no new FOMC)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2254,8 +2254,8 @@
  "intraday_range_major_macro": false,
  "intraday_range_should_push_user": false,
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
- "intraday_range_state_commit_body": null,
- "intraday_range_state_commit": null,
+ "intraday_range_state_commit_body": "2a5e038",
+ "intraday_range_state_commit": "2a5e038",
  "push": "SILENT",
  "late_note": "trigger 19:39:53.323Z ≈14:39:53 ET ~+5 min vs :34; no cron change",
  "obs036_trigger_et": "2026-11-10T14:39:53-05:00",
@@ -2438,7 +2438,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "d31191aed9cc2793e043eaff99f9fd7652a58400",
+ "state_commit_body": "2a5e038d394c7444e6936d935a0d59877ede4a8a",
  "last_report_commit": "9aa26644ee896709717785ecd24e2b88943e7b99",
  "intraday_news_state_tip": "38343bfcfafc9ed5f5ffd6f6f2aca2939ce7f693",
  "premarket_news_machines": {
@@ -2609,7 +2609,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "9aa2664",
- "state_commit_body_short": "d31191a",
+ "state_commit_body_short": "2a5e038",
  "state_tip_short": "38343bf",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -2705,7 +2705,7 @@
   }
  },
  "intraday_range_report_commit_full": "9aa26644ee896709717785ecd24e2b88943e7b99",
- "intraday_range_state_commit_full": null,
+ "intraday_range_state_commit_full": "2a5e038d394c7444e6936d935a0d59877ede4a8a",
  "window_et": {
   "since": "2026-11-10T13:36",
   "until": "2026-11-10T14:39"
@@ -2798,7 +2798,7 @@
  "intraday_range_state_tip": null,
  "intraday_range_state_tip_short": null,
  "read_only": true,
- "state_commit_short": "d31191a",
+ "state_commit_short": "2a5e038",
  "premarket_bridge": {
   "commit": "95cff7b",
   "commit_full": "95cff7bc8d43c62223f6fcabfb77e5f6f47f8c48",
