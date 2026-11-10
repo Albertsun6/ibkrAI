@@ -1110,7 +1110,7 @@
       "should_push_user": false,
       "push": "SILENT",
       "report_commit": "c900a14182d521ad8957247c70f0f94e1b0881b0",
-      "state_body": null,
+      "state_body": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
       "state_tip": null,
       "status": "ok_degraded"
     }
@@ -1166,7 +1166,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "f4fc618de8120a9e0d001564ccebf4dfaf59f2cb",
+  "intraday_news_state_commit": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "first_2026-11-10_SILENT",
   "intraday_news_push_reason": "material_new=false AND major_macro=false → SILENT (October CPI already raised and SHORT-pushed in 11/10 premarket, this window is same-print recap + midday px; no new FOMC/PPI; Waller already logged premarket; holdings EDGAR 0; SPCX Flight 15 11/13 date is weekend announcement already written 11/09 + Starbase $24B/Qualcomm/Harrison CONT; INTC insider-buy recap + product PR + NOK external comment not enough; NFP/midterms/NVDA probe/$40B/Anthropic $26B placement/oil-futures CONT; Finnhub source index not caught up into 09:34+ ET)",
@@ -1303,6 +1303,12 @@
       "date": "2026-11-10",
       "state_body": "f4fc618de8120a9e0d001564ccebf4dfaf59f2cb",
       "report": "2e3a168851a7afeaa20179aa81511def377f8d0f"
+    },
+    {
+      "slot": "second",
+      "date": "2026-11-10",
+      "state_body": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
+      "report": "c900a14182d521ad8957247c70f0f94e1b0881b0"
     }
   ],
   "premarket_status": "ok_degraded",
@@ -1310,7 +1316,7 @@
   "premarket_window_et": "2026-11-09T14:40/2026-11-10T08:45",
   "premarket_news_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
   "report_commit": "c900a14182d521ad8957247c70f0f94e1b0881b0",
-  "state_commit": "f4fc618de8120a9e0d001564ccebf4dfaf59f2cb",
+  "state_commit": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
   "push_reason": "material_new=false AND major_macro=false → SILENT (October CPI already raised and SHORT-pushed in 11/10 premarket, this window is same-print recap + midday px; no new FOMC/PPI; Waller already logged premarket; holdings EDGAR 0; SPCX Flight 15 11/13 date is weekend announcement already written 11/09 + Starbase $24B/Qualcomm/Harrison CONT; INTC insider-buy recap + product PR + NOK external comment not enough; NFP/midterms/NVDA probe/$40B/Anthropic $26B placement/oil-futures CONT; Finnhub source index not caught up into 09:34+ ET)",
   "intraday_news_finnhub_detail": {
     "skipped": false,
@@ -2180,7 +2186,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "f4fc618de8120a9e0d001564ccebf4dfaf59f2cb",
+  "intraday_news_state_commit_body": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
   "intraday_news_obs036": "trigger 15:41:28.158Z ≈10:41:28 ET ~+7 min vs :34 (same shape as 11/09 second slot); no cron change",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -2230,7 +2236,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "f4fc618de8120a9e0d001564ccebf4dfaf59f2cb",
+  "state_commit_body": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
   "last_report_commit": "c900a14182d521ad8957247c70f0f94e1b0881b0",
   "intraday_news_state_tip": "687125dfcb88a1990e40f96323aec4c4c38fa06e",
   "premarket_news_machines": {
@@ -2366,7 +2372,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "c900a14",
-  "state_commit_body_short": "f4fc618",
+  "state_commit_body_short": "e11492d",
   "state_tip_short": "687125d",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -2464,5 +2470,5 @@
   "intraday_range_state_tip": null,
   "intraday_range_state_tip_short": null,
   "read_only": true,
-  "state_commit_short": "f4fc618"
+  "state_commit_short": "e11492d"
 }
