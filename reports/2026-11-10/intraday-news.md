@@ -1,6 +1,102 @@
 # 盘中新闻 · 2026-11-10（#134 · 模式：盘中定时 · 部分降级）
 
-接上档：盘前 `premarket_news`（commit `95cff7b`；state tip `15f7e1a`；**SHORT** · BLS 十月 CPI USDL-26-1685 季调整体环比 +0.4%、核心 +0.3%，均高过共识约 0.1 个百分点，已抬 `major_macro` 并短推）；第一档盘中（commit `2e3a168`；state body `f4fc618`；tip `419f3f5`；**SILENT**；窗 **08:45–09:34 ET**）；第二档盘中（commit `c900a14`；state body `e11492d`；tip `1a826fd`；**SILENT**；窗 **09:34–10:41 ET**）；第三档盘中（commit `bc24dae`；state body `e1f66c8`；tip `f328c6e`；**SILENT**；窗 **10:41–11:41 ET**）；第四档盘中（commit `d0f7da7`；state body `715364c`；tip `9c4b371`；**SILENT**；窗 **11:41–12:39 ET**；持仓四只本窗 EDGAR 0；十月 CPI / 沃勒 / 非农 / 选举 / NVDA 调查 / Qualcomm / Starbase 约 $24B / Harrison / INTC Classiq / NOK Moody / IBKR 10-Q / 油价 / Anthropic IPO 与约 $26B 私人配售 / Flight 15 / 零售汽油回落 $4 下方 / Logan 讲话与纽约联储家庭债务为上档补记 / 10 年期美债收益率站上 5% / 第四档 JPM 424B2×4 均为续）。本档为今日**第五档**盘中（置顶 prepend；保留第一档至第四档全文）。
+接上档：盘前 `premarket_news`（commit `95cff7b`；state tip `15f7e1a`；**SHORT** · BLS 十月 CPI USDL-26-1685 季调整体环比 +0.4%、核心 +0.3%，均高过共识约 0.1 个百分点，已抬 `major_macro` 并短推）；第一档盘中（commit `2e3a168`；state body `f4fc618`；tip `419f3f5`；**SILENT**；窗 **08:45–09:34 ET**）；第二档盘中（commit `c900a14`；state body `e11492d`；tip `1a826fd`；**SILENT**；窗 **09:34–10:41 ET**）；第三档盘中（commit `bc24dae`；state body `e1f66c8`；tip `f328c6e`；**SILENT**；窗 **10:41–11:41 ET**）；第四档盘中（commit `d0f7da7`；state body `715364c`；tip `9c4b371`；**SILENT**；窗 **11:41–12:39 ET**）；第五档盘中（commit `c7ec7d7`；state body `288b770`；tip `a62731c`；**SILENT**；窗 **12:39–13:36 ET**；持仓四只本窗 EDGAR 0；十月 CPI / 沃勒 / Logan / 非农 / 选举 / NVDA 调查 / Qualcomm / Starbase 约 $24B / Harrison / INTC Classiq / NOK Moody / IBKR 10-Q / 油价 / Anthropic IPO 与约 $26B 私人配售及 Google 约 $10B 拆条 / Flight 15 / 零售汽油回落 $4 下方 / 纽约联储家庭债务与 SNAP / 10 年期美债收益率仍在 5% 上方 / 第五档 JPM 424B2×8 / Anthropic 办公套件补记选股 / Hegseth 弹劾均为续）。本档为今日**第六档**盘中（置顶 prepend；保留第一档至第五档全文）。
+
+## 盘中 · 2026-11-10 约 14:39 ET（03:39 HKT Wed Nov 11）· 定时 · 盘中新闻 · 第六档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第六档**盘中，亦是 0–3 点 :34 HKT 窗口的最后一档；slot=`sixth ~14:39 ET / 03:39 HKT`；触发 UTC `2026-11-10T19:39:53.323Z`；接第五档终点 ≈ **13:36 ET**；**OBS-038 同日第六档盘中旗标**（盘前 **SHORT** 已报十月 CPI + 第一档至第五档均为 **SILENT**；CPI、沃勒 12 月加息表态、Logan 讲话、非农、选举、NVDA 董事会调查 / 对华出货 / 国会监督 / 周一 FBI 口径、Qualcomm、$40B、Starbase 约 $24B、Harrison 8-K、INTC Classiq / 10-Q / RBC、NOK Moody·激励计划 / IBKR 10-Q、油价/中东、Anthropic IPO 区间与约 $26B 私人配售 / Google 约 $10B 拆条、Flight 15 / 11/13 双捕获（11/09 已写）、LLY FDA GLP-1 NAION 标签（11/09 已写）、零售汽油回落 $4 下方、纽约联储家庭债务与 SNAP 拟议规则、Hegseth 弹劾、第五档 EDGAR JPM 424B2×8、Anthropic 办公套件（Claude Sheets/Office，第五档已补记选股）、10 年期美债收益率站上 / 仍在 5% 上方、盘中价量回升或持仓跌幅收窄/反弹，本档一律标「续」，不把上档正文当本窗新发现；alone 不够再抬）；OBS-036：相对 :34 档约 **+5 分钟**（触发 19:39:53.323Z ≈ 14:39:53 ET），只记**勿改 cron**；本窗条目均重新拉源判定）
+时间窗（美东）：**2026-11-10 13:36 – 约 14:39 ET**（港时约 02:36 – 03:39 HKT Wed Nov 11；公开源过滤至约 14:50 ET；EDGAR 过滤至约 15:00 ET；EST UTC−5）
+行情状态：RTH 已开约 5 小时 10 分钟（触发时）；Yahoo chart 股票取样约 **14:42 ET / 03:42 HKT**，股指期货约 **14:32 ET**，10 年期美债与 VIX 约 **14:27 ET**。盘前已 SHORT 推送 CPI，第一至第五档均 SILENT；本窗三大指数跌幅较第五档继续收窄，油价几乎持平，10 年期美债收益率约 **14:27 ET** 报 **4.992（+2.63%）**，回落到 5% 下方一线，日内高点仍为 **5.021**（第五档约 5.008、+2.96%，当时高见 5.021）。VIX **19.99（+0.35%）**，明显低于第五档约 20.83（+4.57%）。**NVDA 自第五档约 −5.64% / 168.594 的反弹回吐至约 −6.47% / 167.11**，仍高于日内低点 166.24。持仓四只中 SPCX、NOK 较第五档走强，IBKR 几乎持平，INTC 跌幅略扩。
+
+数据源状态：
+- ❌ **MacBook 离线**（`6720f21c-…` ListMachines `connected=false`）
+- ❌ **Mac mini 离线**（`072d4fa3-…` ListMachines `connected=false`）→ 默认现役 HMAC/Gateway **不可达**；**不要硬连**
+- 持仓：无 live positions → 回退 **2026-10-10 05:07 HKT 快照**（明确标注）
+- 选股：沿用 GitHub main `restart/engine/config/stock_picks.json` **64**（盘前档已核对，`generated_at` 2026-10-04；本档再核 git blob `0147e1f` 未变）；universe unique **67**
+- Finnhub ✅（盒子已有 `/tmp/finnhub_key.txt`，未把密钥拷出，本档未能从离线机器重取钥匙串）：company-news **67/67**、fail 0（初拉 60/67，末 7 只 429 已补拉成功）；calls **96**；本窗命中 **0**；持仓窗内 **0**（IBKR 0 / INTC 0 / NOK 0 / SPCX 0）；general **1**（Reuters 约 14:20 ET Hegseth 弹劾、称众议院投票在即）。源站：SPCX 最新仍停在约 **12:55 ET**（第五档已写的 Yahoo 软稿）；INTC 仍约 **12:18 ET**；IBKR 仍约 **07:20 ET**；NOK day_n=0；MSFT 最新索引仍停在约 **12:25 ET**，第五档已写的 Anthropic 办公套件稿及本窗 Wachtell / 贸易游说稿均尚未进入 Finnhub；NVDA 源站最新约 **12:48 ET**，本窗董事会聘任 Wachtell 声明尚未进入 company-news
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **13:36 – 约 15:00 ET**，**67/67 读取成功**（Visa / `V` 初拉握手超时，已单独补拉成功、本窗 0 条），本窗命中 **6**（**JPM 424B2×6**；约 13:53–14:24 ET）；**持仓四标的 0**；与第五档已列 JPM 424B2×8 **无 accession 重叠**
+- 公开 RSS ✅：CNBC Top **4** / Economy **0** / Markets **1** / Tech **4**；**Fed press_all 0**、**press_monetary 0**；Yahoo 综合 RSS 地址返回 404，已改用个股 Yahoo RSS 与 Google News RSS
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch / 官网核验（NVIDIA Newsroom 董事会独立成员声明、EIA 11 月 STEO 官网与发布时刻表、Reuters 微软游说稿为早盘已发、Hegseth 众议院程序投票尚未在本窗出结果）
+- 关注：本档两机离线，未能重读 `/assistant/v1/watchlist` → **关注列表暂不可用**（上次成功读取 11/10 05:11 HKT：面板 follow 空，watch=NOK；NOK 已在持仓）
+- 失败 / 降级：MacBook、Mac mini 均离线 → 无 live positions；持仓快照回退；关注本档暂不可用；Finnhub 对 IBKR/INTC/NOK/MSFT/NVDA 的源站索引仍未追上本窗
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注上次读取 NOK）。
+
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | MacBook、Mac mini 均离线；沿用 10/10 05:07 HKT 快照 | ⚠️ 快照 | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 选股 | GitHub main stock_picks.json（盘前已核 64；本档再核未变） | ✅ 64 | （略，同盘前） |
+| 关注·面板/峰哥 | 本档未能重读；上次成功读取 follow 空、watch=NOK | ⚠️ 暂不可用 | 上次：NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。盘前已 SHORT 的十月 CPI、第一至第五档已标续事件，本档一律标「续」。
+
+### 1. 宏观
+1. **十月 CPI = 续（盘前已抬并短推，本档不另抬）**：BLS 今天美东 **08:30** 的十月 CPI（USDL-26-1685：季调整体环比 **+0.4%**、核心 **+0.3%**，均高过共识约 0.1 个百分点）已在盘前报告写明并短推峰哥，第一至第五档已把开盘与盘中复述标续。本窗 CNBC 约 **14:36 ET** 更新同一条「S&P 500 falls after hot CPI… Live updates」、GNews 约 **13:54–14:22 ET**「U.S. stocks fall after a discouraging update on inflation」「Treasury yields jump after hot October CPI」都是同一官方打印与定价复述，**不是新的通胀打印**。周五 **11/13 08:30 ET** 的十月 PPI 仍是日历项。→ **续，不另抬 major_macro**。
+2. **三大指数跌幅继续收窄、10 年期美债收益率回落到 5% 下方一线、VIX 回落、NVDA 反弹回吐（价量；不抬）**：Yahoo 约 **14:42 ET**：道指 **52210.10（−0.34%）**、标普 **7506.64（−0.57%）**、纳指 **24978.158（−1.09%）**（相对第五档约 13:37 ET 的 −0.53% / −0.72% / −1.21%，三大指数跌幅均再收窄）。期货约 **14:32 ET**：YM=F **52291（−0.39%）**、ES=F **7530（−0.58%）**、NQ=F **27725.25（−1.03%）**。10 年期美债收益率 `^TNX` 约 **14:27 ET** 报 **4.992（+2.63%）**，回落到 5% 下方一线，日内高点仍为 **5.021**（第五档约 5.008、+2.96%）。CNBC 约 **13:48 ET**「10-year Treasury yield races back to 5%…」与第五档已写的同一 live 稿标题，属公开源更新，按续。VIX **19.99（+0.35%）**，低于第五档约 20.83（+4.57%）。WTI **86.18（−0.77%）**、Brent **91.65（−0.99%）**，与第五档几乎持平。→ **盘中价量续收窄 / 收益率从 5% 上方回落一线 / 波动率回落 / NVDA 反弹回吐 alone 不够再抬 major_macro**。
+3. **沃勒讲话 + Logan 讲话 = 续（不另抬）**：盘前已记 Waller 倾向 12 月加息、若读数更热可考虑 50 个基点；第四档已补记达拉斯联储主席 Logan「至少还需要两次 25 个基点加息」。本窗 GNews 约 **13:53–13:55 ET**「hawkish Fed」「A Fed governor leans toward a December rate hike」仍是同一早盘口径复述，**不是本窗新的官员讲话，也不是新的 FOMC 决议**。Fed Monetary / press_all **0**。→ **续，不单独再抬**。
+4. **十月非农超预期 = 续（不另抬）**：已于 **11/06 盘前 SHORT**（+165k）。本窗无新的 BLS 就业报告。
+5. **中期选举结果叙事 = 续（不另抬）**：已于 **11/04 盘前抬 major_macro 并 PUSH**。本窗 GNews 约 **14:00–14:02 ET**「Midterm Elections 2026: Congress Polls」「The Midterms Aren't Quite Over」属未决席位与复盘，仍未见表决结果，也不是新的大规模军事行动。
+6. **英伟达董事会调查 CEO 黄仁勋（续；本窗补记独董声明聘任律所，记入选股，不升格宏观）**：盘前与第一至第五档已写 11/08 起的独立调查、对华出货、国会监督与周一 FBI 口径。本窗 NVIDIA Newsroom 发布《Statement From the Independent Members of the NVIDIA Board》（日期 11/10）：独立董事已聘请前纽约南区代理联邦检察官 Joon H. Kim 及其所在的 Wachtell, Lipton, Rosen & Katz，「开展周日已宣布的全面独立调查」。CNBC 约 **14:19–14:26 ET** 报道同一声明；约 **14:02 ET** 另有稿件讨论董事 Stephen Neal 在调查中的角色。这是**周日已宣布调查的律所落地与官方声明**，**不是新的 8-K、也不是已确认的新立案文书**。Yahoo 约 **NVDA 167.11（−6.47%）**，成交约 **3.25 亿**，日内约 **166.24–174.65**（第五档约 −5.64% / 168.594，当时自约 −6.87% 反弹；本窗回吐部分反弹，低点仍为 166.24）。芯片板块市值着色与「七年低点」类标题为同题价量。→ **补记并记入选股；属既有调查的执行跟进，不够再抬；不升格 major_macro**。
+7. **油价 / 中东（续；不抬）+ 补记 EIA 11 月 STEO（官方通常约 12:00–12:15 ET 发布，落在第四档窗口；本窗才见公开源索引，不另抬）**：叙事仍是油价自高位回落、中东紧张缓和；本窗 WTI / Brent 与第五档几乎持平，仍为负值。GNews 约 **13:38 ET** Bloomberg「Falling Oil Prices and Bond Yields Offer Investors Some Relief」为同题价量。无已落地的停火协议或新的大规模军事行动硬政策。GNews 约 **14:05 ET** 转述 EIA《Short-Term Energy Outlook》11 月号：Brent 今年余下时段均值约 **$100**（11 月约 $104、12 月约 $99），2026 年年均约 **$97**，2027 年年均约 **$86**；官网标明 Release Date 11/10、Forecast Completed 11/05，发布时刻表为通常 **12:00–12:15 ET**（EST），因此正式印发落在**第四档窗口**，第五档未写入，本窗才见索引。这是例行月度展望，**不是新的库存或通胀硬打印，也不是本窗新的决议/硬政策**。→ **价量续写 + 上档窗口漏记的月度展望补记，不够再抬 major_macro**。
+8. **Anthropic IPO 路演 / 定价区间 / 约 $26B 私人配售 = 续（不抬宏观）**：盘前已记定价区间约 $70–$78、或于 11/19 上市；前几档已写估值约 $1.4 万亿、约 $26B 私人配售与 Google 约 $10B 拆条。本窗 Yahoo 约 **13:54 ET**「Alphabet makes $10 billion bet on Anthropic's massive IPO」仍是同一拆条复述。办公套件已在第五档记入选股。→ **续，不抬宏观**。
+9. **纽约联储三季度家庭债务与 SNAP 拟议规则 = 续（不另抬）**：第四档已补记。本窗 Yahoo 约 **13:47 ET** 再述信用卡债务升至纪录 **$1.29 万亿**，仍是同一份例行季度研究。→ **续，不另抬 major_macro**。
+10. **美国汽油零售价回落到 $4 以下 = 续（不抬）**：已在第三档记下。本窗 GNews 约 **13:49 ET** AAA 同题「National Average Price for Regular Gas Falls below $4 for First Time since July」，不是新的 BLS 或 EIA 库存/通胀硬打印（STEO 见第 7 条，按月度展望补记、不在此抬）。→ **续，不抬**。
+11. **Hegseth 弹劾推动（政治跟进；不抬）**：第五档已旁注其新闻发布会辩护。本窗 Finnhub general / Reuters 约 **14:20 ET**「Defiant Hegseth blasts impeachment 'farce' ahead of US House vote」。公开报道称众议院或于今晚约 **17:30 ET** 处理程序动议，**本窗尚未出现表决结果**。这仍是中期选举后的国会政治跟进，**不是新的财政打印、FOMC 决议或已落地的军事行动**。→ **旁注，不抬 major_macro**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **软稿 / 既有口径复述；跌幅收窄；不够抬**。
+   - **价量**：Yahoo 约 **141.165（−0.64%）** vs 周一收 **$142.07**（第五档约 140.405、−1.17%）；成交约 **6312 万**，日内约 **137.65–144.89**。
+   - **媒体 / Finnhub**：本窗 Finnhub 持仓 **0**（源站最新仍约 12:55 ET，第五档已写）。Yahoo 个股 RSS 约 **14:30 ET** Motley Fool「Should You Forget SpaceX and Buy These 2 … Instead?」为第三方观点，**不是公司公告**。Flight 15 11/13、Starbase 约 $24B、Qualcomm Dragonwing、Harrison 8-K、既有招股书算力口径 = **续**。
+   - **EDGAR**：本窗持仓 **0**。→ **价量跌幅收窄 / 评论软稿 / 续写 alone 不够再抬 material_new**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **跌幅略扩；无新硬披露；不够抬**。
+   - **价量**：Yahoo 约 **57.40（−3.32%）** vs 周一收 **$59.37**（第五档约 57.49、−3.17%）；成交约 **7186 万**，日内约 **56.85–60.65**。
+   - **媒体**：Yahoo 约 **14:34 ET**「Intel Stocks Fall … as Chip Rally Fades and PC Slump Clouds Q4」、约 **14:19 ET**「Buy the Dip: 5 Stocks Insiders Are Loading Up On」、GNews 约 **14:08–14:10 ET**「Caterpillar, Intel among market cap stock movers」均为价量复盘或内部人买盘软稿，不是公司新指引。Classiq / 10-Q 口径 / RBC 2027 增长评论已在前几档标续；Finnhub 本窗持仓 **0**（源站最新仍约 12:18 ET）。
+   - **EDGAR**：本窗持仓 **0**。→ **价量略扩 + 复盘软稿不够再抬 material_new**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注上次名单；快照 11,010 股）· **续：软；涨幅扩大不够抬**。
+   - Yahoo 约 **8.215（+0.43%）** vs 周一收约 **$8.18**（第五档约 8.185、+0.06%）；成交约 **4599 万**，日内约 **8.09–8.39**。Yahoo 个股 RSS / Finnhub company-news 本窗 **0**（day_n=0）。GNews 约 **13:50 ET**「Moody's Returns Nokia to Investment Grade…」为已多次标续的同一评级事件再索引。无新 6-K/硬申报 → **续，不抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· Yahoo 约 **77.42（−0.19%）** vs 周一收 **$77.57**（第五档约 77.40、−0.22%）；成交约 **142 万**，日内约 **76.715–78.53**。本窗 Yahoo/GNews/Finnhub **0**；源站最新仍约 07:20 ET。10-Q（=10/15 三季报归档）盘前已标续。→ **续，不算 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】NVDA** · 约 **−6.47%**（见宏观第 6 条）。本窗新写点是独董声明聘请 Wachtell / Joon H. Kim 执行周日已宣布的调查，属既有调查跟进；价量回吐第五档反弹。**不抬持仓 material，不升格 major_macro**。其他芯片/科技分化（Yahoo：AMD **+0.74%**，续涨；AMAT **−0.43%**、MU **−3.14%**、SNDK **−4.51%**、SOXL **−3.08%**、QCOM **+0.16%**、MSFT **−1.84%**、META **−0.03%**、AMZN **+1.50%**、GOOGL **−0.34%**、AAPL **−0.58%**、TSLA **+0.01%**、GEV **−6.06%**、CEG **−3.95%**、CAT **−2.96%**、NBIS **−7.29%**、CRWV **−3.16%**）。
+6. **【选股】MSFT** · 第五档已补记 Anthropic 办公套件与盘中急跌；本窗约 **535.13（−1.84%）**，跌幅较第五档约 −2.28% 收窄，日内低点仍为 **526.365**。Yahoo 约 **14:31 ET**「Microsoft Stock Falls On Anthropic Challenge To Office Software」为同一产品竞争复述。Yahoo 约 **13:56–14:39 ET**「Microsoft Warns a New Trade Crackdown…」「Microsoft Urges Trump to Scrap Expected Ban on Chinese Data Center Tech」对应 Reuters **早盘约 06:01 / 09:36 ET** 已发的独家稿（游说阻止拟议的中国光模块进口限制，FCC 仍在考虑、尚未落地）。**不是本窗新的硬政策，也不是持仓硬披露**。→ **选股旁注；不抬 material_new，不升格 major_macro**。
+7. **【选股】AMZN** · 第五档已写 Ring 家用无人机与巡逻机器人。本窗 CNBC 约 **14:42 ET** 为同一产品稿更新；报价约 **270.94（+1.50%）**。选股旁注，不抬宏观。
+8. **【选股】CRWV** · 第四档已预告**今日盘后**三季报（电话会约 **17:00 ET**）。本窗约 **47.43（−3.16%）**。日历项不另抬；本档仍在盘后之前，未见实绩。
+9. **【选股】JPM** · 本窗例行 **424B2×6**（定价/初步定价补充，约 13:53–14:24 ET）。例行注册文件 **不够抬**。与第五档 accession **无重叠**。
+10. **【选股】AMD / GOOGL / LLY / AAPL** · AMD 本窗续涨，多为相对 NVDA 的分析师比较；GOOGL 约 **−0.34%**，仍受 Anthropic 配售/办公工具叙事牵连；LLY 约 **+1.44%**，本窗 Yahoo 约 13:52 ET 为 Hims 业绩牵连的药品板块复盘，FDA GLP-1 NAION 标签已于 11/09 写下；AAPL 约 **14:00 ET** 有 iOS 漏洞视频稿，属选股旁注。均非持仓、非宏观。
+11. **【关注】NOK** · 本档关注列表暂不可用；见持仓条。
+
+### SEC EDGAR（11/10 13:36 ET – 约 15:00 ET）
+- 读取：**67/67** 成功；miss=0；err=0（`V` 初拉超时后已补拉，本窗 0 条）
+- 本窗命中：**6**（JPM **424B2×6**；约 13:53–14:24 ET，5 份初步定价补充 + 1 份定价补充）
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 例行 424B **不够抬** material_new_holding
+- 第五档已列的 JPM 424B2 acceptance 均在本窗之前（最晚约 13:33 ET）→ **不重复计入本窗命中**
+
+### 行情样本（Yahoo chart：股票约 14:42 ET；期货约 14:32 ET；TNX/VIX 约 14:27 ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 77.42 | −0.19 |
+| INTC | 57.40 | −3.32 |
+| NOK | 8.215 | +0.43 |
+| SPCX | 141.165 | −0.64 |
+| ^DJI | 52210.10 | −0.34 |
+| ^GSPC | 7506.64 | −0.57 |
+| ^IXIC | 24978.158 | −1.09 |
+| NVDA | 167.11 | −6.47 |
+| MSFT | 535.13 | −1.84 |
+| ^VIX | 19.99 | +0.35 |
+| ^TNX | 4.992 | +2.63 |
+| CL=F | 86.18 | −0.77 |
+| BZ=F | 91.65 | −0.99 |
+
+### 判定
+- `material_new_holding_event` = **false**（持仓四只本窗 EDGAR 0；无新 8-K / 成交确认 / 监管行动。Finnhub 持仓窗内 0；SPCX/INTC 仅为评论或价量复盘软稿，NOK Moody 再索引与涨幅扩大、IBKR 无新披露，均不够抬）
+- `major_macro` = **false**（十月 CPI 已在盘前抬过并短推，本窗只是同一读数的午后复述、股指跌幅继续收窄与 10 年期收益率回落到 5% 下方一线；无新 FOMC、无新 PPI。NVDA 独董声明聘请 Wachtell 是周日已宣布调查的执行跟进，记入选股、不升格。EIA 11 月 STEO 按官方时刻表约 12:00–12:15 ET 发布，属第四档窗口漏记、本窗补记的月度展望，不是本窗新打印。NFP / 选举 / 油价 / Anthropic IPO 与办公套件 / 家庭债务与 SNAP / 零售汽油 / Hegseth 弹劾（投票尚未出结果）/ 微软早盘贸易游说均为续或不够抬）
+- 短推：**SILENT**（无新的持仓硬命中，亦无本窗新的重大宏观）
+
+生成：2026-11-11 约 03:4x HKT · #134 盘中新闻（定时·第六档·部分降级·两机离线·持仓快照·关注暂不可用·Finnhub 67/67·EDGAR 67/67·SILENT） · 只读
 
 ## 盘中 · 2026-11-10 约 13:36 ET（02:36 HKT Wed Nov 11）· 定时 · 盘中新闻 · 第五档
 
