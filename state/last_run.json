@@ -1111,7 +1111,7 @@
       "push": "SILENT",
       "report_commit": "c900a14182d521ad8957247c70f0f94e1b0881b0",
       "state_body": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
-      "state_tip": null,
+      "state_tip": "bb7ba2d5948e47eeed5351f55e0064c798d5a013",
       "status": "ok_degraded"
     }
   ],
@@ -2238,7 +2238,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
   "last_report_commit": "c900a14182d521ad8957247c70f0f94e1b0881b0",
-  "intraday_news_state_tip": "687125dfcb88a1990e40f96323aec4c4c38fa06e",
+  "intraday_news_state_tip": "bb7ba2d5948e47eeed5351f55e0064c798d5a013",
   "premarket_news_machines": {
     "macbook": "offline",
     "mac_mini": "offline"
@@ -2337,7 +2337,7 @@
   "run_hkt": "2026-11-10T23:48+08:00",
   "premarket_news_state_tip": "15f7e1a5739c0f096426f872c52c7e62edb2f536",
   "premarket_news_state_commit_body": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
-  "state_tip": "687125dfcb88a1990e40f96323aec4c4c38fa06e",
+  "state_tip": "bb7ba2d5948e47eeed5351f55e0064c798d5a013",
   "date": "2026-11-10",
   "trigger_utc": "2026-11-10T15:41:28.158Z",
   "pushed": false,
@@ -2373,7 +2373,7 @@
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "c900a14",
   "state_commit_body_short": "e11492d",
-  "state_tip_short": "687125d",
+  "state_tip_short": "bb7ba2d",
   "intraday_range_macro_quotes": {
     "^DJI": {
       "close": 52389.75,
@@ -2465,6 +2465,13 @@
       "date": "2026-11-10",
       "tip": "687125dfcb88a1990e40f96323aec4c4c38fa06e",
       "state_body": "f4fc618de8120a9e0d001564ccebf4dfaf59f2cb"
+    },
+    {
+      "slot": "second",
+      "date": "2026-11-10",
+      "body": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
+      "report": "c900a14182d521ad8957247c70f0f94e1b0881b0",
+      "tip": "bb7ba2d5948e47eeed5351f55e0064c798d5a013"
     }
   ],
   "intraday_range_state_tip": null,
