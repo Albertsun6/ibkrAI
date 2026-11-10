@@ -1262,9 +1262,9 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-10/premarket-news.md",
  "premarket_window_et": "2026-11-09T14:40/2026-11-10T08:45",
- "premarket_news_state_commit": "5de1901adb519b6cedc0c949a60e05966e5b546a",
+ "premarket_news_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "report_commit": "95cff7bc8d43c62223f6fcabfb77e5f6f47f8c48",
- "state_commit": "34f91ddf93c18032edb81ee6f4427605042e2c8b",
+ "state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "push_reason": "major_macro=true (BLS October CPI official print: headline +0.4% vs ~0.3% consensus, core +0.3% vs ~0.2%; most 12-month changes unavailable due to Oct 2025 shutdown). material_new=false (holdings EDGAR 0).",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2070,7 +2070,7 @@
   }
  },
  "premarket_report_commit": "95cff7bc8d43c62223f6fcabfb77e5f6f47f8c48",
- "premarket_state_commit": "5de1901adb519b6cedc0c949a60e05966e5b546a",
+ "premarket_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "intraday_news_premarket_bridge": {
   "commit": "25bbe4a",
   "commit_full": "25bbe4a32cd8991eec2383483b0ca3fe5914bbf5",
@@ -2173,7 +2173,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "34f91ddf93c18032edb81ee6f4427605042e2c8b",
+ "state_commit_body": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "last_report_commit": "c46f020139d6c46149ae9322e629caa46e680ef0",
  "intraday_news_state_tip": "f4280df478c82e958bb57a56706f1320c6163d05",
  "premarket_news_machines": {
@@ -2264,7 +2264,7 @@
  "trigger": "2026-11-10T13:30:43.196Z",
  "run_hkt": "2026-11-10T21:36:05+08:00",
  "premarket_news_state_tip": "d9ea3c054630ab0ad0aacb2993588155163afc38",
- "premarket_news_state_commit_body": "5de1901adb519b6cedc0c949a60e05966e5b546a",
+ "premarket_news_state_commit_body": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "state_tip": "28b3a4787bd4e597565e507006d298c03b23d097",
  "date": "2026-11-10",
  "trigger_utc": "2026-11-10T13:30:43.196Z",
@@ -2300,7 +2300,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "95cff7b",
- "state_commit_body_short": "34f91dd",
+ "state_commit_body_short": "bf8693f",
  "state_tip_short": "28b3a47",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -2388,5 +2388,6 @@
  ],
  "intraday_range_state_tip": null,
  "intraday_range_state_tip_short": null,
- "read_only": true
+ "read_only": true,
+ "state_commit_short": "bf8693f"
 }
