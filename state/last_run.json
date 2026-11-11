@@ -2327,7 +2327,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "PENDING",
+  "state_commit_body": "e18f6212d92ed6a2c62b0a7f8517ba786da98787",
   "last_report_commit": "bea017f4780eb5e286ffc5df8f28faf166c41a49",
   "intraday_news_state_tip": "0dcfd4064619f43af48215b0f064d6b378b6ea44",
   "premarket_news_machines": {
@@ -2470,8 +2470,8 @@
   "last_run_note": "ok_degraded SILENT third slot 2026-11-11; OBS-036 trigger 11:35:12 ET ~+1 min vs :34, 勿改 cron; Finnhub 67/67 calls=89 hits=36 holdings=1 misstag SPCX Anthropic (IBKR0/INTC0/NOK0) general=0; EDGAR 67/67 hits=0 持仓 filings=0; MacBook online HMAC/watchlist ok but Gateway down positions=[] + Mac mini offline → snapshot 10/10; watchlist 可读 follow空 watch=NOK; SILENT (CPI already SHORT 11/10; FCC accepted-for-filing 11/10 not approval; SDA $9.9M 11/10 announcement backfill; price extension + CRWV wording update not enough; no new FOMC/print)",
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
-  "report_commit_short": "bea017f",
-  "state_commit_body_short": "73c0881",
+  "report_commit_short": "3f07f08",
+  "state_commit_body_short": "e18f621",
   "state_tip_short": "0dcfd40",
   "intraday_range_macro_quotes": {
     "^DJI": {
