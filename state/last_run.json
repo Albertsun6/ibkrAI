@@ -2439,7 +2439,7 @@
   "run_hkt": "2026-11-12T00:40+08:00",
   "premarket_news_state_tip": "15f7e1a5739c0f096426f872c52c7e62edb2f536",
   "premarket_news_state_commit_body": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
-  "state_tip": "PENDING",
+  "state_tip": "c5e2db7ae47e5734d7b6e70e93b2b336e51cc837",
   "date": "2026-11-11",
   "trigger_utc": "2026-11-11T16:35:12.674Z",
   "pushed": false,
@@ -2472,7 +2472,7 @@
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "3f07f08",
   "state_commit_body_short": "e18f621",
-  "state_tip_short": "0dcfd40",
+  "state_tip_short": "c5e2db7",
   "intraday_range_macro_quotes": {
     "^DJI": {
       "close": 52231.890625,
