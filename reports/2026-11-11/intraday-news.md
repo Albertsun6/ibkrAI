@@ -1,6 +1,99 @@
 # 盘中新闻 · 2026-11-11（#134 · 模式：盘中定时 · 部分降级）
 
-接上档：盘前 `premarket_news`（commit `d547ca9`；state tip `a86f596`；**SILENT** · 十月 CPI 已于 11/10 盘前 SHORT，本档不另抬；Hegseth 众议院 roll call 317 以 211–204 交付委员会已记、不升格）；第一档盘中（commit `5c0041f`；state body `04ad50f`；tip `4cbc41c`；**SILENT**；窗 **08:45–09:35 ET**）；第二档盘中（commit `15c8b98`；state body `ea43b6e`；tip `ca60e1a`；**SILENT**；窗 **09:35–10:36 ET**）；第三档盘中（commit `bea017f`；state body `73c0881`；tip `5e58e0c`；**SILENT**；窗 **10:36–11:35 ET**）；第四档盘中（commit `3f07f08`；state body `e18f621`；tip `925525d`；**SILENT**；窗 **11:35–12:37 ET**；持仓四只本窗 EDGAR 0；十月 CPI / Goolsbee PBS 访谈 / 退伍军人节日历 / 价量与芯片反弹 / Flight 15 日历 / NVDA 调查与国会期限 / 选举 / NFP / 油价 / Anthropic IPO / CRWV 选股三季报及 10b5-1 访谈 / FCC「接受立案」被误写成「批准」与 SDA 约 $9.9M 补记均为续）。本档为今日**第五档**盘中（置顶 prepend；保留第一、二、三、四档全文）。
+接上档：盘前 `premarket_news`（commit `d547ca9`；state tip `a86f596`；**SILENT** · 十月 CPI 已于 11/10 盘前 SHORT，本档不另抬；Hegseth 众议院 roll call 317 以 211–204 交付委员会已记、不升格）；第一档盘中（commit `5c0041f`；state body `04ad50f`；tip `4cbc41c`；**SILENT**；窗 **08:45–09:35 ET**）；第二档盘中（commit `15c8b98`；state body `ea43b6e`；tip `ca60e1a`；**SILENT**；窗 **09:35–10:36 ET**）；第三档盘中（commit `bea017f`；state body `73c0881`；tip `5e58e0c`；**SILENT**；窗 **10:36–11:35 ET**）；第四档盘中（commit `3f07f08`；state body `e18f621`；tip `925525d`；**SILENT**；窗 **11:35–12:37 ET**）；第五档盘中（commit `b00f273`；state body `04fd711`；tip `8284937`；**SILENT**；窗 **12:37–13:36 ET**；持仓四只本窗 EDGAR 0；十月 CPI / Goolsbee PBS 访谈 / 退伍军人节日历 / 价量与芯片反弹后回撤 / Flight 15 日历 / NVDA 调查与国会期限 / 选举 / NFP / 油价 / Anthropic IPO / CRWV 选股三季报及 10b5-1 访谈 / FCC「接受立案」与 SDA 约 $9.9M / 特委会已披露事项再述均为续）。本档为今日**第六档**盘中、亦即 0–3 点 :34 HKT **末档**（置顶 prepend；保留第一至五档全文）。
+
+## 盘中 · 2026-11-11 约 14:43 ET（03:43 HKT Thu Nov 12）· 定时 · 盘中新闻 · 第六档（今日末档）
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第六档**盘中，亦即 0–3 点 :34 HKT 末档；slot=`sixth ~14:43 ET / 03:43 HKT`；触发 UTC `2026-11-11T19:43:25.799Z`；接第五档终点 ≈ **13:36 ET**；**OBS-038 同日第六档盘中旗标**（盘前 **SILENT**：十月 CPI 已于 11/10 盘前 SHORT + 第一至五档 **SILENT**；CPI、Goolsbee PBS 访谈、Waller / Logan / Paulson、非农、选举、Hegseth 表决结果、NVDA 董事会调查与国会听证跟进、Qualcomm、$40B、Starbase 约 $24B、Harrison 8-K、INTC 财报/Classiq、NOK Moody·激励计划、IBKR 10-Q、SINGULUS 供应商公告、Flight 15 周五窗口、油价/中东、Anthropic IPO、CRWV 选股三季报及减持计划访谈、开盘以来的价量与芯片跟涨、FCC「接受立案」与 SDA 约 $9.9M、Bessent 迁入军事基地跟进、特斯拉–SpaceX 特委会已披露事项再述本档一律标「续」，不把上档正文当本窗新发现；本窗指数与持仓自午盘高点继续回撤、SoftBank 11/10 简报中英特尔预付远期合约的午后再述、EIA 11 月 STEO 再索引、Stifel 下调 CRWV 目标价、分析软稿 alone 不够再抬）；OBS-036：触发 19:43:25.799Z ≈ 14:43:25 ET，相对 :34 约 **+9 分钟**（比前几档约 1–4 分钟更靠后，仍按 OBS-036 **勿改 cron**，视为队列偏晚）；本窗条目均重新拉源判定；**退伍军人节**：纽交所/纳斯达克正常开市，债券市场休市，本日无美国宏观数据、无美联储讲者、无国债拍卖）
+时间窗（美东）：**2026-11-11 13:36 – 约 14:43 ET**（港时约 02:36 – 03:43 HKT Thu；公开源过滤至约 14:50 ET；EDGAR 过滤至约 15:00 ET；EST UTC−5）
+行情状态：RTH 已开约 5 小时 13 分钟（触发时）；Yahoo chart 股票取样约 **14:44–14:45 ET / 03:44–03:45 HKT**，股指期货与油约 **14:34–14:35 ET**，10 年期美债与 VIX 约 **14:29–14:30 ET**。相对第五档约 13:38 ET：道指仍约 **+0.47%**（52478.19 vs 52476.45），标普由 +1.61% 回至 **+1.42%**，纳指由 +2.24% 回至 **+1.87%**；持仓四只继续自午盘高点回撤，SPCX 跌幅扩大；因债券市场休市，Yahoo `^TNX` 仍约 **4.998%**（成交量 0，高低同价）**不能当成常规现券场内成交**。
+
+数据源状态：
+- ✅ **MacBook 在线**（`6720f21c-…` ListMachines `connected=true`）：合天引擎 8787 在听、HMAC 可读；**IB Gateway 4001 未监听**，`status.connected=false`，`connectivity_state=disconnected`，`values_trustworthy=false`，`account_ready=false`，`/assistant/v1/positions` 返回空数组（**不能当成已清仓**）
+- ❌ **Mac mini 离线**（`072d4fa3-…` ListMachines `connected=false`）→ 默认现役 HMAC/Gateway **不可达**；**不要硬连**
+- 持仓：MacBook positions=[] 且 Gateway 断 → 回退 **2026-10-10 05:07 HKT 快照**（明确标注；快照后若有成交，股数可能不准）
+- 选股：沿用 GitHub main `restart/engine/config/stock_picks.json` **64**（盘前档已核对，`generated_at` 2026-10-04）；universe unique **67**
+- Finnhub ✅（盒子已有 `/tmp/finnhub_key.txt`，未把密钥拷出）：company-news **67/67**、fail 0（初拉末 7 只 429 已补拉成功：VST / WAL / WMT / WPM / XEL / XOM / ZION）；calls **89**；本窗公司命中 **0**（源站公司新闻索引本窗未再给出 13:36 ET 之后的新条目，与本日第二、四档下午空窗类似，公开源改以 Yahoo / CNBC / GNews 判定）；持仓窗内 **0**（IBKR 0 / INTC 0 / NOK 0 / SPCX 0）；genuine 持仓命中 **0**；general **1**（13:53 ET CNBC 苹果期权软稿）
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **13:36 – 约 15:00 ET**，**67/67 读取成功**，本窗命中 **0**；**持仓四标的 0**
+- 公开 RSS ✅：CNBC Top **6** / Economy **1** / Markets **1** / Tech **1**；**Fed press_all 0**、**press_monetary 0**
+- 补充 ✅：Yahoo 个股 RSS、Google News RSS、Yahoo chart 报价；WebSearch（[Yahoo Finance 盘中直播](https://finance.yahoo.com/markets/live/stock-market-today-wednesday-november-11-dow-sp-500-nasdaq-nvidia-treasurys-veterans-day-140638547.html) 约 **14:38 ET** 更新、[BLS 11 月日历](https://www.bls.gov/schedule/2026/11_sched.htm) / [美联储 11 月日历](https://www.federalreserve.gov/newsevents/2026-november.htm) 仍标 11/11 无发布）
+- 关注：本档 MacBook HMAC `/assistant/v1/watchlist` **可读**（面板 follow 空，watch=NOK；NOK 已在持仓）
+- 失败 / 降级：Mac mini 离线；MacBook Gateway 未连、positions=[] → 无 live positions，持仓快照回退；`BRK.B` Yahoo chart 404（应用 `BRK-B`）；Finnhub 公司新闻本窗 0 条，公开源已补
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注本档可读 NOK）。
+
+| 来源 | 读取位置 | 状态 | 标的 |
+|---|---|---|---|
+| 持仓·股票 | MacBook 引擎 HMAC 通但 Gateway 断（positions=[]）；Mac mini 离线；沿用 10/10 05:07 HKT 快照 | ⚠️ 快照 | IBKR（3.5761）、INTC（401）、NOK（11,010）、SPCX（1） |
+| 选股 | GitHub main stock_picks.json（盘前已核 64） | ✅ 64 | （略，同盘前） |
+| 关注·面板/峰哥 | 本档 MacBook HMAC 可读；follow 空、watch=NOK | ✅ 可读 | NOK |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。盘前已写、以及 11/10 已 SHORT 的十月 CPI 等已标续事件，第一至五档已标续事件，本档一律标「续」。
+
+### 1. 宏观
+1. **十月 CPI = 续（11/10 盘前已抬并短推，本档不另抬）**：BLS USDL-26-1685 已于 **11/10 盘前 SHORT**。本窗无新的官方通胀打印，Fed Monetary / press_all **0**。BLS / 美联储日历仍将 11/11 标为退伍军人节、本日无发布、无美联储讲者、无国债拍卖。[Yahoo Finance 盘中直播](https://finance.yahoo.com/markets/live/stock-market-today-wednesday-november-11-dow-sp-500-nasdaq-nvidia-treasurys-veterans-day-140638547.html) 约 **14:38 ET** 更新仍写「投资者把押注转向下月加息」，这是周二 CPI 已给出方向的盘中复述，不是新打印。MBA 抵押贷款申请周增 6.2% 已在盘前窗口记下。周五 **11/13 08:30 ET** 十月 PPI、周四 **11/12** 初请失业金与部分美联储讲者仍是日历项。→ **续，不另抬 major_macro**。
+2. **三大指数：午后自高点回撤，仍是早盘 AI/芯片方向的延续（价量；不抬）**：Yahoo 约 **14:44–14:45 ET**：道指 **52478.19（+0.47%）**、标普 **7628.05（+1.42%）**、纳指 **25535.355（+1.87%）**（相对第五档约 13:38 ET 的 +0.47% / +1.61% / +2.24%，道指持平，标普与纳指分别回落约 0.19 / 0.37 个百分点；标普日内高约 **7647.20**，纳指日内高约 **25649.852**，均已在第五档附近见到）。期货约 **14:34–14:35 ET**：YM=F **52562（+0.47%）**、ES=F **7650.50（+1.41%）**、NQ=F **28569.50（+2.64%）**。VIX 约 **14:29–14:30 ET** 报 **17.57（−9.71%）**，较第五档 **17.41** 略回升（成交量仍为 0）。Yahoo 直播约 **14:38 ET** 仍把走强主要归因于 CoreWeave 业绩后的芯片/AI 反弹与英伟达回升，并称本日财报与经济数据清淡。Bloomberg 约 **14:10 ET**「Tech Gains Boost Stocks as Bonds Slide on Fed Bets」为同一叙事（债市今日休市，收益率引用须谨慎）。→ **盘中价量是开盘已给出方向的午后回撤，alone 不够再抬 major_macro**。
+3. **退伍军人节日历与债市休市（不抬）**：纽交所/纳斯达克正常开市；债券市场按 SIFMA 休市；日历仍称**本日无美国宏观数据、无美联储讲者、无国债拍卖**。Yahoo `^TNX` 约 **4.998（+0.30%）**，成交量 0、高低同价，与第一至五档读数相同，**不能当成常规现券场内成交**。不是新 FOMC。下一次议息日历仍为 12 月 8–9 日。
+4. **十月非农超预期 = 续（不另抬）**：已于 **11/06 盘前 SHORT**（+165k）。本窗无新的 BLS 就业报告。
+5. **中期选举结果叙事 = 续（不另抬）**：已于 **11/04 盘前抬 major_macro 并 PUSH**。Hegseth 弹劾决议已在盘前按众议院书记官 Roll Call 317（11/10 18:02 ET，211–204 动议交付委员会）记入、不升格；本窗约 13:44–14:17 ET 为同一表决的跟进稿（Reuters / Guardian / The Hill / CNN 等，以及「民主党可能掣肘行政当局在私营公司中的股权」类分析）。→ **续，不另抬**。
+6. **英伟达董事会调查 CEO 黄仁勋（续；记入选股，不升格宏观）**：11/08 起已多次写入；独董声明、开盘反弹、众议院相关委员会约 **11/18** 闭门通报期限已在前几档写入。本窗是同题盘中跟进：CNBC 约 **14:17 ET** 再发「过大而不能倒 / 融资网络」分析（第五档约 13:09 ET 已见同题）；Yahoo / CBS 约 13:52–14:27 ET 为 Baird 下调目标价、做空机构早先提示、近五日跌幅等再报。Yahoo 约 **NVDA 175.67（+4.07%）**，成交约 **2.10 亿**，日内约 **170.77–177.54**（第五档约 **177.15 / +4.95%**，高低未再外扩）。→ **续（盘前已记入选股）；价量回撤与分析再报 alone 不够再抬；不升格 major_macro**。
+7. **油价 / 中东（续；不抬）**：Yahoo 约 **14:34–14:35 ET**：WTI **86.54（+0.58%）**、Brent **92.67（+1.29%）**，低于第五档约 13:28 ET 的 **87.09 / 93.22**，也低于早盘高点。GNews 约 **13:39 ET** Oil & Gas Journal「EIA sees Brent near $100/bbl through yearend 2026」是 **11/10** 已补记的 11 月《Short-Term Energy Outlook》再索引，不是本窗新的库存或供需硬打印；约 **14:37 ET** WSJ 等为中东前景评论。→ **同题价量回撤与已记 STEO 再述，不够再抬**。
+8. **Anthropic IPO / 办公工具再报 = 续（不抬宏观）**：盘前与第一至五档已记定价区间、或于 11/19 上市，以及认购倍数与估值传闻。本窗 Yahoo 约 **13:36 ET**「Anthropic IPO could draw record retail buyers」为同题再报（亦被误挂到 SPCX）。公司不在股票池。→ **续，不抬宏观**。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+1. <span style="color:red">**【持仓】SPCX**</span>（亦在选股；快照 1 股）· **价量跌幅扩大；媒体多为分析软稿或误挂；不够抬**。
+   - **价量**：Yahoo 约 **141.40（−1.18%）** vs 周二收 **$143.09**（第五档约 **142.43 / −0.46%**）；成交约 **8925 万**，日内约 **138.623–145.16**（高低与第五档相同，未再外扩）。
+   - **媒体**：Yahoo 约 **13:46 / 14:36 ET** Motley Fool「现在该不该买 / 会不会造就百万富翁」为估值与基本面评论软稿，不是新 8-K。约 **14:00 ET** Benzinga「SpaceX 地面移动网络可能抬升 AST SpaceMobile 价值」为分析师对竞争对手的推论。约 **13:36 ET** Anthropic IPO 稿为 **误挂**。GNews SPCX 本窗查询 **0**。Flight 15 周五窗口 / Harrison 8-K / SINGULUS / Starbase 约 $24B / Qualcomm Dragonwing / FCC 11/10「接受立案」被误写成「批准」/ SDA 约 $9.9M / 特委会已披露事项 = **续**。
+   - **EDGAR**：本窗持仓 **0**。Finnhub 持仓窗内 **0**。→ **价量续跌 / 分析软稿 / 误挂不够再抬 material_new**。
+2. <span style="color:red">**【持仓】INTC**</span>（快照 401 股）· **板块跟涨继续自午盘高点回撤；本窗稿件为他人已披露事项再述，无公司硬新闻；不够抬**。
+   - **价量**：Yahoo 约 **62.725（+7.90%）** vs 周二收 **$58.13**（第五档约 **63.178 / +8.68%**）；成交约 **1.00 亿**，日内约 **60.955–64.055**（高低与第五档相同）。
+   - **媒体**：Yahoo / GNews 约 **14:10 ET** GuruFocus / Yahoo「SoftBank 以英特尔持股做预付远期合约募约 $7.4B」所依据的是 SoftBank **11/10** 投资者简报（持股公允价值与衍生品亏损已在 11/10 盘前作为「约 $70 亿亏损稿中提及英特尔持股」记下）；文中 9:45 ET 的 **$61.17 / +5.23%** 是早盘过时报价，不是英特尔本窗新 8-K，也不改变英特尔自身已披露的财务。GNews 约 **14:33 ET** TipRanks「因机器人计划上涨 8%」对应 Web Summit 里斯本展示的媒体再述，不是新申报。Finnhub 本窗个股 **0**。Q3 盘后财报 / Classiq / 首席执行官此前增持 = **续**。
+   - **EDGAR**：本窗持仓 **0**。→ **已披露事项再述与价量回撤不够再抬 material_new**。
+3. <span style="color:red">**【持仓】NOK**</span>（亦在关注本档名单；快照 11,010 股）· **续：价量略回，无新公司稿**。
+   - Yahoo 约 **8.505（+3.09%）** vs 周二收 **$8.25**（第五档约 **8.52 / +3.27%**）；成交约 **4260 万**，日内约 **8.355–8.56**（高低与第五档相同）。Yahoo / Finnhub / GNews 本窗 **0**。Moody / AI-RAN / 激励计划 6-K = **续**。无新 6-K/硬申报 → **价量略回不够抬**。
+4. <span style="color:red">**【持仓】IBKR**</span>（快照 3.5761 股）· **价量自高点继续回；本窗无新公司硬稿；不够抬**。
+   - Yahoo 约 **83.08（+7.08%）** vs 周二收 **$77.59**（第五档约 **83.419 / +7.51%**）；成交约 **435 万**，日内约 **79.68–83.78**（高低与第五档相同）。Yahoo 约 **14:20 ET** 为 Robinhood 创纪录交易日的同业稿（误或连带挂到 IBKR）。GNews 约 13:44–14:15 ET 为价格涨幅/预测软稿。Finnhub 本窗 **0**。10-Q / 十月经纪指标 = **续**。→ **价量回撤与同业软稿不够再抬 material_new**。
+
+#### 选股 / 关注命中（摘要）
+5. **【选股】CRWV** · 盘前已写三季报 8-K 及指引上调；第一至五档已写开盘价量、扩产表态，以及 CEO 称搁置/取消 10b5-1 减持计划。本窗价量自高点回撤：Yahoo 约 **60.199（+23.54%）**，成交约 **1.29 亿**，日内约 **53.81–62.025**（第五档约 **61.575 / +26.36%**，高低未再外扩）。Yahoo 约 **13:51 ET** TIKR「Stifel 把目标价从 $120 下调至 $60、维持 Hold」是业绩后的卖方目标价调整，不是新的 8-K；其余约 13:40–13:55 ET 多为同一业绩与板块跟涨的再报。本窗**无新的 CRWV 申报**（EDGAR 本窗 0）。→ **选股业绩的盘中延伸与目标价调整，不抬持仓、不升格宏观**。
+6. **【选股】NVDA** · 约 **+4.07%**（见宏观第 6 条）。调查、国会通报期限、Baird 与分析再报均为同题；**不抬持仓 material，不升格 major_macro**。其他芯片/科技（Yahoo 约 14:44–14:45 ET）：AMD **+8.77%**、AMAT **+6.65%**、MU **+12.70%**、SNDK **+15.48%**、TSM **+4.36%**、QCOM **+3.98%**、SOXL **+19.93%**、MSFT **−2.31%**、META **−0.84%**、AMZN **−1.59%**、GOOGL **+2.38%**、AAPL **+1.80%**、TSLA **+3.26%**、GEV **+1.51%**、NBIS **+16.73%**、CEG **+2.80%**。
+7. **【选股】MSFT / AMZN / META / GOOGL / AAPL / TSLA** · 本窗多为同题再报或软稿：微软与亚马逊云/自研芯片比较；CNBC 约 **13:57 ET** 再报 Meta 基建负责人交接（第五档约 13:10 ET 已写，本窗 **仍无对应 META 8-K**）；苹果期权交投；Tesla 约 **13:42 ET**「Cybertruck 产线延至 2027 年夏」为上周已表态的再述。均不抬持仓、不升格宏观。
+8. **【选股】NBIS / MU / SNDK / AMAT / AMD / TSM / LITE / CEG** · 均为 CoreWeave 业绩后的云/存储/设备/光模块/电力跟涨或财报预览软稿；NBIS 约周四将发布三季报，仍为日历预告。本窗无新 8-K。
+9. **关注**：本档列表**可读**（follow 空，watch=NOK）；NOK 见持仓条。
+
+### SEC EDGAR（11/11 13:36 ET – 约 15:00 ET）
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**0**
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 盘前与第一至五档已列的申报 acceptance 均在本窗之前 → **不重复计入本窗命中**
+
+### 行情样本（Yahoo chart：股票约 14:44–14:45 ET；期货约 14:34–14:35 ET；TNX/VIX 约 14:29–14:30 ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 83.08 | +7.08 |
+| INTC | 62.725 | +7.90 |
+| NOK | 8.505 | +3.09 |
+| SPCX | 141.40 | −1.18 |
+| ^DJI | 52478.19 | +0.47 |
+| ^GSPC | 7628.05 | +1.42 |
+| ^IXIC | 25535.355 | +1.87 |
+| NVDA | 175.67 | +4.07 |
+| CRWV | 60.199 | +23.54 |
+| ^VIX | 17.57 | −9.71 |
+| ^TNX | 4.998 | +0.30 |
+| CL=F | 86.54 | +0.58 |
+| BZ=F | 92.67 | +1.29 |
+
+注：`^TNX` 在债市休市背景下只作参考（成交量 0）。YM=F **52562（+0.47%）**、ES=F **7650.50（+1.41%）**、NQ=F **28569.50（+2.64%）**。
+
+### 判定
+- `material_new_holding_event` = **false**（持仓四只本窗 EDGAR 0；无新 8-K / 成交确认 / 最终监管批准。Finnhub 持仓窗内 0。SoftBank 预付远期是 11/10 简报再述，不是英特尔新披露。Flight 15 日历与分析软稿，以及 SPCX / INTC / IBKR / NOK 的价量回撤，不够抬）
+- `major_macro` = **false**（本日无美国官方打印、无新 FOMC；十月 CPI 已于 11/10 盘前抬过并短推。NFP / 选举 / Hegseth 表决跟进 / NVDA 调查与分析再报 / 油价回撤与已记 STEO 再索引 / Anthropic IPO 再报 / CRWV 选股业绩与目标价调整 / 指数午后回撤均为续）
+- 短推：**SILENT**（无新的持仓硬命中，亦无本窗新的重大宏观）
+
+生成：2026-11-12 约 03:55 HKT · #134 盘中新闻（定时·第六档·今日末档·部分降级·MacBook 在线但 Gateway 断·Mac mini 离线·持仓快照·关注可读·Finnhub 67/67·EDGAR 67/67·SILENT） · 只读
 
 ## 盘中 · 2026-11-11 约 13:36 ET（02:36 HKT Thu Nov 12）· 定时 · 盘中新闻 · 第五档
 
