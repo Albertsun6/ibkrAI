@@ -1274,7 +1274,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
+ "intraday_news_state_commit": "04fd7119b90e85d1273e87278322370ad147d76b",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": {
   "commit": "3f07f08",
@@ -1345,7 +1345,7 @@
  "intraday_news_obs038": "same-day fifth intradaily 2026-11-11 after 11/11 first+second+third+fourth SILENT + 11/11 premarket SILENT (October CPI already SHORT 11/10) + six 11/10 intradaily SILENT + 11/11 05:00 range SILENT; CPI/Goolsbee/Waller/NFP/midterms/Hegseth vote/NVDA probe+Congress deadline follow-up/Harrison/Qualcomm/Starbase/Flight 15/SINGULUS/oil/INTC AH/CRWV earnings+10b5-1 wording/FCC accepted-for-filing 11/10 + SDA $9.9M CONT; Tesla-SpaceX special committee is already-disclosed 10-Q/earnings-call recap; Flight 15 calendar rerun; index micro-extension and holdings pullback not enough to re-raise",
  "should_push_user": false,
  "intraday_news_state_commits": {
-  "body": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
+  "body": "04fd7119b90e85d1273e87278322370ad147d76b",
   "tip_body": "0dcfd4064619f43af48215b0f064d6b378b6ea44"
  },
  "premarket_status": "ok_degraded",
@@ -1353,7 +1353,7 @@
  "premarket_window_et": "2026-11-10T14:40/2026-11-11T08:45",
  "premarket_news_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "report_commit": "b00f273a9e0abf230fef84d7baddcfff328c34c0",
- "state_commit": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
+ "state_commit": "04fd7119b90e85d1273e87278322370ad147d76b",
  "push_reason": "SILENT: no new holding hard event, no new major macro this window",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2306,7 +2306,7 @@
   "MacBook_status_connected": false,
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
+ "intraday_news_state_commit_body": "04fd7119b90e85d1273e87278322370ad147d76b",
  "intraday_news_obs036": "trigger 18:36:48.937Z ≈13:36:48 ET ~+3 min vs :34; almost on-time; no cron change",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2357,7 +2357,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "e18f6212d92ed6a2c62b0a7f8517ba786da98787",
+ "state_commit_body": "04fd7119b90e85d1273e87278322370ad147d76b",
  "last_report_commit": "bea017f4780eb5e286ffc5df8f28faf166c41a49",
  "intraday_news_state_tip": "0dcfd4064619f43af48215b0f064d6b378b6ea44",
  "premarket_news_machines": {
@@ -2700,7 +2700,7 @@
  "intraday_range_state_tip": null,
  "intraday_range_state_tip_short": null,
  "read_only": true,
- "state_commit_short": "73c0881",
+ "state_commit_short": "04fd711",
  "premarket_bridge": {
   "commit": "d547ca9",
   "commit_full": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
@@ -2726,7 +2726,7 @@
    "oil/Iran (not enough)"
   ]
  },
- "intraday_news_state_commits_note": "second body ea43b6e; tip-sync body f055815",
+ "intraday_news_state_commits_note": "fifth body 04fd711; tip-sync pending",
  "date_et": "2026-11-11",
  "intraday_news_first_slot": {
   "commit": "5c0041f",
