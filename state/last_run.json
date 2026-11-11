@@ -1320,7 +1320,8 @@
  "intraday_news_obs038": "same-day third intradaily 2026-11-11 after 11/11 first+second SILENT + 11/11 premarket SILENT (October CPI already SHORT 11/10) + six 11/10 intradaily SILENT + 11/11 05:00 range SILENT; CPI/Goolsbee/Waller/NFP/midterms/Hegseth vote/NVDA probe+Congress deadline follow-up/Harrison/Qualcomm/Starbase/Flight 15/SINGULUS/oil/INTC AH/CRWV earnings+10b5-1 wording CONT; FCC accepted-for-filing 11/10 mis-headlined as approved + SDA $9.9M study announced 11/10 logged not raised; price extension not enough to re-raise",
  "should_push_user": false,
  "intraday_news_state_commits": {
-  "body": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75"
+  "body": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
+  "tip_body": "0dcfd4064619f43af48215b0f064d6b378b6ea44"
  },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-11/premarket-news.md",
@@ -2322,7 +2323,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
  "last_report_commit": "bea017f4780eb5e286ffc5df8f28faf166c41a49",
- "intraday_news_state_tip": "f0558159f00b45f1b45f716401e07499651e95c7",
+ "intraday_news_state_tip": "0dcfd4064619f43af48215b0f064d6b378b6ea44",
  "premarket_news_machines": {
   "macbook": "offline",
   "mac_mini": "offline"
@@ -2432,7 +2433,7 @@
  "run_hkt": "2026-11-12T00:40+08:00",
  "premarket_news_state_tip": "15f7e1a5739c0f096426f872c52c7e62edb2f536",
  "premarket_news_state_commit_body": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
- "state_tip": "f0558159f00b45f1b45f716401e07499651e95c7",
+ "state_tip": "0dcfd4064619f43af48215b0f064d6b378b6ea44",
  "date": "2026-11-11",
  "trigger_utc": "2026-11-11T16:35:12.674Z",
  "pushed": false,
@@ -2465,7 +2466,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "bea017f",
  "state_commit_body_short": "73c0881",
- "state_tip_short": "f055815",
+ "state_tip_short": "0dcfd40",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 52231.890625,
