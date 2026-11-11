@@ -2739,8 +2739,8 @@
    "body_tip": "4015eed938f6b497527372ce54f778f3eb6dc0a2"
   }
  ],
- "intraday_range_state_tip": null,
- "intraday_range_state_tip_short": null,
+ "intraday_range_state_tip": "74fa537286bb64ff093703047836496ae3fc2e55",
+ "intraday_range_state_tip_short": "74fa537",
  "read_only": true,
  "state_commit_short": "9b2d05f",
  "premarket_bridge": {
