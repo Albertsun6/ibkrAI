@@ -1285,7 +1285,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": null,
+ "intraday_news_state_commit": "9b2d05f04d2ded5ada927121458b17f143ccad08",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": {
   "commit": "b00f273",
@@ -1356,13 +1356,15 @@
  "intraday_news_run_hkt": "2026-11-12T03:55+08:00",
  "intraday_news_obs038": "same-day sixth (last) intradaily 2026-11-11 after 11/11 first+second+third+fourth+fifth SILENT + 11/11 premarket SILENT (October CPI already SHORT 11/10) + six 11/10 intradaily SILENT + 11/11 05:00 range SILENT; CPI/Goolsbee/Waller/NFP/midterms/Hegseth vote/NVDA probe+Congress deadline follow-up/Harrison/Qualcomm/Starbase/Flight 15/SINGULUS/oil/INTC AH/CRWV earnings+10b5-1 wording/FCC accepted-for-filing 11/10 + SDA $9.9M CONT; SoftBank Intel prepaid-forward is 11/10 briefing recap; EIA Nov STEO already logged 11/10; afternoon index/holdings pullback and Stifel CRWV target cut not enough to re-raise",
  "should_push_user": false,
- "intraday_news_state_commits": {},
+ "intraday_news_state_commits": {
+  "body": "9b2d05f04d2ded5ada927121458b17f143ccad08"
+ },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-11/premarket-news.md",
  "premarket_window_et": "2026-11-10T14:40/2026-11-11T08:45",
  "premarket_news_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "report_commit": "6ced3b0b0243ddfe81b109bd3b8310f17a414ce7",
- "state_commit": null,
+ "state_commit": "9b2d05f04d2ded5ada927121458b17f143ccad08",
  "push_reason": "SILENT: no new holding hard event, no new major macro this window",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2314,7 +2316,7 @@
   "MacBook_status_connected": false,
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": null,
+ "intraday_news_state_commit_body": "9b2d05f04d2ded5ada927121458b17f143ccad08",
  "intraday_news_obs036": "trigger 19:43:25.799Z ≈14:43:25 ET ~+9 min vs :34; later than prior 1–4 min slots, still queue delay; no cron change",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2365,7 +2367,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": null,
+ "state_commit_body": "9b2d05f04d2ded5ada927121458b17f143ccad08",
  "last_report_commit": "bea017f4780eb5e286ffc5df8f28faf166c41a49",
  "intraday_news_state_tip": null,
  "premarket_news_machines": {
@@ -2507,7 +2509,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "6ced3b0",
- "state_commit_body_short": "e18f621",
+ "state_commit_body_short": "9b2d05f",
  "state_tip_short": null,
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -2713,7 +2715,7 @@
  "intraday_range_state_tip": null,
  "intraday_range_state_tip_short": null,
  "read_only": true,
- "state_commit_short": null,
+ "state_commit_short": "9b2d05f",
  "premarket_bridge": {
   "commit": "d547ca9",
   "commit_full": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
@@ -2739,7 +2741,7 @@
    "oil/Iran (not enough)"
   ]
  },
- "intraday_news_state_commits_note": "sixth body pending tip-sync",
+ "intraday_news_state_commits_note": "sixth body 9b2d05f; tip-sync pending",
  "date_et": "2026-11-11",
  "intraday_news_first_slot": {
   "commit": "5c0041f",
