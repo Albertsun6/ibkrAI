@@ -2469,7 +2469,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "04ad50feaedbc2d67903bea7107e455bdb119076",
  "last_report_commit": "5c0041f9aa8f4841b671e40d5c6857fd939d7605",
- "intraday_news_state_tip": "38343bfcfafc9ed5f5ffd6f6f2aca2939ce7f693",
+ "intraday_news_state_tip": "24f81e3004a2ed8bfd021340887ce51242be2cbe",
  "premarket_news_machines": {
   "macbook": "offline",
   "mac_mini": "offline"
@@ -2624,7 +2624,7 @@
  "run_hkt": "2026-11-11T22:45+08:00",
  "premarket_news_state_tip": "15f7e1a5739c0f096426f872c52c7e62edb2f536",
  "premarket_news_state_commit_body": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
- "state_tip": "38343bfcfafc9ed5f5ffd6f6f2aca2939ce7f693",
+ "state_tip": "24f81e3004a2ed8bfd021340887ce51242be2cbe",
  "date": "2026-11-11",
  "trigger_utc": "2026-11-11T14:35:12.170Z",
  "pushed": false,
@@ -2664,7 +2664,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "5c0041f",
  "state_commit_body_short": "04ad50f",
- "state_tip_short": "38343bf",
+ "state_tip_short": "24f81e3",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 52231.890625,
@@ -2847,6 +2847,11 @@
    "body": "d31191aed9cc2793e043eaff99f9fd7652a58400",
    "report": "9114f1eb55d4322b9c6ddfa863484a8d5f71d559",
    "tip": "38343bfcfafc9ed5f5ffd6f6f2aca2939ce7f693"
+  },
+  {
+   "slot": "first",
+   "date": "2026-11-11",
+   "body_tip": "24f81e3004a2ed8bfd021340887ce51242be2cbe"
   }
  ],
  "intraday_range_state_tip": null,
@@ -2878,6 +2883,6 @@
    "oil/Iran (not enough)"
   ]
  },
- "intraday_news_state_commits_note": "first body 04ad50f",
+ "intraday_news_state_commits_note": "first body 04ad50f; tip-sync body 24f81e3",
  "date_et": "2026-11-11"
 }
