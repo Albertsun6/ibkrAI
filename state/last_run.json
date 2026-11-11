@@ -1237,7 +1237,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "d31191aed9cc2793e043eaff99f9fd7652a58400",
+ "intraday_news_state_commit": "04ad50feaedbc2d67903bea7107e455bdb119076",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "premarket 11/11 SILENT (CPI already SHORT 11/10)",
  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (October CPI already SHORT 11/10; Goolsbee PBS rerun attached to CPI; Veterans Day no US data/Fed speakers; open px / CRWV-led tech bounce / INTC +5.82% sector follow-through / Flight 15 calendar rerun not enough; NFP CONT 11/06 SHORT; midterms CONT 11/04 PUSH; Hegseth vote result already logged not raised; NVDA probe + Ives / oil / Anthropic IPO / Harrison / Qualcomm / Starbase / SINGULUS CONT)",
@@ -1457,6 +1457,12 @@
    "date": "2026-11-10",
    "state_body": "d31191aed9cc2793e043eaff99f9fd7652a58400",
    "report": "9114f1eb55d4322b9c6ddfa863484a8d5f71d559"
+  },
+  {
+   "slot": "first",
+   "date": "2026-11-11",
+   "body": "04ad50feaedbc2d67903bea7107e455bdb119076",
+   "report": "5c0041f9aa8f4841b671e40d5c6857fd939d7605"
   }
  ],
  "premarket_status": "ok_degraded",
@@ -1464,7 +1470,7 @@
  "premarket_window_et": "2026-11-10T14:40/2026-11-11T08:45",
  "premarket_news_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "report_commit": "5c0041f9aa8f4841b671e40d5c6857fd939d7605",
- "state_commit": "2a5e038d394c7444e6936d935a0d59877ede4a8a",
+ "state_commit": "04ad50feaedbc2d67903bea7107e455bdb119076",
  "push_reason": "SILENT: material_new=false AND major_macro=false (October CPI already SHORT 11/10; Goolsbee PBS rerun attached to CPI; Veterans Day no US data/Fed speakers; open px / CRWV-led tech bounce / INTC +5.82% sector follow-through / Flight 15 calendar rerun not enough; NFP CONT 11/06 SHORT; midterms CONT 11/04 PUSH; Hegseth vote result already logged not raised; NVDA probe + Ives / oil / Anthropic IPO / Harrison / Qualcomm / Starbase / SINGULUS CONT)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2410,7 +2416,7 @@
   "MacBook": "offline",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "d31191aed9cc2793e043eaff99f9fd7652a58400",
+ "intraday_news_state_commit_body": "04ad50feaedbc2d67903bea7107e455bdb119076",
  "intraday_news_obs036": "trigger 14:35:12.170Z ≈09:35:12 ET ~+1 min vs :34; almost on-time; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2461,7 +2467,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "2a5e038d394c7444e6936d935a0d59877ede4a8a",
+ "state_commit_body": "04ad50feaedbc2d67903bea7107e455bdb119076",
  "last_report_commit": "5c0041f9aa8f4841b671e40d5c6857fd939d7605",
  "intraday_news_state_tip": "38343bfcfafc9ed5f5ffd6f6f2aca2939ce7f693",
  "premarket_news_machines": {
@@ -2657,7 +2663,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "5c0041f",
- "state_commit_body_short": "2a5e038",
+ "state_commit_body_short": "04ad50f",
  "state_tip_short": "38343bf",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -2846,7 +2852,7 @@
  "intraday_range_state_tip": null,
  "intraday_range_state_tip_short": null,
  "read_only": true,
- "state_commit_short": "2a5e038",
+ "state_commit_short": "04ad50f",
  "premarket_bridge": {
   "commit": "d547ca9",
   "commit_full": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
@@ -2872,6 +2878,6 @@
    "oil/Iran (not enough)"
   ]
  },
- "intraday_news_state_commits_note": "sixth body d31191a",
+ "intraday_news_state_commits_note": "first body 04ad50f",
  "date_et": "2026-11-11"
 }
