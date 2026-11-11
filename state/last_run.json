@@ -1255,7 +1255,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "ea43b6e44b8da631ebdabc6fd303d2d5ea82948c",
+ "intraday_news_state_commit": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": {
   "commit": "15c8b98",
@@ -1319,141 +1319,15 @@
  "intraday_news_run_hkt": "2026-11-12T00:40+08:00",
  "intraday_news_obs038": "same-day third intradaily 2026-11-11 after 11/11 first+second SILENT + 11/11 premarket SILENT (October CPI already SHORT 11/10) + six 11/10 intradaily SILENT + 11/11 05:00 range SILENT; CPI/Goolsbee/Waller/NFP/midterms/Hegseth vote/NVDA probe+Congress deadline follow-up/Harrison/Qualcomm/Starbase/Flight 15/SINGULUS/oil/INTC AH/CRWV earnings+10b5-1 wording CONT; FCC accepted-for-filing 11/10 mis-headlined as approved + SDA $9.9M study announced 11/10 logged not raised; price extension not enough to re-raise",
  "should_push_user": false,
- "intraday_news_state_commits": [
-  "34f91ddf93c18032edb81ee6f4427605042e2c8b",
-  "23d033fc9c9ca9781ba0572c9737161eb52d9701",
-  "f346c66b44790baf6de7a1b8c7ea7666e5ea3eaa",
-  "cff8ff7693b5aff7b45bc26075b2e4fb03431b07",
-  "b4dd212cd0a5e3e02b873b228d0f469c6b9cf10f",
-  "9eeccc9b6dd5d4e06a215ef7b874bdb265dfb781",
-  "dc07c4cd0ed0b13ba470926215eff83b95d4fa02",
-  "2cd1571706b4508e34605ae03d188da7679c5890",
-  "c46494239625b53e1645bc346cfd7f486989a978",
-  "9b7c78e158ac920309bce6df55dcda75fe0882d8",
-  "933fa4bece423412ff3cf587dfdffa2721d21245",
-  "8a41a311be2840948ea304ac2b66bbcbe61a48a1",
-  "bd6162db2d01289dd7b1d0335f990646426f7753",
-  "335aef5257b12f80e1926f85687321233ff8efac",
-  "5894d681a630951bf9857a4d285b3bf039a968de",
-  "358ae0c29f17f48b0d6c4615c2d24987341587ca",
-  "11b3eef2429b718c81fa4b5d5f90bf687fe9c334",
-  "a7325dc108cc77fae81c71e88bf5538b04705529",
-  "f82d88a79cd7a2d7d236388cbd5bdff75a09a4d1",
-  "0e9fb13050a10e4934e143aed3a88128f57f4ad4",
-  "f11c0207b323dcb1cd3e2d7b0ad7d3ce9c017825",
-  "7f969e6a25addc5657fda7de1a188bcc40b7d51f",
-  "94d838b8047d373c01f1545972ea4aae8f9c7bd6",
-  "8de083642aaac9bfd2ea2efbe90f85ec42ce3bac",
-  "3a5a75ae17ca52c199efc71a21ba6a863b05eb4f",
-  "d0d805b0b41ed36a4f8a7486b644561b9af01eb1",
-  "0b28e40",
-  "d60b725",
-  "7c6a6960f15c01e4ffd09beb381bcaf5b7335c13",
-  "70c8161932d4a6f1b33ce2f7c3ad0ce18e05e7b0",
-  "3da40b1c71e8efcb92fbf0232336ad8633ffcbb0",
-  "69afbf47c4465d9afef8bb8e0de42f44918ec6fe",
-  "9794fa691c12649dbddeaedeae64293346b81420",
-  "8eb8b6e03316742ffb9eaba512ca5d5206152fcd",
-  "9e0623c8a19a56f8822cb881c6215354ac594088",
-  "fe4f1d2919669cee0c28b247b1a8288f99822b56",
-  "510be25208b1071c224a6773c73889776b61c2a9",
-  {
-   "slot": "first",
-   "date": "2026-11-06",
-   "body": "1c5d890446f5abf78fea40dd8191007bd792c5d6",
-   "report": "53cbfc5073015c13595054461f3b9a15e4140659",
-   "tip": "86677a9cb1c2bbcde15a07db1c2d8f7a325268d6"
-  },
-  "257d6c57969474aa330d731f347b4e5d99412eaa",
-  {
-   "slot": "third",
-   "date": "2026-11-06",
-   "kind": "body",
-   "commit": "ccaffcc44b52417935a898c26c91477f0d998d11",
-   "report": "81fb9713efe53e4ef43abb5f92d4df8ed96e6a93"
-  },
-  "ccaffcc44b52417935a898c26c91477f0d998d11",
-  {
-   "slot": "fourth",
-   "date": "2026-11-06",
-   "kind": "body",
-   "commit": "6c9e605ade8e608198bac29d0444c9d29ee63c90",
-   "report": "88bb0d70e0cd03ddb3185253c1b103033878f7dc"
-  },
-  "6c9e605ade8e608198bac29d0444c9d29ee63c90",
-  {
-   "slot": "fifth",
-   "date": "2026-11-06",
-   "kind": "body",
-   "commit": "e03d9ff2e34c8920c46988d55408f433c954485e",
-   "report": "3aed39b8b3b19c6bf40cc0122cced94969ba698a"
-  },
-  "e03d9ff2e34c8920c46988d55408f433c954485e",
-  {
-   "slot": "sixth",
-   "date": "2026-11-06",
-   "kind": "body",
-   "commit": "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
-   "report": "b1b51a8033da0f9fd229dd28eaecfbe27b4d2ed8"
-  },
-  "2e14fa25e5f46640a1af9b985d4406c9b336ea6f",
-  "bba7f4f322d928beb27481933f811cb779b79601",
-  "1bd0ca7cafe3fb5b7a28aa9b1e2416b0ca38f1de",
-  {
-   "slot": "first",
-   "date": "2026-11-10",
-   "state_body": "f4fc618de8120a9e0d001564ccebf4dfaf59f2cb",
-   "report": "2e3a168851a7afeaa20179aa81511def377f8d0f"
-  },
-  {
-   "slot": "second",
-   "date": "2026-11-10",
-   "state_body": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
-   "report": "c900a14182d521ad8957247c70f0f94e1b0881b0"
-  },
-  {
-   "slot": "third",
-   "date": "2026-11-10",
-   "state_body": "e1f66c8965fc458d59364e832daf2e8d0a997b3b",
-   "report": "bc24dae566655fefe5b5af8e3013713033c82e25"
-  },
-  {
-   "slot": "fourth",
-   "date": "2026-11-10",
-   "state_body": "715364cf6d0feaea0065907a8907cbc56eb80216",
-   "report": "d0f7da7620e9993f832b196e31e0dc3dc93c805e"
-  },
-  {
-   "slot": "fifth",
-   "date": "2026-11-10",
-   "state_body": "288b770b3135048ea66ac93456e8271d3231987d",
-   "report": "c7ec7d7389a4031ad0c80469dcb954c4e1c345bd"
-  },
-  {
-   "slot": "sixth",
-   "date": "2026-11-10",
-   "state_body": "d31191aed9cc2793e043eaff99f9fd7652a58400",
-   "report": "9114f1eb55d4322b9c6ddfa863484a8d5f71d559"
-  },
-  {
-   "slot": "first",
-   "date": "2026-11-11",
-   "body": "04ad50feaedbc2d67903bea7107e455bdb119076",
-   "report": "5c0041f9aa8f4841b671e40d5c6857fd939d7605"
-  },
-  {
-   "slot": "second",
-   "date": "2026-11-11",
-   "body": "ea43b6e44b8da631ebdabc6fd303d2d5ea82948c",
-   "report": "15c8b9877479137bf92ae15e66771224c38bcf13"
-  }
- ],
+ "intraday_news_state_commits": {
+  "body": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75"
+ },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-11/premarket-news.md",
  "premarket_window_et": "2026-11-10T14:40/2026-11-11T08:45",
  "premarket_news_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "report_commit": "bea017f4780eb5e286ffc5df8f28faf166c41a49",
- "state_commit": "ea43b6e44b8da631ebdabc6fd303d2d5ea82948c",
+ "state_commit": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
  "push_reason": "SILENT: no new holding hard event, no new major macro this window",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2395,7 +2269,7 @@
   "MacBook_status_connected": false,
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "ea43b6e44b8da631ebdabc6fd303d2d5ea82948c",
+ "intraday_news_state_commit_body": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
  "intraday_news_obs036": "trigger 16:35:12.674Z ≈11:35:12 ET ~+1 min vs :34; almost on-time; no cron change",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2446,7 +2320,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "ea43b6e44b8da631ebdabc6fd303d2d5ea82948c",
+ "state_commit_body": "73c0881ed7e70ced805bb3ce1c2afc8b5ebf2f75",
  "last_report_commit": "bea017f4780eb5e286ffc5df8f28faf166c41a49",
  "intraday_news_state_tip": "f0558159f00b45f1b45f716401e07499651e95c7",
  "premarket_news_machines": {
@@ -2590,7 +2464,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "bea017f",
- "state_commit_body_short": "ea43b6e",
+ "state_commit_body_short": "73c0881",
  "state_tip_short": "f055815",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -2789,7 +2663,7 @@
  "intraday_range_state_tip": null,
  "intraday_range_state_tip_short": null,
  "read_only": true,
- "state_commit_short": "ea43b6e",
+ "state_commit_short": "73c0881",
  "premarket_bridge": {
   "commit": "d547ca9",
   "commit_full": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
