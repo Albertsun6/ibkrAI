@@ -1,6 +1,6 @@
 {
  "premarket": "2026-11-11T13:37:49.136Z",
- "intraday": "2026-09-15T20:16:00Z",
+ "intraday": true,
  "close": {
   "IBKR": 77.59,
   "INTC": 58.13,
@@ -10,11 +10,11 @@
  "status": "ok_degraded",
  "missing": [
   "live_positions",
-  "MacBook_offline",
-  "Mac_mini_offline",
-  "watchlist_this_run"
+  "watchlist_live",
+  "gateway_hmac",
+  "preMarketPrice"
  ],
- "intraday_runs": 51,
+ "intraday_runs": 52,
  "intraday_expected": 7,
  "last_attempt_premarket": "2026-11-11T13:37:49.136Z",
  "last_attempt_premarket_status": "ok_degraded",
@@ -27,21 +27,21 @@
  "last_attempt_intraday_range_status": "ok_degraded",
  "intraday_news": true,
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-11-10T19:39:53.323Z",
+ "last_attempt_intraday_news": "2026-11-11T14:35:12.170Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
-  "Finnhub",
-  "SEC EDGAR",
-  "CNBC RSS",
-  "Fed RSS",
-  "Yahoo Finance RSS",
-  "Google News RSS",
-  "Yahoo chart quotes"
+  "finnhub",
+  "edgar",
+  "cnbc_rss",
+  "fed_rss",
+  "yahoo_chart",
+  "yahoo_rss",
+  "gnews"
  ],
  "intraday_news_failed": false,
  "intraday_news_holdings_hit": false,
  "intraday_news_macro_count": 0,
- "intraday_news_company_count": 0,
+ "intraday_news_company_count": 8,
  "intraday_range_universe": 67,
  "intraday_range_counts": {
   "universe": 67,
@@ -68,28 +68,27 @@
  "intraday_news_finnhub": {
   "skipped": false,
   "reason": null,
-  "calls": 96,
+  "calls": 85,
   "reads": "67/67",
-  "window_hits": 0,
-  "holdings_window_hits": 0,
-  "fail": 0,
-  "general": 1,
+  "window_hits": 18,
+  "holdings_window_hits": 3,
   "holdings_by_sym": {
    "IBKR": 0,
    "INTC": 0,
    "NOK": 0,
-   "SPCX": 0
+   "SPCX": 3
   },
+  "general": 2,
+  "fail": 0,
   "retried_429": [
    "VST",
-   "WAL",
    "WMT",
    "WPM",
-   "XEL",
-   "XOM",
-   "ZION"
+   "XEL"
   ],
-  "source_index_note": "source index not caught up into 13:36+ ET window: SPCX still ~12:55 (5th-slot Yahoo soft); INTC still ~12:18; IBKR ~07:20; NOK 0; MSFT still ~12:25 (office-tools and this-window Wachtell/trade-lobby items not in Finnhub); NVDA latest ~12:48 (Wachtell board statement not in company-news); general 1 (Reuters Hegseth 14:20 ahead of House vote)"
+  "wal_retried_ssl": true,
+  "since": "2026-11-11T08:45:00-05:00",
+  "until": "2026-11-11T09:50:00-05:00"
  },
  "intraday_news_holdings_universe": [
   "IBKR",
@@ -136,16 +135,13 @@
  "intraday_news_universe": 67,
  "intraday_news_edgar": {
   "reads": "67/67",
-  "hits": 6,
+  "hits": 0,
   "holdings_filings": 0,
   "miss": 0,
   "err": 0,
-  "breakdown": {
-   "JPM_424B2": 6
-  },
-  "since": "2026-11-10T13:36:00",
-  "until": "2026-11-10T15:00:00",
-  "holdings_detail": []
+  "breakdown": {},
+  "since": "2026-11-11T08:45:00",
+  "until": "2026-11-11T10:00:00"
  },
  "intraday_range_last_report": "reports/2026-11-11/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -171,7 +167,7 @@
   "unique": 67
  },
  "premarket_news_holdings_hit": [],
- "intraday_news_path": "reports/2026-11-10/intraday-news.md",
+ "intraday_news_path": "reports/2026-11-11/intraday-news.md",
  "intraday_range_total_risk_usd": 7957.6,
  "premarket_news_note": "ok_degraded 盘前 OBS-036 trigger 08:37:49 ET ~3 min late vs 08:35, 勿改 cron; Finnhub 67/67; EDGAR 67/67 holdings 0; both machines offline snapshot 10/10; watchlist 暂不可用; SILENT (CPI already SHORT 11/10; Hegseth vote result logged not raised; CRWV earnings 选股; no new FOMC/print)",
  "intraday_news_holdings": {
@@ -191,50 +187,37 @@
  "finnhub": {
   "skipped": false,
   "reason": null,
-  "calls": 89,
+  "calls": 85,
   "reads": "67/67",
-  "window_hits": 526,
-  "holdings_window_hits": 38,
+  "window_hits": 18,
+  "holdings_window_hits": 3,
   "holdings_by_sym": {
    "IBKR": 0,
-   "INTC": 8,
+   "INTC": 0,
    "NOK": 0,
-   "SPCX": 30
+   "SPCX": 3
   },
-  "general": 23,
+  "general": 2,
   "fail": 0,
   "retried_429": [
    "VST",
-   "WAL",
    "WMT",
    "WPM",
-   "XEL",
-   "XOM",
-   "ZION"
+   "XEL"
   ],
-  "source_index_note": "IBKR window 0 (Yahoo comparison ~07:45 ET); INTC latest in-window ~06:03 ET; NOK day_n/window 0; SPCX latest in-window ~06:53 ET Flight 15 note"
+  "wal_retried_ssl": true,
+  "since": "2026-11-11T08:45:00-05:00",
+  "until": "2026-11-11T09:50:00-05:00"
  },
  "edgar": {
   "reads": "67/67",
-  "hits": 40,
+  "hits": 0,
   "holdings_filings": 0,
   "miss": 0,
   "err": 0,
-  "breakdown": {
-   "JPM_424B2": 20,
-   "JPM_424B3": 3,
-   "4": 7,
-   "144": 3,
-   "425_LITE": 3,
-   "8-K_CRWV": 1,
-   "8-K_COST": 1,
-   "6-K_B": 1,
-   "S-3ASR_SO": 1,
-   "CRWV_4": 1
-  },
-  "since": "2026-11-10T14:40:00",
-  "until": "2026-11-11T08:50:00",
-  "holdings_detail": []
+  "breakdown": {},
+  "since": "2026-11-11T08:45:00",
+  "until": "2026-11-11T10:00:00"
  },
  "holdings": {
   "IBKR": 3.5761,
@@ -242,25 +225,25 @@
   "NOK": 11010.0,
   "SPCX": 1.0
  },
- "hits": 40,
+ "hits": 0,
  "sources": {
   "finnhub": true,
   "edgar": true,
   "cnbc_rss": true,
   "fed_rss": true,
+  "yahoo_chart": true,
   "yahoo_rss": true,
-  "yahoo_daily": true,
+  "gnews": true,
   "websearch": true,
-  "live_positions": false,
-  "watchlist": false
+  "gateway": false
  },
  "failed": [
   "MacBook offline",
   "Mac mini offline",
-  "holdings snapshot 2026-10-10",
-  "watchlist unread this run"
+  "watchlist unread",
+  "live positions unavailable"
  ],
- "intraday_news_note": "ok_degraded SILENT sixth slot 2026-11-10; no new holding hard event; no new major macro",
+ "intraday_news_note": "ok_degraded SILENT first slot 2026-11-11; OBS-036 trigger 09:35:12 ET ~+1 min vs :34, 勿改 cron; Finnhub 67/67 calls=85 hits=18 holdings=3 (SPCX3/INTC0/NOK0/IBKR0) general=2; EDGAR 67/67 hits=0 持仓 filings=0; both machines offline snapshot 10/10; watchlist 暂不可用; SILENT (CPI already SHORT 11/10; Goolsbee rerun not raised; INTC/IBKR open px + CRWV-led chip bounce not enough; no new FOMC/print)",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -268,8 +251,8 @@
   "SPCX": 1.0
  },
  "intraday_news_window_et": {
-  "since": "2026-11-10T12:39",
-  "until": "2026-11-10T13:36"
+  "since": "2026-11-11T08:45",
+  "until": "2026-11-11T09:35"
  },
  "intraday_range_note": "11/11 05:00 收盘后区间 ok_degraded SILENT：Yahoo 67/67 close=2026-11-10；持仓快照(两机离线)；关注暂不可用 last 11/10 05:11 HKT follow空 watch=NOK；Finnhub 67/67 hits=9 holdings=0；十月CPI已SHORT标续；NFP/Qualcomm/选举/INTC AH/$40B/Harrison/NVDA调查/Starbase/周二价量续；无新FOMC",
  "premarket_news_macro_count": 10,
@@ -284,9 +267,9 @@
  },
  "premarket_news_window_et": "2026-11-10T14:40/2026-11-11T08:45",
  "premarket_news_pushed": false,
- "intraday_news_report": "reports/2026-11-10/intraday-news.md",
- "intraday_news_run": "run1110i6",
- "intraday_news_trigger": "2026-11-10T19:39:53.323Z",
+ "intraday_news_report": "reports/2026-11-11/intraday-news.md",
+ "intraday_news_run": "run1111i1",
+ "intraday_news_trigger": "2026-11-11T14:35:12.170Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook and Mac mini both offline this run; do not hard-connect)",
  "intraday_range_yahoo_close_date": "2026-11-10",
@@ -313,20 +296,20 @@
  ],
  "intraday_range_run_hkt": "2026-11-11T05:07+08:00",
  "intraday_range_trigger": "2026-11-10T21:00:56.161Z",
- "intraday_news_report_commit": "9114f1eb55d4322b9c6ddfa863484a8d5f71d559",
+ "intraday_news_report_commit": "5c0041f9aa8f4841b671e40d5c6857fd939d7605",
  "intraday_news_material_new_holding_event": false,
  "intraday_news_major_macro": false,
  "premarket_news_report": "reports/2026-11-11/premarket-news.md",
  "premarket_news_report_commit": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
  "intraday_range_report_commit": "9aa2664",
- "intraday_news_slot": "sixth ~14:39 ET / 03:39 HKT",
+ "intraday_news_slot": "first ~09:35 ET / 22:35 HKT",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
   "holdings": 4,
   "picks": 64,
   "watchlist_last": 1,
   "unique": 67,
-  "watchlist_available": false
+  "watchlist_this_run": "unavailable"
  },
  "intraday_range_closes": {
   "IBKR": 77.59,
@@ -1185,18 +1168,35 @@
    "state_tip": "38343bfcfafc9ed5f5ffd6f6f2aca2939ce7f693",
    "status": "ok_degraded",
    "state_body": "d31191aed9cc2793e043eaff99f9fd7652a58400"
+  },
+  {
+   "date": "2026-11-11",
+   "slot": "first",
+   "trigger": "2026-11-11T14:35:12.170Z",
+   "window": "08:45-09:35 ET",
+   "status": "ok_degraded",
+   "push": "SILENT",
+   "material_new": false,
+   "major_macro": false,
+   "finnhub": "67/67 hits=18 hold=3",
+   "edgar": "67/67 hits=0 hold=0"
   }
  ],
  "premarket_news_run": "2026-11-11T21:50+08:00",
- "mode": "premarket_news",
- "slot": "premarket",
- "slot_label": "premarket ~08:35 ET / 21:35 HKT",
- "triggered_at": "2026-11-11T13:37:49.136Z",
- "window_et_start": "2026-11-10T14:40",
- "window_et_end": "2026-11-11T08:45",
- "window": "2026-11-10T14:40/2026-11-11T08:45",
- "report_path": "reports/2026-11-11/premarket-news.md",
- "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-11/premarket-news.md",
+ "mode": "intraday_news",
+ "slot": "first",
+ "slot_label": "first ~09:35 ET / 22:35 HKT",
+ "triggered_at": "2026-11-11T14:35:12.170Z",
+ "window_et_start": "2026-11-11T08:45",
+ "window_et_end": "2026-11-11T09:35",
+ "window": {
+  "since_et": "2026-11-11T08:45",
+  "until_et": "2026-11-11T09:35",
+  "since_utc": "2026-11-11T13:45:00Z",
+  "until_utc": "2026-11-11T14:35:00Z"
+ },
+ "report_path": "reports/2026-11-11/intraday-news.md",
+ "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-11/intraday-news.md",
  "degraded": true,
  "degraded_reasons": [
   "MacBook offline this run",
@@ -1208,17 +1208,17 @@
  "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook and Mac mini both offline this run; do not hard-connect)",
  "universe_count": 67,
  "rss": {
-  "CNBC_Top": 28,
-  "CNBC_Economy": 2,
-  "CNBC_Markets": 3,
-  "CNBC_Tech": 16,
+  "CNBC Top": 9,
+  "CNBC Economy": 0,
+  "CNBC Markets": 0,
+  "CNBC Tech": 2,
   "Fed": 0,
-  "Fed_Monetary": 0
+  "Fed Monetary": 0
  },
  "material_new_holding_event": false,
- "material_new_holding_event_note": "holdings EDGAR 0; SINGULUS HJT line is supplier PR with SpaceX exec quote but no SPCX 8-K; Flight 15 Fri 17:45 ET calendar update; Harrison/Qualcomm/Starbase/INTC AH/NOK 6-K CONT",
+ "material_new_holding_event_note": "holdings EDGAR 0; SPCX Flight 15 calendar rerun / soft/mis-tags; INTC/IBKR/NOK open px or sector bounce, no 8-K",
  "major_macro": false,
- "major_macro_note": "October CPI already SHORT 11/10; Goolsbee/Waller/Logan/Paulson are commentary on that print; NFP/midterms already pushed; Hegseth House vote 211-204 refer-to-committee (clerk 317, 18:02 ET) logged as political follow-through, not raised; Veterans Day / bond close / no data calendar; futures/oil/VIX px not enough; no new FOMC; PPI Friday calendar",
+ "major_macro_note": "Veterans Day no US print/Fed speakers. October CPI already SHORT. Goolsbee CNBC 09:24 is same PBS interview, not raised. Open px / CRWV bounce not enough.",
  "prev_premarket": {
   "report": "reports/2026-11-10/premarket-news.md",
   "commit": "95cff7bc8d43c62223f6fcabfb77e5f6f47f8c48",
@@ -1230,8 +1230,8 @@
   "MacBook": "offline",
   "Mac_mini": "offline"
  },
- "run_id": "run1111pm",
- "updated_at": "2026-11-11T13:43:47.140525+00:00",
+ "run_id": "run1111i1",
+ "updated_at": "2026-11-11T14:39:48.277021+00:00",
  "last_premarket_report": "reports/2026-11-11/premarket-news.md",
  "premarket_news_should_push_user": false,
  "premarket_news_major_macro": false,
@@ -1239,91 +1239,108 @@
  "intraday_news_should_push_user": false,
  "intraday_news_state_commit": "d31191aed9cc2793e043eaff99f9fd7652a58400",
  "intraday_news_mode": "intraday_news",
- "intraday_news_prior_slot": "fifth ~13:36 ET / 02:36 HKT",
- "intraday_news_push_reason": "SILENT: no new holding hard event and no new major macro",
- "intraday_news_report_path": "reports/2026-11-10/intraday-news.md",
- "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-10/intraday-news.md",
+ "intraday_news_prior_slot": "premarket 11/11 SILENT (CPI already SHORT 11/10)",
+ "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (October CPI already SHORT 11/10; Goolsbee PBS rerun attached to CPI; Veterans Day no US data/Fed speakers; open px / CRWV-led tech bounce / INTC +5.82% sector follow-through / Flight 15 calendar rerun not enough; NFP CONT 11/06 SHORT; midterms CONT 11/04 PUSH; Hegseth vote result already logged not raised; NVDA probe + Ives / oil / Anthropic IPO / Harrison / Qualcomm / Starbase / SINGULUS CONT)",
+ "intraday_news_report_path": "reports/2026-11-11/intraday-news.md",
+ "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-11/intraday-news.md",
  "intraday_news_degraded": true,
  "intraday_news_quotes_sample": {
   "IBKR": {
-   "price": 77.42,
-   "chg_pct": -0.19
+   "price": 80.14,
+   "chg_pct": 3.29,
+   "ts_et": "2026-11-11T09:36:24"
   },
   "INTC": {
-   "price": 57.4,
-   "chg_pct": -3.32
+   "price": 61.515,
+   "chg_pct": 5.82,
+   "ts_et": "2026-11-11T09:36:26"
   },
   "NOK": {
-   "price": 8.215,
-   "chg_pct": 0.43
+   "price": 8.445,
+   "chg_pct": 2.43,
+   "ts_et": "2026-11-11T09:36:26"
   },
   "SPCX": {
-   "price": 141.165,
-   "chg_pct": -0.64
+   "price": 143.24,
+   "chg_pct": 0.1,
+   "ts_et": "2026-11-11T09:36:26"
   },
   "^DJI": {
-   "price": 52210.1,
-   "chg_pct": -0.34
+   "price": 52165.77,
+   "chg_pct": -0.13,
+   "ts_et": "2026-11-11T09:36:26"
   },
   "^GSPC": {
-   "price": 7506.64,
-   "chg_pct": -0.57
+   "price": 7584.55,
+   "chg_pct": 0.85,
+   "ts_et": "2026-11-11T09:36:19"
   },
   "^IXIC": {
-   "price": 24978.158,
-   "chg_pct": -1.09
+   "price": 25430.506,
+   "chg_pct": 1.45,
+   "ts_et": "2026-11-11T09:36:25"
   },
   "NVDA": {
-   "price": 167.11,
-   "chg_pct": -6.47
+   "price": 173.87,
+   "chg_pct": 3.01,
+   "ts_et": "2026-11-11T09:36:22"
   },
-  "MSFT": {
-   "price": 535.13,
-   "chg_pct": -1.84
-  },
-  "^VIX": {
-   "price": 19.99,
-   "chg_pct": 0.35
-  },
-  "^TNX": {
-   "price": 4.992,
-   "chg_pct": 2.63
-  },
-  "CL=F": {
-   "price": 86.18,
-   "chg_pct": -0.77
-  },
-  "BZ=F": {
-   "price": 91.65,
-   "chg_pct": -0.99
+  "CRWV": {
+   "price": 54.536,
+   "chg_pct": 11.91,
+   "ts_et": "2026-11-11T09:36:30"
   },
   "YM=F": {
-   "price": 52291.0,
-   "chg_pct": -0.39
+   "price": 52426.0,
+   "chg_pct": 0.21,
+   "ts_et": "2026-11-11T09:26:24"
   },
   "ES=F": {
-   "price": 7530.0,
-   "chg_pct": -0.58
+   "price": 7616.75,
+   "chg_pct": 0.96,
+   "ts_et": "2026-11-11T09:26:28"
   },
   "NQ=F": {
-   "price": 27725.25,
-   "chg_pct": -1.03
+   "price": 28376.75,
+   "chg_pct": 1.95,
+   "ts_et": "2026-11-11T09:26:28"
+  },
+  "CL=F": {
+   "price": 87.06,
+   "chg_pct": 1.19,
+   "ts_et": "2026-11-11T09:26:27"
+  },
+  "BZ=F": {
+   "price": 92.63,
+   "chg_pct": 1.25,
+   "ts_et": "2026-11-11T09:26:21"
+  },
+  "^TNX": {
+   "price": 4.998,
+   "chg_pct": 0.3,
+   "ts_et": "2026-11-11T09:21:24",
+   "note": "bond market closed Veterans Day; volume 0"
+  },
+  "^VIX": {
+   "price": 18.33,
+   "chg_pct": -5.81,
+   "ts_et": "2026-11-11T09:21:16"
   },
   "AMD": {
-   "price": 512.33,
-   "chg_pct": 0.74
+   "price": 531.65,
+   "chg_pct": 3.19
   },
-  "AMZN": {
-   "price": 270.94,
-   "chg_pct": 1.5
+  "MU": {
+   "price": 767.902,
+   "chg_pct": 5.9
   },
-  "GOOGL": {
-   "price": 287.17,
-   "chg_pct": -0.34
+  "NBIS": {
+   "price": 150.06,
+   "chg_pct": 11.99
   }
  },
- "intraday_news_run_hkt": "2026-11-11T03:50+08:00",
- "intraday_news_obs038": "same-day sixth intradaily after 11/10 premarket SHORT (October CPI) + first SILENT + second SILENT + third SILENT + fourth SILENT + fifth SILENT; CPI/Waller/Logan/NFP/midterms/NVDA probe/Harrison/Qualcomm/$40B/Starbase/Flight 15/oil/INTC Classiq/NOK Moody/IBKR 10-Q/Anthropic IPO+$26B/fifth-slot JPM 424B2×8/NY Fed household debt/SNAP/Anthropic office tools CONT; NVDA board retained Wachtell/Joon H. Kim (Sunday-announced probe follow-through) logged under 选股 not raised; EIA November STEO backfilled (official schedule ~12:00-12:15 ET in fourth window; GNews 14:05 index) not raised; 10y slipped to 4.992 just below 5% / narrower index losses / NVDA gave back fifth-slot bounce / Hegseth House vote not yet out not enough to re-raise",
+ "intraday_news_run_hkt": "2026-11-11T22:45+08:00",
+ "intraday_news_obs038": "same-day first intradaily 2026-11-11 after 11/11 premarket SILENT (October CPI already SHORT 11/10) + six 11/10 intradaily SILENT + 11/11 05:00 range SILENT; CPI/Goolsbee/Waller/Logan/Paulson/NFP/midterms/Hegseth vote result/NVDA probe+Wachtell/Harrison/Qualcomm/$40B/Starbase/Flight 15/SINGULUS/oil/INTC AH/NOK Moody/IBKR 10-Q/Anthropic IPO/CRWV earnings CONT; open px and chip bounce not enough to re-raise",
  "should_push_user": false,
  "intraday_news_state_commits": [
   "34f91ddf93c18032edb81ee6f4427605042e2c8b",
@@ -1446,34 +1463,33 @@
  "premarket_report": "reports/2026-11-11/premarket-news.md",
  "premarket_window_et": "2026-11-10T14:40/2026-11-11T08:45",
  "premarket_news_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
- "report_commit": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
+ "report_commit": "5c0041f9aa8f4841b671e40d5c6857fd939d7605",
  "state_commit": "2a5e038d394c7444e6936d935a0d59877ede4a8a",
- "push_reason": "SILENT: material_new=false AND major_macro=false (October CPI CONT 11/10 SHORT; NFP CONT 11/06 SHORT; midterms CONT 11/04 PUSH; Hegseth vote result logged not raised; Goolsbee/Waller/Logan/Paulson CONT of CPI; SPCX–Qualcomm / Starbase / Harrison / Flight 15 / SINGULUS no 8-K / INTC AH / NOK 6-K CONT; Veterans Day calendar; futures/oil px not enough; no new FOMC)",
+ "push_reason": "SILENT: material_new=false AND major_macro=false (October CPI already SHORT 11/10; Goolsbee PBS rerun attached to CPI; Veterans Day no US data/Fed speakers; open px / CRWV-led tech bounce / INTC +5.82% sector follow-through / Flight 15 calendar rerun not enough; NFP CONT 11/06 SHORT; midterms CONT 11/04 PUSH; Hegseth vote result already logged not raised; NVDA probe + Ives / oil / Anthropic IPO / Harrison / Qualcomm / Starbase / SINGULUS CONT)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
   "reason": null,
-  "calls": 96,
+  "calls": 85,
   "reads": "67/67",
-  "window_hits": 0,
-  "holdings_window_hits": 0,
-  "fail": 0,
-  "general": 1,
+  "window_hits": 18,
+  "holdings_window_hits": 3,
   "holdings_by_sym": {
    "IBKR": 0,
    "INTC": 0,
    "NOK": 0,
-   "SPCX": 0
+   "SPCX": 3
   },
+  "general": 2,
+  "fail": 0,
   "retried_429": [
    "VST",
-   "WAL",
    "WMT",
    "WPM",
-   "XEL",
-   "XOM",
-   "ZION"
+   "XEL"
   ],
-  "source_index_note": "source index not caught up into 13:36+ ET window: SPCX still ~12:55 (5th-slot Yahoo soft); INTC still ~12:18; IBKR ~07:20; NOK 0; MSFT still ~12:25 (office-tools and this-window Wachtell/trade-lobby items not in Finnhub); NVDA latest ~12:48 (Wachtell board statement not in company-news); general 1 (Reuters Hegseth 14:20 ahead of House vote)"
+  "wal_retried_ssl": true,
+  "since": "2026-11-11T08:45:00-05:00",
+  "until": "2026-11-11T09:50:00-05:00"
  },
  "intraday_news_runs": [
   {
@@ -2258,10 +2274,19 @@
    "should_push_user": false,
    "push": "SILENT",
    "report_commit": "9114f1eb55d4322b9c6ddfa863484a8d5f71d559"
+  },
+  {
+   "date": "2026-11-11",
+   "slot": "first",
+   "run_id": "run1111i1",
+   "trigger": "2026-11-11T14:35:12.170Z",
+   "push": "SILENT",
+   "status": "ok_degraded",
+   "report_commit": "5c0041f9aa8f4841b671e40d5c6857fd939d7605"
   }
  ],
- "obs038": "first premarket of 2026-11-11 after 11/10 premarket SHORT (October CPI) + six 11/10 intraday SILENT + 11/11 05:00 range SILENT; CPI/Waller/Logan/Goolsbee/Paulson/NFP/midterms/NVDA probe+Wachtell/Harrison/Qualcomm/$40B/Starbase/Flight 15/oil/INTC AH/NOK incentive/IBKR 10-Q/Anthropic IPO CONT; Hegseth vote result new but not raised; CRWV Q3 8-K logged under 选股; SINGULUS contract no SPCX 8-K not raised",
- "note": "ok_degraded 盘前 OBS-036 trigger 08:37:49 ET ~3 min late vs 08:35, 勿改 cron; Finnhub 67/67; EDGAR 67/67 holdings 0; both machines offline snapshot 10/10; watchlist 暂不可用; SILENT (CPI already SHORT 11/10; Hegseth vote result logged not raised; CRWV earnings 选股; no new FOMC/print)",
+ "obs038": "same-day first intradaily 2026-11-11 after 11/11 premarket SILENT (October CPI already SHORT 11/10) + six 11/10 intradaily SILENT + 11/11 05:00 range SILENT; CPI/Goolsbee/Waller/Logan/Paulson/NFP/midterms/Hegseth vote result/NVDA probe+Wachtell/Harrison/Qualcomm/$40B/Starbase/Flight 15/SINGULUS/oil/INTC AH/NOK Moody/IBKR 10-Q/Anthropic IPO/CRWV earnings CONT; open px and chip bounce not enough to re-raise",
+ "note": "ok_degraded SILENT first slot 2026-11-11; OBS-036 trigger 09:35:12 ET ~+1 min vs :34, 勿改 cron; Finnhub 67/67 calls=85 hits=18 holdings=3 (SPCX3/INTC0/NOK0/IBKR0) general=2; EDGAR 67/67 hits=0 持仓 filings=0; both machines offline snapshot 10/10; watchlist 暂不可用; SILENT (CPI already SHORT 11/10; Goolsbee rerun not raised; INTC/IBKR open px + CRWV-led chip bounce not enough; no new FOMC/print)",
  "intraday_range_push_reason": "SILENT: material_new=false AND major_macro=false (October CPI CONT 11/10 SHORT; NFP CONT 11/06 SHORT; midterms CONT 11/04 PUSH; SPCX–Qualcomm CONT; INTC AH CONT 10/30; $40B/Harrison/NVDA probe+Wachtell/NOK incentive 6-K/Starbase $24B CONT; Tuesday close px alone not enough; Hegseth House procedural vote still pending ~17:30 ET, not raised; no new FOMC)",
  "intraday_range_material_new_holding_event": false,
  "intraday_range_major_macro": false,
@@ -2269,10 +2294,10 @@
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
  "intraday_range_state_commit_body": "2a5e038",
  "intraday_range_state_commit": "2a5e038",
- "push": false,
+ "push": "SILENT",
  "late_note": "trigger 13:37:49.136Z ≈08:37:49 ET ~+3 min vs 08:35; no cron change",
  "obs036_trigger_et": "2026-11-11T08:37:49-05:00",
- "obs036": "trigger 2026-11-11T13:37:49.136Z ≈08:37:49 ET ~3 min late vs 08:35; still premarket; do not change cron",
+ "obs036": "trigger 14:35:12.170Z ≈09:35:12 ET ~+1 min vs :34; almost on-time; do not change cron",
  "premarket_news_quotes_sample": {
   "IBKR": {
    "price": 77.59,
@@ -2356,77 +2381,29 @@
  "premarket_report_commit": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
  "premarket_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "intraday_news_premarket_bridge": {
-  "commit": "95cff7b",
-  "commit_full": "95cff7bc8d43c62223f6fcabfb77e5f6f47f8c48",
-  "state_tip": "15f7e1a",
-  "state_tip_full": "15f7e1a5739c0f096426f872c52c7e62edb2f536",
-  "pushed": true,
-  "push": "SHORT",
-  "first_slot_commit": "2e3a168",
-  "first_slot_commit_full": "2e3a168851a7afeaa20179aa81511def377f8d0f",
-  "first_slot_state_body": "f4fc618",
-  "first_slot_state_body_full": "f4fc618de8120a9e0d001564ccebf4dfaf59f2cb",
-  "first_slot_tip": "419f3f5",
-  "first_slot_tip_full": "419f3f59c6c10cba82a6062aa118fda78fbaffb2",
-  "first_slot_push": "SILENT",
+  "commit": "d547ca9",
+  "commit_full": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
+  "state_tip": "a86f596",
+  "state_tip_full": "a86f596b5a83bbd26f7f110eb6db311a65a54ff1",
+  "state_body": "8ba7d4b",
+  "pushed": false,
+  "push": "SILENT",
   "events_CONT": [
    "October CPI USDL-26-1685 (11/10 premarket SHORT)",
-   "Waller Dec hike comment (premarket, under CPI, not separately raised)",
+   "Goolsbee PBS interview (11/11 premarket, under CPI, not separately raised; 09:24 CNBC rerun same interview)",
+   "Waller / Logan / Paulson comments (under CPI)",
    "October NFP +165k (11/06 premarket SHORT)",
    "Democrats midterm sweep (11/04 premarket PUSH)",
+   "Hegseth House roll call 317 211-204 refer to committee (11/11 premarket logged, not raised)",
    "SPCX 8-K 5.02 Harrison (not enough)",
    "SPCX-Qualcomm Dragonwing (11/04 PUSH)",
    "Starbase ~$24B proposal (11/10 range, not enough)",
-   "Flight 15 target Nov 13 dual catch (announced weekend, written 11/09, not enough)",
-   "NVDA board investigation (选股, not macro)",
-   "oil/Iran + midday px (not enough)",
-   "Anthropic IPO range + ~$26B private placement recap (not macro)",
-   "first-slot EDGAR JPM 424B2×1",
-   "first-slot Finnhub INTC TSMC-physics soft note",
-   "second-slot EDGAR JPM 424B2×26 + SCHEDULE 13G×1",
-   "second-slot Flight 15 11/13 recap (already written 11/09)",
-   "third-slot 10y yield touching 5.0 / wider midday px (not enough)",
-   "third-slot SPCX AI-vs-Starlink Q3 recap (not new 8-K)",
-   "third-slot Finnhub INTC Harsh Base Case soft note",
-   "third-slot EDGAR JPM 424B2×18",
-   "retail gasoline under $4 (not an official print)",
-   "fourth-slot 10y yield above 5% / NVDA -6.87% (not enough)",
-   "fourth-slot EDGAR JPM 424B2×4",
-   "Logan speech + NY Fed Q3 household debt (backfilled in fourth, not re-raised)",
-   "SNAP proposed categorical-eligibility rule (not a final rule)",
-   "fifth-slot 10y still above 5% / NVDA bounce -5.64% (not enough)",
-   "fifth-slot EDGAR JPM 424B2×8",
-   "Anthropic Claude Sheets/Office tools (backfilled in fifth as 选股, not raised)",
-   "Hegseth impeachment politics (not enough; fifth-slot Pentagon remarks)"
-  ],
-  "second_slot_commit": "c900a14",
-  "second_slot_commit_full": "c900a14182d521ad8957247c70f0f94e1b0881b0",
-  "second_slot_state_body": "e11492d",
-  "second_slot_state_body_full": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
-  "second_slot_tip": "1a826fd",
-  "second_slot_tip_full": "1a826fdb8aac7bd22f710cb53077300162fe90f0",
-  "second_slot_push": "SILENT",
-  "third_slot_commit": "bc24dae",
-  "third_slot_commit_full": "bc24dae566655fefe5b5af8e3013713033c82e25",
-  "third_slot_state_body": "e1f66c8",
-  "third_slot_state_body_full": "e1f66c8965fc458d59364e832daf2e8d0a997b3b",
-  "third_slot_tip": "f328c6e",
-  "third_slot_tip_full": "f328c6ef160e96808b18add1116a7a017ddac9fe",
-  "third_slot_push": "SILENT",
-  "fourth_slot_commit": "d0f7da7",
-  "fourth_slot_commit_full": "d0f7da7620e9993f832b196e31e0dc3dc93c805e",
-  "fourth_slot_state_body": "715364c",
-  "fourth_slot_state_body_full": "715364cf6d0feaea0065907a8907cbc56eb80216",
-  "fourth_slot_tip": "9c4b371",
-  "fourth_slot_tip_full": "9c4b3717150525f383fb4ef5775fcd9c92a77da8",
-  "fourth_slot_push": "SILENT",
-  "fifth_slot_commit": "c7ec7d7",
-  "fifth_slot_commit_full": "c7ec7d7389a4031ad0c80469dcb954c4e1c345bd",
-  "fifth_slot_state_body": "288b770",
-  "fifth_slot_state_body_full": "288b770b3135048ea66ac93456e8271d3231987d",
-  "fifth_slot_tip": "a62731c",
-  "fifth_slot_tip_full": "a62731cc055284fdd92a6782a6157e408fdbd7bf",
-  "fifth_slot_push": "SILENT"
+   "SINGULUS HJT supplier PR, no SPCX 8-K (11/11 premarket, not enough)",
+   "Flight 15 Friday 17:45 ET window / double catch (calendar, not 8-K)",
+   "NVDA board investigation + Wachtell (选股, not macro)",
+   "CRWV Q3 8-K 11/10 16:05 ET (选股 earnings; open +11.91% follow-through)",
+   "oil/Iran (not enough)"
+  ]
  },
  "intraday_news_push": "SILENT",
  "intraday_news_machines": {
@@ -2434,7 +2411,7 @@
   "Mac_mini": "offline"
  },
  "intraday_news_state_commit_body": "d31191aed9cc2793e043eaff99f9fd7652a58400",
- "intraday_news_obs036": "trigger 19:39:53.323Z ≈14:39:53 ET ~+5 min vs :34; no cron change",
+ "intraday_news_obs036": "trigger 14:35:12.170Z ≈09:35:12 ET ~+1 min vs :34; almost on-time; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
  "yahoo_close_date": "2026-11-10",
@@ -2463,7 +2440,7 @@
   "NOK": 0.79,
   "SPCX": 0.72
  },
- "finnhub_calls": 95,
+ "finnhub_calls": 85,
  "degradation": [
   "MacBook offline this run",
   "Mac mini offline this run → default HMAC/Gateway unreachable",
@@ -2485,7 +2462,7 @@
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
  "state_commit_body": "2a5e038d394c7444e6936d935a0d59877ede4a8a",
- "last_report_commit": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
+ "last_report_commit": "5c0041f9aa8f4841b671e40d5c6857fd939d7605",
  "intraday_news_state_tip": "38343bfcfafc9ed5f5ffd6f6f2aca2939ce7f693",
  "premarket_news_machines": {
   "macbook": "offline",
@@ -2519,120 +2496,134 @@
  "finnhub_detail": {
   "skipped": false,
   "reason": null,
-  "calls": 89,
+  "calls": 85,
   "reads": "67/67",
-  "window_hits": 526,
-  "holdings_window_hits": 38,
+  "window_hits": 18,
+  "holdings_window_hits": 3,
   "holdings_by_sym": {
    "IBKR": 0,
-   "INTC": 8,
+   "INTC": 0,
    "NOK": 0,
-   "SPCX": 30
+   "SPCX": 3
   },
-  "general": 23,
+  "general": 2,
   "fail": 0,
   "retried_429": [
    "VST",
-   "WAL",
    "WMT",
    "WPM",
-   "XEL",
-   "XOM",
-   "ZION"
+   "XEL"
   ],
-  "source_index_note": "IBKR window 0 (Yahoo comparison ~07:45 ET); INTC latest in-window ~06:03 ET; NOK day_n/window 0; SPCX latest in-window ~06:53 ET Flight 15 note"
+  "wal_retried_ssl": true,
+  "since": "2026-11-11T08:45:00-05:00",
+  "until": "2026-11-11T09:50:00-05:00"
  },
- "quotes_sample_et": "2026-11-11T08:29",
+ "quotes_sample_et": "2026-11-11T09:36",
  "quotes_sample": {
   "IBKR": {
-   "price": 77.59,
-   "prev": 77.57,
-   "chg_pct": 0.03,
-   "ts": "2026-11-10T16:00-05:00",
-   "preMarketPrice": null
+   "price": 80.14,
+   "chg_pct": 3.29,
+   "ts_et": "2026-11-11T09:36:24"
   },
   "INTC": {
-   "price": 58.13,
-   "prev": 59.37,
-   "chg_pct": -2.09,
-   "ts": "2026-11-10T16:00-05:00",
-   "preMarketPrice": null
+   "price": 61.515,
+   "chg_pct": 5.82,
+   "ts_et": "2026-11-11T09:36:26"
   },
   "NOK": {
-   "price": 8.25,
-   "note": "chart meta 8.25; range daily K 8.24",
-   "chg_pct": 0.86,
-   "ts": "2026-11-10T16:00-05:00",
-   "preMarketPrice": null
+   "price": 8.445,
+   "chg_pct": 2.43,
+   "ts_et": "2026-11-11T09:36:26"
   },
   "SPCX": {
-   "price": 143.09,
-   "prev": 142.07,
-   "chg_pct": 0.72,
-   "ts": "2026-11-10T16:00-05:00",
-   "preMarketPrice": null
+   "price": 143.24,
+   "chg_pct": 0.1,
+   "ts_et": "2026-11-11T09:36:26"
+  },
+  "^DJI": {
+   "price": 52165.77,
+   "chg_pct": -0.13,
+   "ts_et": "2026-11-11T09:36:26"
+  },
+  "^GSPC": {
+   "price": 7584.55,
+   "chg_pct": 0.85,
+   "ts_et": "2026-11-11T09:36:19"
+  },
+  "^IXIC": {
+   "price": 25430.506,
+   "chg_pct": 1.45,
+   "ts_et": "2026-11-11T09:36:25"
+  },
+  "NVDA": {
+   "price": 173.87,
+   "chg_pct": 3.01,
+   "ts_et": "2026-11-11T09:36:22"
+  },
+  "CRWV": {
+   "price": 54.536,
+   "chg_pct": 11.91,
+   "ts_et": "2026-11-11T09:36:30"
   },
   "YM=F": {
-   "price": 52457.0,
-   "chg_pct": 0.27,
-   "ts": "2026-11-11T08:29-05:00"
+   "price": 52426.0,
+   "chg_pct": 0.21,
+   "ts_et": "2026-11-11T09:26:24"
   },
   "ES=F": {
-   "price": 7616.25,
-   "chg_pct": 0.95,
-   "ts": "2026-11-11T08:29-05:00"
+   "price": 7616.75,
+   "chg_pct": 0.96,
+   "ts_et": "2026-11-11T09:26:28"
   },
   "NQ=F": {
-   "price": 28378.0,
+   "price": 28376.75,
    "chg_pct": 1.95,
-   "ts": "2026-11-11T08:29-05:00"
+   "ts_et": "2026-11-11T09:26:28"
   },
   "CL=F": {
-   "price": 87.37,
-   "chg_pct": 1.55,
-   "ts": "2026-11-11T08:29-05:00"
+   "price": 87.06,
+   "chg_pct": 1.19,
+   "ts_et": "2026-11-11T09:26:27"
   },
   "BZ=F": {
-   "price": 92.97,
-   "chg_pct": 1.62,
-   "ts": "2026-11-11T08:29-05:00"
+   "price": 92.63,
+   "chg_pct": 1.25,
+   "ts_et": "2026-11-11T09:26:21"
   },
   "^TNX": {
    "price": 4.998,
    "chg_pct": 0.3,
-   "ts": "2026-11-11T08:24-05:00",
-   "note": "bond market closed Veterans Day; not a regular cash print"
+   "ts_et": "2026-11-11T09:21:24",
+   "note": "bond market closed Veterans Day; volume 0"
   },
   "^VIX": {
-   "price": 18.35,
-   "chg_pct": -5.7,
-   "ts": "2026-11-11T08:24-05:00"
+   "price": 18.33,
+   "chg_pct": -5.81,
+   "ts_et": "2026-11-11T09:21:16"
   },
-  "NVDA": {
-   "price": 168.8,
-   "chg_pct": -5.53,
-   "ts": "2026-11-10T16:00-05:00",
-   "preMarketPrice": null,
-   "cnbc_premarket": "~+4% around 08:37 ET"
+  "AMD": {
+   "price": 531.65,
+   "chg_pct": 3.19
   },
-  "CRWV": {
-   "price": 48.73,
-   "chg_pct": -0.51,
-   "ts": "2026-11-10T16:00-05:00",
-   "preMarketPrice": null,
-   "cnbc_premarket": "~+15% around 08:36 ET"
+  "MU": {
+   "price": 767.902,
+   "chg_pct": 5.9
+  },
+  "NBIS": {
+   "price": 150.06,
+   "chg_pct": 11.99
   }
  },
- "trigger": "2026-11-11T13:37:49.136Z",
- "run_hkt": "2026-11-11T21:43+08:00",
+ "trigger": "2026-11-11T14:35:12.170Z",
+ "run_hkt": "2026-11-11T22:45+08:00",
  "premarket_news_state_tip": "15f7e1a5739c0f096426f872c52c7e62edb2f536",
  "premarket_news_state_commit_body": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
  "state_tip": "38343bfcfafc9ed5f5ffd6f6f2aca2939ce7f693",
  "date": "2026-11-11",
- "trigger_utc": "2026-11-11T13:37:49.136Z",
+ "trigger_utc": "2026-11-11T14:35:12.170Z",
  "pushed": false,
- "updated_at_utc": "2026-11-11T13:43Z",
- "updated_at_hkt": "2026-11-11T21:43+08:00",
+ "updated_at_utc": "2026-11-11T14:39Z",
+ "updated_at_hkt": "2026-11-11T22:39+08:00",
  "premarket_news_push_reason": "SILENT: material_new=false AND major_macro=false (October CPI already SHORT; Hegseth vote result not raised; no new official print/FOMC)",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-11/premarket-news.md",
  "premarket_news_run_hkt": "2026-11-11T21:43+08:00",
@@ -2644,23 +2635,28 @@
  ],
  "premarket_news_material_note": "holdings EDGAR 0; SINGULUS supplier PR no SPCX 8-K; Flight 15 / Harrison / Qualcomm / Starbase / INTC earnings / NOK incentive CONT",
  "premarket_news_macro_note": "October CPI already SHORT. Goolsbee PBS interview (CNBC 08:16 ET) attached to CPI, not separately raised. Hegseth roll call 317 211-204 refer to committee at 18:02 ET logged, not raised. Veterans Day, bond market closed, no US data today. PPI Friday calendar.",
- "intraday_news_window": "2026-11-10T13:36/2026-11-10T14:39",
+ "intraday_news_window": {
+  "since_et": "2026-11-11T08:45",
+  "until_et": "2026-11-11T09:35",
+  "since_utc": "2026-11-11T13:45:00Z",
+  "until_utc": "2026-11-11T14:35:00Z"
+ },
  "watchlist": {
   "available": false,
   "watch": [
    "NOK"
   ],
   "follow": [],
+  "note": "关注列表暂不可用（两机离线未能重读）；上次成功读取 11/10 05:11 HKT follow空 watch=NOK",
   "last_watch": [
    "NOK"
   ],
-  "last_follow": [],
-  "note": "关注列表暂不可用（两机离线未能重读）；上次成功读取 11/10 05:11 HKT follow空 watch=NOK"
+  "last_follow": []
  },
- "last_run_note": "ok_degraded 盘前 OBS-036 trigger 08:37:49 ET ~3 min late vs 08:35, 勿改 cron; Finnhub 67/67; EDGAR 67/67 holdings 0; both machines offline snapshot 10/10; watchlist 暂不可用; SILENT (CPI already SHORT 11/10; Hegseth vote result logged not raised; CRWV earnings 选股; no new FOMC/print)",
+ "last_run_note": "ok_degraded SILENT first slot 2026-11-11; OBS-036 trigger 09:35:12 ET ~+1 min vs :34, 勿改 cron; Finnhub 67/67 calls=85 hits=18 holdings=3 (SPCX3/INTC0/NOK0/IBKR0) general=2; EDGAR 67/67 hits=0 持仓 filings=0; both machines offline snapshot 10/10; watchlist 暂不可用; SILENT (CPI already SHORT 11/10; Goolsbee rerun not raised; INTC/IBKR open px + CRWV-led chip bounce not enough; no new FOMC/print)",
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
- "report_commit_short": "d547ca9",
+ "report_commit_short": "5c0041f",
  "state_commit_body_short": "2a5e038",
  "state_tip_short": "38343bf",
  "intraday_range_macro_quotes": {
@@ -2758,7 +2754,10 @@
  },
  "intraday_range_report_commit_full": "9aa26644ee896709717785ecd24e2b88943e7b99",
  "intraday_range_state_commit_full": "2a5e038d394c7444e6936d935a0d59877ede4a8a",
- "window_et": "2026-11-10T14:40/2026-11-11T08:45",
+ "window_et": {
+  "since": "2026-11-11T08:45",
+  "until": "2026-11-11T09:35"
+ },
  "intraday_news_tip_syncs": [
   {
    "slot": "second",
@@ -2849,77 +2848,29 @@
  "read_only": true,
  "state_commit_short": "2a5e038",
  "premarket_bridge": {
-  "commit": "95cff7b",
-  "commit_full": "95cff7bc8d43c62223f6fcabfb77e5f6f47f8c48",
-  "state_tip": "15f7e1a",
-  "state_tip_full": "15f7e1a5739c0f096426f872c52c7e62edb2f536",
-  "pushed": true,
-  "push": "SHORT",
-  "first_slot_commit": "2e3a168",
-  "first_slot_commit_full": "2e3a168851a7afeaa20179aa81511def377f8d0f",
-  "first_slot_state_body": "f4fc618",
-  "first_slot_state_body_full": "f4fc618de8120a9e0d001564ccebf4dfaf59f2cb",
-  "first_slot_tip": "419f3f5",
-  "first_slot_tip_full": "419f3f59c6c10cba82a6062aa118fda78fbaffb2",
-  "first_slot_push": "SILENT",
+  "commit": "d547ca9",
+  "commit_full": "d547ca90da2d5c199acf7fc1eaa4077ae4b28901",
+  "state_tip": "a86f596",
+  "state_tip_full": "a86f596b5a83bbd26f7f110eb6db311a65a54ff1",
+  "state_body": "8ba7d4b",
+  "pushed": false,
+  "push": "SILENT",
   "events_CONT": [
    "October CPI USDL-26-1685 (11/10 premarket SHORT)",
-   "Waller Dec hike comment (premarket, under CPI, not separately raised)",
+   "Goolsbee PBS interview (11/11 premarket, under CPI, not separately raised; 09:24 CNBC rerun same interview)",
+   "Waller / Logan / Paulson comments (under CPI)",
    "October NFP +165k (11/06 premarket SHORT)",
    "Democrats midterm sweep (11/04 premarket PUSH)",
+   "Hegseth House roll call 317 211-204 refer to committee (11/11 premarket logged, not raised)",
    "SPCX 8-K 5.02 Harrison (not enough)",
    "SPCX-Qualcomm Dragonwing (11/04 PUSH)",
    "Starbase ~$24B proposal (11/10 range, not enough)",
-   "Flight 15 target Nov 13 dual catch (announced weekend, written 11/09, not enough)",
-   "NVDA board investigation (选股, not macro)",
-   "oil/Iran + midday px (not enough)",
-   "Anthropic IPO range + ~$26B private placement recap (not macro)",
-   "first-slot EDGAR JPM 424B2×1",
-   "first-slot Finnhub INTC TSMC-physics soft note",
-   "second-slot EDGAR JPM 424B2×26 + SCHEDULE 13G×1",
-   "second-slot Flight 15 11/13 recap (already written 11/09)",
-   "third-slot 10y yield touching 5.0 / wider midday px (not enough)",
-   "third-slot SPCX AI-vs-Starlink Q3 recap (not new 8-K)",
-   "third-slot Finnhub INTC Harsh Base Case soft note",
-   "third-slot EDGAR JPM 424B2×18",
-   "retail gasoline under $4 (not an official print)",
-   "fourth-slot 10y yield above 5% / NVDA -6.87% (not enough)",
-   "fourth-slot EDGAR JPM 424B2×4",
-   "Logan speech + NY Fed Q3 household debt (backfilled in fourth, not re-raised)",
-   "SNAP proposed categorical-eligibility rule (not a final rule)",
-   "fifth-slot 10y still above 5% / NVDA bounce -5.64% (not enough)",
-   "fifth-slot EDGAR JPM 424B2×8",
-   "Anthropic Claude Sheets/Office tools (backfilled in fifth as 选股, not raised)",
-   "Hegseth impeachment politics (not enough; fifth-slot Pentagon remarks)"
-  ],
-  "second_slot_commit": "c900a14",
-  "second_slot_commit_full": "c900a14182d521ad8957247c70f0f94e1b0881b0",
-  "second_slot_state_body": "e11492d",
-  "second_slot_state_body_full": "e11492d6d4d869359b4425666b91d2b8e452d7ee",
-  "second_slot_tip": "1a826fd",
-  "second_slot_tip_full": "1a826fdb8aac7bd22f710cb53077300162fe90f0",
-  "second_slot_push": "SILENT",
-  "third_slot_commit": "bc24dae",
-  "third_slot_commit_full": "bc24dae566655fefe5b5af8e3013713033c82e25",
-  "third_slot_state_body": "e1f66c8",
-  "third_slot_state_body_full": "e1f66c8965fc458d59364e832daf2e8d0a997b3b",
-  "third_slot_tip": "f328c6e",
-  "third_slot_tip_full": "f328c6ef160e96808b18add1116a7a017ddac9fe",
-  "third_slot_push": "SILENT",
-  "fourth_slot_commit": "d0f7da7",
-  "fourth_slot_commit_full": "d0f7da7620e9993f832b196e31e0dc3dc93c805e",
-  "fourth_slot_state_body": "715364c",
-  "fourth_slot_state_body_full": "715364cf6d0feaea0065907a8907cbc56eb80216",
-  "fourth_slot_tip": "9c4b371",
-  "fourth_slot_tip_full": "9c4b3717150525f383fb4ef5775fcd9c92a77da8",
-  "fourth_slot_push": "SILENT",
-  "fifth_slot_commit": "c7ec7d7",
-  "fifth_slot_commit_full": "c7ec7d7389a4031ad0c80469dcb954c4e1c345bd",
-  "fifth_slot_state_body": "288b770",
-  "fifth_slot_state_body_full": "288b770b3135048ea66ac93456e8271d3231987d",
-  "fifth_slot_tip": "a62731c",
-  "fifth_slot_tip_full": "a62731cc055284fdd92a6782a6157e408fdbd7bf",
-  "fifth_slot_push": "SILENT"
+   "SINGULUS HJT supplier PR, no SPCX 8-K (11/11 premarket, not enough)",
+   "Flight 15 Friday 17:45 ET window / double catch (calendar, not 8-K)",
+   "NVDA board investigation + Wachtell (选股, not macro)",
+   "CRWV Q3 8-K 11/10 16:05 ET (选股 earnings; open +11.91% follow-through)",
+   "oil/Iran (not enough)"
+  ]
  },
  "intraday_news_state_commits_note": "sixth body d31191a",
  "date_et": "2026-11-11"
