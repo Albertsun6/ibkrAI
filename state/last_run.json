@@ -2236,8 +2236,8 @@
  "intraday_range_major_macro": false,
  "intraday_range_should_push_user": false,
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
- "intraday_range_state_commit_body": null,
- "intraday_range_state_commit": null,
+ "intraday_range_state_commit_body": "45ff6df",
+ "intraday_range_state_commit": "45ff6df",
  "push": "SILENT",
  "late_note": "trigger 15:36:35.292Z ≈10:36:35 ET ~+2 min vs :34; no cron change",
  "obs036_trigger_et": "2026-11-11T11:35:12-05:00",
@@ -2632,7 +2632,7 @@
   }
  },
  "intraday_range_report_commit_full": "221e6df3cb61c9b699cf15ae289248e4c73be05a",
- "intraday_range_state_commit_full": null,
+ "intraday_range_state_commit_full": "45ff6df7f1937b8920585e324a895ae2c3e2c46f",
  "window_et": {
   "since": "2026-11-11T13:36",
   "until": "2026-11-11T14:43"
