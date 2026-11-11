@@ -1357,7 +1357,8 @@
  "intraday_news_obs038": "same-day sixth (last) intradaily 2026-11-11 after 11/11 first+second+third+fourth+fifth SILENT + 11/11 premarket SILENT (October CPI already SHORT 11/10) + six 11/10 intradaily SILENT + 11/11 05:00 range SILENT; CPI/Goolsbee/Waller/NFP/midterms/Hegseth vote/NVDA probe+Congress deadline follow-up/Harrison/Qualcomm/Starbase/Flight 15/SINGULUS/oil/INTC AH/CRWV earnings+10b5-1 wording/FCC accepted-for-filing 11/10 + SDA $9.9M CONT; SoftBank Intel prepaid-forward is 11/10 briefing recap; EIA Nov STEO already logged 11/10; afternoon index/holdings pullback and Stifel CRWV target cut not enough to re-raise",
  "should_push_user": false,
  "intraday_news_state_commits": {
-  "body": "9b2d05f04d2ded5ada927121458b17f143ccad08"
+  "body": "9b2d05f04d2ded5ada927121458b17f143ccad08",
+  "tip_body": "ec665b43c92f0304c6d60b42793332440c839190"
  },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-11/premarket-news.md",
@@ -2369,7 +2370,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "9b2d05f04d2ded5ada927121458b17f143ccad08",
  "last_report_commit": "bea017f4780eb5e286ffc5df8f28faf166c41a49",
- "intraday_news_state_tip": null,
+ "intraday_news_state_tip": "ec665b43c92f0304c6d60b42793332440c839190",
  "premarket_news_machines": {
   "macbook": "offline",
   "mac_mini": "offline"
@@ -2477,7 +2478,7 @@
  "run_hkt": "2026-11-12T03:55+08:00",
  "premarket_news_state_tip": "15f7e1a5739c0f096426f872c52c7e62edb2f536",
  "premarket_news_state_commit_body": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
- "state_tip": null,
+ "state_tip": "ec665b43c92f0304c6d60b42793332440c839190",
  "date": "2026-11-11",
  "trigger_utc": "2026-11-11T19:43:25.799Z",
  "pushed": false,
@@ -2510,7 +2511,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "6ced3b0",
  "state_commit_body_short": "9b2d05f",
- "state_tip_short": null,
+ "state_tip_short": "ec665b4",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 52231.890625,
@@ -2741,7 +2742,7 @@
    "oil/Iran (not enough)"
   ]
  },
- "intraday_news_state_commits_note": "sixth body 9b2d05f; tip-sync pending",
+ "intraday_news_state_commits_note": "sixth body 9b2d05f; tip-sync body ec665b4",
  "date_et": "2026-11-11",
  "intraday_news_first_slot": {
   "commit": "5c0041f",
