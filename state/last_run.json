@@ -2929,7 +2929,7 @@
  "intraday_news_report_commit_short": "159c864",
  "commits": {
   "report": "159c8648d56be7de8eaadccc4757c02d0232464e",
-  "state_body": null,
+  "state_body": "eee132bdfd16d4929118128844d12b30fa13b5c1",
   "tip": null,
   "state_tip_body_sync": null,
   "tip_body": null
@@ -2974,7 +2974,7 @@
  "intraday_news_sixth_slot": {
   "commit": "159c864",
   "commit_full": "159c8648d56be7de8eaadccc4757c02d0232464e",
-  "state_body": null,
+  "state_body": "eee132bdfd16d4929118128844d12b30fa13b5c1",
   "state_tip": null,
   "pushed": false,
   "push": "SILENT",
