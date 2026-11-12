@@ -2846,7 +2846,7 @@
   "intraday_range_state_tip": "74fa537286bb64ff093703047836496ae3fc2e55",
   "intraday_range_state_tip_short": "74fa537",
   "read_only": true,
-  "state_commit_short": "9558045",
+  "state_commit_short": "fd23aa6",
   "premarket_bridge": {
     "commit": "25cf2ef",
     "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -2874,7 +2874,7 @@
   "intraday_news_report_commit_short": "0a98e9b",
   "commits": {
     "report": "0a98e9ba9d2ee789cedb493ee86a35c6a01366f3",
-    "state_body": "9558045607d3de27bc326b364120fb675abb7352",
+    "state_body": "fd23aa634803d0699d3b48a4f9a4da9b0a607adc",
     "tip": "4e049e004479b22e5e56b7d704e733deb8fb6277",
     "state_tip_body_sync": "4e049e004479b22e5e56b7d704e733deb8fb6277",
     "tip_body": "85625ed0b6376b870928c2cbb1983e3df06cd096"
@@ -2900,7 +2900,7 @@
   "intraday_news_fourth_slot": {
     "commit": "0a98e9b",
     "commit_full": "0a98e9ba9d2ee789cedb493ee86a35c6a01366f3",
-    "state_body": null,
+    "state_body": "fd23aa634803d0699d3b48a4f9a4da9b0a607adc",
     "state_tip": null,
     "pushed": false,
     "push": "SILENT",
