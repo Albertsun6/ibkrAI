@@ -1463,7 +1463,7 @@
  "premarket_window_et": "2026-11-11T14:43/2026-11-12T08:36",
  "premarket_news_state_commit": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
  "report_commit": "1f242677e91e3b3b7fefd8c3b3873ff63f474554",
- "state_commit": "9558045607d3de27bc326b364120fb675abb7352",
+ "state_commit": "64162b6246fd344f623c2dff7d131d7ccb00550f",
  "push_reason": "SILENT: material_new=false AND major_macro=false (October CPI CONT 11/10 SHORT; NFP CONT 11/06 SHORT; midterms CONT 11/04 PUSH; SPCX–Qualcomm CONT; INTC AH CONT 10/30; Starshield CONT 11/12 premarket SHORT; SPCX $74B Updates CONT 11/12 third-slot SHORT, page unchanged; NVDA official 8-K CEO change CONT 11/12 first-slot SHORT; $40B/Harrison/NOK incentive 6-K/One NZ/SINGULUS CONT; NAR/EIA/Fed calendar+payments CONT already logged not raised; Lip-Bu Tan $9.7M is 11/04 Form 4 recap CONT; Bloomberg ~15:22 ET SpaceX–Tesla merger-talks rumor has no 8-K/no official terms, noted but not raised; Thursday close px alone not enough; Fri 11/13 PPI/Nowcast/Bowman/Jefferson are calendar only, not released; Williams 18:30 ET Thu is after this trigger, not yet delivered; no new FOMC)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2377,8 +2377,8 @@
  "intraday_range_major_macro": false,
  "intraday_range_should_push_user": false,
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
- "intraday_range_state_commit_body": null,
- "intraday_range_state_commit": null,
+ "intraday_range_state_commit_body": "64162b6246fd344f623c2dff7d131d7ccb00550f",
+ "intraday_range_state_commit": "64162b6246fd344f623c2dff7d131d7ccb00550f",
  "push": "SILENT",
  "late_note": "trigger 2026-11-12T16:41:36.770Z ≈11:41:36 ET / 00:41:36 HKT ~7 min late vs :34; queue delay; do not change cron",
  "obs036_trigger_et": "2026-11-12T16:07:34-05:00",
@@ -2520,7 +2520,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "9558045607d3de27bc326b364120fb675abb7352",
+ "state_commit_body": "64162b6246fd344f623c2dff7d131d7ccb00550f",
  "last_report_commit": "1f242677e91e3b3b7fefd8c3b3873ff63f474554",
  "intraday_news_state_tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660",
  "premarket_news_machines": {
@@ -2674,7 +2674,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "1f24267",
- "state_commit_body_short": "9558045",
+ "state_commit_body_short": "64162b6",
  "state_tip_short": "85625ed",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -2777,7 +2777,7 @@
   }
  },
  "intraday_range_report_commit_full": "1f242677e91e3b3b7fefd8c3b3873ff63f474554",
- "intraday_range_state_commit_full": null,
+ "intraday_range_state_commit_full": "64162b6246fd344f623c2dff7d131d7ccb00550f",
  "window_et": {
   "since": "2026-11-12T13:40",
   "until": "2026-11-12T14:39"
@@ -2901,7 +2901,7 @@
  "intraday_range_state_tip": null,
  "intraday_range_state_tip_short": null,
  "read_only": true,
- "state_commit_short": "fd23aa6",
+ "state_commit_short": "64162b6",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
