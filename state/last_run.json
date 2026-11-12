@@ -2931,8 +2931,8 @@
   "report": "159c8648d56be7de8eaadccc4757c02d0232464e",
   "state_body": "eee132bdfd16d4929118128844d12b30fa13b5c1",
   "tip": null,
-  "state_tip_body_sync": null,
-  "tip_body": null
+  "state_tip_body_sync": "a6f04b09e34b5f904cf3acde60f55d86cb7b6cbf",
+  "tip_body": "a6f04b09e34b5f904cf3acde60f55d86cb7b6cbf"
  },
  "intraday_news_second_slot": {
   "commit": "7c9c0a9",
@@ -2975,8 +2975,8 @@
   "commit": "159c864",
   "commit_full": "159c8648d56be7de8eaadccc4757c02d0232464e",
   "state_body": "eee132bdfd16d4929118128844d12b30fa13b5c1",
-  "state_tip": null,
-  "pushed": false,
+  "state_tip": "a6f04b09e34b5f904cf3acde60f55d86cb7b6cbf",
+  "pushed": true,
   "push": "SILENT",
   "window_et": "13:40-14:39"
  },
