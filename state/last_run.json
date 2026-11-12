@@ -1380,7 +1380,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": true,
  "intraday_news_should_push_user": true,
- "intraday_news_state_commit": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
+ "intraday_news_state_commit": "9558045607d3de27bc326b364120fb675abb7352",
  "intraday_news_mode": "scheduled",
  "intraday_news_prior_slot": "second ~10:43 ET / 23:43 HKT",
  "intraday_news_push_reason": "SHORT: material_new_holding_event=true (SPCX official 4B supercompute Updates); major_macro=false (WEI logged not raised; NVDA testimony follow-up not re-raised)",
@@ -1441,7 +1441,7 @@
  "premarket_window_et": "2026-11-11T14:43/2026-11-12T08:36",
  "premarket_news_state_commit": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
  "report_commit": "8df5bbd190287eac8b1f1653585bbc30b07fa161",
- "state_commit": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
+ "state_commit": "9558045607d3de27bc326b364120fb675abb7352",
  "push_reason": "SHORT: material_new_holding_event=true (SPCX official 4B supercompute Updates); major_macro=false (WEI logged not raised; NVDA testimony follow-up not re-raised)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2419,7 +2419,7 @@
   "MacBook": "online_gateway_down",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
+ "intraday_news_state_commit_body": "9558045607d3de27bc326b364120fb675abb7352",
  "intraday_news_obs036": "trigger 2026-11-12T16:41:36.770Z ≈11:41:36 ET / 00:41:36 HKT ~7 min late vs :34; queue delay; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2469,7 +2469,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
+ "state_commit_body": "9558045607d3de27bc326b364120fb675abb7352",
  "last_report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
  "intraday_news_state_tip": "4e049e004479b22e5e56b7d704e733deb8fb6277",
  "premarket_news_machines": {
@@ -2629,7 +2629,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "8df5bbd",
- "state_commit_body_short": "59ee7b8",
+ "state_commit_body_short": "9558045",
  "state_tip_short": "4e049e0",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -2849,7 +2849,7 @@
  "intraday_range_state_tip": "74fa537286bb64ff093703047836496ae3fc2e55",
  "intraday_range_state_tip_short": "74fa537",
  "read_only": true,
- "state_commit_short": "59ee7b8",
+ "state_commit_short": "9558045",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -2876,8 +2876,8 @@
  },
  "intraday_news_report_commit_short": "8df5bbd",
  "commits": {
-  "report": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
-  "state_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
+  "report": "8df5bbd190287eac8b1f1653585bbc30b07fa161",
+  "state_body": "9558045607d3de27bc326b364120fb675abb7352",
   "tip": "4e049e004479b22e5e56b7d704e733deb8fb6277",
   "state_tip_body_sync": "4e049e004479b22e5e56b7d704e733deb8fb6277"
  },
@@ -2893,7 +2893,7 @@
  "intraday_news_third_slot": {
   "commit": "8df5bbd",
   "commit_full": "8df5bbd190287eac8b1f1653585bbc30b07fa161",
-  "state_body": null,
+  "state_body": "9558045607d3de27bc326b364120fb675abb7352",
   "state_tip": null,
   "pushed": true,
   "push": "SHORT",
