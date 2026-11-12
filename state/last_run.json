@@ -2876,8 +2876,8 @@
     "report": "0a98e9ba9d2ee789cedb493ee86a35c6a01366f3",
     "state_body": "fd23aa634803d0699d3b48a4f9a4da9b0a607adc",
     "tip": "4e049e004479b22e5e56b7d704e733deb8fb6277",
-    "state_tip_body_sync": "4e049e004479b22e5e56b7d704e733deb8fb6277",
-    "tip_body": "85625ed0b6376b870928c2cbb1983e3df06cd096"
+    "state_tip_body_sync": "c20fc100d541644afbc3460bad720467f8460c29",
+    "tip_body": "c20fc100d541644afbc3460bad720467f8460c29"
   },
   "intraday_news_second_slot": {
     "commit": "7c9c0a9",
