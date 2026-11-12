@@ -1,6 +1,95 @@
 # 盘中新闻 · 2026-11-12（#134 · 模式：盘中定时 · 部分降级）
 
-接上档盘前：`premarket_news` ≈ **2026-11-11 14:43 – 2026-11-12 约 08:36 ET**；报告 [`reports/2026-11-12/premarket-news.md`](https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-12/premarket-news.md)（commit `25cf2ef`；state tip `79f2a93`；**SHORT** · SPCX Starshield 限速复发；初请 20.0 万已记、不升格；NVDA 当时仍按「董事会讨论去留」记入选股、**不升格宏观**）。本档为今日**第一档**盘中（新建 `intraday-news.md`）。
+接上档盘前：`premarket_news` ≈ **2026-11-11 14:43 – 2026-11-12 约 08:36 ET**；报告 [`reports/2026-11-12/premarket-news.md`](https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-12/premarket-news.md)（commit `25cf2ef`；state tip `79f2a93`；**SHORT** · SPCX Starshield 限速复发；初请 20.0 万已记、不升格）。第一档盘中（commit `88e05a5`；state body `89a2b7c`；tip `378828c`；**SHORT**；窗 **08:36–09:41 ET**；NVDA 8-K 于 08:52 ET 被接收，官方确认首席执行官更迭，由盘前「董事会讨论、不升格」升格为 major_macro；持仓四只本窗无新 8-K；成屋销售 10:00 ET 当时未到点）。本档为今日**第二档**盘中（置顶 prepend；保留第一档全文）。
+
+## 盘中 · 2026-11-12 约 10:43 ET（23:43 HKT Thu Nov 12）· 定时 · 盘中新闻 · 第二档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第二档**盘中；slot=`second ~10:43 ET / 23:43 HKT`；触发 UTC `2026-11-12T15:43:48.875Z`；接第一档终点 ≈ **09:41 ET**；**OBS-038 同日第二档盘中旗标**（盘前 **SHORT**：Starshield 限速复发、初请 20.0 万已记不升格；第一档 **SHORT**：NVDA 官方 8-K / 首席执行官更迭。上述事件以及十月 CPI / NFP / 选举、霍尔木兹油轮、Qualcomm / Starbase / Flight 15 周五窗口、Harrison、INTC AH / SoftBank 解禁、NBIS / CRWV 选股业绩与 6-K、AMD 调级、开盘价量，本档一律标「续」，不把上档正文当本窗新发现；特朗普就继任人选的社交平台表态、分析师复盘、盘中价量收窄或反弹 alone 不够再抬）；OBS-036：相对 :34 档约 **+9 分钟**（触发 15:43:48.875Z ≈ 10:43:48 ET），属排队延迟，只记**勿改 cron**；本窗条目均重新拉源判定；周四常规交易日，债市正常开市）
+时间窗（美东）：**2026-11-12 09:41 – 约 10:43 ET**（港时约 22:41 – 23:43 HKT；公开源 / Finnhub / EDGAR 过滤至约 10:50 ET；EST UTC−5）
+行情状态：RTH 已开约 1 小时 13 分钟（触发时）；Yahoo chart 股票取样约 **10:45 ET / 23:45 HKT**，股指与原油期货约 **10:35 ET**，10 年期美债与 VIX 约 **10:30 ET**。相对第一档约 09:43 ET：三大指数几乎走平略收窄（道指由 −0.03% 转为约 **+0.08%**，标普由 −0.26% 收至约 **−0.20%**，纳指由 −0.44% 收至约 **−0.43%**）；NVDA 由约 −7.47% 收窄至约 **−5.44%**（盘中低仍约 $148.80）；VIX 由约 18.99（+8.58%）回落至约 **18.23（+4.23%）**。主叙事仍是英伟达首席执行官更迭后的开盘定价，不是成屋销售。
+
+数据源状态：
+- MacBook ✅ **在线**（`6720f21c-…`，约 23:45 HKT 查）：引擎 `127.0.0.1:8787` 在听（Python PID 2805），HMAC 可读；IB Gateway **4001 未监听**，`status.connected=false`，`connectivity_state=disconnected`，`values_trustworthy=false`，`account_ready=false`，`GET /assistant/v1/positions` 返回 **[]** → **不能当成已清仓**。Mac mini ❌ **离线**（`072d4fa3-…`）→ **不要硬连**。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**快照后若有成交，股数可能不准**。
+- 选股：64 只，与 MacBook 现役 `/Users/yongqian/ibkr-engine/config/stock_picks.json` 及 GitHub main 种子一致（sha256 `dad4b148…`，generated_at 2026-10-04）。宇宙去重 **67**。
+- 关注：本档可读（MacBook HMAC `GET /assistant/v1/watchlist`）：面板 follow 空，watch=NOK（NOK 已在持仓）；`follow_ok=true`，`watch_ok=true`。
+- Finnhub ✅（盒子已有 `/tmp/finnhub_key.txt`，密钥未写入工作目录/仓库；本档未把钥匙串密钥拷出）：company-news **67/67**、fail 0（429 补拉成功：VST / WAL / WMT / WPM / XEL / XOM）；calls **88**；本窗命中 **0**；持仓窗内 **0**（IBKR 0 / INTC 0 / NOK 0 / SPCX 0）；general **0**。源站公司新闻最新索引仍停在约 **08:48–09:05 ET**（NVDA 官方「NVIDIA Announces CEO Transition」约 08:48 ET、INTC 板块标签约 08:48 ET、SPCX Qualcomm 访谈约 08:34 ET、IBKR 软稿约 08:47 ET、NOK day_n=0；均为第一档或更早已写条目），general 最新约 **09:13 ET**；盘中 Yahoo / CNBC / NAR 条目尚未进入 Finnhub，本档以公开源与 EDGAR 为准。
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **09:41 – 约 10:50 ET**，**67/67 读取成功**，本窗命中 **28**；**持仓四标的新申报 0**。非持仓均为例行：JPM **424B2** 定价/预定价补充 24 份及 **FWP** 1 份，COST / JNJ **Form 144** 各 1，SO **424B5** 1 份。
+- 公开 RSS ✅：CNBC Top **10** / Economy **1** / Markets **0** / Tech **5**；**Fed press_all 0**、**press_monetary 0**。
+- 补充：Yahoo Finance chart、Yahoo / Google News RSS、[NAR 官方成屋销售新闻稿](https://www.nar.realtor/newsroom/existing-home-sales-decreased-5-5-percent-october-nar-report)、[Reuters 转载](https://money.usnews.com/investing/news/articles/2026-11-12/us-existing-home-sales-slump-to-more-than-16-year-low-in-october)（仅用其共识数字；全国中位价以 NAR 正文为准）、[CNBC 英伟达直播更新](https://www.cnbc.com/2026/11/12/nvidia-jensen-huang-ceo-live-updates.html)。
+- 失败 / 降级：MacBook 在线但 Gateway 断，持仓快照回退；Mac mini 离线不硬连；Finnhub 源站索引未追上本窗；`BRK.B` Yahoo chart 404。
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64 + 关注 NOK，NOK 已在持仓）。
+
+| 来源 | 用法 | 本档 | 备注 |
+|------|------|------|------|
+| 持仓 | MacBook HMAC；Gateway 断 → 快照 | ⚠️ 4 只快照 | 空仓不当清仓；Mac mini 离线不硬连 |
+| 选股 | MacBook 现役 stock_picks.json 64 | ✅ 64 | 与 main 种子 sha 一致 |
+| 关注 | MacBook HMAC watchlist | ✅ 可读 | follow 空，watch=NOK |
+| Finnhub | company-news 67 + general | ✅ 67/67，窗内 0 | 索引滞后；calls 88 |
+| EDGAR | submissions 67 | ✅ 67/67 | 窗内 28；持仓申报 0；例行 424B2 / 144 |
+| CNBC / Fed RSS | 宏观与突发 | ✅ | Fed 本窗 0；成屋销售未见 CNBC 经济栏头条 |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。第一档已 SHORT 的英伟达 8-K、盘前已 SHORT 的 Starshield，以及上档已标续事件，本档一律标「续」。
+
+### 1. 宏观
+
+1. **成屋销售（NAR 十月官方打印，10:00 ET；记数字，不升格）**：全国房地产经纪人协会 [11 月 12 日新闻稿](https://www.nar.realtor/newsroom/existing-home-sales-decreased-5-5-percent-october-nar-report)（预定 10:00 ET 发布）：现房销售季调年化 **375 万套**，环比 **−5.5%**，同比 **−8.8%**；首席经济学家 Lawrence Yun 称这是 **2010 年 8 月以来最低**。库存 **159 万套**，环比 +1.3%、同比 +4.6%，相当于 **5.1 个月**供应（9 月 4.7 个月，上年同期 4.4 个月）。全国各类住房中位价 **41.67 万美元**，同比 +0.4%（上年同期 41.49 万美元），连续第 40 个月同比上涨；其中独栋中位价 42.19 万美元，同比 +0.4%。公寓/合作公寓年化 34 万套，中位价 36.51 万美元。Freddie Mac：十月三十固定房贷利率平均 **7.33%**（9 月 6.86%，上年同期 6.25%）。住房可负担指数 100.7，低于上年同期 107.3。Reuters 调查预期为 **385 万套**（见 [US News 转载](https://money.usnews.com/investing/news/articles/2026-11-12/us-existing-home-sales-slump-to-more-than-16-year-low-in-october)）。本窗 CNBC 经济栏未把它做成头条，盘面主叙事仍是英伟达更迭后的定价；三大指数相对第一档略收窄、10 年期收益率由约 5.028% 升至约 **5.068%（+1.40%）**，单独不够把这份滞后住房成交数据再抬成 major_macro。→ **已记官方数字与共识差距，不升格**。纽约联储 Weekly Economic Index **11:30 ET** 本窗未到；**十月 PPI 在周五 11/13 08:30 ET**。
+2. **英伟达官方首席执行官更迭 = 续（第一档已抬并短推，本档不另抬）**：NVDA 8-K（08:52:41 ET，Item 5.02 / 9.01）与新闻稿已在第一档升格 major_macro 并 SHORT。本窗是同题跟进：分析师复盘、临时首席执行官 Colette Kress 简介，以及 [CNBC 直播更新](https://www.cnbc.com/2026/11/12/nvidia-jensen-huang-ceo-live-updates.html)（约 10:40–10:44 ET）称特朗普在 Truth Social 写道，黄仁勋辞职后「只有一人能接任——苹果的 TIM COOK」，并写「A Legend replaces a Legend!」。这是总统在社交平台上的评论，**不是公司 8-K 或苹果/英伟达官方任命**。Yahoo 约 10:45 ET：NVDA **$164.28（−5.44%）**，成交约 4.06 亿股，日内仍低见约 **$148.80**、高约 **$166.00**（第一档约 09:43 ET 为 $160.75 / −7.47%，低同为约 $148.80）。→ **续；价量收窄与人事评论不够再抬**。
+3. **期指 / 股指 / 波动 / 利率 / 油价**（Yahoo；股票约 10:45 ET，期货约 10:35 ET）：标普 500 `^GSPC` 约 **7604.33（−0.20%）**，纳指 `^IXIC` 约 **25356.13（−0.43%）**，道指 `^DJI` 约 **52529.33（+0.08%）**；纳指 100 期货 `NQ=F` 约 **28275.75（−0.69%）**，标普期货 `ES=F` 约 **7620.75（−0.26%）**，道指期货 `YM=F` 约 **52573（−0.01%）**。VIX 约 **18.23（+4.23%）**。10 年期美债收益率 `^TNX` 约 **5.068%（+1.40%）**，今日债市开市，该数字可作场内参考。WTI `CL=F` 约 **$86.51（−0.02%）**，Brent `BZ=F` 约 **$93.46（+0.75%）**。CNBC 约 10:08 ET 再述特朗普「不需要与伊朗达成协议 / We've got their Strait」，油价走混，与第一档已写的伊朗表态同题。→ **价量与同题油价不够另抬**。本窗无新的美国官方宏观打印以外的新 FOMC，无美联储新闻稿。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+
+1. **【持仓】SPCX** · 本窗 Finnhub 公司新闻 **0**、EDGAR **0**。Google News / Yahoo 再述 Starbase 约 240 亿美元数据中心与德州审查、Qualcomm 蜂窝合作（盘前与第一档已标续），以及「马斯克愿聘请黄仁勋 / 可能成为其上司」一类同题花絮，不够抬。Yahoo 约 10:45 ET：**$142.968（+2.30%）**，低于第一档约 $144.545（+3.43%）。Starshield 限速复发已在盘前 SHORT，本档仍无公司或白宫新回应 → **不另抬**。
+2. **【持仓】INTC** · Finnhub 窗内 0、EDGAR 0。公开稿多为英伟达更迭叙事下的芯片板块标签，无本窗公司官方声明或 8-K。Yahoo 约 10:45 ET：**$61.00（−2.35%）**，与第一档约 $61.02（−2.32%）几乎持平。→ **价量与板块跟跌不够抬**。
+3. **【持仓】NOK** · Finnhub 0、EDGAR 0，Yahoo / Google News 本窗 0 条。Yahoo 约 10:45 ET：**$8.275（−1.95%）**。→ **无新事实，不够抬**。
+4. **【持仓】IBKR** · Finnhub 0、EDGAR 0、Yahoo 个股 RSS 0。Google News 有 ad-hoc 站点复述账户增长、成交低于 2025 年，不是 IBKR 自身 8-K。Yahoo 约 10:45 ET：**$82.05（−0.53%）**，相对第一档约 $81.44（−1.27%）跌幅收窄。→ **不够抬**。
+
+#### 选股 / 关注命中（摘要）
+
+1. **【选股】NVDA** · 见宏观第 2 条（第一档已升格并短推；本档为跟进）。关注列表本档仍是 NOK，不含 NVDA。
+2. **【选股】AMD** · 第一档已记 CNBC 调级与开盘走强。本窗是同题跟进。Yahoo 约 10:45 ET：**$568.99（+2.91%）**，低于第一档约 $577.90（+4.52%）。→ **续，不另抬**。
+3. **【选股】NBIS / CRWV** · 第一档已记 NBIS 6-K 与开盘跌幅。本窗 CNBC 再报资本开支上调与偏软展望，属同题。Yahoo 约 10:45 ET：NBIS **$126.22（−18.40%）**，CRWV **$56.525（−6.99%）**（第一档约 −16.65% / −7.02%）。→ **续，价量略扩 alone 不够再抬**。
+4. 其他选股窗内多为英伟达标签或例行申报（JPM 424B2、COST / JNJ Form 144、SO 424B5），不逐条展开。
+
+### SEC EDGAR（11/12 09:41 ET – 约 10:50 ET）
+
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**28**
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 非持仓要点：
+  - **JPM 424B2** 定价/预定价补充 24 份，另 **FWP** 1 份（例行结构化票据，不逐条展开）
+  - **COST Form 144**（09:50 ET）、**JNJ Form 144**（10:00 ET），例行拟出售证券报告
+  - **SO 424B5**（09:57 ET，例行）
+
+### 行情样本（Yahoo chart：股票约 10:45 ET；期货约 10:35 ET；TNX / VIX 约 10:30 ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 82.05 | −0.53 |
+| INTC | 61.00 | −2.35 |
+| NOK | 8.275 | −1.95 |
+| SPCX | 142.968 | +2.30 |
+| ^DJI | 52529.33 | +0.08 |
+| ^GSPC | 7604.33 | −0.20 |
+| ^IXIC | 25356.127 | −0.43 |
+| NVDA | 164.28 | −5.44 |
+| AMD | 568.99 | +2.91 |
+| NBIS | 126.22 | −18.40 |
+| CRWV | 56.525 | −6.99 |
+| ^VIX | 18.23 | +4.23 |
+| ^TNX | 5.068 | +1.40 |
+| CL=F | 86.51 | −0.02 |
+| BZ=F | 93.46 | +0.75 |
+
+注：YM=F **52573（−0.01%）**、ES=F **7620.75（−0.26%）**、NQ=F **28275.75（−0.69%）**。今日债市开市，`^TNX` 可作参考。相对第一档约 09:43 ET：NVDA 跌幅收窄，三大指数几乎走平略稳，VIX 回落，SPCX 涨幅收窄。
+
+### 判定
+- `material_new_holding_event` = **false**（持仓四只本窗 EDGAR 0、Finnhub 0；公开稿均为已写主题的复述或花絮；INTC / NOK / IBKR / SPCX 的盘中价量不够抬）
+- `major_macro` = **false**（成屋销售已按 NAR 官方打印记入，相对 Reuters 预期 385 万套偏低，但是滞后住房成交、并非第一档那种新的已完成公司官方事件，也未成为本窗盘面主叙事，不升格；英伟达 8-K 已在第一档 SHORT，本档特朗普/库克评论与价量收窄标续；无新 FOMC、无新的美联储新闻稿；初请 / CPI / NFP / 选举 / 伊朗表态与油价标续；WEI 11:30 ET、PPI 周五均未到点）
+- 短推：**SILENT**（无新的持仓硬命中，也无本窗新的重大宏观）
+
+生成：2026-11-12 约 23:50 HKT · #134 盘中新闻（定时·第二档·部分降级·Gateway 未连·持仓快照·关注可读·Finnhub 67/67 窗内 0·EDGAR 67/67·SILENT） · 只读
 
 ## 盘中 · 2026-11-12 约 09:41 ET（22:41 HKT Thu Nov 12）· 定时 · 盘中新闻 · 第一档
 
