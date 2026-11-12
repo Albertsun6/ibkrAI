@@ -1410,7 +1410,10 @@
  "intraday_news_run_hkt": "2026-11-12T22:50+08:00",
  "intraday_news_obs038": "same-day first intradaily 2026-11-12 after 11/12 premarket SHORT (Starshield recurrence; claims not raised; NVDA was picks-only board discussion). This slot upgrades NVDA to major_macro on official 8-K. Do not re-raise Starshield/claims/CPI/NFP/midterms as new.",
  "should_push_user": true,
- "intraday_news_state_commits": null,
+ "intraday_news_state_commits": {
+  "body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
+  "tip_body": "5a2d83735a7970f8cc205af6eae199da11faec56"
+ },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-12/premarket-news.md",
  "premarket_window_et": "2026-11-11T14:43/2026-11-12T08:36",
@@ -2411,7 +2414,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
  "last_report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
- "intraday_news_state_tip": null,
+ "intraday_news_state_tip": "5a2d83735a7970f8cc205af6eae199da11faec56",
  "premarket_news_machines": {
   "macbook": "online_gateway_down",
   "mac_mini": "offline"
@@ -2526,7 +2529,7 @@
  "run_hkt": "2026-11-12T03:55+08:00",
  "premarket_news_state_tip": "41b3ff522fdd3a894e9573caab5ade11859a8cd0",
  "premarket_news_state_commit_body": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
- "state_tip": null,
+ "state_tip": "5a2d83735a7970f8cc205af6eae199da11faec56",
  "date": "2026-11-12",
  "trigger_utc": "2026-11-11T19:43:25.799Z",
  "pushed": false,
@@ -2559,7 +2562,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "88e05a5",
  "state_commit_body_short": "89a2b7c",
- "state_tip_short": null,
+ "state_tip_short": "5a2d837",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 52486.48828125,
@@ -2800,6 +2803,7 @@
  "commits": {
   "report": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
   "state_body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
-  "tip": null
+  "tip": "5a2d83735a7970f8cc205af6eae199da11faec56",
+  "state_tip_body_sync": "5a2d83735a7970f8cc205af6eae199da11faec56"
  }
 }
