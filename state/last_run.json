@@ -1315,7 +1315,7 @@
     "Mac_mini": "offline"
   },
   "run_id": "run1111i6",
-  "updated_at": "2026-11-12T13:43:00Z",
+  "updated_at": "2026-11-12T13:44:00Z",
   "last_premarket_report": "reports/2026-11-12/premarket-news.md",
   "premarket_news_should_push_user": true,
   "premarket_news_major_macro": false,
@@ -1399,7 +1399,7 @@
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-12/premarket-news.md",
   "premarket_window_et": "2026-11-11T14:43/2026-11-12T08:36",
-  "premarket_news_state_commit": null,
+  "premarket_news_state_commit": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
   "report_commit": "6ced3b0b0243ddfe81b109bd3b8310f17a414ce7",
   "state_commit": "9b2d05f04d2ded5ada927121458b17f143ccad08",
   "push_reason": "SILENT: no new holding hard event, no new major macro this window",
@@ -2331,7 +2331,7 @@
     }
   },
   "premarket_report_commit": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
-  "premarket_state_commit": "bf8693f1a96ff4885a502c51546f7d3939413a9e",
+  "premarket_state_commit": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
   "intraday_news_premarket_bridge": {
     "commit": "d547ca9",
     "tip": "a86f596",
@@ -2511,7 +2511,7 @@
   "trigger": "2026-11-11T19:43:25.799Z",
   "run_hkt": "2026-11-12T03:55+08:00",
   "premarket_news_state_tip": null,
-  "premarket_news_state_commit_body": null,
+  "premarket_news_state_commit_body": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
   "state_tip": "ec665b43c92f0304c6d60b42793332440c839190",
   "date": "2026-11-12",
   "trigger_utc": "2026-11-11T19:43:25.799Z",
@@ -2762,7 +2762,7 @@
     "commit": "25cf2ef",
     "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
     "state_tip": null,
-    "state_body": null,
+    "state_body": "07dc1e3",
     "pushed": true,
     "push": "SHORT",
     "events_NEW": [
