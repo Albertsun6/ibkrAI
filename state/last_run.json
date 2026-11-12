@@ -27,7 +27,7 @@
  "last_attempt_intraday_range_status": "ok_degraded",
  "intraday_news": true,
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-11-11T19:43:25.799Z",
+ "last_attempt_intraday_news": "2026-11-12T15:43:48.875Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
   "finnhub",
@@ -36,17 +36,19 @@
   "fed_rss",
   "yahoo_chart",
   "yahoo_gnews",
-  "nvidia_8k",
-  "nvidia_ir"
+  "nar_ehs",
+  "reuters_ehs",
+  "nvidia_cnbc_live"
  ],
  "intraday_news_failed": [
   "IB Gateway 4001 not listening on MacBook (positions=[] not flat)",
   "Mac mini offline this run → do not hard-connect",
-  "holdings snapshot 2026-10-10 05:07 HKT"
+  "holdings snapshot 2026-10-10 05:07 HKT",
+  "Finnhub company-news/general index lag (latest ~08:48–09:13 ET); public sources used for this window"
  ],
  "intraday_news_holdings_hit": false,
  "intraday_news_macro_count": 3,
- "intraday_news_company_count": 8,
+ "intraday_news_company_count": 7,
  "intraday_range_universe": 67,
  "intraday_range_counts": {
   "universe": 67,
@@ -92,15 +94,15 @@
   "reads": "67/67",
   "ok": 67,
   "fail": 0,
-  "window_hits": 56,
-  "holdings_window_hits": 4,
+  "window_hits": 0,
+  "holdings_window_hits": 0,
   "holdings_by_sym": {
-   "IBKR": 1,
-   "INTC": 3,
+   "IBKR": 0,
+   "INTC": 0,
    "NOK": 0,
    "SPCX": 0
   },
-  "general": 3,
+  "general": 0,
   "retried_429": [
    "VST",
    "WAL",
@@ -117,9 +119,9 @@
    "XEL",
    "XOM"
   ],
-  "since": "2026-11-12T08:36:00-05:00",
-  "until": "2026-11-12T09:50:00-05:00",
-  "source_index_note": "NVDA official CEO transition headline in company-news from ~08:48 ET"
+  "since": "2026-11-12T09:41:00-05:00",
+  "until": "2026-11-12T10:50:00-05:00",
+  "source_index_note": "company-news latest ~08:48–09:05 ET (NVDA official transition 08:48; INTC tags 08:48; SPCX Qualcomm 08:34; IBKR 08:47; NOK day_n=0); general latest ~09:13 ET; window 09:41–10:50 had 0 hits"
  },
  "intraday_news_holdings_universe": [
   "IBKR",
@@ -169,20 +171,17 @@
  "intraday_news_universe": 67,
  "intraday_news_edgar": {
   "reads": "67/67",
-  "hits": 17,
+  "hits": 28,
   "holdings_filings": 0,
   "miss": 0,
   "err": 0,
-  "non_routine": [
-   "NVDA 8-K 5.02/9.01 CEO transition 08:52 ET",
-   "NBIS 6-K 09:22 ET",
-   "CVX Form 144"
-  ],
+  "non_routine": [],
   "breakdown": {
-   "NVDA 8-K": 1,
-   "NBIS 6-K": 1,
-   "CVX 144": 1,
-   "JPM 424B2": 14
+   "JPM 424B2": 24,
+   "JPM FWP": 1,
+   "COST 144": 1,
+   "JNJ 144": 1,
+   "SO 424B5": 1
   }
  },
  "intraday_range_last_report": "reports/2026-11-12/intraday-range.md",
@@ -313,7 +312,7 @@
   "macbook_gateway_4001_down",
   "yahoo_BRK.B_404"
  ],
- "intraday_news_note": "11/12 第一档盘中 ok_degraded SHORT：NVDA 8-K 08:52 ET 官方确认黄仁勋辞职、Kress 临时CEO、Jones 首位董事长，由盘前「董事会讨论」升格 major_macro；持仓快照(MacBook在线但Gateway断, Mac mini离线)；关注可读 follow空 watch=NOK；Finnhub 67/67 calls=88 hits=56 holdings=4（软稿/板块标签）；EDGAR 67/67 hits=17 持仓申报=0；成屋销售 10:00 ET 未到；无新FOMC/官方打印",
+ "intraday_news_note": "11/12 第二档盘中 ok_degraded SILENT：成屋销售 NAR 官方 375 万套、环比-5.5%、同比-8.8%、2010年8月以来最低，Reuters预期385万，记数字不升格；NVDA 8-K 已在第一档 SHORT，本档特朗普/库克评论与价量收窄标续；持仓快照(MacBook在线但Gateway断, Mac mini离线)；关注可读 follow空 watch=NOK；Finnhub 67/67 calls=88 hits=0 holdings=0（索引滞后）；EDGAR 67/67 hits=28 持仓申报=0；无新FOMC",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -321,8 +320,8 @@
   "SPCX": 1.0
  },
  "intraday_news_window_et": {
-  "since": "2026-11-12T08:36",
-  "until": "2026-11-12T09:41"
+  "since": "2026-11-12T09:41",
+  "until": "2026-11-12T10:43"
  },
  "intraday_range_note": "11/12 05:00 收盘后区间 ok_degraded SILENT：Yahoo 67/67 close=2026-11-11；持仓快照(MacBook在线但Gateway断, Mac mini离线)；关注可读 follow空 watch=NOK；Finnhub 67/67 calls=89 hits=15 holdings=2（SPCX软稿）；NOK One NZ 16:00 ET 公关无金额不够抬；十月CPI已SHORT标续；NFP/Qualcomm/选举/INTC AH/$40B/Harrison/NVDA调查/Starbase/Veterans Day/周三价量续；无新FOMC",
  "premarket_news_macro_count": 5,
@@ -338,8 +337,8 @@
  "premarket_news_window_et": "2026-11-11T14:43/2026-11-12T08:36",
  "premarket_news_pushed": true,
  "intraday_news_report": "reports/2026-11-12/intraday-news.md",
- "intraday_news_run": "run1112i1",
- "intraday_news_trigger": "2026-11-12T14:41:29.943Z",
+ "intraday_news_run": "run1112i2",
+ "intraday_news_trigger": "2026-11-12T15:43:48.875Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook HMAC ok but Gateway 4001 down, positions=[]; Mac mini offline; do not treat empty as flat; do not hard-connect mini)",
  "intraday_range_yahoo_close_date": "2026-11-11",
@@ -365,13 +364,13 @@
  ],
  "intraday_range_run_hkt": "2026-11-12T05:13+08:00",
  "intraday_range_trigger": "2026-11-11T21:03:34.836Z",
- "intraday_news_report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
+ "intraday_news_report_commit": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
  "intraday_news_material_new_holding_event": false,
- "intraday_news_major_macro": true,
+ "intraday_news_major_macro": false,
  "premarket_news_report": "reports/2026-11-12/premarket-news.md",
  "premarket_news_report_commit": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
  "intraday_range_report_commit": "221e6df",
- "intraday_news_slot": "first ~09:41 ET / 22:41 HKT",
+ "intraday_news_slot": "second ~10:43 ET / 23:43 HKT",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
   "holdings": 4,
@@ -392,6 +391,22 @@
   "SPCX": -2.33
  },
  "intraday_news_history": [
+  {
+   "date_et": "2026-11-12",
+   "slot": "second",
+   "trigger": "2026-11-12T15:43:48.875Z",
+   "window_et": {
+    "since": "2026-11-12T09:41",
+    "until": "2026-11-12T10:43"
+   },
+   "material_new_holding_event": false,
+   "major_macro": false,
+   "should_push_user": false,
+   "push": "SILENT",
+   "report_commit": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
+   "status": "ok_degraded",
+   "run": "run1112i2"
+  },
   {
    "slot": "third",
    "trigger": "2026-11-09T16:34:12.276Z",
@@ -1312,7 +1327,11 @@
    "major_macro": true,
    "material_new_holding_event": false,
    "run": "run1112i1",
-   "trigger": "2026-11-12T14:41:29.943Z"
+   "trigger": "2026-11-12T14:41:29.943Z",
+   "report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
+   "state_body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
+   "state_tip": "378828ce1fdc4b68b4cb9cdf7917fa751c71bbcc",
+   "should_push_user": true
   }
  ],
  "premarket_news_run": "2026-11-12T21:43+08:00",
@@ -1344,7 +1363,7 @@
  },
  "material_new_holding_event": false,
  "material_new_holding_event_note": "holdings EDGAR 0; Finnhub holdings 4 are sector tags or miscategorized; Starshield already SHORT in premarket, no new company response this window",
- "major_macro": true,
+ "major_macro": false,
  "major_macro_note": "NVDA 8-K accepted 08:52 ET: board accepted Huang resignation effective immediately, Kress interim CEO, Jones first-ever Chair; upgraded from premarket board-discussion (picks-only) because official filing is now in and it is the open's main tape driver; no new US official print or FOMC this window",
  "prev_premarket": {
   "report": "reports/2026-11-11/premarket-news.md",
@@ -1363,52 +1382,65 @@
  "premarket_news_should_push_user": true,
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": true,
- "intraday_news_should_push_user": true,
- "intraday_news_state_commit": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
+ "intraday_news_should_push_user": false,
+ "intraday_news_state_commit": null,
  "intraday_news_mode": "intraday_news",
- "intraday_news_prior_slot": null,
- "intraday_news_push_reason": "SHORT: major_macro=true (NVDA official 8-K CEO transition); material_new_holding_event=false (no new holding hard event; Starshield already SHORT premarket)",
+ "intraday_news_prior_slot": {
+  "slot": "first ~09:41 ET / 22:41 HKT",
+  "commit": "88e05a5",
+  "commit_full": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
+  "state_body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
+  "state_tip": "378828ce1fdc4b68b4cb9cdf7917fa751c71bbcc",
+  "pushed": true,
+  "push": "SHORT",
+  "window_et": "2026-11-12T08:36/2026-11-12T09:41",
+  "trigger": "2026-11-12T14:41:29.943Z",
+  "major_macro": true,
+  "material_new_holding_event": false
+ },
+ "intraday_news_push_reason": "SILENT: material_new_holding_event=false; major_macro=false (NAR existing-home sales 3.75m logged not raised; NVDA 8-K already SHORT first slot; Trump/Cook commentary CONT)",
  "intraday_news_report_path": "reports/2026-11-12/intraday-news.md",
  "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-12/intraday-news.md",
  "intraday_news_degraded": true,
  "intraday_news_quotes_sample": {
-  "asof_et_stocks": "09:43",
-  "asof_et_futures": "09:33",
+  "asof_et_stocks": "10:45",
+  "asof_et_futures": "10:35",
+  "asof_et_tnx_vix": "10:30",
   "IBKR": {
-   "px": 81.44,
-   "chg": -1.27
+   "px": 82.05,
+   "chg": -0.53
   },
   "INTC": {
-   "px": 61.02,
-   "chg": -2.32
+   "px": 61.0,
+   "chg": -2.35
   },
   "NOK": {
-   "px": 8.27,
-   "chg": -1.9
+   "px": 8.275,
+   "chg": -1.95
   },
   "SPCX": {
-   "px": 144.545,
-   "chg": 3.43
+   "px": 142.968,
+   "chg": 2.3
   },
   "NVDA": {
-   "px": 160.75,
-   "chg": -7.47
+   "px": 164.28,
+   "chg": -5.44
   },
   "^IXIC": {
-   "px": 25354.639,
-   "chg": -0.44
+   "px": 25356.127,
+   "chg": -0.43
   },
   "^VIX": {
-   "px": 18.99,
-   "chg": 8.58
+   "px": 18.23,
+   "chg": 4.23
   },
   "^TNX": {
-   "px": 5.028,
-   "chg": 0.6
+   "px": 5.068,
+   "chg": 1.4
   }
  },
- "intraday_news_run_hkt": "2026-11-12T22:50+08:00",
- "intraday_news_obs038": "same-day first intradaily 2026-11-12 after 11/12 premarket SHORT (Starshield recurrence; claims not raised; NVDA was picks-only board discussion). This slot upgrades NVDA to major_macro on official 8-K. Do not re-raise Starshield/claims/CPI/NFP/midterms as new.",
+ "intraday_news_run_hkt": "2026-11-12T23:50+08:00",
+ "intraday_news_obs038": "same-day second intradaily 2026-11-12 after 11/12 premarket SHORT (Starshield) and first-slot SHORT (NVDA official 8-K). Do not re-raise those, or claims/CPI/NFP/midterms/oil-Iran, as new. Existing-home sales logged not raised.",
  "should_push_user": true,
  "intraday_news_state_commits": {
   "body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
@@ -1424,7 +1456,7 @@
  "intraday_news_finnhub_detail": {
   "skipped": false,
   "reason": null,
-  "calls": 89,
+  "calls": 88,
   "reads": "67/67",
   "window_hits": 0,
   "holdings_window_hits": 0,
@@ -1436,7 +1468,7 @@
    "SPCX": 0
   },
   "holdings_misstag": [],
-  "general": 1,
+  "general": 0,
   "fail": 0,
   "retried_429": [
    "VST",
@@ -1444,13 +1476,36 @@
    "WMT",
    "WPM",
    "XEL",
-   "XOM",
-   "ZION"
+   "XOM"
   ],
-  "since": "2026-11-11T13:36:00-05:00",
-  "until": "2026-11-11T14:50:00-05:00"
+  "since": "2026-11-12T09:41:00-05:00",
+  "until": "2026-11-12T10:50:00-05:00"
  },
  "intraday_news_runs": [
+  {
+   "trigger": "2026-11-12T15:43:48.875Z",
+   "window_et": "2026-11-12T09:41/2026-11-12T10:43",
+   "slot": "second ~10:43 ET / 23:43 HKT",
+   "status": "ok_degraded",
+   "material_new": false,
+   "major_macro": false,
+   "should_push_user": false,
+   "push": "SILENT",
+   "report_commit": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c"
+  },
+  {
+   "trigger": "2026-11-12T14:41:29.943Z",
+   "window_et": "2026-11-12T08:36/2026-11-12T09:41",
+   "slot": "first ~09:41 ET / 22:41 HKT",
+   "status": "ok_degraded",
+   "material_new": false,
+   "major_macro": true,
+   "should_push_user": true,
+   "push": "SHORT",
+   "report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
+   "state_body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
+   "state_tip": "378828ce1fdc4b68b4cb9cdf7917fa751c71bbcc"
+  },
   {
    "trigger": "2026-11-09T19:40:28.286Z",
    "window_et": "2026-11-09T13:42/2026-11-09T14:40",
@@ -2272,7 +2327,7 @@
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
  "intraday_range_state_commit_body": "45ff6df",
  "intraday_range_state_commit": "45ff6df",
- "push": "SHORT",
+ "push": "SILENT",
  "late_note": "trigger 14:41:29.943Z ≈09:41:29 ET ~+7 min vs :34; no cron change",
  "obs036_trigger_et": "2026-11-11T11:35:12-05:00",
  "obs036": "trigger 2026-11-12T14:41:29.943Z ≈09:41:29 ET / 22:41:29 HKT ~7 min late vs :34; queue delay; do not change cron",
@@ -2357,13 +2412,13 @@
   "push": "SHORT",
   "note": "Starshield recurrence already SHORT; NVDA was picks-only board discussion"
  },
- "intraday_news_push": "SHORT",
+ "intraday_news_push": "SILENT",
  "intraday_news_machines": {
   "MacBook": "online_gateway_down",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
- "intraday_news_obs036": "trigger 2026-11-12T14:41:29.943Z ≈09:41:29 ET / 22:41:29 HKT ~7 min late vs :34; queue delay; do not change cron",
+ "intraday_news_state_commit_body": null,
+ "intraday_news_obs036": "trigger 2026-11-12T15:43:48.875Z ≈10:43:48 ET / 23:43:48 HKT ~9 min late vs :34; queue delay; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
  "yahoo_close_date": "2026-11-11",
@@ -2414,7 +2469,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
  "last_report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
- "intraday_news_state_tip": "5a2d83735a7970f8cc205af6eae199da11faec56",
+ "intraday_news_state_tip": null,
  "premarket_news_machines": {
   "macbook": "online_gateway_down",
   "mac_mini": "offline"
@@ -2546,10 +2601,10 @@
  ],
  "premarket_news_material_note": "SPCX Starshield systematic speed-limit recurrence after 10/24 restoration (Zelenskyy Thu, CNBC 05:15 ET); no SPCX 8-K this window; company/White House comment not seen. IBKR UK Anthropic retail offer is broker role, not raised. NOK One NZ already in 05:13 HKT range, not raised. INTC mostly NVDA sympathy.",
  "premarket_news_macro_note": "Initial claims 200k vs ~194-195k logged, not raised (weekly; 11/05 precedent). Continuing claims 1.697M vs 1.710M consensus (TE). Existing home sales 10:00 ET and PPI Friday are calendar. Hormuz tankers noted, not raised. No new FOMC. October CPI/NFP/midterms CONT.",
- "intraday_news_window": "2026-11-11T13:36/2026-11-11T14:43",
+ "intraday_news_window": "2026-11-12T09:41/2026-11-12T10:43",
  "watchlist": {
   "available": true,
-  "note": "关注列表可读（MacBook HMAC）；面板 follow 空，watch=NOK",
+  "note": "MacBook HMAC readable this run (23:45 HKT); follow empty, watch=NOK",
   "last_watch": [
    "NOK"
   ],
@@ -2557,12 +2612,12 @@
   "follow_ok": true,
   "watch_ok": true
  },
- "last_run_note": "ok_degraded SILENT sixth (last) slot 2026-11-11; OBS-036 trigger 14:43:25 ET ~+9 min vs :34, 勿改 cron; Finnhub 67/67 calls=89 hits=0 holdings=0 (IBKR0/INTC0/NOK0/SPCX0) general=1 Apple options; company-news index lag, public sources used; EDGAR 67/67 hits=0 holdings_filings=0; material_new=false major_macro=false; SoftBank $7.4B prepaid-forward is 11/10 briefing recap; EIA STEO CONT; afternoon pullback not raised",
+ "last_run_note": "ok_degraded SILENT second slot 2026-11-12; OBS-036 trigger 10:43:48 ET ~+9 min vs :34, 勿改 cron; Finnhub 67/67 calls=88 hits=0 holdings=0 (IBKR0/INTC0/NOK0/SPCX0) general=0; company-news index lag (~08:48–09:13 ET), public sources used; EDGAR 67/67 hits=28 holdings_filings=0; NAR existing-home sales 3.75m SAAR -5.5% MoM logged not raised; NVDA 8-K already SHORT in first slot",
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
- "report_commit_short": "88e05a5",
+ "report_commit_short": "7c9c0a9",
  "state_commit_body_short": "89a2b7c",
- "state_tip_short": "5a2d837",
+ "state_tip_short": null,
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 52486.48828125,
@@ -2666,8 +2721,8 @@
  "intraday_range_report_commit_full": "221e6df3cb61c9b699cf15ae289248e4c73be05a",
  "intraday_range_state_commit_full": "45ff6df7f1937b8920585e324a895ae2c3e2c46f",
  "window_et": {
-  "since": "2026-11-11T13:36",
-  "until": "2026-11-11T14:43"
+  "since": "2026-11-12T09:41",
+  "until": "2026-11-12T10:43"
  },
  "intraday_news_tip_syncs": [
   {
@@ -2774,7 +2829,7 @@
  "intraday_range_state_tip": "74fa537286bb64ff093703047836496ae3fc2e55",
  "intraday_range_state_tip_short": "74fa537",
  "read_only": true,
- "state_commit_short": "89a2b7c",
+ "state_commit_short": null,
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -2789,21 +2844,20 @@
   "state_tip_full": "41b3ff522fdd3a894e9573caab5ade11859a8cd0"
  },
  "intraday_news_state_commits_note": "sixth body 9b2d05f; tip-sync body ec665b4",
- "date_et": "2026-11-11",
+ "date_et": "2026-11-12",
  "intraday_news_first_slot": {
-  "commit": "5c0041f",
-  "commit_full": "5c0041f9aa8f4841b671e40d5c6857fd939d7605",
-  "state_body": "04ad50feaedbc2d67903bea7107e455bdb119076",
-  "state_tip": "4cbc41c40270572c77be2688a562338209eecaec",
-  "pushed": false,
-  "push": "SILENT",
-  "window_et": "08:45-09:35"
- },
- "intraday_news_report_commit_short": "88e05a5",
- "commits": {
-  "report": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
+  "commit": "88e05a5",
+  "commit_full": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
   "state_body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
-  "tip": "5a2d83735a7970f8cc205af6eae199da11faec56",
-  "state_tip_body_sync": "5a2d83735a7970f8cc205af6eae199da11faec56"
+  "state_tip": "378828ce1fdc4b68b4cb9cdf7917fa751c71bbcc",
+  "pushed": true,
+  "push": "SHORT",
+  "window_et": "08:36-09:41"
+ },
+ "intraday_news_report_commit_short": "7c9c0a9",
+ "commits": {
+  "report": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
+  "state_body": null,
+  "tip": null
  }
 }
