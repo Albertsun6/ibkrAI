@@ -1,3 +1,89 @@
+## 盘中 · 2026-11-12 约 14:39 ET（03:39 HKT Fri Nov 13）· 定时 · 盘中新闻 · 第六档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第六档**盘中，0–3 点 HKT 窗口最后一档；slot=`sixth ~14:39 ET / 03:39 HKT`；触发 UTC `2026-11-12T19:39:04.688Z`；接第五档终点 ≈ **13:40 ET**；**OBS-038 同日第六档盘中旗标**（盘前 **SHORT**：Starshield 限速复发、初请 20.0 万已记不升格；第一档 **SHORT**：NVDA 官方 8-K / 首席执行官更迭；第二档 **SILENT**：成屋销售官方数字已记不升格；第三档 **SHORT**：SPCX 官网合计超过 740 亿美元超级计算投资更新、WEI 3.29% 已记不升格；第四档 **SILENT**：EIA 每周石油库存官方数字已记不升格；第五档 **SILENT**：美联储 2027 年 FOMC 日程修订与支付服务定价已记不升格。上述事件以及十月 CPI / NFP / 选举、霍尔木兹油轮、特朗普「不需要与伊朗达成协议」表态、Qualcomm / Starbase 既有口径 / Flight 15 周五窗口、Harrison、INTC AH / SoftBank 解禁、NBIS / CRWV 选股业绩与 6-K、AMD 调级、开盘价量、特朗普就继任人选的社交平台表态、黄仁勋国会作证跟进，本档一律标「续」，不把上档正文当本窗新发现；分析师复盘、盘中价量收窄或回吐 alone 不够再抬）；OBS-036：相对 :34 档约 **+5 分钟**（触发 19:39:04.688Z ≈ 14:39:04 ET / 03:39:04 HKT），属排队延迟，只记**勿改 cron**；本窗条目均重新拉源判定；周四常规交易日，债市正常开市）
+时间窗（美东）：**2026-11-12 13:40 – 约 14:39 ET**（港时约 02:40–03:39 HKT Fri；公开源 / Finnhub / EDGAR 过滤至约 14:50 ET；EST UTC−5）
+行情状态：RTH 已开约 5 小时 9 分钟（触发时）；Yahoo chart 股票取样约 **14:40 ET / 03:40 HKT**，股指与原油期货约 **14:30 ET**，10 年期美债与 VIX 约 **14:25 ET**。相对第五档约 13:41 ET：三大指数由小幅上涨转为下跌（道指由 +0.16% 至约 **−0.14%**，标普由 +0.07% 至约 **−0.29%**，纳指由持平至约 **−0.50%**）；NVDA 由 −4.77% 扩大至约 **−6.12%**（盘中低仍约 $148.80，高仍约 $167.14）；AMD 约 **+5.33%**（上档 +5.26%）；VIX 约 **18.24（+4.29%）**，高于上档 17.71（+1.26%）；WTI 约 **$88.79（+2.61%）**，布油约 **$95.79（+3.27%）**，较上档再走高。主叙事仍是英伟达更迭后的定价与油价走强；本窗公开源出现路透关于黄仁勋与另一名未具名英伟达员工关系的跟进报道（公司拒绝置评，无新 8-K），按既有口径记入选股、不升格。本窗无新的美联储官方新闻稿。
+
+数据源状态：
+- MacBook ❌ **离线**（`6720f21c-…`）；Mac mini ❌ **离线**（`072d4fa3-…`）→ **不要硬连**。本档无法经 HMAC 读引擎持仓或关注列表。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**快照后若有成交，股数可能不准**。空结果**不能当成已清仓**。
+- 选股：64 只，沿用上一档已核对的 `/Users/yongqian/ibkr-engine/config/stock_picks.json` / GitHub main 种子（sha256 `dad4b148…`，generated_at 2026-10-04）；本档机器离线，未再活读。宇宙去重 **67**。
+- 关注：本档 **关注列表暂不可用**（MacBook 与 Mac mini 均离线，无法 HMAC 读取 `GET /assistant/v1/watchlist`）。上一档缓存为 follow 空、watch=NOK，**不把缓存当成本档活读**。
+- Finnhub ✅（盒子已有 `/tmp/finnhub_key.txt`，密钥未写入工作目录/仓库；本档未把钥匙串密钥拷出）：company-news **67/67**、fail 0（429 补拉成功：VST / WAL / WMT / WPM / XEL / XOM / ZION）；calls **89**；本窗公司新闻命中 **0**；持仓窗内 **0**（IBKR 0 / INTC 0 / NOK 0 / SPCX 0）；general **1**（14:19 ET CNBC：Donald Trump Jr. 退出 Kalshi 顾问职，不在股票池）。源站公司新闻最新约停在 **12:55 ET**（SPCX / NVDA 样本；INTC 约 12:53 ET），未覆盖本窗 13:40 之后的公开报道；[SpaceX 官网 Updates](https://www.spacex.com/updates) 仍是 11/12 同一篇，路透 / CNBC 14:25–14:37 ET 的英伟达跟进也未进入本档 company-news，相关事实以公开源与官方页为准。
+- SEC EDGAR ✅：submissions **67/67**，miss=0，err=0；本窗命中 **11**（全部为 JPM 424B2 / FWP 例行结构化票据）；**持仓四标的新申报 0**。
+- 公开 RSS ✅：CNBC Top **12** / Economy **0** / Markets **1** / Tech **3**（绝大多数是英伟达更迭同题跟进、分析师评论与盘中价量；另有 Kalshi、Clear 等不在股票池的条目）；**Fed press_all 0**、**press_monetary 0**（本窗无新官方新闻稿；12:45 / 13:30 两份已在第五档记下）。
+- 补充：Yahoo Finance chart、Yahoo / Google News RSS、[SpaceX Updates 页](https://www.spacex.com/updates)（WebFetch 核对，日期仍为 2026-11-12，Starbase + Cochise 合计超过 740 亿美元同一篇）、美联储 [2026 年新闻稿目录](https://www.federalreserve.gov/newsevents/pressreleases/2026-press.htm) 与 [press_all RSS](https://www.federalreserve.gov/feeds/press_all.xml)（本窗无新增）、[英特尔新闻稿页](https://www.intc.com/news-events/press-releases)（无 11/12 公司新闻稿）。
+- 失败 / 降级：MacBook 与 Mac mini 均离线，持仓快照回退，关注列表暂不可用；Finnhub company-news 索引停在约 12:55 ET，本窗公司命中 0，改以公开源与官方页为准；盒子直连 spacex.com/updates 只拿到不含正文的短页（另用 WebFetch 核对，仍是 11/12 同一篇）；Nokia / IBKR IR 页 403 或 404；`BRK.B` Yahoo chart 404；Exa 额度已用尽，改用 WebFetch / WebSearch。
+
+股票池：去重 **67**（持仓 4 快照 + 选股 64；关注本档暂不可用，未计入新代码）。
+
+| 来源 | 用法 | 本档 | 备注 |
+|------|------|------|------|
+| 持仓 | 两机离线 → 快照 | ⚠️ 4 只快照 | 空仓不当清仓；Mac mini 离线不硬连 |
+| 选股 | 沿用已核对 stock_picks.json 64 | ⚠️ 64（未活读） | 与 main 种子 sha 一致 |
+| 关注 | 两机离线，无法 HMAC | ⚠️ 关注列表暂不可用 | 不把上一档缓存当活读 |
+| Finnhub | company-news 67 + general | ✅ 67/67，窗内公司 0，持仓 0，general 1 | 索引约停在 12:55 ET；calls 89 |
+| EDGAR | submissions 67 | ✅ 67/67 | 窗内 11；持仓申报 0；全部 JPM 票据 |
+| CNBC / Fed RSS | 宏观与突发 | ✅ | 本窗无新 Fed 稿；CNBC 几乎全是英伟达同题跟进 |
+
+标记：<span style="color:red">**【持仓】**</span> = 股票持仓；**【选股】/【关注】** = 名单命中。只列事实与来源，不写买卖建议。已 SHORT 或上档已记事件一律标「续」，除非本窗出现新的公司官方或监管原文。
+
+### 1. 宏观
+
+1. **英伟达官方首席执行官更迭 = 续（第一档已抬并短推，本档不另抬）**：本窗 CNBC / Yahoo 仍大量同题。新增一条非官方跟进：[CNBC 直播更新](https://www.cnbc.com/2026/11/12/nvidia-jensen-huang-ceo-live-updates.html)（约 **14:37 ET** 更新）转述路透，称黄仁勋还与另一名英伟达员工有过亲密关系（路透未点名；两名知情人士；该报道写明这是在已公开的 Alice Huang 与公司健康业务副总裁 Kimberly Powell 两事之后）。[MarketScreener 转载路透电](https://ca.marketscreener.com/news/former-nvidia-ceo-huang-had-a-relationship-with-a-second-employee-sources-say-ce785ed8d08ff320) 时间约 **14:25 ET**。路透称英伟达拒绝置评。本窗 EDGAR **无新的 NVDA 8-K**。Powell 一事已在盘前记入选股、当时即不升格宏观；公司官方辞职 8-K 已在第一档 SHORT。Yahoo 约 14:40 ET：NVDA **$163.10（−6.12%）**，成交约 6.35 亿股，日内仍低见约 **$148.80**、高约 **$167.14**（第五档约 13:41 ET 为 $165.45 / −4.77%，低、高相同）。价量扩大与未置评的消息源跟进，不够把已推过的官方更迭再抬一次。→ **辞职与跟进均为续，不够再抬**。
+2. **美联储 2027 年 FOMC 日程修订与支付服务定价 = 续（第五档已记，不升格）**：CNBC 14:05 ET「政策安排调整」稿是 12:45 ET [官方日程新闻稿](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm) 的转述。13:30 ET [支付服务定价稿](https://www.federalreserve.gov/newsevents/pressreleases/other20261112a.htm) 已在第五档记下。本窗 Fed RSS **0** 条新稿。→ **续**。
+3. **伊朗 / 油价 = 续**：CNBC 14:04 ET 再报油价上涨与特朗普「不需要与伊朗达成协议 / We've got their Strait」表态，第五档已将此事标续。Yahoo 约 14:30 ET：WTI **$88.79（+2.61%）**，布油 **$95.79（+3.27%）**。无新的官方声明或监管原文。→ **续**。
+4. 其他公开宏观：Finnhub general 仅 1 条（Donald Trump Jr. 退出 Kalshi 顾问职），不在股票池，不升格。CNBC 13:46 ET 工会与中期选举跟进，不升格。
+
+### 2. 持仓（IBKR / INTC / NOK / SPCX）
+
+1. **【持仓】SPCX** · **官网 11/12 超级计算更新 = 续**（第三档已因官网原文 SHORT）。本档再次核对 [Updates 页](https://www.spacex.com/updates)，日期仍为 **2026-11-12**，正文仍是 Starbase 超过 240 亿美元与 Cochise County 约 500 亿美元、合计超过 740 亿美元的同一篇，未见更新的日期或新 8-K。Finnhub 本窗 0 条（索引最新约 12:55 ET 仍是此前转载）。Yahoo 窗内 4 条为 $74B 转载、Starship 评论或标签软稿。EDGAR 0。Yahoo 约 14:40 ET：SPCX **$141.56（+1.30%）**，日内高约 $147.58、低约 $137.75（第五档约 13:41 ET 为 $142.58 / +2.03%）。→ **续，无新的公司官方原文**。
+2. **【持仓】INTC** · Finnhub 本窗 0；EDGAR 0。Yahoo 窗内有 Lip-Bu Tan 关于转型努力的访谈稿（约 14:11 ET，软评论），以及 LMSYS / SGLang 联盟稿把 Intel 列为参与方之一（非英特尔公司新闻稿）。[英特尔新闻稿页](https://www.intc.com/news-events/press-releases) 无 11/12 新稿（最近仍是 10/27 季报）。Yahoo 约 14:40 ET：INTC **$61.70（−1.23%）**（第五档约 $62.01 / −0.74%）。→ **无新的公司公告**。
+3. **【持仓】IBKR** · Finnhub 本窗 0，Yahoo RSS 0，EDGAR 0。Yahoo 约 14:40 ET：IBKR **$81.87（−0.76%）**（第五档约 $82.20 / −0.36%）。→ **本窗无新事实**。
+4. **【持仓】NOK** · Finnhub 本窗 0（全日 company-news 亦为 0），Yahoo RSS 0，EDGAR 0。关注列表本档暂不可用，故不把 NOK 再标成关注命中。Yahoo 约 14:40 ET：NOK **$8.32（−1.48%）**（第五档约 $8.36 / −1.01%）。→ **本窗无新事实**。
+
+### 3. 选股 / 关注
+
+1. **【选股】NVDA** · 见宏观第 1 条（第一档已升格并短推）。关注列表本档暂不可用。
+2. **【选股】NBIS / CRWV** · 价量续弱（Yahoo 约 14:40 ET：NBIS **$126.08（−18.50%）**，CRWV **$55.58（−8.54%）**；第五档约 −16.64% / −6.83%）。本窗未见新的公司官方公告，价量 alone 不够再抬。
+3. **【选股】AMD** · 约 **$582.38（+5.33%）**，与上档接近。本窗无新的公司公告。
+4. 其他选股窗内多为英伟达标签或例行评论，不逐条展开。关注列表本档暂不可用，无新的关注代码可报。
+
+### SEC EDGAR（11/12 13:40 ET – 约 14:50 ET）
+
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**11**
+- **持仓四标的（IBKR/INTC/NOK/SPCX）新申报：0**
+- 非持仓要点：
+  - **JPM 424B2 / FWP** 共 11 份（13:40–14:38 ET），例行结构化票据或事实说明书，不逐条展开
+
+### 行情样本（Yahoo chart：股票约 14:40 ET；期货约 14:30 ET；TNX / VIX 约 14:25 ET）
+| 标的 | 价格 | 涨跌% |
+|------|------|------|
+| IBKR | 81.865 | −0.76 |
+| INTC | 61.70 | −1.23 |
+| NOK | 8.315 | −1.48 |
+| SPCX | 141.56 | +1.30 |
+| ^DJI | 52410.99 | −0.14 |
+| ^GSPC | 7596.94 | −0.29 |
+| ^IXIC | 25337.705 | −0.50 |
+| NVDA | 163.095 | −6.12 |
+| AMD | 582.38 | +5.33 |
+| NBIS | 126.08 | −18.50 |
+| CRWV | 55.58 | −8.54 |
+| ^VIX | 18.24 | +4.29 |
+| ^TNX | 5.105 | +2.14 |
+| CL=F | 88.79 | +2.61 |
+| BZ=F | 95.79 | +3.27 |
+| NQ=F | 28403.75 | −0.24 |
+| ES=F | 7629.25 | −0.15 |
+| YM=F | 52540 | −0.07 |
+| TSM | 405.809 | −1.82 |
+| MSFT | 522.85 | +0.33 |
+| GOOGL | 299.42 | +2.03 |
+| XOM | 170.71 | +2.40 |
+
+结论：本档 **material_new_holding_event=false**（SPCX 官网仍是第三档已推过的 11/12 同一篇，无新 8-K；持仓 Finnhub 0、EDGAR 持仓申报 0）。**major_macro=false**（英伟达更迭的路透跟进无新 8-K、公司拒绝置评，不另抬；美联储两份新闻稿、EIA 库存、成屋销售、WEI 与伊朗 / 油价均为续）。因此 **静默，不短推**。只读，不下单，不写买卖建议。
+
 ## 盘中 · 2026-11-12 约 13:40 ET（02:40 HKT Fri Nov 13）· 定时 · 盘中新闻 · 第五档
 
 模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第五档**盘中；slot=`fifth ~13:40 ET / 02:40 HKT`；触发 UTC `2026-11-12T18:40:17.735Z`；接第四档终点 ≈ **12:41 ET**；**OBS-038 同日第五档盘中旗标**（盘前 **SHORT**：Starshield 限速复发、初请 20.0 万已记不升格；第一档 **SHORT**：NVDA 官方 8-K / 首席执行官更迭；第二档 **SILENT**：成屋销售官方数字已记不升格；第三档 **SHORT**：SPCX 官网合计超过 740 亿美元超级计算投资更新、WEI 3.29% 已记不升格；第四档 **SILENT**：EIA 每周石油库存官方数字已记不升格。上述事件以及十月 CPI / NFP / 选举、霍尔木兹油轮、特朗普「不需要与伊朗达成协议」表态、Qualcomm / Starbase 既有口径 / Flight 15 周五窗口、Harrison、INTC AH / SoftBank 解禁、NBIS / CRWV 选股业绩与 6-K、AMD 调级、开盘价量、特朗普就继任人选的社交平台表态、黄仁勋国会作证跟进，本档一律标「续」，不把上档正文当本窗新发现；分析师复盘、盘中价量收窄或回吐 alone 不够再抬）；OBS-036：相对 :34 档约 **+6 分钟**（触发 18:40:17.735Z ≈ 13:40:17 ET / 02:40:17 HKT），属排队延迟，只记**勿改 cron**；本窗条目均重新拉源判定；周四常规交易日，债市正常开市）
