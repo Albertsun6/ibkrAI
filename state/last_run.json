@@ -1343,7 +1343,7 @@
    "run": "run1112i5",
    "trigger": "2026-11-12T18:40:17.735Z",
    "report_commit": "f0d5f9f9e775f43021efcf71440587bd408c5c3a",
-   "state_body": null,
+   "state_body": "59848909411036e9d71eb562edbed2a7d1888776",
    "state_tip": null,
    "should_push_user": false
   }
@@ -1402,7 +1402,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": true,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "9558045607d3de27bc326b364120fb675abb7352",
+ "intraday_news_state_commit": "59848909411036e9d71eb562edbed2a7d1888776",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "fourth ~12:41 ET / 01:41 HKT",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false (SPCX Updates still same 11/12 $74B post already SHORT in third slot; holdings Finnhub 4 soft / EDGAR 0); major_macro=false (Fed 2027 FOMC calendar and payment-service pricing logged not raised; NVDA/EIA/WEI/homesales/Iran-oil are continuations)",
@@ -1455,8 +1455,7 @@
  "intraday_news_obs038": "same-day fifth intradaily 2026-11-12 after 11/12 premarket SHORT (Starshield), first-slot SHORT (NVDA official 8-K), second-slot SILENT (existing-home sales logged), third-slot SHORT (SPCX $74B Updates), fourth-slot SILENT (EIA WPSR logged). Do not re-raise those, or claims/CPI/NFP/midterms/oil-Iran, as new. Fed 2027 FOMC calendar revision and 2027 payment-service pricing logged not raised.",
  "should_push_user": false,
  "intraday_news_state_commits": {
-  "body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
-  "tip_body": "4e049e004479b22e5e56b7d704e733deb8fb6277"
+  "body": "59848909411036e9d71eb562edbed2a7d1888776"
  },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-12/premarket-news.md",
@@ -2365,7 +2364,7 @@
    "should_push_user": false,
    "push": "SILENT",
    "report_commit": "f0d5f9f9e775f43021efcf71440587bd408c5c3a",
-   "state_body": null,
+   "state_body": "59848909411036e9d71eb562edbed2a7d1888776",
    "state_tip": null,
    "run": "run1112i5"
   }
@@ -2469,7 +2468,7 @@
   "MacBook": "online_gateway_down",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "9558045607d3de27bc326b364120fb675abb7352",
+ "intraday_news_state_commit_body": "59848909411036e9d71eb562edbed2a7d1888776",
  "intraday_news_obs036": "trigger 2026-11-12T18:40:17.735Z ≈13:40:17 ET / 02:40:17 HKT ~6 min late vs :34; queue delay; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2962,7 +2961,7 @@
  "intraday_news_fifth_slot": {
   "commit": "f0d5f9f",
   "commit_full": "f0d5f9f9e775f43021efcf71440587bd408c5c3a",
-  "state_body": null,
+  "state_body": "59848909411036e9d71eb562edbed2a7d1888776",
   "state_tip": null,
   "pushed": false,
   "push": "SILENT",
