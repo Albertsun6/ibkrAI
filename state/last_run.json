@@ -406,7 +406,8 @@
    "report_commit": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
    "status": "ok_degraded",
    "run": "run1112i2",
-   "state_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23"
+   "state_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
+   "state_tip": "4e049e004479b22e5e56b7d704e733deb8fb6277"
   },
   {
    "slot": "third",
@@ -1444,8 +1445,8 @@
  "intraday_news_obs038": "same-day second intradaily 2026-11-12 after 11/12 premarket SHORT (Starshield) and first-slot SHORT (NVDA official 8-K). Do not re-raise those, or claims/CPI/NFP/midterms/oil-Iran, as new. Existing-home sales logged not raised.",
  "should_push_user": true,
  "intraday_news_state_commits": {
-  "body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
-  "tip_body": "5a2d83735a7970f8cc205af6eae199da11faec56"
+  "body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
+  "tip_body": "4e049e004479b22e5e56b7d704e733deb8fb6277"
  },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-12/premarket-news.md",
@@ -1493,7 +1494,8 @@
    "should_push_user": false,
    "push": "SILENT",
    "report_commit": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
-   "state_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23"
+   "state_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
+   "state_tip": "4e049e004479b22e5e56b7d704e733deb8fb6277"
   },
   {
    "trigger": "2026-11-12T14:41:29.943Z",
@@ -2471,7 +2473,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
  "last_report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
- "intraday_news_state_tip": null,
+ "intraday_news_state_tip": "4e049e004479b22e5e56b7d704e733deb8fb6277",
  "premarket_news_machines": {
   "macbook": "online_gateway_down",
   "mac_mini": "offline"
@@ -2586,7 +2588,7 @@
  "run_hkt": "2026-11-12T03:55+08:00",
  "premarket_news_state_tip": "41b3ff522fdd3a894e9573caab5ade11859a8cd0",
  "premarket_news_state_commit_body": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
- "state_tip": null,
+ "state_tip": "4e049e004479b22e5e56b7d704e733deb8fb6277",
  "date": "2026-11-12",
  "trigger_utc": "2026-11-11T19:43:25.799Z",
  "pushed": false,
@@ -2619,7 +2621,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "7c9c0a9",
  "state_commit_body_short": "59ee7b8",
- "state_tip_short": null,
+ "state_tip_short": "4e049e0",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 52486.48828125,
@@ -2727,6 +2729,13 @@
   "until": "2026-11-12T10:43"
  },
  "intraday_news_tip_syncs": [
+  {
+   "slot": "second",
+   "date": "2026-11-12",
+   "body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
+   "report": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
+   "tip": "4e049e004479b22e5e56b7d704e733deb8fb6277"
+  },
   {
    "slot": "second",
    "date": "2026-11-09",
@@ -2860,6 +2869,7 @@
  "commits": {
   "report": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
   "state_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
-  "tip": null
+  "tip": "4e049e004479b22e5e56b7d704e733deb8fb6277",
+  "state_tip_body_sync": "4e049e004479b22e5e56b7d704e733deb8fb6277"
  }
 }
