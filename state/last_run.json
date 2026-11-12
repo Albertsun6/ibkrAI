@@ -405,7 +405,8 @@
    "push": "SILENT",
    "report_commit": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
    "status": "ok_degraded",
-   "run": "run1112i2"
+   "run": "run1112i2",
+   "state_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23"
   },
   {
    "slot": "third",
@@ -1383,7 +1384,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": true,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": null,
+ "intraday_news_state_commit": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": {
   "slot": "first ~09:41 ET / 22:41 HKT",
@@ -1451,7 +1452,7 @@
  "premarket_window_et": "2026-11-11T14:43/2026-11-12T08:36",
  "premarket_news_state_commit": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
  "report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
- "state_commit": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
+ "state_commit": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
  "push_reason": "SHORT: major_macro=true (NVDA official 8-K CEO transition); material_new_holding_event=false (no new holding hard event; Starshield already SHORT premarket)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -1491,7 +1492,8 @@
    "major_macro": false,
    "should_push_user": false,
    "push": "SILENT",
-   "report_commit": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c"
+   "report_commit": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
+   "state_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23"
   },
   {
    "trigger": "2026-11-12T14:41:29.943Z",
@@ -2417,7 +2419,7 @@
   "MacBook": "online_gateway_down",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": null,
+ "intraday_news_state_commit_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
  "intraday_news_obs036": "trigger 2026-11-12T15:43:48.875Z ≈10:43:48 ET / 23:43:48 HKT ~9 min late vs :34; queue delay; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2467,7 +2469,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "89a2b7ce0200a06af9b8d0700a75b337ec925759",
+ "state_commit_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
  "last_report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
  "intraday_news_state_tip": null,
  "premarket_news_machines": {
@@ -2584,7 +2586,7 @@
  "run_hkt": "2026-11-12T03:55+08:00",
  "premarket_news_state_tip": "41b3ff522fdd3a894e9573caab5ade11859a8cd0",
  "premarket_news_state_commit_body": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
- "state_tip": "5a2d83735a7970f8cc205af6eae199da11faec56",
+ "state_tip": null,
  "date": "2026-11-12",
  "trigger_utc": "2026-11-11T19:43:25.799Z",
  "pushed": false,
@@ -2616,7 +2618,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "7c9c0a9",
- "state_commit_body_short": "89a2b7c",
+ "state_commit_body_short": "59ee7b8",
  "state_tip_short": null,
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -2829,7 +2831,7 @@
  "intraday_range_state_tip": "74fa537286bb64ff093703047836496ae3fc2e55",
  "intraday_range_state_tip_short": "74fa537",
  "read_only": true,
- "state_commit_short": null,
+ "state_commit_short": "59ee7b8",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -2857,7 +2859,7 @@
  "intraday_news_report_commit_short": "7c9c0a9",
  "commits": {
   "report": "7c9c0a98e7b3879a175dd3f481287bbc3c47de7c",
-  "state_body": null,
+  "state_body": "59ee7b819fa685eab7ff97d66547e6b439a60d23",
   "tip": null
  }
 }
