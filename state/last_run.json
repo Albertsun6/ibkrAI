@@ -1315,7 +1315,7 @@
     "Mac_mini": "offline"
   },
   "run_id": "run1111i6",
-  "updated_at": "2026-11-12T13:44:00Z",
+  "updated_at": "2026-11-12T13:44:30Z",
   "last_premarket_report": "reports/2026-11-12/premarket-news.md",
   "premarket_news_should_push_user": true,
   "premarket_news_major_macro": false,
@@ -2510,7 +2510,7 @@
   },
   "trigger": "2026-11-11T19:43:25.799Z",
   "run_hkt": "2026-11-12T03:55+08:00",
-  "premarket_news_state_tip": null,
+  "premarket_news_state_tip": "41b3ff522fdd3a894e9573caab5ade11859a8cd0",
   "premarket_news_state_commit_body": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
   "state_tip": "ec665b43c92f0304c6d60b42793332440c839190",
   "date": "2026-11-12",
@@ -2761,14 +2761,15 @@
   "premarket_bridge": {
     "commit": "25cf2ef",
     "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
-    "state_tip": null,
+    "state_tip": "41b3ff5",
     "state_body": "07dc1e3",
     "pushed": true,
     "push": "SHORT",
     "events_NEW": [
       "SPCX Starshield recurrence",
       "claims 200k logged not raised"
-    ]
+    ],
+    "state_tip_full": "41b3ff522fdd3a894e9573caab5ade11859a8cd0"
   },
   "intraday_news_state_commits_note": "sixth body 9b2d05f; tip-sync body ec665b4",
   "date_et": "2026-11-11",
