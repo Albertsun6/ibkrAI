@@ -1344,7 +1344,7 @@
    "trigger": "2026-11-12T18:40:17.735Z",
    "report_commit": "f0d5f9f9e775f43021efcf71440587bd408c5c3a",
    "state_body": "59848909411036e9d71eb562edbed2a7d1888776",
-   "state_tip": null,
+   "state_tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660",
    "should_push_user": false
   }
  ],
@@ -1455,7 +1455,8 @@
  "intraday_news_obs038": "same-day fifth intradaily 2026-11-12 after 11/12 premarket SHORT (Starshield), first-slot SHORT (NVDA official 8-K), second-slot SILENT (existing-home sales logged), third-slot SHORT (SPCX $74B Updates), fourth-slot SILENT (EIA WPSR logged). Do not re-raise those, or claims/CPI/NFP/midterms/oil-Iran, as new. Fed 2027 FOMC calendar revision and 2027 payment-service pricing logged not raised.",
  "should_push_user": false,
  "intraday_news_state_commits": {
-  "body": "59848909411036e9d71eb562edbed2a7d1888776"
+  "body": "59848909411036e9d71eb562edbed2a7d1888776",
+  "tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660"
  },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-12/premarket-news.md",
@@ -2365,7 +2366,7 @@
    "push": "SILENT",
    "report_commit": "f0d5f9f9e775f43021efcf71440587bd408c5c3a",
    "state_body": "59848909411036e9d71eb562edbed2a7d1888776",
-   "state_tip": null,
+   "state_tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660",
    "run": "run1112i5"
   }
  ],
@@ -2520,7 +2521,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "9558045607d3de27bc326b364120fb675abb7352",
  "last_report_commit": "88e05a5c5da5b5cf682e49d27abc797d3947babf",
- "intraday_news_state_tip": "85625ed0b6376b870928c2cbb1983e3df06cd096",
+ "intraday_news_state_tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660",
  "premarket_news_machines": {
   "macbook": "online_gateway_down",
   "mac_mini": "offline"
@@ -2893,6 +2894,13 @@
    "body": "04fd7119b90e85d1273e87278322370ad147d76b",
    "report": "b00f273a9e0abf230fef84d7baddcfff328c34c0",
    "body_tip": "4015eed938f6b497527372ce54f778f3eb6dc0a2"
+  },
+  {
+   "slot": "fifth",
+   "date": "2026-11-12",
+   "body": "59848909411036e9d71eb562edbed2a7d1888776",
+   "report": "f0d5f9f9e775f43021efcf71440587bd408c5c3a",
+   "body_tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660"
   }
  ],
  "intraday_range_state_tip": "74fa537286bb64ff093703047836496ae3fc2e55",
@@ -2962,7 +2970,7 @@
   "commit": "f0d5f9f",
   "commit_full": "f0d5f9f9e775f43021efcf71440587bd408c5c3a",
   "state_body": "59848909411036e9d71eb562edbed2a7d1888776",
-  "state_tip": null,
+  "state_tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660",
   "pushed": false,
   "push": "SILENT",
   "window_et": "12:41-13:40"
