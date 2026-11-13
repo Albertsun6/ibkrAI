@@ -1398,7 +1398,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "59848909411036e9d71eb562edbed2a7d1888776",
+  "intraday_news_state_commit": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": null,
   "intraday_news_push_reason": "SILENT: material_new_holding_event=false (no holdings 8-K/official; SPCX Finnhub hit is mistagged soft copy); major_macro=false (official October PPI already SHORT in premarket; no new official print or Fed transcript this window; open tape is follow-through)",
@@ -1485,15 +1485,14 @@
   "intraday_news_obs038": "same-day first intradaily 2026-11-13 after 11/13 premarket SHORT (official October PPI). This slot does not re-raise PPI, Starshield, SpaceX–Tesla unofficial talks, NVDA 8-K CEO transition, October CPI/NFP, or midterms.",
   "should_push_user": false,
   "intraday_news_state_commits": {
-    "body": "59848909411036e9d71eb562edbed2a7d1888776",
-    "tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660"
+    "body": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b"
   },
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-13/premarket-news.md",
   "premarket_window_et": "2026-11-12T16:07/2026-11-13T08:40",
   "premarket_news_state_commit": "c6eef1e41c16967c4c8e26a7b0f2e7e950d206b4",
   "report_commit": "09981adf936f053225450e7f182661c8cdd83168",
-  "state_commit": "64162b6246fd344f623c2dff7d131d7ccb00550f",
+  "state_commit": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b",
   "push_reason": "SILENT: material_new_holding_event=false (no holdings 8-K/official; SPCX Finnhub hit is mistagged soft copy); major_macro=false (official October PPI already SHORT in premarket; no new official print or Fed transcript this window; open tape is follow-through)",
   "intraday_news_finnhub_detail": {
     "skipped": false,
@@ -2468,7 +2467,7 @@
     "MacBook": "offline",
     "Mac_mini": "offline"
   },
-  "intraday_news_state_commit_body": "59848909411036e9d71eb562edbed2a7d1888776",
+  "intraday_news_state_commit_body": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b",
   "intraday_news_obs036": "trigger 2026-11-13T14:38:53.360Z ≈09:38:53 ET / 22:38:53 HKT ~5 min late vs :34; queue delay; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -2519,7 +2518,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "64162b6246fd344f623c2dff7d131d7ccb00550f",
+  "state_commit_body": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b",
   "last_report_commit": "09981adf936f053225450e7f182661c8cdd83168",
   "intraday_news_state_tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660",
   "premarket_news_machines": {
@@ -2671,7 +2670,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "09981ad",
-  "state_commit_body_short": "64162b6",
+  "state_commit_body_short": "e6f8a59",
   "state_tip_short": "3611c9c",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -2898,7 +2897,7 @@
   "intraday_range_state_tip": "3611c9cd93d4d53ca6060ee65d2812058c283146",
   "intraday_range_state_tip_short": "3611c9c",
   "read_only": true,
-  "state_commit_short": "64162b6",
+  "state_commit_short": "e6f8a59",
   "premarket_bridge": {
     "commit": "25cf2ef",
     "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
