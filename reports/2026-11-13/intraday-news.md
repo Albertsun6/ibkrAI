@@ -178,3 +178,87 @@
 - `should_push_user` = **false**（SILENT：无新的持仓硬事件，也无新的重大宏观；不向峰哥短推「无变化」）
 
 生成：2026-11-13 23:4x HKT · #134 盘中新闻（定时·部分降级·第二档·MacBook与Mac mini均离线·持仓快照·关注暂不可用·Finnhub 67/67·EDGAR 67/67·Yahoo 403·SILENT） · 只读
+
+## 盘中 · 2026-11-13 约 11:38 ET（00:38 HKT Sat Nov 14）· 定时 · 盘中新闻 · 第三档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第三档**盘中；slot=`third ~11:38 ET / 00:38 HKT`；触发 UTC `2026-11-13T16:38:38.170Z`；接第二档终点 ≈ **10:43 ET**；**OBS-038 同日第三档盘中旗标**（盘前已 SHORT 的官方十月 PPI，以及已跟踪的 Starshield、SpaceX–Tesla 媒体并购洽谈、NVDA 8-K 首席执行官更迭、十月 CPI / NFP / 中期选举、11/12 已记不升格的 2027 年 FOMC 日程修订与支付服务定价、第二档已记不升格的 EIA 周度天然气库存 / Logan 官网讲稿 / Collins 09:10 ET 官网 PDF，以及 i1/i2 已记的 Bessent / Goolsbee 媒体转述一律标「续」，不把上档正文当本窗新发现）；OBS-036：相对 :34 档约 **+5 分钟**（触发 16:38:38.170Z ≈ 11:38:38 ET / 00:38:38 HKT），属排队延迟，只记**勿改 cron**；本窗条目均重新拉源判定；周五常规交易日，港时已过午夜）
+时间窗（美东）：**2026-11-13 10:43 – 约 11:38 ET**（港时约 23:43 HKT Fri – 00:38 HKT Sat；公开源 / Finnhub / EDGAR 过滤至约 11:50 ET；EST UTC−5）
+行情状态：RTH 已开约 2 小时 8 分钟（触发时）。Yahoo Finance chart 本档全部 **403**，现金股指 / 期货 / VIX / 10 年期收益率没有 Yahoo 取样。个股与 ETF 用 Finnhub quote，取样约 **11:39 ET / 00:39 HKT**（相对周四收盘）。相对第二档约 10:44 ET：主要 ETF 几乎走平，道指 ETF `DIA` 约 **−0.16%**（上档 −0.12%），标普 ETF `SPY` 约 **−0.90%**，纳指 ETF `QQQ` 约 **−2.01%**。持仓里英特尔自日内低约 $57 略回升：INTC 约 **$58.02（−5.20%）**（上档 $57.58 / −5.92%）；NOK 仍约 **$7.97（−3.74%）**；SPCX 约 **$137.95（−1.42%）**；IBKR 约 **$81.08（−0.31%）**。选股里半导体与云基建继续偏弱：NVDA 约 **$159.89（−3.79%）**，日内低约 $158.39；AMD 约 **$522.15（−10.79%）**，触及取样时的日内低；DELL 约 **$332.29（−10.48%）**，跌幅较上档加深。CNBC 直播页（[Live updates](https://www.cnbc.com/2026/11/12/stock-market-today-live-updates.html)）约 **11:35 ET** 更新标题为纳指下跌、英伟达继续走弱，但「主要平均指数本周仍上涨」。本档没有可用的 TNX / VIX 取样，**不以媒体股指点位替代 11:39 的 ETF 取样**，也不沿用上档约 10:40 ET 的 10 年期收益率 5.15%。
+
+数据源状态：
+- MacBook ❌ **离线**（`6720f21c-…`），Mac mini ❌ **离线**（`072d4fa3-…`）→ **不要硬连**。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**快照后若有成交，股数可能不准**。空结果**不能当成已清仓**。
+- 选股：64 只，沿用现役 `stock_picks.json` 种子（sha256 `dad4b148…`，generated_at 2026-10-04）。宇宙去重 **67**。
+- 关注：**关注列表暂不可用**（本档两台机器均离线，无法 HMAC 读取 `/assistant/v1/watchlist`）；上次成功读取 **2026-11-12 21:37 HKT** 盘前档 MacBook HMAC，follow 空、watch=NOK（NOK 已在持仓）。
+- Finnhub ✅（盒子已有 `/tmp/finnhub_key.txt`，密钥未写入工作目录/仓库）：company-news **67/67**、fail 0（429 补拉成功：VST / WAL / WMT / WPM / XEL / XOM / ZION）；calls **89**；本窗公司新闻命中 **20**；持仓窗内 **2**（SPCX 2 / IBKR 0 / INTC 0 / NOK 0，且两条均为 Yahoo 软稿，见持仓）；general **0**。源站公司新闻本窗多为 Yahoo 专题/评论在 10:43–11:04 ET 入索引，CNBC 盘中快讯与分析师稿仍主要靠 RSS / Google News。
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **10:43 – 约 11:50 ET**，**67/67 读取成功**，本窗命中 **5**；**持仓四标的新申报 0**。非持仓见下。
+- 公开 RSS ✅：CNBC Top **8** / Economy **2** / Markets **2** / Tech **4**；**Fed press_all 0**、**press_monetary 0**。Yahoo Finance 个股 RSS 本档全部 **403**；Google News RSS 可用。
+- 官网：理事会讲话 RSS / 2026 年讲话页最新仍是 11/12 Barr、11/10 Bowman，**未见 11/13 Bowman 新条目**（10:50 ET 的 `bowman20261113a.htm` 为 Page not Found）。达拉斯联储已有 Logan 11/13 官网讲稿页（[lkl261113](https://www.dallasfed.org/news/speeches/logan/2026/lkl261113)，内容属上档 09:40 ET 窗口，本档只见媒体跟进）。财政部新闻稿页可见日期截至 **11/11**，本窗无 11/13 新稿。英特尔新闻稿最新一条为 **11/12 15:30 ET** 的 RadixArk 合作，不在本窗。BLS PPI 页本档 403（官方打印已在盘前核实）。SpaceX / Nokia 官网本档被拦。
+
+### 1. 宏观
+
+1. **美国官方宏观打印**：本窗 **10:43–11:38 ET 无新的重大官方数据**。十月 PPI 已在盘前 SHORT，CNBC 10:44 ET 等为同一打印的跟进稿，**续、不另抬**。EIA 周度天然气库存已在第二档记下、不升格。Baker Hughes 钻机数日历在 **13:00 ET**，尚未到点。
+2. **鲍曼 10:50 ET（本窗开始后已到点，官网无讲稿，不抬）**：理事会日历为 Vice Chair for Supervision Michelle W. Bowman 虚拟讨论「Supervision and Regulation」，Connecticut Bankers Association Annual Meeting。理事会讲话 RSS 与 2026 年讲话页截至本档拉源仍无 11/13 新条目，预定 URL 返回 Page not Found。没有官网文本，不把媒体转述当成新的重大宏观。
+3. **Collins Bloomberg 10:35 ET / Logan 媒体跟进**：Collins 10:35 ET 彭博电视访谈落在上档末端、本窗开头，波士顿联储与理事会本档仍无新的访谈逐字稿。路透约 11:08 ET 写 Logan 称国债市场运行「非常好」、美联储需要加强支持工具，对应达拉斯联储已在第二档记录的 [11/13 官网讲稿](https://www.dallasfed.org/news/speeches/logan/2026/lkl261113)（银行融资 / 运行就绪；鹰派通胀句复述 11/10），**续、不另抬**。
+4. **Bessent / Lutnick（媒体转述，不是财政部或商务部官网原稿，不另抬）**：财政部长 Bessent 谈英伟达芯片「泄漏」、以及不应因与伊朗相关的能源冲击而加息，已在第一、二档记下。CNBC 约 11:03 ET 更新的 [Bessent 稿](https://www.cnbc.com/2026/11/13/us-inflation-outlook-federal-reserve-rate-hike.html)（初稿时间戳约 05:00 ET）补充称，Bessent 对 CNBC 说财政部等长期支持限制 Megaspeed、但主管在商务部。另有 CNBC 约 10:49 ET 更新：商务部长 Lutnick **据 NBC 报道**已同意于 **12 月 10 日**自愿出席参议院银行委员会作证（[稿](https://www.cnbc.com/2026/11/13/nvidia-scandal-lutnick-chip-sales.html)）。财政部新闻稿页本窗无 11/13 新稿；商务部/委员会官网本档未核到对应原文。Al Jazeera 等「美伊冲突 / 能源冲击与加息」一类标题，在没有美国官方文本交叉的情况下**不作为依据、不升格**。
+5. **本日其余日历（尚未到点或不另抬）**：旧金山联储 Daly **12:00 ET** 主持讨论尚未到点；纽约联储 Staff Nowcast 官方日历仍是今日 **12:45 ET**，本档未见新打印；杰斐逊今日 **19:00 ET**（理事会日历，加州大学圣地亚哥）。2027 年 FOMC 日程修订已在 11/12 记下、不升格。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+
+- **无新的持仓硬事件**（无新 8-K / 官网声明 / EDGAR 持仓申报）。
+- Finnhub 持仓窗内 2 条均挂在 **SPCX**，来源 Yahoo，**不是 SpaceX 官网或 SEC 申报**：10:43 ET 为 K2 Space 联合创始人访谈（软稿误挂）；10:45 ET 为「30 日跌逾 13%、某卖方展望 12 个月大涨」一类评论。IBKR / INTC / NOK 窗内 0 条。
+- 英特尔股价仍弱（约 −5.20%），但公司新闻稿最新一条是 **11/12 15:30 ET** 的 RadixArk 合作，不在本窗；本窗无新的英特尔官网或 8-K。INTC 跌幅是价量，没有公司官方交叉，**不构成** `material_new_holding_event`。
+- IBKR / NOK / SPCX 本窗无官网新稿（IBKR 投资人页本档 404；Nokia / SpaceX 官网被拦；Google News 的 IBKR / Anthropic IPO 稿为媒体推测，不是公司公告）。
+
+#### 选股 / 关注命中（摘要）
+
+- 关注列表本档暂不可用，不单独列关注命中。
+- **NVDA（选股，续 8-K，不升格为持仓事件）**：CNBC 约 11:24 ET，[HSBC 分析师 Frank Lee 将英伟达由买入下调至持有](https://www.cnbc.com/2026/11/13/hsbc-downgrades-nvidia-says-stock-to-struggle-until-new-ceo-named.html)，目标价由 $365 调至 $170，稿称相对当时股价上行空间约 2.3%。这是卖方评级，不是公司 8-K 或官网新声明。股价取样约 $159.89（−3.79%）。Finnhub/Yahoo 另有多条黄仁勋离职后的评论稿，视为已跟踪事件的跟进。
+- **NBIS / CRWV（选股）**：Finnhub 11:04 ET Yahoo 稿写 Nebius 大跌、Baird 与 BofA 因数据中心延期下调目标价，并提到 CoreWeave 与英伟达跟跌。取样：NBIS 约 $115.41（−10.28%，上档曾见 −12.83%），CRWV 约 $51.06（−9.79%）。均为分析师/价量，未见两家公司本窗官方声明。
+- **MSFT（选股）**：CNBC 约 11:38 ET 更新称微软表示邮件投递与服务可用性在更多基础设施上「正在改善」（[稿](https://www.cnbc.com/2026/11/12/microsoft-outage-outlook-aws-google.html)；公司约 10:30 ET 已有恢复进展更新，属上档末端）。取样 MSFT 约 $523.53（+0.10%）。运营事件跟进，不是重大宏观。
+- **其他价量（不升格）**：AMD 约 −10.79%、DELL 约 −10.48%（跌幅较上档加深）、SNDK 约 −8.60%、LITE 约 −6.93%、AMAT 约 −6.01%、MU 约 −5.18%。AMAT 有 RBC 观点稿（Finnhub 10:52 ET），不是公司官网。AAPL 有 Bernstein「继续买入」一类评论（CNBC 11:31 ET）；Cerebras 财报/微软合作在宇宙之外，不展开。
+
+### SEC EDGAR（11/13 10:43 ET – 约 11:50 ET）
+
+读取 **67/67**，命中 **5**，持仓申报 **0**：
+
+- JPM **424B2** 两份（均 11:11 ET）：例行预定价 / 定价补充，结构化票据。
+- B（Barrick Mining）**6-K**（11:19 ET）+ **424B3**（11:23 ET）：修订并重述股息再投资计划，自 2026-11-12 起管理人改为 Computershare Trust Company of Canada；例行计划修订，不是新的经营或储量公告。[6-K 索引](https://www.sec.gov/Archives/edgar/data/756894/000119312526459727/0001193125-26-459727-index.htm)
+- SMR（NuScale Power）**SCHEDULE 13G/A**（11:00 ET）：Van Eck Associates Corp（IA）报告受益所有约 28,046,447 股、占类别 **6.8%**；例行 13G 修正。[索引](https://www.sec.gov/Archives/edgar/data/1822966/000086917826000111/0000869178-26-000111-index.htm)
+
+### 行情样本（Finnhub quote，约 11:39 ET；相对周四收盘。Yahoo chart 本档 403，无现金股指 / 期货 / VIX / TNX 取样）
+
+| 代码 | 价 | 涨跌% |
+|------|------|------|
+| IBKR | 81.08 | −0.31 |
+| INTC | 58.02 | −5.20 |
+| NOK | 7.97 | −3.74 |
+| SPCX | 137.95 | −1.42 |
+| DIA | 521.63 | −0.16 |
+| SPY | 750.27 | −0.90 |
+| QQQ | 674.31 | −2.01 |
+| NVDA | 159.89 | −3.79 |
+| AMD | 522.15 | −10.79 |
+| NBIS | 115.41 | −10.28 |
+| CRWV | 51.06 | −9.79 |
+| MSFT | 523.53 | +0.10 |
+| TSM | 393.99 | −2.84 |
+| MU | 757.11 | −5.18 |
+| AMAT | 358.04 | −6.01 |
+| SNDK | 856.84 | −8.60 |
+| DELL | 332.29 | −10.48 |
+| LITE | 581.37 | −6.93 |
+| META | 632.11 | +1.36 |
+| AAPL | 358.41 | +0.99 |
+| USO | 145.25 | −0.56 |
+
+（`DIA` / `SPY` / `QQQ` / `USO` 为 ETF 代理，不是现金股指或原油期货。本档无可用的 10 年期收益率取样。）
+
+### 结论与推送
+
+- `material_new_holding_event` = **false**（持仓四标的本窗无新 8-K / 官方声明；Finnhub 持仓窗内 2 条为 SPCX Yahoo 软稿；INTC 约 −5.2% 为价量，没有公司官方交叉）
+- `major_macro` = **false**（本窗无新的美国官方宏观「重大」打印：十月 PPI 已在盘前 SHORT；鲍曼 10:50 ET 已到点但官网无讲稿；Logan / Collins / EIA / 2027 FOMC 日程均为续；Bessent / Lutnick 仍为媒体转述，财政部官网无 11/13 新稿）
+- `should_push_user` = **false**（SILENT：无新的持仓硬事件，也无新的重大宏观；不向峰哥短推「无变化」）
+
+生成：2026-11-14 00:4x HKT · #134 盘中新闻（定时·部分降级·第三档·MacBook与Mac mini均离线·持仓快照·关注暂不可用·Finnhub 67/67·EDGAR 67/67·Yahoo 403·SILENT） · 只读
