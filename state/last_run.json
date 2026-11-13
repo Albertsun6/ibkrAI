@@ -1473,7 +1473,7 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-13/premarket-news.md",
  "premarket_window_et": "2026-11-12T16:07/2026-11-13T08:40",
- "premarket_news_state_commit": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
+ "premarket_news_state_commit": "c6eef1e41c16967c4c8e26a7b0f2e7e950d206b4",
  "report_commit": "1f242677e91e3b3b7fefd8c3b3873ff63f474554",
  "state_commit": "64162b6246fd344f623c2dff7d131d7ccb00550f",
  "push_reason": "SILENT: material_new=false AND major_macro=false (October CPI CONT 11/10 SHORT; NFP CONT 11/06 SHORT; midterms CONT 11/04 PUSH; SPCX–Qualcomm CONT; INTC AH CONT 10/30; Starshield CONT 11/12 premarket SHORT; SPCX $74B Updates CONT 11/12 third-slot SHORT, page unchanged; NVDA official 8-K CEO change CONT 11/12 first-slot SHORT; $40B/Harrison/NOK incentive 6-K/One NZ/SINGULUS CONT; NAR/EIA/Fed calendar+payments CONT already logged not raised; Lip-Bu Tan $9.7M is 11/04 Form 4 recap CONT; Bloomberg ~15:22 ET SpaceX–Tesla merger-talks rumor has no 8-K/no official terms, noted but not raised; Thursday close px alone not enough; Fri 11/13 PPI/Nowcast/Bowman/Jefferson are calendar only, not released; Williams 18:30 ET Thu is after this trigger, not yet delivered; no new FOMC)",
@@ -2436,7 +2436,7 @@
   }
  },
  "premarket_report_commit": "d17a3438d62a9b19b1b6db85721d0d4eb7f3cd9c",
- "premarket_state_commit": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
+ "premarket_state_commit": "c6eef1e41c16967c4c8e26a7b0f2e7e950d206b4",
  "intraday_news_premarket_bridge": {
   "commit": "25cf2ef",
   "state_tip": "79f2a93",
@@ -2618,7 +2618,7 @@
  "trigger": "2026-11-12T21:07:34.759Z",
  "run_hkt": "2026-11-13T05:14+08:00",
  "premarket_news_state_tip": "41b3ff522fdd3a894e9573caab5ade11859a8cd0",
- "premarket_news_state_commit_body": "07dc1e39b9f3b09dac4bed52b4f2047796fb2fc5",
+ "premarket_news_state_commit_body": "c6eef1e41c16967c4c8e26a7b0f2e7e950d206b4",
  "state_tip": "3611c9cd93d4d53ca6060ee65d2812058c283146",
  "date": "2026-11-13",
  "trigger_utc": "2026-11-12T21:07:34.759Z",
