@@ -1381,7 +1381,8 @@
    "run": "run1113i2",
    "trigger": "2026-11-13T15:43:28.635Z",
    "report_commit": "a780b19d1e997f55b96d35eba9785d84d53865ef",
-   "should_push_user": false
+   "should_push_user": false,
+   "state_body": "47c08c39eb62170ad1e3a55843031d98aa5fc419"
   }
  ],
  "premarket_news_run": "2026-11-13T21:41+08:00",
@@ -1440,7 +1441,7 @@
  "premarket_news_major_macro": true,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b",
+ "intraday_news_state_commit": "47c08c39eb62170ad1e3a55843031d98aa5fc419",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "first ~09:39 ET / 22:39 HKT SILENT",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false; major_macro=false; no short push for unchanged / price-only tape",
@@ -1546,14 +1547,14 @@
  "intraday_news_obs038": "same-day second intradaily after 11/13 first-slot SILENT and premarket SHORT (official October PPI); do not re-raise PPI / Starshield / SpaceX–Tesla unofficial talks / NVDA 8-K / CPI / NFP / midterms / 2027 FOMC calendar",
  "should_push_user": false,
  "intraday_news_state_commits": {
-  "body": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b"
+  "body": "47c08c39eb62170ad1e3a55843031d98aa5fc419"
  },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-13/premarket-news.md",
  "premarket_window_et": "2026-11-12T16:07/2026-11-13T08:40",
  "premarket_news_state_commit": "c6eef1e41c16967c4c8e26a7b0f2e7e950d206b4",
  "report_commit": "a780b19d1e997f55b96d35eba9785d84d53865ef",
- "state_commit": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b",
+ "state_commit": "47c08c39eb62170ad1e3a55843031d98aa5fc419",
  "push_reason": "SILENT: material_new_holding_event=false; major_macro=false; no short push for unchanged / price-only tape",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -1593,7 +1594,8 @@
    "should_push_user": false,
    "push": "SILENT",
    "report_commit": "a780b19d1e997f55b96d35eba9785d84d53865ef",
-   "run": "run1113i2"
+   "run": "run1113i2",
+   "state_body": "47c08c39eb62170ad1e3a55843031d98aa5fc419"
   },
   {
    "trigger": "2026-11-12T15:43:48.875Z",
@@ -2522,7 +2524,7 @@
   "MacBook": "offline",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b",
+ "intraday_news_state_commit_body": "47c08c39eb62170ad1e3a55843031d98aa5fc419",
  "intraday_news_obs036": "trigger 2026-11-13T15:43:28.635Z ≈10:43:28 ET / 23:43:28 HKT ~9 min late vs :34; queue delay; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2573,7 +2575,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "e6f8a598545028aeb1d9c0a2b69c06f487071c3b",
+ "state_commit_body": "47c08c39eb62170ad1e3a55843031d98aa5fc419",
  "last_report_commit": "a780b19d1e997f55b96d35eba9785d84d53865ef",
  "intraday_news_state_tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660",
  "premarket_news_machines": {
@@ -2997,7 +2999,7 @@
  "intraday_range_state_tip": "3611c9cd93d4d53ca6060ee65d2812058c283146",
  "intraday_range_state_tip_short": "3611c9c",
  "read_only": true,
- "state_commit_short": "e6f8a59",
+ "state_commit_short": "47c08c3",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3033,7 +3035,8 @@
   "commit_full": "a780b19d1e997f55b96d35eba9785d84d53865ef",
   "pushed": true,
   "push": "SILENT",
-  "window_et": "09:39-10:43"
+  "window_et": "09:39-10:43",
+  "state_body": "47c08c39eb62170ad1e3a55843031d98aa5fc419"
  },
  "intraday_news_third_slot": {
   "commit": "8df5bbd",
