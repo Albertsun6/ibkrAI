@@ -1749,9 +1749,9 @@
  },
  "should_push_user": false,
  "intraday_news_state_commits": {
-  "report": "178503cb841c7f8083270c44f08fadae5e04a7b8",
-  "state_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
-  "tip_body": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20"
+  "report": "5e222511168511ca217f24657f7be9de4d847855",
+  "state_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
+  "tip_body": "375e818f2e99f894f108daca8d0b95163be27046"
  },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-13/premarket-news.md",
@@ -2825,7 +2825,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "last_report_commit": "5e222511168511ca217f24657f7be9de4d847855",
- "intraday_news_state_tip": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20",
+ "intraday_news_state_tip": "375e818f2e99f894f108daca8d0b95163be27046",
  "premarket_news_machines": {
   "macbook": "offline",
   "mac_mini": "offline"
@@ -2983,7 +2983,7 @@
  "run_hkt": "2026-11-17T03:59+08:00",
  "premarket_news_state_tip": "c42eaf44e08fdb1ba17cffd955f46d49d58a2dfb",
  "premarket_news_state_commit_body": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
- "state_tip": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20",
+ "state_tip": "375e818f2e99f894f108daca8d0b95163be27046",
  "date": "2026-11-16",
  "trigger_utc": "2026-11-16T19:43:53.491Z",
  "pushed": false,
@@ -3018,7 +3018,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "5e22251",
  "state_commit_body_short": "ca90d87",
- "state_tip_short": "863a02c",
+ "state_tip_short": "375e818",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 52347.55,
@@ -3518,10 +3518,10 @@
  "premarket_news_state_commit_full": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "premarket_news_state_tip_short": "c42eaf4",
  "intraday_news_state_commit_full": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
- "intraday_news_state_tip_short": "863a02c",
+ "intraday_news_state_tip_short": "375e818",
  "intraday_news_report_commit_full": "5e222511168511ca217f24657f7be9de4d847855",
  "state_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "intraday_news_commit": "5e222511168511ca217f24657f7be9de4d847855",
- "intraday_news_state_tip_body": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20",
- "state_tip_body": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20"
+ "intraday_news_state_tip_body": "375e818f2e99f894f108daca8d0b95163be27046",
+ "state_tip_body": "375e818f2e99f894f108daca8d0b95163be27046"
 }
