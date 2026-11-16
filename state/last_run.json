@@ -1573,7 +1573,7 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-13/premarket-news.md",
  "premarket_window_et": "2026-11-13T16:20/2026-11-16T08:40",
- "premarket_news_state_commit": null,
+ "premarket_news_state_commit": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "report_commit": "5e74a60442fbe393c1f5a3cee2dad134940d087e",
  "state_commit": "a354a7e6c5baa564e49503f43e9d93505a2ce589",
  "push_reason": "SILENT: material_new_holding_event=false; major_macro=false",
@@ -2752,7 +2752,7 @@
  "trigger": "2026-11-13T19:38:41.829Z",
  "run_hkt": "2026-11-14T03:46+08:00",
  "premarket_news_state_tip": null,
- "premarket_news_state_commit_body": null,
+ "premarket_news_state_commit_body": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "state_tip": "d6a7a7bf9ae2ae3adce33740d1543b82b55e8d80",
  "date": "2026-11-16",
  "trigger_utc": "2026-11-13T19:38:41.829Z",
@@ -3266,6 +3266,6 @@
  },
  "intraday_news_sources_note": "ok_degraded; Finnhub mid-window index lag; Nokia IR and BH overview newly reachable this slot",
  "premarket_news_report_commit_full": "e8626f8ccf12665f3924659205946030fb667827",
- "premarket_news_state_commit_full": null,
+ "premarket_news_state_commit_full": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "premarket_news_state_tip_short": null
 }
