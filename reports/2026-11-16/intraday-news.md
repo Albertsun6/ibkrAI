@@ -168,3 +168,98 @@
 ---
 
 生成：2026-11-16 23:5x HKT · #134 盘中新闻（定时·第二档·部分降级·MacBook与Mac mini均离线·持仓快照·关注暂不可用·Finnhub 67/67·EDGAR 67/67·Yahoo 403·SILENT） · 只读
+
+# 盘中 · 2026-11-16 约 11:43 ET（00:43 HKT Tue Nov 17）· 定时 · 盘中新闻 · 第三档
+
+数据时间（美东）：**2026-11-16 10:43 – 约 11:43 ET**（港时约 23:43 HKT Mon Nov 16 – 00:43 HKT Tue Nov 17；周一常规交易日；接第二档终点 ≈ **10:43 ET**；公开源 / Finnhub / EDGAR 过滤至约 11:50 ET；**美东冬令时 EST=UTC−5**）。触发 UTC `2026-11-16T16:43:12.396Z` ≈ **11:43:12 ET / 00:43:12 HKT**；相对 :34 档约 **+9 分钟**，属排队延迟，只记、**勿改 cron**（OBS-036）。**OBS-038 同日第三档盘中旗标**：第一档已 SHORT 的商务部 BIS 临时最终规则（RIN 0694-AK50，联邦公报仍未刊登），以及帝国调查 / 杰斐逊讲稿 / Nowcast 11/13 的 2.933% / 金融稳定报告 / 巴尔今日讲稿 / 十月 PPI / CPI / NFP / 中期选举、Starship 机械臂媒体复述、SpaceX–Tesla 并购传闻（无官方确认）、英特尔股东诉讼媒体稿与 D270/HPC 观点稿、沃尔玛 Creed 入董事会、英伟达 8-K 首席执行官更迭、强生收购 Ollin、超微 8-K/A World Labs 交割股数、D 高级票据 8-K、伯克希尔感恩节捐赠公开信、特朗普/Lutnick 的 CNBC 转述、FAA 地面停飞余波等，一律标「续」，不把前档正文当本窗新发现。本窗条目均重新拉源判定。
+
+行情状态：RTH 已开约 1 小时 43 分钟（触发时）。Yahoo Finance chart 与个股 RSS 本档全部 **403**，现金股指 / 期货 / VIX / 10 年期收益率没有 Yahoo 取样。个股与 ETF 用 Finnhub quote，取样约 **11:45 ET / 00:45 HKT**（相对周五收盘）：道指 ETF `DIA` 约 **$519.54（−0.69%）**，标普 ETF `SPY` 约 **$745.74（−1.14%）**，纳指 ETF `QQQ` 约 **$668.15（−1.73%）**。持仓：IBKR 约 **$79.31（−3.03%）**，INTC 约 **$55.93（−6.25%）**，NOK 约 **$7.89（−2.23%）**，SPCX 约 **$136.75（−1.70%）**。原油 ETF `USO` 约 **$142.08（−2.40%）**，只作 ETF 代理，不当作 WTI 点位。Finnhub 无可用的 VIX / 10 年期 / 原油期货代码（本档探针遇 429，未写入点位）。
+
+上次运行：`intraday_news` = 2026-11-16T15:43:17.076Z（11/16 第二档，**SILENT**，**本窗起点**）；`premarket_news` = 2026-11-16T13:31:27.679Z（11/16 盘前，SILENT）；`intraday_range` = 2026-11-14 05:01 HKT 收盘后区间（ok_degraded，SILENT）。
+
+数据源状态：
+- MacBook ❌ **离线**（`6720f21c-…`），Mac mini ❌ **离线**（`072d4fa3-…`）→ **不要硬连**。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**快照后若有成交，股数可能不准**。空结果**不能当成已清仓**。
+- 选股：64 只，沿用现役 `stock_picks.json` 种子（sha256 `dad4b148…`，generated_at 2026-10-04）。宇宙去重 **67**。
+- 关注：**关注列表暂不可用**（本档两台机器均离线，无法 HMAC 读取 `/assistant/v1/watchlist`）；上次成功读取 **2026-11-12 21:37 HKT** 盘前档 MacBook HMAC，follow 空、watch=NOK（NOK 已在持仓）。
+- Finnhub ✅（盒子已有 `/tmp/finnhub_key.txt`，密钥未写入工作目录/仓库）：company-news **67/67**、fail 0（429 补拉成功：VST / WAL / WMT / WPM / XEL / XOM / ZION）；calls **113**（含 general、部分 quote 与补拉）；本窗命中 **19**；持仓窗内 **5**（INTC 2 / SPCX 3 / IBKR 0 / NOK 0，均非发行人硬事件，见持仓）；general **2**（CNBC 油价软稿、预测市场并购赔率，不是宏观打印）。general 源站索引最晚约 **11:06 ET**。
+- SEC EDGAR ✅：Accepted（ET）过滤本窗 **10:43 – 约 11:50 ET**，**67/67 读取成功**，本窗命中 **26**；持仓申报 **1**（英特尔 **13F-HR**，见下，不是 8-K）；其余主要为摩根大通例行 424B2 / FWP，另有 OKLO Form 144。
+- 公开 RSS ✅：CNBC Top **11** / Economy **0** / Markets **2** / Tech **1**；**Fed press_all 0**、**press_monetary 0**。Yahoo Finance 个股 RSS 本档全部 **403**；Google News RSS 可用。
+- 补充：Finnhub quote（约 11:45 ET）；纽联储 SCE Credit Access 专页（与第二档对照，本档已换成十月调查结果）；联邦登记册 API（`0694-AK50` 与 11/16 BIS 刊登均为 **0 条**）；美联储理事会 2026 年讲话页 / 巴尔讲稿（与第一档正文相同）/ 新闻稿 RSS；商务部 BIS 新闻页；英特尔 / 诺基亚 / Interactive Brokers / 英伟达新闻室。`spacex.com/updates` 盒子 curl 为 **403**。CNBC 11/16 直播页 URL 本档仍 **404**（当日行情稿落在 11/15 直播页）。BLS / census 本档 **403**。白宫简报室本档未见 11/16 官方讲话稿。WebSearch / WebFetch 作交叉。
+
+| 来源 | 用法 | 本档 | 备注 |
+|------|------|------|------|
+| 持仓 | 两台离线 → 快照 | ⚠️ 4 只快照 | 空仓不当清仓；不硬连 |
+| 选股 | stock_picks.json 64 | ✅ 64 | 与 main 种子 sha 一致 |
+| 关注 | 两台离线，HMAC 不可读 | ⚠️ 暂不可用 | 上次成功 11/12 21:37 HKT，follow 空、watch=NOK |
+| Finnhub | company-news 67 + general | ✅ 67/67 | calls 113；窗内 19；持仓 5（均非硬事件）；general 2；general 最晚约 11:06 ET |
+| EDGAR | submissions 67 | ✅ 67/67 | 窗内 26；持仓 13F-HR 1（不抬）；其余例行 |
+| CNBC / Fed RSS | 宏观与突发 | ✅ | Fed 本窗 0；Yahoo chart / 个股 RSS 403 |
+
+### 1. 宏观
+
+1. **纽联储 SCE Credit Access 十月调查已上线（官方专页更新，只记不抬）**：第二档触发时日历为今日 **11:00 ET**、专页仍是六月调查。本档对照同一 URL（[SCE Credit Access Survey](https://www.newyorkfed.org/microeconomics/sce/credit-access)），标题已换成 **October Survey: Consumers’ Credit Application Rates Decrease; Rejection Rates Tick Up**。官网数字：过去十二个月申请过任一类型信贷的受访者占比由六月的 **46.1%** 降至十月的 **42.1%**；申请人中的拒绝率由 **16.1%** 略升至 **18.3%**，仍明显低于 2025 年 10 月的 **24.8%**；自愿销户占比上升 **3.6** 个百分点，至序列高点 **18.6%**。与六月相比，申请按揭、提高信用卡额度或按揭再融资的平均意愿略升，申请新信用卡或汽车贷款的意愿略降；除汽车贷款外，各贷款类型的预期拒贷可能性上升。未来一个月因意外需要凑出 2,000 美元的平均可能性上升 **3.1** 个百分点至 **37.1%**（2024 年 10 月以来最高）；能够凑出 2,000 美元的平均可能性由 **66.4%** 略升至 **67.3%**（2024 年 6 月以来最高）。专页写明该模块每四个月轮换、结果在线滚动更新。本档按常见新闻稿路径 `/newsevents/news/research/2026/20261116`（及 20261116a）去核，页面为纽联储常规壳、未见单独新闻稿；新闻索引最新 2026 条目仍停在 11/13，不能把未出现的新闻稿当成已发。这是日历内官方调查更新，读数温和、混合，也不是 CPI / PPI / 非农 / 议息一类的重大打印，**只记，不抬 major_macro**。
+2. **【续·不重复抬】商务部 BIS 临时最终规则**：CNBC 约 **11:19 ET** 再发[《Nvidia fallout: Commerce targets loophole for China's data center use》](https://www.cnbc.com/2026/11/16/nvidia-commerce-china-lutnick.html)，属已抬事件的媒体跟进。联邦登记册 API 按 RIN `0694-AK50`、以及 11/16 产业与安全局刊登检索均为 **0 条**，展示稿写明的生效日（联邦公报刊登日）**仍未填入**。→ **续，不重复抬 major_macro**。
+3. **油价媒体点位（记低，不抬）**：CNBC 约 **11:17 ET** 稿[《U.S. crude oil declines to $87 a barrel on recovering Middle East exports》](https://www.cnbc.com/2026/11/16/us-crude-oil-declines-to-87-a-barrel-on-recovering-middle-east-exports.html) 称油价回落、并写四季度供应过剩预期；同时有媒体标题写也门胡塞武装进展可能冲击沙特出口，与「供应恢复」叙事并存，**均非本窗新的官方能源统计打印**。EIA 零售油价页已取回，但不是本窗新的 WTI 官方定价。Finnhub 约 11:45 ET 报 `USO` **$142.08（−2.40%）**，只作 ETF 代理。→ **记低、不抬**。
+4. **已跟踪宏观日历（续 / 未到点）**：十月 PPI、11 月帝国州制造业调查、Nowcast、金融稳定报告、巴尔今日讲稿均按前档口径续。巴尔讲稿页面与第一档正文相同（`barr20261116a.htm`），不是本窗新稿。理事会新闻稿 RSS 本窗仍为 0；猜测的沃什 / 威廉姆斯 / 杰斐逊 / 鲍曼今日讲稿 URL 均为 **404**，也未见新的货币政策声明。媒体日历列主席 Warsh **12:00 ET** 讲话，本档触发时尚未到点，不预判。NAHB 住房市场指数专页仍为 **2026 年 10 月**读数（第二档已记媒体口径为周二 10:00 ET），本窗无新印发。Nowcast 专页仍挂 10/30 技术故障「今日稍晚发布」的旧提示，CSV 直链仍落到 HTML，本档未核到新的官方打印。价量见上，单独不够抬。
+
+### 2. 公司（与股票池求交）
+
+#### 持仓命中
+
+1. **【持仓】SPCX** · Finnhub 窗内 3 条，两条为 Anthropic IPO 讨论误挂到 SPCX，一条为上周五 Starship「先爆炸上级、后机械臂接住」的媒体复述（盘前与前两档已记）。Google News 本窗还有并购传闻（纽约时报等）、预测市场赔率、三星为 SpaceX 在得州代工卫星芯片的未核媒体报道，以及 CNBC 约 **10:50 ET** [《Prediction market odds for Tesla-SpaceX merger by April 2027 top 60%》](https://www.cnbc.com/2026/11/16/prediction-market-odds-for-tesla-spacex-merger-by-april-2027-top-60percent.html)（稿称自周四起赔率由约 27% 升至约 62%）——均为媒体/预测市场，**不是** SpaceX 或特斯拉官方确认，也无本窗 8-K。官网更新页本档仍 **403**。周日 ULA 发射失败见选股亚马逊条，属竞品/发射服务商事件，**不以持仓官方硬事件抬**。Finnhub 约 11:45 ET 报 **$136.75（−1.70%）**，盘中低见约 $135.85。→ **续 / 不够抬**。价量 alone 不够抬。
+2. **【持仓】INTC** · Finnhub 窗内 2 条，均为媒体：股东集体诉讼续（Yahoo / Business Insider 等同旨稿，盘前已记为媒体报道、无公司稿）以及美光对英特尔的利润率比较评论，**不够抬**。英特尔新闻室仍为第一档已记的 11/16 D270 产品稿与 HPC 观点文章，未见本窗新的公司声明。EDGAR 本窗有 **13F-HR**，Accepted 约 **11:35 ET**（[index](https://www.sec.gov/Archives/edgar/data/50863/000005086326000197/0000050863-26-000197-index.htm)），这是机构持仓季报，不是 8-K，也不是业绩或指引修订，**只记不抬**。Finnhub 约 11:45 ET 报 **$55.93（−6.25%）**，盘中低见约 $55.36。→ 诉讼续、13F 只记；价量 alone 不够抬。
+3. **【持仓】NOK** · Finnhub 本窗 0 条，本窗无新申报。诺基亚新闻室有两篇标注 **11/16** 的官网稿，发布时间均在本窗之前、盘前与前两档未记，本档补记：① **10:11 AM Europe/Amsterdam**（约 **04:11 ET**）[《Nokia signs patent license agreement with ASUS》](https://www.nokia.com/newsroom/nokia-signs-patent-license-agreement-with-asus/)：多年期专利许可，覆盖华硕设备使用诺基亚视频技术；条款保密；相关专利诉讼已解决。② **08:00 AM Europe/Amsterdam**（约 **02:00 ET**）[《European technology leaders form AI Gigafactory Northern consortium…》](https://www.nokia.com/newsroom/european-technology-leaders-form-ai-gigafactory-northern-consortium-to-build-trusted-sustainable-ai-infrastructure/)：诺基亚与 Nscale、Skeleton、Telia、Verda 等宣布组建 AI Gigafactory Northern 联盟，拟以北欧—波罗的海多站点联邦式设施竞标欧洲高性能计算联合体（EuroHPC JU）的 AI Gigafactory 采购，尚不是已签署的交付合同。两篇都是官网稿，但都不是 8-K，也不是业绩或指引修订，**补记、不够抬**。Finnhub 约 11:45 ET 报 **$7.89（−2.23%）**。
+4. **【持仓】IBKR** · Finnhub 本窗 0 条。Google News 有 Traders Union 技术面「靠近 $78.72 支撑」一类软稿，不是公司声明。Interactive Brokers 投资人页本档仍无对应 11/16 官方稿。本窗无新 8-K。Finnhub 约 11:45 ET 报 **$79.31（−3.03%）**。→ **不够抬**。
+
+#### 选股 / 关注命中（摘要）
+
+5. **【选股】AMZN（补记周日 ULA 发射失败）**：CNBC 约 **10:43 ET** 稿[《Rocket from Boeing-Lockheed firm fails mid-flight, destroys payload of Amazon satellites》](https://www.cnbc.com/2026/11/16/boeing-lockheed-rocket-amazon-satellites.html) 进入本窗索引。交叉核到：联合发射联盟（ULA，波音与洛克希德·马丁合资）Vulcan 于 **11/15（周日）约 12:40 ET** 从卡纳维拉尔角 41 号工位发射，任务代号媒体写为 **LV-01**，运载约 **40** 颗 Amazon Leo 宽带卫星，是亚马逊向 ULA 预订约 38 次发射中的首次。ULA 随后确认飞行约 10 分钟出现异常，**未能把该亚马逊任务送入轨道**；亚马逊公开表态称首次任务存在风险、仍视 ULA 为合作伙伴。媒体并写这是 ULA 自 2006 年成立以来首次任务完全失败。事件落在盘前窗口（周五收盘后至周一 08:40 ET），盘前与前两档未记，本档补记。亚马逊是选股不是持仓；对 SPCX 只是星链竞品/发射服务商消息，**不抬持仓**。Finnhub 约 11:45 ET 报 AMZN **$260.72（−2.23%）**。
+6. **【选股】NVDA** · **续，不升格**：官方 8-K 首席执行官更迭已在 11/12 第一档 SHORT。本窗 CNBC 约 11:18 ET 为财报前分析师下调目标价，11:19 / 11:23 ET 为商务部规则与「人工智能股票下跌」的盘中直播跟进；特朗普评黄仁勋的媒体稿上档已记。英伟达新闻室 11/16 仍为产品/合作博客与新闻稿（光子、Slurm/量子、CUDA-X、IBM/费米实验室等），不是业绩或指引修订，也不是本窗新的人事 8-K，**不升格**。媒体口径财报仍为周二盘后，不预判。Finnhub 约 11:45 ET 报 **$159.45（−2.09%）**，盘中低见约 $158.11。
+7. **【选股】OKLO** · EDGAR 本窗 **Form 144**，Accepted 约 **11:11 ET**（[index](https://www.sec.gov/Archives/edgar/data/1849056/000195917326008020/0001959173-26-008020-index.htm)）。这是拟议减持申报，不是持仓标的，**只记不抬**。
+8. **【选股】MU / TSM / SNDK / NBIS / DELL / AMD 等**：半导体与 AI 基建股午盘前仍偏弱，见行情表；新闻多为英伟达人事/财报预热、商务部规则跟进或个股评论，无持仓级官方硬事件。AMD 8-K/A、D 高级票据 8-K、JNJ 收购 Ollin 已在前档记下，**续**。
+9. 关注列表本档**暂不可用**；上次成功读取 watch=NOK，见持仓条。
+
+### SEC EDGAR（11/16 10:43 ET – 约 11:50 ET）
+
+- 读取：**67/67** 成功；miss=0；err=0
+- 本窗命中：**26**
+- **持仓**：INTC **13F-HR**（11:35 ET，只记不抬）；IBKR / NOK / SPCX 本窗 **0**
+- 非持仓要点：
+  - **OKLO Form 144**（11:11 ET，见上）
+  - **JPM 424B2 / FWP** 约 23 份（约 10:54–11:38 ET，例行结构化票据与事实说明书，不展开）
+
+### 行情样本（Finnhub quote，约 11:45 ET；相对周五收盘。Yahoo chart 本档 403，无现金股指 / 期货 / VIX / TNX 取样）
+
+| 标的 | 最新 | 涨跌幅 | 日内高/低 |
+|------|------|--------|-----------|
+| IBKR | 79.31 | −3.03% | 80.83 / 78.06 |
+| INTC | 55.93 | −6.25% | 57.21 / 55.36 |
+| NOK | 7.89 | −2.23% | 7.93 / 7.76 |
+| SPCX | 136.75 | −1.70% | 139.98 / 135.85 |
+| DIA | 519.54 | −0.69% | 523.09 / 519.00 |
+| SPY | 745.74 | −1.14% | 751.00 / 743.31 |
+| QQQ | 668.15 | −1.73% | 672.93 / 663.07 |
+| NVDA | 159.45 | −2.09% | 163.20 / 158.11 |
+| AMD | 511.56 | −4.21% | 526.20 / 502.22 |
+| MU | 734.01 | −5.69% | 740.98 / 717.40 |
+| TSM | 377.87 | −5.23% | 385.47 / 372.46 |
+| SNDK | 828.04 | −6.44% | 838.48 / 799.00 |
+| NBIS | 109.55 | −5.46% | 111.55 / 104.75 |
+| CRWV | 50.68 | −4.61% | 52.07 / 48.59 |
+| DELL | 325.49 | −5.53% | 332.36 / 321.16 |
+| AMAT | 356.36 | −3.82% | 358.55 / 346.01 |
+| MSFT | 525.18 | +0.25% | 527.95 / 516.92 |
+| AMZN | 260.72 | −2.23% | 263.05 / 259.03 |
+| USO | 142.08 | −2.40% | 144.68 / 138.36 |
+
+（`DIA` / `SPY` / `QQQ` / `USO` 为 ETF 代理，不是现金股指或原油期货。）
+
+### 结论与推送
+
+- `material_new_holding_event` = **false**（持仓四只本窗无发行人 8-K / 新的业绩或指引修订；英特尔仅为 13F-HR 与诉讼媒体续；诺基亚两篇 11/16 官网稿均在盘前窗口已发布、本档补记但不够抬；SPCX 为 Starship / 并购传闻媒体续与竞品发射失败补记；IBKR 无官网硬事件；价量单独不够抬。）
+- `major_macro` = **false**（本窗官方更新为纽联储 SCE Credit Access 十月调查，属四个月一次的专项调查、读数温和，不按重大宏观抬；BIS 临时最终规则已在第一档 SHORT，联邦公报仍未刊登、生效日未填；油价仅为媒体点位；巴尔讲稿 / 帝国调查 / PPI / Nowcast 均为续；Warsh 12:00 ET 尚未到点。）
+- `should_push_user` = **false**（**SILENT**：无新的持仓硬事件，也无新的重大宏观；不向峰哥短推「无变化」。）
+
+---
+
+生成：2026-11-17 00:5x HKT · #134 盘中新闻（定时·第三档·部分降级·MacBook与Mac mini均离线·持仓快照·关注暂不可用·Finnhub 67/67·EDGAR 67/67·Yahoo 403·SILENT） · 只读
