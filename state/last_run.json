@@ -1522,7 +1522,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "1fd2102e7434c6880436bec6d65e1b33991f96ec",
+ "intraday_news_state_commit": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "fourth ~12:41 ET / 01:41 HKT",
  "intraday_news_push_reason": "SILENT: no holdings 8-K; SPCX Finnhub 5 are Starship catch / merger-talk / analyst media already flagged, genuine 0; INTC newsroom still D270/HPC; NVDA board not considering Huang return is anonymous CNBC source (published 12:38 ET / RSS 13:22), not official 8-K, not raised; BIS IFR already SHORT in first slot, FR still unpublished; Gerstner/Anthropic IPO media not a holding official event; market selloff and VIX rise are price action only",
@@ -1753,7 +1753,7 @@
  "premarket_window_et": "2026-11-13T16:20/2026-11-16T08:40",
  "premarket_news_state_commit": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "report_commit": "178503cb841c7f8083270c44f08fadae5e04a7b8",
- "state_commit": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596",
+ "state_commit": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
  "push_reason": "SILENT: no holdings 8-K; SPCX Finnhub 5 are Starship catch / merger-talk / analyst media already flagged, genuine 0; INTC newsroom still D270/HPC; NVDA board not considering Huang return is anonymous CNBC source (published 12:38 ET / RSS 13:22), not official 8-K, not raised; BIS IFR already SHORT in first slot, FR still unpublished; Gerstner/Anthropic IPO media not a holding official event; market selloff and VIX rise are price action only",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2760,7 +2760,7 @@
   "MacBook": "offline",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "1fd2102e7434c6880436bec6d65e1b33991f96ec",
+ "intraday_news_state_commit_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
  "intraday_news_obs036": "trigger 2026-11-16T18:37:11.835Z ≈ 13:37:11 ET / 02:37:11 HKT, about +3 min vs :34; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2818,7 +2818,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "1fd2102e7434c6880436bec6d65e1b33991f96ec",
+ "state_commit_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
  "last_report_commit": "178503cb841c7f8083270c44f08fadae5e04a7b8",
  "intraday_news_state_tip": null,
  "premarket_news_machines": {
@@ -3100,7 +3100,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "178503c",
- "state_commit_body_short": "1fd2102",
+ "state_commit_body_short": "54fd6b0",
  "state_tip_short": "d6a7a7b",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3353,7 +3353,7 @@
  "intraday_range_state_tip": "57db7e745a46f25ceb907ed5e08e28c7fd7405ce",
  "intraday_range_state_tip_short": "57db7e7",
  "read_only": true,
- "state_commit_short": "1eeb179",
+ "state_commit_short": "54fd6b0",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3688,10 +3688,10 @@
  "premarket_news_report_commit_full": "e8626f8ccf12665f3924659205946030fb667827",
  "premarket_news_state_commit_full": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "premarket_news_state_tip_short": "c42eaf4",
- "intraday_news_state_commit_full": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596",
+ "intraday_news_state_commit_full": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
  "intraday_news_state_tip_short": "567b29f",
  "intraday_news_report_commit_full": "178503cb841c7f8083270c44f08fadae5e04a7b8",
- "state_body": "1fd2102e7434c6880436bec6d65e1b33991f96ec",
+ "state_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
  "intraday_news_commit": "178503cb841c7f8083270c44f08fadae5e04a7b8",
  "intraday_news_state_tip_body": "98319f8c6a55be7474ed2e479d810a6222cc228f"
 }
