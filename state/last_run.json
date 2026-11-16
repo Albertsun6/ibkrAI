@@ -1520,7 +1520,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": null,
+ "intraday_news_state_commit": "51f849a623013d15de19e9ed437e33373d3c9541",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "second 2026-11-16 until 10:43 ET SILENT",
  "intraday_news_push_reason": "SILENT: SCE Credit Access October survey official page updated this window, second-tier mixed print, not raised as major_macro; BIS IFR already SHORT in first slot, FR still unpublished; no new official top-tier macro print; INTC 13F-HR routine not raised; NOK two official 11/16 PRs were premarket-timed (ASUS license, AIGF Northern bid consortium) makeup only, not raised; ULA/Amazon Leo Sunday failure is pick/competitor makeup, not SPCX official; no holdings 8-K",
@@ -2654,7 +2654,7 @@
   "macbook": "offline",
   "mac_mini": "offline"
  },
- "intraday_news_state_commit_body": null,
+ "intraday_news_state_commit_body": "51f849a623013d15de19e9ed437e33373d3c9541",
  "intraday_news_obs036": "trigger 2026-11-16T16:43:12.396Z ≈ 11:43:12 ET / 00:43:12 HKT, about +9 min vs :34; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
