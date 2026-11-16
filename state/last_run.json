@@ -3001,11 +3001,11 @@
  "run_hkt": "2026-11-17T05:15+08:00",
  "premarket_news_state_tip": "c42eaf44e08fdb1ba17cffd955f46d49d58a2dfb",
  "premarket_news_state_commit_body": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
- "state_tip": "375e818f2e99f894f108daca8d0b95163be27046",
+ "state_tip": "d58af42f12401e13f04af1a9b5930053b18fc104",
  "date": "2026-11-17",
  "trigger_utc": "2026-11-16T21:02:04.896Z",
  "pushed": false,
- "updated_at_utc": "2026-11-16T21:15:46Z",
+ "updated_at_utc": "2026-11-16T21:15:55Z",
  "updated_at_hkt": "2026-11-17T05:15+08:00",
  "premarket_news_push_reason": "SHORT: major_macro=true (official BLS October PPI final demand +0.3% SA m/m vs media DJ consensus 0.4%; +6.5% unadj y/y, largest since Nov 2022; June–Sept revised, Sept m/m 1.3%→1.4%; official FD less foods/energy/trade +0.5%/4.9% y/y). material_new=false (no holdings 8-K/official; Starshield same article CONT; SpaceX–Tesla still unofficial). Williams media-only, no official transcript; Nowcast 12:45 ET and Bowman 10:50/Jefferson 19:00 not yet. CPI/NFP/midterms CONT.",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-16/premarket-news.md",
@@ -3036,7 +3036,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "023b349",
  "state_commit_body_short": "ee0d541",
- "state_tip_short": "375e818",
+ "state_tip_short": "d58af42",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 51608.171875,
@@ -3266,8 +3266,8 @@
    "body_tip": "4f44f5099a2c000cbdd0b2ae3c5200c9cc997660"
   }
  ],
- "intraday_range_state_tip": "57db7e745a46f25ceb907ed5e08e28c7fd7405ce",
- "intraday_range_state_tip_short": "57db7e7",
+ "intraday_range_state_tip": "d58af42f12401e13f04af1a9b5930053b18fc104",
+ "intraday_range_state_tip_short": "d58af42",
  "read_only": true,
  "state_commit_short": "ee0d541",
  "premarket_bridge": {
@@ -3522,5 +3522,5 @@
  "state_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "intraday_news_commit": "5e222511168511ca217f24657f7be9de4d847855",
  "intraday_news_state_tip_body": "375e818f2e99f894f108daca8d0b95163be27046",
- "state_tip_body": "375e818f2e99f894f108daca8d0b95163be27046"
+ "state_tip_body": "f8f20b438eeefefd434387c7089f7a424f853f7a"
 }
