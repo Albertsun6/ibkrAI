@@ -1418,7 +1418,8 @@
    "should_push_user": true,
    "push": "SHORT",
    "run": "run1116i1",
-   "report_commit": "e7adfff182245c6f88b6d21220b28b15668f3736"
+   "report_commit": "e7adfff182245c6f88b6d21220b28b15668f3736",
+   "state_body": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704"
   }
  ],
  "premarket_news_run": "2026-11-13T21:41+08:00",
@@ -1481,7 +1482,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": true,
- "intraday_news_state_commit": null,
+ "intraday_news_state_commit": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "premarket 2026-11-16 until 08:40 ET SILENT",
  "intraday_news_push_reason": "SHORT: major_macro=true (official BIS IFR RIN 0694-AK50 addressing remote access to advanced SI semiconductors; written at direction of Treasury and NSC; license for overseas data centers remotely supplying significant compute to D:5/Macau-headquartered firms; additional license for exports of advanced semiconductors to Indonesia, Malaysia, Singapore, Thailand, or Brazil; formal rescission of Biden-era AI Diffusion Rule; effective on Federal Register publication date, display copy date not yet filled). material_new_holding_event=false (no holdings issuer 8-K; INTC newsroom D270 product + HPC opinion not 8-K; lawsuit media CONT; SPCX Starship media CONT / Rocket Lab mistag / Samsung fab report unverified; IBKR Anthropic IPO media unverified). Barr official AI/FSR speech recorded not raised; Empire/PPI/Nowcast/FSR CONT; price moves alone not enough.",
@@ -1584,7 +1585,7 @@
  "premarket_window_et": "2026-11-13T16:20/2026-11-16T08:40",
  "premarket_news_state_commit": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "report_commit": "e7adfff182245c6f88b6d21220b28b15668f3736",
- "state_commit": "a354a7e6c5baa564e49503f43e9d93505a2ce589",
+ "state_commit": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704",
  "push_reason": "SHORT: major_macro=true (official BIS IFR RIN 0694-AK50 addressing remote access to advanced SI semiconductors; written at direction of Treasury and NSC; license for overseas data centers remotely supplying significant compute to D:5/Macau-headquartered firms; additional license for exports of advanced semiconductors to Indonesia, Malaysia, Singapore, Thailand, or Brazil; formal rescission of Biden-era AI Diffusion Rule; effective on Federal Register publication date, display copy date not yet filled). material_new_holding_event=false (no holdings issuer 8-K; INTC newsroom D270 product + HPC opinion not 8-K; lawsuit media CONT; SPCX Starship media CONT / Rocket Lab mistag / Samsung fab report unverified; IBKR Anthropic IPO media unverified). Barr official AI/FSR speech recorded not raised; Empire/PPI/Nowcast/FSR CONT; price moves alone not enough.",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2503,7 +2504,8 @@
    "should_push_user": true,
    "push": "SHORT",
    "run": "run1116i1",
-   "report_commit": "e7adfff182245c6f88b6d21220b28b15668f3736"
+   "report_commit": "e7adfff182245c6f88b6d21220b28b15668f3736",
+   "state_body": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704"
   }
  ],
  "obs038": true,
@@ -2567,7 +2569,7 @@
   "macbook": "offline",
   "mac_mini": "offline"
  },
- "intraday_news_state_commit_body": null,
+ "intraday_news_state_commit_body": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704",
  "intraday_news_obs036": "trigger 2026-11-16T14:41:24.946Z ≈ 09:41:24 ET / 22:41:24 HKT, about +7 min vs :34; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2623,7 +2625,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "a354a7e6c5baa564e49503f43e9d93505a2ce589",
+ "state_commit_body": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704",
  "last_report_commit": "4368f8a8521fc0a39a4bec657f0a523742df5b6f",
  "intraday_news_state_tip": null,
  "premarket_news_machines": {
@@ -2791,7 +2793,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "e7adfff",
- "state_commit_body_short": "a354a7e",
+ "state_commit_body_short": "e8ed0e1",
  "state_tip_short": "d6a7a7b",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3044,7 +3046,7 @@
  "intraday_range_state_tip": "57db7e745a46f25ceb907ed5e08e28c7fd7405ce",
  "intraday_range_state_tip_short": "57db7e7",
  "read_only": true,
- "state_commit_short": "a354a7e",
+ "state_commit_short": "e8ed0e1",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3075,7 +3077,8 @@
   "run": "run1116i1",
   "report_commit": "e7adfff182245c6f88b6d21220b28b15668f3736",
   "commit": "e7adfff",
-  "commit_full": "e7adfff182245c6f88b6d21220b28b15668f3736"
+  "commit_full": "e7adfff182245c6f88b6d21220b28b15668f3736",
+  "state_body": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704"
  },
  "intraday_news_report_commit_short": "e7adfff",
  "commits": {
@@ -3253,5 +3256,6 @@
  "intraday_news_sources_note": "ok_degraded; Yahoo chart/RSS 403; Finnhub company-news index lag ~09:00 ET; CNBC live 11/16 URL 404; spacex updates 403; Nowcast Q4 csv 404",
  "premarket_news_report_commit_full": "e8626f8ccf12665f3924659205946030fb667827",
  "premarket_news_state_commit_full": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
- "premarket_news_state_tip_short": "c42eaf4"
+ "premarket_news_state_tip_short": "c42eaf4",
+ "intraday_news_state_commit_full": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704"
 }
