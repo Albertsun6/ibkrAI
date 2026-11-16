@@ -1525,7 +1525,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
+ "intraday_news_state_commit": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "fifth ~13:37 ET / 02:37 HKT",
  "intraday_news_push_reason": "SILENT: no holdings 8-K; Finnhub holdings window 0; SPCX Starship/merger-odds media already flagged; INTC newsroom still D270/HPC and shareholder-suit media already flagged; NOK ASUS/Gigafactory official notes already recorded in third slot; VST 8-K 7.01 is a TRA tax payment of $91,056 aggregate, pick not holding, not raised; BIS IFR already SHORT in first slot, FR still unpublished; Warsh CNBC recap already reviewed; California OpenAI lawsuit is state AG media, not federal rule and not in universe; market selloff and VIX rise are price action only",
@@ -1758,7 +1758,7 @@
  "premarket_window_et": "2026-11-13T16:20/2026-11-16T08:40",
  "premarket_news_state_commit": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "report_commit": "5e222511168511ca217f24657f7be9de4d847855",
- "state_commit": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
+ "state_commit": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "push_reason": "SILENT: no holdings 8-K; Finnhub holdings window 0; SPCX Starship/merger-odds media already flagged; INTC newsroom still D270/HPC and shareholder-suit media already flagged; NOK ASUS/Gigafactory official notes already recorded in third slot; VST 8-K 7.01 is a TRA tax payment of $91,056 aggregate, pick not holding, not raised; BIS IFR already SHORT in first slot, FR still unpublished; Warsh CNBC recap already reviewed; California OpenAI lawsuit is state AG media, not federal rule and not in universe; market selloff and VIX rise are price action only",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2765,7 +2765,7 @@
   "MacBook": "offline",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
+ "intraday_news_state_commit_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "intraday_news_obs036": "trigger 2026-11-16T19:43:53.491Z ≈ 14:43:53 ET / 03:43:53 HKT, about +10 min vs :34; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2823,7 +2823,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
+ "state_commit_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "last_report_commit": "5e222511168511ca217f24657f7be9de4d847855",
  "intraday_news_state_tip": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20",
  "premarket_news_machines": {
@@ -3017,7 +3017,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "5e22251",
- "state_commit_body_short": "54fd6b0",
+ "state_commit_body_short": "ca90d87",
  "state_tip_short": "863a02c",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3270,7 +3270,7 @@
  "intraday_range_state_tip": "57db7e745a46f25ceb907ed5e08e28c7fd7405ce",
  "intraday_range_state_tip_short": "57db7e7",
  "read_only": true,
- "state_commit_short": "54fd6b0",
+ "state_commit_short": "ca90d87",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3517,10 +3517,10 @@
  "premarket_news_report_commit_full": "e8626f8ccf12665f3924659205946030fb667827",
  "premarket_news_state_commit_full": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "premarket_news_state_tip_short": "c42eaf4",
- "intraday_news_state_commit_full": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
+ "intraday_news_state_commit_full": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "intraday_news_state_tip_short": "863a02c",
  "intraday_news_report_commit_full": "5e222511168511ca217f24657f7be9de4d847855",
- "state_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
+ "state_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "intraday_news_commit": "5e222511168511ca217f24657f7be9de4d847855",
  "intraday_news_state_tip_body": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20",
  "state_tip_body": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20"
