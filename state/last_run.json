@@ -1435,7 +1435,8 @@
    "should_push_user": false,
    "push": "SILENT",
    "run": "run1116i2",
-   "report_commit": "8bfd6f93553bf30f184d392d586e7517f81a7fe5"
+   "report_commit": "8bfd6f93553bf30f184d392d586e7517f81a7fe5",
+   "state_body": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596"
   }
  ],
  "premarket_news_run": "2026-11-13T21:41+08:00",
@@ -1499,7 +1500,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": null,
+ "intraday_news_state_commit": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "first 2026-11-16 until 09:41 ET SHORT official BIS IFR",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false (no holdings issuer 8-K/official statement; SPCX Starship media CONT; INTC newsroom still D270/HPC opinion CONT, lawsuit media CONT; NOK no official; IBKR Anthropic media unverified). major_macro=false (BIS IFR RIN 0694-AK50 already SHORT in first slot; Federal Register API/search still 0 documents, effective date still unpublished; Trump/Lutnick remarks CNBC-only, no WH official transcript this run; Empire/PPI/Nowcast/Barr/FSR/FAA CONT; SCE Credit Access 11:00 ET and Warsh 12:00 ET not yet). D 8-K senior notes and BRK.B Buffett donation are picks, not raised. Price moves alone not enough.",
@@ -1628,7 +1629,7 @@
  "premarket_window_et": "2026-11-13T16:20/2026-11-16T08:40",
  "premarket_news_state_commit": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "report_commit": "8bfd6f93553bf30f184d392d586e7517f81a7fe5",
- "state_commit": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704",
+ "state_commit": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596",
  "push_reason": "SILENT: material_new_holding_event=false (no holdings issuer 8-K/official statement; SPCX Starship media CONT; INTC newsroom still D270/HPC opinion CONT, lawsuit media CONT; NOK no official; IBKR Anthropic media unverified). major_macro=false (BIS IFR RIN 0694-AK50 already SHORT in first slot; Federal Register API/search still 0 documents, effective date still unpublished; Trump/Lutnick remarks CNBC-only, no WH official transcript this run; Empire/PPI/Nowcast/Barr/FSR/FAA CONT; SCE Credit Access 11:00 ET and Warsh 12:00 ET not yet). D 8-K senior notes and BRK.B Buffett donation are picks, not raised. Price moves alone not enough.",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2624,7 +2625,7 @@
   "macbook": "offline",
   "mac_mini": "offline"
  },
- "intraday_news_state_commit_body": null,
+ "intraday_news_state_commit_body": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596",
  "intraday_news_obs036": "trigger 2026-11-16T15:43:17.076Z ≈ 10:43:17 ET / 23:43:17 HKT, about +9 min vs :34; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2681,7 +2682,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704",
+ "state_commit_body": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596",
  "last_report_commit": "4368f8a8521fc0a39a4bec657f0a523742df5b6f",
  "intraday_news_state_tip": null,
  "premarket_news_machines": {
@@ -2873,7 +2874,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "8bfd6f9",
- "state_commit_body_short": "e8ed0e1",
+ "state_commit_body_short": "1eeb179",
  "state_tip_short": "d6a7a7b",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3126,7 +3127,7 @@
  "intraday_range_state_tip": "57db7e745a46f25ceb907ed5e08e28c7fd7405ce",
  "intraday_range_state_tip_short": "57db7e7",
  "read_only": true,
- "state_commit_short": "e8ed0e1",
+ "state_commit_short": "1eeb179",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3162,8 +3163,8 @@
  },
  "intraday_news_report_commit_short": "8bfd6f9",
  "commits": {
-  "report": "5e74a60442fbe393c1f5a3cee2dad134940d087e",
-  "state_body": "a354a7e6c5baa564e49503f43e9d93505a2ce589",
+  "report": "8bfd6f93553bf30f184d392d586e7517f81a7fe5",
+  "state_body": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596",
   "tip": "6385b4c676ec8a8d80ed824ca81194ee50a9187d",
   "state_tip_body_sync": "a6f04b09e34b5f904cf3acde60f55d86cb7b6cbf",
   "tip_body": "a6f04b09e34b5f904cf3acde60f55d86cb7b6cbf"
@@ -3182,7 +3183,8 @@
   "pushed": false,
   "run": "run1116i2",
   "commit": "8bfd6f9",
-  "commit_full": "8bfd6f93553bf30f184d392d586e7517f81a7fe5"
+  "commit_full": "8bfd6f93553bf30f184d392d586e7517f81a7fe5",
+  "state_body": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596"
  },
  "intraday_news_third_slot": {
   "date_et": "2026-11-13",
@@ -3369,7 +3371,8 @@
  "premarket_news_report_commit_full": "e8626f8ccf12665f3924659205946030fb667827",
  "premarket_news_state_commit_full": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "premarket_news_state_tip_short": "c42eaf4",
- "intraday_news_state_commit_full": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704",
+ "intraday_news_state_commit_full": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596",
  "intraday_news_state_tip_short": "40cbc28",
- "intraday_news_report_commit_full": "8bfd6f93553bf30f184d392d586e7517f81a7fe5"
+ "intraday_news_report_commit_full": "8bfd6f93553bf30f184d392d586e7517f81a7fe5",
+ "state_body": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596"
 }
