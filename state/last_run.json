@@ -1746,7 +1746,9 @@
  },
  "should_push_user": false,
  "intraday_news_state_commits": {
-  "body": "47c08c39eb62170ad1e3a55843031d98aa5fc419"
+  "report": "178503cb841c7f8083270c44f08fadae5e04a7b8",
+  "state_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
+  "tip_body": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20"
  },
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-13/premarket-news.md",
@@ -2820,7 +2822,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
  "last_report_commit": "178503cb841c7f8083270c44f08fadae5e04a7b8",
- "intraday_news_state_tip": null,
+ "intraday_news_state_tip": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20",
  "premarket_news_machines": {
   "macbook": "offline",
   "mac_mini": "offline"
@@ -3066,7 +3068,7 @@
  "run_hkt": "2026-11-17T02:42+08:00",
  "premarket_news_state_tip": "c42eaf44e08fdb1ba17cffd955f46d49d58a2dfb",
  "premarket_news_state_commit_body": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
- "state_tip": "567b29f41485524f6c42476ae4cdecb3eb816e85",
+ "state_tip": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20",
  "date": "2026-11-16",
  "trigger_utc": "2026-11-16T18:37:11.835Z",
  "pushed": false,
@@ -3101,7 +3103,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "178503c",
  "state_commit_body_short": "54fd6b0",
- "state_tip_short": "d6a7a7b",
+ "state_tip_short": "863a02c",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 52347.55,
@@ -3689,9 +3691,10 @@
  "premarket_news_state_commit_full": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
  "premarket_news_state_tip_short": "c42eaf4",
  "intraday_news_state_commit_full": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
- "intraday_news_state_tip_short": "567b29f",
+ "intraday_news_state_tip_short": "863a02c",
  "intraday_news_report_commit_full": "178503cb841c7f8083270c44f08fadae5e04a7b8",
  "state_body": "54fd6b0d2495a6b3a31d9db3c1e2eab05d1903f3",
  "intraday_news_commit": "178503cb841c7f8083270c44f08fadae5e04a7b8",
- "intraday_news_state_tip_body": "98319f8c6a55be7474ed2e479d810a6222cc228f"
+ "intraday_news_state_tip_body": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20",
+ "state_tip_body": "863a02c811c8ef0c0af2c19d21cd8c56bf3def20"
 }
