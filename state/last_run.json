@@ -1780,9 +1780,9 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-17/premarket-news.md",
  "premarket_window_et": "2026-11-16T16:20/2026-11-17T08:40",
- "premarket_news_state_commit": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
+ "premarket_news_state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "report_commit": "024f06369b669e1e91170fbfbaff46dedc13d961",
- "state_commit": "ee0d54116ab56cacbb8a2432b416976af81f1883",
+ "state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "push_reason": "SILENT: material_new=false AND major_macro=false (official Census Oct advance retail sales +0.2% MoM CI includes 0, not CPI/PPI/NFP-class; official BLS Oct import prices +1.1%/export +1.1%, capital goods imports +1.5% largest since Dec 1988 monthly series, recorded not raised; Musalem official 11/17 remarks are personal views, 'several interest rate increases before the spring of 2027', not FOMC; BIS IFR RIN 0694-AK50 CONT 11/16 first-slot SHORT, FR still count 0; SPCX 13G/A Gracias/Valor investor amendment event 9/30, not issuer 8-K; NVDA 13F-HR as-of 9/30 shows SPCX/INTC/NOK positions, lagging snapshot not today's trade, not holdings issuer event; no holdings 8-K/official statement; Starship/lockup/Tesla-merger CONT; INTC lawsuit/D270 CONT; NOK ASUS/Gigafactory CONT; IBKR window 0; futures/VIX/oil/px alone not enough; October PPI/CPI/NFP CONT)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2807,7 +2807,7 @@
   }
  },
  "premarket_report_commit": "024f06369b669e1e91170fbfbaff46dedc13d961",
- "premarket_state_commit": "c6eef1e41c16967c4c8e26a7b0f2e7e950d206b4",
+ "premarket_state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "intraday_news_premarket_bridge": "premarket SILENT (Empire/Jefferson/Nowcast/FSR recorded not raised); first slot SHORT official BIS IFR",
  "intraday_news_push": "SILENT",
  "intraday_news_machines": {
@@ -2872,7 +2872,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "ee0d54116ab56cacbb8a2432b416976af81f1883",
+ "state_commit_body": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "last_report_commit": "024f06369b669e1e91170fbfbaff46dedc13d961",
  "intraday_news_state_tip": "375e818f2e99f894f108daca8d0b95163be27046",
  "premarket_news_machines": {
@@ -3031,12 +3031,12 @@
  "trigger": "2026-11-16T21:02:04.896Z",
  "run_hkt": "2026-11-17T21:48+08:00",
  "premarket_news_state_tip": "c42eaf44e08fdb1ba17cffd955f46d49d58a2dfb",
- "premarket_news_state_commit_body": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
+ "premarket_news_state_commit_body": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "state_tip": "d58af42f12401e13f04af1a9b5930053b18fc104",
  "date": "2026-11-17",
  "trigger_utc": "2026-11-17T13:39:02.642Z",
  "pushed": false,
- "updated_at_utc": "2026-11-17T13:48:15Z",
+ "updated_at_utc": "2026-11-17T13:48:52Z",
  "updated_at_hkt": "2026-11-17T21:48+08:00",
  "premarket_news_push_reason": "SILENT: material_new=false AND major_macro=false (official Census Oct advance retail sales +0.2% MoM CI includes 0, not CPI/PPI/NFP-class; official BLS Oct import prices +1.1%/export +1.1%, capital goods imports +1.5% largest since Dec 1988 monthly series, recorded not raised; Musalem official 11/17 remarks are personal views, 'several interest rate increases before the spring of 2027', not FOMC; BIS IFR RIN 0694-AK50 CONT 11/16 first-slot SHORT, FR still count 0; SPCX 13G/A Gracias/Valor investor amendment event 9/30, not issuer 8-K; NVDA 13F-HR as-of 9/30 shows SPCX/INTC/NOK positions, lagging snapshot not today's trade, not holdings issuer event; no holdings 8-K/official statement; Starship/lockup/Tesla-merger CONT; INTC lawsuit/D270 CONT; NOK ASUS/Gigafactory CONT; IBKR window 0; futures/VIX/oil/px alone not enough; October PPI/CPI/NFP CONT)",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-17/premarket-news.md",
@@ -3066,7 +3066,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "024f063",
- "state_commit_body_short": "ee0d541",
+ "state_commit_body_short": "f4fdeb9",
  "state_tip_short": "d58af42",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3300,7 +3300,7 @@
  "intraday_range_state_tip": "d58af42f12401e13f04af1a9b5930053b18fc104",
  "intraday_range_state_tip_short": "d58af42",
  "read_only": true,
- "state_commit_short": "ee0d541",
+ "state_commit_short": "f4fdeb9",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3545,7 +3545,7 @@
  },
  "intraday_news_sources_note": "Finnhub 67/67 company-news window 0; general 1 (Disney options, non-macro, index latest 13:56 ET); EDGAR 67/67 hits 11 (VST 8-K 7.01 + 9 JPM 424B2 + ETR 144); Yahoo chart 77/78 (BRK.B 404); official Warsh/BIS continuation not raised",
  "premarket_news_report_commit_full": "024f06369b669e1e91170fbfbaff46dedc13d961",
- "premarket_news_state_commit_full": "0fd86e41e72ec18d2122402ca2d6726abbaa357d",
+ "premarket_news_state_commit_full": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "premarket_news_state_tip_short": "c42eaf4",
  "intraday_news_state_commit_full": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "intraday_news_state_tip_short": "375e818",
