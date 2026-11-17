@@ -1575,7 +1575,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
+ "intraday_news_state_commit": "9fe51d826cd864e762c3d5fa59c7e2b7566b9111",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "fifth ~13:37 ET / 02:37 HKT",
  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (Finnhub holdings window 4 are Yahoo media, genuine 0; SPCX $985m launch-award media not verified on official DoD/USSF or spacex.com/updates, data-center piece is $74B CONT; INTC SoftBank stake narrative CONT since 11/10; no holdings 8-K; official G.17/Waller/NAHB/retail/import prices/Musalem CONT; BIS IFR already SHORT, FR still unpublished; Lisa Cook letter update CONT not raised; CNN/CNBC NSA outage report not officially confirmed, not raised; measles-elimination and Trump Asia Q&A not rate-path/policy, not raised; Huang open-to-return statement is a pick not a holding, not raised)",
@@ -1791,7 +1791,7 @@
  "premarket_window_et": "2026-11-16T16:20/2026-11-17T08:40",
  "premarket_news_state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "report_commit": "024f06369b669e1e91170fbfbaff46dedc13d961",
- "state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
+ "state_commit": "9fe51d826cd864e762c3d5fa59c7e2b7566b9111",
  "push_reason": "SILENT: material_new=false AND major_macro=false (Finnhub holdings window 4 are Yahoo media, genuine 0; SPCX $985m launch-award media not verified on official DoD/USSF or spacex.com/updates, data-center piece is $74B CONT; INTC SoftBank stake narrative CONT since 11/10; no holdings 8-K; official G.17/Waller/NAHB/retail/import prices/Musalem CONT; BIS IFR already SHORT, FR still unpublished; Lisa Cook letter update CONT not raised; CNN/CNBC NSA outage report not officially confirmed, not raised; measles-elimination and Trump Asia Q&A not rate-path/policy, not raised; Huang open-to-return statement is a pick not a holding, not raised)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -3791,6 +3791,7 @@
   "pushed": false,
   "run": "run1117i3",
   "report_commit": "4b25be8e87543f32bbd859a8ad6186e38a0e4333",
-  "commit": "4b25be8"
+  "commit": "4b25be8",
+  "state_commit": "9fe51d826cd864e762c3d5fa59c7e2b7566b9111"
  }
 }
