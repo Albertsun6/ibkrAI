@@ -3334,12 +3334,13 @@
   "run": "run1117i1",
   "report_commit": "6a8adde7c17840510e0e4b230c5298b1f6662711",
   "commit": "6a8adde",
-  "commit_full": "6a8adde7c17840510e0e4b230c5298b1f6662711"
+  "commit_full": "6a8adde7c17840510e0e4b230c5298b1f6662711",
+  "state_body": "1651bd3f5daf86bd77a81975bfd8af4c01d5a0ef"
  },
  "intraday_news_report_commit_short": "6a8adde",
  "commits": {
   "report": "6a8adde7c17840510e0e4b230c5298b1f6662711",
-  "state_body": null,
+  "state_body": "1651bd3f5daf86bd77a81975bfd8af4c01d5a0ef",
   "tip": null,
   "state_tip_body_sync": null,
   "tip_body": null
@@ -3552,10 +3553,10 @@
  "premarket_news_report_commit_full": "024f06369b669e1e91170fbfbaff46dedc13d961",
  "premarket_news_state_commit_full": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "premarket_news_state_tip_short": "0cab1d7",
- "intraday_news_state_commit_full": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
+ "intraday_news_state_commit_full": "1651bd3f5daf86bd77a81975bfd8af4c01d5a0ef",
  "intraday_news_state_tip_short": "375e818",
  "intraday_news_report_commit_full": "6a8adde7c17840510e0e4b230c5298b1f6662711",
- "state_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
+ "state_body": "1651bd3f5daf86bd77a81975bfd8af4c01d5a0ef",
  "intraday_news_commit": "6a8adde7c17840510e0e4b230c5298b1f6662711",
  "intraday_news_state_tip_body": "375e818f2e99f894f108daca8d0b95163be27046",
  "state_tip_body": "0cab1d7f4d388c920aa18a401578a16dfc5d4ac7",
