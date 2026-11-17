@@ -35,7 +35,7 @@
  "last_attempt_intraday_range_status": "ok_degraded",
  "intraday_news": true,
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-11-17T15:37:18.803Z",
+ "last_attempt_intraday_news": "2026-11-17T16:38:38.213Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
   "finnhub_company_news",
@@ -115,28 +115,32 @@
  },
  "intraday_news_finnhub": {
   "reads": "67/67",
-  "calls": 90,
-  "window_hits": 1,
-  "holdings_window_hits": 0,
+  "calls": 102,
+  "window_hits": 34,
+  "holdings_window_hits": 4,
   "holdings_window_hits_genuine": 0,
   "holdings_by_sym": {
    "IBKR": 0,
-   "INTC": 0,
+   "INTC": 1,
    "NOK": 0,
-   "SPCX": 0
+   "SPCX": 3
   },
   "general": 1,
   "fail": [],
   "retried_429": [
-   "SO",
-   "SPCX",
-   "TLN"
+   "VST",
+   "WAL",
+   "WMT",
+   "WPM",
+   "XEL",
+   "XOM",
+   "ZION"
   ],
-  "company_index_max_et": "11-17 10:13",
-  "general_index_max_et": "11-17 10:00",
+  "company_index_max_et": "11-17 11:03",
+  "general_index_max_et": "11-17 11:00",
   "window": {
-   "since": "2026-11-17T09:39",
-   "until": "2026-11-17T10:37"
+   "since": "2026-11-17T10:37",
+   "until": "2026-11-17T11:38"
   }
  },
  "intraday_news_holdings_universe": [
@@ -189,12 +193,12 @@
  "intraday_news_universe": 67,
  "intraday_news_edgar": {
   "reads": "67/67",
-  "hits": 21,
+  "hits": 7,
   "holdings_filings": 0,
   "holdings_filings_note": "none this window",
   "miss": 0,
   "err": [],
-  "note": "21 JPM 424B2 pricing/preliminary pricing supplements routine 09:40–10:32 ET, not raised"
+  "note": "5 JPM 424B2 pricing/preliminary pricing supplements, 1 TLN Form 144, 1 BRK.B 424B5; routine, not raised"
  },
  "intraday_range_last_report": "reports/2026-11-17/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -248,38 +252,42 @@
  "universe": 67,
  "finnhub": {
   "reads": "67/67",
-  "calls": 90,
-  "window_hits": 1,
-  "holdings_window_hits": 0,
+  "calls": 102,
+  "window_hits": 34,
+  "holdings_window_hits": 4,
   "holdings_window_hits_genuine": 0,
   "holdings_by_sym": {
    "IBKR": 0,
-   "INTC": 0,
+   "INTC": 1,
    "NOK": 0,
-   "SPCX": 0
+   "SPCX": 3
   },
   "general": 1,
   "fail": [],
   "retried_429": [
-   "SO",
-   "SPCX",
-   "TLN"
+   "VST",
+   "WAL",
+   "WMT",
+   "WPM",
+   "XEL",
+   "XOM",
+   "ZION"
   ],
-  "company_index_max_et": "11-17 10:13",
-  "general_index_max_et": "11-17 10:00",
+  "company_index_max_et": "11-17 11:03",
+  "general_index_max_et": "11-17 11:00",
   "window": {
-   "since": "2026-11-17T09:39",
-   "until": "2026-11-17T10:37"
+   "since": "2026-11-17T10:37",
+   "until": "2026-11-17T11:38"
   }
  },
  "edgar": {
   "reads": "67/67",
-  "hits": 21,
+  "hits": 7,
   "holdings_filings": 0,
   "holdings_filings_note": "none this window",
   "miss": 0,
   "err": [],
-  "note": "21 JPM 424B2 pricing/preliminary pricing supplements routine 09:40–10:32 ET, not raised"
+  "note": "5 JPM 424B2 pricing/preliminary pricing supplements, 1 TLN Form 144, 1 BRK.B 424B5; routine, not raised"
  },
  "holdings": [
   "IBKR",
@@ -303,7 +311,7 @@
   "nahb_official_hmi"
  ],
  "failed": false,
- "intraday_news_note": "ok_degraded OBS-036 +3 min vs :34, 勿改 cron; Finnhub 67/67 calls=90 hits=1 holdings=0 genuine 0; EDGAR 67/67 hits=21 holdings=0; both machines offline, snapshot 10/10; 关注列表暂不可用; SILENT; material_new=false; major_macro=false (official NAHB Nov HMI 25 recorded not raised; G.17/Waller/retail/import prices/Musalem CONT; BIS already SHORT, FR unpublished; Lisa Cook letter first-slot backfill not raised)",
+ "intraday_news_note": "11/17 盘中第三档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；持仓快照(双机离线)；关注暂不可用；Finnhub 67/67；EDGAR 67/67；黄仁勋声明与 NSA 媒体报道只记不抬",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -311,8 +319,8 @@
   "SPCX": 1.0
  },
  "intraday_news_window_et": {
-  "since": "2026-11-17T09:39",
-  "until": "2026-11-17T10:37"
+  "since": "2026-11-17T10:37",
+  "until": "2026-11-17T11:38"
  },
  "intraday_range_note": "11/17 05:00 收盘后区间 ok_degraded SILENT：Yahoo 日线 67/67 close=2026-11-16；持仓快照(双机离线)；关注暂不可用（上次成功 11/12 21:37 HKT follow空 watch=NOK）；Finnhub 67/67 calls=89 hits=12 holdings=1（SPCX 误挂 Nvidia/黄仁勋，genuine 0）；BIS IFR 已SHORT标续、联邦公报仍未刊登；Nowcast 仍缺；沃什官网页补上不抬；价量不够抬",
  "premarket_news_macro_count": 5,
@@ -329,7 +337,7 @@
  "premarket_news_pushed": false,
  "intraday_news_report": "reports/2026-11-17/intraday-news.md",
  "intraday_news_run": "run1117i2",
- "intraday_news_trigger": "2026-11-17T15:37:18.803Z",
+ "intraday_news_trigger": "2026-11-17T16:38:38.213Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook and Mac mini both offline this run; do not treat missing live positions as flat; do not hard-connect mini)",
  "intraday_range_yahoo_close_date": "2026-11-16",
@@ -365,13 +373,13 @@
  ],
  "intraday_range_run_hkt": "2026-11-17T05:15+08:00",
  "intraday_range_trigger": "2026-11-16T21:02:04.896Z",
- "intraday_news_report_commit": "afb793279473aec372e296f4fc9050bb4608e836",
+ "intraday_news_report_commit": "4b25be8e87543f32bbd859a8ad6186e38a0e4333",
  "intraday_news_material_new_holding_event": false,
  "intraday_news_major_macro": false,
  "premarket_news_report": "reports/2026-11-17/premarket-news.md",
  "premarket_news_report_commit": "024f06369b669e1e91170fbfbaff46dedc13d961",
  "intraday_range_report_commit": "023b34970803878de55b6135548b4316a56b5b41",
- "intraday_news_slot": "second ~10:37 ET / 23:37 HKT",
+ "intraday_news_slot": "third ~11:38 ET / 00:38 HKT",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
   "holdings": 4,
@@ -1530,18 +1538,10 @@
   "Mac mini offline this run → do not hard-connect",
   "holdings snapshot 2026-10-10 05:07 HKT (do not treat missing live positions as flat)",
   "关注列表暂不可用（上次成功读取 2026-11-12 21:37 HKT，follow 空、watch=NOK）",
-  "Finnhub quote 7/67 429 this run (PCG/AES/OKLO/SMR/CCJ/GEV/BE); Yahoo daily already 67/67 so not blocking",
-  "Google News 429 on market/BIS/SPCX queries",
-  "spacex.com/updates box curl 403",
-  "CNBC 11/16 live updates URL 404",
-  "BLS home/calendar 403 this run (no new BLS print in window)",
-  "commerce.gov news/press 403 this run",
-  "Tesla IR 403 this run",
-  "newsroom.intel.com and intel releases URL 403; intel.com newsroom 200 (still D270/HPC)",
-  "IBKR press deep link 404 this run; IR page 200 with no 11/16 release"
+  "Yahoo BRK.B 404 (77/78 ok)"
  ],
  "holdings_live": false,
- "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook and Mac mini both offline this run; do not treat missing live positions as flat; do not hard-connect mini)",
+ "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook and Mac mini both offline this run; do not treat missing live positions as flat; do not hard-connect)",
  "universe_count": 67,
  "rss": {
   "CNBC Top": 7,
@@ -1569,7 +1569,7 @@
   "Mac_mini": "offline"
  },
  "run_id": "run1117e",
- "updated_at": "2026-11-17T22:44:43+08:00",
+ "updated_at": "2026-11-18T00:45:22+08:00",
  "last_premarket_report": "reports/2026-11-16/premarket-news.md",
  "premarket_news_should_push_user": false,
  "premarket_news_major_macro": false,
@@ -1578,9 +1578,9 @@
  "intraday_news_state_commit": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "fifth ~13:37 ET / 02:37 HKT",
- "intraday_news_push_reason": "SILENT: no holdings 8-K; Finnhub holdings window 0; SPCX Starship/merger-odds media already flagged; INTC newsroom still D270/HPC and shareholder-suit media already flagged; NOK ASUS/Gigafactory official notes already recorded in third slot; VST 8-K 7.01 is a TRA tax payment of $91,056 aggregate, pick not holding, not raised; BIS IFR already SHORT in first slot, FR still unpublished; Warsh CNBC recap already reviewed; California OpenAI lawsuit is state AG media, not federal rule and not in universe; market selloff and VIX rise are price action only",
- "intraday_news_report_path": "reports/2026-11-16/intraday-news.md",
- "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-16/intraday-news.md",
+ "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (Finnhub holdings window 4 are Yahoo media, genuine 0; SPCX $985m launch-award media not verified on official DoD/USSF or spacex.com/updates, data-center piece is $74B CONT; INTC SoftBank stake narrative CONT since 11/10; no holdings 8-K; official G.17/Waller/NAHB/retail/import prices/Musalem CONT; BIS IFR already SHORT, FR still unpublished; Lisa Cook letter update CONT not raised; CNN/CNBC NSA outage report not officially confirmed, not raised; measles-elimination and Trump Asia Q&A not rate-path/policy, not raised; Huang open-to-return statement is a pick not a holding, not raised)",
+ "intraday_news_report_path": "reports/2026-11-17/intraday-news.md",
+ "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-17/intraday-news.md",
  "intraday_news_degraded": true,
  "intraday_news_quotes_sample": {
   "IBKR": {
@@ -1764,37 +1764,20 @@
    "et": "2026-11-16 13:23 ET"
   }
  },
- "intraday_news_run_hkt": "2026-11-17T02:42+08:00",
+ "intraday_news_run_hkt": "2026-11-18T00:4x+08:00",
  "intraday_news_obs038": {
-  "flag": "third intraday of 2026-11-16 after first slot SHORT official BIS IFR and second slot SILENT",
+  "flag": "third intraday of 2026-11-17 after first slot SILENT (G.17/Waller recorded not raised) and second slot SILENT (NAHB HMI recorded not raised)",
   "CONT": [
-   "official BIS IFR RIN 0694-AK50 (already SHORT first slot; FR still unpublished)",
-   "November Empire State (not raised)",
-   "Jefferson official transcript (not raised)",
-   "Nowcast 13-Nov 2.933% (not raised)",
-   "FSR November 2026 (not raised)",
-   "Barr official AI/FSR speech (not raised)",
-   "October PPI / CPI / NFP / midterms",
-   "Starship catch media (updates page 403)",
-   "SpaceX-Tesla unofficial / prediction-market odds",
-   "INTC lawsuit media-only; D270/HPC opinion",
-   "WMT 8-K Creed to board",
-   "NVDA official 8-K CEO change",
-   "JNJ official Ollin acquisition",
-   "AMD 8-K/A World Labs final share count",
-   "FAA nationwide ground stop follow-up (not raised)",
-   "IBKR Anthropic IPO media unverified",
-   "D 8-K senior notes offering (pick, not raised)",
-   "BRK.B Buffett Thanksgiving donation letter (pick, not raised)",
-   "Trump/Lutnick CNBC remarks (media only, not raised)"
-  ],
-  "NEW": [
-   "NY Fed SCE Credit Access October survey official page update (recorded, not raised as major_macro)",
-   "INTC 13F-HR 11:35 ET (holding, routine, not raised)",
-   "Nokia official ASUS video patent license + AIGF Northern consortium bid (premarket-timed makeup, not raised)",
-   "ULA Vulcan Sunday failure / Amazon Leo 40 satellites (pick/competitor makeup, not raised)",
-   "OKLO Form 144 (pick, not raised)",
-   "CNBC oil ~$87 media print (not official EIA, not raised)"
+   "official G.17 Oct IP (not raised, first slot)",
+   "official Waller payments speech (not raised, first slot)",
+   "official NAHB Nov HMI 25 (not raised, second slot)",
+   "official Oct advance retail sales / BLS import prices / Musalem remarks (not raised, premarket)",
+   "official BIS IFR RIN 0694-AK50 (already SHORT 11/16 first slot; FR still unpublished)",
+   "Lisa Cook attorney letter (first-slot backfill, second slot; update this slot, not raised)",
+   "NVDA official 8-K CEO change (already SHORT 11/12) / board export-control committee / Dec 1 hearing",
+   "SPCX $74B Updates / Starshield / Qualcomm (already SHORT)",
+   "INTC SoftBank prepaid-forward / D270/HPC / shareholder-suit media",
+   "NOK Fiber on the Go official PR (first-slot backfill, not raised)"
   ]
  },
  "should_push_user": false,
@@ -1809,7 +1792,7 @@
  "premarket_news_state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "report_commit": "024f06369b669e1e91170fbfbaff46dedc13d961",
  "state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
- "push_reason": "SILENT: material_new=false AND major_macro=false (official Census Oct advance retail sales +0.2% MoM CI includes 0, not CPI/PPI/NFP-class; official BLS Oct import prices +1.1%/export +1.1%, capital goods imports +1.5% largest since Dec 1988 monthly series, recorded not raised; Musalem official 11/17 remarks are personal views, 'several interest rate increases before the spring of 2027', not FOMC; BIS IFR RIN 0694-AK50 CONT 11/16 first-slot SHORT, FR still count 0; SPCX 13G/A Gracias/Valor investor amendment event 9/30, not issuer 8-K; NVDA 13F-HR as-of 9/30 shows SPCX/INTC/NOK positions, lagging snapshot not today's trade, not holdings issuer event; no holdings 8-K/official statement; Starship/lockup/Tesla-merger CONT; INTC lawsuit/D270 CONT; NOK ASUS/Gigafactory CONT; IBKR window 0; futures/VIX/oil/px alone not enough; October PPI/CPI/NFP CONT)",
+ "push_reason": "SILENT: material_new=false AND major_macro=false (Finnhub holdings window 4 are Yahoo media, genuine 0; SPCX $985m launch-award media not verified on official DoD/USSF or spacex.com/updates, data-center piece is $74B CONT; INTC SoftBank stake narrative CONT since 11/10; no holdings 8-K; official G.17/Waller/NAHB/retail/import prices/Musalem CONT; BIS IFR already SHORT, FR still unpublished; Lisa Cook letter update CONT not raised; CNN/CNBC NSA outage report not officially confirmed, not raised; measles-elimination and Trump Asia Q&A not rate-path/policy, not raised; Huang open-to-return statement is a pick not a holding, not raised)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
   "reason": null,
@@ -2755,7 +2738,7 @@
   }
  ],
  "obs038": true,
- "note": "11/17 盘中第二档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；持仓快照(双机离线)；关注暂不可用；Finnhub 67/67；EDGAR 67/67；官方 NAHB 十一月 HMI 25 只记不抬",
+ "note": "11/17 盘中第三档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；持仓快照(双机离线)；关注暂不可用；Finnhub 67/67；EDGAR 67/67；黄仁勋声明与 NSA 媒体报道只记不抬",
  "intraday_range_push_reason": "SILENT: material_new=false AND major_macro=false (BIS IFR RIN 0694-AK50 CONT 11/16 first-slot SHORT, FR still unpublished; WaPo/later media are same-rule recap; Warsh official text now up, already reviewed via CNBC, not a new policy path; Nowcast still unpublished; California OpenAI lawsuit already reviewed not raised; oil drop and index/VIX close are price action; NVDA 8-K CEO change CONT; SPCX $74B/Starshield/Qualcomm CONT; SpaceX–Tesla still unofficial no 8-K; SPCX Finnhub hit is Nvidia/Huang mis-tag, genuine 0; INTC lawsuit media and D270 CONT; NOK ASUS/Gigafactory CONT third slot; Monday close px alone not enough; October PPI/CPI/NFP CONT)",
  "intraday_range_material_new_holding_event": false,
  "intraday_range_major_macro": false,
@@ -2841,7 +2824,7 @@
   "Mac_mini": "offline"
  },
  "intraday_news_state_commit_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
- "intraday_news_obs036": "trigger 2026-11-17T15:37:18.803Z ≈ 10:37:18 ET / 23:37:18 HKT, about +3 min vs :34; still second intraday slot; 勿改 cron",
+ "intraday_news_obs036": "trigger 2026-11-17T16:38:38.213Z ≈ 11:38:38 ET / 00:38:38 HKT, about +4 min vs :34; still third intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
  "yahoo_close_date": "2026-11-16",
@@ -3099,7 +3082,7 @@
  "trigger_utc": "2026-11-17T13:39:02.642Z",
  "pushed": false,
  "updated_at_utc": "2026-11-17T13:49:01Z",
- "updated_at_hkt": "2026-11-17T21:49+08:00",
+ "updated_at_hkt": "2026-11-18T00:45:22+08:00",
  "premarket_news_push_reason": "SILENT: material_new=false AND major_macro=false (official Census Oct advance retail sales +0.2% MoM CI includes 0, not CPI/PPI/NFP-class; official BLS Oct import prices +1.1%/export +1.1%, capital goods imports +1.5% largest since Dec 1988 monthly series, recorded not raised; Musalem official 11/17 remarks are personal views, 'several interest rate increases before the spring of 2027', not FOMC; BIS IFR RIN 0694-AK50 CONT 11/16 first-slot SHORT, FR still count 0; SPCX 13G/A Gracias/Valor investor amendment event 9/30, not issuer 8-K; NVDA 13F-HR as-of 9/30 shows SPCX/INTC/NOK positions, lagging snapshot not today's trade, not holdings issuer event; no holdings 8-K/official statement; Starship/lockup/Tesla-merger CONT; INTC lawsuit/D270 CONT; NOK ASUS/Gigafactory CONT; IBKR window 0; futures/VIX/oil/px alone not enough; October PPI/CPI/NFP CONT)",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-17/premarket-news.md",
  "premarket_news_run_hkt": "2026-11-17T21:48+08:00",
@@ -3791,5 +3774,23 @@
   "commit": "afb7932",
   "commit_full": "afb793279473aec372e296f4fc9050bb4608e836",
   "state_body": "f55685c6f39f82d3375b44a50c2b1b6980313fda"
+ },
+ "intraday_news_third_slot_2026_11_17": {
+  "date_et": "2026-11-17",
+  "trigger": "2026-11-17T16:38:38.213Z",
+  "window_et": {
+   "since": "2026-11-17T10:37",
+   "until": "2026-11-17T11:38"
+  },
+  "slot": "third ~11:38 ET / 00:38 HKT",
+  "status": "ok_degraded",
+  "push": "SILENT",
+  "material_new_holding_event": false,
+  "major_macro": false,
+  "should_push_user": false,
+  "pushed": false,
+  "run": "run1117i3",
+  "report_commit": "4b25be8e87543f32bbd859a8ad6186e38a0e4333",
+  "commit": "4b25be8"
  }
 }
