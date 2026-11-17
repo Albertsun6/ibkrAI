@@ -3665,8 +3665,8 @@
  "intraday_news_report_commit_full": "afb793279473aec372e296f4fc9050bb4608e836",
  "state_body": "f55685c6f39f82d3375b44a50c2b1b6980313fda",
  "intraday_news_commit": "afb793279473aec372e296f4fc9050bb4608e836",
- "intraday_news_state_tip_body": "5219db7f2e86b355cec2b5e83fb0b3122aa15ab7",
- "state_tip_body": "5219db7f2e86b355cec2b5e83fb0b3122aa15ab7",
+ "intraday_news_state_tip_body": "36a2f132eb249464acaf8926bc9b19071b0d6d99",
+ "state_tip_body": "36a2f132eb249464acaf8926bc9b19071b0d6d99",
  "premarket_news_official": {
   "retail_sales": {
    "source": "Census CB26-181",
@@ -3792,6 +3792,7 @@
   "run": "run1117i3",
   "report_commit": "4b25be8e87543f32bbd859a8ad6186e38a0e4333",
   "commit": "4b25be8",
-  "state_commit": "9fe51d826cd864e762c3d5fa59c7e2b7566b9111"
+  "state_commit": "9fe51d826cd864e762c3d5fa59c7e2b7566b9111",
+  "state_tip_body": "36a2f132eb249464acaf8926bc9b19071b0d6d99"
  }
 }
