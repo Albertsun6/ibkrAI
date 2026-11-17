@@ -1579,7 +1579,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "9fe51d826cd864e762c3d5fa59c7e2b7566b9111",
+ "intraday_news_state_commit": "83614634810d1849d2698e250e93d8af1cf42c57",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "fifth ~13:37 ET / 02:37 HKT",
  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (Finnhub company window 0, holdings 0 genuine 0, index still ~11:03 ET; no holdings 8-K; SPCX $985m launch-award media still unverified official, $74B CONT; INTC SoftBank CONT; official G.17/Waller/NAHB/retail/import prices/Musalem CONT; BIS IFR already SHORT, FR still unpublished; NSA media still unconfirmed official, not raised; FAA router-pause is CNBC 11:57/12:27 ET, FAA/DOT static pages not citable, not raised; late-caught official FinCEN NPRM / SECURE 2.0 finals / Quad joint release / US-Thailand ART are pre-window, recorded not raised; Huang statement CONT is a pick not a holding, earnings 17:00 ET not out)",
@@ -1670,7 +1670,7 @@
  "premarket_window_et": "2026-11-16T16:20/2026-11-17T08:40",
  "premarket_news_state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "report_commit": "204ad932886603423fb52f8dce9c77765d61f3ab",
- "state_commit": "9fe51d826cd864e762c3d5fa59c7e2b7566b9111",
+ "state_commit": "83614634810d1849d2698e250e93d8af1cf42c57",
  "push_reason": "SILENT: material_new=false AND major_macro=false (Finnhub company window 0, holdings 0 genuine 0, index still ~11:03 ET; no holdings 8-K; SPCX $985m launch-award media still unverified official, $74B CONT; INTC SoftBank CONT; official G.17/Waller/NAHB/retail/import prices/Musalem CONT; BIS IFR already SHORT, FR still unpublished; NSA media still unconfirmed official, not raised; FAA router-pause is CNBC 11:57/12:27 ET, FAA/DOT static pages not citable, not raised; late-caught official FinCEN NPRM / SECURE 2.0 finals / Quad joint release / US-Thailand ART are pre-window, recorded not raised; Huang statement CONT is a pick not a holding, earnings 17:00 ET not out)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2702,7 +2702,7 @@
   "MacBook": "offline",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
+ "intraday_news_state_commit_body": "83614634810d1849d2698e250e93d8af1cf42c57",
  "intraday_news_obs036": "trigger 2026-11-17T17:41:06.940Z ≈ 12:41:06 ET / 01:41:06 HKT, about +7 min vs :34; still fourth intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2763,7 +2763,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
+ "state_commit_body": "83614634810d1849d2698e250e93d8af1cf42c57",
  "last_report_commit": "204ad932886603423fb52f8dce9c77765d61f3ab",
  "intraday_news_state_tip": "375e818f2e99f894f108daca8d0b95163be27046",
  "premarket_news_machines": {
@@ -2990,7 +2990,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "204ad93",
- "state_commit_body_short": "f4fdeb9",
+ "state_commit_body_short": "8361463",
  "state_tip_short": "0cab1d7",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3224,7 +3224,7 @@
  "intraday_range_state_tip": "d58af42f12401e13f04af1a9b5930053b18fc104",
  "intraday_range_state_tip_short": "d58af42",
  "read_only": true,
- "state_commit_short": "f4fdeb9",
+ "state_commit_short": "8361463",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3261,7 +3261,7 @@
  "intraday_news_report_commit_short": "204ad93",
  "commits": {
   "report": "204ad932886603423fb52f8dce9c77765d61f3ab",
-  "state_body": "f55685c6f39f82d3375b44a50c2b1b6980313fda",
+  "state_body": "83614634810d1849d2698e250e93d8af1cf42c57",
   "tip": null,
   "state_tip_body_sync": "5219db7f2e86b355cec2b5e83fb0b3122aa15ab7",
   "tip_body": "5219db7f2e86b355cec2b5e83fb0b3122aa15ab7"
@@ -3355,7 +3355,8 @@
    "note": "5 JPM 424B2 pricing/preliminary pricing supplements (11:51-12:35 ET); routine, not raised"
   },
   "report_path": "reports/2026-11-17/intraday-news.md",
-  "report_commit": "204ad932886603423fb52f8dce9c77765d61f3ab"
+  "report_commit": "204ad932886603423fb52f8dce9c77765d61f3ab",
+  "state_commit": "83614634810d1849d2698e250e93d8af1cf42c57"
  },
  "intraday_news_fifth_slot": {
   "date_et": "2026-11-16",
@@ -3509,10 +3510,10 @@
  "premarket_news_report_commit_full": "024f06369b669e1e91170fbfbaff46dedc13d961",
  "premarket_news_state_commit_full": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "premarket_news_state_tip_short": "0cab1d7",
- "intraday_news_state_commit_full": "f55685c6f39f82d3375b44a50c2b1b6980313fda",
+ "intraday_news_state_commit_full": "83614634810d1849d2698e250e93d8af1cf42c57",
  "intraday_news_state_tip_short": "5219db7",
  "intraday_news_report_commit_full": "204ad932886603423fb52f8dce9c77765d61f3ab",
- "state_body": "f55685c6f39f82d3375b44a50c2b1b6980313fda",
+ "state_body": "83614634810d1849d2698e250e93d8af1cf42c57",
  "intraday_news_commit": "204ad932886603423fb52f8dce9c77765d61f3ab",
  "intraday_news_state_tip_body": "36a2f132eb249464acaf8926bc9b19071b0d6d99",
  "state_tip_body": "36a2f132eb249464acaf8926bc9b19071b0d6d99",
@@ -3699,6 +3700,7 @@
    "note": "5 JPM 424B2 pricing/preliminary pricing supplements (11:51-12:35 ET); routine, not raised"
   },
   "report_path": "reports/2026-11-17/intraday-news.md",
-  "report_commit": "204ad932886603423fb52f8dce9c77765d61f3ab"
+  "report_commit": "204ad932886603423fb52f8dce9c77765d61f3ab",
+  "state_commit": "83614634810d1849d2698e250e93d8af1cf42c57"
  }
 }
