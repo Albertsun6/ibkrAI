@@ -1588,7 +1588,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "1caf3e50612331bea4ac50c45455bd9a36c3f0f3",
+ "intraday_news_state_commit": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "fourth ~12:41 ET / 01:41 HKT",
  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (Finnhub company window 0, holdings 0 genuine 0, general 1 Cramer commentary not raised; no holdings 8-K; SPCX $4B bond / $40B financing still Bloomberg only, no official or 8-K; SO ~$2B equity-units 8-K/8-A12B is a pick not a holding, not raised; TLN Form 144 routine not raised; official G.17/Waller/NAHB/retail/import/Musalem CONT; BIS IFR already SHORT, FR still unpublished; NSA media unconfirmed official not raised; Kalshi/FAA/Trump Asia-Iran CONT or not rate-path, not raised; bonds commentary is not an official print; Huang/NVDA earnings still due ~16:20/17:00 ET, not out)",
@@ -1682,7 +1682,7 @@
  "premarket_window_et": "2026-11-16T16:20/2026-11-17T08:40",
  "premarket_news_state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
- "state_commit": "1caf3e50612331bea4ac50c45455bd9a36c3f0f3",
+ "state_commit": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
  "push_reason": "SILENT: material_new=false AND major_macro=false (Finnhub company window 0, holdings 0 genuine 0, general 1 Cramer commentary not raised; no holdings 8-K; SPCX $4B bond / $40B financing still Bloomberg only, no official or 8-K; SO ~$2B equity-units 8-K/8-A12B is a pick not a holding, not raised; TLN Form 144 routine not raised; official G.17/Waller/NAHB/retail/import/Musalem CONT; BIS IFR already SHORT, FR still unpublished; NSA media unconfirmed official not raised; Kalshi/FAA/Trump Asia-Iran CONT or not rate-path, not raised; bonds commentary is not an official print; Huang/NVDA earnings still due ~16:20/17:00 ET, not out)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -1723,7 +1723,8 @@
    "should_push_user": false,
    "push": "SILENT",
    "run": "run1117i6",
-   "report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd"
+   "report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
+   "state_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7"
   },
   {
    "trigger": "2026-11-13T15:43:28.635Z",
@@ -2738,7 +2739,7 @@
   "MacBook": "offline",
   "Mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "1caf3e50612331bea4ac50c45455bd9a36c3f0f3",
+ "intraday_news_state_commit_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
  "intraday_news_obs036": "trigger 2026-11-17T19:38:58.667Z ≈ 14:38:58 ET / 03:38:58 HKT, about +5 min vs :34; still sixth (last) intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2799,7 +2800,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "1caf3e50612331bea4ac50c45455bd9a36c3f0f3",
+ "state_commit_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
  "last_report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
  "intraday_news_state_tip": "375e818f2e99f894f108daca8d0b95163be27046",
  "premarket_news_machines": {
@@ -3026,7 +3027,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "e80d625",
- "state_commit_body_short": "1caf3e5",
+ "state_commit_body_short": "24dad85",
  "state_tip_short": "0cab1d7",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3260,7 +3261,7 @@
  "intraday_range_state_tip": "d58af42f12401e13f04af1a9b5930053b18fc104",
  "intraday_range_state_tip_short": "d58af42",
  "read_only": true,
- "state_commit_short": "1caf3e5",
+ "state_commit_short": "24dad85",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3297,7 +3298,7 @@
  "intraday_news_report_commit_short": "e80d625",
  "commits": {
   "report": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
-  "state_body": "1caf3e50612331bea4ac50c45455bd9a36c3f0f3",
+  "state_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
   "tip": null,
   "state_tip_body_sync": "5219db7f2e86b355cec2b5e83fb0b3122aa15ab7",
   "tip_body": "8a7449cdac966d6b7c1b7655f4fc4b82cb4cb0c3"
@@ -3509,7 +3510,8 @@
    "note": "SO 8-K 8.01/9.01 14:16 ET ~$2B Corporate Units offering + SO 8-A12B 14:34 ET (pick, not raised); TLN Form 144 13:43 ET officer 3,602 sh (pick, not raised); 10 JPM 424B2 pricing/preliminary pricing supplements (13:37-14:21 ET); routine, not raised"
   },
   "report_path": "reports/2026-11-17/intraday-news.md",
-  "report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd"
+  "report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
+  "state_commit": "24dad85c4374b3bc98bff56f609b7bb1add41bc7"
  },
  "picks_count": 64,
  "premarket_news_watchlist": {
@@ -3638,10 +3640,10 @@
  "premarket_news_report_commit_full": "024f06369b669e1e91170fbfbaff46dedc13d961",
  "premarket_news_state_commit_full": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "premarket_news_state_tip_short": "0cab1d7",
- "intraday_news_state_commit_full": "1caf3e50612331bea4ac50c45455bd9a36c3f0f3",
+ "intraday_news_state_commit_full": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
  "intraday_news_state_tip_short": "5219db7",
  "intraday_news_report_commit_full": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
- "state_body": "1caf3e50612331bea4ac50c45455bd9a36c3f0f3",
+ "state_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
  "intraday_news_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
  "intraday_news_state_tip_body": "8a7449cdac966d6b7c1b7655f4fc4b82cb4cb0c3",
  "state_tip_body": "8a7449cdac966d6b7c1b7655f4fc4b82cb4cb0c3",
@@ -3960,6 +3962,7 @@
    "note": "SO 8-K 8.01/9.01 14:16 ET ~$2B Corporate Units offering + SO 8-A12B 14:34 ET (pick, not raised); TLN Form 144 13:43 ET officer 3,602 sh (pick, not raised); 10 JPM 424B2 pricing/preliminary pricing supplements (13:37-14:21 ET); routine, not raised"
   },
   "report_path": "reports/2026-11-17/intraday-news.md",
-  "report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd"
+  "report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
+  "state_commit": "24dad85c4374b3bc98bff56f609b7bb1add41bc7"
  }
 }
