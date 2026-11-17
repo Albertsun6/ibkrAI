@@ -13,17 +13,16 @@
   "Mac mini offline this run → do not hard-connect",
   "holdings snapshot 2026-10-10 05:07 HKT (do not treat missing live positions as flat)",
   "关注列表暂不可用（上次成功读取 2026-11-12 21:37 HKT，follow 空、watch=NOK）",
-  "Finnhub quote 7/67 429 this run (PCG/AES/OKLO/SMR/CCJ/GEV/BE); Yahoo daily already 67/67 so not blocking",
-  "Google News 429 on market/BIS/SPCX queries",
-  "spacex.com/updates box curl 403",
-  "CNBC 11/16 live updates URL 404",
-  "BLS home/calendar 403 this run (no new BLS print in window)",
+  "Yahoo BRK.B chart 404 (77/78 ok)",
+  "CNBC 11/17 live updates URL 404",
+  "spacex.com/updates box curl 200 but page is frontend shell, no citable official update body",
   "commerce.gov news/press 403 this run",
+  "newsroom.intel.com and intel releases URL 403; intel.com newsroom 200 (no 11/17 release)",
   "Tesla IR 403 this run",
-  "newsroom.intel.com and intel releases URL 403; intel.com newsroom 200 (still D270/HPC)",
-  "IBKR press deep link 404 this run; IR page 200 with no 11/16 release"
+  "EIA gasdiesel curl 000 this run",
+  "Finnhub index lag: official G.17 09:15 and Waller 09:10 not in Finnhub window index"
  ],
- "intraday_runs": 65,
+ "intraday_runs": 66,
  "intraday_expected": true,
  "last_attempt_premarket": "2026-11-17T13:39:02.642Z",
  "last_attempt_premarket_status": "ok_degraded",
@@ -36,7 +35,7 @@
  "last_attempt_intraday_range_status": "ok_degraded",
  "intraday_news": true,
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-11-16T19:43:53.491Z",
+ "last_attempt_intraday_news": "2026-11-17T14:39:00.162Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
   "finnhub_company_news",
@@ -44,18 +43,18 @@
   "finnhub_quote",
   "sec_edgar",
   "cnbc_rss",
+  "yahoo_rss",
   "google_news",
   "fed_rss",
   "official_pages",
   "company_ir",
-  "bis_press_release",
   "federal_register_api",
-  "nyfed_sce_credit_access"
+  "fed_g17_official"
  ],
  "intraday_news_failed": false,
  "intraday_news_holdings_hit": false,
  "intraday_news_macro_count": 4,
- "intraday_news_company_count": 13,
+ "intraday_news_company_count": 7,
  "intraday_range_universe": 67,
  "intraday_range_counts": {
   "universe": 67,
@@ -116,18 +115,19 @@
  },
  "intraday_news_finnhub": {
   "reads": "67/67",
-  "calls": 113,
-  "window_hits": 0,
-  "holdings_window_hits": 0,
+  "calls": 102,
+  "window_hits": 15,
+  "holdings_window_hits": 1,
   "holdings_window_hits_genuine": 0,
   "holdings_by_sym": {
    "IBKR": 0,
    "INTC": 0,
    "NOK": 0,
-   "SPCX": 0
+   "SPCX": 1
   },
   "general": 1,
-  "general_all_latest_et": "11-16 13:56",
+  "general_all_latest_et": "11-17 09:00",
+  "company_index_max_et": "11-17 08:50",
   "retried_429": [
    "VST",
    "WAL",
@@ -136,7 +136,8 @@
    "XEL",
    "XOM",
    "ZION"
-  ]
+  ],
+  "source_index_note": "company-news max ~08:50 ET; general max ~09:00 ET; official G.17 09:15 and Waller speech 09:10 not yet in Finnhub index this run; obtained from Fed G.17 official text / Waller official page"
  },
  "intraday_news_holdings_universe": [
   "IBKR",
@@ -188,11 +189,11 @@
  "intraday_news_universe": 67,
  "intraday_news_edgar": {
   "reads": "67/67",
-  "hits": 11,
+  "hits": 24,
   "holdings_filings": 0,
   "holdings_filings_note": "none this window",
   "miss": 0,
-  "note": "VST 8-K Item 7.01 TRA annual tax payment $91,056 aggregate (not raised); 9 JPM 424B2 pricing supplements routine; 1 ETR Form 144 routine insider notice, not raised"
+  "note": "23 JPM 424B2 pricing/preliminary pricing supplements routine; 1 DUK 424B5 08:43 ET routine, not raised"
  },
  "intraday_range_last_report": "reports/2026-11-17/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -217,7 +218,7 @@
   "unique": 67
  },
  "premarket_news_holdings_hit": [],
- "intraday_news_path": "reports/2026-11-16/intraday-news.md",
+ "intraday_news_path": "reports/2026-11-17/intraday-news.md",
  "intraday_range_total_risk_usd": 7370.6,
  "premarket_news_note": "ok_degraded 盘前 OBS-036 trigger 08:39:02 ET ~4 min late vs 08:35, 勿改 cron; Finnhub 67/67 calls=102 hits=530 holdings 59 genuine 0; EDGAR 67/67 hits=45 holdings 13G/A only; both machines offline, snapshot 10/10; 关注列表暂不可用; SILENT (official Oct retail sales + import prices + Musalem remarks recorded not raised; no holdings issuer 8-K)",
  "intraday_news_holdings": [
@@ -246,8 +247,8 @@
  "universe": 67,
  "finnhub": {
   "reads": "67/67",
-  "calls": 89,
-  "window_hits": 12,
+  "calls": 102,
+  "window_hits": 15,
   "holdings_window_hits": 1,
   "holdings_window_hits_genuine": 0,
   "holdings_by_sym": {
@@ -256,16 +257,16 @@
    "NOK": 0,
    "SPCX": 1
   },
-  "general": 2,
+  "general": 1,
   "fail": [],
   "window": {
-   "since": "2026-11-16T14:43",
-   "until": "2026-11-16T16:40"
+   "since": "2026-11-17T08:40",
+   "until": "2026-11-17T09:39"
   }
  },
  "edgar": {
   "reads": "67/67",
-  "hits": 16,
+  "hits": 24,
   "holdings_filings": 0,
   "miss": [],
   "err": []
@@ -276,21 +277,23 @@
   "NOK",
   "SPCX"
  ],
- "hits": 11,
+ "hits": 24,
  "sources": [
   "finnhub_company_news",
   "finnhub_general",
   "finnhub_quote",
   "sec_edgar",
   "cnbc_rss",
-  "google_news",
   "yahoo_rss",
+  "google_news",
   "fed_rss",
   "official_pages",
-  "company_ir"
+  "company_ir",
+  "federal_register_api",
+  "fed_g17_official"
  ],
  "failed": false,
- "intraday_news_note": "ok_degraded OBS-036 +10 min vs :34, 勿改 cron; Finnhub 67/67 window 0 holdings 0; EDGAR 67/67 hits 11 holdings 0 (VST 8-K 7.01 TRA not raised); both machines offline, snapshot 10/10; 关注列表暂不可用; SILENT; material_new=false; major_macro=false (BIS already SHORT first slot, FR unpublished)",
+ "intraday_news_note": "ok_degraded OBS-036 +5 min vs :34, 勿改 cron; Finnhub 67/67 calls=102 hits=15 holdings=1 genuine 0; EDGAR 67/67 hits=24 holdings=0; both machines offline, snapshot 10/10; 关注列表暂不可用; SILENT; material_new=false; major_macro=false (official G.17 IP -0.4% and Waller payments speech recorded not raised; BIS already SHORT, FR unpublished)",
  "intraday_range_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -298,8 +301,8 @@
   "SPCX": 1.0
  },
  "intraday_news_window_et": {
-  "since": "2026-11-16T13:37",
-  "until": "2026-11-16T14:43"
+  "since": "2026-11-17T08:40",
+  "until": "2026-11-17T09:39"
  },
  "intraday_range_note": "11/17 05:00 收盘后区间 ok_degraded SILENT：Yahoo 日线 67/67 close=2026-11-16；持仓快照(双机离线)；关注暂不可用（上次成功 11/12 21:37 HKT follow空 watch=NOK）；Finnhub 67/67 calls=89 hits=12 holdings=1（SPCX 误挂 Nvidia/黄仁勋，genuine 0）；BIS IFR 已SHORT标续、联邦公报仍未刊登；Nowcast 仍缺；沃什官网页补上不抬；价量不够抬",
  "premarket_news_macro_count": 5,
@@ -314,9 +317,9 @@
  },
  "premarket_news_window_et": "2026-11-16T16:20/2026-11-17T08:40",
  "premarket_news_pushed": false,
- "intraday_news_report": "reports/2026-11-16/intraday-news.md",
- "intraday_news_run": "run1116i6",
- "intraday_news_trigger": "2026-11-16T19:43:53.491Z",
+ "intraday_news_report": "reports/2026-11-17/intraday-news.md",
+ "intraday_news_run": "run1117i1",
+ "intraday_news_trigger": "2026-11-17T14:39:00.162Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook and Mac mini both offline this run; do not treat missing live positions as flat; do not hard-connect mini)",
  "intraday_range_yahoo_close_date": "2026-11-16",
@@ -1486,15 +1489,15 @@
   }
  ],
  "premarket_news_run": "2026-11-17T21:48+08:00",
- "mode": "premarket_news",
+ "mode": "intraday_news",
  "slot": "sixth ~14:43 ET / 03:43 HKT",
  "slot_label": "sixth ~14:43 ET / 03:43 HKT",
- "triggered_at": "2026-11-16T21:02:04.896Z",
- "window_et_start": "2026-11-16T12:41",
- "window_et_end": "2026-11-16T13:37",
+ "triggered_at": "2026-11-17T14:39:00.162Z",
+ "window_et_start": "2026-11-17T08:40",
+ "window_et_end": "2026-11-17T09:39",
  "window": {
-  "since": "2026-11-16T12:41",
-  "until": "2026-11-16T13:37"
+  "since": "2026-11-17T08:40",
+  "until": "2026-11-17T09:39"
  },
  "report_path": "reports/2026-11-17/intraday-range.md",
  "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-17/intraday-range.md",
@@ -1543,7 +1546,7 @@
   "Mac_mini": "offline"
  },
  "run_id": "run1117e",
- "updated_at": "2026-11-17T05:15+08:00",
+ "updated_at": "2026-11-17T22:44:43+08:00",
  "last_premarket_report": "reports/2026-11-16/premarket-news.md",
  "premarket_news_should_push_user": false,
  "premarket_news_major_macro": false,
@@ -3050,8 +3053,8 @@
  "premarket_news_material_note": "No issuer 8-K/official statement for holdings. SPCX 13G/A is Gracias/Valor investor amendment. NVDA 13F is a pick's 9/30 snapshot (SPCX largest by reported value vs INTC). Starship/lockup media and official updates page not citable. SpaceX-Tesla still unofficial. INTC/NOK 13F media only. IBKR window 0. Price action alone not enough.",
  "premarket_news_macro_note": "Official October advance retail sales (headline +0.2% MoM, 90% CI includes 0) recorded not raised. Official BLS October import prices +1.1% / export +1.1%; capital goods imports +1.5% largest since Dec 1988 monthly series, recorded not raised. Musalem official 11/17 personal remarks (several hikes before spring 2027; real policy rate 2–2.5% vs estimated 1–1.5% lower end) recorded not raised. BIS IFR still unpublished. Futures/VIX/oil are price action.",
  "intraday_news_window": {
-  "since": "2026-11-16T13:37",
-  "until": "2026-11-16T14:43"
+  "since": "2026-11-17T08:40",
+  "until": "2026-11-17T09:39"
  },
  "watchlist": {
   "available": false,
@@ -3178,8 +3181,8 @@
  "intraday_range_report_commit_full": "023b34970803878de55b6135548b4316a56b5b41",
  "intraday_range_state_commit_full": "ee0d54116ab56cacbb8a2432b416976af81f1883",
  "window_et": {
-  "since": "2026-11-16T13:37",
-  "until": "2026-11-16T14:43"
+  "since": "2026-11-17T08:40",
+  "until": "2026-11-17T09:39"
  },
  "intraday_news_tip_syncs": [
   {
@@ -3315,32 +3318,31 @@
   "state_tip_full": "41b3ff522fdd3a894e9573caab5ade11859a8cd0"
  },
  "intraday_news_state_commits_note": "sixth body 9b2d05f; tip-sync body ec665b4",
- "date_et": "2026-11-16",
+ "date_et": "2026-11-17",
  "intraday_news_first_slot": {
-  "date_et": "2026-11-16",
-  "trigger": "2026-11-16T14:41:24.946Z",
+  "date_et": "2026-11-17",
+  "trigger": "2026-11-17T14:39:00.162Z",
   "window_et": {
-   "since": "2026-11-16T08:40",
-   "until": "2026-11-16T09:41"
+   "since": "2026-11-17T08:40",
+   "until": "2026-11-17T09:39"
   },
   "status": "ok_degraded",
-  "push": "SHORT",
+  "push": "SILENT",
   "material_new_holding_event": false,
-  "major_macro": true,
-  "pushed": true,
-  "run": "run1116i1",
-  "report_commit": "e7adfff182245c6f88b6d21220b28b15668f3736",
-  "commit": "e7adfff",
-  "commit_full": "e7adfff182245c6f88b6d21220b28b15668f3736",
-  "state_body": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704"
+  "major_macro": false,
+  "pushed": false,
+  "run": "run1117i1",
+  "report_commit": "6a8adde7c17840510e0e4b230c5298b1f6662711",
+  "commit": "6a8adde",
+  "commit_full": "6a8adde7c17840510e0e4b230c5298b1f6662711"
  },
- "intraday_news_report_commit_short": "5e22251",
+ "intraday_news_report_commit_short": "6a8adde",
  "commits": {
-  "report": "8bfd6f93553bf30f184d392d586e7517f81a7fe5",
-  "state_body": "1eeb1791e15bbd30127d0bd144a9fefd96ca6596",
-  "tip": "6385b4c676ec8a8d80ed824ca81194ee50a9187d",
-  "state_tip_body_sync": "a6f04b09e34b5f904cf3acde60f55d86cb7b6cbf",
-  "tip_body": "567b29f41485524f6c42476ae4cdecb3eb816e85"
+  "report": "6a8adde7c17840510e0e4b230c5298b1f6662711",
+  "state_body": null,
+  "tip": null,
+  "state_tip_body_sync": null,
+  "tip_body": null
  },
  "intraday_news_second_slot": {
   "date_et": "2026-11-16",
@@ -3441,14 +3443,17 @@
   ]
  },
  "official_this_window": {
-  "warsh_opening_remarks": "https://www.federalreserve.gov/newsevents/speech/warsh20261116a.htm",
-  "warsh_media_recap": "CNBC 13:46 ET, already reviewed in earlier slots, not raised",
+  "g17_industrial_production": "https://www.federalreserve.gov/releases/g17/current/default.htm",
+  "g17_release": "For release at 9:15 a.m. (EST) November 17, 2026; IP -0.4% Oct after +0.7% Sept; manufacturing +0.3%; utilities -4.3%; CU 76.4%; recorded not raised",
+  "waller_speech": "https://www.federalreserve.gov/newsevents/speech/waller20261117a.htm",
+  "waller_rss_pub": "2026-11-17T14:10:00Z ≈ 09:10 ET; payments/tokenization personal remarks; recorded not raised",
   "raised_major_macro": false,
   "fr_ak50_count": 0,
   "fr_today_has_ak50": false,
-  "california_openai_suit": "CNBC 14:39 ET, state AG, not in universe, not major_macro"
+  "nokia_fiber_on_the_go": "official PR 09:00 AM Europe/Amsterdam ≈ 03:00 ET (premarket window, missed in premarket body); product launch, backfilled not raised",
+  "nvda_export_committee": "official PR dated November 17, 2026, no exact timestamp; board committee, pick only, backfilled not raised"
  },
- "quotes_et": "2026-11-16 14:46 ET",
+ "quotes_et": "2026-11-17 09:40 ET",
  "quotes": {
   "IBKR": {
    "px": 77.94,
@@ -3543,15 +3548,15 @@
    "chg": -3.74
   }
  },
- "intraday_news_sources_note": "Finnhub 67/67 company-news window 0; general 1 (Disney options, non-macro, index latest 13:56 ET); EDGAR 67/67 hits 11 (VST 8-K 7.01 + 9 JPM 424B2 + ETR 144); Yahoo chart 77/78 (BRK.B 404); official Warsh/BIS continuation not raised",
+ "intraday_news_sources_note": "Finnhub 67/67 company-news window 15 holdings 1 genuine 0 (SPCX Planet Labs mis-tag); general 1 (Cramer list); index company ~08:50 ET general ~09:00 ET; EDGAR 67/67 hits 24 holdings 0 (23 JPM 424B2 + DUK 424B5); Yahoo chart 77/78 (BRK.B 404); official G.17 09:15 and Waller 09:10 recorded not raised",
  "premarket_news_report_commit_full": "024f06369b669e1e91170fbfbaff46dedc13d961",
  "premarket_news_state_commit_full": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
  "premarket_news_state_tip_short": "0cab1d7",
  "intraday_news_state_commit_full": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
  "intraday_news_state_tip_short": "375e818",
- "intraday_news_report_commit_full": "5e222511168511ca217f24657f7be9de4d847855",
+ "intraday_news_report_commit_full": "6a8adde7c17840510e0e4b230c5298b1f6662711",
  "state_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
- "intraday_news_commit": "5e222511168511ca217f24657f7be9de4d847855",
+ "intraday_news_commit": "6a8adde7c17840510e0e4b230c5298b1f6662711",
  "intraday_news_state_tip_body": "375e818f2e99f894f108daca8d0b95163be27046",
  "state_tip_body": "0cab1d7f4d388c920aa18a401578a16dfc5d4ac7",
  "premarket_news_official": {
@@ -3586,5 +3591,24 @@
    "url": "https://www.stlouisfed.org/-/media/project/frbstl/stlouisfed/musalem/2026/musalem-central-bank-of-argentina-remarks-17-nov-2026.pdf"
   },
   "fr_ak50_count": 0
+ },
+ "material_new": false,
+ "intraday_news_first_slot_2026_11_16": {
+  "date_et": "2026-11-16",
+  "trigger": "2026-11-16T14:41:24.946Z",
+  "window_et": {
+   "since": "2026-11-16T08:40",
+   "until": "2026-11-16T09:41"
+  },
+  "status": "ok_degraded",
+  "push": "SHORT",
+  "material_new_holding_event": false,
+  "major_macro": true,
+  "pushed": true,
+  "run": "run1116i1",
+  "report_commit": "e7adfff182245c6f88b6d21220b28b15668f3736",
+  "commit": "e7adfff",
+  "commit_full": "e7adfff182245c6f88b6d21220b28b15668f3736",
+  "state_body": "e8ed0e1d885b8fead55532e7fdfde0cc303cc704"
  }
 }
