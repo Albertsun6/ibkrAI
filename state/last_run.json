@@ -3301,7 +3301,7 @@
   "state_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
   "tip": null,
   "state_tip_body_sync": "5219db7f2e86b355cec2b5e83fb0b3122aa15ab7",
-  "tip_body": "8a7449cdac966d6b7c1b7655f4fc4b82cb4cb0c3"
+  "tip_body": "be0e339f9c972247ed832617eba2cde0111d6cc1"
  },
  "intraday_news_second_slot": {
   "date_et": "2026-11-17",
@@ -3511,7 +3511,8 @@
   },
   "report_path": "reports/2026-11-17/intraday-news.md",
   "report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
-  "state_commit": "24dad85c4374b3bc98bff56f609b7bb1add41bc7"
+  "state_commit": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
+  "state_tip_body": "be0e339f9c972247ed832617eba2cde0111d6cc1"
  },
  "picks_count": 64,
  "premarket_news_watchlist": {
@@ -3645,8 +3646,8 @@
  "intraday_news_report_commit_full": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
  "state_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
  "intraday_news_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
- "intraday_news_state_tip_body": "8a7449cdac966d6b7c1b7655f4fc4b82cb4cb0c3",
- "state_tip_body": "8a7449cdac966d6b7c1b7655f4fc4b82cb4cb0c3",
+ "intraday_news_state_tip_body": "be0e339f9c972247ed832617eba2cde0111d6cc1",
+ "state_tip_body": "be0e339f9c972247ed832617eba2cde0111d6cc1",
  "premarket_news_official": {
   "retail_sales": {
    "source": "Census CB26-181",
@@ -3963,6 +3964,7 @@
   },
   "report_path": "reports/2026-11-17/intraday-news.md",
   "report_commit": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
-  "state_commit": "24dad85c4374b3bc98bff56f609b7bb1add41bc7"
+  "state_commit": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
+  "state_tip_body": "be0e339f9c972247ed832617eba2cde0111d6cc1"
  }
 }
