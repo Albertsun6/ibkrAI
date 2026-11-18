@@ -1711,9 +1711,9 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-18/premarket-news.md",
  "premarket_window_et": "2026-11-17T16:20/2026-11-18T08:40",
- "premarket_news_state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
+ "premarket_news_state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
  "report_commit": "1b1d931c8ca3c3288a3d15c93d823383826ee0ee",
- "state_commit": "23945115f29778e7bf5d6a98e11f528be79ae33f",
+ "state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
  "push_reason": "SILENT: material_new=false AND major_macro=false (official Census Oct housing starts 1,309,000 +9.9% MoM 90% CI ±16.8 includes 0, permits 1,295,000 -7.4% MoM with no ± in narrative, not CPI/PPI/NFP-class; Waller 50bp 'shock people' is CNBC interview, no new official Fed speech/FOMC statement this window; BIS IFR FR still 0 CONT; Nowcast still unpublished; G.17/retail/import/Musalem/NAHB/Waller payments already recorded; NVDA official 8-K 2.02 earnings is a pick not a holdings issuer event or macro print; holdings EDGAR 0, Finnhub holdings 42 genuine 0)",
  "intraday_news_finnhub_detail": {
   "skipped": false,
@@ -2979,7 +2979,7 @@
   }
  },
  "premarket_report_commit": "1b1d931c8ca3c3288a3d15c93d823383826ee0ee",
- "premarket_state_commit": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
+ "premarket_state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
  "intraday_news_premarket_bridge": "premarket SILENT (Empire/Jefferson/Nowcast/FSR recorded not raised); first slot SHORT official BIS IFR",
  "intraday_news_push": "SILENT",
  "intraday_news_machines": {
@@ -3047,7 +3047,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "23945115f29778e7bf5d6a98e11f528be79ae33f",
+ "state_commit_body": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
  "last_report_commit": "1b1d931c8ca3c3288a3d15c93d823383826ee0ee",
  "intraday_news_state_tip": "375e818f2e99f894f108daca8d0b95163be27046",
  "premarket_news_machines": {
@@ -3239,7 +3239,7 @@
  "trigger": "2026-11-18T13:35:40.062Z",
  "run_hkt": "2026-11-18T21:43+08:00",
  "premarket_news_state_tip": "0cab1d7f4d388c920aa18a401578a16dfc5d4ac7",
- "premarket_news_state_commit_body": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
+ "premarket_news_state_commit_body": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
  "state_tip": "22757fb34c60b2dcda783c6d14e8f8a810a2f902",
  "date": "2026-11-18",
  "trigger_utc": "2026-11-18T13:35:40.062Z",
@@ -3508,7 +3508,7 @@
  "intraday_range_state_tip": "22757fb34c60b2dcda783c6d14e8f8a810a2f902",
  "intraday_range_state_tip_short": "22757fb",
  "read_only": true,
- "state_commit_short": "2394511",
+ "state_commit_short": "8595352",
  "premarket_bridge": {
   "commit": "25cf2ef",
   "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -4108,7 +4108,7 @@
  },
  "intraday_news_sources_note": "Finnhub 67/67 company-news window 1 (JPM 2027 outlook commentary) holdings 0 genuine 0; general 1 (CNBC NAHB); index company ~10:13 ET general ~10:00 ET; EDGAR 67/67 hits 21 holdings 0 (21 JPM 424B2); Yahoo chart 77/78 (BRK.B 404); official NAHB Nov HMI 10:00 recorded not raised",
  "premarket_news_report_commit_full": "1b1d931c8ca3c3288a3d15c93d823383826ee0ee",
- "premarket_news_state_commit_full": "f4fdeb960ae5f4a3af388d7bffd2e3cbc3536a6b",
+ "premarket_news_state_commit_full": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
  "premarket_news_state_tip_short": "0cab1d7",
  "intraday_news_state_commit_full": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
  "intraday_news_state_tip_short": "5219db7",
