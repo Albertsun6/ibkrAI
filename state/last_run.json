@@ -3025,7 +3025,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "b680411f5e036f7db2d37a33ab6fcb2b72e23d5a",
   "last_report_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
-  "intraday_news_state_tip": "e6b95ccddf8160634b182e3ebbbe0f54c749fc75",
+  "intraday_news_state_tip": "bac6759d2bcf4514eadf92ccca080fcb2275f6c6",
   "premarket_news_machines": {
     "macbook": "offline",
     "mac_mini": "offline"
@@ -3216,7 +3216,7 @@
   "run_hkt": "2026-11-18T23:49+08:00",
   "premarket_news_state_tip": "a5e965eccd66e2b2e44fce09e67a6676bbc65a15",
   "premarket_news_state_commit_body": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
-  "state_tip": "e6b95ccddf8160634b182e3ebbbe0f54c749fc75",
+  "state_tip": "bac6759d2bcf4514eadf92ccca080fcb2275f6c6",
   "date": "2026-11-18",
   "trigger_utc": "2026-11-18T15:40:20.273Z",
   "pushed": true,
@@ -3240,7 +3240,7 @@
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "335080b",
   "state_commit_body_short": "b680411",
-  "state_tip_short": "e6b95cc",
+  "state_tip_short": "bac6759",
   "intraday_range_macro_quotes": {
     "^DJI": {
       "close": 50759.421875,
@@ -4063,12 +4063,12 @@
   "premarket_news_state_commit_full": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
   "premarket_news_state_tip_short": "a5e965e",
   "intraday_news_state_commit_full": "b680411f5e036f7db2d37a33ab6fcb2b72e23d5a",
-  "intraday_news_state_tip_short": "e6b95cc",
+  "intraday_news_state_tip_short": "bac6759",
   "intraday_news_report_commit_full": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
   "state_body": "b680411f5e036f7db2d37a33ab6fcb2b72e23d5a",
   "intraday_news_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
-  "intraday_news_state_tip_body": "e6b95ccddf8160634b182e3ebbbe0f54c749fc75",
-  "state_tip_body": "e6b95ccddf8160634b182e3ebbbe0f54c749fc75",
+  "intraday_news_state_tip_body": "bac6759d2bcf4514eadf92ccca080fcb2275f6c6",
+  "state_tip_body": "bac6759d2bcf4514eadf92ccca080fcb2275f6c6",
   "premarket_news_official": {
     "housing": {
       "source": "Census/HUD CB26-187",
