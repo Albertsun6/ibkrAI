@@ -204,3 +204,69 @@
 ---
 
 生成：2026-11-19 00:5x HKT · #134 盘中新闻（定时·第三档·部分降级·MacBook在线但Gateway未连·持仓快照·关注列表可读·Finnhub 67/67·EDGAR 67/67·SILENT·INTC 官网 Azure 合作稿与 EIA 周报只记不抬） · 只读
+
+## 盘中 · 2026-11-18 约 12:36 ET（01:36 HKT Thu Nov 19）· 定时 · 盘中新闻 · 第四档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第四档**盘中；slot=`fourth ~12:36 ET / 01:36 HKT`；触发 UTC `2026-11-18T17:36:02.000Z`；接第三档终点 ≈ **11:42 ET**；**OBS-038 同日第四档盘中旗标**（第三档已记的英特尔官网 Azure 合作稿、EIA 周度石油库存官方表、白宫 10:43 ET 技术中断说明，以及更早档的 Motley Fool $120.5B Anthropic–SpaceX 第三方算力解读、英伟达 11/16 13F 减持英特尔复述、NOK CMC Networks 盘前窗官网产品/合作稿、RTX Spark 产品博客、黄仁勋拟出席参议院银行委员会的媒体转述、NAR 十月待售住房、住房开工与许可、零售销售、沃勒采访，以及 11/16 第一档已 SHORT 的商务部 BIS 临时最终规则 RIN 0694-AK50，一律标「续」，不把上档正文当本窗新发现）；OBS-036：相对 :34 档约 **+2 分 2 秒**（触发 17:36:02.000Z ≈ 12:36:02 ET / 01:36:02 HKT），属排队延迟，只记**勿改 cron**；本窗条目均重新拉源判定；周三常规交易日；**美东冬令时 EST=UTC−5**）
+时间窗（美东）：**2026-11-18 11:42 – 约 12:36 ET**（港时约 00:42 – 01:36 HKT 11/19；公开源 / Finnhub / EDGAR 过滤至约 12:45 ET）
+行情状态：RTH 已开约 3 小时 6 分钟（触发时）。个股与股指 Yahoo Finance chart 取样约 **12:37 ET**（相对周二收盘；BRK.B 代码 404，其余 77/78 成功）；股指期货与油价约 **12:27 ET**，VIX / 10 年期约 **12:22 ET**；Finnhub 持仓报价约 **12:38 ET** 作交叉核对。相对第三档约 11:44–11:45 ET：标普 500 `^GSPC` 由 −0.60% 收回至约 **+0.02%**，纳指 `^IXIC` 由 −0.27% 转为约 **+0.55%**，道指 `^DJI` 由 −1.21% 收窄至约 **−0.74%**（约 50,384）。持仓：IBKR 约 **$76.55（+0.12%）**（上档 $76.04 / −0.54%），日内低下探至约 $75.63（上档低约 $75.82）；INTC 约 **$54.71（−0.83%）**（上档 $53.88 / −2.34%），日内低仍约 $53.44；NOK 约 **$7.615（+0.33%）**（上档 $7.53 / −0.72%），日内低仍约 $7.45；SPCX 约 **$144.59（+2.04%）**（上档 $143.99 / +1.62%），日内高/低约 146.31 / 141.22。NVDA 约 **$152.27（−2.06%）**（上档 $151.57 / −2.51%），日内低下探至约 $150.85。选股里 UNH 继续走弱至约 **$357.80（−8.18%）**（上档 $359.80 / −7.67%），日内低约 $352.87；CRWV 约 **$48.26（−3.27%）**（上档 $47.01 / −5.77%），有所收回；AMD 约 **$516.68（+2.64%）**，AMZN 约 **$266.22（+3.23%）**。黄金期货 `GC=F` 约 **$3,750.8（−2.93%）**；WTI `CL=F` 约 **$81.62（−3.58%）**（上档约 $82.53 / −2.50%），续跌。价量单独不够抬。
+
+数据源状态：
+- MacBook ✅ **在线**（`6720f21c-…`，约 01:36–01:38 HKT `ListMachines`）：合天引擎 **8787** 在听（Python PID 2692），`/tmp/asst_get.py` 仍在（上档已重建），HMAC 可读；IB Gateway **4001 未在听**，`status.connected=false`，`connectivity_state=disconnected`，`values_trustworthy=false`，`account_ready=false`，`account_mode=live`，`/assistant/v1/positions=[]`。**不能把空持仓当成已清仓**。Mac mini ❌ **离线**（`072d4fa3-…`）→ **不要硬连**。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**快照后若有成交，股数可能不准**。
+- 关注列表 ✅ **可读**（本档 MacBook HMAC `/assistant/v1/watchlist`；面板 follow 空，watch=NOK，NOK 已在持仓）。与上一档口径相同。
+- 选股：64 只，与 MacBook `/Users/yongqian/ibkr-engine/config/stock_picks.json` 及本日前三档种子一致（sha256 `dad4b148…`，generated_at 2026-10-04）。宇宙去重 **67**。
+- Finnhub ✅（盒子已有 `/tmp/finnhub_key.txt`，密钥未写入工作目录/仓库）：company-news **67/67**、fail 0（初拉后 7 只 429 已补拉成功：VST / WAL / WMT / WPM / XEL / XOM / ZION）；calls **102**；本窗公司新闻命中 **0**；持仓窗内 **0**（**genuine 发行人官方稿 0**）；general **2**。源站公司新闻索引本窗无条目，general 最晚约 **12:02 ET**，稍晚或未进索引的 Yahoo / CNBC / 官网条目改由 RSS、新闻室与官方页补记。
+- SEC EDGAR ✅ **67/67**（UA「ibkrAI research albert@example.com」；受理时间转 EST；PCG 首次 `submissions` 403，同 UA 重试后 200，本窗 0 条）：本窗命中 **2**，全部为 JPM 例行 424B2，**持仓新申报 0**。
+- 补充：CNBC / Fed RSS（Fed press_all / press_monetary 与讲稿 RSS 本窗无新货币政策声明或新讲稿；最新讲稿仍是 11/17 沃勒支付稿）、Yahoo Finance chart / 期货公开价（**BRK.B Yahoo 代码 404**，其余 **77/78** 成功）、Yahoo/Google News RSS、Federal Register 0694-AK50 API（本档仍 **0**）、持仓/选股官网新闻室、白宫新闻稿、亚特兰大联储 GDPNow 评论页。`spacex.com/updates`、特斯拉 IR、部分英特尔 releases URL、商务部新闻、普查局与 BLS 页本档盒子 curl 为 **403** 或被拦；CNBC 11/18 live updates / 日页 URL **404**；试探 11/18 货币政策声明与 10/28、10/29 纪要 URL 仍为 **404**。
+
+### 宏观 / 官方
+
+- **亚特兰大联储 GDPNow（补记）**：专页与评论页现写 2026:Q4 实际 GDP 增长率（季调年率）估计 **3.2%**（Updated **November 18, 2026**，下次 **November 25, 2026**）。官方评论原文：*The GDPNow model estimate for real GDP growth (seasonally adjusted annual rate) in the fourth quarter of 2026 is 3.2 percent on November 18, down from 3.4 percent on November 17. After this morning’s housing starts release from the US Census Bureau, the nowcast of fourth-quarter real residential investment growth decreased from -3.3 percent to -7.9 percent.*（https://www.atlantafed.org/cqer/research/gdpnow ；评论页 https://www.atlantafed.org/en/research-and-data/data/gdpnow/current-and-past-gdpnow-commentaries）。盘前档当时专页仍是 **3.4%**、Updated **November 17**、Next update **November 18**，精确发布时间未核进盘前窗；本档核到评论写「今早住房开工之后」下调，住房开工已在盘前官方公布并只记不抬。第一至第三档盘中未记此次 3.4%→3.2% 修订，本档补记。GDPNow 页 FAQ 写明这**不是**亚特兰大联储、其主席、联邦储备系统或 FOMC 的官方预测，属模型 nowcast，下调 0.2 个百分点且原因已报过的住房开工，**只记不抬**。
+- **白宫事实清单（10:51:02 ET，上档窗口补记）**：标题 *Fact Sheet: President Donald J. Trump Secures Historic Economic Deals for American Workers and Strengthens America’s Leadership in Asia*（`datePublished` 2026-11-18T15:51:02Z，https://www.whitehouse.gov/fact-sheets/2026/11/fact-sheet-president-donald-j-trump-secures-historic-economic-deals-for-american-workers-and-strengthens-americas-leadership-in-asia/）。正文称总统结束对菲律宾为期两天的国事访问及东盟峰会，宣布逾 **170 亿美元**商业协议与战略投资等（含向菲律宾航空出售最多 20 架波音 787 / GE 航空发动机约 120 亿美元等条目）。发布时间落在第三档 10:40–11:42 ET 窗口内，上档只记了 10:43 ET 技术中断说明、未记此条，本档补记。属政策/外交事实清单，不是宏观数据或联储打印，**只记不抬**。白宫 10:43 ET 技术中断说明为上档已记，标**续**。
+- 联储：本窗 press_all / press_monetary 与讲稿 RSS **无新稿**。**FOMC 纪要仍定在 14:00 ET，尚未到点，不预判**。
+- EIA 周度石油库存、NAR 十月待售住房、住房开工与许可、零售销售、沃勒采访：前档已记，标**续**。BIS IFR（RIN 0694-AK50）已 SHORT，联邦公报检索仍为 **0**，标**续**。
+- 其他媒体：Finnhub general 约 11:54 ET 有 Cramer 盘面复盘、约 12:02 ET 有福特美国电池产线稿，均非官方宏观打印。CNBC 约 11:33–11:36 ET 另有英伟达第三方谨慎评论、Target 上调指引（不在并集）、技术中断相关零售评论等，不够抬。
+
+### 持仓与关注
+
+- **INTC（持仓）**：英特尔新闻室 11/18 官网稿 *Microsoft and Intel expand Azure collaboration* 为上档已核、只记不抬，标**续**。Yahoo 约 11:47 ET 出现同题转载，不是新的发行人 8-K 或指引修订。上档已记的「据报再裁 IT 岗位 / 重组」类第三方稿，新闻室与本窗 EDGAR **仍未见对应官方确认**，不当成已核实事件。INTC 本档约 $54.71（−0.83%），自前档低位有所收回，价量单独不够抬。
+- **SPCX（持仓）**：本窗无 SpaceX 官网（`spacex.com/updates` 本档 403）。Finnhub 持仓窗内 0 条；Yahoo 本窗无新的发行人官方稿，其余为前档已见的第三方基站/融资/政治臆测或误挂。**不抬**。SPCX 本档约 $144.59（+2.04%）。
+- **IBKR、NOK（持仓；NOK 同时在关注）**：本窗无官网新稿，Finnhub / Yahoo / EDGAR 持仓新申报均为 0。NOK 新闻室仍挂 CMC Networks 走廊稿（11/18 09:00 Europe/Amsterdam），为前档已记，标**续**。价格见下表，价量单独不够抬。
+
+### 选股（并集内，非持仓）
+
+- **MSFT / NVDA**：英特尔官网 Azure 合作稿同时涉及微软（选股），上档已记，标**续**。NVDA 本档约 $152.27（−2.06%），黄仁勋拟出席参议院银行委员会为前档已记，标**续**。CNBC 约 11:33 ET 有投资者对英伟达的第三方谨慎评论，不是发行人官方稿，不够抬。
+- **UNH**：约 $357.80（−8.18%），跌幅较上档加深，日内低下探至约 $352.87；本窗未见联合健康官网或 EDGAR 新稿，价量单独不够抬。
+- **CRWV**：约 $48.26（−3.27%），较上档收回；不够抬。
+- **AMZN / AMD**：分别约 $266.22（+3.23%）、$516.68（+2.64%）；本窗无新的发行人官方稿或 8-K。黄金股仍随 `GC=F` 约 −2.93% 偏弱，未见本窗新的官方板块打印，只作行情记录。
+
+### SEC EDGAR（本窗 11:42–12:45 ET）
+
+- 宇宙 **67/67** 成功（PCG 首次 403，同 UA 重试后 200）；命中 **2**，全部为 **JPM** 例行 **424B2**（定价 / 预定价补充，11:51–11:52 ET），不抬。
+- **持仓四只新申报 0**。
+
+### 行情样本（Yahoo chart，约 12:37 ET；期货/VIX/TNX 约 12:22–12:27 ET；相对周二收盘。Finnhub 持仓报价约 12:38 ET：IBKR 76.57、INTC 54.70、NOK 7.61、SPCX 144.54，与 Yahoo 最后一笔略有差异）
+
+| 标的 | 最新 | 涨跌幅 | 日内高/低 |
+|------|------|--------|-----------|
+| IBKR | 76.55 | +0.12% | 77.20 / 75.63 |
+| INTC | 54.71 | −0.83% | 56.00 / 53.44 |
+| NOK | 7.615 | +0.33% | 7.66 / 7.45 |
+| SPCX | 144.59 | +2.04% | 146.31 / 141.22 |
+| ^DJI | 50383.80 | −0.74% | 50637.70 / 50029.35 |
+| ^GSPC | 7342.03 | +0.02% | 7367.68 / 7285.76 |
+| ^IXIC | 24461.12 | +0.55% | 24538.78 / 24225.30 |
+| NVDA | 152.27 | −2.06% | 159.70 / 150.85 |
+| AMD | 516.68 | +2.64% | 523.53 / 495.20 |
+| UNH | 357.80 | −8.18% | 387.53 / 352.87 |
+| CRWV | 48.26 | −3.27% | 51.07 / 46.21 |
+
+### 结论与推送
+
+- `material_new_holding_event` = **false**（持仓四只本窗无发行人 8-K / 新的业绩或指引修订；EDGAR 持仓新申报 0；Finnhub 持仓窗内 0；英特尔 11/18 官网 Azure 合作稿为上档已核、只记不抬，本档 Yahoo 转载标续；SPCX / NOK / IBKR 无官网新稿；媒体裁员传闻仍未获官方确认；价量单独不够抬。）
+- `major_macro` = **false**（GDPNow 3.4%→3.2% 为模型 nowcast 补记，官方写明不是联储或 FOMC 预测，且下调原因是已报过的住房开工，不抬；白宫 10:51 ET 亚洲行程事实清单为上档窗口补记，属政策/外交稿，不是宏观数据或联储打印，不抬；本窗无新的联储打印或 FOMC 声明；住房与零售、沃勒采访、NAR 待售住房、EIA 周报、白宫技术中断说明为前档已记；BIS IFR 已 SHORT，联邦公报仍未刊登，标续；FOMC 纪要 14:00 ET 尚未到点，不预判。）
+- `should_push_user` = **false**（**SILENT**：无持仓新硬事件，亦无新的重大宏观；不向峰哥短推「无变化」。）
+
+---
+
+生成：2026-11-19 01:4x HKT · #134 盘中新闻（定时·第四档·部分降级·MacBook在线但Gateway未连·持仓快照·关注列表可读·Finnhub 67/67·EDGAR 67/67·SILENT·GDPNow 3.2%与白宫亚洲行程事实清单补记、只记不抬） · 只读
