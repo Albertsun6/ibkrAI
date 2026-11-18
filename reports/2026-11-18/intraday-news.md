@@ -270,3 +270,73 @@
 ---
 
 生成：2026-11-19 01:4x HKT · #134 盘中新闻（定时·第四档·部分降级·MacBook在线但Gateway未连·持仓快照·关注列表可读·Finnhub 67/67·EDGAR 67/67·SILENT·GDPNow 3.2%与白宫亚洲行程事实清单补记、只记不抬） · 只读
+
+## 盘中 · 2026-11-18 约 13:34 ET（02:34 HKT Thu Nov 19）· 定时 · 盘中新闻 · 第五档
+
+模式：**盘中新闻 · 定时**（#134 · 部分降级；今日**第五档**盘中；slot=`fifth ~13:34 ET / 02:34 HKT`；触发 UTC `2026-11-18T18:34:36.137Z`；接第四档终点 ≈ **12:36 ET**；**OBS-038 同日第五档盘中旗标**（第四档已记的亚特兰大联储 GDPNow 2026:Q4 3.4%→3.2% 模型补记、白宫 10:51 ET 亚洲行程事实清单补记，以及更早档的英特尔官网 Azure 合作稿、EIA 周度石油库存官方表、白宫 10:43 ET 技术中断说明、Motley Fool $120.5B Anthropic–SpaceX 第三方算力解读、英伟达 11/16 13F 减持英特尔复述、NOK CMC Networks 盘前窗官网产品/合作稿、RTX Spark 产品博客、黄仁勋拟出席参议院银行委员会的媒体转述、NAR 十月待售住房、住房开工与许可、零售销售、沃勒采访，以及 11/16 第一档已 SHORT 的商务部 BIS 临时最终规则 RIN 0694-AK50，一律标「续」，不把上档正文当本窗新发现）；OBS-036：相对 :34 档约 **+36 秒**（触发 18:34:36.137Z ≈ 13:34:36 ET / 02:34:36 HKT），属排队延迟，只记**勿改 cron**；本窗条目均重新拉源判定；周三常规交易日；**美东冬令时 EST=UTC−5**）
+时间窗（美东）：**2026-11-18 12:36 – 约 13:34 ET**（港时约 01:36 – 02:34 HKT 11/19；公开源 / Finnhub / EDGAR 过滤至约 13:45 ET）
+数据源（本档重拉）：
+- 合天引擎：MacBook ✅ 在线（`6720f21c-…`，约 02:35 HKT `ListMachines`）：8787 在听（Python PID 2692），`/tmp/asst_get.py` 仍在，HMAC 可读；IB Gateway **4001 未在听**，`status.connected=false`，`connectivity_state=disconnected`，`values_trustworthy=false`，`account_ready=false`，`/assistant/v1/positions=[]`。**不能把空持仓当成已清仓**。Mac mini ❌ 离线（`072d4fa3-…`）→ **不要硬连**。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）。
+- 关注列表 ✅ 可读（本档 MacBook HMAC `/assistant/v1/watchlist`；面板 follow 空，watch=NOK，NOK 已在持仓）。
+- 选股：64 只，MacBook `stock_picks.json` sha256 `dad4b148…`、generated_at 2026-10-04，与今日第一至第四档种子一致。宇宙去重 **67**。
+- Finnhub ✅（密钥只在盒子 `/tmp/finnhub_key.txt`，未写入工作目录/仓库）：company-news **67/67**、fail 0（初拉后 7 只 429 已补拉成功：VST / WAL / WMT / WPM / XEL / XOM / ZION）；calls **102**；本窗命中 **22**；持仓窗内 **2**（INTC 1 / SPCX 1 / NOK 0 / IBKR 0；**genuine 发行人官方稿 0**）；general **2**。源站公司新闻索引最晚约 **13:02 ET**，general 最晚约 **13:14 ET**，稍晚的 CNBC / 官网条目改由 RSS、新闻室与官方页补记。
+- SEC EDGAR ✅ **67/67**（UA「ibkrAI research albert@example.com」；受理时间转 EST）：本窗命中 **5**，**持仓新申报 0**；均为 JPM 例行 424B2 / 424B3 / FWP，见下。
+- 补充：CNBC / Fed RSS（Fed press_all / press_monetary 本窗无新货币政策新闻稿；讲话 RSS 本窗出现巴尔 13:35 ET 新稿，见下）、Yahoo Finance chart / 期货公开价（**BRK.B Yahoo 代码 404**，其余 **77/78** 成功）、Yahoo/Google News RSS、Federal Register 0694-AK50 API（本档仍 **0**）、持仓/选股官网新闻室。`spacex.com/updates`、特斯拉 IR、部分英特尔 releases URL、商务部新闻、普查局指标页、BLS 首页本档盒子 curl 为 **403** 或拦截；CNBC 11/18 live updates / 日页 URL **404**。猜测的其他 11/18 联储讲稿 URL（鲍威尔 / 威廉姆斯 / 沃什 / 杰斐逊 / 卡什卡里 / 沃勒 / 鲍曼）与 `monetary20261118a.htm`、`fomcminutes20261028.htm` / `…1029.htm` 均为官方 404。Exa 本档未用。
+- 部分降级原因：持仓非实时（Gateway 未连）；Finnhub 公司新闻索引略早于窗末；若干官网/BLS/普查页 403；CNBC 当日直播页 404；BRK.B Yahoo 404。
+
+### 宏观 / 官方
+
+1. **联储理事巴尔官网讲稿（本窗新印发，抬为 major_macro）**：Michael S. Barr《Investing in America’s Underserved Communities》，在纽约联储会议 “Making Missing Markets: Catalyzing Capital and Igniting Innovation”（纽约）上的讲话（[官网](https://www.federalreserve.gov/newsevents/speech/barr20261118a.htm)）。Fed 讲话 RSS pubDate **Wed, 18 Nov 2026 18:35:00 GMT ≈ 13:35 ET**（相对本档触发 13:34:36 ET 约晚 24 秒，落在过滤上沿约 13:45 ET 之内；新闻与事件页 Last Update 为 **November 18, 2026**）。正文主体谈社区投资、公共—私人合作、NMTC / LIHTC / CRA 等，但开篇有一段经济展望。官方原文：Overall, the economy is strong, with low unemployment, solid consumer spending, and robust business investment. But inflation is too high, making it hard for American families to make ends meet. Many families are struggling. And that's why it is so important for the Fed to bring inflation back down to our target of 2 percent in a timely way. **If the economy evolves as I currently forecast, I expect it will be appropriate to raise rates further to achieve that goal on behalf of the American people.** Of course, I'll continue to monitor the incoming data, the evolving forecast, and the balance of risks in making that assessment. 脚注写明观点是他个人的，**不一定代表**联邦储备理事会或 FOMC 同事。这是本窗新出的官网讲稿，并写明了利率路径（若经济按他目前预测演变，认为还应进一步加息）；不同于 11/16 沃什开场讲话（明示非预测、无新的利率路径）和 11/17 沃勒支付/代币化讲稿（全文未见利率路径），也不是已记的沃勒 CNBC 采访转述。**抬为 major_macro**。FOMC 新闻稿本窗仍无新打印。
+2. **FOMC 纪要仍未到点（不预判）**：猜测的 `fomcminutes20261028.htm` / `fomcminutes20261029.htm` 本档仍为官方 404；货币政策新闻稿猜测 URL 亦 404。日历此前预告仍是 **14:00 ET** 发布十月会议纪要，本窗结束时尚未到点，**不预判未公布内容**。
+3. **GDPNow / 白宫事实清单与技术中断说明（续）**：亚特兰大联储 GDPNow 专页仍为 **2026:Q4 3.2%**，Updated: November 18, 2026；FAQ 仍写明不是亚特兰大联储或 FOMC 的官方预测。白宫简报室本窗无新条目，最新仍是 10:51 ET 亚洲行程事实清单与 10:43 ET 技术中断说明。二者均已在第四档补记，**续、不另抬**。
+4. **BIS IFR、住房与零售、EIA 周报、沃勒采访（续）**：联邦公报 API 检索 RIN **0694-AK50** 本档仍 **0**。NAR 十月待售住房、住房开工与许可、零售销售、EIA 周度石油库存、沃勒采访转述均为前档已记。Google News 本窗有十月待售住房与美国库存增加后油价回落的媒体复述，**续**。纽约联储 Staff Nowcast 专页未见新点。
+5. **期指 / 现货 / 波动 / 利率 / 油价**（Yahoo）：约 13:36 ET，标普 500 `^GSPC` 约 **7341.67（+0.02%）**，纳指 `^IXIC` 约 **24472.07（+0.59%）**，道指 `^DJI` 约 **50358.87（−0.79%）**。期货约 13:26 ET：`ES=F` 约 **7354.50（−0.06%）**，`NQ=F` 约 **27181.75（+0.39%）**，`YM=F` 约 **50387（−0.84%）**。VIX 约 **24.26（−4.71%，13:21 ET）**。WTI `CL=F` 约 **$81.79（−3.38%）**，Brent `BZ=F` 约 **$88.50（−2.07%）**。10 年期美债收益率 `^TNX` 约 **5.056%（−0.92%）**。黄金期货 `GC=F` 约 **$3741.9（−3.16%）**。CNBC 约 12:54 ET 头条写「道指下跌约 400 点、纳指反复，英伟达财报后的反弹消退」；约 13:32 ET 有众议院民主党议长选举结果的政治稿。价量与政治稿单独不够另抬。
+
+### 持仓与关注
+
+1. **【持仓】SPCX** · Finnhub 本窗 1 条，**genuine 发行人官方稿 0**。12:42 ET Yahoo 稿题为「Saudi Arabia’s Wealth Fund Has 80% of Its U.S. Stock Portfolio in SpaceX」，属第三方对主权基金美股组合集中度的解读，**不是** SpaceX 本窗可核到的发行人 8-K / 官网稿；`spacex.com/updates` 本档仍 403，EDGAR 持仓新申报 0。既有 Anthropic 算力合同第三方解读、SpaceXSI / 融资传闻 / SpaceX–Tesla / Starshield 均为续。Yahoo 约 13:36 ET 报 **$143.97（+1.60%）**，日内高/低约 146.31 / 141.22。→ **第三方组合解读，不够抬**。
+2. **【持仓】INTC** · Finnhub 本窗 1 条：12:39 ET Yahoo《Is Nvidia's Margin Lead Over AMD Shrinking?》被挂到 INTC / AMD / NVDA，正文主题是英伟达与超微利润率，**不是**英特尔发行人稿，视为误挂或松散相关。Yahoo / Google News 约 13:21 ET「Microsoft, Intel Deepen Azure Partnership…」是对已核官网稿 [Microsoft and Intel expand Azure collaboration（November 18, 2026）](https://www.intel.com/content/www/us/en/newsroom/news/corporate/microsoft-azure-infrastructure-collaboration.html) 的转载，上档已记，**续、不另抬**。新闻室本窗未见更新的 11/18 第二篇官方稿。裁员 buzz 仍未核到官方，**续**。Yahoo 约 13:36 ET 报 **$54.43（−1.34%）**，日内高/低约 56.00 / 53.44。→ **无新的发行人硬事件**。
+3. **【持仓】NOK** · Finnhub 本窗 0 条，本窗无新申报。新闻室最新仍是盘前窗已补记的 CMC Networks EMEA-R 走廊稿（18 November 2026 | 09:00 AM Europe/Amsterdam ≈ 03:00 ET），**续**。Yahoo 约 13:36 ET 报 **$7.585（−0.07%）**，日内高/低约 7.66 / 7.45。
+4. **【持仓】IBKR** · Finnhub 本窗 0 条。投资者关系页本档未见 11/18 官方稿；新闻页 URL 404。本窗无新 8-K。Yahoo 约 13:36 ET 报 **$76.52（+0.08%）**，日内高/低约 77.20 / 75.63。→ **无新硬事件**。
+5. 关注列表本档可读，watch=NOK，已在持仓，无额外关注标的。
+
+### 选股（并集内，非持仓）
+
+- **NVDA**：Yahoo 约 13:36 ET 报 **$151.98（−2.24%）**。本窗多为财报后评述、黄仁勋去留与听证会的媒体稿。CNBC 约 12:50 ET 再报黄仁勋已同意出席参议院银行委员会、13:11 ET 有关于临时 CEO Kress 与部分员工希望黄仁勋回归的稿、13:14 ET 刊出 Kress 接受 Cramer 采访全文——听证会转述今早已记，**续**；产品博客 RTX Spark、三季报 8-K 亦为续。选股媒体稿 **只记不抬持仓**。
+- **UNH**：Yahoo 约 12:38 ET 称联合健康等保险股拖累道指，背景是 CMS 提出新的反欺诈规则；约 13:36 ET 报 **$355.45（−8.79%）**，日内高/低约 387.53 / 352.87。这是选股标的的政策/监管媒体稿与价量，不是持仓硬事件，**只记不抬持仓**。
+- **AMZN**：Yahoo 约 13:36 ET 报 **$267.62（+3.77%）**。本窗可见物流扩张与假期展望等卖方/评论稿，未见本窗新的发行人 8-K。
+- **AMD**：约 **$518.00（+2.90%）**。与 NVDA 利润率比较的第三方稿见上，不是官方。
+- **XOM**：约 **$161.08（−3.67%）**，CNBC 约 13:23 ET 把埃克森美孚列入当日波动较大股票。油价走低见宏观价量，不是新的官方库存印发。
+- 其他选股本窗 Finnhub / Yahoo RSS 多为评论、卖方目标价或误挂，不逐条抬。
+
+### SEC EDGAR（本窗 12:36–13:45 ET）
+
+- 读取 **67/67**，命中 **5**，**持仓新申报 0**。
+- **JPM**（选股）：12:48–13:22 ET 五份例行 424B2 / 424B3 / FWP（预定价补充或 fact sheet），不抬。
+
+### 行情样本（Yahoo chart，约 13:36 ET；期货/VIX/TNX 约 13:21–13:26 ET；相对周二收盘。Finnhub 持仓报价约 13:35 ET：IBKR 76.63、INTC 54.58、NOK 7.60、SPCX 144.16，与 Yahoo 最后一笔略有差异）
+
+| 标的 | 最新 | 涨跌幅 | 日内高/低 |
+|------|------|--------|-----------|
+| IBKR | 76.52 | +0.08% | 77.20 / 75.63 |
+| INTC | 54.43 | −1.34% | 56.00 / 53.44 |
+| NOK | 7.585 | −0.07% | 7.66 / 7.45 |
+| SPCX | 143.97 | +1.60% | 146.31 / 141.22 |
+| ^DJI | 50358.87 | −0.79% | 50637.70 / 50029.35 |
+| ^GSPC | 7341.67 | +0.02% | 7367.68 / 7285.76 |
+| ^IXIC | 24472.07 | +0.59% | 24538.78 / 24225.30 |
+| NVDA | 151.98 | −2.24% | 159.70 / 150.85 |
+| AMD | 518.00 | +2.90% | 523.53 / 495.20 |
+| UNH | 355.45 | −8.79% | 387.53 / 352.87 |
+| AMZN | 267.62 | +3.77% | 267.89 / 259.63 |
+| CRWV | 47.99 | −3.82% | 51.07 / 46.21 |
+
+### 结论与推送
+
+- `material_new_holding_event` = **false**（持仓四只本窗无发行人 8-K / 新的业绩或指引修订；EDGAR 持仓新申报 0；Finnhub 持仓窗内 2 条均为第三方或误挂，genuine 0；英特尔官网 Azure 合作稿为上档已核、本档转载标续；SPCX / NOK / IBKR 无官网新稿；价量单独不够抬。）
+- `major_macro` = **true**（联储理事巴尔官网讲稿于约 13:35 ET 印发，正文写明若经济按他目前预测演变，认为还应进一步加息、以及时把通胀拉回 2%；这是本窗新的官方讲稿并含利率路径，抬为重大宏观。观点是他个人的，不是 FOMC 声明或理事会新闻稿。GDPNow、白宫事实清单、住房与零售、EIA 周报、BIS IFR、沃勒采访均为续；FOMC 纪要 14:00 ET 尚未到点，不预判。）
+- `should_push_user` = **true**（**SHORT**：有重大宏观——巴尔官网讲稿中的进一步加息表述；持仓无新硬事件。向峰哥短推该官方表述，并注明个人观点、不是 FOMC 声明；两点后还有纪要。）
+
+---
+
+生成：2026-11-19 02:4x HKT · #134 盘中新闻（定时·第五档·部分降级·MacBook在线但Gateway未连·持仓快照·关注列表可读·Finnhub 67/67·EDGAR 67/67·SHORT·巴尔讲稿「进一步加息」官方表述） · 只读
