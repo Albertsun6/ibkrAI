@@ -1652,7 +1652,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "b680411f5e036f7db2d37a33ab6fcb2b72e23d5a",
+  "intraday_news_state_commit": "d4b2f5c55bbdbf426515923516920833065fb6a8",
   "intraday_news_mode": "盘中新闻",
   "intraday_news_prior_slot": "second ~10:40 ET / 23:40 HKT 2026-11-18 SILENT",
   "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (Intel official 11/18 Azure collaboration newsroom recorded, not 8-K or guidance change, not raised; EIA weekly petroleum official overview Table 1 week ending 11/13: commercial crude +3.4 mb to 417.8, gasoline +5.2 to 215.9, distillate +1.6 to 104.9, SPR -3.2; standard 10:30 ET Wednesday print at prior-slot edge, prior slot did not record, catch-up only, regular weekly energy print not raised; White House 10:43 ET DNI/Rubio 'no indication of a cyberattack' official release recorded, not a Fed/data print, not raised; no new official Fed print/FOMC statement; FOMC minutes 14:00 ET not yet; NAR/housing/retail/Waller already recorded; BIS IFR FR still 0 CONT; holdings EDGAR 0, Finnhub holdings 5 genuine 0)",
@@ -1683,7 +1683,7 @@
   "premarket_window_et": "2026-11-17T16:20/2026-11-18T08:40",
   "premarket_news_state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
   "report_commit": "0fb4b5a8995990c4c038d75695dad9be8f47287d",
-  "state_commit": "b680411f5e036f7db2d37a33ab6fcb2b72e23d5a",
+  "state_commit": "d4b2f5c55bbdbf426515923516920833065fb6a8",
   "push_reason": "SILENT: material_new=false AND major_macro=false (Intel official 11/18 Azure collaboration newsroom recorded, not 8-K or guidance change, not raised; EIA weekly petroleum official overview Table 1 week ending 11/13: commercial crude +3.4 mb to 417.8, gasoline +5.2 to 215.9, distillate +1.6 to 104.9, SPR -3.2; standard 10:30 ET Wednesday print at prior-slot edge, prior slot did not record, catch-up only, regular weekly energy print not raised; White House 10:43 ET DNI/Rubio 'no indication of a cyberattack' official release recorded, not a Fed/data print, not raised; no new official Fed print/FOMC statement; FOMC minutes 14:00 ET not yet; NAR/housing/retail/Waller already recorded; BIS IFR FR still 0 CONT; holdings EDGAR 0, Finnhub holdings 5 genuine 0)",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -2989,7 +2989,7 @@
     "positions_empty_not_flat": true,
     "asst_get_recreated": true
   },
-  "intraday_news_state_commit_body": "b680411f5e036f7db2d37a33ab6fcb2b72e23d5a",
+  "intraday_news_state_commit_body": "d4b2f5c55bbdbf426515923516920833065fb6a8",
   "intraday_news_obs036": "trigger 2026-11-18T16:42:50.846Z ≈ 11:42:50 ET / 00:42:50 HKT, about +8 min 50 sec vs :34; still third intraday slot; 勿改 cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -3050,7 +3050,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "b680411f5e036f7db2d37a33ab6fcb2b72e23d5a",
+  "state_commit_body": "d4b2f5c55bbdbf426515923516920833065fb6a8",
   "last_report_commit": "0fb4b5a8995990c4c038d75695dad9be8f47287d",
   "intraday_news_state_tip": "bac6759d2bcf4514eadf92ccca080fcb2275f6c6",
   "premarket_news_machines": {
@@ -3152,7 +3152,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "0fb4b5a",
-  "state_commit_body_short": "b680411",
+  "state_commit_body_short": "d4b2f5c",
   "state_tip_short": "bac6759",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -3383,7 +3383,7 @@
   "intraday_range_state_tip": "22757fb34c60b2dcda783c6d14e8f8a810a2f902",
   "intraday_range_state_tip_short": "22757fb",
   "read_only": true,
-  "state_commit_short": "b680411",
+  "state_commit_short": "d4b2f5c",
   "premarket_bridge": {
     "commit": "25cf2ef",
     "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3944,10 +3944,10 @@
   "premarket_news_report_commit_full": "1b1d931c8ca3c3288a3d15c93d823383826ee0ee",
   "premarket_news_state_commit_full": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
   "premarket_news_state_tip_short": "a5e965e",
-  "intraday_news_state_commit_full": "b680411f5e036f7db2d37a33ab6fcb2b72e23d5a",
+  "intraday_news_state_commit_full": "d4b2f5c55bbdbf426515923516920833065fb6a8",
   "intraday_news_state_tip_short": "bac6759",
   "intraday_news_report_commit_full": "0fb4b5a8995990c4c038d75695dad9be8f47287d",
-  "state_body": "b680411f5e036f7db2d37a33ab6fcb2b72e23d5a",
+  "state_body": "d4b2f5c55bbdbf426515923516920833065fb6a8",
   "intraday_news_commit": "0fb4b5a8995990c4c038d75695dad9be8f47287d",
   "intraday_news_state_tip_body": "bac6759d2bcf4514eadf92ccca080fcb2275f6c6",
   "state_tip_body": "bac6759d2bcf4514eadf92ccca080fcb2275f6c6",
