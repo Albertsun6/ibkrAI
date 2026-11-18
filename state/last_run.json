@@ -1621,7 +1621,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
+  "intraday_news_state_commit": "f3a91e61d885108de1d6c821fbb06a277bed305b",
   "intraday_news_mode": "盘中新闻",
   "intraday_news_prior_slot": "fourth ~12:41 ET / 01:41 HKT",
   "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (no new official Fed print/FOMC statement this window; housing starts/permits, retail sales, Waller CNBC interview already recorded; BIS IFR FR still 0 CONT; pending home sales 10:00 ET and FOMC minutes 14:00 ET not yet; Motley Fool $120.5B Anthropic-SpaceX compute is third-party not official issuer 8-K; NVDA 13F INTC cut is 11/16 recap; NOK CMC Networks official PR is 03:00 ET premarket-window backfill, product/partnership not raised; holdings EDGAR 0, Finnhub holdings 3 genuine 0)",
@@ -1667,7 +1667,7 @@
   "premarket_window_et": "2026-11-17T16:20/2026-11-18T08:40",
   "premarket_news_state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
   "report_commit": "4d123e71d4a01d7cb5a03be8cfd2e24023242779",
-  "state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
+  "state_commit": "f3a91e61d885108de1d6c821fbb06a277bed305b",
   "push_reason": "SILENT: material_new=false AND major_macro=false (no new official Fed print/FOMC statement this window; housing starts/permits, retail sales, Waller CNBC interview already recorded; BIS IFR FR still 0 CONT; pending home sales 10:00 ET and FOMC minutes 14:00 ET not yet; Motley Fool $120.5B Anthropic-SpaceX compute is third-party not official issuer 8-K; NVDA 13F INTC cut is 11/16 recap; NOK CMC Networks official PR is 03:00 ET premarket-window backfill, product/partnership not raised; holdings EDGAR 0, Finnhub holdings 3 genuine 0)",
   "intraday_news_finnhub_detail": {
     "skipped": false,
@@ -2954,7 +2954,7 @@
     "hmac": true,
     "positions_empty_not_flat": true
   },
-  "intraday_news_state_commit_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
+  "intraday_news_state_commit_body": "f3a91e61d885108de1d6c821fbb06a277bed305b",
   "intraday_news_obs036": "trigger 2026-11-18T14:38:36.935Z ≈ 09:38:36 ET / 22:38:36 HKT, about +4 min 37 sec vs :34; still first intraday slot; 勿改 cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -3015,7 +3015,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
+  "state_commit_body": "f3a91e61d885108de1d6c821fbb06a277bed305b",
   "last_report_commit": "4d123e71d4a01d7cb5a03be8cfd2e24023242779",
   "intraday_news_state_tip": "375e818f2e99f894f108daca8d0b95163be27046",
   "premarket_news_machines": {
@@ -3231,7 +3231,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "4d123e7",
-  "state_commit_body_short": "2394511",
+  "state_commit_body_short": "f3a91e6",
   "state_tip_short": "a5e965e",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -3462,7 +3462,7 @@
   "intraday_range_state_tip": "22757fb34c60b2dcda783c6d14e8f8a810a2f902",
   "intraday_range_state_tip_short": "22757fb",
   "read_only": true,
-  "state_commit_short": "8595352",
+  "state_commit_short": "f3a91e6",
   "premarket_bridge": {
     "commit": "25cf2ef",
     "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -4056,10 +4056,10 @@
   "premarket_news_report_commit_full": "1b1d931c8ca3c3288a3d15c93d823383826ee0ee",
   "premarket_news_state_commit_full": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
   "premarket_news_state_tip_short": "a5e965e",
-  "intraday_news_state_commit_full": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
+  "intraday_news_state_commit_full": "f3a91e61d885108de1d6c821fbb06a277bed305b",
   "intraday_news_state_tip_short": "5219db7",
   "intraday_news_report_commit_full": "4d123e71d4a01d7cb5a03be8cfd2e24023242779",
-  "state_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
+  "state_body": "f3a91e61d885108de1d6c821fbb06a277bed305b",
   "intraday_news_commit": "4d123e71d4a01d7cb5a03be8cfd2e24023242779",
   "intraday_news_state_tip_body": "be0e339f9c972247ed832617eba2cde0111d6cc1",
   "state_tip_body": "a5e965eccd66e2b2e44fce09e67a6676bbc65a15",
