@@ -23,7 +23,7 @@
     "newsroom.intel.com and intel releases URL 403; intel.com newsroom 200 (still 11/16 D270 HPC)",
     "IBKR press 403 this run; IR page 200 with no 11/17 release"
   ],
-  "intraday_runs": 68,
+  "intraday_runs": 69,
   "intraday_expected": true,
   "last_attempt_premarket": "2026-11-18T13:35:40.062Z",
   "last_attempt_premarket_status": "ok_degraded",
@@ -36,7 +36,7 @@
   "last_attempt_intraday_range_status": "ok_degraded",
   "intraday_news": true,
   "intraday_news_status": "ok_degraded",
-  "last_attempt_intraday_news": "2026-11-18T14:38:36.935Z",
+  "last_attempt_intraday_news": "2026-11-18T15:40:20.273Z",
   "last_attempt_intraday_news_status": "ok_degraded",
   "intraday_news_sources": [
     "finnhub_company_news",
@@ -118,14 +118,14 @@
   "intraday_news_finnhub": {
     "reads": "67/67",
     "calls": 101,
-    "window_hits": 22,
-    "holdings_window_hits": 3,
+    "window_hits": 0,
+    "holdings_window_hits": 0,
     "holdings_window_hits_genuine": 0,
     "holdings_by_sym": {
       "IBKR": 0,
-      "INTC": 1,
+      "INTC": 0,
       "NOK": 0,
-      "SPCX": 2
+      "SPCX": 0
     },
     "general": 3,
     "fail": [],
@@ -137,8 +137,8 @@
       "XEL",
       "XOM"
     ],
-    "company_index_max_et": "11-18 09:05",
-    "general_index_max_et": "11-18 09:09"
+    "company_index_max_et": null,
+    "general_index_max_et": "11-18 09:57"
   },
   "intraday_news_holdings_universe": [
     "IBKR",
@@ -200,10 +200,10 @@
   "intraday_news_universe": 67,
   "intraday_news_edgar": {
     "reads": "67/67",
-    "hits": 3,
+    "hits": 7,
     "holdings_filings": 0,
     "miss": 0,
-    "intc_first_pass": "403 then retry 200, window 0"
+    "note": "6 JPM 424B2 pricing/preliminary pricing supplements (09:49-10:40 ET); AMZN Form 144 09:38:51 ET; routine, not raised"
   },
   "intraday_range_last_report": "reports/2026-11-18/intraday-range.md",
   "last_attempt_premarket_news_status": "ok_degraded",
@@ -327,7 +327,7 @@
     "cnbc_live_page"
   ],
   "failed": false,
-  "intraday_news_note": "11/18 盘中第一档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404); 持仓快照(MacBook在线但Gateway未连, Mac mini离线); 关注列表可读 follow空 watch=NOK; Finnhub 67/67; EDGAR 67/67(INTC 403后重试200); NOK官网走廊稿补记不抬; Fool $120.5B未核官方",
+  "intraday_news_note": "11/18 盘中第二档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404); 持仓快照(MacBook在线但Gateway未连, Mac mini离线); 关注列表可读 follow空 watch=NOK; Finnhub 67/67 company窗内0; EDGAR 67/67 持仓0; NAR待售住房官方稿只记不抬",
   "intraday_range_holdings": {
     "IBKR": 3.5761,
     "INTC": 401.0,
@@ -335,8 +335,8 @@
     "SPCX": 1.0
   },
   "intraday_news_window_et": {
-    "since": "2026-11-18T08:40",
-    "until": "2026-11-18T09:38"
+    "since": "2026-11-18T09:38",
+    "until": "2026-11-18T10:40"
   },
   "intraday_range_note": "11/18 05:00 收盘后区间 ok_degraded SILENT：Yahoo 日线 67/67 close=2026-11-17；持仓快照(双机离线)；关注暂不可用（上次成功 11/12 21:37 HKT follow空 watch=NOK）；Finnhub 67/67 calls=89 hits=10 holdings=0 genuine 0；BIS IFR 已SHORT标续、联邦公报仍未刊登；Nowcast 仍缺；英伟达财报本档取样尚未公布不预判；价量不够抬",
   "premarket_news_macro_count": 4,
@@ -353,8 +353,8 @@
   "premarket_news_window_et": "2026-11-17T16:20/2026-11-18T08:40",
   "premarket_news_pushed": false,
   "intraday_news_report": "reports/2026-11-18/intraday-news.md",
-  "intraday_news_run": "2026-11-18T14:38:36.935Z",
-  "intraday_news_trigger": "2026-11-18T14:38:36.935Z",
+  "intraday_news_run": "2026-11-18T15:40:20.273Z",
+  "intraday_news_trigger": "2026-11-18T15:40:20.273Z",
   "intraday_range_holdings_live": false,
   "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook and Mac mini both offline this run; do not treat missing live positions as flat; do not hard-connect mini)",
   "intraday_range_yahoo_close_date": "2026-11-17",
@@ -390,13 +390,13 @@
   ],
   "intraday_range_run_hkt": "2026-11-18T05:13+08:00",
   "intraday_range_trigger": "2026-11-17T21:01:39.264Z",
-  "intraday_news_report_commit": "4d123e71d4a01d7cb5a03be8cfd2e24023242779",
+  "intraday_news_report_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
   "intraday_news_material_new_holding_event": false,
   "intraday_news_major_macro": false,
   "premarket_news_report": "reports/2026-11-18/premarket-news.md",
   "premarket_news_report_commit": "1b1d931c8ca3c3288a3d15c93d823383826ee0ee",
   "intraday_range_report_commit": "5bd773070bbbab62fc791251bd4ad8afdbccf1a5",
-  "intraday_news_slot": "first ~09:38 ET / 22:38 HKT",
+  "intraday_news_slot": "second ~10:40 ET / 23:40 HKT",
   "intraday_news_universe_count": 67,
   "intraday_news_universe_counts": {
     "holdings": 4,
@@ -1561,16 +1561,30 @@
       "should_push_user": false,
       "status": "ok_degraded",
       "report_commit": "4d123e71d4a01d7cb5a03be8cfd2e24023242779"
+    },
+    {
+      "date_et": "2026-11-18",
+      "slot": "second",
+      "trigger": "2026-11-18T15:40:20.273Z",
+      "window_et": {
+        "since": "2026-11-18T09:38",
+        "until": "2026-11-18T10:40"
+      },
+      "material_new_holding_event": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "status": "ok_degraded",
+      "report_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37"
     }
   ],
   "premarket_news_run": "2026-11-18T21:43+08:00",
   "mode": "盘中新闻",
-  "slot": "first ~09:38 ET / 22:38 HKT",
-  "slot_label": "first ~09:38 ET / 22:38 HKT",
-  "triggered_at": "2026-11-18T14:38:36.935Z",
-  "window_et_start": "2026-11-18T08:40",
-  "window_et_end": "2026-11-18T09:38",
-  "window": "2026-11-18T08:40/2026-11-18T09:38",
+  "slot": "second ~10:40 ET / 23:40 HKT",
+  "slot_label": "second ~10:40 ET / 23:40 HKT",
+  "triggered_at": "2026-11-18T15:40:20.273Z",
+  "window_et_start": "2026-11-18T09:38",
+  "window_et_end": "2026-11-18T10:40",
+  "window": "2026-11-18T09:38/2026-11-18T10:40",
   "report_path": "reports/2026-11-18/intraday-news.md",
   "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-18/intraday-news.md",
   "degraded": true,
@@ -1578,9 +1592,8 @@
     "holdings snapshot because Gateway 4001 not listening (MacBook engine HMAC ok, positions empty; do not treat as flat)",
     "Mac mini offline — do not hard-connect",
     "Yahoo BRK.B 404 (77/78)",
-    "Finnhub company index max ~09:05 ET / general ~09:09 ET; later items from RSS/IR/WebFetch",
-    "spacex.com/updates, some IR/BLS/Census/Commerce pages 403 or blocked; CNBC 11/18 live URL 404",
-    "EDGAR INTC first submissions 403, retried 200, window 0"
+    "Finnhub company index had 0 items in 09:38-10:45 ET window (company_index_max empty); general max ~09:57 ET; later items from RSS/IR/official pages",
+    "spacex.com/updates, some IR/BLS/Census/Commerce pages 403 or blocked; CNBC 11/18 live URL 404; FR today query 403 (AK50 API 200 count 0)"
   ],
   "holdings_live": false,
   "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook HMAC ok but Gateway 4001 not listening, positions=[]; Mac mini offline; do not treat empty as flat; do not hard-connect mini)",
@@ -1596,9 +1609,9 @@
     "gnews": "not_primary"
   },
   "material_new_holding_event": false,
-  "material_new_holding_event_note": "holdings EDGAR 0; Finnhub holdings 3 genuine 0; NOK official CMC PR is premarket-window backfill, not raised; Fool $120.5B not official",
+  "material_new_holding_event_note": "holdings EDGAR 0; Finnhub holdings 0 genuine 0; prior SPCX/INTC/NOK items are continuations; IBKR no official",
   "major_macro": false,
-  "major_macro_note": "no new official print/FOMC statement; prior housing/retail/Waller interview recorded; BIS FR 0 CONT; 10:00 pending homes and 14:00 FOMC minutes not yet",
+  "major_macro_note": "NAR October PHS official recorded but association leading indicator not raised (same as NAHB); no new Fed print/FOMC statement; FOMC minutes 14:00 ET not yet; prior housing/retail/Waller recorded; BIS FR 0 CONT",
   "prev_premarket": {
     "report": "reports/2026-11-17/premarket-news.md",
     "commit": "024f06369b669e1e91170fbfbaff46dedc13d961",
@@ -1615,7 +1628,7 @@
     "positions_empty_not_flat": true
   },
   "run_id": "run1118pm",
-  "updated_at": "2026-11-18T14:49:00Z",
+  "updated_at": "2026-11-18T15:49:00Z",
   "last_premarket_report": "reports/2026-11-18/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
@@ -1623,39 +1636,24 @@
   "intraday_news_should_push_user": false,
   "intraday_news_state_commit": "f3a91e61d885108de1d6c821fbb06a277bed305b",
   "intraday_news_mode": "盘中新闻",
-  "intraday_news_prior_slot": "fourth ~12:41 ET / 01:41 HKT",
-  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (no new official Fed print/FOMC statement this window; housing starts/permits, retail sales, Waller CNBC interview already recorded; BIS IFR FR still 0 CONT; pending home sales 10:00 ET and FOMC minutes 14:00 ET not yet; Motley Fool $120.5B Anthropic-SpaceX compute is third-party not official issuer 8-K; NVDA 13F INTC cut is 11/16 recap; NOK CMC Networks official PR is 03:00 ET premarket-window backfill, product/partnership not raised; holdings EDGAR 0, Finnhub holdings 3 genuine 0)",
+  "intraday_news_prior_slot": "first ~09:38 ET / 22:38 HKT 2026-11-18 SILENT",
+  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (NAR October pending home sales official at 10:00 ET: PHS -4.7% MoM / -16.7% YoY, index 63.0, all four regions down, Yun 'two consecutive months of record-low pending contracts'; NAR association leading indicator, same treatment as NAHB HMI, recorded not raised; no new official Fed print/FOMC statement; FOMC minutes 14:00 ET not yet; housing starts/permits, retail sales, Waller CNBC interview already recorded; BIS IFR FR still 0 CONT; holdings EDGAR 0, Finnhub holdings 0 genuine 0)",
   "intraday_news_report_path": "reports/2026-11-18/intraday-news.md",
   "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-18/intraday-news.md",
   "intraday_news_degraded": true,
   "intraday_news_quotes_sample": {
-    "et": "2026-11-18 09:40 ET Yahoo (futures/VIX/TNX 09:25-09:30 ET)",
-    "IBKR": 76.52,
-    "INTC": 54.11,
-    "NOK": 7.51,
-    "SPCX": 143.2,
-    "GSPC": 7336.73,
-    "IXIC": 24384.12,
-    "DJI": 50497.61,
-    "NVDA": 156.44
+    "et": "2026-11-18 10:41-10:42 ET Yahoo (futures/VIX/TNX 10:27-10:32 ET)",
+    "IBKR": 75.96,
+    "INTC": 53.96,
+    "NOK": 7.55,
+    "SPCX": 144.09,
+    "GSPC": 7307.02,
+    "IXIC": 24314.97,
+    "DJI": 50146.4,
+    "NVDA": 151.97
   },
-  "intraday_news_run_hkt": "2026-11-18T22:49+08:00",
-  "intraday_news_obs038": {
-    "flag": "sixth (last) intraday of 2026-11-17 after first-to-fifth SILENT slots",
-    "CONT": [
-      "official G.17 Oct IP (not raised, first slot)",
-      "official Waller payments speech (not raised, first slot)",
-      "official NAHB Nov HMI (not raised, second slot)",
-      "official Oct advance retail sales / BLS import prices / Musalem remarks (not raised, premarket)",
-      "BIS IFR RIN 0694-AK50 already SHORT 11/16 first slot, FR still unpublished",
-      "Lisa Cook letter / measles / Trump Asia Q&A recorded not raised",
-      "Huang open-to-return CNBC statement is a pick, recorded third slot not raised; earnings ~16:20/17:00 ET not out",
-      "NSA outage remains unconfirmed official, not raised",
-      "Kalshi/CFTC mention-markets and FAA router-pause recorded earlier, not raised",
-      "SPCX $4B bond / $40B financing Bloomberg only, fifth slot, still no official/8-K",
-      "FinCEN NPRM / SECURE 2.0 finals / Quad / US-Thailand ART recorded fourth slot, not raised"
-    ]
-  },
+  "intraday_news_run_hkt": "2026-11-18T23:49+08:00",
+  "intraday_news_obs038": "same-day second intraday slot 2026-11-18; first-slot items marked 续 and not re-raised",
   "should_push_user": false,
   "intraday_news_state_commits": {
     "report": "5e222511168511ca217f24657f7be9de4d847855",
@@ -1666,9 +1664,9 @@
   "premarket_report": "reports/2026-11-18/premarket-news.md",
   "premarket_window_et": "2026-11-17T16:20/2026-11-18T08:40",
   "premarket_news_state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
-  "report_commit": "4d123e71d4a01d7cb5a03be8cfd2e24023242779",
+  "report_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
   "state_commit": "f3a91e61d885108de1d6c821fbb06a277bed305b",
-  "push_reason": "SILENT: material_new=false AND major_macro=false (no new official Fed print/FOMC statement this window; housing starts/permits, retail sales, Waller CNBC interview already recorded; BIS IFR FR still 0 CONT; pending home sales 10:00 ET and FOMC minutes 14:00 ET not yet; Motley Fool $120.5B Anthropic-SpaceX compute is third-party not official issuer 8-K; NVDA 13F INTC cut is 11/16 recap; NOK CMC Networks official PR is 03:00 ET premarket-window backfill, product/partnership not raised; holdings EDGAR 0, Finnhub holdings 3 genuine 0)",
+  "push_reason": "SILENT: material_new=false AND major_macro=false (NAR October pending home sales official at 10:00 ET: PHS -4.7% MoM / -16.7% YoY, index 63.0, all four regions down, Yun 'two consecutive months of record-low pending contracts'; NAR association leading indicator, same treatment as NAHB HMI, recorded not raised; no new official Fed print/FOMC statement; FOMC minutes 14:00 ET not yet; housing starts/permits, retail sales, Waller CNBC interview already recorded; BIS IFR FR still 0 CONT; holdings EDGAR 0, Finnhub holdings 0 genuine 0)",
   "intraday_news_finnhub_detail": {
     "skipped": false,
     "reason": null,
@@ -2646,10 +2644,20 @@
       "major_macro": false,
       "should_push_user": false,
       "report_commit": "4d123e71d4a01d7cb5a03be8cfd2e24023242779"
+    },
+    {
+      "trigger": "2026-11-18T15:40:20.273Z",
+      "window_et": "2026-11-18T09:38/2026-11-18T10:40",
+      "slot": "second ~10:40 ET / 23:40 HKT",
+      "status": "ok_degraded",
+      "material_new": false,
+      "major_macro": false,
+      "should_push_user": false,
+      "report_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37"
     }
   ],
   "obs038": true,
-  "note": "11/18 盘中第一档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404); 持仓快照(MacBook在线但Gateway未连, Mac mini离线); 关注列表可读 follow空 watch=NOK; Finnhub 67/67; EDGAR 67/67(INTC 403后重试200); NOK官网走廊稿补记不抬; Fool $120.5B未核官方",
+  "note": "11/18 盘中第二档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404); 持仓快照(MacBook在线但Gateway未连, Mac mini离线); 关注列表可读 follow空 watch=NOK; Finnhub 67/67 company窗内0; EDGAR 67/67 持仓0; NAR待售住房官方稿只记不抬",
   "intraday_range_push_reason": "SILENT: material_new=false AND major_macro=false (BIS IFR RIN 0694-AK50 CONT 11/16 first-slot SHORT, FR still unpublished; Nov 19 start is unverified media; Nowcast still unpublished; no new Fed official print this window; index/VIX close are price action; NVDA 8-K CEO change CONT and earnings not yet published at ~16:05 ET sample; SPCX $74B/Starshield/Qualcomm CONT; SpaceX–Tesla still unofficial no 8-K; bond/financing media still unofficial; INTC lawsuit/D270/13F media CONT; NOK Fiber/13F media CONT; Finnhub holdings window 0 genuine 0; Tuesday close px alone not enough; NVDA earnings not yet published at ~16:05 ET sample, not previewed; October PPI/CPI/NFP CONT)",
   "intraday_range_material_new_holding_event": false,
   "intraday_range_major_macro": false,
@@ -2660,7 +2668,7 @@
   "push": "SILENT",
   "late_note": "trigger +40 seconds vs 08:35 ET; timing exact / lateMinutes ~0; 勿改 cron",
   "obs036_trigger_et": "2026-11-18T08:35:40-05:00",
-  "obs036": "trigger 2026-11-18T14:38:36.935Z ≈ 09:38:36 ET / 22:38:36 HKT, about +4 min 37 sec vs :34; still first intraday slot; 勿改 cron",
+  "obs036": "trigger 2026-11-18T15:40:20.273Z ≈ 10:40:20 ET / 23:40:20 HKT, about +6 min 20 sec vs :34; still second intraday slot; 勿改 cron",
   "premarket_news_quotes_sample": {
     "IBKR": {
       "tue_close": 76.46,
@@ -2955,7 +2963,7 @@
     "positions_empty_not_flat": true
   },
   "intraday_news_state_commit_body": "f3a91e61d885108de1d6c821fbb06a277bed305b",
-  "intraday_news_obs036": "trigger 2026-11-18T14:38:36.935Z ≈ 09:38:36 ET / 22:38:36 HKT, about +4 min 37 sec vs :34; still first intraday slot; 勿改 cron",
+  "intraday_news_obs036": "trigger 2026-11-18T15:40:20.273Z ≈ 10:40:20 ET / 23:40:20 HKT, about +6 min 20 sec vs :34; still second intraday slot; 勿改 cron",
   "ok": true,
   "yahoo_atr_ok": 67,
   "yahoo_close_date": "2026-11-17",
@@ -3016,7 +3024,7 @@
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
   "state_commit_body": "f3a91e61d885108de1d6c821fbb06a277bed305b",
-  "last_report_commit": "4d123e71d4a01d7cb5a03be8cfd2e24023242779",
+  "last_report_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
   "intraday_news_state_tip": "e6b95ccddf8160634b182e3ebbbe0f54c749fc75",
   "premarket_news_machines": {
     "macbook": "offline",
@@ -3204,16 +3212,16 @@
       "et": "2026-11-17 10:23 ET"
     }
   },
-  "trigger": "2026-11-18T14:38:36.935Z",
-  "run_hkt": "2026-11-18T22:49+08:00",
+  "trigger": "2026-11-18T15:40:20.273Z",
+  "run_hkt": "2026-11-18T23:49+08:00",
   "premarket_news_state_tip": "a5e965eccd66e2b2e44fce09e67a6676bbc65a15",
   "premarket_news_state_commit_body": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
   "state_tip": "e6b95ccddf8160634b182e3ebbbe0f54c749fc75",
   "date": "2026-11-18",
-  "trigger_utc": "2026-11-18T14:38:36.935Z",
+  "trigger_utc": "2026-11-18T15:40:20.273Z",
   "pushed": true,
-  "updated_at_utc": "2026-11-18T14:49:00Z",
-  "updated_at_hkt": "2026-11-18T22:49+08:00",
+  "updated_at_utc": "2026-11-18T15:49:00Z",
+  "updated_at_hkt": "2026-11-18T23:49+08:00",
   "premarket_news_push_reason": "SILENT: material_new=false AND major_macro=false (official Census Oct housing starts 1,309,000 +9.9% MoM 90% CI ±16.8 includes 0, permits 1,295,000 -7.4% MoM with no ± in narrative, not CPI/PPI/NFP-class; Waller 50bp 'shock people' is CNBC interview, no new official Fed speech/FOMC statement this window; BIS IFR FR still 0 CONT; Nowcast still unpublished; G.17/retail/import/Musalem/NAHB/Waller payments already recorded; NVDA official 8-K 2.02 earnings is a pick not a holdings issuer event or macro print; holdings EDGAR 0, Finnhub holdings 42 genuine 0)",
   "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-18/premarket-news.md",
   "premarket_news_run_hkt": "2026-11-18T21:43+08:00",
@@ -3225,12 +3233,12 @@
   ],
   "premarket_news_material_note": "No issuer 8-K/official statement for holdings. EDGAR holdings 0. Finnhub holdings 42 all third-party, genuine 0. NVDA official 8-K 2.02 and SpaceXSI wording are a pick's official print, not an SPCX issuer event. $4B/$40B financing, SpaceX-Tesla, Starshield CONT. INTC layoff buzz unverified. IBKR/NOK quiet. Price action not enough.",
   "premarket_news_macro_note": "Official Census CB26-187 Oct housing starts 1,309,000 +9.9% MoM (±16.8%)* 90% CI includes 0; permits 1,295,000 -7.4% MoM (no ± in narrative); completions 1,272,000 +6.5% (±13.2%)* CI includes 0; recorded not raised. Waller 50bp remark is CNBC interview, no new official Fed speech this window; FOMC minutes 14:00 ET not yet. BIS IFR FR still 0 CONT. Nowcast still unpublished. Prior official prints (G.17/retail/import/Musalem/NAHB/Waller payments) CONT.",
-  "intraday_news_window": "2026-11-18T08:40/2026-11-18T09:38",
+  "intraday_news_window": "2026-11-18T09:38/2026-11-18T10:40",
   "watchlist": "ok_macbook_hmac; follow empty watch=NOK",
   "last_run_note": "11/18 盘前 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404); 持仓快照(双机离线); 关注暂不可用; Finnhub 67/67 calls=102 hits=592 holdings=42 genuine 0; EDGAR 67/67 hits=79 holdings 0; 官方十月住房开工与许可只记不抬（开工/竣工CI含零）; 英伟达官方三季报 8-K 16:20 ET 只记不抬持仓",
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
-  "report_commit_short": "4d123e7",
+  "report_commit_short": "335080b",
   "state_commit_body_short": "f3a91e6",
   "state_tip_short": "e6b95cc",
   "intraday_range_macro_quotes": {
@@ -3342,7 +3350,7 @@
   },
   "intraday_range_report_commit_full": "5bd773070bbbab62fc791251bd4ad8afdbccf1a5",
   "intraday_range_state_commit_full": "23945115f29778e7bf5d6a98e11f528be79ae33f",
-  "window_et": "2026-11-18T08:40/2026-11-18T09:38",
+  "window_et": "2026-11-18T09:38/2026-11-18T10:40",
   "intraday_news_tip_syncs": [
     {
       "slot": "second",
@@ -3496,7 +3504,7 @@
     "holdings_live": false,
     "watchlist_available": true
   },
-  "intraday_news_report_commit_short": "4d123e7",
+  "intraday_news_report_commit_short": "335080b",
   "commits": {
     "report": "e80d625aad921eeb8e53f474cf3b3db67312f8cd",
     "state_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
@@ -3505,24 +3513,22 @@
     "tip_body": "be0e339f9c972247ed832617eba2cde0111d6cc1"
   },
   "intraday_news_second_slot": {
-    "date_et": "2026-11-17",
-    "trigger": "2026-11-17T15:37:18.803Z",
+    "date_et": "2026-11-18",
+    "trigger": "2026-11-18T15:40:20.273Z",
     "window_et": {
-      "since": "2026-11-17T09:39",
-      "until": "2026-11-17T10:37"
+      "since": "2026-11-18T09:38",
+      "until": "2026-11-18T10:40"
     },
-    "slot": "second ~10:37 ET / 23:37 HKT",
+    "slot": "second ~10:40 ET / 23:40 HKT",
     "status": "ok_degraded",
-    "push": "SILENT",
     "material_new_holding_event": false,
     "major_macro": false,
     "should_push_user": false,
-    "pushed": false,
-    "run": "run1117i2",
-    "report_commit": "afb793279473aec372e296f4fc9050bb4608e836",
-    "commit": "afb7932",
-    "commit_full": "afb793279473aec372e296f4fc9050bb4608e836",
-    "state_body": "f55685c6f39f82d3375b44a50c2b1b6980313fda"
+    "push_reason": "SILENT: material_new=false AND major_macro=false (NAR October pending home sales official at 10:00 ET: PHS -4.7% MoM / -16.7% YoY, index 63.0, all four regions down, Yun 'two consecutive months of record-low pending contracts'; NAR association leading indicator, same treatment as NAHB HMI, recorded not raised; no new official Fed print/FOMC statement; FOMC minutes 14:00 ET not yet; housing starts/permits, retail sales, Waller CNBC interview already recorded; BIS IFR FR still 0 CONT; holdings EDGAR 0, Finnhub holdings 0 genuine 0)",
+    "report_path": "reports/2026-11-18/intraday-news.md",
+    "report_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
+    "holdings_live": false,
+    "watchlist_available": true
   },
   "intraday_news_third_slot": {
     "date_et": "2026-11-16",
@@ -4058,9 +4064,9 @@
   "premarket_news_state_tip_short": "a5e965e",
   "intraday_news_state_commit_full": "f3a91e61d885108de1d6c821fbb06a277bed305b",
   "intraday_news_state_tip_short": "e6b95cc",
-  "intraday_news_report_commit_full": "4d123e71d4a01d7cb5a03be8cfd2e24023242779",
+  "intraday_news_report_commit_full": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
   "state_body": "f3a91e61d885108de1d6c821fbb06a277bed305b",
-  "intraday_news_commit": "4d123e71d4a01d7cb5a03be8cfd2e24023242779",
+  "intraday_news_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
   "intraday_news_state_tip_body": "e6b95ccddf8160634b182e3ebbbe0f54c749fc75",
   "state_tip_body": "e6b95ccddf8160634b182e3ebbbe0f54c749fc75",
   "premarket_news_official": {
@@ -4390,5 +4396,23 @@
     "holdings_live": false,
     "watchlist_available": true
   },
-  "intraday_news_last_increment_trigger": "2026-11-18T14:38:36.935Z"
+  "intraday_news_last_increment_trigger": "2026-11-18T15:40:20.273Z",
+  "intraday_news_second_slot_2026_11_18": {
+    "date_et": "2026-11-18",
+    "trigger": "2026-11-18T15:40:20.273Z",
+    "window_et": {
+      "since": "2026-11-18T09:38",
+      "until": "2026-11-18T10:40"
+    },
+    "slot": "second ~10:40 ET / 23:40 HKT",
+    "status": "ok_degraded",
+    "material_new_holding_event": false,
+    "major_macro": false,
+    "should_push_user": false,
+    "push_reason": "SILENT: material_new=false AND major_macro=false (NAR October pending home sales official at 10:00 ET: PHS -4.7% MoM / -16.7% YoY, index 63.0, all four regions down, Yun 'two consecutive months of record-low pending contracts'; NAR association leading indicator, same treatment as NAHB HMI, recorded not raised; no new official Fed print/FOMC statement; FOMC minutes 14:00 ET not yet; housing starts/permits, retail sales, Waller CNBC interview already recorded; BIS IFR FR still 0 CONT; holdings EDGAR 0, Finnhub holdings 0 genuine 0)",
+    "report_path": "reports/2026-11-18/intraday-news.md",
+    "report_commit": "335080b39fae0d7dc048eaab342a3b5f90a0db37",
+    "holdings_live": false,
+    "watchlist_available": true
+  }
 }
