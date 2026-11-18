@@ -1671,7 +1671,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": true,
-  "intraday_news_state_commit": "75352735098739ca53133c7a7b49e158effda2ae",
+  "intraday_news_state_commit": "6c0e982ec7cbec58e511626754439ef0bfce87b2",
   "intraday_news_mode": "盘中新闻",
   "intraday_news_prior_slot": "fourth ~12:36 ET / 01:36 HKT 2026-11-18 SILENT",
   "intraday_news_push_reason": "SHORT: major_macro=true (Governor Barr official speech Investing in America's Underserved Communities, Fed speeches RSS pubDate 2026-11-18 18:35:00 GMT ≈ 13:35 ET, official text: if the economy evolves as he currently forecasts, he expects it will be appropriate to raise rates further to return inflation to 2% in a timely way; views are his own, not an FOMC statement; distinguished from 11/16 Warsh opening remarks and 11/17 Waller payments speech which had no rate path). material_new=false (holdings EDGAR 0; Finnhub holdings 2 genuine 0; Intel Azure newsroom prior-slot CONT; SPCX PIF 80% Yahoo third-party; NOK/IBKR no official this window). FOMC minutes 14:00 ET not yet; GDPNow 3.2%/WH Asia fact sheet/outage/NAR/housing/retail/Waller/EIA/BIS FR 0 CONT",
@@ -1704,7 +1704,7 @@
   "premarket_window_et": "2026-11-17T16:20/2026-11-18T08:40",
   "premarket_news_state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
   "report_commit": "e520da1d29d53ffbe528adb3afcaad871cc40daf",
-  "state_commit": "75352735098739ca53133c7a7b49e158effda2ae",
+  "state_commit": "6c0e982ec7cbec58e511626754439ef0bfce87b2",
   "push_reason": "SHORT: major_macro=true (Governor Barr official speech Investing in America's Underserved Communities, Fed speeches RSS pubDate 2026-11-18 18:35:00 GMT ≈ 13:35 ET, official text: if the economy evolves as he currently forecasts, he expects it will be appropriate to raise rates further to return inflation to 2% in a timely way; views are his own, not an FOMC statement; distinguished from 11/16 Warsh opening remarks and 11/17 Waller payments speech which had no rate path). material_new=false (holdings EDGAR 0; Finnhub holdings 2 genuine 0; Intel Azure newsroom prior-slot CONT; SPCX PIF 80% Yahoo third-party; NOK/IBKR no official this window). FOMC minutes 14:00 ET not yet; GDPNow 3.2%/WH Asia fact sheet/outage/NAR/housing/retail/Waller/EIA/BIS FR 0 CONT",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -3033,7 +3033,7 @@
     "asst_get_present": true,
     "engine_pid": 2692
   },
-  "intraday_news_state_commit_body": "75352735098739ca53133c7a7b49e158effda2ae",
+  "intraday_news_state_commit_body": "6c0e982ec7cbec58e511626754439ef0bfce87b2",
   "intraday_news_obs036": "trigger 2026-11-18T18:34:36.137Z ≈ 13:34:36 ET / 02:34:36 HKT, about +36 sec vs :34; still fifth intraday slot; 勿改 cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -3094,7 +3094,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "75352735098739ca53133c7a7b49e158effda2ae",
+  "state_commit_body": "6c0e982ec7cbec58e511626754439ef0bfce87b2",
   "last_report_commit": "e520da1d29d53ffbe528adb3afcaad871cc40daf",
   "intraday_news_state_tip": "0ec758f830c7f6d31077091753a6c578065c1918",
   "premarket_news_machines": {
@@ -3198,7 +3198,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "e520da1",
-  "state_commit_body_short": "7535273",
+  "state_commit_body_short": "6c0e982",
   "state_tip_short": "0ec758f",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -3429,7 +3429,7 @@
   "intraday_range_state_tip": "22757fb34c60b2dcda783c6d14e8f8a810a2f902",
   "intraday_range_state_tip_short": "22757fb",
   "read_only": true,
-  "state_commit_short": "7535273",
+  "state_commit_short": "6c0e982",
   "premarket_bridge": {
     "commit": "25cf2ef",
     "commit_full": "25cf2ef58d9eef4b1b02feb16c6683fd69a80cf2",
@@ -3913,10 +3913,10 @@
   "premarket_news_report_commit_full": "1b1d931c8ca3c3288a3d15c93d823383826ee0ee",
   "premarket_news_state_commit_full": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
   "premarket_news_state_tip_short": "a5e965e",
-  "intraday_news_state_commit_full": "75352735098739ca53133c7a7b49e158effda2ae",
+  "intraday_news_state_commit_full": "6c0e982ec7cbec58e511626754439ef0bfce87b2",
   "intraday_news_state_tip_short": "0ec758f",
   "intraday_news_report_commit_full": "e520da1d29d53ffbe528adb3afcaad871cc40daf",
-  "state_body": "75352735098739ca53133c7a7b49e158effda2ae",
+  "state_body": "6c0e982ec7cbec58e511626754439ef0bfce87b2",
   "intraday_news_commit": "e520da1d29d53ffbe528adb3afcaad871cc40daf",
   "intraday_news_state_tip_body": "db6b906204427e58237ec2884d09db0d099658b0",
   "state_tip_body": "db6b906204427e58237ec2884d09db0d099658b0",
