@@ -140,3 +140,80 @@
 ---
 
 生成：2026-11-19 23:4x HKT · #134 盘中新闻（定时·第二档·部分降级·MacBook在线但Gateway未连、Mac mini离线·持仓快照·关注可读·Finnhub 67/67·EDGAR 67/67·SILENT·Conference Board 十月 LEI 官方已核只记不抬） · 只读
+
+## 盘中 · 2026-11-19 约 11:38 ET（00:38 HKT Fri Nov 20）· 定时 · 盘中新闻 · 第三档 · 部分降级 · SILENT
+
+数据时间（美东）：**2026-11-19 约 10:35 ET – 约 11:38 ET**（港时约 **23:35 HKT – 00:38 HKT**；本档触发 **2026-11-19T16:38:30.299Z ≈ 11:38:30 ET / 00:38:30 HKT**，较 :34 目标约 **晚 4 分 30 秒**；与 OBS-036 同类，**仍是盘中第三档，timing exact / lateMinutes 约 4，勿改 cron**；**周四盘中第三档**；**美东冬令时 EST=UTC−5**。上档第二档已覆盖 11/19 约 09:43 – 约 10:35 ET，那段已报项本档标「续」，勿再抬。）
+行情状态：文中价位、涨跌幅为 Yahoo Finance 公开页 / Finnhub quote 口径，**非** Gateway 持仓估值。个股与股指 Yahoo chart 取样约 **11:40 ET**（相对周三收盘）；股指期货与油价约 **11:30 ET**，VIX / 10 年期约 **11:25 ET**；Finnhub 持仓报价约 **11:42–11:43 ET** 作交叉核对。
+上次运行：`intraday_news` = 11/19 第二档 ~10:35 ET（**SILENT** · Conference Board 十月 LEI 官方已核只记不抬，**本窗起点**）；第一档 ~09:43 ET（**SHORT** · 杰斐逊官网讲稿）；`premarket_news` = 2026-11-19T13:38:26.350Z（11/19 盘前，**SHORT** · BIS IFR 联邦公报正式刊登并即日生效）；`intraday_range` = 2026-11-19 05:00 HKT 收盘后区间（ok_degraded，基于 11/18 周三收盘、供 11/19 周四，**SILENT**）
+
+数据源状态：
+- MacBook ✅ **在线**（`6720f21c-…`，约 00:40 HKT `ListMachines`）：合天引擎 **8787** 在听（Python PID 2692），`/tmp/asst_get.py` HMAC 可读；IB Gateway **4001 未在听**，`status.connected=false`，`connectivity_state=disconnected`，`values_trustworthy=false`，`account_ready=false`，`/assistant/v1/positions=[]`。**不能把空持仓当成已清仓**。Mac mini ❌ **离线**（`072d4fa3-…`）→ **不要硬连**。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**快照后若有成交，股数可能不准**。
+- 关注列表 ✅ **可读**（本档 MacBook HMAC `/assistant/v1/watchlist`；面板 follow 空，watch=NOK，NOK 已在持仓）。
+- 选股：64 只，与 MacBook `/Users/yongqian/ibkr-engine/config/stock_picks.json` 及上档第二档 / 第一档 / 盘前 / 05:00 区间种子一致（sha256 `dad4b148…`，generated_at 2026-10-04）。宇宙去重 **67**。
+- Finnhub ✅（本档从 MacBook 钥匙串 `ibkr-engine.finnhub-api-key` 在该机前台拉取；密钥未写入工作目录/仓库；跑完后已删除该机临时 key 文件）：company-news **67/67**、fail 0、calls **81**（67 只 + general 1 + 持仓/对照报价 13，无 429 补拉）；本窗公司命中 **41**；持仓窗内 **2**（INTC 1 / SPCX 1 / NOK 0 / IBKR 0；**genuine 发行人官方稿 0**，均为第三方 Yahoo）；general **1**。源站公司新闻索引最晚约 **10:55 ET**，general 最晚约 **11:15 ET**，稍后的 CNBC / 官网条目改由 RSS、新闻室与官方页补记。
+- SEC EDGAR ✅ **67/67**（UA「ibkrAI research albert@example.com」；受理时间转 EST；读取至约 11:40 ET）：本窗命中 **12**，**持仓新申报 0**；全部为选股侧例行 424B（JPM 424B2 九份、424B3 三份），见下。
+- 补充：CNBC / Fed RSS（press_monetary / 讲稿本窗 **0** 条新货币政策声明或新讲稿；press_all 本窗 1 条为 11:00 ET 执法/监管处分，见宏观）、Yahoo Finance chart / 期货公开价（**BRK.B Yahoo 代码 404**，其余 **77/78** 成功）、Yahoo/Google News RSS（Google News「INTC」查询本档 429，改以 Yahoo RSS 与官网新闻室为准）、联邦公报 / 商务部 BIS、持仓官网新闻室、白宫简报、Conference Board 领先指标页。Exa 本档未用。`spacex.com/updates`、商务部新闻、英特尔 releases / newsroom.intel.com、IBKR IR 主页、特斯拉 IR、BLS 首页/日历本档盒子 curl 为 **403**；IBKR 新闻页本档 HTTP 200 但抽出为站点 404 页；CNBC 11/19 live updates / 日页 / 初请页 URL **404**（11/18 live 页 200）；普查指标页 403；`dol.gov/ui/data.asp` 503。
+
+股票池：持仓 4 + 选股 64 + 关注 1，去重 **67**（重叠：持仓∩选股 SPCX；关注已在持仓 NOK；本档关注列表可读，watch=NOK）。
+
+---
+
+## 1. 宏观
+
+1. **美联储理事会执法处分稿（11:00 ET 官方新闻稿，只记不抬）**：Fed press_all RSS 本窗新条目为 [Federal Reserve Board issues enforcement action with former employee of First Security Bancorp](https://www.federalreserve.gov/newsevents/pressreleases/enforcement20261119a.htm)，页头写明 **For release at 11:00 a.m. EST**，Last Update：November 19, 2026。正文宣布对 First Security Bancorp 前雇员 Rush F. Harding III 执行同意禁止令（consent prohibition），事由为违反受信义务及 Regulation W。这是监督/执法处分，**不是**货币政策声明，也不是 CPI / PPI / NFP 或 FOMC 文本。货币政策 RSS 本窗仍为 0 条。**只记不抬。**
+2. **白宫《U.S.-Russia-China Heads of State Declaration toward Peace》（补记官方文本，只记不抬）**：上档第二档只记了白宫简报列表上 11/19 的亚洲经济协议事实清单，**未点名**这份元首声明。本档白宫简报页可见官方条目：[U.S.-Russia-China Heads of State Declaration toward Peace](https://www.whitehouse.gov/briefings-statements/2026/11/u-s-russia-china-heads-of-state-declaration-toward-peace/)，日期 **November 19, 2026**。官网正文写：Donald J. Trump、Vladimir Putin 与 Xi Jinping 于 2026 年 11 月 19 日在深圳会面；美、俄元首感谢中方主办这次三边峰会；三方就当前国际形势深入交换意见，并承诺维护战略稳定与国际安全。声明四条：（1）作为联合国安理会常任理事国，承诺改革联合国，使其更有效应对全球挑战、符合国际和平与安全的根本使命；（2）三国计划增加成品油的生产与供应，并重申稳定能源流动的重要性；（3）强调国家同意原则与国家官员豁免，认为国际刑事法院及类似机构不得滥用管辖权；（4）重申核战争打不赢、也永远不应打，并将就降低核风险、防止核武器扩散开展对话。页上未见可引用的精确发布时间。CNBC 同题报道写明首发约 **3:42 AM EST**、本窗约 11:19 ET 作为更新条目进入 RSS，故事件本身在本窗开始前已发生，前两档未单独成条，本档按官方文本**补记**。这是外交/元首声明，不是数据打印，也不是 FOMC 或美联储货币政策声明；WTI 本窗仅约 +1.4%，价量单独不够另抬。**只记不抬，不单独抬成 major_macro。**
+3. **Conference Board 十月 LEI（续，只记不抬）**：已在上档第二档核官方新闻稿（10 月 −0.3% 至 99.3，4–10 月仍 +0.1%，未写明触发其衰退信号，下次 **12/18 10:00 ET**）。本档主题页仍为同一篇 11/19 更新，**续、不重抬**。
+4. **美联储副主席杰斐逊官网讲稿（续）**：`jefferson20261119a.htm` 本档仍为 **200**，讲稿 RSS 本窗无新条目。**续、不重抬。**
+5. **BIS 临时最终规则 RIN 0694-AK50（续）**：联邦公报 11/19 正式刊登并即日生效，已在盘前档 **SHORT**。本档联邦公报当日列表仍可见该日其他例行条目，无新的该规则节点，**续、不重抬**。
+6. **初请失业金与费城联储制造业调查（续，只记不抬）**：劳工部初请 203,000、费城联储 11 月总体活动指数 20.9→6.3，已在盘前档核官方文本并只记不抬。本窗无新的官方修正打印，**续**。
+7. **已 SHORT 的宏观（续）**：10 月 27–28 日 FOMC 纪要（11/18 第六档 SHORT）、巴尔 11/18 13:35 ET 官网讲稿（第五档 SHORT）、杰斐逊本日第一档 SHORT，以及十月住房开工与许可 / 零售销售 / G.17 / EIA 周报 / GDPNow 3.2%（下次 11/25）/ Nowcast 仍无新的可引用打印 / 十月 PPI、CPI、NFP，一律标续。Fed press monetary RSS 本窗 0 条新货币政策声明。GDPNow 页仍为 11/18 更新的 2026:Q4 **3.2%**，下次 **11/25**。
+8. **今日尚待（不预判）**：理事 Barr **14:15 ET** 在 FinRegLab 2026 AI Symposium 作人工智能讨论，讲稿页 `barr20261119a.htm` 本档仍 **404**；2026 讲稿目录仍只有已发布的杰斐逊 11/19 稿与巴尔 11/18 稿。**不预判未公布内容**。
+9. **期指 / 现货 / 波动 / 利率 / 油价**（Yahoo）：约 11:40 ET，标普 500 `^GSPC` 约 **7327.15（+0.05%）**，纳指 `^IXIC` 约 **24574.71（+0.59%）**，道指 `^DJI` 约 **49814.70（−0.76%）**；相对上档约 10:38 ET（标普约 7284.83、−0.53%）有所回升，仍低于开盘后高位，价量单独不够另抬。期货约 11:30 ET：`ES=F` 约 **7334.25（−0.09%）**，`NQ=F` 约 **27338.25（+0.56%）**，`YM=F` 约 **49792（−0.96%）**。VIX 约 **25.24（+2.77%，11:25 ET）**，日内高/低约 26.39 / 21.84（上档约 10:23 ET 曾报 24.16、−1.63%）。WTI `CL=F` 约 **$83.44（+1.37%）**，Brent `BZ=F` 约 **$89.99（+0.92%）**。10 年期美债收益率 `^TNX` 约 **5.076%（+0.20%，11:25 ET）**。黄金期货 `GC=F` 约 **3681.4（−1.62%）**。CNBC 本窗头条包括 Anthropic 上市交易与 AMD 空头报告（见选股摘要）；价量单独不够另抬。
+10. **其他只记不抬**：财政部新闻稿列表仍可见 11/19 两条制裁标题（毒枭组织、东南亚电诈相关），已在上档第二档只记，**续**。Finnhub general 本窗 1 条为 CNBC 约 11:15 ET「Amazon launches in-app push against Mamdani-backed delivery bill in New York City」，属选股/地方立法媒体稿，不是政府宏观打印。Anthropic 上市交易日媒体稿与前档口径相同，**续、不抬成 major_macro 或持仓硬事件**。
+
+---
+
+## 2. 公司（并集命中）
+
+### 持仓
+
+1. **【持仓】INTC** · 本窗 **无 8-K、无新闻室新的 18A 客户官方稿**。英特尔官网新闻室仍可见 11/18 Microsoft Azure 合作稿与「AI Global Impact festival Winners」，抽取未见 11/19 新稿 = **续**。Finnhub 持仓窗内 **1** 条，为第三方 Yahoo / Motley Fool（约 10:35 ET，「Not AMD. Not Intel. This Is the Chip Stock Wall Street Is Underestimating」），**genuine 0**。Yahoo RSS 本窗另有把英特尔与 AMD 空头报告对举的第三方稿（约 11:06 ET，称「Resilient Intel Remains Up 5%」），不是发行人新闻室或 8-K，**不抬 material_new**。Yahoo 约 11:40 ET 报 **$57.54（+5.25%）**，日内高/低约 59.44 / 55.94（上档约 10:38 ET 曾报 56.28、+2.94%，其后回升）；Finnhub 约 11:43 ET 报 57.63 / 前收 54.67（+5.41%）。价量 alone 不够抬。
+2. **【持仓】SPCX** · 本窗 **无 8-K**。`spacex.com/updates` 本档盒子 curl **403**，无可引用新官方更新。Finnhub 持仓窗内 **1** 条，为第三方 Yahoo 把 Anthropic IPO 误挂到 SPCX（约 10:43 ET），**genuine 0**。Yahoo / Google News 本窗仍有马斯克谈特斯拉–SpaceX 合并报酬、Anthropic 上市误挂，以及一条与当前跌幅不符的旧债融资转述，均为 **续**，不是本窗官方更新。Yahoo 约 11:40 ET 报 **$140.40（−2.16%）**，日内高/低约 147.29 / 138.89；Finnhub 约 11:43 ET 报 140.41 / 前收 143.50（−2.15%）。价量 alone 不够抬。
+3. **【持仓】NOK** · Finnhub 本窗 0 条，本窗无新申报。诺基亚新闻室本档 200，抽取文本未见可引用的 11/18–11/19 新官方稿。Yahoo RSS 本窗 1 条为欧洲 ADR 下跌综述，不是发行人稿。Yahoo 约 11:40 ET 报 **$7.735（+1.91%）**，日内高/低约 7.85 / 7.615；Finnhub 约 11:43 ET 报 7.75 / 前收 7.59（+2.11%）。价量 alone 不够抬。
+4. **【持仓】IBKR** · Finnhub 本窗 0 条，本窗无新申报。IBKR IR 主页本档 403；新闻页 HTTP 200 但抽出为站点 404 页，未见可引用的 11/18–11/19 新稿。Yahoo 约 11:40 ET 报 **$76.93（+0.63%）**，日内高/低约 79.08 / 76.28（上档约 10:38 ET 曾报 76.54、+0.11%）；Finnhub 约 11:42 ET 报 76.95 / 前收 76.45（+0.65%）。价量 alone 不够抬。
+
+#### 选股 / 关注命中（摘要）
+
+- **AMD（选股，只记不抬）**：CNBC 约 **11:24 ET** 报道 [AMD falls on short-seller report of alleged China exposure](https://www.cnbc.com/2026/11/19/amd-falls-on-short-seller-report-of-alleged-china-exposure.html)：Hunterbrook Media 声称 AMD 固件仍出现在已被列入黑名单的中国服务器商 IEIT Systems 及相关实体，并称额外出口限制可能影响其地区销售；Hunterbrook 披露已对 AMD 建立空头仓位；CNBC 写明未独立核实，且 **AMD 当时未立即回复置评请求**。本窗未见发行人 8-K 或官网硬声明。Yahoo 约 11:40 ET 报 **$500.39（−5.61%）**，日内高/低约 555.01 / 470.56（上档约 10:38 ET 曾报 494.26、−6.77%）；Finnhub 约 11:43 ET 报 503.14 / 前收 530.14（−5.09%）。属选股侧空头报告与价量，**不是持仓硬事件，也不抬成 major_macro**。
+- **WMT（续）**：上调展望 / 三季报相关媒体稿本窗仍在转发。Yahoo 约 11:40 ET 报 **$125.86（−1.18%）**。**续、不另抬**。
+- **Anthropic 上市相关**：CNBC / Yahoo 本窗继续报上市首日交易与定价（例如约 11:33 ET「indicated at $110 per share, source says」），属市场与板块稿，不是持仓发行人官方声明。
+- 关注列表本档可读，watch=NOK，无超出持仓的新关注代码。
+
+### SEC EDGAR（11/19 约 10:35 ET – 约 11:40 ET）
+
+读取 **67/67**，本窗命中 **12**，**持仓新申报 0**。全部为例行文件：JPM **424B2** 九份、**424B3** 三份（受理约 10:38–11:32 ET）。无 8-K / 6-K / 10-Q / 144 / 新的持仓申报。
+
+### 行情样本（Yahoo chart，约 11:40 ET；期货/油价约 11:30 ET；VIX / TNX 约 11:25 ET；相对周三收盘。Finnhub 持仓报价约 11:42–11:43 ET：IBKR 76.95、INTC 57.63、NOK 7.75、SPCX 140.41，与 Yahoo 最后一笔略有差异）
+
+| 代码 | Yahoo | 涨跌 | 日内高/低 |
+| --- | ---: | ---: | --- |
+| IBKR | 76.93 | +0.63% | 79.08 / 76.28 |
+| INTC | 57.54 | +5.25% | 59.44 / 55.94 |
+| NOK | 7.735 | +1.91% | 7.85 / 7.615 |
+| SPCX | 140.40 | −2.16% | 147.29 / 138.89 |
+| NVDA | 153.51 | +1.69% | 158.13 / 151.48 |
+| AMD | 500.39 | −5.61% | 555.01 / 470.56 |
+| ^GSPC | 7327.15 | +0.05% | 7415.64 / 7274.42 |
+| ^IXIC | 24574.71 | +0.59% | 24939.62 / 24337.56 |
+| ^DJI | 49814.70 | −0.76% | 50454.81 / 49633.26 |
+
+### 结论与推送
+
+- `material_new_holding_event` = **false**（持仓四只本窗无发行人 8-K / 新的官网硬声明；EDGAR 持仓新申报 0；Finnhub 持仓窗内 2 条均为第三方 Yahoo，genuine 0；INTC 18A 客户与 Azure 官网稿均为前档已记；SPCX / NOK / IBKR 无新官方稿；价量单独不够抬。）
+- `major_macro` = **false**（美联储 11:00 ET 对 First Security Bancorp 前雇员的执法处分稿已核官方文本，属监督处分、不是货币政策或数据打印，只记不抬。白宫 11/19 《U.S.-Russia-China Heads of State Declaration toward Peace》按官网正文补记，属外交/元首声明，不是 CPI / PPI / NFP 或 FOMC 声明，只记不抬。十月 LEI、杰斐逊讲稿、BIS IFR、FOMC 纪要、巴尔 11/18 讲稿已在前档处理并标续；初请失业金与费城联储已只记不抬；Barr 14:15 ET 讨论尚未公布，不预判。AMD 空头报告为选股侧媒体事件，不抬成宏观或持仓硬事件。）
+- `should_push_user` = **false**（**SILENT**：无持仓新硬事件，亦无新的重大宏观；不向峰哥短推「无变化」。）
+
+---
+
+生成：2026-11-20 00:5x HKT · #134 盘中新闻（定时·第三档·部分降级·MacBook在线但Gateway未连、Mac mini离线·持仓快照·关注可读·Finnhub 67/67·EDGAR 67/67·SILENT·Fed执法处分与白宫三边声明官方已核只记不抬） · 只读
