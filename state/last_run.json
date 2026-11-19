@@ -1765,7 +1765,7 @@
  "premarket_window_et": "2026-11-18T16:20/2026-11-19T08:38",
  "premarket_news_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
  "report_commit": "5808e6b0a8a4395ed7750c68b07343b987f1874f",
- "state_commit": "7abf5ce1ad08dfb27616788fa569862891ee1b17",
+ "state_commit": "295525114f61bd80d4afb0d7b31af8e51fe31898",
  "push_reason": "SILENT: material_new=false AND major_macro=false (Jefferson 11/19 speech already SHORT in first slot, CONT; Fed Harding enforcement and White House trilateral already recorded not raised; October LEI already recorded not raised; BIS IFR RIN 0694-AK50 already SHORT 11/16, FR 11/19 publication already backfilled in 11/19 premarket, CONT; FOMC minutes Oct 27-28 already SHORT 11/18 slot 6, CONT; Barr 11/18 speech already SHORT slot 5, CONT; Barr 11/20 14:15 ET event not yet posted, do not prejudge; FinCEN Proposed Rule already backfilled not raised; GDPNow 2026:Q4 3.2% CONT (Updated Nov 18, next Nov 25); Nowcast no new printable point; Rep. Mast chip-license remark is lawmaker commentary not a Commerce official print; Congress older-investor bill is legislative media, not raised; Anthropic IPO and index/VIX/crude closes are media+price action; INTC newsroom still previously recorded explainers; NOK/IBKR no new official; SPCX Finnhub window 5 Yahoo soft items genuine 0; Cameron County tax media and purchase reports CONT; $74B/Starshield/Qualcomm CONT; EDGAR holdings 0; BRK.B yen notes 8-K is a pick routine financing; Thursday close px alone not enough; October PPI/CPI/NFP CONT)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -2830,8 +2830,8 @@
  "intraday_range_major_macro": false,
  "intraday_range_should_push_user": false,
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
- "intraday_range_state_commit_body": "2a311b2629ef61c62e9f9c0073f8f7e466cce973",
- "intraday_range_state_commit": "2a311b2629ef61c62e9f9c0073f8f7e466cce973",
+ "intraday_range_state_commit_body": "295525114f61bd80d4afb0d7b31af8e51fe31898",
+ "intraday_range_state_commit": "295525114f61bd80d4afb0d7b31af8e51fe31898",
  "push": "SILENT",
  "late_note": "trigger +3 minutes 26 seconds vs 08:35 ET; timing exact / lateMinutes ~3; 勿改 cron",
  "obs036_trigger_et": "2026-11-19T08:38:26-05:00",
@@ -3088,7 +3088,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "7abf5ce1ad08dfb27616788fa569862891ee1b17",
+ "state_commit_body": "295525114f61bd80d4afb0d7b31af8e51fe31898",
  "last_report_commit": "5808e6b0a8a4395ed7750c68b07343b987f1874f",
  "intraday_news_state_tip": "71f4a4f194780c5569f99b9be3cdac91f367d1fe",
  "premarket_news_machines": {
@@ -3196,7 +3196,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "5808e6b",
- "state_commit_body_short": "7abf5ce",
+ "state_commit_body_short": "2955251",
  "state_tip_short": "71f4a4f",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3306,7 +3306,7 @@
   }
  },
  "intraday_range_report_commit_full": "5808e6b0a8a4395ed7750c68b07343b987f1874f",
- "intraday_range_state_commit_full": "2a311b2629ef61c62e9f9c0073f8f7e466cce973",
+ "intraday_range_state_commit_full": "295525114f61bd80d4afb0d7b31af8e51fe31898",
  "window_et": "2026-11-19T13:41/2026-11-19T14:35",
  "intraday_news_tip_syncs": [
   {
@@ -3475,7 +3475,7 @@
  "intraday_range_state_tip": "05cfff5c36917837714a74f0ac79a7a54b4c2d23",
  "intraday_range_state_tip_short": "05cfff5",
  "read_only": true,
- "state_commit_short": "7abf5ce",
+ "state_commit_short": "2955251",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
