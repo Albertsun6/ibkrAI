@@ -10,14 +10,20 @@
  "status": "ok_degraded",
  "missing": [
   "MacBook online, engine 8787 HMAC readable (PID 2692) but IB Gateway 4001 not listening; positions=[] do not treat as flat",
-  "Mac mini offline this run -> do not hard-connect",
+  "Mac mini offline this run → do not hard-connect",
   "holdings snapshot 2026-10-10 05:07 HKT (do not treat empty live positions as flat)",
-  "Yahoo BRK.B 404 (77/78)",
-  "Finnhub fetched on box from MacBook keychain via allowed-path CopyToBox; company index empty this window / general 2 max ~13:55 ET; later items from RSS/IR/official pages",
-  "spacex.com/updates 403 (Cloudflare 1009, HK IP blocked); commerce.gov, intel releases / newsroom.intel.com, Tesla IR, BLS home/calendar 403 this run",
-  "IBKR press URL HTTP 200 but body is site 404 page",
-  "CNBC 11/19 live updates / day URLs 404; 11/18 live page 200",
-  "Census indicators/press 403"
+  "Yahoo SNDK live history truncated to 3 daily bars this run (not a halt); ATR stitched from prior 3mo series + official 2026-11-19 bar, same Wilder formula",
+  "Finnhub quote 7/67 429 this run (VST/WAL/WMT/WPM/XEL/XOM/ZION); Yahoo daily already 67/67 so not blocking",
+  "Google News Fed/BIS/SPCX queries returned 0 this run; nyfed official RSS malformed; treasury RSS 404",
+  "spacex.com/updates 403 Cloudflare this run, no citable new official update",
+  "CNBC 11/19 live updates and day URL 404",
+  "BLS home and calendar 403 this run",
+  "census.gov indicator/marts/press/nrs pages 403 this run",
+  "commerce.gov news/press 403 this run",
+  "Tesla IR request failed this run (curl 000)",
+  "newsroom.intel.com and intel releases URL 403; intel.com newsroom 200 (AI PC security / quantum explainers already recorded)",
+  "IBKR press URL HTTP 200 but body is site 404 page; IR page 200 with no new 11/19 release",
+  "BIS press URL 404; EIA weekly summary PDF 403"
  ],
  "intraday_runs": 78,
  "intraday_expected": true,
@@ -25,10 +31,10 @@
  "last_attempt_premarket_status": "ok_degraded",
  "last_attempt_close": "2026-09-15T20:36:24Z",
  "last_attempt_close_status": "failed",
- "intraday_range": "2026-11-18T21:09:31.149Z",
+ "intraday_range": "2026-11-19T21:07:10.606Z",
  "intraday_range_status": "ok_degraded",
  "intraday_range_symbols": 67,
- "last_attempt_intraday_range": "2026-11-18T21:09:31.149Z",
+ "last_attempt_intraday_range": "2026-11-19T21:07:10.606Z",
  "last_attempt_intraday_range_status": "ok_degraded",
  "intraday_news": true,
  "intraday_news_status": "ok_degraded",
@@ -61,41 +67,51 @@
   "watchlist": 1,
   "finnhub_reads": "67/67",
   "finnhub_calls": 89,
-  "finnhub_window_hits": 22,
-  "finnhub_holdings_window_hits": 0,
+  "finnhub_window_hits": 17,
+  "finnhub_holdings_window_hits": 5,
   "finnhub_holdings_window_hits_genuine": 0,
-  "finnhub_general": 1,
+  "finnhub_general": 3,
   "edgar_reads": "67/67",
-  "edgar_hits": 12,
+  "edgar_hits": 16,
   "edgar_holdings": 0,
-  "expand": 19,
+  "expand": 29,
   "expand_symbols": [
    "NVDA",
+   "AMD",
+   "TSM",
    "MU",
    "SNDK",
    "LITE",
    "DELL",
    "NBIS",
    "CRWV",
-   "JPM",
+   "MSFT",
+   "GOOGL",
    "XOM",
    "CVX",
    "CAT",
    "NFLX",
-   "ZION",
-   "WAL",
+   "MPC",
+   "NEM",
+   "AEM",
+   "B",
+   "AU",
+   "GFI",
+   "KGC",
+   "SIG",
    "SII",
+   "PCG",
    "OKLO",
    "SMR",
    "CCJ",
    "BE"
   ],
-  "price_source": "yahoo_daily_2026-11-18; Finnhub quote cross-check holdings (7 symbols 429); Yahoo 1m AH available"
+  "price_source": "yahoo_daily_2026-11-19; Finnhub quote cross-check holdings (7 symbols 429); Yahoo 1m AH available; SNDK ATR stitched"
  },
  "intraday_range_watchlist_available": true,
  "intraday_range_sources": {
   "yahoo_daily": true,
-  "yahoo_daily_close_date": "2026-11-18",
+  "yahoo_daily_close_date": "2026-11-19",
   "yahoo_rss": true,
   "yahoo_1m_prepost": true,
   "finnhub_quote": true,
@@ -106,6 +122,7 @@
   "google_news_429": [],
   "google_news_empty": [
    "Fed",
+   "BIS",
    "SPCX"
   ],
   "fed_rss": true,
@@ -206,7 +223,7 @@
   "err": [],
   "note": "routine: JPM 424B2 x9, 424B3 x1, FWP x1"
  },
- "intraday_range_last_report": "reports/2026-11-19/intraday-range.md",
+ "intraday_range_last_report": "reports/2026-11-20/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
  "premarket_news_path": "reports/2026-11-19/premarket-news.md",
  "premarket_news_sources": [
@@ -232,7 +249,7 @@
  },
  "premarket_news_holdings_hit": [],
  "intraday_news_path": "reports/2026-11-19/intraday-news.md",
- "intraday_range_total_risk_usd": 6904.51,
+ "intraday_range_total_risk_usd": 6846.48,
  "premarket_news_note": "11/19 盘前 ok_degraded SHORT：Yahoo 77/78 (BRK.B 404)；持仓快照(MacBook在线但Gateway未连，mini离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=98 hits=681 holdings=82 genuine 0；EDGAR 67/67 hits=64 holdings 0；BIS IFR RIN 0694-AK50 联邦公报 11/19 正式刊登并即日生效（2026-23529，91 FR 74970）抬为 major_macro；官方初请失业金 203,000 与费城联储制造业 6.3 只记不抬；FOMC纪要与巴尔讲稿已SHORT标续",
  "intraday_news_holdings": {
   "IBKR": 3.5761,
@@ -265,39 +282,29 @@
  "universe": 67,
  "finnhub": {
   "reads": "67/67",
-  "calls": 102,
-  "window_hits": 0,
-  "holdings_window_hits": 0,
+  "calls": 89,
+  "window_hits": 17,
+  "holdings_window_hits": 5,
   "holdings_window_hits_genuine": 0,
   "holdings_by_sym": {
    "IBKR": 0,
    "INTC": 0,
    "NOK": 0,
-   "SPCX": 0
+   "SPCX": 5
   },
-  "general": 2,
+  "general": 3,
   "fail": [],
-  "retried_429": [
-   "VST",
-   "WAL",
-   "WMT",
-   "WPM",
-   "XEL",
-   "XOM",
-   "ZION"
-  ],
-  "company_index_max_et": null,
-  "general_index_max_et": "11-19 13:55",
-  "window": "2026-11-19T13:41/2026-11-19T14:35",
-  "source": "box fetch after allowed-path CopyToBox of MacBook keychain secret; key not written to workspace or repo; temps deleted after fetch"
+  "window": {
+   "since": "2026-11-19T14:35",
+   "until": "2026-11-19T16:40"
+  }
  },
  "edgar": {
   "reads": "67/67",
-  "hits": 11,
+  "hits": 16,
   "holdings_filings": 0,
-  "miss": 0,
-  "err": [],
-  "note": "routine: JPM 424B2 x9, 424B3 x1, FWP x1"
+  "miss": [],
+  "err": []
  },
  "holdings": [
   "IBKR",
@@ -331,7 +338,7 @@
   "since": "2026-11-19T13:41",
   "until": "2026-11-19T14:35"
  },
- "intraday_range_note": "11/19 05:00 收盘后区间 ok_degraded SILENT：Yahoo 日线 67/67 close=2026-11-18；持仓快照(MacBook 在线但 Gateway 4001 未连，Mac mini 离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=89 hits=22 holdings=0 genuine 0；FOMC纪要与巴尔讲稿已SHORT标续；BIS IFR 已SHORT标续、联邦公报仍未刊登；GDPNow 3.2%续、Nowcast未见新点；NVDA财报为选股已报不抬持仓；价量不够抬",
+ "intraday_range_note": "11/20 05:00 收盘后区间 ok_degraded SILENT：Yahoo 日线 67/67 close=2026-11-19（SNDK 历史截断已接续前档序列）；持仓快照(MacBook 在线但 Gateway 4001 未连，Mac mini 离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=89 hits=17 holdings=5 genuine 0；杰斐逊/巴尔/FOMC纪要/BIS IFR已SHORT或盘前已补记见报，标续；GDPNow 3.2%续、Nowcast未见新点；Anthropic与股指/VIX为媒体+价量不够抬；持仓无新硬事件",
  "premarket_news_macro_count": 4,
  "premarket_news_company_count": 6,
  "premarket_news_holdings": {
@@ -350,46 +357,47 @@
  "intraday_news_trigger": "2026-11-19T19:35:10.019Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook HMAC ok but Gateway 4001 not listening, positions=[]; Mac mini offline; do not treat empty as flat; do not hard-connect mini)",
- "intraday_range_yahoo_close_date": "2026-11-18",
+ "intraday_range_yahoo_close_date": "2026-11-19",
  "intraday_range_risk_by_symbol": {
-  "IBKR": 11.58,
-  "INTC": 2098.98,
-  "NOK": 4786.54,
-  "SPCX": 7.41
+  "IBKR": 11.89,
+  "INTC": 2083.95,
+  "NOK": 4742.92,
+  "SPCX": 7.72
  },
  "intraday_range_atr_pct": {
-  "IBKR": 4.24,
-  "INTC": 9.57,
-  "NOK": 5.72,
-  "SPCX": 5.17
+  "IBKR": 4.4,
+  "INTC": 9.33,
+  "NOK": 5.74,
+  "SPCX": 5.58
  },
- "intraday_range_report": "reports/2026-11-19/intraday-range.md",
+ "intraday_range_report": "reports/2026-11-20/intraday-range.md",
  "intraday_range_mode": "收盘后区间",
- "intraday_range_based_on": "2026-11-18 Wednesday RTH close for 2026-11-19 Thursday",
+ "intraday_range_based_on": "2026-11-19 Thursday RTH close for 2026-11-20 Friday",
  "intraday_range_degradation": [
   "MacBook online, engine 8787 HMAC readable (PID 2692) but IB Gateway 4001 not listening; positions=[] do not treat as flat",
   "Mac mini offline this run → do not hard-connect",
   "holdings snapshot 2026-10-10 05:07 HKT (do not treat empty live positions as flat)",
+  "Yahoo SNDK live history truncated to 3 daily bars this run (not a halt); ATR stitched from prior 3mo series + official 2026-11-19 bar, same Wilder formula",
   "Finnhub quote 7/67 429 this run (VST/WAL/WMT/WPM/XEL/XOM/ZION); Yahoo daily already 67/67 so not blocking",
-  "Google News Fed query returned 0 this run; nyfed official RSS malformed; treasury RSS 404",
+  "Google News Fed/BIS/SPCX queries returned 0 this run; nyfed official RSS malformed; treasury RSS 404",
   "spacex.com/updates 403 Cloudflare this run, no citable new official update",
-  "CNBC 11/18 live updates and day URL 404",
+  "CNBC 11/19 live updates and day URL 404",
   "BLS home and calendar 403 this run",
   "census.gov indicator/marts/press/nrs pages 403 this run",
   "commerce.gov news/press 403 this run",
-  "Tesla IR 403 this run",
-  "newsroom.intel.com and intel releases URL 403; intel.com newsroom 200 (Azure + festival already recorded)",
-  "IBKR press 403 this run; IR page 200 with no new 11/18 release",
-  "BIS press URL 404; FR API 0694-AK50 still 0 documents"
+  "Tesla IR request failed this run (curl 000)",
+  "newsroom.intel.com and intel releases URL 403; intel.com newsroom 200 (AI PC security / quantum explainers already recorded)",
+  "IBKR press URL HTTP 200 but body is site 404 page; IR page 200 with no new 11/19 release",
+  "BIS press URL 404; EIA weekly summary PDF 403"
  ],
- "intraday_range_run_hkt": "2026-11-19T05:18+08:00",
- "intraday_range_trigger": "2026-11-18T21:09:31.149Z",
+ "intraday_range_run_hkt": "2026-11-20T05:20+08:00",
+ "intraday_range_trigger": "2026-11-19T21:07:10.606Z",
  "intraday_news_report_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_material_new_holding_event": false,
  "intraday_news_major_macro": false,
  "premarket_news_report": "reports/2026-11-19/premarket-news.md",
  "premarket_news_report_commit": "e2210016b6a3edb98c9922b32ce6072a6c066079",
- "intraday_range_report_commit": "3fecbbe1ae84eb6401a681f55c1598a81116eaab",
+ "intraday_range_report_commit": "5808e6b0a8a4395ed7750c68b07343b987f1874f",
  "intraday_news_slot": "sixth ~14:35 ET / 03:35 HKT",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
@@ -399,16 +407,16 @@
   "unique": 67
  },
  "intraday_range_closes": {
-  "IBKR": 76.45,
-  "INTC": 54.67,
-  "NOK": 7.6,
-  "SPCX": 143.5
+  "IBKR": 75.65,
+  "INTC": 55.72,
+  "NOK": 7.51,
+  "SPCX": 138.43
  },
  "intraday_range_chg_pct_vs_prior": {
-  "IBKR": -0.01,
-  "INTC": -0.91,
-  "NOK": 0.13,
-  "SPCX": 1.27
+  "IBKR": -1.05,
+  "INTC": 1.92,
+  "NOK": -1.12,
+  "SPCX": -3.53
  },
  "intraday_news_history": [
   {
@@ -1660,26 +1668,32 @@
   }
  ],
  "premarket_news_run": "2026-11-19T21:48+08:00",
- "mode": "盘中新闻",
+ "mode": "收盘后区间",
  "slot": "sixth ~14:35 ET / 03:35 HKT",
  "slot_label": "sixth ~14:35 ET / 03:35 HKT",
- "triggered_at": "2026-11-19T19:35:10.019Z",
+ "triggered_at": "2026-11-19T21:07:10.606Z",
  "window_et_start": "2026-11-19T13:41",
  "window_et_end": "2026-11-19T14:35",
  "window": "2026-11-19T13:41/2026-11-19T14:35",
- "report_path": "reports/2026-11-19/intraday-news.md",
- "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-19/intraday-news.md",
+ "report_path": "reports/2026-11-20/intraday-range.md",
+ "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-20/intraday-range.md",
  "degraded": true,
  "degraded_reasons": [
   "MacBook online, engine 8787 HMAC readable (PID 2692) but IB Gateway 4001 not listening; positions=[] do not treat as flat",
-  "Mac mini offline this run -> do not hard-connect",
+  "Mac mini offline this run → do not hard-connect",
   "holdings snapshot 2026-10-10 05:07 HKT (do not treat empty live positions as flat)",
-  "Yahoo BRK.B 404 (77/78)",
-  "Finnhub fetched on box from MacBook keychain via allowed-path CopyToBox; company index empty this window / general 2 max ~13:55 ET; later items from RSS/IR/official pages",
-  "spacex.com/updates 403 (Cloudflare 1009, HK IP blocked); commerce.gov, intel releases / newsroom.intel.com, Tesla IR, BLS home/calendar 403 this run",
-  "IBKR press URL HTTP 200 but body is site 404 page",
-  "CNBC 11/19 live updates / day URLs 404; 11/18 live page 200",
-  "Census indicators/press 403"
+  "Yahoo SNDK live history truncated to 3 daily bars this run (not a halt); ATR stitched from prior 3mo series + official 2026-11-19 bar, same Wilder formula",
+  "Finnhub quote 7/67 429 this run (VST/WAL/WMT/WPM/XEL/XOM/ZION); Yahoo daily already 67/67 so not blocking",
+  "Google News Fed/BIS/SPCX queries returned 0 this run; nyfed official RSS malformed; treasury RSS 404",
+  "spacex.com/updates 403 Cloudflare this run, no citable new official update",
+  "CNBC 11/19 live updates and day URL 404",
+  "BLS home and calendar 403 this run",
+  "census.gov indicator/marts/press/nrs pages 403 this run",
+  "commerce.gov news/press 403 this run",
+  "Tesla IR request failed this run (curl 000)",
+  "newsroom.intel.com and intel releases URL 403; intel.com newsroom 200 (AI PC security / quantum explainers already recorded)",
+  "IBKR press URL HTTP 200 but body is site 404 page; IR page 200 with no new 11/19 release",
+  "BIS press URL 404; EIA weekly summary PDF 403"
  ],
  "holdings_live": false,
  "holdings_source": "snapshot 2026-10-10 05:07 HKT (MacBook HMAC ok but Gateway 4001 not listening, positions=[]; Mac mini offline; do not treat empty as flat; do not hard-connect mini)",
@@ -1707,16 +1721,12 @@
   "push": "SHORT"
  },
  "machines": {
-  "macbook": "online",
-  "mac_mini": "offline",
-  "macbook_engine_8787": true,
-  "macbook_pid": 2692,
-  "macbook_gateway_4001": false,
-  "hmac": true,
-  "positions_empty_not_flat": true
+  "MacBook": "online",
+  "Mac_mini": "offline",
+  "Gateway_4001": "not_listening"
  },
- "run_id": "run1119i6",
- "updated_at": "2026-11-19T19:42:00Z",
+ "run_id": "run1120e",
+ "updated_at": "2026-11-20T05:20+08:00",
  "last_premarket_report": "reports/2026-11-19/premarket-news.md",
  "premarket_news_should_push_user": true,
  "premarket_news_major_macro": true,
@@ -1754,9 +1764,9 @@
  "premarket_report": "reports/2026-11-19/premarket-news.md",
  "premarket_window_et": "2026-11-18T16:20/2026-11-19T08:38",
  "premarket_news_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
- "report_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
+ "report_commit": "5808e6b0a8a4395ed7750c68b07343b987f1874f",
  "state_commit": "7abf5ce1ad08dfb27616788fa569862891ee1b17",
- "push_reason": "SILENT: material_new=false AND major_macro=false. No new official macro print or newly posted Board speech in this window; Jefferson already SHORT in the first slot; Fed 11:00 ET enforcement, WH Heads of State Declaration, 11/18 Asia economic-deals fact sheet, October LEI, BIS IFR, FOMC minutes, and Barr 11/18 speech already handled (CONT). FinCEN 11/19 FR item is a Proposed Rule on customer due diligence, backfilled this slot not raised. Anthropic IPO plus continued index/VIX move is media+price, not raised. Holdings: no 8-K / official issuer print; EDGAR holdings 0; Finnhub holdings 0 genuine 0 (company index empty this window). INTC newsroom added an AI PC security explainer, not an 18A/earnings hard print; 18A customer remains prior-slot conference-remarks media CONT. Cameron County tax-abatement coverage is media of a Nov 17 vote and Nov 18 SpaceX statement, not a this-window official update or 8-K, recorded not raised. NOK/IBKR no new official; price alone not raised. AMD Hunterbrook remains pick-side CONT. Barr FinRegLab discussion is on the calendar for Nov 20 14:15 ET; Cook 11/19 transcript still 404; not forecasted.",
+ "push_reason": "SILENT: material_new=false AND major_macro=false (Jefferson 11/19 speech already SHORT in first slot, CONT; Fed Harding enforcement and White House trilateral already recorded not raised; October LEI already recorded not raised; BIS IFR RIN 0694-AK50 already SHORT 11/16, FR 11/19 publication already backfilled in 11/19 premarket, CONT; FOMC minutes Oct 27-28 already SHORT 11/18 slot 6, CONT; Barr 11/18 speech already SHORT slot 5, CONT; Barr 11/20 14:15 ET event not yet posted, do not prejudge; FinCEN Proposed Rule already backfilled not raised; GDPNow 2026:Q4 3.2% CONT (Updated Nov 18, next Nov 25); Nowcast no new printable point; Rep. Mast chip-license remark is lawmaker commentary not a Commerce official print; Congress older-investor bill is legislative media, not raised; Anthropic IPO and index/VIX/crude closes are media+price action; INTC newsroom still previously recorded explainers; NOK/IBKR no new official; SPCX Finnhub window 5 Yahoo soft items genuine 0; Cameron County tax media and purchase reports CONT; $74B/Starshield/Qualcomm CONT; EDGAR holdings 0; BRK.B yen notes 8-K is a pick routine financing; Thursday close px alone not enough; October PPI/CPI/NFP CONT)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
   "calls": 102,
@@ -2814,8 +2824,8 @@
   }
  ],
  "obs038": true,
- "note": "11/19 盘中第六档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；持仓快照(MacBook在线但Gateway未连，mini离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=102 hits=0 holdings=0 genuine 0（盒子拉取钥匙串密钥，公司索引本窗空，general 2 最晚约 13:55 ET，429 补拉 7 只后全部成功）；EDGAR 67/67 hits=11 holdings 0（JPM 例行 424B2/424B3/FWP）；本窗无新官方宏观打印或新挂出的理事会讲稿；杰斐逊讲稿 / 执法处分 / 白宫三边声明 / 亚洲经济协议事实清单 / 十月 LEI / BIS IFR / FOMC纪要 / 巴尔讲稿已处理标续；初请与费城联储只记不抬；FinCEN 拟议规则补记不抬；Anthropic上市与股指/VIX波动只记不抬；INTC 本窗新闻室为 AI PC security 解释性稿，18A 仍为会议讲话媒体转述；SPCX 卡梅伦县税收减免为 11/17 表决与 11/18 说明的媒体转述，只记不抬；AMD 空头报告为选股侧续；Barr 讨论按日历为 11/20 14:15，Cook 讲稿仍 404 不预判",
- "intraday_range_push_reason": "SILENT: material_new=false AND major_macro=false (FOMC minutes Oct 27-28 already SHORT in 11/18 sixth intraday slot, CONT; Barr speech already SHORT in fifth slot, CONT; BIS IFR RIN 0694-AK50 CONT 11/16 first-slot SHORT, FR still unpublished; GDPNow 2026:Q4 3.2% CONT (Updated Nov 18, next Nov 25); Nowcast no new printable point; EIA weekly / NAR / housing / retail / WH fact sheets / Waller CONT; index/VIX/crude closes are price action; NVDA FQ3 FY2027 official earnings already recorded in 11/18 premarket as pick 8-K, not a holdings issuer event or macro print; INTC Azure official + 13F/lawsuit/layoff media CONT; NOK prior official + 13F media CONT; SPCX $74B/Starshield/Qualcomm CONT; SpaceX–Tesla still unofficial no 8-K; media 13F/Blavatnik CONT; Finnhub holdings window 0 genuine 0; EDGAR holdings 0; Wednesday close px alone not enough; October PPI/CPI/NFP CONT)",
+ "note": "11/20 05:00 收盘后区间 ok_degraded SILENT：Yahoo 日线 67/67 close=2026-11-19（SNDK 历史截断已接续前档序列）；持仓快照(MacBook 在线但 Gateway 4001 未连，Mac mini 离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=89 hits=17 holdings=5 genuine 0；杰斐逊/巴尔/FOMC纪要/BIS IFR已SHORT或盘前已补记见报，标续；GDPNow 3.2%续、Nowcast未见新点；Anthropic与股指/VIX为媒体+价量不够抬；持仓无新硬事件",
+ "intraday_range_push_reason": "SILENT: material_new=false AND major_macro=false (Jefferson 11/19 speech already SHORT in first slot, CONT; Fed Harding enforcement and White House trilateral already recorded not raised; October LEI already recorded not raised; BIS IFR RIN 0694-AK50 already SHORT 11/16, FR 11/19 publication already backfilled in 11/19 premarket, CONT; FOMC minutes Oct 27-28 already SHORT 11/18 slot 6, CONT; Barr 11/18 speech already SHORT slot 5, CONT; Barr 11/20 14:15 ET event not yet posted, do not prejudge; FinCEN Proposed Rule already backfilled not raised; GDPNow 2026:Q4 3.2% CONT (Updated Nov 18, next Nov 25); Nowcast no new printable point; Rep. Mast chip-license remark is lawmaker commentary not a Commerce official print; Congress older-investor bill is legislative media, not raised; Anthropic IPO and index/VIX/crude closes are media+price action; INTC newsroom still previously recorded explainers; NOK/IBKR no new official; SPCX Finnhub window 5 Yahoo soft items genuine 0; Cameron County tax media and purchase reports CONT; $74B/Starshield/Qualcomm CONT; EDGAR holdings 0; BRK.B yen notes 8-K is a pick routine financing; Thursday close px alone not enough; October PPI/CPI/NFP CONT)",
  "intraday_range_material_new_holding_event": false,
  "intraday_range_major_macro": false,
  "intraday_range_should_push_user": false,
@@ -2825,7 +2835,7 @@
  "push": "SILENT",
  "late_note": "trigger +3 minutes 26 seconds vs 08:35 ET; timing exact / lateMinutes ~3; 勿改 cron",
  "obs036_trigger_et": "2026-11-19T08:38:26-05:00",
- "obs036": "trigger 2026-11-19T19:35:10.019Z approx 14:35:10 ET / 03:35:10 HKT, about +1 minute 10 seconds vs :34; still sixth (last) intraday slot for the Thursday session; timing exact / lateMinutes ~1; do not change cron",
+ "obs036": "trigger 2026-11-19T21:07:10.606Z ≈ 05:07:10 HKT / 16:07:10 ET, about +7 min vs 05:00 HKT; 勿改 cron",
  "premarket_news_quotes_sample": {
   "IBKR": {
    "regular": 76.45,
@@ -3021,31 +3031,31 @@
  "intraday_news_obs036": "trigger 2026-11-19T19:35:10.019Z approx 14:35:10 ET / 03:35:10 HKT, about +1 minute 10 seconds vs :34; still sixth (last) intraday slot for the Thursday session; timing exact / lateMinutes ~1; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
- "yahoo_close_date": "2026-11-18",
- "total_risk_usd": 6904.51,
+ "yahoo_close_date": "2026-11-19",
+ "total_risk_usd": 6846.48,
  "risk_by_symbol": {
-  "IBKR": 11.58,
-  "INTC": 2098.98,
-  "NOK": 4786.54,
-  "SPCX": 7.41
+  "IBKR": 11.89,
+  "INTC": 2083.95,
+  "NOK": 4742.92,
+  "SPCX": 7.72
  },
  "holdings_closes": {
-  "IBKR": 76.45,
-  "INTC": 54.67,
-  "NOK": 7.6,
-  "SPCX": 143.5
+  "IBKR": 75.65,
+  "INTC": 55.72,
+  "NOK": 7.51,
+  "SPCX": 138.43
  },
  "atr_pct": {
-  "IBKR": 4.24,
-  "INTC": 9.57,
-  "NOK": 5.72,
-  "SPCX": 5.17
+  "IBKR": 4.4,
+  "INTC": 9.33,
+  "NOK": 5.74,
+  "SPCX": 5.58
  },
  "chg_pct": {
-  "IBKR": -0.01,
-  "INTC": -0.91,
-  "NOK": 0.13,
-  "SPCX": 1.27
+  "IBKR": -1.05,
+  "INTC": 1.92,
+  "NOK": -1.12,
+  "SPCX": -3.53
  },
  "finnhub_calls": 90,
  "degradation": [
@@ -3065,21 +3075,21 @@
   "Federal Register API 0694-AK50 count 0"
  ],
  "intraday_range_holdings_closes": {
-  "IBKR": 76.45,
-  "INTC": 54.67,
-  "NOK": 7.6,
-  "SPCX": 143.5
+  "IBKR": 75.65,
+  "INTC": 55.72,
+  "NOK": 7.51,
+  "SPCX": 138.43
  },
  "intraday_range_risk_by": {
-  "IBKR": 11.58,
-  "INTC": 2098.98,
-  "NOK": 4786.54,
-  "SPCX": 7.41
+  "IBKR": 11.89,
+  "INTC": 2083.95,
+  "NOK": 4742.92,
+  "SPCX": 7.72
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
  "state_commit_body": "7abf5ce1ad08dfb27616788fa569862891ee1b17",
- "last_report_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
+ "last_report_commit": "5808e6b0a8a4395ed7750c68b07343b987f1874f",
  "intraday_news_state_tip": "71f4a4f194780c5569f99b9be3cdac91f367d1fe",
  "premarket_news_machines": {
   "macbook": "online",
@@ -3151,16 +3161,16 @@
   "AMZN": 267.46,
   "AMD": 523.324
  },
- "trigger": "2026-11-19T19:35:10.019Z",
- "run_hkt": "2026-11-20T03:42+08:00",
+ "trigger": "2026-11-19T21:07:10.606Z",
+ "run_hkt": "2026-11-20T05:20+08:00",
  "premarket_news_state_tip": "4d2f43e9b0dba84c826dd7a39352dc4d84bcd0e0",
  "premarket_news_state_commit_body": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
  "state_tip": "71f4a4f194780c5569f99b9be3cdac91f367d1fe",
- "date": "2026-11-19",
- "trigger_utc": "2026-11-19T19:35:10.019Z",
- "pushed": true,
- "updated_at_utc": "2026-11-19T19:42:00Z",
- "updated_at_hkt": "2026-11-20T03:42+08:00",
+ "date": "2026-11-20",
+ "trigger_utc": "2026-11-19T21:07:10.606Z",
+ "pushed": false,
+ "updated_at_utc": "2026-11-19T21:20:15Z",
+ "updated_at_hkt": "2026-11-20T05:20+08:00",
  "premarket_news_push_reason": "SHORT: major_macro=true because BIS IFR RIN 0694-AK50 was formally published in the Federal Register on 2026-11-19 (doc 2026-23529, 91 FR 74970, Docket 261116-0005) and is effective November 19, 2026 (comments due January 19, 2027). This is the FR-publication milestone tracked as 0 documents since the 11/16 first-slot SHORT of the Commerce/BIS announcement. material_new=false: holdings EDGAR 0, Finnhub holdings 82 genuine 0; INTC 18A first external customer is conference remarks in media, no 8-K or newsroom release; Azure official already recorded; SPCX/NOK/IBKR no new official issuer prints; official DOL jobless claims 203,000 (+1,000 vs revised 202,000) and Philly Fed MBOS general activity 20.9→6.3 recorded not raised (not CPI/PPI/NFP-class); FOMC minutes and Barr speech already SHORT CONT; housing/retail/G.17/EIA/GDPNow/PPI/CPI/NFP CONT; Anthropic IPO and futures/VIX are market/price, not a macro print.",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-19/premarket-news.md",
  "premarket_news_run_hkt": "2026-11-19T21:48+08:00",
@@ -3173,121 +3183,129 @@
  "premarket_news_material_note": "No issuer 8-K/official statement for holdings. EDGAR holdings 0. Finnhub holdings 82 all third-party, genuine 0. INTC 18A first customer is media of conference remarks, no newsroom/8-K; Azure official CONT. SPCX Anthropic/Musk/Starshield media CONT. NOK/IBKR quiet official. Price action not enough.",
  "premarket_news_macro_note": "BIS IFR RIN 0694-AK50 formally published Federal Register 2026-11-19 doc 2026-23529, 91 FR 74970, effective 2026-11-19, comments due 2027-01-19; raised as major_macro (prior 11/16 SHORT was the announcement, FR was 0). Official DOL claims week ending Nov 14: SA initial 203,000 +1,000 vs revised 202,000; 4-wma 197,750; recorded not raised. Official Philly Fed Nov MBOS general activity 20.9→6.3, new orders -0.4, prices paid 58.2; recorded not raised. FOMC minutes and Barr speech already SHORT CONT. Housing/retail/G.17/EIA/GDPNow/Nowcast/PPI/CPI/NFP CONT. Anthropic IPO and futures/VIX are not a government macro print.",
  "intraday_news_window": "2026-11-19T13:41/2026-11-19T14:35",
- "watchlist": "ok_macbook_hmac; follow empty watch=NOK",
+ "watchlist": {
+  "available": true,
+  "note": "关注列表可读（本档 MacBook HMAC /assistant/v1/watchlist）；面板 follow 空，watch=NOK（NOK 已在持仓）",
+  "last_ok_at_hkt": "2026-11-20T05:12+08:00",
+  "follow": [],
+  "watch": [
+   "NOK"
+  ]
+ },
  "last_run_note": "11/19 盘中第六档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；持仓快照(MacBook在线但Gateway未连，mini离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=102 hits=0 holdings=0 genuine 0（盒子拉取钥匙串密钥，公司索引本窗空，general 2 最晚约 13:55 ET，429 补拉 7 只后全部成功）；EDGAR 67/67 hits=11 holdings 0（JPM 例行 424B2/424B3/FWP）；本窗无新官方宏观打印或新挂出的理事会讲稿；杰斐逊讲稿 / 执法处分 / 白宫三边声明 / 亚洲经济协议事实清单 / 十月 LEI / BIS IFR / FOMC纪要 / 巴尔讲稿已处理标续；初请与费城联储只记不抬；FinCEN 拟议规则补记不抬；Anthropic上市与股指/VIX波动只记不抬；INTC 本窗新闻室为 AI PC security 解释性稿，18A 仍为会议讲话媒体转述；SPCX 卡梅伦县税收减免为 11/17 表决与 11/18 说明的媒体转述，只记不抬；AMD 空头报告为选股侧续；Barr 讨论按日历为 11/20 14:15，Cook 讲稿仍 404 不预判",
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
- "report_commit_short": "a24776a",
+ "report_commit_short": "5808e6b",
  "state_commit_body_short": "7abf5ce",
  "state_tip_short": "71f4a4f",
  "intraday_range_macro_quotes": {
   "^DJI": {
-   "close": 50198.171875,
-   "date": "2026-11-18",
+   "close": 49097.05859375,
+   "date": "2026-11-19",
    "ohlc": [
-    "2026-11-18",
-    50627.359375,
-    50637.69921875,
-    50029.3515625,
-    50198.171875
+    "2026-11-19",
+    50432.3203125,
+    50454.80859375,
+    49091.921875,
+    49097.05859375
    ],
-   "prev_close": 50759.421875,
-   "chg_pct": -1.11,
+   "prev_close": 50198.171875,
+   "chg_pct": -2.19,
    "name": "Dow Jones Industrial Average",
    "source": "yahoo_daily"
   },
   "^GSPC": {
-   "close": 7323.6298828125,
-   "date": "2026-11-18",
+   "close": 7175.830078125,
+   "date": "2026-11-19",
    "ohlc": [
-    "2026-11-18",
-    7355.68994140625,
-    7367.68017578125,
-    7285.759765625,
-    7323.6298828125
+    "2026-11-19",
+    7389.259765625,
+    7415.64013671875,
+    7173.6298828125,
+    7175.830078125
    ],
-   "prev_close": 7340.52978515625,
-   "chg_pct": -0.23,
+   "prev_close": 7323.6298828125,
+   "chg_pct": -2.02,
    "name": "S&P 500",
    "source": "yahoo_daily"
   },
   "^IXIC": {
-   "close": 24429.884765625,
-   "date": "2026-11-18",
+   "close": 23879.19921875,
+   "date": "2026-11-19",
    "ohlc": [
-    "2026-11-18",
-    24486.173828125,
-    24538.779296875,
-    24225.302734375,
-    24429.884765625
+    "2026-11-19",
+    24809.052734375,
+    24939.623046875,
+    23870.6953125,
+    23879.19921875
    ],
-   "prev_close": 24328.380859375,
-   "chg_pct": 0.42,
+   "prev_close": 24429.880859375,
+   "chg_pct": -2.25,
    "name": "NASDAQ Composite",
    "source": "yahoo_daily"
   },
   "^VIX": {
-   "close": 24.329999923706055,
-   "date": "2026-11-18",
+   "close": 28.31999969482422,
+   "date": "2026-11-19",
    "ohlc": [
-    "2026-11-18",
-    24.219999313354492,
-    26.260000228881836,
-    23.450000762939453,
-    24.329999923706055
+    "2026-11-19",
+    22.059999465942383,
+    28.989999771118164,
+    21.84000015258789,
+    28.31999969482422
    ],
-   "prev_close": 25.459999084472656,
-   "chg_pct": -4.44,
+   "prev_close": 24.559999465942383,
+   "chg_pct": 15.31,
    "name": "CBOE Volatility Index",
    "source": "yahoo_daily"
   },
   "^TNX": {
-   "close": 5.065999984741211,
-   "date": "2026-11-18",
+   "close": 5.052000045776367,
+   "date": "2026-11-19",
    "ohlc": [
-    "2026-11-18",
-    5.11299991607666,
-    5.120999813079834,
-    5.052000045776367,
-    5.065999984741211
+    "2026-11-19",
+    5.10099983215332,
+    5.10699987411499,
+    5.041999816894531,
+    5.052000045776367
    ],
-   "prev_close": 5.103000164031982,
-   "chg_pct": -0.73,
+   "prev_close": 5.065999984741211,
+   "chg_pct": -0.28,
    "name": "10-Year Bond",
    "source": "yahoo_daily"
   },
   "CL=F": {
-   "close": 81.87000274658203,
-   "date": "2026-11-18",
+   "close": 83.12999725341797,
+   "date": "2026-11-19",
    "ohlc": [
-    "2026-11-18",
-    85.75,
-    84.7699966430664,
-    81.19999694824219,
-    81.87000274658203
+    "2026-11-19",
+    81.8499984741211,
+    83.88999938964844,
+    81.66000366210938,
+    83.12999725341797
    ],
-   "prev_close": 86.01000213623047,
-   "chg_pct": -4.81,
+   "prev_close": 83.26000213623047,
+   "chg_pct": -0.16,
    "name": "Crude Oil Dec 26",
    "source": "yahoo_daily"
   },
   "BZ=F": {
-   "close": 88.72000122070312,
-   "date": "2026-11-18",
+   "close": 90.05999755859375,
+   "date": "2026-11-19",
    "ohlc": [
-    "2026-11-18",
-    93.25,
-    90.75,
-    87.5999984741211,
-    88.72000122070312
+    "2026-11-19",
+    88.63999938964844,
+    90.69999694824219,
+    88.51000213623047,
+    90.05999755859375
    ],
-   "prev_close": 93.13999938964844,
-   "chg_pct": -4.75,
+   "prev_close": 91.94999694824219,
+   "chg_pct": -2.06,
    "name": "Brent Crude Oil Last Day Financ",
    "source": "yahoo_daily"
   }
  },
- "intraday_range_report_commit_full": "3fecbbe1ae84eb6401a681f55c1598a81116eaab",
+ "intraday_range_report_commit_full": "5808e6b0a8a4395ed7750c68b07343b987f1874f",
  "intraday_range_state_commit_full": "2a311b2629ef61c62e9f9c0073f8f7e466cce973",
  "window_et": "2026-11-19T13:41/2026-11-19T14:35",
  "intraday_news_tip_syncs": [
