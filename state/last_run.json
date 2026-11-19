@@ -1706,7 +1706,7 @@
  "premarket_news_major_macro": true,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
+ "intraday_news_state_commit": "8a9222e174124318a46819c60cbb0c0ee27e0d9e",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "third ~11:38 ET / 00:38 HKT 2026-11-19 SILENT (Fed enforcement + WH declaration recorded not raised)",
  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false. No new official macro print or newly posted Board speech in this window; Fed 11:00 ET enforcement and White House U.S.-Russia-China Heads of State Declaration already recorded not raised in the third slot (CONT). Jefferson speech already SHORT in the first slot; October LEI, BIS IFR, FOMC minutes, Barr 11/18 speech already handled. Anthropic IPO plus midday index/VIX move is media+price, not a holdings 8-K or government data/FOMC print, not raised. Holdings: no 8-K / official issuer print; EDGAR holdings 0; Finnhub holdings 0 genuine 0; INTC newsroom 11/19 item is an explainer, 18A customer remains prior-slot conference-remarks media CONT; SPCX/NOK/IBKR no new official; price alone not raised. AMD Hunterbrook short report remains pick-side CONT. Barr 14:15 ET page still 404, not forecasted.",
@@ -1739,7 +1739,7 @@
  "premarket_window_et": "2026-11-18T16:20/2026-11-19T08:38",
  "premarket_news_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
  "report_commit": "ff98cc5b2592d1f1928d60b4e59845a9564e1add",
- "state_commit": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
+ "state_commit": "8a9222e174124318a46819c60cbb0c0ee27e0d9e",
  "push_reason": "SILENT: material_new=false AND major_macro=false. No new official macro print or newly posted Board speech in this window; Fed 11:00 ET enforcement and White House U.S.-Russia-China Heads of State Declaration already recorded not raised in the third slot (CONT). Jefferson speech already SHORT in the first slot; October LEI, BIS IFR, FOMC minutes, Barr 11/18 speech already handled. Anthropic IPO plus midday index/VIX move is media+price, not a holdings 8-K or government data/FOMC print, not raised. Holdings: no 8-K / official issuer print; EDGAR holdings 0; Finnhub holdings 0 genuine 0; INTC newsroom 11/19 item is an explainer, 18A customer remains prior-slot conference-remarks media CONT; SPCX/NOK/IBKR no new official; price alone not raised. AMD Hunterbrook short report remains pick-side CONT. Barr 14:15 ET page still 404, not forecasted.",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3001,7 +3001,7 @@
   "hmac": true,
   "positions_empty_not_flat": true
  },
- "intraday_news_state_commit_body": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
+ "intraday_news_state_commit_body": "8a9222e174124318a46819c60cbb0c0ee27e0d9e",
  "intraday_news_obs036": "trigger 2026-11-19T17:36:38.837Z approx 12:36:38 ET / 01:36:38 HKT, about +2 minutes 38 seconds vs :34; still fourth intraday slot; timing exact / lateMinutes ~2; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3062,7 +3062,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
+ "state_commit_body": "8a9222e174124318a46819c60cbb0c0ee27e0d9e",
  "last_report_commit": "ff98cc5b2592d1f1928d60b4e59845a9564e1add",
  "intraday_news_state_tip": "adafa67985fe1b083e6e5cb593a13655f27826d3",
  "premarket_news_machines": {
@@ -3162,7 +3162,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "ff98cc5",
- "state_commit_body_short": "527b7f3",
+ "state_commit_body_short": "8a9222e",
  "state_tip_short": "adafa67",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3417,7 +3417,7 @@
  "intraday_range_state_tip": "05cfff5c36917837714a74f0ac79a7a54b4c2d23",
  "intraday_range_state_tip_short": "05cfff5",
  "read_only": true,
- "state_commit_short": "527b7f3",
+ "state_commit_short": "8a9222e",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3454,7 +3454,7 @@
  "intraday_news_report_commit_short": "ff98cc5",
  "commits": {
   "report": "ff98cc5b2592d1f1928d60b4e59845a9564e1add",
-  "state_body": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
+  "state_body": "8a9222e174124318a46819c60cbb0c0ee27e0d9e",
   "tip": "adafa67985fe1b083e6e5cb593a13655f27826d3",
   "state_tip_body_sync": "fcf3b5c2b82d086a6ce0cb757f80294aeb826f65",
   "tip_body": "fcf3b5c2b82d086a6ce0cb757f80294aeb826f65"
