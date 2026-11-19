@@ -3445,8 +3445,8 @@
     "report": "664b8ed6d01cc8264e297712550f8593a0597160",
     "state_body": "f21b3f099180377054fadf77e31978f637e7e64e",
     "tip": null,
-    "state_tip_body_sync": "5219db7f2e86b355cec2b5e83fb0b3122aa15ab7",
-    "tip_body": "be0e339f9c972247ed832617eba2cde0111d6cc1"
+    "state_tip_body_sync": "e7bd0ea0500c198de48cc09f0dc008f9cbcc643e",
+    "tip_body": "e7bd0ea0500c198de48cc09f0dc008f9cbcc643e"
   },
   "intraday_news_second_slot": {
     "date_et": "2026-11-19",
@@ -3758,8 +3758,8 @@
   "intraday_news_report_commit_full": "664b8ed6d01cc8264e297712550f8593a0597160",
   "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "intraday_news_commit": "664b8ed6d01cc8264e297712550f8593a0597160",
-  "intraday_news_state_tip_body": "ecf3a0db2544ad15c72db39138af6b558ddb279b",
-  "state_tip_body": "ecf3a0db2544ad15c72db39138af6b558ddb279b",
+  "intraday_news_state_tip_body": "e7bd0ea0500c198de48cc09f0dc008f9cbcc643e",
+  "state_tip_body": "e7bd0ea0500c198de48cc09f0dc008f9cbcc643e",
   "premarket_news_official": {
     "bis_ifr_fr": {
       "rin": "0694-AK50",
