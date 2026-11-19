@@ -1695,12 +1695,12 @@
   "major_macro": true,
   "major_macro_note": "Official FOMC minutes Oct 27-28 released 14:00 ET: 10-2 held 3.75-4%; Cook/Hammack preferred +25bp; almost all judged further hikes likely appropriate, broadly consistent with September SEP; a couple said >25bp could warrant consideration at Dec 8-9 if inflation data unfavorable. Barr speech/GDPNow 3.2%/WH/NAR/housing/retail/Waller/EIA CONT",
   "prev_premarket": {
-    "report": "reports/2026-11-18/premarket-news.md",
-    "commit": "1b1d931c8ca3c3288a3d15c93d823383826ee0ee",
-    "window_et": "2026-11-17T16:20/2026-11-18T08:40",
-    "trigger": "2026-11-18T13:35:40.062Z",
-    "note": "11/18 盘前 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404); 持仓快照(双机离线); 关注暂不可用; Finnhub 67/67 calls=102 hits=592 holdings=42 genuine 0; EDGAR 67/67 hits=79 holdings 0; 官方十月住房开工与许可只记不抬（开工/竣工CI含零）; 英伟达官方三季报 8-K 16:20 ET 只记不抬持仓",
-    "push": "SILENT"
+    "report": "reports/2026-11-19/premarket-news.md",
+    "commit": "e2210016b6a3edb98c9922b32ce6072a6c066079",
+    "window_et": "2026-11-18T16:20/2026-11-19T08:38",
+    "trigger": "2026-11-19T13:38:26.350Z",
+    "note": "11/19 盘前 ok_degraded SHORT：Yahoo 77/78 (BRK.B 404)；持仓快照(MacBook在线但Gateway未连，mini离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=98 hits=681 holdings=82 genuine 0；EDGAR 67/67 hits=64 holdings 0；BIS IFR RIN 0694-AK50 联邦公报 11/19 正式刊登并即日生效（2026-23529，91 FR 74970）抬为 major_macro；官方初请失业金 203,000 与费城联储制造业 6.3 只记不抬；FOMC纪要与巴尔讲稿已SHORT标续",
+    "push": "SHORT"
   },
   "machines": {
     "MacBook": "online",
@@ -1745,7 +1745,7 @@
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-11-19/premarket-news.md",
   "premarket_window_et": "2026-11-18T16:20/2026-11-19T08:38",
-  "premarket_news_state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
+  "premarket_news_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
   "report_commit": "e2210016b6a3edb98c9922b32ce6072a6c066079",
   "state_commit": "2a311b2629ef61c62e9f9c0073f8f7e466cce973",
   "push_reason": "SHORT: major_macro=true because BIS IFR RIN 0694-AK50 was formally published in the Federal Register on 2026-11-19 (doc 2026-23529, 91 FR 74970, Docket 261116-0005) and is effective November 19, 2026 (comments due January 19, 2027). This is the FR-publication milestone tracked as 0 documents since the 11/16 first-slot SHORT of the Commerce/BIS announcement. material_new=false: holdings EDGAR 0, Finnhub holdings 82 genuine 0; INTC 18A first external customer is conference remarks in media, no 8-K or newsroom release; Azure official already recorded; SPCX/NOK/IBKR no new official issuer prints; official DOL jobless claims 203,000 (+1,000 vs revised 202,000) and Philly Fed MBOS general activity 20.9→6.3 recorded not raised (not CPI/PPI/NFP-class); FOMC minutes and Barr speech already SHORT CONT; housing/retail/G.17/EIA/GDPNow/PPI/CPI/NFP CONT; Anthropic IPO and futures/VIX are market/price, not a macro print.",
@@ -2971,7 +2971,7 @@
     }
   },
   "premarket_report_commit": "e2210016b6a3edb98c9922b32ce6072a6c066079",
-  "premarket_state_commit": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
+  "premarket_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
   "intraday_news_premarket_bridge": "premarket SILENT (Empire/Jefferson/Nowcast/FSR recorded not raised); first slot SHORT official BIS IFR",
   "intraday_news_push": "SHORT",
   "intraday_news_machines": {
@@ -3747,7 +3747,7 @@
   },
   "intraday_news_sources_note": "Finnhub 67/67 company-news window 1 (JPM 2027 outlook commentary) holdings 0 genuine 0; general 1 (CNBC NAHB); index company ~10:13 ET general ~10:00 ET; EDGAR 67/67 hits 21 holdings 0 (21 JPM 424B2); Yahoo chart 77/78 (BRK.B 404); official NAHB Nov HMI 10:00 recorded not raised",
   "premarket_news_report_commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
-  "premarket_news_state_commit_full": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
+  "premarket_news_state_commit_full": "c431a3b61548e39badaab42c634eecfafff8d270",
   "premarket_news_state_tip_short": "a5e965e",
   "intraday_news_state_commit_full": "df3cda3db140034e3ef3e837fab3f665655cb15c",
   "intraday_news_state_tip_short": "abbb1d2",
