@@ -1692,7 +1692,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": true,
-  "intraday_news_state_commit": "df3cda3db140034e3ef3e837fab3f665655cb15c",
+  "intraday_news_state_commit": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "intraday_news_mode": "盘中新闻",
   "intraday_news_prior_slot": "sixth ~14:40 ET / 03:40 HKT 2026-11-18 SHORT (FOMC minutes)",
   "intraday_news_push_reason": "SHORT: major_macro=true because Vice Chair Jefferson official speech Monetary Policy amid Frequent and Complex Shocks was posted this window (jefferson20261119a.htm was 404 at 11/19 premarket; now 200; speeches RSS pubDate Thu, 19 Nov 2026 14:25:00 GMT = 09:25:00 ET; PDF jefferson20261119a.pdf). Personal views, not an FOMC statement. Notes energy shock with inflation already above 2%, stronger reaction if expectations risk unanchoring vs prioritize employment downside if price pressures contained; AI buildout currently upward pressure on demand and inflation. material_new=false: holdings EDGAR 0, Finnhub holdings 4 genuine 0; INTC 18A still prior-slot media of conference remarks; Azure official CONT; SPCX/NOK/IBKR no new official issuer prints; price alone not raised; BIS IFR FR publication, FOMC minutes, Barr speech already SHORT CONT; jobless claims and Philly Fed already recorded not raised; LEI 10:00 and Barr 14:15 not yet.",
@@ -1723,7 +1723,7 @@
   "premarket_window_et": "2026-11-18T16:20/2026-11-19T08:38",
   "premarket_news_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
   "report_commit": "57363685d110fffbb6f7f6cc451b1ee6ba823ee9",
-  "state_commit": "2a311b2629ef61c62e9f9c0073f8f7e466cce973",
+  "state_commit": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "push_reason": "SHORT: major_macro=true because Vice Chair Jefferson official speech Monetary Policy amid Frequent and Complex Shocks was posted this window (jefferson20261119a.htm was 404 at 11/19 premarket; now 200; speeches RSS pubDate Thu, 19 Nov 2026 14:25:00 GMT = 09:25:00 ET; PDF jefferson20261119a.pdf). Personal views, not an FOMC statement. Notes energy shock with inflation already above 2%, stronger reaction if expectations risk unanchoring vs prioritize employment downside if price pressures contained; AI buildout currently upward pressure on demand and inflation. material_new=false: holdings EDGAR 0, Finnhub holdings 4 genuine 0; INTC 18A still prior-slot media of conference remarks; Azure official CONT; SPCX/NOK/IBKR no new official issuer prints; price alone not raised; BIS IFR FR publication, FOMC minutes, Barr speech already SHORT CONT; jobless claims and Philly Fed already recorded not raised; LEI 10:00 and Barr 14:15 not yet.",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -2969,7 +2969,7 @@
     "hmac": true,
     "positions_empty_not_flat": true
   },
-  "intraday_news_state_commit_body": "df3cda3db140034e3ef3e837fab3f665655cb15c",
+  "intraday_news_state_commit_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "intraday_news_obs036": "trigger 2026-11-19T14:43:33.102Z ≈ 09:43:33 ET / 22:43:33 HKT, about +9 minutes 33 seconds vs :34; still first intraday slot; timing exact / lateMinutes ~9; 勿改 cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -3030,7 +3030,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "2a311b2629ef61c62e9f9c0073f8f7e466cce973",
+  "state_commit_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "last_report_commit": "57363685d110fffbb6f7f6cc451b1ee6ba823ee9",
   "intraday_news_state_tip": "abbb1d2012e6d214dbdaae4fe89ddbbf228e13ba",
   "premarket_news_machines": {
@@ -3130,7 +3130,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "5736368",
-  "state_commit_body_short": "2a311b2",
+  "state_commit_body_short": "dd9459c",
   "state_tip_short": "05cfff5",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -3377,7 +3377,7 @@
   "intraday_range_state_tip": "05cfff5c36917837714a74f0ac79a7a54b4c2d23",
   "intraday_range_state_tip_short": "05cfff5",
   "read_only": true,
-  "state_commit_short": "2a311b2",
+  "state_commit_short": "dd9459c",
   "premarket_bridge": {
     "commit": "e221001",
     "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3723,10 +3723,10 @@
   "premarket_news_report_commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
   "premarket_news_state_commit_full": "c431a3b61548e39badaab42c634eecfafff8d270",
   "premarket_news_state_tip_short": "4d2f43e",
-  "intraday_news_state_commit_full": "df3cda3db140034e3ef3e837fab3f665655cb15c",
+  "intraday_news_state_commit_full": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "intraday_news_state_tip_short": "abbb1d2",
   "intraday_news_report_commit_full": "57363685d110fffbb6f7f6cc451b1ee6ba823ee9",
-  "state_body": "df3cda3db140034e3ef3e837fab3f665655cb15c",
+  "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "intraday_news_commit": "57363685d110fffbb6f7f6cc451b1ee6ba823ee9",
   "intraday_news_state_tip_body": "bfe264478bcc292ccc90442d1b75ffa5e45536ab",
   "state_tip_body": "ef2df9152352e84a4aeecd8216eea334f2381637",
