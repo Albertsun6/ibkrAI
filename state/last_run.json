@@ -3032,7 +3032,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "last_report_commit": "57363685d110fffbb6f7f6cc451b1ee6ba823ee9",
-  "intraday_news_state_tip": "abbb1d2012e6d214dbdaae4fe89ddbbf228e13ba",
+  "intraday_news_state_tip": "ecf3a0db2544ad15c72db39138af6b558ddb279b",
   "premarket_news_machines": {
     "macbook": "online",
     "mac_mini": "offline"
@@ -3724,12 +3724,12 @@
   "premarket_news_state_commit_full": "c431a3b61548e39badaab42c634eecfafff8d270",
   "premarket_news_state_tip_short": "4d2f43e",
   "intraday_news_state_commit_full": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
-  "intraday_news_state_tip_short": "abbb1d2",
+  "intraday_news_state_tip_short": "ecf3a0d",
   "intraday_news_report_commit_full": "57363685d110fffbb6f7f6cc451b1ee6ba823ee9",
   "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "intraday_news_commit": "57363685d110fffbb6f7f6cc451b1ee6ba823ee9",
-  "intraday_news_state_tip_body": "bfe264478bcc292ccc90442d1b75ffa5e45536ab",
-  "state_tip_body": "ef2df9152352e84a4aeecd8216eea334f2381637",
+  "intraday_news_state_tip_body": "ecf3a0db2544ad15c72db39138af6b558ddb279b",
+  "state_tip_body": "ecf3a0db2544ad15c72db39138af6b558ddb279b",
   "premarket_news_official": {
     "bis_ifr_fr": {
       "rin": "0694-AK50",
