@@ -3061,7 +3061,7 @@
   "intraday_range_should_push": false,
   "state_commit_body": "f21b3f099180377054fadf77e31978f637e7e64e",
   "last_report_commit": "664b8ed6d01cc8264e297712550f8593a0597160",
-  "intraday_news_state_tip": "539262ed2f3c50502d302560b99ca27360cdc843",
+  "intraday_news_state_tip": "45e4ae9905a2758ff962460a5fcbeb1c68589605",
   "premarket_news_machines": {
     "macbook": "online",
     "mac_mini": "offline"
@@ -3136,7 +3136,7 @@
   "run_hkt": "2026-11-19T23:48+08:00",
   "premarket_news_state_tip": "4d2f43e9b0dba84c826dd7a39352dc4d84bcd0e0",
   "premarket_news_state_commit_body": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
-  "state_tip": "539262ed2f3c50502d302560b99ca27360cdc843",
+  "state_tip": "45e4ae9905a2758ff962460a5fcbeb1c68589605",
   "date": "2026-11-19",
   "trigger_utc": "2026-11-19T15:35:53.143Z",
   "pushed": true,
@@ -3160,7 +3160,7 @@
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "664b8ed",
   "state_commit_body_short": "f21b3f0",
-  "state_tip_short": "539262e",
+  "state_tip_short": "45e4ae9",
   "intraday_range_macro_quotes": {
     "^DJI": {
       "close": 50198.171875,
@@ -3444,7 +3444,7 @@
   "commits": {
     "report": "664b8ed6d01cc8264e297712550f8593a0597160",
     "state_body": "f21b3f099180377054fadf77e31978f637e7e64e",
-    "tip": null,
+    "tip": "45e4ae9905a2758ff962460a5fcbeb1c68589605",
     "state_tip_body_sync": "e7bd0ea0500c198de48cc09f0dc008f9cbcc643e",
     "tip_body": "e7bd0ea0500c198de48cc09f0dc008f9cbcc643e"
   },
@@ -3754,7 +3754,7 @@
   "premarket_news_state_commit_full": "c431a3b61548e39badaab42c634eecfafff8d270",
   "premarket_news_state_tip_short": "4d2f43e",
   "intraday_news_state_commit_full": "f21b3f099180377054fadf77e31978f637e7e64e",
-  "intraday_news_state_tip_short": "539262e",
+  "intraday_news_state_tip_short": "45e4ae9",
   "intraday_news_report_commit_full": "664b8ed6d01cc8264e297712550f8593a0597160",
   "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
   "intraday_news_commit": "664b8ed6d01cc8264e297712550f8593a0597160",
@@ -4232,7 +4232,7 @@
     "jefferson20261119a": "CONT prior slot SHORT",
     "barr20261119a": "still 404; 14:15 ET not yet"
   },
-  "intraday_news_state_tip_full": "539262ed2f3c50502d302560b99ca27360cdc843",
+  "intraday_news_state_tip_full": "45e4ae9905a2758ff962460a5fcbeb1c68589605",
   "intraday_news_second_slot_2026_11_19": {
     "date_et": "2026-11-19",
     "trigger": "2026-11-19T15:35:53.143Z",
