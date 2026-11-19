@@ -1708,7 +1708,7 @@
  "premarket_news_major_macro": true,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "f21b3f099180377054fadf77e31978f637e7e64e",
+ "intraday_news_state_commit": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "second ~10:35 ET / 23:35 HKT 2026-11-19 SILENT (LEI recorded not raised)",
  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false. Fed official 11:00 ET enforcement action (consent prohibition against former First Security Bancorp employee Rush F. Harding III for fiduciary breach and Regulation W) recorded not raised (supervision, not monetary policy or CPI/PPI/NFP/FOMC). White House U.S.-Russia-China Heads of State Declaration toward Peace (official page dated Nov 19, Shenzhen meeting; UN reform, refined petroleum supply, ICC, nuclear-risk dialogue) backfilled from official text and recorded not raised (diplomatic heads-of-state statement, not a data print or FOMC; CNBC first published ~3:42 AM EST, outside this window). LEI, Jefferson, BIS IFR, FOMC minutes, Barr 11/18 speech already handled CONT. Holdings: no 8-K / official issuer print; EDGAR holdings 0; Finnhub holdings 2 genuine 0; INTC 18A/Azure CONT; SPCX/NOK/IBKR no new official; price alone not raised. AMD Hunterbrook short report is a pick-side media item, not raised. Barr 14:15 ET page still 404, not forecasted.",
@@ -1740,7 +1740,7 @@
  "premarket_window_et": "2026-11-18T16:20/2026-11-19T08:38",
  "premarket_news_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
  "report_commit": "520071bd2c8ad60ef34da4e249f64f6cc8f8ad02",
- "state_commit": "f21b3f099180377054fadf77e31978f637e7e64e",
+ "state_commit": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
  "push_reason": "SILENT: material_new=false AND major_macro=false. Fed official 11:00 ET enforcement action (consent prohibition against former First Security Bancorp employee Rush F. Harding III for fiduciary breach and Regulation W) recorded not raised (supervision, not monetary policy or CPI/PPI/NFP/FOMC). White House U.S.-Russia-China Heads of State Declaration toward Peace (official page dated Nov 19, Shenzhen meeting; UN reform, refined petroleum supply, ICC, nuclear-risk dialogue) backfilled from official text and recorded not raised (diplomatic heads-of-state statement, not a data print or FOMC; CNBC first published ~3:42 AM EST, outside this window). LEI, Jefferson, BIS IFR, FOMC minutes, Barr 11/18 speech already handled CONT. Holdings: no 8-K / official issuer print; EDGAR holdings 0; Finnhub holdings 2 genuine 0; INTC 18A/Azure CONT; SPCX/NOK/IBKR no new official; price alone not raised. AMD Hunterbrook short report is a pick-side media item, not raised. Barr 14:15 ET page still 404, not forecasted.",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3002,7 +3002,7 @@
   "hmac": true,
   "positions_empty_not_flat": true
  },
- "intraday_news_state_commit_body": "f21b3f099180377054fadf77e31978f637e7e64e",
+ "intraday_news_state_commit_body": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
  "intraday_news_obs036": "trigger 2026-11-19T16:38:30.299Z approx 11:38:30 ET / 00:38:30 HKT, about +4 minutes 30 seconds vs :34; still third intraday slot; timing exact / lateMinutes ~4; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3063,7 +3063,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "f21b3f099180377054fadf77e31978f637e7e64e",
+ "state_commit_body": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
  "last_report_commit": "520071bd2c8ad60ef34da4e249f64f6cc8f8ad02",
  "intraday_news_state_tip": "45e4ae9905a2758ff962460a5fcbeb1c68589605",
  "premarket_news_machines": {
@@ -3163,7 +3163,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "520071b",
- "state_commit_body_short": "f21b3f0",
+ "state_commit_body_short": "527b7f3",
  "state_tip_short": "45e4ae9",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3410,7 +3410,7 @@
  "intraday_range_state_tip": "05cfff5c36917837714a74f0ac79a7a54b4c2d23",
  "intraday_range_state_tip_short": "05cfff5",
  "read_only": true,
- "state_commit_short": "f21b3f0",
+ "state_commit_short": "527b7f3",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3447,7 +3447,7 @@
  "intraday_news_report_commit_short": "520071b",
  "commits": {
   "report": "520071bd2c8ad60ef34da4e249f64f6cc8f8ad02",
-  "state_body": "f21b3f099180377054fadf77e31978f637e7e64e",
+  "state_body": "527b7f3b381103103e5539c55d9e2fce723e6b4b",
   "tip": "45e4ae9905a2758ff962460a5fcbeb1c68589605",
   "state_tip_body_sync": "e7bd0ea0500c198de48cc09f0dc008f9cbcc643e",
   "tip_body": "e7bd0ea0500c198de48cc09f0dc008f9cbcc643e"
