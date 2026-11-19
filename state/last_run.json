@@ -1704,7 +1704,7 @@
   "premarket_news_major_macro": true,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
+  "intraday_news_state_commit": "f21b3f099180377054fadf77e31978f637e7e64e",
   "intraday_news_mode": "盘中新闻",
   "intraday_news_prior_slot": "first ~09:43 ET / 22:43 HKT 2026-11-19 SHORT (Jefferson speech)",
   "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false. Conference Board October 2026 LEI official release at 10:00 ET was verified this window (press release For Release 10:00 AM ET, November 19, 2026; LEI -0.3% to 99.3 after unchanged September; Apr-Oct still +0.1%; six-month growth remained positive, no recession-signal line triggered as described in the note; TCB still writes moderate expansion should continue; GDP outlook 2.3% y/y 2026 and 2.1% y/y 2027). Private composite leading indicator, not CPI/PPI/NFP or an FOMC statement; same treatment as 11/18 NAR pending home sales and today jobless claims / Philly Fed (recorded, not raised). Jefferson speech, BIS IFR, FOMC minutes, Barr 11/18 speech already SHORT CONT. Holdings: no 8-K / official issuer print; EDGAR holdings 0; Finnhub holdings window 0 genuine 0; INTC 18A media and Azure official CONT; SPCX/NOK/IBKR no new official; price fade alone not raised. Barr 14:15 ET page still 404, not forecasted.",
@@ -1736,7 +1736,7 @@
   "premarket_window_et": "2026-11-18T16:20/2026-11-19T08:38",
   "premarket_news_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
   "report_commit": "664b8ed6d01cc8264e297712550f8593a0597160",
-  "state_commit": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
+  "state_commit": "f21b3f099180377054fadf77e31978f637e7e64e",
   "push_reason": "SILENT: material_new=false AND major_macro=false. Conference Board October 2026 LEI official release at 10:00 ET was verified this window (press release For Release 10:00 AM ET, November 19, 2026; LEI -0.3% to 99.3 after unchanged September; Apr-Oct still +0.1%; six-month growth remained positive, no recession-signal line triggered as described in the note; TCB still writes moderate expansion should continue; GDP outlook 2.3% y/y 2026 and 2.1% y/y 2027). Private composite leading indicator, not CPI/PPI/NFP or an FOMC statement; same treatment as 11/18 NAR pending home sales and today jobless claims / Philly Fed (recorded, not raised). Jefferson speech, BIS IFR, FOMC minutes, Barr 11/18 speech already SHORT CONT. Holdings: no 8-K / official issuer print; EDGAR holdings 0; Finnhub holdings window 0 genuine 0; INTC 18A media and Azure official CONT; SPCX/NOK/IBKR no new official; price fade alone not raised. Barr 14:15 ET page still 404, not forecasted.",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -2998,7 +2998,7 @@
     "hmac": true,
     "positions_empty_not_flat": true
   },
-  "intraday_news_state_commit_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
+  "intraday_news_state_commit_body": "f21b3f099180377054fadf77e31978f637e7e64e",
   "intraday_news_obs036": "trigger 2026-11-19T15:35:53.143Z approx 10:35:53 ET / 23:35:53 HKT, about +1 minute 53 seconds vs :34; still second intraday slot; timing exact / lateMinutes ~2; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -3059,7 +3059,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": false,
-  "state_commit_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
+  "state_commit_body": "f21b3f099180377054fadf77e31978f637e7e64e",
   "last_report_commit": "664b8ed6d01cc8264e297712550f8593a0597160",
   "intraday_news_state_tip": "539262ed2f3c50502d302560b99ca27360cdc843",
   "premarket_news_machines": {
@@ -3159,7 +3159,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "664b8ed",
-  "state_commit_body_short": "dd9459c",
+  "state_commit_body_short": "f21b3f0",
   "state_tip_short": "539262e",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -3406,7 +3406,7 @@
   "intraday_range_state_tip": "05cfff5c36917837714a74f0ac79a7a54b4c2d23",
   "intraday_range_state_tip_short": "05cfff5",
   "read_only": true,
-  "state_commit_short": "dd9459c",
+  "state_commit_short": "f21b3f0",
   "premarket_bridge": {
     "commit": "e221001",
     "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3443,7 +3443,7 @@
   "intraday_news_report_commit_short": "664b8ed",
   "commits": {
     "report": "664b8ed6d01cc8264e297712550f8593a0597160",
-    "state_body": "24dad85c4374b3bc98bff56f609b7bb1add41bc7",
+    "state_body": "f21b3f099180377054fadf77e31978f637e7e64e",
     "tip": null,
     "state_tip_body_sync": "5219db7f2e86b355cec2b5e83fb0b3122aa15ab7",
     "tip_body": "be0e339f9c972247ed832617eba2cde0111d6cc1"
@@ -3753,7 +3753,7 @@
   "premarket_news_report_commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
   "premarket_news_state_commit_full": "c431a3b61548e39badaab42c634eecfafff8d270",
   "premarket_news_state_tip_short": "4d2f43e",
-  "intraday_news_state_commit_full": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
+  "intraday_news_state_commit_full": "f21b3f099180377054fadf77e31978f637e7e64e",
   "intraday_news_state_tip_short": "539262e",
   "intraday_news_report_commit_full": "664b8ed6d01cc8264e297712550f8593a0597160",
   "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
