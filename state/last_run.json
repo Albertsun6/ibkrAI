@@ -441,7 +441,8 @@
    "run": "run1120i6",
    "note": "SILENT sixth (last Friday); no new official macro print or Board speech; Cook already SHORT in fourth; Barr 14:15 time passed but remarks still unposted; Trump data-center oral still no WH text CONT; FH hits 0 holdings 0; EDGAR JPM 424B2 x5; OBS-036 ~2min",
    "report_commit": "01e57f811b0ec0609ca4fdf81c58d78522f3becf",
-   "state_body": "3cc19ed8eceb234506ebe9ac7b6a40c3ba68260b"
+   "state_body": "3cc19ed8eceb234506ebe9ac7b6a40c3ba68260b",
+   "state_tip": "fc07968b37c0b0b584d81dc86407ee8cce10e72e"
   },
   {
    "date_et": "2026-11-20",
@@ -2987,7 +2988,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "3cc19ed8eceb234506ebe9ac7b6a40c3ba68260b",
  "last_report_commit": "01e57f811b0ec0609ca4fdf81c58d78522f3becf",
- "intraday_news_state_tip": "a922bb9e87f02d4cc127fd89b3366c16296458f7",
+ "intraday_news_state_tip": "fc07968b37c0b0b584d81dc86407ee8cce10e72e",
  "premarket_news_machines": {
   "macbook": "online",
   "mac_mini": "offline"
@@ -3130,7 +3131,7 @@
  "run_hkt": "2026-11-21T03:44+08:00",
  "premarket_news_state_tip": "9223e5a7262ae9ffde348147bddcc069bb50efd4",
  "premarket_news_state_commit_body": "521bb911186e9ef4ad5eba9462228c03af988fdc",
- "state_tip": "a922bb9e87f02d4cc127fd89b3366c16296458f7",
+ "state_tip": "fc07968b37c0b0b584d81dc86407ee8cce10e72e",
  "date": "2026-11-20",
  "trigger_utc": "2026-11-20T19:35:45.329Z",
  "pushed": true,
@@ -3160,7 +3161,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "01e57f8",
  "state_commit_body_short": "2955251",
- "state_tip_short": "a922bb9",
+ "state_tip_short": "fc07968",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 49097.05859375,
@@ -3851,7 +3852,7 @@
  "premarket_news_state_commit_full": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "premarket_news_state_tip_short": "9223e5a",
  "intraday_news_state_commit_full": "3cc19ed8eceb234506ebe9ac7b6a40c3ba68260b",
- "intraday_news_state_tip_short": "a922bb9",
+ "intraday_news_state_tip_short": "fc07968",
  "intraday_news_report_commit_full": "01e57f811b0ec0609ca4fdf81c58d78522f3becf",
  "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
@@ -4314,7 +4315,7 @@
    "decision": "not_yet_posted_do_not_prejudge"
   }
  },
- "intraday_news_state_tip_full": "a922bb9e87f02d4cc127fd89b3366c16296458f7",
+ "intraday_news_state_tip_full": "fc07968b37c0b0b584d81dc86407ee8cce10e72e",
  "intraday_news_second_slot_2026_11_19": {
   "date_et": "2026-11-19",
   "trigger": "2026-11-19T15:35:53.143Z",
