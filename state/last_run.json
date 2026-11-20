@@ -458,7 +458,8 @@
    "run": "run1120i3",
    "note": "SILENT third; Apollo/GS $44B GPU financing pricing PR recorded not raised (not issuer official); FH 22/2 genuine 0; EDGAR JPM424B2x3; Barr 14:15 not out; OBS-036 ~6min",
    "report_commit": "db6d8573409d1447c47953cfbbd2c709a8138d62",
-   "state_body": "9d661705492ba5a4c673a92856c6ac2edb8d1da6"
+   "state_body": "9d661705492ba5a4c673a92856c6ac2edb8d1da6",
+   "state_tip": "72ae1abeedda58d07de38305e683bab3bbe2d45e"
   },
   {
    "date_et": "2026-11-13",
@@ -2984,7 +2985,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "9d661705492ba5a4c673a92856c6ac2edb8d1da6",
  "last_report_commit": "db6d8573409d1447c47953cfbbd2c709a8138d62",
- "intraday_news_state_tip": "c83554b8970b0a68b4bf4f50808f251c4d48e4ae",
+ "intraday_news_state_tip": "72ae1abeedda58d07de38305e683bab3bbe2d45e",
  "premarket_news_machines": {
   "macbook": "online",
   "mac_mini": "offline"
@@ -3127,7 +3128,7 @@
  "run_hkt": "2026-11-21T00:51+08:00",
  "premarket_news_state_tip": "9223e5a7262ae9ffde348147bddcc069bb50efd4",
  "premarket_news_state_commit_body": "521bb911186e9ef4ad5eba9462228c03af988fdc",
- "state_tip": "c83554b8970b0a68b4bf4f50808f251c4d48e4ae",
+ "state_tip": "72ae1abeedda58d07de38305e683bab3bbe2d45e",
  "date": "2026-11-20",
  "trigger_utc": "2026-11-20T16:40:21.950Z",
  "pushed": true,
@@ -3157,7 +3158,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "db6d857",
  "state_commit_body_short": "2955251",
- "state_tip_short": "c83554b",
+ "state_tip_short": "72ae1ab",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 49097.05859375,
@@ -3848,7 +3849,7 @@
  "premarket_news_state_commit_full": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "premarket_news_state_tip_short": "9223e5a",
  "intraday_news_state_commit_full": "9d661705492ba5a4c673a92856c6ac2edb8d1da6",
- "intraday_news_state_tip_short": "c83554b",
+ "intraday_news_state_tip_short": "72ae1ab",
  "intraday_news_report_commit_full": "db6d8573409d1447c47953cfbbd2c709a8138d62",
  "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
@@ -4311,7 +4312,7 @@
    "decision": "not_yet_posted_do_not_prejudge"
   }
  },
- "intraday_news_state_tip_full": "c83554b8970b0a68b4bf4f50808f251c4d48e4ae",
+ "intraday_news_state_tip_full": "72ae1abeedda58d07de38305e683bab3bbe2d45e",
  "intraday_news_second_slot_2026_11_19": {
   "date_et": "2026-11-19",
   "trigger": "2026-11-19T15:35:53.143Z",
