@@ -469,7 +469,8 @@
    "status": "ok_degraded",
    "run": "run1120i5",
    "note": "SILENT fifth; no new official macro print or Board speech; Cook already SHORT in fourth; Trump overseas data-center oral remark CNBC-only recorded not raised; FH holdings 3 genuine 0; EDGAR JPM 424B2/FWP x6; Barr 14:15 not out; OBS-036 ~9min",
-   "report_commit": "7741c082acb18047605486bff333c0c46b192344"
+   "report_commit": "7741c082acb18047605486bff333c0c46b192344",
+   "state_body": "984f454396709e1f082e177d042724f02680640e"
   },
   {
    "date_et": "2026-11-20",
@@ -1678,7 +1679,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "777c01a7517b037d10191dd187309484200a1e88",
+ "intraday_news_state_commit": "984f454396709e1f082e177d042724f02680640e",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "11/20 first slot SILENT (UMich final and Barr 14:15 not yet posted); window start ~09:43 ET",
  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false. No new official macro print or newly posted Board speech in this window; Cook speech already SHORT in the fourth slot (CONT). Trump overseas data-center oral remark is CNBC-only, no White House written text, recorded not raised. Bessent interview, UMich final, SFOS, Waller opening remarks CONT. Holdings: no 8-K / official issuer print; EDGAR holdings 0; Finnhub holdings 3 genuine 0; SPCX $32B bond/chip-location Fool/FT CONT; INTC Supercomputing 2026 newsroom demo recorded not raised; NOK/IBKR no new official; price alone not raised. Barr 14:15 ET page still 404, window ended before the event, not forecasted.",
@@ -1789,7 +1790,7 @@
  "premarket_window_et": "2026-11-19T16:20/2026-11-20T08:38",
  "premarket_news_state_commit": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "report_commit": "7741c082acb18047605486bff333c0c46b192344",
- "state_commit": "777c01a7517b037d10191dd187309484200a1e88",
+ "state_commit": "984f454396709e1f082e177d042724f02680640e",
  "push_reason": "SILENT: material_new=false AND major_macro=false. No new official macro print or newly posted Board speech in this window; Cook speech already SHORT in the fourth slot (CONT). Trump overseas data-center oral remark is CNBC-only, no White House written text, recorded not raised. Bessent interview, UMich final, SFOS, Waller opening remarks CONT. Holdings: no 8-K / official issuer print; EDGAR holdings 0; Finnhub holdings 3 genuine 0; SPCX $32B bond/chip-location Fool/FT CONT; INTC Supercomputing 2026 newsroom demo recorded not raised; NOK/IBKR no new official; price alone not raised. Barr 14:15 ET page still 404, window ended before the event, not forecasted.",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3005,7 +3006,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "7d3044ab987af0d70bc00623046be97cba4276b7",
+ "state_commit_body": "984f454396709e1f082e177d042724f02680640e",
  "last_report_commit": "7741c082acb18047605486bff333c0c46b192344",
  "intraday_news_state_tip": "76023a6ffcaded100aa4c3a8f1063f8efb3bb646",
  "premarket_news_machines": {
@@ -3458,7 +3459,7 @@
  "intraday_range_state_tip": "f46cf5a89f2e67d236922ed8c029ffa0eb667d12",
  "intraday_range_state_tip_short": "f46cf5a",
  "read_only": true,
- "state_commit_short": "7d3044a",
+ "state_commit_short": "984f454",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3870,7 +3871,7 @@
  "premarket_news_report_commit_full": "10bfc4b6633287575a3d30999a4d4020974f7772",
  "premarket_news_state_commit_full": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "premarket_news_state_tip_short": "9223e5a",
- "intraday_news_state_commit_full": "7d3044ab987af0d70bc00623046be97cba4276b7",
+ "intraday_news_state_commit_full": "984f454396709e1f082e177d042724f02680640e",
  "intraday_news_state_tip_short": "76023a6",
  "intraday_news_report_commit_full": "7741c082acb18047605486bff333c0c46b192344",
  "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
