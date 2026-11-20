@@ -457,7 +457,8 @@
    "status": "ok_degraded",
    "run": "run1120i3",
    "note": "SILENT third; Apollo/GS $44B GPU financing pricing PR recorded not raised (not issuer official); FH 22/2 genuine 0; EDGAR JPM424B2x3; Barr 14:15 not out; OBS-036 ~6min",
-   "report_commit": "db6d8573409d1447c47953cfbbd2c709a8138d62"
+   "report_commit": "db6d8573409d1447c47953cfbbd2c709a8138d62",
+   "state_body": "9d661705492ba5a4c673a92856c6ac2edb8d1da6"
   },
   {
    "date_et": "2026-11-13",
@@ -2981,7 +2982,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "777c01a7517b037d10191dd187309484200a1e88",
+ "state_commit_body": "9d661705492ba5a4c673a92856c6ac2edb8d1da6",
  "last_report_commit": "db6d8573409d1447c47953cfbbd2c709a8138d62",
  "intraday_news_state_tip": "c83554b8970b0a68b4bf4f50808f251c4d48e4ae",
  "premarket_news_machines": {
@@ -3434,7 +3435,7 @@
  "intraday_range_state_tip": "f46cf5a89f2e67d236922ed8c029ffa0eb667d12",
  "intraday_range_state_tip_short": "f46cf5a",
  "read_only": true,
- "state_commit_short": "777c01a",
+ "state_commit_short": "9d66170",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3846,7 +3847,7 @@
  "premarket_news_report_commit_full": "10bfc4b6633287575a3d30999a4d4020974f7772",
  "premarket_news_state_commit_full": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "premarket_news_state_tip_short": "9223e5a",
- "intraday_news_state_commit_full": "777c01a7517b037d10191dd187309484200a1e88",
+ "intraday_news_state_commit_full": "9d661705492ba5a4c673a92856c6ac2edb8d1da6",
  "intraday_news_state_tip_short": "c83554b",
  "intraday_news_report_commit_full": "db6d8573409d1447c47953cfbbd2c709a8138d62",
  "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
