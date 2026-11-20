@@ -1,3 +1,78 @@
+## 盘中 · 2026-11-20 约 14:35 ET（03:35 HKT Sat Nov 21）· 定时 · 盘中新闻 · 第六档 · 部分降级 · SILENT
+
+数据时间（美东）：**2026-11-20 约 13:43 ET – 约 14:35 ET**（港时约 **02:43 – 03:35 HKT Sat Nov 21**；本档触发 **2026-11-20T19:35:45.329Z ≈ 14:35:45 ET / 03:35:45 HKT**，较 :34 目标约 **晚 1 分 45 秒**；与 OBS-036 同类，**仍是盘中第六档（周五盘中最后一档），timing exact / lateMinutes 约 2，勿改 cron**；**美东冬令时 EST=UTC−5**。上档第五档已覆盖 11/20 约 12:36 – 约 13:43 ET，那段已报项本档标「续」，勿再抬。窗止以本档实际取样为准：Yahoo 个股/股指约 **14:37 ET**，期货与油价/黄金约 **14:27 ET**，VIX / 10 年期约 **14:22 ET**，官方页约 **03:37–03:40 HKT**，Finnhub 持仓/主要报价约 **14:39–14:40 ET**。）
+行情状态：文中价位、涨跌幅为 Yahoo Finance 公开页 / Finnhub quote 口径，**非** Gateway 持仓估值。个股与股指 Yahoo chart 取样约 **14:37 ET**（相对周四收盘）。SNDK 本档 Yahoo 约 **79.63（−15.64%）**，只作样本、不另抬。
+上次运行：`intraday_news` = 11/20 第五档 ~13:43 ET（**SILENT** · 无新官方宏观打印、无新理事会讲稿，库克讲稿已由第四档 SHORT，特朗普海外数据中心口头表态只记不抬，Barr 14:15 ET 讨论当时尚未公布）；`premarket_news` = 2026-11-20T13:38:56.715Z（11/20 盘前，**SILENT**）；`intraday_range` = 2026-11-20 05:00 HKT 收盘后区间（ok_degraded，基于 11/19 周四收盘、供 11/20 周五，**SILENT**）
+
+数据源状态：
+- MacBook ✅ **在线**（`6720f21c-…`，约 03:37 HKT `ListMachines`）：合天引擎 **8787** 在听（Python PID 2692），`/tmp/asst_get.py` HMAC 可读；IB Gateway **4001 未在听**，`status.connected=false`，`connectivity_state=disconnected`，`values_trustworthy=false`，`account_ready=false`，`/assistant/v1/positions=[]`。**不能把空持仓当成已清仓**。Mac mini ❌ **离线**（`072d4fa3-…`）→ **不要硬连**。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**快照后若有成交，股数可能不准**。
+- 关注列表 ✅ **可读**（本档 MacBook HMAC `/assistant/v1/watchlist`；面板 follow 空，watch=NOK，NOK 已在持仓）。
+- 选股：64 只，与 MacBook `/Users/yongqian/ibkr-engine/config/stock_picks.json` 及上档第五档 / 第四档 / 第三档 / 第二档 / 第一档 / 盘前 / 05:00 区间种子一致（sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`，generated_at 2026-10-04；本档对该机文件再核 checksum）。宇宙去重 **67**。
+- Finnhub ✅（本档在 MacBook 前台用钥匙串 `ibkr-engine.finnhub-api-key` 拉取，密钥只写入该机 `/tmp/finnhub_key.txt`，跑完已删除；**密钥未写入工作目录/仓库**）：company-news **67/67**、fail 0、calls **81**（本档无 429 补拉）；本窗公司新闻命中 **0**；持仓窗内 **0**（genuine **0**）；general **1**。源站公司新闻本窗索引最晚为空（上档第五档窗内最晚约 **13:06 ET**，本窗 13:43 ET 之后的公司条目可能仍滞后；已用 Yahoo RSS / Google News / CNBC RSS 补记）。general 最晚约 **13:55 ET**。Finnhub 持仓与主要个股报价本档 **13/13** 成功（约 14:39–14:40 ET）。
+- SEC EDGAR ✅ **67/67**（UA「ibkrAI research albert@example.com」；受理时间转 EST）：本窗命中 **5**，**持仓新申报 0**；全部为选股侧例行 JPM **424B2**（约 14:17–14:32 ET），见下。
+- 补充：CNBC / Fed RSS（press_all / press_monetary / speeches 本窗 **0** 条新官方条目——库克稿 `pubDate` 仍为 **12:15 ET**，已由第四档 SHORT）、Yahoo Finance chart / 期货公开价（**BRK.B Yahoo 代码 404**，其余 **77/78** 成功）、Yahoo/Google News RSS（Yahoo MPC / AEP 本档 SSL 超时）、联邦公报 API、持仓官网新闻室、白宫简报室/声明/行政行动/讲稿列表页。`spacex.com/updates` HTTP **200** 但正文过短，无可引用新官方更新；`newsroom.intel.com` 与英特尔 releases URL **403**（intel.com 新闻室 200，仍是上档已记的两篇 11/20 稿，见持仓 INTC）；IBKR press URL HTTP 200 但正文是站点 **404** 页；商务部新闻/新闻稿为站点挑战页；特斯拉 IR **403**；BLS 日程页、BIS press、CNBC 11/20 live / 日页 URL **404**。白宫列表页未见 `2026/11/20` 书面稿链接。Exa 本档未用。
+
+股票池：持仓 4 + 选股 64 + 关注 1，去重 **67**（重叠：持仓∩选股 SPCX；关注已在持仓 NOK；本档关注列表可读，watch=NOK）。
+
+---
+
+## 1. 宏观
+
+1. **Barr 14:15 ET 讨论：日程已过，官网稿仍未挂出，不预判、不抬**：联储 11 月日历仍列 **11/20 2:15 p.m. ET** 理事 Barr 在华盛顿 FinRegLab 2026 AI Symposium 作「Artificial Intelligence」讨论（`Watch Live`）。本窗已覆盖该时点（窗止约 14:35 ET）。本档核 `barr20261120a/b/c`、证词页、会议电话 / 公开会议探测页均为 **404**；讲稿与新闻稿 RSS 本窗 **0** 条新条目，最新讲稿仍是第四档已 SHORT 的库克稿（RSS `pubDate` 12:15 ET）。**讨论时间已过，但官方讨论稿/讲稿仍未挂出；不根据媒体预告或日程臆测内容，不抬成 major_macro。**
+2. **特朗普海外数据中心口头表态（续，只记不抬）**：CNBC 同一篇 [Trump vows to stop U.S. companies from building data centers abroad](https://www.cnbc.com/2026/11/20/trump-data-centers-ai-companies-tax.html) 本窗 RSS 约 **14:15 ET** 再现（上档第五档已按约 13:35 ET 只记不抬；Yahoo 约 14:04 ET 亦有转载）。本档再核白宫简报室、声明稿、总统行政行动与讲稿列表页，**仍未见**对应的 11/20 书面事实清单、行政令或新闻稿（列表页无 `2026/11/20` 新链接）。按未成文口头表态、且无白宫书面稿可核的口径，**续、不重抬**。不预判后续是否会有正式文件。
+3. **CNBC：特朗普称与习近平谈到黄仁勋、以及仍信任 Lutnick（媒体，只记不抬）**：CNBC 约 **14:15 ET** 头条 [Trump says he discussed Jensen Huang with Xi, apparently contradicting Bessent](https://www.cnbc.com/2026/11/20/treasury-secretary-scott-bessent.html) 所用链接与上档已记的 Bessent 采访页为同一地址；约 **14:16 ET** 另有 [Trump says he still has confidence in Lutnick](https://www.cnbc.com/2026/11/20/trump-lutnick-commerce-china-ai.html)。这是媒体对总统口头表态 / 采访的标题，**不是**白宫或财政部本窗新挂的书面新闻稿（财政部新闻稿页可见条目仍止于更早日期，未见 11/20 新稿）。**只记不抬**，不把媒体标题写成已公布的对华芯片或商务部长人事政策。
+4. **库克讲稿、密歇根终值、SFOS、Waller 开场致辞、Bessent 采访（续，不重抬）**：库克官网讲稿 `cook20261120a.htm` 本档仍为 **200**，RSS 时间仍是 **12:15 ET**，已由第四档 SHORT，**续、不重抬**。密歇根 11 月情绪终值与联储 SFOS `other20261120a`（10:00 ET）已由第二档只记不抬；Waller 开场致辞 `waller20261120a.htm` 本档仍为 **200**，RSS 仍是 **08:25 ET**。`other20261120b/c/d`、`monetary20261120a/b/c/d`、`enforcement20261120a`、`bcreg20261120a` 以及 `cook20261120b` / `waller20261120b` 均为 **404**。Fed press_all / press_monetary / speeches RSS 本窗 **0** 条新条目。
+5. **已 SHORT 或已处理的宏观（续）**：BIS 临时最终规则 RIN 0694-AK50（11/19 盘前 SHORT）；杰斐逊 11/19 讲稿；巴尔 11/18 讲稿；10 月 27–28 日 FOMC 纪要；NVDA 8-K CEO 更迭、十月 PPI/CPI/NFP、初请失业金、费城联储、十月 LEI、FinCEN 拟议规则、白宫三边声明、Davies 任国家网络主任人事稿等已处理口径 = **续**。11/20 联邦公报可见公务员规则、信息征集等例行文件，AK50 条目日期仍为 **11/19**，未见新的该出口管制规则节点或理事会/FOMC 级打印。
+6. **盘中股指与波动（媒体 + 价量，续，只记不抬）**：Yahoo 约 14:37 ET 报标普 500 **6961.56（−2.99%）**、纳斯达克 **22812.16（−4.47%）**、道指 **48454.90（−1.31%）**；VIX 约 **33.25（+16.91%，14:22 ET）**，10 年期美债收益率 `^TNX` 约 **4.938（−2.26%，14:22 ET）**；WTI `CL=F` 约 **83.41（+1.18%，14:27 ET）**，布伦特 `BZ=F` 约 **89.94（+0.56%）**；COMEX 黄金 `GC=F` 约 **3514.10（−4.65%，14:27 ET）**，只作样本。相对上档第五档约 13:46 ET 的取样（标普约 −2.24%、纳指约 −3.70%、道指约 −0.70%、VIX 约 32.27），本窗股指跌幅与波动率继续扩大。CNBC 约 14:25 ET 继续以 [S&P 500 and Dow enter correction, Nasdaq wipes out 2026 gain](https://www.cnbc.com/2026/11/19/stock-market-today-live-updates.html) 作盘中直播标题，另有约 14:33 ET「芯片股出现大规模看空交易」等市场稿。第四、第五档已记「进入回调 / 纳指抹去 2026 年涨幅 / Anthropic 带动 AI 抛售」这类标题，**价量与媒体标题单独不够另抬**。
+7. **黄仁勋将出席参议院银行委员会公开听证（媒体转述，只记不抬）**：CNBC 约 **14:27 ET** [Jensen Huang to testify publicly before Senate banking panel, Chairman Scott says](https://www.cnbc.com/2026/11/20/jensen-huang-nvidia-senate-testimony.html)，称委员会主席 Scott 表示黄仁勋将公开作证。NVDA 在选股名单、不在持仓；这不是英伟达 IR / 8-K，也不是联储或白宫宏观打印，**只记不抬**。
+8. **Finnhub general 本窗 1 条（媒体评论，不抬）**：约 13:55 ET CNBC Make It「pent-up quits」劳动力市场评论，不是官方就业打印。
+
+---
+
+## 2. 公司（并集命中）
+
+### 持仓
+
+1. **【持仓】SPCX** · 本窗 **无 8-K**。`spacex.com/updates` HTTP 200 但正文过短，无可引用新官方更新。Finnhub 持仓窗内 **0** 条。Yahoo RSS 本窗 3 条均为第三方标题（约 13:50 ET Fool「Forget SpaceX…」空间股比较；约 13:47 ET Cramer 谈其他航天股；约 14:01 ET 加密货币资金流向 Anthropic），**不是**发行人官网或 8-K。Google News 约 13:44 ET 仍有特斯拉与 SpaceX 并购的分析师评论，第五档已记同类标题，**续、不抬**。第三档已核的 Apollo / 高盛约 **440 亿美元** GPU 融资、第四档已记的 Fool/FT 约 **320 亿美元**债券/芯片地点，均不是 SpaceX 官网或 8-K，**续、不重抬**。Yahoo 约 14:37 ET 报 **$129.20（−6.67%）**，日内高/低约 133.84 / 127.95；Finnhub 约 14:39 ET 报 129.75 / 前收 138.43（−6.27%）。价量 alone 不够抬。
+2. **【持仓】INTC** · 本窗 **无 8-K**。intel.com 新闻室 HTTP 200，11/20 可见条目仍是上档已记的两篇：意见栏 *Post-Quantum Cryptography Performance*（第三档已有，**续、不抬**）与 *Supercomputing 2026*（第五档已记，展会/产品演示稿，**不是 8-K 或 IR 硬声明**，续、不抬）。本档新闻室**未见**新的第三篇 11/20 稿。`newsroom.intel.com` 与 releases URL 本档仍 **403**。Finnhub 持仓窗内 **0** 条。Google News 约 13:47 ET 有一条转述总统谈 Lutnick 并提及「买过英特尔股票」的社交媒体标题，不是英特尔官网或 8-K，**不写成发行人官方硬声明，不抬**。Yahoo 约 14:37 ET 报 **$52.88（−5.10%）**，日内高/低约 56.48 / 52.29；Finnhub 约 14:39 ET 报 53.04 / 前收 55.72（−4.81%）。价量 alone 不够抬。
+3. **【持仓】NOK** · Finnhub 本窗 0 条，本窗无新申报。诺基亚新闻室 / 新闻稿页 HTTP 200，可见日期仍止于 **18 Nov 2026** 及更早，**未见 11/20 新官方稿**。Yahoo / Google News 本窗无新的持仓官方稿。Yahoo 约 14:37 ET 报 **$6.91（−7.83%）**，日内高/低约 7.32 / 6.86；Finnhub 约 14:39 ET 报 6.94 / 前收 7.50（−7.47%）。价量 alone 不够抬。
+4. **【持仓】IBKR** · Finnhub 本窗 0 条，本窗无新申报。IR 页 HTTP 200，未见 11/20 新稿；press URL 是站点 404 页。Yahoo / Google News 本窗无新的持仓官方稿。Yahoo 约 14:37 ET 报 **$71.32（−5.72%）**，日内高/低约 75.37 / 71.02；Finnhub 约 14:39 ET 报 71.51 / 前收 75.65（−5.47%）。价量 alone 不够抬。
+
+#### 选股 / 关注命中（摘要）
+
+- **AI / 芯片板块媒体**：大量挂在 NVDA / AMD / MU / SNDK 等第三方索引或 Yahoo 标题下（如约 14:13 ET「有报道称 Google 削减 Broadcom AI 芯片计划」致 AVGO 大跌的媒体稿、SemiAnalysis 下调预测等），属市场与板块稿，不是持仓发行人官方声明。芯片与存储股本窗继续走弱（如 NVDA Yahoo 约 129.63、−11.20%；MU 约 601.62、−12.86%；AMD 约 423.90、−13.35%；SNDK 约 79.63、−15.64%），价量不另抬。黄仁勋参议院听证见宏观第 7 条，只记不抬。
+- Finnhub general 本窗 1 条，见宏观第 8 条。
+- 关注列表本档可读，watch=NOK，无超出持仓的新关注代码。
+
+### SEC EDGAR（11/20 约 13:43 ET – 约 14:35 ET；检索上沿用至 14:50 ET，实际命中均在 14:32 ET 或更早）
+
+读取 **67/67**，本窗命中 **5**，**持仓新申报 0**。全部为选股侧例行 JPM：**424B2** 五份（受理约 14:17、14:29、14:31、14:31、14:32 ET，均为初步定价补充）。无 8-K / 6-K / 10-Q / 新的持仓申报。
+
+### 行情样本（Yahoo chart，约 14:37 ET；期货/油价/黄金约 14:27 ET；VIX / TNX 约 14:22 ET；相对周四收盘。Finnhub 持仓报价约 14:39 ET：IBKR 71.51、INTC 53.04、NOK 6.94、SPCX 129.75，与 Yahoo 最后一笔略有差异）
+
+| 代码 | Yahoo | 涨跌 | 日内高/低 |
+| --- | ---: | ---: | --- |
+| IBKR | 71.32 | −5.72% | 75.37 / 71.02 |
+| INTC | 52.88 | −5.10% | 56.48 / 52.29 |
+| NOK | 6.91 | −7.83% | 7.32 / 6.86 |
+| SPCX | 129.20 | −6.67% | 133.84 / 127.95 |
+| NVDA | 129.63 | −11.20% | 143.73 / 128.75 |
+| ^GSPC | 6961.56 | −2.99% | 7198.67 / 6944.72 |
+| ^IXIC | 22812.16 | −4.47% | 23837.76 / 22741.77 |
+| ^DJI | 48454.90 | −1.31% | 49594.90 / 48357.11 |
+
+### 结论与推送
+
+- `material_new_holding_event` = **false**（持仓四只本窗无发行人 8-K / 新的官网硬声明；EDGAR 持仓新申报 0；Finnhub 持仓窗内 0 条；SPCX 融资与并购评论均为已记第三方稿，续不重抬；INTC 新闻室两篇 11/20 稿均为续；NOK / IBKR 无 11/20 官方稿；价量单独不够抬。）
+- `major_macro` = **false**（本窗无新的官方宏观打印，亦无理事会/主席新挂出的政策立场级讲稿；库克讲稿已由第四档 SHORT → 续；Barr 14:15 ET 讨论时间已过但官网稿仍未挂出，不预判、不抬；特朗普海外数据中心口头表态白宫书面稿仍未见，续只记不抬；黄仁勋/习近平/Lutnick 相关为 CNBC 媒体标题，财政部/白宫本窗无新书面新闻稿，只记不抬；Bessent 采访、密歇根终值、SFOS、Waller 开场致辞均续、不重抬；BIS IFR、杰斐逊 / 巴尔讲稿与 FOMC 纪要已 SHORT 标续；股指/VIX/油价为媒体+价量，不够抬。）
+- 推送：**SILENT**（material_new 与 major_macro 均为假；不向峰哥短推「无变化」。库克讲稿已在第四档短推，不重复。）本档部分降级原因见数据源状态（Gateway 未连、持仓快照、Mac mini 离线、Finnhub 公司新闻本窗 0 条且索引可能滞后、部分官网 403、CNBC 11/20 live 页 404、Yahoo BRK.B 404、Yahoo MPC/AEP RSS 超时、SpaceX updates 正文过短、IBKR press 为站点 404 页、白宫列表页为重前端渲染但未见 11/20 新书面链接）。
+
+---
+
+生成：2026-11-21 03:45 HKT · #134 盘中新闻（定时·第六档·部分降级·MacBook在线但Gateway未连、Mac mini离线·持仓快照·关注可读·Finnhub 67/67·EDGAR 67/67·SILENT·无新持仓硬事件、无新官方宏观打印；Barr 14:15 讨论稿仍未挂出，不预判） · 只读
+
+只报事实，不构成买卖建议。
+
 ## 盘中 · 2026-11-20 约 13:43 ET（02:43 HKT Sat Nov 21）· 定时 · 盘中新闻 · 第五档 · 部分降级 · SILENT
 
 数据时间（美东）：**2026-11-20 约 12:36 ET – 约 13:43 ET**（港时约 **01:36 – 02:43 HKT Sat Nov 21**；本档触发 **2026-11-20T18:43:21.856Z ≈ 13:43:21 ET / 02:43:21 HKT**，较 :34 目标约 **晚 9 分 22 秒**；与 OBS-036 同类，**仍是盘中第五档，timing exact / lateMinutes 约 9，勿改 cron**；**周五盘中第五档**；**美东冬令时 EST=UTC−5**。上档第四档已覆盖 11/20 约 11:40 – 约 12:36 ET，那段已报项本档标「续」，勿再抬。窗止以本档实际取样为准：Yahoo 个股/股指约 **13:46 ET**，期货与油价/黄金约 **13:36 ET**，VIX / 10 年期约 **13:31 ET**，官方页约 **02:46–02:49 HKT**，Finnhub 持仓/主要报价约 **13:47–13:49 ET**。）
