@@ -454,7 +454,8 @@
    "status": "ok_degraded",
    "run": "run1120i4",
    "note": "SHORT fourth; Cook speech cook20261120a posted this window (RSS 12:15 ET; 404 in third); personal views not FOMC; FH 0/0; EDGAR JPM424B2x5; WH Davies personnel 11:53 ET recorded not raised; Barr 14:15 not out; OBS-036 ~2min",
-   "report_commit": "03acac374064499b44bafc7a247f9fd7bb754e63"
+   "report_commit": "03acac374064499b44bafc7a247f9fd7bb754e63",
+   "state_body": "7d3044ab987af0d70bc00623046be97cba4276b7"
   },
   {
    "date_et": "2026-11-20",
@@ -2984,7 +2985,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "9d661705492ba5a4c673a92856c6ac2edb8d1da6",
+ "state_commit_body": "7d3044ab987af0d70bc00623046be97cba4276b7",
  "last_report_commit": "03acac374064499b44bafc7a247f9fd7bb754e63",
  "intraday_news_state_tip": "72ae1abeedda58d07de38305e683bab3bbe2d45e",
  "premarket_news_machines": {
@@ -3437,7 +3438,7 @@
  "intraday_range_state_tip": "f46cf5a89f2e67d236922ed8c029ffa0eb667d12",
  "intraday_range_state_tip_short": "f46cf5a",
  "read_only": true,
- "state_commit_short": "9d66170",
+ "state_commit_short": "7d3044a",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3849,7 +3850,7 @@
  "premarket_news_report_commit_full": "10bfc4b6633287575a3d30999a4d4020974f7772",
  "premarket_news_state_commit_full": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "premarket_news_state_tip_short": "9223e5a",
- "intraday_news_state_commit_full": "9d661705492ba5a4c673a92856c6ac2edb8d1da6",
+ "intraday_news_state_commit_full": "7d3044ab987af0d70bc00623046be97cba4276b7",
  "intraday_news_state_tip_short": "72ae1ab",
  "intraday_news_report_commit_full": "03acac374064499b44bafc7a247f9fd7bb754e63",
  "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
