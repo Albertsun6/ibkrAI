@@ -1782,7 +1782,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "fd721ac8a8ee7c375fc4d528fdea269ce8064475",
+ "intraday_news_state_commit": "777c01a7517b037d10191dd187309484200a1e88",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "11/20 first slot SILENT (UMich final and Barr 14:15 not yet posted); window start ~09:43 ET",
  "intraday_news_push_reason": "SILENT: material_new=false AND major_macro=false (UMich November final official 10:00 ET verified this window: sentiment 51.5 vs Oct 48.0 (+7.3%; prelim was 51.0); current 49.4; expectations 52.9; year-ahead inflation expectations 4.7% to 3.7%, 5-year 3.5% to 3.3%; interviews Oct 20-Nov 16; university survey, not CPI/PPI/NFP or FOMC; same treatment as 11/19 slot-2 Conference Board LEI and recent jobless/Philly/NAR, recorded not raised; Fed Senior Financial Officer Survey September results official 10:00 ET (other20261120a; 91 banks, reserve-management technical survey), recorded not raised; no new official Board/Chair policy speech this window (barr20261120a/b still 404; other 11/20 speech probes 404; monetary20261120a/b 404); Waller opening remarks CONT; BIS IFR, Jefferson, Barr 11/18, FOMC minutes already SHORT CONT; Anthropic/session-two media and index/VIX/oil are media+price action, not raised; INTC newsroom still 11/19, no 11/20 official; NOK/IBKR no new official; SPCX media on lenders/chip debt/Tesla talks CONT, updates page too short, no 8-K; EDGAR holdings 0 (JPM 424B2 x9 routine); px/volume alone not enough; Barr 14:15 ET FinRegLab discussion not yet posted, do not prejudge)",
@@ -1893,7 +1893,7 @@
  "premarket_window_et": "2026-11-19T16:20/2026-11-20T08:38",
  "premarket_news_state_commit": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "report_commit": "9f4084165e7510b8f7ca805f38a61e3eceee4f67",
- "state_commit": "fd721ac8a8ee7c375fc4d528fdea269ce8064475",
+ "state_commit": "777c01a7517b037d10191dd187309484200a1e88",
  "push_reason": "SILENT: material_new=false AND major_macro=false (UMich November final official 10:00 ET verified this window: sentiment 51.5 vs Oct 48.0 (+7.3%; prelim was 51.0); current 49.4; expectations 52.9; year-ahead inflation expectations 4.7% to 3.7%, 5-year 3.5% to 3.3%; interviews Oct 20-Nov 16; university survey, not CPI/PPI/NFP or FOMC; same treatment as 11/19 slot-2 Conference Board LEI and recent jobless/Philly/NAR, recorded not raised; Fed Senior Financial Officer Survey September results official 10:00 ET (other20261120a; 91 banks, reserve-management technical survey), recorded not raised; no new official Board/Chair policy speech this window (barr20261120a/b still 404; other 11/20 speech probes 404; monetary20261120a/b 404); Waller opening remarks CONT; BIS IFR, Jefferson, Barr 11/18, FOMC minutes already SHORT CONT; Anthropic/session-two media and index/VIX/oil are media+price action, not raised; INTC newsroom still 11/19, no 11/20 official; NOK/IBKR no new official; SPCX media on lenders/chip debt/Tesla talks CONT, updates page too short, no 8-K; EDGAR holdings 0 (JPM 424B2 x9 routine); px/volume alone not enough; Barr 14:15 ET FinRegLab discussion not yet posted, do not prejudge)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3048,7 +3048,7 @@
   "hmac": true,
   "positions_empty_not_flat": true
  },
- "intraday_news_state_commit_body": "fd721ac8a8ee7c375fc4d528fdea269ce8064475",
+ "intraday_news_state_commit_body": "777c01a7517b037d10191dd187309484200a1e88",
  "intraday_news_obs036": "trigger 2026-11-20T15:34:48.649Z ≈ 10:34:48 ET / 23:34:48 HKT, about +48 seconds vs :34; timing exact / lateMinutes ~0-1; still second intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3109,7 +3109,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "fd721ac8a8ee7c375fc4d528fdea269ce8064475",
+ "state_commit_body": "777c01a7517b037d10191dd187309484200a1e88",
  "last_report_commit": "5808e6b0a8a4395ed7750c68b07343b987f1874f",
  "intraday_news_state_tip": "87f78c4b678ded838cd1ad5364c19bad19007462",
  "premarket_news_machines": {
@@ -3562,7 +3562,7 @@
  "intraday_range_state_tip": "f46cf5a89f2e67d236922ed8c029ffa0eb667d12",
  "intraday_range_state_tip_short": "f46cf5a",
  "read_only": true,
- "state_commit_short": "fd721ac",
+ "state_commit_short": "777c01a",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3974,7 +3974,7 @@
  "premarket_news_report_commit_full": "10bfc4b6633287575a3d30999a4d4020974f7772",
  "premarket_news_state_commit_full": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "premarket_news_state_tip_short": "9223e5a",
- "intraday_news_state_commit_full": "fd721ac8a8ee7c375fc4d528fdea269ce8064475",
+ "intraday_news_state_commit_full": "777c01a7517b037d10191dd187309484200a1e88",
  "intraday_news_state_tip_short": "87f78c4",
  "intraday_news_report_commit_full": "9f4084165e7510b8f7ca805f38a61e3eceee4f67",
  "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
@@ -4536,12 +4536,12 @@
  },
  "prev_intraday_news": {
   "report": "reports/2026-11-20/intraday-news.md",
-  "commit": "ff033823cb53fc145133fed62646aafe31dd2b3a",
-  "window_et": "2026-11-20T08:38/2026-11-20T09:43",
-  "trigger": "2026-11-20T14:37:20.085Z",
-  "note": "11/20 盘中第一档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；持仓快照(MacBook在线但Gateway未连，mini离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=81 hits=25 holdings=3 genuine 0（MacBook钥匙串拉取，密钥未入库）；索引公司约08:55 ET general约09:06 ET；EDGAR 67/67 hits=9 holdings 0；Waller开场致辞续只记不抬；无新官方宏观打印；持仓无新硬事件；UMich终值10:00 ET与Barr 14:15 ET讨论尚未公布，不预判",
+  "commit": "9f4084165e7510b8f7ca805f38a61e3eceee4f67",
+  "window_et": "2026-11-20T09:43/2026-11-20T10:38",
+  "trigger": "2026-11-20T15:34:48.649Z",
+  "note": "11/20 盘中第二档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；持仓快照(MacBook在线但Gateway未连，mini离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=81 hits=0 holdings=0 genuine 0（MacBook钥匙串拉取，密钥未入库）；公司新闻本窗无索引条目 general约10:17 ET；EDGAR 67/67 hits=9 holdings 0；UMich 11月终值官网已核（情绪51.5、一年期通胀预期4.7%→3.7%）只记不抬；Fed SFOS 9月调查 10:00 ET 官方已核只记不抬；持仓无新硬事件；Barr 14:15 ET讨论尚未公布，不预判",
   "push": "SILENT",
-  "slot": "first ~09:43 ET / 22:43 HKT"
+  "slot": "second ~10:38 ET / 23:38 HKT"
  },
  "intraday_news_first_slot_2026_11_20": {
   "date": "2026-11-20",
