@@ -1751,12 +1751,12 @@
  "major_macro": false,
  "major_macro_note": "No new official macro print or newly posted Board speech this window. Jefferson already SHORT in first slot; Fed enforcement, WH declaration, 11/18 Asia fact sheet, LEI, BIS IFR, FOMC minutes, Barr 11/18 already handled; jobless claims and Philly Fed already recorded not raised. FinCEN 11/19 FR Proposed Rule backfilled not raised. Anthropic IPO and continued index/VIX move recorded not raised (media+price). Barr FinRegLab discussion calendared Nov 20 14:15 ET; Cook transcript still 404.",
  "prev_premarket": {
-  "report": "reports/2026-11-19/premarket-news.md",
-  "commit": "e2210016b6a3edb98c9922b32ce6072a6c066079",
-  "window_et": "2026-11-18T16:20/2026-11-19T08:38",
-  "trigger": "2026-11-19T13:38:26.350Z",
-  "note": "11/19 盘前 ok_degraded SHORT：Yahoo 77/78 (BRK.B 404)；持仓快照(MacBook在线但Gateway未连，mini离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=98 hits=681 holdings=82 genuine 0；EDGAR 67/67 hits=64 holdings 0；BIS IFR RIN 0694-AK50 联邦公报 11/19 正式刊登并即日生效（2026-23529，91 FR 74970）抬为 major_macro；官方初请失业金 203,000 与费城联储制造业 6.3 只记不抬；FOMC纪要与巴尔讲稿已SHORT标续",
-  "push": "SHORT"
+  "report": "reports/2026-11-20/premarket-news.md",
+  "commit": "10bfc4b6633287575a3d30999a4d4020974f7772",
+  "window_et": "2026-11-19T16:20/2026-11-20T08:38",
+  "trigger": "2026-11-20T13:38:56.715Z",
+  "note": "11/20 盘前 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404；SNDK 盘前1m序列异常已排除)；持仓快照(MacBook在线但Gateway未连，mini离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=102 hits=511 holdings=44 genuine 0；EDGAR 67/67 hits=37 holdings 0；Waller 08:25 ET 开场致辞已核只记不抬；无新官方宏观打印；持仓无新硬事件",
+  "push": "SILENT"
  },
  "machines": {
   "macbook": "online",
@@ -1800,9 +1800,9 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-20/premarket-news.md",
  "premarket_window_et": "2026-11-19T16:20/2026-11-20T08:38",
- "premarket_news_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
+ "premarket_news_state_commit": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "report_commit": "10bfc4b6633287575a3d30999a4d4020974f7772",
- "state_commit": "295525114f61bd80d4afb0d7b31af8e51fe31898",
+ "state_commit": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "push_reason": "SILENT: material_new=false AND major_macro=false (Waller 11/20 08:25 ET official Opening Remarks at College Fed Challenge Finals verified, ceremonial, no policy stance, recorded not raised; no new official macro print or monetary statement this window; BIS IFR RIN 0694-AK50 already SHORT 11/16, FR 11/19 publication already SHORT/backfilled in 11/19 premarket, CONT; Jefferson 11/19 speech already SHORT, CONT; Barr 11/18 speech already SHORT, CONT; FOMC minutes already SHORT 11/18 slot 6, CONT; Fed Harding enforcement, White House trilateral, October LEI, jobless claims, Philly Fed, FinCEN Proposed Rule already recorded not raised, CONT; GDPNow 2026:Q4 3.2% CONT (Updated Nov 18, next Nov 25); Nowcast no new printable point; UMich final sentiment due ~10:00 ET and Barr 14:15 ET discussion not yet posted, do not prejudge; Anthropic session-two media and futures/VIX moves are media+price action; INTC newsroom still previously recorded explainers; NOK/IBKR no new official; SPCX Finnhub window 36 Yahoo soft items genuine 0; Cameron County tax / debt / merger media, no 8-K; $74B/Starshield/Qualcomm CONT; EDGAR holdings 0; D/NEE/SNDK/TSLA filings are pick-side; premarket px alone not enough; October PPI/CPI/NFP CONT)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -2925,7 +2925,7 @@
   }
  },
  "premarket_report_commit": "10bfc4b6633287575a3d30999a4d4020974f7772",
- "premarket_state_commit": "c431a3b61548e39badaab42c634eecfafff8d270",
+ "premarket_state_commit": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "intraday_news_premarket_bridge": "premarket SILENT (Empire/Jefferson/Nowcast/FSR recorded not raised); first slot SHORT official BIS IFR",
  "intraday_news_push": "SILENT",
  "intraday_news_machines": {
@@ -2998,7 +2998,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "295525114f61bd80d4afb0d7b31af8e51fe31898",
+ "state_commit_body": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "last_report_commit": "5808e6b0a8a4395ed7750c68b07343b987f1874f",
  "intraday_news_state_tip": "71f4a4f194780c5569f99b9be3cdac91f367d1fe",
  "premarket_news_machines": {
@@ -3110,7 +3110,7 @@
  "trigger": "2026-11-20T13:38:56.715Z",
  "run_hkt": "2026-11-20T21:48+08:00",
  "premarket_news_state_tip": "4d2f43e9b0dba84c826dd7a39352dc4d84bcd0e0",
- "premarket_news_state_commit_body": "859535283c36eaf8ca15bd2397ec7d8ccd31c048",
+ "premarket_news_state_commit_body": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "state_tip": "f46cf5a89f2e67d236922ed8c029ffa0eb667d12",
  "date": "2026-11-20",
  "trigger_utc": "2026-11-20T13:38:56.715Z",
@@ -3419,7 +3419,7 @@
  "intraday_range_state_tip": "f46cf5a89f2e67d236922ed8c029ffa0eb667d12",
  "intraday_range_state_tip_short": "f46cf5a",
  "read_only": true,
- "state_commit_short": "2955251",
+ "state_commit_short": "521bb91",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3766,7 +3766,7 @@
  },
  "intraday_news_sources_note": "Finnhub 67/67 company-news window 1 (JPM 2027 outlook commentary) holdings 0 genuine 0; general 1 (CNBC NAHB); index company ~10:13 ET general ~10:00 ET; EDGAR 67/67 hits 21 holdings 0 (21 JPM 424B2); Yahoo chart 77/78 (BRK.B 404); official NAHB Nov HMI 10:00 recorded not raised",
  "premarket_news_report_commit_full": "10bfc4b6633287575a3d30999a4d4020974f7772",
- "premarket_news_state_commit_full": "c431a3b61548e39badaab42c634eecfafff8d270",
+ "premarket_news_state_commit_full": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "premarket_news_state_tip_short": "4d2f43e",
  "intraday_news_state_commit_full": "f21b3f099180377054fadf77e31978f637e7e64e",
  "intraday_news_state_tip_short": "45e4ae9",
