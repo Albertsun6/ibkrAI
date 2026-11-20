@@ -1769,7 +1769,7 @@
  "premarket_window_et": "2026-11-19T16:20/2026-11-20T08:38",
  "premarket_news_state_commit": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "report_commit": "e9e9571bf673da189210726cf7f68c4a1809c758",
- "state_commit": "3cc19ed8eceb234506ebe9ac7b6a40c3ba68260b",
+ "state_commit": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
  "push_reason": "SILENT: material_new=false AND major_macro=false (Cook 11/20 speech already SHORT in fourth slot, CONT; Waller College Fed Challenge opening remarks already recorded not raised in 11/20 premarket, CONT; Michigan final sentiment and senior financial officers survey already recorded not raised in second slot, CONT; Apollo/Goldman SpaceX financing is non-issuer media, already recorded not raised in third slot, CONT; BIS IFR RIN 0694-AK50 already SHORT 11/16, FR 11/19 publication already backfilled in 11/19 premarket, CONT; Jefferson 11/19 speech already SHORT, CONT; FOMC minutes Oct 27-28 already SHORT 11/18 slot 6, CONT; Barr 11/18 speech already SHORT slot 5, CONT; Barr 11/20 14:15 ET FinRegLab discussion time has passed but official remarks still 404 / not in RSS, not forecasted, not raised; FinCEN Proposed Rule already backfilled not raised; GDPNow 2026:Q4 3.2% CONT (next update Nov 25); Nowcast no new printable point; Trump overseas data-center / Lutnick oral remarks still have no White House written text, CONT not raised; Huang Senate testimony and reported NVDA SEC probe are media-only, recorded not raised; index/VIX/crude closes and CNBC 'correction' headline are media+price action; INTC newsroom 11/20 PQC/Supercomputing items are tech/event posts not 8-K or earnings; NOK/IBKR no new official; SPCX Finnhub window 1 Yahoo soft item genuine 0; $74B/Starshield CONT; EDGAR holdings 0; JPM 424B2/FWP are pick routine filings; Friday close px alone not enough; October PPI/CPI/NFP CONT)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -2854,8 +2854,8 @@
  "intraday_range_major_macro": false,
  "intraday_range_should_push_user": false,
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
- "intraday_range_state_commit_body": "295525114f61bd80d4afb0d7b31af8e51fe31898",
- "intraday_range_state_commit": "295525114f61bd80d4afb0d7b31af8e51fe31898",
+ "intraday_range_state_commit_body": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
+ "intraday_range_state_commit": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
  "push": "SILENT",
  "late_note": "trigger 2026-11-20T15:34:48.649Z ≈ 10:34:48 ET / 23:34:48 HKT, about +48 seconds vs :34; timing exact / lateMinutes ~0-1; still second intraday slot; 勿改 cron",
  "obs036_trigger_et": "2026-11-20T10:34:48-05:00",
@@ -2985,7 +2985,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "3cc19ed8eceb234506ebe9ac7b6a40c3ba68260b",
+ "state_commit_body": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
  "last_report_commit": "e9e9571bf673da189210726cf7f68c4a1809c758",
  "intraday_news_state_tip": "fc07968b37c0b0b584d81dc86407ee8cce10e72e",
  "premarket_news_machines": {
@@ -3161,7 +3161,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "e9e9571",
- "state_commit_body_short": "2955251",
+ "state_commit_body_short": "4a99b2c",
  "state_tip_short": "fc07968",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3271,7 +3271,7 @@
   }
  },
  "intraday_range_report_commit_full": "e9e9571bf673da189210726cf7f68c4a1809c758",
- "intraday_range_state_commit_full": "295525114f61bd80d4afb0d7b31af8e51fe31898",
+ "intraday_range_state_commit_full": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
  "window_et": "2026-11-20T13:43/2026-11-20T14:35",
  "intraday_news_tip_syncs": [
   {
@@ -3440,7 +3440,7 @@
  "intraday_range_state_tip": "f46cf5a89f2e67d236922ed8c029ffa0eb667d12",
  "intraday_range_state_tip_short": "f46cf5a",
  "read_only": true,
- "state_commit_short": "3cc19ed",
+ "state_commit_short": "4a99b2c",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
