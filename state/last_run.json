@@ -3109,7 +3109,7 @@
  },
  "trigger": "2026-11-20T13:38:56.715Z",
  "run_hkt": "2026-11-20T21:48+08:00",
- "premarket_news_state_tip": "4d2f43e9b0dba84c826dd7a39352dc4d84bcd0e0",
+ "premarket_news_state_tip": "0820484581243261c18acf0de985382cd335c57f",
  "premarket_news_state_commit_body": "521bb911186e9ef4ad5eba9462228c03af988fdc",
  "state_tip": "f46cf5a89f2e67d236922ed8c029ffa0eb667d12",
  "date": "2026-11-20",
@@ -3774,7 +3774,7 @@
  "state_body": "dd9459ccd6152b45b8f7ccf107cf4e6b194fa22f",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "e40f9aced49c3192062cb930777315803789403d",
- "state_tip_body": "80395785f02351740104445ab86149bbfbe8c8df",
+ "state_tip_body": "0820484581243261c18acf0de985382cd335c57f",
  "premarket_news_official": {
   "waller20261120a": {
    "url": "https://www.federalreserve.gov/newsevents/speech/waller20261120a.htm",
