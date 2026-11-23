@@ -3241,7 +3241,7 @@
  "run_hkt": "2026-11-24T05:19+08:00",
  "premarket_news_state_tip": "8cf4c9c4dee5f309fc135a9c469ccbf5344ae1a2",
  "premarket_news_state_commit_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
- "state_tip": "0af2255efbf2159088115c895b66c03d999ece38",
+ "state_tip": "770d40569516afb213410fa1615e3eba045e3016",
  "date": "2026-11-24",
  "trigger_utc": "2026-11-23T21:04:33.091Z",
  "pushed": true,
@@ -3274,7 +3274,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "59246ba",
  "state_commit_body_short": "6703d3b",
- "state_tip_short": "0af2255",
+ "state_tip_short": "770d405",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 49595.30859375,
@@ -3549,8 +3549,8 @@
    "tip": "71f4a4f194780c5569f99b9be3cdac91f367d1fe"
   }
  ],
- "intraday_range_state_tip": "8c5ccfc46ac0b095ab72bc152f1dbb2b28650373",
- "intraday_range_state_tip_short": "8c5ccfc",
+ "intraday_range_state_tip": "770d40569516afb213410fa1615e3eba045e3016",
+ "intraday_range_state_tip_short": "770d405",
  "read_only": true,
  "state_commit_short": "6703d3b",
  "premarket_bridge": {
@@ -3823,7 +3823,7 @@
  "state_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "c605048dc3906ef35acad0a63a69840b3c43a780",
- "state_tip_body": "c605048dc3906ef35acad0a63a69840b3c43a780",
+ "state_tip_body": "770d40569516afb213410fa1615e3eba045e3016",
  "premarket_news_official": {
   "other20261120b": {
    "url": "https://www.federalreserve.gov/newsevents/pressreleases/other20261120b.htm",
