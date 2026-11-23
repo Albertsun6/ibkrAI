@@ -1,3 +1,90 @@
+# 盘中新闻 · 2026-11-23（#134 · 模式：盘中定时 · 第五档 · 部分降级 · 静默）
+
+数据时间（美东）：**2026-11-23 约 12:39 ET – 约 13:35 ET**（港时约 **01:39 HKT – 02:35 HKT 11/24**；本档触发 **2026-11-23T18:35:20.756Z ≈ 13:35:20 ET / 02:35:20 HKT**，较 :34 目标约 **晚 1 分 20 秒**；与 OBS-036 同类，**仍是盘中第五档，timing exact / lateMinutes 约 1，勿改 cron**；**周一盘中第五档**（感恩节缩短交易周的常规周一交易日）；**美东冬令时 EST=UTC−5**。上档盘中第四档已覆盖 11/23 约 11:39 ET – 约 12:39 ET，那段已报项本档一律标「续」，**勿再抬、勿再短推**。窗止以触发时刻为准；取样：Yahoo 个股/股指约 **13:37–13:38 ET**（略晚于窗止 13:35:20，落在取样缓冲，已标明），股指期货与油价约 **13:28 ET**，VIX / 10 年期约 **13:23 ET**，Finnhub 报价约 **13:38:23–13:38:41 ET**（取样缓冲，已标明），官方页约 **13:38–13:41 ET**，EDGAR 与 Finnhub 公司新闻检索上沿至 13:50 ET，分类以触发 13:35:20 ET 为窗止。）
+行情状态：文中价位、涨跌幅为 Yahoo Finance 公开页 / Finnhub quote 口径，**非** Gateway 持仓估值。个股与股指相对**周五 RTH 收盘**计算。本窗为开盘后约第五小时；**价量单独不够抬**。相对上档约 12:40 ET 样本，主要股指与持仓股仍较周五大涨，但自日内高位略有回落，只作市场背景，**不另抬**。
+上次运行：intraday_news = 2026-11-23T17:39:05.223Z（11/23 盘中第四档，**SHORT** · 首次核到俄勒冈与弗吉尼亚州检对含 SpaceX 主体的消费者保护诉讼，**本窗起点**；后续档标续，除非出现新的官方节点）；premarket_news = 2026-11-23T13:34:26.807Z（11/23 盘前，**SILENT**）；intraday_range = 2026-11-21 05:00 HKT 收盘后区间（ok_degraded，基于 11/20 周五收盘、供 11/23 周一，**SILENT**）
+
+数据源状态：
+- MacBook ❌ **离线**（machineId 6720f21c-…），Mac mini ❌ **离线**（machineId 072d4fa3-…；iPhone Duo 亦离线）→ **不要硬连**。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**不能把空持仓当成已清仓**；**快照后若有成交，股数可能不准**。本档 ListMachines 于约 02:35 HKT 11/24 当场再查，两端仍离线。
+- 关注列表 ❌ **暂不可用**（两端机器离线，未读取 HMAC /assistant/v1/watchlist）。上次成功为 2026-11-21 05:09 HKT，当时 follow 空、watch=NOK（NOK 已在持仓）；**本档不以该缓存当作本档已读**。
+- 选股：64 只，沿用本地副本（MacBook /Users/yongqian/ibkr-engine/config/stock_picks.json，generated_at 2026-10-04，sha256 dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40）；本档机器离线，**未现场复核**。宇宙去重 **67**。
+- Finnhub ✅（本档使用盒子既有临时密钥完成读取，密钥**未写入工作目录/仓库**；两端机器离线，未从钥匙串现场复核）：company-news **67/67**、fail 0、calls **102**（67 只 + 7 个代码 429 补拉 + general 1 + 持仓/对照报价；429 补拉计数含重试次数）；检索上沿至 13:50 ET，分类以触发 13:35:20 ET 为窗止；本窗公司新闻命中 **26**（持仓窗内 **3**，均为 SPCX 第三方稿，**genuine 0**）；general **0**。源站公司新闻索引最晚约 **12:55 ET**（较上档本窗无新条目已前移）。曾 429 后补成功：VST、WAL、WMT、WPM、XEL、XOM、ZION。
+- SEC EDGAR ✅ **67/67**（UA「ibkrAI research albert@example.com」；受理时间转 EST）：检索上沿用至 13:50 ET；窗内（至 13:35:20 ET）命中 **11**，取样缓冲 **1**（AMZN 例行 Form 144，Accepted 13:36 ET）；**持仓新申报 0**。窗内 8 条为 JPM 例行 **424B2**，3 条为选股 AMZN 例行 **Form 144 / 144/A**，见下。本窗无新的英伟达 8-K，亦无 SPCX / INTC / NOK / IBKR 新申报。
+- 补充：CNBC / Fed RSS（press_all / press_monetary / speeches 本窗 **0** 条新官方条目；CNBC Top/Tech/Markets 有媒体稿，见宏观与持仓）；Yahoo Finance chart / 期货公开价（**BRK.B Yahoo 代码 404**，其余 **77/78** 成功）、Yahoo/Google News RSS、联邦公报 API、持仓官网新闻室、英伟达新闻室、白宫简报室、劳工部新闻稿、财政部新闻稿。spacex.com/updates HTTP **403**；newsroom.intel.com 与英特尔 releases URL **403**（intel.com 新闻室 200）；IBKR IR 本档 HTTP **200**（上档为 403），press URL 仍 **403**；商务部新闻/新闻稿、普查局、BLS 首页与日程、特斯拉 IR **403**；CNBC 11/23 live / 日页 URL **404**（11/22 live 页 200）。11/23 联储 monetary / other / bcreg / enforcement 及 Powell / Williams / Warsh / Jefferson / Kashkari / Barr / Bowman / Hammack / Musalem / Schmid 探测页本档均为 **404**（已存在的 cook20261120a.htm、waller20261120a.htm、other20261120a.htm、other20261120b.htm 仍为 **200**，均属已报）。本档联邦公报 11/23 条目仍为前档已记的约 **91** 条例行文件，**不是新的该类宏观打印**。另复核：[弗吉尼亚州检察长新闻稿](https://www.oag.state.va.us/media-center/news-releases/jay-jones/3162-attorneys-general-jones-and-rayfield-file-suit-against-spacex-parent-company-of-x-xai-and-grok-over-creation-and-promotion-of-child-exploitation-and-non-consensual-images-on-platform)、[弗吉尼亚州起诉状](https://www.oag.state.va.us/files/Grok-SpaceX-Complaint-As-Filed.pdf)（Last-Modified 仍为 14:42:20 GMT，与上档相同）、[俄勒冈州司法部新闻稿](https://www.doj.state.or.us/media-home/news-media-releases/ag-rayfield-takes-legal-action-against-grok-for-failing-to-block-child-exploitation/)、[俄勒冈州起诉状 PDF](https://www.doj.state.or.us/wp-content/uploads/2026/11/ODOJ-Grok-Complaint-Final-Submitted-2026-11-22.pdf)（Last-Modified 仍为 15:24:38 GMT，Content-Length 432399，与上档相同）。Exa 本档未用。
+
+股票池：持仓 4 + 选股 64 + 关注（本档不可用），去重 **67**（重叠：持仓∩选股 SPCX）。关注列表暂不可用。
+
+---
+
+## 1. 宏观
+
+1. **【本窗新官方，只记不抬】美国劳工部提出修订受托规则，重申 ERISA「唯一目的」条款**：劳工部雇员福利安全管理局（EBSA）[新闻稿](https://www.dol.gov/newsroom/releases/ebsa/ebsa20261123)署期 **2026 年 11 月 23 日**（Release Number **26-1721-NAT**），称「today issued」拟议修订投资职责规则，以澄清《雇员退休收入保障法》（ERISA）下的忠实义务。官方摘要写明：拟议规则旨在结束长达 32 年的不确定性，即受托人在退休计划投资中是否可考虑非财务因素，包括环境、社会与治理（ESG）以及多元化、公平与包容（DEI）；提案给出忠实义务的肯定表述，称 ERISA 要求计划受托人仅为计划参与者和受益人的利益行事，且唯一目的是提供退休收入或计划下的财务利益。劳工部长 Keith Sonderling 官方引述称，提案明确受托人必须「solely in the financial interests of workers and retirees」做投资决定，「not to advance political or social agendas」。若最终定稿，提案还将加强对受托人股东参与和代理投票的约束，避免为 ESG/DEI 目的影响公司行为；并拟取消「平局打破」（tiebreaker）测试和「参与者偏好」条款。官方写明拟议规则将刊登于 **11 月 24 日**《联邦公报》，公布后 60 日内征求公众意见。配套公示件见 [Public Inspection 2026-23936](https://www.federalregister.gov/public-inspection/2026-23936/loyalty-and-the-exclusive-purpose-rule-in-selecting-plan-investments-and-exercising-shareholder)（Loyalty and the Exclusive Purpose Rule in Selecting Plan Investments and Exercising Shareholder Rights）。劳工部页面未给出精确到分钟的发稿时刻；CNBC RSS 本窗 **13:14 ET** 有相关媒体条目「Trump administration proposes rule that could curb ESG investing in 401(k)s」。11/23《联邦公报》已出的约 91 条例行文件中**未见**该条（与「将登 11/24 版」一致）。本档为流水线首次核到该官方新闻稿。此为拟议规则、尚未生效，亦非联储政策声明或 CPI/NFP/FOMC 类数据打印，**只记、不作为重大宏观抬升、不短推**。
+
+2. **【本窗新官方，只记不抬】财政部「经济放逐」行动两项 13:00 ET 官方稿：制裁伊朗影子银行网络，并公布 FinCEN 趋势分析**：财政部新闻列表官方 `datetime=2026-11-23T18:00:00Z`（**13:00:00 ET**），落入本窗。  
+   - [sb0699 · Operation Economic Outcast Disrupts Iran’s Global Shadow Banking Networks](https://home.treasury.gov/news/press-releases/sb0699)：财政部称，作为 Operation Economic Outcast 的一部分，「Today」制裁 **二十余家**伊朗兑换所、前台公司及关键人员；依据包括 E.O. 13902（伊朗金融等行业）、经修订的 E.O. 13224（反恐）等。官方点名包括伊朗境内 Rahbar Bazargani Nesim Baharan Qeshm Company（Bank Sarmayeh 的 rahbar 公司）及其高管、Mina Fashki and Partners Exchange / Mellat Exchange，以及迪拜、土耳其、香港等地多家前台公司；并指定 Iran Center for Exchange of Currency and Gold。被指定或封锁人员在美国境内或由美国人持有/控制的财产将被冻结。该行动于 2026-08-24 由财政部长 Bessent 宣布的同一行动框架内，11/20 已有相关官方稿（「Targets Corrupt Regime Insiders…」）= **前稿为续，本条为该行动的新一轮指定**。  
+   - [sb0698 · Treasury Identifies Nearly $15 Billion in Potential Iranian Shadow Banking](https://home.treasury.gov/news/press-releases/sb0698)：FinCEN 新一期 Financial Trend Analysis 识别 **约 147 亿美元**（2025 年 1 月至 2026 年 8 月）可能与伊朗影子银行相关的金融活动。官方写明最常见资金路径包括：中国内地银行至阿联酋银行约 **26 亿美元**、新加坡至阿联酋约 **9.81 亿美元**、英国至阿联酋约 **9.22 亿美元**；并提示马绍尔群岛与英属维尔京群岛注册公司被利用的风险。标题中的「近 150 亿美元」对应正文约 147 亿美元，「潜在」为官方用词，并非已确认的已制裁金额。  
+   两项均为财政部/FinCEN/OFAC 官方执法与分析稿，不是联储货币政策或主要宏观数据打印，**只记、不作为重大宏观抬升、不短推**。油价本窗约 **WTI −2.84% / Brent −2.83%**（期货约 13:28 ET），价量单独不够抬，且不能把油价变动归因于上述稿件。
+
+3. **【续，不重抬】英伟达 8-K：董事会恢复黄仁勋总裁、CEO 与董事职务**：已由 11/23 第一档 **SHORT**。Form 8-K Accession [0001045810-26-000090](https://www.sec.gov/Archives/edgar/data/1045810/000104581026000090/0001045810-26-000090-index.htm) Accepted **08:57:54 ET**，Item 5.02/9.01。本档英伟达新闻室最新仍是同一份 **November 23, 2026**「NVIDIA Board Reinstates Jensen Huang as President, CEO and Board Director」，另有同日节日博客「Merry Making: Play, Build and Create With NVIDIA Technologies This Holiday Season」，**未见本窗新的职务变动或后续官方 8-K**。本窗 EDGAR 无新的英伟达申报。CNBC / Yahoo 本窗多条跟进（含约 13:00–13:22 ET 的行情直播稿、分析师上调，以及 Yahoo 约 13:12 / 13:26 ET「Huang to testify before U.S. Senate on Dec. 3」类标题）；**未见参议院委员会官网通知，亦未见英伟达新闻室就此发稿**，不以媒体稿代替官方，**不另抬**。上档已记的总统对 CNBC 口头表态（无白宫书面稿）= **续、不重抬**。Yahoo 约 13:38 ET 报 **$164.60（+31.12%）**，日内高/低约 171.50 / 156.93；Finnhub 约 13:38:41 ET 报 164.72 / 前收 125.53（+31.22%）。价量单独不够抬。
+
+4. **【无新打印】联储**：press_all / press_monetary / speeches RSS 本窗 **0** 条新官方条目。最新仍为 11/20 的 College Fed Challenge 获奖公告、高级财务官准备金调查、Cook「The U.S. Economy in Global Context」与 Waller 开场白，以及更早的 10/28 FOMC 纪要等，均已报 = **续**。11/23 讲稿探测页仍 404；Barr 11/20 14:15 讨论官网稿仍 404，**不预判、不抬**。GDPNow 仍为已报的 11/18 口径、下次约 11/25，无新打印点。
+
+5. **【续，只记不抬】白宫简报室**：仍见 11/23 ICYMI 航空运行保障稿与「Voting Begins for the 2026 National Thanksgiving Turkey Pardon Ceremony」，已由前几档记录，**不重抬**。未见本窗新的白宫书面政策声明。11/20 的行政特权/联邦合同事实清单不在本窗。
+
+6. **【续，只记不抬】联邦公报 11/23**：仍为前档已记的约 **91** 条例行文件（空域、FCC、ITC、FTZ 等），本档 newest API 未见新的劳工部受托规则（该提案官方称将登 11/24 版）。**不另抬**。
+
+---
+
+## 2. 持仓与公司
+
+1. **【持仓 · 续，不重抬】SPCX** · 俄勒冈与弗吉尼亚州检对含 Space Exploration Technologies Corp. 主体的消费者保护诉讼，已由 11/23 第四档 **SHORT**。本档复核：两份起诉状 Last-Modified 与文件大小均与上档相同（弗吉尼亚 14:42:20 GMT / 810,842 字节；俄勒冈 15:24:38 GMT / 432,399 字节）；弗吉尼亚州检察长新闻列表置顶仍是同一篇诉讼稿，未见新的立案进展、新案号或追加声明。本窗 **无 SPCX 8-K**，`spacex.com/updates` 仍 **403**，未见发行人官网回应。指控尚未经法院认定。无新的官方节点，**续、不重抬、不短推**。  
+    - Finnhub 持仓窗内 **3** 条，均为 Yahoo 第三方稿（约 12:55 ET Jefferies 给予买入评级与 210 美元目标价、约 12:53 ET 特斯拉并购委员会/Cybercab 评论、约 12:47 ET Dan Loeb 组合名单），**genuine 0**；Jefferies 启动覆盖已由上档记录为非官方硬事件，**续、不另抬**。Google News 约 12:58 ET 有「Britain says SpaceX restrictions in Ukraine ‘dented confidence and trust’」媒体转述，本档未见英国政府官网原文，且 Starlink / 乌克兰限制线此前已报，**不以媒体稿代替官方、不另抬**。  
+    - Yahoo 约 13:38 ET 报 **$135.88（+6.33%）**，日内高/低约 141.86 / 135.23；Finnhub 约 13:38:40 ET 报 135.91 / 前收 127.79（+6.35%）。较上档约 12:40 ET 的 136.11（+6.51%）略回。价量单独不够抬。
+
+2. **【持仓】INTC** · 本窗 **无 8-K**。英特尔新闻室 HTTP 200，列表仍见 11/23「Viettel Turns Complex Data Into Real-time Insight」客户案例（[新闻室链接](https://www.intel.com/content/www/us/en/newsroom/news/artificial-intelligence/viettel-real-time-operational-insights.html)），官方 newsroom_date 仍为上档已记的 **03:00 ET**，不在本窗，**续、不作为新硬事件、不抬**。Yahoo 本窗条目多为芯片板块跟涨评论。newsroom.intel.com 与 releases URL 本档 **403**。Finnhub 持仓窗内 **0** 条。Yahoo 约 13:38 ET 报 **$58.08（+13.25%）**，日内高/低约 59.52 / 56.66；Finnhub 约 13:38:41 ET 报 58.10 / 前收 51.28（+13.30%）。价量单独不够抬。
+
+3. **【持仓】NOK** · Finnhub 本窗 0 条，本窗无新申报。诺基亚新闻室 / 新闻稿页 HTTP 200，可见日期最晚仍为 **11 月 18 日**（「Nokia powers CMC Networks’ EMEA-R corridor…」，09:00 AM Europe/Amsterdam），已报稿 = **续**；未见可核到位于本窗内的新官方发布时间。Yahoo RSS 本窗 0 条。Yahoo 约 13:38 ET 报 **$7.58（+10.10%）**，日内高/低约 7.715 / 7.50；Finnhub 约 13:38:41 ET 报 7.58 / 前收 6.88（+10.17%）。价量单独不够抬。
+
+4. **【持仓】IBKR** · Finnhub 本窗 0 条，本窗无新申报。IR 页本档 HTTP **200**（上档为 403），首页可见的最新财报仍为 **11 月 2 日**「Interactive Brokers Group Reports Third Quarter 2026…」，未见 11/23 新新闻稿。press URL 仍 **403**。Yahoo RSS 本窗 0 条。Yahoo 约 13:38 ET 报 **$76.66（+7.68%）**，日内高/低约 78.06 / 75.70；Finnhub 约 13:38:23 ET 报 76.69 / 前收 71.19（+7.73%）。价量单独不够抬。
+
+### 选股（摘记）
+
+- **NVDA（选股，非持仓）**：见宏观第 3 条，本窗无新的官方硬事件，**续、不重抬**。
+- 其他芯片与云（选股，不抬持仓）：开盘后约第五小时普遍仍较周五大涨，例如 AMD Yahoo 约 453.09（+6.76%）、MU 约 703.51（+18.33%）、TSLA 约 386.92（+11.88%）。Finnhub 窗内另有 CRWV / NBIS 等跟涨评论稿，均为价量或板块跟涨，本窗未见与已报英伟达 8-K 或 SPCX 诉讼同级的新发行人硬声明，**不另抬**。
+- **JPM（选股，非持仓）**：本窗续有例行 **424B2** 定价补充（8 份，约 12:39–13:10 ET），不够抬。
+- **AMZN（选股，非持仓）**：窗内例行 **Form 144 / 144/A** 3 份（Accepted 12:44、13:15、13:31 ET），另 1 份 Form 144 Accepted **13:36 ET** 为取样缓冲，不够抬。
+- 关注列表本档暂不可用，无超出持仓的新关注代码可报。
+
+### SEC EDGAR（11/23 约 12:39 ET – 约 13:35 ET；检索上沿用至 13:50 ET）
+
+读取 **67/67**，窗内命中 **11**，取样缓冲 **1**，**持仓新申报 0**。其中 JPM 例行 **424B2** **8** 份（约 12:39–13:10 ET），例如 Accepted 13:10 ET 见 [0001213900-26-123071](https://www.sec.gov/Archives/edgar/data/19617/000121390026123071/0001213900-26-123071-index.htm)；AMZN 例行 **Form 144 / 144/A** 窗内 3 份、缓冲 1 份（缓冲 Accepted 13:36 ET，见 [0001959173-26-008213](https://www.sec.gov/Archives/edgar/data/1018724/000195917326008213/0001959173-26-008213-index.htm)）。无持仓 8-K / 6-K / 10-Q，亦无新的英伟达 8-K 或 SPCX 申报。
+
+### 行情样本（Yahoo chart，个股/股指约 13:37–13:38 ET，略晚于窗止 13:35:20、取样缓冲已标明；期货/油价约 13:28 ET；VIX / TNX 约 13:23 ET；相对周五收盘。Finnhub 持仓报价约 13:38:23–13:38:41 ET，取样缓冲已标明：IBKR 76.69、INTC 58.10、NOK 7.58、SPCX 135.91，与 Yahoo 最后一笔略有差异）
+
+| 代码 | Yahoo | 涨跌 | 日内高/低 |
+| --- | ---: | ---: | --- |
+| IBKR | 76.66 | +7.68% | 78.06 / 75.70 |
+| INTC | 58.08 | +13.25% | 59.52 / 56.66 |
+| NOK | 7.58 | +10.10% | 7.715 / 7.50 |
+| SPCX | 135.88 | +6.33% | 141.86 / 135.23 |
+| NVDA | 164.60 | +31.12% | 171.50 / 156.93 |
+| ^GSPC | 7245.05 | +4.84% | 7295.60 / 7152.66 |
+| ^IXIC | 24129.27 | +6.68% | 24353.65 / 23794.96 |
+| ^DJI | 49658.66 | +3.14% | 49810.26 / 49033.31 |
+
+### 结论与推送
+
+- material_new_holding_event = **false**（SPCX 州检诉讼无新的官方节点，起诉状 Last-Modified 未变，无 8-K、无官网回应，**续、不重抬**；Finnhub 持仓 3 条均为第三方软稿，genuine 0；INTC / NOK / IBKR 本窗无新官方硬事件；价量单独不够抬。）
+- major_macro = **false**（本窗有两项新的官方政策/执法稿，但均不按重大宏观抬升：劳工部 ERISA 受托规则**拟议**修订，将登 11/24《联邦公报》、60 日征求意见；财政部 13:00 ET 对伊朗影子银行的 OFAC 指定与 FinCEN 趋势分析属既有「经济放逐」行动的新一轮执法/分析，不是联储政策声明或 CPI/NFP/FOMC 打印。第一档已 SHORT 的英伟达 8-K **续、不重抬**；白宫已报 ICYMI 航空运行稿与火鸡赦免投票公告续、只记不抬；Barr 11/20 14:15 讨论稿仍 404，不预判；联邦公报当日例行文件不另抬。）
+- 推送：**静默**（写报告并推送 claude/reports，**不向峰哥短推**）。本档部分降级原因见数据源状态（两端机器离线、持仓快照、关注列表暂不可用、选股本地副本未现场复核、部分官网 403、CNBC 11/23 live 页 404、Yahoo BRK.B 404、Yahoo 与 Finnhub 报价取样略晚于窗止，已在文中标明）。
+
+---
+
+生成：2026-11-24 约 02:50 HKT · #134 盘中新闻第五档（定时·部分降级·MacBook 与 Mac mini 离线·持仓快照·关注列表暂不可用·Finnhub 67/67·EDGAR 67/67·静默） · 只读
+
+只报事实，不构成买卖建议。
+
+---
 # 盘中新闻 · 2026-11-23（#134 · 模式：盘中定时 · 第四档 · 部分降级 · 短推）
 
 数据时间（美东）：**2026-11-23 约 11:39 ET – 约 12:39 ET**（港时约 **00:39 HKT – 01:39 HKT 11/24**；本档触发 **2026-11-23T17:39:05.223Z ≈ 12:39:05 ET / 01:39:05 HKT**，较 :34 目标约 **晚 5 分 5 秒**；与 OBS-036 同类，**仍是盘中第四档，timing exact / lateMinutes 约 5，勿改 cron**；**周一盘中第四档**（感恩节缩短交易周的常规周一交易日）；**美东冬令时 EST=UTC−5**。上档盘中第三档已覆盖 11/23 约 10:36 ET – 约 11:39 ET，那段已报项本档一律标「续」，**勿再抬、勿再短推**。窗止以触发时刻为准；取样：Yahoo 个股/股指约 **12:39–12:40 ET**（贴近窗止），股指期货与油价约 **12:30 ET**，VIX 约 **12:24 ET**、10 年期约 **12:25 ET**，Finnhub 报价约 **12:40:43–12:40:46 ET**（略晚于窗止，取样缓冲，已标明），官方页约 **12:39–12:42 ET**，EDGAR 与 Finnhub 公司新闻约同一时段。俄勒冈州检察长新闻稿与弗吉尼亚州立案时间早于本窗，见持仓 SPCX，**本档为流水线首次核对**。）
