@@ -1729,7 +1729,7 @@
   "mac_mini": "offline"
  },
  "run_id": "run1123i4",
- "updated_at": "2026-11-23T17:46:17Z",
+ "updated_at": "2026-11-23T17:46:18Z",
  "last_premarket_report": "reports/2026-11-23/premarket-news.md",
  "premarket_news_should_push_user": false,
  "premarket_news_major_macro": false,
@@ -3074,7 +3074,7 @@
  "intraday_range_should_push": false,
  "state_commit_body": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
  "last_report_commit": "e9e9571bf673da189210726cf7f68c4a1809c758",
- "intraday_news_state_tip": "d5d273c91647f8c4a87da82c24bf8238cb465c62",
+ "intraday_news_state_tip": "1e8f0c6a5fe928bba8565c63a0a3e0497555cd57",
  "premarket_news_machines": {
   "macbook": "offline",
   "mac_mini": "offline"
@@ -3232,11 +3232,11 @@
  "run_hkt": "2026-11-24T01:46+08:00",
  "premarket_news_state_tip": "8cf4c9c4dee5f309fc135a9c469ccbf5344ae1a2",
  "premarket_news_state_commit_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
- "state_tip": "d5d273c91647f8c4a87da82c24bf8238cb465c62",
+ "state_tip": "1e8f0c6a5fe928bba8565c63a0a3e0497555cd57",
  "date": "2026-11-23",
  "trigger_utc": "2026-11-23T17:39:05.223Z",
  "pushed": true,
- "updated_at_utc": "2026-11-23T17:46:17Z",
+ "updated_at_utc": "2026-11-23T17:46:18Z",
  "updated_at_hkt": "2026-11-24T01:46+08:00",
  "premarket_news_push_reason": "SILENT: material_new=false AND major_macro=false (College Fed Challenge winners other20261120b 11/20 16:15 ET official, ceremonial, recorded not raised; no new official macro print or monetary statement this window; Barr 11/20 14:15 ET FinRegLab discussion time has passed but official remarks still 404 / not in RSS, not forecasted, not raised; Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks already recorded not raised in 11/20 premarket, CONT; Michigan final sentiment and senior financial officers survey already recorded not raised in 11/20 second slot, CONT; BIS IFR RIN 0694-AK50 already SHORT 11/16, FR 11/19 publication already SHORT/backfilled in 11/19 premarket, CONT; Jefferson 11/19 speech already SHORT, CONT; FOMC minutes Oct 27-28 already SHORT 11/18 slot 6, CONT; Barr 11/18 speech already SHORT slot 5, CONT; GDPNow 2026:Q4 3.2% CONT (next update Nov 25); Nowcast no new printable point; WH 11/20 cyber director appointment and contracting EO recorded not raised, not monetary; Trump overseas data-center oral remark still has no dedicated WH written text, CONT not raised; Monday FR routine filings not raised; Beige Book / GDPNow next update Nov 25 not prejudged; futures bounce and Friday close px are media+price action, not raised; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 126 third-party genuine 0; INTC Supercomputing 2026 event page recorded not raised; layoff/18A media only; SPCX lawsuit/debt media, site 403, no 8-K; NOK Gigafactory official dated 11/16 before window; IBKR no new official; October PPI/CPI/NFP CONT; NVDA CEO 8-K and SPCX $74B/Starshield CONT)",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-23/premarket-news.md",
@@ -3256,7 +3256,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "7e5dd48",
  "state_commit_body_short": "4a99b2c",
- "state_tip_short": "d5d273c",
+ "state_tip_short": "1e8f0c6",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 48147.328125,
@@ -3795,7 +3795,7 @@
  "premarket_news_state_commit_full": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "premarket_news_state_tip_short": "8cf4c9c",
  "intraday_news_state_commit_full": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
- "intraday_news_state_tip_short": "d5d273c",
+ "intraday_news_state_tip_short": "1e8f0c6",
  "intraday_news_report_commit_full": "7e5dd4854fd007fc6d9ebe1c8c22409cf4438c23",
  "state_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
@@ -4304,7 +4304,7 @@
    "decision": "media_oral_statement_no_WH_written_release_CONT_of_already_SHORT_8K_do_not_re-raise"
   }
  },
- "intraday_news_state_tip_full": "d5d273c91647f8c4a87da82c24bf8238cb465c62",
+ "intraday_news_state_tip_full": "1e8f0c6a5fe928bba8565c63a0a3e0497555cd57",
  "intraday_news_second_slot_2026_11_19": {
   "date_et": "2026-11-19",
   "trigger": "2026-11-19T15:35:53.143Z",
