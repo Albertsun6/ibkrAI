@@ -1729,13 +1729,13 @@
   "mac_mini": "offline"
  },
  "run_id": "run1123i4",
- "updated_at": "2026-11-23T17:46:09Z",
+ "updated_at": "2026-11-23T17:46:17Z",
  "last_premarket_report": "reports/2026-11-23/premarket-news.md",
  "premarket_news_should_push_user": false,
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": true,
- "intraday_news_state_commit": "364d3b710adabdf8d89f21e0300964406cc2bfbd",
+ "intraday_news_state_commit": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "11/23 third slot SILENT (NVDA 8-K CONT; WH ICYMI ATC recorded not raised); window start ~11:39 ET",
  "intraday_news_push_reason": "SHORT: material_new_holding_event=true AND major_macro=false (first #134 pipeline confirmation of official Oregon AG Rayfield and Virginia AG Jones consumer-protection suits naming Space Exploration Technologies Corp. plus SpaceX Super Intelligence Corp/LLC and X Corp.; VA eFiled 09:26 ET 11/23 RICHMOND CITY CC CL26006135-00 (first-slot window); OR complaint dated 22 Nov 2026, DOJ press article:published_time 10:28:54 ET (second-slot window); CNBC datePublished 07:40:37 ET, dateModified 11:45:31 ET this window; earlier #134 slots missed the official sources; this slot SHORT with transparent earlier timestamps; allegations unproven in court; no SpaceX 8-K and spacex.com/updates 403, no issuer official response this window; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; Finnhub holdings window 0 genuine 0 (index lag); NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; CNBC Trump interview (I made the deal) published 10:08 AM ET / update ~12:16 ET has no White House written release this window, CONT not raised; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post-55113 11:11:31 ET and turkey-pardon voting 09:47:18 ET CONT recorded not raised; Monday FR routine filings not raised; 0694-AK50 no new node; GDPNow still dated November 18 next November 25; Nowcast no new printable point; JPM 424B2 routine x7 and DUK Form 144 Accepted 12:10:45 ET routine, not holdings)",
@@ -1853,7 +1853,7 @@
  "premarket_window_et": "2026-11-20T14:35/2026-11-23T08:34",
  "premarket_news_state_commit": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "report_commit": "7e5dd4854fd007fc6d9ebe1c8c22409cf4438c23",
- "state_commit": "364d3b710adabdf8d89f21e0300964406cc2bfbd",
+ "state_commit": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
  "push_reason": "SHORT: material_new_holding_event=true AND major_macro=false (first #134 pipeline confirmation of official Oregon AG Rayfield and Virginia AG Jones consumer-protection suits naming Space Exploration Technologies Corp. plus SpaceX Super Intelligence Corp/LLC and X Corp.; VA eFiled 09:26 ET 11/23 RICHMOND CITY CC CL26006135-00 (first-slot window); OR complaint dated 22 Nov 2026, DOJ press article:published_time 10:28:54 ET (second-slot window); CNBC datePublished 07:40:37 ET, dateModified 11:45:31 ET this window; earlier #134 slots missed the official sources; this slot SHORT with transparent earlier timestamps; allegations unproven in court; no SpaceX 8-K and spacex.com/updates 403, no issuer official response this window; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; Finnhub holdings window 0 genuine 0 (index lag); NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; CNBC Trump interview (I made the deal) published 10:08 AM ET / update ~12:16 ET has no White House written release this window, CONT not raised; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post-55113 11:11:31 ET and turkey-pardon voting 09:47:18 ET CONT recorded not raised; Monday FR routine filings not raised; 0694-AK50 no new node; GDPNow still dated November 18 next November 25; Nowcast no new printable point; JPM 424B2 routine x7 and DUK Form 144 Accepted 12:10:45 ET routine, not holdings)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3011,7 +3011,7 @@
   "macbook": "offline",
   "mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "364d3b710adabdf8d89f21e0300964406cc2bfbd",
+ "intraday_news_state_commit_body": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
  "intraday_news_obs036": "trigger 2026-11-23T17:39:05.223Z ≈ 12:39:05 ET / 01:39:05 HKT, about +5 minutes 5 seconds vs :34; timing exact / lateMinutes ~5; still fourth intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3072,7 +3072,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "364d3b710adabdf8d89f21e0300964406cc2bfbd",
+ "state_commit_body": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
  "last_report_commit": "e9e9571bf673da189210726cf7f68c4a1809c758",
  "intraday_news_state_tip": "d5d273c91647f8c4a87da82c24bf8238cb465c62",
  "premarket_news_machines": {
@@ -3236,7 +3236,7 @@
  "date": "2026-11-23",
  "trigger_utc": "2026-11-23T17:39:05.223Z",
  "pushed": true,
- "updated_at_utc": "2026-11-23T17:46:09Z",
+ "updated_at_utc": "2026-11-23T17:46:17Z",
  "updated_at_hkt": "2026-11-24T01:46+08:00",
  "premarket_news_push_reason": "SILENT: material_new=false AND major_macro=false (College Fed Challenge winners other20261120b 11/20 16:15 ET official, ceremonial, recorded not raised; no new official macro print or monetary statement this window; Barr 11/20 14:15 ET FinRegLab discussion time has passed but official remarks still 404 / not in RSS, not forecasted, not raised; Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks already recorded not raised in 11/20 premarket, CONT; Michigan final sentiment and senior financial officers survey already recorded not raised in 11/20 second slot, CONT; BIS IFR RIN 0694-AK50 already SHORT 11/16, FR 11/19 publication already SHORT/backfilled in 11/19 premarket, CONT; Jefferson 11/19 speech already SHORT, CONT; FOMC minutes Oct 27-28 already SHORT 11/18 slot 6, CONT; Barr 11/18 speech already SHORT slot 5, CONT; GDPNow 2026:Q4 3.2% CONT (next update Nov 25); Nowcast no new printable point; WH 11/20 cyber director appointment and contracting EO recorded not raised, not monetary; Trump overseas data-center oral remark still has no dedicated WH written text, CONT not raised; Monday FR routine filings not raised; Beige Book / GDPNow next update Nov 25 not prejudged; futures bounce and Friday close px are media+price action, not raised; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 126 third-party genuine 0; INTC Supercomputing 2026 event page recorded not raised; layoff/18A media only; SPCX lawsuit/debt media, site 403, no 8-K; NOK Gigafactory official dated 11/16 before window; IBKR no new official; October PPI/CPI/NFP CONT; NVDA CEO 8-K and SPCX $74B/Starshield CONT)",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-23/premarket-news.md",
@@ -3534,7 +3534,7 @@
  "intraday_range_state_tip": "8c5ccfc46ac0b095ab72bc152f1dbb2b28650373",
  "intraday_range_state_tip_short": "8c5ccfc",
  "read_only": true,
- "state_commit_short": "364d3b7",
+ "state_commit_short": "c09fa7a",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3623,7 +3623,8 @@
   "should_push_user": true,
   "push_reason": "SHORT: material_new_holding_event=true AND major_macro=false (first #134 pipeline confirmation of official Oregon AG Rayfield and Virginia AG Jones consumer-protection suits naming Space Exploration Technologies Corp. plus SpaceX Super Intelligence Corp/LLC and X Corp.; VA eFiled 09:26 ET 11/23 RICHMOND CITY CC CL26006135-00 (first-slot window); OR complaint dated 22 Nov 2026, DOJ press article:published_time 10:28:54 ET (second-slot window); CNBC datePublished 07:40:37 ET, dateModified 11:45:31 ET this window; earlier #134 slots missed the official sources; this slot SHORT with transparent earlier timestamps; allegations unproven in court; no SpaceX 8-K and spacex.com/updates 403, no issuer official response this window; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; Finnhub holdings window 0 genuine 0 (index lag); NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; CNBC Trump interview (I made the deal) published 10:08 AM ET / update ~12:16 ET has no White House written release this window, CONT not raised; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post-55113 11:11:31 ET and turkey-pardon voting 09:47:18 ET CONT recorded not raised; Monday FR routine filings not raised; 0694-AK50 no new node; GDPNow still dated November 18 next November 25; Nowcast no new printable point; JPM 424B2 routine x7 and DUK Form 144 Accepted 12:10:45 ET routine, not holdings)",
   "run_hkt": "2026-11-24T01:46+08:00",
-  "report_commit": "7e5dd4854fd007fc6d9ebe1c8c22409cf4438c23"
+  "report_commit": "7e5dd4854fd007fc6d9ebe1c8c22409cf4438c23",
+  "state_commit": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b"
  },
  "intraday_news_fifth_slot": {
   "date_et": "2026-11-19",
@@ -3793,7 +3794,7 @@
  "premarket_news_report_commit_full": "a120cc2d1781c41f8a54f00c29bab6c5abeb9c18",
  "premarket_news_state_commit_full": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "premarket_news_state_tip_short": "8cf4c9c",
- "intraday_news_state_commit_full": "364d3b710adabdf8d89f21e0300964406cc2bfbd",
+ "intraday_news_state_commit_full": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
  "intraday_news_state_tip_short": "d5d273c",
  "intraday_news_report_commit_full": "7e5dd4854fd007fc6d9ebe1c8c22409cf4438c23",
  "state_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
@@ -4616,6 +4617,7 @@
   "should_push_user": true,
   "push_reason": "SHORT: material_new_holding_event=true AND major_macro=false (first #134 pipeline confirmation of official Oregon AG Rayfield and Virginia AG Jones consumer-protection suits naming Space Exploration Technologies Corp. plus SpaceX Super Intelligence Corp/LLC and X Corp.; VA eFiled 09:26 ET 11/23 RICHMOND CITY CC CL26006135-00 (first-slot window); OR complaint dated 22 Nov 2026, DOJ press article:published_time 10:28:54 ET (second-slot window); CNBC datePublished 07:40:37 ET, dateModified 11:45:31 ET this window; earlier #134 slots missed the official sources; this slot SHORT with transparent earlier timestamps; allegations unproven in court; no SpaceX 8-K and spacex.com/updates 403, no issuer official response this window; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; Finnhub holdings window 0 genuine 0 (index lag); NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; CNBC Trump interview (I made the deal) published 10:08 AM ET / update ~12:16 ET has no White House written release this window, CONT not raised; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post-55113 11:11:31 ET and turkey-pardon voting 09:47:18 ET CONT recorded not raised; Monday FR routine filings not raised; 0694-AK50 no new node; GDPNow still dated November 18 next November 25; Nowcast no new printable point; JPM 424B2 routine x7 and DUK Form 144 Accepted 12:10:45 ET routine, not holdings)",
   "run_hkt": "2026-11-24T01:46+08:00",
-  "report_commit": "7e5dd4854fd007fc6d9ebe1c8c22409cf4438c23"
+  "report_commit": "7e5dd4854fd007fc6d9ebe1c8c22409cf4438c23",
+  "state_commit": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b"
  }
 }
