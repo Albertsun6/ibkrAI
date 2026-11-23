@@ -3816,7 +3816,7 @@
  "state_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "fb04903a866c3bb24a76e0ee43f7e80f0e9485fa",
- "state_tip_body": "53cdeff16c3550b3355eb193b0e863764c19740c",
+ "state_tip_body": "717b489b3fc33a679830689902c1f895d854bdce",
  "premarket_news_official": {
   "other20261120b": {
    "url": "https://www.federalreserve.gov/newsevents/pressreleases/other20261120b.htm",
@@ -4518,5 +4518,6 @@
   "watchlist_available": true,
   "run": "run1120i6",
   "report_commit": "01e57f811b0ec0609ca4fdf81c58d78522f3becf"
- }
+ },
+ "premarket_news_state_tip_body": "717b489b3fc33a679830689902c1f895d854bdce"
 }
