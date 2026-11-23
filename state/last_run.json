@@ -1762,7 +1762,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
+ "intraday_news_state_commit": "35249fd8f809a3f5ca176847370367dd67e24fae",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "11/23 fourth slot SHORT (first confirmation of OR+VA AG SpaceX suits); window start ~12:39 ET",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (OR+VA AG consumer-protection suits naming Space Exploration Technologies Corp. already SHORT in 11/23 fourth slot; this slot CONT: complaint Last-Modified unchanged (OR 15:24:38 GMT, VA 14:42:20 GMT), no new VA OAG list item, no SPCX 8-K, spacex.com/updates still 403, no issuer official response; allegations unproven; Finnhub holdings window 3 all SPCX third-party Yahoo items (Jefferies Buy/$210 12:55 ET already noted last slot; Tesla committees/Cybercab 12:53; Dan Loeb 12:47), genuine 0; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; Yahoo media 'Huang to testify before U.S. Senate on Dec. 3' ~13:12-13:26 ET not verified on Nvidia IR or Senate official notice this run, not raised; UK SpaceX/Ukraine confidence comment GNews 12:58 ET media only, no official UK page fetched, prior Starlink/Ukraine line already reported, not raised; DOL EBSA Release 26-1721-NAT dated November 23, 2026 (NPRM Loyalty and the Exclusive Purpose Rule; public inspection 2026-23936; to appear in Nov 24 FR, comments 60 days after publication) is official but a proposed rule, recorded not raised; Treasury 13:00:00 ET official datetime sb0699 OFAC Operation Economic Outcast sanctions on over two dozen Iranian exchange houses/front companies/personnel and sb0698 FinCEN FTA identifying approximately $14.7 billion Jan 2025–Aug 2026 potentially linked to Iranian shadow banking are official enforcement/analysis, not FOMC/CPI/NFP class, recorded not raised; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post-55113 and turkey-pardon voting CONT recorded not raised; Monday FR still ~91 routine filings, not a new print, NPRM not in 11/23 batch (consistent with Nov 24 edition); GDPNow still dated November 18 next November 25; JPM 424B2 routine x8 in window and AMZN Form 144/144/A window 3 + buffer 1 Accepted 13:36:06 ET, not holdings)",
@@ -1885,7 +1885,7 @@
  "premarket_window_et": "2026-11-20T14:35/2026-11-23T08:34",
  "premarket_news_state_commit": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "report_commit": "adc6e70c426f4bd33d68dcbab4f2ad83c73a8835",
- "state_commit": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
+ "state_commit": "35249fd8f809a3f5ca176847370367dd67e24fae",
  "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (OR+VA AG consumer-protection suits naming Space Exploration Technologies Corp. already SHORT in 11/23 fourth slot; this slot CONT: complaint Last-Modified unchanged (OR 15:24:38 GMT, VA 14:42:20 GMT), no new VA OAG list item, no SPCX 8-K, spacex.com/updates still 403, no issuer official response; allegations unproven; Finnhub holdings window 3 all SPCX third-party Yahoo items (Jefferies Buy/$210 12:55 ET already noted last slot; Tesla committees/Cybercab 12:53; Dan Loeb 12:47), genuine 0; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; Yahoo media 'Huang to testify before U.S. Senate on Dec. 3' ~13:12-13:26 ET not verified on Nvidia IR or Senate official notice this run, not raised; UK SpaceX/Ukraine confidence comment GNews 12:58 ET media only, no official UK page fetched, prior Starlink/Ukraine line already reported, not raised; DOL EBSA Release 26-1721-NAT dated November 23, 2026 (NPRM Loyalty and the Exclusive Purpose Rule; public inspection 2026-23936; to appear in Nov 24 FR, comments 60 days after publication) is official but a proposed rule, recorded not raised; Treasury 13:00:00 ET official datetime sb0699 OFAC Operation Economic Outcast sanctions on over two dozen Iranian exchange houses/front companies/personnel and sb0698 FinCEN FTA identifying approximately $14.7 billion Jan 2025–Aug 2026 potentially linked to Iranian shadow banking are official enforcement/analysis, not FOMC/CPI/NFP class, recorded not raised; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post-55113 and turkey-pardon voting CONT recorded not raised; Monday FR still ~91 routine filings, not a new print, NPRM not in 11/23 batch (consistent with Nov 24 edition); GDPNow still dated November 18 next November 25; JPM 424B2 routine x8 in window and AMZN Form 144/144/A window 3 + buffer 1 Accepted 13:36:06 ET, not holdings)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3050,7 +3050,7 @@
   "macbook": "offline",
   "mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
+ "intraday_news_state_commit_body": "35249fd8f809a3f5ca176847370367dd67e24fae",
  "intraday_news_obs036": "trigger 2026-11-23T18:35:20.756Z ≈ 13:35:20 ET / 02:35:20 HKT, about +1 minute 20 seconds vs :34; timing exact / lateMinutes ~1; still fifth intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3110,7 +3110,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
+ "state_commit_body": "35249fd8f809a3f5ca176847370367dd67e24fae",
  "last_report_commit": "e9e9571bf673da189210726cf7f68c4a1809c758",
  "intraday_news_state_tip": "1e8f0c6a5fe928bba8565c63a0a3e0497555cd57",
  "premarket_news_machines": {
@@ -3577,7 +3577,7 @@
  "intraday_range_state_tip": "8c5ccfc46ac0b095ab72bc152f1dbb2b28650373",
  "intraday_range_state_tip_short": "8c5ccfc",
  "read_only": true,
- "state_commit_short": "c09fa7a",
+ "state_commit_short": "35249fd",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3685,7 +3685,8 @@
   "should_push_user": false,
   "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (OR+VA AG consumer-protection suits naming Space Exploration Technologies Corp. already SHORT in 11/23 fourth slot; this slot CONT: complaint Last-Modified unchanged (OR 15:24:38 GMT, VA 14:42:20 GMT), no new VA OAG list item, no SPCX 8-K, spacex.com/updates still 403, no issuer official response; allegations unproven; Finnhub holdings window 3 all SPCX third-party Yahoo items (Jefferies Buy/$210 12:55 ET already noted last slot; Tesla committees/Cybercab 12:53; Dan Loeb 12:47), genuine 0; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; Yahoo media 'Huang to testify before U.S. Senate on Dec. 3' ~13:12-13:26 ET not verified on Nvidia IR or Senate official notice this run, not raised; UK SpaceX/Ukraine confidence comment GNews 12:58 ET media only, no official UK page fetched, prior Starlink/Ukraine line already reported, not raised; DOL EBSA Release 26-1721-NAT dated November 23, 2026 (NPRM Loyalty and the Exclusive Purpose Rule; public inspection 2026-23936; to appear in Nov 24 FR, comments 60 days after publication) is official but a proposed rule, recorded not raised; Treasury 13:00:00 ET official datetime sb0699 OFAC Operation Economic Outcast sanctions on over two dozen Iranian exchange houses/front companies/personnel and sb0698 FinCEN FTA identifying approximately $14.7 billion Jan 2025–Aug 2026 potentially linked to Iranian shadow banking are official enforcement/analysis, not FOMC/CPI/NFP class, recorded not raised; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post-55113 and turkey-pardon voting CONT recorded not raised; Monday FR still ~91 routine filings, not a new print, NPRM not in 11/23 batch (consistent with Nov 24 edition); GDPNow still dated November 18 next November 25; JPM 424B2 routine x8 in window and AMZN Form 144/144/A window 3 + buffer 1 Accepted 13:36:06 ET, not holdings)",
   "run_hkt": "2026-11-24T02:46+08:00",
-  "report_commit": "adc6e70c426f4bd33d68dcbab4f2ad83c73a8835"
+  "report_commit": "adc6e70c426f4bd33d68dcbab4f2ad83c73a8835",
+  "state_commit": "35249fd8f809a3f5ca176847370367dd67e24fae"
  },
  "intraday_news_expected": true,
  "intraday_news_sixth_slot": {
@@ -3841,7 +3842,7 @@
  "premarket_news_report_commit_full": "a120cc2d1781c41f8a54f00c29bab6c5abeb9c18",
  "premarket_news_state_commit_full": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "premarket_news_state_tip_short": "8cf4c9c",
- "intraday_news_state_commit_full": "c09fa7aa1ef02d2dfc54af7c4d73f9539617ef8b",
+ "intraday_news_state_commit_full": "35249fd8f809a3f5ca176847370367dd67e24fae",
  "intraday_news_state_tip_short": "1e8f0c6",
  "intraday_news_report_commit_full": "adc6e70c426f4bd33d68dcbab4f2ad83c73a8835",
  "state_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
@@ -4708,6 +4709,7 @@
   "should_push_user": false,
   "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (OR+VA AG consumer-protection suits naming Space Exploration Technologies Corp. already SHORT in 11/23 fourth slot; this slot CONT: complaint Last-Modified unchanged (OR 15:24:38 GMT, VA 14:42:20 GMT), no new VA OAG list item, no SPCX 8-K, spacex.com/updates still 403, no issuer official response; allegations unproven; Finnhub holdings window 3 all SPCX third-party Yahoo items (Jefferies Buy/$210 12:55 ET already noted last slot; Tesla committees/Cybercab 12:53; Dan Loeb 12:47), genuine 0; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; Yahoo media 'Huang to testify before U.S. Senate on Dec. 3' ~13:12-13:26 ET not verified on Nvidia IR or Senate official notice this run, not raised; UK SpaceX/Ukraine confidence comment GNews 12:58 ET media only, no official UK page fetched, prior Starlink/Ukraine line already reported, not raised; DOL EBSA Release 26-1721-NAT dated November 23, 2026 (NPRM Loyalty and the Exclusive Purpose Rule; public inspection 2026-23936; to appear in Nov 24 FR, comments 60 days after publication) is official but a proposed rule, recorded not raised; Treasury 13:00:00 ET official datetime sb0699 OFAC Operation Economic Outcast sanctions on over two dozen Iranian exchange houses/front companies/personnel and sb0698 FinCEN FTA identifying approximately $14.7 billion Jan 2025–Aug 2026 potentially linked to Iranian shadow banking are official enforcement/analysis, not FOMC/CPI/NFP class, recorded not raised; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post-55113 and turkey-pardon voting CONT recorded not raised; Monday FR still ~91 routine filings, not a new print, NPRM not in 11/23 batch (consistent with Nov 24 edition); GDPNow still dated November 18 next November 25; JPM 424B2 routine x8 in window and AMZN Form 144/144/A window 3 + buffer 1 Accepted 13:36:06 ET, not holdings)",
   "run_hkt": "2026-11-24T02:46+08:00",
-  "report_commit": "adc6e70c426f4bd33d68dcbab4f2ad83c73a8835"
+  "report_commit": "adc6e70c426f4bd33d68dcbab4f2ad83c73a8835",
+  "state_commit": "35249fd8f809a3f5ca176847370367dd67e24fae"
  }
 }
