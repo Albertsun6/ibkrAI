@@ -1687,13 +1687,13 @@
   "mac_mini": "offline"
  },
  "run_id": "run1123i1",
- "updated_at": "2026-11-23T14:43:29Z",
+ "updated_at": "2026-11-23T14:43:30Z",
  "last_premarket_report": "reports/2026-11-23/premarket-news.md",
  "premarket_news_should_push_user": false,
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": true,
- "intraday_news_state_commit": "3cc19ed8eceb234506ebe9ac7b6a40c3ba68260b",
+ "intraday_news_state_commit": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "11/23 premarket SILENT (College Fed Challenge recorded not raised); window start ~08:34 ET",
  "intraday_news_push_reason": "SHORT: major_macro=true, material_new_holding_event=false (NVDA Form 8-K Accession 0001045810-26-000090 Accepted 2026-11-23 08:57:54 ET, Item 5.02/9.01, period of report 2026-11-22: Board reinstated Jen-Hsun Huang as President, CEO and director effective immediately; Colette M. Kress continues as EVP and CFO; Exhibit 99.1 dated November 23 2026 and NVIDIA Newsroom same-day release verified; board voted unanimously; press release states board received input from senior levels of the US government and is confident reinstatement poses no national security risk; independent-director investigation and new National Security and Export Control Committee continue; search for Chief Compliance Officer; NVDA is a screening pick not a holding; classified major_macro on same basis as 11/12 resignation 8-K given official filing plus broad tape move; no new official Fed policy speech or macro data print this window; Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 remarks still 404, not prejudged, not raised; Monday FR routine filings not raised; GDPNow/Nowcast no new printable point; index/VIX/oil px are market context for the 8-K, not separately raised; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 2 third-party genuine 0; INTC newsroom no 11/23 release; SPCX site 403 no 8-K; NOK/IBKR no new official; holdings px alone not enough)",
@@ -1775,7 +1775,7 @@
  "premarket_window_et": "2026-11-20T14:35/2026-11-23T08:34",
  "premarket_news_state_commit": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "report_commit": "265576e2a8a3e11ae14202956fc51201a635fc5d",
- "state_commit": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
+ "state_commit": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
  "push_reason": "SHORT: major_macro=true, material_new_holding_event=false (NVDA Form 8-K Accession 0001045810-26-000090 Accepted 2026-11-23 08:57:54 ET, Item 5.02/9.01, period of report 2026-11-22: Board reinstated Jen-Hsun Huang as President, CEO and director effective immediately; Colette M. Kress continues as EVP and CFO; Exhibit 99.1 dated November 23 2026 and NVIDIA Newsroom same-day release verified; board voted unanimously; press release states board received input from senior levels of the US government and is confident reinstatement poses no national security risk; independent-director investigation and new National Security and Export Control Committee continue; search for Chief Compliance Officer; NVDA is a screening pick not a holding; classified major_macro on same basis as 11/12 resignation 8-K given official filing plus broad tape move; no new official Fed policy speech or macro data print this window; Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 remarks still 404, not prejudged, not raised; Monday FR routine filings not raised; GDPNow/Nowcast no new printable point; index/VIX/oil px are market context for the 8-K, not separately raised; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 2 third-party genuine 0; INTC newsroom no 11/23 release; SPCX site 403 no 8-K; NOK/IBKR no new official; holdings px alone not enough)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -2914,7 +2914,7 @@
   "macbook": "offline",
   "mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "777c01a7517b037d10191dd187309484200a1e88",
+ "intraday_news_state_commit_body": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
  "intraday_news_obs036": "trigger 2026-11-23T14:37:07.447Z ≈ 09:37:07 ET / 22:37:07 HKT, about +3 minutes 7 seconds vs :34; timing exact / lateMinutes ~3; still first intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -2975,7 +2975,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
+ "state_commit_body": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
  "last_report_commit": "e9e9571bf673da189210726cf7f68c4a1809c758",
  "intraday_news_state_tip": "fc07968b37c0b0b584d81dc86407ee8cce10e72e",
  "premarket_news_machines": {
@@ -3103,7 +3103,7 @@
  "date": "2026-11-23",
  "trigger_utc": "2026-11-23T14:37:07.447Z",
  "pushed": true,
- "updated_at_utc": "2026-11-23T14:43:29Z",
+ "updated_at_utc": "2026-11-23T14:43:30Z",
  "updated_at_hkt": "2026-11-23T22:43+08:00",
  "premarket_news_push_reason": "SILENT: material_new=false AND major_macro=false (College Fed Challenge winners other20261120b 11/20 16:15 ET official, ceremonial, recorded not raised; no new official macro print or monetary statement this window; Barr 11/20 14:15 ET FinRegLab discussion time has passed but official remarks still 404 / not in RSS, not forecasted, not raised; Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks already recorded not raised in 11/20 premarket, CONT; Michigan final sentiment and senior financial officers survey already recorded not raised in 11/20 second slot, CONT; BIS IFR RIN 0694-AK50 already SHORT 11/16, FR 11/19 publication already SHORT/backfilled in 11/19 premarket, CONT; Jefferson 11/19 speech already SHORT, CONT; FOMC minutes Oct 27-28 already SHORT 11/18 slot 6, CONT; Barr 11/18 speech already SHORT slot 5, CONT; GDPNow 2026:Q4 3.2% CONT (next update Nov 25); Nowcast no new printable point; WH 11/20 cyber director appointment and contracting EO recorded not raised, not monetary; Trump overseas data-center oral remark still has no dedicated WH written text, CONT not raised; Monday FR routine filings not raised; Beige Book / GDPNow next update Nov 25 not prejudged; futures bounce and Friday close px are media+price action, not raised; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 126 third-party genuine 0; INTC Supercomputing 2026 event page recorded not raised; layoff/18A media only; SPCX lawsuit/debt media, site 403, no 8-K; NOK Gigafactory official dated 11/16 before window; IBKR no new official; October PPI/CPI/NFP CONT; NVDA CEO 8-K and SPCX $74B/Starshield CONT)",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-23/premarket-news.md",
@@ -3411,7 +3411,7 @@
  "intraday_range_state_tip": "8c5ccfc46ac0b095ab72bc152f1dbb2b28650373",
  "intraday_range_state_tip_short": "8c5ccfc",
  "read_only": true,
- "state_commit_short": "4a99b2c",
+ "state_commit_short": "92e3d8e",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3786,7 +3786,7 @@
  "premarket_news_report_commit_full": "a120cc2d1781c41f8a54f00c29bab6c5abeb9c18",
  "premarket_news_state_commit_full": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "premarket_news_state_tip_short": "8cf4c9c",
- "intraday_news_state_commit_full": "3cc19ed8eceb234506ebe9ac7b6a40c3ba68260b",
+ "intraday_news_state_commit_full": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
  "intraday_news_state_tip_short": "fc07968",
  "intraday_news_report_commit_full": "265576e2a8a3e11ae14202956fc51201a635fc5d",
  "state_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
@@ -4330,13 +4330,13 @@
   "watchlist_available": true
  },
  "prev_intraday_news": {
-  "report": "reports/2026-11-20/intraday-news.md",
-  "commit": "01e57f811b0ec0609ca4fdf81c58d78522f3becf",
-  "window_et": "2026-11-20T13:43/2026-11-20T14:35",
-  "trigger": "2026-11-20T19:35:45.329Z",
-  "note": "11/20 盘中第六档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；持仓快照(MacBook在线但Gateway未连，mini离线不硬连)；关注可读（follow空 watch=NOK）；Finnhub 67/67 calls=81 hits=0 holdings=0 genuine 0（公司新闻本窗索引最晚为空，上档约13:06 ET，general约13:55 ET；MacBook钥匙串密钥未入库，跑完已删临时文件）；EDGAR 67/67 hits=5 holdings 0（JPM 例行424B2）；无新官方宏观打印、无新理事会讲稿；库克讲稿已由第四档SHORT、本窗续不重抬；Barr 14:15 ET讨论时间已过但官网稿仍404、不预判不抬；特朗普海外数据中心口头表态白宫书面稿仍未见、续只记不抬；黄仁勋/习近平/Lutnick及参议院听证为CNBC媒体标题、只记不抬；持仓无新硬事件",
-  "push": "SILENT",
-  "slot": "sixth ~14:35 ET / 03:35 HKT"
+  "report": "reports/2026-11-23/intraday-news.md",
+  "commit": "265576e2a8a3e11ae14202956fc51201a635fc5d",
+  "window_et": "2026-11-23T08:34/2026-11-23T09:37",
+  "trigger": "2026-11-23T14:37:07.447Z",
+  "note": "11/23 盘中第一档 ok_degraded SHORT：Yahoo 77/78 (BRK.B 404)；两端机器离线，持仓沿用 10/10 快照，不硬连 mini；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核；Finnhub 67/67 calls=98 hits=35 holdings=2 genuine 0（XOM 首次超时后补拉成功；公司新闻索引最晚约 08:55 ET，general 约 09:17 ET）；EDGAR 67/67 hits=7 holdings 0（NVDA 8-K Item 5.02/9.01 Accepted 08:57:54 ET；其余 JPM 例行 424B2/FWP）；NVIDIA 8-K 官方确认董事会 11/22 恢复黄仁勋总裁、CEO与董事职务并即时生效，Kress 续任 CFO；Exhibit 99.1 与新闻室同日稿已核 → major_macro SHORT；无新联储政策讲稿或官方宏观数据打印；库克讲稿已SHORT、Waller开场致辞与College Fed Challenge只记不抬，标续；Barr 14:15 讨论官网稿仍 404 不预判；联邦公报当日例行文件只记不抬；持仓无新硬事件（价量跟涨不够抬）",
+  "push": "SHORT",
+  "slot": "first ~09:37 ET / 22:37 HKT"
  },
  "intraday_news_first_slot_2026_11_20": {
   "date": "2026-11-20",
