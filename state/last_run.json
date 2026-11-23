@@ -1768,7 +1768,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "35249fd8f809a3f5ca176847370367dd67e24fae",
+ "intraday_news_state_commit": "0484be5cace344f2208c9956cf8cae7b590d25ce",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "11/23 fifth slot SILENT (DOL fiduciary NPRM and Treasury sb0699/sb0698 recorded not raised); window start ~13:35 ET",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (OR+VA AG consumer-protection suits naming Space Exploration Technologies Corp. already SHORT in 11/23 fourth slot; this slot CONT: complaint Last-Modified unchanged (OR 15:24:38 GMT, VA 14:42:20 GMT, Content-Length unchanged), VA OAG visible text equal to fifth-slot save, OR DOJ pages bot-walled this run, no SPCX 8-K, spacex.com/updates still 403, no issuer official response; allegations unproven; Finnhub holdings window 0 genuine 0; Yahoo/GNews SPCX items third-party only, not raised; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; CNBC 14:12:49 ET 'DNI Jay Clayton tapped as acting national cyber director' media only; no matching White House official release in briefing-room list this run, not FOMC/CPI/NFP class, recorded not raised; DOL EBSA 26-1721-NAT NPRM and Treasury 13:00:00 ET sb0699/sb0698 already recorded in fifth slot, CONT not raised (proposed rule / OFAC-FinCEN enforcement); no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post and turkey-pardon voting CONT recorded not raised; Monday FR still ~91 routine filings, not a new print; AMZN official About Amazon Decart AI-optimization purchase article published 2026-11-23T13:46:59.474Z = 08:46:59 ET (first-slot window), first official page verified this slot, not in-window new, not holdings, not raised; CNBC RSS ~14:34 ET is media lag; JPM 424B2 routine x19 in window (13:46-14:31 ET) and AMZN Form 144 Accepted 13:36 ET already noted as fifth-slot sample buffer, CONT)",
@@ -1891,7 +1891,7 @@
  "premarket_window_et": "2026-11-20T14:35/2026-11-23T08:34",
  "premarket_news_state_commit": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "report_commit": "89b8861fbfde9ac7ba52db3b3ee945e8096bce6f",
- "state_commit": "35249fd8f809a3f5ca176847370367dd67e24fae",
+ "state_commit": "0484be5cace344f2208c9956cf8cae7b590d25ce",
  "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (OR+VA AG consumer-protection suits naming Space Exploration Technologies Corp. already SHORT in 11/23 fourth slot; this slot CONT: complaint Last-Modified unchanged (OR 15:24:38 GMT, VA 14:42:20 GMT, Content-Length unchanged), VA OAG visible text equal to fifth-slot save, OR DOJ pages bot-walled this run, no SPCX 8-K, spacex.com/updates still 403, no issuer official response; allegations unproven; Finnhub holdings window 0 genuine 0; Yahoo/GNews SPCX items third-party only, not raised; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; CNBC 14:12:49 ET 'DNI Jay Clayton tapped as acting national cyber director' media only; no matching White House official release in briefing-room list this run, not FOMC/CPI/NFP class, recorded not raised; DOL EBSA 26-1721-NAT NPRM and Treasury 13:00:00 ET sb0699/sb0698 already recorded in fifth slot, CONT not raised (proposed rule / OFAC-FinCEN enforcement); no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post and turkey-pardon voting CONT recorded not raised; Monday FR still ~91 routine filings, not a new print; AMZN official About Amazon Decart AI-optimization purchase article published 2026-11-23T13:46:59.474Z = 08:46:59 ET (first-slot window), first official page verified this slot, not in-window new, not holdings, not raised; CNBC RSS ~14:34 ET is media lag; JPM 424B2 routine x19 in window (13:46-14:31 ET) and AMZN Form 144 Accepted 13:36 ET already noted as fifth-slot sample buffer, CONT)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3062,7 +3062,7 @@
   "macbook": "offline",
   "mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "35249fd8f809a3f5ca176847370367dd67e24fae",
+ "intraday_news_state_commit_body": "0484be5cace344f2208c9956cf8cae7b590d25ce",
  "intraday_news_obs036": "trigger 2026-11-23T19:40:27.007Z ≈ 14:40:27 ET / 03:40:27 HKT, about +6 minutes 27 seconds vs :34; timing exact / lateMinutes ~6; still sixth (last Monday) intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3126,7 +3126,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "35249fd8f809a3f5ca176847370367dd67e24fae",
+ "state_commit_body": "0484be5cace344f2208c9956cf8cae7b590d25ce",
  "last_report_commit": "e9e9571bf673da189210726cf7f68c4a1809c758",
  "intraday_news_state_tip": "d4ac2e42ae4c3a435c9564c4089c0b167d6a0b45",
  "premarket_news_machines": {
@@ -3593,7 +3593,7 @@
  "intraday_range_state_tip": "8c5ccfc46ac0b095ab72bc152f1dbb2b28650373",
  "intraday_range_state_tip_short": "8c5ccfc",
  "read_only": true,
- "state_commit_short": "35249fd",
+ "state_commit_short": "0484be5",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3721,7 +3721,8 @@
   "should_push_user": false,
   "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (OR+VA AG consumer-protection suits naming Space Exploration Technologies Corp. already SHORT in 11/23 fourth slot; this slot CONT: complaint Last-Modified unchanged (OR 15:24:38 GMT, VA 14:42:20 GMT, Content-Length unchanged), VA OAG visible text equal to fifth-slot save, OR DOJ pages bot-walled this run, no SPCX 8-K, spacex.com/updates still 403, no issuer official response; allegations unproven; Finnhub holdings window 0 genuine 0; Yahoo/GNews SPCX items third-party only, not raised; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; CNBC 14:12:49 ET 'DNI Jay Clayton tapped as acting national cyber director' media only; no matching White House official release in briefing-room list this run, not FOMC/CPI/NFP class, recorded not raised; DOL EBSA 26-1721-NAT NPRM and Treasury 13:00:00 ET sb0699/sb0698 already recorded in fifth slot, CONT not raised (proposed rule / OFAC-FinCEN enforcement); no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post and turkey-pardon voting CONT recorded not raised; Monday FR still ~91 routine filings, not a new print; AMZN official About Amazon Decart AI-optimization purchase article published 2026-11-23T13:46:59.474Z = 08:46:59 ET (first-slot window), first official page verified this slot, not in-window new, not holdings, not raised; CNBC RSS ~14:34 ET is media lag; JPM 424B2 routine x19 in window (13:46-14:31 ET) and AMZN Form 144 Accepted 13:36 ET already noted as fifth-slot sample buffer, CONT)",
   "run_hkt": "2026-11-24T03:52+08:00",
-  "report_commit": "89b8861fbfde9ac7ba52db3b3ee945e8096bce6f"
+  "report_commit": "89b8861fbfde9ac7ba52db3b3ee945e8096bce6f",
+  "state_commit": "0484be5cace344f2208c9956cf8cae7b590d25ce"
  },
  "picks_count": 64,
  "premarket_news_watchlist": {
@@ -3857,7 +3858,7 @@
  "premarket_news_report_commit_full": "a120cc2d1781c41f8a54f00c29bab6c5abeb9c18",
  "premarket_news_state_commit_full": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "premarket_news_state_tip_short": "8cf4c9c",
- "intraday_news_state_commit_full": "35249fd8f809a3f5ca176847370367dd67e24fae",
+ "intraday_news_state_commit_full": "0484be5cace344f2208c9956cf8cae7b590d25ce",
  "intraday_news_state_tip_short": "d4ac2e4",
  "intraday_news_report_commit_full": "89b8861fbfde9ac7ba52db3b3ee945e8096bce6f",
  "state_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
@@ -4763,6 +4764,7 @@
   "should_push_user": false,
   "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (OR+VA AG consumer-protection suits naming Space Exploration Technologies Corp. already SHORT in 11/23 fourth slot; this slot CONT: complaint Last-Modified unchanged (OR 15:24:38 GMT, VA 14:42:20 GMT, Content-Length unchanged), VA OAG visible text equal to fifth-slot save, OR DOJ pages bot-walled this run, no SPCX 8-K, spacex.com/updates still 403, no issuer official response; allegations unproven; Finnhub holdings window 0 genuine 0; Yahoo/GNews SPCX items third-party only, not raised; INTC/NOK/IBKR no new official hard event this window; INTC Viettel case study newsroom_date 03:00 ET already recorded, CONT not raised; holdings px alone not enough; EDGAR holdings filings 0; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; CNBC 14:12:49 ET 'DNI Jay Clayton tapped as acting national cyber director' media only; no matching White House official release in briefing-room list this run, not FOMC/CPI/NFP class, recorded not raised; DOL EBSA 26-1721-NAT NPRM and Treasury 13:00:00 ET sb0699/sb0698 already recorded in fifth slot, CONT not raised (proposed rule / OFAC-FinCEN enforcement); no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; WH ICYMI post and turkey-pardon voting CONT recorded not raised; Monday FR still ~91 routine filings, not a new print; AMZN official About Amazon Decart AI-optimization purchase article published 2026-11-23T13:46:59.474Z = 08:46:59 ET (first-slot window), first official page verified this slot, not in-window new, not holdings, not raised; CNBC RSS ~14:34 ET is media lag; JPM 424B2 routine x19 in window (13:46-14:31 ET) and AMZN Form 144 Accepted 13:36 ET already noted as fifth-slot sample buffer, CONT)",
   "run_hkt": "2026-11-24T03:52+08:00",
-  "report_commit": "89b8861fbfde9ac7ba52db3b3ee945e8096bce6f"
+  "report_commit": "89b8861fbfde9ac7ba52db3b3ee945e8096bce6f",
+  "state_commit": "0484be5cace344f2208c9956cf8cae7b590d25ce"
  }
 }
