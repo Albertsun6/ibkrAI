@@ -1841,7 +1841,7 @@
  "premarket_window_et": "2026-11-20T14:35/2026-11-23T08:34",
  "premarket_news_state_commit": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "report_commit": "59246ba9ecb26dd664bab9f5138e7b0679c51580",
- "state_commit": "0484be5cace344f2208c9956cf8cae7b590d25ce",
+ "state_commit": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
  "push_reason": "SHORT: major_macro=true (NY Fed President John C. Williams official prepared remarks The Economic Mixdown, 2026-11-23, https://www.newyorkfed.org/newsevents/speeches/2026/wil261123; CNBC datePublished 2026-11-23T21:00:01+0000 = 16:00:01 ET inside window 14:40-16:04 ET; 11/23 sixth slot ~14:47 ET NY Fed news/calendar pages did not yet list the speech; Board path williams20261123a.htm remains 404 and is the wrong host); material_new=false (SPCX OR/VA AG consumer suits already SHORT in 11/23 fourth slot, no new official node, CONT; NVDA 8-K already SHORT first slot, CONT; DOL fiduciary proposal and Treasury Iran shadow-banking action already recorded not raised in fifth slot, CONT; Finnhub holdings window 1 Yahoo Tesla soft item genuine 0; EDGAR holdings 0; Monday close px alone not enough)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -2972,8 +2972,8 @@
  "intraday_range_major_macro": true,
  "intraday_range_should_push_user": true,
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
- "intraday_range_state_commit_body": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
- "intraday_range_state_commit": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
+ "intraday_range_state_commit_body": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
+ "intraday_range_state_commit": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
  "push": "SHORT",
  "late_note": "trigger 2026-11-23T14:37:07.447Z ≈ 09:37:07 ET / 22:37:07 HKT, about +3 minutes 7 seconds vs :34; timing exact / lateMinutes ~3; still first intraday slot; 勿改 cron",
  "obs036_trigger_et": "2026-11-23T09:37:07-05:00",
@@ -3076,7 +3076,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "0484be5cace344f2208c9956cf8cae7b590d25ce",
+ "state_commit_body": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
  "last_report_commit": "59246ba9ecb26dd664bab9f5138e7b0679c51580",
  "intraday_news_state_tip": "0af2255efbf2159088115c895b66c03d999ece38",
  "premarket_news_machines": {
@@ -3273,7 +3273,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "59246ba",
- "state_commit_body_short": "4a99b2c",
+ "state_commit_body_short": "6703d3b",
  "state_tip_short": "0af2255",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3383,7 +3383,7 @@
   }
  },
  "intraday_range_report_commit_full": "59246ba9ecb26dd664bab9f5138e7b0679c51580",
- "intraday_range_state_commit_full": "4a99b2ca02d08f97170966d5433ed03b1f007ddd",
+ "intraday_range_state_commit_full": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
  "window_et": "2026-11-23T13:35/2026-11-23T14:40",
  "intraday_news_tip_syncs": [
   {
@@ -3552,7 +3552,7 @@
  "intraday_range_state_tip": "8c5ccfc46ac0b095ab72bc152f1dbb2b28650373",
  "intraday_range_state_tip_short": "8c5ccfc",
  "read_only": true,
- "state_commit_short": "0484be5",
+ "state_commit_short": "6703d3b",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
