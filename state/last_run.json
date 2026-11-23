@@ -1707,7 +1707,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
+ "intraday_news_state_commit": "efccd67d1b0b173df9331150eaa266e8d02dbf2f",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "11/23 first slot SHORT (NVDA 8-K Huang reinstated); window start ~09:37 ET",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (holdings IBKR/INTC/NOK/SPCX no issuer 8-K or new official newsroom hard statement this window; EDGAR holdings filings 0; Finnhub holdings window 0 genuine 0; INTC newsroom still latest November 20, no 11/23 release; SPCX site 403 no 8-K; NOK/IBKR no new official; holdings px alone not enough; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; NVIDIA Newsroom still the same November 23 reinstatement release, no new official follow-up this window; no new NVDA 8-K in this window EDGAR; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; White House official release published 2026-11-23T09:47:18-05:00 'Voting Begins for the 2026 National Thanksgiving Turkey Pardon Ceremony' verified, ceremonial Thanksgiving poll/ceremony on Nov 24, recorded not raised; no WH written statement on Nvidia/Huang or the CNBC 'Trump spoke to Nvidia board' media headline (item ~10:37-10:38 ET is slightly after window end, media only); Monday FR ~91 routine filings not raised; GDPNow still dated November 18 next November 25; Nowcast no new printable point; UMich November final, SFOS, LEI already recorded, CONT; index/VIX/oil/NVDA px further up is market context for the already-SHORT 8-K, not separately raised; DELL Form 144 and JPM 424B2 routine, not holdings)",
@@ -1832,7 +1832,7 @@
  "premarket_window_et": "2026-11-20T14:35/2026-11-23T08:34",
  "premarket_news_state_commit": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "report_commit": "2e81ae0c0f79560172977dd88325d850dfa61a91",
- "state_commit": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
+ "state_commit": "efccd67d1b0b173df9331150eaa266e8d02dbf2f",
  "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (holdings IBKR/INTC/NOK/SPCX no issuer 8-K or new official newsroom hard statement this window; EDGAR holdings filings 0; Finnhub holdings window 0 genuine 0; INTC newsroom still latest November 20, no 11/23 release; SPCX site 403 no 8-K; NOK/IBKR no new official; holdings px alone not enough; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; NVIDIA Newsroom still the same November 23 reinstatement release, no new official follow-up this window; no new NVDA 8-K in this window EDGAR; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; White House official release published 2026-11-23T09:47:18-05:00 'Voting Begins for the 2026 National Thanksgiving Turkey Pardon Ceremony' verified, ceremonial Thanksgiving poll/ceremony on Nov 24, recorded not raised; no WH written statement on Nvidia/Huang or the CNBC 'Trump spoke to Nvidia board' media headline (item ~10:37-10:38 ET is slightly after window end, media only); Monday FR ~91 routine filings not raised; GDPNow still dated November 18 next November 25; Nowcast no new printable point; UMich November final, SFOS, LEI already recorded, CONT; index/VIX/oil/NVDA px further up is market context for the already-SHORT 8-K, not separately raised; DELL Form 144 and JPM 424B2 routine, not holdings)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -2979,7 +2979,7 @@
   "macbook": "offline",
   "mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
+ "intraday_news_state_commit_body": "efccd67d1b0b173df9331150eaa266e8d02dbf2f",
  "intraday_news_obs036": "trigger 2026-11-23T15:36:54.059Z ≈ 10:36:54 ET / 23:36:54 HKT, about +2 minutes 54 seconds vs :34; timing exact / lateMinutes ~3; still second intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3039,7 +3039,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": false,
- "state_commit_body": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
+ "state_commit_body": "efccd67d1b0b173df9331150eaa266e8d02dbf2f",
  "last_report_commit": "e9e9571bf673da189210726cf7f68c4a1809c758",
  "intraday_news_state_tip": "d2a6722cc846532a2738a5a6d7f7b117618a3700",
  "premarket_news_machines": {
@@ -3508,7 +3508,7 @@
  "intraday_range_state_tip": "8c5ccfc46ac0b095ab72bc152f1dbb2b28650373",
  "intraday_range_state_tip_short": "8c5ccfc",
  "read_only": true,
- "state_commit_short": "92e3d8e",
+ "state_commit_short": "efccd67",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3559,7 +3559,8 @@
   "should_push_user": false,
   "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (holdings IBKR/INTC/NOK/SPCX no issuer 8-K or new official newsroom hard statement this window; EDGAR holdings filings 0; Finnhub holdings window 0 genuine 0; INTC newsroom still latest November 20, no 11/23 release; SPCX site 403 no 8-K; NOK/IBKR no new official; holdings px alone not enough; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; NVIDIA Newsroom still the same November 23 reinstatement release, no new official follow-up this window; no new NVDA 8-K in this window EDGAR; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; White House official release published 2026-11-23T09:47:18-05:00 'Voting Begins for the 2026 National Thanksgiving Turkey Pardon Ceremony' verified, ceremonial Thanksgiving poll/ceremony on Nov 24, recorded not raised; no WH written statement on Nvidia/Huang or the CNBC 'Trump spoke to Nvidia board' media headline (item ~10:37-10:38 ET is slightly after window end, media only); Monday FR ~91 routine filings not raised; GDPNow still dated November 18 next November 25; Nowcast no new printable point; UMich November final, SFOS, LEI already recorded, CONT; index/VIX/oil/NVDA px further up is market context for the already-SHORT 8-K, not separately raised; DELL Form 144 and JPM 424B2 routine, not holdings)",
   "run_hkt": "2026-11-23T23:43+08:00",
-  "report_commit": "2e81ae0c0f79560172977dd88325d850dfa61a91"
+  "report_commit": "2e81ae0c0f79560172977dd88325d850dfa61a91",
+  "state_commit": "efccd67d1b0b173df9331150eaa266e8d02dbf2f"
  },
  "intraday_news_third_slot": {
   "date_et": "2026-11-19",
@@ -3774,7 +3775,7 @@
  "premarket_news_report_commit_full": "a120cc2d1781c41f8a54f00c29bab6c5abeb9c18",
  "premarket_news_state_commit_full": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
  "premarket_news_state_tip_short": "8cf4c9c",
- "intraday_news_state_commit_full": "92e3d8eb9928ecd9f1670c7025a48e18806c8c9c",
+ "intraday_news_state_commit_full": "efccd67d1b0b173df9331150eaa266e8d02dbf2f",
  "intraday_news_state_tip_short": "d2a6722",
  "intraday_news_report_commit_full": "2e81ae0c0f79560172977dd88325d850dfa61a91",
  "state_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
@@ -4501,6 +4502,7 @@
   "should_push_user": false,
   "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (holdings IBKR/INTC/NOK/SPCX no issuer 8-K or new official newsroom hard statement this window; EDGAR holdings filings 0; Finnhub holdings window 0 genuine 0; INTC newsroom still latest November 20, no 11/23 release; SPCX site 403 no 8-K; NOK/IBKR no new official; holdings px alone not enough; NVDA Form 8-K 0001045810-26-000090 Accepted 08:57:54 ET already SHORT in 11/23 first slot, CONT do not re-raise; NVIDIA Newsroom still the same November 23 reinstatement release, no new official follow-up this window; no new NVDA 8-K in this window EDGAR; no new official Fed policy statement or Board/Chair policy speech this window (press/speeches RSS 0; 11/23 monetary/other/bcreg/enforcement and speaker probes 404; cook20261120a and waller20261120a still 200, already reported); Cook speech already SHORT 11/20 fourth slot, CONT; Waller opening remarks and College Fed Challenge winners already recorded not raised, CONT; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; White House official release published 2026-11-23T09:47:18-05:00 'Voting Begins for the 2026 National Thanksgiving Turkey Pardon Ceremony' verified, ceremonial Thanksgiving poll/ceremony on Nov 24, recorded not raised; no WH written statement on Nvidia/Huang or the CNBC 'Trump spoke to Nvidia board' media headline (item ~10:37-10:38 ET is slightly after window end, media only); Monday FR ~91 routine filings not raised; GDPNow still dated November 18 next November 25; Nowcast no new printable point; UMich November final, SFOS, LEI already recorded, CONT; index/VIX/oil/NVDA px further up is market context for the already-SHORT 8-K, not separately raised; DELL Form 144 and JPM 424B2 routine, not holdings)",
   "run_hkt": "2026-11-23T23:43+08:00",
-  "report_commit": "2e81ae0c0f79560172977dd88325d850dfa61a91"
+  "report_commit": "2e81ae0c0f79560172977dd88325d850dfa61a91",
+  "state_commit": "efccd67d1b0b173df9331150eaa266e8d02dbf2f"
  }
 }
