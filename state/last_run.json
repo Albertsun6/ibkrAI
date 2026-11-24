@@ -3794,7 +3794,7 @@
  "state_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "c605048dc3906ef35acad0a63a69840b3c43a780",
- "state_tip_body": "770d40569516afb213410fa1615e3eba045e3016",
+ "state_tip_body": "1ad2885ea0723b32eb217eae121bef8cba43e964",
  "premarket_news_official": {
   "wil261123": {
    "url": "https://www.newyorkfed.org/newsevents/speeches/2026/wil261123",
@@ -4593,7 +4593,7 @@
   "run": "run1120i6",
   "report_commit": "01e57f811b0ec0609ca4fdf81c58d78522f3becf"
  },
- "premarket_news_state_tip_body": "717b489b3fc33a679830689902c1f895d854bdce",
+ "premarket_news_state_tip_body": "1ad2885ea0723b32eb217eae121bef8cba43e964",
  "intraday_news_first_slot_2026_11_23": {
   "date": "2026-11-23",
   "slot": "first",
