@@ -1749,11 +1749,11 @@
  "major_macro": false,
  "major_macro_note": "false: DOL fiduciary NPRM and Treasury sb0699/sb0698 already recorded fifth slot, CONT not raised; CNBC 14:12 ET Jay Clayton acting national cyber director is media only (no WH official post this run), not FOMC/CPI/NFP class, recorded not raised; NVDA 8-K already SHORT first slot CONT; WH ICYMI ATC and turkey pardon CONT; AMZN Decart official 08:46:59 ET is picks not holdings, prior-window, recorded not raised",
  "prev_premarket": {
-  "report": "reports/2026-11-23/premarket-news.md",
-  "commit": "a120cc2d1781c41f8a54f00c29bab6c5abeb9c18",
-  "window_et": "2026-11-20T14:35/2026-11-23T08:34",
-  "trigger": "2026-11-23T13:34:26.807Z",
-  "note": "11/23 盘前 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；两端机器离线，持仓沿用 10/10 快照，不硬连 mini；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核；Finnhub 67/67 calls=99 hits=1338 holdings=126 genuine 0；EDGAR 67/67 hits=52 holdings 0；College Fed Challenge 获奖稿 11/20 16:15 ET 已核只记不抬；无新官方宏观打印；Barr 14:15 讨论仍 404 不预判；库克讲稿已SHORT、Waller开场致辞只记不抬，标续；GDPNow 3.2%续、Nowcast未见新点；期指反弹为价量不够抬；持仓无新硬事件"
+  "report": "reports/2026-11-24/premarket-news.md",
+  "commit": "a9f9ef7ea7ab8bc32d1ac4ca8ebad664f2131494",
+  "window_et": "2026-11-23T14:40/2026-11-24T08:32",
+  "trigger": "2026-11-24T13:32:32.698Z",
+  "note": "11/24 盘前 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；两端机器离线，持仓沿用 10/10 快照，不硬连 mini；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核；Finnhub 67/67 calls=102 hits=658 holdings=55 genuine 0；EDGAR 67/67 hits=70 holdings 0；Williams 讲稿已在 05:00 区间档 SHORT，本档续不重抬；劳工部受托规则 11/24 联邦公报正式刊登、财政部伊朗影子银行行动维持只记不抬；无新官方宏观数据打印或货币政策声明；Barr 14:15 讨论仍 404 不预判；持仓无新硬事件；SPCX 合并传闻未见发行人确认"
  },
  "machines": {
   "macbook": "offline",
@@ -1888,9 +1888,9 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-24/premarket-news.md",
  "premarket_window_et": "2026-11-23T14:40/2026-11-24T08:32",
- "premarket_news_state_commit": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
+ "premarket_news_state_commit": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "report_commit": "a9f9ef7ea7ab8bc32d1ac4ca8ebad664f2131494",
- "state_commit": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
+ "state_commit": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "push_reason": "SILENT: material_new=false AND major_macro=false (Williams NY Fed remarks wil261123 already SHORT in 11/24 05:00 range report, CONT do not re-raise; CNBC 08:33 ET recap is the same official speech; no new official Fed monetary statement or Board/Chair policy speech (press/speeches RSS 0; all 11/24 press and speech probes 404); DOL fiduciary NPRM already recorded not raised in 11/23 fifth slot; FR 11/24 publication 2026-23936 is the gazette node of the same proposed rule, still recorded not raised, not a FOMC/CPI/NFP print; Treasury Operation Economic Outcast / Iranian shadow-banking already recorded not raised in fifth slot, CONT; no new official macro data print this window; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; GDPNow next update Nov 25 CONT, Nowcast no new printable point; WH 11/23 bill-signing / capital-sentence / turkey-pardon / ATC ICYMI recorded not raised, not monetary; SEC CAT governance NPRM FR 2026-23951 recorded not raised, market-structure only; futures pullback and premarket px are media+price action, not raised; NVDA 8-K CEO reinstatement already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 55 third-party genuine 0; INTC upcoming investor-conferences newsroom listing recorded not raised (article page 403); Viettel case study already recorded before this window, CONT; SPCX merger talk is third-party media, updates page is JS shell with no citable official body, no 8-K, not raised; NOK no new official; IBKR IR 200 this run but no new dated release; premarket px alone not enough)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3054,7 +3054,7 @@
   }
  },
  "premarket_report_commit": "a9f9ef7ea7ab8bc32d1ac4ca8ebad664f2131494",
- "premarket_state_commit": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
+ "premarket_state_commit": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "intraday_news_premarket_bridge": "premarket SILENT (Empire/Jefferson/Nowcast/FSR recorded not raised); first slot SHORT official BIS IFR",
  "intraday_news_push": "SILENT",
  "intraday_news_machines": {
@@ -3125,7 +3125,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
+ "state_commit_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "last_report_commit": "a9f9ef7ea7ab8bc32d1ac4ca8ebad664f2131494",
  "intraday_news_state_tip": "0af2255efbf2159088115c895b66c03d999ece38",
  "premarket_news_machines": {
@@ -3212,7 +3212,7 @@
  "trigger": "2026-11-24T13:32:32.698Z",
  "run_hkt": "2026-11-24T21:39+08:00",
  "premarket_news_state_tip": "8cf4c9c4dee5f309fc135a9c469ccbf5344ae1a2",
- "premarket_news_state_commit_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
+ "premarket_news_state_commit_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "state_tip": "ee2170df3903c80acbbfeccb2b750a413baecdf3",
  "date": "2026-11-24",
  "trigger_utc": "2026-11-24T13:32:32.698Z",
@@ -3244,7 +3244,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "a9f9ef7",
- "state_commit_body_short": "6703d3b",
+ "state_commit_body_short": "ae3d1bb",
  "state_tip_short": "ee2170d",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3523,7 +3523,7 @@
  "intraday_range_state_tip": "ee2170df3903c80acbbfeccb2b750a413baecdf3",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "6703d3b",
+ "state_commit_short": "ae3d1bb",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3786,12 +3786,12 @@
  },
  "intraday_news_sources_note": "Finnhub 67/67 company-news window 1 (JPM 2027 outlook commentary) holdings 0 genuine 0; general 1 (CNBC NAHB); index company ~10:13 ET general ~10:00 ET; EDGAR 67/67 hits 21 holdings 0 (21 JPM 424B2); Yahoo chart 77/78 (BRK.B 404); official NAHB Nov HMI 10:00 recorded not raised",
  "premarket_news_report_commit_full": "a9f9ef7ea7ab8bc32d1ac4ca8ebad664f2131494",
- "premarket_news_state_commit_full": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
+ "premarket_news_state_commit_full": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "premarket_news_state_tip_short": "8cf4c9c",
  "intraday_news_state_commit_full": "0484be5cace344f2208c9956cf8cae7b590d25ce",
  "intraday_news_state_tip_short": "0af2255",
  "intraday_news_report_commit_full": "89b8861fbfde9ac7ba52db3b3ee945e8096bce6f",
- "state_body": "c07129f2a07176abc8451cf8bf6e5f8c3ad47d53",
+ "state_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "c605048dc3906ef35acad0a63a69840b3c43a780",
  "state_tip_body": "770d40569516afb213410fa1615e3eba045e3016",
