@@ -3236,7 +3236,7 @@
  "intraday_range_should_push": true,
  "state_commit_body": "0f9302be1a4ad11812776f614b5b1339ffbea896",
  "last_report_commit": "a9f9ef7ea7ab8bc32d1ac4ca8ebad664f2131494",
- "intraday_news_state_tip": "ac6a569e3cc7ba2fba0ad924c67dc9a29687ba4e",
+ "intraday_news_state_tip": "333e6960fef3c1abe095a90ee38685399276a8d6",
  "premarket_news_machines": {
   "macbook": "offline",
   "mac_mini": "offline"
@@ -3395,7 +3395,7 @@
  "run_hkt": "2026-11-25T02:44:05+08:00",
  "premarket_news_state_tip": "8d7c886272840b86ca3ea5c3aeb0580658e4ae47",
  "premarket_news_state_commit_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
- "state_tip": "ac6a569e3cc7ba2fba0ad924c67dc9a29687ba4e",
+ "state_tip": "333e6960fef3c1abe095a90ee38685399276a8d6",
  "date": "2026-11-24",
  "trigger_utc": "2026-11-24T14:40:47.066Z",
  "pushed": true,
@@ -3419,7 +3419,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "d520687",
  "state_commit_body_short": "ae3d1bb",
- "state_tip_short": "ac6a569",
+ "state_tip_short": "333e696",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 49595.30859375,
@@ -3970,7 +3970,7 @@
  "premarket_news_state_commit_full": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "premarket_news_state_tip_short": "8d7c886",
  "intraday_news_state_commit_full": "0f9302be1a4ad11812776f614b5b1339ffbea896",
- "intraday_news_state_tip_short": "ac6a569",
+ "intraday_news_state_tip_short": "333e696",
  "intraday_news_report_commit_full": "d520687706af5f1cc0f5478b6d694bfea8a9ed21",
  "state_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
@@ -4452,7 +4452,7 @@
    "decision": "403_this_run_was_200_last_slot"
   }
  },
- "intraday_news_state_tip_full": "ac6a569e3cc7ba2fba0ad924c67dc9a29687ba4e",
+ "intraday_news_state_tip_full": "333e6960fef3c1abe095a90ee38685399276a8d6",
  "intraday_news_second_slot_2026_11_19": {
   "date_et": "2026-11-19",
   "trigger": "2026-11-19T15:35:53.143Z",
@@ -4562,7 +4562,7 @@
   "intraday_news_push": "SILENT",
   "intraday_news_status": "ok_degraded",
   "intraday_news_trigger": "2026-11-24T18:35:29.117Z",
-  "intraday_news_run_hkt": "2026-11-25T02:44:04+08:00",
+  "intraday_news_run_hkt": "2026-11-25T02:44:05+08:00",
   "intraday_news_slot": "fifth ~13:35 ET / 02:35 HKT",
   "intraday_news_note": "Mac mini (072d4fa3…) and MacBook both offline this run, holdings from 2026-10-10 05:07 HKT snapshot (IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1), not treated as flat; picks from local stock_picks.json copy generated_at 2026-10-04T21:09:08+08:00 sha256 dad4b148…, 64 names, not live-reconfirmed; watchlist unavailable (last ok 2026-11-21 05:09 HKT, follow empty, watch=NOK, not treated as a read this run); unique universe 67; Yahoo BRK.B 404; Finnhub company-news index max ~12:56 ET (entered this window, 32 Yahoo third-party items, holdings 0), general ~13:21 ET; official probes: 11/24 Fed press/speech pages 404, Fed RSS 0; cook20261120a and waller20261120a still 200 already reported; CNBC 11/24 day and live pages 404; GDPNow still Updated Nov 18 / 3.2% Q4, next Nov 25; Nowcast page 200 no new printable point; WH gas-prices and bill-signing already recorded in fourth slot, no new WH item this window, stay recorded not raised; EIA weekly gasoline page Release Date Nov 24 (US regular 3.642 vs 3.805, -0.163) visible since at least first intraday slot ~09:40 ET, first written this slot, official time before this window, not FOMC/CPI/NFP class, recorded not raised, do not back-raise; FR 11/24 count 122, already-recorded DOL 2026-23936 and SEC CAT NPRM not newly raised; intel.com newsroom latest still Nov 23, newsroom.intel.com 403; NOK newsroom and releases both 403 this run (newsroom was 200 last slot); IBKR IR 200 this run (was 403 last slot) with no 11/23-11/24 new release visible, press HTTP 200 but body is 404 page; spacex.com/updates 200 JS shell no citable body; NVDA newsroom 200 latest still 11/23 Huang reinstatement, no official GTC product release this window",
   "intraday_news_push_reason": "Williams 11/24 NY Fed speech already SHORT in 05:00 range report, CONT only, do not re-raise; NVDA 8-K CEO reinstatement already SHORT 11/23 first slot, CONT; SpaceX OR/VA AG consumer suits already SHORT 11/23 fourth slot, CONT, no new official court/issuer node this slot; DOL fiduciary NPRM FR 2026-23936 and Treasury Iran/Operation Economic Outcast stay recorded-not-raised; no new official 11/24 Fed monetary statement this window (probes 404, RSS 0); WH gas-prices and bill-signing already recorded in fourth slot, no new WH item this window, stay recorded not raised; EIA weekly gasoline official page dated Nov 24 was already fetchable since first intraday slot, first written now, official time before this window, recorded not raised, do not back-raise earlier slots, not FOMC/CPI/NFP class; Finnhub general 13:21 CNBC retail-turnaround holiday story is media, not raised; Finnhub company window 32 / holdings 0 genuine 0, company index max ~12:56 ET into this window but all third-party Yahoo (chips/DELL), not holding-issuer; EDGAR holdings filings 0, 17 JPM 424B2 + 2 JPM FWP routine 12:41-13:34 ET, 1 AU Form 144 13:05 ET routine; INTC -7.33% / SPCX -4.54% / NVDA -6.93% / IXIC -1.47% / VIX 26.49 is price action (slight fade from fourth-slot bounce), not enough to raise; no genuine new holding issuer event and no new major official macro in 12:37-13:35 ET window, SILENT"
