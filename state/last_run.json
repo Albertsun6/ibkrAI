@@ -4978,5 +4978,6 @@
   "note": "关注列表可读（MacBook HMAC /assistant/v1/watchlist）；面板 follow 空，watch=NOK（NOK 已在持仓）"
  },
  "intraday_range_state_body": "71b2a2d4cb179ff78d4d86dd53feb70a86ca93f4",
- "intraday_range_tip_body": "2773110e7625a35761093abe612053117e301cb1"
+ "intraday_range_tip_body": "2773110e7625a35761093abe612053117e301cb1",
+ "intraday_range_tip": "4237e33c32c874802184931c0a5ed068647255e2"
 }
