@@ -1738,7 +1738,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "0484be5cace344f2208c9956cf8cae7b590d25ce",
+ "intraday_news_state_commit": "dd42f18f096419554638db2369361c40319e0e03",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "11/24 premarket SILENT (Williams already SHORT in 05:00 range, CONT; DOL FR and Treasury Iran recorded not raised); window start ~08:32 ET",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (Williams NY Fed remarks wil261123 already SHORT in 11/24 05:00 range report, CONT do not re-raise; CNBC 08:33 ET recap and later media on the rate path are the same official speech; no new official Fed monetary statement or Board/Chair policy speech (press/speeches RSS 0; all 11/24 press and speech probes 404); DOL fiduciary NPRM already recorded not raised in 11/23 fifth slot; FR 11/24 publication 2026-23936 already recorded in 11/24 premarket, still recorded not raised; Treasury Operation Economic Outcast / Iranian shadow-banking already recorded not raised in fifth slot, CONT, no 11/24 Treasury press; no new official macro data print this window; GDPNow next update Nov 25 CONT, Nowcast no new printable point; WH latest visible items still 11/23, not monetary, no 11/24 briefing item this run; SEC CAT governance NPRM already recorded not raised in premarket; open tape pullback / NVDA-AMD slide and VIX level are price action, not raised; NVDA 8-K CEO reinstatement already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 3 third-party genuine 0; INTC newsroom newest dated items still 11/23 investor-conferences listing and Viettel case study, CONT; Yahoo 'Archive Intel Launches MCP' URL 404 and not on official newsroom, not treated as official; SPCX merger talk is third-party media, updates page is JS shell with no citable official body, no 8-K, not raised; NOK no new official; IBKR IR/press 200 this run but no new dated release; open px alone not enough; Sanofi-Insmed and Russia-Estonia media not in-universe official macro prints, not raised)",
@@ -1855,7 +1855,7 @@
  "premarket_window_et": "2026-11-23T14:40/2026-11-24T08:32",
  "premarket_news_state_commit": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "report_commit": "b990a5202a2067f8515a29ba558cb3526a0864fe",
- "state_commit": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
+ "state_commit": "dd42f18f096419554638db2369361c40319e0e03",
  "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (Williams NY Fed remarks wil261123 already SHORT in 11/24 05:00 range report, CONT do not re-raise; CNBC 08:33 ET recap and later media on the rate path are the same official speech; no new official Fed monetary statement or Board/Chair policy speech (press/speeches RSS 0; all 11/24 press and speech probes 404); DOL fiduciary NPRM already recorded not raised in 11/23 fifth slot; FR 11/24 publication 2026-23936 already recorded in 11/24 premarket, still recorded not raised; Treasury Operation Economic Outcast / Iranian shadow-banking already recorded not raised in fifth slot, CONT, no 11/24 Treasury press; no new official macro data print this window; GDPNow next update Nov 25 CONT, Nowcast no new printable point; WH latest visible items still 11/23, not monetary, no 11/24 briefing item this run; SEC CAT governance NPRM already recorded not raised in premarket; open tape pullback / NVDA-AMD slide and VIX level are price action, not raised; NVDA 8-K CEO reinstatement already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 3 third-party genuine 0; INTC newsroom newest dated items still 11/23 investor-conferences listing and Viettel case study, CONT; Yahoo 'Archive Intel Launches MCP' URL 404 and not on official newsroom, not treated as official; SPCX merger talk is third-party media, updates page is JS shell with no citable official body, no 8-K, not raised; NOK no new official; IBKR IR/press 200 this run but no new dated release; open px alone not enough; Sanofi-Insmed and Russia-Estonia media not in-universe official macro prints, not raised)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3032,7 +3032,7 @@
   "macbook": "offline",
   "mac_mini": "offline"
  },
- "intraday_news_state_commit_body": "0484be5cace344f2208c9956cf8cae7b590d25ce",
+ "intraday_news_state_commit_body": "dd42f18f096419554638db2369361c40319e0e03",
  "intraday_news_obs036": "trigger 2026-11-24T14:40:47.066Z ≈ 09:40:47 ET / 22:40:47 HKT, about +6 minutes 47 seconds vs :34; timing exact / lateMinutes ~7; still first intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3096,7 +3096,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
+ "state_commit_body": "dd42f18f096419554638db2369361c40319e0e03",
  "last_report_commit": "a9f9ef7ea7ab8bc32d1ac4ca8ebad664f2131494",
  "intraday_news_state_tip": "0af2255efbf2159088115c895b66c03d999ece38",
  "premarket_news_machines": {
@@ -3569,7 +3569,7 @@
  "intraday_range_state_tip": "ee2170df3903c80acbbfeccb2b750a413baecdf3",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "ae3d1bb",
+ "state_commit_short": "dd42f18",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3834,7 +3834,7 @@
  "premarket_news_report_commit_full": "a9f9ef7ea7ab8bc32d1ac4ca8ebad664f2131494",
  "premarket_news_state_commit_full": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "premarket_news_state_tip_short": "8d7c886",
- "intraday_news_state_commit_full": "0484be5cace344f2208c9956cf8cae7b590d25ce",
+ "intraday_news_state_commit_full": "dd42f18f096419554638db2369361c40319e0e03",
  "intraday_news_state_tip_short": "0af2255",
  "intraday_news_report_commit_full": "b990a5202a2067f8515a29ba558cb3526a0864fe",
  "state_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
@@ -4381,13 +4381,13 @@
   "watchlist_available": true
  },
  "prev_intraday_news": {
-  "report": "reports/2026-11-23/intraday-news.md",
-  "commit": "89b8861fbfde9ac7ba52db3b3ee945e8096bce6f",
-  "window_et": "2026-11-23T13:35/2026-11-23T14:40",
-  "trigger": "2026-11-23T19:40:27.007Z",
-  "note": "11/23 盘中第六档（周一最后一档）ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；两端机器离线，持仓沿用 10/10 快照，不硬连 mini；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核；Finnhub 67/67 calls=102 hits=0 holdings=0 genuine 0（429 补拉 VST/WAL/WMT/WPM/XEL/XOM/ZION；公司新闻索引本窗无新条目 company_index_max_et=None，上档最晚约 12:55 ET；general 3，索引最晚约 14:12 ET）；EDGAR 67/67 窗内 hits=20 缓冲 0 holdings 0（JPM 例行 424B2 x19 + AMZN 例行 Form 144 13:36 ET 上档已记为缓冲，本档续）；劳工部受托规则提案与财政部 sb0699/sb0698 均为上档已记，本窗无新官方节点，续只记不抬；CNBC 14:12 ET Jay Clayton 代理国家网络安全总监为媒体人事报道，白宫简报室未见对应官方稿，只记不抬；第四档 SHORT 的俄勒冈与弗吉尼亚州检诉讼续：起诉状 Last-Modified 未变，VA 可见正文与上档一致，OR 新闻页本档人机验证，无 8-K、无官网回应，不重抬；第一档已 SHORT 的 NVDA 8-K 续、不重抬；选股 AMZN 官方 Decart 技术购买稿 article:published_time 08:46:59 ET（第一档窗口），本档首次核到官网页，不按本窗新硬事件抬升；CNBC RSS 14:34 ET 为媒体滞后；无新联储政策讲稿或官方宏观数据打印；Barr 14:15 讨论官网稿仍 404 不预判；白宫 ICYMI 航空运行稿与火鸡赦免投票公告续只记不抬；联邦公报当日例行约 91 条不另抬；INTC Viettel 客户案例官方日期 03:00 ET 不在本窗；IBKR IR 200 未见 11/23 新稿、press 仍 403；价量不够抬",
+  "report": "reports/2026-11-24/intraday-news.md",
+  "commit": "b990a5202a2067f8515a29ba558cb3526a0864fe",
+  "window_et": "2026-11-24T08:32/2026-11-24T09:40",
+  "trigger": "2026-11-24T14:40:47.066Z",
+  "note": "11/24 盘中第一档 ok_degraded SILENT：Yahoo 76/78 (BRK.B 404, AES SSL timeout)；两端机器离线，持仓沿用 10/10 快照，不硬连 mini；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核；Finnhub 67/67 calls=103 hits=35 holdings=3 genuine 0（429 补拉 VST/WAL/WMT/WPM/XEL/XOM/ZION，WMT 初拉失败后额外补成功；公司新闻索引最晚约 08:57 ET，general 约 09:09 ET）；EDGAR 67/67 hits=28 holdings 0（全部为 JPM 424B2 例行定价补充说明书）；Williams 讲稿已在 05:00 区间档 SHORT，本档续不重抬；劳工部受托规则 11/24 联邦公报正式刊登、财政部伊朗影子银行行动维持只记不抬；无新官方宏观数据打印或货币政策声明；11/24 Fed 探测页全 404；NVDA 8-K / SpaceX 州检诉讼已 SHORT 标续；持仓无新硬事件；开盘回吐价量不够抬",
   "push": "SILENT",
-  "slot": "sixth ~14:40 ET / 03:40 HKT 11/24 (last Monday slot)"
+  "slot": "first ~09:40 ET / 22:40 HKT"
  },
  "intraday_news_first_slot_2026_11_20": {
   "date": "2026-11-20",
