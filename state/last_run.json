@@ -4007,8 +4007,8 @@
  "intraday_news_report_commit_full": "069b2630b6ed02567ef349cbb7693e597e46f69f",
  "state_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
- "intraday_news_state_tip_body": "8abad68dfa89e9f0c9881729c09a5737aac590e0",
- "state_tip_body": "8abad68dfa89e9f0c9881729c09a5737aac590e0",
+ "intraday_news_state_tip_body": "39505218738306f7dcbe55a1776384ee7a1bc103",
+ "state_tip_body": "39505218738306f7dcbe55a1776384ee7a1bc103",
  "premarket_news_official": {
   "wil261123": {
    "url": "https://www.newyorkfed.org/newsevents/speeches/2026/wil261123",
@@ -4602,7 +4602,7 @@
   },
   "intraday_news_path": "reports/2026-11-24/intraday-news.md",
   "intraday_news_report_commit": "069b2630b6ed02567ef349cbb7693e597e46f69f",
-  "intraday_news_state_commit": "0f9302be1a4ad11812776f614b5b1339ffbea896",
+  "intraday_news_state_commit": "bd5d02f3009afbfe049d4b10279258fd160aa5c6",
   "intraday_news_state_tip": "333e6960fef3c1abe095a90ee38685399276a8d6",
   "intraday_news_push": "SHORT",
   "intraday_news_status": "ok_degraded",
