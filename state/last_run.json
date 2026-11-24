@@ -1805,7 +1805,7 @@
   "mac_mini": "offline"
  },
  "run_id": "run1124i5",
- "updated_at": "2026-11-24T18:44:04Z",
+ "updated_at": "2026-11-24T18:44:05Z",
  "last_premarket_report": "reports/2026-11-24/premarket-news.md",
  "premarket_news_should_push_user": false,
  "premarket_news_major_macro": false,
@@ -1936,7 +1936,7 @@
    }
   }
  },
- "intraday_news_run_hkt": "2026-11-25T02:44:04+08:00",
+ "intraday_news_run_hkt": "2026-11-25T02:44:05+08:00",
  "intraday_news_obs038": "same-day sixth (last 00-03 HKT) intraday slot 2026-11-18; first- through fifth-slot items (including Barr speech already SHORT) marked 续 and not re-raised",
  "should_push_user": false,
  "intraday_news_state_commits": {
@@ -3392,15 +3392,15 @@
   }
  },
  "trigger": "2026-11-24T18:35:29.117Z",
- "run_hkt": "2026-11-25T02:44:04+08:00",
+ "run_hkt": "2026-11-25T02:44:05+08:00",
  "premarket_news_state_tip": "8d7c886272840b86ca3ea5c3aeb0580658e4ae47",
  "premarket_news_state_commit_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "state_tip": "ac6a569e3cc7ba2fba0ad924c67dc9a29687ba4e",
  "date": "2026-11-24",
  "trigger_utc": "2026-11-24T14:40:47.066Z",
  "pushed": true,
- "updated_at_utc": "2026-11-24T18:44:04Z",
- "updated_at_hkt": "2026-11-25T02:44:04+08:00",
+ "updated_at_utc": "2026-11-24T18:44:05Z",
+ "updated_at_hkt": "2026-11-25T02:44:05+08:00",
  "premarket_news_push_reason": "SILENT: material_new=false AND major_macro=false (Williams NY Fed remarks wil261123 already SHORT in 11/24 05:00 range report, CONT do not re-raise; CNBC 08:33 ET recap is the same official speech; no new official Fed monetary statement or Board/Chair policy speech (press/speeches RSS 0; all 11/24 press and speech probes 404); DOL fiduciary NPRM already recorded not raised in 11/23 fifth slot; FR 11/24 publication 2026-23936 is the gazette node of the same proposed rule, still recorded not raised, not a FOMC/CPI/NFP print; Treasury Operation Economic Outcast / Iranian shadow-banking already recorded not raised in fifth slot, CONT; no new official macro data print this window; Barr 11/20 14:15 FinRegLab remarks still 404, not prejudged, not raised; GDPNow next update Nov 25 CONT, Nowcast no new printable point; WH 11/23 bill-signing / capital-sentence / turkey-pardon / ATC ICYMI recorded not raised, not monetary; SEC CAT governance NPRM FR 2026-23951 recorded not raised, market-structure only; futures pullback and premarket px are media+price action, not raised; NVDA 8-K CEO reinstatement already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 55 third-party genuine 0; INTC upcoming investor-conferences newsroom listing recorded not raised (article page 403); Viettel case study already recorded before this window, CONT; SPCX merger talk is third-party media, updates page is JS shell with no citable official body, no 8-K, not raised; NOK no new official; IBKR IR 200 this run but no new dated release; premarket px alone not enough)",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-24/premarket-news.md",
  "premarket_news_run_hkt": "2026-11-24T21:39+08:00",
@@ -3797,7 +3797,7 @@
   "major_macro": false,
   "material_new_holding_event": false,
   "should_push_user": false,
-  "run_hkt": "2026-11-25T02:44:04+08:00",
+  "run_hkt": "2026-11-25T02:44:05+08:00",
   "report_commit": "d520687706af5f1cc0f5478b6d694bfea8a9ed21"
  },
  "intraday_news_expected": true,
@@ -3974,8 +3974,8 @@
  "intraday_news_report_commit_full": "d520687706af5f1cc0f5478b6d694bfea8a9ed21",
  "state_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
- "intraday_news_state_tip_body": "66ef8d5802ae129757db78ce7c76cf176363b6f1",
- "state_tip_body": "66ef8d5802ae129757db78ce7c76cf176363b6f1",
+ "intraday_news_state_tip_body": "8abad68dfa89e9f0c9881729c09a5737aac590e0",
+ "state_tip_body": "8abad68dfa89e9f0c9881729c09a5737aac590e0",
  "premarket_news_official": {
   "wil261123": {
    "url": "https://www.newyorkfed.org/newsevents/speeches/2026/wil261123",
@@ -4557,7 +4557,7 @@
   },
   "intraday_news_path": "reports/2026-11-24/intraday-news.md",
   "intraday_news_report_commit": "d520687706af5f1cc0f5478b6d694bfea8a9ed21",
-  "intraday_news_state_commit": "289143727f47de8e91200d60d0d7a2bb2ee92b9a",
+  "intraday_news_state_commit": "0f9302be1a4ad11812776f614b5b1339ffbea896",
   "intraday_news_state_tip": "ac6a569e3cc7ba2fba0ad924c67dc9a29687ba4e",
   "intraday_news_push": "SILENT",
   "intraday_news_status": "ok_degraded",
@@ -4911,7 +4911,7 @@
   "major_macro": false,
   "material_new_holding_event": false,
   "should_push_user": false,
-  "run_hkt": "2026-11-25T02:44:04+08:00",
+  "run_hkt": "2026-11-25T02:44:05+08:00",
   "report_commit": "d520687706af5f1cc0f5478b6d694bfea8a9ed21"
  }
 }
