@@ -1809,7 +1809,7 @@
   "iphone": "offline"
  },
  "run_id": "run1125i5",
- "updated_at": "2026-11-25T18:55:37Z",
+ "updated_at": "2026-11-25T18:55:38Z",
  "last_premarket_report": "reports/2026-11-25/premarket-news.md",
  "premarket_news_should_push_user": true,
  "premarket_news_major_macro": true,
@@ -3281,7 +3281,7 @@
  "date": "2026-11-25",
  "trigger_utc": "2026-11-25T18:40:31.294Z",
  "pushed": true,
- "updated_at_utc": "2026-11-25T18:55:37Z",
+ "updated_at_utc": "2026-11-25T18:55:38Z",
  "updated_at_hkt": "2026-11-26T02:55+08:00",
  "premarket_news_push_reason": "SHORT: major_macro=true because official BEA Personal Income and Outlays October 2026 (PCE price index +3.8% YoY, core +3.3% YoY, both +0.3% MoM) and official BEA GDP second estimate Q3 2026 (real GDP 4.3% SAAR, revised up 0.9 ppt from advance 3.4%) both released 08:30 ET 2026-11-25; material_new_holding_event=false (holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 47 third-party genuine 0; SPCX updates 403 this run; merger talk and AG suits CONT no new official node; premarket px alone not enough; GOOGL CAD notes 8-K and TSM 6-Ks are picks, not holdings); Bowman 07:25 ET supervision speech recorded not independently raised; discount-rate minutes and Williams Mixdown already SHORT, CONT; FR 11/25 presidential contracting/privilege document now published (was PI in 05:00 range), recorded not raised; futures/VIX are price action, not the raise basis; no trade advice",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-25/premarket-news.md",
@@ -3947,8 +3947,8 @@
  "intraday_news_report_commit_full": "fb28806c463f0d798f214b80f07620fe44249a4a",
  "state_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
- "intraday_news_state_tip_body": "f332f697b1ec8cd3b86c52195d33dfa8558e6a4a",
- "state_tip_body": "f332f697b1ec8cd3b86c52195d33dfa8558e6a4a",
+ "intraday_news_state_tip_body": "5f832bae201c8bc5f7330173228461438f7691e6",
+ "state_tip_body": "5f832bae201c8bc5f7330173228461438f7691e6",
  "premarket_news_official": {
   "bea_pce_october_2026": {
    "url": "https://www.bea.gov/news/2026/personal-income-and-outlays-october-2026",
