@@ -3199,7 +3199,7 @@
  "intraday_range_should_push": true,
  "state_commit_body": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "last_report_commit": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
- "intraday_news_state_tip": "3d6b90ef52b47cea08fbde258bfe5a68f875c590",
+ "intraday_news_state_tip": "a11e784579aac763b4a5a2d12173896241af4ce9",
  "premarket_news_machines": {
   "macbook": "online, engine 8787 up, HMAC ok, Gateway 4001 not listening, positions empty",
   "mac_mini": "online, engine 8787 up, asst_get missing, Gateway 4001 not listening, not hard-connected"
@@ -3317,7 +3317,7 @@
  "run_hkt": "2026-11-26T03:55+08:00",
  "premarket_news_state_tip": "aa6c968fa8bd35cf2193582c3a9411aecfa869d5",
  "premarket_news_state_commit_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
- "state_tip": "3d6b90ef52b47cea08fbde258bfe5a68f875c590",
+ "state_tip": "a11e784579aac763b4a5a2d12173896241af4ce9",
  "date": "2026-11-25",
  "trigger_utc": "2026-11-25T19:42:17.912Z",
  "pushed": true,
@@ -3350,7 +3350,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "232bb1f",
  "state_commit_body_short": "a4bcfd5",
- "state_tip_short": "3d6b90e",
+ "state_tip_short": "a11e784",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 49595.30859375,
@@ -4012,7 +4012,7 @@
  "premarket_news_state_commit_full": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "premarket_news_state_tip_short": "aa6c968",
  "intraday_news_state_commit_full": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
- "intraday_news_state_tip_short": "3d6b90e",
+ "intraday_news_state_tip_short": "a11e784",
  "intraday_news_report_commit_full": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c",
  "state_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
@@ -4500,7 +4500,7 @@
    "decision": "NEW_official_IR_commitment_one_new_Class_A_share_to_every_currently_active_Trump_Account_Musk_match_Shotwell_personal_gift_SHORT_holding_hard_event"
   }
  },
- "intraday_news_state_tip_full": "3d6b90ef52b47cea08fbde258bfe5a68f875c590",
+ "intraday_news_state_tip_full": "a11e784579aac763b4a5a2d12173896241af4ce9",
  "intraday_news_second_slot_2026_11_19": {
   "date_et": "2026-11-19",
   "trigger": "2026-11-19T15:35:53.143Z",
