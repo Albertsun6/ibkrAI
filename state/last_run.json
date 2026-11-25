@@ -3930,7 +3930,7 @@
  "state_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "39505218738306f7dcbe55a1776384ee7a1bc103",
- "state_tip_body": "39505218738306f7dcbe55a1776384ee7a1bc103",
+ "state_tip_body": "d22e2f67bfbbe49e97481c29c19e5a54fc90a590",
  "premarket_news_official": {
   "bea_pce_october_2026": {
    "url": "https://www.bea.gov/news/2026/personal-income-and-outlays-october-2026",
@@ -4688,7 +4688,7 @@
   "run": "run1120i6",
   "report_commit": "01e57f811b0ec0609ca4fdf81c58d78522f3becf"
  },
- "premarket_news_state_tip_body": "1ad2885ea0723b32eb217eae121bef8cba43e964",
+ "premarket_news_state_tip_body": "d22e2f67bfbbe49e97481c29c19e5a54fc90a590",
  "intraday_news_first_slot_2026_11_23": {
   "date": "2026-11-23",
   "slot": "first",
