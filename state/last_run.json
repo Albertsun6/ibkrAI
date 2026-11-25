@@ -4972,7 +4972,7 @@
   "note": "关注列表暂不可用（Mac mini Gateway 4001 未监听、asst_get 不在未重建；MacBook 离线不硬连；HMAC watchlist 本档未读。本地 watchlist_panel.json 为空且不是现场 HMAC，不当作本档读取。）"
  },
  "intraday_range_state_body": "a7fb947838f0037224da25f6a77248b87a2f7047",
- "intraday_range_tip_body": "2773110e7625a35761093abe612053117e301cb1",
+ "intraday_range_tip_body": "640f66e21a9cf65b29032af6312060c9b4b1a825",
  "intraday_range_tip": "4237e33c32c874802184931c0a5ed068647255e2",
  "intraday_news_first_slot_2026_11_25": {
   "date": "2026-11-25",
