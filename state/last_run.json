@@ -1881,7 +1881,7 @@
  "premarket_news_major_macro": true,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "cf0825c9cda7e1d8f0627d4ba87eeceee3c9665c",
+ "intraday_news_state_commit": "d8f0d920e5a96e475b474334848749942a64b8f7",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "11/25 second slot SILENT (PCE/GDP already SHORT CONT; USTR 301 already recorded not raised; holdings no new hard event; mid-session tape not raised); window start ~10:37 ET",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (BEA October 2026 PCE and Q3 2026 GDP second estimate already SHORT in 11/25 premarket, CONT do not re-raise; media follow-ups are the same official prints; no new official Fed monetary statement or Board/Chair policy speech this window (press/monetary RSS 0; speeches newest still Bowman 07:25 ET before window start; monetary20261125 and williams20261125 probes 404); Bowman supervision speech already recorded not raised in premarket, still recorded not raised; discount-rate minutes already SHORT 11/24 sixth slot, CONT; Williams Mixdown already SHORT in 11/24 range, CONT; FR 11/25 presidential contracting document and National Adoption Month already recorded not raised in premarket, CONT; WH 11/25 Thanksgiving-related and First Lady / gas-price briefings are ceremonial or non-monetary, recorded not raised; USTR official 11/25 Section 301 determinations and proposed actions on 14 economies already recorded not raised in first slot; press list this slot shows no additional official node, CNBC 11:02 ET is same-node follow, CONT not raised; GDPNow page still shows 2026:Q4 3.2% updated Nov 18, next update listed Nov 25, no new printable point this slot; Nowcast no new printable point; mid-session tape / VIX are price action, not raised; NVDA 8-K CEO change already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; NTIA BEAD model zero-outlay agreement official date 2026-11-23, recorded this slot not raised (media recirculation ~10:42 ET; media $738m figure not treated as official NTIA number; no SpaceX 8-K / official site body this window, spacex.com/updates 403); holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 3 all Yahoo third-party, genuine 0; INTC newsroom newest dated items still 11/23, CONT; SPCX updates 403 Cloudflare geo-block this run, merger talk and other third-party media, no 8-K, not raised, amounts not treated as fact; NOK no new official this window; IBKR IR/press 403 this run; mid-session px alone not enough; GOOGL CAD notes 8-K, TSM already-reported 6-Ks, DELL already-reported 8-K and TSM Texas tax-abatement media are picks, not holdings; JPM 424B2 / AU COP 144 / XOM Form 4 this window are pick-side routine docs, not holdings; no trade advice)",
@@ -2024,7 +2024,7 @@
  "premarket_window_et": "2026-11-24T16:20/2026-11-25T08:34",
  "premarket_news_state_commit": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "report_commit": "beec7947bac2e8f2a641d2750e009eba498d7eca",
- "state_commit": "cf0825c9cda7e1d8f0627d4ba87eeceee3c9665c",
+ "state_commit": "d8f0d920e5a96e475b474334848749942a64b8f7",
  "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (BEA October 2026 PCE and Q3 2026 GDP second estimate already SHORT in 11/25 premarket, CONT do not re-raise; media follow-ups are the same official prints; no new official Fed monetary statement or Board/Chair policy speech this window (press/monetary RSS 0; speeches newest still Bowman 07:25 ET before window start; monetary20261125 and williams20261125 probes 404); Bowman supervision speech already recorded not raised in premarket, still recorded not raised; discount-rate minutes already SHORT 11/24 sixth slot, CONT; Williams Mixdown already SHORT in 11/24 range, CONT; FR 11/25 presidential contracting document and National Adoption Month already recorded not raised in premarket, CONT; WH 11/25 Thanksgiving-related and First Lady / gas-price briefings are ceremonial or non-monetary, recorded not raised; USTR official 11/25 Section 301 determinations and proposed actions on 14 economies already recorded not raised in first slot; press list this slot shows no additional official node, CNBC 11:02 ET is same-node follow, CONT not raised; GDPNow page still shows 2026:Q4 3.2% updated Nov 18, next update listed Nov 25, no new printable point this slot; Nowcast no new printable point; mid-session tape / VIX are price action, not raised; NVDA 8-K CEO change already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; NTIA BEAD model zero-outlay agreement official date 2026-11-23, recorded this slot not raised (media recirculation ~10:42 ET; media $738m figure not treated as official NTIA number; no SpaceX 8-K / official site body this window, spacex.com/updates 403); holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 3 all Yahoo third-party, genuine 0; INTC newsroom newest dated items still 11/23, CONT; SPCX updates 403 Cloudflare geo-block this run, merger talk and other third-party media, no 8-K, not raised, amounts not treated as fact; NOK no new official this window; IBKR IR/press 403 this run; mid-session px alone not enough; GOOGL CAD notes 8-K, TSM already-reported 6-Ks, DELL already-reported 8-K and TSM Texas tax-abatement media are picks, not holdings; JPM 424B2 / AU COP 144 / XOM Form 4 this window are pick-side routine docs, not holdings; no trade advice)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3251,7 +3251,7 @@
   "mac_mini": "online",
   "iphone": "offline"
  },
- "intraday_news_state_commit_body": "cf0825c9cda7e1d8f0627d4ba87eeceee3c9665c",
+ "intraday_news_state_commit_body": "d8f0d920e5a96e475b474334848749942a64b8f7",
  "intraday_news_obs036": "trigger 2026-11-25T16:39:33.871Z ≈ 11:39:33 ET / 00:39:33 HKT, about +5 minutes 33 seconds vs :34; timing exact / lateMinutes ~5; still third intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3315,7 +3315,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "cf0825c9cda7e1d8f0627d4ba87eeceee3c9665c",
+ "state_commit_body": "d8f0d920e5a96e475b474334848749942a64b8f7",
  "last_report_commit": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
  "intraday_news_state_tip": "131300f52bd6f24268565896ed2d8093c373620b",
  "premarket_news_machines": {
@@ -3815,7 +3815,7 @@
  "intraday_range_state_tip": "ee2170df3903c80acbbfeccb2b750a413baecdf3",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "cf0825c",
+ "state_commit_short": "d8f0d92",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -4088,7 +4088,7 @@
  "premarket_news_report_commit_full": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
  "premarket_news_state_commit_full": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "premarket_news_state_tip_short": "aa6c968",
- "intraday_news_state_commit_full": "cf0825c9cda7e1d8f0627d4ba87eeceee3c9665c",
+ "intraday_news_state_commit_full": "d8f0d920e5a96e475b474334848749942a64b8f7",
  "intraday_news_state_tip_short": "131300f",
  "intraday_news_report_commit_full": "beec7947bac2e8f2a641d2750e009eba498d7eca",
  "state_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
@@ -4665,11 +4665,11 @@
  },
  "prev_intraday_news": {
   "report": "reports/2026-11-25/intraday-news.md",
-  "commit": "8a7e257099dfc7125e03f7972f5bc8ab1b9bfe80",
-  "window_et": "2026-11-25T09:36/2026-11-25T10:37",
-  "trigger": "2026-11-25T15:37:13.214Z",
+  "commit": "beec7947bac2e8f2a641d2750e009eba498d7eca",
+  "window_et": "2026-11-25T10:37/2026-11-25T11:39",
+  "trigger": "2026-11-25T16:39:33.871Z",
   "push": "SILENT",
-  "slot": "second ~10:37 ET / 23:37 HKT"
+  "slot": "third ~11:39 ET / 00:39 HKT"
  },
  "intraday_news_first_slot_2026_11_20": {
   "date": "2026-11-20",
