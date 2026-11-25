@@ -3105,7 +3105,7 @@
  "intraday_range_major_macro": false,
  "intraday_range_should_push_user": false,
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
- "intraday_range_state_commit_body": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
+ "intraday_range_state_commit_body": "a7fb947838f0037224da25f6a77248b87a2f7047",
  "intraday_range_state_commit": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
  "push": "SILENT",
  "late_note": "trigger 2026-11-25T15:37:13.214Z ≈ 10:37:13 ET / 23:37:13 HKT, about +3 minutes 13 seconds vs :34; timing exact / lateMinutes ~3; still second intraday slot; 勿改 cron",
@@ -4971,7 +4971,7 @@
   "watch": [],
   "note": "关注列表暂不可用（Mac mini Gateway 4001 未监听、asst_get 不在未重建；MacBook 离线不硬连；HMAC watchlist 本档未读。本地 watchlist_panel.json 为空且不是现场 HMAC，不当作本档读取。）"
  },
- "intraday_range_state_body": "71b2a2d4cb179ff78d4d86dd53feb70a86ca93f4",
+ "intraday_range_state_body": "a7fb947838f0037224da25f6a77248b87a2f7047",
  "intraday_range_tip_body": "2773110e7625a35761093abe612053117e301cb1",
  "intraday_range_tip": "4237e33c32c874802184931c0a5ed068647255e2",
  "intraday_news_first_slot_2026_11_25": {
