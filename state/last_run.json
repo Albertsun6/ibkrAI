@@ -1831,7 +1831,7 @@
  "premarket_news_major_macro": true,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": true,
- "intraday_news_state_commit": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
+ "intraday_news_state_commit": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "11/25 fifth slot SHORT (FCC official DA-26-1273 Starmind GRANTED-IN-PART / DEFERRED-IN-PART; GDPNow 2.9% CONT); window start ~13:40 ET",
  "intraday_news_push_reason": "SHORT: material_new_holding_event=true, major_macro=false (SpaceX official IR release https://ir.spacex.com/updates/releases-details/2026/SpaceX-to-Invest-in-the-Next-Generation-of-Americans-2026-r_LYQ5cH94/default.aspx and official PDF https://s21.q4cdn.com/184289198/files/doc_news/2026/Nov/25/SpaceX-to-Invest-in-the-Next-Generation-of-Americans.pdf : SpaceX to Invest in the Next Generation of Americans, dated November 25, 2026; commitment to contribute one newly issued share of Class A common stock to every currently active Trump Account; CEO Elon Musk will personally match the number of shares donated by SpaceX; President and COO Gwynne Shotwell has separately announced a personal gift of over 2 million SpaceX shares; release describes intended future contributions and flags third-party and government approvals; not a completed distribution; official page gives calendar date only; official PDF HTTP Last-Modified 2026-11-25 19:15:25 GMT ≈ 14:15:25 ET, inside this window; JSON-LD datePublished 08:30 UTC does not match PDF Last-Modified or subsequent wire times and is not used as the publish clock; third-party wires ~14:25-14:40 ET (Bloomberg Law ~19:25 UTC / 14:25 ET, Investing.com ~14:32 ET, Seeking Alpha ~14:40 ET); this slot is the first citable official ir.spacex.com hard statement and was not previously SHORT; no new issuer 8-K; EDGAR holdings 0; spacex.com/updates remains a JS shell with no citable body; FCC official MOO&A DA-26-1273 already SHORT in fifth slot, fcc.gov page still lists only that order, no new official node, CONT do not re-raise; GDPNow official page still 2.9% Updated November 25, Next update December 01, CONT do not re-raise; BEA PCE/GDP already SHORT in 11/25 premarket, CONT; no new official Fed monetary statement or Board/Chair policy speech this window (press/monetary/speeches RSS 0); discount-rate minutes already SHORT 11/24 sixth slot, CONT; Williams The Economic Mixdown already SHORT 11/24 after-hours, CONT; USTR 301 already recorded not raised, no new official node, CONT; NTIA BEAD model official date 2026-11-23 already recorded not raised, CONT; NVDA 8-K CEO change already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; Tesla-SpaceX merger media still no 8-K, CONT; Nokia Foundation award official but not material, recorded not raised; mid-session tape not raised)",
@@ -1915,7 +1915,7 @@
  "premarket_window_et": "2026-11-24T16:20/2026-11-25T08:34",
  "premarket_news_state_commit": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "report_commit": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c",
- "state_commit": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
+ "state_commit": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "push_reason": "SHORT: material_new_holding_event=true, major_macro=false (SpaceX official IR release https://ir.spacex.com/updates/releases-details/2026/SpaceX-to-Invest-in-the-Next-Generation-of-Americans-2026-r_LYQ5cH94/default.aspx and official PDF https://s21.q4cdn.com/184289198/files/doc_news/2026/Nov/25/SpaceX-to-Invest-in-the-Next-Generation-of-Americans.pdf : SpaceX to Invest in the Next Generation of Americans, dated November 25, 2026; commitment to contribute one newly issued share of Class A common stock to every currently active Trump Account; CEO Elon Musk will personally match the number of shares donated by SpaceX; President and COO Gwynne Shotwell has separately announced a personal gift of over 2 million SpaceX shares; release describes intended future contributions and flags third-party and government approvals; not a completed distribution; official page gives calendar date only; official PDF HTTP Last-Modified 2026-11-25 19:15:25 GMT ≈ 14:15:25 ET, inside this window; JSON-LD datePublished 08:30 UTC does not match PDF Last-Modified or subsequent wire times and is not used as the publish clock; third-party wires ~14:25-14:40 ET (Bloomberg Law ~19:25 UTC / 14:25 ET, Investing.com ~14:32 ET, Seeking Alpha ~14:40 ET); this slot is the first citable official ir.spacex.com hard statement and was not previously SHORT; no new issuer 8-K; EDGAR holdings 0; spacex.com/updates remains a JS shell with no citable body; FCC official MOO&A DA-26-1273 already SHORT in fifth slot, fcc.gov page still lists only that order, no new official node, CONT do not re-raise; GDPNow official page still 2.9% Updated November 25, Next update December 01, CONT do not re-raise; BEA PCE/GDP already SHORT in 11/25 premarket, CONT; no new official Fed monetary statement or Board/Chair policy speech this window (press/monetary/speeches RSS 0); discount-rate minutes already SHORT 11/24 sixth slot, CONT; Williams The Economic Mixdown already SHORT 11/24 after-hours, CONT; USTR 301 already recorded not raised, no new official node, CONT; NTIA BEAD model official date 2026-11-23 already recorded not raised, CONT; NVDA 8-K CEO change already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; Tesla-SpaceX merger media still no 8-K, CONT; Nokia Foundation award official but not material, recorded not raised; mid-session tape not raised)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3151,7 +3151,7 @@
   "mac_mini": "online",
   "iphone": "offline"
  },
- "intraday_news_state_commit_body": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
+ "intraday_news_state_commit_body": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "intraday_news_obs036": "trigger 2026-11-25T19:42:17.912Z ≈ 14:42:17 ET / 03:42:17 HKT, about +8 minutes 17 seconds vs :34; timing exact / lateMinutes ~8; still sixth (final afternoon) intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3197,7 +3197,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
+ "state_commit_body": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "last_report_commit": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
  "intraday_news_state_tip": "3d6b90ef52b47cea08fbde258bfe5a68f875c590",
  "premarket_news_machines": {
@@ -3628,7 +3628,7 @@
  "intraday_range_state_tip": "ee2170df3903c80acbbfeccb2b750a413baecdf3",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "e1c1285",
+ "state_commit_short": "4a24eb7",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -4011,7 +4011,7 @@
  "premarket_news_report_commit_full": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
  "premarket_news_state_commit_full": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "premarket_news_state_tip_short": "aa6c968",
- "intraday_news_state_commit_full": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
+ "intraday_news_state_commit_full": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "intraday_news_state_tip_short": "3d6b90e",
  "intraday_news_report_commit_full": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c",
  "state_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
