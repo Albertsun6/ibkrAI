@@ -1803,11 +1803,11 @@
  "major_macro": true,
  "major_macro_note": "false: DOL fiduciary NPRM and Treasury sb0699/sb0698 already recorded fifth slot, CONT not raised; CNBC 14:12 ET Jay Clayton acting national cyber director is media only (no WH official post this run), not FOMC/CPI/NFP class, recorded not raised; NVDA 8-K already SHORT first slot CONT; WH ICYMI ATC and turkey pardon CONT; AMZN Decart official 08:46:59 ET is picks not holdings, prior-window, recorded not raised",
  "prev_premarket": {
-  "report": "reports/2026-11-24/premarket-news.md",
-  "commit": "a9f9ef7ea7ab8bc32d1ac4ca8ebad664f2131494",
-  "window_et": "2026-11-23T14:40/2026-11-24T08:32",
-  "trigger": "2026-11-24T13:32:32.698Z",
-  "note": "11/24 盘前 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404)；两端机器离线，持仓沿用 10/10 快照，不硬连 mini；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核；Finnhub 67/67 calls=102 hits=658 holdings=55 genuine 0；EDGAR 67/67 hits=70 holdings 0；Williams 讲稿已在 05:00 区间档 SHORT，本档续不重抬；劳工部受托规则 11/24 联邦公报正式刊登、财政部伊朗影子银行行动维持只记不抬；无新官方宏观数据打印或货币政策声明；Barr 14:15 讨论仍 404 不预判；持仓无新硬事件；SPCX 合并传闻未见发行人确认"
+  "report": "reports/2026-11-25/premarket-news.md",
+  "commit": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
+  "window_et": "2026-11-24T16:20/2026-11-25T08:34",
+  "trigger": "2026-11-25T13:34:01.100Z",
+  "note": "11/25 盘前 ok_degraded SHORT：Yahoo 77/78 (BRK.B 404，已用 BRK-B 补)；两端机器在线、引擎均在听，但 Gateway 4001 均未监听，持仓沿用 10/10 快照，不硬连；关注列表可读（follow 空、watch=NOK）；选股 64 已在 MacBook 现场复核；Finnhub 67/67 calls=102 hits=499 holdings=47 genuine 0；EDGAR 67/67 hits=68 holdings 0；BEA 08:30 ET 官方 10 月 PCE（同比 3.8%、核心同比 3.3%，环比均 0.3%）与 2026Q3 GDP 二次估值（实际 GDP 折年率 4.3%，较预估 3.4% 上修 0.9 个百分点）→ major_macro；Bowman 监管讲稿只记不抬；贴现纪要/Williams 已 SHORT 标续；持仓无新硬事件；GOOGL 加元债 8-K 与 TSM 6-K 在选股侧不抬"
  },
  "machines": {
   "macbook": "online, engine 8787 up, HMAC ok, Gateway 4001 not listening, positions empty",
@@ -1957,9 +1957,9 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-25/premarket-news.md",
  "premarket_window_et": "2026-11-24T16:20/2026-11-25T08:34",
- "premarket_news_state_commit": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
+ "premarket_news_state_commit": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "report_commit": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
- "state_commit": "bd5d02f3009afbfe049d4b10279258fd160aa5c6",
+ "state_commit": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "push_reason": "SHORT: major_macro=true because official BEA Personal Income and Outlays October 2026 (PCE price index +3.8% YoY, core +3.3% YoY, both +0.3% MoM) and official BEA GDP second estimate Q3 2026 (real GDP 4.3% SAAR, revised up 0.9 ppt from advance 3.4%) both released 08:30 ET 2026-11-25; material_new_holding_event=false (holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 47 third-party genuine 0; SPCX updates 403 this run; merger talk and AG suits CONT no new official node; premarket px alone not enough; GOOGL CAD notes 8-K and TSM 6-Ks are picks, not holdings); Bowman 07:25 ET supervision speech recorded not independently raised; discount-rate minutes and Williams Mixdown already SHORT, CONT; FR 11/25 presidential contracting/privilege document now published (was PI in 05:00 range), recorded not raised; futures/VIX are price action, not the raise basis; no trade advice",
  "intraday_news_finnhub_detail": {
   "ok": 67,
@@ -3185,7 +3185,7 @@
   }
  },
  "premarket_report_commit": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
- "premarket_state_commit": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
+ "premarket_state_commit": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "intraday_news_premarket_bridge": "premarket SILENT (Empire/Jefferson/Nowcast/FSR recorded not raised); first slot SHORT official BIS IFR",
  "intraday_news_push": "SHORT",
  "intraday_news_machines": {
@@ -3256,7 +3256,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "bd5d02f3009afbfe049d4b10279258fd160aa5c6",
+ "state_commit_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "last_report_commit": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
  "intraday_news_state_tip": "aca0c6cbaf76e5b09886912a82219fa3eed5cc78",
  "premarket_news_machines": {
@@ -3345,7 +3345,7 @@
  "trigger": "2026-11-25T13:34:01.100Z",
  "run_hkt": "2026-11-25T21:45+08:00",
  "premarket_news_state_tip": "8d7c886272840b86ca3ea5c3aeb0580658e4ae47",
- "premarket_news_state_commit_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
+ "premarket_news_state_commit_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "state_tip": "aca0c6cbaf76e5b09886912a82219fa3eed5cc78",
  "date": "2026-11-25",
  "trigger_utc": "2026-11-25T13:34:01.100Z",
@@ -3377,7 +3377,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "1d5209f",
- "state_commit_body_short": "ae3d1bb",
+ "state_commit_body_short": "a4bcfd5",
  "state_tip_short": "aca0c6c",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3656,7 +3656,7 @@
  "intraday_range_state_tip": "ee2170df3903c80acbbfeccb2b750a413baecdf3",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "bd5d02f",
+ "state_commit_short": "a4bcfd5",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3922,12 +3922,12 @@
  },
  "intraday_news_sources_note": "Finnhub 67/67 company-news window 1 (JPM 2027 outlook commentary) holdings 0 genuine 0; general 1 (CNBC NAHB); index company ~10:13 ET general ~10:00 ET; EDGAR 67/67 hits 21 holdings 0 (21 JPM 424B2); Yahoo chart 77/78 (BRK.B 404); official NAHB Nov HMI 10:00 recorded not raised",
  "premarket_news_report_commit_full": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
- "premarket_news_state_commit_full": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
+ "premarket_news_state_commit_full": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "premarket_news_state_tip_short": "8d7c886",
  "intraday_news_state_commit_full": "bd5d02f3009afbfe049d4b10279258fd160aa5c6",
  "intraday_news_state_tip_short": "aca0c6c",
  "intraday_news_report_commit_full": "069b2630b6ed02567ef349cbb7693e597e46f69f",
- "state_body": "ae3d1bb25a9fbdba15e4054966a6db2a27196f5b",
+ "state_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "39505218738306f7dcbe55a1776384ee7a1bc103",
  "state_tip_body": "39505218738306f7dcbe55a1776384ee7a1bc103",
