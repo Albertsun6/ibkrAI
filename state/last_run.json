@@ -1807,7 +1807,7 @@
  "premarket_news_major_macro": true,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "bd5d02f3009afbfe049d4b10279258fd160aa5c6",
+ "intraday_news_state_commit": "85b201ee5648e87846ca6e11ea2c6dcc9efe0af9",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "11/25 premarket SHORT (BEA PCE and Q3 GDP second estimate; Bowman recorded not raised; discount-rate minutes and Williams already SHORT, CONT); window start ~08:34 ET",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (BEA October 2026 PCE and Q3 2026 GDP second estimate already SHORT in 11/25 premarket, CONT do not re-raise; media follow-ups are the same official prints; no new official Fed monetary statement or Board/Chair policy speech this window (press/monetary RSS 0; speeches newest still Bowman 07:25 ET before window start; monetary20261125 and williams20261125 probes 404; nyfed wil261125/126 are shell pages); Bowman supervision speech already recorded not raised in premarket, still recorded not raised; discount-rate minutes already SHORT 11/24 sixth slot, CONT; Williams Mixdown already SHORT in 11/24 range, CONT; FR 11/25 presidential contracting document and National Adoption Month already recorded not raised in premarket, CONT; WH 11/25 Thanksgiving Day proclamation and First Lady briefing are ceremonial, recorded not raised; USTR official 11/25 Section 301 determinations and proposed actions on 14 economies (and Brazil 301 modification comment request) are official trade-policy proposals for comment, but CNBC datePublished 2026-11-25T13:11:09Z ≈ 08:11 ET is before this window start 08:34 ET (premarket report did not cover; USTR pages were not in that official fetch list); recorded this slot as a missed prior-window official node, not a new macro data print or monetary statement, not raised; GDPNow page still shows 2026:Q4 3.2% updated Nov 18, next update listed Nov 25, no new printable point at ~09:41 ET sample; Nowcast no new printable point; open tape selloff / VIX are price action, not raised; NVDA 8-K CEO reinstatement already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 1 third-party genuine 0; INTC newsroom newest dated items still 11/23, CONT; SPCX updates 403 Cloudflare geo-block this run, merger talk third-party media, no 8-K, not raised; NOK no new official; IBKR IR/press 200 this run but no new dated release this window; open px alone not enough; GOOGL CAD notes 8-K, TSM 6-Ks and DELL already-reported 8-K are picks, not holdings; DELL Form 4 this window is routine; no trade advice)",
@@ -1929,7 +1929,7 @@
  "premarket_window_et": "2026-11-24T16:20/2026-11-25T08:34",
  "premarket_news_state_commit": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "report_commit": "f2fbecaab4e55861eef062dd53d36ea835fc7011",
- "state_commit": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
+ "state_commit": "85b201ee5648e87846ca6e11ea2c6dcc9efe0af9",
  "push_reason": "SILENT: material_new_holding_event=false AND major_macro=false (BEA October 2026 PCE and Q3 2026 GDP second estimate already SHORT in 11/25 premarket, CONT do not re-raise; media follow-ups are the same official prints; no new official Fed monetary statement or Board/Chair policy speech this window (press/monetary RSS 0; speeches newest still Bowman 07:25 ET before window start; monetary20261125 and williams20261125 probes 404; nyfed wil261125/126 are shell pages); Bowman supervision speech already recorded not raised in premarket, still recorded not raised; discount-rate minutes already SHORT 11/24 sixth slot, CONT; Williams Mixdown already SHORT in 11/24 range, CONT; FR 11/25 presidential contracting document and National Adoption Month already recorded not raised in premarket, CONT; WH 11/25 Thanksgiving Day proclamation and First Lady briefing are ceremonial, recorded not raised; USTR official 11/25 Section 301 determinations and proposed actions on 14 economies (and Brazil 301 modification comment request) are official trade-policy proposals for comment, but CNBC datePublished 2026-11-25T13:11:09Z ≈ 08:11 ET is before this window start 08:34 ET (premarket report did not cover; USTR pages were not in that official fetch list); recorded this slot as a missed prior-window official node, not a new macro data print or monetary statement, not raised; GDPNow page still shows 2026:Q4 3.2% updated Nov 18, next update listed Nov 25, no new printable point at ~09:41 ET sample; Nowcast no new printable point; open tape selloff / VIX are price action, not raised; NVDA 8-K CEO reinstatement already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; holdings no issuer 8-K/official hard statement; EDGAR holdings 0; Finnhub holdings 1 third-party genuine 0; INTC newsroom newest dated items still 11/23, CONT; SPCX updates 403 Cloudflare geo-block this run, merger talk third-party media, no 8-K, not raised; NOK no new official; IBKR IR/press 200 this run but no new dated release this window; open px alone not enough; GOOGL CAD notes 8-K, TSM 6-Ks and DELL already-reported 8-K are picks, not holdings; DELL Form 4 this window is routine; no trade advice)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3144,7 +3144,7 @@
   "mac_mini": "online",
   "iphone": "offline"
  },
- "intraday_news_state_commit_body": "bd5d02f3009afbfe049d4b10279258fd160aa5c6",
+ "intraday_news_state_commit_body": "85b201ee5648e87846ca6e11ea2c6dcc9efe0af9",
  "intraday_news_obs036": "trigger 2026-11-25T14:36:36.750Z ≈ 09:36:36 ET / 22:36:36 HKT, about +2 minutes 37 seconds vs :34; timing exact / lateMinutes ~3; still first intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3208,7 +3208,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
+ "state_commit_body": "85b201ee5648e87846ca6e11ea2c6dcc9efe0af9",
  "last_report_commit": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
  "intraday_news_state_tip": "aca0c6cbaf76e5b09886912a82219fa3eed5cc78",
  "premarket_news_machines": {
@@ -3687,7 +3687,7 @@
  "intraday_range_state_tip": "ee2170df3903c80acbbfeccb2b750a413baecdf3",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "a4bcfd5",
+ "state_commit_short": "85b201e",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3960,7 +3960,7 @@
  "premarket_news_report_commit_full": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
  "premarket_news_state_commit_full": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "premarket_news_state_tip_short": "aa6c968",
- "intraday_news_state_commit_full": "bd5d02f3009afbfe049d4b10279258fd160aa5c6",
+ "intraday_news_state_commit_full": "85b201ee5648e87846ca6e11ea2c6dcc9efe0af9",
  "intraday_news_state_tip_short": "aca0c6c",
  "intraday_news_report_commit_full": "f2fbecaab4e55861eef062dd53d36ea835fc7011",
  "state_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
@@ -4528,13 +4528,13 @@
   "watchlist_available": true
  },
  "prev_intraday_news": {
-  "report": "reports/2026-11-24/intraday-news.md",
-  "commit": "069b2630b6ed02567ef349cbb7693e597e46f69f",
-  "window_et": "2026-11-24T13:35/2026-11-24T14:35",
-  "trigger": "2026-11-24T19:35:04.625Z",
-  "note": "Mac mini (072d4fa3…) and MacBook both offline this run, holdings from 2026-10-10 05:07 HKT snapshot (IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1), not treated as flat; picks from local stock_picks.json copy generated_at 2026-10-04T21:09:08+08:00 sha256 dad4b148…, 64 names, not live-reconfirmed; watchlist unavailable (last ok 2026-11-21 05:09 HKT, follow empty, watch=NOK, not treated as a read this run); unique universe 67; Yahoo BRK.B 404; Finnhub company-news index max still ~12:56 ET (no company items in 13:35–14:49 sample), general ~14:23 ET; NEW official: monetary20261124a discount-rate minutes For release 2:00 p.m. EST, 404 at fifth-slot 13:35 probe, 200 this slot; other 11/24 Fed speech/enforcement/other/bcreg probes still 404; cook20261120a and waller20261120a still 200 already reported; CNBC 11/24 day and live pages 404; GDPNow still Updated Nov 18 / 3.2% Q4, next Nov 25; Nowcast page 200 no new printable point; WH gas-prices and bill-signing already recorded, no new WH item this window, stay recorded not raised; EIA weekly gasoline already written in fifth slot, recorded not raised, do not re-raise; FR 11/24 count 122 unchanged; intel.com newsroom latest still Nov 23, newsroom.intel.com 403; NOK newsroom 200 this run (was 403 last slot), latest visible still 12 Nov Aalto donation, no 11/23-11/24 date item; releases 403; IBKR IR 200 with no 11/23-11/24 new release visible, press HTTP 200 but body is 404 page; spacex.com/updates 200 JS shell no citable body; NVDA newsroom 200 latest still 11/23 Huang reinstatement",
-  "push": "SHORT",
-  "slot": "sixth ~14:35 ET / 03:35 HKT"
+  "report": "reports/2026-11-25/intraday-news.md",
+  "commit": "f2fbecaab4e55861eef062dd53d36ea835fc7011",
+  "window_et": "2026-11-25T08:34/2026-11-25T09:36",
+  "trigger": "2026-11-25T14:36:36.750Z",
+  "note": "11/25 盘中第一档 ok_degraded SILENT：Yahoo 77/78 (BRK.B 404，已用 BRK-B 补)；Mac mini 在线、引擎 8787 在听，但 Gateway 4001 未监听、asst_get 不在且未重建；MacBook 离线无 HMAC；持仓沿用 10/10 快照，不硬连；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核（Mini 35 只旧名单不用）；Finnhub 67/67 calls=102 hits=25 holdings=1 genuine 0（429 补拉 VST/WAL/WMT/WPM/XEL/XOM/ZION；公司新闻索引最晚约 09:00 ET，general 约 09:15 ET；报价初拉缺 PCG，补后 67/67）；EDGAR 67/67 hits=1 holdings 0（DELL Form 4 例行）；BEA PCE/GDP 已在盘前 SHORT，本档续不重抬；USTR 14 经济体 301 认定与拟议行动为 11/25 官网稿，但 CNBC 首发约 08:11 ET 早于本窗起点 08:34 ET，盘前未覆盖，本档补记不抬；Bowman 讲稿只记不抬；贴现纪要/Williams 已 SHORT 标续；无新官方宏观数据打印或货币政策声明；11/25 Fed 货币/Williams 探测页 404；持仓无新硬事件；开盘回吐价量不够抬",
+  "push": "SILENT",
+  "slot": "first ~09:36 ET / 22:36 HKT"
  },
  "intraday_news_first_slot_2026_11_20": {
   "date": "2026-11-20",
