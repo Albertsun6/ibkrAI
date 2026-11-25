@@ -1815,7 +1815,7 @@
  "premarket_news_major_macro": true,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": true,
- "intraday_news_state_commit": "e56cbc646b27fbb798e94f48239f7f6e33fbb9e7",
+ "intraday_news_state_commit": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
  "intraday_news_mode": "盘中新闻",
  "intraday_news_prior_slot": "11/25 fourth slot SHORT (GDPNow Q4 2.9%; FCC Starmind media only, no official FCC document then; holdings no issuer 8-K); window start ~12:36 ET",
  "intraday_news_push_reason": "SHORT: material_new_holding_event=true, major_macro=false (FCC official MOO&A DA-26-1273, https://www.fcc.gov/document/fcc-authorizes-1-million-satellites-data-centers-space and https://docs.fcc.gov/public/attachments/DA-26-1273A1.txt : Space Exploration Holdings, LLC, ICFS SAT-LOA-20260108-00016, call sign S00798, SpaceX Orbital Data Center System (Starmind), GRANTED-IN-PART and DEFERRED-IN-PART with conditions, Adopted/Released/Action Date November 25, 2026, effective upon release, signed by Space Bureau Chief Courtney Reinhard; authorizes backup/emergency TT&C for a constellation of up to 1,000,000 NGSO satellites (18.8-19.3 GHz down / 28.6-29.1 GHz up, unprotected, non-interference); optical links primary; milestones or grant becomes null and void: 1 station by Nov 25, 2033; 10% by Nov 25, 2035; 50% by Nov 25, 2038; remainder by Nov 25, 2040; 15-year license term; disposal-via-atmospheric-reentry waiver DEFERRED; petitions to deny by Viasat, Kuiper Systems LLC, and AAS DENIED; official page gives calendar date only, no intraday clock time; third-party wires first appeared in the prior window ~11:55-12:04 ET; fourth slot recorded media only and did not find a citable 2026 FCC authorization, 只记不抬; this slot is the first citable official FCC.gov / docs.fcc.gov hard statement and was not previously SHORT; no new issuer 8-K; EDGAR holdings 0; SpaceX updates page is a JS shell with no citable body; GDPNow official page still 2.9% Updated November 25, Next update December 01, CONT do not re-raise; BEA PCE/GDP already SHORT in 11/25 premarket, CONT; no new official Fed monetary statement or Board/Chair policy speech this window (press/monetary/speeches RSS 0); discount-rate minutes already SHORT 11/24 sixth slot, CONT; Williams The Economic Mixdown already SHORT 11/24 after-hours, CONT; USTR 301 already recorded not raised, no new official node, CONT; NTIA BEAD model official date 2026-11-23 already recorded not raised, CONT; NVDA 8-K CEO change already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; Tesla-SpaceX merger media still no 8-K, CONT; mid-session tape not raised)",
@@ -1891,7 +1891,7 @@
  "premarket_window_et": "2026-11-24T16:20/2026-11-25T08:34",
  "premarket_news_state_commit": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "report_commit": "fb28806c463f0d798f214b80f07620fe44249a4a",
- "state_commit": "e56cbc646b27fbb798e94f48239f7f6e33fbb9e7",
+ "state_commit": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
  "push_reason": "SHORT: material_new_holding_event=true, major_macro=false (FCC official MOO&A DA-26-1273, https://www.fcc.gov/document/fcc-authorizes-1-million-satellites-data-centers-space and https://docs.fcc.gov/public/attachments/DA-26-1273A1.txt : Space Exploration Holdings, LLC, ICFS SAT-LOA-20260108-00016, call sign S00798, SpaceX Orbital Data Center System (Starmind), GRANTED-IN-PART and DEFERRED-IN-PART with conditions, Adopted/Released/Action Date November 25, 2026, effective upon release, signed by Space Bureau Chief Courtney Reinhard; authorizes backup/emergency TT&C for a constellation of up to 1,000,000 NGSO satellites (18.8-19.3 GHz down / 28.6-29.1 GHz up, unprotected, non-interference); optical links primary; milestones or grant becomes null and void: 1 station by Nov 25, 2033; 10% by Nov 25, 2035; 50% by Nov 25, 2038; remainder by Nov 25, 2040; 15-year license term; disposal-via-atmospheric-reentry waiver DEFERRED; petitions to deny by Viasat, Kuiper Systems LLC, and AAS DENIED; official page gives calendar date only, no intraday clock time; third-party wires first appeared in the prior window ~11:55-12:04 ET; fourth slot recorded media only and did not find a citable 2026 FCC authorization, 只记不抬; this slot is the first citable official FCC.gov / docs.fcc.gov hard statement and was not previously SHORT; no new issuer 8-K; EDGAR holdings 0; SpaceX updates page is a JS shell with no citable body; GDPNow official page still 2.9% Updated November 25, Next update December 01, CONT do not re-raise; BEA PCE/GDP already SHORT in 11/25 premarket, CONT; no new official Fed monetary statement or Board/Chair policy speech this window (press/monetary/speeches RSS 0); discount-rate minutes already SHORT 11/24 sixth slot, CONT; Williams The Economic Mixdown already SHORT 11/24 after-hours, CONT; USTR 301 already recorded not raised, no new official node, CONT; NTIA BEAD model official date 2026-11-23 already recorded not raised, CONT; NVDA 8-K CEO change already SHORT 11/23 first slot, CONT; SPCX OR/VA AG suits already SHORT 11/23 fourth slot, no new official node, CONT; Tesla-SpaceX merger media still no 8-K, CONT; mid-session tape not raised)",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3120,7 +3120,7 @@
   "mac_mini": "online",
   "iphone": "offline"
  },
- "intraday_news_state_commit_body": "e56cbc646b27fbb798e94f48239f7f6e33fbb9e7",
+ "intraday_news_state_commit_body": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
  "intraday_news_obs036": "trigger 2026-11-25T18:40:31.294Z ≈ 13:40:31 ET / 02:40:31 HKT, about +6 minutes 31 seconds vs :34; timing exact / lateMinutes ~6; still fifth intraday slot; 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3166,7 +3166,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "e56cbc646b27fbb798e94f48239f7f6e33fbb9e7",
+ "state_commit_body": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
  "last_report_commit": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
  "intraday_news_state_tip": "48da60ddf4b83192b5870b94ce7c34b22dcb5fa0",
  "premarket_news_machines": {
@@ -3588,7 +3588,7 @@
  "intraday_range_state_tip": "ee2170df3903c80acbbfeccb2b750a413baecdf3",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "e56cbc6",
+ "state_commit_short": "e1c1285",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3942,7 +3942,7 @@
  "premarket_news_report_commit_full": "1d5209fbfe67ce5541224a05bdbefc653be978cb",
  "premarket_news_state_commit_full": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
  "premarket_news_state_tip_short": "aa6c968",
- "intraday_news_state_commit_full": "e56cbc646b27fbb798e94f48239f7f6e33fbb9e7",
+ "intraday_news_state_commit_full": "e1c1285225a8a2cedbc15292f0382b9e3e35b086",
  "intraday_news_state_tip_short": "48da60d",
  "intraday_news_report_commit_full": "fb28806c463f0d798f214b80f07620fe44249a4a",
  "state_body": "a4bcfd5e7e957655dbf9ff87669823c026e1218a",
