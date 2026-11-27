@@ -1870,7 +1870,7 @@
  "premarket_window_et": "2026-11-26T16:20/2026-11-27T08:38",
  "premarket_news_state_commit": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
  "report_commit": "3045e879088da98a7a93a39448955f03d1dd2954",
- "state_commit": "1c2d6fdb6adbf1366b12111b4791409bd36bb882",
+ "state_commit": "07776ffcf63d27cacf058526d29d5c1c7de131f0",
  "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Thanksgiving Friday 2026-11-27 NYSE/Nasdaq open with official early close 13:00 ET (reconfirmed), already known calendar; holdings no issuer 8-K/new official hard statement; EDGAR holdings 0 hits 14 (JPM 424B2 x14, approx 10:44-11:08 ET); Finnhub holdings window 1 genuine 0 (INTC 24/7 Wall St. commentary ~10:45 ET); general 1 entertainment, not macro; company index max ~10:50 ET, general index still ~10:49 ET; SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; media recap of Musk X post 16:24 ET 11/26 (CNBC movers ~11:31 ET) recorded not raised (not new IR/8-K); FCC DA-26-1273 CONT already SHORT i5, headlines still Nov 25 release; merger talk, AG suits and NTIA 11/23 BEAD CONT no new official node; midday tape (Yahoo ~11:40 ET IBKR +3.72% INTC +3.30% NOK +3.22% SPCX +3.01%; Dow 50707 +1.04% ~+524 pts) same-session rebound not enough, not the 13:00 ET close; futures ~11:30 ET recovered toward first-slot ~09:29 ET highs; VIX 25.19 -6.01% ~11:25 ET not enough; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; Trump comments on the GDP revision plus CNBC follow (RSS ~10:52 ET) recorded not raised, not a new official print; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; USTR no 11/27 notice; 11/25 items recorded not raised; Fed 11/26-11/27 speech/press probes 404, RSS 0, newsevents still Nov 25; H.15/H.8/H.4.1/CP/G.17 no 11/27 delayed prints yet; FR 11/27 count=137 same as prior 11/27 slots; PI available_on=11/27 count=143 (items dated for 11/30 publication), recorded not raised; no trade advice",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3826,7 +3826,7 @@
  "intraday_news_state_commit_full": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "intraday_news_state_tip_short": "a11e784",
  "intraday_news_report_commit_full": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c",
- "state_body": "1c2d6fdb6adbf1366b12111b4791409bd36bb882",
+ "state_body": "07776ffcf63d27cacf058526d29d5c1c7de131f0",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "01c3f31f152a5aa048512ef8057ed2623866d0e7",
  "state_tip_body": "76ac88e0cb233672eef4c6052a6941dd334298c8",
@@ -5049,7 +5049,7 @@
   "2026-11-27": "open, early close 13:00 ET"
  },
  "last_intraday_news_report_commit": "3045e879088da98a7a93a39448955f03d1dd2954",
- "intraday_news_state_body": "1c2d6fdb6adbf1366b12111b4791409bd36bb882",
+ "intraday_news_state_body": "07776ffcf63d27cacf058526d29d5c1c7de131f0",
  "intraday_news_tip_body": "76ac88e0cb233672eef4c6052a6941dd334298c8",
  "tip_body": "76ac88e0cb233672eef4c6052a6941dd334298c8",
  "intraday_news_tip": "55958b069f20e0631112f9ca8808b0388d4f5672",
