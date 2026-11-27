@@ -1871,7 +1871,7 @@
  "premarket_window_et": "2026-11-26T16:20/2026-11-27T08:38",
  "premarket_news_state_commit": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
  "report_commit": "8b46e3778dcce8f7501b0496d5b747275055de56",
- "state_commit": "07776ffcf63d27cacf058526d29d5c1c7de131f0",
+ "state_commit": "b8f6d10b5a796a8cdb2f365997c4fc892d7a6322",
  "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Thanksgiving Friday 2026-11-27 NYSE/Nasdaq open with official early close 13:00 ET (reconfirmed), already known calendar; this slot ~12:41 ET is about 17 minutes before the early close, not the close; holdings no issuer 8-K/new official hard statement; EDGAR holdings 0 hits 11 (JPM 424B2 x11, approx 11:40-12:31 ET); Finnhub holdings window 0 genuine 0; general 0; company index max still ~10:50 ET, general index still ~10:49 ET (same as third slot); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; media dilution/merger recaps recorded not raised (not new IR/8-K); FCC DA-26-1273 CONT already SHORT i5; FCC headlines newly listed Gomez statement (EDOCS Released/Issued Nov 27, 12:00Z) but official TXT dateline is For Immediate Release November 25, 2026, commissioner unofficial announcement on ABC preliminary injunction, not a Commission order, recorded not raised; merger talk, AG suits and NTIA 11/23 BEAD CONT no new official node; midday tape (Yahoo ~12:43 ET IBKR +4.09% INTC +2.76% NOK +2.95% SPCX +3.49%; Dow 50720.23 +1.07% ~+537 pts) same-session rebound not enough, not the 13:00 ET close; futures ~12:33 ET slightly above third-slot ~11:30 ET; VIX 24.50 -8.58% ~12:28 ET not enough; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; Trump comments on the GDP revision recorded not raised, not a new official print; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; USTR no citable 11/27 notice; 11/25 items recorded not raised; Fed 11/26-11/27 speech/press probes 404, RSS 0 in window, newsevents still Nov 25; H.15/H.8/H.4.1/CP/G.17 no 11/27 delayed prints yet; FR 11/27 count=137 same as prior 11/27 slots; PI available_on=11/27 count=143 (items dated for 11/30 publication), recorded not raised; no trade advice",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3827,7 +3827,7 @@
  "intraday_news_state_commit_full": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "intraday_news_state_tip_short": "a11e784",
  "intraday_news_report_commit_full": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c",
- "state_body": "07776ffcf63d27cacf058526d29d5c1c7de131f0",
+ "state_body": "b8f6d10b5a796a8cdb2f365997c4fc892d7a6322",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "01c3f31f152a5aa048512ef8057ed2623866d0e7",
  "state_tip_body": "ab22dc760b5b90f540d994895af0eb2ed0a446a4",
@@ -5059,7 +5059,7 @@
   "2026-11-27": "open, early close 13:00 ET"
  },
  "last_intraday_news_report_commit": "8b46e3778dcce8f7501b0496d5b747275055de56",
- "intraday_news_state_body": "07776ffcf63d27cacf058526d29d5c1c7de131f0",
+ "intraday_news_state_body": "b8f6d10b5a796a8cdb2f365997c4fc892d7a6322",
  "intraday_news_tip_body": "ab22dc760b5b90f540d994895af0eb2ed0a446a4",
  "tip_body": "ab22dc760b5b90f540d994895af0eb2ed0a446a4",
  "intraday_news_tip": "d70a07fda908ff413a158bc1bf50d3bc0ecccc07",
