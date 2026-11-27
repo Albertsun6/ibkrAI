@@ -21,7 +21,7 @@
   "main official script stopped at DONE_E before trailing extras; those URLs were fetched in supplement passes",
   "nasdaqtrader holiday calendar 500"
  ],
- "intraday_runs": 111,
+ "intraday_runs": 112,
  "intraday_expected": true,
  "last_attempt_premarket": "2026-11-27T13:38:43.962Z",
  "last_attempt_premarket_status": "ok_degraded",
@@ -3838,7 +3838,7 @@
  "state_body": "1c2d6fdb6adbf1366b12111b4791409bd36bb882",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "01c3f31f152a5aa048512ef8057ed2623866d0e7",
- "state_tip_body": "9ba6a1636dfc8a2851dfcb151f6b0f1328d38e4a",
+ "state_tip_body": "76ac88e0cb233672eef4c6052a6941dd334298c8",
  "premarket_news_official": {
   "nyse_nasdaq_calendar": {
    "nyse": "https://www.nyse.com/markets/hours-calendars",
@@ -5053,8 +5053,8 @@
  },
  "last_intraday_news_report_commit": "86a1868ee001a441db4c7f2e7f07a28e06b157ea",
  "intraday_news_state_body": "1c2d6fdb6adbf1366b12111b4791409bd36bb882",
- "intraday_news_tip_body": "9ba6a1636dfc8a2851dfcb151f6b0f1328d38e4a",
- "tip_body": "9ba6a1636dfc8a2851dfcb151f6b0f1328d38e4a",
+ "intraday_news_tip_body": "76ac88e0cb233672eef4c6052a6941dd334298c8",
+ "tip_body": "76ac88e0cb233672eef4c6052a6941dd334298c8",
  "intraday_news_tip": "819ae806cbd263c264c553edd7f3192e89fec489",
  "tip": "819ae806cbd263c264c553edd7f3192e89fec489",
  "intraday_news_first_slot_2026_11_26": {
