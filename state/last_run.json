@@ -3197,7 +3197,7 @@
   "intraday_range_should_push": true,
   "state_commit_body": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
   "last_report_commit": "db8154c696a6ede64c9bcc6eaad0e96cf482544c",
-  "intraday_news_state_tip": "a11e784579aac763b4a5a2d12173896241af4ce9",
+  "intraday_news_state_tip": "83a58f1b720ce10dda492e8aa0d41d9907043c9d",
   "premarket_news_machines": {
     "macbook": "offline, do not hard-connect",
     "mac_mini": "offline"
@@ -3293,7 +3293,7 @@
   "run_hkt": "2026-11-28T02:54+08:00",
   "premarket_news_state_tip": "4ba95a22fc21c7f27e9e025a2978470b0d8c53fd",
   "premarket_news_state_commit_body": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
-  "state_tip": "fe1a4614a8c0226fcc1533c0d3c33994e0f4b39c",
+  "state_tip": "83a58f1b720ce10dda492e8aa0d41d9907043c9d",
   "date": "2026-11-27",
   "trigger_utc": "2026-11-27T18:43:21.401Z",
   "pushed": true,
@@ -5171,5 +5171,7 @@
   },
   "cron_changed": false,
   "merged_to_main": false,
-  "orders": false
+  "orders": false,
+  "intraday_news_state_tip_record": "83a58f1b720ce10dda492e8aa0d41d9907043c9d",
+  "state_tip_record": "83a58f1b720ce10dda492e8aa0d41d9907043c9d"
 }
