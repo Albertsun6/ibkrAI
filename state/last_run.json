@@ -21,7 +21,7 @@
   "main official script stopped at DONE_E before trailing extras; those URLs were fetched in supplement passes",
   "nasdaqtrader holiday calendar 500"
  ],
- "intraday_runs": 113,
+ "intraday_runs": 110,
  "intraday_expected": true,
  "last_attempt_premarket": "2026-11-27T13:38:43.962Z",
  "last_attempt_premarket_status": "ok_degraded",
@@ -5033,11 +5033,11 @@
  },
  "prev_intraday": {
   "report": "reports/2026-11-27/intraday-news.md",
-  "commit": "86a1868ee001a441db4c7f2e7f07a28e06b157ea",
-  "window_et": "2026-11-27T09:42/2026-11-27T10:43",
-  "trigger": "2026-11-27T15:41:33.830Z",
-  "slot": "second",
-  "note": "11/27 盘中第二档 ok_degraded SILENT：感恩节次日开市并提前收盘 13:00 ET；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用，选股 64 本地副本未现场复核；Yahoo 78/78，已见 11/27 盘中成交（持仓约 10:43 ET）：IBKR 77.27 +3.39%、INTC 56.41 +3.57%、NOK 7.502 +2.76%、SPCX 132.00 +3.58%，相对第一档继续走高但仍是同一轮反弹，价量不够抬；指数约 10:43 ET 道指 50686.54 +1.00%（约+504点）、标普 7272.15 +1.24%、纳指 23986.98 +1.70%，CNBC 10:30「涨300点」低于实测，不以媒体点数为准；期货约 10:33 ET YM=F 50572 / ES=F 7255.75 / NQ=F 26419.5，相对第一档约 09:29 ET 高位回落；Finnhub 67/67 calls=103 hits=0 holdings=0 genuine 0 general 0，company_index_max_et=None，general_index_max_et 仍约 09:28 ET；EDGAR 67/67 hits=42 holdings 0（JPM 424B2×41、WMT 144×1）；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、USTR 11/25 稿均标续；马斯克赠股为已记 11/26 16:24 ET X 表述之媒体跟进（本窗 Yahoo 约 10:10 ET 视频出现「两股」概括），IR PDF Last-Modified 未变，只记不抬；Fed 11/26–11/27 讲稿/货币新闻稿 404，RSS 0；H.15/H.8/H.4.1/CP/G.17 未见 11/27 新稿；FR 11/27 count=137 与第一档相同；PI available_on=11/27 count=143（11/30 预定见报，只记不抬）；盘中价量不够抬；持仓无新硬事件 → SILENT"
+  "commit": "c854e7c2028137ae46f8559bae738fb25794c29c",
+  "window_et": "2026-11-27T08:38/2026-11-27T09:42",
+  "trigger": "2026-11-27T14:37:01.256Z",
+  "slot": "first",
+  "note": "11/27 盘中第一档 ok_degraded SILENT：感恩节次日开市并提前收盘 13:00 ET；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用，选股 64 本地副本未现场复核；Yahoo 78/78，已见 11/27 开盘成交（持仓约 09:39 ET）：IBKR 77.19 +3.28%、INTC 55.55 +1.98%、NOK 7.422 +1.74%、SPCX 130.745 +2.59%；指数约 09:39 ET 道指 50526.62 +0.68%（约+344点）、标普 7231.48 +0.68%、纳指 23809.38 +0.95%，不以媒体「涨500点」为准；Finnhub 67/67 calls=106 hits=12 holdings=4 genuine 0 general 1；EDGAR 67/67 hits=18 holdings 0（JPM 424B2×18）；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、USTR 301、bcreg 门槛均标续；马斯克「每年再赠一股」为 11/26 16:24 ET X 表述之媒体复述，IR PDF Last-Modified 未变，只记不抬；Fed 11/26–11/27 讲稿/货币新闻稿 404，RSS 0；FR 11/27 count=137 与盘前相同；PI available_on=11/27 count=143（11/30 预定见报，只记不抬）；开盘价量不够抬；持仓无新硬事件 → SILENT"
  },
  "last_attempt_intraday": "2026-11-27T15:41:33.830Z",
  "last_attempt_intraday_status": "ok_degraded",
