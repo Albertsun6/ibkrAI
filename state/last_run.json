@@ -1876,7 +1876,7 @@
  "premarket_window_et": "2026-11-26T16:20/2026-11-27T08:38",
  "premarket_news_state_commit": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
  "report_commit": "c854e7c2028137ae46f8559bae738fb25794c29c",
- "state_commit": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
+ "state_commit": "dfedb918ba5913f3323f89feaeac0d5cb6c460ff",
  "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Thanksgiving Friday 2026-11-27 NYSE/Nasdaq open with official early close 13:00 ET (reconfirmed), already known calendar; holdings no issuer 8-K/new official hard statement; EDGAR holdings 0 hits 18 all JPM 424B2; Finnhub holdings window 4 genuine 0 (all SPCX Yahoo third-party); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; media recap of Musk X post 16:24 ET 11/26 about yearly SpaceX share gift recorded not raised (not new IR/8-K); FCC DA-26-1273 CONT already SHORT i5, headlines still Nov 25 release; merger talk, AG suits and NTIA 11/23 BEAD CONT no new official node; open tape (Yahoo ~09:39 ET IBKR +3.28% INTC +1.98% NOK +1.74% SPCX +2.59%; Dow 50526.62 +0.68% ~+344 pts) not enough; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; USTR 11/25 two official 301 notices CONT, no third notice this window; Fed 11/26-11/27 speech/press probes 404, RSS 0, newsevents still Nov 25; FR 11/27 count=137 same as premarket; PI available_on=11/27 count=143 (items dated for 11/30 publication, includes already-CONT threshold rules), recorded not raised; no trade advice",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3832,7 +3832,7 @@
  "intraday_news_state_commit_full": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "intraday_news_state_tip_short": "a11e784",
  "intraday_news_report_commit_full": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c",
- "state_body": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
+ "state_body": "dfedb918ba5913f3323f89feaeac0d5cb6c460ff",
  "intraday_news_commit": "a24776a752b8e45cc3a01bfae395c4661190d5cb",
  "intraday_news_state_tip_body": "01c3f31f152a5aa048512ef8057ed2623866d0e7",
  "state_tip_body": "bfdbe20ce436e74b66294a8fb41c79c4d92f7a69",
@@ -5015,12 +5015,12 @@
   "report_commit": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c"
  },
  "prev_intraday": {
-  "report": "reports/2026-11-26/intraday-news.md",
-  "commit": "fc7d4168209bb6cbc47ddaf6640d0463ae03bd6a",
-  "window_et": "2026-11-26T13:40/2026-11-26T14:40",
-  "trigger": "2026-11-26T19:40:54.504Z",
-  "slot": "sixth",
-  "note": "11/26 盘中第六档 ok_degraded SILENT：感恩节 NYSE/Nasdaq 休市，11/27 13:00 ET 提前收盘；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用，选股 64 本地副本未现场复核；Yahoo 初拉 BRK.B 404，已用 BRK-B 补到，CEG 一次成功，78/78；Finnhub quote 初拉 60/67，失败 7 只（VST/WAL/WMT/WPM/XEL/XOM/ZION）已补，终 67/67；个股 1m 最后成交停在周三盘后约 19:50–19:59 ET，不是周四盘中；Finnhub 67/67 calls=102 hits=0 holdings=0 genuine 0 general 0；EDGAR 67/67 hits=0 holdings 0；PCE/GDP 4.3%、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、NTIA 11/23 BEAD、USTR 301 均标续；SpaceX IR PDF Last-Modified 仍为 11/25 19:15:25 GMT，官方正文仍是一股加个人配捐；Dealroom / Yahoo Finance 对本窗「两股」的媒体概括只记不抬；Yahoo / Union Leader 对本窗 FCC 与 Trump Account 的媒体复述只记不抬（Finnhub 持仓窗内 0、genuine 0）；Barchart / Cathie Wood 组合评论只记不抬；总统社交帖评 GDP 4.3% 与本窗 CNBC 约 13:44 同一链接续写只记不抬（非新 BEA 打印）；中东炼厂/无人机媒体稿只记不抬；本档官方主脚本无中段 exit 0；11/26 与 11/27 Fed 讲稿/货币新闻稿 404，FR 11/26 与 PI 11/26–11/27 count=0；持仓无新硬事件 → SILENT"
+  "report": "reports/2026-11-27/intraday-news.md",
+  "commit": "c854e7c2028137ae46f8559bae738fb25794c29c",
+  "window_et": "2026-11-27T08:38/2026-11-27T09:42",
+  "trigger": "2026-11-27T14:37:01.256Z",
+  "slot": "first",
+  "note": "11/27 盘中第一档 ok_degraded SILENT：感恩节次日开市并提前收盘 13:00 ET；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用，选股 64 本地副本未现场复核；Yahoo 78/78，已见 11/27 开盘成交（持仓约 09:39 ET）：IBKR 77.19 +3.28%、INTC 55.55 +1.98%、NOK 7.422 +1.74%、SPCX 130.745 +2.59%；指数约 09:39 ET 道指 50526.62 +0.68%（约+344点）、标普 7231.48 +0.68%、纳指 23809.38 +0.95%，不以媒体「涨500点」为准；Finnhub 67/67 calls=106 hits=12 holdings=4 genuine 0 general 1；EDGAR 67/67 hits=18 holdings 0（JPM 424B2×18）；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、USTR 301、bcreg 门槛均标续；马斯克「每年再赠一股」为 11/26 16:24 ET X 表述之媒体复述，IR PDF Last-Modified 未变，只记不抬；Fed 11/26–11/27 讲稿/货币新闻稿 404，RSS 0；FR 11/27 count=137 与盘前相同；PI available_on=11/27 count=143（11/30 预定见报，只记不抬）；开盘价量不够抬；持仓无新硬事件 → SILENT"
  },
  "last_attempt_intraday": "2026-11-27T14:37:01.256Z",
  "last_attempt_intraday_status": "ok_degraded",
@@ -5035,7 +5035,7 @@
   "2026-11-27": "open, early close 13:00 ET"
  },
  "last_intraday_news_report_commit": "c854e7c2028137ae46f8559bae738fb25794c29c",
- "intraday_news_state_body": "76399ba0e6f0df532da51967ea56f0b0bd0a40e2",
+ "intraday_news_state_body": "dfedb918ba5913f3323f89feaeac0d5cb6c460ff",
  "intraday_news_tip_body": "42aa33efbe15d514c19564142f4b832fcc12dbcb",
  "tip_body": "42aa33efbe15d514c19564142f4b832fcc12dbcb",
  "intraday_news_tip": "12c7a8aedd676dff2a8fd975cf4fe061dd4e4de6",
