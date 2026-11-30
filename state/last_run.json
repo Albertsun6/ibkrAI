@@ -1,6 +1,6 @@
 {
  "premarket": "2026-11-30T13:37:51.406Z",
- "intraday": "2026-11-30T15:37:40.981Z",
+ "intraday": "2026-11-30T16:42:31.358Z",
  "close": {
   "IBKR": 78.23,
   "INTC": 57.4,
@@ -16,16 +16,16 @@
   "stock_picks.json not reconfirmed live; local 64-pick copy sha256 dad4b148… generated_at 2026-10-04; mini 35-pick sha256 76bec485… not used",
   "Finnhub not run: no /tmp/finnhub_key.txt after box refresh; did not recover key from offline machines or git history",
   "spacex.com/updates HTTP 403 this run; IR list and press-releases 404; Trump IR page+PDF 200",
-  "newsroom.intel.com and intel releases 403; intel.com newsroom first fetch 403, retry 200, latest visible still 11/23",
+  "newsroom.intel.com and intel releases 403; intel.com newsroom 200 this slot, latest visible still 11/23",
   "CNBC 11/27-11/30 live/day URLs 404 (used RSS); BEA releases index 404; initial short GDP second-estimate URL 404, canonical URL 200",
   "FCC headlines, DA-26-1273 PDF/TXT, authorization page, Gomez statement pages 403 this run (not treated as a new node)",
   "BLS schedule, Census news, Commerce news/press 403; Nokia releases URL 404; IBKR f=55551 and IR entry 403 this slot (used general/about/press-releases.php 200)",
-  "Federal Register public-inspection 11/30 path with [is] 500; available_on=2026-11-30 200 count=45 (for 12/01 publication, unchanged vs first slot); available_on=2026-12-01 count=0",
+  "Federal Register public-inspection 11/30 path with [is] 500; available_on=2026-11-30 200 count=46 (was 45; new item Unified Carrier Registration Plan Sunshine Act meeting notice, filed 11:15 ET, publication_date 2026-12-02, not major macro); available_on=2026-12-01 count=0; 12/01 documents count=0; Nasdaq Trader calendar 500",
   "11/27-11/30 Fed speech/press probes 404; additional 11/30 principal-governor speech slugs 404",
-  "Yahoo futures last 1m ~10:39 ET; TNX and VIX last 1m ~10:34 ET (no later bar invented)",
-  "official HTTP totals main script: 200x43, 403x15, 404x35, 500x1"
+  "Yahoo futures last 1m ~11:36 ET; TNX and VIX last 1m ~11:31 ET (before trigger 11:42:31 ET; no later bar invented)",
+  "official HTTP totals unique URL: 200x61, 403x19, 404x146, 500x2 (404 mostly Fed dated press/speech probes and CNBC 11/30 live/day pages); Fed press_all 404; Google News FOMC 429"
  ],
- "intraday_runs": 116,
+ "intraday_runs": 117,
  "intraday_expected": true,
  "last_attempt_premarket": "2026-11-30T13:37:51.406Z",
  "last_attempt_premarket_status": "ok_degraded",
@@ -36,17 +36,17 @@
  "intraday_range_symbols": 67,
  "last_attempt_intraday_range": "2026-11-27T21:08:49.621Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-11-30T15:37:40.981Z",
+ "intraday_news": "2026-11-30T16:42:31.358Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-11-30T15:37:40.981Z",
+ "last_attempt_intraday_news": "2026-11-30T16:42:31.358Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
-  "SEC EDGAR submissions 67/67 (acceptance to ET, window 09:38-10:50 ET 11/30; new hits exclude 09:38 overlap with first slot)",
+  "SEC EDGAR submissions 67/67 (acceptance to ET, window 10:50-11:50 ET 11/30; new hits 6, no overlap with second-slot cutoff 10:50)",
   "CNBC RSS (11/30 live/day 404 this slot; used RSS)",
-  "Fed RSS (press_all / monetary / speeches 0 this window)",
-  "Yahoo Finance chart includePrePost (78/78; Monday RTH 1m present for holdings and cash indices ~10:49 ET)",
+  "Fed RSS (press_all 404 this slot; monetary / speeches 0 this window)",
+  "Yahoo Finance chart includePrePost (78/78; Monday RTH 1m present for holdings and cash indices ~11:46 ET)",
   "Yahoo/Google News RSS",
-  "Federal Register API (11/28 and 11/29 count=0; 11/30 count=143 unchanged vs premarket; PI 11/28-11/29 count=0; PI 11/30 available_on count=45 for 12/01 publication; [is] PI 11/30 500)",
+  "Federal Register API (11/28 and 11/29 count=0; 11/30 count=143 unchanged vs premarket; PI 11/28-11/29 count=0; PI 11/30 available_on count=46 was 45, new UCR Plan Sunshine Act meeting notice publication_date 2026-12-02; [is] PI 11/30 500; PI 12/01 count=0; 12/01 documents count=0)",
   "Official Fed/IR/agency pages",
   "BEA official news releases (recheck only, already SHORT; short URL 404, canonical GDP second-estimate URL 200)",
   "Atlanta Fed GDPNow official page (2.9% Updated Nov 25 Next Dec 01, CONT)",
@@ -63,14 +63,14 @@
   "stock_picks.json not reconfirmed live; local 64-pick copy sha256 dad4b148… generated_at 2026-10-04; mini 35-pick sha256 76bec485… not used",
   "Finnhub not run: no /tmp/finnhub_key.txt after box refresh; did not recover key from offline machines or git history",
   "spacex.com/updates HTTP 403 this run; IR list and press-releases 404; Trump IR page+PDF 200",
-  "newsroom.intel.com and intel releases 403; intel.com newsroom first fetch 403, retry 200, latest visible still 11/23",
+  "newsroom.intel.com and intel releases 403; intel.com newsroom 200 this slot, latest visible still 11/23",
   "CNBC 11/27-11/30 live/day URLs 404 (used RSS); BEA releases index 404; initial short GDP second-estimate URL 404, canonical URL 200",
   "FCC headlines, DA-26-1273 PDF/TXT, authorization page, Gomez statement pages 403 this run (not treated as a new node)",
   "BLS schedule, Census news, Commerce news/press 403; Nokia releases URL 404; IBKR f=55551 and IR entry 403 this slot (used general/about/press-releases.php 200)",
-  "Federal Register public-inspection 11/30 path with [is] 500; available_on=2026-11-30 200 count=45 (for 12/01 publication, unchanged vs first slot); available_on=2026-12-01 count=0",
+  "Federal Register public-inspection 11/30 path with [is] 500; available_on=2026-11-30 200 count=46 (was 45; new item Unified Carrier Registration Plan Sunshine Act meeting notice, filed 11:15 ET, publication_date 2026-12-02, not major macro); available_on=2026-12-01 count=0; 12/01 documents count=0; Nasdaq Trader calendar 500",
   "11/27-11/30 Fed speech/press probes 404; additional 11/30 principal-governor speech slugs 404",
-  "Yahoo futures last 1m ~10:39 ET; TNX and VIX last 1m ~10:34 ET (no later bar invented)",
-  "official HTTP totals main script: 200x43, 403x15, 404x35, 500x1"
+  "Yahoo futures last 1m ~11:36 ET; TNX and VIX last 1m ~11:31 ET (before trigger 11:42:31 ET; no later bar invented)",
+  "official HTTP totals unique URL: 200x61, 403x19, 404x146, 500x2 (404 mostly Fed dated press/speech probes and CNBC 11/30 live/day pages); Fed press_all 404; Google News FOMC 429"
  ],
  "intraday_news_holdings_hit": [],
  "intraday_news_macro_count": 0,
@@ -205,13 +205,57 @@
  "intraday_news_universe": 67,
  "intraday_news_edgar": {
   "reads": "67/67",
-  "hits": 11,
+  "hits": 6,
   "holdings_filings": 0,
   "miss": 0,
   "err": 0,
-  "window_raw_hits": 12,
-  "overlap_with_first_slot": 1,
-  "routine": "JPM 424B2 x11 new (10 pricing supplement + 1 preliminary pricing supplement, 11/30 09:46-10:39 ET); plus 1 overlap at 09:38 already counted in first slot, not re-counted"
+  "window_raw_hits": 6,
+  "overlap_with_prior_slot": 0,
+  "routine": "JPM 424B2 x6 new (all pricing supplement, 11/30 10:51-11:35 ET); no overlap with second-slot cutoff 10:50 ET",
+  "new_hits": [
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 10:51 ET",
+    "acc": "0001918704-26-037466",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 10:55 ET",
+    "acc": "0001918704-26-037471",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 10:59 ET",
+    "acc": "0001918704-26-037478",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 11:12 ET",
+    "acc": "0001213900-26-124765",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 11:18 ET",
+    "acc": "0001213900-26-124770",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 11:35 ET",
+    "acc": "0001213900-26-124774",
+    "desc": "PRICING SUPPLEMENT"
+   }
+  ]
  },
  "intraday_range_last_report": "reports/2026-11-24/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -281,13 +325,57 @@
  },
  "edgar": {
   "reads": "67/67",
-  "hits": 11,
+  "hits": 6,
   "holdings_filings": 0,
   "miss": 0,
   "err": 0,
-  "window_raw_hits": 12,
-  "overlap_with_first_slot": 1,
-  "routine": "JPM 424B2 x11 new (10 pricing supplement + 1 preliminary pricing supplement, 11/30 09:46-10:39 ET); plus 1 overlap at 09:38 already counted in first slot, not re-counted"
+  "window_raw_hits": 6,
+  "overlap_with_prior_slot": 0,
+  "routine": "JPM 424B2 x6 new (all pricing supplement, 11/30 10:51-11:35 ET); no overlap with second-slot cutoff 10:50 ET",
+  "new_hits": [
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 10:51 ET",
+    "acc": "0001918704-26-037466",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 10:55 ET",
+    "acc": "0001918704-26-037471",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 10:59 ET",
+    "acc": "0001918704-26-037478",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 11:12 ET",
+    "acc": "0001213900-26-124765",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 11:18 ET",
+    "acc": "0001213900-26-124770",
+    "desc": "PRICING SUPPLEMENT"
+   },
+   {
+    "sym": "JPM",
+    "form": "424B2",
+    "et": "2026-11-30 11:35 ET",
+    "acc": "0001213900-26-124774",
+    "desc": "PRICING SUPPLEMENT"
+   }
+  ]
  },
  "holdings": {
   "IBKR": 3.5761,
@@ -310,14 +398,14 @@
   "whitehouse_briefing"
  ],
  "failed": false,
- "intraday_news_note": "11/30 盘中第二档 ok_degraded SILENT：周一常规完整交易日，09:30 ET 已开市（官方日历再核）；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B）；本档已见周一 RTH 1 分钟（持仓与主要指数最后棒约 10:49 ET），不能把周五收盘/盘后、盘前 1 分钟或第一档 09:43 ET 旧价写成现价；EDGAR 67/67 本档新命中 11 holdings 0（均为 JPM 424B2，09:46-10:39 ET；另 1 条 09:38 与第一档重叠不重复计）；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、USTR 301、Gomez、bcreg 门槛调整（11/30 联邦公报刊登）、NOK Utility Connect 官网合同、IBKR 11/30 会议出席预告均标续；PDF Last-Modified 仍为 2026-11-25 19:15:25 GMT；FCC/Gomez 本档 403 未能再核哈希，不把 403 当成新节点；Fed 11/27–11/30 讲稿/货币新闻稿及 11/30 主要理事讲稿探测 404，RSS 0；FR 11/30 count=143 与前档相同，PI 11/30 available_on count=45（预定 12/01 见报例行稿）非宏观印发，PI 12/01 available_on count=0；盘中价量不够抬；持仓无新硬事件 → SILENT",
+ "intraday_news_note": "11/30 盘中第三档 ok_degraded SILENT：周一常规完整交易日，09:30 ET 已开市（官方日历再核）；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B）；本档已见周一 RTH 1 分钟（持仓与主要指数最后棒约 11:46 ET），不能把周五收盘/盘后、盘前 1 分钟、第一档 09:43 ET 或第二档 10:49 ET 旧价写成现价；EDGAR 67/67 本档新命中 6 holdings 0（均为 JPM 424B2 pricing supplement，10:51-11:35 ET；与上一档截止 10:50 ET 无重叠）；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、USTR 301、Gomez、bcreg 门槛调整（11/30 联邦公报刊登）、NOK Utility Connect 官网合同、IBKR 11/30 会议出席预告均标续；PDF Last-Modified 仍为 2026-11-25 19:15:25 GMT；FCC/Gomez 本档 403 未能再核哈希，不把 403 当成新节点；Fed press_all 本档 404；monetary/speeches 本窗 0；11/27–11/30 讲稿/货币新闻稿探测 404；FR 11/30 count=143 与前档相同，PI 11/30 available_on count=46（上一档 45，新增 UCR Plan Sunshine Act 会议 Notice，预定 12/02 见报）非宏观印发，PI 12/01 available_on count=0，12/01 documents count=0；盘中价量不够抬；持仓无新硬事件 → SILENT",
  "intraday_range_holdings": [
   "IBKR",
   "INTC",
   "NOK",
   "SPCX"
  ],
- "intraday_news_window_et": "2026-11-30T09:38/2026-11-30T10:49",
+ "intraday_news_window_et": "2026-11-30T10:49/2026-11-30T11:46",
  "intraday_range_note": "11/28 05:00 收盘后区间 ok_degraded SILENT：基于 11/27 周五提前收盘（13:00 ET）、供 11/30 周一；Yahoo 股票日线除 SNDK 补入外最近日K=2026-11-27，无 11/26 股票日K；SNDK 11/20–11/25 NULL，已回向补入后收 85.36、相对 11/25 收 73.61 约 +15.96%；NOK 日线收盘结算修订 7.51→7.58；持仓快照（三台离线不硬连）；关注暂不可用；选股 64 本地副本未现场复核；Finnhub 67/67 calls=89 hits=6 holdings genuine 0；EDGAR 67/67 hits=24 持仓 0；major_macro=false（PCE/GDP、GDPNow 2.9%、FCC、SpaceX IR、Gomez 均标续；Cloud One / OpenAI-Apple 为媒体稿）；material_new=false。",
  "premarket_news_macro_count": 0,
  "premarket_news_company_count": 0,
@@ -333,8 +421,8 @@
  "premarket_news_window_et": "2026-11-27T17:00/2026-11-30T08:37",
  "premarket_news_pushed": false,
  "intraday_news_report": "reports/2026-11-30/intraday-news.md",
- "intraday_news_run": "2026-11-30T23:59+08:00",
- "intraday_news_trigger": "2026-11-30T15:37:40.981Z",
+ "intraday_news_run": "2026-12-01T00:54+08:00",
+ "intraday_news_trigger": "2026-11-30T16:42:31.358Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (Mac mini offline, MacBook offline do not hard-connect, iPhone offline; do not treat unavailable live positions as flat)",
  "intraday_range_yahoo_close_date": "2026-11-27",
@@ -372,13 +460,13 @@
  ],
  "intraday_range_run_hkt": "2026-11-28 05:21 HKT",
  "intraday_range_trigger": "2026-11-27T21:08:49.621Z",
- "intraday_news_report_commit": "8399a4307f620ef9f543b4628c4d89b9af5dd4f4",
+ "intraday_news_report_commit": "07c7013dd505889920c741e6636c024dd28753a4",
  "intraday_news_material_new_holding_event": false,
  "intraday_news_major_macro": false,
  "premarket_news_report": "reports/2026-11-30/premarket-news.md",
  "premarket_news_report_commit": "cccb5c8c6b21473c054145dc0cc41e7e95b1a6fa",
  "intraday_range_report_commit": "91b530f22929b8e209ff594e2f47d3024c59534c",
- "intraday_news_slot": "sixth",
+ "intraday_news_slot": "third",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
   "holdings": 4,
@@ -1767,7 +1855,7 @@
  ],
  "premarket_news_run": "2026-11-30T21:50+08:00",
  "mode": "盘中新闻",
- "slot": "second",
+ "slot": "third",
  "slot_label": "sixth ~14:42 ET / 03:42 HKT",
  "triggered_at": "2026-11-26T19:40:54.504Z",
  "window_et_start": "2026-11-26T13:40:00-05:00",
@@ -1784,14 +1872,14 @@
   "stock_picks.json not reconfirmed live; local 64-pick copy sha256 dad4b148… generated_at 2026-10-04; mini 35-pick sha256 76bec485… not used",
   "Finnhub not run: no /tmp/finnhub_key.txt after box refresh; did not recover key from offline machines or git history",
   "spacex.com/updates HTTP 403 this run; IR list and press-releases 404; Trump IR page+PDF 200",
-  "newsroom.intel.com and intel releases 403; intel.com newsroom first fetch 403, retry 200, latest visible still 11/23",
+  "newsroom.intel.com and intel releases 403; intel.com newsroom 200 this slot, latest visible still 11/23",
   "CNBC 11/27-11/30 live/day URLs 404 (used RSS); BEA releases index 404; initial short GDP second-estimate URL 404, canonical URL 200",
   "FCC headlines, DA-26-1273 PDF/TXT, authorization page, Gomez statement pages 403 this run (not treated as a new node)",
   "BLS schedule, Census news, Commerce news/press 403; Nokia releases URL 404; IBKR f=55551 and IR entry 403 this slot (used general/about/press-releases.php 200)",
-  "Federal Register public-inspection 11/30 path with [is] 500; available_on=2026-11-30 200 count=45 (for 12/01 publication, unchanged vs first slot); available_on=2026-12-01 count=0",
+  "Federal Register public-inspection 11/30 path with [is] 500; available_on=2026-11-30 200 count=46 (was 45; new item Unified Carrier Registration Plan Sunshine Act meeting notice, filed 11:15 ET, publication_date 2026-12-02, not major macro); available_on=2026-12-01 count=0; 12/01 documents count=0; Nasdaq Trader calendar 500",
   "11/27-11/30 Fed speech/press probes 404; additional 11/30 principal-governor speech slugs 404",
-  "Yahoo futures last 1m ~10:39 ET; TNX and VIX last 1m ~10:34 ET (no later bar invented)",
-  "official HTTP totals main script: 200x43, 403x15, 404x35, 500x1"
+  "Yahoo futures last 1m ~11:36 ET; TNX and VIX last 1m ~11:31 ET (before trigger 11:42:31 ET; no later bar invented)",
+  "official HTTP totals unique URL: 200x61, 403x19, 404x146, 500x2 (404 mostly Fed dated press/speech probes and CNBC 11/30 live/day pages); Fed press_all 404; Google News FOMC 429"
  ],
  "holdings_live": false,
  "holdings_source": "snapshot 2026-10-10 05:07 HKT (Mac mini offline; MacBook offline, do not hard-connect; iPhone offline; do not treat unavailable live positions as flat)",
@@ -1822,10 +1910,10 @@
   "macbook": "offline, do not hard-connect",
   "mac_mini": "offline",
   "iphone": "offline",
-  "checked_at_hkt": "2026-11-30 23:43 HKT"
+  "checked_at_hkt": "2026-12-01 00:45 HKT"
  },
  "run_id": "run1128e",
- "updated_at": "2026-11-30T23:59+08:00",
+ "updated_at": "2026-12-01T00:54+08:00",
  "last_premarket_report": "reports/2026-11-30/premarket-news.md",
  "premarket_news_should_push_user": false,
  "premarket_news_major_macro": false,
@@ -1834,7 +1922,7 @@
  "intraday_news_state_commit": "d4a038f5bb224ec4da2bca556a001b6d9290b881",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "11/26 fifth slot SILENT (Thanksgiving closed; no new official holding event or official macro print)",
- "intraday_news_push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Monday 2026-11-30 NYSE/Nasdaq regular full session already open (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file after box refresh; machines offline, did not recover from keychain); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; FCC DA-26-1273 CONT already SHORT i5 (headlines/PDF/TXT and authorization page 403 this run, not treated as a new node); Gomez statement FCC pages 403 this run, CONT; media SpaceX denial of WaPo Starlink/Iran report and Tesla/SpaceX merger talk recorded not raised (no IR/8-K); NOK official Utility Connect multi-year 450 MHz Netherlands deal already recorded in premarket, rechecked unchanged, CONT not raised; IBKR official 11/30 conference appearance PR (Peterffy at Goldman Sachs Financial Services Conference Dec 8 10:00 ET) already recorded in first slot, rechecked unchanged, CONT not raised (routine IR, no 8-K); Monday RTH 1m ~10:49 ET px alone not enough; Friday early-close, Friday AH last, Monday premarket 1m, and first-slot 09:43 ET not used as current price; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; bcreg annual thresholds FR 11/30 publication is the already-reported 11/25 press, CONT; USTR 301 CONT; Fed 11/27-11/30 speech/press probes and 11/30 principal-governor speech slugs 404, RSS 0; FR 11/30 count=143 unchanged, PI 11/30 available_on count=45 (for 12/01 publication, routine) not a macro print, PI 12/01 available_on count=0; no trade advice",
+ "intraday_news_push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Monday 2026-11-30 NYSE/Nasdaq regular full session already open (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file after box refresh; machines offline, did not recover from keychain); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; FCC DA-26-1273 CONT already SHORT i5 (headlines/PDF/TXT and authorization page 403 this run, not treated as a new node); Gomez statement FCC pages 403 this run, CONT; media SpaceX denial of WaPo Starlink/Iran report and Tesla/SpaceX merger talk recorded not raised (no IR/8-K); NOK official Utility Connect multi-year 450 MHz Netherlands deal already recorded in premarket, rechecked unchanged, CONT not raised; IBKR official 11/30 conference appearance PR (Peterffy at Goldman Sachs Financial Services Conference Dec 8 10:00 ET) already recorded in first slot, rechecked unchanged, CONT not raised (routine IR, no 8-K); Monday RTH 1m ~11:46 ET px alone not enough; Friday early-close, Friday AH last, Monday premarket 1m, first-slot 09:43 ET, and second-slot 10:49 ET not used as current price; futures last bar 11:36 ET, TNX/VIX 11:31 ET, no later bar invented; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; bcreg annual thresholds FR 11/30 publication is the already-reported 11/25 press, CONT; USTR 301 CONT; Fed press_all 404 this slot; monetary/speeches 0 this window; 11/27-11/30 speech/press probes 404; FR 11/30 count=143 unchanged, PI 11/30 available_on count=46 (was 45; new item is Unified Carrier Registration Plan Sunshine Act meeting notice, publication_date 2026-12-02, filed 11:15 ET) not a macro print, PI 12/01 available_on count=0, 12/01 documents count=0; no trade advice",
  "intraday_news_report_path": "reports/2026-11-25/intraday-news.md",
  "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-30/intraday-news.md",
  "intraday_news_degraded": true,
@@ -1845,14 +1933,17 @@
    "mon_pre_et": "2026-11-30 08:21 ET",
    "first_slot_rth": 79.264,
    "first_slot_rth_et": "2026-11-30 09:43 ET",
-   "mon_rth": 78.905,
-   "mon_rth_et": "2026-11-30 10:49 ET",
-   "vs_fri_close_pct": 0.86,
-   "vs_first_slot_pct": -0.45,
+   "second_slot_rth": 78.905,
+   "second_slot_rth_et": "2026-11-30 10:49 ET",
+   "mon_rth": 78.88,
+   "mon_rth_et": "2026-11-30 11:46 ET",
+   "vs_fri_close_pct": 0.83,
+   "vs_second_slot_pct": -0.03,
+   "vs_first_slot_pct": -0.48,
    "high": 79.887,
-   "low": 78.55,
-   "volume": 1120050,
-   "note": "Monday RTH 1m/regularMarket ~10:49 ET; not Friday close/AH, Monday premarket, or first-slot 09:43 ET"
+   "low": 78.535,
+   "volume": 1460374,
+   "note": "Monday RTH 1m/regularMarket ~11:46 ET; not Friday close/AH, Monday premarket, first-slot 09:43 ET, or second-slot 10:49 ET"
   },
   "INTC": {
    "fri_early_close": 57.4,
@@ -1860,14 +1951,17 @@
    "mon_pre_et": "2026-11-30 08:43 ET",
    "first_slot_rth": 57.75,
    "first_slot_rth_et": "2026-11-30 09:43 ET",
-   "mon_rth": 58.57,
-   "mon_rth_et": "2026-11-30 10:49 ET",
-   "vs_fri_close_pct": 2.04,
-   "vs_first_slot_pct": 1.42,
-   "high": 58.935,
+   "second_slot_rth": 58.57,
+   "second_slot_rth_et": "2026-11-30 10:49 ET",
+   "mon_rth": 58.655,
+   "mon_rth_et": "2026-11-30 11:46 ET",
+   "vs_fri_close_pct": 2.19,
+   "vs_second_slot_pct": 0.15,
+   "vs_first_slot_pct": 1.57,
+   "high": 59.16,
    "low": 57.52,
-   "volume": 26391852,
-   "note": "Monday RTH 1m/regularMarket ~10:49 ET; not Friday close/AH, Monday premarket, or first-slot 09:43 ET"
+   "volume": 36815883,
+   "note": "Monday RTH 1m/regularMarket ~11:46 ET; not Friday close/AH, Monday premarket, first-slot 09:43 ET, or second-slot 10:49 ET"
   },
   "NOK": {
    "fri_early_close": 7.58,
@@ -1875,14 +1969,17 @@
    "mon_pre_et": "2026-11-30 08:42 ET",
    "first_slot_rth": 7.825,
    "first_slot_rth_et": "2026-11-30 09:43 ET",
-   "mon_rth": 7.855,
-   "mon_rth_et": "2026-11-30 10:49 ET",
-   "vs_fri_close_pct": 3.63,
-   "vs_first_slot_pct": 0.38,
-   "high": 7.88,
+   "second_slot_rth": 7.855,
+   "second_slot_rth_et": "2026-11-30 10:49 ET",
+   "mon_rth": 7.904,
+   "mon_rth_et": "2026-11-30 11:46 ET",
+   "vs_fri_close_pct": 4.27,
+   "vs_second_slot_pct": 0.62,
+   "vs_first_slot_pct": 1.01,
+   "high": 7.92,
    "low": 7.691,
-   "volume": 16062691,
-   "note": "Monday RTH 1m/regularMarket ~10:49 ET; settlement Friday close 7.58; not Friday AH, Monday premarket, or first-slot 09:43 ET"
+   "volume": 29101078,
+   "note": "Monday RTH 1m/regularMarket ~11:46 ET; settlement Friday close 7.58; not Friday AH, Monday premarket, first-slot 09:43 ET, or second-slot 10:49 ET"
   },
   "SPCX": {
    "fri_early_close": 133.59,
@@ -1890,77 +1987,88 @@
    "mon_pre_et": "2026-11-30 08:43 ET",
    "first_slot_rth": 134.997,
    "first_slot_rth_et": "2026-11-30 09:43 ET",
-   "mon_rth": 135.96,
-   "mon_rth_et": "2026-11-30 10:49 ET",
-   "vs_fri_close_pct": 1.77,
-   "vs_first_slot_pct": 0.71,
+   "second_slot_rth": 135.96,
+   "second_slot_rth_et": "2026-11-30 10:49 ET",
+   "mon_rth": 135.62,
+   "mon_rth_et": "2026-11-30 11:46 ET",
+   "vs_fri_close_pct": 1.52,
+   "vs_second_slot_pct": -0.25,
+   "vs_first_slot_pct": 0.46,
    "high": 137.22,
    "low": 130.06,
-   "volume": 35516492,
-   "note": "Monday RTH 1m/regularMarket ~10:49 ET; not Friday close/AH, Monday premarket, or first-slot 09:43 ET"
+   "volume": 42735674,
+   "note": "Monday RTH 1m/regularMarket ~11:46 ET; not Friday close/AH, Monday premarket, first-slot 09:43 ET, or second-slot 10:49 ET"
   },
-  "indices_et": "2026-11-30 10:49 ET",
+  "indices_et": "2026-11-30 11:46 ET",
   "DJI": {
-   "px": 50904.09,
-   "chg_pct": 0.25,
+   "px": 50780.62,
+   "chg_pct": 0.01,
    "prev": 50774.94,
    "first_slot": 50905.5,
-   "vs_first_slot_pct": -0.003
+   "second_slot": 50904.09,
+   "vs_first_slot_pct": -0.25,
+   "vs_second_slot_pct": -0.24
   },
   "GSPC": {
-   "px": 7334.71,
-   "chg_pct": 0.51,
+   "px": 7322.86,
+   "chg_pct": 0.35,
    "prev": 7297.49,
    "first_slot": 7326.19,
-   "vs_first_slot_pct": 0.116
+   "second_slot": 7334.71,
+   "vs_first_slot_pct": -0.05,
+   "vs_second_slot_pct": -0.16
   },
   "IXIC": {
-   "px": 24362.45,
-   "chg_pct": 0.97,
+   "px": 24320.654,
+   "chg_pct": 0.79,
    "prev": 24129.5,
    "first_slot": 24297.77,
-   "vs_first_slot_pct": 0.266
+   "second_slot": 24362.45,
+   "vs_first_slot_pct": 0.09,
+   "vs_second_slot_pct": -0.17
   },
-  "futures_et": "2026-11-30 10:39 ET last 1m bar",
+  "futures_et": "2026-11-30 11:36 ET last 1m bar (before trigger 11:42:31 ET; no later bar invented)",
   "YM=F": {
-   "px": 50886.0,
-   "chg_pct": 0.13
+   "px": 50816.0,
+   "chg_pct": -0.01
   },
   "ES=F": {
-   "px": 7338.0,
-   "chg_pct": 0.41
+   "px": 7337.0,
+   "chg_pct": 0.39
   },
   "NQ=F": {
-   "px": 27010.5,
-   "chg_pct": 0.92
+   "px": 27008.25,
+   "chg_pct": 0.91
   },
   "CL=F": {
-   "px": 84.33,
-   "chg_pct": 1.5,
-   "et": "2026-11-30 10:39 ET"
+   "px": 83.63,
+   "chg_pct": 0.66,
+   "et": "2026-11-30 11:36 ET"
   },
   "BZ=F": {
-   "px": 89.33,
-   "chg_pct": 1.45,
-   "et": "2026-11-30 10:39 ET"
+   "px": 88.79,
+   "chg_pct": 0.84,
+   "et": "2026-11-30 11:36 ET"
   },
   "TNX": {
-   "px": 4.974,
-   "chg_pct": 0.77,
-   "et": "2026-11-30 10:34 ET last 1m bar"
+   "px": 4.97,
+   "chg_pct": 0.69,
+   "et": "2026-11-30 11:31 ET last 1m bar"
   },
   "VIX": {
-   "px": 23.77,
-   "chg_pct": -0.17,
-   "et": "2026-11-30 10:34 ET last 1m bar"
+   "px": 23.05,
+   "chg_pct": -3.19,
+   "et": "2026-11-30 11:31 ET last 1m bar",
+   "vs_second_slot": 23.77,
+   "vs_second_slot_pct": -3.03
   },
   "GC=F": {
-   "px": 3661.9,
-   "chg_pct": -0.18,
-   "et": "2026-11-30 10:39 ET"
+   "px": 3655.2,
+   "chg_pct": -0.36,
+   "et": "2026-11-30 11:36 ET"
   }
  },
- "intraday_news_run_hkt": "2026-11-30T23:59+08:00",
+ "intraday_news_run_hkt": "2026-12-01T00:54+08:00",
  "intraday_news_obs038": "same-day sixth (last 00-03 HKT) intraday slot 2026-11-18; first- through fifth-slot items (including Barr speech already SHORT) marked 续 and not re-raised",
  "should_push_user": false,
  "intraday_news_state_commits": {
@@ -1972,9 +2080,9 @@
  "premarket_report": "reports/2026-11-30/premarket-news.md",
  "premarket_window_et": "2026-11-27T17:00/2026-11-30T08:37",
  "premarket_news_state_commit": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
- "report_commit": "8399a4307f620ef9f543b4628c4d89b9af5dd4f4",
+ "report_commit": "07c7013dd505889920c741e6636c024dd28753a4",
  "state_commit": "d4a038f5bb224ec4da2bca556a001b6d9290b881",
- "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Monday 2026-11-30 NYSE/Nasdaq regular full session already open (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file after box refresh; machines offline, did not recover from keychain); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; FCC DA-26-1273 CONT already SHORT i5 (headlines/PDF/TXT and authorization page 403 this run, not treated as a new node); Gomez statement FCC pages 403 this run, CONT; media SpaceX denial of WaPo Starlink/Iran report and Tesla/SpaceX merger talk recorded not raised (no IR/8-K); NOK official Utility Connect multi-year 450 MHz Netherlands deal already recorded in premarket, rechecked unchanged, CONT not raised; IBKR official 11/30 conference appearance PR (Peterffy at Goldman Sachs Financial Services Conference Dec 8 10:00 ET) already recorded in first slot, rechecked unchanged, CONT not raised (routine IR, no 8-K); Monday RTH 1m ~10:49 ET px alone not enough; Friday early-close, Friday AH last, Monday premarket 1m, and first-slot 09:43 ET not used as current price; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; bcreg annual thresholds FR 11/30 publication is the already-reported 11/25 press, CONT; USTR 301 CONT; Fed 11/27-11/30 speech/press probes and 11/30 principal-governor speech slugs 404, RSS 0; FR 11/30 count=143 unchanged, PI 11/30 available_on count=45 (for 12/01 publication, routine) not a macro print, PI 12/01 available_on count=0; no trade advice",
+ "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Monday 2026-11-30 NYSE/Nasdaq regular full session already open (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file after box refresh; machines offline, did not recover from keychain); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; FCC DA-26-1273 CONT already SHORT i5 (headlines/PDF/TXT and authorization page 403 this run, not treated as a new node); Gomez statement FCC pages 403 this run, CONT; media SpaceX denial of WaPo Starlink/Iran report and Tesla/SpaceX merger talk recorded not raised (no IR/8-K); NOK official Utility Connect multi-year 450 MHz Netherlands deal already recorded in premarket, rechecked unchanged, CONT not raised; IBKR official 11/30 conference appearance PR (Peterffy at Goldman Sachs Financial Services Conference Dec 8 10:00 ET) already recorded in first slot, rechecked unchanged, CONT not raised (routine IR, no 8-K); Monday RTH 1m ~11:46 ET px alone not enough; Friday early-close, Friday AH last, Monday premarket 1m, first-slot 09:43 ET, and second-slot 10:49 ET not used as current price; futures last bar 11:36 ET, TNX/VIX 11:31 ET, no later bar invented; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; bcreg annual thresholds FR 11/30 publication is the already-reported 11/25 press, CONT; USTR 301 CONT; Fed press_all 404 this slot; monetary/speeches 0 this window; 11/27-11/30 speech/press probes 404; FR 11/30 count=143 unchanged, PI 11/30 available_on count=46 (was 45; new item is Unified Carrier Registration Plan Sunshine Act meeting notice, publication_date 2026-12-02, filed 11:15 ET) not a macro print, PI 12/01 available_on count=0, 12/01 documents count=0; no trade advice",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
   "calls": 102,
@@ -3186,7 +3294,7 @@
   }
  ],
  "obs038": true,
- "note": "11/30 盘中第二档 ok_degraded SILENT：周一常规完整交易日，09:30 ET 已开市（官方日历再核）；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B）；本档已见周一 RTH 1 分钟（持仓与主要指数最后棒约 10:49 ET），不能把周五收盘/盘后、盘前 1 分钟或第一档 09:43 ET 旧价写成现价；EDGAR 67/67 本档新命中 11 holdings 0（均为 JPM 424B2，09:46-10:39 ET；另 1 条 09:38 与第一档重叠不重复计）；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、USTR 301、Gomez、bcreg 门槛调整（11/30 联邦公报刊登）、NOK Utility Connect 官网合同、IBKR 11/30 会议出席预告均标续；PDF Last-Modified 仍为 2026-11-25 19:15:25 GMT；FCC/Gomez 本档 403 未能再核哈希，不把 403 当成新节点；Fed 11/27–11/30 讲稿/货币新闻稿及 11/30 主要理事讲稿探测 404，RSS 0；FR 11/30 count=143 与前档相同，PI 11/30 available_on count=45（预定 12/01 见报例行稿）非宏观印发，PI 12/01 available_on count=0；盘中价量不够抬；持仓无新硬事件 → SILENT",
+ "note": "11/30 盘中第三档 ok_degraded SILENT：周一常规完整交易日，09:30 ET 已开市（官方日历再核）；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B）；本档已见周一 RTH 1 分钟（持仓与主要指数最后棒约 11:46 ET），不能把周五收盘/盘后、盘前 1 分钟、第一档 09:43 ET 或第二档 10:49 ET 旧价写成现价；EDGAR 67/67 本档新命中 6 holdings 0（均为 JPM 424B2 pricing supplement，10:51-11:35 ET；与上一档截止 10:50 ET 无重叠）；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、USTR 301、Gomez、bcreg 门槛调整（11/30 联邦公报刊登）、NOK Utility Connect 官网合同、IBKR 11/30 会议出席预告均标续；PDF Last-Modified 仍为 2026-11-25 19:15:25 GMT；FCC/Gomez 本档 403 未能再核哈希，不把 403 当成新节点；Fed press_all 本档 404；monetary/speeches 本窗 0；11/27–11/30 讲稿/货币新闻稿探测 404；FR 11/30 count=143 与前档相同，PI 11/30 available_on count=46（上一档 45，新增 UCR Plan Sunshine Act 会议 Notice，预定 12/02 见报）非宏观印发，PI 12/01 available_on count=0，12/01 documents count=0；盘中价量不够抬；持仓无新硬事件 → SILENT",
  "intraday_range_push_reason": "SHORT: major_macro=true (NY Fed President John C. Williams official prepared remarks The Economic Mixdown, 2026-11-23, https://www.newyorkfed.org/newsevents/speeches/2026/wil261123; CNBC datePublished 2026-11-23T21:00:01+0000 = 16:00:01 ET inside window 14:40-16:04 ET; 11/23 sixth slot ~14:47 ET NY Fed news/calendar pages did not yet list the speech; Board path williams20261123a.htm remains 404 and is the wrong host); material_new=false (SPCX OR/VA AG consumer suits already SHORT in 11/23 fourth slot, no new official node, CONT; NVDA 8-K already SHORT first slot, CONT; DOL fiduciary proposal and Treasury Iran shadow-banking action already recorded not raised in fifth slot, CONT; Finnhub holdings window 1 Yahoo Tesla soft item genuine 0; EDGAR holdings 0; Monday close px alone not enough)",
  "intraday_range_material_new_holding_event": false,
  "intraday_range_major_macro": false,
@@ -3197,7 +3305,7 @@
  "push": "SILENT",
  "late_note": "trigger 2026-11-25T15:37:13.214Z ≈ 10:37:13 ET / 23:37:13 HKT, about +3 minutes 13 seconds vs :34; timing exact / lateMinutes ~3; still second intraday slot; 勿改 cron",
  "obs036_trigger_et": "2026-11-25T14:42:17-05:00",
- "obs036": "trigger 2026-11-30T15:37:40.981Z ≈ 10:37:40 ET / 23:37:40 HKT, about 3 minutes 41 seconds late vs :34; timing exact / lateMinutes 0; still second intraday news slot (~22-23 HKT :34 second beat); Monday 2026-11-30 regular full session after Thanksgiving 11/26 closed and Friday 11/27 early close 13:00 ET; do not change cron",
+ "obs036": "trigger 2026-11-30T16:42:31.358Z ≈ 11:42:31 ET / 00:42:31 HKT, about 8 minutes 31 seconds late vs :34; late_seconds=511; still third intraday news slot (~00-03 HKT :34 first beat); Monday 2026-11-30 regular full session after Thanksgiving 11/26 closed and Friday 11/27 early close 13:00 ET; do not change cron",
  "premarket_news_quotes_sample": {
   "IBKR": {
    "fri_early_close": 78.23,
@@ -3244,10 +3352,10 @@
   "macbook": "offline, do not hard-connect",
   "mac_mini": "offline",
   "iphone": "offline",
-  "checked_at_hkt": "2026-11-30 23:43 HKT"
+  "checked_at_hkt": "2026-12-01 00:45 HKT"
  },
  "intraday_news_state_commit_body": "d4a038f5bb224ec4da2bca556a001b6d9290b881",
- "intraday_news_obs036": "trigger 2026-11-30T15:37:40.981Z ≈ 10:37:40 ET / 23:37:40 HKT, about 3 minutes 41 seconds late vs :34; timing exact / lateMinutes 0; still second intraday news slot (~22-23 HKT :34 second beat); Monday 2026-11-30 regular full session after Thanksgiving 11/26 closed and Friday 11/27 early close 13:00 ET; do not change cron",
+ "intraday_news_obs036": "trigger 2026-11-30T16:42:31.358Z ≈ 11:42:31 ET / 00:42:31 HKT, about 8 minutes 31 seconds late vs :34; late_seconds=511; still third intraday news slot (~00-03 HKT :34 first beat); Monday 2026-11-30 regular full session after Thanksgiving 11/26 closed and Friday 11/27 early close 13:00 ET; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
  "yahoo_close_date": "2026-11-23",
@@ -3293,7 +3401,7 @@
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
  "state_commit_body": "d4a038f5bb224ec4da2bca556a001b6d9290b881",
- "last_report_commit": "8399a4307f620ef9f543b4628c4d89b9af5dd4f4",
+ "last_report_commit": "07c7013dd505889920c741e6636c024dd28753a4",
  "intraday_news_state_tip": "5c536ef06ed5220838602227bd56b995b9eec844",
  "premarket_news_machines": {
   "macbook": "offline, do not hard-connect",
@@ -3344,7 +3452,7 @@
   ],
   "index_lag_note": "company-news in-window hits 0, no new company index timestamp this window (prior slot max ~12:59 ET); general 1 at ~14:12 ET; Yahoo/CNBC FCC follow-ups and SpaceX IR wires ~13:49-14:40 ET may still be missing from the Finnhub company index"
  },
- "quotes_sample_et": "Monday RTH 1m ~10:49 ET 11/30 for holdings and cash indices; Friday early close, Monday premarket 1m, and first-slot 09:43 ET kept as contrast only; futures ~10:39 ET; TNX/VIX ~10:34 ET last available bars",
+ "quotes_sample_et": "Monday RTH 1m ~11:46 ET 11/30 for holdings and cash indices; Friday early close, Monday premarket 1m, first-slot 09:43 ET, and second-slot 10:49 ET kept as contrast only; futures ~11:36 ET; TNX/VIX ~11:31 ET last available bars",
  "quotes_sample": {
   "IBKR": {
    "fri_early_close": 78.23,
@@ -3352,14 +3460,17 @@
    "mon_pre_et": "2026-11-30 08:21 ET",
    "first_slot_rth": 79.264,
    "first_slot_rth_et": "2026-11-30 09:43 ET",
-   "mon_rth": 78.905,
-   "mon_rth_et": "2026-11-30 10:49 ET",
-   "vs_fri_close_pct": 0.86,
-   "vs_first_slot_pct": -0.45,
+   "second_slot_rth": 78.905,
+   "second_slot_rth_et": "2026-11-30 10:49 ET",
+   "mon_rth": 78.88,
+   "mon_rth_et": "2026-11-30 11:46 ET",
+   "vs_fri_close_pct": 0.83,
+   "vs_second_slot_pct": -0.03,
+   "vs_first_slot_pct": -0.48,
    "high": 79.887,
-   "low": 78.55,
-   "volume": 1120050,
-   "note": "Monday RTH 1m/regularMarket ~10:49 ET; not Friday close/AH, Monday premarket, or first-slot 09:43 ET"
+   "low": 78.535,
+   "volume": 1460374,
+   "note": "Monday RTH 1m/regularMarket ~11:46 ET; not Friday close/AH, Monday premarket, first-slot 09:43 ET, or second-slot 10:49 ET"
   },
   "INTC": {
    "fri_early_close": 57.4,
@@ -3367,14 +3478,17 @@
    "mon_pre_et": "2026-11-30 08:43 ET",
    "first_slot_rth": 57.75,
    "first_slot_rth_et": "2026-11-30 09:43 ET",
-   "mon_rth": 58.57,
-   "mon_rth_et": "2026-11-30 10:49 ET",
-   "vs_fri_close_pct": 2.04,
-   "vs_first_slot_pct": 1.42,
-   "high": 58.935,
+   "second_slot_rth": 58.57,
+   "second_slot_rth_et": "2026-11-30 10:49 ET",
+   "mon_rth": 58.655,
+   "mon_rth_et": "2026-11-30 11:46 ET",
+   "vs_fri_close_pct": 2.19,
+   "vs_second_slot_pct": 0.15,
+   "vs_first_slot_pct": 1.57,
+   "high": 59.16,
    "low": 57.52,
-   "volume": 26391852,
-   "note": "Monday RTH 1m/regularMarket ~10:49 ET; not Friday close/AH, Monday premarket, or first-slot 09:43 ET"
+   "volume": 36815883,
+   "note": "Monday RTH 1m/regularMarket ~11:46 ET; not Friday close/AH, Monday premarket, first-slot 09:43 ET, or second-slot 10:49 ET"
   },
   "NOK": {
    "fri_early_close": 7.58,
@@ -3382,14 +3496,17 @@
    "mon_pre_et": "2026-11-30 08:42 ET",
    "first_slot_rth": 7.825,
    "first_slot_rth_et": "2026-11-30 09:43 ET",
-   "mon_rth": 7.855,
-   "mon_rth_et": "2026-11-30 10:49 ET",
-   "vs_fri_close_pct": 3.63,
-   "vs_first_slot_pct": 0.38,
-   "high": 7.88,
+   "second_slot_rth": 7.855,
+   "second_slot_rth_et": "2026-11-30 10:49 ET",
+   "mon_rth": 7.904,
+   "mon_rth_et": "2026-11-30 11:46 ET",
+   "vs_fri_close_pct": 4.27,
+   "vs_second_slot_pct": 0.62,
+   "vs_first_slot_pct": 1.01,
+   "high": 7.92,
    "low": 7.691,
-   "volume": 16062691,
-   "note": "Monday RTH 1m/regularMarket ~10:49 ET; settlement Friday close 7.58; not Friday AH, Monday premarket, or first-slot 09:43 ET"
+   "volume": 29101078,
+   "note": "Monday RTH 1m/regularMarket ~11:46 ET; settlement Friday close 7.58; not Friday AH, Monday premarket, first-slot 09:43 ET, or second-slot 10:49 ET"
   },
   "SPCX": {
    "fri_early_close": 133.59,
@@ -3397,86 +3514,97 @@
    "mon_pre_et": "2026-11-30 08:43 ET",
    "first_slot_rth": 134.997,
    "first_slot_rth_et": "2026-11-30 09:43 ET",
-   "mon_rth": 135.96,
-   "mon_rth_et": "2026-11-30 10:49 ET",
-   "vs_fri_close_pct": 1.77,
-   "vs_first_slot_pct": 0.71,
+   "second_slot_rth": 135.96,
+   "second_slot_rth_et": "2026-11-30 10:49 ET",
+   "mon_rth": 135.62,
+   "mon_rth_et": "2026-11-30 11:46 ET",
+   "vs_fri_close_pct": 1.52,
+   "vs_second_slot_pct": -0.25,
+   "vs_first_slot_pct": 0.46,
    "high": 137.22,
    "low": 130.06,
-   "volume": 35516492,
-   "note": "Monday RTH 1m/regularMarket ~10:49 ET; not Friday close/AH, Monday premarket, or first-slot 09:43 ET"
+   "volume": 42735674,
+   "note": "Monday RTH 1m/regularMarket ~11:46 ET; not Friday close/AH, Monday premarket, first-slot 09:43 ET, or second-slot 10:49 ET"
   },
-  "indices_et": "2026-11-30 10:49 ET",
+  "indices_et": "2026-11-30 11:46 ET",
   "DJI": {
-   "px": 50904.09,
-   "chg_pct": 0.25,
+   "px": 50780.62,
+   "chg_pct": 0.01,
    "prev": 50774.94,
    "first_slot": 50905.5,
-   "vs_first_slot_pct": -0.003
+   "second_slot": 50904.09,
+   "vs_first_slot_pct": -0.25,
+   "vs_second_slot_pct": -0.24
   },
   "GSPC": {
-   "px": 7334.71,
-   "chg_pct": 0.51,
+   "px": 7322.86,
+   "chg_pct": 0.35,
    "prev": 7297.49,
    "first_slot": 7326.19,
-   "vs_first_slot_pct": 0.116
+   "second_slot": 7334.71,
+   "vs_first_slot_pct": -0.05,
+   "vs_second_slot_pct": -0.16
   },
   "IXIC": {
-   "px": 24362.45,
-   "chg_pct": 0.97,
+   "px": 24320.654,
+   "chg_pct": 0.79,
    "prev": 24129.5,
    "first_slot": 24297.77,
-   "vs_first_slot_pct": 0.266
+   "second_slot": 24362.45,
+   "vs_first_slot_pct": 0.09,
+   "vs_second_slot_pct": -0.17
   },
-  "futures_et": "2026-11-30 10:39 ET last 1m bar",
+  "futures_et": "2026-11-30 11:36 ET last 1m bar (before trigger 11:42:31 ET; no later bar invented)",
   "YM=F": {
-   "px": 50886.0,
-   "chg_pct": 0.13
+   "px": 50816.0,
+   "chg_pct": -0.01
   },
   "ES=F": {
-   "px": 7338.0,
-   "chg_pct": 0.41
+   "px": 7337.0,
+   "chg_pct": 0.39
   },
   "NQ=F": {
-   "px": 27010.5,
-   "chg_pct": 0.92
+   "px": 27008.25,
+   "chg_pct": 0.91
   },
   "CL=F": {
-   "px": 84.33,
-   "chg_pct": 1.5,
-   "et": "2026-11-30 10:39 ET"
+   "px": 83.63,
+   "chg_pct": 0.66,
+   "et": "2026-11-30 11:36 ET"
   },
   "BZ=F": {
-   "px": 89.33,
-   "chg_pct": 1.45,
-   "et": "2026-11-30 10:39 ET"
+   "px": 88.79,
+   "chg_pct": 0.84,
+   "et": "2026-11-30 11:36 ET"
   },
   "TNX": {
-   "px": 4.974,
-   "chg_pct": 0.77,
-   "et": "2026-11-30 10:34 ET last 1m bar"
+   "px": 4.97,
+   "chg_pct": 0.69,
+   "et": "2026-11-30 11:31 ET last 1m bar"
   },
   "VIX": {
-   "px": 23.77,
-   "chg_pct": -0.17,
-   "et": "2026-11-30 10:34 ET last 1m bar"
+   "px": 23.05,
+   "chg_pct": -3.19,
+   "et": "2026-11-30 11:31 ET last 1m bar",
+   "vs_second_slot": 23.77,
+   "vs_second_slot_pct": -3.03
   },
   "GC=F": {
-   "px": 3661.9,
-   "chg_pct": -0.18,
-   "et": "2026-11-30 10:39 ET"
+   "px": 3655.2,
+   "chg_pct": -0.36,
+   "et": "2026-11-30 11:36 ET"
   }
  },
- "trigger": "2026-11-30T15:37:40.981Z",
- "run_hkt": "2026-11-30T23:59+08:00",
+ "trigger": "2026-11-30T16:42:31.358Z",
+ "run_hkt": "2026-12-01T00:54+08:00",
  "premarket_news_state_tip": "35d247e34ae3045cdb10e15a46baa0a5c973a0c4",
  "premarket_news_state_commit_body": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "state_tip": "5c536ef06ed5220838602227bd56b995b9eec844",
  "date": "2026-11-28",
- "trigger_utc": "2026-11-30T15:37:40.981Z",
+ "trigger_utc": "2026-11-30T16:42:31.358Z",
  "pushed": true,
  "updated_at_utc": "2026-11-25T19:55:13Z",
- "updated_at_hkt": "2026-11-30T23:59+08:00",
+ "updated_at_hkt": "2026-12-01T00:54+08:00",
  "premarket_news_push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Monday 2026-11-30 NYSE/Nasdaq regular full session (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file after box refresh; machines offline, did not recover from keychain); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; FCC DA-26-1273 CONT already SHORT i5 (headlines/PDF 403 this run, not treated as a new node); Gomez statement FCC pages 403 this run, CONT prior hash not rechecked; media SpaceX denial of WaPo Starlink/Iran report recorded not raised (no IR/8-K); NOK official 11/30 Utility Connect multi-year 450 MHz Netherlands deal recorded not raised (commercial PR, no 8-K); Tesla/SpaceX merger talk and AG suits CONT no new official node; Monday premarket 1m px alone not enough; Friday early-close and AH last not used as Monday premarket; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; bcreg annual thresholds FR 11/30 publication is the already-reported 11/25 press, CONT; USTR 301 CONT; Fed 11/27-11/30 speech/press probes 404, RSS 0; FR 11/28-11/29 count=0, 11/30 count=143 not a macro print; no trade advice",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-11-30/premarket-news.md",
  "premarket_news_run_hkt": "2026-11-30T21:50+08:00",
@@ -3498,7 +3626,7 @@
  "last_run_note": "11/25 盘中第六档（当日最后一档下午盘中巡检）ok_degraded SHORT：Yahoo 77/78 (BRK.B 404，已用 BRK-B 补)；Mac mini 在线、引擎 8787 在听，但 Gateway 4001 未监听、asst_get 不在且未重建；MacBook 离线无 HMAC；持仓沿用 10/10 快照，不硬连；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核；Finnhub 67/67 calls=102 hits=0 holdings=0 genuine 0 general 1（429 补拉 VST/WAL/WMT/WPM/XEL/XOM/ZION；公司索引本窗无新时间戳）；EDGAR 67/67 报告窗内 hits=11 holdings 0（JPM 424B2×9、JPM FWP×1、ETR 144×1；另有一份 14:43 ET JPM 424B2 在取样内、窗止之后）；material_new_holding_event=true：SpaceX IR 官网 2026-11-25《SpaceX to Invest in the Next Generation of Americans》承诺向每份目前有效的 Trump Account 出资一股新发行 A 类普通股，马斯克个人等额匹配公司出资，Shotwell 另行宣布个人赠与超过 200 万股；官方 PDF Last-Modified 约 14:15 ET；持仓无新 8-K；这是承诺不是已完成派发；FCC DA-26-1273 已在第五档 SHORT，本档无新官方节点，标续不重抬；major_macro=false：GDPNow 仍为 2.9% / Updated Nov 25 / next Dec 01，与第四档已 SHORT 打印点相同，标续不重抬；BEA PCE/GDP、贴现纪要、Williams、USTR 301、NTIA BEAD、NVDA 8-K、州检诉讼均标续；盘中价量不够抬",
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
- "report_commit_short": "8399a43",
+ "report_commit_short": "07c7013",
  "state_commit_body_short": "d4a038f",
  "state_tip_short": "5c536ef",
  "intraday_range_macro_quotes": {
@@ -3610,7 +3738,7 @@
  },
  "intraday_range_report_commit_full": "59246ba9ecb26dd664bab9f5138e7b0679c51580",
  "intraday_range_state_commit_full": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
- "window_et": "2026-11-30T09:38/2026-11-30T10:49",
+ "window_et": "2026-11-30T10:49/2026-11-30T11:46",
  "intraday_news_tip_syncs": [
   {
    "slot": "second",
@@ -4031,9 +4159,9 @@
  "premarket_news_state_tip_short": "35d247e",
  "intraday_news_state_commit_full": "d4a038f5bb224ec4da2bca556a001b6d9290b881",
  "intraday_news_state_tip_short": "5c536ef",
- "intraday_news_report_commit_full": "8399a4307f620ef9f543b4628c4d89b9af5dd4f4",
+ "intraday_news_report_commit_full": "07c7013dd505889920c741e6636c024dd28753a4",
  "state_body": "d4a038f5bb224ec4da2bca556a001b6d9290b881",
- "intraday_news_commit": "8399a4307f620ef9f543b4628c4d89b9af5dd4f4",
+ "intraday_news_commit": "07c7013dd505889920c741e6636c024dd28753a4",
  "intraday_news_state_tip_body": "85ed34f7ab7c35fbddce7a3ccac5f7d70f8f7e26",
  "state_tip_body": "85ed34f7ab7c35fbddce7a3ccac5f7d70f8f7e26",
  "premarket_news_official": {
@@ -4522,10 +4650,18 @@
   },
   "federal_register_pi_1130": {
    "available_on": "2026-11-30",
-   "count": 45,
-   "publication_date": "2026-12-01",
+   "count": 46,
+   "prior_slot_count": 45,
+   "new_item": "2026-24404 Unified Carrier Registration Plan Sunshine Act meeting notice, filed 2026-11-30T11:15:00-05:00, publication_date 2026-12-02",
+   "publication_date_majority": "2026-12-01",
    "premarket_count": 0,
    "decision": "recorded_not_raised_not_major_macro"
+  },
+  "federal_register_pi_1201": {
+   "available_on": "2026-12-01",
+   "count": 0,
+   "documents_publication_date_1201_count": 0,
+   "decision": "no_new_macro_print"
   }
  },
  "intraday_news_state_tip_full": "5c536ef06ed5220838602227bd56b995b9eec844",
@@ -4895,8 +5031,8 @@
  },
  "ok_degraded": true,
  "obs036_trigger": "2026-11-25T19:42:17.912Z",
- "late_minutes": 6,
- "lateMinutes": 0,
+ "late_minutes": 8,
+ "lateMinutes": 8,
  "timing_exact": false,
  "universe_counts": {
   "holdings": 4,
@@ -5179,7 +5315,7 @@
   "note": "11/25 盘中第五档 ok_degraded SHORT：Yahoo 77/78 (BRK.B 404，已用 BRK-B 补)；Mac mini 在线、引擎 8787 在听，但 Gateway 4001 未监听、asst_get 不在且未重建；MacBook 离线无 HMAC；持仓沿用 10/10 快照，不硬连；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核；Finnhub 67/67 calls=101 hits=28 holdings=4 genuine 0 general 0（429 补拉 VST/WAL/WMT/WPM/XEL/XOM；公司索引最晚约 12:59 ET）；EDGAR 67/67 窗内 hits=9 holdings 0（均为 JPM 424B2）；material_new_holding_event=true：FCC 官网 DA-26-1273（Released Nov 25, 2026）对 SpaceX Starmind 最多 100 万颗轨道数据中心卫星部分批准、部分推迟并带条件；上档仅见媒体稿未核到官方文件，本档首次可引用官方硬声明；持仓无新 8-K；major_macro=false：GDPNow 仍为 2.9% / Updated Nov 25 / next Dec 01，与第四档已 SHORT 打印点相同，标续不重抬；BEA PCE/GDP、贴现纪要、Williams、USTR 301、NTIA BEAD、NVDA 8-K、州检诉讼均标续；盘中价量不够抬",
   "report_commit": "fb28806c463f0d798f214b80f07620fe44249a4a"
  },
- "late_seconds": 221,
+ "late_seconds": 511,
  "intraday_news_sixth_slot_2026_11_25": {
   "date": "2026-11-25",
   "slot": "sixth",
@@ -5231,15 +5367,15 @@
   "commit": "8399a4307f620ef9f543b4628c4d89b9af5dd4f4",
   "window_et": "2026-11-30T09:38/2026-11-30T10:49",
   "trigger": "2026-11-30T15:37:40.981Z",
-  "note": "previous intraday was 11/30 first slot (Monday regular session, ~08:37/08:50-09:38/09:43 ET), SILENT, report bef9aa9",
+  "note": "previous intraday was 11/30 second slot (Monday regular session, ~09:38/09:50-10:37/10:49 ET), SILENT, report 8399a43",
   "intraday_runs_then": 116
  },
- "last_attempt_intraday": "2026-11-30T15:37:40.981Z",
+ "last_attempt_intraday": "2026-11-30T16:42:31.358Z",
  "last_attempt_intraday_status": "ok_degraded",
  "intraday_status": "ok_degraded",
  "user_message_sent": false,
  "wake_parent": false,
- "intraday_window_et": "2026-11-30T09:38/2026-11-30T10:49",
+ "intraday_window_et": "2026-11-30T10:49/2026-11-30T11:46",
  "intraday_report": "reports/2026-11-30/intraday-news.md",
  "last_intraday_report": "reports/2026-11-30/intraday-news.md",
  "nyse": {
@@ -5247,7 +5383,7 @@
   "2026-11-27": "open, early close 13:00 ET",
   "2026-11-30": "regular full session"
  },
- "last_intraday_news_report_commit": "8399a4307f620ef9f543b4628c4d89b9af5dd4f4",
+ "last_intraday_news_report_commit": "07c7013dd505889920c741e6636c024dd28753a4",
  "intraday_news_state_body": "d4a038f5bb224ec4da2bca556a001b6d9290b881",
  "intraday_news_tip_body": "85ed34f7ab7c35fbddce7a3ccac5f7d70f8f7e26",
  "tip_body": "6c60e9838e25029a23b6e31bf6205263ea2675a7",
@@ -5362,9 +5498,9 @@
  },
  "early_close_et": "2026-11-27 13:00 ET",
  "premarket_news_short_push": "",
- "intraday_slot": "second",
+ "intraday_slot": "third",
  "last_intraday_news_report": "reports/2026-11-30/intraday-news.md",
- "intraday_news_material_note": "No issuer 8-K/new official hard statement for holdings. EDGAR holdings 0. Finnhub not run. SpaceX IR + PDF rechecked unchanged (Last-Modified still 2026-11-25 19:15:25 GMT). Media Starlink/Iran denial and merger talk recorded not raised. NOK official Utility Connect multi-year deal CONT from premarket, not raised. IBKR official 11/30 conference appearance PR CONT from first slot, not raised. FCC / Gomez 403 this run, CONT. INTC no new official (newsroom retry 200, latest still 11/23). Monday RTH 1m ~10:49 ET px alone not enough.",
- "intraday_news_macro_note": "No new official US macro print this window. PCE/GDP and GDPNow 2.9% already SHORT, CONT. bcreg annual thresholds FR 11/30 publication and USTR 301 CONT. FR PI 11/30 available_on count=45 is routine Dec 1 notices, not a major print; PI 12/01 available_on count=0. Monday regular full session is known calendar. Intraday px/futures/VIX/oil ordinary moves not enough.",
+ "intraday_news_material_note": "No issuer 8-K/new official hard statement for holdings. EDGAR holdings 0. Finnhub not run. SpaceX IR + PDF rechecked unchanged (Last-Modified still 2026-11-25 19:15:25 GMT). Media Starlink/Iran denial and merger talk recorded not raised. NOK official Utility Connect multi-year deal CONT from premarket, not raised. IBKR official 11/30 conference appearance PR CONT from first slot, not raised. FCC / Gomez 403 this run, CONT. INTC no new official (newsroom retry 200, latest still 11/23). Monday RTH 1m ~11:46 ET px alone not enough.",
+ "intraday_news_macro_note": "No new official US macro print this window. PCE/GDP and GDPNow 2.9% already SHORT, CONT. bcreg annual thresholds FR 11/30 publication and USTR 301 CONT. FR PI 11/30 available_on count=46 (was 45; new item is UCR Plan Sunshine Act meeting notice for 12/02 publication), not a major print; PI 12/01 available_on count=0; 12/01 documents count=0. Monday regular full session is known calendar. Intraday px/futures/VIX/oil ordinary moves not enough.",
  "intraday_news_short_push": ""
 }
