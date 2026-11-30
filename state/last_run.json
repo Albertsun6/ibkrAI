@@ -1803,11 +1803,11 @@
  "major_macro": false,
  "major_macro_note": "No new official macro print this window. October PCE and Q3 GDP second estimate 4.3% already SHORT 11/25 premarket, CONT. GDPNow still 2.9% Updated November 25 Next December 01, already SHORT 11/25 i4, CONT. CNBC ~13:44 ET GDP 'investigation' recap is the same link already recorded in the fifth slot, not a new BEA/Commerce print. Middle East refinery/drone media has no new US official node. Fed RSS 0; 11/26 and 11/27 speech/press probes 404; FR 11/26 and PI 11/26-11/27 count=0.",
  "prev_premarket": {
-  "report": "reports/2026-11-27/premarket-news.md",
-  "commit": "db8154c696a6ede64c9bcc6eaad0e96cf482544c",
-  "window_et": "2026-11-26T16:20/2026-11-27T08:38",
-  "trigger": "2026-11-27T13:38:43.962Z",
-  "note": "11/27 盘前 ok_degraded SILENT：感恩节次日 NYSE/Nasdaq 开市并提前于 13:00 ET 收盘（官方日历再核）；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；Yahoo 78/78（BRK.B 404 已改试 BRK-B）；个股 1m 最后成交停在周三盘后约 19:50–19:59 ET，无 11/27 盘前棒，不是今日盘前；Finnhub 67/67 calls=102 hits=266 holdings=25 genuine 0；EDGAR 67/67 hits=2 holdings 0；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account 均标续（PDF Last-Modified 仍为 2026-11-25 19:15:25 GMT）；媒体「扩大捐赠/每年再捐一股」只记不抬；bcreg 与 USTR 301 已补记标续；11/26–11/27 Fed 讲稿/货币新闻稿 404，FR 11/26 count=0、11/27 count=137 与今早区间相同；持仓无新硬事件 → SILENT"
+  "report": "reports/2026-11-30/premarket-news.md",
+  "commit": "cccb5c8c6b21473c054145dc0cc41e7e95b1a6fa",
+  "window_et": "2026-11-27T17:00/2026-11-30T08:37",
+  "trigger": "2026-11-30T13:37:51.406Z",
+  "note": "11/30 盘前 ok_degraded SILENT：周一为感恩节与周五提前收盘后的完整常规交易日（官方日历再核）；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B）；个股 regular 仍为周五提前收盘，本档有周一盘前 1 分钟棒（持仓四只均有），不能把周五收盘/盘后写成今日盘前；EDGAR 67/67 hits=17 holdings 0（JPM 424B2×14 + FWP×2 + NBIS 144×1）；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、USTR 301、Gomez、bcreg 门槛调整（11/30 联邦公报刊登）均标续；PDF Last-Modified 仍为 2026-11-25 19:15:25 GMT；FCC/Gomez 本档 403 未能再核哈希，不把 403 当成新节点；NOK 11/30 官网 Utility Connect 多年期合同只记不抬；媒体 SpaceX 否认 Starlink/伊朗无 IR/8-K 只记不抬；Fed 11/27–11/30 讲稿/货币新闻稿 404，RSS 0；FR 11/28–11/29 count=0、11/30 count=143 非宏观印发；持仓无新硬事件 → SILENT"
  },
  "machines": {
   "macbook": "offline, do not hard-connect",
@@ -1881,9 +1881,9 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-11-30/premarket-news.md",
  "premarket_window_et": "2026-11-27T17:00/2026-11-30T08:37",
- "premarket_news_state_commit": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
+ "premarket_news_state_commit": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "report_commit": "cccb5c8c6b21473c054145dc0cc41e7e95b1a6fa",
- "state_commit": "b8f6d10b5a796a8cdb2f365997c4fc892d7a6322",
+ "state_commit": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Monday 2026-11-30 NYSE/Nasdaq regular full session (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file after box refresh; machines offline, did not recover from keychain); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; FCC DA-26-1273 CONT already SHORT i5 (headlines/PDF 403 this run, not treated as a new node); Gomez statement FCC pages 403 this run, CONT prior hash not rechecked; media SpaceX denial of WaPo Starlink/Iran report recorded not raised (no IR/8-K); NOK official 11/30 Utility Connect multi-year 450 MHz Netherlands deal recorded not raised (commercial PR, no 8-K); Tesla/SpaceX merger talk and AG suits CONT no new official node; Monday premarket 1m px alone not enough; Friday early-close and AH last not used as Monday premarket; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; bcreg annual thresholds FR 11/30 publication is the already-reported 11/25 press, CONT; USTR 301 CONT; Fed 11/27-11/30 speech/press probes 404, RSS 0; FR 11/28-11/29 count=0, 11/30 count=143 not a macro print; no trade advice",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3147,7 +3147,7 @@
   }
  },
  "premarket_report_commit": "cccb5c8c6b21473c054145dc0cc41e7e95b1a6fa",
- "premarket_state_commit": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
+ "premarket_state_commit": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "intraday_news_premarket_bridge": "premarket SILENT (Empire/Jefferson/Nowcast/FSR recorded not raised); first slot SHORT official BIS IFR",
  "intraday_news_push": "SILENT",
  "intraday_news_machines": {
@@ -3200,7 +3200,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
+ "state_commit_body": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "last_report_commit": "cccb5c8c6b21473c054145dc0cc41e7e95b1a6fa",
  "intraday_news_state_tip": "a21750462c6c256c192e815204198c65acb5b7cf",
  "premarket_news_machines": {
@@ -3294,7 +3294,7 @@
  "trigger": "2026-11-30T13:37:51.406Z",
  "run_hkt": "2026-11-30T21:50+08:00",
  "premarket_news_state_tip": "4ba95a22fc21c7f27e9e025a2978470b0d8c53fd",
- "premarket_news_state_commit_body": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
+ "premarket_news_state_commit_body": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "state_tip": "a21750462c6c256c192e815204198c65acb5b7cf",
  "date": "2026-11-28",
  "trigger_utc": "2026-11-30T13:37:51.406Z",
@@ -3323,7 +3323,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "cccb5c8",
- "state_commit_body_short": "14a38b5",
+ "state_commit_body_short": "57f3bfa",
  "state_tip_short": "4ba95a2",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3602,7 +3602,7 @@
  "intraday_range_state_tip": "e91835200f0466d71075aa9ea6f0399dfaacc931",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "14a38b5",
+ "state_commit_short": "57f3bfa",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3851,12 +3851,12 @@
  },
  "intraday_news_sources_note": "Finnhub 67/67 company-news window 1 (JPM 2027 outlook commentary) holdings 0 genuine 0; general 1 (CNBC NAHB); index company ~10:13 ET general ~10:00 ET; EDGAR 67/67 hits 21 holdings 0 (21 JPM 424B2); Yahoo chart 77/78 (BRK.B 404); official NAHB Nov HMI 10:00 recorded not raised",
  "premarket_news_report_commit_full": "cccb5c8c6b21473c054145dc0cc41e7e95b1a6fa",
- "premarket_news_state_commit_full": "14a38b57843b0e2053c080c4c55534981bcd2a8b",
+ "premarket_news_state_commit_full": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "premarket_news_state_tip_short": "4ba95a2",
  "intraday_news_state_commit_full": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
  "intraday_news_state_tip_short": "a11e784",
  "intraday_news_report_commit_full": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c",
- "state_body": "cb607e1009eb65b352f8df7f08686b9fa0939571",
+ "state_body": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "intraday_news_commit": "fd183384b2d0a83f654cd16efdfc0e8f07a1c69d",
  "intraday_news_state_tip_body": "3df7605682f3377f0bb54b153290be813637bc5a",
  "state_tip_body": "3df7605682f3377f0bb54b153290be813637bc5a",
