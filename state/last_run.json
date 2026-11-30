@@ -4272,8 +4272,8 @@
  "intraday_news_report_commit_full": "9d238c44f5bc40f33ede0e0637b8d854dbd69fe5",
  "state_body": "7a939b122de78404363e8f56705bec498fd0b90c",
  "intraday_news_commit": "9d238c44f5bc40f33ede0e0637b8d854dbd69fe5",
- "intraday_news_state_tip_body": "2f3202c27c42b63c65d93b02863a723b3ad2f0b9",
- "state_tip_body": "2f3202c27c42b63c65d93b02863a723b3ad2f0b9",
+ "intraday_news_state_tip_body": "1a4176ba4ce7844f690ec70e97775c4682d20ee3",
+ "state_tip_body": "1a4176ba4ce7844f690ec70e97775c4682d20ee3",
  "premarket_news_official": {
   "nyse_nasdaq_calendar": {
    "nyse": "https://www.nyse.com/markets/hours-calendars",
@@ -5510,7 +5510,7 @@
  },
  "last_intraday_news_report_commit": "9d238c44f5bc40f33ede0e0637b8d854dbd69fe5",
  "intraday_news_state_body": "7a939b122de78404363e8f56705bec498fd0b90c",
- "intraday_news_tip_body": "2f3202c27c42b63c65d93b02863a723b3ad2f0b9",
+ "intraday_news_tip_body": "1a4176ba4ce7844f690ec70e97775c4682d20ee3",
  "tip_body": "6c60e9838e25029a23b6e31bf6205263ea2675a7",
  "intraday_news_tip": "570491ae7487f7c01501268510a113d97061a05b",
  "tip": "fe1a4614a8c0226fcc1533c0d3c33994e0f4b39c",
