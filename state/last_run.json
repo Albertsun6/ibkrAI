@@ -5502,7 +5502,7 @@
   "2026-11-30": "regular full session"
  },
  "last_intraday_news_report_commit": "157dfc423bed044991c4be205dcfa3e99b901cf1",
- "intraday_news_state_body": "2a6aafd7cfbdfff1b3c7a3696a8927409296ac6c",
+ "intraday_news_state_body": "91355a4af7c263dce7d30a2e0fce9931ceb5e487",
  "intraday_news_tip_body": "c10857d91a697b30ecb5d920113ea8d46f375446",
  "tip_body": "c10857d91a697b30ecb5d920113ea8d46f375446",
  "intraday_news_tip": "21004102d79afe293e703763e08f8314e4b08cef",
@@ -5667,6 +5667,7 @@
   "report": "reports/2026-11-30/intraday-news.md",
   "material_new_holding_event": false,
   "major_macro": false,
-  "report_commit": "157dfc423bed044991c4be205dcfa3e99b901cf1"
+  "report_commit": "157dfc423bed044991c4be205dcfa3e99b901cf1",
+  "state_body": "91355a4af7c263dce7d30a2e0fce9931ceb5e487"
  }
 }
