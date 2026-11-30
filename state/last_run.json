@@ -1827,7 +1827,7 @@
  "premarket_news_major_macro": false,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
+ "intraday_news_state_commit": "89d59cac6635cd4778fba498c885254ecd4014df",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": "11/26 fifth slot SILENT (Thanksgiving closed; no new official holding event or official macro print)",
  "intraday_news_push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Monday 2026-11-30 NYSE/Nasdaq regular full session already open (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file after box refresh; machines offline, did not recover from keychain); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; FCC DA-26-1273 CONT already SHORT i5 (headlines/PDF 403 this run, not treated as a new node); Gomez statement FCC pages 403 this run, CONT; media SpaceX denial of WaPo Starlink/Iran report and Tesla/SpaceX merger talk recorded not raised (no IR/8-K); NOK official Utility Connect multi-year 450 MHz Netherlands deal already recorded in premarket, rechecked unchanged, CONT not raised; IBKR official 11/30 conference appearance PR (Peterffy at Goldman Sachs Financial Services Conference Dec 8 10:00 ET) recorded not raised (routine IR, no 8-K); Monday RTH 1m px alone not enough; Friday early-close, Friday AH last, and Monday premarket 1m not used as current price; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; bcreg annual thresholds FR 11/30 publication is the already-reported 11/25 press, CONT; USTR 301 CONT; Fed 11/27-11/30 speech/press probes 404, RSS 0; FR 11/30 count=143 unchanged, PI 11/30 available_on count=45 (for 12/01 publication, routine) not a macro print; no trade advice",
@@ -1950,7 +1950,7 @@
  "premarket_window_et": "2026-11-27T17:00/2026-11-30T08:37",
  "premarket_news_state_commit": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "report_commit": "bef9aa9189246dec34587e884cb15fe5c6726df2",
- "state_commit": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
+ "state_commit": "89d59cac6635cd4778fba498c885254ecd4014df",
  "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Monday 2026-11-30 NYSE/Nasdaq regular full session already open (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file after box refresh; machines offline, did not recover from keychain); SpaceX IR Trump Account official page+PDF rechecked 200, Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT i6; FCC DA-26-1273 CONT already SHORT i5 (headlines/PDF 403 this run, not treated as a new node); Gomez statement FCC pages 403 this run, CONT; media SpaceX denial of WaPo Starlink/Iran report and Tesla/SpaceX merger talk recorded not raised (no IR/8-K); NOK official Utility Connect multi-year 450 MHz Netherlands deal already recorded in premarket, rechecked unchanged, CONT not raised; IBKR official 11/30 conference appearance PR (Peterffy at Goldman Sachs Financial Services Conference Dec 8 10:00 ET) recorded not raised (routine IR, no 8-K); Monday RTH 1m px alone not enough; Friday early-close, Friday AH last, and Monday premarket 1m not used as current price; October PCE and Q3 GDP second estimate already SHORT 11/25 premarket, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT i4, CONT; bcreg annual thresholds FR 11/30 publication is the already-reported 11/25 press, CONT; USTR 301 CONT; Fed 11/27-11/30 speech/press probes 404, RSS 0; FR 11/30 count=143 unchanged, PI 11/30 available_on count=45 (for 12/01 publication, routine) not a macro print; no trade advice",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3223,7 +3223,7 @@
   "iphone": "offline",
   "checked_at_hkt": "2026-11-30 22:40 HKT"
  },
- "intraday_news_state_commit_body": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
+ "intraday_news_state_commit_body": "89d59cac6635cd4778fba498c885254ecd4014df",
  "intraday_news_obs036": "trigger 2026-11-30T14:38:09.529Z ≈ 09:38:09 ET / 22:38:09 HKT, about 4 minutes 9 seconds late vs :34; timing exact / lateMinutes 0; still first intraday news slot (~22-23 HKT :34); Monday 2026-11-30 regular full session after Thanksgiving 11/26 closed and Friday 11/27 early close 13:00 ET; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -3269,7 +3269,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
+ "state_commit_body": "89d59cac6635cd4778fba498c885254ecd4014df",
  "last_report_commit": "bef9aa9189246dec34587e884cb15fe5c6726df2",
  "intraday_news_state_tip": "a21750462c6c256c192e815204198c65acb5b7cf",
  "premarket_news_machines": {
@@ -3457,7 +3457,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "bef9aa9",
- "state_commit_body_short": "57f3bfa",
+ "state_commit_body_short": "89d59ca",
  "state_tip_short": "35d247e",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3736,7 +3736,7 @@
  "intraday_range_state_tip": "e91835200f0466d71075aa9ea6f0399dfaacc931",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "57f3bfa",
+ "state_commit_short": "89d59ca",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3987,10 +3987,10 @@
  "premarket_news_report_commit_full": "cccb5c8c6b21473c054145dc0cc41e7e95b1a6fa",
  "premarket_news_state_commit_full": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
  "premarket_news_state_tip_short": "35d247e",
- "intraday_news_state_commit_full": "4a24eb70ba30bc37f79cb42c43e4ab2b2a0fcd2b",
+ "intraday_news_state_commit_full": "89d59cac6635cd4778fba498c885254ecd4014df",
  "intraday_news_state_tip_short": "a11e784",
  "intraday_news_report_commit_full": "bef9aa9189246dec34587e884cb15fe5c6726df2",
- "state_body": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
+ "state_body": "89d59cac6635cd4778fba498c885254ecd4014df",
  "intraday_news_commit": "bef9aa9189246dec34587e884cb15fe5c6726df2",
  "intraday_news_state_tip_body": "3df7605682f3377f0bb54b153290be813637bc5a",
  "state_tip_body": "d2eb20c8b7ca062b48f42f196aa645efbbd16273",
@@ -5185,12 +5185,12 @@
   "report_commit": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c"
  },
  "prev_intraday": {
-  "report": "reports/2026-11-27/intraday-news.md",
-  "commit": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c",
-  "window_et": "2026-11-27T13:43/2026-11-27T14:35",
-  "trigger": "2026-11-27T19:35:08.150Z",
+  "report": "reports/2026-11-30/intraday-news.md",
+  "commit": "bef9aa9189246dec34587e884cb15fe5c6726df2",
+  "window_et": "2026-11-30T08:37/2026-11-30T09:43",
+  "trigger": "2026-11-30T14:38:09.529Z",
   "note": "previous intraday was 11/27 sixth/final slot (early-close post-close window), SILENT",
-  "intraday_runs_then": 114
+  "intraday_runs_then": 115
  },
  "last_attempt_intraday": "2026-11-30T14:38:09.529Z",
  "last_attempt_intraday_status": "ok_degraded",
@@ -5206,7 +5206,7 @@
   "2026-11-30": "regular full session"
  },
  "last_intraday_news_report_commit": "bef9aa9189246dec34587e884cb15fe5c6726df2",
- "intraday_news_state_body": "cb607e1009eb65b352f8df7f08686b9fa0939571",
+ "intraday_news_state_body": "89d59cac6635cd4778fba498c885254ecd4014df",
  "intraday_news_tip_body": "6c60e9838e25029a23b6e31bf6205263ea2675a7",
  "tip_body": "6c60e9838e25029a23b6e31bf6205263ea2675a7",
  "intraday_news_tip": "fe1a4614a8c0226fcc1533c0d3c33994e0f4b39c",
