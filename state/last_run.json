@@ -1898,11 +1898,11 @@
  "major_macro": false,
  "major_macro_note": "No new official macro print this window. October PCE and Q3 GDP second estimate 4.3% already SHORT 11/25 premarket, CONT. GDPNow still 2.9% Updated November 25 Next December 01, already SHORT 11/25 i4, CONT. CNBC ~13:44 ET GDP 'investigation' recap is the same link already recorded in the fifth slot, not a new BEA/Commerce print. Middle East refinery/drone media has no new US official node. Fed RSS 0; 11/26 and 11/27 speech/press probes 404; FR 11/26 and PI 11/26-11/27 count=0.",
  "prev_premarket": {
-  "report": "reports/2026-11-30/premarket-news.md",
-  "commit": "cccb5c8c6b21473c054145dc0cc41e7e95b1a6fa",
-  "window_et": "2026-11-27T17:00/2026-11-30T08:37",
-  "trigger": "2026-11-30T13:37:51.406Z",
-  "note": "11/30 盘前 ok_degraded SILENT：周一为感恩节与周五提前收盘后的完整常规交易日（官方日历再核）；双机离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B）；个股 regular 仍为周五提前收盘，本档有周一盘前 1 分钟棒（持仓四只均有），不能把周五收盘/盘后写成今日盘前；EDGAR 67/67 hits=17 holdings 0（JPM 424B2×14 + FWP×2 + NBIS 144×1）；PCE/GDP、GDPNow 2.9%、FCC DA-26-1273、SpaceX IR Trump Account、USTR 301、Gomez、bcreg 门槛调整（11/30 联邦公报刊登）均标续；PDF Last-Modified 仍为 2026-11-25 19:15:25 GMT；FCC/Gomez 本档 403 未能再核哈希，不把 403 当成新节点；NOK 11/30 官网 Utility Connect 多年期合同只记不抬；媒体 SpaceX 否认 Starlink/伊朗无 IR/8-K 只记不抬；Fed 11/27–11/30 讲稿/货币新闻稿 404，RSS 0；FR 11/28–11/29 count=0、11/30 count=143 非宏观印发；持仓无新硬事件 → SILENT"
+  "report": "reports/2026-12-01/premarket-news.md",
+  "commit": "54079191e733ec8f45412bfd42dcfaa1f199e3be",
+  "window_et": "2026-11-30T17:00/2026-12-01T08:38",
+  "trigger": "2026-12-01T13:38:39.869Z",
+  "note": "12/01 盘前 ok_degraded SILENT：周二常规完整交易日（官方日历再核）；三台离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B；GC=F 无有效价）；个股 regular 仍为周一收盘，本档有周二盘前 1 分钟棒（持仓四只均有），不能把周一收盘/盘后写成今日盘前；EDGAR 67/67 hits=66 holdings_filings=1（NOK 6-K 2027 财务日历，例行只记不抬；其余 JPM 424B2/FWP/DEFA14A 与 Form 4/144）；PCE/GDP、GDPNow 2.9% Updated Nov 25 Next Dec 01、FCC DA-26-1273、SpaceX IR Trump Account、USTR 301、Gomez、bcreg 门槛调整、NOK Utility Connect 均标续；PDF Last-Modified 仍为 2026-11-25 19:15:25 GMT；FCC 本档 403 不把 403 当成新节点；NOK 官网 Neysa 与 NVIDIA/T-Mobile AI-RAN 商业稿只记不抬；Bowman 10:00 ET 监管证词准备稿只记不抬（非利率/宏观印发）；FR 12/01 count=45 非宏观印发；GDPNow 本档 08:38 ET 无新打印点；持仓无新硬事件 → SILENT"
  },
  "machines": {
   "macbook": "offline, do not hard-connect",
@@ -2094,9 +2094,9 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-12-01/premarket-news.md",
  "premarket_window_et": "2026-11-30T17:00/2026-12-01T08:38",
- "premarket_news_state_commit": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
+ "premarket_news_state_commit": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
  "report_commit": "54079191e733ec8f45412bfd42dcfaa1f199e3be",
- "state_commit": "7a939b122de78404363e8f56705bec498fd0b90c",
+ "state_commit": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
  "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; Tuesday 2026-12-01 NYSE/Nasdaq regular full session, reconfirmed; NOK 6-K is 2027 financial calendar, recorded not raised; NOK official Neysa India and NVIDIA/T-Mobile AI-RAN commercial PRs recorded not raised (no 6-K wrap); Utility Connect CONT; SpaceX IR + PDF Last-Modified still 2026-11-25 19:15:25 GMT, CONT already SHORT; FCC DA-26-1273 CONT (403 this run, not treated as a new node); media Tesla/SpaceX merger, Starlink/Iran, Bloom/orbit compute recorded not raised (no IR/8-K); INTC/IBKR no new official; Tuesday premarket 1m px alone not enough; October PCE and Q3 GDP second estimate already SHORT, CONT; GDPNow still 2.9% Updated Nov 25 Next Dec 01, already SHORT, no new print at 08:38 ET, CONT; Bowman Dec 1 10:00 ET House supervision testimony prepared remarks recorded not raised (not a rate decision or data print); bcreg thresholds and USTR 301 CONT; Fed 11/30-12/01 monetary press probes 404, press RSS 0; FR 12/01 count=45 notices/proposed rules not a macro print; PI 12/01 count=0; no trade advice",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3360,7 +3360,7 @@
   }
  },
  "premarket_report_commit": "54079191e733ec8f45412bfd42dcfaa1f199e3be",
- "premarket_state_commit": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
+ "premarket_state_commit": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
  "intraday_news_premarket_bridge": "premarket SILENT (Empire/Jefferson/Nowcast/FSR recorded not raised); first slot SHORT official BIS IFR",
  "intraday_news_push": "SILENT",
  "intraday_news_machines": {
@@ -3417,7 +3417,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "7a939b122de78404363e8f56705bec498fd0b90c",
+ "state_commit_body": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
  "last_report_commit": "54079191e733ec8f45412bfd42dcfaa1f199e3be",
  "intraday_news_state_tip": "b569a9dff4437ec866dc6452e6a68ababf469c02",
  "premarket_news_machines": {
@@ -3511,7 +3511,7 @@
  "trigger": "2026-12-01T13:38:39.869Z",
  "run_hkt": "2026-12-01T21:51+08:00",
  "premarket_news_state_tip": "35d247e34ae3045cdb10e15a46baa0a5c973a0c4",
- "premarket_news_state_commit_body": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
+ "premarket_news_state_commit_body": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
  "state_tip": "b569a9dff4437ec866dc6452e6a68ababf469c02",
  "date": "2026-12-01",
  "trigger_utc": "2026-12-01T13:38:39.869Z",
@@ -3540,7 +3540,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "5407919",
- "state_commit_body_short": "7a939b1",
+ "state_commit_body_short": "94e6569",
  "state_tip_short": "b569a9d",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3819,7 +3819,7 @@
  "intraday_range_state_tip": "9973f43f5ed58faa025b5334e6232f0c1c2c8c47",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "7a939b1",
+ "state_commit_short": "94e6569",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -4032,12 +4032,12 @@
  },
  "intraday_news_sources_note": "Finnhub 67/67 company-news window 1 (JPM 2027 outlook commentary) holdings 0 genuine 0; general 1 (CNBC NAHB); index company ~10:13 ET general ~10:00 ET; EDGAR 67/67 hits 21 holdings 0 (21 JPM 424B2); Yahoo chart 77/78 (BRK.B 404); official NAHB Nov HMI 10:00 recorded not raised",
  "premarket_news_report_commit_full": "54079191e733ec8f45412bfd42dcfaa1f199e3be",
- "premarket_news_state_commit_full": "57f3bfa022d4f4d05721adb9c5263cede6ce1fb6",
+ "premarket_news_state_commit_full": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
  "premarket_news_state_tip_short": "35d247e",
  "intraday_news_state_commit_full": "7a939b122de78404363e8f56705bec498fd0b90c",
  "intraday_news_state_tip_short": "b569a9d",
  "intraday_news_report_commit_full": "157dfc423bed044991c4be205dcfa3e99b901cf1",
- "state_body": "7a939b122de78404363e8f56705bec498fd0b90c",
+ "state_body": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
  "intraday_news_commit": "9d238c44f5bc40f33ede0e0637b8d854dbd69fe5",
  "intraday_news_state_tip_body": "1a4176ba4ce7844f690ec70e97775c4682d20ee3",
  "state_tip_body": "1a4176ba4ce7844f690ec70e97775c4682d20ee3",
