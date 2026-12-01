@@ -1830,7 +1830,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": false,
-  "intraday_news_state_commit": "7501cc385f839cc384fe0c88f490e5b1a136cd86",
+  "intraday_news_state_commit": "1e6e8be33ea1ee90ce32a020bdd9dd537181fb50",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": {
     "slot": "fourth",
@@ -1998,7 +1998,7 @@
   "premarket_window_et": "2026-11-30T17:00/2026-12-01T08:38",
   "premarket_news_state_commit": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
   "report_commit": "f0035ad955b72ea2b3d41a3292ff2755c8890a3c",
-  "state_commit": "7501cc385f839cc384fe0c88f490e5b1a136cd86",
+  "state_commit": "1e6e8be33ea1ee90ce32a020bdd9dd537181fb50",
   "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; IBKR official November 2026 monthly metrics PR already SHORT fourth slot, this slot IR visible text identical and official PDF sha256 6a94bfc74c82bb160be5d1dd38462b10abaf827bdf7f8e6bbf7cf5ebfed6f393 unchanged, about press-releases and IR press-releases HTTP 403 this run (were 200 in fourth slot) not treated as a new node or retraction; EDGAR holdings 0 this window, no 8-K; SpaceX IR hash identical, PDF Last-Modified still 2026-11-25 19:15:25 GMT, CONT; FCC 403 CONT; NOK Utility Connect visible text unchanged; INTC newsroom list hash unchanged; GDPNow official card still 3.1% Updated December 01, 2026 Next December 08, 2026, slides LM still 2026-12-01 15:55:09 GMT and workbook 16:13:58 GMT, already SHORT third slot, CONT; ISM 55.4% and S&P Global 53.8 already SHORT, CONT; PCE/GDP hashes unchanged; Bowman testimony text unchanged, not a rate decision; Fed RSS 0; FR 12/01 documents count=45 and PI count=70 timestamps unchanged; JOLTS/construction official pages 403; EIA Petroleum Marketing Monthly official page 200, data for September 2026, Release Date December 1, 2026, Next January 4, 2027, appeared in What's New this window, recorded not raised (regular monthly price/volume stats, not a major macro print); Tuesday regular full session already known; Finnhub not run (no key file); Tuesday RTH 1m px ~13:41/13:42 ET alone not enough",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -3301,7 +3301,7 @@
     "iphone": "offline",
     "checked_at_hkt": "2026-12-02 02:41 HKT"
   },
-  "intraday_news_state_commit_body": "7501cc385f839cc384fe0c88f490e5b1a136cd86",
+  "intraday_news_state_commit_body": "1e6e8be33ea1ee90ce32a020bdd9dd537181fb50",
   "intraday_news_obs036": "trigger 2026-12-01T18:39:43.766Z ≈ 13:39:43 ET / 2026-12-02 02:39:43 HKT, about 5m 44s after :34 (late_seconds=344, lateMinutes=0); still fifth intraday slot; do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -3347,7 +3347,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": true,
-  "state_commit_body": "7501cc385f839cc384fe0c88f490e5b1a136cd86",
+  "state_commit_body": "1e6e8be33ea1ee90ce32a020bdd9dd537181fb50",
   "last_report_commit": "f0035ad955b72ea2b3d41a3292ff2755c8890a3c",
   "intraday_news_state_tip": "1be8d6ccfd8e7b5da00c78fd194e1fccb35ef0ba",
   "premarket_news_machines": {
@@ -3579,7 +3579,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "f0035ad",
-  "state_commit_body_short": "7501cc3",
+  "state_commit_body_short": "1e6e8be",
   "state_tip_short": "1be8d6c",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -3858,7 +3858,7 @@
   "intraday_range_state_tip": "9973f43f5ed58faa025b5334e6232f0c1c2c8c47",
   "intraday_range_state_tip_short": "ee2170d",
   "read_only": true,
-  "state_commit_short": "7501cc3",
+  "state_commit_short": "1e6e8be",
   "premarket_bridge": {
     "commit": "e221001",
     "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3974,7 +3974,8 @@
     "run_hkt": "2026-12-02T02:49+08:00",
     "intraday_runs": 125,
     "report_path": "reports/2026-12-01/intraday-news.md",
-    "report_commit": "f0035ad955b72ea2b3d41a3292ff2755c8890a3c"
+    "report_commit": "f0035ad955b72ea2b3d41a3292ff2755c8890a3c",
+    "state_body": "1e6e8be33ea1ee90ce32a020bdd9dd537181fb50"
   },
   "intraday_news_expected": true,
   "intraday_news_sixth_slot": {
@@ -4168,10 +4169,10 @@
   "premarket_news_report_commit_full": "54079191e733ec8f45412bfd42dcfaa1f199e3be",
   "premarket_news_state_commit_full": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
   "premarket_news_state_tip_short": "9361055",
-  "intraday_news_state_commit_full": "7501cc385f839cc384fe0c88f490e5b1a136cd86",
+  "intraday_news_state_commit_full": "1e6e8be33ea1ee90ce32a020bdd9dd537181fb50",
   "intraday_news_state_tip_short": "1be8d6c",
   "intraday_news_report_commit_full": "f0035ad955b72ea2b3d41a3292ff2755c8890a3c",
-  "state_body": "7501cc385f839cc384fe0c88f490e5b1a136cd86",
+  "state_body": "1e6e8be33ea1ee90ce32a020bdd9dd537181fb50",
   "intraday_news_commit": "f0035ad955b72ea2b3d41a3292ff2755c8890a3c",
   "intraday_news_state_tip_body": "f527f63b5ccf20b06473be6eff615dc8327f9c32",
   "state_tip_body": "f527f63b5ccf20b06473be6eff615dc8327f9c32",
@@ -5430,7 +5431,7 @@
     "2026-12-25": "closed Christmas"
   },
   "last_intraday_news_report_commit": "f0035ad955b72ea2b3d41a3292ff2755c8890a3c",
-  "intraday_news_state_body": "7501cc385f839cc384fe0c88f490e5b1a136cd86",
+  "intraday_news_state_body": "1e6e8be33ea1ee90ce32a020bdd9dd537181fb50",
   "intraday_news_tip_body": "f527f63b5ccf20b06473be6eff615dc8327f9c32",
   "tip_body": "4feb790f0e282e691708235c333b87f5705ec3b2",
   "intraday_news_tip": "1be8d6ccfd8e7b5da00c78fd194e1fccb35ef0ba",
@@ -5906,6 +5907,7 @@
     "run_hkt": "2026-12-02T02:49+08:00",
     "intraday_runs": 125,
     "report_path": "reports/2026-12-01/intraday-news.md",
-    "report_commit": "f0035ad955b72ea2b3d41a3292ff2755c8890a3c"
+    "report_commit": "f0035ad955b72ea2b3d41a3292ff2755c8890a3c",
+    "state_body": "1e6e8be33ea1ee90ce32a020bdd9dd537181fb50"
   }
 }
