@@ -1,3 +1,67 @@
+# 盘中新闻（持仓+选股+关注）· 2026-12-01 周二第六档（常规完整交易日）
+
+> 降级说明：ListMachines 约 03:41 HKT 再查：Mac mini（machineId 072d4fa3-…）**离线**，MacBook（machineId 6720f21c-…）**离线**，iPhone Duo 离线。**不要硬连**。合天引擎 Gateway 与 HMAC 助手脚本本档均未能现场读取。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**不能把读不到的实盘持仓当成已清仓**；快照后若有成交，股数可能不准。选股 64 只为本地副本（generated_at 2026-10-04T21:09:08+08:00，sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`，data_as_of 2026-10-02），**本档未现场复核**。Mac mini 35 只名单（sha256 `76bec485…`）**不用**。关注列表 **暂不可用**；不以 11/25 05:20 HKT 缓存（watch=NOK）当作本档已读，亦不计入新票。股票池去重 **67**（4 持仓 + 64 选股 − 重叠 SPCX）。Finnhub：**本档无密钥文件**（`/tmp/finnhub_key.txt` 不存在；三台离线，未从钥匙串恢复），**未跑** company-news / general / quote，不伪造计数（no_key_file，ran=false）。Yahoo 1 分钟 includePrePost（BRK.B 按 `BRK-B`）符号 **78/78**。本档仍在常规交易时段内，持仓与主要指数均有 **周二 RTH 1 分钟成交**（最后棒约 **14:42 ET**；股指期货/原油/黄金约 **14:32 ET**，十年期收益率与 VIX 约 **14:27 ET**；SII 最后棒约 14:39 ET，AEP / AU / ETR / GFI / TLN / WAL 约 14:41 ET），**不能把周一收盘、周一盘后 last、盘前 1 分钟、第一档约 09:38/09:39 ET、第二档约 10:45/10:46 ET、第三档约 11:45 ET、第四档约 12:36/12:37 ET 或第五档约 13:41/13:42 ET 的价写成现价**。EDGAR **67/67**，本档窗口（13:55–14:55 ET）新命中 **9**（均为 JPM 424B2，13:57–14:37 ET）；持仓申报 **0**。官方页主脚本加 12/01 讲稿/证词探测与官网重试（文件名去重）合计 **200×66、400×1、403×43、404×100、500×3**（共 213）。相对第五档，互动券商 IR press-releases 由 403 变为 **404**，ISM Report on Business 落地页由 404 变为 200（实为验证码页，不是新印发）；其余主要为同一组 403/404/500。另取互动券商 11 月经纪业务指标官方 PDF（HTTP 200，文件名 `202611MetricsPressRelease.pdf`，sha256 `6a94bfc7…`，与第四、第五档相同），以及亚特兰大联储 GDPNow 跟踪幻灯片与模型数据表 HEAD（均为 200，Last-Modified 未变）。亚特兰大联储 [GDPNow](https://www.atlantafed.org/cqer/research/gdpnow) 专页本档 200，可见正文与第五档相同，当前卡片仍为 **3.1% / Updated: December 01, 2026 / Next update: December 08, 2026**，**标续，不再抬**；官方跟踪幻灯片与模型数据表 Last-Modified 仍为 **2026-12-01 15:55:09 GMT** 与 **2026-12-01 16:13:58 GMT**。ISM 协会经 PR Newswire 发布的 11 月制造业 PMI 官方新闻稿全文（200）可见正文与第五档相同，仍为 55.4%，**标续**。S&P Global 美国制造业 PMI 官方新闻稿 PDF 本档 200、文件哈希与第五档相同（11 月 53.8），**标续**。`spacex.com` / `updates` 本档 **403**；IR 首页 200 且文件哈希与可见正文与第五档相同；已报 Trump Account 详情页为软 404，官方 PDF 为 200 且 Last-Modified 仍为 **2026-11-25 19:15:25 GMT**。FCC 头条、DA-26-1273 PDF 与授权页本档均 **403**，不把 403 当成新节点。intel.com 新闻稿列表 200，文件哈希与可见正文与第五档相同；newsroom.intel.com 403。Nokia Utility Connect 官网稿 200，可见正文与第五档相同。**IBKR 投资者关系首页本档 200，可见正文与第五档相同，月度指标下载日期仍为 12 月 1 日；官网 about press-releases 本档仍为 403，IR press-releases 本档为 404（第五档为 403，第四档曾为 200），不把 403/404 当成新节点或撤回。** 官方 PDF 再取仍为同一文件。BLS 假期表、JOLTS 新闻稿/RSS/API 与普查经济指标 / C30 页本档均 **403**，不把 403 或媒体转述当成官方印发。联邦公报 12/01 documents **count=45**，与第五档相同；Public Inspection 带 `[is]` 的路径仍为 500；`available_on=2026-12-01` 本档 200 且 **count=70**，`regular_filings_updated_at` 仍为 08:45 ET，`special_filings_updated_at` 仍为 11:15 ET。十月 PCE 与三季度 GDP 二次估值相关页哈希或可见正文与第五档相同。Bowman 12/01 证词页重取 200，可见正文与第五档相同（主脚本同名文件曾被讲稿探测 404 覆盖，最终证词副本与可见正文仍在，不把该 404 当成撤回）。
+
+模式：**盘中新闻**（定时约 22–23 与 0–3 点 :34 HKT 第六档；timing exact / lateMinutes 0）· 运行时刻 2026-12-02 03:38 HKT / 2026-12-01 14:38 ET
+触发：2026-12-01T19:38:27.102Z ≈ 14:38:27 ET / 2026-12-02 03:38:27 HKT，较 :34 约晚 **4 分 27 秒**（late_seconds=267），仍属盘中第六档（约 0–3 点 :34 HKT 的第四小时，也是当日最后一档盘中新闻），**OBS-036 勿改 cron**。
+窗口：上一档（第五档）结束约 13:41/13:42 ET，脚本截止 13:55 ET；本档触发 14:38:27 ET；行情以实际抓取时刻为准（持仓与主要指数最后棒约 **14:42 ET**）；脚本截止约 14:55 ET。不编造晚于实际最后棒的行情。
+日历：2026-12-01 周二为纽约证券交易所 / 纳斯达克常规完整交易日，09:30–16:00 ET（官方日历再核：感恩节 11/26 休市，11/27 官方提前收盘 13:00 ET；下次提前收盘 12/24，圣诞节 12/25 休市）。本档约 14:38 ET，仍在常规交易时段内，是盘中第六档，不是收盘区间档，不是盘前，不是手动。
+数据截止：EDGAR / RSS / 新闻约 14:55 ET；Yahoo 1 分钟最后棒见下表，禁止把更晚时刻写成已抓到。
+
+## 股票池（universe = 持仓 + 选股 + 关注，去重）
+
+- 持仓 4（快照 2026-10-10 05:07 HKT；三台离线，不硬连，不以现场读不到写成空仓）：IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1（STK）。
+- 选股 64（本地副本，generated_at 2026-10-04T21:09:08+08:00，sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`；本档未现场复核；不用 mini 35 只名单）。
+- 关注：关注列表暂不可用（三台离线；不以 11/25 05:20 HKT 缓存当作本档已读，不计入新票）。
+- 去重后股票池 **67**。Finnhub 本档未跑（no_key_file）。
+
+## 1. 宏观（本窗；官方节点优先）
+
+- **【续】亚特兰大联储 GDPNow：2026 年第四季度即时估计仍为 3.1%。** 第三档已就公开卡片由 2.9% / Updated November 25, 2026 / Next update December 01, 2026 改为 **3.1% / Updated: December 01, 2026 / Next update: December 08, 2026** 短推；第四、第五档标续。本档再取 [GDPNow 专页](https://www.atlantafed.org/cqer/research/gdpnow)（HTTP 200），可见正文与第五档相同，当前卡片仍为 **3.1%**，更新日期与下次更新日未变。官方跟踪幻灯片 [RealGDPTrackingSlides.pdf](https://www.atlantafed.org/-/media/Project/Atlanta/FRBA/Documents/research-and-data/data/gdpnow/RealGDPTrackingSlides.pdf) HEAD 200，Last-Modified 仍为 **2026-12-01 15:55:09 GMT**；模型数据表 [GDPTrackingModelDataAndForecasts.xlsx](https://www.atlantafed.org/-/media/Project/Atlanta/FRBA/Documents/research-and-data/data/gdpnow/GDPTrackingModelDataAndForecasts.xlsx) HEAD 200，Last-Modified 仍为 **2026-12-01 16:13:58 GMT**。稿件与幻灯片均写明 GDPNow 不是亚特兰大联储、其行长、联邦储备体系或 FOMC 的官方预测，亦**不是利率决议**。**同一印发，标续，不得再次 major_macro / 再次短推。**
+- **【续】美国供应管理协会：11 月制造业采购经理人指数官方新闻稿 55.4%。** 第二档已短推；第三至第五档标续。本档再取同一官方稿 [Manufacturing PMI® at 55.4%; November 2026 ISM® Manufacturing PMI® Report](https://www.prnewswire.com/news-releases/manufacturing-pmi-at-55-4-november-2026-ism-manufacturing-pmi-report-302952974.html)（HTTP 200），可见正文与第五档相同。ISM 官网 December 路径本档仍为 HTTP 200、约 922 字节空壳；Report on Business 落地页本档记 200，但正文为验证码页（第五档为 404 空页），**不能当成新印发**。**同一印发，标续，不另抬。**
+- **【续】标普全球美国制造业采购经理人指数（11 月）53.8。** 本档再取 [同一官方新闻稿](https://www.pmi.spglobal.com/Public/Home/PressRelease/0a6ec0b6d2f841998f92ddc0ba9cab82)（200），文件哈希与第五档相同。**同一印发，标续，不另抬。**
+- **【续】十月 PCE 与第三季度 GDP 二次估值。** PCE 解禁稿与 BEA 新闻页文件哈希与第五档相同；BEA 首页可见正文未变，未见新的国内生产总值印发。标续。
+- **联储：** 新闻稿 / 货币政策 / 讲稿与证词 RSS 本窗 **0** 条。Bowman 12/01 证词页重取 200，可见正文与第五档相同，不是利率决议，标续不抬。12/01 其他理事会讲稿与货币政策新闻稿探测多为 404。日历页、新闻稿页与 12 月活动页可见正文与第五档相同。
+- **联邦公报：** 12/01 documents **count=45**，与第五档相同；Public Inspection `available_on=2026-12-01` **count=70**，`regular_filings_updated_at` 仍为 08:45 ET，`special_filings_updated_at` 仍为 11:15 ET。带 `[is]` 的路径仍为 500。无新的宏观数据印发，只记不抬。
+- **JOLTS / 建筑开支：** 劳工统计局 JOLTS 新闻稿、假期表、RSS 与 API，以及普查局经济指标 / C30 页本档均 **403**。不能把媒体转述当成已核的官方印发，不抬 major_macro。
+- **能源信息署石油营销月报（第五档已只记不抬，本档标续）。** 本档再取 [Petroleum Marketing Monthly](https://www.eia.gov/petroleum/marketing/monthly/) 官方专页（HTTP 200），文件哈希与可见正文与第五档相同，仍为 **With Data for September 2026**，**Release Date: December 1, 2026**，**Next Release Date: January 4, 2027**。这是能源信息署常规月度价格与销量统计，**不是联储利率决议，也不是 GDPNow / ISM / PCE 一类已定的重大宏观印发**，不另抬。能源信息署首页「Today in Energy」12 月 1 日简报《Hawaii imports fuel to supplement its lone oil refinery》哈希未变，属分析稿，只记不抬。汽柴油日更页可见正文与第五档相同，Release Date 仍为 December 1, 2026、Next December 8, 2026。
+- 周二盘中价量、期货、VIX、油价（WTI 约 14:32 ET **86.30，+4.73%**；布伦特约 14:32 ET **92.06，+4.66%**）单独不够抬。媒体续有霍尔木兹海峡、油价与移民政策对经济影响一类转述，无对应新的官方宏观印发，只记不抬。
+
+## 2. 持仓（本窗）
+
+行情（Yahoo 1 分钟 includePrePost，持仓与主要指数最后棒约 **14:42 ET**；不能把第五档约 13:41/13:42 ET 的价写成现价）。对周一收盘的百分比：IBKR 按盘前报告所记 **79.05** 计算（Yahoo 相对 previousClose 为 −3.44%，与 79.05 不完全一致，已标明）；INTC / NOK / SPCX 的 previousClose 与盘前报告周一收盘一致。
+
+| 标的 | 本档价 | 相对 previousClose | 相对盘前报告周一收盘 | 相对第五档约 13:41/13:42 ET | 当日高/低 | 成交量 | 最后棒 |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | --- |
+| IBKR | 76.185 | −3.44% | −3.62%（相对 79.05） | +0.99%（相对 75.435） | 81.49 / 75.41 | 4,132,069 | 14:42 ET |
+| INTC | 62.62 | +5.78% | +5.78% | +1.10%（相对 61.94） | 62.68 / 59.64 | 65,966,842 | 14:42 ET |
+| NOK | 8.155 | +3.10% | +3.10% | +0.49%（相对 8.115） | 8.17 / 7.93 | 40,497,922 | 14:42 ET |
+| SPCX | 137.885 | −0.03% | −0.03% | +0.45%（相对 137.27） | 140.41 / 137.20 | 63,105,445 | 14:42 ET |
+
+指数与期货（本档最后棒）：道指 **50932.39（+0.21%，14:42 ET）**，较第五档 51006.80 约 −0.15%；标普 **7404.07（+0.81%，14:42 ET）**，较第五档 7396.62 约 +0.10%；纳指 **24795.84（+1.29%，14:42 ET）**，较第五档 24727.85 约 +0.28%。YM=F **50987（+0.27%）**、ES=F **7413.25（+0.85%）**、NQ=F **27531.25（+1.59%）**，最后棒约 **14:32 ET**。WTI **86.30（+4.73%）**、布伦特 **92.06（+4.66%）**、黄金 **3635.7（−0.82%）**，约 14:32 ET。十年期收益率 **5.048（+2.54%）**、VIX **19.40（−11.66%）**，约 **14:27 ET**。盘中价量、期货、VIX、油价单独不够抬短推。不把互动券商较第五档的回升写成对 11 月指标新闻稿的因果判断，亦不写买卖建议。
+
+- **【续】IBKR：11 月经纪业务指标官方新闻稿。** 第四档已就投资者关系首页「Download Monthly Brokerage Metrics」日期由 November 2, 2026 改为 **December 1, 2026**，以及官方 PDF `202611MetricsPressRelease.pdf`（sha256 `6a94bfc74c82bb160be5d1dd38462b10abaf827bdf7f8e6bbf7cf5ebfed6f393`，落款 GREENWICH, CT, December 1, 2026）短推；第五档标续。本档再取 IR 首页（HTTP 200），可见正文与第五档相同，日期仍为 12 月 1 日。官方 PDF 再取 HTTP 200，文件名与 sha256 与第四、第五档相同。官网 [about press-releases](https://www.interactivebrokers.com/en/general/about/press-releases.php) 本档仍为 **403**；IR press-releases 本档为 **404**（第五档为 403，第四档曾为 200），**不把 403/404 当成新节点，也不当成撤回**。12/8 高盛会议预告标续。Yahoo / Google 新闻本窗有「新增 Cboe KPI 二元期权」一类媒体稿（约 14:08–14:32 ET），IR 可见正文未变，只记不抬。本窗 EDGAR 持仓新申报 **0**，未见对应 8-K。**同一印发，标续，不得再次 material_new_holding_event / 再次短推。**
+- **EDGAR 持仓新申报 0。** 本档查询 13:55–14:55 ET，读取 67/67。本窗新命中 9 条常规文件（均为 JPM 424B2，13:57–14:37 ET，定价或初步定价补充）。无正好落在第五档窗口上沿 13:55 ET、上档未计入的申报。常规注册文件不够抬。
+- **SpaceX / SPCX：** IR 首页 200，文件哈希与可见正文与第五档相同；Trump Account 详情页仍为软 404；官方 PDF Last-Modified 仍为 **2026-11-25 19:15:25 GMT**，已 SHORT，标续。FCC DA-26-1273 / 授权页本档仍 403，不把 403 当成新节点，标续。Yahoo / Google 新闻本窗续有 Bloom Energy 订单、Tesla/SpaceX 并购传闻等转述，无对应 IR/8-K，只记不抬。
+- **NOK：** 无新 6-K。Utility Connect 官网稿 200，可见正文与第五档相同，标续。
+- **INTC：** intel.com 新闻稿列表 200，文件哈希与可见正文与第五档相同，无新官方稿。newsroom.intel.com 403。媒体转述只记不抬。
+
+## 3. 选股（摘记，不抬持仓）
+
+- **NVDA** 约 14:42 ET **157.28（+3.10%）**，较第五档约 155.63 回升；**AMD 464.84（+8.66%）**、**MU 732.05（+6.02%）**。价量只记。媒体续报黄仁勋相关表态、英伟达与推理伙伴及亚马逊自研芯片等，无本窗需抬的持仓官方硬声明。
+- **BE / Bloom Energy** 约 14:42 ET **230.70（+19.89%）**，较第五档约 227.86 再走高。媒体继续将涨幅与 SpaceX 订单挂钩，无 SpaceX IR/8-K 可核，选股侧只记，不抬持仓。
+- **NBIS 105.79（+10.97%）**、**CRWV 52.06（+8.55%）**、**OKLO 23.26（+7.49%）**、**LITE 588.77（+6.90%）**、**DELL 351.14（+6.92%）** 走高；**SNDK 92.39（+2.85%）**。本窗未见这些标的的新实质性 8-K。只记。
+- JPM 本窗新增 9 条 424B2 定价或初步定价补充，均为常规注册文件，不够抬。
+
+## 4. 推送判断
+
+- `material_new_holding_event` = **false**（IBKR 11 月经纪业务指标官方新闻稿已在第四档短推；本档 IR 可见正文与官方 PDF 哈希均未变，about press-releases 仍为 403、IR press-releases 本档 404 不算新节点或撤回，标续，不得再抬。EDGAR 持仓新申报 0，未见对应 8-K。SpaceX IR Trump Account 与 PDF Last-Modified 未变，已 SHORT，标续；FCC DA-26-1273 本档 403、无新可引用官方节点，标续；Bloom / 并购传闻、Cboe 二元期权等媒体续闻无新官方节点，只记不抬；NOK Utility Connect 正文未变，标续；INTC 新闻稿列表与第五档相同，无新官方稿；盘中价量不够单独抬。）
+- `major_macro` = **false**（GDPNow 官方卡片仍为 3.1% / Updated December 01, 2026 / Next December 08, 2026，幻灯片与模型表 Last-Modified 未变，已在第三档短推，标续，不得再抬；ISM 11 月制造业 PMI 官方稿 55.4% 与 S&P Global 美国制造业 PMI 官方稿 53.8 已短推，正文或哈希未变，标续；十月 PCE 与三季度 GDP 二次估值哈希未变，标续；联储 RSS 本窗 0 条，Bowman 证词正文未变，不是利率决议，不抬；联邦公报 12/01 documents count=45、Public Inspection count=70 与更新时点均未变；JOLTS / 建筑开支官网仍 403，媒体不够；EIA 石油营销月报已在第五档只记不抬，本档专页哈希未变，不另抬；周二常规完整交易日已在日历确认；盘中价量、期货、VIX、油价单独不够抬。）
+- 推送：**SILENT**（无新的持仓硬事件，亦无新的重大官方宏观印发；不向峰哥短推，不发「无变化」填充）。
+- 只读，不下单；不写买卖建议；密钥不入库；不改 cron；不合并 main。
+
+---
+
 # 盘中新闻（持仓+选股+关注）· 2026-12-01 周二第五档（常规完整交易日）
 
 > 降级说明：ListMachines 约 02:41 HKT 再查：Mac mini（machineId 072d4fa3-…）**离线**，MacBook（machineId 6720f21c-…）**离线**，iPhone Duo 离线。**不要硬连**。合天引擎 Gateway 与 HMAC 助手脚本本档均未能现场读取。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**不能把读不到的实盘持仓当成已清仓**；快照后若有成交，股数可能不准。选股 64 只为本地副本（generated_at 2026-10-04T21:09:08+08:00，sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`，data_as_of 2026-10-02），**本档未现场复核**。Mac mini 35 只名单（sha256 `76bec485…`）**不用**。关注列表 **暂不可用**；不以 11/25 05:20 HKT 缓存（watch=NOK）当作本档已读，亦不计入新票。股票池去重 **67**（4 持仓 + 64 选股 − 重叠 SPCX）。Finnhub：**本档无密钥文件**（`/tmp/finnhub_key.txt` 不存在；三台离线，未从钥匙串恢复），**未跑** company-news / general / quote，不伪造计数。Yahoo 1 分钟 includePrePost（BRK.B 按 `BRK-B`）符号 **78/78**。本档已开盘，持仓与主要指数均有 **周二 RTH 1 分钟成交**（最后棒约 **13:41/13:42 ET**；股指期货/原油/黄金约 **13:30–13:32 ET**，十年期收益率与 VIX 约 **13:27 ET**），**不能把周一收盘、周一盘后 last、盘前 1 分钟、第一档约 09:38/09:39 ET、第二档约 10:45/10:46 ET、第三档约 11:45 ET 或第四档约 12:36/12:37 ET 的价写成现价**。EDGAR **67/67**，本档窗口（12:55–13:55 ET）新命中 **12**（JPM 424B2×11，12:58–13:39 ET；OKLO 144×1，13:24 ET）；持仓申报 **0**。官方页主脚本加 12/01 讲稿/证词探测与官网重试（文件名去重）合计 **200×65、400×1、403×44、404×100、500×3**（共 213）。另取互动券商 11 月经纪业务指标官方 PDF（HTTP 200，文件名 `202611MetricsPressRelease.pdf`，sha256 `6a94bfc7…`，与第四档相同），以及亚特兰大联储 GDPNow 跟踪幻灯片与模型数据表 HEAD（均为 200，Last-Modified 未变）。亚特兰大联储 [GDPNow](https://www.atlantafed.org/cqer/research/gdpnow) 专页本档 200，当前卡片仍为 **3.1% / Updated: December 01, 2026 / Next update: December 08, 2026**，与第四档相同，**标续，不再抬**；官方跟踪幻灯片与模型数据表 Last-Modified 仍为 **2026-12-01 15:55:09 GMT** 与 **2026-12-01 16:13:58 GMT**。ISM 协会经 PR Newswire 发布的 11 月制造业 PMI 官方新闻稿全文（200）可见正文与第四档相同，仍为 55.4%，**标续**。S&P Global 美国制造业 PMI 官方新闻稿 PDF 本档 200、文件哈希与第四档相同（11 月 53.8），**标续**。`spacex.com` / `updates` 本档 **403**；IR 首页 200 且文件哈希与可见正文与第四档相同；已报 Trump Account 详情页为软 404，官方 PDF 为 200 且 Last-Modified 仍为 **2026-11-25 19:15:25 GMT**。FCC 头条、DA-26-1273 PDF 与授权页本档均 **403**，不把 403 当成新节点。intel.com 新闻稿列表 200，文件哈希与可见正文与第四档相同；newsroom.intel.com 403。Nokia Utility Connect 官网稿 200，可见正文与第四档相同。**IBKR 投资者关系首页本档 200，可见正文与第四档相同，月度指标下载日期仍为 12 月 1 日；官网 about press-releases 与 IR press-releases 本档均为 403（第四档曾为 200），不把 403 当成新节点或撤回。** 官方 PDF 再取仍为同一文件。BLS 假期表、JOLTS 新闻稿/RSS/API 与普查经济指标 / C30 页本档均 **403**，不把 403 或媒体转述当成官方印发。联邦公报 12/01 documents **count=45**，与第四档相同；Public Inspection 带 `[is]` 的路径仍为 500；`available_on=2026-12-01` 本档 200 且 **count=70**，`regular_filings_updated_at` 仍为 08:45 ET，`special_filings_updated_at` 仍为 11:15 ET。PCE 解禁稿与 BEA 新闻页文件哈希未变，首页可见正文与第四档相同。本窗未见新的持仓官网硬声明，亦无新的重大官方宏观印发，故 **静默，不短推**。
