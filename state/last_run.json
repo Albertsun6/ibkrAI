@@ -3327,7 +3327,7 @@
  "intraday_range_should_push": true,
  "state_commit_body": "b5bac31145459fd6034045dece7a93d0d688f287",
  "last_report_commit": "3bae7f48ba9f9219cd94d70fe56c87c9f288157d",
- "intraday_news_state_tip": "b569a9dff4437ec866dc6452e6a68ababf469c02",
+ "intraday_news_state_tip": "797541b9f9dabceb022eede6e87e149dfce8f2e7",
  "premarket_news_machines": {
   "macbook": "offline, do not hard-connect",
   "mac_mini": "offline",
@@ -3521,7 +3521,7 @@
  "run_hkt": "2026-12-01T22:48+08:00",
  "premarket_news_state_tip": "9361055bd71a98b2bb686107692bea1628d8738b",
  "premarket_news_state_commit_body": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
- "state_tip": "9361055bd71a98b2bb686107692bea1628d8738b",
+ "state_tip": "797541b9f9dabceb022eede6e87e149dfce8f2e7",
  "date": "2026-12-01",
  "trigger_utc": "2026-12-01T14:35:18.318Z",
  "pushed": true,
@@ -3550,7 +3550,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "3bae7f4",
  "state_commit_body_short": "b5bac31",
- "state_tip_short": "9361055",
+ "state_tip_short": "797541b",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 49595.30859375,
@@ -3862,7 +3862,8 @@
   "run_hkt": "2026-12-01T22:48+08:00",
   "report_commit": "3bae7f48ba9f9219cd94d70fe56c87c9f288157d",
   "state_body": "b5bac31145459fd6034045dece7a93d0d688f287",
-  "tip_body": "425a4979cb38b88f3b0c7fab057482779994cba7"
+  "tip_body": "425a4979cb38b88f3b0c7fab057482779994cba7",
+  "tip": "797541b9f9dabceb022eede6e87e149dfce8f2e7"
  },
  "intraday_news_report_commit_short": "232bb1f",
  "commits": {
@@ -4052,7 +4053,7 @@
  "premarket_news_state_commit_full": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
  "premarket_news_state_tip_short": "9361055",
  "intraday_news_state_commit_full": "b5bac31145459fd6034045dece7a93d0d688f287",
- "intraday_news_state_tip_short": "b569a9d",
+ "intraday_news_state_tip_short": "797541b",
  "intraday_news_report_commit_full": "3bae7f48ba9f9219cd94d70fe56c87c9f288157d",
  "state_body": "b5bac31145459fd6034045dece7a93d0d688f287",
  "intraday_news_commit": "3bae7f48ba9f9219cd94d70fe56c87c9f288157d",
@@ -4589,7 +4590,7 @@
    "note": "ISM December URL 200 but empty/JS-shell; Census C30 403; S&P calendar shows CA/BR/UK/EZ, US manufacturing still Nov: 54.5; typical 10:00 ET prints fall after this window"
   }
  },
- "intraday_news_state_tip_full": "b569a9dff4437ec866dc6452e6a68ababf469c02",
+ "intraday_news_state_tip_full": "797541b9f9dabceb022eede6e87e149dfce8f2e7",
  "intraday_news_second_slot_2026_11_19": {
   "date_et": "2026-11-19",
   "trigger": "2026-11-19T15:35:53.143Z",
@@ -5314,7 +5315,7 @@
  "intraday_news_state_body": "b5bac31145459fd6034045dece7a93d0d688f287",
  "intraday_news_tip_body": "425a4979cb38b88f3b0c7fab057482779994cba7",
  "tip_body": "4feb790f0e282e691708235c333b87f5705ec3b2",
- "intraday_news_tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
+ "intraday_news_tip": "797541b9f9dabceb022eede6e87e149dfce8f2e7",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
  "intraday_news_first_slot_2026_11_26": {
   "trigger": "2026-11-26T14:41:49.343Z",
@@ -5500,6 +5501,7 @@
   "run_hkt": "2026-12-01T22:48+08:00",
   "report_commit": "3bae7f48ba9f9219cd94d70fe56c87c9f288157d",
   "state_body": "b5bac31145459fd6034045dece7a93d0d688f287",
-  "tip_body": "425a4979cb38b88f3b0c7fab057482779994cba7"
+  "tip_body": "425a4979cb38b88f3b0c7fab057482779994cba7",
+  "tip": "797541b9f9dabceb022eede6e87e149dfce8f2e7"
  }
 }
