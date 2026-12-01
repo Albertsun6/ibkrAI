@@ -1871,7 +1871,7 @@
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": true,
-  "intraday_news_state_commit": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
+  "intraday_news_state_commit": "f8ffa7ff1ba33c4b097646d1721f294462f718b8",
   "intraday_news_mode": "intraday_news",
   "intraday_news_prior_slot": "11/26 fifth slot SILENT (Thanksgiving closed; no new official holding event or official macro print)",
   "intraday_news_push_reason": "SHORT: material_new_holding_event=false and major_macro=true; Atlanta Fed GDPNow official page current card changed from 2.9% Updated November 25, 2026 Next update December 01, 2026 to 3.1% Updated December 01, 2026 Next update December 08, 2026; official tracking slides PDF Last-Modified 2026-12-01 15:55:09 GMT (~10:55:09 ET) dated December 1, 2026, and model workbook Last-Modified 2026-12-01 16:13:58 GMT (~11:13:58 ET), both after second-slot page fetch ~10:46 ET; slides attribute the 1-Dec print to ISM Manufact. and Construction spending; ISM November Manufacturing PMI official PR 55.4% vs 55.5% and S&P Global US Manufacturing PMI official PDF 53.8 vs 54.9 already SHORT in second slot, text/hash unchanged this slot, CONT, must not raise again; Tuesday 2026-12-01 NYSE/Nasdaq regular full session already open (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, next early close Dec 24, Christmas Dec 25, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file; machines offline, did not recover from keychain); SpaceX IR Trump Account official homepage rechecked 200 hash unchanged, PDF Last-Modified still 2026-11-25 19:15:25 GMT, detail soft 404, CONT already SHORT; FCC DA-26-1273 CONT (headlines/PDF/authorization 403 this run, not treated as a new node); media Tesla/SpaceX merger and Bloom/SpaceX data-center items recorded not raised (no IR/8-K); NOK official Utility Connect text unchanged vs second slot; IBKR 12/8 Goldman conference appearance preview CONT (about press-releases 403 this run, IR homepage 200 text unchanged); Tuesday RTH 1m px ~11:45 ET alone not enough; Monday close, Tuesday premarket 1m, first-slot ~09:38/09:39 ET, and second-slot ~10:45/10:46 ET not used as current price; October PCE hash unchanged vs second slot, BEA news/home unchanged, CONT; Bowman 12/01 testimony text unchanged vs second slot, no new Q&A/speech page, not a rate decision, recorded not raised; Fed 12/01 speech/press probes 404, RSS 0; FR 12/01 documents count=45 unchanged; PI available_on=2026-12-01 count=70 (was 65), regular still 08:45 ET, special updated 11:15 ET with 5 presidential/Sunshine Act items, not a new macro print; JOLTS/construction official pages 403, media not enough; no trade advice",
@@ -2030,7 +2030,7 @@
   "premarket_window_et": "2026-11-30T17:00/2026-12-01T08:38",
   "premarket_news_state_commit": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
   "report_commit": "5dbf8b4812988caa4e0c9f90110df4f9d9ebf081",
-  "state_commit": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
+  "state_commit": "f8ffa7ff1ba33c4b097646d1721f294462f718b8",
   "push_reason": "SHORT: material_new_holding_event=false and major_macro=true; Atlanta Fed GDPNow official page current card changed from 2.9% Updated November 25, 2026 Next update December 01, 2026 to 3.1% Updated December 01, 2026 Next update December 08, 2026; official tracking slides PDF Last-Modified 2026-12-01 15:55:09 GMT (~10:55:09 ET) dated December 1, 2026, and model workbook Last-Modified 2026-12-01 16:13:58 GMT (~11:13:58 ET), both after second-slot page fetch ~10:46 ET; slides attribute the 1-Dec print to ISM Manufact. and Construction spending; ISM November Manufacturing PMI official PR 55.4% vs 55.5% and S&P Global US Manufacturing PMI official PDF 53.8 vs 54.9 already SHORT in second slot, text/hash unchanged this slot, CONT, must not raise again; Tuesday 2026-12-01 NYSE/Nasdaq regular full session already open (Thanksgiving 11/26 closed, Friday 11/27 official early close 13:00 ET, next early close Dec 24, Christmas Dec 25, reconfirmed); holdings no issuer 8-K/new official hard statement; EDGAR holdings 0; Finnhub not run this slot (no key file; machines offline, did not recover from keychain); SpaceX IR Trump Account official homepage rechecked 200 hash unchanged, PDF Last-Modified still 2026-11-25 19:15:25 GMT, detail soft 404, CONT already SHORT; FCC DA-26-1273 CONT (headlines/PDF/authorization 403 this run, not treated as a new node); media Tesla/SpaceX merger and Bloom/SpaceX data-center items recorded not raised (no IR/8-K); NOK official Utility Connect text unchanged vs second slot; IBKR 12/8 Goldman conference appearance preview CONT (about press-releases 403 this run, IR homepage 200 text unchanged); Tuesday RTH 1m px ~11:45 ET alone not enough; Monday close, Tuesday premarket 1m, first-slot ~09:38/09:39 ET, and second-slot ~10:45/10:46 ET not used as current price; October PCE hash unchanged vs second slot, BEA news/home unchanged, CONT; Bowman 12/01 testimony text unchanged vs second slot, no new Q&A/speech page, not a rate decision, recorded not raised; Fed 12/01 speech/press probes 404, RSS 0; FR 12/01 documents count=45 unchanged; PI available_on=2026-12-01 count=70 (was 65), regular still 08:45 ET, special updated 11:15 ET with 5 presidential/Sunshine Act items, not a new macro print; JOLTS/construction official pages 403, media not enough; no trade advice",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -3321,7 +3321,7 @@
     "iphone": "offline",
     "checked_at_hkt": "2026-12-02 00:44:50 HKT"
   },
-  "intraday_news_state_commit_body": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
+  "intraday_news_state_commit_body": "f8ffa7ff1ba33c4b097646d1721f294462f718b8",
   "intraday_news_obs036": "trigger 2026-12-01T16:42:10.306Z ≈ 11:42:10 ET / 2026-12-02 00:42:10 HKT, about 8 minutes 10 seconds late vs :34; late_seconds=490; timing exact / lateMinutes 0; still third intraday news slot (~00-03 HKT :34 first hour); Tuesday 2026-12-01 regular full session (NYSE/Nasdaq calendars reconfirmed; Thanksgiving 11/26 closed, Friday 11/27 early close 13:00 ET; next early close Dec 24, Christmas Dec 25); do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -3367,7 +3367,7 @@
   },
   "intraday_range_material_new": false,
   "intraday_range_should_push": true,
-  "state_commit_body": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
+  "state_commit_body": "f8ffa7ff1ba33c4b097646d1721f294462f718b8",
   "last_report_commit": "5dbf8b4812988caa4e0c9f90110df4f9d9ebf081",
   "intraday_news_state_tip": "7b717992357eb1244822e0a74e8959ea6daee9f3",
   "premarket_news_machines": {
@@ -3591,7 +3591,7 @@
   "branch": "claude/reports",
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "5dbf8b4",
-  "state_commit_body_short": "e8be7da",
+  "state_commit_body_short": "f8ffa7f",
   "state_tip_short": "7b71799",
   "intraday_range_macro_quotes": {
     "^DJI": {
@@ -3870,7 +3870,7 @@
   "intraday_range_state_tip": "9973f43f5ed58faa025b5334e6232f0c1c2c8c47",
   "intraday_range_state_tip_short": "ee2170d",
   "read_only": true,
-  "state_commit_short": "e8be7da",
+  "state_commit_short": "f8ffa7f",
   "premarket_bridge": {
     "commit": "e221001",
     "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -3948,7 +3948,8 @@
     "run_hkt": "2026-12-02T00:52+08:00",
     "intraday_runs": 123,
     "report_path": "reports/2026-12-01/intraday-news.md",
-    "report_commit": "5dbf8b4812988caa4e0c9f90110df4f9d9ebf081"
+    "report_commit": "5dbf8b4812988caa4e0c9f90110df4f9d9ebf081",
+    "state_body": "f8ffa7ff1ba33c4b097646d1721f294462f718b8"
   },
   "intraday_news_fourth_slot": {
     "trigger": "2026-11-26T17:42:22.638Z",
@@ -4197,10 +4198,10 @@
   "premarket_news_report_commit_full": "54079191e733ec8f45412bfd42dcfaa1f199e3be",
   "premarket_news_state_commit_full": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
   "premarket_news_state_tip_short": "9361055",
-  "intraday_news_state_commit_full": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
+  "intraday_news_state_commit_full": "f8ffa7ff1ba33c4b097646d1721f294462f718b8",
   "intraday_news_state_tip_short": "7b71799",
   "intraday_news_report_commit_full": "5dbf8b4812988caa4e0c9f90110df4f9d9ebf081",
-  "state_body": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
+  "state_body": "f8ffa7ff1ba33c4b097646d1721f294462f718b8",
   "intraday_news_commit": "5dbf8b4812988caa4e0c9f90110df4f9d9ebf081",
   "intraday_news_state_tip_body": "d54ec3d707f05e70c304f282fd6102e7086a1090",
   "state_tip_body": "d54ec3d707f05e70c304f282fd6102e7086a1090",
@@ -5443,7 +5444,7 @@
     "2026-12-25": "closed Christmas"
   },
   "last_intraday_news_report_commit": "5dbf8b4812988caa4e0c9f90110df4f9d9ebf081",
-  "intraday_news_state_body": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
+  "intraday_news_state_body": "f8ffa7ff1ba33c4b097646d1721f294462f718b8",
   "intraday_news_tip_body": "d54ec3d707f05e70c304f282fd6102e7086a1090",
   "tip_body": "4feb790f0e282e691708235c333b87f5705ec3b2",
   "intraday_news_tip": "7b717992357eb1244822e0a74e8959ea6daee9f3",
@@ -5892,6 +5893,7 @@
     "run_hkt": "2026-12-02T00:52+08:00",
     "intraday_runs": 123,
     "report_path": "reports/2026-12-01/intraday-news.md",
-    "report_commit": "5dbf8b4812988caa4e0c9f90110df4f9d9ebf081"
+    "report_commit": "5dbf8b4812988caa4e0c9f90110df4f9d9ebf081",
+    "state_body": "f8ffa7ff1ba33c4b097646d1721f294462f718b8"
   }
 }
