@@ -3354,7 +3354,7 @@
   "intraday_range_should_push": true,
   "state_commit_body": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
   "last_report_commit": "c3e71d25bcb58b570ff05169905166e0f8a1044b",
-  "intraday_news_state_tip": "797541b9f9dabceb022eede6e87e149dfce8f2e7",
+  "intraday_news_state_tip": "7b717992357eb1244822e0a74e8959ea6daee9f3",
   "premarket_news_machines": {
     "macbook": "offline, do not hard-connect",
     "mac_mini": "offline",
@@ -3548,7 +3548,7 @@
   "run_hkt": "2026-12-01T23:55+08:00",
   "premarket_news_state_tip": "9361055bd71a98b2bb686107692bea1628d8738b",
   "premarket_news_state_commit_body": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
-  "state_tip": "797541b9f9dabceb022eede6e87e149dfce8f2e7",
+  "state_tip": "7b717992357eb1244822e0a74e8959ea6daee9f3",
   "date": "2026-12-01",
   "trigger_utc": "2026-12-01T15:42:01.714Z",
   "pushed": true,
@@ -3577,7 +3577,7 @@
   "repo": "Albertsun6/ibkrAI",
   "report_commit_short": "c3e71d2",
   "state_commit_body_short": "e8be7da",
-  "state_tip_short": "797541b",
+  "state_tip_short": "7b71799",
   "intraday_range_macro_quotes": {
     "^DJI": {
       "close": 49595.30859375,
@@ -3916,7 +3916,8 @@
     "report_path": "reports/2026-12-01/intraday-news.md",
     "report_commit": "c3e71d25bcb58b570ff05169905166e0f8a1044b",
     "state_body": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
-    "tip_body": "d54ec3d707f05e70c304f282fd6102e7086a1090"
+    "tip_body": "d54ec3d707f05e70c304f282fd6102e7086a1090",
+    "tip": "7b717992357eb1244822e0a74e8959ea6daee9f3"
   },
   "intraday_news_third_slot": {
     "trigger": "2026-11-26T16:36:31.030Z",
@@ -4160,7 +4161,7 @@
   "premarket_news_state_commit_full": "94e65699426716b0eb1b2d0a58aef9a83a5931c3",
   "premarket_news_state_tip_short": "9361055",
   "intraday_news_state_commit_full": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
-  "intraday_news_state_tip_short": "797541b",
+  "intraday_news_state_tip_short": "7b71799",
   "intraday_news_report_commit_full": "c3e71d25bcb58b570ff05169905166e0f8a1044b",
   "state_body": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
   "intraday_news_commit": "c3e71d25bcb58b570ff05169905166e0f8a1044b",
@@ -4672,7 +4673,7 @@
     "jolts_construction": "BLS/Census official pages 403, media not enough",
     "new_official_hard_node": true
   },
-  "intraday_news_state_tip_full": "797541b9f9dabceb022eede6e87e149dfce8f2e7",
+  "intraday_news_state_tip_full": "7b717992357eb1244822e0a74e8959ea6daee9f3",
   "intraday_news_second_slot_2026_11_19": {
     "date_et": "2026-11-19",
     "trigger": "2026-11-19T15:35:53.143Z",
@@ -5403,7 +5404,7 @@
   "intraday_news_state_body": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
   "intraday_news_tip_body": "d54ec3d707f05e70c304f282fd6102e7086a1090",
   "tip_body": "4feb790f0e282e691708235c333b87f5705ec3b2",
-  "intraday_news_tip": "797541b9f9dabceb022eede6e87e149dfce8f2e7",
+  "intraday_news_tip": "7b717992357eb1244822e0a74e8959ea6daee9f3",
   "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
   "intraday_news_first_slot_2026_11_26": {
     "trigger": "2026-11-26T14:41:49.343Z",
@@ -5808,6 +5809,7 @@
     "report_path": "reports/2026-12-01/intraday-news.md",
     "report_commit": "c3e71d25bcb58b570ff05169905166e0f8a1044b",
     "state_body": "e8be7da955bc9e0ffe44311ed0e794b3f4960fd6",
-    "tip_body": "d54ec3d707f05e70c304f282fd6102e7086a1090"
+    "tip_body": "d54ec3d707f05e70c304f282fd6102e7086a1090",
+    "tip": "7b717992357eb1244822e0a74e8959ea6daee9f3"
   }
 }
