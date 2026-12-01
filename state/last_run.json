@@ -3270,7 +3270,7 @@
  "intraday_range_major_macro": false,
  "intraday_range_should_push_user": false,
  "missing_prior_range": "2026-10-29 range slot was skipped (only intraday-news exists)",
- "intraday_range_state_commit_body": "0a01714b456ff73e2d2f45e80c82c95e454bf7d0",
+ "intraday_range_state_commit_body": "e83cfb867b67a3be491fbd76f55005ded17cee49",
  "intraday_range_state_commit": "6703d3b56fa075d003c4a68fa059bfca58bf8ef7",
  "push": "SILENT",
  "late_note": "trigger 2026-11-25T15:37:13.214Z ≈ 10:37:13 ET / 23:37:13 HKT, about +3 minutes 13 seconds vs :34; timing exact / lateMinutes ~3; still second intraday slot; 勿改 cron",
@@ -5236,7 +5236,7 @@
   "watch": [],
   "note": "关注列表暂不可用（三台均离线，未硬连、未重建 asst_get；不以 2026-11-25 05:20 HKT 缓存当作本档已读，不计入新票）"
  },
- "intraday_range_state_body": "0a01714b456ff73e2d2f45e80c82c95e454bf7d0",
+ "intraday_range_state_body": "e83cfb867b67a3be491fbd76f55005ded17cee49",
  "intraday_range_tip_body": "a3e9a6a44d39e8d98df33c7596cc9acc5ba837c2",
  "intraday_range_tip": "9973f43f5ed58faa025b5334e6232f0c1c2c8c47",
  "intraday_news_first_slot_2026_11_25": {
