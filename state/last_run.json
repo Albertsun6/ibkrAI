@@ -353,7 +353,7 @@
  "premarket_news_window_et": "2026-12-01T17:00/2026-12-02T08:35",
  "premarket_news_pushed": false,
  "intraday_news_report": "reports/2026-12-02/intraday-news.md",
- "intraday_news_run": "2026-12-02T22:52+08:00",
+ "intraday_news_run": "2026-12-02T22:53+08:00",
  "intraday_news_trigger": "2026-12-02T14:40:55.801Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (Mac mini offline, MacBook offline do not hard-connect, iPhone offline; do not treat unavailable live positions as flat)",
@@ -1912,7 +1912,7 @@
   "checked_at_hkt": "2026-12-02 22:43 HKT"
  },
  "run_id": "run1202e",
- "updated_at": "2026-12-02T22:52+08:00",
+ "updated_at": "2026-12-02T22:53+08:00",
  "last_premarket_report": "reports/2026-12-02/premarket-news.md",
  "premarket_news_should_push_user": true,
  "premarket_news_major_macro": true,
@@ -2050,7 +2050,7 @@
   },
   "regularMarketOpen": "empty this run, not fabricated"
  },
- "intraday_news_run_hkt": "2026-12-02T22:52+08:00",
+ "intraday_news_run_hkt": "2026-12-02T22:53+08:00",
  "intraday_news_obs038": "same-day sixth (last 00-03 HKT) intraday slot 2026-11-18; first- through fifth-slot items (including Barr speech already SHORT) marked 续 and not re-raised",
  "should_push_user": false,
  "intraday_news_state_commits": {
@@ -3589,7 +3589,7 @@
   "regularMarketOpen": "empty this run, not fabricated"
  },
  "trigger": "2026-12-02T14:40:55.801Z",
- "run_hkt": "2026-12-02T22:52+08:00",
+ "run_hkt": "2026-12-02T22:53+08:00",
  "premarket_news_state_tip": "085e33dac2a97d142a16464f65fea16f63f85500",
  "premarket_news_state_commit_body": "b1dab9f0d0b54f1704e68e91941a2a32ea906878",
  "state_tip": "085e33dac2a97d142a16464f65fea16f63f85500",
@@ -3597,7 +3597,7 @@
  "trigger_utc": "2026-12-02T14:40:55.801Z",
  "pushed": true,
  "updated_at_utc": "2026-12-01T19:38:27.102Z",
- "updated_at_hkt": "2026-12-02T22:52+08:00",
+ "updated_at_hkt": "2026-12-02T22:53+08:00",
  "premarket_news_push_reason": "SHORT: major_macro=true on official ADP National Employment Report dated Dec 2, 2026, ITEMDATE 2026-12-02 08:15:00 EST; private-sector +76,000 in November; October revised from 86,000 to 67,000; base pay +3.3% YoY, gross pay +4.8% YoY; official URL mediacenter.adp.com; not BLS payrolls and not a Fed rate decision; material_new_holding_event=false; holdings EDGAR 0 this window; GDPNow still 3.1% Updated December 01, 2026 Next December 08, 2026, slides LM 2026-12-01 15:55:09 GMT and model table LM 2026-12-01 16:13:58 GMT unchanged, already SHORT, CONT; ISM 55.4 and S&P 53.8, PCE/GDP, EIA PMM, FCC DA-26-1273, SpaceX IR Trump Account, IBKR November metrics, FedNow/Reg J, Bowman testimony CONT; BLS October JOLTS official page readable this run (USDL-26-1744, openings 7.7 million) but for release 10:00 a.m. ET Tuesday December 1, 2026, before this window, not a new node this slot; NFP scheduled Dec 4 08:30 not yet printed; Wednesday premarket 1m px, futures, VIX, oil alone not enough; no trade advice",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-12-02/premarket-news.md",
  "premarket_news_run_hkt": "2026-12-02T21:49+08:00",
@@ -4232,7 +4232,7 @@
  "intraday_news_state_commit_full": "1e84d05334d82817b51b6f6bb3bf109506b436e4",
  "intraday_news_state_tip_short": "b8b305e",
  "intraday_news_report_commit_full": "88079f5df22737f6e8898bc0bee91ba75dd83335",
- "state_body": "b1dab9f0d0b54f1704e68e91941a2a32ea906878",
+ "state_body": "7f9559cb162396ae6d10ecf9707665aa25a72ec5",
  "intraday_news_commit": "88079f5df22737f6e8898bc0bee91ba75dd83335",
  "intraday_news_state_tip_body": "018acefed482c33ffbb807472e32af56e38298a5",
  "state_tip_body": "4248d67ec6021f1fea01e2661f20b1060231ec3f",
@@ -5476,12 +5476,12 @@
   "report_commit": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c"
  },
  "prev_intraday": {
-  "report": "reports/2026-12-01/intraday-news.md",
-  "commit": "eff3c59045d1014b5f42a845d7c7007c56318973",
-  "window_et": "2026-12-01T13:55/2026-12-01T14:42",
-  "trigger": "2026-12-01T19:38:27.102Z",
+  "report": "reports/2026-12-02/intraday-news.md",
+  "commit": "88079f5df22737f6e8898bc0bee91ba75dd83335",
+  "window_et": "2026-12-02T08:35/2026-12-02T09:46",
+  "trigger": "2026-12-02T14:40:55.801Z",
   "note": "previous intraday news was 12/01 sixth/final slot, SILENT, report eff3c59, intraday_runs 126",
-  "intraday_runs_then": 126
+  "intraday_runs_then": 127
  },
  "last_attempt_intraday": "2026-12-02T14:40:55.801Z",
  "last_attempt_intraday_status": "ok_degraded",
@@ -5500,7 +5500,7 @@
   "christmas": "2026-12-25 closed"
  },
  "last_intraday_news_report_commit": "88079f5df22737f6e8898bc0bee91ba75dd83335",
- "intraday_news_state_body": "1e84d05334d82817b51b6f6bb3bf109506b436e4",
+ "intraday_news_state_body": "7f9559cb162396ae6d10ecf9707665aa25a72ec5",
  "intraday_news_tip_body": "018acefed482c33ffbb807472e32af56e38298a5",
  "tip_body": "4feb790f0e282e691708235c333b87f5705ec3b2",
  "intraday_news_tip": "b8b305e4177f16d91a4a6b0be5a54c668b7f2a87",
@@ -6032,13 +6032,13 @@
   "material_new_holding_event": false,
   "should_push_user": false,
   "wake_parent": false,
-  "run_hkt": "2026-12-02T22:52+08:00",
+  "run_hkt": "2026-12-02T22:53+08:00",
   "intraday_runs": 127,
   "late_seconds": 415,
   "lateMinutes": 0,
   "report_path": "reports/2026-12-02/intraday-news.md",
   "report_commit": "88079f5df22737f6e8898bc0bee91ba75dd83335",
-  "state_body": "",
+  "state_body": "7f9559cb162396ae6d10ecf9707665aa25a72ec5",
   "tip_body": "",
   "tip": ""
  }
