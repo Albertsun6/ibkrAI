@@ -2,35 +2,23 @@
  "premarket": "2026-12-02T13:35:38.336Z",
  "intraday": "2026-12-02T19:35:58.685Z",
  "close": {
-  "IBKR": 76.0,
-  "INTC": 62.54,
-  "NOK": 8.145,
-  "SPCX": 137.5
+  "IBKR": 76.61,
+  "INTC": 60.5,
+  "NOK": 7.975,
+  "SPCX": 139.87
  },
  "status": "ok_degraded",
  "missing": [
-  "Mac mini offline this run",
-  "MacBook offline this run → do not hard-connect; no HMAC recheck",
-  "iPhone offline this run",
+  "Mac mini offline this run; MacBook offline → do not hard-connect; iPhone offline; asst_get not rebuilt",
   "holdings snapshot 2026-10-10 05:07 HKT (do not treat unavailable live positions as flat)",
-  "关注列表暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读）",
+  "关注列表暂不可用（三台离线；不以 11/25 05:20 HKT 缓存当作本档已读）",
   "stock_picks.json not reconfirmed live; local 64-pick copy sha256 dad4b148… generated_at 2026-10-04; mini 35-pick sha256 76bec485… not used",
-  "Finnhub not run: no /tmp/finnhub_key.txt; did not recover key from offline machines or git history",
-  "Yahoo Wednesday RTH taken from 1m includePrePost / regularMarket around 14:37-14:38 ET, not Tuesday close, premarket last, or first-to-fifth slot prints",
-  "Yahoo TNX/VIX last bar ~14:23 ET; futures last 1m ~14:28 ET; no later bar fabricated",
-  "BZ=F Yahoo day high/low inconsistent with last print; last print used",
-  "AES Yahoo has no Wednesday 1m bars; regularMarketTime remains 2026-12-01 16:00 ET, not treated as a Wednesday live print",
-  "spacex.com/updates HTTP 200 but visible body nearly empty; IR detail/press list soft 404; official PDF 200 Last-Modified unchanged",
-  "newsroom.intel.com 403; intel.com releases 200, latest visible still 11/23",
-  "Nokia newsroom/releases empty or HTTP 404; already-reported official PRs CONT",
-  "IBKR IR press-releases.php soft 404; IR home 200 still December 1 monthly metrics",
-  "MBA.org Cloudflare blocked this run",
-  "ISM services calendar 400 / services report page 404; not treated as a 12/02 official services PMI print",
-  "EIA eia.gov highlights PDF still not the 11/27 week file; official confirmation remains ir.eia.gov/wpsr/overview.pdf (numbers unchanged vs second slot)",
-  "Federal Register public-inspection 12/02 path with [is] 500",
-  "12/02 Fed speech/testimony/press probes 404",
-  "Beige Book directory 403 / 2026 index 404; not treated as a 12/02 official Beige Book print",
-  "official HTTP totals main+append+extra+WH article fetches: 200x125, 404x48, 403x14, 500x2, 503x1, 400x1, 505x1, n=192"
+  "Finnhub not run: no key file on this box refresh; did not recover or scrape keys",
+  "AES Yahoo 12/02 daily OHLC all NULL; last complete bar 2026-12-01 close 15.04; do not treat as 12/02 official close; ATR uses bars through 12/01",
+  "VIX 12/01 close revised in this run 3mo series from prior range record 19.31 to 19.26; 12/02 close 18.24 is vs revised 12/01",
+  "WTI 12/01 close revised from prior range record 86.22 to 86.41; 12/02 close 87.39 is vs revised 12/01",
+  "Brent 12/01 close revised from prior range record 92.01 to 94.79; 12/02 close 92.93 is vs revised 12/01, do not use 92.01 as denominator; 12/02 daily bar has invalid low (94.45) above open/close",
+  "BLS 2026_sched 404 (used empsit schedule 200); CNBC 12/03 live/day URLs 404 (used 12/02 and RSS); IBKR press-releases.php 404; Intel newsroom 404/403; Nokia newsroom 404; SpaceX IR detail/list 404; FCC DA-26-1273 soft 404; ISM services/calendar 404 or 400; EIA wpsrsummary 403; nyfed RSS parse fail; treasury RSS 404; GNews IBKR/INTC once 503"
  ],
  "intraday_runs": 132,
  "intraday_expected": true,
@@ -38,10 +26,10 @@
  "last_attempt_premarket_status": "ok_degraded",
  "last_attempt_close": "2026-09-15T20:36:24Z",
  "last_attempt_close_status": "failed",
- "intraday_range": "2026-12-01T21:06:29.742Z",
+ "intraday_range": "2026-12-02T21:02:05.388Z",
  "intraday_range_status": "ok_degraded",
  "intraday_range_symbols": 67,
- "last_attempt_intraday_range": "2026-12-01T21:06:29.742Z",
+ "last_attempt_intraday_range": "2026-12-02T21:02:05.388Z",
  "last_attempt_intraday_range_status": "ok_degraded",
  "intraday_news": "2026-12-02T19:35:58.685Z",
  "intraday_news_status": "ok_degraded",
@@ -96,6 +84,7 @@
   "universe": 67,
   "yahoo_atr_ok": 67,
   "yahoo_failed": 0,
+  "yahoo_close_date_2026_12_02": 66,
   "holdings": 4,
   "picks": 64,
   "watchlist": 0,
@@ -106,9 +95,12 @@
   "finnhub_holdings_window_hits_genuine": null,
   "finnhub_general": null,
   "edgar_reads": "67/67",
-  "edgar_hits": 24,
-  "edgar_holdings": 0,
-  "expand": 17,
+  "edgar_hits": 22,
+  "edgar_holdings": 1,
+  "edgar_holdings_forms": [
+   "IBKR Form 4"
+  ],
+  "expand": 13,
   "expand_symbols": [
    "AMD",
    "MU",
@@ -117,23 +109,19 @@
    "DELL",
    "NBIS",
    "CRWV",
-   "MSFT",
-   "META",
    "TSLA",
-   "NRG",
    "BEP",
-   "PCG",
-   "AES",
+   "SO",
    "OKLO",
    "SMR",
    "BE"
   ],
-  "price_source": "yahoo_daily_2026-12-01 regular close 16:00 ET; Finnhub quote not run; Yahoo 1m AH last prints Tue after regular close; SNDK former NULL dates now complete, no splice; VIX/WTI/Brent 11/30 settlement revisions noted"
+  "price_source": "yahoo_daily_2026-12-02 regular close 16:00 ET for 66/67; AES last complete 2026-12-01 (12/02 OHLC NULL); Finnhub quote not run; Yahoo 1m AH last prints Wed after regular close; SNDK former NULL dates still complete, no splice; VIX/WTI/Brent 12/01 settlement revisions noted"
  },
  "intraday_range_watchlist_available": false,
  "intraday_range_sources": {
   "yahoo_daily": true,
-  "yahoo_daily_close_date": "2026-12-01",
+  "yahoo_daily_close_date": "2026-12-02",
   "yahoo_rss": true,
   "yahoo_1m_prepost": true,
   "finnhub_quote": false,
@@ -148,7 +136,7 @@
   "atlanta_fed_gdpnow": true,
   "bea": true,
   "ustr": true,
-  "fcc": false,
+  "fcc": true,
   "spacex_ir": true,
   "edgar": true,
   "exa": false
@@ -246,7 +234,7 @@
  },
  "premarket_news_holdings_hit": [],
  "intraday_news_path": "reports/2026-12-02/intraday-news.md",
- "intraday_range_total_risk_usd": 6941.387971584801,
+ "intraday_range_total_risk_usd": 6765.6195069728,
  "premarket_news_note": "12/02 盘前 ok_degraded SHORT：周三常规完整交易日（官方日历再核，NYSE 哈希与区间档相同，Nasdaq 假期表仅页头提示差异）；三台离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B；GC=F 本档 08:30 ET 有效价 3672.5）；个股 regular 仍为周二收盘，本档有周三盘前 1 分钟棒（持仓四只均有），不能把周二收盘/盘后写成今日盘前；EDGAR 67/67 hits=90 holdings_filings=0（选股侧 SIG 8-K/10-Q 业绩、GFI 6-K 修订提议、LITE 425、TSLA DEFA14A，例行 JPM 424B2/FWP/424B3 与 Form 4/144，只记不抬持仓）；major_macro=true：ADP 11 月全国就业报告官方新闻稿 2026-12-02 08:15 EST，私营部门 +76,000，10 月从 86,000 下修至 67,000；GDPNow 3.1% Updated Dec 01 Next Dec 08 已 SHORT 标续，幻灯片 LM 仍 2026-12-01 15:55:09 GMT、模型表仍 2026-12-01 16:13:58 GMT；ISM 55.4 与 S&P 53.8、PCE/GDP、FCC DA-26-1273、SpaceX IR Trump Account（PDF LM 仍 2026-11-25 19:15:25 GMT）、IBKR 11 月指标、FedNow/Reg J、EIA PMM、Bowman 证词均标续；JOLTS 官网本档 200，官方印发 12/01 10:00 ET 不在本窗，不当作本档新节点；持仓无新硬事件；should_push_user=true wake_parent=true",
  "intraday_news_holdings": {
   "IBKR": 3.5761,
@@ -311,7 +299,7 @@
   "SPCX"
  ],
  "intraday_news_window_et": "2026-12-02T13:44/2026-12-02T14:41",
- "intraday_range_note": "12/02 05:00 收盘后区间 ok_degraded SILENT：基于 12/01 周二常规收盘（16:00 ET）、供 12/02 周三；Yahoo 股票日线 67/67 最近日K=2026-12-01；SNDK 原 NULL 日已由源站补全，本档未再补入，收 93.87 相对 11/30 约 +4.50%；持仓快照（三台离线不硬连）；关注暂不可用；选股 64 本地副本未现场复核；Finnhub 未跑（无密钥文件）；EDGAR 67/67 hits=24 持仓 0；major_macro=false（GDPNow 3.1%、ISM 55.4、S&P 53.8、PCE/GDP、FCC、SpaceX IR、IBKR 11 月指标均标续；FedNow/Reg J 16:00 EST 官方支付规则只记不抬；价量 alone 不够抬）；material_new=false。",
+ "intraday_range_note": "12/03 05:00 收盘后区间 ok_degraded SILENT：基于 12/02 周三常规收盘（16:00 ET）、供 12/03 周四；Yahoo 股票日线 66/67 最近日K=2026-12-02；AES 无 12/02 完整日K（OHLC NULL，最近完整棒 12/01 15.04）；SNDK 原 NULL 日仍由源站补全，本档未再补入，收 90.07 相对 12/01 约 −4.05%；持仓快照（三台离线不硬连）；关注暂不可用；选股 64 本地副本未现场复核；Finnhub 未跑（无密钥文件）；EDGAR 67/67 hits=22 持仓 Form 4×1（董事 10b5-1 买入 25 股，不抬）；major_macro=false（ADP/GDPNow/ISM/S&P/PCE/GDP/EIA/FCC/BLS县区与都会区/WPSR 均标续；非农日程 12/04 08:30 ET 未到点；白宫许可改革仍为送达案头未签署；价量 alone 不够抬）；material_new=false。",
  "premarket_news_macro_count": 1,
  "premarket_news_company_count": 0,
  "premarket_news_holdings": {
@@ -330,41 +318,42 @@
  "intraday_news_trigger": "2026-12-02T19:35:58.685Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (Mac mini offline, MacBook offline do not hard-connect, iPhone offline; do not treat unavailable live positions as flat)",
- "intraday_range_yahoo_close_date": "2026-12-01",
+ "intraday_range_yahoo_close_date": "2026-12-02",
  "intraday_range_risk_by_symbol": {
-  "IBKR": 13.3323015848,
-  "INTC": 2045.255588,
-  "NOK": 4874.30316,
-  "SPCX": 8.496922
+  "IBKR": 13.2002719728,
+  "INTC": 2008.602183,
+  "NOK": 4735.566150000001,
+  "SPCX": 8.250902
  },
  "intraday_range_atr_pct": {
-  "IBKR": 4.91,
-  "INTC": 8.16,
-  "NOK": 5.44,
-  "SPCX": 6.18
+  "IBKR": 4.82,
+  "INTC": 8.28,
+  "NOK": 5.39,
+  "SPCX": 5.9
  },
- "intraday_range_report": "1fa09a99122b7f2f03f152c409e586f80e9fb354",
+ "intraday_range_report": "4477a4bba9d5b74a7851248771d723d850043ed9",
  "intraday_range_mode": "收盘后区间",
- "intraday_range_based_on": "2026-12-01 Tuesday regular full session 16:00 ET close for 2026-12-02 Wednesday",
+ "intraday_range_based_on": "2026-12-02 Wednesday regular full session 16:00 ET close for 2026-12-03 Thursday",
  "intraday_range_degradation": [
   "Mac mini offline this run; MacBook offline → do not hard-connect; iPhone offline; asst_get not rebuilt",
   "holdings snapshot 2026-10-10 05:07 HKT (do not treat unavailable live positions as flat)",
   "关注列表暂不可用（三台离线；不以 11/25 05:20 HKT 缓存当作本档已读）",
   "stock_picks.json not reconfirmed live; local 64-pick copy sha256 dad4b148… generated_at 2026-10-04; mini 35-pick sha256 76bec485… not used",
   "Finnhub not run: no key file on this box refresh; did not recover or scrape keys",
-  "VIX 11/30 close revised in this run 3mo series from prior range record 21.68 to 21.96; 12/01 close 19.31 is vs revised 11/30",
-  "WTI 11/30 close revised from prior range record 82.64 to 82.40; 12/01 close 86.22 is vs revised 11/30",
-  "Brent 11/30 close revised from prior range record 88.19 (invalid high < open) to 95.66; 12/01 close 92.01 is vs revised 11/30, do not use 88.19 as denominator; 1m chartPreviousClose 87.96 unused",
-  "BLS schedule/JOLTS 403; Census C30 403; CNBC 12/01 live/day URLs 404 (used RSS); IBKR press-releases.php 404; Intel newsroom 404/403; Nokia newsroom 404; spacex.com 403; SpaceX IR detail/list some 404; FR dated endpoints once 403; nyfed/treasury RSS parse or 404; ISM Nov subpage 404 this run"
+  "AES Yahoo 12/02 daily OHLC all NULL; last complete bar 2026-12-01 close 15.04; do not treat as 12/02 official close; ATR uses bars through 12/01",
+  "VIX 12/01 close revised in this run 3mo series from prior range record 19.31 to 19.26; 12/02 close 18.24 is vs revised 12/01",
+  "WTI 12/01 close revised from prior range record 86.22 to 86.41; 12/02 close 87.39 is vs revised 12/01",
+  "Brent 12/01 close revised from prior range record 92.01 to 94.79; 12/02 close 92.93 is vs revised 12/01, do not use 92.01 as denominator; 12/02 daily bar has invalid low (94.45) above open/close",
+  "BLS 2026_sched 404 (used empsit schedule 200); CNBC 12/03 live/day URLs 404 (used 12/02 and RSS); IBKR press-releases.php 404; Intel newsroom 404/403; Nokia newsroom 404; SpaceX IR detail/list 404; FCC DA-26-1273 soft 404; ISM services/calendar 404 or 400; EIA wpsrsummary 403; nyfed RSS parse fail; treasury RSS 404; GNews IBKR/INTC once 503"
  ],
- "intraday_range_run_hkt": "2026-12-02 05:13 HKT",
- "intraday_range_trigger": "2026-12-01T21:06:29.742Z",
+ "intraday_range_run_hkt": "2026-12-03 05:12 HKT",
+ "intraday_range_trigger": "2026-12-02T21:02:05.388Z",
  "intraday_news_report_commit": "b3a0b0d",
  "intraday_news_material_new_holding_event": false,
  "intraday_news_major_macro": false,
  "premarket_news_report": "reports/2026-12-02/premarket-news.md",
  "premarket_news_report_commit": "6c94ef0a8e7ad88addf066a767e5e08460ef8e69",
- "intraday_range_report_commit": "1fa09a99122b7f2f03f152c409e586f80e9fb354",
+ "intraday_range_report_commit": "4477a4bba9d5b74a7851248771d723d850043ed9",
  "intraday_news_slot": "sixth",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
@@ -374,16 +363,16 @@
   "unique": 67
  },
  "intraday_range_closes": {
-  "IBKR": 76.0,
-  "INTC": 62.54,
-  "NOK": 8.145,
-  "SPCX": 137.5
+  "IBKR": 76.61,
+  "INTC": 60.5,
+  "NOK": 7.975,
+  "SPCX": 139.87
  },
  "intraday_range_chg_pct_vs_prior": {
-  "IBKR": -3.86,
-  "INTC": 5.64,
-  "NOK": 2.97,
-  "SPCX": -0.3
+  "IBKR": 0.8,
+  "INTC": -3.26,
+  "NOK": -2.03,
+  "SPCX": 1.72
  },
  "intraday_news_history": [
   {
@@ -1863,7 +1852,7 @@
   }
  ],
  "premarket_news_run": "2026-12-02T21:49+08:00",
- "mode": "盘中新闻",
+ "mode": "after-close-range",
  "slot": "sixth",
  "slot_label": "sixth ~14:35 ET / 03:35 HKT (last slot of day)",
  "triggered_at": "2026-12-02T19:35:58.685Z",
@@ -1928,7 +1917,7 @@
   "mac_mini": "offline",
   "macbook": "offline, do not hard-connect"
  },
- "run_id": "run1202e",
+ "run_id": "run1203e",
  "updated_at": "2026-12-03T03:46+08:00",
  "last_premarket_report": "reports/2026-12-02/premarket-news.md",
  "premarket_news_should_push_user": true,
@@ -3728,7 +3717,7 @@
  "premarket_news_state_tip": "085e33dac2a97d142a16464f65fea16f63f85500",
  "premarket_news_state_commit_body": "b1dab9f0d0b54f1704e68e91941a2a32ea906878",
  "state_tip": "085e33dac2a97d142a16464f65fea16f63f85500",
- "date": "2026-12-02",
+ "date": "2026-12-03",
  "trigger_utc": "2026-12-02T15:35:09.502Z",
  "pushed": true,
  "updated_at_utc": "2026-12-01T19:38:27.102Z",
@@ -4048,7 +4037,7 @@
   ]
  },
  "intraday_news_state_commits_note": "sixth body 9b2d05f; tip-sync body ec665b4",
- "date_et": "2026-12-01",
+ "date_et": "2026-12-02",
  "intraday_news_first_slot": {
   "date": "2026-12-01",
   "slot": "first",
@@ -5417,8 +5406,8 @@
   "run_hkt": "2026-11-25T03:46:06+08:00",
   "report_commit": "069b2630b6ed02567ef349cbb7693e597e46f69f"
  },
- "intraday_range_report_path": "reports/2026-12-02/intraday-range.md",
- "intraday_range_obs036": "trigger 2026-12-01T21:06:29.742Z ≈ 05:06:29 HKT / 16:06:29 ET, about +6 min 29 sec vs 05:00 HKT; late_seconds=389, lateMinutes=0; 勿改 cron",
+ "intraday_range_report_path": "reports/2026-12-03/intraday-range.md",
+ "intraday_range_obs036": "trigger 2026-12-02T21:02:05.388Z ≈ 05:02:05 HKT / 16:02:05 EST (2026-12-02), about +125 sec vs 05:00 HKT; late_seconds=125, lateMinutes=0; 勿改 cron",
  "intraday_range_watchlist": {
   "available": false,
   "follow": [],
