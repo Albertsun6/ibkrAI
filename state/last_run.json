@@ -1922,7 +1922,7 @@
  "premarket_news_major_macro": true,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": false,
- "intraday_news_state_commit": "70af18e973e9c6c3fa2eee78bd92600fc8cb2a53",
+ "intraday_news_state_commit": "983a338747633cc2674f60479412095b357c6c77",
  "intraday_news_mode": "intraday_news",
  "intraday_news_prior_slot": {
   "slot": "fifth",
@@ -3430,7 +3430,7 @@
   "mac_mini": "offline",
   "macbook": "offline, do not hard-connect"
  },
- "intraday_news_state_commit_body": "70af18e973e9c6c3fa2eee78bd92600fc8cb2a53",
+ "intraday_news_state_commit_body": "983a338747633cc2674f60479412095b357c6c77",
  "intraday_news_obs036": "trigger 2026-12-02T18:39:09.574Z ≈ 13:39:09 ET / 02:39:09 HKT, about 309 seconds late vs :34; late_seconds=309; timing exact / lateMinutes 0; still fifth intraday news slot (~00-03 HKT fifth hour; 02:34 HKT = 13:34 ET); 勿改 cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -6230,7 +6230,7 @@
   "lateMinutes": 0,
   "report_path": "reports/2026-12-02/intraday-news.md",
   "report_commit": "666860a202a258e6f2345e3a4e3b8a86694d78b0",
-  "state_body": "70af18e973e9c6c3fa2eee78bd92600fc8cb2a53",
+  "state_body": "983a338747633cc2674f60479412095b357c6c77",
   "tip_body": "f3258832c047cc171f0e4aa45a6b140da60e4753",
   "tip": "a098e7d00c1564b79ae6c6058b7216c5bead07d0",
   "run_hkt": "2026-12-03T02:51+08:00"
