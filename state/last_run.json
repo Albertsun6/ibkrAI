@@ -5543,7 +5543,7 @@
  "intraday_news_state_body": "a88d6bc7530336e65b465144995093c695008836",
  "intraday_news_tip_body": "a22968dce56787055f740035ef4eae9a870c532d",
  "tip_body": "6abf8b920e2ac54187db134f5198863aa3c508e9",
- "intraday_news_tip": "b36f4633eb38323f820a0ffb6325e6ecbbe02af3",
+ "intraday_news_tip": "7a1ac543b9f29fc28f5f9cf024c69ec02c1e6a2f",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
  "intraday_news_first_slot_2026_11_26": {
   "trigger": "2026-11-26T14:41:49.343Z",
@@ -6057,8 +6057,8 @@
   "NOK": 7.9599,
   "SPCX": 136.3984
  },
- "final_tip": "b36f4633eb38323f820a0ffb6325e6ecbbe02af3",
- "final_tip_sha": "b36f4633eb38323f820a0ffb6325e6ecbbe02af3",
+ "final_tip": "7a1ac543b9f29fc28f5f9cf024c69ec02c1e6a2f",
+ "final_tip_sha": "7a1ac543b9f29fc28f5f9cf024c69ec02c1e6a2f",
  "trading": false,
  "env_changed": false,
  "intraday_news_first_slot_2026_12_02": {
@@ -6121,7 +6121,7 @@
   "report_commit": "91605ecff94c6ebd06fb7ef2d6299cdc6115eb67",
   "state_body": "a4bd18f4450be90f8473560bebd2ec47a5401418",
   "tip_body": "a22968dce56787055f740035ef4eae9a870c532d",
-  "tip": "b36f4633eb38323f820a0ffb6325e6ecbbe02af3",
+  "tip": "7a1ac543b9f29fc28f5f9cf024c69ec02c1e6a2f",
   "run_hkt": "2026-12-03T00:54+08:00"
  }
 }
