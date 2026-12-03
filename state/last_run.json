@@ -3446,7 +3446,7 @@
  "intraday_range_should_push": true,
  "state_commit_body": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
  "last_report_commit": "820752a39fb8a1febd5922dc79bed3ba78f3cd33",
- "intraday_news_state_tip": "b8b305e4177f16d91a4a6b0be5a54c668b7f2a87",
+ "intraday_news_state_tip": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
  "premarket_news_machines": {
   "mac_mini": "offline",
   "macbook": "offline, do not hard-connect",
@@ -3620,7 +3620,7 @@
  "run_hkt": "2026-12-03T22:50+08:00",
  "premarket_news_state_tip": "cd7086df02be5197968dfa30a4ce95ca470ba8c3",
  "premarket_news_state_commit_body": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
- "state_tip": "cd7086df02be5197968dfa30a4ce95ca470ba8c3",
+ "state_tip": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
  "date": "2026-12-03",
  "trigger_utc": "2026-12-03T14:38:59.309Z",
  "pushed": true,
@@ -5531,7 +5531,7 @@
  "intraday_news_state_body": "eb03f2c045852129c6c81bea2542185d3815a1c1",
  "intraday_news_tip_body": "433526308d7cbbcf138b5ed3113edbf6596d0a7c",
  "tip_body": "433526308d7cbbcf138b5ed3113edbf6596d0a7c",
- "intraday_news_tip": "904c5164c4889a27926ee9684a1f76de33f22a5b",
+ "intraday_news_tip": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
  "intraday_news_first_slot_2026_11_26": {
   "trigger": "2026-11-26T14:41:49.343Z",
@@ -6045,8 +6045,8 @@
   "NOK": 8.0107,
   "SPCX": 137.66
  },
- "final_tip": "cd7086df02be5197968dfa30a4ce95ca470ba8c3",
- "final_tip_sha": "cd7086df02be5197968dfa30a4ce95ca470ba8c3",
+ "final_tip": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
+ "final_tip_sha": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
  "trading": false,
  "env_changed": false,
  "intraday_news_first_slot_2026_12_02": {
@@ -6201,7 +6201,7 @@
   "report_commit": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
   "state_body": "eb03f2c045852129c6c81bea2542185d3815a1c1",
   "tip_body": "433526308d7cbbcf138b5ed3113edbf6596d0a7c",
-  "tip": "",
+  "tip": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
   "major_macro_event": "DOL weekly claims USDL 26-1749-NAT, 181,000, official PDF first verified this slot"
  }
 }
