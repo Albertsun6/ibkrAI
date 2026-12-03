@@ -1898,7 +1898,7 @@
     }
   },
   "run_id": "run1203i2",
-  "updated_at": "2026-12-03T15:46:00.585Z",
+  "updated_at": "2026-12-03T15:46:00.634Z",
   "last_premarket_report": "reports/2026-12-03/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
@@ -1994,9 +1994,9 @@
   "intraday_news_obs038": "trigger 2026-12-03T15:34:40.338Z ≈ 10:34:40 ET / 23:34:40 HKT, about 40 seconds late vs :34; late_seconds=40; timing exact / lateMinutes 0; second intraday news slot (~23-00 HKT :34); Thursday 2026-12-03 regular full session; do not change cron",
   "should_push_user": true,
   "intraday_news_state_commits": {
-    "report": "5e222511168511ca217f24657f7be9de4d847855",
-    "state_body": "ca90d87a582d4a2387c1ec7410459bdcb272d4eb",
-    "tip_body": "375e818f2e99f894f108daca8d0b95163be27046"
+    "report": "435711797ee8bea74ce09af9f51771bf9a7d6f6d",
+    "state_body": "14e278147c6677e9e44c5c621078a8d691ab67a0",
+    "tip_body": "31f250a946ecd29c1bb7b0c723eb8f0ea486c08e"
   },
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-12-03/premarket-news.md",
@@ -2950,7 +2950,7 @@
   "intraday_news_report_commit_full": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
   "state_body": "eb03f2c045852129c6c81bea2542185d3815a1c1",
   "intraday_news_commit": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
-  "intraday_news_state_tip_body": "018acefed482c33ffbb807472e32af56e38298a5",
+  "intraday_news_state_tip_body": "31f250a946ecd29c1bb7b0c723eb8f0ea486c08e",
   "state_tip_body": "213b64eb17e67370effdc53cecc6cb17610ddbc5",
   "premarket_news_official": {
     "adp_ner_november_2026": {
@@ -5007,6 +5007,7 @@
     "trigger": "2026-12-03T15:34:40.338Z",
     "major_macro_event": "ISM November 2026 Services PMI 55.8 official PR, first verified this slot",
     "report_commit": "435711797ee8bea74ce09af9f51771bf9a7d6f6d",
-    "state_body": "14e278147c6677e9e44c5c621078a8d691ab67a0"
+    "state_body": "14e278147c6677e9e44c5c621078a8d691ab67a0",
+    "tip_body": "31f250a946ecd29c1bb7b0c723eb8f0ea486c08e"
   }
 }
