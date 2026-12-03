@@ -1898,13 +1898,13 @@
     }
   },
   "run_id": "run1203i2",
-  "updated_at": "2026-12-03T15:46:00.493Z",
+  "updated_at": "2026-12-03T15:46:00.585Z",
   "last_premarket_report": "reports/2026-12-03/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
   "premarket_news_material_new_holding_event": false,
   "intraday_news_should_push_user": true,
-  "intraday_news_state_commit": "823360862c33b2b2af50ec4c91fe5dae4f5ff34a",
+  "intraday_news_state_commit": "14e278147c6677e9e44c5c621078a8d691ab67a0",
   "intraday_news_mode": "盘中新闻",
   "intraday_news_prior_slot": {
     "slot": "fifth",
@@ -2003,7 +2003,7 @@
   "premarket_window_et": "2026-12-02T17:00/2026-12-03T08:35",
   "premarket_news_state_commit": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
   "report_commit": "435711797ee8bea74ce09af9f51771bf9a7d6f6d",
-  "state_commit": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
+  "state_commit": "14e278147c6677e9e44c5c621078a8d691ab67a0",
   "push_reason": "SHORT because major_macro=true: official ISM Services PMI first verified this slot. material_new_holding_event=false. Claims already SHORT earlier today, CONT.",
   "intraday_news_finnhub_detail": {
     "reads": "67/67",
@@ -2088,7 +2088,7 @@
     "iphone": "offline",
     "checked_at_hkt": "2026-12-03 22:41 HKT"
   },
-  "intraday_news_state_commit_body": "823360862c33b2b2af50ec4c91fe5dae4f5ff34a",
+  "intraday_news_state_commit_body": "14e278147c6677e9e44c5c621078a8d691ab67a0",
   "intraday_news_obs036": "trigger 2026-12-03T14:38:59.309Z ≈ 09:38:59 ET / 22:38:59 HKT, about 4 minutes 59 seconds late vs :34; late_seconds=299; timing exact / lateMinutes 0; still first intraday news slot (~22-23 HKT :34); Thursday 2026-12-03 regular full session (NYSE/Nasdaq calendars reconfirmed; Thanksgiving 11/26 closed, Friday 11/27 early close 13:00 ET; Friday 12/04 regular full session, BLS November Employment Situation scheduled 08:30 ET not yet printed; next early close Dec 24, Christmas Dec 25); do not change cron",
   "ok": true,
   "yahoo_atr_ok": 67,
@@ -5006,6 +5006,7 @@
     "lateMinutes": 0,
     "trigger": "2026-12-03T15:34:40.338Z",
     "major_macro_event": "ISM November 2026 Services PMI 55.8 official PR, first verified this slot",
-    "report_commit": "435711797ee8bea74ce09af9f51771bf9a7d6f6d"
+    "report_commit": "435711797ee8bea74ce09af9f51771bf9a7d6f6d",
+    "state_body": "14e278147c6677e9e44c5c621078a8d691ab67a0"
   }
 }
