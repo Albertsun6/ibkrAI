@@ -1908,7 +1908,7 @@
     }
   },
   "run_id": "run1203i2",
-  "updated_at": "2026-12-03T16:53:01.134016+00:00",
+  "updated_at": "2026-12-03T16:53:01.186195+00:00",
   "last_premarket_report": "reports/2026-12-03/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
@@ -2004,9 +2004,9 @@
   "intraday_news_obs038": "trigger 2026-12-03T16:41:34.957Z ≈ 11:41:34 ET / 00:41:34 HKT, about 7 min 35 s late vs :34; late_seconds=455; timing exact / lateMinutes 0; third intraday news slot (~0-1 HKT :34); Thursday 2026-12-03 regular full session; do not change cron",
   "should_push_user": false,
   "intraday_news_state_commits": {
-    "report": "435711797ee8bea74ce09af9f51771bf9a7d6f6d",
-    "state_body": "14e278147c6677e9e44c5c621078a8d691ab67a0",
-    "tip_body": "31f250a946ecd29c1bb7b0c723eb8f0ea486c08e"
+    "report": "29cad6219539fcbfcaeeb7b25a43e15f192929aa",
+    "state_body": "1951e30d425f809ab3bf6f8a3f8a74069bb87f56",
+    "tip_body": "a48ec32550467d317308fb327f314fc9c915d42e"
   },
   "premarket_status": "ok_degraded",
   "premarket_report": "reports/2026-12-03/premarket-news.md",
@@ -2325,7 +2325,7 @@
   "trigger_utc": "2026-12-03T14:38:59.309Z",
   "pushed": true,
   "updated_at_utc": "2026-12-01T19:38:27.102Z",
-  "updated_at_hkt": "2026-12-04T00:53:01.134011+08:00",
+  "updated_at_hkt": "2026-12-04T00:53:01.186190+08:00",
   "premarket_news_push_reason": "SILENT: material_new_holding_event=false and major_macro=false; holdings EDGAR 0 this window (17:00 ET 12/02–08:50 ET 12/03); NOK official Threat Intelligence Report dated Espoo 03 December 2026 08:00 Europe/Amsterdam (02:00 ET) is a newsroom study PR, not an 8-K/6-K, recorded not raised; IBKR Form 4 12/02 16:01 ET already recorded in after-close range, before this window start; ADP ITEMDATE still 2026-12-02 08:15:00 EST, +76,000 / October revised to 67,000, already SHORT, CONT; GDPNow still 3.1% Updated December 01, 2026 Next December 08, 2026, slides LM 2026-12-01 15:55:09 GMT and model table LM 2026-12-01 16:13:58 GMT unchanged, already SHORT, CONT; NFP scheduled Dec 4 08:30 ET not yet printed (current empsit still October USDL-26-1632; archive empsit_12042026.htm 404); ISM 55.4 and S&P 53.8, PCE/GDP, EIA PMM/WPSR, FCC DA-26-1273, SpaceX IR Trump Account, IBKR November metrics, BLS county/metro, White House permitting reform (hash and dateModified unchanged, still on the desk unsigned) CONT; Fed RSS 0 this window, Dec 3 monetary/other probes 404, no new rate decision; Thursday premarket px/futures/VIX/oil/gold alone not enough; do not short-push 无变化",
   "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-12-03/premarket-news.md",
   "premarket_news_run_hkt": "2026-12-03T21:46+08:00",
@@ -2873,7 +2873,7 @@
   "intraday_news_report_commit_full": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
   "state_body": "eb03f2c045852129c6c81bea2542185d3815a1c1",
   "intraday_news_commit": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
-  "intraday_news_state_tip_body": "31f250a946ecd29c1bb7b0c723eb8f0ea486c08e",
+  "intraday_news_state_tip_body": "a48ec32550467d317308fb327f314fc9c915d42e",
   "state_tip_body": "213b64eb17e67370effdc53cecc6cb17610ddbc5",
   "premarket_news_official": {
     "adp_ner_november_2026": {
@@ -4971,6 +4971,7 @@
     "trigger": "2026-12-03T16:41:34.957Z",
     "note": "EIA NGS official print first verified; recorded not raised (WPSR precedent); no holdings hard event",
     "report_commit": "29cad6219539fcbfcaeeb7b25a43e15f192929aa",
-    "state_body": "1951e30d425f809ab3bf6f8a3f8a74069bb87f56"
+    "state_body": "1951e30d425f809ab3bf6f8a3f8a74069bb87f56",
+    "tip_body": "a48ec32550467d317308fb327f314fc9c915d42e"
   }
 }
