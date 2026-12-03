@@ -1857,12 +1857,12 @@
  "major_macro": false,
  "major_macro_note": "No new major official US macro print this window. GDPNow still 3.1% Updated December 01 Next December 08, already SHORT third slot, CONT. ISM 55.4% and S&P Global 53.8 already SHORT, CONT. PCE/GDP hashes unchanged, CONT. Bowman 12/01 testimony text unchanged, not a rate decision, not raised. FR documents count=45 and PI count=70 timestamps unchanged. JOLTS/construction official pages 403, media not enough. EIA Petroleum Marketing Monthly official page hash unchanged vs fifth (already recorded not raised fifth). Tuesday regular full session is known calendar. Open px/futures/VIX/oil ordinary moves not enough.",
  "prev_premarket": {
-  "trigger": "2026-12-02T13:35:38.336Z",
-  "report": "reports/2026-12-02/premarket-news.md",
-  "commit": "6c94ef0a8e7ad88addf066a767e5e08460ef8e69",
-  "window_et": "2026-12-01T17:00/2026-12-02T08:35",
-  "note": "12/02 盘前 ok_degraded SHORT：周三常规完整交易日（官方日历再核，NYSE 哈希与区间档相同，Nasdaq 假期表仅页头提示差异）；三台离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B；GC=F 本档 08:30 ET 有效价 3672.5）；个股 regular 仍为周二收盘，本档有周三盘前 1 分钟棒（持仓四只均有），不能把周二收盘/盘后写成今日盘前；EDGAR 67/67 hits=90 holdings_filings=0（选股侧 SIG 8-K/10-Q 业绩、GFI 6-K 修订提议、LITE 425、TSLA DEFA14A，例行 JPM 424B2/FWP/424B3 与 Form 4/144，只记不抬持仓）；major_macro=true：ADP 11 月全国就业报告官方新闻稿 2026-12-02 08:15 EST，私营部门 +76,000，10 月从 86,000 下修至 67,000；GDPNow 3.1% Updated Dec 01 Next Dec 08 已 SHORT 标续，幻灯片 LM 仍 2026-12-01 15:55:09 GMT、模型表仍 2026-12-01 16:13:58 GMT；ISM 55.4 与 S&P 53.8、PCE/GDP、FCC DA-26-1273、SpaceX IR Trump Account（PDF LM 仍 2026-11-25 19:15:25 GMT）、IBKR 11 月指标、FedNow/Reg J、EIA PMM、Bowman 证词均标续；JOLTS 官网本档 200，官方印发 12/01 10:00 ET 不在本窗，不当作本档新节点；持仓无新硬事件；should_push_user=true wake_parent=true",
-  "silent_or_short": "SHORT"
+  "trigger": "2026-12-03T13:35:44.353Z",
+  "report": "reports/2026-12-03/premarket-news.md",
+  "commit": "820752a39fb8a1febd5922dc79bed3ba78f3cd33",
+  "window_et": "2026-12-02T17:00/2026-12-03T08:35",
+  "note": "12/03 盘前 ok_degraded SILENT：周四常规完整交易日（官方日历再核，NYSE 哈希与区间档相同）；三台离线不硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B；GC=F 本档 08:29 ET 有效价 3795.0）；个股 regular 仍为周三收盘，本档有周四盘前 1 分钟棒（持仓四只均有；67 只中 63 只有周四盘前棒，AES/ETR/SIG/SO 无），不能把周三收盘/盘后写成今日盘前；AES 仍无 12/02 完整日K；EDGAR 67/67 hits=47 holdings_filings=0（选股侧 LITE 425 炉边谈话、TSLA DEFA14A，例行 JPM 424B2/FWP/424B3 与 Form 4/Form 3，只记不抬持仓）；NOK 官网 12/03 02:00 ET 威胁情报报告新闻稿只记，不是 8-K/6-K，不抬；major_macro=false：ADP ITEMDATE 仍 2026-12-02 08:15:00 EST、+76,000 / 10 月下修至 67,000，已 SHORT 标续；GDPNow 3.1% Updated Dec 01 Next Dec 08 已 SHORT 标续，幻灯片 LM 仍 2026-12-01 15:55:09 GMT、模型表仍 2026-12-01 16:13:58 GMT；非农日程仍 12/04 08:30 ET，现行页仍是十月报告，档案 1204 404，未到点；ISM 55.4 与 S&P 53.8、PCE/GDP、EIA PMM/WPSR、FCC DA-26-1273、SpaceX IR Trump Account（PDF LM 仍 2026-11-25 19:15:25 GMT）、IBKR 11 月指标与 12/8 高盛预告、BLS 县区/都会区、白宫许可改革页哈希与 dateModified 未变，均标续或只记；持仓无新硬事件；should_push_user=false wake_parent=false；不向用户推送无变化",
+  "silent_or_short": "SILENT"
  },
  "machines": {
   "mac_mini": "offline",
@@ -2128,9 +2128,9 @@
  "premarket_status": "ok_degraded",
  "premarket_report": "reports/2026-12-03/premarket-news.md",
  "premarket_window_et": "2026-12-02T17:00/2026-12-03T08:35",
- "premarket_news_state_commit": "b1dab9f0d0b54f1704e68e91941a2a32ea906878",
+ "premarket_news_state_commit": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
  "report_commit": "820752a39fb8a1febd5922dc79bed3ba78f3cd33",
- "state_commit": "b1dab9f0d0b54f1704e68e91941a2a32ea906878",
+ "state_commit": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
  "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; holdings EDGAR 0 this window (17:00 ET 12/02–08:50 ET 12/03); NOK official Threat Intelligence Report dated Espoo 03 December 2026 08:00 Europe/Amsterdam (02:00 ET) is a newsroom study PR, not an 8-K/6-K, recorded not raised; IBKR Form 4 12/02 16:01 ET already recorded in after-close range, before this window start; ADP ITEMDATE still 2026-12-02 08:15:00 EST, +76,000 / October revised to 67,000, already SHORT, CONT; GDPNow still 3.1% Updated December 01, 2026 Next December 08, 2026, slides LM 2026-12-01 15:55:09 GMT and model table LM 2026-12-01 16:13:58 GMT unchanged, already SHORT, CONT; NFP scheduled Dec 4 08:30 ET not yet printed (current empsit still October USDL-26-1632; archive empsit_12042026.htm 404); ISM 55.4 and S&P 53.8, PCE/GDP, EIA PMM/WPSR, FCC DA-26-1273, SpaceX IR Trump Account, IBKR November metrics, BLS county/metro, White House permitting reform (hash and dateModified unchanged, still on the desk unsigned) CONT; Fed RSS 0 this window, Dec 3 monetary/other probes 404, no new rate decision; Thursday premarket px/futures/VIX/oil/gold alone not enough; do not short-push 无变化",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
@@ -3432,7 +3432,7 @@
   }
  },
  "premarket_report_commit": "820752a39fb8a1febd5922dc79bed3ba78f3cd33",
- "premarket_state_commit": "b1dab9f0d0b54f1704e68e91941a2a32ea906878",
+ "premarket_state_commit": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
  "intraday_news_premarket_bridge": "premarket SILENT (Empire/Jefferson/Nowcast/FSR recorded not raised); first slot SHORT official BIS IFR",
  "intraday_news_push": "SILENT",
  "intraday_news_machines": {
@@ -3487,7 +3487,7 @@
  },
  "intraday_range_material_new": false,
  "intraday_range_should_push": true,
- "state_commit_body": "b1dab9f0d0b54f1704e68e91941a2a32ea906878",
+ "state_commit_body": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
  "last_report_commit": "820752a39fb8a1febd5922dc79bed3ba78f3cd33",
  "intraday_news_state_tip": "b8b305e4177f16d91a4a6b0be5a54c668b7f2a87",
  "premarket_news_machines": {
@@ -3670,7 +3670,7 @@
  "trigger": "2026-12-02T15:35:09.502Z",
  "run_hkt": "2026-12-02T23:48+08:00",
  "premarket_news_state_tip": "085e33dac2a97d142a16464f65fea16f63f85500",
- "premarket_news_state_commit_body": "b1dab9f0d0b54f1704e68e91941a2a32ea906878",
+ "premarket_news_state_commit_body": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
  "state_tip": "085e33dac2a97d142a16464f65fea16f63f85500",
  "date": "2026-12-03",
  "trigger_utc": "2026-12-02T15:35:09.502Z",
@@ -3699,7 +3699,7 @@
  "branch": "claude/reports",
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "820752a",
- "state_commit_body_short": "b1dab9f",
+ "state_commit_body_short": "133205d",
  "state_tip_short": "085e33d",
  "intraday_range_macro_quotes": {
   "^DJI": {
@@ -3978,7 +3978,7 @@
  "intraday_range_state_tip": "90a4348809fe94f241a867ffa6647ddb711e4944",
  "intraday_range_state_tip_short": "ee2170d",
  "read_only": true,
- "state_commit_short": "b1dab9f",
+ "state_commit_short": "133205d",
  "premarket_bridge": {
   "commit": "e221001",
   "commit_full": "e2210016b6a3edb98c9922b32ce6072a6c066079",
@@ -4304,12 +4304,12 @@
  },
  "intraday_news_sources_note": "Finnhub not run (no_key_file). EDGAR 67/67 this window hits 9 holdings 0. Watchlist unavailable. Holdings snapshot 2026-10-10 05:07 HKT.",
  "premarket_news_report_commit_full": "820752a39fb8a1febd5922dc79bed3ba78f3cd33",
- "premarket_news_state_commit_full": "b1dab9f0d0b54f1704e68e91941a2a32ea906878",
+ "premarket_news_state_commit_full": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
  "premarket_news_state_tip_short": "085e33d",
  "intraday_news_state_commit_full": "1e84d05334d82817b51b6f6bb3bf109506b436e4",
  "intraday_news_state_tip_short": "b8b305e",
  "intraday_news_report_commit_full": "b3a0b0de2de43fc8b520d1c148067d92404b0d4a",
- "state_body": "a88d6bc7530336e65b465144995093c695008836",
+ "state_body": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
  "intraday_news_commit": "dd3592ad6972b5150f824255050ccea60ed7c383",
  "intraday_news_state_tip_body": "018acefed482c33ffbb807472e32af56e38298a5",
  "state_tip_body": "4248d67ec6021f1fea01e2661f20b1060231ec3f",
