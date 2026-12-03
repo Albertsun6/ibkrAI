@@ -1,3 +1,112 @@
+# 盘中新闻（持仓+选股+关注）· 2026-12-03 周四第二档（常规完整交易日）
+
+> 降级说明：ListMachines 约 **23:37 HKT 2026-12-03** 再查：Mac mini（machineId 072d4fa3-…）**离线**，MacBook（machineId 6720f21c-…）**离线**，iPhone Duo（machineId 5b285246-…）**离线**。**不要硬连**。未 SSH、未硬连、未重建 /tmp/asst_get.py。合天引擎 Gateway 与 HMAC 助手脚本本档均未能现场读取。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**不能把读不到的实盘持仓当成已清仓**；快照后若有成交，股数可能不准。选股 64 只为本地副本（generated_at 2026-10-04T21:09:08+08:00，sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`，data_as_of 2026-10-02），**本档未现场复核**。Mac mini 35 只名单**不用**。关注列表 **暂不可用**；不以 11/25 05:20 HKT 缓存（watch=NOK）当作本档已读，亦不计入新票。股票池去重 **67**（4 持仓 + 64 选股 − 重叠 SPCX）。Finnhub：**本档无密钥文件**（`/tmp/finnhub_key.txt` 不存在；三台离线，未从钥匙串恢复），**未跑** company-news / general / quote，不伪造计数。Yahoo 1 分钟 includePrePost（BRK.B 按 `BRK-B`）符号 **78/78**，且 78 只均有至少一根周四 RTH 1 分钟棒。本档已开盘，持仓与主要指数均有 **周四 RTH 1 分钟成交**（主采集持仓最后棒约 **10:37 ET**，现金指数约 **10:38 ET**），**不能把周三收盘、周四盘前 1 分钟、或第一档约 09:42 ET 的价写成现价**。**AES** 有周四 RTH 1 分钟棒，但最后有效棒停在 **09:46 ET、15.04（chg 0.00%）**，主采集至约 10:38 ET 未见更晚的 1 分钟棒，**不能把 15.04 写成约 10:37 ET 的现价**。Yahoo TNX / VIX 本档已有开盘后 1 分钟棒，最后有效棒约 **10:23 ET**。期货/原油/黄金主采集最后棒约 **10:27–10:28 ET**。EDGAR **67/67**，命中 7（JPM 例行 424B2×6、NEM Form 144×1），持仓 0；与第一档 12 条 JPM 424B2 受理号均不重复，按本窗新见记录，只记不抬。官方页主脚本合计 **200×106、404×50、403×7、500×3、503×1、400×1（共 168）**；另核 GDPNow 幻灯片/模型表头 200、SpaceX 官方 PDF 头 200，并另取 ISM 经 PR Newswire 的 11 月服务业 PMI 官方稿 HTTP 200。SpaceX 官方 PDF Last-Modified 仍为 **2026-11-25 19:15:25 GMT**。ismworld.org 服务业十二月路径本档 HTTP 200，但落地为登录/验证码页（约 922 字节），**不以该站会员全文代替已核到的官方新闻稿**。newsroom.intel.com 403；Nokia 新闻室/列表路径 404。MBA.org 本档 403。EIA `ir.eia.gov/wpsr/wpsrsummary.pdf` 本档 403。劳工部初请官方 PDF 本档再取 HTTP 200，文号与数字相对第一档未变，标续、不再短推。本窗首次核实 ISM 11 月服务业 PMI 官方新印发（第一档窗口结束于 10:00 ET 印发点之前，当时明确未预记），故 **SHORT**。
+
+模式：**盘中新闻**（定时约 22–23 与 0–3 点 :34 HKT 第二档；timing exact / lateMinutes 0）· 运行时刻 2026-12-03 23:37–23:41 HKT / 10:37–10:41 ET
+触发：2026-12-03T15:34:40.338Z ≈ 10:34:40 ET / 23:34:40 HKT，较 :34 约晚 **40 秒**（late_seconds=40），仍属盘中第二档（约 23–00 点 :34 HKT），**OBS-036 / SUG-021 勿改 cron**。
+窗口：12/03 约 **09:42/09:44 ET → 约 10:37/10:41 ET**（第一档行情主采集约 09:42 ET，官网主脚本约 09:43:52 ET，行情复核约 09:44 ET；本档触发 10:34:40 ET；行情主采集约 10:37–10:38 ET / 23:37–23:38 HKT，GDPNow/SpaceX 头约 10:37:50 ET，EDGAR 约 10:38:43 ET，ISM 官方新闻稿另取约 10:39:05 ET，官方主脚本收工约 10:39:27 ET / 23:39:27 HKT，补抓约 10:40:51 ET；EDGAR 脚本窗口 09:42–11:00 ET。第一档已 SHORT 的初请、以及已记/已 SHORT 事项标续，不重抬）。12/03 为**完整常规交易日**，09:30 ET 已开市，16:00 ET 尚未收盘。
+
+行情口径：**2026-12-03 周四为常规完整交易日，不是休市，也不是提前收盘日**。官方日历再核：[NYSE hours-calendars](https://www.nyse.com/markets/hours-calendars) 确认感恩节 **Thursday, November 26, 2026** 休市，**Friday, November 27, 2026** 与下一档提前收盘 **Thursday, December 24, 2026** 均为 **1:00 p.m. ET**，圣诞节 **Friday, December 25** 休市（NYSE 表亦写 Christmas Day observed / Monday, December 25 的其他年份口径；2026 年圣诞节本身为周五）。[Nasdaq holiday schedule](https://www.nasdaq.com/market-activity/stock-market-holiday-schedule) 同口径：12/24 Early Close 1:00 p.m.、12/25 Closed。对照周三 2026-12-02 常规收盘（**不是今日盘中现价**）：IBKR **76.61**、INTC **60.50**、NOK Yahoo prev **7.98**、SPCX **139.87**。第一档约 09:42 ET 对照（**不是本档现价**）：IBKR **76.709（+0.13%）**、INTC **61.57（+1.77%）**、NOK **8.12（+1.82%）**、SPCX **139.58（−0.21%）**。本档持仓与主要指数现价用周四开盘后 1 分钟棒（约 **10:37–10:38 ET**）。
+
+---
+
+### 股票池
+
+| 来源 | 数量 | 说明 |
+| --- | --- | --- |
+| 持仓 | 4 | IBKR / INTC / NOK / SPCX，10/10 快照，STK，无期权行；本档未现场读取 |
+| 选股 | 64 | 本地副本，generated_at 2026-10-04T21:09:08+08:00，**本档未现场复核** |
+| 关注 | 0（暂不可用） | 三台离线；不以 11/25 缓存当作本档已读 |
+| 去重合计 | **67** | 4 + 64 − 重叠 SPCX |
+
+---
+
+### 宏观
+
+1. **新印发 · ISM 11 月服务业 PMI（官方已核，本档短推）：** 本窗覆盖典型 **10:00 ET** 印发点（12/03 周四为 12 月第三个工作日）。第一档窗口约结束于 09:42/09:44 ET，当时明确**不得预记**尚未印发的服务业 PMI。本档核到 ISM 经其官方发布渠道 [PR Newswire](https://www.prnewswire.com/news/institute-for-supply-management/) 发布的新闻稿：[Services PMI® at 55.8%; November 2026 ISM® Services PMI® Report](https://www.prnewswire.com/news-releases/services-pmi-at-55-8-november-2026-ism-services-pmi-report-302955892.html)，HTTP **200**；JSON-LD `datePublished` **2026-12-03T15:00:00Z**（即 **10:00:00 ET**），`dateModified` **2026-12-03T15:01:28Z**；响应头 Last-Modified **Thu, 03 Dec 2026 15:03:04 GMT**。电头：TEMPE, Ariz., Dec. 3, 2026 /PRNewswire/。由 Steve Miller, CPSM, CSCP, Chair of the ISM® Services Business Survey Committee 印发。正文关键数字（均为官方稿原文口径）：**Services PMI® 55.8%**，较 10 月 **54.5%** 升 **1.3** 个百分点，连续第 **29** 个月位于扩张区间，亦高于 12 个月均值 54.5%；商务活动/Business Activity **59.4%**（10 月 53.8%，+5.6）；新订单 **61.9%**（10 月 55.9%，+6.0）；就业 **48.9%**（10 月 51.4%，−2.5，三个月来首次回到收缩）；供应商交货 **52.9%**（10 月 56.7%，−3.8，连续第 24 个月高于 50，表示交货变慢）；价格指数 **68.5%**（10 月 73.0%，−4.5）；库存 **58.9%**（10 月 55.4%，+3.5）；库存情绪 **53.8%**（10 月 52.1%，+1.7）；积压订单 **50.5%**（10 月 58.0%，−7.5）；新出口订单 **56.1%**（10 月 55.2%，+0.9）；进口 **51.1%**（10 月 54.2%，−3.1）。15 个行业报增长、3 个报收缩。Miller 称 11 月 Services PMI® 对应年化实际 GDP 约 **2.4** 个百分点的增幅。ismworld.org 服务业十二月路径（`…/ism-report-on-business/services/december/`，以及重定向后的 `ism-pmi-reports/services/december/`）本档 HTTP 200，但落地为登录/验证码页，**未取到该站会员全文**；服务业目录/十一月页/媒体室 404，日历页 400。不以二手媒体代替官网：辅助 RSS / Yahoo/Google 新闻本窗未单独作为依据。按规则，本档**首次官方核实** ISM 服务业官方 PMI 印发，判 **major_macro=true**，短推。不是联储利率决议，也不是 12/04 非农，也不是今早已 SHORT 的初请失业金。
+2. **续 · 每周初请失业金：** 同一官方 PDF [https://www.dol.gov/ui/data.pdf](https://www.dol.gov/ui/data.pdf) 本档再取 HTTP **200**（约 10:39 ET），文号仍为 **USDL 26-1749-NAT**，禁令至 2026-12-03 08:30 ET；季调初请仍为截至 11 月 28 日当周 **181,000**，续请仍为截至 11 月 21 日当周 **1,730,000**，投保失业率仍 **1.1%**，四周均值仍 **194,000**。相对第一档已核实文本，未见新的修正或再发布。已在第一档 SHORT，本档标续，**不再短推**。对本 PDF 另做 HEAD 得 403，不以该次 HEAD 否定已取到的 200 文本。
+3. **续 · ADP 11 月全国就业报告：** 官网稿 [ITEMDATE 仍为 2026-12-02 08:15:00 EST](https://mediacenter.adp.com/2026-12-02-ADP-National-Employment-Report-Private-Sector-Employment-Increased-by-76,000-Jobs-in-November)，私营部门就业 +76,000，10 月下修至 67,000。已 SHORT，本档标续，不再短推。不是 BLS 非农。
+4. **续 · Atlanta Fed GDPNow：** 专页仍为 **3.1%**，Fourth-Quarter GDPNow Estimate for 2026:Q4，**Updated: December 01, 2026**，**Next update: December 08, 2026**。幻灯片 HEAD Last-Modified 仍为 **Tue, 01 Dec 2026 15:55:09 GMT**，模型表仍为 **Tue, 01 Dec 2026 16:13:58 GMT**（约 10:37:50 ET 再核）。已 SHORT，标续。
+5. **续 · ISM / 标普全球制造业 PMI：** ISM 11 月制造业 PMI **55.4%** 官方稿 Last-Modified 仍为 **Tue, 01 Dec 2026 15:01:24 GMT**（[PR Newswire 302952974](https://www.prnewswire.com/news-releases/manufacturing-pmi-at-55-4-november-2026-ism-manufacturing-pmi-report-302952974.html)），已 SHORT，本窗无新稿，标续。
+6. **未到点 · BLS 11 月非农 Employment Situation：** 官方日历仍为 **December 4, 2026 08:30 AM**。现行页仍是 **THE EMPLOYMENT SITUATION — OCTOBER 2026**，文号 **USDL-26-1632**（禁令至 2026-11-06 08:30 ET）。档案页 `empsit_12042026.htm` 本档 404。**未到点，不得预记已印发**。
+7. **续 / 只记 · EIA 每周石油库存：** 通常在周三 10:30 ET 印发。本档官方每周页可见周次下拉含 **December 2, 2026**，未见可核到的周四新印发点；`ir.eia.gov/wpsr/wpsrsummary.pdf` 本档 403。不把周四误当成新印发点，标续。
+8. **只记 · 联储：** 不是利率决议日。FOMC 日程仍为 **December 8–9**（12/9 14:00 ET 声明 / 14:30 ET 记者会）。本窗 Fed 新闻稿 RSS、货币政策 RSS、讲话/证词 RSS **未见 12/03 新条目**（最新新闻稿仍为 12/01 other20261201a FedNow 中介规则；Bowman 证词页为 12/01）。例行讲话即使有也不自动升格。
+9. **续 · 白宫许可改革：** 专页标题仍为送达总统案头，**不是已签署成法**。`article:published_time` 仍为 **2026-12-02T04:28:28+00:00**，`article:modified_time` 仍为 **2026-12-02T19:04:42+00:00**。白宫新闻/简报列表本档仍把该条列为送达案头。标续，不升格。
+
+---
+
+### 公司 / 持仓
+
+- **IBKR：** IR 主页本档 200，可见 12/01 月度指标与 12/8 高盛会议预告，已报，标续。本窗无新的 8-K。董事 Lori A Conkling 10b5-1 买 25 股的 Form 4 已在收盘后区间只记不抬，本窗未见新的 8-K/官网硬声明。
+- **INTC：** newsroom.intel.com 本档 403。无本窗新的 8-K 或可引用官网硬声明。价量单独不够抬。
+- **NOK：** 新闻室/releases 列表路径 404。新闻侧栏可见 **03 Dec 2026**「Nokia study finds AI agents now instigating network attacks as threats broaden」（[新闻稿](https://www.nokia.com/newsroom/nokia-study-finds-ai-agents-now-instigating-network-attacks-as-threats-broaden/)），与盘前已记、只记不抬的 12/03 02:00 ET Threat Intelligence Report 为同一类研究发布，标续，不抬。已报 Utility Connect / 2027 财务日历等官网稿标续。本窗无新的 6-K/8-K 或并购、指引重大修正、监管处罚、停牌类硬声明。
+- **SPCX / SpaceX：** 官方 IR PDF Last-Modified 仍为 **Wed, 25 Nov 2026 19:15:25 GMT**（HEAD 与 GET 一致，约 10:37:50 ET 再核），标续。`spacex.com/updates` 本档 200，可见正文几乎为空；IR 首页 200，详情/新闻列表软 404。无新官方 8-K 或硬声明。
+- 期权只挂在标的下。本档快照无期权行。
+
+---
+
+### EDGAR
+
+脚本窗口 **2026-12-03T09:42:00–11:00:00 ET**（受理时间转到 ET），读取 **67/67**，缺失 0、错误 0。命中 **7**：JPM 例行 **424B2×6**（定价补充 / 初步定价补充）、NEM **Form 144×1**。持仓 IBKR / INTC / NOK / SPCX **0** 条。这 7 条与第一档 12 条 JPM 424B2 的受理号均不重复，按本窗新见记录，**只记不抬**。第一档 until 为 10:00/10:10 ET，但其实际采集约 09:43:50 ET；即使时间窗有交叠，也不把第一档已写条目重抬。例行 424B2 与小额 Form 144 不够抬。
+
+---
+
+### 行情（Yahoo 1 分钟 includePrePost，主采集约 10:37–10:38 ET）
+
+对照为周三官方/Yahoo 收盘，现价为周四 RTH 1 分钟 last print，不是盘前 last，也不是第一档约 09:42 ET 的价。
+
+| 标的 | 周三收（对照） | 周四 RTH（约 10:37–10:38 ET，除非另注） | 涨跌 |
+| --- | --- | --- | --- |
+| IBKR | 76.61 | 77.07（高/低 77.42 / 75.515，成交 819,720） | +0.60% |
+| INTC | 60.50 | 62.225（高/低 62.99 / 60.95，成交 26,434,569） | +2.85% |
+| NOK | 7.98（Yahoo prev） | 8.28（高/低 8.34 / 8.08，成交 16,095,810） | +3.76% |
+| SPCX | 139.87 | 139.435（高/低 140.70 / 137.93，成交 22,051,937） | −0.31% |
+| ^DJI | 51257.32 | 50952.83（约 10:38 ET；高/低 51052.04 / 50736.04） | −0.59% |
+| ^GSPC | 7401.26 | 7367.12（约 10:38 ET） | −0.46% |
+| ^IXIC | 24689.012 | 24627.979（约 10:38 ET） | −0.25% |
+| ^VIX | 18.38 | **19.58**（最后有效棒 **10:23 ET**） | +6.53% |
+| ^TNX | 5.0759997 | **5.06%**（最后有效棒 **10:23 ET**） | −0.32% |
+| YM=F | 51331 | 51045（最后棒 **10:28 ET**） | −0.56% |
+| ES=F | 7414.75 | 7383.75（10:28 ET） | −0.42% |
+| NQ=F | 27415 | 27508.75（10:28 ET） | +0.34% |
+| CL=F | 86.99 | 84.95（10:28 ET） | −2.35% |
+| BZ=F | 92.66 | 90.63（10:27 ET） | −2.19% |
+| GC=F | 3679.5 | 3785.5（10:28 ET） | +2.88% |
+
+盘前对照（不是现价）：IBKR 09:27 ET 75.60，INTC / SPCX 09:29 ET 分别为 60.98 / 138.43，NOK 09:14 ET 8.05。第一档约 09:42 ET 对照见上文，不把第一档价写成同一时刻。期货/油金最后棒约 10:27–10:28 ET，略早于持仓主采集，已在表中标明，不混用。AES 最后有效 1 分钟棒 **09:46 ET、15.04**，不写入上表当作 10:37 现价。价量、期货、VIX、油金单独不够抬。
+
+---
+
+### 判断与是否短推
+
+- `material_new_holding_event` = **false**（本窗持仓无新的 8-K/6-K 或官网硬声明。EDGAR 持仓新申报 0。NOK 12/03 威胁情报/AI agents 研究稿已在盘前只记不抬，标续。IBKR Form 4 / 11 月指标 / 12/8 预告标续。SpaceX IR PDF Last-Modified 未变，标续。INTC 无新官网硬声明。价量单独不够抬。）
+- `major_macro` = **true**（ISM 11 月服务业 PMI 官方新印发，Services PMI 55.8%，官方稿 10:00 ET，本档首次核实。第一档明确未预记 10:00 印发点。今早已 SHORT 的劳工部初请失业金文号与数字未变，标续、不再短推。ADP、GDPNow 3.1%、ISM 制造业 55.4%、白宫许可改革未签署等均标续。BLS 非农日程仍 12/04 08:30 ET，未到点。不是联储利率决议。价量、二手媒体不够抬。）
+- `should_push_user` = **true**（因 major_macro → **SHORT**）
+- `wake_parent` = **true**
+- 短推正文：
+
+峰哥，ISM 11 月服务业 PMI 官方已印发：Services PMI 55.8%（10 月 54.5%，升 1.3 个百分点，连续第 29 个月扩张）。商务活动 59.4%，新订单 61.9%，就业 48.9%（三个月来首次回到收缩），供应商交货 52.9%，价格指数 68.5%。官方稿 2026-12-03 10:00 ET，ISM 经 PR Newswire 发布：https://www.prnewswire.com/news-releases/services-pmi-at-55-8-november-2026-ism-services-pmi-report-302955892.html
+持仓四只本窗没有新的 8-K/6-K 或官网硬声明。今早已短推的劳工部初请失业金数字未变，标续。不是联储利率决议，也不是明天的非农。
+完整报告：https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-12-03/intraday-news.md
+
+---
+
+### 数据源与方法备注
+
+- 触发 2026-12-03T15:34:40.338Z ≈ 10:34:40 ET / 23:34:40 HKT，较 :34 约晚 40 秒，late_seconds=40，**lateMinutes=0，OBS-036 勿改 cron**。
+- Finnhub：本档无密钥文件，未跑 company-news / general / quote，不伪造计数。
+- EDGAR 抽查（data.sec.gov，09:42–11:00 ET 12/03，受理时间转到 ET）：持仓 IBKR/INTC/NOK/SPCX **0** 条新申报。命中 7 条（JPM 424B2×6、NEM 144×1），读取 67/67，缺失 0、错误 0。
+- 官方抓取主脚本合计 200×106、404×50、403×7、500×3、503×1、400×1。另核 GDPNow 资产头 200，SpaceX PDF 头 200，劳工部初请 PDF 200，ISM 服务业官方新闻稿（PR Newswire 302955892）200。ismworld.org 十二月服务业路径 200 但为登录/验证码页。SpaceX 官方 PDF Last-Modified 未变；GDPNow Last-Modified、ADP ITEMDATE、白宫许可改革 dateModified、初请文号与数字未变。Exa 未用。
+- 个股与指数 1 分钟已见 12/03 开盘后成交（持仓约 10:37 ET，现金指数约 10:38 ET），不是 IB Gateway 估值；持仓股数为 10/10 快照。周三收盘、盘前 1 分钟与第一档约 09:42 ET 价仅作对照。Yahoo 78/78。期货/VIX/国债最后棒时点已在正文标明。AES 最后有效棒 09:46 ET，不把该价写成 10:37 现价。
+- 初请 USDL 26-1749-NAT、ADP、GDPNow 3.1%、ISM 制造业 55.4%、PCE/GDP、FCC / SpaceX IR、IBKR 11 月指标与 12/8 预告、NOK 已报稿、EIA 既有周报、白宫许可改革未签署 → 本档标续或维持只记，勿再抬。
+- 只读，不下单，不写买卖建议。
+
+---
+
+生成：2026-12-03 约 23:42 HKT · #134 盘中新闻第二档（定时·部分降级·三台离线·持仓快照·关注暂不可用·选股本地副本未现场复核·无 Finnhub·EDGAR 67/67·12/03 周四常规完整交易日·ISM 服务业 PMI 官方新印发·SHORT） · 只读
+
+---
+
 # 盘中新闻（持仓+选股+关注）· 2026-12-03 周四第一档（常规完整交易日）
 
 > 降级说明：ListMachines 约 **22:41 HKT 2026-12-03** 再查：Mac mini（machineId 072d4fa3-…）**离线**，MacBook（machineId 6720f21c-…）**离线**，iPhone Duo（machineId 5b285246-…）**离线**。**不要硬连**。未 SSH、未硬连、未重建 /tmp/asst_get.py。合天引擎 Gateway 与 HMAC 助手脚本本档均未能现场读取。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**不能把读不到的实盘持仓当成已清仓**；快照后若有成交，股数可能不准。选股 64 只为本地副本（generated_at 2026-10-04T21:09:08+08:00，sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`，data_as_of 2026-10-02），**本档未现场复核**。Mac mini 35 只名单（sha256 `76bec485…`）**不用**。关注列表 **暂不可用**；不以 11/25 05:20 HKT 缓存（watch=NOK）当作本档已读，亦不计入新票。股票池去重 **67**（4 持仓 + 64 选股 − 重叠 SPCX）。Finnhub：**本档无密钥文件**（`/tmp/finnhub_key.txt` 不存在；三台离线，未从钥匙串恢复），**未跑** company-news / general / quote，不伪造计数。Yahoo 1 分钟 includePrePost（BRK.B 按 `BRK-B`）符号 **78/78**。本档已开盘，持仓与主要指数均有 **周四 RTH 1 分钟成交**（主采集最后棒约 **09:42 ET**），**不能把周三收盘、周三盘后 last 或周四盘前 1 分钟价写成现价**。67 只中 66 只有周四 RTH 1 分钟棒；**AES 无周四 1 分钟棒**（亦无盘前棒），`regularMarketTime` 虽标 09:32 ET、价仍为 15.04、成交量 1，**不能把 12/01 收盘或这个无完整棒的时间戳当成今日盘中现价**。Yahoo TNX 主采集最后有效棒 **09:27 ET**、VIX **09:25 ET**，09:44 ET 再核仍无开盘后 1 分钟棒，不编造更晚的价。期货/原油/黄金主采集最后棒约 **09:32 ET**（再核约 09:34 ET）。IBKR 的 Yahoo `regularMarketDayHigh` 76.49 低于本档 last print 76.709，**以 last print 为准并注明**。EDGAR **67/67**，命中 12（全部为 JPM 例行 424B2），持仓 0。官方页主脚本合计 **200×105、404×49、403×8、500×3、503×1、400×1（共 167）**；另核 GDPNow 幻灯片/模型表头 200、SpaceX 官方 PDF 头 200、诺基亚威胁情报新闻稿 200。SpaceX 官方 PDF Last-Modified 仍为 **2026-11-25 19:15:25 GMT**；`spacex.com/updates` 本档 200 但可见正文几乎为空；IR 详情/列表软 404。newsroom.intel.com 403；intel.com 新闻稿列表 200 且哈希与盘前档相同，最新可见仍为 11/23。Nokia 新闻室/列表路径 404，已报官网稿与威胁情报新闻稿 200。IBKR IR 主页 200（可见 12/01 月度指标），press 页 404 / Access Denied。MBA.org 本档 403。ISM 服务业官网页 404 / Bad Request / 空壳，不以媒体猜测当成已印发。EIA `ir.eia.gov/wpsr/wpsrsummary.pdf` 本档后段 403（落盘为 HTML 而非 PDF）；每周页日期栏由脚本填充，未见新的一周数据印发点。本窗首次核实劳工部每周初请失业金官方新印发（盘前档未核到），故 **SHORT**。
