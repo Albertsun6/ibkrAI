@@ -1898,7 +1898,7 @@
     }
   },
   "run_id": "run1203i2",
-  "updated_at": "2026-12-03T15:46:00.634Z",
+  "updated_at": "2026-12-03T15:46:00.691Z",
   "last_premarket_report": "reports/2026-12-03/premarket-news.md",
   "premarket_news_should_push_user": false,
   "premarket_news_major_macro": false,
@@ -2136,7 +2136,7 @@
   "intraday_range_should_push": true,
   "state_commit_body": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
   "last_report_commit": "820752a39fb8a1febd5922dc79bed3ba78f3cd33",
-  "intraday_news_state_tip": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
+  "intraday_news_state_tip": "67ec0196b60bc5bbd6829d70c794081746cfe0b3",
   "premarket_news_machines": {
     "mac_mini": "offline",
     "macbook": "offline, do not hard-connect",
@@ -2310,7 +2310,7 @@
   "run_hkt": "2026-12-03T22:50+08:00",
   "premarket_news_state_tip": "cd7086df02be5197968dfa30a4ce95ca470ba8c3",
   "premarket_news_state_commit_body": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
-  "state_tip": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
+  "state_tip": "67ec0196b60bc5bbd6829d70c794081746cfe0b3",
   "date": "2026-12-03",
   "trigger_utc": "2026-12-03T14:38:59.309Z",
   "pushed": true,
@@ -4735,8 +4735,8 @@
     "NOK": 8.0107,
     "SPCX": 137.66
   },
-  "final_tip": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
-  "final_tip_sha": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
+  "final_tip": "67ec0196b60bc5bbd6829d70c794081746cfe0b3",
+  "final_tip_sha": "67ec0196b60bc5bbd6829d70c794081746cfe0b3",
   "trading": false,
   "env_changed": false,
   "intraday_news_first_slot_2026_12_02": {
@@ -5008,6 +5008,7 @@
     "major_macro_event": "ISM November 2026 Services PMI 55.8 official PR, first verified this slot",
     "report_commit": "435711797ee8bea74ce09af9f51771bf9a7d6f6d",
     "state_body": "14e278147c6677e9e44c5c621078a8d691ab67a0",
-    "tip_body": "31f250a946ecd29c1bb7b0c723eb8f0ea486c08e"
+    "tip_body": "31f250a946ecd29c1bb7b0c723eb8f0ea486c08e",
+    "tip": "67ec0196b60bc5bbd6829d70c794081746cfe0b3"
   }
 }
