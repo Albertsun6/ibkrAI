@@ -4258,7 +4258,7 @@
  "intraday_news_state_commit_full": "1e84d05334d82817b51b6f6bb3bf109506b436e4",
  "intraday_news_state_tip_short": "b8b305e",
  "intraday_news_report_commit_full": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
- "state_body": "133205dcb5a7a25c43f38bf5f4515fdd55b8b28d",
+ "state_body": "eb03f2c045852129c6c81bea2542185d3815a1c1",
  "intraday_news_commit": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
  "intraday_news_state_tip_body": "018acefed482c33ffbb807472e32af56e38298a5",
  "state_tip_body": "213b64eb17e67370effdc53cecc6cb17610ddbc5",
@@ -5503,10 +5503,10 @@
   "report_commit": "232bb1fc7b035b85ff6c56dfa28767e6ac8a7d4c"
  },
  "prev_intraday": {
-  "report": "reports/2026-12-02/intraday-news.md",
-  "commit": "b3a0b0de2de43fc8b520d1c148067d92404b0d4a",
-  "window_et": "2026-12-02T13:44/2026-12-02T14:41",
-  "trigger": "2026-12-02T19:35:58.685Z",
+  "report": "reports/2026-12-03/intraday-news.md",
+  "commit": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
+  "window_et": "2026-12-03T08:35/2026-12-03T09:44",
+  "trigger": "2026-12-03T14:38:59.309Z",
   "note": "previous intraday news was 12/02 sixth/final slot, SILENT, report b3a0b0d, intraday_runs 132",
   "intraday_runs_then": 132
  },
@@ -5528,7 +5528,7 @@
   "christmas": "2026-12-25 closed"
  },
  "last_intraday_news_report_commit": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
- "intraday_news_state_body": "a88d6bc7530336e65b465144995093c695008836",
+ "intraday_news_state_body": "eb03f2c045852129c6c81bea2542185d3815a1c1",
  "intraday_news_tip_body": "9cc57e453435035b38b50996aea1d72611fc3748",
  "tip_body": "6abf8b920e2ac54187db134f5198863aa3c508e9",
  "intraday_news_tip": "904c5164c4889a27926ee9684a1f76de33f22a5b",
@@ -6199,7 +6199,7 @@
   "lateMinutes": 0,
   "report_path": "reports/2026-12-03/intraday-news.md",
   "report_commit": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
-  "state_body": "",
+  "state_body": "eb03f2c045852129c6c81bea2542185d3815a1c1",
   "tip_body": "",
   "tip": "",
   "major_macro_event": "DOL weekly claims USDL 26-1749-NAT, 181,000, official PDF first verified this slot"
