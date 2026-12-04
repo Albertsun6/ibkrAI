@@ -3156,8 +3156,8 @@
  "intraday_news_report_commit_full": "fc4d5b8447fa3786e7acbf416f013a13cded7f54",
  "state_body": "eedda59958740e540726beee7dff90524b2ea7e5",
  "intraday_news_commit": "fc4d5b8447fa3786e7acbf416f013a13cded7f54",
- "intraday_news_state_tip_body": "a8c47b64fdb0543ec03046d161067674aeffdda1",
- "state_tip_body": "6867d2ec90f1fb537f18e7c3ddcd5980c2b6ad8e",
+ "intraday_news_state_tip_body": "7e1cea6a877548659fe89ed5e3508e370a921e64",
+ "state_tip_body": "7e1cea6a877548659fe89ed5e3508e370a921e64",
  "premarket_news_official": {
   "nfp_november_2026": {
    "decision": "SHORT_first_official_print",
@@ -4438,8 +4438,8 @@
  },
  "last_intraday_news_report_commit": "fc4d5b8447fa3786e7acbf416f013a13cded7f54",
  "intraday_news_state_body": "eedda59958740e540726beee7dff90524b2ea7e5",
- "intraday_news_tip_body": "433526308d7cbbcf138b5ed3113edbf6596d0a7c",
- "tip_body": "433526308d7cbbcf138b5ed3113edbf6596d0a7c",
+ "intraday_news_tip_body": "7e1cea6a877548659fe89ed5e3508e370a921e64",
+ "tip_body": "7e1cea6a877548659fe89ed5e3508e370a921e64",
  "intraday_news_tip": "9deb6f1b94003cd8588686f5e89fb632b02b8a17",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
  "intraday_news_first_slot_2026_11_26": {
@@ -5300,7 +5300,7 @@
   "report_path": "reports/2026-12-04/intraday-news.md",
   "report_commit": "fc4d5b8447fa3786e7acbf416f013a13cded7f54",
   "state_body": "eedda59958740e540726beee7dff90524b2ea7e5",
-  "tip_body": "",
+  "tip_body": "7e1cea6a877548659fe89ed5e3508e370a921e64",
   "tip": "",
   "major_macro_event": "none new; NFP USDL-26-1747 already SHORT in premarket, CONT"
  }
