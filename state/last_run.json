@@ -2884,7 +2884,7 @@
  "state_body": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
  "intraday_news_commit": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
  "intraday_news_state_tip_body": "a8c47b64fdb0543ec03046d161067674aeffdda1",
- "state_tip_body": "213b64eb17e67370effdc53cecc6cb17610ddbc5",
+ "state_tip_body": "6867d2ec90f1fb537f18e7c3ddcd5980c2b6ad8e",
  "premarket_news_official": {
   "nfp_november_2026": {
    "decision": "SHORT_first_official_print",
@@ -3686,7 +3686,7 @@
   "run": "run1120i6",
   "report_commit": "01e57f811b0ec0609ca4fdf81c58d78522f3becf"
  },
- "premarket_news_state_tip_body": "213b64eb17e67370effdc53cecc6cb17610ddbc5",
+ "premarket_news_state_tip_body": "6867d2ec90f1fb537f18e7c3ddcd5980c2b6ad8e",
  "intraday_news_first_slot_2026_11_23": {
   "date": "2026-11-23",
   "slot": "first",
