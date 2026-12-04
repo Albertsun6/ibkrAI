@@ -2533,7 +2533,7 @@
   "run_hkt": "2026-12-04T23:47+08:00",
   "premarket_news_state_tip": "ce4e0dc75998d3ea28121906646cc84273a981e2",
   "premarket_news_state_commit_body": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
-  "state_tip": "f7c6d10a3414374976783f8b11c39b0b724e8305",
+  "state_tip": "17aa7adb23b8a0c3ff53c3d9d3529d50743bce1d",
   "date": "2026-12-04",
   "trigger_utc": "2026-12-04T14:34:59.043Z",
   "pushed": true,
@@ -4450,7 +4450,7 @@
   "intraday_news_state_body": "23a93a096824330be4d9875c9a2c0102a36842a9",
   "intraday_news_tip_body": "8c4981620ca5521bfd751c99ebc0c96bd089163b",
   "tip_body": "8c4981620ca5521bfd751c99ebc0c96bd089163b",
-  "intraday_news_tip": "f7c6d10a3414374976783f8b11c39b0b724e8305",
+  "intraday_news_tip": "17aa7adb23b8a0c3ff53c3d9d3529d50743bce1d",
   "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
   "intraday_news_first_slot_2026_11_26": {
     "trigger": "2026-11-26T14:41:49.343Z",
@@ -4983,8 +4983,8 @@
     "NOK": 7.8993,
     "SPCX": 136.14
   },
-  "final_tip": "f7c6d10a3414374976783f8b11c39b0b724e8305",
-  "final_tip_sha": "f7c6d10a3414374976783f8b11c39b0b724e8305",
+  "final_tip": "17aa7adb23b8a0c3ff53c3d9d3529d50743bce1d",
+  "final_tip_sha": "17aa7adb23b8a0c3ff53c3d9d3529d50743bce1d",
   "trading": false,
   "env_changed": false,
   "intraday_news_first_slot_2026_12_02": {
