@@ -2320,9 +2320,9 @@
  },
  "trigger": "2026-12-03T14:38:59.309Z",
  "run_hkt": "2026-12-03T22:50+08:00",
- "premarket_news_state_tip": "cd7086df02be5197968dfa30a4ce95ca470ba8c3",
+ "premarket_news_state_tip": "ce4e0dc75998d3ea28121906646cc84273a981e2",
  "premarket_news_state_commit_body": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
- "state_tip": "6b070af8b6b2e5c0ae0b84b7dc488a78ab61d725",
+ "state_tip": "ce4e0dc75998d3ea28121906646cc84273a981e2",
  "date": "2026-12-04",
  "trigger_utc": "2026-12-03T14:38:59.309Z",
  "pushed": true,
@@ -2351,7 +2351,7 @@
  "repo": "Albertsun6/ibkrAI",
  "report_commit_short": "de2ceb8",
  "state_commit_body_short": "6fe026a",
- "state_tip_short": "cd7086d",
+ "state_tip_short": "ce4e0dc",
  "intraday_range_macro_quotes": {
   "^DJI": {
    "close": 49595.30859375,
@@ -2877,7 +2877,7 @@
  "intraday_news_sources_note": "Finnhub not run (no_key_file). EDGAR 67/67 this window hits 9 holdings 0. Watchlist unavailable. Holdings snapshot 2026-10-10 05:07 HKT.",
  "premarket_news_report_commit_full": "de2ceb88730dd6c4c7fcd35263f646b42a86f572",
  "premarket_news_state_commit_full": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
- "premarket_news_state_tip_short": "cd7086d",
+ "premarket_news_state_tip_short": "ce4e0dc",
  "intraday_news_state_commit_full": "1e84d05334d82817b51b6f6bb3bf109506b436e4",
  "intraday_news_state_tip_short": "b8b305e",
  "intraday_news_report_commit_full": "ee7fffc78a30f73a38a60d7d5b6823528b2b2073",
@@ -4682,8 +4682,8 @@
   "NOK": 7.8993,
   "SPCX": 136.14
  },
- "final_tip": "6b070af8b6b2e5c0ae0b84b7dc488a78ab61d725",
- "final_tip_sha": "6b070af8b6b2e5c0ae0b84b7dc488a78ab61d725",
+ "final_tip": "ce4e0dc75998d3ea28121906646cc84273a981e2",
+ "final_tip_sha": "ce4e0dc75998d3ea28121906646cc84273a981e2",
  "trading": false,
  "env_changed": false,
  "intraday_news_first_slot_2026_12_02": {
