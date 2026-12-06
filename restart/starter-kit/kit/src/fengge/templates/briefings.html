@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}简报 · 美股监控{% endblock %}
+{% block body %}
+<h1>简报</h1>
+<p class="muted small">每份简报请打 1–5 分，试运行用它判断好不好用。</p>
+{% if not rows %}<div class="panel"><p class="muted">还没有简报。</p></div>{% endif %}
+<table>
+  <tr><th>时间</th><th>类型</th><th>标题</th><th>评分</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r['created_at'][:16] }}</td>
+    <td>{{ r['kind'] }}</td>
+    <td><a href="/briefings/{{ r['id'] }}">{{ r['title'] }}</a></td>
+    <td>{% if r['rating'] %}{{ r['rating'] }}{% else %}—{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

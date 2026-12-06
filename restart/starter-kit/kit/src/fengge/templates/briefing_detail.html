@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ row['title'] }} · 美股监控{% endblock %}
+{% block body %}
+<p class="small"><a href="/briefings">← 返回列表</a></p>
+<h1>{{ row['title'] }}</h1>
+<p class="muted small">{{ row['created_at'] }} · {{ row['kind'] }}{% if row['rating'] %} · 已评 {{ row['rating'] }} 分{% endif %}</p>
+<div class="panel brief">{{ row['body'] }}</div>
+<form method="post" action="/briefings/{{ row['id'] }}/rate" class="row-actions" style="margin-top:14px;">
+  <span class="muted small">给这份简报打分：</span>
+  {% for n in range(1,6) %}
+  <button class="btn stars" name="rating" value="{{ n }}" type="submit">{{ n }}</button>
+  {% endfor %}
+</form>
+{% endblock %}

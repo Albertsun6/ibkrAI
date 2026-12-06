@@ -1,0 +1,71 @@
+{
+  "title": "选股",
+  "generated_at": "2026-10-04T00:00:00+08:00",
+  "data_as_of": "2026-10-03",
+  "universe": "EXAMPLE：占位名单，不是峰哥的三十只美股。真实数据会替换本文件。",
+  "method_summary": [
+    "EXAMPLE：这里只是占位，不是峰哥的真实筛选方法。"
+  ],
+  "provisional": [
+    "EXAMPLE：流动性评分、点差来源是临时取值，等峰哥定。"
+  ],
+  "notes": [
+    "EXAMPLE：只有三行示例。不要把这些代码当成峰哥的选股结果。"
+  ],
+  "stocks": [
+    {
+      "rank": 1,
+      "symbol": "AAPL",
+      "name": "Apple Inc.",
+      "name_zh": "苹果",
+      "headquarters": "One Apple Park Way, Cupertino, CA",
+      "ceo": "Tim Cook",
+      "sector": "科技",
+      "industry": "消费电子",
+      "bucket": "科技",
+      "liquidity_score": 9,
+      "adv_usd": 1.23e10,
+      "avg_volume": 5.6e7,
+      "spread_pct": 0.012,
+      "spread_source": "报价",
+      "reason": "EXAMPLE：占位理由，不是入选结论。",
+      "sources": ["https://example.com/aapl"]
+    },
+    {
+      "rank": 2,
+      "symbol": "JPM",
+      "name": "JPMorgan Chase & Co.",
+      "name_zh": null,
+      "headquarters": "383 Madison Avenue, New York, NY",
+      "ceo": "Jamie Dimon",
+      "sector": "金融",
+      "industry": "综合银行",
+      "bucket": "金融",
+      "liquidity_score": 7,
+      "adv_usd": 2.1e9,
+      "avg_volume": 9.0e6,
+      "spread_pct": 0.018,
+      "spread_source": "估算",
+      "reason": "EXAMPLE：占位理由。",
+      "sources": ["https://example.com/jpm"]
+    },
+    {
+      "rank": 3,
+      "symbol": "XOM",
+      "name": "Exxon Mobil Corporation",
+      "name_zh": "埃克森美孚",
+      "headquarters": "22777 Springwoods Village Parkway, Spring, TX",
+      "ceo": "Darren Woods",
+      "sector": "能源",
+      "industry": "综合油气",
+      "bucket": "能源",
+      "liquidity_score": 8,
+      "adv_usd": 1.5e9,
+      "avg_volume": 1.8e7,
+      "spread_pct": 0.015,
+      "spread_source": "报价",
+      "reason": "EXAMPLE：占位理由。",
+      "sources": ["https://example.com/xom"]
+    }
+  ]
+}

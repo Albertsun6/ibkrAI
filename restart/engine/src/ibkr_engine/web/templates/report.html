@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "theme_boot.html" %}
+  <title>日报 {{ day_et }}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <strong>日报 {{ day_et }}</strong>
+      <span>本地 Markdown · 不自动发送</span>
+    </div>
+    <div class="row-actions">
+      <a class="btn" href="/reports">全部日报</a>
+      <a class="btn" href="/">返回面板</a>
+    </div>
+    {% include "fill_notices.html" %}
+  </header>
+  <main class="wrap">
+    <section class="panel">
+      <div class="report-rendered" id="report-rendered"></div>
+      <pre class="report" id="report-raw">{{ markdown }}</pre>
+    </section>
+  </main>
+  <script src="/static/desk-core.js"></script>
+  <script src="/static/theme.js"></script>
+  <script src="/static/fill-notices.js"></script>
+  <script>
+    (function () {
+      var rawEl = document.getElementById("report-raw");
+      var outEl = document.getElementById("report-rendered");
+      if (!rawEl || !outEl) return;
+      var esc = (window.DeskCore && window.DeskCore.esc) || function (s) {
+        return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      };
+      var lines = (rawEl.textContent || "").split(/\r?\n/);
+      var html = [];
+      var inList = false;
+      lines.forEach(function (ln) {
+        var t = ln.trim();
+        if (!t) {
+          if (inList) { html.push("</ul>"); inList = false; }
+          return;
+        }
+        if (t.indexOf("# ") === 0) {
+          if (inList) { html.push("</ul>"); inList = false; }
+          html.push('<h1 style="margin:0 0 12px;font-size:20px">' + esc(t.slice(2)) + "</h1>");
+        } else if (t.indexOf("## ") === 0) {
+          if (inList) { html.push("</ul>"); inList = false; }
+          html.push('<h2 style="margin:16px 0 8px;font-size:15px;color:var(--ink)">' + esc(t.slice(3)) + "</h2>");
+        } else if (t.indexOf("- ") === 0) {
+          if (!inList) { html.push('<ul style="margin:6px 0 12px;padding-left:20px;line-height:1.65">'); inList = true; }
+          html.push("<li>" + esc(t.slice(2)) + "</li>");
+        } else {
+          if (inList) { html.push("</ul>"); inList = false; }
+          html.push('<p class="small muted" style="margin:8px 0">' + esc(t) + "</p>");
+        }
+      });
+      if (inList) html.push("</ul>");
+      outEl.innerHTML = html.join("");
+      rawEl.hidden = true;
+    })();
+  </script>
+</body>
+</html>

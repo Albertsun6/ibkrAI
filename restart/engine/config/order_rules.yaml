@@ -1,0 +1,16 @@
+# 峰哥挂单规则（live）。
+# 2026-10-04：首批真实规则还没定。本文件默认没有启用的规则。
+# 引擎照常运行，不出草稿。面板「挂单草稿」页显示「规则未启用」。
+# 字段说明见同目录 order_rules.template.yaml。不要把示例策略指回这里。
+#
+# 账户由 IB 香港（IB Hong Kong）托管。
+# PDT 规则在过渡期是否适用：待验证。不要在规则里写死 PDT 判断。
+
+meta:
+  format: order_rules_v1
+  id: owner_rules
+  title: 峰哥挂单规则
+  custodian: IB Hong Kong
+  pdt: 待验证
+
+rules: []

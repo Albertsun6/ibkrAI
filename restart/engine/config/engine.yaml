@@ -1,0 +1,121 @@
+# 引擎配置。密钥不要写在这里，用环境变量或 macOS 钥匙串。
+#
+# 代码默认是 paper：yaml 或环境变量任一不是 live，就回落模拟盘端口。
+# 本文件按峰哥 Mac mini 的部署目标写成 live。报单默认关，开关不在本文件。
+# 要真正连上实盘，还须在 .env / 钥匙串里设 IBKR_ENGINE_ACCOUNT_MODE=live。
+
+account:
+  mode: live
+  # 峰哥账户由 IB 香港（IB Hong Kong）托管。
+  # PDT / 日内保证金在过渡期（到 2027-10）是否适用：待验证。引擎不按 PDT 做硬编码判断。
+  custodian: IB Hong Kong
+  host: 127.0.0.1
+  client_id: 71
+  # 必须与 IB Gateway → API → Settings → Master API client ID 填同一个非 0 数字。
+  # 默认等于本引擎 client_id。填 0 会被配置校验拒绝（会绑定 TWS 手工单）。
+  master_client_id: 71
+  terminal: ibgateway   # ibgateway | tws
+  # null = 按 mode+terminal 选端口。live+ibgateway → 4001；live+tws → 7496。
+  port: null
+
+# 网关锁：IB Gateway / TWS 的 Read-Only API 由人勾选。
+# 引擎不探测只读；未确认时面板只留灰色说明，不报警、不标连接降级。
+# 勾着只读时，即使软件放行，网关也不接受报单。
+# placeOrder 默认抛错。是否临时放行只看环境变量 IBKR_ENGINE_TRADING_ENABLED 与本次确认，不看本段。
+ib_read_only:
+  required: true
+
+# 单笔金额、单标的股数、单标的名义、当天亏损上限已取消（2026-10-04），不换新数字。
+# 挡住下单的是峰哥对每一笔或每一组的确认，不是这里的金额。
+risk:
+  # 保证金缓冲 = 超额流动性 / 净值。黄 5% 对齐 IBKR 大约 5% 的 Cushion。
+  # 橙、红按一半往下排（2.5% / 1.25%），建议，待峰哥定。
+  cushion_yellow: 0.05
+  cushion_orange: 0.025
+  cushion_red: 0.0125
+  option_expiry_alert_days: 3
+
+panel:
+  host: 127.0.0.1
+  port: 8787
+  login_rate_per_minute: 20
+
+# 面板鉴权。token：打开即进，不校验登录、没有登录页（代码默认）。
+# 本文件按部署写成 tailscale：只要 tailscale serve 代过来的身份头。
+# tailscale 模式不要同时开 Funnel。
+web:
+  panel_auth: tailscale
+  tailscale_allowed_logins: []
+
+assistant:
+  replay_window_sec: 300
+  rate_per_minute: 60
+
+logging:
+  retain_days: 30
+
+ib:
+  heartbeat_sec: 30
+  heartbeat_timeout_sec: 60
+  reconnect_initial_sec: 1
+  reconnect_max_sec: 30
+  # 官方合计 50 条/秒（所有客户端加总）。本引擎占 40/秒，另有 120/分钟保险丝。
+  pacing_per_sec: 40
+  pacing_per_min: 120
+  # 持仓 / PnL / 账户摘要只订一次。对账只用 reqAllOpenOrders + reqExecutions。
+  # 默认 30 秒，允许 30–60，超出配置会收到边界。手动单实时推送靠 Master API client ID，这里只是兜底。
+  reconcile_sec: 30
+  # false：reqExecutions 带 UTC 时间，只拉水位之后的新成交。true：每次空 ExecutionFilter，Gateway 回放缓存里的全部成交。
+  executions_full_replay: false
+  # 还没有成交水位时，第一次从现在往前看的小时数。
+  executions_lookback_hours: 24
+  # reqExecutions 的 time 不带时区。Gateway 按自己机器的当地时间比较。这台是香港。
+  gateway_timezone: Asia/Hong_Kong
+  farm_down_alarm_sec: 300
+  # 期权 Greeks 额外 reqMktData 上限（只读，计入限流）。
+  greeks_max_subs: 12
+  # Gateway 自己定时重启的窗口，例如 23:50-00:10。空 = 只用 IBKR 北美日切/周六窗。
+  gateway_restart: ""
+
+engine:
+  tick_sec: 2
+  # 示例策略 AAPL/SPY 已停用，不再加载。真实规则未定，见 config/order_rules.yaml（默认空跑）。
+  strategy_yaml: config/order_rules.yaml
+  # 持仓页公司中文名。缺省 config/company_names_zh.yaml。缺失时显示「—」，不查 IB。
+  company_names_zh: config/company_names_zh.yaml
+  # 美东收盘后生成本地 Markdown 日报。不自动发送。
+  daily_report_after_et: "16:00"
+  # 选股页只读 JSON。缺省 config/stock_picks.json。不读 IB，不参与下单。
+  stock_picks_json: config/stock_picks.json
+
+# 挂单草稿。首批真实规则没定，下面的数字只在规则生效后用。
+# 对话草稿不计入每天张数。待确认草稿最长 15 分钟，写得更长也会收成 15。
+drafts:
+  max_per_day: 5
+  default_ttl_min: 15
+  cooldown_sec: 1800
+  quote_max_age_sec: 120
+
+# 交易开关。加载器不读 trading.enabled（本项写成 false 或 true 都不会打开或关掉报单）。
+# 唯一开关是环境变量 IBKR_ENGINE_TRADING_ENABLED，值为 1 / true / yes / on 才算打开。
+# 默认不调用 placeOrder。只有该环境变量打开、本次确认武装了守卫、并且 Gateway 未勾 Read-Only API，才会 placeOrder。
+# price_deviation_pct 仍从这里读。
+trading:
+  enabled: false  # 加载器忽略此项
+  price_deviation_pct: 1.0
+
+# Grok Bot 只放请求头格式。URL 和密钥走环境变量或钥匙串，不要写在这里。
+grokbot:
+  header_name: Authorization
+  header_template: "Bearer {key}"
+
+# H01 Flex Web Service。query_id 可用环境变量 IBKR_ENGINE_FLEX_QUERY_ID 覆盖。
+# token 只用 IBKR_ENGINE_FLEX_TOKEN 或钥匙串 flex-token，不要写进本文件。
+flex:
+  query_id: ""
+  # IBKR 日报表通常傍晚之后才齐。默认 21:30 ET 拉一次；从未拉成功过则首次立刻补历史。
+  fetch_after_et: "21:30"
+  poll_sec: 5
+  poll_attempts: 8
+  timeout_sec: 30
+  fail_backoff_sec: 900

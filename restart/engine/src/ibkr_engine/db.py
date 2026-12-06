@@ -1,0 +1,565 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+SCHEMA = """
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=NORMAL;
+PRAGMA temp_store=MEMORY;
+PRAGMA cache_size=-16000;
+PRAGMA foreign_keys=ON;
+
+CREATE TABLE IF NOT EXISTS drafts (
+    id TEXT PRIMARY KEY,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    strategy_id TEXT NOT NULL,
+    rule_id TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    con_id INTEGER NOT NULL,
+    side TEXT NOT NULL,
+    qty REAL NOT NULL,
+    order_type TEXT NOT NULL,
+    limit_price REAL NOT NULL,
+    reason TEXT NOT NULL,
+    state TEXT NOT NULL,
+    target_qty REAL NOT NULL,
+    current_qty REAL NOT NULL,
+    notional_usd REAL NOT NULL,
+    filled_qty REAL NOT NULL DEFAULT 0,
+    avg_fill_price REAL NOT NULL DEFAULT 0,
+    ib_order_id INTEGER,
+    parent_order_id INTEGER,
+    parent_perm_id INTEGER,
+    take_profit_order_id INTEGER,
+    take_profit_perm_id INTEGER,
+    stop_loss_order_id INTEGER,
+    stop_loss_perm_id INTEGER,
+    example INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    extra_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS draft_transitions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    draft_id TEXT NOT NULL,
+    from_state TEXT NOT NULL,
+    to_state TEXT NOT NULL,
+    at TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY (draft_id) REFERENCES drafts(id)
+);
+
+CREATE TABLE IF NOT EXISTS outbound_events (
+    event_key TEXT PRIMARY KEY,
+    event_type TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    delivered_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS replay_nonces (
+    nonce TEXT PRIMARY KEY,
+    ts INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS panel_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    ip TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS engine_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS observed_executions (
+    exec_id TEXT PRIMARY KEY,
+    ib_order_id INTEGER,
+    draft_id TEXT,
+    symbol TEXT,
+    side TEXT,
+    qty REAL,
+    price REAL,
+    at TEXT,
+    perm_id INTEGER NOT NULL DEFAULT 0,
+    client_id INTEGER NOT NULL DEFAULT 0,
+    exchange TEXT NOT NULL DEFAULT '',
+    account_masked TEXT NOT NULL DEFAULT '',
+    commission REAL,
+    realized_pnl REAL,
+    currency TEXT NOT NULL DEFAULT '',
+    multiplier REAL NOT NULL DEFAULT 1,
+    sec_type TEXT NOT NULL DEFAULT '',
+    order_ref TEXT NOT NULL DEFAULT '',
+    exec_time TEXT NOT NULL DEFAULT '',
+    client_known INTEGER NOT NULL DEFAULT 0,
+    con_id INTEGER NOT NULL DEFAULT 0,
+    contract_desc TEXT NOT NULL DEFAULT '',
+    fx_rate_to_base REAL NOT NULL DEFAULT 1.0,
+    trade_date TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS fill_notices (
+    notice_key TEXT PRIMARY KEY,
+    exec_id TEXT NOT NULL,
+    symbol TEXT NOT NULL DEFAULT '',
+    side TEXT NOT NULL DEFAULT '',
+    qty REAL NOT NULL DEFAULT 0,
+    price REAL NOT NULL DEFAULT 0,
+    exec_time TEXT NOT NULL DEFAULT '',
+    client_id INTEGER NOT NULL DEFAULT 0,
+    client_known INTEGER NOT NULL DEFAULT 0,
+    commission REAL,
+    realized_pnl REAL,
+    currency TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    read_at TEXT,
+    cleared_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS alarm_notices (
+    alarm_key TEXT PRIMARY KEY,
+    kind TEXT NOT NULL DEFAULT 'alarm',
+    code INTEGER NOT NULL DEFAULT 0,
+    message TEXT NOT NULL DEFAULT '',
+    occurrence INTEGER NOT NULL DEFAULT 1,
+    active INTEGER NOT NULL DEFAULT 1,
+    dismissed_occurrence INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    read_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_drafts_state ON drafts(state);
+CREATE INDEX IF NOT EXISTS idx_drafts_symbol ON drafts(symbol);
+CREATE INDEX IF NOT EXISTS idx_transitions_draft ON draft_transitions(draft_id);
+
+CREATE TABLE IF NOT EXISTS daily_nav (
+    day_et TEXT PRIMARY KEY,
+    nav REAL NOT NULL,
+    daily_pnl REAL NOT NULL DEFAULT 0,
+    recorded_at TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'live',
+    deposits REAL NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS daily_cash_flow (
+    day_et TEXT PRIMARY KEY,
+    amount REAL NOT NULL,
+    source TEXT NOT NULL DEFAULT 'flex'
+);
+
+CREATE TABLE IF NOT EXISTS daily_reports (
+    day_et TEXT PRIMARY KEY,
+    markdown TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS submit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    draft_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    action TEXT NOT NULL,
+    params_json TEXT NOT NULL,
+    ib_order_id INTEGER,
+    status TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS order_change_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    perm_id INTEGER NOT NULL DEFAULT 0,
+    client_id INTEGER NOT NULL DEFAULT 0,
+    ib_order_id INTEGER NOT NULL DEFAULT 0,
+    draft_id TEXT NOT NULL DEFAULT '',
+    symbol TEXT NOT NULL DEFAULT '',
+    contract_desc TEXT NOT NULL DEFAULT '',
+    event_type TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'ib',
+    field TEXT NOT NULL DEFAULT '',
+    old_value TEXT NOT NULL DEFAULT '',
+    new_value TEXT NOT NULL DEFAULT '',
+    detail_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS op_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS op_report_fills (
+    report_id INTEGER NOT NULL,
+    exec_id TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (report_id, exec_id)
+);
+
+CREATE TABLE IF NOT EXISTS manual_lot_pairings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_key TEXT NOT NULL,
+    contract_key TEXT NOT NULL,
+    close_exec_id TEXT NOT NULL,
+    open_exec_id TEXT NOT NULL,
+    qty REAL NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (close_exec_id, open_exec_id)
+);
+
+CREATE TABLE IF NOT EXISTS exec_trader_assignments (
+    exec_id TEXT PRIMARY KEY,
+    trader_id TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS trader_settlements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    trader_id TEXT NOT NULL,
+    settle_date TEXT NOT NULL,
+    amount_usd REAL NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS flex_borrow_fees (
+    fee_key TEXT PRIMARY KEY,
+    value_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    con_id INTEGER NOT NULL DEFAULT 0,
+    quantity REAL NOT NULL DEFAULT 0,
+    price REAL NOT NULL DEFAULT 0,
+    fee_usd REAL NOT NULL DEFAULT 0,
+    fee_rate REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'USD'
+);
+"""
+
+
+class _FrozenRow:
+    """从 sqlite 行拷出来的普通值。连接交给下一条语句后，读它不再抛 IndexError。"""
+
+    def __init__(self, row: sqlite3.Row) -> None:
+        self._keys = list(row.keys())
+        self._values = tuple(row[i] for i in range(len(self._keys)))
+
+    def keys(self) -> list[str]:
+        return list(self._keys)
+
+    def __getitem__(self, key: int | str | slice):
+        if isinstance(key, int):
+            return self._values[key]
+        if isinstance(key, slice):
+            return self._values[key]
+        try:
+            return self._values[self._keys.index(key)]
+        except ValueError:
+            raise IndexError("No item with that key") from None
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+
+def _freeze(row):
+    if isinstance(row, sqlite3.Row):
+        return _FrozenRow(row)
+    return row
+
+
+class _SerializedCursor:
+    """语句执行期间占着连接锁。取完行就放开，返回值已经是拷贝。"""
+
+    def __init__(self, cursor: sqlite3.Cursor, lock: threading.RLock) -> None:
+        self._cursor = cursor
+        self._lock = lock
+        self.rowcount = cursor.rowcount
+        self.lastrowid = cursor.lastrowid
+        self.description = cursor.description
+
+    def fetchone(self):
+        try:
+            return _freeze(self._cursor.fetchone())
+        finally:
+            self.close()
+
+    def fetchall(self):
+        try:
+            return [_freeze(row) for row in self._cursor.fetchall()]
+        finally:
+            self.close()
+
+    def __iter__(self):
+        try:
+            rows = [_freeze(row) for row in self._cursor.fetchall()]
+        finally:
+            self.close()
+        return iter(rows)
+
+    def close(self) -> None:
+        lock = self._lock
+        if lock is None:
+            return
+        self._lock = None
+        try:
+            lock.release()
+        except RuntimeError:
+            pass
+
+    def __del__(self) -> None:
+        self.close()
+
+
+class SerializedConnection:
+    """同一条 sqlite 连接给页面请求和引擎线程共用。
+
+    并行读的时候，另一条语句会把还没拷走的 Row 拆掉，表现为
+    IndexError 或 InterfaceError，接口就变成 500。这里按语句排队。
+    """
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._lock = threading.RLock()
+
+    @property
+    def lock(self) -> threading.RLock:
+        return self._lock
+
+    def execute(self, *args, **kwargs) -> _SerializedCursor:
+        self._lock.acquire()
+        try:
+            cursor = self._conn.execute(*args, **kwargs)
+        except BaseException:
+            self._lock.release()
+            raise
+        return _SerializedCursor(cursor, self._lock)
+
+    def executemany(self, *args, **kwargs) -> _SerializedCursor:
+        self._lock.acquire()
+        try:
+            cursor = self._conn.executemany(*args, **kwargs)
+        except BaseException:
+            self._lock.release()
+            raise
+        return _SerializedCursor(cursor, self._lock)
+
+    def executescript(self, *args, **kwargs):
+        with self._lock:
+            return self._conn.executescript(*args, **kwargs)
+
+    def commit(self) -> None:
+        with self._lock:
+            self._conn.commit()
+
+    def rollback(self) -> None:
+        with self._lock:
+            self._conn.rollback()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def __enter__(self) -> SerializedConnection:
+        self._lock.acquire()
+        self._conn.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool | None:
+        try:
+            return self._conn.__exit__(exc_type, exc, tb)
+        finally:
+            self._lock.release()
+
+    def __getattr__(self, name: str):
+        return getattr(self._conn, name)
+
+
+def connect(path: Path) -> SerializedConnection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA temp_store=MEMORY")
+    conn.execute("PRAGMA cache_size=-16000")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return SerializedConnection(conn)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(daily_nav)")}
+    if "source" not in cols:
+        conn.execute("ALTER TABLE daily_nav ADD COLUMN source TEXT NOT NULL DEFAULT 'live'")
+    if "deposits" not in cols:
+        conn.execute("ALTER TABLE daily_nav ADD COLUMN deposits REAL NOT NULL DEFAULT 0")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS daily_cash_flow ("
+        "day_et TEXT PRIMARY KEY, amount REAL NOT NULL, source TEXT NOT NULL DEFAULT 'flex')"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS submit_log ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, draft_id TEXT NOT NULL, at TEXT NOT NULL, "
+        "actor TEXT NOT NULL, channel TEXT NOT NULL, action TEXT NOT NULL, params_json TEXT NOT NULL, "
+        "ib_order_id INTEGER, status TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '')"
+    )
+    exec_cols = {row[1] for row in conn.execute("PRAGMA table_info(observed_executions)")}
+    additions = (
+        ("perm_id", "INTEGER NOT NULL DEFAULT 0"),
+        ("client_id", "INTEGER NOT NULL DEFAULT 0"),
+        ("exchange", "TEXT NOT NULL DEFAULT ''"),
+        ("account_masked", "TEXT NOT NULL DEFAULT ''"),
+        ("commission", "REAL"),
+        ("realized_pnl", "REAL"),
+        ("currency", "TEXT NOT NULL DEFAULT ''"),
+        ("multiplier", "REAL NOT NULL DEFAULT 1"),
+        ("sec_type", "TEXT NOT NULL DEFAULT ''"),
+        ("order_ref", "TEXT NOT NULL DEFAULT ''"),
+        ("exec_time", "TEXT NOT NULL DEFAULT ''"),
+        ("client_known", "INTEGER NOT NULL DEFAULT 0"),
+        ("con_id", "INTEGER NOT NULL DEFAULT 0"),
+        ("contract_desc", "TEXT NOT NULL DEFAULT ''"),
+    )
+    for name, decl in additions:
+        if name not in exec_cols:
+            conn.execute(f"ALTER TABLE observed_executions ADD COLUMN {name} {decl}")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS op_reports ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, "
+        "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS op_report_fills ("
+        "report_id INTEGER NOT NULL, exec_id TEXT NOT NULL, added_at TEXT NOT NULL, "
+        "PRIMARY KEY (report_id, exec_id))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS manual_lot_pairings ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, account_key TEXT NOT NULL, contract_key TEXT NOT NULL, "
+        "close_exec_id TEXT NOT NULL, open_exec_id TEXT NOT NULL, qty REAL NOT NULL, updated_at TEXT NOT NULL, "
+        "UNIQUE (close_exec_id, open_exec_id))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS fill_notices ("
+        "notice_key TEXT PRIMARY KEY, exec_id TEXT NOT NULL, symbol TEXT NOT NULL DEFAULT '', "
+        "side TEXT NOT NULL DEFAULT '', qty REAL NOT NULL DEFAULT 0, price REAL NOT NULL DEFAULT 0, "
+        "exec_time TEXT NOT NULL DEFAULT '', client_id INTEGER NOT NULL DEFAULT 0, "
+        "client_known INTEGER NOT NULL DEFAULT 0, commission REAL, realized_pnl REAL, "
+        "currency TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
+        "read_at TEXT, cleared_at TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS alarm_notices ("
+        "alarm_key TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'alarm', "
+        "code INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', "
+        "occurrence INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1, "
+        "dismissed_occurrence INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, "
+        "updated_at TEXT NOT NULL, read_at TEXT)"
+    )
+    draft_cols = {row[1] for row in conn.execute("PRAGMA table_info(drafts)")}
+    for name in (
+        "parent_order_id",
+        "parent_perm_id",
+        "take_profit_order_id",
+        "take_profit_perm_id",
+        "stop_loss_order_id",
+        "stop_loss_perm_id",
+    ):
+        if name not in draft_cols:
+            conn.execute(f"ALTER TABLE drafts ADD COLUMN {name} INTEGER")
+    from ibkr_engine.trading.bracket import backfill_bracket_columns
+
+    backfill_bracket_columns(conn)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_drafts_created ON drafts(created_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_obs_exec_time ON observed_executions(exec_time DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_obs_exec_symbol ON observed_executions(symbol)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_fill_notices_active ON fill_notices(cleared_at, created_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_alarm_notices_active ON alarm_notices(active, updated_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_manual_pairings_close ON manual_lot_pairings(close_exec_id)")
+    exec_cols = {row[1] for row in conn.execute("PRAGMA table_info(observed_executions)")}
+    if "fx_rate_to_base" not in exec_cols:
+        conn.execute("ALTER TABLE observed_executions ADD COLUMN fx_rate_to_base REAL NOT NULL DEFAULT 1.0")
+    if "trade_date" not in exec_cols:
+        conn.execute("ALTER TABLE observed_executions ADD COLUMN trade_date TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS exec_trader_assignments ("
+        "exec_id TEXT PRIMARY KEY, trader_id TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS trader_settlements ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, trader_id TEXT NOT NULL, settle_date TEXT NOT NULL, "
+        "amount_usd REAL NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS flex_borrow_fees ("
+        "fee_key TEXT PRIMARY KEY, value_date TEXT NOT NULL, symbol TEXT NOT NULL, "
+        "con_id INTEGER NOT NULL DEFAULT 0, quantity REAL NOT NULL DEFAULT 0, "
+        "price REAL NOT NULL DEFAULT 0, fee_usd REAL NOT NULL DEFAULT 0, "
+        "fee_rate REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'USD')"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_borrow_fees_date ON flex_borrow_fees(value_date, symbol)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_settlements_trader ON trader_settlements(trader_id, settle_date DESC)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS order_change_log ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, perm_id INTEGER NOT NULL DEFAULT 0, "
+        "client_id INTEGER NOT NULL DEFAULT 0, ib_order_id INTEGER NOT NULL DEFAULT 0, "
+        "draft_id TEXT NOT NULL DEFAULT '', symbol TEXT NOT NULL DEFAULT '', contract_desc TEXT NOT NULL DEFAULT '', "
+        "event_type TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'ib', field TEXT NOT NULL DEFAULT '', "
+        "old_value TEXT NOT NULL DEFAULT '', new_value TEXT NOT NULL DEFAULT '', detail_json TEXT NOT NULL DEFAULT '{}')"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ocl_perm ON order_change_log(perm_id, at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ocl_order ON order_change_log(ib_order_id, at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ocl_draft ON order_change_log(draft_id, at DESC)")
+
+
+def init_db(path: Path) -> SerializedConnection:
+    conn = connect(path)
+    conn.executescript(SCHEMA)
+    _migrate(conn)
+    conn.commit()
+    return conn
+
+
+@contextmanager
+def transaction(conn: sqlite3.Connection | SerializedConnection) -> Iterator[sqlite3.Connection | SerializedConnection]:
+    lock = getattr(conn, "lock", None)
+    if lock is not None:
+        lock.acquire()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        if lock is not None:
+            lock.release()
+
+
+def dumps(data: dict) -> str:
+    return json.dumps(data, ensure_ascii=False, sort_keys=True)
+
+
+def loads(raw: str | None) -> dict:
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    return value if isinstance(value, dict) else {}

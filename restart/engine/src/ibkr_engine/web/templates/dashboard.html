@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="zh-CN" class="panel-html" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="ibkr-csrf" content="{{ csrf_token or '' }}">
+  {% include "theme_boot.html" %}
+  <title>{% if initial_page == 'picks' %}选股{% elif initial_page == 'follow' %}关注{% else %}合天 · {{ status.account_mode_zh }}{% endif %}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/stock-detail.css">
+  <link rel="stylesheet" href="/static/desk-tokens.css">
+  <link rel="stylesheet" href="/static/desk.css">
+  <link rel="stylesheet" href="/static/order-ticket.css?v={{ asset_v() }}">
+  <script>
+    (function () {
+      var forced = "{{ initial_page or '' }}";
+      var raw = forced || (location.hash || "").replace(/^#/, "").split(/[?&\/]/)[0];
+      if (raw === "names") raw = "help";
+      if (raw === "options") raw = "positions";
+      if (!raw) raw = "positions";
+      if (raw === "picks") raw = "desk";
+      var ok = ["overview","positions","options","orders","fills","drafts","ai-drafts","place","risk","pacing","returns","reports","news","picks","follow","status","help","stock","watch","desk"];
+      document.documentElement.setAttribute("data-page", ok.indexOf(raw) >= 0 ? raw : "positions");
+      try {
+        if (localStorage.getItem("desk.navCollapsed") === "true") document.documentElement.classList.add("nav-collapsed");
+        if (localStorage.getItem("desk.stockSimple") === "true" && (location.hash || "").indexOf("#stock/") === 0) {
+          document.documentElement.classList.add("stock-simple");
+        }
+      } catch (err) {}
+    })();
+  </script>
+</head>
+<body class="panel-body desk-body" data-refresh-ms="0" data-stream-path="{{ stream_path }}" data-snapshot-path="{{ snapshot_path }}" data-fallback-sec="{{ fallback_poll_sec }}" data-initial-page="{{ initial_page or '' }}" data-default-title="合天 · {{ status.account_mode_zh }}">
+  <div class="desk-app" id="desk-app">
+  <nav class="sidenav" id="sidenav" aria-label="导航">
+    <img class="logo" src="/static/brand/hetian-mark.svg" alt="">
+    <button type="button" class="nv on" data-nav="positions" title="持仓"><svg viewBox="0 0 20 20"><path d="M10 3v7h7a7 7 0 1 1-7-7z"/><path d="M12.5 2.6a7 7 0 0 1 4.9 4.9h-4.9z"/></svg><span class="nvl">持仓</span></button>
+    <button type="button" class="nv" data-nav="list" title="选股"><svg viewBox="0 0 20 20"><path d="M10 16.5s-6.5-3.9-6.5-8.3A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 6.5 2.2c0 4.4-6.5 8.3-6.5 8.3z"/></svg><span class="nvl">选股</span></button>
+    <button type="button" class="nv" data-nav="overview" title="报告"><svg viewBox="0 0 20 20"><path d="M3 16V9M8 16V4M13 16v-6M17 16V7"/></svg><span class="nvl">报告</span></button>
+    <button type="button" class="nv" data-nav="ai" title="AI 投研助手 (Cmd+J)"><svg viewBox="0 0 20 20"><path d="M10 3l1.7 4.3L16 9l-4.3 1.7L10 15l-1.7-4.3L4 9l4.3-1.7z"/><path d="M15.5 14l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="nvl">AI</span></button>
+    <button type="button" class="nv" data-nav="orders" title="挂单"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/></svg><span class="nvl">挂单</span></button>
+    <button type="button" class="nv" data-nav="fills" title="成交记录"><svg viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h7M14 12l2 2 3-3"/></svg><span class="nvl">成交</span></button>
+    <button type="button" class="nv" data-nav="drafts" title="草稿"><svg viewBox="0 0 20 20"><path d="M5 3.5h7l3 3V16.5H5z"/><path d="M12 3.5V7h3"/></svg><span class="nvl">草稿</span></button>
+    <div class="nv-fly" id="fly-drafts" hidden>
+      <a href="#drafts" data-page="drafts">挂单草稿</a>
+      <a href="#ai-drafts" data-page="ai-drafts">AI 草稿</a>
+    </div>
+    <button type="button" class="nv" data-nav="news" title="新闻"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/><path d="M10 3.5v13M10 9h6.5"/></svg><span class="nvl">新闻</span></button>
+    <div class="nv-sp"></div>
+    <button type="button" class="nv" data-nav="reports" title="系统与说明"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.5 1.5M13.5 13.5L15 15M15 5l-1.5 1.5M6.5 13.5L5 15"/></svg><span class="nvl">系统</span></button>
+    <div class="nv-fly" id="fly-reports" hidden>
+      <a href="#reports" data-page="reports">日报</a>
+      <a href="#risk" data-page="risk">保证金提醒</a>
+      <a href="#status" data-page="status">状态</a>
+      <a href="#pacing" data-page="pacing">出站节奏</a>
+      <a href="#help" data-page="help">说明</a>
+    </div>
+  </nav>
+  <div class="desk-main">
+    <div class="topbar">
+      <button type="button" class="ib" id="btn-side" data-tip="收起" aria-label="收起" aria-expanded="true" aria-controls="sidenav"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path class="nav-bar" d="M7.5 4v12"/></svg></button>
+      <button type="button" class="ib" id="btn-hist" title="搜索 / 最近"><svg viewBox="0 0 20 20"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5"/></svg></button>
+      <span class="acct-head" id="acct-head">{{ status.account_masked or "" }}</span>
+      <div class="top-quick" id="top-quick" aria-label="关注快捷切票"></div>
+      <div class="tb-sp"></div>
+      <button type="button" class="ib" id="btn-refresh" title="刷新当前页面" aria-label="刷新"><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.7-4.2M16 4v3.5h-3.5"/></svg></button>
+      <button type="button" class="ai-btn" id="btn-ai" title="AI" hidden>AI</button>
+    </div>
+<header class="top">
+    <div class="brand">
+      <div class="brand-name">
+        <img class="brand-logo brand-logo-dark" src="/static/brand/hetian-logo-dark.svg" width="32" height="32" alt="" aria-hidden="true">
+        <img class="brand-logo brand-logo-light" src="/static/brand/hetian-logo-light.svg" width="32" height="32" alt="" aria-hidden="true">
+        <strong>合天</strong>
+      </div>
+      <span>只写草稿 · 峰哥本人在 IBKR 下单</span>
+    </div>
+    <nav class="page-nav" aria-label="面板分页">
+      <ol class="page-tabs">
+        <li><a href="#overview" data-page="overview">账户概览</a></li>
+        <li><a href="#positions" data-page="positions">持仓</a></li>
+        <li><a href="#orders" data-page="orders">挂单</a></li>
+        <li><a href="#fills" data-page="fills">成交</a></li>
+        <li><a href="#drafts" data-page="drafts">挂单草稿</a></li>
+        <li><a href="#ai-drafts" data-page="ai-drafts">AI 草稿</a></li>
+        <li><a href="#news" data-page="news">新闻</a></li>
+        <li><a href="#picks" data-page="picks">选股</a></li>
+        <li><a href="#follow" data-page="follow">关注</a></li>
+      </ol>
+      <div class="nav-more" id="nav-more">
+        <button type="button" class="nav-more-btn" id="nav-more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-panel">
+          <span id="nav-more-label">更多</span>
+        </button>
+        <div class="nav-more-panel" id="nav-more-panel" hidden aria-label="更多">
+          <ul class="nav-more-list">
+            <li><a href="#reports" data-page="reports">日报</a></li>
+            <li><a href="#returns" data-page="returns">收益曲线</a></li>
+            <li><a href="#risk" data-page="risk">保证金提醒</a></li>
+            <li><a href="#pacing" data-page="pacing">出站节奏</a></li>
+            <li><a href="#status" data-page="status">状态</a></li>
+            <li><a href="#help" data-page="help">说明</a></li>
+          </ul>
+        </div>
+      </div>
+    </nav>
+    {% include "fill_notices.html" %}
+    {{ lists.session_badge }}
+  </header>
+    <div class="desk-stage">
+      <section class="desk-view on" id="vList">
+        <div class="lbody">
+          <div class="center">
+            <div class="titlebar">
+              <div class="tl-row">
+                <div class="title">选股</div>
+                <div class="sslot"><div class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="desk-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"><div class="sugg" id="desk-sugg"></div></div></div>
+                <div class="tools"><button type="button" class="ib sidebtn" data-side data-tip="隐藏" aria-label="隐藏"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button></div>
+              </div>
+              <div class="tb-row"><div class="tabs" id="desk-tabs"></div><button type="button" class="ib" id="btn-cols" data-cols data-dt-cols-btn data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button><button type="button" class="ib" id="btn-picks-csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button><button type="button" class="ib" id="btn-filter" data-tip="筛选器" aria-label="筛选器"><svg viewBox="0 0 20 20"><path d="M3 4h14l-5.5 6.5V16l-3-1.5v-4z"/></svg></button><button type="button" class="ib" id="btn-grid" data-tip="多图" aria-label="多图"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="5" height="5" rx=".8"/><rect x="11.5" y="3.5" width="5" height="5" rx=".8"/><rect x="3.5" y="11.5" width="5" height="5" rx=".8"/><rect x="11.5" y="11.5" width="5" height="5" rx=".8"/></svg></button></div>
+              <div class="desk-filter" id="desk-filter" hidden></div>
+            </div>
+            <div class="tablewrap" id="desk-tablewrap"><table class="qt" id="desk-tbl"><thead id="desk-th"></thead><tbody id="desk-tb"></tbody></table></div>
+            <div class="gridview" id="gridview">
+              <div class="gbar">
+                <div class="periods" id="g-periods"></div>
+                <div class="tb-sp"></div>
+                <button type="button" class="dd" id="g-src" data-gmenu="src"></button>
+                <button type="button" class="ib" id="g-lay" title="布局">9</button>
+                <button type="button" class="ib" id="g-prev">‹</button>
+                <span class="gpage" id="g-page"></span>
+                <button type="button" class="ib" id="g-next">›</button>
+              </div>
+              <div class="grid" id="grid"></div>
+            </div>
+          </div>
+          <div class="dsplit" id="splitD" hidden><i></i></div>
+          <aside class="detail" id="detail">
+            <div class="dscroll">
+              <div class="dh" id="desk-detail-head"></div>
+              <div id="desk-detail-facts"></div>
+              <div class="mini" id="desk-mini"></div>
+              <div class="dtabs" id="desk-dtabs"></div>
+              <div id="desk-ticket-slot"></div>
+              <div id="desk-detail-body"></div>
+            </div>
+          </aside>
+          <div class="dsplit" id="splitB" data-split="b" hidden><i></i></div>
+          <aside class="book" id="desk-book" hidden></aside>
+          <div class="bkrail" id="book-rail" hidden><button type="button" class="bk-tx" data-act="bkopen">展开</button></div>
+        </div>
+      </section>
+      <section class="desk-view" id="vStock">
+        <div class="sbody">
+          <div class="sleft">
+            <div class="shead"><div class="shl" id="s-head"></div><button type="button" class="watchbtn" id="s-watch" data-watch aria-pressed="false">简洁</button><button type="button" class="ib sidebtn" data-side data-tip="隐藏" aria-label="隐藏"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button></div>
+            <div class="stabs" id="s-tabs"></div>
+            <div class="spane" id="s-pane">
+              <div class="squote" id="s-core"></div>
+              <div class="ctools" id="s-ctools"></div>
+              <div class="sinfo" id="s-info"></div>
+              <div class="bigchart-wrap" id="big-chart-wrap">
+                <div class="bigchart" id="big-chart" tabindex="0"></div>
+                <button type="button" class="c-jump-live" id="c-jump-live" hidden>回到最新 ⇥</button>
+                <div class="c-measure-tip" id="c-measure-tip" hidden></div>
+              </div>
+              <div class="cnav" id="s-nav" hidden></div>
+              <div class="crange" id="s-rangebar"></div>
+              <div class="pbar" id="s-periods"></div>
+            </div>
+            <div class="btabs" id="b-tabs"></div>
+            <div class="bpanel" id="b-panel"></div>
+          </div>
+          <div class="dsplit" id="s-split-d" hidden><i></i></div>
+          <aside class="detail" id="s-detail"></aside>
+          <div class="dsplit" id="s-split-b" hidden><i></i></div>
+          <aside class="book" id="s-book" hidden></aside>
+          <div class="bkrail" id="s-book-rail" hidden><button type="button" class="bk-tx" data-act="bkopen">展开</button></div>
+        </div>
+      </section>
+      <section class="desk-view" id="vScreener"><div class="scr" id="scr"></div></section>
+      <section class="desk-view" id="vBooks">
+        <div class="lbody">
+          <div class="center">
+            <div class="titlebar">
+              <div class="tl-row">
+                <div class="title" id="books-title"></div>
+                <div class="sslot"><div class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="books-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"></div></div>
+                <div class="tools">
+                  <button type="button" class="ib" id="books-cols" data-dt-cols-btn data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button>
+                  <button type="button" class="ib" id="books-csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button>
+                  <button type="button" class="ib sidebtn" id="books-side-btn" data-books-side data-tip="展开详情" aria-label="展开详情"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button>
+                </div>
+              </div>
+              <div class="tb-row"><div class="tabs" id="books-tabs"></div></div>
+            </div>
+            <div class="pos-ov" id="pos-overview" hidden></div>
+            <script type="application/json" id="books-pnl-json">{{ (snap.pnl or {})|tojson }}</script>
+            <div class="tablewrap" id="books-wrap"><table class="qt" id="books-tbl"><thead id="books-th"></thead><tbody id="books-tb"></tbody></table></div>
+          </div>
+          <div class="dsplit" id="books-split" hidden><i></i></div>
+          <aside class="detail" id="books-side" hidden><div class="dscroll" id="books-place"></div><div class="books-dslot" id="books-detail-slot" hidden></div></aside>
+        </div>
+      </section>
+      <div class="shell">
+
+  <div class="banners" id="status-banners">
+  {% if not status.connected %}
+  <div class="warnbar" id="disconnect-banner">未连接。行情和账户数字可能停在断开前。</div>
+  {% endif %}
+  {% if status.needs_owner_2fa %}
+  <div class="warnbar">周日维护：需要峰哥在 IB Gateway 做 2FA，不是合天故障。</div>
+  {% endif %}
+  {% if status.in_maintenance and not status.needs_owner_2fa %}
+  <div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>
+  {% endif %}
+  {% if status.account_ready is defined and not status.account_ready %}
+  <div class="warnbar">AccountReady=false：账户数值暂不可信。</div>
+  {% endif %}
+  </div>
+
+  <main class="pages">
+    <section class="page{% if not initial_page or initial_page == 'overview' %} is-active{% endif %}" id="page-overview" data-page="overview">
+    <div class="overview-bar">
+      <button type="button" class="btn" id="overview-cards-open" aria-expanded="false" aria-controls="overview-card-config">卡片</button>
+    </div>
+    <div id="overview-card-config" class="overview-card-config" hidden>
+      <div class="overview-card-config-head">
+        <strong>显示的卡片</strong>
+        <button type="button" class="btn" id="overview-cards-reset">恢复默认</button>
+      </div>
+      <ul class="overview-card-list" id="overview-card-list">
+        {% for item in snap.account_card_catalog %}
+        <li><label><input type="checkbox" data-card-key="{{ item.id }}"{% if item.default_on %} checked{% endif %}>{{ item.title }}</label></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="cards" id="cards-row">
+      <div class="card" data-card="nlv" data-default-on="1">
+        <h3>净值</h3>
+        <div class="num" id="card-nlv">{{ "%.2f"|format(snap.pnl.net_liquidation) }}</div>
+      </div>
+      <div class="card" data-card="daily" data-default-on="1">
+        <h3>当日盈亏</h3>
+        <div class="num" id="pnl-daily">{{ "%.2f"|format(snap.pnl.daily) }}</div>
+        <p class="muted small" id="pnl-daily-detail">
+          {% if snap.pnl.daily_pct is not none %}{{ "%.2f"|format(snap.pnl.daily_pct * 100) }}%{% else %}数据不足{% endif %}
+          · 已实现 {{ "%.2f"|format(snap.pnl.realized) }} · 未实现 {{ "%.2f"|format(snap.pnl.unrealized) }}
+        </p>
+      </div>
+      <div class="card" data-card="excess" data-default-on="1">
+        <h3>超额流动性</h3>
+        <div class="num" id="card-excess">{{ "%.2f"|format(snap.pnl.excess_liquidity) }}</div>
+      </div>
+      <div class="card" data-card="margin" data-default-on="1">
+        <h3>保证金</h3>
+        <div class="num sev-{{ snap.pnl.severity_level }}" id="card-margin">
+          {% if snap.pnl.cushion is not none %}{{ "%.2f"|format(snap.pnl.cushion * 100) }}%{% else %}—{% endif %}
+        </div>
+        <p class="muted small" id="card-margin-detail">初始 {{ "%.2f"|format(snap.pnl.init_margin) }} · 维持 {{ "%.2f"|format(snap.pnl.maint_margin) }} · {{ snap.pnl.severity_level }}</p>
+        <p class="stamp" id="card-margin-stamp">{{ snap.cushion_thresholds.phrase }}</p>
+      </div>
+      <a class="card card-link" href="#drafts" data-card="pending" data-default-on="1">
+        <h3>待峰哥确认</h3>
+        <div class="num" id="pending-n">{{ status.pending_confirm }}</div>
+      </a>
+      <div class="card" data-card="conn" data-default-on="1">
+        <h3>连接</h3>
+        <div class="mono" id="card-conn">{{ status.ib_host }}:{{ status.ib_port }}</div>
+        <p class="muted small" id="card-account">账户 {{ status.account_masked or "（未返回）" }}</p>
+      </div>
+      {% for card in snap.account_cards %}
+      <div class="card" data-card="{{ card.id }}" data-default-on="{{ '1' if card.default_on else '0' }}"{% if not card.default_on %} hidden{% endif %}>
+        <h3>{{ card.title }}</h3>
+        <div class="num" id="acct-card-{{ card.id }}">{{ card.primary }}</div>
+        <p class="muted small" id="acct-card-{{ card.id }}-detail"{% if not card.detail %} hidden{% endif %}>{{ card.detail }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    </section>
+
+    <section class="page page-positions" id="page-positions" data-page="positions">
+    <section class="panel grow positions-panel">
+      <div class="positions-head">
+        {{ lists.toolbar_positions }}
+      </div>
+      <div class="list-scroll" id="positions-scroll">
+        {{ lists.positions_table }}
+      </div>
+    </section>
+    </section>
+
+    <section class="page page-orders" id="page-orders" data-page="orders">
+    <section class="panel grow">
+      <div class="list-head">
+        <h2>当前挂单</h2>
+        {{ lists.toolbar_orders }}
+        <button type="button" class="btn danger" id="orders-global-cancel">一键全撤</button>
+      </div>
+      <div class="list-scroll" id="orders-scroll">
+        {{ lists.orders_table }}
+      </div>
+    </section>
+    </section>
+
+    <section class="page page-fills" id="page-fills" data-page="fills">
+    <section class="panel grow">
+      <div class="list-head">
+        <h2>成交</h2>
+        <div class="fills-range">
+          <label>从 <input type="date" id="fills-from" value="{{ snap.fills_default_day }}"></label>
+          <label>到 <input type="date" id="fills-to" value="{{ snap.fills_default_day }}"></label>
+        </div>
+        <a class="b-btn primary" href="#returns">绩效账本（盈亏与回撤）→</a>
+        {{ lists.toolbar_executions }}
+      </div>
+      <div class="list-scroll" id="executions-scroll">
+        {{ lists.executions_table }}
+      </div>
+    </section>
+    <script type="application/json" id="fills-data">{{ lists.fills_json }}</script>
+    </section>
+
+    <section class="page page-drafts" id="page-drafts" data-page="drafts">
+      <p id="draft-banner" class="warnbar"{% if not snap.rules_banner %} hidden{% endif %}>{{ snap.rules_banner }}</p>
+      <section class="panel" id="chat-order">
+        <h2>说一句话</h2>
+        <form method="post" action="/actions/chat" class="chat-line">
+          <input name="text" aria-label="下单句子" autocomplete="off">
+          <button class="btn" type="submit">生成草稿</button>
+        </form>
+        <p class="small" id="chat-notice">{{ snap.chat_notice }}</p>
+        <p class="small" id="confirm-notice">{{ snap.confirm_notice }}</p>
+      </section>
+      <section class="panel">
+        <h2>待确认</h2>
+        {% set pending_empty = "规则未启用，没有待确认草稿。" if snap.rules_banner else "没有待确认草稿。" %}
+        {{ render_compact_table(snap.drafts_pending, table_id="draft-pending-table", body_id="draft-pending", empty=pending_empty, mode="pending", return_page="drafts") }}
+      </section>
+      <section class="panel">
+        <h2>已提交，可撤可改</h2>
+        {{ render_compact_table(snap.drafts_open, table_id="draft-open-table", body_id="draft-open", empty="没有已提交、还可以撤或改的单。", mode="open", return_page="drafts") }}
+      </section>
+      <section class="panel">
+        <div class="list-head">
+          <h2>今日已处理</h2>
+          {{ lists.toolbar_drafts_done }}
+        </div>
+        <div class="list-scroll" id="drafts-done-scroll">
+          {{ lists.drafts_done_table }}
+        </div>
+      </section>
+      <section class="panel">
+        <h2>规则列表</h2>
+        <div id="draft-rules">
+          {% if snap.rules %}
+          <ul>
+            {% for r in snap.rules %}
+            <li>{{ r.rule_id }} {{ r.symbol }} {{ r.mode }} {% if r.effective %}生效{% else %}未生效：{{ r.inactive_reason }}{% endif %}</li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="muted">规则未启用</p>
+          {% endif %}
+        </div>
+      </section>
+    </section>
+
+    <section class="page page-ai-drafts" id="page-ai-drafts" data-page="ai-drafts">
+      <section class="panel">
+        <div class="list-head">
+          <h2>AI 草稿</h2>
+        </div>
+        {{ render_compact_table(snap.ai_drafts, table_id="ai-draft-table", body_id="ai-draft-body", empty="没有 AI 草稿", mode="ai", return_page="ai-drafts") }}
+      </section>
+    </section>
+
+    <section class="page page-place" id="page-place" data-page="place">
+      <section class="panel" id="order-ticket">
+        <h2>下单</h2>
+        {% if not cfg.trading_enabled %}
+        <p class="warnbar" id="place-trading-off">交易开关未打开（IBKR_ENGINE_TRADING_ENABLED 不是 true），这页现在不能下单。</p>
+        {% endif %}
+        {% if status.readonly_confirmed %}
+        <p class="warnbar" id="place-readonly">IB Gateway 处于 Read-Only API（只读），这页现在不能下单。</p>
+        {% endif %}
+        <p class="small" id="place-notice" hidden>{{ snap.confirm_notice }}</p>
+        <div id="place-pro-ticket" data-order-ticket data-symbol="AAPL" data-editable-symbol="1" data-drawer="1"></div>
+      </section>
+    </section>
+
+    <section class="page" id="page-risk" data-page="risk">
+    <div class="cards cards-4">
+      <div class="card">
+        <h3>保证金缓冲</h3>
+        <div class="num sev-{{ snap.pnl.severity_level }}" id="risk-cushion">
+          {% if snap.pnl.cushion is not none %}{{ "%.2f"|format(snap.pnl.cushion * 100) }}%{% else %}—{% endif %}
+        </div>
+        <p class="muted small" id="risk-cushion-detail">HighestSeverity {{ snap.pnl.highest_severity or "—" }} · 档位 {{ snap.pnl.severity_level }}</p>
+        <p class="stamp" id="risk-threshold">{{ snap.cushion_thresholds.phrase }}</p>
+      </div>
+      <div class="card">
+        <h3>超额流动性</h3>
+        <div class="num" id="risk-excess">{{ "%.2f"|format(snap.pnl.excess_liquidity) }}</div>
+      </div>
+      <div class="card">
+        <h3>初始保证金</h3>
+        <div class="num" id="risk-init">{{ "%.2f"|format(snap.pnl.init_margin) }}</div>
+      </div>
+      <div class="card">
+        <h3>维持保证金</h3>
+        <div class="num" id="risk-maint">{{ "%.2f"|format(snap.pnl.maint_margin) }}</div>
+      </div>
+    </div>
+    <section class="panel grow">
+      <h2>保证金和提醒</h2>
+      <div id="risk-alarms">
+      {% if status.ib_alarms %}
+      <ul class="alarm-list">
+        {% for a in status.ib_alarms %}
+        <li>{{ a.message }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">当前没有 IB 告警。</p>
+      {% endif %}
+      </div>
+      <div id="risk-severity">
+      {% if status.severity_level in ['yellow', 'orange', 'red'] %}
+      <p class="alarm-inline sev-{{ status.severity_level }}">保证金警示 {{ status.severity_level }}。缓冲 {{ snap.pnl.cushion }}。{{ snap.cushion_thresholds.phrase }}</p>
+      {% endif %}
+      </div>
+    </section>
+    </section>
+
+    <section class="page" id="page-pacing" data-page="pacing">
+    <section class="panel grow">
+      <h2>IB 出站节奏</h2>
+      {% set stats = status.request_stats or {} %}
+      <p class="muted small" id="pacing-summary">
+        近 1 秒 {{ stats.msgs_last_second or 0 }} / {{ stats.per_sec_budget or 40 }}
+        · 近 1 分钟 {{ stats.msgs_last_minute or 0 }} / {{ stats.per_min_budget or 120 }}
+        · clientId {{ status.client_id if status.client_id is defined else cfg.ib_client_id }}
+        · Master API {{ status.master_client_id if status.master_client_id is defined else cfg.master_client_id }}
+      </p>
+      <div class="table-wrap">
+      <table class="paged-table" data-page-size="8" id="pacing-table">
+        <thead><tr><th>方法</th><th>累计</th><th>近一分钟</th></tr></thead>
+        <tbody id="pacing-body">
+          {% for method, total in (stats.per_method_total or {}).items() %}
+          <tr>
+            <td class="mono">{{ method }}</td>
+            <td class="mono">{{ total }}</td>
+            <td class="mono">{{ (stats.per_method_last_minute or {}).get(method, 0) }}</td>
+          </tr>
+          {% else %}
+          <tr class="empty-row"><td colspan="3" class="muted">还没有出站计数</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </section>
+    </section>
+
+    <section class="page page-returns" id="page-returns" data-page="returns">
+    <section class="panel" id="ledger-panel">
+      <div id="ledger-root"></div>
+    </section>
+    <section class="panel grow" id="history-panel">
+      <h2>净值曲线 · 历史盈亏 · 风险</h2>
+      {% set hist = snap.history or {} %}
+      <div class="returns-grid">
+        <div class="returns-chart">
+          <div id="nav-chart-wrap">
+          {% if hist.nav_points %}
+          <svg class="nav-chart" viewBox="0 0 240 48" role="img" aria-label="净值曲线">
+            <polyline fill="none" stroke-width="1.5" points="{{ hist.nav_points }}"></polyline>
+          </svg>
+          {% else %}
+          <p class="muted small">数据不足</p>
+          {% endif %}
+          </div>
+          <p class="muted small" id="history-risk">
+            最大回撤：{% if hist.max_drawdown and hist.max_drawdown.ok %}{{ "%.2f"|format(hist.max_drawdown.pct * 100) }}%{% else %}数据不足{% endif %}
+            · 夏普（rf=0，年化 √252）：{% if hist.sharpe and hist.sharpe.ok %}{{ "%.2f"|format(hist.sharpe.value) }}{% else %}数据不足{% endif %}
+          </p>
+        </div>
+        <div class="table-wrap">
+        <table>
+          <thead><tr><th>区间</th><th title="金额">盈亏</th><th title="百分比">盈亏%</th></tr></thead>
+          <tbody id="history-body">
+            {% for key, label in [('week_1','1 周'),('month_1','1 月'),('month_3','3 月'),('ytd','年初至今'),('year_1','1 年')] %}
+            {% set row = (hist.periods or {}).get(key, {}) %}
+            <tr>
+              <td>{{ label }}</td>
+              {% if row.ok %}
+              <td class="mono">{{ "%.2f"|format(row.amount) }}</td>
+              <td class="mono">{{ "%.2f"|format(row.pct * 100) }}%</td>
+              {% else %}
+              <td colspan="2" class="muted">{{ row.label or "数据不足" }}</td>
+              {% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </section>
+    </section>
+
+    <section class="page" id="page-reports" data-page="reports">
+    <section class="panel" id="flex-panel">
+      <h2>Flex</h2>
+      <p class="stamp" id="flex-stamp">
+        配置：token={{ "已配置" if snap.flex.has_token else "未配置" }}
+        · query={{ "已配置" if snap.flex.query_id else "未配置" }}
+        · 上次成功 {{ snap.flex.last_ok_at or "—" }}
+        · 结果 {{ snap.flex.last_result or "—" }}
+        · 覆盖 {{ snap.flex.coverage_from or "—" }} → {{ snap.flex.coverage_to or "—" }}
+        {% if snap.flex.nav_count %}（{{ snap.flex.nav_count }} 天）{% endif %}
+      </p>
+    </section>
+    <section class="panel grow">
+      <h2>本地日报</h2>
+      <p class="muted small"><a href="/reports">查看全部</a></p>
+      <div class="table-wrap">
+      <table class="paged-table" data-page-size="10" id="reports-table">
+        <thead><tr><th>日期</th><th>生成时间</th></tr></thead>
+        <tbody id="reports-body">
+          {% for r in snap.reports %}
+          <tr>
+            <td><a href="/reports/{{ r.day_et }}">{{ r.day_et }}</a></td>
+            <td class="muted small">{{ r.created_at }}</td>
+          </tr>
+          {% else %}
+          <tr class="empty-row"><td colspan="2" class="muted">还没有日报</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <ul class="report-list visually-hidden" id="reports-list">
+        {% for r in snap.reports %}
+        <li><a href="/reports/{{ r.day_et }}">{{ r.day_et }}</a> <span class="muted small">{{ r.created_at }}</span></li>
+        {% else %}
+        <li class="muted">还没有日报</li>
+        {% endfor %}
+      </ul>
+    </section>
+    </section>
+
+    <section class="page page-news" id="page-news" data-page="news">
+      <section class="panel grow">
+        <div class="list-head">
+          <h2>新闻</h2>
+          <button type="button" class="btn" id="news-refresh">刷新</button>
+          <a class="help-link" href="#help?s=news">说明</a>
+        </div>
+        <div class="list-scroll" id="news-scroll">
+          <table class="list-table" id="news-table">
+            <thead>
+              <tr><th>时间</th><th>来源</th><th>标题</th><th>相关</th></tr>
+            </thead>
+            <tbody id="news-body">
+              <tr class="empty-row" data-empty="1"><td colspan="4" class="muted">暂无新闻</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section class="page page-picks{% if initial_page == 'picks' %} is-active{% endif %}" id="page-picks" data-page="picks">
+      <section class="panel grow">
+        {% if not picks.ok %}
+        <h2>选股</h2>
+        <p class="warnbar" id="picks-error">{{ picks.error }}</p>
+        {% else %}
+        <div class="list-head">
+          <h2>选股</h2>
+          <p class="muted small" id="picks-summary">{{ picks.count }} 只{% if picks.spread_status %} · <span id="picks-spread-status">{{ picks.spread_status }}</span>{% endif %}</p>
+          <a class="help-link" href="#help?s=picks">说明</a>
+          {{ lists.toolbar_picks }}
+        </div>
+        <div class="picks-table-scroll list-scroll" id="picks-table-scroll">
+          {{ lists.picks_table }}
+        </div>
+        {% endif %}
+      </section>
+    </section>
+
+    <!-- 峰哥关注（#62）：不进顶部导航，从选股页搜索栏链过来。#watch。和导航「关注」不是同一份名单。 -->
+    <section class="page page-watch" id="page-watch" data-page="watch">
+      <section class="panel grow">
+        <div class="list-head">
+          <h2>峰哥关注</h2>
+          {% if picks.ok %}
+          <p class="muted small" id="watch-summary">{{ picks.watch_count }} 只</p>
+          {% endif %}
+          <label class="watch-range-toggle"><input type="checkbox" id="watch-range-toggle"> 今日范围</label>
+          <a class="help-link" href="#picks">返回选股</a>
+        </div>
+        {% if not picks.ok %}
+        <p class="warnbar" id="watch-error">{{ picks.error }}</p>
+        {% elif lists.watch_table %}
+        <div class="list-scroll" id="watch-scroll">
+          {{ lists.watch_table }}
+        </div>
+        {% else %}
+        <p class="muted" id="watch-empty">没有关注股</p>
+        {% endif %}
+      </section>
+    </section>
+
+    <!-- 个股详情页（#52 第一版）：#stock/代码。内容由 /static/stock-detail.js 按 /api/stock/代码 渲染，只读。 -->
+    <section class="page page-stock" id="page-stock" data-page="stock" aria-live="polite">
+      <div class="stock-detail" id="stock-detail"></div>
+    </section>
+
+    <section class="page page-follow{% if initial_page == 'follow' %} is-active{% endif %}" id="page-follow" data-page="follow">
+      <section class="panel grow">
+        <div class="list-head">
+          <h2>关注</h2>
+          <p class="muted small" id="watchlist-count">{{ snap.watchlist.count }} / {{ snap.watchlist.limit }}</p>
+          <a class="help-link" href="#help?s=follow">说明</a>
+        </div>
+        <form id="watchlist-add" class="watchlist-add" autocomplete="off">
+          <div class="watchlist-search">
+            <input type="search" name="q" id="watchlist-symbol" placeholder="代码或名称" aria-label="代码或名称" aria-autocomplete="list" aria-controls="watchlist-results" aria-expanded="false" autocomplete="off">
+            <ul id="watchlist-results" class="watchlist-results" role="listbox" hidden></ul>
+          </div>
+          <div class="view-toggle" id="watchlist-sort-toggle" role="group" aria-label="排序">
+            <button type="button" data-sort="change" aria-pressed="false">涨跌幅</button>
+            <button type="button" data-sort="manual" aria-pressed="true">手工</button>
+          </div>
+        </form>
+        <p id="watchlist-error" class="warnbar" hidden></p>
+        <div class="list-scroll" id="watchlist-scroll">
+          {{ lists.panel_watchlist_table }}
+        </div>
+        <div id="watchlist-menu" class="watchlist-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-menu="order">下单</button>
+          <button type="button" role="menuitem" data-menu="up" hidden>上移</button>
+          <button type="button" role="menuitem" data-menu="down" hidden>下移</button>
+          <button type="button" role="menuitem" class="danger" data-menu="remove">删除</button>
+        </div>
+      </section>
+      <aside id="watchlist-ticket" class="watchlist-ticket" hidden>
+        <h3>草稿</h3>
+        <form id="watchlist-ticket-form">
+          <p class="mono" id="watchlist-ticket-symbol"></p>
+          <p class="small" id="watchlist-ticket-name"></p>
+          <label>方向
+            <select name="side" aria-label="方向">
+              <option value="BUY">买入</option>
+              <option value="SELL">卖出</option>
+            </select>
+          </label>
+          <label>数量 <input name="qty" type="number" min="1" step="1" value="1" aria-label="数量"></label>
+          <label>类型
+            <select name="order_type" aria-label="订单类型">
+              <option value="LMT">限价</option>
+              <option value="MKT">市价</option>
+            </select>
+          </label>
+          <label>价格 <input name="limit_price" type="number" min="0" step="0.01" aria-label="限价"></label>
+          <p class="small" id="watchlist-ticket-notional">预计金额 —</p>
+          <p id="watchlist-ticket-error" class="warnbar" hidden></p>
+          <p id="watchlist-ticket-ok" class="small" hidden></p>
+          <div class="row-actions">
+            <button class="btn" type="submit">生成草稿</button>
+            <button class="btn" type="button" id="watchlist-ticket-close">关闭</button>
+          </div>
+        </form>
+      </aside>
+    </section>
+
+    <section class="page page-status" id="page-status" data-page="status">
+      <section class="panel grow">
+        <h2>状态</h2>
+        <div class="pills" id="pills">
+          <span class="mode-banner {{ status.account_mode_banner }}" id="mode-badge">{{ status.account_mode_zh }}</span>
+          <span class="pill on">{{ status.panel_access_zh }}</span>
+          {% if status.paused %}<span class="pill hot">已暂停</span>{% else %}<span class="pill on">运行中</span>{% endif %}
+          {% if status.connected %}<span class="pill on">已连接</span>{% else %}<span class="pill hot">未连接</span>{% endif %}
+          {% if status.quotes_delayed %}<span class="pill warn">延时行情</span>{% endif %}
+          {% if status.connectivity_state == 'degraded' %}<span class="pill warn">连接降级</span>{% endif %}
+          {% if status.in_maintenance %}<span class="pill warn">维护窗</span>{% endif %}
+          {% if status.needs_owner_2fa %}<span class="pill warn">需要峰哥 2FA</span>{% endif %}
+          {% if status.request_stats and status.request_stats.skip_snapshots %}<span class="pill hot">节奏告警</span>{% endif %}
+          {% if status.ib_alarm_hot %}<span class="pill hot">IB 告警</span>{% endif %}
+        </div>
+        <div class="row-actions" id="row-actions">
+          {% if status.paused %}
+          <form method="post" action="/actions/resume"><button class="btn" type="submit">恢复运行</button></form>
+          {% else %}
+          <form method="post" action="/actions/pause"><button class="btn danger" type="submit">暂停运行</button></form>
+          {% endif %}
+        </div>
+        <p class="infobar" id="status-readonly">{{ status.readonly_warning }}</p>
+        <div class="grokbot-box" id="grokbot-box">
+          <h3>Grok Bot webhook</h3>
+          <p class="small">Webhook：<span id="grokbot-configured">{{ status.grokbot.configured_zh }}</span></p>
+          <p class="small">URL：<span class="mono grokbot-url" id="grokbot-url">{{ status.grokbot.url_zh }}</span></p>
+          <p class="small">密钥：<span id="grokbot-key">{{ status.grokbot.key_configured_zh }}</span></p>
+        </div>
+      </section>
+    </section>
+
+    <section class="page page-help" id="page-help" data-page="help">
+      <section class="panel grow help-panel">
+        <h2>说明</h2>
+        <section class="help-section" id="help-overview">
+          <h3>账户概览</h3>
+          <p class="small">软件锁：报单接口已封死。网关锁：Read-Only API 必须打开。有更新才推送到本页；推送断开时才兜底刷新。分页停留当前页。</p>
+          <p class="small">当日盈亏百分比 = 当日盈亏 ÷ (净值 − 当日盈亏)，近似上一交易日净值；当天出入金会偏差。</p>
+          <p class="small">面板在内网打开即进，没有登录页，也不校验面板 token。</p>
+        </section>
+        <section class="help-section" id="help-positions">
+          <h3>持仓</h3>
+          <p class="small">同一代码的股票和期权在这一页。用「全部 / 正股 / 期权」分段，默认全部。平铺把当前分段的每一行都列出来；「按标的」把同一代码收成一组，期权子行缩进并标「期」。期权名字用 OCC 风格短写，不带中文：「代码 月-日 行权价C/P」，如「NOK 10-9 11C」「AAPL 10-16 182.5P」，C 是看涨、P 是看跌；到期年不是今年时前面加两位年份，如「TSLA 27-1-15 400C」。鼠标停在名字上看原始代码。期权均价按每股，停上去看每张成本和乘数。离到期天数按美东日期，到期当天是 0，正股是 —。Delta、Gamma、Theta、Vega 在「配置列」里，默认先藏着，正股这些格子是 —。合计按当前分段里的行加总。总成本里空头记负数，每行和合计都是「市值 − 总成本 = 未实现盈亏」；盈亏% 的分母仍是 |成本|。合计行的未实现盈亏前面写「未实现盈亏」，数字放大加粗，红亏绿盈。数量、成本金额、市值、未实现盈亏只显示整数（直接去掉小数，不四舍五入）；不足 1 的亏损截断后显示 0。带灰蓝虚线的是截掉了小数的，鼠标停上去看精确值。</p>
+          <p class="small">顶栏最右侧是美股时段：盘前、盘中、盘后、夜盘、休市·周末、休市·假日、早收盘。它左边是美东时间和香港时间，字号比导航略小。现价列只显示一个主价格；行情延时才在数字旁标「延时」。盘外时市值和盈亏仍按盘外价计算。夜盘给全部正股另订 OVERNIGHT。休市时市值和当日盈亏变灰。当日盈亏是 IB 口径，美东 23:55 重置（香港 11:55，冬令时 12:55）；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是（现价 − 昨收）÷ 昨收。当天数量变少时，当日盈亏旁标含当日卖出，并拆成持仓部分和当日已实现。个股详情从持仓、挂单、成交、草稿、选股或本页名称对照里点代码或公司名打开。</p>
+          <p class="small">统一表格与 IBKR 持仓增强：持仓、选股、挂单共用同一套列配置引擎，配置自动双写本地与后端。持仓页提供 4 大分组 24 个可选列与 3 套预设（标准看盘 / 风控全景 / 期权 Greeks），支持表头拖拽换序、边缘拖拽调宽、三态排序（降序 → 升序 → 绝对值降序）与 CSV 导出；默认隐藏未解禁赠股（IBKR），保留 IBKR 原生小数精度（碎股最多 4 位、金额 2 位），可在列设置里一键切换「隐藏分位取整」「按标的聚合」与「隐藏未解禁股」。顶部概览附带仓位与现金分布条；右侧迷你详情抽屉默认折叠，单击持仓行或点右上角侧栏按钮展开（可拖拽调宽），双击持仓行直达个股页。</p>
+        </section>
+        <section class="help-section" id="help-options">
+          <h3>期权</h3>
+          <p class="small">期权不再单独占一页。顶栏没有「期权」。旧链接 #options 会打开持仓页的「期权」分段。「Greeks 汇总」在持仓页工具栏里（分段和筛选按钮后面、「配置列」前面），全部和期权分段显示，正股分段不显示；没有数据时显示「Greeks 汇总 无数据」。Greeks 汇总 = Greek × 数量 × 乘数。未实现盈亏百分比 = 未实现盈亏 ÷ |averageCost × 数量|，不随每股均价的显示改变。乘数默认 100；描述含数字前缀或异常行权价时仍以快照字段为准。</p>
+        </section>
+        <section class="help-section" id="help-orders">
+          <h3>挂单</h3>
+          <p class="small">草稿在「挂单草稿」页。本页只放 IBKR 里看到的挂单。没有提交按钮。数据来自 reqAllOpenOrders 和实时 openOrder / orderStatus。</p>
+        </section>
+        <section class="help-section" id="help-fills">
+          <h3>成交</h3>
+          <p class="small">读本地成交记录，默认最近一个有成交的美股交易日。日间和夜间在右上角消息旁边切换，全站共用。新成交出现在右上角消息里，可以标已读或清空，没有声音。</p>
+        </section>
+        <section class="help-section" id="help-drafts">
+          <h3>挂单草稿</h3>
+          <p class="small">全部草稿（含决策理由）。否决、延后、我已下单只改本地。确认下单要在已登录面板上再点一次，交易开关默认关闭。不屏蔽预防性提示。收到推送本身不是确认。超过硬限制要再确认一次。没有不再询问。说一句话只生成草稿，不会自动下单。AI 草稿打开后到「下单」页改完再确认。</p>
+        </section>
+        <section class="help-section" id="help-place">
+          <h3>下单</h3>
+          <p class="small">选股、持仓、挂单与下单页统一复用右侧专业交易抽屉：支持正股与单腿期权、持仓行点选平仓/止盈止损 OCA、语音下单以及草稿回填。核对窗点「确认提交」即通过 Gateway 1-RTT 直发，不再另要口头「可以」。交易开关未打开或 Gateway 处于只读时，仅保存草稿不报单。</p>
+        </section>
+        <section class="help-section" id="help-risk">
+          <h3>保证金提醒</h3>
+          <p class="small">顶部横幅在每一页都保留。保证金提醒页再列一遍 IB 告警与保证金档位，方便投屏时单独停留。</p>
+        </section>
+        <section class="help-section" id="help-pacing">
+          <h3>出站节奏</h3>
+          <p class="small">IB 出站消息计数：近 1 秒、近 1 分钟，以及各方法累计和近一分钟次数。随推送刷新。</p>
+        </section>
+        <section class="help-section" id="help-reports">
+          <h3>日报</h3>
+          <p class="small">每天收盘后生成 Markdown，只存在本地，不自动发送。净值曲线来自 Flex 历史或本地面板自存净值，不足时显示「数据不足」。未配置 Flex token 或 Query ID 时不拉取。</p>
+        </section>
+        <section class="help-section" id="help-shortcuts">
+          <h3>全局导航与快捷键</h3>
+          <p class="small">左侧图标栏按常用频次排列：持仓、选股、报告、AI、挂单、草稿（挂单草稿 / AI 草稿）、下单、新闻、系统（日报 / 保证金提醒 / 状态 / 出站节奏 / 说明）。左上角按钮可收起/展开左栏。</p>
+          <p class="small">顶栏常驻账户脱敏号与关注快捷胶囊（点击直达对应个股详情，「+」进入关注配置）；右上角依次为刷新、退出、日/夜间全站主题切换与消息铃铛。</p>
+          <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Cmd/Ctrl+J 开关右侧 AI 操控副驾分栏；持仓与选股列表支持双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
+        </section>
+        <section class="help-section" id="help-ledger">
+          <h3>双人分账报告、持仓与对账</h3>
+          <p class="small">左侧「报告」（#returns）与「成交」（#returns?tab=fills）统一按美东交易日与全美金口径核算：顶部总数显示四舍五入整数（悬停显示 2 位精确小数），明细行统一显示 2 位小数。先按整户真实券商已实现盈亏锚定总账，切换归属人（「合作」/「我」）绝不改变总账，正常买单（已实现盈亏为 0）绝不误判为平空。</p>
+          <p class="small">盘中由 IB Gateway 实时采集并全量回放成交，Flex 日结对账单与可选 T+0 成交确认单用于权威核验及离线补漏（状态区分为「已对账」「Flex补齐」「实时·待核」）。「当前持仓」页签独立展示实盘未平仓浮盈浮亏（IBKR 默认归「我」，全部持仓支持一键切换归属）；做空借券费按当日空头持仓归属个人，融资利息归「我」并单独列示，配合「结算记录」台账自动核算待结利润。</p>
+        </section>
+        <section class="help-section" id="help-stock">
+          <h3>个股详情与双层投研档案</h3>
+          <p class="small">个股详情页（#stock/代码）包含六大页签：图表（分时 / 5 日 / 日周月季年 K / 分钟 K，支持滚轮缩放、拖拽平移与双击重置）、今日（基于隐含波动率 IV 或历史波动率 HV 计算 ±0.5σ 至 ±2σ 波动带、枢轴支撑阻力梯队与多空判词）、财务、估值、档案（第二层 SEC 结构化投研档案，当前覆盖 ANT、SPCX、SNDK、IBKR，含拆股复权校准、收入结构、关键事件与多空客观事实对照）、简况。</p>
+          <p class="small">右上角「简洁」按钮可一键切换简洁看盘（隐藏右侧行情/盘口/下单分栏，画布拉满）；完整模式下可拖拽分栏线自由调整宽度。</p>
+        </section>
+        <section class="help-section" id="help-ai">
+          <h3>AI 操控副驾与全双工语音</h3>
+          <p class="small">按 Cmd/Ctrl+J 或点击左栏「AI」展开右侧可拖拽分栏，支持在底部切换三套对话引擎：Gemini 3 Flash（推理与并行操控）、Gemini 3.5 Lite（低延迟速答）与 Codex CLI（本机 ChatGPT 订阅 + 受控本地 MCP）。</p>
+          <p class="small">工具调用与安全边界：AI 可只读查询账户、持仓、账本、个股 σ 看板与新闻，并执行可逆操控（自选股、命名操作报告、FIFO 重配、切页）；涉及买卖指令一律仅生成待确认限价草稿，高破坏操作需人工点选二次确认卡。右侧按钮支持回答自动播报（TTS）、免按键连续语音对讲及 Gemini 3.8 Live 全双工实时语音。</p>
+        </section>
+        <section class="help-section" id="help-news">
+          <h3>新闻</h3>
+          <p class="small">只读。列表默认中文标题，点一行先看中文摘要，英文原文收在「英文」里。对得上持仓、关注或选股时，给出利好、利空或中性，以及一句中文结论。持仓相关且不是中性，或模型标成重要，标题为红色。</p>
+          <p class="small">来源是公开 RSS（Yahoo Finance、MarketWatch 头条、MarketWatch 实时、CNBC 头条、CNBC 市场）以及可选的 Finnhub 综合新闻、持仓和关注的公司新闻、SEC 8-K Atom。Finnhub 密钥在环境变量 IBKR_ENGINE_FINNHUB_API_KEY 或钥匙串 ibkr-engine.finnhub-api-key。SEC 要有 SEC_USER_AGENT 或 IBKR_ENGINE_SEC_USER_AGENT。列表缓存约 3 分钟。</p>
+          <p class="small">分析默认用规则，结论是中文，不写买卖指令。要接模型做利好利空时设 IBKR_ENGINE_NEWS_LLM=1。标题和摘要的中文翻译用同一把密钥，不要求打开这个开关：IBKR_ENGINE_NEWS_LLM_API_KEY 或钥匙串 ibkr-engine.news-llm-api-key，加上 IBKR_ENGINE_NEWS_LLM_BASE（https）和 IBKR_ENGINE_NEWS_LLM_MODEL。译文按链接缓存在数据目录 news_translations.json。IBKR_ENGINE_NEWS_TRANSLATE=0 时不翻译。没配密钥或翻译失败时仍显示英文。</p>
+          <p class="small">重要条目写成数据目录 news_push.json，也可读 /api/news/push。这一页不调用 Grok Bot，也不下单。例程以后自己读这个文件再决定要不要推送。</p>
+        </section>
+        <section class="help-section" id="help-picks">
+          <h3>选股</h3>
+          <p class="small">选股表只读。账户里已经有的股票，整行用很浅的绿底。正股、期权或两者都一样。鼠标停在代码上可以看到「正股 N 股」「期权 N 张」（建议，待峰哥定）。峰哥关注不占导航「关注」的 30 个名额。</p>
+          <p class="small">市净率、股息率、5 日涨幅、10 日涨幅、近半年、年初至今、所属行业。涨幅用详情页已经缓存的日 K 算，现价用已经订上的报价，没有报价就用最后一根收盘。天数不够或没有日 K 显示 --。市净率和股息率读 Finnhub 基本面的本地缓存，没有密钥或字段为空显示 --。所属行业用选股名单，没有时用合约详情里的行业。</p>
+          {% if picks.ok %}
+          <h4>数据说明</h4>
+          <p class="muted small" id="picks-asof">生成时间 {{ picks.generated_at or "—" }}{% if picks.data_as_of %} · {{ picks.data_as_of }}{% endif %}{% if picks.universe %} · {{ picks.universe }}{% endif %}</p>
+          <h4>筛选方法</h4>
+          {% if picks.method_summary %}
+          <ul id="picks-method">{% for line in picks.method_summary %}<li>{{ line }}</li>{% endfor %}</ul>
+          {% else %}<p class="muted">（无）</p>{% endif %}
+          <h4>临时取值，等峰哥定</h4>
+          {% if picks.provisional %}
+          <ul id="picks-provisional">{% for line in picks.provisional %}<li>{{ line }}</li>{% endfor %}</ul>
+          {% else %}<p class="muted">（无）</p>{% endif %}
+          <h4>备注</h4>
+          {% if picks.notes %}
+          <ul id="picks-notes">{% for line in picks.notes %}<li>{{ line }}</li>{% endfor %}</ul>
+          {% else %}<p class="muted">（无）</p>{% endif %}
+          {% else %}
+          <p class="muted small">选股数据未加载。</p>
+          {% endif %}
+        </section>
+        <section class="help-section" id="help-follow">
+          <h3>关注</h3>
+          <p class="small">导航里的「关注」是一份操作名单，最多 30 只正股或 ETF。数据在引擎的 watchlist_panel.json。选股页的「峰哥关注」是另一份，来自选股结果，两边不互相读写。</p>
+          <p class="small">在框里输入代码或公司名（中文名、英文名）。结果来自 IB Gateway 合约搜索，一行是代码、名称、市场、类型。点一行即写入关注；当前高亮行按回车也写入。没有点中的文字不会存进去。</p>
+          <p class="small">名单只留校验过的代码、证券类型和 conid。对不上的字符串会被拒绝。已经在名单里再加一次，返回已在关注，不会重复。持仓行和选股行的☆也可以加入，再点一次取消；☆同样要先对上 Gateway 合约。已满 30 只时再加会提示，不会悄悄丢掉。</p>
+          <p class="small">列表只显示行情。右键、长按或「⋯」打开菜单：删除、下单。手工序下菜单还有上移、下移，也可以拖动行。「涨跌幅」和「手工」是同一组分段。下单只打开草稿，提交只生成待确认草稿，不会直接报单。加入或删除之后会刷新关注页的行情订阅。打开关注页时订 SMART，离开这一页取消只为关注订的线。报价走引擎已有行情，不另接数据源。最新价只显示一个数字。</p>
+        </section>
+        <section class="help-section" id="help-names">
+          <h3>名称对照</h3>
+          <p class="small">只读。有中文名显示中文名，没有则显示英文全名。不能在这里改。旧链接 #names 会打开这一节。</p>
+          <div class="list-head">
+            {{ lists.toolbar_names }}
+          </div>
+          <div class="list-scroll" id="names-scroll">
+            {{ lists.names_table }}
+          </div>
+        </section>
+        <section class="help-section" id="help-status">
+          <h3>状态</h3>
+          <p class="small">把例程「IBKR 挂单草稿提醒」的 Webhook URL 写入钥匙串 `ibkr-engine.grokbot-webhook-url`。</p>
+        </section>
+        <section class="help-section" id="help-order-v2">
+          <h3>直接下单 · 条件单 · 单腿期权 · 语音下单</h3>
+          <p class="small">面板下单区与语音下单统一走「极简本地核对窗 → 确认提交 1-RTT 直发 IB Gateway」。核对窗内提供「试算保证金」旁路按钮按需查 whatIf，不阻塞正式下单。</p>
+          <p class="small">支持订单类型：LMT、MKT（仅正股）、STP LMT、LIT（触及限价/反弹买入）、MIT（仅正股）、TRAIL LIMIT（移动止损限价，百分比或金额二选一）、MOC/LOC（仅正股）、OCA（已有持仓独立止盈止损二选一，ocaType=1）。</p>
+          <p class="small">条件单支持 IB 云端 5 类条件（价格、涨跌幅、成交量、时间、保证金缓冲）与 AND/OR 组合及满足撤单；挂条件时按 IB 错误 148 规则须用 LMT/MKT。</p>
+          <p class="small">单腿期权通过 reqSecDefOptParams 拉取到期日并按 ATM 上下各 8 档切片（≤32 路行情线防超配额），提供买一/Mid/对手价快捷填价与「正股触价触发」快捷条件（盯正股 conId 触发期权 LMT 单）。</p>
+          <p class="small">「当前挂单」页提供本人二次确认的「一键全撤」（reqGlobalCancel），撤销账户内全部挂单（含 TWS 手工挂单）；AI、例程和语音均不能触发全撤。</p>
+        </section>
+      </section>
+    </section>
+  </main>
+  </div>
+    </div>
+    <footer class="statusbar" id="desk-status" data-connected="{{ 1 if status.connected else 0 }}"></footer>
+  </div>
+  <div class="tipx" id="tipx"></div>
+  <div class="cmdmask" id="cmd" hidden>
+    <div class="cmdbox" role="dialog">
+      <div class="cmd-h"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="cmdq" autocomplete="off" spellcheck="false" placeholder="输入命令或搜索..."></div>
+      <div class="cmd-l" id="cmdl"></div>
+      <div class="cmd-f"><span class="kb">↑</span><span class="kb">↓</span><span class="kb">↵</span><span class="kb">esc</span><span class="sp"></span><button type="button" class="cmd-clr" id="cmd-clr" title="清空最近"><svg viewBox="0 0 20 20"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6M8.7 9v4M11.3 9v4"/></svg></button></div>
+    </div>
+  </div>
+  <div class="ai-mask" id="ai-mask" hidden>
+    <div class="ai-split" id="ai-split" title="拖拽调整宽度"></div>
+    <aside class="ai-drawer" id="ai-drawer">
+      <div class="ai-h">
+        <span class="ai-htitle">AI 操控副驾</span>
+        <div class="ai-hact">
+          <button type="button" class="lg-wclose" id="ai-close" title="收起右侧栏 (Cmd+J)">×</button>
+        </div>
+      </div>
+      <div class="ai-live-bar" id="ai-live-bar" hidden></div>
+      <div class="ai-quick" id="ai-quick"></div>
+      <div class="ai-b" id="ai-log"></div>
+      <div class="ai-f-wrap">
+        <div class="ai-composer-shell">
+          <div class="ai-composer">
+            <textarea id="ai-q" rows="1" autocomplete="off" spellcheck="false" placeholder="问点位、改自选、归入报告、建草稿..."></textarea>
+            <div class="ai-cbar">
+              <div class="ai-cleft">
+                <button type="button" class="ai-ibtn" id="ai-new" title="开启新对话">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+                </button>
+                <div class="ai-mwrap">
+                  <button type="button" class="ai-mbtn" id="ai-model-btn" title="切换对话引擎">
+                    <span class="ai-mmain" id="ai-model-main">Gemini 3 Flash</span>
+                    <span class="ai-msub" id="ai-model-sub">Medium</span>
+                    <svg class="ai-mchev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L6 4.5l3 3"/></svg>
+                  </button>
+                  <div class="ai-mmenu" id="ai-model-menu" hidden>
+                    <button type="button" class="ai-mopt" data-ai-prov="auto"><b>智能路由</b><span>Auto · 本地查数 / 云端投研与交易</span></button>
+                    <button type="button" class="ai-mopt on" data-ai-prov="gemini-3-flash-preview"><b>Gemini 3 Flash</b><span>AI Studio · 推理与并行操控</span></button>
+                    <button type="button" class="ai-mopt" data-ai-prov="gemini-3.5-flash-lite"><b>Gemini 3.5 Lite</b><span>AI Studio · 0.8s 极速秒回</span></button>
+                    <button type="button" class="ai-mopt" data-ai-prov="codex"><b>Codex CLI</b><span>ChatGPT 订阅 · 深度投研</span></button>
+                    <button type="button" class="ai-mopt" data-ai-prov="local-llm"><b>本地模型</b><span>llama.cpp · 离线隐私</span></button>
+                  </div>
+                </div>
+              </div>
+              <div class="ai-cright">
+                <button type="button" class="ai-tts-chip" id="ai-tts-btn" title="开启/关闭回答自动播报">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 6.2h2.4l3.4-2.7v9l-3.4-2.7H2.8z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/></svg>
+                  <span id="ai-tts-lbl">播报</span>
+                </button>
+                <button type="button" class="ai-ibtn" id="ai-mic" title="免按键连续语音对讲">
+                  <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.2" width="5" height="8.4" rx="2.5"/><path d="M4.2 8.6a4.8 4.8 0 0 0 9.6 0M9 13.4v2.4M6.8 15.8h4.4"/></svg>
+                </button>
+                <button type="button" class="ai-live-orb" id="ai-live-btn" title="Gemini 3.8 Live 全双工实时语音对话">
+                  <svg viewBox="0 0 20 20" fill="none"><path d="M5 8.5v3M8 5.8v8.4M11 7.4v5.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14.8 5l.65 1.65 1.65.65-1.65.65-.65 1.65-.65-1.65-1.65-.65 1.65-.65z" fill="currentColor"/></svg>
+                </button>
+                <button type="button" class="ai-send-orb" id="ai-send" title="发送">
+                  <svg class="ico-up" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13.6V4.4M5.4 8L9 4.4 12.6 8"/></svg>
+                  <span class="ico-stop"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+  </div>
+  <div id="column-config" class="column-config" hidden role="dialog" aria-label="配置列">
+    <div class="column-config-head">
+      <strong>配置列</strong>
+      <button type="button" class="btn" data-column-reset>恢复默认</button>
+    </div>
+    <ul class="column-config-list"></ul>
+    <p class="column-config-error" hidden></p>
+  </div>
+  <div id="stream-status" class="stream-status" hidden></div>
+  <noscript><style>.page{display:flex !important;height:auto;}html.panel-html,body.panel-body{overflow:auto;height:auto;}.shell,.pages{height:auto;overflow:visible;}</style></noscript>
+  <script type="application/json" id="list-columns">{{ lists.columns_json }}</script>
+  <script type="application/json" id="list-rows-positions">{{ lists.positions_rows_json }}</script>
+  <script type="application/json" id="books-orders">{{ snap.open_orders | tojson }}</script>
+  <script type="application/json" id="books-drafts">{{ snap.drafts_pending | tojson }}</script>
+  <script type="application/json" id="list-rows-picks">{{ lists.picks_cells_json }}</script>
+  <script type="application/json" id="desk-boot">{{ desk_boot | tojson }}</script>
+  <dialog id="confirm-dialog">
+    <form method="post" id="confirm-form">
+      <h3 id="confirm-title">再次确认</h3>
+      <p id="confirm-short" class="small"></p>
+      <p id="confirm-summary" class="small"></p>
+      <p class="small" id="confirm-over-limit" hidden></p>
+      <p class="small" id="confirm-price-row" hidden>新限价 <input id="confirm-limit" name="limit_price" inputmode="decimal" aria-label="新限价"></p>
+      <p class="small" id="confirm-stop-row" hidden>新止损触发价 <input id="confirm-stop" name="stop_price" inputmode="decimal" aria-label="新止损触发价"></p>
+      <div class="small" id="confirm-opt-quotes" hidden></div>
+      <p class="small">保证金影响（whatIf）：<span id="confirm-margin"></span></p>
+      <div class="draft-actions">
+        <button class="btn danger" type="submit" id="confirm-submit" disabled>确认提交</button>
+        <button class="btn" type="button" id="confirm-close">返回</button>
+      </div>
+      <input type="hidden" name="ack_warnings" value="0">
+      <input type="hidden" name="ack_over_limit" id="confirm-ack-over" value="0">
+      <input type="hidden" name="confirm_token" id="confirm-token" value="">
+      <input type="hidden" name="order_id" id="confirm-order-id" value="">
+      <input type="hidden" name="csrf_token" id="confirm-csrf-token" value="{{ csrf_token or '' }}">
+    </form>
+  </dialog>
+  <script src="/static/page-lifecycle.js"></script>
+  <script src="/static/desk-core.js"></script>
+  <script src="/static/draft-card.js"></script>
+  <script src="/static/order-page.js"></script>
+  <script src="/static/dashboard.js"></script>
+  <script src="/static/theme.js"></script>
+  <script src="/static/list-table.js"></script>
+  <script src="/static/panel-render.js"></script>
+  <script src="/static/panel-live.js"></script>
+  <script src="/static/stock-detail.js"></script>
+  <script src="/static/watchlist.js"></script>
+  <script src="/static/news.js"></script>
+  <script src="/static/fill-notices.js"></script>
+  <script src="/static/order-ticket-opt.js"></script>
+  <script src="/static/desk-range-pricer.js?v={{ asset_v() }}"></script>
+  <script src="/static/order-ticket.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-table.js"></script>
+  <script src="/static/desk-books-orders.js"></script>
+  <script src="/static/desk-books.js"></script>
+  <script src="/static/desk-longbridge.js"></script>
+  <script src="/static/ledger.js"></script>
+  <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-logos.js"></script>
+  <script src="/static/desk-chart.js"></script>
+  <script src="/static/desk-options.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-analysis.js"></script>
+  <script src="/static/desk-grid.js"></script>
+  <script src="/static/desk-follow.js"></script>
+  <script src="/static/desk-detail.js"></script>
+  <script src="/static/desk-picks-data.js"></script>
+  <script src="/static/desk-nav.js"></script>
+  <script src="/static/desk.js"></script>
+  <script>
+    var panelStream = PanelLive.connect({
+      onSnapshot: function (snap) {
+        PanelRender.apply(snap);
+        if (window.DeskBooks && DeskBooks.apply) DeskBooks.apply(snap);
+        if (window.DeskPanel && DeskPanel.onSnapshot) DeskPanel.onSnapshot(snap);
+        if (window.WatchlistPage && WatchlistPage.apply) WatchlistPage.apply(snap);
+        if (window.PanelPages && PanelPages.refreshTables) PanelPages.refreshTables();
+      },
+      onStock: function (msg) {
+        if (window.StockDetail && StockDetail.applyPush) StockDetail.applyPush(msg);
+        if (window.DeskPanel && DeskPanel.onStock) DeskPanel.onStock(msg);
+      },
+      onStatus: function (st) {
+        PanelRender.setStreamStatus(st);
+        if (window.StockDetail && StockDetail.setStreamLive) StockDetail.setStreamLive(!!st.live);
+      }
+    });
+    if (window.PageLifecycle) {
+      PageLifecycle.onLogout(function () {
+        if (panelStream && panelStream.stop) panelStream.stop();
+      });
+    }
+    var logoutBtn = document.getElementById("logout-btn");
+    if (logoutBtn) {
+      logoutBtn.addEventListener("click", function () {
+        if (window.PageLifecycle) PageLifecycle.releaseAll();
+        fetch("/logout", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json" } }).finally(function () {
+          location.href = "/";
+        });
+      });
+    }
+  </script>
+</body>
+</html>

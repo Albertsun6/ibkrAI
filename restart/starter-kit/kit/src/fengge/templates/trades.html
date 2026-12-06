@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}成交记录 · 美股监控{% endblock %}
+{% block body %}
+<h1>下单日志</h1>
+<p class="muted small">生成、拦截、取消、修改、发单、成交都会留下记录。同时写入 data/logs/audit.log。</p>
+<table>
+  <tr><th>时间</th><th>动作</th><th>标的</th><th>方向</th><th>数量</th><th>价格</th><th>金额</th><th>状态</th><th>说明</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r['created_at'][:19] }}</td>
+    <td>{{ r['action'] }}</td>
+    <td>{{ r['symbol'] or '' }}</td>
+    <td>{{ r['side'] or '' }}</td>
+    <td>{{ r['qty'] or '' }}</td>
+    <td>{{ r['price'] or '' }}</td>
+    <td>{{ r['notional_usd'] or '' }}</td>
+    <td>{{ r['status'] or '' }}</td>
+    <td class="small">{{ r['detail'] or '' }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% if not rows %}<p class="muted">还没有记录。</p>{% endif %}
+{% endblock %}

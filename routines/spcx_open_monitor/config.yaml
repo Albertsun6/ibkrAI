@@ -1,0 +1,68 @@
+# SPCX 开盘监控阈值。只读例程读取。这里没有密钥。
+# 改数字后，下一次运行用新值。同一事件的去重键不含阈值，阈值改了也不会把已经记下的事件再推一遍。
+
+symbol: SPCX
+
+session:
+  timezone: America/New_York
+  # 盘前统计从这时起。监控任务本身只在 monitor_start 到 monitor_end 之间干活。
+  premarket_start: "04:00"
+  monitor_start: "08:00"
+  monitor_end: "10:30"
+  rth_open: "09:30"
+
+orb:
+  windows_minutes: [5, 15]
+
+# 放量站上 ORB 高点：突破那一根的成交量 >= 它前面 lookback 根的均量 × multiple。
+# 前面不足 lookback 根时不判定，避免开盘头几根用太短的样本。
+volume_breakout:
+  lookback_bars: 20
+  multiple: 2.0
+
+alerts:
+  # 最近这 N 分钟的收盘价相对 N 分钟前那根收盘价，绝对值达到 move_pct 记一次。
+  # 同一个 N 分钟时钟桶、同一个方向，当天只记一次。
+  move_window_minutes: 5
+  move_pct: 1.0
+  # 单分钟成交量 >= 前 lookback 根均量 × multiple。不足 lookback 根时不判定。
+  volume_spike_lookback_bars: 20
+  volume_spike_multiple: 2.5
+  # 开盘区间结束后，收盘价高于 ORB 高点或低于 ORB 低点。每个窗口、每个方向当天一次。
+  orb_break: true
+  # 先收到 VWAP 之上，之后某根 K 线触及或跌破，并在当根或之后的 K 线收回 VWAP 之上。
+  vwap_retest: true
+  # (当日最高 − 当日最低) / ATR(14) 达到这个倍数时当天记一次。最高最低含盘前。
+  range_atr_ratio: 1.0
+
+atr:
+  period: 14
+
+# 最新一根分钟 K 的开始时间比运行时间早这么多分钟，写进「异常」。
+# 早于 stale_fail_minutes 则整份报告算数据失败。
+stale_bar_minutes: 3
+stale_fail_minutes: 15
+
+# 纽约证券交易所全日休市。提前收市日上午照常，不列在这里。
+# 2026、2027 按交易所假期表写入。2028 年前要再对一次，否则假日上午会写出「巡检失败」。
+holidays:
+  - "2026-01-01"
+  - "2026-01-19"
+  - "2026-02-16"
+  - "2026-04-03"
+  - "2026-05-25"
+  - "2026-06-19"
+  - "2026-07-03"
+  - "2026-09-07"
+  - "2026-11-26"
+  - "2026-12-25"
+  - "2027-01-01"
+  - "2027-01-18"
+  - "2027-02-15"
+  - "2027-03-26"
+  - "2027-05-31"
+  - "2027-06-18"
+  - "2027-07-05"
+  - "2027-09-06"
+  - "2027-11-25"
+  - "2027-12-24"

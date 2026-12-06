@@ -1,0 +1,514 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import yaml
+
+from ibkr_engine.constants import (
+    ACCOUNT_MODE_ZH_LIVE,
+    ACCOUNT_MODE_ZH_PAPER,
+    DEFAULT_CLIENT_ID,
+    DEFAULT_CUSHION_ORANGE,
+    DEFAULT_CUSHION_RED,
+    DEFAULT_CUSHION_YELLOW,
+    DEFAULT_FARM_DOWN_ALARM_SEC,
+    DEFAULT_FLEX_FAIL_BACKOFF_SEC,
+    DEFAULT_FLEX_FETCH_AFTER_ET,
+    DEFAULT_FLEX_POLL_ATTEMPTS,
+    DEFAULT_FLEX_POLL_SEC,
+    DEFAULT_FLEX_TIMEOUT_SEC,
+    DEFAULT_DRAFT_COOLDOWN_SEC,
+    DEFAULT_DRAFT_TTL_MIN,
+    DEFAULT_GREEKS_MAX_SUBS,
+    DEFAULT_MAX_DRAFTS_PER_DAY,
+    DEFAULT_QUOTE_MAX_AGE_SEC,
+    DEFAULT_OPTION_EXPIRY_ALERT_DAYS,
+    DEFAULT_PRICE_DEVIATION_PCT,
+    DEFAULT_PACING_PER_MIN,
+    DEFAULT_PACING_PER_SEC,
+    DEFAULT_EXECUTIONS_LOOKBACK_HOURS,
+    DEFAULT_RECONCILE_SEC,
+    EXECUTIONS_LOOKBACK_HOURS_MAX,
+    EXECUTIONS_LOOKBACK_HOURS_MIN,
+    RECONCILE_SEC_MAX,
+    RECONCILE_SEC_MIN,
+    LOCAL_HOSTS,
+    PANEL_AUTH_TAILSCALE,
+    PANEL_AUTH_TOKEN,
+    PANEL_AUTH_VALUES,
+    PORT_GATEWAY_LIVE,
+    PORT_GATEWAY_PAPER,
+    PORT_TWS_LIVE,
+    PORT_TWS_PAPER,
+)
+from ibkr_engine.secrets import hydrate_keychain_into_environ, resolve_secret
+
+ENGINE_ROOT = Path(__file__).resolve().parents[2]
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+def _default_port(mode: str, terminal: str) -> int:
+    term = (terminal or "ibgateway").strip().lower()
+    if mode == "live":
+        return PORT_TWS_LIVE if term == "tws" else PORT_GATEWAY_LIVE
+    return PORT_TWS_PAPER if term == "tws" else PORT_GATEWAY_PAPER
+
+
+def _as_int(value: Any, default: int) -> int:
+    if value is None or value == "":
+        return default
+    return int(value)
+
+
+def _as_float(value: Any, default: float) -> float:
+    if value is None or value == "":
+        return default
+    return float(value)
+
+
+def _as_bool(value: Any, default: bool) -> bool:
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _load_dotenv(path: Path) -> None:
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        key = key.strip()
+        val = val.strip().strip("'").strip('"')
+        if key and key not in os.environ:
+            os.environ[key] = val
+
+
+def _nested(raw: dict[str, Any], *keys: str, default: Any = None) -> Any:
+    cur: Any = raw
+    for key in keys:
+        if not isinstance(cur, dict) or key not in cur:
+            return default
+        cur = cur[key]
+    return cur
+
+
+@dataclass(frozen=True)
+class EngineConfig:
+    account_mode: str
+    ib_host: str
+    ib_port: int
+    ib_terminal: str
+    ib_client_id: int
+    master_client_id: int
+    cushion_yellow: float
+    cushion_orange: float
+    cushion_red: float
+    option_expiry_alert_days: int
+    greeks_max_subs: int
+    daily_report_after_et: str
+    flex_query_id: str
+    flex_token: str
+    flex_fetch_after_et: str
+    flex_poll_sec: float
+    flex_poll_attempts: int
+    flex_timeout_sec: float
+    flex_fail_backoff_sec: float
+    panel_host: str
+    panel_port: int
+    panel_auth: str
+    tailscale_allowed_logins: tuple[str, ...]
+    login_rate_per_minute: int
+    assistant_replay_window_sec: int
+    assistant_rate_per_minute: int
+    log_retain_days: int
+    heartbeat_sec: float
+    heartbeat_timeout_sec: float
+    reconnect_initial_sec: float
+    reconnect_max_sec: float
+    pacing_per_sec: float
+    pacing_per_min: float
+    tick_sec: float
+    reconcile_sec: float
+    executions_refresh_sec: float
+    open_orders_refresh_sec: float
+    executions_full_replay: bool
+    executions_lookback_hours: float
+    gateway_timezone: str
+    farm_down_alarm_sec: float
+    gateway_restart_window: str
+    strategy_yaml: Path
+    stock_picks_path: Path
+    company_names_path: Path
+    watchlist_panel_path: Path
+    data_dir: Path
+    log_dir: Path
+    sqlite_path: Path
+    panel_token: str
+    assistant_token: str
+    assistant_hmac_secret: str
+    webhook_url: str
+    webhook_secret: str
+    grokbot_webhook_url: str
+    grokbot_webhook_key: str
+    grokbot_header_name: str
+    grokbot_header_template: str
+    panel_public_url: str
+    max_drafts_per_day: int
+    draft_ttl_min: int
+    draft_cooldown_sec: int
+    quote_max_age_sec: float
+    trading_enabled: bool
+    price_deviation_pct: float
+    allow_missing_tokens: bool
+    read_only_required: bool
+    config_path: Path
+
+    @property
+    def is_paper(self) -> bool:
+        return self.account_mode != "live"
+
+    @property
+    def account_mode_zh(self) -> str:
+        """给人看的模式。live 一律「真实」。不再显示「真实·可下单」。"""
+        if self.is_paper:
+            return ACCOUNT_MODE_ZH_PAPER
+        return ACCOUNT_MODE_ZH_LIVE
+
+    @property
+    def account_mode_banner(self) -> str:
+        """状态页上的模式样式。paper 蓝，live 灰。不再用琥珀色「可下单」。"""
+        if self.is_paper:
+            return "paper"
+        return "live"
+
+    @property
+    def panel_access_zh(self) -> str:
+        if self.panel_auth == PANEL_AUTH_TAILSCALE:
+            return "Tailscale 内网免登录"
+        return "内网直接打开"
+
+    def require_tokens(self) -> None:
+        if self.allow_missing_tokens:
+            return
+        missing: list[str] = []
+        if not self.assistant_token and not self.assistant_hmac_secret:
+            missing.append("IBKR_ENGINE_ASSISTANT_TOKEN 或 IBKR_ENGINE_ASSISTANT_HMAC_SECRET")
+        if missing:
+            raise ConfigError("缺少密钥，拒绝启动：" + "；".join(missing))
+
+
+def resolve_panel_auth(yaml_val: str | None, env_val: str | None) -> str:
+    """环境变量优先；都没写则 token（代码默认，打开面板不校验登录）。"""
+    e = (env_val or "").strip().lower()
+    if e:
+        if e not in PANEL_AUTH_VALUES:
+            raise ConfigError(f"IBKR_ENGINE_PANEL_AUTH 只能是 token 或 tailscale，收到 {e!r}")
+        return e
+    y = (yaml_val or PANEL_AUTH_TOKEN).strip().lower()
+    if y not in PANEL_AUTH_VALUES:
+        raise ConfigError(f"web.panel_auth 只能是 token 或 tailscale，收到 {y!r}")
+    return y
+
+
+def _parse_logins(raw: Any) -> tuple[str, ...]:
+    if raw is None or raw == "":
+        return ()
+    if isinstance(raw, str):
+        parts = [p.strip() for p in raw.replace(";", ",").split(",")]
+        return tuple(p for p in parts if p)
+    if isinstance(raw, (list, tuple)):
+        return tuple(str(x).strip() for x in raw if str(x).strip())
+    return ()
+
+
+def resolve_account_mode(yaml_mode: str | None, env_mode: str | None) -> str:
+    """只有 yaml 和 env 都明确写 live 才是 live；其余一律 paper。"""
+    y = (yaml_mode or "paper").strip().lower()
+    e = (env_mode or "").strip().lower()
+    if y == "live" and e == "live":
+        return "live"
+    return "paper"
+
+
+def _should_load_dotenv(explicit: bool | None) -> bool:
+    if explicit is not None:
+        return bool(explicit)
+    # 测试夹具设 IBKR_ENGINE_LOAD_DOTENV=0，避免读到部署机上的真 .env。
+    return (os.environ.get("IBKR_ENGINE_LOAD_DOTENV") or "1").strip() != "0"
+
+
+def load_config(
+    config_path: Path | None = None,
+    *,
+    data_dir: Path | None = None,
+    allow_missing_tokens: bool | None = None,
+    load_dotenv: bool | None = None,
+    dotenv_path: Path | None = None,
+) -> EngineConfig:
+    root = ENGINE_ROOT
+    path = Path(config_path) if config_path else root / "config" / "engine.yaml"
+    if _should_load_dotenv(load_dotenv):
+        _load_dotenv(dotenv_path if dotenv_path is not None else root / ".env")
+        hydrate_keychain_into_environ()
+
+    raw: dict[str, Any] = {}
+    if path.is_file():
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if not isinstance(loaded, dict):
+            raise ConfigError(f"配置文件不是映射：{path}")
+        raw = loaded
+
+    yaml_mode = str(_nested(raw, "account", "mode", default="paper") or "paper")
+    env_mode = os.environ.get("IBKR_ENGINE_ACCOUNT_MODE")
+    mode = resolve_account_mode(yaml_mode, env_mode)
+
+    terminal = (
+        os.environ.get("IBKR_ENGINE_IB_TERMINAL")
+        or str(_nested(raw, "account", "terminal", default="ibgateway") or "ibgateway")
+    ).strip().lower()
+    if terminal not in {"ibgateway", "tws"}:
+        raise ConfigError(f"不支持的终端类型：{terminal}")
+
+    host = (
+        os.environ.get("IBKR_ENGINE_IB_HOST")
+        or str(_nested(raw, "account", "host", default="127.0.0.1") or "127.0.0.1")
+    ).strip()
+    if host not in LOCAL_HOSTS:
+        raise ConfigError(f"只允许连接本机 IB Gateway/TWS，拒绝 {host!r}")
+
+    port_env = os.environ.get("IBKR_ENGINE_IB_PORT")
+    port_yaml = _nested(raw, "account", "port", default=None)
+    if port_env:
+        port = int(port_env)
+    elif port_yaml:
+        port = int(port_yaml)
+    else:
+        port = _default_port(mode, terminal)
+
+    if mode == "paper" and port in {PORT_GATEWAY_LIVE, PORT_TWS_LIVE}:
+        raise ConfigError(f"paper 模式不能使用实盘端口 {port}")
+    if mode == "live" and port in {PORT_GATEWAY_PAPER, PORT_TWS_PAPER}:
+        raise ConfigError(f"live 模式不能使用模拟端口 {port}")
+
+    data = Path(data_dir or os.environ.get("IBKR_ENGINE_DATA_DIR") or (root / "data"))
+    log_dir = Path(os.environ.get("IBKR_ENGINE_LOG_DIR") or (data / "logs"))
+    sqlite_path = data / "engine.db"
+
+    strategy = Path(
+        os.environ.get("IBKR_ENGINE_STRATEGY_YAML")
+        or _nested(raw, "engine", "strategy_yaml", default="config/example_strategy.yaml")
+    )
+    if not strategy.is_absolute():
+        strategy = root / strategy
+
+    picks_raw = Path(
+        os.environ.get("IBKR_ENGINE_STOCK_PICKS_JSON")
+        or _nested(raw, "engine", "stock_picks_json", default="config/stock_picks.json")
+        or "config/stock_picks.json"
+    )
+    if not picks_raw.is_absolute():
+        picks_raw = root / picks_raw
+
+    names_raw = Path(
+        os.environ.get("IBKR_ENGINE_COMPANY_NAMES_ZH")
+        or _nested(raw, "engine", "company_names_zh", default="config/company_names_zh.yaml")
+        or "config/company_names_zh.yaml"
+    )
+    if not names_raw.is_absolute():
+        names_raw = root / names_raw
+
+    watch_raw = Path(
+        os.environ.get("IBKR_ENGINE_WATCHLIST_PANEL")
+        or _nested(raw, "engine", "watchlist_panel", default="config/watchlist_panel.json")
+        or "config/watchlist_panel.json"
+    )
+    if not watch_raw.is_absolute():
+        watch_raw = root / watch_raw
+
+    panel_host = (
+        os.environ.get("IBKR_ENGINE_PANEL_HOST")
+        or str(_nested(raw, "panel", "host", default="127.0.0.1") or "127.0.0.1")
+    ).strip()
+    if panel_host not in LOCAL_HOSTS:
+        raise ConfigError(f"面板只允许绑定回环地址，拒绝 {panel_host!r}")
+
+    panel_auth = resolve_panel_auth(
+        _nested(raw, "web", "panel_auth", default=None),
+        os.environ.get("IBKR_ENGINE_PANEL_AUTH"),
+    )
+    # .env / 环境变量非空时覆盖 yaml。测试夹具会清掉 IBKR_ENGINE_*，不会读到部署机名单。
+    allowed_env = os.environ.get("IBKR_ENGINE_TAILSCALE_ALLOWED_LOGINS")
+    if allowed_env is not None and allowed_env.strip() != "":
+        allowed_logins = _parse_logins(allowed_env)
+    else:
+        allowed_logins = _parse_logins(_nested(raw, "web", "tailscale_allowed_logins", default=()))
+
+    insecure = os.environ.get("IBKR_ENGINE_ALLOW_MISSING_TOKENS", "") == "1"
+    if allow_missing_tokens is None:
+        allow_missing_tokens = insecure
+
+    client_id = _as_int(
+        os.environ.get("IBKR_ENGINE_IB_CLIENT_ID") or _nested(raw, "account", "client_id"),
+        DEFAULT_CLIENT_ID,
+    )
+    master = _as_int(
+        os.environ.get("IBKR_ENGINE_MASTER_CLIENT_ID") or _nested(raw, "account", "master_client_id"),
+        client_id,
+    )
+    if client_id == 0 or master == 0:
+        raise ConfigError("account.client_id / master_client_id 不能是 0（会绑定 TWS 手工单）")
+    reconcile = _as_float(
+        os.environ.get("IBKR_ENGINE_RECONCILE_SEC") or _nested(raw, "ib", "reconcile_sec"),
+        DEFAULT_RECONCILE_SEC,
+    )
+    # 允许 30–60 秒。配得更短或更长都收到边界，避免打太勤或又退回 5 分钟。
+    if reconcile < RECONCILE_SEC_MIN:
+        reconcile = RECONCILE_SEC_MIN
+    elif reconcile > RECONCILE_SEC_MAX:
+        reconcile = RECONCILE_SEC_MAX
+    full_env = os.environ.get("IBKR_ENGINE_EXECUTIONS_FULL_REPLAY")
+    if full_env is not None and full_env.strip() != "":
+        full_replay = _as_bool(full_env, False)
+    else:
+        full_replay = _as_bool(_nested(raw, "ib", "executions_full_replay"), False)
+    lookback = _as_float(
+        os.environ.get("IBKR_ENGINE_EXECUTIONS_LOOKBACK_HOURS")
+        or _nested(raw, "ib", "executions_lookback_hours"),
+        DEFAULT_EXECUTIONS_LOOKBACK_HOURS,
+    )
+    if lookback < EXECUTIONS_LOOKBACK_HOURS_MIN:
+        lookback = EXECUTIONS_LOOKBACK_HOURS_MIN
+    elif lookback > EXECUTIONS_LOOKBACK_HOURS_MAX:
+        lookback = EXECUTIONS_LOOKBACK_HOURS_MAX
+    gateway_timezone = str(
+        os.environ.get("IBKR_ENGINE_GATEWAY_TIMEZONE")
+        or _nested(raw, "ib", "gateway_timezone", default="")
+        or "Asia/Hong_Kong"
+    ).strip()
+    try:
+        ZoneInfo(gateway_timezone)
+    except Exception as exc:
+        raise ConfigError(f"ib.gateway_timezone 无法识别：{gateway_timezone}") from exc
+
+    cfg = EngineConfig(
+        account_mode=mode,
+        ib_host=host,
+        ib_port=port,
+        ib_terminal=terminal,
+        ib_client_id=client_id,
+        master_client_id=master,
+        cushion_yellow=_as_float(_nested(raw, "risk", "cushion_yellow"), DEFAULT_CUSHION_YELLOW),
+        cushion_orange=_as_float(_nested(raw, "risk", "cushion_orange"), DEFAULT_CUSHION_ORANGE),
+        cushion_red=_as_float(_nested(raw, "risk", "cushion_red"), DEFAULT_CUSHION_RED),
+        option_expiry_alert_days=_as_int(
+            _nested(raw, "risk", "option_expiry_alert_days"), DEFAULT_OPTION_EXPIRY_ALERT_DAYS
+        ),
+        greeks_max_subs=_as_int(_nested(raw, "ib", "greeks_max_subs"), DEFAULT_GREEKS_MAX_SUBS),
+        daily_report_after_et=str(_nested(raw, "engine", "daily_report_after_et", default="16:00") or "16:00"),
+        flex_query_id=str(
+            os.environ.get("IBKR_ENGINE_FLEX_QUERY_ID") or _nested(raw, "flex", "query_id", default="") or ""
+        ).strip(),
+        flex_token=resolve_secret("IBKR_ENGINE_FLEX_TOKEN", "flex-token"),
+        flex_fetch_after_et=str(
+            os.environ.get("IBKR_ENGINE_FLEX_FETCH_AFTER_ET")
+            or _nested(raw, "flex", "fetch_after_et", default=DEFAULT_FLEX_FETCH_AFTER_ET)
+            or DEFAULT_FLEX_FETCH_AFTER_ET
+        ),
+        flex_poll_sec=_as_float(_nested(raw, "flex", "poll_sec"), DEFAULT_FLEX_POLL_SEC),
+        flex_poll_attempts=_as_int(_nested(raw, "flex", "poll_attempts"), DEFAULT_FLEX_POLL_ATTEMPTS),
+        flex_timeout_sec=_as_float(_nested(raw, "flex", "timeout_sec"), DEFAULT_FLEX_TIMEOUT_SEC),
+        flex_fail_backoff_sec=_as_float(
+            _nested(raw, "flex", "fail_backoff_sec"), DEFAULT_FLEX_FAIL_BACKOFF_SEC
+        ),
+        panel_host=panel_host,
+        panel_port=_as_int(
+            os.environ.get("IBKR_ENGINE_PANEL_PORT") or _nested(raw, "panel", "port"),
+            8787,
+        ),
+        panel_auth=panel_auth,
+        tailscale_allowed_logins=allowed_logins,
+        login_rate_per_minute=_as_int(_nested(raw, "panel", "login_rate_per_minute"), 20),
+        assistant_replay_window_sec=_as_int(_nested(raw, "assistant", "replay_window_sec"), 300),
+        assistant_rate_per_minute=_as_int(_nested(raw, "assistant", "rate_per_minute"), 60),
+        log_retain_days=_as_int(_nested(raw, "logging", "retain_days"), 30),
+        heartbeat_sec=_as_float(_nested(raw, "ib", "heartbeat_sec"), 30),
+        heartbeat_timeout_sec=_as_float(_nested(raw, "ib", "heartbeat_timeout_sec"), 60),
+        reconnect_initial_sec=_as_float(_nested(raw, "ib", "reconnect_initial_sec"), 1),
+        reconnect_max_sec=_as_float(_nested(raw, "ib", "reconnect_max_sec"), 30),
+        pacing_per_sec=_as_float(_nested(raw, "ib", "pacing_per_sec"), DEFAULT_PACING_PER_SEC),
+        pacing_per_min=_as_float(_nested(raw, "ib", "pacing_per_min"), DEFAULT_PACING_PER_MIN),
+        tick_sec=_as_float(_nested(raw, "engine", "tick_sec"), 2),
+        reconcile_sec=reconcile,
+        executions_refresh_sec=reconcile,
+        open_orders_refresh_sec=reconcile,
+        executions_full_replay=full_replay,
+        executions_lookback_hours=lookback,
+        gateway_timezone=gateway_timezone,
+        farm_down_alarm_sec=_as_float(_nested(raw, "ib", "farm_down_alarm_sec"), DEFAULT_FARM_DOWN_ALARM_SEC),
+        gateway_restart_window=str(_nested(raw, "ib", "gateway_restart", default="") or ""),
+        strategy_yaml=strategy,
+        stock_picks_path=picks_raw,
+        company_names_path=names_raw,
+        watchlist_panel_path=watch_raw,
+        data_dir=data,
+        log_dir=log_dir,
+        sqlite_path=sqlite_path,
+        panel_token=resolve_secret("IBKR_ENGINE_PANEL_TOKEN", "panel-token"),
+        assistant_token=resolve_secret("IBKR_ENGINE_ASSISTANT_TOKEN", "assistant-token"),
+        assistant_hmac_secret=resolve_secret("IBKR_ENGINE_ASSISTANT_HMAC_SECRET", "assistant-hmac"),
+        webhook_url=(os.environ.get("IBKR_ENGINE_WEBHOOK_URL") or "").strip(),
+        webhook_secret=resolve_secret("IBKR_ENGINE_WEBHOOK_SECRET", "webhook-secret"),
+        grokbot_webhook_url=resolve_secret("IBKR_ENGINE_GROKBOT_WEBHOOK_URL", "grokbot-webhook-url"),
+        grokbot_webhook_key=resolve_secret("IBKR_ENGINE_GROKBOT_WEBHOOK_KEY", "grokbot-webhook-key"),
+        grokbot_header_name=str(
+            os.environ.get("IBKR_ENGINE_GROKBOT_HEADER_NAME")
+            or _nested(raw, "grokbot", "header_name", default="Authorization")
+            or "Authorization"
+        ).strip(),
+        grokbot_header_template=str(
+            os.environ.get("IBKR_ENGINE_GROKBOT_HEADER_TEMPLATE")
+            or _nested(raw, "grokbot", "header_template", default="Bearer {key}")
+            or "Bearer {key}"
+        ),
+        panel_public_url=(os.environ.get("IBKR_ENGINE_PANEL_PUBLIC_URL") or "").strip(),
+        max_drafts_per_day=_as_int(
+            os.environ.get("IBKR_ENGINE_MAX_DRAFTS_PER_DAY") or _nested(raw, "drafts", "max_per_day"),
+            DEFAULT_MAX_DRAFTS_PER_DAY,
+        ),
+        draft_ttl_min=_as_int(
+            os.environ.get("IBKR_ENGINE_DRAFT_TTL_MIN") or _nested(raw, "drafts", "default_ttl_min"),
+            DEFAULT_DRAFT_TTL_MIN,
+        ),
+        draft_cooldown_sec=_as_int(
+            os.environ.get("IBKR_ENGINE_DRAFT_COOLDOWN_SEC") or _nested(raw, "drafts", "cooldown_sec"),
+            DEFAULT_DRAFT_COOLDOWN_SEC,
+        ),
+        quote_max_age_sec=_as_float(
+            os.environ.get("IBKR_ENGINE_QUOTE_MAX_AGE_SEC") or _nested(raw, "drafts", "quote_max_age_sec"),
+            DEFAULT_QUOTE_MAX_AGE_SEC,
+        ),
+        # 仓库里的 yaml 不能把开关打开。只有环境变量显式写 true 才启用。
+        trading_enabled=(os.environ.get("IBKR_ENGINE_TRADING_ENABLED") or "").strip().lower()
+        in {"1", "true", "yes", "on"},
+        price_deviation_pct=_as_float(
+            os.environ.get("IBKR_ENGINE_PRICE_DEVIATION_PCT")
+            or _nested(raw, "trading", "price_deviation_pct"),
+            DEFAULT_PRICE_DEVIATION_PCT,
+        ),
+        allow_missing_tokens=bool(allow_missing_tokens),
+        read_only_required=bool(_nested(raw, "ib_read_only", "required", default=True)),
+        config_path=path,
+    )
+    return cfg

@@ -1,0 +1,398 @@
+{
+  "_note": "search_contracts 解析于 2026-09-12，F3 筛选直接用，缺的标的由 skill 现查并追加",
+  "contracts": {
+    "AAPL": {
+      "contract_id": 265598,
+      "exchange": "NASDAQ",
+      "description": "APPLE INC",
+      "has_opt": true,
+      "group": "megacap"
+    },
+    "MSFT": {
+      "contract_id": 272093,
+      "exchange": "NASDAQ",
+      "description": "MICROSOFT CORP",
+      "has_opt": true,
+      "group": "megacap"
+    },
+    "NVDA": {
+      "contract_id": 4815747,
+      "exchange": "NASDAQ",
+      "description": "NVIDIA CORP",
+      "has_opt": true,
+      "group": "megacap"
+    },
+    "AMZN": {
+      "contract_id": 3691937,
+      "exchange": "NASDAQ",
+      "description": "AMAZON.COM INC",
+      "has_opt": true,
+      "group": "megacap"
+    },
+    "GOOGL": {
+      "contract_id": 208813719,
+      "exchange": "NASDAQ",
+      "description": "ALPHABET INC-CL A",
+      "has_opt": true,
+      "group": "megacap"
+    },
+    "META": {
+      "contract_id": 107113386,
+      "exchange": "NASDAQ",
+      "description": "META PLATFORMS INC-CLASS A",
+      "has_opt": true,
+      "group": "megacap"
+    },
+    "AVGO": {
+      "contract_id": 313130367,
+      "exchange": "NASDAQ",
+      "description": "BROADCOM INC",
+      "has_opt": true,
+      "group": "megacap"
+    },
+    "TSLA": {
+      "contract_id": 76792991,
+      "exchange": "NASDAQ",
+      "description": "TESLA INC",
+      "has_opt": true,
+      "group": "megacap"
+    },
+    "AMD": {
+      "contract_id": 4391,
+      "exchange": "NASDAQ",
+      "description": "ADVANCED MICRO DEVICES",
+      "has_opt": true,
+      "group": "semis"
+    },
+    "MU": {
+      "contract_id": 9939,
+      "exchange": "NASDAQ",
+      "description": "MICRON TECHNOLOGY INC",
+      "has_opt": true,
+      "group": "semis"
+    },
+    "TSM": {
+      "contract_id": 6223250,
+      "exchange": "NYSE",
+      "description": "TAIWAN SEMICONDUCTOR-SP ADR",
+      "has_opt": true,
+      "group": "semis"
+    },
+    "QCOM": {
+      "contract_id": 273544,
+      "exchange": "NASDAQ",
+      "description": "QUALCOMM INC",
+      "has_opt": true,
+      "group": "semis"
+    },
+    "INTC": {
+      "contract_id": 270639,
+      "exchange": "NASDAQ",
+      "description": "INTEL CORP",
+      "has_opt": true,
+      "group": "semis"
+    },
+    "JPM": {
+      "contract_id": 1520593,
+      "exchange": "NYSE",
+      "description": "JPMORGAN CHASE & CO",
+      "has_opt": true,
+      "group": "financials"
+    },
+    "GS": {
+      "contract_id": 4627828,
+      "exchange": "NYSE",
+      "description": "GOLDMAN SACHS GROUP INC",
+      "has_opt": true,
+      "group": "financials"
+    },
+    "BAC": {
+      "contract_id": 10098,
+      "exchange": "NYSE",
+      "description": "BANK OF AMERICA CORP",
+      "has_opt": true,
+      "group": "financials"
+    },
+    "V": {
+      "contract_id": 49462172,
+      "exchange": "NYSE",
+      "description": "VISA INC-CLASS A SHARES",
+      "has_opt": true,
+      "group": "financials"
+    },
+    "MA": {
+      "contract_id": 38685693,
+      "exchange": "NYSE",
+      "description": "MASTERCARD INC - A",
+      "has_opt": true,
+      "group": "financials"
+    },
+    "BRK B": {
+      "contract_id": 72063691,
+      "exchange": "NYSE",
+      "description": "BERKSHIRE HATHAWAY INC-CL B",
+      "has_opt": true,
+      "group": "financials"
+    },
+    "UNH": {
+      "contract_id": 13272,
+      "exchange": "NYSE",
+      "description": "UNITEDHEALTH GROUP INC",
+      "has_opt": true,
+      "group": "healthcare"
+    },
+    "LLY": {
+      "contract_id": 9160,
+      "exchange": "NYSE",
+      "description": "ELI LILLY & CO",
+      "has_opt": true,
+      "group": "healthcare"
+    },
+    "JNJ": {
+      "contract_id": 8719,
+      "exchange": "NYSE",
+      "description": "JOHNSON & JOHNSON",
+      "has_opt": true,
+      "group": "healthcare"
+    },
+    "PFE": {
+      "contract_id": 11031,
+      "exchange": "NYSE",
+      "description": "PFIZER INC",
+      "has_opt": true,
+      "group": "healthcare"
+    },
+    "XOM": {
+      "contract_id": 895178251,
+      "exchange": "NYSE",
+      "description": "EXXONMOBIL HOLDINGS CORP",
+      "has_opt": true,
+      "group": "energy"
+    },
+    "CVX": {
+      "contract_id": 5684,
+      "exchange": "NYSE",
+      "description": "CHEVRON CORP",
+      "has_opt": true,
+      "group": "energy"
+    },
+    "COP": {
+      "contract_id": 10885,
+      "exchange": "NYSE",
+      "description": "CONOCOPHILLIPS",
+      "has_opt": true,
+      "group": "energy"
+    },
+    "WMT": {
+      "contract_id": 13824,
+      "exchange": "NASDAQ",
+      "description": "WALMART INC",
+      "has_opt": true,
+      "group": "consumer"
+    },
+    "COST": {
+      "contract_id": 272997,
+      "exchange": "NASDAQ",
+      "description": "COSTCO WHOLESALE CORP",
+      "has_opt": true,
+      "group": "consumer"
+    },
+    "HD": {
+      "contract_id": 7930,
+      "exchange": "NYSE",
+      "description": "HOME DEPOT INC",
+      "has_opt": true,
+      "group": "consumer"
+    },
+    "NKE": {
+      "contract_id": 10291,
+      "exchange": "NYSE",
+      "description": "NIKE INC -CL B",
+      "has_opt": true,
+      "group": "consumer"
+    },
+    "SBUX": {
+      "contract_id": 274105,
+      "exchange": "NASDAQ",
+      "description": "STARBUCKS CORP",
+      "has_opt": true,
+      "group": "consumer"
+    },
+    "MCD": {
+      "contract_id": 9408,
+      "exchange": "NYSE",
+      "description": "MC DONALD'S-CORP",
+      "has_opt": true,
+      "group": "consumer"
+    },
+    "KO": {
+      "contract_id": 8894,
+      "exchange": "NYSE",
+      "description": "COCA-COLA CO/THE",
+      "has_opt": true,
+      "group": "staples"
+    },
+    "PEP": {
+      "contract_id": 11017,
+      "exchange": "NASDAQ",
+      "description": "PEPSICO INC",
+      "has_opt": true,
+      "group": "staples"
+    },
+    "PG": {
+      "contract_id": 11054,
+      "exchange": "NYSE",
+      "description": "PROCTER & GAMBLE CO/THE",
+      "has_opt": true,
+      "group": "staples"
+    },
+    "CAT": {
+      "contract_id": 5437,
+      "exchange": "NYSE",
+      "description": "CATERPILLAR INC",
+      "has_opt": true,
+      "group": "industrials"
+    },
+    "BA": {
+      "contract_id": 4762,
+      "exchange": "NYSE",
+      "description": "BOEING CO/THE",
+      "has_opt": true,
+      "group": "industrials"
+    },
+    "GE": {
+      "contract_id": 498843743,
+      "exchange": "NYSE",
+      "description": "GENERAL ELECTRIC",
+      "has_opt": true,
+      "group": "industrials"
+    },
+    "UNP": {
+      "contract_id": 13284,
+      "exchange": "NYSE",
+      "description": "UNION PACIFIC CORP",
+      "has_opt": true,
+      "group": "industrials"
+    },
+    "NFLX": {
+      "contract_id": 15124833,
+      "exchange": "NASDAQ",
+      "description": "NETFLIX INC",
+      "has_opt": true,
+      "group": "comm"
+    },
+    "DIS": {
+      "contract_id": 6459,
+      "exchange": "NYSE",
+      "description": "WALT DISNEY CO/THE",
+      "has_opt": true,
+      "group": "comm"
+    },
+    "T": {
+      "contract_id": 37018770,
+      "exchange": "NYSE",
+      "description": "AT&T INC",
+      "has_opt": true,
+      "group": "comm"
+    },
+    "VZ": {
+      "contract_id": 4901,
+      "exchange": "NYSE",
+      "description": "VERIZON COMMUNICATIONS INC",
+      "has_opt": true,
+      "group": "comm"
+    },
+    "CRM": {
+      "contract_id": 29624264,
+      "exchange": "NYSE",
+      "description": "SALESFORCE INC",
+      "has_opt": true,
+      "group": "software"
+    },
+    "ORCL": {
+      "contract_id": 272800,
+      "exchange": "NYSE",
+      "description": "ORACLE CORP",
+      "has_opt": true,
+      "group": "software"
+    },
+    "ADBE": {
+      "contract_id": 265768,
+      "exchange": "NASDAQ",
+      "description": "ADOBE INC",
+      "has_opt": true,
+      "group": "software"
+    },
+    "NOW": {
+      "contract_id": 109911821,
+      "exchange": "NYSE",
+      "description": "SERVICENOW INC",
+      "has_opt": true,
+      "group": "software"
+    },
+    "PLTR": {
+      "contract_id": 444857009,
+      "exchange": "NASDAQ",
+      "description": "PALANTIR TECHNOLOGIES INC-A",
+      "has_opt": true,
+      "group": "software"
+    },
+    "UBER": {
+      "contract_id": 365207014,
+      "exchange": "NYSE",
+      "description": "UBER TECHNOLOGIES INC",
+      "has_opt": true,
+      "group": "internet"
+    },
+    "SHOP": {
+      "contract_id": 195014116,
+      "exchange": "NASDAQ",
+      "description": "SHOPIFY INC - CLASS A",
+      "has_opt": true,
+      "group": "internet"
+    },
+    "NOK": {
+      "contract_id": 661513,
+      "exchange": "NYSE",
+      "description": "NOKIA CORP-SPON ADR",
+      "has_opt": true,
+      "group": "telecom-equip"
+    },
+    "GPRO": {
+      "contract_id": 158249582,
+      "exchange": "NASDAQ",
+      "description": "GOPRO INC-CLASS A",
+      "has_opt": true,
+      "group": "smallcap"
+    },
+    "IBKR": {
+      "contract_id": 43645865,
+      "exchange": "NASDAQ",
+      "description": "INTERACTIVE BROKERS GRO-CL A",
+      "has_opt": true,
+      "group": "brokers"
+    },
+    "SCHW": {
+      "contract_id": 11905,
+      "exchange": "NYSE",
+      "description": "SCHWAB (CHARLES) CORP",
+      "has_opt": true,
+      "group": "brokers"
+    },
+    "COIN": {
+      "contract_id": 481691285,
+      "exchange": "NASDAQ",
+      "description": "COINBASE GLOBAL INC -CLASS A",
+      "has_opt": true,
+      "group": "crypto-adjacent"
+    },
+    "MSTR": {
+      "contract_id": 272110,
+      "exchange": "NASDAQ",
+      "description": "STRATEGY INC",
+      "has_opt": true,
+      "group": "crypto-adjacent"
+    }
+  },
+  "unresolved": []
+}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}设置 · 美股监控{% endblock %}
+{% block body %}
+<h1>设置</h1>
+<p class="muted small">改完立刻生效。下一张待执行订单会按新数字检查。</p>
+{% if saved %}<div class="flash">已保存。</div>{% endif %}
+<form method="post" action="/settings">
+  <div class="grid">
+    <section class="panel">
+      <h2>持仓标签</h2>
+      <p class="small muted">没打标签的先按「长期」。新持仓也要您自己补。</p>
+      {% for s in symbols %}
+      <label>
+        <span>{{ s }}</span>
+        <select name="tag_{{ s }}">
+          <option value="长期" {% if cfg.position_tags.get(s, '长期') == '长期' %}selected{% endif %}>长期</option>
+          <option value="波段" {% if cfg.position_tags.get(s) == '波段' %}selected{% endif %}>波段</option>
+        </select>
+      </label>
+      {% endfor %}
+      {% if not symbols %}<p class="muted">先跑一轮资讯，读到持仓后再打标签。</p>{% endif %}
+    </section>
+    <section class="panel">
+      <h2>白名单与自选</h2>
+      <label><span>允许自动交易的标的（每行一个；期权跟标的走）</span>
+        <textarea name="whitelist" rows="6">{{ cfg.whitelist | join('\n') }}</textarea>
+      </label>
+      <label><span>自选股（只看新闻和行情，不自动获得交易权）</span>
+        <textarea name="watchlist" rows="5">{{ cfg.watchlist | join('\n') }}</textarea>
+      </label>
+    </section>
+  </div>
+  <div class="grid" style="margin-top:16px;">
+    <section class="panel">
+      <h2>金额与复核</h2>
+      <label><span>单笔上限（美元）</span><input name="single_order_cap_usd" type="number" step="1" value="{{ cfg.single_order_cap_usd }}"></label>
+      <label><span>每日总上限（美元，买卖都算；期权按权利金）</span><input name="daily_cap_usd" type="number" step="1" value="{{ cfg.daily_cap_usd }}"></label>
+      <label><span>股票复核秒数（120–300，默认 180；超出范围自动取边界）</span><input name="review_seconds_stock" type="number" value="{{ cfg.review_seconds_stock }}"></label>
+      <label><span>当天到期期权复核秒数（15–119，默认 60，比股票短）</span><input name="review_seconds_same_day_option" type="number" value="{{ cfg.review_seconds_same_day_option }}"></label>
+    </section>
+    <section class="panel">
+      <h2>提醒门槛与用量</h2>
+      <label><span>个股异动门槛 %</span><input name="alert_stock_pct" type="number" step="0.1" value="{{ cfg.alert_stock_pct }}"></label>
+      <label><span>ETF 异动门槛 %</span><input name="alert_etf_pct" type="number" step="0.1" value="{{ cfg.alert_etf_pct }}"></label>
+      <label><span>5 小时调用警告 / 硬顶</span>
+        <div class="row-actions">
+          <input name="warn_invocations_5h" type="number" value="{{ cfg.warn_invocations_5h }}">
+          <input name="hard_invocations_5h" type="number" value="{{ cfg.hard_invocations_5h }}">
+        </div>
+      </label>
+      <label><span>每周调用警告 / 硬顶</span>
+        <div class="row-actions">
+          <input name="warn_invocations_week" type="number" value="{{ cfg.warn_invocations_week }}">
+          <input name="hard_invocations_week" type="number" value="{{ cfg.hard_invocations_week }}">
+        </div>
+      </label>
+    </section>
+  </div>
+  <div class="grid" style="margin-top:16px;">
+    <section class="panel">
+      <h2>账户（只连模拟账户）</h2>
+      <p class="small">只连 IBKR 模拟账户：端口固定 4002，连上后账户必须是 DU 开头，真实账户一律拒绝。这一条写死在代码里，网页和配置文件都改不了。</p>
+      {% if cfg.ignored_settings %}
+      <p class="small">已忽略的配置：{{ cfg.ignored_settings | join('；') }}</p>
+      {% endif %}
+      {% if cfg.kill_switch %}
+      <p class="small">当前一键停止是打开的。</p>
+      {% endif %}
+    </section>
+    <section class="panel">
+      <h2>推送通道</h2>
+      <label><span>通道</span>
+        <select name="notify_channel">
+          <option value="telegram" {% if cfg.notify_channel == 'telegram' %}selected{% endif %}>Telegram 机器人（默认；不可用时自动改用网页 + macOS 通知）</option>
+          <option value="web" {% if cfg.notify_channel == 'web' %}selected{% endif %}>只用本机网页 + macOS 通知</option>
+        </select>
+      </label>
+      <p class="small muted">Telegram 的 token 和 chat_id 放在本机 secrets/telegram.json（权限 600），不在网页里显示或修改。</p>
+    </section>
+  </div>
+  <p style="margin-top:16px;"><button class="btn" type="submit">保存设置</button></p>
+</form>
+{% if cfg.kill_switch %}
+<form method="post" action="/unkill" style="margin-top:10px;">
+  <button class="btn" type="submit">关闭一键停止，恢复自动下单</button>
+</form>
+{% endif %}
+{% endblock %}

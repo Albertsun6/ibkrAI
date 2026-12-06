@@ -1,0 +1,16 @@
+{
+  "bars": 12,
+  "news": 341,
+  "heap_bytes": 1044652,
+  "heap_baseline": 674820,
+  "heap_after_release": 704036,
+  "switches": 36,
+  "growth": 0.0169,
+  "bytes_per_symbol": 23915,
+  "bytes_per_news": 328,
+  "detail_open": 1,
+  "detail_after_leave": 0,
+  "watchlist_open": 1,
+  "watchlist_after_leave": 0,
+  "logout_page": 0
+}

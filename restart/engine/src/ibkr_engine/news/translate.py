@@ -1,0 +1,285 @@
+"""把标题和摘要译成简体中文。英文原文留在原字段。
+
+密钥和模型地址跟新闻分析同一套：``IBKR_ENGINE_NEWS_LLM_API_KEY``
+（钥匙串 ``ibkr-engine.news-llm-api-key``）、``IBKR_ENGINE_NEWS_LLM_BASE``、
+``IBKR_ENGINE_NEWS_LLM_MODEL``。不要求打开 ``IBKR_ENGINE_NEWS_LLM``。
+``IBKR_ENGINE_NEWS_TRANSLATE=0`` 时不调用模型。
+
+译过的结果按 URL（没有 URL 就用标题）和正文哈希记在数据目录
+``news_translations.json``。刷新时已有译文不再请求模型。
+失败或没配密钥时中文栏留空，页面改显示英文。
+``IBKR_ENGINE_NEWS_FIXTURE`` 打开时不访问模型，只用条目上现成的译文。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import httpx
+
+from ibkr_engine.news.analyze import llm_settings
+from ibkr_engine.news.fetch import _fixture_mode
+from ibkr_engine.news.items import NewsItem
+
+log = logging.getLogger("ibkr_engine.news")
+
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
+_CJK = re.compile(r"[\u4e00-\u9fff]")
+_LATIN = re.compile(r"[A-Za-z]")
+_BATCH = 8
+_MAX_BATCHES = 3
+_CACHE_LIMIT = 400
+
+
+def has_cjk(text: str) -> bool:
+    return bool(_CJK.search(text or ""))
+
+
+def _mostly_zh(text: str) -> bool:
+    raw = text or ""
+    if not raw.strip():
+        return True
+    cjk = len(_CJK.findall(raw))
+    latin = len(_LATIN.findall(raw))
+    return cjk >= 2 and cjk >= latin
+
+
+def cache_key(item: NewsItem) -> str:
+    ident = (item.url or "").strip() or (item.title or "").strip()
+    digest = hashlib.sha256(f"{item.title}\n{item.summary}".encode()).hexdigest()[:16]
+    return hashlib.sha256(f"{ident}\n{digest}".encode()).hexdigest()
+
+
+def _usable(translated: str, source: str) -> bool:
+    text = (translated or "").strip()
+    if not text:
+        return False
+    if has_cjk(text):
+        return True
+    return not _LATIN.search(source or "")
+
+
+def _parse_array(text: str) -> list:
+    raw = _FENCE.sub("", (text or "").strip())
+    start = raw.find("[")
+    end = raw.rfind("]")
+    if start < 0 or end <= start:
+        raise ValueError("no json array")
+    data = json.loads(raw[start : end + 1])
+    if not isinstance(data, list):
+        raise ValueError("not a list")
+    return data
+
+
+class TranslationCache:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._rows: dict[str, dict] = {}
+        self._load()
+
+    def get(self, key: str) -> dict | None:
+        row = self._rows.get(key)
+        if not isinstance(row, dict):
+            return None
+        title = str(row.get("title_zh") or "").strip()
+        summary = str(row.get("summary_zh") or "").strip()
+        if not title and not summary:
+            return None
+        return {"title_zh": title, "summary_zh": summary}
+
+    def put(self, key: str, title_zh: str, summary_zh: str) -> None:
+        self._rows.pop(key, None)
+        self._rows[key] = {"title_zh": title_zh, "summary_zh": summary_zh}
+        if len(self._rows) > _CACHE_LIMIT:
+            extra = len(self._rows) - _CACHE_LIMIT
+            for old in list(self._rows)[:extra]:
+                self._rows.pop(old, None)
+        self._save()
+
+    def _load(self) -> None:
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        if not isinstance(raw, dict):
+            return
+        for key, row in raw.items():
+            if isinstance(row, dict):
+                self._rows[str(key)] = {
+                    "title_zh": str(row.get("title_zh") or ""),
+                    "summary_zh": str(row.get("summary_zh") or ""),
+                }
+
+    def _save(self) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            blob = json.dumps(self._rows, ensure_ascii=False, indent=2)
+            tmp = self.path.with_suffix(".json.tmp")
+            tmp.write_text(blob + "\n", encoding="utf-8")
+            os.replace(tmp, self.path)
+        except OSError:
+            log.exception("新闻译文缓存写不了")
+
+
+class NewsTranslator:
+    def __init__(self, data_dir: Path | str, client=None, cache: TranslationCache | None = None) -> None:
+        self.data_dir = Path(data_dir)
+        self._client = client
+        self.cache = cache if cache is not None else TranslationCache(self.data_dir / "news_translations.json")
+
+    def _free_mode(self) -> bool:
+        if _fixture_mode():
+            return False
+        flag = (os.environ.get("IBKR_ENGINE_NEWS_TRANSLATE") or "").strip().lower()
+        return flag == "free"
+
+    def enabled(self) -> bool:
+        if _fixture_mode():
+            return False
+        flag = (os.environ.get("IBKR_ENGINE_NEWS_TRANSLATE") or "").strip().lower()
+        if flag in {"0", "false", "off", "no"}:
+            return False
+        if flag == "free":
+            return True
+        key, base, model = llm_settings()
+        return bool(key and base.lower().startswith("https://") and model)
+
+    def apply(self, items: list[NewsItem]) -> None:
+        """填 title_zh / summary_zh。任何失败都留下英文，不抛到页面。"""
+        pending: list[NewsItem] = []
+        for item in items:
+            if (item.title_zh or "").strip():
+                continue
+            if _mostly_zh(item.title) and _mostly_zh(item.summary):
+                item.title_zh = item.title
+                item.summary_zh = item.summary
+                continue
+            cached = self.cache.get(cache_key(item))
+            if cached:
+                item.title_zh = cached["title_zh"]
+                item.summary_zh = cached["summary_zh"]
+                continue
+            pending.append(item)
+        if not pending or not self.enabled():
+            return
+        try:
+            key, base, model = llm_settings()
+            if key and base.lower().startswith("https://") and model:
+                self._translate(pending[: _BATCH * _MAX_BATCHES])
+            elif self._free_mode():
+                self._translate_free(pending[: _BATCH * _MAX_BATCHES])
+        except Exception:
+            log.exception("新闻翻译失败，这些条目仍显示英文")
+
+    def _free_one(self, text: str) -> str:
+        raw = (text or "").strip()
+        if not raw or _mostly_zh(raw):
+            return raw
+        params = {"client": "gtx", "sl": "en", "tl": "zh-CN", "dt": "t", "q": raw[:400]}
+        url = "https://translate.googleapis.com/translate_a/single"
+        if self._client is not None and hasattr(self._client, "get"):
+            response = self._client.get(url, params=params, timeout=6.0)
+        else:
+            with httpx.Client(timeout=6.0) as client:
+                response = client.get(url, params=params)
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, list) or not data or not isinstance(data[0], list):
+            return ""
+        return "".join(str(seg[0]) for seg in data[0] if isinstance(seg, list) and seg and seg[0]).strip()
+
+    def _translate_free(self, items: list[NewsItem]) -> None:
+        def _job(item: NewsItem) -> tuple[NewsItem, str, str]:
+            try:
+                title_zh = self._free_one(item.title)[:300]
+                summary_zh = self._free_one(item.summary[:240])[:500] if item.summary else ""
+                return item, title_zh, summary_zh
+            except Exception:
+                return item, "", ""
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(_job, items))
+        for item, title_zh, summary_zh in results:
+            if not _usable(title_zh, item.title):
+                continue
+            if item.summary and summary_zh and not _usable(summary_zh, item.summary):
+                summary_zh = ""
+            item.title_zh = title_zh
+            item.summary_zh = summary_zh
+            self.cache.put(cache_key(item), title_zh, summary_zh)
+
+    def _translate(self, items: list[NewsItem]) -> None:
+        key, base, model = llm_settings()
+        for start in range(0, len(items), _BATCH):
+            chunk = items[start : start + _BATCH]
+            try:
+                rows = self._ask(chunk, key=key, base=base, model=model)
+            except Exception:
+                log.exception("新闻翻译这一批失败")
+                return
+            by_id = {}
+            for row in rows:
+                if isinstance(row, dict) and isinstance(row.get("id"), int):
+                    by_id[row["id"]] = row
+            for index, item in enumerate(chunk):
+                row = by_id.get(index) or {}
+                title_zh = str(row.get("title_zh") or "").strip()[:300]
+                summary_zh = str(row.get("summary_zh") or "").strip()[:800]
+                if not _usable(title_zh, item.title):
+                    continue
+                if item.summary and summary_zh and not _usable(summary_zh, item.summary):
+                    summary_zh = ""
+                item.title_zh = title_zh
+                item.summary_zh = summary_zh
+                self.cache.put(cache_key(item), title_zh, summary_zh)
+
+    def _ask(self, items: list[NewsItem], *, key: str, base: str, model: str) -> list:
+        payload = []
+        for index, item in enumerate(items):
+            payload.append(
+                {
+                    "id": index,
+                    "title": item.title[:300],
+                    "summary": item.summary[:500],
+                }
+            )
+        body = {
+            "model": model,
+            "temperature": 0,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "你只做英译中。不写买卖指令。只输出 JSON 数组。",
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        "把每条的 title 和 summary 译成简体中文。代码、数字、专有名词可以保留。"
+                        "输出字段只有 id、title_zh、summary_zh。\n"
+                        + json.dumps(payload, ensure_ascii=False)
+                    ),
+                },
+            ],
+        }
+        url = base + "/chat/completions"
+        headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        if self._client is not None:
+            response = self._client.post(url, headers=headers, json=body, timeout=12.0)
+        else:
+            with httpx.Client(timeout=12.0) as client:
+                response = client.post(url, headers=headers, json=body)
+        response.raise_for_status()
+        data = response.json()
+        content = ""
+        choices = data.get("choices") if isinstance(data, dict) else None
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+            message = choices[0].get("message")
+            if isinstance(message, dict):
+                content = str(message.get("content") or "")
+        return _parse_array(content)

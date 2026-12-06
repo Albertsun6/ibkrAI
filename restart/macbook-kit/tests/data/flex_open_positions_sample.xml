@@ -1,0 +1,12 @@
+<FlexQueryResponse queryName="fengge-positions" type="AF">
+<FlexStatements count="1">
+<FlexStatement accountId="U00000000" fromDate="20260928" toDate="20260928" period="LastBusinessDay" whenGenerated="20260929;054512">
+<OpenPositions>
+<OpenPosition accountId="U00000000" acctAlias="" currency="USD" assetCategory="STK" symbol="TSLA" description="TESLA INC" conid="76792991" underlyingSymbol="" multiplier="1" strike="" expiry="" putCall="" reportDate="20260928" position="100" markPrice="250.1" positionValue="25010" costBasisPrice="240" levelOfDetail="SUMMARY" />
+<OpenPosition accountId="U00000000" acctAlias="" currency="USD" assetCategory="OPT" symbol="TSLA  261002P00255000" description="TSLA 02OCT26 255 P" conid="1" underlyingSymbol="TSLA" multiplier="100" strike="255" expiry="20261002" putCall="P" reportDate="20260928" position="-2" markPrice="6.2" positionValue="-1240" costBasisPrice="4.1" levelOfDetail="SUMMARY" />
+<OpenPosition accountId="U00000000" acctAlias="" currency="USD" assetCategory="OPT" symbol="TSLA  261002P00255000" description="TSLA 02OCT26 255 P" conid="1" underlyingSymbol="TSLA" multiplier="100" strike="255" expiry="20261002" putCall="P" reportDate="20260928" position="-2" markPrice="6.2" positionValue="-1240" costBasisPrice="4.1" levelOfDetail="LOT" />
+<OpenPosition accountId="U00000000" acctAlias="" currency="USD" assetCategory="STK" symbol="QQQ" description="INVESCO QQQ" conid="2" underlyingSymbol="" multiplier="1" strike="" expiry="" putCall="" reportDate="20260928" position="30" markPrice="480" positionValue="14400" costBasisPrice="450" levelOfDetail="SUMMARY" />
+</OpenPositions>
+</FlexStatement>
+</FlexStatements>
+</FlexQueryResponse>

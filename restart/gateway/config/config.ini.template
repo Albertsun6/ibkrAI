@@ -1,0 +1,80 @@
+# IBC 配置模板。仓库里这一份没有用户名和密码。
+# 启动脚本从 macOS 登录钥匙串读取凭据，写到本机支持目录的 config.ini，权限 600。
+# IBC 用 Java Properties 读这个文件（Latin-1）。注释可以是中文，值里的密码由脚本按 Properties 规则转义。
+
+# 普通 IB Gateway，不是 FIX。
+FIX=no
+
+# 下面两行的值由渲染脚本覆盖。不要在仓库里填真密码。
+IbLoginId=
+IbPassword=
+
+FIXLoginId=
+FIXPassword=
+
+# 第二因素设备列表。只有账号启用了多个 2FA 设备才需要填，而且必须和列表上的文字完全一致。
+# 留空：人自己在对话框里选。峰哥平时用手机 IBKR App，一般只有一种，留空即可。
+SecondFactorDevice=
+
+# 手机没在时限内确认：yes 表示过几秒再发起一次登录。
+ReloginAfterSecondFactorAuthenticationTimeout=yes
+
+# 人已经确认，但登录没完成时，再等多少秒就退出。
+SecondFactorAuthenticationExitInterval=60
+
+# IBKR 一侧的 2FA 时限（秒）。
+SecondFactorAuthenticationTimeout=180
+
+# 已过时的开关。Relogin 那一项写了 yes/no 之后，IBC 不再看这一项。固定 no，避免和上面的重试打架。
+ExitAfterSecondFactorAuthenticationTimeout=no
+
+TradingMode=live
+
+# 模拟账户才会出现的提示。两台正式目标都是真实账户，碰不到这张对话框。设 yes，避免万一用 paper 时卡住。
+AcceptNonBrokerageAccountWarning=yes
+
+LoginDialogDisplayTimeout=60
+
+# 留空。设置目录用启动脚本的 TWS_SETTINGS_PATH（默认 ~/Jts），这样每日自动重启才有效。
+IbDir=
+
+# 不最小化。2FA 窗口要留在屏幕上，人在机器旁边时能看见。
+MinimizeMainWindow=no
+
+# 不抢已有会话，也不替人点掉「别处已登录」的对话框。
+ExistingSessionDetectedAction=manual
+
+# 真实账户 API 端口。留空表示不改；渲染时默认写成 4001。
+OverrideTwsApiPort=
+
+# 不改 Master API client ID。合天要用 71，由峰哥在 Gateway 里自己填，脚本不写。
+OverrideTwsMasterClientID=
+
+# 这是「登录时要不要走只读、从而跳过 2FA」。固定 no：仍然要手机确认。
+# 它不是 API 设置里的 Read-Only API 勾选。
+ReadOnlyLogin=no
+
+# 留空表示不改 Gateway 里已经保存的 Read-Only API 勾选。
+# 只有环境变量 IBC_READ_ONLY_API=yes 或 no 时，渲染结果才会写成 yes 或 no。
+ReadOnlyApi=
+
+# 只对 FIX=yes 生效。我们是普通 Gateway，IBC 会忽略这一行。
+# 127.0.0.1 按 IBC 的说明始终允许连接，所以这里保持空白，不追加任何其他地址。
+TrustedTwsApiClientIPs=
+
+# 不是受信任地址时会弹出连接确认。reject：拒绝，不自动点接受。
+AcceptIncomingConnectionAction=reject
+
+# 每日自动重启（不需要再次 2FA，直到周日冷重启）。时间是本机时区。
+AutoLogoffTime=
+AutoRestartTime=
+
+# 周日完整退出再登录。时间是本机时区，必须晚于美东 01:00。
+ColdRestartTime=
+
+# 不打开 IBC 命令端口。不接受 ENABLEAPI 之类的远程命令。
+CommandServerPort=0
+
+# 不把窗口结构写进日志，减少日志里出现界面文字的机会。
+LogStructureScope=known
+LogStructureWhen=never

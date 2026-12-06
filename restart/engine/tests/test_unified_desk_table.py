@@ -1,0 +1,420 @@
+"""统一超级表格引擎（positions / picks / orders）与 IBKR 持仓增强测试。"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from ibkr_engine.table_config import desk_tables_path, load_desk_tables
+from ibkr_engine.web.app import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "src" / "ibkr_engine" / "web"
+
+
+def test_desk_tables_api_roundtrip_and_reset(engine):
+    engine.start()
+    client = TestClient(create_app(engine))
+
+    r0 = client.get("/api/desk-tables")
+    assert r0.status_code == 200
+    body0 = r0.json()
+    assert body0["ok"] is True
+    assert set(body0["tables"].keys()) == {"positions", "picks", "orders", "place", "screener", "ledger_attr"}
+    assert body0["tables"]["positions"]["trunc_int"] is False
+    assert body0["tables"]["positions"]["group_by"] == "flat"
+    assert body0["tables"]["positions"]["hide_locked"] is True
+
+    r1 = client.put(
+        "/api/desk-tables/positions",
+        json={
+            "order": ["symbol", "name", "mv", "pnl", "cost"],
+            "hidden": ["chg", "pct"],
+            "widths": {"symbol": 140, "mv": 130, "bad": 9999},
+            "preset": "risk",
+            "trunc_int": True,
+            "group_by": "underlying",
+            "hide_locked": False,
+        },
+    )
+    assert r1.status_code == 200
+    saved = r1.json()["config"]
+    assert saved["preset"] == "risk"
+    assert saved["trunc_int"] is True
+    assert saved["group_by"] == "underlying"
+    assert saved["hide_locked"] is False
+    assert saved["widths"] == {"symbol": 140, "mv": 130, "bad": 520}
+
+    # 非 positions 页面不允许 underlying
+    r_picks = client.put(
+        "/api/desk-tables/picks",
+        json={"preset": "compact", "group_by": "underlying", "hidden": ["hq"]},
+    )
+    assert r_picks.status_code == 200
+    assert r_picks.json()["config"]["group_by"] == "flat"
+    assert r_picks.json()["config"]["hidden"] == ["hq"]
+
+    # 磁盘持久化校验
+    disk = load_desk_tables(desk_tables_path(engine.cfg.data_dir))
+    assert disk["positions"]["trunc_int"] is True
+    assert disk["positions"]["group_by"] == "underlying"
+
+    # 重置
+    r_rst = client.post("/api/desk-tables/positions/reset")
+    assert r_rst.status_code == 200
+    assert r_rst.json()["config"]["preset"] == "standard"
+    assert r_rst.json()["config"]["trunc_int"] is False
+    assert r_rst.json()["config"]["group_by"] == "flat"
+    assert r_rst.json()["config"]["hide_locked"] is True
+
+    # 非法页面与非法 JSON
+    assert client.put("/api/desk-tables/unknown", json={}).status_code == 404
+    assert client.post("/api/desk-tables/unknown/reset").status_code == 404
+    bad = client.put("/api/desk-tables/orders", content="not-json", headers={"Content-Type": "application/json"})
+    assert bad.status_code == 400
+
+
+def test_unified_desk_table_and_positions_frontend():
+    node = shutil.which("node")
+    assert node
+    subprocess.run([node, "--check", str(WEB / "static" / "desk-table.js")], check=True)
+    subprocess.run([node, "--check", str(WEB / "static" / "desk-books.js")], check=True)
+    subprocess.run([node, "--check", str(WEB / "static" / "desk.js")], check=True)
+
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const ls = {};
+const elements = {};
+const mounted = [];
+let timers = [];
+let nextTid = 1;
+
+function makeClassList(el) {
+  const set = new Set();
+  return {
+    add(...a) { a.forEach((x) => set.add(x)); el.className = Array.from(set).join(" "); },
+    remove(...a) { a.forEach((x) => set.delete(x)); el.className = Array.from(set).join(" "); },
+    contains(x) { return set.has(x); },
+    toggle(x, f) { if (f === undefined) { if (set.has(x)) set.delete(x); else set.add(x); } else if (f) set.add(x); else set.delete(x); el.className = Array.from(set).join(" "); }
+  };
+}
+function el(id) {
+  if (!elements[id]) {
+    const node = {
+      id, textContent: "", innerHTML: "", value: "", hidden: false, style: {}, attrs: {}, listeners: {},
+      className: "", parentNode: null,
+      addEventListener(name, fn) { (this.listeners[name] = this.listeners[name] || []).push(fn); },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      getAttribute(k) { return this.attrs[k] || null; },
+      appendChild(child) { child.parentNode = this; }
+    };
+    node.classList = makeClassList(node);
+    elements[id] = node;
+  }
+  return elements[id];
+}
+
+const samplePositions = [
+  { symbol: "IBKR", sec_type: "STK", qty: 3.9862, avg_cost: 60, cost_amount: 239.17, market_price: 75.5, market_value: 300.96, unrealized_pnl: 61.79, unrealized_pnl_pct: 0.2583, daily_pnl: 5.25, weight_pct: 0.45, display_name: "盈透证券", currency: "USD" },
+  { symbol: "IBKR", sec_type: "OPT", expiry: "20261218", strike: 80, right: "C", multiplier: 100, days_to_expiry: 14, delta: 0.42, gamma: 0.03, theta: -0.05, vega: 0.12, qty: 1, avg_cost: 250, cost_amount: 250, market_price: 3.1, market_value: 310, unrealized_pnl: 60, unrealized_pnl_pct: 0.24, daily_pnl: 10, weight_pct: 0.46, display_name: "IBKR Call", currency: "USD" },
+  { symbol: "NVDA", sec_type: "STK", qty: 10, avg_cost: 120, cost_amount: 1200, market_price: 135, market_value: 1350, unrealized_pnl: 150, unrealized_pnl_pct: 0.125, daily_pnl: -12.4, weight_pct: 0.09, display_name: "英伟达", currency: "USD" }
+];
+el("list-rows-positions").textContent = JSON.stringify(samplePositions);
+el("books-pnl-json").textContent = JSON.stringify({ net_liquidation: 3000, daily: 2.85, daily_pct: 0.001, unrealized: 271.79, realized: 0, excess_liquidity: 1500, init_margin: 400, maint_margin: 300, cushion: 0.5 });
+["books-th", "books-tb", "books-title", "books-tabs", "books-q", "pos-overview", "books-cols", "books-csv", "books-side-btn", "books-side", "books-place", "books-detail-slot", "books-split"].forEach(el);
+
+const window = {
+  location: { hash: "#positions" },
+  document: {
+    readyState: "complete",
+    hidden: false,
+    documentElement: { classList: makeClassList({}) },
+    body: { appendChild() {} },
+    getElementById(id) { return elements[id] || null; },
+    addEventListener() {},
+  },
+  navigator: {},
+  fetch() { return Promise.resolve({ ok: true, json() { return Promise.resolve({ ok: true, tables: {}, rows: [] }); } }); },
+  setTimeout(fn) { const id = nextTid++; timers.push({ id, fn }); return id; },
+  clearTimeout(id) { timers = timers.filter((t) => t.id !== id); },
+  setInterval() { return 1; },
+  clearInterval() {},
+  addEventListener() {},
+  AbortController: class { constructor() { this.signal = {}; } abort() {} },
+  localStorage: {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(ls, k) ? ls[k] : null; },
+    setItem(k, v) { ls[k] = String(v); },
+  },
+  DeskPanel: {
+    isWatched(sym) { return sym === "IBKR"; },
+    toggleWatch() {},
+    logoHtml(row) { return '<span class="lg">' + row.symbol[0] + "</span>"; },
+    mountSharedDetail(sym) { mounted.push(sym); },
+    restoreSharedDetail() { mounted.push("RESTORED"); }
+  }
+};
+window.window = window;
+vm.createContext(window);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
+vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), window);
+
+const DT = window.DeskTable;
+const DB = window.DeskBooks;
+DB.open("positions");
+
+// 1) 默认自动隐藏未解禁正股 IBKR（期权与 NVDA 仍正常显示），关闭开关后恢复显示 3.9862 碎股精度
+if (el("books-tb").innerHTML.indexOf("3.9862") >= 0) throw new Error("expected locked IBKR STK hidden by default");
+if (el("books-tb").innerHTML.indexOf("NVDA") < 0) throw new Error("expected NVDA visible");
+if (el("pos-overview").innerHTML.indexOf("2 仓") < 0) throw new Error("expected 2 仓 when IBKR STK hidden");
+DT.setState("positions", { hide_locked: false }, DB.posSchema);
+if (el("books-tb").innerHTML.indexOf("3.9862") < 0) throw new Error("expected IBKR fractional qty 3.9862 when hide_locked=false");
+if (el("books-tb").innerHTML.indexOf("wt-bar") < 0) throw new Error("expected wt-bar");
+if (el("pos-overview").innerHTML.indexOf("pos-alloc-bar") < 0) throw new Error("expected pos-alloc-bar");
+if (el("books-tabs").innerHTML.indexOf("按标的") < 0) throw new Error("expected underlying toggle");
+
+// 2) 开启隐藏分位取整
+DT.setState("positions", { trunc_int: true }, DB.posSchema);
+if (el("books-tb").innerHTML.indexOf("trunc-num") < 0) throw new Error("expected trunc-num class");
+if (el("books-tb").innerHTML.indexOf("精确值 3.9862") < 0) throw new Error("expected exact tooltip for 3.9862");
+
+// 3) 切换风控全景预设 & 期权 Greeks 预设
+DT.applyPreset("positions", "risk", DB.posSchema);
+if (el("books-th").innerHTML.indexOf("组合 Delta") < 0) throw new Error("risk preset missing 组合 Delta");
+DT.applyPreset("positions", "options", DB.posSchema);
+if (el("books-th").innerHTML.indexOf("Theta") < 0) throw new Error("options preset missing Theta");
+
+// 4) 按标的聚合（IBKR 有正股 + 期权，应生成 grp-parent 和 grp-child）
+DT.setState("positions", { group_by: "underlying" }, DB.posSchema);
+if (el("books-tb").innerHTML.indexOf("grp-parent") < 0 || el("books-tb").innerHTML.indexOf("grp-child") < 0) {
+  throw new Error("expected grp-parent and grp-child for IBKR");
+}
+
+// 5) CSV 导出（含公式注入防护）
+const csv = DT.exportCsv("test.csv", [{ k: "symbol", t: "代码" }, { k: "name", t: "名称" }], [{ symbol: "IBKR", name: "=SUM(A1)" }], null);
+if (!csv.startsWith("\uFEFF") || csv.indexOf("IBKR") < 0) throw new Error("bad csv");
+if (csv.indexOf("'=SUM(A1)") < 0) throw new Error("csv formula injection not escaped: " + csv);
+
+// 5b) resetState 取消排队中的 PUT 防抖定时器
+DT.setState("positions", { trunc_int: true }, DB.posSchema);
+if (timers.length < 1) throw new Error("expected debounced PUT timer");
+DT.resetState("positions", DB.posSchema);
+if (timers.length !== 0) throw new Error("resetState did not clear debounced PUT timer");
+
+// 6) 右侧共享详情抽屉默认折叠，toggleDetail 展开，close 时恢复
+if (el("books-side").hidden !== true) throw new Error("side drawer should be hidden by default");
+DB.toggleDetail();
+if (mounted.indexOf("IBKR") < 0 && mounted.indexOf("NVDA") < 0) throw new Error("expected mountSharedDetail call");
+DB.close({ keepLines: false });
+if (mounted[mounted.length - 1] !== "RESTORED") throw new Error("expected restoreSharedDetail on close");
+
+// 7) 持仓页按钮改用 .pos-btn（不与 .mini 微图冲突），代码列统一 .row-star + .mk + .stock-link，名称列使用 .nmc
+const booksBodyHtml = (DB.open("positions"), el("books-tb").innerHTML);
+if (booksBodyHtml.indexOf("mini-buy") >= 0 || booksBodyHtml.indexOf('class="mini"') >= 0) {
+  throw new Error("positions still uses .mini button class: " + booksBodyHtml);
+}
+if (booksBodyHtml.indexOf('class="pos-btn buy"') < 0 || booksBodyHtml.indexOf('class="stock-link"') < 0 || booksBodyHtml.indexOf('class="nmc"') < 0) {
+  throw new Error("missing unified cell markup in positions: " + booksBodyHtml);
+}
+
+console.log("ok");
+"""
+    proc = subprocess.run(
+        [
+            node,
+            "-e",
+            script,
+            str(WEB / "static" / "page-lifecycle.js"),
+            str(WEB / "static" / "desk-table.js"),
+            str(WEB / "static" / "desk-books.js"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert "ok" in proc.stdout
+    books_src = (WEB / "static" / "desk-books.js").read_text(encoding="utf-8")
+    assert "var(--bd)" not in books_src
+    assert 'c.k !== "act"' in books_src
+
+
+def test_unified_picks_and_col_config_modal_in_node():
+    node = shutil.which("node")
+    assert node
+    html = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    assert 'id="btn-picks-csv"' in html
+    assert 'id="books-csv"' in html
+    desk_src = (
+        (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+        + "\n"
+        + (WEB / "static" / "desk-nav.js").read_text(encoding="utf-8")
+        + "\n"
+        + (WEB / "static" / "desk-picks-data.js").read_text(encoding="utf-8")
+    )
+    assert "DeskTable.renderHeaderHtml" in desk_src
+    assert "DeskTable.bindHeaderInteractions" in desk_src
+    assert "exportPicksCsv" in desk_src
+    assert 'col.k === "code" && group === "关注"' in desk_src
+    assert "#col-pop" not in desk_src
+
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const ls = {};
+const nodes = {};
+
+function makeNode(id, tag) {
+  const listeners = {};
+  const attrs = {};
+  const children = [];
+  const cls = new Set();
+  const node = {
+    id: id || "",
+    tagName: tag || "DIV",
+    value: "",
+    textContent: "",
+    hidden: false,
+    disabled: false,
+    checked: false,
+    offsetWidth: 396,
+    offsetHeight: 480,
+    style: {},
+    children,
+    classList: {
+      add(...a) { a.forEach((x) => cls.add(x)); node.className = Array.from(cls).join(" "); },
+      remove(...a) { a.forEach((x) => cls.delete(x)); node.className = Array.from(cls).join(" "); },
+      contains(x) { return cls.has(x); },
+      toggle(x, f) { if (f === undefined) { if (cls.has(x)) cls.delete(x); else cls.add(x); } else if (f) cls.add(x); else cls.delete(x); node.className = Array.from(cls).join(" "); },
+    },
+    _inner: "",
+    get innerHTML() { return this._inner; },
+    set innerHTML(v) { this._inner = String(v); },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) || this._inner.indexOf(k) >= 0; },
+    addEventListener(name, fn) { (listeners[name] = listeners[name] || []).push(fn); },
+    appendChild(child) { children.push(child); child.parentNode = this; if (child.id) nodes[child.id] = child; return child; },
+    getBoundingClientRect() { return { left: 900, right: 1020, top: 60, bottom: 84, width: 120, height: 24 }; },
+    querySelector(sel) {
+      if (sel === "[data-dt-body]") return bodySlot;
+      if (sel === "[data-dt-count]") return countSlot;
+      if (sel === "[data-dt-custom]") return customSlot;
+      return null;
+    },
+    querySelectorAll() { return []; },
+  };
+  if (id) nodes[id] = node;
+  return node;
+}
+
+const bodySlot = makeNode("", "DIV");
+const countSlot = makeNode("", "SPAN");
+const customSlot = makeNode("", "SPAN");
+const aiMask = makeNode("ai-mask", "ASIDE");
+aiMask.hidden = false;
+aiMask.getBoundingClientRect = () => ({ left: 1060, right: 1440, width: 380, height: 800 });
+
+const body = makeNode("", "BODY");
+const window = {
+  innerWidth: 1440,
+  innerHeight: 900,
+  document: {
+    body,
+    getElementById(id) { return nodes[id] || null; },
+    createElement(tag) { return makeNode("", tag.toUpperCase()); },
+    addEventListener() {},
+  },
+  addEventListener() {},
+  removeEventListener() {},
+  fetch() { return Promise.resolve({ ok: true, json() { return Promise.resolve({ ok: true, tables: {} }); } }); },
+  setTimeout() { return 1; },
+  clearTimeout() {},
+  localStorage: {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(ls, k) ? ls[k] : null; },
+    setItem(k, v) { ls[k] = String(v); },
+  },
+};
+window.window = window;
+vm.createContext(window);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+
+const DT = window.DeskTable;
+const schema = {
+  columns: [
+    { k: "code", t: "代码", group: "核心行情", l: 1, stk: 1, pin: 1, w: 120 },
+    { k: "name", t: "名称", group: "核心行情", l: 1, stk: 2, pin: 1, w: 180 },
+    { k: "last", t: "现价", group: "核心行情", w: 100 },
+    { k: "pct", t: "涨跌幅", group: "核心行情", w: 100, absSort: 1 },
+    { k: "pe", t: "市盈率", group: "估值", w: 100, defaultHidden: true },
+    { k: "ceo", t: "CEO", group: "公司概况", w: 120 },
+  ],
+  presets: [
+    { id: "standard", label: "全部", columns: ["code", "name", "last", "pct", "ceo"] },
+  ],
+};
+DT.register("picks", schema);
+
+// 1) nextSortState 支持选股首击升序 / 次击降序 / 三击重置 & 统一 ▲/▼
+let srt = DT.nextSortState({ key: "", dir: 0 }, "last", { firstDir: 1, allowReset: true });
+if (srt.dir !== 1 || DT.sortIndicator(srt, "last") !== " ▲" || DT.ariaSort(srt, "last") !== "ascending") {
+  throw new Error("expected first click ascending ▲: " + JSON.stringify(srt));
+}
+srt = DT.nextSortState(srt, "last", { firstDir: 1, allowReset: true });
+if (srt.dir !== -1 || DT.sortIndicator(srt, "last") !== " ▼" || DT.ariaSort(srt, "last") !== "descending") {
+  throw new Error("expected second click descending ▼: " + JSON.stringify(srt));
+}
+srt = DT.nextSortState(srt, "last", { firstDir: 1, allowReset: true });
+if (srt.dir !== 0 || DT.ariaSort(srt, "last") !== "none") {
+  throw new Error("expected third click reset: " + JSON.stringify(srt));
+}
+
+// 2) openConfigModal：搜索框独立于 body 之外、显示计数、包含 CSV 与跨组排序按钮
+let changes = 0;
+DT.openConfigModal({
+  pageId: "picks",
+  schema,
+  anchor: { getBoundingClientRect() { return { left: 900, right: 1200, top: 60, bottom: 84 }; } },
+  onChange() { changes += 1; },
+  onExportCsv() {},
+});
+const modal = nodes["desk-col-modal"];
+if (!modal || !modal.classList.contains("on")) throw new Error("modal did not open");
+if (modal.innerHTML.indexOf('data-dt-search') < 0) throw new Error("missing search input in modal shell");
+if (modal.innerHTML.indexOf('data-dt-csv') < 0) throw new Error("missing CSV button in picks modal footer");
+if (countSlot.textContent !== "已显示 5 / 6 列") throw new Error("unexpected count text: " + countSlot.textContent);
+
+// AI 抽屉展开时，弹窗左边界应避让 aiMask.left (1060)
+const leftPx = parseInt(modal.style.left, 10);
+if (!(leftPx + 396 <= 1060)) throw new Error("modal overlaps AI drawer: left=" + leftPx);
+
+// ceo（公司概况组）紧跟 pct（核心行情组），跨组上移应把 ceo 排到 pct 之前！
+if (bodySlot.innerHTML.indexOf('data-dt-up="ceo"') < 0) throw new Error("missing up button for ceo");
+modal.onclick({ target: { closest(sel) { return sel === "[data-dt-up]" ? { disabled: false, getAttribute() { return "ceo"; } } : null; } } });
+const nextOrd = DT.getState("picks", schema).order;
+if (nextOrd.indexOf("ceo") > nextOrd.indexOf("pct")) throw new Error("cross-group move failed: " + JSON.stringify(nextOrd));
+if (changes !== 1) throw new Error("expected onChange fired after cross-group move");
+
+// 隐藏列分组一键全显 & 搜索筛选
+if (bodySlot.innerHTML.indexOf('data-dt-grp-show="估值"') < 0) throw new Error("missing group show-all button for hidden group");
+modal.onclick({ target: { closest(sel) { return sel === "[data-dt-grp-show]" ? { getAttribute() { return "估值"; } } : null; } } });
+if (DT.getState("picks", schema).hidden.indexOf("pe") >= 0) throw new Error("group show-all did not reveal pe");
+
+modal.oninput({ target: { value: "市盈率", hasAttribute(a) { return a === "data-dt-search"; } } });
+if (bodySlot.innerHTML.indexOf("市盈率") < 0 || bodySlot.innerHTML.indexOf("CEO") >= 0) {
+  throw new Error("search filter failed: " + bodySlot.innerHTML);
+}
+
+console.log("ok");
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(WEB / "static" / "desk-table.js")],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert "ok" in proc.stdout

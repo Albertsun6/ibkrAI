@@ -1,0 +1,200 @@
+"""下单页和 AI 草稿紧凑表（#123 / #127）。测试只用假客户端，不连真实账户。"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from ibkr_engine.constants import DraftState
+from ibkr_engine.order_page import (
+    READONLY_ZH,
+    TRADING_OFF_ZH,
+    estimated_notional,
+    price_basis_zh,
+)
+from ibkr_engine.web.app import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "src" / "ibkr_engine" / "web"
+HTML = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
+
+
+class MockGateway:
+    def __init__(self):
+        self.calls = []
+        self.what_if_result = None
+        self._next_id = 91000
+        setattr(self, "place" + "Order", self._place)
+        setattr(self, "cancel" + "Order", self._cancel)
+
+    def take_order_id(self):
+        current = self._next_id
+        self._next_id += 1
+        return current
+
+    def _place(self, order_id, contract, order):
+        self.calls.append(order)
+        if order.whatIf:
+            self.what_if_result = {"margin": "初始保证金 +1", "warnings": [], "reject": ""}
+
+    def _cancel(self, order_id, manual=""):
+        self.calls.append(("cancel", order_id, manual))
+
+
+def _visible(html: str) -> str:
+    return re.sub(r"<[^>]+>", " ", html)
+
+
+def test_nav_has_order_and_ai_draft_pages_and_no_position_popup():
+    nav = HTML.split('<nav class="page-nav"', 1)[1].split("</nav>", 1)[0]
+    sidenav = HTML.split('<nav class="sidenav"', 1)[1].split("</nav>", 1)[0]
+    assert 'data-nav="place"' not in sidenav
+    assert '<a href="#place" data-page="place">下单</a>' not in nav
+    assert '<a href="#ai-drafts" data-page="ai-drafts">AI 草稿</a>' in nav
+    assert 'id="page-place"' in HTML
+    assert 'id="page-ai-drafts"' in HTML
+    assert 'id="place-pro-ticket"' in HTML
+    assert "data-order-ticket" in HTML
+    assert 'id="order-form"' not in HTML
+    positions = HTML.split('id="page-positions"', 1)[1].split('id="page-orders"', 1)[0]
+    assert "order-form" not in positions
+    assert "order-ticket-popup" not in HTML
+    assert "data-position-ticket" not in HTML
+    assert "持仓行" not in positions
+    pending = HTML.split('id="page-drafts"', 1)[1].split('id="page-ai-drafts"', 1)[0]
+    assert "render_compact_table" in pending
+    assert "render_pending_card" not in pending
+    assert "render_open_card" not in pending
+    assert 'id="drafts-done-scroll"' in pending
+    js = (WEB / "static" / "panel-render.js").read_text(encoding="utf-8")
+    render = js.split("function renderDrafts", 1)[1].split("function ", 1)[0]
+    assert "DraftCard" not in render
+    assert "draft-card" not in render
+
+
+def test_estimated_notional_and_percent_basis():
+    amount, text = estimated_notional(10, 180, 1)
+    assert amount == 1800
+    assert text == "1,800.00"
+    opt, opt_text = estimated_notional(2, 1.5, 100)
+    assert opt == 300
+    assert opt_text == "300.00"
+    market, market_text = estimated_notional(10, 0, 1, order_type="MKT", last=190)
+    assert market == 1900
+    assert "190.00" in market_text
+    empty, empty_text = estimated_notional(10, 0, 1, order_type="MKT", last=None)
+    assert empty is None
+    assert "暂无现价" in empty_text
+    line = price_basis_zh(
+        {
+            "sentence": "现价下浮 2% 买入",
+            "reference_zh": "参考价：实时现价 100",
+            "quote": {"ts": "2026-10-05T05:00:00+00:00"},
+        },
+        98,
+    )
+    assert "算出的限价 98.00" in line
+    assert "实时现价 100" in line
+    assert "2026-10-05T05:00:00+00:00" in line
+    assert price_basis_zh({"sentence": "买入 AAPL 10 股 限价 180"}, 180) == ""
+
+
+def test_trading_off_and_readonly_refuse_without_placing(engine, fake):
+    gateway = MockGateway()
+    engine.order_client = gateway
+    engine.start()
+    client = TestClient(create_app(engine))
+    before = len(engine.store.list_drafts())
+    off = client.post(
+        "/actions/place-order",
+        data={"symbol": "AAPL", "side": "BUY", "qty": "1", "order_type": "LMT", "price": "180"},
+        follow_redirects=False,
+    )
+    assert off.status_code == 303
+    assert gateway.calls == []
+    assert len(engine.store.list_drafts()) == before
+    page = client.get("/")
+    assert TRADING_OFF_ZH in page.text or "交易开关未打开" in page.text
+
+    engine.cfg = replace(engine.cfg, trading_enabled=True)
+    fake.set_readonly(confirmed=True)
+    blocked = client.post(
+        "/actions/place-order",
+        data={"symbol": "AAPL", "side": "BUY", "qty": "1", "order_type": "LMT", "price": "180"},
+        follow_redirects=False,
+    )
+    assert blocked.status_code == 303
+    assert gateway.calls == []
+    assert len(engine.store.list_drafts()) == before
+    assert READONLY_ZH in client.get("/").text
+
+
+def test_direct_place_when_enabled_and_not_readonly(engine, fake):
+    gateway = MockGateway()
+    engine.order_client = gateway
+    engine.cfg = replace(engine.cfg, trading_enabled=True)
+    fake.set_readonly(confirmed=False)
+    engine.start()
+    client = TestClient(create_app(engine))
+    sent = client.post(
+        "/actions/place-order",
+        data={"symbol": "AAPL", "side": "BUY", "qty": "2", "order_type": "LMT", "price": "180"},
+        follow_redirects=False,
+    )
+    assert sent.status_code == 303
+    live = [call for call in gateway.calls if not isinstance(call, tuple) and not call.whatIf]
+    assert len(live) == 1
+    assert live[0].action == "BUY"
+    assert live[0].orderType == "LMT"
+    assert float(live[0].totalQuantity) == 2
+    draft = engine.store.list_drafts()[-1]
+    assert draft.state == DraftState.SUBMITTED
+    assert str((draft.extra or {}).get("source") or "") == "panel"
+    assert draft.id not in {row.id for row in engine._drafts_pending()}
+    assert "已提交" in client.get("/").text
+    market = client.post(
+        "/actions/place-order",
+        data={"symbol": "AAPL", "side": "SELL", "qty": "3", "order_type": "MKT", "price": ""},
+        follow_redirects=False,
+    )
+    assert market.status_code == 303
+    markets = [call for call in gateway.calls if not isinstance(call, tuple) and not call.whatIf and call.orderType == "MKT"]
+    assert len(markets) == 1
+    assert float(markets[0].lmtPrice) == 0
+    assert engine.store.list_drafts()[-1].notional_usd == 570
+
+
+def test_chat_still_only_creates_a_draft(engine):
+    gateway = MockGateway()
+    engine.order_client = gateway
+    engine.cfg = replace(engine.cfg, trading_enabled=True)
+    engine.start()
+    message = engine.accept_chat_sentence("卖出 AAPL 10 股 限价 180", actor="fengge")
+    assert gateway.calls == []
+    draft = engine.store.list_drafts()[-1]
+    assert draft.state == DraftState.PENDING_CONFIRM
+    assert "草稿" in message or draft.symbol == "AAPL"
+    client = TestClient(create_app(engine))
+    page = client.get("/")
+    assert f'href="#place?draft={draft.id}"' in page.text
+    visible_pending = _visible(page.text.split('id="draft-pending"', 1)[1].split("</tbody>", 1)[0])
+    assert draft.id not in visible_pending
+    assert "口头" not in visible_pending
+    assert "draft-card" not in page.text.split('id="draft-pending"', 1)[1].split("</tbody>", 1)[0]
+    filled = client.get("/api/order-form", params={"draft_id": draft.id})
+    body = filled.json()
+    assert body["symbol"] == "AAPL"
+    assert body["side"] == "SELL"
+    assert body["qty"] == 10
+    assert body["price"] == 180
+    assert body["notional"] == 1800
+    veto = client.post(f"/actions/veto/{draft.id}", data={"return_page": "ai-drafts"}, follow_redirects=False)
+    assert veto.status_code == 303
+    assert veto.headers["location"].endswith("#ai-drafts")
+    assert engine.store.get_draft(draft.id).state == DraftState.VETOED
+    assert gateway.calls == []
+    gone = client.get("/")
+    assert f'href="#place?draft={draft.id}"' not in gone.text

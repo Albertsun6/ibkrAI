@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}提醒 · 美股监控{% endblock %}
+{% block body %}
+<h1>提醒</h1>
+<p class="muted small">网页是默认通知通道。也可在设置里改成 webhook 或邮件占位。</p>
+{% if not rows %}<div class="panel"><p class="muted">还没有提醒。</p></div>{% endif %}
+{% for r in rows %}
+<div class="panel" style="margin-bottom:10px;">
+  <h2>{{ r['title'] }}</h2>
+  <p class="small muted">{{ r['created_at'] }} · {{ r['level'] }}</p>
+  <div class="brief small">{{ r['body'] }}</div>
+</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.fengge.ibkr-gateway</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/bash</string>
+		<string>__START_SCRIPT__</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>__SUPPORT_DIR__</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin</string>
+		<key>LANG</key>
+		<string>en_US.UTF-8</string>
+		<key>IBC_LAUNCHED_BY_LAUNCHD</key>
+		<string>1</string>
+		<key>IBC_MACHINE_ID</key>
+		<string>__MACHINE_ID__</string>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>__SUPPORT_DIR__/logs/launchd.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>__SUPPORT_DIR__/logs/launchd.err.log</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>LimitLoadToSessionType</key>
+	<array>
+		<string>Aqua</string>
+	</array>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

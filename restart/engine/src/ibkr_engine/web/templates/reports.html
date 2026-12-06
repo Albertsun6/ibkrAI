@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "theme_boot.html" %}
+  <title>本地日报 · {{ status.account_mode_zh }}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <strong>本地日报</strong>
+      <span>只存在本机，不自动发送</span>
+    </div>
+    <div class="row-actions"><a class="btn" href="/">返回面板</a></div>
+    {% include "fill_notices.html" %}
+  </header>
+  <main class="wrap">
+    <section class="panel">
+      <h2>已生成</h2>
+      <ul class="report-list">
+        {% for r in reports %}
+        <li><a href="/reports/{{ r.day_et }}">{{ r.day_et }}</a> <span class="muted small">{{ r.created_at }}</span></li>
+        {% else %}
+        <li class="muted">还没有日报</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </main>
+  <script src="/static/theme.js"></script>
+  <script src="/static/fill-notices.js"></script>
+</body>
+</html>

@@ -1,0 +1,373 @@
+(function () {
+  var OWNER = "chain_tab";
+  var esc = window.DeskCore && DeskCore.esc ? DeskCore.esc : function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  };
+  var state = {
+    symbol: "",
+    expiry: "",
+    centerStrike: 0,
+    data: null,
+    rangeRes: null,
+    rangeOpen: false,
+    loading: false,
+    error: "",
+    timer: null,
+    inflight: false,
+    owned: false,
+    seq: 0,
+    hostEl: null
+  };
+
+  function num(v, d) {
+    var n = Number(v);
+    if (v == null || v === "" || !isFinite(n) || n <= 0) return "--";
+    return n.toFixed(d == null ? 2 : d);
+  }
+  function greek(v, d) {
+    var n = Number(v);
+    if (v == null || v === "" || !isFinite(n)) return "--";
+    return n.toFixed(d == null ? 2 : d);
+  }
+  function ivText(v) {
+    var n = Number(v);
+    if (v == null || v === "" || !isFinite(n) || n <= 0) return "--";
+    return (n > 3 ? n : n * 100).toFixed(1) + "%";
+  }
+  function mdBadge(md) {
+    if (md === 3 || md === 4) return { cls: "dly", text: "延时行情" };
+    if (md === 2) return { cls: "frz", text: "冻结收盘" };
+    return { cls: "live", text: "实时期权" };
+  }
+
+  function release(force) {
+    if (state.timer) {
+      clearInterval(state.timer);
+      state.timer = null;
+    }
+    if (!state.owned && !force) return;
+    state.owned = false;
+    var body = JSON.stringify({ owner: OWNER });
+    try {
+      if (navigator && typeof navigator.sendBeacon === "function") {
+        var blob = new Blob([body], { type: "application/json" });
+        navigator.sendBeacon("/api/options/chain/release", blob);
+        return;
+      }
+    } catch (_e) {}
+    if (typeof fetch === "function") {
+      try {
+        fetch("/api/options/chain/release", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: body,
+          credentials: "same-origin",
+          keepalive: true
+        }).catch(function () {});
+      } catch (_e2) {}
+    }
+  }
+
+  function releaseIfOwned() {
+    if (state.owned || state.timer) release(false);
+  }
+
+  function paint() {
+    var host = state.hostEl;
+    if (!host) return;
+    var d = state.data;
+    if (state.loading && !d) {
+      host.innerHTML = '<div class="oc-wrap"><div class="oc-empty">正在加载 ' + esc(state.symbol) + " 期权链...</div></div>";
+      return;
+    }
+    if (state.error && (!d || !d.ok)) {
+      host.innerHTML = '<div class="oc-wrap"><div class="oc-head"><span class="oc-title">' + esc(state.symbol) + ' 期权链</span><button type="button" class="b-btn" data-oc-act="refresh">重试</button></div><div class="oc-empty">' + esc(state.error) + "</div></div>";
+      return;
+    }
+    if (!d || !d.ok) {
+      host.innerHTML = '<div class="oc-wrap"><div class="oc-empty">' + esc((d && d.message) || "暂无期权链数据") + "</div></div>";
+      return;
+    }
+    var exps = d.expirations || [];
+    var rows = d.rows || [];
+    var md = mdBadge(Number(d.md_type || 1));
+    var undPx = d.underlying_last != null ? num(d.underlying_last, 2) : "--";
+    var atm = d.atm_strike != null ? Number(d.atm_strike) : null;
+
+    var pills = exps.map(function (e) {
+      var on = e.value === d.selected_expiry ? " on" : "";
+      return '<button type="button" class="oc-exp' + on + '" data-oc-exp="' + esc(e.value) + '">' + esc(e.label || e.value) + "</button>";
+    }).join("");
+
+    var tbody = rows.map(function (r) {
+      var c = r.call || {};
+      var p = r.put || {};
+      var held = r.held || {};
+      var isAtm = atm != null && Math.abs(Number(r.strike) - atm) < 1e-4;
+      var stVal = Number(r.strike || 0);
+      var cHeld = held.C ? '<span class="oc-held' + (held.C < 0 ? " short" : "") + '">' + esc(held.C > 0 ? "+" + held.C : String(held.C)) + "</span>" : "";
+      var pHeld = held.P ? '<span class="oc-held' + (held.P < 0 ? " short" : "") + '">' + esc(held.P > 0 ? "+" + held.P : String(held.P)) + "</span>" : "";
+      var cWide = c.spread_pct != null && Number(c.spread_pct) > 5 ? " wide" : "";
+      var pWide = p.spread_pct != null && Number(p.spread_pct) > 5 ? " wide" : "";
+      return '<tr class="' + (isAtm ? "oc-atm" : "") + '">' +
+        "<td>" + cHeld + "</td>" +
+        '<td class="num">' + esc(greek(c.delta, 2)) + "</td>" +
+        '<td class="num">' + esc(ivText(c.iv)) + "</td>" +
+        '<td class="num oc-muted">' + esc((c.volume != null ? Math.round(c.volume) : "--") + "/" + (c.oi != null ? Math.round(c.oi) : "--")) + "</td>" +
+        '<td class="num oc-pick sell" data-oc-pick data-r="C" data-st="' + esc(stVal) + '" data-oc-side="sell" data-px="' + esc(c.bid || "") + '" title="点买一直接卖出 Call">' + esc(num(c.bid)) + "</td>" +
+        '<td class="num oc-pick buy" data-oc-pick data-r="C" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(c.ask || "") + '" title="点卖一直接买入 Call">' + esc(num(c.ask)) + "</td>" +
+        '<td class="num oc-pick mid' + cWide + '" data-oc-pick data-r="C" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(c.mid || "") + '" title="点击带入中间价">' + esc(num(c.mid)) + "</td>" +
+        '<td class="oc-st num">' + esc(stVal) + (isAtm ? '<em class="oc-atm-tag">ATM</em>' : "") + "</td>" +
+        '<td class="num oc-pick mid' + pWide + '" data-oc-pick data-r="P" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(p.mid || "") + '" title="点击带入中间价">' + esc(num(p.mid)) + "</td>" +
+        '<td class="num oc-pick sell" data-oc-pick data-r="P" data-st="' + esc(stVal) + '" data-oc-side="sell" data-px="' + esc(p.bid || "") + '" title="点买一直接卖出 Put">' + esc(num(p.bid)) + "</td>" +
+        '<td class="num oc-pick buy" data-oc-pick data-r="P" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(p.ask || "") + '" title="点卖一直接买入 Put">' + esc(num(p.ask)) + "</td>" +
+        '<td class="num oc-muted">' + esc((p.volume != null ? Math.round(p.volume) : "--") + "/" + (p.oi != null ? Math.round(p.oi) : "--")) + "</td>" +
+        '<td class="num">' + esc(ivText(p.iv)) + "</td>" +
+        '<td class="num">' + esc(greek(p.delta, 2)) + "</td>" +
+        "<td>" + pHeld + "</td>" +
+        "</tr>";
+    }).join("");
+
+    var loCenter = d.lower_center != null ? d.lower_center : "";
+    var hiCenter = d.upper_center != null ? d.upper_center : "";
+    var rangeText = rows.length
+      ? (rows[0].strike + " – " + rows[rows.length - 1].strike + " / 共 " + (d.all_strikes_count || rows.length) + " 档")
+      : "无行权价";
+
+    host.innerHTML =
+      '<div class="oc-wrap">' +
+      '<div class="oc-head">' +
+      '<div class="oc-hl"><span class="oc-title">' + esc(d.symbol) + ' T 型期权链</span><span class="oc-spot num">正股 $' + esc(undPx) + '</span><span class="oc-md ' + md.cls + '">' + esc(md.text) + "</span>" +
+      '<span class="oc-hint">点 Bid 卖出 · 点 Ask 买入 · 最多订阅 16 档</span></div>' +
+      '<div class="oc-hr">' +
+      '<button type="button" class="b-btn" data-oc-act="lower"' + (d.has_lower ? "" : " disabled") + ' data-center="' + esc(loCenter) + '">◀ 更低行权</button>' +
+      '<span class="oc-range num">' + esc(rangeText) + "</span>" +
+      '<button type="button" class="b-btn" data-oc-act="upper"' + (d.has_upper ? "" : " disabled") + ' data-center="' + esc(hiCenter) + '">更高行权 ▶</button>' +
+      '<button type="button" class="b-btn" data-oc-act="atm">回到平值</button>' +
+      '<button type="button" class="b-btn" data-oc-act="range">' + (state.rangeOpen ? "收起区间选权" : "高低点选权") + "</button>" +
+      '<button type="button" class="b-btn" data-oc-act="refresh">' + (state.loading ? "刷新中..." : "刷新") + "</button>" +
+      "</div></div>" +
+      '<div id="oc-range-slot"' + (state.rangeOpen ? "" : " hidden") + ">" +
+      (state.rangeOpen && window.DeskRangePricer ? DeskRangePricer.inlineCalculatorHtml(d.symbol, d.underlying_last, state.rangeDraft) : "") +
+      "</div>" +
+      '<div class="oc-exps">' + pills + "</div>" +
+      '<div class="oc-tbl-wrap"><table class="oc-tbl num">' +
+      '<thead><tr class="oc-grp"><th colspan="7" class="up">CALL 看涨（点价直接下单）</th><th>行权价</th><th colspan="7" class="down">PUT 看跌（点价直接下单）</th></tr>' +
+      "<tr><th>持仓</th><th>Δ</th><th>IV</th><th>量/OI</th><th>买一(卖)</th><th>卖一(买)</th><th>Mid</th><th>Strike</th><th>Mid</th><th>买一(卖)</th><th>卖一(买)</th><th>量/OI</th><th>IV</th><th>Δ</th><th>持仓</th></tr></thead>" +
+      "<tbody>" + tbody + "</tbody></table></div>" +
+      "</div>";
+    if (state.rangeOpen && state.rangeRes && window.DeskRangePricer) {
+      var rMount = host.querySelector("#oc-range-res");
+      if (rMount) DeskRangePricer.renderInto(rMount, state.rangeRes);
+    }
+  }
+
+  function fetchChain(opts) {
+    if (!state.symbol || state.inflight && !(opts && opts.force)) return;
+    opts = opts || {};
+    var seq = ++state.seq;
+    state.inflight = true;
+    state.loading = !opts.quiet;
+    if (!state.data && !opts.quiet) paint();
+    var takeover = opts.takeover === false ? "0" : "1";
+    var url = "/api/options/chain?symbol=" + encodeURIComponent(state.symbol)
+      + (state.expiry ? "&expiry=" + encodeURIComponent(state.expiry) : "")
+      + (state.centerStrike > 0 ? "&center_strike=" + encodeURIComponent(String(state.centerStrike)) : "")
+      + "&owner=" + encodeURIComponent(OWNER)
+      + "&takeover=" + takeover;
+    fetch(url, { credentials: "same-origin" })
+      .then(function (res) { return res.json(); })
+      .then(function (body) {
+        if (seq !== state.seq) return;
+        state.inflight = false;
+        state.loading = false;
+        if (body && body.ok) {
+          state.owned = true;
+          state.data = body;
+          state.expiry = body.selected_expiry || state.expiry;
+          state.error = "";
+        } else {
+          state.error = (body && body.message) || "加载期权链失败";
+        }
+        if (opts.quiet && shouldDeferPaint()) return;
+        paint();
+      })
+      .catch(function () {
+        if (seq !== state.seq) return;
+        state.inflight = false;
+        state.loading = false;
+        if (!state.data) state.error = "网络异常，请重试";
+        if (opts.quiet && shouldDeferPaint()) return;
+        paint();
+      });
+  }
+
+  function shouldDeferPaint() {
+    var curSlot = state.hostEl ? state.hostEl.querySelector("#oc-range-slot") : null;
+    return !!(curSlot && document.activeElement && curSlot.contains(document.activeElement));
+  }
+
+  function ensureTickerArmed() {
+    if (state.timer) return;
+    state.timer = setInterval(function () {
+      if (window._sTab !== "期权链" || !state.hostEl || !document.contains(state.hostEl)) {
+        releaseIfOwned();
+        return;
+      }
+      fetchChain({ quiet: true, takeover: false });
+    }, 2500);
+  }
+
+  function openSideTicketWithLeg(spec) {
+    var sideBtn = document.querySelector("#vStock .sidebtn[data-side]");
+    var detailEl = document.getElementById("s-detail");
+    if (sideBtn && detailEl && detailEl.hidden) {
+      sideBtn.click();
+    }
+    setTimeout(function () {
+      var host = document.querySelector("#s-ticket [data-order-ticket]") || document.querySelector("[data-order-ticket]");
+      if (host && window.IbkrOrderTicket && IbkrOrderTicket.get) {
+        var api = IbkrOrderTicket.get(host);
+        if (api && api.selectContract) api.selectContract(spec);
+      }
+    }, 30);
+  }
+
+  function saveRangeDraft(calcBox) {
+    if (!calcBox) return;
+    var lowIn = calcBox.querySelector("[data-rp-f='low']");
+    var highIn = calcBox.querySelector("[data-rp-f='high']");
+    var qtyIn = calcBox.querySelector("[data-rp-f='qty']");
+    var incIn = calcBox.querySelector("[data-rp-f='inc0']");
+    state.rangeDraft = {
+      low: lowIn ? lowIn.value : "",
+      high: highIn ? highIn.value : "",
+      qty: qtyIn ? qtyIn.value : "1",
+      inc0: !!(incIn && incIn.checked),
+    };
+  }
+
+  function bindHost(host) {
+    if (!host || host._ocBound) return;
+    host._ocBound = true;
+    var syncDraft = function (e) {
+      var calcBox = e.target && e.target.closest ? e.target.closest("[data-rp-calc]") : null;
+      if (calcBox) saveRangeDraft(calcBox);
+    };
+    host.addEventListener("input", syncDraft);
+    host.addEventListener("change", syncDraft);
+    host.addEventListener("click", function (e) {
+      if (window._sTab !== "期权链") return;
+      var expBtn = e.target.closest("[data-oc-exp]");
+      if (expBtn) {
+        state.expiry = expBtn.getAttribute("data-oc-exp") || "";
+        fetchChain({ force: true, takeover: true });
+        return;
+      }
+      var actBtn = e.target.closest("[data-oc-act]");
+      if (actBtn) {
+        var act = actBtn.getAttribute("data-oc-act");
+        if (act === "lower" || act === "upper") {
+          var cs = Number(actBtn.getAttribute("data-center") || 0);
+          if (cs > 0) state.centerStrike = cs;
+          fetchChain({ force: true, takeover: true });
+        } else if (act === "atm") {
+          state.centerStrike = 0;
+          fetchChain({ force: true, takeover: true });
+        } else if (act === "range") {
+          state.rangeOpen = !state.rangeOpen;
+          paint();
+        } else if (act === "refresh") {
+          fetchChain({ force: true, takeover: true });
+        }
+        return;
+      }
+      var rpRun = e.target.closest("[data-rp-run]");
+      if (rpRun && window.DeskRangePricer) {
+        var calcBox = rpRun.closest("[data-rp-calc]");
+        var rHost = host.querySelector("#oc-range-res");
+        var lowIn = calcBox ? calcBox.querySelector("[data-rp-f='low']") : null;
+        var highIn = calcBox ? calcBox.querySelector("[data-rp-f='high']") : null;
+        var qtyIn = calcBox ? calcBox.querySelector("[data-rp-f='qty']") : null;
+        var incIn = calcBox ? calcBox.querySelector("[data-rp-f='inc0']") : null;
+        rpRun.disabled = true;
+        DeskRangePricer.requestRangePricer({
+          symbol: (state.data && state.data.symbol) || state.symbol,
+          low_price: lowIn ? Number(lowIn.value) : 0,
+          high_price: highIn ? Number(highIn.value) : 0,
+          qty: qtyIn ? Math.max(1, Number(qtyIn.value || 1)) : 1,
+          include_0dte: !!(incIn && incIn.checked),
+        })
+          .then(function (out) {
+            rpRun.disabled = false;
+            state.rangeRes = out;
+            if (rHost) DeskRangePricer.renderInto(rHost, out);
+          })
+          .catch(function () {
+            rpRun.disabled = false;
+          });
+        return;
+      }
+      var pick = e.target.closest("[data-oc-pick]");
+      if (pick && state.data) {
+        var right = pick.getAttribute("data-r") === "P" ? "P" : "C";
+        var strike = Number(pick.getAttribute("data-st") || 0);
+        var side = pick.getAttribute("data-oc-side") === "sell" ? "sell" : "buy";
+        var px = Number(pick.getAttribute("data-px") || 0);
+        var row = (state.data.rows || []).filter(function (x) { return Math.abs(Number(x.strike) - strike) < 1e-4; })[0];
+        var leg = row ? (right === "C" ? row.call : row.put) : null;
+        openSideTicketWithLeg({
+          symbol: state.data.symbol || state.symbol,
+          secType: "OPT",
+          expiry: state.data.selected_expiry || state.expiry,
+          strike: strike,
+          right: right,
+          action: side,
+          side: side,
+          limitPrice: px > 0 ? px : (leg && leg.mid ? leg.mid : undefined),
+          optQuote: leg || null
+        });
+      }
+    });
+  }
+
+  function renderInto(host, sym) {
+    if (!host || !sym) return;
+    state.hostEl = host;
+    bindHost(host);
+    var upper = String(sym || "").trim().toUpperCase();
+    if (state.symbol !== upper) {
+      state.symbol = upper;
+      state.expiry = "";
+      state.centerStrike = 0;
+      state.data = null;
+      state.rangeDraft = null;
+      state.rangeRes = null;
+      state.error = "";
+    }
+    paint();
+    fetchChain({ force: true, takeover: true });
+    ensureTickerArmed();
+  }
+
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", releaseIfOwned);
+    window.addEventListener("beforeunload", releaseIfOwned);
+  }
+
+  window.DeskOptions = {
+    renderInto: renderInto,
+    release: release,
+    releaseIfOwned: releaseIfOwned,
+    openStockChain: function (sym, opts) {
+      if (!sym) return;
+      opts = opts || {};
+      if (opts.expiry) state.expiry = String(opts.expiry).replace(/-/g, "");
+      if (opts.centerStrike > 0) state.centerStrike = Number(opts.centerStrike);
+      window._sTab = "期权链";
+      location.hash = "stock/" + encodeURIComponent(String(sym).trim().toUpperCase());
+    }
+  };
+})();

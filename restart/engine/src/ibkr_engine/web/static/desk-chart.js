@@ -1,0 +1,1979 @@
+/* 个股与多图交互式 K 线/分时 SVG 图表引擎（window.DeskChart）。
+   负责图表渲染、滚轮/触控板阻尼缩放与平移、底部缩略导航滑块、时间段选择、
+   长桥+IBKR 指标与画线工具、持仓/挂单参考线、十字光标、OHLC 抬头、实时推送与作用域级重试。 */
+(function () {
+  "use strict";
+
+  var CHART_RETRY_MS = 3000;
+  var PREFS_KEY = "desk.chartPrefs";
+  var DRAW_PREFIX = "desk.chartDrawings.";
+  var MAX_RIGHT_PAD = 16;
+  var MAX_DRAWINGS = 30;
+  var DAILY_VIEWS = { day: 1, week: 1, month: 1, quarter: 1, year: 1 };
+  var MIN_VIEWS = { "1min": 1, "2min": 1, "3min": 1, "5min": 1, "10min": 1, "15min": 1, "30min": 1, "60min": 1 };
+  var EXTRA_MIN_PERIODS = [["2min", "2 分"], ["3min", "3 分"], ["10min", "10 分"]];
+  var OVERLAY_ITEMS = [["ma", "MA"], ["ema", "EMA"], ["boll", "BOLL"], ["none", "无"]];
+  var SUB_ITEMS = [["vol", "VOL"], ["macd", "MACD"], ["kdj", "KDJ"], ["rsi", "RSI"], ["none", "无"]];
+  var STYLE_ITEMS = [["auto", "默认图型"], ["candle", "实心蜡烛"], ["hollow", "空心蜡烛"], ["ohlc", "美国线"], ["line", "折线"], ["area", "面积图"]];
+  var RANGE_ITEMS = [["5d", "5日"], ["1m", "1月"], ["3m", "3月"], ["6m", "6月"], ["ytd", "YTD"], ["1y", "1年"], ["2y", "2年"], ["5y", "5年"], ["all", "全部"], ["custom", "自定义 ▾"]];
+  var watchSeq = 0;
+
+  var prefs = loadPrefs();
+  var chromeCtx = null;
+  var pendingRange = null;
+  var toolMode = "pan";
+  var trendAnchor = null;
+  var drawPreview = null;
+  var activeMeasure = null;
+  var openPop = null;
+  var chartHovered = false;
+  var cachedSnapHoldings = {};
+
+  function $(id) { return document.getElementById(id); }
+
+  function esc(value) {
+    if (typeof window !== "undefined" && window.DeskCore) return window.DeskCore.esc(value);
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function fmtNum(value, digits) {
+    if (value == null || value === "" || isNaN(Number(value))) return "--";
+    return Number(value).toFixed(digits == null ? 2 : digits);
+  }
+
+  function fVol(value) {
+    if (value == null || value === "" || isNaN(Number(value))) return "--";
+    var n = Number(value);
+    if (Math.abs(n) >= 1e8) return (n / 1e8).toFixed(2) + " 亿";
+    if (Math.abs(n) >= 1e4) return (n / 1e4).toFixed(2) + " 万";
+    return String(Math.round(n));
+  }
+
+  function signedPctText(value) {
+    if (value == null || value === "" || isNaN(Number(value))) return "--";
+    var n = Number(value);
+    if (!isFinite(n)) return "--";
+    return (n > 0 ? "+" : "") + n.toFixed(2) + "%";
+  }
+
+  function normSym(symbol) {
+    return String(symbol || "").trim().toUpperCase().replace(/ /g, ".");
+  }
+
+  function loadPrefs() {
+    var def = { overlay: "ma", sub: "vol", chartStyle: "auto", logScale: false, rthOnly: false, showHoldings: true };
+    try {
+      if (typeof localStorage === "undefined") return def;
+      var raw = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
+      if (!raw || typeof raw !== "object") return def;
+      if (["ma", "ema", "boll", "none"].indexOf(raw.overlay) >= 0) def.overlay = raw.overlay;
+      if (["vol", "macd", "kdj", "rsi", "none"].indexOf(raw.sub) >= 0) def.sub = raw.sub;
+      if (["auto", "candle", "hollow", "ohlc", "line", "area"].indexOf(raw.chartStyle) >= 0) def.chartStyle = raw.chartStyle;
+      def.logScale = !!raw.logScale;
+      def.rthOnly = !!raw.rthOnly;
+      if (typeof raw.showHoldings === "boolean") def.showHoldings = raw.showHoldings;
+    } catch (err) {}
+    return def;
+  }
+
+  function savePrefs() {
+    try {
+      if (typeof localStorage !== "undefined") localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch (err) {}
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        var cur = {};
+        try { cur = JSON.parse(sessionStorage.getItem("ibkr-chart-pref") || "{}"); } catch (e) {}
+        cur.overlay = prefs.overlay;
+        cur.sub = prefs.sub;
+        sessionStorage.setItem("ibkr-chart-pref", JSON.stringify(cur));
+      }
+    } catch (err) {}
+  }
+
+  function resolvedStyle(view) {
+    if (prefs.chartStyle && prefs.chartStyle !== "auto") return prefs.chartStyle;
+    return (view === "intraday" || view === "d5") ? "area" : "candle";
+  }
+
+  function drawScopeKey(symbol, view) {
+    var grp = DAILY_VIEWS[view] ? "k" : "min";
+    return DRAW_PREFIX + normSym(symbol) + "." + grp;
+  }
+
+  function loadDrawings(symbol, view) {
+    if (!symbol) return [];
+    try {
+      if (typeof localStorage === "undefined") return [];
+      var raw = JSON.parse(localStorage.getItem(drawScopeKey(symbol, view)) || "[]");
+      if (!Array.isArray(raw)) return [];
+      return raw.filter(function (item) {
+        if (!item || typeof item !== "object") return false;
+        if (item.type === "hline") return isFinite(Number(item.price)) && Number(item.price) > 0;
+        if (item.type === "trend") {
+          return item.t0 && item.t1 && isFinite(Number(item.p0)) && isFinite(Number(item.p1));
+        }
+        return false;
+      }).slice(-MAX_DRAWINGS);
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function saveDrawings(symbol, view, list) {
+    if (!symbol) return;
+    try {
+      if (typeof localStorage === "undefined") return;
+      var trimmed = (list || []).slice(-MAX_DRAWINGS);
+      localStorage.setItem(drawScopeKey(symbol, view), JSON.stringify(trimmed));
+    } catch (err) {}
+  }
+
+  function isBig(el) {
+    return !!(el && el.id === "big-chart");
+  }
+
+  function barKey(bar) {
+    if (!bar) return "";
+    var d = String(bar.date || "");
+    var t = String(bar.time || "");
+    return t ? (d + " " + t) : d;
+  }
+
+  function homeSpanFor(view, fullLen) {
+    if (!fullLen) return 0;
+    if (!view || view === "day") return Math.min(fullLen, 126);
+    if (MIN_VIEWS[view]) return Math.min(fullLen, 120);
+    return fullLen;
+  }
+
+  function defaultRightPad(view, fullLen) {
+    if (fullLen >= 10 && view !== "intraday" && view !== "d5") return 3;
+    return 0;
+  }
+
+  function findBarIndexByKey(bars, key) {
+    if (!bars || !bars.length || !key) return -1;
+    var best = -1;
+    for (var i = 0; i < bars.length; i++) {
+      var k = barKey(bars[i]);
+      if (k === key) return i;
+      if (k && k < key) best = i;
+    }
+    return best;
+  }
+
+  function findStartIndexByDate(bars, startDate) {
+    if (!bars || !bars.length || !startDate) return 0;
+    for (var i = 0; i < bars.length; i++) {
+      var d = String(bars[i].date || "");
+      if (d && d >= startDate) return i;
+    }
+    return Math.max(0, bars.length - 1);
+  }
+
+  function findEndIndexByDate(bars, endDate) {
+    if (!bars || !bars.length || !endDate) return bars ? bars.length : 0;
+    var last = -1;
+    for (var i = 0; i < bars.length; i++) {
+      var d = String(bars[i].date || "");
+      if (d && d <= endDate) last = i;
+    }
+    return last >= 0 ? Math.min(bars.length, last + 1) : bars.length;
+  }
+
+  function shiftDateStr(dateStr, days) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ""));
+    if (!m) return "";
+    var dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    dt.setUTCDate(dt.getUTCDate() - days);
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function deriveWin(winF, fullLen) {
+    if (!fullLen) return { start: 0, end: 0 };
+    var f = winF || { start: 0, end: fullLen };
+    var end = Math.max(1, Math.min(fullLen, Math.round(f.end)));
+    var span = Math.max(1, Math.min(end, Math.round(f.end - f.start)));
+    var start = Math.max(0, end - span);
+    return { start: start, end: end };
+  }
+
+  function clearChartRetry(el) {
+    if (!el || !el._retry) return;
+    try { el._retry.clear(); } catch (err) {}
+    el._retry = null;
+  }
+
+  function clearChartObserver(el) {
+    if (!el) return;
+    if (el._resizeRaf && typeof cancelAnimationFrame === "function") {
+      try { cancelAnimationFrame(el._resizeRaf); } catch (err) {}
+    }
+    el._resizeRaf = 0;
+    el._resizeScheduled = false;
+    if (el._drawRaf && typeof cancelAnimationFrame === "function") {
+      try { cancelAnimationFrame(el._drawRaf); } catch (err) {}
+    }
+    el._drawRaf = 0;
+    el._drawScheduled = false;
+    if (el._resizeObs && typeof el._resizeObs.disconnect === "function") {
+      try { el._resizeObs.disconnect(); } catch (err) {}
+    }
+    el._resizeObs = null;
+  }
+
+  function stopChartRequest(el) {
+    if (!el) return;
+    clearChartObserver(el);
+    if (el._abort) {
+      try { el._abort(); } catch (err) {}
+      el._abort = null;
+    }
+    clearChartRetry(el);
+  }
+
+  function showChartMiss(el) {
+    if (!el) return;
+    el._bars = null;
+    el._chartMeta = null;
+    el.innerHTML = '<div class="chart-miss">--</div>';
+    if (isBig(el)) {
+      paintOhlc(null);
+      syncChromePostDraw(el);
+    }
+  }
+
+  function chartBox(el, fallback) {
+    var w = fallback && fallback.w > 40 ? fallback.w : 640;
+    var h = fallback && fallback.h > 40 ? fallback.h : 280;
+    if (el && el.clientWidth > 40) w = el.clientWidth;
+    if (el && el.clientHeight > 40) h = el.clientHeight;
+    return { w: Math.round(w), h: Math.round(h) };
+  }
+
+  function sameBox(a, b) {
+    return !!(a && b && Math.abs((a.w || 0) - (b.w || 0)) < 2 && Math.abs((a.h || 0) - (b.h || 0)) < 2);
+  }
+
+  function barField(bar, keys) {
+    bar = bar || {};
+    for (var i = 0; i < keys.length; i++) {
+      var value = bar[keys[i]];
+      if (value != null && value !== "") return value;
+    }
+    return null;
+  }
+
+  function findPrevClose(bar, el) {
+    if (!bar) return null;
+    if (bar.ref != null && isFinite(Number(bar.ref)) && Number(bar.ref) > 0) return Number(bar.ref);
+    var full = el && el._fullBars;
+    if (!full || !full.length) return null;
+    var key = barKey(bar);
+    var idx = findBarIndexByKey(full, key);
+    if (idx > 0 && full[idx - 1] && isFinite(Number(full[idx - 1].close))) {
+      return Number(full[idx - 1].close);
+    }
+    return null;
+  }
+
+  function paintOhlc(bar, el) {
+    var info = $("s-info");
+    if (!info || (window._sTab && window._sTab !== "图表")) return;
+    var when = barField(bar, ["time", "date", "t"]);
+    var date = barField(bar, ["date"]);
+    var stamp = (date && when && date !== when) ? (date + " " + when) : when;
+    var open = barField(bar, ["open", "o"]);
+    var high = barField(bar, ["high", "h"]);
+    var low = barField(bar, ["low", "l"]);
+    var close = barField(bar, ["close", "c"]);
+    var vol = barField(bar, ["volume", "vol", "v"]);
+    var prevC = findPrevClose(bar, el || $("big-chart"));
+    var chg = bar && bar.chg != null && isFinite(Number(bar.chg)) ? Number(bar.chg) : (close != null && prevC != null ? Number(close) - prevC : null);
+    var chgPct = bar && bar.chg_pct != null && isFinite(Number(bar.chg_pct)) ? Number(bar.chg_pct) * 100 : (chg != null && prevC ? (chg / prevC) * 100 : null);
+    var ampBase = prevC || (open != null ? Number(open) : null);
+    var amp = (high != null && low != null && ampBase && ampBase > 0) ? ((Number(high) - Number(low)) / ampBase) * 100 : null;
+    var chgCls = chg == null || chg === 0 ? "" : (chg > 0 ? " up" : " down");
+    var chgStr = chg == null ? "--" : ((chg > 0 ? "+" : "") + fmtNum(chg, 2) + (chgPct == null ? "" : " (" + signedPctText(chgPct) + ")"));
+
+    var indParts = [];
+    if (bar) {
+      var view = el && el._view ? el._view : (chromeCtx && chromeCtx.period);
+      var isMinLine = view === "intraday" || view === "d5";
+      if (isMinLine && bar.avg != null) {
+        indParts.push('<span><span class="k">均价</span><span class="v">' + esc(fmtNum(bar.avg, 2)) + "</span></span>");
+      } else if (!isMinLine) {
+        if (prefs.overlay === "ma") {
+          [["MA5", "ma5"], ["MA10", "ma10"], ["MA20", "ma20"], ["MA60", "ma60"]].forEach(function (pair) {
+            if (bar[pair[1]] != null) indParts.push('<span><span class="k">' + pair[0] + '</span><span class="v">' + esc(fmtNum(bar[pair[1]], 2)) + "</span></span>");
+          });
+        } else if (prefs.overlay === "ema") {
+          [["EMA12", "ema12"], ["EMA26", "ema26"]].forEach(function (pair) {
+            if (bar[pair[1]] != null) indParts.push('<span><span class="k">' + pair[0] + '</span><span class="v">' + esc(fmtNum(bar[pair[1]], 2)) + "</span></span>");
+          });
+        } else if (prefs.overlay === "boll" && bar.boll_mid != null) {
+          indParts.push('<span><span class="k">BOLL</span><span class="v">' + esc(fmtNum(bar.boll_up, 2) + " / " + fmtNum(bar.boll_mid, 2) + " / " + fmtNum(bar.boll_dn, 2)) + "</span></span>");
+        }
+      }
+      if (prefs.sub === "macd" && bar.macd != null) {
+        indParts.push('<span><span class="k">MACD</span><span class="v">' + esc(fmtNum(bar.macd, 2) + " / " + fmtNum(bar.macd_signal, 2) + " / " + fmtNum(bar.macd_hist, 2)) + "</span></span>");
+      } else if (prefs.sub === "kdj" && bar.k != null) {
+        indParts.push('<span><span class="k">KDJ</span><span class="v">' + esc(fmtNum(bar.k, 1) + " / " + fmtNum(bar.d, 1) + " / " + fmtNum(bar.j, 1)) + "</span></span>");
+      } else if (prefs.sub === "rsi" && bar.rsi != null) {
+        indParts.push('<span><span class="k">RSI(14)</span><span class="v">' + esc(fmtNum(bar.rsi, 2)) + "</span></span>");
+      }
+    }
+
+    info.innerHTML = '<div class="ohlc ohlc-main num">' +
+      (stamp ? '<span><span class="k">时间</span><span class="v">' + esc(String(stamp)) + "</span></span>" : "") +
+      '<span><span class="k">开</span><span class="v">' + esc(fmtNum(open, 2)) + "</span></span>" +
+      '<span><span class="k">高</span><span class="v">' + esc(fmtNum(high, 2)) + "</span></span>" +
+      '<span><span class="k">低</span><span class="v">' + esc(fmtNum(low, 2)) + "</span></span>" +
+      '<span><span class="k">收</span><span class="v">' + esc(fmtNum(close, 2)) + "</span></span>" +
+      '<span><span class="k">涨跌</span><span class="v' + chgCls + '">' + esc(chgStr) + "</span></span>" +
+      '<span><span class="k">振幅</span><span class="v">' + esc(amp == null ? "--" : amp.toFixed(2) + "%") + "</span></span>" +
+      '<span><span class="k">成交量</span><span class="v">' + esc(vol == null || vol === "" ? "--" : fVol(vol)) + "</span></span>" +
+      "</div>" + (indParts.length ? '<div class="ind-strip num">' + indParts.join("") + "</div>" : "");
+  }
+
+  function resolveDrawingsForWindow(el, slice, i0) {
+    if (!isBig(el)) return [];
+    var full = el._fullBars || [];
+    var raw = loadDrawings(el._symbol, el._view);
+    if (drawPreview) raw = raw.concat([drawPreview]);
+    if (!raw.length || !slice || !slice.length) return [];
+    var out = [];
+    raw.forEach(function (dr) {
+      if (!dr) return;
+      if (dr.type === "hline") {
+        out.push({ type: "hline", price: Number(dr.price), preview: !!dr.preview });
+      } else if (dr.type === "trend") {
+        var idx0 = findBarIndexByKey(full, dr.t0);
+        var idx1 = findBarIndexByKey(full, dr.t1);
+        if (idx0 < 0 || idx1 < 0) return;
+        out.push({
+          type: "trend",
+          s0: idx0 - i0,
+          p0: Number(dr.p0),
+          s1: idx1 - i0,
+          p1: Number(dr.p1),
+          preview: !!dr.preview
+        });
+      }
+    });
+    return out;
+  }
+
+  function resolveMeasureForWindow(el, i0, len) {
+    if (!isBig(el) || !activeMeasure) return null;
+    var full = el._fullBars || [];
+    var idx0 = findBarIndexByKey(full, activeMeasure.t0);
+    var idx1 = findBarIndexByKey(full, activeMeasure.t1);
+    if (idx0 < 0 || idx1 < 0) return null;
+    return {
+      i0: Math.max(0, Math.min(len - 1, idx0 - i0)),
+      i1: Math.max(0, Math.min(len - 1, idx1 - i0)),
+      p0: activeMeasure.p0,
+      p1: activeMeasure.p1
+    };
+  }
+
+  function extractStockRefLines(symbol, source) {
+    var target = normSym(symbol);
+    if (!target || !source) return [];
+    var lines = [];
+    var positions = source.stocks || source.positions || [];
+    (positions || []).forEach(function (p) {
+      if (!p || normSym(p.symbol) !== target) return;
+      var sec = String(p.sec_type || "STK").toUpperCase();
+      if (sec !== "STK" || p.expiry || Number(p.strike) > 0 || p.right) return;
+      var qty = Number(p.qty || 0);
+      var cost = Number(p.avg_cost || 0);
+      if (!qty || !isFinite(cost) || cost <= 0 || cost >= 1e9) return;
+      lines.push({ price: cost, kind: "cost", label: "持仓 " + fmtNum(cost, 2) });
+    });
+    var orders = source.orders || source.open_orders || [];
+    (orders || []).forEach(function (o) {
+      if (!o || normSym(o.symbol) !== target) return;
+      var sec = String(o.sec_type || "STK").toUpperCase();
+      if (sec !== "STK" || o.expiry || Number(o.strike) > 0 || o.right) return;
+      var st = String(o.status || "");
+      if (st === "Cancelled" || st === "ApiCancelled" || st === "Filled" || st === "Inactive") return;
+      var ot = String(o.order_type || "").toUpperCase();
+      var lmt = Number(o.limit_price);
+      var stp = Number(o.stop_price);
+      var px = (isFinite(lmt) && lmt > 0 && lmt < 1e9) ? lmt : (isFinite(stp) && stp > 0 && stp < 1e9 && ot !== "MKT" ? stp : NaN);
+      if (!isFinite(px)) return;
+      var side = String(o.side || "").toUpperCase();
+      var isSell = side === "SELL" || side === "SLD";
+      var prefix = ot.indexOf("STP") >= 0 ? "止损 " : (isSell ? "卖单 " : "买单 ");
+      lines.push({ price: px, kind: isSell ? "sell" : "buy", label: prefix + fmtNum(px, 2) });
+    });
+    return lines;
+  }
+
+  function redrawZoomedChart(el) {
+    if (!el || !el._fullBars || !el._fullBars.length) return false;
+    var full = el._fullBars;
+    el._win = deriveWin(el._winF || el._win, full.length);
+    var slice = full.slice(el._win.start, el._win.end);
+    return drawChart(el, slice, el._chartMeta || {}, el._fixedBox || chartBox(el, el._box), true);
+  }
+
+  function scheduleRedraw(el) {
+    if (!el || !el._fullBars || !el._fullBars.length) return;
+    if (typeof requestAnimationFrame !== "function") {
+      redrawZoomedChart(el);
+      return;
+    }
+    if (el._drawScheduled) return;
+    el._drawScheduled = true;
+    el._drawRaf = requestAnimationFrame(function () {
+      el._drawScheduled = false;
+      el._drawRaf = 0;
+      if (el.isConnected === false || !el._fullBars || !el._fullBars.length) return;
+      redrawZoomedChart(el);
+    });
+  }
+
+  function applyWindowSlots(el, vStart, vEnd) {
+    var full = el && el._fullBars;
+    if (!full || !full.length) return;
+    var fullLen = full.length;
+    var visSlots = Math.max(1, vEnd - vStart);
+    var maxTotal = fullLen + MAX_RIGHT_PAD;
+    if (visSlots > maxTotal) visSlots = maxTotal;
+    if (vStart < 0) {
+      vStart = 0;
+      vEnd = Math.min(maxTotal, visSlots);
+    }
+    if (vEnd > maxTotal) {
+      vEnd = maxTotal;
+      vStart = Math.max(0, vEnd - visSlots);
+    }
+    if (vEnd > fullLen) {
+      el._rightPad = isBig(el) ? Math.min(MAX_RIGHT_PAD, vEnd - fullLen) : 0;
+      el._winF = { start: Math.max(0, Math.min(fullLen - 1, vStart)), end: fullLen };
+      el._pinnedRight = true;
+    } else {
+      el._rightPad = 0;
+      el._winF = { start: Math.max(0, vStart), end: Math.min(fullLen, vEnd) };
+      el._pinnedRight = vEnd >= fullLen - 0.5;
+    }
+    var w = deriveWin(el._winF, fullLen);
+    el._anchorRightKey = barKey(full[Math.max(0, w.end - 1)]);
+  }
+
+  function panChart(el, deltaBars) {
+    if (!el || !el._fullBars || !el._fullBars.length || !isFinite(deltaBars)) return;
+    var fullLen = el._fullBars.length;
+    var f = el._winF || { start: 0, end: fullLen };
+    var rp = el._rightPad || 0;
+    var visSlots = Math.max(1, (f.end - f.start) + rp);
+    var vEnd = f.end + rp + deltaBars;
+    var minEnd = Math.min(fullLen, visSlots);
+    var maxEnd = fullLen + (isBig(el) ? MAX_RIGHT_PAD : 0);
+    vEnd = Math.max(minEnd, Math.min(maxEnd, vEnd));
+    el._rangeId = "";
+    applyWindowSlots(el, vEnd - visSlots, vEnd);
+    scheduleRedraw(el);
+  }
+
+  function zoomChart(el, factor, ratio) {
+    if (!el || !el._fullBars || el._fullBars.length < 4 || !isFinite(factor)) return;
+    var fullLen = el._fullBars.length;
+    var f = el._winF || { start: 0, end: fullLen };
+    var rp = el._rightPad || 0;
+    var curSlots = Math.max(1, (f.end - f.start) + rp);
+    var minSlots = Math.min(5, fullLen);
+    var maxSlots = fullLen + (isBig(el) ? rp : 0);
+    var nextSlots = Math.max(minSlots, Math.min(maxSlots, curSlots * factor));
+    if (Math.abs(nextSlots - curSlots) < 0.01) return;
+    var anchorRatio = typeof ratio === "number" && isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0.5;
+    var anchorSlot = f.start + curSlots * anchorRatio;
+    var nextStart = anchorSlot - nextSlots * anchorRatio;
+    var nextEnd = nextStart + nextSlots;
+    var maxEnd = fullLen + (isBig(el) ? rp : 0);
+    if (nextEnd > maxEnd) {
+      nextEnd = maxEnd;
+      nextStart = Math.max(0, nextEnd - nextSlots);
+    }
+    el._rangeId = "";
+    applyWindowSlots(el, nextStart, nextEnd);
+    redrawZoomedChart(el);
+  }
+
+  function jumpToEdge(el, side) {
+    if (!el || !el._fullBars || !el._fullBars.length) return;
+    var fullLen = el._fullBars.length;
+    var f = el._winF || { start: 0, end: fullLen };
+    var span = Math.max(1, Math.min(fullLen, f.end - f.start));
+    if (side === "left") {
+      el._winF = { start: 0, end: span };
+      el._rightPad = 0;
+      el._pinnedRight = span >= fullLen - 0.5;
+      el._anchorRightKey = barKey(el._fullBars[Math.max(0, Math.round(span) - 1)]);
+    } else {
+      el._winF = { start: Math.max(0, fullLen - span), end: fullLen };
+      el._rightPad = isBig(el) ? defaultRightPad(el._view, fullLen) : 0;
+      el._pinnedRight = true;
+      el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
+    }
+    el._rangeId = "";
+    redrawZoomedChart(el);
+  }
+
+  function resetChartZoom(el) {
+    if (!el || !el._fullBars || !el._fullBars.length) return;
+    var fullLen = el._fullBars.length;
+    var homeSpan = isBig(el) ? homeSpanFor(el._view, fullLen) : fullLen;
+    el._winF = { start: Math.max(0, fullLen - homeSpan), end: fullLen };
+    el._rightPad = isBig(el) ? defaultRightPad(el._view, fullLen) : 0;
+    el._pinnedRight = true;
+    el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
+    el._yScale = 1;
+    el._rangeId = "";
+    activeMeasure = null;
+    updateMeasureTip(null);
+    redrawZoomedChart(el);
+  }
+
+  function scaleChartY(el, factor) {
+    if (!el || !el._fullBars || !el._fullBars.length) return;
+    var cur = typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1;
+    var next = Math.max(0.35, Math.min(4.0, cur * factor));
+    if (Math.abs(next - cur) < 0.002) return;
+    el._yScale = next;
+    redrawZoomedChart(el);
+  }
+
+  function applyPendingRange(el) {
+    if (!el || !el._pendingRange || !el._fullBars || !el._fullBars.length) return false;
+    var pr = el._pendingRange;
+    if (pr.gen !== el._gen || pr.view !== el._view) return false;
+    el._pendingRange = null;
+    var full = el._fullBars;
+    var fullLen = full.length;
+    var sIdx = 0;
+    var eIdx = fullLen;
+    if (pr.rangeId === "all") {
+      sIdx = 0;
+      eIdx = fullLen;
+    } else if (pr.rangeId === "custom") {
+      if (pr.startDate) sIdx = findStartIndexByDate(full, pr.startDate);
+      if (pr.endDate) eIdx = findEndIndexByDate(full, pr.endDate);
+      if (eIdx <= sIdx) eIdx = Math.min(fullLen, sIdx + 1);
+    } else if (pr.startDate) {
+      sIdx = findStartIndexByDate(full, pr.startDate);
+      eIdx = fullLen;
+    }
+    el._winF = { start: sIdx, end: eIdx };
+    el._pinnedRight = eIdx >= fullLen;
+    el._rightPad = el._pinnedRight ? defaultRightPad(el._view, fullLen) : 0;
+    el._anchorRightKey = barKey(full[Math.max(0, eIdx - 1)]);
+    el._rangeId = pr.rangeId || "";
+    el._yScale = 1;
+    el._hasWin = true;
+    el._winSym = el._symbol;
+    el._winView = el._view;
+    return true;
+  }
+
+  function drawChart(el, bars, chart, box, isSubView) {
+    if (!el || !bars || !bars.length || !window.StockDetail || !StockDetail.chartSvg) return false;
+    var size = box || el._box || { w: el.clientWidth || 640, h: el.clientHeight || 280 };
+    var i0 = 0;
+    if (!isSubView) {
+      var fullLen = bars.length;
+      el._fullBars = bars.slice();
+      if (!isBig(el)) {
+        el._winF = { start: 0, end: fullLen };
+        el._win = { start: 0, end: fullLen };
+        el._rightPad = 0;
+        el._pinnedRight = true;
+      } else if (applyPendingRange(el)) {
+        el._win = deriveWin(el._winF, fullLen);
+        bars = el._fullBars.slice(el._win.start, el._win.end);
+        i0 = el._win.start;
+      } else if (el._hasWin && el._winSym === el._symbol && el._winView === el._view && el._winF) {
+        var span = Math.max(1, Math.min(fullLen, el._winF.end - el._winF.start));
+        if (el._pinnedRight) {
+          el._winF = { start: Math.max(0, fullLen - span), end: fullLen };
+        } else if (el._anchorRightKey) {
+          var idx = findBarIndexByKey(el._fullBars, el._anchorRightKey);
+          var nextEnd = idx >= 0 ? Math.max(span, Math.min(fullLen, idx + 1)) : fullLen;
+          el._winF = { start: Math.max(0, nextEnd - span), end: nextEnd };
+        } else {
+          var ce = Math.min(fullLen, Math.max(span, el._winF.end));
+          el._winF = { start: Math.max(0, ce - span), end: ce };
+        }
+        el._win = deriveWin(el._winF, fullLen);
+        bars = el._fullBars.slice(el._win.start, el._win.end);
+        i0 = el._win.start;
+      } else {
+        var homeSpan = homeSpanFor(el._view, fullLen);
+        el._winF = { start: Math.max(0, fullLen - homeSpan), end: fullLen };
+        el._pinnedRight = true;
+        el._rightPad = defaultRightPad(el._view, fullLen);
+        el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
+        el._rangeId = "";
+        el._hasWin = true;
+        el._winSym = el._symbol;
+        el._winView = el._view;
+        el._win = deriveWin(el._winF, fullLen);
+        bars = el._fullBars.slice(el._win.start, el._win.end);
+        i0 = el._win.start;
+      }
+    } else if (el._win) {
+      i0 = el._win.start || 0;
+    }
+    var yScale = typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1;
+    var renderBox = { w: size.w, h: size.h, yScale: yScale };
+    if (isBig(el)) {
+      renderBox.overlay = prefs.overlay;
+      renderBox.sub = prefs.sub;
+      renderBox.chartStyle = resolvedStyle(el._view);
+      renderBox.logScale = !!prefs.logScale;
+      renderBox.rightPad = el._rightPad || 0;
+      renderBox.refLines = prefs.showHoldings ? (el._refLines || []) : [];
+      renderBox.drawings = resolveDrawingsForWindow(el, bars, i0);
+      renderBox.measure = resolveMeasureForWindow(el, i0, bars.length);
+    }
+    var svg = StockDetail.chartSvg(bars, chart || {}, i0, renderBox);
+    if (!svg) return false;
+    el._box = size;
+    el._bars = bars;
+    el._chartMeta = chart || {};
+    el.innerHTML = svg;
+    el._chart = {
+      destroy: function () {
+        el.innerHTML = "";
+        el._bars = null;
+        el._fullBars = null;
+        el._win = null;
+        el._winF = null;
+        el._hasWin = false;
+        el._rightPad = 0;
+        el._yScale = 1;
+        el._chartMeta = null;
+      }
+    };
+    if (isBig(el)) {
+      bindCrosshair(el, bars);
+      paintOhlc(bars[bars.length - 1]);
+      var zoomed = el._fullBars && el._win && (el._win.start > 0 || el._win.end < el._fullBars.length);
+      if (el.classList && el.classList.toggle) el.classList.toggle("is-zoomed", !!zoomed);
+      syncChromePostDraw(el);
+    }
+    return true;
+  }
+
+  function armChartRetry(el, sc, gen, fn) {
+    clearChartRetry(el);
+    if (!el || el._gen !== gen || !sc || !sc.timeout) return;
+    var run = function () {
+      el._retry = null;
+      if (el._gen !== gen || el.isConnected === false) return;
+      fn();
+    };
+    // 只交给页面作用域。离开页面会清掉这个定时器。不要用没人取消的 setTimeout，否则脚本跑完进程退不出去。
+    el._retry = sc.timeout(run, CHART_RETRY_MS);
+  }
+
+  function armChartWatch(sc, symbol) {
+    if (!sc || !sc.track || !symbol) return "";
+    sc._watched = sc._watched || {};
+    if (sc._watched[symbol]) return sc._watched[symbol];
+    var wid = "w" + (++watchSeq);
+    sc._watched[symbol] = wid;
+    sc.track(function () {
+      fetch("/api/stock/watch?symbol=" + encodeURIComponent(symbol) + "&watch_id=" + encodeURIComponent(wid), { method: "DELETE", credentials: "same-origin", keepalive: true }).catch(function () {});
+    });
+    return wid;
+  }
+
+  function syncChartSize(el, force) {
+    if (!el || el.isConnected === false || !el._bars || !el._bars.length) return false;
+    if (el._fixedBox) return false;
+    if (el.clientWidth <= 40 || el.clientHeight <= 40) return false;
+    var next = { w: Math.round(el.clientWidth), h: Math.round(el.clientHeight) };
+    if (!force && sameBox(el._box, next)) return false;
+    el._box = next;
+    if (el._fullBars && el._fullBars.length && el._win && (el._win.start > 0 || el._win.end < el._fullBars.length || (el._rightPad || 0) > 0)) {
+      return redrawZoomedChart(el);
+    }
+    return drawChart(el, el._fullBars || el._bars, el._chartMeta || {}, next);
+  }
+
+  function observeChartResize(el, sc, gen) {
+    clearChartObserver(el);
+    if (!el || typeof window === "undefined" || typeof window.ResizeObserver !== "function") return;
+    var obs = new window.ResizeObserver(function () {
+      if (el._gen !== gen || el.isConnected === false || !el._bars || !el._bars.length) return;
+      var run = function () {
+        el._resizeRaf = 0;
+        if (el._gen !== gen || el.isConnected === false) return;
+        syncChartSize(el, false);
+      };
+      if (typeof window.requestAnimationFrame === "function") {
+        if (el._resizeRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(el._resizeRaf);
+        el._resizeRaf = window.requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    });
+    el._resizeObs = obs;
+    try { obs.observe(el); } catch (err) { clearChartObserver(el); }
+  }
+
+  function loadChart(symbol, view, el, sc, box, onDetailData) {
+    if (!el || !symbol) return;
+    var gen = (el._gen || 0) + 1;
+    el._gen = gen;
+    stopChartRequest(el);
+    if (el._chart && el._chart.destroy) {
+      try { el._chart.destroy(); } catch (err) {}
+      el._chart = null;
+    }
+    el.innerHTML = "";
+    el._bars = null;
+    el._fullBars = null;
+    el._win = null;
+    el._winF = null;
+    el._hasWin = false;
+    el._rightPad = 0;
+    el._chartMeta = null;
+    el._symbol = normSym(symbol);
+    el._view = view;
+    el._fixedBox = box || null;
+    el._box = box || null;
+    if (isBig(el)) {
+      trendAnchor = null;
+      drawPreview = null;
+      activeMeasure = null;
+      updateMeasureTip(null);
+      if (pendingRange && pendingRange.symbol === el._symbol && pendingRange.view === view) {
+        el._pendingRange = {
+          gen: gen,
+          view: view,
+          rangeId: pendingRange.rangeId,
+          startDate: pendingRange.startDate,
+          endDate: pendingRange.endDate
+        };
+      } else {
+        el._pendingRange = null;
+      }
+      pendingRange = null;
+      var cached = cachedSnapHoldings[el._symbol];
+      if (cached) el._refLines = cached;
+    }
+    showChartMiss(el);
+    var ctrl = window.AbortController ? new AbortController() : null;
+    el._abort = function () { if (ctrl) ctrl.abort(); };
+    if (sc && sc.chart) {
+      sc.chart({
+        destroy: function () {
+          if (el._gen !== gen) return;
+          stopChartRequest(el);
+          el.innerHTML = "";
+          el._bars = null;
+          el._fullBars = null;
+          el._win = null;
+          el._winF = null;
+          el._hasWin = false;
+          el._chartMeta = null;
+          el._chart = null;
+        }
+      });
+    }
+    if (!box) observeChartResize(el, sc, gen);
+    var wid = armChartWatch(sc, symbol);
+    var isDaily = view === "day" || view === "week" || view === "month" || view === "quarter" || view === "year";
+    var rth = isDaily ? 1 : (isBig(el) && prefs.rthOnly ? 1 : 0);
+    el._rth = rth;
+    var wantFull = isBig(el) && view === "day" ? "&full=1" : "";
+    function pull() {
+      if (el._gen !== gen || el.isConnected === false) return;
+      var opts = { credentials: "same-origin" };
+      if (ctrl) opts.signal = ctrl.signal;
+      var wq = wid ? "&watch_id=" + encodeURIComponent(wid) : "";
+      fetch("/api/stock/" + encodeURIComponent(symbol) + "?chart=" + encodeURIComponent(view) + "&rth=" + rth + wantFull + wq, opts).then(function (res) {
+        if (res && res.status === 404) return { missing: true };
+        return res && res.ok ? res.json() : null;
+      }).then(function (data) {
+        if (el._gen !== gen || el.isConnected === false) return;
+        if (!data || data.missing) {
+          if (!(el._bars && el._bars.length && el._view === view)) showChartMiss(el);
+          if (!(data && data.missing)) armChartRetry(el, sc, gen, pull);
+          return;
+        }
+        if ((data.analysis || data.quote) && typeof onDetailData === "function") onDetailData(symbol, data);
+        if (isBig(el) && data.holdings) {
+          var nextRefs = extractStockRefLines(symbol, data.holdings);
+          cachedSnapHoldings[el._symbol] = nextRefs;
+          el._refLines = nextRefs;
+        }
+        var chart = data.chart || {};
+        if (chart.view && chart.view !== view) return;
+        var bars = chart.bars || [];
+        if (drawChart(el, bars, chart, box || chartBox(el))) {
+          clearChartRetry(el);
+          return;
+        }
+        if (el._bars && el._bars.length && el._view === view) return;
+        showChartMiss(el);
+        if (chart.status === "loading") armChartRetry(el, sc, gen, pull);
+      }).catch(function (err) {
+        if (el._gen !== gen || el.isConnected === false) return;
+        if (err && err.name === "AbortError") return;
+        showChartMiss(el);
+        armChartRetry(el, sc, gen, pull);
+      });
+    }
+    pull();
+  }
+
+  function redrawGridChart(sym, force) {
+    var el = document.getElementById("gch-" + sym);
+    if (!el || !el._bars || !window.StockDetail || !StockDetail.chartSvg) return false;
+    return syncChartSize(el, !!force);
+  }
+
+  function clearCrosshair(el) {
+    if (!el) return;
+    [".xhair", ".xhair-y", ".xhair-px", ".xhair-pct", ".xhair-tm"].forEach(function (sel) {
+      var node = el.querySelector(sel);
+      if (node) node.remove();
+    });
+  }
+
+  function ensureOverlay(el, cls) {
+    var node = el.querySelector("." + cls);
+    if (!node) {
+      node = document.createElement("div");
+      node.className = cls;
+      el.appendChild(node);
+    }
+    return node;
+  }
+
+  function updateMeasureTip(info) {
+    var tip = $("c-measure-tip");
+    if (!tip) return;
+    if (!info) {
+      tip.hidden = true;
+      tip.innerHTML = "";
+      return;
+    }
+    var cls = info.chg > 0 ? "up" : info.chg < 0 ? "down" : "";
+    tip.innerHTML =
+      '<span><b>' + esc(info.t0) + ' → ' + esc(info.t1) + '</b></span>' +
+      '<span>' + esc(info.count) + ' 根</span>' +
+      '<span class="' + cls + '">' + esc((info.chg >= 0 ? "+" : "") + fmtNum(info.chg, 2) + " (" + signedPctText(info.pct) + ")") + '</span>' +
+      '<span>区间 ' + esc(fmtNum(info.low, 2) + " ~ " + fmtNum(info.high, 2)) + '</span>' +
+      '<span>振幅 ' + esc(info.amp.toFixed(2) + "%") + '</span>' +
+      '<span>量 ' + esc(fVol(info.vol)) + '</span>';
+    tip.hidden = false;
+  }
+
+  function buildMeasureStats(el, i0, i1, p0, p1) {
+    var full = (el && el._fullBars) || [];
+    if (!full.length) return null;
+    var a = Math.max(0, Math.min(full.length - 1, Math.min(i0, i1)));
+    var b = Math.max(0, Math.min(full.length - 1, Math.max(i0, i1)));
+    var hi = -Infinity;
+    var lo = Infinity;
+    var vol = 0;
+    for (var i = a; i <= b; i++) {
+      var bar = full[i] || {};
+      var bh = bar.high != null ? Number(bar.high) : Number(bar.close);
+      var bl = bar.low != null ? Number(bar.low) : Number(bar.close);
+      if (isFinite(bh) && bh > hi) hi = bh;
+      if (isFinite(bl) && bl < lo) lo = bl;
+      if (bar.volume != null && isFinite(Number(bar.volume))) vol += Number(bar.volume);
+    }
+    var startBar = full[i0] || full[a];
+    var endBar = full[i1] || full[b];
+    var baseP = p0 > 0 ? p0 : Number(startBar.close || 0);
+    var endP = p1 > 0 ? p1 : Number(endBar.close || 0);
+    var chg = endP - baseP;
+    var pct = baseP > 0 ? (chg / baseP) * 100 : 0;
+    var amp = lo > 0 && isFinite(hi) ? ((hi - lo) / lo) * 100 : 0;
+    return {
+      t0: barKey(startBar),
+      t1: barKey(endBar),
+      count: b - a + 1,
+      chg: chg,
+      pct: pct,
+      high: isFinite(hi) ? hi : endP,
+      low: isFinite(lo) ? lo : endP,
+      amp: amp,
+      vol: vol
+    };
+  }
+
+  function readChartMetrics(el) {
+    var svg = el.querySelector("svg.sd-chart");
+    var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: el.clientWidth || 640, height: el.clientHeight || 280 };
+    var svgW = svg ? Number(svg.getAttribute("data-w") || rect.width || 640) : (rect.width || 640);
+    var svgH = svg ? Number(svg.getAttribute("data-h") || rect.height || 280) : (rect.height || 280);
+    var plotL = svg ? Number(svg.getAttribute("data-plotl") || 0) : 0;
+    var plotW = svg ? Number(svg.getAttribute("data-plotw") || svgW) : svgW;
+    var ph = svg ? Number(svg.getAttribute("data-ph") || svgH) : svgH;
+    var topInset = svg ? Number(svg.getAttribute("data-top-inset") || 10) : 10;
+    var botInset = svg ? Number(svg.getAttribute("data-bot-inset") || 10) : 10;
+    var lo = svg ? Number(svg.getAttribute("data-lo")) : NaN;
+    var hi = svg ? Number(svg.getAttribute("data-hi")) : NaN;
+    var log = svg ? svg.getAttribute("data-log") === "1" : false;
+    var n = svg ? Number(svg.getAttribute("data-n") || svg.getAttribute("data-count") || (el._bars ? el._bars.length : 1)) : (el._bars ? el._bars.length : 1);
+    var slots = svg ? Number(svg.getAttribute("data-slots") || n) : n;
+    var baseRaw = svg ? svg.getAttribute("data-base") : "";
+    var base = baseRaw !== null && baseRaw !== "" ? Number(baseRaw) : NaN;
+    return {
+      rect: rect,
+      scaleX: rect.width / Math.max(1, svgW),
+      scaleY: rect.height / Math.max(1, svgH),
+      svgW: svgW,
+      svgH: svgH,
+      plotL: plotL,
+      plotW: plotW,
+      ph: ph,
+      topInset: topInset,
+      botInset: botInset,
+      lo: lo,
+      hi: hi,
+      log: log,
+      n: Math.max(1, n),
+      slots: Math.max(1, slots),
+      base: base
+    };
+  }
+
+  function svgToPrice(sy, m) {
+    if (window.StockDetail && StockDetail.yToPrice) return StockDetail.yToPrice(sy, m);
+    var spanY = Math.max(1, m.ph - m.topInset - m.botInset);
+    var clamped = Math.max(m.topInset, Math.min(m.ph - m.botInset, sy));
+    return m.hi - ((clamped - m.topInset) / spanY) * (m.hi - m.lo);
+  }
+
+  function svgToSlot(sx, m) {
+    if (window.StockDetail && StockDetail.xToSlot) return StockDetail.xToSlot(sx, m);
+    var step = m.plotW / Math.max(1, m.slots);
+    var clamped = Math.max(m.plotL, Math.min(m.plotL + m.plotW - 1e-4, sx));
+    return Math.max(0, Math.min(m.slots - 1, Math.floor((clamped - m.plotL) / Math.max(1e-6, step))));
+  }
+
+  function slotCenterX(slot, m) {
+    if (window.StockDetail && StockDetail.slotToX) return StockDetail.slotToX(slot, m);
+    var step = m.plotW / Math.max(1, m.slots);
+    return m.plotL + (slot + 0.5) * step;
+  }
+
+  function bindCrosshair(el) {
+    if (!el || el._cross) return;
+    el._cross = true;
+    var drag = null;
+    var yDrag = null;
+    var measDrag = null;
+    var wheelZoomAccum = 0;
+    var wheelZoomRatio = 0.5;
+    var wheelPanAccum = 0;
+    var wheelYAccum = 0;
+    var wheelScheduled = false;
+
+    function isOnYAxis(clientX, m) {
+      var sx = (clientX - m.rect.left) / Math.max(0.001, m.scaleX);
+      return sx < m.plotL || sx > m.plotL + m.plotW;
+    }
+
+    function flushWheel() {
+      wheelScheduled = false;
+      if (!el._fullBars || !el._fullBars.length) {
+        wheelZoomAccum = 0;
+        wheelPanAccum = 0;
+        wheelYAccum = 0;
+        return;
+      }
+      if (Math.abs(wheelPanAccum) > 0.02) {
+        var dp = wheelPanAccum;
+        wheelPanAccum = 0;
+        panChart(el, dp);
+      }
+      if (Math.abs(wheelZoomAccum) > 0.5) {
+        var coeff = el._lastWheelPinch ? 0.0028 : 0.0012;
+        var factor = Math.exp(wheelZoomAccum * coeff);
+        wheelZoomAccum = 0;
+        zoomChart(el, factor, wheelZoomRatio);
+      }
+      if (Math.abs(wheelYAccum) > 0.5) {
+        var yf = Math.exp(-wheelYAccum * 0.0012);
+        wheelYAccum = 0;
+        scaleChartY(el, yf);
+      }
+    }
+
+    el.addEventListener("mouseenter", function () { chartHovered = true; });
+    el.addEventListener("mouseleave", function () {
+      chartHovered = false;
+      clearCrosshair(el);
+      if (isBig(el)) paintOhlc(el._bars && el._bars.length ? el._bars[el._bars.length - 1] : null, el);
+    });
+
+    el.addEventListener("mousedown", function (event) {
+      if (event.button !== 0 || !el._fullBars || !el._fullBars.length) return;
+      closePopups();
+      var m = readChartMetrics(el);
+      var sx = (event.clientX - m.rect.left) / Math.max(0.001, m.scaleX);
+      var sy = (event.clientY - m.rect.top) / Math.max(0.001, m.scaleY);
+
+      if (isOnYAxis(event.clientX, m)) {
+        yDrag = {
+          y0: event.clientY,
+          scale0: typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1
+        };
+        if (el.classList && el.classList.add) el.classList.add("is-dragging");
+        event.preventDefault();
+        return;
+      }
+
+      var i0 = el._win ? el._win.start : 0;
+      var slot = svgToSlot(sx, m);
+      var barIdx = Math.max(0, Math.min((el._bars ? el._bars.length : 1) - 1, slot));
+      var fullIdx = Math.max(0, Math.min(el._fullBars.length - 1, i0 + barIdx));
+      var px = svgToPrice(sy, m);
+
+      if (toolMode === "hline" && isFinite(px) && px > 0) {
+        var list = loadDrawings(el._symbol, el._view);
+        list.push({ type: "hline", price: Number(px.toFixed(4)) });
+        saveDrawings(el._symbol, el._view, list);
+        toolMode = "pan";
+        syncChromeActive(el);
+        redrawZoomedChart(el);
+        event.preventDefault();
+        return;
+      }
+
+      if (toolMode === "trend" && isFinite(px) && px > 0) {
+        var key = barKey(el._fullBars[fullIdx]);
+        if (!trendAnchor) {
+          trendAnchor = { t0: key, p0: Number(px.toFixed(4)) };
+          drawPreview = { type: "trend", t0: key, p0: trendAnchor.p0, t1: key, p1: trendAnchor.p0, preview: true };
+          redrawZoomedChart(el);
+        } else {
+          var tList = loadDrawings(el._symbol, el._view);
+          tList.push({ type: "trend", t0: trendAnchor.t0, p0: trendAnchor.p0, t1: key, p1: Number(px.toFixed(4)) });
+          saveDrawings(el._symbol, el._view, tList);
+          trendAnchor = null;
+          drawPreview = null;
+          toolMode = "pan";
+          syncChromeActive(el);
+          redrawZoomedChart(el);
+        }
+        event.preventDefault();
+        return;
+      }
+
+      if (toolMode === "measure" || event.shiftKey) {
+        var mKey = barKey(el._fullBars[fullIdx]);
+        var mPrice = isFinite(px) ? Number(px.toFixed(4)) : Number(el._fullBars[fullIdx].close || 0);
+        measDrag = { i0: fullIdx, t0: mKey, p0: mPrice };
+        activeMeasure = { t0: mKey, t1: mKey, p0: mPrice, p1: mPrice };
+        updateMeasureTip(buildMeasureStats(el, fullIdx, fullIdx, mPrice, mPrice));
+        redrawZoomedChart(el);
+        event.preventDefault();
+        return;
+      }
+
+      if (activeMeasure) {
+        activeMeasure = null;
+        updateMeasureTip(null);
+        redrawZoomedChart(el);
+      }
+
+      var f = el._winF || { start: 0, end: el._fullBars.length };
+      drag = {
+        x0: event.clientX,
+        start0: f.start,
+        end0: f.end,
+        rp0: el._rightPad || 0,
+        moved: false
+      };
+      event.preventDefault();
+    });
+
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("mousemove", function (event) {
+        if (yDrag && el._fullBars) {
+          var dy = yDrag.y0 - event.clientY;
+          var nextScale = Math.max(0.35, Math.min(4.0, yDrag.scale0 * Math.pow(1.003, dy)));
+          if (Math.abs(nextScale - (el._yScale || 1)) >= 0.005) {
+            el._yScale = nextScale;
+            scheduleRedraw(el);
+          }
+          return;
+        }
+        if (measDrag && el._fullBars) {
+          var mm = readChartMetrics(el);
+          var msx = (event.clientX - mm.rect.left) / Math.max(0.001, mm.scaleX);
+          var msy = (event.clientY - mm.rect.top) / Math.max(0.001, mm.scaleY);
+          var mi0 = el._win ? el._win.start : 0;
+          var mSlot = svgToSlot(msx, mm);
+          var mBar = Math.max(0, Math.min((el._bars ? el._bars.length : 1) - 1, mSlot));
+          var mFull = Math.max(0, Math.min(el._fullBars.length - 1, mi0 + mBar));
+          var mp1 = svgToPrice(msy, mm);
+          if (!isFinite(mp1)) mp1 = Number(el._fullBars[mFull].close || 0);
+          activeMeasure = { t0: measDrag.t0, t1: barKey(el._fullBars[mFull]), p0: measDrag.p0, p1: Number(mp1.toFixed(4)) };
+          updateMeasureTip(buildMeasureStats(el, measDrag.i0, mFull, measDrag.p0, mp1));
+          scheduleRedraw(el);
+          return;
+        }
+        if (!drag || !el._fullBars) return;
+        var dxPx = event.clientX - drag.x0;
+        if (!drag.moved) {
+          if (Math.abs(dxPx) <= 3) return;
+          drag.moved = true;
+          if (el.classList && el.classList.add) el.classList.add("is-dragging");
+        }
+        var m = readChartMetrics(el);
+        var visSlots = Math.max(1, (drag.end0 - drag.start0) + drag.rp0);
+        var plotPx = Math.max(1, m.plotW * m.scaleX);
+        var dxBars = (dxPx / plotPx) * visSlots * 0.92;
+        var fullLen = el._fullBars.length;
+        var maxEnd = fullLen + MAX_RIGHT_PAD;
+        var minEnd = Math.min(fullLen, visSlots);
+        var vEnd = Math.max(minEnd, Math.min(maxEnd, (drag.end0 + drag.rp0) - dxBars));
+        el._rangeId = "";
+        applyWindowSlots(el, vEnd - visSlots, vEnd);
+        scheduleRedraw(el);
+      });
+
+      window.addEventListener("mouseup", function () {
+        if (measDrag) {
+          measDrag = null;
+          if (toolMode === "measure") {
+            toolMode = "pan";
+            syncChromeActive(el);
+          }
+          return;
+        }
+        if (!drag && !yDrag) return;
+        drag = null;
+        yDrag = null;
+        if (el.classList && el.classList.remove) el.classList.remove("is-dragging");
+      });
+    }
+
+    el.addEventListener("wheel", function (event) {
+      if (!el._fullBars || el._fullBars.length < 4) return;
+      var mul = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1;
+      var dx = (event.deltaX || 0) * mul;
+      var dy = (event.deltaY || 0) * mul;
+      var m = readChartMetrics(el);
+
+      if (!event.ctrlKey && Math.abs(dx) > 0.5 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        event.preventDefault();
+        var visSlots = Math.max(1, ((el._winF ? (el._winF.end - el._winF.start) : el._fullBars.length) + (el._rightPad || 0)));
+        var barPx = Math.max(4, (m.plotW * m.scaleX) / visSlots);
+        wheelPanAccum += (dx * 0.52) / barPx;
+        if (typeof requestAnimationFrame === "function") {
+          if (!wheelScheduled) {
+            wheelScheduled = true;
+            requestAnimationFrame(flushWheel);
+          }
+        } else {
+          flushWheel();
+        }
+        return;
+      }
+
+      if (Math.abs(dy) <= 0.2) return;
+      event.preventDefault();
+      var clampedDy = Math.max(-90, Math.min(90, dy));
+      if (isOnYAxis(event.clientX, m)) {
+        wheelYAccum += clampedDy;
+      } else {
+        var sx = (event.clientX - m.rect.left) / Math.max(0.001, m.scaleX);
+        wheelZoomRatio = Math.max(0, Math.min(1, (sx - m.plotL) / Math.max(1, m.plotW)));
+        el._lastWheelPinch = !!event.ctrlKey;
+        wheelZoomAccum += clampedDy;
+      }
+      if (typeof requestAnimationFrame === "function") {
+        if (!wheelScheduled) {
+          wheelScheduled = true;
+          requestAnimationFrame(flushWheel);
+        }
+      } else {
+        flushWheel();
+      }
+    }, { passive: false });
+
+    el.addEventListener("dblclick", function (event) {
+      var m = readChartMetrics(el);
+      if (event && isOnYAxis(event.clientX, m)) {
+        el._yScale = 1;
+        redrawZoomedChart(el);
+        return;
+      }
+      resetChartZoom(el);
+    });
+
+    el.addEventListener("mousemove", function (event) {
+      if (drag || yDrag || measDrag || !el._bars || !el._bars.length) return;
+      var m = readChartMetrics(el);
+      var onY = isOnYAxis(event.clientX, m);
+      if (el.classList && el.classList.toggle) el.classList.toggle("on-yaxis", onY);
+      var mx = event.clientX - m.rect.left;
+      var my = event.clientY - m.rect.top;
+      var sx = mx / Math.max(0.001, m.scaleX);
+      var sy = my / Math.max(0.001, m.scaleY);
+
+      if (toolMode === "trend" && trendAnchor && el._fullBars) {
+        var pSlot = svgToSlot(sx, m);
+        var pBarIdx = Math.max(0, Math.min(el._bars.length - 1, pSlot));
+        var pFullIdx = Math.max(0, Math.min(el._fullBars.length - 1, (el._win ? el._win.start : 0) + pBarIdx));
+        var pp = svgToPrice(sy, m);
+        if (isFinite(pp) && pp > 0) {
+          drawPreview = {
+            type: "trend",
+            t0: trendAnchor.t0,
+            p0: trendAnchor.p0,
+            t1: barKey(el._fullBars[pFullIdx]),
+            p1: Number(pp.toFixed(4)),
+            preview: true
+          };
+          scheduleRedraw(el);
+        }
+      }
+
+      var plotLeftPx = m.plotL * m.scaleX;
+      var plotRightPx = (m.plotL + m.plotW) * m.scaleX;
+      var slot = svgToSlot(sx, m);
+      var n = el._bars.length;
+      var i = Math.max(0, Math.min(n - 1, slot));
+      var bar = el._bars[i] || {};
+      paintOhlc(bar, el);
+
+      var snapX = slotCenterX(slot, m) * m.scaleX;
+      var vLine = ensureOverlay(el, "xhair");
+      vLine.style.left = snapX.toFixed(1) + "px";
+
+      var minY = m.topInset * m.scaleY;
+      var maxY = Math.max(minY + 1, (m.ph - m.botInset) * m.scaleY);
+      var inPriceArea = my >= minY && my <= maxY && isFinite(m.lo) && isFinite(m.hi) && m.hi > m.lo;
+      if (inPriceArea) {
+        var cursorPx = svgToPrice(sy, m);
+        var hLine = ensureOverlay(el, "xhair-y");
+        hLine.style.top = my.toFixed(1) + "px";
+        hLine.style.left = plotLeftPx.toFixed(1) + "px";
+        hLine.style.width = Math.max(0, plotRightPx - plotLeftPx).toFixed(1) + "px";
+
+        var pxTag = ensureOverlay(el, "xhair-px");
+        pxTag.textContent = fmtNum(cursorPx, 2);
+        pxTag.style.top = my.toFixed(1) + "px";
+
+        if (isFinite(m.base) && m.base > 0) {
+          var pctTag = ensureOverlay(el, "xhair-pct");
+          pctTag.textContent = signedPctText((cursorPx - m.base) / m.base * 100);
+          pctTag.style.top = my.toFixed(1) + "px";
+        } else {
+          var oldPct = el.querySelector(".xhair-pct");
+          if (oldPct) oldPct.remove();
+        }
+      } else {
+        [".xhair-y", ".xhair-px", ".xhair-pct"].forEach(function (sel) {
+          var node = el.querySelector(sel);
+          if (node) node.remove();
+        });
+      }
+
+      var tmText = slot < n ? barField(bar, ["time", "date", "t"]) : "";
+      if (tmText) {
+        var tmTag = ensureOverlay(el, "xhair-tm");
+        tmTag.textContent = String(tmText);
+        var clampedLeft = Math.max(36, Math.min(m.rect.width - 36, snapX));
+        tmTag.style.left = clampedLeft.toFixed(1) + "px";
+      } else {
+        var oldTm = el.querySelector(".xhair-tm");
+        if (oldTm) oldTm.remove();
+      }
+    });
+  }
+
+  function mergeTailBars(existing, incoming) {
+    if (!existing || !existing.length || !incoming || !incoming.length) return null;
+    var firstKey = barKey(incoming[0]);
+    if (!firstKey) return null;
+    var cut = -1;
+    for (var i = 0; i < existing.length; i++) {
+      if (barKey(existing[i]) === firstKey) {
+        cut = i;
+        break;
+      }
+    }
+    if (cut < 0) return null;
+    return existing.slice(0, cut).concat(incoming);
+  }
+
+  function paintPushedChart(msg, view) {
+    var el = $("big-chart");
+    if (!el || el.isConnected === false || !msg) return;
+    if (msg.use_rth != null && el._rth != null && Number(msg.use_rth) !== Number(el._rth)) return;
+    if (msg.holdings && el._symbol) {
+      var refs = extractStockRefLines(el._symbol, msg.holdings);
+      cachedSnapHoldings[el._symbol] = refs;
+      el._refLines = refs;
+    }
+    var chart = msg.chart;
+    if (chart && (!chart.view || chart.view === view)) {
+      var incoming = chart.bars || [];
+      var nextBars = incoming;
+      var nextChart = chart;
+      if (el._fullBars && el._fullBars.length > incoming.length && el._view === view) {
+        var merged = mergeTailBars(el._fullBars, incoming);
+        if (merged) {
+          nextBars = merged;
+          nextChart = Object.assign({}, chart, { bars: merged });
+        }
+      }
+      if (drawChart(el, nextBars, nextChart, el._fixedBox || chartBox(el, el._box))) {
+        clearChartRetry(el);
+        return;
+      }
+    }
+    if (!msg.live_bar || msg.chart_view !== view || !el._chartMeta || !window.StockDetail || !StockDetail.applyLiveBar) return;
+    if (el._fullBars && el._fullBars.length) el._chartMeta.bars = el._fullBars.slice();
+    if (!StockDetail.applyLiveBar(el._chartMeta, msg.live_bar)) return;
+    drawChart(el, el._chartMeta.bars || el._bars || [], el._chartMeta, el._fixedBox || chartBox(el, el._box));
+  }
+
+  function syncHoldingsFromSnapshot(snap, symbol) {
+    if (!snap || !symbol) return;
+    var sym = normSym(symbol);
+    var nextRefs = extractStockRefLines(sym, snap);
+    var prev = cachedSnapHoldings[sym];
+    cachedSnapHoldings[sym] = nextRefs;
+    var el = $("big-chart");
+    if (!el || el._symbol !== sym) return;
+    if (JSON.stringify(prev || []) === JSON.stringify(nextRefs)) return;
+    el._refLines = nextRefs;
+    if (el._fullBars && el._fullBars.length && (!window._sTab || window._sTab === "图表")) {
+      el._dirtyRefs = false;
+      redrawZoomedChart(el);
+    } else {
+      el._dirtyRefs = true;
+    }
+  }
+
+  function closePopups() {
+    if (openPop && openPop.parentNode) openPop.parentNode.removeChild(openPop);
+    openPop = null;
+  }
+
+  function positionPopover(pop, anchor, preferUp) {
+    if (!pop || !anchor || !anchor.getBoundingClientRect) return;
+    var r = anchor.getBoundingClientRect();
+    var vw = typeof window !== "undefined" ? (window.innerWidth || 1280) : 1280;
+    var vh = typeof window !== "undefined" ? (window.innerHeight || 800) : 800;
+    var pw = pop.offsetWidth || 160;
+    var ph = pop.offsetHeight || 140;
+    var left = Math.max(8, Math.min(vw - pw - 8, r.left));
+    var canUp = r.top - ph - 4 >= 8;
+    var canDown = r.bottom + 4 + ph <= vh - 8;
+    var top = (preferUp && canUp) || (!canDown && canUp) ? (r.top - ph - 4) : (r.bottom + 4);
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+
+  function showMenuPopover(anchor, tag, items, current, onPick, preferUp) {
+    if (!anchor || typeof document === "undefined") return;
+    if (openPop && openPop._tag === tag) {
+      closePopups();
+      return;
+    }
+    closePopups();
+    var pop = document.createElement("div");
+    pop.className = "c-pop";
+    pop._tag = tag;
+    pop.innerHTML = items.map(function (pair) {
+      return '<button type="button" class="c-pop-item' + (pair[0] === current ? " on" : "") + '" data-pop-val="' + esc(pair[0]) + '">' + esc(pair[1]) + "</button>";
+    }).join("");
+    pop.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-pop-val]") : null;
+      if (!btn) return;
+      var val = btn.getAttribute("data-pop-val");
+      closePopups();
+      onPick(val);
+    });
+    document.body.appendChild(pop);
+    positionPopover(pop, anchor, !!preferUp);
+    openPop = pop;
+  }
+
+  function showCustomDatePopover(anchor, el) {
+    if (!anchor || typeof document === "undefined") return;
+    if (openPop && openPop._tag === "custom-dates") {
+      closePopups();
+      return;
+    }
+    closePopups();
+    var full = (el && el._fullBars) || [];
+    var win = (el && el._win) || { start: 0, end: full.length };
+    var defStart = full[win.start] ? String(full[win.start].date || "") : "";
+    var defEnd = full[Math.max(0, win.end - 1)] ? String(full[Math.max(0, win.end - 1)].date || "") : "";
+    var pop = document.createElement("div");
+    pop.className = "c-pop c-pop-dates";
+    pop._tag = "custom-dates";
+    pop.innerHTML =
+      '<div class="c-date-row"><span>开始</span><input type="date" id="c-date-s" value="' + esc(defStart) + '"></div>' +
+      '<div class="c-date-row"><span>结束</span><input type="date" id="c-date-e" value="' + esc(defEnd) + '"></div>' +
+      '<div class="c-date-acts"><button type="button" class="ct-btn" data-cd="clear">重置</button><button type="button" class="ct-btn on" data-cd="apply">应用</button></div>';
+    pop.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-cd]") : null;
+      if (!btn) return;
+      var act = btn.getAttribute("data-cd");
+      if (act === "clear") {
+        closePopups();
+        resetChartZoom(el);
+        return;
+      }
+      var sIn = pop.querySelector("#c-date-s");
+      var eIn = pop.querySelector("#c-date-e");
+      var sVal = sIn ? String(sIn.value || "").trim() : "";
+      var eVal = eIn ? String(eIn.value || "").trim() : "";
+      if (!sVal && !eVal) return;
+      if (sVal && eVal && sVal > eVal) {
+        var tmp = sVal; sVal = eVal; eVal = tmp;
+      }
+      closePopups();
+      applyCustomDateRange(sVal, eVal);
+    });
+    document.body.appendChild(pop);
+    positionPopover(pop, anchor, true);
+    openPop = pop;
+  }
+
+  function applyCustomDateRange(startDate, endDate) {
+    var el = $("big-chart");
+    var sym = (el && el._symbol) || (chromeCtx && normSym(chromeCtx.symbol)) || "";
+    var curView = (el && el._view) || (chromeCtx && chromeCtx.period) || "day";
+    var full = (el && el._fullBars) || [];
+    var latest = full.length ? String(full[full.length - 1].date || "") : new Date().toISOString().slice(0, 10);
+    var targetView = "day";
+    if (startDate) {
+      var y1 = shiftDateStr(latest, 366);
+      var y2 = shiftDateStr(latest, 730);
+      var y5 = shiftDateStr(latest, 1826);
+      if (y5 && startDate < y5) targetView = "quarter";
+      else if (y2 && startDate < y2) targetView = "month";
+      else if (y1 && startDate < y1) targetView = "week";
+    }
+    if (targetView === curView && full.length) {
+      el._pendingRange = { gen: el._gen, view: curView, rangeId: "custom", startDate: startDate, endDate: endDate };
+      applyPendingRange(el);
+      redrawZoomedChart(el);
+      return;
+    }
+    pendingRange = { symbol: sym, view: targetView, rangeId: "custom", startDate: startDate, endDate: endDate };
+    if (chromeCtx && chromeCtx.onSelectPeriod) chromeCtx.onSelectPeriod(targetView);
+  }
+
+  function applyRangePreset(rangeId) {
+    var el = $("big-chart");
+    var sym = (el && el._symbol) || (chromeCtx && normSym(chromeCtx.symbol)) || "";
+    var curView = (el && el._view) || (chromeCtx && chromeCtx.period) || "day";
+    var full = (el && el._fullBars) || [];
+    if (rangeId === "5d") {
+      pendingRange = null;
+      if (curView === "d5" && full.length) {
+        resetChartZoom(el);
+        el._rangeId = "5d";
+        syncChromePostDraw(el);
+      } else if (chromeCtx && chromeCtx.onSelectPeriod) {
+        chromeCtx.onSelectPeriod("d5");
+      }
+      return;
+    }
+    if (rangeId === "all") {
+      var allView = (curView === "week" || curView === "month" || curView === "quarter" || curView === "year") ? curView : "quarter";
+      if (allView === curView && full.length) {
+        el._winF = { start: 0, end: full.length };
+        el._pinnedRight = true;
+        el._rightPad = defaultRightPad(curView, full.length);
+        el._rangeId = "all";
+        redrawZoomedChart(el);
+      } else {
+        pendingRange = { symbol: sym, view: allView, rangeId: "all", startDate: "", endDate: "" };
+        if (chromeCtx && chromeCtx.onSelectPeriod) chromeCtx.onSelectPeriod(allView);
+      }
+      return;
+    }
+    var targetView = "day";
+    var daysBack = 180;
+    if (rangeId === "1m") daysBack = 31;
+    else if (rangeId === "3m") daysBack = 92;
+    else if (rangeId === "6m") daysBack = 183;
+    else if (rangeId === "1y") daysBack = 366;
+    else if (rangeId === "2y") { targetView = "week"; daysBack = 731; }
+    else if (rangeId === "5y") { targetView = "month"; daysBack = 1826; }
+    var latest = full.length ? String(full[full.length - 1].date || "") : new Date().toISOString().slice(0, 10);
+    var startDate = rangeId === "ytd" ? (latest.slice(0, 4) + "-01-01") : shiftDateStr(latest, daysBack);
+    if (targetView === curView && full.length) {
+      el._pendingRange = { gen: el._gen, view: curView, rangeId: rangeId, startDate: startDate, endDate: "" };
+      applyPendingRange(el);
+      redrawZoomedChart(el);
+      return;
+    }
+    pendingRange = { symbol: sym, view: targetView, rangeId: rangeId, startDate: startDate, endDate: "" };
+    if (chromeCtx && chromeCtx.onSelectPeriod) chromeCtx.onSelectPeriod(targetView);
+  }
+
+  function renderNavSlider(el) {
+    var host = $("s-nav");
+    if (!host) return;
+    var full = el && el._fullBars;
+    if (!full || full.length < 2) {
+      host.hidden = true;
+      host.innerHTML = "";
+      host._built = false;
+      host._sparkKey = "";
+      return;
+    }
+    host.hidden = false;
+    var n = full.length;
+    var win = el._win || { start: 0, end: n };
+    var leftPct = Math.max(0, Math.min(99, (win.start / n) * 100));
+    var widthPct = Math.max(2, Math.min(100 - leftPct, ((win.end - win.start) / n) * 100));
+    var rightPct = Math.max(0, 100 - leftPct - widthPct);
+
+    var sparkKey = (el._symbol || "") + "|" + (el._view || "") + "|" + n + "|" + barKey(full[n - 1]) + "|" + String(full[n - 1].close || "");
+    if (!host._built || host._sparkKey !== sparkKey) {
+      var lo = Infinity;
+      var hi = -Infinity;
+      for (var i = 0; i < n; i++) {
+        var c = Number(full[i].close);
+        if (isFinite(c)) {
+          if (c < lo) lo = c;
+          if (c > hi) hi = c;
+        }
+      }
+      var d = "";
+      if (isFinite(lo) && isFinite(hi)) {
+        var span = hi - lo || 1;
+        var stride = Math.max(1, Math.floor(n / 120));
+        for (var k = 0; k < n; k += stride) {
+          var v = Number(full[k].close);
+          if (!isFinite(v)) continue;
+          var x = (k / Math.max(1, n - 1)) * 100;
+          var y = 2 + (1 - (v - lo) / span) * 20;
+          d += (d ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1) + " ";
+        }
+      }
+      host._built = true;
+      host._sparkKey = sparkKey;
+      host.innerHTML =
+        '<div class="cnav-track" id="cnav-track">' +
+        '<svg class="cnav-svg" viewBox="0 0 100 24" preserveAspectRatio="none">' + (d ? '<path d="' + d + '"/>' : "") + "</svg>" +
+        '<div class="cnav-shade" data-nav="shade-l"></div>' +
+        '<div class="cnav-win" data-nav="win"><span class="cnav-h l" data-nav="h-l"></span><span class="cnav-h r" data-nav="h-r"></span></div>' +
+        '<div class="cnav-shade" data-nav="shade-r"></div>' +
+        "</div>";
+      bindNavDrag(host);
+    }
+
+    var sl = host.querySelector('[data-nav="shade-l"]');
+    var sr = host.querySelector('[data-nav="shade-r"]');
+    var wEl = host.querySelector('[data-nav="win"]');
+    if (sl) { sl.style.left = "0%"; sl.style.width = leftPct.toFixed(2) + "%"; }
+    if (wEl) { wEl.style.left = leftPct.toFixed(2) + "%"; wEl.style.width = widthPct.toFixed(2) + "%"; }
+    if (sr) { sr.style.right = "0%"; sr.style.width = rightPct.toFixed(2) + "%"; }
+  }
+
+  function bindNavDrag(host) {
+    if (!host || host._dragBound) return;
+    host._dragBound = true;
+    var mode = "";
+    var x0 = 0;
+    var start0 = 0;
+    var end0 = 0;
+    var trackW = 1;
+
+    host.addEventListener("mousedown", function (event) {
+      var el = $("big-chart");
+      if (event.button !== 0 || !el || !el._fullBars || el._fullBars.length < 2) return;
+      var track = host.querySelector(".cnav-track");
+      var rect = track && track.getBoundingClientRect ? track.getBoundingClientRect() : null;
+      if (!rect || rect.width <= 0) return;
+      trackW = rect.width;
+      var fullLen = el._fullBars.length;
+      var f = el._winF || { start: 0, end: fullLen };
+      start0 = f.start;
+      end0 = f.end;
+      x0 = event.clientX;
+      var hit = event.target && event.target.getAttribute ? event.target.getAttribute("data-nav") : "";
+      if (hit === "h-l" || hit === "h-r" || hit === "win") {
+        mode = hit;
+      } else {
+        var clickRatio = Math.max(0, Math.min(1, (event.clientX - rect.left) / trackW));
+        var span = Math.max(1, end0 - start0);
+        var center = clickRatio * fullLen;
+        var ns = Math.max(0, Math.min(fullLen - span, center - span / 2));
+        el._rangeId = "";
+        applyWindowSlots(el, ns, ns + span);
+        redrawZoomedChart(el);
+        mode = "win";
+        start0 = el._winF.start;
+        end0 = el._winF.end;
+      }
+      event.preventDefault();
+    });
+
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("mousemove", function (event) {
+        if (!mode) return;
+        var el = $("big-chart");
+        if (!el || !el._fullBars || !el._fullBars.length) { mode = ""; return; }
+        var fullLen = el._fullBars.length;
+        var dBars = ((event.clientX - x0) / Math.max(1, trackW)) * fullLen;
+        var minSpan = Math.min(5, fullLen);
+        el._rangeId = "";
+        if (mode === "win") {
+          var span = Math.max(1, end0 - start0);
+          var ns = Math.max(0, Math.min(fullLen - span, start0 + dBars));
+          applyWindowSlots(el, ns, ns + span);
+        } else if (mode === "h-l") {
+          var ls = Math.max(0, Math.min(end0 - minSpan, start0 + dBars));
+          applyWindowSlots(el, ls, end0);
+        } else if (mode === "h-r") {
+          var re = Math.min(fullLen, Math.max(start0 + minSpan, end0 + dBars));
+          applyWindowSlots(el, start0, re);
+        }
+        scheduleRedraw(el);
+      });
+      window.addEventListener("mouseup", function () { mode = ""; });
+    }
+  }
+
+  function syncChromeActive(el) {
+    var ctools = $("s-ctools");
+    var view = (el && el._view) || (chromeCtx && chromeCtx.period) || "day";
+    var isDaily = !!DAILY_VIEWS[view];
+    var curStyle = resolvedStyle(view);
+    var styleLabel = STYLE_ITEMS.filter(function (p) { return p[0] === prefs.chartStyle; })[0];
+    if (ctools) {
+      ctools.querySelectorAll("[data-ov]").forEach(function (b) {
+        b.classList.toggle("on", b.getAttribute("data-ov") === prefs.overlay);
+      });
+      ctools.querySelectorAll("[data-sub]").forEach(function (b) {
+        b.classList.toggle("on", b.getAttribute("data-sub") === prefs.sub);
+      });
+      var stBtn = ctools.querySelector('[data-ct="style"]');
+      if (stBtn) stBtn.textContent = (prefs.chartStyle === "auto" ? (curStyle === "area" ? "面积图" : "实心蜡烛") : (styleLabel ? styleLabel[1] : "图型")) + " ▾";
+      var rthBtn = ctools.querySelector('[data-ct="rth"]');
+      if (rthBtn) {
+        rthBtn.disabled = isDaily;
+        rthBtn.classList.toggle("on", !isDaily && !prefs.rthOnly);
+        rthBtn.textContent = isDaily ? "仅常规(日+)" : (prefs.rthOnly ? "仅盘中" : "全时段");
+      }
+      var logBtn = ctools.querySelector('[data-ct="log"]');
+      if (logBtn) logBtn.classList.toggle("on", !!prefs.logScale);
+      var holdBtn = ctools.querySelector('[data-ct="holdings"]');
+      if (holdBtn) holdBtn.classList.toggle("on", !!prefs.showHoldings);
+      ["measure", "hline", "trend"].forEach(function (m) {
+        var b = ctools.querySelector('[data-ct="' + m + '"]');
+        if (b) b.classList.toggle("on", toolMode === m);
+      });
+    }
+    var rangebar = $("s-rangebar");
+    if (rangebar) {
+      var activeRange = (el && el._rangeId) || "";
+      rangebar.querySelectorAll("[data-range]").forEach(function (b) {
+        b.classList.toggle("on", b.getAttribute("data-range") === activeRange);
+      });
+      var meta = rangebar.querySelector("#cr-meta");
+      if (meta) {
+        var bars = el && el._bars;
+        if (bars && bars.length) {
+          var d0 = barKey(bars[0]);
+          var d1 = barKey(bars[bars.length - 1]);
+          meta.textContent = d0 + " ~ " + d1 + " · " + bars.length + "根";
+        } else {
+          meta.textContent = "--";
+        }
+      }
+    }
+  }
+
+  function syncChromePostDraw(el) {
+    if (!isBig(el)) return;
+    var jump = $("c-jump-live");
+    if (jump) {
+      var full = el._fullBars;
+      var win = el._win;
+      jump.hidden = !(full && win && !el._pinnedRight && win.end < full.length);
+    }
+    renderNavSlider(el);
+    syncChromeActive(el);
+  }
+
+  function renderCtoolsHtml() {
+    var ovHtml = '<div class="ct-grp" role="group" aria-label="主图指标">' + OVERLAY_ITEMS.map(function (p) {
+      return '<button type="button" class="ct-btn' + (prefs.overlay === p[0] ? " on" : "") + '" data-ov="' + p[0] + '">' + p[1] + "</button>";
+    }).join("") + "</div>";
+    var subHtml = '<div class="ct-grp" role="group" aria-label="副图指标">' + SUB_ITEMS.map(function (p) {
+      return '<button type="button" class="ct-btn' + (prefs.sub === p[0] ? " on" : "") + '" data-sub="' + p[0] + '">' + p[1] + "</button>";
+    }).join("") + "</div>";
+    return ovHtml + subHtml +
+      '<button type="button" class="ct-btn" data-ct="style" title="切换 K 线图型">图型 ▾</button>' +
+      '<button type="button" class="ct-btn" data-ct="rth" title="盘前盘后夜盘 / 仅盘中">全时段</button>' +
+      '<button type="button" class="ct-btn' + (prefs.logScale ? " on" : "") + '" data-ct="log" title="对数纵坐标">对数</button>' +
+      '<button type="button" class="ct-btn' + (prefs.showHoldings ? " on" : "") + '" data-ct="holdings" title="正股持仓成本与挂单线">持仓线</button>' +
+      '<span class="ct-sep"></span>' +
+      '<button type="button" class="ct-btn ct-act" data-ct="measure" title="区间测距 (或按住 Shift 拖拽)">测距</button>' +
+      '<button type="button" class="ct-btn ct-act" data-ct="hline" title="点击主图放置水平参考线">水平线</button>' +
+      '<button type="button" class="ct-btn ct-act" data-ct="trend" title="点击两点绘制趋势线">趋势线</button>' +
+      '<button type="button" class="ct-btn" data-ct="clear-draw" title="清除当前周期画线">清线</button>';
+  }
+
+  function renderRangebarHtml() {
+    return '<span class="cr-lbl">区间</span>' + RANGE_ITEMS.map(function (p) {
+      return '<button type="button" class="cr-btn" data-range="' + p[0] + '">' + p[1] + "</button>";
+    }).join("") + '<span class="cr-meta num" id="cr-meta">--</span>';
+  }
+
+  function decoratePeriodsBar(periodsEl, activePeriod) {
+    if (!periodsEl) return;
+    var extraMatch = EXTRA_MIN_PERIODS.filter(function (p) { return p[0] === activePeriod; })[0];
+    var moreBtn = '<button type="button" class="pd' + (extraMatch ? " on" : "") + '" data-more-min="1">' +
+      esc(extraMatch ? (extraMatch[1] + " ▾") : "更多 ▾") + "</button>";
+    var zoomSpan = periodsEl.querySelector(".pbar-zoom");
+    var html = periodsEl.innerHTML;
+    var zoomIdx = html.indexOf('<span class="pbar-zoom">');
+    var zoomInner = '<span class="pbar-zoom">' +
+      '<button type="button" class="pd pz" data-pan="left" title="向左看历史 (←)">◀</button>' +
+      '<button type="button" class="pd pz" data-pan="right" title="向右看近期 (→)">▶</button>' +
+      '<button type="button" class="pd pz" data-zoom="in" title="放大时间轴 (滚轮向上)">+</button>' +
+      '<button type="button" class="pd pz" data-zoom="out" title="缩小时间轴 (滚轮向下)">-</button>' +
+      '<button type="button" class="pd pz" data-zoom="reset" title="重置缩放 (双击图表)">重置</button></span>';
+    if (zoomIdx >= 0) {
+      periodsEl.innerHTML = html.slice(0, zoomIdx) + moreBtn + zoomInner;
+    } else if (zoomSpan == null) {
+      periodsEl.innerHTML = html + moreBtn + zoomInner;
+    }
+  }
+
+  function mountStockChartChrome(ctx) {
+    chromeCtx = ctx || null;
+    closePopups();
+    toolMode = "pan";
+    trendAnchor = null;
+    drawPreview = null;
+    var el = $("big-chart");
+    decoratePeriodsBar(ctx && ctx.periodsEl, ctx && ctx.period);
+
+    var ctools = $("s-ctools");
+    if (ctools) {
+      ctools.innerHTML = renderCtoolsHtml();
+      if (!ctools._bound) {
+        ctools._bound = true;
+        ctools.addEventListener("click", function (ev) {
+          var chartEl = $("big-chart");
+          var ovBtn = ev.target && ev.target.closest ? ev.target.closest("[data-ov]") : null;
+          if (ovBtn) {
+            prefs.overlay = ovBtn.getAttribute("data-ov");
+            savePrefs();
+            syncChromeActive(chartEl);
+            redrawZoomedChart(chartEl);
+            return;
+          }
+          var subBtn = ev.target && ev.target.closest ? ev.target.closest("[data-sub]") : null;
+          if (subBtn) {
+            prefs.sub = subBtn.getAttribute("data-sub");
+            savePrefs();
+            syncChromeActive(chartEl);
+            redrawZoomedChart(chartEl);
+            return;
+          }
+          var ctBtn = ev.target && ev.target.closest ? ev.target.closest("[data-ct]") : null;
+          if (!ctBtn || ctBtn.disabled) return;
+          var act = ctBtn.getAttribute("data-ct");
+          if (act === "style") {
+            showMenuPopover(ctBtn, "style", STYLE_ITEMS, prefs.chartStyle, function (val) {
+              prefs.chartStyle = val;
+              savePrefs();
+              syncChromeActive(chartEl);
+              redrawZoomedChart(chartEl);
+            });
+          } else if (act === "rth") {
+            prefs.rthOnly = !prefs.rthOnly;
+            savePrefs();
+            if (chromeCtx && chromeCtx.onSelectPeriod) chromeCtx.onSelectPeriod((chartEl && chartEl._view) || chromeCtx.period);
+          } else if (act === "log") {
+            prefs.logScale = !prefs.logScale;
+            savePrefs();
+            syncChromeActive(chartEl);
+            redrawZoomedChart(chartEl);
+          } else if (act === "holdings") {
+            prefs.showHoldings = !prefs.showHoldings;
+            savePrefs();
+            syncChromeActive(chartEl);
+            redrawZoomedChart(chartEl);
+          } else if (act === "measure" || act === "hline" || act === "trend") {
+            toolMode = toolMode === act ? "pan" : act;
+            trendAnchor = null;
+            drawPreview = null;
+            syncChromeActive(chartEl);
+            if (chartEl) redrawZoomedChart(chartEl);
+          } else if (act === "clear-draw") {
+            if (chartEl && chartEl._symbol) saveDrawings(chartEl._symbol, chartEl._view, []);
+            trendAnchor = null;
+            drawPreview = null;
+            activeMeasure = null;
+            updateMeasureTip(null);
+            toolMode = "pan";
+            syncChromeActive(chartEl);
+            redrawZoomedChart(chartEl);
+          }
+        });
+      }
+    }
+
+    var rangebar = $("s-rangebar");
+    if (rangebar) {
+      rangebar.innerHTML = renderRangebarHtml();
+      if (!rangebar._bound) {
+        rangebar._bound = true;
+        rangebar.addEventListener("click", function (ev) {
+          var btn = ev.target && ev.target.closest ? ev.target.closest("[data-range]") : null;
+          if (!btn) return;
+          var rid = btn.getAttribute("data-range");
+          if (rid === "custom") {
+            showCustomDatePopover(btn, $("big-chart"));
+            return;
+          }
+          closePopups();
+          applyRangePreset(rid);
+        });
+      }
+    }
+
+    var jump = $("c-jump-live");
+    if (jump && !jump._bound) {
+      jump._bound = true;
+      jump.addEventListener("click", function () {
+        var chartEl = $("big-chart");
+        if (chartEl) jumpToEdge(chartEl, "right");
+      });
+    }
+
+    if (ctx && ctx.scope && ctx.scope.track && typeof document !== "undefined" && document.addEventListener) {
+      var onDocDown = function (ev) {
+        if (!openPop) return;
+        if (openPop.contains && openPop.contains(ev.target)) return;
+        if (ev.target && ev.target.closest && ev.target.closest('[data-ct="style"], [data-range="custom"], [data-more-min]')) return;
+        closePopups();
+      };
+      var onKey = function (event) {
+        var vStock = $("vStock");
+        if (!vStock || !vStock.classList || !vStock.classList.contains("on")) return;
+        if (window._sTab && window._sTab !== "图表") return;
+        var t = event.target;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+        var chartEl = $("big-chart");
+        if (!chartEl || !chartEl._fullBars || !chartEl._fullBars.length) return;
+        if (event.key === "Escape") {
+          if (openPop || toolMode !== "pan" || activeMeasure) {
+            closePopups();
+            toolMode = "pan";
+            trendAnchor = null;
+            drawPreview = null;
+            activeMeasure = null;
+            updateMeasureTip(null);
+            syncChromeActive(chartEl);
+            redrawZoomedChart(chartEl);
+            event.preventDefault();
+          }
+          return;
+        }
+        var activeEl = document.activeElement;
+        var focused = activeEl === chartEl || (chartEl.contains && chartEl.contains(activeEl));
+        if (!focused && !chartHovered) return;
+        var visCount = Math.max(1, chartEl._win ? (chartEl._win.end - chartEl._win.start) : chartEl._fullBars.length);
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          panChart(chartEl, -Math.max(1, visCount * 0.12));
+        } else if (event.key === "ArrowRight") {
+          event.preventDefault();
+          panChart(chartEl, Math.max(1, visCount * 0.12));
+        } else if (event.key === "=" || event.key === "+") {
+          event.preventDefault();
+          zoomChart(chartEl, 0.85, 0.5);
+        } else if (event.key === "-") {
+          event.preventDefault();
+          zoomChart(chartEl, 1.18, 0.5);
+        } else if (event.key === "Home") {
+          event.preventDefault();
+          jumpToEdge(chartEl, "left");
+        } else if (event.key === "End") {
+          event.preventDefault();
+          jumpToEdge(chartEl, "right");
+        } else if (event.key === "0") {
+          event.preventDefault();
+          resetChartZoom(chartEl);
+        }
+      };
+      document.addEventListener("mousedown", onDocDown);
+      document.addEventListener("keydown", onKey);
+      ctx.scope.track(function () {
+        closePopups();
+        document.removeEventListener("mousedown", onDocDown);
+        document.removeEventListener("keydown", onKey);
+      });
+    }
+    syncChromeActive(el);
+  }
+
+  function toggleMoreMin(anchor, currentPeriod, onSelect) {
+    showMenuPopover(anchor, "more-min", EXTRA_MIN_PERIODS, currentPeriod, function (val) {
+      if (typeof onSelect === "function") onSelect(val);
+    }, true);
+  }
+
+  window.DeskChart = {
+    clearChartRetry: clearChartRetry,
+    stopChartRequest: stopChartRequest,
+    showChartMiss: showChartMiss,
+    chartBox: chartBox,
+    paintOhlc: paintOhlc,
+    redrawZoomedChart: redrawZoomedChart,
+    zoomChart: zoomChart,
+    panChart: panChart,
+    jumpToEdge: jumpToEdge,
+    resetChartZoom: resetChartZoom,
+    scaleChartY: scaleChartY,
+    drawChart: drawChart,
+    loadChart: loadChart,
+    redrawGridChart: redrawGridChart,
+    syncChartSize: syncChartSize,
+    clearCrosshair: clearCrosshair,
+    paintPushedChart: paintPushedChart,
+    mountStockChartChrome: mountStockChartChrome,
+    toggleMoreMin: toggleMoreMin,
+    closePopups: closePopups,
+    syncHoldingsFromSnapshot: syncHoldingsFromSnapshot,
+    extractStockRefLines: extractStockRefLines,
+    getPrefs: function () { return Object.assign({}, prefs); },
+    setPrefs: function (next) {
+      if (!next || typeof next !== "object") return;
+      prefs = Object.assign({}, prefs, next);
+      savePrefs();
+      var el = $("big-chart");
+      if (el) {
+        syncChromeActive(el);
+        redrawZoomedChart(el);
+      }
+    }
+  };
+})();

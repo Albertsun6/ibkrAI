@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}提醒 · 美股监控{% endblock %}
+{% block body %}
+<h1>提醒</h1>
+<p class="muted small">这里是所有推送的本机备份。主通道是 Telegram；Telegram 没配置或发不出去时，提醒只写在这里并弹 macOS 系统通知。</p>
+{% if not rows %}<div class="panel"><p class="muted">还没有提醒。</p></div>{% endif %}
+{% for r in rows %}
+<div class="panel" style="margin-bottom:10px;">
+  <h2>{{ r['title'] }}</h2>
+  <p class="small muted">{{ r['created_at'] }} · {{ r['level'] }}</p>
+  <div class="brief small">{{ r['body'] }}</div>
+</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,384 @@
+"""全软件结构化统一回归测试（DeskCore / DeskTable 六表 / atomic_json / CSV 安全 / 架构守门）。"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from ibkr_engine.atomic_json import atomic_update_json, atomic_write_json, read_json_safe, safe_csv_cell
+from ibkr_engine.fills import CachedFillsList
+from ibkr_engine.pnl_reports import _format_fills_csv, build_pnl_report
+from ibkr_engine.table_config import DESK_TABLE_PAGES
+from ibkr_engine.web.app import create_app
+from ibkr_engine.web.push import SnapshotHub, parse_sse_block, sse_event_iter
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src" / "ibkr_engine"
+WEB = SRC / "web"
+
+
+def test_atomic_json_concurrent_updates_and_corruption_fallback(tmp_path: Path):
+    target = tmp_path / "state.json"
+    errors: list[Exception] = []
+
+    def worker(idx: int) -> None:
+        try:
+            for step in range(15):
+                def _upd(cur):
+                    bag = dict(cur) if isinstance(cur, dict) else {}
+                    bag[f"w{idx}_{step}"] = True
+                    bag["count"] = int(bag.get("count", 0)) + 1
+                    return bag
+
+                atomic_update_json(target, _upd, default={})
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert not errors
+    data = read_json_safe(target, {})
+    assert data["count"] == 90
+    assert not list(tmp_path.glob("*.tmp"))
+
+    # 损坏 JSON 安全回退
+    target.write_text("{broken-json", encoding="utf-8")
+    assert read_json_safe(target, {"fallback": 1}) == {"fallback": 1}
+
+    # 原子覆写恢复
+    atomic_write_json(target, {"ok": True}, fsync=True)
+    assert read_json_safe(target, {}) == {"ok": True}
+
+
+def test_backend_csv_formula_injection_protection():
+    assert safe_csv_cell("=SUM(A1)") == "'=SUM(A1)"
+    assert safe_csv_cell("@cmd") == "'@cmd"
+    assert safe_csv_cell("+cmd|'/C calc'!A0") == "'+cmd|'/C calc'!A0"
+    assert safe_csv_cell("-123.45") == "-123.45"
+    assert safe_csv_cell("+12.50%") == "+12.50%"
+
+    csv_text = _format_fills_csv(
+        [
+            {
+                "fills": [
+                    {
+                        "utc_date": "2026-12-01",
+                        "utc_time": "15:00:00",
+                        "symbol": "IBKR",
+                        "contract_desc": "IBKR STK",
+                        "sec_type": "STK",
+                        "side": "BUY",
+                        "side_zh": "买入",
+                        "qty": 10,
+                        "price": 75.0,
+                        "multiplier": 1,
+                        "currency": "USD",
+                        "realized_pnl": 0.0,
+                        "commission": 1.0,
+                        "order_id_label": "101",
+                        "exec_id": "E1",
+                        "pairing": {"role": "open", "review_reason": "=HYPERLINK(\"http://evil\")"},
+                        "reports": [{"name": "=CMD|'/C calc'!A0"}],
+                    }
+                ]
+            }
+        ]
+    )
+    assert "'=CMD|'/C calc'!A0" in csv_text
+    assert "'=HYPERLINK(" in csv_text
+
+
+def test_all_six_desk_table_pages_api_supported(engine):
+    engine.start()
+    client = TestClient(create_app(engine))
+    assert set(DESK_TABLE_PAGES) == {"positions", "picks", "orders", "place", "screener", "ledger_attr"}
+    r0 = client.get("/api/desk-tables")
+    assert r0.status_code == 200
+    assert set(r0.json()["tables"].keys()) == set(DESK_TABLE_PAGES)
+
+    for pid in ("place", "screener", "ledger_attr"):
+        r_put = client.put(f"/api/desk-tables/{pid}", json={"preset": "compact", "hidden": ["comm"]})
+        assert r_put.status_code == 200
+        assert r_put.json()["config"]["preset"] == "compact"
+        r_rst = client.post(f"/api/desk-tables/{pid}/reset")
+        assert r_rst.status_code == 200
+        assert r_rst.json()["config"]["preset"] == "standard"
+
+
+def test_desk_core_and_unified_tables_in_node():
+    node = shutil.which("node")
+    assert node
+    for js in (
+        "desk-core.js",
+        "desk-table.js",
+        "desk-logos.js",
+        "desk-chart.js",
+        "desk-options.js",
+        "desk-analysis.js",
+        "desk-grid.js",
+        "desk-follow.js",
+        "desk-detail.js",
+        "desk-picks-data.js",
+        "desk-nav.js",
+        "desk-books-orders.js",
+        "desk-books.js",
+        "desk.js",
+        "desk-range-pricer.js",
+        "order-ticket-opt.js",
+        "order-ticket.js",
+        "panel-live.js",
+        "panel-render.js",
+        "ledger.js",
+        "news.js",
+        "ai-chat.js",
+    ):
+        subprocess.run([node, "--check", str(WEB / "static" / js)], check=True)
+
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const docListeners = {};
+const ls = {};
+const closed = [];
+let hash = "#positions";
+
+const window = {
+  location: { get hash() { return hash; }, set hash(v) { hash = v.startsWith("#") ? v : "#" + v; } },
+  document: {
+    readyState: "complete",
+    body: { appendChild() {} },
+    getElementById() { return null; },
+    querySelector() { return null; },
+    addEventListener(name, fn) { (docListeners[name] = docListeners[name] || []).push(fn); },
+  },
+  fetch() { return Promise.resolve({ ok: true, json() { return Promise.resolve({ ok: true, tables: {} }); } }); },
+  setTimeout() { return 1; },
+  clearTimeout() {},
+  localStorage: {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(ls, k) ? ls[k] : null; },
+    setItem(k, v) { ls[k] = String(v); },
+  },
+};
+window.window = window;
+window.location = window.location;
+vm.createContext(window);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
+
+const DC = window.DeskCore;
+const DT = window.DeskTable;
+if (!DC || !DT) throw new Error("missing DeskCore or DeskTable");
+
+// 1) 5-char HTML escape including single quote
+const escaped = DC.esc(`<a title="x" data-k='y'>&`);
+if (escaped !== "&lt;a title=&quot;x&quot; data-k=&#39;y&#39;&gt;&amp;") throw new Error("bad esc: " + escaped);
+
+// 2) Financial formatting & symbol cleaning
+if (DC.cleanSymbol(" brk b ") !== "BRK.B") throw new Error("cleanSymbol failed");
+if (DC.fmtQty(3.9862) !== "3.9862" || DC.fmtQty(10.0) !== "10") throw new Error("fmtQty failed");
+if (DC.fmtMoney(-1234.5, true, true) !== "-$1,234.50") throw new Error("fmtMoney failed");
+if (DC.fmtPct(0.1234, true, true) !== "+12.34%") throw new Error("fmtPct failed");
+
+// 3) LIFO Esc stack closes topmost overlay only
+DC.pushEsc("bottom", () => closed.push("bottom"));
+DC.pushEsc("top", () => closed.push("top"));
+const escFn = docListeners.keydown[0];
+escFn({ key: "Escape", preventDefault() {}, stopImmediatePropagation() {} });
+if (closed.join(",") !== "top") throw new Error("expected top closed first, got " + closed.join(","));
+escFn({ key: "Escape", preventDefault() {}, stopImmediatePropagation() {} });
+if (closed.join(",") !== "top,bottom") throw new Error("expected bottom closed second, got " + closed.join(","));
+
+// 4) bindSymbolRows dblclick navigation
+const handlers = {};
+const fakeBox = { addEventListener(n, fn) { handlers[n] = fn; } };
+DC.bindSymbolRows(fakeBox);
+handlers.dblclick({
+  target: {
+    closest(sel) {
+      if (sel.indexOf("button") >= 0) return null;
+      if (sel === "tr[data-symbol]") return { classList: { contains() { return false; } }, getAttribute() { return "NVDA"; } };
+      return null;
+    }
+  }
+});
+if (hash !== "#stock/NVDA") throw new Error("expected #stock/NVDA, got " + hash);
+
+console.log("ok");
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(WEB / "static" / "desk-core.js"), str(WEB / "static" / "desk-table.js")],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert "ok" in proc.stdout
+
+
+def test_architecture_invariants_across_repo():
+    # 1) 全站 JS 中的 function esc(...) 均需委托 DeskCore 或包含单引号 &#39; 转义
+    for js_file in sorted((WEB / "static").glob("*.js")):
+        text = js_file.read_text(encoding="utf-8")
+        for m in re.finditer(r"function esc\([^)]*\)\s*\{[^}]+\}", text):
+            body = m.group(0)
+            assert "DeskCore.esc" in body or "&#39;" in body, f"{js_file.name} esc() 缺少单引号转义: {body}"
+
+    # 2) 后端不再手写固定 .tmp 文件覆盖
+    for py_file in sorted(SRC.glob("*.py")):
+        if py_file.name == "atomic_json.py":
+            continue
+        text = py_file.read_text(encoding="utf-8")
+        assert '.with_suffix(path.suffix + ".tmp")' not in text, f"{py_file.name} 仍手写 .tmp"
+        assert '.with_suffix(".json.tmp")' not in text, f"{py_file.name} 仍手写 .json.tmp"
+        assert '.with_suffix(self.path.suffix + ".tmp")' not in text, f"{py_file.name} 仍手写 .tmp"
+
+    # 3) desk.css 字体硬编码守门不变 & 前后端模块化体量守门
+    desk_css = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
+    assert "font-size: 11px" not in desk_css
+    assert "font-size: 12px" not in desk_css
+    assert desk_css.count("font-size: 10px") == 1
+    assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 3100
+    assert len((SRC / "runtime.py").read_text(encoding="utf-8").splitlines()) < 2100
+    assert len((WEB / "app.py").read_text(encoding="utf-8").splitlines()) < 650
+
+
+def test_selective_gzip_and_static_cache_headers(engine):
+    engine.start()
+    client = TestClient(create_app(engine))
+    r_snap = client.get("/api/snapshot", headers={"Accept-Encoding": "gzip"})
+    assert r_snap.status_code == 200
+    assert r_snap.headers.get("content-encoding") == "gzip"
+    assert isinstance(r_snap.json(), dict)
+
+    r_static = client.get("/static/desk.js")
+    assert r_static.status_code == 200
+    assert r_static.headers.get("cache-control") == "no-cache"
+    assert r_static.headers.get("etag")
+
+
+def test_sse_delta_omits_unchanged_fills_and_panel_live_restores():
+    node = shutil.which("node")
+    assert node
+    fills = CachedFillsList([{"day": "2026-12-01", "fills": [{"exec_id": "E1", "symbol": "IBKR", "qty": 10}]}])
+
+    class _DummyEngine:
+        def __init__(self):
+            self.seq = 0
+
+        def snapshot(self):
+            self.seq += 1
+            return {"positions": [{"symbol": "IBKR", "seq": self.seq}], "fills": fills}
+
+    hub = SnapshotHub(_DummyEngine())
+
+    async def _collect():
+        frames = []
+        done = False
+
+        def _disc():
+            return done
+
+        agen = sse_event_iter(hub, is_disconnected=_disc, ping_sec=60, poll_sec=0.01)
+        frames.append(parse_sse_block(await agen.__anext__()))  # hello
+        frames.append(parse_sse_block(await agen.__anext__()))  # initial snapshot (full fills)
+        hub.publish_if_changed()
+        frames.append(parse_sse_block(await agen.__anext__()))  # delta snapshot (fills omitted)
+        done = True
+        await agen.aclose()
+        return frames
+
+    hello, first_snap, second_snap = asyncio.run(_collect())
+    assert hello["event"] == "hello"
+    assert first_snap["event"] == "snapshot"
+    assert len(first_snap["data"]["fills"]) == 1
+    assert not first_snap["data"].get("fills_omitted")
+    assert second_snap["event"] == "snapshot"
+    assert second_snap["data"].get("fills_omitted") is True
+    assert "fills" not in second_snap["data"]
+
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+let esInstance = null;
+const snaps = [];
+const ctx = {
+  document: { body: { dataset: {} } },
+  EventSource: function(url) {
+    this.url = url;
+    this.listeners = {};
+    this.addEventListener = (k, fn) => { this.listeners[k] = fn; };
+    this.close = () => {};
+    esInstance = this;
+  },
+  setInterval() { return 1; },
+  clearInterval() {},
+};
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
+const conn = ctx.PanelLive.connect({ onSnapshot(s) { snaps.push(s); } });
+esInstance.listeners.snapshot({ data: JSON.stringify({ positions: [1], fills: [{ day: "2026-12-01" }] }) });
+esInstance.listeners.snapshot({ data: JSON.stringify({ positions: [2], fills_omitted: true }) });
+if (snaps.length !== 2) throw new Error("expected 2 snaps");
+if (!Array.isArray(snaps[1].fills) || snaps[1].fills.length !== 1 || snaps[1].fills[0].day !== "2026-12-01") {
+  throw new Error("PanelLive did not restore omitted fills");
+}
+conn.stop();
+console.log("ok");
+"""
+    proc = subprocess.run([node, "-e", script, str(WEB / "static" / "panel-live.js")], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert "ok" in proc.stdout
+
+
+def test_store_stamps_and_pnl_report_memoization(engine):
+    store = engine.store
+    s0 = store.executions_stamp()
+    p0 = store.manual_pairings_stamp()
+    n0 = store.nav_stamp()
+    # 重复读取不产生额外写事务，stamp 保持稳定
+    assert store.executions_stamp() == s0
+    assert store.manual_pairings_stamp() == p0
+    assert store.nav_stamp() == n0
+
+    # 空变化 upsert_daily_nav 不触发重复写
+    store.upsert_daily_nav("2026-12-01", 100000.0)
+    n1 = store.nav_stamp()
+    assert n1 != n0
+    changes_before = store.conn.total_changes
+    store.upsert_daily_nav("2026-12-01", 100000.0)
+    assert store.conn.total_changes == changes_before
+    assert store.nav_stamp() == n1
+
+    # pnl_reports cache_key 命中一致性
+    r1 = build_pnl_report(
+        raw_executions=[],
+        nav_rows=[],
+        flow_rows=[],
+        report_map={},
+        start_str="2026-12-01",
+        end_str="2026-12-05",
+        cache_key=("t", 1),
+    )
+    r2 = build_pnl_report(
+        raw_executions=[],
+        nav_rows=[],
+        flow_rows=[],
+        report_map={},
+        start_str="2026-12-01",
+        end_str="2026-12-05",
+        cache_key=("t", 1),
+    )
+    assert r1["ok"] is True
+    assert r1["twr"] == r2["twr"]
+    assert r1["trade_stats"] == r2["trade_stats"]
+

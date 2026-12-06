@@ -1,0 +1,38 @@
+---
+trigger: always_on
+---
+
+# Branch Hygiene, Local Sync & Post-Task Self-Evolution Rules
+
+## 1. Pre-Task Branch & Worktree Unity
+Before starting feature or bugfix work (and before creating or reusing a git worktree):
+1. Check `git worktree list`, `git -C ~/code/ibkrAI status --short`, and `git branch -a --no-merged origin/main`.
+2. Exclude dedicated automated branches (`origin/claude/reports`, per `CLAUDE.md`) and archived historical branches (`origin/cursor/*` older than 30 days) from feature merges.
+3. Never fork a new worktree off a stale `origin/main` when active unmerged commits or uncommitted WIP exist in `~/code/ibkrAI` or a sibling `feat/*` branch. Base off or unify the active branch first so work does not diverge.
+4. **Zero-Touch Branching**: If a conversation starts directly inside `~/code/ibkrAI` (`main`), never edit code directly there (it serves live `8787`); automatically create and work inside `~/.gemini/antigravity/worktrees/ibkrAI/feat-<slug>` off `origin/main` before making edits so the user never has to create branches manually.
+
+## 2. Unified Release, Proactive Wrap-Up & Local Live Environment Sync
+- **Proactive Wrap-Up Ask**: As soon as a feature/bugfix milestone finishes local tests + (if UI) right-pane sandbox E2E verification, proactively ask the user in one line whether to execute `session-wrapup` (`~/.agents/skills/session-wrapup/SKILL.md`).
+- Whenever the user confirms wrap-up or asks to ship/publish/release ("收尾" / "发布" / "合并" / "上线"), read and execute `~/.agents/skills/session-wrapup/SKILL.md` (ending with a ready-to-paste next-session handover prompt):
+1. Audit all active local branches and `~/code/ibkrAI` WIP so no parallel feature branch is left stranded.
+2. Run `node --check` on all `restart/engine/src/ibkr_engine/web/static/*.js` and the full `pytest` suite (`0` failures), open/update a PR to `main`, wait for GitHub Actions `engine pytest` green, and squash-merge to `origin/main` (standing owner authorization 2026-12-05: `gh pr merge <num> --squash --delete-branch --admin` may be executed automatically once all local tests and CI `engine pytest` pass, without pausing for per-PR review approval).
+3. Immediately sync `~/code/ibkrAI` onto the unified `origin/main`:
+   - Stash tracked diffs only (`git stash push -m "pre-unify-backup"` — never `-u`, to leave untracked runtime `state/*.db` and `.env` untouched).
+   - Fast-forward/checkout `main` to `origin/main`.
+   - Restart local live engine: `launchctl kickstart -k "gui/$(id -u)/com.fengge.ibkr-engine"` and verify `http://127.0.0.1:8787/healthz`.
+   - Prune merged local branches and obsolete worktrees safely.
+
+## 3. Repository Structural & Safety Gates
+- **Protected root files**: Never modify root `CLAUDE.md` or `.mcp.json`. Put Antigravity customizations in `.agents/rules/` and `.agents/skills/`.
+- **Order boundary**: `placeOrder(`, `.transmit = True`, and `reqGlobalCancel(` may ONLY appear in `restart/engine/src/ibkr_engine/trading/submit.py`.
+- **File size gates**: Keep `runtime.py < 2100` lines, `web/app.py < 650` lines, `web/static/desk.js < 3100` lines. Extract new route/runtime cohesive groups into `web/routes_*.py` and `engine_*.py`.
+- **Frontend gates**: Every JS `esc()` must delegate to `window.DeskCore.esc` or escape `'` as `&#39;`; `desk.css` forbids `font-size: 11px`/`12px` and keeps `10px` count == 1; business pages contain no prose paragraphs.
+
+## 4. Mandatory Post-Task Self-Evolution
+At the end of every non-trivial task (especially after user feedback, merge friction, or test regressions), run the `.agents/skills/self-evolve/SKILL.md` 3-step retrospective:
+1. Identify any repeatable blind spot, friction, or user correction.
+2. Persist the highest-leverage prevention (pytest gate > helper/script > `.agents/rules/` > `.agents/skills/` > `~/.gemini/GEMINI.md`) without bloating existing rules.
+3. Report in 1 concise line what was evolved (or confirm no new rule was needed).
+- **Heterogeneous CLI Review**: Before substantial multi-module changes or at user request, invoke Claude and Codex via read-only CLI (`claude -p --permission-mode plan` and `codex exec -s read-only --ephemeral`) concurrently to verify plan correctness and safety boundaries.
+- **Right-Pane Browser E2E Verification**: For UI/interaction changes or when asked to open/test in the right pane, run a local/sandbox server if needed and delegate visual UI testing to the built-in browser subagent (`invoke_subagent` with `TypeName="browser"`, `Model="flash"`) — never claim inability to control the browser.
+- **Research-First（先调研再发展）**: Before designing any new strategy, architecture, feature, or doc refactor, first research industry benchmarks and best practices, then iterate from proven frameworks rather than inventing from scratch.

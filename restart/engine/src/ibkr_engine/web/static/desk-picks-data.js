@@ -1,0 +1,275 @@
+/* 选股列表列定义、派生指标计算与表头排序工具（window.DeskPicksData）。 */
+(function () {
+  "use strict";
+
+  var RETURN_KEYS = { r5: 1, r10: 1, r6m: 1, ytd: 1 };
+  var COLS = [
+    { k: "code", t: "股票代码", group: "核心行情", w: 114, l: 1, stk: 1, pin: 1 },
+    { k: "name", t: "股票名称", group: "核心行情", w: 210, l: 1, stk: 2, pin: 1 },
+    { k: "last", t: "最新价", group: "核心行情", w: 132 },
+    { k: "pct", t: "涨跌幅", group: "核心行情", w: 100, ret: 1, absSort: 1 },
+    { k: "chg", t: "涨跌额", group: "核心行情", w: 100, ret: 1, absSort: 1 },
+    { k: "vol", t: "成交量", group: "核心行情", w: 100, absSort: 1 },
+    { k: "amt", t: "成交额", group: "核心行情", w: 110, absSort: 1 },
+    { k: "turn", t: "换手率", group: "核心行情", w: 100 },
+    { k: "vr", t: "量比", group: "核心行情", w: 100 },
+    { k: "high", t: "最高价", group: "核心行情", w: 100 },
+    { k: "low", t: "最低价", group: "核心行情", w: 100 },
+    { k: "open", t: "今开", group: "核心行情", w: 100 },
+    { k: "prev", t: "昨收", group: "核心行情", w: 100 },
+    { k: "pre", t: "盘前价", group: "盘前盘后与夜盘", w: 100 },
+    { k: "prePct", t: "盘前涨跌幅", group: "盘前盘后与夜盘", w: 120, ret: 1, absSort: 1 },
+    { k: "preChg", t: "盘前涨跌额", group: "盘前盘后与夜盘", w: 120, ret: 1, absSort: 1 },
+    { k: "post", t: "盘后价", group: "盘前盘后与夜盘", w: 100 },
+    { k: "postPct", t: "盘后涨跌幅", group: "盘前盘后与夜盘", w: 120, ret: 1, absSort: 1 },
+    { k: "postChg", t: "盘后涨跌额", group: "盘前盘后与夜盘", w: 120, ret: 1, absSort: 1 },
+    { k: "night", t: "夜盘价", group: "盘前盘后与夜盘", w: 100 },
+    { k: "nightPct", t: "夜盘涨跌幅", group: "盘前盘后与夜盘", w: 120, ret: 1, absSort: 1 },
+    { k: "nightChg", t: "夜盘涨跌额", group: "盘前盘后与夜盘", w: 120, ret: 1, absSort: 1 },
+    { k: "cap", t: "总市值", group: "估值与涨幅", w: 120, absSort: 1 },
+    { k: "pe", t: "市盈率 TTM", group: "估值与涨幅", w: 120 },
+    { k: "pb", t: "市净率", group: "估值与涨幅", w: 100 },
+    { k: "dy", t: "股息率", group: "估值与涨幅", w: 180 },
+    { k: "r5", t: "5 日涨幅", group: "估值与涨幅", w: 100, ret: 1, absSort: 1 },
+    { k: "r10", t: "10 日涨幅", group: "估值与涨幅", w: 100, ret: 1, absSort: 1 },
+    { k: "r6m", t: "近半年", group: "估值与涨幅", w: 100, ret: 1, absSort: 1 },
+    { k: "ytd", t: "年初至今涨幅", group: "估值与涨幅", w: 120, ret: 1, absSort: 1 },
+    { k: "industry", t: "所属行业", group: "公司概况", w: 140, l: 1 },
+    { k: "grp", t: "板块", group: "公司概况", w: 100, l: 1 },
+    { k: "hq", t: "总部", group: "公司概况", w: 180, l: 1 },
+    { k: "ceo", t: "CEO", group: "公司概况", w: 120, l: 1 }
+  ];
+  var PICKS_SCHEMA = {
+    columns: COLS,
+    presets: [
+      { id: "standard", label: "全部行情", columns: COLS.map(function (c) { return c.k; }) },
+      { id: "compact", label: "精简看盘", columns: ["code", "name", "last", "pct", "chg", "vol", "amt", "cap", "pe", "ytd", "grp"] },
+      { id: "valuation", label: "估值基本面", columns: ["code", "name", "last", "pct", "cap", "pe", "pb", "dy", "r5", "r6m", "ytd", "industry", "grp"] }
+    ]
+  };
+
+  function dash(v) {
+    return v == null || v === "" ? "--" : v;
+  }
+
+  function fmtPct(value) {
+    if (value == null || value === "" || isNaN(Number(value))) return "--";
+    var n = Math.round(Number(value) * 100) / 100;
+    if (n === 0) return "0.00%";
+    return (n > 0 ? "+" : "-") + Math.abs(n).toFixed(2) + "%";
+  }
+
+  function fmtNum(value, digits) {
+    if (value == null || value === "" || isNaN(Number(value))) return "--";
+    return Number(value).toFixed(digits);
+  }
+
+  function fmtChg(value) {
+    if (value == null || value === "" || isNaN(Number(value))) return "--";
+    var n = Number(value);
+    var body = Math.abs(n).toFixed(2);
+    if (n > 0) return "+" + body;
+    if (n < 0) return "-" + body;
+    return body;
+  }
+
+  function fVol(value) {
+    if (value == null || value === "" || isNaN(Number(value))) return "--";
+    var n = Number(value);
+    if (n >= 1e8) return (n / 1e8).toFixed(2) + " 亿";
+    if (n >= 1e4) return (n / 1e4).toFixed(2) + " 万";
+    return String(Math.round(n));
+  }
+
+  function clsOf(value) {
+    if (value == null || value === "" || isNaN(Number(value))) return "";
+    var n = Number(value);
+    if (n > 0) return "up";
+    if (n < 0) return "down";
+    return "";
+  }
+
+  function priceTone(q) {
+    q = q || {};
+    if (q.stale) return "dly";
+    var tone = clsOf(q.pct);
+    if (q.delayed) tone = (tone + " dly").trim();
+    return tone;
+  }
+
+  function sessionMove(q, key) {
+    var map = { prePct: "pre_pct", preChg: "pre_chg", postPct: "post_pct", postChg: "post_chg", nightPct: "night_pct", nightChg: "night_chg" };
+    return (q || {})[map[key]];
+  }
+
+  function derived(row, key, metrics, quotes) {
+    var m = (metrics && metrics[row.symbol]) || {};
+    var q = (quotes && quotes[row.symbol]) || {};
+    if (key === "turn") {
+      if (q.vol == null || !m.shares) return null;
+      return Number(q.vol) / Number(m.shares) * 100;
+    }
+    if (key === "vr") {
+      if (q.vol == null || !m.avg_vol) return null;
+      return Number(q.vol) / Number(m.avg_vol);
+    }
+    if (key === "cap") {
+      if (m.mcap) return Number(m.mcap);
+      if (q.last != null && m.shares) return Number(q.last) * Number(m.shares);
+      return null;
+    }
+    return null;
+  }
+
+  function cellText(row, col, metrics, quotes) {
+    var m = (metrics && metrics[row.symbol]) || {};
+    var q = (quotes && quotes[row.symbol]) || {};
+    if (col.k === "code") return row.symbol;
+    if (col.k === "name") return row.name || row.symbol;
+    if (col.k === "industry") return dash(m.industry);
+    if (col.k === "pb") return m.pb == null || Number(m.pb) <= 0 ? "--" : fmtNum(m.pb, 2);
+    if (col.k === "dy") return m.dy == null || Number(m.dy) < 0 ? "--" : fmtNum(m.dy, 2) + "%";
+    if (RETURN_KEYS[col.k]) return fmtPct(m[col.k]);
+    if (col.k === "last") {
+      if (q.last == null) return "--";
+      var tag = !q.stale && q.label && q.label !== "盘中" ? " " + q.label : "";
+      return fmtNum(q.last, 2) + tag;
+    }
+    if (col.k === "pct") return fmtPct(q.pct);
+    if (col.k === "chg") return fmtChg(q.chg);
+    if (col.k === "vol") return fVol(q.vol);
+    if (col.k === "amt") return fVol(q.amt);
+    if (col.k === "high" || col.k === "low" || col.k === "open" || col.k === "prev") return q[col.k] == null ? "--" : fmtNum(q[col.k], 2);
+    if (col.k === "pre" || col.k === "post" || col.k === "night") return q[col.k] == null ? "--" : fmtNum(q[col.k], 2);
+    if (col.k === "prePct" || col.k === "postPct" || col.k === "nightPct") return fmtPct(sessionMove(q, col.k));
+    if (col.k === "preChg" || col.k === "postChg" || col.k === "nightChg") return fmtChg(sessionMove(q, col.k));
+    if (col.k === "turn") {
+      var turn = derived(row, "turn", metrics, quotes);
+      return turn == null ? "--" : fmtNum(turn, 2) + "%";
+    }
+    if (col.k === "vr") {
+      var vr = derived(row, "vr", metrics, quotes);
+      return vr == null ? "--" : fmtNum(vr, 2);
+    }
+    if (col.k === "cap") {
+      var cap = derived(row, "cap", metrics, quotes);
+      return cap == null ? "--" : fVol(cap);
+    }
+    if (col.k === "pe") return m.pe == null ? "--" : fmtNum(m.pe, 2);
+    if (col.k === "grp") return dash(m.grp || row.group);
+    if (col.k === "hq") return dash(m.hq);
+    if (col.k === "ceo") return dash(m.ceo);
+    return "--";
+  }
+
+  function cellClass(row, col, metrics, quotes) {
+    var m = (metrics && metrics[row.symbol]) || {};
+    var q = (quotes && quotes[row.symbol]) || {};
+    if (RETURN_KEYS[col.k]) return clsOf(m[col.k]);
+    if (col.k === "prePct" || col.k === "preChg") return clsOf(q.pre_pct);
+    if (col.k === "postPct" || col.k === "postChg") return clsOf(q.post_pct);
+    if (col.k === "nightPct" || col.k === "nightChg") return clsOf(q.night_pct);
+    if (col.k === "last" || col.k === "pct" || col.k === "chg") return priceTone(q);
+    return "";
+  }
+
+  function sortValue(row, key, metrics, quotes) {
+    if (key === "code") return row.symbol || "";
+    if (key === "name") return row.name || "";
+    var m = (metrics && metrics[row.symbol]) || {};
+    var q = (quotes && quotes[row.symbol]) || {};
+    if (key === "industry") return m.industry || "";
+    if (key === "grp") return m.grp || row.group || "";
+    if (key === "hq") return m.hq || "";
+    if (key === "ceo") return m.ceo || "";
+    if (key === "turn" || key === "vr" || key === "cap") {
+      var derivedN = derived(row, key, metrics, quotes);
+      return derivedN == null ? null : derivedN;
+    }
+    if (key === "prePct" || key === "preChg" || key === "postPct" || key === "postChg" || key === "nightPct" || key === "nightChg") {
+      var move = sessionMove(q, key);
+      if (move == null || move === "" || isNaN(Number(move))) return null;
+      return Number(move);
+    }
+    var quoteN = q[key];
+    if (quoteN != null && quoteN !== "" && !isNaN(Number(quoteN))) return Number(quoteN);
+    var n = m[key];
+    if (n == null || n === "" || isNaN(Number(n))) return null;
+    return Number(n);
+  }
+
+  function rowInGroup(row, name) {
+    if (!row) return false;
+    if (row.group === name) return true;
+    var extra = row.extra || [];
+    return extra.indexOf(name) >= 0;
+  }
+
+  function passFilter(row, quotes, filters) {
+    var q = (quotes && quotes[row.symbol]) || {};
+    var f = filters || {};
+    function miss(value) { return value == null || value === "" || isNaN(Number(value)); }
+    function low(key, value) {
+      var lim = f[key];
+      if (lim == null || lim === "" || isNaN(Number(lim)) || miss(value)) return true;
+      return Number(value) >= Number(lim);
+    }
+    function high(key, value) {
+      var lim = f[key];
+      if (lim == null || lim === "" || isNaN(Number(lim)) || miss(value)) return true;
+      return Number(value) <= Number(lim);
+    }
+    return low("pctMin", q.pct) && high("pctMax", q.pct) && low("priceMin", q.last) && high("priceMax", q.last) && low("volMin", q.vol);
+  }
+
+  function picksState() {
+    if (typeof window !== "undefined" && window.DeskTable) return window.DeskTable.getState("picks", PICKS_SCHEMA);
+    return { order: COLS.map(function (c) { return c.k; }), hidden: [], widths: {} };
+  }
+
+  function visCols() {
+    if (typeof window !== "undefined" && window.DeskTable) return window.DeskTable.visibleColumns(COLS, picksState());
+    return COLS;
+  }
+
+  function colWidth(col, st, group) {
+    var cur = st || picksState();
+    var customW = cur && cur.widths && cur.widths[col.k];
+    var w = customW != null ? Number(customW) : col.w;
+    if (col.k === "last") return Math.max(w, 128);
+    if (col.k === "code" && group === "关注") return Math.max(w, 158);
+    return w;
+  }
+
+  function colStyle(col, left, wArg, st, group) {
+    var w = wArg != null ? wArg : colWidth(col, st, group);
+    var size = "width:" + w + "px;min-width:" + w + "px";
+    if (col.k === "name") size += ";min-width:max-content";
+    if (col.k === "last") size += ";min-width:128px";
+    return size + (col.stk ? ";left:" + left + "px" : "");
+  }
+
+  window.DeskPicksData = {
+    RETURN_KEYS: RETURN_KEYS,
+    COLS: COLS,
+    PICKS_SCHEMA: PICKS_SCHEMA,
+    dash: dash,
+    fmtPct: fmtPct,
+    fmtNum: fmtNum,
+    fmtChg: fmtChg,
+    fVol: fVol,
+    clsOf: clsOf,
+    priceTone: priceTone,
+    sessionMove: sessionMove,
+    derived: derived,
+    cellText: cellText,
+    cellClass: cellClass,
+    sortValue: sortValue,
+    rowInGroup: rowInGroup,
+    passFilter: passFilter,
+    picksState: picksState,
+    visCols: visCols,
+    colWidth: colWidth,
+    colStyle: colStyle
+  };
+})();

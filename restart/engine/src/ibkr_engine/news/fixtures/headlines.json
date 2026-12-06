@@ -1,0 +1,38 @@
+[
+  {
+    "title": "AAPL beats estimates as demand surges",
+    "source": "CNBC",
+    "published_at": "2026-10-05T14:00:00Z",
+    "summary": "Apple reported results that beat estimates.",
+    "summary_zh": "苹果公布的业绩超过预期。",
+    "title_zh": "苹果业绩超预期，需求上升",
+    "url": "https://example.test/aapl-beat"
+  },
+  {
+    "title": "AAPL beats estimates as demand surges",
+    "source": "Yahoo Finance",
+    "published_at": "2026-10-05T14:05:00Z",
+    "summary": "duplicate",
+    "summary_zh": "重复",
+    "title_zh": "苹果业绩超预期，需求上升",
+    "url": "https://example.test/aapl-beat"
+  },
+  {
+    "title": "Index futures little changed before the open",
+    "source": "MarketWatch",
+    "published_at": "2026-10-05T13:00:00Z",
+    "summary": "Stocks drifted.",
+    "summary_zh": "股市窄幅波动。",
+    "title_zh": "股指期货开盘前变动不大",
+    "url": "https://example.test/drift"
+  },
+  {
+    "title": "TSLA downgraded after delivery miss",
+    "source": "CNBC",
+    "published_at": "2026-10-05T12:00:00Z",
+    "summary": "A downgrade followed a delivery miss.",
+    "summary_zh": "交付未达标之后遭到下调。",
+    "title_zh": "特斯拉因交付不及预期被下调",
+    "url": "https://example.test/tsla"
+  }
+]

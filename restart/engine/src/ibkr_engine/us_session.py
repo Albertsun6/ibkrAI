@@ -1,0 +1,179 @@
+"""最近一个美股交易日。
+
+成交页不再用「美东日历上的今天」。周末和全日休市要回到上一个还开市的日子。
+盘前、盘后只要这一天交易所开市，就算这一天，不退回前一天。
+早收盘的日子仍然算交易日。
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from ibkr_engine.clock import ET
+from ibkr_engine.session_bands import _POST_END, _PRE_START, _RTH_END, _RTH_START
+
+HKT = ZoneInfo("Asia/Hong_Kong")
+_WEEKDAY = "一二三四五六日"
+
+# 夜盘页头徽章用固定钟点。图上的夜盘起止仍只认 OVERNIGHT 的 tradingHours。
+# 页头是全账户一个钟，不按每只股票的 tradingHours 拆。周日也从 20:00 起，到次日 03:50。
+_OVERNIGHT_START = _POST_END
+_OVERNIGHT_END = 3 * 60 + 50
+_EARLY_RTH_END = 13 * 60
+
+# 纽交所 13:00 ET 早收盘。不含全日休市。
+_EARLY_CLOSES = frozenset(
+    {
+        date(2025, 7, 3),
+        date(2025, 11, 28),
+        date(2025, 12, 24),
+        date(2026, 11, 27),
+        date(2026, 12, 24),
+        date(2027, 11, 26),
+    }
+)
+
+# 纽交所全日休市。不含早收盘。年份不够用时，周末逻辑仍然有效。
+_FULL_HOLIDAYS = frozenset(
+    {
+        date(2025, 1, 1),
+        date(2025, 1, 9),
+        date(2025, 1, 20),
+        date(2025, 2, 17),
+        date(2025, 4, 18),
+        date(2025, 5, 26),
+        date(2025, 6, 19),
+        date(2025, 7, 4),
+        date(2025, 9, 1),
+        date(2025, 11, 27),
+        date(2025, 12, 25),
+        date(2026, 1, 1),
+        date(2026, 1, 19),
+        date(2026, 2, 16),
+        date(2026, 4, 3),
+        date(2026, 5, 25),
+        date(2026, 6, 19),
+        date(2026, 7, 3),
+        date(2026, 9, 7),
+        date(2026, 11, 26),
+        date(2026, 12, 25),
+        date(2027, 1, 1),
+        date(2027, 1, 18),
+        date(2027, 2, 15),
+        date(2027, 3, 26),
+        date(2027, 5, 31),
+        date(2027, 6, 18),
+        date(2027, 7, 5),
+        date(2027, 9, 6),
+        date(2027, 11, 25),
+        date(2027, 12, 24),
+    }
+)
+
+
+def is_us_equity_session(day: date) -> bool:
+    if day.weekday() >= 5:
+        return False
+    return day not in _FULL_HOLIDAYS
+
+
+def last_us_equity_session(moment: datetime) -> date:
+    """moment 所在的美东日期如果开市，就返回这一天；否则往前找到上一个交易日。"""
+    local = _as_et(moment)
+    day = local.date()
+    while not is_us_equity_session(day):
+        day -= timedelta(days=1)
+    return day
+
+
+def is_early_close(day: date) -> bool:
+    return day in _EARLY_CLOSES
+
+
+def session_status(moment: datetime) -> dict:
+    """持仓页时段徽章。只看本地钟、全日休市表和盘前/盘中/盘后钟点，不向 IB 请求。
+
+    label：盘前 / 盘中 / 盘后 / 夜盘 / 休市·周末 / 休市·假日 / 早收盘。
+    closed 为真时市值和当日盈亏按休市变灰。show_ext 为真时现价主值保持盘中收盘，另列盘外价。
+    """
+    local = _as_et(moment)
+    minutes = local.hour * 60 + local.minute
+    day = local.date()
+    weekday = local.weekday()
+    hkt = local.astimezone(HKT)
+    clock = f"美东 {local.strftime('%H:%M')} · 香港 {hkt.strftime('%H:%M')}"
+
+    def pack(label: str, kind: str, *, closed: bool, extended: bool, show_ext: bool) -> dict:
+        prev = last_us_equity_session(local)
+        close_day = _rth_close_day(local, kind)
+        early = is_early_close(close_day) if close_day else False
+        close_hm = "13:00" if early else "16:00"
+        return {
+            "label": label,
+            "kind": kind,
+            "closed": closed,
+            "extended": extended,
+            "show_ext": show_ext,
+            "et": local.strftime("%H:%M"),
+            "hkt": hkt.strftime("%H:%M"),
+            "clock": clock,
+            "prev_session": prev.isoformat(),
+            "prev_weekday": _WEEKDAY[prev.weekday()],
+            "close_date": close_day.isoformat() if close_day else "",
+            "close_weekday": _WEEKDAY[close_day.weekday()] if close_day else "",
+            "close_hm": close_hm,
+            "early_close": is_early_close(day),
+        }
+
+    friday_evening = weekday == 4 and minutes >= _OVERNIGHT_START
+    saturday = weekday == 5
+    sunday_before = weekday == 6 and minutes < _OVERNIGHT_START
+    if friday_evening or saturday or sunday_before:
+        return pack("休市·周末", "weekend", closed=True, extended=False, show_ext=False)
+
+    in_overnight = minutes >= _OVERNIGHT_START or minutes < _OVERNIGHT_END
+    if in_overnight:
+        target = day + timedelta(days=1) if minutes >= _OVERNIGHT_START else day
+        if target.weekday() >= 5:
+            return pack("休市·周末", "weekend", closed=True, extended=False, show_ext=False)
+        if not is_us_equity_session(target):
+            return pack("休市·假日", "holiday", closed=True, extended=False, show_ext=False)
+        return pack("夜盘", "overnight", closed=False, extended=True, show_ext=True)
+
+    if not is_us_equity_session(day):
+        if weekday >= 5:
+            return pack("休市·周末", "weekend", closed=True, extended=False, show_ext=False)
+        return pack("休市·假日", "holiday", closed=True, extended=False, show_ext=False)
+
+    rth_end = _EARLY_RTH_END if is_early_close(day) else _RTH_END
+    if _PRE_START <= minutes < _RTH_START:
+        return pack("盘前", "pre", closed=False, extended=True, show_ext=True)
+    if _RTH_START <= minutes < rth_end:
+        return pack("盘中", "rth", closed=False, extended=False, show_ext=False)
+    if is_early_close(day) and minutes >= rth_end:
+        return pack("早收盘", "early_close", closed=True, extended=False, show_ext=True)
+    if rth_end <= minutes < _POST_END:
+        return pack("盘后", "post", closed=False, extended=True, show_ext=True)
+    # 夜盘 03:50 到盘前 04:00 的空档，归到接下来的盘前。
+    return pack("盘前", "pre", closed=False, extended=True, show_ext=True)
+
+
+def _as_et(moment: datetime) -> datetime:
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=ET)
+    return moment.astimezone(ET)
+
+
+def _rth_close_day(local: datetime, kind: str) -> date | None:
+    """主价格上那笔盘中收盘属于哪一天。"""
+    day = local.date()
+    if kind in {"rth", "post", "early_close"}:
+        return day if is_us_equity_session(day) else last_us_equity_session(local)
+    if kind == "pre":
+        return last_us_equity_session(datetime.combine(day - timedelta(days=1), time(12, 0), tzinfo=ET))
+    if kind == "overnight":
+        if local.hour * 60 + local.minute >= _OVERNIGHT_START and is_us_equity_session(day):
+            return day
+        return last_us_equity_session(datetime.combine(day - timedelta(days=1), time(12, 0), tzinfo=ET))
+    return last_us_equity_session(local)

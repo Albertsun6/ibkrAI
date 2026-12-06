@@ -1,0 +1,253 @@
+"""合并、匹配、分析，带几分钟内存缓存。"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ibkr_engine.atomic_json import atomic_write_json
+from ibkr_engine.news.analyze import build_analyzer
+from ibkr_engine.news.fetch import SourceReport, default_fetch
+from ibkr_engine.news.items import NewsItem, merge_news
+from ibkr_engine.news.match import UniverseName, build_universe, match_items
+from ibkr_engine.news.push import format_news_push, write_news_push_cache
+from ibkr_engine.news.translate import NewsTranslator
+
+log = logging.getLogger("ibkr_engine.news")
+
+CACHE_TTL_SEC = 180
+FEED_CACHE_FILE = "news_feed_cache.json"
+
+
+def universe_from_engine(engine) -> list[UniverseName]:
+    from ibkr_engine.stock_picks import load_stock_picks
+
+    snap = engine.snapshot()
+    positions = list(snap.get("positions") or [])
+    watch = list((snap.get("watchlist") or {}).get("rows") or [])
+    picks_doc = load_stock_picks(engine.cfg.stock_picks_path)
+    picks = list(picks_doc.get("rows") or []) if picks_doc.get("ok") else []
+    return build_universe(positions, watch, picks)
+
+
+def _clone(item: NewsItem) -> NewsItem:
+    return NewsItem(
+        title=item.title,
+        source=item.source,
+        published_at=item.published_at,
+        summary=item.summary,
+        url=item.url,
+        title_zh=item.title_zh,
+        summary_zh=item.summary_zh,
+    )
+
+
+class NewsService:
+    def __init__(self, data_dir: Path | str, fetcher=None, analyzer=None, translator=None, ttl_sec: int = CACHE_TTL_SEC) -> None:
+        self.data_dir = Path(data_dir)
+        self._uses_default_fetcher = fetcher is None
+        self.fetcher = fetcher or default_fetch
+        self.analyzer = analyzer or build_analyzer()
+        self.translator = translator if translator is not None else NewsTranslator(self.data_dir)
+        self.ttl_sec = ttl_sec
+        self._lock = threading.Lock()
+        self._bg_refreshing = False
+        self._cache_key: tuple | None = None
+        self._cache_at = 0.0
+        self._cache_items: list[NewsItem] = []
+        self._cache_sources: list[SourceReport] = []
+        self._cache_fetched_at = ""
+        self._load_disk_cache()
+
+    def _can_use_disk_cache(self) -> bool:
+        return self._uses_default_fetcher and not (os.environ.get("IBKR_ENGINE_NEWS_FIXTURE") or "").strip()
+
+    def _load_disk_cache(self) -> None:
+        if not self._can_use_disk_cache():
+            return
+        path = self.data_dir / FEED_CACHE_FILE
+        if not path.is_file():
+            return
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if not isinstance(raw, dict):
+            return
+        fetched_at = str(raw.get("fetched_at") or "")
+        raw_items = raw.get("items")
+        raw_sources = raw.get("sources")
+        if not fetched_at or not isinstance(raw_items, list):
+            return
+        items = [
+            NewsItem(
+                title=str(it.get("title") or ""),
+                source=str(it.get("source") or ""),
+                published_at=str(it.get("published_at") or ""),
+                summary=str(it.get("summary") or ""),
+                url=str(it.get("url") or ""),
+                title_zh=str(it.get("title_zh") or ""),
+                summary_zh=str(it.get("summary_zh") or ""),
+            )
+            for it in raw_items
+            if isinstance(it, dict) and str(it.get("title") or "").strip()
+        ]
+        sources = [
+            SourceReport(
+                id=str(s.get("id") or ""),
+                name=str(s.get("name") or ""),
+                ok=bool(s.get("ok")),
+                status=str(s.get("status") or ""),
+                count=int(s.get("count") or 0),
+                error=str(s.get("error") or ""),
+            )
+            for s in (raw_sources or [])
+            if isinstance(s, dict)
+        ]
+        if items:
+            self._cache_items = items
+            self._cache_sources = sources
+            self._cache_fetched_at = fetched_at
+            self._cache_key = tuple(str(x) for x in (raw.get("key") or []))
+            self._cache_at = 0.0
+
+    def _save_disk_cache(self, key: tuple, items: list[NewsItem], sources: list[SourceReport], fetched_at: str) -> None:
+        if not self._can_use_disk_cache() or not items:
+            return
+        try:
+            atomic_write_json(
+                self.data_dir / FEED_CACHE_FILE,
+                {
+                    "fetched_at": fetched_at,
+                    "key": list(key),
+                    "items": [
+                        {
+                            "title": it.title,
+                            "source": it.source,
+                            "published_at": it.published_at,
+                            "summary": it.summary,
+                            "url": it.url,
+                            "title_zh": it.title_zh,
+                            "summary_zh": it.summary_zh,
+                        }
+                        for it in items
+                    ],
+                    "sources": [s.public() for s in sources],
+                },
+            )
+        except Exception:
+            log.debug("新闻磁盘缓存写入失败", exc_info=True)
+
+    def clear_memory(self) -> None:
+        """退出登录时丢掉新闻缓存。下次打开再取。"""
+        with self._lock:
+            self._cache_key = None
+            self._cache_at = 0.0
+            self._cache_items = []
+            self._cache_sources = []
+            self._cache_fetched_at = ""
+
+    def feed(self, engine, *, force: bool = False) -> dict:
+        try:
+            universe = universe_from_engine(engine)
+        except Exception:
+            log.exception("新闻名单读取失败")
+            universe = []
+        items, sources, fetched_at, cached = self._get_or_fetch(universe, force=force)
+        clones = [_clone(item) for item in items]
+        match_items(clones, universe)
+        self.analyzer.annotate(clones)
+        public = [item.public() for item in clones]
+        attempted = [row for row in sources if row.status != "skipped"]
+        ok = bool(public) or any(row.ok for row in attempted)
+        error = "" if ok else "新闻源没有返回"
+        payload = {
+            "ok": ok,
+            "error": error,
+            "fetched_at": fetched_at,
+            "cached": cached,
+            "ttl_sec": self.ttl_sec,
+            "analyzer": getattr(self.analyzer, "name", ""),
+            "items": public,
+            "sources": [row.public() for row in sources],
+        }
+        write_news_push_cache(self.data_dir, format_news_push(public, fetched_at=fetched_at))
+        return payload
+
+    def push(self, engine, *, force: bool = False) -> dict:
+        data = self.feed(engine, force=force)
+        body = format_news_push(data.get("items") or [], fetched_at=str(data.get("fetched_at") or ""))
+        body["ok"] = bool(data.get("ok"))
+        if not data.get("ok"):
+            body["error"] = data.get("error") or ""
+        return body
+
+    def _fetch_and_store(self, universe: list[UniverseName], key: tuple) -> tuple[list[NewsItem], list[SourceReport], str]:
+        try:
+            fetched = self.fetcher(universe)
+        except Exception:
+            log.exception("新闻拉取失败")
+            fetched = ([], [SourceReport("fetch", "fetch", False, "error", error="新闻源没有返回")])
+        raw_items, reports = fetched
+        merged = merge_news(list(raw_items))
+        self.translator.apply(merged)
+        fetched_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._lock:
+            self._cache_key = key
+            self._cache_at = time.monotonic()
+            self._cache_items = merged
+            self._cache_sources = list(reports)
+            self._cache_fetched_at = fetched_at
+        self._save_disk_cache(key, merged, list(reports), fetched_at)
+        return merged, list(reports), fetched_at
+
+    def _trigger_bg_refresh(self, universe: list[UniverseName], key: tuple) -> None:
+        with self._lock:
+            if self._bg_refreshing:
+                return
+            self._bg_refreshing = True
+
+        def _worker() -> None:
+            try:
+                self._fetch_and_store(universe, key)
+            except Exception:
+                log.debug("后台刷新新闻失败", exc_info=True)
+            finally:
+                with self._lock:
+                    self._bg_refreshing = False
+
+        threading.Thread(target=_worker, name="news-swr", daemon=True).start()
+
+    def _get_or_fetch(
+        self, universe: list[UniverseName], *, force: bool
+    ) -> tuple[list[NewsItem], list[SourceReport], str, bool]:
+        key = tuple(entry.symbol for entry in universe if entry.buckets & {"position", "watch"})
+        with self._lock:
+            has_cache = bool(self._cache_fetched_at and self._cache_items)
+            fresh = (
+                not force
+                and bool(self._cache_fetched_at)
+                and self._cache_key == key
+                and self._cache_at > 0.0
+                and (time.monotonic() - self._cache_at) < self.ttl_sec
+            )
+            if fresh:
+                return list(self._cache_items), list(self._cache_sources), self._cache_fetched_at, True
+            if not force and has_cache and self._can_use_disk_cache():
+                stale_items = list(self._cache_items)
+                stale_sources = list(self._cache_sources)
+                stale_at = self._cache_fetched_at
+            else:
+                stale_items = []
+                stale_sources = []
+                stale_at = ""
+        if stale_at:
+            self._trigger_bg_refresh(universe, key)
+            return stale_items, stale_sources, stale_at, True
+        merged, reports, fetched_at = self._fetch_and_store(universe, key)
+        return merged, reports, fetched_at, False

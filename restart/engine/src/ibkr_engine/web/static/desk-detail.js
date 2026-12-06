@@ -1,0 +1,202 @@
+/* 桌面端右侧详情抽屉、分栏拖拽与个股深度资料异步加载模块。纯只读，绝不触发报单。 */
+(function () {
+  "use strict";
+
+  function $(id) { return document.getElementById(id); }
+
+  function esc(value) {
+    if (typeof window !== "undefined" && window.DeskCore) return window.DeskCore.esc(value);
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function clampDetailPaneW(desired, el, minLeft) {
+    var base = Math.max(260, Number(desired) || 440);
+    if (!el) return base;
+    var parent = el.parentElement || el.parentNode;
+    var parentW = parent && parent.clientWidth ? parent.clientWidth : 0;
+    if (parentW <= 0) return base;
+    var maxW = Math.max(260, parentW - (minLeft || 300));
+    return Math.max(260, Math.min(maxW, base));
+  }
+
+  function bindDetailGrip(grip, targetId, minLeft, defaultW, onChange, onCommit) {
+    if (!grip) return;
+    grip.addEventListener("mousedown", function (event) {
+      if (event && event.preventDefault) event.preventDefault();
+      grip.classList.add("on");
+      var bodyStyle = document.body && document.body.style ? document.body.style : null;
+      var prevSelect = bodyStyle ? (bodyStyle.userSelect || "") : "";
+      var prevCursor = bodyStyle ? (bodyStyle.cursor || "") : "";
+      if (bodyStyle) {
+        bodyStyle.userSelect = "none";
+        bodyStyle.cursor = "col-resize";
+      }
+      var panel = $(targetId);
+      var rect = panel && panel.getBoundingClientRect ? panel.getBoundingClientRect() : null;
+      var rightEdge = rect && (rect.left + rect.width) > 0 ? (rect.left + rect.width) : (window.innerWidth || 1280);
+      function move(ev) {
+        var el = $(targetId);
+        var next = clampDetailPaneW(rightEdge - ev.clientX, el, minLeft);
+        if (el && el.style) el.style.width = next + "px";
+        onChange(next);
+      }
+      function up() {
+        grip.classList.remove("on");
+        if (bodyStyle) {
+          bodyStyle.userSelect = prevSelect;
+          bodyStyle.cursor = prevCursor;
+        }
+        document.removeEventListener("mousemove", move);
+        document.removeEventListener("mouseup", up);
+        onCommit();
+      }
+      document.addEventListener("mousemove", move);
+      document.addEventListener("mouseup", up);
+    });
+    grip.addEventListener("dblclick", function () {
+      var el = $(targetId);
+      var next = clampDetailPaneW(defaultW, el, minLeft);
+      if (el && el.style) el.style.width = next + "px";
+      onChange(next);
+      onCommit();
+    });
+  }
+
+  function profileFields(row, metricsMap) {
+    var m = (metricsMap && metricsMap[row.symbol]) || {};
+    return [
+      { k: "公司名称", v: row.name || "" },
+      { k: "行业", v: m.industry || "" },
+      { k: "总部", v: m.hq || "" },
+      { k: "CEO", v: m.ceo || "" }
+    ];
+  }
+
+  function mergeProfile(base, apiRows) {
+    var by = {};
+    (base || []).forEach(function (row) { if (row && row.k) by[row.k] = row.v; });
+    function take(key, value, overwrite) {
+      if (value == null || value === "" || value === "—" || value === "--") return;
+      if (!overwrite && by[key]) return;
+      by[key] = value;
+    }
+    var zh = { "中文名": "公司名称", "总部（中文）": "总部", "CEO（中文）": "CEO", "板块 / 行业": "行业" };
+    var en = { "英文名": "英文名", "总部（英文）": "总部", "CEO（英文）": "CEO", "主交易所": "主交易所", "公司介绍": "公司介绍" };
+    (apiRows || []).forEach(function (row) {
+      if (!row || !zh[row.label]) return;
+      take(zh[row.label], row.value, false);
+    });
+    (apiRows || []).forEach(function (row) {
+      if (!row || !en[row.label]) return;
+      take(en[row.label], row.value, row.label === "公司介绍" || row.label === "主交易所" || row.label === "英文名");
+    });
+    return Object.keys(by).map(function (key) { return { k: key, v: by[key] }; });
+  }
+
+  function loadProfile(symbol, body, base, ctx) {
+    ctx.watchDetailSymbol(symbol);
+    var ctrl = ctx.beginDetailFetch();
+    var opts = { credentials: "same-origin" };
+    if (ctrl) opts.signal = ctrl.signal;
+    fetch("/api/stock/" + encodeURIComponent(symbol) + "?chart=day&rth=1&watch=0", opts).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (data) {
+      if (!data || !ctx.detailStill(symbol) || ctx.getDTab() !== "简况" || !body.isConnected) return;
+      var lines = ((data.company || {}).rows || []).filter(function (row) { return row && row.label; });
+      if (window.DeskLongbridge) body.innerHTML = DeskLongbridge.profileHtml(mergeProfile(base, lines));
+    }).catch(function () {});
+  }
+
+  function loadNews(symbol, body, ctx) {
+    var ctrl = ctx.beginDetailFetch();
+    var opts = { credentials: "same-origin" };
+    if (ctrl) opts.signal = ctrl.signal;
+    fetch("/api/news", opts).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (data) {
+      if (!data || !ctx.detailStill(symbol) || ctx.getDTab() !== "资讯" || !body.isConnected) return;
+      var rows = ctx.getRows() || [];
+      var stockDetails = ctx.getStockDetails() || {};
+      var rowObj = rows.filter(function (r) { return r && r.symbol === symbol; })[0] || {};
+      var det = stockDetails[symbol] || {};
+      var symName = String(rowObj.name || (det.header && det.header.name_en) || "").replace(/（.*?）/g, "").trim();
+      var symZh = (det.header && det.header.name_zh) || "";
+      if (!symZh) {
+        var zhM = String(rowObj.name || "").match(/（([^）]+)）/);
+        if (zhM) symZh = zhM[1];
+      }
+      var items = (data.items || []).filter(function (item) {
+        if (window.DeskAnalysis && DeskAnalysis.newsMatchesSymbol) {
+          return DeskAnalysis.newsMatchesSymbol(item, symbol, symName, symZh);
+        }
+        var syms = item.symbols || [];
+        if (syms.indexOf(symbol) >= 0) return true;
+        return new RegExp("(?<![A-Za-z])" + symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![A-Za-z])").test(String(item.title || "") + " " + String(item.title_zh || ""));
+      }).slice(0, 12);
+      if (window.DeskLongbridge) body.innerHTML = DeskLongbridge.newsHtml(items);
+    }).catch(function () {});
+  }
+
+  function mergeStockDetailPayload(sym, data, ctx) {
+    if (!sym || !data) return;
+    var stockDetails = ctx.getStockDetails();
+    var quotes = ctx.getQuotes();
+    var metrics = ctx.getMetrics();
+    if (data.analysis || data.company || data.picks) stockDetails[sym] = data;
+    var dq = data.quote;
+    if (dq && typeof dq === "object") {
+      var prevQ = quotes[sym] || {};
+      var merged = Object.assign({}, prevQ);
+      if (dq.last != null && !isNaN(Number(dq.last))) merged.last = Number(dq.last);
+      if (dq.open != null && !isNaN(Number(dq.open))) merged.open = Number(dq.open);
+      if (dq.high != null && !isNaN(Number(dq.high))) merged.high = Number(dq.high);
+      if (dq.low != null && !isNaN(Number(dq.low))) merged.low = Number(dq.low);
+      if (dq.prev_close != null && !isNaN(Number(dq.prev_close))) merged.prev = Number(dq.prev_close);
+      if (dq.change != null && !isNaN(Number(dq.change))) merged.chg = Number(dq.change);
+      if (dq.change_pct != null && !isNaN(Number(dq.change_pct))) merged.pct = Number(dq.change_pct);
+      if (dq.volume != null && !isNaN(Number(dq.volume))) merged.vol = Number(dq.volume);
+      if (dq.bid != null && !isNaN(Number(dq.bid))) merged.bid = Number(dq.bid);
+      if (dq.ask != null && !isNaN(Number(dq.ask))) merged.ask = Number(dq.ask);
+      if (dq.bid_size != null && !isNaN(Number(dq.bid_size))) merged.bid_size = Number(dq.bid_size);
+      if (dq.ask_size != null && !isNaN(Number(dq.ask_size))) merged.ask_size = Number(dq.ask_size);
+      if (merged.amt == null && merged.last != null && merged.vol != null && merged.last > 0 && merged.vol > 0) {
+        merged.amt = merged.last * merged.vol;
+      }
+      quotes[sym] = merged;
+    }
+    var dv = data.analysis && data.analysis.valuation;
+    if (dv && typeof dv === "object") {
+      var prevM = metrics[sym] || {};
+      var mergedM = Object.assign({}, prevM);
+      if (dv.mcap != null) mergedM.mcap = dv.mcap;
+      if (dv.shares != null) mergedM.shares = dv.shares;
+      if (dv.pe_ttm != null) mergedM.pe = dv.pe_ttm;
+      if (dv.eps_ttm != null) mergedM.eps = dv.eps_ttm;
+      if (dv.pb != null) mergedM.pb = dv.pb;
+      if (dv.bps != null) mergedM.bps = dv.bps;
+      if (dv.dy_ttm != null) mergedM.dy = dv.dy_ttm;
+      metrics[sym] = mergedM;
+    }
+    ctx.onStockMerged(sym, esc);
+  }
+
+  var NARROW_SPLIT_W = 1280;
+
+  function isNarrowSplit() {
+    return typeof window !== "undefined" && Number(window.innerWidth) > 0 && Number(window.innerWidth) < NARROW_SPLIT_W;
+  }
+
+  window.DeskDetail = {
+    NARROW_SPLIT_W: NARROW_SPLIT_W,
+    isNarrowSplit: isNarrowSplit,
+    clampDetailPaneW: clampDetailPaneW,
+    bindDetailGrip: bindDetailGrip,
+    profileFields: profileFields,
+    mergeProfile: mergeProfile,
+    loadProfile: loadProfile,
+    loadNews: loadNews,
+    mergeStockDetailPayload: mergeStockDetailPayload
+  };
+})();

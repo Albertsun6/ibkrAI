@@ -1,0 +1,104 @@
+# 挂单规则模板。复制到 order_rules.yaml 之前，峰哥要自己改数字并写上 owner_confirmed_at。
+# 缺 owner_confirmed_at、enabled 不是 true、con_id 为空或 0：整条不生效。
+# requires_owner_action 写死 true。写成 false 的规则直接作废。
+# 不要写 suppress / bypass / transmit。那些字段会被拒绝。
+# 引擎只出草稿，不向 IBKR 报单。
+#
+# 账户：IB Hong Kong。PDT 适用性待验证，模板里没有 PDT 开关。
+
+meta:
+  format: order_rules_v1
+  id: owner_rules
+  title: 峰哥挂单规则
+  custodian: IB Hong Kong
+
+rules:
+  # --- 价格穿越（触发后出一张限价草稿）---
+  - rule_id: TEMPLATE-PRICE-CROSS
+    title: 模板·价格穿越（不要启用）
+    enabled: false
+    # owner_confirmed_at: "2026-10-04T16:38:00+08:00"
+    symbol: EXAMPLE
+    con_id: 0
+    sec_type: STK          # STK 或 OPT
+    exchange: SMART
+    currency: USD
+    # 期权才填：expiry: "2026-11-20"  strike: 250  right: PUT  multiplier: 100  penny_pilot: false
+    mode: trigger           # trigger 或 pre_place（预挂，条件满足前提前给草稿）
+    trigger:
+      type: price_cross     # price_cross 或 option_expiry
+      field: LAST           # LAST 或 MID
+      op: "<="              # >= 或 <=
+      level: 100.0
+    order:
+      side: BUY
+      qty_mode: fixed       # fixed 或 target_minus_position
+      qty: 1
+      # target_qty: 10      # qty_mode 为 target_minus_position 时用
+      limit_mode: fixed     # fixed、trigger_offset、mid_offset
+      limit_price: 100.0
+      limit_offset: 0.0
+      order_type: LMT       # 只允许 LMT。保护性止损写 STP LMT，并设 protective_stop: true 与 stop_price
+      tif: DAY              # 不写则 DAY。显式 GTC 才会用 GTC，草稿附自动撤销提醒
+      outside_rth: false    # 默认不勾。勾了只允许 LMT 或 STP LMT。期权不允许
+      overnight: false      # 显式 true 才做隔夜：LMT + TIF Overnight，不能 GTC
+      protective_stop: false
+      # stop_price: 95
+    ttl_min: 15             # 待确认草稿最长 15 分钟。写得更大也会被收成 15，过了作废，不补发
+    cooldown_sec: 1800      # 同一规则冷却
+    requires_owner_action: true
+
+  # --- 期权到期前 N 天 ---
+  - rule_id: TEMPLATE-OPT-EXPIRY
+    title: 模板·期权到期前提醒（不要启用）
+    enabled: false
+    symbol: EXAMPLE
+    con_id: 0
+    sec_type: OPT
+    exchange: SMART
+    currency: USD
+    expiry: "2026-11-20"
+    strike: 250
+    right: PUT
+    multiplier: 100
+    penny_pilot: false
+    mode: trigger
+    trigger:
+      type: option_expiry
+      within_days: 3
+    order:
+      side: SELL
+      qty_mode: fixed
+      qty: 1
+      limit_mode: mid_offset
+      limit_offset: 0.0
+      order_type: LMT
+      tif: DAY
+      outside_rth: false
+    ttl_min: 15
+    cooldown_sec: 1800
+    requires_owner_action: true
+
+  # --- VWRA：只在伦敦时段、LSE 的 USD 线、限价。时段按 Europe/London 计算 ---
+  - rule_id: TEMPLATE-VWRA-LSE
+    title: 模板·VWRA（不要启用）
+    enabled: false
+    symbol: VWRA
+    con_id: 0
+    sec_type: STK
+    exchange: LSE
+    currency: USD
+    mode: pre_place
+    order:
+      side: BUY
+      qty_mode: fixed
+      qty: 1
+      limit_mode: fixed
+      limit_price: 100.0
+      order_type: LMT
+      tif: DAY
+      outside_rth: false
+      overnight: false
+    ttl_min: 15
+    cooldown_sec: 1800
+    requires_owner_action: true

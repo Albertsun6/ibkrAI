@@ -1,0 +1,74 @@
+# AI 产业链候选清单（issue #50，峰哥 2026-10-04 20:52 / 20:58 HKT 确认）
+# 以后加减 AI 股只改这个文件，不动代码。
+#   segments：环节，按顺序排（页面「板块」格显示为「AI·简称」）
+#   stocks：  symbol 代码；segment 所属环节；must 是否峰哥点名必进；note 一句话为什么算 AI 股
+# 规则（写在 run_picks.py 里）：must 的直接进，不参加排名；其余要流动性分 >=6，
+#   先给还没有股票的环节各取 1 只（该环节日均成交额最高的），再按日均成交额补到 15 只，
+#   每个环节最多 2 只（点名的也算在内）。
+
+ai_total: 15          # AI 产业链名额
+segment_cap: 2        # 每个环节最多几只（含点名必进）
+
+segments:
+  - {name: 算力芯片, short: 算力芯片}
+  - {name: 晶圆代工与设备, short: 代工设备}
+  - {name: 存储, short: 存储}
+  - {name: 网络与光通信, short: 光通信}
+  - {name: 服务器, short: 服务器}
+  - {name: 电力与电网, short: 电力}
+  - {name: 数据中心与AI云, short: 算力云}   # 板块格显示「AI·算力云」（写成 AI云 会变成「AI·AI云」）
+  - {name: 云与AI软件, short: 云与软件}
+  - {name: 太空与马斯克系, short: 马斯克系}
+
+stocks:
+  # 算力芯片
+  - {symbol: NVDA, segment: 算力芯片, must: true, note: AI 训练/推理 GPU 龙头}
+  - {symbol: AMD, segment: 算力芯片, note: AI GPU 与服务器 CPU}
+  - {symbol: AVGO, segment: 算力芯片, note: 定制 AI 芯片与数据中心网络芯片}
+  - {symbol: MRVL, segment: 算力芯片, note: 定制 AI 芯片与数据中心互连芯片}
+  - {symbol: ARM, segment: 算力芯片, note: 芯片架构授权（英国公司，纳斯达克 ADR）}
+  # 晶圆代工与设备
+  - {symbol: TSM, segment: 晶圆代工与设备, note: AI 芯片代工龙头（中国台湾公司，纽交所 ADR）}
+  - {symbol: AMAT, segment: 晶圆代工与设备, note: 半导体设备}
+  - {symbol: LRCX, segment: 晶圆代工与设备, note: 半导体设备（刻蚀/沉积）}
+  - {symbol: ASML, segment: 晶圆代工与设备, note: 光刻机（荷兰公司，纳斯达克纽约注册股）}
+  # 存储
+  - {symbol: MU, segment: 存储, must: true, note: AI 用高带宽内存 HBM 与 DRAM/NAND}
+  - {symbol: SNDK, segment: 存储, note: NAND 闪存与固态硬盘}
+  - {symbol: STX, segment: 存储, note: 数据中心大容量硬盘}
+  - {symbol: WDC, segment: 存储, note: 数据中心大容量硬盘}
+  # 网络与光通信
+  - {symbol: LITE, segment: 网络与光通信, note: 数据中心光模块/光器件}
+  - {symbol: COHR, segment: 网络与光通信, note: 数据中心光模块/光器件}
+  - {symbol: GLW, segment: 网络与光通信, note: 数据中心光纤光缆}
+  - {symbol: CRDO, segment: 网络与光通信, note: 数据中心高速互连芯片与有源电缆}
+  - {symbol: ANET, segment: 网络与光通信, note: 数据中心交换机}
+  - {symbol: NOK, segment: 网络与光通信, note: 光网络与 AI 无线网络；英伟达 2025-10 投资 10 亿美元（芬兰公司，纽交所 ADR）}
+  - {symbol: CIEN, segment: 网络与光通信, note: 光网络设备}
+  # 服务器
+  - {symbol: DELL, segment: 服务器, note: AI 服务器}
+  - {symbol: SMCI, segment: 服务器, note: AI 服务器}
+  # 电力与电网
+  - {symbol: BE, segment: 电力与电网, note: 数据中心燃料电池现场供电}
+  - {symbol: GEV, segment: 电力与电网, note: 燃气轮机与电网设备}
+  - {symbol: VRT, segment: 电力与电网, note: 数据中心供电与散热}
+  - {symbol: ETN, segment: 电力与电网, note: 电气设备与数据中心配电}
+  - {symbol: CEG, segment: 电力与电网, note: 核电，与科技公司签数据中心供电协议}
+  - {symbol: VST, segment: 电力与电网, note: 发电（核电/燃气）}
+  # 数据中心与 AI 云
+  - {symbol: NBIS, segment: 数据中心与AI云, note: AI 算力云（荷兰注册）}
+  - {symbol: CRWV, segment: 数据中心与AI云, note: AI 算力云}
+  - {symbol: IREN, segment: 数据中心与AI云, note: AI 算力云与数据中心（澳大利亚公司）}
+  # 云与 AI 软件
+  - {symbol: MSFT, segment: 云与AI软件, note: Azure 云与 AI 应用}
+  - {symbol: META, segment: 云与AI软件, note: 大模型与 AI 算力投入}
+  - {symbol: AMZN, segment: 云与AI软件, note: AWS 云与自研 AI 芯片}
+  - {symbol: GOOGL, segment: 云与AI软件, note: 谷歌云、Gemini 大模型、自研 TPU}
+  - {symbol: PLTR, segment: 云与AI软件, note: AI 数据分析软件}
+  - {symbol: ORCL, segment: 云与AI软件, note: AI 云数据中心}
+  # 太空与马斯克系
+  - {symbol: SPCX, segment: 太空与马斯克系, must: true, note: SpaceX，2026-02 收购 xAI（Grok）}
+  - {symbol: TSLA, segment: 太空与马斯克系, must: true, note: 特斯拉，自动驾驶与机器人；峰哥点名}
+  - {symbol: RKLB, segment: 太空与马斯克系, note: 商业航天}
+
+# 备选（先不放进清单，峰哥想加随时挪上去）：KLAC、INTC、QCOM、ALAB、CLS、EQIX、DLR、TLN、ASTS、ERIC

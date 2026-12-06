@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}总览 · 美股监控{% endblock %}
+{% block body %}
+<div class="killbar">
+  <div>
+    <h1 style="margin:0;font-size:22px;">总览</h1>
+    <p class="muted small">今日已计入上限 US${{ "%.0f"|format(spent) }} / {{ "%.0f"|format(cfg.daily_cap_usd) }}（买卖都算，期权按权利金）</p>
+  </div>
+  <form method="post" action="/kill">
+    <button class="btn danger" type="submit">一键停止</button>
+  </form>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <h3>5 小时调用</h3>
+    <div class="num">{{ usage.window_5h_invocations }}</div>
+    <p class="small muted">警告 {{ cfg.warn_invocations_5h }} · 硬顶 {{ cfg.hard_invocations_5h }}</p>
+  </div>
+  <div class="card">
+    <h3>5 小时估算 token</h3>
+    <div class="num">{{ usage.window_5h_tokens }}</div>
+    <p class="small muted">警告 {{ cfg.warn_tokens_5h }} · 硬顶 {{ cfg.hard_tokens_5h }}</p>
+  </div>
+  <div class="card">
+    <h3>本周调用</h3>
+    <div class="num">{{ usage.week_invocations }}</div>
+    <p class="small muted">警告 {{ cfg.warn_invocations_week }} · 硬顶 {{ cfg.hard_invocations_week }}</p>
+  </div>
+  <div class="card">
+    <h3>本周估算 token</h3>
+    <div class="num">{{ usage.week_tokens }}</div>
+    <p class="small muted">无 API 费用，只统计 Max 额度占用</p>
+  </div>
+</div>
+
+<div class="grid" style="margin-top:16px;">
+  <section class="panel">
+    <h2>最近简报</h2>
+    {% if not briefings %}<p class="muted">还没有简报。可在模拟模式下手动跑一轮，或等定时任务。</p>{% endif %}
+    <table>
+      {% for b in briefings %}
+      <tr>
+        <td><a href="/briefings/{{ b['id'] }}">{{ b['title'] }}</a></td>
+        <td class="muted">{{ b['created_at'][11:16] if b['created_at'] else '' }}</td>
+        <td>{% if b['rating'] %}{{ b['rating'] }} 分{% else %}未打分{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    <p class="small" style="margin-top:12px;">
+      <form class="inline" method="post" action="/run/update"><button class="btn ghost" type="submit">立刻跑一轮增量（模拟 Claude）</button></form>
+    </p>
+  </section>
+  <section class="panel">
+    <h2>待复核订单</h2>
+    {% if not pending %}<p class="muted">没有倒计时中的订单。</p>{% endif %}
+    {% for o in pending %}
+      <p><a href="/orders">#{{ o['id'] }} {{ o['side'] }} {{ o['qty'] }} {{ o['symbol'] }} @ {{ o['limit_price'] }}</a><br>
+      <span class="small muted">截止 {{ o['review_until'] }}</span></p>
+    {% endfor %}
+    <h2 style="margin-top:18px;">持仓快照</h2>
+    {% if not holdings %}<p class="muted">还没有从 IBKR / 模拟账户读到持仓。</p>{% endif %}
+    <table>
+      {% for h in holdings %}
+      <tr><td>{{ h['symbol'] }}</td><td class="mono">{{ h['qty'] }}</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+</div>
+{% endblock %}

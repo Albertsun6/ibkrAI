@@ -1,0 +1,61 @@
+name: 需求
+description: 录入一条新需求（提交后默认状态为「待讨论」）
+title: "[需求] "
+labels: ["需求", "状态:待讨论"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        填好下面几项即可，炒股小助会补上优先级/模块标签并加进需求看板。
+        **请不要填写账户号、令牌、净值金额等敏感数字。**
+  - type: textarea
+    id: description
+    attributes:
+      label: 描述
+      description: 想要什么、为什么要（越具体越好）
+      placeholder: 例如：面板内容太长，改成一页一页翻……
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 优先级
+      options:
+        - 高
+        - 中
+        - 低
+      default: 1
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: 模块
+      description: 可多选；不确定就选「其他/不确定」
+      multiple: true
+      options:
+        - 面板
+        - 引擎
+        - Flex
+        - 下单
+        - 选股
+        - 其他/不确定
+    validations:
+      required: false
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      description: 做到什么程度算完成（可以一条一行）
+      placeholder: |
+        - [ ] ……
+        - [ ] ……
+    validations:
+      required: false
+  - type: input
+    id: source
+    attributes:
+      label: 来源
+      description: 选填，例如「峰哥 2026-10-04 15:50 HKT 电话」
+    validations:
+      required: false

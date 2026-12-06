@@ -1,0 +1,5 @@
+# 下载的行情/公司资料/报价缓存（几 MB，可用 --refresh 重下），不入库
+cache/
+.venv/
+__pycache__/
+.pytest_cache/

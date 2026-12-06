@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}美股监控{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <strong>美股监控</strong>
+      <span>香港 {{ now_hkt }} · 美东 {{ now_et }} · 时差 {{ dst_offset }} 小时</span>
+    </div>
+    <nav>
+      <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">总览</a>
+      <a href="/briefings" class="{% if request.url.path.startswith('/briefings') %}active{% endif %}">简报</a>
+      <a href="/alerts" class="{% if request.url.path.startswith('/alerts') %}active{% endif %}">提醒{% if unread %} ({{ unread }}){% endif %}</a>
+      <a href="/orders" class="{% if request.url.path.startswith('/orders') %}active{% endif %}">待执行{% if pending_n %} ({{ pending_n }}){% endif %}</a>
+      <a href="/trades" class="{% if request.url.path.startswith('/trades') %}active{% endif %}">成交记录</a>
+      <a href="/settings" class="{% if request.url.path.startswith('/settings') %}active{% endif %}">设置</a>
+    </nav>
+    <div class="pills">
+      {% if paper %}<span class="pill paper">模拟盘</span>{% else %}<span class="pill hot">实盘</span>{% endif %}
+      {% if cfg.kill_switch %}<span class="pill hot">已停止</span>{% else %}<span class="pill on">自动下单开</span>{% endif %}
+      {% if usage.hard_capped %}<span class="pill hot">用量硬顶</span>{% elif usage.warn %}<span class="pill">用量警告</span>{% endif %}
+    </div>
+  </header>
+  <main class="wrap">
+    {% block body %}{% endblock %}
+    <p class="footer-note">本工具只给机主本人使用，简报是参考不是投资建议。下单走 IBKR 官方接口，并受白名单、金额上限和一键停止约束。</p>
+  </main>
+</body>
+</html>

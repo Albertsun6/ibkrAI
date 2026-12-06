@@ -1,0 +1,434 @@
+"""挂单草稿卡片（#72）：三条腿、数量和金额、最大亏损、字段来源、超限再确认、短号、「可以」、15 分钟。"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from ibkr_engine.constants import DraftState
+from ibkr_engine.draft_card import (
+    HARD_LIMIT_NOTE,
+    NO_STOP_LOSS_ZH,
+    card_legs,
+    hard_limit_reasons,
+    max_loss_view,
+    render_pending_card,
+)
+from ibkr_engine.models import AccountPnL, Draft
+from ibkr_engine.trading.confirm_id import resolve_confirm_draft, short_draft_id
+from ibkr_engine.web.app import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _draft(**kwargs) -> Draft:
+    extra = {
+        "tif": "DAY",
+        "sec_type": "STK",
+        "multiplier": 1,
+        "expires_at": "2026-10-03T16:20:00+00:00",
+        "legs": [
+            {"role": "parent", "side": "BUY", "order_type": "LMT", "qty": 10, "limit_price": 180, "stop_price": None, "notional_usd": 1800},
+            {"role": "take_profit", "side": "SELL", "order_type": "LMT", "qty": 10, "limit_price": 200, "stop_price": None, "notional_usd": 2000},
+            {"role": "stop", "side": "SELL", "order_type": "STP LMT", "qty": 10, "limit_price": 168, "stop_price": 170, "notional_usd": 1680},
+        ],
+    }
+    extra.update(kwargs.pop("extra", {}))
+    base = dict(
+        id="abcdef1234567890abcdef1234567890",
+        idempotency_key="k",
+        strategy_id="chat",
+        rule_id="chat",
+        symbol="AAPL",
+        con_id=265598,
+        side="BUY",
+        qty=10,
+        order_type="LMT",
+        limit_price=180,
+        reason="测试",
+        state=DraftState.PENDING_CONFIRM,
+        target_qty=10,
+        current_qty=0,
+        notional_usd=1800,
+        example=False,
+        created_at="2026-10-03T16:00:00+00:00",
+        extra=extra,
+    )
+    base.update(kwargs)
+    return Draft(**base)
+
+
+def test_max_loss_uses_the_worse_stop_price():
+    view = max_loss_view(_draft())
+    # 买入 180，止损触发 170、限价 168。亏损更大的是 168。10 股 → 120。
+    assert view["stop_price_used"] == 168
+    assert view["max_loss_usd"] == 120
+    assert "最大可能亏损 120.00 美元" in view["max_loss_zh"]
+    assert "168.00" in view["max_loss_zh"]
+
+
+def test_naked_buy_card_names_missing_legs_and_uncapped_loss():
+    draft = _draft(
+        side="BUY",
+        extra={
+            "no_bracket": True,
+            "max_loss_zh": "最大亏损：不封顶，没有上限",
+            "legs": [],
+        },
+    )
+    view = max_loss_view(draft)
+    assert "无止盈止损" in view["max_loss_zh"]
+    assert NO_STOP_LOSS_ZH in view["max_loss_zh"]
+    assert "不封顶" in view["max_loss_zh"]
+    html = str(render_pending_card(_public(draft)))
+    assert html.count("<article") == 1
+    assert 'data-leg="take_profit"' in html and ">无<" in html
+    assert 'data-leg="stop"' in html
+    assert "无止盈止损" in html
+    assert NO_STOP_LOSS_ZH in html
+
+
+def test_card_shows_each_leg_order_id():
+    draft = _draft(
+        ib_order_id=201,
+        extra={
+            "bracket_ids": {
+                "parent": {"order_id": 201},
+                "take_profit": {"order_id": 202},
+                "stop_loss": {"order_id": 203},
+            },
+            "child_order_ids": [202, 203],
+        },
+    )
+    legs = {leg["role"]: leg for leg in card_legs(draft)}
+    assert legs["parent"]["order_id"] == 201
+    assert legs["take_profit"]["order_id"] == 202
+    assert legs["stop"]["order_id"] == 203
+    html = str(render_pending_card(_public(draft)))
+    assert "订单号 201" in html
+    assert "订单号 202" in html
+    assert "订单号 203" in html
+
+
+def test_missing_stop_says_loss_is_uncapped():
+    draft = _draft(
+        extra={
+            "legs": [
+                {"role": "parent", "side": "BUY", "order_type": "LMT", "qty": 10, "limit_price": 180, "stop_price": None, "notional_usd": 1800},
+            ]
+        }
+    )
+    view = max_loss_view(draft)
+    assert view["max_loss_usd"] is None
+    assert view["max_loss_zh"] == NO_STOP_LOSS_ZH
+    legs = card_legs(draft)
+    assert [leg["role"] for leg in legs] == ["parent", "take_profit", "stop"]
+    assert legs[1]["absent"] and legs[2]["absent"]
+
+
+def test_one_card_shows_three_legs_qty_and_amount():
+    html = str(render_pending_card(_public()))
+    assert html.count("<article") == 1
+    assert 'data-leg="parent"' in html
+    assert 'data-leg="take_profit"' in html
+    assert 'data-leg="stop"' in html
+    assert html.count("10 股") >= 3
+    assert "1,800.00" in html
+    assert "2,000.00" in html
+    assert "1,680.00" in html
+    assert "主单" in html and "止盈" in html and "止损" in html
+    assert "AI填写" in html
+    assert "峰哥改过" not in html
+    assert "field-user" not in html
+
+
+def test_user_edited_field_is_marked_and_highlighted():
+    draft = _draft(extra={"field_origin": {"parent.limit_price": "user", "parent.qty": "ai"}})
+    parent = next(leg for leg in card_legs(draft) if leg["role"] == "parent")
+    by_key = {field["key"]: field for field in parent["fields"]}
+    assert by_key["limit_price"]["origin_zh"] == "峰哥改过"
+    assert by_key["qty"]["origin_zh"] == "AI填写"
+    assert by_key["notional_usd"]["origin"] == "user"
+    html = str(render_pending_card(_public(draft)))
+    assert "峰哥改过" in html
+    assert "field-user" in html
+    assert "AI填写" in html
+
+
+def test_hard_limit_reasons_use_remaining_config_not_cancelled_notional_cap():
+    class Cfg:
+        cushion_orange = 0.025
+        cushion_red = 0.025
+
+    assert hard_limit_reasons(_draft(), cfg=Cfg(), cushion=None) == []
+    assert hard_limit_reasons(_draft(), cfg=Cfg(), cushion=0.2) == []
+    low = hard_limit_reasons(_draft(), cfg=Cfg(), cushion=0.01)
+    assert low and "cushion_orange" in low[0]
+    assert "橙线" in low[0]
+    assert "15000" not in " ".join(low)
+    flagged = _draft(extra={"risk_checks": [{"gate": "daily_draft_count", "ok": False, "message": "今日规则草稿张数超了"}]})
+    reasons = hard_limit_reasons(flagged, cfg=Cfg(), cushion=0.5)
+    assert reasons == ["今日规则草稿张数超了"]
+    assert "峰哥 2026-10-05 11:15 已定" in HARD_LIMIT_NOTE
+    assert "按橙线 2.5% 触发" in HARD_LIMIT_NOTE
+
+
+def test_orange_line_triggers_at_two_and_a_half_percent_even_if_red_is_lower():
+    class Orange:
+        cushion_orange = 0.025
+        cushion_red = 0.0125
+
+    draft = _draft()
+    below = hard_limit_reasons(draft, cfg=Orange(), cushion=0.024)
+    exact = hard_limit_reasons(draft, cfg=Orange(), cushion=0.025)
+    above = hard_limit_reasons(draft, cfg=Orange(), cushion=0.026)
+    assert below and "触及或低于橙线 2.50%（risk.cushion_orange）" in below[0]
+    assert "2.40%" in below[0]
+    assert exact and "2.50%" in exact[0] and "橙线 2.50%" in exact[0]
+    assert above == []
+    # 红线已经降到 1.25% 时，2.4% 高于红线，仍按橙线再确认。
+    assert "cushion_red" not in below[0]
+
+    class MissingOrange:
+        cushion_red = 0.0125
+
+    fallback = hard_limit_reasons(draft, cfg=MissingOrange(), cushion=0.024)
+    assert fallback and "橙线 2.50%" in fallback[0]
+
+
+def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
+    engine.start()
+    fake.set_pnl(
+        AccountPnL(
+            daily_pnl=0.0,
+            unrealized_pnl=0.0,
+            realized_pnl=0.0,
+            net_liquidation=100000,
+            cushion=0.01,
+        )
+    )
+    message = engine.accept_chat_sentence(
+        "买入 AAPL 10 股 限价 180 止盈 200 触发价 170 限价 168",
+        actor="fengge",
+    )
+    assert "三条腿" in message
+    draft = engine.store.list_drafts()[-1]
+    client = TestClient(create_app(engine))
+    page = client.get("/")
+    text = page.text
+    pending = text.split('id="draft-pending"', 1)[1].split("</tbody>", 1)[0]
+    assert draft.id[:8].upper() in pending
+    assert "AAPL" in pending
+    assert "1,800.00" in pending
+    assert "还剩" in pending and "满 15 分钟不能确认" in pending
+    assert ">打开</a>" in pending and ">否决</button>" in pending
+    assert "口头「可以」只确认这一张" not in pending
+    assert f">{draft.id}<" not in pending
+    assert 'data-leg="parent"' not in pending
+    assert "没有不再询问" in text
+    assert 'type="checkbox"' not in text.split('id="confirm-dialog"', 1)[-1].split("</dialog>", 1)[0]
+
+    edited = client.post(
+        f"/actions/draft-fields/{draft.id}",
+        data={"parent.limit_price": "181", "parent.qty": "10"},
+        follow_redirects=False,
+    )
+    assert edited.status_code == 303
+    fresh = engine.store.get_draft(draft.id)
+    assert fresh.limit_price == 181
+    assert (fresh.extra or {})["field_origin"]["parent.limit_price"] == "user"
+    assert (fresh.extra or {})["field_origin"].get("parent.qty", "ai") == "ai"
+    again = client.get("/")
+    assert "峰哥改过" not in again.text.split('id="draft-pending"', 1)[1].split("</tbody>", 1)[0]
+
+    token = client.get(f"/actions/confirm-token/{draft.id}").json()["token"]
+    assert token
+    blocked = client.post(
+        f"/actions/confirm/{draft.id}",
+        data={"confirm_token": token, "ack_warnings": "0", "ack_over_limit": "0"},
+        follow_redirects=False,
+    )
+    assert blocked.status_code == 303
+    notice = client.get("/").text
+    assert "超过硬限制" in notice
+    assert "没有不再询问" in notice
+    assert engine.store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
+
+    skipped = client.post(
+        f"/actions/confirm/{draft.id}",
+        data={"confirm_token": token, "ack_over_limit": "1", "dont_ask_again": "1"},
+        follow_redirects=False,
+    )
+    assert skipped.status_code == 303
+    assert "没有不再询问" in client.get("/").text
+    assert engine.store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
+
+    done = client.post(
+        f"/actions/confirm/{draft.id}",
+        data={"confirm_token": token, "ack_over_limit": "1"},
+        follow_redirects=False,
+    )
+    assert done.status_code == 303
+    final = client.get("/").text
+    assert "交易开关未打开" in final
+    assert engine.cfg.trading_enabled is False
+
+
+def test_spoken_keyi_maps_to_the_card_short_id(engine):
+    engine.accept_chat_sentence("卖出 AAPL 5 股 限价 200", actor="fengge")
+    draft = engine.store.list_drafts()[-1]
+    short = short_draft_id(draft.id)
+    found, err = resolve_confirm_draft(engine.store, short.upper())
+    assert err == "" and found.id == draft.id
+    extra = draft.extra or {}
+
+    def cred(utterance, draft_id):
+        return {
+            "draft_id": draft_id,
+            "channel": "voice",
+            "confirmed_at": engine.clock.now_utc().isoformat(),
+            "actor": "fengge",
+            "utterance": utterance,
+            "symbol": draft.symbol,
+            "side": draft.side,
+            "qty": draft.qty,
+            "order_type": draft.order_type,
+            "limit_price": draft.limit_price,
+            "tif": extra.get("tif") or "DAY",
+            "notional": draft.notional_usd,
+        }
+
+    wrong = engine.confirm_and_submit(draft.id, cred(f"可以 {'f' * 8}", draft.id))
+    assert wrong["status"] == "rejected"
+    assert short.upper() in wrong["message"]
+    assert "只确认这一张" in wrong["message"]
+
+    bare = engine.confirm_and_submit(draft.id, cred("可以", ""))
+    assert bare["status"] == "rejected"
+    assert "最新" in bare["message"] or "草稿号" in bare["message"]
+
+    mapped = engine.confirm_and_submit(short, cred(f"可以 {short.upper()}", short))
+    assert mapped["status"] == "disabled"
+    assert "交易开关未打开" in mapped["message"]
+    assert engine.store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
+
+
+def test_expired_draft_cannot_be_confirmed(engine, clock):
+    engine.accept_chat_sentence("卖出 AAPL 5 股 限价 200", actor="fengge")
+    draft = engine.store.list_drafts()[-1]
+    clock.advance(16 * 60)
+    client = TestClient(create_app(engine))
+    page = client.get("/")
+    assert "已过期，不能确认" in page.text
+    assert f'href="#place?draft={draft.id}"' in page.text
+    token = client.get(f"/actions/confirm-token/{draft.id}")
+    assert token.status_code == 400
+    assert "15 分钟" in token.json()["error"]
+    outcome = engine.confirm_and_submit(
+        draft.id,
+        {
+            "draft_id": draft.id,
+            "channel": "panel",
+            "confirmed_at": engine.clock.now_utc().isoformat(),
+            "actor": "fengge",
+            "utterance": "",
+            "confirm_token": "ignored",
+        },
+    )
+    assert outcome["status"] == "rejected"
+    assert "15 分钟" in outcome["message"]
+    assert engine.store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
+    expired = engine.store.expire_due()
+    assert expired and expired[0].state == DraftState.EXPIRED
+
+
+def test_js_card_renders_the_same_phrases():
+    node = shutil.which("node")
+    if not node:
+        js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "draft-card.js").read_text(encoding="utf-8")
+        for phrase in ("主单", "止盈", "止损", "AI填写", "峰哥改过", NO_STOP_LOSS_ZH, "短号", "已过期，不能确认", "没有不再询问"):
+            assert phrase in js
+        return
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const context = { console, Date, setInterval: function () { return 0; }, clearInterval: function () {} };
+context.window = context;
+context.globalThis = context;
+context.document = { querySelectorAll: () => [], addEventListener: () => {} };
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), context);
+const html = context.DraftCard.pending({
+  id: "abcdef1234567890",
+  short_id: "ABCDEF12",
+  symbol: "AAPL",
+  side: "BUY",
+  qty: 10,
+  order_type: "LMT",
+  limit_price: 180,
+  tif: "DAY",
+  state_zh: "待峰哥确认",
+  rule_id: "chat",
+  con_id: 1,
+  source: "chat",
+  expired: false,
+  expires_in_sec: 600,
+  expiry_zh: "还剩 10 分 00 秒，满 15 分钟不能确认",
+  max_loss_zh: "无止损，亏损不封顶",
+  over_hard_limit: true,
+  hard_limit_reasons: ["保证金缓冲低"],
+  hard_limit_note: "峰哥 2026-10-05 11:15 已定：按橙线 2.5% 触发",
+  card_legs: [
+    {role:"parent", label:"主单", absent:false, side_zh:"买入", type_zh:"限价", qty_zh:"10 股", amount_zh:"1,800.00",
+      fields:[{key:"qty", name:"parent.qty", label:"数量", value:"10 股", raw:"10", origin:"ai", origin_zh:"AI填写", editable:true},
+              {key:"limit_price", name:"parent.limit_price", label:"限价", value:"180.00", raw:"180", origin:"user", origin_zh:"峰哥改过", editable:true}]},
+    {role:"take_profit", label:"止盈", absent:true, fields:[]},
+    {role:"stop", label:"止损", absent:true, fields:[]}
+  ]
+});
+if (!html.includes("无止损，亏损不封顶")) process.exit(2);
+if (!html.includes("峰哥改过") || !html.includes("field-user")) process.exit(3);
+if (!html.includes("AI填写")) process.exit(4);
+if ((html.match(/<article/g) || []).length !== 1) process.exit(5);
+if (!html.includes("没有不再询问")) process.exit(6);
+if (!html.includes("ABCDEF12")) process.exit(7);
+"""
+    path = ROOT / "src" / "ibkr_engine" / "web" / "static" / "draft-card.js"
+    done = subprocess.run([node, "-e", script, str(path)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+def _public(draft: Draft | None = None) -> dict:
+    from datetime import datetime, timezone
+
+    from ibkr_engine.draft_card import enrich_public_draft
+
+    item = draft or _draft()
+
+    class Cfg:
+        cushion_red = 0.025
+
+    payload = {
+        "id": item.id,
+        "rule_id": item.rule_id,
+        "symbol": item.symbol,
+        "con_id": item.con_id,
+        "side": item.side,
+        "qty": item.qty,
+        "limit_price": item.limit_price,
+        "order_type": item.order_type,
+        "state": item.state.value,
+        "state_zh": item.state_zh,
+        "reason": item.reason,
+        "notional_usd": item.notional_usd,
+        "tif": "DAY",
+        "sec_type": "STK",
+        "source": "chat",
+        "how_to_zh": "峰哥确认后才下单。",
+        "risk_checks": [],
+        "whatif_warnings": [],
+    }
+    return enrich_public_draft(payload, item, now=datetime(2026, 10, 3, 16, 5, tzinfo=timezone.utc), cfg=Cfg(), cushion=0.2)

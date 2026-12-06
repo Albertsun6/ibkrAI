@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>合天（Hetian）业务架构 · ArchiMate 3.2</title>
+  <style>
+    :root {
+      --background: #0b1120;
+      --card: #111827;
+      --card-muted: #0f172a;
+      --border: #243044;
+      --foreground: #f3f4f6;
+      --muted-foreground: #9ca3af;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --btn-hover: #1e293b;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    :root.light {
+      --background: #f1f5f9;
+      --card: #ffffff;
+      --card-muted: #f8fafc;
+      --border: #dbe3ee;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --btn-hover: #e2e8f0;
+      --shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+    body { padding: 16px; }
+    @media (min-width: 640px) { body { padding: 24px; } }
+    .wrap {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+    }
+    .header {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    @media (min-width: 1080px) {
+      .header {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+    }
+    .title-area { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .title-row h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--foreground);
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      color: var(--muted-foreground);
+      background: var(--card-muted);
+    }
+    .subtitle {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .btn, .hdr-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--foreground);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+      font-family: inherit;
+    }
+    .btn:hover, .hdr-link:hover { background: var(--btn-hover); }
+    .btn.muted { color: var(--muted-foreground); }
+    .btn.muted:hover { color: var(--foreground); }
+    .btn.active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .hdr-link {
+      color: var(--primary);
+      border-color: var(--border);
+      font-weight: 600;
+    }
+    .canvas-panel { padding: 12px; }
+    @media (min-width: 640px) { .canvas-panel { padding: 16px; } }
+    .svg-scroll { width: 100%; overflow-x: auto; }
+    .archi-svg {
+      width: 100%;
+      min-width: 1160px;
+      height: auto;
+      display: block;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+    }
+    .archi-node { cursor: pointer; transition: opacity 160ms ease, filter 160ms ease; }
+    .archi-node:hover { filter: brightness(1.06); }
+    .archi-edge { transition: opacity 160ms ease, stroke-width 160ms ease; }
+    .dimmed { opacity: 0.18; }
+    .selected-ring { stroke-width: 2.6 !important; }
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    @media (min-width: 1024px) {
+      .bottom-grid { grid-template-columns: 2fr 1fr; }
+    }
+    .inspector, .legend {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    .stereo {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .ins-desc {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--foreground);
+    }
+    .ins-cols {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      padding-top: 4px;
+    }
+    @media (min-width: 640px) {
+      .ins-cols { grid-template-columns: 1fr 1fr; }
+    }
+    .sub-box {
+      background: var(--card-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+    .sub-box-title {
+      font-weight: 600;
+      color: var(--muted-foreground);
+      margin-bottom: 4px;
+    }
+    .sub-box-body { color: var(--foreground); line-height: 1.6; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .legend-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .legend-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 8px; }
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1.5px solid var(--border);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .legend-rels {
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .legend-rels strong { color: var(--foreground); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Header & Viewpoint Controls -->
+    <header class="panel header">
+      <div class="title-area">
+        <div class="title-row">
+          <h1>合天（Hetian）业务架构图</h1>
+          <span class="badge">ArchiMate 3.2 · 8 模块 + AI 横切入口</span>
+        </div>
+        <p class="subtitle">
+          业务主链「选股 → 机会 → 交易 → 调仓 → 报告」（支持跳过机会直接交易）· 横切伴随面「跟踪」与「AI 副驾」· 支撑域「基础配置 / 数据与系统支撑」
+        </p>
+      </div>
+      <div class="toolbar" role="toolbar" aria-label="架构视角切换与主题控制">
+        <a href="hetian-manual.html" class="hdr-link">← 返回操作手册</a>
+        <button type="button" data-vp="all" class="btn view-btn active">全景视图（4 层）</button>
+        <button type="button" data-vp="business" class="btn view-btn">纯业务架构</button>
+        <button type="button" data-vp="ai-safety" class="btn view-btn">AI 与安全纵深</button>
+        <button type="button" id="resetBtn" class="btn muted">重置高亮</button>
+        <button type="button" id="themeToggleBtn" class="btn" aria-label="切换深浅色主题">浅色模式</button>
+      </div>
+    </header>
+
+    <!-- Main ArchiMate 3.2 Canvas -->
+    <section class="panel canvas-panel">
+      <div class="svg-scroll">
+        <svg id="archiSvg" class="archi-svg" viewBox="0 0 1320 980" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <!-- ArchiMate Arrowheads -->
+            <marker id="arrow-trigger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="currentColor" />
+            </marker>
+            <marker id="arrow-serving" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </marker>
+            <marker id="arrow-realize" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 10 6 L 1 10.5 z" class="marker-hollow" stroke="currentColor" stroke-width="1.4" />
+            </marker>
+          </defs>
+
+          <!-- LAYER BANDS (ArchiMate 3.2 4 Layers) -->
+          <!-- Band 1: Strategy Layer (Value Stream + Cross-cutting Tracking) -->
+          <g id="band-strategy">
+            <rect x="16" y="16" width="1288" height="236" rx="12" class="band-rect" data-layer="strategy" />
+            <text x="32" y="42" font-size="13" font-weight="700" class="band-label" data-layer="strategy">STRATEGY LAYER · 战略价值流层（业务域 6 大模块）</text>
+            <text x="1288" y="42" text-anchor="end" font-size="12" class="band-sub">Value Stream · Capability · Cross-cutting Guard</text>
+          </g>
+
+          <!-- Band 2: Business Layer (Actors, AI Cross-Cutting Service & Processes) -->
+          <g id="band-business">
+            <rect x="16" y="268" width="1288" height="278" rx="12" class="band-rect" data-layer="business" />
+            <text x="32" y="294" font-size="13" font-weight="700" class="band-label" data-layer="business">BUSINESS LAYER · 业务层（角色 / AI 意图服务 / 核心业务流程）</text>
+            <text x="1288" y="294" text-anchor="end" font-size="12" class="band-sub">Business Role · Business Service · Business Process</text>
+          </g>
+
+          <!-- Band 3: Application Layer (Core Engine & AI Services) -->
+          <g id="band-application">
+            <rect x="16" y="562" width="1288" height="202" rx="12" class="band-rect" data-layer="application" />
+            <text x="32" y="588" font-size="13" font-weight="700" class="band-label" data-layer="application">APPLICATION LAYER · 应用层（合天引擎组件与 17 项受控 MCP 工具）</text>
+            <text x="1288" y="588" text-anchor="end" font-size="12" class="band-sub">Application Component · Application Service</text>
+          </g>
+
+          <!-- Band 4: Technology & Support Layer (Support Domain 2 Modules) -->
+          <g id="band-technology">
+            <rect x="16" y="780" width="1288" height="184" rx="12" class="band-rect" data-layer="technology" />
+            <text x="32" y="806" font-size="13" font-weight="700" class="band-label" data-layer="technology">SUPPORT &amp; TECHNOLOGY LAYER · 非业务支撑域（基础配置 + 数据与系统支撑）</text>
+            <text x="1288" y="806" text-anchor="end" font-size="12" class="band-sub">Technology Node · System Software · Artifact</text>
+          </g>
+
+          <!-- ==================== EDGES (Rendered beneath nodes) ==================== -->
+          <g id="edgesLayer">
+            <!-- Value stream forward triggering -->
+            <path id="e-vs-1-2" class="archi-edge" data-from="vs-pick" data-to="vs-opp" data-rel="trigger" d="M 244 114 L 284 114" fill="none" stroke-width="2" marker-end="url(#arrow-trigger)" />
+            <path id="e-vs-2-3" class="archi-edge" data-from="vs-opp" data-to="vs-trade" data-rel="trigger" d="M 488 114 L 528 114" fill="none" stroke-width="2" marker-end="url(#arrow-trigger)" />
+            <path id="e-vs-3-4" class="archi-edge" data-from="vs-trade" data-to="vs-rebal" data-rel="trigger" d="M 762 114 L 802 114" fill="none" stroke-width="2" marker-end="url(#arrow-trigger)" />
+            <path id="e-vs-4-5" class="archi-edge" data-from="vs-rebal" data-to="vs-report" data-rel="trigger" d="M 1018 114 L 1058 114" fill="none" stroke-width="2" marker-end="url(#arrow-trigger)" />
+
+            <!-- Direct Trade bypass (skipping Opportunity) -->
+            <path id="e-bypass-trade" class="archi-edge" data-from="vs-pick" data-to="vs-trade" data-rel="flow" d="M 150 76 C 250 48, 540 48, 645 76" fill="none" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arrow-trigger)" />
+            <rect x="304" y="45" width="188" height="18" rx="4" class="edge-pill" />
+            <text id="e-bypass-label" class="archi-edge edge-label" data-from="vs-pick" data-to="vs-trade" x="398" y="58" text-anchor="middle" font-size="12" font-weight="600">可跳过「机会」直接进「交易」</text>
+
+            <!-- Tracking cross-cutting monitoring associations (terminate cleanly at y=150 chevron bottom edge) -->
+            <path id="e-track-opp" class="archi-edge" data-from="cap-track" data-to="vs-opp" data-rel="monitor" d="M 386 176 L 386 150" fill="none" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrow-serving)" />
+            <path id="e-track-trade" class="archi-edge" data-from="cap-track" data-to="vs-trade" data-rel="monitor" d="M 645 176 L 645 150" fill="none" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrow-serving)" />
+            <path id="e-track-rebal" class="archi-edge" data-from="cap-track" data-to="vs-rebal" data-rel="monitor" d="M 910 176 L 910 150" fill="none" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrow-serving)" />
+            <path id="e-track-report" class="archi-edge" data-from="cap-track" data-to="vs-report" data-rel="monitor" d="M 1166 176 L 1166 150" fill="none" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrow-serving)" />
+
+            <!-- Realization: Business Processes -> Value Stream (terminate cleanly at y=150 chevron bottom edge) -->
+            <path id="e-real-pick" class="archi-edge" data-from="bp-pick" data-to="vs-pick" data-rel="realize" d="M 140 428 L 140 150" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-real-opp" class="archi-edge" data-from="bp-opp" data-to="vs-opp" data-rel="realize" d="M 366 428 L 366 150" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-real-trade" class="archi-edge" data-from="bp-trade" data-to="vs-trade" data-rel="realize" d="M 605 428 L 605 150" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-real-track" class="archi-edge" data-from="bp-track" data-to="cap-track" data-rel="realize" d="M 812 428 L 812 234" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-real-rebal" class="archi-edge" data-from="bp-rebal" data-to="vs-rebal" data-rel="realize" d="M 970 428 L 970 150" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-real-report" class="archi-edge" data-from="bp-report" data-to="vs-report" data-rel="realize" d="M 1188 428 L 1188 150" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+
+            <!-- Roles & Services interactions in Business Layer -->
+            <path id="e-role-trader-guard" class="archi-edge" data-from="role-trader" data-to="bs-guard" data-rel="trigger" d="M 1030 356 L 1030 370" fill="none" stroke-width="1.8" marker-end="url(#arrow-trigger)" />
+            <path id="e-role-ai-svc" class="archi-edge" data-from="role-ai" data-to="bs-ai" data-rel="trigger" d="M 410 356 L 410 370" fill="none" stroke-width="1.8" marker-end="url(#arrow-trigger)" />
+
+            <!-- AI Service serving across all business processes -->
+            <path id="e-ai-bp1" class="archi-edge" data-from="bs-ai" data-to="bp-pick" data-rel="serving" d="M 220 412 L 150 428" fill="none" stroke-width="1.6" marker-end="url(#arrow-serving)" />
+            <path id="e-ai-bp2" class="archi-edge" data-from="bs-ai" data-to="bp-opp" data-rel="serving" d="M 366 412 L 366 428" fill="none" stroke-width="1.6" marker-end="url(#arrow-serving)" />
+            <path id="e-ai-bp3" class="archi-edge" data-from="bs-ai" data-to="bp-trade" data-rel="serving" d="M 550 412 L 590 428" fill="none" stroke-width="1.6" marker-end="url(#arrow-serving)" />
+            <path id="e-ai-bp4" class="archi-edge" data-from="bs-ai" data-to="bp-track" data-rel="serving" d="M 655 412 L 755 428" fill="none" stroke-width="1.6" marker-end="url(#arrow-serving)" />
+            <path id="e-ai-bp5" class="archi-edge" data-from="bs-ai" data-to="bp-rebal" data-rel="serving" d="M 695 408 C 820 420, 910 416, 955 428" fill="none" stroke-width="1.5" marker-end="url(#arrow-serving)" />
+            <path id="e-ai-bp6" class="archi-edge" data-from="bs-ai" data-to="bp-report" data-rel="serving" d="M 695 404 C 940 420, 1120 414, 1170 428" fill="none" stroke-width="1.5" marker-end="url(#arrow-serving)" />
+
+            <!-- Guard gating Trade & Track -->
+            <path id="e-guard-trade" class="archi-edge" data-from="bs-guard" data-to="bp-trade" data-rel="trigger" d="M 790 412 L 665 428" fill="none" stroke-width="2" marker-end="url(#arrow-trigger)" />
+            <path id="e-guard-track" class="archi-edge" data-from="bs-guard" data-to="bp-track" data-rel="serving" d="M 855 412 L 820 428" fill="none" stroke-width="1.6" marker-end="url(#arrow-serving)" />
+
+            <!-- Application Layer Realization -> Business Layer -->
+            <path id="e-app-pick" class="archi-edge" data-from="app-pick" data-to="bp-pick" data-rel="realize" d="M 136 606 L 136 528" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-app-opp" class="archi-edge" data-from="app-opp" data-to="bp-opp" data-rel="realize" d="M 358 606 L 358 528" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-app-trade" class="archi-edge" data-from="app-trade" data-to="bp-trade" data-rel="realize" d="M 592 606 L 592 528" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-app-track" class="archi-edge" data-from="app-track" data-to="bp-track" data-rel="realize" d="M 800 606 L 800 528" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-app-report" class="archi-edge" data-from="app-report" data-to="bp-rebal" data-rel="realize" d="M 1030 606 L 985 528" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-app-report2" class="archi-edge" data-from="app-report" data-to="bp-report" data-rel="realize" d="M 1150 606 L 1185 528" fill="none" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+
+            <!-- AI App Component -> AI Business Service & MCP serving -->
+            <path id="e-app-ai-svc" class="archi-edge" data-from="app-ai" data-to="bs-ai" data-rel="realize" d="M 420 694 C 250 688, 250 450, 290 412" fill="none" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrow-realize)" />
+            <path id="e-app-ai-trade" class="archi-edge" data-from="app-ai" data-to="app-trade" data-rel="serving" d="M 650 694 L 650 680" fill="none" stroke-width="1.8" marker-end="url(#arrow-serving)" />
+
+            <!-- Support Technology Layer -> Application Layer -->
+            <path id="e-tech-cfg-app" class="archi-edge" data-from="tech-config" data-to="app-trade" data-rel="serving" d="M 480 824 L 540 764" fill="none" stroke-width="1.6" marker-end="url(#arrow-serving)" />
+            <path id="e-tech-cfg-ai" class="archi-edge" data-from="tech-config" data-to="app-ai" data-rel="serving" d="M 380 824 L 420 752" fill="none" stroke-width="1.6" marker-end="url(#arrow-serving)" />
+            <path id="e-tech-data-track" class="archi-edge" data-from="tech-data" data-to="app-track" data-rel="serving" d="M 880 824 L 820 680" fill="none" stroke-width="1.6" marker-end="url(#arrow-serving)" />
+            <path id="e-tech-data-report" class="archi-edge" data-from="tech-data" data-to="app-report" data-rel="serving" d="M 1060 824 L 1090 680" fill="none" stroke-width="1.6" marker-end="url(#arrow-serving)" />
+          </g>
+
+          <!-- ==================== LAYER 1: STRATEGY NODES ==================== -->
+          <!-- 1. 选股 (Value Stream Chevron) -->
+          <g id="vs-pick" class="archi-node" data-id="vs-pick" data-layer="strategy" data-vp="all business">
+            <path d="M 36 78 L 222 78 L 244 114 L 222 150 L 36 150 L 54 114 Z" class="node-strategy" stroke-width="1.8" />
+            <text x="142" y="108" text-anchor="middle" font-size="15" font-weight="700" class="txt-main">1. 选股</text>
+            <text x="142" y="129" text-anchor="middle" font-size="12" class="txt-sub">候选池 · 关注 · 多图筛票</text>
+          </g>
+
+          <!-- 2. 机会 (Value Stream Chevron) -->
+          <g id="vs-opp" class="archi-node" data-id="vs-opp" data-layer="strategy" data-vp="all business">
+            <path d="M 284 78 L 466 78 L 488 114 L 466 150 L 284 150 L 302 114 Z" class="node-strategy" stroke-width="1.8" />
+            <text x="388" y="108" text-anchor="middle" font-size="15" font-weight="700" class="txt-main">2. 机会</text>
+            <text x="388" y="129" text-anchor="middle" font-size="12" class="txt-sub">研判 · 期权高低点选优</text>
+          </g>
+
+          <!-- 3. 交易 (Value Stream Chevron - standalone capable) -->
+          <g id="vs-trade" class="archi-node" data-id="vs-trade" data-layer="strategy" data-vp="all business ai-safety">
+            <path d="M 528 78 L 740 78 L 762 114 L 740 150 L 528 150 L 546 114 Z" class="node-strategy" stroke-width="1.8" />
+            <text x="646" y="108" text-anchor="middle" font-size="15" font-weight="700" class="txt-main">3. 交易</text>
+            <text x="646" y="129" text-anchor="middle" font-size="12" class="txt-sub">独立执行 · 下单/改撤单</text>
+          </g>
+
+          <!-- 4. 调仓 (Value Stream Chevron) -->
+          <g id="vs-rebal" class="archi-node" data-id="vs-rebal" data-layer="strategy" data-vp="all business">
+            <path d="M 802 78 L 996 78 L 1018 114 L 996 150 L 802 150 L 820 114 Z" class="node-strategy" stroke-width="1.8" />
+            <text x="912" y="108" text-anchor="middle" font-size="15" font-weight="700" class="txt-main">4. 调仓</text>
+            <text x="912" y="129" text-anchor="middle" font-size="12" class="txt-sub">头寸经营 · 展期/再平衡</text>
+          </g>
+
+          <!-- 5. 报告 (Value Stream Chevron) -->
+          <g id="vs-report" class="archi-node" data-id="vs-report" data-layer="strategy" data-vp="all business">
+            <path d="M 1058 78 L 1266 78 L 1288 114 L 1266 150 L 1058 150 L 1076 114 Z" class="node-strategy" stroke-width="1.8" />
+            <text x="1174" y="108" text-anchor="middle" font-size="15" font-weight="700" class="txt-main">5. 报告</text>
+            <text x="1174" y="129" text-anchor="middle" font-size="12" class="txt-sub">账本归因 · 结算与复盘</text>
+          </g>
+
+          <!-- Cross-cutting Capability: 跟踪 (Tracking) -->
+          <g id="cap-track" class="archi-node" data-id="cap-track" data-layer="strategy" data-vp="all business ai-safety">
+            <rect x="284" y="176" width="1004" height="58" rx="10" class="node-strategy-alt" stroke-width="1.8" />
+            <!-- ArchiMate Capability 3-block icon -->
+            <g transform="translate(300, 192)" class="icon-stroke">
+              <rect x="0" y="8" width="7" height="7" fill="none" stroke-width="1.4" />
+              <rect x="8" y="8" width="7" height="7" fill="none" stroke-width="1.4" />
+              <rect x="8" y="0" width="7" height="7" fill="none" stroke-width="1.4" />
+            </g>
+            <text x="326" y="201" font-size="14" font-weight="700" class="txt-main">跟踪（横切监控与动态风控面 · Capability）</text>
+            <text x="326" y="221" font-size="12" class="txt-sub">实时持仓敞口 · 期权 Greeks · 保证金安全垫（5% / 2.5% / 1.25%）· 突发新闻与异动告警 · 挂单变更追溯 · 手工单隔离保护</text>
+          </g>
+
+          <!-- ==================== LAYER 2: BUSINESS ROLES, SERVICES & PROCESSES ==================== -->
+          <!-- Role: AI Copilot Agent -->
+          <g id="role-ai" class="archi-node" data-id="role-ai" data-layer="business" data-vp="all business ai-safety">
+            <rect x="36" y="308" width="744" height="48" rx="6" class="node-ai" stroke-width="1.8" />
+            <text x="52" y="330" font-size="13" font-weight="700" class="txt-main">Business Role · AI 副驾代理（意图压缩入口：文字 / 全双工实时语音 · 物理无发单权）</text>
+            <text x="52" y="347" font-size="12" class="txt-sub">Auto 智能路由（本地 Qwen 只读导航 + 云端 Gemini / Codex 策略分析）· 17 项受控 MCP 工具</text>
+          </g>
+
+          <!-- Role: Human Trader -->
+          <g id="role-trader" class="archi-node" data-id="role-trader" data-layer="business" data-vp="all business ai-safety">
+            <rect x="802" y="308" width="486" height="48" rx="6" class="node-business" stroke-width="1.8" />
+            <text x="818" y="330" font-size="13" font-weight="700" class="txt-main">Business Role · 交易决策者 / 操盘人</text>
+            <text x="818" y="347" font-size="12" class="txt-sub">唯一资金确认权 · 人眼核对预览窗 · 手动改配与网关只读锁管理</text>
+          </g>
+
+          <!-- Cross-cutting Business Service: AI Intent & Controlled Preview -->
+          <g id="bs-ai" class="archi-node" data-id="bs-ai" data-layer="business" data-vp="all business ai-safety">
+            <rect x="36" y="370" width="664" height="42" rx="21" class="node-ai" stroke-width="1.8" />
+            <text x="58" y="390" font-size="13" font-weight="700" class="txt-main">Business Service · AI 意图直达与受控预览服务</text>
+            <text x="58" y="405" font-size="12" class="txt-sub">跨模块一句话调起 · 生成 preview_id 锁与 1 秒防误触确认弹窗 · 绝不静默报单</text>
+          </g>
+
+          <!-- Cross-cutting Business Service: Triple Safety Gate -->
+          <g id="bs-guard" class="archi-node" data-id="bs-guard" data-layer="business" data-vp="all business ai-safety">
+            <rect x="720" y="370" width="568" height="42" rx="21" class="node-safety" stroke-width="1.8" />
+            <text x="742" y="390" font-size="13" font-weight="700" class="txt-main">Business Service · 三重报单安全门禁（Hard Guardrails）</text>
+            <text x="742" y="405" font-size="12" class="txt-sub">1. 环境交易开关 · 2. 单次确认令牌 + CSRF 锁 · 3. IB Gateway 非只读 · 实时行情校验</text>
+          </g>
+
+          <!-- 6 Business Processes -->
+          <g id="bp-pick" class="archi-node" data-id="bp-pick" data-layer="business" data-vp="all business">
+            <rect x="36" y="428" width="194" height="100" rx="10" class="node-business" stroke-width="1.6" />
+            <text x="50" y="454" font-size="13" font-weight="700" class="txt-main">选股池与多图筛选</text>
+            <text x="50" y="476" font-size="12" class="txt-sub">• 自选关注与板块过滤</text>
+            <text x="50" y="495" font-size="12" class="txt-sub">• 4/6/9 宫格多图看盘</text>
+            <text x="50" y="514" font-size="12" class="txt-sub">• 自定义列与快捷切票</text>
+          </g>
+
+          <g id="bp-opp" class="archi-node" data-id="bp-opp" data-layer="business" data-vp="all business">
+            <rect x="246" y="428" width="212" height="100" rx="10" class="node-business" stroke-width="1.6" />
+            <text x="260" y="454" font-size="13" font-weight="700" class="txt-main">机会研判与期权选优</text>
+            <text x="260" y="476" font-size="12" class="txt-sub">• 长桥 K 线缩放 / 逐笔</text>
+            <text x="260" y="495" font-size="12" class="txt-sub">• σ 波动带与 SEC 档案</text>
+            <text x="260" y="514" font-size="12" class="txt-sub">• 日内高低点 BS 选优</text>
+          </g>
+
+          <g id="bp-trade" class="archi-node" data-id="bp-trade" data-layer="business" data-vp="all business ai-safety">
+            <rect x="474" y="428" width="224" height="100" rx="10" class="node-business" stroke-width="1.6" />
+            <text x="488" y="454" font-size="13" font-weight="700" class="txt-main">受控下单与改撤执行</text>
+            <text x="488" y="476" font-size="12" class="txt-sub">• 正股 / 期权 10+ 单型</text>
+            <text x="488" y="495" font-size="12" class="txt-sub">• whatIf 保证金先试算</text>
+            <text x="488" y="514" font-size="12" class="txt-sub">• 括号单 / 条件单 / 改撤</text>
+          </g>
+
+          <g id="bp-track" class="archi-node" data-id="bp-track" data-layer="business" data-vp="all business ai-safety">
+            <rect x="714" y="428" width="184" height="100" rx="10" class="node-business" stroke-width="1.6" />
+            <text x="728" y="454" font-size="13" font-weight="700" class="txt-main">动态监控与追溯</text>
+            <text x="728" y="476" font-size="12" class="txt-sub">• 持仓安全垫与到期预警</text>
+            <text x="728" y="495" font-size="12" class="txt-sub">• 挂单状态与变更追溯</text>
+            <text x="728" y="514" font-size="12" class="txt-sub">• 持仓新闻情绪高亮</text>
+          </g>
+
+          <g id="bp-rebal" class="archi-node" data-id="bp-rebal" data-layer="business" data-vp="all business">
+            <rect x="914" y="428" width="174" height="100" rx="10" class="node-business" stroke-width="1.6" />
+            <text x="928" y="454" font-size="13" font-weight="700" class="txt-main">头寸与批次回配</text>
+            <text x="928" y="476" font-size="12" class="txt-sub">• 持仓止盈止损 OCA</text>
+            <text x="928" y="495" font-size="12" class="txt-sub">• 期权展期（两腿串联）</text>
+            <text x="928" y="514" font-size="12" class="txt-sub">• FIFO / 手动批次改配</text>
+          </g>
+
+          <g id="bp-report" class="archi-node" data-id="bp-report" data-layer="business" data-vp="all business">
+            <rect x="1104" y="428" width="184" height="100" rx="10" class="node-business" stroke-width="1.6" />
+            <text x="1118" y="454" font-size="13" font-weight="700" class="txt-main">账本归因与报告</text>
+            <text x="1118" y="476" font-size="12" class="txt-sub">• 净值 TWR 与日历盈亏</text>
+            <text x="1118" y="495" font-size="12" class="txt-sub">• 标的归因与操作报告</text>
+            <text x="1118" y="514" font-size="12" class="txt-sub">• 收盘日报与借券/利息</text>
+          </g>
+
+          <!-- ==================== LAYER 3: APPLICATION COMPONENTS ==================== -->
+          <g id="app-pick" class="archi-node" data-id="app-pick" data-layer="application" data-vp="all">
+            <rect x="36" y="606" width="194" height="74" rx="8" class="node-app" stroke-width="1.6" />
+            <text x="50" y="630" font-size="13" font-weight="700" class="txt-main">选股与自选引擎</text>
+            <text x="50" y="650" font-size="12" class="txt-sub">picks_market.py · DeskTable</text>
+            <text x="50" y="668" font-size="12" class="txt-sub">入口：#desk / #positions</text>
+          </g>
+
+          <g id="app-opp" class="archi-node" data-id="app-opp" data-layer="application" data-vp="all">
+            <rect x="246" y="606" width="212" height="74" rx="8" class="node-app" stroke-width="1.6" />
+            <text x="260" y="630" font-size="13" font-weight="700" class="txt-main">长桥详情与区间选权</text>
+            <text x="260" y="650" font-size="12" class="txt-sub">desk-chart.js · range_pricer.py</text>
+            <text x="260" y="668" font-size="12" class="txt-sub">入口：#stock/代码 · T 型链</text>
+          </g>
+
+          <g id="app-trade" class="archi-node" data-id="app-trade" data-layer="application" data-vp="all ai-safety">
+            <rect x="474" y="606" width="224" height="74" rx="8" class="node-app" stroke-width="1.6" />
+            <text x="488" y="630" font-size="13" font-weight="700" class="txt-main">统一票据与唯一报单口</text>
+            <text x="488" y="650" font-size="12" class="txt-sub">order_preview.py · submit.py</text>
+            <text x="488" y="668" font-size="12" class="txt-sub">唯一 placeOrder / 全撤口</text>
+          </g>
+
+          <g id="app-track" class="archi-node" data-id="app-track" data-layer="application" data-vp="all ai-safety">
+            <rect x="714" y="606" width="224" height="74" rx="8" class="node-app" stroke-width="1.6" />
+            <text x="728" y="630" font-size="13" font-weight="700" class="txt-main">快照风控与追溯服务</text>
+            <text x="728" y="650" font-size="12" class="txt-sub">engine_snapshot · history_store</text>
+            <text x="728" y="668" font-size="12" class="txt-sub">入口：#orders / #risk / #news</text>
+          </g>
+
+          <g id="app-report" class="archi-node" data-id="app-report" data-layer="application" data-vp="all">
+            <rect x="954" y="606" width="334" height="74" rx="8" class="node-app" stroke-width="1.6" />
+            <text x="968" y="630" font-size="13" font-weight="700" class="txt-main">三栏账本、调仓配对与归因引擎</text>
+            <text x="968" y="650" font-size="12" class="txt-sub">ledger.py · trader_reports.py · pnl_reports.py</text>
+            <text x="968" y="668" font-size="12" class="txt-sub">入口：#returns · #fills · #reports（日报）</text>
+          </g>
+
+          <!-- Cross-cutting Application Component: AI Copilot & Auto Router -->
+          <g id="app-ai" class="archi-node" data-id="app-ai" data-layer="application" data-vp="all ai-safety">
+            <rect x="36" y="694" width="1252" height="58" rx="8" class="node-ai" stroke-width="1.8" />
+            <text x="54" y="718" font-size="13" font-weight="700" class="txt-main">AI 多引擎副驾与智能路由组件（ai_router.py · routes_ai.py · gemini_live.py · codex_ai.py · local_llm.py · mcp_readonly.py）</text>
+            <text x="54" y="738" font-size="12" class="txt-sub">Auto 规则分流（本地 Qwen 只读/切页 6 工具白名单 · 云端 Gemini 3 Flash / 3.8 Live / Codex CLI 处理交易预览与复杂归因 · 云端线程锁定 + CSRF 守卫）</text>
+          </g>
+
+          <!-- ==================== LAYER 4: SUPPORT & TECHNOLOGY LAYER ==================== -->
+          <g id="tech-config" class="archi-node" data-id="tech-config" data-layer="technology" data-vp="all ai-safety">
+            <rect x="36" y="824" width="606" height="122" rx="10" class="node-tech" stroke-width="1.8" />
+            <text x="54" y="852" font-size="14" font-weight="700" class="txt-main">支撑域 1 · 基础配置（Base Configuration）</text>
+            <text x="54" y="876" font-size="12" class="txt-sub">• 非敏感参数：engine.yaml（安全垫阈值 5%/2.5%/1.25% · 速率预算 40/s · 120/m）</text>
+            <text x="54" y="896" font-size="12" class="txt-sub">• 双环境硬隔离：8787 实盘（4001 只读看盘/历史）vs 8788 模拟（4002 独立库试单）</text>
+            <text x="54" y="916" font-size="12" class="txt-sub">• 密钥与开关：macOS Keychain + .env · IBKR_ENGINE_TRADING_ENABLED · client_id=71</text>
+            <text x="54" y="936" font-size="12" class="txt-sub">• 面板鉴权与列表：Tailscale / Token 鉴权 · watchlist_panel.json · order_rules.yaml</text>
+          </g>
+
+          <g id="tech-data" class="archi-node" data-id="tech-data" data-layer="technology" data-vp="all ai-safety">
+            <rect x="662" y="824" width="626" height="122" rx="10" class="node-tech" stroke-width="1.8" />
+            <text x="680" y="852" font-size="14" font-weight="700" class="txt-main">支撑域 2 · 数据与系统支撑（Data &amp; System Support）</text>
+            <text x="680" y="876" font-size="12" class="txt-sub">• 券商总线：IB Gateway（4001/4002）+ SafeBroker 只读包装 + 双行情池/防刷限流器</text>
+            <text x="680" y="896" font-size="12" class="txt-sub">• 持久化底座：SQLite WAL（engine.db：drafts · submit_log · order_change_log · executions）</text>
+            <text x="680" y="916" font-size="12" class="txt-sub">• 外部数据源：IBKR Flex Web Service（仅实盘历史净值/借券费/利息）· 新闻/SEC 档案库</text>
+            <text x="680" y="936" font-size="12" class="txt-sub">• 系统守护：launchd（com.fengge.ibkr-engine）· SSE 实时流 · #status / #pacing 自检</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Bottom Grid: Click Inspector + ArchiMate 3.2 Legend -->
+    <div class="bottom-grid">
+      <section id="inspector" class="panel inspector">
+        <div class="card-head">
+          <div class="head-left">
+            <span id="insBadge" class="badge">点击上方任意模块</span>
+            <h2 id="insTitle">合天 8 模块 + AI 横切架构说明</h2>
+          </div>
+          <span id="insStereo" class="stereo">ArchiMate 3.2</span>
+        </div>
+        <p id="insDesc" class="ins-desc">
+          点击图中任意方框或价值流节点，可高亮其上下游依赖并查看对应的业务定义、安全边界与真实代码/页面入口。
+        </p>
+        <div class="ins-cols">
+          <div class="sub-box">
+            <div class="sub-box-title">核心能力与边界</div>
+            <div id="insCaps" class="sub-box-body">
+              • 6 业务域模块：选股、机会、交易、跟踪、调仓、报告<br />
+              • 2 支撑域模块：基础配置、数据与系统支撑<br />
+              • AI 副驾作为横切意图入口贯穿业务层，物理无发单权
+            </div>
+          </div>
+          <div class="sub-box">
+            <div class="sub-box-title">界面入口与代码映射</div>
+            <div id="insRefs" class="sub-box-body mono">#positions · #desk · #stock/代码 · #orders · #returns · #drafts · #news · #status</div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel legend">
+        <h2 class="legend-title">ArchiMate 3.2 图例</h2>
+        <div class="legend-grid">
+          <div class="legend-item"><span class="swatch" id="lg-strategy"></span><span>Strategy 价值流/跟踪</span></div>
+          <div class="legend-item"><span class="swatch" id="lg-business"></span><span>Business 角色/流程</span></div>
+          <div class="legend-item"><span class="swatch" id="lg-app"></span><span>Application 应用组件</span></div>
+          <div class="legend-item"><span class="swatch" id="lg-tech"></span><span>Support 技术支撑域</span></div>
+          <div class="legend-item"><span class="swatch" id="lg-ai"></span><span>AI 副驾横切层</span></div>
+          <div class="legend-item"><span class="swatch" id="lg-safe"></span><span>三重报单安全门禁</span></div>
+        </div>
+        <div class="legend-rels">
+          <div><strong>━━▶</strong> Triggering：业务流顺序触发</div>
+          <div><strong>╌╌▶</strong> Flow：跳过「机会」直接进「交易」</div>
+          <div><strong>╌╌▷</strong> Realization：下层实现上层流程</div>
+          <div><strong>──&gt;</strong> Serving：AI / 支撑域提供服务</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var DETAILS = {
+        "vs-pick": {
+          badge: "业务域 · 模块 1",
+          title: "1. 选股（Value Stream Stage）",
+          stereo: "<<ValueStream>>",
+          desc: "从全市场候选池、板块主题与关注列表中筛出当日重点关注标的；既可传给「机会」深度研判，也可跳过机会直接发起「交易」。",
+          caps: "• 关注胶囊同步（顶栏最多 10 只 / 关注面板最多 30 只）\n• 选股 34 列指标与多维筛选器（#screener）\n• 1/2/4/6/9 宫格多图联动与周期批切换",
+          refs: "界面：#desk / #picks / #follow / #watch / #screener\n代码：picks_market.py · desk-picks-data.js"
+        },
+        "vs-opp": {
+          badge: "业务域 · 模块 2",
+          title: "2. 机会（Value Stream Stage）",
+          stereo: "<<ValueStream>>",
+          desc: "围绕单个标的做深度多空验证与衍生品定价，把模糊想法量化为可执行的入场价、目标价与期权合约方案。",
+          caps: "• 长桥风格分时/K 线缩放、逐笔成交（<1s BBO）与成交统计\n• IV/HV 日内 σ 波动带、估值对比与 SEC 二层档案\n• T 型期权链（≤16 档实时扫链）与 Range Pricer 日内高低点选优",
+          refs: "界面：#stock/代码（图表 / 期权链 / 今日 / 财务 / 估值 / 档案 / 简况）\n代码：option_range_pricer.py · desk-options.js · desk-range-pricer.js"
+        },
+        "vs-trade": {
+          badge: "业务域 · 模块 3（可独立直入）",
+          title: "3. 交易（Value Stream Stage）",
+          stereo: "<<ValueStream>>",
+          desc: "独立且完整的交易执行层。既能承接「机会」输出的条件单/期权方案，也能不经「选股/机会」直接在任意页面右侧票据独立下单或改撤单。",
+          caps: "• 统一右侧票据：正股 11 种 / 期权 5 种安全单型（禁期权 MKT）\n• 下单前强制 preview_id 摘要锁 + whatIf 保证金试算\n• 活动委托改价、单笔撤单与本人二次确认「一键全撤」",
+          refs: "界面：右侧下单抽屉 / #place / #orders / #drafts / #ai-drafts\n代码：order-ticket.js · order_preview.py · trading/submit.py"
+        },
+        "cap-track": {
+          badge: "业务域 · 模块 4（横切控面）",
+          title: "4. 跟踪（Cross-Cutting Capability）",
+          stereo: "<<Capability>>",
+          desc: "横切伴随「机会 → 交易 → 调仓 → 报告」全周期的动态监控与风控面：盯持仓敞口、防保证金失控、跟挂单流转、捕突发风险。",
+          caps: "• 账户净清算、安全垫三色预警（黄 5% / 橙 2.5% / 红 1.25%）\n• 持仓 24 数据列 + Greeks、期权到期提醒、持仓新闻标红\n• 挂单 7 状态多选过滤、4 源变更追溯时间线与手工单隔离保护",
+          refs: "界面：#positions · #orders（追溯/归档）· #risk · #news · #status\n代码：engine_snapshot.py · desk-books-orders.js · order_history_store.py"
+        },
+        "vs-rebal": {
+          badge: "业务域 · 模块 5",
+          title: "5. 调仓（Value Stream Stage）",
+          stereo: "<<ValueStream>>",
+          desc: "聚焦成交后的头寸经营、持仓保护与资产再平衡，超越单笔发单动作。",
+          caps: "• 持仓一键平仓（自动扣减在途挂单可平数）或挂止盈止损 OCA\n• 期权两腿展期（第 1 腿实际成交后才解锁第 2 腿，防双倍仓）\n• 跨日平仓批次由 FIFO 切换为手动原子重配或一键恢复",
+          refs: "界面：#positions（平仓/OCA/展期）· #returns（批次回配）\n代码：order-ticket.js · order-ticket-opt.js · routes_traders.py"
+        },
+        "vs-report": {
+          badge: "业务域 · 模块 6",
+          title: "6. 报告（Value Stream Stage）",
+          stereo: "<<ValueStream>>",
+          desc: "沉淀所有交易结果与资金明细，回答「赚亏从哪来、谁操作的、成本扣了多少」。",
+          caps: "• 双人分账（合作/我）不改总账：净值 TWR 曲线、每日盈亏日历与三层展开\n• 标的归因、跨日自定义操作报告、成交流水（#returns?tab=fills）\n• 收盘 Markdown 日报（#reports）、做空借券费、融资利息与 CSV 导出",
+          refs: "界面：#returns · #returns?tab=fills · #reports\n代码：ledger.py · trader_reports.py · pnl_reports.py"
+        },
+        "role-ai": {
+          badge: "AI 横切层",
+          title: "AI 副驾代理（Business Role）",
+          stereo: "<<BusinessRole>>",
+          desc: "面向操盘人的「意图压缩入口」，支持文字与免按键 / 全双工实时语音，但物理上绝不直接拥有发单权限。",
+          caps: "• 通过 17 个受控 MCP 工具（9 只读 + 8 受控操控）读取看板与操作界面\n• 交易意图仅调用 prepare_order_preview 弹出确认窗，绝不返回 confirm_token\n• 每轮运行绑定短期 run_id + run_token，结束即吊销",
+          refs: "界面：Cmd/Ctrl+J / 左栏「AI」右侧停靠副驾\n代码：mcp_readonly.py · ai_actions.py"
+        },
+        "role-trader": {
+          badge: "唯一确认主体",
+          title: "交易决策者 / 操盘人（Business Role）",
+          stereo: "<<BusinessRole>>",
+          desc: "系统内唯一拥有资金动用权、网关解锁权与最终确认权的人类主体。",
+          caps: "• 亲自核对 preview 弹窗并点击确认提交（AI 弹窗强制 1 秒冷却）\n• 控制 IB Gateway Read-Only API 开关与周日 2FA\n• 管理草稿否决、改价、一键全撤与手工单（TWS/App 自行处理）",
+          refs: "鉴权：同源 + X-CSRF-Token + 一次性 confirm_token"
+        },
+        "bs-ai": {
+          badge: "AI 业务服务",
+          title: "AI 意图直达与受控预览服务",
+          stereo: "<<BusinessService>>",
+          desc: "把跨多页的查询、选权计算、配对与下单填单压缩为一句指令，并在关键资金动作上强制停在确认窗。",
+          caps: "• Auto 智能路由：≤60 字简单只读/导航走本地 6 工具白名单，交易/分析锁云端\n• 生成服务端摘要锁 preview_id（180s TTL）+ 1 秒防误触确认弹窗\n• 高风险删除（整份操作报告/清空自选）触发一次性二次确认卡",
+          refs: "接口：/api/ai/stream · /api/ai/live-ws · /api/order-ticket/preview"
+        },
+        "bs-guard": {
+          badge: "安全底线",
+          title: "三重报单安全门禁",
+          stereo: "<<BusinessService>>",
+          desc: "合天的确定性资金防线，任何模型、AI 工具或旁路接口都无法绕过。",
+          caps: "• 锁 1：环境变量 IBKR_ENGINE_TRADING_ENABLED（yaml 不读）\n• 锁 2：人工 confirm_token + preview_id 摘要锁 + X-CSRF-Token 校验\n• 锁 3：IB Gateway 非只读 + 冻结/延时行情禁确认 + 1% 偏离拦截",
+          refs: "唯一入口：trading/submit.py（placeOrder / .transmit=True / reqGlobalCancel）"
+        },
+        "bp-pick": {
+          badge: "业务流程",
+          title: "选股池与多图筛选",
+          stereo: "<<BusinessProcess>>",
+          desc: "支撑「选股」价值流：维护关注标的、指标排序筛选及多宫格联动看盘。",
+          caps: "• DeskTable 列配置双写\n• 顶栏关注胶囊（10 只）与关注面板（30 只）联动",
+          refs: "#desk / #picks · desk-picks-data.js"
+        },
+        "bp-opp": {
+          badge: "业务流程",
+          title: "机会研判与期权选优",
+          stereo: "<<BusinessProcess>>",
+          desc: "支撑「机会」价值流：K 线/逐笔研判、高低点反解 IV 与 Call/Put 净 ROI 排序。",
+          caps: "• 最多 16 档实时链订阅\n• 5 分钟方案缓存与点差扣佣计算",
+          refs: "#stock/代码 · desk-range-pricer.js"
+        },
+        "bp-trade": {
+          badge: "业务流程",
+          title: "受控下单与改撤执行",
+          stereo: "<<BusinessProcess>>",
+          desc: "支撑「交易」价值流：校验票据参数、试算 whatIf、发送 placeOrder 与改撤单。",
+          caps: "• 阻断手工单在网页误改误撤\n• 表单/JSON 统一 CSRF 防护",
+          refs: "#orders · #place · order-ticket.js"
+        },
+        "bp-track": {
+          badge: "业务流程",
+          title: "动态监控与追溯",
+          stereo: "<<BusinessProcess>>",
+          desc: "支撑「跟踪」横切面：秒级快照风控评估、4 源委托差分追溯与新闻高亮。",
+          caps: "• order_change_log 全周期差分\n• 跨 IP / 冻结行情 / 速率预算告警",
+          refs: "#orders · #risk · #news"
+        },
+        "bp-rebal": {
+          badge: "业务流程",
+          title: "头寸与批次回配",
+          stereo: "<<BusinessProcess>>",
+          desc: "支撑「调仓」价值流：持仓保护单、两腿展期控制与平仓归属批次改配。",
+          caps: "• 可平数量扣减在途挂单防超卖\n• 原子手动重配与恢复 FIFO",
+          refs: "#positions · #returns"
+        },
+        "bp-report": {
+          badge: "业务流程",
+          title: "账本归因与报告",
+          stereo: "<<BusinessProcess>>",
+          desc: "支撑「报告」价值流：汇总实时与 Flex 历史成交，输出净值、归因与结算报告。",
+          caps: "• 实盘 Flex 自动追平历史净值与借券费\n• 每日美东收盘后产出日报",
+          refs: "#returns · #reports"
+        },
+        "app-pick": {
+          badge: "应用组件",
+          title: "选股与自选引擎",
+          stereo: "<<ApplicationComponent>>",
+          desc: "负责股票池加载、自选增删排序与双行情池切换。",
+          caps: "• 切换页面自动释放旧行情线\n• 避免超出 IB 并发上限",
+          refs: "picks_market.py · watchlist_panel.py"
+        },
+        "app-opp": {
+          badge: "应用组件",
+          title: "长桥详情与区间选权",
+          stereo: "<<ApplicationComponent>>",
+          desc: "提供个股长桥交互图表、逐笔买卖方向推断（<1s BBO）与 BS 区间选权。",
+          caps: "• 逐笔 10190 退避与 15s 冷却\n• 区间选权防偏离锁定预览",
+          refs: "desk-chart.js · engine_options_range.py"
+        },
+        "app-trade": {
+          badge: "应用组件",
+          title: "统一票据与唯一报单口",
+          stereo: "<<ApplicationComponent>>",
+          desc: "系统唯一允许调用 placeOrder 与 reqGlobalCancel 的核心组件。",
+          caps: "• SafeBroker 物理拦截越权调用\n• OrderPreviewStore 一次性摘要锁",
+          refs: "trading/submit.py · ib/safe_client.py"
+        },
+        "app-track": {
+          badge: "应用组件",
+          title: "快照风控与追溯服务",
+          stereo: "<<ApplicationComponent>>",
+          desc: "引擎 tick 主循环组装实时快照、执行风控检查并记录 IB 委托回调差分。",
+          caps: "• 30–60 秒定时全量对账兜底\n• 4 源时间线合并展示",
+          refs: "runtime.py · engine_snapshot.py · order_history_store.py"
+        },
+        "app-report": {
+          badge: "应用组件",
+          title: "三栏账本、调仓配对与归因引擎",
+          stereo: "<<ApplicationComponent>>",
+          desc: "承接成交流水去重、FIFO/手动配对、操盘人结算与日报生成。",
+          caps: "• 跨源去重（实时 + Flex 回填）\n• 保留券商原口径盈亏与佣金",
+          refs: "ledger.py · trader_reports.py · engine_flex.py"
+        },
+        "app-ai": {
+          badge: "AI 应用组件",
+          title: "AI 多引擎副驾与智能路由",
+          stereo: "<<ApplicationComponent>>",
+          desc: "统一桥接 Auto 规则路由器、Gemini 3 Flash / 3.8 Live、Codex CLI 与本地 llama.cpp。",
+          caps: "• Auto 下本地只放行 6 项只读/导航工具\n• 云端线程锁定防短回复降级丢失上下文",
+          refs: "ai_router.py · routes_ai.py · local_llm.py · gemini_live.py"
+        },
+        "tech-config": {
+          badge: "支撑域 · 模块 7",
+          title: "基础配置（Base Configuration）",
+          stereo: "<<Node>>",
+          desc: "独立于日常交易主流的系统参数与环境边界基建。",
+          caps: "• config/engine.yaml：端口、安全垫阈值、节奏上限\n• 双环境铁律：8787 实盘（4001/只读）vs 8788 模拟（4002/独立库）\n• 密钥与开关：Keychain / .env、client_id=71 防混手工单",
+          refs: "config.py · secrets.py · config/engine.yaml"
+        },
+        "tech-data": {
+          badge: "支撑域 · 模块 8",
+          title: "数据与系统支撑（Data & System Support）",
+          stereo: "<<Node>>",
+          desc: "为全业务流提供底层券商连接、持久化存储、外部历史同步与进程高可用保障。",
+          caps: "• IB Gateway + 40/s · 120/m 速率预算保险丝\n• SQLite WAL（drafts / submit_log / order_change_log / observed_executions）\n• Flex Web Service · 新闻源 · launchd 崩溃自动拉起",
+          refs: "ibapi_session.py · db.py · flex.py · #status · #pacing"
+        }
+      };
+
+      var svg = document.getElementById("archiSvg");
+      var nodes = Array.prototype.slice.call(svg.querySelectorAll(".archi-node"));
+      var edges = Array.prototype.slice.call(svg.querySelectorAll(".archi-edge"));
+      var bands = Array.prototype.slice.call(svg.querySelectorAll(".band-rect"));
+      var bandLabels = Array.prototype.slice.call(svg.querySelectorAll(".band-label"));
+      var vpButtons = Array.prototype.slice.call(document.querySelectorAll(".view-btn"));
+      var themeBtn = document.getElementById("themeToggleBtn");
+      var currentVp = "all";
+      var currentSelected = null;
+
+      try {
+        if (localStorage.getItem("hetian.docs.theme") === "light") {
+          document.documentElement.classList.add("light");
+        }
+      } catch (_e) {}
+
+      function themePalette() {
+        var isLight = document.documentElement.classList.contains("light");
+        if (isLight) {
+          return {
+            band: {
+              strategy: { fill: "#FFFBEB", stroke: "#F59E0B", txt: "#92400E" },
+              business: { fill: "#FEFCE8", stroke: "#EAB308", txt: "#854D0E" },
+              application: { fill: "#EFF6FF", stroke: "#3B82F6", txt: "#1E40AF" },
+              technology: { fill: "#ECFDF5", stroke: "#10B981", txt: "#065F46" }
+            },
+            nodes: {
+              "node-strategy": { fill: "#FDE68A", stroke: "#D97706" },
+              "node-strategy-alt": { fill: "#FEF3C7", stroke: "#B45309" },
+              "node-business": { fill: "#FEF08A", stroke: "#CA8A04" },
+              "node-app": { fill: "#BFDBFE", stroke: "#2563EB" },
+              "node-tech": { fill: "#A7F3D0", stroke: "#059669" },
+              "node-ai": { fill: "#E9D5FF", stroke: "#7C3AED" },
+              "node-safety": { fill: "#FECACA", stroke: "#DC2626" }
+            },
+            txtMain: "#111827",
+            txtSub: "#374151",
+            bandSub: "#6B7280",
+            edge: { trigger: "#374151", flow: "#D97706", realize: "#4B5563", serving: "#7C3AED", monitor: "#0D9488" },
+            hollowFill: "#FFFFFF"
+          };
+        }
+        return {
+          band: {
+            strategy: { fill: "#231B0E", stroke: "#B45309", txt: "#FBBF24" },
+            business: { fill: "#211E0F", stroke: "#A16207", txt: "#FDE047" },
+            application: { fill: "#0F1D32", stroke: "#1D4ED8", txt: "#60A5FA" },
+            technology: { fill: "#0C231B", stroke: "#047857", txt: "#34D399" }
+          },
+          nodes: {
+            "node-strategy": { fill: "#422B0D", stroke: "#F59E0B" },
+            "node-strategy-alt": { fill: "#38240D", stroke: "#D97706" },
+            "node-business": { fill: "#3B330E", stroke: "#EAB308" },
+            "node-app": { fill: "#172E52", stroke: "#3B82F6" },
+            "node-tech": { fill: "#11372A", stroke: "#10B981" },
+            "node-ai": { fill: "#2E1A4A", stroke: "#A78BFA" },
+            "node-safety": { fill: "#45171A", stroke: "#F87171" }
+          },
+          txtMain: "#F9FAFB",
+          txtSub: "#D1D5DB",
+          bandSub: "#9CA3AF",
+          edge: { trigger: "#E5E7EB", flow: "#FBBF24", realize: "#9CA3AF", serving: "#C4B5FD", monitor: "#2DD4BF" },
+          hollowFill: "#111827"
+        };
+      }
+
+      function applyTheme() {
+        var isLight = document.documentElement.classList.contains("light");
+        if (themeBtn) {
+          themeBtn.textContent = isLight ? "深色模式" : "浅色模式";
+        }
+        var pal = themePalette();
+        bands.forEach(function (el) {
+          var l = el.getAttribute("data-layer");
+          el.setAttribute("fill", pal.band[l].fill);
+          el.setAttribute("stroke", pal.band[l].stroke);
+          el.setAttribute("stroke-width", "1.4");
+        });
+        bandLabels.forEach(function (el) {
+          var l = el.getAttribute("data-layer");
+          el.setAttribute("fill", pal.band[l].txt);
+        });
+        Array.prototype.forEach.call(svg.querySelectorAll(".band-sub"), function (el) {
+          el.setAttribute("fill", pal.bandSub);
+        });
+        Object.keys(pal.nodes).forEach(function (cls) {
+          Array.prototype.forEach.call(svg.querySelectorAll("." + cls), function (el) {
+            el.setAttribute("fill", pal.nodes[cls].fill);
+            el.setAttribute("stroke", pal.nodes[cls].stroke);
+          });
+        });
+        Array.prototype.forEach.call(svg.querySelectorAll(".txt-main"), function (el) {
+          el.setAttribute("fill", pal.txtMain);
+        });
+        Array.prototype.forEach.call(svg.querySelectorAll(".txt-sub"), function (el) {
+          el.setAttribute("fill", pal.txtSub);
+        });
+        Array.prototype.forEach.call(svg.querySelectorAll(".icon-stroke"), function (el) {
+          el.setAttribute("stroke", pal.txtMain);
+        });
+        Array.prototype.forEach.call(svg.querySelectorAll(".marker-hollow"), function (el) {
+          el.setAttribute("fill", pal.hollowFill);
+        });
+        Array.prototype.forEach.call(svg.querySelectorAll(".edge-pill"), function (el) {
+          el.setAttribute("fill", pal.band.strategy.fill);
+        });
+        edges.forEach(function (el) {
+          if (el.classList.contains("edge-label")) {
+            el.setAttribute("fill", pal.edge.flow);
+            return;
+          }
+          var rel = el.getAttribute("data-rel") || "trigger";
+          var col = pal.edge[rel] || pal.edge.trigger;
+          el.setAttribute("stroke", col);
+          el.style.color = col;
+        });
+        var lgMap = {
+          "lg-strategy": "node-strategy",
+          "lg-business": "node-business",
+          "lg-app": "node-app",
+          "lg-tech": "node-tech",
+          "lg-ai": "node-ai",
+          "lg-safe": "node-safety"
+        };
+        Object.keys(lgMap).forEach(function (id) {
+          var box = document.getElementById(id);
+          if (!box) return;
+          var st = pal.nodes[lgMap[id]];
+          box.style.backgroundColor = st.fill;
+          box.style.borderColor = st.stroke;
+        });
+      }
+
+      function refreshVisibility() {
+        nodes.forEach(function (n) {
+          var vps = (n.getAttribute("data-vp") || "all").split(/\s+/);
+          var inVp = currentVp === "all" || vps.indexOf(currentVp) >= 0;
+          var shape = n.querySelector("rect, path");
+          if (shape) shape.classList.remove("selected-ring");
+          if (!currentSelected) {
+            n.classList.toggle("dimmed", !inVp);
+          } else {
+            var id = n.getAttribute("data-id");
+            var connected = id === currentSelected;
+            edges.forEach(function (e) {
+              var f = e.getAttribute("data-from");
+              var t = e.getAttribute("data-to");
+              if ((f === currentSelected && t === id) || (t === currentSelected && f === id)) {
+                connected = true;
+              }
+            });
+            n.classList.toggle("dimmed", !(connected && inVp));
+            if (id === currentSelected && shape) shape.classList.add("selected-ring");
+          }
+        });
+
+        edges.forEach(function (e) {
+          var f = e.getAttribute("data-from");
+          var t = e.getAttribute("data-to");
+          var fn = document.getElementById(f);
+          var tn = document.getElementById(t);
+          var fIn = fn && !fn.classList.contains("dimmed");
+          var tIn = tn && !tn.classList.contains("dimmed");
+          if (currentSelected) {
+            var hit = f === currentSelected || t === currentSelected;
+            e.classList.toggle("dimmed", !(hit && fIn && tIn));
+          } else {
+            e.classList.toggle("dimmed", !(fIn && tIn));
+          }
+        });
+      }
+
+      function renderMultiLine(el, text) {
+        while (el.firstChild) el.removeChild(el.firstChild);
+        var lines = String(text || "").split("\n");
+        lines.forEach(function (line, idx) {
+          if (idx > 0) el.appendChild(document.createElement("br"));
+          el.appendChild(document.createTextNode(line));
+        });
+      }
+
+      function renderInspector(id) {
+        var info = DETAILS[id];
+        if (!info) return;
+        document.getElementById("insBadge").textContent = info.badge;
+        document.getElementById("insTitle").textContent = info.title;
+        document.getElementById("insStereo").textContent = info.stereo;
+        document.getElementById("insDesc").textContent = info.desc;
+        renderMultiLine(document.getElementById("insCaps"), info.caps);
+        renderMultiLine(document.getElementById("insRefs"), info.refs);
+      }
+
+      nodes.forEach(function (n) {
+        n.addEventListener("click", function () {
+          var id = n.getAttribute("data-id");
+          currentSelected = currentSelected === id ? null : id;
+          if (currentSelected) renderInspector(currentSelected);
+          refreshVisibility();
+        });
+      });
+
+      vpButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          currentVp = btn.getAttribute("data-vp") || "all";
+          vpButtons.forEach(function (b) { b.classList.toggle("active", b === btn); });
+          currentSelected = null;
+          refreshVisibility();
+        });
+      });
+
+      document.getElementById("resetBtn").addEventListener("click", function () {
+        currentSelected = null;
+        currentVp = "all";
+        vpButtons.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-vp") === "all"); });
+        refreshVisibility();
+      });
+
+      if (themeBtn) {
+        themeBtn.addEventListener("click", function () {
+          var isLight = document.documentElement.classList.toggle("light");
+          try {
+            localStorage.setItem("hetian.docs.theme", isLight ? "light" : "dark");
+          } catch (_e) {}
+          applyTheme();
+        });
+      }
+
+      applyTheme();
+      window.addEventListener("themechange", applyTheme);
+    })();
+  </script>
+</body>
+</html>

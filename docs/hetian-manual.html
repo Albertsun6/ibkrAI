@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>合天全栈架构与业务操作规程 · 2026-12-06</title>
+  <style>
+    :root {
+      --background: #0b1120;
+      --card: #111827;
+      --card-muted: #0f172a;
+      --border: #243044;
+      --foreground: #f3f4f6;
+      --muted-foreground: #9ca3af;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --ai: #a78bfa;
+      --ai-soft: rgba(167, 139, 250, 0.14);
+      --code-bg: #080d1a;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    :root.light {
+      --background: #f1f5f9;
+      --card: #ffffff;
+      --card-muted: #f8fafc;
+      --border: #dbe3ee;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --accent-soft: rgba(37, 99, 235, 0.10);
+      --ok: #059669;
+      --ok-soft: rgba(5, 150, 105, 0.10);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.10);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.10);
+      --ai: #7c3aed;
+      --ai-soft: rgba(124, 58, 237, 0.10);
+      --code-bg: #f1f5f9;
+      --shadow: 0 6px 24px rgba(15, 23, 42, 0.07);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.55;
+      font-size: 14px;
+    }
+    .shell {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    @media (min-width: 768px) { .shell { padding: 24px; } }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+    }
+    .topbar {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    @media (min-width: 1080px) {
+      .topbar {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+    }
+    .brand { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .brand-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .brand h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--muted-foreground);
+    }
+    .badge.primary { color: var(--primary); border-color: var(--primary); background: var(--accent-soft); }
+    .badge.ok { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+    .badge.warn { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+    .badge.danger { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
+    .badge.ai { color: var(--ai); background: var(--ai-soft); border-color: transparent; }
+    .subtitle { margin: 0; font-size: 13px; color: var(--muted-foreground); }
+    .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .btn, .nav-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--foreground);
+      cursor: pointer;
+      text-decoration: none;
+      font-family: inherit;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .btn:hover, .nav-link-btn:hover { background: var(--accent-soft); border-color: var(--primary); }
+    .nav-link-btn.primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .nav-link-btn.primary:hover { opacity: 0.92; }
+
+    /* Top KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(1, 1fr);
+      gap: 12px;
+    }
+    @media (min-width: 640px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1080px) { .kpi-grid { grid-template-columns: repeat(4, 1fr); } }
+    .kpi {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .kpi-k { font-size: 12px; color: var(--muted-foreground); font-weight: 600; }
+    .kpi-v { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    .kpi-sub { font-size: 12px; color: var(--muted-foreground); }
+
+    /* Search & Filter Bar */
+    .controls {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .search-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .search-box {
+      position: relative;
+      flex: 1 1 280px;
+      display: flex;
+      align-items: center;
+    }
+    .search-box input {
+      width: 100%;
+      padding: 9px 76px 9px 12px;
+      font-size: 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--foreground);
+      outline: none;
+      font-family: inherit;
+    }
+    .search-box input:focus { border-color: var(--primary); }
+    .search-clear {
+      position: absolute;
+      right: 8px;
+      padding: 3px 8px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--card);
+      color: var(--muted-foreground);
+      cursor: pointer;
+    }
+    .search-clear[hidden] { display: none; }
+    .match-stat { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pill {
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--muted-foreground);
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 140ms ease;
+    }
+    .pill:hover { color: var(--foreground); border-color: var(--primary); }
+    .pill.on {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+
+    /* Main Workspace Layout: Sticky TOC + Content */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (min-width: 1024px) {
+      .workspace { grid-template-columns: 248px 1fr; }
+    }
+    .toc {
+      padding: 14px;
+    }
+    @media (min-width: 1024px) {
+      .toc {
+        position: sticky;
+        top: 16px;
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+      }
+    }
+    .toc-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted-foreground);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin: 0 0 8px 0;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .toc-list a {
+      display: block;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      text-decoration: none;
+      transition: background 120ms ease, color 120ms ease;
+    }
+    .toc-list a:hover, .toc-list a.active {
+      background: var(--accent-soft);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .section-block { display: flex; flex-direction: column; gap: 12px; }
+    .section-block[hidden] { display: none; }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 2px;
+    }
+    .section-head h2 { margin: 0; font-size: 17px; font-weight: 700; }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    @media (min-width: 900px) {
+      .cards-grid.two-col { grid-template-columns: 1fr 1fr; }
+    }
+
+    /* Collapsible SOP Card */
+    .sop-card {
+      padding: 0;
+      overflow: hidden;
+    }
+    .sop-card[hidden] { display: none; }
+    .sop-head {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--foreground);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .sop-head:hover { background: var(--card-muted); }
+    .sop-head-l { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+    .sop-title { font-size: 15px; font-weight: 700; }
+    .sop-route {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: var(--primary);
+    }
+    .chev {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      transition: transform 150ms ease;
+      flex-shrink: 0;
+    }
+    .sop-card.is-collapsed .chev { transform: rotate(-90deg); }
+    .sop-body {
+      padding: 0 16px 14px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .sop-card.is-collapsed .sop-body { display: none; }
+    .sop-body ul { margin: 10px 0 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+    .sop-body p { margin: 10px 0 0 0; color: var(--foreground); }
+    .sop-meta {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--card-muted);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .mono, code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+    }
+    code {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+    }
+
+    /* Tables */
+    .tbl-wrap { overflow-x: auto; padding: 14px 16px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted-foreground);
+      background: var(--card-muted);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: 0; }
+    tr[hidden] { display: none; }
+    kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--foreground);
+    }
+
+    /* Command Copy Blocks */
+    .cmd-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+    .cmd-card[hidden] { display: none; }
+    .cmd-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cmd-title { font-size: 14px; font-weight: 700; }
+    .copy-btn {
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--foreground);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .copy-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .copy-btn.copied { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+    pre {
+      margin: 0;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.55;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--foreground);
+    }
+    .empty-state {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--muted-foreground);
+      font-size: 13px;
+    }
+    .empty-state[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Header -->
+    <header class="panel topbar">
+      <div class="brand">
+        <div class="brand-row">
+          <h1>合天全栈架构与业务操作规程</h1>
+          <span class="badge primary">2026-12-06</span>
+          <span class="badge">WBS × MECE · 功能与操作分离</span>
+          <span class="badge">ArchiMate 3.2 · 8 模块 + AI 横切</span>
+        </div>
+        <p class="subtitle">
+          定位：第一部分先按五层框架定「业务目标 → 原则边界 → 核心能力 → WBS 功能」，第二部分独立承接「界面操作 SOP 与运维命令」（纯离线可用 · 零外部依赖）
+        </p>
+      </div>
+      <div class="top-actions">
+        <a href="hetian-function-board.html" class="nav-link-btn">独立功能看板 ↗</a>
+        <a href="hetian-business-archimate.html" class="nav-link-btn primary">打开 ArchiMate 3.2 架构图 ↗</a>
+        <button type="button" id="toggleAllBtn" class="btn">全部收起</button>
+        <button type="button" id="themeBtn" class="btn" aria-label="切换深浅色主题">浅色模式</button>
+      </div>
+    </header>
+
+    <!-- 4 KPI Cards -->
+    <section class="kpi-grid" aria-label="系统关键指标概览">
+      <div class="panel kpi">
+        <div class="kpi-k">业务拓扑结构</div>
+        <div class="kpi-v">8 模块 + AI 横切</div>
+        <div class="kpi-sub">6 业务域（交易可直入）+ 2 支撑域</div>
+      </div>
+      <div class="panel kpi">
+        <div class="kpi-k">AI 与受控 MCP</div>
+        <div class="kpi-v">17 项工具（9 读 / 8 控）</div>
+        <div class="kpi-sub">Auto 路由：本地 6 白名单 / 云端 pin 锁</div>
+      </div>
+      <div class="panel kpi">
+        <div class="kpi-k">报单安全防线</div>
+        <div class="kpi-v">三重报单锁 · 默认零报单</div>
+        <div class="kpi-sub">唯一 placeOrder / 全撤口：submit.py</div>
+      </div>
+      <div class="panel kpi">
+        <div class="kpi-k">双环境硬隔离</div>
+        <div class="kpi-v">8787 实盘 / 8788 模拟</div>
+        <div class="kpi-sub">4001 只读看盘 vs 4002 独立库试单</div>
+      </div>
+    </section>
+
+    <!-- Search & Module Filter Pills -->
+    <section class="panel controls" aria-label="检索与模块筛选">
+      <div class="search-row">
+        <div class="search-box">
+          <input id="searchInput" type="search" placeholder="实时全文检索：模块、#路由、快捷键、错误码 (如 162 / 321 / 10190 / Range Pricer / 8788)..." autocomplete="off" />
+          <button type="button" id="clearSearchBtn" class="search-clear" hidden>清空</button>
+        </div>
+        <span id="matchStat" class="match-stat">显示全部条目</span>
+      </div>
+      <div class="pills" id="filterPills" role="tablist" aria-label="按架构模块筛选">
+        <button type="button" class="pill on" data-mod="all">全部</button>
+        <button type="button" class="pill" data-mod="m1">1. 选股</button>
+        <button type="button" class="pill" data-mod="m2">2. 机会</button>
+        <button type="button" class="pill" data-mod="m3">3. 交易</button>
+        <button type="button" class="pill" data-mod="m4">4. 跟踪</button>
+        <button type="button" class="pill" data-mod="m5">5. 调仓</button>
+        <button type="button" class="pill" data-mod="m6">6. 报告</button>
+        <button type="button" class="pill" data-mod="m7">7. 基础配置</button>
+        <button type="button" class="pill" data-mod="m8">8. 数据支撑</button>
+        <button type="button" class="pill" data-mod="ai">AI 副驾</button>
+        <button type="button" class="pill" data-mod="safety">安全与排障</button>
+      </div>
+    </section>
+
+    <!-- Sticky TOC + Main Content -->
+    <div class="workspace">
+      <aside class="panel toc" aria-label="目录导航">
+        <h2 class="toc-title">规程目录</h2>
+        <ul class="toc-list" id="tocList">
+          <li><a href="#sec-wbs-framework">零、五层标准框架与确认进度</a></li>
+          <li><a href="#sec-wbs-picks">零·1、模块 1 · 选股（WBS × MECE）</a></li>
+          <li><a href="#sec-matrix">一、ArchiMate 模块速查矩阵</a></li>
+          <li><a href="#sec-safety">二、三重安全锁与双环境隔离</a></li>
+          <li><a href="#sec-ai">三、AI 智能路由、语音与 4-Gate</a></li>
+          <li><a href="#sec-business">四、业务域 1–6 逐页 SOP</a></li>
+          <li><a href="#sec-support">五、支撑域 7–8 与运维命令</a></li>
+          <li><a href="#sec-shortcuts">六、全局快捷键速查</a></li>
+          <li><a href="#sec-faq">七、常见报错与 FAQ 排障</a></li>
+        </ul>
+      </aside>
+
+      <main class="content" id="manualContent">
+        <div id="emptyNotice" class="panel empty-state" hidden>
+          未找到匹配的条目。请尝试清空搜索词或切换筛选胶囊为「全部」。
+        </div>
+
+        <!-- 0. WBS x MECE Standard Framework -->
+        <section id="sec-wbs-framework" class="section-block" data-section>
+          <div class="section-head">
+            <h2>零、标准五层功能架构框架（先调研再发展 · 功能与操作分离）</h2>
+          </div>
+          <div class="cards-grid two-col">
+            <article class="panel sop-card" data-mod="m1" data-tags="五层框架 WBS MECE 先调研再发展 业务目标 原则 能力 功能 操作分离">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge primary">通用模板</span>
+                  <span class="sop-title">自顶向下五层确认规范（L1 → L5）</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>原则（Research-First）</strong>：任何策略、架构与功能重构前，先调研业界标杆与最佳实践，再结合自身诉求演进。</li>
+                  <li><strong>L1 业务目标（Why）</strong>：用一句大白话讲清本模块解决什么实战问题。</li>
+                  <li><strong>L2 核心原则与 MECE 边界</strong>：写清必须守住的硬原则，以及「什么归本模块、什么不归本模块」（互斥穷尽）。</li>
+                  <li><strong>L3 业务能力（Capabilities）</strong>：支撑目标与原则的 3–5 项顶层能力。</li>
+                  <li><strong>L4 WBS 功能拆解（1.x.y）</strong>：分解可交付功能点，并标明 <code>已上线</code> / <code>待开盘刷新</code> / <code>缺口·待补</code> / <code>待拍板</code>。</li>
+                  <li><strong>L5 独立操作规程（SOP）</strong>：界面按钮与步骤严格剥离，统一放在下方的操作 SOP 章节（第四至七章）及《<a href="合天操作手册.md" style="color: var(--primary);">合天操作手册</a>》第 5.2 节。</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m1" data-tags="进度总表 选股 机会 交易 跟踪 调仓 报告 AI 支撑">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">8 模块 + AI 进度</span>
+                  <span class="sop-title">全系统逐条确认总表</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>模块 1 · 选股</strong>：<span class="badge ok">方向已定稿（大盘高波 · 待定阈值后开发）</span></li>
+                  <li><strong>模块 2 · 机会（#stock/代码）</strong>：<span class="badge">待按五层模板展开</span></li>
+                  <li><strong>模块 3 · 交易 &amp; 模块 4 · 跟踪</strong>：<span class="badge">待按五层模板展开</span></li>
+                  <li><strong>模块 5 · 调仓 &amp; 模块 6 · 报告</strong>：<span class="badge">待按五层模板展开</span></li>
+                  <li><strong>AI 横切 &amp; 支撑域 7–8</strong>：<span class="badge">待按五层模板展开</span></li>
+                </ul>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 0.1 Module 1 Picks WBS x MECE -->
+        <section id="sec-wbs-picks" class="section-block" data-section>
+          <div class="section-head">
+            <h2>零·1、模块 1 · 选股（WBS × MECE · 大盘高波定稿）</h2>
+          </div>
+          <div class="cards-grid two-col">
+            <article class="panel sop-card" data-mod="m1" data-tags="选股 业务目标 大盘高波 大市值 高波动率 流动性 窄价差 ADR IV RS 热点 边界">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge primary">L1 目标 + L2 原则与边界</span>
+                  <span class="sop-title">为什么选 &amp; 大盘高波四大硬原则</span>
+                  <span class="badge ok">已通过 Claude+Codex 评审</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>L1 业务目标（大白话）</strong>：从美股<strong>大盘与行业龙头</strong>中精准挑出<strong>「市值盘子够大、日内与期权波动够大有肉吃、买卖价差极窄随时能脱身」</strong>的高弹性标的池，淘汰小盘噪音与低波死水票。</li>
+                  <li><strong>L2 核心策略导向</strong>：<strong>大盘高波导向</strong>（明确排除小盘低质股、低波动防守底仓与被动宏观压舱）。</li>
+                  <li><strong>原则 1 · 大盘规模底线</strong>：设定大市值与行业龙头硬门槛（含缺失市值不误放行），保证机构深度与基本面底盘，过滤微盘风险。</li>
+                  <li><strong>原则 2 · 高流动性与窄买卖价差</strong>：聚焦交易摩擦——正股绝对日均成交额大、盘口价差极窄；期权链同步要求高持仓量（OI）与窄 Bid-Ask 价差。</li>
+                  <li><strong>原则 3 · 高波动率与高日内波幅</strong>：锁定 20 日平均日内振幅（<code>ADR%</code> / <code>ATR%</code>）高且期权 <code>IV / IV Rank</code> 活跃的标的，保证正股波段与期权权利金空间。</li>
+                  <li><strong>原则 4 · 强相对强度与事件催化</strong>：紧跟主线龙头、<code>RS</code> 相对强度及财报/事件催化下的相对自身均量异动（<code>rVol</code>，与原则 2 绝对量能正交）。</li>
+                  <li><strong>MECE 职责边界（按用途划界）</strong>：候选比对、迷你行情、打开交易票据归「选股」；单股深析（Range Pricer/期权链/档案）与合约选择归「机会」；下单校验归「交易」；持仓风险监控归「跟踪」。</li>
+                </ul>
+                <div class="sop-meta">业界对标：Qullamaggie（ADR% + 成交额） · SMB（Stocks in Play） · Tastytrade（期权 IV Rank + 窄价差）</div>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m1" data-tags="选股 核心能力 标的池 看板 筛选器 多图 自审">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge ok">L3 核心能力（MECE 4 项）</span>
+                  <span class="sop-title">支撑大盘高波选股的四项核心能力</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>1.1 大盘高波标的池构建与量化治理</strong>：按大市值门槛、流动性/窄价差底线、波动率与催化规则建池、打分并隔离维护主题池与人工自选。</li>
+                  <li><strong>1.2 多维行情与波动率看板展示</strong>：集中展示全时段价量、流动性、价差、估值与波动率指标，并提示断线/过时状态。</li>
+                  <li><strong>1.3 多条件动态规则筛选</strong>：按预设策略或自定义指标区间在池内过滤目标。</li>
+                  <li><strong>1.4 多标的同屏对比与上下文衔接</strong>：支持 1–9 宫格 K 线同屏比对，衔接右侧迷你详情、打开交易票据与进入个股深析。</li>
+                </ul>
+                <div class="sop-meta">评审结论：MECE 四维正交（规模 × 摩擦 × 弹性 × 动能），下一会话拍板大市值具体阈值与 #50 作废确认后，优先落地 <code>1.1.3</code>（引擎）与 <code>1.2.1</code>/<code>1.3.1</code>（上表与筛选）。L5 操作见第四至七章及《合天操作手册》§5.2。</div>
+              </div>
+            </article>
+          </div>
+
+          <div class="panel table-wrap" style="margin-top: 12px;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 78px;">WBS 编号</th>
+                  <th style="width: 110px;">所属能力</th>
+                  <th style="width: 170px;">功能点</th>
+                  <th>功能描述（仅定义做什么，不含操作步骤）</th>
+                  <th style="width: 240px;">现状与开发缺口</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-mod="m1">
+                  <td><code>1.1.1</code></td>
+                  <td>标的池构建</td>
+                  <td>大盘高波主题池管理</td>
+                  <td>维护主题池与分组排序（<code>BUCKET_ORDER</code>），按大盘高波淘汰低波票</td>
+                  <td><span class="badge warn">待按新口径重构</span> 现 65 只 11 组（34 常规估算/1 新股估算/30 缺估算），待定作废 <code>#50</code> 底仓及调「银行」组至「能源」后（<code>#220</code>）</td>
+                </tr>
+                <tr data-mod="m1">
+                  <td><code>1.1.2</code></td>
+                  <td>标的池构建</td>
+                  <td>流动性与真实价差评分</td>
+                  <td><strong>严格不含市值</strong>；按正股成交额/量/真实点差与期权链 OI/价差打分</td>
+                  <td><span class="badge warn">待开盘刷新</span> <code>#220</code> 现滞后至 <code>10-02</code>（5 只至 <code>10-08</code>）；期权 OI 与链上价差待补入评分</td>
+                </tr>
+                <tr data-mod="m1">
+                  <td><code>1.1.3</code></td>
+                  <td>标的池构建</td>
+                  <td><strong>大盘高波量化指标引擎</strong></td>
+                  <td>执行大市值门槛（缺值不放行），计算 <code>ADR%</code>、<code>ATR%</code>、<code>IV Rank</code>、<code>RS</code> 与 <code>rVol</code>（复用 <code>f2/f3</code> 链路）</td>
+                  <td><span class="badge danger">缺口 · 最高优</span> 现有涨幅/市值/量比，但 <code>ADR%</code> / <code>IV Rank</code> / <code>RS</code> / 催化均未进入选股；需先定市值下限</td>
+                </tr>
+                <tr data-mod="m1">
+                  <td><code>1.1.4</code></td>
+                  <td>标的池构建</td>
+                  <td>人工自选与快捷池隔离</td>
+                  <td>独立维护 30 只关注与 10 只快捷胶囊，Gateway 校验合约且防重跑覆盖</td>
+                  <td><span class="badge ok">已上线</span> <code>watchlist_panel.json</code> + <code>picks_manual.py</code></td>
+                </tr>
+                <tr data-mod="m1">
+                  <td><code>1.2.1</code></td>
+                  <td>多维看板</td>
+                  <td>34 列高密度看板与预设</td>
+                  <td>展示行情/盘前夜盘/估值涨幅/流动性指标（呈现能力）</td>
+                  <td><span class="badge ok">已上线</span> <code>stock_picks.json</code> 已有 <code>liquidity_score / spread_pct / adv_usd</code> 尚未上表；待上表并增高波预设（依赖 <code>1.1.3</code>）</td>
+                </tr>
+                <tr data-mod="m1">
+                  <td><code>1.2.2</code></td>
+                  <td>多维看板</td>
+                  <td>全时段行情与过时标识</td>
+                  <td>覆盖盘前盘中盘后夜盘；断线或超时自动灰化防误判</td>
+                  <td><span class="badge ok">已上线</span> PR #224 已闭环</td>
+                </tr>
+                <tr data-mod="m1">
+                  <td><code>1.3.1</code></td>
+                  <td>动态筛选</td>
+                  <td>池内多维筛选与策略存档</td>
+                  <td>提供 4 套预设及板块/市值/PE/股息组合筛选与条件保存（入池依赖 <code>1.1.4</code>）</td>
+                  <td><span class="badge ok">已上线</span> 需修缺市值仍通过「大市值」预设的漏洞；待增「大盘高波 + 窄价差」预设（依赖 <code>1.1.3</code>）</td>
+                </tr>
+                <tr data-mod="m1">
+                  <td><code>1.3.2</code></td>
+                  <td>动态筛选</td>
+                  <td>全市场大盘高波扫描扩展</td>
+                  <td>决定仅筛本地 65+ 只池，还是接入全美股大盘高波 Scanner 扩池</td>
+                  <td><span class="badge warn">待拍板</span> 需定是否接入全市场扫描</td>
+                </tr>
+                <tr data-mod="m1">
+                  <td><code>1.4.1</code></td>
+                  <td>同屏对比</td>
+                  <td>1–9 宫格多图与周期联动</td>
+                  <td>同屏 1/2/4/6/9 宫格候选标的 K 线并批量切周期</td>
+                  <td><span class="badge ok">已上线</span> <code>desk-grid.js</code></td>
+                </tr>
+                <tr data-mod="m1">
+                  <td><code>1.4.2</code></td>
+                  <td>同屏对比</td>
+                  <td>列表联动迷你详情与票据</td>
+                  <td>即时查看迷你行情/盘口，打开交易票据或进入模块 2 深析</td>
+                  <td><span class="badge ok">已上线</span> <code>desk-books.js</code> + <code>desk-detail.js</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 1. Module Matrix -->
+        <section id="sec-matrix" class="section-block" data-section>
+          <div class="section-head">
+            <h2>一、ArchiMate 3.2 模块与界面入口速查</h2>
+          </div>
+          <div class="cards-grid two-col">
+            <article class="panel sop-card" data-mod="m1" data-tags="选股 picks desk follow watch screener 多图 34列 关注 30只 10只">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 1 · Value Stream</span>
+                  <span class="sop-title">1. 选股</span>
+                  <span class="sop-route">#desk / #picks / #follow / #screener</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>关注与板块</strong>：默认「关注」同步 <code>watchlist_panel.json</code>（上限 30 只）与顶栏快捷胶囊（最多 10 只）；另支持「全部」及自定义主题板块。</li>
+                  <li><strong>高密度看盘</strong>：<code>PICKS_SCHEMA</code> 共 <strong>34 列</strong>与 3 套预设（全部行情 / 精简看盘 / 估值基本面），支持多维筛选器（<code>#screener</code>）与 CSV 导出。</li>
+                  <li><strong>多图联动</strong>：支持 <code>1/2/4/6/9</code> 宫格多图及日/周/月/季/年/分钟 K 批量切换；可直接跳过「机会」进入右侧「交易」。</li>
+                </ul>
+                <div class="sop-meta">核心代码：<code>picks_market.py</code> · <code>desk-picks-data.js</code> · <code>desk-grid.js</code></div>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m2" data-tags="机会 stock 个股 长桥 K线 逐笔 BBO T型期权链 Range Pricer 高低点 波动带 SEC 档案">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 2 · Value Stream</span>
+                  <span class="sop-title">2. 机会</span>
+                  <span class="sop-route">#stock/代码</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>7 大主页签</strong>：<code>图表</code>（4 时段、缩放平移、画线、MA/EMA/BOLL、VOL/MACD/KDJ/RSI）、<code>期权链</code>、<code>今日</code>（±0.5σ~±2σ 波动带与枢轴支撑阻力）、<code>财务</code>、<code>估值</code>、<code>档案</code>（SEC 二层结构化档案）、<code>简况</code>；右上「简洁」模式可拉满画布。</li>
+                  <li><strong>长桥右侧详情</strong>：含 <code>行情</code>（买卖盘比、BBO、<code>&lt;1s</code> BBO 方向 <code>逐笔成交</code> 与资金环图 <code>成交统计</code>）、<code>资讯</code>、<code>简况</code> 及内嵌票据。</li>
+                  <li><strong>T 型期权链与 Range Pricer</strong>：最多 16 档行权价防配额超限；点击 Bid=卖 / Ask=买 / Mid；输入日低/日高/张数/0DTE 用 BS IV 反解选出最优 Call/Put 方案。</li>
+                </ul>
+                <div class="sop-meta">核心代码：<code>desk-chart.js</code> · <code>desk-options.js</code> · <code>desk-range-pricer.js</code> · <code>option_range_pricer.py</code></div>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m3" data-tags="交易 下单 票据 place drafts ai-drafts preview_id whatIf 条件单 括号单 全撤">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 3 · 独立直入</span>
+                  <span class="sop-title">3. 交易</span>
+                  <span class="sop-route">右侧票据抽屉 / #place / #orders / #drafts</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>独立直入</strong>：不经过选股与机会，任意页面打开右侧票据或 <code>#place</code> 即可直接切标的下单或改撤。</li>
+                  <li><strong>全系安全单型</strong>：正股开放 11 种（<code>LMT/MKT/STP/STP LMT/LIT/MIT/TRAIL/TRAIL LIMIT/MOC/LOC/OCA</code>）；单腿期权限定 5 种保护型（禁无保护 MKT）。</li>
+                  <li><strong>确认流与全撤</strong>：支持 5 类 IB 云端条件（AND/OR）及期权正股触价；先点「预览」锁定 <code>preview_id</code> 并跑 <code>whatIf</code>，人工点「确认提交」；<code>#orders</code> 顶部支持本人二次确认「一键全撤 · 全账户」。</li>
+                </ul>
+                <div class="sop-meta">唯一报单/全撤边界：<code>trading/submit.py</code> · <code>order_preview.py</code> · <code>order-ticket.js</code></div>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m4" data-tags="跟踪 positions orders risk news status 安全垫 Greeks 追溯 时间线 归档 状态筛选">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 4 · 横切风控面</span>
+                  <span class="sop-title">4. 跟踪</span>
+                  <span class="sop-route">#positions / #orders / #risk / #news</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>持仓全景监控</strong>：顶部折叠概览与 6px 仓位分布条；24 数据列 + 3 预设 + <code>隐藏分位取整 / 按标的聚合 / 隐藏未解禁股</code>。</li>
+                  <li><strong>保证金三色预警</strong>：安全垫 <code>5% 黄 / 2.5% 橙 / 1.25% 红</code>；实盘/冻结/延时行情标签及周日 2FA 识别。</li>
+                  <li><strong>挂单多选与 4 源追溯</strong>：7 个多选 OR 状态 Pills + 历史归档视图；点击「追溯」展开 4 源（<code>order_change_log / draft_transitions / submit_log / observed_executions</code>）时间线；手工单物理防误改撤。</li>
+                </ul>
+                <div class="sop-meta">核心代码：<code>engine_snapshot.py</code> · <code>desk-books-orders.js</code> · <code>order_history_store.py</code></div>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m5" data-tags="调仓 平仓 OCA 止盈止损 期权展期 两腿 FIFO 手动配对">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 5 · Value Stream</span>
+                  <span class="sop-title">5. 调仓</span>
+                  <span class="sop-route">#positions (平仓/OCA/展期) · #returns (改配)</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>可平数量与 OCA</strong>：点击持仓行「平仓」或「OCA」，自动扣除在途挂单占用，给出 <code>25% / 50% / 全平</code> 按钮。</li>
+                  <li><strong>期权两腿安全展期</strong>：点「展期」先平第 1 腿旧合约；仅当检测到第 1 腿实际成交回报 &gt; 0 后，按实际成交张数解锁第 2 步开新腿，防止双倍裸仓。</li>
+                  <li><strong>跨日批次回配</strong>：在账本中可将默认 FIFO 买卖配对调整为手动指定开仓批次（全历史原子防冲突）或一键恢复 FIFO。</li>
+                </ul>
+                <div class="sop-meta">核心代码：<code>order-ticket-opt.js</code> · <code>lot_pairing.py</code> · <code>routes_traders.py</code></div>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m6" data-tags="报告 returns fills reports 账本 盈亏 归因 操作报告 日报 TWR Flex 借券 利息">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 6 · Value Stream</span>
+                  <span class="sop-title">6. 报告</span>
+                  <span class="sop-route">#returns / #returns?tab=fills / #reports</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>双人分账不改总账</strong>：支持「合作 / 我」视角及结算记录，先锚定券商整户真实已实现盈亏；借券费随空头、融资利息归「我」。</li>
+                  <li><strong>三栏分析</strong>：<code>盈亏报告</code>（TWR 净值曲线 + 每日盈亏日历 + 三层钻取与 CSV）、<code>标的归因</code>、<code>操作报告</code>（跨日波段独立归集）及成交流水。</li>
+                  <li><strong>Flex 与本地日报</strong>：美东 <code>21:30</code> 自动拉取 Activity Flex 追平净值/历史成交；美东 <code>16:00</code> 后生成本地 Markdown 日报（<code>#reports</code>）。</li>
+                </ul>
+                <div class="sop-meta">核心代码：<code>ledger.py</code> · <code>pnl_reports.py</code> · <code>trader_reports.py</code> · <code>engine_flex.py</code></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 2. Safety & Dual Environment -->
+        <section id="sec-safety" class="section-block" data-section>
+          <div class="section-head">
+            <h2>二、安全铁律与双环境硬隔离 SOP</h2>
+          </div>
+          <div class="cards-grid two-col">
+            <article class="panel sop-card" data-mod="safety" data-tags="三重报单安全锁 placeOrder IBKR_ENGINE_TRADING_ENABLED confirm_token CSRF Read-Only API 冻结 偏离">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge danger">Hard Guardrails</span>
+                  <span class="sop-title">三重报单安全锁（默认零报单）</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>锁 1 · 软件开关</strong>：<code>IBKR_ENGINE_TRADING_ENABLED</code> 必须显式为 <code>1/true/yes/on</code>（<code>engine.yaml</code> 的 <code>trading.enabled</code> 加载器不读）。</li>
+                  <li><strong>锁 2 · 人工确认与令牌锁</strong>：面板人工确认 + 一次性 <code>confirm_token</code> + <code>X-CSRF-Token</code> + 同源校验 + 服务端 <code>preview_id</code> SHA-256 摘要锁。</li>
+                  <li><strong>锁 3 · 网关硬件锁</strong>：IB Gateway / TWS 未勾选 <code>Read-Only API</code>（勾选即拒单回 <code>code=321</code>）。</li>
+                  <li><strong>附加硬门</strong>：实盘拦截冻结/延时价（<code>"现在不是实时价（冻结），不能确认"</code>）、偏离 &gt; <code>1%</code> 拦截、<code>whatIf</code> 同步试算、<code>client_id=71</code> 手工单隔离。</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="safety" data-tags="双环境 8787 8788 4001 4002 模拟盘 paper live ibkr-engine-paper GrokBot Flex 脱敏 U2***08 DU***39">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge ok">双环境隔离</span>
+                  <span class="sop-title">8787 实盘只读 vs 8788 模拟试单</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>8787 实盘只读台</strong>：连接 <code>127.0.0.1:4001</code>（仅当 yaml 与 env 同时为 <code>live</code>），数据目录 <code>restart/engine/data/</code>，保持 <code>TRADING_ENABLED=false</code> + Gateway <code>Read-Only API</code> 勾选，示例账号 <code>U2***08</code>。</li>
+                  <li><strong>8788 模拟试单台</strong>：连接 <code>127.0.0.1:4002</code>，必须使用独立数据目录 <code>~/.ibkr-engine-paper</code>（示例账号 <code>DU***39</code>），设 <code>LOAD_DOTENV=0</code> 并显式关闭 GrokBot 与 Flex。</li>
+                  <li><strong>严禁泄露</strong>：任何文档、脚本、测试均只允许出现脱敏账号示例，绝不写入真实账户号、Token 或私钥。</li>
+                </ul>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 3. AI & Voice & 4-Gate -->
+        <section id="sec-ai" class="section-block" data-section>
+          <div class="section-head">
+            <h2>三、AI 意图入口、Auto 路由与 4-Gate 安全流</h2>
+          </div>
+          <div class="cards-grid two-col">
+            <article class="panel sop-card" data-mod="ai" data-tags="AI Auto 智能路由 Qwen3-8B llama.cpp Gemini 3 Flash 3.5 Lite Codex CLI pin-to-cloud 6工具白名单">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge ai">AI Cross-Cutting</span>
+                  <span class="sop-title">Auto 确定性路由与五档引擎</span>
+                  <span class="sop-route">Cmd/Ctrl+J · ai_router.py</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>Auto 本地极速通道（6 工具白名单）</strong>：仅当「未锁定云端 + ≤60 字 + 简单只读/导航 + 无交易/期权/分析/多句触发词 + 本机 <code>llama-server</code> 在线」时走本地模型（如 Qwen3-8B），物理仅放行 <code>account_overview / open_orders / picks_and_watchlist / market_news / stock_decision_board / ui_navigate</code>。</li>
+                  <li><strong>Pin-to-Cloud 云端锁定</strong>：涉及买卖/改撤/平仓/展期/期权/Greeks/IV/选优/归因/报告或 &gt;60 字一律走云端（<code>Gemini 3 Flash / 3.5 Lite</code> 或 <code>Codex CLI</code>），并锁定后续追问；本地离线/首 Token 前失败自动无缝切云端。</li>
+                  <li><strong>全双工与免按键语音</strong>：支持播报（前 2 句 ≤115 字）、麦克风连续语音（中文股名自动转 Ticker）及 <code>Gemini 3.8 Live</code> WebSocket 实时打断通话（<code>/api/ai/live-ws</code>）。</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="ai" data-tags="prepare_order_preview 4-Gate 预览弹窗 1秒冷却 preview_id confirm-proposal 二次确认">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge ai">4-Gate Safety</span>
+                  <span class="sop-title">prepare_order_preview 四道安全门</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>Gate 1 · 参数校验与合约消歧</strong>：只生成预览绝不 <code>placeOrder</code>；期权禁 MKT/MOC/STP/TRAIL；多合约冲突强制返回 <code>con_id</code> 列表消歧；区间选优强制实盘 REALTIME、偏离 ≤1% 且拦截同方向在途重复单。</li>
+                  <li><strong>Gate 2 · 服务端摘要锁</strong>：<code>OrderPreviewStore</code> 签发 180s 一次性 <code>prv_*</code>（SHA-256 锁定参数），AI 单轮仅允许 1 个未消费预览。</li>
+                  <li><strong>Gate 3 · 1 秒冷却防误触弹窗</strong>：显著标注「由 AI 发起」，确认按钮锁定 <strong>1 秒倒计时</strong>且默认焦点在「取消」，同步跑 <code>whatIf</code>；取消即作废预览。</li>
+                  <li><strong>Gate 4 · 提交硬门与破坏卡</strong>：<code>/api/order-ticket/commit</code> 校验 CSRF + <code>confirmed=true</code> + 三重安全锁；删操作报告或清空自选强制弹出一次性确认卡（<code>/api/ai/confirm-proposal</code>）。</li>
+                </ul>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 4. Detailed Business Modules SOP -->
+        <section id="sec-business" class="section-block" data-section>
+          <div class="section-head">
+            <h2>四、高频业务操作细节（选权 · 票据 · 追溯 · 配对）</h2>
+          </div>
+          <div class="cards-grid two-col">
+            <article class="panel sop-card" data-mod="m2" data-tags="Range Pricer 高低点选权 BS IV 0DTE 括号单 条件单">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 2 实操</span>
+                  <span class="sop-title">Range Pricer 日内高低点期权选优</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>输入要素</strong>：正股预估低点 <code>low_price</code>、预估高点 <code>high_price</code>、张数 <code>qty</code>、是否含 <code>0DTE</code>。</li>
+                  <li><strong>两套执行模式</strong>：
+                    <br>① <em>高低点条件单</em>：Call 在正股 ≤ 低点条件买入 / Put 在正股 ≥ 高点条件买入，并显示建议目标卖价；
+                    <br>② <em>现价切入</em>：按现价限价买入 + 自动挂止盈与<strong>必填止损触发价</strong>括号单（禁止系统代猜止损）。</li>
+                  <li><strong>5 分钟方案缓存</strong>：预览时若正股相对测算价漂移超 <code>1%</code> 会自动拦截并要求重算。</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m3" data-tags="统一票据 order-ticket 买一 Mid 卖一 Penny Pilot 条件单 展期">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 3 实操</span>
+                  <span class="sop-title">统一票据定价、条件单与展期</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>期权快捷定价</strong>：支持 <code>买一 / Mid-1t / Mid / Mid+1t / 卖一</code> 一键填价，步进严格遵循 Penny Pilot / 市场增量规则（≥$3 用 $0.05，&lt;$3 用 $0.01）。</li>
+                  <li><strong>期权风险摘要</strong>：自动实时计算盈亏平衡点、最大收益、最大风险（裸卖看涨/Put 含跳空提醒）及 <code>DTE · Δ · Θ · IV</code>。</li>
+                  <li><strong>5 类云端条件</strong>：支持价格、涨跌幅、成交量、时间、保证金缓冲 <code>AND/OR</code> 组合及「满足撤单」，期权另支持快捷「正股触价触发」。</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m4" data-tags="挂单 orders 状态过滤 Pills 归档 追溯 时间线 一键全撤">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 4 实操</span>
+                  <span class="sop-title">挂单多选过滤、归档与时间线追溯</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>活动委托 7 状态多选</strong>：<code>全部</code>、<code>已报</code>、<code>预提交</code>、<code>待提交</code>、<code>待撤</code>、<code>未生效</code>、<code>部分成交</code>（OR 逻辑多选，数字角标实时刷新并记忆于浏览器）。</li>
+                  <li><strong>历史归档模式</strong>：切换至「历史归档」按 <code>全部归档 / 已成交 / 已撤单 / 未生效</code> 复盘历史委托与离开队列记录。</li>
+                  <li><strong>一键全撤防线</strong>：点「一键全撤 · 全账户」先向服务端申请 120s 一次性令牌，再经浏览器确认弹窗 + CSRF 提交 <code>reqGlobalCancel</code>（含 TWS 手工单）。</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m5" data-tags="账本 returns FIFO 手动配对 Flex 21:30 借券费 利息">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge warn">模块 5 &amp; 6 实操</span>
+                  <span class="sop-title">批次手动改配、操作报告与 Flex 对账</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>手动原子改配</strong>：针对某笔平仓成交可预览并保存指定开仓批次分配（或一键恢复 FIFO），全历史防超分配冲突校验且永不篡改券商原盈亏。</li>
+                  <li><strong>命名操作报告</strong>：把跨日多笔建仓/加仓/平仓归入同一策略报告（或让 AI 副驾代劳归集），导出独立 CSV。</li>
+                  <li><strong>对账同步</strong>：支持手动触发 IB 全量回放（<code>sync-fills</code>）与 Flex 拉取（<code>sync-flex</code>），自动区分「已对账 / Flex补齐 / 实时·待核」。</li>
+                </ul>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 5. Support Domain & Commands -->
+        <section id="sec-support" class="section-block" data-section>
+          <div class="section-head">
+            <h2>五、支撑域（模块 7–8）与一键复制运维命令</h2>
+          </div>
+          <div class="cards-grid two-col">
+            <article class="panel sop-card" data-mod="m7" data-tags="基础配置 engine.yaml .env Keychain tailscale client_id 71">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge">模块 7 · Support</span>
+                  <span class="sop-title">7. 基础配置（Base Configuration）</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>非敏感配置</strong>：<code>restart/engine/config/engine.yaml</code>（<code>account.mode: live</code>、<code>client_id: 71</code>、<code>master_client_id: 71</code>、安全垫 <code>5%/2.5%/1.25%</code>、速率 <code>40/s · 120/m</code>、<code>panel_auth: tailscale</code>）。</li>
+                  <li><strong>敏感凭证管理</strong>：<code>restart/engine/.env</code> 或 macOS 钥匙串（<code>ibkr-engine.*</code>），含 <code>ASSISTANT_TOKEN</code>、<code>GEMINI_API_KEY</code>、<code>FLEX_TOKEN</code>、<code>GROKBOT_WEBHOOK_*</code>，严禁入 Git。</li>
+                  <li><strong>内网入口</strong>：执行 <code>tailscale funnel reset &amp;&amp; tailscale serve --bg 8787</code>；<strong>绝不同时开 Funnel</strong>。</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="panel sop-card" data-mod="m8" data-tags="数据支撑 IB Gateway SafeBroker SQLite WAL Flex launchd healthz status pacing">
+              <button type="button" class="sop-head" aria-expanded="true">
+                <span class="sop-head-l">
+                  <span class="badge">模块 8 · Support</span>
+                  <span class="sop-title">8. 数据与系统支撑（Data &amp; System）</span>
+                </span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="sop-body">
+                <ul>
+                  <li><strong>券商总线与双行情池</strong>：IB Gateway + <code>SafeBroker</code> 只读守卫 + 主看盘/选股/单腿期权/宽屏期权链行情池自动释放。</li>
+                  <li><strong>持久化底座</strong>：SQLite WAL（<code>engine.db</code>：<code>drafts</code>、<code>submit_log</code>、<code>order_change_log</code>、<code>observed_executions</code>、<code>daily_nav</code> 等），统一经 <code>atomic_json.py</code> 原子写入配置文件。</li>
+                  <li><strong>自检与高可用</strong>：<code>launchd</code>（<code>com.fengge.ibkr-engine</code> 崩溃 10s 内自动拉起）、<code>SSE</code> 增量推送与 <code>#status / #pacing / /healthz</code> 监控。</li>
+                </ul>
+              </div>
+            </article>
+          </div>
+
+          <!-- Copyable Command Cards -->
+          <div class="panel cmd-card" data-mod="safety" data-tags="8788 模拟盘 启动命令 paper 4002 ibkr-engine-paper GrokBot Flex 禁用">
+            <div class="cmd-top">
+              <span class="cmd-title">① 8788 隔离模拟盘（Paper Trading）安全启动命令（禁用 GrokBot 与 Flex）</span>
+              <button type="button" class="copy-btn" data-copy-target="cmd-paper">复制命令</button>
+            </div>
+            <pre id="cmd-paper">mkdir -p "$HOME/.ibkr-engine-paper"
+cd ~/code/ibkrAI/restart/engine
+IBKR_ENGINE_LOAD_DOTENV=0 \
+IBKR_ENGINE_ACCOUNT_MODE=paper \
+IBKR_ENGINE_IB_PORT=4002 \
+IBKR_ENGINE_IB_CLIENT_ID=72 \
+IBKR_ENGINE_MASTER_CLIENT_ID=72 \
+IBKR_ENGINE_PANEL_PORT=8788 \
+IBKR_ENGINE_PANEL_AUTH=token \
+IBKR_ENGINE_ALLOW_MISSING_TOKENS=1 \
+IBKR_ENGINE_TRADING_ENABLED=true \
+IBKR_ENGINE_GROKBOT_WEBHOOK_URL=disabled \
+IBKR_ENGINE_GROKBOT_WEBHOOK_KEY=disabled \
+IBKR_ENGINE_FLEX_QUERY_ID="" \
+.venv/bin/python -m ibkr_engine --data-dir "$HOME/.ibkr-engine-paper"</pre>
+          </div>
+
+          <div class="panel cmd-card" data-mod="m8" data-tags="launchd kickstart 8787 常驻 重启 healthz">
+            <div class="cmd-top">
+              <span class="cmd-title">② 8787 实盘常驻服务（launchd）安装、热重启与健康检查</span>
+              <button type="button" class="copy-btn" data-copy-target="cmd-launchd">复制命令</button>
+            </div>
+            <pre id="cmd-launchd"># 预览配置（不修改系统）
+bash ~/code/ibkrAI/restart/engine/scripts/install-launchd.sh --dry-run
+
+# 注册并拉起守护（首次安装前请停掉手工进程，避免 8787 与 clientId=71 冲突）
+bash ~/code/ibkrAI/restart/engine/scripts/install-launchd.sh
+
+# 查看状态、热重启后端、检测健康接口
+launchctl list com.fengge.ibkr-engine
+launchctl kickstart -k "gui/$(id -u)/com.fengge.ibkr-engine"
+curl -sS http://127.0.0.1:8787/healthz</pre>
+          </div>
+
+          <div class="panel cmd-card" data-mod="ai" data-tags="local_llm llama-server Qwen 本地模型 Auto">
+            <div class="cmd-top">
+              <span class="cmd-title">③ 启动本地离线模型服务（供 Auto 本地 6 工具白名单使用）</span>
+              <button type="button" class="copy-btn" data-copy-target="cmd-local-llm">复制命令</button>
+            </div>
+            <pre id="cmd-local-llm"># 仅监听本机回环 127.0.0.1:18080，需含 --jinja 工具调用模板
+LOCAL_LLM_MODEL_PATH=/path/to/Qwen3-8B-Q4_K_M.gguf \
+bash ~/code/ibkrAI/restart/engine/scripts/local_llm.sh</pre>
+          </div>
+        </section>
+
+        <!-- 6. Keyboard Shortcuts -->
+        <section id="sec-shortcuts" class="section-block" data-section>
+          <div class="section-head">
+            <h2>六、全局快捷键速查表</h2>
+          </div>
+          <div class="panel tbl-wrap">
+            <table id="shortcutTable">
+              <thead>
+                <tr>
+                  <th>快捷键 / 操作</th>
+                  <th>适用场景</th>
+                  <th>功能与防误触说明</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-mod="m1" data-tags="Cmd+K Ctrl+K 命令面板 搜索">
+                  <td><kbd>Cmd</kbd> / <kbd>Ctrl</kbd> + <kbd>K</kbd></td>
+                  <td>全局任意页面</td>
+                  <td>打开全局命令面板（搜美股代码、中文名、最近浏览记录）</td>
+                </tr>
+                <tr data-mod="ai" data-tags="Cmd+J Ctrl+J AI 副驾 分栏">
+                  <td><kbd>Cmd</kbd> / <kbd>Ctrl</kbd> + <kbd>J</kbd></td>
+                  <td>全局任意页面</td>
+                  <td>展开 / 收起右侧 AI 操控副驾分栏并自动聚焦输入框</td>
+                </tr>
+                <tr data-mod="m1" data-tags="单字母 数字 直跳 命令面板">
+                  <td>直接敲 <kbd>A–Z</kbd> / <kbd>0–9</kbd></td>
+                  <td>非输入焦点态</td>
+                  <td>自动弹出命令面板并带入首字符（输入框与中文输入法组字期间自动屏蔽）</td>
+                </tr>
+                <tr data-mod="m1" data-tags="斜杠 顿号 / 、 命令面板">
+                  <td><kbd>/</kbd> 或 <kbd>、</kbd></td>
+                  <td>非输入态（含列表搜索框按 <code>/</code>）</td>
+                  <td>快速唤起全局命令面板（AI 文本框与下单票据中正常输入不误触）</td>
+                </tr>
+                <tr data-mod="m2" data-tags="方向键 回车 双击 个股">
+                  <td><kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Enter</kbd> / 双击行</td>
+                  <td>持仓 / 选股 / 个股 / 命令面板</td>
+                  <td>列表上下切选中、回车或双击进 <code>#stock/代码</code>；个股页内按 <code>↑/↓</code> 直接前后切票</td>
+                </tr>
+                <tr data-mod="m4" data-tags="Esc 关闭 浮层 返回">
+                  <td><kbd>Esc</kbd></td>
+                  <td>LIFO 弹层栈</td>
+                  <td>优先关闭最上层浮层（确认窗 → 飞出菜单 → 命令面板 → 个股/筛选返回选股）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 7. FAQ -->
+        <section id="sec-faq" class="section-block" data-section>
+          <div class="section-head">
+            <h2>七、常见错误码与 FAQ 排障</h2>
+          </div>
+          <div class="panel tbl-wrap">
+            <table id="faqTable">
+              <thead>
+                <tr>
+                  <th>错误码 / 现象</th>
+                  <th>根因与系统保护机制</th>
+                  <th>标准排查动作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-mod="safety" data-tags="162 历史 K线 权限 退避">
+                  <td><code>code=162</code>（历史 K 线空白/报错）</td>
+                  <td>缺少对应标的 IB 历史数据权限，或触发 IB 历史数据服务限流；<code>detail_feed</code> 自动执行 30 分钟权限退避或 10 分钟限流退避并保留本地缓存</td>
+                  <td>核对 IBKR 行情订阅权限或在交易时段重试，系统绝不切换到未授权数据源</td>
+                </tr>
+                <tr data-mod="safety" data-tags="321 只读 Read-Only API 校验">
+                  <td><code>code=321</code>（只读/校验提示）</td>
+                  <td>① Gateway 勾选 <code>Read-Only API</code> 回只读说明，系统标记「网关只读已确认（收到 321）」；② 合约参数或逐笔请求校验拒绝（逐笔自动回退一次 <code>numberOfTicks=0</code>）</td>
+                  <td>① 实盘只读属预期态；② 若在 8788 模拟盘试单遇只读拒绝，请到 Paper Gateway 取消勾选 <code>Read-Only API</code></td>
+                </tr>
+                <tr data-mod="safety" data-tags="10190 逐笔流 并发上限 冷却">
+                  <td><code>code=10190</code>（逐笔流超并发）</td>
+                  <td><code>reqTickByTickData</code> 同时订阅数超出 IB 账户流数上限；引擎自动记入 15s 冷却与退避并隐藏空白报错框</td>
+                  <td>关闭多余个股页签或等待 15s 冷却窗口，切换股票时系统会自动释放旧逐笔流</td>
+                </tr>
+                <tr data-mod="m8" data-tags="40/s 120/m 出站节奏 pacing 限流">
+                  <td><code>40/s · 120/m</code> 出站节奏告警</td>
+                  <td>IB Gateway 全客户端总硬限 <code>50/s</code>，合天软件按 <strong>40/s · 120/m</strong> 设双层保险丝；触发后自动跳过低优先级快照</td>
+                  <td>打开 <code>#pacing</code> 观察各方法分布，等待 1 分钟滑动窗口回落即可自动恢复</td>
+                </tr>
+                <tr data-mod="safety" data-tags="现在不是实时价（冻结），不能确认 周末 冻结 md_type">
+                  <td><code>"现在不是实时价（冻结），不能确认"</code></td>
+                  <td>周末/休市默认订 <code>md_type=2</code>（冻结收盘价），或无实时权限呈延时态（3/4）；<code>submit.py</code> 物理拦截非实时价确认提交</td>
+                  <td>属确定性安全保护，防止拿周五收盘价误发实盘单；开盘切回实时价后再确认，或用 8788 模拟盘验证</td>
+                </tr>
+                <tr data-mod="m8" data-tags="502 未连接 Gateway 4001 4002">
+                  <td>顶部黄条「未连接」 / <code>code=502</code></td>
+                  <td>本机 IB Gateway 未启动或 Socket 端口与账户模式不匹配（实盘 <code>4001</code> / 模拟 <code>4002</code>）</td>
+                  <td>启动对应 IB Gateway 并核对 <code>API → Settings → Socket port</code> 与 <code>Master API client ID=71</code></td>
+                </tr>
+                <tr data-mod="m8" data-tags="周日维护 2FA 重连">
+                  <td>顶部提示「周日维护：需要 2FA」</td>
+                  <td>IBKR 北美周末例行维护窗要求手机端 IBKR Mobile 二次确认</td>
+                  <td>在 IB Gateway 弹窗完成 2FA 后引擎会自动退避重连并对账，非合天故障</td>
+                </tr>
+                <tr data-mod="m8" data-tags="326 clientId 占用 多进程">
+                  <td>日志报 <code>code=326 clientId 已被占用</code></td>
+                  <td>同时启动了两个使用相同 <code>client_id=71</code> 的引擎进程</td>
+                  <td>运行 <code>lsof -nP -iTCP:8787</code> 停掉多余 PID；测 8788 模拟盘请走 <code>4002</code> + <code>client_id=72</code></td>
+                </tr>
+                <tr data-mod="m6" data-tags="Flex 时差 历史成交 21:30">
+                  <td>账本历史与当天成交流水短时差</td>
+                  <td>IBKR Activity Flex 日报表在美东 <code>21:30</code> 后生成；盘中由 Gateway 实时采集</td>
+                  <td>等待引擎自动追平或在 <code>#returns</code> 手动点击同步 Flex / 全量回放成交</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var searchInput = document.getElementById("searchInput");
+      var clearBtn = document.getElementById("clearSearchBtn");
+      var matchStat = document.getElementById("matchStat");
+      var emptyNotice = document.getElementById("emptyNotice");
+      var pillsWrap = document.getElementById("filterPills");
+      var themeBtn = document.getElementById("themeBtn");
+      var toggleAllBtn = document.getElementById("toggleAllBtn");
+      var tocLinks = Array.prototype.slice.call(document.querySelectorAll("#tocList a"));
+
+      var sopCards = Array.prototype.slice.call(document.querySelectorAll(".sop-card"));
+      var cmdCards = Array.prototype.slice.call(document.querySelectorAll(".cmd-card"));
+      var tableRows = Array.prototype.slice.call(document.querySelectorAll("#shortcutTable tbody tr, #faqTable tbody tr"));
+      var sections = Array.prototype.slice.call(document.querySelectorAll("[data-section]"));
+
+      var activeMod = "all";
+      var allCollapsed = false;
+
+      try {
+        if (localStorage.getItem("hetian.docs.theme") === "light") {
+          document.documentElement.classList.add("light");
+        }
+      } catch (_e) {}
+
+      function syncThemeBtn() {
+        var isLight = document.documentElement.classList.contains("light");
+        themeBtn.textContent = isLight ? "深色模式" : "浅色模式";
+      }
+
+      themeBtn.addEventListener("click", function () {
+        var isLight = document.documentElement.classList.toggle("light");
+        try {
+          localStorage.setItem("hetian.docs.theme", isLight ? "light" : "dark");
+        } catch (_e) {}
+        syncThemeBtn();
+      });
+
+      function matchesItem(el, mod, q) {
+        var itemMod = el.getAttribute("data-mod") || "";
+        var modHit = mod === "all" || itemMod === mod;
+        if (!modHit) return false;
+        if (!q) return true;
+        var hay = (el.textContent + " " + (el.getAttribute("data-tags") || "")).toLowerCase();
+        return hay.indexOf(q) >= 0;
+      }
+
+      function applyFilters() {
+        var q = String(searchInput.value || "").trim().toLowerCase();
+        clearBtn.hidden = !q;
+
+        var total = 0;
+        var shown = 0;
+
+        sopCards.concat(cmdCards).forEach(function (card) {
+          total += 1;
+          var ok = matchesItem(card, activeMod, q);
+          card.hidden = !ok;
+          if (ok) {
+            shown += 1;
+            if (q) {
+              card.classList.remove("is-collapsed");
+              var hd = card.querySelector(".sop-head");
+              if (hd) hd.setAttribute("aria-expanded", "true");
+            }
+          }
+        });
+
+        tableRows.forEach(function (row) {
+          total += 1;
+          var ok = matchesItem(row, activeMod, q);
+          row.hidden = !ok;
+          if (ok) shown += 1;
+        });
+
+        sections.forEach(function (sec) {
+          var cards = Array.prototype.slice.call(sec.querySelectorAll(".sop-card, .cmd-card"));
+          var rows = Array.prototype.slice.call(sec.querySelectorAll("tbody tr"));
+          var hasVisible = cards.some(function (c) { return !c.hidden; }) || rows.some(function (r) { return !r.hidden; });
+          sec.hidden = !hasVisible;
+        });
+
+        emptyNotice.hidden = shown > 0;
+        matchStat.textContent = (activeMod === "all" && !q)
+          ? ("显示全部 " + total + " 项")
+          : ("匹配 " + shown + " / " + total + " 项");
+      }
+
+      pillsWrap.addEventListener("click", function (ev) {
+        var btn = ev.target.closest ? ev.target.closest(".pill[data-mod]") : null;
+        if (!btn) return;
+        activeMod = btn.getAttribute("data-mod") || "all";
+        Array.prototype.forEach.call(pillsWrap.querySelectorAll(".pill"), function (p) {
+          p.classList.toggle("on", p === btn);
+        });
+        applyFilters();
+      });
+
+      searchInput.addEventListener("input", applyFilters);
+      clearBtn.addEventListener("click", function () {
+        searchInput.value = "";
+        searchInput.focus();
+        applyFilters();
+      });
+
+      sopCards.forEach(function (card) {
+        var head = card.querySelector(".sop-head");
+        if (!head) return;
+        head.addEventListener("click", function () {
+          var collapsed = card.classList.toggle("is-collapsed");
+          head.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        });
+      });
+
+      toggleAllBtn.addEventListener("click", function () {
+        allCollapsed = !allCollapsed;
+        sopCards.forEach(function (card) {
+          card.classList.toggle("is-collapsed", allCollapsed);
+          var hd = card.querySelector(".sop-head");
+          if (hd) hd.setAttribute("aria-expanded", allCollapsed ? "false" : "true");
+        });
+        toggleAllBtn.textContent = allCollapsed ? "全部展开" : "全部收起";
+      });
+
+      function fallbackCopy(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch (_e) {
+          ok = false;
+        }
+        document.body.removeChild(ta);
+        return ok;
+      }
+
+      function markCopied(btn) {
+        var orig = btn.getAttribute("data-orig") || btn.textContent;
+        btn.setAttribute("data-orig", orig);
+        btn.textContent = "已复制 ✓";
+        btn.classList.add("copied");
+        setTimeout(function () {
+          btn.textContent = orig;
+          btn.classList.remove("copied");
+        }, 1600);
+      }
+
+      document.addEventListener("click", function (ev) {
+        var cbtn = ev.target.closest ? ev.target.closest("[data-copy-target]") : null;
+        if (!cbtn) return;
+        var targetEl = document.getElementById(cbtn.getAttribute("data-copy-target"));
+        if (!targetEl) return;
+        var text = targetEl.textContent || "";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            markCopied(cbtn);
+          }).catch(function () {
+            if (fallbackCopy(text)) markCopied(cbtn);
+          });
+        } else if (fallbackCopy(text)) {
+          markCopied(cbtn);
+        }
+      });
+
+      tocLinks.forEach(function (link) {
+        link.addEventListener("click", function () {
+          tocLinks.forEach(function (a) { a.classList.remove("active"); });
+          link.classList.add("active");
+          if (activeMod !== "all" || searchInput.value) {
+            activeMod = "all";
+            searchInput.value = "";
+            Array.prototype.forEach.call(pillsWrap.querySelectorAll(".pill"), function (p) {
+              p.classList.toggle("on", p.getAttribute("data-mod") === "all");
+            });
+            applyFilters();
+          }
+        });
+      });
+
+      document.addEventListener("keydown", function (ev) {
+        var tag = ev.target && ev.target.tagName;
+        var inInput = tag === "INPUT" || tag === "TEXTAREA" || (ev.target && ev.target.isContentEditable);
+        if ((ev.metaKey || ev.ctrlKey) && (ev.key === "k" || ev.key === "K")) {
+          ev.preventDefault();
+          searchInput.focus();
+          searchInput.select();
+          return;
+        }
+        if (!inInput && !ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key === "/") {
+          ev.preventDefault();
+          searchInput.focus();
+          return;
+        }
+        if (ev.key === "Escape" && document.activeElement === searchInput && searchInput.value) {
+          searchInput.value = "";
+          applyFilters();
+        }
+      });
+
+      syncThemeBtn();
+      applyFilters();
+    })();
+  </script>
+</body>
+</html>

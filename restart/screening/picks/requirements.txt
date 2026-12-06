@@ -1,0 +1,9 @@
+# 选股脚本自己的依赖（不加进引擎 restart/engine 的依赖，引擎保持轻量）
+yfinance==1.7.0
+pandas>=2.2
+numpy>=1.26
+requests>=2.31
+lxml>=5.0
+pyyaml>=6.0
+# 只跑测试时需要
+pytest>=8.0

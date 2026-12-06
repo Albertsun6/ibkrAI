@@ -1,0 +1,190 @@
+/* 长桥样式参数（来源与「实测 / 推测」标注见 longbridge-tokens.md）
+   W = longbridge.com 公开页 getComputedStyle / :root CSS 变量（2026-10-07 实测）
+   A = 峰哥长桥桌面端截图，按内嵌 ICC(Display P3) 转 sRGB 后取色、量像素（实测）
+   推测 = 登录墙后拿不到、截图也量不准，按长桥同类参数补 */
+:root {
+  color-scheme: light;
+  /* 字体 —— W :root --font-family / --font-family-zh；body computed */
+  --lb-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "PingFang SC", "Heiti SC", "Microsoft YaHei", sans-serif;
+  --lb-num: tabular-nums;                 /* W dd.fontVariantNumeric = tabular-nums（AAPL 页报价网格） */
+
+  /* 字号 —— W --font-size-l1 .875rem / --font-size-l2 .75rem / h3 1rem / h2 1.25rem / h1 1.5rem */
+  --fs-base: 14px;   /* 列表、报价网格（W dt/dd 14px；A 行高:字高比折算 ≈14px） */
+  --fs-sm: 12px;     /* 表头、标签胶囊（W th 12px/500） */
+  --fs-md: 16px;     /* 二级标题（W 16px/600） */
+  --fs-lg: 20px;     /* 页签标题（W 「概览」20px/700） */
+  --fs-xl: 24px;     /* 名称（W h1 24px/700） */
+  --fs-price: 32px;  /* 详情大价格（W --font-size-s1 2rem；A 截图 333.630 与之相符） */
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
+
+  /* 文字色 —— W --lb-text-* / computed color */
+  --c-text: #070A13;        /* W --foreground 225 46% 5%；A #090E19 */
+  --c-text-2: #696E77;      /* W --lb-text-secondary 219 6% 44%；A 表头 #707279 */
+  --c-text-meta: #81888D;   /* W --lb-text-meta 205 5% 53% */
+  --c-text-3: #A8AAAD;      /* W --lb-text-tertiary 223 4% 66%（延时报价置灰也用它） */
+  --c-placeholder: #BCBDC1; /* W --lb-text-placeholder 228 4% 75% */
+  --c-market: #6C9BFF;      /* A 代码前「US」蓝 */
+
+  /* 涨跌色（绿涨红跌）—— W --theme-up 176 100% 34% / --theme-down 342 100% 61%；A 转 sRGB #02ADA2 / #FF3974 */
+  --c-up: #00ADA2;
+  --c-down: #FF3874;
+  --c-flat: #070A13;
+  --c-up-bg: rgba(0, 173, 162, .10);   /* W bg rgba(0,173,162,.1) */
+  --c-down-bg: rgba(255, 56, 116, .10);/* W bg rgba(255,56,116,.1) */
+  --c-flash-up: #DDF5F3;     /* 推测（按 A 跌闪烁色对称补） */
+  --c-flash-down: #FEE3EB;   /* A 盘前列闪烁底色 */
+
+  /* 品牌色 —— W --primary 180 100% 36% = #00B8B8；computed 保存按钮 */
+  --c-brand: #00B8B8;
+  --c-brand-hover: #24C7C7;  /* W --primary-hover 180 69% 45% */
+  --c-brand-soft: rgba(0, 184, 184, .12); /* W 「已应用的筛选器」bg */
+  --c-brand-tint: #E0FFFF;   /* W --lb-brand-secondary 180 100% 94% */
+
+  /* 背景 / 分割线 */
+  --c-bg: #FFFFFF;           /* W --background；A 列表底 */
+  --c-body: #F9FAFB;         /* W body bg */
+  --c-nav: #F4F4F6;          /* A 左侧图标栏 */
+  --c-head: #F9F9FA;         /* A 表头底 */
+  --c-head-line: #E5E7E8;    /* A 表头上下线；W --border 220 9% 87% = #DBDDE1 */
+  --c-line: #EDEDED;         /* A 行分隔线 */
+  --c-border: #DBDDE1;       /* W --border */
+  --c-card-border: #E5E6E8;  /* W --lb-border-card 220 6% 90% */
+  --c-muted: #F0F2F4;        /* W --muted 210 15% 95%（未选胶囊 bg） */
+  --c-hover: #F4F4F6;        /* A 悬停行 */
+  --c-active: #EAF9F9;       /* A 选中行底；W --list-active-background 180 56% 94% */
+  --c-active-line: #17BDBD;  /* A 选中行上下边线；W --list-active-border 181 45% 64% */
+  --c-seg: #FAFAFA;          /* W 周期按钮组 bg */
+  --c-seg-on: #E7E8E9;       /* A 周期选中灰底（推测取值，W rgb(231,232,233)） */
+
+  /* 图表 —— A 多图/个股主页取色 */
+  --c-chart-line: #2D98FE;
+  --c-chart-area: rgba(45, 152, 254, .08); /* 推测 */
+  --c-chart-grid: #F4F4F4;
+  --c-chart-ref: #74CFCF;    /* 参考价虚线 */
+  --c-chart-vol-label: #07B6FF;
+  --c-premarket: #FFA61F;    /* W --wl-session-premarket-bg */
+
+  /* 圆角 —— W --radius-* */
+  --r-xs: 2px; --r-sm: 4px; --r: 6px; --r-md: 8px; --r-lg: 10px; --r-xl: 12px; --r-pill: 9999px;
+  --shadow-dropdown: 0 4px 12px 0 rgba(0, 0, 0, .12); /* W --lb-shadow-dropdown */
+  --shadow-card: 0 2px 8px 0 rgba(0, 0, 0, .08);      /* W --lb-shadow-card */
+
+  /* 尺寸 —— A 设备像素 ÷2.46（按 26px 行高折算，见 tokens 文档） */
+  --row-h: 26px;       /* A 行距 64dp → 26px（峰哥定 26） */
+  --head-h: 26px;      /* A 表头 62dp */
+  --nav-w: 60px;       /* A 左栏 148dp */
+  --topbar-h: 28px;    /* A 顶栏 66dp */
+  --titlebar-h: 54px;  /* A 标题+分组 132dp（现标题行放大搜索框，高度改为自适应，见下） */
+  --status-h: 24px;    /* A 状态栏 56dp */
+  --detail-w: 496px;      /* A 详情栏 1220dp ÷2.46 ≈ 496（占窗宽 24.5%） */
+  --pill-h: 22px;      /* 推测（A 胶囊约 54dp） */
+  --fs-detail: 12px;  /* A 详情栏报价网格：值字高 20dp，列表 25dp → 0.8×14 ≈ 12px（列表字号不变） */
+  --row-detail: 20px; /* A 报价网格行距 48dp ÷2.46 */
+  --row-tick: 18px;   /* A 逐笔行距约 40–44dp（推测取 18） */
+  --cell-px: 12px;     /* W4 长桥网页选股结果表 th/td padding 12px（实测）；桌面端截图数字距列边线 12–14dp≈6px，演示按峰哥要求取网页的 12px */
+
+  /* 可拖宽分栏（详情栏 / 深度摆盘栏）—— 长桥拖动手柄样式看不到，均为推测 */
+  --detail-w-min: 280px;   /* 推测（峰哥定：最窄 280，最宽不超过窗宽一半） */
+  --book-w: 320px;         /* 推测：摆盘栏默认宽 */
+  --list-min-w: 480px;     /* 推测（峰哥定：两栏再宽也给左侧列表留 480） */
+  --split-hit: 6px;        /* 推测：手柄热区宽 */
+  --c-split: #17BDBD;      /* 悬停竖线，借 A 选中行边线色（推测） */
+  --c-split-active: #00B8B8; /* 拖动中竖线，借 W 品牌色（推测） */
+  --book-row-h: 22px;      /* 推测：摆盘每档行高 */
+  --book-rail-w: 24px;     /* 推测：摆盘收起后剩下的窄条宽 */
+
+  /* 搜索框 —— 峰哥指定，偏离长桥（长桥网页顶部只有搜索图标按钮；App 顶栏是小号搜索框） */
+  --search-h: 36px;        /* 峰哥指定 */
+  --search-w: 500px;       /* 峰哥指定，窄时自适应缩短 */
+  --fs-search: 16px;       /* 峰哥指定 */
+  --search-icon: 18px;     /* 随字号放大（推测） */
+  --sugg-row-h: 32px;      /* 峰哥指定 */
+  --fs-sugg: 15px;         /* 峰哥指定 */
+
+  /* 侧栏显示/隐藏按钮的悬停提示 —— 峰哥截图6（2 倍屏，÷2.46 折算，ICC 转 sRGB 取色） */
+  --tip-h: 22px;           /* 54dp（实测） */
+  --tip-px: 6px;           /* 提示宽 88dp ≈ 36px，两字 12px + 左右各 6px（实测折算） */
+  --fs-tip: 12px;          /* 字形高约 23dp（实测折算） */
+  --tip-gap: 8px;          /* 按钮下沿到提示上沿约 26dp ≈ 10px；我们的按钮比长桥大，取 8px（推测） */
+  --c-tip-bg: #FFFFFF;     /* 白底（实测；不是黑底） */
+  --c-tip-text: #090E19;   /* 正文色（实测） */
+  --c-tip-border: #E5E7E8; /* 细边（实测） */
+  --shadow-tip: 0 2px 8px rgba(0, 0, 0, .10); /* 推测 */
+  --c-side-hover: #D0D4D9; /* 按钮悬停底色（实测） */
+  /* 详情页买卖按钮：参考 IBKR（不是长桥涨跌色） */
+  --c-trade-buy: #307EF2;        /* IBKR Desktop「Buy Order / Submit Buy Order」实测 */
+  --c-trade-sell: #EA484C;       /* IBKR Mobile「Sell」实测；Desktop 卖出选中色未证实 */
+  --c-trade-buy-hover: #2A6FD6;  /* 推测：加深约 12% */
+  --c-trade-sell-hover: #D63E42; /* 推测：加深约 9% */
+  --trade-h: 36px;               /* 推测：IBKR Mobile 约 34pt，取 36 */
+  --trade-r: 4px;                /* 推测：IBKR 为小圆角 */
+  --trade-gap: 8px;              /* 推测 */
+  --trade-fs: 15px;              /* 推测 */
+  --c-trade-buy-soft: rgba(48, 126, 242, .12);  /* 推测：票据展开后未选中一侧的浅底 */
+  --c-trade-sell-soft: rgba(234, 72, 76, .12);  /* 推测 */
+  --ot-row-h: 40px;       /* 推测：下单区每行高度 */
+  --ot-ctl-h: 30px;       /* 推测：输入框 / 下拉 / 分段高度 */
+  --ot-label-w: 64px;     /* 推测 */
+  --ot-mask: rgba(7, 10, 19, .32); /* 推测：确认弹窗遮罩 */
+
+  /* 命令面板（/ 或 Cmd+K）—— 峰哥截图5（2 倍屏，按 ÷2.46 折算，ICC 转 sRGB 取色） */
+  --cmd-w: 365px;          /* 卡片宽 897dp（实测） */
+  --cmd-top: 9vh;          /* 卡片上沿距窗顶 166/1894 ≈ 8.8%（实测） */
+  --cmd-head-h: 27px;      /* 输入区高 66dp（实测） */
+  --cmd-row-h: 32px;       /* 行距 80dp（实测） */
+  --cmd-logo: 20px;        /* logo 直径约 48dp（实测） */
+  --cmd-foot-h: 26px;      /* 底栏 65dp（实测） */
+  --cmd-rows: 9;           /* 一屏 9 行（实测） */
+  --c-cmd-hl: #F5F5F5;     /* 高亮行底（实测） */
+  --c-cmd-border: #E6E6E6; /* 卡片细边（实测，约 1px） */
+  --c-cmd-code: #6A7280;   /* 代码灰（实测） */
+  --c-cmd-mkt: #2A99FE;    /* 「US」蓝（实测） */
+  --c-cmd-heart: #F7415F;  /* 已关注实心红心（实测） */
+  --c-cmd-mask: rgba(7, 10, 19, .06); /* 遮罩：截图几乎看不出，按峰哥要求加浅遮罩（推测） */
+  --shadow-cmd: 0 8px 28px rgba(0, 0, 0, .14); /* 推测（截图外沿约 30dp 的柔和阴影） */
+}
+
+/* 深色占位。长桥深色模式还没取色（规格 R-12），下面不是实测值。
+   浅色变量来自 longbridge-tokens；深色只换同一批变量，方便以后换成实测色。 */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --c-text: #E8EAED;
+  --c-text-2: #A4AAB3;
+  --c-text-meta: #8B919A;
+  --c-text-3: #6E747C;
+  --c-placeholder: #5C6168;
+  --c-market: #8EB4FF;
+  --c-flat: #E8EAED;
+  --c-up-bg: rgba(0, 173, 162, .18);
+  --c-down-bg: rgba(255, 56, 116, .18);
+  --c-flash-up: #143633;
+  --c-flash-down: #3A1824;
+  --c-brand-soft: rgba(0, 184, 184, .18);
+  --c-brand-tint: #123233;
+  --c-bg: #121418;
+  --c-body: #0E1014;
+  --c-nav: #1A1C22;
+  --c-head: #1C1F26;
+  --c-head-line: #2C3038;
+  --c-line: #262A31;
+  --c-border: #343841;
+  --c-card-border: #343841;
+  --c-muted: #23262D;
+  --c-hover: #262A32;
+  --c-active: #14302E;
+  --c-active-line: #17BDBD;
+  --c-seg: #1A1D23;
+  --c-seg-on: #2E333C;
+  --c-chart-grid: #22262C;
+  --c-tip-bg: #1C1F26;
+  --c-tip-text: #E8EAED;
+  --c-tip-border: #343841;
+  --c-side-hover: #2E333C;
+  --c-cmd-hl: #262A32;
+  --c-cmd-border: #343841;
+  --c-cmd-code: #A4AAB3;
+  --c-cmd-mask: rgba(0, 0, 0, .45);
+  --shadow-cmd: 0 8px 28px rgba(0, 0, 0, .45);
+  --shadow-dropdown: 0 4px 12px rgba(0, 0, 0, .4);
+  --ot-mask: rgba(0, 0, 0, .55);
+}

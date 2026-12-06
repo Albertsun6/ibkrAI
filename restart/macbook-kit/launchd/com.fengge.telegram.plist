@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.fengge.telegram</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/operator/ai-stock/.venv/bin/python</string>
+		<string>/Users/operator/ai-stock/scripts/run_telegram_bot.py</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/operator/ai-stock</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/Users/operator/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>PYTHONPATH</key>
+		<string>/Users/operator/ai-stock/src</string>
+		<key>PYTHONUNBUFFERED</key>
+		<string>1</string>
+		<key>LANG</key>
+		<string>en_US.UTF-8</string>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>/Users/operator/ai-stock/data/logs/telegram.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/operator/ai-stock/data/logs/telegram.err.log</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+</dict>
+</plist>

@@ -1,0 +1,52 @@
+# ============================================================================
+# 示例策略（EXAMPLE ONLY）
+# ----------------------------------------------------------------------------
+# 这不是峰哥的真实交易规则。只用来演示：
+#   行情 → 信号层 → 决策层 → 风险门 → 草稿（待峰哥确认）
+# 请不要按本文件的数字下单。
+# 2026-10-04：live 已停用本文件。engine.yaml 改为加载 config/order_rules.yaml。
+# 两条示例规则 enabled 为 false。若真实账户持有 AAPL 或 SPY，启用后会按示例目标仓位出草稿。
+# ============================================================================
+
+meta:
+  id: example_threshold
+  title: 示例·相对参考价阈值
+  warning: 本文件是示例，不是峰哥的真实交易规则。
+
+universe:
+  - symbol: AAPL
+    con_id: 265598
+    sec_type: STK
+    exchange: SMART
+    currency: USD
+  - symbol: SPY
+    con_id: 756733
+    sec_type: STK
+    exchange: SMART
+    currency: USD
+
+rules:
+  - id: EXAMPLE-AAPL-BAND
+    symbol: AAPL
+    enabled: false
+    # 最新价相对 reference_price 的偏离决定目标股数（示例逻辑）
+    reference_price: 200.0
+    buy_below_pct: 2.0          # 价 <= 参考价 * (1 - 2%) → 目标仓位
+    sell_above_pct: 2.0         # 价 >= 参考价 * (1 + 2%) → 目标仓位
+    target_qty_when_cheap: 10
+    target_qty_when_rich: 0
+    target_qty_inside_band: 5
+    limit_offset_pct: 0.1       # 限价相对最新价偏移（买入略低、卖出略高）
+    order_type: LMT
+
+  - id: EXAMPLE-SPY-BAND
+    symbol: SPY
+    enabled: false
+    reference_price: 500.0
+    buy_below_pct: 1.5
+    sell_above_pct: 1.5
+    target_qty_when_cheap: 4
+    target_qty_when_rich: 0
+    target_qty_inside_band: 2
+    limit_offset_pct: 0.05
+    order_type: LMT

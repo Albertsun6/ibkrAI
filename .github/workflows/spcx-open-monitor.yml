@@ -1,0 +1,86 @@
+# SPCX 开盘监控。测试在 PR 上跑。定时任务只在合并进 main 之后由 GitHub 触发。
+# 脚本自己判断美东 08:00–10:30，夏令时和冬令时都覆盖。窗口外几秒就退出。
+name: spcx open monitor
+
+on:
+  pull_request:
+    paths:
+      - "routines/spcx_open_monitor/**"
+      - ".github/workflows/spcx-open-monitor.yml"
+  push:
+    branches: [main]
+    paths:
+      - "routines/spcx_open_monitor/**"
+      - ".github/workflows/spcx-open-monitor.yml"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "窗口外也跑一次（仍然只读）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    name: spcx open monitor pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r routines/spcx_open_monitor/requirements.txt
+          python -m pip install pytest
+
+      - name: Pytest
+        run: python -m pytest routines/spcx_open_monitor/tests -q
+
+  monitor:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: publish spcx open monitor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: spcx-open-monitor-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r routines/spcx_open_monitor/requirements.txt
+
+      - name: Run
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          args=(--publish)
+          if [ "${{ inputs.force }}" = "true" ]; then
+            args+=(--force)
+          fi
+          python -m routines.spcx_open_monitor "${args[@]}"

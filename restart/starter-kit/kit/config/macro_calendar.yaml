@@ -1,0 +1,24 @@
+# 宏观数据日（按美国当地日期）。20:40/21:40 香港时间只在这些日子跑 /macro。
+# 可按 BLS / FOMC 日程自行增删。日期为 YYYY-MM-DD。
+events:
+  - date: "2026-10-02"
+    name: 非农就业
+    source: BLS
+  - date: "2026-10-14"
+    name: CPI
+    source: BLS
+  - date: "2026-10-15"
+    name: PPI
+    source: BLS
+  - date: "2026-11-06"
+    name: 非农就业
+    source: BLS
+  - date: "2026-11-13"
+    name: CPI
+    source: BLS
+  - date: "2026-12-10"
+    name: CPI
+    source: BLS
+  - date: "2026-12-11"
+    name: PPI
+    source: BLS

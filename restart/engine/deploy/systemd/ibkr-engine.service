@@ -1,0 +1,18 @@
+[Unit]
+Description=IBKR engine (drafts only, never placeOrder)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ibkr-engine
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/opt/ibkr-engine/.env
+ExecStart=/opt/ibkr-engine/.venv/bin/python -m ibkr_engine
+Restart=always
+RestartSec=10
+# 不要用 root。改成实际用户。
+User=fengge
+
+[Install]
+WantedBy=multi-user.target

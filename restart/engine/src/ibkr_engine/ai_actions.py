@@ -1,0 +1,836 @@
+"""合天全功能 AI 受控动作网关（严格物理隔离真实发单/撤单/改单，绑定短期 run_id 凭证 + 破坏性操作二次确认）。
+
+安全铁律：
+1. 物理隔离任何真实委托接口（绝不调用 confirm_and_submit / confirm_cancel / confirm_amend / placeOrder）。
+2. 每轮 SSE 对话生成独立短期 `run_id` 与一次性 `run_token`；对话结束或中断立即吊销，防跨轮/跨标签串线。
+3. 可逆操作直接落库并向当前 `run_id` 下发确定性 `ui_action` 事件；高破坏操作（删整份操作报告、清空自选）
+   仅生成一次性 `confirm_card` 提案，必须由机主在前端点击「确认执行」才真正生效（免疫外部新闻 Prompt Injection）。
+"""
+
+from __future__ import annotations
+
+import hmac
+import queue
+import re
+import secrets
+import threading
+import time
+from typing import Any
+
+from ibkr_engine.company_names import cached_company_names, display_company_name, lookup_company
+from ibkr_engine.order_policy import HOW_TO_PLACE_ZH, apply_order_policy
+from ibkr_engine.picks_manual import add_member, load_members, manual_path
+from ibkr_engine.pnl_reports import (
+    build_op_report_detail,
+    build_pnl_report,
+    get_fill_pairing_detail,
+    preview_fill_manual_pairing,
+)
+from ibkr_engine.stock_detail import normalize_symbol
+from ibkr_engine.stock_picks import load_stock_picks
+from ibkr_engine.watchlist_panel import parse_watch_symbol
+
+ALLOWED_PAGES = frozenset(
+    {
+        "positions",
+        "picks",
+        "orders",
+        "drafts",
+        "ai-drafts",
+        "place",
+        "news",
+        "returns",
+        "reports",
+        "risk",
+        "pacing",
+        "status",
+        "help",
+        "stock",
+    }
+)
+
+SYM_RE = re.compile(r"^[A-Z][A-Z0-9.]{0,14}$")
+
+
+def validate_ui_route(
+    page: str,
+    *,
+    symbol: str = "",
+    tab: str = "",
+    report_id: int | None = None,
+) -> tuple[str | None, str | None]:
+    p = str(page or "").strip().lower().lstrip("#")
+    if p in {"watchlist", "follow", "desk"}:
+        p = "picks"
+    if p in {"ledger", "pnl", "ops", "attr", "attribution"}:
+        if p == "pnl" and not tab:
+            tab = "pnl"
+        elif p == "ops" and not tab:
+            tab = "ops"
+        elif p in {"attr", "attribution"} and not tab:
+            tab = "attr"
+        p = "returns"
+    if p not in ALLOWED_PAGES:
+        return None, f"不支持跳转到未注册页面：{page}"
+    if p == "stock":
+        sym = normalize_symbol(symbol) or ""
+        if not sym or not SYM_RE.match(sym):
+            return None, "跳转个股详情页必须提供合法的美股代码（如 NVDA）"
+        return f"#stock/{sym}", None
+    if p == "returns":
+        qs = []
+        if tab in {"pnl", "attr", "ops"}:
+            qs.append(f"tab={tab}")
+        sym_f = normalize_symbol(symbol) or ""
+        if sym_f and SYM_RE.match(sym_f):
+            qs.append(f"symbol={sym_f}")
+        if report_id is not None and int(report_id) > 0:
+            qs.append(f"id={int(report_id)}")
+        return "#returns" + (f"?{'&'.join(qs)}" if qs else ""), None
+    return f"#{p}", None
+
+
+def _create_ai_limit_draft(
+    engine: Any,
+    *,
+    symbol_raw: str,
+    side_raw: str,
+    qty_raw: Any,
+    limit_price_raw: Any,
+    take_profit_raw: Any = None,
+    stop_loss_raw: Any = None,
+    note: str = "",
+) -> dict[str, Any]:
+    """仅生成 PENDING 状态的 AI 挂单草稿，绝不向 IB Gateway 发送真实委托。"""
+    symbol, err = parse_watch_symbol(symbol_raw)
+    if err or not symbol:
+        return {"ok": False, "error": err or "不是合法的美股/ETF 代码"}
+    side = str(side_raw or "").strip().upper()
+    if side in {"买入", "BOT", "B"}:
+        side = "BUY"
+    elif side in {"卖出", "SLD", "S"}:
+        side = "SELL"
+    if side not in {"BUY", "SELL"}:
+        return {"ok": False, "error": "方向只能是 BUY（买入）或 SELL（卖出）"}
+    try:
+        qty = float(qty_raw)
+        price = float(limit_price_raw)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "数量与限价必须是大于 0 的数字"}
+    if qty <= 0 or price <= 0:
+        return {"ok": False, "error": "数量与限价必须大于 0"}
+
+    tp_val = None
+    sl_val = None
+    if take_profit_raw not in (None, "", 0, "0"):
+        try:
+            tp_val = float(take_profit_raw)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "止盈价格式无效"}
+    if stop_loss_raw not in (None, "", 0, "0"):
+        try:
+            sl_val = float(stop_loss_raw)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "止损价格式无效"}
+
+    looked = engine._chat_contracts(symbol)
+    rows = list(looked.get("rows") or [])
+    stock_rows = [
+        r for r in rows if str(r.get("sec_type") or r.get("secType") or "STK").upper() in {"STK", ""}
+    ]
+    picked = stock_rows[0] if stock_rows else {}
+    names = cached_company_names(engine.cfg.company_names_path)
+    entry = lookup_company(symbol, names)
+    name_zh = display_company_name(entry)
+    q_obj = engine._quotes_indexed().get(symbol)
+    ref_px = 0.0
+    if q_obj is not None:
+        ref_px = float(getattr(q_obj, "last", 0) or 0) or float(getattr(q_obj, "close", 0) or 0)
+
+    clean_note = str(note or "").strip()[:120] or "AI 助手按指令生成草稿（待人工确认）"
+    order: dict[str, Any] = {
+        "symbol": symbol,
+        "side": side,
+        "qty": qty,
+        "order_type": "LMT",
+        "limit_price": price,
+        "con_id": int(picked.get("con_id") or 0),
+        "name_zh": name_zh,
+        "long_name": str(picked.get("long_name") or name_zh or ""),
+        "primary_exchange": str(picked.get("primary_exchange") or ""),
+        "min_tick": float(picked.get("min_tick") or 0.01),
+        "source": "chat",
+        "strategy_id": "chat",
+        "rule_id": "ai_assistant",
+        "reference_price": ref_px or None,
+        "reference_kind": "ai_assistant",
+        "note": clean_note,
+        "raw": f"AI草稿 {symbol} {side} {qty:g} @ {price:g}",
+    }
+    if tp_val and tp_val > 0:
+        order["take_profit"] = tp_val
+    if sl_val and sl_val > 0:
+        order["stop_loss"] = sl_val
+
+    err_msg = engine._write_chat_draft(order, how_to=HOW_TO_PLACE_ZH, policy=apply_order_policy)
+    if err_msg:
+        return {"ok": False, "error": err_msg}
+
+    created = None
+    for item in reversed(engine.store.list_drafts()):
+        extra = item.extra or {}
+        if extra.get("source") == "chat" and item.symbol == symbol:
+            created = item
+            break
+    return {
+        "ok": True,
+        "draft_id": created.id if created else "",
+        "symbol": symbol,
+        "side": side,
+        "qty": qty,
+        "limit_price": price,
+        "notional_usd": round(qty * price, 2),
+        "state": created.state.value if created else "PENDING",
+        "placed_to_broker": False,
+        "message": "已生成待确认挂单草稿（未向 IBKR 报单），已为你打开 AI 草稿确认台。",
+    }
+
+
+class AIActionBroker:
+    """管理本机 AI 对话轮次的短期授权令牌、前端联动事件队列与破坏性动作二次确认提案。"""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._runs: dict[str, dict[str, Any]] = {}
+        self._proposals: dict[str, dict[str, Any]] = {}
+
+    def _gc_locked(self, now: float) -> None:
+        dead_runs = [rid for rid, r in self._runs.items() if now - r["created_at"] > 600]
+        for rid in dead_runs:
+            self._runs.pop(rid, None)
+        dead_props = [pid for pid, p in self._proposals.items() if now > p["expires_at"]]
+        for pid in dead_props:
+            self._proposals.pop(pid, None)
+
+    def start_run(self) -> tuple[str, str]:
+        now = time.monotonic()
+        rid = secrets.token_hex(12)
+        tok = secrets.token_urlsafe(24)
+        with self._lock:
+            self._gc_locked(now)
+            self._runs[rid] = {
+                "token": tok,
+                "created_at": now,
+                "revoked": False,
+                "events": queue.Queue(),
+            }
+        return rid, tok
+
+    def finish_run(self, run_id: str) -> None:
+        with self._lock:
+            r = self._runs.get(run_id)
+            if r is not None:
+                r["revoked"] = True
+
+    def verify_run(self, run_id: str, token: str) -> bool:
+        if not run_id or not token:
+            return False
+        now = time.monotonic()
+        with self._lock:
+            r = self._runs.get(run_id)
+            if r is None or r["revoked"] or (now - r["created_at"] > 300):
+                return False
+            return hmac.compare_digest(str(r["token"]), str(token))
+
+    def push_event(self, run_id: str, payload: dict[str, Any]) -> None:
+        with self._lock:
+            r = self._runs.get(run_id)
+            if r is not None and not r["revoked"]:
+                r["events"].put(payload)
+
+    def drain_events(self, run_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            r = self._runs.get(run_id)
+            if r is None:
+                return []
+            q = r["events"]
+        out: list[dict[str, Any]] = []
+        while True:
+            try:
+                out.append(q.get_nowait())
+            except queue.Empty:
+                break
+        return out
+
+    def create_proposal(self, *, action: str, params: dict[str, Any], title: str, detail: str) -> dict[str, Any]:
+        now = time.monotonic()
+        pid = secrets.token_urlsafe(16)
+        with self._lock:
+            self._gc_locked(now)
+            self._proposals[pid] = {
+                "action": action,
+                "params": dict(params),
+                "title": title,
+                "detail": detail,
+                "expires_at": now + 600.0,
+                "used": False,
+            }
+        return {"proposal_id": pid, "title": title, "detail": detail}
+
+    def confirm_proposal(self, engine: Any, proposal_id: str) -> dict[str, Any]:
+        pid = str(proposal_id or "").strip()
+        now = time.monotonic()
+        with self._lock:
+            prop = self._proposals.get(pid)
+            if prop is None or prop["used"] or now > prop["expires_at"]:
+                return {"ok": False, "error": "该确认卡片已过期或已执行，请重新发起指令"}
+            prop["used"] = True
+            act = prop["action"]
+            params = prop["params"]
+
+        if act == "delete_op_report":
+            rid = int(params["report_id"])
+            ok = engine.store.delete_op_report(rid)
+            return {
+                "ok": ok,
+                "message": f"已删除操作报告「{params.get('report_name', rid)}」" if ok else "操作报告已不存在",
+                "ui_action": {"refresh": ["reports"]},
+            }
+        if act == "clear_watchlist":
+            syms = list((engine.watchlist_public().get("symbols")) or [])
+            for s in syms:
+                engine.watchlist_remove(s)
+            return {
+                "ok": True,
+                "message": f"已清空全部 {len(syms)} 只自选关注",
+                "ui_action": {"refresh": ["watchlist", "picks"]},
+            }
+        return {"ok": False, "error": "未知确认动作"}
+
+    def dispatch(self, engine: Any, run_id: str, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+        a = args if isinstance(args, dict) else {}
+
+        # ---------------- 扩展只读查询 ----------------
+        if tool == "picks_and_watchlist":
+            q = str(a.get("search") or "").strip()
+            wl = engine.watchlist_public()
+            picks = load_stock_picks(engine.cfg.stock_picks_path)
+            manual = load_members(manual_path(engine.cfg.data_dir))
+            groups = []
+            for g in (picks.get("groups") or []):
+                groups.append(
+                    {
+                        "name": g.get("name"),
+                        "count": len(g.get("items") or []),
+                        "symbols": [it.get("symbol") for it in (g.get("items") or [])[:30]],
+                    }
+                )
+            search_res = engine.watchlist_search(q) if q else None
+            return {
+                "ok": True,
+                "watchlist_symbols": wl.get("symbols") or [],
+                "watchlist_items": wl.get("items") or [],
+                "picks_groups": groups,
+                "custom_group_members": manual,
+                "search_result": search_res,
+            }
+
+        if tool == "pnl_and_pairings":
+            exec_id = str(a.get("exec_id") or "").strip()
+            raw_execs = [dict(r) for r in engine.store.list_observed_executions()]
+            manual_pairs = engine.store.list_manual_pairings()
+            if exec_id:
+                det = get_fill_pairing_detail(
+                    raw_executions=raw_execs,
+                    manual_pairings=manual_pairs,
+                    exec_id=exec_id,
+                )
+                if det is None:
+                    return {"ok": False, "error": f"未找到成交标识：{exec_id}"}
+                return {"ok": True, "pairing": det}
+            from datetime import date as _date
+
+            navs = []
+            for r in engine.store.list_daily_nav():
+                try:
+                    navs.append((_date.fromisoformat(str(r[0])[:10]), float(r[1])))
+                except Exception:
+                    continue
+            flows = []
+            for r in engine.store.list_daily_flows():
+                try:
+                    flows.append((_date.fromisoformat(str(r[0])[:10]), float(r[1])))
+                except Exception:
+                    continue
+            snap = engine.snapshot()
+            acct_rpnl = ((snap.get("pnl") or {}).get("realized")) if isinstance(snap, dict) else None
+            cpath = getattr(getattr(engine, "cfg", None), "company_names_path", None)
+            nmap = (
+                {str(k).upper(): display_company_name(v) for k, v in (cached_company_names(cpath) or {}).items() if k}
+                if cpath
+                else {}
+            )
+            return build_pnl_report(
+                raw_executions=raw_execs,
+                nav_rows=navs,
+                flow_rows=flows,
+                report_map=engine.store.exec_report_map(),
+                manual_pairings=manual_pairs,
+                start_str=str(a.get("start_date") or "").strip() or None,
+                end_str=str(a.get("end_date") or "").strip() or None,
+                symbol_filter=str(a.get("symbol") or "").strip() or None,
+                name_lookup=nmap,
+                coverage_from=engine.store.get_meta("flex.coverage_from") or "",
+                coverage_to=engine.store.get_meta("flex.coverage_to") or "",
+                broker_daily_realized_usd=acct_rpnl,
+            )
+
+        if tool == "ops_and_daily_reports":
+            op_id = a.get("op_report_id")
+            day_et = str(a.get("daily_report_date") or "").strip()
+            if op_id is not None and str(op_id).strip():
+                rep = engine.store.get_op_report(int(op_id))
+                if rep is None:
+                    return {"ok": False, "error": "该命名操作报告不存在"}
+                raw_execs = [dict(r) for r in engine.store.list_observed_executions()]
+                cpath = getattr(getattr(engine, "cfg", None), "company_names_path", None)
+                nmap = (
+                    {str(k).upper(): display_company_name(v) for k, v in (cached_company_names(cpath) or {}).items() if k}
+                    if cpath
+                    else {}
+                )
+                return build_op_report_detail(
+                    report=rep,
+                    raw_executions=raw_execs,
+                    report_map=engine.store.exec_report_map(),
+                    manual_pairings=engine.store.list_manual_pairings(),
+                    name_lookup=nmap,
+                )
+            if day_et:
+                md = engine.store.get_daily_report(day_et)
+                return {"ok": bool(md), "day_et": day_et, "markdown": md or "该日期暂无日报"}
+            snap = engine.snapshot()
+            return {
+                "ok": True,
+                "op_reports": engine.store.list_op_reports(),
+                "daily_reports": engine.store.list_daily_reports()[:15],
+                "status": snap.get("status"),
+                "paused": engine.is_paused,
+                "fill_notice_unread": snap.get("fill_notice_unread", 0),
+                "fill_notices": (snap.get("fill_notices") or [])[:20],
+            }
+
+        # ---------------- 受控写操作与界面联动 ----------------
+        if tool == "ui_navigate":
+            target, err = validate_ui_route(
+                str(a.get("page") or ""),
+                symbol=str(a.get("symbol") or ""),
+                tab=str(a.get("tab") or ""),
+                report_id=int(a["report_id"]) if a.get("report_id") not in (None, "") else None,
+            )
+            if err or not target:
+                return {"ok": False, "error": err or "目标路由无效"}
+            self.push_event(run_id, {"type": "ui_action", "navigate": target})
+            return {"ok": True, "navigated_to": target}
+
+        if tool == "manage_watchlist":
+            op = str(a.get("op") or "").strip().lower()
+            if op == "add":
+                sym = str(a.get("symbol") or "").strip().upper()
+                if engine.watchlist.contains(sym):
+                    res = {"ok": True, "already_in_watchlist": True, "watchlist": engine.watchlist_public()}
+                else:
+                    res = engine.watchlist_add(sym, auto_pick=True)
+                if res.get("ok"):
+                    self.push_event(run_id, {"type": "ui_action", "refresh": ["watchlist", "picks"]})
+                return res
+            if op == "remove":
+                sym = str(a.get("symbol") or "").strip().upper()
+                res = engine.watchlist_remove(sym)
+                if res.get("ok"):
+                    self.push_event(run_id, {"type": "ui_action", "refresh": ["watchlist", "picks"]})
+                return res
+            if op == "reorder":
+                syms = [str(x).strip().upper() for x in (a.get("symbols") or []) if str(x).strip()]
+                res = engine.watchlist_reorder(syms)
+                if res.get("ok"):
+                    self.push_event(run_id, {"type": "ui_action", "refresh": ["watchlist", "picks"]})
+                return res
+            if op == "add_to_group":
+                res = add_member(
+                    manual_path(engine.cfg.data_dir),
+                    symbol=str(a.get("symbol") or ""),
+                    name=str(a.get("name") or ""),
+                    group=str(a.get("group") or ""),
+                    names_path=engine.cfg.company_names_path,
+                )
+                if res.get("ok"):
+                    self.push_event(run_id, {"type": "ui_action", "refresh": ["picks"]})
+                return res
+            if op == "clear_all":
+                syms = list((engine.watchlist_public().get("symbols")) or [])
+                if not syms:
+                    return {"ok": True, "message": "当前关注列表已为空"}
+                card = self.create_proposal(
+                    action="clear_watchlist",
+                    params={},
+                    title="确认清空全部自选股？",
+                    detail=f"将移除当前全部 {len(syms)} 只关注股票（{'、'.join(syms[:8])}）。",
+                )
+                self.push_event(run_id, {"type": "confirm_card", **card})
+                return {"ok": True, "requires_user_click": True, "message": "已在聊天框弹出确认卡片，请点击「确认执行」完成清空。"}
+            return {"ok": False, "error": f"未知 manage_watchlist 操作：{op}"}
+
+        if tool == "manage_op_report":
+            op = str(a.get("op") or "").strip().lower()
+            try:
+                if op in {"create", "add_fills"}:
+                    rid_raw = a.get("report_id")
+                    rname = str(a.get("report_name") or "").strip()
+                    if rid_raw not in (None, ""):
+                        rid = int(rid_raw)
+                        rep = engine.store.get_op_report(rid)
+                        if rep is None:
+                            return {"ok": False, "error": "指定的操作报告不存在"}
+                    else:
+                        created = engine.store.create_or_get_op_report(rname)
+                        rid = created["id"]
+                    eids = [str(x).strip() for x in (a.get("exec_ids") or []) if str(x).strip()]
+                    if eids:
+                        added_res = engine.store.add_fills_to_op_report(rid, eids)
+                    else:
+                        rep = engine.store.get_op_report(rid) or {"name": rname, "exec_ids": []}
+                        added_res = {
+                            "report_id": rid,
+                            "report_name": rep["name"],
+                            "added_count": 0,
+                            "total_count": len(rep["exec_ids"]),
+                        }
+                    self.push_event(run_id, {"type": "ui_action", "refresh": ["reports"], "select_op_id": rid})
+                    return {"ok": True, **added_res}
+                if op == "rename":
+                    rid = int(a["report_id"])
+                    res = engine.store.rename_op_report(rid, str(a.get("new_name") or ""))
+                    self.push_event(run_id, {"type": "ui_action", "refresh": ["reports"], "select_op_id": rid})
+                    return {"ok": True, **res}
+                if op == "remove_fill":
+                    rid = int(a["report_id"])
+                    eid = str(a.get("exec_id") or "").strip()
+                    res = engine.store.remove_fill_from_op_report(rid, eid)
+                    self.push_event(run_id, {"type": "ui_action", "refresh": ["reports"]})
+                    return {"ok": True, **res}
+                if op == "delete_report":
+                    rid = int(a["report_id"])
+                    rep = engine.store.get_op_report(rid)
+                    if rep is None:
+                        return {"ok": False, "error": "该操作报告不存在"}
+                    card = self.create_proposal(
+                        action="delete_op_report",
+                        params={"report_id": rid, "report_name": rep["name"]},
+                        title=f"确认删除操作报告「{rep['name']}」？",
+                        detail=f"该报告共包含 {len(rep.get('exec_ids') or [])} 笔关联成交（删除报告不会影响底层券商成交记录与其他报告）。",
+                    )
+                    self.push_event(run_id, {"type": "confirm_card", **card})
+                    return {"ok": True, "requires_user_click": True, "message": "已在聊天框生成删除确认卡片，请点击「确认执行」完成删除。"}
+            except (KeyError, TypeError, ValueError) as exc:
+                return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": f"未知 manage_op_report 操作：{op}"}
+
+        if tool == "manage_lot_pairing":
+            op = str(a.get("op") or "").strip().lower()
+            cid = str(a.get("close_exec_id") or "").strip()
+            if not cid:
+                return {"ok": False, "error": "缺少平仓成交标识 close_exec_id"}
+            raw_execs = [dict(r) for r in engine.store.list_observed_executions()]
+            if op == "reset":
+                removed = engine.store.reset_manual_pairings_for_close(cid)
+                updated = get_fill_pairing_detail(
+                    raw_executions=raw_execs,
+                    manual_pairings=engine.store.list_manual_pairings(),
+                    exec_id=cid,
+                )
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["reports"]})
+                return {"ok": True, "removed_manual_rows": removed, "pairing": updated}
+            allocs = list(a.get("allocations") or [])
+            pv = preview_fill_manual_pairing(
+                raw_executions=raw_execs,
+                manual_pairings=engine.store.list_manual_pairings(),
+                close_exec_id=cid,
+                allocations=allocs,
+            )
+            if op == "preview" or not pv.get("ok"):
+                return pv
+            if op == "save":
+                engine.store.replace_manual_pairings_for_close(
+                    account_key=pv["account_key"],
+                    contract_key=pv["contract_key"],
+                    close_exec_id=cid,
+                    allocations=pv["allocations"],
+                )
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["reports"]})
+                return {"ok": True, "saved": True, "preview": pv}
+            return {"ok": False, "error": f"未知 manage_lot_pairing 操作：{op}"}
+
+        if tool == "option_range_strategy":
+            res = engine.analyze_intraday_option_range(a)
+            if not res.get("ok"):
+                return res
+            self.push_event(run_id, {"type": "ui_action", "range_strategy": res})
+            compact_scenarios: dict[str, Any] = {}
+            for key, bucket in (res.get("scenarios") or {}).items():
+                best_roi = bucket.get("best_roi")
+                best_exp = bucket.get("best_expected")
+                compact_scenarios[key] = {
+                    "ok": bool(bucket.get("ok")),
+                    "ranking_unstable": bool(bucket.get("ranking_unstable")),
+                    "message": bucket.get("message") or "",
+                    "rejected": bucket.get("rejected") or {},
+                    "best_roi": best_roi,
+                    "best_expected": (
+                        "same_as_best_roi"
+                        if best_roi and best_exp and best_exp.get("candidate_id") == best_roi.get("candidate_id")
+                        else best_exp
+                    ),
+                }
+            return {
+                "ok": True,
+                "plan_id": res.get("plan_id"),
+                "symbol": res.get("symbol"),
+                "spot": res.get("spot"),
+                "low_price": res.get("low_price"),
+                "high_price": res.get("high_price"),
+                "quote_status": res.get("quote_status"),
+                "implied_1sigma_usd": res.get("implied_1sigma_usd"),
+                "range_sigma_multiple": res.get("range_sigma_multiple"),
+                "atm_iv_pct": res.get("atm_iv_pct"),
+                "scanned_expiries": res.get("scanned_expiries"),
+                "skipped_expiries": res.get("skipped_expiries"),
+                "notes": res.get("notes") or [],
+                "scenarios": compact_scenarios,
+            }
+
+        if tool == "prepare_order_preview":
+            if a.get("plan_id") and a.get("candidate_id"):
+                if a.get("qty") in (None, "", 0):
+                    return {"ok": False, "error": "使用区间推荐方案发起预览时必须明确指定张数 qty（例如 1 张）"}
+                preview = engine.preview_range_order(a, ai_initiated=True, ai_run_id=run_id)
+                if not preview.get("ok"):
+                    return {
+                        "ok": False,
+                        "duplicate_order": bool(preview.get("duplicate_order")),
+                        "error": str(preview.get("message") or "无法生成区间期权预览"),
+                    }
+                canon = preview.get("canonical_payload") or {}
+                self.push_event(
+                    run_id,
+                    {
+                        "type": "ui_action",
+                        "open_order_preview": {
+                            "preview_id": preview["preview_id"],
+                            "ai_initiated": True,
+                            "symbol": canon.get("symbol") or a.get("symbol") or "",
+                            "sec_type": canon.get("sec_type") or "OPT",
+                        },
+                    },
+                )
+                return {
+                    "ok": True,
+                    "placed_to_broker": False,
+                    "requires_user_confirmation": True,
+                    "preview_id": preview["preview_id"],
+                    "expires_in_sec": preview.get("expires_in_sec"),
+                    "sheet": preview["sheet"],
+                    "message": "已在面板弹出由服务端摘要锁定的区间期权下单预览窗，请核对买卖价、触发条件与张数后点击「确认提交」。",
+                }
+            sym, err = parse_watch_symbol(str(a.get("symbol") or ""))
+            if err or not sym:
+                return {"ok": False, "error": err or "不是合法的美股/ETF 代码"}
+            sec_type = str(a.get("sec_type") or "STK").strip().upper() or "STK"
+            if sec_type not in {"STK", "OPT"}:
+                return {"ok": False, "error": "仅支持 STK 正股或 OPT 单腿期权"}
+            order_type = str(a.get("order_type") or "LMT").strip().upper() or "LMT"
+            if sec_type == "OPT" and order_type in {"MKT", "MOC", "STP", "TRAIL"}:
+                return {"ok": False, "error": "期权不支持市价/无保护类型，请使用限价(LMT)或限价条件单"}
+            exp = str(a.get("expiry") or "").replace("-", "").strip()
+            right = str(a.get("right") or "").strip().upper()[:1]
+            want_con = int(a.get("con_id") or 0)
+            try:
+                strike = float(a.get("strike") or 0)
+            except (TypeError, ValueError):
+                strike = 0.0
+            if sec_type == "OPT":
+                if not exp or right not in {"C", "P"} or strike <= 0:
+                    return {"ok": False, "error": "期权下单预览必须指定 expiry、strike 和 right (C/P)"}
+                resolver = getattr(engine.broker, "resolve_option_contract", None)
+                if callable(resolver):
+                    try:
+                        looked = resolver(sym, exp, strike, right, con_id=want_con)
+                    except TypeError:
+                        looked = resolver(sym, exp, strike, right)
+                    if not looked.get("ok"):
+                        if looked.get("ambiguous"):
+                            return {
+                                "ok": False,
+                                "ambiguous": True,
+                                "choices": list(looked.get("choices") or []),
+                                "error": str(looked.get("error") or "期权存在多个合约，请指定 con_id"),
+                            }
+                        return {"ok": False, "error": str(looked.get("error") or "期权合约解析失败")}
+
+            raw_ticket: dict[str, Any] = {
+                "symbol": sym,
+                "sec_type": sec_type,
+                "side": str(a.get("side") or "").strip().upper(),
+                "intent": str(a.get("intent") or "open").strip().lower() or "open",
+                "qty": a.get("qty") if a.get("qty") not in (None, "") else (1 if sec_type == "OPT" else 100),
+                "order_type": order_type,
+                "limit_price": a.get("limit_price"),
+                "price_mode": str(a.get("price_mode") or "").strip().lower(),
+                "stop_price": a.get("stop_price"),
+                "tif": str(a.get("tif") or "DAY").strip().upper() or "DAY",
+                "good_till_date": str(a.get("good_till_date") or "").strip(),
+                "outside_rth": bool(a.get("outside_rth")) and sec_type == "STK",
+                "source": "ai_preview",
+                "utterance": str(a.get("note") or "").strip()[:120],
+            }
+            if sec_type == "OPT":
+                raw_ticket["expiry"] = exp
+                raw_ticket["strike"] = strike
+                raw_ticket["right"] = right
+                if want_con > 0:
+                    raw_ticket["con_id"] = want_con
+            elif raw_ticket["price_mode"] and raw_ticket["limit_price"] in (None, "", 0):
+                q = engine._book_quote(sym)
+                if q is not None:
+                    q_bid = float(getattr(q, "bid", 0) or 0)
+                    q_ask = float(getattr(q, "ask", 0) or 0)
+                    q_last = float(getattr(q, "last", 0) or 0)
+                    pm = raw_ticket["price_mode"]
+                    if pm == "bid" and q_bid > 0:
+                        raw_ticket["limit_price"] = q_bid
+                    elif pm == "ask" and q_ask > 0:
+                        raw_ticket["limit_price"] = q_ask
+                    elif pm == "mid" and q_bid > 0 and q_ask > 0:
+                        raw_ticket["limit_price"] = round((q_bid + q_ask) / 2.0, 2)
+                    elif q_last > 0:
+                        raw_ticket["limit_price"] = q_last
+
+            if a.get("take_profit_price") not in (None, ""):
+                raw_ticket["take_profit"] = True
+                raw_ticket["take_profit_price"] = a.get("take_profit_price")
+            if a.get("stop_loss_price") not in (None, ""):
+                raw_ticket["stop_loss"] = True
+                raw_ticket["stop_loss_price"] = a.get("stop_loss_price")
+                if a.get("stop_loss_limit") not in (None, ""):
+                    raw_ticket["stop_loss_limit"] = a.get("stop_loss_limit")
+            if isinstance(a.get("underlying_trigger"), dict) and a["underlying_trigger"].get("price") not in (None, ""):
+                raw_ticket["underlying_trigger"] = dict(a["underlying_trigger"])
+            if a.get("planned_take_profit_price") not in (None, ""):
+                raw_ticket["planned_take_profit_price"] = a.get("planned_take_profit_price")
+
+            preview = engine.order_ticket_preview(raw_ticket, ai_initiated=True, ai_run_id=run_id)
+            if not preview.get("ok"):
+                return {"ok": False, "error": str(preview.get("message") or "无法生成下单预览")}
+
+            self.push_event(
+                run_id,
+                {
+                    "type": "ui_action",
+                    "open_order_preview": {
+                        "preview_id": preview["preview_id"],
+                        "ai_initiated": True,
+                        "symbol": sym,
+                        "sec_type": sec_type,
+                    },
+                },
+            )
+            return {
+                "ok": True,
+                "placed_to_broker": False,
+                "requires_user_confirmation": True,
+                "preview_id": preview["preview_id"],
+                "expires_in_sec": preview.get("expires_in_sec"),
+                "sheet": preview["sheet"],
+                "message": "已在面板弹出由服务端摘要锁定的下单预览窗，请您核对要素后手工点击「确认提交」。",
+            }
+
+        if tool == "manage_draft":
+            op = str(a.get("op") or "").strip().lower()
+            if op == "create":
+                res = _create_ai_limit_draft(
+                    engine,
+                    symbol_raw=str(a.get("symbol") or ""),
+                    side_raw=str(a.get("side") or ""),
+                    qty_raw=a.get("qty"),
+                    limit_price_raw=a.get("limit_price"),
+                    take_profit_raw=a.get("take_profit"),
+                    stop_loss_raw=a.get("stop_loss"),
+                    note=str(a.get("note") or ""),
+                )
+                if res.get("ok"):
+                    self.push_event(run_id, {"type": "ui_action", "refresh": ["drafts"], "navigate": "#ai-drafts"})
+                return res
+            if op == "revise":
+                did = str(a.get("draft_id") or "").strip()
+                if not did:
+                    return {"ok": False, "error": "缺少 draft_id"}
+                updates: dict[str, str] = {}
+                if a.get("qty") not in (None, ""):
+                    updates["parent.qty"] = str(a["qty"])
+                if a.get("limit_price") not in (None, ""):
+                    updates["parent.limit_price"] = str(a["limit_price"])
+                if a.get("take_profit") not in (None, ""):
+                    updates["take_profit.limit_price"] = str(a["take_profit"])
+                if a.get("stop_loss") not in (None, ""):
+                    updates["stop.stop_price"] = str(a["stop_loss"])
+                msg = engine.revise_draft_fields(did, updates, "ai-assistant", "127.0.0.1")
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["drafts"]})
+                return {"ok": True, "draft_id": did, "message": msg}
+            if op == "veto":
+                did = str(a.get("draft_id") or "").strip()
+                draft = engine.store.get_draft(did)
+                if draft is None:
+                    return {"ok": False, "error": "未找到该草稿"}
+                if draft.state.value not in {"PENDING_CONFIRM", "PENDING"}:
+                    return {"ok": False, "error": f"仅允许作废待确认草稿（当前状态：{draft.state.value}），真实委托请由人工处理"}
+                engine.veto(did, "ai-assistant", "127.0.0.1")
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["drafts"]})
+                return {"ok": True, "draft_id": did, "state": draft.state.value, "message": "已作废该待确认草稿"}
+            return {"ok": False, "error": f"未知 manage_draft 操作：{op}"}
+
+        if tool == "manage_notices_and_sync":
+            op = str(a.get("op") or "").strip().lower()
+            nid = str(a.get("notice_id") or "").strip() or None
+            if op == "mark_read":
+                engine.store.mark_fill_notices_read(nid)
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["notices"]})
+                return {"ok": True, "message": "已标记成交提醒为已读"}
+            if op == "clear_notices":
+                engine.store.clear_fill_notices(nid)
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["notices"]})
+                return {"ok": True, "message": "已归档清空提醒列表（底层成交记录完好保留）"}
+            if op == "sync_data":
+                fn = getattr(engine.broker, "reconcile", None)
+                if callable(fn):
+                    try:
+                        fn(force=True, full_replay=True)
+                    except Exception:
+                        pass
+                flex_res = engine.sync_flex_now()
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["reports", "positions", "orders"]})
+                return {"ok": True, "flex_sync": flex_res}
+            return {"ok": False, "error": f"未知 manage_notices_and_sync 操作：{op}"}
+
+        if tool == "engine_control":
+            op = str(a.get("op") or "").strip().lower()
+            if op == "pause":
+                engine.pause("ai-assistant", "127.0.0.1")
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["status"]})
+                return {"ok": True, "paused": True, "message": "已暂停自动策略草稿生成"}
+            if op == "resume":
+                engine.resume("ai-assistant", "127.0.0.1")
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["status"]})
+                return {"ok": True, "paused": False, "message": "已恢复自动策略草稿生成"}
+            return {"ok": False, "error": f"未知 engine_control 操作：{op}"}
+
+        return {"ok": False, "error": f"未注册的受控动作：{tool}"}

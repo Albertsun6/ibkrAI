@@ -1,0 +1,1405 @@
+"""个股详情页的按需数据（#52 第一版，#81 加上多周期，#96 分时四时段）。只读，不碰下单。
+
+三类请求，都只在详情页打开时才发：
+- 合约资料 reqContractDetails：拿 conId、长名、行业、主交易所。磁盘缓存 7 天。
+  分时 / 五日 / 分钟 K 要四时段时，再查一条 exchange=OVERNIGHT 的合约，读 tradingHours。
+- K 线 reqHistoricalData：默认仍是 1 年日线（够算 50 日均线）。页面选了分时或其他周期
+  才再要那一档，和日 K 分开缓存。日 / 周 / 月：交易时段 20 分钟、其余 6 小时内不重取。
+  分钟线：交易时段 60 秒、其余同样 6 小时。同一档未过期绝不重发。
+  分时末笔另走 reqMktData，由面板 SSE 的 stock 事件推到页面，不等这 60 秒。
+  四时段时同一档发两条：SMART useRTH=0（盘前、盘中、盘后），OVERNIGHT useRTH=0（夜盘）。
+  两条都计入下面的频率预算。夜盘失败只记在夜盘上，不抹掉 SMART 那段。
+  分钟线 formatDate=2（UTC epoch 秒，再换美东）。formatDate=1 的字符串是 Gateway
+  登录时区的墙钟（IB 文档：TWS login screen），不是美东。香港登录时夜盘会被标成盘前/盘中。
+- 行情 reqMktData（generic tick 165：52 周高低、90 日均量；106：标的隐含波动率）：页面开着才订，
+  关掉约 90 秒后退订。最多同时 3 只。
+
+历史数据节奏按 IB 官方限制再收紧：同一只 20 秒内不重发（官方 15 秒）、
+10 分钟内最多 50 条（官方 60 条）、同时在途最多 2 条（官方 50 条）、60 秒没回就取消。
+同一只同时只挂一条历史请求。出错后按错误类型退避，不反复撞墙。
+
+只用账户现有的免费行情；不订任何付费数据。断线时只读磁盘缓存。
+
+选股、关注、持仓的日 K 回填走 queue_daily_bars。只发日 K，不订行情，
+和详情页共用上面的频率预算。磁盘已经盖住上一个交易日的不再请求。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import threading
+import time
+from collections import deque
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Callable
+from zoneinfo import ZoneInfo
+
+from ibkr_engine.bar_freshness import bars_cover_returns
+from ibkr_engine.chart_math import DAY_SERIES_KEY, series_ttl, spec_for
+from ibkr_engine.us_session import last_us_equity_session
+from ibkr_engine.expected_range import normalize_iv
+from ibkr_engine.ib.decimals import ib_size
+
+log = logging.getLogger("ibkr_engine.ib.detail")
+
+ET = ZoneInfo("America/New_York")
+
+# ---- 节奏与缓存（可在测试里改） ----
+MAX_STREAMS = 3
+WANT_TTL_SEC = 90.0
+HIST_SAME_SYMBOL_GAP_SEC = 20.0
+HIST_WINDOW_SEC = 600.0
+HIST_WINDOW_MAX = 50
+HIST_MAX_IN_FLIGHT = 2
+HIST_TIMEOUT_SEC = 60.0
+CONTRACT_TIMEOUT_SEC = 20.0
+CONTRACT_WAIT_SEC = 8.0
+BARS_TTL_SESSION_SEC = 20 * 60.0
+BARS_TTL_OFF_SEC = 6 * 3600.0
+CONTRACT_TTL_SEC = 7 * 86400.0
+DURATION = "1 Y"
+BAR_SIZE = "1 day"
+WHAT_TO_SHOW = "TRADES"
+GENERIC_TICKS = "165,106"
+# 日 / 周 / 月只有 YYYYMMDD，formatDate 不影响。分钟线必须用 2：返回 UTC epoch 秒。
+# 1 的「YYYYMMDD HH:MM:SS」是 Gateway 登录时区的墙钟，不是合约时区，也不是美东。
+FORMAT_DATE_DAILY = 1
+FORMAT_DATE_INTRADAY = 2
+# 旧分钟缓存按登录时区墙钟存过 date/time，没有时区，无法改回美东。升到 2 后丢掉这些档。
+INTRADAY_STAMP_REV = 2
+_DATE_ONLY_BAR_SIZES = frozenset({"1 day", "1 week", "1 month"})
+
+# 详情页用到的 tick 编号（IB TickType）。实时与延时各一套。
+TICK_FIELDS = {
+    1: "bid", 66: "bid",
+    2: "ask", 67: "ask",
+    4: "last", 68: "last",
+    6: "high", 72: "high",
+    7: "low", 73: "low",
+    9: "close", 75: "close",
+    14: "open", 76: "open",
+    19: "low_52w",
+    20: "high_52w",
+    24: "implied_vol",
+}
+SIZE_FIELDS = {
+    8: "volume", 74: "volume",
+    21: "avg_volume_90d",
+}
+DELAYED_TICKS = frozenset({66, 67, 68, 72, 73, 74, 75, 76})
+
+MD_TYPE_ZH = {1: "实时", 2: "冻结（收盘时的最后报价）", 3: "延时", 4: "延时冻结"}
+
+# 合约查不到 / 没有权限 / 节奏违规时的退避（秒）。
+BACKOFF_CONTRACT_SEC = 3600.0
+BACKOFF_HIST_PERMISSION_SEC = 1800.0
+BACKOFF_HIST_PACING_SEC = 600.0
+BACKOFF_HIST_OTHER_SEC = 120.0
+BACKOFF_STREAM_SEC = 600.0
+
+# 收到这些代码说明是提示，不是失败。
+INFO_CODES = frozenset({2104, 2106, 2158, 2119, 2108, 2107, 10167})
+
+SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9 .\-]{0,11}$")
+
+
+def ib_symbol(symbol: str) -> str:
+    """面板/选股写 BRK.B，IB 写 BRK B。"""
+    return (symbol or "").strip().upper().replace(".", " ")
+
+
+def cache_dir_for(data_dir: Path | str) -> Path:
+    """详情页 K 线的磁盘目录。会话创建 DetailFeed 时用的就是这个路径。"""
+    return Path(data_dir) / "market_cache"
+
+
+def market_cache_file(cache_dir: Path | str, symbol: str) -> Path:
+    """和 DetailFeed 落盘用同一个文件名。BRK.B 与 BRK B 都是 BRK_B.json。"""
+    safe = re.sub(r"[^A-Z0-9]+", "_", ib_symbol(symbol))
+    return Path(cache_dir) / f"{safe}.json"
+
+
+def us_session_open(moment: datetime | None = None) -> bool:
+    now = (moment or datetime.now(timezone.utc)).astimezone(ET)
+    if now.weekday() >= 5:
+        return False
+    minutes = now.hour * 60 + now.minute
+    return 9 * 60 + 30 <= minutes < 16 * 60
+
+
+def bars_ttl(wall: float) -> float:
+    moment = datetime.fromtimestamp(wall, tz=timezone.utc)
+    return BARS_TTL_SESSION_SEC if us_session_open(moment) else BARS_TTL_OFF_SEC
+
+
+def _num(value: Any) -> float | None:
+    number = ib_size(value, default=None)
+    if number is None or number < 0:
+        return None
+    return number
+
+
+def _bar_date(raw: Any) -> str:
+    return _split_stamp(raw)[0]
+
+
+def _date_only_bar_size(bar_size: str) -> bool:
+    return bar_size in _DATE_ONLY_BAR_SIZES
+
+
+def _keep_cached_extra(item: dict, stamp_rev: int) -> bool:
+    """日 / 周 / 月没有钟点，旧缓存仍可用。分钟档在 stamp 版本对上之前丢掉。"""
+    if _date_only_bar_size(str(item.get("bar_size") or "")):
+        return True
+    return stamp_rev == INTRADAY_STAMP_REV
+
+
+def _split_stamp(raw: Any) -> tuple[str, str]:
+    """把 IB 历史 K 线的 date 收成（日历日, HH:MM）。分钟取美东。
+
+    - 日 / 周 / 月：YYYYMMDD，没有钟点。formatDate 改不了这个格式。
+    - formatDate=2：纯数字，UTC epoch 秒。换到 America/New_York。
+      00:00 要留着：夜盘跨过美东午夜，抹掉会和日线的「没有钟点」混在一起。
+    - formatDate=1：「YYYYMMDD HH:MM:SS」是 Gateway 登录时区的墙钟，字符串里没有时区。
+      分钟请求不再用这种格式。这里仍按字面拆开，只给已经是美东的测试数据和旧网关兜底。
+    """
+    text = str(raw or "").strip()
+    if len(text) >= 8 and text[:8].isdigit() and (len(text) == 8 or not text[8].isdigit()):
+        date = f"{text[:4]}-{text[4:6]}-{text[6:8]}"
+        rest = text[8:].strip()
+        hm = rest[:5] if len(rest) >= 5 and rest[2:3] == ":" else ""
+        return date, hm
+    epoch_text = text.split()[0] if text else ""
+    if epoch_text.isdigit():
+        moment = datetime.fromtimestamp(int(epoch_text), tz=timezone.utc).astimezone(ET)
+        return moment.date().isoformat(), moment.strftime("%H:%M")
+    return text[:10], ""
+
+
+class _Extra:
+    """日 K 以外的一档历史 K 线（分时、分钟、周、月）。"""
+
+    def __init__(self, key: str, bar_size: str, duration: str, use_rth: int, label: str) -> None:
+        self.key = key
+        self.bar_size = bar_size
+        self.duration = duration
+        self.use_rth = use_rth
+        self.label = label
+        self.bars: list[dict[str, Any]] = []
+        self.bars_at = 0.0
+        self.req: int | None = None
+        self.sent = 0.0
+        self.buf: list[dict[str, Any]] = []
+        self.error = ""
+        self.retry_at = 0.0
+
+
+def _iso(wall: float | None) -> str:
+    if not wall:
+        return ""
+    return datetime.fromtimestamp(wall, tz=timezone.utc).isoformat()
+
+
+# 美国主上市地。IB 的 primaryExchange 用这些短名。
+_US_PRIMARY = frozenset(
+    {
+        "NYSE",
+        "NASDAQ",
+        "NASDAQ.NMS",
+        "NMS",
+        "ISLAND",
+        "ARCA",
+        "NYSEARCA",
+        "AMEX",
+        "NYSEMKT",
+        "BATS",
+        "BZX",
+        "BYX",
+        "BATY",
+        "IEX",
+        "PHLX",
+        "CBOE",
+        "PEARL",
+        "MEMX",
+        "EDGX",
+        "EDGA",
+        "BEX",
+        "DRCTEDGE",
+        "EDGEA",
+        "NYSENAT",
+        "NSX",
+    }
+)
+# 正股、ETF、ADR，以及有限合伙单位（BEP 的 stockType 是 LP）。空类型不因此被丢掉。
+_SHARE_TYPES = frozenset({"", "COMMON", "ETF", "ADR", "REIT", "LP", "PARTNERSHIP", "LTD PART", "LTD", "UNIT"})
+
+
+def choose_listed_contract(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """多个合约里挑美元、美国主交易所上的股份或合伙单位。
+
+    有限合伙单位和普通股同一档。优先股、权证排在后面。
+    粉单、空的主交易所，以及非美国交易所，排在美国主上市地后面。
+    """
+
+    def key(row: dict[str, Any]) -> tuple[bool, bool, bool]:
+        currency = str(row.get("currency") or "")
+        primary = str(row.get("primary_exchange") or "").upper()
+        stock_type = str(row.get("stock_type") or "").strip().upper()
+        weak_exchange = primary in {"", "PINK", "VALUE"} or primary not in _US_PRIMARY
+        return (currency != "USD", stock_type not in _SHARE_TYPES, weak_exchange)
+
+    return sorted(rows, key=key)[0]
+
+
+def _contract_row(details: Any) -> dict[str, Any]:
+    c = getattr(details, "contract", None)
+    return {
+        "con_id": int(getattr(c, "conId", 0) or 0),
+        "symbol": str(getattr(c, "symbol", "") or ""),
+        "currency": str(getattr(c, "currency", "") or ""),
+        "primary_exchange": str(getattr(c, "primaryExchange", "") or ""),
+        "exchange": str(getattr(c, "exchange", "") or ""),
+        "long_name": str(getattr(details, "longName", "") or ""),
+        "industry": str(getattr(details, "industry", "") or ""),
+        "category": str(getattr(details, "category", "") or ""),
+        "subcategory": str(getattr(details, "subcategory", "") or ""),
+        "stock_type": str(getattr(details, "stockType", "") or ""),
+        "time_zone": str(getattr(details, "timeZoneId", "") or ""),
+        "trading_hours": str(getattr(details, "tradingHours", "") or ""),
+        "min_tick": _num(getattr(details, "minTick", None)),
+    }
+
+
+def _call_contract(make_contract, symbol: str, con_id: int, exchange: str = "SMART", primary_exchange: str = ""):
+    """SMART 沿用原来的两参数工厂。OVERNIGHT 多带交易所和 primaryExchange。"""
+    if exchange == "SMART" and not primary_exchange:
+        return make_contract(symbol, con_id)
+    try:
+        return make_contract(symbol, con_id, exchange=exchange, primary_exchange=primary_exchange)
+    except TypeError:
+        return SimpleNamespace(
+            symbol=symbol,
+            conId=0,
+            secType="STK",
+            exchange=exchange,
+            currency="USD",
+            primaryExchange=primary_exchange,
+        )
+
+
+def _rth_value(raw: Any, default: int = 1) -> int:
+    """0 是合法的 useRTH。不能写成 `int(raw or 1)`，否则盘前盘后缓存会被读成常规时段。"""
+    if raw is None or raw == "":
+        return default
+    try:
+        return 0 if int(raw) == 0 else 1
+    except (TypeError, ValueError):
+        return default
+
+
+class _Sym:
+    """一只股票的详情数据状态。"""
+
+    def __init__(self, symbol: str) -> None:
+        self.symbol = symbol
+        self.con_id = 0
+        self.wanted_at: float | None = None
+        # 合约
+        self.contract: dict[str, Any] = {}
+        self.contract_at = 0.0
+        self.contract_req: int | None = None
+        self.contract_sent = 0.0
+        self.contract_error = ""
+        self.contract_retry_at = 0.0
+        self.contract_rows: list[dict[str, Any]] = []
+        # 日 K
+        self.bars: list[dict[str, Any]] = []
+        self.bars_at = 0.0
+        self.bars_req: int | None = None
+        self.bars_sent = 0.0
+        self.bars_last_sent = -1e18
+        self.bars_buf: list[dict[str, Any]] = []
+        self.bars_error = ""
+        self.bars_retry_at = 0.0
+        self.pacing_until = 0.0
+        # 当前页面要的周期。默认日 K，不额外发请求。
+        self.active_view = "day"
+        self.active_key = DAY_SERIES_KEY
+        self.active_rth = 1
+        self.want_overnight = False
+        self.extras: dict[str, _Extra] = {}
+        # OVERNIGHT 合约（tradingHours）。和 SMART 合约分开，避免盖住长名和主交易所。
+        self.ovn_contract: dict[str, Any] = {}
+        self.ovn_contract_at = 0.0
+        self.ovn_contract_req: int | None = None
+        self.ovn_contract_sent = 0.0
+        self.ovn_contract_error = ""
+        self.ovn_contract_retry_at = 0.0
+        self.ovn_rows: list[dict[str, Any]] = []
+        # 行情
+        self.stream_req: int | None = None
+        self.stream_error = ""
+        self.stream_retry_at = 0.0
+        self.quote: dict[str, Any] = {}
+        self.quote_at = 0.0
+        self.md_type = 0
+        self.loaded_disk = False
+
+
+class DetailFeed:
+    def __init__(
+        self,
+        cache_dir: Path | None = None,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        wall: Callable[[], float] = time.time,
+    ) -> None:
+        self.cache_dir = Path(cache_dir) if cache_dir else None
+        self._clock = clock
+        self._wall = wall
+        # RLock：ibapi 可能在 send 里同步回调 error。
+        self._lock = threading.RLock()
+        self._syms: dict[str, _Sym] = {}
+        self._by_req: dict[int, tuple[str, str]] = {}
+        self._hist_sent: deque[float] = deque()
+        # 名单日 K 回填。不设 wanted_at，因此不会订行情。
+        self._daily_wanted: list[str] = []
+
+    # ---- 页面调用 ----
+    def want(
+        self,
+        symbol: str,
+        con_id: int = 0,
+        now: float | None = None,
+        chart: str = "day",
+        use_rth: int = 1,
+    ) -> None:
+        sym = ib_symbol(symbol)
+        if not SYMBOL_RE.match(sym):
+            return
+        t = self._clock() if now is None else now
+        spec = spec_for(chart)
+        rth = spec.rth(use_rth)
+        key = spec.key(rth)
+        with self._lock:
+            st = self._get(sym)
+            st.wanted_at = t
+            st.active_view = spec.id
+            st.active_key = key
+            st.active_rth = rth
+            st.want_overnight = rth == 0 and not spec.volume_lot
+            if con_id and not st.con_id:
+                st.con_id = int(con_id)
+            if key != DAY_SERIES_KEY and key not in st.extras:
+                st.extras[key] = _Extra(key, spec.bar_size, spec.duration, rth, spec.label)
+            if st.want_overnight:
+                ovn_key = f"{key}|ovn"
+                if ovn_key not in st.extras:
+                    st.extras[ovn_key] = _Extra(ovn_key, spec.bar_size, spec.duration, 0, f"{spec.label}夜盘")
+
+    def queue_daily_bars(self, symbols: list[str]) -> None:
+        """把还缺日 K 的代码排进回填。已在队列里的不重复。不订行情。"""
+        with self._lock:
+            have = set(self._daily_wanted)
+            for raw in symbols:
+                sym = ib_symbol(raw)
+                if not SYMBOL_RE.match(sym) or sym in have:
+                    continue
+                self._daily_wanted.append(sym)
+                have.add(sym)
+
+    def release(self, symbol: str | None = None) -> list[int]:
+        """页面离开或退出登录：立刻丢掉行情线。返回要 cancelMktData 的 reqId。
+
+        wanted_at 清空后，pump 不会把这只再订上。K 线磁盘缓存不动。
+        """
+        sym = ib_symbol(symbol) if symbol else ""
+        if sym and not SYMBOL_RE.match(sym):
+            return []
+        cancelled: list[int] = []
+        with self._lock:
+            if sym:
+                st = self._syms.get(sym)
+                targets = [st] if st is not None else []
+            else:
+                targets = list(self._syms.values())
+            for st in targets:
+                st.wanted_at = None
+                if st.stream_req is not None:
+                    cancelled.append(int(st.stream_req))
+                    self._by_req.pop(st.stream_req, None)
+                    st.stream_req = None
+        return cancelled
+
+    def state(self, symbol: str, now: float | None = None) -> dict[str, Any]:
+        sym = ib_symbol(symbol)
+        t = self._clock() if now is None else now
+        wall = self._wall()
+        with self._lock:
+            st = self._get(sym)
+            hist_wait = self._hist_wait_locked(st, t)
+            extra = st.extras.get(st.active_key) if st.active_key != DAY_SERIES_KEY else None
+            ovn = st.extras.get(f"{st.active_key}|ovn") if st.want_overnight else None
+            if extra is None:
+                chart_bars: list[dict[str, Any]] = []
+                chart_at = ""
+                chart_fresh = False
+                chart_loading = False
+                chart_error = ""
+                chart_wait = 0
+            else:
+                chart_bars = list(extra.bars)
+                chart_at = _iso(extra.bars_at)
+                slow = bars_ttl(wall)
+                ttl = series_ttl(extra.bar_size, us_session_open(datetime.fromtimestamp(wall, tz=timezone.utc)), slow)
+                chart_fresh = bool(extra.bars_at and wall - extra.bars_at < ttl)
+                chart_loading = extra.req is not None
+                chart_error = extra.error
+                chart_wait = self._extra_wait_locked(st, extra, t)
+            if ovn is None:
+                ovn_bars: list[dict[str, Any]] = []
+                ovn_loading = False
+                ovn_error = ""
+                ovn_fresh = False
+            else:
+                ovn_bars = list(ovn.bars)
+                slow = bars_ttl(wall)
+                ovn_ttl = series_ttl(ovn.bar_size, us_session_open(datetime.fromtimestamp(wall, tz=timezone.utc)), slow)
+                ovn_fresh = bool(ovn.bars_at and wall - ovn.bars_at < ovn_ttl)
+                ovn_error = ovn.error or st.ovn_contract_error
+                in_flight = ovn.req is not None or st.ovn_contract_req is not None
+                # 合约或 K 线还没回来、也还没失败：先当加载中，不要写成「没有夜盘」。
+                ovn_loading = in_flight or (not ovn.bars and not ovn_error and not ovn.bars_at)
+            ext_smart, ext_ovn = self._quote_extended_locked(st)
+            return {
+                "symbol": sym,
+                "con_id": st.con_id or int(st.contract.get("con_id") or 0),
+                "contract": dict(st.contract),
+                "contract_fetched_at": _iso(st.contract_at),
+                "contract_loading": st.contract_req is not None,
+                "contract_error": st.contract_error,
+                "bars": list(st.bars),
+                "bars_fetched_at": _iso(st.bars_at),
+                "bars_fresh": bool(st.bars_at and wall - st.bars_at < bars_ttl(wall)),
+                "bars_loading": st.bars_req is not None,
+                "bars_error": st.bars_error,
+                "bars_wait_sec": hist_wait,
+                "chart_view": st.active_view,
+                "chart_use_rth": st.active_rth,
+                "chart_bars": chart_bars,
+                "chart_fetched_at": chart_at,
+                "chart_fresh": chart_fresh,
+                "chart_loading": chart_loading,
+                "chart_error": chart_error,
+                "chart_wait_sec": chart_wait,
+                "chart_overnight_bars": ovn_bars,
+                "chart_overnight_loading": ovn_loading,
+                "chart_overnight_error": ovn_error,
+                "chart_overnight_fresh": ovn_fresh,
+                "overnight_trading_hours": str(st.ovn_contract.get("trading_hours") or ""),
+                "overnight_time_zone": str(st.ovn_contract.get("time_zone") or ""),
+                "ext_smart_bars": ext_smart,
+                "ext_ovn_bars": ext_ovn,
+                "quote": dict(st.quote),
+                "quote_at": _iso(st.quote_at),
+                "md_type": st.md_type,
+                "md_type_zh": MD_TYPE_ZH.get(st.md_type, ""),
+                "streaming": st.stream_req is not None,
+                "stream_error": st.stream_error,
+            }
+
+    # ---- tick 线程调用 ----
+    def pump(
+        self,
+        send: Callable[..., bool],
+        next_req: Callable[[], int],
+        make_contract: Callable[[str, int], Any],
+        now: float | None = None,
+    ) -> None:
+        """send(method, *args, now=t) -> bool。只在已连接时由 broker 调。"""
+        t = self._clock() if now is None else now
+        wall = self._wall()
+        with self._lock:
+            self._prune_hist(t)
+            for st in list(self._syms.values()):
+                wanted = st.wanted_at is not None and t - st.wanted_at <= WANT_TTL_SEC
+                # 超时
+                if st.bars_req is not None and t - st.bars_sent > HIST_TIMEOUT_SEC:
+                    req = st.bars_req
+                    send("cancelHistoricalData", req, now=t)
+                    self._by_req.pop(req, None)
+                    st.bars_req = None
+                    st.bars_buf = []
+                    st.bars_error = "日 K 请求超时（60 秒没回），稍后自动重试"
+                    st.bars_retry_at = t + BACKOFF_HIST_OTHER_SEC
+                for extra in list(st.extras.values()):
+                    if extra.req is not None and t - extra.sent > HIST_TIMEOUT_SEC:
+                        send("cancelHistoricalData", extra.req, now=t)
+                        self._by_req.pop(extra.req, None)
+                        extra.req = None
+                        extra.buf = []
+                        extra.error = f"{extra.label}请求超时（60 秒没回），稍后自动重试"
+                        extra.retry_at = t + BACKOFF_HIST_OTHER_SEC
+                if st.contract_req is not None and t - st.contract_sent > CONTRACT_TIMEOUT_SEC:
+                    self._by_req.pop(st.contract_req, None)
+                    st.contract_req = None
+                    st.contract_error = "合约资料请求超时"
+                    st.contract_retry_at = t + BACKOFF_HIST_OTHER_SEC
+                if st.ovn_contract_req is not None and t - st.ovn_contract_sent > CONTRACT_TIMEOUT_SEC:
+                    self._by_req.pop(st.ovn_contract_req, None)
+                    st.ovn_contract_req = None
+                    st.ovn_contract_error = "夜盘合约资料请求超时"
+                    st.ovn_contract_retry_at = t + BACKOFF_HIST_OTHER_SEC
+                if not wanted:
+                    if st.stream_req is not None:
+                        send("cancelMktData", st.stream_req, now=t)
+                        self._by_req.pop(st.stream_req, None)
+                        st.stream_req = None
+                    continue
+                self._load_disk_locked(st)
+                # 1) 合约资料
+                if (
+                    st.contract_req is None
+                    and (not st.contract_at or wall - st.contract_at > CONTRACT_TTL_SEC)
+                    and t >= st.contract_retry_at
+                ):
+                    req = next_req()
+                    if send("reqContractDetails", req, make_contract(st.symbol, st.con_id), now=t):
+                        st.contract_req = req
+                        st.contract_sent = t
+                        st.contract_rows = []
+                        self._by_req[req] = (st.symbol, "contract")
+                if st.contract_req is not None and t - st.contract_sent < CONTRACT_WAIT_SEC and not st.con_id:
+                    continue  # 先等 conId，避免同名歧义
+                con_id = st.con_id or int(st.contract.get("con_id") or 0)
+                # 2) 行情流
+                if st.stream_req is None and t >= st.stream_retry_at:
+                    if self._stream_count_locked() < MAX_STREAMS:
+                        req = next_req()
+                        if send(
+                            "reqMktData", req, make_contract(st.symbol, con_id), GENERIC_TICKS, False, False, [], now=t
+                        ):
+                            st.stream_req = req
+                            st.stream_error = ""
+                            self._by_req[req] = (st.symbol, "stream")
+                # 3) 夜盘合约（要 primaryExchange）。不占历史请求名额，可和 SMART K 线同时在途。
+                self._maybe_overnight_contract_locked(st, send, next_req, make_contract, t, wall)
+                # 4) 页面正在看的非日 K 周期。优先于日 K，这样切到分时不用等日 K 先回来。
+                self._maybe_extra_locked(st, send, next_req, make_contract, t, wall, con_id)
+                # 5) 夜盘 K 线。SMART 那段还在途时不发，失败也不清 SMART。
+                self._maybe_overnight_hist_locked(st, send, next_req, make_contract, t, wall)
+                # 6) 日 K（报价回退、52 周高低、分时昨收都要用）。同一只同时只挂一条。
+                fresh = st.bars_at and wall - st.bars_at < bars_ttl(wall)
+                if not fresh and st.bars_req is None and not self._extra_busy(st) and self._hist_wait_locked(st, t) == 0:
+                    req = next_req()
+                    ok = send(
+                        "reqHistoricalData",
+                        req,
+                        make_contract(st.symbol, con_id),
+                        "",
+                        DURATION,
+                        BAR_SIZE,
+            WHAT_TO_SHOW,
+            1,
+            FORMAT_DATE_DAILY,
+            False,
+            [],
+            now=t,
+        )
+                    if ok:
+                        st.bars_req = req
+                        st.bars_sent = t
+                        st.bars_last_sent = t
+                        st.bars_buf = []
+                        self._hist_sent.append(t)
+                        self._by_req[req] = (st.symbol, "bars")
+            self._pump_daily_locked(send, next_req, make_contract, t, wall)
+
+    def open_stream_ids(self) -> list[int]:
+        with self._lock:
+            return [st.stream_req for st in self._syms.values() if st.stream_req is not None]
+
+    def open_hist_ids(self) -> list[int]:
+        with self._lock:
+            ids = [st.bars_req for st in self._syms.values() if st.bars_req is not None]
+            ids += [ex.req for st in self._syms.values() for ex in st.extras.values() if ex.req is not None]
+            return ids
+
+    def reset_requests(self) -> None:
+        """断线：在途请求作废，缓存保留。"""
+        with self._lock:
+            self._by_req.clear()
+            for st in self._syms.values():
+                st.stream_req = None
+                st.bars_req = None
+                st.bars_buf = []
+                for ex in st.extras.values():
+                    ex.req = None
+                    ex.buf = []
+                st.contract_req = None
+                st.ovn_contract_req = None
+                st.ovn_rows = []
+                st.md_type = 0
+
+    def owns(self, req_id: int) -> bool:
+        with self._lock:
+            return int(req_id) in self._by_req
+
+    # ---- ibapi 回调 ----
+    def on_tick_price(self, req_id: int, tick_type: int, price: Any) -> bool:
+        field = TICK_FIELDS.get(int(tick_type))
+        with self._lock:
+            st = self._stream_sym(req_id)
+            if st is None:
+                return False
+            if field == "implied_vol":
+                iv = normalize_iv(price)
+                if iv is None:
+                    st.quote.pop("implied_vol", None)
+                else:
+                    st.quote["implied_vol"] = iv
+                st.quote_at = self._wall()
+                return True
+            value = _num(price)
+            if field and value and value > 0:
+                st.quote[field] = value
+                st.quote_at = self._wall()
+            if int(tick_type) in DELAYED_TICKS and st.md_type < 3:
+                st.md_type = 3
+            return True
+
+    def on_tick_size(self, req_id: int, tick_type: int, size: Any) -> bool:
+        field = SIZE_FIELDS.get(int(tick_type))
+        with self._lock:
+            st = self._stream_sym(req_id)
+            if st is None:
+                return False
+            value = _num(size)
+            if field and value is not None:
+                st.quote[field] = value
+                st.quote_at = self._wall()
+            if int(tick_type) in DELAYED_TICKS and st.md_type < 3:
+                st.md_type = 3
+            return True
+
+    def on_market_data_type(self, req_id: int, md_type: int) -> bool:
+        with self._lock:
+            st = self._stream_sym(req_id)
+            if st is None:
+                return False
+            st.md_type = int(md_type or 0)
+            return True
+
+    def on_hist_bar(self, req_id: int, bar: Any) -> bool:
+        with self._lock:
+            extra = self._extra_for(req_id)
+            if extra is not None:
+                row = self._minute_row(bar)
+                if row is not None:
+                    extra.buf.append(row)
+                return True
+            st = self._kind_sym(req_id, "bars")
+            if st is None:
+                return False
+            row = {
+                "date": _bar_date(getattr(bar, "date", "")),
+                "open": _num(getattr(bar, "open", None)),
+                "high": _num(getattr(bar, "high", None)),
+                "low": _num(getattr(bar, "low", None)),
+                "close": _num(getattr(bar, "close", None)),
+                "volume": _num(getattr(bar, "volume", None)),
+            }
+            if row["date"] and row["close"]:
+                st.bars_buf.append(row)
+            return True
+
+    def on_hist_end(self, req_id: int) -> bool:
+        with self._lock:
+            extra_hit = self._extra_hit(req_id)
+            if extra_hit is not None:
+                st, extra = extra_hit
+                self._by_req.pop(int(req_id), None)
+                extra.req = None
+                if extra.buf:
+                    extra.bars = sorted(extra.buf, key=lambda r: r.get("ts") or r.get("date") or "")
+                    if len(extra.bars) > 4000:
+                        extra.bars = extra.bars[-4000:]
+                    extra.bars_at = self._wall()
+                    extra.error = ""
+                    self._save_disk_locked(st)
+                else:
+                    extra.error = f"IB 没有返回{extra.label}"
+                    extra.retry_at = self._clock() + BACKOFF_HIST_OTHER_SEC
+                extra.buf = []
+                return True
+            st = self._kind_sym(req_id, "bars")
+            if st is None:
+                return False
+            self._by_req.pop(int(req_id), None)
+            st.bars_req = None
+            if st.bars_buf:
+                st.bars = sorted(st.bars_buf, key=lambda r: r["date"])
+                st.bars_at = self._wall()
+                st.bars_error = ""
+                self._save_disk_locked(st)
+            else:
+                st.bars_error = "IB 没有返回日 K"
+                st.bars_retry_at = self._clock() + BACKOFF_HIST_OTHER_SEC
+            st.bars_buf = []
+            return True
+
+    def on_contract_details(self, req_id: int, details: Any) -> bool:
+        with self._lock:
+            hit = self._by_req.get(int(req_id))
+            if hit is None or hit[1] not in ("contract", "ovncon"):
+                return False
+            st = self._syms.get(hit[0])
+            if st is None:
+                return False
+            row = _contract_row(details)
+            if hit[1] == "ovncon":
+                st.ovn_rows.append(row)
+            else:
+                st.contract_rows.append(row)
+            return True
+
+    def on_contract_end(self, req_id: int) -> bool:
+        with self._lock:
+            hit = self._by_req.get(int(req_id))
+            if hit is None or hit[1] not in ("contract", "ovncon"):
+                return False
+            st = self._syms.get(hit[0])
+            if st is None:
+                return False
+            self._by_req.pop(int(req_id), None)
+            if hit[1] == "ovncon":
+                return self._finish_ovn_contract_locked(st)
+            st.contract_req = None
+            rows = st.contract_rows
+            st.contract_rows = []
+            if not rows:
+                st.contract_error = "IB 查不到这个代码"
+                st.contract_retry_at = self._clock() + BACKOFF_CONTRACT_SEC
+                return True
+            # 多个结果时优先美元、美国主交易所上的股份或有限合伙单位。
+            best = choose_listed_contract(rows)
+            st.contract = best
+            st.contract_at = self._wall()
+            st.contract_error = ""
+            if best["con_id"] and not st.con_id:
+                st.con_id = best["con_id"]
+            self._save_disk_locked(st)
+            return True
+
+    def on_error(self, req_id: int, code: int, message: str) -> bool:
+        """是详情页的请求就处理并返回 True。"""
+        if req_id is None or int(req_id) < 0:
+            return False
+        with self._lock:
+            hit = self._by_req.get(int(req_id))
+            if hit is None:
+                return False
+            sym, kind, extra_key = self._unpack(hit)
+            st = self._syms.get(sym)
+            if st is None:
+                return True
+            if int(code) in INFO_CODES:
+                if int(code) == 10167 and st.md_type < 3:
+                    st.md_type = 3
+                return True
+            text = f"IB {code}：{message}".strip()
+            t = self._clock()
+            self._by_req.pop(int(req_id), None)
+            if kind == "contract":
+                st.contract_req = None
+                st.contract_error = text
+                st.contract_retry_at = t + BACKOFF_CONTRACT_SEC
+            elif kind == "ovncon":
+                st.ovn_contract_req = None
+                st.ovn_rows = []
+                st.ovn_contract_error = text
+                st.ovn_contract_retry_at = t + BACKOFF_CONTRACT_SEC
+            elif kind == "bars":
+                st.bars_req = None
+                st.bars_buf = []
+                st.bars_error = text
+                low = (message or "").lower()
+                if "pacing" in low:
+                    st.bars_retry_at = t + BACKOFF_HIST_PACING_SEC
+                    st.pacing_until = t + BACKOFF_HIST_PACING_SEC
+                elif int(code) in (162, 354, 10187, 10089, 10090) or "permission" in low or "subscription" in low:
+                    st.bars_retry_at = t + BACKOFF_HIST_PERMISSION_SEC
+                else:
+                    st.bars_retry_at = t + BACKOFF_HIST_OTHER_SEC
+            elif kind == "xbar":
+                extra = st.extras.get(extra_key)
+                if extra is not None:
+                    extra.req = None
+                    extra.buf = []
+                    extra.error = text
+                    low = (message or "").lower()
+                    if "pacing" in low:
+                        extra.retry_at = t + BACKOFF_HIST_PACING_SEC
+                        st.pacing_until = t + BACKOFF_HIST_PACING_SEC
+                    elif int(code) in (162, 354, 10187, 10089, 10090) or "permission" in low or "subscription" in low:
+                        extra.retry_at = t + BACKOFF_HIST_PERMISSION_SEC
+                    else:
+                        extra.retry_at = t + BACKOFF_HIST_OTHER_SEC
+            else:
+                st.stream_req = None
+                st.stream_error = text
+                st.stream_retry_at = t + BACKOFF_STREAM_SEC
+            return True
+
+    # ---- 内部 ----
+    def _get(self, sym: str) -> _Sym:
+        st = self._syms.get(sym)
+        if st is None:
+            st = _Sym(sym)
+            self._syms[sym] = st
+            self._load_disk_locked(st)
+        return st
+
+    def _stream_sym(self, req_id: int) -> _Sym | None:
+        return self._kind_sym(req_id, "stream")
+
+    def _kind_sym(self, req_id: int, kind: str) -> _Sym | None:
+        hit = self._by_req.get(int(req_id))
+        if hit is None or hit[1] != kind:
+            return None
+        return self._syms.get(hit[0])
+
+    def _stream_count_locked(self) -> int:
+        return sum(1 for st in self._syms.values() if st.stream_req is not None)
+
+    def _prune_hist(self, t: float) -> None:
+        while self._hist_sent and t - self._hist_sent[0] >= HIST_WINDOW_SEC:
+            self._hist_sent.popleft()
+
+    def _hist_wait_locked(self, st: _Sym, t: float) -> int:
+        """离下次能发日 K 请求还要几秒。0 表示现在能发。"""
+        self._prune_hist(t)
+        waits = [0.0]
+        waits.append(st.bars_retry_at - t)
+        waits.append(st.pacing_until - t)
+        waits.append(st.bars_last_sent + HIST_SAME_SYMBOL_GAP_SEC - t)
+        if len(self._hist_sent) >= HIST_WINDOW_MAX:
+            waits.append(self._hist_sent[0] + HIST_WINDOW_SEC - t)
+        in_flight = self._hist_inflight_locked()
+        if in_flight >= HIST_MAX_IN_FLIGHT and st.bars_req is None:
+            waits.append(1.0)
+        return int(max(waits) + 0.999) if max(waits) > 0 else 0
+
+    def _extra_wait_locked(self, st: _Sym, extra: _Extra, t: float) -> int:
+        self._prune_hist(t)
+        waits = [0.0, extra.retry_at - t, st.pacing_until - t, st.bars_last_sent + HIST_SAME_SYMBOL_GAP_SEC - t]
+        if len(self._hist_sent) >= HIST_WINDOW_MAX:
+            waits.append(self._hist_sent[0] + HIST_WINDOW_SEC - t)
+        if self._hist_inflight_locked() >= HIST_MAX_IN_FLIGHT and extra.req is None:
+            waits.append(1.0)
+        if self._symbol_hist_busy(st) and extra.req is None:
+            waits.append(1.0)
+        return int(max(waits) + 0.999) if max(waits) > 0 else 0
+
+    def _hist_inflight_locked(self) -> int:
+        n = 0
+        for st in self._syms.values():
+            if st.bars_req is not None:
+                n += 1
+            n += sum(1 for ex in st.extras.values() if ex.req is not None)
+        return n
+
+    def _extra_busy(self, st: _Sym) -> bool:
+        return any(ex.req is not None for ex in st.extras.values())
+
+    def _symbol_hist_busy(self, st: _Sym) -> bool:
+        return st.bars_req is not None or self._extra_busy(st)
+
+    def _hist_room_locked(self, t: float) -> bool:
+        """这一拍还能再发一条历史请求。窗口和在途名额跟详情页共用。"""
+        self._prune_hist(t)
+        if len(self._hist_sent) >= HIST_WINDOW_MAX:
+            return False
+        return self._hist_inflight_locked() < HIST_MAX_IN_FLIGHT
+
+    def _pump_daily_locked(self, send, next_req, make_contract, t: float, wall: float) -> None:
+        """名单回填。每拍最多一条日 K，不发 reqMktData。
+
+        已经盖住上一个交易日的从队列拿掉。
+        刚取回来仍然不够新的，6 小时内不再要，避免空转把预算打满。
+        """
+        if not self._daily_wanted:
+            return
+        as_of = last_us_equity_session(datetime.fromtimestamp(wall, tz=timezone.utc))
+        room = self._hist_room_locked(t)
+        kept: list[str] = []
+        issued = False
+        for sym in self._daily_wanted:
+            st = self._get(sym)
+            self._load_disk_locked(st)
+            if bars_cover_returns(st.bars, as_of):
+                continue
+            kept.append(sym)
+            if issued or not room:
+                continue
+            if self._symbol_hist_busy(st):
+                continue
+            if t < st.bars_retry_at or t < st.pacing_until:
+                continue
+            if t < st.bars_last_sent + HIST_SAME_SYMBOL_GAP_SEC:
+                continue
+            if st.bars and st.bars_at and wall - st.bars_at < BARS_TTL_OFF_SEC:
+                continue
+            if self._issue_daily_locked(st, send, next_req, make_contract, t):
+                issued = True
+        self._daily_wanted = kept
+
+    def _issue_daily_locked(self, st: _Sym, send, next_req, make_contract, t: float) -> bool:
+        con_id = st.con_id or int(st.contract.get("con_id") or 0)
+        req = next_req()
+        ok = send(
+            "reqHistoricalData",
+            req,
+            make_contract(st.symbol, con_id),
+            "",
+            DURATION,
+            BAR_SIZE,
+            WHAT_TO_SHOW,
+            1,
+            FORMAT_DATE_DAILY,
+            False,
+            [],
+            now=t,
+        )
+        if not ok:
+            return False
+        st.bars_req = req
+        st.bars_sent = t
+        st.bars_last_sent = t
+        st.bars_buf = []
+        self._hist_sent.append(t)
+        self._by_req[req] = (st.symbol, "bars")
+        return True
+
+    def _quote_extended_locked(self, st: _Sym) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """给行情区用的最近一段扩展 K 线。当前周期优先，否则用缓存里的 1 分钟。"""
+        keys: list[str] = []
+        if st.want_overnight and st.active_key and not st.active_key.endswith("|ovn"):
+            keys.append(st.active_key)
+        keys.append("1 min|1 D|0")
+        seen: set[str] = set()
+        for key in keys:
+            if key in seen:
+                continue
+            seen.add(key)
+            smart = st.extras.get(key)
+            ovn = st.extras.get(f"{key}|ovn")
+            smart_bars = list(smart.bars) if smart and smart.bars else []
+            ovn_bars = list(ovn.bars) if ovn and ovn.bars else []
+            if smart_bars or ovn_bars:
+                return smart_bars, ovn_bars
+        return [], []
+
+    def _maybe_overnight_contract_locked(self, st: _Sym, send, next_req, make_contract, t: float, wall: float) -> None:
+        if not st.want_overnight or st.ovn_contract_req is not None:
+            return
+        if st.ovn_contract_at and wall - st.ovn_contract_at <= CONTRACT_TTL_SEC:
+            return
+        if t < st.ovn_contract_retry_at:
+            return
+        primary = str(st.contract.get("primary_exchange") or "")
+        if not st.contract_at and not primary:
+            return
+        if st.contract_error and not primary and not st.ovn_contract_at:
+            st.ovn_contract_error = st.ovn_contract_error or "没有主交易所，夜盘合约未请求"
+            return
+        req = next_req()
+        contract = _call_contract(make_contract, st.symbol, 0, exchange="OVERNIGHT", primary_exchange=primary)
+        if not send("reqContractDetails", req, contract, now=t):
+            return
+        st.ovn_contract_req = req
+        st.ovn_contract_sent = t
+        st.ovn_rows = []
+        st.ovn_contract_error = ""
+        self._by_req[req] = (st.symbol, "ovncon")
+
+    def _maybe_overnight_hist_locked(self, st: _Sym, send, next_req, make_contract, t: float, wall: float) -> None:
+        if not st.want_overnight:
+            return
+        extra = st.extras.get(f"{st.active_key}|ovn")
+        if extra is None:
+            return
+        if st.ovn_contract_error and not st.ovn_contract_at:
+            return
+        if not st.ovn_contract_at:
+            return
+        slow = bars_ttl(wall)
+        moment = datetime.fromtimestamp(wall, tz=timezone.utc)
+        ttl = series_ttl(extra.bar_size, us_session_open(moment), slow)
+        fresh = extra.bars_at and wall - extra.bars_at < ttl
+        if fresh or extra.req is not None or self._symbol_hist_busy(st):
+            return
+        if self._extra_wait_locked(st, extra, t) != 0:
+            return
+        primary = str(st.ovn_contract.get("primary_exchange") or st.contract.get("primary_exchange") or "")
+        req = next_req()
+        contract = _call_contract(make_contract, st.symbol, 0, exchange="OVERNIGHT", primary_exchange=primary)
+        ok = send(
+            "reqHistoricalData",
+            req,
+            contract,
+            "",
+            extra.duration,
+            extra.bar_size,
+            WHAT_TO_SHOW,
+            0,
+            FORMAT_DATE_INTRADAY,
+            False,
+            [],
+            now=t,
+        )
+        if not ok:
+            return
+        extra.req = req
+        extra.sent = t
+        extra.buf = []
+        extra.error = ""
+        st.bars_last_sent = t
+        self._hist_sent.append(t)
+        self._by_req[req] = (st.symbol, "xbar", extra.key)
+
+    def _finish_ovn_contract_locked(self, st: _Sym) -> bool:
+        st.ovn_contract_req = None
+        rows = st.ovn_rows
+        st.ovn_rows = []
+        if not rows:
+            st.ovn_contract_error = "IB 查不到夜盘合约"
+            st.ovn_contract_retry_at = self._clock() + BACKOFF_CONTRACT_SEC
+            return True
+        rows.sort(key=lambda r: (r["currency"] != "USD", not r.get("trading_hours")))
+        best = rows[0]
+        st.ovn_contract = best
+        st.ovn_contract_at = self._wall()
+        st.ovn_contract_error = ""
+        self._save_disk_locked(st)
+        return True
+
+    def _maybe_extra_locked(self, st, send, next_req, make_contract, t: float, wall: float, con_id: int) -> None:
+        if st.active_key == DAY_SERIES_KEY:
+            return
+        extra = st.extras.get(st.active_key)
+        if extra is None:
+            return
+        slow = bars_ttl(wall)
+        moment = datetime.fromtimestamp(wall, tz=timezone.utc)
+        ttl = series_ttl(extra.bar_size, us_session_open(moment), slow)
+        fresh = extra.bars_at and wall - extra.bars_at < ttl
+        if fresh or extra.req is not None or self._symbol_hist_busy(st):
+            return
+        if self._extra_wait_locked(st, extra, t) != 0:
+            return
+        req = next_req()
+        ok = send(
+            "reqHistoricalData",
+            req,
+            make_contract(st.symbol, con_id),
+            "",
+            extra.duration,
+            extra.bar_size,
+            WHAT_TO_SHOW,
+            extra.use_rth,
+            FORMAT_DATE_DAILY if _date_only_bar_size(extra.bar_size) else FORMAT_DATE_INTRADAY,
+            False,
+            [],
+            now=t,
+        )
+        if not ok:
+            return
+        extra.req = req
+        extra.sent = t
+        extra.buf = []
+        extra.error = ""
+        st.bars_last_sent = t
+        self._hist_sent.append(t)
+        self._by_req[req] = (st.symbol, "xbar", extra.key)
+
+    def _unpack(self, hit: tuple) -> tuple[str, str, str]:
+        if len(hit) >= 3:
+            return hit[0], hit[1], hit[2]
+        return hit[0], hit[1], ""
+
+    def _extra_for(self, req_id: int) -> _Extra | None:
+        hit = self._extra_hit(req_id)
+        return None if hit is None else hit[1]
+
+    def _extra_hit(self, req_id: int) -> tuple[_Sym, _Extra] | None:
+        hit = self._by_req.get(int(req_id))
+        if hit is None or hit[1] != "xbar":
+            return None
+        st = self._syms.get(hit[0])
+        if st is None or len(hit) < 3:
+            return None
+        extra = st.extras.get(hit[2])
+        if extra is None:
+            return None
+        return st, extra
+
+    def _minute_row(self, bar: Any) -> dict[str, Any] | None:
+        date, hm = _split_stamp(getattr(bar, "date", ""))
+        close = _num(getattr(bar, "close", None))
+        if not date or not close:
+            return None
+        row: dict[str, Any] = {
+            "date": date,
+            "open": _num(getattr(bar, "open", None)),
+            "high": _num(getattr(bar, "high", None)),
+            "low": _num(getattr(bar, "low", None)),
+            "close": close,
+            "volume": _num(getattr(bar, "volume", None)),
+        }
+        wap = _num(getattr(bar, "average", None))
+        if wap and wap > 0:
+            row["wap"] = wap
+        if hm:
+            row["time"] = hm
+            row["ts"] = f"{date} {hm}"
+        return row
+
+    def _cache_path(self, sym: str) -> Path | None:
+        if self.cache_dir is None:
+            return None
+        return market_cache_file(self.cache_dir, sym)
+
+    def _load_disk_locked(self, st: _Sym) -> None:
+        if st.loaded_disk:
+            return
+        st.loaded_disk = True
+        path = self._cache_path(st.symbol)
+        if path is None or not path.is_file():
+            return
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            log.warning("详情缓存读不了：%s", path.name)
+            return
+        if not st.bars and isinstance(raw.get("bars"), list):
+            st.bars = [r for r in raw["bars"] if isinstance(r, dict) and r.get("date")]
+            st.bars_at = float(raw.get("bars_at") or 0.0)
+        try:
+            stamp_rev = int(raw.get("intraday_stamp_rev") or 0)
+        except (TypeError, ValueError):
+            stamp_rev = 0
+        extras = raw.get("extras")
+        if isinstance(extras, dict):
+            for key, item in extras.items():
+                if not isinstance(item, dict) or key in st.extras and st.extras[key].bars:
+                    continue
+                if not _keep_cached_extra(item, stamp_rev):
+                    continue
+                bars = [r for r in item.get("bars") or [] if isinstance(r, dict) and r.get("date")]
+                if not bars:
+                    continue
+                ex = st.extras.get(key) or _Extra(
+                    key,
+                    str(item.get("bar_size") or ""),
+                    str(item.get("duration") or ""),
+                    _rth_value(item.get("use_rth"), 1),
+                    str(item.get("label") or key),
+                )
+                ex.bar_size = str(item.get("bar_size") or ex.bar_size)
+                ex.duration = str(item.get("duration") or ex.duration)
+                ex.use_rth = _rth_value(item.get("use_rth"), ex.use_rth)
+                ex.label = str(item.get("label") or ex.label)
+                ex.bars = bars
+                ex.bars_at = float(item.get("bars_at") or 0.0)
+                st.extras[key] = ex
+        if not st.contract and isinstance(raw.get("contract"), dict):
+            st.contract = dict(raw["contract"])
+            st.contract_at = float(raw.get("contract_at") or 0.0)
+            if not st.con_id:
+                st.con_id = int(st.contract.get("con_id") or 0)
+        if not st.ovn_contract and isinstance(raw.get("overnight_contract"), dict):
+            st.ovn_contract = dict(raw["overnight_contract"])
+            st.ovn_contract_at = float(raw.get("overnight_contract_at") or 0.0)
+
+    def _save_disk_locked(self, st: _Sym) -> None:
+        path = self._cache_path(st.symbol)
+        if path is None:
+            return
+        data = {
+            "symbol": st.symbol,
+            "intraday_stamp_rev": INTRADAY_STAMP_REV,
+            "bars": st.bars,
+            "bars_at": st.bars_at,
+            "contract": st.contract,
+            "contract_at": st.contract_at,
+            "overnight_contract": st.ovn_contract,
+            "overnight_contract_at": st.ovn_contract_at,
+            "extras": {
+                key: {
+                    "bars": ex.bars,
+                    "bars_at": ex.bars_at,
+                    "bar_size": ex.bar_size,
+                    "duration": ex.duration,
+                    "use_rth": ex.use_rth,
+                    "label": ex.label,
+                }
+                for key, ex in st.extras.items()
+                if ex.bars
+            },
+        }
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:
+            log.warning("详情缓存写不了：%s", path.name)
+
+
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+# 区间日报在缓存未命中时用 Yahoo 日 K。这里不请求 Yahoo，也不发 reqHistoricalData。
+HIST_YAHOO_NOTE = (
+    "日 K 只读 market_cache 里详情页已经落下的 bars（1 day / 1 Y）。"
+    "本接口不向 IB 发 reqHistoricalData，也不请求 Yahoo。"
+    "文件没有、日 K 为空，或请求的日期不在缓存跨度里时，fallback 为 yahoo："
+    "区间日报把 Yahoo 日 K 当作指定源，不要写成引擎故障后的临时替代。"
+)
+
+
+def _day_text(value: Any) -> str | None:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if not _DAY.match(text):
+        return None
+    try:
+        datetime.strptime(text, "%Y-%m-%d")
+    except ValueError:
+        return None
+    return text
+
+
+def _finite(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or abs(number) >= 1e300:
+        return None
+    return number
+
+
+def _daily_bar(row: Any) -> dict[str, Any] | None:
+    if not isinstance(row, dict):
+        return None
+    day = _day_text(row.get("date"))
+    if not day:
+        return None
+    close = _finite(row.get("close"))
+    if close is None:
+        return None
+    return {
+        "date": day,
+        "open": _finite(row.get("open")),
+        "high": _finite(row.get("high")),
+        "low": _finite(row.get("low")),
+        "close": close,
+        "volume": _finite(row.get("volume")),
+    }
+
+
+def _stamp_iso(stamp: float) -> str:
+    if not stamp:
+        return ""
+    try:
+        return datetime.fromtimestamp(float(stamp), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (OverflowError, OSError, ValueError):
+        return ""
+
+
+def read_cached_daily_bars(
+    cache_dir: Path | str,
+    symbol: str,
+    *,
+    start: str = "",
+    end: str = "",
+) -> dict[str, Any]:
+    """只读详情页已经写入的日 K。
+
+    ``bars`` 是默认的 1 年日线，不是 extras 里的分时或分钟线。
+    不创建缓存目录，不调用 DetailFeed.want，因此不会向 Gateway 要历史数据。
+    """
+    from ibkr_engine.stock_detail import normalize_symbol
+
+    start_day = _day_text(start)
+    end_day = _day_text(end)
+    base = {
+        "symbol": "",
+        "sec_type": "STK",
+        "bar_size": BAR_SIZE,
+        "duration": DURATION,
+        "what_to_show": WHAT_TO_SHOW,
+        "source": "market_cache",
+        "cache_file": "",
+        "cached": False,
+        "bars_at": 0.0,
+        "bars_at_utc": "",
+        "start": start_day or "",
+        "end": end_day or "",
+        "span": {"first": "", "last": ""},
+        "count": 0,
+        "bars": [],
+        "fallback": "yahoo",
+        "note": HIST_YAHOO_NOTE,
+    }
+    if start_day is None or end_day is None:
+        return {**base, "ok": False, "error": "start 和 end 要用 YYYY-MM-DD", "fallback": ""}
+    if start_day and end_day and start_day > end_day:
+        return {**base, "ok": False, "error": "start 晚于 end", "fallback": ""}
+    sym = normalize_symbol(symbol)
+    if not sym:
+        return {**base, "ok": False, "error": "缺少或无法识别的代码", "fallback": ""}
+    path = market_cache_file(cache_dir, sym)
+    base["symbol"] = sym
+    base["cache_file"] = path.name
+    if not path.is_file():
+        return {**base, "ok": True}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return {**base, "ok": False, "error": "market_cache 读不了"}
+    if not isinstance(raw, dict):
+        return {**base, "ok": False, "error": "market_cache 格式不对"}
+    stored = [_daily_bar(row) for row in raw.get("bars") or []]
+    daily = [row for row in stored if row is not None]
+    daily.sort(key=lambda row: row["date"])
+    stamp = _finite(raw.get("bars_at")) or 0.0
+    span_first = daily[0]["date"] if daily else ""
+    span_last = daily[-1]["date"] if daily else ""
+    shown = [
+        row
+        for row in daily
+        if (not start_day or row["date"] >= start_day) and (not end_day or row["date"] <= end_day)
+    ]
+    cached = True
+    fallback = "" if shown else "yahoo"
+    return {
+        **base,
+        "ok": True,
+        "cached": cached,
+        "bars_at": stamp,
+        "bars_at_utc": _stamp_iso(stamp),
+        "span": {"first": span_first, "last": span_last},
+        "count": len(shown),
+        "bars": shown,
+        "fallback": fallback,
+    }

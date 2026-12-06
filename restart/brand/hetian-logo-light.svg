@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<title>合天</title>
+<circle cx="32" cy="32" r="29.6" fill="none" stroke="#168AA8" stroke-width="2"/>
+<path fill="#168AA8" d="M54.66 42.57A25 25 0 0 0 9.34 21.43A11.7 11.7 0 0 0 30.55 31.32A13.3 13.3 0 0 1 54.66 42.57Z"/>
+<path fill="#D8922A" d="M54.66 42.57A25 25 0 0 1 9.34 21.43A13.3 13.3 0 0 0 33.45 32.68A11.7 11.7 0 0 1 54.66 42.57Z"/>
+<path fill="#F2B33D" d="M19.95 20.98L21.08 25.25L25.35 26.38L21.08 27.51L19.95 31.78L18.81 27.51L14.55 26.38L18.81 25.25Z"/>
+<circle cx="42.5" cy="17.5" r="1" fill="#B9E6F0"/>
+<circle cx="33" cy="12" r="0.75" fill="#B9E6F0"/>
+<circle cx="44.05" cy="37.62" r="3.6" fill="#13203F"/>
+</svg>

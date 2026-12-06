@@ -1,0 +1,294 @@
+/* 挂单状态多选筛选、改单追溯时间线抽屉与历史归档视图（window.DeskOrdersHelper）。 */
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "desk.ordersStatusFilter";
+  var STATUS_PILLS = [
+    ["all", "全部"],
+    ["Submitted", "已报"],
+    ["PreSubmitted", "预提交"],
+    ["PendingSubmit", "待提交"],
+    ["PendingCancel", "待撤"],
+    ["Inactive", "未生效"],
+    ["Partial", "部分成交"]
+  ];
+  var ARCHIVE_PILLS = [
+    ["", "全部归档"],
+    ["Filled", "已成交"],
+    ["Cancelled", "已撤单"],
+    ["Inactive", "未生效"]
+  ];
+
+  function esc(value) {
+    if (typeof window !== "undefined" && window.DeskCore) return window.DeskCore.esc(value);
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function loadStatusFilter() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.filter(function (s) { return typeof s === "string" && s; }) : [];
+    } catch (_e) {
+      return [];
+    }
+  }
+
+  function saveStatusFilter(list) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+    } catch (_e) {}
+  }
+
+  function matchesStatus(row, key) {
+    if (!row) return false;
+    var st = String(row.status || "");
+    if (key === "Partial") {
+      return Number(row.filled || 0) > 0 && Number(row.remaining || 0) > 0;
+    }
+    if (key === "PendingSubmit") {
+      return st === "PendingSubmit" || st === "ApiPending";
+    }
+    return st === key;
+  }
+
+  function filterOrderRows(rows, activeList) {
+    var list = Array.isArray(rows) ? rows : [];
+    var sel = Array.isArray(activeList) ? activeList.filter(Boolean) : [];
+    if (!sel.length) return list;
+    return list.filter(function (row) {
+      return sel.some(function (key) { return matchesStatus(row, key); });
+    });
+  }
+
+  function countsByStatus(rows) {
+    var list = Array.isArray(rows) ? rows : [];
+    var out = { all: list.length };
+    STATUS_PILLS.forEach(function (pair) {
+      var k = pair[0];
+      if (k === "all") return;
+      out[k] = list.filter(function (r) { return matchesStatus(r, k); }).length;
+    });
+    return out;
+  }
+
+  function ordersTabsHtml(rows, activeList, mode, archiveStatus) {
+    var curMode = mode === "archive" ? "archive" : "active";
+    var sel = Array.isArray(activeList) ? activeList : [];
+    var modeSwitch = '<button type="button" class="pill' + (curMode === "active" ? " on" : "") + '" data-ord-mode="active">活动委托</button>'
+      + '<button type="button" class="pill' + (curMode === "archive" ? " on" : "") + '" data-ord-mode="archive">历史归档</button>'
+      + '<span class="pill-sep"></span>';
+
+    if (curMode === "archive") {
+      var arcSt = String(archiveStatus || "");
+      var arcPills = ARCHIVE_PILLS.map(function (pair) {
+        return '<button type="button" class="pill' + (arcSt === pair[0] ? " on" : "") + '" data-ord-arch-st="' + esc(pair[0]) + '">' + esc(pair[1]) + "</button>";
+      }).join("");
+      return modeSwitch + arcPills;
+    }
+
+    var counts = countsByStatus(rows);
+    var pills = STATUS_PILLS.map(function (pair) {
+      var k = pair[0];
+      var on = k === "all" ? sel.length === 0 : sel.indexOf(k) >= 0;
+      var cnt = counts[k] || 0;
+      return '<button type="button" class="pill' + (on ? " on" : "") + '" data-ord-status="' + esc(k) + '">'
+        + esc(pair[1]) + ' <span class="pill-cnt num">' + esc(cnt) + "</span></button>";
+    }).join("");
+
+    var cancelTip = "撤销当前 IBKR 账户全部活动委托（跨筛选条件与标的全部撤销，含 TWS 手工挂单）";
+    var globalBtn = '<span class="pill-sep"></span>'
+      + '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1" title="' + esc(cancelTip) + '" data-tip="' + esc(cancelTip) + '">一键全撤 · 全账户</button>';
+    return modeSwitch + pills + globalBtn;
+  }
+
+  function fmtTimeShort(raw) {
+    var s = String(raw || "");
+    if (!s) return "--";
+    var idx = s.indexOf("T");
+    if (idx >= 0) {
+      return s.slice(5, idx) + " " + s.slice(idx + 1, idx + 9);
+    }
+    return s.slice(0, 19);
+  }
+
+  function renderTimelineBody(host, meta, body) {
+    if (!host) return;
+    var rows = body && Array.isArray(body.timeline) ? body.timeline : [];
+    var header = '<div class="ord-h-head">'
+      + '<div class="ord-h-ttl"><strong>' + esc(meta.symbol || body.symbol || "委托") + ' 变更追溯</strong>'
+      + '<span class="num ord-h-ids">单号 ' + esc(meta.ib_order_id || body.ib_order_id || "--")
+      + (meta.perm_id || body.perm_id ? " · permId " + esc(meta.perm_id || body.perm_id) : "") + "</span></div>"
+      + '<div class="ord-h-acts">'
+      + '<button type="button" class="otqbtn" data-ord-h-refresh="1">刷新</button>'
+      + '<button type="button" class="otx" data-ord-h-close="1" aria-label="关闭">×</button>'
+      + "</div></div>";
+
+    if (!rows.length) {
+      host.innerHTML = header + '<div class="ord-h-empty">暂无改单或状态流转记录</div>';
+      return;
+    }
+
+    var items = rows.slice().reverse().map(function (ev) {
+      var clsTag = ev.event_type === "amended" ? " is-amend"
+        : (ev.source === "external_tws" ? " is-ext" : (ev.source === "execution" ? " is-fill" : ""));
+      return '<div class="ord-h-item' + clsTag + '">'
+        + '<div class="ord-h-meta">'
+        + '<span class="ord-h-time num">' + esc(fmtTimeShort(ev.at)) + "</span>"
+        + '<span class="ord-h-src">' + esc(ev.source_zh || ev.source || "") + "</span>"
+        + '<span class="ord-h-cat">' + esc(ev.category || "") + "</span>"
+        + "</div>"
+        + '<div class="ord-h-ev">' + esc(ev.event || "") + "</div>"
+        + (ev.detail ? '<div class="ord-h-det">' + esc(ev.detail) + "</div>" : "")
+        + "</div>";
+    }).join("");
+
+    host.innerHTML = header + '<div class="ord-h-list">' + items + "</div>";
+  }
+
+  function ensureHistorySlot(side) {
+    if (!side || !document.getElementById) return null;
+    var slot = document.getElementById("books-history-slot");
+    if (!slot) {
+      slot = document.createElement("div");
+      slot.id = "books-history-slot";
+      slot.className = "books-hslot";
+      slot.hidden = true;
+      side.appendChild(slot);
+    }
+    return slot;
+  }
+
+  function openOrderHistoryDrawer(row, handlers) {
+    if (!row) return;
+    var side = document.getElementById("books-side");
+    var place = document.getElementById("books-place");
+    var dslot = document.getElementById("books-detail-slot");
+    var split = document.getElementById("books-split");
+    if (!side) return;
+    var hslot = ensureHistorySlot(side);
+    if (!hslot) return;
+    if (handlers && handlers.closeOther) handlers.closeOther();
+    if (place) place.hidden = true;
+    if (dslot) dslot.hidden = true;
+    hslot.hidden = false;
+    side.hidden = false;
+    side.classList.add("on");
+    if (split) split.hidden = false;
+
+    var meta = {
+      perm_id: Number(row.perm_id || 0),
+      ib_order_id: Number(row.ib_order_id || 0),
+      draft_id: String(row.draft_id || ""),
+      symbol: String(row.symbol || "").toUpperCase()
+    };
+
+    function fetchTimeline() {
+      hslot.innerHTML = '<div class="ord-h-head"><div class="ord-h-ttl"><strong>' + esc(meta.symbol || "委托") + ' 变更追溯</strong></div><button type="button" class="otx" data-ord-h-close="1" aria-label="关闭">×</button></div><div class="ord-h-empty">加载历史记录中...</div>';
+      var q = "/api/orders/history?perm_id=" + encodeURIComponent(meta.perm_id)
+        + "&ib_order_id=" + encodeURIComponent(meta.ib_order_id)
+        + "&draft_id=" + encodeURIComponent(meta.draft_id)
+        + "&symbol=" + encodeURIComponent(meta.symbol);
+      fetch(q, { credentials: "same-origin" })
+        .then(function (r) { return r && r.ok ? r.json() : null; })
+        .then(function (body) {
+          renderTimelineBody(hslot, meta, body || { timeline: [] });
+        })
+        .catch(function () {
+          renderTimelineBody(hslot, meta, { timeline: [] });
+        });
+    }
+
+    hslot.onclick = function (event) {
+      if (event.target && event.target.closest && event.target.closest("[data-ord-h-close]")) {
+        closeHistoryDrawer();
+        return;
+      }
+      if (event.target && event.target.closest && event.target.closest("[data-ord-h-refresh]")) {
+        fetchTimeline();
+      }
+    };
+    fetchTimeline();
+  }
+
+  function closeHistoryDrawer() {
+    var hslot = document.getElementById("books-history-slot");
+    var side = document.getElementById("books-side");
+    var dslot = document.getElementById("books-detail-slot");
+    var place = document.getElementById("books-place");
+    var split = document.getElementById("books-split");
+    if (hslot) {
+      hslot.hidden = true;
+      hslot.innerHTML = "";
+    }
+    var otherVisible = (dslot && !dslot.hidden) || (place && !place.hidden);
+    if (!otherVisible && side) {
+      side.classList.remove("on");
+      side.hidden = true;
+      if (split) split.hidden = true;
+    }
+  }
+
+  function archiveHeadHtml() {
+    return "<tr>"
+      + '<th data-k="id">单号</th>'
+      + '<th data-k="symbol">代码</th>'
+      + '<th data-k="contract">合约</th>'
+      + '<th data-k="side">方向</th>'
+      + '<th data-k="qty">数量</th>'
+      + '<th data-k="limit">价格</th>'
+      + '<th data-k="status">终态</th>'
+      + '<th data-k="amend">改单</th>'
+      + '<th data-k="updated">更新时间</th>'
+      + '<th data-k="act">追溯</th>'
+      + "</tr>";
+  }
+
+  function archiveBodyHtml(rows, q) {
+    var query = String(q || "").trim().toUpperCase();
+    var list = (Array.isArray(rows) ? rows : []).filter(function (r) {
+      if (!query) return true;
+      return ([r.symbol, r.contract_label, r.ib_order_id, r.status].join(" ").toUpperCase().indexOf(query) >= 0);
+    });
+    if (!list.length) {
+      return '<tr class="empty-row"><td colspan="10" class="muted">暂无符合条件的历史委托归档</td></tr>';
+    }
+    return list.map(function (r) {
+      var sideZh = r.side === "BUY" ? "买" : (r.side === "SELL" ? "卖" : (r.side || "--"));
+      var stTxt = r.vanished ? ((r.status || "--") + " · 已离开") : (r.status || "--");
+      var pxTxt = r.order_type === "MKT" ? "市价" : (r.limit_price != null ? Number(r.limit_price).toFixed(2) : "--");
+      var btn = '<button type="button" class="btn" data-order-history="1"'
+        + ' data-perm-id="' + esc(r.perm_id || 0) + '"'
+        + ' data-ib-order-id="' + esc(r.ib_order_id || 0) + '"'
+        + ' data-draft-id="' + esc(r.draft_id || "") + '"'
+        + ' data-symbol="' + esc(r.symbol || "") + '">追溯</button>';
+      return "<tr>"
+        + '<td class="num">' + esc(r.ib_order_id || r.perm_id || "--") + "</td>"
+        + "<td>" + esc(r.symbol || "--") + "</td>"
+        + "<td>" + esc(r.contract_label || "--") + "</td>"
+        + "<td>" + esc(sideZh) + "</td>"
+        + '<td class="num">' + esc(r.qty != null ? r.qty : "--") + "</td>"
+        + '<td class="num">' + esc(pxTxt) + "</td>"
+        + "<td>" + esc(stTxt) + "</td>"
+        + '<td class="num">' + esc(Number(r.amend_count || 0)) + "</td>"
+        + '<td class="num">' + esc(fmtTimeShort(r.updated_at)) + "</td>"
+        + "<td>" + btn + "</td>"
+        + "</tr>";
+    }).join("");
+  }
+
+  window.DeskOrdersHelper = {
+    loadStatusFilter: loadStatusFilter,
+    saveStatusFilter: saveStatusFilter,
+    filterOrderRows: filterOrderRows,
+    countsByStatus: countsByStatus,
+    ordersTabsHtml: ordersTabsHtml,
+    openOrderHistoryDrawer: openOrderHistoryDrawer,
+    closeHistoryDrawer: closeHistoryDrawer,
+    archiveHeadHtml: archiveHeadHtml,
+    archiveBodyHtml: archiveBodyHtml
+  };
+})();

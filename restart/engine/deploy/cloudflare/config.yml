@@ -1,0 +1,15 @@
+# 备选：Cloudflare Tunnel（峰哥已选 Tailscale Funnel 作首选，这份只在不用 Funnel 时用）
+#
+# 1. 本机安装 cloudflared，用峰哥自己的 Cloudflare 账号登录
+# 2. 把下面 hostname 换成实际域名，credentials-file 换成本机路径
+# 3. 不要把凭证文件提交进 Git
+#
+#   cloudflared tunnel --config deploy/cloudflare/config.yml run
+
+tunnel: REPLACE_TUNNEL_ID
+credentials-file: /Users/REPLACE_ME/.cloudflared/REPLACE_TUNNEL_ID.json
+
+ingress:
+  - hostname: engine.example.com
+    service: http://127.0.0.1:8787
+  - service: http_status:404

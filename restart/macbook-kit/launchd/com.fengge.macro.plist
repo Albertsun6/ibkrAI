@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.fengge.macro</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/operator/ai-stock/.venv/bin/python</string>
+		<string>/Users/operator/ai-stock/scripts/run_scheduled.py</string>
+		<string>macro</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/operator/ai-stock</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/Users/operator/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>PYTHONPATH</key>
+		<string>/Users/operator/ai-stock/src</string>
+		<key>PYTHONUNBUFFERED</key>
+		<string>1</string>
+		<key>LANG</key>
+		<string>en_US.UTF-8</string>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>/Users/operator/ai-stock/data/logs/macro.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/operator/ai-stock/data/logs/macro.err.log</string>
+	<key>StartCalendarInterval</key>
+	<array>
+		<dict>
+			<key>Hour</key>
+			<integer>20</integer>
+			<key>Minute</key>
+			<integer>40</integer>
+		</dict>
+		<dict>
+			<key>Hour</key>
+			<integer>21</integer>
+			<key>Minute</key>
+			<integer>40</integer>
+		</dict>
+	</array>
+</dict>
+</plist>

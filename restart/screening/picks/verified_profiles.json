@@ -1,0 +1,655 @@
+{
+ "AAPL": {
+  "name": "Apple Inc.",
+  "name_zh": "苹果",
+  "headquarters": "Cupertino, California, USA",
+  "headquarters_zh": "美国加州库比蒂诺",
+  "ceo": "John Ternus",
+  "ceo_zh": "约翰·特努斯",
+  "ceo_note": "2026-09-01 接替 Tim Cook 出任 CEO（Cook 转任执行董事长）",
+  "verify_sources": [
+   "https://www.apple.com/newsroom/2026/04/tim-cook-to-become-apple-executive-chairman-john-ternus-to-become-apple-ceo/",
+   "https://www.macrumors.com/2026/09/01/john-ternus-is-now-apple-ceo/",
+   "https://en.wikipedia.org/wiki/Apple_Inc."
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "MSFT": {
+  "name": "Microsoft Corporation",
+  "name_zh": "微软",
+  "headquarters": "Redmond, Washington, USA",
+  "headquarters_zh": "美国华盛顿州雷德蒙德",
+  "ceo": "Satya Nadella",
+  "ceo_zh": "萨提亚·纳德拉",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.aol.com/finance/where-microsoft-headquarters-inside-tech-212929570.html",
+   "https://en.wikipedia.org/wiki/Microsoft"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "GOOGL": {
+  "name": "Alphabet Inc. (Class A)",
+  "name_zh": "谷歌母公司 Alphabet",
+  "headquarters": "Mountain View, California, USA",
+  "headquarters_zh": "美国加州山景城",
+  "ceo": "Sundar Pichai",
+  "ceo_zh": "桑达尔·皮查伊",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://blog.google/company-news/inside-google/message-ceo/alphabet-earnings-q2-2026/",
+   "https://en.wikipedia.org/wiki/Alphabet_Inc."
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "AVGO": {
+  "name": "Broadcom Inc.",
+  "name_zh": "博通",
+  "headquarters": "Palo Alto, California, USA",
+  "headquarters_zh": "美国加州帕洛阿尔托",
+  "ceo": "Hock Tan",
+  "ceo_zh": "陈福阳",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.broadcom.com/company/about-us/executives/hock-e-tan",
+   "https://en.wikipedia.org/wiki/Broadcom"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "NFLX": {
+  "name": "Netflix, Inc.",
+  "name_zh": "奈飞",
+  "headquarters": "Los Gatos, California, USA",
+  "headquarters_zh": "美国加州洛斯加托斯",
+  "ceo": "Ted Sarandos、Greg Peters（联席 CEO）",
+  "ceo_zh": "联席 CEO：泰德·萨兰多斯、格雷格·彼得斯",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://about.netflix.com/en/news/ted-sarandos-greg-peters-co-ceos-netflix",
+   "https://www.globaldata.com/company-profile/netflix-inc/",
+   "https://www.sec.gov/Archives/edgar/data/1065280/0001065280-26-000247.txt"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "T": {
+  "name": "AT&T Inc.",
+  "name_zh": "美国电话电报公司",
+  "headquarters": "Dallas, Texas, USA",
+  "headquarters_zh": "美国得克萨斯州达拉斯",
+  "ceo": "John Stankey",
+  "ceo_zh": "约翰·斯坦基",
+  "ceo_note": "新总部在 Plano, Texas 建设中，目前总部仍在 Dallas",
+  "verify_sources": [
+   "https://about.att.com/story/2026/john-stankey-at-jp-morgan.html",
+   "https://en.wikipedia.org/wiki/AT&T"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "JPM": {
+  "name": "JPMorgan Chase & Co.",
+  "name_zh": "摩根大通",
+  "headquarters": "New York, New York, USA",
+  "headquarters_zh": "美国纽约州纽约市",
+  "ceo": "Jamie Dimon",
+  "ceo_zh": "杰米·戴蒙",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.cnbc.com/2026/07/21/jpmorgan-chase-ceo-jamie-dimon-market-risk.html",
+   "https://en.wikipedia.org/wiki/JPMorgan_Chase"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "V": {
+  "name": "Visa Inc.",
+  "name_zh": "维萨",
+  "headquarters": "San Francisco, California, USA",
+  "headquarters_zh": "美国加州旧金山",
+  "ceo": "Ryan McInerney",
+  "ceo_zh": "麦凯恩",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://investor.visa.com/news/news-details/2026/Visa-to-Participate-in-Upcoming-Investor-Conference/default.aspx",
+   "https://corporate.visa.com/en/sites/visa-perspectives/company-news/mission-rock-market-support-center.html",
+   "https://en.wikipedia.org/wiki/Visa_Inc."
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "BRK.B": {
+  "name": "Berkshire Hathaway Inc. (Class B)",
+  "name_zh": "伯克希尔·哈撒韦",
+  "headquarters": "Omaha, Nebraska, USA",
+  "headquarters_zh": "美国内布拉斯加州奥马哈",
+  "ceo": "Greg Abel",
+  "ceo_zh": "格雷格·阿贝尔",
+  "ceo_note": "2026 年 1 月接替 Warren Buffett 出任 CEO（Buffett 仍任董事长）",
+  "verify_sources": [
+   "https://en.wikipedia.org/wiki/Greg_Abel",
+   "https://www.cnbc.com/2026/05/03/berkshire-annual-meeting-greg-abel-rules-out-break-up-stressing-continuity-with-buffett.html"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "BAC": {
+  "name": "Bank of America Corporation",
+  "name_zh": "美国银行",
+  "headquarters": "Charlotte, North Carolina, USA",
+  "headquarters_zh": "美国北卡罗来纳州夏洛特",
+  "ceo": "Brian Moynihan",
+  "ceo_zh": "布赖恩·莫伊尼汉",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://time.com/collection/the-ceo-moment/2026/brian-moynihan-bank-of-america/",
+   "https://www.reuters.com/business/finance/bofa-appoints-co-presidents-ceo-says-he-will-serve-through-decade-2025-09-12/",
+   "https://en.wikipedia.org/wiki/Bank_of_America"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "MA": {
+  "name": "Mastercard Incorporated",
+  "name_zh": "万事达",
+  "headquarters": "Purchase, New York, USA",
+  "headquarters_zh": "美国纽约州帕切斯",
+  "ceo": "Michael Miebach",
+  "ceo_zh": "迈克尔·米巴赫",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.mastercard.com/global/en/news-and-trends/press/executive-bios/michael-miebach.html",
+   "https://en.wikipedia.org/wiki/Mastercard"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "GS": {
+  "name": "The Goldman Sachs Group, Inc.",
+  "name_zh": "高盛",
+  "headquarters": "New York, New York, USA",
+  "headquarters_zh": "美国纽约州纽约市",
+  "ceo": "David Solomon",
+  "ceo_zh": "大卫·所罗门",
+  "ceo_note": "据 WSJ 2026-09-28 报道董事会讨论过由 John Waldron 接班（时间或在 2027 年底/2028 年），公司未正式宣布",
+  "verify_sources": [
+   "https://www.goldmansachs.com/our-firm/our-people-and-leadership/leadership/board-of-directors/david-solomon",
+   "https://fortune.com/2026/10/01/john-waldron-goldman-sachs-next-ceo-wall-street-succession/",
+   "https://en.wikipedia.org/wiki/Goldman_Sachs"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "JNJ": {
+  "name": "Johnson & Johnson",
+  "name_zh": "强生",
+  "headquarters": "New Brunswick, New Jersey, USA",
+  "headquarters_zh": "美国新泽西州新不伦瑞克",
+  "ceo": "Joaquin Duato",
+  "ceo_zh": "华金·杜阿托",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.jnj.com/joaquin-duato",
+   "https://en.wikipedia.org/wiki/Johnson_&_Johnson"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "UNH": {
+  "name": "UnitedHealth Group Incorporated",
+  "name_zh": "联合健康",
+  "headquarters": "Eden Prairie, Minnesota, USA",
+  "headquarters_zh": "美国明尼苏达州伊登普雷里",
+  "ceo": "Stephen J. Hemsley",
+  "ceo_zh": "斯蒂芬·赫姆斯利",
+  "ceo_note": "2025 年 5 月重新出任 CEO",
+  "verify_sources": [
+   "https://www.unitedhealthgroup.com/newsroom/2025/2025-05-13-uhg-announces-leadership-transition.html",
+   "https://www.unitedhealthgroup.com/content/dam/UHG/PDF/investors/2026/2026%20Proxy%20Statement%20Final.pdf",
+   "https://en.wikipedia.org/wiki/UnitedHealth_Group"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "MRK": {
+  "name": "Merck & Co., Inc.",
+  "name_zh": "默沙东",
+  "headquarters": "Rahway, New Jersey, USA",
+  "headquarters_zh": "美国新泽西州拉威",
+  "ceo": "Robert M. Davis",
+  "ceo_zh": "罗伯特·戴维斯",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.merck.com/leadership/robert-m-davis/",
+   "https://en.wikipedia.org/wiki/Merck_&_Co."
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "AMGN": {
+  "name": "Amgen Inc.",
+  "name_zh": "安进",
+  "headquarters": "Thousand Oaks, California, USA",
+  "headquarters_zh": "美国加州千橡市",
+  "ceo": "Robert A. Bradway",
+  "ceo_zh": "罗伯特·布拉德韦",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.amgen.com/about/leadership/senior-management/robert-a-bradway",
+   "https://www.amgen.com/-/media/Themes/CorporateAffairs/amgen-com/amgen-com/downloads/investors/2026_proxy_statement.pdf"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "ABT": {
+  "name": "Abbott Laboratories",
+  "name_zh": "雅培",
+  "headquarters": "Abbott Park, Illinois, USA",
+  "headquarters_zh": "美国伊利诺伊州雅培园",
+  "ceo": "Robert B. Ford",
+  "ceo_zh": "罗赋德",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.abbott.com/en-us/about-abbott/leadership/executive-team/robert-ford",
+   "https://en.wikipedia.org/wiki/Abbott_Laboratories"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "AMZN": {
+  "name": "Amazon.com, Inc.",
+  "name_zh": "亚马逊",
+  "headquarters": "Seattle, Washington, USA",
+  "headquarters_zh": "美国华盛顿州西雅图",
+  "ceo": "Andy Jassy",
+  "ceo_zh": "安迪·贾西",
+  "ceo_note": "另有第二总部位于 Arlington, Virginia",
+  "verify_sources": [
+   "https://news.harvard.edu/gazette/story/2026/09/smart-career-move-dumb-questions/",
+   "https://en.wikipedia.org/wiki/Amazon_(company)"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "WMT": {
+  "name": "Walmart Inc.",
+  "name_zh": "沃尔玛",
+  "headquarters": "Bentonville, Arkansas, USA",
+  "headquarters_zh": "美国阿肯色州本顿维尔",
+  "ceo": "John Furner",
+  "ceo_zh": "约翰·弗纳",
+  "ceo_note": "2026-02-01 接替 Doug McMillon 出任 CEO",
+  "verify_sources": [
+   "https://corporate.walmart.com/about/leadership/john-furner",
+   "https://www.reuters.com/business/walmart-ceo-furner-begins-tenure-with-conservative-outlook-2026-02-19/",
+   "https://en.wikipedia.org/wiki/Walmart"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "COST": {
+  "name": "Costco Wholesale Corporation",
+  "name_zh": "开市客（好市多）",
+  "headquarters": "Issaquah, Washington, USA",
+  "headquarters_zh": "美国华盛顿州伊瑟阔",
+  "ceo": "Ron Vachris",
+  "ceo_zh": "罗恩·瓦克里斯",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://investor.costco.com/governance/board-of-directors/person-details/default.aspx?ItemId=f0450829-b19b-4fc4-ac2e-a32ad9dc9234",
+   "https://www.bizjournals.com/seattle/news/2026/01/01/ron-vachris-costco-ceo-profile.html",
+   "https://en.wikipedia.org/wiki/Costco"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "KO": {
+  "name": "The Coca-Cola Company",
+  "name_zh": "可口可乐",
+  "headquarters": "Atlanta, Georgia, USA",
+  "headquarters_zh": "美国佐治亚州亚特兰大",
+  "ceo": "Henrique Braun",
+  "ceo_zh": "柏瑞凯",
+  "ceo_note": "2026-03-31 接替 James Quincey 出任 CEO（Quincey 转任执行董事长）",
+  "verify_sources": [
+   "https://www.coca-colacompany.com/about-us/leadership/henrique-braun",
+   "https://investors.coca-colacompany.com/news-events/press-releases/detail/1147/the-coca-cola-company-announces-ceo-succession-plan-chief-operating-officer-henrique-braun-to-succeed-james-quincey-as-ceo-in-2026",
+   "https://en.wikipedia.org/wiki/The_Coca-Cola_Company"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "PG": {
+  "name": "The Procter & Gamble Company",
+  "name_zh": "宝洁",
+  "headquarters": "Cincinnati, Ohio, USA",
+  "headquarters_zh": "美国俄亥俄州辛辛那提",
+  "ceo": "Shailesh Jejurikar",
+  "ceo_zh": "谢莱什·杰朱里卡",
+  "ceo_note": "2026-01-01 接替 Jon Moeller 出任 CEO，2026-08-01 起兼任董事长",
+  "verify_sources": [
+   "https://us.pg.com/leadership-team/shailesh-jejurikar/",
+   "https://www.pginvestor.com/news/news-details/2025/Shailesh-Jejurikar-Elected-PG-President-and-Chief-Executive-Officer/default.aspx"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "XOM": {
+  "name": "ExxonMobil Holdings Corporation",
+  "name_zh": "埃克森美孚",
+  "headquarters": "Spring, Texas, USA",
+  "headquarters_zh": "美国得克萨斯州斯普林",
+  "ceo": "Darren Woods",
+  "ceo_zh": "达伦·伍兹",
+  "ceo_note": "2026-07-01 完成迁册至德州，上市母公司改为 ExxonMobil Holdings Corporation，代码仍为 XOM",
+  "verify_sources": [
+   "https://investor.exxonmobil.com/company-information/press-releases/detail/1206/exxonmobil-announces-planned-effective-date-for-move-to",
+   "https://www.iraqinews.com/iraq/pm-al-zaidi-meets-exxonmobil-ceo-darren-woods-unga-oil-partnerships-2026/",
+   "https://en.wikipedia.org/wiki/ExxonMobil"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "CVX": {
+  "name": "Chevron Corporation",
+  "name_zh": "雪佛龙",
+  "headquarters": "Houston, Texas, USA",
+  "headquarters_zh": "美国得克萨斯州休斯敦",
+  "ceo": "Mike Wirth",
+  "ceo_zh": "迈克·沃斯",
+  "ceo_note": "总部 2025 年起由加州 San Ramon 迁至 Houston",
+  "verify_sources": [
+   "https://www.chevron.com/newsroom/2024/q3/chevron-announces-headquarters-relocation-and-senior-leadership-changes",
+   "https://en.wikipedia.org/wiki/Chevron_Corporation"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "COP": {
+  "name": "ConocoPhillips",
+  "name_zh": "康菲石油",
+  "headquarters": "Houston, Texas, USA",
+  "headquarters_zh": "美国得克萨斯州休斯敦",
+  "ceo": "Andy O'Brien (Andrew M. O'Brien)",
+  "ceo_zh": "安迪·奥布莱恩",
+  "ceo_note": "2026-09-01 接替 Ryan Lance 出任 CEO（Lance 转任过渡期执行董事长）",
+  "verify_sources": [
+   "https://www.conocophillips.com/news-media/story/conocophillips-announces-planned-leadership-succession-andy-obrien-named-president-and-ceo-ryan-lance-to-assume-transitional-executive-chair-role-konnie-haynes-welsh-appointed-cfo/",
+   "https://www.sec.gov/Archives/edgar/data/1163165/000110465926094062/tm2622739d1_8k.htm",
+   "https://en.wikipedia.org/wiki/ConocoPhillips"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "VLO": {
+  "name": "Valero Energy Corporation",
+  "name_zh": "瓦莱罗能源",
+  "headquarters": "San Antonio, Texas, USA",
+  "headquarters_zh": "美国得克萨斯州圣安东尼奥",
+  "ceo": "R. Lane Riggs",
+  "ceo_zh": "莱恩·里格斯",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.valero.com/about/executive-team",
+   "https://en.wikipedia.org/wiki/Valero_Energy"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "MPC": {
+  "name": "Marathon Petroleum Corporation",
+  "name_zh": "马拉松原油",
+  "headquarters": "Findlay, Ohio, USA",
+  "headquarters_zh": "美国俄亥俄州芬德利",
+  "ceo": "Maryann T. Mannen",
+  "ceo_zh": "玛丽安·曼嫩",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.marathonpetroleum.com/About/Leadership/",
+   "https://en.wikipedia.org/wiki/Marathon_Petroleum"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "NVDA": {
+  "name": "NVIDIA Corporation",
+  "name_zh": "英伟达",
+  "headquarters": "Santa Clara, California, USA",
+  "headquarters_zh": "美国加州圣克拉拉",
+  "ceo": "Jensen Huang（黄仁勋）",
+  "ceo_zh": "黄仁勋",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.nvidia.com/en-us/contact/",
+   "https://en.wikipedia.org/wiki/Nvidia"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "WFC": {
+  "name": "Wells Fargo & Company",
+  "name_zh": "富国银行",
+  "headquarters": "San Francisco, California, USA",
+  "headquarters_zh": "美国加州旧金山",
+  "ceo": "Charles W. Scharf",
+  "ceo_zh": "查尔斯·沙夫",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.costar.com/article/1520539165/wells-fargo-has-no-plans-to-move-out-of-san-francisco-after-selling-headquarters",
+   "https://en.wikipedia.org/wiki/Wells_Fargo"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "TJX": {
+  "name": "The TJX Companies, Inc.",
+  "name_zh": "TJX 公司",
+  "headquarters": "Framingham, Massachusetts, USA",
+  "headquarters_zh": "美国马萨诸塞州弗雷明汉",
+  "ceo": "Ernie Herrman",
+  "ceo_zh": "厄尼·赫尔曼",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.tjx.com/docs/default-source/investor-docs/annual-reports/tjx-2026-proxy-statement.pdf",
+   "https://en.wikipedia.org/wiki/TJX"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "AMD": {
+  "name": "Advanced Micro Devices, Inc.",
+  "name_zh": "超威",
+  "headquarters": "Santa Clara, California, USA",
+  "headquarters_zh": "美国加州圣克拉拉",
+  "ceo": "Lisa Su",
+  "ceo_zh": "苏姿丰",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://newsroom.amd.com/news/media-alert-ceo-lisa-su-keynote-2026-ocp/",
+   "https://finance.yahoo.com/markets/article/amd-ceo-lisa-su-is-having-a-september-to-remember-135902902.html"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "TSM": {
+  "name": "Taiwan Semiconductor Manufacturing Company Limited",
+  "name_zh": "台积电",
+  "headquarters": "Hsinchu, Taiwan",
+  "headquarters_zh": "中国台湾新竹市",
+  "ceo": "C.C. Wei",
+  "ceo_zh": "魏哲家",
+  "ceo_note": "董事长兼 CEO（台积电中文称「董事长暨总裁」）",
+  "verify_sources": [
+   "https://investor.tsmc.com/english/board-of-directors",
+   "https://www.cld.tsmc.com/chinese/aboutTSMC/executives",
+   "https://investor.tsmc.com/sites/ir/shareholders-meeting/2026-06-04/2026AGM_Agenda_wmn.pdf"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "AMAT": {
+  "name": "Applied Materials, Inc.",
+  "name_zh": "应用材料",
+  "headquarters": "Santa Clara, California, USA",
+  "headquarters_zh": "美国加州圣克拉拉",
+  "ceo": "Gary E. Dickerson",
+  "ceo_zh": "盖瑞·狄克森",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.appliedmaterials.com/us/en/about/leadership/executive-team/gary-dickerson.html",
+   "https://www.appliedmaterials.com/cn/zh_cn/about/leadership/executive-team/gary-dickerson.html",
+   "https://www.cnbc.com/2026/05/28/this-is-the-greatest-time-ever-for-semiconductors-says-ceo-of-key-equipment-supplier.html"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "MU": {
+  "name": "Micron Technology, Inc.",
+  "name_zh": "美光",
+  "headquarters": "Boise, Idaho, USA",
+  "headquarters_zh": "美国爱达荷州博伊西",
+  "ceo": "Sanjay Mehrotra",
+  "ceo_zh": "桑杰·梅赫罗特拉",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.micron.com/about/company/leadership",
+   "https://www.micron.cn/about/company/leadership/sanjay-mehrotra",
+   "https://investors.micron.com/news/press-release/2026/Micron-Technology-Inc--Reports-Record-Fiscal-Fourth-Quarter-and-Full-Year-2026-Results/default.aspx"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "SNDK": {
+  "name": "Sandisk Corporation",
+  "name_zh": "闪迪",
+  "headquarters": "Milpitas, California, USA",
+  "headquarters_zh": "美国加州米尔皮塔斯",
+  "ceo": "David Goeckeler",
+  "ceo_zh": "大卫·戈克勒",
+  "ceo_note": "2025-02 闪迪从西部数据分拆独立后任董事长兼 CEO",
+  "verify_sources": [
+   "https://www.sandisk.com/company/about-us",
+   "https://investor.sandisk.com/board-member/david-goeckeler",
+   "https://www.sandisk.com/company/newsroom/press-releases/2026/2026-08-13-sandisk-investor-day-2026"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "LITE": {
+  "name": "Lumentum Holdings Inc.",
+  "name_zh": null,
+  "headquarters": "San Jose, California, USA",
+  "headquarters_zh": "美国加州圣何塞",
+  "ceo": "Michael Hurlston",
+  "ceo_zh": "迈克尔·赫尔斯顿",
+  "ceo_note": "2025-02-07 接替 Alan Lowe 出任 CEO",
+  "verify_sources": [
+   "https://investor.lumentum.com/financial-news-releases/news-details/2025/Lumentum-Announces-Leadership-Transition/default.aspx",
+   "https://www.lumentum.com/en/company/contact-us",
+   "https://www.lumentum.com/en/about-us/company/leadership"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "DELL": {
+  "name": "Dell Technologies Inc.",
+  "name_zh": "戴尔科技",
+  "headquarters": "Round Rock, Texas, USA",
+  "headquarters_zh": "美国得克萨斯州朗德罗克",
+  "ceo": "Michael Dell",
+  "ceo_zh": "迈克尔·戴尔",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.sec.gov/Archives/edgar/data/1571996/000157199626000017/defa14amay42026.htm",
+   "https://www.crn.com/news/computing/2026/michael-dell-on-biggest-2026-investments-in-storage-ai-and-partners"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "BE": {
+  "name": "Bloom Energy Corporation",
+  "name_zh": "布鲁姆能源",
+  "headquarters": "San Jose, California, USA",
+  "headquarters_zh": "美国加州圣何塞",
+  "ceo": "KR Sridhar",
+  "ceo_zh": "K.R. 斯里达尔",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.bloomenergy.com/team/board-kr-sridhar/",
+   "https://www.sec.gov/Archives/edgar/data/1664703/000162828025016212/a202410kars.pdf"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "NBIS": {
+  "name": "Nebius Group N.V.",
+  "name_zh": null,
+  "headquarters": "Amsterdam, Netherlands",
+  "headquarters_zh": "荷兰阿姆斯特丹",
+  "ceo": "Arkady Volozh",
+  "ceo_zh": "阿尔卡季·沃洛日",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://nebius.com/about",
+   "https://nebius.com/board-of-directors/arkady-volozh",
+   "https://zh.wikipedia.org/wiki/%E9%98%BF%E7%88%BE%E5%8D%A1%E5%AD%A3%C2%B7%E6%B2%83%E6%B4%9B%E6%97%A5"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "CRWV": {
+  "name": "CoreWeave, Inc.",
+  "name_zh": null,
+  "headquarters": "Livingston, New Jersey, USA",
+  "headquarters_zh": "美国新泽西州利文斯顿",
+  "ceo": "Michael Intrator",
+  "ceo_zh": "迈克尔·因特拉托",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://www.coreweave.com/leadership/mike-intrator",
+   "https://investors.coreweave.com/governance/board-of-directors/person-details/default.aspx?ItemId=aff4caba-2eb8-4c16-80fd-1f9c93ea514b"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "META": {
+  "name": "Meta Platforms, Inc.",
+  "name_zh": "脸书",
+  "headquarters": "Menlo Park, California, USA",
+  "headquarters_zh": "美国加州门洛帕克",
+  "ceo": "Mark Zuckerberg",
+  "ceo_zh": "马克·扎克伯格",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://investor.atmeta.com/leadership-and-governance/",
+   "https://www.meta.com/about/leadership/mark-zuckerberg/",
+   "https://www.paloaltoonline.com/menlo-park/2026/06/11/metas-footprint-in-menlo-park-is-shrinking/"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "TSLA": {
+  "name": "Tesla, Inc.",
+  "name_zh": "特斯拉公司",
+  "headquarters": "Austin, Texas, USA",
+  "headquarters_zh": "美国得克萨斯州奥斯汀",
+  "ceo": "Elon Musk",
+  "ceo_zh": "埃隆·马斯克",
+  "ceo_note": null,
+  "verify_sources": [
+   "https://ir.tesla.com/_flysystem/s3/sec/000110465925090866/tm252289-12_def14a-gen.pdf",
+   "https://finance.yahoo.com/markets/article/amd-ceo-lisa-su-is-having-a-september-to-remember-135902902.html"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "SPCX": {
+  "name": "Space Exploration Technologies Corp. (SpaceX)",
+  "name_zh": "太空探索技术公司",
+  "headquarters": "Starbase, Texas, USA",
+  "headquarters_zh": "美国得克萨斯州星际基地市",
+  "ceo": "Elon Musk",
+  "ceo_zh": "埃隆·马斯克",
+  "ceo_note": "2026-06-12 在纳斯达克上市，2026-07-07 进入纳指 100；2026-02-02 收购 xAI",
+  "verify_sources": [
+   "https://www.sec.gov/Archives/edgar/data/1181412/000162828026036936/spaceexplorationtechnologi.htm",
+   "https://ir.spacex.com/updates/releases-details/2026/Space-Exploration-Technologies-Corp--Announces-Pricing-of-Initial-Public-Offering/default.aspx",
+   "https://www.nasdaq.com/press-release/space-exploration-technologies-corporation-join-nasdaq-100-indexr-beginning-july-7",
+   "https://www.reuters.com/business/musks-spacex-merge-with-xai-combined-valuation-125-trillion-bloomberg-news-2026-02-02/",
+   "https://zh.wikipedia.org/wiki/%E6%98%9F%E9%9A%9B%E5%9F%BA%E5%9C%B0%E5%B8%82"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "CAT": {
+  "name": "Caterpillar Inc.",
+  "name_zh": "卡特彼勒",
+  "headquarters": "Irving, Texas, USA",
+  "headquarters_zh": "美国得克萨斯州欧文",
+  "ceo": "Joe Creed",
+  "ceo_zh": "康益桥",
+  "ceo_note": "2025-05-01 接任 CEO，2026-04-01 起兼任董事长",
+  "verify_sources": [
+   "https://www.caterpillar.com/en/news/corporate-press-releases/h/creed-elected-chairman.html",
+   "https://www.cat-cn.com/news/news-detail20260114.html",
+   "https://www.caterpillar.com/en/company/governance/officers/joseph-e-creed.html"
+  ],
+  "verified_on": "2026-10-04"
+ },
+ "NOK": {
+  "name": "Nokia Oyj",
+  "name_zh": "诺基亚",
+  "headquarters": "Espoo, Finland",
+  "headquarters_zh": "芬兰埃斯波",
+  "ceo": "Justin Hotard",
+  "ceo_zh": "贾斯汀·霍塔德",
+  "ceo_note": "2025-04-01 接替 Pekka Lundmark 出任总裁兼 CEO",
+  "verify_sources": [
+   "https://www.nokia.com/we-are-nokia/leadership-and-governance/group-leadership-team/justin-hotard/",
+   "https://www.nokia.com/contact-us/",
+   "https://m.jiemian.com/article/12329445.html"
+  ],
+  "verified_on": "2026-10-04"
+ }
+}

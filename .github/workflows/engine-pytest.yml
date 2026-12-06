@@ -1,0 +1,81 @@
+# 合天（restart/engine）在 GitHub 上只跑 pytest。
+# 假 IB / 夹具：不连 Gateway 4001 或 TWS 7496，不读 macOS 钥匙串，不注入密钥。
+# 不跑 scripts/verify-readonly.sh。分支保护由人另配，本文件不改规则。
+name: engine pytest
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: restart/engine pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # 进程级默认。tests/conftest.py 还会清掉 IBKR_ENGINE_* / IB_*，并把钥匙串读函数换成空操作。
+      IBKR_ENGINE_LOAD_DOTENV: "0"
+      IBKR_ENGINE_ACCOUNT_MODE: paper
+      IBKR_ENGINE_TRADING_ENABLED: "0"
+      IBKR_ENGINE_NEWS_FIXTURE: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install engine and test dependencies
+        working-directory: restart/engine
+        run: |
+          python -m pip install --upgrade pip
+          # 官方 TWS API 10.50.02 的 Python 客户端（PyPI 没有这个版本）。见 vendor/PROVENANCE.md。
+          python -m pip install --upgrade "./vendor/ibapi-10.50.02"
+          python -m pip install -e ".[dev]"
+
+      - name: Refuse live gateway and secrets
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+
+          mode = os.environ.get("IBKR_ENGINE_ACCOUNT_MODE", "")
+          port = os.environ.get("IBKR_ENGINE_IB_PORT", "")
+          trading = os.environ.get("IBKR_ENGINE_TRADING_ENABLED", "").strip().lower()
+          if mode != "paper":
+              sys.exit(f"refusing account mode {mode!r}; this job stays on paper")
+          if port in {"4001", "7496"}:
+              sys.exit(f"refusing live gateway port {port}")
+          if trading in {"1", "true", "yes", "on"}:
+              sys.exit("refusing IBKR_ENGINE_TRADING_ENABLED")
+          secret_keys = (
+              "IBKR_ENGINE_PANEL_TOKEN",
+              "IBKR_ENGINE_ASSISTANT_TOKEN",
+              "IBKR_ENGINE_ASSISTANT_HMAC_SECRET",
+              "IBKR_ENGINE_FLEX_TOKEN",
+              "IBKR_ENGINE_WEBHOOK_SECRET",
+              "IBKR_ENGINE_FINNHUB_API_KEY",
+              "IBKR_ENGINE_NEWS_LLM_API_KEY",
+              "IBKR_ENGINE_CURSOR_API_KEY",
+              "IBKR_ENGINE_GROKBOT_WEBHOOK_KEY",
+              "IBKR_ENGINE_GROKBOT_WEBHOOK_URL",
+          )
+          present = [key for key in secret_keys if os.environ.get(key)]
+          if present:
+              sys.exit("refusing secret env: " + ", ".join(present))
+          print("preflight ok: paper, no live port, trading off, no secret env")
+          PY
+
+      - name: Pytest restart/engine
+        working-directory: restart/engine
+        # 整套 tests/ 含白名单、placeOrder 守卫、密钥扫描，不单独挑过。
+        # tests/test_no_place_order.py、tests/test_outbound_ibapi.py、
+        # tests/test_no_secrets.py（含 restart/macbook-kit）、
+        # tests/test_stock_detail.py、tests/test_issue37.py、tests/test_watchlist_panel.py
+        run: python -m pytest tests

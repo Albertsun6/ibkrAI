@@ -1,0 +1,84 @@
+# 本机默认配置。网页设置页改过的项会写进 data/settings.json，并覆盖这里。
+app:
+  title: 美股监控
+  host: 127.0.0.1
+  port: 48721
+  # 可选本机访问口令。留空表示不要求口令（仅建议在家里局域网使用）。
+  local_password: ""
+
+paths:
+  data_dir: data
+  settings_file: data/settings.json
+  sqlite_path: data/fengge.db
+  append_log: data/logs/audit.log
+  last_run_dir: data/runtime
+  macro_calendar: config/macro_calendar.yaml
+  holidays: config/holidays.yaml
+
+trading:
+  # 只连 IBKR 模拟账户：端口 4002、账户必须 DU 开头、拒绝 U00000000 —— 写死在 src/fengge/paper_only.py，
+  # 这里没有也不能有 mode / live_confirmed / ibkr_port / ibkr_host（写了也会被忽略）。
+  kill_switch: false
+  single_order_cap_usd: 30000
+  daily_cap_usd: 60000
+  review_seconds_stock: 180            # 股票复核窗口，限定 120–300 秒
+  review_seconds_same_day_option: 60   # 当天到期期权，限定 15–119 秒
+  alert_stock_pct: 3.0
+  alert_etf_pct: 1.5
+  # 只有亲手加入白名单的标的才能自动下单（含其期权）。
+  whitelist: []
+  watchlist: [AAPL, TSLA, SPY, QQQ]
+  etf_symbols: [SPY, QQQ, IWM, DIA]
+  ibkr_client_id: 7            # 网页发单进程用 7，喂资料 8，Telegram 机器人 9
+  ibkr_timeout_sec: 8
+
+claude:
+  bin: /Users/operator/.local/bin/claude   # 绝对路径（launchd 的 PATH 里没有 ~/.local/bin）；settings.json 不能改
+  model: opus
+  extra_args: []
+  # 无 API 费用。只统计调用次数和估算 token，用来守 Max 额度。
+  warn_invocations_5h: 40
+  hard_invocations_5h: 80
+  warn_tokens_5h: 200000
+  hard_tokens_5h: 400000
+  warn_invocations_week: 200
+  hard_invocations_week: 400
+  warn_tokens_week: 1200000
+  hard_tokens_week: 2400000
+
+notify:
+  channel: telegram           # telegram | web（Telegram 不可用时自动改用网页 + macOS 通知）
+  telegram_secrets_file: secrets/telegram.json   # {"token": "...", "chat_id": 123}，权限必须 600
+  telegram_timeout_sec: 10
+  macos_notify_fallback: true
+
+selfcheck:
+  interval_minutes: 15
+  min_free_gb: 5
+  heartbeat_enabled: false    # 外部心跳服务，默认关闭（是否收费看所选服务）
+  heartbeat_url: ""
+
+feed:
+  user_agent: "FenggeMonitor/0.1 (personal; +https://localhost)"
+  rss:
+    - name: CNBC Top News
+      url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114
+    - name: CNBC Finance
+      url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664
+    - name: CNBC Markets
+      url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258
+  request_timeout_sec: 15
+  dedupe_window_minutes: 60
+
+scheduler:
+  # 任务按美东时间对齐；香港时间在夏令时/冬令时各差 12 或 13 小时。
+  jobs:
+    overnight: { et_hour: 19, et_minute: 30 }
+    preopen: { et_hour: 4, et_minute: 0 }
+    premarket: { et_hour: 8, et_minute: 0 }
+    macro: { et_hour: 8, et_minute: 40 }
+    postopen: { et_hour: 10, et_minute: 0 }
+  due_window_minutes: 8
+  increment_regular_minutes: 30
+  increment_offhours_minutes: 60
+  saturday_overnight: true

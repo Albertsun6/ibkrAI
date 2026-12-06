@@ -1,0 +1,529 @@
+{
+  "note": "个股双层分析第二层：结构化投研档案与公司行动校准表。只记经 SEC 文件核实的客观事实、口径拆解、关键事件与多空观察对照，不写任何买卖指令或目标价。缺数填 null（面板渲染 --），严禁编造数字。",
+  "updated_at": "2026-12-02",
+  "dossiers": {
+    "ANT": {
+      "symbol": "ANT",
+      "archetype": "frontier_growth",
+      "archetype_zh": "前沿高成长 · 超新股",
+      "updated_at": "2026-12-02",
+      "corporate_actions": {
+        "ipo_date": "2026-11-19",
+        "ipo_price": 83.0,
+        "lockup_end": "2027-05-18",
+        "share_structure_zh": "多类别股权（Class A 公开发行 9.80 亿股 + 战略方无投票权 Class N 私募约 3.13 亿股 + 创始及员工存量股 + Long-Term Benefit Trust 治理架构）",
+        "splits": []
+      },
+      "last_filing": {
+        "form": "424B4",
+        "period_end": "2026-09-30",
+        "filed": "2026-11-19",
+        "url": "https://www.sec.gov/edgar/browse/?CIK=0002130357",
+        "note_zh": "IPO 最终招股说明书（上市后尚未届首份 10-Q 披露期）"
+      },
+      "periods": [
+        {
+          "period": "2026 前三季",
+          "period_end": "2026-09-30",
+          "form": "424B4",
+          "revenue_usd": 33200000000,
+          "revenue_yoy_pct": 1228.0,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": -104000000000,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "GAAP 净亏损含上市前可转债、衍生品及 SAFE 公允价值重估非现金亏损 943.0 亿美元；剔除该账面重估后差额约 -97.0 亿美元"
+        },
+        {
+          "period": "2025 全年",
+          "period_end": "2025-12-31",
+          "form": "S-1/424B4",
+          "revenue_usd": 4600000000,
+          "revenue_yoy_pct": 1091.7,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "招股书经审计年度营收基数"
+        },
+        {
+          "period": "2024 全年",
+          "period_end": "2024-12-31",
+          "form": "S-1/424B4",
+          "revenue_usd": 386000000,
+          "revenue_yoy_pct": null,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "招股书早期商业化基准年"
+        }
+      ],
+      "annualized_revenue_usd": 44266666667,
+      "annualized_revenue_basis_zh": "按 2026 前 9 个月营收 332.0 亿美元线性折算年化（约 442.7 亿美元）",
+      "segments": [
+        {
+          "name": "Claude 企业 API、云平台分发与订阅总收入",
+          "revenue_usd": 33200000000,
+          "share_pct": 100.0,
+          "period": "2026 前三季",
+          "note_zh": "通过直营 API、Amazon Bedrock、Google Vertex AI 及 Claude 企业/个人订阅变现"
+        }
+      ],
+      "capital_and_commitments": [
+        {
+          "label": "IPO + 同步战略私募募资毛额",
+          "value_zh": "约 1,073.4 亿美元",
+          "note_zh": "公开发行 813.4 亿美元 + Amazon/Google/NVIDIA/Microsoft 等 Class N 私募 260.0 亿美元（发行价 83.00 美元）"
+        },
+        {
+          "label": "长期算力与基础设施采购承诺",
+          "value_zh": "8,950 亿–9,000 亿美元",
+          "note_zh": "招股书披露对云厂商与芯片供应商的多年期承诺支出总额（表外刚性承诺）"
+        },
+        {
+          "label": "非现金公允价值重估噪音",
+          "value_zh": "943.0 亿美元（一次性账面亏损）",
+          "note_zh": "上市前融资工具随估值飙升重估所致，IPO 转换后不再重复计提"
+        }
+      ],
+      "events": [
+        {
+          "date": "2026-11-19",
+          "title": "纳斯达克挂牌上市（IPO 发行价 83.00 美元）",
+          "kind": "ipo",
+          "impact_zh": "已落地；上市首阶段未满 63 个交易日，均线与长周期涨幅以较发行价表现为准"
+        },
+        {
+          "date": "2027-02-25",
+          "title": "预计上市后首份定期财报窗口（2026 Q4 / 全年）",
+          "kind": "earnings_est",
+          "impact_zh": "首次检验 IPO 后单季 ARR 增速、毛利率与推理算力摊销真实水平（日期为预估窗）"
+        },
+        {
+          "date": "2027-05-18",
+          "title": "IPO 180 天禁售期（Lock-up）预计届满",
+          "kind": "lockup",
+          "impact_zh": "早期股东、员工与战略方解禁流通窗口，需提前跟踪潜在供给释放"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "年化营收增速 vs 算力承诺兑现节奏",
+          "current_zh": "2026 前三季 332 亿美元（年化约 443 亿美元）对比约 9,000 亿美元长期算力承诺",
+          "why_zh": "决定高昂训练与推理算力合同能否被企业 API 现金流自我覆盖"
+        },
+        {
+          "metric": "剔除 943 亿账面重估后的真实经营亏损收窄幅度",
+          "current_zh": "前三季扣除非现金重估后差额约 -97 亿美元",
+          "why_zh": "传统市盈率显示巨亏系会计重估噪音，后续季报须盯真实经营利润率与自由现金流转正拐点"
+        },
+        {
+          "metric": "全稀释多类别股本口径",
+          "current_zh": "Class A + Class B + Class N + 期权 RSU 池",
+          "why_zh": "第三方免费行情源常漏算非上市流通类别股，核对总市值须用全口径股本"
+        }
+      ],
+      "bull_facts": [
+        "营收呈指数级跃迁：从 2024 年 3.86 亿美元、2025 年 46 亿美元飙升至 2026 前三季 332 亿美元，企业级编程与智能体场景粘性强",
+        "IPO 与战略私募合计补充逾 1,073 亿美元资金，且云与芯片巨头（Amazon、Google、NVIDIA、Microsoft、AMD）均以 83 美元同价入股绑定生态",
+        "前三季 1,040 亿美元 GAAP 净亏损中约 91%（943 亿美元）为上市前融资工具公允价值重估，非经营性现金流出"
+      ],
+      "bear_facts": [
+        "长期算力与基础设施采购承诺高达 8,950–9,000 亿美元，一旦前沿模型商业化单价或增速放缓，刚性履约成本将严重挤压利润率",
+        "上市仅数周，缺乏公开季报历史与完整 50/200 日技术支撑参考，次新股筹码博弈与波动率极高",
+        "PBC 公益公司与 Long-Term Benefit Trust 特殊治理架构下，普通 A 类股东投票权与传统科技股不同"
+      ]
+    },
+    "SPCX": {
+      "symbol": "SPCX",
+      "archetype": "frontier_growth",
+      "archetype_zh": "多业务平台 · 次新巨头",
+      "updated_at": "2026-12-02",
+      "corporate_actions": {
+        "ipo_date": "2026-06-12",
+        "ipo_price": 135.0,
+        "lockup_end": "2026-12-09",
+        "share_structure_zh": "2026-06-12 纳斯达克上市（发行价 135.00 美元），2026-07-07 纳入纳斯达克 100 指数",
+        "splits": []
+      },
+      "last_filing": {
+        "form": "10-Q",
+        "period_end": "2026-09-30",
+        "filed": "2026-10-30",
+        "url": "https://www.sec.gov/edgar/browse/?CIK=0001181412",
+        "note_zh": "已披露 2026 Q2 及 Q3 10-Q，尚未提交上市后首份年度 10-K"
+      },
+      "periods": [
+        {
+          "period": "2026 Q2",
+          "period_end": "2026-06-30",
+          "form": "10-Q",
+          "revenue_usd": 7810000000,
+          "revenue_yoy_pct": 92.0,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "上市后首份 10-Q（2026-08-04 提交），单季营收同比增 92%；Q3 10-Q 细项可按需拉取补全"
+        },
+        {
+          "period": "2025 全年",
+          "period_end": "2025-12-31",
+          "form": "424B4",
+          "revenue_usd": 18680000000,
+          "revenue_yoy_pct": null,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "招股书披露三大分部收入合计 186.8 亿美元（连接 113.9 亿 + 航天 40.9 亿 + AI 32.0 亿）"
+        }
+      ],
+      "annualized_revenue_usd": 31240000000,
+      "annualized_revenue_basis_zh": "按已核实 2026 Q2 单季营收 78.1 亿美元×4 保守折算年化（约 312.4 亿美元）",
+      "segments": [
+        {
+          "name": "连接（Connectivity · Starlink 宽带与手机直连）",
+          "revenue_usd": 11390000000,
+          "share_pct": 61.0,
+          "period": "2025 全年",
+          "note_zh": "约 9,600 颗低轨卫星在轨，集团核心经常性现金流支柱"
+        },
+        {
+          "name": "航天发射（Space · Falcon 与 Starship）",
+          "revenue_usd": 4090000000,
+          "share_pct": 21.9,
+          "period": "2025 全年",
+          "note_zh": "商业与政府发射合同，同时为 Starlink 与太空算力提供低成本运力"
+        },
+        {
+          "name": "人工智能（AI · xAI / Grok）",
+          "revenue_usd": 3200000000,
+          "share_pct": 17.1,
+          "period": "2025 全年",
+          "note_zh": "2026-02 正式并购整合，高增长但伴随超算集群重资本开支"
+        }
+      ],
+      "capital_and_commitments": [
+        {
+          "label": "业务造血与消耗结构",
+          "value_zh": "Starlink 现金牛反哺 Starship + xAI 资本开支",
+          "note_zh": "合并报表利润受 AI 算力折旧与星舰研发投入拉低，须按分部加总（SOTP）视角拆解"
+        }
+      ],
+      "events": [
+        {
+          "date": "2026-12-09",
+          "title": "IPO 180 天禁售期（Lock-up）届满窗口",
+          "kind": "lockup",
+          "impact_zh": "自 2026-06-12 上市满 180 天，近期最关键的筹码供给与波动率事件窗口"
+        },
+        {
+          "date": "2027-02-28",
+          "title": "上市后首份年度报告（2026 10-K）预计窗口",
+          "kind": "earnings_est",
+          "impact_zh": "将首次完整披露合并 xAI 后的全年经审计三表与分部利润率"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "12 月上中旬 180 天禁售解禁换手率与承接强度",
+          "current_zh": "2026-06-12 发行价 135.00 美元，距满 180 天仅约 1 周",
+          "why_zh": "次新巨头解禁前后常出现阶段性流动性冲击与期权隐含波动率抬升"
+        },
+        {
+          "metric": "Starlink 订阅净增 vs xAI 资本开支强度",
+          "current_zh": "2025 年连接分部占总收入 61.0%（113.9 亿美元）",
+          "why_zh": "决定合并自由现金流能否在支撑 AI 算力扩张的同时维持正值"
+        },
+        {
+          "metric": "单季营收同比增速斜率",
+          "current_zh": "2026 Q2 营收 78.1 亿美元（同比 +92%）",
+          "why_zh": "高估值溢价依赖连接与 AI 双引擎维持高速增长"
+        }
+      ],
+      "bull_facts": [
+        "全球唯一兼具低成本可回收火箭运力、约 9,600 颗低轨通信星座与前沿大模型（xAI）的垂直一体化平台，商业壁垒极深",
+        "Starlink 已跨越规模化盈亏平衡成为高粘性订阅现金牛，2026 Q2 合并收入同比高增 92% 至 78.1 亿美元",
+        "上市不足一月即被纳入纳斯达克 100 指数，被动指数基金与机构配置底仓深厚"
+      ],
+      "bear_facts": [
+        "2026-06-12 IPO 后的 180 天禁售期即将在 12 月 9 日左右到期，内部人与早期机构解禁带来直接短期供给压力",
+        "并入 xAI 后算力集群资本开支巨大，叠加 Starship 研发投入，拉低合并报表短期利润率透明度",
+        "上市仅半年，多只 2 倍杠杆做多/做空单股 ETF（SPCU/SPAL/SPCQ 等）放大了日内助涨助跌波动"
+      ]
+    },
+    "SNDK": {
+      "symbol": "SNDK",
+      "archetype": "cyclical_semi",
+      "archetype_zh": "强周期存储芯片 · 分拆+拆股",
+      "updated_at": "2026-12-02",
+      "corporate_actions": {
+        "spin_off_date": "2025-02-21",
+        "ipo_date": "2025-02-24",
+        "share_structure_zh": "2025-02 自西部数据分拆独立上市；2026-11-20 实施 1 拆 8 正向拆股（10-30 季报股本与 EPS 为拆股前口径，须按 ×8 / ÷8 校准）",
+        "splits": [
+          {
+            "effective_date": "2026-11-20",
+            "ratio": 8.0,
+            "note_zh": "1 拆 8 正向拆股（2026-10-29 董事会批准，11-19 提交章程修正案，11-20 拆股后交易）"
+          }
+        ]
+      },
+      "last_filing": {
+        "form": "8-K / 10-Q",
+        "period_end": "2026-10-02",
+        "filed": "2026-11-19",
+        "url": "https://www.sec.gov/edgar/browse/?CIK=0002023554",
+        "note_zh": "2026-10-30 提交 FY2027 Q1 10-Q（拆股前口径）；2026-11-19 提交 1 拆 8 拆股 8-K"
+      },
+      "periods": [
+        {
+          "period": "FY2027 Q1",
+          "period_end": "2026-10-02",
+          "form": "10-Q",
+          "revenue_usd": null,
+          "revenue_yoy_pct": null,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "2026-10-30 披露（截至 2026-10-02）；注意原文股本与 EPS 为 11-20 1 拆 8 拆股前口径，跨源对比须乘除 8 倍校准"
+        },
+        {
+          "period": "FY2026 全年",
+          "period_end": "2026-07-03",
+          "form": "10-K",
+          "revenue_usd": 20250000000,
+          "revenue_yoy_pct": null,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "分拆后首个完整财年 10-K（2026-08-17 提交），全年营收 202.5 亿美元"
+        }
+      ],
+      "annualized_revenue_usd": 20250000000,
+      "annualized_revenue_basis_zh": "按 2026 财年 10-K 全年营收 202.5 亿美元计",
+      "segments": [
+        {
+          "name": "边缘端（Edge · 移动与 PC 嵌入式存储）",
+          "revenue_usd": 12150000000,
+          "share_pct": 60.0,
+          "period": "FY2026",
+          "note_zh": "10-K 披露约占 60%，受智能手机与 AI PC 换机周期及单机容量提升驱动"
+        },
+        {
+          "name": "数据中心（Data Center · 企业级 AI SSD）",
+          "revenue_usd": 5062500000,
+          "share_pct": 25.0,
+          "period": "FY2026",
+          "note_zh": "10-K 披露约占 25%，AI 训练/推理集群大容量企业级 SSD 为核心高毛利增量"
+        },
+        {
+          "name": "消费类（Consumer · 零售存储卡与移动 SSD）",
+          "revenue_usd": 2936250000,
+          "share_pct": 14.5,
+          "period": "FY2026",
+          "note_zh": "10-K 披露约占 14.5%，自有品牌渠道溢价稳定"
+        }
+      ],
+      "capital_and_commitments": [
+        {
+          "label": "股票回购授权",
+          "value_zh": "140.0 亿美元",
+          "note_zh": "2026-08-05 8-K 随年报业绩一并宣布的大额股份回购计划"
+        },
+        {
+          "label": "近期拆股校准提示",
+          "value_zh": "1 拆 8（2026-11-20 生效）",
+          "note_zh": "任何早于 11-20 的未复权季报股本必须 ×8、每股收益与每股净资产必须 ÷8，否则总市值与 PE 会产生 8 倍错算"
+        }
+      ],
+      "events": [
+        {
+          "date": "2026-11-20",
+          "title": "1 拆 8 正向拆股生效交易",
+          "kind": "split",
+          "impact_zh": "已生效；降低单股面值提升散户与期权链流动性，注意核对第三方数据源是否已完成股本复权"
+        },
+        {
+          "date": "2027-01-29",
+          "title": "FY2027 Q2 财报预计披露窗口",
+          "kind": "earnings_est",
+          "impact_zh": "拆股后首份季报，重点验证企业级 SSD 占比提升与 NAND 合约价环比走势"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "季度毛利率环比（QoQ）与 NAND 合约价拐点",
+          "current_zh": "强周期存储核心先行指标（优于滞后的静态 TTM 市盈率）",
+          "why_zh": "存储股在周期顶点 PE 最低、周期谷底 PE 最高或亏损，看毛利率环比与存货周转才能避开周期陷阱"
+        },
+        {
+          "metric": "数据中心企业级 SSD 收入占比",
+          "current_zh": "FY2026 约占 25%（约 50.6 亿美元）",
+          "why_zh": "AI 数据中心高容量 eSSD 占比越高，盈利中枢越能摆脱传统消费存储剧烈波动"
+        },
+        {
+          "metric": "140 亿美元回购执行进度 + 拆股后股本口径校验",
+          "current_zh": "2026-08 宣布 140 亿回购；2026-11-20 完成 1 拆 8",
+          "why_zh": "真实注销股数直接增厚每股自由现金流；同时严防未复权数据源造成估值误判"
+        }
+      ],
+      "bull_facts": [
+        "自西部数据分拆后轻装上阵，FY2026 全年营收达 202.5 亿美元，数据中心企业级 SSD 占比已达四分之一并受益于 AI 存储扩容",
+        "董事会批准高达 140 亿美元股票回购计划，展现强劲周期景气现金流回报意愿；1 拆 8 拆股后股票与期权交易活跃度显著改善",
+        "与铠侠（Kioxia）长期合资晶圆制造体系具备规模成本优势"
+      ],
+      "bear_facts": [
+        "NAND 闪存行业历史上具有极强供需与价格周期性，一旦原厂扩产或终端备货放缓，ASP 与毛利率可能快速回落",
+        "边缘端与消费端合计仍占约 74.5% 收入，仍受全球手机与 PC 宏观出货景气制约",
+        "11-20 刚完成 1 拆 8 拆股，部分外部免费数据接口在下一份 10-Q 前易出现拆股前后股本混用风险"
+      ]
+    },
+    "IBKR": {
+      "symbol": "IBKR",
+      "archetype": "financial_compounder",
+      "archetype_zh": "全球电子券商龙头 · 高息差复利",
+      "updated_at": "2026-12-04",
+      "corporate_actions": {
+        "ipo_date": "2007-05-04",
+        "ipo_price": 30.01,
+        "lockup_end": null,
+        "share_structure_zh": "Up-C 双层控股架构（上市公司 Interactive Brokers Group, Inc. 发行公众流通 Class A 普通股，控股方 IBG Holdings LLC 持有 Class B 投票股及大比例 IBG LLC 合伙权益；跨源对比总市值与股本时须严格区分 Class A 单类流通股本与全集团合并稀释股本）",
+        "splits": [
+          {
+            "effective_date": "2025-06-18",
+            "ratio": 4.0,
+            "note_zh": "1 拆 4 股票股利拆股（2025-06-16 股权登记，06-17 盘后派发，06-18 起除权交易）"
+          }
+        ]
+      },
+      "last_filing": {
+        "form": "10-K",
+        "period_end": "2025-12-31",
+        "filed": "2026-02-27",
+        "url": "https://www.sec.gov/edgar/browse/?CIK=0001381197",
+        "note_zh": "FY2025 年度报告（Note 4 已就 2025-06 1 拆 4 股票股利完成历史股本与每股收益追溯调整）"
+      },
+      "periods": [
+        {
+          "period": "FY2025 全年",
+          "period_end": "2025-12-31",
+          "form": "10-K",
+          "revenue_usd": 6205000000,
+          "revenue_yoy_pct": 19.7,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "总净营收 62.05 亿美元（同比 +19.7%），由净利息收入 35.63 亿美元与佣金收入 21.49 亿美元共同驱动"
+        },
+        {
+          "period": "FY2024 全年",
+          "period_end": "2024-12-31",
+          "form": "10-K",
+          "revenue_usd": 5185000000,
+          "revenue_yoy_pct": null,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "10-K 经审计年度可比基数（净利息收入 31.48 亿美元，佣金收入 16.97 亿美元）"
+        }
+      ],
+      "annualized_revenue_usd": 6205000000,
+      "annualized_revenue_basis_zh": "按 FY2025 Form 10-K 经审计总净营收 62.05 亿美元计",
+      "segments": [
+        {
+          "name": "净利息收入（Net Interest Income）",
+          "revenue_usd": 3563000000,
+          "share_pct": 57.4,
+          "period": "FY2025",
+          "note_zh": "源于客户保证金贷款与客户现金贷方余额利差，FY2024 为 31.48 亿美元"
+        },
+        {
+          "name": "佣金收入（Commissions）",
+          "revenue_usd": 2149000000,
+          "share_pct": 34.6,
+          "period": "FY2025",
+          "note_zh": "受益于美股、期权与期货交易量增长，较 FY2024 的 16.97 亿美元增长 26.6%"
+        },
+        {
+          "name": "其他费用、服务及其他净收入",
+          "revenue_usd": 493000000,
+          "share_pct": 7.9,
+          "period": "FY2025",
+          "note_zh": "含行情数据、清算与其他金融服务收入"
+        }
+      ],
+      "capital_and_commitments": [
+        {
+          "label": "2025 拆股校准",
+          "value_zh": "1 拆 4（2025-06-18 生效）",
+          "note_zh": "2007 年 IPO 原始发行价 $30.01 按 1 拆 4 复权后等价 $7.50；系统已自动执行拆股复权计算"
+        },
+        {
+          "label": "Up-C 股本口径",
+          "value_zh": "Class A + IBG Holdings LLC",
+          "note_zh": "外部行情网站若只按 Class A 流通股算总市值会显著低于合并总市值，对比估值倍数时须统一口径"
+        }
+      ],
+      "events": [
+        {
+          "date": "2025-06-18",
+          "title": "1 拆 4 股票股利除权交易",
+          "kind": "split",
+          "impact_zh": "已生效；每股面值拆分为原价四分之一，提升个人投资者与期权流动性"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "客户账户总数与客户总权益（Customer Equity）",
+          "current_zh": "FY2025 末约 440 万户 / 约 7,799 亿美元客户权益",
+          "why_zh": "电子券商最核心的长期护城河与资产沉淀指标，直接决定佣金与生息资产基盘"
+        },
+        {
+          "metric": "净利息收入占比与联邦基金利率敏感度",
+          "current_zh": "FY2025 净利息收入占总净营收 57.4%",
+          "why_zh": "基准利率下行时每降息 25bp 会直接影响客户闲置现金与保证金贷款利差弹性"
+        },
+        {
+          "metric": "佣金收入增速与 DARTs（日均收益交易笔数）",
+          "current_zh": "FY2025 佣金收入同比 +26.6%",
+          "why_zh": "交易活跃度是降息周期中对冲净利息收入放缓的主要缓冲引擎"
+        }
+      ],
+      "bull_facts": [
+        "FY2025 总净营收达 62.05 亿美元（同比 +19.7%），佣金与净利息双引擎同步扩张",
+        "全球多市场直连与高度自动化基础设施形成极低单位成本与显著规模效应，客户账户数与客户总权益持续增长",
+        "2025 年 6 月完成 1 拆 4 拆股后二级市场流动性进一步改善"
+      ],
+      "bear_facts": [
+        "净利息收入占总净营收 57.4%，若全球主要央行进入持续降息周期，净息差与利息收入增速面临直接敏感性压力",
+        "Up-C 双层控股架构下公众股东表决权与经济权益占比有限，且部分外部数据源易混用 Class A 股本与合并总股本",
+        "市场波动率回落或跨境监管收紧可能拖累期权与国际客户交易活跃度"
+      ]
+    }
+  }
+}

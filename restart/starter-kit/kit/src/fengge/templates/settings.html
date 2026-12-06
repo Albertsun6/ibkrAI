@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}设置 · 美股监控{% endblock %}
+{% block body %}
+<h1>设置</h1>
+<p class="muted small">改完立刻生效。下一张待执行订单会按新数字检查。</p>
+{% if saved %}<div class="flash">已保存。</div>{% endif %}
+<form method="post" action="/settings">
+  <div class="grid">
+    <section class="panel">
+      <h2>持仓标签</h2>
+      <p class="small muted">没打标签的先按「长期」。新持仓也要您自己补。</p>
+      {% for s in symbols %}
+      <label>
+        <span>{{ s }}</span>
+        <select name="tag_{{ s }}">
+          <option value="长期" {% if cfg.position_tags.get(s, '长期') == '长期' %}selected{% endif %}>长期</option>
+          <option value="波段" {% if cfg.position_tags.get(s) == '波段' %}selected{% endif %}>波段</option>
+        </select>
+      </label>
+      {% endfor %}
+      {% if not symbols %}<p class="muted">先跑一轮资讯，读到持仓后再打标签。</p>{% endif %}
+    </section>
+    <section class="panel">
+      <h2>白名单与自选</h2>
+      <label><span>允许自动交易的标的（每行一个；期权跟标的走）</span>
+        <textarea name="whitelist" rows="6">{{ cfg.whitelist | join('\n') }}</textarea>
+      </label>
+      <label><span>自选股（只看新闻和行情，不自动获得交易权）</span>
+        <textarea name="watchlist" rows="5">{{ cfg.watchlist | join('\n') }}</textarea>
+      </label>
+    </section>
+  </div>
+  <div class="grid" style="margin-top:16px;">
+    <section class="panel">
+      <h2>金额与复核</h2>
+      <label><span>单笔上限（美元）</span><input name="single_order_cap_usd" type="number" step="1" value="{{ cfg.single_order_cap_usd }}"></label>
+      <label><span>每日总上限（美元，买卖都算；期权按权利金）</span><input name="daily_cap_usd" type="number" step="1" value="{{ cfg.daily_cap_usd }}"></label>
+      <label><span>股票复核秒数（建议 120–300，默认 180）</span><input name="review_seconds_stock" type="number" value="{{ cfg.review_seconds_stock }}"></label>
+      <label><span>当天到期期权复核秒数（默认 60）</span><input name="review_seconds_same_day_option" type="number" value="{{ cfg.review_seconds_same_day_option }}"></label>
+    </section>
+    <section class="panel">
+      <h2>提醒门槛与用量</h2>
+      <label><span>个股异动门槛 %</span><input name="alert_stock_pct" type="number" step="0.1" value="{{ cfg.alert_stock_pct }}"></label>
+      <label><span>ETF 异动门槛 %</span><input name="alert_etf_pct" type="number" step="0.1" value="{{ cfg.alert_etf_pct }}"></label>
+      <label><span>5 小时调用警告 / 硬顶</span>
+        <div class="row-actions">
+          <input name="warn_invocations_5h" type="number" value="{{ cfg.warn_invocations_5h }}">
+          <input name="hard_invocations_5h" type="number" value="{{ cfg.hard_invocations_5h }}">
+        </div>
+      </label>
+      <label><span>每周调用警告 / 硬顶</span>
+        <div class="row-actions">
+          <input name="warn_invocations_week" type="number" value="{{ cfg.warn_invocations_week }}">
+          <input name="hard_invocations_week" type="number" value="{{ cfg.hard_invocations_week }}">
+        </div>
+      </label>
+    </section>
+  </div>
+  <div class="grid" style="margin-top:16px;">
+    <section class="panel">
+      <h2>模拟 / 实盘</h2>
+      <label><span>模式</span>
+        <select name="trading_mode">
+          <option value="paper" {% if cfg.trading_mode != 'live' %}selected{% endif %}>模拟（默认）</option>
+          <option value="live" {% if cfg.trading_mode == 'live' %}selected{% endif %}>实盘</option>
+        </select>
+      </label>
+      <label class="small">
+        <input type="checkbox" name="live_confirmed" value="1" {% if cfg.live_confirmed %}checked{% endif %} style="width:auto">
+        我确认已经结束试运行，要把自动下单接到实盘账户
+      </label>
+      <p class="small muted">只改成「实盘」但没勾确认，护栏仍会拦截。</p>
+      {% if cfg.kill_switch %}
+      <p class="small">当前一键停止是打开的。</p>
+      {% endif %}
+    </section>
+    <section class="panel">
+      <h2>通知通道</h2>
+      <label><span>通道</span>
+        <select name="notify_channel">
+          <option value="web" {% if cfg.notify_channel == 'web' %}selected{% endif %}>网页（默认）</option>
+          <option value="webhook" {% if cfg.notify_channel == 'webhook' %}selected{% endif %}>Webhook + 网页</option>
+          <option value="email" {% if cfg.notify_channel == 'email' %}selected{% endif %}>邮件占位 + 网页</option>
+        </select>
+      </label>
+      <label><span>Webhook 地址</span><input name="webhook_url" value="{{ cfg.webhook_url }}"></label>
+      <label><span>邮件占位收件人</span><input name="email_to" value="{{ cfg.email_to }}"></label>
+    </section>
+  </div>
+  <p style="margin-top:16px;"><button class="btn" type="submit">保存设置</button></p>
+</form>
+{% if cfg.kill_switch %}
+<form method="post" action="/unkill" style="margin-top:10px;">
+  <button class="btn" type="submit">关闭一键停止，恢复自动下单</button>
+</form>
+{% endif %}
+{% endblock %}

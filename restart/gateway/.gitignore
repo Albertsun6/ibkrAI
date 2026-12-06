@@ -1,0 +1,12 @@
+# 运行时才会生成。密码在 config.ini 里，不能进仓库。
+config.ini
+**/config.ini
+!config/config.ini.template
+*.credentials
+credentials
+*.secret
+ibc-secrets*
+logs/
+status/
+machine.env
+autostart

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FlexQueryResponse queryName="TEST-ACTIVITY" type="AF">
+  <FlexStatements count="1">
+    <FlexStatement accountId="U00000000" fromDate="20260102" toDate="20260109" period="Last365CalendarDays" whenGenerated="20260109;211500">
+      <ChangeInNAV>
+        <startingValue>100000</startingValue>
+        <endingValue>111000</endingValue>
+        <depositsWithdrawals>5000</depositsWithdrawals>
+      </ChangeInNAV>
+      <EquitySummaryInBase>
+        <EquitySummaryByReportDateInBase accountId="U00000000" reportDate="20260102" total="100000"/>
+        <EquitySummaryByReportDateInBase accountId="U00000000" reportDate="20260105" total="102000"/>
+        <EquitySummaryByReportDateInBase accountId="U00000000" reportDate="20260106" total="108000"/>
+        <EquitySummaryByReportDateInBase accountId="U00000000" reportDate="20260107" total="107000"/>
+        <EquitySummaryByReportDateInBase accountId="U00000000" reportDate="20260108" total="110000"/>
+        <EquitySummaryByReportDateInBase accountId="U00000000" reportDate="20260109" total="111000"/>
+      </EquitySummaryInBase>
+      <CashTransactions>
+        <CashTransaction accountId="U00000000" reportDate="20260106" dateTime="20260106;100000" type="Deposits/Withdrawals" amount="5000"/>
+        <CashTransaction accountId="U00000000" reportDate="20260107" dateTime="20260107;100000" type="Dividends" amount="20"/>
+      </CashTransactions>
+    </FlexStatement>
+  </FlexStatements>
+</FlexQueryResponse>

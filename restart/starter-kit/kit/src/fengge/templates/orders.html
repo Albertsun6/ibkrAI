@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}待执行订单 · 美股监控{% endblock %}
+{% block body %}
+<div class="killbar">
+  <h1 style="margin:0;">待执行订单</h1>
+  <form method="post" action="/kill"><button class="btn danger" type="submit">一键停止</button></form>
+</div>
+<p class="muted small">股票默认复核 3 分钟，当天到期期权默认 60 秒。窗口内可取消或改数量/限价。无人干预则按限价发到 IBKR。</p>
+{% if not rows %}<div class="panel"><p class="muted">还没有订单。</p></div>{% endif %}
+{% for o in rows %}
+<div class="panel" style="margin-bottom:12px;">
+  <p><strong>#{{ o['id'] }} {{ o['side'] }} {{ o['qty'] }} {{ o['symbol'] }}</strong> @ {{ o['limit_price'] }}
+    · {{ o['asset_type'] }} · US${{ "%.0f"|format(o['notional_usd']) }}
+    · <span class="pill">{{ o['status'] }}</span>
+  </p>
+  <p class="small">{{ o['reason'] }}</p>
+  <p class="small muted">复核截止 <span class="mono deadline" data-until="{{ o['review_until'] }}">{{ o['review_until'] }}</span>
+    {% if o['block_reason'] %} · {{ o['block_reason'] }}{% endif %}
+  </p>
+  {% if o['status'] in ['pending_review', 'modified'] %}
+  <div class="row-actions">
+    <form method="post" action="/orders/{{ o['id'] }}/cancel"><button class="btn" type="submit">取消</button></form>
+    <form method="post" action="/orders/{{ o['id'] }}/modify" class="row-actions">
+      <input name="qty" value="{{ o['qty'] }}" style="width:90px" aria-label="数量">
+      <input name="limit_price" value="{{ o['limit_price'] }}" style="width:110px" aria-label="限价">
+      <button class="btn" type="submit">改单并重新倒计时</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endfor %}
+<script>
+function tick() {
+  document.querySelectorAll('.deadline').forEach(el => {
+    const until = Date.parse(el.dataset.until);
+    if (!until) return;
+    const left = Math.floor((until - Date.now()) / 1000);
+    if (left <= 0) el.textContent = '已到点，系统正在发单';
+    else el.textContent = el.dataset.until + '（还剩 ' + left + ' 秒）';
+  });
+}
+tick();
+setInterval(tick, 1000);
+</script>
+{% endblock %}

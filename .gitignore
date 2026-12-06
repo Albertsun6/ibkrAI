@@ -1,0 +1,31 @@
+.venv/
+__pycache__/
+.DS_Store
+*.log
+.env
+.claude/settings.local.json
+
+# restart/engine 运行时产物（密钥、数据库、日志不入库）
+restart/engine/.venv/
+restart/engine/.env
+restart/engine/data/
+restart/engine/**/*.db
+restart/engine/**/*.db-wal
+restart/engine/**/*.db-shm
+*.pem
+*.key
+id_rsa
+id_ed25519
+secrets/
+!restart/engine/.env.example
+
+# IBC 启动时生成的配置（含从钥匙串写入的密码），不得入库
+restart/gateway/config.ini
+restart/gateway/**/config.ini
+restart/gateway/**/credentials
+restart/gateway/**/*.credentials
+restart/gateway/**/ibc-secrets*
+restart/gateway/**/*.secret
+restart/gateway/**/machine.env
+restart/gateway/**/autostart
+
