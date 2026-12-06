@@ -156,6 +156,11 @@ const sandbox = {
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
+const path = require("path");
+const staticDir = path.dirname(process.argv[1]);
+["desk-picks-data.js", "desk-detail.js", "desk-grid.js", "desk-nav.js", "desk-cmd.js", "desk-stock-view.js"].forEach((f) => {
+  vm.runInContext(fs.readFileSync(path.join(staticDir, f), "utf8"), sandbox, { filename: f });
+});
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), sandbox, { filename: "desk.js" });
 vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), sandbox, { filename: "desk-longbridge.js" });
 const panel = sandbox.DeskPanel;

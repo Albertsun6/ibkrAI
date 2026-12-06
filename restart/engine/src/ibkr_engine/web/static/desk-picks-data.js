@@ -287,6 +287,171 @@
     return size + (col.stk ? ";left:" + left + "px" : "");
   }
 
+  function esc(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.esc) {
+      return window.DeskCore.esc(value);
+    }
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function visibleRows(ctx) {
+    var list;
+    var group = ctx.getGroup();
+    var rows = ctx.getRows();
+    var query = ctx.getQuery();
+    var sort = ctx.getSort();
+    var followState = ctx.getFollowState();
+    if (group === "关注") {
+      var bySym = {};
+      rows.forEach(function (r) { if (r && r.symbol) bySym[String(r.symbol).toUpperCase()] = r; });
+      list = [];
+      ctx.followDisplayList().forEach(function (sym) {
+        var r = bySym[sym];
+        if (!r) {
+          var fr = followState.rowsMap[sym] || {};
+          r = { symbol: sym, name: fr.name || fr.long_name || sym, group: "关注", extra: [], held: false };
+        }
+        if (query) {
+          var q = query.toUpperCase();
+          if (r.symbol.toUpperCase().indexOf(q) < 0 && String(r.name || "").toUpperCase().indexOf(q) < 0) return;
+        }
+        if (!ctx.passFilter(r)) return;
+        list.push(r);
+      });
+    } else {
+      list = rows.filter(function (row) {
+        if (group !== "全部" && !ctx.rowInGroup(row, group)) return false;
+        if (!query) return ctx.passFilter(row);
+        var q = query.toUpperCase();
+        if (row.symbol.toUpperCase().indexOf(q) < 0 && String(row.name || "").toUpperCase().indexOf(q) < 0) return false;
+        return ctx.passFilter(row);
+      });
+    }
+    if (sort.key && sort.dir) {
+      var key = sort.key;
+      var dir = sort.dir;
+      list = list.slice().sort(function (a, b) {
+        var x = ctx.sortValue(a, key);
+        var y = ctx.sortValue(b, key);
+        if (x == null && y == null) return 0;
+        if (x == null) return 1;
+        if (y == null) return -1;
+        if (typeof x === "string") return x.localeCompare(y, "zh") * dir;
+        return (x - y) * dir;
+      });
+    }
+    return list;
+  }
+
+  function renderTabs(ctx) {
+    var host = document.getElementById("desk-tabs");
+    if (!host) return;
+    var group = ctx.getGroup();
+    var names = ["关注"].concat((ctx.getBoot().groups || [])).concat(["全部"]);
+    host.innerHTML = names.map(function (name) {
+      return '<button type="button" class="pill' + (name === group ? " on" : "") + '" data-g="' + esc(name) + '">' + esc(name) + "</button>";
+    }).join("");
+  }
+
+  function renderHead(ctx) {
+    var host = document.getElementById("desk-th");
+    if (!host) return;
+    var st = ctx.picksState();
+    var cols = ctx.visCols();
+    var sort = ctx.getSort();
+    var table = document.getElementById("desk-tbl");
+    if (window.DeskTable && DeskTable.renderHeaderHtml) {
+      host.innerHTML = DeskTable.renderHeaderHtml(cols, st, sort, {
+        colWidth: ctx.colWidth,
+        colStyle: ctx.colStyle,
+        tableEl: table,
+        resizable: true
+      });
+      return;
+    }
+    var left = 0;
+    var sum = 0;
+    host.innerHTML = "<tr>" + cols.map(function (col) {
+      var w = ctx.colWidth(col, st);
+      sum += w;
+      var sty = ctx.colStyle(col, left, w);
+      if (col.stk) left += w;
+      var arrow = sort.key === col.k ? (sort.dir > 0 ? " ▲" : sort.dir < 0 ? " ▼" : "") : "";
+      var aria = sort.key === col.k ? (sort.dir > 0 ? "ascending" : sort.dir < 0 ? "descending" : "none") : "none";
+      return '<th data-k="' + col.k + '" class="' + (col.l ? "l " : "") + (col.stk ? "stk s" + col.stk : "") + '" aria-sort="' + aria + '" style="' + sty + '">' +
+        col.t + arrow + '<span class="rz"></span></th>';
+    }).join("") + "</tr>";
+    if (table) table.style.width = sum + "px";
+  }
+
+  function renderBody(ctx) {
+    var host = document.getElementById("desk-tb");
+    if (!host) return;
+    var st = ctx.picksState();
+    var list = visibleRows(ctx);
+    var cols = ctx.visCols();
+    var group = ctx.getGroup();
+    var selected = ctx.getSelected();
+    var followSymbols = ctx.getFollowState().symbols;
+    host.innerHTML = list.map(function (row) {
+      var left = 0;
+      var cells = cols.map(function (col) {
+        var w = ctx.colWidth(col, st);
+        var sty = ctx.colStyle(col, left, w);
+        if (col.stk) left += w;
+        var text = ctx.cellText(row, col);
+        var extra = ctx.cellClass(row, col);
+        if (col.k === "code") {
+          var uSym = String(row.symbol || "").toUpperCase();
+          var isStar = followSymbols.indexOf(uSym) >= 0;
+          var mvBtns = group === "关注"
+            ? '<button type="button" class="row-mv" data-follow-move="-1" data-mv-sym="' + esc(uSym) + '" title="上移">↑</button>' +
+              '<button type="button" class="row-mv" data-follow-move="1" data-mv-sym="' + esc(uSym) + '" title="下移">↓</button>'
+            : "";
+          text = '<button type="button" class="row-star' + (isStar ? " on" : "") + '" data-follow-toggle="' + esc(row.symbol) +
+            '" title="' + (isStar ? "取消关注" : "加入关注") + '">' + (isStar ? "★" : "☆") +
+            "</button>" + mvBtns + '<span class="mk">US</span><a class="stock-link" href="#stock/' + esc(row.symbol) + '">' + esc(row.symbol) + "</a>";
+        } else if (col.k === "name") {
+          text = '<span class="nmc">' + ctx.logoHtml(row) + '<span class="t">' + esc(row.name || row.symbol) + "</span></span>";
+        } else {
+          text = esc(text);
+        }
+        return '<td data-k="' + col.k + '" class="' + (col.l ? "l " : "") + (col.stk ? "stk s" + col.stk + " " : "") + "num " + extra + '" style="' + sty + '">' + text + "</td>";
+      }).join("");
+      var uRowSym = String(row.symbol || "").toUpperCase();
+      var unfollowed = group === "关注" && followSymbols.indexOf(uRowSym) < 0;
+      var trCls = (row.symbol === selected ? "sel" : "") + (unfollowed ? " is-unfollowed" : "");
+      return '<tr data-symbol="' + esc(row.symbol) + '" class="' + trCls.trim() + '">' + cells + "</tr>";
+    }).join("");
+  }
+
+  function renderStatus() {
+    var bar = document.getElementById("desk-status");
+    if (!bar) return;
+    var now = new Date();
+    var et = now.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false });
+    var hk = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Hong_Kong", hour12: false });
+    var on = bar.getAttribute("data-connected") === "1";
+    var acct = document.getElementById("card-account");
+    var acctHead = document.getElementById("acct-head");
+    if (acct && acctHead && acct.textContent) acctHead.textContent = acct.textContent.replace(/^账户\s*/, "");
+    bar.innerHTML =
+      '<span class="sp"></span>' +
+      '<span class="ix"><span class="k">美东</span><span>' + et + "</span></span>" +
+      '<span class="ix"><span class="k">香港</span><span>' + hk + "</span></span>" +
+      '<span class="dot' + (on ? "" : " off") + '"></span>';
+  }
+
+  function flashCell(symbol, dir) {
+    var td = document.querySelector('#desk-tb tr[data-symbol="' + symbol + '"] td[data-k="last"]');
+    if (!td) return;
+    td.classList.remove("td-flash-up", "td-flash-down");
+    void td.offsetWidth;
+    td.classList.add(dir > 0 ? "td-flash-up" : "td-flash-down");
+  }
+
   window.DeskPicksData = {
     RETURN_KEYS: RETURN_KEYS,
     COLS: COLS,
@@ -308,6 +473,12 @@
     picksState: picksState,
     visCols: visCols,
     colWidth: colWidth,
-    colStyle: colStyle
+    colStyle: colStyle,
+    visibleRows: visibleRows,
+    renderTabs: renderTabs,
+    renderHead: renderHead,
+    renderBody: renderBody,
+    renderStatus: renderStatus,
+    flashCell: flashCell
   };
 })();

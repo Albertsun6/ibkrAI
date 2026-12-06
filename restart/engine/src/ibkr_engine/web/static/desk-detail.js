@@ -188,6 +188,120 @@
     return typeof window !== "undefined" && Number(window.innerWidth) > 0 && Number(window.innerWidth) < NARROW_SPLIT_W;
   }
 
+  function paintDetailFacts(row, ctx) {
+    if (!row || !window.DeskLongbridge) return;
+    var html = DeskLongbridge.factsHtml(ctx.detailCtx(row));
+    var listFacts = document.getElementById("desk-detail-facts");
+    if (listFacts && row.symbol === ctx.getSelected() && ctx.isListHash(ctx.hashPage()) && !ctx.stockSymbol()) listFacts.innerHTML = html;
+    var stockFacts = document.getElementById("s-detail-facts");
+    if (stockFacts && row.symbol === ctx.stockSymbol()) stockFacts.innerHTML = html;
+  }
+
+  function paintTabInto(row, body, ctx) {
+    if (!body || !row || !window.DeskLongbridge) return;
+    var names = DeskLongbridge.TABS;
+    var dTab = ctx.getDTab();
+    if (names.indexOf(dTab) < 0) { dTab = names[0]; ctx.setDTab(dTab); }
+    if (dTab === "行情") { body.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row)); return; }
+    if (dTab === "财务") { body.innerHTML = DeskLongbridge.financeHtml(); return; }
+    if (dTab === "简况") {
+      var base = profileFields(row, ctx.getMetrics());
+      body.innerHTML = DeskLongbridge.profileHtml(base);
+      loadProfile(row.symbol, body, base, ctx.detailModuleCtx());
+      return;
+    }
+    body.innerHTML = DeskLongbridge.newsHtml([]);
+    loadNews(row.symbol, body, ctx.detailModuleCtx());
+  }
+
+  function paintTabs(row, ctx) {
+    var host = document.getElementById("desk-dtabs");
+    var body = document.getElementById("desk-detail-body");
+    if (!window.DeskLongbridge) return;
+    var dTab = ctx.getDTab();
+    if (DeskLongbridge.TABS.indexOf(dTab) < 0) { dTab = DeskLongbridge.TABS[0]; ctx.setDTab(dTab); }
+    if (host) host.innerHTML = DeskLongbridge.tabButtons(dTab);
+    paintTabInto(row, body, ctx);
+  }
+
+  function paintSelection(selected) {
+    var tb = document.getElementById("desk-tb");
+    if (tb) tb.querySelectorAll("tr[data-symbol]").forEach(function (tr) {
+      tr.classList.toggle("sel", tr.getAttribute("data-symbol") === selected);
+    });
+    var grid = document.getElementById("grid");
+    if (grid) grid.querySelectorAll(".gc").forEach(function (cell) {
+      cell.classList.toggle("sel", cell.getAttribute("data-symbol") === selected);
+    });
+  }
+
+  function scrollSelectedIntoView(ctx) {
+    var selected = ctx.getSelected();
+    if (ctx.getGridOn()) {
+      var src = ctx.gridUniverse();
+      var idx = -1;
+      var lay = ctx.getGridLay();
+      var n = [1, 2, 4, 6, 9].indexOf(lay) >= 0 ? lay : 9;
+      for (var i = 0; i < src.length; i++) {
+        if (src[i] && src[i].symbol === selected) idx = i;
+      }
+      if (idx >= 0) {
+        var page = Math.floor(idx / n);
+        if (page !== ctx.getGridPage()) {
+          ctx.setGridPage(page);
+          ctx.renderGrid();
+          return;
+        }
+      }
+    }
+    var wrap = document.getElementById("desk-tablewrap");
+    if (!wrap || !selected) return;
+    var tr = wrap.querySelector('tr[data-symbol="' + selected + '"]');
+    if (!tr) return;
+    var top = tr.offsetTop || 0;
+    var bottom = top + (tr.offsetHeight || 0);
+    var viewTop = wrap.scrollTop || 0;
+    var viewBot = viewTop + (wrap.clientHeight || 0);
+    if (viewBot > 0 && bottom > viewBot) wrap.scrollTop = bottom - wrap.clientHeight;
+    else if (top < viewTop) wrap.scrollTop = top;
+    ctx.setListScrollTop(wrap.scrollTop || 0);
+  }
+
+  function openDetail(symbol, ctx) {
+    if (ctx.getDetailOpenSymbol() === symbol) {
+      if (!ctx.getSharedDetailSym() && !ctx.isBooksHash(ctx.hashPage())) ctx.syncPresence();
+      return;
+    }
+    var lc = ctx.lifecycle();
+    lc.closeView("desk-detail");
+    ctx.setDetailOpenSymbol(symbol);
+    var sc = lc.openView("desk-detail");
+    var hold = [ctx.getMetrics()[symbol] || null, ctx.getQuotes()[symbol] || null];
+    ctx.setDetailHold(hold);
+    if (sc.hold) sc.hold("detail", hold);
+    sc.track(function () {
+      hold.length = 0;
+      if (ctx.getDetailOpenSymbol() === symbol) ctx.setDetailOpenSymbol("");
+      ctx.abortDetailFetch();
+      ctx.releaseDetailWatch();
+      var mini = document.getElementById("desk-mini");
+      if (mini) {
+        mini.innerHTML = "";
+        mini._bars = null;
+        mini._chartMeta = null;
+        if (mini.removeAttribute) mini.removeAttribute("data-symbol");
+      }
+    });
+    ctx.paintListChart(symbol, sc);
+    if (!ctx.getSharedDetailSym() && !ctx.isBooksHash(ctx.hashPage())) {
+      if (window.__DESK_TEST) ctx.syncPresence();
+      else {
+        clearTimeout(openDetail._tapeTimer);
+        openDetail._tapeTimer = setTimeout(function () { ctx.syncPresence(); }, 600);
+      }
+    }
+  }
+
   window.DeskDetail = {
     NARROW_SPLIT_W: NARROW_SPLIT_W,
     isNarrowSplit: isNarrowSplit,
@@ -197,6 +311,12 @@
     mergeProfile: mergeProfile,
     loadProfile: loadProfile,
     loadNews: loadNews,
-    mergeStockDetailPayload: mergeStockDetailPayload
+    mergeStockDetailPayload: mergeStockDetailPayload,
+    paintDetailFacts: paintDetailFacts,
+    paintTabInto: paintTabInto,
+    paintTabs: paintTabs,
+    paintSelection: paintSelection,
+    scrollSelectedIntoView: scrollSelectedIntoView,
+    openDetail: openDetail
   };
 })();

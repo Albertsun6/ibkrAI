@@ -12,7 +12,10 @@ from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web"
 JS = (WEB / "static" / "desk-longbridge.js").read_text(encoding="utf-8")
-DESK = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+DESK = "\n".join(
+    (WEB / "static" / name).read_text(encoding="utf-8")
+    for name in ("desk.js", "desk-detail.js", "desk-stock-view.js", "desk-nav.js")
+)
 CSS = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
 HTML = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
 

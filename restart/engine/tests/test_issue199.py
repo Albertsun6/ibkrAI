@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
 HTML = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
 JS = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+CMD_JS = (WEB / "static" / "desk-cmd.js").read_text(encoding="utf-8")
+NAV_JS = (WEB / "static" / "desk-nav.js").read_text(encoding="utf-8")
 CSS = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
 TOKENS = (WEB / "static" / "desk-tokens.css").read_text(encoding="utf-8")
 
@@ -98,6 +100,11 @@ function boot() {
     querySelector() { return null; },
     querySelectorAll() { return []; },
   };
+  const path = require("path");
+  const staticDir = path.dirname(process.argv[1]);
+  ["desk-picks-data.js", "desk-detail.js", "desk-grid.js", "desk-nav.js", "desk-cmd.js", "desk-stock-view.js"].forEach((f) => {
+    vm.runInThisContext(fs.readFileSync(path.join(staticDir, f), "utf8"), { filename: f });
+  });
   vm.runInThisContext(fs.readFileSync(process.argv[1], "utf8"), { filename: "desk.js" });
   if (!global.DeskPanel || !global.DeskPanel.onKey) fail("测试入口没挂上");
   return { api: global.DeskPanel, els, fetches: () => fetches };
@@ -280,36 +287,36 @@ def _cmd_box() -> str:
 def test_type_letter_or_digit_opens_palette():
     _node("open")
     assert 'id="btn-hist"' in HTML
-    assert 'if (id === "btn-hist") { openCmd(); return; }' in JS
-    assert 'if (meta && (key === "k" || key === "K"))' in JS
-    assert 'key === "/" || key === "、"' in JS
-    assert "function addToGroup" in JS
-    assert "/api/picks/groups" in JS
-    enter = JS.split('if (event.key === "Enter" && suggList[suggIdx])', 1)[1].split('if (event.key === "Escape")', 1)[0]
+    assert 'if (id === "btn-hist") { ctx.openCmd(); return; }' in NAV_JS
+    assert 'if (meta && (key === "k" || key === "K"))' in CMD_JS
+    assert 'key === "/" || key === "、"' in CMD_JS
+    assert "function addToGroup" in CMD_JS
+    assert "/api/picks/groups" in CMD_JS
+    enter = CMD_JS.split('if (event.key === "Enter" && suggList[suggIdx])', 1)[1].split('if (event.key === "Escape")', 1)[0]
     assert "takeSugg" in enter
     assert "stock/" not in enter
-    assert 'on ? "♥" : "+"' in JS
-    assert "/api/watchlist/search" not in JS
-    assert "search_contracts" not in JS
+    assert 'on ? "♥" : "+"' in CMD_JS
+    assert "/api/watchlist/search" not in CMD_JS and "/api/watchlist/search" not in JS
+    assert "search_contracts" not in CMD_JS and "search_contracts" not in JS
     subprocess.run([shutil.which("node"), "--check", str(WEB / "static" / "desk.js")], check=True)
 
 
 def test_enter_opens_stock_home_grid_stays_in_cell():
     _node("enter")
-    choose = JS.split("function chooseCmd", 1)[1].split("function toggleWatch", 1)[0]
+    choose = CMD_JS.split("function chooseCmd", 1)[1].split("function onKey", 1)[0]
     assert 'location.hash = "stock/" + row.symbol' in choose
     assert "if (pick) { pick(row.symbol); return; }" in choose
-    click = JS.split('cmdl.addEventListener("mousedown"', 1)[1].split("var cmdClr", 1)[0]
+    click = CMD_JS.split('cmdl.addEventListener("mousedown"', 1)[1].split("var cmdClr", 1)[0]
     heart = click.split("chooseCmd", 1)[0]
     assert "toggleWatch" in heart
     assert "stopPropagation" in heart
     assert "return;" in heart
     assert "location.hash" not in heart
-    assert "chooseCmd(cmd.list[Number(row.getAttribute(\"data-i\"))])" in click
-    grid = JS.split('grid.addEventListener("click"', 1)[1].split('grid.addEventListener("dblclick"', 1)[0]
+    assert 'chooseCmd(ctx.getCmd().list[Number(row.getAttribute("data-i"))], ctx)' in click
+    grid = NAV_JS.split('grid.addEventListener("click"', 1)[1].split('grid.addEventListener("dblclick"', 1)[0]
     assert "replaceGridCell" in grid
     assert "location.hash" not in grid
-    assert "openCmd({ anchor: pick, pick: function (sym) { replaceGridCell" in grid
+    assert "ctx.openCmd({ anchor: pick, pick: function (sym) { ctx.replaceGridCell" in grid
 
 
 def test_footer_drops_words_keeps_keys_and_trash():

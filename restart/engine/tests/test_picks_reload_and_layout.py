@@ -217,7 +217,11 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
 vm.runInThisContext(fs.readFileSync(process.env.GRID_JS, "utf8"), { filename: "desk-grid.js" });
 vm.runInThisContext(fs.readFileSync(process.env.FOLLOW_JS, "utf8"), { filename: "desk-follow.js" });
 vm.runInThisContext(fs.readFileSync(process.env.PICKS_DATA_JS, "utf8"), { filename: "desk-picks-data.js" });
+const path = require("path");
+const staticDir = path.dirname(process.env.DESK_JS);
 vm.runInThisContext(fs.readFileSync(process.env.NAV_JS, "utf8"), { filename: "desk-nav.js" });
+vm.runInThisContext(fs.readFileSync(path.join(staticDir, "desk-cmd.js"), "utf8"), { filename: "desk-cmd.js" });
+vm.runInThisContext(fs.readFileSync(path.join(staticDir, "desk-stock-view.js"), "utf8"), { filename: "desk-stock-view.js" });
 vm.runInThisContext(fs.readFileSync(process.env.DESK_JS, "utf8"), { filename: "desk.js" });
 
 (async () => {

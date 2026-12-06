@@ -346,6 +346,11 @@ def test_frontend_renders_pilot_tabs_in_desk_js():
     vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"));
     vm.runInThisContext(fs.readFileSync(process.env.ANALYSIS_JS, "utf8"));
     vm.runInThisContext(fs.readFileSync(process.env.GRID_JS, "utf8"));
+    const path = require("path");
+    const staticDir = path.dirname(process.env.DESK_JS);
+    ["desk-picks-data.js", "desk-detail.js", "desk-nav.js", "desk-cmd.js", "desk-stock-view.js"].forEach((f) => {
+      vm.runInThisContext(fs.readFileSync(path.join(staticDir, f), "utf8"), { filename: f });
+    });
     vm.runInThisContext(fs.readFileSync(process.env.DESK_JS, "utf8"));
 
     global.DeskPanel.setStockDetails({

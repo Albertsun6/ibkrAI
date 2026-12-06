@@ -13,7 +13,10 @@ from test_ibapi_session import RecordingSession, _broker
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
-SESSION = (ROOT / "src" / "ibkr_engine" / "ib" / "ibapi_session.py").read_text(encoding="utf-8")
+SESSION = "\n".join(
+    p.read_text(encoding="utf-8")
+    for p in sorted((ROOT / "src" / "ibkr_engine" / "ib").glob("ibapi_*.py"))
+)
 DESK = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
 LONG = (WEB / "static" / "desk-longbridge.js").read_text(encoding="utf-8")
 

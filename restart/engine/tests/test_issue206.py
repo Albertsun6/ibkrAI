@@ -11,7 +11,10 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
-JS = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+JS = "\n".join(
+    (WEB / "static" / name).read_text(encoding="utf-8")
+    for name in ("desk.js", "desk-cmd.js", "desk-nav.js", "desk-stock-view.js", "desk-detail.js")
+)
 
 NODE = r"""
 const fs = require("fs");
@@ -410,10 +413,15 @@ global.removeEventListener = function (type, fn) {
   listeners[type] = (listeners[type] || []).filter((item) => item !== fn);
 };
 
+const path = require("path");
+const staticDir = path.dirname(process.argv[1]);
 vm.runInThisContext(fs.readFileSync(process.argv[2], "utf8"), { filename: "desk-chart.js" });
 vm.runInThisContext(fs.readFileSync(process.argv[3], "utf8"), { filename: "desk-grid.js" });
 vm.runInThisContext(fs.readFileSync(process.argv[4], "utf8"), { filename: "desk-picks-data.js" });
+vm.runInThisContext(fs.readFileSync(path.join(staticDir, "desk-detail.js"), "utf8"), { filename: "desk-detail.js" });
 vm.runInThisContext(fs.readFileSync(process.argv[5], "utf8"), { filename: "desk-nav.js" });
+vm.runInThisContext(fs.readFileSync(path.join(staticDir, "desk-cmd.js"), "utf8"), { filename: "desk-cmd.js" });
+vm.runInThisContext(fs.readFileSync(path.join(staticDir, "desk-stock-view.js"), "utf8"), { filename: "desk-stock-view.js" });
 vm.runInThisContext(fs.readFileSync(process.argv[1], "utf8"), { filename: "desk.js" });
 
 function cell(sym, key) {

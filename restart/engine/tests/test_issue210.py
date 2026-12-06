@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
-DESK = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+DESK = (WEB / "static" / "desk-stock-view.js").read_text(encoding="utf-8") + "\n" + (WEB / "static" / "desk.js").read_text(encoding="utf-8")
 DESK_ANALYSIS = (WEB / "static" / "desk-analysis.js").read_text(encoding="utf-8")
 BOOKS = (WEB / "static" / "desk-books.js").read_text(encoding="utf-8")
 CSS = (WEB / "static" / "desk.css").read_text(encoding="utf-8")

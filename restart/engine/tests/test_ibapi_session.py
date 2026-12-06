@@ -418,9 +418,8 @@ def test_session_cancel_calls_exist_on_eclient():
         from ibapi.client import EClient
     except ImportError:
         pytest.skip("ibapi 未安装")
-    text = (
-        Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "ib" / "ibapi_session.py"
-    ).read_text(encoding="utf-8")
+    ib_dir = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "ib"
+    text = "\n".join(p.read_text(encoding="utf-8") for p in sorted(ib_dir.glob("ibapi_*.py")))
     names = set(re.findall(r"""["'](cancel[A-Za-z0-9_]+)["']""", text))
     assert names, "应该扫到关闭订阅用的 cancel 方法"
     missing = sorted(name for name in names if not hasattr(EClient, name))

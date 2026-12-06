@@ -14,7 +14,10 @@ from ibkr_engine.web.app import create_app
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
 HTML = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
-DESK = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+DESK = "\n".join(
+    (WEB / "static" / name).read_text(encoding="utf-8")
+    for name in ("desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-detail.js", "desk.js")
+)
 BOOKS = (WEB / "static" / "desk-books.js").read_text(encoding="utf-8")
 CSS = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
 

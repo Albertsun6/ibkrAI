@@ -16,11 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
 HTML = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
 DESK_JS = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+DESK_CMD = (WEB / "static" / "desk-cmd.js").read_text(encoding="utf-8")
+DESK_STOCK_VIEW = (WEB / "static" / "desk-stock-view.js").read_text(encoding="utf-8")
+DESK_PICKS_DATA = (WEB / "static" / "desk-picks-data.js").read_text(encoding="utf-8")
 DESK_LOGOS = (WEB / "static" / "desk-logos.js").read_text(encoding="utf-8")
 DESK_CHART = (WEB / "static" / "desk-chart.js").read_text(encoding="utf-8")
 DESK_ANALYSIS = (WEB / "static" / "desk-analysis.js").read_text(encoding="utf-8")
 DESK_GRID = (WEB / "static" / "desk-grid.js").read_text(encoding="utf-8")
-DESK_ALL = "\n".join([DESK_LOGOS, DESK_CHART, DESK_ANALYSIS, DESK_GRID, DESK_JS])
+DESK_ALL = "\n".join([DESK_LOGOS, DESK_CHART, DESK_ANALYSIS, DESK_GRID, DESK_CMD, DESK_STOCK_VIEW, DESK_PICKS_DATA, DESK_JS])
 DESK_CSS = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
 TOKENS = (WEB / "static" / "desk-tokens.css").read_text(encoding="utf-8")
 THEME = (WEB / "static" / "theme.js").read_text(encoding="utf-8")
@@ -62,7 +65,7 @@ def test_book_is_requested_before_rows_exist_and_flash_follows_redraw():
     assert "bookShown()" not in presence
     pull = DESK_JS.split("function pullQuotes", 1)[1].split("function flashCell", 1)[0]
     assert pull.find("renderBody()") < pull.find("flashCell(")
-    assert "syncPresence().then" in DESK_JS
+    assert "syncPresence().then" in DESK_ALL
 
 
 def test_missing_metrics_render_as_dash():
@@ -134,7 +137,7 @@ def test_grid_periods_put_quarter_and_year_after_month():
     render = DESK_GRID.split("function renderGrid", 1)[1].split("function renderScreener", 1)[0]
     assert "periods.innerHTML = GRID_PERIODS.map" in render
     assert "periods.innerHTML = PERIODS.map" not in render
-    stock = DESK_JS.split("function renderStock", 1)[1].split("function switchStockTab", 1)[0]
+    stock = DESK_STOCK_VIEW.split("function renderStock", 1)[1].split("function switchStockTab", 1)[0]
     assert "PERIODS.map" in stock
     assert DESK_GRID.index('["month", "月 K"]') < DESK_GRID.index('["quarter", "季 K"]') < DESK_GRID.index('["year", "年 K"]') < DESK_GRID.index('["1min", "1 分"]')
     load = DESK_CHART.split("function loadChart", 1)[1].split("function redrawGridChart", 1)[0]
@@ -143,19 +146,19 @@ def test_grid_periods_put_quarter_and_year_after_month():
 
 
 def test_search_pick_adds_current_group_and_does_not_open_stock():
-    enter = DESK_JS.split('if (event.key === "Enter" && suggList[suggIdx])', 1)[1].split(
+    enter = DESK_CMD.split('if (event.key === "Enter" && suggList[suggIdx])', 1)[1].split(
         'if (event.key === "Escape")', 1
     )[0]
     assert "takeSugg" in enter
     assert "stock/" not in enter
-    click = DESK_JS.split('sugg.addEventListener("mousedown"', 1)[1].split('var tb = $("desk-tb")', 1)[0]
+    click = DESK_CMD.split('sugg.addEventListener("mousedown"', 1)[1].split('var cmdl = $("cmdl")', 1)[0]
     assert "takeSugg" in click
     assert 'location.hash = "stock/"' not in click
-    assert "function addToGroup" in DESK_JS
-    assert "/api/picks/groups" in DESK_JS
-    assert "rowInGroup" in DESK_JS
+    assert "function addToGroup" in DESK_CMD
+    assert "/api/picks/groups" in DESK_CMD
+    assert "rowInGroup" in DESK_ALL
     assert "manual_watch" in DESK_JS
-    assert "boot.catalog" in DESK_JS
+    assert "boot.catalog" in DESK_CMD
     heart = click.split("data-w", 1)[1].split("return;", 1)[0]
     assert "toggleWatch" in heart
     assert "addToGroup" not in heart
@@ -206,15 +209,15 @@ def test_company_logos_overlay_letter_marks_without_image_files():
     assert "logoURL(domain)" in logo_fn
     assert "LOGO_SRC[key]" in logo_fn
     for source, name, nxt in (
-        (DESK_JS, "renderBody", "renderList"),
+        (DESK_PICKS_DATA, "renderBody", "renderStatus"),
         (DESK_JS, "renderDetail", "sessionLine"),
-        (DESK_JS, "fillStockSide", "paintStockCore"),
+        (DESK_STOCK_VIEW, "fillStockSide", "renderStock"),
         (DESK_GRID, "renderGrid", "renderScreener"),
-        (DESK_JS, "renderCmd", "replaceGridCell"),
+        (DESK_CMD, "renderCmd", "openCmd"),
     ):
         chunk = _fn(source, name, nxt)
         assert "logoHtml(row)" in chunk, name
-    sugg = DESK_JS.split("function paintSugg", 1)[1].split("if (q) q.addEventListener", 1)[0]
+    sugg = DESK_CMD.split("function paintSugg", 1)[1].split("if (q) q.addEventListener", 1)[0]
     assert "logoHtml(row)" in sugg
     assert "logoHtml(grow)" in DESK_GRID
     lgi = DESK_CSS.split(".lg .lgi {", 1)[1].split("}", 1)[0]
