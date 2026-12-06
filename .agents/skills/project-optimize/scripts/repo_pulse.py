@@ -317,6 +317,7 @@ def analyze_repo(root: Path, top_n: int, days: int) -> dict[str, Any]:
     syntax_error_locs: list[str] = []
     total_py_funcs = 0
     typed_py_funcs = 0
+    untyped_by_file: dict[str, int] = {}
     long_py_funcs: list[dict[str, Any]] = []
     js_func_names: dict[str, list[str]] = defaultdict(list)
 
@@ -356,6 +357,9 @@ def analyze_repo(root: Path, top_n: int, days: int) -> dict[str, Any]:
                 bare_except_locs.extend(py_info["bare_except_lines"])
                 total_py_funcs += py_info["total_funcs"]
                 typed_py_funcs += py_info["typed_funcs"]
+                untyped_cnt = py_info["total_funcs"] - py_info["typed_funcs"]
+                if untyped_cnt > 0:
+                    untyped_by_file[rel] = untyped_cnt
                 long_py_funcs.extend(py_info["funcs"])
             elif ext == ".js" and not is_test:
                 for m in JS_FUNC_RE.finditer(text):
@@ -384,6 +388,10 @@ def analyze_repo(root: Path, top_n: int, days: int) -> dict[str, Any]:
     files_over_1500 = [f for f in code_files if f["lines"] >= 1500]
     long_funcs_over_80 = [f for f in long_py_funcs if f["lines"] >= 80][:15]
     type_rate = round((typed_py_funcs / total_py_funcs) * 100, 1) if total_py_funcs else 0.0
+    top_untyped_py = [
+        {"file": rel, "untyped_funcs": cnt}
+        for rel, cnt in sorted(untyped_by_file.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
+    ]
     test_ratio = round((test_files_count / src_code_files_count), 2) if src_code_files_count else 0.0
 
     doc_drift = inspect_doc_drift(root, is_git, rel_files)
@@ -411,6 +419,7 @@ def analyze_repo(root: Path, top_n: int, days: int) -> dict[str, Any]:
             "python_functions_total": total_py_funcs,
             "python_functions_typed": typed_py_funcs,
             "python_type_annotation_pct": type_rate,
+            "top_untyped_python_files": top_untyped_py,
             "python_functions_over_80_lines": len([f for f in long_py_funcs if f["lines"] >= 80]),
             "python_syntax_errors": len(syntax_error_locs),
             "python_syntax_error_locations": syntax_error_locs[:10],
@@ -443,6 +452,9 @@ def render_markdown(data: dict[str, Any], days: int) -> str:
     lines.append(f"| 代码总行数 / 文档总行数 | {s['code_lines_total']:,} / {s['doc_lines_total']:,} |")
     lines.append(f"| AI 上下文超载文件（≥800行 / ≥1500行） | **{ai['files_over_800_lines']}** / **{ai['files_over_1500_lines']}** |")
     lines.append(f"| Python 函数类型标注覆盖率 | **{ai['python_type_annotation_pct']}%** ({ai['python_functions_typed']}/{ai['python_functions_total']}) |")
+    if ai.get("top_untyped_python_files"):
+        top_u = ", ".join(f"`{Path(x['file']).name}`({x['untyped_funcs']})" for x in ai["top_untyped_python_files"][:5])
+        lines.append(f"| 未标注 Python 函数 Top 5 文件 | {top_u} |")
     lines.append(f"| Python 超长函数（≥80行） / 裸 `except:` | {ai['python_functions_over_80_lines']} / {ai['bare_except_count']} ({', '.join(ai['bare_except_locations'][:3]) or '无'}) |")
     lines.append(f"| Python 语法解析失败文件数 | {ai['python_syntax_errors']} ({', '.join(ai['python_syntax_error_locations'][:3]) or '无'}) |")
     lines.append(f"| 代码 `TODO/FIXME/HACK` 标记数 | {ai['todo_fixme_markers']} |")
@@ -487,12 +499,15 @@ def render_markdown(data: dict[str, Any], days: int) -> str:
         lines.append("|---|---|---|---|")
         for doc in data["doc_drift"][:25]:
             behind = "-" if doc["commits_behind"] is None else str(doc["commits_behind"])
+            is_adr_record = re.match(r"^docs/adr/\d{4}-.*\.md$", doc["file"]) is not None
             is_frozen = (
                 doc["file"] in {"CLAUDE.md", "docs/last_run.md"}
                 or "docs/reviews/" in doc["file"]
                 or re.search(r"20\d{2}-\d{2}-\d{2}", doc["file"]) is not None
             )
-            if is_frozen:
+            if is_adr_record:
+                warn = " (ADR定稿)"
+            elif is_frozen:
                 warn = " (基准/归档)"
             elif (doc["commits_behind"] or 0) >= 5:
                 warn = " ⚠️"

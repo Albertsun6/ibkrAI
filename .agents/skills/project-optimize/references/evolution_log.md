@@ -21,3 +21,8 @@
 ### [2026-12-07] v1.2 三模型联合评审加固（Gemini + Claude CLI + Codex CLI）
 - **安全与门禁加固**：明确禁止云端 routine 调用、门禁仅允许单向收紧、维度 7 安全红线不可自豁免；将 `.mcp.json` 改为“存在即违规”+ `CLAUDE.md` 全态（未跟踪/暂存/分支提交）非 0 断言；拆分 `ibkr_profile.md` 三套报单白名单以精确对齐 `test_no_place_order.py`。
 - **脚本精度修复（`repo_pulse.py`）**：脱敏 `summary.root` 消除 `USER_HOME_RE` 泄露；修复子目录 `--root` 热区空表（`git log --relative`）并按 `hotspot_score` 排序；排除 `docs/*.html` 离线手册与 `DeskCore.*` 薄封装误报；显式暴露 Python `SyntaxError` 位置；文档漂移覆盖 `docs/adr/*.md` 并改为仅计源码提交后排序截断。
+
+### [2026-12-07] v1.3 通宵八维实战校准（`feat/overnight-optimize`）
+- **误报剪枝（非安全维度 6）**：原规则将 `docs/adr/0001-local-engine-and-ib-gateway-runtime.md`~`0005-*.md` 标为 `⚠️` 文档漂移 → 新规则在 `repo_pulse.py` 与 `dimensions.md` 将编号 ADR 标为 `(ADR定稿)` 归档基准，仅对活索引 `docs/adr/README.md` 告警。
+- **盲区补洞与沙箱避坑**：`repo_pulse.py` 新增「未标注 Python 函数 Top 5 文件」精准消缺视图；`ibkr_profile.md` 补充本地沙箱浏览器巡检免 `403` 组合参数（`IBKR_ENGINE_LOAD_DOTENV=0` + `IBKR_ENGINE_PANEL_AUTH=token` + `IBKR_ENGINE_TRADING_ENABLED=false`）。
+- **实战基线走势**：全库 7 主题低风险原子优化一次过检（文档/死导入/类型标注/纯计算函数拆解/前端去重与 IME+Esc 栈/窄屏双主题 UI 修复/性能与 CSV 安全/单向收紧门禁），类型覆盖率提升且静态 JS 语法门禁扩至全量 36 文件。
