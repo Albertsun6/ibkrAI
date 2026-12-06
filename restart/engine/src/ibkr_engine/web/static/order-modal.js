@@ -94,13 +94,26 @@
     }
   }
 
+  function isModalOpen(m) {
+    return !!(m && m.classList && m.classList.contains("on"));
+  }
+
   function dismissPendingPreview(m) {
     if (!m || !m.dataset) return;
     var pid = m.dataset.previewId || "";
+    var apid = m.dataset.actionPreviewId || "";
+    var commitStarted = !!m._commitStarted;
     delete m.dataset.previewId;
     delete m.dataset.aiPreviewId;
+    delete m.dataset.actionPreviewId;
     if (pid) {
       reqJson("/api/order-ticket/preview-record/" + encodeURIComponent(pid) + "/dismiss", {
+        method: "POST",
+        json: {},
+      }).catch(function () {});
+    }
+    if (apid && !commitStarted) {
+      reqJson("/api/order-ticket/action-preview/" + encodeURIComponent(apid) + "/dismiss", {
         method: "POST",
         json: {},
       }).catch(function () {});
@@ -117,10 +130,12 @@
     else if (m.dataset) {
       delete m.dataset.previewId;
       delete m.dataset.aiPreviewId;
+      delete m.dataset.actionPreviewId;
     }
     m.classList.remove("on");
     m.onclick = null;
     m._busy = false;
+    m._commitStarted = false;
   }
 
   function pushEsc(onCancel) {
@@ -187,10 +202,16 @@
 
   function openPreview(opts) {
     var options = opts || {};
+    var existingMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
+    if (options.aiInitiated && isModalOpen(existingMask)) {
+      toast("当前仍有待核对弹窗未关闭，请先处理当前窗口", "warn");
+      return false;
+    }
     if (!options.sheet && options.previewId) {
-      var loadEpoch = ++modalEpoch;
+      var loadEpoch = modalEpoch;
       reqJson("/api/order-ticket/preview-record/" + encodeURIComponent(options.previewId)).then(function (rec) {
-        if (loadEpoch !== modalEpoch) return;
+        var curMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
+        if (loadEpoch !== modalEpoch || (options.aiInitiated && isModalOpen(curMask))) return;
         if (!rec || !rec.ok || !rec.sheet) {
           toast((rec && rec.message) || "下单预览不存在或已过期", "error");
           return;
@@ -215,6 +236,10 @@
     if (!sheet) return;
     var m = ensureMask();
     if (!m) return;
+    if (options.aiInitiated && isModalOpen(m)) {
+      toast("当前仍有待核对弹窗未关闭，请先处理当前窗口", "warn");
+      return false;
+    }
     var myEpoch = ++modalEpoch;
     clearTimers();
 
@@ -720,8 +745,215 @@
     };
   }
 
+  function _fmtOptPx(v) {
+    if (v == null || v === "") return "--";
+    var n = Number(v);
+    return isFinite(n) ? String(n) : esc(v);
+  }
+
+  function _spreadStatusText(sheet) {
+    if (sheet.op !== "amend") return "";
+    if (sheet.crosses_spread === true || sheet.spread_check_status === "checked_crossing") {
+      return '<span class="ot-apv-cross">已穿盘口（报出可能立即成交）</span>';
+    }
+    if (sheet.crosses_spread === false && sheet.spread_check_status === "checked_ok") {
+      return "未穿盘口（实时L1已检）";
+    }
+    return "无法判断（当前无实时L1盘口）";
+  }
+
+  function _renderActionDiffHtml(sheet) {
+    if (sheet.op === "amend") {
+      var b = sheet.before || {};
+      var a = sheet.after || {};
+      var rows = '<tr><td>限价</td><td class="num">' + esc(_fmtOptPx(b.limit_price)) + '</td><td class="num"><b>' + esc(_fmtOptPx(a.limit_price)) + "</b></td></tr>";
+      if (b.stop_price != null || a.stop_price != null) {
+        rows += '<tr><td>止损触发价</td><td class="num">' + esc(_fmtOptPx(b.stop_price)) + '</td><td class="num"><b>' + esc(_fmtOptPx(a.stop_price)) + "</b></td></tr>";
+      }
+      var spreadText = _spreadStatusText(sheet);
+      if (spreadText) {
+        rows += '<tr><td>穿盘口检查</td><td colspan="2">' + spreadText + "</td></tr>";
+      }
+      return '<table class="ot-wi-tbl"><thead><tr><th>条款</th><th>原挂单</th><th>修改后</th></tr></thead><tbody>' + rows + "</tbody></table>";
+    }
+    var legs = Array.isArray(sheet.legs) ? sheet.legs : [];
+    if (!legs.length) return "";
+    var legRows = legs.map(function (item) {
+      var pxStr = item.limit_price != null ? _fmtOptPx(item.limit_price) : "--";
+      if (item.stop_price != null) pxStr += " / 触发 " + _fmtOptPx(item.stop_price);
+      return '<tr><td class="num">#' + esc(item.ib_order_id) + "</td><td>" + esc(item.leg_role_zh || item.leg_role || "--") +
+        "</td><td>" + esc(item.order_type || "--") + '</td><td class="num">' + esc(pxStr) + "</td><td>" + esc(item.status || "--") + "</td></tr>";
+    }).join("");
+    return '<table class="ot-wi-tbl"><thead><tr><th>单号</th><th>腿角色</th><th>类型</th><th>价格</th><th>状态</th></tr></thead><tbody>' + legRows + "</tbody></table>";
+  }
+
+  function openActionPreview(opts) {
+    var options = opts || {};
+    var existingMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
+    if (options.aiInitiated && isModalOpen(existingMask)) {
+      toast("当前仍有待核对弹窗未关闭，请先处理当前窗口", "warn");
+      return false;
+    }
+    if (!options.sheet && options.previewId) {
+      var loadEpoch = modalEpoch;
+      reqJson("/api/order-ticket/action-preview/" + encodeURIComponent(options.previewId)).then(function (rec) {
+        var curMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
+        if (loadEpoch !== modalEpoch || (options.aiInitiated && isModalOpen(curMask))) return;
+        if (!rec || !rec.ok || !rec.sheet) {
+          toast((rec && rec.message) || "改撤预览不存在或已过期", "error");
+          return;
+        }
+        openActionPreview({
+          sheet: rec.sheet,
+          previewId: rec.preview_id,
+          aiInitiated: !!rec.ai_initiated,
+          onDone: options.onDone,
+        });
+      });
+      return true;
+    }
+
+    var sheet = options.sheet;
+    if (!sheet) return false;
+    var m = ensureMask();
+    if (!m) return false;
+    if (options.aiInitiated && isModalOpen(m)) {
+      toast("当前仍有待核对弹窗未关闭，请先处理当前窗口", "warn");
+      return false;
+    }
+
+    var myEpoch = ++modalEpoch;
+    clearTimers();
+    var pid = String(options.previewId || sheet.preview_id || "");
+    var aiMode = !!(options.aiInitiated || sheet.ai_initiated);
+    if (m.dataset) {
+      delete m.dataset.previewId;
+      delete m.dataset.aiPreviewId;
+      if (pid) m.dataset.actionPreviewId = pid;
+      else delete m.dataset.actionPreviewId;
+    }
+
+    var isBuy = String(sheet.side || "BUY").toUpperCase() === "BUY";
+    var isCancel = sheet.op === "cancel";
+    var kv = [
+      ["操作", String(sheet.op_zh || (isCancel ? "撤单" : "改价")) + (sheet.leg_role_zh ? " · " + String(sheet.leg_role_zh) : "")],
+      ["目标单号", "#" + String(sheet.target_order_id || "--")],
+      ["标的", String(sheet.contract_label || sheet.symbol || "--")],
+      ["方向 / 数量", String(sheet.side || "--") + " " + String(sheet.qty || "--")],
+      ["单型 / 有效期", String(sheet.order_type || "--") + " · " + String(sheet.tif || "DAY")],
+    ];
+    if (isCancel && Array.isArray(sheet.affected_order_ids) && sheet.affected_order_ids.length > 1) {
+      kv.push(["整组单号", sheet.affected_order_ids.map(function (id) { return "#" + String(id); }).join("、")]);
+    }
+    var aiBadge = aiMode ? '<div class="ot-ai-badge">由 AI 发起 — 既有挂单改撤只读核对</div>' : "";
+    var diffHtml = _renderActionDiffHtml(sheet);
+    var noteStr = String(sheet.ai_note || "").trim().slice(0, 160);
+    var noteHtml = noteStr
+      ? '<div class="ot-apv-note"><b>AI 说明（只读）：</b><span>' + esc(noteStr) + "</span></div>"
+      : "";
+    var warns = Array.isArray(sheet.warnings) ? sheet.warnings.filter(Boolean) : [];
+    var warnHtml = '<div id="otApvAck" class="otack"' + (warns.length ? ' style="display:block"' : ' style="display:none"') + ">" +
+      esc(warns.join("；")) + "</div>";
+    var btnText = String(sheet.button_label || (isCancel ? "确认撤单" : "确认改价"));
+    var okCls = isCancel ? "tsell" : (isBuy ? "tbuy" : "tsell");
+
+    m.innerHTML =
+      '<div class="otdlg ot-dlg-wide" role="dialog" aria-modal="true">' +
+        '<div class="otdh">' + esc(sheet.title || "既有挂单改撤核对") + "</div>" +
+        '<div class="otdb">' +
+          aiBadge +
+          renderKvRows(kv, isBuy) +
+          diffHtml +
+          noteHtml +
+          warnHtml +
+        "</div>" +
+        '<div class="otdf">' +
+          '<button type="button" class="otcancel" data-apv="no">取消</button>' +
+          '<button type="button" class="otok ' + okCls + '" data-apv="ok" disabled>请核对 (1s)</button>' +
+        "</div>" +
+      "</div>";
+
+    m._busy = false;
+    m._commitStarted = false;
+    m.classList.add("on");
+    pushEsc(function () { close({ dismissPreview: !m._commitStarted }); });
+
+    var okBtn = m.querySelector('[data-apv="ok"]');
+    var cancelBtn = m.querySelector('[data-apv="no"]');
+    if (cancelBtn && cancelBtn.focus) cancelBtn.focus();
+    cooldownTimer = setTimeout(function () {
+      cooldownTimer = null;
+      if (myEpoch !== modalEpoch || !m.classList.contains("on") || m._commitStarted) return;
+      if (okBtn) {
+        okBtn.disabled = false;
+        okBtn.textContent = btnText;
+      }
+    }, 1000);
+
+    m.onclick = function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-apv]") : null;
+      if (e.target === m || (b && b.getAttribute("data-apv") === "no")) {
+        close({ dismissPreview: !m._commitStarted });
+        return;
+      }
+      if (!b || b.getAttribute("data-apv") !== "ok" || b.disabled || m._busy || m._commitStarted) return;
+      if (!pid) {
+        toast("缺少预览凭证，请重新发起预览", "error");
+        return;
+      }
+      m._busy = true;
+      m._commitStarted = true;
+      b.disabled = true;
+      b.textContent = "提交中...";
+      reqJson("/api/order-ticket/action-preview/" + encodeURIComponent(pid) + "/commit", {
+        method: "POST",
+        json: { confirmed: true },
+      }).then(function (out) {
+        if (myEpoch !== modalEpoch) return;
+        m._busy = false;
+        if (!out || out._status === 0) {
+          b.disabled = true;
+          b.textContent = "结果待核对";
+          var unkMsg = "请求超时或网络异常，执行结果未知，请刷新订单工作台核对真实挂单，切勿重复点击";
+          var ackEl = document.getElementById("otApvAck");
+          if (ackEl) {
+            ackEl.style.display = "block";
+            ackEl.textContent = unkMsg;
+          }
+          toast(unkMsg, "error");
+          afterDone(options, out || { ok: false, status: "unknown" });
+          return;
+        }
+        if (out.ok) {
+          close({ dismissPreview: false });
+          toast(out.message || "已提交指令", "info");
+          afterDone(options, out);
+          return;
+        }
+        var errMsg = out.message || "提交被拒绝";
+        var ackFail = document.getElementById("otApvAck");
+        if (ackFail) {
+          ackFail.style.display = "block";
+          ackFail.textContent = errMsg;
+        }
+        b.disabled = true;
+        b.textContent = "已拦截";
+        toast(errMsg, "error");
+        afterDone(options, out);
+      }).catch(function () {
+        if (myEpoch !== modalEpoch) return;
+        m._busy = false;
+        b.disabled = true;
+        b.textContent = "结果待核对";
+        toast("请求超时或网络异常，结果未知，请刷新订单工作台核对真实挂单，切勿重复点击", "error");
+      });
+    };
+    return true;
+  }
+
   root.OrderModal = {
     openPreview: openPreview,
+    openActionPreview: openActionPreview,
     openCancel: openCancel,
     openAmend: openAmend,
     openGlobalCancel: openGlobalCancel,

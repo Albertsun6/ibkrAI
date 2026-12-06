@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 from typing import Any, Callable
 
 from fastapi import FastAPI, Form, Request
@@ -49,6 +50,19 @@ def register_orders_routes(
             require_json=False,
             form_token=form_token,
         )
+
+    def _sec_strict_csrf(request: Request) -> JSONResponse | None:
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        expected = str(panel_csrf_token(engine) or "").strip()
+        provided = str(request.headers.get("x-csrf-token") or "").strip()
+        if not expected or not provided or not secrets.compare_digest(provided, expected):
+            return JSONResponse(
+                {"ok": False, "message": "缺少或无效的 X-CSRF-Token"},
+                status_code=403,
+            )
+        return None
 
     @app.get("/order-ticket", response_class=HTMLResponse)
     def order_ticket_page(request: Request, symbol: str = ""):
@@ -148,6 +162,58 @@ def register_orders_routes(
         if sec is not None:
             return sec
         return {"ok": True, "dismissed": bool(engine.dismiss_order_preview(preview_id))}
+
+    @app.get("/api/order-ticket/action-preview/{preview_id}")
+    def api_order_ticket_action_preview(preview_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        rec = engine.order_action_preview_public(preview_id, actor=actor_of(request))
+        if rec is None:
+            return JSONResponse({"ok": False, "message": "改撤预览不存在或已过期"}, status_code=404)
+        return rec
+
+    @app.post("/api/order-ticket/action-preview/{preview_id}/dismiss")
+    def api_order_ticket_action_preview_dismiss(preview_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request)
+        if sec is not None:
+            return sec
+        return {
+            "ok": True,
+            "dismissed": bool(engine.dismiss_order_action_preview(preview_id, actor=actor_of(request))),
+        }
+
+    @app.post("/api/order-ticket/action-preview/{preview_id}/commit")
+    async def api_order_ticket_action_preview_commit(preview_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "message": "JSON 无效"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "message": "JSON 无效"}, status_code=400)
+        confirmed = payload.get("confirmed")
+        if type(confirmed) is not bool or confirmed is not True:
+            return JSONResponse(
+                {"ok": False, "code": "not_confirmed", "message": "必须传入布尔值 confirmed: true 才能提交"},
+                status_code=400,
+            )
+        out = await asyncio.to_thread(
+            engine.commit_order_action_preview,
+            preview_id,
+            actor=actor_of(request),
+            confirmed=True,
+        )
+        status = int(out.pop("status_code", 200) or 200)
+        return JSONResponse(out, status_code=status) if status != 200 else out
 
     @app.post("/api/order-ticket/preview")
     async def api_order_ticket_preview(request: Request):

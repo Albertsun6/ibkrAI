@@ -1,4 +1,4 @@
-/* 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4 Live 实时灵动条 + Tier-0 快车道 + 20 项受控系统操控）。 */
+/* 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4 Live 实时灵动条 + Tier-0 快车道 + 21 项受控系统操控）。 */
 (function (root) {
   "use strict";
 
@@ -83,6 +83,7 @@
     manage_lot_pairing: 1,
     manage_draft: 1,
     prepare_order_preview: 1,
+    prepare_order_action_preview: 1,
     manage_notices_and_sync: 1,
     engine_control: 1,
   };
@@ -1134,6 +1135,15 @@
           }
         })
         .catch(function () {});
+    }
+
+    if (act.open_order_action_preview && act.open_order_action_preview.preview_id) {
+      var actionPreviewId = act.open_order_action_preview.preview_id;
+      if (root.OrderHub && root.OrderHub.openActionPreview) {
+        root.OrderHub.openActionPreview({ previewId: actionPreviewId, aiInitiated: true });
+      } else if (root.OrderModal && root.OrderModal.openActionPreview) {
+        root.OrderModal.openActionPreview({ previewId: actionPreviewId, aiInitiated: true });
+      }
     }
 
     if (act.navigate && typeof act.navigate === "string" && act.navigate.charAt(0) === "#") {

@@ -21,6 +21,17 @@ from ibkr_engine.order_policy import apply_order_policy
 from ibkr_engine.risk import check_risk
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.state_machine import EngineStore, _parse_ts
+from ibkr_engine.trading.order_checks import (
+    DONE_ORDER_STATUS,
+    NON_AMENDABLE_TYPES,
+    book_orders_strict,
+    bracket_cancel_plan,
+    deviation_reason,
+    parent_already_filled,
+    quantize_order_price,
+    still_working,
+    verify_amend_outbound_parity,
+)
 
 try:
     from ibapi.const import UNSET_DOUBLE as _UNSET_DOUBLE
@@ -199,10 +210,14 @@ def _log_submit(
     order_id: int | None,
     status: str,
     detail: str,
+    audit_meta: dict[str, Any] | None = None,
 ) -> None:
+    merged = dict(params or {})
+    if audit_meta:
+        merged.update(audit_meta)
     clean = {
         k: v
-        for k, v in params.items()
+        for k, v in merged.items()
         if "account" not in str(k).lower() and k != "confirm_token"
     }
     with store.conn:
@@ -748,22 +763,8 @@ def _policy_spec(draft) -> dict[str, Any]:
 
 
 def _deviation_reason(draft, quote, cfg, now: datetime) -> str:
-    """有新鲜行情时，现价相对草稿快照偏离过大就拒绝。没有新鲜行情时不拒绝。
-
-    没行情的说明不在这里返回，调用方用 _no_live_quote_note 写进提交结果。
-    """
-    if quote is None or not quote_is_fresh(quote, now, float(cfg.quote_max_age_sec)):
-        return ""
-    snap = (draft.extra or {}).get("quote") or {}
-    base = float(snap.get("last") or 0)
-    current = float(getattr(quote, "last", 0) or 0)
-    if base <= 0 or current <= 0:
-        return "缺少可比较的价格，拒绝提交"
-    pct = abs(current - base) / base * 100.0
-    limit = float(cfg.price_deviation_pct)
-    if pct - 1e-9 > limit:
-        return f"现价 {current:.4f} 相对草稿快照 {base:.4f} 偏离 {pct:.2f}%，超过 {limit:g}%，拒绝提交，需要重新确认"
-    return ""
+    """有新鲜行情时，现价相对草稿快照偏离过大就拒绝。没有新鲜行情时不拒绝。"""
+    return deviation_reason(draft, quote, cfg, now)
 
 
 def _no_live_quote_note(quote, cfg, now: datetime) -> str:
@@ -1092,7 +1093,7 @@ def submit_confirmed_draft(
     )
 
 
-_DONE_ORDER_STATUS = frozenset({"filled", "cancelled", "canceled", "apicancelled", "inactive"})
+_DONE_ORDER_STATUS = DONE_ORDER_STATUS
 
 
 def _book_orders(book: Any) -> list | None:
@@ -1106,76 +1107,17 @@ def _book_orders(book: Any) -> list | None:
 
 def _still_working(book: Any, order_id: int) -> bool | None:
     """True 还在挂，False 已不在或已结束，None 是挂单列表读不到。"""
-    orders = _book_orders(book)
-    if orders is None:
-        return None
-    for order in orders:
-        if int(getattr(order, "ib_order_id", 0) or 0) != int(order_id):
-            continue
-        status = str(getattr(order, "status", "") or "").lower()
-        if status in _DONE_ORDER_STATUS:
-            return False
-        qty = float(getattr(order, "qty", 0) or 0)
-        filled = float(getattr(order, "filled", 0) or 0)
-        if qty > 0 and filled + 1e-9 >= qty:
-            return False
-        return True
-    return False
+    return still_working(book, order_id)
 
 
 def _parent_already_filled(draft, record, book: Any, parent_id: int) -> bool:
-    if draft.state == DraftState.FILLED:
-        return True
-    if float(draft.qty or 0) > 0 and float(draft.filled_qty or 0) + 1e-9 >= float(draft.qty):
-        return True
-    if record and str(record["parent"].get("status") or "").lower() == "filled":
-        return True
-    if not parent_id:
-        return False
-    for order in _book_orders(book) or []:
-        if int(getattr(order, "ib_order_id", 0) or 0) != int(parent_id):
-            continue
-        status = str(getattr(order, "status", "") or "").lower()
-        if status == "filled":
-            return True
-        qty = float(getattr(order, "qty", 0) or 0)
-        filled = float(getattr(order, "filled", 0) or 0)
-        if qty > 0 and filled + 1e-9 >= qty:
-            return True
-    return False
+    return parent_already_filled(draft, record, book, parent_id)
 
 
 def _bracket_cancel_plan(draft, record, book: Any) -> tuple[list[int], bool, int]:
     """返回 (要撤的订单号, 主单是否已成交, 主单号)。"""
-    from ibkr_engine.trading.bracket import child_order_ids
-
-    parent_id = int(record["parent"]["order_id"] or 0) if record else 0
-    children = child_order_ids(record)
-    if not parent_id and draft.ib_order_id and int(draft.ib_order_id) not in set(children):
-        parent_id = int(draft.ib_order_id)
-    if record is None:
-        if draft.ib_order_id:
-            return [int(draft.ib_order_id)], False, int(draft.ib_order_id)
-        return [], False, 0
-    filled = _parent_already_filled(draft, record, book, parent_id)
-    targets: list[int] = []
-    if not filled and parent_id:
-        targets.append(parent_id)
-        for child_id in children:
-            if _still_working(book, child_id) is not False:
-                targets.append(child_id)
-    else:
-        for child_id in children:
-            if _still_working(book, child_id) is not False:
-                targets.append(child_id)
-    unique: list[int] = []
-    seen: set[int] = set()
-    for item in targets:
-        if item in seen:
-            continue
-        seen.add(item)
-        unique.append(item)
-    return unique, filled, parent_id
+    targets, filled, parent_id, _ = bracket_cancel_plan(draft, record, book)
+    return targets, filled, parent_id
 
 
 def cancel_confirmed_order(
@@ -1185,6 +1127,10 @@ def cancel_confirmed_order(
     draft_id: str,
     credential: dict[str, Any],
     book: Any = None,
+    *,
+    expected_targets: list[int] | None = None,
+    fail_closed_book: bool = False,
+    audit_meta: dict[str, Any] | None = None,
 ) -> SubmitOutcome:
     """只撤本引擎提交过的单，而且要再确认一次。
 
@@ -1196,6 +1142,11 @@ def cancel_confirmed_order(
     actor = str(credential.get("actor") or "")
     channel = str(credential.get("channel") or "")
     market = book if book is not None else broker
+    live_orders: list | None = None
+    if fail_closed_book:
+        live_orders, book_err = book_orders_strict(market)
+        if live_orders is None:
+            return SubmitOutcome(False, "rejected", book_err)
     blocked = _manual_order_reject(market, int(getattr(cfg, "ib_client_id", 0) or 0), draft_id, credential)
     if blocked:
         return SubmitOutcome(False, "rejected", blocked)
@@ -1212,7 +1163,12 @@ def cancel_confirmed_order(
         from ibkr_engine.trading.confirm_token import consume_confirm_token
 
         token_err = consume_confirm_token(
-            store, draft, str(credential.get("confirm_token") or ""), _utcnow(store.clock.now_utc()), action="cancel"
+            store,
+            draft,
+            str(credential.get("confirm_token") or ""),
+            _utcnow(store.clock.now_utc()),
+            action="cancel",
+            target_ids=expected_targets,
         )
         if token_err:
             return SubmitOutcome(False, "rejected", token_err)
@@ -1230,11 +1186,26 @@ def cancel_confirmed_order(
         client = resolve_order_client(broker)
     except OrderSubmitForbidden as exc:
         return SubmitOutcome(False, "rejected", str(exc))
-    targets, parent_filled, parent_id = _bracket_cancel_plan(draft, record if bracket else None, market)
+    targets, parent_filled, parent_id, plan_err = bracket_cancel_plan(
+        draft,
+        record if bracket else None,
+        market,
+        orders=live_orders,
+        fail_closed=fail_closed_book,
+    )
+    if plan_err:
+        return SubmitOutcome(False, "rejected", plan_err)
     if not targets:
         if parent_filled:
             return SubmitOutcome(True, "cancelled", "主单已成交，止盈和止损已经不在挂单里。", order_id=parent_id or None)
         return SubmitOutcome(False, "rejected", "没有可以撤的订单号")
+    if fail_closed_book and not bracket and live_orders is not None:
+        if still_working(market, targets[0], orders=live_orders, fail_closed=True) is not True:
+            return SubmitOutcome(False, "rejected", "委托已不在活动挂单中（可能已成交或已撤），请刷新订单工作台核对")
+    if expected_targets is not None:
+        exp_norm = sorted({int(x) for x in expected_targets if int(x) > 0})
+        if sorted(targets) != exp_norm:
+            return SubmitOutcome(False, "rejected", "待撤单订单号集合自预览后已变化，请重新预览确认")
     sent: list[int] = []
     errors: list[str] = []
     for order_id in targets:
@@ -1254,6 +1225,7 @@ def cancel_confirmed_order(
                 order_id=int(order_id),
                 status="rejected",
                 detail=message,
+                audit_meta=audit_meta,
             )
             if not parent_filled and order_id == parent_id:
                 break
@@ -1269,6 +1241,7 @@ def cancel_confirmed_order(
             order_id=int(order_id),
             status="Cancelled",
             detail="",
+            audit_meta=audit_meta,
         )
     if not sent and errors:
         return SubmitOutcome(False, "rejected", "撤单被拒：" + "；".join(errors), order_id=targets[0])
@@ -1293,7 +1266,7 @@ def cancel_confirmed_order(
         else:
             message = "已提交撤单"
     if errors:
-        return SubmitOutcome(False, "rejected", message + "部分失败：" + "；".join(errors), order_id=parent_id or sent[0])
+        return SubmitOutcome(False, "partial_rejected", message + "部分失败：" + "；".join(errors), order_id=parent_id or sent[0])
     return SubmitOutcome(True, "cancelled", message, order_id=parent_id or (sent[0] if sent else None))
 
 
@@ -1311,6 +1284,11 @@ def amend_confirmed_order(
     daily_pnl: float = 0.0,
     now: datetime | None = None,
     book: Any = None,
+    expected_order_id: int | None = None,
+    expected_leg_role: str | None = None,
+    expected_live_order: Any = None,
+    fail_closed_book: bool = False,
+    audit_meta: dict[str, Any] | None = None,
 ) -> SubmitOutcome:
     """只改本引擎自己的单的限价或止损触发价。用该腿自己的 orderId 再送一次，仍然要确认。
 
@@ -1321,7 +1299,13 @@ def amend_confirmed_order(
     actor = str(credential.get("actor") or "")
     channel = str(credential.get("channel") or "")
     market = book if book is not None else broker
-    blocked = _manual_order_reject(market, int(getattr(cfg, "ib_client_id", 0) or 0), draft_id, credential)
+    engine_cid = int(getattr(cfg, "ib_client_id", 0) or 0)
+    live_orders: list | None = None
+    if fail_closed_book:
+        live_orders, book_err = book_orders_strict(market)
+        if live_orders is None:
+            return SubmitOutcome(False, "rejected", book_err)
+    blocked = _manual_order_reject(market, engine_cid, draft_id, credential)
     if blocked:
         return SubmitOutcome(False, "rejected", blocked)
     draft, early = _open_confirmed(store, draft_id, credential, action="amend", limit_price=limit_price)
@@ -1359,14 +1343,23 @@ def amend_confirmed_order(
     if bracket and (not role or role not in record):
         return SubmitOutcome(False, "rejected", "请指定要改价的订单号或止盈/止损腿，未能匹配到有效订单腿")
     if bracket:
+        if credential.get("leg") and credential.get("order_id"):
+            leg_key = str(credential.get("leg") or "").strip().lower()
+            want_role = {"take_profit": "take_profit", "tp": "take_profit", "stop_loss": "stop_loss", "sl": "stop_loss", "stop": "stop_loss", "parent": "parent"}.get(leg_key, leg_key)
+            if want_role in record and int((record.get(want_role) or {}).get("order_id") or 0) != int(credential.get("order_id") or 0):
+                return SubmitOutcome(False, "rejected", "凭证中的 leg 与 order_id 不属于同一条腿，拒绝改价")
         order_id = int((record.get(role) or {}).get("order_id") or 0)
         leg_status = str((record.get(role) or {}).get("status") or "").lower()
-        if leg_status in {"filled", "cancelled", "apicancelled", "inactive"}:
+        if leg_status in DONE_ORDER_STATUS:
             return SubmitOutcome(False, "rejected", f"{role} 腿已处于 {leg_status} 状态，不能再改价")
     else:
         order_id = int(draft.ib_order_id or 0)
+    if expected_leg_role is not None and role != expected_leg_role:
+        return SubmitOutcome(False, "rejected", "待改单子腿角色自预览后已变化，请重新预览确认")
+    if expected_order_id is not None and int(order_id) != int(expected_order_id):
+        return SubmitOutcome(False, "rejected", "待改单订单号自预览后已变化，请重新预览确认")
     parent_oid = int((record.get("parent") or {}).get("order_id") or 0) if bracket else order_id
-    parent_filled = bool(parent_oid) and _parent_already_filled(draft, record if bracket else None, market, parent_oid)
+    parent_filled = bool(parent_oid) and parent_already_filled(draft, record if bracket else None, market, parent_oid, orders=live_orders)
     if role == "parent" and parent_filled:
         return SubmitOutcome(False, "rejected", "主单已成交，不能改主单限价。要改止盈或止损，请点明那一条腿。")
     child_after_fill = draft.state == DraftState.FILLED and role in {"take_profit", "stop_loss"}
@@ -1384,6 +1377,8 @@ def amend_confirmed_order(
 
     spec = _policy_spec(draft)
     leg = extra_leg(draft, role) if role != "parent" else None
+    if role != "parent" and leg is None:
+        return SubmitOutcome(False, "rejected", "缺少目标子腿定义，禁止回退主单参数改价")
     new_stop: float | None = None
     if role == "stop_loss" and leg:
         spec = dict(spec)
@@ -1411,12 +1406,33 @@ def amend_confirmed_order(
 
     qty = float((leg or {}).get("qty") or draft.qty)
     target_otype = str(spec.get("order_type") or draft.order_type or "").upper()
-    if role == "parent" and target_otype in {"MKT", "MOC", "STP", "TRAIL", "TRAIL LIMIT"}:
+    if target_otype in NON_AMENDABLE_TYPES:
         return SubmitOutcome(False, "rejected", f"{target_otype} 订单不支持直接改限价，请撤单后重下")
+    if target_otype == "LMT" and stop_price not in (None, ""):
+        return SubmitOutcome(False, "rejected", "LMT 限价单不支持设置触发价 stop_price")
+
+    live_order_match = None
+    if fail_closed_book and live_orders is not None:
+        for item in live_orders:
+            if int(getattr(item, "client_id", 0) or 0) == engine_cid and int(getattr(item, "ib_order_id", 0) or 0) == int(order_id):
+                live_order_match = item
+                break
+        if still_working(market, order_id, orders=live_orders, fail_closed=True) is not True or live_order_match is None:
+            return SubmitOutcome(False, "rejected", "目标委托已不在活动挂单中，请刷新订单工作台核对")
+
+    for check_live in (expected_live_order, live_order_match):
+        if check_live is not None:
+            parity_err = verify_amend_outbound_parity(draft, leg, role, check_live)
+            if parity_err:
+                return SubmitOutcome(False, "rejected", parity_err)
+
+    penny_cfg = draft_extra.get("penny_pilot", True)
+    min_tick = float(draft_extra.get("min_tick") or 0.0)
+    tick_inc = draft_extra.get("tick_increments")
 
     if is_direct_panel:
         from ibkr_engine.chat.checks import stop_side_error
-        from ibkr_engine.order_policy import PolicyResult, round_option_limit, round_stock_limit, round_to_tick, vwra_block_reason
+        from ibkr_engine.order_policy import PolicyResult, vwra_block_reason
 
         vwra_err = vwra_block_reason(
             symbol=draft.symbol,
@@ -1428,22 +1444,26 @@ def amend_confirmed_order(
         )
         if vwra_err:
             return SubmitOutcome(False, "rejected", vwra_err)
-        penny = bool(draft_extra.get("penny_pilot", True))
-        min_tick = float(draft_extra.get("min_tick") or 0.0)
-        if sec_type == "OPT":
-            rounded_lmt = round_to_tick(float(limit_price), min_tick) if min_tick > 0.05 else round_option_limit(float(limit_price), penny_pilot=penny)
-            rounded_stop = (
-                (round_to_tick(float(new_stop), min_tick) if min_tick > 0.05 else round_option_limit(float(new_stop), penny_pilot=penny))
-                if new_stop not in (None, "") and float(new_stop) > 0
-                else None
+        rounded_lmt, lmt_err = quantize_order_price(
+            limit_price,
+            sec_type=sec_type,
+            min_tick=min_tick,
+            penny_pilot=penny_cfg,
+            tick_increments=tick_inc,
+        )
+        if lmt_err or rounded_lmt is None:
+            return SubmitOutcome(False, "rejected", lmt_err or "新限价无效")
+        rounded_stop: float | None = None
+        if new_stop not in (None, "") and float(new_stop) > 0:
+            rounded_stop, stop_err = quantize_order_price(
+                new_stop,
+                sec_type=sec_type,
+                min_tick=min_tick,
+                penny_pilot=penny_cfg,
+                tick_increments=tick_inc,
             )
-        else:
-            rounded_lmt = round_stock_limit(float(limit_price))
-            rounded_stop = (
-                round_stock_limit(float(new_stop))
-                if new_stop not in (None, "") and float(new_stop) > 0
-                else None
-            )
+            if stop_err:
+                return SubmitOutcome(False, "rejected", stop_err)
         if target_otype in {"STP LMT", "LIT"} and (rounded_stop is None or rounded_stop <= 0):
             return SubmitOutcome(False, "rejected", f"{target_otype} 必须提供大于 0 的触发价")
         if target_otype == "STP LMT" and rounded_stop is not None:
@@ -1474,14 +1494,28 @@ def amend_confirmed_order(
         )
     else:
         if new_stop is not None and stop_price not in (None, ""):
-            from ibkr_engine.order_policy import round_option_limit, round_stock_limit
-
-            spec["stop_price"] = (
-                round_option_limit(float(new_stop), penny_pilot=bool(draft_extra.get("penny_pilot", True)))
-                if sec_type == "OPT"
-                else round_stock_limit(float(new_stop))
+            q_stop, s_err = quantize_order_price(
+                new_stop,
+                sec_type=sec_type,
+                min_tick=min_tick,
+                penny_pilot=penny_cfg,
+                tick_increments=tick_inc,
             )
+            if s_err or q_stop is None:
+                return SubmitOutcome(False, "rejected", s_err or "止损触发价无效")
+            spec["stop_price"] = q_stop
         policy = apply_order_policy(spec, now=moment, qty=qty, raw_limit=float(limit_price))
+        if policy.ok and target_otype == "STP LMT" and policy.stop_price is not None:
+            from ibkr_engine.chat.checks import stop_side_error
+            from ibkr_engine.models import effective_quote_price
+
+            ref_px = float(effective_quote_price(quote)[0] or 0.0) if quote is not None else 0.0
+            if not ref_px or ref_px <= 0:
+                ref_px = float(((draft_extra.get("quote") or {}).get("last")) or 0.0)
+            if ref_px > 0:
+                side_err = stop_side_error(target_side, float(policy.stop_price), float(policy.limit_price), ref_px)
+                if side_err:
+                    return SubmitOutcome(False, "rejected", side_err)
     if not policy.ok:
         return SubmitOutcome(False, "rejected", "；".join(policy.errors))
     try:
@@ -1514,7 +1548,18 @@ def amend_confirmed_order(
         _send_place(client, permit, contract, order)
     except Exception as exc:
         message = f"改单被拒：{exc}"
-        _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": limit_price, "stop_price": stop_price, "leg": role}, order_id=int(order_id), status="rejected", detail=message)
+        _log_submit(
+            store,
+            draft_id=draft_id,
+            actor=actor,
+            channel=channel,
+            action="amend",
+            params={"limit_price": limit_price, "stop_price": stop_price, "leg": role},
+            order_id=int(order_id),
+            status="rejected",
+            detail=message,
+            audit_meta=audit_meta,
+        )
         return SubmitOutcome(False, "rejected", message, order_id=int(order_id))
     extra = dict((store.get_draft(draft.id) or draft).extra or {})
     if role == "parent":
@@ -1548,6 +1593,7 @@ def amend_confirmed_order(
         order_id=int(order_id),
         status="Submitted",
         detail="",
+        audit_meta=audit_meta,
     )
     if role == "take_profit":
         message = "已提交改止盈"

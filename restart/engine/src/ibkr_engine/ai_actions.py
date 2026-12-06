@@ -859,4 +859,58 @@ class AIActionBroker:
                 return {"ok": True, "paused": False, "message": "已恢复自动策略草稿生成"}
             return {"ok": False, "error": f"未知 engine_control 操作：{op}"}
 
+        if tool == "prepare_order_action_preview":
+            raw_act: dict[str, Any] = {
+                "op": str(a.get("op") or "").strip().lower(),
+                "note": str(a.get("note") or "").strip()[:160],
+            }
+            for k in ("ib_order_id", "draft_id", "perm_id", "symbol", "leg", "new_limit_price", "stop_price"):
+                if a.get(k) not in (None, ""):
+                    raw_act[k] = a.get(k)
+            preview = engine.order_action_preview(raw_act, ai_initiated=True, ai_run_id=run_id)
+            if not preview.get("ok"):
+                err_out: dict[str, Any] = {
+                    "ok": False,
+                    "code": str(preview.get("code") or "rejected"),
+                    "error": str(preview.get("message") or "无法生成改撤预览"),
+                }
+                if preview.get("manual_order"):
+                    err_out["manual_order"] = True
+                if preview.get("ambiguous"):
+                    err_out["ambiguous"] = True
+                if preview.get("candidates"):
+                    err_out["candidates"] = preview["candidates"]
+                return err_out
+
+            self.push_event(
+                run_id,
+                {
+                    "type": "ui_action",
+                    "open_order_action_preview": {
+                        "preview_id": preview["preview_id"],
+                        "ai_initiated": True,
+                        "op": preview["op"],
+                        "symbol": str((preview.get("sheet") or {}).get("symbol") or ""),
+                        "ib_order_id": preview["ib_order_id"],
+                        "draft_id": preview["draft_id"],
+                    },
+                },
+            )
+            llm_sheet = dict(preview.get("sheet") or {})
+            llm_sheet.pop("preview_id", None)
+            llm_sheet["preview_ref"] = preview["preview_ref"]
+            return {
+                "ok": True,
+                "placed_to_broker": False,
+                "requires_user_confirmation": True,
+                "op": preview["op"],
+                "ib_order_id": preview["ib_order_id"],
+                "affected_order_ids": list(preview.get("affected_order_ids") or []),
+                "draft_id": preview["draft_id"],
+                "preview_ref": preview["preview_ref"],
+                "expires_in_sec": preview.get("expires_in_sec"),
+                "sheet": llm_sheet,
+                "message": "已在面板弹出由服务端状态摘要锁定的只读改撤核对窗，请您核对差异与风控提示后手工点击确认。",
+            }
+
         return {"ok": False, "error": f"未注册的受控动作：{tool}"}

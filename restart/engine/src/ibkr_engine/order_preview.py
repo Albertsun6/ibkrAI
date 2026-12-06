@@ -331,6 +331,19 @@ class OrderPreviewStore:
                 "sheet": dict(rec["sheet"]),
             }
 
+    def has_active_ai_run(self, ai_run_id: str) -> bool:
+        """只读探测该 ai_run_id 是否仍在本预览池中持有未过期且未使用的预览。"""
+        run_key = str(ai_run_id or "").strip()
+        if not run_key:
+            return False
+        now_mono = self._now_mono()
+        with self._lock:
+            pid = self._ai_runs.get(run_key)
+            if not pid:
+                return False
+            rec = self._records.get(pid)
+            return bool(rec is not None and not rec.get("used") and now_mono <= float(rec["expires_mono"]))
+
     def mark_ai_dismissed(self, preview_id: str) -> bool:
         """用户点击 AI 预览弹窗“取消”时立即作废该预览，释放该轮锁。"""
         pid = str(preview_id or "").strip()

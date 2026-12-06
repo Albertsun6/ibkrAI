@@ -228,9 +228,9 @@ def owner_confirmation_error(credential: dict[str, Any] | None) -> str:
 
 
 def ticket_confirmation_error(draft, credential: dict[str, Any] | None) -> str:
-    """约束面板下单区与语音核对单写下的草稿。"""
+    """约束面板下单区、语音核对单与 AI 下单/改撤预览写下的草稿。"""
     extra = getattr(draft, "extra", None) or {}
-    if str(extra.get("source") or "") not in {"ticket", "voice_ticket"}:
+    if str(extra.get("source") or "") not in {"ticket", "voice_ticket", "ai_preview"}:
         return ""
     return owner_confirmation_error(credential)
 

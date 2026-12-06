@@ -213,6 +213,8 @@ body:not(.panel-body) { margin: 0; background: #fff; }
 .oc-held.short { background: rgba(234, 72, 76, 0.14); color: var(--c-trade-sell); }
 .ot-empty { padding: 28px 12px; text-align: center; color: var(--c-text-2); }
 .ot-dlg-wide { width: 460px; max-width: calc(100vw - 32px); }
+.ot-apv-note { margin-top: 8px; padding: 6px 8px; border-radius: var(--trade-r); background: var(--c-muted); border: 1px solid var(--c-line); font-size: var(--fs-base); color: var(--c-text-2); line-height: 1.4; }
+.ot-apv-cross { color: var(--c-down); font-weight: var(--fw-semibold); }
 .ot-wi-box { display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--c-line); padding: 8px 0; }
 .ot-wi-hd { display: flex; justify-content: space-between; align-items: center; color: var(--c-text-2); }
 .ot-wi-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-base); }

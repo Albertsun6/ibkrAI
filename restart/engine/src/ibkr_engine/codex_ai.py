@@ -169,6 +169,7 @@ _TOOL_LABELS = {
     "manage_lot_pairing": "调整买卖配对",
     "manage_draft": "生成/更新挂单草稿",
     "prepare_order_preview": "生成受保护下单预览弹窗",
+    "prepare_order_action_preview": "生成既有挂单改撤预览弹窗",
     "manage_notices_and_sync": "提醒处理与数据同步",
     "engine_control": "引擎状态控制",
 }
