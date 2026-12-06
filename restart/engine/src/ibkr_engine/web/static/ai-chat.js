@@ -1,4 +1,4 @@
-/* 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4 Live 实时灵动条 + 17 项受控系统操控）。 */
+/* 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4 Live 实时灵动条 + Tier-0 快车道 + 20 项受控系统操控）。 */
 (function (root) {
   "use strict";
 
@@ -7,6 +7,7 @@
   var autoThreads = { local: "", gemini: "", codex: "" };
   var autoPinnedCloud = false;
   var activeAutoTarget = "";
+  var autoSessionId = "";
   var streamReqSeq = 0;
   var busy = false;
   var abortCtrl = null;
@@ -134,6 +135,11 @@
 
   function routeReasonLabel(reason) {
     var map = {
+      tier0_nav: "零模型秒切页",
+      tier0_quote: "本地秒查现价",
+      tier0_account: "账户快照",
+      tier0_alarms: "风控告警",
+      tier0_picks_rank: "大盘高波排行",
       local_fast_read_nav: "极速只读 / 导航",
       local_offline_fallback_cloud: "本地离线 → 云端",
       local_error_fallback_cloud: "本地异常 → 云端",
@@ -148,7 +154,14 @@
 
   function formatRoutePill(ev) {
     var target = String((ev && ev.target) || "");
-    var targetName = target === "local" ? "本地模型" : target === "codex" ? "Codex" : "Gemini";
+    var targetName =
+      target === "tier0"
+        ? "⚡ Tier-0"
+        : target === "local"
+          ? "本地模型"
+          : target === "codex"
+            ? "Codex"
+            : "Gemini";
     var rText = routeReasonLabel(ev && ev.reason);
     return (
       '<div class="ai-route-pill" data-target="' +
@@ -1034,6 +1047,7 @@
     autoThreads = { local: "", gemini: "", codex: "" };
     autoPinnedCloud = false;
     activeAutoTarget = "";
+    autoSessionId = "";
     pendingImages = [];
     renderAttachments();
     var inp = $("ai-q");
@@ -1206,6 +1220,7 @@
     var msgChunks = [];
     var streamBuf = "";
     var routePillHtml = "";
+    var lastRouteTarget = "";
     var rafPending = false;
 
     function combinedMarkdown() {
@@ -1236,7 +1251,7 @@
       prompt: text,
       provider: reqProv,
       thread_id: activeTid,
-      session_id: activeTid,
+      session_id: isAutoReq ? (autoSessionId || autoThreads.gemini || "") : activeTid,
       context: currentContext(),
     };
     if (isAutoReq) {
@@ -1289,14 +1304,30 @@
         function handleEvent(ev) {
           if (mySeq !== streamReqSeq || !ev || !ev.type) return;
           if (ev.type === "route") {
-            activeAutoTarget = String(ev.target || "");
-            autoPinnedCloud = !!ev.pinned_cloud;
+            lastRouteTarget = String(ev.target || "");
+            if (lastRouteTarget !== "tier0") {
+              activeAutoTarget = lastRouteTarget;
+              autoPinnedCloud = !!ev.pinned_cloud;
+            }
             routePillHtml = formatRoutePill(ev);
             renderBubHtml(combinedMarkdown() ? renderMarkdown(combinedMarkdown()) : "");
             scrollBottom();
           } else if (ev.type === "thread" && (ev.session_id || ev.thread_id)) {
             var sid = String(ev.session_id || ev.thread_id);
-            if (isAutoReq) {
+            var evTarget = String(ev.target || lastRouteTarget || "");
+            if (evTarget === "tier0") {
+              if (isAutoReq) {
+                autoSessionId = sid;
+                if (!autoThreads.gemini) autoThreads.gemini = sid;
+              } else {
+                if (!threadMap[reqProv]) threadMap[reqProv] = sid;
+                if (reqProv.indexOf("gemini") === 0) {
+                  threadMap["gemini-4-hydrogen"] = threadMap["gemini-4-hydrogen"] || sid;
+                  threadMap["gemini-4-carbon"] = threadMap["gemini-4-carbon"] || sid;
+                }
+              }
+            } else if (isAutoReq) {
+              autoSessionId = sid;
               if (activeAutoTarget) autoThreads[activeAutoTarget] = String(ev.thread_id || sid);
             } else {
               threadMap[reqProv] = sid;

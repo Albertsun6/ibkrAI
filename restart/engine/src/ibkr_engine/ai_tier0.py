@@ -1,0 +1,595 @@
+"""AI 副驾 Tier-0 零模型确定性快车道。
+
+安全与边界铁律：
+1. 绝不导入 trading.*、AIActionBroker、prepare_order_preview 或 manage_draft；仅调用 exec_ai_tool 且写死 ai_broker=None。
+2. 仅接管严格整句白名单锚定且无风险、无分析、无多意图的极简只读/跳页指令；任何疑似分析、期权、交易、否定、疑问或复合句一律返回 None 透明放行给云端 Gemini 4。
+3. 查现价绝不触发 reqMktData，且必须注明价格来源（实时/延迟/冻结/夜盘/离线日 K 收盘参考）与时间戳；本地无任何缓存或内存报价时返回 None 回落模型。
+4. 先原子写库（user + assistant 同事务）再推进 SSE 与会话缓存版本失效，写库失败即报错中止，绝不发伪成功或跳转动作。
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import secrets
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Iterator
+
+from ibkr_engine.ai_actions import ALLOWED_PAGES, SYM_RE, validate_ui_route
+from ibkr_engine.ai_store import append_ai_turn, sanitize_ai_text
+from ibkr_engine.ai_tools_core import TIER0_ALLOWED_TOOLS, exec_ai_tool, record_tool_audit
+from ibkr_engine.gemini_live import invalidate_gemini_thread
+from ibkr_engine.picks_market import cached_bar_close, cached_last_close
+from ibkr_engine.stock_detail import normalize_symbol
+
+_MAX_TIER0_LEN = 36
+
+# 明确排除的导航页（涉及下单与草稿确认台绝不走零模型快跳，留给模型安全确认流程）
+_FORBIDDEN_NAV_PAGES = frozenset({"place", "drafts", "ai-drafts"})
+
+# 强行放行标志：多子句、问号、否定、分析/交易/期权/复合意图
+_BLOCK_PUNCT_RE = re.compile(r"[，,；;。！？!?\n\r]")
+_NEG_RE = re.compile(r"(不要|不用|别|不是|没有|没必要|别去|勿|(?<![a-zA-Z])(?:not|no|never|don't|dont)(?![a-zA-Z]))", re.IGNORECASE)
+_HARD_PASS_CN_RE = re.compile(
+    r"吗|呢|吧|么|啊|呀|能不能|行不行|可不可以|是不是|值得|怎么|怎样|如何|为什么|多少|"
+    r"分析|建议|策略|对比|比较|复盘|研判|评估|支撑|阻力|压力|预测|机会|风险|"
+    r"买|卖|下单|(?<!打开)(?<!切到)(?<!切换到)(?<!跳到)(?<!跳转到)(?<!进入)(?<!去)(?:挂单|委托)|"
+    r"撤单|改单|改价|平仓|开仓|建仓|止盈|止损|草稿|预览|配对|(?<!标的)归因|滚|展期|期权|行权|指派|备兑|价差|"
+    r"然后|顺便|顺手|接着|并且|同时|另外|以及|并|再"
+)
+_HARD_PASS_EN_RE = re.compile(
+    r"(?<![a-zA-Z])(?:"
+    r"buy|sell|bot|sld|call|calls|put|puts|opt|option|options|delta|gamma|theta|vega|iv|"
+    r"strike|expiry|spread|order|orders|cancel|amend|roll|bracket|oca|limit|stop|vs|and|then|why|how"
+    r")(?![a-zA-Z])",
+    re.IGNORECASE,
+)
+
+# 常见英文缩写/业务词及交易台页面路由名黑名单，防止误把“AI / USD / place”当作股票代码
+_NON_TICKER_WORDS = frozenset(
+    {
+        "AI", "US", "UK", "EU", "HK", "ETF", "SEC", "API", "CLI", "TTS", "STT", "SSE", "MCP", "WS",
+        "IV", "HV", "PE", "PB", "PS", "EPS", "BPS", "ROE", "ROA", "ROI", "CEO", "CFO", "CTO", "IPO",
+        "USD", "HKD", "CNH", "CNY", "JPY", "EUR", "ATM", "OTM", "ITM", "DTE", "BUY", "SELL", "BOT",
+        "SLD", "LMT", "MKT", "STP", "OCA", "DAY", "GTC", "IOC", "GTD", "RTH", "STK", "OPT", "TWR",
+        "ADR", "ATR", "RSI", "KDJ", "MACD", "BOLL", "EMA", "VOL", "FIFO", "LOW", "HIGH", "CALL", "PUT",
+        "HTTP", "JSON", "SQL", "CSV", "WAL", "RS", "RVOL",
+        "PLACE", "DRAFTS", "ORDERS", "POSITIONS", "PICKS", "NEWS", "RETURNS", "REPORTS", "RISK",
+        "PACING", "STATUS", "HELP", "WATCHLIST", "FOLLOW", "DESK", "LEDGER", "PNL", "OPS", "ATTR",
+    }
+)
+
+_PAGE_NAV_SPECS: tuple[tuple[str, str, str, str], ...] = (
+    ("持仓", "positions", "", "持仓页"),
+    ("选股池", "picks", "", "选股与关注页"),
+    ("选股", "picks", "", "选股与关注页"),
+    ("关注", "picks", "", "选股与关注页"),
+    ("自选", "picks", "", "选股与关注页"),
+    ("挂单", "orders", "", "活动挂单页"),
+    ("委托", "orders", "", "活动挂单页"),
+    ("新闻", "news", "", "新闻全景页"),
+    ("资讯", "news", "", "新闻全景页"),
+    ("盈亏报告", "returns", "pnl", "账本 · 盈亏报告"),
+    ("标的归因", "returns", "attr", "账本 · 标的归因"),
+    ("归因", "returns", "attr", "账本 · 标的归因"),
+    ("操作报告", "returns", "ops", "账本 · 操作报告"),
+    ("账本", "returns", "", "复盘账本页"),
+    ("日报", "reports", "", "每日日报页"),
+    ("保证金提醒", "risk", "", "保证金风控页"),
+    ("保证金", "risk", "", "保证金风控页"),
+    ("风控", "risk", "", "保证金风控页"),
+    ("出站节奏", "pacing", "", "出站节奏监控页"),
+    ("节奏", "pacing", "", "出站节奏监控页"),
+    ("系统状态", "status", "", "系统状态页"),
+    ("状态", "status", "", "系统状态页"),
+    ("说明", "help", "", "合天使用说明"),
+    ("帮助", "help", "", "合天使用说明"),
+)
+
+_DIRECT_HASH_PAGE_RE = re.compile(
+    r"^[#/]?(positions|picks|watchlist|follow|desk|orders|news|returns|ledger|pnl|attr|ops|reports|risk|pacing|status|help)$",
+    re.IGNORECASE,
+)
+_DIRECT_HASH_STOCK_RE = re.compile(r"^[#/]?stock/([A-Za-z][A-Za-z0-9.]{0,9})$", re.IGNORECASE)
+_NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|跳到|跳转到|进入|去)\s*(.+)$")
+_NAV_SUFFIX_RE = re.compile(r"(?:页|页面|看板|面板|列表)$")
+_STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)(?:\s*(?:个股|详情|K线|k线|页面?))?$")
+
+_QUOTE_RE_A = re.compile(
+    r"^(?:查下?|查一下|报下?)?\s*\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)\s*(?:现价|报价|股价|最新价)$"
+)
+_QUOTE_RE_B = re.compile(
+    r"^(?:现价|报价|查价)\s*\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)$"
+)
+_ACCOUNT_RE = re.compile(r"^(?:查下?|查一下)?(?:账户)?(?:净值|余额|保证金|安全垫|缓冲)$")
+_ALARMS_RE = re.compile(r"^(?:查下?|查一下)?(?:当前|最新)?(?:保证金告警|风控告警|系统告警|告警|预警)(?:列表)?$")
+_PICKS_RANK_RE = re.compile(r"^(?:查下?|查一下)?(?:大盘高波|选股高波|高波选股|选股活跃|高波|选股)(?:排行|排名|榜单?)$")
+
+
+@dataclass(frozen=True)
+class Tier0Match:
+    kind: str
+    reason: str
+    tool_name: str
+    label: str
+    page: str = ""
+    symbol: str = ""
+    tab: str = ""
+    target: str = ""
+    page_label: str = ""
+
+
+def _valid_ticker(raw: str) -> str:
+    sym = normalize_symbol(raw) or ""
+    if not sym or sym in _NON_TICKER_WORDS or not SYM_RE.match(sym):
+        return ""
+    return sym
+
+
+def match_tier0_command(prompt: str, *, context: dict[str, Any] | None = None) -> Tier0Match | None:
+    """严格整句白名单匹配极简只读/跳页口令；不借用当前页面上下文猜测缺省标的。"""
+    del context  # 安全起见绝不用 context["symbol"] 补位未指名股票
+    clean = re.sub(r"\s+", " ", str(prompt or "").strip())
+    if not clean or len(clean) > _MAX_TIER0_LEN:
+        return None
+    if _BLOCK_PUNCT_RE.search(clean):
+        return None
+    if _NEG_RE.search(clean) or _HARD_PASS_CN_RE.search(clean) or _HARD_PASS_EN_RE.search(clean):
+        return None
+
+    m_hash_page = _DIRECT_HASH_PAGE_RE.match(clean)
+    if m_hash_page:
+        raw_page = m_hash_page.group(1).lower()
+        target, err = validate_ui_route(raw_page)
+        if not err and target and raw_page not in _FORBIDDEN_NAV_PAGES:
+            return Tier0Match(
+                kind="nav",
+                reason="tier0_nav",
+                tool_name="ui_navigate",
+                label="切换前端视图",
+                page=raw_page,
+                target=target,
+                page_label=target,
+            )
+        return None
+
+    m_hash_stock = _DIRECT_HASH_STOCK_RE.match(clean)
+    if m_hash_stock:
+        sym = _valid_ticker(m_hash_stock.group(1))
+        if not sym:
+            return None
+        target, err = validate_ui_route("stock", symbol=sym)
+        if not err and target:
+            return Tier0Match(
+                kind="nav",
+                reason="tier0_nav",
+                tool_name="ui_navigate",
+                label="切换前端视图",
+                page="stock",
+                symbol=sym,
+                target=target,
+                page_label=f"{sym} 个股详情",
+            )
+        return None
+
+    m_nav = _NAV_VERB_RE.match(clean)
+    if m_nav:
+        body = m_nav.group(1).strip()
+        stripped_body = _NAV_SUFFIX_RE.sub("", body).strip()
+        for key, page_name, tab_name, desc in _PAGE_NAV_SPECS:
+            if body == key or stripped_body == key:
+                if page_name in _FORBIDDEN_NAV_PAGES or page_name not in ALLOWED_PAGES:
+                    return None
+                target, err = validate_ui_route(page_name, tab=tab_name)
+                if not err and target:
+                    return Tier0Match(
+                        kind="nav",
+                        reason="tier0_nav",
+                        tool_name="ui_navigate",
+                        label="切换前端视图",
+                        page=page_name,
+                        tab=tab_name,
+                        target=target,
+                        page_label=desc,
+                    )
+                return None
+
+        m_stk = _STOCK_NAV_BODY_RE.match(body)
+        if m_stk:
+            sym = _valid_ticker(m_stk.group(1))
+            if not sym:
+                return None
+            target, err = validate_ui_route("stock", symbol=sym)
+            if not err and target:
+                return Tier0Match(
+                    kind="nav",
+                    reason="tier0_nav",
+                    tool_name="ui_navigate",
+                    label="切换前端视图",
+                    page="stock",
+                    symbol=sym,
+                    target=target,
+                    page_label=f"{sym} 个股详情",
+                )
+        return None
+
+    m_q = _QUOTE_RE_A.match(clean) or _QUOTE_RE_B.match(clean)
+    if m_q:
+        sym = _valid_ticker(m_q.group(1))
+        if not sym:
+            return None
+        return Tier0Match(
+            kind="quote",
+            reason="tier0_quote",
+            tool_name="local_quote_snapshot",
+            label="本地实时报价快照",
+            symbol=sym,
+        )
+
+    if _ALARMS_RE.match(clean):
+        return Tier0Match(
+            kind="alarms",
+            reason="tier0_alarms",
+            tool_name="risk_and_alarms",
+            label="保证金安全垫与系统告警",
+        )
+
+    if _ACCOUNT_RE.match(clean):
+        return Tier0Match(
+            kind="account",
+            reason="tier0_account",
+            tool_name="account_overview",
+            label="账户净值与持仓",
+        )
+
+    if _PICKS_RANK_RE.match(clean):
+        return Tier0Match(
+            kind="picks_rank",
+            reason="tier0_picks_rank",
+            tool_name="picks_screener_rank",
+            label="大盘高波选股排行",
+        )
+
+    return None
+
+
+def _finite(val: Any) -> float | None:
+    if val is None or val == "" or isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None
+
+
+def _fmt_num(val: Any, digits: int = 2) -> str:
+    num = _finite(val)
+    if num is None:
+        return "无"
+    return f"{num:,.{digits}f}"
+
+
+def _fmt_ts(ts: Any) -> str:
+    if isinstance(ts, datetime):
+        return ts.strftime("%Y-%m-%d %H:%M:%S")
+    return str(ts or "").strip()
+
+
+def lookup_local_quote(engine: Any, symbol: str) -> dict[str, Any] | None:
+    """纯本地读取内存报价/持仓市价/日 K 缓存，绝不调用 reqMktData；无数据返回 None。"""
+    sym = normalize_symbol(symbol) or ""
+    if not sym:
+        return None
+    try:
+        connected = bool(engine.broker.is_connected())
+    except Exception:
+        connected = False
+
+    q_obj = None
+    try:
+        quotes_idx = engine._quotes_indexed() if hasattr(engine, "_quotes_indexed") else {}
+        q_obj = quotes_idx.get(sym) or quotes_idx.get(sym.replace(".", " ")) or quotes_idx.get(sym.replace(" ", "."))
+    except Exception:
+        q_obj = None
+
+    ovn_obj = None
+    try:
+        ovn_idx = engine._overnight_indexed() if hasattr(engine, "_overnight_indexed") else {}
+        ovn_obj = ovn_idx.get(sym) or ovn_idx.get(sym.replace(".", " "))
+    except Exception:
+        ovn_obj = None
+
+    day_str = engine.clock.now_et().date().isoformat()
+    data_dir = engine.cfg.data_dir
+
+    last_px = _finite(getattr(q_obj, "last", None) if q_obj is not None else None)
+    bid_px = _finite(getattr(q_obj, "bid", None) if q_obj is not None else None)
+    ask_px = _finite(getattr(q_obj, "ask", None) if q_obj is not None else None)
+    prev_close = _finite(getattr(q_obj, "close", None) if q_obj is not None else None)
+    if prev_close is None or prev_close <= 0:
+        prev_close = _finite(cached_bar_close(data_dir, sym, day_str))
+
+    md_type = int(getattr(q_obj, "market_data_type", 0) or 0) if q_obj is not None else 0
+    delayed = bool(getattr(q_obj, "delayed", False)) if q_obj is not None else False
+    ts_str = _fmt_ts(getattr(q_obj, "ts", None) if q_obj is not None else None)
+
+    price_source = ""
+    if last_px is not None and last_px > 0:
+        if not connected:
+            price_source = "断线前内存缓存"
+        elif md_type == 2:
+            price_source = "冻结报价"
+        elif delayed or md_type in (3, 4):
+            price_source = "延迟报价"
+        else:
+            price_source = "实时报价"
+    else:
+        ovn_last = _finite(getattr(ovn_obj, "last", None) if ovn_obj is not None else None)
+        if ovn_last is not None and ovn_last > 0:
+            last_px = ovn_last
+            price_source = "夜盘报价" if connected else "断线前夜盘缓存"
+            ts_str = _fmt_ts(getattr(ovn_obj, "ts", None))
+        else:
+            bar_px = _finite(cached_last_close(data_dir, sym))
+            if bar_px is not None and bar_px > 0:
+                last_px = bar_px
+                price_source = "离线日 K 收盘参考"
+                ts_str = day_str
+            else:
+                try:
+                    pos_list = list(engine.broker.positions()) if connected else []
+                except Exception:
+                    pos_list = []
+                for pos in pos_list:
+                    if (normalize_symbol(getattr(pos, "symbol", None)) or "") == sym:
+                        p_px = _finite(getattr(pos, "market_price", None))
+                        if p_px is not None and p_px > 0:
+                            last_px = p_px
+                            price_source = "持仓市价缓存"
+                            ts_str = _fmt_ts(getattr(pos, "updated_at", None)) or day_str
+                            break
+
+    if last_px is None or last_px <= 0:
+        return None
+
+    chg_pct = ((last_px - prev_close) / prev_close * 100.0) if (prev_close and prev_close > 0) else None
+    return {
+        "symbol": sym,
+        "last": last_px,
+        "prev_close": prev_close,
+        "chg_pct": chg_pct,
+        "bid": bid_px if bid_px and bid_px > 0 else None,
+        "ask": ask_px if ask_px and ask_px > 0 else None,
+        "price_source": price_source,
+        "timestamp": ts_str or day_str,
+        "connected": connected,
+    }
+
+
+def can_handle_tier0_match(engine: Any, match: Tier0Match | None) -> bool:
+    """二次确认是否可在 Tier-0 完结（查现价且本地无数据时返回 False 放行模型）。"""
+    if match is None:
+        return False
+    if match.kind == "quote":
+        return lookup_local_quote(engine, match.symbol) is not None
+    return True
+
+
+def _sse_json(payload: dict[str, Any]) -> str:
+    return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+
+
+def _format_quote_md(q: dict[str, Any]) -> str:
+    chg_txt = f"{q['chg_pct']:+.2f}%" if q.get("chg_pct") is not None else "--"
+    bid_txt = _fmt_num(q.get("bid")) if q.get("bid") is not None else "--"
+    ask_txt = _fmt_num(q.get("ask")) if q.get("ask") is not None else "--"
+    conn_note = "" if q.get("connected") else "（当前未连接 Gateway）"
+    return (
+        f"**{q['symbol']}** 现价 **${_fmt_num(q['last'])}**（{chg_txt}）\n"
+        f"- 来源：`{q['price_source']}` · 时点：`{q['timestamp']}`{conn_note}\n"
+        f"- 盘口：买一 `{bid_txt}` / 卖一 `{ask_txt}`"
+    )
+
+
+def _format_account_md(ov: dict[str, Any]) -> str:
+    pnl = ov.get("pnl") or {}
+    conn = bool(ov.get("connected"))
+    acct = sanitize_ai_text(ov.get("account_masked") or "未知", max_len=32)
+    if not conn:
+        return f"当前未连接 IB Gateway（账户 `{acct}`），净值与保证金实时数值未知。"
+    pos_cnt = len(ov.get("positions") or [])
+    cush = _finite(pnl.get("cushion"))
+    cush_txt = f"{cush * 100:.2f}%" if cush is not None else "--"
+    return (
+        f"**账户快照（`{acct}`）**\n\n"
+        f"| 指标 | 数值 |\n|---|---|\n"
+        f"| 净清算价值 (NLV) | ${_fmt_num(pnl.get('net_liquidation'))} |\n"
+        f"| 当日盈亏 | ${_fmt_num(pnl.get('daily'))} |\n"
+        f"| 浮动盈亏 | ${_fmt_num(pnl.get('unrealized'))} |\n"
+        f"| 超额流动性 | ${_fmt_num(pnl.get('excess_liquidity'))} |\n"
+        f"| 保证金安全垫 | {cush_txt}（{pnl.get('severity_level') or 'normal'}） |\n"
+        f"| 当前持仓数 | {pos_cnt} 条 |"
+    )
+
+
+def _format_alarms_md(data: dict[str, Any]) -> str:
+    margin = data.get("margin") or {}
+    cush = _finite(margin.get("cushion"))
+    cush_txt = f"{cush * 100:.2f}%" if cush is not None else "未知"
+    conn_txt = "已连接" if data.get("connected") else "未连接（实时值未知）"
+    lines = [
+        f"**风控与保证金告警**（{conn_txt} · 严重度 `{margin.get('severity_level') or 'unknown'}` · 安全垫 `{cush_txt}`）"
+    ]
+    alarms = data.get("alarms") or []
+    hints = data.get("hints") or []
+    if not alarms and not hints:
+        lines.append("- 当前无活跃告警记录。" if data.get("connected") else "- 本地无告警记录，但当前未连接，无法确认实时风险状态。")
+    else:
+        for item in alarms[:8]:
+            prefix = "🔴 严重" if item.get("severe") else "🟠 告警"
+            lines.append(f"- {prefix}：{sanitize_ai_text(item.get('message') or '', max_len=180)}")
+        for item in hints[:4]:
+            lines.append(f"- ℹ 提示：{sanitize_ai_text(item.get('message') or '', max_len=180)}")
+    return "\n".join(lines)
+
+
+def _format_picks_rank_md(data: dict[str, Any]) -> str:
+    rows = data.get("rows") or []
+    if not rows:
+        return f"当前选股池暂无满足 `{data.get('preset')}` 口径的标的数据（缺失指标剔除 {data.get('missing_metric_count', 0)} 只）。"
+    lines = [
+        f"**大盘高波选股排行 Top {len(rows)}**（`as_of: {data.get('as_of')}` · 排序 `{data.get('sort_by')}` · 缺失剔除 {data.get('missing_metric_count', 0)} 只）\n",
+        "| # | 代码 | 现价 | 涨跌% | 20日ADR% | rVol | IV Rank | RS | 市值(亿$) |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        chg_str = f"{r['chg_pct']:+.2f}%" if r.get("chg_pct") is not None else "--"
+        iv_rank_str = _fmt_num(r.get("iv_rank"), 1) if r.get("iv_rank") is not None else "--"
+        rs_str = _fmt_num(r.get("rs"), 0) if r.get("rs") is not None else "--"
+        mcap_str = _fmt_num(r.get("mcap_yi"), 0) if r.get("mcap_yi") is not None else "--"
+        lines.append(
+            f"| {r['rank']} | {r['symbol']} | ${_fmt_num(r.get('last'))} | "
+            f"{chg_str} | "
+            f"{_fmt_num(r.get('adr20'))}% | {_fmt_num(r.get('rvol'))} | "
+            f"{iv_rank_str} | {rs_str} | {mcap_str} |"
+        )
+    return "\n".join(lines)
+
+
+def stream_tier0_reply(
+    match: Tier0Match,
+    *,
+    prompt: str,
+    engine: Any,
+    news_service: Any = None,
+    session_id: str = "",
+    auto_pinned_cloud: bool = False,
+) -> Iterator[str]:
+    """同步 SSE 生成器：执行只读工具、原子落盘整轮会话并失效内存历史缓存。"""
+    clean_prompt = str(prompt or "").strip()
+    sid = str(session_id or "").strip()
+    if not sid:
+        sid = "gm_" + secrets.token_hex(10)
+    run_id = "t0_" + secrets.token_hex(8)
+
+    ui_nav_target = ""
+    reply_md = ""
+    tool_ok = True
+    tool_args: dict[str, Any] = {}
+    tool_res: dict[str, Any] = {}
+
+    if match.kind == "nav":
+        ui_nav_target = match.target
+        tool_args = {"page": match.page, "symbol": match.symbol, "tab": match.tab}
+        tool_res = {"ok": True, "navigated_to": ui_nav_target}
+        reply_md = f"已切至 **{match.page_label}**（`{ui_nav_target}`）。"
+        record_tool_audit(
+            engine,
+            run_id=run_id,
+            session_id=sid,
+            provider="tier0",
+            tool_name="ui_navigate",
+            ok=True,
+            args=tool_args,
+            result=tool_res,
+        )
+    elif match.kind == "quote":
+        q_info = lookup_local_quote(engine, match.symbol)
+        if q_info is None:
+            yield _sse_json({"type": "error", "error": f"本地暂无 {match.symbol} 报价缓存"})
+            yield _sse_json({"type": "done"})
+            return
+        tool_args = {"symbol": match.symbol}
+        tool_res = {"ok": True, "symbol": match.symbol, "price_source": q_info["price_source"]}
+        reply_md = _format_quote_md(q_info)
+        record_tool_audit(
+            engine,
+            run_id=run_id,
+            session_id=sid,
+            provider="tier0",
+            tool_name=match.tool_name,
+            ok=True,
+            args=tool_args,
+            result=tool_res,
+        )
+    elif match.kind == "account":
+        res = exec_ai_tool(
+            engine,
+            news_service,
+            None,
+            run_id,
+            "account_overview",
+            {},
+            session_id=sid,
+            provider="tier0",
+            allowed_tools=TIER0_ALLOWED_TOOLS,
+        )
+        tool_ok = bool(res.get("ok", True))
+        reply_md = _format_account_md(res) if tool_ok else str(res.get("error") or "读取账户失败")
+    elif match.kind == "alarms":
+        res = exec_ai_tool(
+            engine,
+            news_service,
+            None,
+            run_id,
+            "risk_and_alarms",
+            {"include_hints": True, "only_active": False},
+            session_id=sid,
+            provider="tier0",
+            allowed_tools=TIER0_ALLOWED_TOOLS,
+        )
+        tool_ok = bool(res.get("ok", True))
+        reply_md = _format_alarms_md(res) if tool_ok else str(res.get("error") or "读取告警失败")
+    elif match.kind == "picks_rank":
+        res = exec_ai_tool(
+            engine,
+            news_service,
+            None,
+            run_id,
+            "picks_screener_rank",
+            {"preset": "high_vol_large_cap", "sort_by": "adr20", "limit": 10},
+            session_id=sid,
+            provider="tier0",
+            allowed_tools=TIER0_ALLOWED_TOOLS,
+        )
+        tool_ok = bool(res.get("ok", True))
+        reply_md = _format_picks_rank_md(res) if tool_ok else str(res.get("error") or "读取选股排行失败")
+
+    store = getattr(engine, "store", None)
+    conn = getattr(store, "conn", None)
+    clock = getattr(engine, "clock", None)
+    if conn is not None and clock is not None:
+        try:
+            append_ai_turn(
+                conn,
+                clock,
+                sid,
+                clean_prompt,
+                reply_md,
+                provider="tier0",
+                tools=[{"tool": match.tool_name, "label": match.label}],
+            )
+            invalidate_gemini_thread(sid)
+        except Exception as exc:
+            yield _sse_json({"type": "error", "error": f"Tier-0 会话持久化失败，操作已中止：{str(exc)[:100]}"})
+            yield _sse_json({"type": "done"})
+            return
+
+    yield _sse_json(
+        {
+            "type": "route",
+            "provider": "tier0",
+            "target": "tier0",
+            "reason": match.reason,
+            "pinned_cloud": bool(auto_pinned_cloud),
+        }
+    )
+    yield _sse_json({"type": "thread", "thread_id": sid, "session_id": sid, "target": "tier0"})
+    yield _sse_json({"type": "tool_done", "tool": match.tool_name, "label": match.label})
+    if ui_nav_target and tool_ok:
+        yield _sse_json({"type": "ui_action", "navigate": ui_nav_target})
+    yield _sse_json({"type": "message", "text": reply_md})
+    yield _sse_json({"type": "done"})

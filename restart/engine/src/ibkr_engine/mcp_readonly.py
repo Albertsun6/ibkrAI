@@ -137,6 +137,70 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": _RO_ANNOTATIONS,
     },
     {
+        "name": "picks_screener_rank",
+        "description": "按大盘高波指标（20日ADR%、ATR%、rVol、IV Rank、RS、涨跌幅、市值、流动性分、点差）过滤并排序选股池与自选股，只读本地缓存与内存行情。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "preset": {
+                    "type": "string",
+                    "enum": ["all", "high_vol_large_cap", "large_cap", "mega_cap", "watchlist_only"],
+                    "description": "可选过滤预设：all(全池) | high_vol_large_cap(大盘高波窄价差) | large_cap(大盘) | mega_cap(超大盘) | watchlist_only(仅关注池)",
+                },
+                "sort_by": {
+                    "type": "string",
+                    "enum": ["adr20", "atr20", "rvol", "iv_rank", "iv", "rs", "chg_pct", "r5", "ytd", "mcap", "liq_score", "spread_pct"],
+                    "description": "排序指标字段（默认 adr20）",
+                },
+                "order": {"type": "string", "enum": ["desc", "asc"], "description": "排序方向（spread_pct 默认 asc，其余默认 desc）"},
+                "group": {"type": "string", "description": "可选板块/分组关键词筛选，如 AI、能源、银行、黄金"},
+                "min_mcap_yi": {"type": "number", "description": "可选最低总市值（亿美元），如 100"},
+                "min_adr20": {"type": "number", "description": "可选最低 20 日平均日内振幅 ADR%"},
+                "min_rvol": {"type": "number", "description": "可选最低相对放量倍数 rVol"},
+                "min_iv_rank": {"type": "number", "description": "可选最低期权 IV Rank (0-100)"},
+                "max_spread_pct": {"type": "number", "description": "可选最大买卖点差百分数"},
+                "limit": {"type": "integer", "description": "返回前 N 条，范围 1–30（默认 10）"},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": _RO_ANNOTATIONS,
+    },
+    {
+        "name": "risk_and_alarms",
+        "description": "只读查询保证金状态（净值、超额流动性、维持保证金、安全垫 cushion、严重度分级与阈值）、Gateway 连接/熔断/暂停状态、持久化系统告警与组合 Greeks。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "include_hints": {"type": "boolean", "description": "是否包含提示类消息（如延时行情 354，默认 true）"},
+                "only_active": {"type": "boolean", "description": "是否仅返回当前仍处于激活状态的告警（默认 false）"},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": _RO_ANNOTATIONS,
+    },
+    {
+        "name": "order_history_trace",
+        "description": "只读追溯挂单全生命周期：当前活动挂单、order_change_log 改单/状态变更轨迹、合并时间线及历史已完成/已撤委托归档。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": ["auto", "recent", "timeline", "archive"],
+                    "description": "查询模式：auto(活动单+最近变更+归档) | recent(最近变更) | timeline(单笔完整时间线) | archive(历史归档)",
+                },
+                "symbol": {"type": "string", "description": "可选：按美股标的筛选，如 NVDA"},
+                "perm_id": {"type": "integer", "description": "可选：IB 永久单号 permId"},
+                "ib_order_id": {"type": "integer", "description": "可选：IB 委托单号 orderId"},
+                "draft_id": {"type": "string", "description": "可选：引擎草稿 ID"},
+                "status": {"type": "string", "description": "可选：归档状态过滤（如 Filled / Cancelled）"},
+                "limit": {"type": "integer", "description": "返回记录上限，范围 1–50（默认 25）"},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": _RO_ANNOTATIONS,
+    },
+    {
         "name": "pnl_and_pairings",
         "description": "查询账本盈亏报告（指定起止日期、可选股票代码的账户收益率、原币已实现盈亏、佣金、标的归因、胜率与底层成交 exec_id），或传入 exec_id 查询单笔成交的跨日买卖配对与候选开仓列表。",
         "inputSchema": {
@@ -521,7 +585,15 @@ def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "fill_notices": (snap.get("fill_notices") or [])[:15],
         }
 
-    if name in {"picks_and_watchlist", "pnl_and_pairings", "ops_and_daily_reports", "option_range_strategy"} or name in ACTION_TOOL_NAMES:
+    if name in {
+        "picks_and_watchlist",
+        "picks_screener_rank",
+        "risk_and_alarms",
+        "order_history_trace",
+        "pnl_and_pairings",
+        "ops_and_daily_reports",
+        "option_range_strategy",
+    } or name in ACTION_TOOL_NAMES:
         return _post_act(name, args or {}, timeout=25.0)
 
     raise ValueError(f"未知工具: {name}")

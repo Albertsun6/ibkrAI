@@ -17,7 +17,8 @@ from ibkr_engine.ai_router import (
     pick_cloud_provider,
     route_ai_provider,
 )
-from ibkr_engine.ai_tools_core import record_tool_audit
+from ibkr_engine.ai_tier0 import can_handle_tier0_match, match_tier0_command, stream_tier0_reply
+from ibkr_engine.ai_tools_core import CORE_DIRECT_READONLY_TOOLS, exec_ai_tool, record_tool_audit
 from ibkr_engine.constants import PANEL_AUTH_TAILSCALE
 from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
 from ibkr_engine.web.auth import check_panel_connection_gate
@@ -218,6 +219,7 @@ def register_ai_routes(
             "supported": True,
             "local_allowed_tools": sorted(AUTO_LOCAL_ALLOWED_TOOLS),
         }
+        st["tier0"] = {"supported": True}
         return st
 
     @app.get("/api/ai/sessions")
@@ -358,6 +360,29 @@ def register_ai_routes(
         session_id = str(body.get("session_id") or body.get("thread_id") or "")
         context = body.get("context") if isinstance(body.get("context"), dict) else {}
         panel_url = f"http://{engine.cfg.panel_host}:{engine.cfg.panel_port}"
+
+        if not has_media and body.get("tier0") is not False and provider in {"gemini-4-hydrogen", "auto"}:
+            t0_match = match_tier0_command(prompt, context=context)
+            if t0_match is not None and can_handle_tier0_match(engine, t0_match):
+                auto_threads_raw = body.get("auto_threads")
+                auto_threads_map = auto_threads_raw if isinstance(auto_threads_raw, dict) else {}
+                auto_pinned_cloud = bool(body.get("auto_pinned_cloud"))
+                if provider == "auto":
+                    t0_sid = str(session_id or auto_threads_map.get("gemini") or "").strip()
+                else:
+                    t0_sid = str(session_id or "").strip()
+                return StreamingResponse(
+                    stream_tier0_reply(
+                        t0_match,
+                        prompt=prompt,
+                        engine=engine,
+                        news_service=news,
+                        session_id=t0_sid,
+                        auto_pinned_cloud=auto_pinned_cloud if provider == "auto" else False,
+                    ),
+                    media_type="text/event-stream",
+                    headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+                )
 
         def _stream_for(
             target_kind: str,
@@ -554,8 +579,21 @@ def register_ai_routes(
             return JSONResponse({"ok": False, "error": "无效请求体"}, status_code=400)
         tool = str(body.get("tool") or "").strip()
         args = body.get("args") if isinstance(body.get("args"), dict) else {}
-        res = ai_broker.dispatch(engine, run_id, tool, args)
         meta = ai_broker.get_run_meta(run_id) if callable(getattr(ai_broker, "get_run_meta", None)) else {}
+        if tool in CORE_DIRECT_READONLY_TOOLS:
+            res = exec_ai_tool(
+                engine,
+                news,
+                None,
+                run_id,
+                tool,
+                args,
+                session_id=str(meta.get("session_id") or ""),
+                provider=str(meta.get("provider") or "codex"),
+                allowed_tools=CORE_DIRECT_READONLY_TOOLS,
+            )
+            return JSONResponse(res, status_code=200 if res.get("ok", True) else 400)
+        res = ai_broker.dispatch(engine, run_id, tool, args)
         record_tool_audit(
             engine,
             run_id=run_id,

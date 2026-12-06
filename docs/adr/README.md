@@ -52,5 +52,6 @@
 | [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) | 唯一报单入口物理隔离与 `prepare_order_preview` 四道安全门 | `Accepted` | 2026-12-04 | 模块 3（交易）/ AI 横切层 | 承接 [2026-09-11 门禁裁决](../门禁裁决_workflow_2026-09-11.md) |
 | [ADR-0003](0003-ai-copilot-multi-engine-and-auto-routing.md) | AI 操控副驾多引擎集成、17 项受控工具与 `Auto` 确定性路由基线 | `Superseded by ADR-0004` | 2026-12-05 | AI 横切层（副驾与语音） | 已被 [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) 替代 |
 | [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) | AI 副驾全线 Gemini 4 原生多模态与底部悬浮命令胶囊架构 | `Accepted` | 2026-12-06 | AI 横切层（副驾与语音） | 替代 [ADR-0003](0003-ai-copilot-multi-engine-and-auto-routing.md) |
+| [ADR-0005](0005-ai-tier0-fastpath-and-readonly-tools.md) | AI 副驾二期 Tier-0 确定性快车道与只读工具扩展（17→20） | `Accepted` | 2026-12-06 | AI 横切层（快车道与交易台只读扩展） | 基于 [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) 增量演进 |
 
-> **说明**：后续如进入第二期（Tier-0 瞬时指令、选股排行/挂单追溯工具扩展或 `AudioWorklet` 音频管线重构）且涉及协议或边界演进，按 [template.md](template.md) 顺延新建 `ADR-0005`。
+> **说明**：后续如启动引擎既有挂单改撤预览或 `AudioWorklet` 音频管线重构，按 [template.md](template.md) 顺延新建 `ADR-0006`。

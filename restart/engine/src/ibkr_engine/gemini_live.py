@@ -7,7 +7,7 @@
    切模型或重启恢复历史时剥离签名仅保留近 6 轮纯文本摘要。
 3. 实时语音优先探测 `gemini-4-live`（兼容回落 `gemini-3.8-live`），通过 `/api/ai/live-ws` 双向流式传输 PCM，
    支持随时开口打断及页面上下文同步。
-4. 全引擎统一委托 `ai_tools_core.exec_ai_tool` 执行 17 项受控工具（9 读 + 8 受控操控），物理隔离真实发单入口。
+4. 全引擎统一委托 `ai_tools_core.exec_ai_tool` 执行 20 项受控工具（12 读 + 8 受控操控），物理隔离真实发单入口。
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import os
 import secrets
 import subprocess
 import sys
+import threading
 import urllib.request
 from typing import Any
 
@@ -477,6 +478,35 @@ async def run_gemini_live_ws(
 
 
 _GEMINI_THREADS: dict[str, dict[str, Any]] = {}
+_GEMINI_THREADS_LOCK = threading.Lock()
+_GEMINI_THREAD_VERSIONS: dict[str, int] = {}
+
+
+def get_gemini_thread_version(tid: str) -> int:
+    with _GEMINI_THREADS_LOCK:
+        return int(_GEMINI_THREAD_VERSIONS.get(tid, 0))
+
+
+def invalidate_gemini_thread(tid: str) -> int:
+    """递增会话版本号并剔除内存缓存，防止并发旧轮回填覆盖 Tier-0 落库历史。"""
+    key = str(tid or "").strip()
+    if not key:
+        return 0
+    with _GEMINI_THREADS_LOCK:
+        nxt = int(_GEMINI_THREAD_VERSIONS.get(key, 0)) + 1
+        _GEMINI_THREAD_VERSIONS[key] = nxt
+        _GEMINI_THREADS.pop(key, None)
+        return nxt
+
+
+def _store_gemini_thread_if_fresh(tid: str, expected_ver: int, payload: dict[str, Any]) -> bool:
+    with _GEMINI_THREADS_LOCK:
+        if int(_GEMINI_THREAD_VERSIONS.get(tid, 0)) != expected_ver:
+            return False
+        if tid not in _GEMINI_THREADS and len(_GEMINI_THREADS) > 50:
+            _GEMINI_THREADS.pop(next(iter(_GEMINI_THREADS)), None)
+        _GEMINI_THREADS[tid] = payload
+        return True
 
 
 def _sse_json(payload: dict[str, Any]) -> str:
@@ -526,9 +556,10 @@ def _compact_thread_for_ram(contents: list[dict[str, Any]]) -> list[dict[str, An
 
 
 def _load_gemini_history(tid: str, model_id: str, engine: Any) -> list[dict[str, Any]]:
-    cached = _GEMINI_THREADS.get(tid)
+    with _GEMINI_THREADS_LOCK:
+        cached = copy.deepcopy(_GEMINI_THREADS.get(tid))
     if cached and cached.get("model") == model_id and isinstance(cached.get("messages"), list):
-        return copy.deepcopy(list(cached["messages"][-20:]))
+        return list(cached["messages"][-20:])
 
     store = getattr(engine, "store", None)
     getter = getattr(store, "get_ai_session_messages", None)
@@ -564,7 +595,7 @@ def stream_gemini_ask(
     news_service: Any = None,
     action_broker: Any = None,
 ):
-    """使用 Google AI Studio Gemini 4 执行真流式多模态对话 + 进程内 17 项系统操控。"""
+    """使用 Google AI Studio Gemini 4 执行真流式多模态对话 + 进程内 20 项系统操控。"""
     from ibkr_engine.codex_ai import _TOOL_LABELS
 
     clean_prompt = (prompt or "").strip()
@@ -585,8 +616,7 @@ def stream_gemini_ask(
 
     raw_tid = (session_id or thread_id or "").strip()
     tid = raw_tid if raw_tid and raw_tid.startswith(("gm_", "cdx_", "lc_", "ai_")) else "gm_" + secrets.token_hex(10)
-    if tid not in _GEMINI_THREADS and len(_GEMINI_THREADS) > 50:
-        _GEMINI_THREADS.pop(next(iter(_GEMINI_THREADS)), None)
+    start_ver = get_gemini_thread_version(tid)
 
     yield _sse_json({"type": "thread", "thread_id": tid, "session_id": tid})
     yield _sse_json({"type": "status", "text": f"正在连接 {primary_mid}..."})
@@ -701,10 +731,14 @@ def stream_gemini_ask(
                     turn_messages.append({"role": "model", "parts": step_parts})
 
                 if not fcalls:
-                    _GEMINI_THREADS[tid] = {
-                        "model": active_mid,
-                        "messages": _compact_thread_for_ram(turn_messages),
-                    }
+                    _store_gemini_thread_if_fresh(
+                        tid,
+                        start_ver,
+                        {
+                            "model": active_mid,
+                            "messages": _compact_thread_for_ram(turn_messages),
+                        },
+                    )
                     completed_ok = True
                     break
 
@@ -730,10 +764,14 @@ def stream_gemini_ask(
                 turn_messages.append({"role": "user", "parts": fn_resp_parts})
                 yield _sse_json({"type": "status", "text": "正在整理结论..."})
             else:
-                _GEMINI_THREADS[tid] = {
-                    "model": active_mid,
-                    "messages": _compact_thread_for_ram(turn_messages),
-                }
+                _store_gemini_thread_if_fresh(
+                    tid,
+                    start_ver,
+                    {
+                        "model": active_mid,
+                        "messages": _compact_thread_for_ram(turn_messages),
+                    },
+                )
                 completed_ok = True
     except Exception as exc:
         yield _sse_json({"type": "error", "error": f"Gemini 调用异常：{str(exc)[:160]}"})

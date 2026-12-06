@@ -164,6 +164,56 @@ def append_ai_message(
         )
 
 
+def append_ai_turn(
+    conn: Any,
+    clock: Any,
+    session_id: str,
+    user_content: str,
+    assistant_content: str,
+    *,
+    provider: str = "tier0",
+    tools: list[Any] | None = None,
+    title_hint: str = "",
+) -> None:
+    """在单事务中原子落盘整轮 user + assistant 对话，严禁留下半轮半写状态。"""
+    sid = str(session_id or "").strip()[:80]
+    if not sid:
+        return
+    clean_prov = str(provider or "").strip()[:64] or "tier0"
+    clean_user = sanitize_ai_text(user_content, max_len=12000).strip()
+    clean_assistant = sanitize_ai_text(assistant_content, max_len=12000).strip()
+    clean_tools = _sanitize_tools(tools or [])
+    if not clean_user or (not clean_assistant and not clean_tools):
+        return
+    now = clock.now_utc().isoformat()
+    title_src = sanitize_ai_text(title_hint or clean_user, max_len=48).replace("\n", " ").strip()
+    summary_src = sanitize_ai_text(clean_user, max_len=120).replace("\n", " ").strip()
+    empty_att = "[]"
+    tools_json = json.dumps(clean_tools, ensure_ascii=False)
+
+    with transaction(conn):
+        conn.execute(
+            "INSERT INTO ai_sessions (session_id, provider, title, summary, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(session_id) DO UPDATE SET "
+            "provider = excluded.provider, "
+            "title = CASE WHEN ai_sessions.title = '' AND excluded.title != '' THEN excluded.title ELSE ai_sessions.title END, "
+            "summary = CASE WHEN excluded.summary != '' THEN excluded.summary ELSE ai_sessions.summary END, "
+            "updated_at = excluded.updated_at",
+            (sid, clean_prov, title_src, summary_src, now, now),
+        )
+        conn.execute(
+            "INSERT INTO ai_messages (session_id, role, provider, content, attachments_meta, tools_json, created_at) "
+            "VALUES (?, 'user', ?, ?, ?, '[]', ?)",
+            (sid, clean_prov, clean_user, empty_att, now),
+        )
+        conn.execute(
+            "INSERT INTO ai_messages (session_id, role, provider, content, attachments_meta, tools_json, created_at) "
+            "VALUES (?, 'assistant', ?, ?, ?, ?, ?)",
+            (sid, clean_prov, clean_assistant, empty_att, tools_json, now),
+        )
+
+
 def list_ai_sessions(conn: Any, limit: int = 20) -> list[dict[str, Any]]:
     cap = max(1, min(100, int(limit)))
     rows = conn.execute(
