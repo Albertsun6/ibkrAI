@@ -149,7 +149,9 @@ def register_ledger_routes(
             coverage_to=engine.store.get_meta("flex.coverage_to") or "",
             cache_key=cache_key,
         )
-        fname = f"hetian-pnl-{start or 'recent'}-{end or 'latest'}.csv"
+        safe_start = "".join(ch for ch in str(start or "") if ch.isalnum() or ch in ("_", "-")) or "recent"
+        safe_end = "".join(ch for ch in str(end or "") if ch.isalnum() or ch in ("_", "-")) or "latest"
+        fname = f"hetian-pnl-{safe_start}-{safe_end}.csv"
         return Response(
             content=csv_text.encode("utf-8"),
             media_type="text/csv; charset=utf-8",

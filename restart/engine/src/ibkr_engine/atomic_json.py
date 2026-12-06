@@ -85,12 +85,15 @@ def atomic_update_json(
 
 
 def safe_csv_cell(val: Any) -> Any:
-    """防护 Excel/Numbers CSV 公式注入（=, @, tab, CR 及非纯数字的 +/- 前缀）。"""
+    """防护 Excel/Numbers CSV 公式注入（含前导空白后的 =, @, tab, CR 及非纯数字 +/- 前缀，保留原值）。"""
     if not isinstance(val, str) or not val:
         return val
+    trimmed = val.lstrip(" \t\r\n")
     first = val[0]
-    if first in ("=", "@", "\t", "\r"):
+    if first in ("=", "@", "\t", "\r") or (trimmed and trimmed[0] in ("=", "@")):
         return "'" + val
-    if first in ("+", "-") and not _NUM_RE.match(val):
+    if (first in ("+", "-") and not _NUM_RE.match(val)) or (
+        trimmed and trimmed[0] in ("+", "-") and not _NUM_RE.match(trimmed)
+    ):
         return "'" + val
     return val

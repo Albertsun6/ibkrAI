@@ -165,6 +165,10 @@ class SnapshotHub:
         return self.engine.snapshot()
 
     def publish_if_changed(self, *, force: bool = False) -> bool:
+        with self._lock:
+            has_subs = bool(self._subs)
+        if not force and not has_subs:
+            return False
         snap = self.engine.snapshot()
         fp = snapshot_fingerprint(snap)
         if not force and fp == self._last_fp:

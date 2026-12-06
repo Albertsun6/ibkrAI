@@ -1057,6 +1057,7 @@ def stream_gemini_ask(
                     with client.stream("POST", cand_url, params={"key": api_key, "alt": "sse"}, json=req_body) as resp:
                         if resp.status_code in (429, 503, 404) and not emitted_any_output and cand_mid != cand_list[-1]:
                             _ = resp.read()
+                            log.warning("Gemini 模型 %s 返回 HTTP %s，降级切换下一备选模型", cand_mid, resp.status_code)
                             continue
                         if resp.status_code != 200:
                             err_bytes = resp.read()
@@ -1146,6 +1147,7 @@ def stream_gemini_ask(
                 )
                 completed_ok = True
     except Exception as exc:
+        log.exception("Gemini 流式调用异常")
         yield _sse_json({"type": "error", "error": f"Gemini 调用异常：{str(exc)[:160]}"})
     finally:
         if action_broker is not None and run_id:

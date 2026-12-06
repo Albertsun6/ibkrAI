@@ -1421,6 +1421,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         try:
             alarms = list(self.broker.ib_alarms() or [])
         except Exception:
+            log.warning("读取 broker.ib_alarms 失败，跳过本轮告警冲刷", exc_info=True)
             return
         today = self.clock.today_et().isoformat()
         for alarm in alarms:
@@ -1524,6 +1525,10 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         self._persist_nav(pnl)
         self._maybe_fetch_flex()
         self._emit_panel_alerts(pnl, positions)
+        try:
+            self._sync_panel_alarms()
+        except Exception:
+            log.warning("同步面板告警失败", exc_info=True)
         self._maybe_daily_report(pnl, positions)
 
         if self.store.is_paused():
@@ -1566,11 +1571,16 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         from ibkr_engine.daily_backfill import symbols_missing_bars
         from ibkr_engine.us_session import last_us_equity_session
 
-        missing = symbols_missing_bars(
-            self.cfg.data_dir,
-            self.list_bar_symbols(),
-            last_us_equity_session(self.clock.now_et()),
-        )
+        syms = self.list_bar_symbols()
+        as_of = last_us_equity_session(self.clock.now_et())
+        sig = (as_of, tuple(syms))
+        now_mono = time.monotonic()
+        prev_sig, prev_ts = getattr(self, "_daily_bars_check_state", (None, 0.0))
+        if prev_sig == sig and (now_mono - prev_ts) < 60.0:
+            return
+        self._daily_bars_check_state = (sig, now_mono)
+
+        missing = symbols_missing_bars(self.cfg.data_dir, syms, as_of)
         if missing:
             try:
                 queue(missing)
@@ -1599,6 +1609,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         try:
             raw = list(self.broker.quotes())
         except Exception:
+            log.warning("读取 broker.quotes 失败，本轮视为无新鲜行情", exc_info=True)
             return []
         for quote in raw:
             if quote_is_fresh(quote, now, self.cfg.quote_max_age_sec):

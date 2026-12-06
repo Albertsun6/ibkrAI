@@ -1545,7 +1545,7 @@
     var posState = posTableState();
     var ovFp = openId + "|" + (ovCollapsed ? "1" : "0") + "|" + (posState.hide_locked !== false ? "1" : "0") + "|" +
       [pnl.net_liquidation, pnl.daily, pnl.daily_pct, pnl.unrealized, pnl.realized, pnl.excess_liquidity, pnl.cushion, (snap.positions || []).length].join(",");
-    if (openId !== "positions" || ovFp !== lastOverviewFp) {
+    if (openId === "positions" && ovFp !== lastOverviewFp) {
       lastOverviewFp = ovFp;
       renderOverview();
     }
@@ -1554,7 +1554,9 @@
       lastTabsFp = tabsFp;
       renderTabs();
     }
-    renderBody();
+    if (!(openId === "orders" && ordMode === "archive")) {
+      renderBody();
+    }
     syncLines();
   }
 

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
 import shutil
+import threading
 from typing import Any, Collection, Iterator
 from urllib.parse import urlsplit
 
@@ -18,6 +20,17 @@ from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, TOOLS
 DEFAULT_LOCAL_LLM_URL = "http://127.0.0.1:18080/v1"
 DEFAULT_LOCAL_LLM_MODEL = "local-model"
 _LOCAL_THREADS: dict[str, list[dict[str, Any]]] = {}
+_LOCAL_THREADS_LOCK = threading.Lock()
+_LOCAL_THREADS_MAX = 50
+log = logging.getLogger("ibkr_engine")
+
+
+def _save_local_thread(tid: str, messages: list[dict[str, Any]]) -> None:
+    with _LOCAL_THREADS_LOCK:
+        _LOCAL_THREADS[tid] = messages[-18:]
+        while len(_LOCAL_THREADS) > _LOCAL_THREADS_MAX:
+            oldest = next(iter(_LOCAL_THREADS))
+            _LOCAL_THREADS.pop(oldest, None)
 
 
 def local_llm_config() -> dict[str, str]:
@@ -192,14 +205,14 @@ def stream_local_llm_ask(
                 content = str(msg.get("content") or "").strip()
                 if content and not tool_calls:
                     yield _sse_json({"type": "message", "text": content})
-                    _LOCAL_THREADS[tid] = messages[-18:]
+                    _save_local_thread(tid, messages)
                     break
 
                 if content:
                     yield _sse_json({"type": "message", "text": content})
 
                 if not tool_calls:
-                    _LOCAL_THREADS[tid] = messages[-18:]
+                    _save_local_thread(tid, messages)
                     break
 
                 for tc in tool_calls:
@@ -245,7 +258,7 @@ def stream_local_llm_ask(
                     )
                 yield _sse_json({"type": "status", "text": "本地模型正在整理结果..."})
             else:
-                _LOCAL_THREADS[tid] = messages[-18:]
+                _save_local_thread(tid, messages)
     except (httpx.ConnectError, httpx.TimeoutException):
         yield _sse_json(
             {
@@ -258,6 +271,7 @@ def stream_local_llm_ask(
             }
         )
     except Exception as exc:
+        log.exception("本地模型调用异常")
         yield _sse_json({"type": "error", "error": f"本地模型调用异常：{str(exc)[:160]}"})
     finally:
         if action_broker is not None and run_id:
