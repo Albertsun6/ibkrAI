@@ -113,11 +113,15 @@
   }
 
   function fmtTimeShort(raw) {
-    var s = String(raw || "");
+    var s = String(raw || "").trim();
     if (!s) return "--";
     var idx = s.indexOf("T");
     if (idx >= 0) {
       return s.slice(5, idx) + " " + s.slice(idx + 1, idx + 9);
+    }
+    var m = s.match(/^(\d{4})(\d{2})(\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+    if (m) {
+      return m[2] + "-" + m[3] + " " + m[4];
     }
     return s.slice(0, 19);
   }
@@ -346,6 +350,7 @@
     filterOrderRows: filterOrderRows,
     countsByStatus: countsByStatus,
     ordersTabsHtml: ordersTabsHtml,
+    fmtTimeShort: fmtTimeShort,
     openOrderHistoryDrawer: openOrderHistoryDrawer,
     closeHistoryDrawer: closeHistoryDrawer,
     archiveHeadHtml: archiveHeadHtml,

@@ -780,7 +780,12 @@
         return n > 0 ? '<span class="ord-amends num">改 ' + esc(n) + "</span>" : "0";
       } },
       { k: "updated", t: "更新时间", group: "状态与操作", w: 118, sort: function (row) { return row.updated_at || ""; }, html: function (row) {
-        var s = String(row.updated_at || "");
+        if (ordHelper() && ordHelper().fmtTimeShort) {
+          return esc(ordHelper().fmtTimeShort(row.updated_at));
+        }
+        var s = String(row.updated_at || "").trim();
+        var m = s.match(/^(\d{4})(\d{2})(\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+        if (m) return esc(m[2] + "-" + m[3] + " " + m[4]);
         var t = s.indexOf("T") >= 0 ? s.slice(5, s.indexOf("T")) + " " + s.slice(s.indexOf("T") + 1, s.indexOf("T") + 9) : s.slice(0, 19);
         return esc(t || MISSING);
       } },

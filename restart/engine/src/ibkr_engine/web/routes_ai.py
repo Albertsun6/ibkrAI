@@ -280,6 +280,12 @@ def register_ai_routes(
             await websocket.close(code=4403)
             return
 
+        audio_param = str(websocket.query_params.get("audio") or "").strip().lower()
+        if audio_param not in {"", "json", "bin"}:
+            await websocket.close(code=4400)
+            return
+        binary_audio = audio_param == "bin"
+
         ticket = str(websocket.query_params.get("ticket") or "").strip()
         if not ai_broker.consume_live_ticket(ticket, actor=actor, origin=origin, host=host):
             await websocket.close(code=4403)
@@ -292,6 +298,8 @@ def register_ai_routes(
             engine=engine,
             news_service=news,
             ai_broker=ai_broker,
+            binary_audio=binary_audio,
+            actor=actor,
         )
 
     @app.post("/api/ai/stream")

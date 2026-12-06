@@ -25,6 +25,8 @@ def build_uvicorn_config(app, host: str, port: int) -> uvicorn.Config:
         log_level="info",
         access_log=False,
         proxy_headers=False,
+        ws_max_size=262144,
+        ws_max_queue=64,
     )
 
 

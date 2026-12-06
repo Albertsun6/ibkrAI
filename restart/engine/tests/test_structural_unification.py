@@ -142,6 +142,8 @@ def test_desk_core_and_unified_tables_in_node():
         "panel-render.js",
         "ledger.js",
         "news.js",
+        "ai-live-worklet.js",
+        "ai-live-audio.js",
         "ai-chat.js",
     ):
         subprocess.run([node, "--check", str(WEB / "static" / js)], check=True)

@@ -763,7 +763,7 @@
         <div class="ai-b" id="ai-log"></div>
       </div>
       <div class="ai-dock" id="ai-dock">
-        <div class="ai-live-bar" id="ai-live-bar" hidden></div>
+        <div class="ai-live-bar" id="ai-live-bar" data-worklet-url="/static/ai-live-worklet.js?v={{ asset_v() }}" hidden></div>
         <div class="ai-ptt-bar" id="ai-ptt-bar" hidden></div>
         <div class="ai-attach" id="ai-attach" hidden></div>
         <div class="ai-f-wrap">
@@ -858,6 +858,7 @@
   <script src="/static/desk-books.js"></script>
   <script src="/static/desk-longbridge.js"></script>
   <script src="/static/ledger.js"></script>
+  <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-logos.js"></script>
   <script src="/static/desk-chart.js"></script>

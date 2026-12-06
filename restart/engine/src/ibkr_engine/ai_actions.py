@@ -98,9 +98,14 @@ class AIActionBroker:
         self._runs: dict[str, dict[str, Any]] = {}
         self._proposals: dict[str, dict[str, Any]] = {}
         self._live_tickets: dict[str, dict[str, Any]] = {}
+        self._live_sessions: dict[str, str] = {}
 
     def _gc_locked(self, now: float) -> None:
-        dead_runs = [rid for rid, r in self._runs.items() if now - r["created_at"] > 600]
+        dead_runs = [
+            rid
+            for rid, r in self._runs.items()
+            if (r.get("revoked") or not r.get("persistent")) and (now - r["created_at"] > 600)
+        ]
         for rid in dead_runs:
             self._runs.pop(rid, None)
         dead_props = [pid for pid, p in self._proposals.items() if now > p["expires_at"]]
@@ -109,6 +114,36 @@ class AIActionBroker:
         dead_tickets = [tk for tk, t in self._live_tickets.items() if now > t["expires_at"]]
         for tk in dead_tickets:
             self._live_tickets.pop(tk, None)
+
+    def acquire_live_session(
+        self,
+        session_id: str,
+        *,
+        actor: str,
+        max_per_actor: int = 2,
+        max_global: int = 4,
+    ) -> tuple[bool, str]:
+        sid = str(session_id or "").strip()
+        who = str(actor or "panel").strip() or "panel"
+        if not sid:
+            return False, "缺少 Live 会话编号"
+        with self._lock:
+            if sid in self._live_sessions:
+                return True, ""
+            if len(self._live_sessions) >= max_global:
+                return False, f"实时语音全局并发连接已达上限（最多 {max_global} 路）"
+            actor_cnt = sum(1 for v in self._live_sessions.values() if v == who)
+            if actor_cnt >= max_per_actor:
+                return False, f"当前用户实时语音连接已达上限（最多 {max_per_actor} 路）"
+            self._live_sessions[sid] = who
+            return True, ""
+
+    def release_live_session(self, session_id: str) -> None:
+        sid = str(session_id or "").strip()
+        if not sid:
+            return
+        with self._lock:
+            self._live_sessions.pop(sid, None)
 
     def issue_live_ticket(self, *, actor: str, origin: str, host: str, ttl_sec: float = 60.0) -> str:
         now = time.monotonic()
@@ -141,7 +176,13 @@ class AIActionBroker:
             return False
         return True
 
-    def start_run(self, *, session_id: str = "", provider: str = "") -> tuple[str, str]:
+    def start_run(
+        self,
+        *,
+        session_id: str = "",
+        provider: str = "",
+        persistent: bool = False,
+    ) -> tuple[str, str]:
         now = time.monotonic()
         rid = secrets.token_hex(12)
         tok = secrets.token_urlsafe(24)
@@ -151,6 +192,7 @@ class AIActionBroker:
                 "token": tok,
                 "created_at": now,
                 "revoked": False,
+                "persistent": bool(persistent),
                 "events": queue.Queue(),
                 "session_id": str(session_id or ""),
                 "provider": str(provider or ""),

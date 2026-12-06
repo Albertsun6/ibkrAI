@@ -64,13 +64,14 @@ class RequestMonitor:
         message: str,
         now: float | None = None,
         kind: str = "alarm",
+        detail_label: str = "",
     ) -> bool:
         """记错误。返回是否是第一次（用于去重告警）。kind=hint 时不当成告警。"""
         t = time.monotonic() if now is None else now
         with self._lock:
             self.error_counts[int(code)] += 1
             first = key not in self._alarm_keys
-            self._alarm_locked(key, message, code=int(code), kind=kind, t=t)
+            self._alarm_locked(key, message, code=int(code), kind=kind, t=t, detail_label=detail_label)
             if self.error_counts[int(code)] >= 3 and int(code) in {100, 321, 322}:
                 self.skip_snapshots = True
                 self.backoff_until = max(self.backoff_until, t + 30.0)
@@ -132,11 +133,34 @@ class RequestMonitor:
             self._min.popleft()
 
     def _alarm_locked(self, key: str, message: str, **extra: Any) -> None:
+        detail_label = str(extra.pop("detail_label", "") or "").strip()
         if key in self._alarm_keys:
+            if detail_label:
+                for rec in self.alarms:
+                    if rec.get("key") != key:
+                        continue
+                    base_msg = str(rec.get("_base_message") or rec.get("message") or message)
+                    rec.setdefault("_base_message", base_msg)
+                    labels = list(rec.get("_labels") or [])
+                    if detail_label not in labels:
+                        labels.append(detail_label)
+                    if len(labels) > 6:
+                        labels = labels[-6:]
+                    count = int(rec.get("count") or 1) + 1
+                    rec["_labels"] = labels
+                    rec["count"] = count
+                    rec["last_label"] = detail_label
+                    rec["message"] = f"{base_msg}（共 {count} 次；涉及：{', '.join(labels)}）"
+                    break
             return
         self._alarm_keys.add(key)
         kind = str(extra.pop("kind", "alarm") or "alarm")
         rec = {"key": key, "message": message, "kind": kind, **extra}
+        if detail_label:
+            rec["_base_message"] = message
+            rec["_labels"] = [detail_label]
+            rec["count"] = 1
+            rec["last_label"] = detail_label
         self.alarms.append(rec)
 
 
