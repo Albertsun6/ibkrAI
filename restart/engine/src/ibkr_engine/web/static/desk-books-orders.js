@@ -18,6 +18,12 @@
     ["Cancelled", "已撤单 Cancelled"],
     ["Inactive", "未生效/拒单 Inactive"]
   ];
+  var ARCHIVE_SOURCE_PILLS = [
+    ["", "全部来源"],
+    ["ai", "AI 发起"],
+    ["panel", "面板手工"],
+    ["external_tws", "外部 TWS"]
+  ];
 
   function esc(value) {
     if (typeof window !== "undefined" && window.DeskCore) return window.DeskCore.esc(value);
@@ -75,7 +81,7 @@
     return out;
   }
 
-  function ordersTabsHtml(rows, activeList, mode, archiveStatus, fillsCount) {
+  function ordersTabsHtml(rows, activeList, mode, archiveStatus, fillsCount, archiveSource) {
     var curMode = mode === "archive" ? "archive" : (mode === "fills" ? "fills" : "active");
     var sel = Array.isArray(activeList) ? activeList : [];
     var fillsBadge = typeof fillsCount === "number" ? ' <span class="pill-cnt num">' + esc(fillsCount) + "</span>" : "";
@@ -91,10 +97,15 @@
 
     if (curMode === "archive") {
       var arcSt = String(archiveStatus || "");
+      var arcSrc = String(archiveSource || "");
       var arcPills = ARCHIVE_PILLS.map(function (pair) {
         return '<button type="button" class="pill' + (arcSt === pair[0] ? " on" : "") + '" data-ord-arch-st="' + esc(pair[0]) + '">' + esc(pair[1]) + "</button>";
       }).join("");
-      return modeSwitch + arcPills;
+      var srcPills = ARCHIVE_SOURCE_PILLS.map(function (pair) {
+        return '<button type="button" class="pill' + (arcSrc === pair[0] ? " on" : "") + '" data-ord-arch-src="' + esc(pair[0]) + '">' + esc(pair[1]) + "</button>";
+      }).join("");
+      var csvBtn = '<button type="button" class="pill" data-ord-arch-csv="1">导出 CSV</button>';
+      return modeSwitch + arcPills + '<span class="pill-sep"></span>' + srcPills + '<span class="pill-sep"></span>' + csvBtn;
     }
 
     var counts = countsByStatus(rows);
@@ -129,6 +140,7 @@
   function renderTimelineBody(host, meta, body) {
     if (!host) return;
     var rows = body && Array.isArray(body.timeline) ? body.timeline : [];
+    var relLegs = body && Array.isArray(body.related_legs) ? body.related_legs : [];
     var header = '<div class="ord-h-head">'
       + '<div class="ord-h-ttl"><strong>' + esc(meta.symbol || body.symbol || "委托") + ' 变更追溯</strong>'
       + '<span class="num ord-h-ids">单号 ' + esc(meta.ib_order_id || body.ib_order_id || "--")
@@ -138,14 +150,31 @@
       + '<button type="button" class="otx" data-ord-h-close="1" aria-label="关闭">×</button>'
       + "</div></div>";
 
+    var legsHtml = "";
+    if (relLegs.length > 1) {
+      legsHtml = '<div class="ord-h-legs">' + relLegs.map(function (lg) {
+        var lbl = (lg.role_zh || lg.role || "子腿")
+          + (lg.ib_order_id ? " #" + lg.ib_order_id : "")
+          + (lg.limit_price != null ? " @" + lg.limit_price : "");
+        return '<button type="button" class="pill' + (lg.is_current ? " on" : "") + '"'
+          + ' data-ord-h-leg-oid="' + esc(lg.ib_order_id || 0) + '"'
+          + ' data-ord-h-leg-pid="' + esc(lg.perm_id || 0) + '"'
+          + ' data-ord-h-leg-did="' + esc(meta.draft_id || body.draft_id || "") + '">'
+          + esc(lbl) + "</button>";
+      }).join("") + "</div>";
+    }
+
     if (!rows.length) {
-      host.innerHTML = header + '<div class="ord-h-empty">暂无改单或状态流转记录</div>';
+      host.innerHTML = header + legsHtml + '<div class="ord-h-empty">暂无改单或状态流转记录</div>';
       return;
     }
 
     var items = rows.slice().reverse().map(function (ev) {
-      var clsTag = ev.event_type === "amended" ? " is-amend"
+      var clsTag = (ev.event_type === "amended" || String(ev.source || "").indexOf("ai_") === 0) ? " is-amend"
         : (ev.source === "external_tws" ? " is-ext" : (ev.source === "execution" ? " is-fill" : ""));
+      var valHtml = ev.new_value && !ev.event_type
+        ? '<div class="ord-h-det">' + esc(ev.new_value) + "</div>"
+        : "";
       return '<div class="ord-h-item' + clsTag + '">'
         + '<div class="ord-h-meta">'
         + '<span class="ord-h-time num">' + esc(fmtTimeShort(ev.at)) + "</span>"
@@ -153,11 +182,12 @@
         + '<span class="ord-h-cat">' + esc(ev.category || "") + "</span>"
         + "</div>"
         + '<div class="ord-h-ev">' + esc(ev.event || "") + "</div>"
+        + valHtml
         + (ev.detail ? '<div class="ord-h-det">' + esc(ev.detail) + "</div>" : "")
         + "</div>";
     }).join("");
 
-    host.innerHTML = header + '<div class="ord-h-list">' + items + "</div>";
+    host.innerHTML = header + legsHtml + '<div class="ord-h-list">' + items + "</div>";
   }
 
   function ensureHistorySlot(side) {
@@ -218,6 +248,15 @@
       }
       if (event.target && event.target.closest && event.target.closest("[data-ord-h-refresh]")) {
         fetchTimeline();
+        return;
+      }
+      var legBtn = event.target && event.target.closest && event.target.closest("[data-ord-h-leg-oid]");
+      if (legBtn) {
+        meta.ib_order_id = Number(legBtn.getAttribute("data-ord-h-leg-oid") || 0);
+        meta.perm_id = Number(legBtn.getAttribute("data-ord-h-leg-pid") || 0);
+        var did = legBtn.getAttribute("data-ord-h-leg-did");
+        if (did) meta.draft_id = did;
+        fetchTimeline();
       }
     };
     fetchTimeline();
@@ -249,6 +288,7 @@
       + '<th data-k="qty">数量</th>'
       + '<th data-k="limit">价格</th>'
       + '<th data-k="status">终态</th>'
+      + '<th data-k="source">来源</th>'
       + '<th data-k="amend">改单</th>'
       + '<th data-k="updated">更新时间</th>'
       + '<th data-k="act">追溯</th>'
@@ -259,15 +299,16 @@
     var query = String(q || "").trim().toUpperCase();
     var list = (Array.isArray(rows) ? rows : []).filter(function (r) {
       if (!query) return true;
-      return ([r.symbol, r.contract_label, r.ib_order_id, r.status].join(" ").toUpperCase().indexOf(query) >= 0);
+      return ([r.symbol, r.contract_label, r.ib_order_id, r.status, r.source_zh, r.ai_note].join(" ").toUpperCase().indexOf(query) >= 0);
     });
     if (!list.length) {
-      return '<tr class="empty-row"><td colspan="10" class="muted">暂无符合条件的历史委托归档</td></tr>';
+      return '<tr class="empty-row"><td colspan="11" class="muted">暂无符合条件的历史委托归档</td></tr>';
     }
     return list.map(function (r) {
       var sideZh = r.side === "BUY" ? "买" : (r.side === "SELL" ? "卖" : (r.side || "--"));
       var stTxt = r.vanished ? ((r.status || "--") + " · 已离开") : (r.status || "--");
       var pxTxt = r.order_type === "MKT" ? "市价" : (r.limit_price != null ? Number(r.limit_price).toFixed(2) : "--");
+      var srcCell = '<td title="' + esc(r.ai_note || r.source_zh || "") + '">' + esc(r.source_zh || "--") + "</td>";
       var btn = '<button type="button" class="btn" data-order-history="1"'
         + ' data-perm-id="' + esc(r.perm_id || 0) + '"'
         + ' data-ib-order-id="' + esc(r.ib_order_id || 0) + '"'
@@ -281,6 +322,7 @@
         + '<td class="num">' + esc(r.qty != null ? r.qty : "--") + "</td>"
         + '<td class="num">' + esc(pxTxt) + "</td>"
         + "<td>" + esc(stTxt) + "</td>"
+        + srcCell
         + '<td class="num">' + esc(Number(r.amend_count || 0)) + "</td>"
         + '<td class="num">' + esc(fmtTimeShort(r.updated_at)) + "</td>"
         + "<td>" + btn + "</td>"

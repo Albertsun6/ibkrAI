@@ -84,15 +84,15 @@ def _finish(
     reference = None
     if parsed.legs:
         parent = parsed.legs[0]
-        take = parsed.legs[1]
-        stop = parsed.legs[2]
+        take = next((leg for leg in parsed.legs[1:] if leg.get("role") == "take_profit"), None)
+        stop = next((leg for leg in parsed.legs[1:] if leg.get("role") in {"stop", "stop_loss"}), None)
         parent_limit = float(parent["limit_price"])
         reference = _bracket_reference(parsed.symbol, parent_limit, price_of, reference_of)
         err = bracket_side_error(
             parent_limit,
-            float(take["limit_price"]),
-            float(stop["stop_price"]),
-            float(stop["limit_price"]),
+            float(take["limit_price"]) if take is not None else None,
+            float(stop["stop_price"]) if stop is not None else None,
+            float(stop["limit_price"]) if stop is not None else None,
             reference.price,
             reference=reference,
         )
@@ -187,8 +187,9 @@ def _order_dict(parsed: Parsed, note: str, reference: ReferencePrice | None = No
 
 def _draft_message(order: dict) -> str:
     legs = list(order.get("legs") or [])
-    if len(legs) == 3:
-        lines = ["已写成一组草稿，三条腿一起确认："]
+    if len(legs) >= 2:
+        cnt_zh = "两条腿" if len(legs) == 2 else ("三条腿" if len(legs) == 3 else f"{len(legs)} 条腿")
+        lines = [f"已写成一组草稿，{cnt_zh}一起确认："]
         labels = {"parent": "买入", "take_profit": "止盈卖出", "stop": "止损卖出"}
         for leg in legs:
             kind = "止损限价" if leg["order_type"] == "STP LMT" else "限价"
@@ -203,7 +204,14 @@ def _draft_message(order: dict) -> str:
             lines.append(str(order["note"]))
         if order.get("reference_zh"):
             lines.append(str(order["reference_zh"]))
-        lines.append("父单成交后，止盈和止损才生效。一张成交，另一张自动撤销。还要峰哥确认一次。交易开关默认关着。")
+        has_tp = any(leg.get("role") == "take_profit" for leg in legs)
+        has_sl = any(leg.get("role") in {"stop", "stop_loss"} for leg in legs)
+        if has_tp and has_sl:
+            lines.append("父单成交后，止盈和止损才生效。一张成交，另一张自动撤销。还要峰哥确认一次。交易开关默认关着。")
+        elif has_tp:
+            lines.append("父单成交后，止盈单才生效。还要峰哥确认一次。交易开关默认关着。")
+        else:
+            lines.append("父单成交后，止损单才生效。还要峰哥确认一次。交易开关默认关着。")
         return "\n".join(lines)
     side = "买入" if order["side"] == "BUY" else "卖出"
     kind = "止损限价" if order["order_type"] == "STP LMT" else "限价"

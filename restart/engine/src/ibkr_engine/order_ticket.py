@@ -708,9 +708,11 @@ def prepare_ticket(
         if avail_close <= 1e-9:
             return None, "当前持仓已全部被在途平仓/止盈止损挂单占用，可平仓数为 0"
         qty_raw = _num(data.get("qty"))
-        if qty_raw is None or qty_raw <= 0:
+        if qty_raw is None:
             qty = float(round(avail_close))
         else:
+            if qty_raw <= 0:
+                return None, "止盈止损 OCA 数量要大于 0"
             if abs(qty_raw - round(qty_raw)) > 1e-6:
                 return None, "数量必须是整数"
             qty = float(round(qty_raw))
@@ -849,36 +851,57 @@ def prepare_ticket(
             return None, "平仓不附带止盈止损，请改用持仓止盈止损 OCA"
         if order_type != "LMT" or (side != "BUY" and not (sec_type == "OPT" and side == "SELL")):
             return None, "建仓附带止盈止损只附在买入限价上（期权另支持卖出限价开仓）"
-        if not (take_on and stop_on):
-            return None, "止盈和止损要一起附上"
         limit_raw = _num(data.get("limit_price"))
         if limit_raw is None:
             limit_raw = _num(data.get("price"))
-        tp = _num(data.get("take_profit_price"))
-        sl = _num(data.get("stop_loss_price"))
-        sl_limit = _num(data.get("stop_loss_limit"))
         if limit_raw is None or limit_raw <= 0:
             return None, "限价要大于 0"
-        if tp is None or tp <= 0 or sl is None or sl <= 0:
-            return None, "止盈和止损都要填价格"
-        if sl_limit is None or sl_limit <= 0:
-            sl_limit = sl
+        tp_px: float | None = None
+        sl_px: float | None = None
+        sl_lmt: float | None = None
+        if take_on:
+            tp = _num(data.get("take_profit_price"))
+            if tp is None or tp <= 0:
+                return None, "止盈价要大于 0"
+            tp_px = _round_px(float(tp), market)
+        if stop_on:
+            sl = _num(data.get("stop_loss_price"))
+            sl_limit = _num(data.get("stop_loss_limit"))
+            if sl is None or sl <= 0:
+                return None, "止损触发价要大于 0"
+            if sl_limit is None or sl_limit <= 0:
+                sl_limit = sl
+            sl_px = _round_px(float(sl), market)
+            sl_lmt = _round_px(float(sl_limit), market)
         p_px = _round_px(float(limit_raw), market)
-        tp_px = _round_px(float(tp), market)
-        sl_px = _round_px(float(sl), market)
-        sl_lmt = _round_px(float(sl_limit), market)
         err = bracket_side_error(p_px, tp_px, sl_px, sl_lmt, ref or None, side=side)
         if err:
             return None, err
         child_side = "BUY" if side == "SELL" else "SELL"
         legs = [
             {"role": "parent", "side": side, "order_type": "LMT", "qty": qty, "limit_price": p_px, "stop_price": None, "notional_usd": qty * p_px * mult},
-            {"role": "take_profit", "side": child_side, "order_type": "LMT", "qty": qty, "limit_price": tp_px, "stop_price": None, "notional_usd": qty * tp_px * mult},
-            {"role": "stop", "side": child_side, "order_type": "STP LMT", "qty": qty, "limit_price": sl_lmt, "stop_price": sl_px, "notional_usd": qty * sl_lmt * mult},
         ]
+        if tp_px is not None:
+            legs.append(
+                {"role": "take_profit", "side": child_side, "order_type": "LMT", "qty": qty, "limit_price": tp_px, "stop_price": None, "notional_usd": qty * tp_px * mult}
+            )
+        if sl_px is not None and sl_lmt is not None:
+            legs.append(
+                {"role": "stop", "side": child_side, "order_type": "STP LMT", "qty": qty, "limit_price": sl_lmt, "stop_price": sl_px, "notional_usd": qty * sl_lmt * mult}
+            )
+        short_opt_no_sl_warn = (
+            "期权卖出开仓仅附带止盈单、未设止损保护，若标的逆向波动存在裸空敞口风险"
+            if (sec_type == "OPT" and side == "SELL" and take_on and not stop_on)
+            else ""
+        )
         notional = qty * p_px * mult
         commission = estimated_commission(qty, p_px, sec_type=sec_type)
-        warnings = [GAP_WARNING_ZH, GTC_REMINDER_ZH if tif == "GTC" else "", _spread_warning(market)]
+        warnings = [
+            GAP_WARNING_ZH if stop_on else "",
+            short_opt_no_sl_warn,
+            GTC_REMINDER_ZH if tif == "GTC" else "",
+            _spread_warning(market),
+        ]
         prepared = PreparedTicket(
             symbol=symbol,
             side=side,
@@ -892,7 +915,7 @@ def prepare_ticket(
             notional=notional,
             commission=commission,
             legs=legs,
-            gap_warning_zh=GAP_WARNING_ZH,
+            gap_warning_zh=GAP_WARNING_ZH if stop_on else "",
             note=marketable_note(side, p_px, ref or None),
             sec_type=sec_type,
             expiry=market.expiry,

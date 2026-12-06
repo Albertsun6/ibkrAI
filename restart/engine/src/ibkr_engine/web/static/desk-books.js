@@ -59,8 +59,21 @@
 
   var ordMode = "active";
   var ordArchiveStatus = "";
+  var ordArchiveSource = "";
   var ordArchiveRows = [];
   var ordStatuses = ordHelper() ? ordHelper().loadStatusFilter() : [];
+
+  function fetchArchiveRows() {
+    var url = "/api/orders/archive?status=" + encodeURIComponent(ordArchiveStatus || "")
+      + "&source=" + encodeURIComponent(ordArchiveSource || "");
+    fetch(url, { credentials: "same-origin" })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (body) {
+        ordArchiveRows = (body && Array.isArray(body.rows)) ? body.rows : [];
+        render();
+      })
+      .catch(function () { ordArchiveRows = []; render(); });
+  }
 
   function cleanSymbol(raw) {
     var text = String(raw || "").trim().toUpperCase().replace(/ /g, ".");
@@ -961,7 +974,8 @@
           ordStatuses,
           ordMode,
           ordArchiveStatus,
-          fillsSource().length
+          fillsSource().length,
+          ordArchiveSource
         );
       } else {
         host.innerHTML = '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1">一键全撤</button>';
@@ -1298,6 +1312,19 @@
   }
 
   function exportCurrentCsv() {
+    if (openId === "orders" && ordMode === "archive") {
+      var dlUrl = "/api/orders/archive.csv?status=" + encodeURIComponent(ordArchiveStatus || "")
+        + "&source=" + encodeURIComponent(ordArchiveSource || "")
+        + "&symbol=" + encodeURIComponent(String(query || "").trim().toUpperCase())
+        + "&limit=500";
+      var link = document.createElement("a");
+      link.href = dlUrl;
+      link.download = "orders-archive.csv";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
     var engine = dt();
     if (!engine || !schemaFor(openId)) return;
     var cols = columns().filter(function (c) { return c.k !== "act"; });
@@ -1614,13 +1641,7 @@
         var nextMode = rawMode === "archive" ? "archive" : (rawMode === "fills" ? "fills" : "active");
         ordMode = nextMode;
         if (nextMode === "archive") {
-          fetch("/api/orders/archive?status=" + encodeURIComponent(ordArchiveStatus || ""), { credentials: "same-origin" })
-            .then(function (r) { return r && r.ok ? r.json() : null; })
-            .then(function (body) {
-              ordArchiveRows = (body && Array.isArray(body.rows)) ? body.rows : [];
-              render();
-            })
-            .catch(function () { ordArchiveRows = []; render(); });
+          fetchArchiveRows();
         } else {
           render();
         }
@@ -1629,13 +1650,17 @@
       var oaBtn = event.target.closest("[data-ord-arch-st]");
       if (oaBtn && openId === "orders") {
         ordArchiveStatus = oaBtn.getAttribute("data-ord-arch-st") || "";
-        fetch("/api/orders/archive?status=" + encodeURIComponent(ordArchiveStatus), { credentials: "same-origin" })
-          .then(function (r) { return r && r.ok ? r.json() : null; })
-          .then(function (body) {
-            ordArchiveRows = (body && Array.isArray(body.rows)) ? body.rows : [];
-            render();
-          })
-          .catch(function () { render(); });
+        fetchArchiveRows();
+        return;
+      }
+      var osSrcBtn = event.target.closest("[data-ord-arch-src]");
+      if (osSrcBtn && openId === "orders") {
+        ordArchiveSource = osSrcBtn.getAttribute("data-ord-arch-src") || "";
+        fetchArchiveRows();
+        return;
+      }
+      if (event.target.closest("[data-ord-arch-csv]") && openId === "orders") {
+        exportCurrentCsv();
         return;
       }
       var osBtn = event.target.closest("[data-ord-status]");

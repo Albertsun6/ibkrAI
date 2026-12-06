@@ -7,7 +7,7 @@ import secrets
 from typing import Any, Callable
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from ibkr_engine.order_presets import load_order_presets, reset_order_presets, save_order_presets
@@ -466,11 +466,23 @@ def register_orders_routes(
         )
 
     @app.get("/api/orders/archive")
-    def api_orders_archive(request: Request, symbol: str = "", status: str = "", limit: int = 200):
+    def api_orders_archive(request: Request, symbol: str = "", status: str = "", source: str = "", limit: int = 200):
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
-        return engine.orders_archive(symbol=symbol, status=status, limit=limit)
+        return engine.orders_archive(symbol=symbol, status=status, source=source, limit=limit)
+
+    @app.get("/api/orders/archive.csv")
+    def api_orders_archive_csv(request: Request, symbol: str = "", status: str = "", source: str = "", limit: int = 500):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        csv_text = engine.orders_archive_csv(symbol=symbol, status=status, source=source, limit=limit)
+        return Response(
+            content=csv_text,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="orders-archive.csv"'},
+        )
 
     @app.get("/api/orders/global-cancel-token")
     def api_global_cancel_token(request: Request):

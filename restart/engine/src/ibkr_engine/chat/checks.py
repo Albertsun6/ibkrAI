@@ -175,15 +175,19 @@ def stop_side_error(side: str, stop: float, limit: float, last: float | None) ->
 
 def bracket_side_error(
     parent_limit: float,
-    take_profit: float,
-    stop_trigger: float,
-    stop_limit: float,
+    take_profit: float | None,
+    stop_trigger: float | None,
+    stop_limit: float | None,
     last: float | None,
     *,
     reference: ReferencePrice | None = None,
     side: str = "BUY",
 ) -> str:
-    """括号单方向与边界检查：买入开仓止盈在上、止损在下；期权卖出开仓止盈在下、止损在上。"""
+    """括号单方向与边界检查：支持单附止盈/单附止损/双附；买入开仓止盈在上止损在下，期权卖出开仓止盈在下止损在上。"""
+    has_tp = take_profit is not None
+    has_sl = stop_trigger is not None
+    if not has_tp and not has_sl:
+        return "止盈和止损至少要填一个，不能生成空括号单。"
     ref = reference if isinstance(reference, ReferencePrice) and reference.price > 0 else None
     if ref is None:
         ref = coerce_bracket_reference(None, parent_limit, last)
@@ -191,36 +195,39 @@ def bracket_side_error(
         return "没有参考价，不能检查止盈和止损在不在正确的一侧。没有草稿。"
     px = ref.price
     is_sell = str(side or "BUY").strip().upper() == "SELL"
+    eff_sl_limit = float(stop_trigger if stop_limit is None else stop_limit) if has_sl else 0.0
     if is_sell:
-        if take_profit >= parent_limit or take_profit >= px:
+        if has_tp and (float(take_profit) >= parent_limit or float(take_profit) >= px):
             return (
                 f"卖出括号单的止盈买回限价必须低于卖出限价，也必须低于参考价。"
-                f"{ref.line}，卖出限价 {_fmt(parent_limit)}，止盈 {_fmt(take_profit)}。整组没有生成。"
+                f"{ref.line}，卖出限价 {_fmt(parent_limit)}，止盈 {_fmt(float(take_profit))}。整组没有生成。"
             )
-        if stop_trigger <= parent_limit or stop_trigger <= px:
-            return (
-                f"卖出括号单的止损买回触发价必须高于卖出限价，也必须高于参考价。"
-                f"{ref.line}，卖出限价 {_fmt(parent_limit)}，触发价 {_fmt(stop_trigger)}。整组没有生成。"
-            )
-        if stop_limit < stop_trigger:
-            return (
-                f"卖出括号单的止损限价必须高于或等于触发价。触发价 {_fmt(stop_trigger)}，止损限价 {_fmt(stop_limit)}。整组没有生成。"
-            )
+        if has_sl:
+            if float(stop_trigger) <= parent_limit or float(stop_trigger) <= px:
+                return (
+                    f"卖出括号单的止损买回触发价必须高于卖出限价，也必须高于参考价。"
+                    f"{ref.line}，卖出限价 {_fmt(parent_limit)}，触发价 {_fmt(float(stop_trigger))}。整组没有生成。"
+                )
+            if eff_sl_limit < float(stop_trigger):
+                return (
+                    f"卖出括号单的止损限价必须高于或等于触发价。触发价 {_fmt(float(stop_trigger))}，止损限价 {_fmt(eff_sl_limit)}。整组没有生成。"
+                )
         return ""
-    if take_profit <= parent_limit or take_profit <= px:
+    if has_tp and (float(take_profit) <= parent_limit or float(take_profit) <= px):
         return (
             f"止盈限价必须高于买入限价，也必须高于参考价。"
-            f"{ref.line}，买入限价 {_fmt(parent_limit)}，止盈 {_fmt(take_profit)}。整组没有生成。"
+            f"{ref.line}，买入限价 {_fmt(parent_limit)}，止盈 {_fmt(float(take_profit))}。整组没有生成。"
         )
-    if stop_trigger >= parent_limit or stop_trigger >= px:
-        return (
-            f"止损触发价必须低于买入限价，也必须低于参考价。"
-            f"{ref.line}，买入限价 {_fmt(parent_limit)}，触发价 {_fmt(stop_trigger)}。整组没有生成。"
-        )
-    if stop_limit > stop_trigger:
-        return (
-            f"止损限价必须低于或等于触发价。触发价 {_fmt(stop_trigger)}，止损限价 {_fmt(stop_limit)}。整组没有生成。"
-        )
+    if has_sl:
+        if float(stop_trigger) >= parent_limit or float(stop_trigger) >= px:
+            return (
+                f"止损触发价必须低于买入限价，也必须低于参考价。"
+                f"{ref.line}，买入限价 {_fmt(parent_limit)}，触发价 {_fmt(float(stop_trigger))}。整组没有生成。"
+            )
+        if eff_sl_limit > float(stop_trigger):
+            return (
+                f"止损限价必须低于或等于触发价。触发价 {_fmt(float(stop_trigger))}，止损限价 {_fmt(eff_sl_limit)}。整组没有生成。"
+            )
     return ""
 
 

@@ -348,7 +348,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "prepare_order_preview",
-        "description": "按自然语言或结构化参数校验正股/单腿期权订单并生成受服务端摘要锁定的预览确认弹窗（绝不直接报单，也不会下发确认令牌；必须由用户在屏幕上核对后手工点「确认提交」）。",
+        "description": "按自然语言或结构化参数校验正股/单腿期权订单（含开仓单附/双附止盈止损括号单，及持仓平仓/OCA 保护）并生成受服务端摘要锁定的预览确认弹窗（绝不直接报单，也不会下发确认令牌；必须由用户在屏幕上核对后手工点「确认提交」）。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -356,8 +356,8 @@ TOOLS: list[dict[str, Any]] = [
                 "sec_type": {"type": "string", "enum": ["STK", "OPT"], "description": "证券类型：STK(正股，默认) 或 OPT(单腿期权)"},
                 "side": {"type": "string", "enum": ["BUY", "SELL"], "description": "方向：BUY 或 SELL（平仓/OCA 可自动推导）"},
                 "intent": {"type": "string", "enum": ["open", "close", "oca_tp_sl"], "description": "意图：open(开仓，默认) | close(平仓) | oca_tp_sl(持仓OCA止盈止损)"},
-                "qty": {"type": "integer", "description": "股数或期权张数（正整数）"},
-                "order_type": {"type": "string", "enum": ["LMT", "MKT", "STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "OCA"], "description": "委托类型，期权禁止 MKT（默认 LMT）"},
+                "qty": {"type": "integer", "description": "股数或期权张数（正整数；open 开仓必填，仅 close/oca_tp_sl 留空时推导全部可用可平量）"},
+                "order_type": {"type": "string", "enum": ["LMT", "MKT", "STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "OCA"], "description": "委托类型，期权禁止 MKT（默认 LMT；持仓止盈止损配 OCA）"},
                 "limit_price": {"type": "number", "description": "限价价格（与 price_mode 二选一）"},
                 "price_mode": {"type": "string", "enum": ["bid", "ask", "mid", "natural", "last"], "description": "可选快捷报价基准（如 mid 取买卖一中间价）"},
                 "stop_price": {"type": "number", "description": "可选触发/止损价"},
@@ -368,8 +368,8 @@ TOOLS: list[dict[str, Any]] = [
                 "tif": {"type": "string", "enum": ["DAY", "GTC", "IOC", "GTD"], "description": "有效期（默认 DAY）"},
                 "good_till_date": {"type": "string", "description": "GTD 截止时间"},
                 "outside_rth": {"type": "boolean", "description": "是否允许盘前盘后（仅正股适用）"},
-                "take_profit_price": {"type": "number", "description": "可选括号止盈价"},
-                "stop_loss_price": {"type": "number", "description": "可选括号止损价"},
+                "take_profit_price": {"type": "number", "description": "可选附带止盈价（可单独传入形成 2 腿括号单，或与 stop_loss_price 组成 3 腿括号单/持仓 OCA）"},
+                "stop_loss_price": {"type": "number", "description": "可选附带止损触发价（可单独传入形成 2 腿括号单，或与 take_profit_price 组成 3 腿括号单/持仓 OCA）"},
                 "stop_loss_limit": {"type": "number", "description": "可选止损限价"},
                 "underlying_trigger": {
                     "type": "object",

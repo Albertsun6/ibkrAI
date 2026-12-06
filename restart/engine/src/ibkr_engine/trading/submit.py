@@ -427,6 +427,8 @@ def _cancel_preview(client: Any, draft_id: str, order_id: int) -> None:
 
 
 def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int = 0, oca: str = "", transmit: bool = True) -> OutboundOrder:
+    extra = draft.extra or {}
+    sec_type = str(extra.get("sec_type") or "STK").upper()
     order = OutboundOrder()
     order.action = leg["side"]
     order.orderType = leg["order_type"]
@@ -434,9 +436,13 @@ def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int =
     order.lmtPrice = float(leg["limit_price"])
     if leg.get("stop_price"):
         order.auxPrice = float(leg["stop_price"])
-    order.tif = str((draft.extra or {}).get("tif") or "DAY").upper()
-    if order.tif == "GTD" and (draft.extra or {}).get("good_till_date"):
-        order.goodTillDate = str((draft.extra or {})["good_till_date"])
+    order.tif = str(extra.get("tif") or "DAY").upper()
+    if order.tif == "GTD" and extra.get("good_till_date"):
+        order.goodTillDate = str(extra["good_till_date"])
+    if int(parent_id or 0) == 0 and str(leg.get("role") or "") == "parent":
+        order.outsideRth = bool(extra.get("outside_rth")) and sec_type != "OPT"
+    else:
+        order.outsideRth = False
     order.orderRef = permit.draft_id
     if permit.action == "whatif":
         order.whatIf = True
@@ -529,7 +535,18 @@ def _submit_bracket(
             _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="reject", params={"draft_id": draft.id}, order_id=None, status="rejected", detail=message)
             return SubmitOutcome(False, "rejected", message, margin=margin or "拿不到")
         live_ids.append(order_id)
-    parent_id, take_id, stop_id = live_ids
+    role_oid: dict[str, int] = {}
+    for leg, oid in zip(legs, live_ids):
+        r = str(leg.get("role") or "").strip().lower()
+        role_oid["stop_loss" if r == "stop" else r] = int(oid)
+    parent_id = role_oid.get("parent", 0)
+    take_id = role_oid.get("take_profit", 0)
+    stop_id = role_oid.get("stop_loss", 0)
+    if not parent_id or (not take_id and not stop_id):
+        store.release_submit_claim(draft.id, "括号单腿序号异常")
+        message = "括号单主单或子腿编号异常，拒绝提交"
+        _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="reject", params={"draft_id": draft.id}, order_id=None, status="rejected", detail=message)
+        return SubmitOutcome(False, "rejected", message)
     oca = ("b" + draft.id)[:20]
     from ibkr_engine.trading.bracket import make_record, save_record
 
@@ -539,11 +556,17 @@ def _submit_bracket(
     store.set_extra(draft.id, pre_extra)
     save_record(store, draft.id, make_record(parent_id, take_id, stop_id))
 
-    plan = (
-        (legs[0], parent_id, 0, "", False),
-        (legs[1], take_id, parent_id, oca, False),
-        (legs[2], stop_id, parent_id, oca, True),
+    plan = tuple(
+        (
+            leg,
+            int(oid),
+            0 if idx == 0 else parent_id,
+            "" if idx == 0 else oca,
+            idx == len(legs) - 1,
+        )
+        for idx, (leg, oid) in enumerate(zip(legs, live_ids))
     )
+    submit_params = {**_params(draft, credential), "leg_ids": [int(x) for x in live_ids]}
     for idx, (leg, order_id, parent, group, transmit) in enumerate(plan):
         permit = SubmitPermit(draft.id, "place", order_id, True)
         try:
@@ -552,7 +575,7 @@ def _submit_bracket(
             if idx == 0:
                 store.release_submit_claim(draft.id, "报单失败")
                 message = f"报单被拒：{exc}"
-                _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="rejected", detail=message)
+                _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=submit_params, order_id=order_id, status="rejected", detail=message)
                 return SubmitOutcome(False, "rejected", message, order_id=order_id, margin=margin or "拿不到")
             # 第 1 腿以上异常：前序腿已送出，绝不释放提交锁回待确认，防止整组重放
             store.transition(draft.id, DraftState.SUBMITTED, f"partial bracket {channel}", ib_order_id=parent_id)
@@ -566,7 +589,7 @@ def _submit_bracket(
             part_extra["bracket_failed_leg"] = str(leg.get("role") or "")
             store.set_extra(draft.id, part_extra)
             message = f"组合单前序腿已送出（主单 {parent_id}），第 {idx + 1} 腿被拒：{exc}。已锁定防重发，请到「订单」页核对"
-            _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="partial_rejected", detail=message)
+            _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=submit_params, order_id=order_id, status="partial_rejected", detail=message)
             return SubmitOutcome(False, "partial_rejected", message, order_id=parent_id, margin=margin or "拿不到")
     store.transition(draft.id, DraftState.SUBMITTED, f"confirmed {channel}", ib_order_id=parent_id)
     fresh = store.get_draft(draft.id)
@@ -585,7 +608,7 @@ def _submit_bracket(
         actor=actor,
         channel=channel,
         action="place",
-        params=_params(draft, credential),
+        params=submit_params,
         order_id=parent_id,
         status="Submitted",
         detail=margin or "拿不到",
@@ -630,6 +653,7 @@ def _submit_oca_pair(
     store.set_extra(draft.id, pre_extra)
     save_record(store, draft.id, make_record(0, take_id, stop_id))
 
+    oca_params = {**_params(draft, credential), "leg_ids": [take_id, stop_id]}
     for idx, (leg, order_id) in enumerate(((legs[0], take_id), (legs[1], stop_id))):
         permit = SubmitPermit(draft.id, "place", order_id, True, channel=channel)
         try:
@@ -643,7 +667,7 @@ def _submit_oca_pair(
             if idx == 0:
                 store.release_submit_claim(draft.id, "OCA 报单失败")
                 message = f"报单被拒：{exc}"
-                _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="rejected", detail=message)
+                _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=oca_params, order_id=order_id, status="rejected", detail=message)
                 return SubmitOutcome(False, "rejected", message, order_id=order_id)
             # 第1腿已送出，绝不释放提交锁回待确认，防止重放双倍裸仓
             store.transition(draft.id, DraftState.SUBMITTED, f"partial oca {channel}", ib_order_id=take_id)
@@ -656,7 +680,7 @@ def _submit_oca_pair(
             part_extra["oca_failed_leg"] = str(leg.get("role") or "")
             store.set_extra(draft.id, part_extra)
             message = f"OCA 第1腿（{take_id}）已送出，第2腿被拒：{exc}。草稿已锁定，请到委托表核对并撤单重下"
-            _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="partial_rejected", detail=message)
+            _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=oca_params, order_id=order_id, status="partial_rejected", detail=message)
             return SubmitOutcome(False, "partial_rejected", message, order_id=take_id)
     store.transition(draft.id, DraftState.SUBMITTED, f"confirmed oca {channel}", ib_order_id=take_id)
     fresh = store.get_draft(draft.id)
@@ -675,7 +699,7 @@ def _submit_oca_pair(
         actor=actor,
         channel=channel,
         action="place",
-        params=_params(draft, credential),
+        params=oca_params,
         order_id=take_id,
         status="Submitted",
         detail=f"OCA:{oca} ({take_id},{stop_id})",
@@ -711,7 +735,7 @@ def _read_what_if(client: Any) -> dict[str, Any] | None:
 
 
 def _policy_for_draft(draft, moment: datetime):
-    """面板下单区与语音核对单已走 order_ticket 校验，放行扩展订单类型；规则/AI 草稿仍走 9 条默认规则。"""
+    """面板下单区与语音核对单已走 order_ticket 校验，放行扩展订单类型；AI 预览仅额外放行已校验的 2 腿持仓 OCA。"""
     extra = draft.extra or {}
     otype = str(draft.order_type or "").upper()
     source = str(extra.get("source") or "")
@@ -741,6 +765,21 @@ def _policy_for_draft(draft, moment: datetime):
             notional=float(draft.notional_usd or 0),
             multiplier=float(extra.get("multiplier") or (100 if sec_type == "OPT" else 1)),
         )
+    legs = list(extra.get("legs") or [])
+    if source == "ai_preview" and otype == "OCA" and extra.get("oca_pair") and len(legs) == 2:
+        roles = {"stop" if str(leg.get("role") or "").strip().lower() == "stop_loss" else str(leg.get("role") or "").strip().lower() for leg in legs}
+        if roles == {"take_profit", "stop"}:
+            from ibkr_engine.order_policy import PolicyResult
+
+            sec_type = str(extra.get("sec_type") or "STK").upper()
+            return PolicyResult(
+                ok=True,
+                order_type="OCA",
+                tif=str(extra.get("tif") or "DAY"),
+                limit_price=float(draft.limit_price or 0),
+                notional=float(draft.notional_usd or 0),
+                multiplier=float(extra.get("multiplier") or (100 if sec_type == "OPT" else 1)),
+            )
     return apply_order_policy(_policy_spec(draft), now=moment, qty=float(draft.qty), raw_limit=float(draft.limit_price or 0))
 
 
@@ -854,6 +893,28 @@ def _open_confirmed(
     if recital:
         return None, SubmitOutcome(False, "rejected", recital)
     return draft, None
+
+
+def _classify_legs_topology(legs: list, extra: dict[str, Any]) -> tuple[str, str]:
+    """严格 4 拓扑白名单检验，防止异常/残缺多腿静默降级为普通单腿提交。"""
+    if not legs:
+        return "single", ""
+    norm_roles = [
+        "stop" if str(leg.get("role") or "").strip().lower() == "stop_loss" else str(leg.get("role") or "").strip().lower()
+        for leg in legs
+    ]
+    if bool(extra.get("oca_pair")):
+        if len(legs) == 2 and set(norm_roles) == {"take_profit", "stop"}:
+            return "oca_pair", ""
+        return "", "独立止盈止损 OCA 必须恰好包含止盈与止损两条腿"
+    if len(legs) not in {2, 3}:
+        return "", f"括号单仅支持 2 腿或 3 腿，当前收到 {len(legs)} 腿，拒绝下单"
+    if norm_roles[0] != "parent":
+        return "", "括号单第 1 条腿必须为主单（parent），拒绝下单"
+    tail = norm_roles[1:]
+    if tail not in (["take_profit"], ["stop"], ["take_profit", "stop"]):
+        return "", "括号单子腿拓扑非法，仅允许单附止盈、单附止损或双附"
+    return "bracket", ""
 
 
 def submit_confirmed_draft(
@@ -980,8 +1041,14 @@ def submit_confirmed_draft(
     except OrderSubmitForbidden as exc:
         store.release_submit_claim(draft_id, "没有报单客户端")
         return SubmitOutcome(False, "rejected", str(exc))
-    legs = list((draft.extra or {}).get("legs") or [])
-    if len(legs) == 2 and bool((draft.extra or {}).get("oca_pair")):
+    extra = draft.extra or {}
+    legs = list(extra.get("legs") or [])
+    topology, topo_err = _classify_legs_topology(legs, extra)
+    if topo_err:
+        store.release_submit_claim(draft_id, "多腿拓扑非法")
+        _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=topo_err)
+        return SubmitOutcome(False, "rejected", topo_err)
+    if topology == "oca_pair":
         return _submit_oca_pair(
             store,
             broker,
@@ -993,7 +1060,7 @@ def submit_confirmed_draft(
             credential=credential,
             quote_note=quote_note,
         )
-    if len(legs) == 3:
+    if topology == "bracket":
         return _submit_bracket(
             store,
             broker,
@@ -1252,6 +1319,8 @@ def cancel_confirmed_order(
     else:
         if parent_id and parent_id in sent:
             store.transition(draft.id, DraftState.CANCELLED, f"cancel {channel}", ib_order_id=int(parent_id))
+        elif not parent_id and not errors and sent and draft.state in OWNED_STATES:
+            store.transition(draft.id, DraftState.CANCELLED, f"cancel {channel}", ib_order_id=int(sent[0]))
         mark_legs_cancel_sent(store, draft.id, sent)
         if bracket:
             children = [item for item in targets if item != parent_id]
@@ -1712,7 +1781,8 @@ def global_cancel_confirmed(
 
 def _params(draft, credential: dict[str, Any]) -> dict[str, Any]:
     extra = draft.extra or {}
-    return {
+    src = str(extra.get("source") or "")
+    out = {
         "draft_id": draft.id,
         "symbol": draft.symbol,
         "side": draft.side,
@@ -1723,4 +1793,13 @@ def _params(draft, credential: dict[str, Any]) -> dict[str, Any]:
         "channel": credential.get("channel"),
         "confirmed_at": credential.get("confirmed_at"),
         "utterance": credential.get("utterance") or "",
+        "source": src,
+        "ai_initiated": bool(extra.get("ai_initiated") or src == "ai_preview"),
     }
+    if extra.get("preview_ref"):
+        out["preview_ref"] = str(extra.get("preview_ref") or "")
+    if extra.get("ai_run_id"):
+        out["ai_run_id"] = str(extra.get("ai_run_id") or "")
+    if extra.get("ai_note"):
+        out["ai_note"] = str(extra.get("ai_note") or "")[:160].strip()
+    return out

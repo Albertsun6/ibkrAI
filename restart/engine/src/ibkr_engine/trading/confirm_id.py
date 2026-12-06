@@ -230,10 +230,10 @@ def voice_recital_error(draft, credential: dict[str, Any], *, action: str = "sub
     if mismatches:
         return "口述和这张单不一致：" + "、".join(mismatches)
     legs = list(extra.get("legs") or [])
-    if action == "submit" and len(legs) == 3:
+    if action == "submit" and len(legs) >= 2:
         sent = credential.get("legs")
-        if not isinstance(sent, list) or len(sent) != 3:
-            return "这是一组三张单，口头确认要带上每一条腿的方向、数量、类型、价格和预计金额"
+        if not isinstance(sent, list) or len(sent) != len(legs):
+            return f"这是一组 {len(legs)} 张单，口头确认要带上每一条腿的方向、数量、类型、价格和预计金额"
         for index, (leg, item) in enumerate(zip(legs, sent), start=1):
             if not isinstance(item, dict):
                 return f"第 {index} 条腿没有对上"
@@ -245,6 +245,10 @@ def voice_recital_error(draft, credential: dict[str, Any], *, action: str = "sub
                 return f"第 {index} 条腿的数量没有对上"
             if not _near(float(item.get("limit_price") or 0), float(leg.get("limit_price") or 0), 1e-4):
                 return f"第 {index} 条腿的价格没有对上"
+            if leg.get("stop_price") not in (None, "", 0):
+                got_stop = _num(item.get("stop_price"))
+                if got_stop is None or not _near(got_stop, float(leg["stop_price"]), 1e-4):
+                    return f"第 {index} 条腿的触发价没有对上"
             if not _near(float(item.get("notional_usd") or item.get("notional") or 0), float(leg.get("notional_usd") or 0), 0.02):
                 return f"第 {index} 条腿的预计金额没有对上"
     return ""

@@ -558,6 +558,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ocl_perm ON order_change_log(perm_id, at DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ocl_order ON order_change_log(ib_order_id, at DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ocl_draft ON order_change_log(draft_id, at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_submit_oid_at ON submit_log(ib_order_id, at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_submit_draft_at ON submit_log(draft_id, at DESC)")
     conn.execute(
         "CREATE TABLE IF NOT EXISTS ai_sessions ("
         "session_id TEXT PRIMARY KEY, provider TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', "

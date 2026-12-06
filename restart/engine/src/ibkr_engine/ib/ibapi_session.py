@@ -195,8 +195,8 @@ def _merge_order(prev: ObservedOrder | None, incoming: ObservedOrder, *, from_st
     avg_fill_price = incoming.avg_fill_price if incoming.avg_fill_price is not None else prev.avg_fill_price
     last_fill_price = incoming.last_fill_price if incoming.last_fill_price is not None else prev.last_fill_price
     why_held = incoming.why_held or prev.why_held
-    outside_rth = bool(incoming.outside_rth or prev.outside_rth)
-    conditions_summary = incoming.conditions_summary or prev.conditions_summary
+    outside_rth = bool(prev.outside_rth) if from_status else bool(incoming.outside_rth)
+    conditions_summary = prev.conditions_summary if from_status else str(incoming.conditions_summary or "")
     completed_time = incoming.completed_time or prev.completed_time
     completed_status = incoming.completed_status or prev.completed_status
     reject_reason = incoming.reject_reason or prev.reject_reason

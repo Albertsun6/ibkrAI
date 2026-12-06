@@ -817,6 +817,16 @@ def write_ticket_draft(
         }
     if getattr(prepared, "planned_take_profit_price", None) not in (None, "", 0):
         extra["planned_take_profit_price"] = float(prepared.planned_take_profit_price)
+    raw_map = raw or {}
+    if bool(raw_map.get("ai_initiated")) or str(prepared.source or "") == "ai_preview":
+        extra["ai_initiated"] = True
+    if raw_map.get("ai_run_id"):
+        extra["ai_run_id"] = str(raw_map.get("ai_run_id") or "").strip()
+    if raw_map.get("preview_ref"):
+        extra["preview_ref"] = str(raw_map.get("preview_ref") or "").strip()
+    ai_note_val = str(raw_map.get("ai_note") or raw_map.get("note") or "")[:160].strip()
+    if ai_note_val:
+        extra["ai_note"] = ai_note_val
     if prepared.legs:
         if not prepared.oca_pair:
             extra["bracket"] = True
@@ -967,12 +977,52 @@ def order_ticket_commit(
     elif raw_dict.get("client_nonce"):
         commit_source_raw["client_nonce"] = raw_dict.get("client_nonce")
     consumed_ai = bool(consumed.get("ai_initiated"))
+    commit_source_raw["preview_ref"] = f"{pid[:8]}...{pid[-4:]}" if len(pid) > 14 else pid
+    if consumed.get("ai_run_id"):
+        commit_source_raw["ai_run_id"] = str(consumed.get("ai_run_id") or "").strip()
+    if consumed_ai:
+        commit_source_raw["ai_initiated"] = True
+        commit_source_raw["source"] = "ai_preview"
 
     prepared, err = prepare_order_ticket(rt, commit_source_raw)
     if prepared is None:
         return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": err}
     if consumed_ai:
         prepared.source = "ai_preview"
+    frozen_side = str(commit_source_raw.get("side") or "").strip().upper()
+    if frozen_side and prepared.side != frozen_side:
+        return {
+            "ok": False,
+            "placed": False,
+            "status": "conflict",
+            "status_code": 409,
+            "confirmation_waived": False,
+            "draft_id": "",
+            "message": "目标持仓方向自预览后已发生变化，委托方向已漂移，请重新预览核对",
+        }
+    if prepared.intent in {"close", "oca_tp_sl"}:
+        frozen_con = int(commit_source_raw.get("con_id") or 0)
+        if frozen_con > 0 and int(prepared.con_id or 0) > 0 and int(prepared.con_id) != frozen_con:
+            return {
+                "ok": False,
+                "placed": False,
+                "status": "conflict",
+                "status_code": 409,
+                "confirmation_waived": False,
+                "draft_id": "",
+                "message": "目标合约 conId 自预览后已发生变化，请重新预览核对",
+            }
+        frozen_qty = int(commit_source_raw.get("qty") or 0)
+        if frozen_qty > 0 and int(round(float(prepared.qty or 0))) != frozen_qty:
+            return {
+                "ok": False,
+                "placed": False,
+                "status": "conflict",
+                "status_code": 409,
+                "confirmation_waived": False,
+                "draft_id": "",
+                "message": "可用可平仓数量自预览后已发生变化，请重新预览核对",
+            }
     raw = commit_source_raw
     block = owner_confirmation_error(
         {

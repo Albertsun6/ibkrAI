@@ -164,8 +164,8 @@ def frozen_payload_from_prepared(raw: dict[str, Any] | None, prepared: Any) -> d
     legs = list(getattr(prepared, "legs", None) or [])
     tp_leg = next((leg for leg in legs if isinstance(leg, dict) and leg.get("role") == "take_profit"), None)
     sl_leg = next((leg for leg in legs if isinstance(leg, dict) and leg.get("role") == "stop"), None)
-    take_on = bool(tp_leg is not None or _opt_bool(src.get("take_profit")))
-    stop_on = bool(sl_leg is not None or _opt_bool(src.get("stop_loss")))
+    take_on = (tp_leg is not None) if legs else _opt_bool(src.get("take_profit"))
+    stop_on = (sl_leg is not None) if legs else _opt_bool(src.get("stop_loss"))
     tp_price = tp_leg.get("limit_price") if tp_leg else src.get("take_profit_price")
     sl_price = (sl_leg.get("stop_price") or sl_leg.get("limit_price")) if sl_leg else src.get("stop_loss_price")
     sl_limit = sl_leg.get("limit_price") if sl_leg else src.get("stop_loss_limit")
@@ -200,6 +200,7 @@ def frozen_payload_from_prepared(raw: dict[str, Any] | None, prepared: Any) -> d
         "planned_take_profit_price": getattr(prepared, "planned_take_profit_price", None),
         "draft_id": str(src.get("draft_id") or "").strip(),
         "source": str(src.get("source") or getattr(prepared, "source", "ticket") or "ticket"),
+        "ai_note": str(src.get("ai_note") or src.get("note") or "")[:160].strip(),
         "utterance": str(src.get("utterance") or getattr(prepared, "utterance", "") or ""),
     }
 
@@ -406,6 +407,7 @@ class OrderPreviewStore:
             return {
                 "preview_id": pid,
                 "ai_initiated": bool(rec["ai_initiated"]),
+                "ai_run_id": run_key,
                 "source": rec["source"],
                 "frozen_payload": dict(rec["frozen_payload"]),
                 "sheet": dict(rec["sheet"]),
