@@ -686,6 +686,32 @@ html.nav-collapsed #btn-side { background: var(--c-seg-on); color: var(--c-text)
 }
 .ai-live-bar[hidden] { display: none !important; }
 .ai-live-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ai-live-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ai-live-dot { flex: none; }
+.ai-live-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-live-mode {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(0, 173, 162, .35);
+  background: rgba(0, 173, 162, .12);
+  color: var(--c-up);
+  font-size: var(--fs-sm);
+}
+.ai-live-mode.is-fb { border-color: rgba(245, 158, 11, .45); background: rgba(245, 158, 11, .12); color: var(--c-warn, #f59e0b); }
+.ai-live-meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex: none; }
+.ai-live-meter i {
+  display: block;
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--c-up);
+  transform-origin: bottom;
+  transform: scaleY(0.18);
+  transition: transform 70ms linear;
+}
+.ai-live-meter.is-bot i { background: var(--c-brand); }
+.ai-live-drop { color: var(--c-down); font-size: var(--fs-sm); flex: none; }
 .ai-live-cap { color: var(--c-text-2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-live-acts { display: inline-flex; align-items: center; gap: 5px; flex: none; }
 .ai-live-acts button {

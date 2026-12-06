@@ -56,19 +56,15 @@
   var pttStartAt = 0;
   var pttTimer = null;
 
-  // Gemini Live 全双工实时语音 WebSocket 状态
-  var liveWs = null;
-  var liveAudioCtx = null;
-  var liveMicStream = null;
-  var liveScriptNode = null;
-  var livePlayNodes = [];
-  var liveNextTime = 0;
-  var liveMuted = false;
+  // Gemini Live 全双工实时语音 WebSocket 与 AudioWorklet 会话状态
+  var liveSessionGen = 0;
+  var liveSession = null;
   var liveCaption = "";
   var liveUserTurn = null;
   var liveBotTurn = null;
   var liveBotBuf = "";
   var liveUserBuf = "";
+  var LIVE_WS_BACKPRESSURE_BYTES = 65536;
 
   try {
     ttsEnabled = localStorage.getItem("desk.aiTts") === "1";
@@ -264,15 +260,24 @@
     }
   }
 
+  function isLiveOn() {
+    return !!(liveSession && liveSession.state !== "stopped");
+  }
+
+  function isLiveReadyWs() {
+    return !!(liveSession && liveSession.ws && liveSession.ws.readyState === 1);
+  }
+
   function syncSendButton() {
     var btn = $("ai-send");
     var inp = $("ai-q");
     if (!btn) return;
-    var isStop = !!(busy || liveWs);
+    var liveOn = isLiveOn();
+    var isStop = !!(busy || liveOn);
     var hasText = !isStop && !!((inp && String(inp.value || "").trim().length > 0) || pendingImages.length > 0);
     btn.classList.toggle("is-stop", isStop);
     btn.classList.toggle("has-text", hasText);
-    btn.title = liveWs ? "挂断实时通话" : busy ? "停止当前指令" : "发送";
+    btn.title = liveOn ? "挂断实时通话" : busy ? "停止当前指令" : "发送";
   }
 
   function resizeComposerInput() {
@@ -293,7 +298,7 @@
     if (micBtn) micBtn.classList.toggle("is-rec", pttActive);
     var liveBtn = $("ai-live-btn");
     if (liveBtn) {
-      var on = !!liveWs;
+      var on = isLiveOn();
       liveBtn.classList.toggle("is-on", on);
       liveBtn.title = on ? "点击挂断实时语音通话" : "Gemini 4 Live 全双工实时语音对话";
     }
@@ -384,7 +389,7 @@
 
   function startPtt(viaKey) {
     if (pttActive || busy) return;
-    if (liveWs) stopGeminiLive();
+    if (isLiveOn()) stopGeminiLive();
     stopSpeaking();
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -482,113 +487,146 @@
     }
   }
 
-  /* ---------------- Gemini 4 Live 全双工实时双向语音流 ---------------- */
+  /* ---------------- Gemini 4 Live 全双工实时双向语音流（AudioWorklet + 二进制帧） ---------------- */
+  function clampMeter(v) {
+    var n = Number(v);
+    if (!isFinite(n) || n <= 0) return 0;
+    return n >= 1 ? 1 : n;
+  }
+
+  function ensureLiveBarDom(bar) {
+    if (bar.querySelector && bar.querySelector("#ai-live-status")) return;
+    bar.innerHTML =
+      '<div class="ai-live-meta">' +
+        '<div class="ai-live-row">' +
+          '<span class="ai-live-dot" id="ai-live-dot">●</span>' +
+          '<span class="ai-live-status" id="ai-live-status"></span>' +
+          '<span class="ai-live-mode" id="ai-live-mode" hidden></span>' +
+          '<span class="ai-live-meter" id="ai-live-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' +
+          '<span class="ai-live-drop" id="ai-live-drop" hidden></span>' +
+        '</div>' +
+        '<div class="ai-live-cap" id="ai-live-cap" hidden></div>' +
+      '</div>' +
+      '<div class="ai-live-acts">' +
+        '<button type="button" id="ai-live-mute">静音</button>' +
+        '<button type="button" id="ai-live-expand">展开记录</button>' +
+        '<button type="button" id="ai-live-stop" class="is-hang">挂断</button>' +
+      '</div>';
+  }
+
+  function updateLiveMeters() {
+    var bar = $("ai-live-bar");
+    if (!bar || bar.hidden || !liveSession) return;
+    var meter = $("ai-live-meter");
+    if (meter) {
+      var botTalking = !!liveSession.playActive;
+      var rms = clampMeter(botTalking ? liveSession.playRms : (liveSession.muted ? 0 : liveSession.capRms));
+      if (meter.classList) meter.classList.toggle("is-bot", botTalking);
+      var bars = meter.children || [];
+      var weights = [0.55, 0.85, 1.0, 0.8, 0.5];
+      var gain = Math.min(1, rms * 5.2);
+      for (var i = 0; i < bars.length; i++) {
+        var scale = 0.16 + Math.min(0.84, gain * weights[i % weights.length]);
+        if (bars[i] && bars[i].style) bars[i].style.transform = "scaleY(" + scale.toFixed(3) + ")";
+      }
+    }
+    var dropEl = $("ai-live-drop");
+    if (dropEl) {
+      var dropped = Number(liveSession.droppedFrames) || 0;
+      dropEl.hidden = dropped <= 0;
+      dropEl.textContent = dropped > 0 ? "丢帧 " + dropped : "";
+    }
+  }
+
   function renderLiveBar(statusText) {
     var bar = $("ai-live-bar");
     if (!bar) return;
-    if (!liveWs && !statusText) {
+    var sess = liveSession;
+    var active = isLiveOn();
+    if (!active && !statusText) {
       bar.hidden = true;
-      bar.innerHTML = "";
       return;
     }
     bar.hidden = false;
-    var muteLabel = liveMuted ? "已静音" : "静音";
-    var muteCls = liveMuted ? " is-muted" : "";
-    var capHtml = liveCaption ? '<div class="ai-live-cap">' + esc(liveCaption) + "</div>" : "";
-    bar.innerHTML =
-      '<div class="ai-live-meta">' +
-        "<span>● " + esc(statusText || "Gemini 4 Live 通话中（随时开口打断）") + "</span>" +
-        capHtml +
-      "</div>" +
-      '<div class="ai-live-acts">' +
-        '<button type="button" id="ai-live-mute" class="' + muteCls.trim() + '">' + muteLabel + "</button>" +
-        '<button type="button" id="ai-live-expand">' + (sheetOpen ? "收起记录" : "展开记录") + "</button>" +
-        '<button type="button" id="ai-live-stop" class="is-hang">挂断</button>' +
-      "</div>";
-  }
-
-  function clearLivePlayback() {
-    for (var i = 0; i < livePlayNodes.length; i++) {
-      try { livePlayNodes[i].stop(); } catch (_e) {}
+    ensureLiveBarDom(bar);
+    var statusEl = $("ai-live-status");
+    if (statusEl) {
+      var txt = statusText || (sess && sess.statusText) || "Gemini 4 Live 通话中（随时开口打断）";
+      statusEl.textContent = txt;
     }
-    livePlayNodes = [];
-    if (liveAudioCtx) liveNextTime = liveAudioCtx.currentTime;
-  }
-
-  function playPcm24kBase64(b64) {
-    if (!liveAudioCtx || !b64) return;
-    var bin = atob(b64);
-    var len = bin.length >> 1;
-    if (len <= 0) return;
-    var f32 = new Float32Array(len);
-    for (var i = 0; i < len; i++) {
-      var lo = bin.charCodeAt(i * 2);
-      var hi = bin.charCodeAt(i * 2 + 1);
-      var s = (hi << 8) | lo;
-      if (s >= 0x8000) s -= 0x10000;
-      f32[i] = s / 32768;
+    var modeEl = $("ai-live-mode");
+    if (modeEl) {
+      var mode = sess && sess.mode;
+      if (mode === "worklet") {
+        modeEl.hidden = false;
+        modeEl.textContent = "Worklet";
+        if (modeEl.classList) modeEl.classList.remove("is-fb");
+      } else if (mode === "fallback") {
+        modeEl.hidden = false;
+        modeEl.textContent = "兼容模式";
+        if (modeEl.classList) modeEl.classList.add("is-fb");
+      } else {
+        modeEl.hidden = true;
+        modeEl.textContent = "";
+      }
     }
-    var buf = liveAudioCtx.createBuffer(1, len, 24000);
-    buf.getChannelData(0).set(f32);
-    var src = liveAudioCtx.createBufferSource();
-    src.buffer = buf;
-    src.connect(liveAudioCtx.destination);
-    var startAt = Math.max(liveAudioCtx.currentTime + 0.01, liveNextTime);
-    src.start(startAt);
-    liveNextTime = startAt + buf.duration;
-    livePlayNodes.push(src);
-    src.onended = function () {
-      var idx = livePlayNodes.indexOf(src);
-      if (idx >= 0) livePlayNodes.splice(idx, 1);
-    };
-  }
-
-  function floatTo16kPcmBase64(inputF32, inRate) {
-    var ratio = inRate / 16000;
-    var outLen = Math.floor(inputF32.length / ratio);
-    if (outLen <= 0) return "";
-    var bytes = new Uint8Array(outLen * 2);
-    for (var i = 0; i < outLen; i++) {
-      var idx = Math.min(inputF32.length - 1, Math.floor(i * ratio));
-      var s = Math.max(-1, Math.min(1, inputF32[idx]));
-      var v = s < 0 ? s * 0x8000 : s * 0x7fff;
-      var iv = v | 0;
-      bytes[i * 2] = iv & 0xff;
-      bytes[i * 2 + 1] = (iv >> 8) & 0xff;
+    var capEl = $("ai-live-cap");
+    if (capEl) {
+      capEl.hidden = !liveCaption;
+      capEl.textContent = liveCaption || "";
     }
-    var bin = "";
-    for (var j = 0; j < bytes.length; j++) bin += String.fromCharCode(bytes[j]);
-    return btoa(bin);
+    var muteBtn = $("ai-live-mute");
+    if (muteBtn) {
+      var muted = !!(sess && sess.muted);
+      muteBtn.textContent = muted ? "已静音" : "静音";
+      if (muteBtn.classList) muteBtn.classList.toggle("is-muted", muted);
+    }
+    var expBtn = $("ai-live-expand");
+    if (expBtn) expBtn.textContent = sheetOpen ? "收起记录" : "展开记录";
+    updateLiveMeters();
   }
 
   function pushLiveContext() {
-    if (!liveWs || liveWs.readyState !== 1) return;
+    if (!isLiveReadyWs()) return;
     var ctx = currentContext();
     try {
-      liveWs.send(JSON.stringify({ type: "context", page: ctx.page, symbol: ctx.symbol }));
+      liveSession.ws.send(JSON.stringify({ type: "context", page: ctx.page, symbol: ctx.symbol }));
     } catch (_e) {}
   }
 
-  function stopGeminiLive() {
-    clearLivePlayback();
-    if (liveScriptNode) {
-      try { liveScriptNode.disconnect(); } catch (_e) {}
-      liveScriptNode = null;
+  function stopGeminiLive(targetSession) {
+    var sess = liveSession;
+    if (targetSession && sess !== targetSession) {
+      if (targetSession.state !== "stopped") {
+        targetSession.state = "stopped";
+        if (targetSession.audio) {
+          try { targetSession.audio.stop(); } catch (_e) {}
+          targetSession.audio = null;
+        }
+        if (targetSession.ws) {
+          var staleWs = targetSession.ws;
+          targetSession.ws = null;
+          try { staleWs.onmessage = null; staleWs.onerror = null; staleWs.onclose = null; staleWs.close(); } catch (_e2) {}
+        }
+      }
+      return;
     }
-    if (liveMicStream) {
-      liveMicStream.getTracks().forEach(function (t) { try { t.stop(); } catch (_e) {} });
-      liveMicStream = null;
+    if (!sess) {
+      renderLiveBar("");
+      syncVoiceButtons();
+      return;
     }
-    if (liveAudioCtx) {
-      try { liveAudioCtx.close(); } catch (_e) {}
-      liveAudioCtx = null;
+    liveSession = null;
+    sess.state = "stopped";
+    if (sess.audio) {
+      try { sess.audio.stop(); } catch (_e3) {}
+      sess.audio = null;
     }
-    if (liveWs) {
-      var ws = liveWs;
-      liveWs = null;
-      try { ws.close(); } catch (_e) {}
+    if (sess.ws) {
+      var ws = sess.ws;
+      sess.ws = null;
+      try { ws.onmessage = null; ws.onerror = null; ws.onclose = null; ws.close(); } catch (_e4) {}
     }
-    liveMuted = false;
     liveCaption = "";
     liveUserTurn = null;
     liveBotTurn = null;
@@ -599,20 +637,105 @@
   }
 
   function startGeminiLive() {
-    if (liveWs) {
+    if (isLiveOn()) {
       stopGeminiLive();
       return;
     }
     if (pttActive) finishPtt(true);
     stopSpeaking();
 
+    if (root.isSecureContext === false) {
+      appendSysNotice("实时语音需在 localhost 或 HTTPS 安全上下文下使用。");
+      return;
+    }
     var AC = root.AudioContext || root.webkitAudioContext;
-    if (!AC || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (!AC || !root.DeskAILiveAudio || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       appendSysNotice("当前浏览器不支持 Web Audio 实时语音流。");
       return;
     }
 
-    renderLiveBar("正在请求安全票据并连接 Gemini 4 Live...");
+    var myGen = ++liveSessionGen;
+    var barEl = $("ai-live-bar");
+    var workletUrl = (barEl && barEl.getAttribute && barEl.getAttribute("data-worklet-url")) || "/static/ai-live-worklet.js";
+    var sess = {
+      gen: myGen,
+      state: "starting",
+      ws: null,
+      audio: null,
+      audioFmt: "json",
+      muted: false,
+      mode: "",
+      toolsCount: 20,
+      statusText: "正在请求安全票据并连接 Gemini 4 Live...",
+      droppedFrames: 0,
+      capRms: 0,
+      playRms: 0,
+      playActive: false,
+    };
+    liveSession = sess;
+
+    var audio = root.DeskAILiveAudio.createSession({
+      workletUrl: workletUrl,
+      onModeChange: function (m) {
+        if (liveSession !== sess || sess.state === "stopped") return;
+        sess.mode = m;
+        renderLiveBar();
+      },
+      onCaptureLevel: function (rms) {
+        if (liveSession !== sess || sess.state === "stopped") return;
+        sess.capRms = rms;
+        updateLiveMeters();
+      },
+      onPlaybackLevel: function (info) {
+        if (liveSession !== sess || sess.state === "stopped") return;
+        sess.playActive = !!(info && info.active);
+        sess.playRms = info ? info.rms : 0;
+        updateLiveMeters();
+      },
+      onPcmChunk: function (buf) {
+        if (liveSession !== sess || sess.state !== "active" || sess.muted) return;
+        var ws = sess.ws;
+        if (!ws || ws.readyState !== 1) return;
+        if (typeof ws.bufferedAmount === "number" && ws.bufferedAmount >= LIVE_WS_BACKPRESSURE_BYTES) {
+          sess.droppedFrames++;
+          updateLiveMeters();
+          return;
+        }
+        try {
+          if (sess.audioFmt === "bin") {
+            ws.send(buf);
+          } else {
+            var b64 = root.DeskAILiveAudio._dsp.arrayBufferToBase64(buf);
+            if (b64) ws.send(JSON.stringify({ type: "audio", data: b64 }));
+          }
+        } catch (_e) {}
+      },
+      onStreamEnd: function () {
+        if (liveSession !== sess || sess.state !== "active") return;
+        var ws = sess.ws;
+        if (ws && ws.readyState === 1) {
+          try { ws.send(JSON.stringify({ type: "audio_stream_end" })); } catch (_e) {}
+        }
+      },
+      onEnded: function (reason) {
+        if (liveSession !== sess || sess.state === "stopped") return;
+        if (reason) appendSysNotice(reason);
+        stopGeminiLive(sess);
+      },
+    });
+    sess.audio = audio;
+
+    // 必须在点击同步调用栈内创建并唤醒 AudioContext（兼容 Safari/iOS）
+    if (!audio.unlockAudioContext()) {
+      liveSession = null;
+      sess.state = "stopped";
+      appendSysNotice("当前浏览器不支持 Web Audio 实时语音流。");
+      return;
+    }
+
+    syncVoiceButtons();
+    renderLiveBar(sess.statusText);
+
     fetch("/api/ai/live-ticket", {
       method: "POST",
       credentials: "same-origin",
@@ -628,47 +751,51 @@
         });
       })
       .then(function (ticket) {
+        if (liveSession !== sess || sess.state === "stopped") return;
         var proto = location.protocol === "https:" ? "wss:" : "ws:";
-        var ws = new WebSocket(proto + "//" + location.host + "/api/ai/live-ws?ticket=" + encodeURIComponent(ticket));
-        liveWs = ws;
+        var ws = new WebSocket(
+          proto + "//" + location.host + "/api/ai/live-ws?ticket=" + encodeURIComponent(ticket) + "&audio=bin"
+        );
+        ws.binaryType = "arraybuffer";
+        sess.ws = ws;
+        sess.statusText = "正在建立双工通道...";
         syncVoiceButtons();
-        renderLiveBar("正在建立双工通道...");
+        renderLiveBar();
 
         ws.onmessage = function (ev) {
+          if (liveSession !== sess || sess.state === "stopped") return;
+          if (ev.data instanceof ArrayBuffer || (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView && ArrayBuffer.isView(ev.data))) {
+            audio.enqueuePcm24k(ev.data);
+            return;
+          }
           var msg;
           try { msg = JSON.parse(ev.data); } catch (_e) { return; }
+          if (!msg || typeof msg !== "object") return;
           if (msg.type === "ready") {
-            renderLiveBar("Gemini 4 Live 通话中（直连 17 项系统操控）");
+            sess.state = "active";
+            sess.audioFmt = msg.audio_fmt === "bin" ? "bin" : "json";
+            sess.toolsCount = Number(msg.tools_count) || 20;
+            if (msg.output_sample_rate) audio.setOutputSampleRate(msg.output_sample_rate);
+            sess.statusText = "Gemini 4 Live 通话中（直连 " + sess.toolsCount + " 项受控工具）";
+            renderLiveBar();
             pushLiveContext();
-            liveAudioCtx = new AC();
-            liveNextTime = liveAudioCtx.currentTime;
-            navigator.mediaDevices.getUserMedia({
-              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-            }).then(function (stream) {
-              if (!liveWs || !liveAudioCtx) {
-                stream.getTracks().forEach(function (t) { t.stop(); });
-                return;
+            audio.start().then(function (res) {
+              if (liveSession !== sess || sess.state === "stopped") return;
+              if (res && res.mode) {
+                sess.mode = res.mode;
+                renderLiveBar();
               }
-              liveMicStream = stream;
-              var src = liveAudioCtx.createMediaStreamSource(stream);
-              var proc = liveAudioCtx.createScriptProcessor(4096, 1, 1);
-              liveScriptNode = proc;
-              proc.onaudioprocess = function (ae) {
-                if (!liveWs || liveWs.readyState !== 1 || liveMuted) return;
-                var ch = ae.inputBuffer.getChannelData(0);
-                var b64 = floatTo16kPcmBase64(ch, liveAudioCtx.sampleRate);
-                if (b64) liveWs.send(JSON.stringify({ type: "audio", data: b64 }));
-              };
-              src.connect(proc);
-              proc.connect(liveAudioCtx.destination);
             }).catch(function () {
+              if (liveSession !== sess || sess.state === "stopped") return;
               appendSysNotice("无法访问麦克风，请检查系统与浏览器麦克风权限。");
-              stopGeminiLive();
+              stopGeminiLive(sess);
             });
+          } else if (msg.type === "audio_meta") {
+            if (msg.sample_rate) audio.setOutputSampleRate(msg.sample_rate);
           } else if (msg.type === "audio" && msg.data) {
-            playPcm24kBase64(msg.data);
+            audio.enqueuePcm24k(msg.data, msg.sample_rate);
           } else if (msg.type === "interrupted") {
-            clearLivePlayback();
+            audio.clearPlayback();
             liveBotTurn = null;
             liveBotBuf = "";
           } else if (msg.type === "user_transcript" && msg.text) {
@@ -720,24 +847,31 @@
             showSheet(true);
             appendConfirmCard(cardsEl, msg);
           } else if (msg.type === "turn_complete") {
+            audio.drainPlayback();
             liveUserTurn = null;
             liveUserBuf = "";
             if (liveBotBuf) {
               liveBotTurn = null;
               liveBotBuf = "";
             }
+          } else if (msg.type === "go_away") {
+            var tl = msg.time_left ? "（剩余 " + msg.time_left + "）" : "";
+            appendSysNotice("实时语音连接即将到达上游会话时长上限" + tl + "，断开后请重新点击通话。");
+          } else if (msg.type === "rate_limit" && msg.message) {
+            appendSysNotice(msg.message);
           } else if (msg.type === "error") {
             appendSysNotice(msg.error || "实时语音连接失败");
-            stopGeminiLive();
+            stopGeminiLive(sess);
           }
         };
 
-        ws.onerror = function () { stopGeminiLive(); };
-        ws.onclose = function () { stopGeminiLive(); };
+        ws.onerror = function () { stopGeminiLive(sess); };
+        ws.onclose = function () { stopGeminiLive(sess); };
       })
       .catch(function (err) {
+        if (liveSession !== sess || sess.state === "stopped") return;
         appendSysNotice((err && err.message) || "实时语音初始化失败");
-        stopGeminiLive();
+        stopGeminiLive(sess);
       });
   }
 
@@ -1174,10 +1308,10 @@
 
     if (!text && !audioPayload && !imagesPayload.length) return;
 
-    if (liveWs && liveWs.readyState === 1 && text && !audioPayload && !imagesPayload.length) {
+    if (isLiveReadyWs() && text && !audioPayload && !imagesPayload.length) {
       showSheet(true);
       appendUserBubble(text);
-      liveWs.send(JSON.stringify({ type: "text", text: text }));
+      liveSession.ws.send(JSON.stringify({ type: "text", text: text }));
       var qIn = $("ai-q");
       if (qIn) { qIn.value = ""; resizeComposerInput(); }
       return;
@@ -1505,7 +1639,7 @@
       if (ev.target.closest("#ai-close")) {
         stopSpeaking();
         if (pttActive) finishPtt(true);
-        if (liveWs) stopGeminiLive();
+        if (isLiveOn()) stopGeminiLive();
         setModelMenu(false);
         setHistMenu(false);
         showSheet(false);
@@ -1576,13 +1710,20 @@
         syncVoiceButtons();
         return;
       }
-      if (ev.target.closest("#ai-live-btn") || ev.target.closest("#ai-live-stop")) {
+      if (ev.target.closest("#ai-live-stop")) {
+        stopGeminiLive();
+        return;
+      }
+      if (ev.target.closest("#ai-live-btn")) {
         startGeminiLive();
         return;
       }
       if (ev.target.closest("#ai-live-mute")) {
-        liveMuted = !liveMuted;
-        renderLiveBar();
+        if (liveSession) {
+          liveSession.muted = !liveSession.muted;
+          if (liveSession.audio) liveSession.audio.setMuted(liveSession.muted);
+          renderLiveBar();
+        }
         return;
       }
       if (ev.target.closest("#ai-live-expand")) {
@@ -1606,7 +1747,7 @@
       }
       if (ev.target.closest("#ai-send")) {
         var inp = $("ai-q");
-        if (liveWs) {
+        if (isLiveOn()) {
           stopGeminiLive();
         } else if (busy) {
           sendPrompt("stop");
@@ -1724,6 +1865,12 @@
       root.addEventListener("blur", function () {
         if (pttActive) finishPtt(true);
       });
+      root.addEventListener("pagehide", function () {
+        if (isLiveOn()) stopGeminiLive();
+      });
+      root.addEventListener("beforeunload", function () {
+        if (isLiveOn()) stopGeminiLive();
+      });
       root.addEventListener("hashchange", function () {
         renderQuickBar();
         pushLiveContext();
@@ -1738,6 +1885,7 @@
     sendPrompt: sendPrompt,
     resetChat: resetChat,
     applyUiAction: applyUiAction,
+    startGeminiLive: startGeminiLive,
     stopGeminiLive: stopGeminiLive,
     onOpen: onOpen,
     showSheet: showSheet,

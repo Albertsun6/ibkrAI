@@ -13,19 +13,25 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import copy
+import importlib.util
 import json
 import logging
 import os
+import re
 import secrets
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 from typing import Any
 
 import httpx
 import websockets
+from starlette.websockets import WebSocketDisconnect
 
 from ibkr_engine.ai_tools_core import (
     build_system_prompt,
@@ -38,9 +44,25 @@ log = logging.getLogger("ibkr_engine.gemini_live")
 
 GEMINI_WS_BASE = (
     "wss://generativelanguage.googleapis.com/ws/"
-    "google.ai.generativanguage.v1beta.GenerativeService.BidiGenerateContent"
+    "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 )
 GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+
+LIVE_INPUT_SAMPLE_RATE = 16000
+LIVE_OUTPUT_SAMPLE_RATE = 24000
+LIVE_HANDSHAKE_TOTAL_TIMEOUT_SEC = 18.0
+LIVE_MAX_PCM_CHUNK_BYTES = 65536
+LIVE_MAX_TEXT_FRAME_BYTES = 262144
+LIVE_AUDIO_RATE_BYTES_PER_SEC = 131072.0
+LIVE_AUDIO_BURST_BYTES = 196608.0
+LIVE_CONTROL_RATE_PER_SEC = 20.0
+LIVE_CONTROL_BURST = 40.0
+LIVE_MAX_CONCURRENT_TOOLS = 4
+LIVE_TURN_PERSIST_MAX_CHARS = 8000
+
+_PCM_MIME_RE = re.compile(r"^audio/pcm(?:\s*;\s*.*)?$", re.IGNORECASE)
+_PCM_RATE_RE = re.compile(r"(?:^|[;\s])rate=(\d+)", re.IGNORECASE)
+_SECRET_REDACT_RE = re.compile(r"(AIza[A-Za-z0-9_-]{8,}|([?&](?:key|ticket)=)[^&\s\"']+)")
 
 _CACHED_LIVE_MODEL: str = ""
 
@@ -135,18 +157,114 @@ def build_gemini_function_declarations(*, for_live: bool = True) -> list[dict[st
     return decls
 
 
+def _redact_live_err(raw: Any) -> str:
+    txt = str(raw or "")
+    return _SECRET_REDACT_RE.sub(lambda m: f"{m.group(2)}***" if m.group(2) else "***", txt)
+
+
+def _has_python_socks() -> bool:
+    try:
+        return importlib.util.find_spec("python_socks") is not None
+    except Exception:
+        return False
+
+
 def _resolve_external_proxy() -> str | None:
-    """检查环境变量与 macOS 系统代理（优先 HTTP/HTTPS 代理，避免 SOCKS 缺包或守护进程漏环境变量）。"""
+    """检查环境变量与 macOS 系统代理；缺失 python_socks 时跳过 socks 代理以防建连崩溃。"""
     sys_proxies = urllib.request.getproxies()
-    return (
-        os.environ.get("HTTPS_PROXY")
-        or os.environ.get("https_proxy")
-        or os.environ.get("HTTP_PROXY")
-        or os.environ.get("http_proxy")
-        or sys_proxies.get("https")
-        or sys_proxies.get("http")
-        or None
+    candidates = [
+        os.environ.get("HTTPS_PROXY"),
+        os.environ.get("https_proxy"),
+        os.environ.get("HTTP_PROXY"),
+        os.environ.get("http_proxy"),
+        sys_proxies.get("https"),
+        sys_proxies.get("http"),
+        os.environ.get("ALL_PROXY"),
+        os.environ.get("all_proxy"),
+        sys_proxies.get("all"),
+    ]
+    socks_ok = _has_python_socks()
+    for raw in candidates:
+        url = str(raw or "").strip()
+        if not url:
+            continue
+        low = url.lower()
+        if low.startswith("socks") and not socks_ok:
+            log.warning("检测到 SOCKS 代理但未安装 python-socks，跳过该代理尝试直连/HTTP 代理")
+            continue
+        return url
+    return None
+
+
+class _TokenBucket:
+    """单协程使用的轻量令牌桶，限制音频字节率与控制帧速率。"""
+
+    def __init__(self, rate: float, capacity: float) -> None:
+        self._rate = max(1.0, float(rate))
+        self._capacity = max(1.0, float(capacity))
+        self._tokens = self._capacity
+        self._last = time.monotonic()
+
+    def allow(self, cost: float, now: float | None = None) -> bool:
+        t = time.monotonic() if now is None else now
+        if t > self._last:
+            self._tokens = min(self._capacity, self._tokens + (t - self._last) * self._rate)
+            self._last = t
+        if cost <= 0:
+            return True
+        if self._tokens >= cost:
+            self._tokens -= cost
+            return True
+        return False
+
+
+def _is_compression_unsupported(err: Any, close_code: int | None = None) -> bool:
+    if close_code == 1007:
+        return True
+    low = str(err or "").lower()
+    return any(
+        tok in low
+        for tok in (
+            "contextwindowcompression",
+            "slidingwindow",
+            "compression",
+            "unknown name",
+            "cannot find field",
+        )
     )
+
+
+def _is_fatal_auth_error(err: Any) -> bool:
+    low = str(err or "").lower()
+    return any(tok in low for tok in ("api key", "unauthenticated", "permission_denied", "401", "403"))
+
+
+def _parse_pcm_rate(mime_type: str, default: int = LIVE_OUTPUT_SAMPLE_RATE) -> tuple[bool, int]:
+    mime = str(mime_type or "").strip()
+    if mime and not _PCM_MIME_RE.match(mime):
+        return False, default
+    m = _PCM_RATE_RE.search(mime)
+    if not m:
+        return True, default
+    rate = int(m.group(1))
+    if rate < 8000 or rate > 96000:
+        return False, default
+    return True, rate
+
+
+def _decode_pcm_base64(raw_data: Any) -> bytes | None:
+    if isinstance(raw_data, (bytes, bytearray)):
+        raw = bytes(raw_data)
+    elif isinstance(raw_data, str) and raw_data:
+        try:
+            raw = base64.b64decode(raw_data, validate=True)
+        except (binascii.Error, ValueError):
+            return None
+    else:
+        return None
+    if len(raw) < 2 or (len(raw) % 2) != 0:
+        return None
+    return raw
 
 
 async def resolve_live_model(api_key: str) -> str:
@@ -183,18 +301,27 @@ async def resolve_live_model(api_key: str) -> str:
                     _CACHED_LIVE_MODEL = bidi_candidates[0]
                     return bidi_candidates[0]
     except Exception as exc:
-        log.warning("探测 Gemini Live 模型列表失败，使用默认模型：%s", exc)
+        log.warning("探测 Gemini Live 模型列表失败，使用默认模型：%s", _redact_live_err(exc))
 
     return "models/gemini-4-live"
 
 
-def _start_broker_run(action_broker: Any, *, session_id: str = "", provider: str = "") -> tuple[str, str]:
+def _start_broker_run(
+    action_broker: Any,
+    *,
+    session_id: str = "",
+    provider: str = "",
+    persistent: bool = False,
+) -> tuple[str, str]:
     if action_broker is None:
         return ("", "")
     try:
-        return action_broker.start_run(session_id=session_id, provider=provider)
+        return action_broker.start_run(session_id=session_id, provider=provider, persistent=persistent)
     except TypeError:
-        return action_broker.start_run()
+        try:
+            return action_broker.start_run(session_id=session_id, provider=provider)
+        except TypeError:
+            return action_broker.start_run()
 
 
 def _exec_tool_inproc(
@@ -235,20 +362,22 @@ def _persist_ai_turn(
     fn = getattr(store, "append_ai_message", None)
     if not callable(fn) or not session_id:
         return
+    u_clean = str(user_text or "").strip()[:LIVE_TURN_PERSIST_MAX_CHARS]
+    b_clean = str(assistant_text or "").strip()[:LIVE_TURN_PERSIST_MAX_CHARS]
     try:
-        if user_text or attachments_meta:
+        if u_clean or attachments_meta:
             fn(
                 session_id,
                 "user",
-                user_text,
+                u_clean,
                 provider=provider,
                 attachments_meta=attachments_meta or [],
             )
-        if assistant_text or tools:
+        if b_clean or tools:
             fn(
                 session_id,
                 "assistant",
-                assistant_text,
+                b_clean,
                 provider=provider,
                 tools=tools or [],
             )
@@ -263,6 +392,8 @@ async def run_gemini_live_ws(
     news_service: Any,
     ai_broker: Any,
     accepted: bool = False,
+    binary_audio: bool = False,
+    actor: str = "panel",
 ) -> None:
     if not accepted:
         await websocket.accept()
@@ -278,23 +409,45 @@ async def run_gemini_live_ws(
         return
 
     live_session_id = "lv_" + secrets.token_hex(8)
-    primary_model = await resolve_live_model(api_key)
-    override_set = bool((os.environ.get("IBKR_ENGINE_GEMINI_LIVE_MODEL") or "").strip())
-    candidate_models = [primary_model]
-    if not override_set and primary_model != "models/gemini-3.8-live":
-        candidate_models.append("models/gemini-3.8-live")
+    acq_fn = getattr(ai_broker, "acquire_live_session", None)
+    rel_fn = getattr(ai_broker, "release_live_session", None)
+    session_acquired = False
+    if callable(acq_fn):
+        ok_slot, slot_err = acq_fn(live_session_id, actor=actor)
+        if not ok_slot:
+            try:
+                await websocket.send_json({"type": "error", "error": slot_err or "实时语音连接已达上限"})
+            except Exception:
+                pass
+            try:
+                await websocket.close(code=4429)
+            except Exception:
+                pass
+            return
+        session_acquired = True
 
-    run_id, _ = _start_broker_run(ai_broker, session_id=live_session_id, provider=primary_model)
-    ws_url = f"{GEMINI_WS_BASE}?key={api_key}"
-    sys_text = build_system_prompt("live")
-    proxy_url = _resolve_external_proxy()
-    connect_kwargs: dict[str, Any] = {"max_size": 8 * 1024 * 1024, "open_timeout": 12.0}
-    if proxy_url:
-        connect_kwargs["proxy"] = proxy_url
+    run_id = ""
+    turn_state = {"user": "", "bot": ""}
+    active_model = ""
+    try:
+        primary_model = await resolve_live_model(api_key)
+        override_set = bool((os.environ.get("IBKR_ENGINE_GEMINI_LIVE_MODEL") or "").strip())
+        candidate_models = [primary_model]
+        if not override_set and primary_model != "models/gemini-3.8-live":
+            candidate_models.append("models/gemini-3.8-live")
 
-    def _setup_payload(model_name: str) -> dict[str, Any]:
-        return {
-            "setup": {
+        declarations = build_gemini_function_declarations()
+        sys_text = build_system_prompt("live")
+        proxy_url = _resolve_external_proxy()
+        connect_kwargs: dict[str, Any] = {
+            "max_size": 8 * 1024 * 1024,
+            "open_timeout": 8.0,
+            "additional_headers": {"x-goog-api-key": api_key},
+            "proxy": proxy_url,
+        }
+
+        def _setup_payload(model_name: str, *, enable_compression: bool) -> dict[str, Any]:
+            setup_obj: dict[str, Any] = {
                 "model": model_name,
                 "generationConfig": {
                     "responseModalities": ["AUDIO"],
@@ -303,174 +456,393 @@ async def run_gemini_live_ws(
                 "inputAudioTranscription": {},
                 "outputAudioTranscription": {},
                 "systemInstruction": {"parts": [{"text": sys_text}]},
-                "tools": [{"functionDeclarations": build_gemini_function_declarations()}],
+                "tools": [{"functionDeclarations": declarations}],
             }
-        }
+            if enable_compression:
+                setup_obj["contextWindowCompression"] = {"slidingWindow": {}}
+            return {"setup": setup_obj}
 
-    try:
-        active_gws = None
-        active_model = primary_model
-        last_exc: Exception | None = None
-        for idx, cand_model in enumerate(candidate_models):
+        async def _try_handshake(model_name: str, *, enable_compression: bool, timeout_sec: float) -> Any:
+            gws = await websockets.connect(GEMINI_WS_BASE, **connect_kwargs)
             try:
-                gws = await websockets.connect(ws_url, **connect_kwargs)
-                await gws.send(json.dumps(_setup_payload(cand_model), ensure_ascii=False))
-                first_raw = await asyncio.wait_for(gws.recv(), timeout=10.0)
+                await gws.send(
+                    json.dumps(_setup_payload(model_name, enable_compression=enable_compression), ensure_ascii=False)
+                )
+                first_raw = await asyncio.wait_for(gws.recv(), timeout=timeout_sec)
                 first_txt = first_raw.decode("utf-8") if isinstance(first_raw, (bytes, bytearray)) else str(first_raw)
                 first_ev = json.loads(first_txt)
-                if "error" in first_ev:
+                if not isinstance(first_ev, dict) or "error" in first_ev or "setupComplete" not in first_ev:
+                    err_info = first_ev.get("error") if isinstance(first_ev, dict) else first_ev
+                    raise RuntimeError(f"setup 未确认({err_info})")
+                return gws
+            except Exception:
+                try:
                     await gws.close()
-                    raise RuntimeError(str(first_ev["error"]))
-                active_gws = gws
-                active_model = cand_model
-                if idx > 0:
-                    global _CACHED_LIVE_MODEL
-                    _CACHED_LIVE_MODEL = cand_model
+                except Exception:
+                    pass
+                raise
+
+        active_gws = None
+        active_model = primary_model
+        active_compression = True
+        last_exc: Exception | None = None
+        last_stage = "handshake"
+        deadline = time.monotonic() + LIVE_HANDSHAKE_TOTAL_TIMEOUT_SEC
+
+        for idx, cand_model in enumerate(candidate_models):
+            if time.monotonic() >= deadline:
                 break
-            except Exception as exc:
-                last_exc = exc
-                log.warning("Gemini Live 握手模型 %s 失败：%s", cand_model, exc)
-                continue
+            comp_flags = (True, False)
+            for c_idx, use_comp in enumerate(comp_flags):
+                rem = deadline - time.monotonic()
+                if rem <= 0.5:
+                    break
+                try:
+                    last_stage = f"{cand_model}/comp={'on' if use_comp else 'off'}"
+                    active_gws = await _try_handshake(
+                        cand_model,
+                        enable_compression=use_comp,
+                        timeout_sec=min(8.0, max(1.0, rem)),
+                    )
+                    active_model = cand_model
+                    active_compression = use_comp
+                    if idx > 0:
+                        global _CACHED_LIVE_MODEL
+                        _CACHED_LIVE_MODEL = cand_model
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    close_code = getattr(exc, "code", None)
+                    close_reason = getattr(exc, "reason", "")
+                    err_detail = f"{exc} {close_reason}".strip()
+                    log.warning("Gemini Live 握手 %s 失败：%s", last_stage, _redact_live_err(err_detail))
+                    if _is_fatal_auth_error(err_detail):
+                        break
+                    if c_idx == 0 and _is_compression_unsupported(err_detail, close_code=close_code):
+                        continue
+                    break
+            if active_gws is not None or (last_exc and _is_fatal_auth_error(last_exc)):
+                break
 
         if active_gws is None:
-            raise last_exc or RuntimeError("Gemini Live 连接失败")
+            raise last_exc or RuntimeError(f"Gemini Live 握手超时（{last_stage}）")
+
+        run_id, _ = _start_broker_run(
+            ai_broker,
+            session_id=live_session_id,
+            provider=active_model,
+            persistent=True,
+        )
+
+        ws_send_lock = asyncio.Lock()
+        gws_send_lock = asyncio.Lock()
+        closing = asyncio.Event()
+        audio_bucket = _TokenBucket(LIVE_AUDIO_RATE_BYTES_PER_SEC, LIVE_AUDIO_BURST_BYTES)
+        ctrl_bucket = _TokenBucket(LIVE_CONTROL_RATE_PER_SEC, LIVE_CONTROL_BURST)
+        tool_sem = asyncio.Semaphore(LIVE_MAX_CONCURRENT_TOOLS)
+        tool_tasks: dict[str, asyncio.Task[None]] = {}
+        last_rate_warn_at = 0.0
+        current_out_rate = LIVE_OUTPUT_SAMPLE_RATE
+
+        async def _ws_send_json(payload: dict[str, Any]) -> None:
+            async with ws_send_lock:
+                await websocket.send_json(payload)
+
+        async def _ws_send_bytes(data: bytes) -> None:
+            async with ws_send_lock:
+                await websocket.send_bytes(data)
+
+        async def _gws_send_json(gws_conn: Any, payload: dict[str, Any]) -> None:
+            raw_json = json.dumps(payload, ensure_ascii=False)
+            async with gws_send_lock:
+                await gws_conn.send(raw_json)
+
+        async def _flush_turn_state() -> None:
+            if turn_state["user"] or turn_state["bot"]:
+                u_snap, b_snap = turn_state["user"], turn_state["bot"]
+                turn_state["user"], turn_state["bot"] = "", ""
+                await asyncio.to_thread(
+                    _persist_ai_turn,
+                    engine,
+                    session_id=live_session_id,
+                    provider=active_model,
+                    user_text=u_snap,
+                    assistant_text=b_snap,
+                )
+
+        async def _run_tool_call(gws_conn: Any, call_key: str, fname: str, fid: Any, fargs: dict[str, Any]) -> None:
+            try:
+                async with tool_sem:
+                    if closing.is_set():
+                        return
+                    await _ws_send_json({"type": "tool_call", "tool": fname})
+                    res_obj = await asyncio.to_thread(
+                        _exec_tool_inproc, engine, news_service, ai_broker, run_id, fname, fargs
+                    )
+                    if closing.is_set():
+                        return
+                    if ai_broker is not None:
+                        for ui_ev in ai_broker.drain_events(run_id):
+                            await _ws_send_json(ui_ev)
+                    resp_entry: dict[str, Any] = {"name": fname, "response": {"result": res_obj}}
+                    if fid is not None:
+                        resp_entry["id"] = fid
+                    await _gws_send_json(gws_conn, {"toolResponse": {"functionResponses": [resp_entry]}})
+            except asyncio.CancelledError:
+                pass
+            except Exception as exc:
+                log.warning("Gemini Live 工具 %s 执行异常：%s", fname, _redact_live_err(exc))
+            finally:
+                tool_tasks.pop(call_key, None)
 
         async with active_gws as gws:
-            await websocket.send_json({"type": "ready", "model": active_model, "session_id": live_session_id})
+            await _ws_send_json(
+                {
+                    "type": "ready",
+                    "model": active_model,
+                    "session_id": live_session_id,
+                    "audio_fmt": "bin" if binary_audio else "json",
+                    "tools_count": len(declarations),
+                    "input_sample_rate": LIVE_INPUT_SAMPLE_RATE,
+                    "output_sample_rate": LIVE_OUTPUT_SAMPLE_RATE,
+                    "compression": active_compression,
+                }
+            )
             last_ctx_banner = ""
-            turn_state = {"user": "", "bot": ""}
+
+            async def _maybe_warn_rate() -> None:
+                nonlocal last_rate_warn_at
+                now = time.monotonic()
+                if now - last_rate_warn_at >= 5.0:
+                    last_rate_warn_at = now
+                    try:
+                        await _ws_send_json({"type": "rate_limit", "message": "上行音频速率过高，已限流保护"})
+                    except Exception:
+                        pass
 
             async def _browser_to_gemini() -> None:
                 nonlocal last_ctx_banner
-                while True:
-                    raw = await websocket.receive_text()
-                    msg = json.loads(raw)
-                    mtype = msg.get("type")
-                    if mtype == "audio" and msg.get("data"):
-                        await gws.send(
-                            json.dumps(
-                                {
-                                    "realtimeInput": {
-                                        "audio": {
-                                            "mimeType": "audio/pcm;rate=16000",
-                                            "data": msg["data"],
-                                        }
+                while not closing.is_set():
+                    try:
+                        pkt = await websocket.receive()
+                    except WebSocketDisconnect:
+                        return
+                    if pkt.get("type") == "websocket.disconnect":
+                        return
+
+                    bin_data = pkt.get("bytes")
+                    if bin_data is not None:
+                        if len(bin_data) > LIVE_MAX_PCM_CHUNK_BYTES:
+                            await websocket.close(code=1009, reason="音频帧超限")
+                            return
+                        if len(bin_data) < 2 or (len(bin_data) % 2) != 0:
+                            continue
+                        if not audio_bucket.allow(float(len(bin_data))):
+                            await _maybe_warn_rate()
+                            continue
+                        b64_pcm = base64.b64encode(bin_data).decode("ascii")
+                        await _gws_send_json(
+                            gws,
+                            {
+                                "realtimeInput": {
+                                    "audio": {
+                                        "mimeType": f"audio/pcm;rate={LIVE_INPUT_SAMPLE_RATE}",
+                                        "data": b64_pcm,
                                     }
                                 }
-                            )
+                            },
                         )
-                    elif mtype == "text" and msg.get("text"):
-                        await gws.send(
-                            json.dumps(
-                                {
-                                    "realtimeInput": {
-                                        "text": str(msg["text"]),
+                        continue
+
+                    txt_data = pkt.get("text")
+                    if txt_data is None:
+                        continue
+                    if len(txt_data.encode("utf-8")) > LIVE_MAX_TEXT_FRAME_BYTES:
+                        await websocket.close(code=1009, reason="文本帧超限")
+                        return
+                    try:
+                        msg = json.loads(txt_data)
+                    except Exception:
+                        continue
+                    if not isinstance(msg, dict):
+                        continue
+                    mtype = msg.get("type")
+                    if mtype == "audio":
+                        raw_b64 = msg.get("data")
+                        if not isinstance(raw_b64, str) or not raw_b64:
+                            continue
+                        if len(raw_b64) > ((LIVE_MAX_PCM_CHUNK_BYTES * 4) // 3) + 16:
+                            await websocket.close(code=1009, reason="音频帧超限")
+                            return
+                        try:
+                            pcm = base64.b64decode(raw_b64, validate=True)
+                        except (binascii.Error, ValueError):
+                            continue
+                        if len(pcm) > LIVE_MAX_PCM_CHUNK_BYTES:
+                            await websocket.close(code=1009, reason="音频帧超限")
+                            return
+                        if len(pcm) < 2 or (len(pcm) % 2) != 0:
+                            continue
+                        if not audio_bucket.allow(float(len(pcm))):
+                            await _maybe_warn_rate()
+                            continue
+                        norm_b64 = base64.b64encode(pcm).decode("ascii")
+                        await _gws_send_json(
+                            gws,
+                            {
+                                "realtimeInput": {
+                                    "audio": {
+                                        "mimeType": f"audio/pcm;rate={LIVE_INPUT_SAMPLE_RATE}",
+                                        "data": norm_b64,
                                     }
-                                },
-                                ensure_ascii=False,
-                            )
+                                }
+                            },
                         )
+                    elif mtype == "audio_stream_end":
+                        if ctrl_bucket.allow(1.0):
+                            await _gws_send_json(gws, {"realtimeInput": {"audioStreamEnd": True}})
+                    elif mtype == "text" and isinstance(msg.get("text"), str) and msg.get("text"):
+                        if ctrl_bucket.allow(1.0):
+                            await _gws_send_json(
+                                gws,
+                                {"realtimeInput": {"text": msg["text"][:4000]}},
+                            )
                     elif mtype == "context":
                         banner = format_context_banner(msg)
-                        if banner and banner != last_ctx_banner:
+                        if banner and banner != last_ctx_banner and ctrl_bucket.allow(1.0):
                             last_ctx_banner = banner
-                            await gws.send(
-                                json.dumps(
-                                    {
-                                        "clientContent": {
-                                            "turns": [{"role": "user", "parts": [{"text": banner.strip()}]}],
-                                            "turnComplete": False,
-                                        }
-                                    },
-                                    ensure_ascii=False,
-                                )
+                            await _gws_send_json(
+                                gws,
+                                {
+                                    "clientContent": {
+                                        "turns": [{"role": "user", "parts": [{"text": banner.strip()}]}],
+                                        "turnComplete": False,
+                                    }
+                                },
                             )
 
             async def _gemini_to_browser() -> None:
+                nonlocal current_out_rate
                 async for raw in gws:
                     text_msg = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
-                    ev = json.loads(text_msg)
+                    try:
+                        ev = json.loads(text_msg)
+                    except Exception:
+                        continue
+                    if not isinstance(ev, dict):
+                        continue
+
+                    ga = ev.get("goAway")
+                    if isinstance(ga, dict):
+                        await _ws_send_json({"type": "go_away", "time_left": str(ga.get("timeLeft") or "")})
 
                     sc = ev.get("serverContent")
                     if isinstance(sc, dict):
                         if sc.get("interrupted"):
-                            await websocket.send_json({"type": "interrupted"})
-                            if turn_state["user"] or turn_state["bot"]:
-                                u_snap, b_snap = turn_state["user"], turn_state["bot"]
-                                turn_state["user"], turn_state["bot"] = "", ""
-                                await asyncio.to_thread(
-                                    _persist_ai_turn,
-                                    engine,
-                                    session_id=live_session_id,
-                                    provider=active_model,
-                                    user_text=u_snap,
-                                    assistant_text=b_snap,
-                                )
+                            await _ws_send_json({"type": "interrupted"})
+                            await _flush_turn_state()
                         in_tr = sc.get("inputTranscription")
                         if isinstance(in_tr, dict) and in_tr.get("text"):
                             turn_state["user"] += str(in_tr["text"])
-                            await websocket.send_json({"type": "user_transcript", "text": in_tr["text"]})
+                            await _ws_send_json({"type": "user_transcript", "text": str(in_tr["text"])})
                         out_tr = sc.get("outputTranscription")
                         if isinstance(out_tr, dict) and out_tr.get("text"):
                             turn_state["bot"] += str(out_tr["text"])
-                            await websocket.send_json({"type": "bot_transcript", "text": out_tr["text"]})
+                            await _ws_send_json({"type": "bot_transcript", "text": str(out_tr["text"])})
                         mturn = sc.get("modelTurn")
                         if isinstance(mturn, dict):
                             for part in (mturn.get("parts") or []):
+                                if not isinstance(part, dict):
+                                    continue
                                 inl = part.get("inlineData")
-                                if isinstance(inl, dict) and inl.get("data"):
-                                    await websocket.send_json({"type": "audio", "data": inl["data"]})
+                                if not isinstance(inl, dict) or not inl.get("data"):
+                                    continue
+                                ok_mime, rate = _parse_pcm_rate(str(inl.get("mimeType") or ""))
+                                if not ok_mime:
+                                    continue
+                                pcm_bytes = _decode_pcm_base64(inl.get("data"))
+                                if pcm_bytes is None:
+                                    continue
+                                if binary_audio:
+                                    if rate != current_out_rate:
+                                        current_out_rate = rate
+                                        await _ws_send_json({"type": "audio_meta", "sample_rate": rate})
+                                    await _ws_send_bytes(pcm_bytes)
+                                else:
+                                    await _ws_send_json(
+                                        {
+                                            "type": "audio",
+                                            "data": str(inl["data"]),
+                                            "sample_rate": rate,
+                                        }
+                                    )
                         if sc.get("turnComplete"):
-                            await websocket.send_json({"type": "turn_complete"})
-                            if turn_state["user"] or turn_state["bot"]:
-                                u_snap, b_snap = turn_state["user"], turn_state["bot"]
-                                turn_state["user"], turn_state["bot"] = "", ""
-                                await asyncio.to_thread(
-                                    _persist_ai_turn,
-                                    engine,
-                                    session_id=live_session_id,
-                                    provider=active_model,
-                                    user_text=u_snap,
-                                    assistant_text=b_snap,
-                                )
+                            await _ws_send_json({"type": "turn_complete"})
+                            await _flush_turn_state()
+
+                    t_cancel = ev.get("toolCallCancellation")
+                    if isinstance(t_cancel, dict):
+                        for cid in (t_cancel.get("ids") or []):
+                            task = tool_tasks.pop(str(cid), None)
+                            if task is not None and not task.done():
+                                task.cancel()
 
                     tc = ev.get("toolCall")
                     if isinstance(tc, dict) and tc.get("functionCalls"):
-                        f_resps = []
-                        for fc in tc["functionCalls"]:
+                        for idx_fc, fc in enumerate(tc["functionCalls"]):
+                            if not isinstance(fc, dict):
+                                continue
                             fname = str(fc.get("name") or "")
                             fid = fc.get("id")
+                            call_key = str(fid if fid is not None else f"anon_{idx_fc}_{time.monotonic_ns()}")
+                            if call_key in tool_tasks:
+                                continue
                             fargs = fc.get("args") if isinstance(fc.get("args"), dict) else {}
-                            await websocket.send_json({"type": "tool_call", "tool": fname})
-                            res_obj = await asyncio.to_thread(
-                                _exec_tool_inproc, engine, news_service, ai_broker, run_id, fname, fargs
+                            tool_tasks[call_key] = asyncio.create_task(
+                                _run_tool_call(gws, call_key, fname, fid, fargs)
                             )
-                            for ui_ev in ai_broker.drain_events(run_id):
-                                await websocket.send_json(ui_ev)
-                            resp_entry: dict[str, Any] = {"name": fname, "response": {"result": res_obj}}
-                            if fid is not None:
-                                resp_entry["id"] = fid
-                            f_resps.append(resp_entry)
-                        await gws.send(json.dumps({"toolResponse": {"functionResponses": f_resps}}, ensure_ascii=False))
 
+            b2g_task = asyncio.create_task(_browser_to_gemini())
+            g2b_task = asyncio.create_task(_gemini_to_browser())
             done, pending = await asyncio.wait(
-                [asyncio.create_task(_browser_to_gemini()), asyncio.create_task(_gemini_to_browser())],
+                [b2g_task, g2b_task],
                 return_when=asyncio.FIRST_COMPLETED,
             )
-            for task in pending:
+            closing.set()
+            to_cancel = list(pending) + [t for t in tool_tasks.values() if not t.done()]
+            for task in to_cancel:
                 task.cancel()
+            if to_cancel:
+                await asyncio.gather(*to_cancel, return_exceptions=True)
+            await _flush_turn_state()
             for task in done:
                 exc = task.exception()
-                if exc and not isinstance(exc, Exception):
+                if exc is not None:
                     raise exc
     except Exception as exc:
-        log.info("Gemini Live 会话结束或异常：%s", exc)
+        safe_err = _redact_live_err(exc)
+        log.info("Gemini Live 会话结束或异常：%s", safe_err)
         try:
-            await websocket.send_json({"type": "error", "error": f"实时语音连接中断：{str(exc)[:140]}"})
+            await websocket.send_json({"type": "error", "error": f"实时语音连接中断：{safe_err[:140]}"})
         except Exception:
             pass
     finally:
-        ai_broker.finish_run(run_id)
+        if active_model:
+            try:
+                await asyncio.to_thread(
+                    _persist_ai_turn,
+                    engine,
+                    session_id=live_session_id,
+                    provider=active_model,
+                    user_text=turn_state["user"],
+                    assistant_text=turn_state["bot"],
+                )
+            except Exception:
+                pass
+        if ai_broker is not None and run_id:
+            ai_broker.finish_run(run_id)
+        if session_acquired and callable(rel_fn):
+            rel_fn(live_session_id)
         try:
             await websocket.close()
         except Exception:

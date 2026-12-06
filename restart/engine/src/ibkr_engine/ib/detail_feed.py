@@ -292,6 +292,56 @@ def _call_contract(make_contract, symbol: str, con_id: int, exchange: str = "SMA
         )
 
 
+def _is_no_security_def(code: int, message: str) -> bool:
+    """识别 IB 200（无匹配合约/描述有歧义，兼容中英文 Gateway 文案）。"""
+    if int(code) == 200:
+        return True
+    msg = str(message or "")
+    low = msg.lower()
+    return "no security definition" in low or "未找到该请求的证券定义" in msg
+
+
+def _is_pacing_error(message: str) -> bool:
+    msg = str(message or "")
+    low = msg.lower()
+    return "pacing" in low or "频率" in msg or "节奏" in msg
+
+
+def _is_permission_error(code: int, message: str) -> bool:
+    if int(code) in (162, 354, 10187, 10089, 10090):
+        return True
+    msg = str(message or "")
+    low = msg.lower()
+    return (
+        "permission" in low
+        or "subscription" in low
+        or "权限" in msg
+        or "订阅" in msg
+    )
+
+
+def _classify_hist_backoff(
+    code: int,
+    message: str,
+    t: float,
+    *,
+    default_sec: float = BACKOFF_HIST_OTHER_SEC,
+) -> tuple[float, bool]:
+    if _is_pacing_error(message):
+        return t + BACKOFF_HIST_PACING_SEC, True
+    if _is_no_security_def(code, message):
+        return t + BACKOFF_CONTRACT_SEC, False
+    if _is_permission_error(code, message):
+        return t + BACKOFF_HIST_PERMISSION_SEC, False
+    return t + default_sec, False
+
+
+def _format_req_label(sym: str, kind: str, extra_key: str = "") -> str:
+    if extra_key:
+        return f"{sym}({kind}:{extra_key})"
+    return f"{sym}({kind})"
+
+
 def _rth_value(raw: Any, default: int = 1) -> int:
     """0 是合法的 useRTH。不能写成 `int(raw or 1)`，否则盘前盘后缓存会被读成常规时段。"""
     if raw is None or raw == "":
@@ -330,6 +380,7 @@ class _Sym:
         self.iv_bars: list[dict[str, Any]] = []
         self.iv_bars_at = 0.0
         self.iv_bars_req: int | None = None
+        self.iv_bars_sent = 0.0
         self.iv_bars_buf: list[dict[str, Any]] = []
         self.iv_bars_retry_at = 0.0
         self.pacing_until = 0.0
@@ -400,8 +451,12 @@ class DetailFeed:
             st.active_key = key
             st.active_rth = rth
             st.want_overnight = rth == 0 and not spec.volume_lot
-            if con_id and not st.con_id:
-                st.con_id = int(con_id)
+            new_con = int(con_id or 0)
+            if new_con > 0 and new_con != int(st.con_id or 0):
+                st.con_id = new_con
+                st.contract_retry_at = 0.0
+                st.contract_error = ""
+                self._clear_smart_backoff_locked(st)
             if key != DAY_SERIES_KEY and key not in st.extras:
                 st.extras[key] = _Extra(key, spec.bar_size, spec.duration, rth, spec.label)
             if st.want_overnight:
@@ -573,6 +628,13 @@ class DetailFeed:
                     st.ovn_contract_req = None
                     st.ovn_contract_error = "夜盘合约资料请求超时"
                     st.ovn_contract_retry_at = t + BACKOFF_HIST_OTHER_SEC
+                if st.iv_bars_req is not None and t - st.iv_bars_sent > HIST_TIMEOUT_SEC:
+                    req = st.iv_bars_req
+                    send("cancelHistoricalData", req, now=t)
+                    self._by_req.pop(req, None)
+                    st.iv_bars_req = None
+                    st.iv_bars_buf = []
+                    st.iv_bars_retry_at = t + BACKOFF_HIST_OTHER_SEC
                 if not wanted:
                     if st.stream_req is not None:
                         send("cancelMktData", st.stream_req, now=t)
@@ -580,31 +642,57 @@ class DetailFeed:
                         st.stream_req = None
                     continue
                 self._load_disk_locked(st)
-                # 1) 合约资料
+                # 1) 合约资料（先登记再 send，避免 send 内同步 on_error 时漏匹配）
                 if (
                     st.contract_req is None
                     and (not st.contract_at or wall - st.contract_at > CONTRACT_TTL_SEC)
                     and t >= st.contract_retry_at
                 ):
                     req = next_req()
-                    if send("reqContractDetails", req, make_contract(st.symbol, st.con_id), now=t):
-                        st.contract_req = req
-                        st.contract_sent = t
-                        st.contract_rows = []
-                        self._by_req[req] = (st.symbol, "contract")
+                    entry = (st.symbol, "contract")
+                    st.contract_req = req
+                    st.contract_sent = t
+                    st.contract_rows = []
+                    self._by_req[req] = entry
+                    ok = False
+                    try:
+                        ok = bool(send("reqContractDetails", req, make_contract(st.symbol, st.con_id), now=t))
+                    finally:
+                        if not ok and self._by_req.get(req) == entry:
+                            self._by_req.pop(req, None)
+                            if st.contract_req == req:
+                                st.contract_req = None
+                                st.contract_sent = 0.0
                 if st.contract_req is not None and t - st.contract_sent < CONTRACT_WAIT_SEC and not st.con_id:
                     continue  # 先等 conId，避免同名歧义
                 con_id = st.con_id or int(st.contract.get("con_id") or 0)
-                # 2) 行情流
+                # 2) 行情流（先登记再 send）
                 if st.stream_req is None and t >= st.stream_retry_at:
                     if self._stream_count_locked() < MAX_STREAMS:
                         req = next_req()
-                        if send(
-                            "reqMktData", req, make_contract(st.symbol, con_id), GENERIC_TICKS, False, False, [], now=t
-                        ):
-                            st.stream_req = req
-                            st.stream_error = ""
-                            self._by_req[req] = (st.symbol, "stream")
+                        entry = (st.symbol, "stream")
+                        st.stream_req = req
+                        st.stream_error = ""
+                        self._by_req[req] = entry
+                        ok = False
+                        try:
+                            ok = bool(
+                                send(
+                                    "reqMktData",
+                                    req,
+                                    make_contract(st.symbol, con_id),
+                                    GENERIC_TICKS,
+                                    False,
+                                    False,
+                                    [],
+                                    now=t,
+                                )
+                            )
+                        finally:
+                            if not ok and self._by_req.get(req) == entry:
+                                self._by_req.pop(req, None)
+                                if st.stream_req == req:
+                                    st.stream_req = None
                 # 3) 夜盘合约（要 primaryExchange）。不占历史请求名额，可和 SMART K 线同时在途。
                 self._maybe_overnight_contract_locked(st, send, next_req, make_contract, t, wall)
                 # 4) 页面正在看的非日 K 周期。优先于日 K，这样切到分时不用等日 K 先回来。
@@ -614,28 +702,7 @@ class DetailFeed:
                 # 6) 日 K（报价回退、52 周高低、分时昨收都要用）。同一只同时只挂一条。
                 fresh = st.bars_at and wall - st.bars_at < bars_ttl(wall)
                 if not fresh and st.bars_req is None and not self._extra_busy(st) and self._hist_wait_locked(st, t) == 0:
-                    req = next_req()
-                    ok = send(
-                        "reqHistoricalData",
-                        req,
-                        make_contract(st.symbol, con_id),
-                        "",
-                        DURATION,
-                        BAR_SIZE,
-            WHAT_TO_SHOW,
-            1,
-            FORMAT_DATE_DAILY,
-            False,
-            [],
-            now=t,
-        )
-                    if ok:
-                        st.bars_req = req
-                        st.bars_sent = t
-                        st.bars_last_sent = t
-                        st.bars_buf = []
-                        self._hist_sent.append(t)
-                        self._by_req[req] = (st.symbol, "bars")
+                    self._issue_daily_locked(st, send, next_req, make_contract, t)
             self._pump_daily_locked(send, next_req, make_contract, t, wall)
 
     def open_stream_ids(self) -> list[int]:
@@ -650,7 +717,7 @@ class DetailFeed:
             return ids
 
     def reset_requests(self) -> None:
-        """断线：在途请求作废，缓存保留。"""
+        """断线：在途请求作废，缓存与 *_retry_at 退避时间保留（防重连立刻撞墙）。"""
         with self._lock:
             self._by_req.clear()
             for st in self._syms.values():
@@ -670,6 +737,40 @@ class DetailFeed:
     def owns(self, req_id: int) -> bool:
         with self._lock:
             return int(req_id) in self._by_req
+
+    def req_label(self, req_id: int) -> str:
+        """返回在途请求的人类可读标签 `SYM(kind)`；未命中返回空串。"""
+        if req_id is None or int(req_id) < 0:
+            return ""
+        with self._lock:
+            hit = self._by_req.get(int(req_id))
+            if hit is None:
+                return ""
+            sym, kind, extra_key = self._unpack(hit)
+            return _format_req_label(sym, kind, extra_key)
+
+    def _apply_smart_backoff_locked(self, st: _Sym, retry_at: float) -> None:
+        """SMART 合约无定义（code 200）时同域联动退避，避免 bars/xbar/ivbars/stream 轮番重试；绝不触碰 |ovn 夜盘。"""
+        st.bars_retry_at = max(st.bars_retry_at, retry_at)
+        st.iv_bars_retry_at = max(st.iv_bars_retry_at, retry_at)
+        st.stream_retry_at = max(st.stream_retry_at, retry_at)
+        for key, ex in st.extras.items():
+            if not str(key).endswith("|ovn"):
+                ex.retry_at = max(ex.retry_at, retry_at)
+
+    def _clear_smart_backoff_locked(self, st: _Sym) -> None:
+        """SMART 合约身份/主交易所更新时解锁非夜盘请求退避；绝不解冻夜盘与自身无定义夜盘。"""
+        st.bars_retry_at = 0.0
+        st.iv_bars_retry_at = 0.0
+        st.stream_retry_at = 0.0
+        for key, ex in st.extras.items():
+            if not str(key).endswith("|ovn"):
+                ex.retry_at = 0.0
+
+    def _clear_ovn_backoff_locked(self, st: _Sym) -> None:
+        for key, ex in st.extras.items():
+            if str(key).endswith("|ovn"):
+                ex.retry_at = 0.0
 
     # ---- ibapi 回调 ----
     def on_tick_price(self, req_id: int, tick_type: int, price: Any) -> bool:
@@ -828,30 +929,38 @@ class DetailFeed:
                 return True
             # 多个结果时优先美元、美国主交易所上的股份或有限合伙单位。
             best = choose_listed_contract(rows)
+            old_con = int(st.con_id or int(st.contract.get("con_id") or 0))
+            old_primary = str(st.contract.get("primary_exchange") or "")
             st.contract = best
             st.contract_at = self._wall()
             st.contract_error = ""
             if best["con_id"] and not st.con_id:
                 st.con_id = best["con_id"]
+            new_con = int(st.con_id or int(best.get("con_id") or 0))
+            new_primary = str(best.get("primary_exchange") or "")
+            if (new_con > 0 and new_con != old_con) or (new_primary and new_primary != old_primary):
+                self._clear_smart_backoff_locked(st)
             self._save_disk_locked(st)
             return True
 
-    def on_error(self, req_id: int, code: int, message: str) -> bool:
-        """是详情页的请求就处理并返回 True。"""
+    def on_error_with_label(self, req_id: int, code: int, message: str) -> tuple[bool, str]:
+        """处理详情页请求错误并返回 `(是否归属详情页, 请求标签)`，同一把锁内原子取出标签。"""
         if req_id is None or int(req_id) < 0:
-            return False
+            return False, ""
         with self._lock:
             hit = self._by_req.get(int(req_id))
             if hit is None:
-                return False
+                return False, ""
             sym, kind, extra_key = self._unpack(hit)
+            label = _format_req_label(sym, kind, extra_key)
             st = self._syms.get(sym)
             if st is None:
-                return True
+                self._by_req.pop(int(req_id), None)
+                return True, label
             if int(code) in INFO_CODES:
                 if int(code) == 10167 and st.md_type < 3:
                     st.md_type = 3
-                return True
+                return True, label
             text = f"IB {code}：{message}".strip()
             t = self._clock()
             self._by_req.pop(int(req_id), None)
@@ -868,42 +977,51 @@ class DetailFeed:
                 st.bars_req = None
                 st.bars_buf = []
                 st.bars_error = text
-                low = (message or "").lower()
-                if "pacing" in low:
-                    st.bars_retry_at = t + BACKOFF_HIST_PACING_SEC
-                    st.pacing_until = t + BACKOFF_HIST_PACING_SEC
-                elif int(code) in (162, 354, 10187, 10089, 10090) or "permission" in low or "subscription" in low:
-                    st.bars_retry_at = t + BACKOFF_HIST_PERMISSION_SEC
+                if _is_no_security_def(code, message):
+                    self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
                 else:
-                    st.bars_retry_at = t + BACKOFF_HIST_OTHER_SEC
+                    retry_at, is_pacing = _classify_hist_backoff(code, message, t, default_sec=BACKOFF_HIST_OTHER_SEC)
+                    st.bars_retry_at = retry_at
+                    if is_pacing:
+                        st.pacing_until = retry_at
             elif kind == "ivbars":
                 st.iv_bars_req = None
                 st.iv_bars_buf = []
-                low = (message or "").lower()
-                if "pacing" in low:
-                    st.iv_bars_retry_at = t + BACKOFF_HIST_PACING_SEC
-                    st.pacing_until = t + BACKOFF_HIST_PACING_SEC
+                if _is_no_security_def(code, message):
+                    self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
                 else:
-                    st.iv_bars_retry_at = t + BACKOFF_HIST_PERMISSION_SEC
+                    retry_at, is_pacing = _classify_hist_backoff(code, message, t, default_sec=BACKOFF_HIST_PERMISSION_SEC)
+                    st.iv_bars_retry_at = retry_at
+                    if is_pacing:
+                        st.pacing_until = retry_at
             elif kind == "xbar":
                 extra = st.extras.get(extra_key)
                 if extra is not None:
                     extra.req = None
                     extra.buf = []
                     extra.error = text
-                    low = (message or "").lower()
-                    if "pacing" in low:
-                        extra.retry_at = t + BACKOFF_HIST_PACING_SEC
-                        st.pacing_until = t + BACKOFF_HIST_PACING_SEC
-                    elif int(code) in (162, 354, 10187, 10089, 10090) or "permission" in low or "subscription" in low:
-                        extra.retry_at = t + BACKOFF_HIST_PERMISSION_SEC
+                    if _is_no_security_def(code, message):
+                        if str(extra_key).endswith("|ovn"):
+                            extra.retry_at = t + BACKOFF_CONTRACT_SEC
+                        else:
+                            self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
                     else:
-                        extra.retry_at = t + BACKOFF_HIST_OTHER_SEC
+                        retry_at, is_pacing = _classify_hist_backoff(code, message, t, default_sec=BACKOFF_HIST_OTHER_SEC)
+                        extra.retry_at = retry_at
+                        if is_pacing:
+                            st.pacing_until = retry_at
             else:
                 st.stream_req = None
                 st.stream_error = text
-                st.stream_retry_at = t + BACKOFF_STREAM_SEC
-            return True
+                if _is_no_security_def(code, message):
+                    self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
+                else:
+                    st.stream_retry_at = t + BACKOFF_STREAM_SEC
+            return True, label
+
+    def on_error(self, req_id: int, code: int, message: str) -> bool:
+        """是详情页的请求就处理并返回 True。"""
+        return self.on_error_with_label(req_id, code, message)[0]
 
     # ---- 内部 ----
     def _get(self, sym: str) -> _Sym:
@@ -1033,54 +1151,82 @@ class DetailFeed:
                 continue
             con_id = st.con_id or int(st.contract.get("con_id") or 0)
             req = next_req()
-            ok = send(
-                "reqHistoricalData",
-                req,
-                make_contract(st.symbol, con_id),
-                "",
-                DURATION,
-                BAR_SIZE,
-                "OPTION_IMPLIED_VOLATILITY",
-                1,
-                FORMAT_DATE_DAILY,
-                False,
-                [],
-                now=t,
-            )
+            entry = (st.symbol, "ivbars")
+            prev_last_sent = st.bars_last_sent
+            st.iv_bars_req = req
+            st.iv_bars_sent = t
+            st.bars_last_sent = t
+            st.iv_bars_buf = []
+            self._by_req[req] = entry
+            ok = False
+            try:
+                ok = bool(
+                    send(
+                        "reqHistoricalData",
+                        req,
+                        make_contract(st.symbol, con_id),
+                        "",
+                        DURATION,
+                        BAR_SIZE,
+                        "OPTION_IMPLIED_VOLATILITY",
+                        1,
+                        FORMAT_DATE_DAILY,
+                        False,
+                        [],
+                        now=t,
+                    )
+                )
+            finally:
+                if not ok and self._by_req.get(req) == entry:
+                    self._by_req.pop(req, None)
+                    if st.iv_bars_req == req:
+                        st.iv_bars_req = None
+                        st.iv_bars_sent = 0.0
+                    st.bars_last_sent = prev_last_sent
             if ok:
-                st.iv_bars_req = req
-                st.bars_last_sent = t
-                st.iv_bars_buf = []
                 self._hist_sent.append(t)
-                self._by_req[req] = (st.symbol, "ivbars")
                 issued = True
         self._iv_wanted = kept
 
     def _issue_daily_locked(self, st: _Sym, send, next_req, make_contract, t: float) -> bool:
         con_id = st.con_id or int(st.contract.get("con_id") or 0)
         req = next_req()
-        ok = send(
-            "reqHistoricalData",
-            req,
-            make_contract(st.symbol, con_id),
-            "",
-            DURATION,
-            BAR_SIZE,
-            WHAT_TO_SHOW,
-            1,
-            FORMAT_DATE_DAILY,
-            False,
-            [],
-            now=t,
-        )
-        if not ok:
-            return False
+        entry = (st.symbol, "bars")
+        prev_last_sent = st.bars_last_sent
         st.bars_req = req
         st.bars_sent = t
         st.bars_last_sent = t
         st.bars_buf = []
+        st.bars_error = ""
+        self._by_req[req] = entry
+        ok = False
+        try:
+            ok = bool(
+                send(
+                    "reqHistoricalData",
+                    req,
+                    make_contract(st.symbol, con_id),
+                    "",
+                    DURATION,
+                    BAR_SIZE,
+                    WHAT_TO_SHOW,
+                    1,
+                    FORMAT_DATE_DAILY,
+                    False,
+                    [],
+                    now=t,
+                )
+            )
+        finally:
+            if not ok and self._by_req.get(req) == entry:
+                self._by_req.pop(req, None)
+                if st.bars_req == req:
+                    st.bars_req = None
+                    st.bars_sent = 0.0
+                st.bars_last_sent = prev_last_sent
+        if not ok:
+            return False
         self._hist_sent.append(t)
-        self._by_req[req] = (st.symbol, "bars")
         return True
 
     def _quote_extended_locked(self, st: _Sym) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -1117,13 +1263,21 @@ class DetailFeed:
             return
         req = next_req()
         contract = _call_contract(make_contract, st.symbol, 0, exchange="OVERNIGHT", primary_exchange=primary)
-        if not send("reqContractDetails", req, contract, now=t):
-            return
+        entry = (st.symbol, "ovncon")
         st.ovn_contract_req = req
         st.ovn_contract_sent = t
         st.ovn_rows = []
         st.ovn_contract_error = ""
-        self._by_req[req] = (st.symbol, "ovncon")
+        self._by_req[req] = entry
+        ok = False
+        try:
+            ok = bool(send("reqContractDetails", req, contract, now=t))
+        finally:
+            if not ok and self._by_req.get(req) == entry:
+                self._by_req.pop(req, None)
+                if st.ovn_contract_req == req:
+                    st.ovn_contract_req = None
+                    st.ovn_contract_sent = 0.0
 
     def _maybe_overnight_hist_locked(self, st: _Sym, send, next_req, make_contract, t: float, wall: float) -> None:
         if not st.want_overnight:
@@ -1146,29 +1300,41 @@ class DetailFeed:
         primary = str(st.ovn_contract.get("primary_exchange") or st.contract.get("primary_exchange") or "")
         req = next_req()
         contract = _call_contract(make_contract, st.symbol, 0, exchange="OVERNIGHT", primary_exchange=primary)
-        ok = send(
-            "reqHistoricalData",
-            req,
-            contract,
-            "",
-            extra.duration,
-            extra.bar_size,
-            WHAT_TO_SHOW,
-            0,
-            FORMAT_DATE_INTRADAY,
-            False,
-            [],
-            now=t,
-        )
-        if not ok:
-            return
+        entry = (st.symbol, "xbar", extra.key)
+        prev_last_sent = st.bars_last_sent
         extra.req = req
         extra.sent = t
         extra.buf = []
         extra.error = ""
         st.bars_last_sent = t
-        self._hist_sent.append(t)
-        self._by_req[req] = (st.symbol, "xbar", extra.key)
+        self._by_req[req] = entry
+        ok = False
+        try:
+            ok = bool(
+                send(
+                    "reqHistoricalData",
+                    req,
+                    contract,
+                    "",
+                    extra.duration,
+                    extra.bar_size,
+                    WHAT_TO_SHOW,
+                    0,
+                    FORMAT_DATE_INTRADAY,
+                    False,
+                    [],
+                    now=t,
+                )
+            )
+        finally:
+            if not ok and self._by_req.get(req) == entry:
+                self._by_req.pop(req, None)
+                if extra.req == req:
+                    extra.req = None
+                    extra.sent = 0.0
+                st.bars_last_sent = prev_last_sent
+        if ok:
+            self._hist_sent.append(t)
 
     def _finish_ovn_contract_locked(self, st: _Sym) -> bool:
         st.ovn_contract_req = None
@@ -1180,9 +1346,15 @@ class DetailFeed:
             return True
         rows.sort(key=lambda r: (r["currency"] != "USD", not r.get("trading_hours")))
         best = rows[0]
+        old_ovn_con = int(st.ovn_contract.get("con_id") or 0)
+        old_ovn_hours = str(st.ovn_contract.get("trading_hours") or "")
         st.ovn_contract = best
         st.ovn_contract_at = self._wall()
         st.ovn_contract_error = ""
+        if (int(best.get("con_id") or 0) > 0 and int(best.get("con_id") or 0) != old_ovn_con) or (
+            str(best.get("trading_hours") or "") and str(best.get("trading_hours") or "") != old_ovn_hours
+        ):
+            self._clear_ovn_backoff_locked(st)
         self._save_disk_locked(st)
         return True
 
@@ -1201,29 +1373,41 @@ class DetailFeed:
         if self._extra_wait_locked(st, extra, t) != 0:
             return
         req = next_req()
-        ok = send(
-            "reqHistoricalData",
-            req,
-            make_contract(st.symbol, con_id),
-            "",
-            extra.duration,
-            extra.bar_size,
-            WHAT_TO_SHOW,
-            extra.use_rth,
-            FORMAT_DATE_DAILY if _date_only_bar_size(extra.bar_size) else FORMAT_DATE_INTRADAY,
-            False,
-            [],
-            now=t,
-        )
-        if not ok:
-            return
+        entry = (st.symbol, "xbar", extra.key)
+        prev_last_sent = st.bars_last_sent
         extra.req = req
         extra.sent = t
         extra.buf = []
         extra.error = ""
         st.bars_last_sent = t
-        self._hist_sent.append(t)
-        self._by_req[req] = (st.symbol, "xbar", extra.key)
+        self._by_req[req] = entry
+        ok = False
+        try:
+            ok = bool(
+                send(
+                    "reqHistoricalData",
+                    req,
+                    make_contract(st.symbol, con_id),
+                    "",
+                    extra.duration,
+                    extra.bar_size,
+                    WHAT_TO_SHOW,
+                    extra.use_rth,
+                    FORMAT_DATE_DAILY if _date_only_bar_size(extra.bar_size) else FORMAT_DATE_INTRADAY,
+                    False,
+                    [],
+                    now=t,
+                )
+            )
+        finally:
+            if not ok and self._by_req.get(req) == entry:
+                self._by_req.pop(req, None)
+                if extra.req == req:
+                    extra.req = None
+                    extra.sent = 0.0
+                st.bars_last_sent = prev_last_sent
+        if ok:
+            self._hist_sent.append(t)
 
     def _unpack(self, hit: tuple) -> tuple[str, str, str]:
         if len(hit) >= 3:

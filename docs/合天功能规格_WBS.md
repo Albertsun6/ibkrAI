@@ -28,7 +28,7 @@
 | **模块 4** | **跟踪**（持仓 / 保证金 / 新闻 / 追溯） | `Capability` *(横切风控面)* | 待按五层模板展开 |
 | **模块 5** | **调仓**（平仓 / OCA / 展期 / 批次回配） | `Value Stream` | 待按五层模板展开 |
 | **模块 6** | **报告**（双人分账 / TWR / 日报） | `Value Stream` | 待按五层模板展开 |
-| **AI 横切** | **AI 副驾与语音**（Gemini 4 多模态 / 悬浮胶囊） | `Business Role & Service` | **一期底座 + 二期核心包已上线（[ADR-0004](adr/0004-ai-copilot-gemini4-multimodal-dock.md) / [ADR-0005](adr/0005-ai-tier0-fastpath-and-readonly-tools.md) · 改撤预览与 `AudioWorklet` 待排期）** |
+| **AI 横切** | **AI 副驾与语音**（Gemini 4 多模态 / 悬浮胶囊） | `Business Role & Service` | **一期底座 + 二期（Tier-0 + `AudioWorklet` 双工音频管线 [ADR-0006](adr/0006-gemini-live-audioworklet-pipeline.md)）已上线；改撤预览待立项** |
 | **支撑 7–8** | **基础配置 & 数据系统支撑** | `Support Node` | 待按五层模板展开 |
 
 ---
@@ -120,7 +120,7 @@
 | **A.1.1** | 多模态推理 | 全线 Gemini 4 引擎与真流式 SSE | 对接 `:streamGenerateContent?alt=sse` 输出 `delta` 增量、重组 `thoughtSignature`、跨模型剥离签名，并保留 `Codex CLI` 与折叠高级模式 | **已上线（一期）**（替代旧 `gemini-3-flash-preview` 阻塞式请求） |
 | **A.1.2** | 多模态推理 | 原生音频直传与截图理解 | 支持 `Option+Space` / 按住 `🎙` 录制原生音频及最多 2 张贴图直发 Gemini 4，彻底去除 Web Speech STT 中间层 | **已上线（一期）** |
 | **A.2.1** | 悬浮交互 | 底部悬浮命令胶囊与上浮结果卡 | `#ai-mask` 改为底栏上方 `44px` 居中悬浮胶囊，按需上浮可宽阅结果卡，支持 Markdown 表格、可点击标的胶囊与 `Esc` 逐层收起 | **已上线（一期）** |
-| **A.2.2** | 悬浮交互 | Gemini 4 Live 灵动条与上下文同步 | 实时双向语音通话就地化为胶囊灵动条（静音/挂断/字幕），并在切换页面/个股时自动注入清洗后的上下文 | **已上线（一期）**；语音采集降噪与 `AudioWorklet` 升级归 **二期缺口** |
+| **A.2.2** | 悬浮交互 | Gemini 4 Live 灵动条与上下文同步 | 实时双向语音通话就地化为胶囊灵动条（静音/电平/模式/挂断/字幕），采用独立 `AudioWorklet` 音频线程 + 二进制 WS + 上下文滑动压缩，并在切换页面/个股时自动注入清洗后上下文 | **已上线（二期 · [ADR-0006](adr/0006-gemini-live-audioworklet-pipeline.md)）**：完成 `AudioWorklet` 采集播放、二进制帧、防串话与降级闭环（MacBook 外放回声/自打断待实机通话抽检） |
 | **A.2.3** | 悬浮交互 | Tier-0 零模型瞬时指令层 | 纯确定性正则识别极简切页/查报价指令，`< 50ms` 离线瞬时响应 | **已上线（二期 · [ADR-0005](adr/0005-ai-tier0-fastpath-and-readonly-tools.md)）**（严格整句白名单直通本地引擎；高波排行首次冷缓存读盘除外） |
 | **A.3.1** | 受控工具 | 单源 20 项工具核与统一 Prompt | `ai_tools_core.py` 合并进程内与 MCP 双轨，补齐 `greeks` / `fill_notices` / 新闻时间摘要与统一 System Prompt | **已上线（一期底座 + 二期 17→20 扩容）** |
 | **A.3.2** | 受控工具 | 交易台深度只读与预览扩展 | 补入选股活跃排行、`alarm_notices` 保证金告警、`order_change_log` 挂单轨迹及引擎既有挂单改撤预览（严禁碰手工单） | **部分上线（二期 · [ADR-0005](adr/0005-ai-tier0-fastpath-and-readonly-tools.md)）**：已上线 `picks_screener_rank`、`risk_and_alarms`、`order_history_trace` 三项只读工具；引擎既有挂单改撤预览待独立安全门立项 |

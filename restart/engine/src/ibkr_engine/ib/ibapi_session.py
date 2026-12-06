@@ -1064,10 +1064,17 @@ class IbapiBroker:
         if self._note_book_error(req_id, code, message, now=now):
             self.monitor.note_error(code, key=f"book-{code}", message=f"盘口 req={req_id}：{message}")
             return
-        if req_id is not None and req_id >= 0 and self.detail.owns(req_id):
-            if self.detail.on_error(req_id, code, message):
-                self.monitor.note_error(code, key=f"detail-{code}", message=f"详情页请求 req={req_id}：{message}")
-                log.info("详情页请求 req=%s code=%s %s", req_id, code, message)
+        if req_id is not None and req_id >= 0:
+            handled, label = self.detail.on_error_with_label(req_id, code, message)
+            if handled:
+                tag = label or f"req={req_id}"
+                self.monitor.note_error(
+                    code,
+                    key=f"detail-{code}",
+                    message=f"详情页请求 {tag} req={req_id}：{message}",
+                    detail_label=label,
+                )
+                log.info("详情页请求 %s req=%s code=%s %s", label or "-", req_id, code, message)
                 return
         if code == IB_ERR_ACCOUNT_SUMMARY_MAX:
             self._acct_summary_live = max(self._acct_summary_live, ACCOUNT_SUMMARY_HARD_CAP)
