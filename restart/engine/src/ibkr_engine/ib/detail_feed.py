@@ -326,6 +326,12 @@ class _Sym:
         self.bars_buf: list[dict[str, Any]] = []
         self.bars_error = ""
         self.bars_retry_at = 0.0
+        # 1 年期权隐含波动率日线（OPTION_IMPLIED_VOLATILITY，用于 IV Rank / IV 百分位）
+        self.iv_bars: list[dict[str, Any]] = []
+        self.iv_bars_at = 0.0
+        self.iv_bars_req: int | None = None
+        self.iv_bars_buf: list[dict[str, Any]] = []
+        self.iv_bars_retry_at = 0.0
         self.pacing_until = 0.0
         # 当前页面要的周期。默认日 K，不额外发请求。
         self.active_view = "day"
@@ -369,6 +375,7 @@ class DetailFeed:
         self._hist_sent: deque[float] = deque()
         # 名单日 K 回填。不设 wanted_at，因此不会订行情。
         self._daily_wanted: list[str] = []
+        self._iv_wanted: list[str] = []
 
     # ---- 页面调用 ----
     def want(
@@ -412,6 +419,17 @@ class DetailFeed:
                     continue
                 self._daily_wanted.append(sym)
                 have.add(sym)
+
+    def queue_iv_bars(self, symbols: list[str]) -> None:
+        """把需要回填 1 年期权 IV 序列的代码排进低优队列（仅在人工手动扫描时触发，不自动后台乱跑）。"""
+        with self._lock:
+            have_iv = set(self._iv_wanted)
+            for raw in symbols:
+                sym = ib_symbol(raw)
+                if not SYMBOL_RE.match(sym) or sym in have_iv:
+                    continue
+                self._iv_wanted.append(sym)
+                have_iv.add(sym)
 
     def release(self, symbol: str | None = None) -> list[int]:
         """页面离开或退出登录：立刻丢掉行情线。返回要 cancelMktData 的 reqId。
@@ -627,6 +645,7 @@ class DetailFeed:
     def open_hist_ids(self) -> list[int]:
         with self._lock:
             ids = [st.bars_req for st in self._syms.values() if st.bars_req is not None]
+            ids += [st.iv_bars_req for st in self._syms.values() if st.iv_bars_req is not None]
             ids += [ex.req for st in self._syms.values() for ex in st.extras.values() if ex.req is not None]
             return ids
 
@@ -638,6 +657,8 @@ class DetailFeed:
                 st.stream_req = None
                 st.bars_req = None
                 st.bars_buf = []
+                st.iv_bars_req = None
+                st.iv_bars_buf = []
                 for ex in st.extras.values():
                     ex.req = None
                     ex.buf = []
@@ -703,6 +724,13 @@ class DetailFeed:
                 if row is not None:
                     extra.buf.append(row)
                 return True
+            iv_st = self._kind_sym(req_id, "ivbars")
+            if iv_st is not None:
+                day = _bar_date(getattr(bar, "date", ""))
+                close_iv = normalize_iv(getattr(bar, "close", None))
+                if day and close_iv is not None:
+                    iv_st.iv_bars_buf.append({"date": day, "close": close_iv})
+                return True
             st = self._kind_sym(req_id, "bars")
             if st is None:
                 return False
@@ -736,6 +764,18 @@ class DetailFeed:
                     extra.error = f"IB 没有返回{extra.label}"
                     extra.retry_at = self._clock() + BACKOFF_HIST_OTHER_SEC
                 extra.buf = []
+                return True
+            iv_st = self._kind_sym(req_id, "ivbars")
+            if iv_st is not None:
+                self._by_req.pop(int(req_id), None)
+                iv_st.iv_bars_req = None
+                if iv_st.iv_bars_buf:
+                    iv_st.iv_bars = sorted(iv_st.iv_bars_buf, key=lambda r: r["date"])
+                    iv_st.iv_bars_at = self._wall()
+                    self._save_disk_locked(iv_st)
+                else:
+                    iv_st.iv_bars_retry_at = self._clock() + BACKOFF_HIST_PERMISSION_SEC
+                iv_st.iv_bars_buf = []
                 return True
             st = self._kind_sym(req_id, "bars")
             if st is None:
@@ -836,6 +876,15 @@ class DetailFeed:
                     st.bars_retry_at = t + BACKOFF_HIST_PERMISSION_SEC
                 else:
                     st.bars_retry_at = t + BACKOFF_HIST_OTHER_SEC
+            elif kind == "ivbars":
+                st.iv_bars_req = None
+                st.iv_bars_buf = []
+                low = (message or "").lower()
+                if "pacing" in low:
+                    st.iv_bars_retry_at = t + BACKOFF_HIST_PACING_SEC
+                    st.pacing_until = t + BACKOFF_HIST_PACING_SEC
+                else:
+                    st.iv_bars_retry_at = t + BACKOFF_HIST_PERMISSION_SEC
             elif kind == "xbar":
                 extra = st.extras.get(extra_key)
                 if extra is not None:
@@ -911,6 +960,8 @@ class DetailFeed:
         for st in self._syms.values():
             if st.bars_req is not None:
                 n += 1
+            if st.iv_bars_req is not None:
+                n += 1
             n += sum(1 for ex in st.extras.values() if ex.req is not None)
         return n
 
@@ -933,7 +984,7 @@ class DetailFeed:
         已经盖住上一个交易日的从队列拿掉。
         刚取回来仍然不够新的，6 小时内不再要，避免空转把预算打满。
         """
-        if not self._daily_wanted:
+        if not self._daily_wanted and not self._iv_wanted:
             return
         as_of = last_us_equity_session(datetime.fromtimestamp(wall, tz=timezone.utc))
         room = self._hist_room_locked(t)
@@ -958,6 +1009,52 @@ class DetailFeed:
             if self._issue_daily_locked(st, send, next_req, make_contract, t):
                 issued = True
         self._daily_wanted = kept
+        if not issued and room and self._iv_wanted:
+            self._pump_iv_locked(send, next_req, make_contract, t, wall, as_of)
+
+    def _pump_iv_locked(self, send, next_req, make_contract, t: float, wall: float, as_of: date) -> None:
+        """低优回填 1 年期权 IV 日序列（OPTION_IMPLIED_VOLATILITY）。仅在日 K 队列本拍空闲且有余量时每拍至多 1 条。"""
+        kept: list[str] = []
+        issued = False
+        iv_ttl = 24 * 3600.0
+        for sym in self._iv_wanted:
+            st = self._get(sym)
+            self._load_disk_locked(st)
+            if st.iv_bars and st.iv_bars_at and wall - st.iv_bars_at < iv_ttl:
+                continue
+            kept.append(sym)
+            if issued or not bars_cover_returns(st.bars, as_of):
+                continue
+            if self._symbol_hist_busy(st) or st.iv_bars_req is not None:
+                continue
+            if t < st.iv_bars_retry_at or t < st.pacing_until:
+                continue
+            if t < st.bars_last_sent + HIST_SAME_SYMBOL_GAP_SEC:
+                continue
+            con_id = st.con_id or int(st.contract.get("con_id") or 0)
+            req = next_req()
+            ok = send(
+                "reqHistoricalData",
+                req,
+                make_contract(st.symbol, con_id),
+                "",
+                DURATION,
+                BAR_SIZE,
+                "OPTION_IMPLIED_VOLATILITY",
+                1,
+                FORMAT_DATE_DAILY,
+                False,
+                [],
+                now=t,
+            )
+            if ok:
+                st.iv_bars_req = req
+                st.bars_last_sent = t
+                st.iv_bars_buf = []
+                self._hist_sent.append(t)
+                self._by_req[req] = (st.symbol, "ivbars")
+                issued = True
+        self._iv_wanted = kept
 
     def _issue_daily_locked(self, st: _Sym, send, next_req, make_contract, t: float) -> bool:
         con_id = st.con_id or int(st.contract.get("con_id") or 0)
@@ -1190,6 +1287,9 @@ class DetailFeed:
         if not st.bars and isinstance(raw.get("bars"), list):
             st.bars = [r for r in raw["bars"] if isinstance(r, dict) and r.get("date")]
             st.bars_at = float(raw.get("bars_at") or 0.0)
+        if not st.iv_bars and isinstance(raw.get("iv_bars"), list):
+            st.iv_bars = [r for r in raw["iv_bars"] if isinstance(r, dict) and r.get("date")]
+            st.iv_bars_at = float(raw.get("iv_bars_at") or 0.0)
         try:
             stamp_rev = int(raw.get("intraday_stamp_rev") or 0)
         except (TypeError, ValueError):
@@ -1236,6 +1336,8 @@ class DetailFeed:
             "intraday_stamp_rev": INTRADAY_STAMP_REV,
             "bars": st.bars,
             "bars_at": st.bars_at,
+            "iv_bars": st.iv_bars,
+            "iv_bars_at": st.iv_bars_at,
             "contract": st.contract,
             "contract_at": st.contract_at,
             "overnight_contract": st.ovn_contract,

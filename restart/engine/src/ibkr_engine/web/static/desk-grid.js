@@ -16,11 +16,20 @@
       { k: "pb", t: "市净率", group: "估值与股息", w: 88, defaultHidden: true },
       { k: "dy", t: "股息率", group: "估值与股息", w: 92 },
       { k: "r5", t: "5日涨幅", group: "阶段涨幅", w: 92, absSort: 1, defaultHidden: true },
-      { k: "ytd", t: "年初至今", group: "阶段涨幅", w: 96, absSort: 1, defaultHidden: true }
+      { k: "ytd", t: "年初至今", group: "阶段涨幅", w: 96, absSort: 1, defaultHidden: true },
+      { k: "adr20", t: "20日ADR%", group: "波动率与动能", w: 92, defaultHidden: true },
+      { k: "atr20", t: "20日ATR%", group: "波动率与动能", w: 92, defaultHidden: true },
+      { k: "iv_rank", t: "IV Rank", group: "波动率与动能", w: 88, defaultHidden: true },
+      { k: "rs", t: "RS强度", group: "波动率与动能", w: 84, defaultHidden: true },
+      { k: "rvol", t: "相对放量", group: "波动率与动能", w: 88, defaultHidden: true },
+      { k: "spread_pct", t: "买卖点差", group: "流动性与摩擦", w: 92, defaultHidden: true },
+      { k: "adv_usd", t: "日均成交额", group: "流动性与摩擦", w: 108, absSort: 1, defaultHidden: true },
+      { k: "liq_score", t: "流动性分", group: "流动性与摩擦", w: 84, defaultHidden: true }
     ],
     presets: [
       { id: "standard", label: "估值筛选", columns: ["sel", "name", "last", "pct", "cap", "pe", "dy"] },
-      { id: "full", label: "全量指标", columns: ["sel", "name", "last", "pct", "cap", "pe", "pb", "dy", "r5", "ytd"] }
+      { id: "high_vol", label: "大盘高波", columns: ["sel", "name", "last", "pct", "cap", "adr20", "atr20", "iv_rank", "rs", "rvol", "spread_pct", "adv_usd", "liq_score"] },
+      { id: "full", label: "全量指标", columns: ["sel", "name", "last", "pct", "cap", "adr20", "atr20", "iv_rank", "rs", "rvol", "spread_pct", "adv_usd", "liq_score", "pe", "pb", "dy", "r5", "ytd"] }
     ]
   };
 
@@ -101,9 +110,12 @@
       if (s && sectors.indexOf(s) < 0) sectors.push(s);
     });
     function blank(value) { return value == null || value === "" || isNaN(Number(value)); }
+    function hasBound(range) {
+      return !!(range && ((range[0] !== "" && range[0] != null) || (range[1] !== "" && range[1] != null)));
+    }
     function inRange(value, range) {
-      if (!range || (range[0] === "" && range[1] === "")) return true;
-      if (blank(value)) return true;
+      if (!hasBound(range)) return true;
+      if (blank(value)) return false;
       if (range[0] !== "" && range[0] != null && Number(value) < Number(range[0])) return false;
       if (range[1] !== "" && range[1] != null && Number(value) > Number(range[1])) return false;
       return true;
@@ -112,15 +124,25 @@
       var m = metrics[row.symbol] || {};
       var q = quotes[row.symbol] || {};
       var f = preset || scrState;
-      if (f.up && !blank(q.pct) && Number(q.pct) < 1) return false;
+      if (f.up && (blank(q.pct) || Number(q.pct) < 1)) return false;
       var sector = m.sector || m.industry || "";
       var wanted = f.sectors || [];
-      if (wanted.length && sector && wanted.indexOf(sector) < 0) return false;
+      if (wanted.length && (!sector || wanted.indexOf(sector) < 0)) return false;
       var cap = ctx.derived(row, "cap");
       if (!inRange(cap == null ? null : cap / 1e8, f.cap)) return false;
       if (!inRange(m.pe, f.pe)) return false;
       if (!inRange(m.dy, f.dy)) return false;
+      if (!inRange(m.adr20, f.adr20)) return false;
+      if (!inRange(m.iv_rank, f.ivr)) return false;
+      if (!inRange(m.spread_pct, f.spread)) return false;
+      if (!inRange(m.rs, f.rs)) return false;
+      if (!inRange(m.liq_score, f.liq)) return false;
       return true;
+    }
+    function fmtSpread(v) {
+      if (blank(v)) return "--";
+      var n = Number(v);
+      return (n < 0.1 ? ctx.fmtNum(n, 3) : ctx.fmtNum(n, 2)) + "%";
     }
     var scrCols = [
       { k: "sel", t: "", l: 1, stk: 1, pin: 1, sort: function () { return ""; }, csv: function () { return ""; }, html: function (row) { return '<input type="checkbox" data-c="' + esc(row.symbol) + '"' + (host._checked && host._checked[row.symbol] ? " checked" : "") + ">"; } },
@@ -132,7 +154,15 @@
       { k: "pb", t: "市净率", sort: function (row) { var m = metrics[row.symbol] || {}; return m.pb == null ? null : Number(m.pb); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.pb == null ? "" : ctx.fmtNum(m.pb, 2); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.pb == null ? "--" : ctx.fmtNum(m.pb, 2)); } },
       { k: "dy", t: "股息率", sort: function (row) { var m = metrics[row.symbol] || {}; return m.dy == null ? null : Number(m.dy); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.dy == null ? "" : ctx.fmtNum(m.dy, 2) + "%"; }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.dy == null ? "--" : ctx.fmtNum(m.dy, 2) + "%"); } },
       { k: "r5", t: "5日涨幅", absSort: 1, sort: function (row) { var m = metrics[row.symbol] || {}; return m.r5 == null ? null : Number(m.r5); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.r5 == null ? "" : ctx.fmtPct(m.r5); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(ctx.fmtPct(m.r5)); } },
-      { k: "ytd", t: "年初至今", absSort: 1, sort: function (row) { var m = metrics[row.symbol] || {}; return m.ytd == null ? null : Number(m.ytd); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.ytd == null ? "" : ctx.fmtPct(m.ytd); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(ctx.fmtPct(m.ytd)); } }
+      { k: "ytd", t: "年初至今", absSort: 1, sort: function (row) { var m = metrics[row.symbol] || {}; return m.ytd == null ? null : Number(m.ytd); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.ytd == null ? "" : ctx.fmtPct(m.ytd); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(ctx.fmtPct(m.ytd)); } },
+      { k: "adr20", t: "20日ADR%", sort: function (row) { var m = metrics[row.symbol] || {}; return m.adr20 == null ? null : Number(m.adr20); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.adr20 == null ? "" : ctx.fmtNum(m.adr20, 2) + "%"; }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.adr20 == null ? "--" : ctx.fmtNum(m.adr20, 2) + "%"); } },
+      { k: "atr20", t: "20日ATR%", sort: function (row) { var m = metrics[row.symbol] || {}; return m.atr20 == null ? null : Number(m.atr20); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.atr20 == null ? "" : ctx.fmtNum(m.atr20, 2) + "%"; }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.atr20 == null ? "--" : ctx.fmtNum(m.atr20, 2) + "%"); } },
+      { k: "iv_rank", t: "IV Rank", sort: function (row) { var m = metrics[row.symbol] || {}; return m.iv_rank == null ? null : Number(m.iv_rank); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.iv_rank == null ? "" : ctx.fmtNum(m.iv_rank, 1); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.iv_rank == null ? "--" : ctx.fmtNum(m.iv_rank, 1)); } },
+      { k: "rs", t: "RS强度", sort: function (row) { var m = metrics[row.symbol] || {}; return m.rs == null ? null : Number(m.rs); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.rs == null ? "" : ctx.fmtNum(m.rs, 1); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.rs == null ? "--" : ctx.fmtNum(m.rs, 1)); } },
+      { k: "rvol", t: "相对放量", sort: function (row) { var m = metrics[row.symbol] || {}; return m.rvol == null ? null : Number(m.rvol); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.rvol == null ? "" : ctx.fmtNum(m.rvol, 2) + "x"; }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.rvol == null ? "--" : ctx.fmtNum(m.rvol, 2) + "x"); } },
+      { k: "spread_pct", t: "买卖点差", sort: function (row) { var m = metrics[row.symbol] || {}; return m.spread_pct == null ? null : Number(m.spread_pct); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.spread_pct == null ? "" : fmtSpread(m.spread_pct); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(fmtSpread(m.spread_pct)); } },
+      { k: "adv_usd", t: "日均成交额", absSort: 1, sort: function (row) { var m = metrics[row.symbol] || {}; return m.adv_usd == null ? null : Number(m.adv_usd); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.adv_usd == null ? "" : ctx.fVol(m.adv_usd); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.adv_usd == null ? "--" : ctx.fVol(m.adv_usd)); } },
+      { k: "liq_score", t: "流动性分", sort: function (row) { var m = metrics[row.symbol] || {}; return m.liq_score == null ? null : Number(m.liq_score); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.liq_score == null ? "" : String(Math.round(Number(m.liq_score))); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.liq_score == null ? "--" : String(Math.round(Number(m.liq_score)))); } }
     ];
     var scrVis = window.DeskTable ? DeskTable.visibleColumns(scrCols, DeskTable.getState("screener", SCR_SCHEMA)) : scrCols.filter(function (c) { return ["sel", "name", "pct", "cap", "pe", "dy"].indexOf(c.k) >= 0; });
     var scrSort = scrState.sort && scrState.sort.key ? scrState.sort : { key: (scrState.sort && scrState.sort.k) || "pct", dir: (scrState.sort && scrState.sort.dir) || -1, mode: "val" };
@@ -143,19 +173,38 @@
     var pages = Math.max(1, Math.ceil(all.length / pageSize));
     scrState.page = Math.min(scrState.page || 0, pages - 1);
     var slice = all.slice(scrState.page * pageSize, scrState.page * pageSize + pageSize);
+    var scfg = (ctx.getScreeningCfg && ctx.getScreeningCfg()) || { min_mcap_yi_usd: 100, mega_mcap_yi_usd: 2000, min_adr20_pct: 3, max_spread_pct: 2.5, min_liquidity_score: 6, last_scan_at: "" };
+    var busy = !!(ctx.isScanBusy && ctx.isScanBusy());
     var presets = [
-      { n: "今日大涨", f: { up: true, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""] } },
-      { n: "低估值", f: { pe: ["0", "20"], sectors: [], cap: ["", ""], dy: ["", ""] } },
-      { n: "高股息", f: { dy: ["2.5", ""], sectors: [], cap: ["", ""], pe: ["", ""] } },
-      { n: "大市值", f: { cap: ["5000", ""], sectors: [], pe: ["", ""], dy: ["", ""] } }
+      { n: "大盘高波 + 窄价差", tablePreset: "high_vol", f: { up: false, sectors: [], cap: [String(scfg.min_mcap_yi_usd), ""], adr20: [String(scfg.min_adr20_pct), ""], spread: ["", String(scfg.max_spread_pct)], liq: [String(scfg.min_liquidity_score), ""], ivr: ["", ""], rs: ["", ""], pe: ["", ""], dy: ["", ""] } },
+      { n: "大市值", f: { up: false, sectors: [], cap: [String(scfg.min_mcap_yi_usd), ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""] } },
+      { n: "超大市值", f: { up: false, sectors: [], cap: [String(scfg.mega_mcap_yi_usd), ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""] } },
+      { n: "今日大涨", f: { up: true, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""] } },
+      { n: "低估值", f: { up: false, pe: ["0", "20"], sectors: [], cap: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""] } },
+      { n: "高股息", f: { up: false, dy: ["2.5", ""], sectors: [], cap: ["", ""], pe: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""] } }
     ];
+    var cfgHtml = host._cfgOpen
+      ? '<div class="scr-cfg" id="scr-cfg" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--c-line);margin-bottom:8px;">' +
+        '<span class="rng">大盘下限 <input data-scfg="min_mcap_yi_usd" value="' + esc(scfg.min_mcap_yi_usd) + '"> 亿</span>' +
+        '<span class="rng">超大盘 <input data-scfg="mega_mcap_yi_usd" value="' + esc(scfg.mega_mcap_yi_usd) + '"> 亿</span>' +
+        '<span class="rng">高波ADR% <input data-scfg="min_adr20_pct" value="' + esc(scfg.min_adr20_pct) + '"> %</span>' +
+        '<span class="rng">点差上限 <input data-scfg="max_spread_pct" value="' + esc(scfg.max_spread_pct) + '"> %</span>' +
+        '<span class="rng">流动性分 <input data-scfg="min_liquidity_score" value="' + esc(scfg.min_liquidity_score) + '"></span>' +
+        '<button type="button" class="btn on" data-s="cfg-save">保存设置</button>' +
+        '<button type="button" class="btn" data-s="cfg-reset">恢复默认</button></div>'
+      : "";
+    var scanTag = scfg.last_scan_at ? (' · 上次扫描 ' + esc(scfg.last_scan_at)) : "";
     var pagerHtml = pages > 1
       ? '<span class="scr-pg"><button type="button" data-scr-pg="-1"' + (scrState.page <= 0 ? " disabled" : "") + '>‹</button><span>' + (scrState.page + 1) + "/" + pages + '</span><button type="button" data-scr-pg="1"' + (scrState.page >= pages - 1 ? " disabled" : "") + ">›</button></span>"
       : "";
     var dtTools = window.DeskTable
       ? '<button type="button" class="btn" data-scr-cols data-dt-cols-btn>列设置</button><button type="button" class="btn" data-scr-csv>导出 CSV</button>'
       : "";
-    host.innerHTML = '<div class="scard"><div class="scr-h"><button type="button" class="bk" data-s="back">返回</button><h1>筛选器</h1><button type="button" class="btn" data-s="reset">重置</button><button type="button" class="btn" data-s="save">保存</button></div>' +
+    host.innerHTML = '<div class="scard"><div class="scr-h"><button type="button" class="bk" data-s="back">返回</button><h1>筛选器</h1>' +
+      '<button type="button" class="btn on" data-s="scan"' + (busy ? " disabled" : "") + '>' + (busy ? "扫描中…" : "手动扫描") + '</button>' +
+      '<button type="button" class="btn' + (host._cfgOpen ? " on" : "") + '" data-s="cfg">阈值设置</button>' +
+      '<button type="button" class="btn" data-s="reset">重置</button><button type="button" class="btn" data-s="save">保存</button></div>' +
+      cfgHtml +
       '<div class="presets">' + presets.map(function (item, i) {
         return '<button type="button" class="pc' + (scrState.preset === i ? " on" : "") + '" data-p="' + i + '">' + esc(item.n) + "</button>";
       }).join("") + "</div>" +
@@ -165,9 +214,14 @@
         return '<button type="button" data-sec="' + esc(name) + '"' + (on ? ' class="on"' : "") + ">" + esc(name) + "</button>";
       }).join("") + "</div>" +
       '<div class="rng">市值 <input data-r="cap" data-i="0" value="' + esc((scrState.cap || ["", ""])[0]) + '"> ~ <input data-r="cap" data-i="1" value="' + esc((scrState.cap || ["", ""])[1]) + '"> 亿</div>' +
+      '<div class="rng">20日ADR% <input data-r="adr20" data-i="0" value="' + esc((scrState.adr20 || ["", ""])[0]) + '"> ~ <input data-r="adr20" data-i="1" value="' + esc((scrState.adr20 || ["", ""])[1]) + '"> %</div>' +
+      '<div class="rng">IV Rank <input data-r="ivr" data-i="0" value="' + esc((scrState.ivr || ["", ""])[0]) + '"> ~ <input data-r="ivr" data-i="1" value="' + esc((scrState.ivr || ["", ""])[1]) + '"></div>' +
+      '<div class="rng">买卖点差 <input data-r="spread" data-i="0" value="' + esc((scrState.spread || ["", ""])[0]) + '"> ~ <input data-r="spread" data-i="1" value="' + esc((scrState.spread || ["", ""])[1]) + '"> %</div>' +
+      '<div class="rng">RS强度 <input data-r="rs" data-i="0" value="' + esc((scrState.rs || ["", ""])[0]) + '"> ~ <input data-r="rs" data-i="1" value="' + esc((scrState.rs || ["", ""])[1]) + '"></div>' +
+      '<div class="rng">流动性分 <input data-r="liq" data-i="0" value="' + esc((scrState.liq || ["", ""])[0]) + '"> ~ <input data-r="liq" data-i="1" value="' + esc((scrState.liq || ["", ""])[1]) + '"></div>' +
       '<div class="rng">市盈率 <input data-r="pe" data-i="0" value="' + esc((scrState.pe || ["", ""])[0]) + '"> ~ <input data-r="pe" data-i="1" value="' + esc((scrState.pe || ["", ""])[1]) + '"></div>' +
       '<div class="rng">股息率 <input data-r="dy" data-i="0" value="' + esc((scrState.dy || ["", ""])[0]) + '"> ~ <input data-r="dy" data-i="1" value="' + esc((scrState.dy || ["", ""])[1]) + '"> %</div></div>' +
-      '<div class="scard"><div class="rhead">符合条件的证券 <b>' + all.length + '</b> <button type="button" class="btn" data-s="add">添加到关注</button>' + dtTools + pagerHtml + '</div><div class="tablewrap"><table class="rt qt" id="scr-tbl"><thead id="scr-th"><tr>' +
+      '<div class="scard"><div class="rhead">符合条件的证券 <b>' + all.length + '</b> / ' + rows.length + scanTag + ' <button type="button" class="btn" data-s="add">添加到关注</button>' + dtTools + pagerHtml + '</div><div class="tablewrap"><table class="rt qt" id="scr-tbl"><thead id="scr-th"><tr>' +
       scrVis.map(function (c) {
         var ind = window.DeskTable ? DeskTable.sortIndicator(scrSort, c.k) : "";
         return '<th data-k="' + c.k + '"' + (c.k !== "sel" ? ' data-scr-sort="' + c.k + '"' : "") + (c.l ? ' class="l"' : "") + ">" + esc(c.t + ind) + "</th>";
@@ -229,13 +283,50 @@
       if (s) {
         var action = s.getAttribute("data-s");
         if (action === "back") location.hash = "picks";
+        if (action === "scan") {
+          if (typeof hooks.runManualScan === "function") hooks.runManualScan();
+          return;
+        }
+        if (action === "cfg") {
+          scr._cfgOpen = !scr._cfgOpen;
+          hooks.renderScreener();
+          return;
+        }
+        if (action === "cfg-save") {
+          var nextCfg = {};
+          scr.querySelectorAll("[data-scfg]").forEach(function (inp) {
+            nextCfg[inp.getAttribute("data-scfg")] = inp.value.trim();
+          });
+          scr._cfgOpen = false;
+          if (typeof hooks.saveScreeningCfg === "function") hooks.saveScreeningCfg(nextCfg);
+          else hooks.renderScreener();
+          return;
+        }
+        if (action === "cfg-reset") {
+          scr._cfgOpen = false;
+          if (typeof hooks.resetScreeningCfg === "function") hooks.resetScreeningCfg();
+          else hooks.renderScreener();
+          return;
+        }
         if (action === "reset") {
-          scrState = { preset: null, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""], mine: scrState.mine || [], page: 0 };
+          scrState = { preset: null, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""], mine: scrState.mine || [], page: 0 };
           hooks.setScrState(scrState);
         }
         if (action === "save") {
           scrState.mine = scrState.mine || [];
-          scrState.mine.push({ n: "我的策略 " + (scrState.mine.length + 1), sectors: (scrState.sectors || []).slice(), cap: (scrState.cap || ["", ""]).slice(), pe: (scrState.pe || ["", ""]).slice(), dy: (scrState.dy || ["", ""]).slice(), up: !!scrState.up });
+          scrState.mine.push({
+            n: "我的策略 " + (scrState.mine.length + 1),
+            sectors: (scrState.sectors || []).slice(),
+            cap: (scrState.cap || ["", ""]).slice(),
+            pe: (scrState.pe || ["", ""]).slice(),
+            dy: (scrState.dy || ["", ""]).slice(),
+            adr20: (scrState.adr20 || ["", ""]).slice(),
+            ivr: (scrState.ivr || ["", ""]).slice(),
+            spread: (scrState.spread || ["", ""]).slice(),
+            rs: (scrState.rs || ["", ""]).slice(),
+            liq: (scrState.liq || ["", ""]).slice(),
+            up: !!scrState.up
+          });
         }
         if (action === "add") {
           hooks.addCheckedToWatch(scr._checked || {});
@@ -253,8 +344,16 @@
         scrState.cap = (item.f.cap || ["", ""]).slice();
         scrState.pe = (item.f.pe || ["", ""]).slice();
         scrState.dy = (item.f.dy || ["", ""]).slice();
+        scrState.adr20 = (item.f.adr20 || ["", ""]).slice();
+        scrState.ivr = (item.f.ivr || ["", ""]).slice();
+        scrState.spread = (item.f.spread || ["", ""]).slice();
+        scrState.rs = (item.f.rs || ["", ""]).slice();
+        scrState.liq = (item.f.liq || ["", ""]).slice();
         scrState.up = !!item.f.up;
         scrState.page = 0;
+        if (item.tablePreset && window.DeskTable && typeof DeskTable.applyPreset === "function") {
+          DeskTable.applyPreset("screener", SCR_SCHEMA, item.tablePreset);
+        }
         hooks.saveScrState();
         hooks.renderScreener();
         return;
@@ -317,6 +416,11 @@
           scrState.cap = (saved.cap || ["", ""]).slice();
           scrState.pe = (saved.pe || ["", ""]).slice();
           scrState.dy = (saved.dy || ["", ""]).slice();
+          scrState.adr20 = (saved.adr20 || ["", ""]).slice();
+          scrState.ivr = (saved.ivr || ["", ""]).slice();
+          scrState.spread = (saved.spread || ["", ""]).slice();
+          scrState.rs = (saved.rs || ["", ""]).slice();
+          scrState.liq = (saved.liq || ["", ""]).slice();
           scrState.up = !!saved.up;
           scrState.preset = null;
           hooks.saveScrState();

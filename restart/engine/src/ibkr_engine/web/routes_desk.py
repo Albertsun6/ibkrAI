@@ -18,8 +18,14 @@ from ibkr_engine.list_layout import (
     save_layout,
     visible_columns,
 )
-from ibkr_engine.list_metrics import build_metrics
+from ibkr_engine.list_metrics import build_metrics, clear_metrics_mem_cache, quote_facts_map
 from ibkr_engine.picks_manual import add_member, manual_path
+from ibkr_engine.picks_volatility import (
+    load_screening_config,
+    record_manual_scan,
+    reset_screening_config,
+    save_screening_config,
+)
 from ibkr_engine.stock_detail import normalize_symbol
 from ibkr_engine import stock_picks
 from ibkr_engine.table_config import (
@@ -178,16 +184,85 @@ def register_desk_routes(
 
     @app.get("/api/picks/metrics")
     def api_picks_metrics():
-        """长桥七列。只读本地日 K 和基本面缓存，不报单。缺值是 null。"""
+        """选股多维指标（长桥七列 + 大盘高波与交易摩擦指标）。只读本地缓存与内存行情，不报单。缺值是 null。"""
         picks = stock_picks.load_stock_picks(engine.cfg.stock_picks_path)
+        try:
+            qfacts = quote_facts_map(engine.broker.quotes())
+        except Exception:
+            qfacts = {}
         return build_metrics(
             picks,
             engine.cfg.data_dir,
             lasts=subscribed_lasts(),
+            quote_facts=qfacts,
             moment=engine.clock.now_et(),
             refresh=True,
             extra_symbols=engine.list_bar_symbols(),
+            config_path=engine.cfg.config_path,
         )
+
+    @app.get("/api/picks/screening-config")
+    def api_get_screening_config():
+        """读取大盘高波阈值设置（engine.yaml 基底 + 数据目录 screening_config.json 覆盖）。"""
+        return {"ok": True, "config": load_screening_config(engine.cfg.data_dir, engine.cfg.config_path)}
+
+    @app.put("/api/picks/screening-config")
+    async def api_put_screening_config(request: Request):
+        """保存用户在筛选器页面修改的大盘市值/高波 ADR%/点差/流动性阈值。"""
+        body, err = await _json_body_or_400(request, require_dict=True)
+        if err is not None:
+            return err
+        saved = save_screening_config(engine.cfg.data_dir, body, engine.cfg.config_path)
+        return {"ok": True, "config": saved}
+
+    @app.post("/api/picks/screening-config/reset")
+    def api_reset_screening_config():
+        """恢复大盘高波阈值到 engine.yaml 默认配置。"""
+        cfg = reset_screening_config(engine.cfg.data_dir, engine.cfg.config_path)
+        return {"ok": True, "config": cfg}
+
+    @app.post("/api/picks/scan")
+    def api_manual_picks_scan():
+        """人工点击「手动扫描」触发：刷新缓存、排队缺失日线（仅网关在线时）、重算全池指标并记录扫描时间。不做后台自动扫描。"""
+        stock_picks._PICKS_CACHE.clear()
+        clear_metrics_mem_cache()
+        picks = stock_picks.load_stock_picks(engine.cfg.stock_picks_path)
+        extra_syms = engine.list_bar_symbols()
+        detail = getattr(engine.broker, "detail", None)
+        queue_fn = getattr(detail, "queue_daily_bars", None)
+        queue_iv_fn = getattr(detail, "queue_iv_bars", None)
+        if picks.get("ok") and (callable(queue_fn) or callable(queue_iv_fn)):
+            all_syms = [r["symbol"] for r in (picks.get("rows") or []) if isinstance(r, dict) and r.get("symbol")]
+            all_syms += [s for s in extra_syms if s not in all_syms]
+            if callable(queue_fn):
+                try:
+                    queue_fn(all_syms)
+                except Exception:
+                    pass
+            if callable(queue_iv_fn):
+                try:
+                    queue_iv_fn(all_syms)
+                except Exception:
+                    pass
+        now_et = engine.clock.now_et()
+        scanned_at = now_et.strftime("%Y-%m-%d %H:%M ET")
+        record_manual_scan(engine.cfg.data_dir, scanned_at, engine.cfg.config_path)
+        try:
+            qfacts = quote_facts_map(engine.broker.quotes())
+        except Exception:
+            qfacts = {}
+        body = build_metrics(
+            picks,
+            engine.cfg.data_dir,
+            lasts=subscribed_lasts(),
+            quote_facts=qfacts,
+            moment=now_et,
+            refresh=True,
+            extra_symbols=extra_syms,
+            config_path=engine.cfg.config_path,
+        )
+        body["scanned_at"] = scanned_at
+        return body
 
     @app.get("/api/list-columns")
     def api_list_columns():
