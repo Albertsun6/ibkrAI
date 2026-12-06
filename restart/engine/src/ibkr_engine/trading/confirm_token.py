@@ -31,6 +31,7 @@ def draft_fingerprint(
     risk_digest: str = "",
     target_ids: list[int] | None = None,
 ) -> str:
+    from ibkr_engine.trading.conditions import canonical_conditions_key
     from ibkr_engine.trading.confirm_id import effective_limit, shown_notional
 
     extra = draft.extra or {}
@@ -45,6 +46,11 @@ def draft_fingerprint(
     else:
         price = float(draft.limit_price)
     notional = shown_notional(draft, action=action, limit_price=price)
+    top_cond_key = canonical_conditions_key(
+        extra.get("conditions"),
+        cancel_on_met=bool(extra.get("conditions_cancel_order")),
+        ignore_rth=bool(extra.get("conditions_ignore_rth")),
+    )
     parts = [
         action,
         str(draft.symbol),
@@ -60,6 +66,7 @@ def draft_fingerprint(
         "1" if bool(extra.get("bracket")) else "0",
         stop_s,
         f"{notional:.2f}",
+        top_cond_key,
         _norm_oid(order_id) if action == "amend" else "",
         str(risk_digest or "") if action == "submit" else "",
     ]
@@ -67,6 +74,7 @@ def draft_fingerprint(
         parts.append(",".join(str(int(x)) for x in sorted(set(int(i) for i in target_ids if int(i) > 0))))
     for leg in extra.get("legs") or []:
         leg_stop = leg.get("stop_price")
+        leg_cond_key = canonical_conditions_key(leg.get("conditions"), cancel_on_met=False, ignore_rth=False)
         parts.extend(
             (
                 str(leg.get("role") or ""),
@@ -76,6 +84,7 @@ def draft_fingerprint(
                 f"{float(leg.get('limit_price') or 0):.6f}",
                 "" if leg_stop in (None, "") else f"{float(leg_stop):.6f}",
                 f"{float(leg.get('notional_usd') or 0):.2f}",
+                leg_cond_key,
             )
         )
     return "|".join(parts)

@@ -464,9 +464,23 @@ def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_o
         live_rth = bool(getattr(live_order, "outside_rth", False))
         if live_rth != exp_outside_rth and hasattr(live_order, "outside_rth") and (live_rth or exp_outside_rth):
             return "活动委托盘前盘后标记与本地记录不一致，为防覆盖设置已拒绝"
-        live_cond = str(getattr(live_order, "conditions_summary", "") or "").strip()
-        draft_conds = list(extra.get("conditions") or [])
-        if bool(live_cond) and not draft_conds:
-            return "活动委托带有外部条件设置而本地无对应条件，为防覆盖已拒绝"
+
+    from ibkr_engine.trading.conditions import canonical_conditions_key
+
+    exp_conds = list((leg or {}).get("conditions") or []) if role != "parent" else list((leg or {}).get("conditions") or extra.get("conditions") or [])
+    if role == "stop_loss" and exp_otype == "LMT" and not exp_conds:
+        return "条件止损 LMT 缺少正股触发条件，拒绝改价防立即卖出"
+    live_raw = list(getattr(live_order, "conditions_raw", None) or [])
+    live_cond = str(getattr(live_order, "conditions_summary", "") or "").strip()
+    if (live_raw or live_cond) and not exp_conds:
+        return "活动委托带有外部条件设置而本地无对应条件，为防覆盖已拒绝"
+    if exp_conds:
+        if not live_raw and not live_cond:
+            return "活动委托缺少预期的触发条件，为防丢条件误成交已拒绝改价"
+        if live_raw:
+            exp_cancel = bool(extra.get("conditions_cancel_order")) if role == "parent" else False
+            exp_rth = bool(extra.get("conditions_ignore_rth")) if role == "parent" else False
+            if canonical_conditions_key(live_raw) != canonical_conditions_key(exp_conds, cancel_on_met=exp_cancel, ignore_rth=exp_rth):
+                return "活动委托触发条件（合约号/方向/阈值/触发方式）与本地记录不一致，为防丢失条件已拒绝改价"
 
     return ""

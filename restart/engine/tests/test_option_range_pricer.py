@@ -277,7 +277,7 @@ def test_range_routes_preview_commit_compiles_condition_and_guards_duplicates(en
     )
     assert bad_bkt.status_code == 400
 
-    # 生成正股条件触发买单预览 -> 提交 -> 验证底层传给 broker 的 PriceCondition
+    # 生成正股条件触发买单预览 -> 面板路由即使伪造 ai_initiated=True 也强制归因为人工面板单 -> 提交验证 PriceCondition
     r2 = client.post(
         "/api/options/range-preview",
         json={
@@ -292,7 +292,7 @@ def test_range_routes_preview_commit_compiles_condition_and_guards_duplicates(en
     )
     assert r2.status_code == 200
     pv = r2.json()
-    assert pv["ok"] is True and pv["ai_initiated"] is True and pv["preview_id"]
+    assert pv["ok"] is True and pv["ai_initiated"] is False and pv["preview_id"]
 
     r3 = client.post(
         "/api/order-ticket/commit",
@@ -300,7 +300,6 @@ def test_range_routes_preview_commit_compiles_condition_and_guards_duplicates(en
             **pv["canonical_payload"],
             "confirmed": True,
             "preview_id": pv["preview_id"],
-            "ai_initiated": True,
             "client_nonce": "rangecond1",
         },
         headers=headers,

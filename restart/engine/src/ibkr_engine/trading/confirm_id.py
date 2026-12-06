@@ -229,6 +229,17 @@ def voice_recital_error(draft, credential: dict[str, Any], *, action: str = "sub
         mismatches.append("预计金额")
     if mismatches:
         return "口述和这张单不一致：" + "、".join(mismatches)
+    sec_type = str(extra.get("sec_type") or getattr(draft, "sec_type", "STK") or "STK").upper()
+    if sec_type == "OPT":
+        for opt_k, label in (("expiry", "到期日"), ("right", "期权方向")):
+            if credential.get(opt_k) not in (None, "") and str(credential.get(opt_k)).strip().upper() != str(extra.get(opt_k) or "").strip().upper():
+                return f"口述期权{label}和这张单不一致"
+        if credential.get("strike") not in (None, ""):
+            got_st = _num(credential.get("strike"))
+            if got_st is None or not _near(got_st, float(extra.get("strike") or 0), 1e-4):
+                return "口述期权行权价和这张单不一致"
+    from ibkr_engine.trading.conditions import canonical_conditions_key
+
     legs = list(extra.get("legs") or [])
     if action == "submit" and len(legs) >= 2:
         sent = credential.get("legs")
@@ -251,4 +262,21 @@ def voice_recital_error(draft, credential: dict[str, Any], *, action: str = "sub
                     return f"第 {index} 条腿的触发价没有对上"
             if not _near(float(item.get("notional_usd") or item.get("notional") or 0), float(leg.get("notional_usd") or 0), 0.02):
                 return f"第 {index} 条腿的预计金额没有对上"
+            leg_conds = list(leg.get("conditions") or [])
+            if leg_conds:
+                sent_conds = item.get("conditions")
+                if not isinstance(sent_conds, list) or canonical_conditions_key(sent_conds) != canonical_conditions_key(leg_conds):
+                    return f"第 {index} 条腿的触发条件没有对上"
+    elif action == "submit" and list(extra.get("conditions") or []):
+        exp_key = canonical_conditions_key(extra.get("conditions"), cancel_on_met=bool(extra.get("conditions_cancel_order")), ignore_rth=bool(extra.get("conditions_ignore_rth")))
+        sent_top = credential.get("conditions")
+        if sent_top is not None:
+            if not isinstance(sent_top, list) or canonical_conditions_key(sent_top, cancel_on_met=bool(credential.get("conditions_cancel_order", extra.get("conditions_cancel_order"))), ignore_rth=bool(credential.get("conditions_ignore_rth", extra.get("conditions_ignore_rth")))) != exp_key:
+                return "口述触发条件和这张单不一致"
+    elif action == "amend":
+        target_conds = list((leg.get("conditions") or []) if ("leg" in locals() and leg is not None) else (extra.get("conditions") or []))
+        if target_conds and credential.get("conditions") is not None:
+            sent_conds = credential.get("conditions")
+            if not isinstance(sent_conds, list) or canonical_conditions_key(sent_conds) != canonical_conditions_key(target_conds):
+                return "口述改单目标腿的触发条件和这张单不一致"
     return ""

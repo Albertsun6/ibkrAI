@@ -49,8 +49,8 @@ def register_options_routes(
             return JSONResponse({"ok": False, "message": "JSON 无效"}, status_code=400)
         if not isinstance(body, dict):
             return JSONResponse({"ok": False, "message": "JSON 无效"}, status_code=400)
-        ai_flag = bool(body.get("ai_initiated"))
-        res = engine.preview_range_order(body, ai_initiated=ai_flag)
+        # 面板 HTTP 接口强制归因为人工面板单，绝不信任客户端伪造的 ai_initiated
+        res = engine.preview_range_order(body, ai_initiated=False)
         if not res.get("ok"):
             return JSONResponse(res, status_code=int(res.get("status_code") or 400))
         actor = actor_of(request) or "panel"

@@ -197,6 +197,7 @@ def _merge_order(prev: ObservedOrder | None, incoming: ObservedOrder, *, from_st
     why_held = incoming.why_held or prev.why_held
     outside_rth = bool(prev.outside_rth) if from_status else bool(incoming.outside_rth)
     conditions_summary = prev.conditions_summary if from_status else str(incoming.conditions_summary or "")
+    conditions_raw = list(prev.conditions_raw or []) if from_status else list(incoming.conditions_raw or [])
     completed_time = incoming.completed_time or prev.completed_time
     completed_status = incoming.completed_status or prev.completed_status
     reject_reason = incoming.reject_reason or prev.reject_reason
@@ -244,6 +245,7 @@ def _merge_order(prev: ObservedOrder | None, incoming: ObservedOrder, *, from_st
         why_held=why_held,
         outside_rth=outside_rth,
         conditions_summary=conditions_summary,
+        conditions_raw=conditions_raw,
         completed_time=completed_time,
         completed_status=completed_status,
         reject_reason=reject_reason,
@@ -1913,7 +1915,7 @@ class IbapiBroker:
                 log.exception("order observer reject 失败")
 
     def _build_observed_order(self, order_id: int, contract: Any, order: Any, order_state: Any, *, completed: bool = False) -> ObservedOrder:
-        from ibkr_engine.trading.conditions import summarize_ib_conditions
+        from ibkr_engine.trading.conditions import extract_ib_conditions, summarize_ib_conditions
 
         symbol = getattr(contract, "symbol", "") or ""
         con_id = int(getattr(contract, "conId", 0) or 0)
@@ -1966,6 +1968,7 @@ class IbapiBroker:
             parent_id=int(getattr(order, "parentId", 0) or 0),
             outside_rth=bool(getattr(order, "outsideRth", False)),
             conditions_summary=summarize_ib_conditions(order),
+            conditions_raw=extract_ib_conditions(order),
             completed_time=comp_time,
             completed_status=comp_status,
             reject_reason=reject_reason,

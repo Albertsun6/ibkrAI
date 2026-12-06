@@ -22,7 +22,9 @@ from ibkr_engine.order_policy import (
     round_stock_limit,
     round_to_tick,
 )
+from ibkr_engine.clock import ET
 from ibkr_engine.trading.conditions import (
+    DEFAULT_UNDERLYING_TRIGGER_METHOD,
     describe_conditions_zh,
     normalize_conditions,
     normalize_ib_time,
@@ -545,10 +547,12 @@ def _sheet(
             continue
         leg_side_zh = "买入" if leg.get("side") == "BUY" else "卖出"
         label = "止盈" if leg.get("role") == "take_profit" else "止损"
+        leg_cond_zh = str(leg.get("conditions_zh") or "").strip()
+        cond_tail = f" · {leg_cond_zh}" if leg_cond_zh else ""
         if leg.get("order_type") == "STP LMT":
             detail = f"{leg_side_zh} {float(leg['qty']):g} {unit_zh} · 触发 {float(leg['stop_price']):.2f} / 限价 {float(leg['limit_price']):.2f}"
         else:
-            detail = f"{leg_side_zh} {float(leg['qty']):g} {unit_zh} · 限价 {float(leg['limit_price']):.2f}"
+            detail = f"{leg_side_zh} {float(leg['qty']):g} {unit_zh} · 限价 {float(leg['limit_price']):.2f}{cond_tail}"
         rows.append([label, detail])
     warn_list = [w for w in (warnings or []) if w]
     if warn_list:
@@ -659,10 +663,34 @@ def prepare_ticket(
     ref = _reference(market)
     mult = float(market.multiplier or (100 if sec_type == "OPT" else 1))
 
-    # 汇总普通条件 + 正股触发期权快捷条件
-    raw_conds = list(data.get("conditions") or [])
+    # 汇总普通条件 + 正股触发期权快捷条件（严禁信任客户端传入的 con_id）
+    raw_conds: list[dict[str, Any]] = []
+    for item in list(data.get("conditions") or []):
+        if not isinstance(item, dict):
+            return None, "触发条件格式无效"
+        copied = dict(item)
+        if copied.get("is_underlying"):
+            req_cid = int(copied.get("con_id") or 0)
+            if sec_type == "OPT" and market.underlying_con_id > 0:
+                if req_cid > 0 and req_cid != int(market.underlying_con_id):
+                    return None, "正股触发条件的合约号与标的正股不匹配"
+                copied["con_id"] = int(market.underlying_con_id)
+            if not copied.get("symbol"):
+                copied["symbol"] = symbol
+            if copied.get("trigger_method") in (None, ""):
+                copied["trigger_method"] = DEFAULT_UNDERLYING_TRIGGER_METHOD
+        raw_conds.append(copied)
     und_trig = data.get("underlying_trigger")
     if isinstance(und_trig, dict) and und_trig.get("price") not in (None, ""):
+        req_cid = int(und_trig.get("con_id") or 0)
+        srv_cid = int(market.underlying_con_id or 0) if sec_type == "OPT" else int(market.underlying_con_id or market.con_id or 0)
+        if req_cid > 0 and srv_cid > 0 and req_cid != srv_cid:
+            return None, "正股触发条件的合约号与标的正股不匹配"
+        tm_val = (
+            int(und_trig["trigger_method"])
+            if und_trig.get("trigger_method") not in (None, "")
+            else DEFAULT_UNDERLYING_TRIGGER_METHOD
+        )
         raw_conds.insert(
             0,
             {
@@ -670,9 +698,9 @@ def prepare_ticket(
                 "op": und_trig.get("op") or "le",
                 "v": und_trig.get("price"),
                 "symbol": symbol,
-                "con_id": int(und_trig.get("con_id") or market.underlying_con_id or 0),
+                "con_id": srv_cid,
                 "exchange": "SMART",
-                "trigger_method": int(und_trig.get("trigger_method") or 0),
+                "trigger_method": tm_val,
                 "is_underlying": True,
                 "conj": "and",
             },
@@ -685,6 +713,7 @@ def prepare_ticket(
         default_con_id=int(market.con_id or 0),
         default_exchange="SMART",
         resolve_stock_con_id=resolve_stock_con_id,
+        forbid_con_id=int(market.con_id or 0) if sec_type == "OPT" else 0,
     )
     if cond_err:
         return None, cond_err
@@ -841,16 +870,98 @@ def prepare_ticket(
             return None, "数量要是整数"
         qty = float(round(qty_raw))
 
-    # 3) 建仓限价附带止盈止损括号单（正股限买入限价；期权支持买入/卖出限价，且在 tick 取整后校验方向）
+    # 3) 建仓限价附带止盈止损括号单（正股限买入限价；期权支持买入/卖出限价；OPT BUY LMT 另受控支持双向正股价格条件触发）
+    def _norm_child_und_conds(raw_list: Any, raw_trig: Any, *, label: str) -> tuple[list[dict[str, Any]], str, str]:
+        items: list[dict[str, Any]] = []
+        if isinstance(raw_trig, dict) and raw_trig.get("price") not in (None, ""):
+            req_cid = int(raw_trig.get("con_id") or 0)
+            if sec_type == "OPT" and market.underlying_con_id > 0 and req_cid > 0 and req_cid != int(market.underlying_con_id):
+                return [], "", f"{label}正股触发条件的合约号与标的正股不匹配"
+            items.append(
+                {
+                    "k": "px",
+                    "op": raw_trig.get("op") or "ge",
+                    "v": raw_trig.get("price"),
+                    "symbol": symbol,
+                    "con_id": int(market.underlying_con_id or 0),
+                    "exchange": "SMART",
+                    "trigger_method": (
+                        int(raw_trig["trigger_method"])
+                        if raw_trig.get("trigger_method") not in (None, "")
+                        else DEFAULT_UNDERLYING_TRIGGER_METHOD
+                    ),
+                    "is_underlying": True,
+                    "conj": "and",
+                }
+            )
+        for c in list(raw_list or []):
+            if not isinstance(c, dict):
+                return [], "", f"{label}触发条件格式无效"
+            copied = dict(c)
+            req_cid = int(copied.get("con_id") or 0)
+            if sec_type == "OPT" and market.underlying_con_id > 0:
+                if req_cid > 0 and req_cid != int(market.underlying_con_id):
+                    return [], "", f"{label}正股触发条件的合约号与标的正股不匹配"
+                copied["con_id"] = int(market.underlying_con_id)
+            copied["symbol"] = symbol
+            copied["is_underlying"] = True
+            if copied.get("trigger_method") in (None, ""):
+                copied["trigger_method"] = DEFAULT_UNDERLYING_TRIGGER_METHOD
+            items.append(copied)
+        if not items:
+            return [], "", ""
+        if len(items) > 1:
+            return [], "", f"{label}子腿最多支持 1 条正股价格触发条件"
+        if str(items[0].get("k") or "").strip().lower() not in {"px", "price", "价格"}:
+            return [], "", f"{label}子腿仅支持正股价格（px）触发条件"
+        normed, err_msg = normalize_conditions(
+            items,
+            default_symbol=symbol,
+            default_con_id=0,
+            default_exchange="SMART",
+            resolve_stock_con_id=resolve_stock_con_id,
+            forbid_con_id=int(market.con_id or 0) if sec_type == "OPT" else 0,
+        )
+        if err_msg:
+            return [], "", err_msg
+        return normed, describe_conditions_zh(normed, cancel_on_met=False, ignore_rth=False), ""
+
     take_on = _flag(data.get("take_profit"))
     stop_on = _flag(data.get("stop_loss"))
     if take_on or stop_on:
-        if norm_conds:
-            return None, "附带止盈止损的括号单暂不支持叠加条件触发"
         if intent == "close":
             return None, "平仓不附带止盈止损，请改用持仓止盈止损 OCA"
         if order_type != "LMT" or (side != "BUY" and not (sec_type == "OPT" and side == "SELL")):
             return None, "建仓附带止盈止损只附在买入限价上（期权另支持卖出限价开仓）"
+        tp_conds, tp_conds_zh, tp_cond_err = _norm_child_und_conds(
+            data.get("take_profit_conditions"),
+            data.get("take_profit_underlying_trigger"),
+            label="止盈",
+        )
+        if tp_cond_err:
+            return None, tp_cond_err
+        sl_conds, sl_conds_zh, sl_cond_err = _norm_child_und_conds(
+            data.get("stop_loss_conditions"),
+            data.get("stop_loss_underlying_trigger"),
+            label="止损",
+        )
+        if sl_cond_err:
+            return None, sl_cond_err
+        if tp_conds and not take_on:
+            return None, "配置止盈触发条件时必须开启止盈腿"
+        if sl_conds and not stop_on:
+            return None, "配置止损触发条件时必须开启止损腿"
+
+        has_any_cond = bool(norm_conds or tp_conds or sl_conds)
+        if has_any_cond:
+            if not (sec_type == "OPT" and side == "BUY" and order_type == "LMT" and intent == "open" and not cancel_on_met and not ignore_rth):
+                return None, "附带止盈止损的括号单暂不支持叠加条件触发"
+            for c in norm_conds:
+                if c.get("k") == "px" and not c.get("is_underlying"):
+                    return None, "期权条件括号单主腿价格条件仅支持正股价格触发"
+                if c.get("k") not in {"px", "time"}:
+                    return None, "期权条件括号单主腿仅支持正股价格及盘中截止时间条件"
+
         limit_raw = _num(data.get("limit_price"))
         if limit_raw is None:
             limit_raw = _num(data.get("price"))
@@ -859,46 +970,161 @@ def prepare_ticket(
         tp_px: float | None = None
         sl_px: float | None = None
         sl_lmt: float | None = None
+        sl_order_type = "STP LMT"
         if take_on:
             tp = _num(data.get("take_profit_price"))
             if tp is None or tp <= 0:
                 return None, "止盈价要大于 0"
             tp_px = _round_px(float(tp), market)
         if stop_on:
+            sl_otype_in = str(data.get("stop_loss_order_type") or "").strip().upper()
             sl = _num(data.get("stop_loss_price"))
             sl_limit = _num(data.get("stop_loss_limit"))
-            if sl is None or sl <= 0:
-                return None, "止损触发价要大于 0"
-            if sl_limit is None or sl_limit <= 0:
-                sl_limit = sl
-            sl_px = _round_px(float(sl), market)
-            sl_lmt = _round_px(float(sl_limit), market)
+            if sl_otype_in == "LMT" or (sl_conds and not sl_otype_in):
+                if sl is not None and sl > 0:
+                    return None, "正股条件止损（LMT）与期权止损触发价（STP LMT）不可混用，请二选一"
+                if sl_otype_in == "STP LMT":
+                    return None, "正股条件止损与 STP LMT 方式冲突"
+                if not sl_conds:
+                    return None, "正股条件止损 LMT 必须绑定正股触发条件，禁止无条件低价委托"
+                if sl_limit is None or sl_limit <= 0:
+                    return None, "正股条件止损 LMT 必须填写保护限价"
+                sl_order_type = "LMT"
+                sl_px = None
+                sl_lmt = _round_px(float(sl_limit), market)
+            else:
+                if sl_otype_in and sl_otype_in != "STP LMT":
+                    return None, f"不支持的止损腿订单类型：{sl_otype_in}"
+                if sl_conds:
+                    return None, "STP LMT 止损腿不支持叠加条件触发（IB 错误 148）"
+                if sl is None or sl <= 0:
+                    return None, "止损触发价要大于 0"
+                if sl_limit is None or sl_limit <= 0:
+                    sl_limit = sl
+                sl_order_type = "STP LMT"
+                sl_px = _round_px(float(sl), market)
+                sl_lmt = _round_px(float(sl_limit), market)
+
+        if has_any_cond and sec_type == "OPT":
+            entry_und = next((c for c in norm_conds if c.get("k") == "px" and c.get("is_underlying")), None)
+            tp_und = tp_conds[0] if tp_conds else None
+            sl_und = sl_conds[0] if sl_conds else None
+            base_u = float(entry_und["v"]) if entry_und is not None else float(market.underlying_last or 0.0)
+            if market.right == "C":
+                if entry_und is not None and tp_und is not None and entry_und.get("op") == "ge" and float(tp_und["v"]) <= float(entry_und["v"]):
+                    return None, "看涨 Call 止盈正股触发价必须高于入场正股触发价"
+                if tp_und is not None:
+                    if tp_und.get("op") != "ge":
+                        return None, "看涨 Call 止盈正股触发条件必须为上涨触达（≥）"
+                    if base_u > 0 and float(tp_und["v"]) <= base_u + 1e-6:
+                        return None, "看涨 Call 止盈正股触发价必须高于入场/正股参考价"
+                if sl_und is not None:
+                    if sl_und.get("op") != "le":
+                        return None, "看涨 Call 止损正股触发条件必须为下跌跌破（≤）"
+                    if base_u > 0 and float(sl_und["v"]) >= base_u - 1e-6:
+                        return None, "看涨 Call 止损正股触发价必须低于入场/正股参考价"
+                if tp_und is not None and sl_und is not None and float(sl_und["v"]) >= float(tp_und["v"]):
+                    return None, "看涨 Call 正股止损触发价必须低于止盈触发价"
+            elif market.right == "P":
+                if entry_und is not None and tp_und is not None and entry_und.get("op") == "le" and float(tp_und["v"]) >= float(entry_und["v"]):
+                    return None, "看跌 Put 止盈正股触发价必须低于入场正股触发价"
+                if tp_und is not None:
+                    if tp_und.get("op") != "le":
+                        return None, "看跌 Put 止盈正股触发条件必须为下跌跌破（≤）"
+                    if base_u > 0 and float(tp_und["v"]) >= base_u - 1e-6:
+                        return None, "看跌 Put 止盈正股触发价必须低于入场/正股参考价"
+                if sl_und is not None:
+                    if sl_und.get("op") != "ge":
+                        return None, "看跌 Put 止损正股触发条件必须为上涨突破（≥）"
+                    if base_u > 0 and float(sl_und["v"]) <= base_u + 1e-6:
+                        return None, "看跌 Put 止损正股触发价必须高于入场/正股参考价"
+                if tp_und is not None and sl_und is not None and float(tp_und["v"]) <= float(sl_und["v"]):
+                    return None, "看跌 Put 正股止损触发价必须高于止盈触发价"
+
         p_px = _round_px(float(limit_raw), market)
-        err = bracket_side_error(p_px, tp_px, sl_px, sl_lmt, ref or None, side=side)
+        err = bracket_side_error(
+            p_px,
+            tp_px,
+            sl_px,
+            sl_lmt,
+            ref or None,
+            side=side,
+            parent_conditional=bool(norm_conds),
+            stop_is_conditional_lmt=(sl_order_type == "LMT"),
+        )
         if err:
             return None, err
         child_side = "BUY" if side == "SELL" else "SELL"
-        legs = [
-            {"role": "parent", "side": side, "order_type": "LMT", "qty": qty, "limit_price": p_px, "stop_price": None, "notional_usd": qty * p_px * mult},
-        ]
+        parent_leg: dict[str, Any] = {
+            "role": "parent",
+            "side": side,
+            "order_type": "LMT",
+            "qty": qty,
+            "limit_price": p_px,
+            "stop_price": None,
+            "notional_usd": qty * p_px * mult,
+        }
+        if norm_conds:
+            parent_leg["conditions"] = list(norm_conds)
+            parent_leg["conditions_zh"] = conditions_zh
+        legs = [parent_leg]
         if tp_px is not None:
-            legs.append(
-                {"role": "take_profit", "side": child_side, "order_type": "LMT", "qty": qty, "limit_price": tp_px, "stop_price": None, "notional_usd": qty * tp_px * mult}
-            )
-        if sl_px is not None and sl_lmt is not None:
-            legs.append(
-                {"role": "stop", "side": child_side, "order_type": "STP LMT", "qty": qty, "limit_price": sl_lmt, "stop_price": sl_px, "notional_usd": qty * sl_lmt * mult}
-            )
+            tp_leg: dict[str, Any] = {
+                "role": "take_profit",
+                "side": child_side,
+                "order_type": "LMT",
+                "qty": qty,
+                "limit_price": tp_px,
+                "stop_price": None,
+                "notional_usd": qty * tp_px * mult,
+            }
+            if tp_conds:
+                tp_leg["conditions"] = list(tp_conds)
+                tp_leg["conditions_zh"] = tp_conds_zh
+            legs.append(tp_leg)
+        if sl_lmt is not None:
+            sl_leg: dict[str, Any] = {
+                "role": "stop",
+                "side": child_side,
+                "order_type": sl_order_type,
+                "qty": qty,
+                "limit_price": sl_lmt,
+                "stop_price": sl_px,
+                "notional_usd": qty * sl_lmt * mult,
+            }
+            if sl_conds:
+                sl_leg["conditions"] = list(sl_conds)
+                sl_leg["conditions_zh"] = sl_conds_zh
+            legs.append(sl_leg)
         short_opt_no_sl_warn = (
             "期权卖出开仓仅附带止盈单、未设止损保护，若标的逆向波动存在裸空敞口风险"
             if (sec_type == "OPT" and side == "SELL" and take_on and not stop_on)
             else ""
         )
+        cond_fill_warn = (
+            "正股触达触发价后按期权限价报出；若盘中 IV 回落或点差扩大，存在触发后未成交风险"
+            if has_any_cond
+            else ""
+        )
+        cond_eod_warn = (
+            "DAY 委托收盘自动失效；若未成交平仓，日终仓位将保留（0DTE 价内合约到期将被自动行权）"
+            if has_any_cond
+            else ""
+        )
+        now_et_day = (now.astimezone(ET) if now.tzinfo is not None else now.replace(tzinfo=ET)).strftime("%Y%m%d")
+        zero_dte_no_sl_warn = (
+            "0DTE 期权未设止损子腿，若标的反向波动可能当日归零"
+            if (sec_type == "OPT" and market.expiry == now_et_day and not stop_on)
+            else ""
+        )
         notional = qty * p_px * mult
         commission = estimated_commission(qty, p_px, sec_type=sec_type)
         warnings = [
-            GAP_WARNING_ZH if stop_on else "",
+            GAP_WARNING_ZH if (stop_on and sl_order_type == "STP LMT") else "",
             short_opt_no_sl_warn,
+            zero_dte_no_sl_warn,
+            cond_fill_warn,
+            cond_eod_warn,
             GTC_REMINDER_ZH if tif == "GTC" else "",
             _spread_warning(market),
         ]
@@ -915,8 +1141,8 @@ def prepare_ticket(
             notional=notional,
             commission=commission,
             legs=legs,
-            gap_warning_zh=GAP_WARNING_ZH if stop_on else "",
-            note=marketable_note(side, p_px, ref or None),
+            gap_warning_zh=GAP_WARNING_ZH if (stop_on and sl_order_type == "STP LMT") else "",
+            note="" if norm_conds else marketable_note(side, p_px, ref or None),
             sec_type=sec_type,
             expiry=market.expiry,
             strike=market.strike,
@@ -926,6 +1152,10 @@ def prepare_ticket(
             local_symbol=market.local_symbol,
             penny_pilot=market.penny_pilot,
             good_till_date=good_till_date,
+            conditions=norm_conds,
+            conditions_cancel_order=False,
+            conditions_ignore_rth=False,
+            conditions_zh=conditions_zh,
             source=source,
             utterance=utterance,
         )
@@ -942,6 +1172,7 @@ def prepare_ticket(
             notional=notional,
             commission=commission,
             legs=legs,
+            conditions_zh=conditions_zh,
             warnings=warnings,
             utterance=utterance,
         )

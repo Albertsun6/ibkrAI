@@ -8,7 +8,7 @@ import time
 from datetime import date, datetime
 from typing import Any
 
-from ibkr_engine.option_range_pricer import PricerConfig, score_option_range
+from ibkr_engine.option_range_pricer import PricerConfig, remaining_session_minutes, score_option_range, trading_minutes_to_expiry
 from ibkr_engine.order_ticket import clean_symbol
 
 
@@ -126,6 +126,31 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
     include_earnings = bool(data.get("include_earnings"))
     want_expiry = str(data.get("expiry") or "").replace("-", "").strip()
 
+    raw_max_dte = data.get("max_dte")
+    if raw_max_dte in (None, ""):
+        max_dte = 21
+    else:
+        try:
+            max_dte = max(0, min(60, int(raw_max_dte)))
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "max_dte 必须是整数"}
+        if max_dte == 0:
+            include_0dte = True
+
+    target_strike: float | None = None
+    if data.get("target_strike") not in (None, "", 0, "0"):
+        try:
+            ts_val = float(data.get("target_strike"))
+            if ts_val <= 0:
+                return {"ok": False, "error": "指定行权价必须大于 0"}
+            target_strike = ts_val
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "指定行权价必须是数字"}
+
+    right_filter = str(data.get("right") or data.get("right_filter") or "").strip().upper()[:1]
+    if right_filter and right_filter not in {"C", "P"}:
+        return {"ok": False, "error": "期权方向过滤仅支持 C 或 P"}
+
     try:
         qty = max(1, int(data.get("qty") or 1))
     except (TypeError, ValueError):
@@ -135,17 +160,29 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
     except (TypeError, ValueError):
         hold_fraction = 0.50
     try:
+        entry_wait_fraction = (
+            0.20
+            if data.get("entry_wait_fraction") in (None, "")
+            else max(0.0, min(0.45, float(data.get("entry_wait_fraction"))))
+        )
+    except (TypeError, ValueError):
+        entry_wait_fraction = 0.20
+    try:
         budget_usd = max(0.0, float(data.get("budget_usd") or 0.0))
     except (TypeError, ValueError):
         budget_usd = 0.0
 
     cfg = PricerConfig(
         hold_fraction=hold_fraction,
+        entry_wait_fraction=entry_wait_fraction,
         include_0dte=include_0dte,
         allow_extreme_range=allow_extreme,
         include_earnings=include_earnings,
         qty=qty,
         budget_usd=budget_usd,
+        max_dte=max_dte,
+        target_strike=target_strike,
+        right_filter=right_filter,
     )
 
     exp_list: list[tuple[str, int]] = []
@@ -175,17 +212,23 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
     center = 0.5 * (low_px + high_px) if low_px > 0 and high_px > low_px else spot
     lo_bound = min(low_px, spot) * 0.90 if low_px > 0 else spot * 0.90
     hi_bound = max(high_px, spot) * 1.10 if high_px > 0 else spot * 1.10
-    target_strikes = [st for st in all_strikes if lo_bound <= st <= hi_bound]
     range_truncated = False
-    if len(target_strikes) > 16:
-        idx_c = min(range(len(target_strikes)), key=lambda i: abs(target_strikes[i] - center))
-        s_lo = max(0, idx_c - 8)
-        target_strikes = target_strikes[s_lo : s_lo + 16]
-        range_truncated = True
-    elif not target_strikes and all_strikes:
-        idx_c = min(range(len(all_strikes)), key=lambda i: abs(all_strikes[i] - center))
-        s_lo = max(0, idx_c - 8)
-        target_strikes = all_strikes[s_lo : s_lo + 16]
+    if target_strike is not None:
+        matched_strikes = [st for st in all_strikes if abs(st - target_strike) <= 1e-4]
+        if not matched_strikes:
+            return {"ok": False, "error": f"{sym} 期权链中未找到指定行权价 {target_strike:g}"}
+        target_strikes = [matched_strikes[0]]
+    else:
+        target_strikes = [st for st in all_strikes if lo_bound <= st <= hi_bound]
+        if len(target_strikes) > 16:
+            idx_c = min(range(len(target_strikes)), key=lambda i: abs(target_strikes[i] - center))
+            s_lo = max(0, idx_c - 8)
+            target_strikes = target_strikes[s_lo : s_lo + 16]
+            range_truncated = True
+        elif not target_strikes and all_strikes:
+            idx_c = min(range(len(all_strikes)), key=lambda i: abs(all_strikes[i] - center))
+            s_lo = max(0, idx_c - 8)
+            target_strikes = all_strikes[s_lo : s_lo + 16]
 
     qfn = getattr(rt.broker, "option_chain_quotes", None)
     if not callable(qfn):
@@ -227,6 +270,24 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
     if range_truncated:
         result.setdefault("notes", []).append("高低点覆盖行权价超过 16 档，已按中心放宽对齐最多 16 档扫链")
 
+    is_rth = remaining_session_minutes(now_et, today_et) > 0
+    result["is_rth"] = is_rth
+    result["max_dte"] = max_dte
+    result["include_0dte"] = include_0dte
+    result["target_strike"] = target_strike
+    if not is_rth:
+        result.setdefault("notes", []).append("当前非美股盘中常规时段，期权与正股报价可能不同步，测算仅供参考")
+
+    cand_map: dict[str, dict[str, Any]] = {}
+    for bucket in (result.get("scenarios") or {}).values():
+        for c in (bucket.get("candidates") or []):
+            if c.get("candidate_id"):
+                cand_map[str(c["candidate_id"])] = c
+        for k_special in ("best_roi", "best_expected"):
+            sp = bucket.get(k_special)
+            if isinstance(sp, dict) and sp.get("candidate_id"):
+                cand_map[str(sp["candidate_id"])] = sp
+
     plan_id = "rng_" + secrets.token_hex(8)
     result["plan_id"] = plan_id
     cache = _plan_store(rt)
@@ -241,6 +302,7 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
             "spot": spot,
             "low_price": low_px,
             "high_price": high_px,
+            "cand_map": cand_map,
             "result": result,
         }
     return result
@@ -263,12 +325,23 @@ def preview_range_order(
     candidate_id = str(data.get("candidate_id") or "").strip()
     cand_snap: dict[str, Any] | None = None
     snap_spot = 0.0
+    plan_low = 0.0
+    plan_high = 0.0
     if plan_id:
         cache = _plan_store(rt)
         with rt._range_lock:
             cached = cache.get(plan_id)
-        if cached and time.monotonic() - float(cached.get("ts") or 0) <= 300.0:
-            snap_spot = float(cached.get("spot") or 0.0)
+        if not cached or time.monotonic() - float(cached.get("ts") or 0) > 300.0:
+            return {"ok": False, "message": "测算方案已过期或不存在，请重新测算后再预览"}
+        if str(cached.get("symbol") or "").upper() != sym:
+            return {"ok": False, "message": "预览标的与测算方案不一致"}
+        snap_spot = float(cached.get("spot") or 0.0)
+        plan_low = float(cached.get("low_price") or 0.0)
+        plan_high = float(cached.get("high_price") or 0.0)
+        cand_map = cached.get("cand_map") or {}
+        if candidate_id:
+            cand_snap = cand_map.get(candidate_id)
+        if cand_snap is None:
             scenarios = (cached.get("result") or {}).get("scenarios") or {}
             for bucket in scenarios.values():
                 for c in (bucket.get("candidates") or []):
@@ -277,15 +350,45 @@ def preview_range_order(
                         break
                 if cand_snap:
                     break
+        if cand_snap is None:
+            return {"ok": False, "message": "未找到对应的测算候选合约，请重新测算后再预览"}
 
-    expiry = str(data.get("expiry") or (cand_snap or {}).get("expiry") or "").replace("-", "").strip()
-    right = str(data.get("right") or (cand_snap or {}).get("right") or "").strip().upper()[:1]
+    if cand_snap is not None:
+        exp_in = str(data.get("expiry") or "").replace("-", "").strip()
+        right_in = str(data.get("right") or "").strip().upper()[:1]
+        st_in = data.get("strike")
+        cid_in = int(data.get("con_id") or 0)
+        if exp_in and exp_in != str(cand_snap.get("expiry") or ""):
+            return {"ok": False, "message": "到期日与测算候选快照不一致，请重新测算"}
+        if right_in and right_in != str(cand_snap.get("right") or ""):
+            return {"ok": False, "message": "期权方向与测算候选快照不一致，请重新测算"}
+        if st_in not in (None, "", 0) and abs(float(st_in) - float(cand_snap.get("strike") or 0)) > 1e-4:
+            return {"ok": False, "message": "行权价与测算候选快照不一致，请重新测算"}
+        if cid_in > 0 and int(cand_snap.get("con_id") or 0) > 0 and cid_in != int(cand_snap.get("con_id") or 0):
+            return {"ok": False, "message": "合约号与测算候选快照不一致，请重新测算"}
+        expiry = str(cand_snap.get("expiry") or "").replace("-", "").strip()
+        right = str(cand_snap.get("right") or "").strip().upper()[:1]
+        strike = float(cand_snap.get("strike") or 0.0)
+        con_id = int(cand_snap.get("con_id") or 0)
+    else:
+        expiry = str(data.get("expiry") or "").replace("-", "").strip()
+        right = str(data.get("right") or "").strip().upper()[:1]
+        try:
+            strike = float(data.get("strike") or 0.0)
+            con_id = int(data.get("con_id") or 0)
+        except (TypeError, ValueError):
+            return {"ok": False, "message": "期权合约要素格式无效"}
+
+    exit_price_mode = str(data.get("exit_price_mode") or "executable").strip().lower()
+    default_sell_snap = (
+        (cand_snap or {}).get("sell_price")
+        if exit_price_mode == "theoretical"
+        else ((cand_snap or {}).get("sell_price_executable") or (cand_snap or {}).get("sell_price") or 0.0)
+    )
     try:
-        strike = float(data.get("strike") or (cand_snap or {}).get("strike") or 0.0)
-        con_id = int(data.get("con_id") or (cand_snap or {}).get("con_id") or 0)
         qty = int(data.get("qty") or (cand_snap or {}).get("qty") or 0)
         buy_px = float(data.get("buy_price") or data.get("limit_price") or (cand_snap or {}).get("buy_price") or 0.0)
-        sell_px = float(data.get("sell_price") or data.get("take_profit_price") or (cand_snap or {}).get("sell_price") or 0.0)
+        sell_px = float(data.get("sell_price") or data.get("take_profit_price") or default_sell_snap or 0.0)
     except (TypeError, ValueError):
         return {"ok": False, "message": "下单数值参数格式无效"}
 
@@ -295,6 +398,14 @@ def preview_range_order(
         return {"ok": False, "message": "委托数量必须明确且大于 0"}
     if buy_px <= 0:
         return {"ok": False, "message": "买入限价必须大于 0"}
+
+    # 0DTE 收盘前 15 分钟截止复检（封堵 15:44 测算、15:46 预览的窗口漏洞）
+    now_et = rt.clock.now_et() if hasattr(rt.clock, "now_et") else rt.clock.now_utc()
+    today_et_str = now_et.date().strftime("%Y%m%d")
+    if expiry == today_et_str:
+        rem_0dte, is_0dte_day, past_cutoff = trading_minutes_to_expiry(now_et, expiry)
+        if is_0dte_day and (past_cutoff or rem_0dte <= 0):
+            return {"ok": False, "message": "0DTE 临近收盘前 15 分钟已停开新仓（或已收盘），禁止生成预览"}
 
     # 1. 新鲜度与实盘盘口检查（实时拉取最新快照比对）
     fresh_q = rt._book_quote(sym)
@@ -333,7 +444,13 @@ def preview_range_order(
                 }
 
     exec_plan = str(data.get("execution_plan") or "conditional_entry").strip().lower()
-    utterance = str(data.get("utterance") or f"高低点区间选权 {sym} {expiry} {strike:g}{right}").strip()[:120]
+    manual_edit_tag = ""
+    if cand_snap is not None:
+        if abs(buy_px - float(cand_snap.get("buy_price") or buy_px)) > 1e-4 or (
+            sell_px > 0 and abs(sell_px - float(default_sell_snap or sell_px)) > 1e-4
+        ):
+            manual_edit_tag = "[手改价格] "
+    utterance = str(data.get("utterance") or f"{manual_edit_tag}高低点区间选权 {sym} {expiry} {strike:g}{right}").strip()[:120]
 
     payload: dict[str, Any] = {
         "symbol": sym,
@@ -354,45 +471,141 @@ def preview_range_order(
     if con_id > 0:
         payload["con_id"] = con_id
 
-    if exec_plan == "bracket_auto_exit":
-        try:
-            sl_px = float(data.get("stop_loss_price") or 0.0)
-            sl_lmt = float(data.get("stop_loss_limit") or sl_px)
-        except (TypeError, ValueError):
-            return {"ok": False, "message": "止损价格格式无效"}
-        if sell_px <= buy_px:
-            return {"ok": False, "message": "目标卖出止盈价必须高于买入价"}
-        if sl_px <= 0:
-            return {"ok": False, "message": "立即限价+自动平仓括号单必须提供明确的期权止损触发价，禁止系统代猜止损"}
-        payload["take_profit"] = True
-        payload["take_profit_price"] = sell_px
-        payload["stop_loss"] = True
-        payload["stop_loss_price"] = sl_px
-        payload["stop_loss_limit"] = sl_lmt
-    elif exec_plan == "conditional_entry":
+    def _resolve_entry_und_trig() -> tuple[dict[str, Any] | None, str]:
         trig = data.get("underlying_trigger") or (cand_snap or {}).get("underlying_trigger")
         if isinstance(trig, dict) and trig.get("price") not in (None, ""):
             trig_px = float(trig["price"])
             trig_op = str(trig.get("op") or ("le" if right == "C" else "ge")).lower()
             if fresh_spot > 0 and ((trig_op == "le" and fresh_spot <= trig_px) or (trig_op == "ge" and fresh_spot >= trig_px)):
-                utterance = f"[条件已即时满足现价{fresh_spot:.2f}] {utterance}"[:120]
-                payload["utterance"] = utterance
-            payload["underlying_trigger"] = {
+                payload["utterance"] = f"[条件已即时满足现价{fresh_spot:.2f}] {utterance}"[:120]
+            return {
                 "op": trig_op,
                 "price": trig_px,
                 "trigger_method": int(trig.get("trigger_method") or 3),
-            }
-        else:
-            low_fallback = float(data.get("low_price") or 0.0)
-            high_fallback = float(data.get("high_price") or 0.0)
-            t_px = low_fallback if right == "C" else high_fallback
-            if t_px <= 0:
-                return {"ok": False, "message": "正股到点条件买入需指定触发目标价"}
-            payload["underlying_trigger"] = {
-                "op": "le" if right == "C" else "ge",
-                "price": t_px,
+            }, ""
+        low_fb = float(data.get("low_price") or plan_low or 0.0)
+        high_fb = float(data.get("high_price") or plan_high or 0.0)
+        t_px = low_fb if right == "C" else high_fb
+        if t_px <= 0:
+            return None, "正股到点条件买入需指定触发目标价"
+        return {"op": "le" if right == "C" else "ge", "price": t_px, "trigger_method": 3}, ""
+
+    if exec_plan == "bracket_auto_exit":
+        try:
+            sl_px = float(data.get("stop_loss_price") or 0.0)
+            sl_lmt = float(data.get("stop_loss_limit") or sl_px)
+            sl_und_px = float(data.get("stop_loss_underlying_price") or 0.0)
+        except (TypeError, ValueError):
+            return {"ok": False, "message": "止损价格格式无效"}
+        if sell_px <= buy_px:
+            return {"ok": False, "message": "目标卖出止盈价必须高于买入价"}
+        payload["take_profit"] = True
+        payload["take_profit_price"] = sell_px
+        tp_und_px = float(data.get("take_profit_underlying_price") or 0.0)
+        if tp_und_px > 0:
+            payload["take_profit_underlying_trigger"] = {
+                "op": "ge" if right == "C" else "le",
+                "price": tp_und_px,
                 "trigger_method": 3,
             }
+        if sl_und_px > 0 and sl_px > 0:
+            return {"ok": False, "message": "正股触发止损与期权止损触发价请二选一，不可同时传入"}
+        if sl_und_px > 0:
+            if float(data.get("stop_loss_limit") or 0.0) <= 0:
+                return {"ok": False, "message": "正股触价止损 LMT 必须提供明确的保护卖出限价，禁止系统代猜止损"}
+            payload["stop_loss"] = True
+            payload["stop_loss_order_type"] = "LMT"
+            payload["stop_loss_limit"] = float(data["stop_loss_limit"])
+            payload["stop_loss_underlying_trigger"] = {
+                "op": "le" if right == "C" else "ge",
+                "price": sl_und_px,
+                "trigger_method": 3,
+            }
+        else:
+            if sl_px <= 0:
+                return {"ok": False, "message": "立即限价+自动平仓括号单必须提供明确的期权止损触发价，禁止系统代猜止损"}
+            payload["stop_loss"] = True
+            payload["stop_loss_order_type"] = "STP LMT"
+            payload["stop_loss_price"] = sl_px
+            payload["stop_loss_limit"] = sl_lmt
+    elif exec_plan == "conditional_bracket":
+        ent_trig, ent_err = _resolve_entry_und_trig()
+        if ent_err or ent_trig is None:
+            return {"ok": False, "message": ent_err or "缺少入场正股触发价"}
+        if sell_px <= buy_px:
+            return {"ok": False, "message": "目标卖出止盈限价必须高于买入限价"}
+        tp_exit_snap = (cand_snap or {}).get("exit_underlying_trigger") or {}
+        try:
+            tp_und_px = float(
+                data.get("take_profit_underlying_price")
+                or ((data.get("take_profit_underlying_trigger") or {}).get("price") if isinstance(data.get("take_profit_underlying_trigger"), dict) else 0)
+                or tp_exit_snap.get("price")
+                or (plan_high if right == "C" else plan_low)
+                or 0.0
+            )
+        except (TypeError, ValueError):
+            return {"ok": False, "message": "止盈正股触发价格式无效"}
+        if tp_und_px <= 0:
+            return {"ok": False, "message": "双向正股触发联单必须明确止盈正股触发价"}
+
+        payload["underlying_trigger"] = ent_trig
+        payload["take_profit"] = True
+        payload["take_profit_price"] = sell_px
+        payload["take_profit_underlying_trigger"] = {
+            "op": "ge" if right == "C" else "le",
+            "price": tp_und_px,
+            "trigger_method": 3,
+        }
+
+        # 0DTE 默认附加盘中入场截止时间（防尾盘 15:30 后被动成交无法日内了结），可显式关闭
+        if expiry == today_et_str:
+            cutoff_cfg = data.get("entry_cutoff_et", "15:30")
+            cutoff_str = str(cutoff_cfg or "").strip()
+            if cutoff_str:
+                hhmm = cutoff_str[:5]
+                cur_hhmm = now_et.strftime("%H:%M")
+                if cur_hhmm < hhmm:
+                    payload["conditions"] = [{"k": "time", "op": "le", "v": f"{today_et_str} {hhmm}:00 US/Eastern", "conj": "and"}]
+
+        try:
+            sl_und_px = float(
+                data.get("stop_loss_underlying_price")
+                or ((data.get("stop_loss_underlying_trigger") or {}).get("price") if isinstance(data.get("stop_loss_underlying_trigger"), dict) else 0)
+                or 0.0
+            )
+            sl_px = float(data.get("stop_loss_price") or 0.0)
+            sl_lmt_raw = float(data.get("stop_loss_limit") or 0.0)
+        except (TypeError, ValueError):
+            return {"ok": False, "message": "止损参数格式无效"}
+        if sl_und_px > 0 and sl_px > 0:
+            return {"ok": False, "message": "正股触发止损（LMT）与期权自身止损（STP LMT）请二选一，不可同时传入"}
+        if sl_und_px > 0:
+            if sl_lmt_raw <= 0:
+                return {"ok": False, "message": "选择正股触价止损 LMT 时必须填写明确的期权保护卖出限价，禁止系统代猜"}
+            payload["stop_loss"] = True
+            payload["stop_loss_order_type"] = "LMT"
+            payload["stop_loss_limit"] = sl_lmt_raw
+            payload["stop_loss_underlying_trigger"] = {
+                "op": "le" if right == "C" else "ge",
+                "price": sl_und_px,
+                "trigger_method": 3,
+            }
+        elif sl_px > 0:
+            payload["stop_loss"] = True
+            payload["stop_loss_order_type"] = "STP LMT"
+            payload["stop_loss_price"] = sl_px
+            payload["stop_loss_limit"] = sl_lmt_raw if sl_lmt_raw > 0 else sl_px
+        elif expiry == today_et_str and not bool(data.get("allow_no_stop_0dte")):
+            return {
+                "ok": False,
+                "need_stop_confirm": True,
+                "message": "0DTE 末日周期未设止损风险极高，请先配置止损腿或显式勾选确认不设止损",
+            }
+    elif exec_plan == "conditional_entry":
+        ent_trig, ent_err = _resolve_entry_und_trig()
+        if ent_err or ent_trig is None:
+            return {"ok": False, "message": ent_err or "正股到点条件买入需指定触发目标价"}
+        payload["underlying_trigger"] = ent_trig
         if sell_px > 0:
             payload["planned_take_profit_price"] = sell_px
     else:
