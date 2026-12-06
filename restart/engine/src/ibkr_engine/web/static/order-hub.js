@@ -209,6 +209,13 @@
     });
   }
 
+  function openActionPreview(opts) {
+    if (root.OrderModal && root.OrderModal.openActionPreview) {
+      return root.OrderModal.openActionPreview(opts);
+    }
+    return false;
+  }
+
   function cancelOrder(row) {
     if (root.OrderModal && root.OrderModal.openCancel) {
       root.OrderModal.openCancel(row);
@@ -277,6 +284,7 @@
     toggleQuickDrawer: toggleQuickDrawer,
     openPreview: openPreview,
     openPreviewFromServer: openPreviewFromServer,
+    openActionPreview: openActionPreview,
     cancelOrder: cancelOrder,
     amendOrder: amendOrder,
     globalCancel: globalCancel,

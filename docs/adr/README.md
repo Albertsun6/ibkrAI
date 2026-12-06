@@ -54,5 +54,6 @@
 | [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) | AI 副驾全线 Gemini 4 原生多模态与底部悬浮命令胶囊架构 | `Accepted` | 2026-12-06 | AI 横切层（副驾与语音） | 替代 [ADR-0003](0003-ai-copilot-multi-engine-and-auto-routing.md) |
 | [ADR-0005](0005-ai-tier0-fastpath-and-readonly-tools.md) | AI 副驾二期 Tier-0 确定性快车道与只读工具扩展（17→20） | `Accepted` | 2026-12-06 | AI 横切层（快车道与交易台只读扩展） | 基于 [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) 增量演进 |
 | [ADR-0006](0006-gemini-live-audioworklet-pipeline.md) | Gemini Live `AudioWorklet` 全双工音频管线、WS 二进制协议与 `detail-200` 退避治理 | `Accepted` | 2026-12-06 | AI 横切层 / 行情数据支撑 | 部分演进替代 [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) Live 音频通道 |
+| [ADR-0007](0007-ai-engine-order-action-preview.md) | AI 引擎既有挂单改撤预览（方案 A · 仅限引擎自建单） | `Accepted` | 2026-12-06 | AI 横切层 / 模块 3（交易） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · 基于 [ADR-0005](0005-ai-tier0-fastpath-and-readonly-tools.md) 演进 |
 
-> **说明**：后续如启动引擎既有挂单改撤预览或模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0007`。
+> **说明**：后续如推进模块 2–6 重大架构变更或启动方案 B（外部手工单 `client_id=0` 绑定），按 [template.md](template.md) 顺延新建 `ADR-0008`。

@@ -399,7 +399,7 @@ class EngineSnapshotMixin:
             },
             "positions": self._position_views(positions, nlv=pnl.net_liquidation),
             "day_ranges": self._day_ranges(),
-            "open_orders": [self._order_row(o, amend_counts=amend_counts) for o in orders],
+            "open_orders": self._open_order_rows(orders, amend_counts=amend_counts),
             "executions_today": [_exec(e) for e in self._executions_today()],
             "fills": fills,
             "fills_default_day": fills_day,
@@ -480,6 +480,34 @@ class EngineSnapshotMixin:
         if not any(bool(row.get("effective")) for row in rules):
             return "规则未启用"
         return ""
+
+    def _open_order_rows(
+        self,
+        orders: list,
+        *,
+        amend_counts: tuple[dict[int, int], dict[int, int]] | None = None,
+    ) -> list[dict]:
+        action_store = getattr(self, "_order_action_previews", None)
+        if action_store is not None:
+            try:
+                action_store.reconcile_pending_actions(orders)
+            except Exception:
+                pass
+        rows: list[dict] = []
+        for o in orders:
+            row = self._order_row(o, amend_counts=amend_counts)
+            if action_store is not None and not row.get("manual"):
+                from ibkr_engine.trading.order_checks import order_identity_key
+
+                pa = action_store.has_pending_action(order_identity_key(o), str(row.get("draft_id") or ""))
+                if pa is not None:
+                    row["pending_action"] = {
+                        "op": pa["op"],
+                        "status": pa["status"],
+                        "order_id": pa["order_id"],
+                    }
+            rows.append(row)
+        return rows
 
     def _order_row(
         self,

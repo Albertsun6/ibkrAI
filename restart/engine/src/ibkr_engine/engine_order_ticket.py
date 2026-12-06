@@ -695,18 +695,44 @@ def order_ticket_preview(
     prepared, err = prepare_order_ticket(rt, raw or {})
     if prepared is None:
         return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": err}
-    try:
-        issued = _previews_store(rt).issue(
-            raw or {},
-            prepared,
-            source="ai_preview" if ai_initiated else (prepared.source or "ticket"),
-            ai_initiated=ai_initiated,
-            ai_run_id=ai_run_id,
-            draft_id=draft_id or str((raw or {}).get("draft_id") or ""),
-            extra_sheet=prepared.sheet,
-        )
-    except ValueError as exc:
-        return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": str(exc)}
+    if ai_initiated and ai_run_id:
+        from ibkr_engine.order_action_preview import _CROSS_STORE_LOCK
+
+        with _CROSS_STORE_LOCK:
+            action_store = getattr(rt, "_order_action_previews", None)
+            if action_store is not None and action_store.has_active_ai_run(ai_run_id):
+                return {
+                    "ok": False,
+                    "placed": False,
+                    "confirmation_waived": False,
+                    "draft_id": "",
+                    "message": "本轮对话已有一张未消费的改撤核对弹窗，请先处理当前核对窗后再发起下一条预览",
+                }
+            try:
+                issued = _previews_store(rt).issue(
+                    raw or {},
+                    prepared,
+                    source="ai_preview" if ai_initiated else (prepared.source or "ticket"),
+                    ai_initiated=ai_initiated,
+                    ai_run_id=ai_run_id,
+                    draft_id=draft_id or str((raw or {}).get("draft_id") or ""),
+                    extra_sheet=prepared.sheet,
+                )
+            except ValueError as exc:
+                return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": str(exc)}
+    else:
+        try:
+            issued = _previews_store(rt).issue(
+                raw or {},
+                prepared,
+                source="ai_preview" if ai_initiated else (prepared.source or "ticket"),
+                ai_initiated=ai_initiated,
+                ai_run_id=ai_run_id,
+                draft_id=draft_id or str((raw or {}).get("draft_id") or ""),
+                extra_sheet=prepared.sheet,
+            )
+        except ValueError as exc:
+            return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": str(exc)}
     return {
         "ok": True,
         "placed": False,
@@ -940,7 +966,7 @@ def order_ticket_commit(
         commit_source_raw["client_nonce"] = nonce
     elif raw_dict.get("client_nonce"):
         commit_source_raw["client_nonce"] = raw_dict.get("client_nonce")
-    consumed_ai = bool(consumed.get("ai_initiated") or ai_initiated)
+    consumed_ai = bool(consumed.get("ai_initiated"))
 
     prepared, err = prepare_order_ticket(rt, commit_source_raw)
     if prepared is None:

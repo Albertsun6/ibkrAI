@@ -1,0 +1,466 @@
+"""共享的委托归属证明、挂单快照 fail-closed 读取、并发锁、统一取整与出站核对（严禁包含报单/撤单调用）。"""
+
+from __future__ import annotations
+
+import math
+import threading
+from typing import Any
+
+from ibkr_engine.constants import DraftState
+from ibkr_engine.order_policy import round_option_limit, round_stock_limit, round_to_tick
+from ibkr_engine.order_ticket import tick_from_increments
+from ibkr_engine.signal.order_rules import quote_is_fresh
+from ibkr_engine.trading.bracket import (
+    child_order_ids,
+    classify,
+    extra_leg,
+    is_bracket_draft,
+    read_record,
+    record_from_draft,
+    role_of_order_id,
+)
+
+DONE_ORDER_STATUS = frozenset({"filled", "cancelled", "canceled", "apicancelled", "inactive"})
+TRANSITIONAL_ORDER_STATUS = frozenset({"pendingcancel", "pendingsubmit", "apipending"})
+AI_AMENDABLE_TYPES = frozenset({"LMT", "STP LMT"})
+NON_AMENDABLE_TYPES = frozenset({"MKT", "MOC", "MIT", "STP", "TRAIL", "TRAIL LIMIT"})
+
+_DRAFT_ACTION_LOCK = threading.Lock()
+_DRAFT_ACTION_INFLIGHT: set[str] = set()
+
+
+def try_acquire_draft_action(draft_id: str) -> bool:
+    """全入口共享的草稿级非阻塞执行互斥锁。"""
+    key = str(draft_id or "").strip()
+    if not key:
+        return True
+    with _DRAFT_ACTION_LOCK:
+        if key in _DRAFT_ACTION_INFLIGHT:
+            return False
+        _DRAFT_ACTION_INFLIGHT.add(key)
+        return True
+
+
+def release_draft_action(draft_id: str) -> None:
+    key = str(draft_id or "").strip()
+    if not key:
+        return
+    with _DRAFT_ACTION_LOCK:
+        _DRAFT_ACTION_INFLIGHT.discard(key)
+
+
+def order_identity_key(order: Any) -> str:
+    """优先 permId，无 permId 时使用 (clientId, orderId) 复合键，防不同 client 撞号。"""
+    pid = int(getattr(order, "perm_id", 0) or 0)
+    if pid > 0:
+        return f"perm:{pid}"
+    cid = int(getattr(order, "client_id", 0) or 0)
+    oid = int(getattr(order, "ib_order_id", 0) or 0)
+    return f"cid:{cid}:oid:{oid}"
+
+
+def _unwrap_broker_inner(book: Any) -> Any:
+    cur = book
+    for _ in range(4):
+        if cur is None:
+            return None
+        if cur.__class__.__name__ == "SafeBroker":
+            cur = object.__getattribute__(cur, "_inner")
+            continue
+        break
+    return cur
+
+
+def book_orders_strict(book: Any) -> tuple[list | None, str]:
+    """Fail-closed 读取活动挂单：未连接、快照同步中或异常一律拒绝。"""
+    if book is None:
+        return None, "缺少活动挂单数据源，拒绝操作"
+    is_conn = getattr(book, "is_connected", None)
+    if callable(is_conn):
+        try:
+            if not is_conn():
+                return None, "未连接 IB Gateway，拒绝操作"
+        except Exception:
+            return None, "无法确认 IB Gateway 连接状态，拒绝操作"
+    inner = _unwrap_broker_inner(book)
+    if inner is not None and getattr(inner, "_orders_snapshot", None) is not None:
+        return None, "活动挂单快照正在同步中，请稍后再试"
+    try:
+        return list(book.open_orders()), ""
+    except Exception:
+        return None, "读取实时活动挂单失败，拒绝操作"
+
+
+def still_working(
+    book: Any,
+    order_id: int,
+    *,
+    orders: list | None = None,
+    fail_closed: bool = False,
+) -> bool | None:
+    """True 还在挂，False 已不在或已结束，None 表示挂单列表不可信。"""
+    if orders is None:
+        if fail_closed:
+            rows, err = book_orders_strict(book)
+            if rows is None or err:
+                return None
+            orders = rows
+        else:
+            if book is None:
+                return None
+            try:
+                orders = list(book.open_orders())
+            except Exception:
+                return None
+    for order in orders:
+        if int(getattr(order, "ib_order_id", 0) or 0) != int(order_id):
+            continue
+        status = str(getattr(order, "status", "") or "").lower()
+        if status in DONE_ORDER_STATUS:
+            return False
+        qty = float(getattr(order, "qty", 0) or 0)
+        filled = float(getattr(order, "filled", 0) or 0)
+        if qty > 0 and filled + 1e-9 >= qty:
+            return False
+        return True
+    return False
+
+
+def parent_already_filled(
+    draft: Any,
+    record: dict | None,
+    book: Any,
+    parent_id: int,
+    *,
+    orders: list | None = None,
+) -> bool:
+    if draft.state == DraftState.FILLED:
+        return True
+    if float(draft.qty or 0) > 0 and float(draft.filled_qty or 0) + 1e-9 >= float(draft.qty):
+        return True
+    if record and str((record.get("parent") or {}).get("status") or "").lower() == "filled":
+        return True
+    if not parent_id:
+        return False
+    if orders is None and book is not None:
+        try:
+            orders = list(book.open_orders())
+        except Exception:
+            orders = []
+    for order in orders or []:
+        if int(getattr(order, "ib_order_id", 0) or 0) != int(parent_id):
+            continue
+        status = str(getattr(order, "status", "") or "").lower()
+        if status == "filled":
+            return True
+        qty = float(getattr(order, "qty", 0) or 0)
+        filled = float(getattr(order, "filled", 0) or 0)
+        if qty > 0 and filled + 1e-9 >= qty:
+            return True
+    return False
+
+
+def bracket_cancel_plan(
+    draft: Any,
+    record: dict | None,
+    book: Any,
+    *,
+    orders: list | None = None,
+    fail_closed: bool = False,
+) -> tuple[list[int], bool, int, str]:
+    """计算撤单目标订单集：(目标单号列表, 主单是否已成交, 主单号, 错误信息)。"""
+    live_orders = orders
+    if fail_closed and live_orders is None:
+        live_orders, err = book_orders_strict(book)
+        if live_orders is None:
+            return [], False, 0, err
+
+    parent_id = int((record.get("parent") or {}).get("order_id") or 0) if record else 0
+    children = child_order_ids(record)
+    if not parent_id and draft.ib_order_id and int(draft.ib_order_id) not in set(children):
+        parent_id = int(draft.ib_order_id)
+    if record is None:
+        if draft.ib_order_id:
+            return [int(draft.ib_order_id)], False, int(draft.ib_order_id), ""
+        return [], False, 0, ""
+
+    filled = parent_already_filled(draft, record, book, parent_id, orders=live_orders)
+    targets: list[int] = []
+    if not filled and parent_id:
+        targets.append(parent_id)
+    for child_id in children:
+        working = still_working(book, child_id, orders=live_orders, fail_closed=fail_closed)
+        if fail_closed and working is None:
+            return [], filled, parent_id, "无法确认关联子腿实时状态，拒绝生成撤单计划"
+        if working is not False:
+            targets.append(child_id)
+
+    unique: list[int] = []
+    seen: set[int] = set()
+    for item in targets:
+        if item in seen:
+            continue
+        seen.add(item)
+        unique.append(item)
+    return unique, filled, parent_id, ""
+
+
+def quantize_order_price(
+    price: Any,
+    *,
+    sec_type: str = "STK",
+    min_tick: float = 0.01,
+    penny_pilot: bool | None = True,
+    tick_increments: list[tuple[float, float]] | None = None,
+) -> tuple[float | None, str]:
+    """统一与 order_ticket 同源的价格校验与最小报价单位规整。"""
+    if price is None or price == "" or isinstance(price, bool):
+        return None, "价格不能为空"
+    try:
+        num = float(price)
+    except (TypeError, ValueError):
+        return None, "价格必须是数字"
+    if not math.isfinite(num) or num <= 0:
+        return None, "价格必须为大于 0 的有限数字"
+    sec = str(sec_type or "STK").strip().upper()
+    if sec == "OPT":
+        if tick_increments:
+            tick = tick_from_increments(num, tick_increments, penny_pilot=bool(penny_pilot is True))
+            return round_to_tick(num, tick), ""
+        if penny_pilot is None:
+            tick = max(float(min_tick or 0.0), 0.05)
+            return round_to_tick(num, tick), ""
+        if float(min_tick or 0.0) > 0.05:
+            return round_to_tick(num, float(min_tick)), ""
+        return round_option_limit(num, penny_pilot=bool(penny_pilot)), ""
+    return round_stock_limit(num), ""
+
+
+def quantize_live_price(
+    val: Any,
+    *,
+    sec_type: str = "STK",
+    min_tick: float = 0.01,
+    penny_pilot: bool | None = True,
+    tick_increments: list[tuple[float, float]] | None = None,
+) -> float | None:
+    if val is None or val == "" or isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num) or num <= 0:
+        return None
+    qpx, err = quantize_order_price(
+        num,
+        sec_type=sec_type,
+        min_tick=min_tick,
+        penny_pilot=penny_pilot,
+        tick_increments=tick_increments,
+    )
+    return qpx if not err else round(num, 6)
+
+
+def deviation_reason(draft: Any, quote: Any, cfg: Any, now: Any) -> str:
+    """有新鲜行情时，现价相对草稿快照偏离过大就拒绝。没有新鲜行情时不拒绝。"""
+    if quote is None or not quote_is_fresh(quote, now, float(cfg.quote_max_age_sec)):
+        return ""
+    snap = (draft.extra or {}).get("quote") or {}
+    base = float(snap.get("last") or 0)
+    current = float(getattr(quote, "last", 0) or 0)
+    if base <= 0 or current <= 0:
+        return "缺少可比较的价格，拒绝提交"
+    pct = abs(current - base) / base * 100.0
+    limit = float(cfg.price_deviation_pct)
+    if pct - 1e-9 > limit:
+        return f"现价 {current:.4f} 相对草稿快照 {base:.4f} 偏离 {pct:.2f}%，超过 {limit:g}%，拒绝提交，需要重新确认"
+    return ""
+
+
+def _draft_ids_from_extra(draft: Any) -> set[int]:
+    extra = getattr(draft, "extra", None) or {}
+    ids: set[int] = set()
+    if getattr(draft, "ib_order_id", None):
+        ids.add(int(draft.ib_order_id))
+    for item in extra.get("child_order_ids") or []:
+        try:
+            n = int(item or 0)
+            if n > 0:
+                ids.add(n)
+        except (TypeError, ValueError):
+            pass
+    raw = extra.get("bracket_ids")
+    if isinstance(raw, dict):
+        for slot in raw.values():
+            if isinstance(slot, dict):
+                try:
+                    n = int(slot.get("order_id") or 0)
+                    if n > 0:
+                        ids.add(n)
+                except (TypeError, ValueError):
+                    pass
+    return ids
+
+
+def prove_engine_order_draft(
+    store: Any,
+    order: Any,
+    *,
+    engine_client_id: int,
+) -> tuple[Any | None, str, str]:
+    """正向证明一条活动挂单属于本引擎哪一张草稿及哪条腿（禁用任何模糊匹配）。"""
+    cid = int(getattr(order, "client_id", 0) or 0)
+    oid = int(getattr(order, "ib_order_id", 0) or 0)
+    if cid != int(engine_client_id) or oid <= 0:
+        return None, "", "外部手工单或零号单不可操作"
+
+    ref = str(getattr(order, "order_ref", "") or "").strip()
+    by_id: dict[str, Any] = {}
+    conn = getattr(store, "conn", None)
+    if ref:
+        if conn is not None:
+            rows = conn.execute(
+                "SELECT id FROM drafts WHERE id = ? OR idempotency_key = ?",
+                (ref, ref),
+            ).fetchall()
+            for r in rows:
+                d = store.get_draft(str(r["id"]))
+                if d is not None:
+                    by_id[d.id] = d
+        else:
+            d = store.get_draft(ref)
+            if d is not None:
+                by_id[d.id] = d
+
+    if hasattr(store, "drafts_by_order_id"):
+        for d in store.drafts_by_order_id(oid) or []:
+            by_id[d.id] = d
+
+    if hasattr(store, "list_drafts"):
+        for d in store.list_drafts() or []:
+            if d.id in by_id:
+                continue
+            if oid in _draft_ids_from_extra(d):
+                by_id[d.id] = d
+
+    if not by_id:
+        return None, "", "该活动委托缺少本地草稿/腿记录，无法正向证明引擎归属"
+    if len(by_id) > 1:
+        return None, "", "该活动委托同时命中多张本地草稿，拒绝自动推断"
+
+    draft = next(iter(by_id.values()))
+    extra = dict(getattr(draft, "extra", None) or {})
+    if ref and ref not in {draft.id, getattr(draft, "idempotency_key", "")}:
+        return None, "", "委托 orderRef 与本地草稿号不一致，拒绝操作"
+
+    if extra.get("bracket_partial_sent") or extra.get("oca_partial_sent") or extra.get("reconcile_required"):
+        return None, "", "该组合单存在部分腿未送出，已锁定防重发，请到订单页核对处理"
+
+    record = read_record(conn, draft) if conn is not None else record_from_draft(draft)
+    is_multi = bool(
+        extra.get("oca_pair")
+        or is_bracket_draft(draft)
+        or (
+            record is not None
+            and sum(
+                1
+                for r in ("parent", "take_profit", "stop_loss")
+                if int((record.get(r) or {}).get("order_id") or 0) > 0
+            )
+            > 1
+        )
+    )
+
+    if is_multi:
+        role = classify(record, draft, order)
+        if not role and record is not None:
+            role = role_of_order_id(conn, draft, oid) if conn is not None else ""
+        if role not in {"parent", "take_profit", "stop_loss"}:
+            return None, "", "无法唯一确认该组合单子腿角色，拒绝操作"
+        leg_oid = int(((record or {}).get(role) or {}).get("order_id") or 0)
+        if leg_oid > 0 and leg_oid != oid:
+            return None, "", f"该委托单号 {oid} 与草稿记录的 {role} 腿单号 {leg_oid} 不一致"
+        if draft.state not in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
+            return None, "", f"草稿当前处于 {draft.state_zh}，不可操作"
+        return draft, role, ""
+
+    if int(getattr(draft, "ib_order_id", 0) or 0) != oid:
+        return None, "", "单腿委托单号与本地草稿记录不一致，拒绝操作"
+    if draft.state not in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL}:
+        return None, "", f"草稿当前处于 {draft.state_zh}，不可操作"
+    return draft, "parent", ""
+
+
+def _norm_side_str(val: Any) -> str:
+    s = str(val or "").strip().upper()
+    if s in {"BOT", "BUY"}:
+        return "BUY"
+    if s in {"SLD", "SELL"}:
+        return "SELL"
+    return s
+
+
+def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_order: Any) -> str:
+    """校验即将重建的出站改单非价格条款与挂单一致，防覆盖 TWS 侧更改或半成交数量错配。"""
+    if role != "parent" and leg is None:
+        return "缺少目标子腿定义，禁止回退主单参数改价"
+
+    extra = dict(getattr(draft, "extra", None) or {})
+    sec_type = str(extra.get("sec_type") or "STK").upper()
+    if role == "parent":
+        exp_side = _norm_side_str(draft.side)
+        exp_qty = float(draft.qty or 0)
+        exp_otype = str(draft.order_type or "LMT").strip().upper()
+        exp_oca = ""
+        exp_outside_rth = bool(extra.get("outside_rth")) and sec_type != "OPT"
+    else:
+        assert leg is not None
+        exp_side = _norm_side_str(leg.get("side") or draft.side)
+        exp_qty = float(leg.get("qty") or draft.qty or 0)
+        exp_otype = str(leg.get("order_type") or "LMT").strip().upper()
+        exp_oca = str(extra.get("oca_group") or "").strip()
+        exp_outside_rth = False
+
+    exp_sym = str(draft.symbol or "").strip().upper().replace(" ", ".")
+    exp_con = int(getattr(draft, "con_id", 0) or 0)
+    exp_tif = str(extra.get("tif") or "DAY").strip().upper()
+
+    live_sym = str(getattr(live_order, "symbol", "") or "").strip().upper().replace(" ", ".")
+    if live_sym and exp_sym and live_sym != exp_sym:
+        return "活动委托标的与本地草稿不一致，拒绝改价"
+
+    live_con = int(getattr(live_order, "con_id", 0) or 0)
+    if live_con > 0 and exp_con > 0 and live_con != exp_con:
+        return "活动委托合约 conId 与本地草稿不一致，拒绝改价"
+
+    live_side = _norm_side_str(getattr(live_order, "side", ""))
+    if live_side and exp_side and live_side != exp_side:
+        return "活动委托买卖方向与本地草稿不一致，拒绝改价"
+
+    live_qty = float(getattr(live_order, "qty", 0) or 0)
+    if live_qty > 0 and abs(live_qty - exp_qty) > 1e-6:
+        return f"活动委托总数量（{live_qty:g}）与本地记录（{exp_qty:g}）不一致，为防覆盖数量变更已拒绝"
+
+    live_otype = str(getattr(live_order, "order_type", "") or "").strip().upper()
+    if live_otype and exp_otype and live_otype != exp_otype:
+        return f"活动委托类型（{live_otype}）与本地记录（{exp_otype}）不一致，拒绝改价"
+
+    live_tif = str(getattr(live_order, "tif", "") or "").strip().upper()
+    if live_tif and exp_tif and live_tif != exp_tif:
+        return f"活动委托有效期（{live_tif}）与本地记录（{exp_tif}）不一致，为防覆盖有效期已拒绝"
+
+    live_oca = str(getattr(live_order, "oca_group", "") or "").strip()
+    if live_oca and exp_oca and live_oca != exp_oca:
+        return "活动委托 OCA 组与本地记录不一致，拒绝改价"
+
+    if role == "parent":
+        live_rth = bool(getattr(live_order, "outside_rth", False))
+        if live_rth != exp_outside_rth and hasattr(live_order, "outside_rth") and (live_rth or exp_outside_rth):
+            return "活动委托盘前盘后标记与本地记录不一致，为防覆盖设置已拒绝"
+        live_cond = str(getattr(live_order, "conditions_summary", "") or "").strip()
+        draft_conds = list(extra.get("conditions") or [])
+        if bool(live_cond) and not draft_conds:
+            return "活动委托带有外部条件设置而本地无对应条件，为防覆盖已拒绝"
+
+    return ""

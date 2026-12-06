@@ -260,7 +260,7 @@ def test_live_ws_endpoint_headers_redaction_and_tool_catalog():
     )
     decls = gemini_live.build_gemini_function_declarations()
     assert {d["name"] for d in decls} == {t["name"] for t in TOOLS}
-    assert len(decls) == 20
+    assert len(decls) == 21
 
     leak = "https://x.test/ws?key=AIzaSySecret123456789&ticket=tk_abc987"
     redacted = gemini_live._redact_live_err(leak)
@@ -304,7 +304,7 @@ def test_live_ws_handshake_compression_fallback_and_binary_json_parity(engine, m
         ready = ws.receive_json()
         assert ready["type"] == "ready"
         assert ready["audio_fmt"] == "bin"
-        assert ready["tools_count"] == 20
+        assert ready["tools_count"] == 21
         assert ready["compression"] is False
         assert ready["input_sample_rate"] == 16000
         assert ready["output_sample_rate"] == 24000
@@ -812,7 +812,7 @@ async function run() {
   const wsB = allSockets[0];
   assert(wsB.url.includes("audio=bin"));
 
-  wsB.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 20, output_sample_rate: 24000 }) });
+  wsB.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 21, output_sample_rate: 24000 }) });
   await new Promise((r) => setTimeout(r, 15));
   const stopBtnBefore = byId["ai-live-stop"];
   const capNode = createdNodes.find((n) => n.name === "hetian-capture-processor");

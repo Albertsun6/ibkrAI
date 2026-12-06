@@ -29,6 +29,7 @@ def draft_fingerprint(
     stop_price: float | None = None,
     order_id: int | str = "",
     risk_digest: str = "",
+    target_ids: list[int] | None = None,
 ) -> str:
     from ibkr_engine.trading.confirm_id import effective_limit, shown_notional
 
@@ -57,6 +58,8 @@ def draft_fingerprint(
         _norm_oid(order_id) if action == "amend" else "",
         str(risk_digest or "") if action == "submit" else "",
     ]
+    if action == "cancel" and target_ids:
+        parts.append(",".join(str(int(x)) for x in sorted(set(int(i) for i in target_ids if int(i) > 0))))
     for leg in extra.get("legs") or []:
         leg_stop = leg.get("stop_price")
         parts.extend(
@@ -83,6 +86,7 @@ def issue_confirm_token(
     stop_price: float | None = None,
     order_id: int | str = "",
     risk_digest: str = "",
+    target_ids: list[int] | None = None,
 ) -> str:
     lock = getattr(store, "_token_lock", None) or nullcontext()
     with lock:
@@ -97,11 +101,14 @@ def issue_confirm_token(
             stop_price=stop_price,
             order_id=order_id,
             risk_digest=risk_digest,
+            target_ids=target_ids,
         )
         extra["confirm_token_action"] = action
         if action == "amend":
             extra["confirm_token_oid"] = _norm_oid(order_id)
             extra["confirm_token_stop"] = None if stop_price in (None, "") else float(stop_price)
+        if action == "cancel" and target_ids:
+            extra["confirm_token_targets"] = sorted(set(int(i) for i in target_ids if int(i) > 0))
         if action == "submit" and risk_digest:
             extra["pending_risk_digest"] = str(risk_digest)
         store.set_extra(draft.id, extra)
@@ -119,6 +126,7 @@ def consume_confirm_token(
     stop_price: float | None = None,
     order_id: int | str = "",
     risk_digest: str = "",
+    target_ids: list[int] | None = None,
 ) -> str:
     """原子单次核销。对上了就作废并返回空字符串，否则返回拒绝原因。"""
     lock = getattr(store, "_token_lock", None) or nullcontext()
@@ -134,6 +142,7 @@ def consume_confirm_token(
             return "确认令牌过期了。请重新打开确认。"
         if str(extra.get("confirm_token_action") or "submit") != action:
             return "这张确认令牌不是给这个动作的。请重新打开确认。"
+        expected_targets = target_ids if target_ids is not None else extra.get("confirm_token_targets")
         expected_fp = draft_fingerprint(
             current,
             action=action,
@@ -141,6 +150,7 @@ def consume_confirm_token(
             stop_price=stop_price,
             order_id=order_id,
             risk_digest=risk_digest or str(extra.get("pending_risk_digest") or ""),
+            target_ids=expected_targets,
         )
         if str(extra.get("confirm_token_fp") or "") != expected_fp:
             return "改单目标订单、条款或风险状态已变更，请重新打开确认。"
@@ -150,5 +160,6 @@ def consume_confirm_token(
         extra.pop("confirm_token_action", None)
         extra.pop("confirm_token_oid", None)
         extra.pop("confirm_token_stop", None)
+        extra.pop("confirm_token_targets", None)
         store.set_extra(current.id, extra)
         return ""

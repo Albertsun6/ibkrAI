@@ -280,6 +280,8 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/order-ticket/commit"),
         ("POST", "/api/order-ticket/whatif"),
         ("POST", "/api/order-ticket/preview-record/prv_fake/dismiss"),
+        ("POST", "/api/order-ticket/action-preview/apv_fake/dismiss"),
+        ("POST", "/api/order-ticket/action-preview/apv_fake/commit"),
         ("PUT", "/api/order-ticket/presets"),
         ("POST", "/api/order-ticket/presets/reset"),
         ("POST", "/api/order-ticket/confirm-token/fake-draft"),
@@ -300,6 +302,18 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
             headers={**same_origin, "Content-Type": "application/json"},
         )
         assert resp.status_code == 403, f"{method} {path} did not reject missing X-CSRF-Token: {resp.status_code}"
+
+    # 新增 action-preview 路由即使无 Origin/Referer/Sec-Fetch-Site 头也必须无条件校验 X-CSRF-Token
+    for strict_path in (
+        "/api/order-ticket/action-preview/apv_fake/dismiss",
+        "/api/order-ticket/action-preview/apv_fake/commit",
+    ):
+        resp_no_hdr = client.post(
+            strict_path,
+            json={"confirmed": True},
+            headers={"Content-Type": "application/json"},
+        )
+        assert resp_no_hdr.status_code == 403, f"strict CSRF missed without Origin headers: {strict_path}"
 
     form_routes = [
         "/actions/chat",

@@ -321,6 +321,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         stop_price: float | None = None,
         order_id: int | str = "",
         risk_digest: str = "",
+        target_ids: list[int] | None = None,
     ) -> tuple[str, str]:
         from ibkr_engine.trading.confirm_token import issue_confirm_token
 
@@ -407,6 +408,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             stop_price=stop_price,
             order_id=order_id,
             risk_digest=risk_digest,
+            target_ids=target_ids,
         )
         self.store.audit("panel", "confirm_token", detail=f"{action}:{draft_id}")
         return token, ""
@@ -971,20 +973,61 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 log.exception("刷新已完成订单 reqCompletedOrders 失败")
         return {"ok": True, "message": "已向 Gateway 请求最新活动委托与已完成订单"}
 
-    def confirm_cancel(self, draft_id: str, credential: dict) -> dict:
+    def _resolve_action_lock_key(self, draft_id: str, credential: dict) -> tuple[Any | None, str]:
+        from ibkr_engine.trading.confirm_id import confirm_identifier, resolve_confirm_draft
+
+        ident = confirm_identifier(credential, draft_id)
+        draft, _ = resolve_confirm_draft(self.store, ident)
+        if draft is not None:
+            return draft, draft.id
+        return self.store.get_draft(draft_id), str(ident or draft_id or "").strip()
+
+    def confirm_cancel(
+        self,
+        draft_id: str,
+        credential: dict,
+        *,
+        expected_targets: list[int] | None = None,
+        fail_closed_book: bool = False,
+        audit_meta: dict | None = None,
+        already_locked: bool = False,
+    ) -> dict:
+        from ibkr_engine.trading.order_checks import release_draft_action, try_acquire_draft_action
         from ibkr_engine.trading.submit import cancel_confirmed_order
 
-        outcome = cancel_confirmed_order(
-            self.store,
-            self.cfg,
-            self.order_client or self.broker,
-            draft_id,
-            credential,
-            book=self.broker,
-        )
-        self.store.audit(str(credential.get("actor") or ""), "confirm_cancel", detail=f"{draft_id}:{outcome.status}")
-        self._announce_submit(outcome, draft_id)
-        return _outcome_dict(outcome)
+        _, lock_key = self._resolve_action_lock_key(draft_id, credential)
+        acquired = False
+        if not already_locked and lock_key:
+            acquired = try_acquire_draft_action(lock_key)
+            if not acquired:
+                return {
+                    "ok": False,
+                    "status": "conflict",
+                    "status_code": 409,
+                    "message": "该委托正在执行改单或撤单，请勿并发重复操作",
+                    "order_id": None,
+                    "warnings": [],
+                    "margin": "",
+                    "need_ack": False,
+                }
+        try:
+            outcome = cancel_confirmed_order(
+                self.store,
+                self.cfg,
+                self.order_client or self.broker,
+                draft_id,
+                credential,
+                book=self.broker,
+                expected_targets=expected_targets,
+                fail_closed_book=fail_closed_book,
+                audit_meta=audit_meta,
+            )
+            self.store.audit(str(credential.get("actor") or ""), "confirm_cancel", detail=f"{draft_id}:{outcome.status}")
+            self._announce_submit(outcome, draft_id)
+            return _outcome_dict(outcome)
+        finally:
+            if acquired:
+                release_draft_action(lock_key)
 
     def confirm_amend(
         self,
@@ -993,28 +1036,58 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         limit_price: float,
         *,
         stop_price: float | None = None,
+        expected_order_id: int | None = None,
+        expected_leg_role: str | None = None,
+        expected_live_order: object | None = None,
+        fail_closed_book: bool = False,
+        audit_meta: dict | None = None,
+        already_locked: bool = False,
     ) -> dict:
+        from ibkr_engine.trading.order_checks import release_draft_action, try_acquire_draft_action
         from ibkr_engine.trading.submit import amend_confirmed_order
 
-        draft = self.store.get_draft(draft_id)
-        quote = self._quote_for_draft(draft) if draft else None
-        positions, daily = self._positions_and_pnl()
-        outcome = amend_confirmed_order(
-            self.store,
-            self.cfg,
-            self.order_client or self.broker,
-            draft_id,
-            credential,
-            limit_price=limit_price,
-            stop_price=stop_price,
-            quote=quote,
-            positions=positions,
-            daily_pnl=daily,
-            book=self.broker,
-        )
-        self.store.audit(str(credential.get("actor") or ""), "confirm_amend", detail=f"{draft_id}:{outcome.status}")
-        self._announce_submit(outcome, draft_id)
-        return _outcome_dict(outcome)
+        draft, lock_key = self._resolve_action_lock_key(draft_id, credential)
+        acquired = False
+        if not already_locked and lock_key:
+            acquired = try_acquire_draft_action(lock_key)
+            if not acquired:
+                return {
+                    "ok": False,
+                    "status": "conflict",
+                    "status_code": 409,
+                    "message": "该委托正在执行改单或撤单，请勿并发重复操作",
+                    "order_id": None,
+                    "warnings": [],
+                    "margin": "",
+                    "need_ack": False,
+                }
+        try:
+            quote = self._quote_for_draft(draft) if draft else None
+            positions, daily = self._positions_and_pnl()
+            outcome = amend_confirmed_order(
+                self.store,
+                self.cfg,
+                self.order_client or self.broker,
+                draft_id,
+                credential,
+                limit_price=limit_price,
+                stop_price=stop_price,
+                quote=quote,
+                positions=positions,
+                daily_pnl=daily,
+                book=self.broker,
+                expected_order_id=expected_order_id,
+                expected_leg_role=expected_leg_role,
+                expected_live_order=expected_live_order,
+                fail_closed_book=fail_closed_book,
+                audit_meta=audit_meta,
+            )
+            self.store.audit(str(credential.get("actor") or ""), "confirm_amend", detail=f"{draft_id}:{outcome.status}")
+            self._announce_submit(outcome, draft_id)
+            return _outcome_dict(outcome)
+        finally:
+            if acquired:
+                release_draft_action(lock_key)
 
     def mark_owner_placed(self, draft_id: str, actor: str, ip: str = "") -> None:
         self.store.mark_owner_placed(draft_id)
@@ -1102,6 +1175,34 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
     def dismiss_order_preview(self, preview_id: str) -> bool:
         from ibkr_engine import engine_order_ticket as _eot
         return _eot.dismiss_order_preview(self, preview_id)
+
+    def order_action_preview(
+        self,
+        raw: dict,
+        *,
+        ai_initiated: bool = False,
+        ai_run_id: str = "",
+    ) -> dict:
+        from ibkr_engine import order_action_preview as _oap
+        return _oap.create_order_action_preview(self, raw, ai_initiated=ai_initiated, ai_run_id=ai_run_id)
+
+    def order_action_preview_public(self, preview_id: str, *, actor: str = "") -> dict | None:
+        from ibkr_engine import order_action_preview as _oap
+        return _oap.order_action_preview_public(self, preview_id, actor=actor)
+
+    def dismiss_order_action_preview(self, preview_id: str, *, actor: str = "") -> bool:
+        from ibkr_engine import order_action_preview as _oap
+        return _oap.dismiss_order_action_preview(self, preview_id, actor=actor)
+
+    def commit_order_action_preview(
+        self,
+        preview_id: str,
+        *,
+        actor: str,
+        confirmed: bool,
+    ) -> dict:
+        from ibkr_engine import order_action_preview as _oap
+        return _oap.commit_order_action_preview(self, preview_id, actor=actor, confirmed=confirmed)
 
     def order_ticket_commit(
         self,

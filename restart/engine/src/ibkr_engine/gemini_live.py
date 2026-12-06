@@ -7,7 +7,7 @@
    切模型或重启恢复历史时剥离签名仅保留近 6 轮纯文本摘要。
 3. 实时语音优先探测 `gemini-4-live`（兼容回落 `gemini-3.8-live`），通过 `/api/ai/live-ws` 双向流式传输 PCM，
    支持随时开口打断及页面上下文同步。
-4. 全引擎统一委托 `ai_tools_core.exec_ai_tool` 执行 20 项受控工具（12 读 + 8 受控操控），物理隔离真实发单入口。
+4. 全引擎统一委托 `ai_tools_core.exec_ai_tool` 执行 21 项受控工具（12 读 + 9 受控操控），物理隔离真实发单入口。
 """
 
 from __future__ import annotations
@@ -967,7 +967,7 @@ def stream_gemini_ask(
     news_service: Any = None,
     action_broker: Any = None,
 ):
-    """使用 Google AI Studio Gemini 4 执行真流式多模态对话 + 进程内 20 项系统操控。"""
+    """使用 Google AI Studio Gemini 4 执行真流式多模态对话 + 进程内 21 项系统操控。"""
     from ibkr_engine.codex_ai import _TOOL_LABELS
 
     clean_prompt = (prompt or "").strip()

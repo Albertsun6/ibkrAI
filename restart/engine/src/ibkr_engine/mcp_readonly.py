@@ -42,6 +42,7 @@ ACTION_TOOL_NAMES = (
     "manage_lot_pairing",
     "manage_draft",
     "prepare_order_preview",
+    "prepare_order_action_preview",
     "manage_notices_and_sync",
     "engine_control",
 )
@@ -389,6 +390,30 @@ TOOLS: list[dict[str, Any]] = [
                 "note": {"type": "string", "description": "简要指令依据或用户原文"},
             },
             "required": ["symbol"],
+            "additionalProperties": False,
+        },
+        "annotations": _ACT_ANNOTATIONS,
+    },
+    {
+        "name": "prepare_order_action_preview",
+        "description": (
+            "为合天引擎自建的未成交活动挂单生成一次性只读改价（仅限 LMT / STP LMT）或撤单（支持整组括号单/OCA）核对弹窗，"
+            "绝不自动向 IB Gateway 发单或撤单。外部 TWS / App / 网页手工单及多单歧义将被严格拦截或要求用户澄清。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "op": {"type": "string", "enum": ["amend", "cancel"], "description": "操作类型：amend(修改限价/止损触发价) | cancel(撤销挂单)"},
+                "ib_order_id": {"type": "integer", "description": "目标活动委托的精确 IB 订单号（优先传）"},
+                "draft_id": {"type": "string", "description": "可选：关联草稿号或短码"},
+                "perm_id": {"type": "integer", "description": "可选：IB permId"},
+                "symbol": {"type": "string", "description": "可选：标的代号（仅在同标的唯一引擎单时可用）"},
+                "leg": {"type": "string", "enum": ["parent", "take_profit", "stop_loss"], "description": "多腿/OCA 改价时必须指定的子腿：parent | take_profit | stop_loss"},
+                "new_limit_price": {"type": "number", "description": "op=amend 时的目标新限价"},
+                "stop_price": {"type": "number", "description": "可选：仅 op=amend 且目标单型为 STP LMT 时的目标新触发价（LMT 禁止传此项）"},
+                "note": {"type": "string", "description": "简要操作说明或用户原文摘要（纯文本只读展示）"},
+            },
+            "required": ["op"],
             "additionalProperties": False,
         },
         "annotations": _ACT_ANNOTATIONS,
