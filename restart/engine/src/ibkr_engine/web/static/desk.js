@@ -421,13 +421,17 @@
     scheduleChartResize();
   }
 
+  function isFloatingAI(mask) {
+    return !!(mask && mask.getAttribute && mask.getAttribute("data-ai-layout") === "floating");
+  }
+
   function toggleSide() {
     var sym = stockSymbol();
     if (sym) {
       stockSideHidden = !stockSideHidden;
       if (!stockSideHidden && isNarrowViewport()) {
         var sMask = $("ai-mask");
-        if (sMask && !sMask.hidden) toggleAI(false);
+        if (sMask && !sMask.hidden && !isFloatingAI(sMask)) toggleAI(false);
       }
       var row = rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
       fillStockSide(row);
@@ -441,7 +445,7 @@
         narrowDetailMuted = false;
         if (isNarrowViewport()) {
           var gMask = $("ai-mask");
-          if (gMask && !gMask.hidden) toggleAI(false);
+          if (gMask && !gMask.hidden && !isFloatingAI(gMask)) toggleAI(false);
         }
         if (!selected) {
           var gList = visibleRows();
@@ -461,7 +465,7 @@
     saveJSON("desk.sideHidden", sideHidden);
     if (show && isNarrowViewport()) {
       var lMask = $("ai-mask");
-      if (lMask && !lMask.hidden) toggleAI(false);
+      if (lMask && !lMask.hidden && !isFloatingAI(lMask)) toggleAI(false);
     }
     if (show && !selected) {
       var list = visibleRows();
@@ -2067,7 +2071,7 @@
   function enforceNarrowSplit(preferAI) {
     var mask = $("ai-mask");
     var aiOpen = !!(mask && !mask.hidden);
-    if (!isNarrowViewport() || !aiOpen) {
+    if (!isNarrowViewport() || !aiOpen || isFloatingAI(mask)) {
       if (narrowDetailMuted) {
         narrowDetailMuted = false;
         if (isListHash(hashPage()) && !stockSymbol()) renderDetail();
@@ -2110,6 +2114,7 @@
       });
     }
     if (!mask.hidden) {
+      if (window.DeskAI && window.DeskAI.onOpen) window.DeskAI.onOpen();
       var input = $("ai-q");
       if (input) input.focus();
     }

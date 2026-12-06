@@ -1083,7 +1083,7 @@
     if (!side || !dslot || !window.DeskPanel || !DeskPanel.mountSharedDetail) return;
     if (window.DeskDetail && DeskDetail.isNarrowSplit && DeskDetail.isNarrowSplit() && DeskPanel.toggleAI) {
       var aiMask = $("ai-mask");
-      if (aiMask && !aiMask.hidden) DeskPanel.toggleAI(false);
+      if (aiMask && !aiMask.hidden && !(aiMask.getAttribute && aiMask.getAttribute("data-ai-layout") === "floating")) DeskPanel.toggleAI(false);
     }
     posDetailSym = clean;
     posDetailOpen = true;

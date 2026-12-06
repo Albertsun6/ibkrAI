@@ -1,9 +1,13 @@
-"""AI 副驾路由模块：状态检查、Gemini Live 实时语音流、确定性本地/云端智能路由与受控动作网关。"""
+"""AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。"""
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
+import secrets
 from typing import Any, Callable, Iterator
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -13,7 +17,34 @@ from ibkr_engine.ai_router import (
     pick_cloud_provider,
     route_ai_provider,
 )
+from ibkr_engine.ai_tools_core import record_tool_audit
+from ibkr_engine.constants import PANEL_AUTH_TAILSCALE
 from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
+from ibkr_engine.web.auth import check_panel_connection_gate
+
+MAX_STREAM_BODY_BYTES = 20 * 1024 * 1024
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_BYTES = 4 * 1024 * 1024
+MAX_IMAGES_PER_TURN = 2
+
+_AUDIO_MIME_ALIASES = {
+    "audio/webm": "audio/webm",
+    "audio/ogg": "audio/ogg",
+    "audio/mp4": "audio/mp4",
+    "audio/m4a": "audio/mp4",
+    "audio/x-m4a": "audio/mp4",
+    "audio/wav": "audio/wav",
+    "audio/x-wav": "audio/wav",
+    "audio/mpeg": "audio/mpeg",
+    "audio/mp3": "audio/mpeg",
+}
+
+_IMAGE_MIME_ALIASES = {
+    "image/png": "image/png",
+    "image/jpeg": "image/jpeg",
+    "image/jpg": "image/jpeg",
+    "image/webp": "image/webp",
+}
 
 
 def _is_valid_explicit_provider(provider: str) -> bool:
@@ -37,6 +68,130 @@ def _parse_sse_event(chunk: str) -> dict[str, Any] | None:
         return None
 
 
+def _matches_audio_magic(mime: str, raw: bytes) -> bool:
+    if mime == "audio/webm":
+        return raw.startswith(b"\x1a\x45\xdf\xa3")
+    if mime == "audio/ogg":
+        return raw.startswith(b"OggS")
+    if mime == "audio/mp4":
+        return len(raw) >= 8 and raw[4:8] == b"ftyp"
+    if mime == "audio/wav":
+        return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
+    if mime == "audio/mpeg":
+        return raw.startswith(b"ID3") or (len(raw) >= 2 and raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0)
+    return False
+
+
+def _matches_image_magic(mime: str, raw: bytes) -> bool:
+    if mime == "image/png":
+        return raw.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/jpeg":
+        return raw.startswith(b"\xff\xd8\xff")
+    if mime == "image/webp":
+        return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    return False
+
+
+def _decode_media_item(
+    item: Any,
+    *,
+    aliases: dict[str, str],
+    max_bytes: int,
+    magic_fn: Callable[[str, bytes], bool],
+    label: str,
+) -> tuple[dict[str, Any] | None, str | None]:
+    if not isinstance(item, dict):
+        return None, f"{label}载荷格式无效"
+    raw_mime = str(item.get("mime_type") or item.get("mimeType") or "").split(";", 1)[0].strip().lower()
+    norm_mime = aliases.get(raw_mime)
+    if not norm_mime:
+        return None, f"不支持的{label}类型：{raw_mime or '空'}"
+    raw_b64 = str(item.get("data") or "").strip()
+    if not raw_b64:
+        return None, f"{label}内容不能为空"
+    if "," in raw_b64[:64] and raw_b64.lower().startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1].strip()
+    if len(raw_b64) > (max_bytes * 4 // 3) + 128:
+        return None, f"{label}体积超过限制（上限 {max_bytes // (1024 * 1024)}MB）"
+    try:
+        decoded = base64.b64decode(raw_b64, validate=True)
+    except (binascii.Error, ValueError):
+        return None, f"{label} Base64 编码无效"
+    if not decoded or len(decoded) > max_bytes:
+        return None, f"{label}字节数超出限制（上限 {max_bytes // (1024 * 1024)}MB）"
+    if not magic_fn(norm_mime, decoded):
+        return None, f"{label}文件头魔数与声明 MIME ({norm_mime}) 不匹配"
+    return {
+        "mime_type": norm_mime,
+        "data": base64.b64encode(decoded).decode("ascii"),
+        "bytes": len(decoded),
+    }, None
+
+
+def _parse_and_validate_media(
+    body: dict[str, Any],
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], str | None]:
+    audio_out: dict[str, Any] | None = None
+    images_out: list[dict[str, Any]] = []
+
+    raw_audio = body.get("audio")
+    if raw_audio is not None:
+        audio_out, err = _decode_media_item(
+            raw_audio,
+            aliases=_AUDIO_MIME_ALIASES,
+            max_bytes=MAX_AUDIO_BYTES,
+            magic_fn=_matches_audio_magic,
+            label="音频",
+        )
+        if err:
+            return None, [], err
+
+    raw_images = body.get("images")
+    if raw_images is not None:
+        if not isinstance(raw_images, list):
+            return None, [], "images 必须为数组"
+        if len(raw_images) > MAX_IMAGES_PER_TURN:
+            return None, [], f"单轮最多附带 {MAX_IMAGES_PER_TURN} 张截图"
+        for img_item in raw_images:
+            parsed_img, err = _decode_media_item(
+                img_item,
+                aliases=_IMAGE_MIME_ALIASES,
+                max_bytes=MAX_IMAGE_BYTES,
+                magic_fn=_matches_image_magic,
+                label="图片",
+            )
+            if err:
+                return None, [], err
+            if parsed_img is not None:
+                images_out.append(parsed_img)
+
+    return audio_out, images_out, None
+
+
+def _valid_ws_origin(engine: Any, websocket: WebSocket) -> tuple[bool, str, str]:
+    sec_site = str(websocket.headers.get("sec-fetch-site") or "").strip().lower()
+    if sec_site and sec_site not in {"same-origin", "none"}:
+        return False, "", ""
+    origin_raw = str(websocket.headers.get("origin") or "").strip()
+    host = str(websocket.headers.get("host") or getattr(websocket.url, "netloc", "") or "").strip().lower()
+    ws_scheme = str(getattr(websocket.url, "scheme", "ws") or "ws").strip().lower()
+    xfp = str(websocket.headers.get("x-forwarded-proto") or "").strip().lower()
+    if origin_raw:
+        parsed = urlsplit(origin_raw)
+        o_scheme = str(parsed.scheme or "").strip().lower()
+        o_host = str(parsed.netloc or "").strip().lower()
+        if not o_host or (host and o_host != host):
+            return False, "", ""
+        if ws_scheme == "wss":
+            if o_scheme != "https":
+                return False, "", ""
+        else:
+            allow_https_proxy = xfp == "https" or engine.cfg.panel_auth == PANEL_AUTH_TAILSCALE
+            if o_scheme != "http" and not (allow_https_proxy and o_scheme == "https"):
+                return False, "", ""
+    return True, origin_raw.lower(), host
+
+
 def register_ai_routes(
     app: FastAPI,
     engine: Any,
@@ -48,13 +203,16 @@ def register_ai_routes(
 ) -> None:
     @app.get("/api/ai/status")
     def api_ai_status():
-        """检查本机 Codex CLI、Gemini Live、本地模型就绪状态与智能路由能力。纯只读。"""
+        """检查本机 Gemini 4、Codex CLI、本地模型就绪状态与路由能力。纯只读。"""
         from ibkr_engine.codex_ai import codex_status
         from ibkr_engine.gemini_live import gemini_live_configured
         from ibkr_engine.local_llm import local_llm_status
 
         st = codex_status()
-        st["gemini_live_ready"] = gemini_live_configured()
+        gem_ok = gemini_live_configured()
+        st["gemini_live_ready"] = gem_ok
+        st["gemini_ready"] = gem_ok
+        st["default_provider"] = "gemini-4-hydrogen"
         st["local_llm"] = local_llm_status()
         st["auto_routing"] = {
             "supported": True,
@@ -62,9 +220,69 @@ def register_ai_routes(
         }
         return st
 
+    @app.get("/api/ai/sessions")
+    def api_ai_sessions(request: Request, limit: int = 20):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return {"ok": True, "sessions": engine.store.list_ai_sessions(limit=limit)}
+
+    @app.get("/api/ai/sessions/{session_id}")
+    def api_ai_session_detail(request: Request, session_id: str, limit: int = 40):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        msgs = engine.store.get_ai_session_messages(session_id, limit=limit)
+        return {"ok": True, "session_id": session_id, "messages": msgs}
+
+    @app.get("/api/ai/audit")
+    def api_ai_audit(request: Request, limit: int = 50):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return {"ok": True, "items": engine.store.list_ai_tool_audit(limit=limit)}
+
+    @app.post("/api/ai/live-ticket")
+    async def api_ai_live_ticket(request: Request):
+        """为 Gemini Live WebSocket 签发绑定面板身份与 Origin 的一次性 60s 票据。"""
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = csrf_headers_error(request, expected_token=panel_csrf_token(engine), require_json=True)
+        if sec is not None:
+            return sec
+        expected_csrf = panel_csrf_token(engine)
+        hdr_csrf = str(request.headers.get("x-csrf-token") or "").strip()
+        if not expected_csrf or not hdr_csrf or not secrets.compare_digest(hdr_csrf, expected_csrf):
+            return JSONResponse({"ok": False, "error": "缺少或无效的 X-CSRF-Token"}, status_code=403)
+
+        ok_gate, actor = check_panel_connection_gate(engine.cfg, request)
+        if not ok_gate:
+            return JSONResponse({"ok": False, "error": actor}, status_code=403)
+
+        origin = str(request.headers.get("origin") or "").strip().lower()
+        host = str(request.headers.get("host") or request.url.netloc or "").strip().lower()
+        ticket = ai_broker.issue_live_ticket(actor=actor, origin=origin, host=host, ttl_sec=60.0)
+        return {"ok": True, "ticket": ticket, "expires_in_sec": 60}
+
     @app.websocket("/api/ai/live-ws")
     async def api_ai_live_ws(websocket: WebSocket):
-        """Google Gemini Multimodal Live 全双工实时双向语音流 + 受控工具桥接。"""
+        """Google Gemini Multimodal Live 全双工实时双向语音流 + 握手前强鉴权 + 受控工具桥接。"""
+        ok_gate, actor = check_panel_connection_gate(engine.cfg, websocket)
+        if not ok_gate:
+            await websocket.close(code=4403)
+            return
+
+        origin_ok, origin, host = _valid_ws_origin(engine, websocket)
+        if not origin_ok:
+            await websocket.close(code=4403)
+            return
+
+        ticket = str(websocket.query_params.get("ticket") or "").strip()
+        if not ai_broker.consume_live_ticket(ticket, actor=actor, origin=origin, host=host):
+            await websocket.close(code=4403)
+            return
+
         from ibkr_engine.gemini_live import run_gemini_live_ws
 
         await run_gemini_live_ws(
@@ -76,7 +294,7 @@ def register_ai_routes(
 
     @app.post("/api/ai/stream")
     async def api_ai_stream(request: Request):
-        """流式调用 Auto 智能路由 / 本地模型 / Gemini / ChatGPT Codex CLI。"""
+        """流式调用 Gemini 4 原生多模态 / Auto 路由 / Codex CLI / 本地模型。"""
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
@@ -84,7 +302,18 @@ def register_ai_routes(
         if sec is not None:
             return sec
 
+        cl_raw = str(request.headers.get("content-length") or "").strip()
+        if cl_raw:
+            try:
+                if int(cl_raw) > MAX_STREAM_BODY_BYTES:
+                    return JSONResponse({"ok": False, "error": "请求体超过 20MB 上限"}, status_code=413)
+            except ValueError:
+                return JSONResponse({"ok": False, "error": "无效的 Content-Length"}, status_code=400)
+
         raw = await request.body()
+        if len(raw) > MAX_STREAM_BODY_BYTES:
+            return JSONResponse({"ok": False, "error": "请求体超过 20MB 上限"}, status_code=413)
+
         if not raw:
             body: dict[str, Any] = {}
         else:
@@ -102,11 +331,22 @@ def register_ai_routes(
                 return JSONResponse({"ok": False, "error": "provider 不能为空"}, status_code=400)
             provider = raw_prov
         else:
-            provider = "codex"
+            provider = "gemini-4-hydrogen"
 
         if not _is_valid_explicit_provider(provider):
             return JSONResponse(
                 {"ok": False, "error": f"不支持的 AI 引擎 provider: {provider}"},
+                status_code=400,
+            )
+
+        audio_item, image_items, media_err = _parse_and_validate_media(body)
+        if media_err:
+            return JSONResponse({"ok": False, "error": media_err}, status_code=400)
+
+        has_media = bool(audio_item or image_items)
+        if has_media and (provider == "codex" or provider == "local-llm" or provider.startswith("local:")):
+            return JSONResponse(
+                {"ok": False, "error": "仅 Gemini 4 引擎支持原生音频与截图多模态输入"},
                 status_code=400,
             )
 
@@ -115,7 +355,7 @@ def register_ai_routes(
         from ibkr_engine.local_llm import local_llm_status, stream_local_llm_ask
 
         prompt = str(body.get("prompt") or "")
-        thread_id = str(body.get("thread_id") or "")
+        session_id = str(body.get("session_id") or body.get("thread_id") or "")
         context = body.get("context") if isinstance(body.get("context"), dict) else {}
         panel_url = f"http://{engine.cfg.panel_host}:{engine.cfg.panel_port}"
 
@@ -138,21 +378,27 @@ def register_ai_routes(
                     allowed_tools=allowed_tools,
                 )
             if target_kind == "gemini":
-                return stream_gemini_ask(
-                    prompt,
-                    model_id=chosen_prov,
-                    thread_id=tid,
-                    context=context,
-                    engine=engine,
-                    news_service=news,
-                    action_broker=ai_broker,
-                )
+                gem_kw: dict[str, Any] = {
+                    "model_id": chosen_prov,
+                    "thread_id": tid,
+                    "context": context,
+                    "engine": engine,
+                    "news_service": news,
+                    "action_broker": ai_broker,
+                }
+                if audio_item is not None:
+                    gem_kw["audio"] = audio_item
+                if image_items:
+                    gem_kw["images"] = image_items
+                return stream_gemini_ask(prompt, **gem_kw)
             return stream_codex_ask(
                 prompt,
                 thread_id=tid,
+                session_id=session_id or tid,
                 context=context,
                 panel_url=panel_url,
                 action_broker=ai_broker,
+                engine=engine,
             )
 
         if provider == "auto":
@@ -163,30 +409,47 @@ def register_ai_routes(
                 else {}
             )
             auto_pinned_cloud = bool(body.get("auto_pinned_cloud"))
-            preferred_cloud = str(body.get("preferred_cloud") or "gemini-3-flash-preview").strip().lower()
+            preferred_cloud = str(body.get("preferred_cloud") or "gemini-4-hydrogen").strip().lower()
 
             loc_st = local_llm_status()
             gem_ready = gemini_live_configured()
             cdx_st = codex_status()
             cdx_ready = bool(cdx_st.get("codex_found") and cdx_st.get("auth_present"))
 
-            route = route_ai_provider(
-                prompt,
-                context=context,
-                local_status=loc_st,
-                gemini_ready=gem_ready,
-                codex_ready=cdx_ready,
-                pinned_cloud=auto_pinned_cloud,
-                preferred_cloud=preferred_cloud,
-            )
-            if not route.get("ok"):
-                err_text = str(route.get("error") or "无可用 AI 引擎")
-                status_code = 400 if err_text == "指令不能为空" else 503
-                return JSONResponse({"ok": False, "error": err_text}, status_code=status_code)
+            if has_media:
+                fb_prov, fb_target = pick_cloud_provider(
+                    gemini_ready=gem_ready,
+                    codex_ready=False,
+                    preferred_cloud=preferred_cloud if preferred_cloud.startswith("gemini") else "gemini-4-hydrogen",
+                )
+                if not fb_prov or not fb_target:
+                    return JSONResponse({"ok": False, "error": "原生多模态输入需要配置可用 Gemini API Key"}, status_code=503)
+                route = {
+                    "ok": True,
+                    "target": fb_target,
+                    "provider": fb_prov,
+                    "reason": "multimodal_cloud",
+                    "pinned_cloud": True,
+                    "allowed_tools": None,
+                }
+            else:
+                route = route_ai_provider(
+                    prompt,
+                    context=context,
+                    local_status=loc_st,
+                    gemini_ready=gem_ready,
+                    codex_ready=cdx_ready,
+                    pinned_cloud=auto_pinned_cloud,
+                    preferred_cloud=preferred_cloud,
+                )
+                if not route.get("ok"):
+                    err_text = str(route.get("error") or "无可用 AI 引擎")
+                    status_code = 400 if err_text == "指令不能为空" else 503
+                    return JSONResponse({"ok": False, "error": err_text}, status_code=status_code)
 
             target = str(route["target"])
             chosen_prov = str(route["provider"])
-            resolved_tid = str(auto_threads.get(target) or "")
+            resolved_tid = str(auto_threads.get(target) or session_id or "")
             allowed = route.get("allowed_tools")
 
             def _auto_stream() -> Iterator[str]:
@@ -262,11 +525,11 @@ def register_ai_routes(
 
             stream_iter = _auto_stream()
         elif provider == "local-llm" or provider.startswith("local:"):
-            stream_iter = _stream_for("local", provider, thread_id, None)
+            stream_iter = _stream_for("local", provider, session_id, None)
         elif provider.startswith("gemini"):
-            stream_iter = _stream_for("gemini", provider, thread_id, None)
+            stream_iter = _stream_for("gemini", provider, session_id, None)
         else:
-            stream_iter = _stream_for("codex", "codex", thread_id, None)
+            stream_iter = _stream_for("codex", "codex", session_id, None)
 
         return StreamingResponse(
             stream_iter,
@@ -292,6 +555,17 @@ def register_ai_routes(
         tool = str(body.get("tool") or "").strip()
         args = body.get("args") if isinstance(body.get("args"), dict) else {}
         res = ai_broker.dispatch(engine, run_id, tool, args)
+        meta = ai_broker.get_run_meta(run_id) if callable(getattr(ai_broker, "get_run_meta", None)) else {}
+        record_tool_audit(
+            engine,
+            run_id=run_id,
+            session_id=str(meta.get("session_id") or ""),
+            provider=str(meta.get("provider") or "codex"),
+            tool_name=tool,
+            ok=bool(res.get("ok", True)) if isinstance(res, dict) else True,
+            args=args,
+            result=res,
+        )
         return JSONResponse(res, status_code=200 if res.get("ok", True) else 400)
 
     @app.post("/api/ai/confirm-proposal")

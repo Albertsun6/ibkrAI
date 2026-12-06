@@ -650,7 +650,7 @@
           <h3>全局导航与快捷键</h3>
           <p class="small">左侧图标栏按常用频次排列：持仓、选股、报告、AI、订单、新闻、系统（日报 / 保证金提醒 / 状态 / 出站节奏 / 说明）。左上角按钮可收起/展开左栏；右上角「下单 (Shift+T)」随时呼出右侧滑出交易抽屉。</p>
           <p class="small">顶栏常驻账户脱敏号与关注快捷胶囊（点击直达对应个股详情，「+」进入关注配置）；右上角依次为快捷下单、刷新、退出、日/夜间全站主题切换与消息铃铛。</p>
-          <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Shift+T 随时开关右侧快捷下单抽屉；Cmd/Ctrl+J 开关右侧 AI 操控副驾分栏；持仓与选股列表支持双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
+          <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Shift+T 随时开关右侧快捷下单抽屉；Cmd/Ctrl+J 开关底部 AI 副驾悬浮命令胶囊，Option+Space 按住说话直传原生音频；持仓与选股列表支持双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
         </section>
         <section class="help-section" id="help-ledger">
           <h3>双人分账报告、持仓与对账</h3>
@@ -663,9 +663,9 @@
           <p class="small">右上角「简洁」按钮可一键切换简洁看盘（隐藏右侧行情/盘口/下单分栏，画布拉满）；完整模式下可拖拽分栏线自由调整宽度。</p>
         </section>
         <section class="help-section" id="help-ai">
-          <h3>AI 操控副驾与全双工语音</h3>
-          <p class="small">按 Cmd/Ctrl+J 或点击左栏「AI」展开右侧可拖拽分栏，支持在底部切换三套对话引擎：Gemini 3 Flash（推理与并行操控）、Gemini 3.5 Lite（低延迟速答）与 Codex CLI（本机 ChatGPT 订阅 + 受控本地 MCP）。</p>
-          <p class="small">工具调用与安全边界：AI 可只读查询账户、持仓、账本、个股 σ 看板与新闻，并执行可逆操控（自选股、命名操作报告、FIFO 重配、切页）；涉及买卖指令一律仅生成待确认限价草稿，高破坏操作需人工点选二次确认卡。右侧按钮支持回答自动播报（TTS）、免按键连续语音对讲及 Gemini 3.8 Live 全双工实时语音。</p>
+          <h3>AI 副驾与 Gemini 4 原生多模态</h3>
+          <p class="small">按 Cmd/Ctrl+J 或点击左栏「AI」唤出底栏上方的悬浮命令胶囊（完全不挤压 K 线与右侧下单票据），按需上浮结果卡并支持一键宽阅、表格渲染、标的胶囊直达与 Esc 逐层收起。默认主力引擎为 Gemini 4 Hydrogen（快速真流式），可切换 Gemini 4 Carbon（深度投研）、Codex CLI（ChatGPT 订阅兜底），高级折叠区保留智能路由 Auto 与本地模型。</p>
+          <p class="small">多模态与安全边界：支持直接粘贴 K 线/研报截图（最多 2 张）、按住麦克风按钮或长按 Option+Space 录制原生音频直传 Gemini 4（零中间 STT 转写误差），以及点击声波星标进入 Gemini 4 Live 全双工实时通话（自动同步当前页面与标的上下文）。全路径统一 17 项受控工具，物理隔离实盘下单，所有委托仅生成服务端摘要锁预览弹窗待人工确认，历史会话与审计日志写入 SQLite。</p>
         </section>
         <section class="help-section" id="help-news">
           <h3>新闻</h3>
@@ -741,57 +741,76 @@
       <div class="cmd-f"><span class="kb">↑</span><span class="kb">↓</span><span class="kb">↵</span><span class="kb">esc</span><span class="sp"></span><button type="button" class="cmd-clr" id="cmd-clr" title="清空最近"><svg viewBox="0 0 20 20"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6M8.7 9v4M11.3 9v4"/></svg></button></div>
     </div>
   </div>
-  <div class="ai-mask" id="ai-mask" hidden>
+  <div class="ai-mask" id="ai-mask" data-ai-layout="floating" hidden>
     <div class="ai-split" id="ai-split" title="拖拽调整宽度"></div>
     <aside class="ai-drawer" id="ai-drawer">
-      <div class="ai-h">
-        <span class="ai-htitle">AI 操控副驾</span>
-        <div class="ai-hact">
-          <button type="button" class="lg-wclose" id="ai-close" title="收起右侧栏 (Cmd+J)">×</button>
+      <div class="ai-sheet" id="ai-sheet" hidden>
+        <div class="ai-h">
+          <div class="ai-hleft">
+            <span class="ai-htitle">AI 副驾</span>
+            <div class="ai-hwrap">
+              <button type="button" class="ai-hbtn" id="ai-hist-btn" title="历史会话">历史 ▾</button>
+              <div class="ai-hist-menu" id="ai-hist-menu" hidden></div>
+            </div>
+          </div>
+          <div class="ai-hact">
+            <button type="button" class="ai-hbtn" id="ai-wide" title="切换宽阅视图">⤢ 宽阅</button>
+            <button type="button" class="ai-hbtn" id="ai-collapse" title="收起结果卡 (Esc)">▾</button>
+            <button type="button" class="lg-wclose" id="ai-close" title="隐藏命令胶囊 (Cmd+J)">×</button>
+          </div>
         </div>
+        <div class="ai-quick" id="ai-quick"></div>
+        <div class="ai-b" id="ai-log"></div>
       </div>
-      <div class="ai-live-bar" id="ai-live-bar" hidden></div>
-      <div class="ai-quick" id="ai-quick"></div>
-      <div class="ai-b" id="ai-log"></div>
-      <div class="ai-f-wrap">
-        <div class="ai-composer-shell">
-          <div class="ai-composer">
-            <textarea id="ai-q" rows="1" autocomplete="off" spellcheck="false" placeholder="问点位、改自选、归入报告、建草稿..."></textarea>
-            <div class="ai-cbar">
-              <div class="ai-cleft">
-                <button type="button" class="ai-ibtn" id="ai-new" title="开启新对话">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
-                </button>
-                <div class="ai-mwrap">
-                  <button type="button" class="ai-mbtn" id="ai-model-btn" title="切换对话引擎">
-                    <span class="ai-mmain" id="ai-model-main">Gemini 3 Flash</span>
-                    <span class="ai-msub" id="ai-model-sub">Medium</span>
-                    <svg class="ai-mchev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L6 4.5l3 3"/></svg>
+      <div class="ai-dock" id="ai-dock">
+        <div class="ai-live-bar" id="ai-live-bar" hidden></div>
+        <div class="ai-ptt-bar" id="ai-ptt-bar" hidden></div>
+        <div class="ai-attach" id="ai-attach" hidden></div>
+        <div class="ai-f-wrap">
+          <div class="ai-composer-shell">
+            <div class="ai-composer">
+              <div class="ai-cbar">
+                <div class="ai-cleft">
+                  <button type="button" class="ai-ibtn" id="ai-new" title="开启新对话">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
                   </button>
-                  <div class="ai-mmenu" id="ai-model-menu" hidden>
-                    <button type="button" class="ai-mopt" data-ai-prov="auto"><b>智能路由</b><span>Auto · 本地查数 / 云端投研与交易</span></button>
-                    <button type="button" class="ai-mopt on" data-ai-prov="gemini-3-flash-preview"><b>Gemini 3 Flash</b><span>AI Studio · 推理与并行操控</span></button>
-                    <button type="button" class="ai-mopt" data-ai-prov="gemini-3.5-flash-lite"><b>Gemini 3.5 Lite</b><span>AI Studio · 0.8s 极速秒回</span></button>
-                    <button type="button" class="ai-mopt" data-ai-prov="codex"><b>Codex CLI</b><span>ChatGPT 订阅 · 深度投研</span></button>
-                    <button type="button" class="ai-mopt" data-ai-prov="local-llm"><b>本地模型</b><span>llama.cpp · 离线隐私</span></button>
+                  <div class="ai-mwrap">
+                    <button type="button" class="ai-mbtn" id="ai-model-btn" title="切换对话引擎">
+                      <span class="ai-mmain" id="ai-model-main">Gemini 4 Hydrogen</span>
+                      <span class="ai-msub" id="ai-model-sub">主力</span>
+                      <svg class="ai-mchev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L6 4.5l3 3"/></svg>
+                    </button>
+                    <div class="ai-mmenu" id="ai-model-menu" hidden>
+                      <button type="button" class="ai-mopt on" data-ai-prov="gemini-4-hydrogen"><b>Gemini 4 Hydrogen</b><span>默认主力 · 原生多模态真流式</span></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-carbon"><b>Gemini 4 Carbon</b><span>深度投研 · 复杂期权与 SEC</span></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="codex"><b>Codex CLI</b><span>ChatGPT 订阅 · 跨厂商兜底</span></button>
+                      <div class="ai-mdiv">高级模式</div>
+                      <button type="button" class="ai-mopt" data-ai-prov="auto"><b>智能路由</b><span>Auto · 本地只读 / 云端投研与交易</span></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="local-llm"><b>本地模型</b><span>llama.cpp · 离线隐私</span></button>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div class="ai-cright">
-                <button type="button" class="ai-tts-chip" id="ai-tts-btn" title="开启/关闭回答自动播报">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 6.2h2.4l3.4-2.7v9l-3.4-2.7H2.8z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/></svg>
-                  <span id="ai-tts-lbl">播报</span>
-                </button>
-                <button type="button" class="ai-ibtn" id="ai-mic" title="免按键连续语音对讲">
-                  <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.2" width="5" height="8.4" rx="2.5"/><path d="M4.2 8.6a4.8 4.8 0 0 0 9.6 0M9 13.4v2.4M6.8 15.8h4.4"/></svg>
-                </button>
-                <button type="button" class="ai-live-orb" id="ai-live-btn" title="Gemini 3.8 Live 全双工实时语音对话">
-                  <svg viewBox="0 0 20 20" fill="none"><path d="M5 8.5v3M8 5.8v8.4M11 7.4v5.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14.8 5l.65 1.65 1.65.65-1.65.65-.65 1.65-.65-1.65-1.65-.65 1.65-.65z" fill="currentColor"/></svg>
-                </button>
-                <button type="button" class="ai-send-orb" id="ai-send" title="发送">
-                  <svg class="ico-up" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13.6V4.4M5.4 8L9 4.4 12.6 8"/></svg>
-                  <span class="ico-stop"></span>
-                </button>
+                <textarea id="ai-q" rows="1" autocomplete="off" spellcheck="false" placeholder="问点位、贴图、Option+Space 按住说..."></textarea>
+                <div class="ai-cright">
+                  <input type="file" id="ai-img-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+                  <button type="button" class="ai-ibtn" id="ai-img-btn" title="附带 K 线或研报截图（最多 2 张）">
+                    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="13" height="11" rx="2"/><circle cx="6.5" cy="7.5" r="1.2"/><path d="M3.5 13l3.6-3.4 2.6 2.3 2.5-2.7 2.8 3.8"/></svg>
+                  </button>
+                  <button type="button" class="ai-tts-chip" id="ai-tts-btn" title="开启/关闭回答自动播报">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 6.2h2.4l3.4-2.7v9l-3.4-2.7H2.8z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/></svg>
+                    <span id="ai-tts-lbl">播报</span>
+                  </button>
+                  <button type="button" class="ai-ibtn" id="ai-mic" title="按住说话直传 Gemini 4 (Option+Space)">
+                    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.2" width="5" height="8.4" rx="2.5"/><path d="M4.2 8.6a4.8 4.8 0 0 0 9.6 0M9 13.4v2.4M6.8 15.8h4.4"/></svg>
+                  </button>
+                  <button type="button" class="ai-live-orb" id="ai-live-btn" title="Gemini 4 Live 全双工实时语音对话">
+                    <svg viewBox="0 0 20 20" fill="none"><path d="M5 8.5v3M8 5.8v8.4M11 7.4v5.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14.8 5l.65 1.65 1.65.65-1.65.65-.65 1.65-.65-1.65-1.65-.65 1.65-.65z" fill="currentColor"/></svg>
+                  </button>
+                  <button type="button" class="ai-send-orb" id="ai-send" title="发送">
+                    <svg class="ico-up" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13.6V4.4M5.4 8L9 4.4 12.6 8"/></svg>
+                    <span class="ico-stop"></span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

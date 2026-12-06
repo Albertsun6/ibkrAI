@@ -27,6 +27,7 @@ Before starting feature or bugfix work (and before creating or reusing a git wor
 - **Order boundary**: `placeOrder(`, `.transmit = True`, and `reqGlobalCancel(` may ONLY appear in `restart/engine/src/ibkr_engine/trading/submit.py`.
 - **File size gates**: Keep `runtime.py < 2100` lines, `web/app.py < 650` lines, `web/static/desk.js < 3100` lines. Extract new route/runtime cohesive groups into `web/routes_*.py` and `engine_*.py`.
 - **Frontend gates**: Every JS `esc()` must delegate to `window.DeskCore.esc` or escape `'` as `&#39;`; `desk.css` forbids `font-size: 11px`/`12px` and keeps `10px` count == 1; business pages contain no prose paragraphs.
+- **ADR 架构决策门禁**：涉及运行拓扑、资金与安全红线、多引擎/路由协议或跨模块持久契约的重大决策，须按 `docs/adr/template.md` 在 `docs/adr/` 新建编号 ADR 并更新 `docs/adr/README.md` 索引，严禁原地改写已采纳 ADR 的历史结论。
 
 ## 4. Mandatory Post-Task Self-Evolution
 At the end of every non-trivial task (especially after user feedback, merge friction, or test regressions), run the `.agents/skills/self-evolve/SKILL.md` 3-step retrospective:

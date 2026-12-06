@@ -1,8 +1,8 @@
-/* 合天 AI 右侧停靠副驾（支持拖拽调宽 + 免按键连续语音 STT/TTS + Gemini Live 全双工实时语音流 + 14 项系统操控）。 */
+/* 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4 Live 实时灵动条 + 17 项受控系统操控）。 */
 (function (root) {
   "use strict";
 
-  var activeProvider = "gemini-3-flash-preview";
+  var activeProvider = "gemini-4-hydrogen";
   var threadMap = {};
   var autoThreads = { local: "", gemini: "", codex: "" };
   var autoPinnedCloud = false;
@@ -10,29 +10,60 @@
   var streamReqSeq = 0;
   var busy = false;
   var abortCtrl = null;
-  var DEFAULT_PLACEHOLDER = "问点位、查期权链、AI 预览下单、改自选...";
+  var DEFAULT_PLACEHOLDER = "问点位、贴图、Option+Space 按住说...";
+  var sheetOpen = false;
+  var wideMode = false;
 
   var PROVIDER_META = {
-    auto: { main: "智能路由", sub: "Auto" },
-    "gemini-3-flash-preview": { main: "Gemini 3 Flash", sub: "Medium" },
-    "gemini-3.5-flash-lite": { main: "Gemini 3.5 Lite", sub: "Fast" },
+    "gemini-4-hydrogen": { main: "Gemini 4 Hydrogen", sub: "主力" },
+    "gemini-4-carbon": { main: "Gemini 4 Carbon", sub: "深度" },
     codex: { main: "Codex CLI", sub: "ChatGPT" },
+    auto: { main: "智能路由", sub: "Auto" },
     "local-llm": { main: "本地模型", sub: "llama.cpp" },
   };
 
-  // 语音状态（模式 1：浏览器原生流式 STT + 本地离线 TTS）
-  var ttsEnabled = false;
-  var micHandsFree = false;
-  var recObj = null;
-  var recActive = false;
+  var NON_TICKERS = {
+    AI: 1, US: 1, UK: 1, EU: 1, HK: 1, ETF: 1, SEC: 1, API: 1, CLI: 1, TTS: 1, STT: 1, SSE: 1,
+    MCP: 1, WS: 1, IV: 1, HV: 1, PE: 1, PB: 1, PS: 1, EPS: 1, BPS: 1, ROE: 1, ROA: 1, ROI: 1,
+    CEO: 1, CFO: 1, CTO: 1, IPO: 1, USD: 1, HKD: 1, CNH: 1, CNY: 1, JPY: 1, EUR: 1, ATM: 1,
+    OTM: 1, ITM: 1, DTE: 1, BUY: 1, SELL: 1, BOT: 1, SLD: 1, LMT: 1, MKT: 1, STP: 1, OCA: 1,
+    DAY: 1, GTC: 1, IOC: 1, GTD: 1, RTH: 1, STK: 1, OPT: 1, TWR: 1, ADR: 1, ATR: 1, RSI: 1,
+    KDJ: 1, MACD: 1, BOLL: 1, EMA: 1, VOL: 1, FIFO: 1, LOW: 1, HIGH: 1, CALL: 1, PUT: 1, HTTP: 1,
+    JSON: 1, SQL: 1, CSV: 1, WAL: 1, IBKR: 0,
+  };
+  var BASE_KNOWN_TICKERS = {
+    NVDA: 1, AAPL: 1, TSLA: 1, MSFT: 1, AMZN: 1, GOOGL: 1, GOOG: 1, META: 1, TSM: 1, AMD: 1,
+    AVGO: 1, MU: 1, SNDK: 1, MSTR: 1, NFLX: 1, IBKR: 1, ANT: 1, SPCX: 1, CRWV: 1, SPY: 1,
+    QQQ: 1, DIA: 1, PLTR: 1, COIN: 1, BABA: 1, ORCL: 1, INTC: 1, ARM: 1, SMCI: 1,
+  };
 
-  // 语音状态（模式 2：Gemini Live 全双工实时语音 WebSocket）
+  // 多模态附件与本地精炼播报状态
+  var ttsEnabled = false;
+  var pendingImages = [];
+  var MAX_IMAGES = 2;
+  var MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+  var MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+
+  // 原生音频 Push-to-Talk 状态（MediaRecorder 直传 Gemini 4，零中间 STT 层）
+  var pttActive = false;
+  var pttViaKey = false;
+  var pttCancelled = false;
+  var pttRecorder = null;
+  var pttStream = null;
+  var pttChunks = [];
+  var pttMime = "audio/webm";
+  var pttStartAt = 0;
+  var pttTimer = null;
+
+  // Gemini Live 全双工实时语音 WebSocket 状态
   var liveWs = null;
   var liveAudioCtx = null;
   var liveMicStream = null;
   var liveScriptNode = null;
   var livePlayNodes = [];
   var liveNextTime = 0;
+  var liveMuted = false;
+  var liveCaption = "";
   var liveUserTurn = null;
   var liveBotTurn = null;
   var liveBotBuf = "";
@@ -41,6 +72,10 @@
   try {
     ttsEnabled = localStorage.getItem("desk.aiTts") === "1";
     var savedProv = localStorage.getItem("desk.aiProvider") || "";
+    if (savedProv === "gemini-3-flash-preview" || savedProv === "gemini-3.5-flash-lite") {
+      savedProv = "gemini-4-hydrogen";
+      localStorage.setItem("desk.aiProvider", savedProv);
+    }
     if (PROVIDER_META[savedProv]) activeProvider = savedProv;
   } catch (_e) {}
 
@@ -54,22 +89,6 @@
     manage_notices_and_sync: 1,
     engine_control: 1,
   };
-
-  var ZH_TICKER_MAP = [
-    [/英伟达/g, "NVDA"],
-    [/特斯拉/g, "TSLA"],
-    [/苹果公司|苹果股票/g, "AAPL"],
-    [/微软/g, "MSFT"],
-    [/亚马逊/g, "AMZN"],
-    [/谷歌/g, "GOOGL"],
-    [/台积电/g, "TSM"],
-    [/超威半导体|超威/g, "AMD"],
-    [/博通/g, "AVGO"],
-    [/美光/g, "MU"],
-    [/闪迪/g, "SNDK"],
-    [/微策|微策略/g, "MSTR"],
-    [/奈飞/g, "NFLX"],
-  ];
 
   function $(id) {
     return document.getElementById(id);
@@ -90,6 +109,29 @@
     return hdrs;
   }
 
+  function currentContext() {
+    var raw = String(location.hash || "").replace(/^#/, "");
+    var page = raw.split("?")[0] || "positions";
+    var sym = "";
+    if (page.indexOf("stock/") === 0) {
+      sym = decodeURIComponent(page.slice(6)).trim().toUpperCase();
+      page = "stock";
+    }
+    return { page: page, symbol: sym };
+  }
+
+  function collectKnownTickers() {
+    var set = Object.assign({}, BASE_KNOWN_TICKERS);
+    if (document.querySelectorAll) {
+      var nodes = document.querySelectorAll("[data-symbol]");
+      for (var i = 0; i < nodes.length; i++) {
+        var s = String(nodes[i].getAttribute("data-symbol") || "").trim().toUpperCase();
+        if (/^[A-Z][A-Z0-9.]{0,14}$/.test(s) && !NON_TICKERS[s]) set[s] = 1;
+      }
+    }
+    return set;
+  }
+
   function routeReasonLabel(reason) {
     var map = {
       local_fast_read_nav: "极速只读 / 导航",
@@ -99,6 +141,7 @@
       cloud_only_trigger: "云端投研 / 交易",
       prompt_too_long: "长指令 → 云端",
       cloud_default_complex: "云端综合推理",
+      multimodal_cloud: "多模态 → Gemini 4",
     };
     return map[reason] || String(reason || "");
   }
@@ -116,23 +159,30 @@
     );
   }
 
-  function normalizeSpokenTickers(text) {
-    var out = String(text || "");
-    for (var i = 0; i < ZH_TICKER_MAP.length; i++) {
-      out = out.replace(ZH_TICKER_MAP[i][0], ZH_TICKER_MAP[i][1]);
+  /* ---------------- 悬浮结果卡与 Esc 逐层收起 ---------------- */
+  function showSheet(on) {
+    var sheet = $("ai-sheet");
+    if (!sheet) return;
+    sheetOpen = !!on;
+    sheet.hidden = !sheetOpen;
+    if (!sheetOpen && wideMode) toggleWide(false);
+    if (root.DeskCore) {
+      if (sheetOpen && root.DeskCore.pushEsc) {
+        root.DeskCore.pushEsc("ai-sheet", function () { showSheet(false); });
+      } else if (!sheetOpen && root.DeskCore.popEsc) {
+        root.DeskCore.popEsc("ai-sheet");
+      }
     }
-    return out;
+    if (sheetOpen) scrollBottom();
   }
 
-  function currentContext() {
-    var raw = String(location.hash || "").replace(/^#/, "");
-    var page = raw.split("?")[0] || "positions";
-    var sym = "";
-    if (page.indexOf("stock/") === 0) {
-      sym = decodeURIComponent(page.slice(6)).trim().toUpperCase();
-      page = "stock";
-    }
-    return { page: page, symbol: sym };
+  function toggleWide(force) {
+    var mask = $("ai-mask");
+    if (!mask) return;
+    wideMode = force == null ? !wideMode : !!force;
+    mask.classList.toggle("is-wide", wideMode);
+    var btn = $("ai-wide");
+    if (btn) btn.textContent = wideMode ? "⤡ 还原" : "⤢ 宽阅";
   }
 
   /* ---------------- 本地离线精炼语音播报 (TTS) ---------------- */
@@ -146,7 +196,6 @@
       .replace(/\s+/g, " ")
       .trim();
     if (!clean) return "";
-    // 只取前 2 句精炼结论（最多 110 字），绝不念长表格
     var sentences = clean.split(/(?<=[。！？!?；;\n])/);
     var picked = sentences.slice(0, 2).join("").trim();
     return picked.length > 115 ? picked.slice(0, 115) : picked;
@@ -169,10 +218,6 @@
       if (onDone) onDone();
       return;
     }
-    // 半双工防回声：播报期间暂停 Web Speech 麦克风
-    if (recObj && recActive) {
-      try { recObj.stop(); } catch (_e) {}
-    }
     var utt = new SpeechSynthesisUtterance(summary);
     utt.lang = "zh-CN";
     utt.rate = 1.08;
@@ -192,7 +237,7 @@
   }
 
   function syncProviderUI() {
-    var meta = PROVIDER_META[activeProvider] || PROVIDER_META["gemini-3-flash-preview"];
+    var meta = PROVIDER_META[activeProvider] || PROVIDER_META["gemini-4-hydrogen"];
     var mainEl = $("ai-model-main");
     var subEl = $("ai-model-sub");
     if (mainEl) mainEl.textContent = meta.main;
@@ -211,7 +256,7 @@
     var inp = $("ai-q");
     if (!btn) return;
     var isStop = !!(busy || liveWs);
-    var hasText = !isStop && !!(inp && String(inp.value || "").trim().length > 0);
+    var hasText = !isStop && !!((inp && String(inp.value || "").trim().length > 0) || pendingImages.length > 0);
     btn.classList.toggle("is-stop", isStop);
     btn.classList.toggle("has-text", hasText);
     btn.title = liveWs ? "挂断实时通话" : busy ? "停止当前指令" : "发送";
@@ -226,137 +271,227 @@
     syncSendButton();
   }
 
-  /* ---------------- 浏览器流式免按键语音输入 (STT) ---------------- */
   function syncVoiceButtons() {
     var ttsBtn = $("ai-tts-btn");
-    if (ttsBtn) {
-      ttsBtn.classList.toggle("is-on", ttsEnabled);
-    }
+    if (ttsBtn) ttsBtn.classList.toggle("is-on", ttsEnabled);
     var ttsLbl = $("ai-tts-lbl");
-    if (ttsLbl) {
-      ttsLbl.textContent = ttsEnabled ? "播报开" : "播报";
-    }
+    if (ttsLbl) ttsLbl.textContent = ttsEnabled ? "播报开" : "播报";
     var micBtn = $("ai-mic");
-    if (micBtn) {
-      micBtn.classList.toggle("is-rec", micHandsFree || recActive);
-    }
+    if (micBtn) micBtn.classList.toggle("is-rec", pttActive);
     var liveBtn = $("ai-live-btn");
     if (liveBtn) {
       var on = !!liveWs;
       liveBtn.classList.toggle("is-on", on);
-      liveBtn.title = on ? "点击挂断实时语音通话" : "Gemini 3.8 Live 全双工实时语音对话";
+      liveBtn.title = on ? "点击挂断实时语音通话" : "Gemini 4 Live 全双工实时语音对话";
     }
     syncSendButton();
   }
 
-  function startListeningOnce() {
-    var SR = root.SpeechRecognition || root.webkitSpeechRecognition;
-    if (!SR) {
-      appendSysNotice("当前浏览器不支持原生语音识别（建议使用 Chrome 或 Safari）。");
-      micHandsFree = false;
-      syncVoiceButtons();
+  /* ---------------- 贴图附件管理 ---------------- */
+  function renderAttachments() {
+    var box = $("ai-attach");
+    if (!box) return;
+    if (!pendingImages.length) {
+      box.hidden = true;
+      box.innerHTML = "";
+      syncSendButton();
       return;
     }
-    stopSpeaking(); // 开口立即停播，防回声自激
-    if (recActive && recObj) return;
+    box.hidden = false;
+    box.innerHTML = pendingImages
+      .map(function (img, idx) {
+        return (
+          '<div class="ai-attach-chip">' +
+          '<img src="' + esc(img.previewUrl) + '" alt="截图">' +
+          "<span>" + esc(img.name || "截图") + "</span>" +
+          '<button type="button" data-ai-rm-img="' + idx + '" title="移除">×</button>' +
+          "</div>"
+        );
+      })
+      .join("");
+    syncSendButton();
+  }
 
-    var rec = new SR();
-    recObj = rec;
-    rec.lang = "zh-CN";
-    rec.continuous = false;
-    rec.interimResults = true;
-    var finalStr = "";
-
-    rec.onstart = function () {
-      recActive = true;
-      syncVoiceButtons();
-      var inp = $("ai-q");
-      if (inp) inp.placeholder = "正在聆听...（说完停顿自动发送）";
+  function addImageFile(file) {
+    if (!file) return;
+    var mime = String(file.type || "").toLowerCase();
+    if (mime === "image/jpg") mime = "image/jpeg";
+    if (mime !== "image/png" && mime !== "image/jpeg" && mime !== "image/webp") {
+      appendSysNotice("仅支持 PNG / JPEG / WebP 截图。");
+      return;
+    }
+    if (pendingImages.length >= MAX_IMAGES) {
+      appendSysNotice("单轮最多附带 2 张截图。");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      appendSysNotice("单张截图不能超过 4MB。");
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var url = String(reader.result || "");
+      var idx = url.indexOf(",");
+      if (idx < 0) return;
+      pendingImages.push({
+        mime_type: mime,
+        data: url.slice(idx + 1),
+        previewUrl: url,
+        name: file.name || "截图",
+      });
+      renderAttachments();
     };
+    reader.readAsDataURL(file);
+  }
 
-    rec.onresult = function (event) {
-      var interim = "";
-      var finalized = "";
-      for (var i = 0; i < event.results.length; i++) {
-        var seg = event.results[i][0].transcript || "";
-        if (event.results[i].isFinal) finalized += seg;
-        else interim += seg;
-      }
-      finalStr = finalized;
-      var inp = $("ai-q");
-      if (inp) {
-        inp.value = normalizeSpokenTickers(finalized + interim);
-        resizeComposerInput();
-      }
-    };
+  /* ---------------- 原生音频 Push-to-Talk（零中间 STT 层） ---------------- */
+  function updatePttBar() {
+    var bar = $("ai-ptt-bar");
+    if (!bar) return;
+    if (!pttActive) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+      return;
+    }
+    var sec = ((Date.now() - pttStartAt) / 1000).toFixed(1);
+    bar.hidden = false;
+    bar.innerHTML =
+      "<span>● 正在录制原生音频 (" + esc(sec) + "s) · 松手直发 Gemini 4</span>" +
+      '<span class="lg-hk">Esc 取消</span>';
+  }
 
-    rec.onerror = function (ev) {
-      recActive = false;
-      if (ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed")) {
-        micHandsFree = false;
-        appendSysNotice("麦克风权限未开启，请在浏览器地址栏允许麦克风访问。");
-      }
-      syncVoiceButtons();
-    };
-
-    rec.onend = function () {
-      recActive = false;
-      var inp = $("ai-q");
-      if (inp) inp.placeholder = DEFAULT_PLACEHOLDER;
-      syncVoiceButtons();
-      // 仅发送语音识别引擎确认为 final 的转写，不将未定稿或手动输入草稿当作语音终句自动发走
-      var spoken = normalizeSpokenTickers(finalStr).trim();
-      if (spoken && !busy) {
-        if (inp) {
-          inp.value = "";
-          resizeComposerInput();
-        }
-        sendPrompt(spoken, true);
-      } else if (micHandsFree && !busy) {
-        setTimeout(function () {
-          if (micHandsFree && !busy && !liveWs) startListeningOnce();
-        }, 350);
-      }
-    };
-
-    try {
-      rec.start();
-    } catch (_e) {
-      recActive = false;
-      syncVoiceButtons();
+  function stopPttTracks() {
+    clearInterval(pttTimer);
+    pttTimer = null;
+    if (pttStream) {
+      pttStream.getTracks().forEach(function (t) { try { t.stop(); } catch (_e) {} });
+      pttStream = null;
     }
   }
 
-  function toggleHandsFreeMic() {
-    if (liveWs) {
-      stopGeminiLive();
+  function startPtt(viaKey) {
+    if (pttActive || busy) return;
+    if (liveWs) stopGeminiLive();
+    stopSpeaking();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      appendSysNotice("当前浏览器不支持 MediaRecorder 原生录音。");
+      return;
     }
-    micHandsFree = !micHandsFree;
-    if (micHandsFree) {
-      // 开启连续语音时默认联动开启播报，体验完整对讲闭环
-      if (!ttsEnabled) {
-        ttsEnabled = true;
-        try { localStorage.setItem("desk.aiTts", "1"); } catch (_e) {}
-      }
-      startListeningOnce();
-    } else {
-      stopSpeaking();
-      if (recObj && recActive) {
-        try { recObj.abort(); } catch (_e) {}
-      }
-      recActive = false;
-      var inp = $("ai-q");
-      if (inp) inp.placeholder = DEFAULT_PLACEHOLDER;
-    }
+
+    pttActive = true;
+    pttViaKey = !!viaKey;
+    pttCancelled = false;
+    pttChunks = [];
+    pttStartAt = Date.now();
     syncVoiceButtons();
+    updatePttBar();
+    pttTimer = setInterval(updatePttBar, 100);
+    if (root.DeskCore && root.DeskCore.pushEsc) {
+      root.DeskCore.pushEsc("ai-ptt", function () { finishPtt(true); });
+    }
+
+    navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+    }).then(function (stream) {
+      if (!pttActive || pttCancelled) {
+        stream.getTracks().forEach(function (t) { try { t.stop(); } catch (_e) {} });
+        return;
+      }
+      pttStream = stream;
+      var cands = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+      var chosen = "";
+      if (typeof MediaRecorder.isTypeSupported === "function") {
+        for (var i = 0; i < cands.length; i++) {
+          if (MediaRecorder.isTypeSupported(cands[i])) { chosen = cands[i]; break; }
+        }
+      }
+      var rec = chosen ? new MediaRecorder(stream, { mimeType: chosen }) : new MediaRecorder(stream);
+      pttMime = String(rec.mimeType || chosen || "audio/webm").split(";")[0].trim().toLowerCase();
+      pttRecorder = rec;
+      rec.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size > 0) pttChunks.push(ev.data);
+      };
+      rec.onstop = function () {
+        var elapsed = Date.now() - pttStartAt;
+        var wasCancelled = pttCancelled;
+        var chunks = pttChunks.slice();
+        var mime = pttMime;
+        stopPttTracks();
+        pttRecorder = null;
+        pttActive = false;
+        pttViaKey = false;
+        syncVoiceButtons();
+        updatePttBar();
+        if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-ptt");
+        if (wasCancelled || elapsed < 250 || !chunks.length) return;
+        var blob = new Blob(chunks, { type: mime });
+        if (!blob.size) return;
+        if (blob.size > MAX_AUDIO_BYTES) {
+          appendSysNotice("原生录音超过 10MB 上限，请分段讲述。");
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          var res = String(reader.result || "");
+          var comma = res.indexOf(",");
+          if (comma < 0) return;
+          var inp = $("ai-q");
+          var extraText = inp ? String(inp.value || "").trim() : "";
+          sendPrompt(extraText, true, { audio: { mime_type: mime, data: res.slice(comma + 1) } });
+        };
+        reader.readAsDataURL(blob);
+      };
+      rec.start(120);
+    }).catch(function () {
+      stopPttTracks();
+      pttActive = false;
+      pttViaKey = false;
+      syncVoiceButtons();
+      updatePttBar();
+      if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-ptt");
+      appendSysNotice("无法访问麦克风，请允许浏览器麦克风权限。");
+    });
   }
 
-  /* ---------------- Gemini Live 原生全双工实时双向语音流 ---------------- */
-  function setLiveBar(text, show) {
+  function finishPtt(cancel) {
+    if (!pttActive) return;
+    pttCancelled = !!cancel;
+    if (pttRecorder && pttRecorder.state !== "inactive") {
+      try { pttRecorder.stop(); } catch (_e) {}
+    } else {
+      stopPttTracks();
+      pttActive = false;
+      pttViaKey = false;
+      syncVoiceButtons();
+      updatePttBar();
+      if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-ptt");
+    }
+  }
+
+  /* ---------------- Gemini 4 Live 全双工实时双向语音流 ---------------- */
+  function renderLiveBar(statusText) {
     var bar = $("ai-live-bar");
     if (!bar) return;
-    bar.hidden = !show;
-    if (show) bar.innerHTML = '<span>● ' + esc(text) + '</span><span class="lg-hk">随时开口可打断</span>';
+    if (!liveWs && !statusText) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+      return;
+    }
+    bar.hidden = false;
+    var muteLabel = liveMuted ? "已静音" : "静音";
+    var muteCls = liveMuted ? " is-muted" : "";
+    var capHtml = liveCaption ? '<div class="ai-live-cap">' + esc(liveCaption) + "</div>" : "";
+    bar.innerHTML =
+      '<div class="ai-live-meta">' +
+        "<span>● " + esc(statusText || "Gemini 4 Live 通话中（随时开口打断）") + "</span>" +
+        capHtml +
+      "</div>" +
+      '<div class="ai-live-acts">' +
+        '<button type="button" id="ai-live-mute" class="' + muteCls.trim() + '">' + muteLabel + "</button>" +
+        '<button type="button" id="ai-live-expand">' + (sheetOpen ? "收起记录" : "展开记录") + "</button>" +
+        '<button type="button" id="ai-live-stop" class="is-hang">挂断</button>' +
+      "</div>";
   }
 
   function clearLivePlayback() {
@@ -413,6 +548,14 @@
     return btoa(bin);
   }
 
+  function pushLiveContext() {
+    if (!liveWs || liveWs.readyState !== 1) return;
+    var ctx = currentContext();
+    try {
+      liveWs.send(JSON.stringify({ type: "context", page: ctx.page, symbol: ctx.symbol }));
+    } catch (_e) {}
+  }
+
   function stopGeminiLive() {
     clearLivePlayback();
     if (liveScriptNode) {
@@ -432,11 +575,13 @@
       liveWs = null;
       try { ws.close(); } catch (_e) {}
     }
+    liveMuted = false;
+    liveCaption = "";
     liveUserTurn = null;
     liveBotTurn = null;
     liveBotBuf = "";
     liveUserBuf = "";
-    setLiveBar("", false);
+    renderLiveBar("");
     syncVoiceButtons();
   }
 
@@ -445,11 +590,7 @@
       stopGeminiLive();
       return;
     }
-    if (micHandsFree) {
-      micHandsFree = false;
-      if (recObj && recActive) { try { recObj.abort(); } catch (_e) {} }
-      recActive = false;
-    }
+    if (pttActive) finishPtt(true);
     stopSpeaking();
 
     var AC = root.AudioContext || root.webkitAudioContext;
@@ -458,140 +599,231 @@
       return;
     }
 
-    setLiveBar("正在连接 Gemini Live 全双工语音通道...", true);
-    var proto = location.protocol === "https:" ? "wss:" : "ws:";
-    var ws = new WebSocket(proto + "//" + location.host + "/api/ai/live-ws");
-    liveWs = ws;
-    syncVoiceButtons();
-
-    ws.onmessage = function (ev) {
-      var msg;
-      try { msg = JSON.parse(ev.data); } catch (_e) { return; }
-      if (msg.type === "ready") {
-        setLiveBar("实时语音通话中（直连 14 项系统操控）", true);
-        liveAudioCtx = new AC();
-        liveNextTime = liveAudioCtx.currentTime;
-        navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-        }).then(function (stream) {
-          if (!liveWs || !liveAudioCtx) {
-            stream.getTracks().forEach(function (t) { t.stop(); });
-            return;
+    renderLiveBar("正在请求安全票据并连接 Gemini 4 Live...");
+    fetch("/api/ai/live-ticket", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: csrfHeaders(),
+      body: "{}",
+    })
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (d) {
+          if (!r.ok || !d || !d.ok || !d.ticket) {
+            throw new Error((d && d.error) || "获取实时语音票据失败");
           }
-          liveMicStream = stream;
-          var src = liveAudioCtx.createMediaStreamSource(stream);
-          var proc = liveAudioCtx.createScriptProcessor(4096, 1, 1);
-          liveScriptNode = proc;
-          proc.onaudioprocess = function (ae) {
-            if (!liveWs || liveWs.readyState !== 1) return;
-            var ch = ae.inputBuffer.getChannelData(0);
-            var b64 = floatTo16kPcmBase64(ch, liveAudioCtx.sampleRate);
-            if (b64) liveWs.send(JSON.stringify({ type: "audio", data: b64 }));
-          };
-          src.connect(proc);
-          proc.connect(liveAudioCtx.destination);
-        }).catch(function () {
-          appendSysNotice("无法访问麦克风，请检查系统与浏览器麦克风权限。");
-          stopGeminiLive();
+          return d.ticket;
         });
-      } else if (msg.type === "audio" && msg.data) {
-        playPcm24kBase64(msg.data);
-      } else if (msg.type === "interrupted") {
-        clearLivePlayback();
-        liveBotTurn = null;
-        liveBotBuf = "";
-      } else if (msg.type === "user_transcript" && msg.text) {
-        liveUserBuf += msg.text;
-        if (!liveUserTurn) {
-          appendUserBubble(liveUserBuf);
-          var log = $("ai-log");
-          liveUserTurn = log ? log.lastElementChild : null;
-        } else {
-          var ub = liveUserTurn.querySelector(".ai-bub");
-          if (ub) ub.textContent = liveUserBuf;
-        }
-        scrollBottom();
-      } else if (msg.type === "bot_transcript" && msg.text) {
-        liveUserTurn = null;
-        liveUserBuf = "";
-        liveBotBuf += msg.text;
-        if (!liveBotTurn) {
-          liveBotTurn = createAssistantTurn();
-          var st = liveBotTurn ? liveBotTurn.querySelector(".ai-status") : null;
-          if (st) st.hidden = true;
-        }
-        var bb = liveBotTurn ? liveBotTurn.querySelector(".ai-bub") : null;
-        if (bb) {
-          bb.hidden = false;
-          bb.innerHTML = renderMarkdown(liveBotBuf);
-        }
-        scrollBottom();
-      } else if (msg.type === "tool_call" && msg.tool) {
-        if (!liveBotTurn) liveBotTurn = createAssistantTurn();
-        var toolsEl = liveBotTurn ? liveBotTurn.querySelector(".ai-tools") : null;
-        if (toolsEl) {
-          var tag = document.createElement("span");
-          tag.className = "ai-tbadge is-act";
-          tag.textContent = "⚡ " + msg.tool;
-          toolsEl.appendChild(tag);
-        }
-      } else if (msg.type === "ui_action") {
-        if (!liveBotTurn) liveBotTurn = createAssistantTurn();
-        var liveCardsEl = liveBotTurn ? liveBotTurn.querySelector(".ai-cards") : null;
-        applyUiAction(msg, liveCardsEl);
-      } else if (msg.type === "confirm_card") {
-        if (!liveBotTurn) liveBotTurn = createAssistantTurn();
-        var cardsEl = liveBotTurn ? liveBotTurn.querySelector(".ai-cards") : null;
-        appendConfirmCard(cardsEl, msg);
-      } else if (msg.type === "turn_complete") {
-        liveUserTurn = null;
-        liveUserBuf = "";
-        if (liveBotBuf) {
-          liveBotTurn = null;
-          liveBotBuf = "";
-        }
-      } else if (msg.type === "error") {
-        appendSysNotice(msg.error || "实时语音连接失败");
-        stopGeminiLive();
-      }
-    };
+      })
+      .then(function (ticket) {
+        var proto = location.protocol === "https:" ? "wss:" : "ws:";
+        var ws = new WebSocket(proto + "//" + location.host + "/api/ai/live-ws?ticket=" + encodeURIComponent(ticket));
+        liveWs = ws;
+        syncVoiceButtons();
+        renderLiveBar("正在建立双工通道...");
 
-    ws.onerror = function () {
-      stopGeminiLive();
-    };
-    ws.onclose = function () {
-      stopGeminiLive();
-    };
+        ws.onmessage = function (ev) {
+          var msg;
+          try { msg = JSON.parse(ev.data); } catch (_e) { return; }
+          if (msg.type === "ready") {
+            renderLiveBar("Gemini 4 Live 通话中（直连 17 项系统操控）");
+            pushLiveContext();
+            liveAudioCtx = new AC();
+            liveNextTime = liveAudioCtx.currentTime;
+            navigator.mediaDevices.getUserMedia({
+              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+            }).then(function (stream) {
+              if (!liveWs || !liveAudioCtx) {
+                stream.getTracks().forEach(function (t) { t.stop(); });
+                return;
+              }
+              liveMicStream = stream;
+              var src = liveAudioCtx.createMediaStreamSource(stream);
+              var proc = liveAudioCtx.createScriptProcessor(4096, 1, 1);
+              liveScriptNode = proc;
+              proc.onaudioprocess = function (ae) {
+                if (!liveWs || liveWs.readyState !== 1 || liveMuted) return;
+                var ch = ae.inputBuffer.getChannelData(0);
+                var b64 = floatTo16kPcmBase64(ch, liveAudioCtx.sampleRate);
+                if (b64) liveWs.send(JSON.stringify({ type: "audio", data: b64 }));
+              };
+              src.connect(proc);
+              proc.connect(liveAudioCtx.destination);
+            }).catch(function () {
+              appendSysNotice("无法访问麦克风，请检查系统与浏览器麦克风权限。");
+              stopGeminiLive();
+            });
+          } else if (msg.type === "audio" && msg.data) {
+            playPcm24kBase64(msg.data);
+          } else if (msg.type === "interrupted") {
+            clearLivePlayback();
+            liveBotTurn = null;
+            liveBotBuf = "";
+          } else if (msg.type === "user_transcript" && msg.text) {
+            liveUserBuf += msg.text;
+            liveCaption = "你: " + liveUserBuf.slice(-48);
+            renderLiveBar();
+            if (!liveUserTurn) {
+              appendUserBubble(liveUserBuf);
+              var log = $("ai-log");
+              liveUserTurn = log ? log.lastElementChild : null;
+            } else {
+              var ub = liveUserTurn.querySelector(".ai-bub");
+              if (ub) ub.textContent = liveUserBuf;
+            }
+            scrollBottom();
+          } else if (msg.type === "bot_transcript" && msg.text) {
+            liveUserTurn = null;
+            liveUserBuf = "";
+            liveBotBuf += msg.text;
+            liveCaption = liveBotBuf.slice(-56);
+            renderLiveBar();
+            if (!liveBotTurn) {
+              liveBotTurn = createAssistantTurn();
+              var st = liveBotTurn ? liveBotTurn.querySelector(".ai-status") : null;
+              if (st) st.hidden = true;
+            }
+            var bb = liveBotTurn ? liveBotTurn.querySelector(".ai-bub") : null;
+            if (bb) {
+              bb.hidden = false;
+              bb.innerHTML = renderMarkdown(liveBotBuf);
+            }
+            scrollBottom();
+          } else if (msg.type === "tool_call" && msg.tool) {
+            if (!liveBotTurn) liveBotTurn = createAssistantTurn();
+            var toolsEl = liveBotTurn ? liveBotTurn.querySelector(".ai-tools") : null;
+            if (toolsEl) {
+              var tag = document.createElement("span");
+              tag.className = "ai-tbadge is-act";
+              tag.textContent = "⚡ " + msg.tool;
+              toolsEl.appendChild(tag);
+            }
+          } else if (msg.type === "ui_action") {
+            if (!liveBotTurn) liveBotTurn = createAssistantTurn();
+            var liveCardsEl = liveBotTurn ? liveBotTurn.querySelector(".ai-cards") : null;
+            applyUiAction(msg, liveCardsEl);
+          } else if (msg.type === "confirm_card") {
+            if (!liveBotTurn) liveBotTurn = createAssistantTurn();
+            var cardsEl = liveBotTurn ? liveBotTurn.querySelector(".ai-cards") : null;
+            showSheet(true);
+            appendConfirmCard(cardsEl, msg);
+          } else if (msg.type === "turn_complete") {
+            liveUserTurn = null;
+            liveUserBuf = "";
+            if (liveBotBuf) {
+              liveBotTurn = null;
+              liveBotBuf = "";
+            }
+          } else if (msg.type === "error") {
+            appendSysNotice(msg.error || "实时语音连接失败");
+            stopGeminiLive();
+          }
+        };
+
+        ws.onerror = function () { stopGeminiLive(); };
+        ws.onclose = function () { stopGeminiLive(); };
+      })
+      .catch(function (err) {
+        appendSysNotice((err && err.message) || "实时语音初始化失败");
+        stopGeminiLive();
+      });
   }
 
-  /* ---------------- Markdown 与消息气泡 ---------------- */
+  /* ---------------- Markdown（含表格与可点击标的胶囊） ---------------- */
+  function highlightTickersHtml(escapedLine, knownSet) {
+    var segs = String(escapedLine || "").split(/(<[^>]+>)/g);
+    for (var i = 0; i < segs.length; i++) {
+      var seg = segs[i];
+      if (!seg || seg.charAt(0) === "<") continue;
+      seg = seg.replace(/(\$?)([A-Z][A-Z0-9.]{0,14})\b/g, function (full, dollar, sym) {
+        if (!dollar) {
+          if (sym.length < 2 || sym.length > 6 || !knownSet[sym] || NON_TICKERS[sym]) return full;
+        } else if (NON_TICKERS[sym]) {
+          return full;
+        }
+        return '<button type="button" class="ai-sym" data-ai-sym="' + sym + '">' + full + "</button>";
+      });
+      segs[i] = seg;
+    }
+    return segs.join("");
+  }
+
+  function formatInlineMd(escapedText, knownSet) {
+    var out = String(escapedText || "");
+    out = out.replace(/`([^`\n]+)`/g, '<code class="ai-code">$1</code>');
+    out = out.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+    return highlightTickersHtml(out, knownSet);
+  }
+
+  function splitTableCells(line) {
+    var s = String(line || "").trim();
+    if (s.charAt(0) === "|") s = s.slice(1);
+    if (s.charAt(s.length - 1) === "|") s = s.slice(0, -1);
+    return s.split("|").map(function (c) { return c.trim(); });
+  }
+
+  function isTableSep(line) {
+    var s = String(line || "").trim();
+    return /^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(s);
+  }
+
   function renderMarkdown(text) {
-    var safe = esc(text || "");
-    safe = safe.replace(/```([\s\S]*?)```/g, function (_m, code) {
-      return '<pre class="ai-pre"><code>' + code.trim() + "</code></pre>";
+    var knownSet = collectKnownTickers();
+    var codeBlocks = [];
+    var rawWithTokens = String(text || "").replace(/```([\s\S]*?)```/g, function (_m, code) {
+      var idx = codeBlocks.length;
+      codeBlocks.push('<pre class="ai-pre"><code>' + esc(code.trim()) + "</code></pre>");
+      return "\u0000CODE_" + idx + "\u0000";
     });
-    safe = safe.replace(/`([^`\n]+)`/g, '<code class="ai-code">$1</code>');
-    safe = safe.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+    var safe = esc(rawWithTokens);
     var lines = safe.split(/\r?\n/);
     var out = [];
     var inList = false;
+
     for (var i = 0; i < lines.length; i++) {
       var ln = lines[i];
+      var tokMatch = ln.match(/^\u0000CODE_(\d+)\u0000$/);
+      if (tokMatch) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        out.push(codeBlocks[Number(tokMatch[1])] || "");
+        continue;
+      }
+      if (ln.indexOf("|") >= 0 && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        var hdrs = splitTableCells(ln);
+        var rowsHtml = [];
+        i += 2;
+        while (i < lines.length && lines[i].indexOf("|") >= 0 && lines[i].trim() !== "") {
+          var cells = splitTableCells(lines[i]);
+          rowsHtml.push(
+            "<tr>" +
+              cells.map(function (c) { return "<td>" + formatInlineMd(c, knownSet) + "</td>"; }).join("") +
+            "</tr>"
+          );
+          i++;
+        }
+        i -= 1;
+        out.push(
+          '<table class="ai-tbl"><thead><tr>' +
+            hdrs.map(function (h) { return "<th>" + formatInlineMd(h, knownSet) + "</th>"; }).join("") +
+          "</tr></thead><tbody>" + rowsHtml.join("") + "</tbody></table>"
+        );
+        continue;
+      }
       if (/^#{1,4}\s+/.test(ln)) {
         if (inList) { out.push("</ul>"); inList = false; }
-        out.push('<div class="ai-mh">' + ln.replace(/^#{1,4}\s+/, "") + "</div>");
+        out.push('<div class="ai-mh">' + formatInlineMd(ln.replace(/^#{1,4}\s+/, ""), knownSet) + "</div>");
       } else if (/^\s*[-*]\s+/.test(ln)) {
         if (!inList) { out.push('<ul class="ai-ul">'); inList = true; }
-        out.push("<li>" + ln.replace(/^\s*[-*]\s+/, "") + "</li>");
+        out.push("<li>" + formatInlineMd(ln.replace(/^\s*[-*]\s+/, ""), knownSet) + "</li>");
       } else if (/^\s*\d+\.\s+/.test(ln)) {
         if (!inList) { out.push('<ul class="ai-ul">'); inList = true; }
-        out.push("<li>" + ln + "</li>");
+        out.push("<li>" + formatInlineMd(ln, knownSet) + "</li>");
       } else if (!ln.trim()) {
         if (inList) { out.push("</ul>"); inList = false; }
         out.push('<div class="ai-gap"></div>');
       } else {
         if (inList) { out.push("</ul>"); inList = false; }
-        out.push("<div>" + ln + "</div>");
+        out.push("<div>" + formatInlineMd(ln, knownSet) + "</div>");
       }
     }
     if (inList) out.push("</ul>");
@@ -633,10 +865,10 @@
     var log = $("ai-log");
     if (!log || log.children.length) return;
     log.innerHTML = '<div class="ai-welcome">' +
-      '<div class="ai-wt">右侧常驻看盘副驾 · 双引擎随心切换</div>' +
-      '<div class="ai-ws">• 左下角可一键切换 <b>Gemini 3 Flash / 3.5 Lite</b>（秒回操控）与 <b>Codex CLI</b><br>' +
-      '• 右下角点 <b>黑色声波星标</b> 开启 Gemini 3.8 Live 全双工实时语音通话（随时开口打断）<br>' +
-      '• 点 <b>麦克风图标</b> 开启浏览器免按键连续语音输入；左边缘可自由拖拽调宽</div>' +
+      '<div class="ai-wt">Gemini 4 原生多模态副驾 · 不遮挡看盘与下单</div>' +
+      '<div class="ai-ws">• <b>文字与贴图</b>：支持 Cmd+V 粘贴 K 线/研报截图、表格对比与标的直跳<br>' +
+      '• <b>原生语音按住说</b>：长按底部 <b>🎙</b> 或按住 <b>Option+Space</b> 直传原生音频（零 STT 误差）<br>' +
+      '• <b>实时双工通话</b>：点 <b>✦</b> 启动 Gemini 4 Live，切股自动同步上下文</div>' +
       "</div>";
   }
 
@@ -646,6 +878,7 @@
   }
 
   function appendSysNotice(text) {
+    showSheet(true);
     var log = $("ai-log");
     if (!log) return;
     var w = log.querySelector(".ai-welcome");
@@ -657,14 +890,15 @@
     scrollBottom();
   }
 
-  function appendUserBubble(text) {
+  function appendUserBubble(text, attCount) {
     var log = $("ai-log");
     if (!log) return;
     var w = log.querySelector(".ai-welcome");
     if (w) w.remove();
+    var label = text || (attCount ? "[原生多模态提问]" : "");
     var div = document.createElement("div");
     div.className = "ai-msg ai-user";
-    div.innerHTML = '<div class="ai-bub">' + esc(text) + "</div>";
+    div.innerHTML = '<div class="ai-bub">' + esc(label) + "</div>";
     log.appendChild(div);
     scrollBottom();
   }
@@ -726,6 +960,7 @@
     }
 
     if (act.range_strategy && root.DeskRangePricer && root.DeskRangePricer.appendToAiTurn) {
+      showSheet(true);
       var targetCards = cardsEl;
       if (!targetCards) {
         var fallbackTurn = createAssistantTurn();
@@ -766,6 +1001,7 @@
 
   function appendConfirmCard(cardsEl, ev) {
     if (!cardsEl || !ev || !ev.proposal_id) return;
+    showSheet(true);
     var box = document.createElement("div");
     box.className = "ai-ccard";
     box.innerHTML =
@@ -798,6 +1034,8 @@
     autoThreads = { local: "", gemini: "", codex: "" };
     autoPinnedCloud = false;
     activeAutoTarget = "";
+    pendingImages = [];
+    renderAttachments();
     var inp = $("ai-q");
     if (inp) {
       inp.value = "";
@@ -809,19 +1047,128 @@
     renderQuickBar();
   }
 
-  function sendPrompt(rawText, fromVoice) {
+  /* ---------------- 引擎状态绿点与 SQLite 历史恢复 ---------------- */
+  function refreshStatusMenu() {
+    if (!root.fetch) return;
+    fetch("/api/ai/status", { credentials: "same-origin" })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (st) {
+        if (!st) return;
+        var menu = $("ai-model-menu");
+        if (!menu) return;
+        var opts = menu.querySelectorAll("[data-ai-prov]");
+        for (var i = 0; i < opts.length; i++) {
+          var p = opts[i].getAttribute("data-ai-prov");
+          var b = opts[i].querySelector("b");
+          if (!b) continue;
+          var oldDot = b.querySelector(".ai-dot");
+          if (oldDot) oldDot.remove();
+          var ready = false;
+          if (p.indexOf("gemini") === 0) ready = !!(st.gemini_ready || st.gemini_live_ready);
+          else if (p === "codex") ready = !!(st.codex_found && st.auth_present);
+          else if (p === "local-llm") ready = !!(st.local_llm && st.local_llm.ready);
+          else if (p === "auto") ready = !!(st.gemini_ready || st.gemini_live_ready || (st.codex_found && st.auth_present) || (st.local_llm && st.local_llm.ready));
+          var dot = document.createElement("span");
+          dot.className = "ai-dot " + (ready ? "is-on" : "is-off");
+          b.insertBefore(dot, b.firstChild);
+        }
+      })
+      .catch(function () {});
+  }
+
+  function refreshHistoryMenu() {
+    var menu = $("ai-hist-menu");
+    if (!menu || !root.fetch) return;
+    fetch("/api/ai/sessions?limit=15", { credentials: "same-origin" })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (d) {
+        var list = (d && Array.isArray(d.sessions)) ? d.sessions : [];
+        if (!list.length) {
+          menu.innerHTML = '<div class="ai-hist-item"><span>暂无历史会话记录</span></div>';
+          return;
+        }
+        menu.innerHTML = list.map(function (s) {
+          return (
+            '<button type="button" class="ai-hist-item" data-ai-sid="' + esc(s.session_id) + '" data-ai-sprov="' + esc(s.provider || "") + '">' +
+              "<b>" + esc(s.title || "未命名会话") + "</b>" +
+              "<span>" + esc((s.provider || "") + " · " + (s.msg_count || 0) + " 条") + "</span>" +
+            "</button>"
+          );
+        }).join("");
+      })
+      .catch(function () {});
+  }
+
+  function loadSessionMessages(sid, provHint) {
+    if (!sid || !root.fetch) return;
+    fetch("/api/ai/sessions/" + encodeURIComponent(sid) + "?limit=40", { credentials: "same-origin" })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (d) {
+        var msgs = (d && Array.isArray(d.messages)) ? d.messages : [];
+        var log = $("ai-log");
+        if (!log) return;
+        log.innerHTML = "";
+        if (!msgs.length) renderEmptyHint();
+        for (var i = 0; i < msgs.length; i++) {
+          var m = msgs[i];
+          if (m.role === "user") {
+            appendUserBubble(m.content || "");
+          } else {
+            var turn = createAssistantTurn();
+            if (!turn) continue;
+            var st = turn.querySelector(".ai-status");
+            if (st) st.hidden = true;
+            var toolsEl = turn.querySelector(".ai-tools");
+            if (toolsEl && Array.isArray(m.tools)) {
+              for (var j = 0; j < m.tools.length; j++) {
+                var tl = m.tools[j];
+                var tname = tl.tool || "";
+                var tag = document.createElement("span");
+                var isAct = !!ACTION_TOOLS[tname];
+                tag.className = "ai-tbadge" + (isAct ? " is-act" : "");
+                tag.textContent = (isAct ? "⚡ 已执行 " : "✓ 已读取 ") + (tl.label || tname);
+                toolsEl.appendChild(tag);
+              }
+            }
+            var bub = turn.querySelector(".ai-bub");
+            if (bub && m.content) {
+              bub.hidden = false;
+              bub.innerHTML = renderMarkdown(m.content);
+            }
+          }
+        }
+        threadMap[activeProvider] = sid;
+        if (provHint && PROVIDER_META[provHint]) threadMap[provHint] = sid;
+        showSheet(true);
+      })
+      .catch(function () {});
+  }
+
+  function onOpen() {
+    refreshStatusMenu();
+    refreshHistoryMenu();
+  }
+
+  /* ---------------- 核心 SSE 真流式对话发送 ---------------- */
+  function sendPrompt(rawText, fromVoice, mediaOpts) {
     var text = String(rawText || "").trim();
-    if (!text) return;
-    if (liveWs && liveWs.readyState === 1) {
+    var opts = mediaOpts && typeof mediaOpts === "object" ? mediaOpts : {};
+    var audioPayload = opts.audio || null;
+    var imagesPayload = pendingImages.map(function (img) {
+      return { mime_type: img.mime_type, data: img.data };
+    });
+
+    if (!text && !audioPayload && !imagesPayload.length) return;
+
+    if (liveWs && liveWs.readyState === 1 && text && !audioPayload && !imagesPayload.length) {
+      showSheet(true);
       appendUserBubble(text);
       liveWs.send(JSON.stringify({ type: "text", text: text }));
       var qIn = $("ai-q");
-      if (qIn) {
-        qIn.value = "";
-        resizeComposerInput();
-      }
+      if (qIn) { qIn.value = ""; resizeComposerInput(); }
       return;
     }
+
     if (busy) {
       streamReqSeq += 1;
       if (abortCtrl) {
@@ -834,23 +1181,38 @@
 
     stopSpeaking();
     var inp = $("ai-q");
-    if (inp) {
-      inp.value = "";
-      resizeComposerInput();
-    }
+    if (inp) { inp.value = ""; resizeComposerInput(); }
+    pendingImages = [];
+    renderAttachments();
+
     var reqProv = activeProvider;
     var isAutoReq = reqProv === "auto";
     streamReqSeq += 1;
     var mySeq = streamReqSeq;
-    appendUserBubble(text);
+
+    showSheet(true);
+    var userLabel = text || (audioPayload ? "[原生语音指令 · 直传 Gemini 4]" : "[截图提问]");
+    if (text && audioPayload) userLabel = text + " [语音]";
+    else if (text && imagesPayload.length) userLabel = text + " [" + imagesPayload.length + " 图]";
+    appendUserBubble(userLabel, audioPayload || imagesPayload.length);
+
     var turnEl = createAssistantTurn();
     var statusEl = turnEl ? turnEl.querySelector(".ai-status") : null;
     var toolsEl = turnEl ? turnEl.querySelector(".ai-tools") : null;
     var bubEl = turnEl ? turnEl.querySelector(".ai-bub") : null;
     var spkBtn = turnEl ? turnEl.querySelector("[data-ai-speak]") : null;
     var cardsEl = turnEl ? turnEl.querySelector(".ai-cards") : null;
+
     var msgChunks = [];
+    var streamBuf = "";
     var routePillHtml = "";
+    var rafPending = false;
+
+    function combinedMarkdown() {
+      var parts = msgChunks.slice();
+      if (streamBuf) parts.push(streamBuf);
+      return parts.join("\n\n");
+    }
 
     function renderBubHtml(innerHtml) {
       if (!bubEl) return;
@@ -858,16 +1220,31 @@
       bubEl.innerHTML = routePillHtml + innerHtml;
     }
 
+    function flushStreamPaint() {
+      rafPending = false;
+      if (mySeq !== streamReqSeq) return;
+      var md = combinedMarkdown();
+      if (md || routePillHtml) {
+        if (statusEl) statusEl.hidden = true;
+        renderBubHtml(md ? renderMarkdown(md) : "");
+        scrollBottom();
+      }
+    }
+
+    var activeTid = isAutoReq ? "" : (threadMap[reqProv] || "");
     var reqBody = {
       prompt: text,
       provider: reqProv,
-      thread_id: isAutoReq ? "" : (threadMap[reqProv] || ""),
+      thread_id: activeTid,
+      session_id: activeTid,
       context: currentContext(),
     };
     if (isAutoReq) {
       reqBody.auto_threads = Object.assign({}, autoThreads);
       reqBody.auto_pinned_cloud = autoPinnedCloud;
     }
+    if (audioPayload) reqBody.audio = audioPayload;
+    if (imagesPayload.length) reqBody.images = imagesPayload;
 
     setBusy(true);
     abortCtrl = window.AbortController ? new AbortController() : null;
@@ -896,19 +1273,16 @@
 
         function finishTurn() {
           if (mySeq !== streamReqSeq) return;
+          if (streamBuf) flushStreamPaint();
           if (statusEl) statusEl.hidden = true;
           setBusy(false);
-          var fullMd = msgChunks.join("\n\n");
+          var fullMd = combinedMarkdown();
           if (fullMd && spkBtn) {
             spkBtn.hidden = false;
             spkBtn.setAttribute("data-raw-md", fullMd);
           }
           if (fullMd && (ttsEnabled || fromVoice)) {
-            speakText(fullMd, function () {
-              if (micHandsFree && !busy && !liveWs) startListeningOnce();
-            });
-          } else if (micHandsFree && !busy && !liveWs) {
-            startListeningOnce();
+            speakText(fullMd);
           }
         }
 
@@ -918,13 +1292,18 @@
             activeAutoTarget = String(ev.target || "");
             autoPinnedCloud = !!ev.pinned_cloud;
             routePillHtml = formatRoutePill(ev);
-            renderBubHtml(msgChunks.length ? renderMarkdown(msgChunks.join("\n\n")) : "");
+            renderBubHtml(combinedMarkdown() ? renderMarkdown(combinedMarkdown()) : "");
             scrollBottom();
-          } else if (ev.type === "thread" && ev.thread_id) {
+          } else if (ev.type === "thread" && (ev.session_id || ev.thread_id)) {
+            var sid = String(ev.session_id || ev.thread_id);
             if (isAutoReq) {
-              if (activeAutoTarget) autoThreads[activeAutoTarget] = String(ev.thread_id);
+              if (activeAutoTarget) autoThreads[activeAutoTarget] = String(ev.thread_id || sid);
             } else {
-              threadMap[reqProv] = String(ev.thread_id);
+              threadMap[reqProv] = sid;
+              if (reqProv.indexOf("gemini") === 0) {
+                threadMap["gemini-4-hydrogen"] = threadMap["gemini-4-hydrogen"] || sid;
+                threadMap["gemini-4-carbon"] = threadMap["gemini-4-carbon"] || sid;
+              }
             }
           } else if (ev.type === "status") {
             if (statusEl) {
@@ -932,6 +1311,10 @@
               statusEl.textContent = ev.text || "正在处理...";
             }
           } else if (ev.type === "tool_done") {
+            if (streamBuf) {
+              msgChunks.push(streamBuf);
+              streamBuf = "";
+            }
             if (toolsEl && ev.label) {
               var tag = document.createElement("span");
               var isAct = !!ACTION_TOOLS[ev.tool || ""];
@@ -943,13 +1326,27 @@
             applyUiAction(ev, cardsEl);
           } else if (ev.type === "confirm_card") {
             appendConfirmCard(cardsEl, ev);
+          } else if (ev.type === "delta" && ev.text) {
+            streamBuf += String(ev.text);
+            if (typeof root.requestAnimationFrame === "function") {
+              if (!rafPending) {
+                rafPending = true;
+                root.requestAnimationFrame(flushStreamPaint);
+              }
+            } else {
+              flushStreamPaint();
+            }
           } else if (ev.type === "message" && ev.text) {
+            if (streamBuf) {
+              msgChunks.push(streamBuf);
+              streamBuf = "";
+            }
             msgChunks.push(String(ev.text));
-            renderBubHtml(renderMarkdown(msgChunks.join("\n\n")));
-            scrollBottom();
+            flushStreamPaint();
           } else if (ev.type === "error") {
             renderBubHtml('<span class="lg-down">' + esc(ev.error || "调用出错") + "</span>");
           } else if (ev.type === "done") {
+            if (streamBuf) flushStreamPaint();
             if (statusEl) statusEl.hidden = true;
           }
         }
@@ -969,9 +1366,7 @@
               var block = parts[i].trim();
               if (block.indexOf("data:") === 0) {
                 var jsonStr = block.slice(5).trim();
-                try {
-                  handleEvent(JSON.parse(jsonStr));
-                } catch (_err) {}
+                try { handleEvent(JSON.parse(jsonStr)); } catch (_err) {}
               }
             }
             return pump();
@@ -983,7 +1378,7 @@
         if (mySeq !== streamReqSeq) return;
         if (statusEl) statusEl.hidden = true;
         if (err && err.name === "AbortError") {
-          if (bubEl && !msgChunks.length) {
+          if (bubEl && !msgChunks.length && !streamBuf) {
             renderBubHtml('<span class="an-meta">已中止本次指令</span>');
           }
         } else if (bubEl) {
@@ -993,71 +1388,34 @@
       });
   }
 
-  /* ---------------- 右侧停靠栏拖拽调宽与初始化 ---------------- */
-  function bindDockSplit() {
-    var split = $("ai-split");
+  /* ---------------- 悬浮胶囊初始化与事件绑定 ---------------- */
+  function initDockVisibility() {
     var mask = $("ai-mask");
-    if (!split || !mask || split._bound) return;
-    split._bound = true;
-
+    if (!mask) return;
     try {
-      var savedW = Number(localStorage.getItem("desk.aiDockWidth") || 0);
-      if (savedW >= 260 && savedW <= 720) {
-        mask.style.setProperty("--ai-dock-w", savedW + "px");
-      }
       if (localStorage.getItem("desk.aiOpen") === "1") {
         mask.hidden = false;
         var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
         if (navAi) navAi.classList.add("on");
       }
     } catch (_e) {}
+    if (!mask.hidden) {
+      onOpen();
+    }
+  }
 
-    var dragging = false;
-    var rafId = 0;
-
-    split.addEventListener("mousedown", function (ev) {
-      ev.preventDefault();
-      dragging = true;
-      split.classList.add("is-drag");
-      document.body.style.userSelect = "none";
-      document.body.style.cursor = "col-resize";
-    });
-
-    split.addEventListener("dblclick", function () {
-      mask.style.setProperty("--ai-dock-w", "360px");
-      try { localStorage.setItem("desk.aiDockWidth", "360"); } catch (_e) {}
-      window.dispatchEvent(new Event("resize"));
-    });
-
-    window.addEventListener("mousemove", function (ev) {
-      if (!dragging) return;
-      var maxAllowed = Math.min(720, Math.max(260, window.innerWidth - 440));
-      var w = Math.max(260, Math.min(maxAllowed, window.innerWidth - ev.clientX));
-      mask.style.setProperty("--ai-dock-w", w + "px");
-      try { localStorage.setItem("desk.aiDockWidth", String(Math.round(w))); } catch (_e) {}
-      if (!rafId && typeof requestAnimationFrame === "function") {
-        rafId = requestAnimationFrame(function () {
-          rafId = 0;
-          window.dispatchEvent(new Event("resize"));
-        });
-      }
-    });
-
-    window.addEventListener("mouseup", function () {
-      if (!dragging) return;
-      dragging = false;
-      split.classList.remove("is-drag");
-      document.body.style.userSelect = "";
-      document.body.style.cursor = "";
-      window.dispatchEvent(new Event("resize"));
-    });
+  function isOtherInputTyping(target) {
+    if (!target) return false;
+    if (target.id === "ai-q") return false;
+    var tag = target.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!target.isContentEditable;
   }
 
   function bind() {
     var drawer = $("ai-drawer");
     if (!drawer || drawer._aiBound) return;
     drawer._aiBound = true;
-    bindDockSplit();
+    initDockVisibility();
     syncProviderUI();
     renderEmptyHint();
     renderQuickBar();
@@ -1068,6 +1426,7 @@
       var mEl = $("ai-model-menu");
       if (!mEl) return;
       mEl.hidden = !open;
+      if (open) refreshStatusMenu();
       if (root.DeskCore) {
         if (open && root.DeskCore.pushEsc) {
           root.DeskCore.pushEsc("ai-model-menu", function () { setModelMenu(false); });
@@ -1077,19 +1436,48 @@
       }
     }
 
+    function setHistMenu(open) {
+      var hEl = $("ai-hist-menu");
+      if (!hEl) return;
+      hEl.hidden = !open;
+      if (open) refreshHistoryMenu();
+      if (root.DeskCore) {
+        if (open && root.DeskCore.pushEsc) {
+          root.DeskCore.pushEsc("ai-hist-menu", function () { setHistMenu(false); });
+        } else if (!open && root.DeskCore.popEsc) {
+          root.DeskCore.popEsc("ai-hist-menu");
+        }
+      }
+    }
+
     document.addEventListener("click", function (ev) {
       var menu = $("ai-model-menu");
-      if (menu && !menu.hidden && !ev.target.closest(".ai-mwrap")) {
+      if (menu && !menu.hidden && ev.target.closest && !ev.target.closest(".ai-mwrap")) {
         setModelMenu(false);
+      }
+      var hMenu = $("ai-hist-menu");
+      if (hMenu && !hMenu.hidden && ev.target.closest && !ev.target.closest(".ai-hwrap")) {
+        setHistMenu(false);
       }
     });
 
     drawer.addEventListener("click", function (ev) {
+      if (ev.target.closest("#ai-collapse")) {
+        showSheet(false);
+        setHistMenu(false);
+        return;
+      }
+      if (ev.target.closest("#ai-wide")) {
+        toggleWide();
+        return;
+      }
       if (ev.target.closest("#ai-close")) {
         stopSpeaking();
-        if (micHandsFree) toggleHandsFreeMic();
+        if (pttActive) finishPtt(true);
         if (liveWs) stopGeminiLive();
         setModelMenu(false);
+        setHistMenu(false);
+        showSheet(false);
         var mask = $("ai-mask");
         if (mask) mask.hidden = true;
         try { localStorage.setItem("desk.aiOpen", "0"); } catch (_e) {}
@@ -1097,9 +1485,19 @@
         if (btn) btn.classList.remove("on");
         var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
         if (navAi) navAi.classList.remove("on");
-        if (typeof requestAnimationFrame === "function") {
-          requestAnimationFrame(function () { window.dispatchEvent(new Event("resize")); });
-        }
+        return;
+      }
+      if (ev.target.closest("#ai-hist-btn")) {
+        var hEl = $("ai-hist-menu");
+        if (hEl) setHistMenu(hEl.hidden);
+        return;
+      }
+      var histItem = ev.target.closest("[data-ai-sid]");
+      if (histItem) {
+        var sid = histItem.getAttribute("data-ai-sid");
+        var sprov = histItem.getAttribute("data-ai-sprov");
+        setHistMenu(false);
+        loadSessionMessages(sid, sprov);
         return;
       }
       if (ev.target.closest("#ai-model-btn")) {
@@ -1111,7 +1509,11 @@
       if (provBtn) {
         var nextProv = provBtn.getAttribute("data-ai-prov") || "";
         if (PROVIDER_META[nextProv]) {
+          var prevTid = threadMap[activeProvider] || "";
           activeProvider = nextProv;
+          if (prevTid && !threadMap[activeProvider] && nextProv !== "auto") {
+            threadMap[activeProvider] = prevTid;
+          }
           try { localStorage.setItem("desk.aiProvider", activeProvider); } catch (_e) {}
           syncProviderUI();
         }
@@ -1122,6 +1524,20 @@
         resetChat();
         return;
       }
+      if (ev.target.closest("#ai-img-btn")) {
+        var fIn = $("ai-img-file");
+        if (fIn) fIn.click();
+        return;
+      }
+      var rmImg = ev.target.closest("[data-ai-rm-img]");
+      if (rmImg) {
+        var idx = Number(rmImg.getAttribute("data-ai-rm-img"));
+        if (!isNaN(idx) && idx >= 0 && idx < pendingImages.length) {
+          pendingImages.splice(idx, 1);
+          renderAttachments();
+        }
+        return;
+      }
       if (ev.target.closest("#ai-tts-btn")) {
         ttsEnabled = !ttsEnabled;
         try { localStorage.setItem("desk.aiTts", ttsEnabled ? "1" : "0"); } catch (_e) {}
@@ -1129,18 +1545,32 @@
         syncVoiceButtons();
         return;
       }
-      if (ev.target.closest("#ai-mic")) {
-        toggleHandsFreeMic();
+      if (ev.target.closest("#ai-live-btn") || ev.target.closest("#ai-live-stop")) {
+        startGeminiLive();
         return;
       }
-      if (ev.target.closest("#ai-live-btn")) {
-        startGeminiLive();
+      if (ev.target.closest("#ai-live-mute")) {
+        liveMuted = !liveMuted;
+        renderLiveBar();
+        return;
+      }
+      if (ev.target.closest("#ai-live-expand")) {
+        showSheet(!sheetOpen);
+        renderLiveBar();
+        return;
+      }
+      var symPill = ev.target.closest("[data-ai-sym]");
+      if (symPill) {
+        var targetSym = symPill.getAttribute("data-ai-sym");
+        if (targetSym) {
+          if (root.DeskCore && root.DeskCore.openStock) root.DeskCore.openStock(targetSym);
+          else location.hash = "stock/" + encodeURIComponent(targetSym);
+        }
         return;
       }
       var spk = ev.target.closest("[data-ai-speak]");
       if (spk) {
-        var md = spk.getAttribute("data-raw-md") || "";
-        speakText(md);
+        speakText(spk.getAttribute("data-raw-md") || "");
         return;
       }
       if (ev.target.closest("#ai-send")) {
@@ -1192,9 +1622,42 @@
       }
     });
 
+    // 鼠标/触控按住麦克风按钮：Push-to-Talk 原生音频直传
+    var micBtn = $("ai-mic");
+    if (micBtn) {
+      micBtn.addEventListener("pointerdown", function (ev) {
+        ev.preventDefault();
+        if (micBtn.setPointerCapture && ev.pointerId != null) {
+          try { micBtn.setPointerCapture(ev.pointerId); } catch (_e) {}
+        }
+        startPtt(false);
+      });
+      micBtn.addEventListener("pointerup", function () { finishPtt(false); });
+      micBtn.addEventListener("pointercancel", function () { finishPtt(true); });
+    }
+
+    var imgFile = $("ai-img-file");
+    if (imgFile) {
+      imgFile.addEventListener("change", function () {
+        var files = imgFile.files || [];
+        for (var i = 0; i < files.length; i++) addImageFile(files[i]);
+        imgFile.value = "";
+      });
+    }
+
     var inp = $("ai-q");
     if (inp) {
       inp.addEventListener("input", resizeComposerInput);
+      inp.addEventListener("paste", function (ev) {
+        var items = ev.clipboardData && ev.clipboardData.items;
+        if (!items) return;
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].kind === "file" && String(items[i].type || "").indexOf("image/") === 0) {
+            ev.preventDefault();
+            addImageFile(items[i].getAsFile());
+          }
+        }
+      });
       inp.addEventListener("keydown", function (ev) {
         if (ev.isComposing || ev.keyCode === 229) return;
         if (ev.key === "Enter" && !ev.shiftKey) {
@@ -1204,7 +1667,37 @@
       });
     }
 
-    window.addEventListener("hashchange", renderQuickBar);
+    // 全局 Option+Space 按住说（拦截 macOS 不换行空格，非输入焦点自动唤起胶囊）
+    document.addEventListener("keydown", function (ev) {
+      if (ev.isComposing || ev.keyCode === 229) return;
+      if (ev.altKey && ev.code === "Space" && !ev.ctrlKey && !ev.metaKey && !isOtherInputTyping(ev.target)) {
+        ev.preventDefault();
+        if (ev.repeat || pttActive) return;
+        var mask = $("ai-mask");
+        if (mask && mask.hidden) {
+          mask.hidden = false;
+          try { localStorage.setItem("desk.aiOpen", "1"); } catch (_e) {}
+          var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
+          if (navAi) navAi.classList.add("on");
+        }
+        startPtt(true);
+      }
+    });
+    document.addEventListener("keyup", function (ev) {
+      if (pttActive && pttViaKey && (ev.code === "Space" || ev.key === "Alt")) {
+        ev.preventDefault();
+        finishPtt(false);
+      }
+    });
+    if (root.addEventListener) {
+      root.addEventListener("blur", function () {
+        if (pttActive) finishPtt(true);
+      });
+      root.addEventListener("hashchange", function () {
+        renderQuickBar();
+        pushLiveContext();
+      });
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
@@ -1215,5 +1708,8 @@
     resetChat: resetChat,
     applyUiAction: applyUiAction,
     stopGeminiLive: stopGeminiLive,
+    onOpen: onOpen,
+    showSheet: showSheet,
+    toggleWide: toggleWide,
   };
 })(window);
