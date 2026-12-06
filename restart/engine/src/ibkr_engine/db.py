@@ -247,6 +247,39 @@ CREATE TABLE IF NOT EXISTS flex_borrow_fees (
     fee_rate REAL NOT NULL DEFAULT 0,
     currency TEXT NOT NULL DEFAULT 'USD'
 );
+
+CREATE TABLE IF NOT EXISTS ai_sessions (
+    session_id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL,
+    attachments_meta TEXT NOT NULL DEFAULT '[]',
+    tools_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (session_id) REFERENCES ai_sessions(session_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS ai_tool_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    session_id TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    ok INTEGER NOT NULL DEFAULT 1,
+    args_summary TEXT NOT NULL DEFAULT '',
+    result_summary TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -525,6 +558,26 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ocl_perm ON order_change_log(perm_id, at DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ocl_order ON order_change_log(ib_order_id, at DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ocl_draft ON order_change_log(draft_id, at DESC)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS ai_sessions ("
+        "session_id TEXT PRIMARY KEY, provider TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', "
+        "summary TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS ai_messages ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, "
+        "provider TEXT NOT NULL DEFAULT '', content TEXT NOT NULL, attachments_meta TEXT NOT NULL DEFAULT '[]', "
+        "tools_json TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, "
+        "FOREIGN KEY (session_id) REFERENCES ai_sessions(session_id) ON DELETE CASCADE)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS ai_tool_audit ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, session_id TEXT NOT NULL DEFAULT '', "
+        "provider TEXT NOT NULL, tool_name TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 1, "
+        "args_summary TEXT NOT NULL DEFAULT '', result_summary TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ai_messages_session ON ai_messages(session_id, id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ai_audit_created ON ai_tool_audit(created_at DESC)")
 
 
 def init_db(path: Path) -> SerializedConnection:

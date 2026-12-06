@@ -213,7 +213,10 @@ def test_draft_creation_revising_veto_and_zero_broker_orders(engine, fake):
 
 
 def test_gemini_live_schema_and_ws_guard(engine, monkeypatch):
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
     from ibkr_engine.gemini_live import build_gemini_function_declarations
+    from ibkr_engine.order_preview import panel_csrf_token
 
     decls = build_gemini_function_declarations()
     assert len(decls) == 17
@@ -231,13 +234,63 @@ def test_gemini_live_schema_and_ws_guard(engine, monkeypatch):
 
     app = create_app(engine)
     client = TestClient(app)
+    csrf = panel_csrf_token(engine)
     st = client.get("/api/ai/status").json()
     assert st["gemini_live_ready"] is False
+    assert st["default_provider"] == "gemini-4-hydrogen"
 
-    with client.websocket_connect("/api/ai/live-ws") as ws:
+    # 1. 无票据 / 伪造票据 / 跨站 Origin 必须在 accept() 前拒绝
+    with pytest.raises((WebSocketDisconnect, Exception)):
+        with client.websocket_connect("/api/ai/live-ws"):
+            pass
+
+    with pytest.raises((WebSocketDisconnect, Exception)):
+        with client.websocket_connect("/api/ai/live-ws?ticket=forged"):
+            pass
+
+    # 2. 签发 ticket 即使无 Origin 也强验 X-CSRF-Token
+    r_no_csrf = client.post("/api/ai/live-ticket", json={})
+    assert r_no_csrf.status_code == 403
+
+    # 3. 合法签发后，同源持票连接成功；跨站 Origin 或并发/二次复用均被拒
+    r_t1 = client.post(
+        "/api/ai/live-ticket",
+        json={},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+    )
+    assert r_t1.status_code == 200
+    t1 = r_t1.json()["ticket"]
+
+    with pytest.raises((WebSocketDisconnect, Exception)):
+        with client.websocket_connect(
+            f"/api/ai/live-ws?ticket={t1}",
+            headers={"Origin": "https://evil.example"},
+        ):
+            pass
+
+    r_t2 = client.post(
+        "/api/ai/live-ticket",
+        json={},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+    )
+    assert r_t2.status_code == 200
+    t2 = r_t2.json()["ticket"]
+
+    with client.websocket_connect(
+        f"/api/ai/live-ws?ticket={t2}",
+        headers={"Origin": "http://testserver"},
+    ) as ws:
         msg = ws.receive_json()
         assert msg["type"] == "error"
         assert "API Key" in msg["error"]
+
+    # 同一 ticket 严禁重放二次使用
+    with pytest.raises((WebSocketDisconnect, Exception)):
+        with client.websocket_connect(
+            f"/api/ai/live-ws?ticket={t2}",
+            headers={"Origin": "http://testserver"},
+        ):
+            pass
 
 
 def test_codex_status_permission_error_and_popen_failure_revokes_run(engine, monkeypatch):

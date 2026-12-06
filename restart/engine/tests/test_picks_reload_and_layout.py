@@ -290,6 +290,21 @@ vm.runInThisContext(fs.readFileSync(process.env.DESK_JS, "utf8"), { filename: "d
     fail("窄屏手动展开个股右栏时应自动合上 AI 抽屉");
   }
 
+  // 7) Floating AI dock (data-ai-layout="floating") does NOT collapse right detail on narrow viewport
+  aiMask.setAttribute("data-ai-layout", "floating");
+  global.innerWidth = 1120;
+  global.DeskPanel.toggleAI(true);
+  if (aiMask.hidden || !sDetail.classList.contains("on")) {
+    fail("底部悬浮胶囊打开时不应在窄屏强行收起右侧个股详情/下单栏");
+  }
+  hash = "#picks";
+  global.DeskPanel.sync();
+  await flush();
+  global.DeskPanel.toggleAI(true);
+  if (aiMask.hidden || !detailEl.classList.contains("on")) {
+    fail("底部悬浮胶囊打开时不应在窄屏强行收起列表右侧详情栏");
+  }
+
   console.log(JSON.stringify({ ok: true }));
 })().catch((err) => fail(err && err.stack ? err.stack : String(err)));
 """
