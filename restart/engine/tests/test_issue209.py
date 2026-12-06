@@ -151,8 +151,13 @@ function boot() {
     querySelector() { return null; },
     querySelectorAll() { return []; },
   };
+  const path = require("path");
+  const staticDir = path.dirname(process.env.DESK_JS);
   vm.runInThisContext(fs.readFileSync(process.env.LIFE_JS, "utf8"), { filename: "page-lifecycle.js" });
   vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
+  ["desk-picks-data.js", "desk-detail.js", "desk-grid.js", "desk-nav.js", "desk-cmd.js", "desk-stock-view.js"].forEach((f) => {
+    vm.runInThisContext(fs.readFileSync(path.join(staticDir, f), "utf8"), { filename: f });
+  });
   vm.runInThisContext(fs.readFileSync(process.env.DESK_JS, "utf8"), { filename: "desk.js" });
   if (!global.DeskPanel || !global.DeskPanel.loadChart) fail("loadChart 没挂上");
   return { calls, chartEl };

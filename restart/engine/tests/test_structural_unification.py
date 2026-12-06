@@ -233,11 +233,32 @@ def test_architecture_invariants_across_repo():
     assert "font-size: 11px" not in desk_css
     assert "font-size: 12px" not in desk_css
     assert desk_css.count("font-size: 10px") == 1
-    assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 3100
+    assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 1500
     assert len((WEB / "static" / "order-ticket.js").read_text(encoding="utf-8").splitlines()) < 1200
     assert len((SRC / "runtime.py").read_text(encoding="utf-8").splitlines()) < 2100
+    assert len((SRC / "ib" / "ibapi_session.py").read_text(encoding="utf-8").splitlines()) < 1500
+    assert len((SRC / "state_machine.py").read_text(encoding="utf-8").splitlines()) < 1150
     assert len((SRC / "order_action_preview.py").read_text(encoding="utf-8").splitlines()) < 1750
     assert len((WEB / "app.py").read_text(encoding="utf-8").splitlines()) < 480
+
+    # 3a) Mixin 拆解方法名互不静默覆盖守门
+    from ibkr_engine.ib.ibapi_book_tape import IbapiBookTapeMixin
+    from ibkr_engine.ib.ibapi_options_pool import IbapiOptionsPoolMixin
+    from ibkr_engine.ib.ibapi_orders_execs import IbapiOrdersExecsMixin
+    from ibkr_engine.ib.ibapi_portfolio import IbapiPortfolioMixin
+    from ibkr_engine.store_ledger_reports import EngineLedgerReportsMixin
+    from ibkr_engine.store_notices_events import EngineNoticesEventsMixin
+
+    def _own_methods(cls) -> set[str]:
+        return {k for k, v in cls.__dict__.items() if callable(v) and not k.startswith("__")}
+
+    ib_mixins = [IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMixin, IbapiBookTapeMixin]
+    for i, a in enumerate(ib_mixins):
+        for b in ib_mixins[i + 1 :]:
+            overlap = _own_methods(a) & _own_methods(b)
+            assert not overlap, f"{a.__name__} 与 {b.__name__} 存在同名方法冲突: {overlap}"
+    store_overlap = _own_methods(EngineNoticesEventsMixin) & _own_methods(EngineLedgerReportsMixin)
+    assert not store_overlap, f"EngineStore Mixin 存在同名方法冲突: {store_overlap}"
     assert 'id="confirm-dialog"' not in tpl_html
     assert 'id="watchlist-ticket"' not in tpl_html
     assert '@app.post("/actions/place-order")' not in routes_orders

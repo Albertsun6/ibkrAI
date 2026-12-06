@@ -383,6 +383,291 @@
     }
   }
 
+  function enforceNarrowSplit(preferAI, ctx) {
+    var mask = $("ai-mask");
+    var aiOpen = !!(mask && !mask.hidden);
+    if (!ctx.isNarrowViewport() || !aiOpen || ctx.isFloatingAI(mask)) {
+      if (ctx.getNarrowDetailMuted()) {
+        ctx.setNarrowDetailMuted(false);
+        if (ctx.isListHash(ctx.hashPage()) && !ctx.stockSymbol()) ctx.renderDetail();
+      }
+      return;
+    }
+    if (!preferAI) return;
+    var sym = ctx.stockSymbol();
+    if (sym && !ctx.getStockSideHidden()) {
+      ctx.setStockSideHidden(true);
+      var row = ctx.getRows().filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
+      ctx.fillStockSide(row);
+      ctx.syncSide();
+    }
+    if (ctx.isListHash(ctx.hashPage()) && !sym && !ctx.effectiveListSideHidden()) {
+      if (ctx.getGridOn() && !window.__DESK_TEST) ctx.setGridSideOpen(false);
+      else ctx.setNarrowDetailMuted(true);
+      ctx.renderDetail();
+    }
+    if (window.DeskBooks && DeskBooks.collapseSideForNarrow) DeskBooks.collapseSideForNarrow();
+  }
+
+  function toggleAI(force, ctx) {
+    var mask = $("ai-mask");
+    if (!mask) return;
+    var nextHidden = force == null ? !mask.hidden : !force;
+    mask.hidden = nextHidden;
+    mask.classList.remove("is-full");
+    try { localStorage.setItem("desk.aiOpen", nextHidden ? "0" : "1"); } catch (_e) {}
+    var btn = $("btn-ai");
+    if (btn) btn.classList.toggle("on", !mask.hidden);
+    var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
+    if (navAi) navAi.classList.toggle("on", !mask.hidden);
+    enforceNarrowSplit(!nextHidden, ctx);
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(function () {
+        if (typeof window.dispatchEvent === "function" && typeof Event === "function") {
+          window.dispatchEvent(new Event("resize"));
+        }
+      });
+    }
+    if (!mask.hidden) {
+      if (window.DeskCore && window.DeskCore.pushEsc) {
+        window.DeskCore.pushEsc("ai-dock", function () { toggleAI(false, ctx); });
+      }
+      if (window.DeskAI && window.DeskAI.onOpen) window.DeskAI.onOpen();
+      var input = $("ai-q");
+      if (input) input.focus();
+    } else if (window.DeskCore && window.DeskCore.popEsc) {
+      window.DeskCore.popEsc("ai-dock");
+    }
+  }
+
+  function syncChrome(ctx) {
+    var rawHash = (location.hash || "").replace(/^#/, "").split(/[?&/]/)[0];
+    if (rawHash === "drafts" || rawHash === "ai-drafts" || rawHash === "place") {
+      var wantDrawer = rawHash === "place";
+      if (typeof history !== "undefined" && history.replaceState) history.replaceState(null, "", "#orders");
+      else location.hash = "orders";
+      if (wantDrawer && window.OrderHub && OrderHub.openGlobalDrawer) OrderHub.openGlobalDrawer({ symbol: "" });
+    }
+    var id = ctx.hashPage();
+    var sym = ctx.stockSymbol();
+    var list = ctx.isListHash(id) && !sym;
+    var screener = id === "screener";
+    var books = ctx.isBooksHash(id) && !sym;
+    var desk = list || !!sym || screener || books;
+    var nextKey = sym ? "stock:" + sym : (screener ? "screener" : (books ? "books:" + id : (list ? "list" : id || "legacy")));
+    var viewKey = ctx.getViewKey();
+    if (sym && viewKey !== nextKey) ctx.setStockSideHidden(false);
+    if (viewKey === "list" && nextKey !== "list") ctx.rememberListScroll();
+    if (viewKey && viewKey !== nextKey) ctx.clearDeskCaches(sym);
+    ctx.setViewKey(nextKey);
+    if (window.OrderHub && OrderHub.onPageSwitch) OrderHub.onPageSwitch(sym ? "stock" : id);
+    document.body.classList.toggle("desk-legacy", !desk);
+    if (!desk && window.PanelRender && PanelRender.flushDeferred) PanelRender.flushDeferred();
+    var vList = $("vList");
+    var vStock = $("vStock");
+    var vScr = $("vScreener");
+    var vBooks = $("vBooks");
+    if (vList) vList.classList.toggle("on", list);
+    if (vStock) vStock.classList.toggle("on", !!sym);
+    if (vScr) vScr.classList.toggle("on", screener);
+    if (vBooks) vBooks.classList.toggle("on", books);
+    var REPORTS = ctx.REPORTS || {};
+    document.querySelectorAll(".sidenav .nv").forEach(function (btn) {
+      var nav = btn.getAttribute("data-nav");
+      var on = false;
+      if (nav === "list") on = list || !!sym;
+      else if (nav === "screener") on = screener;
+      else if (nav === "reports") on = !!REPORTS[id];
+      else if (nav === "ai") on = !!($("ai-mask") && !$("ai-mask").hidden);
+      else if (nav === "orders") on = id === "orders" || id === "fills";
+      else if (nav === "overview") on = id === "returns";
+      else on = nav === id;
+      btn.classList.toggle("on", on);
+    });
+    ["fly-reports"].forEach(function (fid) {
+      var fly = $(fid);
+      if (!fly) return;
+      fly.querySelectorAll("a").forEach(function (link) {
+        link.classList.toggle("on", link.getAttribute("data-page") === id);
+      });
+    });
+    ctx.paintTopQuick();
+    var lc = ctx.lifecycle();
+    if (window.DeskBooks) {
+      if (books) DeskBooks.open(id);
+      else DeskBooks.close({ keepLines: list || !!sym || screener });
+    }
+    if ((!sym || window._sTab !== "期权链") && window.DeskOptions && DeskOptions.releaseIfOwned) {
+      DeskOptions.releaseIfOwned();
+    }
+    if (list) {
+      lc.closeView("desk-legacy");
+      lc.closeView("desk-stock");
+      ctx.setActiveStockScope(null);
+      if (!ctx.getListScope()) {
+        var ls = lc.openView("desk-list");
+        ctx.setListScope(ls);
+        ls.interval(ctx.renderStatus, 30000);
+        ls.interval(function () { ctx.pullQuotes(ls); }, 2000);
+        ctx.loadMetrics(ls);
+        ctx.pullQuotes(ls);
+      }
+      if (!ctx.getSelected()) {
+        var firstPick = ctx.visibleRows()[0];
+        if (firstPick) ctx.setSelected(firstPick.symbol);
+      }
+      ctx.renderList();
+      ctx.restoreListScroll();
+      if (ctx.getSelected() && !ctx.effectiveListSideHidden() && ctx.getDetailOpenSymbol() !== ctx.getSelected() && !ctx.getRowClickTimer()) ctx.renderDetail();
+      ctx.syncPresence();
+    } else if (screener) {
+      if (ctx.getListScope()) { lc.closeView("desk-list"); ctx.setListScope(null); }
+      lc.closeView("desk-stock");
+      lc.closeView("desk-legacy");
+      ctx.closeDetail();
+      ctx.renderScreener();
+      ctx.syncPresence().then(function () { ctx.pullQuotes(null); });
+    } else if (sym) {
+      if (ctx.getListScope()) { lc.closeView("desk-list"); ctx.setListScope(null); }
+      lc.closeView("desk-legacy");
+      ctx.closeDetail();
+      ctx.renderStock(sym);
+      ctx.syncPresence();
+    } else if (books) {
+      if (ctx.getListScope()) { lc.closeView("desk-list"); ctx.setListScope(null); }
+      lc.closeView("desk-stock");
+      lc.closeView("desk-legacy");
+      ctx.closeDetail();
+    } else {
+      if (ctx.getListScope()) { lc.closeView("desk-list"); ctx.setListScope(null); }
+      lc.closeView("desk-stock");
+      ctx.closeDetail();
+      var legacy = lc.openView("desk-legacy");
+      legacy.track(function () {});
+      ctx.syncPresence();
+    }
+    if (typeof window.scrollTo === "function") {
+      try { window.scrollTo(0, 0); } catch (err) {}
+    }
+    ctx.renderStatus();
+    ctx.syncSide();
+    ctx.applyStockWatch();
+  }
+
+  function handleDocumentClick(event, ctx) {
+    var srcBtn = event.target.closest("[data-src]");
+    if (srcBtn && event.target.closest("#g-menu")) {
+      var value = srcBtn.getAttribute("data-src");
+      if (value === "custom") { ctx.toCustomGrid(); ctx.setGridSrc("custom"); }
+      else { ctx.setGridSrc(value); ctx.setGridPage(0); ctx.setGroup(value); ctx.renderTabs(); }
+      ctx.saveJSON("desk.gSrc", ctx.getGridSrc());
+      var menu = $("g-menu");
+      if (menu) menu.classList.remove("on");
+      ctx.renderList(); return;
+    }
+    if (!event.target.closest("#g-src") && !event.target.closest("#g-menu")) {
+      var open = $("g-menu");
+      if (open) open.classList.remove("on");
+    }
+    if (event.target.closest("[data-watch]")) { ctx.toggleStockWatch(); return; }
+    if (event.target.closest("[data-confirm-for]")) return;
+    if (event.target.closest("[data-side]")) { ctx.toggleSide(); return; }
+    var act = event.target.closest("[data-act]");
+    if (act && act.getAttribute("data-act") === "bkclose") {
+      ctx.setBookOpenPref(false); window._bookForce = false; ctx.saveJSON("desk.bookOpen", false); ctx.paintBook();
+    }
+    if (act && act.getAttribute("data-act") === "bkopen") {
+      ctx.setBookOpenPref(true); window._bookForce = window.matchMedia && window.matchMedia("(max-width: 1099px)").matches;
+      ctx.saveJSON("desk.bookOpen", true); ctx.syncPresence(); ctx.paintBook();
+    }
+    var st = event.target.closest("[data-st]");
+    if (st) ctx.switchStockTab(st.getAttribute("data-st"));
+    var bt = event.target.closest("[data-b]");
+    if (bt) { ctx.toggleBTab(bt.getAttribute("data-b")); ctx.paintBottom(ctx.stockSymbol()); }
+    var bact = event.target.closest("[data-bact]");
+    if (bact) ctx.handleBottomAction(bact);
+    if (event.target.closest("[data-refresh-news]")) ctx.loadTodayNews(ctx.stockSymbol(), true);
+    var nf = event.target.closest("[data-news-filter]");
+    if (nf) {
+      ctx.setTodayNewsFilter(nf.getAttribute("data-news-filter") || "all");
+      if (ctx.stockSymbol() && window._sTab === "今日") ctx.fillStockPane(ctx.stockSymbol());
+    }
+  }
+
+  function bindListAndGridEvents(ctx) {
+    var tabs = $("desk-tabs");
+    if (tabs) tabs.addEventListener("click", function (event) {
+      var btn = event.target.closest("[data-g]");
+      if (!btn) return;
+      ctx.getFollowState().ghostOrder = [];
+      ctx.setGroup(btn.getAttribute("data-g"));
+      ctx.renderList();
+      ctx.syncPresence();
+    });
+    var tb = $("desk-tb");
+    if (tb) {
+      tb.addEventListener("click", function (event) {
+        var mv = event.target.closest("[data-follow-move]");
+        if (mv) {
+          event.preventDefault(); event.stopPropagation();
+          ctx.moveFollowSymbol(mv.getAttribute("data-mv-sym"), Number(mv.getAttribute("data-follow-move")));
+          return;
+        }
+        var star = event.target.closest("[data-follow-toggle]");
+        if (star) {
+          event.preventDefault(); event.stopPropagation();
+          ctx.toggleFollowSymbol(star.getAttribute("data-follow-toggle"));
+          return;
+        }
+        if (event.target.closest("a")) return;
+        var tr = event.target.closest("tr[data-symbol]");
+        if (!tr) return;
+        if (event.detail > 1) { ctx.clearRowClickTimer(); return; }
+        ctx.select(tr.getAttribute("data-symbol"));
+      });
+      tb.addEventListener("dblclick", function (event) {
+        if (event.target.closest("[data-follow-toggle], [data-follow-move]")) return;
+        var tr = event.target.closest("tr[data-symbol]");
+        if (tr) ctx.openListedStock(tr.getAttribute("data-symbol"));
+      });
+    }
+    var wrap = $("desk-tablewrap");
+    if (wrap) wrap.addEventListener("scroll", function () {
+      ctx.setListScrollTop(wrap.scrollTop || 0);
+      clearTimeout(wrap._t);
+      wrap._t = setTimeout(ctx.syncPresence, 200);
+    });
+    var grid = $("grid");
+    if (grid) {
+      grid.addEventListener("click", function (event) {
+        var pick = event.target.closest("[data-pick]");
+        if (pick) { ctx.openCmd({ anchor: pick, pick: function (sym) { ctx.replaceGridCell(Number(pick.getAttribute("data-pick")), sym); } }); return; }
+        var cell = event.target.closest(".gc");
+        if (!cell) return;
+        if (event.detail > 1) { ctx.clearRowClickTimer(); return; }
+        ctx.select(cell.getAttribute("data-symbol"));
+      });
+      grid.addEventListener("dblclick", function (event) {
+        var cell = event.target.closest(".gc");
+        if (cell) ctx.openListedStock(cell.getAttribute("data-symbol"));
+      });
+      ctx.bindGridDrag(grid);
+    }
+    ["btn-back", "btn-fwd", "btn-hist"].forEach(function (id) {
+      var btn = $(id);
+      if (!btn) return;
+      btn.addEventListener("click", function () {
+        if (id === "btn-hist") { ctx.openCmd(); return; }
+        if (id === "btn-back") history.back();
+        if (id === "btn-fwd") history.forward();
+      });
+    });
+    var quickOrdBtn = $("btn-quick-order");
+    if (quickOrdBtn) quickOrdBtn.addEventListener("click", function () {
+      if (window.OrderHub && OrderHub.toggleQuickDrawer) OrderHub.toggleQuickDrawer();
+    });
+  }
+
   window.DeskNav = {
     applyNav: applyNav,
     closeFlyouts: closeFlyouts,
@@ -392,6 +677,11 @@
     exportPicksCsv: exportPicksCsv,
     openCols: openCols,
     bindSplit: bindSplit,
-    bindChromeEvents: bindChromeEvents
+    bindChromeEvents: bindChromeEvents,
+    enforceNarrowSplit: enforceNarrowSplit,
+    toggleAI: toggleAI,
+    syncChrome: syncChrome,
+    handleDocumentClick: handleDocumentClick,
+    bindListAndGridEvents: bindListAndGridEvents
   };
 })();

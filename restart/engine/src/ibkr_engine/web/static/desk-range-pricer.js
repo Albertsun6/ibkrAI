@@ -466,6 +466,7 @@
     ].map(function (p) {
       return '<option value="' + p[0] + '"' + (p[0] === dteVal ? " selected" : "") + ">" + p[1] + "</option>";
     }).join("");
+    var noteHtml = s.note ? '<div class="an-meta rp-seed-note">' + esc(s.note) + "</div>" : "";
     return '<div class="rp-calc" data-rp-calc data-sym="' + esc(symbol || "") + '">' +
       '<span class="rp-clbl">高低点选权</span>' +
       '<input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="low" placeholder="预估低点" value="' + esc(loHint) + '">' +
@@ -476,6 +477,7 @@
       '<label class="rp-chk"><input type="checkbox" data-rp-f="inc0"' + inc0Ck + ">含0DTE</label>" +
       '<button type="button" class="b-btn" data-rp-run>算最优买卖价</button>' +
       "</div>" +
+      noteHtml +
       '<div class="rp-host" id="oc-range-res"></div>';
   }
 

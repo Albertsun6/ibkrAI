@@ -657,7 +657,12 @@ def _select_target_order(
     proven: list[tuple[Any, Any, str]] = []
     prove_errors: list[str] = []
     for o in matched:
-        draft, role, perr = prove_engine_order_draft(rt.store, o, engine_client_id=engine_cid)
+        draft, role, perr = prove_engine_order_draft(
+            rt.store,
+            o,
+            engine_client_id=engine_cid,
+            allow_partial_cancel=(op == "cancel"),
+        )
         if draft is None or perr:
             prove_errors.append(f"#{getattr(o, 'ib_order_id', '?')}：{perr}")
             continue
@@ -1323,7 +1328,12 @@ def _live_toctou_check(rt: Any, rec: dict[str, Any]) -> tuple[Any | None, dict[i
     if live_status in DONE_ORDER_STATUS or live_status in TRANSITIONAL_ORDER_STATUS:
         return None, {}, {**_err("toctou_stale", f"委托当前状态已变为 {live_order.status}，不可执行"), "status_code": 409}
 
-    proven_draft, proven_role, prove_err = prove_engine_order_draft(rt.store, live_order, engine_client_id=engine_cid)
+    proven_draft, proven_role, prove_err = prove_engine_order_draft(
+        rt.store,
+        live_order,
+        engine_client_id=engine_cid,
+        allow_partial_cancel=(op == "cancel"),
+    )
     if proven_draft is None or proven_draft.id != draft.id or proven_role != str(frozen["leg_role"]):
         return None, {}, {**_err("toctou_stale", prove_err or "委托归属关系自预览后发生变化，请重新预览"), "status_code": 409}
 

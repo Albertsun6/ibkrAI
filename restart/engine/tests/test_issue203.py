@@ -87,7 +87,7 @@ def test_left_rail_source_stays_on_its_own_control():
     assert "toggleSide" not in listener
     assert 'saveJSON("desk.navCollapsed", navCollapsed)' in JS
     assert 'loadJSON("desk.navCollapsed", false)' in JS
-    assert 'if (event.target.closest("[data-side]")) { toggleSide(); return; }' in JS
+    assert 'if (event.target.closest("[data-side]")) { ctx.toggleSide(); return; }' in JS
     assert "html.nav-collapsed .sidenav { display: none; }" in CSS
     assert "#btn-side { width: 44px; height: var(--topbar-h); color: var(--c-text); }" in CSS
     assert "--fs-base: 14px" in TOKENS

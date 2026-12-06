@@ -661,19 +661,54 @@ def _submit_oca_pair(
     credential: dict,
     quote_note: str = "",
 ) -> SubmitOutcome:
-    """已有持仓的独立 OCA 二选一止盈止损组（ocaType=1，防超额成交）。"""
+    """已有持仓的独立 OCA 二选一止盈止损组（ocaType=1，防超额成交）。按 role 绑定单号并先全量预编译后再写盘发单。"""
     contract = OutboundContract(draft)
-    live_ids: list[int] = []
-    for _leg in legs:
+    oca = ("o" + draft.id)[:20]
+
+    # 1) 按 leg role 显式分配订单号，严禁按数组下标硬编码假设 legs[0] 必是 take_profit
+    role_to_leg: dict[str, dict] = {}
+    for leg in legs:
+        r = str(leg.get("role") or "").strip().lower()
+        norm_r = "stop" if r == "stop_loss" else r
+        if norm_r in {"take_profit", "stop"}:
+            role_to_leg[norm_r] = leg
+    if set(role_to_leg.keys()) != {"take_profit", "stop"}:
+        store.release_submit_claim(draft.id, "OCA 腿角色不完整")
+        message = "独立止盈止损 OCA 必须恰好包含止盈与止损两条腿"
+        _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="reject", params={"draft_id": draft.id}, order_id=None, status="rejected", detail=message)
+        return SubmitOutcome(False, "rejected", message)
+
+    ordered_roles = ("take_profit", "stop")
+    role_ids: dict[str, int] = {}
+    used_ids: set[int] = set()
+    for norm_r in ordered_roles:
         order_id = _take_order_id(broker, client)
-        if order_id is None or order_id in live_ids:
+        if order_id is None or order_id in used_ids:
             store.release_submit_claim(draft.id, "OCA 单没有新订单号")
             message = "还没有拿到 Gateway 的下一个订单号，拒绝提交"
             _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="reject", params={"draft_id": draft.id}, order_id=None, status="rejected", detail=message)
             return SubmitOutcome(False, "rejected", message)
-        live_ids.append(order_id)
-    take_id, stop_id = live_ids[0], live_ids[1]
-    oca = ("o" + draft.id)[:20]
+        role_ids[norm_r] = order_id
+        used_ids.add(order_id)
+
+    take_id, stop_id = role_ids["take_profit"], role_ids["stop"]
+
+    # 2) 发送首腿前原子预编译全组 OutboundOrder，确保任一腿编译失败时 0 笔发出
+    compiled_legs: list[tuple[dict, int, SubmitPermit, OutboundOrder]] = []
+    try:
+        for norm_r in ordered_roles:
+            leg = role_to_leg[norm_r]
+            oid = role_ids[norm_r]
+            permit = SubmitPermit(draft.id, "place", oid, True, channel=channel)
+            compiled = _build_leg_order(draft, permit, leg, parent_id=0, oca=oca, transmit=True)
+            compiled_legs.append((leg, oid, permit, compiled))
+    except Exception as exc:
+        store.release_submit_claim(draft.id, "OCA 预编译失败")
+        message = f"OCA 委托构造失败（零发送）：{exc}"
+        _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=None, status="rejected", detail=message)
+        return SubmitOutcome(False, "rejected", message)
+
+    # 3) Write-Ahead 落盘 orderId -> role 映射，崩溃重启也可准确认回双腿角色
     from ibkr_engine.trading.bracket import make_record, save_record
 
     fresh_pre = store.get_draft(draft.id)
@@ -684,14 +719,13 @@ def _submit_oca_pair(
     save_record(store, draft.id, make_record(0, take_id, stop_id))
 
     oca_params = {**_params(draft, credential), "leg_ids": [take_id, stop_id]}
-    for idx, (leg, order_id) in enumerate(((legs[0], take_id), (legs[1], stop_id))):
-        permit = SubmitPermit(draft.id, "place", order_id, True, channel=channel)
+    for idx, (leg, order_id, permit, out_order) in enumerate(compiled_legs):
         try:
             _send_place(
                 client,
                 permit,
                 contract,
-                _build_leg_order(draft, permit, leg, parent_id=0, oca=oca, transmit=True),
+                out_order,
             )
         except Exception as exc:
             if idx == 0:

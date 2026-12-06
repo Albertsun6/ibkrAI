@@ -3064,3 +3064,9 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
 }
 .lg-hnav, .lg-hday, .lg-hv, .lg-day-pnl, .sb-cval { font-variant-numeric: var(--lb-num); }
 .sb-chip { white-space: nowrap; flex-shrink: 0; }
+.prot-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: var(--r-pill); font-size: var(--fs-detail); font-weight: var(--fw-medium); border: 1px solid var(--c-head-line); background: var(--c-muted); color: var(--c-text-2); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.prot-badge.prot-full { border-color: rgba(0, 173, 162, .45); background: rgba(0, 173, 162, .12); color: var(--c-up); }
+.prot-badge.prot-warn { border-color: rgba(217, 119, 6, .45); background: rgba(217, 119, 6, .12); color: #b45309; }
+.prot-badge.prot-none { border-color: var(--c-head-line); background: var(--c-bg); color: var(--c-text-2); }
+.prot-badge.prot-over { border-color: rgba(234, 72, 76, .6); background: rgba(234, 72, 76, .16); color: var(--c-down); font-weight: var(--fw-semibold); }
+.prot-badge.prot-unk { cursor: default; opacity: .75; }

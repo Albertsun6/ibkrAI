@@ -528,6 +528,33 @@
       if (lo == null || hi == null || !isFinite(Number(lo)) || !isFinite(Number(hi))) return MISSING;
       return Number(lo).toFixed(2) + " – " + Number(hi).toFixed(2);
     }
+    function protectHtml(row) {
+      if (!row || row.is_total || row._isGroup) return MISSING;
+      var pr = row.protection || null;
+      if (!pr || !pr.status) return MISSING;
+      var st = String(pr.status);
+      var labels = { over_covered: "超额挂单", full: "全保护", sl_only: "仅止损", tp_only: "仅止盈", partial: "部分保护", none: "未保护", unknown: "未知" };
+      var txt = labels[st] || st;
+      var tip = st === "unknown"
+        ? "IB 离线，保护状态未知"
+        : (st === "over_covered"
+          ? "在途平仓挂单超额 " + qtyText(pr.over_covered_qty) + "，请前往订单页清理"
+          : "止盈覆盖 " + qtyText(pr.tp_covered_qty) + " / 止损覆盖 " + qtyText(pr.sl_covered_qty) + " / 剩余可平 " + qtyText(pr.available_close_qty));
+      if (st === "unknown") return '<span class="prot-badge prot-unk" title="' + esc(tip) + '">' + esc(txt) + "</span>";
+      if (st === "over_covered") return '<a class="prot-badge prot-over" href="#orders" title="' + esc(tip) + '">' + esc(txt) + "</a>";
+      var clsMap = { full: "prot-full", sl_only: "prot-warn", tp_only: "prot-warn", partial: "prot-warn", none: "prot-none" };
+      return '<button type="button" class="prot-badge ' + (clsMap[st] || "prot-none") + '" data-book-act="oca" title="' + esc(tip) + '">' + esc(txt) + "</button>";
+    }
+    function protectRank(row) {
+      if (!row || row.is_total || row._isGroup || !row.protection) return 99;
+      var map = { over_covered: 0, none: 1, partial: 2, tp_only: 3, sl_only: 4, full: 5, unknown: 6 };
+      return map[row.protection.status] != null ? map[row.protection.status] : 9;
+    }
+    function protectCsv(row) {
+      if (!row || row.is_total || row._isGroup || !row.protection) return "";
+      var labels = { over_covered: "超额挂单", full: "全保护", sl_only: "仅止损", tp_only: "仅止盈", partial: "部分保护", none: "未保护", unknown: "未知" };
+      return labels[row.protection.status] || String(row.protection.status || "");
+    }
 
     return [
       {
@@ -651,6 +678,12 @@
         }
       },
       {
+        k: "protect", t: "保护", group: "风控与波动", l: 1, w: 108,
+        sort: protectRank,
+        csv: protectCsv,
+        html: protectHtml
+      },
+      {
         k: "dayRange", t: "今日范围", group: "风控与波动", w: 136, defaultHidden: true,
         sort: function (row) { var q = quoteOf(row); return q && q.high != null ? Number(q.high) : (row.day_range_high != null ? Number(row.day_range_high) : null); },
         csv: rangeText,
@@ -746,14 +779,14 @@
       + "</span>";
   }
 
-  var POS_STANDARD_COLS = ["symbol", "name", "qty", "avg", "last", "chg", "pct", "mv", "pnl", "pnlPct", "day", "weight", "act"];
+  var POS_STANDARD_COLS = ["symbol", "name", "qty", "avg", "last", "chg", "pct", "mv", "pnl", "pnlPct", "day", "weight", "protect", "act"];
   var POS_SCHEMA = {
     columns: positionCatalog(null, false).map(function (c) {
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w, defaultHidden: c.defaultHidden, absSort: c.absSort };
     }),
     presets: [
       { id: "standard", label: "标准看盘", columns: POS_STANDARD_COLS },
-      { id: "risk", label: "风控全景", columns: ["symbol", "name", "secType", "qty", "avg", "cost", "last", "mv", "pnl", "pnlPct", "day", "weight", "dayRange", "portDelta", "dte", "currency"] },
+      { id: "risk", label: "风控全景", columns: ["symbol", "name", "secType", "qty", "avg", "cost", "last", "mv", "pnl", "pnlPct", "day", "weight", "protect", "dayRange", "portDelta", "dte", "currency"] },
       { id: "options", label: "期权 Greeks", columns: ["symbol", "name", "contract", "dte", "qty", "avg", "last", "mv", "pnl", "day", "delta", "gamma", "theta", "vega", "mult"] }
     ],
     switches: [

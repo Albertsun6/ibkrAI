@@ -183,27 +183,38 @@ def frozen_payload_from_prepared(raw: dict[str, Any] | None, prepared: Any) -> d
     """基于校验通过的 PreparedTicket 生成服务端冻结载荷（提交时以此为准，绝不信客户端二次篡改）。"""
     src = dict(raw or {})
     legs = list(getattr(prepared, "legs", None) or [])
+    prep_intent = str(getattr(prepared, "intent", "open") or "open").lower()
     tp_leg = next((leg for leg in legs if isinstance(leg, dict) and leg.get("role") == "take_profit"), None)
     sl_leg = next((leg for leg in legs if isinstance(leg, dict) and leg.get("role") in {"stop", "stop_loss"}), None)
-    take_on = (tp_leg is not None) if legs else _opt_bool(src.get("take_profit"))
-    stop_on = (sl_leg is not None) if legs else _opt_bool(src.get("stop_loss"))
-    tp_price = tp_leg.get("limit_price") if tp_leg else src.get("take_profit_price")
-    tp_conds = list(tp_leg.get("conditions") or []) if tp_leg else list(src.get("take_profit_conditions") or [])
-    if sl_leg is not None:
-        sl_otype = str(sl_leg.get("order_type") or "STP LMT").strip().upper()
-        if sl_otype == "LMT":
-            sl_price = None
-            sl_limit = sl_leg.get("limit_price")
-            sl_conds = list(sl_leg.get("conditions") or [])
-        else:
-            sl_price = sl_leg.get("stop_price")
-            sl_limit = sl_leg.get("limit_price")
-            sl_conds = list(sl_leg.get("conditions") or [])
+    if not legs and prep_intent == "close":
+        take_on = False
+        stop_on = False
+        tp_price = None
+        tp_conds = []
+        sl_otype = ""
+        sl_price = None
+        sl_limit = None
+        sl_conds = []
     else:
-        sl_otype = str(src.get("stop_loss_order_type") or "").strip().upper() if stop_on else ""
-        sl_price = src.get("stop_loss_price") if not legs else None
-        sl_limit = src.get("stop_loss_limit") if not legs else None
-        sl_conds = list(src.get("stop_loss_conditions") or []) if not legs else []
+        take_on = (tp_leg is not None) if legs else _opt_bool(src.get("take_profit"))
+        stop_on = (sl_leg is not None) if legs else _opt_bool(src.get("stop_loss"))
+        tp_price = tp_leg.get("limit_price") if tp_leg else src.get("take_profit_price")
+        tp_conds = list(tp_leg.get("conditions") or []) if tp_leg else list(src.get("take_profit_conditions") or [])
+        if sl_leg is not None:
+            sl_otype = str(sl_leg.get("order_type") or "STP LMT").strip().upper()
+            if sl_otype == "LMT":
+                sl_price = None
+                sl_limit = sl_leg.get("limit_price")
+                sl_conds = list(sl_leg.get("conditions") or [])
+            else:
+                sl_price = sl_leg.get("stop_price")
+                sl_limit = sl_leg.get("limit_price")
+                sl_conds = list(sl_leg.get("conditions") or [])
+        else:
+            sl_otype = str(src.get("stop_loss_order_type") or "").strip().upper() if stop_on else ""
+            sl_price = src.get("stop_loss_price") if not legs else None
+            sl_limit = src.get("stop_loss_limit") if not legs else None
+            sl_conds = list(src.get("stop_loss_conditions") or []) if not legs else []
     return {
         "symbol": str(getattr(prepared, "symbol", "") or "").upper(),
         "sec_type": str(getattr(prepared, "sec_type", "STK") or "STK").upper(),

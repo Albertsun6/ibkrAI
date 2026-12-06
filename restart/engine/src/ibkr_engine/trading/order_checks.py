@@ -308,6 +308,7 @@ def prove_engine_order_draft(
     order: Any,
     *,
     engine_client_id: int,
+    allow_partial_cancel: bool = False,
 ) -> tuple[Any | None, str, str]:
     """正向证明一条活动挂单属于本引擎哪一张草稿及哪条腿（禁用任何模糊匹配）。"""
     cid = int(getattr(order, "client_id", 0) or 0)
@@ -354,7 +355,10 @@ def prove_engine_order_draft(
     if ref and ref not in {draft.id, getattr(draft, "idempotency_key", "")}:
         return None, "", "委托 orderRef 与本地草稿号不一致，拒绝操作"
 
-    if extra.get("bracket_partial_sent") or extra.get("oca_partial_sent") or extra.get("reconcile_required"):
+    if (
+        not allow_partial_cancel
+        and (extra.get("bracket_partial_sent") or extra.get("oca_partial_sent") or extra.get("reconcile_required"))
+    ):
         return None, "", "该组合单存在部分腿未送出，已锁定防重发，请到订单页核对处理"
 
     record = read_record(conn, draft) if conn is not None else record_from_draft(draft)

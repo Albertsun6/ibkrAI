@@ -1,0 +1,391 @@
+/* 个股详情壳层编排与跨页共享右侧迷你详情（window.DeskStockView）。 */
+(function () {
+  "use strict";
+
+  var STOCK_PANE_TABS = ["图表", "期权链", "今日", "财务", "估值", "档案", "简况"];
+
+  function $(id) { return document.getElementById(id); }
+
+  function esc(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.esc) {
+      return window.DeskCore.esc(value);
+    }
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function paintSharedDetailQuote(ctx) {
+    var sym = ctx.getSharedDetailSym();
+    var row = ctx.getSharedDetailRow();
+    if (!sym || !row) return;
+    var q = ctx.getQuotes()[sym] || {};
+    var tone = ctx.priceTone(q);
+    var head = $("desk-detail-head");
+    if (head) {
+      head.innerHTML =
+        '<div class="dh-top">' + ctx.logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) +
+        '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
+        '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
+        ctx.chHtml(q, tone) + "</div>" +
+        ctx.sessionLine(q);
+    }
+    ctx.paintDetailFacts(row);
+  }
+
+  function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, ctx) {
+    var el = $("detail");
+    if (!el || !containerEl || !sym) return;
+    if (!ctx.getDetailHome()) ctx.setDetailHome({ parent: el.parentNode, next: el.nextSibling });
+    if (el.parentNode !== containerEl) containerEl.appendChild(el);
+    ctx.setSharedDetailSym(sym);
+    var rows = ctx.getRows();
+    var found = rows.filter(function (item) { return item.symbol === sym; })[0] || {
+      symbol: sym,
+      name: (fallbackRow && (fallbackRow.name || fallbackRow.display_name)) || sym
+    };
+    ctx.setSharedDetailRow(found);
+    if (seedQuote && typeof seedQuote === "object") {
+      var quotes = ctx.getQuotes();
+      quotes[sym] = Object.assign({}, quotes[sym] || {}, seedQuote);
+    }
+    el.classList.add("on");
+    if (el.style) el.style.width = "100%";
+    paintSharedDetailQuote(ctx);
+    ctx.openDetail(found.symbol);
+    ctx.paintTabs(found);
+    ctx.mountTicket(found.symbol);
+  }
+
+  function updateSharedDetailQuote(sym, q, ctx) {
+    if (!sym || !q || typeof q !== "object") return;
+    var quotes = ctx.getQuotes();
+    quotes[sym] = Object.assign({}, quotes[sym] || {}, q);
+    if (ctx.getSharedDetailSym() === sym) {
+      paintSharedDetailQuote(ctx);
+      var row = ctx.getSharedDetailRow();
+      if (row && ctx.getDTab() === "行情") ctx.paintTabs(row);
+    }
+  }
+
+  function updateSharedDetailBook(nextBook, ctx) {
+    if (!nextBook || typeof nextBook !== "object") return;
+    ctx.setBook(nextBook);
+    var row = ctx.getSharedDetailRow();
+    if (ctx.getSharedDetailSym() && row && ctx.getDTab() === "行情") {
+      var market = $("desk-detail-body");
+      if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+    }
+  }
+
+  function restoreSharedDetail(ctx) {
+    var el = $("detail");
+    if (!el) return;
+    var home = ctx.getDetailHome();
+    if (home && home.parent && el.parentNode !== home.parent) {
+      home.parent.insertBefore(el, home.next || null);
+    }
+    if (ctx.getSharedDetailSym()) {
+      ctx.setSharedDetailSym("");
+      ctx.setSharedDetailRow(null);
+      if (el.style) el.style.width = "";
+      el.classList.remove("on");
+      ctx.closeDetail();
+    }
+  }
+
+  function loadTodayNews(sym, force, ctx) {
+    if (!sym || (ctx.getTodayNewsFeed() && !force) || (ctx.getTodayNewsLoading() && !force)) return;
+    ctx.setTodayNewsLoading(true);
+    fetch("/api/news" + (force ? "?refresh=1" : ""), { credentials: "same-origin" }).then(function (res) {
+      return res && res.ok ? res.json() : null;
+    }).then(function (data) {
+      ctx.setTodayNewsLoading(false);
+      if (!data) return;
+      ctx.setTodayNewsFeed(data);
+      if (ctx.stockSymbol() === sym && window._sTab === "今日") ctx.fillStockPane(sym);
+    }).catch(function () { ctx.setTodayNewsLoading(false); });
+  }
+
+  function abortAnalysisFetch(ctx) {
+    var ctrl = ctx.getAnalysisCtrl();
+    if (!ctrl) return;
+    try { ctrl.abort(); } catch (err) {}
+    ctx.setAnalysisCtrl(null);
+  }
+
+  function applyStockDetailData(sym, data, ctx) {
+    if (!sym || !data) return;
+    if (window.DeskDetail) {
+      DeskDetail.mergeStockDetailPayload(sym, data, ctx.detailModuleCtx());
+      return;
+    }
+    var stockDetails = ctx.getStockDetails();
+    var quotes = ctx.getQuotes();
+    if (data.analysis || data.company || data.picks) stockDetails[sym] = data;
+    var dq = data.quote;
+    if (dq && typeof dq === "object") {
+      var prevQ = quotes[sym] || {};
+      var merged = Object.assign({}, prevQ);
+      if (dq.last != null && !isNaN(Number(dq.last))) merged.last = Number(dq.last);
+      if (dq.open != null && !isNaN(Number(dq.open))) merged.open = Number(dq.open);
+      if (dq.high != null && !isNaN(Number(dq.high))) merged.high = Number(dq.high);
+      if (dq.low != null && !isNaN(Number(dq.low))) merged.low = Number(dq.low);
+      if (dq.prev_close != null && !isNaN(Number(dq.prev_close))) merged.prev = Number(dq.prev_close);
+      if (dq.change != null && !isNaN(Number(dq.change))) merged.chg = Number(dq.change);
+      if (dq.change_pct != null && !isNaN(Number(dq.change_pct))) merged.pct = Number(dq.change_pct);
+      if (dq.volume != null && !isNaN(Number(dq.volume))) merged.vol = Number(dq.volume);
+      quotes[sym] = merged;
+    }
+    ctx.detailModuleCtx().onStockMerged(sym);
+  }
+
+  function loadStockAnalysis(sym, ctx) {
+    if (!sym) return;
+    abortAnalysisFetch(ctx);
+    var ctrl = window.AbortController ? new AbortController() : null;
+    ctx.setAnalysisCtrl(ctrl);
+    var opts = { credentials: "same-origin" };
+    if (ctrl) opts.signal = ctrl.signal;
+    fetch("/api/stock/" + encodeURIComponent(sym) + "?chart=day&rth=1&watch=0", opts).then(function (res) {
+      return res && res.ok ? res.json() : null;
+    }).then(function (data) {
+      if (data && data.ok) applyStockDetailData(sym, data, ctx);
+    }).catch(function () {});
+  }
+
+  function writeStockTabs() {
+    var tabs = $("s-tabs");
+    if (!window._sTab || STOCK_PANE_TABS.indexOf(window._sTab) < 0) window._sTab = "图表";
+    if (tabs) {
+      tabs.innerHTML = STOCK_PANE_TABS.map(function (name) {
+        return '<button type="button" class="st' + (name === window._sTab ? " on" : "") + '" data-st="' + name + '">' + name + "</button>";
+      }).join("");
+    }
+    return STOCK_PANE_TABS.slice();
+  }
+
+  function refreshStockFacts(sym, ctx) {
+    var row = ctx.getRows().filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
+    writeStockTabs();
+    ctx.paintDetailFacts(row);
+    if (window._sTab && window._sTab !== "图表") ctx.fillStockPane(sym);
+  }
+
+  function paintStockCore(q, ctx) {
+    var el = $("s-core");
+    if (!el) return;
+    if (!ctx.getStockSimple()) {
+      el.innerHTML = "";
+      return;
+    }
+    q = q || {};
+    var vol = q.vol == null || q.vol === "" ? "--" : ctx.fVol(q.vol);
+    el.innerHTML = '<div class="ohlc num">' +
+      '<span><span class="k">今开</span><span class="v">' + esc(ctx.fmtNum(q.open, 2)) + "</span></span>" +
+      '<span><span class="k">最高</span><span class="v">' + esc(ctx.fmtNum(q.high, 2)) + "</span></span>" +
+      '<span><span class="k">最低</span><span class="v">' + esc(ctx.fmtNum(q.low, 2)) + "</span></span>" +
+      '<span><span class="k">昨收</span><span class="v">' + esc(ctx.fmtNum(q.prev, 2)) + "</span></span>" +
+      '<span><span class="k">成交量</span><span class="v">' + esc(vol) + "</span></span>" +
+      "</div>";
+  }
+
+  function paintStockHead(sym, ctx) {
+    ctx.paintTopQuick();
+    var q = ctx.getQuotes()[sym] || {};
+    var named = ctx.getRows().filter(function (item) { return item.symbol === sym; })[0];
+    var row = named || { symbol: sym, name: sym };
+    var head = $("s-head");
+    var tone = ctx.priceTone(q);
+    if (head) {
+      var back = '<button type="button" class="ib" id="s-back">返回</button><span class="sym">' + esc(sym) + "</span>";
+      var isFollowed = ctx.getFollowSymbols().indexOf(sym) >= 0;
+      var starBtn = '<button type="button" class="sq-star' + (isFollowed ? " on" : "") + '" data-follow-toggle="' + esc(sym) + '" title="加入/移出顶部「关注」快捷栏">' +
+        (isFollowed ? "★ 已关注" : "☆ 关注") + "</button>";
+      if (ctx.getStockSimple()) {
+        head.innerHTML = back +
+          '<span class="snm">' + esc(named && named.name ? named.name : "--") + "</span>" +
+          '<span class="sq num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
+          '<span class="schg num ' + tone + '">' + esc(ctx.fmtChg(q.chg)) + "</span>" +
+          '<span class="spct num ' + tone + '">' + esc(ctx.fmtPct(q.pct)) + "</span>" + starBtn;
+      } else {
+        head.innerHTML = back +
+          '<span class="num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) +
+          " (" + esc(ctx.fmtPct(q.pct)) + ")</span>" + starBtn;
+      }
+    }
+    paintStockCore(q, ctx);
+    ctx.paintBook();
+    var px = document.querySelector("#s-detail .px");
+    if (px) {
+      px.textContent = q.last == null ? "--" : ctx.fmtNum(q.last, 2);
+      px.className = "px num " + tone;
+    }
+    var ch = document.querySelector("#s-detail .ch");
+    if (ch) {
+      ch.className = "ch num " + tone;
+      ch.innerHTML = ctx.chInner(q);
+    }
+    var line = ctx.sessionLine(q);
+    var sess = document.querySelector("#s-detail .dsess");
+    if (line) {
+      if (sess) sess.outerHTML = line;
+      else {
+        var dp = document.querySelector("#s-detail .dp");
+        if (dp) dp.insertAdjacentHTML("afterend", line);
+      }
+    } else if (sess) sess.remove();
+    ctx.paintDetailFacts(row);
+    if (ctx.getDTab() === "行情") {
+      var market = $("s-detail-body");
+      if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+    }
+  }
+
+  function fillStockSide(row, ctx) {
+    var el = $("s-detail");
+    var split = $("s-split-d");
+    if (!el || !row || !window.DeskLongbridge) return;
+    var sideHidden = ctx.getStockSideHidden();
+    if (sideHidden) {
+      el.classList.remove("on");
+      if (split) split.hidden = true;
+      ctx.paintBook();
+      ctx.syncSide();
+      return;
+    }
+    el.classList.add("on");
+    if (split) split.hidden = false;
+    if (el.style) el.style.width = ctx.clampDetailPaneW(ctx.getStockDetailW(), el, 300) + "px";
+    var q = ctx.getQuotes()[row.symbol] || {};
+    var tone = ctx.priceTone(q);
+    var dTab = ctx.getDTab();
+    if (DeskLongbridge.TABS.indexOf(dTab) < 0) {
+      dTab = DeskLongbridge.TABS[0];
+      ctx.setDTab(dTab);
+    }
+    el.innerHTML = '<div class="dh"><div class="dh-top">' + ctx.logoHtml(row) +
+      '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
+      '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
+      ctx.chHtml(q, tone) + "</div>" +
+      ctx.sessionLine(q) + '</div><div id="s-ticket"></div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
+      DeskLongbridge.tabsHtml(dTab) + '<div id="s-detail-body"></div></div>';
+    ctx.paintTabInto(row, $("s-detail-body"));
+    var slot = $("s-ticket");
+    if (slot && window.IbkrOrderTicket && IbkrOrderTicket.mount) {
+      if (window.OrderHub && OrderHub.destroyOtherTickets) OrderHub.destroyOtherTickets(slot);
+      var node = document.createElement("div");
+      node.setAttribute("data-order-ticket", "");
+      node.setAttribute("data-symbol", row.symbol);
+      node.setAttribute("data-editable-symbol", "1");
+      slot.appendChild(node);
+      IbkrOrderTicket.mount(node);
+    }
+    ctx.paintBook();
+    ctx.syncSide();
+  }
+
+  function renderStock(sym, ctx) {
+    if (ctx.getStockSimple() && window._sTab !== "图表") window._sTab = "图表";
+    ctx.applyStockWatch();
+    var lc = ctx.lifecycle();
+    lc.closeView("desk-stock");
+    var sc = lc.openView("desk-stock");
+    sc.track(function () {
+      ctx.abortDetailFetch();
+      ctx.releaseDetailWatch();
+      ctx.abortBottomFetch();
+      abortAnalysisFetch(ctx);
+      if (window.DeskOptions && DeskOptions.releaseIfOwned) DeskOptions.releaseIfOwned();
+    });
+    sc.interval(function () { ctx.pullQuotes(sc); }, 2000);
+    paintStockHead(sym, ctx);
+    ctx.setActiveStockScope(sc);
+    var periods = $("s-periods");
+    var sPeriod = ctx.getSPeriod();
+    if (periods) {
+      periods.innerHTML = ctx.PERIODS.map(function (pair) {
+        return '<button type="button" class="pd' + (pair[0] === sPeriod ? " on" : "") + '" data-p="' + pair[0] + '">' + pair[1] + "</button>";
+      }).join("") +
+        '<span class="pbar-zoom"><button type="button" class="pd pz" data-zoom="in" title="放大时间轴 (滚轮向上)">+</button>' +
+        '<button type="button" class="pd pz" data-zoom="out" title="缩小时间轴 (滚轮向下)">-</button>' +
+        '<button type="button" class="pd pz" data-zoom="reset" title="重置缩放 (双击图表)">重置</button></span>';
+    }
+    if (window.DeskChart && DeskChart.mountStockChartChrome) {
+      DeskChart.mountStockChartChrome({
+        symbol: sym,
+        period: sPeriod,
+        scope: sc,
+        periodsEl: periods,
+        onSelectPeriod: function (nextP) {
+          ctx.setSPeriod(nextP);
+          renderStock(ctx.stockSymbol(), ctx);
+        }
+      });
+    }
+    var row = ctx.getRows().filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
+    writeStockTabs();
+    var chartOn = window._sTab === "图表";
+    var pane = $("s-pane");
+    if (pane) pane.classList.toggle("off", !chartOn);
+    if (chartOn) {
+      ctx.paintOhlc(null);
+      ctx.loadChart(sym, sPeriod, $("big-chart"), sc);
+    } else {
+      ctx.fillStockPane(sym);
+      if (!ctx.getStockDetails()[sym]) loadStockAnalysis(sym, ctx);
+    }
+    fillStockSide(row, ctx);
+    ctx.paintBottom(sym);
+    ctx.loadMetrics(sc);
+    ctx.syncPresence().then(function () { ctx.pullQuotes(sc); });
+  }
+
+  function switchStockTab(nextTab, ctx) {
+    var sym = ctx.stockSymbol();
+    if (!sym || !nextTab || window._sTab === nextTab) return;
+    if (window._sTab === "期权链" && nextTab !== "期权链" && window.DeskOptions && DeskOptions.releaseIfOwned) {
+      DeskOptions.releaseIfOwned();
+    }
+    window._sTab = nextTab;
+    writeStockTabs();
+    var chartOn = window._sTab === "图表";
+    var pane = $("s-pane");
+    if (pane) pane.classList.toggle("off", !chartOn);
+    if (chartOn) {
+      var chartEl = $("big-chart");
+      if (chartEl && chartEl._bars && chartEl._bars.length) {
+        ctx.paintOhlc(chartEl._bars[chartEl._bars.length - 1]);
+        if (chartEl._dirtyRefs) { chartEl._dirtyRefs = false; ctx.redrawZoomedChart(chartEl); }
+        ctx.scheduleChartResize();
+      } else {
+        ctx.paintOhlc(null);
+        ctx.loadChart(sym, ctx.getSPeriod(), chartEl, ctx.getActiveStockScope());
+      }
+    } else {
+      if (window.DeskChart && DeskChart.closePopups) DeskChart.closePopups();
+      ctx.fillStockPane(sym);
+      if (!ctx.getStockDetails()[sym]) loadStockAnalysis(sym, ctx);
+    }
+  }
+
+  window.DeskStockView = {
+    STOCK_PANE_TABS: STOCK_PANE_TABS,
+    paintSharedDetailQuote: paintSharedDetailQuote,
+    mountSharedDetail: mountSharedDetail,
+    updateSharedDetailQuote: updateSharedDetailQuote,
+    updateSharedDetailBook: updateSharedDetailBook,
+    restoreSharedDetail: restoreSharedDetail,
+    loadTodayNews: loadTodayNews,
+    abortAnalysisFetch: abortAnalysisFetch,
+    applyStockDetailData: applyStockDetailData,
+    loadStockAnalysis: loadStockAnalysis,
+    writeStockTabs: writeStockTabs,
+    refreshStockFacts: refreshStockFacts,
+    paintStockCore: paintStockCore,
+    paintStockHead: paintStockHead,
+    fillStockSide: fillStockSide,
+    renderStock: renderStock,
+    switchStockTab: switchStockTab
+  };
+})();

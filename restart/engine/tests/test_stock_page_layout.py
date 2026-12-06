@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
 JS = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+NAV_JS = (WEB / "static" / "desk-nav.js").read_text(encoding="utf-8")
+STOCK_VIEW_JS = (WEB / "static" / "desk-stock-view.js").read_text(encoding="utf-8")
 CHART_JS = (WEB / "static" / "desk-chart.js").read_text(encoding="utf-8")
 ANALYSIS_JS = (WEB / "static" / "desk-analysis.js").read_text(encoding="utf-8")
 CSS = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
@@ -25,10 +27,10 @@ def _slice(text: str, start: str, end: str) -> str:
 
 def test_stock_page_ignores_list_side_and_keeps_manual_toggle():
     assert 'loadJSON("desk.sideHidden", false)' in JS
-    chrome = _slice(JS, "function syncChrome", "function viewportSymbols")
-    assert "if (sym && viewKey !== nextKey) stockSideHidden = false;" in chrome
-    side = _slice(JS, "function fillStockSide", "function abortBottomFetch")
-    assert "stockSideHidden" in side
+    chrome = _slice(NAV_JS, "function syncChrome", "function handleDocumentClick")
+    assert "if (sym && viewKey !== nextKey) ctx.setStockSideHidden(false);" in chrome
+    side = _slice(STOCK_VIEW_JS, "function fillStockSide", "function renderStock")
+    assert "getStockSideHidden" in side
     assert 'loadJSON("desk.sideHidden"' not in side
     toggle = _slice(JS, "function toggleSide", "function tipGap")
     assert 'saveJSON("desk.sideHidden", sideHidden)' in toggle
@@ -38,7 +40,7 @@ def test_stock_page_ignores_list_side_and_keeps_manual_toggle():
 
 
 def test_stock_side_order_is_price_then_ticket_then_quote_grid():
-    side = _slice(JS, "function fillStockSide", "function abortBottomFetch")
+    side = _slice(STOCK_VIEW_JS, "function fillStockSide", "function renderStock")
     assert side.index('class="px') < side.index('id="s-ticket"') < side.index('id="s-detail-facts"')
     assert "data-compact" not in side
     assert "DeskLongbridge.factsHtml" in side
@@ -53,12 +55,12 @@ def test_stock_side_order_is_price_then_ticket_then_quote_grid():
 
 
 def test_chart_tab_paints_ohlc_and_valuation_tab_is_unconditional():
-    tabs = _slice(JS, "var STOCK_PANE_TABS", "function refreshStockFacts")
+    tabs = _slice(STOCK_VIEW_JS, "var STOCK_PANE_TABS", "function $(id)")
     for name in ("图表", "财务", "估值", "档案", "简况"):
         assert name in tabs
     assert "m.pe" not in tabs
-    refresh = _slice(JS, "function refreshStockFacts", "function stockSymbol")
-    stock = _slice(JS, "function renderStock", "function switchStockTab")
+    refresh = _slice(STOCK_VIEW_JS, "function refreshStockFacts", "function paintStockCore")
+    stock = _slice(STOCK_VIEW_JS, "function renderStock", "function switchStockTab")
     assert "writeStockTabs()" in refresh
     assert "writeStockTabs()" in stock
     assert 'names.push("财务")' not in refresh
@@ -85,17 +87,17 @@ def test_stock_simple_watch_is_a_class_toggle():
     assert 'saveJSON("desk.stockSimple", stockSimple)' in JS
     assert 'classList.toggle("stock-simple"' in JS
     assert 'document.documentElement.classList.add("stock-simple")' in HTML
-    assert 'closest("[data-watch]")' in JS
-    head = _slice(JS, "function paintStockHead", "function gridSourceName")
+    assert 'closest("[data-watch]")' in NAV_JS
+    head = _slice(STOCK_VIEW_JS, "function paintStockHead", "function fillStockSide")
     assert 'class="snm"' in head and 'class="sq' in head and 'class="schg' in head and 'class="spct' in head
     assert "fmtChg(q.chg)" in head and "fmtPct(q.pct)" in head
     assert 'named && named.name ? named.name : "--"' in head
-    core = _slice(JS, "function paintStockCore", "function paintStockHead")
+    core = _slice(STOCK_VIEW_JS, "function paintStockCore", "function paintStockHead")
     for label in ("今开", "最高", "最低", "昨收", "成交量"):
         assert label in core
     assert 'el.innerHTML = ""' in core
-    full = _slice(JS, "function paintStockHead", "function gridSourceName")
-    assert '" (" + esc(fmtPct(q.pct)) + ")</span>"' in full
+    full = _slice(STOCK_VIEW_JS, "function paintStockHead", "function fillStockSide")
+    assert '" (" + esc(ctx.fmtPct(q.pct)) + ")</span>"' in full
     simple_css = CSS.split("html.stock-simple", 1)[1]
     for sel in (".stabs", ".btabs", ".bpanel", ".detail", "#s-ticket", "#s-book-rail", ".sidebtn", "#s-core"):
         assert sel in simple_css
@@ -127,7 +129,7 @@ def test_empty_regions_stay_and_depth_expand_is_hidden():
     stock = _slice(HTML, 'id="vStock"', 'id="vScreener"')
     assert 'id="s-book-rail" hidden' in stock
     assert ">展开</button>" in stock
-    render = _slice(JS, "function renderStock", "function switchStockTab")
+    render = _slice(STOCK_VIEW_JS, "function renderStock", "function switchStockTab")
     assert 'closeView("desk-stock")' in render
     assert "abortBottomFetch" in render
     assert "releaseDetailWatch" in render
@@ -260,7 +262,12 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
 vm.runInThisContext(fs.readFileSync(process.env.ANALYSIS_JS, "utf8"), { filename: "desk-analysis.js" });
 vm.runInThisContext(fs.readFileSync(process.env.GRID_JS, "utf8"), { filename: "desk-grid.js" });
 vm.runInThisContext(fs.readFileSync(process.env.FOLLOW_JS, "utf8"), { filename: "desk-follow.js" });
+const path = require("path");
+const staticDir = path.dirname(process.env.DESK_JS);
 vm.runInThisContext(fs.readFileSync(process.env.DETAIL_JS, "utf8"), { filename: "desk-detail.js" });
+["desk-picks-data.js", "desk-nav.js", "desk-cmd.js", "desk-stock-view.js"].forEach((f) => {
+  vm.runInThisContext(fs.readFileSync(path.join(staticDir, f), "utf8"), { filename: f });
+});
 vm.runInThisContext(fs.readFileSync(process.env.DESK_JS, "utf8"), { filename: "desk.js" });
 vm.runInThisContext(fs.readFileSync(process.env.TICKET_JS, "utf8"), { filename: "order-ticket.js" });
 

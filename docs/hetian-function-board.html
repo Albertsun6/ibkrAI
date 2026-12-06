@@ -176,13 +176,13 @@
         <div class="step-box"><strong>L5 独立操作指针</strong><span>界面交互与步骤物理分离至操作手册篇</span></div>
       </div>
       <div class="pills">
-        <span class="badge ok">1. 选股 · 方向已定稿（待定阈值开发）</span>
-        <span class="badge">2. 机会 · 待展开</span>
+        <span class="badge ok">1. 选股 · 已上线</span>
+        <span class="badge ok">2. 机会 · 已定稿上线</span>
         <span class="badge">3. 交易 · 待展开</span>
         <span class="badge">4. 跟踪 · 待展开</span>
         <span class="badge">5. 调仓 · 待展开</span>
         <span class="badge">6. 报告 · 待展开</span>
-        <span class="badge">AI 副驾 · 待展开</span>
+        <span class="badge ok">AI 副驾 · 二期已立项落地</span>
         <span class="badge">7–8 支撑域 · 待展开</span>
       </div>
     </section>
@@ -242,6 +242,29 @@
         </table>
       </div>
       <p class="sub" style="margin-top: 10px;">L5 独立操作指针：具体操作步骤见 <a href="hetian-manual.html#sec-matrix" style="color: var(--primary);">网页全规程</a> 或 <code>docs/合天操作手册.md</code> §5.2 选股、关注与多图看盘 SOP</p>
+    </section>
+
+    <section class="panel">
+      <h2>区块 C · 模块 2 · 机会（<code>#stock/代码</code> 个股深度研判 · 已定稿）</h2>
+      <p class="sub">L1 业务目标：把“走势位置（K 线 / 今日 σ 区间）→ 基本面与事件排雷（财务 / 估值 / SEC 档案）→ 期权链与高低点选权（Range Pricer v2）”串成可验证、无幻觉的机会研判流水线。</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>WBS</th><th>所属能力</th><th>功能点</th><th>功能定义（L4）</th><th>现状</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>2.1.1</code></td><td>图表与微结构</td><td>四时段多周期 K 线与指标画线</td><td>分时至年 K + 分钟 K、四时段底色与画线测距</td><td><span class="badge ok">已上线</span> <code>desk-chart.js</code></td></tr>
+            <tr><td><code>2.1.2</code></td><td>图表与微结构</td><td>右侧长桥盘口、逐笔与资金流</td><td>实时 BBO、&lt;1s 逐笔方向与 10190 限流冷却</td><td><span class="badge ok">已上线</span> <code>ibapi_book_tape.py</code></td></tr>
+            <tr><td><code>2.2.1</code></td><td>今日波动与情绪</td><td>今日 ±σ 波动带与新闻情绪</td><td>日 σ、Z-Score、枢轴梯队、中文翻译与情绪筛选</td><td><span class="badge ok">已上线</span> <code>desk-analysis.js</code></td></tr>
+            <tr><td><code>2.2.2</code></td><td>今日波动与情绪</td><td>今日 ±1σ 一键带入高低选权</td><td>经标的核验预填 Range Pricer 输入框，不自动发单</td><td><span class="badge ok">已上线</span> <code>desk-options.js</code></td></tr>
+            <tr><td><code>2.3.1</code></td><td>财务与档案</td><td>自动定量估值与拆股复权校准</td><td>PE/PB/ROE、同行对比与拆股后股本校准</td><td><span class="badge ok">已上线</span> <code>stock_dossier.py</code></td></tr>
+            <tr><td><code>2.3.2</code></td><td>财务与档案</td><td>SEC 深度档案与安全缓存</td><td>事件排雷、多空事实对照，fstat + deepcopy 缓存</td><td><span class="badge ok">已上线</span> <code>stock_detail.py</code></td></tr>
+            <tr><td><code>2.4.1</code></td><td>期权链与选优</td><td>宽屏 T 型期权链与配额治理</td><td>24 到期日、中心 16 档翻页、点价入单与自动释放</td><td><span class="badge ok">已上线</span> <code>ibapi_options_pool.py</code></td></tr>
+            <tr><td><code>2.4.2</code></td><td>期权链与选优</td><td>Range Pricer v2 与条件括号预览</td><td>0DTE–≤21D、Top 5、双障碍概率与正股触发联单</td><td><span class="badge ok">已上线</span> ADR-0008</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="sub" style="margin-top: 10px;">L5 独立操作指针：具体操作步骤见 <a href="hetian-manual.html#sec-wbs-opportunity" style="color: var(--primary);">网页全规程</a> 或 <code>docs/合天操作手册.md</code> §5.3 个股深度详情 SOP</p>
     </section>
   </div>
 

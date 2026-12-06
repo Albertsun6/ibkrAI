@@ -447,12 +447,203 @@
     });
   }
 
+  function gridSourceName(st) {
+    var src = st.getGridSrc();
+    if (src === "custom") return "custom";
+    var groups = (st.getBoot && st.getBoot().groups) || [];
+    if (src && (["全部", "关注"].indexOf(src) >= 0 || groups.indexOf(src) >= 0)) return src;
+    return st.getGroup();
+  }
+
+  function gridUniverse(st) {
+    var src = gridSourceName(st);
+    var rows = st.getRows() || [];
+    if (src === "custom") {
+      var cells = (st.getGridCells() || []).filter(function (sym) { return rows.some(function (row) { return row.symbol === sym; }); });
+      var seen = {};
+      cells.forEach(function (sym) { seen[sym] = 1; });
+      st.visibleRows().concat(rows).forEach(function (row) {
+        if (cells.length >= 9) return;
+        if (!seen[row.symbol]) { cells.push(row.symbol); seen[row.symbol] = 1; }
+      });
+      return cells.slice(0, st.getGridLay()).map(function (sym) {
+        return rows.filter(function (row) { return row.symbol === sym; })[0];
+      }).filter(Boolean);
+    }
+    var saved = st.getGroup();
+    if (src !== saved) st.setGroup(src);
+    var list = st.visibleRows();
+    st.setGroup(saved);
+    return list;
+  }
+
+  function gridPageList(st) {
+    var src = gridUniverse(st);
+    var lay = st.getGridLay();
+    var n = [1, 2, 4, 6, 9].indexOf(lay) >= 0 ? lay : 9;
+    var custom = gridSourceName(st) === "custom";
+    var pages = custom ? 1 : Math.max(1, Math.ceil(src.length / n));
+    var page = custom ? 0 : Math.max(0, Math.min(st.getGridPage(), pages - 1));
+    st.setGridPage(page);
+    return { list: custom ? src.slice(0, n) : src.slice(page * n, page * n + n), pages: pages, n: n };
+  }
+
+  function toCustomGrid(st) {
+    if (gridSourceName(st) === "custom") return;
+    var page = gridPageList(st);
+    var cur = page.list.map(function (row) { return row.symbol; });
+    var rest = (st.getGridCells() || []).filter(function (sym) { return cur.indexOf(sym) < 0; });
+    var nextCells = cur.concat(rest).slice(0, 9);
+    st.setGridCells(nextCells);
+    st.setGridSrc("custom");
+    st.saveJSON("desk.gCells", nextCells);
+    st.saveJSON("desk.gSrc", "custom");
+  }
+
+  function replaceGridCell(index, sym, st) {
+    toCustomGrid(st);
+    var cells = (st.getGridCells() || []).slice();
+    var found = cells.indexOf(sym);
+    if (found >= 0 && found !== index) cells[found] = cells[index];
+    cells[index] = sym;
+    st.setGridCells(cells);
+    st.saveJSON("desk.gCells", cells);
+    st.renderGrid();
+  }
+
+  function toggleGridSourceMenu(gSrc, st) {
+    var menu = $("g-menu");
+    if (!menu) {
+      menu = document.createElement("div"); menu.id = "g-menu"; menu.className = "pop gmenu"; document.body.appendChild(menu);
+    }
+    var src = gridSourceName(st);
+    var groups = (st.getBoot && st.getBoot().groups) || [];
+    var names = ["custom"].concat(["全部"].concat(groups).concat(["关注"]));
+    menu.innerHTML = names.map(function (name) {
+      var label = name === "custom" ? "自定义" : name;
+      var on = (name === "custom" && src === "custom") || name === src;
+      return '<button type="button" data-src="' + esc(name) + '"' + (on ? ' class="on"' : "") + ">" + esc(label) + "</button>";
+    }).join("");
+    menu.classList.add("on");
+    var rect = gSrc.getBoundingClientRect();
+    menu.style.left = rect.left + "px"; menu.style.top = (rect.bottom + 4) + "px";
+  }
+
+  function createScreenerCtx(st) {
+    function syncActivePresetFromCfg() {
+      var scrState = st.getScrState();
+      var cfg = st.getScreeningCfg();
+      if (scrState.preset === 0) {
+        scrState.cap = [String(cfg.min_mcap_yi_usd), ""];
+        scrState.adr20 = [String(cfg.min_adr20_pct), ""];
+        scrState.spread = ["", String(cfg.max_spread_pct)];
+        scrState.liq = [String(cfg.min_liquidity_score), ""];
+      } else if (scrState.preset === 1) {
+        scrState.cap = [String(cfg.min_mcap_yi_usd), ""];
+      } else if (scrState.preset === 2) {
+        scrState.cap = [String(cfg.mega_mcap_yi_usd), ""];
+      }
+      st.saveJSON("desk.scr", scrState);
+    }
+    return {
+      getScrState: st.getScrState,
+      setScrState: st.setScrState,
+      saveScrState: function () { st.saveJSON("desk.scr", st.getScrState()); },
+      getScreeningCfg: st.getScreeningCfg,
+      saveScreeningCfg: function (nextCfg) {
+        if (!window.fetch) return;
+        fetch("/api/picks/screening-config", {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(nextCfg || {})
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          if (!d || !d.config) return;
+          st.setScreeningCfg(Object.assign({}, st.getScreeningCfg(), d.config));
+          syncActivePresetFromCfg();
+          st.renderScreener();
+        }).catch(function () {});
+      },
+      resetScreeningCfg: function () {
+        if (!window.fetch) return;
+        fetch("/api/picks/screening-config/reset", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { Accept: "application/json" }
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          if (!d || !d.config) return;
+          st.setScreeningCfg(Object.assign({}, st.getScreeningCfg(), d.config));
+          syncActivePresetFromCfg();
+          st.renderScreener();
+        }).catch(function () {});
+      },
+      runManualScan: function () {
+        if (!window.fetch || st.isScanBusy()) return;
+        st.setScanBusy(true);
+        st.renderScreener();
+        fetch("/api/picks/scan", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { Accept: "application/json" }
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (body) {
+          st.setScanBusy(false);
+          if (body && body.screening) st.setScreeningCfg(Object.assign({}, st.getScreeningCfg(), body.screening));
+          if (body && Array.isArray(body.rows)) {
+            var nextM = {};
+            var keys = st.METRIC_KEYS || [];
+            body.rows.forEach(function (row) {
+              if (!row || !row.symbol) return;
+              var item = {};
+              keys.forEach(function (key) { item[key] = row[key] == null ? null : row[key]; });
+              nextM[row.symbol] = item;
+            });
+            st.setMetrics(nextM);
+          }
+          var scrState = st.getScrState();
+          if (scrState.preset == null || scrState.preset === 0) {
+            scrState.preset = 0;
+            scrState.sectors = [];
+            scrState.up = false;
+            scrState.pe = ["", ""];
+            scrState.dy = ["", ""];
+            scrState.ivr = ["", ""];
+            scrState.rs = ["", ""];
+            scrState.page = 0;
+            syncActivePresetFromCfg();
+            if (window.DeskTable && typeof DeskTable.applyPreset === "function") {
+              DeskTable.applyPreset("screener", SCR_SCHEMA, "high_vol");
+            }
+          }
+          st.renderBody();
+          st.renderScreener();
+        }).catch(function () {
+          st.setScanBusy(false);
+          st.renderScreener();
+        });
+      },
+      addCheckedToWatch: function (checked) {
+        var watch = st.getWatch();
+        Object.keys(checked || {}).forEach(function (sym) { if (checked[sym] && watch.indexOf(sym) < 0) watch.push(sym); });
+        st.saveJSON("desk.watch", watch);
+      },
+      renderScreener: st.renderScreener,
+      openListedStock: st.openListedStock
+    };
+  }
+
   window.DeskGrid = {
     GRID_PERIODS: GRID_PERIODS,
     SCR_SCHEMA: SCR_SCHEMA,
     renderGrid: renderGrid,
     renderScreener: renderScreener,
     bindGridDrag: bindGridDrag,
-    bindScreenerEvents: bindScreenerEvents
+    bindScreenerEvents: bindScreenerEvents,
+    gridSourceName: gridSourceName,
+    gridUniverse: gridUniverse,
+    gridPageList: gridPageList,
+    toCustomGrid: toCustomGrid,
+    replaceGridCell: replaceGridCell,
+    toggleGridSourceMenu: toggleGridSourceMenu,
+    createScreenerCtx: createScreenerCtx
   };
 })();

@@ -241,137 +241,82 @@
     return followState.symbols.slice();
   }
 
-  function visibleRows() {
-    var list;
-    if (group === "关注") {
-      var bySym = {};
-      rows.forEach(function (r) { if (r && r.symbol) bySym[String(r.symbol).toUpperCase()] = r; });
-      list = [];
-      followDisplayList().forEach(function (sym) {
-        var r = bySym[sym];
-        if (!r) {
-          var fr = followState.rowsMap[sym] || {};
-          r = { symbol: sym, name: fr.name || fr.long_name || sym, group: "关注", extra: [], held: false };
-        }
-        if (query) {
-          var q = query.toUpperCase();
-          if (r.symbol.toUpperCase().indexOf(q) < 0 && String(r.name || "").toUpperCase().indexOf(q) < 0) return;
-        }
-        if (!passFilter(r)) return;
-        list.push(r);
-      });
-    } else {
-      list = rows.filter(function (row) {
-        if (group !== "全部" && !rowInGroup(row, group)) return false;
-        if (!query) return passFilter(row);
-        var q = query.toUpperCase();
-        if (row.symbol.toUpperCase().indexOf(q) < 0 && String(row.name || "").toUpperCase().indexOf(q) < 0) return false;
-        return passFilter(row);
-      });
-    }
-    if (sort.key && sort.dir) {
-      var key = sort.key;
-      var dir = sort.dir;
-      list = list.slice().sort(function (a, b) {
-        var x = sortValue(a, key);
-        var y = sortValue(b, key);
-        if (x == null && y == null) return 0;
-        if (x == null) return 1;
-        if (y == null) return -1;
-        if (typeof x === "string") return x.localeCompare(y, "zh") * dir;
-        return (x - y) * dir;
-      });
-    }
-    return list;
+  function deskBridge() {
+    return {
+      PERIODS: PERIODS, REPORTS: REPORTS, METRIC_KEYS: METRIC_KEYS,
+      getBoot: function () { return boot; }, getRows: function () { return rows; },
+      getQuotes: function () { return quotes; }, getMetrics: function () { return metrics; },
+      setMetrics: function (v) { metrics = v; }, getStockDetails: function () { return stockDetails; },
+      getGroup: function () { return group; }, setGroup: function (v) { group = v; },
+      getQuery: function () { return query; }, setQuery: function (v) { query = v || ""; },
+      getSort: function () { return sort; }, getSelected: function () { return selected; },
+      setSelected: function (v) { selected = v || ""; }, getFollowState: function () { return followState; },
+      getFollowSymbols: function () { return followState.symbols; }, getWatch: function () { return watch; },
+      getRecent: function () { return recent; }, setRecent: function (v) { recent = v; },
+      getCmd: function () { return cmd; }, getCmdPick: function () { return cmdPick; },
+      setCmdPick: function (v) { cmdPick = v; }, getDTab: function () { return dTab; },
+      setDTab: function (v) { dTab = v; }, setBook: function (v) { book = v; },
+      getSharedDetailSym: function () { return sharedDetailSym; }, setSharedDetailSym: function (v) { sharedDetailSym = v || ""; },
+      getSharedDetailRow: function () { return sharedDetailRow; }, setSharedDetailRow: function (v) { sharedDetailRow = v || null; },
+      getDetailHome: function () { return detailHome; }, setDetailHome: function (v) { detailHome = v; },
+      getDetailOpenSymbol: function () { return detailOpenSymbol; }, setDetailOpenSymbol: function (v) { detailOpenSymbol = v; },
+      setDetailHold: function (v) { detailHold = v; }, setListScrollTop: function (v) { listScrollTop = v; },
+      getTodayNewsFeed: function () { return todayNewsFeed; }, setTodayNewsFeed: function (v) { todayNewsFeed = v; },
+      getTodayNewsLoading: function () { return todayNewsLoading; }, setTodayNewsLoading: function (v) { todayNewsLoading = !!v; },
+      getAnalysisCtrl: function () { return analysisCtrl; }, setAnalysisCtrl: function (v) { analysisCtrl = v; },
+      getStockSimple: function () { return stockSimple; }, getStockSideHidden: function () { return stockSideHidden; },
+      setStockSideHidden: function (v) { stockSideHidden = !!v; }, getStockDetailW: function () { return stockDetailW; },
+      getSPeriod: function () { return sPeriod; }, setSPeriod: function (v) { sPeriod = v; },
+      getActiveStockScope: function () { return activeStockScope; }, setActiveStockScope: function (v) { activeStockScope = v; },
+      getListScope: function () { return listScope; }, setListScope: function (v) { listScope = v; },
+      getViewKey: function () { return viewKey; }, setViewKey: function (v) { viewKey = v; },
+      getRowClickTimer: function () { return rowClickTimer; },
+      getGridOn: function () { return gridOn; }, getGridSrc: function () { return gridSrc; },
+      setGridSrc: function (v) { gridSrc = v; }, getGridCells: function () { return gridCells; },
+      setGridCells: function (v) { gridCells = v; }, getGridLay: function () { return gridLay; },
+      getGridPage: function () { return gridPage; }, setGridPage: function (v) { gridPage = v; },
+      getScrState: function () { return scrState; }, setScrState: function (v) { scrState = v; },
+      getScreeningCfg: function () { return screeningCfg; }, setScreeningCfg: function (v) { screeningCfg = v; },
+      isScanBusy: function () { return scanBusy; }, setScanBusy: function (v) { scanBusy = !!v; },
+      getNarrowDetailMuted: function () { return narrowDetailMuted; }, setNarrowDetailMuted: function (v) { narrowDetailMuted = !!v; },
+      setGridSideOpen: function (v) { gridSideOpen = !!v; },
+      isNarrowViewport: isNarrowViewport, isFloatingAI: isFloatingAI, effectiveListSideHidden: effectiveListSideHidden,
+      isListHash: isListHash, isBooksHash: isBooksHash, hashPage: hashPage, stockSymbol: stockSymbol,
+      followDisplayList: followDisplayList, passFilter: passFilter, rowInGroup: rowInGroup, sortValue: sortValue,
+      picksState: picksState, visCols: visCols, colWidth: colWidth, colStyle: colStyle, cellText: cellText, cellClass: cellClass,
+      priceTone: priceTone, logoHtml: logoHtml, fmtNum: fmtNum, fmtChg: fmtChg, fmtPct: fmtPct, fVol: fVol,
+      chHtml: chHtml, chInner: chInner, sessionLine: sessionLine, saveJSON: saveJSON, lifecycle: lifecycle,
+      visibleRows: visibleRows, gridUniverse: gridUniverse, renderList: renderList, renderBody: renderBody,
+      renderDetail: renderDetail, renderGrid: renderGrid, renderScreener: renderScreener, renderStatus: renderStatus,
+      renderStock: renderStock, paintDetailFacts: paintDetailFacts, openDetail: openDetail, closeDetail: closeDetail,
+      paintTabs: paintTabs, paintTabInto: paintTabInto, mountTicket: mountTicket, paintListChart: paintListChart,
+      detailCtx: detailCtx, detailModuleCtx: detailModuleCtx, fillStockPane: fillStockPane, fillStockSide: fillStockSide,
+      paintTopQuick: paintTopQuick, paintBook: paintBook, syncSide: syncSide, clampDetailPaneW: clampDetailPaneW,
+      applyStockWatch: applyStockWatch, abortDetailFetch: abortDetailFetch, releaseDetailWatch: releaseDetailWatch,
+      abortBottomFetch: abortBottomFetch, pullQuotes: pullQuotes, paintOhlc: paintOhlc, loadChart: loadChart,
+      redrawZoomedChart: redrawZoomedChart, scheduleChartResize: scheduleChartResize, paintBottom: paintBottom,
+      loadMetrics: loadMetrics, syncPresence: syncPresence, rememberListScroll: rememberListScroll,
+      restoreListScroll: restoreListScroll, clearDeskCaches: clearDeskCaches, select: select,
+      openListedStock: openListedStock, toggleAI: toggleAI, toggleWatch: toggleWatch,
+      toCustomGrid: toCustomGrid, renderTabs: renderTabs, toggleStockWatch: toggleStockWatch,
+      toggleSide: toggleSide, setBookOpenPref: function (v) { bookOpenPref = !!v; },
+      switchStockTab: switchStockTab, toggleBTab: function (v) { bTab = bTab === v ? "" : v; },
+      handleBottomAction: handleBottomAction, loadTodayNews: loadTodayNews,
+      setTodayNewsFilter: function (v) { todayNewsFilter = v; },
+      moveFollowSymbol: moveFollowSymbol, toggleFollowSymbol: toggleFollowSymbol,
+      clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
+      openCmd: openCmd, replaceGridCell: replaceGridCell, bindGridDrag: bindGridDrag
+    };
   }
 
-  function renderTabs() {
-    var host = $("desk-tabs");
-    if (!host) return;
-    var names = ["关注"].concat(boot.groups || []).concat(["全部"]);
-    host.innerHTML = names.map(function (name) {
-      return '<button type="button" class="pill' + (name === group ? " on" : "") + '" data-g="' + esc(name) + '">' + esc(name) + "</button>";
-    }).join("");
-  }
-
+  function visibleRows() { return PD && PD.visibleRows ? PD.visibleRows(deskBridge()) : rows; }
+  function renderTabs() { if (PD && PD.renderTabs) PD.renderTabs(deskBridge()); }
   function passFilter(row) { return PD ? PD.passFilter(row, quotes, filters) : true; }
   function colWidth(col, st) { return PD ? PD.colWidth(col, st, group) : (col.w || 100); }
   function colStyle(col, left, wArg) { return PD ? PD.colStyle(col, left, wArg, null, group) : ""; }
-
-  function renderHead() {
-    var host = $("desk-th");
-    if (!host) return;
-    var st = picksState();
-    var cols = visCols();
-    var table = $("desk-tbl");
-    if (window.DeskTable && DeskTable.renderHeaderHtml) {
-      host.innerHTML = DeskTable.renderHeaderHtml(cols, st, sort, {
-        colWidth: colWidth,
-        colStyle: colStyle,
-        tableEl: table,
-        resizable: true
-      });
-      return;
-    }
-    var left = 0;
-    var sum = 0;
-    host.innerHTML = "<tr>" + cols.map(function (col) {
-      var w = colWidth(col, st);
-      sum += w;
-      var sty = colStyle(col, left, w);
-      if (col.stk) left += w;
-      var arrow = sort.key === col.k ? (sort.dir > 0 ? " ▲" : sort.dir < 0 ? " ▼" : "") : "";
-      var aria = sort.key === col.k ? (sort.dir > 0 ? "ascending" : sort.dir < 0 ? "descending" : "none") : "none";
-      return '<th data-k="' + col.k + '" class="' + (col.l ? "l " : "") + (col.stk ? "stk s" + col.stk : "") + '" aria-sort="' + aria + '" style="' + sty + '">' +
-        col.t + arrow + '<span class="rz"></span></th>';
-    }).join("") + "</tr>";
-    if (table) table.style.width = sum + "px";
-  }
-
-  function renderBody() {
-    var host = $("desk-tb");
-    if (!host) return;
-    var st = picksState();
-    var list = visibleRows();
-    var cols = visCols();
-    host.innerHTML = list.map(function (row) {
-      var left = 0;
-      var cells = cols.map(function (col) {
-        var w = colWidth(col, st);
-        var sty = colStyle(col, left, w);
-        if (col.stk) left += w;
-        var text = cellText(row, col);
-        var extra = cellClass(row, col);
-        if (col.k === "code") {
-          var uSym = String(row.symbol || "").toUpperCase();
-          var isStar = followState.symbols.indexOf(uSym) >= 0;
-          var mvBtns = group === "关注"
-            ? '<button type="button" class="row-mv" data-follow-move="-1" data-mv-sym="' + esc(uSym) + '" title="上移">↑</button>' +
-              '<button type="button" class="row-mv" data-follow-move="1" data-mv-sym="' + esc(uSym) + '" title="下移">↓</button>'
-            : "";
-          text = '<button type="button" class="row-star' + (isStar ? " on" : "") + '" data-follow-toggle="' + esc(row.symbol) +
-            '" title="' + (isStar ? "取消关注" : "加入关注") + '">' + (isStar ? "★" : "☆") +
-            "</button>" + mvBtns + '<span class="mk">US</span><a class="stock-link" href="#stock/' + esc(row.symbol) + '">' + esc(row.symbol) + "</a>";
-        } else if (col.k === "name") {
-          text = '<span class="nmc">' + logoHtml(row) + '<span class="t">' + esc(row.name || row.symbol) + "</span></span>";
-        } else {
-          text = esc(text);
-        }
-        return '<td data-k="' + col.k + '" class="' + (col.l ? "l " : "") + (col.stk ? "stk s" + col.stk + " " : "") + "num " + extra + '" style="' + sty + '">' + text + "</td>";
-      }).join("");
-      var uRowSym = String(row.symbol || "").toUpperCase();
-      var unfollowed = group === "关注" && followState.symbols.indexOf(uRowSym) < 0;
-      var trCls = (row.symbol === selected ? "sel" : "") + (unfollowed ? " is-unfollowed" : "");
-      return '<tr data-symbol="' + esc(row.symbol) + '" class="' + trCls.trim() + '">' + cells + "</tr>";
-    }).join("");
-  }
-
-  function renderList() {
-    renderTabs();
-    renderHead();
-    renderBody();
-    renderGrid();
-  }
+  function renderHead() { if (PD && PD.renderHead) PD.renderHead(deskBridge()); }
+  function renderBody() { if (PD && PD.renderBody) PD.renderBody(deskBridge()); }
+  function renderList() { renderTabs(); renderHead(); renderBody(); renderGrid(); }
 
   function isNarrowViewport() {
     if (window.DeskDetail && DeskDetail.isNarrowSplit) return DeskDetail.isNarrowSplit();
@@ -601,21 +546,7 @@
   var sharedDetailSym = "";
   var sharedDetailRow = null;
 
-  function paintSharedDetailQuote() {
-    if (!sharedDetailSym || !sharedDetailRow) return;
-    var q = quotes[sharedDetailSym] || {};
-    var tone = priceTone(q);
-    var head = $("desk-detail-head");
-    if (head) {
-      head.innerHTML =
-        '<div class="dh-top">' + logoHtml(sharedDetailRow) + '<span class="n">' + esc(sharedDetailRow.name || sharedDetailRow.symbol) +
-        '</span><span class="c">' + esc(sharedDetailRow.symbol) + "</span></div>" +
-        '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : fmtNum(q.last, 2)) + "</span>" +
-        chHtml(q, tone) + "</div>" +
-        sessionLine(q);
-    }
-    paintDetailFacts(sharedDetailRow);
-  }
+  function paintSharedDetailQuote() { if (window.DeskStockView) DeskStockView.paintSharedDetailQuote(deskBridge()); }
 
   var SCR_SCHEMA = (window.DeskGrid && DeskGrid.SCR_SCHEMA) || { columns: [], presets: [] };
 
@@ -630,59 +561,10 @@
     });
   }
 
-  function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote) {
-    var el = $("detail");
-    if (!el || !containerEl || !sym) return;
-    if (!detailHome) detailHome = { parent: el.parentNode, next: el.nextSibling };
-    if (el.parentNode !== containerEl) containerEl.appendChild(el);
-    sharedDetailSym = sym;
-    sharedDetailRow = rows.filter(function (item) { return item.symbol === sym; })[0] || {
-      symbol: sym,
-      name: (fallbackRow && (fallbackRow.name || fallbackRow.display_name)) || sym
-    };
-    if (seedQuote && typeof seedQuote === "object") {
-      quotes[sym] = Object.assign({}, quotes[sym] || {}, seedQuote);
-    }
-    el.classList.add("on");
-    if (el.style) el.style.width = "100%";
-    paintSharedDetailQuote();
-    openDetail(sharedDetailRow.symbol);
-    paintTabs(sharedDetailRow);
-    mountTicket(sharedDetailRow.symbol);
-  }
-
-  function updateSharedDetailQuote(sym, q) {
-    if (!sym || !q || typeof q !== "object") return;
-    quotes[sym] = Object.assign({}, quotes[sym] || {}, q);
-    if (sharedDetailSym === sym) {
-      paintSharedDetailQuote();
-      if (sharedDetailRow && dTab === "行情") paintTabs(sharedDetailRow);
-    }
-  }
-
-  function updateSharedDetailBook(nextBook) {
-    if (!nextBook || typeof nextBook !== "object") return;
-    book = nextBook;
-    if (sharedDetailSym && sharedDetailRow && dTab === "行情") {
-      var market = $("desk-detail-body");
-      if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(sharedDetailRow));
-    }
-  }
-
-  function restoreSharedDetail() {
-    var el = $("detail");
-    if (!el) return;
-    if (detailHome && detailHome.parent && el.parentNode !== detailHome.parent) {
-      detailHome.parent.insertBefore(el, detailHome.next || null);
-    }
-    if (sharedDetailSym) {
-      sharedDetailSym = "";
-      sharedDetailRow = null;
-      if (el.style) el.style.width = "";
-      el.classList.remove("on");
-      closeDetail();
-    }
-  }
+  function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote) { if (window.DeskStockView) DeskStockView.mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, deskBridge()); }
+  function updateSharedDetailQuote(sym, q) { if (window.DeskStockView) DeskStockView.updateSharedDetailQuote(sym, q, deskBridge()); }
+  function updateSharedDetailBook(nextBook) { if (window.DeskStockView) DeskStockView.updateSharedDetailBook(nextBook, deskBridge()); }
+  function restoreSharedDetail() { if (window.DeskStockView) DeskStockView.restoreSharedDetail(deskBridge()); }
 
   function renderDetail() {
     var el = $("detail");
@@ -759,14 +641,7 @@
     return detailAbort;
   }
 
-  function paintDetailFacts(row) {
-    if (!row || !window.DeskLongbridge) return;
-    var html = DeskLongbridge.factsHtml(detailCtx(row));
-    var listFacts = $("desk-detail-facts");
-    if (listFacts && row.symbol === selected && isListHash(hashPage()) && !stockSymbol()) listFacts.innerHTML = html;
-    var stockFacts = $("s-detail-facts");
-    if (stockFacts && row.symbol === stockSymbol()) stockFacts.innerHTML = html;
-  }
+  function paintDetailFacts(row) { if (window.DeskDetail && DeskDetail.paintDetailFacts) DeskDetail.paintDetailFacts(row, deskBridge()); }
 
   function detailModuleCtx() {
     return {
@@ -816,36 +691,8 @@
     return symbol === stockSymbol();
   }
 
-  function paintTabInto(row, body) {
-    if (!body || !row || !window.DeskLongbridge) return;
-    var names = DeskLongbridge.TABS;
-    if (names.indexOf(dTab) < 0) dTab = names[0];
-    if (dTab === "行情") {
-      body.innerHTML = DeskLongbridge.marketHtml(detailCtx(row));
-      return;
-    }
-    if (dTab === "财务") {
-      body.innerHTML = DeskLongbridge.financeHtml();
-      return;
-    }
-    if (dTab === "简况") {
-      var base = window.DeskDetail ? DeskDetail.profileFields(row, metrics) : [{ k: "公司名称", v: row.name || "" }];
-      body.innerHTML = DeskLongbridge.profileHtml(base);
-      if (window.DeskDetail) DeskDetail.loadProfile(row.symbol, body, base, detailModuleCtx());
-      return;
-    }
-    body.innerHTML = DeskLongbridge.newsHtml([]);
-    if (window.DeskDetail) DeskDetail.loadNews(row.symbol, body, detailModuleCtx());
-  }
-
-  function paintTabs(row) {
-    var host = $("desk-dtabs");
-    var body = $("desk-detail-body");
-    if (!window.DeskLongbridge) return;
-    if (DeskLongbridge.TABS.indexOf(dTab) < 0) dTab = DeskLongbridge.TABS[0];
-    if (host) host.innerHTML = DeskLongbridge.tabButtons(dTab);
-    paintTabInto(row, body);
-  }
+  function paintTabInto(row, body) { if (window.DeskDetail && DeskDetail.paintTabInto) DeskDetail.paintTabInto(row, body, deskBridge()); }
+  function paintTabs(row) { if (window.DeskDetail && DeskDetail.paintTabs) DeskDetail.paintTabs(row, deskBridge()); }
 
   function bookWanted() {
     // 深度摆盘仍关闭；仅在行情详情可见时为当前焦点的正股请求逐笔成交。
@@ -911,39 +758,7 @@
     loadChart(symbol, "intraday", host, sc);
   }
 
-  function openDetail(symbol) {
-    if (detailOpenSymbol === symbol) {
-      if (!sharedDetailSym && !isBooksHash(hashPage())) syncPresence();
-      return;
-    }
-    var lc = lifecycle();
-    lc.closeView("desk-detail");
-    detailOpenSymbol = symbol;
-    var sc = lc.openView("desk-detail");
-    detailHold = [metrics[symbol] || null, quotes[symbol] || null];
-    if (sc.hold) sc.hold("detail", detailHold);
-    sc.track(function () {
-      detailHold.length = 0;
-      if (detailOpenSymbol === symbol) detailOpenSymbol = "";
-      abortDetailFetch();
-      releaseDetailWatch();
-      var mini = $("desk-mini");
-      if (mini) {
-        mini.innerHTML = "";
-        mini._bars = null;
-        mini._chartMeta = null;
-        if (mini.removeAttribute) mini.removeAttribute("data-symbol");
-      }
-    });
-    paintListChart(symbol, sc);
-    if (!sharedDetailSym && !isBooksHash(hashPage())) {
-      if (window.__DESK_TEST) syncPresence();
-      else {
-        clearTimeout(openDetail._tapeTimer);
-        openDetail._tapeTimer = setTimeout(function () { syncPresence(); }, 600);
-      }
-    }
-  }
+  function openDetail(symbol) { if (window.DeskDetail && DeskDetail.openDetail) DeskDetail.openDetail(symbol, deskBridge()); }
 
   function closeDetail() {
     detailOpenSymbol = "";
@@ -953,58 +768,10 @@
     if (slot) slot.innerHTML = "";
   }
 
-  function paintSelection() {
-    var tb = $("desk-tb");
-    if (tb) tb.querySelectorAll("tr[data-symbol]").forEach(function (tr) {
-      tr.classList.toggle("sel", tr.getAttribute("data-symbol") === selected);
-    });
-    var grid = $("grid");
-    if (grid) grid.querySelectorAll(".gc").forEach(function (cell) {
-      cell.classList.toggle("sel", cell.getAttribute("data-symbol") === selected);
-    });
-  }
-
-  function rememberListScroll() {
-    var wrap = $("desk-tablewrap");
-    if (!wrap) return;
-    listScrollTop = wrap.scrollTop || 0;
-  }
-
-  function restoreListScroll() {
-    var wrap = $("desk-tablewrap");
-    if (!wrap) return;
-    wrap.scrollTop = listScrollTop || 0;
-  }
-
-  function scrollSelectedIntoView() {
-    if (gridOn) {
-      var src = gridUniverse();
-      var idx = -1;
-      var n = [1, 2, 4, 6, 9].indexOf(gridLay) >= 0 ? gridLay : 9;
-      for (var i = 0; i < src.length; i++) {
-        if (src[i] && src[i].symbol === selected) idx = i;
-      }
-      if (idx >= 0) {
-        var page = Math.floor(idx / n);
-        if (page !== gridPage) {
-          gridPage = page;
-          renderGrid();
-          return;
-        }
-      }
-    }
-    var wrap = $("desk-tablewrap");
-    if (!wrap || !selected) return;
-    var tr = wrap.querySelector('tr[data-symbol="' + selected + '"]');
-    if (!tr) return;
-    var top = tr.offsetTop || 0;
-    var bottom = top + (tr.offsetHeight || 0);
-    var viewTop = wrap.scrollTop || 0;
-    var viewBot = viewTop + (wrap.clientHeight || 0);
-    if (viewBot > 0 && bottom > viewBot) wrap.scrollTop = bottom - wrap.clientHeight;
-    else if (top < viewTop) wrap.scrollTop = top;
-    listScrollTop = wrap.scrollTop || 0;
-  }
+  function paintSelection() { if (window.DeskDetail && DeskDetail.paintSelection) DeskDetail.paintSelection(selected); }
+  function rememberListScroll() { var wrap = $("desk-tablewrap"); if (wrap) listScrollTop = wrap.scrollTop || 0; }
+  function restoreListScroll() { var wrap = $("desk-tablewrap"); if (wrap) wrap.scrollTop = listScrollTop || 0; }
+  function scrollSelectedIntoView() { if (window.DeskDetail && DeskDetail.scrollSelectedIntoView) DeskDetail.scrollSelectedIntoView(deskBridge()); }
 
   function commitSelection(symbol) {
     if (!symbol || symbol !== selected || stockSymbol() || effectiveListSideHidden()) return;
@@ -1048,22 +815,7 @@
     }, ROW_CLICK_MS);
   }
 
-  function renderStatus() {
-    var bar = $("desk-status");
-    if (!bar) return;
-    var now = new Date();
-    var et = now.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false });
-    var hk = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Hong_Kong", hour12: false });
-    var on = bar.getAttribute("data-connected") === "1";
-    var acct = $("card-account");
-    var acctHead = $("acct-head");
-    if (acct && acctHead && acct.textContent) acctHead.textContent = acct.textContent.replace(/^账户\s*/, "");
-    bar.innerHTML =
-      '<span class="sp"></span>' +
-      '<span class="ix"><span class="k">美东</span><span>' + et + "</span></span>" +
-      '<span class="ix"><span class="k">香港</span><span>' + hk + "</span></span>" +
-      '<span class="dot' + (on ? "" : " off") + '"></span>';
-  }
+  function renderStatus() { if (PD && PD.renderStatus) PD.renderStatus(); }
 
   function loadMetrics(sc) {
     if (!window.fetch) return;
@@ -1101,81 +853,13 @@
   var todayNewsLoading = false;
   var todayNewsFilter = "all";
 
-  function loadTodayNews(sym, force) {
-    if (!sym || (todayNewsFeed && !force) || (todayNewsLoading && !force)) return;
-    todayNewsLoading = true;
-    fetch("/api/news" + (force ? "?refresh=1" : ""), { credentials: "same-origin" }).then(function (res) {
-      return res && res.ok ? res.json() : null;
-    }).then(function (data) {
-      todayNewsLoading = false;
-      if (!data) return;
-      todayNewsFeed = data;
-      if (stockSymbol() === sym && window._sTab === "今日") fillStockPane(sym);
-    }).catch(function () { todayNewsLoading = false; });
-  }
-
-  function abortAnalysisFetch() {
-    if (!analysisCtrl) return;
-    try { analysisCtrl.abort(); } catch (err) {}
-    analysisCtrl = null;
-  }
-
-  function applyStockDetailData(sym, data) {
-    if (!sym || !data) return;
-    if (window.DeskDetail) {
-      DeskDetail.mergeStockDetailPayload(sym, data, detailModuleCtx());
-      return;
-    }
-    if (data.analysis || data.company || data.picks) stockDetails[sym] = data;
-    var dq = data.quote;
-    if (dq && typeof dq === "object") {
-      var prevQ = quotes[sym] || {};
-      var merged = Object.assign({}, prevQ);
-      if (dq.last != null && !isNaN(Number(dq.last))) merged.last = Number(dq.last);
-      if (dq.open != null && !isNaN(Number(dq.open))) merged.open = Number(dq.open);
-      if (dq.high != null && !isNaN(Number(dq.high))) merged.high = Number(dq.high);
-      if (dq.low != null && !isNaN(Number(dq.low))) merged.low = Number(dq.low);
-      if (dq.prev_close != null && !isNaN(Number(dq.prev_close))) merged.prev = Number(dq.prev_close);
-      if (dq.change != null && !isNaN(Number(dq.change))) merged.chg = Number(dq.change);
-      if (dq.change_pct != null && !isNaN(Number(dq.change_pct))) merged.pct = Number(dq.change_pct);
-      if (dq.volume != null && !isNaN(Number(dq.volume))) merged.vol = Number(dq.volume);
-      quotes[sym] = merged;
-    }
-    detailModuleCtx().onStockMerged(sym);
-  }
-
-  function loadStockAnalysis(sym) {
-    if (!sym) return;
-    abortAnalysisFetch();
-    analysisCtrl = window.AbortController ? new AbortController() : null;
-    var opts = { credentials: "same-origin" };
-    if (analysisCtrl) opts.signal = analysisCtrl.signal;
-    fetch("/api/stock/" + encodeURIComponent(sym) + "?chart=day&rth=1&watch=0", opts).then(function (res) {
-      return res && res.ok ? res.json() : null;
-    }).then(function (data) {
-      if (data && data.ok) applyStockDetailData(sym, data);
-    }).catch(function () {});
-  }
-
-  var STOCK_PANE_TABS = ["图表", "期权链", "今日", "财务", "估值", "档案", "简况"];
-
-  function writeStockTabs() {
-    var tabs = $("s-tabs");
-    if (!window._sTab || STOCK_PANE_TABS.indexOf(window._sTab) < 0) window._sTab = "图表";
-    if (tabs) {
-      tabs.innerHTML = STOCK_PANE_TABS.map(function (name) {
-        return '<button type="button" class="st' + (name === window._sTab ? " on" : "") + '" data-st="' + name + '">' + name + "</button>";
-      }).join("");
-    }
-    return STOCK_PANE_TABS.slice();
-  }
-
-  function refreshStockFacts(sym) {
-    var row = rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
-    writeStockTabs();
-    paintDetailFacts(row);
-    if (window._sTab && window._sTab !== "图表") fillStockPane(sym);
-  }
+  function loadTodayNews(sym, force) { if (window.DeskStockView) DeskStockView.loadTodayNews(sym, force, deskBridge()); }
+  function abortAnalysisFetch() { if (window.DeskStockView) DeskStockView.abortAnalysisFetch(deskBridge()); }
+  function applyStockDetailData(sym, data) { if (window.DeskStockView) DeskStockView.applyStockDetailData(sym, data, deskBridge()); }
+  function loadStockAnalysis(sym) { if (window.DeskStockView) DeskStockView.loadStockAnalysis(sym, deskBridge()); }
+  var STOCK_PANE_TABS = (window.DeskStockView && DeskStockView.STOCK_PANE_TABS) || ["图表", "期权链", "今日", "财务", "估值", "档案", "简况"];
+  function writeStockTabs() { return window.DeskStockView ? DeskStockView.writeStockTabs() : STOCK_PANE_TABS.slice(); }
+  function refreshStockFacts(sym) { if (window.DeskStockView) DeskStockView.refreshStockFacts(sym, deskBridge()); }
 
   function stockSymbol() {
     var raw = (location.hash || "").replace(/^#/, "");
@@ -1196,128 +880,7 @@
     });
   }
 
-  function syncChrome() {
-    var rawHash = (location.hash || "").replace(/^#/, "").split(/[?&/]/)[0];
-    if (rawHash === "drafts" || rawHash === "ai-drafts" || rawHash === "place") {
-      var wantDrawer = rawHash === "place";
-      if (typeof history !== "undefined" && history.replaceState) history.replaceState(null, "", "#orders");
-      else location.hash = "orders";
-      if (wantDrawer && window.OrderHub && OrderHub.openGlobalDrawer) OrderHub.openGlobalDrawer({ symbol: "" });
-    }
-    var id = hashPage();
-    var sym = stockSymbol();
-    var list = isListHash(id) && !sym;
-    var screener = id === "screener";
-    var books = isBooksHash(id) && !sym;
-    var desk = list || !!sym || screener || books;
-    var nextKey = sym ? "stock:" + sym : (screener ? "screener" : (books ? "books:" + id : (list ? "list" : id || "legacy")));
-    if (sym && viewKey !== nextKey) stockSideHidden = false;
-    if (viewKey === "list" && nextKey !== "list") rememberListScroll();
-    if (viewKey && viewKey !== nextKey) clearDeskCaches(sym);
-    viewKey = nextKey;
-    if (window.OrderHub && OrderHub.onPageSwitch) OrderHub.onPageSwitch(sym ? "stock" : id);
-    document.body.classList.toggle("desk-legacy", !desk);
-    if (!desk && window.PanelRender && PanelRender.flushDeferred) PanelRender.flushDeferred();
-    var vList = $("vList");
-    var vStock = $("vStock");
-    var vScr = $("vScreener");
-    var vBooks = $("vBooks");
-    if (vList) vList.classList.toggle("on", list);
-    if (vStock) vStock.classList.toggle("on", !!sym);
-    if (vScr) vScr.classList.toggle("on", screener);
-    if (vBooks) vBooks.classList.toggle("on", books);
-    document.querySelectorAll(".sidenav .nv").forEach(function (btn) {
-      var nav = btn.getAttribute("data-nav");
-      var on = false;
-      if (nav === "list") on = list || !!sym;
-      else if (nav === "screener") on = screener;
-      else if (nav === "reports") on = !!REPORTS[id];
-      else if (nav === "ai") on = !!($("ai-mask") && !$("ai-mask").hidden);
-      else if (nav === "orders") on = id === "orders" || id === "fills";
-      else if (nav === "overview") on = id === "returns";
-      else on = nav === id;
-      btn.classList.toggle("on", on);
-    });
-    ["fly-reports"].forEach(function (fid) {
-      var fly = $(fid);
-      if (!fly) return;
-      fly.querySelectorAll("a").forEach(function (link) {
-        link.classList.toggle("on", link.getAttribute("data-page") === id);
-      });
-    });
-    paintTopQuick();
-    var lc = lifecycle();
-    if (window.DeskBooks) {
-      if (books) DeskBooks.open(id);
-      else DeskBooks.close({ keepLines: list || !!sym || screener });
-    }
-    if ((!sym || window._sTab !== "期权链") && window.DeskOptions && DeskOptions.releaseIfOwned) {
-      DeskOptions.releaseIfOwned();
-    }
-    if (list) {
-      lc.closeView("desk-legacy");
-      lc.closeView("desk-stock");
-      activeStockScope = null;
-      if (!listScope) {
-        listScope = lc.openView("desk-list");
-        listScope.interval(renderStatus, 30000);
-        listScope.interval(function () { pullQuotes(listScope); }, 2000);
-        loadMetrics(listScope);
-        pullQuotes(listScope);
-      }
-      if (!selected) {
-        var firstPick = visibleRows()[0];
-        if (firstPick) selected = firstPick.symbol;
-      }
-      renderList();
-      restoreListScroll();
-      if (selected && !effectiveListSideHidden() && detailOpenSymbol !== selected && !rowClickTimer) renderDetail();
-      syncPresence();
-    } else if (screener) {
-      if (listScope) {
-        lc.closeView("desk-list");
-        listScope = null;
-      }
-      lc.closeView("desk-stock");
-      lc.closeView("desk-legacy");
-      closeDetail();
-      renderScreener();
-      syncPresence().then(function () { pullQuotes(null); });
-    } else if (sym) {
-      if (listScope) {
-        lc.closeView("desk-list");
-        listScope = null;
-      }
-      lc.closeView("desk-legacy");
-      closeDetail();
-      renderStock(sym);
-      syncPresence();
-    } else if (books) {
-      if (listScope) {
-        lc.closeView("desk-list");
-        listScope = null;
-      }
-      lc.closeView("desk-stock");
-      lc.closeView("desk-legacy");
-      closeDetail();
-    } else {
-      if (listScope) {
-        lc.closeView("desk-list");
-        listScope = null;
-      }
-      lc.closeView("desk-stock");
-      closeDetail();
-      var legacy = lc.openView("desk-legacy");
-      legacy.track(function () {});
-      syncPresence();
-    }
-    if (typeof window.scrollTo === "function") {
-      try { window.scrollTo(0, 0); } catch (err) {}
-    }
-    renderStatus();
-    syncSide();
-    applyStockWatch();
-  }
+  function syncChrome() { if (window.DeskNav && DeskNav.syncChrome) DeskNav.syncChrome(deskBridge()); }
 
   function viewportSymbols() {
     var out = [];
@@ -1504,13 +1067,7 @@
     }).catch(function () {});
   }
 
-  function flashCell(symbol, dir) {
-    var td = document.querySelector('#desk-tb tr[data-symbol="' + symbol + '"] td[data-k="last"]');
-    if (!td) return;
-    td.classList.remove("td-flash-up", "td-flash-down");
-    void td.offsetWidth;
-    td.classList.add(dir > 0 ? "td-flash-up" : "td-flash-down");
-  }
+  function flashCell(symbol, dir) { if (PD && PD.flashCell) PD.flashCell(symbol, dir); }
 
   function clearChartRetry(el) { if (window.DeskChart) DeskChart.clearChartRetry(el); }
   function stopChartRequest(el) { if (window.DeskChart) DeskChart.stopChartRequest(el); }
@@ -1525,89 +1082,8 @@
   function redrawGridChart(sym) { if (window.DeskChart) DeskChart.redrawGridChart(sym); }
   function clearCrosshair(el) { if (window.DeskChart) DeskChart.clearCrosshair(el); }
 
-  function renderStock(sym) {
-    if (stockSimple && window._sTab !== "图表") window._sTab = "图表";
-    applyStockWatch();
-    var lc = lifecycle();
-    lc.closeView("desk-stock");
-    var sc = lc.openView("desk-stock");
-    sc.track(function () {
-      abortDetailFetch();
-      releaseDetailWatch();
-      abortBottomFetch();
-      abortAnalysisFetch();
-      if (window.DeskOptions && DeskOptions.releaseIfOwned) DeskOptions.releaseIfOwned();
-    });
-    sc.interval(function () { pullQuotes(sc); }, 2000);
-    paintStockHead(sym);
-    var stockScope = sc;
-    activeStockScope = sc;
-    var periods = $("s-periods");
-    if (periods) {
-      periods.innerHTML = PERIODS.map(function (pair) {
-        return '<button type="button" class="pd' + (pair[0] === sPeriod ? " on" : "") + '" data-p="' + pair[0] + '">' + pair[1] + "</button>";
-      }).join("") +
-        '<span class="pbar-zoom"><button type="button" class="pd pz" data-zoom="in" title="放大时间轴 (滚轮向上)">+</button>' +
-        '<button type="button" class="pd pz" data-zoom="out" title="缩小时间轴 (滚轮向下)">-</button>' +
-        '<button type="button" class="pd pz" data-zoom="reset" title="重置缩放 (双击图表)">重置</button></span>';
-    }
-    if (window.DeskChart && DeskChart.mountStockChartChrome) {
-      DeskChart.mountStockChartChrome({
-        symbol: sym,
-        period: sPeriod,
-        scope: sc,
-        periodsEl: periods,
-        onSelectPeriod: function (nextP) {
-          sPeriod = nextP;
-          renderStock(stockSymbol());
-        }
-      });
-    }
-    var row = rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
-    writeStockTabs();
-    var chartOn = window._sTab === "图表";
-    var pane = $("s-pane");
-    if (pane) pane.classList.toggle("off", !chartOn);
-    if (chartOn) {
-      paintOhlc(null);
-      loadChart(sym, sPeriod, $("big-chart"), sc);
-    } else {
-      fillStockPane(sym);
-      if (!stockDetails[sym]) loadStockAnalysis(sym);
-    }
-    fillStockSide(row);
-    paintBottom(sym);
-    loadMetrics(stockScope);
-    syncPresence().then(function () { pullQuotes(stockScope); });
-  }
-
-  function switchStockTab(nextTab) {
-    var sym = stockSymbol();
-    if (!sym || !nextTab || window._sTab === nextTab) return;
-    if (window._sTab === "期权链" && nextTab !== "期权链" && window.DeskOptions && DeskOptions.releaseIfOwned) {
-      DeskOptions.releaseIfOwned();
-    }
-    window._sTab = nextTab;
-    writeStockTabs();
-    var chartOn = window._sTab === "图表";
-    var pane = $("s-pane");
-    if (pane) pane.classList.toggle("off", !chartOn);
-    if (chartOn) {
-      var chartEl = $("big-chart");
-      if (chartEl && chartEl._bars && chartEl._bars.length) {
-        paintOhlc(chartEl._bars[chartEl._bars.length - 1]);
-        if (chartEl._dirtyRefs) { chartEl._dirtyRefs = false; redrawZoomedChart(chartEl); }
-        scheduleChartResize();
-      } else {
-        paintOhlc(null);
-        loadChart(sym, sPeriod, chartEl, activeStockScope);
-      }
-    } else {
-      if (window.DeskChart && DeskChart.closePopups) DeskChart.closePopups();
-      fillStockPane(sym);
-      if (!stockDetails[sym]) loadStockAnalysis(sym);
-    }
-  }
+  function renderStock(sym) { if (window.DeskStockView) DeskStockView.renderStock(sym, deskBridge()); }
+  function switchStockTab(nextTab) { if (window.DeskStockView) DeskStockView.switchStockTab(nextTab, deskBridge()); }
 
   function analysisCtx() {
     return {
@@ -1624,50 +1100,8 @@
     };
   }
 
-  function fillStockPane(sym) {
-    if (window.DeskAnalysis) DeskAnalysis.fillStockPane(sym, analysisCtx());
-  }
-
-  function fillStockSide(row) {
-    var el = $("s-detail");
-    var split = $("s-split-d");
-    if (!el || !row || !window.DeskLongbridge) return;
-    var sideHidden = stockSideHidden;
-    if (sideHidden) {
-      el.classList.remove("on");
-      if (split) split.hidden = true;
-      paintBook();
-      syncSide();
-      return;
-    }
-    el.classList.add("on");
-    if (split) split.hidden = false;
-    if (el.style) el.style.width = clampDetailPaneW(stockDetailW, el, 300) + "px";
-    var q = quotes[row.symbol] || {};
-    var tone = priceTone(q);
-    if (DeskLongbridge.TABS.indexOf(dTab) < 0) dTab = DeskLongbridge.TABS[0];
-    el.innerHTML = '<div class="dh"><div class="dh-top">' + logoHtml(row) +
-      '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
-      '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : fmtNum(q.last, 2)) + "</span>" +
-      chHtml(q, tone) + "</div>" +
-      sessionLine(q) + '</div><div id="s-ticket"></div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(detailCtx(row)) + "</div>" +
-      DeskLongbridge.tabsHtml(dTab) + '<div id="s-detail-body"></div></div>';
-    paintTabInto(row, $("s-detail-body"));
-    var slot = $("s-ticket");
-    if (slot && window.IbkrOrderTicket && IbkrOrderTicket.mount) {
-      if (window.OrderHub && OrderHub.destroyOtherTickets) OrderHub.destroyOtherTickets(slot);
-      var node = document.createElement("div");
-      node.setAttribute("data-order-ticket", "");
-      node.setAttribute("data-symbol", row.symbol);
-      node.setAttribute("data-editable-symbol", "1");
-      slot.appendChild(node);
-      IbkrOrderTicket.mount(node);
-    }
-    paintBook();
-    syncSide();
-  }
-
-  var bottomCtrl = null;
+  function fillStockPane(sym) { if (window.DeskAnalysis) DeskAnalysis.fillStockPane(sym, analysisCtx()); }
+  function fillStockSide(row) { if (window.DeskStockView) DeskStockView.fillStockSide(row, deskBridge()); }
 
   function abortBottomFetch() { if (window.DeskAnalysis) DeskAnalysis.abortBottomFetch(); }
   function paintHoldings(sym) { if (window.DeskAnalysis) DeskAnalysis.paintHoldings(sym, analysisCtx()); }
@@ -1680,34 +1114,11 @@
     paintBottom(cur);
   }
 
-  function paintBottom(sym) {
-    if (window.DeskAnalysis) DeskAnalysis.paintBottom(sym, analysisCtx());
-  }
+  function paintBottom(sym) { if (window.DeskAnalysis) DeskAnalysis.paintBottom(sym, analysisCtx()); }
+  function paintStockCore(q) { if (window.DeskStockView) DeskStockView.paintStockCore(q, deskBridge()); }
 
-  function paintStockCore(q) {
-    var el = $("s-core");
-    if (!el) return;
-    if (!stockSimple) {
-      el.innerHTML = "";
-      return;
-    }
-    q = q || {};
-    var vol = q.vol == null || q.vol === "" ? "--" : fVol(q.vol);
-    el.innerHTML = '<div class="ohlc num">' +
-      '<span><span class="k">今开</span><span class="v">' + esc(fmtNum(q.open, 2)) + "</span></span>" +
-      '<span><span class="k">最高</span><span class="v">' + esc(fmtNum(q.high, 2)) + "</span></span>" +
-      '<span><span class="k">最低</span><span class="v">' + esc(fmtNum(q.low, 2)) + "</span></span>" +
-      '<span><span class="k">昨收</span><span class="v">' + esc(fmtNum(q.prev, 2)) + "</span></span>" +
-      '<span><span class="k">成交量</span><span class="v">' + esc(vol) + "</span></span>" +
-      "</div>";
-  }
-
-  function applyFollowList(list, wlRows) {
-    if (window.DeskFollow) DeskFollow.applyFollowList(followState, list, wlRows, followCtx());
-  }
-  function moveFollowSymbol(sym, delta) {
-    if (window.DeskFollow) DeskFollow.moveFollowSymbol(followState, sym, delta, followCtx());
-  }
+  function applyFollowList(list, wlRows) { if (window.DeskFollow) DeskFollow.applyFollowList(followState, list, wlRows, followCtx()); }
+  function moveFollowSymbol(sym, delta) { if (window.DeskFollow) DeskFollow.moveFollowSymbol(followState, sym, delta, followCtx()); }
   function openFollowTab() {
     followState.ghostOrder = [];
     group = "关注";
@@ -1715,117 +1126,17 @@
     renderList();
     syncPresence();
   }
-  function refreshCurrentPage() {
-    if (window.DeskFollow) DeskFollow.refreshCurrentPage(followState, followCtx());
-  }
-  function loadFollowSymbols() {
-    if (window.DeskFollow) DeskFollow.loadFollowSymbols(followState, followCtx());
-  }
-  function toggleFollowSymbol(sym) {
-    if (window.DeskFollow) DeskFollow.toggleFollowSymbol(followState, sym, followCtx());
-  }
-  function paintTopQuick() {
-    if (window.DeskFollow) DeskFollow.paintTopQuick(followState, followCtx());
-  }
+  function refreshCurrentPage() { if (window.DeskFollow) DeskFollow.refreshCurrentPage(followState, followCtx()); }
+  function loadFollowSymbols() { if (window.DeskFollow) DeskFollow.loadFollowSymbols(followState, followCtx()); }
+  function toggleFollowSymbol(sym) { if (window.DeskFollow) DeskFollow.toggleFollowSymbol(followState, sym, followCtx()); }
+  function paintTopQuick() { if (window.DeskFollow) DeskFollow.paintTopQuick(followState, followCtx()); }
+  function paintStockHead(sym) { if (window.DeskStockView) DeskStockView.paintStockHead(sym, deskBridge()); }
 
-  function paintStockHead(sym) {
-    paintTopQuick();
-    var q = quotes[sym] || {};
-    var named = rows.filter(function (item) { return item.symbol === sym; })[0];
-    var row = named || { symbol: sym, name: sym };
-    var head = $("s-head");
-    var tone = priceTone(q);
-    if (head) {
-      var back = '<button type="button" class="ib" id="s-back">返回</button><span class="sym">' + esc(sym) + "</span>";
-      var isFollowed = followState.symbols.indexOf(sym) >= 0;
-      var starBtn = '<button type="button" class="sq-star' + (isFollowed ? " on" : "") + '" data-follow-toggle="' + esc(sym) + '" title="加入/移出顶部「关注」快捷栏">' +
-        (isFollowed ? "★ 已关注" : "☆ 关注") + "</button>";
-      if (stockSimple) {
-        head.innerHTML = back +
-          '<span class="snm">' + esc(named && named.name ? named.name : "--") + "</span>" +
-          '<span class="sq num ' + tone + '">' + esc(q.last == null ? "--" : fmtNum(q.last, 2)) + "</span>" +
-          '<span class="schg num ' + tone + '">' + esc(fmtChg(q.chg)) + "</span>" +
-          '<span class="spct num ' + tone + '">' + esc(fmtPct(q.pct)) + "</span>" + starBtn;
-      } else {
-        head.innerHTML = back +
-          '<span class="num ' + tone + '">' + esc(q.last == null ? "--" : fmtNum(q.last, 2)) +
-          " (" + esc(fmtPct(q.pct)) + ")</span>" + starBtn;
-      }
-    }
-    paintStockCore(q);
-    paintBook();
-    var px = document.querySelector("#s-detail .px");
-    if (px) {
-      px.textContent = q.last == null ? "--" : fmtNum(q.last, 2);
-      px.className = "px num " + tone;
-    }
-    var ch = document.querySelector("#s-detail .ch");
-    if (ch) {
-      ch.className = "ch num " + tone;
-      ch.innerHTML = chInner(q);
-    }
-    var line = sessionLine(q);
-    var sess = document.querySelector("#s-detail .dsess");
-    if (line) {
-      if (sess) sess.outerHTML = line;
-      else {
-        var dp = document.querySelector("#s-detail .dp");
-        if (dp) dp.insertAdjacentHTML("afterend", line);
-      }
-    } else if (sess) sess.remove();
-    paintDetailFacts(row);
-    if (dTab === "行情") {
-      var market = $("s-detail-body");
-      if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row));
-    }
-  }
-
-  function gridSourceName() {
-    if (gridSrc === "custom") return "custom";
-    if (gridSrc && (["全部", "关注"].indexOf(gridSrc) >= 0 || (boot.groups || []).indexOf(gridSrc) >= 0)) return gridSrc;
-    return group;
-  }
-
-  function gridUniverse() {
-    var src = gridSourceName();
-    if (src === "custom") {
-      var cells = (gridCells || []).filter(function (sym) { return rows.some(function (row) { return row.symbol === sym; }); });
-      var seen = {};
-      cells.forEach(function (sym) { seen[sym] = 1; });
-      visibleRows().concat(rows).forEach(function (row) {
-        if (cells.length >= 9) return;
-        if (!seen[row.symbol]) { cells.push(row.symbol); seen[row.symbol] = 1; }
-      });
-      return cells.slice(0, gridLay).map(function (sym) {
-        return rows.filter(function (row) { return row.symbol === sym; })[0];
-      }).filter(Boolean);
-    }
-    var saved = group;
-    if (src !== group) { group = src; }
-    var list = visibleRows();
-    group = saved;
-    return list;
-  }
-
-  function gridPageList() {
-    var src = gridUniverse();
-    var n = [1, 2, 4, 6, 9].indexOf(gridLay) >= 0 ? gridLay : 9;
-    var custom = gridSourceName() === "custom";
-    var pages = custom ? 1 : Math.max(1, Math.ceil(src.length / n));
-    gridPage = custom ? 0 : Math.max(0, Math.min(gridPage, pages - 1));
-    return { list: custom ? src.slice(0, n) : src.slice(gridPage * n, gridPage * n + n), pages: pages, n: n };
-  }
-
-  function toCustomGrid() {
-    if (gridSourceName() === "custom") return;
-    var page = gridPageList();
-    var cur = page.list.map(function (row) { return row.symbol; });
-    var rest = (gridCells || []).filter(function (sym) { return cur.indexOf(sym) < 0; });
-    gridCells = cur.concat(rest).slice(0, 9);
-    gridSrc = "custom";
-    saveJSON("desk.gCells", gridCells);
-    saveJSON("desk.gSrc", gridSrc);
-  }
+  function gridSourceName() { return window.DeskGrid ? DeskGrid.gridSourceName(deskBridge()) : group; }
+  function gridUniverse() { return window.DeskGrid ? DeskGrid.gridUniverse(deskBridge()) : []; }
+  function gridPageList() { return window.DeskGrid ? DeskGrid.gridPageList(deskBridge()) : { list: [], pages: 1, n: 9 }; }
+  function toCustomGrid() { if (window.DeskGrid) DeskGrid.toCustomGrid(deskBridge()); }
+  function replaceGridCell(index, sym) { if (window.DeskGrid) DeskGrid.replaceGridCell(index, sym, deskBridge()); }
 
   function gridCtx() {
     return {
@@ -1863,9 +1174,7 @@
     };
   }
 
-  function renderGrid() {
-    if (window.DeskGrid) DeskGrid.renderGrid(gridCtx());
-  }
+  function renderGrid() { if (window.DeskGrid) DeskGrid.renderGrid(gridCtx()); }
 
   function onSnapshot(snap) {
     if (!snap) return;
@@ -1875,9 +1184,7 @@
     if (sym && window.DeskChart && DeskChart.syncHoldingsFromSnapshot) DeskChart.syncHoldingsFromSnapshot(snap, sym);
   }
 
-  function paintPushedChart(msg) {
-    if (window.DeskChart) DeskChart.paintPushedChart(msg, sPeriod);
-  }
+  function paintPushedChart(msg) { if (window.DeskChart) DeskChart.paintPushedChart(msg, sPeriod); }
 
   function onStock(msg) {
     if (!msg || !msg.symbol) return;
@@ -1886,173 +1193,13 @@
     if (sym === stockSymbol()) paintPushedChart(msg);
   }
 
-  function openCmd(opt) {
-    cmd.open = true;
-    cmd.idx = 0;
-    cmdPick = opt && opt.pick ? opt.pick : null;
-    var mask = $("cmd");
-    if (mask) {
-      mask.hidden = false;
-      mask.classList.toggle("at", !!(opt && opt.anchor));
-    }
-    var input = $("cmdq");
-    var box = mask ? mask.querySelector(".cmdbox") : null;
-    if (box && opt && opt.anchor) {
-      var rect = opt.anchor.getBoundingClientRect();
-      box.style.left = Math.max(8, rect.left) + "px";
-      box.style.top = Math.max(8, rect.bottom + 4) + "px";
-    } else if (box) {
-      box.style.left = "";
-      box.style.top = "";
-    }
-    if (input) {
-      input.value = opt && opt.seed ? opt.seed : "";
-      input.focus();
-      var end = input.value.length;
-      if (input.setSelectionRange) input.setSelectionRange(end, end);
-    }
-    renderCmd();
-    if (window.DeskCore) DeskCore.pushEsc("desk-cmd", closeCmd);
-  }
-
-  function closeCmd() {
-    if (window.DeskCore) DeskCore.popEsc("desk-cmd");
-    cmd.open = false;
-    cmdPick = null;
-    var mask = $("cmd");
-    if (mask) { mask.hidden = true; mask.classList.remove("at"); }
-    var input = $("cmdq");
-    if (input) input.value = "";
-  }
-
-  function normalizeCmdQuery(text) {
-    var v = String(text || "").replace(/[\uFF10-\uFF19]/g, function (ch) {
-      return String.fromCharCode(ch.charCodeAt(0) - 0xFF10 + 48);
-    });
-    v = v.replace(/[\s\u3000]+/g, "").toUpperCase();
-    if (v.slice(-3) === ".US") v = v.slice(0, -3);
-    return v;
-  }
-
-  function cmdSeedChar(key) {
-    if (!key || key.length !== 1) return "";
-    var code = key.charCodeAt(0);
-    if (code >= 0xFF10 && code <= 0xFF19) return String.fromCharCode(code - 0xFF10 + 48);
-    if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122)) return key;
-    return "";
-  }
-
-  function cmdLookup(sym) {
-    var key = String(sym || "").trim().toUpperCase();
-    if (!key) return null;
-    var i;
-    for (i = 0; i < rows.length; i++) {
-      if (String(rows[i].symbol || "").trim().toUpperCase() === key) return { symbol: key, name: rows[i].name || key };
-    }
-    var catalog = boot.catalog || [];
-    for (i = 0; i < catalog.length; i++) {
-      if (String(catalog[i].symbol || "").trim().toUpperCase() === key) return { symbol: key, name: catalog[i].name || key };
-    }
-    return { symbol: key, name: key };
-  }
-
-  function cmdPool() {
-    var seen = {};
-    var out = [];
-    function push(row) {
-      var item = cmdLookup(row && row.symbol);
-      if (!item || seen[item.symbol]) return;
-      seen[item.symbol] = 1;
-      out.push(item);
-    }
-    rows.forEach(push);
-    (boot.catalog || []).forEach(push);
-    return out;
-  }
-
-  function cmdItems(text) {
-    var v = normalizeCmdQuery(text);
-    if (!v) {
-      var seen = {};
-      var out = [];
-      recent.concat(watch).forEach(function (sym) {
-        var key = String(sym || "").trim().toUpperCase();
-        if (!key || seen[key]) return;
-        seen[key] = 1;
-        out.push(cmdLookup(key));
-      });
-      return out;
-    }
-    function rank(row) {
-      var sym = row.symbol.toUpperCase();
-      var name = String(row.name || "").toUpperCase();
-      if (sym === v) return 0;
-      if (sym.indexOf(v) === 0) return 1;
-      if (name.indexOf(v) === 0) return 2;
-      return 3;
-    }
-    var list = cmdPool().filter(function (row) {
-      return row.symbol.toUpperCase().indexOf(v) >= 0 || String(row.name || "").toUpperCase().indexOf(v) >= 0;
-    });
-    var forced = null;
-    if (/^[A-Z]{1,5}(\.[A-Z])?$/.test(v) && !list.some(function (row) { return row.symbol.toUpperCase() === v; })) {
-      forced = { symbol: v, name: v };
-    }
-    var ranked = list.sort(function (a, b) { return rank(a) - rank(b); });
-    if (!forced) return ranked.slice(0, 50);
-    ranked = ranked.slice(0, 49);
-    ranked.push(forced);
-    return ranked;
-  }
-
-  function renderCmd() {
-    var host = $("cmdl");
-    var input = $("cmdq");
-    if (!host) return;
-    cmd.list = cmdItems(input ? input.value : "");
-    if (cmd.idx >= cmd.list.length) cmd.idx = Math.max(0, cmd.list.length - 1);
-    var heart = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16.5s-6.5-3.9-6.5-8.3A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 6.5 2.2c0 4.4-6.5 8.3-6.5 8.3z"/></svg>';
-    host.innerHTML = cmd.list.length ? cmd.list.map(function (row, i) {
-      var on = watch.indexOf(row.symbol) >= 0;
-      return '<div class="cmd-r' + (i === cmd.idx ? " on" : "") + '" data-i="' + i + '">' + logoHtml(row) +
-        '<span class="nm">' + esc(row.name || row.symbol) +
-        '</span><span class="cd">' + esc(row.symbol) + '</span><span class="mk3">US</span><button type="button" class="ht' +
-        (on ? " on" : "") + '" data-ht="' + esc(row.symbol) + '">' + heart + "</button></div>";
-    }).join("") : '<div class="cmd-empty"></div>';
-  }
-
-  function replaceGridCell(index, sym) {
-    toCustomGrid();
-    var cells = (gridCells || []).slice();
-    var found = cells.indexOf(sym);
-    if (found >= 0 && found !== index) cells[found] = cells[index];
-    cells[index] = sym;
-    gridCells = cells;
-    saveJSON("desk.gCells", gridCells);
-    renderGrid();
-  }
-
-  function renderScreener() {
-    if (window.DeskGrid) DeskGrid.renderScreener(gridCtx());
-  }
-
-  function remember(sym) {
-    recent = recent.filter(function (item) { return item !== sym; });
-    recent.unshift(sym);
-    recent = recent.slice(0, 30);
-    saveJSON("desk.recent", recent);
-    lifecycle().cache("desk-recent", 30).set(sym, sym);
-  }
-
-  function chooseCmd(row) {
-    if (!row) return;
-    var pick = cmdPick;
-    remember(row.symbol);
-    closeCmd();
-    if (pick) { pick(row.symbol); return; }
-    selected = row.symbol;
-    location.hash = "stock/" + row.symbol;
-  }
+  function openCmd(opt) { if (window.DeskCmd) DeskCmd.openCmd(opt, deskBridge()); }
+  function closeCmd() { if (window.DeskCmd) DeskCmd.closeCmd(deskBridge()); }
+  function cmdSeedChar(key) { return window.DeskCmd ? DeskCmd.cmdSeedChar(key) : ""; }
+  function cmdItems(text) { return window.DeskCmd ? DeskCmd.cmdItems(text, deskBridge()) : []; }
+  function renderCmd() { if (window.DeskCmd) DeskCmd.renderCmd(deskBridge()); }
+  function renderScreener() { if (window.DeskGrid) DeskGrid.renderScreener(gridCtx()); }
+  function chooseCmd(row) { if (window.DeskCmd) DeskCmd.chooseCmd(row, deskBridge()); }
 
   function toggleWatch(sym) {
     var i = watch.indexOf(sym);
@@ -2068,62 +1215,8 @@
     if (isListHash(hashPage())) renderList();
   }
 
-  function enforceNarrowSplit(preferAI) {
-    var mask = $("ai-mask");
-    var aiOpen = !!(mask && !mask.hidden);
-    if (!isNarrowViewport() || !aiOpen || isFloatingAI(mask)) {
-      if (narrowDetailMuted) {
-        narrowDetailMuted = false;
-        if (isListHash(hashPage()) && !stockSymbol()) renderDetail();
-      }
-      return;
-    }
-    if (!preferAI) return;
-    var sym = stockSymbol();
-    if (sym && !stockSideHidden) {
-      stockSideHidden = true;
-      var row = rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
-      fillStockSide(row);
-      syncSide();
-    }
-    if (isListHash(hashPage()) && !sym && !effectiveListSideHidden()) {
-      if (gridOn && !window.__DESK_TEST) gridSideOpen = false;
-      else narrowDetailMuted = true;
-      renderDetail();
-    }
-    if (window.DeskBooks && DeskBooks.collapseSideForNarrow) DeskBooks.collapseSideForNarrow();
-  }
-
-  function toggleAI(force) {
-    var mask = $("ai-mask");
-    if (!mask) return;
-    var nextHidden = force == null ? !mask.hidden : !force;
-    mask.hidden = nextHidden;
-    mask.classList.remove("is-full");
-    try { localStorage.setItem("desk.aiOpen", nextHidden ? "0" : "1"); } catch (_e) {}
-    var btn = $("btn-ai");
-    if (btn) btn.classList.toggle("on", !mask.hidden);
-    var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
-    if (navAi) navAi.classList.toggle("on", !mask.hidden);
-    enforceNarrowSplit(!nextHidden);
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(function () {
-        if (typeof window.dispatchEvent === "function" && typeof Event === "function") {
-          window.dispatchEvent(new Event("resize"));
-        }
-      });
-    }
-    if (!mask.hidden) {
-      if (window.DeskCore && window.DeskCore.pushEsc) {
-        window.DeskCore.pushEsc("ai-dock", function () { toggleAI(false); });
-      }
-      if (window.DeskAI && window.DeskAI.onOpen) window.DeskAI.onOpen();
-      var input = $("ai-q");
-      if (input) input.focus();
-    } else if (window.DeskCore && window.DeskCore.popEsc) {
-      window.DeskCore.popEsc("ai-dock");
-    }
-  }
+  function enforceNarrowSplit(preferAI) { if (window.DeskNav && DeskNav.enforceNarrowSplit) DeskNav.enforceNarrowSplit(preferAI, deskBridge()); }
+  function toggleAI(force) { if (window.DeskNav && DeskNav.toggleAI) DeskNav.toggleAI(force, deskBridge()); }
 
   function typing(target) {
     if (!target) return false;
@@ -2223,404 +1316,19 @@
       syncChrome: syncChrome,
       toggleWatch: toggleWatch,
       setGridPeriod: function (gp) { gridPeriod = gp; saveJSON("desk.gPeriod", gridPeriod); renderGrid(); },
-      toggleGridSourceMenu: function (gSrc) {
-        var menu = $("g-menu");
-        if (!menu) {
-          menu = document.createElement("div"); menu.id = "g-menu"; menu.className = "pop gmenu"; document.body.appendChild(menu);
-        }
-        var src = gridSourceName();
-        var names = ["custom"].concat(["全部"].concat(boot.groups || []).concat(["关注"]));
-        menu.innerHTML = names.map(function (name) {
-          var label = name === "custom" ? "自定义" : name;
-          var on = (name === "custom" && src === "custom") || name === src;
-          return '<button type="button" data-src="' + esc(name) + '"' + (on ? ' class="on"' : "") + ">" + esc(label) + "</button>";
-        }).join("");
-        menu.classList.add("on");
-        var rect = gSrc.getBoundingClientRect();
-        menu.style.left = rect.left + "px"; menu.style.top = (rect.bottom + 4) + "px";
-      },
-      onDocumentClick: function (event) {
-        var srcBtn = event.target.closest("[data-src]");
-        if (srcBtn && event.target.closest("#g-menu")) {
-          var value = srcBtn.getAttribute("data-src");
-          if (value === "custom") { toCustomGrid(); gridSrc = "custom"; }
-          else { gridSrc = value; gridPage = 0; group = value; renderTabs(); }
-          saveJSON("desk.gSrc", gridSrc);
-          var menu = $("g-menu");
-          if (menu) menu.classList.remove("on");
-          renderList(); return;
-        }
-        if (!event.target.closest("#g-src") && !event.target.closest("#g-menu")) {
-          var open = $("g-menu");
-          if (open) open.classList.remove("on");
-        }
-        if (event.target.closest("[data-watch]")) { toggleStockWatch(); return; }
-        if (event.target.closest("[data-confirm-for]")) return;
-        if (event.target.closest("[data-side]")) { toggleSide(); return; }
-        var act = event.target.closest("[data-act]");
-        if (act && act.getAttribute("data-act") === "bkclose") {
-          bookOpenPref = false; window._bookForce = false; saveJSON("desk.bookOpen", false); paintBook();
-        }
-        if (act && act.getAttribute("data-act") === "bkopen") {
-          bookOpenPref = true; window._bookForce = window.matchMedia && window.matchMedia("(max-width: 1099px)").matches;
-          saveJSON("desk.bookOpen", true); syncPresence(); paintBook();
-        }
-        var st = event.target.closest("[data-st]");
-        if (st) switchStockTab(st.getAttribute("data-st"));
-        var bt = event.target.closest("[data-b]");
-        if (bt) { bTab = bTab === bt.getAttribute("data-b") ? "" : bt.getAttribute("data-b"); paintBottom(stockSymbol()); }
-        var bact = event.target.closest("[data-bact]");
-        if (bact) handleBottomAction(bact);
-        if (event.target.closest("[data-refresh-news]")) loadTodayNews(stockSymbol(), true);
-        var nf = event.target.closest("[data-news-filter]");
-        if (nf) {
-          todayNewsFilter = nf.getAttribute("data-news-filter") || "all";
-          if (stockSymbol() && window._sTab === "今日") fillStockPane(stockSymbol());
-        }
-      },
-      screenerCtx: function () {
-        function syncActivePresetFromCfg() {
-          if (scrState.preset === 0) {
-            scrState.cap = [String(screeningCfg.min_mcap_yi_usd), ""];
-            scrState.adr20 = [String(screeningCfg.min_adr20_pct), ""];
-            scrState.spread = ["", String(screeningCfg.max_spread_pct)];
-            scrState.liq = [String(screeningCfg.min_liquidity_score), ""];
-          } else if (scrState.preset === 1) {
-            scrState.cap = [String(screeningCfg.min_mcap_yi_usd), ""];
-          } else if (scrState.preset === 2) {
-            scrState.cap = [String(screeningCfg.mega_mcap_yi_usd), ""];
-          }
-          saveJSON("desk.scr", scrState);
-        }
-        return {
-          getScrState: function () { return scrState; },
-          setScrState: function (next) { scrState = next; },
-          saveScrState: function () { saveJSON("desk.scr", scrState); },
-          getScreeningCfg: function () { return screeningCfg; },
-          saveScreeningCfg: function (nextCfg) {
-            if (!window.fetch) return;
-            fetch("/api/picks/screening-config", {
-              method: "PUT",
-              credentials: "same-origin",
-              headers: { "Content-Type": "application/json", Accept: "application/json" },
-              body: JSON.stringify(nextCfg || {})
-            }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-              if (!d || !d.config) return;
-              screeningCfg = Object.assign({}, screeningCfg, d.config);
-              syncActivePresetFromCfg();
-              renderScreener();
-            }).catch(function () {});
-          },
-          resetScreeningCfg: function () {
-            if (!window.fetch) return;
-            fetch("/api/picks/screening-config/reset", {
-              method: "POST",
-              credentials: "same-origin",
-              headers: { Accept: "application/json" }
-            }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-              if (!d || !d.config) return;
-              screeningCfg = Object.assign({}, screeningCfg, d.config);
-              syncActivePresetFromCfg();
-              renderScreener();
-            }).catch(function () {});
-          },
-          runManualScan: function () {
-            if (!window.fetch || scanBusy) return;
-            scanBusy = true;
-            renderScreener();
-            fetch("/api/picks/scan", {
-              method: "POST",
-              credentials: "same-origin",
-              headers: { Accept: "application/json" }
-            }).then(function (r) { return r.ok ? r.json() : null; }).then(function (body) {
-              scanBusy = false;
-              if (body && body.screening) screeningCfg = Object.assign({}, screeningCfg, body.screening);
-              if (body && Array.isArray(body.rows)) {
-                metrics = {};
-                body.rows.forEach(function (row) {
-                  if (!row || !row.symbol) return;
-                  var item = {};
-                  METRIC_KEYS.forEach(function (key) { item[key] = row[key] == null ? null : row[key]; });
-                  metrics[row.symbol] = item;
-                });
-              }
-              if (scrState.preset == null || scrState.preset === 0) {
-                scrState.preset = 0;
-                scrState.sectors = [];
-                scrState.up = false;
-                scrState.pe = ["", ""];
-                scrState.dy = ["", ""];
-                scrState.ivr = ["", ""];
-                scrState.rs = ["", ""];
-                scrState.page = 0;
-                syncActivePresetFromCfg();
-                if (window.DeskTable && typeof DeskTable.applyPreset === "function") {
-                  DeskTable.applyPreset("screener", SCR_SCHEMA, "high_vol");
-                }
-              }
-              renderBody();
-              renderScreener();
-            }).catch(function () {
-              scanBusy = false;
-              renderScreener();
-            });
-          },
-          addCheckedToWatch: function (checked) {
-            Object.keys(checked || {}).forEach(function (sym) { if (checked[sym] && watch.indexOf(sym) < 0) watch.push(sym); });
-            saveJSON("desk.watch", watch);
-          },
-          renderScreener: renderScreener,
-          openListedStock: openListedStock
-        };
-      },
+      toggleGridSourceMenu: function (gSrc) { if (window.DeskGrid) DeskGrid.toggleGridSourceMenu(gSrc, deskBridge()); },
+      onDocumentClick: function (event) { if (window.DeskNav && DeskNav.handleDocumentClick) DeskNav.handleDocumentClick(event, deskBridge()); },
+      screenerCtx: function () { return window.DeskGrid ? DeskGrid.createScreenerCtx(deskBridge()) : {}; },
       onResize: function () { enforceNarrowSplit(true); syncDetailWidths(); scheduleChartResize(); },
       onVisible: function () { if (listScope || activeStockScope) pullQuotes(listScope || activeStockScope); }
     };
   }
 
-  function onKey(event) {
-    if (window.DeskNav && DeskNav.handleFlyoutEsc && DeskNav.handleFlyoutEsc(event)) return;
-    var key = event.key;
-    var meta = event.metaKey || event.ctrlKey;
-    if (meta && (key === "k" || key === "K")) {
-      event.preventDefault();
-      openCmd();
-      return;
-    }
-    if (meta && (key === "j" || key === "J")) {
-      event.preventDefault();
-      var m = $("ai-mask");
-      toggleAI(m ? m.hidden : true, false);
-      return;
-    }
-    if (
-      (key === "/" || key === "、") &&
-      !event.isComposing &&
-      event.keyCode !== 229 &&
-      event.target !== $("cmdq") &&
-      (!typing(event.target) || (event.target && event.target.id === "desk-q" && key === "/")) &&
-      !cmd.open
-    ) {
-      event.preventDefault();
-      openCmd();
-      return;
-    }
-    if (!cmd.open) {
-      if (typing(event.target)) return;
-      if (event.defaultPrevented) return;
-      if (event.shiftKey && String(key || "").toUpperCase() === "T") return;
-      if (!event.isComposing && event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey) {
-        var seed = cmdSeedChar(key);
-        if (seed) {
-          event.preventDefault();
-          openCmd({ seed: seed });
-          return;
-        }
-      }
-      var onStockPage = !!stockSymbol();
-      if (key === "ArrowDown" || key === "ArrowUp") {
-        var list = visibleRows();
-        if (!list.length) return;
-        var current = onStockPage ? stockSymbol() : selected;
-        var idx = list.findIndex(function (row) { return row.symbol === current; });
-        idx = key === "ArrowDown" ? Math.min(list.length - 1, idx + 1) : Math.max(0, idx - 1);
-        if (idx < 0) idx = 0;
-        var next = list[idx].symbol;
-        if (onStockPage) {
-          selected = next;
-          location.hash = "stock/" + selected;
-        } else if (next !== selected) {
-          select(next, { now: true, fromKey: true });
-        }
-        event.preventDefault();
-      }
-      if (key === "Enter" && selected && !onStockPage) openListedStock(selected);
-      if (key === "Escape") {
-        if (onStockPage) { location.hash = "picks"; return; }
-        if (hashPage() === "screener") { location.hash = "picks"; return; }
-        selected = "";
-        renderBody();
-        renderDetail();
-      }
-      return;
-    }
-    if (event.isComposing || event.keyCode === 229) return;
-    if (key === "Escape") { event.preventDefault(); closeCmd(); return; }
-    if (key === "ArrowDown") { cmd.idx = Math.min(cmd.list.length - 1, cmd.idx + 1); renderCmd(); event.preventDefault(); }
-    if (key === "ArrowUp") { cmd.idx = Math.max(0, cmd.idx - 1); renderCmd(); event.preventDefault(); }
-    if (key === "Enter" && cmd.list[cmd.idx]) { event.preventDefault(); chooseCmd(cmd.list[cmd.idx]); }
-  }
+  function onKey(event) { if (window.DeskCmd) DeskCmd.onKey(event, deskBridge()); }
 
   function bind() {
-    var tabs = $("desk-tabs");
-    if (tabs) tabs.addEventListener("click", function (event) {
-      var btn = event.target.closest("[data-g]");
-      if (!btn) return;
-      followState.ghostOrder = [];
-      group = btn.getAttribute("data-g");
-      renderList();
-      syncPresence();
-    });
-    var q = $("desk-q");
-    function suggHits() {
-      var v = (q && q.value || "").trim().toUpperCase();
-      if (!v) return [];
-      var out = [];
-      var seen = {};
-      function push(row, force) {
-        var sym = String(row.symbol || "").trim().toUpperCase();
-        if (!sym || seen[sym]) return;
-        var name = String(row.name || "");
-        if (!force && sym.indexOf(v) < 0 && name.toUpperCase().indexOf(v) < 0) return;
-        seen[sym] = 1;
-        out.push({ symbol: sym, name: name || sym });
-      }
-      rows.forEach(function (row) { push(row, false); });
-      (boot.catalog || []).forEach(function (row) { push(row, false); });
-      if (/^[A-Z]{1,5}(\.[A-Z])?$/.test(v)) push({ symbol: v, name: v }, true);
-      return out.slice(0, 10);
-    }
-    function ensureRow(symbol, name, target) {
-      var row = null;
-      for (var i = 0; i < rows.length; i++) {
-        if (rows[i].symbol === symbol) { row = rows[i]; break; }
-      }
-      if (target === "关注") {
-        if (watch.indexOf(symbol) < 0) watch.push(symbol);
-        saveJSON("desk.watch", watch);
-        if (!row) rows.push({ symbol: symbol, name: name || symbol, group: "" });
-        return;
-      }
-      if (!row) {
-        var placed = target === "全部" ? "" : target;
-        rows.push({ symbol: symbol, name: name || symbol, group: placed });
-        if (placed && (boot.groups || []).indexOf(placed) < 0) boot.groups = (boot.groups || []).concat([placed]);
-        return;
-      }
-      if (target === "全部" || row.group === target) return;
-      var extra = row.extra ? row.extra.slice() : [];
-      if (extra.indexOf(target) < 0) extra.push(target);
-      row.extra = extra;
-    }
-    function addToGroup(symbol, name) {
-      var target = group || "全部";
-      fetch("/api/picks/groups", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ symbol: symbol, name: name || "", group: target })
-      }).then(function (res) {
-        return res.json();
-      }).then(function (data) {
-        if (!data || !data.ok) return;
-        ensureRow(data.symbol || symbol, data.name || name || symbol, data.group || target);
-        selected = data.symbol || symbol;
-        query = "";
-        if (q) q.value = "";
-        renderList();
-        var detail = $("detail");
-        if (detail && detail.classList.contains("on")) renderDetail();
-        syncPresence();
-      }).catch(function () {});
-    }
-    function takeSugg(row) {
-      if (!row || !row.symbol) return;
-      query = "";
-      if (q) q.value = "";
-      var box = $("desk-sugg");
-      if (box) box.classList.remove("on");
-      suggList = [];
-      renderBody();
-      addToGroup(row.symbol, row.name || "");
-    }
-    function paintSugg() {
-      var sugg = $("desk-sugg");
-      if (!sugg) return;
-      suggList = suggHits();
-      if (suggIdx >= suggList.length) suggIdx = Math.max(0, suggList.length - 1);
-      sugg.classList.toggle("on", suggList.length > 0);
-      sugg.innerHTML = suggList.map(function (row, i) {
-        var on = watch.indexOf(row.symbol) >= 0;
-        return '<div class="sg' + (i === suggIdx ? " on" : "") + '" data-symbol="' + esc(row.symbol) + '">' + logoHtml(row) + '<span class="mk">US</span><span>' + esc(row.symbol) +
-          '</span><span class="nm">' + esc(row.name || "") + '</span><button type="button" class="add" data-w="' + esc(row.symbol) + '">' + (on ? "♥" : "+") + "</button></div>";
-      }).join("");
-    }
-    if (q) q.addEventListener("input", function () {
-      query = q.value.trim();
-      suggIdx = 0;
-      renderBody();
-      paintSugg();
-    });
-    if (q) q.addEventListener("keydown", function (event) {
-      if (event.isComposing || event.keyCode === 229) return;
-      if (event.key === "ArrowDown") { suggIdx = Math.min(suggList.length - 1, suggIdx + 1); paintSugg(); event.preventDefault(); }
-      if (event.key === "ArrowUp") { suggIdx = Math.max(0, suggIdx - 1); paintSugg(); event.preventDefault(); }
-      if (event.key === "Enter" && suggList[suggIdx]) {
-        event.preventDefault();
-        takeSugg(suggList[suggIdx]);
-      }
-      if (event.key === "Escape") {
-        q.value = "";
-        query = "";
-        renderBody();
-        var box = $("desk-sugg");
-        if (box) box.classList.remove("on");
-        q.blur();
-      }
-    });
-    var sugg = $("desk-sugg");
-    if (sugg) sugg.addEventListener("mousedown", function (event) {
-      var heart = event.target.closest("[data-w]");
-      if (heart) { event.preventDefault(); toggleWatch(heart.getAttribute("data-w")); paintSugg(); return; }
-      var row = event.target.closest("[data-symbol]");
-      if (!row) return;
-      event.preventDefault();
-      var sym = row.getAttribute("data-symbol");
-      var picked = null;
-      for (var i = 0; i < suggList.length; i++) {
-        if (suggList[i].symbol === sym) picked = suggList[i];
-      }
-      takeSugg(picked || { symbol: sym, name: sym });
-    });
-    var tb = $("desk-tb");
-    if (tb) {
-      tb.addEventListener("click", function (event) {
-        var mv = event.target.closest("[data-follow-move]");
-        if (mv) {
-          event.preventDefault();
-          event.stopPropagation();
-          moveFollowSymbol(mv.getAttribute("data-mv-sym"), Number(mv.getAttribute("data-follow-move")));
-          return;
-        }
-        var star = event.target.closest("[data-follow-toggle]");
-        if (star) {
-          event.preventDefault();
-          event.stopPropagation();
-          toggleFollowSymbol(star.getAttribute("data-follow-toggle"));
-          return;
-        }
-        if (event.target.closest("a")) return;
-        var tr = event.target.closest("tr[data-symbol]");
-        if (!tr) return;
-        if (event.detail > 1) {
-          clearTimeout(rowClickTimer);
-          rowClickTimer = 0;
-          return;
-        }
-        select(tr.getAttribute("data-symbol"));
-      });
-      tb.addEventListener("dblclick", function (event) {
-        if (event.target.closest("[data-follow-toggle], [data-follow-move]")) return;
-        var tr = event.target.closest("tr[data-symbol]");
-        if (tr) openListedStock(tr.getAttribute("data-symbol"));
-      });
-    }
-    var wrap = $("desk-tablewrap");
-    if (wrap) wrap.addEventListener("scroll", function () {
-      listScrollTop = wrap.scrollTop || 0;
-      clearTimeout(wrap._t);
-      wrap._t = setTimeout(syncPresence, 200);
-    });
+    if (window.DeskCmd) DeskCmd.bindSearchBox(deskBridge());
+    if (window.DeskNav && DeskNav.bindListAndGridEvents) DeskNav.bindListAndGridEvents(deskBridge());
     window.addEventListener("pagehide", function () {
       clearPicksGrace();
       lastListSymbols = [];
@@ -2631,45 +1339,6 @@
     paintTopQuick();
     loadFollowSymbols();
     document.addEventListener("keydown", onKey);
-    var cmdl = $("cmdl");
-    if (cmdl) cmdl.addEventListener("mousedown", function (event) {
-      var heart = event.target.closest("[data-ht]");
-      if (heart) { event.preventDefault(); event.stopPropagation(); toggleWatch(heart.getAttribute("data-ht")); renderCmd(); return; }
-      var row = event.target.closest("[data-i]");
-      if (!row) return;
-      chooseCmd(cmd.list[Number(row.getAttribute("data-i"))]);
-    });
-    var cmdClr = $("cmd-clr");
-    if (cmdClr) cmdClr.addEventListener("click", function () { recent = []; saveJSON("desk.recent", recent); renderCmd(); });
-    var grid = $("grid");
-    if (grid) {
-      grid.addEventListener("click", function (event) {
-        var pick = event.target.closest("[data-pick]");
-        if (pick) { openCmd({ anchor: pick, pick: function (sym) { replaceGridCell(Number(pick.getAttribute("data-pick")), sym); } }); return; }
-        var cell = event.target.closest(".gc");
-        if (!cell) return;
-        if (event.detail > 1) { clearTimeout(rowClickTimer); rowClickTimer = 0; return; }
-        select(cell.getAttribute("data-symbol"));
-      });
-      grid.addEventListener("dblclick", function (event) {
-        var cell = event.target.closest(".gc");
-        if (cell) openListedStock(cell.getAttribute("data-symbol"));
-      });
-      bindGridDrag(grid);
-    }
-    ["btn-back", "btn-fwd", "btn-hist"].forEach(function (id) {
-      var btn = $(id);
-      if (!btn) return;
-      btn.addEventListener("click", function () {
-        if (id === "btn-hist") { openCmd(); return; }
-        if (id === "btn-back") history.back();
-        if (id === "btn-fwd") history.forward();
-      });
-    });
-    var quickOrdBtn = $("btn-quick-order");
-    if (quickOrdBtn) quickOrdBtn.addEventListener("click", function () {
-      if (window.OrderHub && OrderHub.toggleQuickDrawer) OrderHub.toggleQuickDrawer();
-    });
     if (window.DeskNav && DeskNav.bindChromeEvents) DeskNav.bindChromeEvents(navCtx());
   }
 

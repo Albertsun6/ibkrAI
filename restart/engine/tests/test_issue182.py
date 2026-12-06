@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
 HTML = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
 DESK_JS = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+STOCK_VIEW_JS = (WEB / "static" / "desk-stock-view.js").read_text(encoding="utf-8")
 DESK_CSS = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
 
 
@@ -51,7 +52,7 @@ def test_detail_head_drops_close_follow_and_enter():
     assert 'data-act="fav"' not in head
     assert "关注" not in head
     assert "进入" not in head
-    assert "今开" in DESK_JS
+    assert "今开" in STOCK_VIEW_JS
     assert "data-order-ticket" in DESK_JS
     assert "IbkrOrderTicket" in DESK_JS
 
@@ -63,7 +64,7 @@ def test_side_toggle_follows_the_demo():
     assert 'loadJSON("desk.sideHidden", false)' in DESK_JS
     assert 'sideShown() ? "隐藏" : "显示"' in DESK_JS
     assert "setTimeout(function () { showTip(el); }, 150)" in DESK_JS
-    assert "sideHidden" in _slice(DESK_JS, "function fillStockSide", "function paintStockCore")
+    assert "sideHidden" in _slice(STOCK_VIEW_JS, "function fillStockSide", "function renderStock")
     assert ".tipx" in DESK_CSS
     assert "--c-side-hover" in DESK_CSS
     top = _slice(HTML, 'class="topbar"', "</header>")

@@ -37,6 +37,7 @@ from ibkr_engine.fills import (
 from ibkr_engine.grokbot import panel_grokbot_status
 from ibkr_engine.listfmt import cost_amount, is_fresh
 from ibkr_engine.models import AccountPnL, EngineStatus, Position, is_manual_order, order_source_zh
+from ibkr_engine.position_protection import summarize_position_protection
 from ibkr_engine.quote_display import apply_position_quote, positions_stamp_text
 from ibkr_engine.state_machine import _parse_ts
 from ibkr_engine.us_session import last_us_equity_session, session_status
@@ -356,6 +357,7 @@ class EngineSnapshotMixin:
         def pub(draft: dict[str, object]) -> dict[str, object]:
             return _draft(draft, now=card_now, cfg=self.cfg, cushion=card_cushion)
 
+        open_order_rows = self._open_order_rows(orders, amend_counts=amend_counts)
         return {
             "status": {
                 "paused": st.paused,
@@ -397,9 +399,13 @@ class EngineSnapshotMixin:
                     self.cfg.grokbot_webhook_key,
                 ),
             },
-            "positions": self._position_views(positions, nlv=pnl.net_liquidation),
+            "positions": self._position_views(
+                positions,
+                nlv=pnl.net_liquidation,
+                open_orders=open_order_rows,
+            ),
             "day_ranges": self._day_ranges(),
-            "open_orders": self._open_order_rows(orders, amend_counts=amend_counts),
+            "open_orders": open_order_rows,
             "executions_today": [_exec(e) for e in self._executions_today()],
             "fills": fills,
             "fills_default_day": fills_day,
@@ -788,11 +794,17 @@ class EngineSnapshotMixin:
                 out[sym] = quote
         return out
 
-    def _position_views(self, positions: list[Position], nlv: float = 0.0) -> list[dict]:
+    def _position_views(
+        self,
+        positions: list[Position],
+        nlv: float = 0.0,
+        open_orders: list[dict] | None = None,
+    ) -> list[dict]:
         indexed = self._quotes_indexed()
         overnight = self._overnight_indexed()
         session = session_status(self.clock.now_et())
         connected = bool(self.broker.is_connected())
+        active_orders = list(open_orders or [])
         stock_px: dict[str, float] = {}
         for pos in positions:
             if pos.sec_type == "OPT" or not pos.market_price or pos.market_price <= 0:
@@ -813,6 +825,9 @@ class EngineSnapshotMixin:
                 cache=self._daily_cache,
                 now=self.clock.now_et(),
             )
+            prot = summarize_position_protection(pos, active_orders, connected=connected)
+            view["protection"] = prot
+            view["available_close_qty"] = prot["available_close_qty"]
             views.append(view)
         return views
 

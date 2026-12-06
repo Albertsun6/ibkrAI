@@ -18,6 +18,7 @@ _ROLE_COLUMNS = {
     "stop_loss": ("stop_loss_order_id", "stop_loss_perm_id"),
 }
 _EXTRA_ROLE = {"parent": "parent", "take_profit": "take_profit", "stop": "stop_loss"}
+_CANCELLED_LEG = frozenset({"cancelled", "canceled", "apicancelled", "inactive"})
 _CLOSED_LEG = frozenset(
     {"filled", "cancelled", "canceled", "apicancelled", "inactive", "cancel_sent"}
 )
@@ -41,8 +42,16 @@ def _as_int(value: Any) -> int:
         return 0
 
 
+def _as_float(value: Any) -> float:
+    try:
+        n = float(value or 0.0)
+        return n if n == n and n > 0 else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _blank() -> dict[str, dict[str, Any]]:
-    return {role: {"order_id": 0, "perm_id": 0, "status": ""} for role in ROLES}
+    return {role: {"order_id": 0, "perm_id": 0, "status": "", "filled": 0.0} for role in ROLES}
 
 
 def is_bracket_draft(draft) -> bool:
@@ -75,6 +84,7 @@ def _from_extra(extra: dict) -> dict[str, dict[str, Any]] | None:
                 "order_id": oid,
                 "perm_id": pid,
                 "status": str(item.get("status") or ""),
+                "filled": _as_float(item.get("filled")),
             }
     if found:
         return rec
@@ -109,6 +119,7 @@ def _merge(primary: dict[str, dict[str, Any]], fallback: dict[str, dict[str, Any
             primary[role]["perm_id"] = fallback[role]["perm_id"]
         if not primary[role]["status"] and fallback[role]["status"]:
             primary[role]["status"] = fallback[role]["status"]
+        primary[role]["filled"] = max(_as_float(primary[role].get("filled")), _as_float(fallback[role].get("filled")))
     return primary
 
 
@@ -142,10 +153,11 @@ def read_record(conn: sqlite3.Connection, draft) -> dict[str, dict[str, Any]] | 
         pid = _as_int(row[pid_col])
         if oid or pid:
             found = True
-        rec[role] = {"order_id": oid, "perm_id": pid, "status": ""}
+        rec[role] = {"order_id": oid, "perm_id": pid, "status": "", "filled": 0.0}
     if extra_rec:
         for role in ROLES:
             rec[role]["status"] = extra_rec[role]["status"]
+            rec[role]["filled"] = _as_float(extra_rec[role].get("filled"))
     if not found:
         return extra_rec
     return _merge(rec, extra_rec)
@@ -172,6 +184,7 @@ def save_record(store, draft_id: str, rec: dict[str, dict[str, Any]]) -> None:
             "order_id": _as_int(item.get("order_id")),
             "perm_id": _as_int(item.get("perm_id")),
             "status": str(item.get("status") or ""),
+            "filled": _as_float(item.get("filled")),
         }
     extra["bracket"] = True
     extra["bracket_ids"] = stored
@@ -312,6 +325,7 @@ def note_observed_leg(store, draft, order) -> str | None:
     oid = _as_int(getattr(order, "ib_order_id", 0))
     pid = _as_int(getattr(order, "perm_id", 0))
     status = str(getattr(order, "status", "") or "")
+    filled = _as_float(getattr(order, "filled", 0.0))
     leg = record[role]
     dirty = False
     if oid and not leg["order_id"]:
@@ -323,12 +337,122 @@ def note_observed_leg(store, draft, order) -> str | None:
     if status and leg["status"] != status:
         leg["status"] = status
         dirty = True
+    if filled > _as_float(leg.get("filled")) + 1e-9:
+        leg["filled"] = filled
+        dirty = True
     parent = _as_int(record["parent"]["order_id"])
     if parent and _as_int(getattr(draft, "ib_order_id", 0)) != parent:
         dirty = True
     if dirty:
         save_record(store, draft.id, record)
     return role
+
+
+def reconcile_oca_pair_state(store, draft, *, last_order: Any = None):
+    """独立持仓 OCA 组（parent_order_id=0）按双腿成交与终态聚合驱动草稿状态机。"""
+    from ibkr_engine.constants import DraftState, TERMINAL_STATES
+
+    fresh = store.get_draft(draft.id) or draft
+    extra = dict(fresh.extra or {})
+    if not extra.get("oca_pair"):
+        return fresh
+    record = read_record(store.conn, fresh)
+    if not record or _as_int(record["parent"]["order_id"]) > 0:
+        return fresh
+
+    registered: list[tuple[str, int, str, float]] = []
+    total_filled = 0.0
+    weighted_px = 0.0
+    exec_qty_total = 0.0
+    filled_leg_oid = 0
+    for role in ("take_profit", "stop_loss"):
+        leg = record.get(role) or {}
+        oid = _as_int(leg.get("order_id"))
+        if not oid:
+            continue
+        leg_status = str(leg.get("status") or "").strip().lower()
+        leg_filled = _as_float(leg.get("filled"))
+        try:
+            erows = store.conn.execute(
+                "SELECT qty, price FROM observed_executions WHERE ib_order_id = ?",
+                (oid,),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            erows = []
+        exec_sum = 0.0
+        for er in erows:
+            q = _as_float(er["qty"])
+            p = _as_float(er["price"])
+            exec_sum += q
+            if q > 0 and p > 0:
+                weighted_px += q * p
+                exec_qty_total += q
+        effective_filled = max(leg_filled, exec_sum)
+        if effective_filled > 1e-9 and not filled_leg_oid:
+            filled_leg_oid = oid
+        total_filled += effective_filled
+        registered.append((role, oid, leg_status, effective_filled))
+
+    if not registered:
+        return fresh
+
+    avg_px = (weighted_px / exec_qty_total) if exec_qty_total > 1e-9 else float(fresh.avg_fill_price or 0.0)
+    extra_dirty = False
+    if total_filled > float(fresh.qty or 0.0) + 1e-9 and not extra.get("oca_overfill_warning"):
+        extra["oca_overfill_warning"] = True
+        extra_dirty = True
+    all_cancelled = all(st in _CANCELLED_LEG for _, _, st, _ in registered)
+    all_closed = all(st in _CLOSED_LEG for _, _, st, _ in registered)
+    if 1e-9 < total_filled < float(fresh.qty or 0.0) - 1e-9 and all_closed and not extra.get("oca_partial_unprotected"):
+        extra["oca_partial_unprotected"] = True
+        extra_dirty = True
+    rej = str(getattr(last_order, "reject_reason", "") or "").strip() if last_order is not None else ""
+    if rej and extra.get("reject_reason") != rej:
+        extra["reject_reason"] = rej
+        extra_dirty = True
+    if extra_dirty:
+        store.set_extra(fresh.id, extra)
+        fresh = store.get_draft(fresh.id) or fresh
+
+    keep_oid = filled_leg_oid or int(fresh.ib_order_id or 0) or registered[0][1]
+    if total_filled + 1e-9 >= float(fresh.qty or 0.0) and float(fresh.qty or 0.0) > 0:
+        if fresh.state not in TERMINAL_STATES:
+            return store.transition(
+                fresh.id,
+                DraftState.FILLED,
+                "oca leg filled",
+                filled_qty=total_filled,
+                avg_fill_price=avg_px,
+                ib_order_id=keep_oid,
+            )
+        if fresh.state == DraftState.FILLED and total_filled > float(fresh.filled_qty or 0.0) + 1e-9:
+            with transaction(store.conn):
+                store.conn.execute(
+                    "UPDATE drafts SET filled_qty = ?, avg_fill_price = ?, updated_at = ? WHERE id = ?",
+                    (total_filled, avg_px, store._now(), fresh.id),
+                )
+        return store.get_draft(fresh.id) or fresh
+
+    if total_filled > 1e-9:
+        if fresh.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL}:
+            return store.transition(
+                fresh.id,
+                DraftState.PARTIAL_FILL,
+                "oca leg partial fill",
+                filled_qty=total_filled,
+                avg_fill_price=avg_px,
+                ib_order_id=keep_oid,
+            )
+        return store.get_draft(fresh.id) or fresh
+
+    if all_cancelled and fresh.state not in TERMINAL_STATES:
+        return store.transition(
+            fresh.id,
+            DraftState.CANCELLED,
+            "oca all legs cancelled",
+            ib_order_id=keep_oid,
+        )
+    return store.get_draft(fresh.id) or fresh
 
 
 def amend_role(record: dict[str, dict[str, Any]] | None, credential: dict) -> str:

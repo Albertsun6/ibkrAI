@@ -1,0 +1,773 @@
+"""IbapiBroker 合约搜索、关注/桌面行情池预算、深度与逐笔成交 Mixin（只读，不含报单边界）。"""
+
+from __future__ import annotations
+
+import logging
+import math
+import threading
+import time
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from ibkr_engine.account_cards import ACCOUNT_NUMBER_TAGS, ACCOUNT_TEXT_TAGS
+from ibkr_engine.constants import (
+    ACCOUNT_SUMMARY_HARD_CAP,
+    ACCOUNT_SUMMARY_SOFT_CAP,
+    ACCOUNT_SUMMARY_TAGS,
+    MKT_DATA_DELAYED_FROZEN,
+    MKT_DATA_FROZEN,
+    MKT_DATA_LIVE,
+    TICK_ASK,
+    TICK_ASK_SIZE,
+    TICK_BID,
+    TICK_BID_SIZE,
+    TICK_CLOSE,
+    TICK_DELAYED_ASK,
+    TICK_DELAYED_ASK_SIZE,
+    TICK_DELAYED_BID,
+    TICK_DELAYED_BID_SIZE,
+    TICK_DELAYED_CLOSE,
+    TICK_DELAYED_HIGH,
+    TICK_DELAYED_LAST,
+    TICK_DELAYED_LAST_SIZE,
+    TICK_DELAYED_LOW,
+    TICK_DELAYED_OPEN,
+    TICK_DELAYED_VOLUME,
+    TICK_HIGH,
+    TICK_LAST,
+    TICK_LAST_SIZE,
+    TICK_LOW,
+    TICK_OPEN,
+    TICK_OPTION_IMPLIED_VOL,
+    TICK_VOLUME,
+    UNDERLYING_IV_GENERIC_TICKS,
+)
+from ibkr_engine.expected_range import normalize_iv
+from ibkr_engine.ib.decimals import ib_size
+from ibkr_engine.ib.detail_feed import ib_symbol
+from ibkr_engine.ib_time import parse_ib_time
+from ibkr_engine.models import (
+    AccountPnL,
+    ObservedExecution,
+    ObservedOrder,
+    Position,
+    Quote,
+    effective_quote_price,
+    order_storage_key,
+)
+
+log = logging.getLogger("ibkr_engine.ib")
+
+_DELAYED_TICKS = frozenset(
+    {
+        TICK_DELAYED_BID,
+        TICK_DELAYED_ASK,
+        TICK_DELAYED_LAST,
+        TICK_DELAYED_CLOSE,
+        TICK_DELAYED_HIGH,
+        TICK_DELAYED_LOW,
+        TICK_DELAYED_OPEN,
+        TICK_DELAYED_VOLUME,
+        TICK_DELAYED_BID_SIZE,
+        TICK_DELAYED_ASK_SIZE,
+        TICK_DELAYED_LAST_SIZE,
+    }
+)
+_BOOK_DENY = frozenset({354, 10089, 10090, 10092, 10167, 10186, 10189, 10197, 2152, 309, 310, 316, 317})
+
+
+def _finite(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or abs(number) > 1e12:
+        return None
+    return number
+
+
+def _parse_ib_time(raw: str | None) -> datetime | None:
+    return parse_ib_time(raw)
+
+
+def _ib_number(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or abs(number) > 1e100:
+        return None
+    return number
+
+
+def _matching_symbol_row(desc: Any) -> dict[str, Any] | None:
+    """reqMatchingSymbols 的一条结果。公司名在 contract.description。"""
+    if isinstance(desc, dict):
+        contract = desc.get("contract") or desc
+        long_name = str(desc.get("long_name") or desc.get("description") or "")
+    else:
+        contract = getattr(desc, "contract", None) or desc
+        long_name = ""
+    if contract is None:
+        return None
+    if not long_name:
+        long_name = str(getattr(contract, "description", "") or getattr(contract, "long_name", "") or "")
+    try:
+        con_id = int(getattr(contract, "conId", 0) or (contract.get("con_id") if isinstance(contract, dict) else 0) or 0)
+    except (TypeError, ValueError):
+        con_id = 0
+    if isinstance(contract, dict):
+        symbol = str(contract.get("symbol") or "")
+        sec_type = str(contract.get("sec_type") or contract.get("secType") or "")
+        currency = str(contract.get("currency") or "")
+        primary = str(contract.get("primary_exchange") or contract.get("primaryExchange") or "")
+        if not long_name:
+            long_name = str(contract.get("long_name") or contract.get("description") or "")
+        if not con_id:
+            try:
+                con_id = int(contract.get("con_id") or contract.get("conId") or 0)
+            except (TypeError, ValueError):
+                con_id = 0
+    else:
+        symbol = str(getattr(contract, "symbol", "") or "")
+        sec_type = str(getattr(contract, "secType", "") or "")
+        currency = str(getattr(contract, "currency", "") or "")
+        primary = str(getattr(contract, "primaryExchange", "") or "")
+    if not symbol:
+        return None
+    return {
+        "con_id": con_id,
+        "symbol": symbol,
+        "sec_type": sec_type or "STK",
+        "currency": currency,
+        "primary_exchange": primary,
+        "long_name": long_name.strip(),
+    }
+
+
+class IbapiBookTapeMixin:
+    def search_contracts(self, pattern: str, timeout: float = 3.0) -> dict:
+        """IB Gateway 符号搜索（reqMatchingSymbols）。和 TWS 合约搜索同一条只读请求。"""
+        text = " ".join(str(pattern or "").split())
+        if not text:
+            return {"rows": [], "error": ""}
+        if len(text) > 40:
+            text = text[:40]
+        if not self.is_connected() or self._session is None:
+            return {"rows": [], "error": "disconnected"}
+        req = self._next_req()
+        box: dict[str, Any] = {"rows": [], "event": threading.Event(), "error": ""}
+        with self._lock:
+            self._symbol_search[req] = box
+        if not self._send("reqMatchingSymbols", req, text):
+            with self._lock:
+                self._symbol_search.pop(req, None)
+            if self.is_connected():
+                return {"rows": [], "error": "empty"}
+            return {"rows": [], "error": "disconnected"}
+        finished = box["event"].wait(timeout)
+        with self._lock:
+            done = self._symbol_search.pop(req, box)
+        rows = list(done.get("rows") or [])
+        if rows:
+            return {"rows": rows, "error": ""}
+        if not finished:
+            return {"rows": [], "error": "timeout"}
+        return {"rows": [], "error": str(done.get("error") or "empty")}
+
+    def _on_symbol_samples(self, req_id: int, descriptions: Any) -> None:
+        rows: list[dict[str, Any]] = []
+        for desc in list(descriptions or []):
+            row = _matching_symbol_row(desc)
+            if row is not None:
+                rows.append(row)
+        with self._lock:
+            box = self._symbol_search.get(int(req_id))
+            if box is None:
+                return
+            box["rows"] = rows
+            box["event"].set()
+
+    def _symbol_search_error(self, req_id: int, code: int, message: str) -> bool:
+        with self._lock:
+            box = self._symbol_search.get(int(req_id))
+            if box is None:
+                return False
+            if int(code) >= 2000:
+                return True
+            box["error"] = "empty"
+            box["event"].set()
+            return True
+
+    def set_watchlist_market_data(
+        self, symbols: list[str], *, active: bool, contracts: list[dict[str, Any]] | None = None
+    ) -> None:
+        """关注页要盯的正股。只订 SMART。active 为假时取消仅属于关注页的线。不订 OVERNIGHT。"""
+        self._watch_active = bool(active)
+        cleaned: list[str] = []
+        for raw in symbols or []:
+            text = str(raw or "").strip().upper()
+            if text and text not in cleaned:
+                cleaned.append(text)
+        self._watch_wanted = cleaned
+        mapped: dict[str, dict[str, Any]] = {}
+        if active:
+            for item in contracts or []:
+                if not isinstance(item, dict):
+                    continue
+                sym = str(item.get("symbol") or "").strip().upper()
+                if not sym:
+                    continue
+                try:
+                    con_id = int(item.get("con_id") or 0)
+                except (TypeError, ValueError):
+                    con_id = 0
+                mapped[sym] = {"symbol": sym, "con_id": con_id, "sec_type": "STK"}
+        self._watch_contracts = mapped
+        self._sync_watchlist_market_data(time.monotonic())
+
+    def _sync_watchlist_market_data(self, now: float) -> None:
+        from ibkr_engine.watchlist_panel import plan_watch_market_data
+
+        with self._lock:
+            held = {pos.symbol for pos in self._positions.values() if pos.symbol}
+            strategy = {spec.symbol for spec in self._subscribed_specs}
+            already = set(self._req_symbols.values())
+            owned = set(self._watch_owned)
+        plan = plan_watch_market_data(
+            active=self._watch_active,
+            wanted=self._watch_wanted,
+            already=already,
+            owned=owned,
+            keep=held | strategy,
+        )
+        for symbol in plan["cancel"]:
+            req_id = self._watch_owned.get(symbol)
+            if req_id is None:
+                continue
+            if self._send("cancelMktData", req_id, now=now):
+                self._watch_owned.pop(symbol, None)
+                if self._req_symbols.get(req_id) == symbol:
+                    self._req_symbols.pop(req_id, None)
+        for symbol in plan["release"]:
+            self._watch_owned.pop(symbol, None)
+        if not self.is_connected() or self._session is None:
+            return
+        try:
+            from ibapi.contract import Contract
+        except ImportError:
+            return
+        for symbol in plan["subscribe"]:
+            req_id = self._next_req()
+            contract = Contract()
+            contract.symbol = ib_symbol(symbol)
+            contract.secType = plan["sec_type"]
+            contract.exchange = plan["exchange"]
+            contract.currency = "USD"
+            meta = self._watch_contracts.get(symbol) or self._watch_contracts.get(ib_symbol(symbol)) or {}
+            try:
+                con_id = int(meta.get("con_id") or 0)
+            except (TypeError, ValueError):
+                con_id = 0
+            if con_id > 0:
+                contract.conId = con_id
+            if self._send("reqMktData", req_id, contract, UNDERLYING_IV_GENERIC_TICKS, False, False, [], now=now):
+                self._req_symbols[req_id] = symbol
+                self._watch_owned[symbol] = req_id
+
+    def set_desk_market_data(
+        self,
+        symbols: list[str],
+        *,
+        active: bool,
+        indices: bool,
+        book: str = "",
+    ) -> None:
+        """选股页可见行订 SMART。底栏三只 ETF 单独记。book 最多一只，只给逐笔。深度不再订。"""
+        self._picks_active = bool(active)
+        cleaned: list[str] = []
+        for raw in symbols or []:
+            text = str(raw or "").strip().upper().replace(" ", ".")
+            if text and text not in cleaned:
+                cleaned.append(text)
+        self._picks_wanted = cleaned
+        self._index_active = bool(indices)
+        book_symbol = str(book or "").strip().upper().replace(" ", ".")
+        if book_symbol != self._book_symbol:
+            self._book_symbol = book_symbol
+            self._cancel_book(time.monotonic())
+        self._sync_desk_market_data(time.monotonic())
+
+    def book_view(self, symbol: str = "") -> dict[str, Any]:
+        want = str(symbol or self._book_symbol or "").strip().upper()
+        with self._lock:
+            if want and want != self._book_symbol:
+                return {"available": False, "reason": "", "bids": [], "asks": [], "ticks": [], "pending": False}
+            return {
+                "symbol": self._book_symbol,
+                "available": bool(self._book_available and (self._book_bids or self._book_asks or self._book_ticks)),
+                "pending": bool(self._book_symbol) and not self._book_reason and not self._book_available,
+                "reason": self._book_reason,
+                "bids": list(self._book_bids),
+                "asks": list(self._book_asks),
+                "ticks": list(self._book_ticks),
+            }
+
+    def _page_line_budget(self, already: set[str]) -> int:
+        """选股新开的线不超过 40，也不超过账户行情线数上限剩下的空位。
+
+        上限只在 IB 回 101 之后才知道。深度摆盘不占这里。
+        """
+        from ibkr_engine.picks_market import PICKS_LINE_BUDGET, _norm_set
+
+        room = PICKS_LINE_BUDGET
+        cap = self._mkt_line_cap
+        if cap is not None:
+            room = max(0, int(cap) - len(_norm_set(already)))
+        return min(PICKS_LINE_BUDGET, room)
+
+    def _release_page_market_line(self, req_id: int) -> bool:
+        """101 拒绝的选股/关注/底栏线从占用里拿掉，免得空占名额、页面一直停在收盘。"""
+        with self._lock:
+            if int(req_id) in self._opt_pool_by_req:
+                leg = self._opt_pool_by_req[int(req_id)]
+                slot = self._opt_pool_quotes.setdefault(leg, {})
+                slot["md_type"] = md_type
+                if delayed:
+                    slot["delayed"] = True
+                return
+            if int(req_id) in self._opt_single_by_req:
+                sleg = self._opt_single_by_req[int(req_id)]
+                slot = self._opt_single_quotes.setdefault(sleg, {})
+                slot["md_type"] = md_type
+                if delayed:
+                    slot["delayed"] = True
+                return
+            symbol = self._req_symbols.get(int(req_id))
+            if not symbol:
+                return False
+            owned_maps = (self._picks_owned, self._index_owned, self._watch_owned)
+            hit = any(owned.get(symbol) == int(req_id) for owned in owned_maps)
+            if not hit:
+                return False
+            self._req_symbols.pop(int(req_id), None)
+            self._snap_open.discard(int(req_id))
+            for owned in owned_maps:
+                if owned.get(symbol) == int(req_id):
+                    owned.pop(symbol, None)
+            self._mkt_line_cap = len(self._req_symbols)
+        return True
+
+    def _sync_desk_market_data(self, now: float) -> None:
+        from ibkr_engine.picks_market import plan_index_market_data, plan_picks_market_data
+
+        with self._lock:
+            held = {pos.symbol for pos in self._positions.values() if pos.symbol}
+            strategy = {spec.symbol for spec in self._subscribed_specs}
+            already = set(self._req_symbols.values())
+            picks_owned = set(self._picks_owned)
+            index_owned = set(self._index_owned)
+        keep = held | strategy | index_owned | set(self._watch_owned)
+        picks_plan = plan_picks_market_data(
+            active=self._picks_active,
+            wanted=self._picks_wanted,
+            already=already,
+            owned=picks_owned,
+            keep=keep,
+            budget=self._page_line_budget(already),
+        )
+        self._apply_symbol_plan(picks_plan, self._picks_owned, now)
+        with self._lock:
+            already = set(self._req_symbols.values())
+        index_keep = held | strategy | set(self._picks_owned) | set(self._watch_owned)
+        index_plan = plan_index_market_data(
+            active=self._index_active,
+            already=already,
+            owned=set(self._index_owned),
+            keep=index_keep,
+            budget=self._page_line_budget(already),
+        )
+        self._apply_symbol_plan(index_plan, self._index_owned, now)
+        self._sync_book(now)
+
+    def _apply_symbol_plan(self, plan: dict[str, Any], owned: dict[str, int], now: float) -> None:
+        for symbol in plan["cancel"]:
+            req_id = owned.get(symbol)
+            if req_id is None:
+                continue
+            if self._send("cancelMktData", req_id, now=now):
+                owned.pop(symbol, None)
+                self._snap_open.discard(req_id)
+                if self._req_symbols.get(req_id) == symbol:
+                    self._req_symbols.pop(req_id, None)
+        for symbol in plan["release"]:
+            owned.pop(symbol, None)
+        if not self.is_connected() or self._session is None:
+            return
+        try:
+            from ibapi.contract import Contract
+        except ImportError:
+            return
+        for symbol in plan["subscribe"]:
+            req_id = self._next_req()
+            contract = Contract()
+            contract.symbol = ib_symbol(symbol)
+            contract.secType = plan["sec_type"]
+            contract.exchange = plan["exchange"]
+            contract.currency = "USD"
+            generic_ticks = (
+                UNDERLYING_IV_GENERIC_TICKS
+                if plan["sec_type"] == "STK" and plan["exchange"] == "SMART"
+                else ""
+            )
+            if self._send("reqMktData", req_id, contract, generic_ticks, False, False, [], now=now):
+                self._req_symbols[req_id] = symbol
+                owned[symbol] = req_id
+                self._snap_open.add(req_id)
+
+    def _sync_book(self, now: float) -> None:
+        """逐笔只订 book 里的那一只。深度摆盘已关闭，这里不发 reqMktDepth。
+
+        旧订阅如果还在，先按 isSmartDepth=True 取消一次。IB 同时最多 3 条深度，
+        取消和订阅的标志不一致时名额不会放开，换股再订就会 309。310 是「找不到这条订阅」。
+        """
+        symbol = self._book_symbol
+        if not symbol or not self.is_connected() or self._session is None:
+            self._cancel_book(now)
+            return
+        self._cancel_depth(now)
+        if self._book_tape_req is not None:
+            return
+        if now < self._book_backoff_until.get(symbol, 0.0):
+            return
+        if now < self._book_req_cooldown_until.get(symbol, 0.0):
+            return
+        try:
+            from ibapi.contract import Contract
+        except ImportError:
+            self._book_reason = "行情库不可用"
+            return
+        contract = Contract()
+        contract.symbol = ib_symbol(symbol)
+        contract.secType = "STK"
+        contract.exchange = "SMART"
+        contract.currency = "USD"
+        tape_id = self._next_req()
+        use_hist = symbol not in self._book_no_hist_symbols
+        num_ticks = 20 if use_hist else 0
+        with self._lock:
+            self._book_tape_gen += 1
+            gen = self._book_tape_gen
+            self._book_tape_req = tape_id
+            self._book_tape_reqs[tape_id] = (gen, symbol, use_hist)
+        tape_ok = self._send("reqTickByTickData", tape_id, contract, "AllLast", num_ticks, False, now=now)
+        if not tape_ok:
+            with self._lock:
+                if self._book_tape_req == tape_id:
+                    self._book_tape_req = None
+                self._book_tape_reqs.pop(tape_id, None)
+            self._book_available = False
+            self._book_reason = "逐笔请求未发出"
+            return
+        self._book_req_cooldown_until[symbol] = now + 15.0
+
+    def _request_depth(self, contract: Any, now: float) -> bool:
+        """深度默认不走这里。选股同步不会调用。
+
+        同一时间最多一只。上一只还占着名额，或者 cancel 还没被 310 确认，直接拒绝。
+        """
+        if self._book_depth_req is not None or self._book_depth_cancel_pending is not None:
+            return False
+        if not self.is_connected() or self._session is None:
+            return False
+        depth_id = self._next_req()
+        if not self._send("reqMktDepth", depth_id, contract, 5, True, [], now=now):
+            return False
+        self._book_depth_req = depth_id
+        return True
+
+    def _cancel_depth(self, now: float) -> None:
+        """按订阅时的 isSmartDepth=True 取消。标志写成 False 时 IB 回 310，名额仍占着。
+
+        只发一次。请求号留到 310，避免换股时把「已经发出取消」当成「名额已经空出来」。
+        """
+        req_id = self._book_depth_req
+        if req_id is None:
+            return
+        if self._book_depth_cancel_pending != req_id:
+            if self._send("cancelMktDepth", req_id, True, now=now):
+                self._book_depth_cancel_pending = req_id
+        self._book_bids = []
+        self._book_asks = []
+
+    def _confirm_depth_gone(self, req_id: int) -> None:
+        if self._book_depth_req == req_id:
+            self._book_depth_req = None
+        if self._book_depth_cancel_pending == req_id:
+            self._book_depth_cancel_pending = None
+        self._book_bids = []
+        self._book_asks = []
+
+    def _cancel_book(self, now: float) -> None:
+        self._cancel_depth(now)
+        with self._lock:
+            req_id = self._book_tape_req
+            self._book_tape_gen += 1
+            self._book_tape_req = None
+            self._book_ticks = []
+            self._book_available = False
+            if not self._book_symbol:
+                self._book_reason = ""
+        if req_id is not None:
+            self._send("cancelTickByTickData", req_id, now=now)
+
+    def _on_depth(self, req_id: int, position: int, operation: int, side: int, price: float, size: float) -> None:
+        if req_id != self._book_depth_req or price <= 0:
+            return
+        book = self._book_bids if side == 1 else self._book_asks
+        if operation == 2:
+            if 0 <= position < len(book):
+                book.pop(position)
+        elif operation == 0:
+            book.insert(position, {"price": price, "size": size})
+        else:
+            while len(book) <= position:
+                book.append({"price": 0.0, "size": 0.0})
+            book[position] = {"price": price, "size": size}
+        del book[10:]
+        self._book_available = True
+        self._book_reason = ""
+
+    @staticmethod
+    def _tape_ts_sec(when: Any) -> int:
+        if isinstance(when, datetime):
+            return int(when.timestamp())
+        try:
+            n = float(when)
+        except (TypeError, ValueError):
+            return 0
+        if n > 1e12:
+            n /= 1000.0
+        return int(n) if n > 0 else 0
+
+    def _tape_realtime_and_bbo_locked(self, symbol: str) -> tuple[bool, float, float, bool]:
+        quote = self._quotes.get(symbol)
+        if quote is not None:
+            md_type = int(getattr(quote, "market_data_type", 0) or self._mkt_data_type)
+            realtime = (not bool(getattr(quote, "delayed", False))) and (md_type == MKT_DATA_LIVE)
+            if not realtime:
+                return False, 0.0, 0.0, False
+            ts = getattr(quote, "ts", None)
+            fresh = False
+            if isinstance(ts, datetime):
+                moment = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+                fresh = abs((datetime.now(timezone.utc) - moment).total_seconds()) < 1.0
+            return True, float(getattr(quote, "bid", 0.0) or 0.0), float(getattr(quote, "ask", 0.0) or 0.0), fresh
+        return int(self._mkt_data_type) == MKT_DATA_LIVE, 0.0, 0.0, False
+
+    def _on_tape_hist(self, req_id: int, ticks: list[Any], done: bool) -> None:
+        from ibkr_engine.picks_market import classify_tape_direction, tape_day_and_clock
+
+        with self._lock:
+            meta = self._book_tape_reqs.get(int(req_id))
+            if not meta:
+                return
+            gen, sym, _use_hist = meta
+            if gen != self._book_tape_gen or sym != self._book_symbol or int(req_id) != self._book_tape_req:
+                return
+            realtime, _bid, _ask, _fresh = self._tape_realtime_and_bbo_locked(sym)
+            hist_bag = self._book_hist_keys.setdefault((gen, sym), {})
+            max_ts = self._book_hist_max_ts.get((gen, sym), 0)
+            parsed: list[dict[str, Any]] = []
+            for raw in ticks or []:
+                price = float(getattr(raw, "price", 0.0) or 0.0)
+                if price <= 0:
+                    continue
+                size = ib_size(getattr(raw, "size", 0))
+                ex = str(getattr(raw, "exchange", "") or "")
+                when = getattr(raw, "time", 0)
+                attrib = getattr(raw, "tickAttribLast", None)
+                special = str(getattr(raw, "specialConditions", "") or "")
+                unreported = bool(getattr(attrib, "unreported", False))
+                past_limit = bool(getattr(attrib, "pastLimit", False))
+                regular = (not unreported) and (not past_limit)
+                day, text = tape_day_and_clock(when)
+                ts_sec = self._tape_ts_sec(when)
+                parsed.append(
+                    {
+                        "day": day,
+                        "t": text,
+                        "ts": ts_sec,
+                        "px": price,
+                        "q": size,
+                        "ex": ex,
+                        "regular": regular,
+                        "unreported": unreported,
+                        "past_limit": past_limit,
+                        "cond": special,
+                    }
+                )
+                key = (ts_sec, round(price, 4), round(size, 4), ex)
+                hist_bag[key] = hist_bag.get(key, 0) + 1
+                if ts_sec > max_ts:
+                    max_ts = ts_sec
+            self._book_hist_max_ts[(gen, sym)] = max_ts
+            prev_by_day: dict[str, tuple[float, str]] = {}
+            for item in parsed:
+                if item["regular"]:
+                    prev_px, prev_dir = prev_by_day.get(item["day"], (None, "N"))
+                    d = classify_tape_direction(
+                        item["px"],
+                        allow_quote=False,
+                        realtime=realtime,
+                        prev_price=prev_px,
+                        prev_dir=prev_dir,
+                    )
+                    prev_by_day[item["day"]] = (item["px"], d)
+                else:
+                    d = "N"
+                item["dir"] = d
+            for item in parsed:
+                self._book_ticks.insert(0, item)
+            del self._book_ticks[60:]
+            if self._book_ticks:
+                self._book_available = True
+                self._book_reason = ""
+            elif done:
+                self._book_reason = ""
+
+    def _on_tape(
+        self,
+        req_id: int,
+        price: float,
+        size: float,
+        exchange: str,
+        when: Any,
+        *,
+        attrib: Any = None,
+        special: str = "",
+    ) -> None:
+        if price <= 0:
+            return
+        from ibkr_engine.picks_market import classify_tape_direction, tape_day_and_clock
+
+        day, text = tape_day_and_clock(when)
+        ts_sec = self._tape_ts_sec(when)
+        unreported = bool(getattr(attrib, "unreported", False))
+        past_limit = bool(getattr(attrib, "pastLimit", False))
+        regular = (not unreported) and (not past_limit)
+
+        with self._lock:
+            meta = self._book_tape_reqs.get(int(req_id))
+            if meta:
+                gen, sym, _ = meta
+                if gen != self._book_tape_gen or sym != self._book_symbol or req_id != self._book_tape_req:
+                    return
+            elif req_id != self._book_tape_req:
+                return
+            else:
+                gen = self._book_tape_gen
+                sym = self._book_symbol
+
+            # 仅跳过回补边界内（ts <= hist_max_ts）与 historicalTicksLast 重叠的同指纹首包，不误删实时连续同秒同价成交。
+            hist_max = self._book_hist_max_ts.get((gen, sym), 0)
+            if hist_max > 0 and ts_sec <= hist_max:
+                bag = self._book_hist_keys.get((gen, sym))
+                key = (ts_sec, round(price, 4), round(size, 4), exchange)
+                if bag and bag.get(key, 0) > 0:
+                    bag[key] -= 1
+                    return
+
+            realtime, bid, ask, fresh = self._tape_realtime_and_bbo_locked(sym)
+            prev_px = None
+            prev_dir = "N"
+            if regular:
+                for row in self._book_ticks:
+                    if row.get("regular", True) and (not day or not row.get("day") or row.get("day") == day):
+                        prev_px = float(row.get("px") or 0) or None
+                        prev_dir = str(row.get("dir") or "N")
+                        break
+            direction = (
+                classify_tape_direction(
+                    price,
+                    bid=bid,
+                    ask=ask,
+                    allow_quote=fresh,
+                    realtime=realtime,
+                    prev_price=prev_px,
+                    prev_dir=prev_dir,
+                )
+                if regular
+                else "N"
+            )
+            self._book_ticks.insert(
+                0,
+                {
+                    "day": day,
+                    "t": text,
+                    "ts": ts_sec,
+                    "px": price,
+                    "q": size,
+                    "ex": exchange,
+                    "dir": direction,
+                    "regular": regular,
+                    "unreported": unreported,
+                    "past_limit": past_limit,
+                    "cond": special,
+                },
+            )
+            del self._book_ticks[60:]
+            self._book_available = True
+            self._book_reason = ""
+
+    def _note_book_error(
+        self, req_id: int | None, code: int, message: str, *, now: float | None = None
+    ) -> bool:
+        if req_id is None:
+            return False
+        try:
+            number = int(code)
+        except (TypeError, ValueError):
+            number = 0
+        if req_id == self._book_depth_req or req_id == self._book_depth_cancel_pending:
+            # 310：这条深度订阅 IB 已经没有了，名额可以视为放开。309：这次请求被拒绝，并没有占住名额。
+            if number == 310:
+                self._confirm_depth_gone(int(req_id))
+                return True
+            if number == 309 and req_id == self._book_depth_req and self._book_depth_cancel_pending != req_id:
+                self._book_depth_req = None
+                self._book_bids = []
+                self._book_asks = []
+                return True
+            return True
+        meta = self._book_tape_reqs.get(int(req_id))
+        if req_id != self._book_tape_req and not meta:
+            return False
+        sym = meta[1] if meta else self._book_symbol
+        used_hist = meta[2] if meta else False
+        if meta and (meta[0] != self._book_tape_gen or sym != self._book_symbol):
+            return True
+        if number == 321 and used_hist and sym not in self._book_no_hist_symbols:
+            self._book_no_hist_symbols.add(sym)
+            self._book_req_cooldown_until.pop(sym, None)
+            self._book_tape_req = None
+            t = time.monotonic() if now is None else float(now)
+            self._sync_book(t)
+            return True
+        from ibkr_engine.picks_market import book_error_hides
+
+        self._book_available = False
+        self._book_reason = message or "逐笔不可用"
+        hides = book_error_hides(code, message)
+        if hides:
+            self._book_reason = message or "没有逐笔权限"
+        terminal = hides or number in {200, 354, 10089, 10090, 10187, 10189, 10190, 10197}
+        if terminal:
+            self._book_tape_req = None
+            if sym:
+                t = time.monotonic() if now is None else float(now)
+                cooldown = 60.0 if number == 10197 else 300.0
+                self._book_backoff_until[sym] = t + cooldown
+        return True
