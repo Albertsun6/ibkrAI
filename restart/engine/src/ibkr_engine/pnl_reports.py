@@ -496,41 +496,18 @@ def _build_symbol_attribution(
     return rows
 
 
-def compute_twr_series(
-    nav_rows: list[tuple[date, float]],
-    flow_rows: list[tuple[date, float]],
-    start_day: date,
-    end_day: date,
-) -> dict[str, Any]:
-    """按 IBKR 白皮书口径计算日频与区间链式 TWR，以及区间净值曲线、最大回撤与年化夏普。"""
-    nav_map = {d: float(n) for d, n in nav_rows if n and float(n) > 0}
-    flow_map: dict[date, float] = defaultdict(float)
-    for d, a in flow_rows:
-        if a:
-            flow_map[d] += float(a)
-
-    all_nav_days = sorted(nav_map.keys())
-    if not all_nav_days:
-        return {
-            "ok": False,
-            "label": "数据不足",
-            "period_twr": None,
-            "daily_twr": {},
-            "cutoff_date": None,
-            "series": [],
-            "max_drawdown": None,
-            "sharpe": None,
-        }
-
-    # 构造全历史累计收益因子 cum_factor[d] = ∏(1 + r_t)
+def _build_cum_twr_factors(
+    nav_map: dict[date, float],
+    flow_map: dict[date, float],
+    all_nav_days: list[date],
+) -> tuple[dict[date, float], dict[date, float | None], set[date]]:
+    """构造全历史累计收益因子 cum_factor[d] = ∏(1 + r_t) 与无效日集合。"""
     cum_factor: dict[date, float] = {}
     daily_ret: dict[date, float | None] = {}
     invalid_days: set[date] = set()
-
     prev_nav: float | None = None
     factor = 1.0
-    all_dates_union = sorted(set(all_nav_days) | set(flow_map.keys()))
-    for d in all_dates_union:
+    for d in sorted(set(all_nav_days) | set(flow_map.keys())):
         nav = nav_map.get(d)
         flow = flow_map.get(d, 0.0)
         if nav is None:
@@ -553,26 +530,22 @@ def compute_twr_series(
         cum_factor[d] = factor
         daily_ret[d] = r
         prev_nav = nav
+    return cum_factor, daily_ret, invalid_days
 
-    # 寻找首日前最近一期基准累计因子，以及截止日（或区间内最新估值日）累计因子
-    prior_days = [d for d in sorted(cum_factor.keys()) if d < start_day]
-    in_end_days = [d for d in sorted(cum_factor.keys()) if start_day <= d <= end_day]
-    has_invalid_in_window = any(start_day <= d <= end_day for d in invalid_days)
 
-    base_f = cum_factor[prior_days[-1]] if prior_days else (cum_factor[in_end_days[0]] if in_end_days else None)
-    if not prior_days or not in_end_days or has_invalid_in_window:
-        period_ok = False
-        period_twr = None
-        period_label = "数据不足"
-    else:
-        end_f = cum_factor[in_end_days[-1]]
-        period_twr = (end_f / base_f) - 1.0 if (base_f and base_f > 0) else None
-        period_ok = period_twr is not None
-        period_label = "" if period_ok else "数据不足"
-
-    daily_out = {d.isoformat(): daily_ret.get(d) for d in in_end_days}
-
-    # 构造区间曲线序列、最大回撤与夏普（rf=0，年化 √252）
+def _build_twr_window_metrics(
+    *,
+    in_end_days: list[date],
+    cum_factor: dict[date, float],
+    daily_ret: dict[date, float | None],
+    nav_map: dict[date, float],
+    flow_map: dict[date, float],
+    base_f: float | None,
+    prior_days: list[date],
+    period_ok: bool,
+    has_invalid_in_window: bool,
+) -> tuple[list[dict[str, Any]], float | None, float | None]:
+    """构造区间净值曲线序列、最大回撤与年化夏普（rf=0，年化 √252）。"""
     series: list[dict[str, Any]] = []
     peak_f = base_f if (prior_days and base_f and base_f > 0) else None
     max_dd = 0.0
@@ -612,7 +585,64 @@ def compute_twr_series(
         std_r = math.sqrt(var_r)
         if std_r > 1e-12:
             sharpe_val = round((mean_r / std_r) * math.sqrt(252.0), 2)
+    max_drawdown = round(max_dd, 6) if (period_ok and has_dd and len(in_end_days) >= 2) else None
+    return series, max_drawdown, sharpe_val
 
+
+def compute_twr_series(
+    nav_rows: list[tuple[date, float]],
+    flow_rows: list[tuple[date, float]],
+    start_day: date,
+    end_day: date,
+) -> dict[str, Any]:
+    """按 IBKR 白皮书口径计算日频与区间链式 TWR，以及区间净值曲线、最大回撤与年化夏普。"""
+    nav_map = {d: float(n) for d, n in nav_rows if n and float(n) > 0}
+    flow_map: dict[date, float] = defaultdict(float)
+    for d, a in flow_rows:
+        if a:
+            flow_map[d] += float(a)
+
+    all_nav_days = sorted(nav_map.keys())
+    if not all_nav_days:
+        return {
+            "ok": False,
+            "label": "数据不足",
+            "period_twr": None,
+            "daily_twr": {},
+            "cutoff_date": None,
+            "series": [],
+            "max_drawdown": None,
+            "sharpe": None,
+        }
+
+    cum_factor, daily_ret, invalid_days = _build_cum_twr_factors(nav_map, flow_map, all_nav_days)
+    prior_days = [d for d in sorted(cum_factor.keys()) if d < start_day]
+    in_end_days = [d for d in sorted(cum_factor.keys()) if start_day <= d <= end_day]
+    has_invalid_in_window = any(start_day <= d <= end_day for d in invalid_days)
+
+    base_f = cum_factor[prior_days[-1]] if prior_days else (cum_factor[in_end_days[0]] if in_end_days else None)
+    if not prior_days or not in_end_days or has_invalid_in_window:
+        period_ok = False
+        period_twr = None
+        period_label = "数据不足"
+    else:
+        end_f = cum_factor[in_end_days[-1]]
+        period_twr = (end_f / base_f) - 1.0 if (base_f and base_f > 0) else None
+        period_ok = period_twr is not None
+        period_label = "" if period_ok else "数据不足"
+
+    daily_out = {d.isoformat(): daily_ret.get(d) for d in in_end_days}
+    series, max_drawdown, sharpe_val = _build_twr_window_metrics(
+        in_end_days=in_end_days,
+        cum_factor=cum_factor,
+        daily_ret=daily_ret,
+        nav_map=nav_map,
+        flow_map=flow_map,
+        base_f=base_f,
+        prior_days=prior_days,
+        period_ok=period_ok,
+        has_invalid_in_window=has_invalid_in_window,
+    )
     return {
         "ok": period_ok,
         "label": period_label,
@@ -620,9 +650,106 @@ def compute_twr_series(
         "daily_twr": daily_out,
         "cutoff_date": all_nav_days[-1].isoformat(),
         "series": series,
-        "max_drawdown": round(max_dd, 6) if (period_ok and has_dd and len(in_end_days) >= 2) else None,
+        "max_drawdown": max_drawdown,
         "sharpe": sharpe_val,
     }
+
+
+def _build_daily_pnl_rows(
+    *,
+    fills: list[dict[str, Any]],
+    req_start: date,
+    req_end: date,
+    sym_clean: str,
+    twr: dict[str, Any],
+    report_map: dict[str, list[dict[str, Any]]],
+    pairing_map: dict[str, dict[str, Any]],
+    cov_from: date | None,
+    cov_to: date | None,
+    now_utc_day: date,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, int], dict[str, float]]:
+    """按区间过滤成交并构造倒序逐日行与全品种对账统计。"""
+    all_window_fills: list[dict[str, Any]] = []
+    by_day_fills: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    window_fills: list[dict[str, Any]] = []
+    by_day_all_usd_rpnl: dict[str, float] = defaultdict(float)
+    by_day_all_count: dict[str, int] = defaultdict(int)
+
+    for f in fills:
+        fd = _parse_iso_date(f["utc_date"])
+        if fd is not None and req_start <= fd <= req_end:
+            all_window_fills.append(f)
+            by_day_all_count[f["utc_date"]] += 1
+            if f["currency"] == "USD" and f.get("realized_pnl") is not None:
+                by_day_all_usd_rpnl[f["utc_date"]] += float(f["realized_pnl"])
+            if not sym_clean or f["symbol"] == sym_clean:
+                by_day_fills[f["utc_date"]].append(f)
+                window_fills.append(f)
+
+    days_out: list[dict[str, Any]] = []
+    all_window_orders: list[dict[str, Any]] = []
+    cur = req_end
+    while cur >= req_start:
+        d_iso = cur.isoformat()
+        day_fills = by_day_fills.get(d_iso, [])
+        orders = _merge_orders_for_fills(day_fills, report_map=report_map, pairing_map=pairing_map)
+        all_window_orders.extend(orders)
+        raw_day_cnt = by_day_all_count.get(d_iso, 0)
+        if cov_from and cov_to and cov_from <= cur <= cov_to:
+            coverage = "covered"
+        elif cur == now_utc_day or (raw_day_cnt > 0 and cur > (cov_to or date(1970, 1, 1))):
+            coverage = "live"
+        elif raw_day_cnt > 0:
+            coverage = "covered"
+        else:
+            coverage = "missing"
+        days_out.append(
+            {
+                "date": d_iso,
+                "daily_twr": twr["daily_twr"].get(d_iso),
+                "realized_by_ccy": _sum_by_ccy(day_fills, "realized_pnl"),
+                "commission_by_ccy": _sum_by_ccy(day_fills, "commission"),
+                "spread_by_ccy": _sum_spread_by_ccy(day_fills, pairing_map),
+                "fill_count": len(day_fills),
+                "order_count": len(orders),
+                "needs_review": any(o["needs_review"] for o in orders),
+                "coverage": coverage,
+                "orders": orders,
+            }
+        )
+        cur -= timedelta(days=1)
+    return days_out, all_window_orders, window_fills, all_window_fills, by_day_all_count, by_day_all_usd_rpnl
+
+
+def _reconcile_live_broker_pnl(
+    days_out: list[dict[str, Any]],
+    by_day_all_count: dict[str, int],
+    by_day_all_usd_rpnl: dict[str, float],
+    broker_daily_realized_usd: float | None,
+) -> dict[str, Any]:
+    """用最近实时交易日全品种本地已实现盈亏与券商当日已实现盈亏对账。"""
+    if broker_daily_realized_usd is None or abs(float(broker_daily_realized_usd)) <= 1e-6:
+        return {"has_gap": False}
+    live_days = [d for d in days_out if d["coverage"] == "live"]
+    target_day = next(
+        (d for d in live_days if by_day_all_count.get(d["date"], 0) > 0),
+        live_days[0] if live_days else None,
+    )
+    if target_day is None:
+        return {"has_gap": False}
+    local_usd = float(by_day_all_usd_rpnl.get(target_day["date"], 0.0))
+    gap_usd = float(broker_daily_realized_usd) - local_usd
+    if abs(gap_usd) < 1.0:
+        return {"has_gap": False}
+    live_reconcile = {
+        "has_gap": True,
+        "date": target_day["date"],
+        "broker_usd": float(broker_daily_realized_usd),
+        "local_usd": local_usd,
+        "gap_usd": gap_usd,
+    }
+    target_day["live_gap"] = live_reconcile
+    return live_reconcile
 
 
 def build_pnl_report(
@@ -644,20 +771,11 @@ def build_pnl_report(
 ) -> dict[str, Any]:
     now_utc_day = today_utc or datetime.now(timezone.utc).date()
     fills, pairing_map, fill_days = _resolve_fills_and_pairings(raw_executions, manual_pairings, cache_key=cache_key)
-
     nav_days = sorted({d for d, n in (nav_rows or []) if n and float(n) > 0})
-
-    # 默认截止日：IBKR 已提供完整日度绩效的最近日期（若无净值则退回最新成交日或今日 UTC）
-    if nav_days:
-        cutoff = nav_days[-1]
-    elif fill_days:
-        cutoff = fill_days[-1]
-    else:
-        cutoff = now_utc_day
+    cutoff = nav_days[-1] if nav_days else (fill_days[-1] if fill_days else now_utc_day)
 
     default_end = cutoff
-    default_start = cutoff - timedelta(days=6)  # 含截止日在内的连续 7 个自然日
-
+    default_start = cutoff - timedelta(days=6)
     req_start = _parse_iso_date(start_str) or default_start
     req_end = _parse_iso_date(end_str) or default_end
     if req_start > req_end:
@@ -665,88 +783,23 @@ def build_pnl_report(
 
     sym_clean = str(symbol_filter or "").strip().upper()
     twr = compute_twr_series(nav_rows or [], flow_rows or [], req_start, req_end)
-
-    cov_from = _parse_iso_date(coverage_from)
-    cov_to = _parse_iso_date(coverage_to)
-
-    # 全品种区间成交（用于无过滤标的归因与当日券商对账）与按 symbol_filter 过滤后的区间成交
-    all_window_fills: list[dict[str, Any]] = []
-    by_day_fills: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    window_fills: list[dict[str, Any]] = []
-    by_day_all_usd_rpnl: dict[str, float] = defaultdict(float)
-    by_day_all_count: dict[str, int] = defaultdict(int)
-
-    for f in fills:
-        fd = _parse_iso_date(f["utc_date"])
-        if fd is not None and req_start <= fd <= req_end:
-            all_window_fills.append(f)
-            by_day_all_count[f["utc_date"]] += 1
-            if f["currency"] == "USD" and f.get("realized_pnl") is not None:
-                by_day_all_usd_rpnl[f["utc_date"]] += float(f["realized_pnl"])
-            if not sym_clean or f["symbol"] == sym_clean:
-                by_day_fills[f["utc_date"]].append(f)
-                window_fills.append(f)
-
-    # 构造区间内逐日行（倒序，最新在前，起止日均计入）
-    days_out: list[dict[str, Any]] = []
-    all_window_orders: list[dict[str, Any]] = []
-    cur = req_end
-    while cur >= req_start:
-        d_iso = cur.isoformat()
-        day_fills = by_day_fills.get(d_iso, [])
-        orders = _merge_orders_for_fills(day_fills, report_map=report_map, pairing_map=pairing_map)
-        all_window_orders.extend(orders)
-        realized_by_ccy = _sum_by_ccy(day_fills, "realized_pnl")
-        commission_by_ccy = _sum_by_ccy(day_fills, "commission")
-        spread_by_ccy = _sum_spread_by_ccy(day_fills, pairing_map)
-
-        raw_day_cnt = by_day_all_count.get(d_iso, 0)
-        if cov_from and cov_to and cov_from <= cur <= cov_to:
-            coverage = "covered"
-        elif cur == now_utc_day or (raw_day_cnt > 0 and cur > (cov_to or date(1970, 1, 1))):
-            coverage = "live"
-        elif raw_day_cnt > 0:
-            coverage = "covered"
-        else:
-            coverage = "missing"
-
-        days_out.append(
-            {
-                "date": d_iso,
-                "daily_twr": twr["daily_twr"].get(d_iso),
-                "realized_by_ccy": realized_by_ccy,
-                "commission_by_ccy": commission_by_ccy,
-                "spread_by_ccy": spread_by_ccy,
-                "fill_count": len(day_fills),
-                "order_count": len(orders),
-                "needs_review": any(o["needs_review"] for o in orders),
-                "coverage": coverage,  # covered | live | missing
-                "orders": orders,
-            }
+    days_out, all_window_orders, window_fills, all_window_fills, by_day_all_count, by_day_all_usd_rpnl = (
+        _build_daily_pnl_rows(
+            fills=fills,
+            req_start=req_start,
+            req_end=req_end,
+            sym_clean=sym_clean,
+            twr=twr,
+            report_map=report_map,
+            pairing_map=pairing_map,
+            cov_from=_parse_iso_date(coverage_from),
+            cov_to=_parse_iso_date(coverage_to),
+            now_utc_day=now_utc_day,
         )
-        cur -= timedelta(days=1)
-
-    live_reconcile: dict[str, Any] = {"has_gap": False}
-    if broker_daily_realized_usd is not None and abs(float(broker_daily_realized_usd)) > 1e-6:
-        # 找出最近一个「实时」交易日（优先有成交的实时日，否则取最新实时日）做当日券商口径对账（始终按全品种对账）
-        live_days = [d for d in days_out if d["coverage"] == "live"]
-        target_day = next(
-            (d for d in live_days if by_day_all_count.get(d["date"], 0) > 0),
-            live_days[0] if live_days else None,
-        )
-        if target_day is not None:
-            local_usd = float(by_day_all_usd_rpnl.get(target_day["date"], 0.0))
-            gap_usd = float(broker_daily_realized_usd) - local_usd
-            if abs(gap_usd) >= 1.0:
-                live_reconcile = {
-                    "has_gap": True,
-                    "date": target_day["date"],
-                    "broker_usd": float(broker_daily_realized_usd),
-                    "local_usd": local_usd,
-                    "gap_usd": gap_usd,
-                }
-                target_day["live_gap"] = live_reconcile
-
+    )
+    live_reconcile = _reconcile_live_broker_pnl(
+        days_out, by_day_all_count, by_day_all_usd_rpnl, broker_daily_realized_usd
+    )
     trade_stats = _build_trade_stats(all_window_orders, window_fills, pairing_map)
     by_symbol = _build_symbol_attribution(
         window_fills=all_window_fills,
@@ -754,8 +807,6 @@ def build_pnl_report(
         pairing_map=pairing_map,
         name_lookup=name_lookup,
     )
-    active_day_count = sum(1 for d in days_out if d["fill_count"] > 0)
-
     return {
         "ok": True,
         "start_date": req_start.isoformat(),
@@ -777,7 +828,7 @@ def build_pnl_report(
         "spread_by_ccy": _sum_spread_by_ccy(window_fills, pairing_map),
         "total_fill_count": len(window_fills),
         "total_order_count": len(all_window_orders),
-        "active_day_count": active_day_count,
+        "active_day_count": sum(1 for d in days_out if d["fill_count"] > 0),
         "trade_stats": trade_stats,
         "by_symbol": by_symbol,
         "live_reconcile": live_reconcile,

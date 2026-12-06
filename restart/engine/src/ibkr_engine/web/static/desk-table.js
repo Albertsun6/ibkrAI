@@ -958,7 +958,13 @@
   function csvCell(val) {
     var s = String(val == null ? "" : val);
     if (typeof val === "string") {
-      if (/^[=@\t\r]/.test(s) || (/^[+-]/.test(s) && !/^[+-]?\d+(,\d{3})*(\.\d+)?%?$/.test(s))) {
+      var trimmed = s.replace(/^[ \t\r\n]+/, "");
+      if (
+        /^[=@\t\r]/.test(s) ||
+        /^[=@]/.test(trimmed) ||
+        (/^[+-]/.test(s) && !/^[+-]?\d+(,\d{3})*(\.\d+)?%?$/.test(s)) ||
+        (/^[+-]/.test(trimmed) && !/^[+-]?\d+(,\d{3})*(\.\d+)?%?$/.test(trimmed))
+      ) {
         s = "'" + s;
       }
     }

@@ -1,3 +1,5 @@
+"""策略信号到意向草稿的纯函数决策转换层（不触碰券商写接口）。"""
+
 from __future__ import annotations
 
 from ibkr_engine.clock import Clock, SystemClock

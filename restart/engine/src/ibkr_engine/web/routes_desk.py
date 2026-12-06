@@ -157,12 +157,12 @@ def register_desk_routes(
         )
 
     @app.get("/api/picks/quotes")
-    def api_picks_quotes():
+    def api_picks_quotes() -> dict[str, Any]:
         """选股行和底栏指数的现价。没有实时成交时用日 K 收盘。"""
         return engine.desk_quotes()
 
     @app.get("/api/picks/metrics")
-    def api_picks_metrics():
+    def api_picks_metrics() -> dict[str, Any]:
         """选股多维指标（长桥七列 + 大盘高波与交易摩擦指标）。只读本地缓存与内存行情，不报单。缺值是 null。"""
         picks = stock_picks.load_stock_picks(engine.cfg.stock_picks_path)
         try:
@@ -181,7 +181,7 @@ def register_desk_routes(
         )
 
     @app.get("/api/picks/screening-config")
-    def api_get_screening_config():
+    def api_get_screening_config() -> dict[str, Any]:
         """读取大盘高波阈值设置（engine.yaml 基底 + 数据目录 screening_config.json 覆盖）。"""
         return {"ok": True, "config": load_screening_config(engine.cfg.data_dir, engine.cfg.config_path)}
 
@@ -195,13 +195,13 @@ def register_desk_routes(
         return {"ok": True, "config": saved}
 
     @app.post("/api/picks/screening-config/reset")
-    def api_reset_screening_config():
+    def api_reset_screening_config() -> dict[str, Any]:
         """恢复大盘高波阈值到 engine.yaml 默认配置。"""
         cfg = reset_screening_config(engine.cfg.data_dir, engine.cfg.config_path)
         return {"ok": True, "config": cfg}
 
     @app.post("/api/picks/scan")
-    def api_manual_picks_scan():
+    def api_manual_picks_scan() -> dict[str, Any]:
         """人工点击「手动扫描」触发：刷新缓存、排队缺失日线（仅网关在线时）、重算全池指标并记录扫描时间。不做后台自动扫描。"""
         stock_picks._PICKS_CACHE.clear()
         clear_metrics_mem_cache()
@@ -244,7 +244,7 @@ def register_desk_routes(
         return body
 
     @app.get("/api/list-columns")
-    def api_list_columns():
+    def api_list_columns() -> dict[str, Any]:
         """三页列配置。打开面板就能改，不看登录。"""
         stored = column_layouts()
         pages = {}
@@ -273,7 +273,7 @@ def register_desk_routes(
         return _column_payload(page_id, layout)
 
     @app.get("/api/desk-tables")
-    def api_desk_tables():
+    def api_desk_tables() -> dict[str, Any]:
         """新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。只读。"""
         return {"ok": True, "tables": load_desk_tables(desk_tables_path(engine.cfg.data_dir))}
 
@@ -295,7 +295,7 @@ def register_desk_routes(
         return {"ok": True, "page": page_id, "config": saved}
 
     @app.get("/api/watchlist")
-    def api_watchlist():
+    def api_watchlist() -> dict[str, Any]:
         """关注页名单和行情。与选股 watchlist.yaml 无关。"""
         return {"ok": True, "watchlist": engine.watchlist_public()}
 

@@ -1,3 +1,5 @@
+"""系统时钟与测试冻结时钟抽象（统一提供 UTC 与美东 ET 时间）。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

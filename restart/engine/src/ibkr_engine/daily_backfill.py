@@ -55,10 +55,20 @@ def collect_bar_symbols(
     return ordered
 
 
+_DISK_BARS_CACHE: dict[str, tuple[int, int, list[dict[str, Any]]]] = {}
+_DISK_BARS_CACHE_MAX = 512
+
+
 def _disk_bars(data_dir: Path | str, symbol: str) -> list[dict[str, Any]]:
     path = market_cache_file(cache_dir_for(data_dir), symbol)
-    if not path.is_file():
+    try:
+        st = path.stat()
+    except OSError:
         return []
+    key = str(path)
+    cached = _DISK_BARS_CACHE.get(key)
+    if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+        return cached[2]
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, UnicodeError):
@@ -66,7 +76,11 @@ def _disk_bars(data_dir: Path | str, symbol: str) -> list[dict[str, Any]]:
     if not isinstance(raw, dict):
         return []
     bars = raw.get("bars")
-    return bars if isinstance(bars, list) else []
+    result = bars if isinstance(bars, list) else []
+    if len(_DISK_BARS_CACHE) >= _DISK_BARS_CACHE_MAX:
+        _DISK_BARS_CACHE.clear()
+    _DISK_BARS_CACHE[key] = (st.st_mtime_ns, st.st_size, result)
+    return result
 
 
 def symbols_missing_bars(data_dir: Path | str, symbols: list[str], as_of: date) -> list[str]:

@@ -1,3 +1,5 @@
+"""SQLite WAL 数据库连接管理、Schema 建表与渐进式表结构迁移。"""
+
 from __future__ import annotations
 
 import json
@@ -303,14 +305,14 @@ class _FrozenRow:
         except ValueError:
             raise IndexError("No item with that key") from None
 
-    def __iter__(self):
+    def __iter__(self) -> object:
         return iter(self._values)
 
     def __len__(self) -> int:
         return len(self._values)
 
 
-def _freeze(row):
+def _freeze(row: object) -> object:
     if isinstance(row, sqlite3.Row):
         return _FrozenRow(row)
     return row
@@ -326,19 +328,19 @@ class _SerializedCursor:
         self.lastrowid = cursor.lastrowid
         self.description = cursor.description
 
-    def fetchone(self):
+    def fetchone(self) -> object:
         try:
             return _freeze(self._cursor.fetchone())
         finally:
             self.close()
 
-    def fetchall(self):
+    def fetchall(self) -> list[object]:
         try:
             return [_freeze(row) for row in self._cursor.fetchall()]
         finally:
             self.close()
 
-    def __iter__(self):
+    def __iter__(self) -> object:
         try:
             rows = [_freeze(row) for row in self._cursor.fetchall()]
         finally:
@@ -392,7 +394,7 @@ class SerializedConnection:
             raise
         return _SerializedCursor(cursor, self._lock)
 
-    def executescript(self, *args, **kwargs):
+    def executescript(self, *args: object, **kwargs: object) -> sqlite3.Cursor:
         with self._lock:
             return self._conn.executescript(*args, **kwargs)
 

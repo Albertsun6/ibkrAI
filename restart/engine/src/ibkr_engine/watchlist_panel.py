@@ -11,7 +11,6 @@ v1 只收美股正股和 ETF。上限 30。不下单。
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 from datetime import datetime, timezone

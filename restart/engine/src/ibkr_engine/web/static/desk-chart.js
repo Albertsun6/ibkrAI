@@ -39,11 +39,17 @@
   }
 
   function fmtNum(value, digits) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtFixed) {
+      return window.DeskCore.fmtFixed(value, digits);
+    }
     if (value == null || value === "" || isNaN(Number(value))) return "--";
     return Number(value).toFixed(digits == null ? 2 : digits);
   }
 
   function fVol(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtVol) {
+      return window.DeskCore.fmtVol(value);
+    }
     if (value == null || value === "" || isNaN(Number(value))) return "--";
     var n = Number(value);
     if (Math.abs(n) >= 1e8) return (n / 1e8).toFixed(2) + " 亿";
@@ -1370,6 +1376,9 @@
   function closePopups() {
     if (openPop && openPop.parentNode) openPop.parentNode.removeChild(openPop);
     openPop = null;
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.popEsc) {
+      window.DeskCore.popEsc("chart-pop");
+    }
   }
 
   function positionPopover(pop, anchor, preferUp) {
@@ -1410,6 +1419,9 @@
     document.body.appendChild(pop);
     positionPopover(pop, anchor, !!preferUp);
     openPop = pop;
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.pushEsc) {
+      window.DeskCore.pushEsc("chart-pop", closePopups);
+    }
   }
 
   function showCustomDatePopover(anchor, el) {
@@ -1453,6 +1465,9 @@
     document.body.appendChild(pop);
     positionPopover(pop, anchor, true);
     openPop = pop;
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.pushEsc) {
+      window.DeskCore.pushEsc("chart-pop", closePopups);
+    }
   }
 
   function applyCustomDateRange(startDate, endDate) {
@@ -1876,6 +1891,7 @@
         closePopups();
       };
       var onKey = function (event) {
+        if (event.isComposing || event.keyCode === 229) return;
         var vStock = $("vStock");
         if (!vStock || !vStock.classList || !vStock.classList.contains("on")) return;
         if (window._sTab && window._sTab !== "图表") return;
@@ -1894,6 +1910,7 @@
             syncChromeActive(chartEl);
             redrawZoomedChart(chartEl);
             event.preventDefault();
+            if (event.stopImmediatePropagation) event.stopImmediatePropagation();
           }
           return;
         }
@@ -1925,11 +1942,11 @@
         }
       };
       document.addEventListener("mousedown", onDocDown);
-      document.addEventListener("keydown", onKey);
+      document.addEventListener("keydown", onKey, true);
       ctx.scope.track(function () {
         closePopups();
         document.removeEventListener("mousedown", onDocDown);
-        document.removeEventListener("keydown", onKey);
+        document.removeEventListener("keydown", onKey, true);
       });
     }
     syncChromeActive(el);

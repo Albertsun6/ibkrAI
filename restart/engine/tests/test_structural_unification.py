@@ -64,7 +64,10 @@ def test_backend_csv_formula_injection_protection():
     assert safe_csv_cell("=SUM(A1)") == "'=SUM(A1)"
     assert safe_csv_cell("@cmd") == "'@cmd"
     assert safe_csv_cell("+cmd|'/C calc'!A0") == "'+cmd|'/C calc'!A0"
+    assert safe_csv_cell(" =CMD()") == "' =CMD()"
+    assert safe_csv_cell("  +HYPERLINK(\"x\")") == "'  +HYPERLINK(\"x\")"
     assert safe_csv_cell("-123.45") == "-123.45"
+    assert safe_csv_cell(" -123.45") == " -123.45"
     assert safe_csv_cell("+12.50%") == "+12.50%"
 
     csv_text = _format_fills_csv(
@@ -118,35 +121,10 @@ def test_all_six_desk_table_pages_api_supported(engine):
 def test_desk_core_and_unified_tables_in_node():
     node = shutil.which("node")
     assert node
-    for js in (
-        "desk-core.js",
-        "desk-table.js",
-        "desk-logos.js",
-        "desk-chart.js",
-        "desk-options.js",
-        "desk-analysis.js",
-        "desk-grid.js",
-        "desk-follow.js",
-        "desk-detail.js",
-        "desk-picks-data.js",
-        "desk-nav.js",
-        "desk-books-orders.js",
-        "desk-books.js",
-        "desk.js",
-        "desk-range-pricer.js",
-        "order-modal.js",
-        "order-hub.js",
-        "order-ticket-opt.js",
-        "order-ticket.js",
-        "panel-live.js",
-        "panel-render.js",
-        "ledger.js",
-        "news.js",
-        "ai-live-worklet.js",
-        "ai-live-audio.js",
-        "ai-chat.js",
-    ):
-        subprocess.run([node, "--check", str(WEB / "static" / js)], check=True)
+    js_files = sorted((WEB / "static").glob("*.js"))
+    assert len(js_files) >= 36
+    for js_path in js_files:
+        subprocess.run([node, "--check", str(js_path)], check=True)
 
     script = r"""
 const fs = require("fs");
@@ -192,11 +170,14 @@ if (DC.cleanSymbol(" brk b ") !== "BRK.B") throw new Error("cleanSymbol failed")
 if (DC.fmtQty(3.9862) !== "3.9862" || DC.fmtQty(10.0) !== "10") throw new Error("fmtQty failed");
 if (DC.fmtMoney(-1234.5, true, true) !== "-$1,234.50") throw new Error("fmtMoney failed");
 if (DC.fmtPct(0.1234, true, true) !== "+12.34%") throw new Error("fmtPct failed");
+if (DC.fmtFixed(1234.5, 2) !== "1234.50" || DC.fmtVol(150000000, "股") !== "1.50 亿股") throw new Error("fmtFixed/fmtVol failed");
 
-// 3) LIFO Esc stack closes topmost overlay only
+// 3) LIFO Esc stack closes topmost overlay only & ignores IME composing
 DC.pushEsc("bottom", () => closed.push("bottom"));
 DC.pushEsc("top", () => closed.push("top"));
 const escFn = docListeners.keydown[0];
+escFn({ key: "Escape", isComposing: true, preventDefault() {}, stopImmediatePropagation() {} });
+if (closed.length !== 0) throw new Error("IME composing Escape should not close overlay");
 escFn({ key: "Escape", preventDefault() {}, stopImmediatePropagation() {} });
 if (closed.join(",") !== "top") throw new Error("expected top closed first, got " + closed.join(","));
 escFn({ key: "Escape", preventDefault() {}, stopImmediatePropagation() {} });
@@ -255,10 +236,21 @@ def test_architecture_invariants_across_repo():
     assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 3100
     assert len((WEB / "static" / "order-ticket.js").read_text(encoding="utf-8").splitlines()) < 1200
     assert len((SRC / "runtime.py").read_text(encoding="utf-8").splitlines()) < 2100
+    assert len((SRC / "order_action_preview.py").read_text(encoding="utf-8").splitlines()) < 1750
     assert len((WEB / "app.py").read_text(encoding="utf-8").splitlines()) < 480
     assert 'id="confirm-dialog"' not in tpl_html
     assert 'id="watchlist-ticket"' not in tpl_html
     assert '@app.post("/actions/place-order")' not in routes_orders
+
+    # 3b) ADR 架构决策索引完整性守门（仓库内全部编号 ADR 须登记于 docs/adr/README.md）
+    repo_root = ROOT.parents[1]
+    adr_dir = repo_root / "docs" / "adr"
+    if adr_dir.is_dir():
+        adr_readme = (adr_dir / "README.md").read_text(encoding="utf-8")
+        numbered_adrs = sorted(p.name for p in adr_dir.glob("[0-9][0-9][0-9][0-9]-*.md"))
+        assert len(numbered_adrs) >= 8
+        for adr_name in numbered_adrs:
+            assert adr_name in adr_readme, f"docs/adr/README.md 遗漏登记 ADR: {adr_name}"
 
     # 4) 所有 HTML 模板引用的 /static/ 资源文件必须在 web/static/ 真实存在，避免页面 404
     for tpl_path in sorted((WEB / "templates").glob("*.html")):
@@ -293,6 +285,11 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/orders/global-cancel"),
         ("POST", "/api/watchlist/draft"),
         ("POST", "/api/voice-order/parse"),
+        ("POST", "/api/voice-order/transcribe"),
+        ("POST", "/api/options/range-preview"),
+        ("POST", "/api/ai/live-ticket"),
+        ("POST", "/api/ai/stream"),
+        ("POST", "/api/ai/confirm-proposal"),
     ]
     for method, path in json_routes:
         resp = client.request(
@@ -302,6 +299,13 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
             headers={**same_origin, "Content-Type": "application/json"},
         )
         assert resp.status_code == 403, f"{method} {path} did not reject missing X-CSRF-Token: {resp.status_code}"
+        cross_resp = client.request(
+            method,
+            path,
+            json={"symbol": "AAPL"},
+            headers={"Origin": "http://evil.example", "Sec-Fetch-Site": "cross-site", "Content-Type": "application/json"},
+        )
+        assert cross_resp.status_code == 403, f"{method} {path} did not reject cross-origin request: {cross_resp.status_code}"
 
     # 新增 action-preview 路由即使无 Origin/Referer/Sec-Fetch-Site 头也必须无条件校验 X-CSRF-Token
     for strict_path in (
@@ -462,4 +466,33 @@ def test_store_stamps_and_pnl_report_memoization(engine):
     assert r1["ok"] is True
     assert r1["twr"] == r2["twr"]
     assert r1["trade_stats"] == r2["trade_stats"]
+
+
+def test_snapshot_hub_empty_subscribers_skips_and_csv_filename_sanitized(engine):
+    calls = {"n": 0}
+
+    class _CountEngine:
+        def snapshot(self):
+            calls["n"] += 1
+            return {"positions": []}
+
+    hub = SnapshotHub(_CountEngine())
+    assert hub.publish_if_changed() is False
+    assert calls["n"] == 0
+
+    from ibkr_engine.local_llm import _LOCAL_THREADS, _LOCAL_THREADS_MAX, _save_local_thread
+
+    _LOCAL_THREADS.clear()
+    for idx in range(_LOCAL_THREADS_MAX + 5):
+        _save_local_thread(f"t-{idx}", [{"role": "user", "content": str(idx)}])
+    assert len(_LOCAL_THREADS) == _LOCAL_THREADS_MAX
+    _LOCAL_THREADS.clear()
+
+    engine.start()
+    client = TestClient(create_app(engine))
+    resp = client.get("/api/reports/pnl.csv", params={"start": '2026-12-01";evil', "end": "2026-12-07\r\nX"})
+    assert resp.status_code == 200
+    disp = resp.headers.get("content-disposition", "")
+    assert "hetian-pnl-2026-12-01evil-2026-12-07X.csv" in disp
+    assert "\r" not in disp and "\n" not in disp
 

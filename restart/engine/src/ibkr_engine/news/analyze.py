@@ -342,7 +342,7 @@ def _one_line(raw: object) -> str:
     return text[:180]
 
 
-def build_analyzer():
+def build_analyzer() -> object:
     mode = (os.environ.get("IBKR_ENGINE_NEWS_ANALYZER") or "").strip().lower()
     enabled = (os.environ.get("IBKR_ENGINE_NEWS_LLM") or "").strip().lower()
     if not mode and enabled in {"1", "true", "yes", "on"}:

@@ -1,3 +1,5 @@
+"""草稿状态机与 SQLite 持久化存储（委托、成交、告警、净值与分账配置）。"""
+
 from __future__ import annotations
 
 import json

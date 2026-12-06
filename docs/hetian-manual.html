@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>合天全栈架构与业务操作规程 · 2026-12-06</title>
+  <title>合天全栈架构与业务操作规程 · 2026-12-07</title>
   <style>
     :root {
       --background: #0b1120;
@@ -440,7 +440,7 @@
       <div class="brand">
         <div class="brand-row">
           <h1>合天全栈架构与业务操作规程</h1>
-          <span class="badge primary">2026-12-06</span>
+          <span class="badge primary">2026-12-07</span>
           <span class="badge">WBS × MECE · 功能与操作分离</span>
           <span class="badge">ArchiMate 3.2 · 8 模块 + AI 横切</span>
         </div>
@@ -465,8 +465,8 @@
       </div>
       <div class="panel kpi">
         <div class="kpi-k">AI 与受控 MCP</div>
-        <div class="kpi-v">17 项工具（9 读 / 8 控）</div>
-        <div class="kpi-sub">Auto 路由：本地 6 白名单 / 云端 pin 锁</div>
+        <div class="kpi-v">21 项工具（12 读 / 9 控）</div>
+        <div class="kpi-sub">Tier-0 零模型快车道 · Gemini 4 · 改撤预览锁</div>
       </div>
       <div class="panel kpi">
         <div class="kpi-k">报单安全防线</div>
@@ -747,7 +747,7 @@
                 <ul>
                   <li><strong>7 大主页签</strong>：<code>图表</code>（4 时段、缩放平移、画线、MA/EMA/BOLL、VOL/MACD/KDJ/RSI）、<code>期权链</code>、<code>今日</code>（±0.5σ~±2σ 波动带与枢轴支撑阻力）、<code>财务</code>、<code>估值</code>、<code>档案</code>（SEC 二层结构化档案）、<code>简况</code>；右上「简洁」模式可拉满画布。</li>
                   <li><strong>长桥右侧详情</strong>：含 <code>行情</code>（买卖盘比、BBO、<code>&lt;1s</code> BBO 方向 <code>逐笔成交</code> 与资金环图 <code>成交统计</code>）、<code>资讯</code>、<code>简况</code> 及内嵌票据。</li>
-                  <li><strong>T 型期权链与 Range Pricer</strong>：最多 16 档行权价防配额超限；点击 Bid=卖 / Ask=买 / Mid；输入日低/日高/张数/0DTE 用 BS IV 反解选出最优 Call/Put 方案。</li>
+                  <li><strong>T 型期权链与 Range Pricer v2</strong>：最多 16 档行权价防配额超限；点击 Bid=卖 / Ask=买 / Mid；输入日低/日高/可选行权价/周期/张数，基于三段 <code>tau</code> 与 BS IV 选出 Top 5 候选并支持双向正股触发期权括号联单。</li>
                 </ul>
                 <div class="sop-meta">核心代码：<code>desk-chart.js</code> · <code>desk-options.js</code> · <code>desk-range-pricer.js</code> · <code>option_range_pricer.py</code></div>
               </div>
@@ -877,41 +877,41 @@
         <!-- 3. AI & Voice & 4-Gate -->
         <section id="sec-ai" class="section-block" data-section>
           <div class="section-head">
-            <h2>三、AI 意图入口、Auto 路由与 4-Gate 安全流</h2>
+            <h2>三、AI 意图入口、Tier-0 快车道与 4-Gate 安全流（ADR-0004–0007）</h2>
           </div>
           <div class="cards-grid two-col">
-            <article class="panel sop-card" data-mod="ai" data-tags="AI Auto 智能路由 Qwen3-8B llama.cpp Gemini 3 Flash 3.5 Lite Codex CLI pin-to-cloud 6工具白名单">
+            <article class="panel sop-card" data-mod="ai" data-tags="AI Tier-0 快车道 Gemini 4 悬浮胶囊 AudioWorklet Live 21工具 Codex CLI llama.cpp">
               <button type="button" class="sop-head" aria-expanded="true">
                 <span class="sop-head-l">
                   <span class="badge ai">AI Cross-Cutting</span>
-                  <span class="sop-title">Auto 确定性路由与五档引擎</span>
-                  <span class="sop-route">Cmd/Ctrl+J · ai_router.py</span>
+                  <span class="sop-title">Tier-0 快车道与 Gemini 4 悬浮胶囊</span>
+                  <span class="sop-route">Cmd/Ctrl+J · ai_tier0.py · gemini_live.py</span>
                 </span>
                 <span class="chev">▾</span>
               </button>
               <div class="sop-body">
                 <ul>
-                  <li><strong>Auto 本地极速通道（6 工具白名单）</strong>：仅当「未锁定云端 + ≤60 字 + 简单只读/导航 + 无交易/期权/分析/多句触发词 + 本机 <code>llama-server</code> 在线」时走本地模型（如 Qwen3-8B），物理仅放行 <code>account_overview / open_orders / picks_and_watchlist / market_news / stock_decision_board / ui_navigate</code>。</li>
-                  <li><strong>Pin-to-Cloud 云端锁定</strong>：涉及买卖/改撤/平仓/展期/期权/Greeks/IV/选优/归因/报告或 &gt;60 字一律走云端（<code>Gemini 3 Flash / 3.5 Lite</code> 或 <code>Codex CLI</code>），并锁定后续追问；本地离线/首 Token 前失败自动无缝切云端。</li>
-                  <li><strong>全双工与免按键语音</strong>：支持播报（前 2 句 ≤115 字）、麦克风连续语音（中文股名自动转 Ticker）及 <code>Gemini 3.8 Live</code> WebSocket 实时打断通话（<code>/api/ai/live-ws</code>）。</li>
+                  <li><strong>Tier-0 零模型快车道（ADR-0005）</strong>：高频只读查询与界面导航（持仓、活动挂单、切换页面等）毫秒级确定性直出，零 Token 消耗且物理不触碰写接口。</li>
+                  <li><strong>Gemini 4 原生多模态主力（21 项受控工具）</strong>：覆盖 12 只读 + 9 受控动作（新增 <code>picks_screener_rank</code>、<code>risk_and_alarms</code>、<code>order_history_trace</code>、<code>prepare_order_action_preview</code>），支持 <code>Codex CLI</code> 与本机回环 <code>llama-server</code> 备选通道。</li>
+                  <li><strong><code>AudioWorklet</code> 全双工实时语音（ADR-0006）</strong>：经 <code>/api/ai/live-ticket</code> + <code>/api/ai/live-ws</code> 建立 16kHz/24kHz 二进制流式通话（<code>ai-live-worklet.js</code>），支持随时打断与异步调用 21 项工具。</li>
                 </ul>
               </div>
             </article>
 
-            <article class="panel sop-card" data-mod="ai" data-tags="prepare_order_preview 4-Gate 预览弹窗 1秒冷却 preview_id confirm-proposal 二次确认">
+            <article class="panel sop-card" data-mod="ai" data-tags="prepare_order_preview prepare_order_action_preview 4-Gate 预览弹窗 1秒冷却 preview_id apv confirm-proposal 二次确认">
               <button type="button" class="sop-head" aria-expanded="true">
                 <span class="sop-head-l">
                   <span class="badge ai">4-Gate Safety</span>
-                  <span class="sop-title">prepare_order_preview 四道安全门</span>
+                  <span class="sop-title">新下单与既有挂单改撤 四道安全门</span>
                 </span>
                 <span class="chev">▾</span>
               </button>
               <div class="sop-body">
                 <ul>
-                  <li><strong>Gate 1 · 参数校验与合约消歧</strong>：只生成预览绝不 <code>placeOrder</code>；期权禁 MKT/MOC/STP/TRAIL；多合约冲突强制返回 <code>con_id</code> 列表消歧；区间选优强制实盘 REALTIME、偏离 ≤1% 且拦截同方向在途重复单。</li>
-                  <li><strong>Gate 2 · 服务端摘要锁</strong>：<code>OrderPreviewStore</code> 签发 180s 一次性 <code>prv_*</code>（SHA-256 锁定参数），AI 单轮仅允许 1 个未消费预览。</li>
+                  <li><strong>Gate 1 · 只预览不发单与手工单隔离</strong>：<code>prepare_order_preview</code> / <code>prepare_order_action_preview</code> 绝不 <code>placeOrder</code>；期权禁 MKT/MOC/STP/TRAIL；既有单改撤（ADR-0007）严格限定仅限引擎自建单，物理拒绝手工单。</li>
+                  <li><strong>Gate 2 · 服务端摘要锁</strong>：<code>OrderPreviewStore</code> 签发 180s 一次性 <code>prv_*</code> / <code>apv_*</code>（SHA-256 锁定参数与挂单快照防 TOCTOU），共享防重锁限制 AI 单轮仅 1 个未消费预览。</li>
                   <li><strong>Gate 3 · 1 秒冷却防误触弹窗</strong>：显著标注「由 AI 发起」，确认按钮锁定 <strong>1 秒倒计时</strong>且默认焦点在「取消」，同步跑 <code>whatIf</code>；取消即作废预览。</li>
-                  <li><strong>Gate 4 · 提交硬门与破坏卡</strong>：<code>/api/order-ticket/commit</code> 校验 CSRF + <code>confirmed=true</code> + 三重安全锁；删操作报告或清空自选强制弹出一次性确认卡（<code>/api/ai/confirm-proposal</code>）。</li>
+                  <li><strong>Gate 4 · 提交硬门与破坏卡</strong>：提交路由校验 CSRF + <code>confirmed=true</code> + 三重安全锁；删操作报告或清空自选强制弹出一次性确认卡（<code>/api/ai/confirm-proposal</code>）。</li>
                 </ul>
               </div>
             </article>
@@ -924,20 +924,21 @@
             <h2>四、高频业务操作细节（选权 · 票据 · 追溯 · 配对）</h2>
           </div>
           <div class="cards-grid two-col">
-            <article class="panel sop-card" data-mod="m2" data-tags="Range Pricer 高低点选权 BS IV 0DTE 括号单 条件单">
+            <article class="panel sop-card" data-mod="m2" data-tags="Range Pricer v2 高低点选权 BS IV 0DTE 括号单 条件单 正股触发 Top5 ADR-0008">
               <button type="button" class="sop-head" aria-expanded="true">
                 <span class="sop-head-l">
                   <span class="badge warn">模块 2 实操</span>
-                  <span class="sop-title">Range Pricer 日内高低点期权选优</span>
+                  <span class="sop-title">Range Pricer v2 日内高低点期权选优（ADR-0008）</span>
                 </span>
                 <span class="chev">▾</span>
               </button>
               <div class="sop-body">
                 <ul>
-                  <li><strong>输入要素</strong>：正股预估低点 <code>low_price</code>、预估高点 <code>high_price</code>、张数 <code>qty</code>、是否含 <code>0DTE</code>。</li>
-                  <li><strong>两套执行模式</strong>：
-                    <br>① <em>高低点条件单</em>：Call 在正股 ≤ 低点条件买入 / Put 在正股 ≥ 高点条件买入，并显示建议目标卖价；
-                    <br>② <em>现价切入</em>：按现价限价买入 + 自动挂止盈与<strong>必填止损触发价</strong>括号单（禁止系统代猜止损）。</li>
+                  <li><strong>输入要素</strong>：正股预估低点 <code>low_price</code>、预估高点 <code>high_price</code>、可选指定行权价、到期周期（<code>仅0DTE / ≤3天 / ≤5天 / ≤14天 / ≤21天</code>）、张数 <code>qty</code> 与是否含 <code>0DTE</code>；基于三段剩余交易时间（<code>tau_out &lt; tau_entry &lt;= tau_in</code>）输出 Top 5 候选表与保守可成交卖价。</li>
+                  <li><strong>三套执行模式</strong>：
+                    <br>① <em>双向正股触发联单</em>：主腿正股到低/高点条件限价买 + 止盈腿正股到高/低点条件限价卖 + 可选「正股触价止损 LMT」或「期权 STP LMT」OCA 保护；
+                    <br>② <em>仅条件买</em>：仅挂主腿正股触价条件限价买；
+                    <br>③ <em>现价切入</em>：按现价限价买入 + 止盈目标 + <strong>必填止损触发价</strong>括号单（绝不代填止损）。</li>
                   <li><strong>5 分钟方案缓存</strong>：预览时若正股相对测算价漂移超 <code>1%</code> 会自动拦截并要求重算。</li>
                 </ul>
               </div>
@@ -1079,7 +1080,7 @@ curl -sS http://127.0.0.1:8787/healthz</pre>
 
           <div class="panel cmd-card" data-mod="ai" data-tags="local_llm llama-server Qwen 本地模型 Auto">
             <div class="cmd-top">
-              <span class="cmd-title">③ 启动本地离线模型服务（供 Auto 本地 6 工具白名单使用）</span>
+              <span class="cmd-title">③ 启动本地离线模型服务（可选离线备选通道，默认主力为 Tier-0 + Gemini 4）</span>
               <button type="button" class="copy-btn" data-copy-target="cmd-local-llm">复制命令</button>
             </div>
             <pre id="cmd-local-llm"># 仅监听本机回环 127.0.0.1:18080，需含 --jinja 工具调用模板

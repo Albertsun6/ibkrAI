@@ -45,7 +45,7 @@
 - 审美基调：**专业克制交易台**——高信息密度而不杂乱、深浅双主题 Token（`desk-tokens.css`）统一、数值等宽右对齐（`tabular-nums`）、缺值统一 `--`、多空红绿语义一致、业务页面零解释性散文废话。
 
 ### 3.2 右侧浏览器 E2E 必测路由与细节清单
-只读视觉/布局巡检可在只读模式（`IBKR_ENGINE_TRADING_ENABLED=false`）或独立临时目录 + 模拟盘/沙箱端口（如 `8788` 或临时空闲端口，使用 `FakeBroker`）下执行；在 `8787` 实盘页面上**严禁点击任何提交、确认、改价、撤单或状态变更按钮**。指派 `browser` subagent 按以下清单逐页巡检（截图 + Console + Network 检查）：
+只读视觉/布局巡检可在只读模式（`IBKR_ENGINE_TRADING_ENABLED=false`）或独立临时目录 + 模拟盘/沙箱端口（如 `8788` 或临时空闲端口，使用 `FakeBroker`，设 `IBKR_ENGINE_LOAD_DOTENV=0` + `IBKR_ENGINE_PANEL_AUTH=token` 避免本机浏览器缺 Tailscale 头报 `403`）下执行；在 `8787` 实盘页面上**严禁点击任何提交、确认、改价、撤单或状态变更按钮**。指派 `browser` subagent 按以下清单逐页巡检（截图 + Console + Network 检查）：
 1. **必覆盖路由**：`#positions`、`#picks`、`#screener`、`#orders`、`#returns`、`#stock/IBKR`（或关注池标的）、`#news`、`#help` + AI 副驾抽屉 & `Shift+T` 交易抽屉。
 2. **多视口检验**：常规宽屏（`1280px+`）与偏窄分栏（如 `1100px` 下展开右详情或 AI 抽屉）。
 3. **重点抓取视觉瑕疵**：

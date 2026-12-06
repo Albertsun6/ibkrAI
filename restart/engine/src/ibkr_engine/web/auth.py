@@ -1,3 +1,5 @@
+"""面板 Tailscale/Token 访问门禁、助手 Bearer/HMAC 鉴权与请求速率限制器。"""
+
 from __future__ import annotations
 
 import hashlib

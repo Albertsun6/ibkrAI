@@ -1,3 +1,5 @@
+"""合天 FastAPI Web 应用工厂、纯 ASGI 鉴权与选择性 GZip 中间件及核心根路由。"""
+
 from __future__ import annotations
 
 import json
@@ -117,7 +119,7 @@ class SelectiveGZipMiddleware:
         self.app = app
         self._gzip = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=compresslevel)
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: dict[str, object], receive: object, send: object) -> None:
         if scope["type"] != "http" or scope.get("path") in _SSE_NO_GZIP_PATHS:
             await self.app(scope, receive, send)
             return
@@ -131,7 +133,7 @@ class AuthMiddleware:
         self.app = app
         self.engine = engine
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: dict[str, object], receive: object, send: object) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -143,7 +145,7 @@ class AuthMiddleware:
         path = request.url.path
         if path.startswith("/static/"):
             # 允许浏览器保存 ETag 缓存但每次必须重验：未变更文件 0.5ms 返回 304，修改后立即拿到新版。
-            async def send_static_revalidate(message):
+            async def send_static_revalidate(message: dict[str, object]) -> None:
                 if message["type"] == "http.response.start":
                     hdrs = [
                         (k, v)
@@ -157,7 +159,7 @@ class AuthMiddleware:
             await self.app(scope, receive, send_static_revalidate)
             return
         if path == "/" or path == "/picks" or path.startswith("/reports"):
-            async def send_no_store(message):
+            async def send_no_store(message: dict[str, object]) -> None:
                 if message["type"] == "http.response.start":
                     hdrs = [
                         (k, v)
@@ -257,7 +259,7 @@ def create_app(engine: Engine) -> FastAPI:
         }
 
     @app.get("/healthz")
-    def healthz():
+    def healthz() -> dict[str, object]:
         st = engine.status()
         return {
             "ok": True,
@@ -301,19 +303,19 @@ def create_app(engine: Engine) -> FastAPI:
         return RedirectResponse(f"/#stock/{sym}", status_code=302)
 
     @app.post("/logout")
-    def logout():
+    def logout() -> dict[str, object]:
         """退掉这一页的行情线和新闻缓存。没有登录会话。不下单、不改账户。"""
         hub.clear_detail()
         lines = _release_page_streams("")
         return {"ok": True, "lines": lines}
 
     @app.get("/api/market-lines")
-    def api_market_lines():
+    def api_market_lines() -> dict[str, object]:
         """页面行情线数量。只读，给内存验收用。"""
         return {"ok": True, **engine.page_market_lines()}
 
     @app.get("/api/snapshot")
-    def api_snapshot():
+    def api_snapshot() -> dict[str, object]:
         return engine.snapshot()
 
     @app.get("/api/news")
@@ -343,7 +345,7 @@ def create_app(engine: Engine) -> FastAPI:
         return data if isinstance(data, dict) else {}
 
     @app.get("/api/fill-notices")
-    def api_fill_notices():
+    def api_fill_notices() -> dict[str, object]:
         return engine.fill_notice_payload()
 
     @app.post("/api/fill-notices/read")
@@ -362,7 +364,7 @@ def create_app(engine: Engine) -> FastAPI:
         if denied:
             return denied
 
-        async def events():
+        async def events() -> object:
             async for chunk in sse_event_iter(hub, is_disconnected=request.is_disconnected):
                 if await request.is_disconnected():
                     break

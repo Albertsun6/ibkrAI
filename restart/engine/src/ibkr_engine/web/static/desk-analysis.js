@@ -14,6 +14,9 @@
   }
 
   function fmtNum(value, digits) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtFixed) {
+      return window.DeskCore.fmtFixed(value, digits);
+    }
     if (value == null || value === "" || isNaN(Number(value))) return "--";
     return Number(value).toFixed(digits == null ? 2 : digits);
   }

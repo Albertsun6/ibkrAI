@@ -124,6 +124,9 @@
   }
 
   function money(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtMoney) {
+      return window.DeskCore.fmtMoney(value, false, false);
+    }
     var n = Number(value);
     if (value == null || value === "" || isNaN(n)) return MISSING;
     return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -528,7 +531,7 @@
 
     return [
       {
-        k: "symbol", t: "代码", group: "核心持仓", l: 1, stk: 1, pin: 1, w: 136,
+        k: "symbol", t: "代码", group: "核心持仓", l: 1, stk: 1, pin: 1, w: 154,
         sort: function (row) { return row.symbol || ""; },
         csv: function (row) { return row.symbol || ""; },
         html: function (row) {
@@ -709,7 +712,7 @@
         html: function (row) { return isOption(row) && row.multiplier != null ? esc(String(row.multiplier)) : MISSING; }
       },
       {
-        k: "act", t: "下单", group: "操作", l: 1, w: 158,
+        k: "act", t: "下单", group: "操作", l: 1, w: 212,
         sort: function () { return ""; },
         html: positionActions
       }
@@ -1491,6 +1494,8 @@
     posDetailSym = "";
     var box = $("books-q");
     if (box) box.value = "";
+    var wrap = $("books-wrap");
+    if (wrap) wrap.scrollLeft = 0;
     var ctrl = null;
     var lc = lifecycle();
     if (lc) {
@@ -1540,7 +1545,7 @@
     var posState = posTableState();
     var ovFp = openId + "|" + (ovCollapsed ? "1" : "0") + "|" + (posState.hide_locked !== false ? "1" : "0") + "|" +
       [pnl.net_liquidation, pnl.daily, pnl.daily_pct, pnl.unrealized, pnl.realized, pnl.excess_liquidity, pnl.cushion, (snap.positions || []).length].join(",");
-    if (openId !== "positions" || ovFp !== lastOverviewFp) {
+    if (openId === "positions" && ovFp !== lastOverviewFp) {
       lastOverviewFp = ovFp;
       renderOverview();
     }
@@ -1549,7 +1554,9 @@
       lastTabsFp = tabsFp;
       renderTabs();
     }
-    renderBody();
+    if (!(openId === "orders" && ordMode === "archive")) {
+      renderBody();
+    }
     syncLines();
   }
 
@@ -1640,6 +1647,8 @@
         var rawMode = omBtn.getAttribute("data-ord-mode");
         var nextMode = rawMode === "archive" ? "archive" : (rawMode === "fills" ? "fills" : "active");
         ordMode = nextMode;
+        var wrap = $("books-wrap");
+        if (wrap) wrap.scrollLeft = 0;
         if (nextMode === "archive") {
           fetchArchiveRows();
         } else {

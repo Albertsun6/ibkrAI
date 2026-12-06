@@ -2114,9 +2114,14 @@
       });
     }
     if (!mask.hidden) {
+      if (window.DeskCore && window.DeskCore.pushEsc) {
+        window.DeskCore.pushEsc("ai-dock", function () { toggleAI(false); });
+      }
       if (window.DeskAI && window.DeskAI.onOpen) window.DeskAI.onOpen();
       var input = $("ai-q");
       if (input) input.focus();
+    } else if (window.DeskCore && window.DeskCore.popEsc) {
+      window.DeskCore.popEsc("ai-dock");
     }
   }
 

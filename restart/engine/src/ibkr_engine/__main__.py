@@ -1,3 +1,5 @@
+"""合天引擎命令行启动入口与 Uvicorn 异步主循环装配。"""
+
 from __future__ import annotations
 
 import argparse

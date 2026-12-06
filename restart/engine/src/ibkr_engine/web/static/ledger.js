@@ -33,6 +33,9 @@
   }
 
   function num(v) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.num) {
+      return window.DeskCore.num(v);
+    }
     if (v == null || v === "") return null;
     var n = Number(v);
     return isFinite(n) ? n : null;

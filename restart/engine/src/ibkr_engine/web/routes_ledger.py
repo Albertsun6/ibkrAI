@@ -61,14 +61,14 @@ def register_ledger_routes(
         return [dict(r) for r in engine.store.list_observed_executions()], manual, None
 
     @app.get("/api/ledger")
-    def api_ledger():
+    def api_ledger() -> dict[str, Any]:
         """只读每日交易账本：按订单合并拆单成交、按日/按标的归因与回撤统计。"""
         from ibkr_engine.ledger import build_ledger
 
         return build_ledger(engine.snapshot())
 
     @app.post("/api/ledger/sync-fills")
-    def api_ledger_sync_fills():
+    def api_ledger_sync_fills() -> dict[str, Any]:
         """触发 IB Gateway 全量回放会话成交（不截断时间）并返回最新账本。纯只读。"""
         from ibkr_engine.ledger import build_ledger
 
@@ -125,7 +125,7 @@ def register_ledger_routes(
         )
 
     @app.get("/api/reports")
-    def api_reports():
+    def api_reports() -> dict[str, Any]:
         return {"ok": True, "reports": engine.store.list_daily_reports()}
 
     @app.get("/api/reports/pnl.csv")
@@ -149,7 +149,9 @@ def register_ledger_routes(
             coverage_to=engine.store.get_meta("flex.coverage_to") or "",
             cache_key=cache_key,
         )
-        fname = f"hetian-pnl-{start or 'recent'}-{end or 'latest'}.csv"
+        safe_start = "".join(ch for ch in str(start or "") if ch.isalnum() or ch in ("_", "-")) or "recent"
+        safe_end = "".join(ch for ch in str(end or "") if ch.isalnum() or ch in ("_", "-")) or "latest"
+        fname = f"hetian-pnl-{safe_start}-{safe_end}.csv"
         return Response(
             content=csv_text.encode("utf-8"),
             media_type="text/csv; charset=utf-8",
@@ -200,7 +202,7 @@ def register_ledger_routes(
         return res
 
     @app.get("/api/reports/ops")
-    def api_reports_ops():
+    def api_reports_ops() -> dict[str, Any]:
         """列出所有命名操作报告。纯只读。"""
         return {"ok": True, "reports": engine.store.list_op_reports()}
 

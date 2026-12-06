@@ -17,8 +17,7 @@ import threading
 import time
 from typing import Any
 
-from ibkr_engine.company_names import cached_company_names, display_company_name, lookup_company
-from ibkr_engine.order_policy import HOW_TO_PLACE_ZH, apply_order_policy
+from ibkr_engine.company_names import cached_company_names, display_company_name
 from ibkr_engine.picks_manual import add_member, load_members, manual_path
 from ibkr_engine.pnl_reports import (
     build_op_report_detail,

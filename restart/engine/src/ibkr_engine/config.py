@@ -1,3 +1,5 @@
+"""引擎配置加载器：合并 engine.yaml、环境变量与 macOS Keychain 密钥，强制隔离实盘/模拟盘开关。"""
+
 from __future__ import annotations
 
 import os
