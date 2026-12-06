@@ -273,57 +273,13 @@
   }
 
   function openTicket(symbol) {
-    ticketSymbol = symbol;
-    var box = $("watchlist-ticket");
-    var label = $("watchlist-ticket-symbol");
-    var name = $("watchlist-ticket-name");
-    var err = $("watchlist-ticket-error");
-    var ok = $("watchlist-ticket-ok");
-    var row = null;
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i].symbol === symbol) row = rows[i];
-    }
-    if (label) label.textContent = symbol;
-    if (name) name.textContent = row && row.name ? row.name : "";
-    var price = $("watchlist-ticket-form");
-    if (price) {
-      var field = price.querySelector("[name=limit_price]");
-      if (field && row && row.last_num) field.value = Number(row.last_num).toFixed(2);
-    }
-    if (err) {
-      err.hidden = true;
-      err.textContent = "";
-    }
-    if (ok) {
-      ok.hidden = true;
-      ok.textContent = "";
-    }
-    if (box) box.hidden = false;
-    refreshNotional();
-  }
-
-  function closeTicket() {
-    var box = $("watchlist-ticket");
-    if (box) box.hidden = true;
-    ticketSymbol = "";
-  }
-
-  function refreshNotional() {
-    var form = $("watchlist-ticket-form");
-    var out = $("watchlist-ticket-notional");
-    if (!form || !out) return;
-    var qty = parseFloat(form.querySelector("[name=qty]").value);
-    var px = parseFloat(form.querySelector("[name=limit_price]").value);
-    var type = form.querySelector("[name=order_type]").value;
-    if (type === "MKT") {
-      out.textContent = "市价不会生成草稿";
+    var cleanSym = String(symbol || "").trim().toUpperCase();
+    if (!cleanSym) return;
+    if (global.OrderHub && typeof global.OrderHub.openGlobalDrawer === "function") {
+      global.OrderHub.openGlobalDrawer({ symbol: cleanSym });
       return;
     }
-    if (!isFinite(qty) || !isFinite(px) || qty <= 0 || px <= 0) {
-      out.textContent = "预计金额 —";
-      return;
-    }
-    out.textContent = "预计金额 " + (qty * px).toFixed(2);
+    if (global.location) global.location.hash = "orders";
   }
 
   function presence(active) {
@@ -634,40 +590,6 @@
     if (open && !open.hidden && !(event.target.closest && event.target.closest("#watchlist-menu"))) closeMenu();
   });
 
-  var ticketForm = $("watchlist-ticket-form");
-  if (ticketForm) {
-    ticketForm.addEventListener("input", refreshNotional);
-    ticketForm.addEventListener("change", refreshNotional);
-    ticketForm.addEventListener("submit", function (event) {
-      event.preventDefault();
-      var err = $("watchlist-ticket-error");
-      var ok = $("watchlist-ticket-ok");
-      var body = {
-        symbol: ticketSymbol,
-        side: ticketForm.querySelector("[name=side]").value,
-        qty: ticketForm.querySelector("[name=qty]").value,
-        order_type: ticketForm.querySelector("[name=order_type]").value,
-        limit_price: ticketForm.querySelector("[name=limit_price]").value,
-      };
-      post("/api/watchlist/draft", body).then(function (data) {
-        if (!data.ok) {
-          if (ok) ok.hidden = true;
-          if (err) {
-            err.hidden = false;
-            err.textContent = data.error || "没有生成草稿";
-          }
-          return;
-        }
-        if (err) err.hidden = true;
-        if (ok) {
-          ok.hidden = false;
-          ok.textContent = (data.message || "已生成草稿") + " 到挂单草稿页确认。";
-        }
-      });
-    });
-  }
-  var closeBtn = $("watchlist-ticket-close");
-  if (closeBtn) closeBtn.addEventListener("click", closeTicket);
   var sortToggle = $("watchlist-sort-toggle");
   if (sortToggle) {
     sortToggle.addEventListener("click", function (event) {

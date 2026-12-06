@@ -328,55 +328,52 @@ def test_available_close_qty_deducts_open_orders_dedupes_oca_and_supports_partia
     assert "没有持仓" in oca_empty["message"]
 
 
+def _preview_and_commit(client, payload):
+    pv = client.post("/api/order-ticket/preview", json=payload).json()
+    assert pv.get("ok") is True, pv
+    return client.post("/api/order-ticket/commit", json={**payload, "preview_id": pv["preview_id"]})
+
+
 def test_commit_idempotent_nonce_and_over_limit_uses_draft_confirm(engine, fake):
     _setup_nvda_options(engine, fake)
     client = TestClient(create_app(engine))
 
-    res1 = client.post(
-        "/api/order-ticket/commit",
-        json={
-            "symbol": "NVDA",
-            "sec_type": "OPT",
-            "expiry": "20261218",
-            "strike": 140.0,
-            "right": "C",
-            "side": "BUY",
-            "qty": 1,
-            "order_type": "LMT",
-            "limit_price": 6.2,
-            "confirmed": True,
-            "client_nonce": "nonce_dup_001",
-        },
-    ).json()
+    payload1 = {
+        "symbol": "NVDA",
+        "sec_type": "OPT",
+        "expiry": "20261218",
+        "strike": 140.0,
+        "right": "C",
+        "side": "BUY",
+        "qty": 1,
+        "order_type": "LMT",
+        "limit_price": 6.2,
+        "confirmed": True,
+        "client_nonce": "nonce_dup_001",
+    }
+    res1_resp = _preview_and_commit(client, payload1)
+    res1 = res1_resp.json()
     assert res1["ok"] is True
     assert res1["placed"] is True
 
-    res2 = client.post(
-        "/api/order-ticket/commit",
-        json={
-            "symbol": "NVDA",
-            "sec_type": "OPT",
-            "expiry": "20261218",
-            "strike": 140.0,
-            "right": "C",
-            "side": "BUY",
-            "qty": 1,
-            "order_type": "LMT",
-            "limit_price": 6.2,
-            "confirmed": True,
-            "client_nonce": "nonce_dup_001",
-        },
-    ).json()
+    # 同 nonce 同参数重放（即使带同一 preview_id）幂等返回原订单
+    res2 = _preview_and_commit(client, payload1).json()
     assert res2["ok"] is True
     assert res2["duplicate_prevented"] is True
     assert res2["draft_id"] == res1["draft_id"]
     assert res2["order_id"] == res1["order_id"]
 
-    # 超硬限制：第一次 commit 返回 draft_id + confirm_token + need_over_limit_ack，走 draft/{id}/confirm 完成提交（不建新草稿）
+    # 同 nonce 篡改关键参数必须返回 409 Conflict
+    tampered = {**payload1, "qty": 3}
+    conflict = _preview_and_commit(client, tampered)
+    assert conflict.status_code == 409
+    assert conflict.json()["status"] == "conflict"
+
+    # 超硬限制：即使一阶段传 ack_over_limit=True 也必须被服务端强制忽略，返回 confirm_token 走二阶段确认
     fake.set_pnl(AccountPnL(0.0, 0.0, 0.0, 100000.0, cushion=0.01))
-    over = client.post(
-        "/api/order-ticket/commit",
-        json={
+    over = _preview_and_commit(
+        client,
+        {
             "symbol": "NVDA",
             "sec_type": "OPT",
             "expiry": "20261218",
@@ -387,6 +384,7 @@ def test_commit_idempotent_nonce_and_over_limit_uses_draft_confirm(engine, fake)
             "order_type": "LMT",
             "limit_price": 6.2,
             "confirmed": True,
+            "ack_over_limit": True,
             "client_nonce": "nonce_over_001",
         },
     ).json()
@@ -422,9 +420,9 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
     )
     client = TestClient(create_app(engine))
 
-    ok_oca = client.post(
-        "/api/order-ticket/commit",
-        json={
+    ok_oca = _preview_and_commit(
+        client,
+        {
             "symbol": "NVDA",
             "sec_type": "OPT",
             "expiry": "20261218",
@@ -449,19 +447,35 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
     )
     sl_oid = placed_orders[1]["order_id"]
 
-    # 错传订单号应被拒绝，绝不回退 parent
-    bad_tok = client.get(f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.1").json()["token"]
+    # 多腿 OCA 取改单令牌时不传真实子腿订单号或传错订单号都应拒绝
+    bad_req = client.get(f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.1&order_id=999999")
+    assert bad_req.status_code == 400
+    # 即使拿了真实 sl_oid 令牌去改另一个订单号，也会被 consume_confirm_token 指纹绑定拒绝
+    sl_tok = client.get(
+        f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.1&order_id={sl_oid}"
+    ).json()["token"]
     bad_amend = client.post(
         f"/api/order-ticket/order/{ok_oca['draft_id']}/amend",
-        json={"confirmed": True, "confirm_token": bad_tok, "order_id": 999999, "limit_price": 4.1},
+        json={"confirmed": True, "confirm_token": sl_tok, "order_id": 999999, "limit_price": 4.1},
     ).json()
     assert bad_amend["ok"] is False
 
-    # 正确止损订单号：同时修改止损触发价和止损限价
-    good_tok = client.get(f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.0").json()["token"]
+    # 正确止损订单号 + 绑定 stop_price：同时修改止损触发价和止损限价
+    good_tok = client.get(
+        f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.0&stop_price=4.2&order_id={sl_oid}"
+    ).json()["token"]
+    # 止损触发价若在提交时被篡改成与令牌不同的值，同样拒绝
+    tamper_stop = client.post(
+        f"/api/order-ticket/order/{ok_oca['draft_id']}/amend",
+        json={"confirmed": True, "confirm_token": good_tok, "order_id": sl_oid, "limit_price": 4.0, "stop_price": 3.5},
+    ).json()
+    assert tamper_stop["ok"] is False
+    good_tok2 = client.get(
+        f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.0&stop_price=4.2&order_id={sl_oid}"
+    ).json()["token"]
     good_amend = client.post(
         f"/api/order-ticket/order/{ok_oca['draft_id']}/amend",
-        json={"confirmed": True, "confirm_token": good_tok, "order_id": sl_oid, "limit_price": 4.0, "stop_price": 4.2},
+        json={"confirmed": True, "confirm_token": good_tok2, "order_id": sl_oid, "limit_price": 4.0, "stop_price": 4.2},
     ).json()
     assert good_amend["ok"] is True, good_amend
     last_placed = gw.placed[-1]
@@ -471,9 +485,9 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
 
     # 模拟 OCA 第 2 腿发送失败：必须锁定为 SUBMITTED，绝不释放提交锁回待确认
     gw._fail_on_call = gw._call_count + 2
-    part = client.post(
-        "/api/order-ticket/commit",
-        json={
+    part = _preview_and_commit(
+        client,
+        {
             "symbol": "NVDA",
             "sec_type": "OPT",
             "expiry": "20261218",
@@ -493,6 +507,35 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
     assert draft_after is not None
     assert draft_after.state == DraftState.SUBMITTED
     assert draft_after.extra.get("oca_partial_sent") is True
+
+    # 模拟括号单（Bracket）第 2 腿发送失败：前序腿已发出，同样锁定 SUBMITTED + bracket_partial_sent=True
+    gw._fail_on_call = gw._call_count + 2
+    brk_part = _preview_and_commit(
+        client,
+        {
+            "symbol": "NVDA",
+            "sec_type": "OPT",
+            "expiry": "20261218",
+            "strike": 140.0,
+            "right": "C",
+            "side": "BUY",
+            "intent": "open",
+            "qty": 1,
+            "order_type": "LMT",
+            "limit_price": 5.5,
+            "take_profit": True,
+            "take_profit_price": 7.5,
+            "stop_loss": True,
+            "stop_loss_price": 4.0,
+            "confirmed": True,
+            "client_nonce": "brk_fail_2",
+        },
+    ).json()
+    assert brk_part["placed"] is False
+    brk_draft = engine.store.get_draft(brk_part["draft_id"])
+    assert brk_draft is not None
+    assert brk_draft.state == DraftState.SUBMITTED
+    assert brk_draft.extra.get("bracket_partial_sent") is True
 
 
 def test_ibapi_session_whatif_isolated_valid_exchanges_and_tick_oi_ticks(cfg):
@@ -634,9 +677,9 @@ def test_opt_seller_bracket_post_rounding_and_rejects_conditions(engine, fake):
     client = TestClient(create_app(engine))
 
     # 期权卖出限价允许附带止盈（买回低价）+ 止损（买回高触发/高限价）括号单
-    sell_brk = client.post(
-        "/api/order-ticket/commit",
-        json={
+    sell_brk = _preview_and_commit(
+        client,
+        {
             "symbol": "NVDA",
             "sec_type": "OPT",
             "expiry": "20261218",

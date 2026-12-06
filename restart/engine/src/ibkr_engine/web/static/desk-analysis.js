@@ -547,166 +547,67 @@
     bToast._h = setTimeout(function () { node.classList.toggle("on", false); }, 2800);
   }
 
-  function openBottomConfirmModal(cfg, ctx) {
-    var m = $("bActMask");
-    if (!m) {
-      m = document.createElement("div");
-      m.id = "bActMask";
-      m.className = "otmask";
-      document.body.appendChild(m);
-    }
-    var rows = (cfg.rows || []).map(function (pair) {
-      return "<div><span>" + esc(pair[0]) + '</span><span class="num">' + esc(pair[1]) + "</span></div>";
-    }).join("");
-    var inputHtml = cfg.amendPrice != null
-      ? '<div class="b-amend-row"><span>新限价</span><input id="bAmendPx" class="num b-amend-in" value="' + esc(fmtNum(cfg.amendPrice, 2)) + '" inputmode="decimal" autocomplete="off"></div>'
-      : "";
-    m.innerHTML = '<div class="otdlg" role="dialog"><div class="otdh">' + esc(cfg.title) + '</div><div class="otdb">' +
-      rows + inputHtml + '</div><div class="otdf"><button type="button" class="otcancel" data-bm="no">取消</button>' +
-      '<button type="button" class="otok ' + (cfg.danger ? "tsell" : "tbuy") + '" data-bm="ok">' + esc(cfg.okText || "确认") + "</button></div></div>";
-    m.classList.add("on");
-    m.onclick = function (ev) {
-      var btn = ev.target.closest ? ev.target.closest("[data-bm]") : null;
-      if (ev.target === m || (btn && btn.getAttribute("data-bm") === "no")) {
-        m.classList.toggle("on", false);
-        return;
-      }
-      if (!btn || btn.getAttribute("data-bm") !== "ok" || m._busy) return;
-      var newPx = null;
-      if (cfg.amendPrice != null) {
-        var inp = $("bAmendPx");
-        newPx = inp ? parseFloat(inp.value) : NaN;
-        if (isNaN(newPx) || newPx <= 0) { bToast("请输入有效的新限价"); return; }
-      }
-      m._busy = true;
-      var tokenUrl = "/actions/confirm-token/" + encodeURIComponent(cfg.draftId) + "?action=" + encodeURIComponent(cfg.tokenAction) +
-        (newPx != null ? "&limit_price=" + encodeURIComponent(String(newPx)) : "");
-      fetch(tokenUrl, { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (tok) {
-        if (!tok || !tok.ok || !tok.token) {
-          bToast((tok && tok.error) || "无法签发一次性确认令牌");
-          m._busy = false;
-          return null;
-        }
-        var body = { confirmed: true, confirm_token: tok.token };
-        if (newPx != null) body.limit_price = newPx;
-        if (cfg.orderId) body.order_id = cfg.orderId;
-        var hdrs = { "Content-Type": "application/json" };
-        var meta = document.querySelector ? document.querySelector('meta[name="ibkr-csrf"]') : null;
-        var csrf = meta && meta.getAttribute ? String(meta.getAttribute("content") || "").trim() : "";
-        if (csrf) hdrs["X-CSRF-Token"] = csrf;
-        return fetch(cfg.postUrl, {
-          method: "POST",
-          headers: hdrs,
-          credentials: "same-origin",
-          body: JSON.stringify(body)
-        }).then(function (r2) { return r2.json(); });
-      }).then(function (out) {
-        m._busy = false;
-        if (!out) return;
-        m.classList.toggle("on", false);
-        bToast(out.message || (out.ok ? "操作成功" : "操作未成功"));
-        var curSym = ctx && ctx.stockSymbol ? ctx.stockSymbol() : "";
-        if (curSym) paintBottom(curSym, ctx);
-      }).catch(function () {
-        m._busy = false;
-        bToast("请求失败");
-      });
-    };
-  }
-
   function handleBottomAction(btn, ctx) {
     var act = btn.getAttribute("data-bact") || "";
-    var draftId = btn.getAttribute("data-did") || "";
     var sym = btn.getAttribute("data-sym") || (ctx && ctx.stockSymbol ? ctx.stockSymbol() : "");
+    if (act === "open-ticket") {
+      if (window.OrderHub && window.OrderHub.openTicket) window.OrderHub.openTicket({ symbol: sym });
+      return;
+    }
+    var draftId = btn.getAttribute("data-did") || "";
     var side = btn.getAttribute("data-side-v") || "";
     var qty = btn.getAttribute("data-qty") || "";
     var otype = btn.getAttribute("data-otype") || "";
     var px = btn.getAttribute("data-px") || "";
+    var spx = btn.getAttribute("data-stop-px") || "";
     var oid = btn.getAttribute("data-oid") || "";
-    if (!draftId) return;
+    if (!draftId || !window.OrderHub) return;
+    var after = function () { if (sym) paintBottom(sym, ctx); };
     if (act === "veto-draft") {
-      var vHdrs = { "Content-Type": "application/json" };
-      var vMeta = document.querySelector ? document.querySelector('meta[name="ibkr-csrf"]') : null;
-      var vCsrf = vMeta && vMeta.getAttribute ? String(vMeta.getAttribute("content") || "").trim() : "";
-      if (vCsrf) vHdrs["X-CSRF-Token"] = vCsrf;
-      fetch("/api/order-ticket/draft/" + encodeURIComponent(draftId) + "/veto", {
-        method: "POST",
-        headers: vHdrs,
-        credentials: "same-origin"
-      }).then(function (r) { return r.json(); }).then(function (out) {
-        bToast((out && out.message) || "已撤销草稿");
-        if (sym) paintBottom(sym, ctx);
-      }).catch(function () { bToast("撤销草稿失败"); });
-      return;
-    }
-    if (act === "confirm-draft") {
-      openBottomConfirmModal({
-        title: "确认提交待确认草稿",
-        draftId: draftId,
-        tokenAction: "submit",
-        postUrl: "/api/order-ticket/draft/" + encodeURIComponent(draftId) + "/confirm",
-        okText: "确认下单",
-        danger: side === "SELL",
-        rows: [
-          ["标的", sym],
-          ["方向", side],
-          ["数量", qty + " 股"],
-          ["类型", otype || "LMT"],
-          ["价格", px || "--"]
-        ]
-      }, ctx);
-      return;
-    }
-    if (act === "cancel-order") {
-      openBottomConfirmModal({
-        title: "确认撤销挂单",
-        draftId: draftId,
-        orderId: oid,
-        tokenAction: "cancel",
-        postUrl: "/api/order-ticket/order/" + encodeURIComponent(draftId) + "/cancel",
-        okText: "确认撤单",
-        danger: true,
-        rows: [
-          ["标的", sym],
-          ["方向", side],
-          ["数量", qty + " 股"],
-          ["当前限价", px || "--"]
-        ]
-      }, ctx);
-      return;
-    }
-    if (act === "amend-order") {
-      openBottomConfirmModal({
-        title: "修改挂单限价",
-        draftId: draftId,
-        orderId: oid,
-        tokenAction: "amend",
-        postUrl: "/api/order-ticket/order/" + encodeURIComponent(draftId) + "/amend",
-        okText: "确认改价",
-        danger: false,
-        amendPrice: px && !isNaN(Number(px)) ? Number(px) : 0,
-        rows: [
-          ["标的", sym],
-          ["方向", side],
-          ["数量", qty + " 股"],
-          ["原限价", px || "--"]
-        ]
-      }, ctx);
+      window.OrderHub.vetoDraft(draftId, { onDone: after });
+    } else if (act === "confirm-draft") {
+      window.OrderHub.confirmRuleDraft({
+        draftId: draftId, symbol: sym, side: side, qty: qty, orderType: otype || "LMT",
+        limitPrice: px, onDone: after,
+      });
+    } else if (act === "cancel-order") {
+      window.OrderHub.cancelOrder({
+        draftId: draftId, orderId: oid, symbol: sym, side: side, qty: qty,
+        orderType: otype || "LMT", limitPrice: px, onDone: after,
+      });
+    } else if (act === "amend-order") {
+      window.OrderHub.amendOrder({
+        draftId: draftId, orderId: oid, symbol: sym, side: side, qty: qty,
+        orderType: otype || "LMT",
+        secType: btn.getAttribute("data-sec-type") || "STK",
+        expiry: btn.getAttribute("data-expiry") || "",
+        strike: btn.getAttribute("data-strike") || "",
+        right: btn.getAttribute("data-right") || "",
+        conId: btn.getAttribute("data-con-id") || "",
+        limitPrice: px && !isNaN(Number(px)) ? Number(px) : 0,
+        stopPrice: spx && !isNaN(Number(spx)) ? Number(spx) : null,
+        onDone: after,
+      });
     }
   }
 
   function orderActionCell(row) {
     if (row.manual) return '<span class="b-tag">手动单(只读)</span>';
     if (!row.draft_id) return '<span class="b-tag">--</span>';
+    var actions = row.allowed_actions || null;
     var otype = String(row.order_type || "LMT").toUpperCase();
-    var canAmend = otype === "LMT" || otype === "STP LMT" || otype === "LOC";
+    var canAmend = actions ? !!actions.can_amend : (otype === "LMT" || otype === "STP LMT" || otype === "LOC");
+    var canCancel = actions ? !!actions.can_cancel : true;
     var attrs = ' data-did="' + esc(row.draft_id) + '" data-sym="' + esc(row.symbol || "") + '" data-side-v="' + esc(row.side || "") +
       '" data-qty="' + esc(row.qty || "") + '" data-otype="' + esc(otype) + '" data-px="' + esc(row.limit_price == null ? "" : row.limit_price) +
-      '" data-oid="' + esc(row.ib_order_id || "") + '"';
+      '" data-stop-px="' + esc(row.stop_price == null ? "" : row.stop_price) +
+      '" data-sec-type="' + esc(row.sec_type || "STK") + '" data-expiry="' + esc(row.expiry || "") +
+      '" data-strike="' + esc(row.strike == null ? "" : row.strike) + '" data-right="' + esc(row.right || "") +
+      '" data-con-id="' + esc(row.con_id || "") + '" data-oid="' + esc(row.ib_order_id || "") + '"';
     var html = "";
     if (canAmend) html += '<button type="button" class="b-btn" data-bact="amend-order"' + attrs + ">改价</button>";
-    html += '<button type="button" class="b-btn danger" data-bact="cancel-order"' + attrs + ">撤单</button>";
-    return html;
+    if (canCancel) html += '<button type="button" class="b-btn danger" data-bact="cancel-order"' + attrs + ">撤单</button>";
+    return html || '<span class="b-tag">--</span>';
   }
 
   function paintBottom(sym, ctx) {
@@ -731,30 +632,18 @@
       if (!snap || curTab === "" || curTab === "持仓") return;
       var rowsHtml = "";
       if (curTab === "交易") {
-        var drafts = (snap.drafts_pending || []).filter(function (d) { return d && d.symbol === sym; });
         var opens = (snap.open_orders || []).filter(function (row) { return row && row.symbol === sym; });
-        var parts = [];
-        if (drafts.length) {
-          var dRows = drafts.map(function (d) {
-            var px = d.limit_price && Number(d.limit_price) > 0 ? fmtNum(d.limit_price, 2) : (d.order_type || "市价");
-            var attrs = ' data-did="' + esc(d.id || "") + '" data-sym="' + esc(d.symbol || "") + '" data-side-v="' + esc(d.side || "") +
-              '" data-qty="' + esc(d.qty || "") + '" data-otype="' + esc(d.order_type || "LMT") + '" data-px="' + esc(px) + '"';
-            return '<tr data-symbol="' + esc(d.symbol || "") + '"><td>草稿 ' + esc(d.short_id || (d.id || "").slice(0, 6)) + "</td><td>" + esc(d.side || "") + "</td><td>" +
-              esc(d.qty) + "</td><td>" + esc(d.order_type || "LMT") + "</td><td>" + esc(px) +
-              '</td><td>待确认</td><td class="b-acts"><button type="button" class="b-btn primary" data-bact="confirm-draft"' + attrs +
-              '>确认提交</button><button type="button" class="b-btn" data-bact="veto-draft"' + attrs + ">撤销草稿</button></td></tr>";
-          }).join("");
-          parts.push('<table class="b-tbl num"><tr><th>编号</th><th>方向</th><th>数量</th><th>类型</th><th>价格</th><th>状态</th><th>操作</th></tr>' + dRows + "</table>");
-        }
+        var barHtml = '<div class="b-acts"><button type="button" class="b-btn primary" data-bact="open-ticket" data-sym="' + esc(sym) + '">开单 / 止盈止损</button></div>';
         if (opens.length) {
           var oRows = opens.map(function (row) {
             var oPx = row.limit_price == null || row.limit_price === "" || Number(row.limit_price) <= 0 ? (row.order_type || "--") : fmtNum(row.limit_price, 2);
             return '<tr data-symbol="' + esc(row.symbol || "") + '"><td>' + esc(row.symbol) + "</td><td>" + esc(row.side) + "</td><td>" + esc(row.qty) + "</td><td>" +
               esc(row.order_type || "LMT") + "</td><td>" + esc(oPx) + "</td><td>" + esc(row.status) + '</td><td class="b-acts">' + orderActionCell(row) + "</td></tr>";
           }).join("");
-          parts.push('<table class="b-tbl num"><tr><th>代码</th><th>方向</th><th>数量</th><th>类型</th><th>价格</th><th>状态</th><th>操作</th></tr>' + oRows + "</table>");
+          panel.innerHTML = barHtml + '<table class="b-tbl num"><tr><th>代码</th><th>方向</th><th>数量</th><th>类型</th><th>价格</th><th>状态</th><th>操作</th></tr>' + oRows + "</table>";
+        } else {
+          panel.innerHTML = barHtml + bottomPlaceholder();
         }
-        panel.innerHTML = parts.length ? parts.join("") : bottomPlaceholder();
       } else if (curTab === "当日订单") {
         rowsHtml = (snap.open_orders || []).filter(function (row) { return row.symbol === sym; }).map(function (row) {
           var oPx = row.limit_price == null || row.limit_price === "" || Number(row.limit_price) <= 0 ? (row.order_type || "--") : fmtNum(row.limit_price, 2);

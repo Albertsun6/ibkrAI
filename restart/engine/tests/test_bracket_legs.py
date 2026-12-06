@@ -485,9 +485,10 @@ def test_naked_buy_preview_says_no_bracket_and_uncapped_loss(engine):
     assert "最大亏损：不封顶，没有上限" in preview
     assert "AAPL" in preview and "买入" in preview and "限价" in preview and "预计金额" in preview
     client = TestClient(create_app(engine))
-    page = client.get("/")
-    assert "无止盈止损" in page.text
-    assert "不封顶" in page.text
+    snap = client.get("/api/snapshot").json()
+    row = next(item for item in snap["drafts_pending"] if item["id"] == draft.id)
+    assert "无止盈止损" in row["preview_zh"]
+    assert "不封顶" in row["preview_zh"]
     outcome = engine.confirm_and_submit(
         draft.id,
         {

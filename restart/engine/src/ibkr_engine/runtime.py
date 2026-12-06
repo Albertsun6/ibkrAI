@@ -312,7 +312,16 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 return quote
         return None
 
-    def issue_confirm_token(self, draft_id: str, *, action: str = "submit", limit_price: float | None = None) -> tuple[str, str]:
+    def issue_confirm_token(
+        self,
+        draft_id: str,
+        *,
+        action: str = "submit",
+        limit_price: float | None = None,
+        stop_price: float | None = None,
+        order_id: int | str = "",
+        risk_digest: str = "",
+    ) -> tuple[str, str]:
         from ibkr_engine.trading.confirm_token import issue_confirm_token
 
         draft = self.store.get_draft(draft_id)
@@ -329,7 +338,9 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             moment = self.clock.now_utc()
             if confirmation_deadline(draft, moment) <= moment:
                 return "", "草稿已超过 15 分钟或已到过期时间，作废，需要重新确认"
-        from ibkr_engine.trading.bracket import children_need_cancel
+            if not risk_digest:
+                risk_digest = str((draft.extra or {}).get("pending_risk_digest") or "")
+        from ibkr_engine.trading.bracket import children_need_cancel, read_record
 
         bracket_op = action in {"cancel", "amend"} and draft.state == DraftState.FILLED and children_need_cancel(draft)
         if action in {"cancel", "amend"} and draft.state not in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL} and not bracket_op:
@@ -341,8 +352,61 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 return "", "改单需要新限价"
             if limit_price <= 0:
                 return "", "新限价必须大于 0"
+            if stop_price not in (None, ""):
+                try:
+                    stop_price = float(stop_price)
+                except (TypeError, ValueError):
+                    return "", "止损触发价格式无效"
+                if stop_price <= 0:
+                    return "", "止损触发价必须大于 0"
+            else:
+                stop_price = None
+            record = read_record(self.store.conn, draft)
+            is_multileg = bool(
+                record is not None
+                and (
+                    (draft.extra or {}).get("oca_pair")
+                    or sum(
+                        1
+                        for r in ("parent", "take_profit", "stop_loss")
+                        if int((record.get(r) or {}).get("order_id") or 0) > 0
+                    )
+                    > 1
+                )
+            )
+            if is_multileg:
+                try:
+                    want_oid = int(order_id or 0)
+                except (TypeError, ValueError):
+                    want_oid = 0
+                if want_oid <= 0:
+                    return "", "多腿/OCA 改单必须指定要修改的订单号 order_id"
+                matched_active = False
+                for r in ("parent", "take_profit", "stop_loss"):
+                    leg = record.get(r) or {}
+                    if int(leg.get("order_id") or 0) == want_oid:
+                        st = str(leg.get("status") or "").lower()
+                        if st not in {"filled", "cancelled", "apicancelled", "inactive"}:
+                            matched_active = True
+                        break
+                if not matched_active:
+                    return "", f"订单号 {want_oid} 不是可改价的活动子腿"
+            elif order_id not in (None, "", 0, "0"):
+                try:
+                    want_oid = int(order_id)
+                except (TypeError, ValueError):
+                    want_oid = 0
+                if want_oid > 0 and int(draft.ib_order_id or 0) > 0 and want_oid != int(draft.ib_order_id):
+                    return "", f"订单号 {want_oid} 与该单不匹配"
         token = issue_confirm_token(
-            self.store, draft, self.clock.now_utc(), action=action, limit_price=limit_price
+            self.store,
+            draft,
+            self.clock.now_utc(),
+            action=action,
+            limit_price=limit_price,
+            stop_price=stop_price,
+            order_id=order_id,
+            risk_digest=risk_digest,
         )
         self.store.audit("panel", "confirm_token", detail=f"{action}:{draft_id}")
         return token, ""
@@ -868,6 +932,15 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             daily_pnl=daily,
             ack_warnings=ack_warnings,
         )
+        if outcome.ok and draft is not None:
+            src_id = str((draft.extra or {}).get("source_draft_id") or "").strip()
+            if src_id and src_id != draft.id:
+                old = self.store.get_draft(src_id)
+                if old is not None and old.state in {DraftState.DRAFT, DraftState.PENDING_CONFIRM}:
+                    try:
+                        self.store.transition(old.id, DraftState.VETOED, f"superseded:{draft.id}")
+                    except Exception:
+                        pass
         self.store.audit(
             str(credential.get("actor") or ""),
             "confirm_submit",
@@ -877,20 +950,26 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         return _outcome_dict(outcome)
 
     def refresh_open_orders(self) -> dict:
-        """面板「立即刷新」。只发一次 reqAllOpenOrders，5 秒内最多一次。"""
+        """面板「立即刷新」。触发 reqAllOpenOrders 与 reqCompletedOrders，5 秒内最多一次。"""
         now = time.monotonic()
         if self._open_orders_refresh_mono and now - self._open_orders_refresh_mono < OPEN_ORDERS_REFRESH_GAP_SEC:
             return {"ok": False, "error": "5 秒内只能刷新一次", "status": 429}
         if not self.broker.is_connected():
-            return {"ok": False, "error": "未连接 IB Gateway，没法刷新挂单", "status": 409}
+            return {"ok": False, "error": "未连接 IB Gateway，没法刷新订单", "status": 409}
         fn = getattr(self.broker, "request_open_orders", None)
         if not callable(fn):
-            return {"ok": False, "error": "当前连接不能刷新挂单", "status": 409}
+            return {"ok": False, "error": "当前连接不能刷新订单", "status": 409}
         self._open_orders_refresh_mono = now
         sent = fn(force=True)
         if sent is False:
             return {"ok": False, "error": "这次刷新没有发出去", "status": 409}
-        return {"ok": True, "message": "已向 Gateway 请求全部未成交单"}
+        comp_fn = getattr(self.broker, "request_completed_orders", None)
+        if callable(comp_fn):
+            try:
+                comp_fn(force=True)
+            except Exception:
+                log.exception("刷新已完成订单 reqCompletedOrders 失败")
+        return {"ok": True, "message": "已向 Gateway 请求最新活动委托与已完成订单"}
 
     def confirm_cancel(self, draft_id: str, credential: dict) -> dict:
         from ibkr_engine.trading.submit import cancel_confirmed_order
@@ -1093,12 +1172,24 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             symbol=symbol,
         )
 
-    def orders_archive(self, *, symbol: str = "", status: str = "", limit: int = 80) -> dict:
+    def orders_archive(self, *, symbol: str = "", status: str = "", limit: int = 200) -> dict:
         from ibkr_engine.order_history_store import query_orders_archive
 
+        broker_completed = (
+            self.broker.completed_orders()
+            if self.broker.is_connected() and hasattr(self.broker, "completed_orders")
+            else None
+        )
         return {
             "ok": True,
-            "rows": query_orders_archive(self.store.conn, symbol=symbol, status=status, limit=limit),
+            "rows": query_orders_archive(
+                self.store.conn,
+                symbol=symbol,
+                status=status,
+                limit=limit,
+                broker_completed=broker_completed,
+                engine_client_id=int(getattr(self.cfg, "ib_client_id", 0) or 0),
+            ),
         }
 
     def issue_global_cancel_token(self) -> str:
@@ -1121,29 +1212,6 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         from ibkr_engine import engine_options_range as _eor
         return _eor.preview_range_order(self, raw, ai_initiated=ai_initiated, ai_run_id=ai_run_id)
 
-    def submit_order_form(self, raw: dict, *, actor: str) -> dict:
-        """下单页点确认。开关或只读不过就不报单。手填单不留在待确认列表。"""
-        from ibkr_engine.order_page import guard_message, parse_order_form
-
-        parsed, err = parse_order_form(raw)
-        if parsed is None:
-            return {"ok": False, "status": "rejected", "message": err, "order_id": None, "draft_id": ""}
-        readonly = bool(self.broker.readonly_status().confirmed)
-        blocked = guard_message(trading_enabled=bool(self.cfg.trading_enabled), readonly_confirmed=readonly)
-        if blocked:
-            status = "disabled" if not self.cfg.trading_enabled else "readonly"
-            self.store.audit(actor or "panel", "place_order_refused", detail=blocked)
-            return {
-                "ok": False,
-                "status": status,
-                "message": blocked,
-                "order_id": None,
-                "draft_id": parsed.draft_id,
-            }
-        if parsed.draft_id:
-            return self._submit_draft_from_order_page(parsed, actor)
-        return self._submit_direct_from_order_page(parsed, actor)
-
     def _resolve_one_stock(self, symbol: str) -> tuple[dict | None, str]:
         looked = self._chat_contracts(symbol)
         rows = []
@@ -1161,171 +1229,6 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         if not rows:
             return None, f"没有找到 {symbol} 的股票合约，拒绝下单"
         return None, f"{symbol} 对上了多只合约，拒绝下单"
-
-    def _submit_direct_from_order_page(self, parsed, actor: str) -> dict:
-        import uuid
-
-        from ibkr_engine.constants import CONFIRM_TTL_MIN
-        from ibkr_engine.models import OrderIntent
-        from ibkr_engine.order_page import estimated_notional
-
-        row, err = self._resolve_one_stock(parsed.symbol)
-        if err or row is None:
-            return {"ok": False, "status": "rejected", "message": err or "没有合约", "order_id": None, "draft_id": ""}
-        quote = self._book_quote(parsed.symbol)
-        last = float(getattr(quote, "last", 0) or 0) if quote is not None else 0.0
-        amount, _text = estimated_notional(
-            parsed.qty,
-            parsed.price,
-            1.0,
-            order_type=parsed.order_type,
-            last=last or None,
-        )
-        expires = (self.clock.now_utc() + timedelta(minutes=CONFIRM_TTL_MIN)).isoformat()
-        extra = {
-            "source": "panel",
-            "from_order_page": True,
-            "panel_confirmed": True,
-            "tif": "DAY",
-            "outside_rth": False,
-            "sec_type": "STK",
-            "exchange": "SMART",
-            "currency": str(row.get("currency") or "USD"),
-            "primary_exchange": str(row.get("primary_exchange") or ""),
-            "min_tick": row.get("min_tick") or 0.01,
-            "multiplier": 1,
-            "expires_at": expires,
-            "long_name": str(row.get("long_name") or ""),
-        }
-        if last > 0:
-            extra["quote"] = {
-                "last": last,
-                "ts": self.clock.now_utc().isoformat(),
-                "delayed": bool(getattr(quote, "delayed", False)),
-            }
-        limit = parsed.price if parsed.order_type == "LMT" else 0.0
-        intent = OrderIntent(
-            idempotency_key=f"panel:{uuid.uuid4().hex}",
-            strategy_id="panel",
-            rule_id="panel",
-            symbol=parsed.symbol,
-            con_id=int(row["con_id"]),
-            side=parsed.side,
-            qty=float(parsed.qty),
-            order_type=parsed.order_type,
-            limit_price=float(limit),
-            reason=f"面板下单 {parsed.symbol}",
-            target_qty=float(parsed.qty),
-            current_qty=0.0,
-            notional_usd=float(amount or 0),
-            example=False,
-            tif="DAY",
-            sec_type="STK",
-            expires_at=expires,
-            extra=extra,
-        )
-        draft, _created = self.store.create_draft(intent)
-        if draft.state == DraftState.DRAFT:
-            draft = self.store.transition(draft.id, DraftState.PENDING_CONFIRM, "panel")
-        outcome = self._confirm_order_page_click(
-            draft.id,
-            actor,
-            ack_warnings=parsed.ack_warnings,
-            ack_over_limit=parsed.ack_over_limit,
-        )
-        self._retire_failed_panel_audit(draft.id, outcome)
-        return outcome
-
-    def _submit_draft_from_order_page(self, parsed, actor: str) -> dict:
-        draft = self.store.get_draft(parsed.draft_id)
-        if draft is None:
-            return {"ok": False, "status": "rejected", "message": "没有这张草稿", "order_id": None, "draft_id": parsed.draft_id}
-        if draft.state != DraftState.PENDING_CONFIRM:
-            return {
-                "ok": False,
-                "status": "rejected",
-                "message": f"只有待确认的草稿可以下单，当前是{draft.state_zh}",
-                "order_id": None,
-                "draft_id": draft.id,
-            }
-        try:
-            self._rewrite_draft_from_order_page(draft, parsed)
-        except IllegalTransition as exc:
-            return {"ok": False, "status": "rejected", "message": str(exc), "order_id": None, "draft_id": draft.id}
-        except ValueError as exc:
-            return {"ok": False, "status": "rejected", "message": str(exc), "order_id": None, "draft_id": draft.id}
-        return self._confirm_order_page_click(
-            draft.id,
-            actor,
-            ack_warnings=parsed.ack_warnings,
-            ack_over_limit=parsed.ack_over_limit,
-        )
-
-    def _rewrite_draft_from_order_page(self, draft, parsed) -> None:
-        from ibkr_engine.order_page import estimated_notional
-
-        extra = dict(draft.extra or {})
-        legs = list(extra.get("legs") or [])
-        if len(legs) == 3:
-            if parsed.symbol != draft.symbol:
-                raise ValueError("这张草稿带止盈和止损，不能改标的")
-            if parsed.side != draft.side:
-                raise ValueError("这张草稿带止盈和止损，不能改方向")
-            if parsed.order_type == "MKT":
-                raise ValueError("这张草稿带止盈和止损，不能改成市价")
-        try:
-            mult = float(extra.get("multiplier") or (100 if str(extra.get("sec_type") or "") == "OPT" else 1))
-        except (TypeError, ValueError):
-            mult = 1.0
-        quote = self._quote_for_draft(draft) if parsed.symbol == draft.symbol else self._book_quote(parsed.symbol)
-        last = float(getattr(quote, "last", 0) or 0) if quote is not None else 0.0
-        amount, _text = estimated_notional(
-            parsed.qty,
-            parsed.price,
-            mult,
-            order_type=parsed.order_type,
-            last=last or None,
-        )
-        con_id = int(draft.con_id or 0)
-        if parsed.symbol != draft.symbol:
-            row, err = self._resolve_one_stock(parsed.symbol)
-            if err or row is None:
-                raise ValueError(err or "没有合约")
-            con_id = int(row["con_id"])
-            extra["primary_exchange"] = str(row.get("primary_exchange") or extra.get("primary_exchange") or "")
-        if len(legs) == 3:
-            parent = dict(legs[0])
-            parent["qty"] = float(parsed.qty)
-            parent["limit_price"] = float(parsed.price)
-            parent["notional_usd"] = float(amount or 0)
-            legs[0] = parent
-            extra["legs"] = legs
-        origins = dict(extra.get("field_origin") or {})
-        if float(parsed.qty) != float(draft.qty):
-            origins["parent.qty"] = "user"
-        if parsed.order_type == "LMT" and abs(float(parsed.price) - float(draft.limit_price or 0)) > 1e-9:
-            origins["parent.limit_price"] = "user"
-        if origins:
-            extra["field_origin"] = origins
-        extra["from_order_page"] = True
-        if last > 0:
-            extra["quote"] = {
-                "last": last,
-                "ts": self.clock.now_utc().isoformat(),
-                "delayed": bool(getattr(quote, "delayed", False)),
-            }
-        limit = float(parsed.price) if parsed.order_type == "LMT" else 0.0
-        self.store.replace_order_page_fields(
-            draft.id,
-            symbol=parsed.symbol,
-            con_id=con_id,
-            side=parsed.side,
-            qty=float(parsed.qty),
-            order_type=parsed.order_type,
-            limit_price=limit,
-            notional_usd=float(amount or 0),
-            extra=extra,
-        )
 
     def _confirm_order_page_click(self, draft_id: str, actor: str, *, ack_warnings: bool, ack_over_limit: bool) -> dict:
         token, err = self.issue_confirm_token(draft_id, action="submit")
@@ -1345,14 +1248,17 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         return outcome
 
     def _retire_failed_panel_audit(self, draft_id: str, outcome: dict) -> None:
-        """手填失败且不需要再点一次时，不把审计草稿留在待确认。"""
+        """直连下单未成交且无需风险二次确认时，自动作废，不在待确认表留幽灵草稿。"""
         if outcome.get("ok"):
             return
         message = str(outcome.get("message") or "")
-        if outcome.get("need_ack") or "超过硬限制" in message:
+        if outcome.get("need_ack") or outcome.get("need_over_limit_ack") or "超过硬限制" in message:
             return
         draft = self.store.get_draft(draft_id)
-        if draft is None or str((draft.extra or {}).get("source") or "") != "panel":
+        if draft is None:
+            return
+        src = str((draft.extra or {}).get("source") or "").strip().lower()
+        if src not in {"panel", "ticket", "voice_ticket", "ai_preview"}:
             return
         extra = dict(draft.extra or {})
         extra["panel_audit_hidden"] = True
@@ -1361,10 +1267,10 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         if draft is None:
             return
         if draft.state == DraftState.SUBMITTING:
-            self.store.release_submit_claim(draft_id, "面板直接下单未发出")
+            self.store.release_submit_claim(draft_id, "直连下单未发出")
             draft = self.store.get_draft(draft_id)
         if draft is not None and draft.state == DraftState.PENDING_CONFIRM:
-            self.store.transition(draft.id, DraftState.CANCELLED, "面板直接下单未发出")
+            self.store.transition(draft.id, DraftState.CANCELLED, "直连下单未发出")
 
     def veto(self, draft_id: str, actor: str, ip: str = "") -> None:
         draft = self.store.veto(draft_id, actor)

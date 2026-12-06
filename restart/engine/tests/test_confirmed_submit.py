@@ -521,17 +521,18 @@ def test_small_notional_still_needs_confirm(cfg, store, clock, fake):
 
 
 def test_panel_cancel_and_amend_need_second_confirm(cfg, store, clock, fake):
+    from pathlib import Path
+
     gateway = MockGateway()
     eng = _engine(cfg, store, clock, gateway, fake, enabled=True)
     draft = _pending(store, clock)
     _arm_quote(fake, clock)
     assert eng.confirm_and_submit(draft.id, _voice(draft, clock))["status"] == "submitted"
     client = TestClient(create_app(eng))
-    page = client.get("/")
-    assert "确认撤单" in page.text
-    assert "确认改价" in page.text
-    assert draft.symbol in page.text
-    assert "预计金额" in page.text
+    snap = client.get("/api/snapshot").json()
+    books_src = (Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static" / "desk-books.js").read_text(encoding="utf-8")
+    assert "确认撤单" in books_src and "确认改价" in books_src
+    assert any(o.get("id") == draft.id and o.get("symbol") == draft.symbol and o.get("state") == "SUBMITTED" for o in (snap.get("drafts_open") or []))
     bare = client.post(f"/actions/confirm-cancel/{draft.id}", data={}, follow_redirects=False)
     assert bare.status_code == 303
     assert store.get_draft(draft.id).state == DraftState.SUBMITTED
@@ -687,12 +688,18 @@ def test_action_forms_enforce_and_accept_csrf_token_with_browser_origin(cfg, sto
     # 4. 模板与前端脚本静态守门：隐藏域与 X-CSRF-Token 头必须存在
     static_root = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web"
     tpl = (static_root / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    ticket_tpl = (static_root / "templates" / "order_ticket.html").read_text(encoding="utf-8")
     dash_js = (static_root / "static" / "dashboard.js").read_text(encoding="utf-8")
-    ana_js = (static_root / "static" / "desk-analysis.js").read_text(encoding="utf-8")
+    core_js = (static_root / "static" / "desk-core.js").read_text(encoding="utf-8")
+    modal_js = (static_root / "static" / "order-modal.js").read_text(encoding="utf-8")
+    hub_js = (static_root / "static" / "order-hub.js").read_text(encoding="utf-8")
     assert 'name="csrf_token"' in tpl
+    assert 'name="ibkr-csrf"' in tpl and 'name="ibkr-csrf"' in ticket_tpl
     assert "syncCsrfInput(" in dash_js
     assert "X-CSRF-Token" in dash_js
-    assert "X-CSRF-Token" in ana_js
+    assert "X-CSRF-Token" in core_js
+    assert "X-CSRF-Token" in modal_js
+    assert "DeskCore.apiJson" in hub_js
 
 
 def test_store_what_if_formats_decimals_and_distinguishes_after_totals():

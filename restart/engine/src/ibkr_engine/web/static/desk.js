@@ -100,6 +100,7 @@
 
   function hashPage() {
     var h = (location.hash || "").replace(/^#/, "").split(/[?&/]/)[0];
+    if (h === "drafts" || h === "ai-drafts" || h === "place") return "orders";
     if (h) return h;
     var init = document.body ? (document.body.getAttribute("data-initial-page") || "") : "";
     return init || "positions";
@@ -110,7 +111,7 @@
   }
 
   function isBooksHash(id) {
-    return id === "positions" || id === "orders" || id === "place";
+    return id === "positions" || id === "orders";
   }
 
   function esc(value) {
@@ -872,8 +873,14 @@
   function mountTicket(symbol) {
     var slot = $("desk-ticket-slot");
     if (!slot) return;
+    if (window.OrderHub && OrderHub.destroyOtherTickets) OrderHub.destroyOtherTickets(slot);
     var current = slot.querySelector("[data-order-ticket]");
     if (current && current.getAttribute("data-symbol") === symbol) return;
+    if (window.IbkrOrderTicket && IbkrOrderTicket.destroy) {
+      Array.prototype.forEach.call(slot.querySelectorAll("[data-order-ticket]"), function (el) {
+        IbkrOrderTicket.destroy(el);
+      });
+    }
     slot.innerHTML = "";
     var node = document.createElement("div");
     node.setAttribute("data-order-ticket", "");
@@ -1186,6 +1193,13 @@
   }
 
   function syncChrome() {
+    var rawHash = (location.hash || "").replace(/^#/, "").split(/[?&/]/)[0];
+    if (rawHash === "drafts" || rawHash === "ai-drafts" || rawHash === "place") {
+      var wantDrawer = rawHash === "place";
+      if (typeof history !== "undefined" && history.replaceState) history.replaceState(null, "", "#orders");
+      else location.hash = "orders";
+      if (wantDrawer && window.OrderHub && OrderHub.openGlobalDrawer) OrderHub.openGlobalDrawer({ symbol: "" });
+    }
     var id = hashPage();
     var sym = stockSymbol();
     var list = isListHash(id) && !sym;
@@ -1197,6 +1211,7 @@
     if (viewKey === "list" && nextKey !== "list") rememberListScroll();
     if (viewKey && viewKey !== nextKey) clearDeskCaches(sym);
     viewKey = nextKey;
+    if (window.OrderHub && OrderHub.onPageSwitch) OrderHub.onPageSwitch(sym ? "stock" : id);
     document.body.classList.toggle("desk-legacy", !desk);
     if (!desk && window.PanelRender && PanelRender.flushDeferred) PanelRender.flushDeferred();
     var vList = $("vList");
@@ -1207,21 +1222,19 @@
     if (vStock) vStock.classList.toggle("on", !!sym);
     if (vScr) vScr.classList.toggle("on", screener);
     if (vBooks) vBooks.classList.toggle("on", books);
-    var isFillsTab = id === "returns" && String(location.hash || "").indexOf("tab=fills") >= 0;
     document.querySelectorAll(".sidenav .nv").forEach(function (btn) {
       var nav = btn.getAttribute("data-nav");
       var on = false;
       if (nav === "list") on = list || !!sym;
       else if (nav === "screener") on = screener;
       else if (nav === "reports") on = !!REPORTS[id];
-      else if (nav === "drafts") on = id === "drafts" || id === "ai-drafts";
       else if (nav === "ai") on = !!($("ai-mask") && !$("ai-mask").hidden);
-      else if (nav === "fills") on = id === "fills" || isFillsTab;
-      else if (nav === "overview") on = id === "returns" && !isFillsTab;
+      else if (nav === "orders") on = id === "orders" || id === "fills";
+      else if (nav === "overview") on = id === "returns";
       else on = nav === id;
       btn.classList.toggle("on", on);
     });
-    ["fly-reports", "fly-drafts"].forEach(function (fid) {
+    ["fly-reports"].forEach(function (fid) {
       var fly = $(fid);
       if (!fly) return;
       fly.querySelectorAll("a").forEach(function (link) {
@@ -1638,6 +1651,7 @@
     paintTabInto(row, $("s-detail-body"));
     var slot = $("s-ticket");
     if (slot && window.IbkrOrderTicket && IbkrOrderTicket.mount) {
+      if (window.OrderHub && OrderHub.destroyOtherTickets) OrderHub.destroyOtherTickets(slot);
       var node = document.createElement("div");
       node.setAttribute("data-order-ticket", "");
       node.setAttribute("data-symbol", row.symbol);
@@ -2383,6 +2397,8 @@
     }
     if (!cmd.open) {
       if (typing(event.target)) return;
+      if (event.defaultPrevented) return;
+      if (event.shiftKey && String(key || "").toUpperCase() === "T") return;
       if (!event.isComposing && event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey) {
         var seed = cmdSeedChar(key);
         if (seed) {
@@ -2639,6 +2655,10 @@
         if (id === "btn-back") history.back();
         if (id === "btn-fwd") history.forward();
       });
+    });
+    var quickOrdBtn = $("btn-quick-order");
+    if (quickOrdBtn) quickOrdBtn.addEventListener("click", function () {
+      if (window.OrderHub && OrderHub.toggleQuickDrawer) OrderHub.toggleQuickDrawer();
     });
     if (window.DeskNav && DeskNav.bindChromeEvents) DeskNav.bindChromeEvents(navCtx());
   }

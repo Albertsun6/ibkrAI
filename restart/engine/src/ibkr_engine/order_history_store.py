@@ -39,6 +39,7 @@ SOURCE_LABELS_ZH: dict[str, str] = {
     "ib_snapshot": "IB 快照",
 }
 _TERMINAL_STATUSES = {"Filled", "Cancelled", "ApiCancelled", "Inactive"}
+_DIRECT_TICKET_SOURCES = frozenset({"ticket", "voice_ticket", "ai_preview", "panel"})
 
 
 def _fmt_val(field: str, val: Any) -> str:
@@ -79,10 +80,19 @@ def snapshot_order_fields(order: Any) -> dict[str, Any]:
         "order_type": str(getattr(order, "order_type", "") or ""),
         "tif": str(getattr(order, "tif", "") or ""),
         "oca_group": str(getattr(order, "oca_group", "") or ""),
+        "parent_id": int(getattr(order, "parent_id", 0) or 0),
         "sec_type": str(getattr(order, "sec_type", "STK") or "STK"),
         "expiry": str(getattr(order, "expiry", "") or ""),
         "strike": float(getattr(order, "strike", 0) or 0),
         "right": str(getattr(order, "right", "") or ""),
+        "avg_fill_price": getattr(order, "avg_fill_price", None),
+        "last_fill_price": getattr(order, "last_fill_price", None),
+        "why_held": str(getattr(order, "why_held", "") or ""),
+        "outside_rth": bool(getattr(order, "outside_rth", False)),
+        "conditions_summary": str(getattr(order, "conditions_summary", "") or ""),
+        "completed_time": str(getattr(order, "completed_time", "") or ""),
+        "completed_status": str(getattr(order, "completed_status", "") or ""),
+        "reject_reason": str(getattr(order, "reject_reason", "") or ""),
     }
 
 
@@ -345,6 +355,58 @@ def record_orders_vanished(
     return inserted
 
 
+def record_completed_order(
+    conn: Any,
+    *,
+    order: Any,
+    engine_client_id: int,
+    at_iso: str = "",
+) -> int:
+    """将 IB reqCompletedOrders 回调的终态委托写入变更日志（按 permId 去重，避免重复写入）。"""
+    if conn is None or order is None:
+        return 0
+    perm_id = int(getattr(order, "perm_id", 0) or 0)
+    client_id = int(getattr(order, "client_id", 0) or 0)
+    ib_order_id = int(getattr(order, "ib_order_id", 0) or 0)
+    symbol = str(getattr(order, "symbol", "") or "").upper()
+    if not symbol or (perm_id <= 0 and ib_order_id <= 0):
+        return 0
+    snap = snapshot_order_fields(order)
+    final_st = str(snap.get("status") or snap.get("completed_status") or "Completed")
+    if perm_id > 0:
+        last_row = conn.execute(
+            "SELECT event_type, new_value FROM order_change_log WHERE perm_id=? ORDER BY id DESC LIMIT 1",
+            (perm_id,),
+        ).fetchone()
+    else:
+        last_row = conn.execute(
+            "SELECT event_type, new_value FROM order_change_log WHERE client_id=? AND ib_order_id=? ORDER BY id DESC LIMIT 1",
+            (client_id, ib_order_id),
+        ).fetchone()
+    if last_row is not None and str(last_row["new_value"] or "") == final_st and str(last_row["event_type"] or "") in {"completed", "status_change", "observed"}:
+        return 0
+    now_iso = at_iso or str(getattr(order, "completed_time", "") or "") or datetime.now(timezone.utc).isoformat()
+    src = "external_tws" if int(engine_client_id) >= 0 and client_id != int(engine_client_id) else "ib_callback"
+    _insert_change(
+        conn,
+        at_iso=now_iso,
+        perm_id=perm_id,
+        client_id=client_id,
+        ib_order_id=ib_order_id,
+        draft_id=_lookup_draft_id(conn, order),
+        symbol=symbol,
+        contract_desc=_contract_desc(order),
+        event_type="completed",
+        source=src,
+        field="status",
+        old_value="",
+        new_value=final_st,
+        detail_json=json.dumps(snap, ensure_ascii=False, separators=(",", ":")),
+    )
+    conn.commit()
+    return 1
+
+
 def handle_broker_order_event(
     store: Any,
     engine_client_id: int,
@@ -370,6 +432,13 @@ def handle_broker_order_event(
             record_orders_vanished(
                 store.conn,
                 vanished=list(arg1 or []),
+                engine_client_id=engine_client_id,
+                at_iso=at_iso,
+            )
+        elif kind == "completed":
+            record_completed_order(
+                store.conn,
+                order=arg2,
                 engine_client_id=engine_client_id,
                 at_iso=at_iso,
             )
@@ -587,49 +656,108 @@ def query_order_history(
     }
 
 
+def _matches_archive_status(final_status: str, status_filter: str) -> bool:
+    st_f = str(status_filter or "").strip().lower()
+    if not st_f:
+        return True
+    cur = str(final_status or "").strip().lower()
+    if st_f == "cancelled":
+        return cur in {"cancelled", "canceled", "apicancelled"}
+    return st_f in cur
+
+
 def query_orders_archive(
     conn: Any,
     *,
     symbol: str = "",
     status: str = "",
     limit: int = 80,
+    broker_completed: list[Any] | None = None,
+    engine_client_id: int = -1,
 ) -> list[dict[str, Any]]:
-    """查询历史已完成/已撤/已失踪的委托归档，支持按代码或状态过滤。"""
-    if conn is None:
+    """合并 IB reqCompletedOrders 与本地 order_change_log 终态归档，支持按代码或状态过滤。"""
+    if conn is None and not broker_completed:
         return []
     sym_f = str(symbol or "").strip().upper()
-    st_f = str(status or "").strip().lower()
-    rows = conn.execute(
-        "SELECT id, at, perm_id, client_id, ib_order_id, draft_id, symbol, contract_desc, event_type, source, new_value, detail_json "
-        "FROM order_change_log ORDER BY id DESC LIMIT 400"
-    ).fetchall()
-    by_perm, by_oid = amend_counts_by_order(conn)
-    seen: set[tuple[int, int, str]] = set()
-    archive: list[dict[str, Any]] = []
-    for row in rows:
-        pid = int(row["perm_id"] or 0)
-        oid = int(row["ib_order_id"] or 0)
-        did = str(row["draft_id"] or "")
+    by_perm, by_oid = amend_counts_by_order(conn) if conn is not None else ({}, {})
+    seen: dict[tuple[int, int, str], dict[str, Any]] = {}
+
+    for order in list(broker_completed or []):
+        pid = int(getattr(order, "perm_id", 0) or 0)
+        oid = int(getattr(order, "ib_order_id", 0) or 0)
+        cid = int(getattr(order, "client_id", 0) or 0)
+        did = _lookup_draft_id(conn, order) if conn is not None else ""
+        sym = str(getattr(order, "symbol", "") or "").upper()
+        if not sym or (sym_f and sym_f not in sym):
+            continue
+        final_status = str(getattr(order, "status", "") or getattr(order, "completed_status", "") or "Completed")
+        if not _matches_archive_status(final_status, status):
+            continue
         key = (pid, oid if pid == 0 else 0, did if (pid == 0 and oid == 0) else "")
-        if key in seen:
-            continue
-        seen.add(key)
-        try:
-            detail = json.loads(row["detail_json"] or "{}")
-        except json.JSONDecodeError:
-            detail = {}
-        final_status = str(detail.get("status") or row["new_value"] or "")
-        if row["event_type"] != "snapshot_vanished" and final_status not in _TERMINAL_STATUSES:
-            continue
-        sym = str(row["symbol"] or detail.get("symbol") or "").upper()
-        if sym_f and sym_f not in sym:
-            continue
-        if st_f and st_f not in final_status.lower():
-            continue
-        archive.append(
-            {
+        src_zh = "外部 (TWS/App)" if (engine_client_id >= 0 and cid != engine_client_id) else "IB 当日已完成"
+        seen[key] = {
+            "perm_id": pid,
+            "ib_order_id": oid,
+            "client_id": cid,
+            "draft_id": did,
+            "symbol": sym,
+            "contract_label": _contract_desc(order) or sym,
+            "side": str(getattr(order, "side", "") or ""),
+            "order_type": str(getattr(order, "order_type", "") or ""),
+            "qty": getattr(order, "qty", None),
+            "filled": getattr(order, "filled", None),
+            "limit_price": getattr(order, "limit_price", None),
+            "stop_price": getattr(order, "aux_price", None),
+            "avg_fill_price": getattr(order, "avg_fill_price", None),
+            "why_held": str(getattr(order, "why_held", "") or ""),
+            "reject_reason": str(getattr(order, "reject_reason", "") or ""),
+            "conditions_summary": str(getattr(order, "conditions_summary", "") or ""),
+            "outside_rth": bool(getattr(order, "outside_rth", False)),
+            "oca_group": str(getattr(order, "oca_group", "") or ""),
+            "parent_id": int(getattr(order, "parent_id", 0) or 0),
+            "completed_time": str(getattr(order, "completed_time", "") or ""),
+            "completed_status": str(getattr(order, "completed_status", "") or ""),
+            "status": final_status,
+            "vanished": False,
+            "amend_count": int((by_perm.get(pid, 0) if pid > 0 else by_oid.get(oid, 0)) or 0),
+            "updated_at": str(getattr(order, "completed_time", "") or ""),
+            "source_zh": src_zh,
+        }
+
+    if conn is not None:
+        sql = (
+            "SELECT id, at, perm_id, client_id, ib_order_id, draft_id, symbol, contract_desc, event_type, source, new_value, detail_json "
+            "FROM order_change_log "
+        )
+        args: tuple[Any, ...] = ()
+        if sym_f:
+            sql += "WHERE UPPER(symbol) LIKE ? "
+            args = (f"%{sym_f}%",)
+        sql += "ORDER BY id DESC LIMIT 1000"
+        rows = conn.execute(sql, args).fetchall()
+        for row in rows:
+            pid = int(row["perm_id"] or 0)
+            oid = int(row["ib_order_id"] or 0)
+            did = str(row["draft_id"] or "")
+            key = (pid, oid if pid == 0 else 0, did if (pid == 0 and oid == 0) else "")
+            if key in seen:
+                continue
+            try:
+                detail = json.loads(row["detail_json"] or "{}")
+            except json.JSONDecodeError:
+                detail = {}
+            final_status = str(detail.get("status") or row["new_value"] or "")
+            if row["event_type"] not in {"snapshot_vanished", "completed"} and final_status not in _TERMINAL_STATUSES:
+                continue
+            sym = str(row["symbol"] or detail.get("symbol") or "").upper()
+            if sym_f and sym_f not in sym:
+                continue
+            if not _matches_archive_status(final_status, status):
+                continue
+            seen[key] = {
                 "perm_id": pid,
                 "ib_order_id": oid,
+                "client_id": int(row["client_id"] or 0),
                 "draft_id": did,
                 "symbol": sym,
                 "contract_label": str(row["contract_desc"] or sym),
@@ -638,13 +766,25 @@ def query_orders_archive(
                 "qty": detail.get("qty"),
                 "filled": detail.get("filled"),
                 "limit_price": detail.get("limit_price"),
+                "stop_price": detail.get("aux_price"),
+                "avg_fill_price": detail.get("avg_fill_price"),
+                "why_held": str(detail.get("why_held") or ""),
+                "reject_reason": str(detail.get("reject_reason") or ""),
+                "conditions_summary": str(detail.get("conditions_summary") or ""),
+                "outside_rth": bool(detail.get("outside_rth")),
+                "oca_group": str(detail.get("oca_group") or ""),
+                "parent_id": int(detail.get("parent_id") or 0),
+                "completed_time": str(detail.get("completed_time") or ""),
+                "completed_status": str(detail.get("completed_status") or ""),
                 "status": final_status,
                 "vanished": row["event_type"] == "snapshot_vanished",
                 "amend_count": int((by_perm.get(pid, 0) if pid > 0 else by_oid.get(oid, 0)) or 0),
-                "updated_at": str(row["at"] or ""),
+                "updated_at": str(row["at"] or detail.get("completed_time") or ""),
                 "source_zh": SOURCE_LABELS_ZH.get(str(row["source"] or ""), str(row["source"] or "")),
             }
-        )
-        if len(archive) >= limit:
-            break
-    return archive
+            if len(seen) >= limit:
+                break
+
+    archive = list(seen.values())
+    archive.sort(key=lambda item: str(item.get("updated_at") or ""), reverse=True)
+    return archive[:limit]

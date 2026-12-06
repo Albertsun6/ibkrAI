@@ -32,17 +32,18 @@ def test_drafts_page_markup_and_inactive_banner(cfg, fake, clock):
     client = TestClient(create_app(eng))
     page = client.get("/")
     assert page.status_code == 200
-    assert 'id="page-drafts"' in page.text
-    assert 'href="#drafts"' in page.text
-    assert "规则未启用" in page.text
-    assert "否决" in page.text
-    assert "延后" in page.text
-    assert "我已下单" in page.text
+    assert 'id="page-orders"' in page.text
+    assert 'id="btn-quick-order"' in page.text
+    assert 'id="page-drafts"' not in page.text
+    assert 'id="page-place"' not in page.text
     assert 'action="/actions/submit"' not in page.text
     html = (ROOT / "src" / "ibkr_engine" / "web" / "templates" / "dashboard.html").read_text(encoding="utf-8")
     js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "dashboard.js").read_text(encoding="utf-8")
-    assert '"drafts"' in js
-    assert "全部草稿（含决策理由）" in html
+    desk_js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "desk.js").read_text(encoding="utf-8")
+    assert '"orders"' in js
+    assert 'raw === "drafts" || raw === "ai-drafts" || raw === "place"' in js
+    assert 'h === "drafts" || h === "ai-drafts" || h === "place"' in desk_js
+    assert "统一承载「活动委托 / 历史归档 / 成交明细」" in html
 
 
 def test_pending_drafts_api_is_readonly(engine):

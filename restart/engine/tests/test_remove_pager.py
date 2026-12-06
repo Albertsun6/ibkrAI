@@ -18,7 +18,7 @@ def _pages() -> list[str]:
 
 def test_every_hash_page_has_a_top_nav_link_and_section():
     pages = _pages()
-    assert len(pages) == 15  # 期权并进持仓（#111）；下单已并入右侧抽屉（#place 仅作草稿打开路由）
+    assert len(pages) == 13  # 去草稿化：期权并入持仓，草稿/下单统一收口到全生命周期订单与 Shift+T 全局抽屉
     nav = HTML.split('<nav class="page-nav"', 1)[1].split("</nav>", 1)[0]
     for page in pages:
         assert f'<a href="#{page}" data-page="{page}">' in nav, page

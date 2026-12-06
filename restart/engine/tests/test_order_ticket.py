@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from ibkr_engine.constants import DraftState
-from ibkr_engine.models import Position
+from ibkr_engine.models import OrderIntent, Position
 from ibkr_engine.order_ticket import (
     TicketMarket,
     confirmation_waived,
@@ -251,35 +251,50 @@ def test_preview_and_unconfirmed_commit_do_not_place(engine, fake):
     assert _live(gateway) == []
 
 
+def _preview_commit(client, body):
+    pv = client.post("/api/order-ticket/preview", json=body).json()
+    assert pv.get("ok") is True, pv
+    return client.post("/api/order-ticket/commit", json={**body, "preview_id": pv["preview_id"]})
+
+
 def test_trading_off_and_readonly_only_draft(engine, fake):
     gateway = _arm(engine, fake, enabled=False)
     client = TestClient(create_app(engine))
     body = {"symbol": "AAPL", "side": "BUY", "qty": 2, "order_type": "LMT", "limit_price": 180, "confirmed": True}
-    drafted = client.post("/api/order-ticket/commit", json=body)
+    # 拒绝缺少 preview_id 的直接 commit
+    no_pv = client.post("/api/order-ticket/commit", json=body)
+    assert no_pv.status_code == 400
+    assert no_pv.json()["placed"] is False
+
+    # 开关关闭 + 有效 preview_id：直接 403 拒绝且零幽灵草稿
+    drafted = _preview_commit(client, body)
+    assert drafted.status_code == 403
     assert drafted.json()["placed"] is False
-    assert drafted.json()["status"] == "draft"
-    draft = engine.store.get_draft(drafted.json()["draft_id"])
-    assert draft.state == DraftState.PENDING_CONFIRM
-    assert (draft.extra or {})["source"] == "ticket"
+    assert drafted.json()["status"] == "disabled"
+    assert drafted.json()["draft_id"] == ""
+    assert engine.store.list_drafts() == []
     assert gateway.calls == []
 
     engine.cfg = replace(engine.cfg, trading_enabled=True)
     fake.set_readonly(confirmed=True)
-    blocked = client.post(
-        "/api/order-ticket/commit",
-        json={"symbol": "AAPL", "side": "SELL", "qty": 1, "order_type": "LMT", "limit_price": 180, "confirmed": True},
+    blocked = _preview_commit(
+        client,
+        {"symbol": "AAPL", "side": "SELL", "qty": 1, "order_type": "LMT", "limit_price": 180, "confirmed": True},
     )
+    assert blocked.status_code == 403
     assert blocked.json()["placed"] is False
-    assert blocked.json()["status"] == "draft"
+    assert blocked.json()["status"] == "readonly"
+    assert blocked.json()["draft_id"] == ""
+    assert engine.store.list_drafts() == []
     assert _live(gateway) == []
 
 
 def test_confirmed_panel_places_limit_stop_bracket_and_close(engine, fake, clock):
     gateway = _arm(engine, fake, enabled=True)
     client = TestClient(create_app(engine))
-    limit = client.post(
-        "/api/order-ticket/commit",
-        json={"symbol": "AAPL", "side": "BUY", "qty": 2, "order_type": "LMT", "limit_price": 180, "confirmed": True},
+    limit = _preview_commit(
+        client,
+        {"symbol": "AAPL", "side": "BUY", "qty": 2, "order_type": "LMT", "limit_price": 180, "confirmed": True},
     )
     assert limit.json()["placed"] is True
     live = _live(gateway)
@@ -288,9 +303,9 @@ def test_confirmed_panel_places_limit_stop_bracket_and_close(engine, fake, clock
     assert live[0].orderType == "LMT"
     assert float(live[0].totalQuantity) == 2
 
-    stop = client.post(
-        "/api/order-ticket/commit",
-        json={
+    stop = _preview_commit(
+        client,
+        {
             "symbol": "AAPL",
             "side": "SELL",
             "qty": 1,
@@ -305,9 +320,9 @@ def test_confirmed_panel_places_limit_stop_bracket_and_close(engine, fake, clock
     assert len(stops) == 1
     assert float(stops[0].auxPrice) == 180
 
-    bracket = client.post(
-        "/api/order-ticket/commit",
-        json={
+    bracket = _preview_commit(
+        client,
+        {
             "symbol": "AAPL",
             "side": "BUY",
             "qty": 1,
@@ -333,9 +348,9 @@ def test_confirmed_panel_places_limit_stop_bracket_and_close(engine, fake, clock
     assert len(stop_leg) == 1
 
     fake.set_positions([Position("AAPL", 265598, qty=10, avg_cost=100, market_price=190, sec_type="STK", multiplier=1)])
-    closed = client.post(
-        "/api/order-ticket/commit",
-        json={"symbol": "AAPL", "intent": "close", "order_type": "LMT", "limit_price": 190, "confirmed": True},
+    closed = _preview_commit(
+        client,
+        {"symbol": "AAPL", "intent": "close", "order_type": "LMT", "limit_price": 190, "confirmed": True},
     )
     assert closed.json()["placed"] is True, closed.json()
     assert closed.json()["sheet"]["qty"] == 10
@@ -346,16 +361,33 @@ def test_confirmed_panel_places_limit_stop_bracket_and_close(engine, fake, clock
 
 def test_voice_routine_and_cancel_need_owner_confirmation(engine, fake, clock):
     gateway = _arm(engine, fake, enabled=False)
-    client = TestClient(create_app(engine))
-    drafted = client.post(
-        "/api/order-ticket/commit",
-        json={"symbol": "AAPL", "side": "BUY", "qty": 1, "order_type": "LMT", "limit_price": 180, "confirmed": True},
+    draft, _ = engine.store.create_draft(
+        OrderIntent(
+            idempotency_key="voice-gate-1",
+            strategy_id="s1",
+            rule_id="r1",
+            symbol="AAPL",
+            con_id=265598,
+            side="BUY",
+            qty=1.0,
+            order_type="LMT",
+            limit_price=180.0,
+            reason="测试语音门禁",
+            target_qty=1.0,
+            current_qty=0.0,
+            notional_usd=180.0,
+            example=False,
+            tif="DAY",
+            sec_type="STK",
+            extra={"source": "ticket", "sec_type": "STK", "tif": "DAY"},
+        )
     )
-    draft_id = drafted.json()["draft_id"]
-    draft = engine.store.get_draft(draft_id)
+    draft = engine.store.transition(draft.id, DraftState.PENDING_CONFIRM, "test")
+    draft_id = draft.id
     engine.cfg = replace(engine.cfg, trading_enabled=True)
+    pv = engine.order_ticket_preview({"symbol": "AAPL", "side": "BUY", "qty": 1, "order_type": "LMT", "limit_price": 180})
     refused = engine.order_ticket_commit(
-        {"symbol": "AAPL", "side": "BUY", "qty": 1, "order_type": "LMT", "limit_price": 180},
+        {"symbol": "AAPL", "side": "BUY", "qty": 1, "order_type": "LMT", "limit_price": 180, "preview_id": pv["preview_id"]},
         actor="patrol",
         confirmed=True,
     )
@@ -388,29 +420,34 @@ def test_voice_routine_and_cancel_need_owner_confirmation(engine, fake, clock):
 def test_ticket_files_do_not_call_place_order():
     src = (ROOT / "src" / "ibkr_engine" / "order_ticket.py").read_text(encoding="utf-8")
     js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-ticket.js").read_text(encoding="utf-8")
+    modal_js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-modal.js").read_text(encoding="utf-8")
+    hub_js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-hub.js").read_text(encoding="utf-8")
     css = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-ticket.css").read_text(encoding="utf-8")
     html = (ROOT / "src" / "ibkr_engine" / "web" / "templates" / "order_ticket.html").read_text(encoding="utf-8")
     assert "place" + "Order(" not in src
     assert "transmit = " + "True" not in src
-    assert "place" + "Order" not in js
-    assert "确认提交" in js
-    assert "/api/order-ticket/commit" in js
-    assert "confirmed: true" in js
+    for script in (js, modal_js, hub_js):
+        assert "place" + "Order" not in script
+    assert "确认提交" in modal_js
+    assert "/api/order-ticket/commit" in modal_js
+    assert "confirmed: true" in modal_js
+    assert "/api/order-ticket/whatif" in modal_js
     assert "/api/order-ticket/preview" in js
+    assert "/api/order-ticket/presets" in js
     assert "#307EF2" in css
     assert "#EA484C" in css
     assert "data-order-ticket" in html
     assert "disabled" in js
     assert 'class="oadd" disabled' not in js
     assert 'data-o="addcond"' in js
-    assert "/api/order-ticket/whatif" in js
     assert "/api/voice-order/parse" in js
     assert "/api/options/chain" in js
     for label in ("价格", "涨跌幅", "成交量", "时间", "保证金"):
         assert label in js
     assert "cursor: pointer" in css
     assert ".oadd:disabled" in css
-    subprocess.run(["node", "--check", str(ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-ticket.js")], check=True)
+    for fname in ("order-modal.js", "order-hub.js", "order-ticket.js"):
+        subprocess.run(["node", "--check", str(ROOT / "src" / "ibkr_engine" / "web" / "static" / fname)], check=True)
 
 
 _DOM = r"""
@@ -459,7 +496,22 @@ function makeEl(tag, attrs) {
     },
     contains(c) { return el._className.split(/\s+/).indexOf(c) >= 0; },
   };
-  Object.defineProperty(el, "disabled", { get() { return el.attrs.has("disabled"); } });
+  Object.defineProperty(el, "disabled", {
+    get() { return el.attrs.has("disabled"); },
+    set(v) { if (v) el.attrs.set("disabled", ""); else el.attrs.delete("disabled"); },
+  });
+  el.getAttribute = (k) => (el.attrs.has(k) ? el.attrs.get(k) : null);
+  el.setAttribute = (k, v) => {
+    el.attrs.set(k, String(v));
+    if (k === "id") el.id = String(v);
+    if (k === "class") el._className = String(v);
+  };
+  el.removeAttribute = (k) => { el.attrs.delete(k); };
+  el.contains = (child) => {
+    let n = child;
+    while (n) { if (n === el) return true; n = n.parent; }
+    return false;
+  };
   Object.defineProperty(el, "checked", {
     get() { return el.attrs.has("checked"); },
     set(v) { if (v) el.attrs.set("checked", ""); else el.attrs.delete("checked"); },
@@ -520,7 +572,7 @@ function makeEl(tag, attrs) {
     }
   };
   el.click = () => el.dispatchEvent({ type: "click", bubbles: true, preventDefault() {} });
-  el.focus = () => {};
+  el.focus = () => { if (typeof document !== "undefined") document.activeElement = el; };
   el.appendChild = (child) => {
     child.parent = el;
     el.children.push(child);
@@ -541,11 +593,12 @@ function matches(el, sel) {
   sel = String(sel).trim();
   if (sel[0] === "#") return el.id === sel.slice(1);
   if (sel[0] === ".") return el._className.split(/\s+/).indexOf(sel.slice(1)) >= 0;
-  const attr = sel.match(/^\[([^\=\]]+)(?:\=(?:"([^"]*)"|'([^']*)'))?\]$/);
-  if (attr) {
-    if (!el.attrs.has(attr[1])) return false;
-    if (attr[2] == null && attr[3] == null) return true;
-    return el.attrs.get(attr[1]) === (attr[2] != null ? attr[2] : attr[3]);
+  const tagAttr = sel.match(/^([a-zA-Z0-9*]+)?\[([^\=\]]+)(?:\=(?:"([^"]*)"|'([^']*)'))?\]$/);
+  if (tagAttr) {
+    if (tagAttr[1] && tagAttr[1] !== "*" && el.tag !== tagAttr[1].toUpperCase()) return false;
+    if (!el.attrs.has(tagAttr[2])) return false;
+    if (tagAttr[3] == null && tagAttr[4] == null) return true;
+    return el.attrs.get(tagAttr[2]) === (tagAttr[3] != null ? tagAttr[3] : tagAttr[4]);
   }
   return el.tag === sel.toUpperCase();
 }
@@ -582,9 +635,14 @@ function parseInto(parent, html) {
   }
 }
 const document = makeEl("DOCUMENT", new Map());
+document.head = makeEl("HEAD", new Map());
+document.appendChild(document.head);
+const csrfMeta = makeEl("META", new Map([["name", "ibkr-csrf"], ["content", "test-csrf"]]));
+document.head.appendChild(csrfMeta);
 document.body = makeEl("BODY", new Map());
 document.appendChild(document.body);
 document.readyState = "complete";
+document.activeElement = null;
 document.createElement = (tag) => makeEl(tag, new Map());
 function walkAll(node, out) {
   (node.children || []).forEach((child) => {
@@ -610,24 +668,35 @@ global.document = document;
 global.window = global;
 global.posts = posts;
 global.fetch = (url, opts) => {
+  const u = String(url);
   const body = opts && opts.body ? JSON.parse(opts.body) : null;
-  posts.push({ url: String(url), body });
-  const data = String(url).indexOf("context") >= 0
+  posts.push({ url: u, body });
+  const data = u.indexOf("context") >= 0
     ? { name: "Apple", last: 190, bid: 189.9, ask: 190.1, position: null,
         types: [{ code: "LMT", label: "限价", enabled: true }, { code: "STP LMT", label: "止损限价", enabled: true }],
         tifs: [{ id: "DAY", enabled: true }, { id: "GTC", enabled: true }] }
-    : { ok: true, placed: false, sheet: { rows: [["标的", "AAPL"]] }, toast: "已写成草稿", message: "" };
-  return Promise.resolve({ json: () => Promise.resolve(data) });
+    : (u.indexOf("/presets") >= 0
+      ? { ok: true, presets: { STK: { order_type: "LMT", qty: 100, tif: "DAY", outside_rth: false, price_mode: "ask", price_offset: 0.01 }, OPT: { order_type: "LMT", qty: 1, tif: "DAY", outside_rth: false, price_mode: "mid", price_offset: 0 } } }
+      : { ok: true, placed: false, preview_id: "prv_test_1", margin_states: {}, sheet: { side: "BUY", rows: [["标的", "AAPL"]] }, toast: "已确认", message: "" });
+  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) });
 };
 """
 
 
+def _ticket_bundle() -> str:
+    sdir = ROOT / "src" / "ibkr_engine" / "web" / "static"
+    return "\n".join(
+        (sdir / name).read_text(encoding="utf-8")
+        for name in ("desk-core.js", "order-modal.js", "order-hub.js", "order-ticket.js")
+    )
+
+
 def test_add_condition_stays_on_the_draft_form(tmp_path):
-    """点「＋ 添加」能在草稿表单加条件。预览和确认仍发送空 conditions，不报条件单。"""
+    """点「＋ 添加」能在票据加条件并随预览/确认透传，不绕过预览提交。"""
     node = shutil.which("node")
     if not node:
         raise AssertionError("需要 node 来点条件添加按钮")
-    js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-ticket.js").read_text(encoding="utf-8")
+    js = _ticket_bundle()
     script = tmp_path / "add-cond.js"
     script.write_text(
         _DOM
@@ -771,9 +840,9 @@ def test_option_context_and_draft_commit_supersedes_pending(engine, fake):
     form_data = client.get("/api/order-form", params={"draft_id": old_draft.id}).json()
     assert form_data["ok"] is True
     assert form_data["sec_type"] == "STK"
-    res = client.post(
-        "/api/order-ticket/commit",
-        json={
+    res = _preview_commit(
+        client,
+        {
             "confirmed": True,
             "draft_id": old_draft.id,
             "symbol": "AAPL",
@@ -792,7 +861,7 @@ def test_oca_clears_conditions_and_voice_cross_symbol_syncs(tmp_path):
     """切换 OCA 自动清空残留条件；语音跨标的同步刷新新标的 context 与期权链。"""
     node = shutil.which("node")
     assert node
-    js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-ticket.js").read_text(encoding="utf-8")
+    js = _ticket_bundle()
     script = tmp_path / "oca-and-voice.js"
     script.write_text(
         _DOM
@@ -846,9 +915,17 @@ global.fetch = (url, opts) => {
       })
     });
   }
+  if (u.indexOf("/api/order-ticket/presets") >= 0) {
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ ok: true, presets: { STK: { order_type: "LMT", qty: 100, tif: "DAY", outside_rth: false, price_mode: "ask", price_offset: 0.01 }, OPT: { order_type: "LMT", qty: 1, tif: "DAY", outside_rth: false, price_mode: "mid", price_offset: 0 } } })
+    });
+  }
   return Promise.resolve({
     ok: true,
-    json: () => Promise.resolve({ ok: true, placed: true, sheet: { side: "SELL", intent: "oca_tp_sl", rows: [["标的", "AAPL"]] }, toast: "已提交" })
+    status: 200,
+    json: () => Promise.resolve({ ok: true, placed: true, preview_id: "prv_oca_1", margin_states: {}, sheet: { side: "SELL", intent: "oca_tp_sl", rows: [["标的", "AAPL"]] }, toast: "已提交" })
   });
 };
 """
@@ -894,3 +971,35 @@ async function tick() { await new Promise((r) => setTimeout(r, 0)); }
     proc = subprocess.run([node, str(script)], capture_output=True, text=True, timeout=20, check=False)
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert "ok" in proc.stdout
+
+
+def test_order_presets_api_get_put_reset_and_safety_validation(engine):
+    engine.start()
+    client = TestClient(create_app(engine))
+    g0 = client.get("/api/order-ticket/presets")
+    assert g0.status_code == 200
+    body0 = g0.json()
+    assert body0["ok"] is True
+    assert body0["presets"]["STK"]["order_type"] == "LMT"
+    assert body0["presets"]["STK"]["outside_rth"] is False
+
+    # 安全拒绝 MKT/MOC 及 outside_rth=True 预设
+    bad_mkt = client.put("/api/order-ticket/presets", json={"STK": {"order_type": "MKT"}})
+    assert bad_mkt.status_code == 400
+    bad_rth = client.put("/api/order-ticket/presets", json={"STK": {"outside_rth": True}})
+    assert bad_rth.status_code == 400
+    bad_opt = client.put("/api/order-ticket/presets", json={"OPT": {"order_type": "STP"}})
+    assert bad_opt.status_code == 400
+
+    # 合法更新 + 重置
+    ok_put = client.put(
+        "/api/order-ticket/presets",
+        json={"STK": {"order_type": "LMT", "default_qty": 25, "tif": "GTC"}},
+    )
+    assert ok_put.status_code == 200
+    assert ok_put.json()["presets"]["STK"]["default_qty"] == 25
+    assert ok_put.json()["presets"]["STK"]["tif"] == "GTC"
+
+    rst = client.post("/api/order-ticket/presets/reset", json={})
+    assert rst.status_code == 200
+    assert rst.json()["presets"]["STK"]["tif"] == "DAY"

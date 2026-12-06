@@ -88,12 +88,23 @@
     return n > 0 ? "up" : "down";
   }
 
+  function csrfToken() {
+    if (typeof document === "undefined" || !document.querySelector) return "";
+    var meta = document.querySelector('meta[name="ibkr-csrf"]');
+    return meta && meta.getAttribute ? String(meta.getAttribute("content") || "").trim() : "";
+  }
+
   function apiJson(url, opts) {
     if (typeof window === "undefined" || !window.fetch) {
       return Promise.resolve({ ok: false, status: 0, error: "fetch 不可用" });
     }
     var cfg = Object.assign({ credentials: "same-origin" }, opts || {});
     var headers = Object.assign({ Accept: "application/json" }, cfg.headers || {});
+    var method = String(cfg.method || "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD" && !headers["X-CSRF-Token"]) {
+      var tok = csrfToken();
+      if (tok) headers["X-CSRF-Token"] = tok;
+    }
     if (cfg.json !== undefined) {
       headers["Content-Type"] = "application/json";
       cfg.body = JSON.stringify(cfg.json);
@@ -222,6 +233,7 @@
     fmtPct: fmtPct,
     fmtQty: fmtQty,
     tone: tone,
+    csrfToken: csrfToken,
     apiJson: apiJson,
     pushEsc: pushEsc,
     popEsc: popEsc,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Callable
 
 from fastapi import APIRouter, FastAPI, Request
@@ -55,5 +56,43 @@ def register_options_routes(
         actor = actor_of(request) or "panel"
         engine.store.audit(actor, "range_order_preview", detail=f"{res.get('preview_id', '')}")
         return res
+
+    @router.get("/api/options/chain")
+    def api_options_chain(
+        request: Request,
+        symbol: str = "",
+        expiry: str = "",
+        center_strike: float = 0.0,
+        owner: str = "",
+        takeover: bool = True,
+        strict_expiry: bool = False,
+    ):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return engine.option_chain_view(
+            symbol,
+            expiry=expiry,
+            center_strike=center_strike,
+            owner=owner,
+            takeover=takeover,
+            strict_expiry=strict_expiry,
+        )
+
+    @router.post("/api/options/chain/release")
+    async def api_options_chain_release(request: Request, owner: str = ""):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        owner_val = str(owner or "").strip()
+        try:
+            raw = await request.body()
+            if raw:
+                parsed = json.loads(raw.decode("utf-8"))
+                if isinstance(parsed, dict) and parsed.get("owner") is not None:
+                    owner_val = str(parsed.get("owner") or "").strip()
+        except Exception:
+            pass
+        return engine.release_option_chain(owner=owner_val)
 
     app.include_router(router)

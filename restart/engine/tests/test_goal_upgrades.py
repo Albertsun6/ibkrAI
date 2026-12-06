@@ -131,6 +131,10 @@ def test_preview_store_digest_replay_expiry_and_ai_run_limit(engine, fake, clock
 
 def test_csrf_and_content_type_order_security_gates(engine, fake):
     _seed_equity_and_option(fake)
+    gw = _MockGateway()
+    engine.order_client = gw
+    fake.set_readonly(confirmed=False)
+    engine.cfg = engine.cfg.__class__(**{**engine.cfg.__dict__, "trading_enabled": False})
     engine.start()
     client = TestClient(app := create_app(engine))
 
@@ -158,7 +162,30 @@ def test_csrf_and_content_type_order_security_gates(engine, fake):
         r_nocsrf = client.post(url, json={"confirmed": True}, headers={"Origin": "http://testserver"})
         assert r_nocsrf.status_code == 403, url
 
-    # 4. 正确同源 Origin + CSRF token 可放行
+    # 4a. 交易关闭时提交返回 403 且绝不产生幽灵草稿
+    pv_off = client.post(
+        "/api/order-ticket/preview",
+        json={"symbol": "AAPL", "side": "BUY", "qty": 5, "order_type": "LMT", "limit_price": 190.0},
+    ).json()
+    blocked_off = client.post(
+        "/api/order-ticket/commit",
+        json={
+            "symbol": "AAPL",
+            "side": "BUY",
+            "qty": 5,
+            "order_type": "LMT",
+            "limit_price": 190.0,
+            "preview_id": pv_off["preview_id"],
+            "confirmed": True,
+        },
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+    )
+    assert blocked_off.status_code == 403
+    assert blocked_off.json()["draft_id"] == ""
+    assert engine.store.list_drafts() == []
+
+    # 4b. 开启交易并带正确同源 Origin + CSRF token 可放行
+    engine.cfg = engine.cfg.__class__(**{**engine.cfg.__dict__, "trading_enabled": True})
     pv = client.post(
         "/api/order-ticket/preview",
         json={"symbol": "AAPL", "side": "BUY", "qty": 5, "order_type": "LMT", "limit_price": 190.0},
@@ -516,14 +543,16 @@ console.log("ok");
     p1 = subprocess.run([node, "-e", script_orders, str(static_dir / "desk-books-orders.js")], capture_output=True, text=True)
     assert p1.returncode == 0, p1.stderr or p1.stdout
 
-    # 2. 验证 order-ticket.js 显式预览按钮 + AI 弹窗 focus 在取消按钮且 1s 冷静锁
+    # 2. 验证 order-ticket.js 显式预览按钮 + OrderModal AI 1s 冷静锁 + OrderHub 统一弹窗入口
     ot_js = (static_dir / "order-ticket.js").read_text(encoding="utf-8")
+    om_js = (static_dir / "order-modal.js").read_text(encoding="utf-8")
+    oh_js = (static_dir / "order-hub.js").read_text(encoding="utf-8")
     assert 'data-o="preview"' in ot_js
-    assert "由 AI 发起" in ot_js
-    assert "cancelBtnInit.focus()" in ot_js
     assert "invalidatePreview()" in ot_js
-    assert "X-CSRF-Token" in ot_js
-    assert "openPreviewFromServer" in ot_js
+    assert "由 AI 发起" in om_js
+    assert "cancelBtnInit.focus()" in om_js
+    assert "X-CSRF-Token" in om_js
+    assert "openPreviewFromServer" in oh_js
 
 
 def test_order_ticket_context_lists_pending_drafts_with_short_id(engine):

@@ -282,6 +282,7 @@ ALLOWED_ECLIENT_METHODS = frozenset(
         "reqPnLSingle",
         "cancelPnLSingle",
         "reqAllOpenOrders",
+        "reqCompletedOrders",
         "reqExecutions",
         "reqAccountUpdates",
         # 没有 cancelAccountUpdates。退订账户更新用 reqAccountUpdates(False, account)。

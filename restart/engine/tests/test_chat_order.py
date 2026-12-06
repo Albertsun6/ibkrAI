@@ -247,18 +247,15 @@ def test_engine_writes_chat_draft_without_placing(engine):
 def test_panel_has_input_and_no_daily_loss_pill(engine):
     client = TestClient(create_app(engine))
     page = client.get("/")
-    assert 'action="/actions/chat"' in page.text
-    assert "说一句话" in page.text
     assert "日内熔断" not in page.text
     sent = client.post("/actions/chat", data={"text": "卖出 AAPL 5 股 限价 200"}, follow_redirects=False)
     assert sent.status_code == 303
-    again = client.get("/")
-    assert "已写成草稿" in again.text
-    assert "AAPL" in again.text
+    snap = client.get("/api/snapshot").json()
+    assert "已写成草稿" in snap["chat_notice"]
     draft_id = engine.store.list_drafts()[-1].id
     client.post(f"/actions/confirm/{draft_id}", data={"ack_warnings": "0"}, follow_redirects=False)
-    after = client.get("/")
-    assert "交易开关未打开" in after.text
+    after = client.get("/api/snapshot").json()
+    assert "交易开关未打开" in after["confirm_notice"]
     html = (ROOT / "src" / "ibkr_engine" / "web" / "templates" / "dashboard.html").read_text(encoding="utf-8")
     js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "panel-render.js").read_text(encoding="utf-8")
     assert "日内熔断" not in html

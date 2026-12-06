@@ -264,7 +264,7 @@ def test_tick_pushes_one_notice_and_panel_api(engine, fake, clock):
     assert 'id="fill-notices"' in top
     assert "MSFT" in top and "卖出" in top and "引擎单" in top
     assert "400.5" in top and "2026-10-04 00:00:00" in top
-    fills = page[page.index('id="page-fills"') : page.index('id="page-drafts"')]
+    fills = page[page.index('id="page-fills"') : page.index('id="page-risk"')]
     orders = page[page.index('id="page-orders"') : page.index('id="page-fills"')]
     assert 'id="fill-notices"' not in fills
     assert 'id="fill-notices"' not in orders

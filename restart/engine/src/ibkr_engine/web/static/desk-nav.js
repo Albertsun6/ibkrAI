@@ -39,7 +39,7 @@
   }
 
   function closeFlyouts(restoreFocus) {
-    ["fly-reports", "fly-drafts"].forEach(function (fid) {
+    ["fly-reports"].forEach(function (fid) {
       var fly = $(fid);
       if (fly) fly.hidden = true;
     });
@@ -52,8 +52,6 @@
 
   function toggleFlyout(btn, flyId) {
     var fly = $(flyId);
-    var other = $(flyId === "fly-reports" ? "fly-drafts" : "fly-reports");
-    if (other) other.hidden = true;
     if (!fly) return;
     var nextOpen = !!fly.hidden;
     if (!nextOpen) {
@@ -317,8 +315,8 @@
       btn.addEventListener("click", function () {
         var nav = btn.getAttribute("data-nav");
         if (nav === "ai") { ctx.toggleAI(); return; }
-        if (nav === "reports" || nav === "drafts") {
-          toggleFlyout(btn, nav === "reports" ? "fly-reports" : "fly-drafts");
+        if (nav === "reports") {
+          toggleFlyout(btn, "fly-reports");
           return;
         }
         closeFlyouts(false);
@@ -328,11 +326,10 @@
           return;
         }
         if (nav === "overview") { location.hash = "returns"; return; }
-        if (nav === "fills") { location.hash = "returns?tab=fills"; return; }
         if (nav) location.hash = nav;
       });
     });
-    ["fly-reports", "fly-drafts"].forEach(function (fid) {
+    ["fly-reports"].forEach(function (fid) {
       var fly = $(fid);
       if (!fly) return;
       fly.addEventListener("click", function (event) {

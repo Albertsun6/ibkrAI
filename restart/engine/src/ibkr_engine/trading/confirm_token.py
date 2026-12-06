@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 
 from ibkr_engine.state_machine import EngineStore, _parse_ts
@@ -10,11 +11,31 @@ from ibkr_engine.state_machine import EngineStore, _parse_ts
 TOKEN_TTL = timedelta(minutes=10)
 
 
-def draft_fingerprint(draft, *, action: str = "submit", limit_price: float | None = None) -> str:
+def _norm_oid(order_id: int | str | None) -> str:
+    if order_id in (None, "", 0, "0"):
+        return ""
+    try:
+        num = int(order_id)
+        return str(num) if num > 0 else ""
+    except (TypeError, ValueError):
+        return str(order_id or "").strip()
+
+
+def draft_fingerprint(
+    draft,
+    *,
+    action: str = "submit",
+    limit_price: float | None = None,
+    stop_price: float | None = None,
+    order_id: int | str = "",
+    risk_digest: str = "",
+) -> str:
     from ibkr_engine.trading.confirm_id import effective_limit, shown_notional
 
     extra = draft.extra or {}
     stop = extra.get("stop_price")
+    if action == "amend" and stop_price not in (None, ""):
+        stop = stop_price
     stop_s = "" if stop in (None, "") else f"{float(stop):.6f}"
     if action == "amend":
         price = float(limit_price or 0)
@@ -33,6 +54,8 @@ def draft_fingerprint(draft, *, action: str = "submit", limit_price: float | Non
         str(extra.get("tif") or "DAY"),
         stop_s,
         f"{notional:.2f}",
+        _norm_oid(order_id) if action == "amend" else "",
+        str(risk_digest or "") if action == "submit" else "",
     ]
     for leg in extra.get("legs") or []:
         leg_stop = leg.get("stop_price")
@@ -57,15 +80,32 @@ def issue_confirm_token(
     *,
     action: str = "submit",
     limit_price: float | None = None,
+    stop_price: float | None = None,
+    order_id: int | str = "",
+    risk_digest: str = "",
 ) -> str:
-    token = secrets.token_urlsafe(24)
-    extra = dict(draft.extra or {})
-    extra["confirm_token"] = token
-    extra["confirm_token_exp"] = (now + TOKEN_TTL).isoformat()
-    extra["confirm_token_fp"] = draft_fingerprint(draft, action=action, limit_price=limit_price)
-    extra["confirm_token_action"] = action
-    store.set_extra(draft.id, extra)
-    return token
+    lock = getattr(store, "_token_lock", None) or nullcontext()
+    with lock:
+        token = secrets.token_urlsafe(24)
+        extra = dict(draft.extra or {})
+        extra["confirm_token"] = token
+        extra["confirm_token_exp"] = (now + TOKEN_TTL).isoformat()
+        extra["confirm_token_fp"] = draft_fingerprint(
+            draft,
+            action=action,
+            limit_price=limit_price,
+            stop_price=stop_price,
+            order_id=order_id,
+            risk_digest=risk_digest,
+        )
+        extra["confirm_token_action"] = action
+        if action == "amend":
+            extra["confirm_token_oid"] = _norm_oid(order_id)
+            extra["confirm_token_stop"] = None if stop_price in (None, "") else float(stop_price)
+        if action == "submit" and risk_digest:
+            extra["pending_risk_digest"] = str(risk_digest)
+        store.set_extra(draft.id, extra)
+        return token
 
 
 def consume_confirm_token(
@@ -76,22 +116,39 @@ def consume_confirm_token(
     *,
     action: str = "submit",
     limit_price: float | None = None,
+    stop_price: float | None = None,
+    order_id: int | str = "",
+    risk_digest: str = "",
 ) -> str:
-    """对上了就作废。返回空字符串表示通过，否则是给峰哥看的原因。"""
-    extra = dict(draft.extra or {})
-    saved = str(extra.get("confirm_token") or "")
-    if not token or token != saved:
-        return "确认令牌不对或已经用过。请重新打开确认。"
-    exp = _parse_ts(str(extra.get("confirm_token_exp") or ""))
-    if exp is None or exp <= now:
-        return "确认令牌过期了。请重新打开确认。"
-    if str(extra.get("confirm_token_action") or "submit") != action:
-        return "这张确认令牌不是给这个动作的。请重新打开确认。"
-    if str(extra.get("confirm_token_fp") or "") != draft_fingerprint(draft, action=action, limit_price=limit_price):
-        return "草稿内容变了，请重新打开确认。"
-    extra.pop("confirm_token", None)
-    extra.pop("confirm_token_exp", None)
-    extra.pop("confirm_token_fp", None)
-    extra.pop("confirm_token_action", None)
-    store.set_extra(draft.id, extra)
-    return ""
+    """原子单次核销。对上了就作废并返回空字符串，否则返回拒绝原因。"""
+    lock = getattr(store, "_token_lock", None) or nullcontext()
+    with lock:
+        fresh = store.get_draft(draft.id) if hasattr(store, "get_draft") else draft
+        current = fresh or draft
+        extra = dict(current.extra or {})
+        saved = str(extra.get("confirm_token") or "")
+        if not token or token != saved:
+            return "确认令牌不对或已经用过。请重新打开确认。"
+        exp = _parse_ts(str(extra.get("confirm_token_exp") or ""))
+        if exp is None or exp <= now:
+            return "确认令牌过期了。请重新打开确认。"
+        if str(extra.get("confirm_token_action") or "submit") != action:
+            return "这张确认令牌不是给这个动作的。请重新打开确认。"
+        expected_fp = draft_fingerprint(
+            current,
+            action=action,
+            limit_price=limit_price,
+            stop_price=stop_price,
+            order_id=order_id,
+            risk_digest=risk_digest or str(extra.get("pending_risk_digest") or ""),
+        )
+        if str(extra.get("confirm_token_fp") or "") != expected_fp:
+            return "改单目标订单、条款或风险状态已变更，请重新打开确认。"
+        extra.pop("confirm_token", None)
+        extra.pop("confirm_token_exp", None)
+        extra.pop("confirm_token_fp", None)
+        extra.pop("confirm_token_action", None)
+        extra.pop("confirm_token_oid", None)
+        extra.pop("confirm_token_stop", None)
+        store.set_extra(current.id, extra)
+        return ""

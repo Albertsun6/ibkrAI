@@ -1,4 +1,4 @@
-"""新版桌面端统一表格配置（持仓、选股、挂单）。
+"""新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。
 
 独立落盘于数据目录 `desk_tables.json`，与旧版 `list_columns.json` 互不覆盖。
 支持列顺序、隐藏列、列宽、预设模板、整数截断开关与持仓聚合模式（平铺 / 按标的）。
@@ -11,7 +11,7 @@ from typing import Any
 
 from ibkr_engine.atomic_json import atomic_update_json, read_json_safe
 
-DESK_TABLE_PAGES = ("positions", "picks", "orders", "place", "screener", "ledger_attr")
+DESK_TABLE_PAGES = ("positions", "picks", "orders", "screener", "ledger_attr")
 FILE_NAME = "desk_tables.json"
 MIN_COL_WIDTH = 44
 MAX_COL_WIDTH = 520
@@ -20,7 +20,6 @@ PINNED_COLS: dict[str, tuple[str, ...]] = {
     "positions": ("symbol", "name"),
     "picks": ("code", "name"),
     "orders": ("id", "symbol"),
-    "place": ("short", "symbol"),
     "screener": ("sel", "name"),
     "ledger_attr": ("symbol",),
 }

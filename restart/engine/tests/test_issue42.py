@@ -63,23 +63,20 @@ def test_toolbars_abs_headers_and_sort_button_css(engine):
     html = client.get("/").text
     pos = html[html.index('id="page-positions"') : html.index('id="page-orders"')]
     orders = html[html.index('id="page-orders"') : html.index('id="page-fills"')]
-    fills = html[html.index('id="page-fills"') : html.index('id="page-drafts"')]
-    drafts = html[html.index('id="page-drafts"') : html.index('id="page-risk"')]
+    fills = html[html.index('id="page-fills"') : html.index('id="page-risk"')]
     picks = html[html.index('id="page-picks"') : html.index('id="page-watch"')]
     names = html[html.index('id="help-names"') : html.index('id="stream-status"')]
 
     assert pos.index('data-list-toolbar="positions"') < pos.index('id="positions-scroll"')
     assert orders.index('data-list-toolbar="orders"') < orders.index('id="orders-scroll"')
     assert fills.index('data-list-toolbar="executions"') < fills.index('id="executions-scroll"')
-    assert drafts.index('data-list-toolbar="drafts_done"') < drafts.index('id="drafts-done-scroll"')
     assert picks.index('data-list-toolbar="picks"') < picks.index('id="picks-table-scroll"')
     assert names.index('data-list-toolbar="names"') < names.index('id="names-scroll"')
 
     for chunk, page_id, title in (
         (pos, "positions", "持仓"),
-        (orders, "orders", "挂单"),
+        (orders, "orders", "订单"),
         (fills, "executions", "成交"),
-        (drafts, "drafts_done", "已处理草稿"),
         (picks, "picks", "选股"),
         (names, "names", "名称对照"),
     ):
@@ -98,7 +95,7 @@ def test_toolbars_abs_headers_and_sort_button_css(engine):
         assert ">全部</button>" in chunk
         assert ">盈利</button>" in chunk
         assert ">亏损</button>" in chunk
-    for chunk in (orders, fills, drafts, picks, names):
+    for chunk in (orders, fills, picks, names):
         assert "data-pnl" not in chunk
 
     unreal = _button(pos, "unrealized_pnl")

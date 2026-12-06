@@ -34,14 +34,14 @@ def test_nav_is_in_the_top_bar_and_has_help():
 
 
 def test_list_pages_put_toolbar_in_the_title_row_and_drop_long_notes():
-    for page in ("orders", "drafts", "picks"):
+    for page in ("orders", "picks"):
         sec = _section(page)
         assert 'class="list-head"' in sec, page
     assert "{{ lists.toolbar_positions }}" in HTML.split('class="positions-head"', 1)[1].split("</div>\n      <div", 1)[0]
     moved = (
         "期权不再单独占一页",
-        "草稿在「挂单草稿」页",
-        "全部草稿（含决策理由）",
+        "统一承载「活动委托 / 历史归档 / 成交明细」",
+        "支持 IBKR 默认预设",
         "只读。有中文名显示中文名",
         "顶部横幅在每一页都保留",
         "每天收盘后生成 Markdown",

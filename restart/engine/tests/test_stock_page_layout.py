@@ -44,8 +44,8 @@ def test_stock_side_order_is_price_then_ticket_then_quote_grid():
     assert "DeskLongbridge.factsHtml" in side
     mount = _slice(JS, "function mountTicket", "function openDetail")
     assert "data-compact" not in mount
-    compact = _slice(TICKET, "if (compact)", "const typeList")
-    assert "数量" in compact and "价格" in compact and ">确认</button>" in compact
+    compact = _slice(TICKET, 'if (root.dataset.compact === "1")', "let f = optionBoxHtml();")
+    assert "数量" in compact and "价格" in compact and ">预览核对</button>" in compact
     assert "高级选项" not in compact
     assert 'data-o="submit"' in compact
     assert "#307EF2" in (WEB / "static" / "order-ticket.css").read_text(encoding="utf-8")

@@ -35,6 +35,7 @@ class FakeBroker:
         self._quotes = list(quotes or [])
         self._positions = list(positions or [])
         self._open_orders = list(open_orders or [])
+        self._completed_orders: list[ObservedOrder] = []
         self._order_observer: Any = None
         self._executions = list(executions or [])
         self._requested_execs: set[str] = set()
@@ -66,6 +67,7 @@ class FakeBroker:
         self._search_catalog: list[dict] = []
         self.reconcile_calls = 0
         self.open_order_refresh_calls = 0
+        self.completed_order_refresh_calls = 0
         self._last_foreign_order_at = ""
         self.connect_calls = 0
         self.disconnect_calls = 0
@@ -179,6 +181,19 @@ class FakeBroker:
         if callable(self._order_observer):
             self._order_observer("delta", prev, order, False)
 
+    def inject_completed_order(self, order: ObservedOrder) -> None:
+        def _same(old: ObservedOrder) -> bool:
+            if int(getattr(order, "perm_id", 0) or 0) > 0:
+                return int(getattr(old, "perm_id", 0) or 0) == int(order.perm_id)
+            return int(old.ib_order_id or 0) == int(order.ib_order_id or 0) and int(getattr(old, "client_id", 0) or 0) == int(
+                getattr(order, "client_id", 0) or 0
+            )
+
+        self._completed_orders = [old for old in self._completed_orders if not _same(old)]
+        self._completed_orders.append(order)
+        if callable(self._order_observer):
+            self._order_observer("completed", None, order, False)
+
     def inject_execution(self, execution: ObservedExecution) -> None:
         self._executions = [e for e in self._executions if e.exec_id != execution.exec_id]
         self._executions.append(execution)
@@ -226,6 +241,15 @@ class FakeBroker:
 
     def open_orders(self) -> list[ObservedOrder]:
         return list(self._open_orders)
+
+    def completed_orders(self) -> list[ObservedOrder]:
+        return list(self._completed_orders)
+
+    def request_completed_orders(self, now: float | None = None, force: bool = False) -> bool:
+        if not self._connected:
+            return False
+        self.completed_order_refresh_calls += 1
+        return True
 
     def executions(self) -> list[ObservedExecution]:
         return list(self._executions)
@@ -628,6 +652,9 @@ class FakeBroker:
 
     def market_rule_increments(self, rule_id: int, timeout: float = 3.0) -> list[tuple[float, float]]:
         return list(self._market_rules.get(int(rule_id), []))
+
+    def what_if_states(self, order_id: int) -> dict[str, Any]:
+        return {}
 
 
 def empty_detail_state(symbol: str) -> dict:

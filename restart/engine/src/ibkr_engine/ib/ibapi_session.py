@@ -192,6 +192,14 @@ def _merge_order(prev: ObservedOrder | None, incoming: ObservedOrder, *, from_st
     tif = incoming.tif or prev.tif
     oca_group = incoming.oca_group or prev.oca_group
     parent_id = int(incoming.parent_id or 0) or int(prev.parent_id or 0)
+    avg_fill_price = incoming.avg_fill_price if incoming.avg_fill_price is not None else prev.avg_fill_price
+    last_fill_price = incoming.last_fill_price if incoming.last_fill_price is not None else prev.last_fill_price
+    why_held = incoming.why_held or prev.why_held
+    outside_rth = bool(incoming.outside_rth or prev.outside_rth)
+    conditions_summary = incoming.conditions_summary or prev.conditions_summary
+    completed_time = incoming.completed_time or prev.completed_time
+    completed_status = incoming.completed_status or prev.completed_status
+    reject_reason = incoming.reject_reason or prev.reject_reason
     if incoming.limit_price is not None:
         limit = incoming.limit_price
     else:
@@ -231,6 +239,14 @@ def _merge_order(prev: ObservedOrder | None, incoming: ObservedOrder, *, from_st
         tif=tif,
         oca_group=oca_group,
         parent_id=parent_id,
+        avg_fill_price=avg_fill_price,
+        last_fill_price=last_fill_price,
+        why_held=why_held,
+        outside_rth=outside_rth,
+        conditions_summary=conditions_summary,
+        completed_time=completed_time,
+        completed_status=completed_status,
+        reject_reason=reject_reason,
     )
 
 
@@ -355,6 +371,8 @@ class IbapiBroker:
         self._quotes: dict[str, Quote] = {}
         self._positions: dict[str, Position] = {}
         self._orders: dict[str, ObservedOrder] = {}
+        self._completed_orders: dict[str, ObservedOrder] = {}
+        self._completed_orders_snapshot: dict[str, ObservedOrder] | None = None
         self._order_observer: Any = None
         self._last_foreign_order_at = ""
         self._order_messages: dict[int, list[str]] = {}
@@ -394,6 +412,7 @@ class IbapiBroker:
         self._overnight_quotes: dict[str, Quote] = {}
         self._delayed_switched = False
         self._last_reconcile = 0.0
+        self._last_completed_reconcile = 0.0
         self._exec_watermark: datetime | None = None
         self._orders_snapshot: set[str] | None = None
         self._farm_down_since: dict[int, float] = {}
@@ -409,6 +428,7 @@ class IbapiBroker:
         self._next_order_id: int | None = None
         self._whatif_done: dict[int, dict[str, Any]] = {}
         self._whatif_events: dict[int, threading.Event] = {}
+        self._last_whatif_states: dict[int, dict[str, Any]] = {}
         self._suppressed_late_cancel_errors = 0
         # 单腿期权链参数、合约、市场规则缓存、单所有权 32 路链池与 4 路单腿临时池。
         self._opt_params_pending: dict[int, dict[str, Any]] = {}
@@ -674,6 +694,12 @@ class IbapiBroker:
             def openOrderEnd(self) -> None:  # noqa: N802
                 broker._on_open_order_end()
 
+            def completedOrder(self, contract, order, orderState) -> None:  # noqa: N802
+                broker._on_completed_order(contract, order, orderState)
+
+            def completedOrdersEnd(self) -> None:  # noqa: N802
+                broker._on_completed_orders_end()
+
             def orderStatus(  # noqa: N802
                 self,
                 orderId,
@@ -695,6 +721,10 @@ class IbapiBroker:
                     ib_size(remaining),
                     perm_id=int(permId or 0),
                     client_id=int(clientId or 0),
+                    avg_fill_price=_ib_number(avgFillPrice),
+                    last_fill_price=_ib_number(lastFillPrice),
+                    why_held=str(whyHeld or "").strip(),
+                    parent_id=int(parentId or 0),
                 )
 
             def execDetails(self, reqId, contract, execution) -> None:  # noqa: N802
@@ -856,6 +886,35 @@ class IbapiBroker:
         reject = str(getattr(order_state, "rejectReason", "") or "").strip()
         if warn:
             warnings.append(warn)
+        def _clean_state_num(attr: str) -> str | None:
+            value = getattr(order_state, attr, None)
+            if value in (None, ""):
+                return None
+            sval = str(value).strip()
+            if not sval or "1.7976931348623157" in sval:
+                return None
+            try:
+                fval = float(sval)
+                if not math.isfinite(fval) or abs(fval) >= 1e100:
+                    return None
+                return f"{fval:.2f}"
+            except (TypeError, ValueError):
+                return sval
+
+        margin_states: dict[str, Any] = {}
+        for key, b_attr, c_attr, a_attr in (
+            ("init_margin", "initMarginBefore", "initMarginChange", "initMarginAfter"),
+            ("maint_margin", "maintMarginBefore", "maintMarginChange", "maintMarginAfter"),
+            ("equity_with_loan", "equityWithLoanBefore", "equityWithLoanChange", "equityWithLoanAfter"),
+        ):
+            before_v = _clean_state_num(b_attr)
+            change_v = _clean_state_num(c_attr)
+            after_v = _clean_state_num(a_attr)
+            if any(v is not None for v in (before_v, change_v, after_v)):
+                margin_states[key] = {"before": before_v, "change": change_v, "after": after_v}
+        comm_v = _clean_state_num("commissionAndFees") or _clean_state_num("commission")
+        if comm_v is not None:
+            margin_states["commission"] = comm_v
         parts: list[str] = []
         for candidates in (
             (("初始保证金变化", "initMarginChange"), ("初始保证金(估)", "initMarginAfter")),
@@ -865,30 +924,26 @@ class IbapiBroker:
             chosen_label = ""
             chosen = None
             for label, attr in candidates:
-                value = getattr(order_state, attr, None)
-                if value in (None, ""):
-                    continue
-                sval = str(value).strip()
-                if not sval or "1.7976931348623157" in sval:
-                    continue
-                try:
-                    fval = float(sval)
-                    if not math.isfinite(fval) or abs(fval) >= 1e100:
-                        continue
-                    chosen = f"{fval:.2f}"
-                except (TypeError, ValueError):
-                    chosen = sval
-                chosen_label = label
-                break
+                chosen = _clean_state_num(attr)
+                if chosen is not None:
+                    chosen_label = label
+                    break
             if chosen is not None:
                 parts.append(f"{chosen_label} {chosen}")
         result = {
             "warnings": warnings,
             "margin": "；".join(parts) if parts else "拿不到",
+            "margin_states": margin_states,
             "reject": reject,
         }
         with self._lock:
             self._whatif_done[int(order_id)] = result
+            states_map = getattr(self, "_last_whatif_states", None)
+            if isinstance(states_map, dict):
+                states_map[int(order_id)] = dict(margin_states)
+                if len(states_map) > 64:
+                    for old_id in list(states_map.keys())[:-32]:
+                        states_map.pop(old_id, None)
             if len(self._whatif_done) > 64:
                 for old_id in list(self._whatif_done.keys())[:-32]:
                     self._whatif_done.pop(old_id, None)
@@ -896,6 +951,10 @@ class IbapiBroker:
             event = self._whatif_events.get(int(order_id))
             if event is not None:
                 event.set()
+
+    def what_if_states(self, order_id: int) -> dict[str, Any]:
+        with self._lock:
+            return dict(self._last_whatif_states.get(int(order_id)) or {})
 
     def contract_choices(self, symbol: str, timeout: float = 5.0) -> dict:
         """查一只股票的合约。多个结果都返回，不自动挑。没连上就 error=disconnected。"""
@@ -1076,7 +1135,10 @@ class IbapiBroker:
                 )
                 return
         if req_id is not None and int(req_id) > 0 and (message or "").strip():
-            self.note_order_message(int(req_id), f"{code} {message}".strip())
+            err_txt = f"{code} {message}".strip()
+            self.note_order_message(int(req_id), err_txt)
+            if int(code) in {201, 202} or 200 <= int(code) < 300:
+                self._attach_order_reject(int(req_id), err_txt)
         log.warning("ibapi error req=%s code=%s %s", req_id, code, message)
 
     def check_farm_alarms(self, now: float | None = None) -> None:
@@ -1823,47 +1885,67 @@ class IbapiBroker:
         _prev, merged = self._remember_order_with_prev(incoming, from_status=from_status, in_snapshot=in_snapshot)
         return merged
 
-    def _on_open_order(self, order_id: int, contract: Any, order: Any, order_state: Any) -> None:
-        if bool(getattr(order, "whatIf", False)):
-            self._store_what_if(int(order_id), order_state)
+    def _attach_order_reject(self, order_id: int, reason: str) -> None:
+        oid = int(order_id or 0)
+        if oid <= 0 or not reason:
             return
+        updated: tuple[ObservedOrder, ObservedOrder] | None = None
+        obs = None
+        with self._lock:
+            for key, rec in list(self._orders.items()):
+                if int(rec.ib_order_id or 0) == oid:
+                    merged = replace(rec, reject_reason=reason)
+                    self._orders[key] = merged
+                    updated = (rec, merged)
+                    obs = self._order_observer
+                    break
+        if updated is not None and callable(obs):
+            try:
+                obs("delta", updated[0], updated[1], False)
+            except Exception:
+                log.exception("order observer reject 失败")
+
+    def _build_observed_order(self, order_id: int, contract: Any, order: Any, order_state: Any, *, completed: bool = False) -> ObservedOrder:
+        from ibkr_engine.trading.conditions import summarize_ib_conditions
+
         symbol = getattr(contract, "symbol", "") or ""
         con_id = int(getattr(contract, "conId", 0) or 0)
         extra = _contract_option_fields(contract)
         side = getattr(order, "action", "") or ""
         qty = ib_size(getattr(order, "totalQuantity", 0))
-        lmt = getattr(order, "lmtPrice", None)
-        try:
-            limit = float(lmt) if lmt not in (None, "", "0", 0) else None
-        except (TypeError, ValueError):
+        filled = ib_size(getattr(order, "filledQuantity", 0)) if completed else 0.0
+        if completed and filled > qty and filled > 0:
+            qty = filled
+        remaining = max(0.0, qty - filled) if completed else qty
+        limit = _ib_number(getattr(order, "lmtPrice", None))
+        if limit == 0:
             limit = None
-        if limit is not None and abs(limit) >= 1e300:
-            limit = None
-        aux = getattr(order, "auxPrice", None)
-        try:
-            aux_px = float(aux) if aux not in (None, "", "0", 0) else None
-        except (TypeError, ValueError):
-            aux_px = None
-        if aux_px is not None and (not math.isfinite(aux_px) or abs(aux_px) >= 1e300 or aux_px <= 0):
+        aux_px = _ib_number(getattr(order, "auxPrice", None))
+        if aux_px is not None and aux_px <= 0:
             aux_px = None
         ref = getattr(order, "orderRef", "") or ""
-        status = getattr(order_state, "status", "") or ""
-        perm_id = int(getattr(order, "permId", 0) or 0)
-        client_id = int(getattr(order, "clientId", 0) or 0)
-        incoming = ObservedOrder(
+        comp_status = str(getattr(order_state, "completedStatus", "") or "").strip()
+        comp_time = str(getattr(order_state, "completedTime", "") or "").strip()
+        status = str(getattr(order_state, "status", "") or "").strip() or comp_status
+        if completed and not status:
+            status = "Filled" if filled > 0 else "Completed"
+        reject_reason = str(getattr(order_state, "rejectReason", "") or "").strip()
+        if not reject_reason and status.lower() == "inactive":
+            reject_reason = str(getattr(order_state, "warningText", "") or comp_status or "").strip()
+        return ObservedOrder(
             ib_order_id=int(order_id or 0),
             symbol=symbol,
             side=side,
             qty=qty,
-            filled=0.0,
-            remaining=qty,
+            filled=filled,
+            remaining=remaining,
             limit_price=limit,
             status=status,
             order_ref=ref,
             con_id=con_id,
             account=mask_account(getattr(order, "account", "")),
-            perm_id=perm_id,
-            client_id=client_id,
+            perm_id=int(getattr(order, "permId", 0) or 0),
+            client_id=int(getattr(order, "clientId", 0) or 0),
             sec_type=str(extra["sec_type"] or "STK"),
             expiry=str(extra["expiry"] or ""),
             strike=float(extra["strike"] or 0.0),
@@ -1875,7 +1957,18 @@ class IbapiBroker:
             tif=str(getattr(order, "tif", "") or ""),
             oca_group=str(getattr(order, "ocaGroup", "") or ""),
             parent_id=int(getattr(order, "parentId", 0) or 0),
+            outside_rth=bool(getattr(order, "outsideRth", False)),
+            conditions_summary=summarize_ib_conditions(order),
+            completed_time=comp_time,
+            completed_status=comp_status,
+            reject_reason=reject_reason,
         )
+
+    def _on_open_order(self, order_id: int, contract: Any, order: Any, order_state: Any) -> None:
+        if bool(getattr(order, "whatIf", False)):
+            self._store_what_if(int(order_id), order_state)
+            return
+        incoming = self._build_observed_order(order_id, contract, order, order_state, completed=False)
         with self._lock:
             in_snapshot = self._orders_snapshot is not None
             prev, merged = self._remember_order_with_prev(incoming, from_status=False, in_snapshot=in_snapshot)
@@ -1896,6 +1989,30 @@ class IbapiBroker:
         warn = str(getattr(order_state, "warningText", "") or "").strip()
         if warn and int(order_id or 0) > 0:
             self.note_order_message(int(order_id), warn)
+
+    def _on_completed_order(self, contract: Any, order: Any, order_state: Any) -> None:
+        oid = int(getattr(order, "orderId", 0) or 0)
+        rec = self._build_observed_order(oid, contract, order, order_state, completed=True)
+        key = order_storage_key(int(rec.perm_id or 0), int(rec.client_id or 0), int(rec.ib_order_id or 0))
+        with self._lock:
+            if self._completed_orders_snapshot is None:
+                self._completed_orders_snapshot = {}
+            self._completed_orders_snapshot[key] = rec
+            self._completed_orders[key] = rec
+            self._note_foreign_client(int(rec.client_id or 0))
+            obs = self._order_observer
+        if callable(obs):
+            try:
+                obs("completed", None, rec, False)
+            except Exception:
+                log.exception("order observer completedOrder 失败")
+
+    def _on_completed_orders_end(self) -> None:
+        with self._lock:
+            if self._completed_orders_snapshot is None:
+                return
+            self._completed_orders = dict(self._completed_orders_snapshot)
+            self._completed_orders_snapshot = None
 
     def _on_open_order_end(self) -> None:
         vanished: list[ObservedOrder] = []
@@ -1921,6 +2038,10 @@ class IbapiBroker:
         remaining: float,
         perm_id: int = 0,
         client_id: int = 0,
+        avg_fill_price: float | None = None,
+        last_fill_price: float | None = None,
+        why_held: str = "",
+        parent_id: int = 0,
     ) -> None:
         incoming = ObservedOrder(
             ib_order_id=int(order_id or 0),
@@ -1933,6 +2054,10 @@ class IbapiBroker:
             status=status or "",
             perm_id=int(perm_id or 0),
             client_id=int(client_id or 0),
+            avg_fill_price=avg_fill_price if (avg_fill_price is not None and avg_fill_price > 0) else None,
+            last_fill_price=last_fill_price if (last_fill_price is not None and last_fill_price > 0) else None,
+            why_held=str(why_held or "").strip(),
+            parent_id=int(parent_id or 0),
         )
         with self._lock:
             # 快照进行中时，只有 openOrder 才算「这次快照里有这张单」。
@@ -2206,6 +2331,10 @@ class IbapiBroker:
     def open_orders(self) -> list[ObservedOrder]:
         with self._lock:
             return list(self._orders.values())
+
+    def completed_orders(self) -> list[ObservedOrder]:
+        with self._lock:
+            return list(self._completed_orders.values())
 
     def executions(self) -> list[ObservedExecution]:
         with self._lock:
@@ -3659,6 +3788,16 @@ class IbapiBroker:
                 self._orders_snapshot = set()
         return self._send("reqAllOpenOrders", now=t, skippable=not force)
 
+    def request_completed_orders(self, now: float | None = None, force: bool = False) -> bool:
+        """纯只读拉取当日已完成/已撤/未生效委托（含 TWS 手工单，apiOnly=False），绝不绑单。"""
+        if not self.is_connected() or self._session is None:
+            return False
+        t = time.monotonic() if now is None else now
+        with self._lock:
+            if self._completed_orders_snapshot is None:
+                self._completed_orders_snapshot = {}
+        return self._send("reqCompletedOrders", False, now=t, skippable=not force)
+
     def reconcile(
         self,
         now: float | None = None,
@@ -3675,6 +3814,9 @@ class IbapiBroker:
         if self._session is None:
             return
         self.request_open_orders(now=t, force=force)
+        if force or not self._last_completed_reconcile or (t - self._last_completed_reconcile >= 600.0):
+            if self.request_completed_orders(now=t, force=force):
+                self._last_completed_reconcile = t
         since = None
         zone = gateway_zone(str(getattr(self.cfg, "gateway_timezone", "") or ""))
         if not full_replay and not bool(getattr(self.cfg, "executions_full_replay", False)):

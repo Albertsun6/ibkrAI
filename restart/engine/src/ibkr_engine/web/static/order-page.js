@@ -44,16 +44,42 @@
     return row.expiry_zh || "—";
   }
 
+  function csrfInput() {
+    var tok = "";
+    if (root.DeskCore && root.DeskCore.csrfToken) tok = root.DeskCore.csrfToken();
+    else if (typeof document !== "undefined" && document.querySelector) {
+      var meta = document.querySelector('meta[name="ibkr-csrf"]');
+      tok = meta && meta.getAttribute ? String(meta.getAttribute("content") || "").trim() : "";
+    }
+    return '<input type="hidden" name="csrf_token" value="' + esc(tok) + '">';
+  }
+
   function pendingActions(row, returnPage) {
     if (row.state !== "DRAFT" && row.state !== "PENDING_CONFIRM") return "—";
     var id = esc(row.id);
     return (
-      '<div class="draft-row-actions"><a class="btn" href="#place?draft=' +
+      '<div class="draft-row-actions"><button type="button" class="btn" data-confirm-for="' +
       id +
-      '">打开</a><form method="post" action="/actions/veto/' +
+      '" data-symbol="' +
+      esc(row.symbol) +
+      '" data-side="' +
+      esc(row.side) +
+      '" data-qty="' +
+      esc(row.qty) +
+      '" data-type="' +
+      esc(row.order_type) +
+      '" data-price="' +
+      esc(row.limit_price) +
+      '" data-notional="' +
+      esc(row.notional_usd) +
+      '" data-short-id="' +
+      esc(row.short_id) +
+      '" data-action="submit">确认</button><form method="post" action="/actions/veto/' +
       id +
-      '" class="inline"><input type="hidden" name="return_page" value="' +
-      esc(returnPage) +
+      '" class="inline">' +
+      csrfInput() +
+      '<input type="hidden" name="return_page" value="' +
+      esc(returnPage || "orders") +
       '"><button class="btn" type="submit">否决</button></form></div>'
     );
   }
@@ -142,88 +168,15 @@
     setBody("ai-draft-body", bodyHtml(aiRows, "ai", "ai-drafts", "没有 AI 草稿"));
   }
 
-  function draftIdFromHash() {
-    var match = (location.hash || "").match(/[?&]draft=([^&]+)/);
-    return match ? decodeURIComponent(match[1]) : "";
-  }
-
-  function pageId() {
-    return (location.hash || "").replace(/^#/, "").split(/[?&/]/)[0];
-  }
-
-  function applyPrefill(data) {
-    if (!data) return;
-    if (root.DeskBooks && root.DeskBooks.openPlaceDraft) {
-      root.DeskBooks.openPlaceDraft(data);
-      return;
-    }
-    if (root.DeskBooks && root.DeskBooks.setDrawer) root.DeskBooks.setDrawer(true);
-    var host = document.getElementById("place-pro-ticket");
-    if (host && root.IbkrOrderTicket) {
-      var ctrl = (root.IbkrOrderTicket.get && root.IbkrOrderTicket.get(host))
-        || (root.IbkrOrderTicket.mount && root.IbkrOrderTicket.mount(host));
-      if (ctrl && ctrl.applyDraft) {
-        ctrl.applyDraft(data);
-        return;
-      }
-    }
-  }
-
-  function csrfHeaders(extra) {
-    var out = Object.assign({}, extra || {});
-    if (typeof document !== "undefined" && document.querySelector) {
-      var meta = document.querySelector('meta[name="ibkr-csrf"]');
-      var tok = meta && meta.getAttribute ? meta.getAttribute("content") : "";
-      if (tok) out["X-CSRF-Token"] = tok;
-    }
-    return out;
-  }
-
-  function loadDraft() {
-    var pid = pageId();
-    if (pid !== "place" && pid !== "positions") return;
-    var id = draftIdFromHash();
-    if (!id) return;
-    fetch("/api/order-form?draft_id=" + encodeURIComponent(id), { headers: { Accept: "application/json" }, credentials: "same-origin" })
-      .then(function (res) {
-        return res.json();
-      })
-      .then(function (data) {
-        if (data && data.ok) applyPrefill(data);
-      })
-      .catch(function () {});
-  }
-
   function boot() {
-    loadDraft();
     var cancelAllBtn = document.getElementById("orders-global-cancel");
     if (cancelAllBtn) {
       cancelAllBtn.addEventListener("click", function () {
-        if (!root.confirm("将向 IB Gateway 发送 reqGlobalCancel，撤销账户内全部挂单（含 TWS 手工挂单）。确认继续？")) {
-          return;
+        if (root.OrderHub && root.OrderHub.globalCancel) {
+          root.OrderHub.globalCancel();
+        } else if (root.OrderModal && root.OrderModal.openGlobalCancel) {
+          root.OrderModal.openGlobalCancel();
         }
-        cancelAllBtn.disabled = true;
-        fetch("/api/orders/global-cancel-token", { credentials: "same-origin" })
-          .then(function (r) { return r.json(); })
-          .then(function (tok) {
-            if (!tok || !tok.ok || !tok.token) throw new Error("获取令牌失败");
-            return fetch("/api/orders/global-cancel", {
-              method: "POST",
-              headers: csrfHeaders({ "Content-Type": "application/json" }),
-              credentials: "same-origin",
-              body: JSON.stringify({ token: tok.token }),
-            });
-          })
-          .then(function (r) { return r.json(); })
-          .then(function (res) {
-            var notice = document.getElementById("confirm-notice");
-            if (notice && res && res.message) notice.textContent = res.message;
-            if (res && res.ok) {
-              if (root.DeskBooks && root.DeskBooks.refreshSnapshot) root.DeskBooks.refreshSnapshot();
-            }
-          })
-          .catch(function () {})
-          .finally(function () { cancelAllBtn.disabled = false; });
       });
     }
   }
@@ -231,7 +184,7 @@
   root.OrderPage = {
     fillBodies: fillBodies,
     tableRows: function (rows, mode) {
-      return bodyHtml(rows, mode, mode === "ai" ? "ai-drafts" : "drafts", "");
+      return bodyHtml(rows, mode, "orders", "");
     },
     estimated: function (qty, price, multiplier) {
       var mult = Number(multiplier || 1);
@@ -244,6 +197,5 @@
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
     else boot();
-    root.addEventListener("hashchange", loadDraft);
   }
 })();
