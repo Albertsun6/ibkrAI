@@ -266,7 +266,8 @@
 
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("keydown", function (e) {
-      if (!e || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!e || e.isComposing || e.keyCode === 229) return;
+      if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
       if (String(e.key || "").toUpperCase() !== "T") return;
       var t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) {

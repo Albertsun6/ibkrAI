@@ -28,6 +28,9 @@
   }
 
   function num(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.num) {
+      return window.DeskCore.num(value);
+    }
     if (value == null || value === "" || isNaN(Number(value))) return null;
     var n = Number(value);
     if (!isFinite(n)) return null;
@@ -35,12 +38,18 @@
   }
 
   function fmtNum(value, digits) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtFixed) {
+      return window.DeskCore.fmtFixed(value, digits);
+    }
     var n = num(value);
     if (n == null) return "--";
     return n.toFixed(digits);
   }
 
   function fVol(value, suffix) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtVol) {
+      return window.DeskCore.fmtVol(value, suffix);
+    }
     var n = num(value);
     if (n == null) return "--";
     var body;

@@ -124,6 +124,9 @@
   }
 
   function money(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtMoney) {
+      return window.DeskCore.fmtMoney(value, false, false);
+    }
     var n = Number(value);
     if (value == null || value === "" || isNaN(n)) return MISSING;
     return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

@@ -45,6 +45,23 @@
     return n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
   }
 
+  function fmtFixed(value, digits) {
+    var n = num(value);
+    if (n === null) return MISSING;
+    return n.toFixed(digits == null ? 2 : digits);
+  }
+
+  function fmtVol(value, suffix) {
+    var n = num(value);
+    if (n === null) return MISSING;
+    var abs = Math.abs(n);
+    var body;
+    if (abs >= 1e8) body = (n / 1e8).toFixed(2) + " 亿";
+    else if (abs >= 1e4) body = (n / 1e4).toFixed(2) + " 万";
+    else body = String(Math.round(n));
+    return suffix ? body + suffix : body;
+  }
+
   function fmtMoney(value, signed, withDollar) {
     var n = num(value);
     if (n === null) return MISSING;
@@ -147,7 +164,8 @@
   }
 
   function handleEscape(event) {
-    if (!event || event.key !== "Escape" || !escStack.length) return;
+    if (!event || event.isComposing || event.keyCode === 229) return;
+    if (event.key !== "Escape" || !escStack.length) return;
     if (typeof document !== "undefined" && document.querySelector && document.querySelector("dialog[open]")) return;
     var top = escStack.pop();
     if (!top || typeof top.close !== "function") return;
@@ -228,6 +246,8 @@
     openStock: openStock,
     num: num,
     fmtNum: fmtNum,
+    fmtFixed: fmtFixed,
+    fmtVol: fmtVol,
     fmtMoney: fmtMoney,
     fmtSigned: fmtSigned,
     fmtPct: fmtPct,

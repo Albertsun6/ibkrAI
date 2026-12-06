@@ -71,6 +71,9 @@
   }
 
   function fmtNum(value, digits) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtFixed) {
+      return window.DeskCore.fmtFixed(value, digits);
+    }
     if (value == null || value === "" || isNaN(Number(value))) return "--";
     return Number(value).toFixed(digits);
   }
@@ -85,6 +88,9 @@
   }
 
   function fVol(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtVol) {
+      return window.DeskCore.fmtVol(value);
+    }
     if (value == null || value === "" || isNaN(Number(value))) return "--";
     var n = Number(value);
     if (n >= 1e8) return (n / 1e8).toFixed(2) + " 亿";

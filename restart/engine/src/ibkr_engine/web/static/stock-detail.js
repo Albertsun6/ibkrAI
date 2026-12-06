@@ -59,6 +59,9 @@
   }
 
   function num(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.num) {
+      return window.DeskCore.num(value);
+    }
     if (value === null || value === undefined || value === "") return null;
     var n = Number(value);
     return isFinite(n) ? n : null;

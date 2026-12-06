@@ -966,7 +966,7 @@
     });
 
     el.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter") return;
+      if (e.isComposing || e.keyCode === 229 || e.key !== "Enter") return;
       const t = e.target, f = t && t.dataset ? t.dataset.f : "";
       if (f === "symInput") { e.preventDefault(); switchSymbol(t.value); }
       else if (f === "voiceText") { e.preventDefault(); state.voiceText = t.value; onVoiceParse(); }
