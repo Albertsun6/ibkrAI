@@ -4,7 +4,7 @@
 
 ## 现行系统（合天）
 
-正在跑的是 [`restart/engine`](restart/engine/README.md)（合天）。一页说明见 [docs/现行架构.md](docs/现行架构.md)。
+正在跑的是 [`restart/engine`](restart/engine/README.md)（合天）。一页说明见 [docs/现行架构.md](docs/现行架构.md)，完整操作手册见 [docs/合天操作手册.md](docs/合天操作手册.md)，架构决策索引见 [docs/adr/README.md](docs/adr/README.md)（`ADR-0001`–`ADR-0008`）。
 
 - 本机 IB Gateway，实盘端口约 **4001**；面板只绑 `127.0.0.1:8787`。
 - 账户读取走合天 `/assistant/v1`（Bearer 或 HMAC）。Cursor 侧 IBKR MCP 不用于读这份账户。

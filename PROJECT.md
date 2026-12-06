@@ -14,10 +14,10 @@
 
 - **位置**：[`restart/engine`](restart/engine/README.md)（2026-12-03 已完整迁移至 `~/code/ibkrAI`）
 - **负责人**：炒股小助
-- **状态（2026-12-06 更新）**：已对齐 `origin/main` 最新提交 `27ebf69`（PR `#233`–`#243` 已全部合入，`feat/stock-analysis-pilot` 已归并）。现行系统通过本机 `launchd`（`com.fengge.ibkr-engine`）常驻运行在 `http://127.0.0.1:8787`（live 模式，连 IB Gateway `4001`）；如需模拟盘试单，按手册以独立目录 `~/.ibkr-engine-paper` 与端口 `8788` 启动，绝不污染 `8787`。已完整落地二期直连交易与期权链/日内高低点选优、三栏交易账本与 Flex 追平、FIFO 配对、SEC 结构化投研档案（`ANT`/`SPCX`/`SNDK`/`IBKR`）、右侧 AI 操控副驾（Gemini / Codex CLI / 本地 Qwen3-8B `Auto` 确定性路由 + Gemini Live 全双工语音）与全路径 CSRF 保护。
+- **状态（2026-12-07 更新）**：已对齐 `origin/main` 最新提交 `f568e07`（PR `#233`–`#243` 及 PR `#2`–`#9` 已全部合入，`ADR-0001`–`ADR-0008` 完整归档）。现行系统通过本机 `launchd`（`com.fengge.ibkr-engine`）常驻运行在 `http://127.0.0.1:8787`（live 模式，连 IB Gateway `4001`）；如需模拟盘试单，按手册以独立目录 `~/.ibkr-engine-paper` 与端口 `8788` 启动，绝不污染 `8787`。已完整落地「大盘高波」选股引擎、Range Pricer v2（日内短周期选权与双向正股触发期权括号联单）、单/双附带括号单与全生命周期挂单归档、三栏交易账本与 Flex 追平、FIFO 配对、SEC 结构化投研档案（`ANT`/`SPCX`/`SNDK`/`IBKR`）、底部悬浮 AI 副驾（Gemini 4 原生多模态 + Tier-0 零模型快车道 + 21 项受控工具 + `AudioWorklet` Live 双工语音 + 既有引擎挂单改撤预览锁）及 `project-optimize` 八维体检技能。
 - **操作与架构文档**：
   - 完整操作与运维手册：[docs/合天操作手册.md](docs/合天操作手册.md) · [离线交互式网页手册](docs/hetian-manual.html)
-  - 业务架构与现行架构：[ArchiMate 3.2 业务架构图](docs/hetian-business-archimate.html) · [现行架构说明](docs/现行架构.md)
+  - 业务架构、ADR 与现行架构：[ADR 架构决策索引](docs/adr/README.md) · [ArchiMate 3.2 业务架构图](docs/hetian-business-archimate.html) · [现行架构说明](docs/现行架构.md)
   - 全量实测与异构评审报告：[docs/reviews/合天全量评测与异构评审报告_2026-12-04.md](docs/reviews/合天全量评测与异构评审报告_2026-12-04.md)
   - 旧计划书 `restart/plan-v1.16.md` 与 `restart/macbook-kit/` 已归档（已被现行合天架构与《合天操作手册》覆盖，不再重写 v1.16）。
 - **待峰哥定的事**（完整待办与剩余 8 条 Open Issues 对账见 [TODO.md](TODO.md)）：

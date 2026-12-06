@@ -1,13 +1,13 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-06 · 基线提交：`27ebf69`（`origin/main`，PR #233–#243 已全部合入）
+> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`f568e07`（`origin/main`，PR #233–#243 与 PR #2–#9 已全部合入）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
 
 ## 1. 立即可做（无需等开盘 / 无需拍板）
 
-- [ ] **实测 AI `Auto` 本地模型分流**：本机运行 `restart/engine/scripts/local_llm.sh` 启动 Qwen3-8B（`llama-server`），验证 `Auto` 路由器对简单只读/导航请求的本地 6 工具白名单分流，以及复杂/交易意图的云端路由与回退链路
+- [ ] **实测 AI Tier-0 快车道与 Gemini 4 悬浮胶囊 / AudioWorklet 双工语音**：在实盘只读面板验收 `ADR-0004`–`ADR-0007`（Tier-0 零模型快车道、21 项受控工具、Live `AudioWorklet` 双工通话与既有引擎挂单改撤预览）；如需离线本地备选通道，再按需启动 `restart/engine/scripts/local_llm.sh`
 - [x] **批量关闭已落地 GitHub Issues**：2026-12-06 经峰哥确认，已关闭 `#46` `#52` `#59` `#62` `#134` `#163` `#217` `#218` `#219` 共 9 条已落地历史 Issue（当前剩余 8 条 Open Issues）
 
 ## 2. 待美股开盘时段实测验收（周中）
@@ -62,9 +62,14 @@
 
 ---
 
-## 7. 近期已完成里程碑（2026-12-04 ~ 12-06，已合入 `origin/main`）
+## 7. 近期已完成里程碑（2026-12-04 ~ 12-07，已合入 `origin/main`）
 
+- **AI 副驾全线演进与工程自完善（PR `#2`–`#9`，`ADR-0004`–`ADR-0008`）**：
+  - `ADR-0004` / `ADR-0005`（PR `#3` / `#4`）：全线升级 Gemini 4 原生多模态与底部悬浮命令胶囊、上线 Tier-0 确定性零模型快车道、受控 MCP 工具扩充至 21 项（12 只读 + 9 受控动作）
+  - `ADR-0006`（PR `#5`）：升级 Gemini Live `AudioWorklet` 全双工二进制音频管线并治理 `detail-200` 退避
+  - `ADR-0007`（PR `#6`）：落地既有引擎挂单改撤预览锁（`order_action_preview.py`，仅限引擎自建单，防 TOCTOU 与并发重放）
+  - 统一交易总线与括号联单（PR `#2` / `#7` / `#8`，`ADR-0008`）：落地单/双附带括号单与全生命周期订单归档、Range Pricer v2 日内短周期选权与双向正股触发期权括号联单
+  - 工程治理（PR `#9`）：新增 `project-optimize` 八维全栈体检与自完善技能（含定量脚本 `repo_pulse.py`）
 - **二期下单与期权底座（PR `#233` / `#234` / `#238` / `#240` / `#241`）**：1-RTT 直连 `ibapi 10.50.02`、全系条件单与持仓 `OCA`、单腿期权与 32 路期权链 T 型报价、日内高低点期权选优、语音下单、挂单历史 4 源时间线追溯、全路径表单/JSON CSRF 校验、`whatIf` 两位小数及 `#orders` 操作列防遮挡
 - **统一桌面工作台与投研档案（PR `#235` / `#236` / `#237`）**：持仓与选股统一表格组件与列配置弹窗、多图网格硬刷新与尺寸同步修复、三栏交易账本与 Flex 追平、FIFO 配对、双层 SEC 投研档案（`ANT`/`SPCX`/`SNDK`/`IBKR`）
-- **AI 副驾与智能路由（PR `#242`）**：上线 `Auto` 确定性路由器（简单只读/导航走本地 Qwen3-8B 6 工具白名单，复杂/交易锁云端并支持无流式前降级回退）
-- **运维、工程规范与架构文档（PR `#239` / `#243`）**：`launchd` 常驻守护（`com.fengge.ibkr-engine`）、`session-wrapup` 与免手动建分支规范、2026-12-06 版《[合天操作手册](docs/合天操作手册.md)》、[离线交互式网页手册](docs/hetian-manual.html) 及 [ArchiMate 3.2 业务架构图](docs/hetian-business-archimate.html)（旧初稿 `restart/plan-v1.16.md` 已归档）
+- **运维、工程规范与架构文档（PR `#239` / `#243`）**：`launchd` 常驻守护（`com.fengge.ibkr-engine`）、`session-wrapup` 与免手动建分支规范、《[合天操作手册](docs/合天操作手册.md)》、[离线交互式网页手册](docs/hetian-manual.html) 及 [ArchiMate 3.2 业务架构图](docs/hetian-business-archimate.html)（旧初稿 `restart/plan-v1.16.md` 已归档）
