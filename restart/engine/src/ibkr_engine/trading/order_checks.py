@@ -454,6 +454,12 @@ def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_o
     if live_oca and exp_oca and live_oca != exp_oca:
         return "活动委托 OCA 组与本地记录不一致，拒绝改价"
 
+    if role != "parent" and not extra.get("oca_pair"):
+        exp_parent = int(extra.get("parent_order_id") or getattr(draft, "ib_order_id", 0) or 0)
+        live_parent = int(getattr(live_order, "parent_id", 0) or getattr(live_order, "parentId", 0) or 0)
+        if exp_parent > 0 and live_parent > 0 and live_parent != exp_parent:
+            return "活动委托父单绑定关系与本地记录不一致，拒绝改价"
+
     if role == "parent":
         live_rth = bool(getattr(live_order, "outside_rth", False))
         if live_rth != exp_outside_rth and hasattr(live_order, "outside_rth") and (live_rth or exp_outside_rth):

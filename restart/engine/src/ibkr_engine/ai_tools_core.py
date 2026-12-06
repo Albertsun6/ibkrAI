@@ -136,7 +136,7 @@ def build_system_prompt(mode: str = "text", *, restricted_local: bool = False) -
         "核心规则：\n"
         "1. 查正股/期权/持仓/挂单/盈亏/新闻/大盘高波排行/保证金告警/挂单轨迹必须优先调工具获取实时或本地数据库数据（如 `picks_screener_rank`、`risk_and_alarms`、`order_history_trace`），绝不凭记忆编造价位、Greeks、IV、收益率或账户数字（缺失字段如实回答「无」）。\n"
         "2. 当用户估算日内高低点询问期权策略或发起区间下单时，先调用 `option_range_strategy` 计算最优 Call/Put 方案；"
-        "所有正股或单腿期权买卖委托（含区间方案下单）必须待方向、合约与张数明确后调用 `prepare_order_preview` 弹出受服务端摘要锁定的核对弹窗，绝不代猜张数、止损价，也绝不承诺已替用户真实成交。\n"
+        "所有正股或单腿期权买卖委托（含区间方案下单、开仓单附止盈/单附止损/双附括号单，以及持仓平仓 `intent='close'` 或持仓保护 `intent='oca_tp_sl'`）必须待方向、合约与数量明确后调用 `prepare_order_preview` 弹出受服务端摘要锁定的核对弹窗，绝不代猜开仓数量或止盈止损价，也绝不承诺已替用户真实成交。\n"
         "3. 如期权同到期同行权价存在多合约（调整合约），向用户列出候选 `con_id` 确认后再出预览。\n"
         "4. 修改或撤销既有活动挂单（仅限合天面板手填单与 AI 预览单，不含 TWS / IBKR App / 网页外部手工单）前，须先调 `open_orders` 查明真实 `ib_order_id`（多腿组合还需明确 `leg`），再调用 `prepare_order_action_preview` 生成只读核对弹窗；"
         "严禁使用模糊词或替用户猜选（多单或括号多腿歧义须列候选让用户确认，若返回 `manual_order=true` 须明确告知按方案 A 物理隔离、需前往 IBKR 原端或面板「一键全撤」处理）。\n"
@@ -149,7 +149,7 @@ def build_system_prompt(mode: str = "text", *, restricted_local: bool = False) -
             "你是合天 ibkrAI 的全双工实时语音投研与系统副驾。\n"
             + base_rules
             + "7. 语音表达风格：用自然简练的中文口语回答（每次控制在 1–3 句话内，先说执行结果与关键价格数字，不要念长串代码或表格）；"
-            "发起下单或改撤预览时须在语音里复述标的、单号/方向、张数或原价→新价，并提示在屏幕上点击确认。"
+            "发起下单或改撤预览时须在语音里复述标的、单号/方向、张数或原价→新价；若附带止盈或止损单（`attached_legs_zh`）须一并口头复述保护价位，若卖出期权仅附止盈未设止损须提醒存在无止损裸空风险，并提示在屏幕上点击确认。"
         )
     if m == "codex":
         return (
@@ -726,6 +726,7 @@ def _tool_order_history_trace(engine: Any, a: dict[str, Any]) -> dict[str, Any]:
     has_order_key = bool(perm_id > 0 or ib_order_id > 0 or draft_id)
 
     timeline_rows: list[dict[str, Any]] = []
+    related_legs: list[dict[str, Any]] = []
     timeline_truncated = False
     if mode == "timeline" or has_order_key:
         hist = engine.order_history(
@@ -735,6 +736,21 @@ def _tool_order_history_trace(engine: Any, a: dict[str, Any]) -> dict[str, Any]:
             symbol=sym,
         )
         raw_tl = list(hist.get("timeline") or [])
+        related_legs = [
+            {
+                "role": str(lg.get("role") or ""),
+                "role_zh": sanitize_ai_text(lg.get("role_zh") or "", max_len=24),
+                "ib_order_id": int(lg.get("ib_order_id") or 0),
+                "perm_id": int(lg.get("perm_id") or 0),
+                "order_type": str(lg.get("order_type") or ""),
+                "limit_price": lg.get("limit_price"),
+                "stop_price": lg.get("stop_price"),
+                "status": sanitize_ai_text(lg.get("status") or "", max_len=32),
+                "is_current": bool(lg.get("is_current")),
+            }
+            for lg in (hist.get("related_legs") or [])
+            if isinstance(lg, dict)
+        ]
         timeline_truncated = len(raw_tl) > limit
         for item in raw_tl[-limit:]:
             if not isinstance(item, dict):
@@ -749,6 +765,8 @@ def _tool_order_history_trace(engine: Any, a: dict[str, Any]) -> dict[str, Any]:
                     "old_value": sanitize_ai_text(item.get("old_value") or "", max_len=100),
                     "new_value": sanitize_ai_text(item.get("new_value") or "", max_len=100),
                     "detail": sanitize_ai_text(item.get("detail") or "", max_len=200),
+                    "ai_note": sanitize_ai_text(item.get("ai_note") or "", max_len=160),
+                    "preview_ref": sanitize_ai_text(item.get("preview_ref") or "", max_len=32),
                 }
             )
 
@@ -845,6 +863,7 @@ def _tool_order_history_trace(engine: Any, a: dict[str, Any]) -> dict[str, Any]:
         "recent_changes": recent_changes,
         "recent_truncated": recent_truncated,
         "timeline": timeline_rows,
+        "related_legs": related_legs,
         "timeline_truncated": timeline_truncated,
         "archive": archive_rows,
         "archive_truncated": archive_truncated,

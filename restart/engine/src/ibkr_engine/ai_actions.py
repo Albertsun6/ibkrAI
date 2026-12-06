@@ -631,7 +631,8 @@ class AIActionBroker:
             sec_type = str(a.get("sec_type") or "STK").strip().upper() or "STK"
             if sec_type not in {"STK", "OPT"}:
                 return {"ok": False, "error": "仅支持 STK 正股或 OPT 单腿期权"}
-            order_type = str(a.get("order_type") or "LMT").strip().upper() or "LMT"
+            intent_val = str(a.get("intent") or "open").strip().lower() or "open"
+            order_type = str(a.get("order_type") or ("OCA" if intent_val == "oca_tp_sl" else "LMT")).strip().upper() or "LMT"
             if sec_type == "OPT" and order_type in {"MKT", "MOC", "STP", "TRAIL"}:
                 return {"ok": False, "error": "期权不支持市价/无保护类型，请使用限价(LMT)或限价条件单"}
             exp = str(a.get("expiry") or "").replace("-", "").strip()
@@ -660,12 +661,28 @@ class AIActionBroker:
                             }
                         return {"ok": False, "error": str(looked.get("error") or "期权合约解析失败")}
 
+            raw_qty = a.get("qty")
+            if raw_qty in (None, ""):
+                if intent_val not in {"close", "oca_tp_sl"}:
+                    return {"ok": False, "error": "开仓必须明确指定数量 qty（正整数），绝不代猜默认股数或张数"}
+                qty_val: int | None = None
+            else:
+                if isinstance(raw_qty, bool):
+                    return {"ok": False, "error": "数量 qty 必须是大于 0 的整数"}
+                try:
+                    qty_f = float(raw_qty)
+                except (TypeError, ValueError):
+                    return {"ok": False, "error": "数量 qty 必须是大于 0 的整数"}
+                if qty_f <= 0 or abs(qty_f - round(qty_f)) > 1e-6:
+                    return {"ok": False, "error": "数量 qty 必须是大于 0 的整数"}
+                qty_val = int(round(qty_f))
+
             raw_ticket: dict[str, Any] = {
                 "symbol": sym,
                 "sec_type": sec_type,
                 "side": str(a.get("side") or "").strip().upper(),
-                "intent": str(a.get("intent") or "open").strip().lower() or "open",
-                "qty": a.get("qty") if a.get("qty") not in (None, "") else (1 if sec_type == "OPT" else 100),
+                "intent": intent_val,
+                "qty": qty_val,
                 "order_type": order_type,
                 "limit_price": a.get("limit_price"),
                 "price_mode": str(a.get("price_mode") or "").strip().lower(),
@@ -674,6 +691,7 @@ class AIActionBroker:
                 "good_till_date": str(a.get("good_till_date") or "").strip(),
                 "outside_rth": bool(a.get("outside_rth")) and sec_type == "STK",
                 "source": "ai_preview",
+                "ai_note": str(a.get("note") or "")[:160].strip(),
                 "utterance": str(a.get("note") or "").strip()[:120],
             }
             if sec_type == "OPT":
@@ -727,12 +745,27 @@ class AIActionBroker:
                     },
                 },
             )
+            pid = str(preview["preview_id"])
+            pref = f"{pid[:8]}...{pid[-4:]}" if len(pid) > 14 else pid
+            sheet = dict(preview.get("sheet") or {})
+            attached_parts = []
+            for leg in sheet.get("legs") or []:
+                role = str(leg.get("role") or "")
+                if role == "take_profit":
+                    attached_parts.append(f"止盈限价 {float(leg.get('limit_price') or 0):g}")
+                elif role in {"stop", "stop_loss"}:
+                    attached_parts.append(
+                        f"止损触发 {float(leg.get('stop_price') or 0):g}/限价 {float(leg.get('limit_price') or 0):g}"
+                    )
             return {
                 "ok": True,
                 "placed_to_broker": False,
                 "requires_user_confirmation": True,
-                "preview_id": preview["preview_id"],
+                "preview_id": pid,
+                "preview_ref": pref,
                 "expires_in_sec": preview.get("expires_in_sec"),
+                "attached_legs_zh": "；".join(attached_parts),
+                "warnings": list(sheet.get("warnings") or []),
                 "sheet": preview["sheet"],
                 "message": "已在面板弹出由服务端摘要锁定的下单预览窗，请您核对要素后手工点击「确认提交」。",
             }

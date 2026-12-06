@@ -189,14 +189,23 @@ def test_voice_parser_never_drops_protection_and_extracts_range_queries():
     assert p["take_profit"] is True and p["take_profit_price"] == 6.0
     assert p["stop_loss"] is True and p["stop_loss_price"] == 3.0 and p["stop_loss_limit"] == 2.8
 
-    # Codex 检出的 P0 回归 2：期权只说止盈没说止损，必须拒掉，绝不静默删掉止盈变成裸限价单
-    partial_tp_opt = parse_voice_order("买入英伟达 12月18日 140看涨期权 1张 限价4.2 止盈6.0", now=now)
-    assert partial_tp_opt["ok"] is False
-    assert "止盈" in partial_tp_opt["message"]
+    # P0 回归 2（升级为单腿保护括号单）：期权/正股限价单只说止盈（或只说止损），不得静默丢失保护条款，且缺数字仍必须拒掉
+    only_tp_opt = parse_voice_order("买入英伟达 12月18日 140看涨期权 1张 限价4.2 止盈6.0", now=now)
+    assert only_tp_opt["ok"] is True
+    assert only_tp_opt["payload"]["take_profit"] is True and only_tp_opt["payload"]["take_profit_price"] == 6.0
+    assert not only_tp_opt["payload"].get("stop_loss")
 
-    # 正股只说止盈没说止损同样不得静默丢失
-    partial_tp_stk = parse_voice_order("买入苹果 100股 限价190 止盈205", now=now)
-    assert partial_tp_stk["ok"] is False
+    missing_tp_num_opt = parse_voice_order("买入英伟达 12月18日 140看涨期权 1张 限价4.2 止盈", now=now)
+    assert missing_tp_num_opt["ok"] is False
+    assert "止盈" in missing_tp_num_opt["message"]
+
+    only_tp_stk = parse_voice_order("买入苹果 100股 限价190 止盈205", now=now)
+    assert only_tp_stk["ok"] is True
+    assert only_tp_stk["payload"]["take_profit"] is True and only_tp_stk["payload"]["take_profit_price"] == 205.0
+    assert not only_tp_stk["payload"].get("stop_loss")
+
+    missing_sl_num_stk = parse_voice_order("买入苹果 100股 限价190 止损", now=now)
+    assert missing_sl_num_stk["ok"] is False
 
     # 区间高低点语音口令解析（含中文数字）
     rq = parse_range_voice_query("英伟达今天低点一百三十五高点一百四十五帮我算收益最高看涨期权两张自动下单")

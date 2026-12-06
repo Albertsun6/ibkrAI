@@ -593,7 +593,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
 
         qty = float(order["qty"])
         legs = list(order.get("legs") or [])
-        if len(legs) == 3:
+        if len(legs) >= 2:
             return self._write_bracket_draft(order, legs, how_to=how_to, policy=policy)
         spec = {
             "symbol": order["symbol"],
@@ -708,7 +708,8 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
 
         labels = {"parent": "买入", "take_profit": "止盈卖出", "stop": "止损卖出"}
         checked_legs = []
-        lines = [f"{order.get('name_zh') or order['symbol']} {order['symbol']} 一组三张单，确认一次："]
+        cnt_zh = "一组两张单" if len(legs) == 2 else ("一组三张单" if len(legs) == 3 else f"一组 {len(legs)} 张单")
+        lines = [f"{order.get('name_zh') or order['symbol']} {order['symbol']} {cnt_zh}，确认一次："]
         gap = ""
         for leg in legs:
             spec = {
@@ -747,7 +748,14 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             lines.append(str(order["note"]))
         if order.get("reference_zh"):
             lines.append(str(order["reference_zh"]))
-        lines.append("父单成交后止盈和止损才生效。一张成交，另一张自动撤销。")
+        has_tp = any(leg.get("role") == "take_profit" for leg in checked_legs)
+        has_sl = any(leg.get("role") in {"stop", "stop_loss"} for leg in checked_legs)
+        if has_tp and has_sl:
+            lines.append("父单成交后止盈和止损才生效。一张成交，另一张自动撤销。")
+        elif has_tp:
+            lines.append("父单成交后止盈单才生效。")
+        else:
+            lines.append("父单成交后止损单才生效。")
         preview = "\n".join(lines)
         parent = checked_legs[0]
         name = str(order.get("name_zh") or order.get("long_name") or "")
@@ -1273,7 +1281,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             symbol=symbol,
         )
 
-    def orders_archive(self, *, symbol: str = "", status: str = "", limit: int = 200) -> dict:
+    def orders_archive(self, *, symbol: str = "", status: str = "", source: str = "", limit: int = 200) -> dict:
         from ibkr_engine.order_history_store import query_orders_archive
 
         broker_completed = (
@@ -1287,11 +1295,18 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 self.store.conn,
                 symbol=symbol,
                 status=status,
+                source=source,
                 limit=limit,
                 broker_completed=broker_completed,
                 engine_client_id=int(getattr(self.cfg, "ib_client_id", 0) or 0),
             ),
         }
+
+    def orders_archive_csv(self, *, symbol: str = "", status: str = "", source: str = "", limit: int = 500) -> str:
+        from ibkr_engine.order_history_store import render_orders_archive_csv
+
+        data = self.orders_archive(symbol=symbol, status=status, source=source, limit=limit)
+        return render_orders_archive_csv(list(data.get("rows") or []))
 
     def issue_global_cancel_token(self) -> str:
         from ibkr_engine import engine_order_ticket as _eot

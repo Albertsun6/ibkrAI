@@ -15,8 +15,8 @@ _LONG_B64_RE = re.compile(r"[A-Za-z0-9+/]{128,}={0,2}")
 
 
 def sanitize_ai_text(text: Any, *, max_len: int = 12000) -> str:
-    """脱敏账户号并清除误传入的媒体 base64 串，禁止敏感原文落盘。"""
-    s = str(text or "")
+    """脱敏账户号、清除控制字符并清除误传入的媒体 base64 串，禁止敏感原文落盘。"""
+    s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+", " ", str(text or ""))
     if not s:
         return ""
     s = _DATA_URI_RE.sub("[已脱敏媒体]", s)

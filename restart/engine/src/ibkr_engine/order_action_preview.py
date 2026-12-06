@@ -932,6 +932,7 @@ def create_order_action_preview(
             )
             leg_snapshots[str(int(tid))] = {
                 "identity_key": order_identity_key(live_leg) if live_leg is not None else f"cid:{rt.cfg.ib_client_id}:oid:{int(tid)}",
+                "had_live": live_leg is not None,
                 "status": st_val.lower(),
                 "limit_price": lmt_val,
                 "aux_price": aux_val,
@@ -1343,7 +1344,8 @@ def _live_toctou_check(rt: Any, rec: dict[str, Any]) -> tuple[Any | None, dict[i
             lfill = float(getattr(lo, "filled", 0) or 0)
             prev = old_snaps.get(str(int(tid))) or {}
             if prev and (
-                lst in DONE_ORDER_STATUS
+                (prev.get("had_live") and order_identity_key(lo) != prev.get("identity_key"))
+                or lst in DONE_ORDER_STATUS
                 or lst in TRANSITIONAL_ORDER_STATUS
                 or _px_diff(lmt, prev.get("limit_price"))
                 or _px_diff(aux, prev.get("aux_price"))
@@ -1542,6 +1544,9 @@ def commit_order_action_preview(
         }
         if claimed["ai_run_id"]:
             audit_meta["ai_run_id"] = claimed["ai_run_id"]
+        ai_note_meta = str((claimed.get("sheet") or {}).get("ai_note") or frozen.get("ai_note") or "")[:160].strip()
+        if ai_note_meta:
+            audit_meta["ai_note"] = ai_note_meta
 
         if op == "cancel":
             outcome = rt.confirm_cancel(

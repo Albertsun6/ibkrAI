@@ -167,8 +167,7 @@ def parse_voice_order(
         tp_m = _TAKE_PROFIT.search(norm)
         sl_m = _STOP_TRIG.search(norm)
         sl_lmt_m = _STOP_LIMIT.search(norm)
-        limit_all = _LIMIT.findall(norm)
-        sl_lmt = float(sl_lmt_m.group(1)) if sl_lmt_m else (float(limit_all[-1]) if limit_all else None)
+        sl_lmt = float(sl_lmt_m.group(1)) if sl_lmt_m else (float(sl_m.group(1)) if sl_m else None)
         payload: dict[str, Any] = {
             "symbol": symbol,
             "sec_type": "OPT" if is_opt else "STK",
@@ -180,6 +179,24 @@ def parse_voice_order(
             "stop_loss_price": float(sl_m.group(1)) if sl_m else None,
             "stop_loss_limit": sl_lmt,
         }
+        if is_opt:
+            expiry = extract_expiry(norm, now=now)
+            right = "C" if _OPT_RIGHT_C.search(norm) else ("P" if _OPT_RIGHT_P.search(norm) else "")
+            strike_m = _OPT_STRIKE.search(norm)
+            strike = float(strike_m.group(1)) if strike_m else None
+            payload["expiry"] = expiry
+            payload["strike"] = strike
+            payload["right"] = right
+            payload["outside_rth"] = False
+            missing_oca_opt = []
+            if not expiry:
+                missing_oca_opt.append("到期日")
+            if strike is None:
+                missing_oca_opt.append("行权价")
+            if not right:
+                missing_oca_opt.append("看涨/看跌")
+            if missing_oca_opt:
+                return {"ok": False, "partial": payload, "message": f"识别到 {symbol} 期权持仓 OCA，还缺：{'、'.join(missing_oca_opt)}"}
         if not payload["take_profit_price"] or not payload["stop_loss_price"]:
             return {"ok": False, "partial": payload, "message": "持仓止盈止损 OCA 需要同时说出止盈价和止损触发价"}
         return {"ok": True, "payload": payload, "message": ""}
@@ -268,12 +285,16 @@ def parse_voice_order(
             trig_m = sl_m or _TRIGGER.search(norm)
             if trig_m:
                 opt_stop_px = float(trig_m.group(1))
-        elif has_tp_word or (has_sl_word and limit_px is not None):
-            # 用户说出了买入/卖出限价叠加止盈/止损：绝不静默丢弃保护腿或强行改成 STP LMT
-            if underlying_trigger is not None:
+        elif has_tp_word or (has_sl_word and (limit_px is not None or bool(price_mode))):
+            # 限价开仓可单独附止盈、单独附止损，或双附止盈止损；不完整数字则报错，绝不静默丢弃或误转 STP LMT
+            if is_close:
+                bracket_err = "平仓不附带止盈止损，请改用持仓止盈止损 OCA"
+            elif underlying_trigger is not None:
                 bracket_err = "附带止盈止损的括号单暂不支持叠加正股条件触发"
-            elif not tp_m or not sl_m:
-                bracket_err = "期权括号单需同时提供止盈价与止损触发价，禁止静默丢失保护条款"
+            elif has_tp_word and not tp_m:
+                bracket_err = "提到了止盈但未识别到止盈价格，请补充如「止盈 6.0」"
+            elif has_sl_word and not sl_m:
+                bracket_err = "提到了止损但未识别到止损触发价，请补充如「止损触发 3.0」"
             else:
                 want_bracket = True
         elif "止损限价" in norm or has_sl_word:
@@ -302,14 +323,15 @@ def parse_voice_order(
             "tif": tif,
             "outside_rth": False,
         }
-        if want_bracket and tp_m and sl_m:
-            all_lmts = _LIMIT.findall(norm)
-            sl_lmt = float(sl_lmt_m.group(1)) if sl_lmt_m else (float(all_lmts[1]) if len(all_lmts) >= 2 else float(sl_m.group(1)))
-            payload["take_profit"] = True
-            payload["take_profit_price"] = float(tp_m.group(1))
-            payload["stop_loss"] = True
-            payload["stop_loss_price"] = float(sl_m.group(1))
-            payload["stop_loss_limit"] = sl_lmt
+        if want_bracket and (tp_m or sl_m):
+            if tp_m:
+                payload["take_profit"] = True
+                payload["take_profit_price"] = float(tp_m.group(1))
+            if sl_m:
+                sl_lmt = float(sl_lmt_m.group(1)) if sl_lmt_m else float(sl_m.group(1))
+                payload["stop_loss"] = True
+                payload["stop_loss_price"] = float(sl_m.group(1))
+                payload["stop_loss_limit"] = sl_lmt
         if underlying_trigger:
             payload["underlying_trigger"] = underlying_trigger
         if bracket_err:
@@ -391,7 +413,9 @@ def parse_voice_order(
         order_type = "LOC"
     elif "市价" in norm or "MKT" in norm.upper():
         order_type = "MKT"
-    elif "止损限价" in norm or ("止损" in norm and side == "SELL" and "止盈" not in norm):
+    elif (not (side == "BUY" and limit_m is not None)) and (
+        "止损限价" in norm or ("止损" in norm and side == "SELL" and "止盈" not in norm)
+    ):
         order_type = "STP LMT"
         trig_m = _STOP_TRIG.search(norm) or _TRIGGER.search(norm)
         stop_px = float(trig_m.group(1)) if trig_m else None
@@ -403,7 +427,7 @@ def parse_voice_order(
         "symbol": symbol,
         "sec_type": "STK",
         "side": side,
-        "intent": "open",
+        "intent": intent,
         "qty": qty,
         "order_type": order_type,
         "limit_price": limit_px,
@@ -416,34 +440,36 @@ def parse_voice_order(
         "conditions": conditions,
     }
 
-    # 买入附带止盈止损括号单
+    # 买入附带单腿/双腿止盈止损括号单
     if "止盈" in norm or "止损" in norm:
         if order_type in {"STP LMT", "TRAIL LIMIT"}:
             pass
         elif side == "BUY" and order_type == "LMT":
+            if intent == "close":
+                return {"ok": False, "partial": payload, "message": "平仓不附带止盈止损，请改用持仓 OCA 口令"}
             if conditions:
                 return {"ok": False, "partial": payload, "message": "附带止盈止损的括号单暂不支持叠加触发条件"}
-            tp_m = _TAKE_PROFIT.search(norm)
-            sl_m = _STOP_TRIG.search(norm) or _TRIGGER.search(norm)
-            sl_lmt_m = _STOP_LIMIT.search(norm)
-            all_lmts = _LIMIT.findall(norm)
-            if not (tp_m and sl_m):
-                return {"ok": False, "partial": payload, "message": "括号单需同时提供止盈价与止损触发价，禁止静默丢失保护条款"}
-            payload["take_profit"] = True
-            payload["take_profit_price"] = float(tp_m.group(1))
-            payload["stop_loss"] = True
-            payload["stop_loss_price"] = float(sl_m.group(1))
-            if sl_lmt_m:
-                payload["stop_loss_limit"] = float(sl_lmt_m.group(1))
-            elif len(all_lmts) >= 2:
-                payload["stop_loss_limit"] = float(all_lmts[1])
-            else:
-                payload["stop_loss_limit"] = float(sl_m.group(1))
+            has_tp_word = "止盈" in norm
+            has_sl_word = "止损" in norm
+            tp_m = _TAKE_PROFIT.search(norm) if has_tp_word else None
+            sl_m = (_STOP_TRIG.search(norm) or _TRIGGER.search(norm)) if has_sl_word else None
+            sl_lmt_m = _STOP_LIMIT.search(norm) if has_sl_word else None
+            if has_tp_word and not tp_m:
+                return {"ok": False, "partial": payload, "message": "提到了止盈但未识别到止盈价格，禁止静默丢失保护条款"}
+            if has_sl_word and not sl_m:
+                return {"ok": False, "partial": payload, "message": "提到了止损但未识别到止损触发价，禁止静默丢失保护条款"}
+            if tp_m:
+                payload["take_profit"] = True
+                payload["take_profit_price"] = float(tp_m.group(1))
+            if sl_m:
+                payload["stop_loss"] = True
+                payload["stop_loss_price"] = float(sl_m.group(1))
+                payload["stop_loss_limit"] = float(sl_lmt_m.group(1)) if sl_lmt_m else float(sl_m.group(1))
         else:
             return {"ok": False, "partial": payload, "message": "当前口令的止盈/止损条款未能完整表达，请改用标准括号单或持仓 OCA 口令"}
 
     missing_stk = []
-    if qty is None:
+    if qty is None and not is_close:
         missing_stk.append("股数")
     if order_type in {"LMT", "LOC"} and limit_px is None:
         missing_stk.append("限价")

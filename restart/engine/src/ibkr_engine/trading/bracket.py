@@ -49,7 +49,8 @@ def is_bracket_draft(draft) -> bool:
     extra = getattr(draft, "extra", None) or {}
     if extra.get("bracket"):
         return True
-    if len(extra.get("legs") or []) == 3:
+    legs = extra.get("legs") or []
+    if len(legs) >= 2 and not extra.get("oca_pair"):
         return True
     if len(extra.get("child_order_ids") or []) >= 2:
         return True
@@ -79,11 +80,21 @@ def _from_extra(extra: dict) -> dict[str, dict[str, Any]] | None:
         return rec
     children = [_as_int(item) for item in (extra.get("child_order_ids") or [])]
     children = [item for item in children if item > 0]
-    if len(children) < 2 and not extra.get("bracket") and len(extra.get("legs") or []) != 3:
+    legs = extra.get("legs") or []
+    is_declared_bracket = bool(extra.get("bracket")) or (len(legs) >= 2 and not extra.get("oca_pair"))
+    if not children and not is_declared_bracket:
         return None
-    if len(children) >= 1:
+    if len(children) < 2 and not is_declared_bracket:
+        return None
+    if len(children) == 1:
+        has_tp = any(str(leg.get("role") or "") == "take_profit" for leg in legs if isinstance(leg, dict))
+        has_sl = any(str(leg.get("role") or "") in {"stop", "stop_loss"} for leg in legs if isinstance(leg, dict))
+        if has_sl and not has_tp:
+            rec["stop_loss"]["order_id"] = children[0]
+        else:
+            rec["take_profit"]["order_id"] = children[0]
+    elif len(children) >= 2:
         rec["take_profit"]["order_id"] = children[0]
-    if len(children) >= 2:
         rec["stop_loss"]["order_id"] = children[1]
     return rec
 
@@ -168,6 +179,8 @@ def save_record(store, draft_id: str, rec: dict[str, dict[str, Any]]) -> None:
     stop = stored["stop_loss"]["order_id"]
     if take and stop:
         extra["child_order_ids"] = [take, stop]
+    else:
+        extra.pop("child_order_ids", None)
     parent = stored["parent"]["order_id"]
     now = store._now()
     with transaction(store.conn):
@@ -280,7 +293,8 @@ def classify(record: dict[str, dict[str, Any]] | None, draft, order) -> str | No
         parent = stored
     if oid and parent and oid == parent:
         return "parent"
-    if is_bracket_draft(draft) and oid and parent and oid != parent and _side(getattr(order, "side", "")) == "SELL":
+    expected_child_side = "BUY" if _side(getattr(draft, "side", "")) == "SELL" else "SELL"
+    if is_bracket_draft(draft) and oid and parent and oid != parent and _side(getattr(order, "side", "")) == expected_child_side:
         return "child"
     if is_bracket_draft(draft) and oid and oid in children:
         return "child"
