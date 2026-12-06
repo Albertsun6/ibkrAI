@@ -292,6 +292,11 @@ def display_quote(
     amt = (vol * last_px) if vol > 0 and last_px > 0 else 0.0
     delayed = bool(getattr(quote, "delayed", False)) if quote is not None else False
     md = int(getattr(quote, "market_data_type", 0) or 0) if quote is not None else 0
+    raw_iv = getattr(quote, "implied_vol", None) if quote is not None else None
+    from ibkr_engine.expected_range import normalize_iv
+
+    norm_iv = normalize_iv(raw_iv)
+    iv_pct = round(norm_iv * 100.0, 2) if norm_iv is not None else None
     # overnight 参数留给已经分开存的夜盘报价。没写进当天标记的，不拿来填夜盘列。
     _ = overnight
     return {
@@ -324,6 +329,7 @@ def display_quote(
         "ask": _or_none(getattr(quote, "ask", 0) if quote is not None else 0),
         "bid_size": _or_none(getattr(quote, "bid_size", 0) if quote is not None else 0),
         "ask_size": _or_none(getattr(quote, "ask_size", 0) if quote is not None else 0),
+        "iv": iv_pct,
         "delayed": delayed or md in (3, 4),
         "stale": bool(stale),
     }

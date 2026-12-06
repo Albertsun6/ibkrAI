@@ -551,6 +551,13 @@ class IbapiBroker:
                     return
                 broker._on_tick(reqId, int(tickType), float(price or 0))
 
+            def tickGeneric(self, reqId, tickType, value) -> None:  # noqa: N802
+                if int(tickType) != TICK_OPTION_IMPLIED_VOL:
+                    return
+                if broker.detail.on_tick_price(int(reqId), int(tickType), value):
+                    return
+                broker._on_tick(int(reqId), int(tickType), float(value or 0))
+
             def tickSnapshotEnd(self, reqId) -> None:  # noqa: N802
                 broker._on_snapshot_end(int(reqId))
 
@@ -3050,7 +3057,7 @@ class IbapiBroker:
                 con_id = 0
             if con_id > 0:
                 contract.conId = con_id
-            if self._send("reqMktData", req_id, contract, "", False, False, [], now=now):
+            if self._send("reqMktData", req_id, contract, UNDERLYING_IV_GENERIC_TICKS, False, False, [], now=now):
                 self._req_symbols[req_id] = symbol
                 self._watch_owned[symbol] = req_id
 
@@ -3194,7 +3201,12 @@ class IbapiBroker:
             contract.secType = plan["sec_type"]
             contract.exchange = plan["exchange"]
             contract.currency = "USD"
-            if self._send("reqMktData", req_id, contract, "", False, False, [], now=now):
+            generic_ticks = (
+                UNDERLYING_IV_GENERIC_TICKS
+                if plan["sec_type"] == "STK" and plan["exchange"] == "SMART"
+                else ""
+            )
+            if self._send("reqMktData", req_id, contract, generic_ticks, False, False, [], now=now):
                 self._req_symbols[req_id] = symbol
                 owned[symbol] = req_id
                 self._snap_open.add(req_id)

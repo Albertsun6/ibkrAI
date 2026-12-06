@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  var METRIC_KEYS = ["pb", "dy", "r5", "r10", "r6m", "ytd", "industry", "pe", "eps", "mcap", "shares", "high52", "low52", "bps", "avg_vol", "sector", "hq", "ceo", "grp"];
+  var METRIC_KEYS = ["pb", "dy", "r5", "r10", "r6m", "ytd", "industry", "pe", "eps", "mcap", "shares", "high52", "low52", "bps", "avg_vol", "sector", "hq", "ceo", "grp", "liq_score", "adv_usd", "spread_pct", "spread_src", "adr20", "atr20", "rvol", "rs", "iv", "iv_rank", "iv_pct"];
   var REPORTS = { reports: 1, returns: 1, risk: 1, pacing: 1, status: 1, help: 1 };
   var PERIODS = [["intraday", "分时"], ["d5", "5 日"], ["day", "日 K"], ["week", "周 K"], ["month", "月 K"], ["quarter", "季 K"], ["year", "年 K"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["30min", "30 分"], ["60min", "1 小时"]];
   var PD = typeof window !== "undefined" ? window.DeskPicksData : null;
@@ -35,7 +35,9 @@
   var navFwd = [];
   var bookOpenPref = loadJSON("desk.bookOpen", false);
   var bookW = loadJSON("desk.bookW", 320);
-  var scrState = loadJSON("desk.scr", { preset: null, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""], mine: [], cg: "概览", sort: { k: "pct", dir: 1 }, page: 0 });
+  var scrState = loadJSON("desk.scr", { preset: null, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""], mine: [], cg: "概览", sort: { k: "pct", dir: 1 }, page: 0 });
+  var screeningCfg = { min_mcap_yi_usd: 100, mega_mcap_yi_usd: 2000, min_adr20_pct: 3, max_spread_pct: 2.5, min_liquidity_score: 6, last_scan_at: "" };
+  var scanBusy = false;
   var cmdPick = null;
   var viewKey = "";
   var suggIdx = 0;
@@ -189,8 +191,8 @@
 
   function cellText(row, col) { return PD ? PD.cellText(row, col, metrics, quotes) : "--"; }
   function cellClass(row, col) { return PD ? PD.cellClass(row, col, metrics, quotes) : ""; }
-  function derived(row) {
-    return PD ? PD.derived(row, metrics, quotes) : { pct: row ? row.pct : null, chg: row ? row.chg : null, rangePct: null, vol: null, amt: null, relVol: null, turn: null };
+  function derived(row, key) {
+    return PD ? PD.derived(row, key, metrics, quotes) : null;
   }
   function picksState() { return PD ? PD.picksState() : { order: [], hidden: [], widths: {} }; }
   function visCols() { return PD ? PD.visCols() : COLS; }
@@ -1063,6 +1065,9 @@
       return res.json();
     }).then(function (body) {
       if (!body || !body.rows) return;
+      if (body.screening && typeof body.screening === "object") {
+        screeningCfg = Object.assign({}, screeningCfg, body.screening);
+      }
       metrics = {};
       body.rows.forEach(function (row) {
         if (!row || !row.symbol) return;
@@ -1073,6 +1078,7 @@
       var cache = lifecycle().cache("desk-metrics", 12);
       Object.keys(metrics).forEach(function (sym) { cache.set(sym, metrics[sym]); });
       renderBody();
+      if (hashPage() === "screener") renderScreener();
       if (selected) renderDetail();
       if (stockSymbol()) refreshStockFacts(stockSymbol());
     }).catch(function () {});
@@ -1407,7 +1413,7 @@
         if (!row || !row.symbol) return;
         var prev = quotes[row.symbol];
         if (!prev) anyChanged = true;
-        else if (prev.last !== row.last || prev.pct !== row.pct || prev.vol !== row.vol || prev.pre !== row.pre || prev.post !== row.post || prev.night !== row.night || prev.stale !== row.stale) {
+        else if (prev.last !== row.last || prev.pct !== row.pct || prev.vol !== row.vol || prev.pre !== row.pre || prev.post !== row.post || prev.night !== row.night || prev.stale !== row.stale || prev.iv !== row.iv) {
           anyChanged = true;
         }
         if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) {
@@ -1815,6 +1821,8 @@
       getSelected: function () { return selected; },
       getListScope: function () { return listScope; },
       getScrState: function () { return scrState; },
+      getScreeningCfg: function () { return screeningCfg; },
+      isScanBusy: function () { return scanBusy; },
       gridPageList: gridPageList,
       gridSourceName: gridSourceName,
       priceTone: priceTone,
@@ -2247,10 +2255,92 @@
         }
       },
       screenerCtx: function () {
+        function syncActivePresetFromCfg() {
+          if (scrState.preset === 0) {
+            scrState.cap = [String(screeningCfg.min_mcap_yi_usd), ""];
+            scrState.adr20 = [String(screeningCfg.min_adr20_pct), ""];
+            scrState.spread = ["", String(screeningCfg.max_spread_pct)];
+            scrState.liq = [String(screeningCfg.min_liquidity_score), ""];
+          } else if (scrState.preset === 1) {
+            scrState.cap = [String(screeningCfg.min_mcap_yi_usd), ""];
+          } else if (scrState.preset === 2) {
+            scrState.cap = [String(screeningCfg.mega_mcap_yi_usd), ""];
+          }
+          saveJSON("desk.scr", scrState);
+        }
         return {
           getScrState: function () { return scrState; },
           setScrState: function (next) { scrState = next; },
           saveScrState: function () { saveJSON("desk.scr", scrState); },
+          getScreeningCfg: function () { return screeningCfg; },
+          saveScreeningCfg: function (nextCfg) {
+            if (!window.fetch) return;
+            fetch("/api/picks/screening-config", {
+              method: "PUT",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json", Accept: "application/json" },
+              body: JSON.stringify(nextCfg || {})
+            }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+              if (!d || !d.config) return;
+              screeningCfg = Object.assign({}, screeningCfg, d.config);
+              syncActivePresetFromCfg();
+              renderScreener();
+            }).catch(function () {});
+          },
+          resetScreeningCfg: function () {
+            if (!window.fetch) return;
+            fetch("/api/picks/screening-config/reset", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { Accept: "application/json" }
+            }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+              if (!d || !d.config) return;
+              screeningCfg = Object.assign({}, screeningCfg, d.config);
+              syncActivePresetFromCfg();
+              renderScreener();
+            }).catch(function () {});
+          },
+          runManualScan: function () {
+            if (!window.fetch || scanBusy) return;
+            scanBusy = true;
+            renderScreener();
+            fetch("/api/picks/scan", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { Accept: "application/json" }
+            }).then(function (r) { return r.ok ? r.json() : null; }).then(function (body) {
+              scanBusy = false;
+              if (body && body.screening) screeningCfg = Object.assign({}, screeningCfg, body.screening);
+              if (body && Array.isArray(body.rows)) {
+                metrics = {};
+                body.rows.forEach(function (row) {
+                  if (!row || !row.symbol) return;
+                  var item = {};
+                  METRIC_KEYS.forEach(function (key) { item[key] = row[key] == null ? null : row[key]; });
+                  metrics[row.symbol] = item;
+                });
+              }
+              if (scrState.preset == null || scrState.preset === 0) {
+                scrState.preset = 0;
+                scrState.sectors = [];
+                scrState.up = false;
+                scrState.pe = ["", ""];
+                scrState.dy = ["", ""];
+                scrState.ivr = ["", ""];
+                scrState.rs = ["", ""];
+                scrState.page = 0;
+                syncActivePresetFromCfg();
+                if (window.DeskTable && typeof DeskTable.applyPreset === "function") {
+                  DeskTable.applyPreset("screener", SCR_SCHEMA, "high_vol");
+                }
+              }
+              renderBody();
+              renderScreener();
+            }).catch(function () {
+              scanBusy = false;
+              renderScreener();
+            });
+          },
           addCheckedToWatch: function (checked) {
             Object.keys(checked || {}).forEach(function (sym) { if (checked[sym] && watch.indexOf(sym) < 0) watch.push(sym); });
             saveJSON("desk.watch", watch);

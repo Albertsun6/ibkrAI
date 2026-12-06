@@ -34,6 +34,15 @@
     { k: "r10", t: "10 日涨幅", group: "估值与涨幅", w: 100, ret: 1, absSort: 1 },
     { k: "r6m", t: "近半年", group: "估值与涨幅", w: 100, ret: 1, absSort: 1 },
     { k: "ytd", t: "年初至今涨幅", group: "估值与涨幅", w: 120, ret: 1, absSort: 1 },
+    { k: "liq_score", t: "流动性分", group: "流动性与摩擦", w: 88 },
+    { k: "adv_usd", t: "日均成交额", group: "流动性与摩擦", w: 112, absSort: 1 },
+    { k: "spread_pct", t: "买卖点差", group: "流动性与摩擦", w: 96 },
+    { k: "adr20", t: "20日ADR%", group: "波动率与动能", w: 96 },
+    { k: "atr20", t: "20日ATR%", group: "波动率与动能", w: 96 },
+    { k: "iv", t: "期权IV", group: "波动率与动能", w: 92 },
+    { k: "iv_rank", t: "IV Rank", group: "波动率与动能", w: 92 },
+    { k: "rs", t: "RS强度", group: "波动率与动能", w: 88 },
+    { k: "rvol", t: "相对放量", group: "波动率与动能", w: 92 },
     { k: "industry", t: "所属行业", group: "公司概况", w: 140, l: 1 },
     { k: "grp", t: "板块", group: "公司概况", w: 100, l: 1 },
     { k: "hq", t: "总部", group: "公司概况", w: 180, l: 1 },
@@ -43,6 +52,8 @@
     columns: COLS,
     presets: [
       { id: "standard", label: "全部行情", columns: COLS.map(function (c) { return c.k; }) },
+      { id: "high_vol", label: "大盘高波", columns: ["code", "name", "last", "pct", "cap", "adr20", "atr20", "rvol", "rs", "iv_rank", "spread_pct", "adv_usd", "liq_score", "grp"] },
+      { id: "options_watch", label: "期权看盘", columns: ["code", "name", "last", "pct", "iv", "iv_rank", "adr20", "atr20", "spread_pct", "adv_usd", "liq_score", "r5", "grp"] },
       { id: "compact", label: "精简看盘", columns: ["code", "name", "last", "pct", "chg", "vol", "amt", "cap", "pe", "ytd", "grp"] },
       { id: "valuation", label: "估值基本面", columns: ["code", "name", "last", "pct", "cap", "pe", "pb", "dy", "r5", "r6m", "ytd", "industry", "grp"] }
     ]
@@ -118,6 +129,11 @@
       if (q.last != null && m.shares) return Number(q.last) * Number(m.shares);
       return null;
     }
+    if (key === "iv") {
+      if (q.iv != null && q.iv !== "" && !isNaN(Number(q.iv))) return Number(q.iv);
+      if (m.iv != null && m.iv !== "" && !isNaN(Number(m.iv))) return Number(m.iv);
+      return null;
+    }
     return null;
   }
 
@@ -156,6 +172,22 @@
       return cap == null ? "--" : fVol(cap);
     }
     if (col.k === "pe") return m.pe == null ? "--" : fmtNum(m.pe, 2);
+    if (col.k === "liq_score") return m.liq_score == null ? "--" : String(Math.round(Number(m.liq_score)));
+    if (col.k === "adv_usd") return fVol(m.adv_usd);
+    if (col.k === "spread_pct") {
+      if (m.spread_pct == null || m.spread_pct === "" || isNaN(Number(m.spread_pct))) return "--";
+      var sp = Number(m.spread_pct);
+      return (sp < 0.1 ? fmtNum(sp, 3) : fmtNum(sp, 2)) + "%";
+    }
+    if (col.k === "adr20") return m.adr20 == null ? "--" : fmtNum(m.adr20, 2) + "%";
+    if (col.k === "atr20") return m.atr20 == null ? "--" : fmtNum(m.atr20, 2) + "%";
+    if (col.k === "iv") {
+      var ivVal = derived(row, "iv", metrics, quotes);
+      return ivVal == null ? "--" : fmtNum(ivVal, 1) + "%";
+    }
+    if (col.k === "iv_rank") return m.iv_rank == null ? "--" : fmtNum(m.iv_rank, 1);
+    if (col.k === "rs") return m.rs == null ? "--" : fmtNum(m.rs, 1);
+    if (col.k === "rvol") return m.rvol == null ? "--" : fmtNum(m.rvol, 2) + "x";
     if (col.k === "grp") return dash(m.grp || row.group);
     if (col.k === "hq") return dash(m.hq);
     if (col.k === "ceo") return dash(m.ceo);
@@ -182,7 +214,7 @@
     if (key === "grp") return m.grp || row.group || "";
     if (key === "hq") return m.hq || "";
     if (key === "ceo") return m.ceo || "";
-    if (key === "turn" || key === "vr" || key === "cap") {
+    if (key === "turn" || key === "vr" || key === "cap" || key === "iv") {
       var derivedN = derived(row, key, metrics, quotes);
       return derivedN == null ? null : derivedN;
     }

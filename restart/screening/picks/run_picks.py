@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""选股（issue #50 新规则）：30 只 = AI 产业链 15 只 + 分散底仓 15 只；另有「峰哥关注」栏，不占名额。
+"""选股（2026-12-06 定稿「大盘高波」规则；原 #50 分散底仓 15 只已作废）：
+  - 大市值硬下限：市值 >= 100 亿美元（$10B，缺失市值不放行；点名必进除外）
+  - 高波弹性：20 日 ADR% >= 3.0%（Qullamaggie 口径），淘汰低波防守股
+  - 流动性底线：流动性评分 >= 6 分（日均成交额 60% + 买卖点差 30% + 日均成交股数 10%）
+  - AI 产业链 15 只（ai_universe.yaml）+ 大盘高波龙头 15 只（替代已作废的 #50 分散底仓）；另有「峰哥关注」栏。
 
   AI 产业链 15 只：从 ai_universe.yaml（约 40 只，9 个环节）里挑。点名必进的直接进，不参加排名；
       其余要流动性分 >=6，先给还没有股票的环节各取 1 只（该环节日均成交额最高），
@@ -56,8 +60,21 @@ HKT = dt.timezone(dt.timedelta(hours=8))
 N_DAYS = 63; POOL_N = 300
 MIN_DAYS = 20                                    # 新股至少 20 个交易日才参与；不足 63 日按实有天数算
 W = dict(adv=0.6, spread=0.3, vol=0.1)          # 峰哥已确认
-MIN_SCORE = 6                                    # 峰哥已确认: <=5 排除（点名必进不受此限）
-DIV_QUOTA = {'科技': 2, '金融': 3, '医疗': 3, '消费': 2, '能源': 2, '工业': 1}   # 峰哥 2026-10-04 20:58 确认
+def _load_engine_screening_cfg():
+    path = os.path.normpath(os.path.join(D, '..', '..', 'engine', 'config', 'engine.yaml'))
+    try:
+        raw = yaml.safe_load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
+    except Exception:
+        raw = {}
+    sec = raw.get('screening') if isinstance(raw, dict) and isinstance(raw.get('screening'), dict) else {}
+    return sec
+
+_ENG_SCR = _load_engine_screening_cfg()
+MIN_SCORE = int(_ENG_SCR.get('min_liquidity_score', 6))                  # 峰哥已确认: <=5 排除（点名必进不受此限）
+MIN_MCAP_USD = float(_ENG_SCR.get('min_mcap_yi_usd', 100.0)) * 1e8       # 2026-12-06 拍板：美股大盘硬下限 100 亿美元（$10B）
+MIN_ADR20_PCT = float(_ENG_SCR.get('min_adr20_pct', 3.0))                # 2026-12-06 拍板：20 日 ADR% 高波门槛
+LEGACY_DIVERSIFIED_ENABLED = False               # 2026-12-06 拍板：正式作废 #50 分散底仓 15 只
+DIV_QUOTA = {'科技': 2, '金融': 3, '医疗': 3, '消费': 2, '能源': 2, '工业': 1}   # 历史对照保留（已停用）
 FUND_N = 2                                       # 基本面名额，各来自不同 GICS 板块
 SUB_CAP = 2                                      # 同一细分行业在一个板块名额内最多 2 只
 TOTAL = 30
@@ -242,10 +259,12 @@ def metrics(u, hist, n_days=N_DAYS, min_days=MIN_DAYS):
         if r.yf_symbol not in have: skipped.append((r.symbol, '无行情')); continue
         d = hist[r.yf_symbol].dropna(subset=['Close', 'Volume', 'High', 'Low']); d = d[d['Volume'] > 0]
         if d.empty: skipped.append((r.symbol, '无行情')); continue
-        last = d.tail(n_days); cs = d.tail(n_days + 1)
+        last = d.tail(n_days); cs = d.tail(n_days + 1); adr_w = d.tail(20)
+        adr20 = float(((adr_w['High'] / adr_w['Low'] - 1.0) * 100.0).mean()) if len(adr_w) >= 10 else float('nan')
         rows.append(dict(symbol=r.symbol, yf_symbol=r.yf_symbol, n_days=len(last), start=str(last.index.min().date()), end=str(last.index.max().date()),
                          adv_usd=float((last['Close'] * last['Volume']).mean()), avg_volume=float(last['Volume'].mean()),
-                         last_close=float(last['Close'].iloc[-1]), cs_spread_pct=corwin_schultz(cs['High'], cs['Low'], cs['Close']) * 100))
+                         last_close=float(last['Close'].iloc[-1]), cs_spread_pct=corwin_schultz(cs['High'], cs['Low'], cs['Close']) * 100,
+                         adr20=adr20))
     m = pd.DataFrame(rows)
     as_of = m.end.mode().iloc[0]
     stale = m[m.end != as_of]
@@ -461,6 +480,30 @@ def eps_rule(rec):
     return ok, keys, v
 
 
+def select_high_vol_leaders(p, info, exclude, target_n=15, min_mcap_usd=MIN_MCAP_USD, min_adr20=MIN_ADR20_PCT, sub_cap=SUB_CAP):
+    """大盘高波龙头（2026-12-06 替代原 #50 分散底仓）：市值 >= 100 亿美元（缺值不放行）、20 日 ADR% >= 3%、流动性 >= 6 分。"""
+    q = p[p.in_pool & p.eligible & ~p.symbol.isin(DUP_CLASS.keys()) & ~p.symbol.isin(exclude)].copy()
+    if 'adr20' not in q.columns:
+        q['adr20'] = float('nan')
+    q['mcap_usd'] = q['yf_symbol'].map(lambda s: float((info.get(s) or {}).get('marketCap') or 0.0))
+    q = q[(q['mcap_usd'] >= min_mcap_usd) & q['adr20'].notna() & (q['adr20'] >= min_adr20)]
+    q = q.sort_values(['adr20', 'liquidity_score', 'adv_usd'], ascending=[False, False, False])
+    picks = []; cnt = {}; warn = []
+    for _, r in q.iterrows():
+        sub = str(r.get('sub_ind') or '')
+        if sub and cnt.get(sub, 0) >= sub_cap:
+            continue
+        if sub:
+            cnt[sub] = cnt.get(sub, 0) + 1
+        bucket = str(r.get('bucket_sector') or '大盘高波')
+        picks.append(dict(r, bucket=bucket))
+        if len(picks) == target_n:
+            break
+    if len(picks) < target_n:
+        warn.append(f'大盘高波候选不足 {target_n} 只（仅 {len(picks)} 只）')
+    return picks, [], warn
+
+
 def select_diversified(p, fund, exclude, quota=DIV_QUOTA, fund_n=FUND_N, sub_cap=SUB_CAP):
     """分散底仓：只在股票池（两个指数前 300 只）里挑；已选进 AI 的排除；AI 清单落选的可以进。"""
     q = p[p.in_pool & p.eligible & ~p.symbol.isin(DUP_CLASS.keys()) & ~p.symbol.isin(exclude)] \
@@ -548,9 +591,12 @@ def ai_reason(seg, how, row):
     return f"AI 产业链·{seg}：按日均成交额补位（AI 候选里排第 {int(row.ai_rank)} 名，本环节第 {k} 只）"
 
 
-def build(p, ai, fund, watch, prof, info, symdir, data_as_of, spread_note, skipped, u):
+def build(p, ai, fund, watch, prof, info, symdir, data_as_of, spread_note, skipped, u, *, use_legacy_diversified=LEGACY_DIVERSIFIED_ENABLED):
     picks_ai, how, cand = select_ai(p, ai)
-    div, log, warn = select_diversified(p, fund, exclude=set(picks_ai))
+    if use_legacy_diversified:
+        div, log, warn = select_diversified(p, fund, exclude=set(picks_ai))
+    else:
+        div, log, warn = select_high_vol_leaders(p, info, exclude=set(picks_ai), target_n=max(0, TOTAL - len(picks_ai)))
     pi = p.set_index('symbol'); cand_i = cand.set_index('symbol')
     stocks = []; missing = []
     seg_order = {s: i for i, s in enumerate(ai['segments'])}

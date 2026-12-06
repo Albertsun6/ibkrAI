@@ -36,6 +36,12 @@ from ibkr_engine.atomic_json import atomic_write_json
 from ibkr_engine.bar_freshness import bars_cover_returns
 from ibkr_engine.ib.detail_feed import cache_dir_for, market_cache_file
 from ibkr_engine.news.fetch import finnhub_key, redact
+from ibkr_engine.picks_volatility import (
+    compute_cross_sectional_rs,
+    compute_symbol_volatility,
+    load_screening_config,
+    resolve_adr_usd_cap,
+)
 from ibkr_engine.stock_detail import normalize_symbol
 from ibkr_engine.us_session import last_us_equity_session
 
@@ -64,6 +70,12 @@ _refresh_lock = threading.Lock()
 _refreshing = False
 _fundamentals_mem_cache: dict[str, tuple[int, int, dict[str, Any]]] = {}
 _market_disk_mem_cache: dict[str, tuple[int, int, dict[str, Any]]] = {}
+
+
+def clear_metrics_mem_cache() -> None:
+    """人工触发手动扫描时清空基本面与日 K 内存缓存，确保立即读入最新磁盘数据。"""
+    _fundamentals_mem_cache.clear()
+    _market_disk_mem_cache.clear()
 
 
 def format_signed_pct(percent: float | None) -> str:
@@ -502,9 +514,11 @@ def build_metrics(
     data_dir: Path | str,
     *,
     lasts: dict[str, float] | None = None,
+    quote_facts: dict[str, dict[str, float | None]] | None = None,
     moment: datetime | None = None,
     refresh: bool = False,
     extra_symbols: list[str] | None = None,
+    config_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """给选股行补七列，并返回新面板用的 JSON。不改选股文件。
 
@@ -533,15 +547,36 @@ def build_metrics(
     cache_dir = cache_dir_for(data_dir)
     as_of = last_us_equity_session(now)
     lasts = lasts or {}
+    qfacts = quote_facts or {}
     payload_rows = []
+    rs_raw_map: dict[str, float | None] = {}
     for sym, row in by_symbol.items():
         disk = _read_disk(cache_dir, sym)
         last = _finite(lasts.get(sym))
+        qf = qfacts.get(sym) if isinstance(qfacts.get(sym), dict) else {}
         returns = period_returns(disk["bars"], last=last, as_of=as_of, daily_precomputed=disk.get("daily"))
         industry, industry_source = resolve_industry(row, disk["contract"])
         raw_fund = fundamentals.get(sym) if isinstance(fundamentals.get(sym), dict) else {}
         usd_price = last if last is not None and last > 0 else disk.get("last_close")
         fund = align_fundamentals_usd(raw_fund, usd_price, disk["bars"], precomputed_52w=disk.get("bar_52w"))
+        mcap_val, shares_val, mcap_source = resolve_adr_usd_cap(
+            sym,
+            _finite(fund.get("mcap")),
+            _finite(fund.get("shares")),
+            usd_price,
+            row=row,
+        )
+        vol_info = compute_symbol_volatility(
+            disk["bars"],
+            ref_price=usd_price,
+            as_of=as_of,
+            moment=now,
+            live_vol=_finite(qf.get("vol")),
+            live_iv=qf.get("iv"),
+            iv_bars=disk.get("iv_bars"),
+            row=row,
+        )
+        rs_raw_map[sym] = vol_info["rs_raw"]
         pb = _finite(fund.get("pb"))
         dy = _finite(fund.get("dy"))
         if pb is not None and pb <= 0:
@@ -559,8 +594,8 @@ def build_metrics(
             "dy": dy,
             "pe": _finite(fund.get("pe")),
             "eps": _finite(fund.get("eps")),
-            "mcap": _finite(fund.get("mcap")),
-            "shares": _finite(fund.get("shares")),
+            "mcap": mcap_val,
+            "shares": shares_val,
             "high52": _finite(fund.get("high52")),
             "low52": _finite(fund.get("low52")),
             "bps": _finite(fund.get("bps")),
@@ -574,19 +609,35 @@ def build_metrics(
             "r6m": returns["r6m"],
             "ytd": returns["ytd"],
             "industry": industry,
+            "liq_score": vol_info["liq_score"],
+            "adv_usd": vol_info["adv_usd"],
+            "spread_pct": vol_info["spread_pct"],
+            "spread_src": vol_info["spread_src"],
+            "adr20": vol_info["adr20"],
+            "atr20": vol_info["atr20"],
+            "rvol": vol_info["rvol"],
+            "rs": None,
+            "iv": vol_info["iv"],
+            "iv_rank": vol_info["iv_rank"],
+            "iv_pct": vol_info["iv_pct"],
             "sources": {
                 "pb": "finnhub" if pb is not None else "",
                 "dy": "finnhub" if dy is not None else "",
+                "mcap": mcap_source or ("finnhub" if mcap_val is not None else ""),
                 "r5": "market_cache" if returns["r5"] is not None else "",
                 "r10": "market_cache" if returns["r10"] is not None else "",
                 "r6m": "market_cache" if returns["r6m"] is not None else "",
                 "ytd": "market_cache" if returns["ytd"] is not None else "",
                 "industry": industry_source,
                 "price": price_source,
+                "spread": vol_info["spread_src"],
             },
         }
         payload_rows.append(item)
         _write_row(row, item)
+    rs_scores = compute_cross_sectional_rs(rs_raw_map)
+    for item in payload_rows:
+        item["rs"] = rs_scores.get(item["symbol"])
     return {
         "ok": bool(picks.get("ok")),
         "error": "" if picks.get("ok") else str(picks.get("error") or ""),
@@ -594,6 +645,7 @@ def build_metrics(
         "columns": [dict(col) for col in COLUMNS],
         "rows": payload_rows,
         "fundamentals_cached_at": str(cached.get("fetched_at") or ""),
+        "screening": load_screening_config(data_dir, config_path),
     }
 
 
@@ -609,6 +661,24 @@ def quote_lasts(quotes: Any) -> dict[str, float]:
         last = _finite(getattr(quote, "last", None))
         if sym and last is not None and last > 0:
             out[sym] = last
+    return out
+
+
+def quote_facts_map(quotes: Any) -> dict[str, dict[str, float | None]]:
+    """提取内存中已订阅报价的成交量与期权 IV（不新发请求）。"""
+    out: dict[str, dict[str, float | None]] = {}
+    try:
+        items = list(quotes or [])
+    except TypeError:
+        return out
+    for quote in items:
+        sym = normalize_symbol(getattr(quote, "symbol", None)) or ""
+        if not sym:
+            continue
+        vol = _finite(getattr(quote, "volume", None))
+        iv = _finite(getattr(quote, "implied_vol", None))
+        if (vol is not None and vol > 0) or (iv is not None and iv > 0):
+            out[sym] = {"vol": vol if vol and vol > 0 else None, "iv": iv if iv and iv > 0 else None}
     return out
 
 
@@ -666,20 +736,22 @@ def _read_disk(cache_dir: Path, symbol: str) -> dict[str, Any]:
     try:
         st = path.stat()
     except OSError:
-        return {"bars": [], "contract": {}, "daily": [], "bar_52w": (None, None), "last_close": None}
+        return {"bars": [], "iv_bars": [], "contract": {}, "daily": [], "bar_52w": (None, None), "last_close": None}
     cached = _market_disk_mem_cache.get(key)
     if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
         return cached[2]
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeError):
-        return {"bars": [], "contract": {}, "daily": [], "bar_52w": (None, None), "last_close": None}
+        return {"bars": [], "iv_bars": [], "contract": {}, "daily": [], "bar_52w": (None, None), "last_close": None}
     if not isinstance(raw, dict):
-        return {"bars": [], "contract": {}, "daily": [], "bar_52w": (None, None), "last_close": None}
+        return {"bars": [], "iv_bars": [], "contract": {}, "daily": [], "bar_52w": (None, None), "last_close": None}
     bars = raw.get("bars") if isinstance(raw.get("bars"), list) else []
+    iv_bars = raw.get("iv_bars") if isinstance(raw.get("iv_bars"), list) else []
     contract = raw.get("contract") if isinstance(raw.get("contract"), dict) else {}
     parsed = {
         "bars": bars,
+        "iv_bars": iv_bars,
         "contract": contract,
         "daily": _daily(bars),
         "bar_52w": bar_52w(bars),

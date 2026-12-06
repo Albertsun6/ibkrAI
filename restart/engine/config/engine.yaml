@@ -119,3 +119,12 @@ flex:
   poll_attempts: 8
   timeout_sec: 30
   fail_backoff_sec: 900
+
+# 模块 1「选股 · 大盘高波」默认筛选阈值（不做后台自动扫描，仅在面板点击「手动扫描」或筛选时生效；
+# 网页 #screener「阈值设置」保存后写入数据目录 screening_config.json 覆盖此处默认值）。
+screening:
+  min_mcap_yi_usd: 100.0        # 大盘股硬下限（亿美元，100 = $10B）
+  mega_mcap_yi_usd: 2000.0      # 超大市值门槛（亿美元，2000 = $200B）
+  min_adr20_pct: 3.0            # 高波动门槛：20 日 ADR% 下限
+  max_spread_pct: 2.5           # 窄买卖价差上限（%）
+  min_liquidity_score: 6        # 流动性评分下限（1–10 分）

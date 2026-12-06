@@ -617,7 +617,7 @@
                   <li><strong>1.3 多条件动态规则筛选</strong>：按预设策略或自定义指标区间在池内过滤目标。</li>
                   <li><strong>1.4 多标的同屏对比与上下文衔接</strong>：支持 1–9 宫格 K 线同屏比对，衔接右侧迷你详情、打开交易票据与进入个股深析。</li>
                 </ul>
-                <div class="sop-meta">评审结论：MECE 四维正交（规模 × 摩擦 × 弹性 × 动能），下一会话拍板大市值具体阈值与 #50 作废确认后，优先落地 <code>1.1.3</code>（引擎）与 <code>1.2.1</code>/<code>1.3.1</code>（上表与筛选）。L5 操作见第四至七章及《合天操作手册》§5.2。</div>
+                <div class="sop-meta">2026-12-06 拍板与落地：大市值硬下限 <code>≥ 100 亿美元</code>（缺值不放行、修 <code>TSM</code> ADR 兜底）、正式作废 <code>#50</code> 分散底仓 15 只、<code>1.3.2</code> 留二期；<code>1.1.3</code> / <code>1.2.1</code> / <code>1.3.1</code> 已全部闭环上线。L5 操作见第四至七章及《合天操作手册》§5.2。</div>
               </div>
             </article>
           </div>
@@ -639,21 +639,21 @@
                   <td>标的池构建</td>
                   <td>大盘高波主题池管理</td>
                   <td>维护主题池与分组排序（<code>BUCKET_ORDER</code>），按大盘高波淘汰低波票</td>
-                  <td><span class="badge warn">待按新口径重构</span> 现 65 只 11 组（34 常规估算/1 新股估算/30 缺估算），待定作废 <code>#50</code> 底仓及调「银行」组至「能源」后（<code>#220</code>）</td>
+                  <td><span class="badge warn">已作废 #50，待 #220 换血</span> <code>run_picks.py</code> 已切大盘高波口径；现 65 只靠预设动态过滤</td>
                 </tr>
                 <tr data-mod="m1">
                   <td><code>1.1.2</code></td>
                   <td>标的池构建</td>
                   <td>流动性与真实价差评分</td>
                   <td><strong>严格不含市值</strong>；按正股成交额/量/真实点差与期权链 OI/价差打分</td>
-                  <td><span class="badge warn">待开盘刷新</span> <code>#220</code> 现滞后至 <code>10-02</code>（5 只至 <code>10-08</code>）；期权 OI 与链上价差待补入评分</td>
+                  <td><span class="badge warn">已补兜底，待 #220 刷新</span> 30 只手工股已补日 K 估算；盘中实测点差与期权 OI 待开盘刷新</td>
                 </tr>
                 <tr data-mod="m1">
                   <td><code>1.1.3</code></td>
                   <td>标的池构建</td>
                   <td><strong>大盘高波量化指标引擎</strong></td>
-                  <td>执行大市值门槛（缺值不放行），计算 <code>ADR%</code>、<code>ATR%</code>、<code>IV Rank</code>、<code>RS</code> 与 <code>rVol</code>（复用 <code>f2/f3</code> 链路）</td>
-                  <td><span class="badge danger">缺口 · 最高优</span> 现有涨幅/市值/量比，但 <code>ADR%</code> / <code>IV Rank</code> / <code>RS</code> / 催化均未进入选股；需先定市值下限</td>
+                  <td>执行大市值门槛（<code>≥100亿</code>，缺值不放行），计算 <code>ADR%</code>、<code>ATR%</code>、<code>IV Rank</code>、<code>RS</code> 与 <code>rVol</code></td>
+                  <td><span class="badge ok">已上线</span> <code>picks_volatility.py</code> + <code>TSM</code> ADR 兜底 + IBKR tick <code>106</code>/<code>tickGeneric(24)</code> 与 1Y IV 回填</td>
                 </tr>
                 <tr data-mod="m1">
                   <td><code>1.1.4</code></td>
@@ -665,9 +665,9 @@
                 <tr data-mod="m1">
                   <td><code>1.2.1</code></td>
                   <td>多维看板</td>
-                  <td>34 列高密度看板与预设</td>
-                  <td>展示行情/盘前夜盘/估值涨幅/流动性指标（呈现能力）</td>
-                  <td><span class="badge ok">已上线</span> <code>stock_picks.json</code> 已有 <code>liquidity_score / spread_pct / adv_usd</code> 尚未上表；待上表并增高波预设（依赖 <code>1.1.3</code>）</td>
+                  <td>43 列高密度看板与预设</td>
+                  <td>展示行情/盘前夜盘/估值涨幅/流动性与波动动能指标（呈现能力）</td>
+                  <td><span class="badge ok">已上线</span> 已上表 9 新列，新增「大盘高波」「期权看盘」列预设</td>
                 </tr>
                 <tr data-mod="m1">
                   <td><code>1.2.2</code></td>
@@ -680,15 +680,15 @@
                   <td><code>1.3.1</code></td>
                   <td>动态筛选</td>
                   <td>池内多维筛选与策略存档</td>
-                  <td>提供 4 套预设及板块/市值/PE/股息组合筛选与条件保存（入池依赖 <code>1.1.4</code>）</td>
-                  <td><span class="badge ok">已上线</span> 需修缺市值仍通过「大市值」预设的漏洞；待增「大盘高波 + 窄价差」预设（依赖 <code>1.1.3</code>）</td>
+                  <td>提供 6 套预设及板块/市值/ADR%/IV Rank/点差/RS/流动性/PE/股息组合筛选（入池依赖 <code>1.1.4</code>）</td>
+                  <td><span class="badge ok">已上线</span> 已修缺值穿透，新增「大盘高波 + 窄价差」与 5 组新区间</td>
                 </tr>
                 <tr data-mod="m1">
                   <td><code>1.3.2</code></td>
                   <td>动态筛选</td>
                   <td>全市场大盘高波扫描扩展</td>
                   <td>决定仅筛本地 65+ 只池，还是接入全美股大盘高波 Scanner 扩池</td>
-                  <td><span class="badge warn">待拍板</span> 需定是否接入全市场扫描</td>
+                  <td><span class="badge warn">二期规划 [P3]</span> 2026-12-06 拍板本期仅筛本地池</td>
                 </tr>
                 <tr data-mod="m1">
                   <td><code>1.4.1</code></td>
