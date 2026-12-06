@@ -325,6 +325,7 @@ html.nav-collapsed #btn-side { background: var(--c-seg-on); color: var(--c-text)
   font-weight: var(--fw-regular);
   font-size: var(--fs-base);
 }
+.qt td { font-variant-numeric: var(--lb-num); }
 .qt thead th {
   position: sticky;
   top: 0;
@@ -1042,14 +1043,14 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
   display: grid;
   grid-template-columns: repeat(8, auto);
   column-gap: 4px;
-  padding: 8px 12px 4px;
+  padding: 8px 6px 4px;
   font-size: var(--fs-detail);
   max-width: 100%;
   overflow-x: auto;
 }
 .qg-lb .k, .qg-lb .v { height: var(--row-detail); line-height: var(--row-detail); white-space: nowrap; }
 .qg-lb .k { color: var(--c-text-2); padding-left: 2px; }
-.qg-lb .v { text-align: right; font-variant-numeric: var(--lb-num); padding-right: 12px; }
+.qg-lb .v { text-align: right; font-variant-numeric: var(--lb-num); padding-right: 4px; }
 .qg-lb .v:nth-child(8n) { padding-right: 0; }
 .shead .shl .ib { width: auto; min-width: 24px; padding: 0 8px; white-space: nowrap; flex: none; }
 .desk-app .st:hover { color: var(--c-text); }
@@ -1436,6 +1437,8 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
   font-weight: var(--fw-regular);
   line-height: 33px;
   letter-spacing: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .desk-app .dtab.on {
   color: var(--c-text);
@@ -1879,8 +1882,10 @@ html.stock-simple #vStock .shead .spct { flex: none; }
 .row-mv:hover { color: var(--c-brand); }
 .fadd-in { width: 100%; height: 28px; padding: 0 10px; border: 1px solid var(--c-head-line); border-radius: var(--r-sm); background: var(--c-bg); color: var(--c-text); font-size: var(--fs-detail); }
 .fadd-in:focus { outline: none; border-color: var(--c-brand); }
-#desk-tb tr.is-unfollowed { opacity: 0.45; }
-#desk-tb tr.is-unfollowed:hover { opacity: 0.78; }
+#desk-tb tr.is-unfollowed td { color: var(--c-text-3); }
+#desk-tb tr.is-unfollowed td.stk { background: var(--c-bg); }
+#desk-tb tr.is-unfollowed:hover td { color: var(--c-text-2); }
+#desk-tb tr.is-unfollowed:hover td.stk { background: var(--c-hover); }
 @keyframes deskSpin360 { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 #btn-refresh.is-spinning svg { animation: deskSpin360 .55s linear; }
 .follow-toast { position: fixed; top: 40px; right: 18px; z-index: 120; padding: 8px 14px; border-radius: var(--r-md); background: var(--c-down); color: #fff; font-size: var(--fs-detail); box-shadow: 0 4px 14px rgba(0,0,0,.22); }
@@ -1954,7 +1959,7 @@ html.stock-simple #vStock .shead .spct { flex: none; }
 .pr-dates { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--fs-detail); color: var(--c-text-2); }
 .pr-rtools { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pr-qgroup { display: inline-flex; align-items: center; border: 1px solid var(--c-head-line); border-radius: var(--r-sm); overflow: hidden; }
-.pr-qbtn { height: 28px; padding: 0 11px; border: 0; border-right: 1px solid var(--c-head-line); background: transparent; color: var(--c-text-2); font-size: var(--fs-detail); cursor: pointer; }
+.pr-qbtn { height: 28px; padding: 0 11px; border: 0; border-right: 1px solid var(--c-head-line); background: transparent; color: var(--c-text-2); font-size: var(--fs-detail); cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 .pr-qbtn:last-child { border-right: 0; }
 .pr-qbtn:hover { color: var(--c-text); background: var(--c-muted); }
 .pr-qbtn.on { background: rgba(0, 184, 184, .16); color: var(--c-brand); font-weight: var(--fw-semibold); }
@@ -2401,7 +2406,7 @@ html.stock-simple #vStock .shead .spct { flex: none; }
   background: var(--c-head-line);
   vertical-align: middle;
 }
-#vBooks .sym-cell,
+#vBooks .sym-cell { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 #vBooks .name-cell { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 #vBooks .sym-cell .st {
   width: 18px;
@@ -2720,7 +2725,7 @@ body.panel-body.desk-body {
 /* 双人子账本报告中心（#returns） */
 .sb-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 10px;
   margin-bottom: 10px;
 }
@@ -2885,7 +2890,7 @@ body.panel-body.desk-body {
   color: var(--c-text);
 }
 .sb-rec-ok { color: var(--c-up); font-size: var(--fs-detail); }
-.sb-rec-warn { color: #eab308; font-size: var(--fs-detail); }
+.sb-rec-warn { color: var(--c-warn); font-size: var(--fs-detail); }
 .sb-subbar {
   display: flex;
   flex-wrap: wrap;
@@ -2944,7 +2949,7 @@ body.panel-body.desk-body {
 }
 .sb-src.is-ok { background: rgba(16, 185, 129, .12); color: var(--c-up); }
 .sb-src.is-flex { background: rgba(0, 184, 184, .12); color: var(--c-brand); }
-.sb-src.is-pend { background: rgba(234, 179, 8, .15); color: #eab308; }
+.sb-src.is-pend { background: rgba(234, 179, 8, .15); color: var(--c-warn); }
 .sb-td-chk { width: 28px; text-align: center; }
 .sb-tfoot td {
   border-top: 1px solid var(--c-head-line);
@@ -2956,7 +2961,7 @@ body.panel-body.desk-body {
   border-radius: var(--r-sm);
   background: rgba(234, 179, 8, .14);
   border: 1px solid rgba(234, 179, 8, .4);
-  color: #eab308;
+  color: var(--c-warn);
   font-size: var(--fs-detail);
 }
 .sb-subsec {
@@ -3038,3 +3043,24 @@ body.panel-body.desk-body {
 .ord-h-empty { padding: 24px 14px; text-align: center; color: var(--c-text-2); font-size: var(--fs-base); }
 .ord-cond, .ord-note { display: inline-block; max-width: 144px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--c-text-2); }
 .link-btn { border: 0; background: transparent; padding: 0; color: var(--c-brand); cursor: pointer; font: inherit; text-decoration: underline; }
+
+/* 2026-12-07 通宵沙箱多视口巡检视觉打磨：冻结操作列防遮挡、委托筛选折行、AI胶囊避让下单抽屉与等宽数值 */
+#vBooks #books-tabs { flex-wrap: wrap; row-gap: 6px; padding: 2px 0; overflow-x: visible; }
+#vBooks .qt th[data-k="act"],
+#vBooks .qt td[data-k="act"] {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--c-bg);
+  border-left: 1px solid var(--c-head-line);
+}
+#vBooks .qt thead th[data-k="act"] { z-index: 4; background: var(--c-head); }
+#vBooks .qt tbody tr:hover td[data-k="act"] { background: var(--c-hover); }
+#vBooks .qt tbody tr.sel td[data-k="act"] { background: var(--c-active); }
+#vBooks .qt tbody tr.tot td[data-k="act"] { background: var(--c-head); }
+body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
+  left: calc((100vw - 404px) / 2);
+  max-width: calc(100vw - 428px);
+}
+.lg-hnav, .lg-hday, .lg-hv, .lg-day-pnl, .sb-cval { font-variant-numeric: var(--lb-num); }
+.sb-chip { white-space: nowrap; flex-shrink: 0; }

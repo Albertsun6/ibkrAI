@@ -63,6 +63,7 @@
   --c-chart-ref: #74CFCF;    /* 参考价虚线 */
   --c-chart-vol-label: #07B6FF;
   --c-premarket: #FFA61F;    /* W --wl-session-premarket-bg */
+  --c-warn: #B45309;         /* 浅色告警琥珀（WCAG AA >= 4.5:1） */
 
   /* 圆角 —— W --radius-* */
   --r-xs: 2px; --r-sm: 4px; --r: 6px; --r-md: 8px; --r-lg: 10px; --r-xl: 12px; --r-pill: 9999px;
@@ -157,6 +158,7 @@ html[data-theme="dark"] {
   --c-flat: #E8EAED;
   --c-up-bg: rgba(0, 173, 162, .18);
   --c-down-bg: rgba(255, 56, 116, .18);
+  --c-warn: #FBBF24;
   --c-flash-up: #143633;
   --c-flash-down: #3A1824;
   --c-brand-soft: rgba(0, 184, 184, .18);

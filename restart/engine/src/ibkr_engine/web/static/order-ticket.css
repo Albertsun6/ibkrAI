@@ -249,17 +249,17 @@ body:not(.panel-body) { margin: 0; background: #fff; }
 html[data-theme="dark"] .ot-root,
 html[data-theme="dark"] .ot,
 html[data-theme="dark"] .otmask {
-  --c-bg: #161b22;
-  --c-text: #e6edf3;
-  --c-text-2: #8b949e;
-  --c-text-3: #6e7681;
-  --c-line: #21262d;
-  --c-border: #30363d;
-  --c-muted: #0d1117;
-  --c-hover: #1f242c;
-  --c-seg: #0d1117;
-  --c-seg-on: #21262d;
-  --ot-mask: rgba(0, 0, 0, .58);
+  --c-bg: #121418;
+  --c-text: #E8EAED;
+  --c-text-2: #A4AAB3;
+  --c-text-3: #6E747C;
+  --c-line: #262A31;
+  --c-border: #343841;
+  --c-muted: #23262D;
+  --c-hover: #262A32;
+  --c-seg: #1A1D23;
+  --c-seg-on: #2E333C;
+  --ot-mask: rgba(0, 0, 0, .55);
 }
 .otrange { padding: 4px 14px 8px; border-bottom: 1px solid var(--c-line); }
 .otrrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
