@@ -1,13 +1,13 @@
+"""合天主引擎运行时：连接守护、风控状态机、快照与下单安全编排。"""
+
 from __future__ import annotations
 
 import logging
 import os
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
-from ibkr_engine import __version__
-from ibkr_engine.account_cards import build_account_cards, card_catalog
 from ibkr_engine.analytics import (
     cushion_threshold_phrase,
     daily_pnl_pct,
@@ -19,9 +19,8 @@ from ibkr_engine.analytics import (
     severity_band,
     sharpe_ratio,
 )
-from ibkr_engine.clock import ET, Clock, SystemClock
-from ibkr_engine.company_names import cached_company_names, contract_label, display_company_name, lookup_company
-from ibkr_engine.listfmt import cost_amount, is_fresh
+from ibkr_engine.clock import Clock, SystemClock
+from ibkr_engine.company_names import cached_company_names
 from ibkr_engine.config import EngineConfig
 from ibkr_engine.constants import (
     EVENT_API_ALARM,
@@ -52,19 +51,18 @@ from ibkr_engine.constants import (
     DraftState,
 )
 from ibkr_engine.engine_flex import EngineFlexMixin
-from ibkr_engine.engine_snapshot import EngineSnapshotMixin, _draft, _exec, _ord, _pos
+from ibkr_engine.engine_snapshot import EngineSnapshotMixin, _draft
 from ibkr_engine.engine_watchlist import EngineWatchlistMixin
-from ibkr_engine.flex import FlexClient, FlexError, FlexNotConfigured, redact_account_ids
+from ibkr_engine.flex import FlexClient
 from ibkr_engine.decision.engine import decide
-from ibkr_engine.expected_range import position_range_fields, quote_range_fields
 from ibkr_engine.ib.fake import FakeBroker
 from ibkr_engine.ib.ibapi_session import IbapiBroker
 from ibkr_engine.ib.maintenance import default_windows, inspect_windows
 from ibkr_engine.ib.protocol import Broker
 from ibkr_engine.ib.safe_client import SafeBroker
-from ibkr_engine.models import AccountPnL, EngineStatus, OrderIntent, Position, Quote, is_manual_order, order_source_zh
-from ibkr_engine.quote_display import DailyPnlCache, apply_position_quote, positions_stamp_text
-from ibkr_engine.us_session import last_us_equity_session, session_status
+from ibkr_engine.models import AccountPnL, OrderIntent, Position, Quote
+from ibkr_engine.quote_display import DailyPnlCache
+from ibkr_engine.us_session import last_us_equity_session
 from ibkr_engine.grokbot import (
     GrokBotNotifier,
     draft_event_payload,
@@ -247,7 +245,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         self.store.snooze(draft_id, minutes)
         self.store.audit(actor, "snooze", detail=f"{draft_id}:{minutes}", ip=ip)
 
-    def _quote_for_draft(self, draft):
+    def _quote_for_draft(self, draft: dict[str, object]) -> Quote | None:
         extra = getattr(draft, "extra", None) or {}
         sec_type = str(extra.get("sec_type") or "").upper()
         quote = self._quote_from_book(draft)
@@ -294,7 +292,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             log.exception("按需行情失败 %s", getattr(draft, "symbol", ""))
             return None
 
-    def _quote_from_book(self, draft):
+    def _quote_from_book(self, draft: dict[str, object]) -> Quote | None:
         try:
             quotes = list(self.broker.quotes())
         except Exception:
@@ -413,7 +411,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         self.store.audit("panel", "confirm_token", detail=f"{action}:{draft_id}")
         return token, ""
 
-    def _positions_and_pnl(self):
+    def _positions_and_pnl(self) -> tuple[list[Position], AccountPnL | None]:
         try:
             positions = self.broker.positions() if self.broker.is_connected() else []
         except Exception:

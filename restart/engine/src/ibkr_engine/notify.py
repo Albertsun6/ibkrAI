@@ -1,3 +1,5 @@
+"""Webhook 告警投递器与未送达事件的重试冲刷逻辑。"""
+
 from __future__ import annotations
 
 import hashlib

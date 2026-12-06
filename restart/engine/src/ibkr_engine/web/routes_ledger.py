@@ -61,14 +61,14 @@ def register_ledger_routes(
         return [dict(r) for r in engine.store.list_observed_executions()], manual, None
 
     @app.get("/api/ledger")
-    def api_ledger():
+    def api_ledger() -> dict[str, Any]:
         """只读每日交易账本：按订单合并拆单成交、按日/按标的归因与回撤统计。"""
         from ibkr_engine.ledger import build_ledger
 
         return build_ledger(engine.snapshot())
 
     @app.post("/api/ledger/sync-fills")
-    def api_ledger_sync_fills():
+    def api_ledger_sync_fills() -> dict[str, Any]:
         """触发 IB Gateway 全量回放会话成交（不截断时间）并返回最新账本。纯只读。"""
         from ibkr_engine.ledger import build_ledger
 
@@ -125,7 +125,7 @@ def register_ledger_routes(
         )
 
     @app.get("/api/reports")
-    def api_reports():
+    def api_reports() -> dict[str, Any]:
         return {"ok": True, "reports": engine.store.list_daily_reports()}
 
     @app.get("/api/reports/pnl.csv")
@@ -200,7 +200,7 @@ def register_ledger_routes(
         return res
 
     @app.get("/api/reports/ops")
-    def api_reports_ops():
+    def api_reports_ops() -> dict[str, Any]:
         """列出所有命名操作报告。纯只读。"""
         return {"ok": True, "reports": engine.store.list_op_reports()}
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 import threading
 import time
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from ibkr_engine.option_range_pricer import PricerConfig, remaining_session_minutes, score_option_range, trading_minutes_to_expiry

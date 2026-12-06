@@ -203,7 +203,7 @@ def register_ai_routes(
     deny_panel_api: Callable[[Request], Any],
 ) -> None:
     @app.get("/api/ai/status")
-    def api_ai_status():
+    def api_ai_status() -> dict[str, Any]:
         """检查本机 Gemini 4、Codex CLI、本地模型就绪状态与路由能力。纯只读。"""
         from ibkr_engine.codex_ai import codex_status
         from ibkr_engine.gemini_live import gemini_live_configured

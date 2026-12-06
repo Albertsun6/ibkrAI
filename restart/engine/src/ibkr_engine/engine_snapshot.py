@@ -211,7 +211,7 @@ class EngineSnapshotMixin:
         engine_id = int(self.cfg.ib_client_id)
         return [notice_view(row, engine_id) for row in self.store.list_fill_notices()]
 
-    def _executions_today(self):
+    def _executions_today(self) -> list[dict[str, object]]:
         """最近一个美股交易日、美东日历日正好落在这一天的成交（本地库按 stamp 缓存）。"""
         session = last_us_equity_session(self.clock.now_et())
         exec_stamp = self.store.executions_stamp()
@@ -353,7 +353,7 @@ class EngineSnapshotMixin:
         card_cushion = pnl.cushion
         all_drafts = self.store.list_drafts()
 
-        def pub(draft):
+        def pub(draft: dict[str, object]) -> dict[str, object]:
             return _draft(draft, now=card_now, cfg=self.cfg, cushion=card_cushion)
 
         return {

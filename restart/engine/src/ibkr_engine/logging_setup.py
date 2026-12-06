@@ -1,3 +1,5 @@
+"""按日轮转日志配置与底层 ibapi 噪音日志级别收敛。"""
+
 from __future__ import annotations
 
 import logging

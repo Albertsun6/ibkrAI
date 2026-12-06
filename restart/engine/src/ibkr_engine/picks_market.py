@@ -6,11 +6,10 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
-from ibkr_engine.ib.detail_feed import cache_dir_for, market_cache_file
+from ibkr_engine.ib.detail_feed import cache_dir_for
 from ibkr_engine.stock_detail import normalize_symbol
 
 # 和关注页一样只订 SMART。新开的线不超过这个数，避免把 IB 行情行数打满。

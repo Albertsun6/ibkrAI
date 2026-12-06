@@ -1,3 +1,5 @@
+"""券商只读 Broker 协议定义与合约规格数据结构。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

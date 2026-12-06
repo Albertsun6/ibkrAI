@@ -1,3 +1,5 @@
+"""核心不可变领域数据模型（行情、持仓、委托、成交、账户盈亏与草稿信号）。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
