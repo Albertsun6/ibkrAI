@@ -213,6 +213,33 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
             if row["ib_order_id"]:
                 continue
             extra = loads(row["extra_json"]) if row["extra_json"] else {}
+            # 若重启前已 Write-Ahead 登记了任意腿单号，禁止作废为 CANCELLED（防券商侧孤儿活单），转为 SUBMITTED 待对账
+            reg_ids: list[int] = []
+            b_ids = extra.get("bracket_ids") if isinstance(extra, dict) else None
+            if isinstance(b_ids, dict):
+                for r in ("parent", "take_profit", "stop_loss"):
+                    oid = int(((b_ids.get(r) or {}).get("order_id")) or 0)
+                    if oid > 0:
+                        reg_ids.append(oid)
+            for cid in (extra.get("child_order_ids") or []) if isinstance(extra, dict) else []:
+                try:
+                    cid_i = int(cid or 0)
+                    if cid_i > 0 and cid_i not in reg_ids:
+                        reg_ids.append(cid_i)
+                except (TypeError, ValueError):
+                    pass
+            if reg_ids:
+                upd_extra = dict(extra or {})
+                upd_extra["reconcile_required"] = True
+                self.set_extra(str(row["id"]), upd_extra)
+                self.transition(
+                    str(row["id"]),
+                    DraftState.SUBMITTED,
+                    "重启时已登记腿单号，转已报待对账（防孤儿活单）",
+                    ib_order_id=reg_ids[0],
+                )
+                n += 1
+                continue
             src = str((extra or {}).get("source") or "").strip().lower()
             target = (
                 DraftState.CANCELLED
@@ -562,10 +589,12 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
         # 手动单只用来显示「对应草稿」。不改草稿状态，也不把订单号写成 0。
         if is_manual_order(order, client):
             return draft
-        from ibkr_engine.trading.bracket import CHILD_ROLES, note_observed_leg, read_record
+        from ibkr_engine.trading.bracket import CHILD_ROLES, note_observed_leg, read_record, reconcile_oca_pair_state
 
         role = note_observed_leg(self, draft, order)
         if role in CHILD_ROLES:
+            if bool((draft.extra or {}).get("oca_pair")):
+                return reconcile_oca_pair_state(self, self.get_draft(draft.id) or draft, last_order=order)
             # 止盈、止损和主单共用草稿号。不能用子单的订单号盖掉主单，也不能因子单撤了就把整组标成已撤。
             return self.get_draft(draft.id)
         draft = self.get_draft(draft.id) or draft
@@ -688,6 +717,10 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
         draft, role = self._draft_for_execution(int(ex.ib_order_id or 0))
         if draft is not None and role in {"take_profit", "stop_loss"}:
             self._insert_execution(ex, draft.id)
+            if bool((draft.extra or {}).get("oca_pair")):
+                from ibkr_engine.trading.bracket import reconcile_oca_pair_state
+
+                return reconcile_oca_pair_state(self, self.get_draft(draft.id) or draft)
             return None
         updated = None
         if draft is not None:

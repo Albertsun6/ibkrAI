@@ -722,155 +722,6 @@ def prepare_ticket(
         return None, compat_err
     conditions_zh = describe_conditions_zh(norm_conds, cancel_on_met=cancel_on_met, ignore_rth=ignore_rth)
 
-    # 1) 已有持仓独立挂 OCA 二选一止盈止损组
-    pos_qty = float(market.position_qty or 0.0)
-    avail_close = (
-        abs(pos_qty)
-        if market.available_close_qty is None
-        else max(0.0, float(market.available_close_qty))
-    )
-    if intent == "oca_tp_sl":
-        if norm_conds:
-            return None, "持仓止盈止损 OCA 组暂不叠加额外条件"
-        if abs(pos_qty) <= 1e-9:
-            return None, "没有持仓，无法挂持仓止盈止损 OCA"
-        if avail_close <= 1e-9:
-            return None, "当前持仓已全部被在途平仓/止盈止损挂单占用，可平仓数为 0"
-        qty_raw = _num(data.get("qty"))
-        if qty_raw is None:
-            qty = float(round(avail_close))
-        else:
-            if qty_raw <= 0:
-                return None, "止盈止损 OCA 数量要大于 0"
-            if abs(qty_raw - round(qty_raw)) > 1e-6:
-                return None, "数量必须是整数"
-            qty = float(round(qty_raw))
-        if qty > avail_close + 1e-9:
-            return None, f"止盈止损 OCA 数量（{int(qty)}）超过当前可用可平仓数量（{int(avail_close)}）"
-        side = "SELL" if pos_qty > 0 else "BUY"
-        tp = _num(data.get("take_profit_price"))
-        sl = _num(data.get("stop_loss_price"))
-        sl_limit = _num(data.get("stop_loss_limit"))
-        if tp is None or tp <= 0 or sl is None or sl <= 0:
-            return None, "持仓止盈止损 OCA 必须同时填止盈价和止损触发价"
-        if sl_limit is None or sl_limit <= 0:
-            sl_limit = sl
-        tp_px = _round_px(float(tp), market)
-        sl_px = _round_px(float(sl), market)
-        sl_lmt = _round_px(float(sl_limit), market)
-        if side == "SELL":
-            if ref > 0 and tp_px <= ref:
-                return None, f"多头止盈价（{tp_px:.2f}）应高于现价（{ref:.2f}）"
-            if ref > 0 and sl_px >= ref:
-                return None, f"多头止损触发价（{sl_px:.2f}）应低于现价（{ref:.2f}）"
-            if sl_lmt > sl_px + 1e-9:
-                return None, "卖出止损限价必须小于或等于触发价"
-        else:
-            if ref > 0 and tp_px >= ref:
-                return None, f"空头止盈价（{tp_px:.2f}）应低于现价（{ref:.2f}）"
-            if ref > 0 and sl_px <= ref:
-                return None, f"空头止损触发价（{sl_px:.2f}）应高于现价（{ref:.2f}）"
-            if sl_lmt < sl_px - 1e-9:
-                return None, "买入止损限价必须大于或等于触发价"
-        legs = [
-            {
-                "role": "take_profit",
-                "side": side,
-                "order_type": "LMT",
-                "qty": qty,
-                "limit_price": tp_px,
-                "stop_price": None,
-                "notional_usd": qty * tp_px * mult,
-            },
-            {
-                "role": "stop",
-                "side": side,
-                "order_type": "STP LMT",
-                "qty": qty,
-                "limit_price": sl_lmt,
-                "stop_price": sl_px,
-                "notional_usd": qty * sl_lmt * mult,
-            },
-        ]
-        notional = qty * tp_px * mult
-        commission = estimated_commission(qty, tp_px, sec_type=sec_type)
-        warnings = [GAP_WARNING_ZH, GTC_REMINDER_ZH if tif == "GTC" else "", _spread_warning(market)]
-        prepared = PreparedTicket(
-            symbol=symbol,
-            side=side,
-            intent="oca_tp_sl",
-            qty=qty,
-            order_type="OCA",
-            limit_price=tp_px,
-            stop_price=sl_px,
-            tif=tif,
-            outside_rth=False,
-            notional=notional,
-            commission=commission,
-            legs=legs,
-            gap_warning_zh=GAP_WARNING_ZH,
-            sec_type=sec_type,
-            expiry=market.expiry,
-            strike=market.strike,
-            right=market.right,
-            multiplier=int(mult),
-            trading_class=market.trading_class,
-            local_symbol=market.local_symbol,
-            penny_pilot=market.penny_pilot,
-            good_till_date=good_till_date,
-            oca_pair=True,
-            source=source,
-            utterance=utterance,
-        )
-        prepared.sheet = _sheet(
-            symbol=symbol,
-            market=market,
-            side=side,
-            intent="oca_tp_sl",
-            qty=qty,
-            order_type="OCA",
-            price_zh=f"止盈 {tp_px:.2f} / 止损 {sl_px:.2f}（限 {sl_lmt:.2f}）",
-            tif=tif,
-            outside_rth=False,
-            notional=notional,
-            commission=commission,
-            legs=legs,
-            warnings=warnings,
-            utterance=utterance,
-        )
-        return prepared, ""
-
-    # 2) 平仓快捷模式（支持部分平仓 + 限价/止损限价/移动止损限价 + 有效期）
-    if intent == "close":
-        if abs(market.position_qty) <= 1e-9:
-            return None, "没有持仓"
-        if avail_close <= 1e-9:
-            return None, "当前持仓已全部被在途平仓/止盈止损挂单占用，请先撤单后再平仓"
-        side = "SELL" if market.position_qty > 0 else "BUY"
-        qty_raw = _num(data.get("qty"))
-        if qty_raw is None:
-            qty = float(round(avail_close))
-        else:
-            if qty_raw <= 0:
-                return None, "平仓数量要大于 0"
-            if abs(qty_raw - round(qty_raw)) > 1e-6:
-                return None, "平仓数量要是整数"
-            qty = float(round(qty_raw))
-            if qty > avail_close + 1e-9:
-                return None, f"平仓数量（{int(qty)}）超过当前可用可平仓数量（{int(avail_close)}）"
-        outside = False
-    else:
-        side = _side(data.get("side"))
-        if not side:
-            return None, "方向要选买或卖"
-        qty_raw = _num(data.get("qty"))
-        if qty_raw is None or qty_raw <= 0:
-            return None, "数量要大于 0"
-        if abs(qty_raw - round(qty_raw)) > 1e-6:
-            return None, "数量要是整数"
-        qty = float(round(qty_raw))
-
-    # 3) 建仓限价附带止盈止损括号单（正股限买入限价；期权支持买入/卖出限价；OPT BUY LMT 另受控支持双向正股价格条件触发）
     def _norm_child_und_conds(raw_list: Any, raw_trig: Any, *, label: str) -> tuple[list[dict[str, Any]], str, str]:
         items: list[dict[str, Any]] = []
         if isinstance(raw_trig, dict) and raw_trig.get("price") not in (None, ""):
@@ -926,6 +777,330 @@ def prepare_ticket(
             return [], "", err_msg
         return normed, describe_conditions_zh(normed, cancel_on_met=False, ignore_rth=False), ""
 
+    # 1) 已有持仓保护：支持单腿（仅止盈/仅止损）或双腿独立 OCA 二选一止盈止损组，多头期权可选正股价格条件触发
+    pos_qty = float(market.position_qty or 0.0)
+    avail_close = (
+        abs(pos_qty)
+        if market.available_close_qty is None
+        else max(0.0, float(market.available_close_qty))
+    )
+    if intent == "oca_tp_sl":
+        if norm_conds:
+            return None, "持仓保护 OCA 顶层不支持叠加额外条件（多头期权请使用逐腿正股触发条件）"
+        if abs(pos_qty) <= 1e-9:
+            return None, "没有持仓，无法挂持仓止盈止损 OCA"
+        if avail_close <= 1e-9:
+            return None, "当前持仓已全部被在途平仓/止盈止损挂单占用，可平仓数为 0"
+        qty_raw = _num(data.get("qty"))
+        if qty_raw is None:
+            qty = float(round(avail_close))
+        else:
+            if qty_raw <= 0:
+                return None, "止盈止损 OCA 数量要大于 0"
+            if abs(qty_raw - round(qty_raw)) > 1e-6:
+                return None, "数量必须是整数"
+            qty = float(round(qty_raw))
+        if qty > avail_close + 1e-9:
+            return None, f"止盈止损 OCA 数量（{int(qty)}）超过当前可用可平仓数量（{int(avail_close)}）"
+        side = "SELL" if pos_qty > 0 else "BUY"
+
+        has_tp_flag = "take_profit" in data and data.get("take_profit") is not None
+        has_sl_flag = "stop_loss" in data and data.get("stop_loss") is not None
+        tp_raw = _num(data.get("take_profit_price"))
+        sl_raw = _num(data.get("stop_loss_price"))
+        sl_lmt_raw = _num(data.get("stop_loss_limit"))
+        if has_tp_flag or has_sl_flag:
+            tp_on = _flag(data.get("take_profit")) if has_tp_flag else False
+            sl_on = _flag(data.get("stop_loss")) if has_sl_flag else False
+        else:
+            tp_on = True
+            sl_on = True
+        if not tp_on and not sl_on:
+            return None, "持仓保护至少需要勾选止盈或止损之一"
+
+        tp_conds, tp_conds_zh, tp_cond_err = _norm_child_und_conds(
+            data.get("take_profit_conditions"),
+            data.get("take_profit_underlying_trigger"),
+            label="止盈",
+        )
+        if tp_cond_err:
+            return None, tp_cond_err
+        sl_conds, sl_conds_zh, sl_cond_err = _norm_child_und_conds(
+            data.get("stop_loss_conditions"),
+            data.get("stop_loss_underlying_trigger"),
+            label="止损",
+        )
+        if sl_cond_err:
+            return None, sl_cond_err
+        if (tp_conds or sl_conds) and not (sec_type == "OPT" and pos_qty > 0):
+            return None, "持仓保护逐腿正股价格条件触发仅支持多头期权（OPT）平仓"
+        if tp_conds and not tp_on:
+            return None, "配置止盈触发条件时必须开启止盈腿"
+        if sl_conds and not sl_on:
+            return None, "配置止损触发条件时必须开启止损腿"
+
+        tp_px: float | None = None
+        if tp_on:
+            if tp_raw is None or tp_raw <= 0:
+                return None, "止盈价要大于 0"
+            tp_px = _round_px(float(tp_raw), market)
+            if not tp_conds:
+                if side == "SELL" and ref > 0 and tp_px <= ref:
+                    return None, f"多头止盈价（{tp_px:.2f}）应高于现价（{ref:.2f}）"
+                if side == "BUY" and ref > 0 and tp_px >= ref:
+                    return None, f"空头止盈价（{tp_px:.2f}）应低于现价（{ref:.2f}）"
+
+        sl_px: float | None = None
+        sl_lmt: float | None = None
+        sl_order_type = "STP LMT"
+        if sl_on:
+            sl_otype_in = str(data.get("stop_loss_order_type") or "").strip().upper()
+            if sl_otype_in == "LMT" or (sl_conds and not sl_otype_in):
+                if sl_raw is not None and sl_raw > 0:
+                    return None, "正股条件止损（LMT）与期权止损触发价（STP LMT）不可混用，请二选一"
+                if sl_otype_in == "STP LMT":
+                    return None, "正股条件止损与 STP LMT 方式冲突"
+                if not sl_conds:
+                    return None, "正股条件止损 LMT 必须绑定正股触发条件，禁止无条件低价委托"
+                if sl_lmt_raw is None or sl_lmt_raw <= 0:
+                    return None, "正股条件止损 LMT 必须填写保护限价"
+                sl_order_type = "LMT"
+                sl_px = None
+                sl_lmt = _round_px(float(sl_lmt_raw), market)
+            else:
+                if sl_otype_in and sl_otype_in != "STP LMT":
+                    return None, f"不支持的止损腿订单类型：{sl_otype_in}"
+                if sl_conds:
+                    return None, "STP LMT 止损腿不支持叠加条件触发（IB 错误 148）"
+                if sl_raw is None or sl_raw <= 0:
+                    return None, "止损触发价要大于 0"
+                sl_limit_eff = sl_lmt_raw if (sl_lmt_raw is not None and sl_lmt_raw > 0) else sl_raw
+                sl_order_type = "STP LMT"
+                sl_px = _round_px(float(sl_raw), market)
+                sl_lmt = _round_px(float(sl_limit_eff), market)
+                if side == "SELL":
+                    if ref > 0 and sl_px >= ref:
+                        return None, f"多头止损触发价（{sl_px:.2f}）应低于现价（{ref:.2f}）"
+                    if sl_lmt > sl_px + 1e-9:
+                        return None, "卖出止损限价必须小于或等于触发价"
+                else:
+                    if ref > 0 and sl_px <= ref:
+                        return None, f"空头止损触发价（{sl_px:.2f}）应高于现价（{ref:.2f}）"
+                    if sl_lmt < sl_px - 1e-9:
+                        return None, "买入止损限价必须大于或等于触发价"
+
+        if (tp_conds or sl_conds) and sec_type == "OPT":
+            base_u = float(market.underlying_last or 0.0)
+            tp_und = tp_conds[0] if tp_conds else None
+            sl_und = sl_conds[0] if sl_conds else None
+            if market.right == "C":
+                if tp_und is not None:
+                    if tp_und.get("op") != "ge":
+                        return None, "看涨 Call 止盈正股触发条件必须为上涨触达（≥）"
+                    if base_u > 0 and float(tp_und["v"]) <= base_u + 1e-6:
+                        return None, "看涨 Call 止盈正股触发价必须高于正股现价"
+                if sl_und is not None:
+                    if sl_und.get("op") != "le":
+                        return None, "看涨 Call 止损正股触发条件必须为下跌跌破（≤）"
+                    if base_u > 0 and float(sl_und["v"]) >= base_u - 1e-6:
+                        return None, "看涨 Call 止损正股触发价必须低于正股现价"
+                if tp_und is not None and sl_und is not None and float(sl_und["v"]) >= float(tp_und["v"]):
+                    return None, "看涨 Call 正股止损触发价必须低于止盈触发价"
+            elif market.right == "P":
+                if tp_und is not None:
+                    if tp_und.get("op") != "le":
+                        return None, "看跌 Put 止盈正股触发条件必须为下跌跌破（≤）"
+                    if base_u > 0 and float(tp_und["v"]) >= base_u - 1e-6:
+                        return None, "看跌 Put 止盈正股触发价必须低于正股现价"
+                if sl_und is not None:
+                    if sl_und.get("op") != "ge":
+                        return None, "看跌 Put 止损正股触发条件必须为上涨突破（≥）"
+                    if base_u > 0 and float(sl_und["v"]) <= base_u + 1e-6:
+                        return None, "看跌 Put 止损正股触发价必须高于正股现价"
+                if tp_und is not None and sl_und is not None and float(sl_und["v"]) <= float(tp_und["v"]):
+                    return None, "看跌 Put 正股止损触发价必须高于止盈触发价"
+
+        # 单腿保护（仅止盈或仅止损）：生成单腿平仓保护单，不构造 2 腿 OCA
+        if tp_on != sl_on:
+            single_otype = "LMT" if tp_on else sl_order_type
+            single_lmt = float(tp_px) if tp_on else float(sl_lmt or 0.0)
+            single_stp = None if tp_on else sl_px
+            single_conds = list(tp_conds) if tp_on else list(sl_conds)
+            single_conds_zh = tp_conds_zh if tp_on else sl_conds_zh
+            notional = qty * single_lmt * mult
+            commission = estimated_commission(qty, single_lmt, sec_type=sec_type)
+            price_zh = (
+                f"限价止盈 {single_lmt:.2f}"
+                if tp_on
+                else (f"正股条件止损限价 {single_lmt:.2f}" if single_otype == "LMT" else f"止损触发 {float(single_stp or 0):.2f} / 限 {single_lmt:.2f}")
+            )
+            warnings = [
+                GAP_WARNING_ZH if not tp_on else "",
+                GTC_REMINDER_ZH if tif == "GTC" else "",
+                _spread_warning(market),
+            ]
+            prepared = PreparedTicket(
+                symbol=symbol,
+                side=side,
+                intent="close",
+                qty=qty,
+                order_type=single_otype,
+                limit_price=single_lmt,
+                stop_price=single_stp,
+                tif=tif,
+                outside_rth=False,
+                notional=notional,
+                commission=commission,
+                legs=[],
+                gap_warning_zh=GAP_WARNING_ZH if not tp_on else "",
+                sec_type=sec_type,
+                expiry=market.expiry,
+                strike=market.strike,
+                right=market.right,
+                multiplier=int(mult),
+                trading_class=market.trading_class,
+                local_symbol=market.local_symbol,
+                penny_pilot=market.penny_pilot,
+                good_till_date=good_till_date,
+                conditions=single_conds,
+                conditions_zh=single_conds_zh,
+                oca_pair=False,
+                source=source,
+                utterance=utterance,
+            )
+            prepared.sheet = _sheet(
+                symbol=symbol,
+                market=market,
+                side=side,
+                intent="close",
+                qty=qty,
+                order_type=single_otype,
+                price_zh=price_zh,
+                tif=tif,
+                outside_rth=False,
+                notional=notional,
+                commission=commission,
+                legs=[],
+                warnings=warnings,
+                conditions_zh=single_conds_zh,
+                utterance=utterance,
+            )
+            return prepared, ""
+
+        tp_leg: dict[str, Any] = {
+            "role": "take_profit",
+            "side": side,
+            "order_type": "LMT",
+            "qty": qty,
+            "limit_price": float(tp_px),
+            "stop_price": None,
+            "notional_usd": qty * float(tp_px) * mult,
+        }
+        if tp_conds:
+            tp_leg["conditions"] = list(tp_conds)
+            tp_leg["conditions_zh"] = tp_conds_zh
+        sl_leg: dict[str, Any] = {
+            "role": "stop",
+            "side": side,
+            "order_type": sl_order_type,
+            "qty": qty,
+            "limit_price": float(sl_lmt),
+            "stop_price": sl_px,
+            "notional_usd": qty * float(sl_lmt) * mult,
+        }
+        if sl_conds:
+            sl_leg["conditions"] = list(sl_conds)
+            sl_leg["conditions_zh"] = sl_conds_zh
+        legs = [tp_leg, sl_leg]
+        notional = qty * float(tp_px) * mult
+        commission = estimated_commission(qty, float(tp_px), sec_type=sec_type)
+        sl_price_zh = (
+            f"正股条件止损限 {float(sl_lmt):.2f}"
+            if sl_order_type == "LMT"
+            else f"止损 {float(sl_px):.2f}（限 {float(sl_lmt):.2f}）"
+        )
+        all_conds_zh = "；".join(
+            part for part in (f"止盈：{tp_conds_zh}" if tp_conds_zh else "", f"止损：{sl_conds_zh}" if sl_conds_zh else "") if part
+        )
+        warnings = [GAP_WARNING_ZH, GTC_REMINDER_ZH if tif == "GTC" else "", _spread_warning(market)]
+        prepared = PreparedTicket(
+            symbol=symbol,
+            side=side,
+            intent="oca_tp_sl",
+            qty=qty,
+            order_type="OCA",
+            limit_price=float(tp_px),
+            stop_price=sl_px,
+            tif=tif,
+            outside_rth=False,
+            notional=notional,
+            commission=commission,
+            legs=legs,
+            gap_warning_zh=GAP_WARNING_ZH,
+            sec_type=sec_type,
+            expiry=market.expiry,
+            strike=market.strike,
+            right=market.right,
+            multiplier=int(mult),
+            trading_class=market.trading_class,
+            local_symbol=market.local_symbol,
+            penny_pilot=market.penny_pilot,
+            good_till_date=good_till_date,
+            conditions_zh=all_conds_zh,
+            oca_pair=True,
+            source=source,
+            utterance=utterance,
+        )
+        prepared.sheet = _sheet(
+            symbol=symbol,
+            market=market,
+            side=side,
+            intent="oca_tp_sl",
+            qty=qty,
+            order_type="OCA",
+            price_zh=f"止盈 {float(tp_px):.2f} / {sl_price_zh}",
+            tif=tif,
+            outside_rth=False,
+            notional=notional,
+            commission=commission,
+            legs=legs,
+            warnings=warnings,
+            conditions_zh=all_conds_zh,
+            utterance=utterance,
+        )
+        return prepared, ""
+
+    # 2) 平仓快捷模式（支持部分平仓 + 限价/止损限价/移动止损限价 + 有效期）
+    if intent == "close":
+        if abs(market.position_qty) <= 1e-9:
+            return None, "没有持仓"
+        if avail_close <= 1e-9:
+            return None, "当前持仓已全部被在途平仓/止盈止损挂单占用，请先撤单后再平仓"
+        side = "SELL" if market.position_qty > 0 else "BUY"
+        qty_raw = _num(data.get("qty"))
+        if qty_raw is None:
+            qty = float(round(avail_close))
+        else:
+            if qty_raw <= 0:
+                return None, "平仓数量要大于 0"
+            if abs(qty_raw - round(qty_raw)) > 1e-6:
+                return None, "平仓数量要是整数"
+            qty = float(round(qty_raw))
+            if qty > avail_close + 1e-9:
+                return None, f"平仓数量（{int(qty)}）超过当前可用可平仓数量（{int(avail_close)}）"
+        outside = False
+    else:
+        side = _side(data.get("side"))
+        if not side:
+            return None, "方向要选买或卖"
+        qty_raw = _num(data.get("qty"))
+        if qty_raw is None or qty_raw <= 0:
+            return None, "数量要大于 0"
+        if abs(qty_raw - round(qty_raw)) > 1e-6:
+            return None, "数量要是整数"
+        qty = float(round(qty_raw))
+
+    # 3) 建仓限价附带止盈止损括号单（正股限买入限价；期权支持买入/卖出限价；OPT BUY LMT 另受控支持双向正股价格条件触发）
     take_on = _flag(data.get("take_profit"))
     stop_on = _flag(data.get("stop_loss"))
     if take_on or stop_on:

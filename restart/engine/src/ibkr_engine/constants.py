@@ -76,7 +76,7 @@ ALLOWED_TRANSITIONS: dict[DraftState, frozenset[DraftState]] = {
     DraftState.PENDING_CONFIRM: frozenset(
         {DraftState.SUBMITTING, DraftState.SUBMITTED, DraftState.VETOED, DraftState.CANCELLED, DraftState.EXPIRED}
     ),
-    DraftState.SUBMITTING: frozenset({DraftState.PENDING_CONFIRM, DraftState.SUBMITTED}),
+    DraftState.SUBMITTING: frozenset({DraftState.PENDING_CONFIRM, DraftState.SUBMITTED, DraftState.CANCELLED}),
     DraftState.SUBMITTED: frozenset(
         {DraftState.PARTIAL_FILL, DraftState.FILLED, DraftState.CANCELLED}
     ),

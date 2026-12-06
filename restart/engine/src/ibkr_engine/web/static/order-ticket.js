@@ -122,6 +122,12 @@
       sl: false,
       slPx: 0,
       slLmt: 0,
+      ocaTp: true,
+      ocaSl: true,
+      ocaUndOn: false,
+      ocaTpUndPx: 0,
+      ocaSlUndPx: 0,
+      ocaSlType: "STP LMT",
       conds: [],
       condCancel: false,
       condIgnoreRth: false,
@@ -185,7 +191,7 @@
     function activeStepSize(field, val) {
       const h = optHelper();
       if (h && h.stepSizeFor) return h.stepSizeFor(field || "lmt", val != null ? val : state.lmt, state);
-      if (field === "undTrigPx") return 0.01;
+      if (field === "undTrigPx" || field === "ocaTpUndPx" || field === "ocaSlUndPx") return 0.01;
       return state.secType === "OPT" && Number(val != null ? val : state.lmt) >= 3 ? 0.05 : 0.01;
     }
 
@@ -315,8 +321,13 @@
     }
 
     function enterOcaMode(refPx) {
-      Object.assign(state, { open: true, type: "OCA", intent: "oca_tp_sl", conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false, tp: false, sl: false, rth: false });
+      Object.assign(state, { open: true, type: "OCA", intent: "oca_tp_sl", conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false, tp: false, sl: false, rth: false, ocaTp: true, ocaSl: true, ocaUndOn: false, ocaSlType: "STP LMT" });
       seedOcaPrices(refPx || 0);
+      if (state.last > 0) {
+        const isCall = state.optRight !== "P";
+        state.ocaTpUndPx = r2(state.last * (isCall ? 1.02 : 0.98));
+        state.ocaSlUndPx = r2(state.last * (isCall ? 0.98 : 1.02));
+      }
     }
 
     function enterCloseMode(refPx) {
@@ -347,12 +358,23 @@
         trail_amount: (state.type === "TRAIL" || state.type === "TRAIL LIMIT") && state.trailMode === "amt" ? state.trailVal : null,
         lmt_price_offset: state.type === "TRAIL LIMIT" ? state.lmtOffset : null,
         tif: state.tif, good_till_date: state.tif === "GTD" ? state.gtd : "", outside_rth: state.secType === "STK" && state.rth,
-        take_profit: isOca ? true : (canChild && state.tp), take_profit_price: state.tpPx,
-        stop_loss: isOca ? true : (canChild && state.sl), stop_loss_price: state.slPx, stop_loss_limit: state.slLmt || state.slPx,
+        take_profit: isOca ? !!state.ocaTp : (canChild && state.tp), take_profit_price: state.tpPx,
+        stop_loss: isOca ? !!state.ocaSl : (canChild && state.sl), stop_loss_price: state.slPx, stop_loss_limit: state.slLmt || state.slPx,
         conditions: isOca ? [] : state.conds.map((row) => ({ k: row.k, op: row.op || "ge", v: row.v, conj: row.conj || "and" })),
         conditions_cancel_order: isOca ? false : state.condCancel, conditions_ignore_rth: isOca ? false : state.condIgnoreRth,
         source: state.voiceSource, utterance: state.utterance,
       };
+      if (isOca && state.secType === "OPT" && state.position && Number(state.position.qty) > 0 && state.ocaUndOn) {
+        const isCall = state.optRight !== "P";
+        if (state.ocaTp && state.ocaTpUndPx > 0) out.take_profit_underlying_trigger = { op: isCall ? "ge" : "le", price: state.ocaTpUndPx };
+        if (state.ocaSl) {
+          out.stop_loss_order_type = state.ocaSlType;
+          if (state.ocaSlType === "LMT") {
+            out.stop_loss_price = null;
+            if (state.ocaSlUndPx > 0) out.stop_loss_underlying_trigger = { op: isCall ? "le" : "ge", price: state.ocaSlUndPx };
+          }
+        }
+      }
       if (state.secType === "OPT") {
         out.expiry = state.optExpiry; out.strike = state.optStrike; out.right = state.optRight;
         if (state.optConId > 0) out.con_id = state.optConId;
@@ -619,7 +641,22 @@
       f += row(qtyLbl, qtyCtrl);
       if (optHelper() && optHelper().qtyPresetsHtml) f += optHelper().qtyPresetsHtml(state);
       if (state.type === "OCA") {
-        f += row("止盈价", step("tpPx", f2(state.tpPx))) + row("止损触发", step("slPx", f2(state.slPx))) + row("止损限价", step("slLmt", f2(state.slLmt)));
+        const isLongOpt = state.secType === "OPT" && state.position && Number(state.position.qty) > 0;
+        const isCall = state.optRight !== "P";
+        const undChk = isLongOpt ? `<label class="ock"><input type="checkbox" data-f="ocaUndOn"${state.ocaUndOn ? " checked" : ""}>正股触发</label>` : "";
+        f += row("保护腿", `<label class="ock"><input type="checkbox" data-f="ocaTp"${state.ocaTp ? " checked" : ""}>止盈</label><label class="ock"><input type="checkbox" data-f="ocaSl"${state.ocaSl ? " checked" : ""}>止损</label>${undChk}`);
+        if (state.ocaTp) {
+          if (isLongOpt && state.ocaUndOn) f += row(`止盈正股${isCall ? "≥" : "≤"}`, step("ocaTpUndPx", f2(state.ocaTpUndPx)));
+          f += row("止盈价", step("tpPx", f2(state.tpPx)));
+        }
+        if (state.ocaSl) {
+          if (isLongOpt && state.ocaUndOn) {
+            f += row("止损方式", `<select data-f="ocaSlType"><option value="STP LMT"${state.ocaSlType !== "LMT" ? " selected" : ""}>期权 STP LMT</option><option value="LMT"${state.ocaSlType === "LMT" ? " selected" : ""}>正股触发 LMT</option></select>`);
+            if (state.ocaSlType === "LMT") f += row(`止损正股${isCall ? "≤" : "≥"}`, step("ocaSlUndPx", f2(state.ocaSlUndPx)));
+          }
+          if (!(isLongOpt && state.ocaUndOn && state.ocaSlType === "LMT")) f += row("止损触发", step("slPx", f2(state.slPx)));
+          f += row("止损限价", step("slLmt", f2(state.slLmt)));
+        }
       } else if (state.type === "TRAIL" || state.type === "TRAIL LIMIT") {
         f += row("追踪", `<div class="oseg"><button type="button" data-o="tmode" data-v="pct" class="${state.trailMode === "pct" ? "on" : ""}">%</button><button type="button" data-o="tmode" data-v="amt" class="${state.trailMode === "amt" ? "on" : ""}">$</button></div>${step("trailVal", f2(state.trailVal))}`);
         if (state.type === "TRAIL LIMIT") f += row("限价偏移", step("lmtOffset", f2(state.lmtOffset)));
@@ -1008,6 +1045,20 @@
       invalidatePreview();
       if (f === "optExpiry") { state.optExpiry = t.value; loadOptionChain(state.optExpiry, { seedMode: "none" }); return; }
       if (f === "undTrigOn") { state.undTrigOn = state.type === "OCA" ? false : t.checked; if (state.undTrigOn && !state.undTrigPx) state.undTrigPx = r2(state.last || 0); render(); return; }
+      if (f === "ocaTp" || f === "ocaSl") {
+        if (!t.checked && !state[f === "ocaTp" ? "ocaSl" : "ocaTp"]) { render(); return; }
+        state[f] = t.checked; render(); return;
+      }
+      if (f === "ocaUndOn") {
+        state.ocaUndOn = t.checked;
+        if (t.checked && state.last > 0) {
+          const isCall = state.optRight !== "P";
+          if (!(state.ocaTpUndPx > 0)) state.ocaTpUndPx = r2(state.last * (isCall ? 1.02 : 0.98));
+          if (!(state.ocaSlUndPx > 0)) state.ocaSlUndPx = r2(state.last * (isCall ? 0.98 : 1.02));
+        }
+        render(); return;
+      }
+      if (f === "ocaSlType") { state.ocaSlType = t.value === "LMT" ? "LMT" : "STP LMT"; render(); return; }
       if (f === "undTrigOp") { state.undTrigOp = t.value === "ge" ? "ge" : "le"; return; }
       if (f === "condCancel") { state.condCancel = t.checked; return; }
       if (f === "condRth") { state.condIgnoreRth = t.checked; return; }
