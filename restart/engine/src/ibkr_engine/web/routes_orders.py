@@ -1,0 +1,679 @@
+"""统一订单与交易安全路由模块（从 app.py 与 routes_desk.py 收口合并）。"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Callable
+
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from ibkr_engine.order_presets import load_order_presets, reset_order_presets, save_order_presets
+from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
+from ibkr_engine.order_ticket import clean_symbol
+
+
+def _ticket_body(payload: dict) -> dict:
+    data = dict(payload or {})
+    data.pop("confirmed", None)
+    return data
+
+
+def _ticket_confirmed(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def register_orders_routes(
+    app: FastAPI,
+    engine: Any,
+    *,
+    templates: Jinja2Templates,
+    deny_panel_api: Callable[[Request], Any],
+    actor_of: Callable[[Request], str],
+    ip_of: Callable[[Request], str],
+) -> None:
+    def _sec_json(request: Request, *, require_json: bool = True) -> JSONResponse | None:
+        return csrf_headers_error(
+            request,
+            expected_token=panel_csrf_token(engine),
+            require_json=require_json,
+        )
+
+    def _sec_action(request: Request, form_token: str = "") -> JSONResponse | None:
+        return csrf_headers_error(
+            request,
+            expected_token=panel_csrf_token(engine),
+            require_json=False,
+            form_token=form_token,
+        )
+
+    @app.get("/order-ticket", response_class=HTMLResponse)
+    def order_ticket_page(request: Request, symbol: str = ""):
+        return templates.TemplateResponse(
+            request,
+            "order_ticket.html",
+            {
+                "request": request,
+                "symbol": clean_symbol(symbol),
+                "csrf_token": panel_csrf_token(engine),
+            },
+        )
+
+    @app.get("/api/order-ticket/status")
+    def api_order_ticket_status(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return engine.order_ticket_status()
+
+    @app.get("/api/order-ticket/context")
+    def api_order_ticket_context(
+        request: Request,
+        symbol: str = "",
+        sec_type: str = "STK",
+        expiry: str = "",
+        strike: float = 0.0,
+        right: str = "",
+        con_id: int = 0,
+    ):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return engine.order_ticket_context(
+            symbol,
+            sec_type=sec_type,
+            expiry=expiry,
+            strike=strike,
+            right=right,
+            con_id=con_id,
+        )
+
+    @app.get("/api/order-ticket/presets")
+    def api_order_ticket_presets_get(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return {"ok": True, "presets": load_order_presets(engine.cfg.data_dir)}
+
+    @app.put("/api/order-ticket/presets")
+    async def api_order_ticket_presets_put(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "message": "JSON 无效"}, status_code=400)
+        try:
+            saved = save_order_presets(engine.cfg.data_dir, payload)
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
+        engine.store.audit(actor_of(request), "order_presets_save", detail="updated", ip=ip_of(request))
+        return {"ok": True, "presets": saved}
+
+    @app.post("/api/order-ticket/presets/reset")
+    async def api_order_ticket_presets_reset(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        saved = reset_order_presets(engine.cfg.data_dir)
+        engine.store.audit(actor_of(request), "order_presets_reset", detail="reset", ip=ip_of(request))
+        return {"ok": True, "presets": saved}
+
+    @app.get("/api/order-ticket/preview-record/{preview_id}")
+    def api_order_ticket_preview_record(preview_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        rec = engine.order_preview_public(preview_id)
+        if rec is None:
+            return JSONResponse({"ok": False, "message": "预览不存在或已过期"}, status_code=404)
+        return rec
+
+    @app.post("/api/order-ticket/preview-record/{preview_id}/dismiss")
+    def api_order_ticket_preview_dismiss(preview_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        return {"ok": True, "dismissed": bool(engine.dismiss_order_preview(preview_id))}
+
+    @app.post("/api/order-ticket/preview")
+    async def api_order_ticket_preview(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "placed": False, "message": "JSON 无效"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "placed": False, "message": "JSON 无效"}, status_code=400)
+        return engine.order_ticket_preview(_ticket_body(payload))
+
+    @app.post("/api/order-ticket/commit")
+    async def api_order_ticket_commit(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "placed": False, "message": "JSON 无效"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "placed": False, "message": "JSON 无效"}, status_code=400)
+        out = engine.order_ticket_commit(
+            _ticket_body(payload),
+            actor=actor_of(request),
+            confirmed=_ticket_confirmed(payload.get("confirmed")),
+            ack_over_limit=_ticket_confirmed(payload.get("ack_over_limit")),
+            ack_warnings=_ticket_confirmed(payload.get("ack_warnings")),
+            client_nonce=str(payload.get("client_nonce") or "").strip(),
+            preview_id=str(payload.get("preview_id") or "").strip(),
+            ai_initiated=_ticket_confirmed(payload.get("ai_initiated")),
+        )
+        status = int(out.pop("status_code", 200) or 200)
+        return JSONResponse(out, status_code=status) if status != 200 else out
+
+    @app.post("/api/order-ticket/whatif")
+    async def api_order_ticket_whatif(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "margin": "拿不到", "warnings": [], "message": "JSON 无效"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "margin": "拿不到", "warnings": [], "message": "JSON 无效"}, status_code=400)
+        return await asyncio.to_thread(engine.order_ticket_whatif, _ticket_body(payload), actor=actor_of(request))
+
+    @app.post("/api/order-ticket/confirm-token/{draft_id}")
+    async def api_order_ticket_confirm_token(draft_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "error": "JSON 无效"}, status_code=400)
+        action = str(payload.get("action") or "submit").strip().lower() or "submit"
+        price = None
+        if payload.get("limit_price") not in (None, ""):
+            try:
+                price = float(payload.get("limit_price"))
+            except (TypeError, ValueError):
+                return JSONResponse({"ok": False, "error": "新限价不是数字"}, status_code=400)
+        stop_val = None
+        if payload.get("stop_price") not in (None, ""):
+            try:
+                stop_val = float(payload.get("stop_price"))
+            except (TypeError, ValueError):
+                return JSONResponse({"ok": False, "error": "止损触发价不是数字"}, status_code=400)
+        token, err = engine.issue_confirm_token(
+            draft_id,
+            action=action,
+            limit_price=price,
+            stop_price=stop_val,
+            order_id=str(payload.get("order_id") or ""),
+        )
+        if err:
+            return JSONResponse({"ok": False, "error": err}, status_code=400)
+        return JSONResponse({"ok": True, "token": token}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/order-ticket/draft/{draft_id}/confirm")
+    async def api_order_ticket_draft_confirm(draft_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict) or not _ticket_confirmed(payload.get("confirmed")):
+            return JSONResponse({"ok": False, "message": "需要二次确认"}, status_code=400)
+        token = str(payload.get("confirm_token") or "").strip()
+        if not token:
+            return JSONResponse({"ok": False, "message": "缺少一次性确认令牌"}, status_code=400)
+        credential = {
+            "draft_id": draft_id,
+            "channel": "panel",
+            "confirmed_at": engine.clock.now_utc().isoformat(),
+            "actor": actor_of(request),
+            "utterance": "",
+            "confirm_token": token,
+            "ack_over_limit": "1" if _ticket_confirmed(payload.get("ack_over_limit")) else "0",
+        }
+        outcome = engine.confirm_and_submit(
+            draft_id,
+            credential,
+            ack_warnings=_ticket_confirmed(payload.get("ack_warnings")),
+        )
+        if not outcome.get("ok"):
+            if outcome.get("need_ack") or outcome.get("need_over_limit_ack"):
+                if not outcome.get("confirm_token"):
+                    new_tok, _ = engine.issue_confirm_token(draft_id, action="submit")
+                    outcome["confirm_token"] = new_tok
+            else:
+                engine._retire_failed_panel_audit(draft_id, outcome)
+        return outcome
+
+    @app.post("/api/order-ticket/draft/{draft_id}/veto")
+    def api_order_ticket_draft_veto(draft_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        actor = actor_of(request)
+        try:
+            engine.veto(draft_id, actor, ip_of(request))
+            return {"ok": True, "message": "已撤销草稿"}
+        except Exception as exc:
+            engine.store.audit(actor, "veto_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
+            return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
+
+    @app.post("/api/order-ticket/order/{draft_id}/cancel")
+    async def api_order_ticket_order_cancel(draft_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict) or not _ticket_confirmed(payload.get("confirmed")):
+            return JSONResponse({"ok": False, "message": "撤单需要二次确认"}, status_code=400)
+        token = str(payload.get("confirm_token") or "").strip()
+        if not token:
+            return JSONResponse({"ok": False, "message": "缺少一次性确认令牌"}, status_code=400)
+        credential = {
+            "draft_id": draft_id,
+            "channel": "panel",
+            "confirmed_at": engine.clock.now_utc().isoformat(),
+            "actor": actor_of(request),
+            "utterance": "",
+            "confirm_token": token,
+        }
+        return engine.confirm_cancel(draft_id, credential)
+
+    @app.post("/api/order-ticket/order/{draft_id}/amend")
+    async def api_order_ticket_order_amend(draft_id: str, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict) or not _ticket_confirmed(payload.get("confirmed")):
+            return JSONResponse({"ok": False, "message": "改价需要二次确认"}, status_code=400)
+        token = str(payload.get("confirm_token") or "").strip()
+        if not token:
+            return JSONResponse({"ok": False, "message": "缺少一次性确认令牌"}, status_code=400)
+        try:
+            price = float(payload.get("limit_price") or 0)
+        except (TypeError, ValueError):
+            price = 0.0
+        raw_stop = payload.get("stop_price")
+        stop_price = None
+        if raw_stop not in (None, ""):
+            try:
+                stop_price = float(raw_stop)
+            except (TypeError, ValueError):
+                stop_price = None
+        credential = {
+            "draft_id": draft_id,
+            "order_id": str(payload.get("order_id") or ""),
+            "channel": "panel",
+            "confirmed_at": engine.clock.now_utc().isoformat(),
+            "actor": actor_of(request),
+            "utterance": "",
+            "confirm_token": token,
+        }
+        return engine.confirm_amend(draft_id, credential, price, stop_price=stop_price)
+
+    @app.post("/api/orders/refresh")
+    def api_refresh_orders(request: Request):
+        """触发一次 reqAllOpenOrders + reqCompletedOrders，5 秒内最多一次。"""
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        result = engine.refresh_open_orders()
+        status = int(result.pop("status", 200 if result.get("ok") else 400))
+        return JSONResponse(result, status_code=status)
+
+    @app.get("/api/orders/history")
+    def api_orders_history(
+        request: Request,
+        perm_id: int = 0,
+        ib_order_id: int = 0,
+        draft_id: str = "",
+        symbol: str = "",
+    ):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return engine.order_history(
+            perm_id=perm_id,
+            ib_order_id=ib_order_id,
+            draft_id=draft_id,
+            symbol=symbol,
+        )
+
+    @app.get("/api/orders/archive")
+    def api_orders_archive(request: Request, symbol: str = "", status: str = "", limit: int = 200):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return engine.orders_archive(symbol=symbol, status=status, limit=limit)
+
+    @app.get("/api/orders/global-cancel-token")
+    def api_global_cancel_token(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return {"ok": True, "token": engine.issue_global_cancel_token()}
+
+    @app.post("/api/orders/global-cancel")
+    async def api_global_cancel(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        token = str((payload or {}).get("token") or "") if isinstance(payload, dict) else ""
+        return engine.confirm_global_cancel(token, actor=actor_of(request), channel="panel")
+
+    @app.post("/api/watchlist/draft")
+    async def api_watchlist_draft(request: Request):
+        """后端兼容入口（强制 CSRF；前端已收敛为滑出下单抽屉 + 预览弹窗）。"""
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "error": "需要 JSON"}, status_code=400)
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "需要 JSON"}, status_code=400)
+        result = engine.create_watchlist_draft(body)
+        return JSONResponse(result, status_code=200 if result.get("ok") else 400)
+
+    @app.post("/api/voice-order/parse")
+    async def api_voice_order_parse(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "message": "JSON 无效"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "message": "JSON 无效"}, status_code=400)
+        text = str(payload.get("text") or "").strip()
+        sym = str(payload.get("symbol") or "").strip().upper()
+        return engine.parse_voice_order_ticket(text, default_symbol=sym)
+
+    @app.post("/api/voice-order/transcribe")
+    async def api_voice_order_transcribe(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_json(request, require_json=False)
+        if sec is not None:
+            return sec
+        from ibkr_engine.voice_order.transcribe import transcribe_audio
+
+        audio_bytes = await request.body()
+        content_type = str(request.headers.get("content-type") or "audio/webm")
+        return transcribe_audio(audio_bytes, content_type=content_type)
+
+    # --- 兼容表单接口（全部强制 CSRF；原 /actions/place-order 已下线） ---
+
+    @app.post("/actions/chat")
+    def action_chat(request: Request, text: str = Form(""), csrf_token: str = Form("")):
+        sec = _sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
+        engine.accept_chat_sentence(text, actor=actor_of(request))
+        return RedirectResponse("/#orders", status_code=303)
+
+    @app.post("/actions/veto/{draft_id}")
+    def action_veto(
+        draft_id: str,
+        request: Request,
+        return_page: str = Form(""),
+        csrf_token: str = Form(""),
+    ):
+        sec = _sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
+        actor = actor_of(request)
+        try:
+            engine.veto(draft_id, actor, ip_of(request))
+        except Exception as exc:
+            engine.store.audit(actor, "veto_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
+        return RedirectResponse("/#orders", status_code=303)
+
+    @app.get("/api/order-form")
+    def api_order_form(request: Request, draft_id: str = ""):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        view = engine.order_form_public(draft_id)
+        if view is None:
+            return JSONResponse({"ok": False, "error": "没有这张草稿"}, status_code=404)
+        return view
+
+    @app.post("/actions/snooze/{draft_id}")
+    def action_snooze(
+        draft_id: str,
+        request: Request,
+        minutes: int = Form(30),
+        csrf_token: str = Form(""),
+    ):
+        sec = _sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
+        actor = actor_of(request)
+        try:
+            engine.snooze(draft_id, int(minutes), actor, ip_of(request))
+        except Exception as exc:
+            engine.store.audit(actor, "snooze_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
+        return RedirectResponse("/#orders", status_code=303)
+
+    @app.get("/actions/confirm-token/{draft_id}")
+    def action_confirm_token(
+        draft_id: str,
+        request: Request,
+        action: str = "submit",
+        limit_price: str = "",
+        stop_price: str = "",
+        order_id: str = "",
+    ):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        price = None
+        if limit_price != "":
+            try:
+                price = float(limit_price)
+            except ValueError:
+                return JSONResponse({"ok": False, "error": "新限价不是数字"}, status_code=400)
+        stop_val = None
+        if stop_price != "":
+            try:
+                stop_val = float(stop_price)
+            except ValueError:
+                return JSONResponse({"ok": False, "error": "止损触发价不是数字"}, status_code=400)
+        token, err = engine.issue_confirm_token(
+            draft_id,
+            action=action,
+            limit_price=price,
+            stop_price=stop_val,
+            order_id=order_id,
+        )
+        if err:
+            return JSONResponse({"ok": False, "error": err}, status_code=400)
+        return JSONResponse({"ok": True, "token": token}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/actions/draft-fields/{draft_id}")
+    async def action_draft_fields(draft_id: str, request: Request):
+        form = await request.form()
+        sec = _sec_action(request, str(form.get("csrf_token") or ""))
+        if sec is not None:
+            return sec
+        updates = {str(key): str(value) for key, value in form.items() if str(key) != "csrf_token"}
+        message = engine.revise_draft_fields(draft_id, updates, actor_of(request), ip_of(request))
+        engine.store.set_meta("confirm_notice", message)
+        return RedirectResponse("/#orders", status_code=303)
+
+    @app.post("/actions/confirm/{draft_id}")
+    def action_confirm(
+        draft_id: str,
+        request: Request,
+        ack_warnings: str = Form(""),
+        confirm_token: str = Form(""),
+        ack_over_limit: str = Form(""),
+        dont_ask_again: str = Form(""),
+        csrf_token: str = Form(""),
+    ):
+        sec = _sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
+        actor = actor_of(request)
+        credential = {
+            "draft_id": draft_id,
+            "channel": "panel",
+            "confirmed_at": engine.clock.now_utc().isoformat(),
+            "actor": actor,
+            "utterance": "",
+            "confirm_token": confirm_token,
+            "ack_over_limit": ack_over_limit,
+            "dont_ask_again": dont_ask_again,
+        }
+        outcome = engine.confirm_and_submit(draft_id, credential, ack_warnings=ack_warnings == "1")
+        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
+        return RedirectResponse("/#orders", status_code=303)
+
+    @app.post("/actions/confirm-cancel/{draft_id}")
+    def action_confirm_cancel(
+        draft_id: str,
+        request: Request,
+        confirm_token: str = Form(""),
+        csrf_token: str = Form(""),
+    ):
+        sec = _sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
+        actor = actor_of(request)
+        credential = {
+            "draft_id": draft_id,
+            "channel": "panel",
+            "confirmed_at": engine.clock.now_utc().isoformat(),
+            "actor": actor,
+            "utterance": "",
+            "confirm_token": confirm_token,
+        }
+        outcome = engine.confirm_cancel(draft_id, credential)
+        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
+        return RedirectResponse("/#orders", status_code=303)
+
+    @app.post("/actions/confirm-amend/{draft_id}")
+    def action_confirm_amend(
+        draft_id: str,
+        request: Request,
+        limit_price: str = Form(""),
+        stop_price: str = Form(""),
+        confirm_token: str = Form(""),
+        order_id: str = Form(""),
+        csrf_token: str = Form(""),
+    ):
+        sec = _sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
+        actor = actor_of(request)
+        credential = {
+            "draft_id": draft_id,
+            "order_id": order_id,
+            "channel": "panel",
+            "confirmed_at": engine.clock.now_utc().isoformat(),
+            "actor": actor,
+            "utterance": "",
+            "confirm_token": confirm_token,
+        }
+        try:
+            price = float(limit_price)
+        except ValueError:
+            price = 0.0
+        stop_val = None
+        if stop_price != "":
+            try:
+                stop_val = float(stop_price)
+            except ValueError:
+                stop_val = None
+        outcome = engine.confirm_amend(draft_id, credential, price, stop_price=stop_val)
+        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
+        return RedirectResponse("/#orders", status_code=303)
+
+    @app.post("/actions/mark-placed/{draft_id}")
+    def action_mark_placed(draft_id: str, request: Request, csrf_token: str = Form("")):
+        sec = _sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
+        actor = actor_of(request)
+        try:
+            engine.mark_owner_placed(draft_id, actor, ip_of(request))
+        except Exception as exc:
+            engine.store.audit(actor, "mark_placed_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
+        return RedirectResponse("/#orders", status_code=303)

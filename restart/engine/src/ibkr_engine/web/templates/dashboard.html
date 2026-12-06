@@ -18,9 +18,10 @@
       var raw = forced || (location.hash || "").replace(/^#/, "").split(/[?&\/]/)[0];
       if (raw === "names") raw = "help";
       if (raw === "options") raw = "positions";
+      if (raw === "drafts" || raw === "ai-drafts" || raw === "place") raw = "orders";
       if (!raw) raw = "positions";
       if (raw === "picks") raw = "desk";
-      var ok = ["overview","positions","options","orders","fills","drafts","ai-drafts","place","risk","pacing","returns","reports","news","picks","follow","status","help","stock","watch","desk"];
+      var ok = ["overview","positions","options","orders","fills","risk","pacing","returns","reports","news","picks","follow","status","help","stock","watch","desk"];
       document.documentElement.setAttribute("data-page", ok.indexOf(raw) >= 0 ? raw : "positions");
       try {
         if (localStorage.getItem("desk.navCollapsed") === "true") document.documentElement.classList.add("nav-collapsed");
@@ -39,13 +40,7 @@
     <button type="button" class="nv" data-nav="list" title="选股"><svg viewBox="0 0 20 20"><path d="M10 16.5s-6.5-3.9-6.5-8.3A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 6.5 2.2c0 4.4-6.5 8.3-6.5 8.3z"/></svg><span class="nvl">选股</span></button>
     <button type="button" class="nv" data-nav="overview" title="报告"><svg viewBox="0 0 20 20"><path d="M3 16V9M8 16V4M13 16v-6M17 16V7"/></svg><span class="nvl">报告</span></button>
     <button type="button" class="nv" data-nav="ai" title="AI 投研助手 (Cmd+J)"><svg viewBox="0 0 20 20"><path d="M10 3l1.7 4.3L16 9l-4.3 1.7L10 15l-1.7-4.3L4 9l4.3-1.7z"/><path d="M15.5 14l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="nvl">AI</span></button>
-    <button type="button" class="nv" data-nav="orders" title="挂单"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/></svg><span class="nvl">挂单</span></button>
-    <button type="button" class="nv" data-nav="fills" title="成交记录"><svg viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h7M14 12l2 2 3-3"/></svg><span class="nvl">成交</span></button>
-    <button type="button" class="nv" data-nav="drafts" title="草稿"><svg viewBox="0 0 20 20"><path d="M5 3.5h7l3 3V16.5H5z"/><path d="M12 3.5V7h3"/></svg><span class="nvl">草稿</span></button>
-    <div class="nv-fly" id="fly-drafts" hidden>
-      <a href="#drafts" data-page="drafts">挂单草稿</a>
-      <a href="#ai-drafts" data-page="ai-drafts">AI 草稿</a>
-    </div>
+    <button type="button" class="nv" data-nav="orders" title="订单"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/></svg><span class="nvl">订单</span></button>
     <button type="button" class="nv" data-nav="news" title="新闻"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/><path d="M10 3.5v13M10 9h6.5"/></svg><span class="nvl">新闻</span></button>
     <div class="nv-sp"></div>
     <button type="button" class="nv" data-nav="reports" title="系统与说明"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.5 1.5M13.5 13.5L15 15M15 5l-1.5 1.5M6.5 13.5L5 15"/></svg><span class="nvl">系统</span></button>
@@ -64,6 +59,7 @@
       <span class="acct-head" id="acct-head">{{ status.account_masked or "" }}</span>
       <div class="top-quick" id="top-quick" aria-label="关注快捷切票"></div>
       <div class="tb-sp"></div>
+      <button type="button" class="b-btn primary top-order-btn" id="btn-quick-order" title="快捷下单 (Shift+T)" aria-label="快捷下单 (Shift+T)">下单</button>
       <button type="button" class="ib" id="btn-refresh" title="刷新当前页面" aria-label="刷新"><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.7-4.2M16 4v3.5h-3.5"/></svg></button>
       <button type="button" class="ai-btn" id="btn-ai" title="AI" hidden>AI</button>
     </div>
@@ -74,16 +70,14 @@
         <img class="brand-logo brand-logo-light" src="/static/brand/hetian-logo-light.svg" width="32" height="32" alt="" aria-hidden="true">
         <strong>合天</strong>
       </div>
-      <span>只写草稿 · 峰哥本人在 IBKR 下单</span>
+      <span>全生命周期订单管理 · 峰哥本人在 IBKR 下单</span>
     </div>
     <nav class="page-nav" aria-label="面板分页">
       <ol class="page-tabs">
         <li><a href="#overview" data-page="overview">账户概览</a></li>
         <li><a href="#positions" data-page="positions">持仓</a></li>
-        <li><a href="#orders" data-page="orders">挂单</a></li>
+        <li><a href="#orders" data-page="orders">订单</a></li>
         <li><a href="#fills" data-page="fills">成交</a></li>
-        <li><a href="#drafts" data-page="drafts">挂单草稿</a></li>
-        <li><a href="#ai-drafts" data-page="ai-drafts">AI 草稿</a></li>
         <li><a href="#news" data-page="news">新闻</a></li>
         <li><a href="#picks" data-page="picks">选股</a></li>
         <li><a href="#follow" data-page="follow">关注</a></li>
@@ -199,7 +193,7 @@
             <div class="tablewrap" id="books-wrap"><table class="qt" id="books-tbl"><thead id="books-th"></thead><tbody id="books-tb"></tbody></table></div>
           </div>
           <div class="dsplit" id="books-split" hidden><i></i></div>
-          <aside class="detail" id="books-side" hidden><div class="dscroll" id="books-place"></div><div class="books-dslot" id="books-detail-slot" hidden></div></aside>
+          <aside class="detail" id="books-side" hidden><div class="books-dslot" id="books-detail-slot" hidden></div></aside>
         </div>
       </section>
       <div class="shell">
@@ -260,7 +254,7 @@
         <p class="muted small" id="card-margin-detail">初始 {{ "%.2f"|format(snap.pnl.init_margin) }} · 维持 {{ "%.2f"|format(snap.pnl.maint_margin) }} · {{ snap.pnl.severity_level }}</p>
         <p class="stamp" id="card-margin-stamp">{{ snap.cushion_thresholds.phrase }}</p>
       </div>
-      <a class="card card-link" href="#drafts" data-card="pending" data-default-on="1">
+      <a class="card card-link" href="#orders" data-card="pending" data-default-on="1">
         <h3>待峰哥确认</h3>
         <div class="num" id="pending-n">{{ status.pending_confirm }}</div>
       </a>
@@ -293,7 +287,7 @@
     <section class="page page-orders" id="page-orders" data-page="orders">
     <section class="panel grow">
       <div class="list-head">
-        <h2>当前挂单</h2>
+        <h2>订单</h2>
         {{ lists.toolbar_orders }}
         <button type="button" class="btn danger" id="orders-global-cancel">一键全撤</button>
       </div>
@@ -319,74 +313,6 @@
       </div>
     </section>
     <script type="application/json" id="fills-data">{{ lists.fills_json }}</script>
-    </section>
-
-    <section class="page page-drafts" id="page-drafts" data-page="drafts">
-      <p id="draft-banner" class="warnbar"{% if not snap.rules_banner %} hidden{% endif %}>{{ snap.rules_banner }}</p>
-      <section class="panel" id="chat-order">
-        <h2>说一句话</h2>
-        <form method="post" action="/actions/chat" class="chat-line">
-          <input name="text" aria-label="下单句子" autocomplete="off">
-          <button class="btn" type="submit">生成草稿</button>
-        </form>
-        <p class="small" id="chat-notice">{{ snap.chat_notice }}</p>
-        <p class="small" id="confirm-notice">{{ snap.confirm_notice }}</p>
-      </section>
-      <section class="panel">
-        <h2>待确认</h2>
-        {% set pending_empty = "规则未启用，没有待确认草稿。" if snap.rules_banner else "没有待确认草稿。" %}
-        {{ render_compact_table(snap.drafts_pending, table_id="draft-pending-table", body_id="draft-pending", empty=pending_empty, mode="pending", return_page="drafts") }}
-      </section>
-      <section class="panel">
-        <h2>已提交，可撤可改</h2>
-        {{ render_compact_table(snap.drafts_open, table_id="draft-open-table", body_id="draft-open", empty="没有已提交、还可以撤或改的单。", mode="open", return_page="drafts") }}
-      </section>
-      <section class="panel">
-        <div class="list-head">
-          <h2>今日已处理</h2>
-          {{ lists.toolbar_drafts_done }}
-        </div>
-        <div class="list-scroll" id="drafts-done-scroll">
-          {{ lists.drafts_done_table }}
-        </div>
-      </section>
-      <section class="panel">
-        <h2>规则列表</h2>
-        <div id="draft-rules">
-          {% if snap.rules %}
-          <ul>
-            {% for r in snap.rules %}
-            <li>{{ r.rule_id }} {{ r.symbol }} {{ r.mode }} {% if r.effective %}生效{% else %}未生效：{{ r.inactive_reason }}{% endif %}</li>
-            {% endfor %}
-          </ul>
-          {% else %}
-          <p class="muted">规则未启用</p>
-          {% endif %}
-        </div>
-      </section>
-    </section>
-
-    <section class="page page-ai-drafts" id="page-ai-drafts" data-page="ai-drafts">
-      <section class="panel">
-        <div class="list-head">
-          <h2>AI 草稿</h2>
-        </div>
-        {{ render_compact_table(snap.ai_drafts, table_id="ai-draft-table", body_id="ai-draft-body", empty="没有 AI 草稿", mode="ai", return_page="ai-drafts") }}
-      </section>
-    </section>
-
-    <section class="page page-place" id="page-place" data-page="place">
-      <section class="panel" id="order-ticket">
-        <h2>下单</h2>
-        {% if not cfg.trading_enabled %}
-        <p class="warnbar" id="place-trading-off">交易开关未打开（IBKR_ENGINE_TRADING_ENABLED 不是 true），这页现在不能下单。</p>
-        {% endif %}
-        {% if status.readonly_confirmed %}
-        <p class="warnbar" id="place-readonly">IB Gateway 处于 Read-Only API（只读），这页现在不能下单。</p>
-        {% endif %}
-        <p class="small" id="place-notice" hidden>{{ snap.confirm_notice }}</p>
-        <div id="place-pro-ticket" data-order-ticket data-symbol="AAPL" data-editable-symbol="1" data-drawer="1"></div>
-      </section>
     </section>
 
     <section class="page" id="page-risk" data-page="risk">
@@ -643,34 +569,6 @@
           <button type="button" role="menuitem" class="danger" data-menu="remove">删除</button>
         </div>
       </section>
-      <aside id="watchlist-ticket" class="watchlist-ticket" hidden>
-        <h3>草稿</h3>
-        <form id="watchlist-ticket-form">
-          <p class="mono" id="watchlist-ticket-symbol"></p>
-          <p class="small" id="watchlist-ticket-name"></p>
-          <label>方向
-            <select name="side" aria-label="方向">
-              <option value="BUY">买入</option>
-              <option value="SELL">卖出</option>
-            </select>
-          </label>
-          <label>数量 <input name="qty" type="number" min="1" step="1" value="1" aria-label="数量"></label>
-          <label>类型
-            <select name="order_type" aria-label="订单类型">
-              <option value="LMT">限价</option>
-              <option value="MKT">市价</option>
-            </select>
-          </label>
-          <label>价格 <input name="limit_price" type="number" min="0" step="0.01" aria-label="限价"></label>
-          <p class="small" id="watchlist-ticket-notional">预计金额 —</p>
-          <p id="watchlist-ticket-error" class="warnbar" hidden></p>
-          <p id="watchlist-ticket-ok" class="small" hidden></p>
-          <div class="row-actions">
-            <button class="btn" type="submit">生成草稿</button>
-            <button class="btn" type="button" id="watchlist-ticket-close">关闭</button>
-          </div>
-        </form>
-      </aside>
     </section>
 
     <section class="page page-status" id="page-status" data-page="status">
@@ -690,9 +588,9 @@
         </div>
         <div class="row-actions" id="row-actions">
           {% if status.paused %}
-          <form method="post" action="/actions/resume"><button class="btn" type="submit">恢复运行</button></form>
+          <form method="post" action="/actions/resume"><input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}"><button class="btn" type="submit">恢复运行</button></form>
           {% else %}
-          <form method="post" action="/actions/pause"><button class="btn danger" type="submit">暂停运行</button></form>
+          <form method="post" action="/actions/pause"><input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}"><button class="btn danger" type="submit">暂停运行</button></form>
           {% endif %}
         </div>
         <p class="infobar" id="status-readonly">{{ status.readonly_warning }}</p>
@@ -717,28 +615,24 @@
         <section class="help-section" id="help-positions">
           <h3>持仓</h3>
           <p class="small">同一代码的股票和期权在这一页。用「全部 / 正股 / 期权」分段，默认全部。平铺把当前分段的每一行都列出来；「按标的」把同一代码收成一组，期权子行缩进并标「期」。期权名字用 OCC 风格短写，不带中文：「代码 月-日 行权价C/P」，如「NOK 10-9 11C」「AAPL 10-16 182.5P」，C 是看涨、P 是看跌；到期年不是今年时前面加两位年份，如「TSLA 27-1-15 400C」。鼠标停在名字上看原始代码。期权均价按每股，停上去看每张成本和乘数。离到期天数按美东日期，到期当天是 0，正股是 —。Delta、Gamma、Theta、Vega 在「配置列」里，默认先藏着，正股这些格子是 —。合计按当前分段里的行加总。总成本里空头记负数，每行和合计都是「市值 − 总成本 = 未实现盈亏」；盈亏% 的分母仍是 |成本|。合计行的未实现盈亏前面写「未实现盈亏」，数字放大加粗，红亏绿盈。数量、成本金额、市值、未实现盈亏只显示整数（直接去掉小数，不四舍五入）；不足 1 的亏损截断后显示 0。带灰蓝虚线的是截掉了小数的，鼠标停上去看精确值。</p>
-          <p class="small">顶栏最右侧是美股时段：盘前、盘中、盘后、夜盘、休市·周末、休市·假日、早收盘。它左边是美东时间和香港时间，字号比导航略小。现价列只显示一个主价格；行情延时才在数字旁标「延时」。盘外时市值和盈亏仍按盘外价计算。夜盘给全部正股另订 OVERNIGHT。休市时市值和当日盈亏变灰。当日盈亏是 IB 口径，美东 23:55 重置（香港 11:55，冬令时 12:55）；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是（现价 − 昨收）÷ 昨收。当天数量变少时，当日盈亏旁标含当日卖出，并拆成持仓部分和当日已实现。个股详情从持仓、挂单、成交、草稿、选股或本页名称对照里点代码或公司名打开。</p>
-          <p class="small">统一表格与 IBKR 持仓增强：持仓、选股、挂单共用同一套列配置引擎，配置自动双写本地与后端。持仓页提供 4 大分组 24 个可选列与 3 套预设（标准看盘 / 风控全景 / 期权 Greeks），支持表头拖拽换序、边缘拖拽调宽、三态排序（降序 → 升序 → 绝对值降序）与 CSV 导出；默认隐藏未解禁赠股（IBKR），保留 IBKR 原生小数精度（碎股最多 4 位、金额 2 位），可在列设置里一键切换「隐藏分位取整」「按标的聚合」与「隐藏未解禁股」。顶部概览附带仓位与现金分布条；右侧迷你详情抽屉默认折叠，单击持仓行或点右上角侧栏按钮展开（可拖拽调宽），双击持仓行直达个股页。</p>
+          <p class="small">顶栏最右侧是美股时段：盘前、盘中、盘后、夜盘、休市·周末、休市·假日、早收盘。它左边是美东时间和香港时间，字号比导航略小。现价列只显示一个主价格；行情延时才在数字旁标「延时」。盘外时市值和盈亏仍按盘外价计算。夜盘给全部正股另订 OVERNIGHT。休市时市值和当日盈亏变灰。当日盈亏是 IB 口径，美东 23:55 重置（香港 11:55，冬令时 12:55）；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是（现价 − 昨收）÷ 昨收。当天数量变少时，当日盈亏旁标含当日卖出，并拆成持仓部分和当日已实现。个股详情从持仓、订单、成交、选股或本页名称对照里点代码或公司名打开。</p>
+          <p class="small">统一表格与 IBKR 持仓增强：持仓、选股、订单共用同一套列配置引擎，配置自动双写本地与后端。持仓页提供 4 大分组 24 个可选列与 3 套预设（标准看盘 / 风控全景 / 期权 Greeks），支持表头拖拽换序、边缘拖拽调宽、三态排序（降序 → 升序 → 绝对值降序）与 CSV 导出；默认隐藏未解禁赠股（IBKR），保留 IBKR 原生小数精度（碎股最多 4 位、金额 2 位），可在列设置里一键切换「隐藏分位取整」「按标的聚合」与「隐藏未解禁股」。顶部概览附带仓位与现金分布条；右侧迷你详情抽屉默认折叠，单击持仓行或点右上角侧栏按钮展开（可拖拽调宽），双击持仓行直达个股页。</p>
         </section>
         <section class="help-section" id="help-options">
           <h3>期权</h3>
           <p class="small">期权不再单独占一页。顶栏没有「期权」。旧链接 #options 会打开持仓页的「期权」分段。「Greeks 汇总」在持仓页工具栏里（分段和筛选按钮后面、「配置列」前面），全部和期权分段显示，正股分段不显示；没有数据时显示「Greeks 汇总 无数据」。Greeks 汇总 = Greek × 数量 × 乘数。未实现盈亏百分比 = 未实现盈亏 ÷ |averageCost × 数量|，不随每股均价的显示改变。乘数默认 100；描述含数字前缀或异常行权价时仍以快照字段为准。</p>
         </section>
         <section class="help-section" id="help-orders">
-          <h3>挂单</h3>
-          <p class="small">草稿在「挂单草稿」页。本页只放 IBKR 里看到的挂单。没有提交按钮。数据来自 reqAllOpenOrders 和实时 openOrder / orderStatus。</p>
+          <h3>订单（全生命周期工作台）</h3>
+          <p class="small">统一承载「活动委托 / 历史归档 / 成交明细」全生命周期管理：活动委托支持 7 状态筛选、4 源改单追溯与改撤锁校验；历史归档合并 reqCompletedOrders（覆盖已成交、已撤单、未生效/拒单）；成交明细实时展示当日执行并直连分账台账。旧链接 #drafts、#ai-drafts 自动跳转至本页。</p>
         </section>
         <section class="help-section" id="help-fills">
           <h3>成交</h3>
           <p class="small">读本地成交记录，默认最近一个有成交的美股交易日。日间和夜间在右上角消息旁边切换，全站共用。新成交出现在右上角消息里，可以标已读或清空，没有声音。</p>
         </section>
-        <section class="help-section" id="help-drafts">
-          <h3>挂单草稿</h3>
-          <p class="small">全部草稿（含决策理由）。否决、延后、我已下单只改本地。确认下单要在已登录面板上再点一次，交易开关默认关闭。不屏蔽预防性提示。收到推送本身不是确认。超过硬限制要再确认一次。没有不再询问。说一句话只生成草稿，不会自动下单。AI 草稿打开后到「下单」页改完再确认。</p>
-        </section>
         <section class="help-section" id="help-place">
-          <h3>下单</h3>
-          <p class="small">选股、持仓、挂单与下单页统一复用右侧专业交易抽屉：支持正股与单腿期权、持仓行点选平仓/止盈止损 OCA、语音下单以及草稿回填。核对窗点「确认提交」即通过 Gateway 1-RTT 直发，不再另要口头「可以」。交易开关未打开或 Gateway 处于只读时，仅保存草稿不报单。</p>
+          <h3>统一下单与快捷抽屉</h3>
+          <p class="small">选股、持仓、个股页内嵌与右上角「下单 (Shift+T)」滑出抽屉统一复用单一交易总线（OrderHub）与单一可编辑票据（OrderTicket）：支持 IBKR 默认预设（⚙）、正股按股数/金额切换、语音解析、期权链选价与规则草稿核对。必须经服务端签发 preview_id 并弹出统一核对窗（含交易前/变更/交易后三态 whatIf 保证金预览），点「确认提交」1-RTT 直发 Gateway。交易开关未打开或 Gateway 只读时直接拦截，不再生成前端草稿。</p>
         </section>
         <section class="help-section" id="help-risk">
           <h3>保证金提醒</h3>
@@ -754,13 +648,13 @@
         </section>
         <section class="help-section" id="help-shortcuts">
           <h3>全局导航与快捷键</h3>
-          <p class="small">左侧图标栏按常用频次排列：持仓、选股、报告、AI、挂单、草稿（挂单草稿 / AI 草稿）、下单、新闻、系统（日报 / 保证金提醒 / 状态 / 出站节奏 / 说明）。左上角按钮可收起/展开左栏。</p>
-          <p class="small">顶栏常驻账户脱敏号与关注快捷胶囊（点击直达对应个股详情，「+」进入关注配置）；右上角依次为刷新、退出、日/夜间全站主题切换与消息铃铛。</p>
-          <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Cmd/Ctrl+J 开关底部 AI 副驾悬浮命令胶囊，Option+Space 按住说话直传原生音频；持仓与选股列表支持双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
+          <p class="small">左侧图标栏按常用频次排列：持仓、选股、报告、AI、订单、新闻、系统（日报 / 保证金提醒 / 状态 / 出站节奏 / 说明）。左上角按钮可收起/展开左栏；右上角「下单 (Shift+T)」随时呼出右侧滑出交易抽屉。</p>
+          <p class="small">顶栏常驻账户脱敏号与关注快捷胶囊（点击直达对应个股详情，「+」进入关注配置）；右上角依次为快捷下单、刷新、退出、日/夜间全站主题切换与消息铃铛。</p>
+          <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Shift+T 随时开关右侧快捷下单抽屉；Cmd/Ctrl+J 开关底部 AI 副驾悬浮命令胶囊，Option+Space 按住说话直传原生音频；持仓与选股列表支持双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
         </section>
         <section class="help-section" id="help-ledger">
           <h3>双人分账报告、持仓与对账</h3>
-          <p class="small">左侧「报告」（#returns）与「成交」（#returns?tab=fills）统一按美东交易日与全美金口径核算：顶部总数显示四舍五入整数（悬停显示 2 位精确小数），明细行统一显示 2 位小数。先按整户真实券商已实现盈亏锚定总账，切换归属人（「合作」/「我」）绝不改变总账，正常买单（已实现盈亏为 0）绝不误判为平空。</p>
+          <p class="small">左侧「报告」（#returns，含「成交记录」#returns?tab=fills 页签；也可从「订单 → 成交明细」直达）统一按美东交易日与全美金口径核算：顶部总数显示四舍五入整数（悬停显示 2 位精确小数），明细行统一显示 2 位小数。先按整户真实券商已实现盈亏锚定总账，切换归属人（「合作」/「我」）绝不改变总账，正常买单（已实现盈亏为 0）绝不误判为平空。</p>
           <p class="small">盘中由 IB Gateway 实时采集并全量回放成交，Flex 日结对账单与可选 T+0 成交确认单用于权威核验及离线补漏（状态区分为「已对账」「Flex补齐」「实时·待核」）。「当前持仓」页签独立展示实盘未平仓浮盈浮亏（IBKR 默认归「我」，全部持仓支持一键切换归属）；做空借券费按当日空头持仓归属个人，融资利息归「我」并单独列示，配合「结算记录」台账自动核算待结利润。</p>
         </section>
         <section class="help-section" id="help-stock">
@@ -826,11 +720,11 @@
         </section>
         <section class="help-section" id="help-order-v2">
           <h3>直接下单 · 条件单 · 单腿期权 · 语音下单</h3>
-          <p class="small">面板下单区与语音下单统一走「极简本地核对窗 → 确认提交 1-RTT 直发 IB Gateway」。核对窗内提供「试算保证金」旁路按钮按需查 whatIf，不阻塞正式下单。</p>
+          <p class="small">全站所有下单入口（右侧抽屉、个股内嵌、AI 副驾与语音解析）统一经服务端 preview_id 摘要锁与 OrderModal 核对窗（前/中/后三态 whatIf 保证金对比 →「确认提交」1-RTT 直发 IB Gateway）。</p>
           <p class="small">支持订单类型：LMT、MKT（仅正股）、STP LMT、LIT（触及限价/反弹买入）、MIT（仅正股）、TRAIL LIMIT（移动止损限价，百分比或金额二选一）、MOC/LOC（仅正股）、OCA（已有持仓独立止盈止损二选一，ocaType=1）。</p>
           <p class="small">条件单支持 IB 云端 5 类条件（价格、涨跌幅、成交量、时间、保证金缓冲）与 AND/OR 组合及满足撤单；挂条件时按 IB 错误 148 规则须用 LMT/MKT。</p>
           <p class="small">单腿期权通过 reqSecDefOptParams 拉取到期日并按 ATM 上下各 8 档切片（≤32 路行情线防超配额），提供买一/Mid/对手价快捷填价与「正股触价触发」快捷条件（盯正股 conId 触发期权 LMT 单）。</p>
-          <p class="small">「当前挂单」页提供本人二次确认的「一键全撤」（reqGlobalCancel），撤销账户内全部挂单（含 TWS 手工挂单）；AI、例程和语音均不能触发全撤。</p>
+          <p class="small">「订单」页提供本人二次确认弹窗的「一键全撤 · 全账户」（reqGlobalCancel），撤销账户内全部活动委托（含 TWS 手工挂单）；AI、例程和语音均不能触发全撤。</p>
         </section>
       </section>
     </section>
@@ -938,30 +832,9 @@
   <script type="application/json" id="list-columns">{{ lists.columns_json }}</script>
   <script type="application/json" id="list-rows-positions">{{ lists.positions_rows_json }}</script>
   <script type="application/json" id="books-orders">{{ snap.open_orders | tojson }}</script>
-  <script type="application/json" id="books-drafts">{{ snap.drafts_pending | tojson }}</script>
+  <script type="application/json" id="books-executions">{{ snap.executions_today | tojson }}</script>
   <script type="application/json" id="list-rows-picks">{{ lists.picks_cells_json }}</script>
   <script type="application/json" id="desk-boot">{{ desk_boot | tojson }}</script>
-  <dialog id="confirm-dialog">
-    <form method="post" id="confirm-form">
-      <h3 id="confirm-title">再次确认</h3>
-      <p id="confirm-short" class="small"></p>
-      <p id="confirm-summary" class="small"></p>
-      <p class="small" id="confirm-over-limit" hidden></p>
-      <p class="small" id="confirm-price-row" hidden>新限价 <input id="confirm-limit" name="limit_price" inputmode="decimal" aria-label="新限价"></p>
-      <p class="small" id="confirm-stop-row" hidden>新止损触发价 <input id="confirm-stop" name="stop_price" inputmode="decimal" aria-label="新止损触发价"></p>
-      <div class="small" id="confirm-opt-quotes" hidden></div>
-      <p class="small">保证金影响（whatIf）：<span id="confirm-margin"></span></p>
-      <div class="draft-actions">
-        <button class="btn danger" type="submit" id="confirm-submit" disabled>确认提交</button>
-        <button class="btn" type="button" id="confirm-close">返回</button>
-      </div>
-      <input type="hidden" name="ack_warnings" value="0">
-      <input type="hidden" name="ack_over_limit" id="confirm-ack-over" value="0">
-      <input type="hidden" name="confirm_token" id="confirm-token" value="">
-      <input type="hidden" name="order_id" id="confirm-order-id" value="">
-      <input type="hidden" name="csrf_token" id="confirm-csrf-token" value="{{ csrf_token or '' }}">
-    </form>
-  </dialog>
   <script src="/static/page-lifecycle.js"></script>
   <script src="/static/desk-core.js"></script>
   <script src="/static/draft-card.js"></script>
@@ -975,6 +848,8 @@
   <script src="/static/watchlist.js"></script>
   <script src="/static/news.js"></script>
   <script src="/static/fill-notices.js"></script>
+  <script src="/static/order-modal.js?v={{ asset_v() }}"></script>
+  <script src="/static/order-hub.js?v={{ asset_v() }}"></script>
   <script src="/static/order-ticket-opt.js"></script>
   <script src="/static/desk-range-pricer.js?v={{ asset_v() }}"></script>
   <script src="/static/order-ticket.js?v={{ asset_v() }}"></script>

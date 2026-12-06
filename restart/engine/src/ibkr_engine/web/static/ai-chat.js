@@ -974,8 +974,16 @@
       fetch("/api/order-ticket/preview-record/" + encodeURIComponent(previewId), { credentials: "same-origin" })
         .then(function (r) { return r && r.ok ? r.json() : null; })
         .then(function (rec) {
-          if (rec && rec.ok && root.IbkrOrderTicket && root.IbkrOrderTicket.openPreviewFromServer) {
-            root.IbkrOrderTicket.openPreviewFromServer(rec);
+          if (!rec || !rec.ok) return;
+          if (root.OrderHub && root.OrderHub.openPreviewFromServer) {
+            root.OrderHub.openPreviewFromServer(rec);
+          } else if (root.OrderModal && root.OrderModal.openPreview) {
+            root.OrderModal.openPreview({
+              sheet: rec.sheet,
+              previewId: rec.preview_id,
+              aiInitiated: !!rec.ai_initiated,
+              payload: rec.canonical_payload,
+            });
           }
         })
         .catch(function () {});

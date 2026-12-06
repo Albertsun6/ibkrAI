@@ -23,30 +23,34 @@ def test_books_pages_stay_on_the_longbridge_shell():
     assert 'id="vBooks"' in HTML
     assert 'id="books-title"' in HTML
     assert 'id="books-orders"' in HTML
-    assert 'id="books-drafts"' in HTML
+    assert 'id="books-drafts"' not in HTML
+    assert 'id="fills-data"' in HTML
     assert "/static/desk-books.js" in HTML
     assert HTML.index("/static/desk-books.js") < HTML.index("/static/desk.js")
     view = HTML.split('id="vBooks"', 1)[1].split('id="books-side"', 1)[0]
     for phrase in ("说明", "这页现在不能", "正在向", "只写草稿"):
         assert phrase not in view
     assert "function isBooksHash" in DESK
-    assert 'id === "positions" || id === "orders" || id === "place"' in DESK
+    assert 'id === "positions" || id === "orders"' in DESK
+    assert 'id === "place"' not in DESK
     assert "books ? \"books:\" + id" in DESK
     assert 'document.body.classList.toggle("desk-legacy", !desk);' in DESK
     chrome = DESK.split("function syncChrome", 1)[1].split("function viewportSymbols", 1)[0]
     assert "DeskBooks.open(id)" in chrome
     assert "DeskBooks.close" in chrome
     assert 'class="qt"' in view
-    place = HTML.split('id="page-place"', 1)[1].split('id="page-risk"', 1)[0]
-    assert 'id="place-pro-ticket"' in place
-    assert "data-order-ticket" in place
-    assert 'id="order-form"' not in place
-    assert 'id="confirm-dialog"' in HTML
+    assert 'id="page-place"' not in HTML
+    assert 'id="page-drafts"' not in HTML
+    assert 'id="btn-quick-order"' in HTML
+    assert 'id="order-form"' not in HTML
+    assert 'id="confirm-dialog"' not in HTML
+    assert 'window.OrderModal' in (WEB / "static" / "order-modal.js").read_text(encoding="utf-8")
+    assert 'window.OrderHub' in (WEB / "static" / "order-hub.js").read_text(encoding="utf-8")
     assert "font-size: 11px" not in CSS
     assert CSS.count("font-size: 10px") == 1
     assert ".desk-app .bbo .tg" in CSS
     assert "font-size: 12px" not in CSS
-    assert "#books-place" in CSS
+    assert ".ot-global-drawer" in (WEB / "static" / "order-ticket.css").read_text(encoding="utf-8")
     assert "font-size: var(--fs-base)" in CSS
 
 
@@ -114,13 +118,14 @@ if (!off.length) throw new Error("no release");
 const gone = JSON.parse(off[off.length - 1].body);
 if (gone.active || gone.symbols.length || gone.indices || gone.book) throw new Error("release " + off[off.length - 1].body);
 books.open("orders");
-books.open("place");
+if (!life.stats().scopes["desk-orders"]) throw new Error("orders scope missing");
+books.open("positions");
 if (life.stats().scopes["desk-orders"]) throw new Error("orders scope left");
-if (!life.stats().scopes["desk-place"]) throw new Error("place scope");
+if (!life.stats().scopes["desk-positions"]) throw new Error("positions scope missing");
 books.close({ keepLines: true });
 const beacons = posts.filter((item) => item.beacon).length;
 if (beacons !== off.length) throw new Error("kept lines still released");
-if (intervals.length) throw new Error("place timer left");
+if (intervals.length) throw new Error("timer left after close");
 console.log("ok");
 """
     proc = subprocess.run(
@@ -139,13 +144,14 @@ def test_dashboard_still_serves_place_form(engine):
     text = page.text
     assert 'id="vBooks"' in text
     assert 'id="books-orders"' in text
-    assert 'id="place-pro-ticket"' in text
-    assert "data-order-ticket" in text
+    assert 'id="btn-quick-order"' in text
+    assert "order-modal.js" in text
+    assert "order-hub.js" in text
+    assert "order-ticket.js" in text
+    assert 'id="page-place"' not in text
     assert 'id="order-form"' not in text
     orders = json.loads(text.split('id="books-orders">', 1)[1].split("</script>", 1)[0])
-    drafts = json.loads(text.split('id="books-drafts">', 1)[1].split("</script>", 1)[0])
     assert isinstance(orders, list)
-    assert isinstance(drafts, list)
 
 
 def test_positions_row_and_actions_slide_out_unified_ticket():
@@ -203,6 +209,12 @@ const window = {
   IbkrOrderTicket: {
     get() { return { selectContract(spec) { selectedSpecs.push(spec); } }; }
   },
+  OrderHub: {
+    openGlobalDrawer(spec) {
+      openedDrawer += 1;
+      return { selectContract(s) { selectedSpecs.push(s); } };
+    }
+  },
   setTimeout() { return 1; },
   clearTimeout() {},
   setInterval() { return 1; },
@@ -211,6 +223,7 @@ const window = {
   AbortController: class { constructor() { this.signal = {}; } abort() {} },
   localStorage: { getItem() { return null; }, setItem() {} }
 };
+let openedDrawer = 0;
 window.window = window;
 vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
@@ -229,7 +242,7 @@ elements["books-tb"]._fire("click", {
     }
   }
 });
-if (elements["books-side"].hidden !== false) throw new Error("drawer did not open on option OCA click");
+if (openedDrawer !== 1) throw new Error("OrderHub global drawer did not open on option OCA click");
 if (selectedSpecs.length !== 1) throw new Error("selectContract not called");
 const spec = selectedSpecs[0];
 if (spec.secType !== "OPT" || spec.symbol !== "AAPL" || spec.strike !== 190 || spec.right !== "C" || spec.action !== "oca") {

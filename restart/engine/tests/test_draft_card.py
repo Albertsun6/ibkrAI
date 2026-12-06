@@ -217,19 +217,15 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
     assert "三条腿" in message
     draft = engine.store.list_drafts()[-1]
     client = TestClient(create_app(engine))
-    page = client.get("/")
-    text = page.text
-    pending = text.split('id="draft-pending"', 1)[1].split("</tbody>", 1)[0]
-    assert draft.id[:8].upper() in pending
-    assert "AAPL" in pending
-    assert "1,800.00" in pending
-    assert "还剩" in pending and "满 15 分钟不能确认" in pending
-    assert ">打开</a>" in pending and ">否决</button>" in pending
-    assert "口头「可以」只确认这一张" not in pending
-    assert f">{draft.id}<" not in pending
-    assert 'data-leg="parent"' not in pending
-    assert "没有不再询问" in text
-    assert 'type="checkbox"' not in text.split('id="confirm-dialog"', 1)[-1].split("</dialog>", 1)[0]
+    snap = client.get("/api/snapshot").json()
+    pending_row = next(row for row in snap["drafts_pending"] if row["id"] == draft.id)
+    assert pending_row["short_id"] == draft.id[:8].upper()
+    assert pending_row["symbol"] == "AAPL"
+    assert pending_row["notional_usd"] == 1800.0
+    assert "还剩" in pending_row["expiry_zh"] and "满 15 分钟不能确认" in pending_row["expiry_zh"]
+    modal_js = (Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static" / "order-modal.js").read_text(encoding="utf-8")
+    assert 'type="checkbox"' not in modal_js
+    assert "没有不再询问" in modal_js
 
     edited = client.post(
         f"/actions/draft-fields/{draft.id}",
@@ -241,8 +237,8 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
     assert fresh.limit_price == 181
     assert (fresh.extra or {})["field_origin"]["parent.limit_price"] == "user"
     assert (fresh.extra or {})["field_origin"].get("parent.qty", "ai") == "ai"
-    again = client.get("/")
-    assert "峰哥改过" not in again.text.split('id="draft-pending"', 1)[1].split("</tbody>", 1)[0]
+    again_row = next(row for row in client.get("/api/snapshot").json()["drafts_pending"] if row["id"] == draft.id)
+    assert again_row["field_origin"]["parent.limit_price"] == "user"
 
     token = client.get(f"/actions/confirm-token/{draft.id}").json()["token"]
     assert token
@@ -252,7 +248,7 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
         follow_redirects=False,
     )
     assert blocked.status_code == 303
-    notice = client.get("/").text
+    notice = client.get("/api/snapshot").json()["confirm_notice"]
     assert "超过硬限制" in notice
     assert "没有不再询问" in notice
     assert engine.store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
@@ -263,7 +259,7 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
         follow_redirects=False,
     )
     assert skipped.status_code == 303
-    assert "没有不再询问" in client.get("/").text
+    assert "没有不再询问" in client.get("/api/snapshot").json()["confirm_notice"]
     assert engine.store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
 
     done = client.post(
@@ -272,7 +268,7 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
         follow_redirects=False,
     )
     assert done.status_code == 303
-    final = client.get("/").text
+    final = client.get("/api/snapshot").json()["confirm_notice"]
     assert "交易开关未打开" in final
     assert engine.cfg.trading_enabled is False
 
@@ -321,9 +317,9 @@ def test_expired_draft_cannot_be_confirmed(engine, clock):
     draft = engine.store.list_drafts()[-1]
     clock.advance(16 * 60)
     client = TestClient(create_app(engine))
-    page = client.get("/")
-    assert "已过期，不能确认" in page.text
-    assert f'href="#place?draft={draft.id}"' in page.text
+    snap = client.get("/api/snapshot").json()
+    exp_row = next(row for row in snap["drafts_pending"] if row["id"] == draft.id)
+    assert "已过期，不能确认" in exp_row["expiry_zh"]
     token = client.get(f"/actions/confirm-token/{draft.id}")
     assert token.status_code == 400
     assert "15 分钟" in token.json()["error"]

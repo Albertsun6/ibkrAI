@@ -31,7 +31,8 @@ def test_dashboard_opens_without_cookie_or_token(engine, monkeypatch):
     assert gone.status_code == 404
     assert 'action="/actions/submit"' not in page.text
     assert 'action="/actions/pause"' in page.text
-    assert "否决" in page.text
+    assert "待峰哥确认" in page.text
+    assert "订单" in page.text
     assert "infobar" in page.text
     assert "无法自动确认" in page.text
     assert "未能从 IB Gateway/TWS 确认" not in page.text

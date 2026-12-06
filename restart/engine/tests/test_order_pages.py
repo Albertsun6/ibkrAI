@@ -52,23 +52,25 @@ def test_nav_has_order_and_ai_draft_pages_and_no_position_popup():
     nav = HTML.split('<nav class="page-nav"', 1)[1].split("</nav>", 1)[0]
     sidenav = HTML.split('<nav class="sidenav"', 1)[1].split("</nav>", 1)[0]
     assert 'data-nav="place"' not in sidenav
-    assert '<a href="#place" data-page="place">下单</a>' not in nav
-    assert '<a href="#ai-drafts" data-page="ai-drafts">AI 草稿</a>' in nav
-    assert 'id="page-place"' in HTML
-    assert 'id="page-ai-drafts"' in HTML
-    assert 'id="place-pro-ticket"' in HTML
-    assert "data-order-ticket" in HTML
+    assert 'data-nav="drafts"' not in sidenav
+    assert 'data-nav="fills"' not in sidenav
+    assert 'data-nav="orders"' in sidenav
+    assert '<a href="#place"' not in nav
+    assert '<a href="#drafts"' not in nav
+    assert '<a href="#ai-drafts"' not in nav
+    assert 'id="page-place"' not in HTML
+    assert 'id="page-drafts"' not in HTML
+    assert 'id="page-ai-drafts"' not in HTML
+    assert 'id="btn-quick-order"' in HTML
+    assert "order-modal.js" in HTML
+    assert "order-hub.js" in HTML
+    assert "order-ticket.js" in HTML
     assert 'id="order-form"' not in HTML
     positions = HTML.split('id="page-positions"', 1)[1].split('id="page-orders"', 1)[0]
     assert "order-form" not in positions
     assert "order-ticket-popup" not in HTML
     assert "data-position-ticket" not in HTML
     assert "持仓行" not in positions
-    pending = HTML.split('id="page-drafts"', 1)[1].split('id="page-ai-drafts"', 1)[0]
-    assert "render_compact_table" in pending
-    assert "render_pending_card" not in pending
-    assert "render_open_card" not in pending
-    assert 'id="drafts-done-scroll"' in pending
     js = (WEB / "static" / "panel-render.js").read_text(encoding="utf-8")
     render = js.split("function renderDrafts", 1)[1].split("function ", 1)[0]
     assert "DraftCard" not in render
@@ -107,29 +109,50 @@ def test_trading_off_and_readonly_refuse_without_placing(engine, fake):
     engine.order_client = gateway
     engine.start()
     client = TestClient(create_app(engine))
+    assert client.post("/actions/place-order", data={"symbol": "AAPL"}).status_code == 404
     before = len(engine.store.list_drafts())
+    prv = client.post(
+        "/api/order-ticket/preview",
+        json={"symbol": "AAPL", "side": "BUY", "qty": 1, "order_type": "LMT", "limit_price": 180},
+    ).json()
     off = client.post(
-        "/actions/place-order",
-        data={"symbol": "AAPL", "side": "BUY", "qty": "1", "order_type": "LMT", "price": "180"},
-        follow_redirects=False,
+        "/api/order-ticket/commit",
+        json={
+            "confirmed": True,
+            "preview_id": prv["preview_id"],
+            "symbol": "AAPL",
+            "side": "BUY",
+            "qty": 1,
+            "order_type": "LMT",
+            "limit_price": 180,
+        },
     )
-    assert off.status_code == 303
+    assert off.status_code == 403
+    assert off.json()["ok"] is False
     assert gateway.calls == []
     assert len(engine.store.list_drafts()) == before
-    page = client.get("/")
-    assert TRADING_OFF_ZH in page.text or "交易开关未打开" in page.text
 
     engine.cfg = replace(engine.cfg, trading_enabled=True)
     fake.set_readonly(confirmed=True)
+    prv2 = client.post(
+        "/api/order-ticket/preview",
+        json={"symbol": "AAPL", "side": "BUY", "qty": 1, "order_type": "LMT", "limit_price": 180},
+    ).json()
     blocked = client.post(
-        "/actions/place-order",
-        data={"symbol": "AAPL", "side": "BUY", "qty": "1", "order_type": "LMT", "price": "180"},
-        follow_redirects=False,
+        "/api/order-ticket/commit",
+        json={
+            "confirmed": True,
+            "preview_id": prv2["preview_id"],
+            "symbol": "AAPL",
+            "side": "BUY",
+            "qty": 1,
+            "order_type": "LMT",
+            "limit_price": 180,
+        },
     )
-    assert blocked.status_code == 303
+    assert blocked.status_code == 403
     assert gateway.calls == []
     assert len(engine.store.list_drafts()) == before
-    assert READONLY_ZH in client.get("/").text
 
 
 def test_direct_place_when_enabled_and_not_readonly(engine, fake):
@@ -139,12 +162,24 @@ def test_direct_place_when_enabled_and_not_readonly(engine, fake):
     fake.set_readonly(confirmed=False)
     engine.start()
     client = TestClient(create_app(engine))
+    prv = client.post(
+        "/api/order-ticket/preview",
+        json={"symbol": "AAPL", "side": "BUY", "qty": 2, "order_type": "LMT", "limit_price": 180},
+    ).json()
     sent = client.post(
-        "/actions/place-order",
-        data={"symbol": "AAPL", "side": "BUY", "qty": "2", "order_type": "LMT", "price": "180"},
-        follow_redirects=False,
+        "/api/order-ticket/commit",
+        json={
+            "confirmed": True,
+            "preview_id": prv["preview_id"],
+            "symbol": "AAPL",
+            "side": "BUY",
+            "qty": 2,
+            "order_type": "LMT",
+            "limit_price": 180,
+        },
     )
-    assert sent.status_code == 303
+    assert sent.status_code == 200
+    assert sent.json()["placed"] is True
     live = [call for call in gateway.calls if not isinstance(call, tuple) and not call.whatIf]
     assert len(live) == 1
     assert live[0].action == "BUY"
@@ -152,15 +187,26 @@ def test_direct_place_when_enabled_and_not_readonly(engine, fake):
     assert float(live[0].totalQuantity) == 2
     draft = engine.store.list_drafts()[-1]
     assert draft.state == DraftState.SUBMITTED
-    assert str((draft.extra or {}).get("source") or "") == "panel"
+    assert str((draft.extra or {}).get("source") or "") == "ticket"
     assert draft.id not in {row.id for row in engine._drafts_pending()}
-    assert "已提交" in client.get("/").text
+
+    prv_mkt = client.post(
+        "/api/order-ticket/preview",
+        json={"symbol": "AAPL", "side": "SELL", "qty": 3, "order_type": "MKT"},
+    ).json()
     market = client.post(
-        "/actions/place-order",
-        data={"symbol": "AAPL", "side": "SELL", "qty": "3", "order_type": "MKT", "price": ""},
-        follow_redirects=False,
+        "/api/order-ticket/commit",
+        json={
+            "confirmed": True,
+            "preview_id": prv_mkt["preview_id"],
+            "symbol": "AAPL",
+            "side": "SELL",
+            "qty": 3,
+            "order_type": "MKT",
+        },
     )
-    assert market.status_code == 303
+    assert market.status_code == 200
+    assert market.json()["placed"] is True
     markets = [call for call in gateway.calls if not isinstance(call, tuple) and not call.whatIf and call.orderType == "MKT"]
     assert len(markets) == 1
     assert float(markets[0].lmtPrice) == 0
@@ -178,12 +224,8 @@ def test_chat_still_only_creates_a_draft(engine):
     assert draft.state == DraftState.PENDING_CONFIRM
     assert "草稿" in message or draft.symbol == "AAPL"
     client = TestClient(create_app(engine))
-    page = client.get("/")
-    assert f'href="#place?draft={draft.id}"' in page.text
-    visible_pending = _visible(page.text.split('id="draft-pending"', 1)[1].split("</tbody>", 1)[0])
-    assert draft.id not in visible_pending
-    assert "口头" not in visible_pending
-    assert "draft-card" not in page.text.split('id="draft-pending"', 1)[1].split("</tbody>", 1)[0]
+    snap = client.get("/api/snapshot").json()
+    assert any(item["id"] == draft.id for item in snap["drafts_pending"])
     filled = client.get("/api/order-form", params={"draft_id": draft.id})
     body = filled.json()
     assert body["symbol"] == "AAPL"
@@ -191,10 +233,10 @@ def test_chat_still_only_creates_a_draft(engine):
     assert body["qty"] == 10
     assert body["price"] == 180
     assert body["notional"] == 1800
-    veto = client.post(f"/actions/veto/{draft.id}", data={"return_page": "ai-drafts"}, follow_redirects=False)
+    veto = client.post(f"/actions/veto/{draft.id}", data={"return_page": "orders"}, follow_redirects=False)
     assert veto.status_code == 303
-    assert veto.headers["location"].endswith("#ai-drafts")
+    assert veto.headers["location"].endswith("#orders")
     assert engine.store.get_draft(draft.id).state == DraftState.VETOED
     assert gateway.calls == []
-    gone = client.get("/")
-    assert f'href="#place?draft={draft.id}"' not in gone.text
+    gone = client.get("/api/snapshot").json()
+    assert all(item["id"] != draft.id for item in gone["drafts_pending"])

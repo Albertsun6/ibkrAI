@@ -179,8 +179,8 @@ def test_eclient_allowlist_runtime():
         assert_allowed("reqOpenOrders")
     with pytest.raises(WriteAccessForbidden):
         assert_allowed("reqAutoOpenOrders")
-    with pytest.raises(MethodNotAllowed):
-        assert_allowed("reqCompletedOrders")
+    # 已完成的只读订单回放已列入 ALLOWED_ECLIENT_METHODS，仅允许只读同步
+    assert_allowed("reqCompletedOrders")
     with pytest.raises(OrderSubmitForbidden):
         assert_allowed("reqGlobalCancel")
     # #52 第一版把 reqContractDetails / reqHistoricalData 加进了只读名单；其余查询仍不放。
@@ -193,13 +193,17 @@ def test_eclient_allowlist_runtime():
         def reqPositions(self) -> str:
             return "ok"
 
-        def reqCompletedOrders(self, done: bool) -> None:
+        def reqCompletedOrders(self, api_only: bool) -> str:
+            return f"completed:{api_only}"
+
+        def reqScannerSubscription(self) -> None:
             raise AssertionError("不该走到真方法")
 
     wrapped = AllowlistedClient(Dummy())
     assert wrapped.reqPositions() == "ok"
+    assert wrapped.reqCompletedOrders(False) == "completed:False"
     with pytest.raises(MethodNotAllowed):
-        wrapped.reqCompletedOrders(False)
+        wrapped.reqScannerSubscription()
 
 
 def test_verify_readonly_script_never_binds():

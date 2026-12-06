@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import secrets
+import threading
 import uuid
 from datetime import date, timedelta
 from types import SimpleNamespace
@@ -13,6 +15,36 @@ from typing import Any
 from ibkr_engine.company_names import cached_company_names, display_company_name, lookup_company
 from ibkr_engine.constants import CONFIRM_TTL_MIN
 from ibkr_engine.models import DraftState, OrderIntent
+
+_SOURCE_DRAFT_LOCK = threading.Lock()
+_SOURCE_DRAFT_INFLIGHT: set[str] = set()
+
+
+def _ticket_payload_digests(prepared: Any, raw: dict | None = None) -> tuple[str, str]:
+    from ibkr_engine.order_preview import (
+        canonicalize_ticket_payload,
+        frozen_payload_from_prepared,
+        ticket_digest,
+    )
+
+    frozen = frozen_payload_from_prepared(raw or {}, prepared)
+    canon = canonicalize_ticket_payload(frozen)
+    return ticket_digest(canon, zero_con_id=False), ticket_digest(canon, zero_con_id=True)
+
+
+def _hash_risk_digest(*, need_ack: bool, need_over_limit: bool, warnings: list[str], message: str) -> str:
+    blob = json.dumps(
+        {
+            "need_ack": bool(need_ack),
+            "need_over_limit_ack": bool(need_over_limit),
+            "warnings": [str(w) for w in (warnings or [])],
+            "message": str(message or ""),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
 def order_form_public(rt: Any, draft_id: str, draft_view_fn: Any) -> dict | None:
@@ -690,10 +722,26 @@ def order_ticket_preview(
     }
 
 
-def write_ticket_draft(rt: Any, prepared: Any, *, skip_whatif: bool = True, client_nonce: str = ""):
+def write_ticket_draft(
+    rt: Any,
+    prepared: Any,
+    *,
+    skip_whatif: bool = True,
+    client_nonce: str = "",
+    raw: dict | None = None,
+):
     expires = (rt.clock.now_utc() + timedelta(minutes=CONFIRM_TTL_MIN)).isoformat()
     clean_nonce = re.sub(r"[^a-zA-Z0-9_-]+", "", str(client_nonce or ""))[:64]
     idem_key = f"ticket:{prepared.symbol}:{clean_nonce}" if clean_nonce else f"ticket:{uuid.uuid4().hex}"
+    dig_exact, dig_nocon = _ticket_payload_digests(prepared, raw)
+    if clean_nonce:
+        existing = rt.store.get_by_idempotency(idem_key)
+        if existing is not None:
+            saved_exact = str((existing.extra or {}).get("payload_digest") or "")
+            saved_nocon = str((existing.extra or {}).get("payload_digest_nocon") or "")
+            if saved_exact and dig_exact != saved_exact and dig_nocon != saved_nocon:
+                raise ValueError("conflict")
+    source_draft_id = str((raw or {}).get("draft_id") or "").strip()
     extra = {
         "source": prepared.source or "ticket",
         "intent": prepared.intent,
@@ -730,7 +778,11 @@ def write_ticket_draft(rt: Any, prepared: Any, *, skip_whatif: bool = True, clie
         "expires_at": expires,
         "commission_est": prepared.commission,
         "gap_warning_zh": prepared.gap_warning_zh,
+        "payload_digest": dig_exact,
+        "payload_digest_nocon": dig_nocon,
     }
+    if source_draft_id:
+        extra["source_draft_id"] = source_draft_id
     if prepared.quote_last > 0:
         extra["quote"] = {
             "last": prepared.quote_last,
@@ -781,24 +833,10 @@ def order_ticket_commit(
     preview_id: str = "",
     ai_initiated: bool = False,
 ) -> dict:
-    from ibkr_engine.order_ticket import owner_confirmation_error
+    from ibkr_engine.order_ticket import clean_symbol, owner_confirmation_error
 
     raw_dict = dict(raw or {})
     pid = str(preview_id or raw_dict.get("preview_id") or "").strip()
-    is_ai = bool(
-        ai_initiated
-        or raw_dict.get("ai_initiated")
-        or str(raw_dict.get("source") or "").strip().lower() == "ai_preview"
-    )
-    if is_ai and not pid:
-        return {
-            "ok": False,
-            "placed": False,
-            "confirmation_waived": False,
-            "draft_id": "",
-            "status_code": 400,
-            "message": "AI 发起的下单必须绑定有效的预览单号 preview_id",
-        }
     if not confirmed:
         prepared, err = prepare_order_ticket(rt, raw_dict)
         if prepared is None:
@@ -811,26 +849,98 @@ def order_ticket_commit(
             "sheet": prepared.sheet,
             "message": "还没有确认",
         }
+    if not pid:
+        return {
+            "ok": False,
+            "placed": False,
+            "confirmation_waived": False,
+            "draft_id": "",
+            "status_code": 400,
+            "message": "缺少下单预览凭证 preview_id，请先点击预览并核对",
+        }
 
-    commit_source_raw = raw_dict
-    consumed_ai = False
-    if pid:
-        consumed, perr = _previews_store(rt).consume(pid, raw_dict, strict_match=True)
-        if consumed is None:
+    nonce = str(client_nonce or raw_dict.get("client_nonce") or "").strip()
+    clean_nonce = re.sub(r"[^a-zA-Z0-9_-]+", "", nonce)[:64]
+    if clean_nonce:
+        sym_hint = clean_symbol(str(raw_dict.get("symbol") or ""))
+        existing = rt.store.get_by_idempotency(f"ticket:{sym_hint}:{clean_nonce}") if sym_hint else None
+        if existing is not None:
+            cand_prep, _cand_err = prepare_order_ticket(rt, raw_dict)
+            if cand_prep is not None:
+                cand_exact, cand_nocon = _ticket_payload_digests(cand_prep, raw_dict)
+                saved_exact = str((existing.extra or {}).get("payload_digest") or "")
+                saved_nocon = str((existing.extra or {}).get("payload_digest_nocon") or "")
+                if saved_exact and cand_exact != saved_exact and cand_nocon != saved_nocon:
+                    return {
+                        "ok": False,
+                        "placed": False,
+                        "status": "conflict",
+                        "status_code": 409,
+                        "confirmation_waived": False,
+                        "draft_id": "",
+                        "message": "幂等键 client_nonce 与历史下单参数不一致，拒绝重放",
+                    }
+            if existing.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
+                return {
+                    "ok": True,
+                    "placed": True,
+                    "duplicate_prevented": True,
+                    "status": existing.state.value,
+                    "confirmation_waived": False,
+                    "draft_id": existing.id,
+                    "order_id": existing.ib_order_id,
+                    "sheet": cand_prep.sheet if cand_prep else {},
+                    "message": "同一确认请求已受理，跳过重复下单",
+                    "toast": "已提交",
+                }
+            if existing.state == DraftState.SUBMITTING:
+                return {
+                    "ok": False,
+                    "placed": False,
+                    "duplicate_prevented": True,
+                    "status": existing.state.value,
+                    "confirmation_waived": False,
+                    "draft_id": existing.id,
+                    "sheet": cand_prep.sheet if cand_prep else {},
+                    "message": "同一草稿正在提交中，请勿重复下单",
+                    "toast": "正在提交中",
+                }
+            if existing.state == DraftState.PENDING_CONFIRM:
+                return {
+                    "ok": False,
+                    "placed": False,
+                    "status": "conflict",
+                    "status_code": 409,
+                    "confirmation_waived": False,
+                    "draft_id": existing.id,
+                    "message": "该幂等键正在等待风险二次确认，请在核对弹窗中完成提交",
+                }
             return {
                 "ok": False,
                 "placed": False,
+                "status": "conflict",
+                "status_code": 409,
                 "confirmation_waived": False,
                 "draft_id": "",
-                "status_code": 400,
-                "message": perr,
+                "message": "该幂等键对应的历史请求已结束，请重新发起预览",
             }
-        commit_source_raw = dict(consumed["frozen_payload"])
-        if client_nonce:
-            commit_source_raw["client_nonce"] = client_nonce
-        elif raw_dict.get("client_nonce"):
-            commit_source_raw["client_nonce"] = raw_dict.get("client_nonce")
-        consumed_ai = bool(consumed.get("ai_initiated"))
+
+    consumed, perr = _previews_store(rt).consume(pid, raw_dict, strict_match=True)
+    if consumed is None:
+        return {
+            "ok": False,
+            "placed": False,
+            "confirmation_waived": False,
+            "draft_id": "",
+            "status_code": 400,
+            "message": perr,
+        }
+    commit_source_raw = dict(consumed["frozen_payload"])
+    if nonce:
+        commit_source_raw["client_nonce"] = nonce
+    elif raw_dict.get("client_nonce"):
+        commit_source_raw["client_nonce"] = raw_dict.get("client_nonce")
+    consumed_ai = bool(consumed.get("ai_initiated") or ai_initiated)
 
     prepared, err = prepare_order_ticket(rt, commit_source_raw)
     if prepared is None:
@@ -855,84 +965,169 @@ def order_ticket_commit(
             "draft_id": "",
             "message": block,
         }
-    nonce = str(client_nonce or (raw or {}).get("client_nonce") or "").strip()
-    draft = write_ticket_draft(rt, prepared, client_nonce=nonce)
-    if draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
-        return {
-            "ok": True,
-            "placed": True,
-            "duplicate_prevented": True,
-            "status": draft.state.value,
-            "confirmation_waived": False,
-            "draft_id": draft.id,
-            "order_id": draft.ib_order_id,
-            "sheet": prepared.sheet,
-            "message": "同一确认请求已受理，跳过重复下单",
-            "toast": "已提交",
-        }
-    if draft.state == DraftState.SUBMITTING:
-        return {
-            "ok": False,
-            "placed": False,
-            "duplicate_prevented": True,
-            "status": draft.state.value,
-            "confirmation_waived": False,
-            "draft_id": draft.id,
-            "sheet": prepared.sheet,
-            "message": "同一草稿正在提交中，请勿重复下单",
-            "toast": "正在提交中",
-        }
-    readonly = bool(rt.broker.readonly_status().confirmed)
-    if not rt.cfg.trading_enabled or readonly:
-        return {
-            "ok": True,
-            "placed": False,
-            "status": "draft",
-            "confirmation_waived": False,
-            "draft_id": draft.id,
-            "sheet": prepared.sheet,
-            "message": "已写成草稿",
-            "toast": "已写成草稿",
-        }
-    outcome = rt._confirm_order_page_click(
-        draft.id,
-        actor or "panel",
-        ack_warnings=ack_warnings,
-        ack_over_limit=ack_over_limit,
-    )
-    placed = bool(outcome.get("ok"))
-    msg = str(outcome.get("message") or "")
-    need_ack = bool(outcome.get("need_ack"))
-    need_over_limit = bool(outcome.get("need_over_limit_ack") or "超过硬限制" in msg)
+
     source_draft_id = str((raw or {}).get("draft_id") or "").strip()
-    if placed and source_draft_id and source_draft_id != draft.id:
-        old = rt.store.get_draft(source_draft_id)
-        if old is not None and old.state in {DraftState.DRAFT, DraftState.PENDING_CONFIRM}:
-            rt.store.transition(old.id, DraftState.VETOED, f"superseded:{draft.id}")
-    res = {
-        "ok": placed,
-        "placed": placed,
-        "status": outcome.get("status"),
-        "confirmation_waived": False,
-        "draft_id": draft.id,
-        "order_id": outcome.get("order_id"),
-        "sheet": prepared.sheet,
-        "message": msg,
-        "toast": "已提交" if placed else msg,
-    }
-    if not placed and (need_ack or need_over_limit):
-        token, _terr = rt.issue_confirm_token(draft.id, action="submit")
-        res["confirm_token"] = token
-        res["need_ack"] = need_ack
-        res["need_over_limit_ack"] = need_over_limit
-        res["warnings"] = list(outcome.get("warnings") or [])
-        res["margin"] = str(outcome.get("margin") or "")
-    return res
+    locked_source_id = ""
+    if source_draft_id:
+        with _SOURCE_DRAFT_LOCK:
+            if source_draft_id in _SOURCE_DRAFT_INFLIGHT:
+                return {
+                    "ok": False,
+                    "placed": False,
+                    "status": "conflict",
+                    "status_code": 409,
+                    "confirmation_waived": False,
+                    "draft_id": "",
+                    "message": "源草稿正在提交中，请勿并发重复下单",
+                }
+            old = rt.store.get_draft(source_draft_id)
+            if old is None or old.state not in {DraftState.DRAFT, DraftState.PENDING_CONFIRM}:
+                return {
+                    "ok": False,
+                    "placed": False,
+                    "status": "conflict",
+                    "status_code": 409,
+                    "confirmation_waived": False,
+                    "draft_id": "",
+                    "message": "源草稿不存在或已被处理，无法从该草稿下单",
+                }
+            _SOURCE_DRAFT_INFLIGHT.add(source_draft_id)
+            locked_source_id = source_draft_id
+
+    try:
+        readonly = bool(rt.broker.readonly_status().confirmed)
+        if not rt.cfg.trading_enabled:
+            return {
+                "ok": False,
+                "placed": False,
+                "status": "disabled",
+                "status_code": 403,
+                "confirmation_waived": False,
+                "draft_id": "",
+                "sheet": prepared.sheet,
+                "message": "交易开关未打开，禁止提交（不写入草稿）",
+                "toast": "交易开关未打开",
+            }
+        if readonly:
+            return {
+                "ok": False,
+                "placed": False,
+                "status": "readonly",
+                "status_code": 403,
+                "confirmation_waived": False,
+                "draft_id": "",
+                "sheet": prepared.sheet,
+                "message": "IB Gateway 处于只读模式，禁止提交（不写入草稿）",
+                "toast": "Gateway 只读模式",
+            }
+        try:
+            draft = write_ticket_draft(rt, prepared, client_nonce=nonce, raw=commit_source_raw)
+        except ValueError as exc:
+            if str(exc) == "conflict":
+                return {
+                    "ok": False,
+                    "placed": False,
+                    "status": "conflict",
+                    "status_code": 409,
+                    "confirmation_waived": False,
+                    "draft_id": "",
+                    "message": "幂等键 client_nonce 与历史下单参数不一致，拒绝重放",
+                }
+            raise
+        if draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
+            return {
+                "ok": True,
+                "placed": True,
+                "duplicate_prevented": True,
+                "status": draft.state.value,
+                "confirmation_waived": False,
+                "draft_id": draft.id,
+                "order_id": draft.ib_order_id,
+                "sheet": prepared.sheet,
+                "message": "同一确认请求已受理，跳过重复下单",
+                "toast": "已提交",
+            }
+        if draft.state == DraftState.SUBMITTING:
+            return {
+                "ok": False,
+                "placed": False,
+                "duplicate_prevented": True,
+                "status": draft.state.value,
+                "confirmation_waived": False,
+                "draft_id": draft.id,
+                "sheet": prepared.sheet,
+                "message": "同一草稿正在提交中，请勿重复下单",
+                "toast": "正在提交中",
+            }
+        if draft.state != DraftState.PENDING_CONFIRM:
+            return {
+                "ok": False,
+                "placed": False,
+                "status": "conflict",
+                "status_code": 409,
+                "confirmation_waived": False,
+                "draft_id": draft.id,
+                "sheet": prepared.sheet,
+                "message": f"该幂等键状态为 {draft.state_zh}，不能重复提交",
+            }
+
+        # 一阶段提交强制忽略客户端预填的风险放行标志，必须先经过服务端风控判定
+        outcome = rt._confirm_order_page_click(
+            draft.id,
+            actor or "panel",
+            ack_warnings=False,
+            ack_over_limit=False,
+        )
+        placed = bool(outcome.get("ok"))
+        msg = str(outcome.get("message") or "")
+        need_ack = bool(outcome.get("need_ack"))
+        need_over_limit = bool(outcome.get("need_over_limit_ack") or "超过硬限制" in msg)
+        if placed and source_draft_id and source_draft_id != draft.id:
+            old = rt.store.get_draft(source_draft_id)
+            if old is not None and old.state in {DraftState.DRAFT, DraftState.PENDING_CONFIRM}:
+                rt.store.transition(old.id, DraftState.VETOED, f"superseded:{draft.id}")
+        res = {
+            "ok": placed,
+            "placed": placed,
+            "status": outcome.get("status"),
+            "confirmation_waived": False,
+            "draft_id": draft.id,
+            "order_id": outcome.get("order_id"),
+            "sheet": prepared.sheet,
+            "message": msg,
+            "toast": "已提交" if placed else msg,
+        }
+        if not placed and (need_ack or need_over_limit):
+            risk_warnings = list(outcome.get("warnings") or [])
+            risk_digest = _hash_risk_digest(
+                need_ack=need_ack,
+                need_over_limit=need_over_limit,
+                warnings=risk_warnings,
+                message=msg,
+            )
+            fresh = rt.store.get_draft(draft.id) or draft
+            ex = dict(fresh.extra or {})
+            ex["pending_risk_digest"] = risk_digest
+            rt.store.set_extra(draft.id, ex)
+            token, _terr = rt.issue_confirm_token(draft.id, action="submit", risk_digest=risk_digest)
+            res["confirm_token"] = token
+            res["risk_digest"] = risk_digest
+            res["need_ack"] = need_ack
+            res["need_over_limit_ack"] = need_over_limit
+            res["warnings"] = risk_warnings
+            res["margin"] = str(outcome.get("margin") or "")
+        elif not placed:
+            rt._retire_failed_panel_audit(draft.id, outcome)
+        return res
+    finally:
+        if locked_source_id:
+            with _SOURCE_DRAFT_LOCK:
+                _SOURCE_DRAFT_INFLIGHT.discard(locked_source_id)
 
 
 def order_ticket_whatif(rt: Any, raw: dict, *, actor: str = "panel") -> dict:
     """核对窗异步试算保证金/佣金（whatIf），不落库、不发正式单。"""
-    from ibkr_engine.trading.submit import preview_what_if_only
+    from ibkr_engine.trading.submit import preview_what_if_detail
 
     prepared, err = prepare_order_ticket(rt, raw or {})
     if prepared is None:
@@ -973,7 +1168,7 @@ def order_ticket_whatif(rt: Any, raw: dict, *, actor: str = "panel") -> dict:
             "legs": list(prepared.legs or []),
         },
     )
-    outcome = preview_what_if_only(
+    outcome, margin_states = preview_what_if_detail(
         rt.store,
         rt.cfg,
         rt.order_client or rt.broker,
@@ -983,6 +1178,7 @@ def order_ticket_whatif(rt: Any, raw: dict, *, actor: str = "panel") -> dict:
     return {
         "ok": outcome.ok,
         "margin": outcome.margin or "拿不到",
+        "margin_states": margin_states,
         "warnings": list(outcome.warnings or []),
         "message": outcome.message,
     }
@@ -1164,22 +1360,13 @@ def issue_global_cancel_token(rt: Any) -> str:
 
 
 def confirm_global_cancel(rt: Any, token: str, *, actor: str = "panel", channel: str = "panel") -> dict:
-    from ibkr_engine.state_machine import _parse_ts
     from ibkr_engine.trading.submit import global_cancel_confirmed
 
     if str(channel or "").strip().lower() != "panel":
         return {"ok": False, "status": "rejected", "message": "一键全撤仅允许在面板由本人二次确认触发"}
-    raw = rt.store.get_meta("global_cancel_token", "")
-    rt.store.set_meta("global_cancel_token", "")
-    if not raw or not token:
-        return {"ok": False, "status": "rejected", "message": "缺少或已失效的一键全撤确认令牌，请重新点击确认"}
-    try:
-        saved = json.loads(raw)
-    except json.JSONDecodeError:
-        return {"ok": False, "status": "rejected", "message": "一键全撤令牌无效"}
-    exp = _parse_ts(str(saved.get("expires_at") or ""))
-    if saved.get("token") != token or exp is None or exp <= rt.clock.now_utc():
-        return {"ok": False, "status": "rejected", "message": "一键全撤令牌已过期，请重新点击确认"}
+    err = rt.store.claim_global_cancel_token(token, rt.clock.now_utc())
+    if err:
+        return {"ok": False, "status": "rejected", "message": err}
     outcome = global_cancel_confirmed(
         rt.store,
         rt.cfg,
@@ -1229,10 +1416,18 @@ def parse_voice_order_ticket(rt: Any, text: str, *, default_symbol: str = "") ->
         }
     if prepared.limit_price > 0 and payload.get("limit_price") in (None, "", 0):
         payload["limit_price"] = prepared.limit_price
+    issued = _previews_store(rt).issue(
+        payload,
+        prepared,
+        source="voice_ticket",
+        ai_initiated=False,
+        extra_sheet=prepared.sheet,
+    )
     return {
         "ok": True,
         "utterance": text.strip(),
-        "payload": payload,
+        "preview_id": issued["preview_id"],
+        "payload": dict(issued["canonical_payload"]),
         "sheet": prepared.sheet,
         "message": "",
     }

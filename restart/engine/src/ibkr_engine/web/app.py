@@ -41,6 +41,7 @@ from ibkr_engine.web.routes_assistant import _confirm_command, _pending_public, 
 from ibkr_engine.web.routes_desk import register_desk_routes
 from ibkr_engine.web.routes_ledger import register_ledger_routes
 from ibkr_engine.web.routes_options import register_options_routes
+from ibkr_engine.web.routes_orders import register_orders_routes
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=str(HERE / "templates"))
@@ -311,13 +312,6 @@ def create_app(engine: Engine) -> FastAPI:
         """页面行情线数量。只读，给内存验收用。"""
         return {"ok": True, **engine.page_market_lines()}
 
-    @app.post("/api/orders/refresh")
-    def api_refresh_orders():
-        """已登录的面板触发一次 reqAllOpenOrders。5 秒内最多一次。"""
-        result = engine.refresh_open_orders()
-        status = int(result.pop("status", 200 if result.get("ok") else 400))
-        return JSONResponse(result, status_code=status)
-
     @app.get("/api/snapshot")
     def api_snapshot():
         return engine.snapshot()
@@ -385,207 +379,29 @@ def create_app(engine: Engine) -> FastAPI:
         )
 
     @app.post("/actions/pause")
-    def action_pause(request: Request):
+    def action_pause(request: Request, csrf_token: str = Form("")):
+        sec = _sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
         engine.pause(actor_of(request), ip_of(request))
         return RedirectResponse("/", status_code=303)
 
     @app.post("/actions/resume")
-    def action_resume(request: Request):
+    def action_resume(request: Request, csrf_token: str = Form("")):
+        sec = _sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
         engine.resume(actor_of(request), ip_of(request))
         return RedirectResponse("/", status_code=303)
 
-    @app.post("/actions/chat")
-    def action_chat(request: Request, text: str = Form("")):
-        """一句话生成草稿。不报单。"""
-        engine.accept_chat_sentence(text, actor=actor_of(request))
-        return RedirectResponse("/#drafts", status_code=303)
-
-    @app.post("/actions/veto/{draft_id}")
-    def action_veto(draft_id: str, request: Request, return_page: str = Form("")):
-        actor = actor_of(request)
-        try:
-            engine.veto(draft_id, actor, ip_of(request))
-        except Exception as exc:
-            engine.store.audit(actor, "veto_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
-        dest = "/#ai-drafts" if return_page == "ai-drafts" else "/#drafts"
-        return RedirectResponse(dest, status_code=303)
-
-    @app.get("/api/order-form")
-    def api_order_form(request: Request, draft_id: str = ""):
-        """打开 AI 草稿时，下单页用这份字段填充。不报单。"""
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        view = engine.order_form_public(draft_id)
-        if view is None:
-            return JSONResponse({"ok": False, "error": "没有这张草稿"}, status_code=404)
-        return view
-
-    @app.post("/actions/place-order")
-    def action_place_order(
-        request: Request,
-        symbol: str = Form(""),
-        side: str = Form(""),
-        qty: str = Form(""),
-        order_type: str = Form("LMT"),
-        price: str = Form(""),
-        draft_id: str = Form(""),
-        ack_over_limit: str = Form(""),
-        ack_warnings: str = Form(""),
-    ):
-        """下单页确认。手填不进待确认队列。草稿打开后也走这里，不再要口头「可以」。"""
-        outcome = engine.submit_order_form(
-            {
-                "symbol": symbol,
-                "side": side,
-                "qty": qty,
-                "order_type": order_type,
-                "price": price,
-                "draft_id": draft_id,
-                "ack_over_limit": ack_over_limit,
-                "ack_warnings": ack_warnings,
-            },
-            actor=actor_of(request),
-        )
-        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
-        kept = str(outcome.get("draft_id") or "")
-        if outcome.get("ok"):
-            return RedirectResponse("/#place", status_code=303)
-        if kept and not outcome.get("ok"):
-            message = str(outcome.get("message") or "")
-            if outcome.get("need_ack") or "超过硬限制" in message or draft_id:
-                return RedirectResponse(f"/#place?draft={kept}", status_code=303)
-        return RedirectResponse("/#place", status_code=303)
-
-    @app.post("/actions/snooze/{draft_id}")
-    def action_snooze(draft_id: str, request: Request, minutes: int = Form(30)):
-        actor = actor_of(request)
-        try:
-            engine.snooze(draft_id, int(minutes), actor, ip_of(request))
-        except Exception as exc:
-            engine.store.audit(actor, "snooze_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
-        return RedirectResponse("/#drafts", status_code=303)
-
-    @app.get("/actions/confirm-token/{draft_id}")
-    def action_confirm_token(
-        draft_id: str,
-        request: Request,
-        action: str = "submit",
-        limit_price: str = "",
-    ):
-        """打开确认窗时发一张一次性令牌。口头确认不用它。"""
-        price = None
-        if limit_price != "":
-            try:
-                price = float(limit_price)
-            except ValueError:
-                return JSONResponse({"ok": False, "error": "新限价不是数字"}, status_code=400)
-        token, err = engine.issue_confirm_token(draft_id, action=action, limit_price=price)
-        if err:
-            return JSONResponse({"ok": False, "error": err}, status_code=400)
-        return {"ok": True, "token": token}
-
-    @app.post("/actions/draft-fields/{draft_id}")
-    async def action_draft_fields(draft_id: str, request: Request):
-        """改待确认卡片上的数量或价格。改过的格子标成峰哥改过。不报单。"""
-        form = await request.form()
-        updates = {str(key): str(value) for key, value in form.items()}
-        message = engine.revise_draft_fields(draft_id, updates, actor_of(request), ip_of(request))
-        engine.store.set_meta("confirm_notice", message)
-        return RedirectResponse("/#drafts", status_code=303)
-
-    @app.post("/actions/confirm/{draft_id}")
-    def action_confirm(
-        draft_id: str,
-        request: Request,
-        ack_warnings: str = Form(""),
-        confirm_token: str = Form(""),
-        ack_over_limit: str = Form(""),
-        dont_ask_again: str = Form(""),
-        csrf_token: str = Form(""),
-    ):
-        """面板确认。登录会话是第一道，令牌是第二道。超过硬限制还要再确认一次，没有不再询问。"""
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        actor = actor_of(request)
-        credential = {
-            "draft_id": draft_id,
-            "channel": "panel",
-            "confirmed_at": engine.clock.now_utc().isoformat(),
-            "actor": actor,
-            "utterance": "",
-            "confirm_token": confirm_token,
-            "ack_over_limit": ack_over_limit,
-            "dont_ask_again": dont_ask_again,
-        }
-        outcome = engine.confirm_and_submit(draft_id, credential, ack_warnings=ack_warnings == "1")
-        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
-        return RedirectResponse("/#drafts", status_code=303)
-
-    @app.post("/actions/confirm-cancel/{draft_id}")
-    def action_confirm_cancel(
-        draft_id: str,
-        request: Request,
-        confirm_token: str = Form(""),
-        csrf_token: str = Form(""),
-    ):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        actor = actor_of(request)
-        credential = {
-            "draft_id": draft_id,
-            "channel": "panel",
-            "confirmed_at": engine.clock.now_utc().isoformat(),
-            "actor": actor,
-            "utterance": "",
-            "confirm_token": confirm_token,
-        }
-        outcome = engine.confirm_cancel(draft_id, credential)
-        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
-        return RedirectResponse("/#drafts", status_code=303)
-
-    @app.post("/actions/confirm-amend/{draft_id}")
-    def action_confirm_amend(
-        draft_id: str,
-        request: Request,
-        limit_price: str = Form(""),
-        confirm_token: str = Form(""),
-        order_id: str = Form(""),
-        csrf_token: str = Form(""),
-    ):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        actor = actor_of(request)
-        credential = {
-            "draft_id": draft_id,
-            "order_id": order_id,
-            "channel": "panel",
-            "confirmed_at": engine.clock.now_utc().isoformat(),
-            "actor": actor,
-            "utterance": "",
-            "confirm_token": confirm_token,
-        }
-        try:
-            price = float(limit_price)
-        except ValueError:
-            price = 0.0
-        outcome = engine.confirm_amend(draft_id, credential, price)
-        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
-        return RedirectResponse("/#drafts", status_code=303)
-
-    @app.post("/actions/mark-placed/{draft_id}")
-    def action_mark_placed(draft_id: str, request: Request):
-        """只改本地「我已下单」标记，不向 IBKR 报单。"""
-        actor = actor_of(request)
-        try:
-            engine.mark_owner_placed(draft_id, actor, ip_of(request))
-        except Exception as exc:
-            engine.store.audit(actor, "mark_placed_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
-        return RedirectResponse("/#drafts", status_code=303)
-
+    register_orders_routes(
+        app,
+        engine,
+        templates=TEMPLATES,
+        deny_panel_api=deny_panel_api,
+        actor_of=actor_of,
+        ip_of=ip_of,
+    )
     register_desk_routes(
         app,
         engine,

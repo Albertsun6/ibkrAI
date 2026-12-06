@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import sqlite3
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -58,6 +60,7 @@ class EngineStore:
     def __init__(self, conn: sqlite3.Connection, clock: Clock | None = None) -> None:
         self.conn = conn
         self.clock = clock or SystemClock()
+        self._token_lock = threading.RLock()
         self._exec_method_rev = 0
         self._exec_checked_tc = -1
         self._exec_stamp_cache: tuple[int, int, int] = (0, 0, 0)
@@ -228,23 +231,53 @@ class EngineStore:
             )
             return True
 
+    def claim_global_cancel_token(self, token: str, now: datetime) -> str:
+        """在锁内原子读取并单次消费一键全撤令牌。"""
+        if not token:
+            return "缺少或已失效的一键全撤确认令牌，请重新点击确认"
+        with self._token_lock:
+            raw = self.get_meta("global_cancel_token", "")
+            self.set_meta("global_cancel_token", "")
+        if not raw:
+            return "缺少或已失效的一键全撤确认令牌，请重新点击确认"
+        try:
+            saved = json.loads(raw)
+        except json.JSONDecodeError:
+            return "一键全撤令牌无效"
+        exp = _parse_ts(str(saved.get("expires_at") or ""))
+        if saved.get("token") != token or exp is None or exp <= now:
+            return "一键全撤令牌已过期，请重新点击确认"
+        return ""
+
     def release_submit_claim(self, draft_id: str, note: str) -> None:
         draft = self.get_draft(draft_id)
         if draft is None or draft.state != DraftState.SUBMITTING or draft.ib_order_id:
             return
+        src = str((draft.extra or {}).get("source") or "").strip().lower()
+        if src in {"ticket", "voice_ticket", "ai_preview", "panel"} and note != "whatIf 有警告":
+            self.transition(draft_id, DraftState.CANCELLED, note)
+            return
         self.transition(draft_id, DraftState.PENDING_CONFIRM, note)
 
     def recover_stuck_submits(self) -> int:
-        """重启时，正在提交但还没有订单号的草稿回到待确认。有订单号的不动。"""
+        """重启时，正在提交但还没有订单号的记录恢复。直连票据自动作废不留幽灵草稿。"""
         rows = self.conn.execute(
-            "SELECT id, ib_order_id FROM drafts WHERE state = ?",
+            "SELECT id, ib_order_id, extra_json FROM drafts WHERE state = ?",
             (DraftState.SUBMITTING.value,),
         ).fetchall()
         n = 0
         for row in rows:
             if row["ib_order_id"]:
                 continue
-            self.transition(str(row["id"]), DraftState.PENDING_CONFIRM, "重启时没有订单号，回到待确认")
+            extra = loads(row["extra_json"]) if row["extra_json"] else {}
+            src = str((extra or {}).get("source") or "").strip().lower()
+            target = (
+                DraftState.CANCELLED
+                if src in {"ticket", "voice_ticket", "ai_preview", "panel"}
+                else DraftState.PENDING_CONFIRM
+            )
+            note = "重启时没有订单号，直连提交自动作废" if target == DraftState.CANCELLED else "重启时没有订单号，回到待确认"
+            self.transition(str(row["id"]), target, note)
             n += 1
         return n
 
@@ -602,7 +635,17 @@ class EngineStore:
         status = (order.status or "").lower()
         cancelled = status in {"cancelled", "canceled", "apicancelled", "inactive"}
         if cancelled and draft.state not in TERMINAL_STATES:
-            return self.transition(draft.id, DraftState.CANCELLED, "observed cancel", **order_fields)
+            rej = str(getattr(order, "reject_reason", "") or "").strip()
+            if rej:
+                cur_extra = dict(draft.extra or {})
+                cur_extra["reject_reason"] = rej
+                self.set_extra(draft.id, cur_extra)
+            return self.transition(
+                draft.id,
+                DraftState.CANCELLED,
+                "observed inactive" if status == "inactive" else "observed cancel",
+                **order_fields,
+            )
         if draft.state == DraftState.PENDING_CONFIRM:
             draft = self.transition(
                 draft.id,

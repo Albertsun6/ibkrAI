@@ -576,6 +576,21 @@ class EngineSnapshotMixin:
         row["notional_usd"] = float((leg_info or {}).get("notional_usd") or (draft.notional_usd if draft else 0) or 0)
         row["child_order_ids"] = extra.get("child_order_ids") or []
         row["draft_state"] = draft.state.value if draft is not None else ""
+        row["outside_rth"] = bool(getattr(order, "outside_rth", False) or extra.get("outside_rth"))
+        if not row["conditions_summary"] and extra.get("conditions_zh"):
+            row["conditions_summary"] = str(extra.get("conditions_zh") or "")
+        if not row["reject_reason"] and extra.get("reject_reason"):
+            row["reject_reason"] = str(extra.get("reject_reason") or "")
+        row["partial_sent_warning"] = bool(extra.get("bracket_partial_sent") or extra.get("oca_partial_sent"))
+        row["allowed_actions"] = _allowed_order_actions(
+            manual=manual,
+            can_act=can_act,
+            order_type=order_type,
+            draft_state=row["draft_state"],
+            parent_id=row["parent_id"],
+            oca_group=row["oca_group"],
+            ib_order_id=int(row.get("ib_order_id") or 0),
+        )
         if amend_counts is not None:
             by_perm, by_oid = amend_counts
             pid = int(row.get("perm_id") or 0)
@@ -889,8 +904,44 @@ def _ord(o, match_zh: str = "无对应草稿", warnings: list | None = None) -> 
         "tif": str(getattr(o, "tif", "") or ""),
         "oca_group": str(getattr(o, "oca_group", "") or ""),
         "parent_id": int(getattr(o, "parent_id", 0) or 0),
+        "avg_fill_price": getattr(o, "avg_fill_price", None),
+        "last_fill_price": getattr(o, "last_fill_price", None),
+        "why_held": str(getattr(o, "why_held", "") or ""),
+        "outside_rth": bool(getattr(o, "outside_rth", False)),
+        "conditions_summary": str(getattr(o, "conditions_summary", "") or ""),
+        "completed_time": str(getattr(o, "completed_time", "") or ""),
+        "completed_status": str(getattr(o, "completed_status", "") or ""),
+        "reject_reason": str(getattr(o, "reject_reason", "") or ""),
+        "partial_sent_warning": False,
+        "allowed_actions": {"can_amend": False, "can_cancel": False, "reason": "委托不可操作"},
         "notional_usd": 0,
     }
+
+
+_NON_AMENDABLE_TYPES = frozenset({"MKT", "MOC", "MIT", "STP", "TRAIL", "TRAIL LIMIT"})
+
+
+def _allowed_order_actions(
+    *,
+    manual: bool,
+    can_act: bool,
+    order_type: str,
+    draft_state: str,
+    parent_id: int,
+    oca_group: str,
+    ib_order_id: int,
+) -> dict[str, Any]:
+    if manual:
+        return {"can_amend": False, "can_cancel": False, "reason": "TWS/App 手工单只读（请到 IBKR 处理）"}
+    if not can_act:
+        return {"can_amend": False, "can_cancel": False, "reason": "当前委托不可由本面板操作"}
+    otype = str(order_type or "LMT").strip().upper()
+    if otype in _NON_AMENDABLE_TYPES:
+        return {"can_amend": False, "can_cancel": True, "reason": f"{otype} 委托不支持改价，请撤单重下"}
+    is_child_leg = int(parent_id or 0) > 0 or bool(str(oca_group or "").strip())
+    if str(draft_state or "").upper() == "FILLED" and not (is_child_leg and int(ib_order_id or 0) > 0):
+        return {"can_amend": False, "can_cancel": True, "reason": "主单已成交"}
+    return {"can_amend": True, "can_cancel": True, "reason": ""}
 
 
 def _draft(d, *, now=None, cfg=None, cushion=None) -> dict:

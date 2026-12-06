@@ -147,7 +147,7 @@ def test_list_pages_shade_held_rows_and_leave_other_lists_alone(engine, fake):
     assert "is-held" not in _row(names, "MSFT")
     assert 'title="期权 2 张"' in _row(names, "NOK")
 
-    for page_id, next_id in (("positions", "orders"), ("orders", "drafts")):
+    for page_id, next_id in (("positions", "orders"), ("orders", "fills")):
         assert "is-held" not in _section(html, page_id, next_id)
 
     help_picks = html[html.index('id="help-picks"') : html.index('id="help-names"')]

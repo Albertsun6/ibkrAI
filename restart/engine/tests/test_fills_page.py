@@ -76,12 +76,12 @@ def test_legacy_friday_fills_show_from_db_while_disconnected(engine):
     engine.start()
     client = TestClient(create_app(engine))
     page = client.get("/").text
-    fills = page[page.index('id="page-fills"') : page.index('id="page-drafts"')]
+    fills = page[page.index('id="page-fills"') : page.index('id="page-risk"')]
     orders = page[page.index('id="page-orders"') : page.index('id="page-fills"')]
     assert 'id="executions-table"' not in orders
     assert 'href="#fills"' in page
     assert ">成交</a>" in page
-    assert ">挂单</a>" in page
+    assert ">订单</a>" in page
     assert "挂单成交" not in page
     assert 'id="fills-from"' in fills and 'value="2026-10-02"' in fills
     assert 'id="fills-to"' in fills
@@ -187,7 +187,7 @@ def test_date_range_defaults_to_latest_session_with_fills(engine):
     engine.start()
     client = TestClient(create_app(engine))
     html = client.get("/").text
-    fills = html[html.index('id="page-fills"') : html.index('id="page-drafts"')]
+    fills = html[html.index('id="page-fills"') : html.index('id="page-risk"')]
     assert 'data-exec="new"' in fills
     assert 'data-exec="old"' not in fills.split('id="fills-data"', 1)[0]
     blob = fills.split('id="fills-data">', 1)[1].split("</script>", 1)[0]
@@ -240,7 +240,7 @@ def test_fills_page_no_longer_has_its_own_theme_and_keeps_table_font():
     html = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
     js = (WEB / "static" / "list-table.js").read_text(encoding="utf-8")
     css = (WEB / "static" / "app.css").read_text(encoding="utf-8")
-    fills = html[html.index('id="page-fills"') : html.index('id="page-drafts"')]
+    fills = html[html.index('id="page-fills"') : html.index('id="page-risk"')]
     assert "fills-theme" not in fills
     assert "白天" not in fills and "晚上" not in fills
     assert "applyFillsTheme" not in js

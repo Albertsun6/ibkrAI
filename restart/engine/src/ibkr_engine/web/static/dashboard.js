@@ -4,8 +4,6 @@
     "positions",
     "orders",
     "fills",
-    "drafts",
-    "ai-drafts",
     "risk",
     "pacing",
     "returns",
@@ -16,10 +14,10 @@
     "status",
     "help",
   ];
-  // 只走 hash 路由、不在顶部导航里的页：个股详情 #stock/代码（#52）、峰哥关注 #watch（#62）、草稿打开路由 #place?draft=。
-  const ROUTE_ONLY = ["stock", "watch", "place"];
+  // 只走 hash 路由、不在顶部导航里的页：个股详情 #stock/代码（#52）、峰哥关注 #watch（#62）。
+  const ROUTE_ONLY = ["stock", "watch"];
   const STORE = "ibkr-panel-page";
-  // #145：次要页收进「更多」。hash 仍是这些 id。挂单草稿和 AI 草稿留在顶栏。
+  // #145：次要页收进「更多」。hash 仍是这些 id。
   const MORE_LABEL = {
     reports: "日报",
     returns: "收益曲线",
@@ -43,6 +41,7 @@
     const raw = rawPage();
     if (raw === "names") return "help";
     if (raw === "options") return "positions";
+    if (raw === "drafts" || raw === "ai-drafts" || raw === "place") return "orders";
     return known(raw) ? raw : "";
   }
 
@@ -86,6 +85,15 @@
       openLegacyOptions();
       id = "positions";
       if (location.replace) location.replace("#positions");
+    }
+    const rpage = rawPage();
+    if (rpage === "drafts" || rpage === "ai-drafts" || rpage === "place") {
+      var openDrawer = rpage === "place";
+      id = "orders";
+      if (location.replace) location.replace("#orders");
+      if (openDrawer && window.OrderHub && window.OrderHub.openGlobalDrawer) {
+        window.OrderHub.openGlobalDrawer({ symbol: "" });
+      }
     }
     if (!known(id)) id = "overview";
     var prev = document.body.getAttribute("data-page") || "";
@@ -131,11 +139,7 @@
     } else if (id === "positions") {
       document.title = "持仓";
     } else if (id === "orders") {
-      document.title = "挂单";
-    } else if (id === "place") {
-      document.title = "下单";
-    } else if (id === "ai-drafts") {
-      document.title = "AI 草稿";
+      document.title = "订单";
     } else {
       document.title = baseTitle || document.title;
     }
@@ -304,18 +308,20 @@
     show(pageFromHash() || "overview", false);
   });
 
-  document.addEventListener("submit", function () {
+  document.addEventListener("submit", function (e) {
     remember(currentId());
+    if (e && e.target) syncCsrfInput(e.target);
   });
 
-  var dialog = document.getElementById("confirm-dialog");
-  var confirmForm = document.getElementById("confirm-form");
   function readCsrfToken() {
+    if (window.DeskCore && window.DeskCore.csrfToken) return window.DeskCore.csrfToken();
     var meta = document.querySelector ? document.querySelector('meta[name="ibkr-csrf"]') : null;
     return meta && meta.getAttribute ? String(meta.getAttribute("content") || "").trim() : "";
   }
   function syncCsrfInput(form) {
-    if (!form) return;
+    if (!form || !form.querySelector) return;
+    var act = String(form.getAttribute && form.getAttribute("action") || "");
+    if (act.indexOf("/actions/") < 0 && !form.classList.contains("js-confirm-token")) return;
     var tok = readCsrfToken();
     var inp = form.querySelector("[name=csrf_token]");
     if (!inp && document.createElement) {
@@ -326,269 +332,61 @@
     }
     if (inp) inp.value = tok;
   }
-  function fillConfirmToken(form, draftId, action, limitPrice) {
-    var field = form.querySelector("[name=confirm_token]");
-    var button = form.querySelector("[type=submit]");
-    if (field) field.value = "";
-    if (button) button.disabled = true;
-    var query = "?action=" + encodeURIComponent(action || "submit");
-    if (action === "amend") query += "&limit_price=" + encodeURIComponent(limitPrice || "");
-    return fetch("/actions/confirm-token/" + encodeURIComponent(draftId) + query, {
-      headers: { Accept: "application/json" },
-    })
-      .then(function (res) {
-        return res.json();
-      })
-      .then(function (data) {
-        if (!data || !data.token) {
-          throw new Error((data && data.error) || "没有拿到确认令牌");
-        }
-        if (field) field.value = data.token;
-        if (button) button.disabled = false;
-      })
-      .catch(function () {
-        if (button) button.disabled = true;
-      });
-  }
-
-  function confirmLine(open) {
-    var shortId = open.getAttribute("data-short-id") || "";
-    var line = shortId ? "短号 " + shortId + "。口头「可以」只确认这一张。\n" : "";
-    line +=
-      (open.getAttribute("data-symbol") || "") +
-      " " +
-      (open.getAttribute("data-side") || "") +
-      " " +
-      (open.getAttribute("data-qty") || "") +
-      " " +
-      (open.getAttribute("data-type") || "") +
-      " " +
-      (open.getAttribute("data-price") || "") +
-      " " +
-      (open.getAttribute("data-tif") || "DAY") +
-      " 预计金额 " +
-      (open.getAttribute("data-notional") || "");
-    var orderId = open.getAttribute("data-order-id");
-    if (orderId) line += " 订单号 " + orderId;
-    var children = open.getAttribute("data-children");
-    if (children) line += "。记录里的子单号 " + children + "。撤这张记录会撤整组：主单，以及主单成交后还在的止盈和止损";
-    var maxLoss = open.getAttribute("data-max-loss");
-    if (maxLoss) line += "\n" + maxLoss;
-    var preview = open.getAttribute("data-preview");
-    if (preview) line += "\n" + preview;
-    return line;
-  }
 
   document.addEventListener("click", function (e) {
-    var open = e.target.closest("[data-confirm-for]");
-    if (open && dialog && confirmForm) {
-      var expiredSubmit =
-        open.getAttribute("data-expired") === "1" && (open.getAttribute("data-action") || "submit") === "submit";
-      if (open.disabled || expiredSubmit) {
-        return;
-      }
-      var action = open.getAttribute("data-action") || "submit";
-      var draftId = open.getAttribute("data-confirm-for");
-      var over = action === "submit" && open.getAttribute("data-over-limit") === "1";
-      confirmForm.dataset.action = action;
-      confirmForm.dataset.draftId = draftId;
-      confirmForm.dataset.step = over ? "over" : "final";
-      var orderField = document.getElementById("confirm-order-id");
-      if (orderField) orderField.value = open.getAttribute("data-order-id") || "";
-      var path = "/actions/confirm/";
-      var title = "再次确认下单";
-      var buttonText = "确认提交";
-      if (action === "cancel") {
-        path = "/actions/confirm-cancel/";
-        title = "再次确认撤单";
-        buttonText = "确认撤单";
-      } else if (action === "amend") {
-        path = "/actions/confirm-amend/";
-        title = "再次确认改单";
-        buttonText = "确认改价";
-      }
-      if (over) {
-        title = "超过硬限制，再确认一次";
-        buttonText = "超过硬限制，再确认一次";
-      }
-      confirmForm.action = path + draftId;
-      var titleNode = document.getElementById("confirm-title");
-      if (titleNode) titleNode.textContent = title;
-      var submitButton = document.getElementById("confirm-submit");
-      if (submitButton) submitButton.textContent = buttonText;
-      var shortNode = document.getElementById("confirm-short");
-      if (shortNode) {
-        var shortId = open.getAttribute("data-short-id") || "";
-        shortNode.textContent = shortId ? "这次确认的是短号 " + shortId + "。口头「可以」只确认这一张。" : "";
-      }
-      var summary = document.getElementById("confirm-summary");
-      if (summary) summary.textContent = confirmLine(open);
-      var overNode = document.getElementById("confirm-over-limit");
-      var ack = document.getElementById("confirm-ack-over");
-      if (ack) ack.value = "0";
-      if (overNode) {
-        overNode.hidden = !over;
-        overNode.textContent = over
-          ? (open.getAttribute("data-limit-reasons") || "") +
-            "\n没有不再询问。\n" +
-            (open.getAttribute("data-limit-note") || "")
-          : "";
-      }
-      var margin = document.getElementById("confirm-margin");
-      if (margin) margin.textContent = open.getAttribute("data-margin") || "拿不到";
-      var priceRow = document.getElementById("confirm-price-row");
-      var priceInput = document.getElementById("confirm-limit");
-      if (priceRow) priceRow.hidden = action !== "amend";
-      if (priceInput) {
-        priceInput.disabled = action !== "amend";
-        priceInput.value = action === "amend" ? open.getAttribute("data-price") || "" : "";
-      }
-      var stopRow = document.getElementById("confirm-stop-row");
-      var stopInput = document.getElementById("confirm-stop");
-      var oType = String(open.getAttribute("data-type") || "").toUpperCase();
-      var stopInit = open.getAttribute("data-stop-price") || "";
-      var showStop = action === "amend" && (stopInit !== "" || oType === "STP LMT" || oType === "LIT");
-      if (stopRow) stopRow.hidden = !showStop;
-      if (stopInput) {
-        stopInput.disabled = !showStop;
-        stopInput.value = showStop ? stopInit : "";
-      }
-      var optQEl = document.getElementById("confirm-opt-quotes");
-      if (optQEl) {
-        optQEl.hidden = true;
-        optQEl.innerHTML = "";
-        if (action === "amend" && String(open.getAttribute("data-sec-type") || "").toUpperCase() === "OPT") {
-          var symQ = open.getAttribute("data-symbol") || "";
-          var expQ = open.getAttribute("data-expiry") || "";
-          var stQ = open.getAttribute("data-strike") || "";
-          var rtQ = open.getAttribute("data-right") || "";
-          var cidQ = open.getAttribute("data-con-id") || "";
-          if (symQ && expQ && stQ && rtQ) {
-            fetch("/api/order-ticket/context?symbol=" + encodeURIComponent(symQ) + "&sec_type=OPT&expiry=" + encodeURIComponent(expQ) + "&strike=" + encodeURIComponent(stQ) + "&right=" + encodeURIComponent(rtQ) + (cidQ ? "&con_id=" + encodeURIComponent(cidQ) : ""), { credentials: "same-origin" })
-              .then(function (r) { return r.json(); })
-              .then(function (ctx) {
-                var oq = ctx && ctx.opt_quote;
-                if (!oq || !optQEl) return;
-                var btns = [];
-                if (oq.bid > 0) btns.push('<button type="button" class="btn" data-fill-lmt="' + Number(oq.bid).toFixed(2) + '">买一 ' + Number(oq.bid).toFixed(2) + "</button>");
-                if (oq.mid > 0) btns.push('<button type="button" class="btn" data-fill-lmt="' + Number(oq.mid).toFixed(2) + '">Mid ' + Number(oq.mid).toFixed(2) + "</button>");
-                if (oq.ask > 0) btns.push('<button type="button" class="btn" data-fill-lmt="' + Number(oq.ask).toFixed(2) + '">卖一 ' + Number(oq.ask).toFixed(2) + "</button>");
-                if (btns.length) {
-                  optQEl.innerHTML = "<span>实时期权价：</span>" + btns.join(" ");
-                  optQEl.hidden = false;
-                }
-              })
-              .catch(function () {});
-          }
-        }
-      }
-      fillConfirmToken(confirmForm, draftId, action, priceInput ? priceInput.value : "");
-      if (dialog.showModal) dialog.showModal();
-    }
-    var fillBtn = e.target && e.target.closest ? e.target.closest("[data-fill-lmt]") : null;
-    if (fillBtn) {
-      var lmtIn = document.getElementById("confirm-limit");
-      if (lmtIn && !lmtIn.disabled) lmtIn.value = fillBtn.getAttribute("data-fill-lmt") || "";
-      return;
-    }
-    if (e.target && e.target.id === "confirm-close" && dialog && dialog.close) {
-      dialog.close();
-      document.querySelectorAll("[data-confirm-for]").forEach(function (button) {
-        button.disabled = false;
-      });
+    var open = e.target && e.target.closest ? e.target.closest("[data-confirm-for]") : null;
+    if (!open) return;
+    var action = open.getAttribute("data-action") || "submit";
+    var expiredSubmit = open.getAttribute("data-expired") === "1" && action === "submit";
+    if (open.disabled || expiredSubmit) return;
+    var draftId = open.getAttribute("data-confirm-for") || "";
+    if (!draftId || !window.OrderModal) return;
+    var rawPx = open.getAttribute("data-price");
+    var rawStop = open.getAttribute("data-stop-price");
+    var baseInfo = {
+      draftId: draftId,
+      shortId: open.getAttribute("data-short-id") || "",
+      orderId: open.getAttribute("data-order-id") || "",
+      symbol: open.getAttribute("data-symbol") || "",
+      side: open.getAttribute("data-side") || "",
+      qty: open.getAttribute("data-qty") || "",
+      orderType: open.getAttribute("data-type") || "LMT",
+      secType: open.getAttribute("data-sec-type") || "STK",
+      expiry: open.getAttribute("data-expiry") || "",
+      strike: open.getAttribute("data-strike") || "",
+      right: open.getAttribute("data-right") || "",
+      conId: open.getAttribute("data-con-id") || "",
+      limitPrice: rawPx !== null && rawPx !== "" && !isNaN(Number(rawPx)) ? Number(rawPx) : "",
+      stopPrice: rawStop !== null && rawStop !== "" && !isNaN(Number(rawStop)) ? Number(rawStop) : "",
+      tif: open.getAttribute("data-tif") || "DAY",
+      notional: open.getAttribute("data-notional") || "",
+      margin: open.getAttribute("data-margin") || "",
+      children: (open.getAttribute("data-children") || "").split(/[、,]/).map(function (s) { return s.trim(); }).filter(Boolean),
+    };
+    if (action === "cancel") {
+      window.OrderModal.openCancel(baseInfo);
+    } else if (action === "amend") {
+      window.OrderModal.openAmend(baseInfo);
+    } else {
+      window.OrderModal.openRuleDraftConfirm(Object.assign(baseInfo, {
+        overLimit: open.getAttribute("data-over-limit") === "1",
+        limitReasons: (open.getAttribute("data-limit-reasons") || "").split("；").filter(Boolean),
+        limitNote: open.getAttribute("data-limit-note") || "",
+        previewZh: open.getAttribute("data-preview") || "",
+      }));
     }
   });
-
-  if (confirmForm) {
-    confirmForm.addEventListener("submit", function (e) {
-      if (confirmForm.dataset.step === "over") {
-        e.preventDefault();
-        confirmForm.dataset.step = "final";
-        var ackField = document.getElementById("confirm-ack-over");
-        if (ackField) ackField.value = "1";
-        var titleNode = document.getElementById("confirm-title");
-        if (titleNode) titleNode.textContent = "再次确认下单";
-        var submitButton = document.getElementById("confirm-submit");
-        if (submitButton) {
-          submitButton.textContent = "确认提交";
-          submitButton.disabled = false;
-        }
-        var overNode = document.getElementById("confirm-over-limit");
-        if (overNode) overNode.textContent += "\n已看到超限。没有不再询问。再点一次才提交。";
-        return;
-      }
-      if (confirmForm.dataset.armed === "1") {
-        confirmForm.dataset.armed = "";
-        return;
-      }
-      e.preventDefault();
-      var action = confirmForm.dataset.action || "submit";
-      var priceInput = document.getElementById("confirm-limit");
-      var stopInput = document.getElementById("confirm-stop");
-      var useJsonAmend = action === "amend" && stopInput && !stopInput.disabled && stopInput.value !== "";
-      fillConfirmToken(
-        confirmForm,
-        confirmForm.dataset.draftId,
-        action,
-        priceInput ? priceInput.value : ""
-      ).then(function () {
-        var field = confirmForm.querySelector("[name=confirm_token]");
-        if (!field || !field.value) return;
-        if (useJsonAmend) {
-          var draftId = confirmForm.dataset.draftId;
-          var oidField = document.getElementById("confirm-order-id");
-          var hdrs = { "Content-Type": "application/json", Accept: "application/json" };
-          var csrfTok = readCsrfToken();
-          if (csrfTok) hdrs["X-CSRF-Token"] = csrfTok;
-          fetch("/api/order-ticket/order/" + encodeURIComponent(draftId) + "/amend", {
-            method: "POST",
-            headers: hdrs,
-            credentials: "same-origin",
-            body: JSON.stringify({
-              confirmed: true,
-              confirm_token: field.value,
-              order_id: oidField ? oidField.value : "",
-              limit_price: priceInput ? priceInput.value : "",
-              stop_price: stopInput.value,
-            }),
-          })
-            .then(function (r) { return r.json(); })
-            .then(function (out) {
-              if (dialog && dialog.close) dialog.close();
-              if (window.DeskBooks && DeskBooks.refreshSnapshot) DeskBooks.refreshSnapshot();
-              if (out && !out.ok && out.message && typeof alert === "function") alert(out.message);
-            })
-            .catch(function () {});
-          return;
-        }
-        syncCsrfInput(confirmForm);
-        confirmForm.dataset.armed = "1";
-        confirmForm.submit();
-      });
-    });
-  }
 
   document.addEventListener("submit", function (e) {
     var form = e.target;
     if (!form || !form.classList || !form.classList.contains("js-confirm-token")) return;
-    if (form.getAttribute("data-over-limit") === "1") {
-      var overAck = form.querySelector("[name=ack_over_limit]");
-      if (overAck && overAck.value !== "1") {
-        e.preventDefault();
-        overAck.value = "1";
-        var overButton = form.querySelector("[type=submit]");
-        if (overButton) overButton.textContent = "超过硬限制，再确认一次后提交";
-        return;
-      }
-    }
-    syncCsrfInput(form);
-    var field = form.querySelector("[name=confirm_token]");
-    if (field && field.value) return;
     e.preventDefault();
     var id = (form.action || "").split("/").pop();
-    fillConfirmToken(form, id).then(function () {
-      syncCsrfInput(form);
-      if (field && field.value) form.submit();
+    if (!id || !window.OrderModal) return;
+    window.OrderModal.openRuleDraftConfirm({
+      draftId: id,
+      overLimit: form.getAttribute("data-over-limit") === "1",
+      warnings: ["whatIf 风险警告"],
     });
   });
 
@@ -597,7 +395,10 @@
     if (!button) return;
     var note = document.getElementById("orders-refresh-note");
     button.disabled = true;
-    fetch("/api/orders/refresh", { method: "POST", headers: { Accept: "application/json" } })
+    var hdrs = { Accept: "application/json", "Content-Type": "application/json" };
+    var csrf = readCsrfToken();
+    if (csrf) hdrs["X-CSRF-Token"] = csrf;
+    fetch("/api/orders/refresh", { method: "POST", headers: hdrs, credentials: "same-origin", body: "{}" })
       .then(function (res) {
         return res.json().then(function (data) {
           return { status: res.status, data: data || {} };
@@ -606,6 +407,9 @@
       .then(function (pack) {
         var text = pack.data.message || pack.data.error || "";
         if (note) note.textContent = text;
+        if (pack.data && pack.data.ok && window.OrderHub && window.OrderHub.refreshSnapshot) {
+          window.OrderHub.refreshSnapshot();
+        }
       })
       .catch(function () {
         if (note) note.textContent = "刷新请求失败";

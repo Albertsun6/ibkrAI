@@ -516,20 +516,43 @@ def _submit_bracket(
         live_ids.append(order_id)
     parent_id, take_id, stop_id = live_ids
     oca = ("b" + draft.id)[:20]
+    from ibkr_engine.trading.bracket import make_record, save_record
+
+    fresh_pre = store.get_draft(draft.id)
+    pre_extra = dict((fresh_pre.extra if fresh_pre else draft.extra) or {})
+    pre_extra["oca_group"] = oca
+    store.set_extra(draft.id, pre_extra)
+    save_record(store, draft.id, make_record(parent_id, take_id, stop_id))
+
     plan = (
         (legs[0], parent_id, 0, "", False),
         (legs[1], take_id, parent_id, oca, False),
         (legs[2], stop_id, parent_id, oca, True),
     )
-    for leg, order_id, parent, group, transmit in plan:
+    for idx, (leg, order_id, parent, group, transmit) in enumerate(plan):
         permit = SubmitPermit(draft.id, "place", order_id, True)
         try:
             _send_place(client, permit, contract, _build_leg_order(draft, permit, leg, parent_id=parent, oca=group, transmit=transmit))
         except Exception as exc:
-            store.release_submit_claim(draft.id, "报单失败")
-            message = f"报单被拒：{exc}"
-            _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="rejected", detail=message)
-            return SubmitOutcome(False, "rejected", message, order_id=order_id, margin=margin or "拿不到")
+            if idx == 0:
+                store.release_submit_claim(draft.id, "报单失败")
+                message = f"报单被拒：{exc}"
+                _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="rejected", detail=message)
+                return SubmitOutcome(False, "rejected", message, order_id=order_id, margin=margin or "拿不到")
+            # 第 1 腿以上异常：前序腿已送出，绝不释放提交锁回待确认，防止整组重放
+            store.transition(draft.id, DraftState.SUBMITTED, f"partial bracket {channel}", ib_order_id=parent_id)
+            fresh_part = store.get_draft(draft.id)
+            part_extra = dict((fresh_part.extra if fresh_part else pre_extra) or {})
+            part_extra["submitted_by"] = actor
+            part_extra["submitted_channel"] = channel
+            part_extra["submitted_at"] = str(credential.get("confirmed_at") or "")
+            part_extra["bracket_partial_sent"] = True
+            part_extra["reconcile_required"] = True
+            part_extra["bracket_failed_leg"] = str(leg.get("role") or "")
+            store.set_extra(draft.id, part_extra)
+            message = f"组合单前序腿已送出（主单 {parent_id}），第 {idx + 1} 腿被拒：{exc}。已锁定防重发，请到「订单」页核对"
+            _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="partial_rejected", detail=message)
+            return SubmitOutcome(False, "partial_rejected", message, order_id=parent_id, margin=margin or "拿不到")
     store.transition(draft.id, DraftState.SUBMITTED, f"confirmed {channel}", ib_order_id=parent_id)
     fresh = store.get_draft(draft.id)
     extra = dict((fresh.extra if fresh else draft.extra) or {})
@@ -541,9 +564,6 @@ def _submit_bracket(
     extra["whatif_warnings"] = warnings
     extra["oca_group"] = oca
     store.set_extra(draft.id, extra)
-    from ibkr_engine.trading.bracket import make_record, save_record
-
-    save_record(store, draft.id, make_record(parent_id, take_id, stop_id))
     _log_submit(
         store,
         draft_id=draft.id,
@@ -671,7 +691,8 @@ def _read_what_if(client: Any) -> dict[str, Any] | None:
         return None
     warnings = [str(x) for x in (raw.get("warnings") or []) if str(x).strip()]
     margin = str(raw.get("margin") or "拿不到")
-    return {"warnings": warnings, "margin": margin}
+    margin_states = dict(raw.get("margin_states") or {}) if isinstance(raw.get("margin_states"), dict) else {}
+    return {"warnings": warnings, "margin": margin, "margin_states": margin_states}
 
 
 def _policy_for_draft(draft, moment: datetime):
@@ -888,7 +909,12 @@ def submit_confirmed_draft(
         from ibkr_engine.trading.confirm_token import consume_confirm_token
 
         token_err = consume_confirm_token(
-            store, draft, str(credential.get("confirm_token") or ""), moment, action="submit"
+            store,
+            draft,
+            str(credential.get("confirm_token") or ""),
+            moment,
+            action="submit",
+            risk_digest=str((draft.extra or {}).get("pending_risk_digest") or ""),
         )
         if token_err:
             _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=token_err)
@@ -1317,6 +1343,8 @@ def amend_confirmed_order(
             _utcnow(store.clock.now_utc()),
             action="amend",
             limit_price=limit_price,
+            stop_price=stop_price,
+            order_id=str(credential.get("order_id") or ""),
         )
         if token_err:
             return SubmitOutcome(False, "rejected", token_err)
@@ -1576,6 +1604,29 @@ def preview_what_if_only(
         warnings=list(got.get("warnings") or []),
         margin=str(got.get("margin") or "拿不到"),
     )
+
+
+def preview_what_if_detail(
+    store: EngineStore,
+    cfg,
+    broker: Any,
+    draft: Any,
+    *,
+    actor: str = "panel",
+) -> tuple[SubmitOutcome, dict[str, Any]]:
+    """旁路异步试算保证金详情（返回三态 margin_states）。"""
+    out = preview_what_if_only(store, cfg, broker, draft, actor=actor)
+    margin_states: dict[str, Any] = {}
+    if out.order_id and hasattr(broker, "what_if_states"):
+        try:
+            margin_states = dict(broker.what_if_states(int(out.order_id)) or {})
+        except Exception:
+            margin_states = {}
+    if not margin_states:
+        raw = getattr(broker, "what_if_result", None)
+        if isinstance(raw, dict) and isinstance(raw.get("margin_states"), dict):
+            margin_states = dict(raw.get("margin_states") or {})
+    return out, margin_states
 
 
 def global_cancel_confirmed(

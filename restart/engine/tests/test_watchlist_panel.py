@@ -616,7 +616,8 @@ def test_follow_rows_are_quotes_and_sort_is_one_segment(engine):
     assert "contextmenu" in js and "pointerdown" in js and "data-watch-menu" in js
     assert 'action === "order"' in js and "openTicket(menuSymbol)" in js
     assert 'if (row && !event.target.closest("button, a, input"))' not in js
-    assert "/api/watchlist/draft" in js
+    assert "/api/watchlist/draft" not in js
+    assert "OrderHub" in js and "openGlobalDrawer" in js
     help_follow = page[page.index('id="help-follow"') : page.index('id="help-names"')]
     assert "Gateway" in help_follow and "conid" in help_follow
     assert "点一行即写入" in help_follow
@@ -734,6 +735,9 @@ const window = {
   document: document,
   innerWidth: 1200,
   innerHeight: 800,
+  OrderHub: {
+    openGlobalDrawer: function (spec) { posts.push({ url: "drawer:" + spec.symbol }); },
+  },
   addEventListener: function () {},
   setTimeout: setTimeout,
   clearTimeout: clearTimeout,
@@ -779,7 +783,7 @@ document._on.click({
   preventDefault: function () {},
   stopPropagation: function () {},
 });
-if (el("watchlist-ticket").hidden) fail(7, "ticket");
+if (!posts.some(function (item) { return item.url === "drawer:MSFT"; })) fail(7, "ticket");
 if (posts.some(function (item) { return item.url.indexOf("/draft") >= 0; })) fail(8, "draft posted");
 row.symbol = "AAPL";
 document._on.pointerdown({ target: row, pointerType: "touch", clientX: 40, clientY: 90 });

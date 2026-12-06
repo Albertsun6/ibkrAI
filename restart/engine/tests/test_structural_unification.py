@@ -101,12 +101,12 @@ def test_backend_csv_formula_injection_protection():
 def test_all_six_desk_table_pages_api_supported(engine):
     engine.start()
     client = TestClient(create_app(engine))
-    assert set(DESK_TABLE_PAGES) == {"positions", "picks", "orders", "place", "screener", "ledger_attr"}
+    assert set(DESK_TABLE_PAGES) == {"positions", "picks", "orders", "screener", "ledger_attr"}
     r0 = client.get("/api/desk-tables")
     assert r0.status_code == 200
     assert set(r0.json()["tables"].keys()) == set(DESK_TABLE_PAGES)
 
-    for pid in ("place", "screener", "ledger_attr"):
+    for pid in ("orders", "screener", "ledger_attr"):
         r_put = client.put(f"/api/desk-tables/{pid}", json={"preset": "compact", "hidden": ["comm"]})
         assert r_put.status_code == 200
         assert r_put.json()["config"]["preset"] == "compact"
@@ -134,6 +134,8 @@ def test_desk_core_and_unified_tables_in_node():
         "desk-books.js",
         "desk.js",
         "desk-range-pricer.js",
+        "order-modal.js",
+        "order-hub.js",
         "order-ticket-opt.js",
         "order-ticket.js",
         "panel-live.js",
@@ -241,14 +243,77 @@ def test_architecture_invariants_across_repo():
         assert '.with_suffix(".json.tmp")' not in text, f"{py_file.name} 仍手写 .json.tmp"
         assert '.with_suffix(self.path.suffix + ".tmp")' not in text, f"{py_file.name} 仍手写 .tmp"
 
-    # 3) desk.css 字体硬编码守门不变 & 前后端模块化体量守门
+    # 3) desk.css 字体硬编码守门不变 & 前后端模块化体量守门 + 去重复弹层守门
     desk_css = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
+    tpl_html = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    routes_orders = (WEB / "routes_orders.py").read_text(encoding="utf-8")
     assert "font-size: 11px" not in desk_css
     assert "font-size: 12px" not in desk_css
     assert desk_css.count("font-size: 10px") == 1
     assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 3100
+    assert len((WEB / "static" / "order-ticket.js").read_text(encoding="utf-8").splitlines()) < 1200
     assert len((SRC / "runtime.py").read_text(encoding="utf-8").splitlines()) < 2100
-    assert len((WEB / "app.py").read_text(encoding="utf-8").splitlines()) < 650
+    assert len((WEB / "app.py").read_text(encoding="utf-8").splitlines()) < 480
+    assert 'id="confirm-dialog"' not in tpl_html
+    assert 'id="watchlist-ticket"' not in tpl_html
+    assert '@app.post("/actions/place-order")' not in routes_orders
+
+    # 4) 所有 HTML 模板引用的 /static/ 资源文件必须在 web/static/ 真实存在，避免页面 404
+    for tpl_path in sorted((WEB / "templates").glob("*.html")):
+        t_text = tpl_path.read_text(encoding="utf-8")
+        for m in re.finditer(r'(?:src|href)=["\'](/static/[^"\'?#]+)', t_text):
+            rel = m.group(1)
+            if "{" in rel:
+                continue
+            disk_path = WEB / rel.lstrip("/")
+            assert disk_path.is_file(), f"{tpl_path.name} 引用了不存在的静态资源: {rel}"
+
+
+def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
+    engine.start()
+    client = TestClient(create_app(engine))
+    same_origin = {"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"}
+    json_routes = [
+        ("POST", "/api/order-ticket/preview"),
+        ("POST", "/api/order-ticket/commit"),
+        ("POST", "/api/order-ticket/whatif"),
+        ("POST", "/api/order-ticket/preview-record/prv_fake/dismiss"),
+        ("PUT", "/api/order-ticket/presets"),
+        ("POST", "/api/order-ticket/presets/reset"),
+        ("POST", "/api/order-ticket/confirm-token/fake-draft"),
+        ("POST", "/api/order-ticket/draft/fake-draft/confirm"),
+        ("POST", "/api/order-ticket/draft/fake-draft/veto"),
+        ("POST", "/api/order-ticket/order/fake-order/cancel"),
+        ("POST", "/api/order-ticket/order/fake-order/amend"),
+        ("POST", "/api/orders/refresh"),
+        ("POST", "/api/orders/global-cancel"),
+        ("POST", "/api/watchlist/draft"),
+        ("POST", "/api/voice-order/parse"),
+    ]
+    for method, path in json_routes:
+        resp = client.request(
+            method,
+            path,
+            json={"symbol": "AAPL"},
+            headers={**same_origin, "Content-Type": "application/json"},
+        )
+        assert resp.status_code == 403, f"{method} {path} did not reject missing X-CSRF-Token: {resp.status_code}"
+
+    form_routes = [
+        "/actions/chat",
+        "/actions/pause",
+        "/actions/resume",
+        "/actions/veto/fake-draft",
+        "/actions/snooze/fake-draft",
+        "/actions/draft-fields/fake-draft",
+        "/actions/confirm/fake-draft",
+        "/actions/confirm-cancel/fake-draft",
+        "/actions/confirm-amend/fake-draft",
+        "/actions/mark-placed/fake-draft",
+    ]
+    for path in form_routes:
+        resp = client.post(path, data={"text": "x"}, headers=same_origin, follow_redirects=False)
+        assert resp.status_code == 403, f"POST {path} did not reject missing form csrf_token: {resp.status_code}"
 
 
 def test_selective_gzip_and_static_cache_headers(engine):

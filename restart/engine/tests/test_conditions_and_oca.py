@@ -97,6 +97,12 @@ def test_compile_all_five_cloud_conditions_and_error_148_guard():
     assert "148" in bad_err
 
 
+def _preview_and_commit(client, body):
+    pv = client.post("/api/order-ticket/preview", json=body).json()
+    assert pv.get("ok") is True, pv
+    return client.post("/api/order-ticket/commit", json={**body, "preview_id": pv["preview_id"]})
+
+
 def test_direct_1rtt_submit_skips_blocking_whatif_and_async_whatif_works(engine, fake):
     gw = _arm(engine, fake)
     client = TestClient(create_app(engine))
@@ -114,9 +120,9 @@ def test_direct_1rtt_submit_skips_blocking_whatif_and_async_whatif_works(engine,
 
     # 2) 核对窗确认提交：1-RTT 直发正式单，不再多跑 whatIf
     gw.placed.clear()
-    res = client.post(
-        "/api/order-ticket/commit",
-        json={
+    res = _preview_and_commit(
+        client,
+        {
             "symbol": "AAPL",
             "side": "BUY",
             "qty": 10,
@@ -138,9 +144,9 @@ def test_direct_1rtt_submit_skips_blocking_whatif_and_async_whatif_works(engine,
 def test_trail_limit_uses_unset_double_exclusively(engine, fake):
     gw = _arm(engine, fake)
     client = TestClient(create_app(engine))
-    res = client.post(
-        "/api/order-ticket/commit",
-        json={
+    res = _preview_and_commit(
+        client,
+        {
             "symbol": "AAPL",
             "side": "SELL",
             "qty": 20,
@@ -164,9 +170,9 @@ def test_holding_standalone_oca_tp_sl_submits_two_legs_with_oca_type_1(engine, f
     gw = _arm(engine, fake)
     fake.set_positions([Position("AAPL", 265598, qty=50, avg_cost=170, market_price=190, sec_type="STK", multiplier=1)])
     client = TestClient(create_app(engine))
-    res = client.post(
-        "/api/order-ticket/commit",
-        json={
+    res = _preview_and_commit(
+        client,
+        {
             "symbol": "AAPL",
             "order_type": "OCA",
             "intent": "oca_tp_sl",

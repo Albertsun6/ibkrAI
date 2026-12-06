@@ -1,14 +1,22 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ symbol }}</title>
-  <link rel="stylesheet" href="/static/order-ticket.css">
+  <meta name="ibkr-csrf" content="{{ csrf_token or '' }}">
+  <title>合天下单 · {{ symbol or 'AAPL' }}</title>
+  <link rel="stylesheet" href="/static/desk-tokens.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/order-ticket.css?v={{ asset_v() }}">
 </head>
-<body>
-  <div class="ot-root" data-order-ticket data-symbol="{{ symbol }}"></div>
-  <script src="/static/order-ticket-opt.js"></script>
-  <script src="/static/order-ticket.js"></script>
+<body class="ot-page">
+  <main class="ot-standalone">
+    <div data-order-ticket data-symbol="{{ symbol or 'AAPL' }}" data-editable-symbol="1"></div>
+  </main>
+  <script src="/static/desk-core.js?v={{ asset_v() }}"></script>
+  <script src="/static/order-modal.js?v={{ asset_v() }}"></script>
+  <script src="/static/order-hub.js?v={{ asset_v() }}"></script>
+  <script src="/static/order-ticket-opt.js?v={{ asset_v() }}"></script>
+  <script src="/static/order-ticket.js?v={{ asset_v() }}"></script>
 </body>
 </html>

@@ -361,3 +361,32 @@ def describe_conditions_zh(
     action_zh = "触发撤单" if cancel_on_met else "触发报单"
     rth_zh = "（含盘前盘后）" if ignore_rth else "（仅盘中）"
     return f"当 {' '.join(parts)} 时{action_zh}{rth_zh}"
+
+
+def summarize_ib_conditions(order: Any) -> str:
+    """将 IB 原生 Order.conditions 反译为简洁中文触发条件摘要。"""
+    raw = list(getattr(order, "conditions", None) or [])
+    if not raw:
+        return ""
+    segs: list[str] = []
+    for idx, cond in enumerate(raw):
+        op = "≥" if bool(getattr(cond, "isMore", True)) else "≤"
+        if hasattr(cond, "price"):
+            seg = f"价格 {op} {float(getattr(cond, 'price', 0) or 0):g}"
+        elif hasattr(cond, "changePercent"):
+            seg = f"涨跌幅 {op} {float(getattr(cond, 'changePercent', 0) or 0):g}%"
+        elif hasattr(cond, "volume"):
+            seg = f"成交量 {op} {int(getattr(cond, 'volume', 0) or 0):,}"
+        elif hasattr(cond, "time"):
+            dir_zh = "晚于" if bool(getattr(cond, "isMore", True)) else "早于"
+            seg = f"时间 {dir_zh} {getattr(cond, 'time', '')}"
+        elif hasattr(cond, "percent"):
+            seg = f"保证金缓冲 {op} {int(getattr(cond, 'percent', 0) or 0)}%"
+        else:
+            seg = str(cond)
+        if idx > 0:
+            prev_and = bool(getattr(raw[idx - 1], "isConjunctionConnection", True))
+            segs.append("且" if prev_and else "或")
+        segs.append(seg)
+    act = "触发撤单" if bool(getattr(order, "conditionsCancelOrder", False)) else "触发报单"
+    return f"{' '.join(segs)}（{act}）"

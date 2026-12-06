@@ -1184,7 +1184,7 @@ def _header_cell(col: dict, active_key: str, active_dir: str, *, drag: bool = Fa
 TOOLBAR_TITLES = {
     "positions": "持仓",
     "options": "期权",
-    "orders": "挂单",
+    "orders": "订单",
     "executions": "成交",
     "drafts_done": "已处理草稿",
     "picks": "选股",

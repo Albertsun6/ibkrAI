@@ -511,7 +511,7 @@ def test_dashboard_has_stock_page_and_assets(engine):
     nav = html.split('<nav class="page-nav"', 1)[1].split("</nav>", 1)[0]
     assert "#stock" not in nav
     js = (WEB / "static" / "dashboard.js").read_text(encoding="utf-8")
-    assert 'ROUTE_ONLY = ["stock", "watch", "place"]' in js and "[?&/]" in js
+    assert 'ROUTE_ONLY = ["stock", "watch"]' in js and "[?&/]" in js
     css = (WEB / "static" / "stock-detail.css").read_text(encoding="utf-8")
     import re
 

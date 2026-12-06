@@ -90,112 +90,6 @@ def validate_ui_route(
     return f"#{p}", None
 
 
-def _create_ai_limit_draft(
-    engine: Any,
-    *,
-    symbol_raw: str,
-    side_raw: str,
-    qty_raw: Any,
-    limit_price_raw: Any,
-    take_profit_raw: Any = None,
-    stop_loss_raw: Any = None,
-    note: str = "",
-) -> dict[str, Any]:
-    """仅生成 PENDING 状态的 AI 挂单草稿，绝不向 IB Gateway 发送真实委托。"""
-    symbol, err = parse_watch_symbol(symbol_raw)
-    if err or not symbol:
-        return {"ok": False, "error": err or "不是合法的美股/ETF 代码"}
-    side = str(side_raw or "").strip().upper()
-    if side in {"买入", "BOT", "B"}:
-        side = "BUY"
-    elif side in {"卖出", "SLD", "S"}:
-        side = "SELL"
-    if side not in {"BUY", "SELL"}:
-        return {"ok": False, "error": "方向只能是 BUY（买入）或 SELL（卖出）"}
-    try:
-        qty = float(qty_raw)
-        price = float(limit_price_raw)
-    except (TypeError, ValueError):
-        return {"ok": False, "error": "数量与限价必须是大于 0 的数字"}
-    if qty <= 0 or price <= 0:
-        return {"ok": False, "error": "数量与限价必须大于 0"}
-
-    tp_val = None
-    sl_val = None
-    if take_profit_raw not in (None, "", 0, "0"):
-        try:
-            tp_val = float(take_profit_raw)
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "止盈价格式无效"}
-    if stop_loss_raw not in (None, "", 0, "0"):
-        try:
-            sl_val = float(stop_loss_raw)
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "止损价格式无效"}
-
-    looked = engine._chat_contracts(symbol)
-    rows = list(looked.get("rows") or [])
-    stock_rows = [
-        r for r in rows if str(r.get("sec_type") or r.get("secType") or "STK").upper() in {"STK", ""}
-    ]
-    picked = stock_rows[0] if stock_rows else {}
-    names = cached_company_names(engine.cfg.company_names_path)
-    entry = lookup_company(symbol, names)
-    name_zh = display_company_name(entry)
-    q_obj = engine._quotes_indexed().get(symbol)
-    ref_px = 0.0
-    if q_obj is not None:
-        ref_px = float(getattr(q_obj, "last", 0) or 0) or float(getattr(q_obj, "close", 0) or 0)
-
-    clean_note = str(note or "").strip()[:120] or "AI 助手按指令生成草稿（待人工确认）"
-    order: dict[str, Any] = {
-        "symbol": symbol,
-        "side": side,
-        "qty": qty,
-        "order_type": "LMT",
-        "limit_price": price,
-        "con_id": int(picked.get("con_id") or 0),
-        "name_zh": name_zh,
-        "long_name": str(picked.get("long_name") or name_zh or ""),
-        "primary_exchange": str(picked.get("primary_exchange") or ""),
-        "min_tick": float(picked.get("min_tick") or 0.01),
-        "source": "chat",
-        "strategy_id": "chat",
-        "rule_id": "ai_assistant",
-        "reference_price": ref_px or None,
-        "reference_kind": "ai_assistant",
-        "note": clean_note,
-        "raw": f"AI草稿 {symbol} {side} {qty:g} @ {price:g}",
-    }
-    if tp_val and tp_val > 0:
-        order["take_profit"] = tp_val
-    if sl_val and sl_val > 0:
-        order["stop_loss"] = sl_val
-
-    err_msg = engine._write_chat_draft(order, how_to=HOW_TO_PLACE_ZH, policy=apply_order_policy)
-    if err_msg:
-        return {"ok": False, "error": err_msg}
-
-    created = None
-    for item in reversed(engine.store.list_drafts()):
-        extra = item.extra or {}
-        if extra.get("source") == "chat" and item.symbol == symbol:
-            created = item
-            break
-    return {
-        "ok": True,
-        "draft_id": created.id if created else "",
-        "symbol": symbol,
-        "side": side,
-        "qty": qty,
-        "limit_price": price,
-        "notional_usd": round(qty * price, 2),
-        "state": created.state.value if created else "PENDING",
-        "placed_to_broker": False,
-        "message": "已生成待确认挂单草稿（未向 IBKR 报单），已为你打开 AI 草稿确认台。",
-    }
-
-
 class AIActionBroker:
     """管理本机 AI 对话轮次的短期授权令牌、前端联动事件队列与破坏性动作二次确认提案。"""
 
@@ -804,23 +698,64 @@ class AIActionBroker:
         if tool == "manage_draft":
             op = str(a.get("op") or "").strip().lower()
             if op == "create":
-                res = _create_ai_limit_draft(
-                    engine,
-                    symbol_raw=str(a.get("symbol") or ""),
-                    side_raw=str(a.get("side") or ""),
-                    qty_raw=a.get("qty"),
-                    limit_price_raw=a.get("limit_price"),
-                    take_profit_raw=a.get("take_profit"),
-                    stop_loss_raw=a.get("stop_loss"),
-                    note=str(a.get("note") or ""),
+                sym, sym_err = parse_watch_symbol(str(a.get("symbol") or ""))
+                if sym_err or not sym:
+                    return {"ok": False, "error": sym_err or "不是合法的美股/ETF 代码"}
+                side_in = str(a.get("side") or "").strip().upper()
+                if side_in in {"买入", "BOT", "B"}:
+                    side_in = "BUY"
+                elif side_in in {"卖出", "SLD", "S"}:
+                    side_in = "SELL"
+                raw_ticket: dict[str, Any] = {
+                    "symbol": sym,
+                    "sec_type": "STK",
+                    "side": side_in,
+                    "intent": "open",
+                    "qty": a.get("qty"),
+                    "order_type": "LMT",
+                    "limit_price": a.get("limit_price"),
+                    "tif": "DAY",
+                    "outside_rth": False,
+                    "source": "ai_preview",
+                    "utterance": str(a.get("note") or "").strip()[:120],
+                }
+                if a.get("take_profit") not in (None, "", 0, "0"):
+                    raw_ticket["take_profit"] = True
+                    raw_ticket["take_profit_price"] = a.get("take_profit")
+                if a.get("stop_loss") not in (None, "", 0, "0"):
+                    raw_ticket["stop_loss"] = True
+                    raw_ticket["stop_loss_price"] = a.get("stop_loss")
+                preview = engine.order_ticket_preview(raw_ticket, ai_initiated=True, ai_run_id=run_id)
+                if not preview.get("ok"):
+                    return {"ok": False, "error": str(preview.get("message") or "无法生成下单预览")}
+                self.push_event(
+                    run_id,
+                    {
+                        "type": "ui_action",
+                        "open_order_preview": {
+                            "preview_id": preview["preview_id"],
+                            "ai_initiated": True,
+                            "symbol": sym,
+                            "sec_type": "STK",
+                        },
+                    },
                 )
-                if res.get("ok"):
-                    self.push_event(run_id, {"type": "ui_action", "refresh": ["drafts"], "navigate": "#ai-drafts"})
-                return res
+                return {
+                    "ok": True,
+                    "placed_to_broker": False,
+                    "requires_user_confirmation": True,
+                    "preview_id": preview["preview_id"],
+                    "expires_in_sec": preview.get("expires_in_sec"),
+                    "sheet": preview["sheet"],
+                    "message": "已收口为服务端下单预览（不落库草稿），请您核对要素后在弹窗中点击「确认提交」。",
+                }
             if op == "revise":
                 did = str(a.get("draft_id") or "").strip()
                 if not did:
-                    return {"ok": False, "error": "缺少 draft_id"}
+                    return {"ok": False, "error": "当前已统一为无草稿预览模式，如需调整参数请重新调用 create 生成新预览"}
+                draft = engine.store.get_draft(did)
+                if draft is None or draft.state.value not in {"PENDING_CONFIRM", "PENDING", "DRAFT"}:
+                    return {"ok": False, "error": "未找到可修改的待确认草稿，请改用预览下单弹窗调整参数"}
                 updates: dict[str, str] = {}
                 if a.get("qty") not in (None, ""):
                     updates["parent.qty"] = str(a["qty"])
@@ -831,17 +766,19 @@ class AIActionBroker:
                 if a.get("stop_loss") not in (None, ""):
                     updates["stop.stop_price"] = str(a["stop_loss"])
                 msg = engine.revise_draft_fields(did, updates, "ai-assistant", "127.0.0.1")
-                self.push_event(run_id, {"type": "ui_action", "refresh": ["drafts"]})
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["orders"]})
                 return {"ok": True, "draft_id": did, "message": msg}
             if op == "veto":
                 did = str(a.get("draft_id") or "").strip()
+                if not did:
+                    return {"ok": False, "error": "缺少 draft_id"}
                 draft = engine.store.get_draft(did)
                 if draft is None:
-                    return {"ok": False, "error": "未找到该草稿"}
+                    return {"ok": False, "error": "未找到该草稿（无草稿预览模式下关闭弹窗即可作废）"}
                 if draft.state.value not in {"PENDING_CONFIRM", "PENDING"}:
                     return {"ok": False, "error": f"仅允许作废待确认草稿（当前状态：{draft.state.value}），真实委托请由人工处理"}
                 engine.veto(did, "ai-assistant", "127.0.0.1")
-                self.push_event(run_id, {"type": "ui_action", "refresh": ["drafts"]})
+                self.push_event(run_id, {"type": "ui_action", "refresh": ["orders"]})
                 return {"ok": True, "draft_id": did, "state": draft.state.value, "message": "已作废该待确认草稿"}
             return {"ok": False, "error": f"未知 manage_draft 操作：{op}"}
 

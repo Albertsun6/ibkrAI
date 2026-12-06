@@ -329,11 +329,13 @@ def test_orders_page_hides_buttons_on_manual_and_shows_source(engine, fake, cloc
 def test_refresh_endpoint_is_open_and_rate_limited(engine, fake):
     engine.start()
     client = TestClient(create_app(engine))
-    first = client.post("/api/orders/refresh")
+    bad_ctype = client.post("/api/orders/refresh")
+    assert bad_ctype.status_code == 415
+    first = client.post("/api/orders/refresh", json={})
     assert first.status_code == 200
     assert first.json()["ok"] is True
     assert fake.open_order_refresh_calls == 1
-    second = client.post("/api/orders/refresh")
+    second = client.post("/api/orders/refresh", json={})
     assert second.status_code == 429
     assert "5 秒" in second.json()["error"]
     assert fake.open_order_refresh_calls == 1

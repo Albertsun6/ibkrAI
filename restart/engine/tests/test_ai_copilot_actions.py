@@ -133,7 +133,10 @@ def test_destructive_proposals_require_human_confirm_and_prevent_replay(engine):
 
 
 def test_draft_creation_revising_veto_and_zero_broker_orders(engine, fake):
-    """资金隔离断言：AI 创建/修改/作废挂单草稿全程，假 Gateway 收到的真实报单始终为 0。"""
+    """资金隔离断言：AI manage_draft 走服务端预览下单且零落库草稿、假 Gateway 真实报单始终为 0。"""
+    from ibkr_engine.models import Quote
+
+    fake.set_quotes([Quote(symbol="NVDA", con_id=4815747, last=150.0, bid=149.9, ask=150.1, close=148.0)])
     app = create_app(engine)
     client = TestClient(app)
     broker = app.state.ai_broker
@@ -148,35 +151,49 @@ def test_draft_creation_revising_veto_and_zero_broker_orders(engine, fake):
         },
         headers=hdrs,
     )
-    assert r_mk.status_code == 200
+    assert r_mk.status_code == 200, r_mk.text
     data = r_mk.json()
     assert data["ok"] is True
     assert data["placed_to_broker"] is False
-    did = data["draft_id"]
-    assert did
+    assert data["requires_user_confirmation"] is True
+    assert data["preview_id"]
+    # 去草稿化：AI 创建下单预览不再在 DB 落草稿
+    assert engine.store.list_drafts() == []
 
-    # 自动向前端下发跳转到 #ai-drafts 确认台
+    # 自动向前端下发 open_order_preview 弹窗事件，不再跳转 #ai-drafts
     evs = broker.drain_events(run_id)
-    assert any(e.get("navigate") == "#ai-drafts" for e in evs)
+    assert any(isinstance(e.get("open_order_preview"), dict) and e["open_order_preview"]["preview_id"] == data["preview_id"] for e in evs)
+    assert not any(e.get("navigate") == "#ai-drafts" for e in evs)
 
-    # 修改价格与数量
-    r_rev = client.post(
-        "/api/ai/act",
-        json={"tool": "manage_draft", "args": {"op": "revise", "draft_id": did, "qty": 20, "limit_price": 148.5}},
-        headers=hdrs,
+    # 若存在兼容历史草稿，仍可作废
+    from ibkr_engine.models import DraftState, OrderIntent
+
+    legacy, _ = engine.store.create_draft(
+        OrderIntent(
+            idempotency_key="ai:legacy:1",
+            strategy_id="chat",
+            rule_id="ai_assistant",
+            symbol="NVDA",
+            con_id=4815747,
+            side="BUY",
+            qty=10.0,
+            order_type="LMT",
+            limit_price=150.0,
+            reason="compat",
+            target_qty=10.0,
+            current_qty=0.0,
+            notional_usd=1500.0,
+            example=False,
+        )
     )
-    assert r_rev.status_code == 200
-    updated = engine.store.get_draft(did)
-    assert updated is not None and updated.qty == 20.0 and updated.limit_price == 148.5
-
-    # 作废草稿
+    legacy = engine.store.transition(legacy.id, DraftState.PENDING_CONFIRM, "compat")
     r_veto = client.post(
         "/api/ai/act",
-        json={"tool": "manage_draft", "args": {"op": "veto", "draft_id": did}},
+        json={"tool": "manage_draft", "args": {"op": "veto", "draft_id": legacy.id}},
         headers=hdrs,
     )
     assert r_veto.status_code == 200
-    assert engine.store.get_draft(did).state.value == "VETOED"
+    assert engine.store.get_draft(legacy.id).state.value == "VETOED"
 
     # 配对改配与引擎暂停/恢复
     engine.store.observe_execution(

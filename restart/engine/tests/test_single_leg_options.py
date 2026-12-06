@@ -91,22 +91,22 @@ def test_option_rejects_market_and_outside_rth_and_warns_wide_spread(engine, fak
 def test_underlying_stock_price_triggers_single_leg_option_order(engine, fake):
     gw = _setup_nvda_options(engine, fake)
     client = TestClient(create_app(engine))
-    res = client.post(
-        "/api/order-ticket/commit",
-        json={
-            "symbol": "NVDA",
-            "sec_type": "OPT",
-            "expiry": "20261218",
-            "strike": 130,
-            "right": "P",
-            "side": "BUY",
-            "qty": 2,
-            "order_type": "LMT",
-            "limit_price": 4.20,
-            "underlying_trigger": {"op": "le", "price": 135.0},
-            "confirmed": True,
-        },
-    ).json()
+    body = {
+        "symbol": "NVDA",
+        "sec_type": "OPT",
+        "expiry": "20261218",
+        "strike": 130,
+        "right": "P",
+        "side": "BUY",
+        "qty": 2,
+        "order_type": "LMT",
+        "limit_price": 4.20,
+        "underlying_trigger": {"op": "le", "price": 135.0},
+        "confirmed": True,
+    }
+    pv = client.post("/api/order-ticket/preview", json=body).json()
+    assert pv["ok"] is True
+    res = client.post("/api/order-ticket/commit", json={**body, "preview_id": pv["preview_id"]}).json()
     assert res["placed"] is True, res
     assert len(gw.placed) == 1
     _oid, contract, order = gw.placed[0]

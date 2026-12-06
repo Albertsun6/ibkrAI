@@ -111,8 +111,16 @@
       if (!page && global.document.documentElement) {
         page = global.document.documentElement.getAttribute("data-page") || "";
       }
-      // 选股页标题保持「选股」；个股详情和峰哥关注用自己的标题。
-      if (page !== "picks" && page !== "watch" && page !== "stock" && page !== "follow") {
+      // 选股、持仓、订单、新闻及个股/关注页保留各自页面标题，不被快照模式名覆盖。
+      if (
+        page !== "picks" &&
+        page !== "watch" &&
+        page !== "stock" &&
+        page !== "follow" &&
+        page !== "positions" &&
+        page !== "orders" &&
+        page !== "news"
+      ) {
         global.document.title = "合天 · " + st.account_mode_zh;
       }
     }
@@ -142,14 +150,16 @@
     if (st.ib_alarm_hot || hot) html += pill("IB 告警", "hot");
     setHtml("pills", html);
 
+    var csrfTok = (global && global.DeskCore && global.DeskCore.csrfToken) ? global.DeskCore.csrfToken() : "";
+    var csrfHidden = '<input type="hidden" name="csrf_token" value="' + esc(csrfTok) + '">';
     var actions = $("row-actions");
     if (actions) {
       if (st.paused) {
         actions.innerHTML =
-          '<form method="post" action="/actions/resume"><button class="btn" type="submit">恢复运行</button></form>';
+          '<form method="post" action="/actions/resume">' + csrfHidden + '<button class="btn" type="submit">恢复运行</button></form>';
       } else {
         actions.innerHTML =
-          '<form method="post" action="/actions/pause"><button class="btn danger" type="submit">暂停运行</button></form>';
+          '<form method="post" action="/actions/pause">' + csrfHidden + '<button class="btn danger" type="submit">暂停运行</button></form>';
       }
     }
     renderGrokbot(snap);
@@ -626,6 +636,8 @@
         '<input type="hidden" name="confirm_token" value="">' +
         '<button class="btn danger" type="submit">我已看到警告，再次确认</button></form>';
     }
+    var csrfTok2 = (global && global.DeskCore && global.DeskCore.csrfToken) ? global.DeskCore.csrfToken() : "";
+    var csrfIn2 = '<input type="hidden" name="csrf_token" value="' + esc(csrfTok2) + '">';
     return (
       warn +
       '<div class="draft-actions">' +
@@ -652,16 +664,16 @@
       '">确认下单</button>' +
       '<form method="post" action="/actions/veto/' +
       esc(d.id) +
-      '"><button class="btn danger" type="submit">否决</button></form>' +
+      '">' + csrfIn2 + '<button class="btn danger" type="submit">否决</button></form>' +
       (d.source === "chat"
         ? ""
         : '<form method="post" action="/actions/snooze/' +
           esc(d.id) +
-          '" class="inline"><input type="number" name="minutes" min="1" max="240" value="30" aria-label="延后分钟">' +
+          '" class="inline">' + csrfIn2 + '<input type="number" name="minutes" min="1" max="240" value="30" aria-label="延后分钟">' +
           '<button class="btn" type="submit">延后</button></form>') +
       '<form method="post" action="/actions/mark-placed/' +
       esc(d.id) +
-      '"><button class="btn" type="submit">我已下单</button></form></div>'
+      '">' + csrfIn2 + '<button class="btn" type="submit">我已下单</button></form></div>'
     );
   }
 

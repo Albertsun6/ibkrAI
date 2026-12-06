@@ -1,0 +1,289 @@
+/* 合天全站统一交易调度总线与右侧滑出式下单抽屉（window.OrderHub）。
+   保证同一时刻最多只存在一个可编辑下单实例（单实例 + async epoch 防串包），统一派发预览、撤单、改价与全撤。 */
+(function (root) {
+  "use strict";
+
+  var DRAWER_ID = "global-order-drawer";
+  var DRAWER_MASK_ID = "global-order-drawer-mask";
+  var ESC_ID = "order-hub-drawer";
+  var hubEpoch = 0;
+
+  function esc(v) {
+    if (root.DeskCore && root.DeskCore.esc) return root.DeskCore.esc(v);
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function cleanSym(s) {
+    if (root.DeskCore && root.DeskCore.cleanSymbol) return root.DeskCore.cleanSymbol(s);
+    return String(s == null ? "" : s).trim().toUpperCase().replace(/ /g, ".");
+  }
+
+  function toast(msg, kind) {
+    if (root.DeskCore && root.DeskCore.toast) root.DeskCore.toast(msg, kind);
+  }
+
+  function refreshSnapshot() {
+    if (root.DeskBooks && root.DeskBooks.refreshSnapshot) {
+      return root.DeskBooks.refreshSnapshot();
+    }
+    if (root.DeskPanel && root.DeskPanel.syncSnapshot) {
+      return root.DeskPanel.syncSnapshot();
+    }
+    return Promise.resolve();
+  }
+
+  function destroyTicketIn(containerEl) {
+    if (!containerEl || !root.IbkrOrderTicket) return;
+    var nodes = [];
+    if (containerEl.hasAttribute && containerEl.hasAttribute("data-order-ticket")) {
+      nodes.push(containerEl);
+    } else if (containerEl.querySelectorAll) {
+      containerEl.querySelectorAll("[data-order-ticket]").forEach(function (n) { nodes.push(n); });
+    }
+    nodes.forEach(function (n) {
+      if (root.IbkrOrderTicket.destroy) root.IbkrOrderTicket.destroy(n);
+    });
+  }
+
+  function destroyOtherTickets(keepNode) {
+    if (typeof document === "undefined" || !document.querySelectorAll || !root.IbkrOrderTicket) return;
+    document.querySelectorAll("[data-order-ticket]").forEach(function (n) {
+      if (keepNode && (n === keepNode || (keepNode.contains && keepNode.contains(n)))) return;
+      if (root.IbkrOrderTicket.destroy) root.IbkrOrderTicket.destroy(n);
+    });
+  }
+
+  function ensureDrawerDom() {
+    if (typeof document === "undefined" || !document.body) return null;
+    var mask = document.getElementById(DRAWER_MASK_ID);
+    if (!mask) {
+      mask = document.createElement("div");
+      mask.id = DRAWER_MASK_ID;
+      mask.className = "ot-drawer-mask";
+      mask.onclick = function () { closeGlobalDrawer(); };
+      document.body.appendChild(mask);
+    }
+    var drawer = document.getElementById(DRAWER_ID);
+    if (!drawer) {
+      drawer = document.createElement("aside");
+      drawer.id = DRAWER_ID;
+      drawer.className = "ot-global-drawer";
+      drawer.setAttribute("aria-label", "统一下单抽屉");
+      document.body.appendChild(drawer);
+    }
+    return { mask: mask, drawer: drawer };
+  }
+
+  function closeGlobalDrawer() {
+    hubEpoch += 1;
+    if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(ESC_ID);
+    if (typeof document === "undefined") return;
+    var mask = document.getElementById(DRAWER_MASK_ID);
+    var drawer = document.getElementById(DRAWER_ID);
+    if (drawer) {
+      destroyTicketIn(drawer);
+      drawer.classList.remove("on");
+      drawer.innerHTML = "";
+    }
+    if (mask) mask.classList.remove("on");
+  }
+
+  function currentPageId() {
+    if (typeof location === "undefined") return "";
+    return (location.hash || "").replace(/^#/, "").split(/[?&/]/)[0] || "overview";
+  }
+
+  function currentDetailSymbol() {
+    if (typeof location === "undefined") return "";
+    var m = (location.hash || "").match(/^#stock\/([^?&/]+)/);
+    return m ? cleanSym(decodeURIComponent(m[1])) : "";
+  }
+
+  function findVisibleInlineTicket() {
+    if (typeof document === "undefined") return null;
+    var vStock = document.getElementById("vStock");
+    if (vStock && vStock.classList && vStock.classList.contains("on")) {
+      var sTicket = document.getElementById("s-ticket");
+      if (sTicket) return sTicket.querySelector("[data-order-ticket]") || sTicket;
+    }
+    var detailSlot = document.getElementById("desk-ticket-slot");
+    var detailPane = document.getElementById("detail");
+    if (detailSlot && detailPane && detailPane.classList && detailPane.classList.contains("on") && detailSlot.offsetParent !== null) {
+      return detailSlot.querySelector("[data-order-ticket]") || detailSlot;
+    }
+    var sdPage = document.getElementById("page-stock");
+    if (sdPage && !sdPage.hidden && sdPage.classList && sdPage.classList.contains("active")) {
+      var host = document.getElementById("sd-ticket-box") || sdPage;
+      return host.querySelector("[data-order-ticket]") || host;
+    }
+    return null;
+  }
+
+  function mountTicketInto(host, spec) {
+    if (!host || !root.IbkrOrderTicket) return null;
+    var sym = cleanSym((spec && spec.symbol) || host.getAttribute("data-symbol") || "AAPL") || "AAPL";
+    host.setAttribute("data-order-ticket", "");
+    host.setAttribute("data-symbol", sym);
+    destroyOtherTickets(host);
+    var ctrl = (root.IbkrOrderTicket.get && root.IbkrOrderTicket.get(host)) ||
+      (root.IbkrOrderTicket.mount && root.IbkrOrderTicket.mount(host));
+    if (ctrl && spec && spec.draft && ctrl.applyDraft) {
+      ctrl.applyDraft(spec.draft);
+    } else if (ctrl && spec && (spec.symbol || spec.secType || spec.action || spec.limitPrice)) {
+      if (ctrl.selectContract) {
+        ctrl.selectContract(Object.assign({}, spec, { symbol: sym }));
+      }
+    } else if (ctrl && ctrl.refresh) {
+      ctrl.refresh();
+    }
+    return ctrl;
+  }
+
+  function openGlobalDrawer(spec) {
+    var dom = ensureDrawerDom();
+    if (!dom) return null;
+    hubEpoch += 1;
+    var sym = cleanSym((spec && spec.symbol) || currentDetailSymbol() || "AAPL") || "AAPL";
+    destroyTicketIn(dom.drawer);
+    dom.drawer.innerHTML =
+      '<div class="ot-drawer-body"><div data-order-ticket data-symbol="' + esc(sym) +
+      '" data-editable-symbol="1" data-drawer="1"></div></div>';
+    var host = dom.drawer.querySelector("[data-order-ticket]");
+    if (host) {
+      host.addEventListener("ot:drawerclose", function () { closeGlobalDrawer(); });
+    }
+    dom.mask.classList.add("on");
+    dom.drawer.classList.add("on");
+    if (root.DeskCore && root.DeskCore.pushEsc) {
+      root.DeskCore.pushEsc(ESC_ID, closeGlobalDrawer);
+    }
+    return mountTicketInto(host, Object.assign({}, spec || {}, { symbol: sym }));
+  }
+
+  function openTicket(spec) {
+    var s = Object.assign({}, spec || {});
+    var pid = currentPageId();
+    var inlineNode = (pid === "stock" && s.preferInline !== false) ? findVisibleInlineTicket() : null;
+    if (inlineNode) {
+      var detailSym = currentDetailSymbol();
+      if (!s.symbol || s.symbol === detailSym) {
+        closeGlobalDrawer();
+        return mountTicketInto(inlineNode, Object.assign({}, s, { symbol: detailSym || s.symbol }));
+      }
+    }
+    return openGlobalDrawer(s);
+  }
+
+  function toggleQuickDrawer() {
+    var drawer = typeof document !== "undefined" ? document.getElementById(DRAWER_ID) : null;
+    if (drawer && drawer.classList.contains("on")) {
+      closeGlobalDrawer();
+      return;
+    }
+    openGlobalDrawer({ symbol: currentDetailSymbol() || "" });
+  }
+
+  function openPreview(opts) {
+    var o = Object.assign({}, opts || {});
+    if (root.OrderModal && root.OrderModal.openPreview) {
+      root.OrderModal.openPreview(o);
+      return true;
+    }
+    return false;
+  }
+
+  function openPreviewFromServer(rec) {
+    if (!rec || !rec.sheet) return false;
+    return openPreview({
+      sheet: rec.sheet,
+      previewId: rec.preview_id || "",
+      aiInitiated: !!rec.ai_initiated,
+      payload: Object.assign(
+        {},
+        rec.canonical_payload || {},
+        rec.preview_id ? { preview_id: rec.preview_id } : {},
+        rec.ai_initiated ? { ai_initiated: true } : {}
+      ),
+    });
+  }
+
+  function cancelOrder(row) {
+    if (root.OrderModal && root.OrderModal.openCancel) {
+      root.OrderModal.openCancel(row);
+    }
+  }
+
+  function amendOrder(row) {
+    if (root.OrderModal && root.OrderModal.openAmend) {
+      root.OrderModal.openAmend(row);
+    }
+  }
+
+  function globalCancel(opts) {
+    if (root.OrderModal && root.OrderModal.openGlobalCancel) {
+      root.OrderModal.openGlobalCancel(opts);
+    }
+  }
+
+  function confirmRuleDraft(draft) {
+    if (root.OrderModal && root.OrderModal.openRuleDraftConfirm) {
+      root.OrderModal.openRuleDraftConfirm(draft);
+    }
+  }
+
+  function vetoDraft(draftId, opts) {
+    if (!draftId || !root.DeskCore || !root.DeskCore.apiJson) return Promise.resolve(null);
+    return root.DeskCore.apiJson("/api/order-ticket/draft/" + encodeURIComponent(draftId) + "/veto", {
+      method: "POST",
+      json: {},
+    }).then(function (out) {
+      toast((out && out.message) || "已否决草稿", out && out.ok ? "info" : "error");
+      refreshSnapshot();
+      if (opts && typeof opts.onDone === "function") opts.onDone(out);
+      return out;
+    });
+  }
+
+  function onPageSwitch(pageId) {
+    if (typeof document === "undefined") return;
+    if (pageId !== "stock") {
+      destroyTicketIn(document.getElementById("s-ticket"));
+      destroyTicketIn(document.getElementById("sd-ticket-box"));
+    }
+    if (pageId !== "picks" && pageId !== "desk" && pageId !== "positions" && pageId !== "orders") {
+      destroyTicketIn(document.getElementById("desk-ticket-slot"));
+    }
+  }
+
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("keydown", function (e) {
+      if (!e || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (String(e.key || "").toUpperCase() !== "T") return;
+      var t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) {
+        return;
+      }
+      e.preventDefault();
+      toggleQuickDrawer();
+    });
+  }
+
+  root.OrderHub = {
+    openTicket: openTicket,
+    openGlobalDrawer: openGlobalDrawer,
+    closeGlobalDrawer: closeGlobalDrawer,
+    toggleQuickDrawer: toggleQuickDrawer,
+    openPreview: openPreview,
+    openPreviewFromServer: openPreviewFromServer,
+    cancelOrder: cancelOrder,
+    amendOrder: amendOrder,
+    globalCancel: globalCancel,
+    confirmRuleDraft: confirmRuleDraft,
+    vetoDraft: vetoDraft,
+    refreshSnapshot: refreshSnapshot,
+    onPageSwitch: onPageSwitch,
+    destroyOtherTickets: destroyOtherTickets,
+  };
+})(typeof window !== "undefined" ? window : globalThis);

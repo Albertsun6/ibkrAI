@@ -1,22 +1,22 @@
-/* 挂单状态多选筛选、改单追溯时间线抽屉与历史归档视图（window.DeskOrdersHelper）。 */
+/* 订单状态多选筛选、改单追溯时间线抽屉、历史归档与成交明细视图（window.DeskOrdersHelper）。 */
 (function () {
   "use strict";
 
   var STORAGE_KEY = "desk.ordersStatusFilter";
   var STATUS_PILLS = [
     ["all", "全部"],
-    ["Submitted", "已报"],
-    ["PreSubmitted", "预提交"],
-    ["PendingSubmit", "待提交"],
-    ["PendingCancel", "待撤"],
-    ["Inactive", "未生效"],
-    ["Partial", "部分成交"]
+    ["Submitted", "Submitted · 已报"],
+    ["PreSubmitted", "PreSubmitted · 预提交"],
+    ["PendingSubmit", "PendingSubmit · 待提交"],
+    ["PendingCancel", "PendingCancel · 待撤"],
+    ["Inactive", "Inactive · 未生效"],
+    ["Partial", "Partial · 部分成交"]
   ];
   var ARCHIVE_PILLS = [
     ["", "全部归档"],
-    ["Filled", "已成交"],
-    ["Cancelled", "已撤单"],
-    ["Inactive", "未生效"]
+    ["Filled", "已成交 Filled"],
+    ["Cancelled", "已撤单 Cancelled"],
+    ["Inactive", "未生效/拒单 Inactive"]
   ];
 
   function esc(value) {
@@ -75,12 +75,19 @@
     return out;
   }
 
-  function ordersTabsHtml(rows, activeList, mode, archiveStatus) {
-    var curMode = mode === "archive" ? "archive" : "active";
+  function ordersTabsHtml(rows, activeList, mode, archiveStatus, fillsCount) {
+    var curMode = mode === "archive" ? "archive" : (mode === "fills" ? "fills" : "active");
     var sel = Array.isArray(activeList) ? activeList : [];
+    var fillsBadge = typeof fillsCount === "number" ? ' <span class="pill-cnt num">' + esc(fillsCount) + "</span>" : "";
     var modeSwitch = '<button type="button" class="pill' + (curMode === "active" ? " on" : "") + '" data-ord-mode="active">活动委托</button>'
       + '<button type="button" class="pill' + (curMode === "archive" ? " on" : "") + '" data-ord-mode="archive">历史归档</button>'
+      + '<button type="button" class="pill' + (curMode === "fills" ? " on" : "") + '" data-ord-mode="fills">成交明细' + fillsBadge + "</button>"
       + '<span class="pill-sep"></span>';
+
+    if (curMode === "fills") {
+      return modeSwitch
+        + '<a class="pill" href="#returns?tab=fills">绩效分账与完整成交 →</a>';
+    }
 
     if (curMode === "archive") {
       var arcSt = String(archiveStatus || "");
@@ -165,14 +172,12 @@
   function openOrderHistoryDrawer(row, handlers) {
     if (!row) return;
     var side = document.getElementById("books-side");
-    var place = document.getElementById("books-place");
     var dslot = document.getElementById("books-detail-slot");
     var split = document.getElementById("books-split");
     if (!side) return;
     var hslot = ensureHistorySlot(side);
     if (!hslot) return;
     if (handlers && handlers.closeOther) handlers.closeOther();
-    if (place) place.hidden = true;
     if (dslot) dslot.hidden = true;
     hslot.hidden = false;
     side.hidden = false;
@@ -218,13 +223,12 @@
     var hslot = document.getElementById("books-history-slot");
     var side = document.getElementById("books-side");
     var dslot = document.getElementById("books-detail-slot");
-    var place = document.getElementById("books-place");
     var split = document.getElementById("books-split");
     if (hslot) {
       hslot.hidden = true;
       hslot.innerHTML = "";
     }
-    var otherVisible = (dslot && !dslot.hidden) || (place && !place.hidden);
+    var otherVisible = dslot && !dslot.hidden;
     if (!otherVisible && side) {
       side.classList.remove("on");
       side.hidden = true;
@@ -280,6 +284,62 @@
     }).join("");
   }
 
+  function fmtMoneyCell(v) {
+    if (v == null || v === "" || !isFinite(Number(v))) return "--";
+    return Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function fillsHeadHtml() {
+    return "<tr>"
+      + '<th data-k="time">时间(HKT)</th>'
+      + '<th data-k="symbol">代码</th>'
+      + '<th data-k="side">方向</th>'
+      + '<th data-k="qty">数量</th>'
+      + '<th data-k="price">成交均价</th>'
+      + '<th data-k="proceeds">成交额</th>'
+      + '<th data-k="commission">手续费</th>'
+      + '<th data-k="rpnl">已实现盈亏</th>'
+      + '<th data-k="exch">交易所</th>'
+      + '<th data-k="order_id">单号</th>'
+      + '<th data-k="source">来源</th>'
+      + "</tr>";
+  }
+
+  function fillsBodyHtml(rows, q) {
+    var query = String(q || "").trim().toUpperCase();
+    var list = (Array.isArray(rows) ? rows : []).filter(function (e) {
+      if (!e) return false;
+      if (!query) return true;
+      return ([e.symbol, e.side_zh, e.side, e.ib_order_id, e.order_id_zh, e.exchange, e.source_zh].join(" ").toUpperCase().indexOf(query) >= 0);
+    });
+    if (!list.length) {
+      return '<tr class="empty-row"><td colspan="11" class="muted">暂无当日实时成交明细</td></tr>';
+    }
+    return list.map(function (e) {
+      var rp = e.realized_pnl;
+      var rpCls = rp != null && isFinite(Number(rp)) && Number(rp) !== 0 ? (Number(rp) > 0 ? " up" : " down") : "";
+      var sym = String(e.symbol || "").toUpperCase();
+      var histBtn = (e.ib_order_id || e.perm_id)
+        ? '<button type="button" class="link-btn num" data-order-history="1" data-perm-id="' + esc(e.perm_id || 0)
+          + '" data-ib-order-id="' + esc(e.ib_order_id || 0) + '" data-symbol="' + esc(sym) + '">'
+          + esc(e.order_id_zh || e.ib_order_id || "--") + "</button>"
+        : esc(e.order_id_zh || e.ib_order_id || "--");
+      return '<tr data-symbol="' + esc(sym) + '" data-exec="' + esc(e.exec_id || "") + '">'
+        + '<td class="num">' + esc(e.time_hkt || fmtTimeShort(e.time) || "--") + "</td>"
+        + "<td>" + esc(sym || "--") + "</td>"
+        + "<td>" + esc(e.side_zh || e.side || "--") + "</td>"
+        + '<td class="num">' + esc(e.qty != null ? e.qty : "--") + "</td>"
+        + '<td class="num">' + esc(fmtMoneyCell(e.price)) + "</td>"
+        + '<td class="num">' + esc(fmtMoneyCell(e.proceeds)) + "</td>"
+        + '<td class="num">' + esc(fmtMoneyCell(e.commission)) + "</td>"
+        + '<td class="num' + rpCls + '">' + esc(fmtMoneyCell(rp)) + "</td>"
+        + "<td>" + esc(e.exchange || "--") + "</td>"
+        + "<td>" + histBtn + "</td>"
+        + "<td>" + esc(e.source_zh || "--") + "</td>"
+        + "</tr>";
+    }).join("");
+  }
+
   window.DeskOrdersHelper = {
     loadStatusFilter: loadStatusFilter,
     saveStatusFilter: saveStatusFilter,
@@ -289,6 +349,8 @@
     openOrderHistoryDrawer: openOrderHistoryDrawer,
     closeHistoryDrawer: closeHistoryDrawer,
     archiveHeadHtml: archiveHeadHtml,
-    archiveBodyHtml: archiveBodyHtml
+    archiveBodyHtml: archiveBodyHtml,
+    fillsHeadHtml: fillsHeadHtml,
+    fillsBodyHtml: fillsBodyHtml
   };
 })();

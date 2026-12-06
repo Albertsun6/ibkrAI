@@ -130,6 +130,14 @@ class ObservedOrder:
     tif: str = ""
     oca_group: str = ""
     parent_id: int = 0
+    avg_fill_price: float | None = None
+    last_fill_price: float | None = None
+    why_held: str = ""
+    outside_rth: bool = False
+    conditions_summary: str = ""
+    completed_time: str = ""
+    completed_status: str = ""
+    reject_reason: str = ""
 
 
 def order_storage_key(perm_id: int, client_id: int, order_id: int) -> str:

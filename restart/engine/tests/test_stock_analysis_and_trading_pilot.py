@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from ibkr_engine.constants import DraftState
-from ibkr_engine.models import ObservedOrder
+from ibkr_engine.models import AccountPnL, ObservedOrder
 from ibkr_engine.stock_dossier import (
     build_intraday_levels,
     calibrate_per_share_and_shares,
@@ -223,7 +223,9 @@ def test_all_eight_order_types_commit_and_bottom_order_actions(engine, fake):
         ({"symbol": "AAPL", "side": "BUY", "qty": 10, "order_type": "LOC", "limit_price": 188, "confirmed": True}, "LOC"),
     ]
     for body, expected_type in cases:
-        res = client.post("/api/order-ticket/commit", json=body).json()
+        pv = client.post("/api/order-ticket/preview", json=body).json()
+        assert pv.get("ok") is True, (expected_type, pv)
+        res = client.post("/api/order-ticket/commit", json={**body, "preview_id": pv["preview_id"]}).json()
         assert res["placed"] is True, (expected_type, res)
 
     live = _live_orders(gateway)
@@ -234,26 +236,35 @@ def test_all_eight_order_types_commit_and_bottom_order_actions(engine, fake):
     assert live[3].auxPrice == 2.5 and live[3].trailStopPrice == 182.0 and live[3].lmtPriceOffset == -0.15
     assert live[4].tif == "DAY" and live[5].tif == "DAY" and live[5].lmtPrice == 188.0
 
-    # 测试开关关闭写草稿 → 再开开关从底栏 JSON 接口确认提交 / 改价 / 撤单
+    # 去草稿化：开关关闭拒绝直接写草稿；超硬限则进入两阶段风险确认 -> confirm / amend / cancel
+    before_count = len(engine.store.list_drafts())
     engine.cfg = replace(engine.cfg, trading_enabled=False)
-    draft_res = client.post(
-        "/api/order-ticket/commit",
-        json={"symbol": "AAPL", "side": "BUY", "qty": 5, "order_type": "LMT", "limit_price": 180, "confirmed": True},
-    ).json()
+    off_body = {"symbol": "AAPL", "side": "BUY", "qty": 5, "order_type": "LMT", "limit_price": 180, "confirmed": True}
+    pv_off = client.post("/api/order-ticket/preview", json=off_body).json()
+    off_resp = client.post("/api/order-ticket/commit", json={**off_body, "preview_id": pv_off["preview_id"]})
+    assert off_resp.status_code == 403
+    assert off_resp.json()["draft_id"] == ""
+    assert len(engine.store.list_drafts()) == before_count
+
+    engine.cfg = replace(engine.cfg, trading_enabled=True)
+    # 保证金缓冲低于橙线触发两阶段风控确认，得到 draft_id + confirm_token
+    fake.set_pnl(AccountPnL(0.0, 0.0, 0.0, 100000.0, cushion=0.01))
+    over_body = {"symbol": "AAPL", "side": "BUY", "qty": 5, "order_type": "LMT", "limit_price": 180, "confirmed": True}
+    pv_over = client.post("/api/order-ticket/preview", json=over_body).json()
+    draft_res = client.post("/api/order-ticket/commit", json={**over_body, "preview_id": pv_over["preview_id"]}).json()
     did = draft_res["draft_id"]
-    assert draft_res["status"] == "draft" and did
+    assert draft_res.get("need_over_limit_ack") is True and did
 
     # 未带一次性令牌不得确认
     bad_confirm = client.post(f"/api/order-ticket/draft/{did}/confirm", json={"confirmed": True})
     assert bad_confirm.status_code == 400
 
-    engine.cfg = replace(engine.cfg, trading_enabled=True)
-    tok = client.get(f"/actions/confirm-token/{did}?action=submit").json()["token"]
     ok_confirm = client.post(
         f"/api/order-ticket/draft/{did}/confirm",
-        json={"confirmed": True, "confirm_token": tok},
+        json={"confirmed": True, "confirm_token": draft_res["confirm_token"], "ack_over_limit": True},
     ).json()
     assert ok_confirm["ok"] is True
+    fake.set_pnl(AccountPnL(0.0, 0.0, 0.0, 100000.0, cushion=0.35))
     draft_after = engine.store.get_draft(did)
     assert draft_after.state == DraftState.SUBMITTED
     oid = int(draft_after.ib_order_id)

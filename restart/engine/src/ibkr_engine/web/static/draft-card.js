@@ -9,6 +9,16 @@
     });
   }
 
+  function csrfInput() {
+    var tok = "";
+    if (global && global.DeskCore && global.DeskCore.csrfToken) tok = global.DeskCore.csrfToken();
+    else if (typeof document !== "undefined" && document.querySelector) {
+      var meta = document.querySelector('meta[name="ibkr-csrf"]');
+      tok = meta && meta.getAttribute ? String(meta.getAttribute("content") || "").trim() : "";
+    }
+    return '<input type="hidden" name="csrf_token" value="' + esc(tok) + '">';
+  }
+
   function fieldHtml(field, editable) {
     var css = field.origin === "user" ? "draft-field field-user" : "draft-field";
     var box =
@@ -184,6 +194,7 @@
       ? '<form method="post" action="/actions/draft-fields/' +
         esc(d.id) +
         '" class="draft-legs">' +
+        csrfInput() +
         legs +
         '<button class="btn" type="submit">保存修改</button></form>'
       : '<div class="draft-legs">' + legs + "</div>";
@@ -230,18 +241,24 @@
         ? ""
         : '<form method="post" action="/actions/snooze/' +
           esc(d.id) +
-          '" class="inline"><input type="number" name="minutes" min="1" max="240" value="30" aria-label="延后分钟">' +
+          '" class="inline">' +
+          csrfInput() +
+          '<input type="number" name="minutes" min="1" max="240" value="30" aria-label="延后分钟">' +
           '<button class="btn" type="submit">延后</button></form>';
     var actions =
       '<div class="draft-actions">' +
       confirmButton(d, "submit", "确认下单", false) +
       '<form method="post" action="/actions/veto/' +
       esc(d.id) +
-      '"><button class="btn danger" type="submit">否决</button></form>' +
+      '">' +
+      csrfInput() +
+      '<button class="btn danger" type="submit">否决</button></form>' +
       snooze +
       '<form method="post" action="/actions/mark-placed/' +
       esc(d.id) +
-      '"><button class="btn" type="submit">我已下单</button></form></div>';
+      '">' +
+      csrfInput() +
+      '<button class="btn" type="submit">我已下单</button></form></div>';
     return header(d) + edit + notes + warn + actions + "</article>";
   }
 
