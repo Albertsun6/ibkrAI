@@ -371,9 +371,9 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
         if manual:
             return None
         if order.ib_order_id:
-            row = self.conn.execute("SELECT * FROM drafts WHERE ib_order_id = ?", (order.ib_order_id,)).fetchone()
-            if row:
-                return _row_to_draft(row)
+            matched = self.drafts_by_order_id(int(order.ib_order_id))
+            if matched:
+                return matched[0]
         observed_at = now or self.clock.now_utc()
         if int(order.con_id or 0) <= 0:
             return None

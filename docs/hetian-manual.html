@@ -511,6 +511,7 @@
         <ul class="toc-list" id="tocList">
           <li><a href="#sec-wbs-framework">零、五层标准框架与确认进度</a></li>
           <li><a href="#sec-wbs-picks">零·1、模块 1 · 选股（WBS × MECE）</a></li>
+          <li><a href="#sec-wbs-opportunity">零·2、模块 2 · 机会（WBS × MECE）</a></li>
           <li><a href="#sec-matrix">一、ArchiMate 模块速查矩阵</a></li>
           <li><a href="#sec-safety">二、三重安全锁与双环境隔离</a></li>
           <li><a href="#sec-ai">三、AI 智能路由、语音与 4-Gate</a></li>
@@ -562,8 +563,8 @@
               </button>
               <div class="sop-body">
                 <ul>
-                  <li><strong>模块 1 · 选股</strong>：<span class="badge ok">方向已定稿（大盘高波 · 待定阈值后开发）</span></li>
-                  <li><strong>模块 2 · 机会（#stock/代码）</strong>：<span class="badge">待按五层模板展开</span></li>
+                  <li><strong>模块 1 · 选股</strong>：<span class="badge ok">已上线（大盘高波 1.1.3/1.2.1/1.3.1 已闭环）</span></li>
+                  <li><strong>模块 2 · 机会（#stock/代码）</strong>：<span class="badge ok">已定稿上线（L1–L4 + 今日 ±1σ 带入 + 缓存加固）</span></li>
                   <li><strong>模块 3 · 交易 &amp; 模块 4 · 跟踪</strong>：<span class="badge">待按五层模板展开</span></li>
                   <li><strong>模块 5 · 调仓 &amp; 模块 6 · 报告</strong>：<span class="badge">待按五层模板展开</span></li>
                   <li><strong>AI 横切 &amp; 支撑域 7–8</strong>：<span class="badge">待按五层模板展开</span></li>
@@ -704,6 +705,30 @@
                   <td>即时查看迷你行情/盘口，打开交易票据或进入模块 2 深析</td>
                   <td><span class="badge ok">已上线</span> <code>desk-books.js</code> + <code>desk-detail.js</code></td>
                 </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 0.2 Module 2 Opportunity WBS x MECE -->
+        <section id="sec-wbs-opportunity" class="section-block" data-section>
+          <div class="section-head">
+            <h2>零·2、模块 2 · 机会（#stock/代码 · WBS × MECE 定稿）</h2>
+          </div>
+          <div class="table-wrap panel">
+            <table>
+              <thead>
+                <tr><th>WBS</th><th>所属能力</th><th>功能点</th><th>功能定义（L4）</th><th>现状</th></tr>
+              </thead>
+              <tbody>
+                <tr data-mod="m2"><td><code>2.1.1</code></td><td>图表与微结构</td><td>四时段多周期 K 线与画线</td><td>分时至年 K + 分钟 K、四时段底色与指标画线</td><td><span class="badge ok">已上线</span> <code>desk-chart.js</code></td></tr>
+                <tr data-mod="m2"><td><code>2.1.2</code></td><td>图表与微结构</td><td>右侧盘口、逐笔与资金流</td><td>实时 BBO、&lt;1s 逐笔买卖方向与 10190 冷却</td><td><span class="badge ok">已上线</span> <code>ibapi_book_tape.py</code></td></tr>
+                <tr data-mod="m2"><td><code>2.2.1</code></td><td>今日波动与情绪</td><td>今日 ±σ 波动带与新闻情绪</td><td>日 σ、Z-Score、枢轴梯队与中文利好/利空筛选</td><td><span class="badge ok">已上线</span> <code>desk-analysis.js</code></td></tr>
+                <tr data-mod="m2"><td><code>2.2.2</code></td><td>今日波动与情绪</td><td>今日 ±1σ 一键带入高低选权</td><td>标的核验后预填 Range Pricer，允许微调绝不自动发单</td><td><span class="badge ok">已上线</span> <code>desk-options.js</code></td></tr>
+                <tr data-mod="m2"><td><code>2.3.1</code></td><td>财务与档案</td><td>自动定量估值与拆股校准</td><td>营收/PE/PB/同行对比与拆股后股本/每股指标校准</td><td><span class="badge ok">已上线</span> <code>stock_dossier.py</code></td></tr>
+                <tr data-mod="m2"><td><code>2.3.2</code></td><td>财务与档案</td><td>SEC 深度档案与安全缓存</td><td>事件排雷、多空事实对照，fstat + deepcopy 缓存</td><td><span class="badge ok">已上线</span> <code>stock_detail.py</code></td></tr>
+                <tr data-mod="m2"><td><code>2.4.1</code></td><td>期权链与选优</td><td>宽屏 T 型期权链与配额治理</td><td>24 到期日、16 档行权价翻页、点价入单与自动释放</td><td><span class="badge ok">已上线</span> <code>ibapi_options_pool.py</code></td></tr>
+                <tr data-mod="m2"><td><code>2.4.2</code></td><td>期权链与选优</td><td>Range Pricer v2 与条件括号预览</td><td>0DTE–≤21D、Top 5、双障碍概率与正股触发联单</td><td><span class="badge ok">已上线</span> ADR-0008</td></tr>
               </tbody>
             </table>
           </div>

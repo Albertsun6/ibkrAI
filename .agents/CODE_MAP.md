@@ -9,8 +9,10 @@
 - **行数上限守门**（`test_structural_unification.py` 硬门禁，仅允许单向收紧）：
   - `restart/engine/src/ibkr_engine/runtime.py` `< 2100` 行
   - `restart/engine/src/ibkr_engine/web/app.py` `< 480` 行
-  - `restart/engine/src/ibkr_engine/web/static/desk.js` `< 3100` 行
+  - `restart/engine/src/ibkr_engine/web/static/desk.js` `< 1500` 行
   - `restart/engine/src/ibkr_engine/web/static/order-ticket.js` `< 1200` 行
+  - `restart/engine/src/ibkr_engine/ib/ibapi_session.py` `< 1500` 行
+  - `restart/engine/src/ibkr_engine/state_machine.py` `< 1150` 行
 - **前端样式与转义**：
   - 所有 JS `esc()` 必须委托 `window.DeskCore.esc` 或将 `'` 转义为 `&#39;`
   - `restart/engine/src/ibkr_engine/web/static/desk.css` 禁止 `font-size: 11px` / `12px`，`font-size: 10px` 出现次数必须为 `1`
@@ -20,7 +22,7 @@
 
 ### 2.1 引擎与下单安全层
 - `restart/engine/src/ibkr_engine/runtime.py`：主引擎生命周期、风控状态机、连接重连与各子域代理方法
-- `restart/engine/src/ibkr_engine/engine_snapshot.py`：Web 面板快照组装（持仓、挂单、成交、盈亏、告警）
+- `restart/engine/src/ibkr_engine/engine_snapshot.py` & `position_protection.py`：Web 面板快照组装与持仓在途平仓/保护覆盖状态计算（含 `over_covered` 告警）
 - `restart/engine/src/ibkr_engine/engine_order_ticket.py`：正股/期权下单上下文、期权链 T 型报价、预览与提交编排
 - `restart/engine/src/ibkr_engine/order_action_preview.py`：既有引擎挂单改价/撤单预览锁（`apv_*`，`ADR-0007` 仅限引擎自建单，防 TOCTOU 与并发重放）
 - `restart/engine/src/ibkr_engine/option_range_pricer.py`：Range Pricer v2（`ADR-0008`）日内短周期三段 `tau`、BS IV 反解、双障碍概率、Top 5 选优纯算法
@@ -30,11 +32,11 @@
 - `restart/engine/src/ibkr_engine/order_history_store.py`：IB 回调时域差分记录（`order_change_log`）+ 4 源时间线与全生命周期归档查询
 - `restart/engine/src/ibkr_engine/trading/submit.py`：唯一允许调用 `placeOrder` / `reqGlobalCancel` / 改撤单提交模块
 - `restart/engine/src/ibkr_engine/trading/confirm_token.py`：一次性确认令牌签发与消费
-- `restart/engine/src/ibkr_engine/state_machine.py` & `restart/engine/src/ibkr_engine/db.py`：草稿状态机与 SQLite 持久化表（`drafts`, `draft_transitions`, `submit_log`, `order_change_log`, `observed_executions`, `fill_notices`, `alarm_notices`, `panel_audit`, `daily_nav`, `daily_reports`）
+- `restart/engine/src/ibkr_engine/state_machine.py` & `store_notices_events.py` & `store_ledger_reports.py` & `db.py`：草稿状态机（含 `oca_pair` 双腿聚合与崩溃对账）、通知/审计 Mixin、账本/日报 Mixin 与 SQLite 持久化表（`drafts`, `draft_transitions`, `submit_log`, `order_change_log`, `observed_executions`, `fill_notices`, `alarm_notices`, `panel_audit`, `daily_nav`, `daily_reports`）
 
 ### 2.2 IB 接口、选股波动率与行情池（`restart/engine/src/ibkr_engine/ib/`）
 - `restart/engine/src/ibkr_engine/ib/safe_client.py`：`SafeBroker` 只读包装（物理拦截 `placeOrder` / 写方法）
-- `restart/engine/src/ibkr_engine/ib/ibapi_session.py`：`IbapiBroker`（报价、持仓、委托回调、期权合约解析与双行情池、逐笔成交 `tickByTickAllLast` + 回补）
+- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` & `ibapi_portfolio.py` & `ibapi_orders_execs.py` & `ibapi_options_pool.py` & `ibapi_book_tape.py`：`IbapiBroker` 主连接/回调路由与 4 个互斥业务 Mixin（持仓/盈亏、委托/成交、期权合约/双池、盘口/逐笔）
 - `restart/engine/src/ibkr_engine/ib/detail_feed.py`：个股详情历史 K 线、`detail-200` 退避（`ADR-0006`）与权限冷却
 - `restart/engine/src/ibkr_engine/ib/fake.py`：`FakeBroker` 隔离测试与沙箱桩实现
 - `restart/engine/src/ibkr_engine/picks_market.py`：行情池切换规划、逐笔买卖方向推断（仅实时 `<1s` BBO）、错码过滤（含 `10190`）
@@ -58,7 +60,7 @@
 ## 3. 前端模块（`restart/engine/src/ibkr_engine/web/static/` & `templates/`）
 
 - `restart/engine/src/ibkr_engine/web/templates/dashboard.html`：单页主体骨架与脚本加载顺序
-- `restart/engine/src/ibkr_engine/web/static/desk-core.js`：全局 ESC LIFO 栈、`esc()` 与基础格式化工具
+- `restart/engine/src/ibkr_engine/web/static/desk-core.js` & `desk-cmd.js` & `desk-stock-view.js`：全局 ESC LIFO 栈、`esc()` 与基础格式化工具、命令面板（`⌘K`）及个股页头部/快捷切票视图
 - `restart/engine/src/ibkr_engine/web/static/desk-nav.js`：`position: fixed` 飞出菜单定位与导航快捷键绑定
 - `restart/engine/src/ibkr_engine/web/static/desk-picks-data.js`：选股指标计算、列定义（`PICKS_SCHEMA`）与筛选状态
 - `restart/engine/src/ibkr_engine/web/static/desk-longbridge.js`：长桥风格右侧详情（`逐笔` + `成交统计`、基本面、tab 按钮）

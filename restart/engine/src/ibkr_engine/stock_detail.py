@@ -13,8 +13,10 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,33 +80,34 @@ def profiles_path(stock_picks_path: Path | None) -> Path | None:
     return Path(stock_picks_path).with_name("company_profiles.json")
 
 
-_profile_cache: dict[str, Any] = {"path": None, "mtime": None, "data": {}}
+_profile_cache: dict[str, Any] = {"key": None, "data": {}}
 
 
 def load_company_profiles(path: Path | None) -> dict[str, dict[str, Any]]:
-    """SEC 公司资料（可选文件）。按 mtime 缓存；坏文件当作没有。"""
-    if path is None or not Path(path).is_file():
+    """SEC 公司资料（可选文件）。按 (path, st_ino, st_mtime_ns, st_size) 缓存并返回深拷贝；坏文件当作没有。"""
+    if path is None:
         return {}
+    p = Path(path)
     try:
-        mtime = Path(path).stat().st_mtime
-    except OSError:
-        return {}
-    if _profile_cache["path"] == str(path) and _profile_cache["mtime"] == mtime:
-        return _profile_cache["data"]
-    try:
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        with p.open("r", encoding="utf-8") as fh:
+            st = os.fstat(fh.fileno())
+            cache_key = (str(p), st.st_ino, st.st_mtime_ns, st.st_size)
+            if _profile_cache["key"] == cache_key:
+                return copy.deepcopy(_profile_cache["data"])
+            raw = json.load(fh)
     except (OSError, ValueError):
-        log.warning("company_profiles.json 读不了")
+        if p.exists():
+            log.warning("company_profiles.json 读不了")
         return {}
     data = raw.get("profiles") if isinstance(raw, dict) else None
-    out = {}
+    out: dict[str, dict[str, Any]] = {}
     if isinstance(data, dict):
         for key, value in data.items():
             sym = normalize_symbol(key)
             if sym and isinstance(value, dict):
                 out[sym] = value
-    _profile_cache.update(path=str(path), mtime=mtime, data=out)
-    return out
+    _profile_cache.update(key=cache_key, data=out)
+    return copy.deepcopy(out)
 
 
 def _find_pick(picks: dict[str, Any], symbol: str) -> dict[str, Any] | None:

@@ -6,16 +6,18 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import math
+import os
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger("ibkr_engine.stock_dossier")
 
-_dossier_cache: dict[str, Any] = {"path": None, "mtime": None, "data": {}}
+_dossier_cache: dict[str, Any] = {"key": None, "data": {}}
 
 
 def dossiers_path(stock_picks_path: Path | None) -> Path | None:
@@ -25,19 +27,20 @@ def dossiers_path(stock_picks_path: Path | None) -> Path | None:
 
 
 def load_stock_dossiers(path: Path | None) -> dict[str, dict[str, Any]]:
-    """按 mtime 缓存加载 config/stock_dossiers.json。文件缺失或损坏时安全回退空字典。"""
-    if path is None or not Path(path).is_file():
+    """按 (path, st_ino, st_mtime_ns, st_size) 缓存加载 config/stock_dossiers.json 并返回深拷贝。"""
+    if path is None:
         return {}
+    p = Path(path)
     try:
-        mtime = Path(path).stat().st_mtime
-    except OSError:
-        return {}
-    if _dossier_cache["path"] == str(path) and _dossier_cache["mtime"] == mtime:
-        return _dossier_cache["data"]
-    try:
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        with p.open("r", encoding="utf-8") as fh:
+            st = os.fstat(fh.fileno())
+            cache_key = (str(p), st.st_ino, st.st_mtime_ns, st.st_size)
+            if _dossier_cache["key"] == cache_key:
+                return copy.deepcopy(_dossier_cache["data"])
+            raw = json.load(fh)
     except (OSError, ValueError):
-        log.warning("stock_dossiers.json 无法解析")
+        if p.exists():
+            log.warning("stock_dossiers.json 无法解析")
         return {}
     items = raw.get("dossiers") if isinstance(raw, dict) else None
     out: dict[str, dict[str, Any]] = {}
@@ -46,8 +49,8 @@ def load_stock_dossiers(path: Path | None) -> dict[str, dict[str, Any]]:
             sym = str(k or "").strip().upper().replace(" ", ".")
             if sym and isinstance(v, dict):
                 out[sym] = v
-    _dossier_cache.update(path=str(path), mtime=mtime, data=out)
-    return out
+    _dossier_cache.update(key=cache_key, data=out)
+    return copy.deepcopy(out)
 
 
 def _num(val: Any) -> float | None:

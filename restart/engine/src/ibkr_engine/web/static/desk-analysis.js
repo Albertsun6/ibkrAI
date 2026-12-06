@@ -273,8 +273,21 @@
       }
       tHtml += "</div>";
 
+      var bLo = null;
+      var bHi = null;
+      bands.forEach(function (b) {
+        if (!b || b.price == null) return;
+        if (Number(b.mult) === -1) bLo = Number(b.price);
+        if (Number(b.mult) === 1) bHi = Number(b.price);
+      });
+      var seedBtn = (bLo > 0 && bHi > bLo)
+        ? '<button type="button" class="b-btn" data-an-act="seed-range-pricer" data-sym="' + esc(sym) +
+          '" data-lo="' + esc(bLo.toFixed(2)) + '" data-hi="' + esc(bHi.toFixed(2)) +
+          '" data-delayed="' + (m.delayed || (detail.quote && detail.quote.delayed) ? "1" : "0") +
+          '" data-src="' + esc(tl.sigma_source_zh || "今日 ±1σ 波动带") + '">带入高低选权 ↗</button>'
+        : "";
       tHtml += '<div class="td-grid">';
-      tHtml += '<div class="td-col"><div class="an-h">今日预期波动带（σ 支撑阻力）</div>';
+      tHtml += '<div class="td-col"><div class="td-nhead"><div class="an-h">今日预期波动带（σ 支撑阻力）</div>' + seedBtn + "</div>";
       if (bands.length) {
         tHtml += '<table class="an-tbl num"><thead><tr><th>档位</th><th>参考价位</th><th>距现价</th></tr></thead><tbody>' +
           bands.map(function (b) {
@@ -342,6 +355,20 @@
       tHtml += "</div></div>";
 
       info.innerHTML = tHtml;
+      if (!info._anSeedBound) {
+        info._anSeedBound = true;
+        info.addEventListener("click", function (ev) {
+          var btn = ev.target && ev.target.closest ? ev.target.closest('[data-an-act="seed-range-pricer"]') : null;
+          if (!btn || !window.DeskOptions || !window.DeskOptions.seedRangePricer) return;
+          window.DeskOptions.seedRangePricer({
+            symbol: btn.getAttribute("data-sym") || "",
+            low: Number(btn.getAttribute("data-lo") || 0),
+            high: Number(btn.getAttribute("data-hi") || 0),
+            delayed: btn.getAttribute("data-delayed") === "1",
+            source: btn.getAttribute("data-src") || "今日 ±1σ 波动带"
+          });
+        });
+      }
       if (!todayNewsFeed && !todayNewsLoading && typeof ctx.loadTodayNews === "function") ctx.loadTodayNews(sym, false);
       return;
     }

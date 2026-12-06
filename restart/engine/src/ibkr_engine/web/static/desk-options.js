@@ -361,10 +361,73 @@
     window.addEventListener("beforeunload", releaseIfOwned);
   }
 
+  function currentStockSym() {
+    if (typeof window !== "undefined" && window.DeskPanel && typeof window.DeskPanel.stockSymbol === "function") {
+      return String(window.DeskPanel.stockSymbol() || "").trim().toUpperCase();
+    }
+    if (typeof location !== "undefined" && location.hash) {
+      var m = String(location.hash).match(/^#?stock\/([^/?#]+)/i);
+      if (m) return decodeURIComponent(m[1]).trim().toUpperCase();
+    }
+    return state.symbol;
+  }
+
+  function seedRangePricer(opts) {
+    opts = opts || {};
+    var sym = String(opts.symbol || "").trim().toUpperCase();
+    var lo = Number(opts.low);
+    var hi = Number(opts.high);
+    if (!sym || !isFinite(lo) || !isFinite(hi) || lo <= 0 || hi <= lo) return false;
+    var activeSym = currentStockSym();
+    if (activeSym && activeSym !== sym) return false;
+    var srcNote = String(opts.source || "今日 ±1σ 波动带");
+    var dlyNote = opts.delayed ? "（行情延时，建议核对实时价后手动微调）" : "（已预填，支持手动微调后点击算最优买卖价）";
+    if (state.symbol !== sym) {
+      state.symbol = sym;
+      state.expiry = "";
+      state.centerStrike = 0;
+      state.data = null;
+      state.error = "";
+    }
+    state.rangeOpen = true;
+    state.rangeRes = null;
+    state.rangeDraft = {
+      low: lo.toFixed(2),
+      high: hi.toFixed(2),
+      qty: "1",
+      max_dte: "5",
+      strike: "",
+      inc0: false,
+      note: "来源：" + srcNote + dlyNote
+    };
+    window._sTab = "期权链";
+    if (typeof document !== "undefined") {
+      var tabBtns = document.querySelectorAll ? document.querySelectorAll("#s-tabs [data-stab]") : [];
+      for (var i = 0; i < tabBtns.length; i++) {
+        var isOpt = tabBtns[i].getAttribute("data-stab") === "期权链";
+        if (tabBtns[i].classList) tabBtns[i].classList.toggle("on", isOpt);
+      }
+      var host = state.hostEl || (document.getElementById ? document.getElementById("s-info") : null);
+      if (host) {
+        state.hostEl = host;
+        bindHost(host);
+        if (opts.noFetch) {
+          if (state.data) paint();
+          else if (window.DeskRangePricer) host.innerHTML = '<div class="oc-wrap"><div id="oc-range-slot">' + window.DeskRangePricer.inlineCalculatorHtml(sym, (lo + hi) / 2, state.rangeDraft) + "</div></div>";
+        } else {
+          renderInto(host, sym);
+        }
+      }
+    }
+    return true;
+  }
+
   window.DeskOptions = {
     renderInto: renderInto,
     release: release,
     releaseIfOwned: releaseIfOwned,
+    seedRangePricer: seedRangePricer,
+    getRangeDraft: function () { return state.rangeDraft ? Object.assign({}, state.rangeDraft) : null; },
     openStockChain: function (sym, opts) {
       if (!sym) return;
       opts = opts || {};
