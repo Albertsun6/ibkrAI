@@ -446,7 +446,8 @@
     var vw = window.innerWidth || 1280;
     var vh = window.innerHeight || 800;
     var aiMask = typeof document !== "undefined" ? document.getElementById("ai-mask") : null;
-    var aiRect = aiMask && !aiMask.hidden && aiMask.getBoundingClientRect ? aiMask.getBoundingClientRect() : null;
+    var aiFloating = !!(aiMask && aiMask.getAttribute && aiMask.getAttribute("data-ai-layout") === "floating");
+    var aiRect = !aiFloating && aiMask && !aiMask.hidden && aiMask.getBoundingClientRect ? aiMask.getBoundingClientRect() : null;
     var safeRight = aiRect && aiRect.width > 0 && aiRect.left > 240 ? Math.min(vw, aiRect.left) : vw;
     var mw = modal.offsetWidth || Math.min(396, Math.max(260, safeRight - 24));
     var mh = modal.offsetHeight || Math.min(580, Math.round(vh * 0.78));

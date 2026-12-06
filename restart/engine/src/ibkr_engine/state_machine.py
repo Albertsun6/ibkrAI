@@ -1825,6 +1825,76 @@ class EngineStore:
         self.set_meta("flex.interest_summary", dumps(summary))
         self._trader_method_rev += 1
 
+    def upsert_ai_session(self, session_id: str, provider: str, title: str = "", summary: str = "") -> None:
+        from ibkr_engine import ai_store
+
+        ai_store.upsert_ai_session(self.conn, self.clock, session_id, provider, title=title, summary=summary)
+
+    def append_ai_message(
+        self,
+        session_id: str,
+        role: str,
+        content: str,
+        *,
+        provider: str = "",
+        attachments_meta: list[dict[str, Any]] | None = None,
+        tools: list[Any] | None = None,
+        title_hint: str = "",
+    ) -> None:
+        from ibkr_engine import ai_store
+
+        ai_store.append_ai_message(
+            self.conn,
+            self.clock,
+            session_id,
+            role,
+            content,
+            provider=provider,
+            attachments_meta=attachments_meta,
+            tools=tools,
+            title_hint=title_hint,
+        )
+
+    def list_ai_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
+        from ibkr_engine import ai_store
+
+        return ai_store.list_ai_sessions(self.conn, limit=limit)
+
+    def get_ai_session_messages(self, session_id: str, limit: int = 40) -> list[dict[str, Any]]:
+        from ibkr_engine import ai_store
+
+        return ai_store.get_ai_session_messages(self.conn, session_id, limit=limit)
+
+    def record_ai_tool_audit(
+        self,
+        *,
+        run_id: str,
+        session_id: str = "",
+        provider: str = "",
+        tool_name: str,
+        ok: bool,
+        args_summary: Any = "",
+        result_summary: Any = "",
+    ) -> None:
+        from ibkr_engine import ai_store
+
+        ai_store.record_ai_tool_audit(
+            self.conn,
+            self.clock,
+            run_id=run_id,
+            session_id=session_id,
+            provider=provider,
+            tool_name=tool_name,
+            ok=ok,
+            args_summary=args_summary,
+            result_summary=result_summary,
+        )
+
+    def list_ai_tool_audit(self, limit: int = 50) -> list[dict[str, Any]]:
+        from ibkr_engine import ai_store
+
+        return ai_store.list_ai_tool_audit(self.conn, limit=limit)
+
 
 def _bracket_id_would_be_clobbered(draft: Draft, new_id: Any) -> bool:
     """子单回报不能把草稿上的主单号写成止盈或止损的订单号。"""

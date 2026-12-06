@@ -22,7 +22,7 @@ from ibkr_engine.runtime import Engine
 from ibkr_engine.stock_detail import normalize_symbol
 from ibkr_engine.web.auth import (
     RateLimiter,
-    check_tailscale_panel,
+    check_panel_connection_gate,
     panel_actor,
     socket_peer_host,
     tailscale_login_from,
@@ -98,14 +98,9 @@ def panel_gate_response(engine: Engine, request: Request):
         return None
     if path == "/api/ai/act" and _client_host(request) in {"127.0.0.1", "::1", "localhost", "testclient"}:
         return None
-    cfg = engine.cfg
-    if cfg.panel_auth != PANEL_AUTH_TAILSCALE:
+    if engine.cfg.panel_auth != PANEL_AUTH_TAILSCALE:
         return None
-    ok, detail = check_tailscale_panel(
-        cfg,
-        client_host=_client_host(request),
-        login=_tailscale_login(request),
-    )
+    ok, detail = check_panel_connection_gate(engine.cfg, request)
     if not ok:
         if path.startswith("/api/"):
             return JSONResponse({"ok": False, "error": detail}, status_code=403)

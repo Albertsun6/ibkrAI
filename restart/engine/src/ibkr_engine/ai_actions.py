@@ -203,6 +203,7 @@ class AIActionBroker:
         self._lock = threading.Lock()
         self._runs: dict[str, dict[str, Any]] = {}
         self._proposals: dict[str, dict[str, Any]] = {}
+        self._live_tickets: dict[str, dict[str, Any]] = {}
 
     def _gc_locked(self, now: float) -> None:
         dead_runs = [rid for rid, r in self._runs.items() if now - r["created_at"] > 600]
@@ -211,8 +212,42 @@ class AIActionBroker:
         dead_props = [pid for pid, p in self._proposals.items() if now > p["expires_at"]]
         for pid in dead_props:
             self._proposals.pop(pid, None)
+        dead_tickets = [tk for tk, t in self._live_tickets.items() if now > t["expires_at"]]
+        for tk in dead_tickets:
+            self._live_tickets.pop(tk, None)
 
-    def start_run(self) -> tuple[str, str]:
+    def issue_live_ticket(self, *, actor: str, origin: str, host: str, ttl_sec: float = 60.0) -> str:
+        now = time.monotonic()
+        ticket = secrets.token_urlsafe(24)
+        with self._lock:
+            self._gc_locked(now)
+            self._live_tickets[ticket] = {
+                "actor": str(actor or ""),
+                "origin": str(origin or "").strip().lower(),
+                "host": str(host or "").strip().lower(),
+                "expires_at": now + max(5.0, float(ttl_sec)),
+            }
+        return ticket
+
+    def consume_live_ticket(self, ticket: str, *, actor: str, origin: str, host: str) -> bool:
+        clean = str(ticket or "").strip()
+        if not clean:
+            return False
+        now = time.monotonic()
+        with self._lock:
+            self._gc_locked(now)
+            rec = self._live_tickets.pop(clean, None)
+        if rec is None or now > rec["expires_at"]:
+            return False
+        if rec["actor"] != str(actor or ""):
+            return False
+        if rec["host"] and rec["host"] != str(host or "").strip().lower():
+            return False
+        if rec["origin"] != str(origin or "").strip().lower():
+            return False
+        return True
+
+    def start_run(self, *, session_id: str = "", provider: str = "") -> tuple[str, str]:
         now = time.monotonic()
         rid = secrets.token_hex(12)
         tok = secrets.token_urlsafe(24)
@@ -223,8 +258,20 @@ class AIActionBroker:
                 "created_at": now,
                 "revoked": False,
                 "events": queue.Queue(),
+                "session_id": str(session_id or ""),
+                "provider": str(provider or ""),
             }
         return rid, tok
+
+    def get_run_meta(self, run_id: str) -> dict[str, str]:
+        with self._lock:
+            r = self._runs.get(run_id)
+            if r is None:
+                return {"session_id": "", "provider": ""}
+            return {
+                "session_id": str(r.get("session_id") or ""),
+                "provider": str(r.get("provider") or ""),
+            }
 
     def finish_run(self, run_id: str) -> None:
         with self._lock:

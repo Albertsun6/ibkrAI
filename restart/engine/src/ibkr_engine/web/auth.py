@@ -68,6 +68,15 @@ def panel_actor(cfg: EngineConfig, login: str | None = None) -> str:
     return "fengge"
 
 
+def check_panel_connection_gate(cfg: EngineConfig, conn) -> tuple[bool, str]:
+    """统一校验 HTTP Request 与 WebSocket HTTPConnection 面板访问门禁，返回 (ok, login_or_error)。"""
+    if cfg.panel_auth != PANEL_AUTH_TAILSCALE:
+        return True, panel_actor(cfg)
+    raw_headers = getattr(conn, "headers", None)
+    login = tailscale_login_from(None, raw_get=raw_headers.get) if raw_headers is not None else ""
+    return check_tailscale_panel(cfg, client_host=socket_peer_host(conn), login=login)
+
+
 class RateLimiter:
     def __init__(self, per_minute: int) -> None:
         self.per_minute = max(1, int(per_minute))
