@@ -135,6 +135,7 @@ class ObservedOrder:
     why_held: str = ""
     outside_rth: bool = False
     conditions_summary: str = ""
+    conditions_raw: list[dict[str, Any]] = field(default_factory=list)
     completed_time: str = ""
     completed_status: str = ""
     reject_reason: str = ""

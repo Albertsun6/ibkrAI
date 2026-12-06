@@ -35,6 +35,7 @@ except Exception:  # pragma: no cover - fallback when ibapi not installed
 
 VALID_KINDS = frozenset({"px", "pct", "vol", "time", "margin"})
 VALID_OPS = frozenset({"ge", "le"})
+DEFAULT_UNDERLYING_TRIGGER_METHOD = 3
 TRIGGER_METHODS = {
     0: "默认",
     1: "双买/双卖",
@@ -134,6 +135,7 @@ def normalize_conditions(
     default_con_id: int = 0,
     default_exchange: str = "SMART",
     resolve_stock_con_id: ConIdResolver | None = None,
+    forbid_con_id: int = 0,
 ) -> tuple[list[dict[str, Any]], str]:
     """校验并规范化前端/语音传入的条件列表，返回 (normalized_list, error_zh)。"""
     if not raw_conditions:
@@ -174,11 +176,23 @@ def normalize_conditions(
             out.append({"k": "margin", "op": op, "v": round(num, 2), "conj": conj})
             continue
 
-        # 合约相关条件（px / pct / vol）：允许指定跨合约标的（如正股触发期权）
+        # 合约相关条件（px / pct / vol）：正股触发条件严禁静默回退期权自身 default_con_id
+        is_und = bool(item.get("is_underlying"))
         target_sym = str(item.get("symbol") or default_symbol or "").strip().upper()
         target_exch = str(item.get("exchange") or default_exchange or "SMART").strip().upper() or "SMART"
         target_con = int(item.get("con_id") or 0)
-        if not target_con:
+        if is_und:
+            if target_con <= 0:
+                if target_sym and resolve_stock_con_id is not None:
+                    resolved, err = resolve_stock_con_id(target_sym)
+                    if err or not resolved:
+                        return [], err or f"查不到正股触发标的 {target_sym} 的合约号"
+                    target_con = int(resolved)
+                else:
+                    return [], f"第 {idx} 条正股触发条件缺少正股合约号 conId，拒绝生成"
+            if forbid_con_id > 0 and target_con == int(forbid_con_id):
+                return [], f"第 {idx} 条正股触发条件的合约号不能与期权自身合约号相同"
+        elif not target_con:
             if target_sym and target_sym != (default_symbol or "").upper() and resolve_stock_con_id is not None:
                 resolved, err = resolve_stock_con_id(target_sym)
                 if err or not resolved:
@@ -195,9 +209,16 @@ def normalize_conditions(
         if kind == "px":
             if num <= 0:
                 return [], f"第 {idx} 条价格条件必须大于 0"
-            tm = int(item.get("trigger_method") or 0)
+            raw_tm = item.get("trigger_method")
+            if raw_tm in (None, ""):
+                tm = DEFAULT_UNDERLYING_TRIGGER_METHOD if is_und else 0
+            else:
+                try:
+                    tm = int(raw_tm)
+                except (TypeError, ValueError):
+                    tm = DEFAULT_UNDERLYING_TRIGGER_METHOD if is_und else 0
             if tm not in TRIGGER_METHODS:
-                tm = 0
+                tm = DEFAULT_UNDERLYING_TRIGGER_METHOD if is_und else 0
             out.append(
                 {
                     "k": "px",
@@ -208,7 +229,7 @@ def normalize_conditions(
                     "exchange": target_exch,
                     "trigger_method": tm,
                     "conj": conj,
-                    "is_underlying": bool(item.get("is_underlying")),
+                    "is_underlying": is_und,
                 }
             )
         elif kind == "pct":
@@ -341,8 +362,16 @@ def describe_conditions_zh(
         sym = str(item.get("symbol") or "").upper()
         op_zh = "≥" if item.get("op", "ge") == "ge" else "≤"
         if kind == "px":
-            tag = f"{sym} 正股价格" if item.get("is_underlying") else (f"{sym} 价格" if sym else "价格")
-            seg = f"{tag} {op_zh} {float(item['v']):.2f}"
+            tm = int(item.get("trigger_method") or 0)
+            tm_zh = TRIGGER_METHODS.get(tm, "默认")
+            cid_val = int(item.get("con_id") or 0)
+            if item.get("is_underlying"):
+                cid_txt = f" · conId={cid_val}" if cid_val > 0 else ""
+                tag = f"{sym or '正股'} 正股价格"
+                seg = f"{tag} {op_zh} {float(item['v']):.2f} [{tm_zh}{cid_txt}]"
+            else:
+                tag = f"{sym} 价格" if sym else "价格"
+                seg = f"{tag} {op_zh} {float(item['v']):.2f}"
         elif kind == "pct":
             seg = f"{sym + ' ' if sym else ''}涨跌幅 {op_zh} {float(item['v']):g}%"
         elif kind == "vol":
@@ -390,3 +419,119 @@ def summarize_ib_conditions(order: Any) -> str:
         segs.append(seg)
     act = "触发撤单" if bool(getattr(order, "conditionsCancelOrder", False)) else "触发报单"
     return f"{' '.join(segs)}（{act}）"
+
+
+def extract_ib_conditions(order: Any) -> list[dict[str, Any]]:
+    """从 IB 原生 Order 提取结构化条件明细（供改单核对与断线恢复校验）。"""
+    raw = list(getattr(order, "conditions", None) or [])
+    if not raw:
+        return []
+    cancel_order = bool(getattr(order, "conditionsCancelOrder", False))
+    ignore_rth = bool(getattr(order, "conditionsIgnoreRth", False))
+    out: list[dict[str, Any]] = []
+    for cond in raw:
+        op = "ge" if bool(getattr(cond, "isMore", True)) else "le"
+        conj = "and" if bool(getattr(cond, "isConjunctionConnection", True)) else "or"
+        if hasattr(cond, "price"):
+            out.append(
+                {
+                    "k": "px",
+                    "op": op,
+                    "v": round(float(getattr(cond, "price", 0) or 0), 4),
+                    "con_id": int(getattr(cond, "conId", 0) or 0),
+                    "exchange": str(getattr(cond, "exchange", "SMART") or "SMART").upper(),
+                    "trigger_method": int(getattr(cond, "triggerMethod", 0) or 0),
+                    "conj": conj,
+                    "cancel_order": cancel_order,
+                    "ignore_rth": ignore_rth,
+                }
+            )
+        elif hasattr(cond, "changePercent"):
+            out.append(
+                {
+                    "k": "pct",
+                    "op": op,
+                    "v": round(float(getattr(cond, "changePercent", 0) or 0), 2),
+                    "con_id": int(getattr(cond, "conId", 0) or 0),
+                    "exchange": str(getattr(cond, "exchange", "SMART") or "SMART").upper(),
+                    "conj": conj,
+                    "cancel_order": cancel_order,
+                    "ignore_rth": ignore_rth,
+                }
+            )
+        elif hasattr(cond, "volume"):
+            out.append(
+                {
+                    "k": "vol",
+                    "op": op,
+                    "v": int(getattr(cond, "volume", 0) or 0),
+                    "con_id": int(getattr(cond, "conId", 0) or 0),
+                    "exchange": str(getattr(cond, "exchange", "SMART") or "SMART").upper(),
+                    "conj": conj,
+                    "cancel_order": cancel_order,
+                    "ignore_rth": ignore_rth,
+                }
+            )
+        elif hasattr(cond, "time"):
+            out.append(
+                {
+                    "k": "time",
+                    "op": op,
+                    "v": normalize_ib_time(getattr(cond, "time", "")) or str(getattr(cond, "time", "") or ""),
+                    "conj": conj,
+                    "cancel_order": cancel_order,
+                    "ignore_rth": ignore_rth,
+                }
+            )
+        elif hasattr(cond, "percent"):
+            out.append(
+                {
+                    "k": "margin",
+                    "op": op,
+                    "v": round(float(getattr(cond, "percent", 0) or 0), 2),
+                    "conj": conj,
+                    "cancel_order": cancel_order,
+                    "ignore_rth": ignore_rth,
+                }
+            )
+    return out
+
+
+def canonical_conditions_key(
+    conds: list[dict[str, Any]] | None,
+    *,
+    cancel_on_met: bool | None = None,
+    ignore_rth: bool | None = None,
+) -> str:
+    """生成条件列表的确定性指纹串，忽略展示用标签差异，严格保留核心执行语义。"""
+    items = list(conds or [])
+    if not items:
+        return ""
+    parts: list[str] = []
+    eff_cancel = bool(cancel_on_met) if cancel_on_met is not None else any(bool(x.get("cancel_order")) for x in items if isinstance(x, dict))
+    eff_rth = bool(ignore_rth) if ignore_rth is not None else any(bool(x.get("ignore_rth")) for x in items if isinstance(x, dict))
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        k = _norm_kind(item.get("k") or item.get("kind") or item.get("type"))
+        op = _norm_op(item.get("op") or ("ge" if k == "time" else "")) or "ge"
+        conj = _norm_conj(item.get("conj") or item.get("logic"))
+        raw_v = item.get("v") if "v" in item else item.get("value")
+        if k == "time":
+            v_str = normalize_ib_time(raw_v) or str(raw_v or "").strip()
+            parts.append(f"{k}:{op}:{v_str}:{conj}")
+        elif k == "margin":
+            try:
+                v_str = f"{float(raw_v):.2f}"
+            except (TypeError, ValueError):
+                v_str = str(raw_v or "")
+            parts.append(f"{k}:{op}:{v_str}:{conj}")
+        else:
+            cid = int(item.get("con_id") or 0)
+            tm = int(item.get("trigger_method") or 0) if k == "px" else 0
+            try:
+                v_str = f"{float(raw_v):.4f}"
+            except (TypeError, ValueError):
+                v_str = str(raw_v or "")
+            parts.append(f"{k}:{cid}:{op}:{v_str}:{tm}:{conj}")
+    return "|".join(parts) + f"|cancel={1 if eff_cancel else 0}|rth={1 if eff_rth else 0}"

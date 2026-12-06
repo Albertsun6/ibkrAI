@@ -574,6 +574,23 @@ class AIActionBroker:
                         if best_roi and best_exp and best_exp.get("candidate_id") == best_roi.get("candidate_id")
                         else best_exp
                     ),
+                    "candidates": [
+                        {
+                            "candidate_id": c.get("candidate_id"),
+                            "expiry": c.get("expiry"),
+                            "dte": c.get("dte"),
+                            "strike": c.get("strike"),
+                            "right": c.get("right"),
+                            "delta": c.get("delta"),
+                            "buy_price": c.get("buy_price"),
+                            "sell_price": c.get("sell_price"),
+                            "sell_price_executable": c.get("sell_price_executable"),
+                            "scenario_exec_roi_pct": c.get("scenario_exec_roi_pct"),
+                            "expected_roi_pct": c.get("expected_roi_pct"),
+                            "suggested_underlying_stop": c.get("suggested_underlying_stop"),
+                        }
+                        for c in (bucket.get("candidates") or [])[:5]
+                    ],
                 }
             return {
                 "ok": True,
@@ -719,7 +736,26 @@ class AIActionBroker:
             if a.get("take_profit_price") not in (None, ""):
                 raw_ticket["take_profit"] = True
                 raw_ticket["take_profit_price"] = a.get("take_profit_price")
-            if a.get("stop_loss_price") not in (None, ""):
+            if a.get("take_profit_underlying_price") not in (None, "", 0) and sec_type == "OPT":
+                raw_ticket["take_profit_underlying_trigger"] = {
+                    "op": "ge" if right == "C" else "le",
+                    "price": a.get("take_profit_underlying_price"),
+                    "trigger_method": 3,
+                }
+            if a.get("stop_loss_underlying_price") not in (None, "", 0) and sec_type == "OPT":
+                if a.get("stop_loss_price") not in (None, "", 0):
+                    return {"ok": False, "error": "正股触发止损（LMT）与期权止损触发价（STP LMT）不可同时传入"}
+                if a.get("stop_loss_limit") in (None, "", 0):
+                    return {"ok": False, "error": "正股触发止损 LMT 必须明确指定保护限价 stop_loss_limit"}
+                raw_ticket["stop_loss"] = True
+                raw_ticket["stop_loss_order_type"] = "LMT"
+                raw_ticket["stop_loss_limit"] = a.get("stop_loss_limit")
+                raw_ticket["stop_loss_underlying_trigger"] = {
+                    "op": "le" if right == "C" else "ge",
+                    "price": a.get("stop_loss_underlying_price"),
+                    "trigger_method": 3,
+                }
+            elif a.get("stop_loss_price") not in (None, ""):
                 raw_ticket["stop_loss"] = True
                 raw_ticket["stop_loss_price"] = a.get("stop_loss_price")
                 if a.get("stop_loss_limit") not in (None, ""):
@@ -751,12 +787,17 @@ class AIActionBroker:
             attached_parts = []
             for leg in sheet.get("legs") or []:
                 role = str(leg.get("role") or "")
+                c_zh = str(leg.get("conditions_zh") or "").strip()
+                c_tail = f"({c_zh})" if c_zh else ""
                 if role == "take_profit":
-                    attached_parts.append(f"止盈限价 {float(leg.get('limit_price') or 0):g}")
+                    attached_parts.append(f"止盈限价 {float(leg.get('limit_price') or 0):g}{c_tail}")
                 elif role in {"stop", "stop_loss"}:
-                    attached_parts.append(
-                        f"止损触发 {float(leg.get('stop_price') or 0):g}/限价 {float(leg.get('limit_price') or 0):g}"
-                    )
+                    if str(leg.get("order_type") or "").upper() == "LMT":
+                        attached_parts.append(f"条件止损限价 {float(leg.get('limit_price') or 0):g}{c_tail}")
+                    else:
+                        attached_parts.append(
+                            f"止损触发 {float(leg.get('stop_price') or 0):g}/限价 {float(leg.get('limit_price') or 0):g}"
+                        )
             return {
                 "ok": True,
                 "placed_to_broker": False,

@@ -136,6 +136,9 @@
       ? (rows[0].strike + " – " + rows[rows.length - 1].strike + " / 共 " + (d.all_strikes_count || rows.length) + " 档")
       : "无行权价";
 
+    var prevSlot = state.rangeOpen ? host.querySelector("#oc-range-slot") : null;
+    var prevCalc = prevSlot ? prevSlot.querySelector("[data-rp-calc]") : null;
+    var keepSlot = !!(prevSlot && prevCalc && prevCalc.getAttribute("data-sym") === String(d.symbol || ""));
     host.innerHTML =
       '<div class="oc-wrap">' +
       '<div class="oc-head">' +
@@ -149,18 +152,24 @@
       '<button type="button" class="b-btn" data-oc-act="range">' + (state.rangeOpen ? "收起区间选权" : "高低点选权") + "</button>" +
       '<button type="button" class="b-btn" data-oc-act="refresh">' + (state.loading ? "刷新中..." : "刷新") + "</button>" +
       "</div></div>" +
-      '<div id="oc-range-slot"' + (state.rangeOpen ? "" : " hidden") + ">" +
-      (state.rangeOpen && window.DeskRangePricer ? DeskRangePricer.inlineCalculatorHtml(d.symbol, d.underlying_last, state.rangeDraft) : "") +
-      "</div>" +
+      (keepSlot
+        ? '<div id="oc-range-slot-ph"></div>'
+        : ('<div id="oc-range-slot"' + (state.rangeOpen ? "" : " hidden") + ">" +
+           (state.rangeOpen && window.DeskRangePricer ? DeskRangePricer.inlineCalculatorHtml(d.symbol, d.underlying_last, state.rangeDraft) : "") +
+           "</div>")) +
       '<div class="oc-exps">' + pills + "</div>" +
       '<div class="oc-tbl-wrap"><table class="oc-tbl num">' +
       '<thead><tr class="oc-grp"><th colspan="7" class="up">CALL 看涨（点价直接下单）</th><th>行权价</th><th colspan="7" class="down">PUT 看跌（点价直接下单）</th></tr>' +
       "<tr><th>持仓</th><th>Δ</th><th>IV</th><th>量/OI</th><th>买一(卖)</th><th>卖一(买)</th><th>Mid</th><th>Strike</th><th>Mid</th><th>买一(卖)</th><th>卖一(买)</th><th>量/OI</th><th>IV</th><th>Δ</th><th>持仓</th></tr></thead>" +
       "<tbody>" + tbody + "</tbody></table></div>" +
       "</div>";
+    if (keepSlot) {
+      var ph = host.querySelector("#oc-range-slot-ph");
+      if (ph && ph.parentNode) ph.parentNode.replaceChild(prevSlot, ph);
+    }
     if (state.rangeOpen && state.rangeRes && window.DeskRangePricer) {
       var rMount = host.querySelector("#oc-range-res");
-      if (rMount) DeskRangePricer.renderInto(rMount, state.rangeRes);
+      if (rMount && rMount._rpRes !== state.rangeRes) DeskRangePricer.renderInto(rMount, state.rangeRes);
     }
   }
 
@@ -240,11 +249,15 @@
     var lowIn = calcBox.querySelector("[data-rp-f='low']");
     var highIn = calcBox.querySelector("[data-rp-f='high']");
     var qtyIn = calcBox.querySelector("[data-rp-f='qty']");
+    var dteIn = calcBox.querySelector("[data-rp-f='max_dte']");
+    var stIn = calcBox.querySelector("[data-rp-f='strike']");
     var incIn = calcBox.querySelector("[data-rp-f='inc0']");
     state.rangeDraft = {
       low: lowIn ? lowIn.value : "",
       high: highIn ? highIn.value : "",
       qty: qtyIn ? qtyIn.value : "1",
+      max_dte: dteIn ? dteIn.value : "5",
+      strike: stIn ? stIn.value : "",
       inc0: !!(incIn && incIn.checked),
     };
   }
@@ -288,18 +301,9 @@
       if (rpRun && window.DeskRangePricer) {
         var calcBox = rpRun.closest("[data-rp-calc]");
         var rHost = host.querySelector("#oc-range-res");
-        var lowIn = calcBox ? calcBox.querySelector("[data-rp-f='low']") : null;
-        var highIn = calcBox ? calcBox.querySelector("[data-rp-f='high']") : null;
-        var qtyIn = calcBox ? calcBox.querySelector("[data-rp-f='qty']") : null;
-        var incIn = calcBox ? calcBox.querySelector("[data-rp-f='inc0']") : null;
+        var reqParams = DeskRangePricer.readCalculatorParams(calcBox, (state.data && state.data.symbol) || state.symbol);
         rpRun.disabled = true;
-        DeskRangePricer.requestRangePricer({
-          symbol: (state.data && state.data.symbol) || state.symbol,
-          low_price: lowIn ? Number(lowIn.value) : 0,
-          high_price: highIn ? Number(highIn.value) : 0,
-          qty: qtyIn ? Math.max(1, Number(qtyIn.value || 1)) : 1,
-          include_0dte: !!(incIn && incIn.checked),
-        })
+        DeskRangePricer.requestRangePricer(reqParams)
           .then(function (out) {
             rpRun.disabled = false;
             state.rangeRes = out;

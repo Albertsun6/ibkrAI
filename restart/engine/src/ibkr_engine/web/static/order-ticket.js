@@ -594,7 +594,7 @@
         ? `<div class="otvoice"><div class="otvrow"><button type="button" class="otmic${state.voiceListening ? " on" : ""}" data-o="vlisten">${state.voiceListening ? "停止" : "说话"}</button><input class="otvin" data-f="voiceText" value="${esc(state.voiceText)}" placeholder="语音或输入口令" autocomplete="off"><button type="button" class="otvgo" data-o="vparse">核对</button></div>${state.voiceMsg ? `<div class="otvmsg">${esc(state.voiceMsg)}</div>` : ""}</div>`
         : "";
       const rangeBar = state.rangeOpen && root.dataset.compact !== "1" && typeof window !== "undefined" && window.DeskRangePricer
-        ? `<div class="otrange" data-rp-calc data-sym="${esc(state.symbol)}"><div class="otrrow"><input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="low" placeholder="日低" value="${esc(state.last > 0 ? (state.last * 0.98).toFixed(2) : "")}"><input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="high" placeholder="日高" value="${esc(state.last > 0 ? (state.last * 1.02).toFixed(2) : "")}"><input type="number" step="1" min="1" class="rp-in rp-qty" data-rp-f="qty" placeholder="张数" value="${esc(state.secType === "OPT" ? state.qty : 1)}"><label class="rp-chk"><input type="checkbox" data-rp-f="inc0">0DTE</label><button type="button" class="otvgo" data-rp-run>算买卖价</button></div><div class="rp-host" id="ot-range-res"></div></div>`
+        ? `<div class="otrange" data-rp-calc data-sym="${esc(state.symbol)}"><div class="otrrow"><input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="low" placeholder="日低" value="${esc(state.last > 0 ? (state.last * 0.98).toFixed(2) : "")}"><input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="high" placeholder="日高" value="${esc(state.last > 0 ? (state.last * 1.02).toFixed(2) : "")}"><input type="number" step="0.5" min="0.5" class="rp-in rp-strike" data-rp-f="strike" placeholder="行权价"><select class="rp-sel" data-rp-f="max_dte"><option value="0">0DTE</option><option value="3">≤3D</option><option value="5" selected>≤5D</option><option value="14">≤14D</option><option value="21">≤21D</option></select><input type="number" step="1" min="1" class="rp-in rp-qty" data-rp-f="qty" placeholder="张数" value="${esc(state.secType === "OPT" ? state.qty : 1)}"><label class="rp-chk"><input type="checkbox" data-rp-f="inc0">0DTE</label><button type="button" class="otvgo" data-rp-run>算买卖价</button></div><div class="rp-host" id="ot-range-res"></div></div>`
         : "";
       const bannerMsgs = [];
       if (state.tradingEnabled === false) bannerMsgs.push("交易开关未打开，禁止提交（不保存草稿）");
@@ -740,8 +740,8 @@
               const cand = pickedBucket.best_roi;
               const pvOut = await window.DeskRangePricer.openPreviewForCandidate({
                 symbol: cand.symbol, plan_id: pr.plan_id, candidate_id: cand.candidate_id,
-                execution_plan: rq.execution_plan || "conditional_entry", qty: rq.qty,
-                stop_loss_price: rq.stop_loss_price || undefined, utterance: text, ai_initiated: true,
+                execution_plan: rq.execution_plan || "conditional_bracket", qty: rq.qty,
+                stop_loss_price: rq.stop_loss_price || undefined, utterance: text,
               });
               state.voiceMsg = (pvOut && pvOut.ok) ? "已弹出服务端锁定预览窗，请核对买卖价并点击「确认提交」" : ((pvOut && (pvOut.message || pvOut.error)) || "已生成高低点对比方案");
             } else state.voiceMsg = rq.direction === "both" ? "已计算看涨与看跌最优买卖价方案" : "已计算最优期权买卖价";
@@ -856,9 +856,8 @@
       const rpRun = e.target.closest("[data-rp-run]");
       if (rpRun && typeof window !== "undefined" && window.DeskRangePricer) {
         const calcBox = rpRun.closest("[data-rp-calc]");
-        const vOf = (f, d) => { const n = calcBox && calcBox.querySelector(`[data-rp-f='${f}']`); return n ? (f === "inc0" ? !!n.checked : Number(n.value)) : d; };
         rpRun.disabled = true;
-        window.DeskRangePricer.requestRangePricer({ symbol: state.symbol, low_price: vOf("low", 0), high_price: vOf("high", 0), qty: Math.max(1, vOf("qty", 1)), include_0dte: vOf("inc0", false) })
+        window.DeskRangePricer.requestRangePricer(window.DeskRangePricer.readCalculatorParams(calcBox, state.symbol))
           .then((res) => { rpRun.disabled = false; state.rangeResult = res; render(); }).catch(() => { rpRun.disabled = false; });
         return;
       }

@@ -270,6 +270,8 @@ def _effective_dividend_adjustment(
 class PricerConfig:
     rate: float = 0.045
     hold_fraction: float = 0.50
+    entry_wait_fraction: float = 0.20
+    exit_iv_buffer: float = 0.02
     min_premium: float = 0.20
     max_spread_pct: float = 25.0
     max_spread_abs: float = 1.00
@@ -282,7 +284,9 @@ class PricerConfig:
     qty: int = 1
     budget_usd: float = 0.0
     max_dte: int = 21
-    max_expiries: int = 3
+    max_expiries: int = 4
+    target_strike: float | None = None
+    right_filter: str = ""
     require_liq_if_available: bool = True
     min_oi_if_available: int = 10
 
@@ -340,8 +344,24 @@ def _evaluate_candidate(
 
     tau_in = rem_total_min / ANNUAL_TRADING_MINUTES
     session_base = rem_session_min if rem_session_min > 0 else float(MINUTES_PER_SESSION)
-    hold_min = min(rem_total_min * 0.75, max(15.0, session_base * cfg.hold_fraction))
-    rem_out_min = max(5.0, rem_total_min - hold_min)
+    is_call = right == "C"
+    already_at_entry = (mode == "current_spot") or (is_call and spot <= low_price) or ((not is_call) and spot >= high_price)
+    wait_frac = max(0.0, min(0.45, float(cfg.entry_wait_fraction)))
+    if already_at_entry or wait_frac <= 0.0:
+        rem_entry_min = rem_total_min
+    else:
+        entry_wait_min = min(rem_total_min * 0.30, max(3.0, session_base * wait_frac))
+        if rem_total_min > 2.0:
+            rem_entry_min = min(rem_total_min - 0.5, max(1.5, rem_total_min - entry_wait_min))
+        else:
+            rem_entry_min = rem_total_min
+    tau_entry = rem_entry_min / ANNUAL_TRADING_MINUTES
+
+    hold_min = min(rem_entry_min * 0.65, max(10.0, session_base * cfg.hold_fraction))
+    if rem_entry_min > 0.5:
+        rem_out_min = min(rem_entry_min - 0.5, max(0.25, rem_entry_min - hold_min))
+    else:
+        rem_out_min = max(0.25, rem_entry_min * 0.5)
     tau_out = rem_out_min / ANNUAL_TRADING_MINUTES
 
     exp_day = date(int(expiry[:4]), int(expiry[4:6]), int(expiry[6:8]))
@@ -365,7 +385,6 @@ def _evaluate_candidate(
     tick = option_tick(mid, penny_pilot=penny)
     half_spread = max(0.5 * spread_abs, 0.5 * tick)
 
-    is_call = right == "C"
     s_entry = (low_price if is_call else high_price) if mode == "range_edge" else spot
     s_exit = high_price if is_call else low_price
     s_entry_eff = max(0.01, s_entry - div_shift)
@@ -378,8 +397,9 @@ def _evaluate_candidate(
             return None, "现价已低于目标低点"
         buy_px = _round_opt(ask, quote_row)
         buy_px_passive = _round_opt(mid, quote_row)
+        proj_half = half_spread
     else:
-        fair_entry = bs_price(s_entry_eff, strike, tau_in, cfg.rate, iv_solved, right)
+        fair_entry = bs_price(s_entry_eff, strike, tau_entry, cfg.rate, iv_solved, right)
         proj_half = max(0.5 * max(spread_abs, fair_entry * min(0.12, spread_pct / 100.0)), 0.5 * tick)
         raw_buy = fair_entry + proj_half
         if (is_call and spot <= low_price) or ((not is_call) and spot >= high_price):
@@ -391,6 +411,11 @@ def _evaluate_candidate(
     proj_exit_half = max(0.5 * max(spread_abs, fair_exit * min(0.12, spread_pct / 100.0)), 0.5 * tick)
     sell_px = _round_opt(max(tick, fair_exit - proj_exit_half), quote_row)
 
+    iv_exit_cons = max(_MIN_IV, iv_solved - max(0.0, float(cfg.exit_iv_buffer)))
+    fair_exit_cons = bs_price(s_exit_eff, strike, tau_out, cfg.rate, iv_exit_cons, right)
+    proj_cons_half = max(0.5 * max(spread_abs, fair_exit_cons * min(0.12, spread_pct / 100.0)), 0.5 * tick)
+    sell_px_exec = min(sell_px, _round_opt(max(tick, fair_exit_cons - 1.5 * proj_cons_half), quote_row))
+
     qty = max(1, int(cfg.qty or 1))
     if cfg.budget_usd > 0:
         affordable = int(cfg.budget_usd // (buy_px * mult))
@@ -400,45 +425,72 @@ def _evaluate_candidate(
 
     f_buy = estimated_commission(qty, buy_px, sec_type="OPT")
     f_sell = estimated_commission(qty, sell_px, sec_type="OPT")
+    f_sell_exec = estimated_commission(qty, sell_px_exec, sec_type="OPT")
     outlay_usd = qty * mult * buy_px + f_buy
     net_profit_usd = qty * mult * (sell_px - buy_px) - f_buy - f_sell
-    if net_profit_usd <= 0:
+    if sell_px <= buy_px or net_profit_usd <= 0:
         return None, "扣减点差与佣金后净收益不为正"
+    net_profit_exec_usd = qty * mult * (sell_px_exec - buy_px) - f_buy - f_sell_exec
+    if sell_px_exec <= buy_px or net_profit_exec_usd <= 0:
+        return None, "扣除IV回落与滑点后可成交卖价无正收益"
     scenario_net_roi_pct = (net_profit_usd / outlay_usd) * 100.0 if outlay_usd > 0 else 0.0
+    scenario_exec_roi_pct = (net_profit_exec_usd / outlay_usd) * 100.0 if outlay_usd > 0 else 0.0
 
-    # 路径触达概率与期望收益估值
+    # 只读参考止损位（绝不代填下单）+ 双障碍先触达概率与期望收益估值
+    span = max(0.01, high_price - low_price)
+    sugg_und_stop = round(max(0.01, low_price - 0.5 * span), 2) if is_call else round(high_price + 0.5 * span, 2)
+    est_stop_raw = bs_price(max(0.01, sugg_und_stop - div_shift), strike, tau_out, cfg.rate, min(_MAX_IV, iv_solved + 0.02), right)
+    est_opt_at_stop = _round_opt(max(tick, est_stop_raw - proj_exit_half), quote_row)
+
+    if is_call and sugg_und_stop < s_entry < high_price:
+        p_tp_before_sl = max(0.01, min(0.99, math.log(s_entry / sugg_und_stop) / math.log(high_price / sugg_und_stop)))
+    elif (not is_call) and low_price < s_entry < sugg_und_stop:
+        p_tp_before_sl = max(0.01, min(0.99, math.log(sugg_und_stop / s_entry) / math.log(sugg_und_stop / low_price)))
+    else:
+        p_tp_before_sl = 0.50
+
     sig_rem_yr = max(atm_iv, iv_solved) * math.sqrt(max(session_base, 15.0) / ANNUAL_TRADING_MINUTES)
     sig_post_yr = sig_rem_yr * math.sqrt(max(0.15, 1.0 - cfg.hold_fraction * 0.6))
     if mode == "range_edge":
         p_in = 1.0 if ((is_call and spot <= s_entry) or ((not is_call) and spot >= s_entry)) else _touch_probability(spot, s_entry, sig_rem_yr)
-        p_out_given_in = _touch_probability(s_entry, s_exit, sig_post_yr)
+        p_out_given_in = min(_touch_probability(s_entry, s_exit, sig_post_yr), p_tp_before_sl)
         p_round_trip = p_in * p_out_given_in
         p_only_in = max(0.0, p_in - p_round_trip)
     else:
         p_in = 1.0
-        p_round_trip = _touch_probability(spot, s_exit, sig_rem_yr)
+        p_round_trip = min(_touch_probability(spot, s_exit, sig_rem_yr), p_tp_before_sl)
         p_only_in = max(0.0, 1.0 - p_round_trip)
 
-    rem_eod_min = max(5.0, rem_total_min - session_base)
+    rem_eod_min = 0.0 if is_0dte else max(5.0, rem_total_min - session_base)
     tau_eod = rem_eod_min / ANNUAL_TRADING_MINUTES
     fallback_exit = _round_opt(max(0.0, bs_price(spot_eff, strike, tau_eod, cfg.rate, iv_solved, right) - half_spread), quote_row)
     miss_pnl_usd = qty * mult * (fallback_exit - buy_px) - f_buy - f_sell
-    expected_profit_usd = p_round_trip * net_profit_usd + p_only_in * miss_pnl_usd
+    expected_profit_usd = p_round_trip * net_profit_exec_usd + p_only_in * miss_pnl_usd
     expected_roi_pct = (expected_profit_usd / outlay_usd) * 100.0 if outlay_usd > 0 else 0.0
 
-    # 对称 IV 压力带（±3 vol 点），检测温和波动率扰动下盈亏稳健性
-    stress_rois: list[float] = []
-    for shock in (-0.03, 0.0, 0.03):
-        sh_iv = max(_MIN_IV, min(_MAX_IV, iv_solved + shock))
-        sh_sell = _round_opt(max(tick, bs_price(s_exit_eff, strike, tau_out, cfg.rate, sh_iv, right) - proj_exit_half), quote_row)
-        sh_net = qty * mult * (sh_sell - buy_px) - f_buy - estimated_commission(qty, sh_sell, sec_type="OPT")
-        stress_rois.append((sh_net / outlay_usd) * 100.0 if outlay_usd > 0 else 0.0)
+    # 非对称 IV 压力带（入场偏斜抬升 + 出场 IV 回落 vs 入场温和 + 出场扩张）
+    in_iv_w = min(_MAX_IV, iv_solved + 0.03)
+    out_iv_w = max(_MIN_IV, iv_solved - 0.03)
+    buy_w = buy_px if mode == "current_spot" else max(buy_px, _round_opt(bs_price(s_entry_eff, strike, tau_entry, cfg.rate, in_iv_w, right) + proj_half, quote_row))
+    sell_w = min(sell_px, _round_opt(max(tick, bs_price(s_exit_eff, strike, tau_out, cfg.rate, out_iv_w, right) - proj_exit_half), quote_row))
+    outlay_w = qty * mult * buy_w + estimated_commission(qty, buy_w, sec_type="OPT")
+    net_w = qty * mult * (sell_w - buy_w) - estimated_commission(qty, buy_w, sec_type="OPT") - estimated_commission(qty, sell_w, sec_type="OPT")
+    roi_worst = (net_w / outlay_w) * 100.0 if outlay_w > 0 else 0.0
+
+    in_iv_b = max(_MIN_IV, iv_solved - 0.02)
+    out_iv_b = min(_MAX_IV, iv_solved + 0.03)
+    buy_b = buy_px if mode == "current_spot" else min(buy_px, _round_opt(max(tick, bs_price(s_entry_eff, strike, tau_entry, cfg.rate, in_iv_b, right) + proj_half), quote_row))
+    sell_b = max(sell_px, _round_opt(max(tick, bs_price(s_exit_eff, strike, tau_out, cfg.rate, out_iv_b, right) - proj_exit_half), quote_row))
+    outlay_b = qty * mult * buy_b + estimated_commission(qty, buy_b, sec_type="OPT")
+    net_b = qty * mult * (sell_b - buy_b) - estimated_commission(qty, buy_b, sec_type="OPT") - estimated_commission(qty, sell_b, sec_type="OPT")
+    roi_best = (net_b / outlay_b) * 100.0 if outlay_b > 0 else 0.0
+    stress_rois = [min(roi_worst, scenario_net_roi_pct), scenario_net_roi_pct, max(roi_best, scenario_net_roi_pct)]
 
     warn_notes: list[str] = []
     if div_note:
         warn_notes.append(div_note)
     if is_0dte:
-        warn_notes.append("0DTE 末日时间衰减极快，注意尾盘流动性")
+        warn_notes.append("0DTE 末日时间衰减极快，注意尾盘流动性及收盘行权风险")
     if ib_iv is not None and abs(ib_iv - iv_solved) > 0.15:
         warn_notes.append(f"反解IV({iv_solved*100:.1f}%)与IB估值({ib_iv*100:.1f}%)差异较大")
     if (is_call and spot <= low_price and mode == "range_edge") or ((not is_call) and spot >= high_price and mode == "range_edge"):
@@ -446,6 +498,7 @@ def _evaluate_candidate(
 
     cand_id = f"{symbol}:{expiry}:{strike:g}:{right}:{int(quote_row.get('con_id') or 0)}:{mode}"
     trigger_op = "le" if is_call else "ge"
+    exit_op = "ge" if is_call else "le"
     return {
         "candidate_id": cand_id,
         "symbol": symbol,
@@ -468,30 +521,45 @@ def _evaluate_candidate(
         "delta": round(delta_now, 2),
         "iv_solved": round(iv_solved, 4),
         "iv_pct": round(iv_solved * 100.0, 1),
+        "tau_in_min": round(rem_total_min, 1),
+        "tau_entry_min": round(rem_entry_min, 1),
+        "tau_out_min": round(rem_out_min, 1),
         "buy_price": buy_px,
         "buy_price_passive": buy_px_passive,
         "sell_price": sell_px,
+        "sell_price_executable": sell_px_exec,
         "commission_round_trip": round(f_buy + f_sell, 2),
         "outlay_usd": round(outlay_usd, 2),
         "net_profit_usd": round(net_profit_usd, 2),
+        "net_profit_exec_usd": round(net_profit_exec_usd, 2),
         "scenario_net_roi_pct": round(scenario_net_roi_pct, 1),
+        "scenario_exec_roi_pct": round(scenario_exec_roi_pct, 1),
         "expected_profit_usd": round(expected_profit_usd, 2),
         "expected_roi_pct": round(expected_roi_pct, 1),
         "p_touch_entry": round(p_in * 100.0, 1),
+        "p_tp_before_sl": round(p_tp_before_sl * 100.0, 1),
         "p_round_trip": round(p_round_trip * 100.0, 1),
         "stress_worst_roi_pct": round(min(stress_rois), 1),
         "stress_best_roi_pct": round(max(stress_rois), 1),
+        "suggested_underlying_stop": sugg_und_stop,
+        "est_option_at_stop": est_opt_at_stop,
         "warnings": warn_notes,
         "underlying_trigger": (
             {"symbol": symbol, "op": trigger_op, "price": round(s_entry, 2), "trigger_method": 3}
             if mode == "range_edge"
             else None
         ),
+        "exit_underlying_trigger": {"symbol": symbol, "op": exit_op, "price": round(s_exit, 2), "trigger_method": 3},
     }, ""
 
 
-def _finalize_bucket(items: list[dict[str, Any]], rejected: dict[str, int]) -> dict[str, Any]:
+def _finalize_bucket(items: list[dict[str, Any]], rejected: dict[str, int], *, target_strike: float | None = None) -> dict[str, Any]:
     if not items:
+        msg = (
+            f"指定行权价 {target_strike:g} 暂无符合净收益/流动性门槛的合约"
+            if (target_strike is not None and target_strike > 0)
+            else "筛选后无符合净收益/流动性门槛的合约"
+        )
         return {
             "ok": False,
             "best_roi": None,
@@ -499,23 +567,26 @@ def _finalize_bucket(items: list[dict[str, Any]], rejected: dict[str, int]) -> d
             "ranking_unstable": False,
             "candidates": [],
             "rejected": rejected,
-            "message": "筛选后无符合净收益/流动性门槛的合约",
+            "message": msg,
         }
-    by_roi = sorted(items, key=lambda x: (-x["scenario_net_roi_pct"], x["spread_pct"], -x["expected_roi_pct"]))
-    by_exp = sorted(items, key=lambda x: (-x["expected_roi_pct"], x["spread_pct"], -x["scenario_net_roi_pct"]))
+    by_roi = sorted(items, key=lambda x: (-x["scenario_exec_roi_pct"], x["spread_pct"], -x["expected_roi_pct"]))
+    by_exp = sorted(items, key=lambda x: (-x["expected_roi_pct"], x["spread_pct"], -x["scenario_exec_roi_pct"]))
     best_roi = by_roi[0]
     best_exp = by_exp[0]
     unstable = False
     if len(by_roi) >= 2:
         c0, c1 = by_roi[0], by_roi[1]
-        if c0["stress_worst_roi_pct"] < c1["stress_best_roi_pct"] and abs(c0["scenario_net_roi_pct"] - c1["scenario_net_roi_pct"]) < 15.0:
+        if c0["stress_worst_roi_pct"] < c1["stress_best_roi_pct"] and abs(c0["scenario_exec_roi_pct"] - c1["scenario_exec_roi_pct"]) < 15.0:
             unstable = True
+    top_cands = list(by_roi[:5])
+    if best_exp["candidate_id"] not in {c["candidate_id"] for c in top_cands}:
+        top_cands.append(best_exp)
     return {
         "ok": True,
         "best_roi": best_roi,
         "best_expected": best_exp,
         "ranking_unstable": unstable,
-        "candidates": by_roi[:5],
+        "candidates": top_cands,
         "rejected": rejected,
         "message": "",
     }
@@ -600,10 +671,13 @@ def score_option_range(
             skipped_expiries.append({"expiry": expiry, "reason": "0DTE 临近收盘前 15 分钟已停开新仓"})
             continue
         exp_day = date(int(expiry[:4]), int(expiry[4:6]), int(expiry[6:8]))
+        dte = int(ch.get("dte") if ch.get("dte") is not None else max(0, (exp_day - et.date()).days))
+        if dte > cfg.max_dte:
+            skipped_expiries.append({"expiry": expiry, "reason": f"DTE {dte} 超过上限 {cfg.max_dte} 天"})
+            continue
         if earnings_date is not None and not cfg.include_earnings and et.date() <= earnings_date <= exp_day:
             skipped_expiries.append({"expiry": expiry, "reason": f"含财报日 {earnings_date.isoformat()} 事件波动"})
             continue
-        dte = int(ch.get("dte") if ch.get("dte") is not None else max(0, (exp_day - et.date()).days))
         scanned_expiries.append(expiry)
 
         rows = ch.get("rows") or []
@@ -612,11 +686,16 @@ def score_option_range(
             for r in rows
             for sk in ("call", "put")
         )
+        want_right = str(cfg.right_filter or "").strip().upper()[:1]
         for r in rows:
             strike = float(r.get("strike") or 0)
             if strike <= 0:
                 continue
+            if cfg.target_strike is not None and cfg.target_strike > 0 and abs(strike - float(cfg.target_strike)) > 1e-4:
+                continue
             for side_k, right in (("call", "C"), ("put", "P")):
+                if want_right in {"C", "P"} and right != want_right:
+                    continue
                 leg = dict(r.get(side_k) or {})
                 if not leg:
                     continue
@@ -664,7 +743,7 @@ def score_option_range(
     if extreme_range:
         notes.append("估算高低点偏离现价超过 25%，已按人工强制覆盖模式测算")
 
-    scenarios = {k: _finalize_bucket(buckets[k], rejected_counts[k]) for k in buckets}
+    scenarios = {k: _finalize_bucket(buckets[k], rejected_counts[k], target_strike=cfg.target_strike) for k in buckets}
     return {
         "ok": True,
         "symbol": sym,

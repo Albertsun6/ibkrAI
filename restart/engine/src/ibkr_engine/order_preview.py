@@ -59,6 +59,17 @@ def _norm_side(val: Any) -> str:
     return _SIDE_MAP.get(str(val or "").strip().upper(), "")
 
 
+def _norm_und_trig(val: Any) -> dict[str, Any] | None:
+    if not isinstance(val, dict) or val.get("price") in (None, ""):
+        return None
+    return {
+        "op": str(val.get("op") or "le").strip().lower(),
+        "price": _opt_float(val.get("price"), 6),
+        "trigger_method": _opt_int(val.get("trigger_method")),
+        "con_id": _opt_int(val.get("con_id")),
+    }
+
+
 def _norm_conditions(raw: Any, und_trig: Any = None) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     if isinstance(und_trig, dict) and und_trig.get("price") not in (None, ""):
@@ -76,11 +87,18 @@ def _norm_conditions(raw: Any, und_trig: Any = None) -> list[dict[str, Any]]:
     for cond in list(raw or []):
         if not isinstance(cond, dict):
             continue
+        raw_v = cond.get("v") if cond.get("v") not in (None, "") else (cond.get("value") or "")
+        k_val = str(cond.get("k") or cond.get("kind") or "").strip().lower()
+        v_norm: Any = str(raw_v).strip()
+        if k_val in {"px", "pct", "vol", "margin"}:
+            f_val = _opt_float(raw_v, 6)
+            if f_val is not None:
+                v_norm = f_val
         items.append(
             {
-                "k": str(cond.get("k") or cond.get("kind") or "").strip().lower(),
+                "k": k_val,
                 "op": str(cond.get("op") or "ge").strip().lower(),
-                "v": str(cond.get("v") if cond.get("v") not in (None, "") else (cond.get("value") or "")).strip(),
+                "v": v_norm,
                 "symbol": str(cond.get("symbol") or "").strip().upper(),
                 "con_id": _opt_int(cond.get("con_id")),
                 "trigger_method": _opt_int(cond.get("trigger_method")),
@@ -109,14 +127,11 @@ def canonicalize_ticket_payload(raw: dict[str, Any] | None) -> dict[str, Any]:
         limit_norm = None
     else:
         limit_norm = _opt_float(limit_val, 6)
-    und = src.get("underlying_trigger")
-    und_norm = None
-    if isinstance(und, dict) and und.get("price") not in (None, ""):
-        und_norm = {
-            "op": str(und.get("op") or "le").strip().lower(),
-            "price": _opt_float(und.get("price"), 6),
-            "trigger_method": _opt_int(und.get("trigger_method")),
-        }
+    und_norm = _norm_und_trig(src.get("underlying_trigger"))
+    tp_und_norm = _norm_und_trig(src.get("take_profit_underlying_trigger"))
+    sl_und_norm = _norm_und_trig(src.get("stop_loss_underlying_trigger"))
+    sl_otype_raw = str(src.get("stop_loss_order_type") or "").strip().upper()
+    sl_otype_norm = "" if sl_otype_raw in {"", "STP LMT"} else sl_otype_raw
     return {
         "symbol": str(src.get("symbol") or "").strip().upper(),
         "sec_type": sec,
@@ -139,13 +154,19 @@ def canonicalize_ticket_payload(raw: dict[str, Any] | None) -> dict[str, Any]:
         "outside_rth": _opt_bool(src.get("outside_rth")),
         "take_profit": _opt_bool(src.get("take_profit")),
         "take_profit_price": _opt_float(src.get("take_profit_price"), 6),
+        "take_profit_underlying_trigger": tp_und_norm,
+        "take_profit_conditions": _norm_conditions(src.get("take_profit_conditions"), None),
         "stop_loss": _opt_bool(src.get("stop_loss")),
+        "stop_loss_order_type": sl_otype_norm,
         "stop_loss_price": _opt_float(src.get("stop_loss_price"), 6),
         "stop_loss_limit": _opt_float(src.get("stop_loss_limit"), 6),
+        "stop_loss_underlying_trigger": sl_und_norm,
+        "stop_loss_conditions": _norm_conditions(src.get("stop_loss_conditions"), None),
         "conditions": _norm_conditions(src.get("conditions"), None),
         "conditions_cancel_order": _opt_bool(src.get("conditions_cancel_order")),
         "conditions_ignore_rth": _opt_bool(src.get("conditions_ignore_rth")),
         "underlying_trigger": und_norm,
+        "planned_take_profit_price": _opt_float(src.get("planned_take_profit_price"), 6),
         "draft_id": str(src.get("draft_id") or "").strip(),
     }
 
@@ -163,12 +184,26 @@ def frozen_payload_from_prepared(raw: dict[str, Any] | None, prepared: Any) -> d
     src = dict(raw or {})
     legs = list(getattr(prepared, "legs", None) or [])
     tp_leg = next((leg for leg in legs if isinstance(leg, dict) and leg.get("role") == "take_profit"), None)
-    sl_leg = next((leg for leg in legs if isinstance(leg, dict) and leg.get("role") == "stop"), None)
+    sl_leg = next((leg for leg in legs if isinstance(leg, dict) and leg.get("role") in {"stop", "stop_loss"}), None)
     take_on = (tp_leg is not None) if legs else _opt_bool(src.get("take_profit"))
     stop_on = (sl_leg is not None) if legs else _opt_bool(src.get("stop_loss"))
     tp_price = tp_leg.get("limit_price") if tp_leg else src.get("take_profit_price")
-    sl_price = (sl_leg.get("stop_price") or sl_leg.get("limit_price")) if sl_leg else src.get("stop_loss_price")
-    sl_limit = sl_leg.get("limit_price") if sl_leg else src.get("stop_loss_limit")
+    tp_conds = list(tp_leg.get("conditions") or []) if tp_leg else list(src.get("take_profit_conditions") or [])
+    if sl_leg is not None:
+        sl_otype = str(sl_leg.get("order_type") or "STP LMT").strip().upper()
+        if sl_otype == "LMT":
+            sl_price = None
+            sl_limit = sl_leg.get("limit_price")
+            sl_conds = list(sl_leg.get("conditions") or [])
+        else:
+            sl_price = sl_leg.get("stop_price")
+            sl_limit = sl_leg.get("limit_price")
+            sl_conds = list(sl_leg.get("conditions") or [])
+    else:
+        sl_otype = str(src.get("stop_loss_order_type") or "").strip().upper() if stop_on else ""
+        sl_price = src.get("stop_loss_price") if not legs else None
+        sl_limit = src.get("stop_loss_limit") if not legs else None
+        sl_conds = list(src.get("stop_loss_conditions") or []) if not legs else []
     return {
         "symbol": str(getattr(prepared, "symbol", "") or "").upper(),
         "sec_type": str(getattr(prepared, "sec_type", "STK") or "STK").upper(),
@@ -191,9 +226,12 @@ def frozen_payload_from_prepared(raw: dict[str, Any] | None, prepared: Any) -> d
         "outside_rth": bool(getattr(prepared, "outside_rth", False)),
         "take_profit": take_on,
         "take_profit_price": tp_price,
+        "take_profit_conditions": tp_conds,
         "stop_loss": stop_on,
+        "stop_loss_order_type": sl_otype,
         "stop_loss_price": sl_price,
         "stop_loss_limit": sl_limit,
+        "stop_loss_conditions": sl_conds,
         "conditions": list(getattr(prepared, "conditions", None) or []),
         "conditions_cancel_order": bool(getattr(prepared, "conditions_cancel_order", False)),
         "conditions_ignore_rth": bool(getattr(prepared, "conditions_ignore_rth", False)),

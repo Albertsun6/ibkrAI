@@ -1133,6 +1133,16 @@ def create_order_action_preview(
         if live_filled > 0 or draft.state == DraftState.PARTIAL_FILL:
             warnings.append(f"该委托已部分成交 {live_filled:g}/{target_qty:g}，改价仅作用剩余部分（中途成交可能触发残留配比提示）")
 
+        leg_conds = list((leg or {}).get("conditions") or []) if leg_role != "parent" else list((leg or {}).get("conditions") or extra.get("conditions") or [])
+        leg_cond_zh = str(
+            (leg or {}).get("conditions_zh")
+            or (extra.get("conditions_zh") if leg_role == "parent" else "")
+            or getattr(selected_order, "conditions_summary", "")
+            or ""
+        ).strip()
+        if leg_cond_zh:
+            warnings.append(f"改价仅调整限价，原触发条件将原样保留：{leg_cond_zh}")
+
         target_oid_top = int(selected_order.ib_order_id)
         affect_ids = [target_oid_top]
         frozen = {
@@ -1157,6 +1167,8 @@ def create_order_action_preview(
             "old_filled": live_filled,
             "spread_check_status": spread_status,
             "crosses_spread": crosses_spread,
+            "conditions": leg_conds,
+            "conditions_zh": leg_cond_zh,
         }
         frozen["state_digest"] = _state_digest(frozen)
         role_zh = _LEG_ZH.get(leg_role, leg_role)
@@ -1177,6 +1189,7 @@ def create_order_action_preview(
             "affected_order_ids": affect_ids,
             "bracket": is_multi,
             "legs": [],
+            "conditions_zh": leg_cond_zh,
             "before": {
                 "limit_price": old_limit_q,
                 "stop_price": old_stop_q,

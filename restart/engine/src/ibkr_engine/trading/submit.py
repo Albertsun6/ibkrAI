@@ -458,6 +458,23 @@ def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int =
         order.ocaType = 1 if oca else 0
     if order.orderType not in {"LMT", "STP LMT"}:
         raise OrderSubmitForbidden("order-type")
+
+    role = str(leg.get("role") or "").strip().lower()
+    leg_conds = list(leg.get("conditions") or [])
+    if role == "parent" and not leg_conds:
+        leg_conds = list(extra.get("conditions") or [])
+    if role in {"stop", "stop_loss"} and order.orderType == "LMT" and not leg_conds:
+        raise OrderSubmitForbidden("conditional-stop-missing-condition")
+    if leg_conds:
+        if order.orderType != "LMT":
+            raise OrderSubmitForbidden("condition-order-type")
+        if bool(extra.get("conditions_cancel_order")):
+            raise OrderSubmitForbidden("bracket-cancel-condition")
+        from ibkr_engine.trading.conditions import compile_ib_conditions
+
+        order.conditions = compile_ib_conditions(leg_conds)
+        order.conditionsCancelOrder = False
+        order.conditionsIgnoreRth = False
     return order
 
 
@@ -566,11 +583,24 @@ def _submit_bracket(
         )
         for idx, (leg, oid) in enumerate(zip(legs, live_ids))
     )
+    built_orders: list[tuple[dict, int, OutboundOrder]] = []
+    try:
+        for leg, order_id, parent, group, transmit in plan:
+            permit = SubmitPermit(draft.id, "place", order_id, True)
+            built_orders.append(
+                (leg, order_id, _build_leg_order(draft, permit, leg, parent_id=parent, oca=group, transmit=transmit))
+            )
+    except Exception as exc:
+        store.release_submit_claim(draft.id, "括号单构造失败")
+        message = f"括号单校验或条件编译失败：{exc}"
+        _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="reject", params={"draft_id": draft.id}, order_id=None, status="rejected", detail=message)
+        return SubmitOutcome(False, "rejected", message, margin=margin or "拿不到")
+
     submit_params = {**_params(draft, credential), "leg_ids": [int(x) for x in live_ids]}
-    for idx, (leg, order_id, parent, group, transmit) in enumerate(plan):
+    for idx, (leg, order_id, built_order) in enumerate(built_orders):
         permit = SubmitPermit(draft.id, "place", order_id, True)
         try:
-            _send_place(client, permit, contract, _build_leg_order(draft, permit, leg, parent_id=parent, oca=group, transmit=transmit))
+            _send_place(client, permit, contract, built_order)
         except Exception as exc:
             if idx == 0:
                 store.release_submit_claim(draft.id, "报单失败")
@@ -1451,12 +1481,20 @@ def amend_confirmed_order(
     new_stop: float | None = None
     if role == "stop_loss" and leg:
         spec = dict(spec)
-        spec["order_type"] = leg.get("order_type") or "STP LMT"
-        new_stop = float(stop_price) if stop_price not in (None, "") else (
-            float(leg["stop_price"]) if leg.get("stop_price") not in (None, "") else None
-        )
-        spec["stop_price"] = new_stop
-        spec["protective_stop"] = True
+        leg_otype = str(leg.get("order_type") or "STP LMT").strip().upper()
+        spec["order_type"] = leg_otype
+        if leg_otype == "LMT":
+            if not list(leg.get("conditions") or []):
+                return SubmitOutcome(False, "rejected", "条件止损 LMT 缺少正股触发条件，拒绝改价防立即卖出")
+            spec["stop_price"] = None
+            spec["protective_stop"] = False
+            new_stop = None
+        else:
+            new_stop = float(stop_price) if stop_price not in (None, "") else (
+                float(leg["stop_price"]) if leg.get("stop_price") not in (None, "") else None
+            )
+            spec["stop_price"] = new_stop
+            spec["protective_stop"] = True
         target_side = str(leg.get("side") or draft.side)
     elif role == "take_profit":
         spec = dict(spec)
@@ -1595,6 +1633,14 @@ def amend_confirmed_order(
     contract = OutboundContract(draft)
     if role == "parent" or leg is None:
         order = _build_order(draft, permit)
+        if not list(getattr(order, "conditions", None) or []):
+            p_leg = extra_leg(draft, "parent") if role == "parent" else None
+            if p_leg and list(p_leg.get("conditions") or []):
+                from ibkr_engine.trading.conditions import compile_ib_conditions
+
+                order.conditions = compile_ib_conditions(list(p_leg.get("conditions") or []))
+                order.conditionsCancelOrder = False
+                order.conditionsIgnoreRth = False
         order.lmtPrice = policy.limit_price
         if policy.stop_price is not None and policy.stop_price > 0 and order.orderType in {"STP LMT", "LIT", "STP"}:
             order.auxPrice = float(policy.stop_price)
