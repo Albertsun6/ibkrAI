@@ -53,8 +53,8 @@ def test_detail_head_drops_close_follow_and_enter():
     assert "关注" not in head
     assert "进入" not in head
     assert "今开" in STOCK_VIEW_JS
-    assert "data-order-ticket" in DESK_JS
-    assert "IbkrOrderTicket" in DESK_JS
+    assert "DeskDetail.tradeBarHtml" in DESK_JS
+    assert "desk-ticket-slot" in DESK_JS
 
 
 def test_side_toggle_follows_the_demo():

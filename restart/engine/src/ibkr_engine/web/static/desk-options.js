@@ -230,18 +230,9 @@
   }
 
   function openSideTicketWithLeg(spec) {
-    var sideBtn = document.querySelector("#vStock .sidebtn[data-side]");
-    var detailEl = document.getElementById("s-detail");
-    if (sideBtn && detailEl && detailEl.hidden) {
-      sideBtn.click();
+    if (window.OrderHub && OrderHub.openGlobalDrawer) {
+      OrderHub.openGlobalDrawer(spec);
     }
-    setTimeout(function () {
-      var host = document.querySelector("#s-ticket [data-order-ticket]") || document.querySelector("[data-order-ticket]");
-      if (host && window.IbkrOrderTicket && IbkrOrderTicket.get) {
-        var api = IbkrOrderTicket.get(host);
-        if (api && api.selectContract) api.selectContract(spec);
-      }
-    }, 30);
   }
 
   function saveRangeDraft(calcBox) {

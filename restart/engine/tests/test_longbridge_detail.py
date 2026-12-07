@@ -145,13 +145,10 @@ def test_detail_panel_wires_layout_and_releases_watch():
     assert "abortDetailFetch" in DESK
     assert "releaseDetailWatch" in DESK
     assert 'method: "DELETE"' in DESK
-    assert 'loadChart(symbol, "intraday", $("desk-mini")' not in DESK
-    chart = DESK.split("function paintListChart", 1)[1].split("function openDetail", 1)[0]
-    assert 'loadChart(symbol, "intraday", host, sc)' in chart
-    assert 'host.getAttribute("data-symbol") === symbol' in chart
-    assert "host._bars" in chart
-    assert "data-order-ticket" in DESK
-    assert "IbkrOrderTicket" in DESK
+    assert 'id="desk-mini"' not in HTML
+    assert "function paintListChart" not in DESK
+    assert "DeskDetail.holdingBadgeHtml" in DESK
+    assert "DeskDetail.tradeBarHtml" in DESK
     assert "font-size: 11px" not in CSS
     assert CSS.count("font-size: 10px") == 1
     assert ".lb-bbo .tg" in CSS

@@ -310,3 +310,8 @@ html[data-theme="dark"] .otmask {
 .rp-cand-row { cursor: pointer; }
 .rp-cand-row:hover { background: var(--c-seg); }
 .rp-cand-row.on { background: var(--c-seg-on); font-weight: var(--fw-semibold); }
+.rp-adv { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--c-text-2); }
+.rp-adv summary { cursor: pointer; user-select: none; list-style: none; padding: 3px 6px; border-radius: var(--trade-r); border: 1px dashed var(--c-border); }
+.rp-adv summary::-webkit-details-marker { display: none; }
+.rp-adv[open] summary { color: var(--c-text); border-style: solid; }
+.rp-tag-auto { background: rgba(48, 126, 242, .14); color: var(--c-trade-buy); font-weight: var(--fw-semibold); }

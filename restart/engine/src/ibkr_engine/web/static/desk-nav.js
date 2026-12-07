@@ -571,6 +571,20 @@
       var open = $("g-menu");
       if (open) open.classList.remove("on");
     }
+    var tdBtn = event.target.closest("[data-trade-drawer]");
+    if (tdBtn) {
+      event.preventDefault();
+      var tdSym = tdBtn.getAttribute("data-trade-sym") || ctx.stockSymbol() || ctx.getSelected() || "";
+      var tdAct = tdBtn.getAttribute("data-trade-drawer") || "buy";
+      if (window.OrderHub && OrderHub.openGlobalDrawer) {
+        if (tdAct === "opt") {
+          OrderHub.openGlobalDrawer({ symbol: tdSym, secType: "OPT", action: "buy" });
+        } else {
+          OrderHub.openGlobalDrawer({ symbol: tdSym, secType: "STK", action: tdAct });
+        }
+      }
+      return;
+    }
     if (event.target.closest("[data-watch]")) { ctx.toggleStockWatch(); return; }
     if (event.target.closest("[data-confirm-for]")) return;
     if (event.target.closest("[data-side]")) { ctx.toggleSide(); return; }
@@ -609,6 +623,20 @@
     var tb = $("desk-tb");
     if (tb) {
       tb.addEventListener("click", function (event) {
+        var pt = event.target.closest("[data-picks-trade]");
+        if (pt) {
+          event.preventDefault(); event.stopPropagation();
+          var pAct = pt.getAttribute("data-picks-trade") || "buy";
+          var pSym = pt.getAttribute("data-trade-sym") || "";
+          if (pSym && window.OrderHub && OrderHub.openGlobalDrawer) {
+            OrderHub.openGlobalDrawer({
+              symbol: pSym,
+              secType: pAct === "opt" ? "OPT" : "STK",
+              action: pAct === "sell" ? "sell" : "buy"
+            });
+          }
+          return;
+        }
         var mv = event.target.closest("[data-follow-move]");
         if (mv) {
           event.preventDefault(); event.stopPropagation();
@@ -628,7 +656,7 @@
         ctx.select(tr.getAttribute("data-symbol"));
       });
       tb.addEventListener("dblclick", function (event) {
-        if (event.target.closest("[data-follow-toggle], [data-follow-move]")) return;
+        if (event.target.closest("[data-follow-toggle], [data-follow-move], [data-picks-trade]")) return;
         var tr = event.target.closest("tr[data-symbol]");
         if (tr) ctx.openListedStock(tr.getAttribute("data-symbol"));
       });

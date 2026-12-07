@@ -20,6 +20,42 @@
     return text;
   }
 
+  var ZH_SUFFIXES = [
+    "集团股份有限公司",
+    "股份有限公司",
+    "控股有限公司",
+    "技术有限公司",
+    "集团有限公司",
+    "技术公司",
+    "有限公司",
+    "母公司 Alphabet",
+    "母公司Alphabet"
+  ];
+  var EN_NOISE_RE = /\b(?:holdings?|corporation|corp\.?|incorporated|inc\.?|company|co\.?|companies|group|limited|ltd\.?|plc|n\.v\.?|s\.a\.?|s\.e\.?|l\.p\.?|lp|partners|platforms|technologies|technology|common|stock|shares|adr|class\s+[abc])\b/gi;
+
+  function shortName(raw, symbol) {
+    var s = String(raw == null ? "" : raw).trim();
+    if (!s || s === "--" || s === "—") return String(symbol || s || "").trim();
+    var parenZh = s.match(/[（(]([^（）()]*[\u4e00-\u9fff][^（）()]*)[）)]/);
+    var zh = parenZh ? parenZh[1].trim() : (/[\u4e00-\u9fff]/.test(s) ? s : "");
+    if (zh) {
+      zh = zh.replace(/[（(][^（）()]*[）)]/g, "").trim();
+      for (var i = 0; i < ZH_SUFFIXES.length; i += 1) {
+        var suf = ZH_SUFFIXES[i];
+        if (zh.length > suf.length && zh.slice(-suf.length) === suf) {
+          zh = zh.slice(0, -suf.length).trim();
+        }
+      }
+      if (zh.length > 3 && zh.slice(-2) === "公司") zh = zh.slice(0, -2).trim();
+      return zh || s;
+    }
+    var en = s.replace(/[（(][^（）()]*[）)]/g, "").split(",")[0].replace(/^the\s+/i, "").trim();
+    en = en.replace(EN_NOISE_RE, " ").replace(/[.,&]+$/, "").trim();
+    var words = en.split(/\s+/).filter(function (w) { return w && w !== "&" && w !== "-"; });
+    if (!words.length) return s;
+    return words.slice(0, 2).join(" ");
+  }
+
   function stockHref(raw) {
     var sym = cleanSymbol(raw);
     return sym ? "#stock/" + encodeURIComponent(sym) : "";
@@ -242,6 +278,7 @@
     MISSING: MISSING,
     esc: esc,
     cleanSymbol: cleanSymbol,
+    shortName: shortName,
     stockHref: stockHref,
     openStock: openStock,
     num: num,

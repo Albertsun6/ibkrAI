@@ -259,7 +259,9 @@ def test_unified_picks_and_col_config_modal_in_node():
     assert "DeskTable.renderHeaderHtml" in desk_src
     assert "DeskTable.bindHeaderInteractions" in desk_src
     assert "exportPicksCsv" in desk_src
-    assert 'col.k === "code" && group === "关注"' in desk_src
+    assert 'class="l picks-act"' in desk_src
+    assert 'data-follow-move="-1"' in desk_src
+    assert '<span class="mk">US</span>' not in desk_src
     assert "#col-pop" not in desk_src
 
     script = r"""
