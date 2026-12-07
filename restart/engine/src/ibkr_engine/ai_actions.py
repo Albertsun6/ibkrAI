@@ -609,206 +609,10 @@ class AIActionBroker:
             }
 
         if tool == "prepare_order_preview":
-            if a.get("plan_id") and a.get("candidate_id"):
-                if a.get("qty") in (None, "", 0):
-                    return {"ok": False, "error": "使用区间推荐方案发起预览时必须明确指定张数 qty（例如 1 张）"}
-                preview = engine.preview_range_order(a, ai_initiated=True, ai_run_id=run_id)
-                if not preview.get("ok"):
-                    return {
-                        "ok": False,
-                        "duplicate_order": bool(preview.get("duplicate_order")),
-                        "error": str(preview.get("message") or "无法生成区间期权预览"),
-                    }
-                canon = preview.get("canonical_payload") or {}
-                self.push_event(
-                    run_id,
-                    {
-                        "type": "ui_action",
-                        "open_order_preview": {
-                            "preview_id": preview["preview_id"],
-                            "ai_initiated": True,
-                            "symbol": canon.get("symbol") or a.get("symbol") or "",
-                            "sec_type": canon.get("sec_type") or "OPT",
-                        },
-                    },
-                )
-                return {
-                    "ok": True,
-                    "placed_to_broker": False,
-                    "requires_user_confirmation": True,
-                    "preview_id": preview["preview_id"],
-                    "expires_in_sec": preview.get("expires_in_sec"),
-                    "sheet": preview["sheet"],
-                    "message": "已在面板弹出由服务端摘要锁定的区间期权下单预览窗，请核对买卖价、触发条件与张数后点击「确认提交」。",
-                }
-            sym, err = parse_watch_symbol(str(a.get("symbol") or ""))
-            if err or not sym:
-                return {"ok": False, "error": err or "不是合法的美股/ETF 代码"}
-            sec_type = str(a.get("sec_type") or "STK").strip().upper() or "STK"
-            if sec_type not in {"STK", "OPT"}:
-                return {"ok": False, "error": "仅支持 STK 正股或 OPT 单腿期权"}
-            intent_val = str(a.get("intent") or "open").strip().lower() or "open"
-            order_type = str(a.get("order_type") or ("OCA" if intent_val == "oca_tp_sl" else "LMT")).strip().upper() or "LMT"
-            if sec_type == "OPT" and order_type in {"MKT", "MOC", "STP", "TRAIL"}:
-                return {"ok": False, "error": "期权不支持市价/无保护类型，请使用限价(LMT)或限价条件单"}
-            exp = str(a.get("expiry") or "").replace("-", "").strip()
-            right = str(a.get("right") or "").strip().upper()[:1]
-            want_con = int(a.get("con_id") or 0)
-            try:
-                strike = float(a.get("strike") or 0)
-            except (TypeError, ValueError):
-                strike = 0.0
-            if sec_type == "OPT":
-                if not exp or right not in {"C", "P"} or strike <= 0:
-                    return {"ok": False, "error": "期权下单预览必须指定 expiry、strike 和 right (C/P)"}
-                resolver = getattr(engine.broker, "resolve_option_contract", None)
-                if callable(resolver):
-                    try:
-                        looked = resolver(sym, exp, strike, right, con_id=want_con)
-                    except TypeError:
-                        looked = resolver(sym, exp, strike, right)
-                    if not looked.get("ok"):
-                        if looked.get("ambiguous"):
-                            return {
-                                "ok": False,
-                                "ambiguous": True,
-                                "choices": list(looked.get("choices") or []),
-                                "error": str(looked.get("error") or "期权存在多个合约，请指定 con_id"),
-                            }
-                        return {"ok": False, "error": str(looked.get("error") or "期权合约解析失败")}
-
-            raw_qty = a.get("qty")
-            if raw_qty in (None, ""):
-                if intent_val not in {"close", "oca_tp_sl"}:
-                    return {"ok": False, "error": "开仓必须明确指定数量 qty（正整数），绝不代猜默认股数或张数"}
-                qty_val: int | None = None
-            else:
-                if isinstance(raw_qty, bool):
-                    return {"ok": False, "error": "数量 qty 必须是大于 0 的整数"}
-                try:
-                    qty_f = float(raw_qty)
-                except (TypeError, ValueError):
-                    return {"ok": False, "error": "数量 qty 必须是大于 0 的整数"}
-                if qty_f <= 0 or abs(qty_f - round(qty_f)) > 1e-6:
-                    return {"ok": False, "error": "数量 qty 必须是大于 0 的整数"}
-                qty_val = int(round(qty_f))
-
-            raw_ticket: dict[str, Any] = {
-                "symbol": sym,
-                "sec_type": sec_type,
-                "side": str(a.get("side") or "").strip().upper(),
-                "intent": intent_val,
-                "qty": qty_val,
-                "order_type": order_type,
-                "limit_price": a.get("limit_price"),
-                "price_mode": str(a.get("price_mode") or "").strip().lower(),
-                "stop_price": a.get("stop_price"),
-                "tif": str(a.get("tif") or "DAY").strip().upper() or "DAY",
-                "good_till_date": str(a.get("good_till_date") or "").strip(),
-                "outside_rth": bool(a.get("outside_rth")) and sec_type == "STK",
-                "source": "ai_preview",
-                "ai_note": str(a.get("note") or "")[:160].strip(),
-                "utterance": str(a.get("note") or "").strip()[:120],
-            }
-            if sec_type == "OPT":
-                raw_ticket["expiry"] = exp
-                raw_ticket["strike"] = strike
-                raw_ticket["right"] = right
-                if want_con > 0:
-                    raw_ticket["con_id"] = want_con
-            elif raw_ticket["price_mode"] and raw_ticket["limit_price"] in (None, "", 0):
-                q = engine._book_quote(sym)
-                if q is not None:
-                    q_bid = float(getattr(q, "bid", 0) or 0)
-                    q_ask = float(getattr(q, "ask", 0) or 0)
-                    q_last = float(getattr(q, "last", 0) or 0)
-                    pm = raw_ticket["price_mode"]
-                    if pm == "bid" and q_bid > 0:
-                        raw_ticket["limit_price"] = q_bid
-                    elif pm == "ask" and q_ask > 0:
-                        raw_ticket["limit_price"] = q_ask
-                    elif pm == "mid" and q_bid > 0 and q_ask > 0:
-                        raw_ticket["limit_price"] = round((q_bid + q_ask) / 2.0, 2)
-                    elif q_last > 0:
-                        raw_ticket["limit_price"] = q_last
-
-            if a.get("take_profit_price") not in (None, ""):
-                raw_ticket["take_profit"] = True
-                raw_ticket["take_profit_price"] = a.get("take_profit_price")
-            if a.get("take_profit_underlying_price") not in (None, "", 0) and sec_type == "OPT":
-                raw_ticket["take_profit_underlying_trigger"] = {
-                    "op": "ge" if right == "C" else "le",
-                    "price": a.get("take_profit_underlying_price"),
-                    "trigger_method": 3,
-                }
-            if a.get("stop_loss_underlying_price") not in (None, "", 0) and sec_type == "OPT":
-                if a.get("stop_loss_price") not in (None, "", 0):
-                    return {"ok": False, "error": "正股触发止损（LMT）与期权止损触发价（STP LMT）不可同时传入"}
-                if a.get("stop_loss_limit") in (None, "", 0):
-                    return {"ok": False, "error": "正股触发止损 LMT 必须明确指定保护限价 stop_loss_limit"}
-                raw_ticket["stop_loss"] = True
-                raw_ticket["stop_loss_order_type"] = "LMT"
-                raw_ticket["stop_loss_limit"] = a.get("stop_loss_limit")
-                raw_ticket["stop_loss_underlying_trigger"] = {
-                    "op": "le" if right == "C" else "ge",
-                    "price": a.get("stop_loss_underlying_price"),
-                    "trigger_method": 3,
-                }
-            elif a.get("stop_loss_price") not in (None, ""):
-                raw_ticket["stop_loss"] = True
-                raw_ticket["stop_loss_price"] = a.get("stop_loss_price")
-                if a.get("stop_loss_limit") not in (None, ""):
-                    raw_ticket["stop_loss_limit"] = a.get("stop_loss_limit")
-            if isinstance(a.get("underlying_trigger"), dict) and a["underlying_trigger"].get("price") not in (None, ""):
-                raw_ticket["underlying_trigger"] = dict(a["underlying_trigger"])
-            if a.get("planned_take_profit_price") not in (None, ""):
-                raw_ticket["planned_take_profit_price"] = a.get("planned_take_profit_price")
-
-            preview = engine.order_ticket_preview(raw_ticket, ai_initiated=True, ai_run_id=run_id)
-            if not preview.get("ok"):
-                return {"ok": False, "error": str(preview.get("message") or "无法生成下单预览")}
-
-            self.push_event(
-                run_id,
-                {
-                    "type": "ui_action",
-                    "open_order_preview": {
-                        "preview_id": preview["preview_id"],
-                        "ai_initiated": True,
-                        "symbol": sym,
-                        "sec_type": sec_type,
-                    },
-                },
-            )
-            pid = str(preview["preview_id"])
-            pref = f"{pid[:8]}...{pid[-4:]}" if len(pid) > 14 else pid
-            sheet = dict(preview.get("sheet") or {})
-            attached_parts = []
-            for leg in sheet.get("legs") or []:
-                role = str(leg.get("role") or "")
-                c_zh = str(leg.get("conditions_zh") or "").strip()
-                c_tail = f"({c_zh})" if c_zh else ""
-                if role == "take_profit":
-                    attached_parts.append(f"止盈限价 {float(leg.get('limit_price') or 0):g}{c_tail}")
-                elif role in {"stop", "stop_loss"}:
-                    if str(leg.get("order_type") or "").upper() == "LMT":
-                        attached_parts.append(f"条件止损限价 {float(leg.get('limit_price') or 0):g}{c_tail}")
-                    else:
-                        attached_parts.append(
-                            f"止损触发 {float(leg.get('stop_price') or 0):g}/限价 {float(leg.get('limit_price') or 0):g}"
-                        )
-            return {
-                "ok": True,
-                "placed_to_broker": False,
-                "requires_user_confirmation": True,
-                "preview_id": pid,
-                "preview_ref": pref,
-                "expires_in_sec": preview.get("expires_in_sec"),
-                "attached_legs_zh": "；".join(attached_parts),
-                "warnings": list(sheet.get("warnings") or []),
-                "sheet": preview["sheet"],
-                "message": "已在面板弹出由服务端摘要锁定的下单预览窗，请您核对要素后手工点击「确认提交」。",
-            }
+            out, action_ev = build_ai_order_preview(engine, a, run_id=run_id)
+            if action_ev is not None:
+                self.push_event(run_id, action_ev)
+            return out
 
         if tool == "manage_draft":
             op = str(a.get("op") or "").strip().lower()
@@ -987,3 +791,269 @@ class AIActionBroker:
             }
 
         return {"ok": False, "error": f"未注册的受控动作：{tool}"}
+
+
+def build_ai_order_preview(
+    engine: Any,
+    a: dict[str, Any],
+    *,
+    run_id: str = "",
+    require_realtime_bbo: bool = False,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """公共 AI/语音下单预览构建器：先做严格字段校验与实时盘口检查，绝不触发实际报单。"""
+    if a.get("plan_id") and a.get("candidate_id"):
+        if a.get("qty") in (None, "", 0):
+            return {"ok": False, "error": "使用区间推荐方案发起预览时必须明确指定张数 qty（例如 1 张）"}, None
+        preview = engine.preview_range_order(a, ai_initiated=True, ai_run_id=run_id)
+        if not preview.get("ok"):
+            return {
+                "ok": False,
+                "duplicate_order": bool(preview.get("duplicate_order")),
+                "error": str(preview.get("message") or "无法生成区间期权预览"),
+            }, None
+        canon = preview.get("canonical_payload") or {}
+        pid = str(preview["preview_id"])
+        pref = f"{pid[:8]}...{pid[-4:]}" if len(pid) > 14 else pid
+        action_ev = {
+            "type": "ui_action",
+            "open_order_preview": {
+                "preview_id": pid,
+                "ai_initiated": True,
+                "symbol": canon.get("symbol") or a.get("symbol") or "",
+                "sec_type": canon.get("sec_type") or "OPT",
+            },
+        }
+        return {
+            "ok": True,
+            "placed_to_broker": False,
+            "requires_user_confirmation": True,
+            "preview_id": pid,
+            "preview_ref": pref,
+            "expires_in_sec": preview.get("expires_in_sec"),
+            "sheet": preview["sheet"],
+            "message": "已在面板弹出由服务端摘要锁定的区间期权下单预览窗，请核对买卖价、触发条件与张数后点击「确认提交」。",
+        }, action_ev
+
+    sym, err = parse_watch_symbol(str(a.get("symbol") or ""))
+    if err or not sym:
+        return {"ok": False, "error": err or "不是合法的美股/ETF 代码"}, None
+    sec_type = str(a.get("sec_type") or "STK").strip().upper() or "STK"
+    if sec_type not in {"STK", "OPT"}:
+        return {"ok": False, "error": "仅支持 STK 正股或 OPT 单腿期权"}, None
+    intent_val = str(a.get("intent") or "open").strip().lower() or "open"
+    order_type = str(a.get("order_type") or ("OCA" if intent_val == "oca_tp_sl" else "LMT")).strip().upper() or "LMT"
+    if order_type in {"MKT", "MOC", "LOC", "STP", "TRAIL"}:
+        return {"ok": False, "error": f"AI/语音预览禁止使用 {order_type} 无保护市价/停损类型，请使用限价 (LMT) 或带保护限价的止损单"}, None
+    exp = str(a.get("expiry") or "").replace("-", "").strip()
+    right = str(a.get("right") or "").strip().upper()[:1]
+    want_con = int(a.get("con_id") or 0)
+    try:
+        strike = float(a.get("strike") or 0)
+    except (TypeError, ValueError):
+        strike = 0.0
+    if sec_type == "OPT":
+        if not exp or right not in {"C", "P"} or strike <= 0:
+            return {"ok": False, "error": "期权下单预览必须指定 expiry、strike 和 right (C/P)"}, None
+        resolver = getattr(engine.broker, "resolve_option_contract", None)
+        if callable(resolver):
+            try:
+                looked = resolver(sym, exp, strike, right, con_id=want_con)
+            except TypeError:
+                looked = resolver(sym, exp, strike, right)
+            if not looked.get("ok"):
+                if looked.get("ambiguous"):
+                    return {
+                        "ok": False,
+                        "ambiguous": True,
+                        "choices": list(looked.get("choices") or []),
+                        "error": str(looked.get("error") or "期权存在多个合约，请指定 con_id"),
+                    }, None
+                return {"ok": False, "error": str(looked.get("error") or "期权合约解析失败")}, None
+
+    raw_qty = a.get("qty")
+    if raw_qty in (None, ""):
+        if intent_val not in {"close", "oca_tp_sl"}:
+            return {"ok": False, "error": "开仓必须明确指定数量 qty（正整数），绝不代猜默认股数或张数"}, None
+        qty_val: int | None = None
+    else:
+        if isinstance(raw_qty, bool):
+            return {"ok": False, "error": "数量 qty 必须是大于 0 的整数"}, None
+        try:
+            qty_f = float(raw_qty)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "数量 qty 必须是大于 0 的整数"}, None
+        if qty_f <= 0 or abs(qty_f - round(qty_f)) > 1e-6:
+            return {"ok": False, "error": "数量 qty 必须是大于 0 的整数"}, None
+        qty_val = int(round(qty_f))
+
+    raw_ticket: dict[str, Any] = {
+        "symbol": sym,
+        "sec_type": sec_type,
+        "side": str(a.get("side") or "").strip().upper(),
+        "intent": intent_val,
+        "qty": qty_val,
+        "order_type": order_type,
+        "limit_price": a.get("limit_price"),
+        "price_mode": str(a.get("price_mode") or "").strip().lower(),
+        "stop_price": a.get("stop_price"),
+        "trailing_percent": a.get("trailing_percent"),
+        "trail_amount": a.get("trail_amount"),
+        "lmt_price_offset": a.get("lmt_price_offset"),
+        "trail_stop_price": a.get("trail_stop_price"),
+        "conditions": list(a.get("conditions") or []),
+        "tif": str(a.get("tif") or "DAY").strip().upper() or "DAY",
+        "good_till_date": str(a.get("good_till_date") or "").strip(),
+        "outside_rth": bool(a.get("outside_rth")) and sec_type == "STK",
+        "source": "ai_preview",
+        "ai_note": str(a.get("note") or "")[:160].strip(),
+        "utterance": str(a.get("utterance") or a.get("note") or "").strip()[:120],
+    }
+    if sec_type == "OPT":
+        raw_ticket["expiry"] = exp
+        raw_ticket["strike"] = strike
+        raw_ticket["right"] = right
+        if want_con > 0:
+            raw_ticket["con_id"] = want_con
+        if raw_ticket["price_mode"] and raw_ticket["limit_price"] in (None, "", 0) and require_realtime_bbo:
+            from ibkr_engine.engine_order_ticket import _fetch_opt_single_quote
+
+            opt_q = _fetch_opt_single_quote(engine, sym, exp, strike, right, con_id=want_con)
+            opt_md = int(opt_q.get("md_type") or 0)
+            if opt_md != 1 or bool(opt_q.get("delayed")):
+                return {"ok": False, "error": "当前期权行情非实时 L1，禁止按现价/盘口代填限价，请明确报出具体限价"}, None
+            o_bid = float(opt_q.get("bid") or 0)
+            o_ask = float(opt_q.get("ask") or 0)
+            pm = raw_ticket["price_mode"]
+            if (pm == "bid" and o_bid <= 0) or (pm == "ask" and o_ask <= 0) or (pm == "mid" and (o_bid <= 0 or o_ask <= 0)):
+                return {"ok": False, "error": "当前缺少期权实时买一/卖一报价，禁止按「现价」代填，请明确报出限价"}, None
+            if pm == "natural":
+                side_eff = raw_ticket["side"]
+                if not side_eff and intent_val == "close":
+                    from ibkr_engine.engine_order_ticket import ticket_position
+
+                    pos = ticket_position(engine, sym, sec_type="OPT", expiry=exp, strike=strike, right=right, con_id=want_con)
+                    if pos is not None and abs(float(getattr(pos, "qty", 0) or 0)) > 1e-9:
+                        side_eff = "SELL" if float(pos.qty) > 0 else "BUY"
+                if side_eff == "BUY" and o_ask > 0:
+                    raw_ticket["limit_price"] = o_ask
+                elif side_eff == "SELL" and o_bid > 0:
+                    raw_ticket["limit_price"] = o_bid
+                else:
+                    return {"ok": False, "error": "当前缺少期权实时买一/卖一报价，禁止按「现价」代填，请明确报出限价"}, None
+    elif raw_ticket["price_mode"] and raw_ticket["limit_price"] in (None, "", 0):
+        q = engine._book_quote(sym)
+        if q is not None:
+            q_md = int(getattr(q, "market_data_type", 0) or 0)
+            q_delayed = bool(getattr(q, "delayed", False))
+            if require_realtime_bbo and (q_md != 1 or q_delayed):
+                return {"ok": False, "error": "当前行情非实时 L1（延迟或冻结），禁止按「现价」代填买一/卖一，请明确报出具体限价"}, None
+            q_bid = float(getattr(q, "bid", 0) or 0)
+            q_ask = float(getattr(q, "ask", 0) or 0)
+            q_last = float(getattr(q, "last", 0) or 0)
+            pm = raw_ticket["price_mode"]
+            side_eff = raw_ticket["side"]
+            if not side_eff and intent_val == "close":
+                try:
+                    from ibkr_engine.engine_order_ticket import ticket_position
+
+                    pos = ticket_position(engine, sym, sec_type="STK")
+                except Exception:
+                    pos = None
+                if pos is not None and abs(float(getattr(pos, "qty", 0) or 0)) > 1e-9:
+                    side_eff = "SELL" if float(pos.qty) > 0 else "BUY"
+            if pm == "bid" and q_bid > 0:
+                raw_ticket["limit_price"] = q_bid
+            elif pm == "ask" and q_ask > 0:
+                raw_ticket["limit_price"] = q_ask
+            elif pm == "natural":
+                if side_eff == "BUY" and q_ask > 0:
+                    raw_ticket["limit_price"] = q_ask
+                elif side_eff == "SELL" and q_bid > 0:
+                    raw_ticket["limit_price"] = q_bid
+                elif require_realtime_bbo:
+                    return {"ok": False, "error": "当前缺少实时买一/卖一盘口报价，禁止按「现价」代填限价，请明确报出限价"}, None
+                elif q_last > 0:
+                    raw_ticket["limit_price"] = q_last
+            elif pm == "mid" and q_bid > 0 and q_ask > 0:
+                raw_ticket["limit_price"] = round((q_bid + q_ask) / 2.0, 2)
+            elif require_realtime_bbo:
+                return {"ok": False, "error": "当前缺少实时买一/卖一盘口报价，禁止按「现价」代填限价，请明确报出限价"}, None
+            elif q_last > 0:
+                raw_ticket["limit_price"] = q_last
+        elif require_realtime_bbo:
+            return {"ok": False, "error": f"暂无 {sym} 实时行情，无法按「现价」填充限价，请明确报出具体限价"}, None
+
+    if a.get("take_profit_price") not in (None, ""):
+        raw_ticket["take_profit"] = True
+        raw_ticket["take_profit_price"] = a.get("take_profit_price")
+    if a.get("take_profit_underlying_price") not in (None, "", 0) and sec_type == "OPT":
+        raw_ticket["take_profit_underlying_trigger"] = {
+            "op": "ge" if right == "C" else "le",
+            "price": a.get("take_profit_underlying_price"),
+            "trigger_method": 3,
+        }
+    if a.get("stop_loss_underlying_price") not in (None, "", 0) and sec_type == "OPT":
+        if a.get("stop_loss_price") not in (None, "", 0):
+            return {"ok": False, "error": "正股触发止损（LMT）与期权止损触发价（STP LMT）不可同时传入"}, None
+        if a.get("stop_loss_limit") in (None, "", 0):
+            return {"ok": False, "error": "正股触发止损 LMT 必须明确指定保护限价 stop_loss_limit"}, None
+        raw_ticket["stop_loss"] = True
+        raw_ticket["stop_loss_order_type"] = "LMT"
+        raw_ticket["stop_loss_limit"] = a.get("stop_loss_limit")
+        raw_ticket["stop_loss_underlying_trigger"] = {
+            "op": "le" if right == "C" else "ge",
+            "price": a.get("stop_loss_underlying_price"),
+            "trigger_method": 3,
+        }
+    elif a.get("stop_loss_price") not in (None, ""):
+        raw_ticket["stop_loss"] = True
+        raw_ticket["stop_loss_price"] = a.get("stop_loss_price")
+        if a.get("stop_loss_limit") not in (None, ""):
+            raw_ticket["stop_loss_limit"] = a.get("stop_loss_limit")
+    if isinstance(a.get("underlying_trigger"), dict) and a["underlying_trigger"].get("price") not in (None, ""):
+        raw_ticket["underlying_trigger"] = dict(a["underlying_trigger"])
+    if a.get("planned_take_profit_price") not in (None, ""):
+        raw_ticket["planned_take_profit_price"] = a.get("planned_take_profit_price")
+
+    preview = engine.order_ticket_preview(raw_ticket, ai_initiated=True, ai_run_id=run_id)
+    if not preview.get("ok"):
+        return {"ok": False, "error": str(preview.get("message") or "无法生成下单预览")}, None
+
+    pid = str(preview["preview_id"])
+    pref = f"{pid[:8]}...{pid[-4:]}" if len(pid) > 14 else pid
+    sheet = dict(preview.get("sheet") or {})
+    attached_parts = []
+    for leg in sheet.get("legs") or []:
+        role = str(leg.get("role") or "")
+        c_zh = str(leg.get("conditions_zh") or "").strip()
+        c_tail = f"({c_zh})" if c_zh else ""
+        if role == "take_profit":
+            attached_parts.append(f"止盈限价 {float(leg.get('limit_price') or 0):g}{c_tail}")
+        elif role in {"stop", "stop_loss"}:
+            if str(leg.get("order_type") or "").upper() == "LMT":
+                attached_parts.append(f"条件止损限价 {float(leg.get('limit_price') or 0):g}{c_tail}")
+            else:
+                attached_parts.append(
+                    f"止损触发 {float(leg.get('stop_price') or 0):g}/限价 {float(leg.get('limit_price') or 0):g}"
+                )
+    action_ev = {
+        "type": "ui_action",
+        "open_order_preview": {
+            "preview_id": pid,
+            "ai_initiated": True,
+            "symbol": sym,
+            "sec_type": sec_type,
+        },
+    }
+    return {
+        "ok": True,
+        "placed_to_broker": False,
+        "requires_user_confirmation": True,
+        "preview_id": pid,
+        "preview_ref": pref,
+        "expires_in_sec": preview.get("expires_in_sec"),
+        "attached_legs_zh": "；".join(attached_parts),
+        "warnings": list(sheet.get("warnings") or []),
+        "sheet": preview["sheet"],
+        "message": "已在面板弹出由服务端摘要锁定的下单预览窗，请您核对要素后手工点击「确认提交」。",
+    }, action_ev

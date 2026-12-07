@@ -307,6 +307,8 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/watchlist/draft"),
         ("POST", "/api/voice-order/parse"),
         ("POST", "/api/voice-order/transcribe"),
+        ("POST", "/api/voice-order/local-transcribe"),
+        ("POST", "/api/voice-order/local-dispatch"),
         ("POST", "/api/options/range-preview"),
         ("POST", "/api/ai/live-ticket"),
         ("POST", "/api/ai/stream"),
@@ -330,8 +332,11 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
 
     # 新增 action-preview 路由即使无 Origin/Referer/Sec-Fetch-Site 头也必须无条件校验 X-CSRF-Token
     for strict_path in (
+        "/api/order-ticket/preview-record/prv_fake/dismiss",
         "/api/order-ticket/action-preview/apv_fake/dismiss",
         "/api/order-ticket/action-preview/apv_fake/commit",
+        "/api/voice-order/local-transcribe",
+        "/api/voice-order/local-dispatch",
     ):
         resp_no_hdr = client.post(
             strict_path,

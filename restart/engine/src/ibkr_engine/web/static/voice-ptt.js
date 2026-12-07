@@ -1,0 +1,475 @@
+/* 全局裸空格 / 麦克风 Push-to-Talk 本机语音输入条（127.0.0.1:18081 Qwen3-ASR，严禁音频上云）。 */
+(function (root) {
+  "use strict";
+
+  var MAX_RECORD_MS = 15000;
+  var MIN_RECORD_MS = 200;
+  var MAX_LOCAL_AUDIO_BYTES = 2 * 1024 * 1024;
+
+  var recActive = false;
+  var recViaKey = false;
+  var recGen = 0;
+  var recModeAfterStop = "cancel";
+  var recStartedAt = 0;
+  var recStream = null;
+  var recRecorder = null;
+  var recChunks = [];
+  var recMime = "audio/webm";
+  var recTimer = null;
+  var recMaxTimer = null;
+  var recCtxSnapshot = null;
+
+  var audioCtx = null;
+  var analyser = null;
+  var sourceNode = null;
+  var waveRaf = 0;
+  var waveBars = [];
+  var waveLastSampleAt = 0;
+
+  function $(id) {
+    return typeof document !== "undefined" ? document.getElementById(id) : null;
+  }
+
+  function esc(v) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.esc) {
+      return window.DeskCore.esc(v);
+    }
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function csrfToken() {
+    if (typeof document === "undefined" || !document.querySelector) return "";
+    var meta = document.querySelector('meta[name="ibkr-csrf"]');
+    return meta ? String(meta.getAttribute("content") || "").trim() : "";
+  }
+
+  function isOrderModalOpen() {
+    var m = $("otMask");
+    return !!(m && m.classList && m.classList.contains("on"));
+  }
+
+  function isBlockingTargetOrOverlay(target) {
+    if (isOrderModalOpen()) return true;
+    var cmd = $("cmd");
+    if (cmd && cmd.classList && cmd.classList.contains("on")) return true;
+    var col = $("column-config");
+    if (col && !col.hidden) return true;
+    var drw = $("global-order-drawer");
+    if (drw && drw.classList && drw.classList.contains("on")) return true;
+    var mm = $("ai-model-menu");
+    if (mm && !mm.hidden) return true;
+    var hm = $("ai-hist-menu");
+    if (hm && !hm.hidden) return true;
+    if (typeof document !== "undefined" && document.querySelector) {
+      if (document.querySelector(".pr-modal-mask.on")) return true;
+    }
+    if (!target) return false;
+    var tag = String(target.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || target.isContentEditable) {
+      return true;
+    }
+    if (tag === "A" && target.getAttribute && target.getAttribute("href")) return true;
+    if (target.closest && target.closest('button,a[href],[role="button"],[role="menuitem"],[role="option"],[tabindex]:not([tabindex="-1"]),.otmask.on,.pr-modal-mask.on')) {
+      return true;
+    }
+    return false;
+  }
+
+  function canTriggerSpaceKey(ev) {
+    if (!ev) return false;
+    if (ev.code !== "Space" && ev.key !== " ") return false;
+    if (ev.isComposing || ev.keyCode === 229) return false;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return false;
+    return !isBlockingTargetOrOverlay(ev.target);
+  }
+
+  function snapshotUiContext() {
+    var ctx = (root.DeskAI && root.DeskAI.currentContext) ? root.DeskAI.currentContext() : { page: "positions", symbol: "" };
+    var conId = 0;
+    try {
+      var hash = String((root.location && root.location.hash) || "");
+      if (hash.indexOf("stock/") >= 0 && root.StockDetail && root.StockDetail.getConId) {
+        conId = Number(root.StockDetail.getConId() || 0);
+      }
+    } catch (_e) {}
+    return {
+      page: ctx.page || "positions",
+      symbol: String(ctx.symbol || "").trim().toUpperCase(),
+      con_id: conId,
+      epoch: Date.now(),
+    };
+  }
+
+  function ensureAiDockVisible() {
+    var mask = $("ai-mask");
+    if (mask && mask.hidden) {
+      mask.hidden = false;
+      try { if (root.localStorage) root.localStorage.setItem("desk.aiOpen", "1"); } catch (_e) {}
+      if (typeof document !== "undefined" && document.querySelector) {
+        var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
+        if (navAi) navAi.classList.add("on");
+      }
+      if (root.DeskAI && root.DeskAI.onOpen) root.DeskAI.onOpen();
+    }
+  }
+
+  function setWaveUi(active, secElapsed) {
+    var shell = $("ai-composer-shell");
+    var pill = $("ai-wave-pill");
+    var comp = $("ai-composer");
+    var micBtn = $("ai-mic");
+    var timeEl = $("ai-ptt-time");
+    if (shell && shell.classList) shell.classList.toggle("is-recording", !!active);
+    if (comp) comp.hidden = !!active;
+    if (pill) pill.hidden = !active;
+    if (micBtn && micBtn.classList) micBtn.classList.toggle("is-rec", !!active);
+    if (timeEl) {
+      var s = Math.max(0, Math.floor(secElapsed || 0));
+      var mm = Math.floor(s / 60);
+      var ss = s % 60;
+      timeEl.textContent = mm + ":" + (ss < 10 ? "0" : "") + ss;
+    }
+  }
+
+  function drawBars(canvas, bars) {
+    if (!canvas || !canvas.getContext) return;
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    var w = canvas.width || (canvas.clientWidth ? canvas.clientWidth : 240);
+    var h = canvas.height || 28;
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    ctx.clearRect(0, 0, w, h);
+    var barW = 2;
+    var gap = 2;
+    var step = barW + gap;
+    var maxCount = Math.max(8, Math.floor(w / step));
+    var list = (bars || []).slice(-maxCount);
+    var startX = Math.max(0, w - list.length * step);
+    ctx.fillStyle = "rgba(241, 245, 249, 0.92)";
+    for (var i = 0; i < list.length; i++) {
+      var norm = Math.max(0.08, Math.min(1, Number(list[i]) || 0.08));
+      var bh = Math.max(3, Math.round(norm * (h - 6)));
+      var x = startX + i * step;
+      var y = Math.round((h - bh) / 2);
+      ctx.fillRect(x, y, barW, bh);
+    }
+  }
+
+  function stopWavePump() {
+    if (waveRaf && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(waveRaf);
+    }
+    waveRaf = 0;
+    try { if (sourceNode && sourceNode.disconnect) sourceNode.disconnect(); } catch (_e) {}
+    try { if (audioCtx && audioCtx.close) audioCtx.close(); } catch (_e) {}
+    sourceNode = null;
+    analyser = null;
+    audioCtx = null;
+    waveBars = [];
+  }
+
+  function startWavePump(stream) {
+    stopWavePump();
+    var canvas = $("ai-ptt-wave");
+    var AC = root.AudioContext || root.webkitAudioContext;
+    if (!canvas || !AC || !stream) {
+      waveBars = [0.2, 0.45, 0.3, 0.6, 0.35];
+      if (canvas) drawBars(canvas, waveBars);
+      return;
+    }
+    try {
+      audioCtx = new AC();
+      sourceNode = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      sourceNode.connect(analyser);
+      var buf = new Uint8Array(analyser.fftSize);
+      waveLastSampleAt = 0;
+      var tick = function (now) {
+        if (!recActive || !analyser) return;
+        if (!waveLastSampleAt || now - waveLastSampleAt >= 48) {
+          waveLastSampleAt = now;
+          analyser.getByteTimeDomainData(buf);
+          var sum = 0;
+          for (var i = 0; i < buf.length; i++) {
+            var v = (buf[i] - 128) / 128;
+            sum += v * v;
+          }
+          var rms = Math.sqrt(sum / buf.length);
+          var amp = Math.max(0.1, Math.min(1.0, rms * 3.8));
+          waveBars.push(amp);
+          if (waveBars.length > 140) waveBars.shift();
+          drawBars(canvas, waveBars);
+        }
+        if (typeof requestAnimationFrame === "function") waveRaf = requestAnimationFrame(tick);
+      };
+      if (typeof requestAnimationFrame === "function") waveRaf = requestAnimationFrame(tick);
+    } catch (_e) {}
+  }
+
+  function releaseHardware() {
+    clearInterval(recTimer);
+    clearTimeout(recMaxTimer);
+    recTimer = null;
+    recMaxTimer = null;
+    stopWavePump();
+    if (recStream) {
+      recStream.getTracks().forEach(function (t) { try { t.stop(); } catch (_e) {} });
+      recStream = null;
+    }
+    recRecorder = null;
+  }
+
+  function reportNotice(msg) {
+    if (root.DeskAI && root.DeskAI.appendNotice) {
+      root.DeskAI.appendNotice(msg);
+      return;
+    }
+    if (root.DeskCore && root.DeskCore.toast) {
+      root.DeskCore.toast(msg, "error");
+    }
+  }
+
+  function pasteIntoInput(text) {
+    ensureAiDockVisible();
+    var inp = $("ai-q");
+    if (!inp) return;
+    var cur = String(inp.value || "");
+    var clean = String(text || "").trim();
+    if (!clean) return;
+    inp.value = cur && !/\s$/.test(cur) ? (cur + " " + clean) : (cur + clean);
+    if (root.DeskAI && root.DeskAI.resizeComposerInput) {
+      root.DeskAI.resizeComposerInput();
+    } else if (inp.dispatchEvent && typeof Event === "function") {
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (inp.focus) inp.focus();
+    if (inp.setSelectionRange) {
+      var len = inp.value.length;
+      try { inp.setSelectionRange(len, len); } catch (_e) {}
+    }
+  }
+
+  function uploadAndHandle(blob, mime, mode, ctxSnap) {
+    if (!blob || !blob.size) return;
+    if (blob.size > MAX_LOCAL_AUDIO_BYTES) {
+      reportNotice("语音录音超过 2MB 上限（最长 15 秒），请精简重说。");
+      return;
+    }
+    var fd = new FormData();
+    var ext = mime.indexOf("mp4") >= 0 ? "m4a" : mime.indexOf("ogg") >= 0 ? "ogg" : mime.indexOf("wav") >= 0 ? "wav" : "webm";
+    fd.append("file", blob, "ptt." + ext);
+    var hdrs = {};
+    var tok = csrfToken();
+    if (tok) hdrs["X-CSRF-Token"] = tok;
+    if (!root.fetch) return;
+    root.fetch("/api/voice-order/local-transcribe", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: hdrs,
+      body: fd,
+    })
+      .then(function (r) {
+        return r.json().catch(function () { return { ok: false, error: "语音转写响应异常" }; });
+      })
+      .then(function (res) {
+        if (!res || !res.ok || !String(res.text || "").trim()) {
+          reportNotice((res && (res.error || res.message)) || "本机语音转写失败，请检查 18081 服务并重试");
+          return;
+        }
+        var cleanText = String(res.text || "").trim();
+        if (mode === "send" && root.DeskAI && root.DeskAI.sendVoiceCommand) {
+          root.DeskAI.sendVoiceCommand(cleanText, ctxSnap);
+        } else {
+          pasteIntoInput(cleanText);
+        }
+      })
+      .catch(function () {
+        reportNotice("无法连接本机语音转写接口（127.0.0.1:18081），音频未上云");
+      });
+  }
+
+  function start(opts) {
+    if (recActive) return false;
+    var o = opts || {};
+    ensureAiDockVisible();
+    if (root.DeskAI && root.DeskAI.stopSpeaking) root.DeskAI.stopSpeaking();
+    if (root.DeskAI && root.DeskAI.stopGeminiLive) root.DeskAI.stopGeminiLive();
+
+    var nav = root.navigator || (typeof navigator !== "undefined" ? navigator : null);
+    if (!nav || !nav.mediaDevices || !nav.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      reportNotice("当前浏览器不支持录音采集，请手动输入或改用 Chrome。");
+      return false;
+    }
+
+    var myGen = ++recGen;
+    recActive = true;
+    recViaKey = !!o.viaKey;
+    recModeAfterStop = "cancel";
+    recChunks = [];
+    recStartedAt = Date.now();
+    recCtxSnapshot = snapshotUiContext();
+    setWaveUi(true, 0);
+
+    recTimer = setInterval(function () {
+      if (!recActive || myGen !== recGen) return;
+      setWaveUi(true, (Date.now() - recStartedAt) / 1000);
+    }, 200);
+    recMaxTimer = setTimeout(function () {
+      if (recActive && myGen === recGen) finish("paste");
+    }, MAX_RECORD_MS);
+
+    if (root.DeskCore && root.DeskCore.pushEsc) {
+      root.DeskCore.pushEsc("ai-voice-ptt", function () { finish("cancel"); });
+    }
+
+    nav.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+    }).then(function (stream) {
+      if (myGen !== recGen || !recActive) {
+        stream.getTracks().forEach(function (t) { try { t.stop(); } catch (_e) {} });
+        return;
+      }
+      recStream = stream;
+      startWavePump(stream);
+      var cands = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+      var chosen = "";
+      if (typeof MediaRecorder.isTypeSupported === "function") {
+        for (var i = 0; i < cands.length; i++) {
+          if (MediaRecorder.isTypeSupported(cands[i])) { chosen = cands[i]; break; }
+        }
+      }
+      var recorder = chosen ? new MediaRecorder(stream, { mimeType: chosen }) : new MediaRecorder(stream);
+      recMime = String(recorder.mimeType || chosen || "audio/webm").split(";")[0].trim().toLowerCase();
+      recRecorder = recorder;
+      recorder.ondataavailable = function (ev) {
+        if (myGen === recGen && ev.data && ev.data.size > 0) recChunks.push(ev.data);
+      };
+      recorder.onstop = function () {
+        if (myGen !== recGen) return;
+        var mode = recModeAfterStop;
+        var elapsed = Date.now() - recStartedAt;
+        var chunks = recChunks.slice();
+        var mime = recMime;
+        var ctxSnap = recCtxSnapshot;
+        releaseHardware();
+        recActive = false;
+        recViaKey = false;
+        setWaveUi(false, 0);
+        if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-voice-ptt");
+        if (mode === "cancel" || elapsed < MIN_RECORD_MS || !chunks.length) return;
+        var blob = new Blob(chunks, { type: mime });
+        uploadAndHandle(blob, mime, mode, ctxSnap);
+      };
+      recorder.start(120);
+    }).catch(function () {
+      if (myGen !== recGen) return;
+      releaseHardware();
+      recActive = false;
+      recViaKey = false;
+      setWaveUi(false, 0);
+      if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-voice-ptt");
+      reportNotice("无法访问麦克风，请允许浏览器麦克风权限。");
+    });
+    return true;
+  }
+
+  function finish(mode) {
+    if (!recActive) return false;
+    var nextMode = mode === "send" ? "send" : mode === "paste" ? "paste" : "cancel";
+    recModeAfterStop = nextMode;
+    if (recRecorder && recRecorder.state !== "inactive") {
+      try { recRecorder.stop(); } catch (_e) {}
+      return true;
+    }
+    // getUserMedia 尚未完成时快速松开/取消：使 gen 失效并立刻清理 UI
+    recGen += 1;
+    releaseHardware();
+    recActive = false;
+    recViaKey = false;
+    setWaveUi(false, 0);
+    if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-voice-ptt");
+    return true;
+  }
+
+  function bind() {
+    if (typeof document === "undefined" || !document.addEventListener) return;
+    if (document._voicePttBound) return;
+    document._voicePttBound = true;
+
+    document.addEventListener("keydown", function (ev) {
+      if ((ev.code === "Space" || ev.key === " ") && isOrderModalOpen()) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
+      if (!canTriggerSpaceKey(ev)) return;
+      ev.preventDefault();
+      if (ev.repeat || recActive) return;
+      start({ viaKey: true });
+    }, true);
+
+    document.addEventListener("keyup", function (ev) {
+      if ((ev.code === "Space" || ev.key === " ") && isOrderModalOpen()) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
+      if (recActive && recViaKey && (ev.code === "Space" || ev.key === " ")) {
+        ev.preventDefault();
+        finish("paste");
+      }
+    }, true);
+
+    document.addEventListener("click", function (ev) {
+      if (!ev || !ev.target || !ev.target.closest) return;
+      if (ev.target.closest("#ai-mic")) {
+        ev.preventDefault();
+        if (recActive) finish("cancel");
+        else start({ viaKey: false });
+        return;
+      }
+      if (ev.target.closest("#ai-ptt-cancel")) {
+        ev.preventDefault();
+        finish("cancel");
+        return;
+      }
+      if (ev.target.closest("#ai-ptt-to-input")) {
+        ev.preventDefault();
+        finish("paste");
+        return;
+      }
+      if (ev.target.closest("#ai-ptt-send")) {
+        ev.preventDefault();
+        finish("send");
+      }
+    });
+
+    if (root.addEventListener) {
+      root.addEventListener("blur", function () { if (recActive) finish("cancel"); });
+      root.addEventListener("pagehide", function () { if (recActive) finish("cancel"); });
+    }
+    if (document.addEventListener) {
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden && recActive) finish("cancel");
+      });
+    }
+  }
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
+    else bind();
+  }
+
+  root.VoicePTT = {
+    start: start,
+    finish: finish,
+    isActive: function () { return recActive; },
+    canTriggerSpaceKey: canTriggerSpaceKey,
+    drawBars: drawBars,
+    esc: esc,
+  };
+})(typeof window !== "undefined" ? window : globalThis);

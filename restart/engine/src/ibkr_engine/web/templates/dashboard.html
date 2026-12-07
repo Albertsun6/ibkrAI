@@ -754,6 +754,7 @@
             </div>
           </div>
           <div class="ai-hact">
+            <button type="button" class="ai-hbtn" id="ai-new" title="开启新对话">新对话</button>
             <button type="button" class="ai-hbtn" id="ai-wide" title="切换宽阅视图">⤢ 宽阅</button>
             <button type="button" class="ai-hbtn" id="ai-collapse" title="收起结果卡 (Esc)">▾</button>
             <button type="button" class="lg-wclose" id="ai-close" title="隐藏命令胶囊 (Cmd+J)">×</button>
@@ -764,43 +765,36 @@
       </div>
       <div class="ai-dock" id="ai-dock">
         <div class="ai-live-bar" id="ai-live-bar" data-worklet-url="/static/ai-live-worklet.js?v={{ asset_v() }}" hidden></div>
-        <div class="ai-ptt-bar" id="ai-ptt-bar" hidden></div>
         <div class="ai-attach" id="ai-attach" hidden></div>
         <div class="ai-f-wrap">
-          <div class="ai-composer-shell">
-            <div class="ai-composer">
+          <div class="ai-composer-shell" id="ai-composer-shell">
+            <div class="ai-composer" id="ai-composer">
               <div class="ai-cbar">
                 <div class="ai-cleft">
-                  <button type="button" class="ai-ibtn" id="ai-new" title="开启新对话">
+                  <input type="file" id="ai-img-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+                  <button type="button" class="ai-ibtn" id="ai-attach-btn" title="附带 K 线或研报截图（最多 2 张）">
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
                   </button>
                   <div class="ai-mwrap">
                     <button type="button" class="ai-mbtn" id="ai-model-btn" title="切换对话引擎">
                       <span class="ai-mmain" id="ai-model-main">Gemini 4 Hydrogen</span>
-                      <span class="ai-msub" id="ai-model-sub">主力</span>
+                      <span class="ai-msub" id="ai-model-sub"></span>
                       <svg class="ai-mchev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L6 4.5l3 3"/></svg>
                     </button>
                     <div class="ai-mmenu" id="ai-model-menu" hidden>
-                      <button type="button" class="ai-mopt on" data-ai-prov="gemini-4-hydrogen"><b>Gemini 4 Hydrogen</b><span>默认主力 · 原生多模态真流式</span></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-carbon"><b>Gemini 4 Carbon</b><span>深度投研 · 复杂期权与 SEC</span></button>
+                      <button type="button" class="ai-mopt on" data-ai-prov="gemini-4-hydrogen"><b>Gemini 4 Hydrogen</b><span>原生多模态真流式</span></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-carbon"><b>Gemini 4 Carbon</b><span>复杂期权与 SEC 投研</span></button>
                       <button type="button" class="ai-mopt" data-ai-prov="codex"><b>Codex CLI</b><span>ChatGPT 订阅 · 跨厂商兜底</span></button>
-                      <div class="ai-mdiv">高级模式</div>
-                      <button type="button" class="ai-mopt" data-ai-prov="auto"><b>智能路由</b><span>Auto · 本地只读 / 云端投研与交易</span></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="local-llm"><b>本地模型</b><span>llama.cpp · 离线隐私</span></button>
+                      <div class="ai-mdiv">高级与本地</div>
+                      <button type="button" class="ai-mopt" data-ai-prov="local-fast"><b>本地</b><span>18081+18082 · 语音与固定下单</span></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="auto"><b>智能路由</b><span>Auto · 本地只读 / 云端投研</span></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="local-llm"><b>本地对话</b><span>18080 · llama.cpp</span></button>
                     </div>
                   </div>
                 </div>
-                <textarea id="ai-q" rows="1" autocomplete="off" spellcheck="false" placeholder="问点位、贴图、Option+Space 按住说..."></textarea>
+                <textarea id="ai-q" rows="1" autocomplete="off" spellcheck="false" placeholder=""></textarea>
                 <div class="ai-cright">
-                  <input type="file" id="ai-img-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
-                  <button type="button" class="ai-ibtn" id="ai-img-btn" title="附带 K 线或研报截图（最多 2 张）">
-                    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="13" height="11" rx="2"/><circle cx="6.5" cy="7.5" r="1.2"/><path d="M3.5 13l3.6-3.4 2.6 2.3 2.5-2.7 2.8 3.8"/></svg>
-                  </button>
-                  <button type="button" class="ai-tts-chip" id="ai-tts-btn" title="开启/关闭回答自动播报">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 6.2h2.4l3.4-2.7v9l-3.4-2.7H2.8z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/></svg>
-                    <span id="ai-tts-lbl">播报</span>
-                  </button>
-                  <button type="button" class="ai-ibtn" id="ai-mic" title="按住说话直传 Gemini 4 (Option+Space)">
+                  <button type="button" class="ai-ibtn" id="ai-mic" title="按住 Space 说（松手填入）/ 点按↑直发">
                     <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.2" width="5" height="8.4" rx="2.5"/><path d="M4.2 8.6a4.8 4.8 0 0 0 9.6 0M9 13.4v2.4M6.8 15.8h4.4"/></svg>
                   </button>
                   <button type="button" class="ai-live-orb" id="ai-live-btn" title="Gemini 4 Live 全双工实时语音对话">
@@ -812,6 +806,15 @@
                   </button>
                 </div>
               </div>
+            </div>
+            <div class="ai-wave-pill" id="ai-wave-pill" hidden>
+              <button type="button" class="ai-wbtn ai-wcancel" id="ai-ptt-cancel" title="取消录音 (Esc)">×</button>
+              <div class="ai-wcanvas-wrap">
+                <canvas id="ai-ptt-wave" height="28"></canvas>
+                <span class="ai-wtime num" id="ai-ptt-time">0:00</span>
+              </div>
+              <button type="button" class="ai-wbtn ai-wstop" id="ai-ptt-to-input" title="结束并填入文本">■</button>
+              <button type="button" class="ai-wbtn ai-wsend" id="ai-ptt-send" title="结束并立即发送">↑</button>
             </div>
           </div>
         </div>
@@ -853,22 +856,23 @@
   <script src="/static/order-ticket-opt.js"></script>
   <script src="/static/desk-range-pricer.js?v={{ asset_v() }}"></script>
   <script src="/static/order-ticket.js?v={{ asset_v() }}"></script>
-  <script src="/static/desk-table.js"></script>
+  <script src="/static/desk-table.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-books-orders.js"></script>
-  <script src="/static/desk-books.js"></script>
+  <script src="/static/desk-books.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-longbridge.js"></script>
   <script src="/static/ledger.js"></script>
   <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
+  <script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-logos.js"></script>
   <script src="/static/desk-chart.js"></script>
   <script src="/static/desk-options.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-analysis.js"></script>
   <script src="/static/desk-grid.js"></script>
   <script src="/static/desk-follow.js"></script>
-  <script src="/static/desk-detail.js"></script>
-  <script src="/static/desk-picks-data.js"></script>
-  <script src="/static/desk-nav.js"></script>
+  <script src="/static/desk-detail.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-picks-data.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-nav.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-cmd.js"></script>
   <script src="/static/desk-stock-view.js"></script>
   <script src="/static/desk.js"></script>

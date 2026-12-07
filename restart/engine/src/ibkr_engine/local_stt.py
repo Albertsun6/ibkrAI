@@ -1,0 +1,259 @@
+"""本机回环语音转写客户端（仅连 127.0.0.1:18081 Qwen3-ASR / whisper-server，严禁静默上云）。
+
+安全红线：
+1. 物理隔离任何发单模块（绝不导入 trading.*）。
+2. 强制回环地址校验（127.0.0.1 / localhost / ::1）、trust_env=False、follow_redirects=False。
+3. 热词仅允许提取持仓与自选合法股票代码，禁止混入买入/卖出等方向词以防声调偏置。
+4. 本地服务不可用或失败时直接返回明确中文错误，绝不悄悄把音频外发到云端或回退旧 web_speech。
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import time
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+
+MAX_LOCAL_AUDIO_BYTES = 2 * 1024 * 1024
+MIN_LOCAL_AUDIO_BYTES = 100
+DEFAULT_LOCAL_STT_URL = "http://127.0.0.1:18081"
+DEFAULT_KEY_FILE = Path.home() / ".local/share/ibkr-local-ai/local_ai.key"
+_SYM_RE = re.compile(r"^[A-Z][A-Z0-9.]{0,14}$")
+
+_STT_PROBE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
+_STT_PROBE_TTL = 3.0
+
+
+def local_stt_config() -> dict[str, str]:
+    base_url = (os.environ.get("IBKR_ENGINE_LOCAL_STT_URL") or DEFAULT_LOCAL_STT_URL).strip().rstrip("/")
+    model = (os.environ.get("IBKR_ENGINE_LOCAL_STT_MODEL") or "Qwen3-ASR-1.7B-4bit").strip()
+    api_key = (os.environ.get("IBKR_ENGINE_LOCAL_AI_KEY") or "").strip()
+    if not api_key:
+        try:
+            if DEFAULT_KEY_FILE.is_file():
+                api_key = DEFAULT_KEY_FILE.read_text(encoding="utf-8").strip()
+        except Exception:
+            pass
+    return {"base_url": base_url, "model": model, "api_key": api_key}
+
+
+def _is_loopback_url(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").strip().lower()
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
+def _auth_headers(api_key: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+
+def build_ticker_hotwords(engine: Any, *, limit: int = 40) -> list[str]:
+    """仅提取持仓与自选合法 Ticker，绝不拼入方向词。"""
+    seen: list[str] = []
+    seen_set: set[str] = set()
+
+    def _add(raw: Any) -> None:
+        if len(seen) >= limit:
+            return
+        sym = str(raw or "").strip().upper()
+        if sym and _SYM_RE.match(sym) and sym not in seen_set:
+            seen_set.add(sym)
+            seen.append(sym)
+
+    try:
+        broker = getattr(engine, "broker", None)
+        if broker is not None and callable(getattr(broker, "positions", None)):
+            for p in broker.positions() or []:
+                _add(getattr(p, "symbol", "") or (p.get("symbol") if isinstance(p, dict) else ""))
+    except Exception:
+        pass
+    try:
+        wl = getattr(engine, "watchlist", None)
+        if wl is not None and callable(getattr(wl, "symbols", None)):
+            for sym in wl.symbols() or []:
+                _add(sym)
+    except Exception:
+        pass
+    try:
+        cfg = getattr(engine, "cfg", None)
+        picks_path = getattr(cfg, "stock_picks_path", None)
+        if picks_path and Path(picks_path).is_file():
+            from ibkr_engine.stock_picks import load_stock_picks
+
+            data = load_stock_picks(picks_path)
+            for item in (data.get("watchlist") or []) + (data.get("stocks") or []):
+                if isinstance(item, dict):
+                    _add(item.get("symbol"))
+    except Exception:
+        pass
+    return seen
+
+
+def validate_audio_bytes(raw: bytes, content_type: str) -> tuple[str, str]:
+    """校验音频体积与文件头魔数，返回 (norm_mime, ext) 或抛 ValueError。"""
+    if not raw or len(raw) < MIN_LOCAL_AUDIO_BYTES:
+        raise ValueError("录音过短，请按住空格说完再松开")
+    if len(raw) > MAX_LOCAL_AUDIO_BYTES:
+        raise ValueError("录音超过 2MB 上限（最长约 15 秒），请精简重说")
+
+    ct = str(content_type or "").split(";", 1)[0].strip().lower()
+    if ct in {"audio/webm", "video/webm"}:
+        if raw.startswith(b"\x1a\x45\xdf\xa3"):
+            return "audio/webm", "webm"
+    elif ct == "audio/ogg":
+        if raw.startswith(b"OggS"):
+            return "audio/ogg", "ogg"
+    elif ct in {"audio/mp4", "audio/m4a", "audio/x-m4a", "video/mp4"}:
+        if len(raw) >= 8 and raw[4:8] == b"ftyp":
+            return "audio/mp4", "m4a"
+    elif ct in {"audio/wav", "audio/x-wav"}:
+        if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+            return "audio/wav", "wav"
+    elif ct in {"audio/mpeg", "audio/mp3"}:
+        if raw.startswith(b"ID3") or (len(raw) >= 2 and raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0):
+            return "audio/mpeg", "mp3"
+
+    # 若浏览器未准确填写 Content-Type，按已知音频魔数二次严格探测
+    if raw.startswith(b"\x1a\x45\xdf\xa3"):
+        return "audio/webm", "webm"
+    if raw.startswith(b"OggS"):
+        return "audio/ogg", "ogg"
+    if len(raw) >= 8 and raw[4:8] == b"ftyp":
+        return "audio/mp4", "m4a"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+        return "audio/wav", "wav"
+    if raw.startswith(b"ID3") or (len(raw) >= 2 and raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0):
+        return "audio/mpeg", "mp3"
+
+    raise ValueError(f"不支持或损坏的音频格式：{ct or '未知'}")
+
+
+def local_stt_status(*, probe_timeout: float = 0.25, force: bool = False) -> dict[str, Any]:
+    now = time.monotonic()
+    cached = _STT_PROBE_CACHE.get("data")
+    if not force and isinstance(cached, dict) and (now - float(_STT_PROBE_CACHE.get("ts") or 0.0)) < _STT_PROBE_TTL:
+        return dict(cached)
+
+    cfg = local_stt_config()
+    base = cfg["base_url"]
+    if not _is_loopback_url(base):
+        out = {
+            "ok": False,
+            "ready": False,
+            "url": base,
+            "model": cfg["model"],
+            "error": "本地语音服务仅允许监听本机回环地址",
+        }
+        _STT_PROBE_CACHE.update({"ts": now, "data": out})
+        return dict(out)
+
+    ready = False
+    model_name = cfg["model"]
+    rss_mb = 0.0
+    try:
+        with httpx.Client(timeout=probe_timeout, trust_env=False, follow_redirects=False) as client:
+            resp = client.get(f"{base}/health", headers=_auth_headers(cfg["api_key"]))
+            if resp.status_code == 200:
+                body = resp.json() if resp.content else {}
+                ready = bool(body.get("ok"))
+                if body.get("model"):
+                    model_name = str(body["model"])
+                if body.get("rss_mb"):
+                    rss_mb = float(body["rss_mb"])
+    except Exception:
+        ready = False
+
+    out = {
+        "ok": True,
+        "ready": ready,
+        "url": base,
+        "model": model_name,
+        "rss_mb": rss_mb,
+    }
+    _STT_PROBE_CACHE.update({"ts": now, "data": out})
+    return dict(out)
+
+
+async def transcribe_local_audio(
+    audio_bytes: bytes,
+    *,
+    content_type: str = "audio/webm",
+    engine: Any = None,
+    language: str = "",
+    timeout_sec: float = 8.0,
+) -> dict[str, Any]:
+    """异步调用本机回环 STT 服务将语音转成文字；失败不回退云端。"""
+    t0 = time.monotonic()
+    try:
+        norm_mime, ext = validate_audio_bytes(audio_bytes, content_type)
+    except ValueError as exc:
+        return {"ok": False, "text": "", "error": str(exc)}
+
+    cfg = local_stt_config()
+    base = cfg["base_url"]
+    if not _is_loopback_url(base):
+        return {"ok": False, "text": "", "error": f"安全拦截：本地转写仅允许回环地址，当前为 {base}"}
+
+    hotwords = build_ticker_hotwords(engine) if engine is not None else []
+    context_str = f"Vocabulary: {', '.join(hotwords)}." if hotwords else ""
+    headers = _auth_headers(cfg["api_key"])
+
+    is_whisper_cpp = base.endswith("/inference")
+    url = base if is_whisper_cpp else f"{base}/v1/audio/transcriptions"
+    form_data: dict[str, str] = {"model": cfg["model"]}
+    if language:
+        form_data["language"] = language
+    if context_str:
+        if is_whisper_cpp:
+            form_data["prompt"] = context_str
+        else:
+            form_data["context"] = context_str
+            form_data["prompt"] = context_str
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout_sec, trust_env=False, follow_redirects=False) as client:
+            resp = await client.post(
+                url,
+                headers=headers,
+                data=form_data,
+                files={"file": (f"ptt.{ext}", audio_bytes, norm_mime)},
+            )
+    except httpx.TimeoutException:
+        return {"ok": False, "text": "", "error": "本机语音转写超时（请缩短说话时长或检查 18081 服务）"}
+    except Exception:
+        return {"ok": False, "text": "", "error": "本机语音转写服务未启动（127.0.0.1:18081），请先运行 local_ai_stack.sh start"}
+
+    if resp.status_code != 200:
+        err_msg = ""
+        try:
+            err_msg = str((resp.json() or {}).get("error") or "")
+        except Exception:
+            err_msg = ""
+        return {
+            "ok": False,
+            "text": "",
+            "error": err_msg or f"本机语音转写返回 HTTP {resp.status_code}",
+        }
+
+    try:
+        body = resp.json()
+    except Exception:
+        return {"ok": False, "text": "", "error": "本机语音转写响应格式无效"}
+
+    text = str(body.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "text": "", "error": "未听清有效语音内容，请按住空格重说"}
+
+    latency_ms = int(round((time.monotonic() - t0) * 1000))
+    return {
+        "ok": True,
+        "text": text,
+        "language": str(body.get("language") or ""),
+        "duration_sec": body.get("duration_sec"),
+        "latency_ms": int(body.get("latency_ms") or latency_ms),
+        "model": str(body.get("model") or cfg["model"]),
+        "hotwords_count": len(hotwords),
+    }

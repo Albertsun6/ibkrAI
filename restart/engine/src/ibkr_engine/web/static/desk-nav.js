@@ -145,7 +145,8 @@
   function bindSplit(ctx) {
     if (!window.DeskDetail || !window.DeskDetail.bindDetailGrip) {
       [$("splitD"), $("s-split-d")].forEach(function (grip, idx) {
-        if (!grip) return;
+        if (!grip || grip._detailGripBound) return;
+        grip._detailGripBound = true;
         var targetId = idx === 0 ? "detail" : "s-detail";
         var minL = idx === 0 ? 320 : 300;
         var defW = idx === 0 ? 496 : 440;
@@ -457,6 +458,7 @@
     var nextKey = sym ? "stock:" + sym : (screener ? "screener" : (books ? "books:" + id : (list ? "list" : id || "legacy")));
     var viewKey = ctx.getViewKey();
     if (sym && viewKey !== nextKey) ctx.setStockSideHidden(false);
+    if (list && viewKey && viewKey !== "list" && !window.__DESK_TEST && ctx.setGroup) ctx.setGroup("关注");
     if (viewKey === "list" && nextKey !== "list") ctx.rememberListScroll();
     if (viewKey && viewKey !== nextKey) ctx.clearDeskCaches(sym);
     ctx.setViewKey(nextKey);

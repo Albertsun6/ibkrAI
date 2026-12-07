@@ -22,7 +22,8 @@
   }
 
   function bindDetailGrip(grip, targetId, minLeft, defaultW, onChange, onCommit) {
-    if (!grip) return;
+    if (!grip || grip._detailGripBound) return;
+    grip._detailGripBound = true;
     grip.addEventListener("mousedown", function (event) {
       if (event && event.preventDefault) event.preventDefault();
       grip.classList.add("on");

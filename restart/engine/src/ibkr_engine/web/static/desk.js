@@ -1338,6 +1338,7 @@
     });
     paintTopQuick();
     loadFollowSymbols();
+    bindSplit();
     document.addEventListener("keydown", onKey);
     if (window.DeskNav && DeskNav.bindChromeEvents) DeskNav.bindChromeEvents(navCtx());
   }

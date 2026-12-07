@@ -237,3 +237,21 @@ def test_verify_readonly_script_never_binds():
     assert report["reqExecutions"]["error_321"] is True
     assert "reqAllOpenOrders" in report["per_method_counts"]
 
+
+def test_local_voice_modules_never_import_trading():
+    import ast
+
+    for rel in ("src/ibkr_engine/local_stt.py", "src/ibkr_engine/voice_local_intent.py"):
+        src = (ROOT / rel).read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=rel)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert not alias.name.startswith("ibkr_engine.trading"), f"{rel} imported {alias.name}"
+            elif isinstance(node, ast.ImportFrom):
+                mod = str(node.module or "")
+                assert not mod.startswith("ibkr_engine.trading"), f"{rel} imported {mod}"
+        assert not CALL_RE.search(src)
+        assert not GLOBAL_CANCEL_RE.search(src)
+        assert not TRANSMIT_RE.search(src)
+

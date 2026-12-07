@@ -46,6 +46,7 @@ _SKIP_TICKERS = frozenset(
 _QTY_STK = re.compile(r"(\d+(?:\.\d+)?)\s*股")
 _QTY_OPT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:张|手|份)")
 _LIMIT = re.compile(r"(?<!止损)限价\s*([0-9]+(?:\.[0-9]+)?)")
+_LIMIT_HOMOPHONE = re.compile(r"(?<!止损)现价\s*([0-9]+(?:\.[0-9]+)?)")
 _STOP_LIMIT = re.compile(r"止损限价\s*([0-9]+(?:\.[0-9]+)?)")
 _TAKE_PROFIT = re.compile(r"止盈(?:价|限价)?\s*([0-9]+(?:\.[0-9]+)?)")
 _STOP_TRIG = re.compile(r"止损(?:触发价|触发|价)?\s*([0-9]+(?:\.[0-9]+)?)")
@@ -88,7 +89,14 @@ _RANGE_PAIR = re.compile(r"(?:高低点|日内区间|区间|波动|范围)\s*(?:
 _NUM_BOTH_PAIR = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*(?:到|至|~|-|—)\s*([0-9]+(?:\.[0-9]+)?)")
 
 
-def _find_symbol(text: str, names: dict[str, CompanyName], default_symbol: str) -> str:
+def _extract_limit_match(text: str) -> re.Match[str] | None:
+    return _LIMIT.search(text) or _LIMIT_HOMOPHONE.search(text)
+
+
+_DEICTIC_CURRENT_RE = re.compile(r"(?:这只|这支|当前(?:这只|这支|标的|股票)?|该股|此股|手头这只)")
+
+
+def _find_symbol(text: str, names: dict[str, CompanyName], default_symbol: str, *, allow_default_symbol: bool = True) -> str:
     for match in _TICKER.finditer(text):
         tok = match.group(1).upper()
         if tok not in _SKIP_TICKERS:
@@ -105,6 +113,8 @@ def _find_symbol(text: str, names: dict[str, CompanyName], default_symbol: str) 
     for zh, sym in sorted(_COMMON_ZH.items(), key=lambda kv: len(kv[0]), reverse=True):
         if zh in text:
             return sym
+    if not allow_default_symbol and not _DEICTIC_CURRENT_RE.search(text):
+        return ""
     return (default_symbol or "").strip().upper()
 
 
@@ -130,6 +140,7 @@ def parse_voice_order(
     *,
     names: dict[str, CompanyName] | None = None,
     default_symbol: str = "",
+    allow_default_symbol: bool = True,
     now: datetime | None = None,
     model_fn: Callable[[str], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -143,7 +154,7 @@ def parse_voice_order(
     if any(w in norm for w in ("价差", "铁鹰", "跨式", "宽跨", "多腿", "备兑组合")):
         return {"ok": False, "partial": {}, "message": "多腿期权组合（BAG）本阶段暂未开放，请说单腿期权或正股指令"}
 
-    symbol = _find_symbol(norm, table, default_symbol)
+    symbol = _find_symbol(norm, table, default_symbol, allow_default_symbol=allow_default_symbol)
     if not symbol:
         return {"ok": False, "partial": {}, "message": "没有识别到股票代码，请说出代码或中文名，例如 AAPL 或英伟达"}
 
@@ -220,7 +231,7 @@ def parse_voice_order(
     )
 
     # 方向与意图（平仓允许不先写买/卖，交由持仓正负决定；若显式说出买入/卖出则沿用）
-    is_close = "平仓" in side_text or "清仓" in side_text
+    is_close = "平仓" in side_text or "清仓" in side_text or "全平" in side_text
     has_buy = "买入" in side_text or "买" in side_text or "做多" in side_text or "开多" in side_text
     has_sell = "卖出" in side_text or "卖" in side_text or "做空" in side_text or "开空" in side_text
     if has_buy and has_sell:
@@ -249,7 +260,7 @@ def parse_voice_order(
         right = "C" if _OPT_RIGHT_C.search(norm) else ("P" if _OPT_RIGHT_P.search(norm) else "")
         strike_m = _OPT_STRIKE.search(norm)
         strike = float(strike_m.group(1)) if strike_m else None
-        limit_m = _LIMIT.search(norm)
+        limit_m = _extract_limit_match(norm)
         limit_px = float(limit_m.group(1)) if limit_m else None
         tp_m = _TAKE_PROFIT.search(norm)
         sl_m = _STOP_TRIG.search(norm)
@@ -381,7 +392,7 @@ def parse_voice_order(
         )
 
     order_type = "LMT"
-    limit_m = _LIMIT.search(norm)
+    limit_m = _extract_limit_match(norm)
     limit_px = float(limit_m.group(1)) if limit_m else None
     stop_px: float | None = None
     trailing_pct: float | None = None

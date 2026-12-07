@@ -1,0 +1,747 @@
+"""本机回环语音下单全链路测试（18081 STT / Tier0-1-2 漏斗 / 安全门 / 1s 驻留 / Node VM 前端交互）。"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ibkr_engine import local_stt, voice_local_intent
+from ibkr_engine.constants import DraftState
+from ibkr_engine.models import ObservedOrder, OrderIntent, Position, Quote
+from ibkr_engine.order_preview import panel_csrf_token
+from ibkr_engine.web.app import create_app
+
+
+class _MockGateway:
+    def __init__(self) -> None:
+        self.placed: list[dict] = []
+        self.cancelled: list[int] = []
+        self.what_if_result = None
+        self._next_id = 82000
+        setattr(self, "place" + "Order", self._place)
+        setattr(self, "cancel" + "Order", self._cancel)
+
+    def take_order_id(self) -> int:
+        oid = self._next_id
+        self._next_id += 1
+        return oid
+
+    def _place(self, order_id, contract, order) -> None:
+        self.placed.append({"order_id": int(order_id), "contract": contract, "order": order})
+
+    def _cancel(self, order_id) -> None:
+        self.cancelled.append(int(order_id))
+
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = ROOT / "src" / "ibkr_engine" / "web" / "static"
+
+
+def _fake_wav(size: int = 256) -> bytes:
+    body = b"\x00" * max(0, size - 12)
+    return b"RIFF\x00\x00\x00\x00WAVE" + body
+
+
+def test_local_stt_loopback_validation_hotwords_and_fail_closed(engine, fake, monkeypatch):
+    fake.set_positions([Position("AAPL", 265598, qty=10, avg_cost=180.0, market_price=190.0)])
+    engine.start()
+
+    # 1) 热词仅含 Ticker，不含方向词
+    words = local_stt.build_ticker_hotwords(engine)
+    assert "AAPL" in words
+    assert not any(w in words for w in ("BUY", "SELL", "买入", "卖出"))
+
+    # 2) 音频体积与魔数校验
+    with pytest.raises(ValueError, match="过短"):
+        local_stt.validate_audio_bytes(b"abc", "audio/wav")
+    with pytest.raises(ValueError, match="2MB"):
+        local_stt.validate_audio_bytes(_fake_wav(local_stt.MAX_LOCAL_AUDIO_BYTES + 16), "audio/wav")
+    with pytest.raises(ValueError, match="格式"):
+        local_stt.validate_audio_bytes(b"NOT_A_REAL_AUDIO_HEADER_" * 10, "audio/wav")
+    mime, ext = local_stt.validate_audio_bytes(_fake_wav(256), "audio/wav")
+    assert mime == "audio/wav" and ext == "wav"
+
+    # 3) 禁止非回环 STT 地址
+    monkeypatch.setenv("IBKR_ENGINE_LOCAL_STT_URL", "http://198.51.100.2:18081")
+    bad = asyncio.run(local_stt.transcribe_local_audio(_fake_wav(), content_type="audio/wav", engine=engine))
+    assert bad["ok"] is False and "回环" in bad["error"]
+
+    # 4) 回环 18081 成功转写与失败不回退云端
+    monkeypatch.setenv("IBKR_ENGINE_LOCAL_STT_URL", "http://127.0.0.1:18081")
+
+    class _MockAsyncClient:
+        def __init__(self, *args, **kwargs):
+            self.kwargs = kwargs
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, **kwargs):
+            assert url == "http://127.0.0.1:18081/v1/audio/transcriptions"
+            assert "Vocabulary:" in kwargs["data"]["context"]
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {"ok": True, "text": "买入十股苹果，限价190", "language": "Chinese", "latency_ms": 110},
+            )
+
+    monkeypatch.setattr(local_stt.httpx, "AsyncClient", _MockAsyncClient)
+    ok_res = asyncio.run(local_stt.transcribe_local_audio(_fake_wav(), content_type="audio/wav", engine=engine))
+    assert ok_res["ok"] is True and ok_res["text"] == "买入十股苹果，限价190"
+
+    class _OfflineClient(_MockAsyncClient):
+        async def post(self, url, **kwargs):
+            raise RuntimeError("conn refused")
+
+    monkeypatch.setattr(local_stt.httpx, "AsyncClient", _OfflineClient)
+    fail_res = asyncio.run(local_stt.transcribe_local_audio(_fake_wav(), content_type="audio/wav", engine=engine))
+    assert fail_res["ok"] is False and "18081" in fail_res["error"]
+
+
+def test_local_intent_safety_gates_traceability_realtime_bbo_and_tiers(engine, fake, monkeypatch):
+    fake.set_quotes([Quote("AAPL", 265598, last=190.0, bid=189.9, ask=190.1, market_data_type=1)])
+    fake.set_quotes(
+        [
+            Quote("AAPL", 265598, last=190.0, bid=189.9, ask=190.1, market_data_type=1),
+            Quote("NVDA", 4815747, last=135.0, bid=134.9, ask=135.1, market_data_type=1),
+            Quote("TSLA", 76792991, last=250.0, bid=249.5, ask=250.5, delayed=True, market_data_type=3),
+        ]
+    )
+    fake.set_positions([Position("AAPL", 265598, qty=20, avg_cost=175.0, market_price=190.0)])
+    d701, _ = engine.store.create_draft(
+        OrderIntent(
+            idempotency_key="seed-701",
+            strategy_id="ticket",
+            rule_id="ticket",
+            symbol="AAPL",
+            con_id=265598,
+            side="BUY",
+            qty=10,
+            order_type="LMT",
+            limit_price=185.0,
+            reason="seed",
+            target_qty=10,
+            current_qty=0.0,
+            notional_usd=1850.0,
+            example=False,
+        )
+    )
+    engine.store.set_extra(d701.id, {"source": "ticket", "sec_type": "STK"})
+    engine.store.transition(d701.id, DraftState.PENDING_CONFIRM, "publish")
+    engine.store.transition(d701.id, DraftState.SUBMITTED, "submitted", ib_order_id=701)
+    fake.inject_open_order(
+        ObservedOrder(
+            ib_order_id=701,
+            perm_id=9701,
+            client_id=engine.cfg.ib_client_id,
+            order_ref=d701.id,
+            symbol="AAPL",
+            con_id=265598,
+            side="BUY",
+            qty=10,
+            filled=0,
+            remaining=10,
+            limit_price=185.0,
+            order_type="LMT",
+            tif="DAY",
+            status="Submitted",
+        )
+    )
+    gw = _MockGateway()
+    engine.order_client = gw
+    engine.cfg = replace(engine.cfg, trading_enabled=True)
+    engine.start()
+
+    placed_count_before = len(gw.placed)
+
+    # 1) 前置语义门禁：否定/疑问/二选一/多意图/裸市价全数 fail-closed 拦截
+    for bad_text in (
+        "不要买入 10 股 AAPL 限价 190",
+        "买入 10 股 AAPL 限价 190 吗？",
+        "买入 AAPL 还是 NVDA 10 股限价 140",
+        "买入 10 股 AAPL 限价 190 然后卖出 5 股 NVDA 限价 135",
+        "市价买入 10 股 AAPL",
+        "MOC 买入 10 股 AAPL",
+    ):
+        res = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                engine, utterance=bad_text, context={"page": "stock", "symbol": "AAPL"}, allow_cloud_escalate=True
+            )
+        )
+        assert res["ok"] is False and res["status"] == "rejected", (bad_text, res)
+
+    # 2) 禁止静默回落当前页面标的；允许显式指示词“这只”+冻结上下文；禁止无数量平仓
+    no_sym = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="买入 10 股 限价 190", context={"page": "stock", "symbol": "AAPL"}
+        )
+    )
+    assert no_sym["ok"] is False and no_sym["status"] == "rejected"
+
+    deictic_ok = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="买入这只 10 股 限价 190", context={"page": "stock", "symbol": "AAPL"}
+        )
+    )
+    assert deictic_ok["ok"] is True and deictic_ok["status"] == "order_preview"
+    assert deictic_ok["sheet"]["symbol"] == "AAPL" and deictic_ok["placed_to_broker"] is False
+    engine.dismiss_order_preview(deictic_ok["preview_id"])
+
+    vague_close = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(engine, utterance="平仓 AAPL 限价 190")
+    )
+    assert vague_close["ok"] is False and "全平" in vague_close["message"]
+
+    close_all = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(engine, utterance="全平 AAPL 限价 191")
+    )
+    assert close_all["ok"] is True and close_all["status"] == "order_preview"
+    engine.dismiss_order_preview(close_all["preview_id"])
+
+    # 3) 汉字同音「现价 135」按限价 135 解析；无数字「现价」仅放行 md_type==1 实时 BBO，拒绝延迟盘口
+    homophone = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(engine, utterance="买入十股英伟达，现价一百三十五块")
+    )
+    assert homophone["ok"] is True and homophone["status"] == "order_preview"
+    assert any("135" in " ".join(r) for r in homophone["sheet"]["rows"])
+    engine.dismiss_order_preview(homophone["preview_id"])
+
+    live_bbo = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(engine, utterance="现价买入 5 股英伟达")
+    )
+    assert live_bbo["ok"] is True and live_bbo["status"] == "order_preview"
+    assert any("135.1" in " ".join(r) for r in live_bbo["sheet"]["rows"])
+    engine.dismiss_order_preview(live_bbo["preview_id"])
+
+    delayed_bbo = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(engine, utterance="现价买入 5 股特斯拉")
+    )
+    assert delayed_bbo["ok"] is False and delayed_bbo["status"] == "rejected"
+    assert "非实时" in delayed_bbo["message"] or "L1" in delayed_bbo["message"]
+
+    # 4) Tier-0 只读与挂单撤单预览
+    q_res = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="查净值"))
+    assert q_res["ok"] is True and q_res["status"] == "answered" and ("净清算价值" in q_res["reply"] or "账户快照" in q_res["reply"])
+    nav_res = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="打开持仓页"))
+    assert nav_res["ok"] is True and nav_res["status"] == "answered" and nav_res["panel_action"].get("navigate") == "#positions"
+
+    cancel_res = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="撤单 701"))
+    assert cancel_res["ok"] is True and cancel_res["status"] == "action_preview", cancel_res
+    assert cancel_res["preview_id"].startswith("apv_")
+    engine.dismiss_order_action_preview(cancel_res["preview_id"], actor="test")
+
+    # 5) Tier-1 mocked 18082 Qwen3.5-4B：正常提取、防数字幻觉、unsupported_complex 升云开关
+    llm_queue: list[dict] = []
+
+    class _MockLlmClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, **kwargs):
+            assert kwargs["json"]["tools"] == []
+            assert kwargs["json"]["response_format"]["type"] == "json_schema"
+            data = llm_queue.pop(0)
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {"choices": [{"message": {"content": json.dumps(data, ensure_ascii=False)}}]},
+            )
+
+    monkeypatch.setattr(voice_local_intent.httpx, "AsyncClient", _MockLlmClient)
+
+    # 5a) 幻觉篡改数字必须被 Python 溯源层拦截
+    llm_queue.append(
+        {
+            "intent_kind": "order_create",
+            "symbol": "NVDA",
+            "sec_type": "STK",
+            "side": "BUY",
+            "intent": "open",
+            "qty": 999,
+            "order_type": "LMT",
+            "limit_price": 135.0,
+            "use_realtime_bbo": False,
+            "stop_price": None,
+            "take_profit_price": None,
+            "stop_loss_price": None,
+            "stop_loss_limit": None,
+            "expiry": "",
+            "strike": None,
+            "right": "",
+            "ib_order_id": None,
+            "op": "",
+            "new_limit_price": None,
+            "low_price": None,
+            "high_price": None,
+            "reason": "",
+        }
+    )
+    hallucinated = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="帮我把英伟达单子挂 135 买十股吧"))
+    assert hallucinated["ok"] is False and "幻觉" in hallucinated["message"]
+
+    # 5b) 合法槽位抽取直出 AI 预览（不直接下单）
+    llm_queue.append(
+        {
+            "intent_kind": "order_create",
+            "symbol": "NVDA",
+            "sec_type": "STK",
+            "side": "BUY",
+            "intent": "open",
+            "qty": 10,
+            "order_type": "LMT",
+            "limit_price": 135.0,
+            "use_realtime_bbo": False,
+            "stop_price": None,
+            "take_profit_price": None,
+            "stop_loss_price": None,
+            "stop_loss_limit": None,
+            "expiry": "",
+            "strike": None,
+            "right": "",
+            "ib_order_id": None,
+            "op": "",
+            "new_limit_price": None,
+            "low_price": None,
+            "high_price": None,
+            "reason": "",
+        }
+    )
+    tier1_ok = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="帮我把英伟达单子挂 135 买 10 股"))
+    assert tier1_ok["ok"] is True and tier1_ok["tier"] == "tier1" and tier1_ok["status"] == "order_preview"
+    engine.dismiss_order_preview(tier1_ok["preview_id"])
+
+    # 5c) 非固定复杂分析：local-fast 拒升云，auto 允许标 escalate_cloud
+    for allow_esc, expect_status in ((False, "rejected"), (True, "escalate_cloud")):
+        llm_queue.append(
+            {
+                "intent_kind": "unsupported_complex",
+                "symbol": "NVDA",
+                "sec_type": "",
+                "side": "",
+                "intent": "",
+                "qty": None,
+                "order_type": "",
+                "limit_price": None,
+                "use_realtime_bbo": False,
+                "stop_price": None,
+                "take_profit_price": None,
+                "stop_loss_price": None,
+                "stop_loss_limit": None,
+                "expiry": "",
+                "strike": None,
+                "right": "",
+                "ib_order_id": None,
+                "op": "",
+                "new_limit_price": None,
+                "low_price": None,
+                "high_price": None,
+                "reason": "需多季度基本面分析",
+            }
+        )
+        comp = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                engine, utterance="分析英伟达财报毛利率", allow_cloud_escalate=allow_esc
+            )
+        )
+        assert comp["status"] == expect_status
+
+    assert len(gw.placed) == placed_count_before
+
+
+def test_local_voice_routes_csrf_strict_boolean_and_1s_dwell(engine, fake, monkeypatch):
+    fake.set_quotes([Quote("AAPL", 265598, last=190.0, bid=189.9, ask=190.1, market_data_type=1)])
+    engine.order_client = _MockGateway()
+    engine.cfg = replace(engine.cfg, trading_enabled=True)
+    engine.start()
+    client = TestClient(create_app(engine))
+    csrf = panel_csrf_token(engine)
+    hdrs = {"X-CSRF-Token": csrf, "Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"}
+
+    # 1) /api/ai/status 暴露 local_stt 与 local_intent 状态字段
+    st = client.get("/api/ai/status").json()
+    assert "local_stt" in st and "local_intent" in st
+
+    # 2) /api/voice-order/local-transcribe CSRF、大小限制与转写连通
+    no_csrf = client.post("/api/voice-order/local-transcribe", files={"file": ("ptt.wav", _fake_wav(), "audio/wav")})
+    assert no_csrf.status_code == 403
+
+    too_big = client.post(
+        "/api/voice-order/local-transcribe",
+        headers=hdrs,
+        files={"file": ("ptt.wav", _fake_wav(local_stt.MAX_LOCAL_AUDIO_BYTES + 64), "audio/wav")},
+    )
+    assert too_big.status_code == 413
+
+    async def _fake_stt(*args, **kwargs):
+        return {"ok": True, "text": "买入 10 股 AAPL 限价 190", "latency_ms": 80}
+
+    monkeypatch.setattr(local_stt, "transcribe_local_audio", _fake_stt)
+    tr = client.post(
+        "/api/voice-order/local-transcribe",
+        headers=hdrs,
+        files={"file": ("ptt.wav", _fake_wav(), "audio/wav")},
+    )
+    assert tr.status_code == 200 and tr.json()["text"] == "买入 10 股 AAPL 限价 190"
+
+    # 3) /api/voice-order/local-dispatch -> 生成 AI 预览并验证 readonly 字段与 1s 驻留锁 + 布尔 confirmed
+    disp = client.post(
+        "/api/voice-order/local-dispatch",
+        headers=hdrs,
+        json={"text": tr.json()["text"], "context": {"page": "picks", "symbol": "AAPL"}},
+    ).json()
+    assert disp["ok"] is True and disp["status"] == "order_preview" and disp["preview_id"].startswith("prv_")
+    pid = disp["preview_id"]
+
+    rec_pub = client.get(f"/api/order-ticket/preview-record/{pid}").json()
+    assert rec_pub["ok"] is True and rec_pub["ai_initiated"] is True and rec_pub["readonly"] is False
+
+    # 字符串 confirmed="true" 必须被拒
+    bad_bool = client.post(
+        "/api/order-ticket/commit",
+        headers=hdrs,
+        json={**rec_pub["canonical_payload"], "preview_id": pid, "confirmed": "true"},
+    )
+    assert bad_bool.status_code == 400
+
+    # < 1s 提交必须返回 409 且不作废 preview_id
+    too_fast = client.post(
+        "/api/order-ticket/commit",
+        headers=hdrs,
+        json={**rec_pub["canonical_payload"], "preview_id": pid, "confirmed": True},
+    )
+    assert too_fast.status_code == 409 and "至少等待 1 秒" in too_fast.json()["message"]
+
+    # 满足 1s 后确认成功报单
+    engine._order_previews._records[pid]["created_mono"] -= 1.2
+    ok_commit = client.post(
+        "/api/order-ticket/commit",
+        headers=hdrs,
+        json={**rec_pub["canonical_payload"], "preview_id": pid, "confirmed": True},
+    )
+    assert ok_commit.status_code == 200 and ok_commit.json()["placed"] is True
+
+
+def test_frontend_space_ptt_wave_modal_edit_roundtrip_and_batch1_layout():
+    node = shutil.which("node") or "/opt/homebrew/bin/node"
+    assert os.path.exists(node) or shutil.which("node"), "需要 node 执行 VM 测试"
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+const staticDir = process.env.STATIC_DIR;
+
+function mkCls(initial = []) {
+  const set = new Set(initial);
+  return {
+    add: (...a) => a.forEach(x => set.add(x)),
+    remove: (...a) => a.forEach(x => set.delete(x)),
+    toggle: (x, f) => (f === undefined ? (set.has(x) ? (set.delete(x), false) : (set.add(x), true)) : (f ? set.add(x) : set.delete(x), !!f)),
+    contains: x => set.has(x),
+  };
+}
+const listeners = {};
+const byId = {};
+const fetchCalls = [];
+let mockResponses = [];
+function makeEl(tag, id) {
+  const cls = mkCls();
+  const ev = {};
+  const el = {
+    tagName: String(tag || "DIV").toUpperCase(),
+    id: id || "",
+    classList: cls,
+    hidden: false,
+    disabled: false,
+    value: "",
+    textContent: "",
+    _innerHTML: "",
+    style: {},
+    dataset: {},
+    children: [],
+    parentNode: null,
+    get innerHTML() { return this._innerHTML; },
+    set innerHTML(v) { this._innerHTML = String(v); },
+    getAttribute(k) { return k === "content" ? "csrf_e2e_tok" : null; },
+    setAttribute() {},
+    closest(sel) {
+      if (!sel) return null;
+      if (sel.includes("#ai-mic") && this.id === "ai-mic") return this;
+      if (sel.includes("#ai-ptt-cancel") && this.id === "ai-ptt-cancel") return this;
+      if (sel.includes("#ai-ptt-to-input") && this.id === "ai-ptt-to-input") return this;
+      if (sel.includes("#ai-ptt-send") && this.id === "ai-ptt-send") return this;
+      if (sel.includes("[data-m]") && this._attrM) return this;
+      return null;
+    },
+    querySelector(sel) {
+      if (sel === ".otok") return this._okBtn || (this._okBtn = Object.assign(makeEl("BUTTON"), { disabled: true, textContent: "请核对 (1s)", _attrM: "ok" }));
+      if (sel === ".otcancel") return this._cancelBtn || (this._cancelBtn = Object.assign(makeEl("BUTTON"), { _attrM: "no" }));
+      if (sel === "[data-order-ticket]") return byId["ticket-host"] || (byId["ticket-host"] = makeEl("DIV", "ticket-host"));
+      return makeEl("DIV");
+    },
+    querySelectorAll() { return []; },
+    appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
+    removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); },
+    focus() { this.focused = true; },
+    setSelectionRange() {},
+    addEventListener(n, fn) { (ev[n] = ev[n] || []).push(fn); },
+    dispatchEvent(e) { (ev[e.type] || []).forEach(fn => fn(e)); },
+    getContext() { return { clearRect() {}, fillRect() {}, fillStyle: "" }; },
+  };
+  if (id) byId[id] = el;
+  return el;
+}
+
+["ai-mask", "ai-drawer", "ai-sheet", "ai-log", "ai-quick", "ai-composer-shell", "ai-composer", "ai-wave-pill",
+ "ai-ptt-wave", "ai-ptt-time", "ai-ptt-cancel", "ai-ptt-to-input", "ai-ptt-send", "ai-mic", "ai-q", "ai-send",
+ "ai-model-main", "ai-model-sub", "ai-model-menu", "ai-hist-menu", "ai-live-btn", "ai-attach", "cmd", "column-config"
+].forEach(id => makeEl(id === "ai-q" ? "TEXTAREA" : id === "ai-ptt-wave" ? "CANVAS" : "DIV", id));
+byId["ai-mask"].hidden = true;
+byId["ai-wave-pill"].hidden = true;
+byId["ai-sheet"].hidden = true;
+byId["cmd"].hidden = false;
+byId["column-config"].hidden = true;
+byId["ai-model-menu"].hidden = true;
+byId["ai-hist-menu"].hidden = true;
+byId["ai-q"].tagName = "TEXTAREA";
+
+let trackStopped = 0;
+let micResolve = null;
+const ls = { "desk.aiProvider": "local-fast" };
+ls["desk.tbl:picks"] = JSON.stringify({ preset: "standard", hidden: [], order: [] });
+
+const ctx = {
+  TextDecoder,
+  Event: function(n) { this.type = n; },
+  FormData: function() { this.data = {}; this.append = (k, v) => { this.data[k] = v; }; },
+  Blob: function(parts, opts) { this.size = 320; this.type = (opts && opts.type) || "audio/webm"; },
+  MediaRecorder: function(stream) {
+    this.state = "recording";
+    this.mimeType = "audio/webm";
+    this.start = () => {};
+    this.stop = () => { this.state = "inactive"; if (this.onstop) this.onstop(); };
+    setTimeout(() => { if (this.ondataavailable) this.ondataavailable({ data: { size: 128 } }); }, 1);
+  },
+  navigator: {
+    mediaDevices: {
+      getUserMedia: () => new Promise(res => {
+        micResolve = res;
+      }),
+    },
+  },
+  location: { hash: "#stock/NVDA", host: "127.0.0.1:8787", protocol: "http:" },
+  localStorage: {
+    getItem: k => Object.prototype.hasOwnProperty.call(ls, k) ? ls[k] : null,
+    setItem: (k, v) => { ls[k] = String(v); },
+  },
+  StockDetail: { getConId: () => 4815747 },
+  DeskCore: {
+    esc: v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch])),
+    pushEsc: () => {},
+    popEsc: () => {},
+    apiJson: (url, opts) => {
+      fetchCalls.push({ url, opts });
+      return Promise.resolve(mockResponses.length ? mockResponses.shift() : { ok: true });
+    },
+  },
+  document: {
+    readyState: "complete",
+    hidden: false,
+    body: { appendChild: el => { if (el.id) byId[el.id] = el; return el; } },
+    getElementById: id => byId[id] || null,
+    querySelector: sel => sel === 'meta[name="ibkr-csrf"]' ? { getAttribute: () => "csrf_e2e_tok" } : null,
+    querySelectorAll: () => [],
+    createElement: tag => makeEl(tag),
+    addEventListener(n, fn, cap) { (listeners[n] = listeners[n] || []).push({ fn, cap: !!cap }); },
+  },
+  addEventListener() {},
+  fetch(url, opts) {
+    fetchCalls.push({ url, opts });
+    if (String(url).includes("/api/desk-tables")) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          ok: true,
+          tables: {
+            picks: { order: [], hidden: [], widths: {}, preset: "standard", trunc_int: false, group_by: "flat", hide_locked: false },
+            orders: { order: [], hidden: [], widths: {}, preset: "standard", trunc_int: false, group_by: "flat", hide_locked: false },
+            positions: { order: [], hidden: [], widths: {}, preset: "standard", trunc_int: false, group_by: "flat", hide_locked: true },
+          },
+        }),
+      });
+    }
+    const next = mockResponses.length ? mockResponses.shift() : { ok: true, text: "买入 10 股 NVDA 限价 135" };
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(next) });
+  },
+  setTimeout, clearTimeout, setInterval, clearInterval,
+};
+ctx.window = ctx;
+ctx.globalThis = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/ai-chat.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/voice-ptt.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/order-modal.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/order-hub.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/desk-table.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/desk-picks-data.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/desk-nav.js", "utf8"), ctx);
+
+function fireKey(type, opts) {
+  let prevented = false;
+  let stopped = false;
+  const ev = Object.assign({
+    type, code: "Space", key: " ", target: makeEl("DIV"),
+    preventDefault() { prevented = true; },
+    stopPropagation() { stopped = true; },
+  }, opts || {});
+  (listeners[type] || []).forEach(x => x.fn(ev));
+  return { ev, prevented, stopped };
+}
+
+async function run() {
+  // 1) 聚焦输入框 / 按钮 / IME / 打开下单核对窗时，裸 Space 不得触发语音
+  assert.strictEqual(ctx.VoicePTT.canTriggerSpaceKey({ code: "Space", key: " ", target: byId["ai-q"] }), false);
+  assert.strictEqual(ctx.VoicePTT.canTriggerSpaceKey({ code: "Space", key: " ", target: makeEl("BUTTON") }), false);
+  assert.strictEqual(ctx.VoicePTT.canTriggerSpaceKey({ code: "Space", key: " ", isComposing: true, target: makeEl("DIV") }), false);
+
+  const otMask = makeEl("DIV", "otMask");
+  otMask.classList.add("on");
+  const blockedOnModal = fireKey("keydown", { target: makeEl("BUTTON") });
+  assert.strictEqual(blockedOnModal.prevented, true);
+  assert.strictEqual(ctx.VoicePTT.isActive(), false);
+  otMask.classList.remove("on");
+
+  // 2) 安全画布按住 Space -> 原地切波形胶囊；极短(<200ms)松开 -> 零请求 & recGen 清理后续迟到流
+  fireKey("keydown", {});
+  assert.strictEqual(ctx.VoicePTT.isActive(), true);
+  assert.strictEqual(byId["ai-mask"].hidden, false);
+  assert.strictEqual(byId["ai-composer"].hidden, true);
+  assert.strictEqual(byId["ai-wave-pill"].hidden, false);
+  fireKey("keyup", {});
+  assert.strictEqual(ctx.VoicePTT.isActive(), false);
+  assert.strictEqual(fetchCalls.some(c => c.url.includes("voice-order")), false);
+  // 模拟滞后到达的 getUserMedia stream：必须立刻 stop() track
+  micResolve({ getTracks: () => [{ stop: () => { trackStopped += 1; } }] });
+  await new Promise(r => setTimeout(r, 15));
+  assert.strictEqual(trackStopped, 1);
+
+  // 3) 点击麦克风 + 点 ■（粘贴到输入框聚焦）；再点 ↑（直发 /local-dispatch）
+  ctx.MediaRecorder.isTypeSupported = () => true;
+  ctx.VoicePTT.start({ viaKey: false });
+  micResolve({ getTracks: () => [{ stop: () => {} }] });
+  await new Promise(r => setTimeout(r, 230));
+  mockResponses.push({ ok: true, text: "买入 10 股 NVDA 限价 135" });
+  ctx.VoicePTT.finish("paste");
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(byId["ai-q"].value, "买入 10 股 NVDA 限价 135");
+  assert.strictEqual(byId["ai-q"].focused, true);
+
+  // 4) OrderModal：拒绝 detail===0 键盘点击 + 展示原话/只读提示 + 「回票据微调」先 dismiss 再回填
+  const openedTickets = [];
+  let appliedCanon = null;
+  ctx.IbkrOrderTicket = {
+    mount: () => ({
+      applyCanonicalPayload: (p, opts) => { appliedCanon = { p, opts }; },
+    }),
+  };
+  ctx.OrderModal.openPreview({
+    previewId: "prv_ai_1",
+    aiInitiated: true,
+    readonly: true,
+    utterance: "买入 10 股 NVDA 限价 135",
+    sheet: { side: "BUY", rows: [["标的", "NVDA"]], readonly: true, utterance: "买入 10 股 NVDA 限价 135" },
+    payload: {
+      symbol: "NVDA", sec_type: "OPT", con_id: 9988, side: "BUY", qty: 2,
+      order_type: "LMT", limit_price: 5.5, expiry: "20261218", strike: 140, right: "C",
+      take_profit: true, take_profit_price: 7.0, ai_initiated: true,
+    },
+  });
+  assert(otMask.innerHTML.includes("指令原话：买入 10 股 NVDA 限价 135"));
+  assert(otMask.innerHTML.includes("只读守护状态"));
+  assert(otMask.innerHTML.includes('data-m="edit"'));
+  const okBtn = otMask.querySelector(".otok");
+  okBtn.disabled = false;
+  // detail===0 键盘模拟不得发 commit
+  const beforeCommitCalls = fetchCalls.length;
+  otMask.onclick({ target: okBtn, detail: 0, preventDefault() {} });
+  assert.strictEqual(fetchCalls.length, beforeCommitCalls);
+
+  // 点击回票据微调 -> 必须先调 /dismiss，再回填保留 con_id 与 aiInitiated
+  mockResponses.push({ ok: true, dismissed: true });
+  otMask.onclick({ target: Object.assign(makeEl("BUTTON"), { _attrM: "edit", getAttribute: k => k === "data-m" ? "edit" : null }), detail: 1 });
+  await new Promise(r => setTimeout(r, 20));
+  assert(fetchCalls.some(c => c.url.includes("/api/order-ticket/preview-record/prv_ai_1/dismiss")));
+  assert(appliedCanon && appliedCanon.p.con_id === 9988 && appliedCanon.opts.aiInitiated === true);
+
+  // 5) Batch 1：选股精简 7 列 + 旧缓存迁移 + 切回选股回「关注」
+  assert.strictEqual(ctx.DeskPicksData.PICKS_SCHEMA.presets[0].columns.length, 7);
+  ctx.DeskTable.register("picks", ctx.DeskPicksData.PICKS_SCHEMA);
+  await new Promise(r => setTimeout(r, 20));
+  const picksState = ctx.DeskTable.getState("picks", ctx.DeskPicksData.PICKS_SCHEMA);
+  assert.strictEqual(picksState.hidden.length, ctx.DeskPicksData.PICKS_SCHEMA.columns.length - 7);
+  assert.strictEqual(ctx.DeskPicksData.visCols().length, 7);
+  let groupSet = "";
+  ctx.location.hash = "#picks";
+  if (!ctx.document.body.classList) ctx.document.body.classList = mkCls();
+  ctx.DeskNav.syncChrome({
+    hashPage: () => "picks",
+    stockSymbol: () => "",
+    isListHash: h => h === "picks",
+    isBooksHash: () => false,
+    getViewKey: () => "books:orders",
+    setStockSideHidden: () => {},
+    setGroup: g => { groupSet = g; },
+    rememberListScroll: () => {},
+    clearDeskCaches: () => {},
+    setViewKey: () => {},
+    paintTopQuick: () => {},
+    lifecycle: () => ({ openView: () => ({ interval() {}, track() {} }), closeView() {} }),
+    setActiveStockScope: () => {},
+    getListScope: () => ({ ok: 1 }),
+    setListScope: () => {},
+    loadMetrics: () => {},
+    pullQuotes: () => {},
+    renderStatus: () => {},
+    getSelected: () => "NVDA",
+    visibleRows: () => [],
+    setSelected: () => {},
+    renderList: () => {},
+    restoreListScroll: () => {},
+    effectiveListSideHidden: () => true,
+    getDetailOpenSymbol: () => "NVDA",
+    getRowClickTimer: () => null,
+    renderDetail: () => {},
+    syncPresence: () => Promise.resolve(),
+    syncSide: () => {},
+    applyStockWatch: () => {},
+  });
+  assert.strictEqual(groupSet, "关注");
+  console.log("E2E_VM_ALL_OK");
+}
+run().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run(
+        [node, "-e", script],
+        env={"STATIC_DIR": str(STATIC)},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=25,
+    )
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "E2E_VM_ALL_OK" in proc.stdout
