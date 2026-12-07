@@ -152,6 +152,7 @@ class EngineConfig:
     gateway_restart_window: str
     strategy_yaml: Path
     stock_picks_path: Path
+    universe_largecap_path: Path
     company_names_path: Path
     watchlist_panel_path: Path
     data_dir: Path
@@ -323,6 +324,14 @@ def load_config(
     if not picks_raw.is_absolute():
         picks_raw = root / picks_raw
 
+    universe_raw = Path(
+        os.environ.get("IBKR_ENGINE_UNIVERSE_LARGECAP_JSON")
+        or _nested(raw, "engine", "universe_largecap_json", default="config/universe_largecap_hv.json")
+        or "config/universe_largecap_hv.json"
+    )
+    if not universe_raw.is_absolute():
+        universe_raw = root / universe_raw
+
     names_raw = Path(
         os.environ.get("IBKR_ENGINE_COMPANY_NAMES_ZH")
         or _nested(raw, "engine", "company_names_zh", default="config/company_names_zh.yaml")
@@ -462,6 +471,7 @@ def load_config(
         gateway_restart_window=str(_nested(raw, "ib", "gateway_restart", default="") or ""),
         strategy_yaml=strategy,
         stock_picks_path=picks_raw,
+        universe_largecap_path=universe_raw,
         company_names_path=names_raw,
         watchlist_panel_path=watch_raw,
         data_dir=data,

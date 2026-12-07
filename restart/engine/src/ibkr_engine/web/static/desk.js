@@ -35,9 +35,13 @@
   var navFwd = [];
   var bookOpenPref = loadJSON("desk.bookOpen", false);
   var bookW = loadJSON("desk.bookW", 320);
-  var scrState = loadJSON("desk.scr", { preset: null, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""], mine: [], cg: "概览", sort: { k: "pct", dir: 1 }, page: 0 });
+  var scrState = loadJSON("desk.scr", { source: "picks", onlyRadar: false, onlyNew: false, preset: null, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""], mine: [], cg: "概览", sort: { k: "pct", dir: 1 }, page: 0 });
   var screeningCfg = { min_mcap_yi_usd: 100, mega_mcap_yi_usd: 2000, min_adr20_pct: 3, max_spread_pct: 2.5, min_liquidity_score: 6, last_scan_at: "" };
   var scanBusy = false;
+  var universeDoc = null;
+  var universeBusy = false;
+  var universeRadarBusy = false;
+  var universeWatchMsg = "";
   var cmdPick = null;
   var viewKey = "";
   var suggIdx = 0;
@@ -271,6 +275,11 @@
       getGridPage: function () { return gridPage; }, setGridPage: function (v) { gridPage = v; },
       getScrState: function () { return scrState; }, setScrState: function (v) { scrState = v; },
       getScreeningCfg: function () { return screeningCfg; }, setScreeningCfg: function (v) { screeningCfg = v; },
+      getUniverseDoc: function () { return universeDoc; },
+      isUniverseBusy: function () { return universeBusy; },
+      isUniverseRadarBusy: function () { return universeRadarBusy; },
+      getUniverseWatchMsg: function () { return universeWatchMsg; },
+      fetchUniverse: fetchUniverse, runUniverseRadarScan: runUniverseRadarScan,
       isScanBusy: function () { return scanBusy; }, setScanBusy: function (v) { scanBusy = !!v; },
       getNarrowDetailMuted: function () { return narrowDetailMuted; }, setNarrowDetailMuted: function (v) { narrowDetailMuted = !!v; },
       setGridSideOpen: function (v) { gridSideOpen = !!v; },
@@ -1134,6 +1143,12 @@
       getScrState: function () { return scrState; },
       getScreeningCfg: function () { return screeningCfg; },
       isScanBusy: function () { return scanBusy; },
+      getUniverseDoc: function () { return universeDoc; },
+      isUniverseBusy: function () { return universeBusy; },
+      isUniverseRadarBusy: function () { return universeRadarBusy; },
+      getUniverseWatchMsg: function () { return universeWatchMsg; },
+      fetchUniverse: fetchUniverse,
+      runUniverseRadarScan: runUniverseRadarScan,
       gridPageList: gridPageList,
       gridSourceName: gridSourceName,
       priceTone: priceTone,
@@ -1204,6 +1219,74 @@
   function renderCmd() { if (window.DeskCmd) DeskCmd.renderCmd(deskBridge()); }
   function renderScreener() { if (window.DeskGrid) DeskGrid.renderScreener(gridCtx()); }
   function chooseCmd(row) { if (window.DeskCmd) DeskCmd.chooseCmd(row, deskBridge()); }
+
+  function fetchUniverse(force) {
+    if (!window.fetch || (universeBusy && !force)) return;
+    universeBusy = true;
+    renderScreener();
+    fetch("/api/picks/universe", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (body) {
+        universeBusy = false;
+        if (body) {
+          universeDoc = body;
+          if (body.screening) screeningCfg = Object.assign({}, screeningCfg, body.screening);
+        }
+        renderScreener();
+      })
+      .catch(function () { universeBusy = false; renderScreener(); });
+  }
+
+  function runUniverseRadarScan() {
+    if (!window.fetch || universeRadarBusy) return;
+    universeRadarBusy = true;
+    renderScreener();
+    fetch("/api/picks/universe-scan", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (body) {
+        universeRadarBusy = false;
+        if (body) {
+          universeDoc = body;
+          if (body.screening) screeningCfg = Object.assign({}, screeningCfg, body.screening);
+        }
+        renderScreener();
+      })
+      .catch(function () { universeRadarBusy = false; renderScreener(); });
+  }
+
+  function syncWatchSymbols(symbols) {
+    var added = [];
+    (symbols || []).forEach(function (raw) {
+      var sym = String(raw || "").trim().toUpperCase();
+      if (!sym) return;
+      if (watch.indexOf(sym) < 0) watch.push(sym);
+      if (followState.symbols.indexOf(sym) < 0) added.push(sym);
+    });
+    saveJSON("desk.watch", watch);
+    if (!added.length || !window.fetch) { renderScreener(); return; }
+    universeWatchMsg = "";
+    Promise.all(added.map(function (sym) {
+      return fetch("/api/watchlist", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol: sym, auto_pick: true })
+      }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); }).catch(function () { return { ok: false }; });
+    })).then(function (results) {
+      var anyOffline = false;
+      results.forEach(function (res, i) {
+        if (res && res.ok && res.watchlist && Array.isArray(res.watchlist.symbols)) {
+          applyFollowList(res.watchlist.symbols, res.watchlist.rows);
+          if (window.WatchlistPage && WatchlistPage.apply) WatchlistPage.apply({ watchlist: res.watchlist });
+          if (universeDoc && Array.isArray(universeDoc.rows)) {
+            universeDoc.rows.forEach(function (r) { if (r && r.symbol === added[i]) r.in_watch = true; });
+          }
+        } else if (res && !res.ok) { anyOffline = true; }
+      });
+      if (anyOffline) universeWatchMsg = "已本地加入；服务端同步需连 IB Gateway";
+      renderScreener();
+    });
+  }
 
   function toggleWatch(sym) {
     var i = watch.indexOf(sym);
@@ -1279,7 +1362,17 @@
       setGridPeriod: function (gp) { gridPeriod = gp; saveJSON("desk.gPeriod", gridPeriod); renderGrid(); },
       toggleGridSourceMenu: function (gSrc) { if (window.DeskGrid) DeskGrid.toggleGridSourceMenu(gSrc, deskBridge()); },
       onDocumentClick: function (event) { if (window.DeskNav && DeskNav.handleDocumentClick) DeskNav.handleDocumentClick(event, deskBridge()); },
-      screenerCtx: function () { return window.DeskGrid ? DeskGrid.createScreenerCtx(deskBridge()) : {}; },
+      screenerCtx: function () {
+        var b = deskBridge();
+        b.setScrState = function (next) { scrState = next; };
+        b.setScreeningCfg = function (next) { screeningCfg = next; };
+        b.setScanBusy = function (v) { scanBusy = !!v; };
+        b.syncWatchSymbols = syncWatchSymbols;
+        b.getWatch = function () { return watch; };
+        b.setMetrics = function (next) { metrics = next || {}; };
+        b.METRIC_KEYS = METRIC_KEYS;
+        return window.DeskGrid ? DeskGrid.createScreenerCtx(b) : {};
+      },
       onResize: function () { enforceNarrowSplit(true); syncDetailWidths(); scheduleChartResize(); },
       onVisible: function () { if (listScope || activeStockScope) pullQuotes(listScope || activeStockScope); }
     };

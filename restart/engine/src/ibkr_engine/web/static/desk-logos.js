@@ -41,7 +41,11 @@
     PANW: "paloaltonetworks.com", SNOW: "snowflake.com", NET: "cloudflare.com", DDOG: "datadoghq.com", NOW: "servicenow.com",
     SHOP: "shopify.com", UBER: "uber.com", ABNB: "airbnb.com", SPOT: "spotify.com", RDDT: "redditinc.com",
     BABA: "alibabagroup.com", PDD: "pddholdings.com", JD: "jd.com", BIDU: "baidu.com", NIO: "nio.com",
-    LI: "lixiang.com", XPEV: "xiaopeng.com", FUTU: "futunn.com"
+    LI: "lixiang.com", XPEV: "xiaopeng.com", FUTU: "futunn.com",
+    COHR: "coherent.com", CBRS: "cerebras.ai", ASTS: "ast-science.com", ALAB: "asteralabs.com",
+    MRNA: "modernatx.com", IONQ: "ionq.com", CRDO: "credosemi.com", RKLB: "rocketlabusa.com",
+    SKHY: "skhynix.com", STX: "seagate.com", OKTA: "okta.com", P: "everpuredata.com",
+    ACN: "accenture.com", CIEN: "ciena.com", TER: "teradyne.com", GLW: "corning.com"
   };
 
   function logoColor(key) {

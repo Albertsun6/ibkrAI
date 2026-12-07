@@ -306,6 +306,9 @@ ALLOWED_ECLIENT_METHODS = frozenset(
         # 期权链骨架与交易所分档最小跳动价（二期单腿期权，只读查询）。
         "reqSecDefOptParams",
         "reqMarketRule",
+        # 选股全市场异动雷达（ADR-0014：即扫即撤，0 常驻流）。
+        "reqScannerSubscription",
+        "cancelScannerSubscription",
     }
 )
 SNAPSHOT_METHODS = frozenset({"reqAllOpenOrders", "reqExecutions"})

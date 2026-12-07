@@ -65,6 +65,8 @@ class FakeBroker:
         self._opt_pool_sub_calls: list[dict] = []
         self._opt_single_sub_calls: list[dict] = []
         self._search_catalog: list[dict] = []
+        self._scanner_results: dict[str, list[str]] = {}
+        self.scanner_calls: list[dict] = []
         self.reconcile_calls = 0
         self.open_order_refresh_calls = 0
         self.completed_order_refresh_calls = 0
@@ -711,6 +713,55 @@ class FakeBroker:
 
     def what_if_states(self, order_id: int) -> dict[str, Any]:
         return {}
+
+    def set_scanner_results(self, by_code: dict[str, list[str]]) -> None:
+        self._scanner_results = {str(k).upper(): [str(s).upper() for s in (v or [])] for k, v in (by_code or {}).items()}
+
+    def scanner_snapshot(
+        self,
+        scan_codes: list[str] | tuple[str, ...] | None = None,
+        *,
+        min_mcap_usd: float = 10_000_000_000.0,
+        above_price: float = 10.0,
+        above_volume: int = 500_000,
+        rows_per_scan: int = 50,
+        timeout_sec: float = 3.0,
+        cooldown_sec: float = 5.0,
+    ) -> dict[str, Any]:
+        from ibkr_engine.ib.ibapi_scanner import SCANNER_CHANNELS, SCANNER_LABELS
+
+        if not self._connected:
+            return {
+                "ok": False,
+                "status": "disconnected",
+                "hits": {},
+                "scans": {},
+                "error": "IB Gateway 未连接",
+                "scanned_at": "",
+                "cached": False,
+            }
+        codes = [c for c in (scan_codes or [k for k, _ in SCANNER_CHANNELS]) if c in SCANNER_LABELS][:4]
+        self.scanner_calls.append({"codes": codes, "min_mcap_usd": min_mcap_usd, "rows_per_scan": rows_per_scan})
+        hits: dict[str, dict[str, Any]] = {}
+        scans: dict[str, dict[str, Any]] = {}
+        for code in codes:
+            label = SCANNER_LABELS[code]
+            syms = list(self._scanner_results.get(code) or [])[: min(50, int(rows_per_scan))]
+            scans[code] = {"label": label, "count": len(syms), "done": True, "error": ""}
+            for idx, sym in enumerate(syms, start=1):
+                slot = hits.setdefault(sym, {"tags": [], "ranks": {}, "company": ""})
+                if label not in slot["tags"]:
+                    slot["tags"].append(label)
+                slot["ranks"][code] = idx
+        return {
+            "ok": True,
+            "status": "ok",
+            "hits": hits,
+            "scans": scans,
+            "error": "",
+            "scanned_at": "2026-12-07 10:30:00 ET",
+            "cached": False,
+        }
 
 
 def empty_detail_state(symbol: str) -> dict:

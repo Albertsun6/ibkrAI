@@ -100,7 +100,7 @@ names:
     en: ""
   "ACN":
     zh: "埃森哲"
-    en: ""
+    en: "Accenture plc Class A Ordinary Shares (Ireland)"
   "LIN":
     zh: "林德"
     en: ""
@@ -337,7 +337,7 @@ names:
     en: ""
   "PANW":
     zh: "帕洛阿尔托网络"
-    en: ""
+    en: "Palo Alto Networks Inc."
   "MDLZ":
     zh: "亿滋"
     en: ""
@@ -929,3 +929,29 @@ names:
   "MOD":
     zh: "摩丁制造"
     en: "Modine Manufacturing Company"
+
+# 模块 1.3.2 全市场无偏主池自动补齐
+  "CBRS":
+    zh: ""
+    en: "Cerebras Systems Inc."
+  "MRNA":
+    zh: ""
+    en: "Moderna Inc."
+  "SKHY":
+    zh: ""
+    en: "SK hynix Inc."
+  "OKTA":
+    zh: ""
+    en: "Okta Inc."
+  "P":
+    zh: ""
+    en: "Everpure Inc."
+  "CIEN":
+    zh: ""
+    en: "Ciena Corporation"
+  "TER":
+    zh: ""
+    en: "Teradyne Inc."
+  "GLW":
+    zh: ""
+    en: "Corning Incorporated"

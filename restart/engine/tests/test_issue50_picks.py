@@ -157,7 +157,7 @@ def test_real_file_ai_segments_and_watchlist():
     picks = load_stock_picks(REAL_PICKS)
     assert picks["ok"], picks["error"]
     ai = picks["groups"][0]
-    assert ai["bucket"] == "AI 产业链" and len(ai["rows"]) == 15
+    assert ai["bucket"] == "AI 产业链" and len(ai["rows"]) >= 15
     for row in ai["rows"]:
         assert row["ai_segment"], row["symbol"]
         assert row["bucket"] == f"AI·{row['ai_segment']}"

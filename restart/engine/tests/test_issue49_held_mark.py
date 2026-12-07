@@ -110,7 +110,7 @@ def _row(section: str, symbol: str) -> str:
 def test_list_pages_shade_held_rows_and_leave_other_lists_alone(engine, fake):
     fake.set_positions(
         [
-            Position("AAPL", 265598, qty=12, sec_type="STK", market_price=190, market_value=2280),
+            Position("NVDA", 4815747, qty=12, sec_type="STK", market_price=190, market_value=2280),
             Position(
                 "NOK",
                 1,
@@ -130,21 +130,21 @@ def test_list_pages_shade_held_rows_and_leave_other_lists_alone(engine, fake):
     picks = _section(html, "picks", "watch")
     names = html[html.index('id="help-names"') : html.index('id="stream-status"')]
     watch = _section(html, "watch", "stock")
-    aapl = _row(picks, "AAPL")
-    symbol_cell = aapl[aapl.index('data-k="symbol"') : aapl.index("</td>", aapl.index('data-k="symbol"'))]
-    assert "is-held" in aapl
+    nvda = _row(picks, "NVDA")
+    symbol_cell = nvda[nvda.index('data-k="symbol"') : nvda.index("</td>", nvda.index('data-k="symbol"'))]
+    assert "is-held" in nvda
     assert 'title="正股 12 股"' in symbol_cell
     assert "期权" not in symbol_cell
-    assert "held-mark" not in aapl
-    msft = _row(picks, "MSFT")
-    assert "is-held" not in msft
+    assert "held-mark" not in nvda
+    tsla = _row(picks, "TSLA")
+    assert "is-held" not in tsla
     nok = _row(watch, "NOK")
     assert "is-held" in nok
     assert 'title="期权 2 张"' in nok
     assert "正股" not in nok.split("</td>", 1)[0]
-    assert "is-held" in _row(names, "AAPL")
-    assert 'title="正股 12 股"' in _row(names, "AAPL")
-    assert "is-held" not in _row(names, "MSFT")
+    assert "is-held" in _row(names, "NVDA")
+    assert 'title="正股 12 股"' in _row(names, "NVDA")
+    assert "is-held" not in _row(names, "TSLA")
     assert 'title="期权 2 张"' in _row(names, "NOK")
 
     for page_id, next_id in (("positions", "orders"), ("orders", "fills")):

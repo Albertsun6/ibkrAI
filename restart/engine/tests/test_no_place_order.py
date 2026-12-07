@@ -183,11 +183,13 @@ def test_eclient_allowlist_runtime():
     assert_allowed("reqCompletedOrders")
     with pytest.raises(OrderSubmitForbidden):
         assert_allowed("reqGlobalCancel")
-    # #52 第一版把 reqContractDetails / reqHistoricalData 加进了只读名单；其余查询仍不放。
+    # #52 第一版把 reqContractDetails / reqHistoricalData 加进了只读名单；ADR-0014 新增只读 Scanner 频道。
+    assert_allowed("reqScannerSubscription")
+    assert_allowed("cancelScannerSubscription")
     with pytest.raises(MethodNotAllowed):
         assert_allowed("reqFundamentalData")
     with pytest.raises(MethodNotAllowed):
-        assert_allowed("reqScannerSubscription")
+        assert_allowed("reqWshMetaData")
 
     class Dummy:
         def reqPositions(self) -> str:
@@ -196,14 +198,14 @@ def test_eclient_allowlist_runtime():
         def reqCompletedOrders(self, api_only: bool) -> str:
             return f"completed:{api_only}"
 
-        def reqScannerSubscription(self) -> None:
+        def reqWshMetaData(self) -> None:
             raise AssertionError("不该走到真方法")
 
     wrapped = AllowlistedClient(Dummy())
     assert wrapped.reqPositions() == "ok"
     assert wrapped.reqCompletedOrders(False) == "completed:False"
     with pytest.raises(MethodNotAllowed):
-        wrapped.reqScannerSubscription()
+        wrapped.reqWshMetaData()
 
 
 def test_verify_readonly_script_never_binds():

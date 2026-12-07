@@ -154,7 +154,7 @@ def test_refresh_existing_spreads_preserves_all_groups():
         "samples": 3,
         "quotes": {
             "NVDA": {"spread_pct": 0.015, "n": 3},
-            "NEM": {"spread_pct": 0.042, "n": 3},
+            "TSLA": {"spread_pct": 0.042, "n": 3},
         },
     }
     merged, updated, total = mod.apply_live_spreads(picks_doc, quotes_doc)

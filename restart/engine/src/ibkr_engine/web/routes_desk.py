@@ -27,6 +27,7 @@ from ibkr_engine.picks_volatility import (
 )
 from ibkr_engine.stock_detail import normalize_symbol
 from ibkr_engine import stock_picks
+from ibkr_engine.universe_scanner import load_largecap_universe, merge_universe_with_radar
 from ibkr_engine.table_config import (
     DESK_TABLE_PAGES,
     desk_tables_path,
@@ -240,6 +241,55 @@ def register_desk_routes(
         body["scanned_at"] = scanned_at
         return body
 
+    _universe_radar_cache: dict[str, Any] = {"doc": None}
+
+    def _universe_payload(radar_override: dict[str, Any] | None = None) -> dict[str, Any]:
+        universe_doc = load_largecap_universe(engine.cfg.universe_largecap_path)
+        picks = stock_picks.load_stock_picks(engine.cfg.stock_picks_path)
+        picks_syms = {
+            str(r.get("symbol") or "").upper()
+            for r in (picks.get("rows") or [])
+            if isinstance(r, dict) and r.get("symbol")
+        }
+        watch_syms = {
+            str(s or "").upper()
+            for s in ((engine.watchlist_public() or {}).get("symbols") or [])
+            if s
+        }
+        radar_doc = radar_override if radar_override is not None else _universe_radar_cache.get("doc")
+        merged = merge_universe_with_radar(
+            universe_doc,
+            radar_doc,
+            picks_syms=picks_syms,
+            watch_syms=watch_syms,
+        )
+        merged["screening"] = load_screening_config(engine.cfg.data_dir, engine.cfg.config_path)
+        merged["connected"] = bool(engine.broker.is_connected())
+        return merged
+
+    @app.get("/api/picks/universe")
+    def api_picks_universe() -> dict[str, Any]:
+        """只读全市场百亿底池（可选叠加上次盘中雷达内存快照）。不连 IB，不排队历史 K 线。"""
+        return _universe_payload()
+
+    @app.post("/api/picks/universe-scan")
+    def api_picks_universe_scan() -> dict[str, Any]:
+        """人工触发 L1 盘中 IBKR Scanner 4 路瞬时雷达并与 L0 内存 Join。离线自动降级只读 L0，不排 detail_feed。"""
+        screening = load_screening_config(engine.cfg.data_dir, engine.cfg.config_path)
+        min_mcap_usd = float(screening.get("min_mcap_yi_usd") or 100.0) * 100_000_000.0
+        scan_fn = getattr(engine.broker, "scanner_snapshot", None)
+        if callable(scan_fn):
+            radar = scan_fn(min_mcap_usd=min_mcap_usd)
+        else:
+            radar = {"ok": False, "status": "disconnected", "hits": {}, "error": "scanner unsupported", "scanned_at": ""}
+        if isinstance(radar, dict) and radar.get("ok"):
+            _universe_radar_cache["doc"] = radar
+            return _universe_payload(radar)
+        fallback = dict(radar) if isinstance(radar, dict) else {"ok": False, "status": "disconnected", "hits": {}}
+        if fallback.get("status") == "disconnected":
+            fallback["status"] = "offline_l0_only"
+        return _universe_payload(fallback)
+
     @app.get("/api/list-columns")
     def api_list_columns() -> dict[str, Any]:
         """三页列配置。打开面板就能改，不看登录。"""
@@ -309,6 +359,7 @@ def register_desk_routes(
             str(body.get("symbol") or ""),
             con_id=_watch_con_id(body.get("con_id")),
             sec_type=str(body.get("sec_type") or body.get("secType") or ""),
+            auto_pick=bool(body.get("auto_pick")),
         )
         return JSONResponse(result, status_code=200 if result.get("ok") else 400)
 
