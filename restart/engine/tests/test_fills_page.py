@@ -65,9 +65,10 @@ def test_legacy_friday_fills_show_from_db_while_disconnected(engine):
     assert engine.broker.is_connected() is False
 
     snap = engine.snapshot()
-    assert snap["fills_default_day"] == "2026-10-02"
+    # 2026-10-05T00:44Z = 美东周日 20:44 ET，按 23×5 交易日归属规则顺延至周一 2026-10-05（ADR-0010）
+    assert snap["fills_default_day"] == "2026-10-05"
     assert len(snap["fills"]) == 14
-    assert {row["us_session"] for row in snap["fills"]} == {"2026-10-02"}
+    assert {row["us_session"] for row in snap["fills"]} == {"2026-10-05"}
     assert all(row["time_hkt"] == "2026-10-05 08:44:00" for row in snap["fills"])
     assert all(row["source_zh"] == "" for row in snap["fills"])
     assert all(row["perm_id_zh"] == "" for row in snap["fills"])
@@ -83,14 +84,14 @@ def test_legacy_friday_fills_show_from_db_while_disconnected(engine):
     assert ">成交</a>" in page
     assert ">订单</a>" in page
     assert "挂单成交" not in page
-    assert 'id="fills-from"' in fills and 'value="2026-10-02"' in fills
+    assert 'id="fills-from"' in fills and 'value="2026-10-05"' in fills
     assert 'id="fills-to"' in fills
     assert fills.count("data-exec=") == 14
     assert "买入" in fills and "卖出" in fills
     assert "时间（香港）" in fills and "美股交易日" in fills
     assert "成交价" in fills and "已实现盈亏" in fills and "permId" in fills
     assert "2026-10-05 08:44:00" in fills
-    assert "2026-10-02" in fills
+    assert "2026-10-05" in fills
 
 
 def test_live_fill_written_once_and_commission_attaches(engine, fake):

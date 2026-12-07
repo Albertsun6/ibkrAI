@@ -116,6 +116,7 @@
       tif: "DAY",
       gtd: "",
       rth: false,
+      childRth: false,
       adv: false,
       tp: false,
       tpPx: 0,
@@ -370,7 +371,8 @@
         trailing_percent: (state.type === "TRAIL" || state.type === "TRAIL LIMIT") && state.trailMode === "pct" ? state.trailVal : null,
         trail_amount: (state.type === "TRAIL" || state.type === "TRAIL LIMIT") && state.trailMode === "amt" ? state.trailVal : null,
         lmt_price_offset: state.type === "TRAIL LIMIT" ? state.lmtOffset : null,
-        tif: state.tif, good_till_date: state.tif === "GTD" ? state.gtd : "", outside_rth: state.secType === "STK" && state.rth,
+        tif: state.tif, good_till_date: state.tif === "GTD" ? state.gtd : "",
+        outside_rth: state.secType === "STK" && state.rth, child_outside_rth: state.secType === "STK" && !!state.childRth,
         take_profit: isOca ? !!state.ocaTp : (canChild && state.tp), take_profit_price: state.tpPx,
         stop_loss: isOca ? !!state.ocaSl : (canChild && state.sl), stop_loss_price: state.slPx, stop_loss_limit: state.slLmt || state.slPx,
         conditions: isOca ? [] : state.conds.map((row) => ({ k: row.k, op: row.op || "ge", v: row.v, conj: row.conj || "and" })),
@@ -584,16 +586,8 @@
     }
 
     function presetsPopoverHtml() {
-      if (!state.presetsOpen) return "";
-      const sec = state.secType;
-      const cur = (state.presets && state.presets[sec]) || { default_qty: sec === "OPT" ? 1 : 100, order_type: "LMT", tif: "DAY", price_mode: "mid" };
-      const typeOpts = (sec === "OPT" ? ["LMT"] : ["LMT", "STP LMT", "TRAIL", "TRAIL LIMIT", "LOC", "STP"])
-        .map((c) => `<option value="${c}"${c === cur.order_type ? " selected" : ""}>${c}</option>`).join("");
-      const tifOpts = ["DAY", "GTC", "GTD"].map((t) => `<option value="${t}"${t === cur.tif ? " selected" : ""}>${t}</option>`).join("");
-      const pmRow = sec === "OPT"
-        ? `<div class="ot-pr-row"><label>期权默认报价</label><select data-pf="price_mode">${[["mid", "Mid"], ["bid", "买一"], ["ask", "卖一"], ["natural", "对手"]].map(([k, lb]) => `<option value="${k}"${cur.price_mode === k ? " selected" : ""}>${lb}</option>`).join("")}</select></div>`
-        : "";
-      return `<div class="ot-preset-pop"><div class="ot-pr-hd"><span>${sec === "OPT" ? "期权" : "正股"}默认预设</span><button type="button" data-o="presetclose" class="otx">×</button></div><div class="ot-pr-row"><label>默认数量</label><input class="num" type="number" min="1" max="100000" data-pf="default_qty" value="${esc(cur.default_qty)}"></div><div class="ot-pr-row"><label>默认类型</label><select data-pf="order_type">${typeOpts}</select></div><div class="ot-pr-row"><label>默认有效期</label><select data-pf="tif">${tifOpts}</select></div>${pmRow}<div class="ot-pr-ft"><button type="button" class="otqbtn" data-o="presetreset">恢复默认</button><button type="button" class="otqbtn primary" data-o="presetsave">保存预设</button></div></div>`;
+      const h = optHelper();
+      return h && h.presetsPopoverHtml ? h.presetsPopoverHtml(state, esc) : "";
     }
 
     function optionBoxHtml() {
@@ -704,15 +698,14 @@
         if (state.type === "STP LMT" || state.type === "LIT") f += row("触发价", step("stp", f2(state.stp)));
         f += row(state.type === "STP LMT" || state.type === "LIT" ? "限价" : "价格", step("lmt", f2(state.lmt)));
       }
+      if (optHelper() && optHelper().extendedHoursMainHtml) f += optHelper().extendedHoursMainHtml(state, row);
       let g = state.secType === "STK" ? `<div class="otba num"><span>卖一 <b class="down">${f2(state.ask)}</b></span><span>买一 <b class="up">${f2(state.bid)}</b></span></div>` : "";
       const tifs = state.tifs.length ? state.tifs : [{ id: "DAY", enabled: true }, { id: "GTC", enabled: true }, { id: "IOC", enabled: true }, { id: "GTD", enabled: true }];
       g += row("有效期", `<div class="oseg">${tifs.map((t) => `<button type="button" data-o="tif" data-v="${t.id}" class="${state.tif === t.id ? "on" : ""}"${t.enabled ? "" : " disabled"}>${t.id}</button>`).join("")}</div>`);
       if (state.tif === "GTD") g += row("截止", `<input class="otime" data-f="gtd" type="datetime-local" value="${esc(state.gtd || defaultTime())}">`);
-      const noRth = state.secType === "OPT" || (state.type !== "LMT" && state.type !== "STP LMT");
-      g += row("", `<label class="ock${noRth ? " dis" : ""}"><input type="checkbox" data-f="rth"${state.rth && !noRth ? " checked" : ""}${noRth ? " disabled" : ""}>盘前盘后</label>`);
       const attach = (state.side === "buy" || (state.secType === "OPT" && state.side === "sell")) && state.type === "LMT" && state.intent === "open";
       const child = (k, t) => `<div class="otr otch"><label class="ock${attach ? "" : " dis"}"><input type="checkbox" data-f="${k}"${state[k] && attach ? " checked" : ""}${attach ? "" : " disabled"}>${t}</label><div class="otc">${state[k] && attach ? step(k + "Px", f2(state[k + "Px"])) + `<span class="otd num" data-d="${k}"></span>` : ""}</div></div>`;
-      g += child("tp", "止盈") + child("sl", "止损") + condHtml();
+      g += child("tp", "止盈") + child("sl", "止损") + (optHelper() && optHelper().childOutsideRthHtml ? optHelper().childOutsideRthHtml(state, row, attach) : "") + condHtml();
       const mult = state.secType === "OPT" ? 100 : 1;
       g += `<div class="otr ottot"><label>${state.secType === "OPT" ? "预估权利金" : "预估金额"}</label><div class="otc"><b class="num" data-d="tot">${fMoney(Math.abs(refPrice() * state.qty * mult))} USD</b></div></div>`;
       if (optHelper() && optHelper().riskSnapshotHtml) f += optHelper().riskSnapshotHtml(state, fMoney);
@@ -1097,7 +1090,8 @@
       if (f === "undTrigOp") { state.undTrigOp = t.value === "ge" ? "ge" : "le"; return; }
       if (f === "condCancel") { state.condCancel = t.checked; return; }
       if (f === "condRth") { state.condIgnoreRth = t.checked; return; }
-      if (f === "rth") { state.rth = t.checked; return; }
+      if (f === "rth") { state.rth = t.checked; render(); return; }
+      if (f === "childRth") { state.childRth = t.checked; return; }
       if (f === "type") {
         const picked = state.types.find((row) => row.code === t.value);
         if (!picked || !picked.enabled) { render(); return; }

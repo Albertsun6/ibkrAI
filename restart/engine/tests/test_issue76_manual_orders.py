@@ -401,10 +401,11 @@ def test_parse_hong_kong_and_monday_morning_session(engine, fake, clock):
     )
     engine.start()
     rows = {row["exec_id"]: row for row in engine.snapshot()["executions_today"]}
-    assert "ex-fri" in rows
-    assert "ex-sun" not in rows
-    assert rows["ex-fri"]["perm_id"] == 301
-    assert rows["ex-fri"]["client_id"] == 0
+    # 23×5：美东周日 21:00 ET 已进入周一 2026-10-05 夜盘，当日成交展示归属周一的 ex-sun，不混入上周五 ex-fri
+    assert "ex-sun" in rows
+    assert "ex-fri" not in rows
+    assert rows["ex-sun"]["perm_id"] == 302
+    assert rows["ex-sun"]["client_id"] == 0
     saved = engine.store.observe_execution(
         ObservedExecution(
             "ex-db",

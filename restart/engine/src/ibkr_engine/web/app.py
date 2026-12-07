@@ -41,6 +41,7 @@ from ibkr_engine.web.push import (
 from ibkr_engine.web.routes_ai import register_ai_routes
 from ibkr_engine.web.routes_assistant import _confirm_command, _pending_public, register_assistant_routes
 from ibkr_engine.web.routes_desk import register_desk_routes
+from ibkr_engine.web.routes_diagnostics import register_diagnostics_routes
 from ibkr_engine.web.routes_ledger import register_ledger_routes
 from ibkr_engine.web.routes_options import register_options_routes
 from ibkr_engine.web.routes_orders import register_orders_routes
@@ -278,6 +279,7 @@ def create_app(engine: Engine) -> FastAPI:
             "quotes_delayed": st.quotes_delayed,
             "request_stats": st.request_stats or {},
             "ib_alarms": st.ib_alarms or [],
+            "api_health": st.api_health or {},
             "client_id": engine.cfg.ib_client_id,
             "master_client_id": engine.cfg.master_client_id,
             "last_foreign_order_at": _last_foreign_order_at(engine),
@@ -427,6 +429,7 @@ def create_app(engine: Engine) -> FastAPI:
         deny_panel_api=deny_panel_api,
     )
     register_assistant_routes(app, engine, api_limiter=api_limiter, ip_of=ip_of)
+    register_diagnostics_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
 
     return app
 

@@ -681,15 +681,18 @@ async def dispatch_local_fixed_intent(
     if trace_err:
         return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": trace_err}
 
+    spoken_ext = any(k in norm for k in ("夜盘", "盘前", "盘后", "盘外", "全时段"))
+    sec_eff = str(slots.get("sec_type") or "STK").strip().upper() or "STK"
     order_req: dict[str, Any] = {
         "symbol": str(slots.get("symbol") or "").strip().upper(),
-        "sec_type": str(slots.get("sec_type") or "STK").strip().upper() or "STK",
+        "sec_type": sec_eff,
         "side": str(slots.get("side") or "").strip().upper(),
         "intent": str(slots.get("intent") or "open").strip().lower() or "open",
         "qty": slots.get("qty"),
         "order_type": str(slots.get("order_type") or "LMT").strip().upper() or "LMT",
         "limit_price": None if use_bbo and slots.get("limit_price") in (None, "", 0) else slots.get("limit_price"),
         "price_mode": "natural" if use_bbo and slots.get("limit_price") in (None, "", 0) else "",
+        "outside_rth": bool(spoken_ext and sec_eff == "STK"),
         "stop_price": slots.get("stop_price"),
         "take_profit_price": slots.get("take_profit_price"),
         "stop_loss_price": slots.get("stop_loss_price"),

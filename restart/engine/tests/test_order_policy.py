@@ -121,14 +121,14 @@ def test_rule_overnight_only_when_explicit():
     sneaky = apply_order_policy(_spec(tif="OVT"), now=NOW, qty=1, raw_limit=10)
     assert not sneaky.ok
     overnight = apply_order_policy(_spec(overnight=True, tif="GTC"), now=NOW, qty=1, raw_limit=10)
-    assert not overnight.ok or overnight.tif == "OVT"
-    assert any("不能 GTC" in err or overnight.tif == "OVT" for err in overnight.errors + [""])
-    # 显式隔夜 + GTC 必须失败；显式隔夜 + 限价则收成 OVT。
+    assert not overnight.ok
     assert any("不能 GTC" in err for err in overnight.errors)
+    # 23×5 SMART 单轨：显式隔夜 + 限价收成 DAY + outside_rth=True（退役 OVT）。
     ok = apply_order_policy(_spec(overnight=True), now=NOW, qty=1, raw_limit=10)
     assert ok.ok
     assert ok.order_type == "LMT"
-    assert ok.tif == "OVT"
+    assert ok.tif == "DAY"
+    assert ok.outside_rth is True
 
 
 def test_rule_preview_fields_and_margin_unavailable():

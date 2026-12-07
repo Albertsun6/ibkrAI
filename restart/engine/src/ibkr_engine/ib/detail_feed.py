@@ -41,7 +41,7 @@ from zoneinfo import ZoneInfo
 
 from ibkr_engine.bar_freshness import bars_cover_returns
 from ibkr_engine.chart_math import DAY_SERIES_KEY, series_ttl, spec_for
-from ibkr_engine.us_session import last_us_equity_session
+from ibkr_engine.us_session import is_us_equity_extended_open, last_us_equity_session
 from ibkr_engine.expected_range import normalize_iv
 from ibkr_engine.ib.decimals import ib_size
 
@@ -70,8 +70,8 @@ GENERIC_TICKS = "165,106"
 # 1 的「YYYYMMDD HH:MM:SS」是 Gateway 登录时区的墙钟，不是合约时区，也不是美东。
 FORMAT_DATE_DAILY = 1
 FORMAT_DATE_INTRADAY = 2
-# 旧分钟缓存按登录时区墙钟存过 date/time，没有时区，无法改回美东。升到 2 后丢掉这些档。
-INTRADAY_STAMP_REV = 2
+# 旧分钟缓存按登录时区墙钟或双轨 OVERNIGHT 存过，升到 3 后丢掉旧分钟缓存以切换 23×5 SMART 单轨。
+INTRADAY_STAMP_REV = 3
 _DATE_ONLY_BAR_SIZES = frozenset({"1 day", "1 week", "1 month"})
 
 # 详情页用到的 tick 编号（IB TickType）。实时与延时各一套。
@@ -125,11 +125,8 @@ def market_cache_file(cache_dir: Path | str, symbol: str) -> Path:
 
 
 def us_session_open(moment: datetime | None = None) -> bool:
-    now = (moment or datetime.now(timezone.utc)).astimezone(ET)
-    if now.weekday() >= 5:
-        return False
-    minutes = now.hour * 60 + now.minute
-    return 9 * 60 + 30 <= minutes < 16 * 60
+    """23×5 全时段开市判定（夜盘/盘前/盘中/盘后为 True，日切/周末/假日为 False）。"""
+    return is_us_equity_extended_open(moment or datetime.now(timezone.utc))
 
 
 def bars_ttl(wall: float) -> float:
@@ -417,6 +414,7 @@ class DetailFeed:
         wall: Callable[[], float] = time.time,
     ) -> None:
         self.cache_dir = Path(cache_dir) if cache_dir else None
+        self.api_health: Any = None
         self._clock = clock
         self._wall = wall
         # RLock：ibapi 可能在 send 里同步回调 error。
@@ -546,8 +544,8 @@ class DetailFeed:
                 ovn_fresh = bool(ovn.bars_at and wall - ovn.bars_at < ovn_ttl)
                 ovn_error = ovn.error or st.ovn_contract_error
                 in_flight = ovn.req is not None or st.ovn_contract_req is not None
-                # 合约或 K 线还没回来、也还没失败：先当加载中，不要写成「没有夜盘」。
-                ovn_loading = in_flight or (not ovn.bars and not ovn_error and not ovn.bars_at)
+                # 23×5 SMART 单轨下不再单独发 OVERNIGHT 合约/历史请求，仅在显式在途时标 loading。
+                ovn_loading = in_flight
             ext_smart, ext_ovn = self._quote_extended_locked(st)
             return {
                 "symbol": sym,
@@ -934,6 +932,17 @@ class DetailFeed:
             st.contract = best
             st.contract_at = self._wall()
             st.contract_error = ""
+            if self.api_health is not None:
+                try:
+                    self.api_health.inspect_contract_schedule(
+                        st.symbol,
+                        str(best.get("trading_hours") or ""),
+                        fetched_at=st.contract_at,
+                        from_cache=False,
+                        now_wall=st.contract_at,
+                    )
+                except Exception:
+                    pass
             if best["con_id"] and not st.con_id:
                 st.con_id = best["con_id"]
             new_con = int(st.con_id or int(best.get("con_id") or 0))
@@ -1249,90 +1258,14 @@ class DetailFeed:
         return [], []
 
     def _maybe_overnight_contract_locked(self, st: _Sym, send, next_req, make_contract, t: float, wall: float) -> None:
-        if not st.want_overnight or st.ovn_contract_req is not None:
-            return
-        if st.ovn_contract_at and wall - st.ovn_contract_at <= CONTRACT_TTL_SEC:
-            return
-        if t < st.ovn_contract_retry_at:
-            return
-        primary = str(st.contract.get("primary_exchange") or "")
-        if not st.contract_at and not primary:
-            return
-        if st.contract_error and not primary and not st.ovn_contract_at:
-            st.ovn_contract_error = st.ovn_contract_error or "没有主交易所，夜盘合约未请求"
-            return
-        req = next_req()
-        contract = _call_contract(make_contract, st.symbol, 0, exchange="OVERNIGHT", primary_exchange=primary)
-        entry = (st.symbol, "ovncon")
-        st.ovn_contract_req = req
-        st.ovn_contract_sent = t
-        st.ovn_rows = []
-        st.ovn_contract_error = ""
-        self._by_req[req] = entry
-        ok = False
-        try:
-            ok = bool(send("reqContractDetails", req, contract, now=t))
-        finally:
-            if not ok and self._by_req.get(req) == entry:
-                self._by_req.pop(req, None)
-                if st.ovn_contract_req == req:
-                    st.ovn_contract_req = None
-                    st.ovn_contract_sent = 0.0
+        # 23×5 SMART 单轨已覆盖 21:00–20:00 ET 全时段，退役独立 OVERNIGHT 合约查询（ADR-0010）。
+        del st, send, next_req, make_contract, t, wall
+        return
 
     def _maybe_overnight_hist_locked(self, st: _Sym, send, next_req, make_contract, t: float, wall: float) -> None:
-        if not st.want_overnight:
-            return
-        extra = st.extras.get(f"{st.active_key}|ovn")
-        if extra is None:
-            return
-        if st.ovn_contract_error and not st.ovn_contract_at:
-            return
-        if not st.ovn_contract_at:
-            return
-        slow = bars_ttl(wall)
-        moment = datetime.fromtimestamp(wall, tz=timezone.utc)
-        ttl = series_ttl(extra.bar_size, us_session_open(moment), slow)
-        fresh = extra.bars_at and wall - extra.bars_at < ttl
-        if fresh or extra.req is not None or self._symbol_hist_busy(st):
-            return
-        if self._extra_wait_locked(st, extra, t) != 0:
-            return
-        primary = str(st.ovn_contract.get("primary_exchange") or st.contract.get("primary_exchange") or "")
-        req = next_req()
-        contract = _call_contract(make_contract, st.symbol, 0, exchange="OVERNIGHT", primary_exchange=primary)
-        entry = (st.symbol, "xbar", extra.key)
-        prev_last_sent = st.bars_last_sent
-        extra.req = req
-        extra.sent = t
-        extra.buf = []
-        extra.error = ""
-        st.bars_last_sent = t
-        self._by_req[req] = entry
-        ok = False
-        try:
-            ok = bool(
-                send(
-                    "reqHistoricalData",
-                    req,
-                    contract,
-                    "",
-                    extra.duration,
-                    extra.bar_size,
-                    WHAT_TO_SHOW,
-                    0,
-                    FORMAT_DATE_INTRADAY,
-                    False,
-                    [],
-                    now=t,
-                )
-            )
-        finally:
-            if not ok and self._by_req.get(req) == entry:
-                self._by_req.pop(req, None)
-                if extra.req == req:
-                    extra.req = None
-                    extra.sent = 0.0
-                st.bars_last_sent = prev_last_sent
+        # 23×5 SMART useRTH=0 已直接返回夜盘+盘前+盘中+盘后四时段分钟 K，退役独立 OVERNIGHT 历史请求。
+        del st, send, next_req, make_contract, t, wall
+        return
         if ok:
             self._hist_sent.append(t)
 
@@ -1505,11 +1438,75 @@ class DetailFeed:
         if not st.contract and isinstance(raw.get("contract"), dict):
             st.contract = dict(raw["contract"])
             st.contract_at = float(raw.get("contract_at") or 0.0)
+            if self.api_health is not None:
+                try:
+                    chk = self.api_health.inspect_contract_schedule(
+                        st.symbol,
+                        str(st.contract.get("trading_hours") or ""),
+                        fetched_at=st.contract_at,
+                        from_cache=True,
+                        now_wall=self._wall(),
+                    )
+                    if chk.get("stale_cache"):
+                        st.contract_at = 0.0
+                except Exception:
+                    pass
             if not st.con_id:
                 st.con_id = int(st.contract.get("con_id") or 0)
         if not st.ovn_contract and isinstance(raw.get("overnight_contract"), dict):
             st.ovn_contract = dict(raw["overnight_contract"])
             st.ovn_contract_at = float(raw.get("overnight_contract_at") or 0.0)
+
+    def purge_stale_contract_caches(self) -> int:
+        """安全自愈：清理内存与磁盘中过期的旧版 16h（0400-2000）合约缓存时间戳，触发下次重拉 23×5 合约。"""
+        purged = 0
+        wall = self._wall()
+        with self._lock:
+            for st in self._syms.values():
+                if not st.contract or not st.contract_at:
+                    continue
+                if self.api_health is not None:
+                    chk = self.api_health.inspect_contract_schedule(
+                        st.symbol,
+                        str(st.contract.get("trading_hours") or ""),
+                        fetched_at=st.contract_at,
+                        from_cache=True,
+                        now_wall=wall,
+                    )
+                    if chk.get("stale_cache"):
+                        st.contract_at = 0.0
+                        self._save_disk_locked(st)
+                        purged += 1
+            if self.cache_dir is not None and self.cache_dir.is_dir() and self.api_health is not None:
+                for path in self.cache_dir.glob("*.json"):
+                    try:
+                        raw = json.loads(path.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        continue
+                    if not isinstance(raw, dict):
+                        continue
+                    contract = raw.get("contract")
+                    cat = float(raw.get("contract_at") or 0.0)
+                    if not isinstance(contract, dict) or cat <= 0:
+                        continue
+                    sym = str(raw.get("symbol") or path.stem)
+                    chk = self.api_health.inspect_contract_schedule(
+                        sym,
+                        str(contract.get("trading_hours") or ""),
+                        fetched_at=cat,
+                        from_cache=True,
+                        now_wall=wall,
+                    )
+                    if chk.get("stale_cache"):
+                        raw["contract_at"] = 0.0
+                        try:
+                            tmp = path.with_suffix(".tmp")
+                            tmp.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+                            os.replace(tmp, path)
+                            purged += 1
+                        except OSError:
+                            pass
+        return purged
 
     def _save_disk_locked(self, st: _Sym) -> None:
         path = self._cache_path(st.symbol)

@@ -175,14 +175,21 @@ def test_quote_labels_follow_no_live_rules():
     assert extended["last_text"] == "188.00"
     assert "盘前" in extended["ext_text"] and "191.00" in extended["ext_text"]
     overnight = decorate_watch_quote(
-        Quote("AAPL", 1, last=191.0, close=188.0),
+        Quote("AAPL", 1, last=191.0, close=188.0, market_data_type=1),
         session=sunday_night,
         connected=True,
         now=now,
     )
-    assert overnight["ext_text"] == ""
+    assert "夜盘" in overnight["ext_text"] and "191.00" in overnight["ext_text"]
     assert overnight["source"] == "close"
     assert overnight["last_text"] == "188.00"
+    overnight_frozen = decorate_watch_quote(
+        Quote("AAPL", 1, last=191.0, close=188.0, market_data_type=2),
+        session=sunday_night,
+        connected=True,
+        now=now,
+    )
+    assert overnight_frozen["ext_text"] == ""
     gray = decorate_watch_quote(
         Quote("AAPL", 1, last=190.0, close=188.0),
         session=weekend,

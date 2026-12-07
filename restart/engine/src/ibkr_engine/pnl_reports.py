@@ -109,6 +109,12 @@ def _normalize_fill(raw: Any) -> dict[str, Any] | None:
         return None
     dt_utc = _parse_utc_dt(row)
     utc_date = dt_utc.date().isoformat() if dt_utc else str(row.get("us_session") or "")[:10]
+    from ibkr_engine.us_session import equity_trade_date
+
+    us_trade_date = (
+        str(row.get("trade_date") or "").strip()[:10]
+        or (equity_trade_date(dt_utc).isoformat() if dt_utc else str(row.get("us_session") or "")[:10])
+    )
     utc_time = dt_utc.strftime("%H:%M:%S") if dt_utc else ""
     utc_ts = dt_utc.isoformat() if dt_utc else ""
     side_raw = str(row.get("side") or "").strip().upper()
@@ -144,6 +150,7 @@ def _normalize_fill(raw: Any) -> dict[str, Any] | None:
         "currency": ccy,
         "multiplier": mult,
         "utc_date": utc_date,
+        "trade_date": us_trade_date,
         "utc_time": utc_time,
         "utc_ts": utc_ts,
         "perm_id": perm_id,

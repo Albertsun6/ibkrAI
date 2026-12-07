@@ -26,11 +26,13 @@ NO_OVERNIGHT_NOTE = "这只没有夜盘数据，只画盘前、盘中、盘后�
 OVERNIGHT_LOADING_NOTE = "夜盘还在向 IB 取，先画盘前、盘中、盘后。"
 OVERNIGHT_STALE_NOTE = "夜盘这次没更新，图上仍是上次取到的夜盘。"
 
-# SMART useRTH=0 的三段。夜盘不在这里写死。
+# 23×5 SMART useRTH=0 四时段边界（ADR-0010）：
+# 夜盘 21:00–04:00、盘前 04:00–09:30、盘中 09:30–16:00、盘后 16:00–20:00。
 _PRE_START = 4 * 60
 _RTH_START = 9 * 60 + 30
 _RTH_END = 16 * 60
 _POST_END = 20 * 60
+_OVERNIGHT_START = 21 * 60
 
 _RANGE = re.compile(r"(\d{8}):(\d{4})-(?:(\d{8}):)?(\d{4})")
 
@@ -182,7 +184,7 @@ def _prefer(left: dict, right: dict) -> dict:
 
 
 def _session_of(stamp: datetime | None, source: str, windows: list[tuple[datetime, datetime]]) -> str:
-    """夜盘边界以 tradingHours 为准。04:00–16:00 归盘前或盘中，避免夜盘收在 04:00 的那根盖住盘前。"""
+    """23×5 四时段判定：若显式提供 tradingHours windows 优先按其归夜盘；04:00–20:00 归盘前/盘中/盘后；21:00–04:00 归夜盘。"""
     if stamp is not None and _in_windows(stamp, windows):
         return "overnight"
     if stamp is not None:
@@ -191,39 +193,31 @@ def _session_of(stamp: datetime | None, source: str, windows: list[tuple[datetim
             return "pre"
         if _RTH_START <= minutes < _RTH_END:
             return "rth"
+        if _RTH_END <= minutes < _POST_END:
+            return "post"
+        if minutes >= _OVERNIGHT_START or minutes < _PRE_START:
+            return "overnight"
     if source == "overnight":
         return "overnight"
-    if stamp is None:
-        return ""
-    minutes = stamp.hour * 60 + stamp.minute
-    if _RTH_END <= minutes < _POST_END:
-        return "post"
     return ""
 
 
 def _trading_day(stamp: datetime, session: str, windows: list[tuple[datetime, datetime]]) -> str:
-    """夜盘归到它结束那天的常规交易日；其余用日历日。"""
+    """夜盘归到下一有效交易日；其余用日历日。"""
     if session == "overnight":
-        for start, end in windows:
-            if start <= stamp < end:
-                return end.date().isoformat()
+        if windows:
+            for start, end in windows:
+                if start <= stamp < end:
+                    return end.date().isoformat()
         return _fallback_trading_day(stamp).isoformat()
     return stamp.date().isoformat()
 
 
 def _fallback_trading_day(stamp: datetime):
-    """tradingHours 没盖住这根夜盘时，交易日从前一晚 20:00（周日 18:00）算到下一常规日。
+    """委托 us_session.equity_trade_date 统一归日（自动跳过周末与节假日）。"""
+    from ibkr_engine.us_session import equity_trade_date
 
-    只用于归日，不拿来判断夜盘几点开始。
-    """
-    start_hour = 18 if stamp.weekday() == 6 else 20
-    if stamp.hour >= start_hour:
-        day = stamp.date() + timedelta(days=1)
-    else:
-        day = stamp.date()
-    while day.weekday() >= 5:
-        day = day + timedelta(days=1)
-    return day
+    return equity_trade_date(stamp)
 
 
 def _in_windows(stamp: datetime, windows: list[tuple[datetime, datetime]]) -> bool:

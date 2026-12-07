@@ -48,7 +48,9 @@ def _parse_iso_date(raw: str | None) -> date | None:
 
 
 def infer_us_trade_date(row: dict[str, Any]) -> str:
-    """优先使用 Flex trade_date；否则从 exec_time 按美东交易日（20:00 ET 夜盘顺延下一工作日）推算。"""
+    """优先使用 Flex trade_date；否则委托 us_session.equity_trade_date 按 23×5 规则推算（自动跳过节假日）。"""
+    from ibkr_engine.us_session import equity_trade_date
+
     td = str(row.get("trade_date") or "").strip()[:10]
     if len(td) == 10 and _parse_iso_date(td) is not None:
         return td
@@ -62,16 +64,7 @@ def infer_us_trade_date(row: dict[str, Any]) -> str:
             continue
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        dt_et = dt.astimezone(ET)
-        d = dt_et.date()
-        wd = d.weekday()
-        if wd == 5:
-            d = d + timedelta(days=2)
-        elif wd == 6:
-            d = d + timedelta(days=1)
-        elif dt_et.hour >= 20:
-            d = d + timedelta(days=3 if wd == 4 else 1)
-        return d.isoformat()
+        return equity_trade_date(dt).isoformat()
     return str(row.get("utc_date") or "")[:10]
 
 

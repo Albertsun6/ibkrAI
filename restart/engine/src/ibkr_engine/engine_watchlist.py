@@ -246,7 +246,7 @@ class EngineWatchlistMixin:
             lookup_marks,
         )
         from ibkr_engine.stock_detail import normalize_symbol
-        from ibkr_engine.us_session import session_status
+        from ibkr_engine.us_session import equity_trade_date, session_status
 
         row_symbols: list[str] = list(self._desk_symbols)
         for raw in (extra_symbols or [])[:60]:
@@ -272,7 +272,7 @@ class EngineWatchlistMixin:
         stale = not connected
         if stale:
             session = {**session, "stale": True}
-        day = moment.date().isoformat()
+        day = equity_trade_date(moment).isoformat()
         board: dict[str, dict] = {}
         for symbol in symbols:
             board[symbol] = display_quote(

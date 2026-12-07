@@ -442,7 +442,7 @@ def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int =
     if int(parent_id or 0) == 0 and str(leg.get("role") or "") == "parent":
         order.outsideRth = bool(extra.get("outside_rth")) and sec_type != "OPT"
     else:
-        order.outsideRth = False
+        order.outsideRth = bool(leg.get("outside_rth")) and sec_type != "OPT"
     order.orderRef = permit.draft_id
     if permit.action == "whatif":
         order.whatIf = True

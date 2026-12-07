@@ -50,6 +50,9 @@ def positions_stamp_text(session: dict, latest: datetime | None) -> str:
     if kind == "early_close":
         when = _close_phrase(session)
         return f"行情截至 {when} · 早收盘 · 期权为收盘估值（约 3 分钟）"
+    if kind == "pause":
+        when = _close_phrase(session)
+        return f"行情截至 {when} · 日切休市（20:00–21:00 ET）· 期权为收盘估值"
     when = _close_phrase(session)
     return f"行情截至 {when} · 期权为 IB 估值（约 3 分钟）"
 
@@ -146,6 +149,13 @@ def _apply_extended(view: dict, quote: Any, overnight: Any, session: dict, nlv: 
         ext = _px(getattr(overnight, "last", 0) if overnight is not None else 0)
         if ext <= 0:
             ext = _px(getattr(overnight, "close", 0) if overnight is not None else 0)
+        if ext <= 0 and overnight is None:
+            # 23×5 SMART 单轨：未另订 OVERNIGHT 时，直接采用非冻结的 SMART 最新价/中间价
+            md = int(getattr(quote, "market_data_type", 0) or 0) if quote is not None else 0
+            if md != 2:
+                ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
+                if ext <= 0:
+                    ext = _stock_mid(quote)
     else:
         ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
         if ext <= 0:

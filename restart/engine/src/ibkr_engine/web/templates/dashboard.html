@@ -600,6 +600,18 @@
           <p class="small">URL：<span class="mono grokbot-url" id="grokbot-url">{{ status.grokbot.url_zh }}</span></p>
           <p class="small">密钥：<span id="grokbot-key">{{ status.grokbot.key_configured_zh }}</span></p>
         </div>
+        <div class="grokbot-box" id="api-health-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <h3 style="margin:0">API 协议契约与异常监测</h3>
+            <div style="display:flex;gap:8px;align-items:center">
+              <span class="pill on" id="api-health-badge">正常</span>
+              <button class="btn" type="button" id="api-health-heal-btn">一键自愈重同步</button>
+            </div>
+          </div>
+          <div class="small" id="api-health-meta" style="margin-top:6px">握手版本：— · 契约漂移：0 · 异常台账：0 · 缓存自愈：0 · 354 单流隔离：0</div>
+          <div class="small" id="api-health-msg" style="margin-top:4px;color:var(--muted)"></div>
+          <div id="api-health-list" style="margin-top:8px"></div>
+        </div>
       </section>
     </section>
 

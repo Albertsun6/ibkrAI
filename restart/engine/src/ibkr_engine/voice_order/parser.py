@@ -229,7 +229,7 @@ def parse_voice_order(
 
     is_opt = _is_option_utterance(norm)
     tif = "GTC" if ("GTC" in norm.upper() or "撤销前有效" in norm) else ("IOC" if "IOC" in norm.upper() else "DAY")
-    outside_rth = ("盘前" in norm or "盘后" in norm) and not is_opt
+    outside_rth = any(k in norm for k in ("盘前", "盘后", "夜盘", "盘外", "全时段")) and not is_opt
 
     # 1) 持仓独立止盈止损 OCA
     if ("持仓" in norm or "OCA" in norm.upper()) and ("止盈" in norm and "止损" in norm) and "买入" not in norm:
