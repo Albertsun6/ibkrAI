@@ -28,7 +28,7 @@ from ibkr_engine.company_names import cached_company_names
 from ibkr_engine.local_stt import local_stt_config
 from ibkr_engine.order_action_preview import mask_preview_id
 from ibkr_engine.voice_order.normalize import normalize_spoken_text
-from ibkr_engine.voice_order.parser import _COMMON_ZH, parse_range_voice_query, parse_voice_order
+from ibkr_engine.voice_order.parser import _COMMON_ZH, _SKIP_TICKERS, parse_range_voice_query, parse_voice_order
 
 DEFAULT_LOCAL_INTENT_URL = "http://127.0.0.1:18082"
 _INTENT_PROBE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
@@ -230,22 +230,31 @@ def _num_in_spoken(val: Any, spoken_nums: list[float]) -> bool:
     return any(abs(fv - x) <= 1e-4 for x in spoken_nums)
 
 
+def _explicit_symbols_in_text(utterance: str, names: dict[str, Any]) -> set[str]:
+    found: set[str] = set()
+    norm_u = utterance.upper()
+    for tok in _TICKER_TOKEN_RE.findall(norm_u):
+        u = tok.upper()
+        if u and u not in _SKIP_TICKERS:
+            found.add(u)
+    for zh, s in _COMMON_ZH.items():
+        if zh in utterance and s:
+            found.add(str(s).upper())
+    for key, entry in (names or {}).items():
+        zh = str(getattr(entry, "zh", "") or "").strip()
+        if zh and zh in utterance:
+            found.add(str(key or "").upper())
+    return found
+
+
 def _symbol_mentioned_in_text(utterance: str, symbol: str, names: dict[str, Any], frozen_symbol: str) -> bool:
     sym = str(symbol or "").strip().upper()
     if not sym:
         return False
-    norm_u = utterance.upper()
-    tokens = [t.upper() for t in _TICKER_TOKEN_RE.findall(norm_u)]
-    if sym in tokens:
-        return True
-    if _COMMON_ZH.get(utterance) == sym or any(zh in utterance and s == sym for zh, s in _COMMON_ZH.items()):
-        return True
-    for key, entry in (names or {}).items():
-        if str(key or "").upper() == sym:
-            zh = str(getattr(entry, "zh", "") or "").strip()
-            if zh and zh in utterance:
-                return True
-    if _DEICTIC_RE.search(utterance) and frozen_symbol and sym == frozen_symbol.upper():
+    explicit = _explicit_symbols_in_text(utterance, names)
+    if explicit:
+        return sym in explicit
+    if frozen_symbol and sym == frozen_symbol.upper():
         return True
     return False
 
@@ -262,7 +271,7 @@ def _trace_slots_or_error(
     spoken_nums = _numbers_in_text(norm)
     sym = str(slots.get("symbol") or "").strip().upper()
     if not _symbol_mentioned_in_text(utterance, sym, names, frozen_symbol):
-        return "未能在口令中确认明确股票代码（若指代当前标请说「这只」）"
+        return "未指定股票代码，且当前右侧详情栏未显示具体股票，请说出代码或先点选股票"
     for field, label in (
         ("qty", "数量"),
         ("stop_price", "触发价"),
@@ -302,7 +311,7 @@ async def _call_local_intent_llm(
     sys_prompt = (
         "你是本机证券语音指令槽位抽取器，不生成对话，不调用工具。"
         "仅依据用户原话和当前界面上下文提取严格 JSON。"
-        "禁止猜数字或自创未说出的股票代码；若用户说「这只/当前」且上下文提供 symbol，则填该 symbol，否则留空。"
+        "禁止猜数字或自创股票代码；若用户原话未指定股票代码/名称（或说「这只/当前」）且上下文提供非空 symbol，则填该上下文 symbol，否则留空。"
         "若用户说「现价买入/卖出」且未给出具体金额，设 use_realtime_bbo=true, limit_price=null。"
         "非固定交易/行权测算/改撤指令（如行情分析、比较、新闻、闲聊）设 intent_kind='unsupported_complex'。"
     )
@@ -521,20 +530,20 @@ async def dispatch_local_fixed_intent(
             utterance=text,
         )
 
-    # 1c) Tier-0 日内高低点期权测算
-    range_q = parse_range_voice_query(text, names=names, default_symbol=frozen_symbol if _DEICTIC_RE.search(text) else "")
+    # 1c) Tier-0 日内高低点期权测算（未显式指定代码时默认使用右侧详情栏当前标的）
+    range_q = parse_range_voice_query(text, names=names, default_symbol=frozen_symbol)
     if range_q is not None:
         trace_err = _trace_slots_or_error(text, {"symbol": range_q["symbol"]}, names=names, frozen_symbol=frozen_symbol)
         if trace_err:
             return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": text, "message": trace_err}
         return _handle_range_result(engine, range_q, utterance=text)
 
-    # 1d) Tier-0 确定性交易规则解析（禁用隐式页面默认股 fallback）
+    # 1d) Tier-0 确定性交易规则解析（口令未显式指定股票时，若右侧详情栏已展开标的则默认绑定该标的）
     parsed = parse_voice_order(
         text,
         names=names,
         default_symbol=frozen_symbol,
-        allow_default_symbol=False,
+        allow_default_symbol=bool(frozen_symbol),
         now=engine.clock.now_utc() if hasattr(engine, "clock") else None,
     )
     if (

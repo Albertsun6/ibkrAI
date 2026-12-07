@@ -157,9 +157,10 @@ def register_desk_routes(
         )
 
     @app.get("/api/picks/quotes")
-    def api_picks_quotes() -> dict[str, Any]:
-        """选股行和底栏指数的现价。没有实时成交时用日 K 收盘。"""
-        return engine.desk_quotes()
+    def api_picks_quotes(symbols: str = "") -> dict[str, Any]:
+        """选股行和底栏指数的现价。没有实时成交时用日 K 收盘。支持按需附加查询代码以免疫多标签页覆盖。"""
+        extra = [s.strip() for s in str(symbols or "").split(",") if s.strip()][:60] if symbols else None
+        return engine.desk_quotes(extra_symbols=extra)
 
     @app.get("/api/picks/metrics")
     def api_picks_metrics() -> dict[str, Any]:

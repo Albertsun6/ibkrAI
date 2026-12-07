@@ -568,6 +568,22 @@
   function updateSharedDetailBook(nextBook) { if (window.DeskStockView) DeskStockView.updateSharedDetailBook(nextBook, deskBridge()); }
   function restoreSharedDetail() { if (window.DeskStockView) DeskStockView.restoreSharedDetail(deskBridge()); }
 
+  function rowForSymbol(sym) {
+    if (!sym) return null;
+    var u = String(sym).trim().toUpperCase();
+    var hit = rows.filter(function (item) { return item && item.symbol === u; })[0]
+      || visibleRows().filter(function (item) { return item && item.symbol === u; })[0];
+    if (hit) return hit;
+    var fr = followState && followState.rowsMap ? followState.rowsMap[u] : null;
+    return fr ? { symbol: u, name: fr.name || fr.long_name || u, group: "关注", extra: [], held: false } : (isListHash(hashPage()) ? { symbol: u, name: u } : null);
+  }
+  function rightPaneSymbol() {
+    var sym = stockSymbol();
+    if (sym) return sym;
+    var page = hashPage();
+    return isBooksHash(page) ? (sharedDetailSym || "") : (isListHash(page) && !effectiveListSideHidden() && selected ? selected : "");
+  }
+
   function renderDetail() {
     var el = $("detail");
     var split = $("splitD");
@@ -581,7 +597,7 @@
       syncSide();
       return;
     }
-    var row = rows.filter(function (item) { return item.symbol === selected; })[0];
+    var row = rowForSymbol(selected);
     if (!row) return;
     el.classList.add("on");
     if (split) split.hidden = false;
@@ -913,6 +929,10 @@
 
   function syncPresence(expireGrace) {
     var sym = stockSymbol();
+    if (!sym && isBooksHash(hashPage())) {
+      clearPicksGrace(); lastListSymbols = [];
+      return (window.DeskBooks && typeof DeskBooks.syncLines === "function" && DeskBooks.syncLines()) || Promise.resolve(null);
+    }
     var list = isListHash(hashPage()) && !sym;
     var symbols;
     if (list) {
@@ -999,7 +1019,7 @@
         flashes.forEach(function (item) { flashCell(item.symbol, item.dir); });
       }
       if (hashPage() === "screener" && anyChanged) renderScreener();
-      var row = selected ? rows.filter(function (item) { return item.symbol === selected; })[0] : null;
+      var row = selected ? rowForSymbol(selected) : null;
       if (row && isListHash(hashPage()) && !stockSymbol()) {
         var q = quotes[row.symbol] || {};
         var px = document.querySelector("#desk-detail-head .px");
@@ -1419,6 +1439,7 @@
   window.DeskPanel = {
     sync: syncChrome,
     activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
+    rightPaneSymbol: rightPaneSymbol,
     metricsKeys: METRIC_KEYS,
     dash: dash,
     fmtPct: fmtPct,

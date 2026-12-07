@@ -255,7 +255,8 @@ def test_gemini_live_schema_and_ws_guard(engine, monkeypatch):
     csrf = panel_csrf_token(engine)
     st = client.get("/api/ai/status").json()
     assert st["gemini_live_ready"] is False
-    assert st["default_provider"] == "gemini-4-hydrogen"
+    assert st["default_provider"] == "auto"
+    assert st["csrf_token"] == csrf
 
     # 1. 无票据 / 伪造票据 / 跨站 Origin 必须在 accept() 前拒绝
     with pytest.raises((WebSocketDisconnect, Exception)):

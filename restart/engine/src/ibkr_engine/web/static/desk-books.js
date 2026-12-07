@@ -12,6 +12,7 @@
   var openId = "";
   var keepLines = false;
   var postedKey = null;
+  var activeCtrl = null;
   var query = "";
   var live = {};
   var lastSnap = null;
@@ -352,20 +353,25 @@
   }
 
   function syncLines() {
-    if (!openId) return;
+    if (!openId) return Promise.resolve(null);
     var symbols = pageSymbols();
     var bookSym = posDetailOpen && posDetailSym ? posDetailSym : "";
     var key = symbols.join(",") + "|book:" + bookSym;
-    if (key === postedKey) return;
+    if (key === postedKey) return Promise.resolve(null);
     postedKey = key;
-    postPresence({ active: symbols.length > 0 || !!bookSym, symbols: symbols, indices: false, book: bookSym });
+    return postPresence({ active: symbols.length > 0 || !!bookSym, symbols: symbols, indices: false, book: bookSym }).then(function (body) {
+      if (openId && pageSymbols().length) pullQuotes(activeCtrl);
+      return body;
+    });
   }
 
   function pullQuotes(ctrl) {
     if (!window.fetch) return;
     var opts = { credentials: "same-origin" };
     if (ctrl) opts.signal = ctrl.signal;
-    window.fetch("/api/picks/quotes", opts).then(function (res) {
+    var syms = pageSymbols();
+    var url = "/api/picks/quotes" + (syms.length ? "?symbols=" + encodeURIComponent(syms.join(",")) : "");
+    window.fetch(url, opts).then(function (res) {
       return res.ok ? res.json() : null;
     }).then(function (body) {
       if (!body || !openId) return;
@@ -749,11 +755,6 @@
         k: "mult", t: "乘数", group: "期权与衍生品", w: 70, defaultHidden: true,
         sort: function (row) { return isOption(row) && row.multiplier != null ? Number(row.multiplier) : null; },
         html: function (row) { return isOption(row) && row.multiplier != null ? esc(String(row.multiplier)) : MISSING; }
-      },
-      {
-        k: "act", t: "交易", group: "操作", l: 1, w: 226,
-        sort: function () { return ""; },
-        html: positionActions
       }
     ];
   }
@@ -771,23 +772,7 @@
     return "STK|" + sym;
   }
 
-  function positionActions(row) {
-    if (!row || row.is_total || row._isGroup) return "";
-    var sym = cleanSymbol(row.symbol);
-    if (!sym) return "";
-    var optBtn = !isOption(row) ? '<button type="button" class="pos-btn opt" data-book-act="opt">期权</button>' : "";
-    var rollBtn = isOption(row) ? '<button type="button" class="pos-btn" data-book-act="roll">展期</button>' : "";
-    return '<span class="pos-acts">'
-      + '<button type="button" class="pos-btn buy" data-book-act="buy">买</button>'
-      + '<button type="button" class="pos-btn sell" data-book-act="sell">卖</button>'
-      + optBtn
-      + '<button type="button" class="pos-btn" data-book-act="close">平仓</button>'
-      + '<button type="button" class="pos-btn" data-book-act="oca">OCA</button>'
-      + rollBtn
-      + "</span>";
-  }
-
-  var POS_STANDARD_COLS = ["symbol", "name", "qty", "avg", "last", "chg", "pct", "mv", "pnl", "pnlPct", "day", "weight", "protect", "act"];
+  var POS_STANDARD_COLS = ["symbol", "name", "qty", "avg", "last", "chg", "pct", "mv", "pnl", "pnlPct", "day", "weight", "protect"];
   var POS_SCHEMA = {
     columns: positionCatalog(null, false).map(function (c) {
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w, defaultHidden: c.defaultHidden, absSort: c.absSort };
@@ -1156,7 +1141,26 @@
     if (side.style) side.style.width = booksSideW + "px";
     side.classList.add("on");
     if (split) split.hidden = false;
-    DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, live[clean] || null);
+    var seed = live[clean] || null;
+    if (!seed) {
+      var posList = positions() || [];
+      var stk = posList.filter(function (r) {
+        return r && !r.is_total && !isOption(r) && cleanSymbol(r.symbol) === clean && Number(r.market_price) > 0;
+      })[0];
+      if (stk) {
+        var stkQty = Number(stk.qty || 0);
+        seed = {
+          _seedOnly: true,
+          last: Number(stk.market_price),
+          pct: stk.daily_pnl_pct != null && isFinite(Number(stk.daily_pnl_pct)) ? Number(stk.daily_pnl_pct) * 100 : null,
+          chg: stk.daily_position_pnl != null && isFinite(Number(stk.daily_position_pnl)) && Math.abs(stkQty) > 1e-9
+            ? Number(stk.daily_position_pnl) / stkQty
+            : null,
+          delayed: !!stk.delayed
+        };
+      }
+    }
+    DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, seed);
     syncToolbar();
     syncLines();
     renderBody();
@@ -1221,13 +1225,30 @@
     }
   }
 
-  function ovFmtMoney(v, isSigned) {
+  function ovFmtExactMoney(v, isSigned) {
     if (v == null || v === "" || !isFinite(Number(v))) return "--";
     var n = Number(v);
     var abs = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (n < 0) return "−$" + abs;
     if (isSigned && n > 0) return "+$" + abs;
     return "$" + abs;
+  }
+
+  function ovFmtMoney(v, isSigned, forceInt) {
+    if (v == null || v === "" || !isFinite(Number(v))) return "--";
+    var n = Number(v);
+    var useInt = forceInt || n === 0 || Math.abs(n) >= 10;
+    var digits = useInt ? 0 : 2;
+    var rounded = useInt ? Math.round(n) : n;
+    var abs = Math.abs(rounded).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    if (rounded < 0) return "−$" + abs;
+    if (isSigned && rounded > 0) return "+$" + abs;
+    return "$" + abs;
+  }
+
+  function ovTitleAttr(v, isSigned) {
+    var exact = ovFmtExactMoney(v, isSigned);
+    return exact === "--" ? "" : ' title="精确值 ' + esc(exact) + '"';
   }
 
   function ovFmtPct(v) {
@@ -1294,18 +1315,26 @@
     var posCount = allPos.length;
     var lockedUnreal = lockedRows.reduce(function (acc, r) { return acc + (Number(r.unrealized_pnl) || 0); }, 0);
     var adjUnreal = (p.unrealized != null && isFinite(Number(p.unrealized))) ? (Number(p.unrealized) - lockedUnreal) : p.unrealized;
-    var nav = ovFmtMoney(p.net_liquidation, false);
-    var daily = ovFmtMoney(p.daily, true);
+    var nav = ovFmtMoney(p.net_liquidation, false, ovCollapsed);
+    var navTip = ovTitleAttr(p.net_liquidation, false);
+    var daily = ovFmtMoney(p.daily, true, ovCollapsed);
+    var dailyTip = ovTitleAttr(p.daily, true);
     var dpct = ovFmtPct(p.daily_pct);
     var dCls = ovCls(p.daily);
-    var unreal = ovFmtMoney(adjUnreal, true);
+    var unreal = ovFmtMoney(adjUnreal, true, ovCollapsed);
+    var unrealTip = ovTitleAttr(adjUnreal, true);
     var uCls = ovCls(adjUnreal);
     var countTip = lockedRows.length ? ' title="已隐藏未解禁股：' + esc(lockedRows.map(function (r) { return cleanSymbol(r.symbol); }).join("、")) + '"' : "";
-    var real = ovFmtMoney(p.realized, true);
+    var real = ovFmtMoney(p.realized, true, ovCollapsed);
+    var realTip = ovTitleAttr(p.realized, true);
     var rCls = ovCls(p.realized);
-    var liq = ovFmtMoney(p.excess_liquidity, false);
-    var initM = ovFmtMoney(p.init_margin, false);
-    var maintM = ovFmtMoney(p.maint_margin, false);
+    var liq = ovFmtMoney(p.excess_liquidity, false, ovCollapsed);
+    var liqTip = ovTitleAttr(p.excess_liquidity, false);
+    var initM = ovFmtMoney(p.init_margin, false, false);
+    var maintM = ovFmtMoney(p.maint_margin, false, false);
+    var marginTip = (p.init_margin != null || p.maint_margin != null)
+      ? ' title="精确值 初始 ' + esc(ovFmtExactMoney(p.init_margin, false)) + " / 维持 " + esc(ovFmtExactMoney(p.maint_margin, false)) + '"'
+      : "";
     var cush = (p.cushion != null && isFinite(Number(p.cushion))) ? (Number(p.cushion) * 100).toFixed(0) + "%" : "--";
     var asof = p.account_asof ? "更新 " + esc(p.account_asof) : "";
 
@@ -1313,16 +1342,16 @@
       box.classList.add("is-collapsed");
       box.innerHTML =
         '<div class="pos-ov-mini num">' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">净清算价值</span><b>' + esc(nav) + "</b></span>" +
+          '<span class="pos-ov-mitem"' + navTip + '><span class="pos-ov-k">净值</span><b>' + esc(nav) + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">今日盈亏</span><b class="' + dCls + '">' + esc(daily) + " (" + esc(dpct) + ")</b></span>" +
+          '<span class="pos-ov-mitem"' + dailyTip + '><span class="pos-ov-k">当日盈亏</span><b class="' + dCls + '">' + esc(daily) + " (" + esc(dpct) + ")</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">未实现</span><b class="' + uCls + '">' + esc(unreal) + "</b></span>" +
+          '<span class="pos-ov-mitem"' + unrealTip + '><span class="pos-ov-k">未实现</span><b class="' + uCls + '">' + esc(unreal) + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">当日已实现</span><b class="' + rCls + '">' + esc(real) + "</b></span>" +
+          '<span class="pos-ov-mitem"' + realTip + '><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + esc(real) + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">可用资金</span><b>' + esc(liq) + "</b></span>" +
-          '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开概览 ▾</button>' +
+          '<span class="pos-ov-mitem"' + liqTip + '><span class="pos-ov-k">可用</span><b>' + esc(liq) + "</b></span>" +
+          '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开 ▾</button>' +
         "</div>";
       return;
     }
@@ -1330,25 +1359,25 @@
     box.classList.remove("is-collapsed");
     box.innerHTML =
       '<div class="pos-ov-head">' +
-        '<span class="pos-ov-ttl">投资组合概览（USD）</span>' +
+        '<span class="pos-ov-ttl">组合概览</span>' +
         '<span class="pos-ov-hr">' +
           (asof ? '<span class="pos-ov-asof num">' + asof + "</span>" : "") +
-          '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>收起概览 ▴</button>' +
+          '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>收起 ▴</button>' +
         "</span>" +
       "</div>" +
       '<div class="pos-ov-grid num">' +
         '<div class="pos-ov-hero">' +
-          '<div class="pos-ov-k">净清算价值（Net Liquidation）</div>' +
-          '<div class="pos-ov-nav">' + esc(nav) + "</div>" +
-          '<div class="pos-ov-day">今日盈亏 <b class="' + dCls + '">' + esc(daily) + " (" + esc(dpct) + ")</b></div>" +
+          '<div class="pos-ov-k">净值</div>' +
+          '<div class="pos-ov-nav"' + navTip + ">" + esc(nav) + "</div>" +
+          '<div class="pos-ov-day"' + dailyTip + '>当日盈亏 <b class="' + dCls + '">' + esc(daily) + " (" + esc(dpct) + ")</b></div>" +
         "</div>" +
         '<div class="pos-ov-metrics">' +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">未实现盈亏（浮盈）</span><b class="pos-ov-v ' + uCls + '">' + esc(unreal) + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">当日已实现盈亏</span><b class="pos-ov-v ' + rCls + '">' + esc(real) + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">可用资金（剩余流动性）</span><b class="pos-ov-v">' + esc(liq) + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持保证金</span><b class="pos-ov-v">' + esc(initM) + ' <span class="pos-ov-dim">/ ' + esc(maintM) + "</span></b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">安全垫（Cushion）</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">持仓标的数</span><b class="pos-ov-v"' + countTip + ">" + posCount + " 仓</b></div>" +
+          '<div class="pos-ov-cell"' + unrealTip + '><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + esc(unreal) + "</b></div>" +
+          '<div class="pos-ov-cell"' + realTip + '><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + esc(real) + "</b></div>" +
+          '<div class="pos-ov-cell"' + liqTip + '><span class="pos-ov-k">可用资金</span><b class="pos-ov-v">' + esc(liq) + "</b></div>" +
+          '<div class="pos-ov-cell"' + marginTip + '><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + esc(initM) + ' <span class="pos-ov-dim">/ ' + esc(maintM) + "</span></b></div>" +
+          '<div class="pos-ov-cell"><span class="pos-ov-k">安全垫</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
+          '<div class="pos-ov-cell"><span class="pos-ov-k">持仓数</span><b class="pos-ov-v"' + countTip + ">" + posCount + " 仓</b></div>" +
         "</div>" +
       "</div>" +
       renderAllocBar(allPos, p.net_liquidation);
@@ -1391,6 +1420,8 @@
 
   function render() {
     if (!openId) return;
+    var topSlot = $("books-top-slot");
+    if (topSlot) topSlot.hidden = false;
     var title = $("books-title");
     if (title) title.textContent = TITLES[openId] || "";
     var hslot = $("books-history-slot");
@@ -1513,8 +1544,10 @@
     if (lc) {
       var sc = lc.openView(SCOPES[id]);
       ctrl = window.AbortController ? new AbortController() : null;
+      activeCtrl = ctrl;
       sc.track(function () {
         if (ctrl) ctrl.abort();
+        if (activeCtrl === ctrl) activeCtrl = null;
         if (!keepLines) releaseQuotes();
       });
       sc.interval(function () {
@@ -1533,6 +1566,9 @@
     keepLines = !!(opts && opts.keepLines);
     var id = openId;
     openId = "";
+    activeCtrl = null;
+    var topSlot = $("books-top-slot");
+    if (topSlot) topSlot.hidden = true;
     ordMode = "active";
     lastTabsFp = "";
     lastOverviewFp = "";
@@ -1834,6 +1870,7 @@
     openPlaceDraft: openPlaceDraft,
     syncFollowStars: function () { if (openId === "positions") renderBody(); },
     collapseSideForNarrow: function () { if (posDetailOpen) closeBooksDetail(); },
+    syncLines: syncLines,
     posSchema: POS_SCHEMA,
     ordSchema: ORD_SCHEMA
   };

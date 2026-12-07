@@ -87,7 +87,7 @@
         if (changed || gridEmpty) ctx.renderGrid();
       }
       if (onList && changed && ctx.ensureInitialSelection) ctx.ensureInitialSelection();
-      ctx.syncPresence();
+      if (onList) ctx.syncPresence();
     } else {
       var fmeta = $("follow-add-meta");
       if (fmeta) fmeta.textContent = "已关注 " + state.symbols.length + " 只 · 顺序即顶部快捷栏顺序（点 ↑↓ 调序）";

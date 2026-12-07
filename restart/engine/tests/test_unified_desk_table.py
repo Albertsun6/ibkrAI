@@ -213,12 +213,15 @@ if (mounted.indexOf("IBKR") < 0 && mounted.indexOf("NVDA") < 0) throw new Error(
 DB.close({ keepLines: false });
 if (mounted[mounted.length - 1] !== "RESTORED") throw new Error("expected restoreSharedDetail on close");
 
-// 7) 持仓页按钮改用 .pos-btn（不与 .mini 微图冲突），代码列统一 .row-star + .mk + .stock-link，名称列使用 .nmc
+// 7) 持仓页已移除冗余行内交易按钮列（收口至统一交易抽屉），代码列统一 .row-star + .stock-link，名称列使用 .nmc
 const booksBodyHtml = (DB.open("positions"), el("books-tb").innerHTML);
 if (booksBodyHtml.indexOf("mini-buy") >= 0 || booksBodyHtml.indexOf('class="mini"') >= 0) {
   throw new Error("positions still uses .mini button class: " + booksBodyHtml);
 }
-if (booksBodyHtml.indexOf('class="pos-btn buy"') < 0 || booksBodyHtml.indexOf('class="stock-link"') < 0 || booksBodyHtml.indexOf('class="nmc"') < 0) {
+if (booksBodyHtml.indexOf('class="pos-btn buy"') >= 0) {
+  throw new Error("positions should no longer render row trade buttons: " + booksBodyHtml);
+}
+if (booksBodyHtml.indexOf('class="stock-link"') < 0 || booksBodyHtml.indexOf('class="nmc"') < 0) {
   throw new Error("missing unified cell markup in positions: " + booksBodyHtml);
 }
 
