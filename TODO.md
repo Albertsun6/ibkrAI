@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`37f797c`+（`origin/main` 已合入 PR `#2`–`#26` 与 `ADR-0001`–`ADR-0013`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`1f763d4`+（`origin/main` 已合入 PR `#2`–`#27` 与 `ADR-0001`–`ADR-0013`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -10,7 +10,7 @@
 - [ ] **实测 AI Tier-0 快车道与 Gemini 4 悬浮胶囊 / AudioWorklet 双工语音**：在实盘只读面板验收 `ADR-0004`–`ADR-0007`（Tier-0 零模型快车道、21 项受控工具、Live `AudioWorklet` 双工通话与既有引擎挂单改撤预览）；如需离线本地备选通道，再按需启动 `restart/engine/scripts/local_llm.sh`
 - [x] **批量关闭已落地 GitHub Issues**：2026-12-06 经峰哥确认关闭已落地历史 Issue（当前仓库 GitHub Open Issues 已清零，以下保留内部实测与决策追踪）
 - [x] **未知 API 错误码治理与专业消息中心升级**：纳管 IB `2150` 良性衍生值码与 `2148` 保证金缓冲提醒（脱敏账户号、不触发 `api_health: degraded`、与引擎 `margin:*` 去重并自动退役历史 `api-unknown:*`）；升级消息中心（顶栏下方防遮挡、三级语义色条、分类筛选与标的直达）；4 个临界门禁文件（`ibapi_session.py`/`web/app.py`/`desk.js`/`order-ticket.js`）均已拆弹留足余量
-- [x] **实盘限流配置对齐（`360/min`）与 `api_health` 误报治理**：将 `engine.yaml` `pacing_per_min` 从旧值 `120` 对齐至 `ADR-0013` 口径 `360`；纳管 IB `2151`（信息码）与 `2110`（断连自动恢复 `connectivity/warn`）并退役旧 `api-unknown:*` 告警；在 `ibapi_session` / `detail_feed` / `api_health` 全链路压制主动 `cancelHistoricalData` 触发的迟到 `162` 回执
+- [x] **实盘限流配置对齐（`360/min`）与 `api_health` / 农场告警 / 盘前主价治理**：将 `engine.yaml` `pacing_per_min` 对齐至 `360`；纳管 IB `2151`/`2110`/`2107`/`2108`/`2119` 并在 `2104`/`2106`/`2107`/`2108`、`historicalDataEnd` 及重连时自动退役 `farm-down-*` 僵尸告警；前置全链路压制 `cancelHistoricalData` 迟到 `162`/`366` 回执；逐笔 `tickByTickAllLast` 同步刷新流活跃心跳；过滤场外 `FINRA`/`ADF` 盘外 Form-T 偏离 NBBO 异价大宗对主价与时段价的污染（逐笔列表完整保留）
 
 ## 2. 待美股开盘时段实测验收（周中）
 
