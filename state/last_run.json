@@ -2285,7 +2285,7 @@
  "intraday_range_should_push": true,
  "state_commit_body": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
  "last_report_commit": "de2ceb88730dd6c4c7fcd35263f646b42a86f572",
- "intraday_news_state_tip": "f7c6d10a3414374976783f8b11c39b0b724e8305",
+ "intraday_news_state_tip": "d3dd9a914e7aa3566fa25163dfe210a84ed2b44c",
  "premarket_news_machines": {
   "mac_mini": "offline",
   "macbook": "online this run; did not use or restart MacBook Gateway (engine lives on Mac mini)",
@@ -2525,7 +2525,7 @@
  "run_hkt": "2026-12-07T22:48+08:00",
  "premarket_news_state_tip": "878b071bb0ddeea1c10381c10d8555469006741c",
  "premarket_news_state_commit_body": "69b828e078a292a20a88a459fd3de46879912236",
- "state_tip": "878b071bb0ddeea1c10381c10d8555469006741c",
+ "state_tip": "d3dd9a914e7aa3566fa25163dfe210a84ed2b44c",
  "date": "2026-12-07",
  "trigger_utc": "2026-12-07T14:40:39.642Z",
  "pushed": true,
@@ -4412,7 +4412,7 @@
   "commit": "038009db339819d8fbf223f044f6dba5158a5ecc",
   "commit_short": "c77c1dd",
   "state_body": "d264b3b2a5552d265d4f810184187cf17a3f5d08",
-  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
+  "tip_body": "33116aa975b67cf1da14b13094ce8338274d0234",
   "tip": "282467de37263d30ddd25a5f22f47a1c63c4651b",
   "window_et": "2026-12-04T13:45/13:47-14:42/14:43",
   "trigger": "2026-12-04T19:39:34.407Z",
@@ -4441,7 +4441,7 @@
  "intraday_news_state_body": "d264b3b2a5552d265d4f810184187cf17a3f5d08",
  "intraday_news_tip_body": "33116aa975b67cf1da14b13094ce8338274d0234",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
- "intraday_news_tip": "282467de37263d30ddd25a5f22f47a1c63c4651b",
+ "intraday_news_tip": "d3dd9a914e7aa3566fa25163dfe210a84ed2b44c",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
  "intraday_news_first_slot_2026_11_26": {
   "trigger": "2026-11-26T14:41:49.343Z",
@@ -5467,6 +5467,7 @@
   "major_macro_event": "none new; SPCX 8-K already SHORT in premarket, CONT; already-SHORT macros CONT; FR PI 103 recorded not raised",
   "report_commit": "038009db339819d8fbf223f044f6dba5158a5ecc",
   "state_body": "d264b3b2a5552d265d4f810184187cf17a3f5d08",
-  "tip_body": "33116aa975b67cf1da14b13094ce8338274d0234"
+  "tip_body": "33116aa975b67cf1da14b13094ce8338274d0234",
+  "tip": "d3dd9a914e7aa3566fa25163dfe210a84ed2b44c"
  }
 }
