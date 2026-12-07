@@ -31,7 +31,7 @@ HEAL_COOLDOWN_SEC = 15.0
 ESCALATE_354_WINDOW_SEC = 60.0
 ESCALATE_354_MIN_STREAMS = 3
 
-_INFO_CODES = frozenset({2100, 2104, 2106, 2107, 2108, 2119, 2150, 2158})
+_INFO_CODES = frozenset({2100, 2104, 2106, 2107, 2108, 2119, 2150, 2151, 2158})
 _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     200: ("contract_def", "warn", "检查合约代码/主交易所或是否误用已废弃的 OVERNIGHT 路由，优先改用 SMART"),
     201: ("exchange_rule_reject", "alarm", "委托被交易所/券商拒单（检查盘外 LULD ±20% 价格带、订单类型与 TIF 规则）"),
@@ -66,6 +66,7 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     502: ("connectivity", "warn", "无法连接 IB Gateway 本地端口（网关未启动、重启中或等待 2FA）"),
     2103: ("connectivity", "warn", "行情农场短暂断开，持续超时将触发告警"),
     2105: ("connectivity", "warn", "历史数据农场短暂断开，持续超时将触发告警"),
+    2110: ("connectivity", "warn", "IB Gateway 与 IBKR 服务器连接短暂中断，将自动恢复"),
     2157: ("connectivity", "warn", "合约定义农场（secdef）短暂断开，恢复（2158）前暂停写入合约负缓存"),
     10106: ("deprecated_or_invalid_param", "hint", "新版 IB Gateway/TWS 不支持登录态设置 readonly，请以网关 UI Read-Only API 勾选为准"),
 }
@@ -77,6 +78,14 @@ _IB2148_TTL_SEC = 12 * 3600.0
 
 def _redact_account_ids(text: str) -> str:
     return _ACCOUNT_ID_RE.sub("[账户]", str(text or ""))
+
+
+def _is_hist_query_cancelled(code: int, message: str) -> bool:
+    """识别主动 cancelHistoricalData 触发的正常回执 162，避免误算入 Pacing 告警。"""
+    if int(code) != 162:
+        return False
+    low = str(message or "").lower()
+    return "historical data query cancelled" in low or "query cancelled" in low
 
 
 def _is_recent_iso(iso_text: str, *, ttl_sec: float = _IB2148_TTL_SEC, now_utc: datetime | None = None) -> bool:
@@ -172,7 +181,7 @@ class ApiHealthTracker:
                 code_str = str(rec.get("code") or "").strip()
                 if rec.get("source") == "ibkr" and code_str.isdigit():
                     code_i = int(code_str)
-                    if code_i in _INFO_CODES:
+                    if code_i in _INFO_CODES or _is_hist_query_cancelled(code_i, str(rec.get("sample_message") or "")):
                         migrated = True
                         continue
                     known = _CODE_TAXONOMY.get(code_i)
@@ -385,7 +394,7 @@ class ApiHealthTracker:
         auto_fix_applied: str = "",
     ) -> dict[str, Any] | None:
         code_i = int(code or 0)
-        if code_i in _INFO_CODES:
+        if code_i in _INFO_CODES or _is_hist_query_cancelled(code_i, message):
             return None
         sym = str(symbol or "").strip().upper()
         known = _CODE_TAXONOMY.get(code_i)

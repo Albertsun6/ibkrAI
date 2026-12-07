@@ -342,7 +342,7 @@ class IbapiBroker(
                 return False
         if not self.monitor.admit(method, now=now, skippable=skippable or method in SNAPSHOT_METHODS):
             return False
-        if method in {"cancelMktData", "cancelTickByTickData"} and args:
+        if method in {"cancelMktData", "cancelTickByTickData", "cancelHistoricalData"} and args:
             try:
                 self._record_cancelled_mkt(int(args[0]), method, now=now)
             except (TypeError, ValueError):
@@ -818,6 +818,18 @@ class IbapiBroker(
             if cancelled_method is not None:
                 self._suppressed_late_cancel_errors += 1
                 log.debug("忽略已取消行情的迟到回报 req=%s method=%s code=%s count=%s", req_id, cancelled_method, code, self._suppressed_late_cancel_errors)
+                return
+        if int(code) == 162 and req_id is not None and int(req_id) > 0:
+            cancelled_method = self._consume_recent_cancel(int(req_id), now)
+            low_msg = str(message or "").lower()
+            if cancelled_method == "cancelHistoricalData" or "historical data query cancelled" in low_msg:
+                self._suppressed_late_cancel_errors += 1
+                log.debug(
+                    "忽略已取消历史查询的迟到回报 req=%s method=%s code=162 count=%s",
+                    req_id,
+                    cancelled_method or "cancelHistoricalData",
+                    self._suppressed_late_cancel_errors,
+                )
                 return
         if req_id is not None and int(req_id) > 0 and (message or "").strip():
             err_txt = f"{code} {message}".strip()
