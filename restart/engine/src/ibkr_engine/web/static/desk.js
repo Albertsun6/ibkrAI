@@ -76,21 +76,23 @@
 
   function $(id) { return document.getElementById(id); }
 
+  function dc() { return (typeof window !== "undefined" && window.DeskCore) || null; }
+
   function readBoot() {
+    var fallback = { rows: [], groups: [], watch: [] };
+    if (dc() && dc().readScriptJson) return dc().readScriptJson("desk-boot", fallback);
     var el = $("desk-boot");
-    if (!el) return { rows: [], groups: [], watch: [] };
-    try { return JSON.parse(el.textContent || "{}"); } catch (err) { return { rows: [], groups: [], watch: [] }; }
+    if (!el) return fallback;
+    try { return JSON.parse(el.textContent || "{}"); } catch (err) { return fallback; }
   }
 
   function loadJSON(key, fallback) {
-    try {
-      var raw = localStorage.getItem(key);
-      if (raw == null) return fallback;
-      return JSON.parse(raw);
-    } catch (err) { return fallback; }
+    if (dc() && dc().loadJson) return dc().loadJson(key, fallback);
+    try { var raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); } catch (err) { return fallback; }
   }
 
   function saveJSON(key, value) {
+    if (dc() && dc().saveJson) { dc().saveJson(key, value); return; }
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (err) {}
   }
 
