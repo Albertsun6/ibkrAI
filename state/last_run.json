@@ -1,6 +1,6 @@
 {
  "premarket": "2026-12-07T13:31:15.481Z",
- "intraday": "2026-12-07T18:35:26.445Z",
+ "intraday": "2026-12-07T19:34:21.478Z",
  "close": {
   "IBKR": 75.04,
   "INTC": 58.51,
@@ -23,7 +23,7 @@
   "Brent 12/03 close revised from prior range record 90.12 to 92.94; 12/04 daily close 91.63 is above that bar high 90.45; 1m last 16:00 ET 91.63; do not use 90.12 as denominator and do not treat the inconsistent OHLC as a clean official settlement",
   "BLS 2026_sched 404 (used empsit current/archive 200); CNBC 12/04 live/day URLs 404 (used RSS); ADP official PR URL 404 this run; IBKR press-releases.php 404; Intel newsroom 404/403; Nokia about-us/newsroom 404; SpaceX IR detail/list 404; FR [is] API 500; NY Fed RSS malformed; Treasury press RSS 404"
  ],
- "intraday_runs": 149,
+ "intraday_runs": 150,
  "intraday_expected": true,
  "last_attempt_premarket": "2026-12-07T13:31:15.481Z",
  "last_attempt_premarket_status": "ok_degraded",
@@ -34,19 +34,19 @@
  "intraday_range_symbols": 67,
  "last_attempt_intraday_range": "2026-12-04T21:09:04.368Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-12-07T18:35:26.445Z",
+ "intraday_news": "2026-12-07T19:34:21.478Z",
  "intraday_news_status": "ok_degraded",
- "last_attempt_intraday_news": "2026-12-07T18:35:26.445Z",
+ "last_attempt_intraday_news": "2026-12-07T19:34:21.478Z",
  "last_attempt_intraday_news_status": "ok_degraded",
  "intraday_news_sources": [
-  "SEC EDGAR submissions 67/67 (acceptance to ET, window 12:45-13:55 ET 12/07)",
+  "SEC EDGAR submissions 67/67 (acceptance to ET, window 13:30-15:10 ET 12/07)",
   "Fed RSS (press_all / monetary / speeches 0 this window)",
-  "Yahoo Finance chart includePrePost (79/79; Monday RTH 1m present for holdings and cash indices ~13:37 ET; recheck ~13:39 ET)",
+  "Yahoo Finance chart includePrePost (79/79; Monday RTH 1m present for holdings and cash indices ~14:36/14:37 ET; recheck ~14:37 ET)",
   "Yahoo/Google News RSS and CNBC RSS (clue only)",
-  "Federal Register API (12/07 documents count=102 same hash as prior slots; PI available_on count still 104, document set identical to fourth slot, 2026-24970 CONT; 12/08 documents/PI 0; [is] PI 500)",
+  "Federal Register API (12/07 documents count=102 same hash as prior slots; PI available_on count 104 -> 105 vs fifth slot, new 2026-24997 Joe Louis pardon Proc. 11084 recorded_not_raised, 2026-24970 CONT; 12/08 documents/PI 0; [is] PI 500)",
   "Official Fed/IR/agency pages",
   "BLS official Employment Situation November USDL-26-1747 recheck (already SHORT, numbers unchanged, CONT)",
-  "BLS December schedule page Last Modified still Dec 07, College Enrollment item still listed, hash unchanged vs fourth slot, CONT",
+  "BLS December schedule page Last Modified still Dec 07, College Enrollment item still listed, hash unchanged vs fifth slot, CONT",
   "ADP media-center recheck (Dec 2 / +76,000 still listed; official PR URL still a shell, CONT)",
   "Atlanta Fed GDPNow official page + slides/workbook HEAD (3.1% Updated Dec 01 Next Dec 08, LM unchanged, CONT)",
   "NYSE hours-calendars and Nasdaq holiday schedule (reconfirm 12/07 regular full session; next early close Dec 24, Christmas Dec 25)",
@@ -65,14 +65,14 @@
   "关注列表暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读）",
   "stock_picks.json not reconfirmed live; local 64-pick copy sha256 dad4b148 generated_at 2026-10-04; mini 35-pick sha256 76bec485 not used",
   "Finnhub not run: no /tmp/finnhub_key.txt; did not recover key from keychain or git history",
-  "Yahoo Monday RTH taken from 1m includePrePost around 13:37 ET, not Friday close, Monday premarket last, first-slot 09:43/09:45 ET, second-slot 10:45/10:47 ET, third-slot 11:45/11:47 ET, or fourth-slot 12:45/12:46 ET; recheck ~13:39 ET",
-  "Yahoo VIX/VIX3M/TNX last bar ~13:22 ET in primary collection, recheck ~13:24 ET",
-  "futures/oil/gold last 1m ~13:27 ET, recheck ~13:29 ET, earlier than cash 13:37-13:39 ET",
+  "Yahoo Monday RTH taken from 1m includePrePost around 14:36/14:37 ET, not Friday close, Monday premarket last, first-slot 09:43/09:45 ET, second-slot 10:45/10:47 ET, third-slot 11:45/11:47 ET, fourth-slot 12:45/12:46 ET, or fifth-slot 13:37/13:39 ET; recheck ~14:37 ET",
+  "Yahoo VIX/VIX3M last bar ~14:22 ET in primary collection, recheck ~14:23 ET; TNX 14:22 ET both",
+  "futures/oil/gold last 1m ~14:27 ET, recheck ~14:28 ET, earlier than cash 14:36-14:37 ET",
   "AES Yahoo has no Monday 1m bars; last visible still 2026-12-04 09:33 ET 15.04; not treated as a live Monday print",
   "spacex.com/updates HTTP 200 but visible body nearly empty; IR detail/press list 404; official PDF 200 Last-Modified unchanged",
-  "newsroom.intel.com 403; intc.com news-and-events/newsroom 404; intel.com releases 200, hash unchanged vs fourth slot",
+  "newsroom.intel.com 403; intc.com news-and-events/newsroom 404; intel.com releases 200, hash unchanged vs fifth slot",
   "Nokia newsroom/releases old paths HTTP 404; already-reported official PRs and Threat Intelligence Report 200, CONT",
-  "IBKR IR press-releases.php 404; events page 200; IR home 200 still December 1 monthly metrics",
+  "IBKR IR press-releases.php 404; events page 403 Access Denied this run (fifth slot 200); IR home 200 still December 1 monthly metrics",
   "ISM official monthly pages captcha empty / 404 this run",
   "ADP official PR URL still a frontend shell this run; media center still lists Dec 2 / +76,000",
   "BLS empsit GET 200 but HEAD 403 this run; empsit.nr0.txt and 2026_sched 404 this run (used current HTML / December schedule page)",
@@ -80,7 +80,7 @@
   "Nasdaq Trader calendar empty/failed; FR [is] API 500",
   "dol_ui_data.pdf HEAD 403",
   "Business Wire official page HTTP 403 this run",
-  "Google News NFP query timed out this run (official BLS page rechecked)"
+  "Google News NOK and H.R. 2347 queries HTTP 429 this run (official BLS / White House pages rechecked)"
  ],
  "intraday_news_holdings_hit": [],
  "intraday_news_macro_count": 0,
@@ -178,24 +178,45 @@
  "intraday_news_universe": 67,
  "intraday_news_edgar": {
   "reads": "67/67",
-  "hits": 5,
+  "hits": 11,
   "holdings_filings": 0,
   "miss": 0,
   "err": 0,
-  "since": "2026-12-07T12:45:00",
-  "until": "2026-12-07T13:55:00",
+  "since": "2026-12-07T13:30:00",
+  "until": "2026-12-07T15:10:00",
   "holdings_hit": [],
   "accessions": [
+   "0001213900-26-127200",
+   "0001918704-26-038571",
+   "0001918704-26-038570",
+   "0001918704-26-038569",
+   "0001213900-26-127196",
+   "0001213900-26-127194",
+   "0001213900-26-127193",
+   "0001918704-26-038568",
+   "0001213900-26-127179",
    "0001213900-26-127175",
-   "0001213900-26-127174",
-   "0001918704-26-038564",
-   "0001918704-26-038558",
-   "0001213900-26-127149"
+   "0001213900-26-127174"
+  ],
+  "new_this_slot": [
+   "0001213900-26-127179 13:46 ET",
+   "0001918704-26-038568 13:47 ET",
+   "0001213900-26-127193 14:06 ET",
+   "0001213900-26-127194 14:09 ET",
+   "0001213900-26-127196 14:13 ET",
+   "0001918704-26-038569 14:19 ET",
+   "0001918704-26-038570 14:24 ET",
+   "0001918704-26-038571 14:24 ET",
+   "0001213900-26-127200 14:27 ET"
+  ],
+  "seen_in_fifth_slot": [
+   "0001213900-26-127175 13:34 ET",
+   "0001213900-26-127174 13:33 ET"
   ],
   "breakdown": {
-   "JPM_424B2": 5
+   "JPM_424B2": 11
   },
-  "routine": "JPM 424B2 x5 (12:49, 13:08, 13:18, 13:33, 13:34 ET; 127149 at 12:49 missed by fourth-slot pull, backfilled here; 127174 described as PRICING SUPPLEMENT, others PRELIMINARY); holdings 0"
+  "routine": "JPM 424B2 x11 (13:33, 13:34, 13:46, 13:47, 14:06, 14:09, 14:13, 14:19, 14:24 x2, 14:27 ET); 127174/127175 already seen in fifth slot (CONT); 9 new recorded not raised; holdings 0"
  },
  "intraday_range_last_report": "reports/2026-12-05/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -261,24 +282,45 @@
  },
  "edgar": {
   "reads": "67/67",
-  "hits": 5,
+  "hits": 11,
   "holdings_filings": 0,
   "miss": 0,
   "err": 0,
-  "since": "2026-12-07T12:45:00",
-  "until": "2026-12-07T13:55:00",
+  "since": "2026-12-07T13:30:00",
+  "until": "2026-12-07T15:10:00",
   "holdings_hit": [],
   "accessions": [
+   "0001213900-26-127200",
+   "0001918704-26-038571",
+   "0001918704-26-038570",
+   "0001918704-26-038569",
+   "0001213900-26-127196",
+   "0001213900-26-127194",
+   "0001213900-26-127193",
+   "0001918704-26-038568",
+   "0001213900-26-127179",
    "0001213900-26-127175",
-   "0001213900-26-127174",
-   "0001918704-26-038564",
-   "0001918704-26-038558",
-   "0001213900-26-127149"
+   "0001213900-26-127174"
+  ],
+  "new_this_slot": [
+   "0001213900-26-127179 13:46 ET",
+   "0001918704-26-038568 13:47 ET",
+   "0001213900-26-127193 14:06 ET",
+   "0001213900-26-127194 14:09 ET",
+   "0001213900-26-127196 14:13 ET",
+   "0001918704-26-038569 14:19 ET",
+   "0001918704-26-038570 14:24 ET",
+   "0001918704-26-038571 14:24 ET",
+   "0001213900-26-127200 14:27 ET"
+  ],
+  "seen_in_fifth_slot": [
+   "0001213900-26-127175 13:34 ET",
+   "0001213900-26-127174 13:33 ET"
   ],
   "breakdown": {
-   "JPM_424B2": 5
+   "JPM_424B2": 11
   },
-  "routine": "JPM 424B2 x5 (12:49, 13:08, 13:18, 13:33, 13:34 ET; 127149 at 12:49 missed by fourth-slot pull, backfilled here; 127174 described as PRICING SUPPLEMENT, others PRELIMINARY); holdings 0"
+  "routine": "JPM 424B2 x11 (13:33, 13:34, 13:46, 13:47, 14:06, 14:09, 14:13, 14:19, 14:24 x2, 14:27 ET); 127174/127175 already seen in fifth slot (CONT); 9 new recorded not raised; holdings 0"
  },
  "holdings": {
   "IBKR": 3.5761,
@@ -304,14 +346,14 @@
   "Federal Reserve H.4.1 current still November 27, 2026; Thursday 16:30 ET not yet at ~14:40 ET collection"
  ],
  "failed": false,
- "intraday_news_note": "12/07 盘中第五档 ok_degraded SILENT：周一常规完整交易日，09:30 ET 已开市、16:00 ET 尚未收盘（官方日历再核）；三台离线未硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 79/79（67+11 另加 ^VIX3M）；本档已见周一 RTH 1 分钟（持仓与主要指数最后棒约 13:37 ET，再核约 13:39 ET），不能把周五收盘/盘后、周一盘前、第一档 09:43/09:45、第二档 10:45/10:47、第三档 11:45/11:47 或第四档 12:45/12:46 ET 写成现价；AES 仍无周一 1 分钟棒，不能把 15.04/09:33 时间戳当成今日现价；EDGAR 67/67 hits=5 holdings_filings=0（JPM 例行 424B2×5，其中 12:49 ET 的 127149 第四档当时 submissions 未见、本档补记，只记不抬）；盘前已 SHORT 的 SPCX 8-K Item 8.01（07:28 ET）不在本窗，标续不重抬；第二档已记的 IBKR Business Wire 产品稿标续；第三档已记的 FR PI 2026-24970 与 BLS 12 月日程页更新本窗集合未变、日程页哈希与第四档相同，标续；第四档已记的选股 LLY 8-K 与 OKLO 144 本窗标续；major_macro=false：已 SHORT 的 NFP/H.R.2347/ADP/ISM/初请及 GDPNow 3.1% Updated Dec 01 Next Dec 08 / EIA NGS 3834 / H.4.1 Dec 03 指纹未变，标续；Fed FFIEC/CAMELS 已在盘前只记，标续；Fed RSS 本窗 0，12/07 与 12/08 探测 404；FR 12/07 documents count=102 哈希与前档相同；PI available_on count 仍为 104，文档集合与第四档相同（无新增/删除），接口哈希噪声不视为新印发；BLS 12 月日程页 Last Modified 仍为 Dec 07，College Enrollment 12/16 条目仍在，哈希与第四档相同，标续；持仓无新硬事件（INTC 约-5.59%/-5.52% / TSLA 选股约-10.74%/-10.68% 与媒体转述单独不够抬）；should_push_user=false wake_parent=false SILENT",
+ "intraday_news_note": "12/07 盘中第六档（当日最后一档）ok_degraded SILENT：周一常规完整交易日，09:30 ET 已开市、16:00 ET 尚未收盘（官方日历再核）；三台离线未硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 79/79（67+11 另加 ^VIX3M）；本档已见周一 RTH 1 分钟（持仓与主要指数最后棒约 14:36/14:37 ET，再核约 14:37 ET），不能把周五收盘/盘后、周一盘前、第一档 09:43/09:45、第二档 10:45/10:47、第三档 11:45/11:47、第四档 12:45/12:46 或第五档 13:37/13:39 ET 写成现价；AES 仍无周一 1 分钟棒，不能把 15.04/09:33 时间戳当成今日现价；EDGAR 67/67 hits=11 holdings_filings=0（JPM 例行 424B2×11：第五档已见 2 条 127174/127175 标续，本档新见 9 条只记不抬）；盘前已 SHORT 的 SPCX 8-K Item 8.01（07:28 ET）不在本窗，标续不重抬；第二档已记的 IBKR Business Wire 产品稿标续；第三档已记的 FR PI 2026-24970 与 BLS 12 月日程页更新标续；第四档已记的选股 LLY 8-K 与 OKLO 144 本窗标续；本窗 PI available_on=12/07 count 104→105，新增 2026-24997 例行总统特赦公告（Joe Louis pardon, Proc. 11084，filed 14:00 ET），只记不抬；major_macro=false：已 SHORT 的 NFP/H.R.2347/ADP/ISM/初请及 GDPNow 3.1% Updated Dec 01 Next Dec 08 / EIA NGS 3834 / H.4.1 Dec 03 指纹未变，标续；Fed FFIEC/CAMELS 已在盘前只记，标续；Fed RSS 本窗 0，12/07 与 12/08 探测 404；FR 12/07 documents count=102 哈希与前档相同；PI available_on count 104→105，新增 2026-24997 例行总统特赦公告，只记不抬；BLS 12 月日程页 Last Modified 仍为 Dec 07，College Enrollment 12/16 条目仍在，哈希与第五档相同，标续；持仓无新硬事件（INTC 约-5.56%/-5.64% / TSLA 选股约-10.74%/-10.72% 与媒体转述单独不够抬）；should_push_user=false wake_parent=false SILENT",
  "intraday_range_holdings": [
   "IBKR",
   "INTC",
   "NOK",
   "SPCX"
  ],
- "intraday_news_window_et": "2026-12-07T12:45/12:46-13:37/13:39",
+ "intraday_news_window_et": "2026-12-07T13:37/13:39-14:36/14:37",
  "intraday_range_note": "12/05 05:00 收盘后区间 ok_degraded SILENT：基于 12/04 周五常规收盘（16:00 ET）、供 12/07 周一；Yahoo 股票日线 66/67 最近日K=2026-12-04；AES 无官方 12/04 16:00 收盘（仅 09:33 ET 15.04 棒，ATR 本档未算）；持仓快照（三台离线不硬连）；关注暂不可用；选股 64 本地副本未现场复核；Finnhub 未跑（无密钥文件）；EDGAR 67/67 hits=9 持仓 0；major_macro=false（NFP USDL-26-1747 与 H.R. 2347 已 SHORT 且本档官方页未变；其余官方序列标续）；material_new=false；价量与选股 NRG 8-K / 收盘媒体单独不够抬；SILENT 不短推。",
  "premarket_news_macro_count": 1,
  "premarket_news_company_count": 6,
@@ -325,7 +367,7 @@
  "premarket_news_pushed": true,
  "intraday_news_report": "reports/2026-12-04/intraday-news.md",
  "intraday_news_run": "2026-12-04T22:42+08:00",
- "intraday_news_trigger": "2026-12-07T18:35:26.445Z",
+ "intraday_news_trigger": "2026-12-07T19:34:21.478Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (Mac mini offline, MacBook offline do not hard-connect, iPhone offline; do not treat unavailable live positions as flat)",
  "intraday_range_yahoo_close_date": "2026-12-04",
@@ -1899,12 +1941,12 @@
  ],
  "premarket_news_run": "2026-12-04T21:47+08:00",
  "mode": "盘中新闻",
- "slot": "fifth",
- "slot_label": "fifth ~13:34 ET / 02:34 HKT",
+ "slot": "sixth",
+ "slot_label": "sixth ~14:34 ET / 03:34 HKT (last slot of day)",
  "triggered_at": "2026-12-07T13:31:15.481Z",
- "window_et_start": "2026-12-07T12:45/12:46",
- "window_et_end": "2026-12-07T13:37/13:39",
- "window": "2026-12-07T12:45/12:46-13:37/13:39",
+ "window_et_start": "2026-12-07T13:37/13:39",
+ "window_et_end": "2026-12-07T14:36/14:37",
+ "window": "2026-12-07T13:37/13:39-14:36/14:37",
  "report_path": "reports/2026-12-07/intraday-news.md",
  "report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-12-07/intraday-news.md",
  "degraded": true,
@@ -1941,9 +1983,9 @@
   "cnbc_top_in_window": 8
  },
  "material_new_holding_event": false,
- "material_new_holding_event_note": "holdings EDGAR 0 this window; SPCX 8-K already SHORT in premarket, outside this window, CONT; IBKR Business Wire product PR already recorded in second slot, CONT; LLY 8-K and OKLO 144 already recorded as picks in fourth slot, CONT; JPM 424B2 x5 recorded not raised",
+ "material_new_holding_event_note": "holdings EDGAR 0 this window; SPCX 8-K already SHORT in premarket, outside this window, CONT; IBKR Business Wire product PR already recorded in second slot, CONT; LLY 8-K and OKLO 144 already recorded as picks in fourth slot, CONT; JPM 424B2 x11 (9 new) recorded not raised",
  "major_macro": false,
- "major_macro_note": "already-SHORT prints unchanged; FR PI 2026-24970 and BLS December schedule already recorded in third slot, document set/hash unchanged vs fourth slot, CONT; no new NFP/FOMC/CPI/GDP print this window",
+ "major_macro_note": "already-SHORT prints unchanged; FR PI 2026-24970 and BLS December schedule already recorded in third slot, CONT; PI new 2026-24997 routine presidential pardon recorded not raised; no new NFP/FOMC/CPI/GDP print this window",
  "prev_premarket": {
   "report": "reports/2026-12-07/premarket-news.md",
   "commit": "d8ca11f82c66a933e5be973b7dfdba62571b1717",
@@ -1961,10 +2003,10 @@
   "mac_mini": "offline",
   "macbook": "offline, do not hard-connect",
   "iphone": "offline",
-  "checked_at_hkt": "2026-12-08 02:37 HKT"
+  "checked_at_hkt": "2026-12-08 03:36 HKT"
  },
- "run_id": "run1207i5",
- "updated_at": "2026-12-08T02:46+08:00",
+ "run_id": "run1207i6",
+ "updated_at": "2026-12-08T03:43+08:00",
  "last_premarket_report": "reports/2026-12-07/premarket-news.md",
  "premarket_news_should_push_user": true,
  "premarket_news_major_macro": false,
@@ -1982,7 +2024,7 @@
   "tip": "c12871e2e15082314409c3e58f177ef226964c36",
   "tip_record": "c3af18b4f6ff3a36b1eba8d25a5796512734844f"
  },
- "intraday_news_push_reason": "SILENT: material_new_holding_event=false and major_macro=false; SPCX 8-K Item 8.01 already SHORT in 12/07 premarket d8ca11f (accepted 07:28 ET, outside this window starting 12:45), CONT; BLS November Employment Situation USDL-26-1747 already SHORT in 12/04 premarket de2ceb8, numbers unchanged this slot, CONT; White House H.R. 2347 datePublished still 2026-12-03T20:09:01+00:00 already SHORT CONT; ADP media center still lists Dec 2 / +76,000, official PR URL still a shell, already SHORT CONT; GDPNow still 3.1% Updated December 01, 2026 Next December 08, 2026, slides LM 2026-12-01 15:55:09 GMT and model table LM 2026-12-01 16:13:58 GMT unchanged, CONT; weekly claims USDL 26-1749-NAT already SHORT 12/03 first slot CONT; ISM services 55.8 already SHORT 12/03 second slot CONT; H.4.1 still December 03, 2026 CONT; EIA NGS still 3,834 Bcf week ending Nov 27, released Dec 3, next Dec 10, LM 2026-12-03 14:36:41 GMT CONT; FR 12/07 documents count=102 same hash as prior slots, CONT; PI available_on count still 104, document set identical to fourth slot (2026-24970 still present, no add/remove), JSON hash noise not a new print, already recorded_not_raised in third slot, CONT; [is] PI still 500; FR 12/08 documents and PI count=0; BLS December schedule Last Modified still December 07, 2026 and College Enrollment item still listed for Dec 16, hash unchanged vs fourth slot, already recorded_not_raised, CONT; Fed 12/07 and 12/08 press probes 404, Fed RSS 0 this window, other20261204a FFIEC/CAMELS already recorded in premarket not raised, CONT; not a rate-decision day, FOMC still Dec 8-9; media rate-path speculation and IBKR NII commentary recorded not raised; holdings EDGAR 0; NOK Threat Intelligence Report datePublished still 2026-12-03T08:00:00+01:00 CONT not 8-K/6-K; IBKR December 1 monthly metrics CONT; events page 200 still shows Dec 8 Goldman conference, recorded not raised; IBKR Business Wire PR 20261207423932 already recorded in second slot, CONT, direct BW curl 403 this run; Intel releases hash unchanged vs fourth slot, newsroom latest visible still Dec 03 Arc Pro B65; SpaceX IR PDF LM unchanged 2026-11-25 19:15:25 GMT; merger-termination media is the already-SHORT 8-K, not a new official print; third-party Intel/SpaceX headlines without issuer IR/8-K recorded not raised; LLY 8-K Item 8.01 acc 0000059478-26-000127 already recorded_not_raised in fourth slot, outside this window, CONT; OKLO Form 144 acc 0001959173-26-008619 already recorded_not_raised in fourth slot, CONT; JPM 424B2 x5 (including 127149 backfilled from 12:49 ET) recorded not raised; Monday RTH px (INTC about -5.59% at 13:37 ET / -5.52% at 13:39 ET vs official Friday close 58.51; SPCX about -2.46% / -2.39%; VIX about +9.74% at 13:22 ET vs Friday daily 21.67) alone not enough",
+ "intraday_news_push_reason": "SILENT: material_new_holding_event=false and major_macro=false; SPCX 8-K Item 8.01 already SHORT in 12/07 premarket d8ca11f (accepted 07:28 ET, outside this window starting 13:37), CONT; BLS November Employment Situation USDL-26-1747 already SHORT in 12/04 premarket de2ceb8, numbers unchanged this slot, CONT; White House H.R. 2347 datePublished still 2026-12-03T20:09:01+00:00 already SHORT CONT; ADP media center still lists Dec 2 / +76,000, official PR URL still a shell, already SHORT CONT; GDPNow still 3.1% Updated December 01, 2026 Next December 08, 2026, slides LM 2026-12-01 15:55:09 GMT and model table LM 2026-12-01 16:13:58 GMT unchanged, CONT; weekly claims USDL 26-1749-NAT already SHORT 12/03 first slot CONT; ISM services 55.8 already SHORT 12/03 second slot CONT; H.4.1 still December 03, 2026 CONT; EIA NGS still 3,834 Bcf week ending Nov 27, released Dec 3, next Dec 10, LM 2026-12-03 14:36:41 GMT CONT; FR 12/07 documents count=102 same hash as prior slots, CONT; PI available_on count 104 -> 105 vs fifth slot, one new doc 2026-24997 Joe Louis; Granting Pardon (Proc. 11084), Presidential Document filed 14:00 ET, routine, recorded_not_raised; 2026-24970 still present, CONT; [is] PI still 500; FR 12/08 documents and PI count=0; BLS December schedule Last Modified still December 07, 2026 and College Enrollment item still listed for Dec 16, hash unchanged vs fifth slot, already recorded_not_raised, CONT; Fed 12/07 and 12/08 press probes 404, Fed RSS 0 this window, other20261204a FFIEC/CAMELS already recorded in premarket not raised, CONT; not a rate-decision day, FOMC still Dec 8-9; media rate-path speculation and IBKR NII commentary recorded not raised; holdings EDGAR 0; NOK Threat Intelligence Report datePublished still 2026-12-03T08:00:00+01:00 CONT not 8-K/6-K; IBKR December 1 monthly metrics CONT; events page 403 Access Denied this run (fifth slot 200), could not recheck; IR home 200 still December 1 metrics; IBKR Business Wire PR 20261207423932 already recorded in second slot, CONT, direct BW curl 403 this run; Intel releases hash unchanged vs fifth slot, newsroom latest visible still Dec 03 Arc Pro B65; SpaceX IR PDF LM unchanged 2026-11-25 19:15:25 GMT; merger-termination media is the already-SHORT 8-K, not a new official print; third-party Intel/SpaceX headlines without issuer IR/8-K recorded not raised; LLY 8-K Item 8.01 acc 0000059478-26-000127 already recorded_not_raised in fourth slot, outside this window, CONT; OKLO Form 144 acc 0001959173-26-008619 already recorded_not_raised in fourth slot, CONT; JPM 424B2 x11 in 13:30-15:10 ET pull (2 already seen in fifth slot CONT; 9 new: 127179, 038568, 127193, 127194, 127196, 038569, 038570, 038571, 127200) recorded not raised; Monday RTH px (INTC about -5.56% at 14:36 ET / -5.64% at 14:37 ET vs official Friday close 58.51; SPCX about -2.05% / -1.98%; VIX about +9.51% at 14:22 ET vs Friday daily 21.67) alone not enough",
  "intraday_news_report_path": "reports/2026-12-04/intraday-news.md",
  "intraday_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-12-04/intraday-news.md",
  "intraday_news_degraded": true,
@@ -2160,7 +2202,7 @@
  "premarket_news_state_commit": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
  "report_commit": "c77c1dd56ca2ce2ca9b20a3135de3b08bda13f60",
  "state_commit": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
- "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; SPCX 8-K Item 8.01 already SHORT in 12/07 premarket d8ca11f (accepted 07:28 ET, outside this window starting 12:45), CONT; BLS November Employment Situation USDL-26-1747 already SHORT in 12/04 premarket de2ceb8, numbers unchanged this slot, CONT; White House H.R. 2347 datePublished still 2026-12-03T20:09:01+00:00 already SHORT CONT; ADP media center still lists Dec 2 / +76,000, official PR URL still a shell, already SHORT CONT; GDPNow still 3.1% Updated December 01, 2026 Next December 08, 2026, slides LM 2026-12-01 15:55:09 GMT and model table LM 2026-12-01 16:13:58 GMT unchanged, CONT; weekly claims USDL 26-1749-NAT already SHORT 12/03 first slot CONT; ISM services 55.8 already SHORT 12/03 second slot CONT; H.4.1 still December 03, 2026 CONT; EIA NGS still 3,834 Bcf week ending Nov 27, released Dec 3, next Dec 10, LM 2026-12-03 14:36:41 GMT CONT; FR 12/07 documents count=102 same hash as prior slots, CONT; PI available_on count still 104, document set identical to fourth slot (2026-24970 still present, no add/remove), JSON hash noise not a new print, already recorded_not_raised in third slot, CONT; [is] PI still 500; FR 12/08 documents and PI count=0; BLS December schedule Last Modified still December 07, 2026 and College Enrollment item still listed for Dec 16, hash unchanged vs fourth slot, already recorded_not_raised, CONT; Fed 12/07 and 12/08 press probes 404, Fed RSS 0 this window, other20261204a FFIEC/CAMELS already recorded in premarket not raised, CONT; not a rate-decision day, FOMC still Dec 8-9; media rate-path speculation and IBKR NII commentary recorded not raised; holdings EDGAR 0; NOK Threat Intelligence Report datePublished still 2026-12-03T08:00:00+01:00 CONT not 8-K/6-K; IBKR December 1 monthly metrics CONT; events page 200 still shows Dec 8 Goldman conference, recorded not raised; IBKR Business Wire PR 20261207423932 already recorded in second slot, CONT, direct BW curl 403 this run; Intel releases hash unchanged vs fourth slot, newsroom latest visible still Dec 03 Arc Pro B65; SpaceX IR PDF LM unchanged 2026-11-25 19:15:25 GMT; merger-termination media is the already-SHORT 8-K, not a new official print; third-party Intel/SpaceX headlines without issuer IR/8-K recorded not raised; LLY 8-K Item 8.01 acc 0000059478-26-000127 already recorded_not_raised in fourth slot, outside this window, CONT; OKLO Form 144 acc 0001959173-26-008619 already recorded_not_raised in fourth slot, CONT; JPM 424B2 x5 (including 127149 backfilled from 12:49 ET) recorded not raised; Monday RTH px (INTC about -5.59% at 13:37 ET / -5.52% at 13:39 ET vs official Friday close 58.51; SPCX about -2.46% / -2.39%; VIX about +9.74% at 13:22 ET vs Friday daily 21.67) alone not enough",
+ "push_reason": "SILENT: material_new_holding_event=false and major_macro=false; SPCX 8-K Item 8.01 already SHORT in 12/07 premarket d8ca11f (accepted 07:28 ET, outside this window starting 13:37), CONT; BLS November Employment Situation USDL-26-1747 already SHORT in 12/04 premarket de2ceb8, numbers unchanged this slot, CONT; White House H.R. 2347 datePublished still 2026-12-03T20:09:01+00:00 already SHORT CONT; ADP media center still lists Dec 2 / +76,000, official PR URL still a shell, already SHORT CONT; GDPNow still 3.1% Updated December 01, 2026 Next December 08, 2026, slides LM 2026-12-01 15:55:09 GMT and model table LM 2026-12-01 16:13:58 GMT unchanged, CONT; weekly claims USDL 26-1749-NAT already SHORT 12/03 first slot CONT; ISM services 55.8 already SHORT 12/03 second slot CONT; H.4.1 still December 03, 2026 CONT; EIA NGS still 3,834 Bcf week ending Nov 27, released Dec 3, next Dec 10, LM 2026-12-03 14:36:41 GMT CONT; FR 12/07 documents count=102 same hash as prior slots, CONT; PI available_on count 104 -> 105 vs fifth slot, one new doc 2026-24997 Joe Louis; Granting Pardon (Proc. 11084), Presidential Document filed 14:00 ET, routine, recorded_not_raised; 2026-24970 still present, CONT; [is] PI still 500; FR 12/08 documents and PI count=0; BLS December schedule Last Modified still December 07, 2026 and College Enrollment item still listed for Dec 16, hash unchanged vs fifth slot, already recorded_not_raised, CONT; Fed 12/07 and 12/08 press probes 404, Fed RSS 0 this window, other20261204a FFIEC/CAMELS already recorded in premarket not raised, CONT; not a rate-decision day, FOMC still Dec 8-9; media rate-path speculation and IBKR NII commentary recorded not raised; holdings EDGAR 0; NOK Threat Intelligence Report datePublished still 2026-12-03T08:00:00+01:00 CONT not 8-K/6-K; IBKR December 1 monthly metrics CONT; events page 403 Access Denied this run (fifth slot 200), could not recheck; IR home 200 still December 1 metrics; IBKR Business Wire PR 20261207423932 already recorded in second slot, CONT, direct BW curl 403 this run; Intel releases hash unchanged vs fifth slot, newsroom latest visible still Dec 03 Arc Pro B65; SpaceX IR PDF LM unchanged 2026-11-25 19:15:25 GMT; merger-termination media is the already-SHORT 8-K, not a new official print; third-party Intel/SpaceX headlines without issuer IR/8-K recorded not raised; LLY 8-K Item 8.01 acc 0000059478-26-000127 already recorded_not_raised in fourth slot, outside this window, CONT; OKLO Form 144 acc 0001959173-26-008619 already recorded_not_raised in fourth slot, CONT; JPM 424B2 x11 in 13:30-15:10 ET pull (2 already seen in fifth slot CONT; 9 new: 127179, 038568, 127193, 127194, 127196, 038569, 038570, 038571, 127200) recorded not raised; Monday RTH px (INTC about -5.56% at 14:36 ET / -5.64% at 14:37 ET vs official Friday close 58.51; SPCX about -2.05% / -1.98%; VIX about +9.51% at 14:22 ET vs Friday daily 21.67) alone not enough",
  "intraday_news_finnhub_detail": {
   "reads": "67/67",
   "calls": 102,
@@ -2193,7 +2235,7 @@
  "push": "SILENT",
  "late_note": "trigger 2026-12-03T19:37:57.185Z ≈ 14:37:57 ET / 03:37:57 HKT, about 3 min 57 s late vs :34; late_seconds=237; timing exact / lateMinutes 0; sixth/last intraday news slot (~22-23 and 0-3 HKT :34); Thursday 2026-12-03 regular full session; do not change cron",
  "obs036_trigger_et": "2026-12-01T14:38:27-05:00",
- "obs036": "trigger 2026-12-07T18:35:26.445Z ≈ 13:35:26 ET / 02:35:26 HKT, about 86.445 seconds late vs :34 (18:34:00Z); late_seconds=86.445; timing exact / lateMinutes 0; still fifth intraday news slot (~0-3 HKT :34); Monday 2026-12-07 regular full session (NYSE/Nasdaq calendars reconfirmed; next early close Dec 24, Christmas Dec 25); do not change cron",
+ "obs036": "trigger 2026-12-07T19:34:21.478Z ≈ 14:34:21 ET / 03:34:21 HKT, about 21.478 seconds late vs :34 (19:34:00Z); late_seconds=21.478; timing exact / lateMinutes 0; sixth intraday news slot, last slot of 12/07 (~0-3 HKT :34); Monday 2026-12-07 regular full session (NYSE/Nasdaq calendars reconfirmed; next early close Dec 24, Christmas Dec 25); do not change cron",
  "premarket_news_quotes_sample": {
   "IBKR": {
    "thu_close": 77.15,
@@ -2242,10 +2284,10 @@
   "mac_mini": "offline",
   "macbook": "offline, do not hard-connect",
   "iphone": "offline",
-  "checked_at_hkt": "2026-12-08 02:37 HKT"
+  "checked_at_hkt": "2026-12-08 03:36 HKT"
  },
  "intraday_news_state_commit_body": "f9dce0524795f3db8aab1c089535e6d9d3b00e7f",
- "intraday_news_obs036": "trigger 2026-12-07T18:35:26.445Z ≈ 13:35:26 ET / 02:35:26 HKT, about 86.445 seconds late vs :34 (18:34:00Z); late_seconds=86.445; timing exact / lateMinutes 0; still fifth intraday news slot (~0-3 HKT :34); Monday 2026-12-07 regular full session (NYSE/Nasdaq calendars reconfirmed; next early close Dec 24, Christmas Dec 25); do not change cron",
+ "intraday_news_obs036": "trigger 2026-12-07T19:34:21.478Z ≈ 14:34:21 ET / 03:34:21 HKT, about 21.478 seconds late vs :34 (19:34:00Z); late_seconds=21.478; timing exact / lateMinutes 0; sixth intraday news slot, last slot of 12/07 (~0-3 HKT :34); Monday 2026-12-07 regular full session (NYSE/Nasdaq calendars reconfirmed; next early close Dec 24, Christmas Dec 25); do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
  "yahoo_close_date": "2026-11-23",
@@ -2345,7 +2387,7 @@
  },
  "quotes_sample_et": "Thursday RTH 1m ~10:37 ET holdings / ~10:38 ET cash indices 12/03; Wednesday close, Thursday premarket 1m and first-slot ~09:42 ET kept as contrast only; futures ~10:27-10:28 ET; TNX/VIX last bars 10:23 ET; AES last valid 1m 09:46 ET 15.04 not used as 10:37 price",
  "quotes_sample": {
-  "source": "Yahoo Finance chart includePrePost, primary collection ~13:37 ET 12/07 RTH; recheck ~13:39 ET",
+  "source": "Yahoo Finance chart includePrePost, primary collection ~14:36/14:37 ET 12/07 RTH; recheck ~14:37 ET",
   "fri_official_close": {
    "IBKR": 75.04,
    "INTC": 58.51,
@@ -2367,195 +2409,210 @@
    },
    "note": "contrast only, from 12/07 fourth slot; not this slot last print"
   },
+  "fifth_slot_rth": {
+   "IBKR": 76.18,
+   "INTC": 55.24,
+   "NOK": 7.785,
+   "SPCX": 128.76,
+   "et": "2026-12-07 13:37 ET",
+   "recheck": {
+    "IBKR": 76.18,
+    "INTC": 55.28,
+    "NOK": 7.795,
+    "SPCX": 128.85,
+    "et": "2026-12-07 13:39 ET"
+   },
+   "note": "contrast only, from 12/07 fifth slot; not this slot last print"
+  },
   "mon_rth_primary": {
    "IBKR": {
-    "px": 76.18,
-    "et": "2026-12-07 13:37 ET",
-    "chg_pct": 1.52,
+    "px": 75.89,
+    "et": "2026-12-07 14:36 ET",
+    "chg_pct": 1.13,
     "high": 76.22,
     "low": 73.5,
-    "volume": 1662245
+    "volume": 2264066
    },
    "INTC": {
-    "px": 55.24,
-    "et": "2026-12-07 13:37 ET",
-    "chg_pct": -5.59,
+    "px": 55.25,
+    "et": "2026-12-07 14:36 ET",
+    "chg_pct": -5.56,
     "high": 56.2,
     "low": 54.36,
-    "volume": 49400366
+    "volume": 54835495
    },
    "NOK": {
-    "px": 7.785,
-    "et": "2026-12-07 13:37 ET",
-    "chg_pct": -1.64,
+    "px": 7.7525,
+    "et": "2026-12-07 14:36 ET",
+    "chg_pct": -2.05,
     "high": 7.83,
     "low": 7.662,
     "volume": 38853638,
     "vs_close": "official Friday close 7.915; this-run Yahoo Fri daily/16:00 is 7.92"
    },
    "SPCX": {
-    "px": 128.76,
-    "et": "2026-12-07 13:37 ET",
-    "chg_pct": -2.46,
+    "px": 129.31,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -2.05,
     "high": 132.72,
     "low": 126.88,
-    "volume": 60607046
+    "volume": 64779296
    },
    "^DJI": {
-    "px": 50469.03,
-    "et": "2026-12-07 13:37 ET",
-    "chg_pct": -0.57,
+    "px": 50326.43,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -0.86,
     "prev": 50760.79
    },
    "^GSPC": {
-    "px": 7224.72,
-    "et": "2026-12-07 13:37 ET",
-    "chg_pct": -0.99,
+    "px": 7203.54,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -1.28,
     "prev": 7297.07
    },
    "^IXIC": {
-    "px": 23821.35,
-    "et": "2026-12-07 13:37 ET",
-    "chg_pct": -1.51,
+    "px": 23747.63,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -1.82,
     "prev": 24186.78
    }
   },
-  "mon_rth_recheck_13_39": {
+  "mon_rth_recheck_14_37": {
    "IBKR": {
-    "px": 76.18,
-    "et": "2026-12-07 13:39 ET",
-    "chg_pct": 1.52,
-    "volume": 1707200
+    "px": 75.83,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": 1.06,
+    "volume": 2268681
    },
    "INTC": {
-    "px": 55.28,
-    "et": "2026-12-07 13:39 ET",
-    "chg_pct": -5.52,
-    "volume": 49600426
+    "px": 55.21,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -5.64,
+    "volume": 54894064
    },
    "NOK": {
-    "px": 7.795,
-    "et": "2026-12-07 13:39 ET",
-    "chg_pct": -1.52,
-    "volume": 39042521
+    "px": 7.745,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -2.15,
+    "volume": 43376777
    },
    "SPCX": {
-    "px": 128.85,
-    "et": "2026-12-07 13:39 ET",
-    "chg_pct": -2.39,
-    "volume": 60732742
+    "px": 129.39,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -1.98,
+    "volume": 64835883
    },
    "^DJI": {
-    "px": 50483.82,
-    "et": "2026-12-07 13:39 ET",
-    "chg_pct": -0.55
+    "px": 50332.7,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -0.84
    },
    "^GSPC": {
-    "px": 7227.15,
-    "et": "2026-12-07 13:39 ET",
-    "chg_pct": -0.96
+    "px": 7204.59,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -1.27
    },
    "^IXIC": {
-    "px": 23828.48,
-    "et": "2026-12-07 13:39 ET",
-    "chg_pct": -1.48
+    "px": 23749.62,
+    "et": "2026-12-07 14:37 ET",
+    "chg_pct": -1.81
    }
   },
   "other": {
    "^VIX": {
-    "px": 23.78,
-    "et": "2026-12-07 13:22 ET",
-    "vs_fri_daily_21.67_pct": 9.74,
+    "px": 23.73,
+    "et": "2026-12-07 14:22 ET",
+    "vs_fri_daily_21.67_pct": 9.51,
     "fri_1600": 21.89,
-    "vs_fri_1600_pct": 8.63,
-    "recheck": 23.7,
-    "recheck_et": "2026-12-07 13:24 ET",
-    "note": "Monday RTH 1m present this slot; do not mix with 21.58, 21.71, first-slot 09:25 ET 22.49, second-slot 10:31 ET 22.68, third-slot 11:30 ET 24.00, fourth-slot 12:30/12:31 ET 24.17/24.03, or ^VIX3M"
+    "vs_fri_1600_pct": 8.41,
+    "recheck": 23.76,
+    "recheck_et": "2026-12-07 14:23 ET",
+    "note": "Monday RTH 1m present this slot; do not mix with 21.58, 21.71, first-slot 09:25 ET 22.49, second-slot 10:31 ET 22.68, third-slot 11:30 ET 24.00, fourth-slot 12:30/12:31 ET 24.17/24.03, fifth-slot 13:22/13:24 ET 23.78/23.70, or ^VIX3M"
    },
    "^VIX3M": {
-    "px": 24.1,
-    "et": "2026-12-07 13:22 ET",
-    "vs_fri_daily_22.54_pct": 6.92,
-    "recheck": 24.05,
-    "recheck_et": "2026-12-07 13:24 ET",
+    "px": 24.08,
+    "et": "2026-12-07 14:22 ET",
+    "vs_fri_daily_22.54_pct": 6.83,
+    "recheck": 24.11,
+    "recheck_et": "2026-12-07 14:23 ET",
     "note": "listed separately from spot VIX"
    },
    "^TNX": {
     "primary": 5.02,
-    "primary_et": "2026-12-07 13:22 ET",
+    "primary_et": "2026-12-07 14:22 ET",
     "recheck": 5.02,
-    "recheck_et": "2026-12-07 13:24 ET",
+    "recheck_et": "2026-12-07 14:22 ET",
     "fri_daily": 5.022,
     "chg_pct_primary": -0.04
    },
    "YM=F": {
-    "px": 50540,
-    "et": "2026-12-07 13:27 ET",
-    "recheck_13_29": 50522,
+    "px": 50414,
+    "et": "2026-12-07 14:27 ET",
+    "recheck_14_28": 50407,
     "fri_daily": 50809,
     "fri_1600": 50780,
-    "chg_pct": -0.53
+    "chg_pct": -0.78
    },
    "ES=F": {
-    "px": 7232.0,
-    "et": "2026-12-07 13:27 ET",
-    "recheck_13_29": 7228.25,
+    "px": 7219.75,
+    "et": "2026-12-07 14:27 ET",
+    "recheck_14_28": 7217.75,
     "fri_daily": 7305
    },
    "NQ=F": {
-    "px": 26486.25,
-    "et": "2026-12-07 13:27 ET",
-    "recheck_13_29": 26467.75,
+    "px": 26439.75,
+    "et": "2026-12-07 14:27 ET",
+    "recheck_14_28": 26435.5,
     "fri_daily": 26937.75
    },
    "CL=F": {
-    "px": 82.17,
-    "et": "2026-12-07 13:27 ET",
-    "chg_vs_official_fri_83.20_pct": -1.24,
-    "recheck_13_29": 82.19,
+    "px": 81.8,
+    "et": "2026-12-07 14:27 ET",
+    "chg_vs_official_fri_83.20_pct": -1.68,
+    "recheck_14_28": 81.6,
     "fri_daily": 83.15,
     "fri_1600": 83.22
    },
    "BZ=F": {
-    "px": 90.63,
-    "et": "2026-12-07 13:27 ET",
-    "recheck_13_29": 90.67,
+    "px": 90.07,
+    "et": "2026-12-07 14:27 ET",
+    "recheck_14_28": 89.86,
     "fri_daily": 91.63
    },
    "GC=F": {
-    "px": 3786.3,
-    "et": "2026-12-07 13:27 ET",
-    "recheck_13_29": 3785.0,
+    "px": 3787.9,
+    "et": "2026-12-07 14:27 ET",
+    "recheck_14_28": 3788.8,
     "fri_daily": 3783.3,
-    "chg_pct": 0.08
+    "chg_pct": 0.12
    },
    "AES": {
     "note": "no Monday 1m bars; last visible still 2026-12-04 09:33 ET 15.04; not treated as a live Monday print"
    },
    "TSLA_pick": {
-    "px": 366.53,
-    "et": "2026-12-07 13:37 ET",
+    "px": 366.54,
+    "et": "2026-12-07 14:37 ET",
     "chg_pct": -10.74,
-    "recheck_13_39": 366.79,
-    "recheck_chg_pct": -10.68,
+    "recheck_14_37": 366.61,
+    "recheck_chg_pct": -10.72,
     "prev": 410.65,
     "note": "pick only; corresponding 8-K already recorded in premarket, not a holdings short-push"
    },
    "LLY_pick": {
-    "px": 1425.08,
-    "et": "2026-12-07 13:37 ET",
-    "chg_pct": 0.07,
-    "recheck_13_39": 1424.35,
-    "recheck_chg_pct": 0.02,
+    "px": 1422.12,
+    "et": "2026-12-07 14:36 ET",
+    "chg_pct": -0.14,
+    "recheck_14_37": 1422.79,
+    "recheck_chg_pct": -0.09,
     "prev": 1424.07,
     "8k": "0000059478-26-000127 already recorded_not_raised in fourth slot (accepted 12:38:49 ET, outside this window), CONT"
    },
    "OKLO_pick": {
-    "px": 18.37,
-    "et": "2026-12-07 13:37 ET",
-    "chg_pct": -7.03,
-    "recheck_13_39": 18.395,
-    "recheck_chg_pct": -6.91,
+    "px": 18.53,
+    "et": "2026-12-07 14:36 ET",
+    "chg_pct": -6.22,
+    "recheck_14_37": 18.49,
+    "recheck_chg_pct": -6.43,
     "prev": 19.76,
     "form144": "0001959173-26-008619 already recorded_not_raised in fourth slot (accepted 12:36:54 ET), CONT"
    },
@@ -2565,29 +2622,38 @@
     "document_number": "2026-24970",
     "filed_at": "2026-12-07T11:15:00-05:00",
     "publication_date": "2026-12-08",
-    "note": "document set unchanged vs fourth slot, JSON hash noise not a new print"
+    "note": "still present in PI 12/07 set, CONT"
+   },
+   "fr_pi_2026_24997": {
+    "decision": "recorded_not_raised",
+    "document_number": "2026-24997",
+    "title": "Joe Louis; Granting Pardon (Proc. 11084)",
+    "type": "Presidential Document",
+    "filed_at": "2026-12-07T14:00:00-05:00",
+    "publication_date": "2026-12-08",
+    "note": "new vs fifth slot (PI available_on 12/07 count 104 -> 105); routine presidential pardon, not NFP/CPI/FOMC-class macro"
    },
    "bls_dec_sched": {
     "decision": "CONT",
     "already_recorded": "third slot recorded_not_raised",
     "last_modified": "December 07, 2026",
     "added": "College Enrollment and Work Activity of High School Graduates Annual 2025, 10:00 AM on Dec 16",
-    "note": "hash unchanged vs fourth slot"
+    "note": "hash unchanged vs fifth slot"
    }
   },
   "yahoo_ok": "79/79",
   "uni67_mon_rth_1m": 66
  },
- "trigger": "2026-12-07T18:35:26.445Z",
- "run_hkt": "2026-12-08T02:46+08:00",
+ "trigger": "2026-12-07T19:34:21.478Z",
+ "run_hkt": "2026-12-08T03:43+08:00",
  "premarket_news_state_tip": "878b071bb0ddeea1c10381c10d8555469006741c",
  "premarket_news_state_commit_body": "69b828e078a292a20a88a459fd3de46879912236",
  "state_tip": "150d6ae6cf0f325bc61987732343a7bf486a2b43",
  "date": "2026-12-07",
- "trigger_utc": "2026-12-07T18:35:26.445Z",
+ "trigger_utc": "2026-12-07T19:34:21.478Z",
  "pushed": true,
  "updated_at_utc": "2026-12-04T14:39:00Z",
- "updated_at_hkt": "2026-12-08T02:46+08:00",
+ "updated_at_hkt": "2026-12-08T03:43+08:00",
  "premarket_news_push_reason": "SHORT: major_macro=true; first official BLS Employment Situation November 2026 print this window (USDL-26-1747, embargo 8:30 a.m. ET Friday Dec 4; official pages and archive 200); total nonfarm essentially unchanged at -6,000; unemployment rate changed little at 4.0 percent; September revised down 57,000 from +60,000 to +3,000, October revised down 21,000 from +165,000 to +144,000, combined 78,000 lower; average hourly earnings +0.2 percent to $38.10, +3.0 percent over 12 months; workweek still 34.4 hours; material_new_holding_event=false; holdings EDGAR 0 this window (17:00 ET 12/03-08:50 ET 12/04); TSLA 8-K Item 5.07 annual meeting votes is a pick, recorded not raised; AES Form 4 x15 pick recorded not raised; WH H.R. 2347 already SHORT in after-close, datePublished/dateModified unchanged, CONT; ADP ITEMDATE still 2026-12-02 08:15:00 EST, +76,000, already SHORT, CONT; GDPNow still 3.1% Updated December 01, 2026 Next December 08, 2026, LM unchanged, already SHORT, CONT; ISM/EIA/H.4.1 Dec 3 update/SpaceX IR CONT; Fed RSS 0, Dec 4 monetary/other probes 404, no new rate decision; Friday premarket px/futures/VIX/oil/gold alone not enough",
  "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-12-04/premarket-news.md",
  "premarket_news_run_hkt": "2026-12-04T21:47+08:00",
@@ -2918,25 +2984,7 @@
  "intraday_news_fourth_slot": "2026-12-07 fourth slot SILENT",
  "intraday_news_fifth_slot": "2026-12-07 fifth slot SILENT",
  "intraday_news_expected": true,
- "intraday_news_sixth_slot": {
-  "date": "2026-12-01",
-  "slot": "sixth",
-  "trigger": "2026-12-01T19:38:27.102Z",
-  "window_et": "2026-12-01T13:55/2026-12-01T14:42",
-  "status": "ok_degraded",
-  "push": "SILENT",
-  "major_macro": false,
-  "material_new_holding_event": false,
-  "should_push_user": false,
-  "wake_parent": false,
-  "run_hkt": "2026-12-02T03:48+08:00",
-  "intraday_runs": 126,
-  "report_path": "reports/2026-12-01/intraday-news.md",
-  "report_commit": "eff3c59045d1014b5f42a845d7c7007c56318973",
-  "state_body": "1e84d05334d82817b51b6f6bb3bf109506b436e4",
-  "tip_body": "018acefed482c33ffbb807472e32af56e38298a5",
-  "tip": "b8b305e4177f16d91a4a6b0be5a54c668b7f2a87"
- },
+ "intraday_news_sixth_slot": "2026-12-07 sixth slot SILENT (last slot of day)",
  "picks_count": 64,
  "premarket_news_watchlist": {
   "available": false,
@@ -3133,9 +3181,9 @@
  "premarket_news_state_tip_short": "ce4e0dc",
  "intraday_news_state_commit_full": "eedda59958740e540726beee7dff90524b2ea7e5",
  "intraday_news_state_tip_short": "f7c6d10",
- "intraday_news_report_commit_full": "8c9ce1035dc4081aaa4d90b19ff08a659fd62022",
+ "intraday_news_report_commit_full": "c5c8a03265ed895483a95cdd5961417b3740b5d7",
  "state_body": "29f8b35026370c81204ff20cd2f1020e44a450f9",
- "intraday_news_commit": "8c9ce1035dc4081aaa4d90b19ff08a659fd62022",
+ "intraday_news_commit": "c5c8a03265ed895483a95cdd5961417b3740b5d7",
  "intraday_news_state_tip_body": "7e1cea6a877548659fe89ed5e3508e370a921e64",
  "state_tip_body": "7e1cea6a877548659fe89ed5e3508e370a921e64",
  "premarket_news_official": {
@@ -4345,7 +4393,7 @@
   "note": "11/25 盘中第五档 ok_degraded SHORT：Yahoo 77/78 (BRK.B 404，已用 BRK-B 补)；Mac mini 在线、引擎 8787 在听，但 Gateway 4001 未监听、asst_get 不在且未重建；MacBook 离线无 HMAC；持仓沿用 10/10 快照，不硬连；关注列表暂不可用；选股沿用本地 sha256 dad4b148… 副本未现场复核；Finnhub 67/67 calls=101 hits=28 holdings=4 genuine 0 general 0（429 补拉 VST/WAL/WMT/WPM/XEL/XOM；公司索引最晚约 12:59 ET）；EDGAR 67/67 窗内 hits=9 holdings 0（均为 JPM 424B2）；material_new_holding_event=true：FCC 官网 DA-26-1273（Released Nov 25, 2026）对 SpaceX Starmind 最多 100 万颗轨道数据中心卫星部分批准、部分推迟并带条件；上档仅见媒体稿未核到官方文件，本档首次可引用官方硬声明；持仓无新 8-K；major_macro=false：GDPNow 仍为 2.9% / Updated Nov 25 / next Dec 01，与第四档已 SHORT 打印点相同，标续不重抬；BEA PCE/GDP、贴现纪要、Williams、USTR 301、NTIA BEAD、NVDA 8-K、州检诉讼均标续；盘中价量不够抬",
   "report_commit": "fb28806c463f0d798f214b80f07620fe44249a4a"
  },
- "late_seconds": 86.445,
+ "late_seconds": 21.478,
  "intraday_news_sixth_slot_2026_11_25": {
   "date": "2026-11-25",
   "slot": "sixth",
@@ -4394,20 +4442,20 @@
  },
  "prev_intraday": {
   "report": "reports/2026-12-07/intraday-news.md",
-  "commit": "e8854b4768c1b638966ffff21d6603d179cad514",
-  "commit_short": "e8854b4",
-  "state_body": "e87b7360699025a4e1ab44e5f81366ebbdb33f56",
-  "tip_body": "56e9e59be81aaffe9a1ce05abd00a9cb0294ecac",
-  "tip": "1de54ae7eafc1b20aafcfbc7ba2c5734c46794e5",
-  "tip_record": "28525bf2cdf8088737fd43e03dc71eb4cd354915",
-  "window_et": "2026-12-07T11:45/11:47-12:45/12:46",
-  "trigger": "2026-12-07T17:43:39.727Z",
-  "slot": "fourth",
+  "commit": "8c9ce1035dc4081aaa4d90b19ff08a659fd62022",
+  "commit_short": "8c9ce10",
+  "state_body": "58c955121e91f6254a6e83b2410e0f84d8b01c29",
+  "tip_body": "d4b5e0a1f4c5194a9aec881a1cfcebd8d1b04e67",
+  "tip": "150d6ae6cf0f325bc61987732343a7bf486a2b43",
+  "tip_record": "8132d7363dd23bb24c673f478f616ea692c852d3",
+  "window_et": "2026-12-07T12:45/12:46-13:37/13:39",
+  "trigger": "2026-12-07T18:35:26.445Z",
+  "slot": "fifth",
   "push": "SILENT",
-  "intraday_runs_then": 148,
-  "note": "previous intraday news was 12/07 fourth slot, SILENT, report e8854b4, intradaily_runs 148; this run is the fifth slot"
+  "intraday_runs_then": 149,
+  "note": "previous intraday news was 12/07 fifth slot, SILENT, report 8c9ce10, intradaily_runs 149; this run is the sixth slot (last slot of day)"
  },
- "last_attempt_intraday": "2026-12-07T18:35:26.445Z",
+ "last_attempt_intraday": "2026-12-07T19:34:21.478Z",
  "last_attempt_intraday_status": "ok_degraded",
  "intraday_status": "ok_degraded",
  "user_message_sent": false,
@@ -4423,7 +4471,7 @@
   "next_early_close": "2026-12-24",
   "christmas": "2026-12-25 closed"
  },
- "last_intraday_news_report_commit": "8c9ce1035dc4081aaa4d90b19ff08a659fd62022",
+ "last_intraday_news_report_commit": "c5c8a03265ed895483a95cdd5961417b3740b5d7",
  "intraday_news_state_body": "58c955121e91f6254a6e83b2410e0f84d8b01c29",
  "intraday_news_tip_body": "d4b5e0a1f4c5194a9aec881a1cfcebd8d1b04e67",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
@@ -4538,10 +4586,10 @@
  },
  "early_close_et": "2026-11-27 13:00 ET",
  "premarket_news_short_push": "峰哥，11 月非农官方已印发（BLS USDL-26-1747，今天 08:30 ET）：非农就业基本持平，计负 6,000；失业率 4.0%，变动不大。9 月由正 60,000 下修至正 3,000，10 月由正 165,000 下修至正 144,000，两月合计较此前少 78,000。时薪 38.10 美元，环比升 0.2%，同比升 3.0%；工时仍为 34.4 小时。持仓四只本窗没有新的 8-K 或 6-K。盘前相对周四官方收：IBKR 76.27（08:13 ET，约负 1.14%），INTC 60.21（约负 4.53%），NOK 7.90（约负 4.08%），SPCX 136.14（约负 1.87%）。价量单独不够抬。详细写在盘前报告里。这不是下单建议。",
- "intraday_slot": "fifth",
+ "intraday_slot": "sixth",
  "last_intraday_news_report": "reports/2026-12-07/intraday-news.md",
  "intraday_news_material_note": "No new issuer 8-K/IR hard statement for holdings in this window. EDGAR holdings 0. SPCX 8-K Item 8.01 already SHORT in premarket (07:28 ET, outside this window), CONT. IBKR Business Wire overnight-routing PR already recorded in second slot, CONT (direct BW curl 403 this run). NOK Threat Intelligence Report datePublished unchanged, CONT, not 8-K/6-K. IBKR December 1 monthly metrics / Dec 8 conference CONT. Intel newsroom latest visible still Dec 03. SpaceX IR PDF Last-Modified still 2026-11-25 19:15:25 GMT. LLY 8-K and OKLO Form 144 already recorded as picks in fourth slot, CONT. Monday RTH px alone not enough.",
- "intraday_news_macro_note": "Already-SHORT NFP/H.R.2347/ADP/ISM/claims unchanged, CONT. GDPNow 3.1% LM unchanged, CONT. EIA NGS and H.4.1 Dec 3 CONT. Fed RSS 0; FFIEC/CAMELS already recorded in premarket, not raised. FR 12/07 documents 102 unchanged; PI count still 104, document set identical to fourth slot, 2026-24970 already recorded not raised, CONT. BLS December schedule hash unchanged vs fourth slot, already recorded not raised, CONT. FOMC still Dec 8-9, not a print this window.",
+ "intraday_news_macro_note": "Already-SHORT NFP/H.R.2347/ADP/ISM/claims unchanged, CONT. GDPNow 3.1% LM unchanged, CONT. EIA NGS and H.4.1 Dec 3 CONT. Fed RSS 0; FFIEC/CAMELS already recorded in premarket, not raised. FR 12/07 documents 102 unchanged; PI count 104 -> 105 vs fifth slot, new 2026-24997 routine presidential pardon recorded not raised, 2026-24970 already recorded not raised, CONT. BLS December schedule hash unchanged vs fifth slot, already recorded not raised, CONT. FOMC still Dec 8-9, not a print this window.",
  "intraday_news_short_push": "",
  "silent_or_short": "SILENT",
  "official_http": {
@@ -5177,8 +5225,8 @@
   "h41": "CONT, H.4.1 — December 03, 2026",
   "white_house_hr2347": "CONT, datePublished 2026-12-03T20:09:01+00:00 unchanged",
   "eia_ngs": "CONT, 3,834 Bcf week ending Nov 27, released Dec 3, next Dec 10, LM 2026-12-03 14:36:41 GMT",
-  "fr_pi_1207": "CONT, already recorded_not_raised in third slot; count still 104, special_filings_updated_at still 2026-12-07T11:15:00-05:00, document set identical to fourth slot (2026-24970 still present, no add/remove), JSON hash noise not a new print",
-  "bls_dec_sched": "CONT, already recorded_not_raised in third slot; Last Modified Date still December 07, 2026; College Enrollment item still listed for Dec 16; hash unchanged vs fourth slot",
+  "fr_pi_1207": "CONT, already recorded_not_raised in third slot; count 104 -> 105 vs fifth slot, special_filings_updated_at 2026-12-07T14:00:00-05:00, new 2026-24997 Joe Louis pardon Proc. 11084 recorded_not_raised; 2026-24970 still present, CONT",
+  "bls_dec_sched": "CONT, already recorded_not_raised in third slot; Last Modified Date still December 07, 2026; College Enrollment item still listed for Dec 16; hash unchanged vs fifth slot",
   "fed": "RSS 0 this window; 12/07 and 12/08 probes 404; FFIEC/CAMELS already recorded in premarket not raised; not a rate-decision day; FOMC Dec 8-9",
   "ibkr_bw_pr": "CONT, already recorded_not_raised in second slot, Business Wire newsitemid 20261207423932, direct curl 403 this run",
   "lly_8k_pick": "CONT, already recorded_not_raised in fourth slot, acc 0000059478-26-000127 accepted 12:38:49 ET, outside this window",
@@ -5356,19 +5404,19 @@
   "note": "12/04 first slot, SILENT, report fc4d5b8, intradaily_runs 139",
   "intraday_runs_then": 139
  },
- "checked_at_hkt": "2026-12-08T02:46+08:00",
+ "checked_at_hkt": "2026-12-08T03:43+08:00",
  "rth_px": {
-  "IBKR": 76.18,
-  "INTC": 55.24,
-  "NOK": 7.785,
-  "SPCX": 128.76,
-  "et": "2026-12-07 13:37 ET",
+  "IBKR": 75.89,
+  "INTC": 55.25,
+  "NOK": 7.7525,
+  "SPCX": 129.31,
+  "et": "2026-12-07 14:36/14:37 ET",
   "recheck": {
-   "IBKR": 76.18,
-   "INTC": 55.28,
-   "NOK": 7.795,
-   "SPCX": 128.85,
-   "et": "2026-12-07 13:39 ET"
+   "IBKR": 75.83,
+   "INTC": 55.21,
+   "NOK": 7.745,
+   "SPCX": 129.39,
+   "et": "2026-12-07 14:37 ET"
   },
   "source": "Yahoo 1m includePrePost Monday RTH last print vs official Friday close"
  },
@@ -5547,5 +5595,39 @@
   "state_body": "58c955121e91f6254a6e83b2410e0f84d8b01c29",
   "tip_body": "d4b5e0a1f4c5194a9aec881a1cfcebd8d1b04e67",
   "tip": "150d6ae6cf0f325bc61987732343a7bf486a2b43"
+ },
+ "prev_intraday_fourth_slot_1207": {
+  "report": "reports/2026-12-07/intraday-news.md",
+  "commit": "e8854b4768c1b638966ffff21d6603d179cad514",
+  "commit_short": "e8854b4",
+  "state_body": "e87b7360699025a4e1ab44e5f81366ebbdb33f56",
+  "tip_body": "56e9e59be81aaffe9a1ce05abd00a9cb0294ecac",
+  "tip": "1de54ae7eafc1b20aafcfbc7ba2c5734c46794e5",
+  "tip_record": "28525bf2cdf8088737fd43e03dc71eb4cd354915",
+  "window_et": "2026-12-07T11:45/11:47-12:45/12:46",
+  "trigger": "2026-12-07T17:43:39.727Z",
+  "slot": "fourth",
+  "push": "SILENT",
+  "intraday_runs_then": 148,
+  "note": "previous intraday news was 12/07 fourth slot, SILENT, report e8854b4, intradaily_runs 148; this run is the fifth slot"
+ },
+ "intraday_news_sixth_slot_2026_12_07": {
+  "date": "2026-12-07",
+  "slot": "sixth",
+  "trigger": "2026-12-07T19:34:21.478Z",
+  "window_et": "2026-12-07T13:37/13:39-14:36/14:37",
+  "status": "ok_degraded",
+  "push": "SILENT",
+  "major_macro": false,
+  "material_new_holding_event": false,
+  "should_push_user": false,
+  "wake_parent": false,
+  "run_hkt": "2026-12-08T03:43+08:00",
+  "intraday_runs": 150,
+  "late_seconds": 21.478,
+  "lateMinutes": 0,
+  "report_path": "reports/2026-12-07/intraday-news.md",
+  "major_macro_event": "none new; SPCX 8-K already SHORT in premarket, CONT; FR PI 2026-24970 and BLS December schedule already recorded in third slot, CONT; LLY 8-K and OKLO 144 already recorded as picks in fourth slot, CONT; JPM 424B2 x11 (9 new) and FR PI 2026-24997 routine presidential pardon recorded not raised; already-SHORT macros CONT",
+  "report_commit": "c5c8a03265ed895483a95cdd5961417b3740b5d7"
  }
 }
