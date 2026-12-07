@@ -1150,6 +1150,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         strike: float = 0.0,
         right: str = "",
         con_id: int = 0,
+        one_shot: bool = False,
     ) -> dict:
         from ibkr_engine import engine_order_ticket as _eot
         return _eot.order_ticket_context(
@@ -1160,6 +1161,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             strike=strike,
             right=right,
             con_id=con_id,
+            one_shot=one_shot,
         )
 
     def order_ticket_preview(
@@ -1257,6 +1259,8 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         owner: str = "",
         takeover: bool = True,
         strict_expiry: bool = False,
+        window: int = 16,
+        one_shot: bool = False,
     ) -> dict:
         from ibkr_engine import engine_order_ticket as _eot
         return _eot.option_chain_view(
@@ -1267,11 +1271,53 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             owner=owner,
             takeover=takeover,
             strict_expiry=strict_expiry,
+            window=window,
+            one_shot=one_shot,
         )
 
     def release_option_chain(self, owner: str = "") -> dict:
         from ibkr_engine import engine_order_ticket as _eot
         return _eot.release_option_chain(self, owner=owner)
+
+    def sync_option_chain_viewport(
+        self,
+        *,
+        tab_id: str,
+        symbol: str,
+        expiry: str = "",
+        center_strike: float = 0.0,
+        window: int = 10,
+        takeover: bool = True,
+    ) -> dict:
+        from ibkr_engine import engine_order_ticket as _eot
+        return _eot.sync_option_chain_viewport(
+            self,
+            tab_id=tab_id,
+            symbol=symbol,
+            expiry=expiry,
+            center_strike=center_strike,
+            window=window,
+            takeover=takeover,
+        )
+
+    def build_option_chain_push(
+        self,
+        *,
+        tab_id: str,
+        symbol: str,
+        expiry: str = "",
+        center_strike: float = 0.0,
+        window: int = 10,
+    ) -> dict | None:
+        from ibkr_engine import engine_order_ticket as _eot
+        return _eot.build_option_chain_push(
+            self,
+            tab_id=tab_id,
+            symbol=symbol,
+            expiry=expiry,
+            center_strike=center_strike,
+            window=window,
+        )
 
     def order_history(self, *, perm_id: int = 0, ib_order_id: int = 0, draft_id: str = "", symbol: str = "") -> dict:
         from ibkr_engine.order_history_store import query_order_history
@@ -1567,6 +1613,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             self.broker.request_refresh()
         except Exception:
             log.exception("刷新账户快照失败")
+        self.prune_expired_leases()
         self._sync_watchlist_quotes()
 
         self._flush_ib_alarms()

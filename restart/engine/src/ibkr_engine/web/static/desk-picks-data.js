@@ -4,8 +4,8 @@
 
   var RETURN_KEYS = { r5: 1, r10: 1, r6m: 1, ytd: 1 };
   var COLS = [
-    { k: "code", t: "代码", group: "核心行情", w: 92, l: 1, stk: 1, pin: 1 },
-    { k: "name", t: "名称", group: "核心行情", w: 128, l: 1, stk: 2, pin: 1 },
+    { k: "code", t: "代码", group: "核心行情", w: 80, l: 1 },
+    { k: "name", t: "名称", group: "核心行情", w: 128, l: 1 },
     { k: "last", t: "最新价", group: "核心行情", w: 132 },
     { k: "pct", t: "涨跌幅", group: "核心行情", w: 100, ret: 1, absSort: 1 },
     { k: "chg", t: "涨跌额", group: "核心行情", w: 100, ret: 1, absSort: 1 },
@@ -370,23 +370,20 @@
     var cols = ctx.visCols();
     var sort = ctx.getSort();
     var group = ctx.getGroup ? ctx.getGroup() : "";
-    var actW = group === "关注" ? 168 : 118;
-    var actTh = '<th data-k="act" class="l picks-act" style="width:' + actW + "px;min-width:" + actW + 'px">交易' + (group === "关注" ? "/排序" : "") + "</th>";
+    var actW = group === "关注" ? 88 : 56;
+    var actTitle = group === "关注" ? "关注/排序" : "关注";
     var table = document.getElementById("desk-tbl");
     if (window.DeskTable && DeskTable.renderHeaderHtml) {
-      var rendered = DeskTable.renderHeaderHtml(cols, st, sort, {
+      host.innerHTML = DeskTable.renderHeaderHtml(cols, st, sort, {
         colWidth: ctx.colWidth,
         colStyle: ctx.colStyle,
         tableEl: table,
-        resizable: true
+        resizable: true,
+        rightCol: { k: "act", t: actTitle, w: actW, cls: "l picks-act" }
       });
-      host.innerHTML = rendered.replace(/<\/tr>$/, actTh + "</tr>");
-      if (table && table.style && table.style.width) {
-        var baseW = parseInt(table.style.width, 10) || 0;
-        if (baseW > 0) table.style.width = (baseW + actW) + "px";
-      }
       return;
     }
+    var actTh = '<th data-k="act" class="l picks-act" style="width:' + actW + "px;min-width:" + actW + 'px">' + actTitle + "</th>";
     var left = 0;
     var sum = 0;
     host.innerHTML = "<tr>" + cols.map(function (col) {
@@ -411,7 +408,48 @@
     var group = ctx.getGroup();
     var selected = ctx.getSelected();
     var followSymbols = ctx.getFollowState().symbols;
-    var actW = group === "关注" ? 168 : 118;
+    var actW = group === "关注" ? 88 : 56;
+    function renderPickCell(row, col) {
+      var text = ctx.cellText(row, col);
+      var extra = ctx.cellClass(row, col);
+      if (col.k === "code") {
+        text = '<a class="stock-link" href="#stock/' + esc(row.symbol) + '">' + esc(row.symbol) + "</a>";
+      } else if (col.k === "name") {
+        var fullName = row.name || row.symbol;
+        var shortNm = shortNameOf(row) || row.symbol;
+        text = '<span class="nmc" title="' + esc(fullName) + '">' + ctx.logoHtml(row) + '<span class="t">' + esc(shortNm) + "</span></span>";
+      } else {
+        text = esc(text);
+      }
+      return { html: text, extraCls: extra };
+    }
+    if (window.DeskTable && DeskTable.renderBodyHtml && DeskTable.cells && DeskTable.cells.tradeActionsHtml) {
+      host.innerHTML = DeskTable.renderBodyHtml(list, cols, st, {
+        colWidth: ctx.colWidth,
+        colStyle: ctx.colStyle,
+        rowAttrs: function (row) {
+          var uRowSym = String(row.symbol || "").toUpperCase();
+          var unfollowed = group === "关注" && followSymbols.indexOf(uRowSym) < 0;
+          var trCls = (row.symbol === selected ? "sel" : "") + (unfollowed ? " is-unfollowed" : "");
+          return { symbol: row.symbol, className: trCls.trim() };
+        },
+        renderCell: renderPickCell,
+        rightCol: {
+          k: "act",
+          w: actW,
+          cls: "l picks-act",
+          html: function (row) {
+            var uRowSym = String(row.symbol || "").toUpperCase();
+            return DeskTable.cells.tradeActionsHtml("picks", {
+              symbol: row.symbol,
+              followed: followSymbols.indexOf(uRowSym) >= 0,
+              showMove: group === "关注"
+            });
+          }
+        }
+      });
+      return;
+    }
     host.innerHTML = list.map(function (row) {
       var left = 0;
       var uRowSym = String(row.symbol || "").toUpperCase();
@@ -419,22 +457,12 @@
         var w = ctx.colWidth(col, st);
         var sty = ctx.colStyle(col, left, w);
         if (col.stk) left += w;
-        var text = ctx.cellText(row, col);
-        var extra = ctx.cellClass(row, col);
-        if (col.k === "code") {
-          var isStar = followSymbols.indexOf(uRowSym) >= 0;
-          text = '<button type="button" class="row-star' + (isStar ? " on" : "") + '" data-follow-toggle="' + esc(row.symbol) +
-            '" title="' + (isStar ? "取消关注" : "加入关注") + '">' + (isStar ? "★" : "☆") +
-            '</button><a class="stock-link" href="#stock/' + esc(row.symbol) + '">' + esc(row.symbol) + "</a>";
-        } else if (col.k === "name") {
-          var fullName = row.name || row.symbol;
-          var shortNm = shortNameOf(row) || row.symbol;
-          text = '<span class="nmc" title="' + esc(fullName) + '">' + ctx.logoHtml(row) + '<span class="t">' + esc(shortNm) + "</span></span>";
-        } else {
-          text = esc(text);
-        }
-        return '<td data-k="' + col.k + '" class="' + (col.l ? "l " : "") + (col.stk ? "stk s" + col.stk + " " : "") + "num " + extra + '" style="' + sty + '">' + text + "</td>";
+        var cell = renderPickCell(row, col);
+        return '<td data-k="' + col.k + '" class="' + (col.l ? "l " : "") + (col.stk ? "stk s" + col.stk + " " : "") + "num " + cell.extraCls + '" style="' + sty + '">' + cell.html + "</td>";
       }).join("");
+      var isStar = followSymbols.indexOf(uRowSym) >= 0;
+      var starBtn = '<button type="button" class="row-star' + (isStar ? " on" : "") + '" data-follow-toggle="' + esc(row.symbol) +
+        '" title="' + (isStar ? "取消关注" : "加入关注") + '" aria-label="' + (isStar ? "取消关注" : "加入关注") + '">' + (isStar ? "★" : "☆") + "</button>";
       var mvBtns = group === "关注"
         ? '<span class="picks-mv">' +
           '<button type="button" class="row-mv" data-follow-move="-1" data-mv-sym="' + esc(uRowSym) + '" title="上移">↑</button>' +
@@ -442,12 +470,7 @@
           "</span>"
         : "";
       var actTd = '<td data-k="act" class="l picks-act" style="width:' + actW + "px;min-width:" + actW + 'px">' +
-        '<span class="pos-acts">' +
-        '<button type="button" class="pos-btn buy" data-picks-trade="buy" data-trade-sym="' + esc(uRowSym) + '">买</button>' +
-        '<button type="button" class="pos-btn sell" data-picks-trade="sell" data-trade-sym="' + esc(uRowSym) + '">卖</button>' +
-        '<button type="button" class="pos-btn opt" data-picks-trade="opt" data-trade-sym="' + esc(uRowSym) + '">期权</button>' +
-        mvBtns +
-        "</span></td>";
+        '<span class="pos-acts">' + starBtn + mvBtns + "</span></td>";
       var unfollowed = group === "关注" && followSymbols.indexOf(uRowSym) < 0;
       var trCls = (row.symbol === selected ? "sel" : "") + (unfollowed ? " is-unfollowed" : "");
       return '<tr data-symbol="' + esc(row.symbol) + '" class="' + trCls.trim() + '">' + cells + actTd + "</tr>";
@@ -472,6 +495,10 @@
   }
 
   function flashCell(symbol, dir) {
+    if (window.DeskTable && DeskTable.flashPriceCell) {
+      DeskTable.flashPriceCell("#desk-tb", symbol, dir);
+      return;
+    }
     var td = document.querySelector('#desk-tb tr[data-symbol="' + symbol + '"] td[data-k="last"]');
     if (!td) return;
     td.classList.remove("td-flash-up", "td-flash-down");

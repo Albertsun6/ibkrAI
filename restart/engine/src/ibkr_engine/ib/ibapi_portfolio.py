@@ -169,6 +169,7 @@ class IbapiPortfolioMixin:
                     fields["realized_day"] = realized_n
                 fields["day_open_qty"] = self._day_open_qty_locked(int(con_id), float(prev.qty or 0))
                 self._positions[key] = self._copy_pos(prev, **fields)
+        self._notify_market_dirty()
 
     def _open_account_updates(self, now: float) -> None:
         if self._acct_updates_subscribed:
@@ -225,8 +226,8 @@ class IbapiPortfolioMixin:
         if md_type <= 0:
             return
         delayed = md_type in (3, 4)
+        notify = False
         with self._lock:
-            self._mkt_data_type = md_type
             self._md_by_req[int(req_id)] = md_type
             if req_id in self._overnight_req:
                 symbol = self._overnight_req[req_id]
@@ -234,19 +235,21 @@ class IbapiPortfolioMixin:
                 if prev is not None:
                     self._overnight_quotes[symbol] = replace(prev, delayed=delayed, market_data_type=md_type)
                 return
-            if int(req_id) in self._opt_pool_by_req:
-                leg = self._opt_pool_by_req[int(req_id)]
-                slot = self._opt_pool_quotes.setdefault(leg, {})
-                slot["md_type"] = md_type
+            opt_slot, _opt_right = self._opt_slot_for_req_locked(int(req_id))
+            if opt_slot is not None:
+                opt_slot["md_type"] = md_type
                 if delayed:
-                    slot["delayed"] = True
-                return
-            if int(req_id) in self._opt_single_by_req:
-                sleg = self._opt_single_by_req[int(req_id)]
-                slot = self._opt_single_quotes.setdefault(sleg, {})
-                slot["md_type"] = md_type
+                    opt_slot["delayed"] = True
+                notify = True
+            else:
+                self._mkt_data_type = md_type
+        if notify:
+            self._notify_market_dirty()
+            os_entry = getattr(self, "_opt_oneshot_by_req", {}).get(int(req_id))
+            if os_entry is not None:
+                os_entry["slot"]["md_type"] = md_type
                 if delayed:
-                    slot["delayed"] = True
+                    os_entry["slot"]["delayed"] = True
                 return
             symbol = self._req_symbols.get(int(req_id))
             if symbol and symbol in self._quotes:
@@ -322,6 +325,7 @@ class IbapiPortfolioMixin:
                 self._replace_pnl(cushion=parse_cushion(number))
             elif tag in ACCOUNT_NUMBER_TAGS:
                 self._account_extra[tag] = number
+        self._notify_market_dirty()
 
     def _on_tick(self, req_id: int, tick_type: int, price: float) -> None:
         if int(tick_type) == TICK_OPTION_IMPLIED_VOL:
@@ -390,6 +394,7 @@ class IbapiPortfolioMixin:
             if tick_type in (TICK_LAST, TICK_DELAYED_LAST) and price > 0:
                 self._stamp_session_locked(symbol, price, req_id=req_id)
             self._revalue_positions_locked()
+        self._notify_market_dirty()
 
     def _store_overnight_tick_locked(self, req_id: int, tick_type: int, price: float, delayed_tick: bool) -> None:
         """夜盘和 SMART 分开存。不写进持仓现价，避免夜盘 last 盖住盘中收盘。"""
@@ -505,6 +510,7 @@ class IbapiPortfolioMixin:
             prev = bucket.get(symbol)
             base = prev or Quote(symbol, 0, 0.0)
             bucket[symbol] = replace(base, **{field: float(size), "ts": datetime.now(timezone.utc)})
+        self._notify_market_dirty()
 
     def overnight_quotes(self) -> list[Quote]:
         with self._lock:
@@ -652,10 +658,12 @@ class IbapiPortfolioMixin:
                 )
         if removed:
             self._sync_pnl_single()
+            self._notify_market_dirty(force=True)
             return
         if extra["sec_type"] == "OPT":
             self._maybe_subscribe_greeks(con_id, contract)
         self._sync_pnl_single()
+        self._notify_market_dirty()
 
     def _maybe_subscribe_greeks(self, con_id: int, contract: Any) -> None:
         if con_id in self._greeks_req.values():
@@ -687,21 +695,44 @@ class IbapiPortfolioMixin:
         if self._send("reqMktData", req_id, c, "", False, False, []):
             self._greeks_req[req_id] = con_id
 
-    def _on_option_greeks(self, req_id: int, delta: Any, gamma: Any, theta: Any, vega: Any) -> None:
+    def _on_option_greeks(
+        self,
+        req_id: int,
+        delta: Any,
+        gamma: Any,
+        theta: Any,
+        vega: Any,
+        tick_type: int = 13,
+    ) -> None:
         con_id = self._greeks_req.get(req_id)
         if not con_id:
             return
+        is_model = int(tick_type) in (13, 83)
+        d_v = _finite(delta)
+        g_v = _finite(gamma)
+        t_v = _finite(theta)
+        v_v = _finite(vega)
+        if d_v is None and g_v is None and t_v is None and v_v is None:
+            return
         with self._lock:
+            seen_model = getattr(self, "_greeks_model_seen", None)
+            if not isinstance(seen_model, set):
+                seen_model = set()
+                self._greeks_model_seen = seen_model
             for key, pos in list(self._positions.items()):
                 if pos.con_id != con_id:
                     continue
+                if (not is_model) and (con_id in seen_model or pos.delta is not None):
+                    break
                 self._positions[key] = self._copy_pos(
                     pos,
-                    delta=_finite(delta),
-                    gamma=_finite(gamma),
-                    theta=_finite(theta),
-                    vega=_finite(vega),
+                    delta=d_v if d_v is not None else pos.delta,
+                    gamma=g_v if g_v is not None else pos.gamma,
+                    theta=t_v if t_v is not None else pos.theta,
+                    vega=v_v if v_v is not None else pos.vega,
                 )
+                if is_model:
+                    seen_model.add(con_id)
                 break
 
     def _on_position(self, account: str, contract: Any, qty: float, avg_cost: float) -> None:
@@ -760,3 +791,4 @@ class IbapiPortfolioMixin:
                     day_open_qty=self._day_open_qty_locked(con_id, qty),
                 )
         self._sync_pnl_single()
+        self._notify_market_dirty()

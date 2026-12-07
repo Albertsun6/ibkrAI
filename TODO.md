@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`43b2c1d`（`origin/main`，PR #233–#243 与 PR #2–#10 已全部合入）
+> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`473a577`+（`origin/main` 已合入 PR `#2`–`#28` 与 `ADR-0001`–`ADR-0013`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -8,13 +8,15 @@
 ## 1. 立即可做（无需等开盘 / 无需拍板）
 
 - [ ] **实测 AI Tier-0 快车道与 Gemini 4 悬浮胶囊 / AudioWorklet 双工语音**：在实盘只读面板验收 `ADR-0004`–`ADR-0007`（Tier-0 零模型快车道、21 项受控工具、Live `AudioWorklet` 双工通话与既有引擎挂单改撤预览）；如需离线本地备选通道，再按需启动 `restart/engine/scripts/local_llm.sh`
-- [x] **批量关闭已落地 GitHub Issues**：2026-12-06 经峰哥确认，已关闭 `#46` `#52` `#59` `#62` `#134` `#163` `#217` `#218` `#219` 共 9 条已落地历史 Issue（当前剩余 8 条 Open Issues）
+- [x] **批量关闭已落地 GitHub Issues**：2026-12-06 经峰哥确认关闭已落地历史 Issue（当前仓库 GitHub Open Issues 已清零，以下保留内部实测与决策追踪）
+- [x] **未知 API 错误码治理与专业消息中心升级**：纳管 IB `2150` 良性衍生值码与 `2148` 保证金缓冲提醒（脱敏账户号、不触发 `api_health: degraded`、与引擎 `margin:*` 去重并自动退役历史 `api-unknown:*`）；升级消息中心（顶栏下方防遮挡、三级语义色条、分类筛选与标的直达）；4 个临界门禁文件（`ibapi_session.py`/`web/app.py`/`desk.js`/`order-ticket.js`）均已拆弹留足余量
+- [x] **实盘限流配置对齐（`360/min`）与 `api_health` / 农场告警 / 盘前主价治理**：将 `engine.yaml` `pacing_per_min` 对齐至 `360`；纳管 IB `2151`/`2110`/`2107`/`2108`/`2119` 并在 `2104`/`2106`/`2107`/`2108`、`historicalDataEnd` 及重连时自动退役 `farm-down-*` 僵尸告警；前置全链路压制 `cancelHistoricalData` 迟到 `162`/`366` 回执；逐笔 `tickByTickAllLast` 同步刷新流活跃心跳；过滤场外 `FINRA`/`ADF` 盘外 Form-T 偏离 NBBO 异价大宗对主价与时段价的污染（逐笔列表完整保留）
 
 ## 2. 待美股开盘时段实测验收（周中）
 
 - [ ] **`8788` 模拟盘端到端复测 `#orders` 交互**：以独立目录 `~/.ibkr-engine-paper` 与端口 `8788` 启动模拟盘（严禁在 `8787` 实盘试单），复测 `#orders` 改价/撤单、`whatIf` 两位小数显示及操作列防遮挡
-- [ ] **开盘复查期权 Greeks 一致性（`#21`）**：美股开盘连通后核对持仓页与期权链（tick 13）实时 Greeks 数值，验收通过后关闭 `#21`
-- [ ] **盘中采集真实点差并刷新 `stock_picks.json`（`#220`）**：在美股常规时段实测买卖点差，刷新 `restart/engine/config/stock_picks.json`（当前仍停在 `generated_at: 2026-10-04` / `data_as_of: 2026-10-02`），并核对将 `restart/engine/src/ibkr_engine/stock_picks.py` 中 `BUCKET_ORDER` 的「银行」组调整至紧接「能源」组之后，完成后关闭 `#220`
+- [x] **期权 Greeks（tick 13/83）持仓与期权链同源对齐**：已修复 `ibapi_session.py` 透传 `tickType` 至 `_on_option_greeks`，持仓页与期权链均以模型帧（`13/83`）优先且不被非模型帧或 `None` 覆盖（开盘后可在实盘复核）
+- [x] **盘中采集真实点差并刷新 `stock_picks.json`（`#220`）**：`stock_picks.py` 已将 `BUCKET_ORDER`「银行」组调整至紧接「能源」组之后；`restart/screening/picks/refresh_existing_spreads.py` 已升级优先直采本机 IBKR `8787` 盘中实时 NBBO（规避 Yahoo 免费接口盘中失真宽点差、隔离租约自动释放），并于 `2026-12-07` 美股常规时段完成无损刷新（覆盖 `65/66` 只，仅退市股 `AES` 保留原值）
 
 ## 3. 待峰哥拍板项（决策阻塞）
 
@@ -31,10 +33,10 @@
 ## 4. 产品演进 Backlog（源自 12-04 评测报告与功能规格 WBS 拆解）
 
 - [x] `[P1]` **模块 1「大盘高波」选股引擎与上表闭环**（[合天功能规格_WBS.md](docs/合天功能规格_WBS.md) `1.1.3` / `1.2.1` / `1.3.1`）：2026-12-06 已拍板市值硬下限 `≥ 100 亿美元`、作废 `#50` 分散底仓 15 只、本期仅筛本地池；已上线 `picks_volatility.py`（`20日ADR%`/`ATR%`/`rVol`/横截面 `RS`/52w `IV Rank` + `TSM` ADR 美元市值兜底 + 30 只手工股 Corwin-Schultz 兜底）、`ibapi_session.py` `tickGeneric(24)`/tick `106` 与 1Y IV 回填、前端 9 列上表与「大盘高波 / 期权看盘」列预设，以及 `#screener` 缺值穿透修复与「大盘高波 + 窄价差」预设
-- [ ] `[P1]` 状态页展示 AI 工具调用与 `Auto` 本地/云端路由审计日志摘要
+- [x] `[P1]` **状态页展示 AI 工具调用与 `Auto` 本地/云端路由审计日志摘要**：后端落盘 `auto_route` 路由审计并在 `GET /api/ai/audit` 返回聚合 `summary`（工具成功率/高频工具/通道轮次/`Auto` 本地云端分布与回退统计）；状态页 `#ai-audit-box` 支持「工具调用 / Auto 路由」双视图切换与自动刷新，并修复 `#page-status.is-active` 诊断详情未自动加载及历史 `STREAM_SILENT_STALL` 粘滞 `"watch"`、WS 停机协程泄漏问题
 - [ ] `[P1]` 基于 SEC EDGAR API 编写半自动草案生成脚本，将双层投研档案从当前 4 只（`ANT`、`SPCX`、`SNDK`、`IBKR`）扩面至核心持仓与关注池
-- [ ] `[P2]` 盘中分时图叠加成交量均线与自定义价格预警线
-- [ ] `[P2]` 三栏账本「标的归因」表在窄屏展开 AI 抽屉时支持自定义列隐藏
+- [x] `[P2]` 盘中分时图叠加成交量均线（`VOL MA5 / MA20`）与自定义价格预警线
+- [x] `[P2]` 三栏账本「标的归因」表在窄屏展开 AI 抽屉时支持自定义列隐藏（已接入 `DeskTable` `ledger_attr` 与紧凑预设）
 - [ ] `[P3]` 选股模块 `1.3.2` 全市场大盘高波扫描扩展（及按模板续写模块 2–8 WBS 规格）
 
 ## 5. 明确搁置 / 远期项
@@ -46,12 +48,12 @@
 
 ---
 
-## 6. GitHub Issues 对账台账（当前 8 条 Open Issues，截至 2026-12-06）
+## 6. 历史 GitHub Issues 追踪台账（GitHub Open Issues 已清零，以下保留内部事项追踪）
 
 | Issue | 主题 | 落地状态与依据 | 当前状态 |
 |---|---|---|---|
 | `#27` | 助手代下单：逐笔报峰哥确认 | 面板/语音双确认下单与直连网关链路已随 PR #233–#242 落地；例程 12-06 仍在回写推送日志 | **待确认去留** |
-| `#220` | 选股名单刷新与新加 5 只点差 | PR #226 已补估算字段，仍待盘中实测点差重跑且需核对「银行」组排序 | **保留推进** |
+| `#220` | 选股名单刷新与新加 5 只点差 | 已升级直采本机 IBKR `8787` 盘中实时 NBBO 并完成 `2026-12-07` 无损刷新（覆盖 `65/66` 只，仅退市 `AES` 留空） | **已完成** |
 | `#21` | 期权 Greeks 开盘后复查 | 10-05 因断线未验收，待开盘实测后闭环 | **保留推进** |
 | `#18` | 自动挂单第一阶段 | 草稿状态机与提醒已上线，`order_rules.yaml` 仍空跑，待拍板首批规则 | **保留推进** |
 | `#69` | 引擎常驻 + 健康检查 + Gateway 守护 | 本机 `launchd` 与 `/healthz` 已上线，剩 Mac mini 迁移、Telegram 与 IBC 拍板 | **保留推进** |
@@ -65,6 +67,15 @@
 
 ## 7. 近期已完成里程碑（2026-12-04 ~ 12-07，已合入 `origin/main`）
 
+- **代码定位引擎、期权链真值架构与消息中心升级（PR `#24`–`#26`，`ADR-0013`）**：
+  - PR `#26`：落地零依赖代码定位引擎 `scripts/code_index.py`（`locate` / `outline` / `impact` / `sync`）、自动同步 `.agents/CODE_MAP.md`、后端 `web/http_helpers.py` 与前端 `window.DeskCore` 公共底座去重，以及索引零漂移与大文件单向棘轮门禁
+  - `ADR-0013`（PR `#25`）：落地期权链两阶段真值合约目录（`reqSecDefOptParams` + 单到期日 `reqContractDetails`）、按 `conId` 隔离的视口差分流与只读 WS 推送、`-1` 撤盘安全门及双层令牌桶限流（`360/min` 仅计新开）与 95 线原子账本
+  - PR `#24`：纳管 IB `2148`/`2150` 与账户号脱敏、升级分级消息中心（顶栏下方防遮挡/三级色条/分类筛选）、临界文件瘦身及图表成交量均线与归因紧凑列增强
+- **实时架构、网关防死锁与桌面表格大一统（PR `#12`–`#21`，`ADR-0009`–`ADR-0012`）**：
+  - `ADR-0009`（PR `#12`–`#16`）：24GB 本机回环语音下单（`18081+18082`）、统一右侧交易抽屉、免填行权价复用与逐笔僵尸流治理
+  - `ADR-0010`（PR `#17`）：美股 `23×5` 全时段架构升级（`us_session.py`）与 API 协议契约漂移自愈（`api_health.py`）
+  - `ADR-0011`（PR `#18`）：IB Gateway 防死锁四层加固、多标签页租约隔离与 L7 假死熔断
+  - `ADR-0012`（PR `#19`–`#21`）：只读面板 WebSocket Hub（`ws_panel.py`）、零轮询按需期权、消除 WS Ping 饥饿与选股/持仓统一表格引擎（`desk-table.js`）
 - **AI 副驾全线演进与工程自完善（PR `#2`–`#9`，`ADR-0004`–`ADR-0008`）**：
   - `ADR-0004` / `ADR-0005`（PR `#3` / `#4`）：全线升级 Gemini 4 原生多模态与底部悬浮命令胶囊、上线 Tier-0 确定性零模型快车道、受控 MCP 工具扩充至 21 项（12 只读 + 9 受控动作）
   - `ADR-0006`（PR `#5`）：升级 Gemini Live `AudioWorklet` 全双工二进制音频管线并治理 `detail-200` 退避

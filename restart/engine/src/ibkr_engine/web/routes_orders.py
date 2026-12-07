@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import asyncio
-import secrets
 from typing import Any, Callable
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from ibkr_engine.order_presets import load_order_presets, reset_order_presets, save_order_presets
-from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
+from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.order_ticket import clean_symbol
+from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write
 
 
 def _ticket_body(payload: dict) -> dict:
@@ -37,32 +37,13 @@ def register_orders_routes(
     ip_of: Callable[[Request], str],
 ) -> None:
     def _sec_json(request: Request, *, require_json: bool = True) -> JSONResponse | None:
-        return csrf_headers_error(
-            request,
-            expected_token=panel_csrf_token(engine),
-            require_json=require_json,
-        )
+        return guard_panel_write(request, engine, require_json=require_json)
 
     def _sec_action(request: Request, form_token: str = "") -> JSONResponse | None:
-        return csrf_headers_error(
-            request,
-            expected_token=panel_csrf_token(engine),
-            require_json=False,
-            form_token=form_token,
-        )
+        return guard_panel_write(request, engine, require_json=False, form_token=form_token)
 
     def _sec_strict_csrf(request: Request, *, require_json: bool = True) -> JSONResponse | None:
-        sec = _sec_json(request, require_json=require_json)
-        if sec is not None:
-            return sec
-        expected = str(panel_csrf_token(engine) or "").strip()
-        provided = str(request.headers.get("x-csrf-token") or "").strip()
-        if not expected or not provided or not secrets.compare_digest(provided, expected):
-            return JSONResponse(
-                {"ok": False, "message": "缺少或无效的 X-CSRF-Token"},
-                status_code=403,
-            )
-        return None
+        return guard_panel_write(request, engine, strict_csrf=True, require_json=require_json)
 
     @app.get("/order-ticket", response_class=HTMLResponse)
     def order_ticket_page(request: Request, symbol: str = ""):
@@ -84,7 +65,7 @@ def register_orders_routes(
         return engine.order_ticket_status()
 
     @app.get("/api/order-ticket/context")
-    def api_order_ticket_context(
+    async def api_order_ticket_context(
         request: Request,
         symbol: str = "",
         sec_type: str = "STK",
@@ -92,17 +73,20 @@ def register_orders_routes(
         strike: float = 0.0,
         right: str = "",
         con_id: int = 0,
+        one_shot: bool = False,
     ):
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
-        return engine.order_ticket_context(
+        return await asyncio.to_thread(
+            engine.order_ticket_context,
             symbol,
             sec_type=sec_type,
             expiry=expiry,
             strike=strike,
             right=right,
             con_id=con_id,
+            one_shot=one_shot,
         )
 
     @app.get("/api/order-ticket/presets")
@@ -492,11 +476,7 @@ def register_orders_routes(
         if denied is not None:
             return denied
         csv_text = engine.orders_archive_csv(symbol=symbol, status=status, source=source, limit=limit)
-        return Response(
-            content=csv_text,
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": 'attachment; filename="orders-archive.csv"'},
-        )
+        return csv_attachment_response(csv_text, "orders-archive.csv")
 
     @app.get("/api/orders/global-cancel-token")
     def api_global_cancel_token(request: Request):

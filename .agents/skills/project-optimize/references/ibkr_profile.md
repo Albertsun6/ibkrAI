@@ -24,17 +24,16 @@
 ## 二、结构门禁与 AI 维护性热点（优先聚焦）
 
 ### 2.1 硬性自动化守门（来自 `test_structural_unification.py`）
-- `restart/engine/src/ibkr_engine/runtime.py` `< 2100` 行
-- `restart/engine/src/ibkr_engine/web/app.py` `< 480` 行（规则软警戒 `< 650`）
-- `restart/engine/src/ibkr_engine/web/static/desk.js` `< 3100` 行
-- `restart/engine/src/ibkr_engine/web/static/order-ticket.js` `< 1200` 行
+- 索引同步与规则预算：`python3 scripts/code_index.py sync --check` 必须返回 0；`.agents/rules/*.md` 总行数 `< 160`
+- 后端核心文件单向棘轮上限：`runtime.py < 2100`、`web/app.py < 480`、`ib/ibapi_session.py < 1500`、`state_machine.py < 1150`、`order_action_preview.py < 1750`，以及全量超千行后端模块均锁单向棘轮上限
+- 前端核心文件单向棘轮上限：`desk.js < 1500`、`order-ticket.js < 1200`，以及全量超千行前端模块（`list-table.js`、`desk-books.js`、`stock-detail.js`、`desk-chart.js`、`ai-chat.js` 等）均锁单向棘轮上限
 - `restart/engine/src/ibkr_engine/web/static/desk.css` 禁止 `font-size: 11px`/`12px`，`font-size: 10px` 仅允许出现 `1` 次
 - 首页主入口新增静态 `.js` 须同步加入 `dashboard.html` 与 `test_structural_unification.py` 的 `node --check` 列表；独立子页脚本与 AudioWorklet 按实际入口挂载，验收必须对 `web/static/*.js` 全量执行 `node --check`；所有 HTML 模板引用的 `/static/*` 文件必须在磁盘真实存在
 
-### 2.2 AI 上下文过载文件拆解候选（超出 800~1500 行软警戒，须先拍板拆解方案）
-- 后端：`ib/ibapi_session.py`（>3800 行）、`state_machine.py`（>2000 行）、`runtime.py`（>1800 行，距上限不足 260 行）、`trading/submit.py`（>1800 行）、`ib/detail_feed.py`、`web/pages/lists.py`、`order_action_preview.py`、`engine_order_ticket.py`
-- 前端：`desk.css`（>3000 行）、`desk.js`（>2790 行，逼近 3100 上限）、`list-table.js`（>2600 行）、`stock-detail.js`（>2000 行）、`desk-chart.js`、`ai-chat.js`、`desk-books.js`
-- 文档索引：检查 `.agents/CODE_MAP.md`、`TODO.md`、`docs/合天操作手册.md`、`docs/hetian-manual.html`、`docs/adr/README.md` 是否覆盖近期已合入特性（如 `ADR-0005`~`0007`、括号单等）。
+### 2.2 AI 上下文过载文件拆解候选（超千行大文件优先用 `code_index.py outline` 局部切片，重构须先拍板方案）
+- 后端：`runtime.py`（~1930 行）、`ib/detail_feed.py`（~1760 行）、`web/pages/lists.py`（~1650 行）、`order_ticket.py`（~1630 行）、`engine_order_ticket.py`（~1580 行）；注：`trading/submit.py` 受唯一报单物理隔离红线保护，不做拆分
+- 前端：`list-table.js`（~2640 行）、`desk-books.js`（~2180 行）、`stock-detail.js`（~2080 行）、`desk-chart.js`（~2010 行）、`ai-chat.js`（~1870 行）、`desk.css`（>3000 行）
+- 文档索引：`.agents/CODE_MAP.md` 已由 `scripts/code_index.py sync` 自动维护并受 `pytest` 门禁守护；变更后同步核验 `TODO.md`、`docs/合天操作手册.md` 与 `docs/adr/README.md`。
 
 ---
 

@@ -30,8 +30,13 @@
   var posDetailSym = "";
   var rowClickTimer = null;
   var collapsedGroups = {};
+  var posRowOrder = [];
+  try {
+    var savedPosOrd = JSON.parse(localStorage.getItem("desk.posRowOrder") || "[]");
+    if (Array.isArray(savedPosOrd)) posRowOrder = savedPosOrd.filter(function (x) { return typeof x === "string" && x; });
+  } catch (err) { posRowOrder = []; }
   var sortState = {
-    positions: { key: "mv", dir: -1, mode: "val" },
+    positions: posRowOrder.length ? { key: "", dir: 0, mode: "val" } : { key: "mv", dir: -1, mode: "val" },
     orders: { key: "id", dir: -1, mode: "val" }
   };
 
@@ -47,14 +52,13 @@
   }
 
   function readJson(id) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.readScriptJson) {
+      var out = window.DeskCore.readScriptJson(id, []);
+      return Array.isArray(out) ? out : [];
+    }
     var el = $(id);
     if (!el) return [];
-    try {
-      var data = JSON.parse(el.textContent || "[]");
-      return Array.isArray(data) ? data : [];
-    } catch (err) {
-      return [];
-    }
+    try { var data = JSON.parse(el.textContent || "[]"); return Array.isArray(data) ? data : []; } catch (err) { return []; }
   }
 
   function ordHelper() { return typeof window !== "undefined" ? (window.DeskOrdersHelper || null) : null; }
@@ -78,9 +82,9 @@
   }
 
   function cleanSymbol(raw) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.cleanSymbol) return window.DeskCore.cleanSymbol(raw);
     var text = String(raw || "").trim().toUpperCase().replace(/ /g, ".");
-    if (!/^[A-Z][A-Z0-9.]{0,14}$/.test(text)) return "";
-    return text;
+    return /^[A-Z][A-Z0-9.]{0,14}$/.test(text) ? text : "";
   }
 
   function isOption(row) {
@@ -321,6 +325,10 @@
     return out.slice(0, 40);
   }
 
+  function wsLive() {
+    return !!(window.__PANEL_LIVE && window.__PANEL_LIVE.isWsReady && window.__PANEL_LIVE.isWsReady());
+  }
+
   function deskTabId() {
     return window.__DESK_TAB_ID || (window.__DESK_TAB_ID = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36));
   }
@@ -348,6 +356,10 @@
   function releaseQuotes() {
     postedKey = null;
     postedAt = 0;
+    if (wsLive()) {
+      window.__PANEL_LIVE.syncView({ desk: { active: false, symbols: [], indices: false, book: "" } });
+      return;
+    }
     var payload = { active: false, symbols: [], indices: false, book: "", tab_id: deskTabId() };
     var json = JSON.stringify(payload);
     if (navigator.sendBeacon) {
@@ -368,13 +380,99 @@
     if (key === postedKey && nowMs - postedAt < 25000) return Promise.resolve(null);
     postedKey = key;
     postedAt = nowMs;
+    if (window.__PANEL_LIVE && window.__PANEL_LIVE.syncView && window.__PANEL_LIVE.syncView({ desk: { active: symbols.length > 0 || !!bookSym, symbols: symbols, indices: false, book: bookSym } })) {
+      return Promise.resolve({ ok: true });
+    }
     return postPresence({ active: symbols.length > 0 || !!bookSym, symbols: symbols, indices: false, book: bookSym }).then(function (body) {
       if (openId && pageSymbols().length) pullQuotes(activeCtrl);
       return body;
     });
   }
 
+  var posMetricsLoaded = false;
+  var posMetricsLoading = false;
+  var POS_METRIC_COLS = { turn: 1, vr: 1, cap: 1, pe: 1, iv: 1, iv_rank: 1, adr20: 1 };
+
+  function ensurePosMetrics(cols) {
+    if (openId !== "positions" || posMetricsLoaded || posMetricsLoading || !window.fetch) return;
+    var engine = dt();
+    if (engine && engine.getMetrics && Object.keys(engine.getMetrics()).length > 0) {
+      posMetricsLoaded = true;
+      return;
+    }
+    var needed = (cols || []).some(function (c) { return !!POS_METRIC_COLS[c.k]; });
+    if (!needed) return;
+    posMetricsLoading = true;
+    var opts = { credentials: "same-origin" };
+    if (activeCtrl && activeCtrl.signal) opts.signal = activeCtrl.signal;
+    window.fetch("/api/picks/metrics", opts).then(function (res) {
+      return res && res.ok ? res.json() : null;
+    }).then(function (body) {
+      posMetricsLoading = false;
+      if (!body || !Array.isArray(body.rows)) return;
+      posMetricsLoaded = true;
+      if (engine && engine.ingestMetrics) engine.ingestMetrics(body.rows);
+      if (openId === "positions") renderBody();
+    }).catch(function () { posMetricsLoading = false; });
+  }
+
+  function flashBooksCell(symbol, dir) {
+    var engine = dt();
+    if (engine && engine.flashPriceCell) {
+      engine.flashPriceCell("#books-tb", symbol, dir);
+      return;
+    }
+    if (typeof document === "undefined" || !document.querySelectorAll) return;
+    var sym = cleanSymbol(symbol);
+    if (!sym) return;
+    var nodes = document.querySelectorAll('#books-tb tr[data-symbol="' + sym + '"]:not(.tot):not(.grp-parent):not([data-opt="1"]) td[data-k="last"]');
+    for (var i = 0; i < nodes.length; i += 1) {
+      var td = nodes[i];
+      if (!td || !td.classList) continue;
+      td.classList.remove("td-flash-up", "td-flash-down");
+      void td.offsetWidth;
+      td.classList.add(dir > 0 ? "td-flash-up" : "td-flash-down");
+    }
+  }
+
+  function applyQuotes(body) {
+    if (!body) return;
+    var engine = dt();
+    var flashes = [];
+    if (engine && engine.ingestQuotes) {
+      var res = engine.ingestQuotes(body, live);
+      flashes = res.flashes || [];
+    } else {
+      (body.rows || []).forEach(function (row) {
+        if (!row || !row.symbol) return;
+        var sym = cleanSymbol(row.symbol);
+        if (!sym) return;
+        var prev = live[sym];
+        if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) {
+          flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
+        }
+        var merged = prev ? Object.assign({}, prev) : {};
+        Object.keys(row).forEach(function (k) { if (row[k] != null && row[k] !== "") merged[k] = row[k]; });
+        merged.symbol = sym;
+        live[sym] = merged;
+      });
+    }
+    if (!openId) return;
+    if (body.book && posDetailOpen && window.DeskPanel && DeskPanel.updateSharedDetailBook) {
+      DeskPanel.updateSharedDetailBook(body.book);
+    }
+    var detailQ = posDetailSym ? ((engine && engine.getQuote ? engine.getQuote(posDetailSym) : null) || live[posDetailSym]) : null;
+    if (posDetailOpen && posDetailSym && detailQ && window.DeskPanel && DeskPanel.updateSharedDetailQuote) {
+      DeskPanel.updateSharedDetailQuote(posDetailSym, detailQ);
+    }
+    if (openId === "positions") {
+      renderBody();
+      flashes.forEach(function (item) { flashBooksCell(item.symbol, item.dir); });
+    }
+  }
+
   function pullQuotes(ctrl) {
+    if (wsLive()) return;
     if (!window.fetch) return;
     var opts = { credentials: "same-origin" };
     if (ctrl) opts.signal = ctrl.signal;
@@ -382,19 +480,7 @@
     var url = "/api/picks/quotes" + (syms.length ? "?symbols=" + encodeURIComponent(syms.join(",")) : "");
     window.fetch(url, opts).then(function (res) {
       return res.ok ? res.json() : null;
-    }).then(function (body) {
-      if (!body || !openId) return;
-      (body.rows || []).forEach(function (row) {
-        if (row && row.symbol) live[row.symbol] = row;
-      });
-      if (body.book && posDetailOpen && window.DeskPanel && DeskPanel.updateSharedDetailBook) {
-        DeskPanel.updateSharedDetailBook(body.book);
-      }
-      if (posDetailOpen && posDetailSym && live[posDetailSym] && window.DeskPanel && DeskPanel.updateSharedDetailQuote) {
-        DeskPanel.updateSharedDetailQuote(posDetailSym, live[posDetailSym]);
-      }
-      if (openId === "positions") renderBody();
-    }).catch(function () {});
+    }).then(applyQuotes).catch(function () {});
   }
 
   function positions() {
@@ -500,11 +586,16 @@
     return esc(isSigned ? signed(val) : money(val));
   }
 
-  function starHtml(sym) {
+  function isSymbolFollowed(sym) {
     var dp = typeof window !== "undefined" ? window.DeskPanel : null;
-    if (!sym || !dp) return "";
-    var on = dp.isFollowed ? dp.isFollowed(sym) : (dp.isWatched ? dp.isWatched(sym) : false);
-    return '<button type="button" class="row-star' + (on ? " on" : "") + '" data-bstar="' + esc(sym) + '" title="' + (on ? "取消关注" : "加入关注") + '" aria-label="关注">' + (on ? "★" : "☆") + "</button>";
+    if (!sym || !dp) return false;
+    return dp.isFollowed ? !!dp.isFollowed(sym) : (dp.isWatched ? !!dp.isWatched(sym) : false);
+  }
+
+  function starHtml(sym) {
+    if (!sym) return "";
+    var on = isSymbolFollowed(sym);
+    return '<button type="button" class="row-star' + (on ? " on" : "") + '" data-bstar="' + esc(sym) + '" title="' + (on ? "取消关注" : "加入关注") + '" aria-label="' + (on ? "取消关注" : "加入关注") + '">' + (on ? "★" : "☆") + "</button>";
   }
 
   function logoOf(row) {
@@ -518,13 +609,55 @@
       if (!row || row.is_total || row._isGroup || isOption(row)) return null;
       if (quoteFor) return quoteFor(row) || null;
       var sym = cleanSymbol(row.symbol);
-      return sym && live[sym] ? live[sym] : null;
+      if (!sym) return null;
+      var engine = dt();
+      return (engine && engine.getQuote ? engine.getQuote(sym) : null) || live[sym] || null;
     }
     function lastShown(row) {
       if (!row || row.is_total || row._isGroup) return null;
       var quote = quoteOf(row);
-      if (!isOption(row)) return quote && quote.last != null && quote.last !== "" ? quote.last : null;
+      if (!isOption(row)) {
+        return quote && quote.last != null && quote.last !== "" ? quote.last : null;
+      }
       return row.market_price;
+    }
+    function lastCellText(row) {
+      if (!row || row.is_total || row._isGroup) return MISSING;
+      if (isOption(row)) return priceText(row.market_price);
+      var q = quoteOf(row);
+      var engine = dt();
+      if (engine && engine.cells && engine.cells.fmtPriceWithSession) {
+        return engine.cells.fmtPriceWithSession(q, null);
+      }
+      if (q && q.last != null && q.last !== "" && !isNaN(Number(q.last))) {
+        var tag = !q.stale && q.label && q.label !== "盘中" ? " " + q.label : "";
+        return priceText(q.last) + tag;
+      }
+      return MISSING;
+    }
+    function lastTone(row) {
+      return moveClass(quoteOf(row));
+    }
+    function sharedCell(row, key) {
+      if (!row || row.is_total || row._isGroup || isOption(row)) return { text: MISSING, cls: "", sortVal: null };
+      var sym = cleanSymbol(row.symbol);
+      var engine = dt();
+      if (engine && engine.cells && engine.cells.sharedMarketCell) {
+        return engine.cells.sharedMarketCell(sym, key, engine.getMetric ? engine.getMetric(sym) : null, quoteOf(row));
+      }
+      return { text: MISSING, cls: "", sortVal: null };
+    }
+    function makeSharedCol(k, t, w, opts) {
+      opts = opts || {};
+      return {
+        k: k, t: t, group: "共享行情与波动", w: w, defaultHidden: true, absSort: opts.absSort ? 1 : 0,
+        sort: function (row) { return sharedCell(row, k).sortVal; },
+        csv: function (row) { var c = sharedCell(row, k); return c.text === MISSING ? "" : c.text; },
+        html: function (row) {
+          var c = sharedCell(row, k);
+          return c.cls ? '<span class="num ' + c.cls + '">' + esc(c.text) + "</span>" : esc(c.text);
+        }
+      };
     }
     function moveShown(row, key) {
       var quote = quoteOf(row);
@@ -573,7 +706,7 @@
 
     return [
       {
-        k: "symbol", t: "代码", group: "核心持仓", l: 1, stk: 1, pin: 1, w: 110,
+        k: "symbol", t: "代码", group: "核心持仓", l: 1, w: 96,
         sort: function (row) { return row.symbol || ""; },
         csv: function (row) { return row.symbol || ""; },
         html: function (row) {
@@ -584,12 +717,12 @@
               + '<span class="sym-tx">' + esc(row.symbol) + '</span><span class="grp-cnt">' + row._count + "</span>";
           }
           var sym = cleanSymbol(row.symbol);
-          return '<span class="sym-cell">' + starHtml(sym) + '<a class="stock-link" href="#stock/' + esc(sym || row.symbol || "") + '">' + esc(row.symbol || MISSING) + "</a>"
+          return '<span class="sym-cell"><a class="stock-link" href="#stock/' + esc(sym || row.symbol || "") + '">' + esc(row.symbol || MISSING) + "</a>"
             + (isOption(row) ? '<span class="opt-tag">OPT</span>' : "") + "</span>";
         }
       },
       {
-        k: "name", t: "名称", group: "核心持仓", l: 1, stk: 2, pin: 1, w: 128,
+        k: "name", t: "名称", group: "核心持仓", l: 1, w: 128,
         sort: function (row) { return row.is_total ? "" : optionName(row); },
         csv: function (row) { return row.is_total ? "" : optionName(row); },
         html: function (row) {
@@ -635,11 +768,11 @@
         html: function (row) { return fmtMoneyCell(costOf(row), truncInt, false); }
       },
       {
-        k: "last", t: "现价", group: "核心持仓", w: 94,
+        k: "last", t: "最新价", group: "核心持仓", w: 124,
         sort: function (row) { var v = lastShown(row); return v == null ? null : Number(v); },
         csv: function (row) { var v = lastShown(row); return v == null ? "" : priceText(v); },
         html: function (row) {
-          return '<span class="num ' + moveClass(quoteOf(row)) + '">' + esc(priceText(lastShown(row))) + "</span>";
+          return '<span class="num ' + lastTone(row) + '">' + esc(lastCellText(row)) + "</span>";
         }
       },
       {
@@ -764,7 +897,23 @@
         k: "mult", t: "乘数", group: "期权与衍生品", w: 70, defaultHidden: true,
         sort: function (row) { return isOption(row) && row.multiplier != null ? Number(row.multiplier) : null; },
         html: function (row) { return isOption(row) && row.multiplier != null ? esc(String(row.multiplier)) : MISSING; }
-      }
+      },
+      makeSharedCol("vol", "成交量", 100, { absSort: 1 }),
+      makeSharedCol("turn", "换手率", 96),
+      makeSharedCol("vr", "量比", 84),
+      makeSharedCol("open", "今开", 96),
+      makeSharedCol("prev", "昨收", 96),
+      makeSharedCol("pre", "盘前价", 96),
+      makeSharedCol("prePct", "盘前涨跌幅", 112, { absSort: 1 }),
+      makeSharedCol("post", "盘后价", 96),
+      makeSharedCol("postPct", "盘后涨跌幅", 112, { absSort: 1 }),
+      makeSharedCol("night", "夜盘价", 96),
+      makeSharedCol("nightPct", "夜盘涨跌幅", 112, { absSort: 1 }),
+      makeSharedCol("cap", "总市值", 112, { absSort: 1 }),
+      makeSharedCol("pe", "市盈率 TTM", 110),
+      makeSharedCol("iv", "期权IV", 88),
+      makeSharedCol("iv_rank", "IV Rank", 88),
+      makeSharedCol("adr20", "20日ADR%", 96)
     ];
   }
 
@@ -908,12 +1057,76 @@
     }).join("") + "</tr></thead><tbody>" + body + "</tbody></table>";
   }
 
+  function applyPosManualOrder(rows) {
+    if (!posRowOrder.length) return rows.slice();
+    var rank = {};
+    posRowOrder.forEach(function (k, idx) { rank[k] = idx; });
+    return rows.slice().sort(function (a, b) {
+      var ka = rowKeyOf(a);
+      var kb = rowKeyOf(b);
+      var ra = Object.prototype.hasOwnProperty.call(rank, ka) ? rank[ka] : 1e9;
+      var rb = Object.prototype.hasOwnProperty.call(rank, kb) ? rank[kb] : 1e9;
+      return ra - rb;
+    });
+  }
+
+  function moveKeyForPosRow(row) {
+    if (!row || row.is_total) return "";
+    if (row._isGroup) {
+      var gs = cleanSymbol(row.symbol);
+      return gs ? "GRP|" + gs : "";
+    }
+    return rowKeyOf(row);
+  }
+
+  function movePositionRow(mvKey, delta) {
+    if (!mvKey || (delta !== -1 && delta !== 1)) return;
+    var curRows = sorted(filtered(source()));
+    if (curRows.length < 2) return;
+    var nextKeys = [];
+    if (mvKey.indexOf("GRP|") === 0) {
+      var targetSym = mvKey.slice(4);
+      var symOrder = [];
+      var bySymKeys = {};
+      curRows.forEach(function (r) {
+        var s = cleanSymbol(r.symbol) || String(r.symbol || "");
+        if (!bySymKeys[s]) { bySymKeys[s] = []; symOrder.push(s); }
+        bySymKeys[s].push(rowKeyOf(r));
+      });
+      var gIdx = symOrder.indexOf(targetSym);
+      var gNext = gIdx + delta;
+      if (gIdx < 0 || gNext < 0 || gNext >= symOrder.length) return;
+      symOrder.splice(gIdx, 1);
+      symOrder.splice(gNext, 0, targetSym);
+      symOrder.forEach(function (s) {
+        (bySymKeys[s] || []).forEach(function (k) { if (k && nextKeys.indexOf(k) < 0) nextKeys.push(k); });
+      });
+    } else {
+      var keys = curRows.map(function (r) { return rowKeyOf(r); }).filter(Boolean);
+      var idx = keys.indexOf(mvKey);
+      var nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= keys.length) return;
+      keys.splice(idx, 1);
+      keys.splice(nextIdx, 0, mvKey);
+      nextKeys = keys;
+    }
+    positions().forEach(function (r) {
+      var k = rowKeyOf(r);
+      if (k && nextKeys.indexOf(k) < 0) nextKeys.push(k);
+    });
+    posRowOrder = nextKeys;
+    sortState.positions = { key: "", dir: 0, mode: "val" };
+    try { localStorage.setItem("desk.posRowOrder", JSON.stringify(posRowOrder)); } catch (err) {}
+    renderHead();
+    renderBody();
+  }
+
   function sorted(rows) {
     var cols = columns();
     var st = sortState[openId] || { key: "", dir: 0, mode: "val" };
     var col = null;
     cols.forEach(function (item) { if (item.k === st.key) col = item; });
-    if (!col || !st.dir) return rows.slice();
+    if (!col || !st.dir) return openId === "positions" ? applyPosManualOrder(rows) : rows.slice();
     var engine = dt();
     if (engine) return engine.sortRows(rows, col, st);
     var dir = st.dir;
@@ -1042,6 +1255,33 @@
     host.innerHTML = html;
   }
 
+  var POS_ACT_WIDTH = 88;
+
+  function posRowActionsHtml(row) {
+    if (!row || row.is_total) return "";
+    var sym = cleanSymbol(row.symbol);
+    if (!sym) return "";
+    var mvKey = moveKeyForPosRow(row);
+    var followed = isSymbolFollowed(sym);
+    var engine = dt();
+    if (engine && engine.cells && engine.cells.tradeActionsHtml) {
+      return engine.cells.tradeActionsHtml("positions", {
+        row: row,
+        symbol: sym,
+        followed: followed,
+        moveKey: mvKey,
+        showMove: !!mvKey
+      });
+    }
+    var mvBtns = mvKey
+      ? '<span class="picks-mv">' +
+        '<button type="button" class="row-mv" data-pos-move="-1" data-pos-mv="' + esc(mvKey) + '" title="上移">↑</button>' +
+        '<button type="button" class="row-mv" data-pos-move="1" data-pos-mv="' + esc(mvKey) + '" title="下移">↓</button>' +
+        "</span>"
+      : "";
+    return '<span class="pos-acts">' + starHtml(sym) + mvBtns + "</span>";
+  }
+
   function renderHead() {
     var head = $("books-th");
     if (!head) return;
@@ -1057,15 +1297,20 @@
     var st = sortState[openId] || {};
     var tblState = tableStateFor(openId);
     var engine = dt();
+    var rightCol = openId === "positions" ? { k: "act", t: "关注/排序", w: POS_ACT_WIDTH, cls: "l picks-act" } : null;
     if (engine && engine.renderHeaderHtml) {
       head.innerHTML = engine.renderHeaderHtml(cols, tblState, st, {
         colWidth: function (col, state) { return colWidthPx(col, state); },
         tableEl: $("books-tbl"),
-        resizable: openId === "positions" || openId === "orders"
+        resizable: openId === "positions" || openId === "orders",
+        rightCol: rightCol
       });
       return;
     }
     var leftOff = 0;
+    var actTh = rightCol
+      ? '<th data-k="act" class="l picks-act" style="width:' + rightCol.w + "px;min-width:" + rightCol.w + 'px">' + esc(rightCol.t) + "</th>"
+      : "";
     head.innerHTML = "<tr>" + cols.map(function (col) {
       var mark = st.key === col.k ? (st.dir > 0 ? " ▲" : (st.dir < 0 ? " ▼" : "")) : "";
       var aria = st.key === col.k ? (st.dir > 0 ? "ascending" : (st.dir < 0 ? "descending" : "none")) : "none";
@@ -1080,7 +1325,7 @@
       }
       var rz = openId === "positions" || openId === "orders" ? '<span class="rz"></span>' : "";
       return '<th data-k="' + col.k + '"' + (cls.length ? ' class="' + cls.join(" ") + '"' : "") + ' aria-sort="' + aria + '" style="' + styleParts.join(";") + '">' + esc(col.t + mark) + rz + "</th>";
-    }).join("") + "</tr>";
+    }).join("") + actTh + "</tr>";
   }
 
   function rowHtml(row, cols, tblState, extraCls) {
@@ -1089,7 +1334,10 @@
     if (extraCls) trCls.push(extraCls);
     if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) trCls.push("sel");
     var rk = rowKeyOf(row);
-    return '<tr data-symbol="' + esc(row.symbol || "") + '"' + (rk ? ' data-row-key="' + esc(rk) + '"' : "") + (trCls.length ? ' class="' + trCls.join(" ") + '"' : "") + ">" + cols.map(function (col) {
+    var actTd = openId === "positions"
+      ? '<td data-k="act" class="l picks-act" style="width:' + POS_ACT_WIDTH + "px;min-width:" + POS_ACT_WIDTH + 'px">' + posRowActionsHtml(row) + "</td>"
+      : "";
+    return '<tr data-symbol="' + esc(row.symbol || "") + '"' + (rk ? ' data-row-key="' + esc(rk) + '"' : "") + (isOption(row) ? ' data-opt="1"' : "") + (trCls.length ? ' class="' + trCls.join(" ") + '"' : "") + ">" + cols.map(function (col) {
       var cls = [];
       if (col.l) cls.push("l");
       else cls.push("num");
@@ -1101,7 +1349,7 @@
         leftOff += w;
       }
       return '<td data-k="' + esc(col.k) + '"' + (cls.length ? ' class="' + cls.join(" ") + '"' : "") + ' style="' + styleParts.join(";") + '">' + col.html(row) + "</td>";
-    }).join("") + "</tr>";
+    }).join("") + actTd + "</tr>";
   }
 
   function renderBody() {
@@ -1116,9 +1364,40 @@
       return;
     }
     var cols = columns();
+    if (openId === "positions") ensurePosMetrics(cols);
     var tblState = tableStateFor(openId);
     var baseRows = sorted(filtered(source()));
     var displayRows = (openId === "positions" && tblState && tblState.group_by === "underlying") ? groupedRows(baseRows) : baseRows;
+    var allDisplay = displayRows.slice();
+    if (openId === "positions" && baseRows.length) {
+      allDisplay.push(positionTotal(baseRows));
+    }
+    var engine = dt();
+    if (engine && engine.renderBodyHtml) {
+      body.innerHTML = engine.renderBodyHtml(allDisplay, cols, tblState, {
+        colWidth: function (col, state) { return colWidthPx(col, state); },
+        rowAttrs: function (row) {
+          var cls = [];
+          if (row.is_total) cls.push("tot");
+          else if (row._isGroup) cls.push("grp-parent");
+          else if (row._isChild) cls.push("grp-child");
+          if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) cls.push("sel");
+          return {
+            symbol: row.symbol || "",
+            rowKey: rowKeyOf(row),
+            isOption: isOption(row),
+            className: cls.join(" ")
+          };
+        },
+        renderCell: function (row, col) {
+          return { html: col.html(row) };
+        },
+        rightCol: openId === "positions"
+          ? { k: "act", w: POS_ACT_WIDTH, cls: "l picks-act", html: posRowActionsHtml }
+          : null
+      });
+      return;
+    }
     var html = displayRows.map(function (row) {
       var cls = row._isGroup ? "grp-parent" : (row._isChild ? "grp-child" : "");
       return rowHtml(row, cols, tblState, cls);
@@ -1560,8 +1839,10 @@
         if (!keepLines) releaseQuotes();
       });
       sc.interval(function () {
-        syncLines();
-        if (pageSymbols().length) pullQuotes(ctrl);
+        if (!wsLive()) {
+          syncLines();
+          if (pageSymbols().length) pullQuotes(ctrl);
+        }
         if (window.DeskPanel && DeskPanel.renderStatus) DeskPanel.renderStatus();
       }, 2000);
     }
@@ -1672,7 +1953,7 @@
           onSort: function (key) {
             if (!openId || key === "act") return;
             var col = columns().filter(function (c) { return c.k === key; })[0];
-            sortState[openId] = engine.nextSortState(sortState[openId], key, !!(col && col.absSort));
+            sortState[openId] = engine.nextSortState(sortState[openId], key, { allowAbs: !!(col && col.absSort), allowReset: openId === "positions" });
             renderHead();
             renderBody();
           }
@@ -1767,6 +2048,13 @@
     if (tb) {
       tb.addEventListener("click", function (event) {
         if (!event.target || !event.target.closest) return;
+        var posMv = event.target.closest("[data-pos-move]");
+        if (posMv) {
+          if (event.preventDefault) event.preventDefault();
+          if (event.stopPropagation) event.stopPropagation();
+          movePositionRow(posMv.getAttribute("data-pos-mv"), Number(posMv.getAttribute("data-pos-move")));
+          return;
+        }
         var star = event.target.closest("[data-bstar]");
         if (star) {
           event.stopPropagation();
@@ -1864,6 +2152,7 @@
     open: open,
     close: close,
     apply: apply,
+    onQuotes: applyQuotes,
     refreshSnapshot: refreshSnapshot,
     openDrawer: openTicketPreset,
     positions: positions,

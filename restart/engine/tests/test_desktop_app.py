@@ -1,11 +1,14 @@
 """从桌面 HTTP 入口覆盖首次打开、备份切换与账户隔离。"""
 
+import asyncio
+import re
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from ibkr_engine import desktop_app, desktop_state
 from ibkr_engine.db import init_db
@@ -43,6 +46,50 @@ def enter(state, client):
     result = client.post("/desktop/enter", headers=ORIGIN, json={"ticket": ticket})
     client.headers["x-hetian-view"] = client.get("/desktop/status").json()["view"]
     return result
+
+
+def test_desktop_stops_panel_websocket_before_closing_ledger(tmp_path, monkeypatch):
+    monkeypatch.setattr(desktop_app.os, "environ", desktop_app.os.environ.copy())
+    desktop_app.desktop_environment()
+    state = DesktopState(tmp_path, keys=Keys())
+    app, engine, _, _ = desktop_app.build_app(state, "test-session")
+    hub = app.state.ws_hub
+
+    async def wait_for_disconnect():
+        async with asyncio.timeout(3):
+            while hub.active_connection_count():
+                await asyncio.sleep(0.01)
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8788") as client:
+            enter(state, client)
+            html = client.get("/").text
+            view = client.headers["x-hetian-view"]
+            streams = dict(re.findall(r'data-(ws|snapshot|stream)-path="([^"]+)"', html))
+            assert streams == {"ws": "/api/ws/panel?hetian_view=" + view,
+                               "snapshot": "/api/snapshot?hetian_view=" + view,
+                               "stream": "/api/stream?hetian_view=" + view}
+            for kind in ("stream", "snapshot"):
+                assert client.get(streams[kind].replace(view, "old-view")).status_code == 409
+            assert client.get(streams["snapshot"]).status_code == 200
+            url = "ws://127.0.0.1:8788" + streams["ws"] + "&tab_id=local"
+            with pytest.raises(WebSocketDisconnect) as refused:
+                with client.websocket_connect(url.replace(view, "old-view"), headers=ORIGIN):
+                    pytest.fail("旧账本页面仍可连接新面板")
+            assert refused.value.code == 4403
+            with client.websocket_connect(url, headers=ORIGIN) as ws:
+                hello = ws.receive_json()
+                assert hello["type"] == "hello" and hello["data"]["one_way_business"]
+                assert ws.receive_json()["type"] == "snapshot"
+                assert hub.has_active_tab("local")
+                ws.close()
+                ws.portal.call(wait_for_disconnect)
+        # 同一进程随后可打开另一份账本。关闭 SQLite 前，旧的推送和延时任务须已退出。
+        assert hub._stopping and hub._pump_task is None
+        assert not hub.has_active_tab("local")
+    finally:
+        engine.stop()
+        engine.store.conn.close()
 
 
 def test_fresh_offline_window_and_protected_settings(installation):

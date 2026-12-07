@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -137,6 +138,13 @@ def test_packaged_reference_distributions_preserve_original_friction_scores(tmp_
     expected = compute_friction_metrics({}, bars, ruler_path=upstream)
     assert expected["liq_score"] is not None
     assert compute_friction_metrics({}, bars) == expected
+
+
+def test_templates_have_their_local_assets_in_the_release(tmp_path):
+    resources._stage_web(ROOT, tmp_path)
+    for template in (tmp_path / "templates").glob("*.html"):
+        for asset in re.findall(r"""(?:src|href|data-worklet-url)=["']/(static/[^"'?\s]+)""", template.read_text()):
+            assert (tmp_path / asset).is_file(), f"{template.name} 引用的 {asset} 缺少发行资源"
 
 
 def test_unlisted_web_asset_is_excluded_and_manual_links_resolve(tmp_path):

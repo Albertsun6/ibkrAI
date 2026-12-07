@@ -47,6 +47,7 @@ static/order-ticket.js
 static/page-lifecycle.js
 static/panel-live.js
 static/panel-render.js
+static/status-audit.js
 static/stock-detail.css
 static/stock-detail.js
 static/theme.js

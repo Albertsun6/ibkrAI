@@ -40,6 +40,10 @@
         ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + "</div>";
     }
     ctx.paintDetailFacts(row);
+    if (ctx.getDTab && ctx.getDTab() === "行情") {
+      var market = $("desk-detail-body");
+      if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+    }
   }
 
   function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, ctx) {
@@ -193,7 +197,7 @@
     var row = ctx.getRows().filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
     writeStockTabs();
     ctx.paintDetailFacts(row);
-    if (window._sTab && window._sTab !== "图表") ctx.fillStockPane(sym);
+    if (window._sTab && window._sTab !== "图表" && window._sTab !== "期权链") ctx.fillStockPane(sym);
   }
 
   function paintStockCore(q, ctx) {

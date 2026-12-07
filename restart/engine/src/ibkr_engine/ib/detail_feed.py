@@ -97,6 +97,7 @@ MD_TYPE_ZH = {1: "实时", 2: "冻结（收盘时的最后报价）", 3: "延时
 
 # 合约查不到 / 没有权限 / 节奏违规时的退避（秒）。
 BACKOFF_CONTRACT_SEC = 3600.0
+BACKOFF_NO_SEC_DEF_PERSIST_SEC = 86400.0
 BACKOFF_HIST_PERMISSION_SEC = 1800.0
 BACKOFF_HIST_PACING_SEC = 600.0
 BACKOFF_HIST_OTHER_SEC = 120.0
@@ -298,6 +299,17 @@ def _is_no_security_def(code: int, message: str) -> bool:
     return "no security definition" in low or "未找到该请求的证券定义" in msg
 
 
+def _is_exact_no_security_def(code: int, message: str) -> bool:
+    """严格判定明确的「无证券定义」200（排除歧义合约等非退市情况，用于持久化 24h 负缓存）。"""
+    if int(code) != 200:
+        return False
+    msg = str(message or "")
+    low = msg.lower()
+    if any(tok in low for tok in ("ambiguous", "multiple")) or "歧义" in msg:
+        return False
+    return "no security definition" in low or "未找到该请求的证券定义" in msg
+
+
 def _is_pacing_error(message: str) -> bool:
     msg = str(message or "")
     low = msg.lower()
@@ -305,10 +317,12 @@ def _is_pacing_error(message: str) -> bool:
 
 
 def _is_permission_error(code: int, message: str) -> bool:
-    if int(code) in (162, 354, 10187, 10089, 10090):
-        return True
     msg = str(message or "")
     low = msg.lower()
+    if int(code) == 162 and ("historical data query cancelled" in low or "query cancelled" in low):
+        return False
+    if int(code) in (162, 354, 10187, 10089, 10090):
+        return True
     return (
         "permission" in low
         or "subscription" in low
@@ -402,6 +416,8 @@ class _Sym:
         self.quote: dict[str, Any] = {}
         self.quote_at = 0.0
         self.md_type = 0
+        self.no_sec_def_at = 0.0
+        self.no_sec_def_con_id = 0
         self.loaded_disk = False
 
 
@@ -412,11 +428,15 @@ class DetailFeed:
         *,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
+        secdef_healthy: Callable[[], bool] | None = None,
+        is_held_symbol: Callable[[str], bool] | None = None,
     ) -> None:
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.api_health: Any = None
         self._clock = clock
         self._wall = wall
+        self.secdef_healthy = secdef_healthy
+        self.is_held_symbol = is_held_symbol
         # RLock：ibapi 可能在 send 里同步回调 error。
         self._lock = threading.RLock()
         self._syms: dict[str, _Sym] = {}
@@ -454,6 +474,10 @@ class DetailFeed:
                 st.con_id = new_con
                 st.contract_retry_at = 0.0
                 st.contract_error = ""
+                if st.no_sec_def_at:
+                    st.no_sec_def_at = 0.0
+                    st.no_sec_def_con_id = 0
+                    self._save_disk_locked(st)
                 self._clear_smart_backoff_locked(st)
             if key != DAY_SERIES_KEY and key not in st.extras:
                 st.extras[key] = _Extra(key, spec.bar_size, spec.duration, rth, spec.label)
@@ -736,6 +760,29 @@ class DetailFeed:
         with self._lock:
             return int(req_id) in self._by_req
 
+    def drop_cancelled_req(self, req_id: int) -> None:
+        """清理已被主动 cancelHistoricalData 取消的在途历史请求映射。"""
+        rid = int(req_id)
+        with self._lock:
+            hit = self._by_req.pop(rid, None)
+            if hit is None:
+                return
+            sym, kind, extra_key = self._unpack(hit)
+            st = self._syms.get(sym)
+            if st is None:
+                return
+            if kind == "bars" and st.bars_req == rid:
+                st.bars_req = None
+                st.bars_buf = []
+            elif kind == "ivbars" and st.iv_bars_req == rid:
+                st.iv_bars_req = None
+                st.iv_bars_buf = []
+            elif kind == "xbar":
+                extra = st.extras.get(extra_key)
+                if extra is not None and extra.req == rid:
+                    extra.req = None
+                    extra.buf = []
+
     def req_label(self, req_id: int) -> str:
         """返回在途请求的人类可读标签 `SYM(kind)`；未命中返回空串。"""
         if req_id is None or int(req_id) < 0:
@@ -761,9 +808,45 @@ class DetailFeed:
         st.bars_retry_at = 0.0
         st.iv_bars_retry_at = 0.0
         st.stream_retry_at = 0.0
+        if st.no_sec_def_at:
+            st.no_sec_def_at = 0.0
+            st.no_sec_def_con_id = 0
         for key, ex in st.extras.items():
             if not str(key).endswith("|ovn"):
                 ex.retry_at = 0.0
+
+    def _maybe_persist_no_sec_def_locked(self, st: _Sym, code: int, message: str) -> None:
+        if not _is_exact_no_security_def(code, message):
+            return
+        if callable(self.secdef_healthy):
+            try:
+                if not self.secdef_healthy():
+                    return
+            except Exception:
+                return
+        if callable(self.is_held_symbol):
+            try:
+                if self.is_held_symbol(st.symbol):
+                    return
+            except Exception:
+                pass
+        st.no_sec_def_at = self._wall()
+        st.no_sec_def_con_id = int(st.con_id or int(st.contract.get("con_id") or 0))
+        self._save_disk_locked(st)
+
+    def _is_persisted_no_sec_def_locked(self, st: _Sym, wall: float) -> bool:
+        if not st.no_sec_def_at or wall - st.no_sec_def_at >= BACKOFF_NO_SEC_DEF_PERSIST_SEC:
+            return False
+        cur_cid = int(st.con_id or int(st.contract.get("con_id") or 0))
+        if cur_cid != int(st.no_sec_def_con_id or 0):
+            return False
+        if callable(self.is_held_symbol):
+            try:
+                if self.is_held_symbol(st.symbol):
+                    return False
+            except Exception:
+                pass
+        return True
 
     def _clear_ovn_backoff_locked(self, st: _Sym) -> None:
         for key, ex in st.extras.items():
@@ -871,6 +954,8 @@ class DetailFeed:
                 if iv_st.iv_bars_buf:
                     iv_st.iv_bars = sorted(iv_st.iv_bars_buf, key=lambda r: r["date"])
                     iv_st.iv_bars_at = self._wall()
+                    iv_st.no_sec_def_at = 0.0
+                    iv_st.no_sec_def_con_id = 0
                     self._save_disk_locked(iv_st)
                 else:
                     iv_st.iv_bars_retry_at = self._clock() + BACKOFF_HIST_PERMISSION_SEC
@@ -885,6 +970,8 @@ class DetailFeed:
                 st.bars = sorted(st.bars_buf, key=lambda r: r["date"])
                 st.bars_at = self._wall()
                 st.bars_error = ""
+                st.no_sec_def_at = 0.0
+                st.no_sec_def_con_id = 0
                 self._save_disk_locked(st)
             else:
                 st.bars_error = "IB 没有返回日 K"
@@ -977,6 +1064,7 @@ class DetailFeed:
                 st.contract_req = None
                 st.contract_error = text
                 st.contract_retry_at = t + BACKOFF_CONTRACT_SEC
+                self._maybe_persist_no_sec_def_locked(st, code, message)
             elif kind == "ovncon":
                 st.ovn_contract_req = None
                 st.ovn_rows = []
@@ -988,6 +1076,7 @@ class DetailFeed:
                 st.bars_error = text
                 if _is_no_security_def(code, message):
                     self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
+                    self._maybe_persist_no_sec_def_locked(st, code, message)
                 else:
                     retry_at, is_pacing = _classify_hist_backoff(code, message, t, default_sec=BACKOFF_HIST_OTHER_SEC)
                     st.bars_retry_at = retry_at
@@ -998,6 +1087,7 @@ class DetailFeed:
                 st.iv_bars_buf = []
                 if _is_no_security_def(code, message):
                     self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
+                    self._maybe_persist_no_sec_def_locked(st, code, message)
                 else:
                     retry_at, is_pacing = _classify_hist_backoff(code, message, t, default_sec=BACKOFF_HIST_PERMISSION_SEC)
                     st.iv_bars_retry_at = retry_at
@@ -1014,6 +1104,7 @@ class DetailFeed:
                             extra.retry_at = t + BACKOFF_CONTRACT_SEC
                         else:
                             self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
+                            self._maybe_persist_no_sec_def_locked(st, code, message)
                     else:
                         retry_at, is_pacing = _classify_hist_backoff(code, message, t, default_sec=BACKOFF_HIST_OTHER_SEC)
                         extra.retry_at = retry_at
@@ -1024,6 +1115,7 @@ class DetailFeed:
                 st.stream_error = text
                 if _is_no_security_def(code, message):
                     self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
+                    self._maybe_persist_no_sec_def_locked(st, code, message)
                 else:
                     st.stream_retry_at = t + BACKOFF_STREAM_SEC
             return True, label
@@ -1122,6 +1214,8 @@ class DetailFeed:
             self._load_disk_locked(st)
             if bars_cover_returns(st.bars, as_of):
                 continue
+            if self._is_persisted_no_sec_def_locked(st, wall):
+                continue
             kept.append(sym)
             if issued or not room:
                 continue
@@ -1148,6 +1242,8 @@ class DetailFeed:
             st = self._get(sym)
             self._load_disk_locked(st)
             if st.iv_bars and st.iv_bars_at and wall - st.iv_bars_at < iv_ttl:
+                continue
+            if self._is_persisted_no_sec_def_locked(st, wall):
                 continue
             kept.append(sym)
             if issued or not bars_cover_returns(st.bars, as_of):
@@ -1456,6 +1552,8 @@ class DetailFeed:
         if not st.ovn_contract and isinstance(raw.get("overnight_contract"), dict):
             st.ovn_contract = dict(raw["overnight_contract"])
             st.ovn_contract_at = float(raw.get("overnight_contract_at") or 0.0)
+        st.no_sec_def_at = float(raw.get("no_sec_def_at") or 0.0)
+        st.no_sec_def_con_id = int(raw.get("no_sec_def_con_id") or 0)
 
     def purge_stale_contract_caches(self) -> int:
         """安全自愈：清理内存与磁盘中过期的旧版 16h（0400-2000）合约缓存时间戳，触发下次重拉 23×5 合约。"""
@@ -1523,6 +1621,8 @@ class DetailFeed:
             "contract_at": st.contract_at,
             "overnight_contract": st.ovn_contract,
             "overnight_contract_at": st.ovn_contract_at,
+            "no_sec_def_at": st.no_sec_def_at,
+            "no_sec_def_con_id": st.no_sec_def_con_id,
             "extras": {
                 key: {
                     "bars": ex.bars,

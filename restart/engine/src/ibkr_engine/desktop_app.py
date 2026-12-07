@@ -38,6 +38,8 @@ from ibkr_engine.desktop_tws import DesktopAccountBroker, OfflinePaperBroker, di
 from ibkr_engine.gemini_live import set_desktop_gemini_authorization
 from ibkr_engine.runtime import Engine
 from ibkr_engine.web.app import TEMPLATES, create_app
+from ibkr_engine.web.push import SNAPSHOT_PATH, STREAM_PATH
+from ibkr_engine.web.ws_panel import WS_PANEL_PATH
 
 PORT = 8788
 COOKIE = "hetian_desktop"
@@ -120,6 +122,12 @@ class LocalSession:
             def refusal(text, status):
                 return JSONResponse({"detail": text, "error": text}, status_code=status)
 
+            requested_view = conn.query_params.get("hetian_view")
+            if ws and path == WS_PANEL_PATH and requested_view != self.view:
+                return await send({"type": "websocket.close", "code": 4403})
+            if (method == "GET" and path in {STREAM_PATH, SNAPSHOT_PATH}
+                    and requested_view is not None and requested_view != self.view):
+                return await refusal("资料已切换，请刷新页面后再查看。", 409)(scope, receive, send)
             ephemeral = path in {"/api/picks/presence", "/api/watchlist/presence", "/api/options/chain/release"}
             if not ws and method not in {"GET", "HEAD", "OPTIONS"} and not (onboarding or helper or ephemeral):
                 view = headers.get("x-hetian-view") or conn.query_params.get("hetian_view")
@@ -200,7 +208,18 @@ def build_app(state: DesktopState, secret: str, port: int = PORT):
     view = secrets.token_urlsafe(24)
     panel.state.desktop_view = view
     online = isinstance(broker, DesktopAccountBroker)
-    inner = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        # Starlette 只启动根应用的生命周期。换账本时要在关闭旧 SQLite 之前结束推送任务。
+        async with panel.router.lifespan_context(panel):
+            try:
+                yield
+            finally:
+                await panel.state.ws_hub.stop()
+
+    inner = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    inner.state.ws_hub = panel.state.ws_hub
     inner.add_middleware(LocalSession, authority=f"127.0.0.1:{port}", secret=secret, broker=panel.state.ai_broker, state=state, view=view)
 
     @inner.get("/desktop/open", response_class=HTMLResponse)
@@ -396,7 +415,7 @@ async def serve(state: DesktopState, sock: socket.socket, *, on_ready=None) -> N
         state.restart = False
         app, engine, broker, hub = build_app(state, secret, port)
         config = uvicorn.Config(app, host="127.0.0.1", port=port, proxy_headers=False, access_log=False,
-                                log_config=None, timeout_graceful_shutdown=2)
+                                log_config=None, timeout_graceful_shutdown=2, ws_max_size=262144, ws_max_queue=64)
         server = uvicorn.Server(config)
 
         started = False
@@ -417,6 +436,7 @@ async def serve(state: DesktopState, sock: socket.socket, *, on_ready=None) -> N
                 engine.tick()
                 hub.publish_if_changed()
                 hub.publish_detail_if_changed()
+                app.state.ws_hub.notify_dirty_threadsafe()
 
         async def engine_ticks():
             while not state.restart and not state.quit and not server.should_exit:

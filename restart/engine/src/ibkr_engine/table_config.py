@@ -17,8 +17,8 @@ MIN_COL_WIDTH = 44
 MAX_COL_WIDTH = 520
 
 PINNED_COLS: dict[str, tuple[str, ...]] = {
-    "positions": ("symbol", "name"),
-    "picks": ("code", "name"),
+    "positions": (),
+    "picks": (),
     "orders": ("id", "symbol"),
     "screener": ("sel", "name"),
     "ledger_attr": ("symbol",),

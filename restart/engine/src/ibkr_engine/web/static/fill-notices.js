@@ -16,6 +16,8 @@
   var queue = [];
   var timers = {};
   var lastById = {};
+  var lastNotices = [];
+  var activeTab = "all";
   var panelOpen = false;
 
   function $(id) {
@@ -65,6 +67,57 @@
     return chosen;
   }
 
+  function isFillNotice(n) {
+    return !n || !n.kind || n.kind === "fill";
+  }
+
+  function noticeMetaTag(n) {
+    if (isFillNotice(n)) return { cls: "is-fill", label: "成交" };
+    var kind = String(n.kind || "");
+    if (n.pinned || n.severe || kind === "severe" || kind === "error") {
+      return { cls: "is-pinned", label: "重要告警" };
+    }
+    if (n.hint || kind === "hint" || kind === "info" || kind === "reminder") {
+      return { cls: "is-hint", label: "系统提示" };
+    }
+    return { cls: "is-alarm", label: "风险提醒" };
+  }
+
+  function filteredNotices(notices) {
+    var list = notices || [];
+    if (activeTab === "fill") return list.filter(isFillNotice);
+    if (activeTab === "system") return list.filter(function (n) { return !isFillNotice(n); });
+    return list;
+  }
+
+  function renderTabs(notices) {
+    var host = $("fill-notices-tabs");
+    if (!host) return;
+    var all = notices || [];
+    var fills = all.filter(isFillNotice).length;
+    var sys = all.length - fills;
+    var defs = [
+      ["all", "全部", all.length],
+      ["fill", "成交", fills],
+      ["system", "风控与系统", sys],
+    ];
+    host.innerHTML = defs
+      .map(function (d) {
+        var on = activeTab === d[0] ? " is-on" : "";
+        return (
+          '<button type="button" class="fn-tab' +
+          on +
+          '" data-fn-tab="' +
+          d[0] +
+          '">' +
+          d[1] +
+          (d[2] > 0 ? ' <span class="fn-tab-cnt">' + d[2] + "</span>" : "") +
+          "</button>"
+        );
+      })
+      .join("");
+  }
+
   function line(n) {
     if (n && n.kind && n.kind !== "fill") {
       return "<p>" + esc(n.text || n.message || "") + "</p>";
@@ -77,16 +130,20 @@
       if (n.currency) fee += " " + esc(n.currency);
       fee += "</p>";
     }
+    var sym = String(n.symbol || "").trim();
+    var symHtml = sym
+      ? '<span class="fn-sym" data-fn-sym="' + esc(sym) + '">' + esc(sym) + "</span>"
+      : "";
     return (
       "<p>" +
-      esc(n.symbol) +
+      symHtml +
       " " +
       esc(n.side_zh || n.side) +
       " " +
       esc(n.qty_text || n.qty) +
       " @ " +
       esc(n.price_text || n.price) +
-      "</p><p class=\"fill-notices-meta\">" +
+      '</p><p class="fill-notices-meta">' +
       meta +
       "</p>" +
       fee
@@ -96,20 +153,24 @@
   function renderList(notices) {
     var list = $("fill-notices-list");
     if (!list) return;
-    if (!notices.length) {
+    var shown = filteredNotices(notices);
+    if (!shown.length) {
       list.innerHTML = '<li class="fill-notices-empty">还没有消息</li>';
       return;
     }
-    list.innerHTML = notices
+    list.innerHTML = shown
       .map(function (n) {
-        var cls = n.pinned ? "is-pinned" : n.hint ? "is-hint" : "";
+        var tag = noticeMetaTag(n);
+        var cls = tag.cls;
         return (
           '<li data-notice-id="' +
           esc(n.id) +
           '" data-read="' +
           (n.read ? "1" : "0") +
           (cls ? '" class="' + cls : "") +
-          '">' +
+          '"><div class="fn-item-top"><span class="fn-tag">' +
+          tag.label +
+          "</span></div>" +
           line(n) +
           '<p class="fill-notices-item-actions"><button type="button" class="btn" data-notice-read="' +
           esc(n.id) +
@@ -137,9 +198,8 @@
   function toastClass(n) {
     var cls = "fill-notices-bubble";
     if (!n) return cls;
-    var kind = String(n.kind || "");
-    if (n.pinned || n.severe || kind === "severe" || kind === "error") cls += " is-pinned";
-    if (n.hint || kind === "hint" || kind === "info" || kind === "reminder") cls += " is-hint";
+    var tag = noticeMetaTag(n);
+    if (tag && tag.cls) cls += " " + tag.cls;
     return cls;
   }
 
@@ -150,26 +210,37 @@
       return;
     }
     pop.hidden = false;
-    pop.innerHTML = ids
-      .map(function (id) {
-        var n = byId[id];
-        if (!n) return "";
-        var sticky = isSticky(n);
-        return (
-          '<div class="' +
-          toastClass(n) +
-          '" data-bubble-id="' +
-          esc(id) +
-          '" data-sticky="' +
-          (sticky ? "1" : "0") +
-          '"><div class="fill-notices-toast-body" data-toast-body="1">' +
-          line(n) +
-          '</div><button type="button" class="btn" data-notice-close="' +
-          esc(id) +
-          '">关闭</button></div>'
-        );
-      })
-      .join("");
+    var bar =
+      ids.length >= 2
+        ? '<div class="fn-pop-bar"><span class="fn-pop-cnt">' +
+          ids.length +
+          ' 条新消息</span><button type="button" class="btn fn-collapse-all" data-toasts-collapse="1">全部收起</button></div>'
+        : "";
+    pop.innerHTML =
+      bar +
+      ids
+        .map(function (id) {
+          var n = byId[id];
+          if (!n) return "";
+          var sticky = isSticky(n);
+          var tag = noticeMetaTag(n);
+          return (
+            '<div class="' +
+            toastClass(n) +
+            '" data-bubble-id="' +
+            esc(id) +
+            '" data-sticky="' +
+            (sticky ? "1" : "0") +
+            '"><div class="fn-card-top"><span class="fn-tag">' +
+            tag.label +
+            '</span><button type="button" class="btn fn-x" data-notice-close="' +
+            esc(id) +
+            '">关闭</button></div><div class="fill-notices-toast-body" data-toast-body="1">' +
+            line(n) +
+            "</div></div>"
+          );
+        })
+        .join("");
   }
 
   function ensurePop() {
@@ -270,8 +341,10 @@
     panelOpen = open;
     var panel = $("fill-notices-panel");
     var bell = $("fill-notices-bell");
+    var pop = $("fill-notices-pop");
     if (panel) panel.hidden = !open;
     if (bell) bell.setAttribute("aria-expanded", open ? "true" : "false");
+    if (pop && pop.classList && pop.classList.toggle) pop.classList.toggle("is-panel-open", !!open);
     if (typeof window !== "undefined" && window.DeskCore) {
       if (open && window.DeskCore.pushEsc) {
         window.DeskCore.pushEsc("fill-notices", function () { setPanel(false); });
@@ -308,6 +381,8 @@
     incoming.forEach(function (n) {
       if (n && n.id != null) byId[String(n.id)] = n;
     });
+    lastNotices = notices;
+    renderTabs(notices);
     renderList(notices);
     renderPin(notices);
     var unread = snap.message_unread;
@@ -411,6 +486,39 @@
         });
         post("/api/fill-notices/clear");
         return;
+      }
+      if (target.closest("[data-toasts-collapse]")) {
+        openIds = {};
+        queue = [];
+        Object.keys(timers).forEach(function (id) {
+          global.clearTimeout(timers[id]);
+          delete timers[id];
+        });
+        renderBubbles(lastById);
+        return;
+      }
+      var tabBtn = target.closest("[data-fn-tab]");
+      if (tabBtn) {
+        var nextTab = tabBtn.getAttribute("data-fn-tab") || "all";
+        if (nextTab === "all" || nextTab === "fill" || nextTab === "system") {
+          activeTab = nextTab;
+          renderTabs(lastNotices);
+          renderList(lastNotices);
+        }
+        return;
+      }
+      var symJump = target.closest("[data-fn-sym]");
+      if (symJump) {
+        var sym = String(symJump.getAttribute("data-fn-sym") || "").trim().toUpperCase();
+        if (sym) {
+          setPanel(false);
+          if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.openStock) {
+            window.DeskCore.openStock(sym);
+          } else if (global.location) {
+            global.location.hash = "#stock/" + encodeURIComponent(sym);
+          }
+          return;
+        }
       }
       var close = target.closest("[data-notice-close]");
       if (close) {

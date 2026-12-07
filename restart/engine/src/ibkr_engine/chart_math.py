@@ -434,11 +434,19 @@ def annotate(
     closes = [_f(r.get("close")) for r in ordered]
     highs = [_f(r.get("high")) if _f(r.get("high")) is not None else _f(r.get("close")) for r in ordered]
     lows = [_f(r.get("low")) if _f(r.get("low")) is not None else _f(r.get("close")) for r in ordered]
+    vols = [
+        (_f(r.get("volume")) * 100.0 if volume_lot else _f(r.get("volume")))
+        if _f(r.get("volume")) is not None
+        else None
+        for r in ordered
+    ]
     ma5 = moving_average(closes, 5)
     ma10 = moving_average(closes, 10)
     ma20 = moving_average(closes, 20)
     ma50 = moving_average(closes, 50)
     ma60 = moving_average(closes, 60)
+    vma5 = moving_average(vols, 5)
+    vma20 = moving_average(vols, 20)
     ema12 = ema(closes, 12)
     ema26 = ema(closes, 26)
     boll_mid, boll_up, boll_dn = bollinger(closes, 20, 2.0)
@@ -477,6 +485,8 @@ def annotate(
             "low": lows[i],
             "close": close,
             "volume": vol,
+            "vma5": vma5[i],
+            "vma20": vma20[i],
             "avg": avgs[i] if (line or keep_avg) else None,
             "ref": base_ref,
             "chg": chg,

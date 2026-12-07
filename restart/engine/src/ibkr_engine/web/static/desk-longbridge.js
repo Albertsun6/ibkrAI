@@ -231,12 +231,13 @@
       ? '<span class="lb-sub">' + esc(sym) + " 正股</span>"
       : "";
     if (!list.length) {
-      var reason = ctx && ctx.book && ctx.book.pending
-        ? "等待逐笔..."
-        : ((ctx && ctx.book && ctx.book.reason) || "");
-      var slot = '<div class="lb-tape-col"><span>--</span><span>--</span><span>--</span><span>--</span></div>';
+      var hasBook = !!(ctx && ctx.book);
+      var matchedBook = hasBook && String(ctx.book.symbol || "").trim().toUpperCase() === sym;
+      var reason = (hasBook && ctx.book.reason)
+        ? ctx.book.reason
+        : ((hasBook && (ctx.book.pending || matchedBook)) ? "实时逐笔已就绪，等待新成交..." : "");
       var hint = reason ? '<div class="lb-tape-hint">' + esc(reason) + "</div>" : "";
-      return '<div class="lb-sec">逐笔成交' + headNote + "</div><div class=\"lb-tape\">" + slot + slot + slot + slot + "</div>" + hint;
+      return '<div class="lb-sec">逐笔成交' + headNote + '</div><div class="lb-tape lb-tape-empty"><div class="lb-tape-col"><span>--</span></div></div>' + hint;
     }
     var rows = list.slice(0, 16).map(function (item) {
       var dir = String(item.dir || "N").toUpperCase();

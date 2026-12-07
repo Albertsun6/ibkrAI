@@ -533,7 +533,81 @@
     "</table></div>";
   }
 
+  var LEDGER_ATTR_SCHEMA = {
+    columns: [
+      { k: "symbol", t: "股票", group: "核心归因", l: 1, pin: 1, w: 140 },
+      { k: "partner_pnl_usd", t: "合作方盈亏", group: "核心归因", w: 112 },
+      { k: "me_pnl_usd", t: "我的盈亏", group: "核心归因", w: 112 },
+      { k: "net_pnl_usd", t: "已实现合计", group: "核心归因", w: 118 },
+      { k: "unrealized_pnl_usd", t: "当前浮盈", group: "核心归因", w: 112 },
+      { k: "borrow_fee_usd", t: "借券费", group: "持仓与成本", w: 96 },
+      { k: "open_qty", t: "当前持仓", group: "持仓与成本", w: 96 },
+      { k: "trade_count", t: "笔数", group: "持仓与成本", w: 72 },
+      { k: "default_trader", t: "默认归属", group: "持仓与成本", l: 1, w: 110 }
+    ],
+    presets: [
+      { id: "standard", label: "标准全列", columns: ["symbol", "partner_pnl_usd", "me_pnl_usd", "net_pnl_usd", "unrealized_pnl_usd", "borrow_fee_usd", "open_qty", "trade_count", "default_trader"] },
+      { id: "compact", label: "窄屏精简", columns: ["symbol", "net_pnl_usd", "unrealized_pnl_usd", "default_trader"] }
+    ]
+  };
+  var ledgerAttrRegistered = false;
+  function ensureAttrTableRegistered() {
+    if (ledgerAttrRegistered || !root.DeskTable || !root.DeskTable.register) return;
+    ledgerAttrRegistered = true;
+    root.DeskTable.register("ledger_attr", LEDGER_ATTR_SCHEMA);
+    if (root.DeskTable.subscribe) {
+      root.DeskTable.subscribe("ledger_attr", function () { if (activeTab === "attr") paint(); });
+    }
+  }
+
+  function attrColumns(names) {
+    return [
+      { k: "symbol", t: "股票", l: 1, pin: 1, sortKey: "", csv: function (r) { return r.symbol || ""; },
+        html: function (r) { return '<button type="button" class="sb-symlink" data-sb-pick-sym="' + esc(r.symbol) + '" title="点击筛选该股票"><b>' + esc(r.symbol) + "</b></button>" + (r.name_zh ? ' <span class="lg-hdim">' + esc(r.name_zh) + "</span>" : ""); },
+        foot: function (s) { return "<b>合计 (" + s.count + "只)</b>"; } },
+      { k: "partner_pnl_usd", t: names.partner, sortKey: "partner_pnl_usd", csv: function (r) { return num(r.partner_pnl_usd) || 0; },
+        cls: function (r) { return "num " + pnlCls(r.partner_pnl_usd); },
+        html: function (r) { return esc(fmtDec(r.partner_pnl_usd, true)); },
+        footCls: function (s) { return "num " + pnlCls(s.sumP); }, foot: function (s) { return "<b>" + esc(fmtDec(s.sumP, true)) + "</b>"; } },
+      { k: "me_pnl_usd", t: names.me, sortKey: "me_pnl_usd", csv: function (r) { return num(r.me_pnl_usd) || 0; },
+        cls: function (r) { return "num " + pnlCls(r.me_pnl_usd); },
+        html: function (r) { return esc(fmtDec(r.me_pnl_usd, true)); },
+        footCls: function (s) { return "num " + pnlCls(s.sumM); }, foot: function (s) { return "<b>" + esc(fmtDec(s.sumM, true)) + "</b>"; } },
+      { k: "net_pnl_usd", t: "已实现合计", sortKey: "net_pnl_usd", csv: function (r) { return num(r.net_pnl_usd) || 0; },
+        cls: function (r) { return "num " + pnlCls(r.net_pnl_usd); },
+        html: function (r) { return "<b>" + esc(fmtDec(r.net_pnl_usd, true)) + "</b>"; },
+        footCls: function (s) { return "num " + pnlCls(s.sumAll); }, foot: function (s) { return "<b>" + esc(fmtDec(s.sumAll, true)) + "</b>"; } },
+      { k: "unrealized_pnl_usd", t: "当前浮盈", sortKey: "unrealized_pnl_usd", csv: function (r) { return num(r.unrealized_pnl_usd) || 0; },
+        cls: function (r) { var uVal = num(r.unrealized_pnl_usd) || 0; return "num " + (Math.abs(uVal) < 0.005 ? "lg-hdim" : pnlCls(uVal)); },
+        html: function (r) { var uVal = num(r.unrealized_pnl_usd) || 0; return Math.abs(uVal) < 0.005 ? "--" : esc(fmtDec(uVal, true)); },
+        footCls: function (s) { return "num " + pnlCls(s.sumUnreal); }, foot: function (s) { return "<b>" + esc(fmtDec(s.sumUnreal, true)) + "</b>"; } },
+      { k: "borrow_fee_usd", t: "借券费", sortKey: "", csv: function (r) { return num(r.borrow_fee_usd) || 0; },
+        cls: function (r) { return "num " + pnlCls(r.borrow_fee_usd); },
+        html: function (r) { return esc(fmtDec(r.borrow_fee_usd, true)); },
+        footCls: function (s) { return "num " + pnlCls(s.sumBorrow); }, foot: function (s) { return "<b>" + esc(fmtDec(s.sumBorrow, true)) + "</b>"; } },
+      { k: "open_qty", t: "当前持仓", sortKey: "", csv: function (r) { return num(r.open_qty) || 0; },
+        cls: function () { return "num"; },
+        html: function (r) { var oQty = num(r.open_qty) || 0; return Math.abs(oQty) < 0.0001 ? "--" : esc(fmtQty(oQty)); },
+        foot: function () { return ""; } },
+      { k: "trade_count", t: "笔数", sortKey: "trade_count", csv: function (r) { return r.trade_count || 0; },
+        cls: function () { return "num"; },
+        html: function (r) { return String(r.trade_count || 0); },
+        footCls: function () { return "num"; }, foot: function (s) { return "<b>" + s.sumCnt + "</b>"; } },
+      { k: "default_trader", t: "默认归属", l: 1, sortKey: "", csv: function (r) { return r.default_trader || "跟随默认"; },
+        html: function (r) {
+          var defv = r.default_trader || "";
+          return '<select data-sb-sym-def="' + esc(r.symbol) + '">' +
+            '<option value=""' + (!defv ? " selected" : "") + ">跟随默认</option>" +
+            '<option value="partner"' + (defv === "partner" ? " selected" : "") + ">" + esc(names.partner) + "</option>" +
+            '<option value="me"' + (defv === "me" ? " selected" : "") + ">" + esc(names.me) + "</option>" +
+          "</select>";
+        },
+        foot: function () { return ""; } }
+    ];
+  }
+
   function renderAttrTab() {
+    ensureAttrTableRegistered();
     var rawRows = (subData && subData.by_symbol) || [];
     var names = traderNames();
     if (!rawRows.length) return '<div class="lg-empty">当前区间暂无记录</div>';
@@ -546,63 +620,43 @@
       trade_count: function (x) { return num(x.trade_count) || 0; }
     });
 
-    var sumP = 0;
-    var sumM = 0;
-    var sumAll = 0;
-    var sumUnreal = 0;
-    var sumBorrow = 0;
-    var sumCnt = 0;
+    var sums = { count: rawRows.length, sumP: 0, sumM: 0, sumAll: 0, sumUnreal: 0, sumBorrow: 0, sumCnt: 0 };
     rawRows.forEach(function (r) {
-      sumP += num(r.partner_pnl_usd) || 0;
-      sumM += num(r.me_pnl_usd) || 0;
-      sumAll += num(r.net_pnl_usd) || 0;
-      sumUnreal += num(r.unrealized_pnl_usd) || 0;
-      sumBorrow += num(r.borrow_fee_usd) || 0;
-      sumCnt += r.trade_count || 0;
+      sums.sumP += num(r.partner_pnl_usd) || 0;
+      sums.sumM += num(r.me_pnl_usd) || 0;
+      sums.sumAll += num(r.net_pnl_usd) || 0;
+      sums.sumUnreal += num(r.unrealized_pnl_usd) || 0;
+      sums.sumBorrow += num(r.borrow_fee_usd) || 0;
+      sums.sumCnt += r.trade_count || 0;
     });
 
-    return '<div class="lg-tablewrap"><table class="lg-tbl">' +
-      "<thead><tr>" +
-        "<th>股票</th>" +
-        sortTh("attr", "partner_pnl_usd", names.partner, true) +
-        sortTh("attr", "me_pnl_usd", names.me, true) +
-        sortTh("attr", "net_pnl_usd", "已实现合计", true) +
-        sortTh("attr", "unrealized_pnl_usd", "当前浮盈", true) +
-        '<th class="num">借券费</th><th class="num">当前持仓</th>' +
-        sortTh("attr", "trade_count", "笔数", true) +
-        "<th>默认归属</th>" +
-      "</tr></thead><tbody>" +
-      rows.map(function (r) {
-        var defv = r.default_trader || "";
-        var uVal = num(r.unrealized_pnl_usd) || 0;
-        var oQty = num(r.open_qty) || 0;
-        return "<tr>" +
-          '<td><button type="button" class="sb-symlink" data-sb-pick-sym="' + esc(r.symbol) + '" title="点击筛选该股票"><b>' + esc(r.symbol) + "</b></button>" + (r.name_zh ? ' <span class="lg-hdim">' + esc(r.name_zh) + "</span>" : "") + "</td>" +
-          '<td class="num ' + pnlCls(r.partner_pnl_usd) + '">' + esc(fmtDec(r.partner_pnl_usd, true)) + "</td>" +
-          '<td class="num ' + pnlCls(r.me_pnl_usd) + '">' + esc(fmtDec(r.me_pnl_usd, true)) + "</td>" +
-          '<td class="num ' + pnlCls(r.net_pnl_usd) + '"><b>' + esc(fmtDec(r.net_pnl_usd, true)) + "</b></td>" +
-          '<td class="num ' + (Math.abs(uVal) < 0.005 ? "lg-hdim" : pnlCls(uVal)) + '">' + (Math.abs(uVal) < 0.005 ? "--" : esc(fmtDec(uVal, true))) + "</td>" +
-          '<td class="num ' + pnlCls(r.borrow_fee_usd) + '">' + esc(fmtDec(r.borrow_fee_usd, true)) + "</td>" +
-          '<td class="num">' + (Math.abs(oQty) < 0.0001 ? "--" : esc(fmtQty(oQty))) + "</td>" +
-          '<td class="num">' + (r.trade_count || 0) + "</td>" +
-          '<td><select data-sb-sym-def="' + esc(r.symbol) + '">' +
-            '<option value=""' + (!defv ? " selected" : "") + ">跟随默认</option>" +
-            '<option value="partner"' + (defv === "partner" ? " selected" : "") + ">" + esc(names.partner) + "</option>" +
-            '<option value="me"' + (defv === "me" ? " selected" : "") + ">" + esc(names.me) + "</option>" +
-          "</select></td>" +
-        "</tr>";
-      }).join("") +
-      '</tbody><tfoot><tr class="sb-tfoot">' +
-        "<td><b>合计 (" + rawRows.length + "只)</b></td>" +
-        '<td class="num ' + pnlCls(sumP) + '"><b>' + esc(fmtDec(sumP, true)) + "</b></td>" +
-        '<td class="num ' + pnlCls(sumM) + '"><b>' + esc(fmtDec(sumM, true)) + "</b></td>" +
-        '<td class="num ' + pnlCls(sumAll) + '"><b>' + esc(fmtDec(sumAll, true)) + "</b></td>" +
-        '<td class="num ' + pnlCls(sumUnreal) + '"><b>' + esc(fmtDec(sumUnreal, true)) + "</b></td>" +
-        '<td class="num ' + pnlCls(sumBorrow) + '"><b>' + esc(fmtDec(sumBorrow, true)) + "</b></td>" +
-        "<td></td>" +
-        '<td class="num"><b>' + sumCnt + "</b></td>" +
-        "<td></td>" +
-      "</tr></tfoot></table></div>";
+    var allCols = attrColumns(names);
+    var visCols = root.DeskTable
+      ? root.DeskTable.visibleColumns(allCols, root.DeskTable.getState("ledger_attr", LEDGER_ATTR_SCHEMA))
+      : allCols;
+    var toolsBar = root.DeskTable
+      ? '<div class="lg-attr-bar"><span class="lg-hdim">共 ' + rawRows.length + ' 只标的</span>' +
+          '<button type="button" class="btn" data-lg-attr-cols="1" data-dt-cols-btn style="margin-left:auto">列设置</button>' +
+          '<button type="button" class="btn" data-lg-attr-csv="1">导出 CSV</button></div>'
+      : "";
+    var headCells = visCols.map(function (c) {
+      if (c.sortKey) return sortTh("attr", c.sortKey, c.t, true);
+      return "<th" + (c.l ? "" : ' class="num"') + ">" + esc(c.t) + "</th>";
+    }).join("");
+    var bodyRows = rows.map(function (r) {
+      return '<tr data-symbol="' + esc(r.symbol || "") + '">' + visCols.map(function (c) {
+        var tdCls = typeof c.cls === "function" ? c.cls(r) : "";
+        return "<td" + (tdCls ? ' class="' + tdCls + '"' : "") + ">" + c.html(r) + "</td>";
+      }).join("") + "</tr>";
+    }).join("");
+    var footCells = visCols.map(function (c) {
+      var fCls = typeof c.footCls === "function" ? c.footCls(sums) : "";
+      return "<td" + (fCls ? ' class="' + fCls + '"' : "") + ">" + (typeof c.foot === "function" ? c.foot(sums) : "") + "</td>";
+    }).join("");
+
+    return toolsBar + '<div class="lg-tablewrap"><table class="lg-tbl" id="lg-attr-tbl">' +
+      "<thead><tr>" + headCells + "</tr></thead><tbody>" + bodyRows +
+      '</tbody><tfoot><tr class="sb-tfoot">' + footCells + "</tr></tfoot></table></div>";
   }
 
   function renderModals() {
@@ -816,6 +870,32 @@
         fillsQuick = fqBtn.getAttribute("data-sb-fquick") || "all";
         selectedOrderKeys = {};
         paint();
+        return;
+      }
+
+      var attrColsBtn = t.closest("[data-lg-attr-cols]");
+      if (attrColsBtn && root.DeskTable && root.DeskTable.openConfigModal) {
+        ensureAttrTableRegistered();
+        var namesForCols = traderNames();
+        var defs = attrColumns(namesForCols);
+        root.DeskTable.openConfigModal({
+          pageId: "ledger_attr",
+          schema: LEDGER_ATTR_SCHEMA,
+          anchor: attrColsBtn,
+          onChange: function () { paint(); },
+          onExportCsv: function () {
+            var vis = root.DeskTable.visibleColumns(defs, root.DeskTable.getState("ledger_attr", LEDGER_ATTR_SCHEMA));
+            root.DeskTable.exportCsv("hetian-ledger-attr-" + new Date().toISOString().slice(0, 10) + ".csv", vis, (subData && subData.by_symbol) || [], null);
+          }
+        });
+        return;
+      }
+
+      if (t.closest("[data-lg-attr-csv]") && root.DeskTable && root.DeskTable.exportCsv) {
+        ensureAttrTableRegistered();
+        var defsCsv = attrColumns(traderNames());
+        var visCsv = root.DeskTable.visibleColumns(defsCsv, root.DeskTable.getState("ledger_attr", LEDGER_ATTR_SCHEMA));
+        root.DeskTable.exportCsv("hetian-ledger-attr-" + new Date().toISOString().slice(0, 10) + ".csv", visCsv, (subData && subData.by_symbol) || [], null);
         return;
       }
 

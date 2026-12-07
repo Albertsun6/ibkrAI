@@ -6,6 +6,7 @@ import asyncio
 import re
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -241,18 +242,48 @@ def test_architecture_invariants_across_repo():
     assert len((SRC / "order_action_preview.py").read_text(encoding="utf-8").splitlines()) < 1750
     assert len((WEB / "app.py").read_text(encoding="utf-8").splitlines()) < 480
 
+    # 3.1) 其余超千行大文件单向棘轮上限（防止 AI 上下文黑洞继续膨胀）
+    ratchet_limits = {
+        WEB / "static" / "list-table.js": 2700,
+        WEB / "static" / "desk-books.js": 2240,
+        WEB / "static" / "desk-chart.js": 2210,
+        WEB / "static" / "stock-detail.js": 2140,
+        WEB / "static" / "ai-chat.js": 1930,
+        WEB / "static" / "desk-table.js": 1470,
+        WEB / "static" / "panel-render.js": 1300,
+        WEB / "static" / "ledger.js": 1230,
+        WEB / "static" / "order-modal.js": 1100,
+        SRC / "ib" / "ibapi_options_pool.py": 1950,
+        SRC / "trading" / "submit.py": 1950,
+        SRC / "ib" / "detail_feed.py": 1830,
+        SRC / "engine_order_ticket.py": 1790,
+        SRC / "web" / "pages" / "lists.py": 1720,
+        SRC / "order_ticket.py": 1690,
+        SRC / "order_history_store.py": 1400,
+    }
+    for fpath, limit in ratchet_limits.items():
+        actual = len(fpath.read_text(encoding="utf-8").splitlines())
+        assert actual < limit, f"{fpath.name} 行数 {actual} 超过单向棘轮上限 {limit}"
+
     # 3a) Mixin 拆解方法名互不静默覆盖守门
     from ibkr_engine.ib.ibapi_book_tape import IbapiBookTapeMixin
     from ibkr_engine.ib.ibapi_options_pool import IbapiOptionsPoolMixin
     from ibkr_engine.ib.ibapi_orders_execs import IbapiOrdersExecsMixin
     from ibkr_engine.ib.ibapi_portfolio import IbapiPortfolioMixin
+    from ibkr_engine.ib.ibapi_whatif_contracts import IbapiWhatIfContractsMixin
     from ibkr_engine.store_ledger_reports import EngineLedgerReportsMixin
     from ibkr_engine.store_notices_events import EngineNoticesEventsMixin
 
     def _own_methods(cls) -> set[str]:
         return {k for k, v in cls.__dict__.items() if callable(v) and not k.startswith("__")}
 
-    ib_mixins = [IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMixin, IbapiBookTapeMixin]
+    ib_mixins = [
+        IbapiPortfolioMixin,
+        IbapiOrdersExecsMixin,
+        IbapiOptionsPoolMixin,
+        IbapiBookTapeMixin,
+        IbapiWhatIfContractsMixin,
+    ]
     for i, a in enumerate(ib_mixins):
         for b in ib_mixins[i + 1 :]:
             overlap = _own_methods(a) & _own_methods(b)
@@ -272,6 +303,22 @@ def test_architecture_invariants_across_repo():
         assert len(numbered_adrs) >= 8
         for adr_name in numbered_adrs:
             assert adr_name in adr_readme, f"docs/adr/README.md 遗漏登记 ADR: {adr_name}"
+
+    # 3c) AI 代码索引零漂移守门 & 常驻规则体积预算锁（防常驻上下文膨胀反噬 Token）
+    code_index_script = repo_root / "scripts" / "code_index.py"
+    if code_index_script.is_file():
+        sync_proc = subprocess.run(
+            [sys.executable, str(code_index_script), "--root", str(repo_root), "sync", "--check"],
+            capture_output=True,
+            text=True,
+        )
+        assert sync_proc.returncode == 0, sync_proc.stderr or sync_proc.stdout
+    rules_dir = repo_root / ".agents" / "rules"
+    if rules_dir.is_dir():
+        rules_lines = sum(
+            len(p.read_text(encoding="utf-8").splitlines()) for p in sorted(rules_dir.glob("*.md"))
+        )
+        assert rules_lines < 160, f".agents/rules/*.md 总行数 {rules_lines} 超过常驻上下文预算上限 160"
 
     # 4) 所有 HTML 模板引用的 /static/ 资源文件必须在 web/static/ 真实存在，避免页面 404
     for tpl_path in sorted((WEB / "templates").glob("*.html")):

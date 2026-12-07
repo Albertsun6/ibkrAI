@@ -38,7 +38,11 @@
     })();
   </script>
 </head>
-<body class="panel-body desk-body" data-refresh-ms="0" data-stream-path="{{ stream_path }}" data-snapshot-path="{{ snapshot_path }}" data-fallback-sec="{{ fallback_poll_sec }}" data-initial-page="{{ initial_page or '' }}" data-default-title="合天 · {{ status.account_mode_zh }}">
+{% set view_query = ('?hetian_view=' ~ (desktop_view | urlencode)) if desktop_settings else '' %}
+<body class="panel-body desk-body" data-refresh-ms="0"
+      {% if desktop_settings %}data-ws-path="/api/ws/panel{{ view_query }}"{% endif %}
+      data-stream-path="{{ stream_path }}{{ view_query }}" data-snapshot-path="{{ snapshot_path }}{{ view_query }}"
+      data-fallback-sec="{{ fallback_poll_sec }}" data-initial-page="{{ initial_page or '' }}" data-default-title="合天 · {{ status.account_mode_zh }}">
   <div class="desk-app" id="desk-app">
   <nav class="sidenav" id="sidenav" aria-label="导航">
     <img class="logo" src="/static/brand/hetian-mark.svg" alt="">
@@ -63,10 +67,6 @@
     <div class="topbar">
       <button type="button" class="ib" id="btn-side" data-tip="收起" aria-label="收起" aria-expanded="true" aria-controls="sidenav"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path class="nav-bar" d="M7.5 4v12"/></svg></button>
       <button type="button" class="ib" id="btn-hist" title="搜索 / 最近"><svg viewBox="0 0 20 20"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5"/></svg></button>
-      <div class="books-top-slot" id="books-top-slot" hidden>
-        <span class="books-top-title" id="books-title"></span>
-        <div class="search books-top-search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="books-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"></div>
-      </div>
       <div class="top-quick" id="top-quick" aria-label="关注快捷切票"></div>
       <div class="tb-sp"></div>
       <button type="button" class="b-btn primary top-order-btn" id="btn-quick-order" title="交易 (Shift+T)" aria-label="交易 (Shift+T)"><svg class="top-order-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5L4.5 11h5l-1 6.5L15.5 9h-5z"/></svg><span>交易</span></button>
@@ -187,13 +187,15 @@
         <div class="lbody">
           <div class="center">
             <div class="titlebar">
+              <div class="tl-row" id="books-top-slot">
+                <div class="title" id="books-title">持仓</div>
+                <div class="sslot"><div class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="books-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"></div></div>
+                <div class="tools"><button type="button" class="ib sidebtn" id="books-side-btn" data-books-side data-tip="展开详情" aria-label="展开详情"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button></div>
+              </div>
               <div class="tb-row">
                 <div class="tabs" id="books-tabs"></div>
-                <div class="tools">
-                  <button type="button" class="ib" id="books-cols" data-dt-cols-btn data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button>
-                  <button type="button" class="ib" id="books-csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button>
-                  <button type="button" class="ib sidebtn" id="books-side-btn" data-books-side data-tip="展开详情" aria-label="展开详情"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button>
-                </div>
+                <button type="button" class="ib" id="books-cols" data-dt-cols-btn data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button>
+                <button type="button" class="ib" id="books-csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button>
               </div>
             </div>
             <div class="pos-ov" id="pos-overview" hidden></div>
@@ -620,6 +622,22 @@
           <div class="small" id="api-health-msg" style="margin-top:4px;color:var(--muted)"></div>
           <div id="api-health-list" style="margin-top:8px"></div>
         </div>
+        <div class="grokbot-box" id="ai-audit-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <h3 style="margin:0">AI 工具调用与 Auto 路由审计</h3>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="pill" id="ai-audit-badge">空闲</span>
+              <div class="ai-audit-tabs" role="group" aria-label="AI 审计视图">
+                <button class="btn is-active" type="button" data-audit-tab="tools" aria-pressed="true">工具调用</button>
+                <button class="btn" type="button" data-audit-tab="routes" aria-pressed="false">Auto 路由</button>
+              </div>
+              <button class="btn" type="button" id="ai-audit-refresh-btn">刷新</button>
+            </div>
+          </div>
+          <div class="small" id="ai-audit-meta" style="margin-top:6px">工具调用：0 · Auto 路由：0 · 对话轮次：0</div>
+          <div class="pills" id="ai-audit-lanes" style="margin-top:6px"></div>
+          <div id="ai-audit-list" style="margin-top:8px"></div>
+        </div>
       </section>
     </section>
 
@@ -866,6 +884,7 @@
   <script src="/static/theme.js"></script>
   <script src="/static/list-table.js"></script>
   <script src="/static/panel-render.js"></script>
+  <script src="/static/status-audit.js?v={{ asset_v() }}"></script>
   <script src="/static/panel-live.js"></script>
   <script src="/static/stock-detail.js"></script>
   <script src="/static/watchlist.js"></script>
@@ -905,6 +924,10 @@
         if (window.WatchlistPage && WatchlistPage.apply) WatchlistPage.apply(snap);
         if (window.PanelPages && PanelPages.refreshTables) PanelPages.refreshTables();
       },
+      onQuotes: function (msg) {
+        if (window.DeskPanel && DeskPanel.onQuotes) DeskPanel.onQuotes(msg);
+        if (window.DeskBooks && DeskBooks.onQuotes) DeskBooks.onQuotes(msg);
+      },
       onStock: function (msg) {
         if (window.StockDetail && StockDetail.applyPush) StockDetail.applyPush(msg);
         if (window.DeskPanel && DeskPanel.onStock) DeskPanel.onStock(msg);
@@ -914,6 +937,7 @@
         if (window.StockDetail && StockDetail.setStreamLive) StockDetail.setStreamLive(!!st.live);
       }
     });
+    window.__PANEL_LIVE = panelStream;
     if (window.PageLifecycle) {
       PageLifecycle.onLogout(function () {
         if (panelStream && panelStream.stop) panelStream.stop();

@@ -198,14 +198,16 @@
       );
     });
     anoms.slice(0, 8).forEach(function (a) {
-      var cls = a.severity === "alarm" || a.severity === "severe" ? "hot" : "warn";
+      var resolved = !!a.resolved_at;
+      var cls = resolved ? "on" : (a.severity === "alarm" || a.severity === "severe" ? "hot" : "warn");
       rows.push(
         '<div class="small" style="padding:4px 0;border-top:1px solid var(--line)">' +
           '<span class="pill ' + cls + '">' + esc(a.code) + " ×" + esc(a.count || 1) + "</span> " +
+          (resolved ? '<span class="pill on">已恢复</span> ' : "") +
           (a.symbol ? "<strong>" + esc(a.symbol) + "</strong> " : "") +
           esc(a.sample_message || a.category) +
           (a.auto_fix_applied ? ' <span class="pill on">' + esc(a.auto_fix_applied) + "</span>" : "") +
-          (a.remediation_zh ? ' <span style="color:var(--muted)">· ' + esc(a.remediation_zh) + "</span>" : "") +
+          (a.resolution_zh ? ' <span style="color:var(--muted)">· ' + esc(a.resolution_zh) + "</span>" : (a.remediation_zh ? ' <span style="color:var(--muted)">· ' + esc(a.remediation_zh) + "</span>" : "")) +
         "</div>"
       );
     });
@@ -234,7 +236,7 @@
       badge.textContent = st === "degraded" ? "异常待查" : st === "watch" ? "关注" : "正常";
     }
     var gw = ah.gateway_server_version ? "GW v" + ah.gateway_server_version : "未握手";
-    var sdk = ah.ibapi_version ? "ibapi " + ah.ibapi_version : "ibapi —";
+    var sdk = (ah.ibapi_version ? "ibapi " + ah.ibapi_version : "ibapi —") + (ah.negotiated_at_client_cap ? " (SDK上限)" : "");
     setText(
       "api-health-meta",
       "握手版本：" + gw + " / " + sdk +
@@ -272,8 +274,9 @@
       });
     }
     var page = $("page-status");
-    if (page && page.classList.contains("active")) {
+    if (page && (page.classList.contains("is-active") || page.classList.contains("active"))) {
       refreshApiHealthDetails(false);
+      if (global.StatusAudit && global.StatusAudit.refresh) global.StatusAudit.refresh(false);
     }
   }
 
@@ -1220,6 +1223,9 @@
     renderHistory: renderHistory,
     renderFlex: renderFlex,
     renderReports: renderReports,
+    refreshStatusDiagnostics: function (force) {
+      refreshApiHealthDetails(!!force);
+    },
   };
   if (global.document && global.document.getElementById("overview-cards-open")) {
     bindOverviewCards();

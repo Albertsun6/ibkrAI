@@ -39,10 +39,11 @@ def test_unified_trade_drawer_entries():
     assert "<span>交易</span>" in HTML
     assert "return openGlobalDrawer(Object.assign({}, spec || {}));" in ORDER_HUB
     assert "function positionActions" not in DESK_BOOKS
-    assert 't: "交易"' not in DESK_BOOKS
+    assert 't: "关注/排序"' in DESK_BOOKS
+    assert 'data-book-act="close"' not in DESK_BOOKS
     assert 'data-book-act="oca"' in DESK_BOOKS
     assert "OrderHub.openGlobalDrawer(spec)" in DESK_BOOKS
-    assert 'data-picks-trade="opt"' in DESK_PICKS
+    assert "data-picks-trade" not in DESK_PICKS
     assert "#books-detail-slot [data-order-ticket]" not in DESK_BOOKS
     assert "OrderHub.openGlobalDrawer(spec)" in DESK_OPTIONS
     assert "IbkrOrderTicket.mount" not in DESK_JS
@@ -444,14 +445,14 @@ vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), ctx);
 
 
 def test_misc_polish_batch_layout_quotes_overview_and_right_pane_context():
-    # 1) 顶栏已移除 #acct-head，上移 #books-top-slot（含 #books-title 与 #books-q），#vBooks 腾空 .tl-row
+    # 1) 顶栏已移除 #acct-head 与残留 #books-top-slot；#vBooks 与 #vList 同构采用 .titlebar > .tl-row + .tb-row
     topbar = HTML.split('<div class="topbar">', 1)[1].split("<header", 1)[0]
     assert 'id="acct-head"' not in HTML
-    assert 'id="books-top-slot"' in topbar
-    assert 'id="books-title"' in topbar
-    assert 'id="books-q"' in topbar
+    assert 'id="books-top-slot"' not in topbar
     vbooks = HTML.split('id="vBooks"', 1)[1].split('<div class="shell">', 1)[0]
-    assert 'class="tl-row"' not in vbooks
+    assert 'class="tl-row" id="books-top-slot"' in vbooks
+    assert 'id="books-title"' in vbooks
+    assert 'id="books-q"' in vbooks
     assert 'id="books-cols"' in vbooks and 'id="books-csv"' in vbooks and 'id="books-side-btn"' in vbooks
 
     # 2) 收起态组合概览样式为严格单行，无 11px/12px 门禁违规
@@ -587,7 +588,9 @@ const assert = require("assert");
   assert(ov.includes("净值") && ov.includes("当日盈亏") && ov.includes("未实现") && ov.includes("已实现") && ov.includes("可用"), "overview labels not simplified: " + ov);
   assert(ov.includes("$77,913") && !ov.includes("$77,912.68</b>"), "collapsed overview should hide cents: " + ov);
   assert(ov.includes("精确值 $77,912.68"), "overview should preserve exact amount in hover title: " + ov);
-  assert(!el("books-th").innerHTML.includes("交易"), "positions header should drop 交易 column");
+  assert(el("books-th").innerHTML.includes('data-k="act"') && el("books-th").innerHTML.includes("关注/排序") && !el("books-th").innerHTML.includes("交易") && !el("books-th").innerHTML.includes("stk"), "positions header should have unlocked columns and trailing 关注/排序 column");
+  w.DeskBooks.onQuotes({ rows: [{ symbol: "CRWV", last: 46.87, chg: -1.07, pct: -2.23, label: "夜盘" }] });
+  assert(el("books-tb").innerHTML.includes("46.87 夜盘"), "positions should render unified session label on 最新价: " + el("books-tb").innerHTML);
   w.DeskBooks.close({ keepLines: false });
   assert.strictEqual(el("books-top-slot").hidden, true, "top slot should hide when leaving books");
 }

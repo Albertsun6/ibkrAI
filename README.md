@@ -10,7 +10,7 @@
 | 使用云备份或换机 | 客户用受邀邮箱收验证码，用另存的恢复码解密。运营方集中配置 Supabase、私有存储和发件邮箱。[运营配置示例与部署步骤](restart/engine/deploy/supabase/README.md) |
 | 自己从源码打包 | 在 M 系列 Mac 安装原生 Python 3.12 和 macOS 命令行工具，克隆取得本版本后，在仓库根目录运行下列命令。[构建、离线依赖和运营包说明](restart/engine/deploy/macos/README.md) |
 | 了解与旧版本的差异 | [部署对比与架构图](restart/engine/deploy/macos/变动说明.md) · [架构决策记录](docs/adr/README.md) |
-| 查阅验收结果 | [0.2.3 设置页、安装包及校验值](docs/reviews/Mac桌面0.2.3设置页验收.md) · [0.2.2 的交易、AI 与换机验收记录](docs/reviews/Mac桌面0.2.2验收记录.md) |
+| 查阅验收结果 | [0.2.4 上游整合与安装包](docs/reviews/Mac桌面0.2.4上游整合验收.md) · [0.2.3 设置页与升级](docs/reviews/Mac桌面0.2.3设置页验收.md) · [0.2.2 交易、AI 与换机](docs/reviews/Mac桌面0.2.2验收记录.md) |
 
 ```bash
 bash restart/engine/scripts/build-mac.sh
@@ -22,7 +22,7 @@ bash restart/engine/scripts/build-mac.sh
 
 - **继续提交**引擎 YAML、挂单规则、自选和选股配置、通用机器配置、依赖锁和示例文件。修改公开规则时可照常提交。
 - **真实部署值**放在被忽略的 `restart/engine/.env` 或 `restart/engine/.local/`。源码环境变量见 [.env.example](restart/engine/.env.example)。桌面用户的 Gemini 密钥和云登录凭据由本机钥匙串保管。发件邮箱及 SMTP 应用专用密码在 Supabase 控制台维护。客户邮箱、恢复码、账户数据库及导出的加密备份均留在 Git 之外。
-- 提交前用 `git add` 选择要提交的文件，再执行 `python3 scripts/check_public_config.py` 和 `git diff --cached --stat`。检查读取暂存区，能发现强行加入的忽略文件、已知格式的密钥及误填在配置里的邮箱和密码。收到报告时先撤下对应文件或把值移到本机，再检查一次。已推送过的真实密钥需要在对应服务撤销并更换。[公开构建与凭据边界](docs/adr/0014-public-build-and-local-config.md)
+- 提交前用 `git add` 选择要提交的文件，再执行 `python3 scripts/check_public_config.py` 和 `git diff --cached --stat`。检查读取暂存区，能发现强行加入的忽略文件、已知格式的密钥及误填在配置里的邮箱和密码。收到报告时先撤下对应文件或把值移到本机，再检查一次。已推送过的真实密钥需要在对应服务撤销并更换。[公开构建与凭据边界](docs/adr/0016-public-build-and-local-config.md)
 
 开发者可在克隆后执行一次 `git config --local core.hooksPath .githooks`，让每次提交自动执行同一检查。若本项目已有其他提交钩子，请在原钩子里调用检查脚本，以保留原有检查。Git 还会单独记录提交作者邮箱；这个元数据由个人 Git 身份设置决定。
 

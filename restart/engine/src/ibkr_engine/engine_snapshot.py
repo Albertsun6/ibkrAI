@@ -208,7 +208,19 @@ class EngineSnapshotMixin:
         )
         tracker = getattr(self, "api_health", None)
         if tracker is not None:
-            active.extend(tracker.alarm_items())
+            has_margin = level in {"yellow", "orange", "red"}
+            tracker_items = tracker.alarm_items(has_engine_margin_alarm=has_margin, cushion=cushion)
+            active.extend(tracker_items)
+            active_keys = {str(item.get("key") or "") for item in active if isinstance(item, dict)}
+            known_retired = set(tracker.known_retired_unknown_keys())
+            for row in self.store.list_alarm_notices():
+                akey = str(row["alarm_key"] or "")
+                if akey in known_retired:
+                    retired.append(akey)
+                elif akey == "ib-2148:cushion" and akey not in active_keys and (
+                    has_margin or (cushion is not None and float(cushion) >= 0.105)
+                ):
+                    retired.append(akey)
         self.store.sync_alarm_notices(active, retired)
 
     def _fill_notice_views(self) -> list[dict]:

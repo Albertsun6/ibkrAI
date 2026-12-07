@@ -63,6 +63,14 @@ def test_desk_tables_api_roundtrip_and_reset(engine):
     assert disk["positions"]["trunc_int"] is True
     assert disk["positions"]["group_by"] == "underlying"
 
+    # 持仓与选股无固定锁定列：允许隐藏 symbol / code / name
+    r_pos_hide = client.put("/api/desk-tables/positions", json={"hidden": ["symbol", "name"]})
+    assert r_pos_hide.status_code == 200
+    assert r_pos_hide.json()["config"]["hidden"] == ["symbol", "name"]
+    r_picks_hide = client.put("/api/desk-tables/picks", json={"hidden": ["code", "name"]})
+    assert r_picks_hide.status_code == 200
+    assert r_picks_hide.json()["config"]["hidden"] == ["code", "name"]
+
     # 重置
     r_rst = client.post("/api/desk-tables/positions/reset")
     assert r_rst.status_code == 200
@@ -213,16 +221,99 @@ if (mounted.indexOf("IBKR") < 0 && mounted.indexOf("NVDA") < 0) throw new Error(
 DB.close({ keepLines: false });
 if (mounted[mounted.length - 1] !== "RESTORED") throw new Error("expected restoreSharedDetail on close");
 
-// 7) 持仓页已移除冗余行内交易按钮列（收口至统一交易抽屉），代码列统一 .row-star + .stock-link，名称列使用 .nmc
+// 7) 持仓页与选股页统一：无锁定列（无 stk/pin）、无行内交易按钮、关注与位置调整统一置于最后一列「关注/排序」
+const posLocked = DB.posSchema.columns.filter((c) => c.stk || c.pin);
+if (posLocked.length !== 0) {
+  throw new Error("positions schema should not have locked stk/pin columns: " + JSON.stringify(posLocked));
+}
 const booksBodyHtml = (DB.open("positions"), el("books-tb").innerHTML);
+const booksHeadHtml = el("books-th").innerHTML;
 if (booksBodyHtml.indexOf("mini-buy") >= 0 || booksBodyHtml.indexOf('class="mini"') >= 0) {
   throw new Error("positions still uses .mini button class: " + booksBodyHtml);
 }
-if (booksBodyHtml.indexOf('class="pos-btn buy"') >= 0) {
-  throw new Error("positions should no longer render row trade buttons: " + booksBodyHtml);
+if (booksHeadHtml.indexOf("stk") >= 0 || booksBodyHtml.indexOf("stk") >= 0) {
+  throw new Error("positions table should not render sticky .stk class");
+}
+if (booksHeadHtml.indexOf('data-k="act"') < 0 || booksHeadHtml.indexOf("关注/排序") < 0 || booksHeadHtml.indexOf("交易") >= 0) {
+  throw new Error("positions header should have trailing 关注/排序 column without 交易: " + booksHeadHtml);
+}
+if (booksHeadHtml.indexOf("最新价") < 0) {
+  throw new Error("positions header should align last column title to 最新价: " + booksHeadHtml);
+}
+if (
+  booksBodyHtml.indexOf('data-book-act="close"') >= 0 ||
+  booksBodyHtml.indexOf('data-book-act="buy"') >= 0 ||
+  booksBodyHtml.indexOf('data-book-act="sell"') >= 0 ||
+  booksBodyHtml.indexOf('data-book-act="opt"') >= 0
+) {
+  throw new Error("positions rows must not render inline 平仓/买/卖/期权 trade buttons: " + booksBodyHtml);
+}
+const posSymCell = booksBodyHtml.match(/<td data-k="symbol"[^>]*>([\s\S]*?)<\/td>/);
+if (!posSymCell || posSymCell[1].indexOf("data-bstar") >= 0 || posSymCell[1].indexOf("row-star") >= 0) {
+  throw new Error("positions symbol cell should not contain follow star: " + (posSymCell ? posSymCell[0] : "missing"));
+}
+const posActCell = booksBodyHtml.match(/<td data-k="act"[^>]*>([\s\S]*?)<\/td><\/tr>/);
+if (
+  !posActCell ||
+  posActCell[1].indexOf('data-bstar="') < 0 ||
+  posActCell[1].indexOf('data-pos-move="-1"') < 0 ||
+  posActCell[1].indexOf('data-pos-move="1"') < 0
+) {
+  throw new Error("positions trailing act cell must contain star and move buttons: " + booksBodyHtml);
+}
+const totChunk = booksBodyHtml.split('class="tot"')[1] || "";
+if (totChunk.indexOf("data-book-act=") >= 0 || totChunk.indexOf("data-bstar=") >= 0 || totChunk.indexOf("data-pos-move=") >= 0) {
+  throw new Error("positions total row must not render action buttons: " + totChunk);
 }
 if (booksBodyHtml.indexOf('class="stock-link"') < 0 || booksBodyHtml.indexOf('class="nmc"') < 0) {
   throw new Error("missing unified cell markup in positions: " + booksBodyHtml);
+}
+// 7b) 点击第 2 行「↑」上移按钮后行序上移并落盘 desk.posRowOrder
+const beforeRows = Array.from(el("books-tb").innerHTML.matchAll(/data-row-key="([^"]+)"/g)).map((m) => m[1]);
+if (beforeRows.length < 2) throw new Error("expected >= 2 position rows for reorder test: " + JSON.stringify(beforeRows));
+const secondKey = beforeRows[1];
+const mvBtn = {
+  getAttribute(k) { return k === "data-pos-move" ? "-1" : (k === "data-pos-mv" ? secondKey : null); }
+};
+(el("books-tb").listeners.click || []).forEach((fn) => fn({
+  preventDefault() {},
+  stopPropagation() {},
+  target: { closest(sel) { return sel === "[data-pos-move]" ? mvBtn : null; } }
+}));
+const afterRows = Array.from(el("books-tb").innerHTML.matchAll(/data-row-key="([^"]+)"/g)).map((m) => m[1]);
+if (afterRows[0] !== secondKey) {
+  throw new Error("positions row move up failed: before=" + JSON.stringify(beforeRows) + " after=" + JSON.stringify(afterRows));
+}
+if (!ls["desk.posRowOrder"] || JSON.parse(ls["desk.posRowOrder"])[0] !== secondKey) {
+  throw new Error("desk.posRowOrder not persisted: " + ls["desk.posRowOrder"]);
+}
+
+// 8) 共享行情 Store：盘前时段标签与跳价闪烁 + 共享行情与波动列（换手率/量比/盘前涨跌幅/期权IV）
+const flashed = [];
+const mockLastTd = {
+  offsetWidth: 100,
+  classList: {
+    remove() {},
+    add(c) { flashed.push(c); }
+  }
+};
+window.document.querySelectorAll = (sel) => (sel.indexOf('NVDA') >= 0 ? [mockLastTd] : []);
+DT.ingestMetrics([{ symbol: "NVDA", shares: 1000000, avg_vol: 500000, iv: 42.5 }]);
+DB.onQuotes({ rows: [{ symbol: "NVDA", last: 134.87, pct: -2.5, chg: -3.45, vol: 20000, label: "盘前", pre_pct: -2.5 }] });
+if (el("books-tb").innerHTML.indexOf("134.87 盘前") < 0) {
+  throw new Error("positions did not render unified 最新价 + 盘前 session label: " + el("books-tb").innerHTML);
+}
+DB.onQuotes({ rows: [{ symbol: "NVDA", last: 135.10, pct: -2.3, chg: -3.22, vol: 20000, label: "盘前" }] });
+if (flashed.indexOf("td-flash-up") < 0) {
+  throw new Error("positions did not trigger td-flash-up on price uptick: " + JSON.stringify(flashed));
+}
+const sharedCols = DB.posSchema.columns.filter((c) => c.group === "共享行情与波动").map((c) => c.k);
+["turn", "vr", "prePct", "iv"].forEach((k) => {
+  if (sharedCols.indexOf(k) < 0) throw new Error("POS_SCHEMA missing shared market column: " + k);
+});
+DT.setState("positions", { hidden: DB.posSchema.columns.filter((c) => ["symbol", "name", "last", "turn", "vr", "iv"].indexOf(c.k) < 0 && !c.pin).map((c) => c.k) }, DB.posSchema);
+if (el("books-tb").innerHTML.indexOf("2.00%") < 0 || el("books-tb").innerHTML.indexOf("42.5%") < 0) {
+  throw new Error("positions shared market columns (turn/iv) did not compute from shared store: " + el("books-tb").innerHTML);
 }
 
 console.log("ok");
@@ -244,6 +335,8 @@ console.log("ok");
     books_src = (WEB / "static" / "desk-books.js").read_text(encoding="utf-8")
     assert "var(--bd)" not in books_src
     assert 'c.k !== "act"' in books_src
+    desk_css = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
+    assert '#vBooks .qt th[data-k="act"]' not in desk_css
 
 
 def test_unified_picks_and_col_config_modal_in_node():
@@ -266,6 +359,9 @@ def test_unified_picks_and_col_config_modal_in_node():
     assert 'data-follow-move="-1"' in desk_src
     assert '<span class="mk">US</span>' not in desk_src
     assert "#col-pop" not in desk_src
+
+    desk_css = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
+    assert '#desk-tbl th[data-k="act"],\n#desk-tbl td[data-k="act"]' not in desk_css
 
     script = r"""
 const fs = require("fs");
@@ -323,6 +419,9 @@ const customSlot = makeNode("", "SPAN");
 const aiMask = makeNode("ai-mask", "ASIDE");
 aiMask.hidden = false;
 aiMask.getBoundingClientRect = () => ({ left: 1060, right: 1440, width: 380, height: 800 });
+makeNode("desk-tbl", "TABLE");
+const deskTh = makeNode("desk-th", "THEAD");
+const deskTb = makeNode("desk-tb", "TBODY");
 
 const body = makeNode("", "BODY");
 const window = {
@@ -347,8 +446,10 @@ const window = {
 window.window = window;
 vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
 
 const DT = window.DeskTable;
+const PD = window.DeskPicksData;
 const schema = {
   columns: [
     { k: "code", t: "代码", group: "核心行情", l: 1, stk: 1, pin: 1, w: 120 },
@@ -414,10 +515,88 @@ if (bodySlot.innerHTML.indexOf("市盈率") < 0 || bodySlot.innerHTML.indexOf("C
   throw new Error("search filter failed: " + bodySlot.innerHTML);
 }
 
+// 3) 真实选股列表（DeskPicksData）：无锁定列（无 stk/pin）、无行内交易按钮、关注星标与调序按钮统一置于最后一列
+const lockedCols = PD.COLS.filter((c) => c.stk || c.pin);
+if (lockedCols.length !== 0) {
+  throw new Error("picks COLS should not have locked stk/pin columns: " + JSON.stringify(lockedCols));
+}
+DT.register("picks_real", PD.PICKS_SCHEMA);
+modal.classList.remove("on");
+DT.openConfigModal({ pageId: "picks_real", schema: PD.PICKS_SCHEMA });
+if (bodySlot.innerHTML.indexOf("is-lock") >= 0 || bodySlot.innerHTML.indexOf(">固定<") >= 0) {
+  throw new Error("picks config modal should not render locked columns: " + bodySlot.innerHTML);
+}
+
+const sampleRows = [
+  { symbol: "NVDA", name: "英伟达", group: "AI" },
+  { symbol: "TSLA", name: "特斯拉", group: "AI" },
+];
+const sampleQuotes = { NVDA: { last: 133.37, pct: -1.2, label: "盘前" }, TSLA: { last: 407.5, pct: 0.8, label: "盘前" } };
+function makePicksCtx(grp) {
+  return {
+    getGroup: () => grp,
+    getRows: () => sampleRows,
+    getQuery: () => "",
+    getSort: () => ({ key: "", dir: 0, mode: "val" }),
+    getSelected: () => "NVDA",
+    getFollowState: () => ({ symbols: ["NVDA"], rowsMap: {} }),
+    followDisplayList: () => ["NVDA"],
+    passFilter: () => true,
+    rowInGroup: () => true,
+    picksState: () => DT.getState("picks_real", PD.PICKS_SCHEMA),
+    visCols: () => DT.visibleColumns(PD.COLS, DT.getState("picks_real", PD.PICKS_SCHEMA)),
+    colWidth: PD.colWidth,
+    colStyle: PD.colStyle,
+    cellText: (row, col) => PD.cellText(row, col, {}, sampleQuotes),
+    cellClass: (row, col) => PD.cellClass(row, col, {}, sampleQuotes),
+    logoHtml: (row) => '<span class="lg">' + row.symbol[0] + "</span>",
+    sortValue: (row, key) => PD.sortValue(row, key, {}, sampleQuotes),
+  };
+}
+
+// 关注分组：表头最后列为「关注/排序」、无 stk 类、无交易按钮、code 列无星标、最后列含星标与 ↑↓
+PD.renderHead(makePicksCtx("关注"));
+PD.renderBody(makePicksCtx("关注"));
+if (deskTh.innerHTML.indexOf("stk") >= 0 || deskTb.innerHTML.indexOf("stk") >= 0) {
+  throw new Error("picks table should not render sticky .stk class");
+}
+if (deskTh.innerHTML.indexOf("关注/排序") < 0 || deskTh.innerHTML.indexOf("交易") >= 0) {
+  throw new Error("unexpected follow header: " + deskTh.innerHTML);
+}
+if (deskTb.innerHTML.indexOf("data-picks-trade") >= 0) {
+  throw new Error("picks table should not render inline trade buttons: " + deskTb.innerHTML);
+}
+const followCodeCell = deskTb.innerHTML.match(/<td data-k="code"[^>]*>([\s\S]*?)<\/td>/);
+if (!followCodeCell || followCodeCell[1].indexOf("data-follow-toggle") >= 0 || followCodeCell[1].indexOf("row-star") >= 0) {
+  throw new Error("code cell should not contain follow star: " + (followCodeCell ? followCodeCell[0] : "missing"));
+}
+const followActCell = deskTb.innerHTML.match(/<td data-k="act"[^>]*>([\s\S]*?)<\/td><\/tr>/);
+if (
+  !followActCell ||
+  followActCell[1].indexOf('data-follow-toggle="NVDA"') < 0 ||
+  followActCell[1].indexOf('data-follow-move="-1"') < 0 ||
+  followActCell[1].indexOf('data-follow-move="1"') < 0
+) {
+  throw new Error("follow act cell must be last td with star and move buttons: " + deskTb.innerHTML);
+}
+
+// 全部分组：表头最后列为「关注」、最后列含星标且不含 ↑↓ 排序按钮
+PD.renderHead(makePicksCtx("全部"));
+PD.renderBody(makePicksCtx("全部"));
+if (deskTh.innerHTML.indexOf(">关注</th>") < 0 || deskTh.innerHTML.indexOf("关注/排序") >= 0) {
+  throw new Error("unexpected all-group header: " + deskTh.innerHTML);
+}
+if (deskTb.innerHTML.indexOf("data-follow-move") >= 0 || deskTb.innerHTML.indexOf("data-picks-trade") >= 0) {
+  throw new Error("all-group body should not have move or trade buttons: " + deskTb.innerHTML);
+}
+if (deskTb.innerHTML.indexOf('data-follow-toggle="TSLA"') < 0) {
+  throw new Error("all-group body missing follow toggle for TSLA: " + deskTb.innerHTML);
+}
+
 console.log("ok");
 """
     proc = subprocess.run(
-        [node, "-e", script, str(WEB / "static" / "desk-table.js")],
+        [node, "-e", script, str(WEB / "static" / "desk-table.js"), str(WEB / "static" / "desk-picks-data.js")],
         capture_output=True,
         text=True,
     )

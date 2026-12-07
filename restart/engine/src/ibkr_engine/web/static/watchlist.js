@@ -296,7 +296,14 @@
     }
   }
 
+  function wsLive() {
+    return !!(global.__PANEL_LIVE && global.__PANEL_LIVE.isWsReady && global.__PANEL_LIVE.isWsReady());
+  }
+
   function presence(active) {
+    if (global.__PANEL_LIVE && global.__PANEL_LIVE.syncView && global.__PANEL_LIVE.syncView({ watchlist: { active: !!active } })) {
+      return;
+    }
     var body = { active: !!active, tab_id: watchTabId() };
     var payload = JSON.stringify(body);
     if (!active && global.navigator && global.navigator.sendBeacon) {
@@ -344,7 +351,7 @@
       }
       if (!followLeaseTimer) {
         followLeaseTimer = setInterval(function () {
-          if (!followActive) return;
+          if (!followActive || wsLive()) return;
           if (global.document && global.document.hidden) return;
           presence(true);
         }, 25000);

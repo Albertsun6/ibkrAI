@@ -24,6 +24,8 @@ CUTOVER_23X5_EPOCH = 1796608800.0
 # IB Gateway 10.53+ 引入 23×5 EARLY 协议（includeEarly）的服务端最低版本号
 GATEWAY_23X5_SERVER_VER = 228
 MAX_ANOMALIES = 100
+TRANSIENT_ALARM_ACTIVE_TTL_SEC = 1800.0
+_STREAM_STALL_KEY = "ibkr_stream:STREAM_SILENT_STALL:global"
 STREAM_STALL_SEC = 300.0
 STREAM_STALL_COOLDOWN_SEC = 300.0
 STREAM_GRACE_AFTER_CONNECT_SEC = 90.0
@@ -31,7 +33,7 @@ HEAL_COOLDOWN_SEC = 15.0
 ESCALATE_354_WINDOW_SEC = 60.0
 ESCALATE_354_MIN_STREAMS = 3
 
-_INFO_CODES = frozenset({2104, 2106, 2107, 2108, 2119, 2158})
+_INFO_CODES = frozenset({2100, 2104, 2106, 2107, 2108, 2119, 2150, 2151, 2158})
 _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     200: ("contract_def", "warn", "检查合约代码/主交易所或是否误用已废弃的 OVERNIGHT 路由，优先改用 SMART"),
     201: ("exchange_rule_reject", "alarm", "委托被交易所/券商拒单（检查盘外 LULD ±20% 价格带、订单类型与 TIF 规则）"),
@@ -40,6 +42,11 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     413: ("deprecated_or_invalid_param", "warn", "whatIf 预览参数校验失败，核查 transmit 与合约字段"),
     148: ("deprecated_or_invalid_param", "warn", "条件单与当前订单类型不兼容（IB Error 148）"),
     321: ("deprecated_or_invalid_param", "alarm", "IB API 请求参数校验失败（可能为上游接口字段变更或只读模式拒收）"),
+    2109: ("order_attribute_notice", "hint", "盘外交易属性（Outside RTH）在当前委托上被忽略"),
+    2137: ("order_attribute_notice", "hint", "同标的反向挂单交叉提示（Cross Side Warning）"),
+    2148: ("margin_notice", "warn", "账户维持保证金合规，但保证金缓冲（Margin Cushion）低于要求上方 10%"),
+    2168: ("deprecated_or_invalid_param", "warn", "检测到已废弃订单属性 EtradeOnly"),
+    2169: ("deprecated_or_invalid_param", "warn", "检测到已废弃订单属性 FirmQuoteOnly"),
     10268: ("deprecated_or_invalid_param", "alarm", "检测到已废弃订单属性 eTradeOnly，请检查 OutboundOrder 兼容层"),
     10269: ("deprecated_or_invalid_param", "alarm", "检测到已废弃订单属性 firmQuoteOnly，请检查 OutboundOrder 兼容层"),
     354: ("subscription_perm", "hint", "该标的无实时行情权限或路由已废弃，已单流隔离避免污染全局实时通道"),
@@ -58,24 +65,70 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     1101: ("connectivity", "warn", "连接恢复但行情/订阅数据丢失，引擎已自动重订并对账"),
     1102: ("connectivity", "info", "连接恢复且数据保留，已补拉未成交单"),
     326: ("connectivity", "severe", "clientId 已被占用，请检查是否重复启动引擎实例"),
+    502: ("connectivity", "warn", "无法连接 IB Gateway 本地端口（网关未启动、重启中或等待 2FA）"),
     2103: ("connectivity", "warn", "行情农场短暂断开，持续超时将触发告警"),
     2105: ("connectivity", "warn", "历史数据农场短暂断开，持续超时将触发告警"),
+    2110: ("connectivity", "warn", "IB Gateway 与 IBKR 服务器连接短暂中断，将自动恢复"),
+    2157: ("connectivity", "warn", "合约定义农场（secdef）短暂断开，恢复（2158）前暂停写入合约负缓存"),
+    10106: ("deprecated_or_invalid_param", "hint", "新版 IB Gateway/TWS 不支持登录态设置 readonly，请以网关 UI Read-Only API 勾选为准"),
 }
 
 _SPAN_RE = re.compile(r"(\d{8}):(\d{4})-(?:(\d{8}):)?(\d{4})")
+_ACCOUNT_ID_RE = re.compile(r"\b(?:DU|DF|[DUF])\d{5,}\b")
+_IB2148_TTL_SEC = 12 * 3600.0
+
+
+def _redact_account_ids(text: str) -> str:
+    return _ACCOUNT_ID_RE.sub("[账户]", str(text or ""))
+
+
+def _is_hist_query_cancelled(code: int, message: str) -> bool:
+    """识别主动 cancelHistoricalData 触发的正常回执 162，避免误算入 Pacing 告警。"""
+    if int(code) != 162:
+        return False
+    low = str(message or "").lower()
+    return "historical data query cancelled" in low or "query cancelled" in low
+
+
+def _is_recent_iso(iso_text: str, *, ttl_sec: float = _IB2148_TTL_SEC, now_utc: datetime | None = None) -> bool:
+    s = str(iso_text or "").strip()
+    if not s:
+        return True
+    try:
+        dt_val = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt_val.tzinfo is None:
+            dt_val = dt_val.replace(tzinfo=timezone.utc)
+        now = now_utc or datetime.now(timezone.utc)
+        return (now - dt_val).total_seconds() <= ttl_sec
+    except Exception:
+        return True
+
+
+def _is_active_transient_alarm(rec: dict[str, Any], *, now_utc: datetime | None = None) -> bool:
+    """判断非未知错误码告警是否仍处于活跃窗（已显式恢复或超过 30 分钟未复发则退出 watch 计数）。"""
+    if rec.get("category") == "unknown_new_code":
+        return False
+    if rec.get("severity") not in {"alarm", "severe"}:
+        return False
+    if str(rec.get("resolved_at") or "").strip():
+        return False
+    return _is_recent_iso(str(rec.get("last_at") or ""), ttl_sec=TRANSIENT_ALARM_ACTIVE_TTL_SEC, now_utc=now_utc)
 
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _detect_ibapi_info(order_cls: Any = None) -> tuple[str, dict[str, bool]]:
+def _detect_ibapi_info(order_cls: Any = None) -> tuple[str, dict[str, bool], int]:
     ver = ""
+    max_client_ver = 226
     cls = order_cls
     try:
         import ibapi
+        from ibapi import server_versions
 
         ver = str(getattr(ibapi, "__version__", "") or "")
+        max_client_ver = int(getattr(server_versions, "MAX_CLIENT_VER", 226) or 226)
         if cls is None:
             from ibapi.order import Order
 
@@ -96,7 +149,7 @@ def _detect_ibapi_info(order_cls: Any = None) -> tuple[str, dict[str, bool]]:
                 caps[k] = hasattr(inst, k)
         except Exception:
             pass
-    return ver, caps
+    return ver, caps, max_client_ver
 
 
 class ApiHealthTracker:
@@ -123,6 +176,7 @@ class ApiHealthTracker:
         self._live_tick_count: int = 0
         self._recent_354: dict[str, float] = {}
         self._global_delayed_escalated: bool = False
+        self._has_unresolved_stall: bool = False
         self._load_disk()
 
     def _load_disk(self) -> None:
@@ -131,16 +185,39 @@ class ApiHealthTracker:
         raw = read_json_safe(self._path, {})
         if not isinstance(raw, dict):
             return
+        migrated = False
         anoms = raw.get("anomalies")
         if isinstance(anoms, list):
             for item in anoms[-MAX_ANOMALIES:]:
-                if isinstance(item, dict) and item.get("key"):
-                    self._anomalies[str(item["key"])] = dict(item)
+                if not isinstance(item, dict) or not item.get("key"):
+                    continue
+                rec = dict(item)
+                code_str = str(rec.get("code") or "").strip()
+                if rec.get("source") == "ibkr" and code_str.isdigit():
+                    code_i = int(code_str)
+                    if code_i in _INFO_CODES or _is_hist_query_cancelled(code_i, str(rec.get("sample_message") or "")):
+                        migrated = True
+                        continue
+                    known = _CODE_TAXONOMY.get(code_i)
+                    if known is not None and rec.get("category") == "unknown_new_code":
+                        rec["category"], rec["severity"], rec["remediation_zh"] = known
+                        migrated = True
+                raw_msg = str(rec.get("sample_message") or "")
+                clean_msg = _redact_account_ids(raw_msg)
+                if clean_msg != raw_msg:
+                    rec["sample_message"] = clean_msg[:240]
+                    migrated = True
+                self._anomalies[str(rec["key"])] = rec
         heals = raw.get("heal_history")
         if isinstance(heals, list):
             self._heal_history = [dict(x) for x in heals[-20:] if isinstance(x, dict)]
         self._auto_healed_caches = int(raw.get("auto_healed_caches") or 0)
         self._auto_isolated_354 = int(raw.get("auto_isolated_354") or 0)
+        stall = self._anomalies.get(_STREAM_STALL_KEY)
+        self._has_unresolved_stall = bool(stall and not str(stall.get("resolved_at") or "").strip())
+        if migrated:
+            with self._lock:
+                self._save_disk_locked()
 
     def _save_disk_locked(self) -> None:
         if self._path is None:
@@ -164,6 +241,19 @@ class ApiHealthTracker:
         except Exception:
             pass
 
+    def _resolve_anomaly_locked(self, key: str, *, resolution_zh: str, resolved_at: str = "") -> bool:
+        rec = self._anomalies.get(key)
+        if not rec or str(rec.get("resolved_at") or "").strip():
+            return False
+        updated = dict(rec)
+        updated["resolved_at"] = resolved_at or _now_iso()
+        if resolution_zh:
+            updated["resolution_zh"] = resolution_zh
+        self._anomalies[key] = updated
+        if key == _STREAM_STALL_KEY:
+            self._has_unresolved_stall = False
+        return True
+
     def note_connected(self, now_mono: float | None = None) -> None:
         t = time.monotonic() if now_mono is None else float(now_mono)
         with self._lock:
@@ -172,6 +262,19 @@ class ApiHealthTracker:
             self._live_tick_count = 0
             self._recent_354.clear()
             self._global_delayed_escalated = False
+            now_iso = _now_iso()
+            changed = self._resolve_anomaly_locked(
+                _STREAM_STALL_KEY,
+                resolution_zh="重连后流监控已重置",
+                resolved_at=now_iso,
+            )
+            for k, rec in list(self._anomalies.items()):
+                if rec.get("source") == "ibkr" and str(rec.get("code") or "") == "1100":
+                    if self._resolve_anomaly_locked(k, resolution_zh="连接已恢复", resolved_at=now_iso):
+                        changed = True
+            self._has_unresolved_stall = False
+            if changed:
+                self._save_disk_locked()
 
     def note_stream_activity(self, *, is_live: bool = False, now_mono: float | None = None) -> None:
         t = time.monotonic() if now_mono is None else float(now_mono)
@@ -179,6 +282,11 @@ class ApiHealthTracker:
             self._last_stream_tick_mono = t
             if is_live:
                 self._live_tick_count += 1
+            if self._has_unresolved_stall:
+                if self._resolve_anomaly_locked(_STREAM_STALL_KEY, resolution_zh="行情流已恢复活跃 Tick 推送"):
+                    self._save_disk_locked()
+                else:
+                    self._has_unresolved_stall = False
 
     def note_354_and_should_escalate(
         self,
@@ -228,15 +336,25 @@ class ApiHealthTracker:
         ibapi_version: str = "",
         order_cls: Any = None,
     ) -> dict[str, Any]:
-        """连接握手后记录网关服务端版本与本地 ibapi 能力集，识别协议版本漂移。"""
-        detected_ver, caps = _detect_ibapi_info(order_cls=order_cls)
+        """连接握手后记录网关服务端版本与本地 ibapi 能力集，识别协议版本漂移与协商上限。"""
+        detected_ver, caps, max_client_ver = _detect_ibapi_info(order_cls=order_cls)
         sdk_ver = str(ibapi_version or detected_ver or "")
         sv = int(server_version or 0)
         now = _now_iso()
+        at_cap = bool(max_client_ver > 0 and sv >= max_client_ver and sv < GATEWAY_23X5_SERVER_VER and not caps.get("includeEarly"))
+        cap_note = ""
+        if at_cap:
+            cap_note = (
+                f"握手已达本机 ibapi={sdk_ver or 'unknown'} 上限（MAX_CLIENT_VER={max_client_ver}），"
+                "远端 Gateway 是否支持 includeEarly 暂无法从握手版本判定；标准 23×5（SMART + outsideRth）不受影响"
+            )
         with self._lock:
             self._handshake = {
                 "gateway_server_version": sv,
                 "ibapi_version": sdk_ver,
+                "client_max_server_version": max_client_ver,
+                "negotiated_at_client_cap": at_cap,
+                "cap_note_zh": cap_note,
                 "order_capabilities": caps,
                 "checked_at": now,
             }
@@ -323,7 +441,7 @@ class ApiHealthTracker:
         auto_fix_applied: str = "",
     ) -> dict[str, Any] | None:
         code_i = int(code or 0)
-        if code_i in _INFO_CODES:
+        if code_i in _INFO_CODES or _is_hist_query_cancelled(code_i, message):
             return None
         sym = str(symbol or "").strip().upper()
         known = _CODE_TAXONOMY.get(code_i)
@@ -353,16 +471,21 @@ class ApiHealthTracker:
                     "count": 1,
                     "first_at": now,
                     "last_at": now,
-                    "sample_message": str(message or "")[:240],
+                    "sample_message": _redact_account_ids(message)[:240],
                     "auto_fix_applied": str(auto_fix_applied or ""),
                     "remediation_zh": remediation,
                 }
             else:
                 rec = dict(prev)
+                rec.pop("resolved_at", None)
+                rec.pop("resolution_zh", None)
+                rec["category"] = category
+                rec["severity"] = severity
+                rec["remediation_zh"] = remediation
                 rec["count"] = int(prev.get("count") or 0) + 1
                 rec["last_at"] = now
                 if message:
-                    rec["sample_message"] = str(message)[:240]
+                    rec["sample_message"] = _redact_account_ids(message)[:240]
                 if auto_fix_applied:
                     rec["auto_fix_applied"] = str(auto_fix_applied)
             self._anomalies[key] = rec
@@ -404,19 +527,27 @@ class ApiHealthTracker:
                     "count": 1,
                     "first_at": now,
                     "last_at": now,
-                    "sample_message": str(message or "")[:240],
+                    "sample_message": _redact_account_ids(message)[:240],
                     "auto_fix_applied": str(auto_fix_applied or ""),
                     "remediation_zh": str(remediation_zh or "核查对应依赖服务版本与返回字段契约"),
                 }
             else:
                 rec = dict(prev)
+                rec.pop("resolved_at", None)
+                rec.pop("resolution_zh", None)
+                rec["category"] = "external_contract"
+                rec["severity"] = severity
+                if remediation_zh:
+                    rec["remediation_zh"] = str(remediation_zh)
                 rec["count"] = int(prev.get("count") or 0) + 1
                 rec["last_at"] = now
                 if message:
-                    rec["sample_message"] = str(message)[:240]
+                    rec["sample_message"] = _redact_account_ids(message)[:240]
                 if auto_fix_applied:
                     rec["auto_fix_applied"] = str(auto_fix_applied)
             self._anomalies[key] = rec
+            if key == _STREAM_STALL_KEY:
+                self._has_unresolved_stall = True
             self._save_disk_locked()
             return dict(rec)
 
@@ -466,12 +597,27 @@ class ApiHealthTracker:
             self._heal_history.append(entry)
             if len(self._heal_history) > 20:
                 self._heal_history = self._heal_history[-20:]
+            self._resolve_anomaly_locked(
+                _STREAM_STALL_KEY,
+                resolution_zh="已执行一键自愈重同步",
+                resolved_at=entry["at"],
+            )
             self._save_disk_locked()
         return entry
 
-    def alarm_items(self) -> list[dict[str, Any]]:
-        """将未决契约漂移或未知新错误码转为面板告警项。"""
+    def known_retired_unknown_keys(self) -> list[str]:
+        """返回所有已纳管 IB 状态码对应的历史 api-unknown:* 告警键，供重启同步自动退役。"""
+        return [f"api-unknown:{c}" for c in sorted(_INFO_CODES | set(_CODE_TAXONOMY))]
+
+    def alarm_items(
+        self,
+        *,
+        has_engine_margin_alarm: bool = False,
+        cushion: float | None = None,
+    ) -> list[dict[str, Any]]:
+        """将未决契约漂移、IB 2148 保证金缓冲提醒或未知新错误码转为面板告警项。"""
         out: list[dict[str, Any]] = []
+        has_ib2148 = False
         with self._lock:
             for code, item in self._drifts.items():
                 out.append(
@@ -492,6 +638,22 @@ class ApiHealthTracker:
                             "message": f"捕获未知 API 错误码 {rec.get('code')}：{rec.get('sample_message')}",
                         }
                     )
+                elif (
+                    not has_ib2148
+                    and rec.get("source") == "ibkr"
+                    and str(rec.get("code") or "") == "2148"
+                    and _is_recent_iso(str(rec.get("last_at") or ""))
+                ):
+                    has_ib2148 = True
+        if has_ib2148 and (not has_engine_margin_alarm) and (cushion is None or float(cushion) < 0.105):
+            out.append(
+                {
+                    "key": "ib-2148:cushion",
+                    "code": 2148,
+                    "kind": "alarm",
+                    "message": "账户保证金缓冲低于要求上方 10%（IB 2148，当前账户仍维持合规）",
+                }
+            )
         return out
 
     def summary(self) -> dict[str, Any]:
@@ -499,16 +661,18 @@ class ApiHealthTracker:
             anoms = list(self._anomalies.values())
             drifts = list(self._drifts.values())
             unknown_cnt = sum(1 for a in anoms if a.get("category") == "unknown_new_code")
-            alarm_cnt = sum(1 for a in anoms if a.get("severity") in {"alarm", "severe"})
+            active_alarm_cnt = sum(1 for a in anoms if _is_active_transient_alarm(a))
             status = "degraded" if (unknown_cnt > 0 or any(d.get("severity") == "alarm" for d in drifts)) else (
-                "watch" if (drifts or alarm_cnt > 0) else "ok"
+                "watch" if (drifts or active_alarm_cnt > 0) else "ok"
             )
             return {
                 "status": status,
                 "gateway_server_version": int(self._handshake.get("gateway_server_version") or 0),
                 "ibapi_version": str(self._handshake.get("ibapi_version") or ""),
+                "negotiated_at_client_cap": bool(self._handshake.get("negotiated_at_client_cap")),
                 "drift_count": len(drifts),
                 "anomaly_count": len(anoms),
+                "active_alarm_count": active_alarm_cnt,
                 "unknown_code_count": unknown_cnt,
                 "auto_healed_caches": self._auto_healed_caches,
                 "auto_isolated_354": self._auto_isolated_354,

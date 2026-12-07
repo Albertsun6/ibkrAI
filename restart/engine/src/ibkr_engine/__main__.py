@@ -67,12 +67,15 @@ def main(argv: list[str] | None = None) -> None:
 
         async def ticks() -> None:
             hub = getattr(app.state, "hub", None)
+            ws_hub = getattr(app.state, "ws_hub", None)
             while not engine._stop and not server.should_exit:
                 try:
                     await asyncio.to_thread(engine.tick)
                     if hub is not None:
                         await asyncio.to_thread(hub.publish_if_changed)
                         await asyncio.to_thread(hub.publish_detail_if_changed)
+                    if ws_hub is not None:
+                        ws_hub.notify_dirty()
                 except Exception:
                     logging.getLogger("ibkr_engine").exception("tick 失败")
                 await asyncio.sleep(cfg.tick_sec)

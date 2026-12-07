@@ -165,13 +165,13 @@ def test_real_config_file_loads():
     assert len(_rule_based(raw["stocks"])) == 29
     assert loaded["count"] == len(raw["stocks"])
     assert len(loaded["rows"]) == len(raw["stocks"])
-    # #50：AI 产业链排最前（BE 移走后是 14 只），后面是分散底仓（科技/金融/医疗/消费/能源/工业 + 基本面）。
-    # 峰哥自选分组接在后面：银行、黄金、AI 电力基建。
-    order = ["AI 产业链", "科技", "金融", "医疗", "消费", "能源", "工业", "基本面", "银行", "黄金", "AI 电力基建"]
+    # AI 产业链排最前，银行组紧接能源组之后，黄金与 AI 电力基建在末尾。
+    order = ["AI 产业链", "科技", "金融", "医疗", "消费", "能源", "银行", "工业", "基本面", "黄金", "AI 电力基建"]
     groups = [group["bucket"] for group in loaded["groups"]]
     assert groups == [name for name in order if name in groups]
     assert list(BUCKET_ORDER) == order
-    assert groups[-3:] == ["银行", "黄金", "AI 电力基建"]
+    assert groups.index("银行") == groups.index("能源") + 1
+    assert groups[-2:] == ["黄金", "AI 电力基建"]
     assert groups[0] == "AI 产业链" and len(loaded["groups"][0]["rows"]) == 15
     ai_syms = {item["symbol"] for item in raw["stocks"] if item["bucket"] == "AI 产业链"}
     assert {"ANT", "MU", "NVDA", "SPCX", "TSLA"} <= ai_syms  # 峰哥点名必进

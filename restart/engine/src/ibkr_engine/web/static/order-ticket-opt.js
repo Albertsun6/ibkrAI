@@ -81,16 +81,35 @@
     if (state.secType !== "OPT" || !(state.optStrike > 0)) return "";
     var bid = Number(state.optBid || 0);
     var ask = Number(state.optAsk || 0);
-    var hasMid = bid > 0 && ask > 0;
-    var mid = hasMid ? r4((bid + ask) / 2) : (state.optLast > 0 ? Number(state.optLast) : 0);
+    var hasMid = bid > 0 && ask > 0 && ask >= bid;
+    var mid = hasMid ? r4((bid + ask) / 2) : 0;
     var sp = hasMid && mid > 0 ? Math.round((ask - bid) / mid * 1000) / 10 : null;
     var md = mdText(Number(state.optMdType || 0));
+    var staleTag = "";
+    if (state.optQuoteAt) {
+      var ts = Date.parse(String(state.optQuoteAt));
+      if (isFinite(ts)) {
+        var ageSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+        if (ageSec > 15) staleTag = '<span class="oc-md dly">报价已过' + ageSec + "s</span>";
+      }
+    }
+    var refNote = "";
+    if (!hasMid) {
+      var refParts = [];
+      if (Number(state.optClose || 0) > 0) refParts.push("昨收 " + f2(state.optClose));
+      if (Number(state.optModelPx || 0) > 0) refParts.push("理论 " + f2(state.optModelPx));
+      var refTxt = refParts.length ? ("参考 " + refParts.join(" / ") + " · ") : "";
+      refNote = '<span class="oc-md frz">' + refTxt + "无有效盘口·请手填限价</span>";
+    }
     return '<div class="otoptq num">' +
       (md.text ? '<span class="oc-md ' + md.cls + '">' + md.text + "</span>" : "") +
+      staleTag +
+      refNote +
       "<span>买一 " + f2(bid) + "</span>" +
-      "<span>中 " + f2(mid) + "</span>" +
+      "<span>中 " + (hasMid ? f2(mid) : "--") + "</span>" +
       "<span>卖一 " + f2(ask) + "</span>" +
       (sp != null ? '<span class="' + (sp > 5 ? "down" : "") + '">价差 ' + sp.toFixed(1) + "%</span>" : "") +
+      '<button type="button" class="otqbtn" data-o="optrefresh">刷新</button>' +
       '<button type="button" class="otqbtn" data-o="pxbid"' + (bid > 0 ? "" : " disabled") + ">买一</button>" +
       '<button type="button" class="otqbtn" data-o="pxmidm1"' + (hasMid ? "" : " disabled") + ">Mid-1t</button>" +
       '<button type="button" class="otqbtn" data-o="pxmid"' + (hasMid ? "" : " disabled") + ">Mid</button>" +
@@ -146,9 +165,12 @@
     state.optChoices = Array.isArray(body.opt_choices) ? body.opt_choices : [];
     var q = body.opt_quote;
     if (q && typeof q === "object") {
-      if (q.bid != null) state.optBid = Number(q.bid || 0);
-      if (q.ask != null) state.optAsk = Number(q.ask || 0);
-      if (q.last != null) state.optLast = Number(q.last || 0);
+      state.optBid = Number(q.bid || 0) > 0 ? Number(q.bid) : 0;
+      state.optAsk = Number(q.ask || 0) > 0 ? Number(q.ask) : 0;
+      state.optLast = Number(q.last || 0) > 0 ? Number(q.last) : 0;
+      state.optClose = Number(q.close || 0) > 0 ? Number(q.close) : 0;
+      state.optModelPx = Number(q.model_px || 0) > 0 ? Number(q.model_px) : 0;
+      state.optQuoteStatus = String(q.quote_status || "");
       if (q.iv != null) state.optIv = q.iv;
       if (q.delta != null) state.optDelta = q.delta;
       if (q.theta != null) state.optTheta = q.theta;
@@ -156,6 +178,9 @@
       if (q.volume != null) state.optVolume = q.volume;
       if (q.oi != null) state.optOi = q.oi;
       state.optMdType = Number(q.md_type || 0);
+      state.optQuoteAt = String(q.quote_at || body.fetched_at || "");
+    } else if (body.fetched_at) {
+      state.optQuoteAt = String(body.fetched_at);
     }
   }
 

@@ -33,6 +33,7 @@ from ibkr_engine.constants import (
     IB_ERR_MAX_TICKERS,
     IB_ERR_PACING,
     IB_ERR_READONLY_REJECT,
+    IB_ERR_SECDEF_FARM_BROKEN,
     MKT_DATA_DELAYED_FROZEN,
     MKT_DATA_FROZEN,
     MKT_DATA_LIVE,
@@ -101,6 +102,7 @@ from ibkr_engine.ib.ibapi_orders_execs import (
     gateway_zone,
 )
 from ibkr_engine.ib.ibapi_portfolio import IbapiPortfolioMixin
+from ibkr_engine.ib.ibapi_whatif_contracts import IbapiWhatIfContractsMixin
 
 log = logging.getLogger("ibkr_engine.ib")
 
@@ -155,7 +157,13 @@ def _ib_number(value: Any) -> float | None:
 EXECUTION_FILTER_OVERLAP_SEC = 120
 
 
-class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMixin, IbapiBookTapeMixin):
+class IbapiBroker(
+    IbapiPortfolioMixin,
+    IbapiOrdersExecsMixin,
+    IbapiOptionsPoolMixin,
+    IbapiBookTapeMixin,
+    IbapiWhatIfContractsMixin,
+):
     def __init__(self, cfg: EngineConfig, session: Any | None = None) -> None:
         install_ibapi_guard()
         self.cfg = cfg
@@ -170,6 +178,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._completed_orders: dict[str, ObservedOrder] = {}
         self._completed_orders_snapshot: dict[str, ObservedOrder] | None = None
         self._order_observer: Any = None
+        self._market_observer: Any = None
+        self._last_market_notify_mono = 0.0
         self._last_foreign_order_at = ""
         self._order_messages: dict[int, list[str]] = {}
         self._execs: dict[str, ObservedExecution] = {}
@@ -199,6 +209,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._index_active = False
         self._book_symbol = ""
         self._mkt_line_cap: int | None = None
+        self._mkt_line_cap_ts: float | None = None
         self._session_marks: dict[str, dict[str, Any]] = {}
         self._snap_open: set[int] = set()
         self._snap_last: dict[str, float] = {}
@@ -208,10 +219,14 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._overnight_quotes: dict[str, Quote] = {}
         self._delayed_switched = False
         self._last_reconcile = 0.0
+        self._last_reconcile_gen = -1
+        self._connect_gen = 0
+        self._reconcile_exec_pending = False
         self._last_completed_reconcile = 0.0
         self._exec_watermark: datetime | None = None
         self._orders_snapshot: set[str] | None = None
         self._farm_down_since: dict[int, float] = {}
+        self._secdef_farm_down_since: float | None = None
         self._socket_dead = False
         self._acct_updates_subscribed = False
         self._greeks_req: dict[int, int] = {}
@@ -219,7 +234,11 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         # 个股详情页按需数据（#52）。缓存放 data_dir/market_cache，断线也能看上次的日 K。
         data_dir = getattr(cfg, "data_dir", None)
         self.api_health = ApiHealthTracker(data_dir)
-        self.detail = DetailFeed(cache_dir_for(data_dir) if data_dir else None)
+        self.detail = DetailFeed(
+            cache_dir_for(data_dir) if data_dir else None,
+            secdef_healthy=lambda: self._secdef_farm_down_since is None,
+            is_held_symbol=self._is_symbol_held,
+        )
         self.detail.api_health = self.api_health
         self._chat_contracts: dict[int, dict[str, Any]] = {}
         self._symbol_search: dict[int, dict[str, Any]] = {}
@@ -228,24 +247,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._whatif_events: dict[int, threading.Event] = {}
         self._last_whatif_states: dict[int, dict[str, Any]] = {}
         self._suppressed_late_cancel_errors = 0
-        # 单腿期权链参数、合约、市场规则缓存、单所有权 32 路链池与 4 路单腿临时池。
-        self._opt_params_pending: dict[int, dict[str, Any]] = {}
-        self._opt_params_cache: dict[str, tuple[float, dict[str, Any]]] = {}
-        self._opt_contract_cache: dict[tuple[str, str, float, str, int], tuple[float, dict[str, Any]]] = {}
-        self._market_rules_pending: dict[int, dict[str, Any]] = {}
-        self._market_rules_cache: dict[int, list[tuple[float, float]]] = {}
-        self._opt_pool_key: tuple[str, str] | None = None
-        self._opt_pool_owner: str = ""
-        self._opt_pool_touched = 0.0
-        self._opt_pool_by_req: dict[int, tuple[float, str]] = {}
-        self._opt_pool_by_leg: dict[tuple[float, str], int] = {}
-        self._opt_pool_quotes: dict[tuple[float, str], dict[str, Any]] = {}
-        self._opt_pending_cancels: set[int] = set()
-        self._opt_single_by_req: dict[int, tuple[str, str, float, str]] = {}
-        self._opt_single_by_leg: dict[tuple[str, str, float, str], int] = {}
-        self._opt_single_quotes: dict[tuple[str, str, float, str], dict[str, Any]] = {}
-        self._opt_single_touched: dict[tuple[str, str, float, str], float] = {}
-        self._opt_retired_reqs: dict[int, float] = {}
+        self._init_opt_pool_state()
+        self._detail_pending_cancels: set[int] = set()
         self._unsubscribed_354_until: dict[str, float] = {}
         self._mkt_resub_cooldown_until: dict[str, float] = {}
 
@@ -281,6 +284,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._subscribed_specs: list[ContractSpec] = []
         self._acct_updates_subscribed = False
         self._greeks_req = {}
+        self._greeks_model_seen: set[int] = set()
         self._pnl_single_by_con: dict[int, int] = {}
         self._pnl_single_by_req: dict[int, int] = {}
         self._overnight_req: dict[int, str] = {}
@@ -298,6 +302,9 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._opt_single_quotes = {}
         self._opt_single_touched = {}
         self._opt_retired_reqs = {}
+        self._opt_contract_neg_cache = {}
+        self._detail_pending_cancels = set()
+        self._clear_opt_oneshot_maps()
         self._unsubscribed_354_until = {}
         self._mkt_resub_cooldown_until = {}
 
@@ -335,7 +342,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                 return False
         if not self.monitor.admit(method, now=now, skippable=skippable or method in SNAPSHOT_METHODS):
             return False
-        if method in {"cancelMktData", "cancelTickByTickData"} and args:
+        if method in {"cancelMktData", "cancelTickByTickData", "cancelHistoricalData"} and args:
             try:
                 self._record_cancelled_mkt(int(args[0]), method, now=now)
             except (TypeError, ValueError):
@@ -425,6 +432,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             def tickByTickAllLast(  # noqa: N802
                 self, reqId, tickType, time_, price, size, tickAttribLast, exchange, specialConditions
             ) -> None:
+                if float(price or 0) > 0:
+                    broker.api_health.note_stream_activity(is_live=(int(broker._mkt_data_type or 0) == MKT_DATA_LIVE))
                 broker._on_tape(
                     int(reqId),
                     float(price or 0),
@@ -447,6 +456,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                 broker.detail.on_hist_bar(int(reqId), bar)
 
             def historicalDataEnd(self, reqId, start, end) -> None:  # noqa: N802
+                broker._farm_down_since.pop(2105, None)
+                broker.monitor.clear_alarm("farm-down-2105")
                 broker.detail.on_hist_end(int(reqId))
 
             def contractDetails(self, reqId, contractDetails) -> None:  # noqa: N802
@@ -602,9 +613,9 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                 theta,
                 undPrice,
             ) -> None:
-                if broker._on_opt_pool_greeks(int(reqId), int(tickType), impliedVol, delta, gamma, theta, vega):
+                if broker._on_opt_pool_greeks(int(reqId), int(tickType), impliedVol, delta, gamma, theta, vega, optPrice, undPrice):
                     return
-                broker._on_option_greeks(int(reqId), delta, gamma, theta, vega)
+                broker._on_option_greeks(int(reqId), delta, gamma, theta, vega, int(tickType))
 
             def currentTime(self, time_) -> None:  # noqa: N802
                 broker._last_heartbeat = time.monotonic()
@@ -629,6 +640,16 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
 
     def _mark_connected(self, now: float | None = None) -> None:
         t = time.monotonic() if now is None else now
+        self._connect_gen = int(getattr(self, "_connect_gen", 0)) + 1
+        self._reconcile_exec_pending = False
+        self._secdef_farm_down_since = None
+        self._farm_down_since.clear()
+        for farm_key in ("farm-down-2103", "farm-down-2105", "farm-down-2157"):
+            self.monitor.clear_alarm(farm_key)
+        self._opt_contract_neg_cache.clear()
+        self._opt_expiry_catalog_cache.clear()
+        self._mkt_line_cap = None
+        self._mkt_line_cap_ts = None
         self._connected = True
         self._socket_dead = False
         self._degraded = False
@@ -652,216 +673,6 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._open_stream_subscriptions(t)
         self.reconcile(now=t, force=True)
 
-    def note_next_valid_id(self, order_id: int) -> None:
-        """只往大了调。重连时 Gateway 给了更大的号才覆盖。"""
-        with self._lock:
-            if self._next_order_id is None or int(order_id) > self._next_order_id:
-                self._next_order_id = int(order_id)
-
-    def take_order_id(self) -> int | None:
-        with self._lock:
-            if self._next_order_id is None:
-                return None
-            current = self._next_order_id
-            self._next_order_id += 1
-            return current
-
-    def expect_what_if(self, order_id: int) -> None:
-        with self._lock:
-            self._whatif_events.setdefault(int(order_id), threading.Event())
-
-    def wait_what_if(self, order_id: int, timeout: float = 8.0) -> dict[str, Any] | None:
-        oid = int(order_id)
-        try:
-            with self._lock:
-                done = self._whatif_done.get(oid)
-                if done is not None:
-                    return done
-                event = self._whatif_events.setdefault(oid, threading.Event())
-            event.wait(timeout)
-            with self._lock:
-                return self._whatif_done.get(oid)
-        finally:
-            with self._lock:
-                self._whatif_events.pop(oid, None)
-                self._whatif_done.pop(oid, None)
-
-    def note_order_message(self, order_id: int, text: str) -> None:
-        """原样留下 IB 返回的警告或拒单说明，不改写、不丢。"""
-        cleaned = (text or "").strip()
-        if order_id <= 0 or not cleaned:
-            return
-        with self._lock:
-            bucket = self._order_messages.setdefault(int(order_id), [])
-            if cleaned not in bucket:
-                bucket.append(cleaned)
-
-    def order_warnings(self) -> dict[int, list[str]]:
-        with self._lock:
-            return {key: list(value) for key, value in self._order_messages.items()}
-
-    def _store_what_if(self, order_id: int, order_state: Any) -> None:
-        warnings: list[str] = []
-        warn = str(getattr(order_state, "warningText", "") or "").strip()
-        reject = str(getattr(order_state, "rejectReason", "") or "").strip()
-        if warn:
-            warnings.append(warn)
-        def _clean_state_num(attr: str) -> str | None:
-            value = getattr(order_state, attr, None)
-            if value in (None, ""):
-                return None
-            sval = str(value).strip()
-            if not sval or "1.7976931348623157" in sval:
-                return None
-            try:
-                fval = float(sval)
-                if not math.isfinite(fval) or abs(fval) >= 1e100:
-                    return None
-                return f"{fval:.2f}"
-            except (TypeError, ValueError):
-                return sval
-
-        margin_states: dict[str, Any] = {}
-        for key, b_attr, c_attr, a_attr in (
-            ("init_margin", "initMarginBefore", "initMarginChange", "initMarginAfter"),
-            ("maint_margin", "maintMarginBefore", "maintMarginChange", "maintMarginAfter"),
-            ("equity_with_loan", "equityWithLoanBefore", "equityWithLoanChange", "equityWithLoanAfter"),
-        ):
-            before_v = _clean_state_num(b_attr)
-            change_v = _clean_state_num(c_attr)
-            after_v = _clean_state_num(a_attr)
-            if any(v is not None for v in (before_v, change_v, after_v)):
-                margin_states[key] = {"before": before_v, "change": change_v, "after": after_v}
-        comm_v = _clean_state_num("commissionAndFees") or _clean_state_num("commission")
-        if comm_v is not None:
-            margin_states["commission"] = comm_v
-        parts: list[str] = []
-        for candidates in (
-            (("初始保证金变化", "initMarginChange"), ("初始保证金(估)", "initMarginAfter")),
-            (("维持保证金变化", "maintMarginChange"), ("维持保证金(估)", "maintMarginAfter")),
-            (("佣金", "commissionAndFees"), ("佣金", "commission")),
-        ):
-            chosen_label = ""
-            chosen = None
-            for label, attr in candidates:
-                chosen = _clean_state_num(attr)
-                if chosen is not None:
-                    chosen_label = label
-                    break
-            if chosen is not None:
-                parts.append(f"{chosen_label} {chosen}")
-        result = {
-            "warnings": warnings,
-            "margin": "；".join(parts) if parts else "拿不到",
-            "margin_states": margin_states,
-            "reject": reject,
-        }
-        with self._lock:
-            self._whatif_done[int(order_id)] = result
-            states_map = getattr(self, "_last_whatif_states", None)
-            if isinstance(states_map, dict):
-                states_map[int(order_id)] = dict(margin_states)
-                if len(states_map) > 64:
-                    for old_id in list(states_map.keys())[:-32]:
-                        states_map.pop(old_id, None)
-            if len(self._whatif_done) > 64:
-                for old_id in list(self._whatif_done.keys())[:-32]:
-                    self._whatif_done.pop(old_id, None)
-                    self._whatif_events.pop(old_id, None)
-            event = self._whatif_events.get(int(order_id))
-            if event is not None:
-                event.set()
-
-    def what_if_states(self, order_id: int) -> dict[str, Any]:
-        with self._lock:
-            return dict(self._last_whatif_states.get(int(order_id)) or {})
-
-    def contract_choices(self, symbol: str, timeout: float = 5.0) -> dict:
-        """查一只股票的合约。多个结果都返回，不自动挑。没连上就 error=disconnected。"""
-        if not self.is_connected() or self._session is None:
-            return {"rows": [], "error": "disconnected"}
-        from ibapi.contract import Contract
-
-        req = self._next_req()
-        box: dict[str, Any] = {"rows": [], "event": threading.Event(), "error": ""}
-        with self._lock:
-            self._chat_contracts[req] = box
-        contract = Contract()
-        contract.symbol = (symbol or "").upper()
-        contract.secType = "STK"
-        contract.exchange = "SMART"
-        contract.currency = "USD"
-        if not self._send("reqContractDetails", req, contract):
-            with self._lock:
-                self._chat_contracts.pop(req, None)
-            return {"rows": [], "error": "disconnected"}
-        box["event"].wait(timeout)
-        with self._lock:
-            done = self._chat_contracts.pop(req, box)
-        rows = list(done.get("rows") or [])
-        if not rows:
-            return {"rows": [], "error": str(done.get("error") or "empty")}
-        return {"rows": rows, "error": ""}
-
-    def _chat_contract_row(self, req_id: int, details: Any) -> None:
-        contract = getattr(details, "contract", None)
-        raw_exchs = [tok.strip().upper() for tok in str(getattr(details, "validExchanges", "") or "").split(",")]
-        raw_rules = [tok.strip() for tok in str(getattr(details, "marketRuleIds", "") or "").split(",")]
-        rule_by_exch: dict[str, int] = {}
-        rule_ids: list[int] = []
-        for idx, tok in enumerate(raw_rules):
-            if tok.isdigit():
-                rid = int(tok)
-                if idx < len(raw_exchs) and raw_exchs[idx]:
-                    rule_by_exch[raw_exchs[idx]] = rid
-                if rid not in rule_ids:
-                    rule_ids.append(rid)
-        smart_rule_id = rule_by_exch.get("SMART") or (rule_ids[0] if rule_ids else 0)
-        if smart_rule_id:
-            rule_ids = [smart_rule_id] + [r for r in rule_ids if r != smart_rule_id]
-        row = {
-            "con_id": int(getattr(contract, "conId", 0) or 0),
-            "symbol": str(getattr(contract, "symbol", "") or ""),
-            "currency": str(getattr(contract, "currency", "") or ""),
-            "primary_exchange": str(getattr(contract, "primaryExchange", "") or ""),
-            "sec_type": str(getattr(contract, "secType", "") or "STK"),
-            "expiry": str(getattr(contract, "lastTradeDateOrContractMonth", "") or ""),
-            "strike": float(getattr(contract, "strike", 0) or 0),
-            "right": str(getattr(contract, "right", "") or ""),
-            "multiplier": int(float(getattr(contract, "multiplier", 1) or 1)),
-            "trading_class": str(getattr(contract, "tradingClass", "") or ""),
-            "local_symbol": str(getattr(contract, "localSymbol", "") or ""),
-            "long_name": str(getattr(details, "longName", "") or ""),
-            "stock_type": str(getattr(details, "stockType", "") or ""),
-            "min_tick": float(getattr(details, "minTick", 0) or 0) or 0.01,
-            "smart_rule_id": smart_rule_id,
-            "rule_by_exch": rule_by_exch,
-            "market_rule_ids": rule_ids,
-        }
-        with self._lock:
-            box = self._chat_contracts.get(int(req_id))
-            if box is None:
-                return
-            box["rows"].append(row)
-
-    def _chat_contract_end(self, req_id: int) -> None:
-        with self._lock:
-            box = self._chat_contracts.get(int(req_id))
-            if box is None:
-                return
-            box["event"].set()
-
-    def _chat_contract_error(self, req_id: int, code: int, message: str) -> bool:
-        with self._lock:
-            box = self._chat_contracts.get(int(req_id))
-            if box is None:
-                return False
-            if int(code) >= 2000:
-                return True
-            box["error"] = "empty"
-            box["event"].set()
-            return True
-
     def on_ib_error(self, *args: Any, **kwargs: Any) -> None:
         req_id, code, message = parse_ib_error(*args, **kwargs)
         now = time.monotonic()
@@ -875,7 +686,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                 if not self._readonly_confirmed:
                     self._readonly_confirmed = True
                     first = True
-            self.monitor.note_error(code, key="readonly-321", message=f"321 只读确认：{message}")
+            self.monitor.note_error(code, key="readonly-321", message=f"321 只读确认：{message}", kind="hint")
             if first:
                 log.info("Read-Only API 已确认（error %s req=%s）：%s", code, req_id, message)
             return
@@ -885,19 +696,23 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             return
         if req_id is not None and req_id >= 0 and self._chat_contract_error(int(req_id), code, message):
             return
-        if (
-            code in (300, 10168)
-            and req_id is not None
-            and int(req_id) > 0
-            and int(req_id) != self._book_tape_req
-        ):
+        if code in (300, 10168) and req_id is not None and int(req_id) > 0 and int(req_id) != self._book_tape_req:
             cancelled_method = self._consume_recent_cancel(int(req_id), now)
             if cancelled_method is not None:
                 self._suppressed_late_cancel_errors += 1
+                log.debug("忽略已取消行情/逐笔的迟到回报 req=%s method=%s code=%s count=%s", req_id, cancelled_method, code, self._suppressed_late_cancel_errors)
+                return
+        if int(code) in (162, 366) and req_id is not None and int(req_id) > 0:
+            cancelled_method = self._consume_recent_cancel(int(req_id), now)
+            low_msg = str(message or "").lower()
+            if cancelled_method == "cancelHistoricalData" or "historical data query cancelled" in low_msg:
+                if self.detail.owns(int(req_id)):
+                    self.detail.drop_cancelled_req(int(req_id))
+                self._suppressed_late_cancel_errors += 1
                 log.debug(
-                    "忽略已取消行情/逐笔的迟到回报 req=%s method=%s code=%s count=%s",
+                    "忽略已取消历史查询的迟到回报 req=%s method=%s code=%s count=%s",
                     req_id,
-                    cancelled_method,
+                    cancelled_method or "cancelHistoricalData",
                     code,
                     self._suppressed_late_cancel_errors,
                 )
@@ -909,12 +724,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             handled, label = self.detail.on_error_with_label(req_id, code, message)
             if handled:
                 tag = label or f"req={req_id}"
-                self.monitor.note_error(
-                    code,
-                    key=f"detail-{code}",
-                    message=f"详情页请求 {tag} req={req_id}：{message}",
-                    detail_label=label,
-                )
+                is_bg_200 = int(code) == 200 and (tag.endswith("(bars)") or tag.endswith("(ivbars)"))
+                self.monitor.note_error(code, key=f"detail-{code}", message=f"详情页请求 {tag} req={req_id}：{message}", kind="hint" if is_bg_200 else "alarm", detail_label=label)
                 log.info("详情页请求 %s req=%s code=%s %s", label or "-", req_id, code, message)
                 return
         if code == IB_ERR_ACCOUNT_SUMMARY_MAX:
@@ -927,7 +738,13 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             log.warning("ibapi pacing 100：%s", message)
             return
         if code == IB_ERR_MAX_TICKERS and req_id is not None and int(req_id) > 0:
-            if self._release_page_market_line(int(req_id)) or self._release_opt_market_line(int(req_id)):
+            hit_page = self._release_page_market_line(int(req_id))
+            hit_opt = False if hit_page else self._release_opt_market_line(int(req_id))
+            if hit_page or hit_opt:
+                if hit_opt:
+                    with self._lock:
+                        self._mkt_line_cap = max(0, min(95, int(self._used_market_lines_locked())))
+                        self._mkt_line_cap_ts = now
                 self.monitor.note_error(101, key="err-101", message=message or "行情线数已满")
                 log.warning("行情线数已满，退回行情订阅 req=%s %s", req_id, message)
                 return
@@ -946,6 +763,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_LOST:
             self._degraded = False
             self._unsubscribed_354_until.clear()
+            self._mkt_line_cap = None
+            self._mkt_line_cap_ts = None
             self.monitor.clear_alarm("err-1100")
             log.warning("1101 连接恢复但数据丢失，重订流并对账")
             self._resubscribe_after_data_loss(now)
@@ -953,19 +772,47 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_KEPT:
             self._degraded = False
             self._unsubscribed_354_until.clear()
+            self._mkt_line_cap = None
+            self._mkt_line_cap_ts = None
             self.monitor.clear_alarm("err-1100")
             log.info("1102 连接恢复且数据仍在，不重订行情，补拉未成交单")
             self.request_open_orders(now=now, force=True)
             return
         if code in IB_ERR_FARM_OK:
             self._farm_down_since.pop(code - 1, None)
+            self.monitor.clear_alarm(f"farm-down-{int(code) - 1}")
             if code == 2104:
                 self._unsubscribed_354_until.clear()
+                self._mkt_line_cap = None
+                self._mkt_line_cap_ts = None
+            elif code == 2158:
+                self._secdef_farm_down_since = None
+                self._opt_contract_neg_cache.clear()
+                self._opt_expiry_catalog_cache.clear()
             log.info("ibapi farm ok code=%s %s", code, message)
+            return
+        if int(code) in (2107, 2108):
+            broken_code = 2105 if int(code) == 2107 else 2103
+            self._farm_down_since.pop(broken_code, None)
+            self.monitor.clear_alarm(f"farm-down-{broken_code}")
+            log.info("ibapi farm on-demand code=%s %s", code, message)
+            return
+        if int(code) == 2119:
+            log.info("ibapi farm connecting code=2119 %s", message)
+            return
+        if int(code) == IB_ERR_SECDEF_FARM_BROKEN:
+            if self._secdef_farm_down_since is None:
+                self._secdef_farm_down_since = now
+            self.api_health.record_ib_error(code, message, req_id=req_id)
+            log.warning("ibapi secdef farm broken code=%s %s", code, message)
             return
         if code in IB_ERR_FARM_BROKEN:
             self._farm_down_since.setdefault(code, now)
             log.warning("ibapi farm broken code=%s %s", code, message)
+            return
+        if int(code) == 10106 and (req_id is None or int(req_id) < 0) and "readonly" in str(message or "").lower():
+            self.api_health.record_ib_error(code, message, req_id=req_id)
+            log.info("ibapi info req=%s code=10106 %s", req_id, message)
             return
         if code in IB_ERR_DELAYED_SWITCH:
             req_i = int(req_id) if req_id is not None else -1
@@ -975,13 +822,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                     sym = self._req_symbols.get(req_i, "") or self._overnight_req.get(req_i, "")
             if self.api_health.note_354_and_should_escalate(req_i, sym, now_mono=now):
                 self._switch_delayed_once(now, message)
-                self.api_health.record_ib_error(
-                    code,
-                    message,
-                    req_id=req_i,
-                    symbol=sym,
-                    auto_fix_applied="升级全局延时冻结通道(MKT_DATA_DELAYED_FROZEN)",
-                )
+                self.api_health.record_ib_error(code, message, req_id=req_i, symbol=sym, auto_fix_applied="升级全局延时冻结通道(MKT_DATA_DELAYED_FROZEN)")
             else:
                 release_page_req = False
                 with self._lock:
@@ -996,13 +837,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                             self._req_symbols.pop(req_i, None)
                 if release_page_req and req_i > 0:
                     self._send("cancelMktData", req_i, now=now)
-                self.api_health.record_ib_error(
-                    code,
-                    message,
-                    req_id=req_i,
-                    symbol=sym,
-                    auto_fix_applied="单流隔离(不降级全局实时通道)",
-                )
+                self.api_health.record_ib_error(code, message, req_id=req_i, symbol=sym, auto_fix_applied="单流隔离(不降级全局实时通道)")
                 log.info("单流 %s(%s) 无实时权限(%s)，已单流隔离不降级全局实时通道：%s", sym or "-", req_i, code, message)
             return
         if code == IB_ERR_READONLY_REJECT:
@@ -1013,13 +848,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             cancelled_method = self._consume_recent_cancel(int(req_id), now)
             if cancelled_method is not None:
                 self._suppressed_late_cancel_errors += 1
-                log.debug(
-                    "忽略已取消行情的迟到回报 req=%s method=%s code=%s count=%s",
-                    req_id,
-                    cancelled_method,
-                    code,
-                    self._suppressed_late_cancel_errors,
-                )
+                log.debug("忽略已取消行情的迟到回报 req=%s method=%s code=%s count=%s", req_id, cancelled_method, code, self._suppressed_late_cancel_errors)
                 return
         if req_id is not None and int(req_id) > 0 and (message or "").strip():
             err_txt = f"{code} {message}".strip()
@@ -1043,6 +872,12 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                     key=f"farm-down-{code}",
                     message=f"行情农场 {code} 已中断超过 {limit:.0f}s",
                 )
+        if self._secdef_farm_down_since is not None and (t - self._secdef_farm_down_since >= limit):
+            self.monitor.note_error(
+                IB_ERR_SECDEF_FARM_BROKEN,
+                key="farm-down-2157",
+                message=f"合约定义农场 2157 已中断超过 {limit:.0f}s",
+            )
 
     def _switch_delayed_once(self, now: float, message: str) -> None:
         if self._delayed_switched:
@@ -1085,7 +920,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             self.subscribe(specs, now=now)
         self._sync_underlying_market_data(now)
         self._sync_pnl_single(now)
-        self.reconcile(now=now, force=True)
+        self.reconcile(now=now, force=True, bypass_dedup=True)
 
 
     def _prepare_connect(self) -> None:
@@ -1161,6 +996,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                     + list(self._overnight_req)
                     + list(self._opt_pool_by_req)
                     + list(self._opt_single_by_req)
+                    + list(self._opt_oneshot_by_req)
                     + self.detail.open_stream_ids()
                 ):
                     self._send("cancelMktData", req_id)
@@ -1285,6 +1121,22 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         with self._lock:
             return list(self._execs.values())
 
+    def set_market_observer(self, fn: Any) -> None:
+        self._market_observer = fn
+
+    def _notify_market_dirty(self, *, force: bool = False) -> None:
+        obs = getattr(self, "_market_observer", None)
+        if not callable(obs):
+            return
+        now = time.monotonic()
+        if not force and now - float(getattr(self, "_last_market_notify_mono", 0.0) or 0.0) < 0.06:
+            return
+        self._last_market_notify_mono = now
+        try:
+            obs()
+        except Exception:
+            pass
+
     def pnl(self) -> AccountPnL:
         with self._lock:
             return self._pnl
@@ -1304,6 +1156,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             if self._send("reqCurrentTime", now=t):
                 self._last_heartbeat_sent = t
         self._gc_option_chain_pool(t)
+        self._flush_detail_pending_cancels(t)
         return (t - self._last_heartbeat) <= 2.0 * interval
 
 
@@ -1355,12 +1208,27 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         """选股、关注、持仓缺的日 K。pump 里按历史数据节奏发，不订行情。"""
         self.detail.queue_daily_bars(symbols)
 
+    def _is_symbol_held(self, symbol: str) -> bool:
+        sym = str(symbol or "").strip().upper()
+        with self._lock:
+            return any(p.symbol.upper() == sym and abs(float(p.qty or 0)) > 0 for p in self._positions.values())
+
+    def _flush_detail_pending_cancels(self, now: float | None = None) -> None:
+        if not self.is_connected() or self._session is None or not self._detail_pending_cancels:
+            return
+        t = time.monotonic() if now is None else float(now)
+        for req_id in list(self._detail_pending_cancels):
+            if self._send("cancelMktData", req_id, now=t, skippable=False):
+                self._detail_pending_cancels.discard(req_id)
+
     def detail_release(self, symbol: str = "") -> int:
         """离开个股页或退出登录：马上 cancelMktData，不等 90 秒超时。"""
         ids = self.detail.release(symbol or None)
         now = time.monotonic()
         for req_id in ids:
-            self._send("cancelMktData", req_id, now=now)
+            if not self._send("cancelMktData", req_id, now=now, skippable=False):
+                if self.is_connected() and self._session is not None:
+                    self._detail_pending_cancels.add(int(req_id))
         return len(ids)
 
     def page_market_lines(self) -> dict:
@@ -1390,6 +1258,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         return c
 
     def _pump_detail(self, now: float) -> None:
+        self._flush_detail_pending_cancels(now)
         try:
             self.detail.pump(
                 lambda method, *args, now=None: self._send(method, *args, now=now),

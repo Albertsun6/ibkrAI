@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
+
+from ibkr_engine.web.http_helpers import csv_attachment_response, read_json_dict
 
 
 def register_trader_routes(
@@ -86,17 +87,6 @@ def register_trader_routes(
         res["flex_meta"]["tc_last_ok_at"] = engine.store.get_meta("flex.tc_last_ok_at") or ""
         return res
 
-    async def _read_json(request: Request) -> dict[str, Any]:
-        try:
-            raw = await request.body()
-            if raw:
-                parsed = json.loads(raw)
-                if isinstance(parsed, dict):
-                    return parsed
-        except Exception:
-            pass
-        return {}
-
     @app.get("/api/reports/subbook")
     def api_reports_subbook(start: str = "", end: str = "", symbol: str = "", trader: str = ""):
         return _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
@@ -106,39 +96,24 @@ def register_trader_routes(
         from ibkr_engine.trader_reports import export_subbook_csv
 
         rep = _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
-        csv_text = export_subbook_csv(rep)
         fname = f"hetian-report-{rep['active_trader']}-{rep['start_date']}-{rep['end_date']}.csv"
-        return Response(
-            content=csv_text.encode("utf-8"),
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
-        )
+        return csv_attachment_response(export_subbook_csv(rep), fname)
 
     @app.get("/api/reports/fills.csv")
     def api_reports_fills_csv(start: str = "", end: str = "", symbol: str = "", trader: str = ""):
         from ibkr_engine.trader_reports import export_fills_csv
 
         rep = _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
-        csv_text = export_fills_csv(rep)
         fname = f"hetian-fills-{rep['active_trader']}-{rep['start_date']}-{rep['end_date']}.csv"
-        return Response(
-            content=csv_text.encode("utf-8"),
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
-        )
+        return csv_attachment_response(export_fills_csv(rep), fname)
 
     @app.get("/api/reports/positions.csv")
     def api_reports_positions_csv(symbol: str = "", trader: str = ""):
         from ibkr_engine.trader_reports import export_positions_csv
 
         rep = _build_subbook(symbol=symbol, trader=trader)
-        csv_text = export_positions_csv(rep)
         fname = f"hetian-positions-{rep['active_trader']}-{rep['cutoff_date']}.csv"
-        return Response(
-            content=csv_text.encode("utf-8"),
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
-        )
+        return csv_attachment_response(export_positions_csv(rep), fname)
 
     @app.get("/api/reports/traders/config")
     def api_traders_config_get() -> dict[str, Any]:
@@ -146,7 +121,7 @@ def register_trader_routes(
 
     @app.put("/api/reports/traders/config")
     async def api_traders_config_put(request: Request):
-        body = await _read_json(request)
+        body = await read_json_dict(request)
         try:
             if "flex_query_id" in body:
                 fqid = str(body.get("flex_query_id") or "").strip()
@@ -167,7 +142,7 @@ def register_trader_routes(
 
     @app.post("/api/reports/traders/assign")
     async def api_traders_assign(request: Request):
-        body = await _read_json(request)
+        body = await read_json_dict(request)
         exec_ids = [str(x).strip() for x in (body.get("exec_ids") or []) if str(x).strip()]
         trader_id = str(body.get("trader_id") or "").strip()
         symbol_default = body.get("symbol_default")
@@ -189,7 +164,7 @@ def register_trader_routes(
 
     @app.post("/api/reports/traders/settlements")
     async def api_traders_settlement_add(request: Request):
-        body = await _read_json(request)
+        body = await read_json_dict(request)
         try:
             rec = engine.store.add_trader_settlement(
                 trader_id=str(body.get("trader_id") or "partner"),

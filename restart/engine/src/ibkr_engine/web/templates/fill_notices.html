@@ -24,6 +24,11 @@
       <button type="button" class="btn" data-notices-read>标已读</button>
       <button type="button" class="btn" data-notices-clear>清空</button>
     </div>
+    <div class="fill-notices-tabs" id="fill-notices-tabs">
+      <button type="button" class="fn-tab is-on" data-fn-tab="all">全部</button>
+      <button type="button" class="fn-tab" data-fn-tab="fill">成交</button>
+      <button type="button" class="fn-tab" data-fn-tab="system">风控与系统</button>
+    </div>
     <ul class="fill-notices-list" id="fill-notices-list">
       {% for n in snap.messages or snap.fill_notices or [] %}
       <li data-notice-id="{{ n.id }}" data-read="{{ 1 if n.read else 0 }}" class="{% if n.pinned %}is-pinned{% elif n.hint %}is-hint{% endif %}">

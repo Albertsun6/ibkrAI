@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import json
 from datetime import date as _date
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
+
+from ibkr_engine.web.http_helpers import csv_attachment_response, read_json_dict
 
 
 def register_ledger_routes(
@@ -87,15 +88,7 @@ def register_ledger_routes(
         """触发 IBKR Flex 历史拉取（每日净值 + 出入金 + 历史成交）并返回最新账本。纯只读。"""
         from ibkr_engine.ledger import build_ledger
 
-        body: dict = {}
-        try:
-            raw = await request.body()
-            if raw:
-                parsed = json.loads(raw)
-                if isinstance(parsed, dict):
-                    body = parsed
-        except Exception:
-            body = {}
+        body = await read_json_dict(request)
         sync = engine.sync_flex_now(
             str(body.get("query_id") or ""),
             trade_confirm_query_id=str(body.get("trade_confirm_query_id") or ""),
@@ -152,11 +145,7 @@ def register_ledger_routes(
         safe_start = "".join(ch for ch in str(start or "") if ch.isalnum() or ch in ("_", "-")) or "recent"
         safe_end = "".join(ch for ch in str(end or "") if ch.isalnum() or ch in ("_", "-")) or "latest"
         fname = f"hetian-pnl-{safe_start}-{safe_end}.csv"
-        return Response(
-            content=csv_text.encode("utf-8"),
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
-        )
+        return csv_attachment_response(csv_text, fname)
 
     @app.get("/api/reports/pnl")
     def api_reports_pnl(start: str = "", end: str = "", symbol: str = ""):
@@ -223,11 +212,7 @@ def register_ledger_routes(
             name_lookup=_company_name_map(),
             cache_key=cache_key,
         )
-        return Response(
-            content=csv_text.encode("utf-8"),
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="hetian-op-{report_id}.csv"'},
-        )
+        return csv_attachment_response(csv_text, f"hetian-op-{report_id}.csv")
 
     @app.get("/api/reports/ops/{report_id}")
     def api_reports_ops_detail(report_id: int):
@@ -250,15 +235,7 @@ def register_ledger_routes(
     @app.post("/api/reports/ops/add")
     async def api_reports_ops_add(request: Request):
         """将选中订单或成交加入已有或新建的命名操作报告（自动去重）。"""
-        body: dict = {}
-        try:
-            raw = await request.body()
-            if raw:
-                parsed = json.loads(raw)
-                if isinstance(parsed, dict):
-                    body = parsed
-        except Exception:
-            body = {}
+        body = await read_json_dict(request)
         exec_ids = [str(x).strip() for x in (body.get("exec_ids") or []) if str(x).strip()]
         report_id = body.get("report_id")
         report_name = str(body.get("report_name") or "").strip()
@@ -283,15 +260,7 @@ def register_ledger_routes(
     @app.post("/api/reports/ops/{report_id}/remove")
     async def api_reports_ops_remove(report_id: int, request: Request):
         """从指定操作报告移出单笔或多笔成交（不影响其他报告）。"""
-        body: dict = {}
-        try:
-            raw = await request.body()
-            if raw:
-                parsed = json.loads(raw)
-                if isinstance(parsed, dict):
-                    body = parsed
-        except Exception:
-            body = {}
+        body = await read_json_dict(request)
         exec_ids_in = [str(x).strip() for x in (body.get("exec_ids") or []) if str(x).strip()]
         exec_id = str(body.get("exec_id") or "").strip()
         if exec_ids_in:
@@ -304,11 +273,8 @@ def register_ledger_routes(
 
     @app.post("/api/reports/ops/{report_id}/rename")
     async def api_reports_ops_rename(report_id: int, request: Request):
-        try:
-            body = await request.json()
-        except Exception:
-            body = {}
-        new_name = str((body or {}).get("name") or "").strip()
+        body = await read_json_dict(request)
+        new_name = str(body.get("name") or "").strip()
         try:
             res = engine.store.rename_op_report(report_id, new_name)
             return {"ok": True, **res, "reports": engine.store.list_op_reports()}
@@ -341,15 +307,7 @@ def register_ledger_routes(
         """预览手动改配前后的配对价差盈亏与剩余数量（全历史防冲突校验，不落库）。"""
         from ibkr_engine.pnl_reports import preview_fill_manual_pairing
 
-        body: dict = {}
-        try:
-            raw = await request.body()
-            if raw:
-                parsed = json.loads(raw)
-                if isinstance(parsed, dict):
-                    body = parsed
-        except Exception:
-            body = {}
+        body = await read_json_dict(request)
         allocs = body.get("allocations") or []
         raw_execs, manual, _ck = _execs_and_cache_key()
         res = preview_fill_manual_pairing(
@@ -365,15 +323,7 @@ def register_ledger_routes(
         """保存手动改配（保存前原子防冲突校验，失败时保留原配对）。"""
         from ibkr_engine.pnl_reports import get_fill_pairing_detail, preview_fill_manual_pairing
 
-        body: dict = {}
-        try:
-            raw = await request.body()
-            if raw:
-                parsed = json.loads(raw)
-                if isinstance(parsed, dict):
-                    body = parsed
-        except Exception:
-            body = {}
+        body = await read_json_dict(request)
         allocs = body.get("allocations") or []
         raw_execs, manual, _ck = _execs_and_cache_key()
         res = preview_fill_manual_pairing(

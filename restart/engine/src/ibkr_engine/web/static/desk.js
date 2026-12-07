@@ -76,21 +76,25 @@
 
   function $(id) { return document.getElementById(id); }
 
+  function dc() { return (typeof window !== "undefined" && window.DeskCore) || null; }
+
   function readBoot() {
+    var fallback = { rows: [], groups: [], watch: [] };
+    if (dc() && dc().readScriptJson) return dc().readScriptJson("desk-boot", fallback);
     var el = $("desk-boot");
-    if (!el) return { rows: [], groups: [], watch: [] };
-    try { return JSON.parse(el.textContent || "{}"); } catch (err) { return { rows: [], groups: [], watch: [] }; }
+    if (!el) return fallback;
+    try { return JSON.parse(el.textContent || "{}"); } catch (err) { return fallback; }
   }
 
   function loadJSON(key, fallback) {
-    try {
-      if (window.DesktopDeskPrefs && window.DesktopDeskPrefs.has(key)) return window.DesktopDeskPrefs.get(key, fallback);
-      var raw = localStorage.getItem(key);
-      return raw == null ? fallback : JSON.parse(raw);
-    } catch (err) { return fallback; }
+    if (window.DesktopDeskPrefs && window.DesktopDeskPrefs.has(key)) return window.DesktopDeskPrefs.get(key, fallback);
+    if (dc() && dc().loadJson) return dc().loadJson(key, fallback);
+    try { var raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); } catch (err) { return fallback; }
   }
+
   function saveJSON(key, value) {
     if (window.DesktopDeskPrefs && window.DesktopDeskPrefs.has(key)) return window.DesktopDeskPrefs.set(key, value);
+    if (dc() && dc().saveJson) { dc().saveJson(key, value); return; }
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (err) {}
   }
 
@@ -218,26 +222,12 @@
 
   function followCtx() {
     return {
-      stockSymbol: stockSymbol,
-      getQuotes: function () { return quotes; },
-      getGroup: function () { return group; },
-      renderTabs: renderTabs,
-      renderBody: renderBody,
-      renderList: renderList,
-      renderGrid: renderGrid,
-      getGridOn: function () { return gridOn; },
-      getGridSourceName: gridSourceName,
-      ensureInitialSelection: ensureInitialSelection,
-      syncPresence: syncPresence,
-      isListHash: isListHash,
-      hashPage: hashPage,
-      loadStockAnalysis: loadStockAnalysis,
-      loadTodayNews: loadTodayNews,
-      paintBottom: paintBottom,
-      pullQuotes: pullQuotes,
-      loadMetrics: loadMetrics,
-      getListScope: function () { return listScope; },
-      onSnapshot: onSnapshot
+      stockSymbol: stockSymbol, getQuotes: function () { return quotes; }, getGroup: function () { return group; },
+      renderTabs: renderTabs, renderBody: renderBody, renderList: renderList, renderGrid: renderGrid,
+      getGridOn: function () { return gridOn; }, getGridSourceName: gridSourceName, ensureInitialSelection: ensureInitialSelection,
+      syncPresence: syncPresence, isListHash: isListHash, hashPage: hashPage, loadStockAnalysis: loadStockAnalysis,
+      loadTodayNews: loadTodayNews, paintBottom: paintBottom, pullQuotes: pullQuotes, loadMetrics: loadMetrics,
+      getListScope: function () { return listScope; }, onSnapshot: onSnapshot
     };
   }
 
@@ -301,7 +291,7 @@
       applyStockWatch: applyStockWatch, abortDetailFetch: abortDetailFetch, releaseDetailWatch: releaseDetailWatch,
       abortBottomFetch: abortBottomFetch, pullQuotes: pullQuotes, paintOhlc: paintOhlc, loadChart: loadChart,
       redrawZoomedChart: redrawZoomedChart, scheduleChartResize: scheduleChartResize, paintBottom: paintBottom,
-      loadMetrics: loadMetrics, syncPresence: syncPresence, rememberListScroll: rememberListScroll,
+      loadMetrics: loadMetrics, loadStockAnalysis: loadStockAnalysis, syncPresence: syncPresence, rememberListScroll: rememberListScroll,
       restoreListScroll: restoreListScroll, clearDeskCaches: clearDeskCaches, select: select,
       openListedStock: openListedStock, toggleAI: toggleAI, toggleWatch: toggleWatch,
       toCustomGrid: toCustomGrid, renderTabs: renderTabs, toggleStockWatch: toggleStockWatch,
@@ -694,7 +684,15 @@
             var sBody = $("s-detail-body");
             if (sBody && dTab === "行情") paintTabInto(row, sBody);
           }
-          if (window._sTab && window._sTab !== "图表") fillStockPane(sym);
+          if (window._sTab && window._sTab !== "图表" && window._sTab !== "期权链") fillStockPane(sym);
+        } else if (sym === sharedDetailSym && isBooksHash(hashPage()) && !stockSymbol()) {
+          paintSharedDetailQuote();
+        } else if (sym === selected && isListHash(hashPage()) && !stockSymbol() && !effectiveListSideHidden()) {
+          var lRow = rowForSymbol(sym);
+          if (lRow) {
+            paintDetailFacts(lRow);
+            if (dTab === "行情") paintTabInto(lRow, $("desk-detail-body"));
+          }
         }
         if (gridOn) {
           var gSpan = document.querySelector('#grid .gc[data-symbol="' + sym + '"] [data-gp]');
@@ -709,8 +707,9 @@
   }
 
   function detailStill(symbol) {
-    if (symbol === selected && isListHash(hashPage()) && !stockSymbol()) return true;
-    return symbol === stockSymbol();
+    if (symbol === stockSymbol()) return true;
+    if (symbol === sharedDetailSym && isBooksHash(hashPage()) && !stockSymbol()) return true;
+    return !!(symbol === selected && isListHash(hashPage()) && !stockSymbol());
   }
 
   function paintTabInto(row, body) { if (window.DeskDetail && DeskDetail.paintTabInto) DeskDetail.paintTabInto(row, body, deskBridge()); }
@@ -833,6 +832,7 @@
       });
       var cache = lifecycle().cache("desk-metrics", 12);
       Object.keys(metrics).forEach(function (sym) { cache.set(sym, metrics[sym]); });
+      if (window.DeskTable && DeskTable.ingestMetrics) DeskTable.ingestMetrics(metrics);
       renderBody();
       if (hashPage() === "screener") renderScreener();
       if (selected) renderDetail();
@@ -896,6 +896,8 @@
     return out.slice(0, 40);
   }
 
+  function wsLive() { return !!(window.__PANEL_LIVE && window.__PANEL_LIVE.isWsReady && window.__PANEL_LIVE.isWsReady() && !window.__DESK_TEST); }
+
   function presencePayload(active, symbols, bookSym) {
     var tid = window.__DESK_TAB_ID || (window.__DESK_TAB_ID = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36));
     return { active: !!active, symbols: symbols || [], indices: indicesOn, book: bookSym || "", tab_id: tid };
@@ -904,16 +906,8 @@
   function postPresence(payload, useBeacon) {
     if (useBeacon) { lastPresenceKey = ""; lastPresenceAt = 0; }
     var json = JSON.stringify(payload);
-    if (useBeacon && navigator.sendBeacon) {
-      var blob = new Blob([json], { type: "application/json" });
-      if (navigator.sendBeacon("/api/picks/presence", blob)) return;
-    }
-    var opts = {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: json
-    };
+    if (useBeacon && navigator.sendBeacon && navigator.sendBeacon("/api/picks/presence", new Blob([json], { type: "application/json" }))) return;
+    var opts = { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: json };
     if (useBeacon) opts.keepalive = true;
     return fetch("/api/picks/presence", opts);
   }
@@ -965,6 +959,14 @@
     var bookSym = focus && bookWanted() ? focus : "";
     var pPayload = presencePayload(symbols.length > 0 || !!bookSym, symbols, bookSym);
     var pKey = (pPayload.active ? "1" : "0") + "|" + (pPayload.indices ? "1" : "0") + "|" + pPayload.book + "|" + pPayload.symbols.join(",");
+    if (window.__PANEL_LIVE && window.__PANEL_LIVE.syncView && !window.__DESK_TEST) {
+      var wsSent = window.__PANEL_LIVE.syncView({ desk: { active: pPayload.active, symbols: pPayload.symbols, indices: pPayload.indices, book: pPayload.book } });
+      if (wsSent) {
+        if (pKey === lastPresenceKey && Date.now() - lastPresenceAt < 25000) return Promise.resolve({ ok: true, book: book });
+        lastPresenceKey = pKey; lastPresenceAt = Date.now();
+        return Promise.resolve({ ok: true, book: book });
+      }
+    }
     if (!window.__DESK_TEST && pKey === lastPresenceKey && Date.now() - lastPresenceAt < 25000) return Promise.resolve({ ok: true, book: book });
     lastPresenceKey = pKey; lastPresenceAt = Date.now();
     var req = postPresence(pPayload, false);
@@ -977,103 +979,76 @@
     }).catch(function () { return null; });
   }
 
-  function pullQuotes(sc) {
+  function pullQuotes(sc, qOpts) {
+    if (wsLive() && !(qOpts && qOpts.force)) return;
     if (sc && typeof document !== "undefined" && document.hidden && !window.__DESK_TEST) return;
     var ctrl = window.AbortController ? new AbortController() : null;
     if (ctrl && sc && sc.track) sc.track(function () { ctrl.abort(); });
     var opts = { credentials: "same-origin" };
     if (ctrl) opts.signal = ctrl.signal;
-    fetch("/api/picks/quotes", opts).then(function (res) {
-      return res.ok ? res.json() : null;
-    }).then(function (body) {
-      if (!body) return;
-      if (body.session) quoteSession = body.session;
-      var flashes = [];
-      var anyChanged = false;
+    fetch("/api/picks/quotes", opts).then(function (res) { return res.ok ? res.json() : null; }).then(applyQuotesPayload).catch(function () {});
+  }
+
+  function applyQuotesPayload(body) {
+    if (!body) return;
+    if (body.session) quoteSession = body.session;
+    var flashes = [], anyChanged = false;
+    if (window.DeskTable && DeskTable.ingestQuotes) {
+      var res = DeskTable.ingestQuotes(body, quotes);
+      if (window.DeskChart && DeskChart.checkPriceAlerts) DeskChart.checkPriceAlerts(quotes);
+      flashes = res.flashes; anyChanged = res.anyChanged;
+    } else {
       (body.rows || []).forEach(function (row) {
         if (!row || !row.symbol) return;
         var prev = quotes[row.symbol];
-        if (!prev) anyChanged = true;
-        else if (prev.last !== row.last || prev.pct !== row.pct || prev.vol !== row.vol || prev.pre !== row.pre || prev.post !== row.post || prev.night !== row.night || prev.stale !== row.stale || prev.iv !== row.iv) {
-          anyChanged = true;
-        }
-        if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) {
-          flashes.push({ symbol: row.symbol, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
-        }
-        if (prev) {
-          var merged = Object.assign({}, prev);
-          Object.keys(row).forEach(function (k) {
-            if (row[k] != null && row[k] !== "") merged[k] = row[k];
-          });
-          quotes[row.symbol] = merged;
-        } else {
-          quotes[row.symbol] = row;
-        }
+        if (!prev || prev.last !== row.last || prev.pct !== row.pct || prev.vol !== row.vol || prev.pre !== row.pre || prev.post !== row.post || prev.night !== row.night || prev.stale !== row.stale || prev.iv !== row.iv) anyChanged = true;
+        if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: row.symbol, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
+        if (!prev) quotes[row.symbol] = row;
+        else { var m = Object.assign({}, prev); Object.keys(row).forEach(function (k) { if (row[k] != null && row[k] !== "") m[k] = row[k]; }); quotes[row.symbol] = m; }
       });
-      (body.indices || []).forEach(function (row) {
-        if (row && row.symbol) quotes[row.symbol] = row;
+      (body.indices || []).forEach(function (row) { if (row && row.symbol) quotes[row.symbol] = row; });
+    }
+    indices = body.indices || indices;
+    if (body.book) book = body.book;
+    var statusBar = $("desk-status");
+    if (statusBar && (body.connected === false || body.stale === true)) statusBar.setAttribute("data-connected", "0");
+    else if (statusBar && body.connected === true && body.stale !== true) statusBar.setAttribute("data-connected", "1");
+    if ((isListHash(hashPage()) && !stockSymbol()) || window.__DESK_TEST) {
+      if (anyChanged || window.__DESK_TEST) renderBody();
+      flashes.forEach(function (item) { flashCell(item.symbol, item.dir); });
+    }
+    if (hashPage() === "screener" && anyChanged) renderScreener();
+    var row = selected ? rowForSymbol(selected) : null;
+    if (row && isListHash(hashPage()) && !stockSymbol()) {
+      var q = quotes[row.symbol] || {}, px = document.querySelector("#desk-detail-head .px"), ch = document.querySelector("#desk-detail-head .ch");
+      if (px) { px.textContent = q.last == null ? "--" : fmtNum(q.last, 2); px.className = "px num " + priceTone(q); }
+      if (ch) { ch.className = "ch num " + priceTone(q); ch.innerHTML = chInner(q); }
+      var dpEl = document.querySelector("#desk-detail-head .dp");
+      if (dpEl && window.DeskDetail && DeskDetail.holdingBadgeHtml) {
+        var oldPos = dpEl.querySelector(".dp-pos"), nextPos = DeskDetail.holdingBadgeHtml(row.symbol, getPositions());
+        if (oldPos && nextPos) oldPos.outerHTML = nextPos;
+        else if (oldPos && !nextPos) oldPos.remove();
+        else if (!oldPos && nextPos) dpEl.insertAdjacentHTML("beforeend", nextPos);
+      }
+      var sess = document.querySelector("#desk-detail-head .dsess");
+      if (sess) sess.remove();
+      paintDetailFacts(row);
+      if (dTab === "行情") { var market = $("desk-detail-body"); if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row)); }
+    } else if (sharedDetailSym) paintSharedDetailQuote();
+    renderStatus();
+    paintTopQuick();
+    paintBook();
+    if (gridOn) {
+      document.querySelectorAll("#grid .gc").forEach(function (cell) {
+        var sym = cell.getAttribute("data-symbol"), quote = quotes[sym] || {}, span = cell.querySelector("[data-gp]");
+        if (!span) return;
+        span.textContent = quote.last == null ? "--" : fmtNum(quote.last, 2) + " (" + fmtPct(quote.pct) + ")";
+        span.className = "num " + priceTone(quote);
+        redrawGridChart(sym);
       });
-      indices = body.indices || indices;
-      if (body.book) book = body.book;
-      var statusBar = $("desk-status");
-      if (statusBar && (body.connected === false || body.stale === true)) statusBar.setAttribute("data-connected", "0");
-      else if (statusBar && body.connected === true && body.stale !== true) statusBar.setAttribute("data-connected", "1");
-      if ((isListHash(hashPage()) && !stockSymbol()) || window.__DESK_TEST) {
-        if (anyChanged || window.__DESK_TEST) renderBody();
-        flashes.forEach(function (item) { flashCell(item.symbol, item.dir); });
-      }
-      if (hashPage() === "screener" && anyChanged) renderScreener();
-      var row = selected ? rowForSymbol(selected) : null;
-      if (row && isListHash(hashPage()) && !stockSymbol()) {
-        var q = quotes[row.symbol] || {};
-        var px = document.querySelector("#desk-detail-head .px");
-        var ch = document.querySelector("#desk-detail-head .ch");
-        if (px) {
-          px.textContent = q.last == null ? "--" : fmtNum(q.last, 2);
-          px.className = "px num " + priceTone(q);
-        }
-        if (ch) {
-          ch.className = "ch num " + priceTone(q);
-          ch.innerHTML = chInner(q);
-        }
-        var dpEl = document.querySelector("#desk-detail-head .dp");
-        if (dpEl && window.DeskDetail && DeskDetail.holdingBadgeHtml) {
-          var oldPos = dpEl.querySelector(".dp-pos");
-          var nextPos = DeskDetail.holdingBadgeHtml(row.symbol, getPositions());
-          if (oldPos && nextPos) oldPos.outerHTML = nextPos;
-          else if (oldPos && !nextPos) oldPos.remove();
-          else if (!oldPos && nextPos) dpEl.insertAdjacentHTML("beforeend", nextPos);
-        }
-        var sess = document.querySelector("#desk-detail-head .dsess");
-        if (sess) sess.remove();
-        paintDetailFacts(row);
-        if (dTab === "行情") {
-          var market = $("desk-detail-body");
-          if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row));
-        }
-      } else if (sharedDetailSym) {
-        paintSharedDetailQuote();
-      }
-      renderStatus();
-      paintTopQuick();
-      paintBook();
-      if (gridOn) {
-        document.querySelectorAll("#grid .gc").forEach(function (cell) {
-          var sym = cell.getAttribute("data-symbol");
-          var quote = quotes[sym] || {};
-          var span = cell.querySelector("[data-gp]");
-          if (!span) return;
-          span.textContent = quote.last == null ? "--" : fmtNum(quote.last, 2) + " (" + fmtPct(quote.pct) + ")";
-          span.className = "num " + priceTone(quote);
-          redrawGridChart(sym);
-        });
-      }
-      var sym = stockSymbol();
-      if (sym) {
-        paintStockHead(sym);
-        if (bTab === "持仓") paintHoldings(sym);
-      }
-    }).catch(function () {});
+    }
+    var sym = stockSymbol();
+    if (sym) { paintStockHead(sym); if (bTab === "持仓") paintHoldings(sym); }
   }
 
   function flashCell(symbol, dir) { if (PD && PD.flashCell) PD.flashCell(symbol, dir); }
@@ -1219,7 +1194,8 @@
   function onStock(msg) {
     if (!msg || !msg.symbol) return;
     var sym = String(msg.symbol).toUpperCase();
-    if (sym === selected || sym === sharedDetailSym || sym === stockSymbol()) pullQuotes(listScope);
+    if (msg.quote) applyStockDetailData(sym, msg);
+    if (sym === selected || sym === sharedDetailSym || sym === stockSymbol()) { if (!wsLive()) pullQuotes(listScope); }
     if (sym === stockSymbol()) paintPushedChart(msg);
   }
 
@@ -1262,89 +1238,46 @@
       hideTip: hideTip,
       typing: typing,
       getCmd: function () { return cmd; },
-      openCmd: openCmd,
-      closeCmd: closeCmd,
-      renderCmd: renderCmd,
-      chooseCmd: chooseCmd,
+      openCmd: openCmd, closeCmd: closeCmd, renderCmd: renderCmd, chooseCmd: chooseCmd,
       chooseCmdByIndex: function (i) { chooseCmd(cmd.list[i]); },
       clearRecentCmd: function () { recent = []; saveJSON("desk.recent", recent); renderCmd(); },
-      onCmdInput: function () { cmd.idx = 0; renderCmd(); },
-      toggleAI: toggleAI,
-      cmdSeedChar: cmdSeedChar,
-      stockSymbol: stockSymbol,
-      visibleRows: visibleRows,
-      getSelected: function () { return selected; },
-      setSelected: function (sym) { selected = sym || ""; },
-      select: select,
-      openListedStock: openListedStock,
-      hashPage: hashPage,
-      renderBody: renderBody,
-      renderDetail: renderDetail,
-      visCols: visCols,
-      cellText: cellText,
-      setDetailW: function (w) { detailW = w; },
-      setStockDetailW: function (w) { stockDetailW = w; },
+      onCmdInput: function () { cmd.idx = 0; renderCmd(); }, toggleAI: toggleAI, cmdSeedChar: cmdSeedChar,
+      stockSymbol: stockSymbol, visibleRows: visibleRows, getSelected: function () { return selected; },
+      setSelected: function (sym) { selected = sym || ""; }, select: select, openListedStock: openListedStock,
+      hashPage: hashPage, renderBody: renderBody, renderDetail: renderDetail, visCols: visCols, cellText: cellText,
+      setDetailW: function (w) { detailW = w; }, setStockDetailW: function (w) { stockDetailW = w; },
       clampDetailPaneW: clampDetailPaneW,
       saveWidth: function (isMain) { saveJSON(isMain ? "desk.detailW" : "desk.stockDetailW", isMain ? detailW : stockDetailW); },
-      scheduleChartResize: scheduleChartResize,
-      resizeStockChart: resizeStockChart,
-      toggleGridMode: function () {
-        gridOn = !gridOn;
-        if (gridOn && !window.__DESK_TEST) gridSideOpen = false;
-        renderList(); renderDetail(); syncPresence(); scheduleChartResize();
-      },
+      scheduleChartResize: scheduleChartResize, resizeStockChart: resizeStockChart,
+      toggleGridMode: function () { gridOn = !gridOn; if (gridOn && !window.__DESK_TEST) gridSideOpen = false; renderList(); renderDetail(); syncPresence(); scheduleChartResize(); },
       cycleGridLayout: function () {
-        var seq = [1, 2, 4, 6, 9];
-        gridLay = seq[(seq.indexOf(gridLay) + 1) % seq.length];
-        var gLay = $("g-lay");
-        if (gLay) gLay.textContent = String(gridLay);
-        saveJSON("desk.gLay", gridLay);
-        renderGrid(); syncPresence();
+        var seq = [1, 2, 4, 6, 9]; gridLay = seq[(seq.indexOf(gridLay) + 1) % seq.length];
+        var gLay = $("g-lay"); if (gLay) gLay.textContent = String(gridLay);
+        saveJSON("desk.gLay", gridLay); renderGrid(); syncPresence();
       },
       stepGridPage: function (d) { gridPage = Math.max(0, gridPage + d); renderGrid(); syncPresence(); },
-      replaceGridCell: replaceGridCell,
-      clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
-      bindGridDrag: bindGridDrag,
-      getSPeriod: function () { return sPeriod; },
-      setSPeriod: function (p) { sPeriod = p; },
-      renderStock: renderStock,
-      zoomChart: zoomChart,
-      resetChartZoom: resetChartZoom,
-      toggleFollowSymbol: toggleFollowSymbol,
-      getDTab: function () { return dTab; },
-      setDTab: function (t) { dTab = t; },
+      replaceGridCell: replaceGridCell, clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
+      bindGridDrag: bindGridDrag, getSPeriod: function () { return sPeriod; }, setSPeriod: function (p) { sPeriod = p; },
+      renderStock: renderStock, zoomChart: zoomChart, resetChartZoom: resetChartZoom, toggleFollowSymbol: toggleFollowSymbol,
+      getDTab: function () { return dTab; }, setDTab: function (t) { dTab = t; },
       activeDetailRow: function () {
         var activeSym = sharedDetailSym || selected;
-        return rows.filter(function (item) { return item.symbol === activeSym; })[0]
-          || (sharedDetailSym ? sharedDetailRow : null)
-          || (activeSym ? { symbol: activeSym, name: activeSym } : null);
+        return rows.filter(function (item) { return item.symbol === activeSym; })[0] || (sharedDetailSym ? sharedDetailRow : null) || (activeSym ? { symbol: activeSym, name: activeSym } : null);
       },
       paintTabs: paintTabs,
       stockDetailRow: function (sym) { return rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym }; },
-      paintTabInto: paintTabInto,
-      openFollowTab: openFollowTab,
+      paintTabInto: paintTabInto, openFollowTab: openFollowTab,
       onSortHeader: function (key, useDeskTable) {
         if (useDeskTable && window.DeskTable) sort = DeskTable.nextSortState(sort, key, { allowAbs: false, allowReset: true, firstDir: 1 });
-        else {
-          if (sort.key !== key) sort = { key: key, dir: 1, mode: "val" };
-          else sort.dir = sort.dir === 1 ? -1 : sort.dir === -1 ? 0 : 1;
-          if (!sort.dir) sort.key = "";
-        }
+        else { if (sort.key !== key) sort = { key: key, dir: 1, mode: "val" }; else sort.dir = sort.dir === 1 ? -1 : sort.dir === -1 ? 0 : 1; if (!sort.dir) sort.key = ""; }
         renderHead(); renderBody();
       },
-      toggleNav: toggleNav,
-      refreshCurrentPage: refreshCurrentPage,
+      toggleNav: toggleNav, refreshCurrentPage: refreshCurrentPage,
       onTooltipOver: function (event) {
-        var el = event.target.closest("[data-tip]");
-        if (el === tipFor) return;
-        hideTip();
-        if (!el) return;
-        tipFor = el;
-        tipTimer = setTimeout(function () { showTip(el); }, 150);
+        var el = event.target.closest("[data-tip]"); if (el === tipFor) return;
+        hideTip(); if (!el) return; tipFor = el; tipTimer = setTimeout(function () { showTip(el); }, 150);
       },
-      onTooltipDown: hideTip,
-      syncChrome: syncChrome,
-      toggleWatch: toggleWatch,
+      onTooltipDown: hideTip, syncChrome: syncChrome, toggleWatch: toggleWatch,
       setGridPeriod: function (gp) { gridPeriod = gp; saveJSON("desk.gPeriod", gridPeriod); renderGrid(); },
       toggleGridSourceMenu: function (gSrc) { if (window.DeskGrid) DeskGrid.toggleGridSourceMenu(gSrc, deskBridge()); },
       onDocumentClick: function (event) { if (window.DeskNav && DeskNav.handleDocumentClick) DeskNav.handleDocumentClick(event, deskBridge()); },
@@ -1359,16 +1292,8 @@
   function bind() {
     if (window.DeskCmd) DeskCmd.bindSearchBox(deskBridge());
     if (window.DeskNav && DeskNav.bindListAndGridEvents) DeskNav.bindListAndGridEvents(deskBridge());
-    window.addEventListener("pagehide", function () {
-      clearPicksGrace();
-      lastListSymbols = [];
-      indicesOn = false;
-      clearDeskCaches();
-      postPresence(presencePayload(false, [], ""), true);
-    });
-    paintTopQuick();
-    loadFollowSymbols();
-    bindSplit();
+    window.addEventListener("pagehide", function () { clearPicksGrace(); lastListSymbols = []; indicesOn = false; clearDeskCaches(); if (!wsLive()) postPresence(presencePayload(false, [], ""), true); });
+    paintTopQuick(); loadFollowSymbols(); bindSplit();
     document.addEventListener("keydown", onKey);
     if (window.DeskNav && DeskNav.bindChromeEvents) DeskNav.bindChromeEvents(navCtx());
   }
@@ -1376,14 +1301,7 @@
   function bindSplit() {
     if (window.DeskDetail && DeskDetail.bindDetailGrip) {
       DeskDetail.bindDetailGrip($("splitD"), "detail", 320, 496, function (w) { detailW = w; scheduleChartResize(); }, function () { saveJSON("desk.detailW", detailW); scheduleChartResize(); });
-      DeskDetail.bindDetailGrip(
-        $("s-split-d"),
-        "s-detail",
-        300,
-        440,
-        function (w) { stockDetailW = w; if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); },
-        function () { saveJSON("desk.stockDetailW", stockDetailW); if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); }
-      );
+      DeskDetail.bindDetailGrip($("s-split-d"), "s-detail", 300, 440, function (w) { stockDetailW = w; if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); }, function () { saveJSON("desk.stockDetailW", stockDetailW); if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); });
       return;
     }
     if (window.DeskNav && DeskNav.bindSplit) DeskNav.bindSplit(navCtx());
@@ -1391,107 +1309,39 @@
 
   function ensureLifecycle(done) {
     if (window.PageLifecycle) { done(); return; }
-    var script = document.createElement("script");
-    script.src = "/static/page-lifecycle.js";
-    script.onload = function () { done(); };
-    document.head.appendChild(script);
+    var script = document.createElement("script"); script.src = "/static/page-lifecycle.js"; script.onload = function () { done(); }; document.head.appendChild(script);
   }
-
-  function renderFilter() {
-    if (window.DeskNav && DeskNav.renderFilter) DeskNav.renderFilter(filters);
-  }
-
-  function exportPicksCsv() {
-    if (window.DeskNav && DeskNav.exportPicksCsv) DeskNav.exportPicksCsv(navCtx());
-  }
-
-  function openCols() {
-    if (window.DeskNav && DeskNav.openCols) DeskNav.openCols(navCtx());
-  }
-
-  function bindGridDrag(grid) {
-    if (window.DeskGrid) DeskGrid.bindGridDrag(grid, gridCtx());
-  }
+  function renderFilter() { if (window.DeskNav && DeskNav.renderFilter) DeskNav.renderFilter(filters); }
+  function exportPicksCsv() { if (window.DeskNav && DeskNav.exportPicksCsv) DeskNav.exportPicksCsv(navCtx()); }
+  function openCols() { if (window.DeskNav && DeskNav.openCols) DeskNav.openCols(navCtx()); }
+  function bindGridDrag(grid) { if (window.DeskGrid) DeskGrid.bindGridDrag(grid, gridCtx()); }
 
   function start() {
-    applyNav();
-    bind();
+    applyNav(); bind();
     var filter = $("desk-filter");
-    if (filter) filter.addEventListener("input", function (event) {
-      var key = event.target.getAttribute("data-f");
-      if (!key) return;
-      filters[key] = event.target.value;
-      saveJSON("desk.filters", filters);
-      renderBody();
-      syncPresence();
-    });
-    if (filter) filter.addEventListener("click", function (event) {
-      if (event.target.id !== "filter-clear") return;
-      filters = {};
-      saveJSON("desk.filters", filters);
-      renderFilter();
-      renderBody();
-    });
-    ensureLifecycle(function () {
-      indicesOn = false;
-      syncChrome();
-      enforceNarrowSplit(true);
-      if (!listScope) pullQuotes(null);
-    });
+    if (filter) filter.addEventListener("input", function (event) { var key = event.target.getAttribute("data-f"); if (!key) return; filters[key] = event.target.value; saveJSON("desk.filters", filters); renderBody(); syncPresence(); });
+    if (filter) filter.addEventListener("click", function (event) { if (event.target.id !== "filter-clear") return; filters = {}; saveJSON("desk.filters", filters); renderFilter(); renderBody(); });
+    ensureLifecycle(function () { indicesOn = false; syncChrome(); enforceNarrowSplit(true); if (!listScope) pullQuotes(null); });
   }
 
   window.DeskPanel = {
-    sync: syncChrome,
-    activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
-    rightPaneSymbol: rightPaneSymbol,
-    metricsKeys: METRIC_KEYS,
-    dash: dash,
-    fmtPct: fmtPct,
-    onStock: onStock,
-    onSnapshot: onSnapshot,
-    syncFollow: applyFollowList,
-    renderStatus: renderStatus,
-    onTicketCommitted: onTicketCommitted,
-    mountSharedDetail: mountSharedDetail,
-    updateSharedDetailQuote: updateSharedDetailQuote,
-    updateSharedDetailBook: updateSharedDetailBook,
-    restoreSharedDetail: restoreSharedDetail,
-    toggleAI: toggleAI,
-    isFollowed: function (sym) {
-      var u = String(sym || "").trim().toUpperCase();
-      return !!u && followState.symbols.indexOf(u) >= 0;
-    },
-    toggleFollow: toggleFollowSymbol,
-    isWatched: function (sym) { return watch.indexOf(sym) >= 0; },
-    toggleWatch: toggleWatch,
-    logoHtml: logoHtml
+    sync: syncChrome, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
+    rightPaneSymbol: rightPaneSymbol, metricsKeys: METRIC_KEYS, dash: dash, fmtPct: fmtPct, onStock: onStock,
+    onQuotes: applyQuotesPayload, onSnapshot: onSnapshot, syncFollow: applyFollowList, renderStatus: renderStatus,
+    onTicketCommitted: onTicketCommitted, mountSharedDetail: mountSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
+    updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI,
+    isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },
+    toggleFollow: toggleFollowSymbol, isWatched: function (sym) { return watch.indexOf(sym) >= 0; }, toggleWatch: toggleWatch, logoHtml: logoHtml
   };
   if (window.__DESK_TEST) {
-    window.DeskPanel.cmdItems = cmdItems;
-    window.DeskPanel.onKey = onKey;
-    window.DeskPanel.openCmd = openCmd;
-    window.DeskPanel.closeCmd = closeCmd;
-    window.DeskPanel.chooseCmd = chooseCmd;
-    window.DeskPanel.renderCmd = renderCmd;
-    window.DeskPanel.loadChart = loadChart;
-    window.DeskPanel.fillStockSide = fillStockSide;
-    window.DeskPanel.paintBottom = paintBottom;
-    window.DeskPanel.paintBook = paintBook;
-    window.DeskPanel.paintOhlc = paintOhlc;
-    window.DeskPanel.setIndices = function (rows) { indices = rows || []; };
-    window.DeskPanel.priceTone = priceTone;
-    window.DeskPanel.toggleSide = toggleSide;
-    window.DeskPanel.toggleStockWatch = toggleStockWatch;
-    window.DeskPanel.paintStockHead = paintStockHead;
-    window.DeskPanel.sideShown = sideShown;
-    window.DeskPanel.writeStockTabs = writeStockTabs;
-    window.DeskPanel.fillStockPane = fillStockPane;
-    window.DeskPanel.setBottomTab = function (name) { bTab = name || ""; };
-    window.DeskPanel.setMetrics = function (map) { metrics = map || {}; };
-    window.DeskPanel.setStockDetails = function (map) { stockDetails = map || {}; };
-    window.DeskPanel.handleBottomAction = handleBottomAction;
-    window.DeskPanel.bindSplit = bindSplit;
-    window.DeskPanel.syncDetailWidths = syncDetailWidths;
+    Object.assign(window.DeskPanel, {
+      cmdItems: cmdItems, onKey: onKey, openCmd: openCmd, closeCmd: closeCmd, chooseCmd: chooseCmd, renderCmd: renderCmd,
+      loadChart: loadChart, fillStockSide: fillStockSide, paintBottom: paintBottom, paintBook: paintBook, paintOhlc: paintOhlc,
+      setIndices: function (rows) { indices = rows || []; }, priceTone: priceTone, toggleSide: toggleSide, toggleStockWatch: toggleStockWatch,
+      paintStockHead: paintStockHead, sideShown: sideShown, writeStockTabs: writeStockTabs, fillStockPane: fillStockPane,
+      setBottomTab: function (name) { bTab = name || ""; }, setMetrics: function (map) { metrics = map || {}; },
+      setStockDetails: function (map) { stockDetails = map || {}; }, handleBottomAction: handleBottomAction, bindSplit: bindSplit, syncDetailWidths: syncDetailWidths
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

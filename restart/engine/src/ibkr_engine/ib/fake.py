@@ -546,6 +546,7 @@ class FakeBroker:
         self._option_quotes[((symbol or "").upper(), str(expiry or "").replace("-", ""))] = {
             "rows": [dict(r) for r in rows],
             "md_type": int(md_type),
+            "quote_at": datetime.now(timezone.utc).isoformat(),
         }
 
     def option_chain_quotes(
@@ -556,11 +557,13 @@ class FakeBroker:
         timeout: float = 2.5,
         owner: str = "",
         takeover: bool = True,
+        one_shot: bool = False,
+        max_strikes: int = 16,
     ) -> dict:
         if not self._connected:
             return {"rows": [], "md_type": 0, "error": "disconnected"}
         owner_key = str(owner or "").strip()
-        if owner_key and self._opt_pool_owner and self._opt_pool_owner != owner_key and not takeover:
+        if not one_shot and owner_key and self._opt_pool_owner and self._opt_pool_owner != owner_key and not takeover:
             return {
                 "rows": [],
                 "md_type": 0,
@@ -568,29 +571,60 @@ class FakeBroker:
                 "owner": self._opt_pool_owner,
                 "error": "期权链行情被主视图占用",
             }
-        if owner_key and (takeover or not self._opt_pool_owner):
+        if not one_shot and owner_key and (takeover or not self._opt_pool_owner):
             self._opt_pool_owner = owner_key
         sym = (symbol or "").upper()
         exp = str(expiry or "").replace("-", "")
+        cap = max(4, min(16, int(max_strikes or 16)))
+        sliced = list(strikes or [])[:cap]
         self._opt_pool_sub_calls.append(
             {
                 "symbol": sym,
                 "expiry": exp,
-                "strikes": [float(s) for s in (strikes or [])],
+                "strikes": [float(s) for s in sliced],
                 "owner": owner_key,
                 "takeover": bool(takeover),
+                "one_shot": bool(one_shot),
             }
         )
+        now_iso = datetime.now(timezone.utc).isoformat()
         data = self._option_quotes.get((sym, exp))
         if data is not None:
-            want = {round(float(s), 4) for s in strikes} if strikes else None
-            rows = [
-                dict(r)
-                for r in data["rows"]
-                if want is None or round(float(r.get("strike") or 0), 4) in want
-            ]
-            return {"rows": rows, "md_type": data["md_type"], "owner": self._opt_pool_owner, "error": ""}
-        return {"rows": [], "md_type": 1, "owner": self._opt_pool_owner, "error": ""}
+            quote_ts = str(data.get("quote_at") or now_iso)
+            want = {round(float(s), 4) for s in sliced} if sliced else None
+            rows = []
+            for r in data["rows"]:
+                if want is not None and round(float(r.get("strike") or 0), 4) not in want:
+                    continue
+                item = dict(r)
+                for sk in ("call", "put"):
+                    if isinstance(item.get(sk), dict):
+                        leg = dict(item[sk])
+                        if leg.get("bid") and leg.get("ask"):
+                            leg.setdefault("quote_status", "ok")
+                            leg.setdefault("quote_at", quote_ts)
+                        else:
+                            leg.setdefault("quote_status", "none")
+                            leg.setdefault("quote_at", "")
+                        item[sk] = leg
+                rows.append(item)
+            return {
+                "rows": rows,
+                "md_type": data["md_type"],
+                "owner": "" if one_shot else self._opt_pool_owner,
+                "one_shot": bool(one_shot),
+                "quote_at": quote_ts,
+                "fetched_at": now_iso,
+                "error": "",
+            }
+        return {
+            "rows": [],
+            "md_type": 1,
+            "owner": "" if one_shot else self._opt_pool_owner,
+            "one_shot": bool(one_shot),
+            "fetched_at": now_iso,
+            "error": "",
+        }
 
     def release_option_chain_pool(self, owner: str = "") -> int:
         owner_key = str(owner or "").strip()
@@ -609,6 +643,7 @@ class FakeBroker:
         *,
         con_id: int = 0,
         timeout: float = 1.2,
+        one_shot: bool = False,
     ) -> dict:
         if not self._connected:
             return {"ok": False, "quote": {}, "md_type": 0, "error": "disconnected"}
@@ -617,11 +652,19 @@ class FakeBroker:
         r = "P" if str(right or "").upper().startswith("P") else "C"
         st = float(strike or 0.0)
         self._opt_single_sub_calls.append(
-            {"symbol": sym, "expiry": exp, "strike": st, "right": r, "con_id": int(con_id or 0)}
+            {
+                "symbol": sym,
+                "expiry": exp,
+                "strike": st,
+                "right": r,
+                "con_id": int(con_id or 0),
+                "one_shot": bool(one_shot),
+            }
         )
+        now_iso = datetime.now(timezone.utc).isoformat()
         data = self._option_quotes.get((sym, exp))
         if data is None:
-            return {"ok": False, "quote": {}, "md_type": 0, "error": "no quote"}
+            return {"ok": False, "quote": {}, "md_type": 0, "fetched_at": now_iso, "error": "no quote"}
         prefix = "call" if r == "C" else "put"
         for row in data.get("rows") or []:
             if abs(float(row.get("strike") or 0) - st) < 1e-4:
@@ -631,6 +674,8 @@ class FakeBroker:
                 last = float(leg.get("last") if "last" in leg else row.get(f"{prefix}_last") or 0.0)
                 mid = round((bid + ask) / 2.0, 4) if bid > 0 and ask > 0 else 0.0
                 md_type = int(leg.get("md_type") or data.get("md_type") or 1)
+                q_status = "ok" if (bid > 0 and ask > 0) else ("partial" if (bid > 0 or ask > 0 or last > 0) else "none")
+                q_at = str(leg.get("quote_at") or (now_iso if q_status != "none" else ""))
                 slot = {
                     "con_id": int(con_id or leg.get("con_id") or row.get(f"{prefix}_con_id") or 0),
                     "bid": bid,
@@ -646,9 +691,20 @@ class FakeBroker:
                     "oi": float(leg.get("oi") or row.get(f"{prefix}_oi") or 0.0),
                     "md_type": md_type,
                     "delayed": md_type == 3,
+                    "quote_at": q_at,
+                    "quote_status": q_status,
                 }
-                return {"ok": True, "quote": slot, "md_type": md_type, "source": "single_pool", "error": ""}
-        return {"ok": False, "quote": {}, "md_type": int(data.get("md_type") or 1), "error": "strike not found"}
+                return {
+                    "ok": True,
+                    "quote": slot,
+                    "md_type": md_type,
+                    "source": "oneshot" if one_shot else "single_pool",
+                    "quote_at": q_at,
+                    "quote_status": q_status,
+                    "fetched_at": now_iso,
+                    "error": "",
+                }
+        return {"ok": False, "quote": {}, "md_type": int(data.get("md_type") or 1), "fetched_at": now_iso, "error": "strike not found"}
 
     def market_rule_increments(self, rule_id: int, timeout: float = 3.0) -> list[tuple[float, float]]:
         return list(self._market_rules.get(int(rule_id), []))

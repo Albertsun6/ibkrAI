@@ -167,17 +167,17 @@ def test_never_calls_bind_methods_even_on_live(tmp_path, monkeypatch, isolate_fr
 
 
 def test_executions_and_open_orders_follow_reconcile_cadence(cfg):
-    assert cfg.reconcile_sec == DEFAULT_RECONCILE_SEC == 30
+    assert cfg.reconcile_sec == DEFAULT_RECONCILE_SEC == 60
     assert cfg.executions_refresh_sec == DEFAULT_EXECUTIONS_REFRESH_SEC
     assert cfg.open_orders_refresh_sec == DEFAULT_OPEN_ORDERS_REFRESH_SEC
     sess = RecordingSession()
     broker = _broker(cfg, sess)
     t0 = 5_000.0
     broker.request_refresh(now=t0)
-    broker.request_refresh(now=t0 + 29)
+    broker.request_refresh(now=t0 + 59)
     assert sess.count("reqExecutions") == 1
     assert sess.count("reqAllOpenOrders") == 1
-    broker.request_refresh(now=t0 + 30)
+    broker.request_refresh(now=t0 + 60)
     assert sess.count("reqExecutions") == 2
     assert sess.count("reqAllOpenOrders") == 2
     assert sess.count("reqPositions") == 1
@@ -219,13 +219,13 @@ def test_reconcile_requests_incremental_executions_not_empty_filter(cfg):
     assert filt.time == "20261008-04:00:00"
     assert filt.clientId == 0
     broker._on_exec(_contract(), _exec("e1", "20261008 21:00:00"), from_request=True)
-    broker.reconcile(now=5_030.0, wall=wall)
+    broker.reconcile(now=5_060.0, wall=wall)
     filt2 = sess.args_for("reqExecutions")[1][1]
     # 21:00 UTC = 次日 05:00 HKT，再往前 2 分钟。
     assert filt2.time == "20261009-04:58:00"
     assert filt2.time != ""
     broker._on_exec(_contract(), _exec("e-old", "20261008 10:00:00"), from_request=True)
-    broker.reconcile(now=5_060.0, wall=wall)
+    broker.reconcile(now=5_120.0, wall=wall)
     assert sess.args_for("reqExecutions")[2][1].time == "20261009-04:58:00"
 
 
@@ -846,5 +846,177 @@ def test_book_tape_early_cancel_suppresses_300_reaps_zombie_stream_and_cancels_o
     broker.disconnect()
     assert sess.count("cancelTickByTickData") == before_cancel + 1
     assert sess.args_for("cancelTickByTickData")[-1] == (live_req,)
+
+
+def test_farm_down_2103_2105_cleared_on_2104_2106_2107_hist_end_and_reconnect(cfg):
+    object.__setattr__(cfg, "farm_down_alarm_sec", 60.0)
+    sess = RecordingSession()
+    broker = _broker(cfg, sess)
+    now = time.monotonic()
+
+    # 1) 2105 超时触发 farm-down-2105，收到 2106 恢复应自动清除并退役
+    broker.on_ib_error(-1, 2105, "HMDS data farm connection is broken:ushmds")
+    broker._farm_down_since[2105] = now - 65.0
+    broker.check_farm_alarms(now=now)
+    assert any(a.get("key") == "farm-down-2105" for a in broker.ib_alarms())
+    broker.on_ib_error(-1, 2106, "HMDS data farm connection is OK:ushmds")
+    assert not any(a.get("key") == "farm-down-2105" for a in broker.ib_alarms())
+    assert "farm-down-2105" in broker.monitor.take_retired_alarms()
+
+    # 2) 2103 超时触发 farm-down-2103，收到 2104 恢复应自动清除并退役
+    broker.on_ib_error(-1, 2103, "Market data farm connection is broken:usfarm")
+    broker._farm_down_since[2103] = now - 65.0
+    broker.check_farm_alarms(now=now)
+    assert any(a.get("key") == "farm-down-2103" for a in broker.ib_alarms())
+    broker.on_ib_error(-1, 2104, "Market data farm connection is OK:usfarm")
+    assert not any(a.get("key") == "farm-down-2103" for a in broker.ib_alarms())
+    assert "farm-down-2103" in broker.monitor.take_retired_alarms()
+
+    # 3) 2107/2108 按需休眠态与 2119 连接中态：清理对应中断告警，且不写入 api_health 异常
+    broker._farm_down_since[2105] = now - 65.0
+    broker._farm_down_since[2103] = now - 65.0
+    broker.check_farm_alarms(now=now)
+    broker.on_ib_error(-1, 2107, "HMDS data farm connection is inactive but should be available upon demand.apachmds")
+    broker.on_ib_error(-1, 2108, "Market data farm connection is inactive but should be available upon demand.usopt")
+    broker.on_ib_error(-1, 2119, "Market data farm is connecting:usfarm")
+    assert not any(a.get("key") in {"farm-down-2105", "farm-down-2103"} for a in broker.ib_alarms())
+    retired = set(broker.monitor.take_retired_alarms())
+    assert {"farm-down-2105", "farm-down-2103"}.issubset(retired)
+    assert broker.api_health.snapshot()["anomalies"] == []
+
+    # 4) 实际收到 historicalDataEnd 回调时，自动清除残留的 farm-down-2105
+    broker._farm_down_since[2105] = now - 65.0
+    broker.check_farm_alarms(now=now)
+    assert any(a.get("key") == "farm-down-2105" for a in broker.ib_alarms())
+    broker._raw_session = None
+    wrapper_sess = broker._make_session()._inner
+    wrapper_sess.historicalDataEnd(1077, "20251207 08:27:54 US/Eastern", "20261207 08:27:54 US/Eastern")
+    assert 2105 not in broker._farm_down_since
+    assert not any(a.get("key") == "farm-down-2105" for a in broker.ib_alarms())
+    assert "farm-down-2105" in broker.monitor.take_retired_alarms()
+
+    # 5) _mark_connected() 重连时，残留的 2103/2105/2157 全部清除
+    broker._farm_down_since[2103] = now - 65.0
+    broker._farm_down_since[2105] = now - 65.0
+    broker._secdef_farm_down_since = now - 65.0
+    broker.check_farm_alarms(now=now)
+    assert {"farm-down-2103", "farm-down-2105", "farm-down-2157"}.issubset(
+        {a.get("key") for a in broker.ib_alarms()}
+    )
+    broker._session = sess
+    broker._mark_connected(now=now + 1.0)
+    assert broker._farm_down_since == {}
+    assert not any(a.get("key") in {"farm-down-2103", "farm-down-2105", "farm-down-2157"} for a in broker.ib_alarms())
+    retired_reconnect = set(broker.monitor.take_retired_alarms())
+    assert {"farm-down-2103", "farm-down-2105", "farm-down-2157"}.issubset(retired_reconnect)
+
+
+def test_cancelled_historical_data_suppresses_162_and_366_even_before_detail_pop(cfg):
+    sess = RecordingSession()
+    broker = _broker(cfg, sess)
+
+    # 模拟 detail 仍持有在途 reqId 时主动发出 cancelHistoricalData
+    now = time.monotonic()
+    st = broker.detail._get("CRWV")
+    st.bars_req = 1077
+    broker.detail._by_req[1077] = ("CRWV", "bars")
+    assert broker._send("cancelHistoricalData", 1077, now=now)
+    before = broker._suppressed_late_cancel_errors
+
+    # 迟到 162 回执到达：前置拦截，不产生 detail-162 告警、不写 order_messages、不记 api_health
+    broker.on_ib_error(
+        1077,
+        162,
+        "Historical Market Data Service error message:API historical data query cancelled: 1077",
+    )
+    assert broker._suppressed_late_cancel_errors == before + 1
+    assert not broker.detail.owns(1077)
+    assert st.bars_req is None
+    assert not any(a.get("key") == "detail-162" for a in broker.ib_alarms())
+    assert broker.api_health.snapshot()["anomalies"] == []
+
+    # 同样验证 366（No historical data query found for ticker id）
+    st.iv_bars_req = 1078
+    broker.detail._by_req[1078] = ("CRWV", "ivbars")
+    assert broker._send("cancelHistoricalData", 1078, now=now)
+    broker.on_ib_error(1078, 366, "No historical data query found for ticker id:1078")
+    assert broker._suppressed_late_cancel_errors == before + 2
+    assert not broker.detail.owns(1078)
+    assert st.iv_bars_req is None
+    assert not any(a.get("key") == "detail-366" for a in broker.ib_alarms())
+    assert broker.api_health.snapshot()["anomalies"] == []
+
+
+def test_tick_by_tick_refreshes_api_health_stream_activity(cfg):
+    broker = IbapiBroker(cfg)
+    wrapper_sess = broker._make_session()._inner
+    broker._connected = True
+    broker._mkt_data_type = 1
+    broker.api_health.note_connected(now_mono=10.0)
+    broker.api_health._last_stream_tick_mono = 10.0
+    before_live = broker.api_health._live_tick_count
+
+    wrapper_sess.tickByTickAllLast(
+        1074,
+        2,
+        1796650076,
+        46.45,
+        100,
+        SimpleNamespace(pastLimit=False, unreported=False),
+        "DRCTEDGE",
+        "FT",
+    )
+    assert broker.api_health._last_stream_tick_mono > 10.0
+    assert broker.api_health._live_tick_count == before_live + 1
+    # 活跃流心跳已刷新，不触发 STREAM_SILENT_STALL
+    assert (
+        broker.api_health.check_stream_liveness(
+            connected=True,
+            session_closed=False,
+            in_maintenance=False,
+            active_stream_count=4,
+            now_mono=broker.api_health._last_stream_tick_mono + 60.0,
+        )
+        is False
+    )
+
+
+def test_finra_form_t_outlier_kept_on_tape_without_polluting_quote_last(cfg):
+    sess = RecordingSession()
+    broker = _broker(cfg, sess)
+    broker.set_desk_market_data(["CRWV"], active=True, indices=False, book="CRWV")
+    req_id = broker._book_tape_req
+    assert req_id is not None
+
+    # 预置盘前实时 NBBO（46.38 x 46.41）与现价 46.39
+    broker._quotes["CRWV"] = Quote(
+        symbol="CRWV",
+        con_id=0,
+        last=46.39,
+        bid=46.38,
+        ask=46.41,
+        high=46.50,
+        low=46.30,
+        market_data_type=1,
+    )
+    attrib = SimpleNamespace(unreported=False, pastLimit=False)
+
+    # 1) NBBO 内的 FINRA Form-T 零售撮合成交：正常更新主价
+    broker._on_tape(req_id, 46.40, 100.0, "FINRA", 1796650075, attrib=attrib, special="T")
+    assert broker._quotes["CRWV"].last == 46.40
+
+    # 2) 偏离 NBBO 之外的 FINRA Form-T 大宗暗盘打印（10000 @ 46.18）：保留在逐笔列表，但绝不污染主价/最低价/时段价
+    broker._on_tape(req_id, 46.18, 10000.0, "FINRA", 1796650077, attrib=attrib, special="T")
+    ticks = broker.book_view("CRWV")["ticks"]
+    assert ticks[0]["px"] == 46.18 and ticks[0]["q"] == 10000.0 and ticks[0]["ex"] == "FINRA"
+    assert broker._quotes["CRWV"].last == 46.40
+    assert broker._quotes["CRWV"].low == 46.30
+    marks = broker._session_marks.get("CRWV") or {}
+    assert all(abs(float(v) - 46.18) > 1e-6 for k, v in marks.items() if k != "_day")
+
+    # 3) 连续竞价交易所（NASDAQ）真实盘前成交：正常更新主价
+    broker._on_tape(req_id, 46.35, 100.0, "NASDAQ", 1796650078, attrib=attrib, special="T")
+    assert broker._quotes["CRWV"].last == 46.35
+
 
 

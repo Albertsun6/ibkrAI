@@ -7,6 +7,46 @@
   var MISSING = "--";
   var escStack = [];
   var toastTimer = null;
+  var memStore = {};
+
+  function loadJson(key, fallback) {
+    if (Object.prototype.hasOwnProperty.call(memStore, key)) {
+      try { return JSON.parse(memStore[key]); } catch (err) {}
+    }
+    try {
+      if (typeof localStorage !== "undefined" && localStorage && localStorage.getItem) {
+        var raw = localStorage.getItem(key);
+        if (raw != null) return JSON.parse(raw);
+      }
+    } catch (err) {}
+    return fallback;
+  }
+
+  function saveJson(key, value) {
+    var encoded;
+    try { encoded = JSON.stringify(value); } catch (err) { return false; }
+    try {
+      if (typeof localStorage !== "undefined" && localStorage && localStorage.setItem) {
+        localStorage.setItem(key, encoded);
+        delete memStore[key];
+        return true;
+      }
+    } catch (err) {}
+    memStore[key] = encoded;
+    return true;
+  }
+
+  function readScriptJson(id, fallback) {
+    if (typeof document === "undefined" || !document.getElementById) return fallback;
+    var el = document.getElementById(id);
+    if (!el) return fallback;
+    try {
+      var parsed = JSON.parse(el.textContent || "");
+      return parsed == null ? fallback : parsed;
+    } catch (err) {
+      return fallback;
+    }
+  }
 
   function esc(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
@@ -292,6 +332,9 @@
     tone: tone,
     csrfToken: csrfToken,
     apiJson: apiJson,
+    loadJson: loadJson,
+    saveJson: saveJson,
+    readScriptJson: readScriptJson,
     pushEsc: pushEsc,
     popEsc: popEsc,
     hasOpenOverlay: hasOpenOverlay,

@@ -38,12 +38,10 @@
   };
 
   function esc(value) {
-    return String(value == null ? "" : value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.esc) return window.DeskCore.esc(value);
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
   }
 
   function LT() {
@@ -637,7 +635,31 @@
       return plotL + step * i + step / 2;
     }
     var subTop = PH + GAP;
-    var subKeys = sub === "macd" ? ["macd", "macd_signal", "macd_hist"] : sub === "kdj" ? ["k", "d", "j"] : sub === "rsi" ? ["rsi"] : ["volume"];
+    var subKeys = sub === "macd" ? ["macd", "macd_signal", "macd_hist"] : sub === "kdj" ? ["k", "d", "j"] : sub === "rsi" ? ["rsi"] : ["volume", "vma5", "vma20"];
+    var volMa5 = null;
+    var volMa20 = null;
+    if (sub === "vol") {
+      var needVma = bars.some(function (b) { return num(b.vma5) !== null || num(b.vma20) !== null; });
+      if (!needVma) {
+        var calcVma = function (n) {
+          var out = [];
+          var sum = 0;
+          var cnt = 0;
+          for (var vi = 0; vi < bars.length; vi++) {
+            var vv = num(bars[vi] && bars[vi].volume);
+            if (vv !== null) { sum += vv; cnt += 1; }
+            if (vi >= n) {
+              var old = num(bars[vi - n] && bars[vi - n].volume);
+              if (old !== null) { sum -= old; cnt -= 1; }
+            }
+            out.push(vi >= n - 1 && cnt === n ? sum / n : null);
+          }
+          return out;
+        };
+        volMa5 = calcVma(5);
+        volMa20 = calcVma(20);
+      }
+    }
     var shi = -Infinity;
     var slo = Infinity;
     if (sub === "vol") slo = 0;
@@ -700,6 +722,8 @@
         d: "sd-ma sd-ma10",
         j: "sd-ma sd-ma60",
         rsi: "sd-ma sd-ema12",
+        vma5: "sd-vma5",
+        vma20: "sd-vma20",
       };
       return map[key] || "sd-ma";
     }
@@ -795,6 +819,25 @@
             '" width="' + bodyW.toFixed(1) + '" height="' + Math.max(0.5, Math.abs(bot - top)).toFixed(1) + '"/>'
         );
       });
+      if (sub === "vol" && !compact) {
+        if (volMa5 && volMa20) {
+          var buildVmaPath = function (arr, clsName) {
+            var vd = "";
+            var vpen = false;
+            arr.forEach(function (val, idx) {
+              if (val === null) { vpen = false; return; }
+              vd += (vpen ? "L" : "M") + xAt(idx).toFixed(1) + " " + ySub(val).toFixed(1) + " ";
+              vpen = true;
+            });
+            return vd ? '<path class="' + clsName + '" d="' + vd + '"/>' : "";
+          };
+          parts.push(buildVmaPath(volMa5, "sd-vma5"));
+          parts.push(buildVmaPath(volMa20, "sd-vma20"));
+        } else {
+          parts.push(pathOf("vma5", ySub));
+          parts.push(pathOf("vma20", ySub));
+        }
+      }
     }
     if (SH > 0 && sub === "macd") {
       var zero = ySub(0);
@@ -915,7 +958,7 @@
         if (rp === null || rp < lo || rp > hi) return;
         var ry = yPrice(rp);
         if (!isFinite(ry) || ry < topInset || ry > PH - botInset) return;
-        var kind = ref.kind === "buy" ? "buy" : ref.kind === "sell" ? "sell" : "cost";
+        var kind = ref.kind === "buy" ? "buy" : ref.kind === "sell" ? "sell" : ref.kind === "alert" ? "alert" : "cost";
         var lbl = String(ref.label || money(rp));
         var lw = Math.ceil(lbl.length * 6.8) + 12;
         var pillX = Math.max(plotL + 2, plotR - lw - 4);

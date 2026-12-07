@@ -16,24 +16,17 @@
   const normExpiry = (raw) => String(raw || "").replace(/-/g, "").trim();
   const normRight = (raw) => (String(raw || "").trim().toUpperCase().startsWith("P") ? "P" : "C");
 
+  function dc() { return (typeof window !== "undefined" && window.DeskCore) || null; }
+
   function esc(s) {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.esc) return window.DeskCore.esc(s);
-    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    return dc() && dc().esc ? dc().esc(s) : String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
   function toast(text, kind) {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.toast) {
-      window.DeskCore.toast(text, kind);
-      return;
-    }
+    if (dc() && dc().toast) { dc().toast(text, kind); return; }
     if (typeof document === "undefined" || !document.body) return;
     let node = document.getElementById("otToast");
-    if (!node) {
-      node = document.createElement("div");
-      node.id = "otToast";
-      node.className = "ottoast";
-      document.body.appendChild(node);
-    }
+    if (!node) { node = document.createElement("div"); node.id = "otToast"; node.className = "ottoast"; document.body.appendChild(node); }
     node.textContent = text;
     node.classList.add("on");
     clearTimeout(toast.h);
@@ -52,26 +45,21 @@
   }
 
   function csrfToken() {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.csrfToken) return window.DeskCore.csrfToken();
-    if (typeof document === "undefined" || !document.querySelector) return "";
-    const meta = document.querySelector('meta[name="ibkr-csrf"]');
+    if (dc() && dc().csrfToken) return dc().csrfToken();
+    const meta = typeof document !== "undefined" && document.querySelector ? document.querySelector('meta[name="ibkr-csrf"]') : null;
     return meta && meta.getAttribute ? String(meta.getAttribute("content") || "").trim() : "";
   }
 
   async function reqJson(url, opts) {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.apiJson) return window.DeskCore.apiJson(url, opts);
+    if (dc() && dc().apiJson) return dc().apiJson(url, opts);
     const cfg = Object.assign({ credentials: "same-origin" }, opts || {});
     const headers = Object.assign({ Accept: "application/json" }, cfg.headers || {});
     const method = String(cfg.method || "GET").toUpperCase();
-    if (method !== "GET" && method !== "HEAD") {
+    if (method !== "GET" && method !== "HEAD" && !headers["X-CSRF-Token"]) {
       const csrf = csrfToken();
-      if (csrf && !headers["X-CSRF-Token"]) headers["X-CSRF-Token"] = csrf;
+      if (csrf) headers["X-CSRF-Token"] = csrf;
     }
-    if (cfg.json !== undefined) {
-      headers["Content-Type"] = "application/json";
-      cfg.body = JSON.stringify(cfg.json);
-      delete cfg.json;
-    }
+    if (cfg.json !== undefined) { headers["Content-Type"] = "application/json"; cfg.body = JSON.stringify(cfg.json); delete cfg.json; }
     cfg.headers = headers;
     const res = await fetch(url, cfg);
     try { return await res.json(); } catch (_e) { return { ok: false, placed: false, message: `请求失败 (${res.status})` }; }
@@ -91,117 +79,40 @@
     root.appendChild(el);
 
     const state = {
-      symbol: initialSymbol,
-      name: initialSymbol,
-      secType: "STK",
-      last: 0,
-      bid: 0,
-      ask: 0,
-      chg: null,
-      pct: null,
-      position: null,
-      types: [],
-      tifs: [],
-      open: false,
-      side: "buy",
-      intent: "open",
-      qty: 100,
-      qtyMode: "shares",
-      qtyUsd: 0,
-      type: "LMT",
-      lmt: 0,
-      stp: 0,
-      trailMode: "pct",
-      trailVal: 2,
-      lmtOffset: 0.05,
-      tif: "DAY",
-      gtd: "",
-      rth: false,
-      childRth: false,
-      adv: false,
-      tp: false,
-      tpPx: 0,
-      sl: false,
-      slPx: 0,
-      slLmt: 0,
-      ocaTp: true,
-      ocaSl: true,
-      ocaUndOn: false,
-      ocaTpUndPx: 0,
-      ocaSlUndPx: 0,
-      ocaSlType: "STP LMT",
-      conds: [],
-      condCancel: false,
-      condIgnoreRth: false,
-      optExpirations: [],
-      optExpiry: "",
-      optRows: [],
-      optChainOpen: false,
-      optLoading: false,
-      optStrike: 0,
-      optRight: "C",
-      optBid: 0,
-      optAsk: 0,
-      optLast: 0,
-      optIv: null,
-      optDelta: null,
-      optTheta: null,
-      optGamma: null,
-      optVolume: null,
-      optOi: null,
-      optMdType: 0,
-      optContract: null,
-      optConId: 0,
-      optAmbiguous: false,
-      optChoices: [],
-      undTrigOn: false,
-      undTrigOp: "le",
-      undTrigPx: 0,
-      tradingEnabled: true,
-      readonly: false,
-      previewId: "",
-      aiInitiated: false,
-      voiceOpen: false,
-      voiceText: "",
-      voiceMsg: "",
-      voiceSource: "ticket",
-      utterance: "",
-      rangeOpen: false,
-      rangeDraft: null,
-      rangeResult: null,
-      presetsOpen: false,
+      symbol: initialSymbol, name: initialSymbol, secType: "STK",
+      last: 0, bid: 0, ask: 0, chg: null, pct: null, position: null, types: [], tifs: [],
+      open: false, side: "buy", intent: "open", qty: 100, qtyMode: "shares", qtyUsd: 0,
+      type: "LMT", lmt: 0, stp: 0, trailMode: "pct", trailVal: 2, lmtOffset: 0.05,
+      tif: "DAY", gtd: "", rth: false, childRth: false, adv: false,
+      tp: false, tpPx: 0, sl: false, slPx: 0, slLmt: 0,
+      ocaTp: true, ocaSl: true, ocaUndOn: false, ocaTpUndPx: 0, ocaSlUndPx: 0, ocaSlType: "STP LMT",
+      conds: [], condCancel: false, condIgnoreRth: false,
+      optExpirations: [], optExpiry: "", optRows: [], optChainOpen: false, optLoading: false,
+      optStrike: 0, optRight: "C", optBid: 0, optAsk: 0, optLast: 0,
+      optIv: null, optDelta: null, optTheta: null, optGamma: null, optVolume: null, optOi: null,
+      optMdType: 0, optQuoteAt: "", optContract: null, optConId: 0, optAmbiguous: false, optChoices: [],
+      undTrigOn: false, undTrigOp: "le", undTrigPx: 0,
+      tradingEnabled: true, readonly: false, previewId: "", aiInitiated: false,
+      voiceOpen: false, voiceText: "", voiceMsg: "", voiceSource: "ticket", utterance: "",
+      rangeOpen: false, rangeDraft: null, rangeResult: null, presetsOpen: false,
       presets: {
         STK: { default_qty: 100, order_type: "LMT", tif: "DAY", outside_rth: false },
         OPT: { default_qty: 1, order_type: "LMT", tif: "DAY", outside_rth: false, price_mode: "mid" },
       },
-      roll: null,
-      busy: false,
+      roll: null, busy: false,
     };
 
-    let ctxSeq = 0;
-    let chainSeq = 0;
-    let presetSeq = 0;
-    let optPollTimer = null;
-    let rollPollTimer = null;
-    let poolUsed = false;
-    let destroyed = false;
+    let ctxSeq = 0, chainSeq = 0, presetSeq = 0, ctxDebounceTimer = null, rollUnsub = null, poolUsed = false, destroyed = false;
 
     const invalidatePreview = () => { state.previewId = ""; state.aiInitiated = false; };
-    const optMid = () => (state.optBid > 0 && state.optAsk > 0 ? r2((state.optBid + state.optAsk) / 2) : (state.optLast > 0 ? r2(state.optLast) : 0));
+    const optMid = () => (state.optBid > 0 && state.optAsk > 0 && state.optAsk >= state.optBid ? r2((state.optBid + state.optAsk) / 2) : 0);
 
     function syncRangeDraftFrom(node) {
       const box = node && node.closest ? node.closest("[data-rp-calc]") : null;
       if (!box) return;
       const g = (f) => box.querySelector(`[data-rp-f='${f}']`);
       const lowIn = g("low"), highIn = g("high"), qtyIn = g("qty"), dteIn = g("max_dte"), stIn = g("strike"), incIn = g("inc0");
-      state.rangeDraft = {
-        low: lowIn ? lowIn.value : "",
-        high: highIn ? highIn.value : "",
-        qty: qtyIn ? qtyIn.value : "1",
-        max_dte: dteIn ? dteIn.value : "5",
-        strike: stIn ? stIn.value : "",
-        inc0: !!(incIn && incIn.checked),
-      };
+      state.rangeDraft = { low: lowIn ? lowIn.value : "", high: highIn ? highIn.value : "", qty: qtyIn ? qtyIn.value : "1", max_dte: dteIn ? dteIn.value : "5", strike: stIn ? stIn.value : "", inc0: !!(incIn && incIn.checked) };
     }
 
     function activeStepSize(field, val) {
@@ -212,8 +123,8 @@
     }
 
     function stopTimers() {
-      if (optPollTimer) { clearInterval(optPollTimer); optPollTimer = null; }
-      if (rollPollTimer) { clearInterval(rollPollTimer); rollPollTimer = null; }
+      if (ctxDebounceTimer) { clearTimeout(ctxDebounceTimer); ctxDebounceTimer = null; }
+      if (rollUnsub) { rollUnsub(); rollUnsub = null; }
     }
 
     function releasePool() {
@@ -226,9 +137,7 @@
           return;
         }
       } catch (_e) {}
-      if (typeof fetch === "function") {
-        fetch("/api/options/chain/release", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: bodyStr }).catch(() => {});
-      }
+      if (typeof fetch === "function") fetch("/api/options/chain/release", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: bodyStr }).catch(() => {});
     }
 
     function onPageHide() { releasePool(); stopTimers(); }
@@ -236,9 +145,7 @@
 
     function destroy() {
       if (destroyed) return;
-      destroyed = true;
-      ctxSeq += 1; chainSeq += 1; presetSeq += 1;
-      stopTimers();
+      destroyed = true; ctxSeq += 1; chainSeq += 1; presetSeq += 1; stopTimers();
       if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("pagehide", onPageHide);
       releasePool();
       if (root._orderTicket === api) delete root._orderTicket;
@@ -285,24 +192,19 @@
     }
 
     function syncPollers() {
-      const h = optHelper();
-      const needOpt = Boolean(!destroyed && h && state.open && state.secType === "OPT" && state.symbol && state.optExpiry && state.optStrike > 0);
-      if (needOpt && !optPollTimer) {
-        optPollTimer = setInterval(() => {
-          if (destroyed || !state.open || state.secType !== "OPT" || !(state.optStrike > 0)) { clearInterval(optPollTimer); optPollTimer = null; return; }
-          if (typeof document !== "undefined" && document.hidden) return;
-          loadContext({ seedMode: "none", quiet: true });
-        }, 3000);
-      } else if (!needOpt && optPollTimer) { clearInterval(optPollTimer); optPollTimer = null; }
-
       const needRoll = Boolean(!destroyed && state.roll && state.roll.active && state.roll.step === 2);
-      if (needRoll && !rollPollTimer) {
-        rollPollTimer = setInterval(() => {
-          if (destroyed || !state.roll || !state.roll.active || state.roll.step !== 2) { clearInterval(rollPollTimer); rollPollTimer = null; return; }
-          if (typeof document !== "undefined" && document.hidden) return;
-          refreshRollFill();
-        }, 2500);
-      } else if (!needRoll && rollPollTimer) { clearInterval(rollPollTimer); rollPollTimer = null; }
+      const live = typeof window !== "undefined" ? window.__PANEL_LIVE : null;
+      if (needRoll && !rollUnsub && live && typeof live.subscribeSnapshot === "function") {
+        rollUnsub = live.subscribeSnapshot((snap) => {
+          if (destroyed || !state.roll || !state.roll.active || state.roll.step !== 2) return;
+          const h = optHelper();
+          if (!h || !h.extractLeg1Filled) return;
+          const next = h.extractLeg1Filled(snap, state.roll.leg1DraftId, state.roll.leg1OrderId, state.roll.leg1Qty);
+          if (next !== state.roll.leg1Filled) { state.roll.leg1Filled = next; render(); }
+        });
+      } else if (!needRoll && rollUnsub) {
+        rollUnsub(); rollUnsub = null;
+      }
     }
 
     function notifySymbolChange(sym) {
@@ -504,7 +406,7 @@
       try {
         const exp = normExpiry(expiry);
         const ownerParam = `&owner=${encodeURIComponent(owner)}&takeover=0`;
-        const q = `/api/options/chain?symbol=${encodeURIComponent(state.symbol)}${exp ? `&expiry=${encodeURIComponent(exp)}` : ""}${ownerParam}`;
+        const q = `/api/options/chain?symbol=${encodeURIComponent(state.symbol)}${exp ? `&expiry=${encodeURIComponent(exp)}` : ""}&window=10&one_shot=1${ownerParam}`;
         const res = await fetch(q, { credentials: "same-origin" });
         const body = await res.json();
         if (destroyed || seq !== chainSeq) return;
@@ -523,10 +425,15 @@
     function contextUrl() {
       let url = `/api/order-ticket/context?symbol=${encodeURIComponent(state.symbol)}`;
       if (state.secType === "OPT" && state.optExpiry && state.optStrike > 0 && state.optRight) {
-        url += `&sec_type=OPT&expiry=${encodeURIComponent(state.optExpiry)}&strike=${encodeURIComponent(String(state.optStrike))}&right=${encodeURIComponent(state.optRight)}`;
+        url += `&sec_type=OPT&expiry=${encodeURIComponent(state.optExpiry)}&strike=${encodeURIComponent(String(state.optStrike))}&right=${encodeURIComponent(state.optRight)}&one_shot=1`;
         if (state.optConId > 0) url += `&con_id=${encodeURIComponent(String(state.optConId))}`;
       }
       return url;
+    }
+
+    function scheduleContext(opts, delayMs) {
+      if (ctxDebounceTimer) { clearTimeout(ctxDebounceTimer); ctxDebounceTimer = null; }
+      ctxDebounceTimer = setTimeout(() => { ctxDebounceTimer = null; loadContext(opts); }, delayMs || 500);
     }
 
     function loadContext(opts) {
@@ -873,10 +780,11 @@
         const nextStrike = Number(spec.strike || 0);
         Object.assign(state, { optExpiry: normExpiry(spec.expiry), optStrike: nextStrike, optRight: normRight(spec.right), optConId: Number(spec.conId || spec.con_id || 0), optChainOpen: !(nextStrike > 0), rth: false });
         if (spec.optQuote && typeof spec.optQuote === "object") {
-          Object.assign(state, { optBid: Number(spec.optQuote.bid || 0), optAsk: Number(spec.optQuote.ask || 0), optLast: Number(spec.optQuote.last || 0), optDelta: spec.optQuote.delta != null ? spec.optQuote.delta : null, optIv: spec.optQuote.iv != null ? spec.optQuote.iv : null });
+          Object.assign(state, { optBid: Number(spec.optQuote.bid || 0), optAsk: Number(spec.optQuote.ask || 0), optLast: Number(spec.optQuote.last || 0), optClose: Number(spec.optQuote.close || 0), optModelPx: Number(spec.optQuote.model_px || 0), optQuoteStatus: String(spec.optQuote.quote_status || ""), optDelta: spec.optQuote.delta != null ? spec.optQuote.delta : null, optIv: spec.optQuote.iv != null ? spec.optQuote.iv : null });
         }
         const optInitPx = Number(spec.limitPrice || mktPx || 0);
         if (optInitPx > 0) { state.optLast = mktPx > 0 ? r2(mktPx) : state.optLast; state.lmt = r2(optInitPx); }
+        else { state.lmt = 0; }
         if (!OPT_ALLOWED[state.type]) state.type = "LMT";
       } else {
         Object.assign(state, { optStrike: 0, optConId: 0, optChainOpen: false, undTrigOn: false });
@@ -966,7 +874,8 @@
           window.DeskOptions.openStockChain(sym, { expiry: exp, centerStrike: st });
         }
         return;
-      } else if (k === "pickcon") { state.optConId = Number(b.dataset.cid || 0); state.optAmbiguous = false; loadContext({ seedMode: "default" }); return; }
+      } else if (k === "pickcon") { state.optConId = Number(b.dataset.cid || 0); state.optAmbiguous = false; scheduleContext({ seedMode: "default" }, 500); return; }
+      else if (k === "optrefresh") { if (ctxDebounceTimer) { clearTimeout(ctxDebounceTimer); ctxDebounceTimer = null; } loadContext({ seedMode: "none", quiet: true }); return; }
       else if (k === "rangetoggle") state.rangeOpen = !state.rangeOpen;
       else if (k === "vtoggle") {
         if (typeof window !== "undefined" && window.VoicePTT && typeof window.VoicePTT.start === "function") {
@@ -987,7 +896,7 @@
         const leg = row ? (r === "C" ? row.call : row.put) : {};
         Object.assign(state, { optStrike: st, optRight: r, optBid: Number((leg && leg.bid) || 0), optAsk: Number((leg && leg.ask) || 0), optLast: Number((leg && leg.last) || 0), optIv: leg && leg.iv != null ? leg.iv : null, optDelta: leg && leg.delta != null ? leg.delta : null });
         const mid = optMid(); if (mid > 0) { if (state.type === "OCA") seedOcaPrices(mid); else state.lmt = mid; }
-        loadContext({ seedMode: "none" });
+        scheduleContext({ seedMode: "none" }, 500);
       } else if (k === "pxbid" && state.optBid > 0) state.lmt = r2(state.optBid);
       else if (k === "pxask" && state.optAsk > 0) state.lmt = r2(state.optAsk);
       else if (k === "pxmid" && state.optBid > 0 && state.optAsk > 0) state.lmt = r2((state.optBid + state.optAsk) / 2);
@@ -1143,37 +1052,17 @@
       }
     });
 
-    const api = {
-      owner,
-      selectContract,
-      applyCanonicalPayload,
-      refresh: () => loadContext({ seedMode: "none" }),
-      destroy,
-      getState: () => Object.assign({}, state),
-      _root: root,
-    };
+    const api = { owner, selectContract, applyCanonicalPayload, refresh: () => loadContext({ seedMode: "none" }), destroy, getState: () => Object.assign({}, state), _root: root };
     root._orderTicket = api;
-
     loadPresets();
     if (!mountOpts || !mountOpts.deferSeed) loadContext({ seedMode: "default" });
     render();
     return api;
   }
 
-  function boot() {
-    if (typeof document !== "undefined" && document.querySelectorAll) {
-      document.querySelectorAll("[data-order-ticket]").forEach(mount);
-    }
-  }
-  if (typeof document !== "undefined") {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-    else boot();
-  }
+  function boot() { if (typeof document !== "undefined" && document.querySelectorAll) document.querySelectorAll("[data-order-ticket]").forEach(mount); }
+  if (typeof document !== "undefined") { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot(); }
   if (typeof window !== "undefined") {
-    window.IbkrOrderTicket = {
-      mount,
-      get: (node) => (node && node._orderTicket) || null,
-      destroy: (node) => { if (node && node._orderTicket && node._orderTicket.destroy) node._orderTicket.destroy(); },
-    };
+    window.IbkrOrderTicket = { mount, get: (node) => (node && node._orderTicket) || null, destroy: (node) => { if (node && node._orderTicket && node._orderTicket.destroy) node._orderTicket.destroy(); } };
   }
 })();

@@ -1,6 +1,6 @@
 # 合天（峰哥 Mac mini）
 
-Apple Silicon 桌面版支持双击启动、统一设置和加密备份。见 [0.2.3 变动说明与架构图](deploy/macos/变动说明.md)、[Mac 使用与 AI 配置](deploy/macos/使用说明.md)、[从源码构建 ZIP](deploy/macos/README.md)、[托管云备份配置](deploy/supabase/README.md) 和[实机验收清单](deploy/macos/验收清单.md)。
+Apple Silicon 桌面版支持双击启动、统一设置和加密备份。见 [0.2.4 变动说明与架构图](deploy/macos/变动说明.md)、[Mac 使用与 AI 配置](deploy/macos/使用说明.md)、[从源码构建 ZIP](deploy/macos/README.md)、[托管云备份配置](deploy/supabase/README.md) 和[实机验收清单](deploy/macos/验收清单.md)。
 
 > 名字：给人看的名字统一叫「合天」（峰哥 2026-10-05 定，旧称「炒股助手」「IBKR 引擎」），后台英文名**不变**：目录 `restart/engine`、MacBook 上的 `~/ibkr-engine`、后台服务 `com.fengge.ibkr-engine`、钥匙串项 `ibkr-engine.*`、命令 `ibkr-engine`、Python 包 `ibkr_engine`、环境变量 `IBKR_ENGINE_*`。
 

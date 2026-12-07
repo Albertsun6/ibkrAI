@@ -59,12 +59,12 @@ ib:
   heartbeat_timeout_sec: 60
   reconnect_initial_sec: 1
   reconnect_max_sec: 30
-  # 官方合计 50 条/秒（所有客户端加总）。本引擎占 40/秒，另有 120/分钟保险丝。
+  # 官方合计 50 条/秒（所有客户端加总）。本引擎占 40/秒，另有 360/分钟新开行情保险丝（退订与心跳不占分钟新开预算，见 ADR-0013）。
   pacing_per_sec: 40
-  pacing_per_min: 120
+  pacing_per_min: 360
   # 持仓 / PnL / 账户摘要只订一次。对账只用 reqAllOpenOrders + reqExecutions。
-  # 默认 30 秒，允许 30–60，超出配置会收到边界。手动单实时推送靠 Master API client ID，这里只是兜底。
-  reconcile_sec: 30
+  # 默认 60 秒，允许 30–60，超出配置会收到边界。手动单实时推送靠 Master API client ID，这里只是兜底。
+  reconcile_sec: 60
   # false：reqExecutions 带 UTC 时间，只拉水位之后的新成交。true：每次空 ExecutionFilter，Gateway 回放缓存里的全部成交。
   executions_full_replay: false
   # 还没有成交水位时，第一次从现在往前看的小时数。

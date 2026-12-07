@@ -34,6 +34,7 @@ from ibkr_engine.table_config import (
     reset_desk_table,
     save_desk_table,
 )
+from ibkr_engine.web.http_helpers import read_json_dict, require_json_dict
 from ibkr_engine.web.pages.lists import LIST_COLUMNS
 
 
@@ -58,6 +59,7 @@ def register_desk_routes(
     deny_panel_api: Callable[[Request], Any],
     actor_of: Callable[[Request], str],
     ip_of: Callable[[Request], str],
+    is_ws_detail_watching: Callable[[str], bool] = lambda _sym: False,
 ) -> None:
     def _column_payload(page_id: str, layout: dict) -> dict:
         cols = LIST_COLUMNS[page_id]
@@ -71,20 +73,9 @@ def register_desk_routes(
         }
 
     async def _json_body_or_400(request: Request, err_msg: str = "需要 JSON", require_dict: bool = False):
-        try:
-            body = await request.json()
-        except Exception:
-            return None, JSONResponse({"ok": False, "error": err_msg}, status_code=400)
-        if require_dict and not isinstance(body, dict):
-            return None, JSONResponse({"ok": False, "error": err_msg}, status_code=400)
-        return (body if isinstance(body, dict) else {}), None
+        return await require_json_dict(request, err_key="error", err_msg=err_msg, require_dict=require_dict)
 
-    async def _json_dict_soft(request: Request) -> dict[str, Any]:
-        try:
-            body = await request.json()
-        except Exception:
-            return {}
-        return body if isinstance(body, dict) else {}
+    _json_dict_soft = read_json_dict
 
     @app.delete("/api/stock/watch")
     def api_stock_unwatch(symbol: str = "", watch_id: str = ""):
@@ -92,13 +83,16 @@ def register_desk_routes(
         sym = normalize_symbol(symbol)
         if sym:
             hub.clear_detail_if(sym, watch_id=watch_id)
-            if not hub.is_detail_watching(sym):
+            if not hub.is_detail_watching(sym) and not is_ws_detail_watching(sym):
                 lines = release_page_streams(sym)
             else:
                 lines = engine.page_market_lines()
         else:
             hub.clear_detail()
-            lines = release_page_streams("")
+            if not is_ws_detail_watching(""):
+                lines = release_page_streams("")
+            else:
+                lines = engine.page_market_lines()
         return {"ok": True, "watching": "", "lines": lines}
 
     @app.get("/api/stock/{symbol}")
@@ -155,6 +149,7 @@ def register_desk_routes(
             indices=bool(body.get("indices")),
             book=str(body.get("book") or ""),
             tab_id=str(body.get("tab_id") or ""),
+            from_http=True,
         )
 
     @app.get("/api/picks/quotes")
@@ -347,6 +342,7 @@ def register_desk_routes(
         return engine.set_watchlist_page_active(
             bool(body.get("active")),
             tab_id=str(body.get("tab_id") or ""),
+            from_http=True,
         )
 
 
