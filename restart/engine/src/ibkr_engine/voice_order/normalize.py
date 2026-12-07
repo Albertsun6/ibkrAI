@@ -22,7 +22,7 @@ _CN_DIGITS = {
 }
 _CN_UNITS = {"十": 10, "百": 100, "千": 1000, "万": 10000}
 
-_CN_NUM_TOKEN = re.compile(r"[零〇一二两俩三四五六七八九十百千万]+(?:(?:点|块)[零〇一二两三四五六七八九]+)?")
+_CN_NUM_TOKEN = re.compile(r"[零〇一二两俩三四五六七八九十百千万]+(?:(?:点|块)[零〇一二两三四五六七八九]+(?:毛|角)?)?")
 _PCT_PREFIX = re.compile(r"百分之\s*([零〇一二两俩三四五六七八九十百千万点0-9.]+)")
 _PCT_DIAN = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*个点")
 _FULL_DATE = re.compile(r"(20\d{2})\s*[年\-/\.]\s*(\d{1,2})\s*[月\-/\.]\s*(\d{1,2})\s*[日号]?")
@@ -69,9 +69,9 @@ def cn_number_to_str(token: str) -> str:
         if iv is None:
             return token
         if not right:
-            return str(iv)
+            return f"{iv}块"
         frac = "".join(str(_CN_DIGITS[c]) for c in right if c in _CN_DIGITS)
-        return f"{iv}.{frac}" if frac else str(iv)
+        return f"{iv}.{frac}块" if frac else f"{iv}块"
     if "点" in token:
         left, right = token.split("点", 1)
         iv = cn_int(left)

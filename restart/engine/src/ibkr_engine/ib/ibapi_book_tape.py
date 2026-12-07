@@ -295,10 +295,12 @@ class IbapiBookTapeMixin:
         self._picks_wanted = cleaned
         self._index_active = bool(indices)
         book_symbol = str(book or "").strip().upper().replace(" ", ".")
-        if book_symbol != self._book_symbol:
-            self._book_symbol = book_symbol
-            self._cancel_book(time.monotonic())
-        self._sync_desk_market_data(time.monotonic())
+        now = time.monotonic()
+        with self._book_guard_lock():
+            if book_symbol != self._book_symbol:
+                self._book_symbol = book_symbol
+                self._cancel_book(now)
+        self._sync_desk_market_data(now)
 
     def book_view(self, symbol: str = "") -> dict[str, Any]:
         want = str(symbol or self._book_symbol or "").strip().upper()
@@ -427,51 +429,85 @@ class IbapiBookTapeMixin:
                 owned[symbol] = req_id
                 self._snap_open.add(req_id)
 
+    def _book_guard_lock(self) -> threading.RLock:
+        lock = getattr(self, "_book_op_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            self._book_op_lock = lock
+        return lock
+
+    def _reap_zombie_tape(self, req_id: int, now: float | None = None) -> None:
+        """迟到/作废的逐笔流若在 HMDS->CCP 切换后继续推送，按单 req_id 节流补发 cancelTickByTickData。"""
+        rid = int(req_id)
+        if rid <= 0 or not self.is_connected() or self._session is None:
+            return
+        t = time.monotonic() if now is None else float(now)
+        with self._lock:
+            if rid == self._book_tape_req:
+                return
+            zombies = getattr(self, "_book_zombie_cancels", None)
+            if zombies is None:
+                zombies = {}
+                self._book_zombie_cancels = zombies
+            last_sent = float(zombies.get(rid, 0.0) or 0.0)
+            if last_sent > 0.0 and t - last_sent < 1.0:
+                return
+            zombies[rid] = t
+            if len(zombies) > 128:
+                cutoff = t - 120.0
+                self._book_zombie_cancels = {k: v for k, v in zombies.items() if v == 0.0 or v >= cutoff}
+        self._send("cancelTickByTickData", rid, now=t)
+
     def _sync_book(self, now: float) -> None:
         """逐笔只订 book 里的那一只。深度摆盘已关闭，这里不发 reqMktDepth。
 
         旧订阅如果还在，先按 isSmartDepth=True 取消一次。IB 同时最多 3 条深度，
         取消和订阅的标志不一致时名额不会放开，换股再订就会 309。310 是「找不到这条订阅」。
         """
-        symbol = self._book_symbol
-        if not symbol or not self.is_connected() or self._session is None:
-            self._cancel_book(now)
-            return
-        self._cancel_depth(now)
-        if self._book_tape_req is not None:
-            return
-        if now < self._book_backoff_until.get(symbol, 0.0):
-            return
-        if now < self._book_req_cooldown_until.get(symbol, 0.0):
-            return
-        try:
-            from ibapi.contract import Contract
-        except ImportError:
-            self._book_reason = "行情库不可用"
-            return
-        contract = Contract()
-        contract.symbol = ib_symbol(symbol)
-        contract.secType = "STK"
-        contract.exchange = "SMART"
-        contract.currency = "USD"
-        tape_id = self._next_req()
-        use_hist = symbol not in self._book_no_hist_symbols
-        num_ticks = 20 if use_hist else 0
-        with self._lock:
-            self._book_tape_gen += 1
-            gen = self._book_tape_gen
-            self._book_tape_req = tape_id
-            self._book_tape_reqs[tape_id] = (gen, symbol, use_hist)
-        tape_ok = self._send("reqTickByTickData", tape_id, contract, "AllLast", num_ticks, False, now=now)
-        if not tape_ok:
+        with self._book_guard_lock():
+            symbol = self._book_symbol
+            if not symbol or not self.is_connected() or self._session is None:
+                self._cancel_book(now)
+                return
+            self._cancel_depth(now)
+            if self._book_tape_req is not None:
+                return
+            if now < self._book_backoff_until.get(symbol, 0.0):
+                return
+            if now < self._book_req_cooldown_until.get(symbol, 0.0):
+                return
+            try:
+                from ibapi.contract import Contract
+            except ImportError:
+                self._book_reason = "行情库不可用"
+                return
+            contract = Contract()
+            contract.symbol = ib_symbol(symbol)
+            contract.secType = "STK"
+            contract.exchange = "SMART"
+            contract.currency = "USD"
+            tape_id = self._next_req()
+            use_hist = symbol not in self._book_no_hist_symbols
+            num_ticks = 20 if use_hist else 0
             with self._lock:
-                if self._book_tape_req == tape_id:
-                    self._book_tape_req = None
-                self._book_tape_reqs.pop(tape_id, None)
-            self._book_available = False
-            self._book_reason = "逐笔请求未发出"
-            return
-        self._book_req_cooldown_until[symbol] = now + 15.0
+                self._book_tape_gen += 1
+                gen = self._book_tape_gen
+                self._book_tape_req = tape_id
+                self._book_tape_reqs[tape_id] = (gen, symbol, use_hist)
+                if len(self._book_tape_reqs) > 64:
+                    for old_id in list(self._book_tape_reqs.keys())[:-64]:
+                        if old_id != tape_id:
+                            self._book_tape_reqs.pop(old_id, None)
+            tape_ok = self._send("reqTickByTickData", tape_id, contract, "AllLast", num_ticks, False, now=now)
+            if not tape_ok:
+                with self._lock:
+                    if self._book_tape_req == tape_id:
+                        self._book_tape_req = None
+                    self._book_tape_reqs.pop(tape_id, None)
+                self._book_available = False
+                self._book_reason = "逐笔请求未发出"
+                return
+            self._book_req_cooldown_until[symbol] = now + 15.0
 
     def _request_depth(self, contract: Any, now: float) -> bool:
         """深度默认不走这里。选股同步不会调用。
@@ -511,17 +547,24 @@ class IbapiBookTapeMixin:
         self._book_asks = []
 
     def _cancel_book(self, now: float) -> None:
-        self._cancel_depth(now)
-        with self._lock:
-            req_id = self._book_tape_req
-            self._book_tape_gen += 1
-            self._book_tape_req = None
-            self._book_ticks = []
-            self._book_available = False
-            if not self._book_symbol:
-                self._book_reason = ""
-        if req_id is not None:
-            self._send("cancelTickByTickData", req_id, now=now)
+        with self._book_guard_lock():
+            self._cancel_depth(now)
+            with self._lock:
+                req_id = self._book_tape_req
+                self._book_tape_gen += 1
+                self._book_tape_req = None
+                self._book_ticks = []
+                self._book_available = False
+                if not self._book_symbol:
+                    self._book_reason = ""
+                if req_id is not None:
+                    zombies = getattr(self, "_book_zombie_cancels", None)
+                    if zombies is None:
+                        zombies = {}
+                        self._book_zombie_cancels = zombies
+                    zombies[int(req_id)] = 0.0
+            if req_id is not None:
+                self._send("cancelTickByTickData", req_id, now=now)
 
     def _on_depth(self, req_id: int, position: int, operation: int, side: int, price: float, size: float) -> None:
         if req_id != self._book_depth_req or price <= 0:
@@ -570,73 +613,81 @@ class IbapiBookTapeMixin:
     def _on_tape_hist(self, req_id: int, ticks: list[Any], done: bool) -> None:
         from ibkr_engine.picks_market import classify_tape_direction, tape_day_and_clock
 
+        reap_stale = False
         with self._lock:
             meta = self._book_tape_reqs.get(int(req_id))
             if not meta:
-                return
-            gen, sym, _use_hist = meta
-            if gen != self._book_tape_gen or sym != self._book_symbol or int(req_id) != self._book_tape_req:
-                return
-            realtime, _bid, _ask, _fresh = self._tape_realtime_and_bbo_locked(sym)
-            hist_bag = self._book_hist_keys.setdefault((gen, sym), {})
-            max_ts = self._book_hist_max_ts.get((gen, sym), 0)
-            parsed: list[dict[str, Any]] = []
-            for raw in ticks or []:
-                price = float(getattr(raw, "price", 0.0) or 0.0)
-                if price <= 0:
-                    continue
-                size = ib_size(getattr(raw, "size", 0))
-                ex = str(getattr(raw, "exchange", "") or "")
-                when = getattr(raw, "time", 0)
-                attrib = getattr(raw, "tickAttribLast", None)
-                special = str(getattr(raw, "specialConditions", "") or "")
-                unreported = bool(getattr(attrib, "unreported", False))
-                past_limit = bool(getattr(attrib, "pastLimit", False))
-                regular = (not unreported) and (not past_limit)
-                day, text = tape_day_and_clock(when)
-                ts_sec = self._tape_ts_sec(when)
-                parsed.append(
-                    {
-                        "day": day,
-                        "t": text,
-                        "ts": ts_sec,
-                        "px": price,
-                        "q": size,
-                        "ex": ex,
-                        "regular": regular,
-                        "unreported": unreported,
-                        "past_limit": past_limit,
-                        "cond": special,
-                    }
-                )
-                key = (ts_sec, round(price, 4), round(size, 4), ex)
-                hist_bag[key] = hist_bag.get(key, 0) + 1
-                if ts_sec > max_ts:
-                    max_ts = ts_sec
-            self._book_hist_max_ts[(gen, sym)] = max_ts
-            prev_by_day: dict[str, tuple[float, str]] = {}
-            for item in parsed:
-                if item["regular"]:
-                    prev_px, prev_dir = prev_by_day.get(item["day"], (None, "N"))
-                    d = classify_tape_direction(
-                        item["px"],
-                        allow_quote=False,
-                        realtime=realtime,
-                        prev_price=prev_px,
-                        prev_dir=prev_dir,
+                reap_stale = int(req_id) != self._book_tape_req
+            else:
+                gen, sym, _use_hist = meta
+                if gen != self._book_tape_gen or sym != self._book_symbol or int(req_id) != self._book_tape_req:
+                    reap_stale = True
+            if reap_stale:
+                pass
+            else:
+                realtime, _bid, _ask, _fresh = self._tape_realtime_and_bbo_locked(sym)
+                hist_bag = self._book_hist_keys.setdefault((gen, sym), {})
+                max_ts = self._book_hist_max_ts.get((gen, sym), 0)
+                parsed: list[dict[str, Any]] = []
+                for raw in ticks or []:
+                    price = float(getattr(raw, "price", 0.0) or 0.0)
+                    if price <= 0:
+                        continue
+                    size = ib_size(getattr(raw, "size", 0))
+                    ex = str(getattr(raw, "exchange", "") or "")
+                    when = getattr(raw, "time", 0)
+                    attrib = getattr(raw, "tickAttribLast", None)
+                    special = str(getattr(raw, "specialConditions", "") or "")
+                    unreported = bool(getattr(attrib, "unreported", False))
+                    past_limit = bool(getattr(attrib, "pastLimit", False))
+                    regular = (not unreported) and (not past_limit)
+                    day, text = tape_day_and_clock(when)
+                    ts_sec = self._tape_ts_sec(when)
+                    parsed.append(
+                        {
+                            "day": day,
+                            "t": text,
+                            "ts": ts_sec,
+                            "px": price,
+                            "q": size,
+                            "ex": ex,
+                            "regular": regular,
+                            "unreported": unreported,
+                            "past_limit": past_limit,
+                            "cond": special,
+                        }
                     )
-                    prev_by_day[item["day"]] = (item["px"], d)
-                else:
-                    d = "N"
-                item["dir"] = d
-            for item in parsed:
-                self._book_ticks.insert(0, item)
-            del self._book_ticks[60:]
-            if self._book_ticks:
-                self._book_available = True
-                self._book_reason = ""
-            elif done:
-                self._book_reason = ""
+                    key = (ts_sec, round(price, 4), round(size, 4), ex)
+                    hist_bag[key] = hist_bag.get(key, 0) + 1
+                    if ts_sec > max_ts:
+                        max_ts = ts_sec
+                self._book_hist_max_ts[(gen, sym)] = max_ts
+                prev_by_day: dict[str, tuple[float, str]] = {}
+                for item in parsed:
+                    if item["regular"]:
+                        prev_px, prev_dir = prev_by_day.get(item["day"], (None, "N"))
+                        d = classify_tape_direction(
+                            item["px"],
+                            allow_quote=False,
+                            realtime=realtime,
+                            prev_price=prev_px,
+                            prev_dir=prev_dir,
+                        )
+                        prev_by_day[item["day"]] = (item["px"], d)
+                    else:
+                        d = "N"
+                    item["dir"] = d
+                for item in parsed:
+                    self._book_ticks.insert(0, item)
+                del self._book_ticks[60:]
+                if self._book_ticks:
+                    self._book_available = True
+                    self._book_reason = ""
+                elif done:
+                    self._book_reason = ""
+        if reap_stale:
+            self._reap_zombie_tape(int(req_id))
+            return
 
     def _on_tape(
         self,
@@ -659,68 +710,73 @@ class IbapiBookTapeMixin:
         past_limit = bool(getattr(attrib, "pastLimit", False))
         regular = (not unreported) and (not past_limit)
 
+        reap_stale = False
         with self._lock:
             meta = self._book_tape_reqs.get(int(req_id))
             if meta:
                 gen, sym, _ = meta
                 if gen != self._book_tape_gen or sym != self._book_symbol or req_id != self._book_tape_req:
-                    return
+                    reap_stale = True
             elif req_id != self._book_tape_req:
-                return
+                reap_stale = True
             else:
                 gen = self._book_tape_gen
                 sym = self._book_symbol
 
-            # 仅跳过回补边界内（ts <= hist_max_ts）与 historicalTicksLast 重叠的同指纹首包，不误删实时连续同秒同价成交。
-            hist_max = self._book_hist_max_ts.get((gen, sym), 0)
-            if hist_max > 0 and ts_sec <= hist_max:
-                bag = self._book_hist_keys.get((gen, sym))
-                key = (ts_sec, round(price, 4), round(size, 4), exchange)
-                if bag and bag.get(key, 0) > 0:
-                    bag[key] -= 1
-                    return
+            if not reap_stale:
+                # 仅跳过回补边界内（ts <= hist_max_ts）与 historicalTicksLast 重叠的同指纹首包，不误删实时连续同秒同价成交。
+                hist_max = self._book_hist_max_ts.get((gen, sym), 0)
+                if hist_max > 0 and ts_sec <= hist_max:
+                    bag = self._book_hist_keys.get((gen, sym))
+                    key = (ts_sec, round(price, 4), round(size, 4), exchange)
+                    if bag and bag.get(key, 0) > 0:
+                        bag[key] -= 1
+                        return
 
-            realtime, bid, ask, fresh = self._tape_realtime_and_bbo_locked(sym)
-            prev_px = None
-            prev_dir = "N"
-            if regular:
-                for row in self._book_ticks:
-                    if row.get("regular", True) and (not day or not row.get("day") or row.get("day") == day):
-                        prev_px = float(row.get("px") or 0) or None
-                        prev_dir = str(row.get("dir") or "N")
-                        break
-            direction = (
-                classify_tape_direction(
-                    price,
-                    bid=bid,
-                    ask=ask,
-                    allow_quote=fresh,
-                    realtime=realtime,
-                    prev_price=prev_px,
-                    prev_dir=prev_dir,
+                realtime, bid, ask, fresh = self._tape_realtime_and_bbo_locked(sym)
+                prev_px = None
+                prev_dir = "N"
+                if regular:
+                    for row in self._book_ticks:
+                        if row.get("regular", True) and (not day or not row.get("day") or row.get("day") == day):
+                            prev_px = float(row.get("px") or 0) or None
+                            prev_dir = str(row.get("dir") or "N")
+                            break
+                direction = (
+                    classify_tape_direction(
+                        price,
+                        bid=bid,
+                        ask=ask,
+                        allow_quote=fresh,
+                        realtime=realtime,
+                        prev_price=prev_px,
+                        prev_dir=prev_dir,
+                    )
+                    if regular
+                    else "N"
                 )
-                if regular
-                else "N"
-            )
-            self._book_ticks.insert(
-                0,
-                {
-                    "day": day,
-                    "t": text,
-                    "ts": ts_sec,
-                    "px": price,
-                    "q": size,
-                    "ex": exchange,
-                    "dir": direction,
-                    "regular": regular,
-                    "unreported": unreported,
-                    "past_limit": past_limit,
-                    "cond": special,
-                },
-            )
-            del self._book_ticks[60:]
-            self._book_available = True
-            self._book_reason = ""
+                self._book_ticks.insert(
+                    0,
+                    {
+                        "day": day,
+                        "t": text,
+                        "ts": ts_sec,
+                        "px": price,
+                        "q": size,
+                        "ex": exchange,
+                        "dir": direction,
+                        "regular": regular,
+                        "unreported": unreported,
+                        "past_limit": past_limit,
+                        "cond": special,
+                    },
+                )
+                del self._book_ticks[60:]
+                self._book_available = True
+                self._book_reason = ""
+        if reap_stale:
+            self._reap_zombie_tape(int(req_id))
+            return
 
     def _note_book_error(
         self, req_id: int | None, code: int, message: str, *, now: float | None = None

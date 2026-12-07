@@ -159,6 +159,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self.cfg = cfg
         self.monitor = RequestMonitor(cfg.pacing_per_sec, cfg.pacing_per_min)
         self._lock = threading.Lock()
+        self._book_op_lock = threading.RLock()
         self._quotes: dict[str, Quote] = {}
         self._positions: dict[str, Position] = {}
         self._orders: dict[str, ObservedOrder] = {}
@@ -261,6 +262,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._book_no_hist_symbols: set[str] = set()
         self._book_hist_keys: dict[tuple[int, str], dict[tuple[int, float, float, str], int]] = {}
         self._book_hist_max_ts: dict[tuple[int, str], int] = {}
+        self._book_zombie_cancels: dict[int, float] = {}
         self._recent_cancelled_mkt: dict[int, tuple[float, str]] = {}
         self._book_bids: list[dict[str, float]] = []
         self._book_asks: list[dict[str, float]] = []
@@ -852,6 +854,23 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             return
         if req_id is not None and req_id >= 0 and self._chat_contract_error(int(req_id), code, message):
             return
+        if (
+            code in (300, 10168)
+            and req_id is not None
+            and int(req_id) > 0
+            and int(req_id) != self._book_tape_req
+        ):
+            cancelled_method = self._consume_recent_cancel(int(req_id), now)
+            if cancelled_method is not None:
+                self._suppressed_late_cancel_errors += 1
+                log.debug(
+                    "忽略已取消行情/逐笔的迟到回报 req=%s method=%s code=%s count=%s",
+                    req_id,
+                    cancelled_method,
+                    code,
+                    self._suppressed_late_cancel_errors,
+                )
+                return
         if self._note_book_error(req_id, code, message, now=now):
             self.monitor.note_error(code, key=f"book-{code}", message=f"盘口 req={req_id}：{message}")
             return
@@ -1038,6 +1057,10 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                     self._send("cancelMktData", req_id)
                 for req_id in self.detail.open_hist_ids():
                     self._send("cancelHistoricalData", req_id)
+                if self._book_tape_req is not None:
+                    self._send("cancelTickByTickData", self._book_tape_req)
+                if self._book_depth_req is not None and self._book_depth_cancel_pending != self._book_depth_req:
+                    self._send("cancelMktDepth", self._book_depth_req, True)
             except Exception:
                 log.exception("取消 IB 订阅时出错")
         self._connected = False

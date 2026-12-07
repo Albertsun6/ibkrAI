@@ -89,8 +89,67 @@ _RANGE_PAIR = re.compile(r"(?:高低点|日内区间|区间|波动|范围)\s*(?:
 _NUM_BOTH_PAIR = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*(?:到|至|~|-|—)\s*([0-9]+(?:\.[0-9]+)?)")
 
 
+_COLLOQ_UNIT_PRICE = re.compile(
+    r"(?:以|按|在|挂)?\s*\$\s*([0-9]+(?:\.[0-9]+)?)|(?:以|按|在|挂)?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:块钱|块|元|美元|美金|刀)(?:每股|一股|一张)?"
+)
+_COLLOQ_PREP_PRICE = re.compile(
+    r"(?:以|按)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:的价格|价位|价)?(?=\s*(?:买入|卖出|买|卖|平仓|清仓|开多|开空|做多|做空)|$)"
+    r"|([0-9]+(?:\.[0-9]+)?)\s*(?:的价格|价位)"
+)
+_DATE_STRIP_RES = (
+    re.compile(r"(?<!\d)20\d{2}(?:0[1-9]|1[0-2])(?:[0-2]\d|3[01])(?!\d)"),
+    re.compile(r"20\d{2}\s*[年\-/\.]\s*\d{1,2}\s*[月\-/\.]\s*\d{1,2}\s*[日号]?"),
+    re.compile(r"(?<!\d)\d{1,2}\s*月\s*\d{1,2}\s*[日号]"),
+    re.compile(r"(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:[0-2]\d|3[01])(?!\d)"),
+)
+
+
 def _extract_limit_match(text: str) -> re.Match[str] | None:
     return _LIMIT.search(text) or _LIMIT_HOMOPHONE.search(text)
+
+
+def _extract_colloquial_limit_px(norm: str, *, symbol: str, is_opt: bool) -> float | None:
+    """在显式「限价」缺失且已明确股/张数或平仓意图时，从剩余文本提取唯一口语限价（如 50块 / $50 / 以50卖出）。"""
+    scrubbed = norm
+    strip_res = [
+        *_DATE_STRIP_RES,
+        _STOP_LIMIT,
+        _TAKE_PROFIT,
+        _STOP_TRIG,
+        _UND_COND,
+        _GEN_PX_COND,
+        _TRIGGER,
+        _PCT_COND,
+        _VOL_COND,
+        _TRAIL_PCT,
+        _TRAIL_AMT,
+        _LMT_OFFSET,
+        _RANGE_LOW,
+        _RANGE_HIGH,
+        _RANGE_PAIR,
+        _QTY_STK,
+        _QTY_OPT,
+    ]
+    if is_opt:
+        strip_res.append(_OPT_STRIKE)
+    for pat in strip_res:
+        scrubbed = pat.sub(" ", scrubbed)
+    if symbol:
+        scrubbed = re.sub(rf"(?<![A-Za-z0-9.]){re.escape(symbol)}(?![A-Za-z0-9])", " ", scrubbed, flags=re.IGNORECASE)
+
+    found: list[float] = []
+    for pat in (_COLLOQ_UNIT_PRICE, _COLLOQ_PREP_PRICE):
+        for m in pat.finditer(scrubbed):
+            raw_num = next((g for g in m.groups() if g), "")
+            if not raw_num:
+                continue
+            try:
+                val = float(raw_num)
+            except ValueError:
+                continue
+            if val > 0 and not any(abs(val - x) <= 1e-6 for x in found):
+                found.append(val)
+    return found[0] if len(found) == 1 else None
 
 
 _DEICTIC_CURRENT_RE = re.compile(r"(?:这只|这支|当前(?:这只|这支|标的|股票)?|该股|此股|手头这只)")
@@ -212,19 +271,19 @@ def parse_voice_order(
             return {"ok": False, "partial": payload, "message": "持仓止盈止损 OCA 需要同时说出止盈价和止损触发价"}
         return {"ok": True, "payload": payload, "message": ""}
 
-    # 1.5) 先识别盘口报价模式并剥离，避免「买一/卖一」污染买卖方向判断
+    # 1.5) 先识别盘口报价模式并剥离，避免「买一/卖一」污染买卖方向判断（排除「卖100股/买1张」等数量表达）
     upper_norm = norm.upper()
     price_mode = ""
-    if "买一" in norm or "买1" in norm or re.search(r"\bBID\b", upper_norm):
+    if re.search(r"买[一1](?:价)?(?![0-9股张手份])", norm) or re.search(r"\bBID\b", upper_norm):
         price_mode = "bid"
-    elif "卖一" in norm or "卖1" in norm or re.search(r"\bASK\b", upper_norm):
+    elif re.search(r"卖[一1](?:价)?(?![0-9股张手份])", norm) or re.search(r"\bASK\b", upper_norm):
         price_mode = "ask"
     elif "对手价" in norm or re.search(r"\bNATURAL\b", upper_norm):
         price_mode = "natural"
     elif "中间价" in norm or "中位价" in norm or re.search(r"\bMID\b", upper_norm):
         price_mode = "mid"
     side_text = re.sub(
-        r"买[一1](?:价)?|卖[一1](?:价)?|\b(?:BID|ASK|NATURAL|MID)\b|对手价|中间价|中位价",
+        r"买[一1](?:价)?(?![0-9股张手份])|卖[一1](?:价)?(?![0-9股张手份])|\b(?:BID|ASK|NATURAL|MID)\b|对手价|中间价|中位价",
         "",
         norm,
         flags=re.IGNORECASE,
@@ -314,6 +373,8 @@ def parse_voice_order(
             opt_stop_px = float(trig_m.group(1)) if trig_m else None
             if sl_lmt_m:
                 limit_px = float(sl_lmt_m.group(1))
+        if opt_otype == "LMT" and limit_px is None and not price_mode and (qty is not None or is_close):
+            limit_px = _extract_colloquial_limit_px(norm, symbol=symbol, is_opt=True)
         payload = {
             "symbol": symbol,
             "sec_type": "OPT",
@@ -433,6 +494,8 @@ def parse_voice_order(
         sl_lmt_m = _STOP_LIMIT.search(norm)
         if sl_lmt_m:
             limit_px = float(sl_lmt_m.group(1))
+    if order_type == "LMT" and limit_px is None and not price_mode and (qty is not None or is_close):
+        limit_px = _extract_colloquial_limit_px(norm, symbol=symbol, is_opt=False)
 
     payload = {
         "symbol": symbol,

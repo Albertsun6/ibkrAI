@@ -154,6 +154,7 @@ def register_desk_routes(
             symbols=list(body.get("symbols") or []),
             indices=bool(body.get("indices")),
             book=str(body.get("book") or ""),
+            tab_id=str(body.get("tab_id") or ""),
         )
 
     @app.get("/api/picks/quotes")

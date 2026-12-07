@@ -58,6 +58,9 @@ _CANCEL_ID_RE = re.compile(r"(?:撤单|撤销|撤掉|取消)(?:第|号|委托|�
 _AMEND_ID_RE = re.compile(
     r"(?:改价|修改|调整)(?:第|号|委托|挂单|订单|\s)*([0-9]{1,9})[^0-9]{0,12}(?:到|为|成|限价)?\s*([0-9]+(?:\.[0-9]+)?)"
 )
+_ORDER_ACTION_CUE_RE = re.compile(
+    r"(?:撤单|撤销|撤掉|取消|全撤|改价|改单|修改|改成|改为|调到|调成|调高|调低|上调|下调)"
+)
 _PRIMARY_ACT_RE = re.compile(r"(?:买入|卖出|做多|做空|平仓|清仓|全平|撤单|撤销|撤掉|取消(?:挂单|委托|订单)?|改价|改单|修改(?:挂单|委托|订单)?)")
 _TICKER_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9.])([A-Za-z]{1,5}(?:\.[A-Z])?)(?![A-Za-z0-9])")
 
@@ -312,6 +315,7 @@ async def _call_local_intent_llm(
         "你是本机证券语音指令槽位抽取器，不生成对话，不调用工具。"
         "仅依据用户原话和当前界面上下文提取严格 JSON。"
         "禁止猜数字或自创股票代码；若用户原话未指定股票代码/名称（或说「这只/当前」）且上下文提供非空 symbol，则填该上下文 symbol，否则留空。"
+        "intent_kind='order_action' 仅限明确包含「撤单/取消/改价/改单/修改委托」的既有挂单操作；凡是新建买入/卖出/平仓口令（含「五十块卖一百股CRWV」这类口语报价）一律设 intent_kind='order_create' 并填入 limit_price。"
         "若用户说「现价买入/卖出」且未给出具体金额，设 use_realtime_bbo=true, limit_price=null。"
         "非固定交易/行权测算/改撤指令（如行情分析、比较、新闻、闲聊）设 intent_kind='unsupported_complex'。"
     )
@@ -614,6 +618,32 @@ async def dispatch_local_fixed_intent(
             "utterance": text,
             "message": str(slots.get("reason") or "本地模型仅处理固定下单/改撤/查询口令；复杂分析请手动切换云端模型"),
         }
+
+    if kind == "order_action" and not _ORDER_ACTION_CUE_RE.search(text):
+        has_trade_cue = (
+            str(slots.get("side") or "").strip().upper() in {"BUY", "SELL"}
+            or any(w in norm for w in ("买", "卖", "平仓", "清仓", "全平"))
+        )
+        if has_trade_cue:
+            slots = dict(slots)
+            if slots.get("limit_price") in (None, "", 0) and slots.get("new_limit_price") not in (None, "", 0):
+                slots["limit_price"] = slots.get("new_limit_price")
+            slots["new_limit_price"] = None
+            if not str(slots.get("side") or "").strip():
+                if "卖" in norm and "买" not in norm:
+                    slots["side"] = "SELL"
+                elif "买" in norm and "卖" not in norm:
+                    slots["side"] = "BUY"
+            kind = "order_create"
+        else:
+            fallback_msg = parsed.get("message") if isinstance(parsed, dict) and parsed.get("partial") else ""
+            return {
+                "ok": False,
+                "tier": "tier1",
+                "status": "rejected",
+                "utterance": text,
+                "message": str(fallback_msg or "未识别到明确的撤单或改价动作；如需新建买卖委托请说明买/卖方向、数量与限价"),
+            }
 
     if kind == "order_action":
         trace_err = _trace_slots_or_error(text, slots, names=names, frozen_symbol=frozen_symbol)
