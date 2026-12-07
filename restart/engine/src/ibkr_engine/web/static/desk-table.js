@@ -691,13 +691,20 @@
     opts = opts || {};
     if (mode === "positions") {
       var row = opts.row;
-      if (!row || row.is_total || row._isGroup) return "";
-      return '<span class="pos-acts">' +
-        '<button type="button" class="pos-btn close" data-book-act="close">平仓</button>' +
-        '<button type="button" class="pos-btn buy" data-book-act="buy">买</button>' +
-        '<button type="button" class="pos-btn sell" data-book-act="sell">卖</button>' +
-        '<button type="button" class="pos-btn opt" data-book-act="opt">期权</button>' +
-        "</span>";
+      if (!row || row.is_total) return "";
+      var pSym = esc(normSym(opts.symbol || (row && row.symbol)));
+      if (!pSym) return "";
+      var pStar = !!opts.followed;
+      var pStarBtn = '<button type="button" class="row-star' + (pStar ? " on" : "") + '" data-bstar="' + pSym +
+        '" title="' + (pStar ? "取消关注" : "加入关注") + '" aria-label="' + (pStar ? "取消关注" : "加入关注") + '">' + (pStar ? "★" : "☆") + "</button>";
+      var pMvKey = esc(opts.moveKey || "");
+      var pMvBtns = (opts.showMove !== false && pMvKey)
+        ? '<span class="picks-mv">' +
+          '<button type="button" class="row-mv" data-pos-move="-1" data-pos-mv="' + pMvKey + '" title="上移">↑</button>' +
+          '<button type="button" class="row-mv" data-pos-move="1" data-pos-mv="' + pMvKey + '" title="下移">↓</button>' +
+          "</span>"
+        : "";
+      return '<span class="pos-acts">' + pStarBtn + pMvBtns + "</span>";
     }
     var rawSym = String(opts.symbol == null ? "" : opts.symbol).trim();
     var rawAttr = esc(rawSym);

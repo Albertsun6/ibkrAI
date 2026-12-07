@@ -1298,7 +1298,8 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
   min-width: 0;
 }
 .qt thead th[data-k="act"] { cursor: default; }
-#desk-tbl .pos-acts .row-star { margin-right: 0; }
+#desk-tbl .pos-acts .row-star,
+#vBooks .qt .pos-acts .row-star { margin-right: 0; }
 .picks-mv { display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; }
 .pos-btn.opt { border-color: var(--c-brand); color: var(--c-brand); }
 .top-order-btn {
@@ -3153,20 +3154,8 @@ body.panel-body.desk-body {
 .ord-cond, .ord-note { display: inline-block; max-width: 144px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--c-text-2); }
 .link-btn { border: 0; background: transparent; padding: 0; color: var(--c-brand); cursor: pointer; font: inherit; text-decoration: underline; }
 
-/* 2026-12-07 通宵沙箱多视口巡检视觉打磨：冻结操作列防遮挡、委托筛选折行、AI胶囊避让下单抽屉与等宽数值 */
+/* 2026-12-07 通宵沙箱多视口巡检视觉打磨：委托筛选折行、AI胶囊避让下单抽屉与等宽数值 */
 #vBooks #books-tabs { flex-wrap: wrap; row-gap: 6px; padding: 2px 0; overflow-x: visible; }
-#vBooks .qt th[data-k="act"],
-#vBooks .qt td[data-k="act"] {
-  position: sticky;
-  right: 0;
-  z-index: 2;
-  background: var(--c-bg);
-  border-left: 1px solid var(--c-head-line);
-}
-#vBooks .qt thead th[data-k="act"] { z-index: 4; background: var(--c-head); }
-#vBooks .qt tbody tr:hover td[data-k="act"] { background: var(--c-hover); }
-#vBooks .qt tbody tr.sel td[data-k="act"] { background: var(--c-active); }
-#vBooks .qt tbody tr.tot td[data-k="act"] { background: var(--c-head); }
 body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
   right: 408px;
   left: auto;
