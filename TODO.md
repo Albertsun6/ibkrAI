@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`a551b66`+（`origin/main` 已合入 PR `#2`–`#23` 与 `ADR-0001`–`ADR-0012`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`37f797c`+（`origin/main` 已合入 PR `#2`–`#26` 与 `ADR-0001`–`ADR-0013`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -10,6 +10,7 @@
 - [ ] **实测 AI Tier-0 快车道与 Gemini 4 悬浮胶囊 / AudioWorklet 双工语音**：在实盘只读面板验收 `ADR-0004`–`ADR-0007`（Tier-0 零模型快车道、21 项受控工具、Live `AudioWorklet` 双工通话与既有引擎挂单改撤预览）；如需离线本地备选通道，再按需启动 `restart/engine/scripts/local_llm.sh`
 - [x] **批量关闭已落地 GitHub Issues**：2026-12-06 经峰哥确认关闭已落地历史 Issue（当前仓库 GitHub Open Issues 已清零，以下保留内部实测与决策追踪）
 - [x] **未知 API 错误码治理与专业消息中心升级**：纳管 IB `2150` 良性衍生值码与 `2148` 保证金缓冲提醒（脱敏账户号、不触发 `api_health: degraded`、与引擎 `margin:*` 去重并自动退役历史 `api-unknown:*`）；升级消息中心（顶栏下方防遮挡、三级语义色条、分类筛选与标的直达）；4 个临界门禁文件（`ibapi_session.py`/`web/app.py`/`desk.js`/`order-ticket.js`）均已拆弹留足余量
+- [x] **实盘限流配置对齐（`360/min`）与 `api_health` 误报治理**：将 `engine.yaml` `pacing_per_min` 从旧值 `120` 对齐至 `ADR-0013` 口径 `360`；纳管 IB `2151`（信息码）与 `2110`（断连自动恢复 `connectivity/warn`）并退役旧 `api-unknown:*` 告警；在 `ibapi_session` / `detail_feed` / `api_health` 全链路压制主动 `cancelHistoricalData` 触发的迟到 `162` 回执
 
 ## 2. 待美股开盘时段实测验收（周中）
 
@@ -66,6 +67,10 @@
 
 ## 7. 近期已完成里程碑（2026-12-04 ~ 12-07，已合入 `origin/main`）
 
+- **代码定位引擎、期权链真值架构与消息中心升级（PR `#24`–`#26`，`ADR-0013`）**：
+  - PR `#26`：落地零依赖代码定位引擎 `scripts/code_index.py`（`locate` / `outline` / `impact` / `sync`）、自动同步 `.agents/CODE_MAP.md`、后端 `web/http_helpers.py` 与前端 `window.DeskCore` 公共底座去重，以及索引零漂移与大文件单向棘轮门禁
+  - `ADR-0013`（PR `#25`）：落地期权链两阶段真值合约目录（`reqSecDefOptParams` + 单到期日 `reqContractDetails`）、按 `conId` 隔离的视口差分流与只读 WS 推送、`-1` 撤盘安全门及双层令牌桶限流（`360/min` 仅计新开）与 95 线原子账本
+  - PR `#24`：纳管 IB `2148`/`2150` 与账户号脱敏、升级分级消息中心（顶栏下方防遮挡/三级色条/分类筛选）、临界文件瘦身及图表成交量均线与归因紧凑列增强
 - **实时架构、网关防死锁与桌面表格大一统（PR `#12`–`#21`，`ADR-0009`–`ADR-0012`）**：
   - `ADR-0009`（PR `#12`–`#16`）：24GB 本机回环语音下单（`18081+18082`）、统一右侧交易抽屉、免填行权价复用与逐笔僵尸流治理
   - `ADR-0010`（PR `#17`）：美股 `23×5` 全时段架构升级（`us_session.py`）与 API 协议契约漂移自愈（`api_health.py`）

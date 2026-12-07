@@ -317,10 +317,12 @@ def _is_pacing_error(message: str) -> bool:
 
 
 def _is_permission_error(code: int, message: str) -> bool:
-    if int(code) in (162, 354, 10187, 10089, 10090):
-        return True
     msg = str(message or "")
     low = msg.lower()
+    if int(code) == 162 and ("historical data query cancelled" in low or "query cancelled" in low):
+        return False
+    if int(code) in (162, 354, 10187, 10089, 10090):
+        return True
     return (
         "permission" in low
         or "subscription" in low

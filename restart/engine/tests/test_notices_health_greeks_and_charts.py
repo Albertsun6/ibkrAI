@@ -10,9 +10,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+import yaml
 
 from ibkr_engine.api_health import ApiHealthTracker
 from ibkr_engine.chart_math import annotate
+from ibkr_engine.constants import DEFAULT_PACING_PER_MIN, DEFAULT_PACING_PER_SEC
+from ibkr_engine.ib import detail_feed
 from ibkr_engine.ib.ibapi_session import IbapiBroker
 from ibkr_engine.models import Position
 
@@ -204,3 +207,147 @@ console.log("ok");
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert "ok" in proc.stdout
+
+
+def test_engine_yaml_pacing_matches_constants_adr0013(cfg):
+    raw = yaml.safe_load((ROOT / "config" / "engine.yaml").read_text(encoding="utf-8"))
+    ib_raw = raw["ib"]
+    assert float(ib_raw["pacing_per_sec"]) == pytest.approx(DEFAULT_PACING_PER_SEC)
+    assert float(ib_raw["pacing_per_min"]) == pytest.approx(DEFAULT_PACING_PER_MIN)
+    assert cfg.pacing_per_sec == pytest.approx(DEFAULT_PACING_PER_SEC)
+    assert cfg.pacing_per_min == pytest.approx(DEFAULT_PACING_PER_MIN)
+
+
+def test_ib2151_ib2110_and_162_hist_cancel_governance(tmp_path, engine, cfg):
+    anom_path = tmp_path / "api_anomalies.json"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    anom_path.write_text(
+        json.dumps(
+            {
+                "updated_at": now_iso,
+                "anomalies": [
+                    {
+                        "key": "ib:2151:global",
+                        "source": "ibkr",
+                        "category": "unknown_new_code",
+                        "severity": "alarm",
+                        "code": "2151",
+                        "count": 4,
+                        "first_at": now_iso,
+                        "last_at": now_iso,
+                        "sample_message": "Positions info is not available yet.",
+                    },
+                    {
+                        "key": "ib:2110:global",
+                        "source": "ibkr",
+                        "category": "unknown_new_code",
+                        "severity": "alarm",
+                        "code": "2110",
+                        "count": 2,
+                        "first_at": now_iso,
+                        "last_at": now_iso,
+                        "sample_message": "Connectivity between Trader Workstation and server is broken. It will be restored automatically.",
+                    },
+                    {
+                        "key": "ib:162:global",
+                        "source": "ibkr",
+                        "category": "pacing_or_cap",
+                        "severity": "warn",
+                        "code": "162",
+                        "count": 32,
+                        "first_at": now_iso,
+                        "last_at": now_iso,
+                        "sample_message": "Historical Market Data Service error message:API historical data query cancelled: 1052",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    tracker = ApiHealthTracker(tmp_path)
+    snap = tracker.snapshot()
+    by_code = {r["code"]: r for r in snap["anomalies"]}
+    assert "2151" not in by_code
+    assert "162" not in by_code
+    assert "2110" in by_code
+    assert by_code["2110"]["category"] == "connectivity"
+    assert by_code["2110"]["severity"] == "warn"
+    assert tracker.summary()["unknown_code_count"] == 0
+    assert tracker.summary()["status"] == "ok"
+
+    # 新到 2151 与主动取消历史查询 162 均不写入；真实 162 pacing 正常落盘
+    assert tracker.record_ib_error(2151, "Positions info is not available yet.") is None
+    assert (
+        tracker.record_ib_error(
+            162,
+            "Historical Market Data Service error message:API historical data query cancelled: 1052",
+            req_id=1052,
+        )
+        is None
+    )
+    real_162 = tracker.record_ib_error(
+        162,
+        "Historical Market Data Service error message:Historical data request pacing violation",
+        req_id=1053,
+        symbol="AAPL",
+    )
+    assert real_162 is not None
+    assert real_162["category"] == "pacing_or_cap"
+    assert real_162["severity"] == "warn"
+
+    # 历史 engine.db 中残留的 api-unknown:2151/2110 经 tick 自动退役
+    retired_keys = set(tracker.known_retired_unknown_keys())
+    assert {"api-unknown:2151", "api-unknown:2110"}.issubset(retired_keys)
+    engine.store.sync_alarm_notices(
+        [
+            {"key": "api-unknown:2151", "code": 2151, "kind": "alarm", "message": "旧 2151"},
+            {"key": "api-unknown:2110", "code": 2110, "kind": "alarm", "message": "旧 2110"},
+        ]
+    )
+    engine.api_health = tracker
+    engine.start()
+    engine.tick()
+    remaining_keys = {row["alarm_key"] for row in engine.store.list_alarm_notices()}
+    assert "api-unknown:2151" not in remaining_keys
+    assert "api-unknown:2110" not in remaining_keys
+
+    # IbapiBroker 主动 cancelHistoricalData 后收到迟到 162：静默压制、不污订单消息、不写 api_health
+    class _FakeSess:
+        def __init__(self):
+            self.cancelled = []
+
+        def cancelHistoricalData(self, req_id: int) -> None:
+            self.cancelled.append(req_id)
+
+    sess = _FakeSess()
+    broker = IbapiBroker(cfg, session=sess)
+    broker._session = sess
+    broker._connected = True
+    broker._socket_dead = False
+    assert broker._send("cancelHistoricalData", 1052) is True
+    assert sess.cancelled == [1052]
+    assert 1052 in broker._recent_cancelled_mkt
+    before_anomalies = len(broker.api_health.snapshot()["anomalies"])
+    broker.on_ib_error(
+        1052,
+        162,
+        "Historical Market Data Service error message:API historical data query cancelled: 1052",
+    )
+    assert broker._suppressed_late_cancel_errors == 1
+    assert len(broker.api_health.snapshot()["anomalies"]) == before_anomalies
+    assert 1052 not in broker.order_warnings()
+
+    # detail_feed 不将主动取消历史查询 162 误判为权限缺失
+    assert (
+        detail_feed._is_permission_error(
+            162, "Historical Market Data Service error message:API historical data query cancelled: 1052"
+        )
+        is False
+    )
+    assert (
+        detail_feed._is_permission_error(
+            162, "Historical Market Data Service error message:No market data permissions"
+        )
+        is True
+    )
