@@ -311,6 +311,9 @@ def test_unified_picks_and_col_config_modal_in_node():
     assert '<span class="mk">US</span>' not in desk_src
     assert "#col-pop" not in desk_src
 
+    desk_css = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
+    assert '#desk-tbl th[data-k="act"],\n#desk-tbl td[data-k="act"]' not in desk_css
+
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -367,6 +370,9 @@ const customSlot = makeNode("", "SPAN");
 const aiMask = makeNode("ai-mask", "ASIDE");
 aiMask.hidden = false;
 aiMask.getBoundingClientRect = () => ({ left: 1060, right: 1440, width: 380, height: 800 });
+makeNode("desk-tbl", "TABLE");
+const deskTh = makeNode("desk-th", "THEAD");
+const deskTb = makeNode("desk-tb", "TBODY");
 
 const body = makeNode("", "BODY");
 const window = {
@@ -391,8 +397,10 @@ const window = {
 window.window = window;
 vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
 
 const DT = window.DeskTable;
+const PD = window.DeskPicksData;
 const schema = {
   columns: [
     { k: "code", t: "代码", group: "核心行情", l: 1, stk: 1, pin: 1, w: 120 },
@@ -458,10 +466,88 @@ if (bodySlot.innerHTML.indexOf("市盈率") < 0 || bodySlot.innerHTML.indexOf("C
   throw new Error("search filter failed: " + bodySlot.innerHTML);
 }
 
+// 3) 真实选股列表（DeskPicksData）：无锁定列（无 stk/pin）、无行内交易按钮、关注星标与调序按钮统一置于最后一列
+const lockedCols = PD.COLS.filter((c) => c.stk || c.pin);
+if (lockedCols.length !== 0) {
+  throw new Error("picks COLS should not have locked stk/pin columns: " + JSON.stringify(lockedCols));
+}
+DT.register("picks_real", PD.PICKS_SCHEMA);
+modal.classList.remove("on");
+DT.openConfigModal({ pageId: "picks_real", schema: PD.PICKS_SCHEMA });
+if (bodySlot.innerHTML.indexOf("is-lock") >= 0 || bodySlot.innerHTML.indexOf(">固定<") >= 0) {
+  throw new Error("picks config modal should not render locked columns: " + bodySlot.innerHTML);
+}
+
+const sampleRows = [
+  { symbol: "NVDA", name: "英伟达", group: "AI" },
+  { symbol: "TSLA", name: "特斯拉", group: "AI" },
+];
+const sampleQuotes = { NVDA: { last: 133.37, pct: -1.2, label: "盘前" }, TSLA: { last: 407.5, pct: 0.8, label: "盘前" } };
+function makePicksCtx(grp) {
+  return {
+    getGroup: () => grp,
+    getRows: () => sampleRows,
+    getQuery: () => "",
+    getSort: () => ({ key: "", dir: 0, mode: "val" }),
+    getSelected: () => "NVDA",
+    getFollowState: () => ({ symbols: ["NVDA"], rowsMap: {} }),
+    followDisplayList: () => ["NVDA"],
+    passFilter: () => true,
+    rowInGroup: () => true,
+    picksState: () => DT.getState("picks_real", PD.PICKS_SCHEMA),
+    visCols: () => DT.visibleColumns(PD.COLS, DT.getState("picks_real", PD.PICKS_SCHEMA)),
+    colWidth: PD.colWidth,
+    colStyle: PD.colStyle,
+    cellText: (row, col) => PD.cellText(row, col, {}, sampleQuotes),
+    cellClass: (row, col) => PD.cellClass(row, col, {}, sampleQuotes),
+    logoHtml: (row) => '<span class="lg">' + row.symbol[0] + "</span>",
+    sortValue: (row, key) => PD.sortValue(row, key, {}, sampleQuotes),
+  };
+}
+
+// 关注分组：表头最后列为「关注/排序」、无 stk 类、无交易按钮、code 列无星标、最后列含星标与 ↑↓
+PD.renderHead(makePicksCtx("关注"));
+PD.renderBody(makePicksCtx("关注"));
+if (deskTh.innerHTML.indexOf("stk") >= 0 || deskTb.innerHTML.indexOf("stk") >= 0) {
+  throw new Error("picks table should not render sticky .stk class");
+}
+if (deskTh.innerHTML.indexOf("关注/排序") < 0 || deskTh.innerHTML.indexOf("交易") >= 0) {
+  throw new Error("unexpected follow header: " + deskTh.innerHTML);
+}
+if (deskTb.innerHTML.indexOf("data-picks-trade") >= 0) {
+  throw new Error("picks table should not render inline trade buttons: " + deskTb.innerHTML);
+}
+const followCodeCell = deskTb.innerHTML.match(/<td data-k="code"[^>]*>([\s\S]*?)<\/td>/);
+if (!followCodeCell || followCodeCell[1].indexOf("data-follow-toggle") >= 0 || followCodeCell[1].indexOf("row-star") >= 0) {
+  throw new Error("code cell should not contain follow star: " + (followCodeCell ? followCodeCell[0] : "missing"));
+}
+const followActCell = deskTb.innerHTML.match(/<td data-k="act"[^>]*>([\s\S]*?)<\/td><\/tr>/);
+if (
+  !followActCell ||
+  followActCell[1].indexOf('data-follow-toggle="NVDA"') < 0 ||
+  followActCell[1].indexOf('data-follow-move="-1"') < 0 ||
+  followActCell[1].indexOf('data-follow-move="1"') < 0
+) {
+  throw new Error("follow act cell must be last td with star and move buttons: " + deskTb.innerHTML);
+}
+
+// 全部分组：表头最后列为「关注」、最后列含星标且不含 ↑↓ 排序按钮
+PD.renderHead(makePicksCtx("全部"));
+PD.renderBody(makePicksCtx("全部"));
+if (deskTh.innerHTML.indexOf(">关注</th>") < 0 || deskTh.innerHTML.indexOf("关注/排序") >= 0) {
+  throw new Error("unexpected all-group header: " + deskTh.innerHTML);
+}
+if (deskTb.innerHTML.indexOf("data-follow-move") >= 0 || deskTb.innerHTML.indexOf("data-picks-trade") >= 0) {
+  throw new Error("all-group body should not have move or trade buttons: " + deskTb.innerHTML);
+}
+if (deskTb.innerHTML.indexOf('data-follow-toggle="TSLA"') < 0) {
+  throw new Error("all-group body missing follow toggle for TSLA: " + deskTb.innerHTML);
+}
+
 console.log("ok");
 """
     proc = subprocess.run(
-        [node, "-e", script, str(WEB / "static" / "desk-table.js")],
+        [node, "-e", script, str(WEB / "static" / "desk-table.js"), str(WEB / "static" / "desk-picks-data.js")],
         capture_output=True,
         text=True,
     )

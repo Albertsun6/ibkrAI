@@ -699,19 +699,19 @@
         '<button type="button" class="pos-btn opt" data-book-act="opt">期权</button>' +
         "</span>";
     }
-    var sym = esc(normSym(opts.symbol));
+    var rawSym = String(opts.symbol == null ? "" : opts.symbol).trim();
+    var rawAttr = esc(rawSym);
+    var sym = esc(normSym(rawSym));
+    var isStar = !!opts.followed;
+    var starBtn = '<button type="button" class="row-star' + (isStar ? " on" : "") + '" data-follow-toggle="' + rawAttr +
+      '" title="' + (isStar ? "取消关注" : "加入关注") + '" aria-label="' + (isStar ? "取消关注" : "加入关注") + '">' + (isStar ? "★" : "☆") + "</button>";
     var mvBtns = opts.showMove
       ? '<span class="picks-mv">' +
         '<button type="button" class="row-mv" data-follow-move="-1" data-mv-sym="' + sym + '" title="上移">↑</button>' +
         '<button type="button" class="row-mv" data-follow-move="1" data-mv-sym="' + sym + '" title="下移">↓</button>' +
         "</span>"
       : "";
-    return '<span class="pos-acts">' +
-      '<button type="button" class="pos-btn buy" data-picks-trade="buy" data-trade-sym="' + sym + '">买</button>' +
-      '<button type="button" class="pos-btn sell" data-picks-trade="sell" data-trade-sym="' + sym + '">卖</button>' +
-      '<button type="button" class="pos-btn opt" data-picks-trade="opt" data-trade-sym="' + sym + '">期权</button>' +
-      mvBtns +
-      "</span>";
+    return '<span class="pos-acts">' + starBtn + mvBtns + "</span>";
   }
 
   var CELLS_API = {
@@ -1314,7 +1314,7 @@
       if (suppressClick) return;
       if (event.target && event.target.classList && event.target.classList.contains("rz")) return;
       var th = event.target && event.target.closest ? event.target.closest("th[data-k]") : null;
-      if (!th) return;
+      if (!th || th.getAttribute("data-k") === "act") return;
       if (opts.onSort) opts.onSort(th.getAttribute("data-k"));
     });
   }

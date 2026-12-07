@@ -43,7 +43,7 @@ def test_unified_trade_drawer_entries():
     assert 'data-book-act="close"' in DESK_BOOKS
     assert 'data-book-act="oca"' in DESK_BOOKS
     assert "OrderHub.openGlobalDrawer(spec)" in DESK_BOOKS
-    assert 'data-picks-trade="opt"' in DESK_PICKS
+    assert "data-picks-trade" not in DESK_PICKS
     assert "#books-detail-slot [data-order-ticket]" not in DESK_BOOKS
     assert "OrderHub.openGlobalDrawer(spec)" in DESK_OPTIONS
     assert "IbkrOrderTicket.mount" not in DESK_JS
