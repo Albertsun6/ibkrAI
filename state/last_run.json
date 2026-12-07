@@ -4464,7 +4464,7 @@
   "christmas": "2026-12-25 closed"
  },
  "last_intraday_news_report_commit": "ecaf5f6f67dbdeb367e1d5f174a70cb8886afc99",
- "intraday_news_state_body": "d264b3b2a5552d265d4f810184187cf17a3f5d08",
+ "intraday_news_state_body": "5853d9460fe3450a2e4c87a2551720d13d64e7c9",
  "intraday_news_tip_body": "33116aa975b67cf1da14b13094ce8338274d0234",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
  "intraday_news_tip": "d3dd9a914e7aa3566fa25163dfe210a84ed2b44c",
@@ -5514,6 +5514,7 @@
   "lateMinutes": 0,
   "report_path": "reports/2026-12-07/intraday-news.md",
   "major_macro_event": "none new; SPCX 8-K already SHORT in premarket, CONT; IBKR Business Wire PR recorded not raised; already-SHORT macros CONT; FR PI 103 identical to first slot, recorded not raised",
-  "report_commit": "ecaf5f6f67dbdeb367e1d5f174a70cb8886afc99"
+  "report_commit": "ecaf5f6f67dbdeb367e1d5f174a70cb8886afc99",
+  "state_body": "5853d9460fe3450a2e4c87a2551720d13d64e7c9"
  }
 }
