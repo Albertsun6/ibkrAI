@@ -342,8 +342,11 @@ def register_desk_routes(
 
     @app.post("/api/watchlist/presence")
     async def api_watchlist_presence(request: Request):
-        """打开关注页才订 SMART。离开页面取消只属于关注页的行情。不订夜盘。"""
+        """打开关注页才订 SMART。离开页面取消只属于关注页的行情。按 tab_id 合并多标签页租约。不订夜盘。"""
         body = await _json_dict_soft(request)
-        return engine.set_watchlist_page_active(bool(body.get("active")))
+        return engine.set_watchlist_page_active(
+            bool(body.get("active")),
+            tab_id=str(body.get("tab_id") or ""),
+        )
 
 

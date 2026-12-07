@@ -66,6 +66,7 @@ from ibkr_engine.expected_range import normalize_iv
 from ibkr_engine.ib.allowlist import AllowlistedClient, assert_allowed
 from ibkr_engine.ib.decimals import ib_size
 from ibkr_engine.ib.detail_feed import DetailFeed, cache_dir_for, ib_symbol
+from ibkr_engine.ib.gateway_freeze import GatewayFreezeDetector
 from ibkr_engine.ib.pacing import RequestMonitor
 from ibkr_engine.ib.protocol import ContractSpec
 from ibkr_engine.ib.readonly import (
@@ -159,6 +160,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         install_ibapi_guard()
         self.cfg = cfg
         self.monitor = RequestMonitor(cfg.pacing_per_sec, cfg.pacing_per_min)
+        self.freeze_detector = GatewayFreezeDetector(cfg.ib_host, cfg.ib_port)
+        self._saw_502_on_connect = False
         self._lock = threading.Lock()
         self._book_op_lock = threading.RLock()
         self._quotes: dict[str, Quote] = {}
@@ -242,6 +245,9 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._opt_single_by_leg: dict[tuple[str, str, float, str], int] = {}
         self._opt_single_quotes: dict[tuple[str, str, float, str], dict[str, Any]] = {}
         self._opt_single_touched: dict[tuple[str, str, float, str], float] = {}
+        self._opt_retired_reqs: dict[int, float] = {}
+        self._unsubscribed_354_until: dict[str, float] = {}
+        self._mkt_resub_cooldown_until: dict[str, float] = {}
 
     def _clear_subscription_maps(self) -> None:
         self._positions_subscribed = False
@@ -291,6 +297,9 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._opt_single_by_leg = {}
         self._opt_single_quotes = {}
         self._opt_single_touched = {}
+        self._opt_retired_reqs = {}
+        self._unsubscribed_354_until = {}
+        self._mkt_resub_cooldown_until = {}
 
     def _next_req(self) -> int:
         self._req_id += 1
@@ -624,6 +633,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._socket_dead = False
         self._degraded = False
         self._last_heartbeat = t
+        self.freeze_detector.note_connected(t)
+        self.monitor.clear_alarm("gateway-frozen")
         self.api_health.note_connected(t)
         raw_sess = getattr(self._session, "_inner", self._session)
         sv_fn = getattr(raw_sess, "serverVersion", None) if hasattr(type(raw_sess), "serverVersion") else None
@@ -854,6 +865,10 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
     def on_ib_error(self, *args: Any, **kwargs: Any) -> None:
         req_id, code, message = parse_ib_error(*args, **kwargs)
         now = time.monotonic()
+        if int(code) == 502:
+            self._saw_502_on_connect = True
+            self.freeze_detector.note_tcp_refused()
+            self.monitor.clear_alarm("gateway-frozen")
         if is_readonly_confirmation(code, message):
             first = False
             with self._lock:
@@ -930,18 +945,22 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             return
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_LOST:
             self._degraded = False
+            self._unsubscribed_354_until.clear()
             self.monitor.clear_alarm("err-1100")
             log.warning("1101 连接恢复但数据丢失，重订流并对账")
             self._resubscribe_after_data_loss(now)
             return
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_KEPT:
             self._degraded = False
+            self._unsubscribed_354_until.clear()
             self.monitor.clear_alarm("err-1100")
             log.info("1102 连接恢复且数据仍在，不重订行情，补拉未成交单")
             self.request_open_orders(now=now, force=True)
             return
         if code in IB_ERR_FARM_OK:
             self._farm_down_since.pop(code - 1, None)
+            if code == 2104:
+                self._unsubscribed_354_until.clear()
             log.info("ibapi farm ok code=%s %s", code, message)
             return
         if code in IB_ERR_FARM_BROKEN:
@@ -964,8 +983,19 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                     auto_fix_applied="升级全局延时冻结通道(MKT_DATA_DELAYED_FROZEN)",
                 )
             else:
+                release_page_req = False
                 with self._lock:
                     self._md_by_req[req_i] = MKT_DATA_DELAYED_FROZEN
+                    if sym and (not self._degraded) and (not self._farm_down_since):
+                        self._unsubscribed_354_until[sym] = now + 1800.0
+                        for owned_map in (self._watch_owned, self._picks_owned, self._index_owned):
+                            if owned_map.get(sym) == req_i:
+                                owned_map.pop(sym, None)
+                                release_page_req = True
+                        if release_page_req and self._req_symbols.get(req_i) == sym:
+                            self._req_symbols.pop(req_i, None)
+                if release_page_req and req_i > 0:
+                    self._send("cancelMktData", req_i, now=now)
                 self.api_health.record_ib_error(
                     code,
                     message,
@@ -1018,6 +1048,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         if self._delayed_switched:
             return
         self._delayed_switched = True
+        self._unsubscribed_354_until.clear()
         self.monitor.note_error(354, key="delayed-354", message=f"无实时权限，改用延时冻结：{message}", kind="hint")
         self._send("reqMarketDataType", MKT_DATA_DELAYED_FROZEN, now=now)
         self._mkt_data_type = MKT_DATA_DELAYED_FROZEN
@@ -1028,6 +1059,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             return False
         t = time.monotonic() if now is None else float(now)
         self._delayed_switched = False
+        self._unsubscribed_354_until.clear()
         self.monitor.clear_alarm("delayed-354")
         self.api_health.clear_global_delayed_escalation()
         self._send("reqMarketDataType", MKT_DATA_FROZEN, now=t)
@@ -1062,6 +1094,7 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self.detail.reset_requests()
         self._account_ready = False
         self._socket_dead = False
+        self._saw_502_on_connect = False
         session = self._make_session()
         self._session = session
         self._capability_requested = apply_readonly_capability(
@@ -1079,6 +1112,19 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                 session.disconnect()
             except Exception:
                 log.exception("连接超时后断开失败")
+            now = time.monotonic()
+            if self.freeze_detector.note_connect_timeout(saw_502=self._saw_502_on_connect, now=now):
+                backoff = self.freeze_detector.recommended_backoff_sec()
+                self.monitor.note_error(
+                    504,
+                    key="gateway-frozen",
+                    message=(
+                        f"IB Gateway {self.cfg.ib_host}:{self.cfg.ib_port} TCP 可连但 API 握手无响应"
+                        f"（疑似网关死锁假死），已进入 {backoff:.0f}s 低频退避并采样线程栈"
+                    ),
+                    now=now,
+                )
+                self.freeze_detector.maybe_send_sigquit(now=now)
             raise ConnectionError(f"连接 {self.cfg.ib_host}:{self.cfg.ib_port} 超时")
         return self.readonly_status()
 
@@ -1375,6 +1421,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
 
     def connectivity_state(self) -> str:
         if not self.is_connected():
+            if self.freeze_detector.frozen:
+                return "gateway_frozen"
             return "disconnected"
         if self._degraded:
             return "degraded"

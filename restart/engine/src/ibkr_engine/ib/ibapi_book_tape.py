@@ -251,6 +251,7 @@ class IbapiBookTapeMixin:
                 self._watch_owned.pop(symbol, None)
                 if self._req_symbols.get(req_id) == symbol:
                     self._req_symbols.pop(req_id, None)
+                self._mkt_resub_cooldown_until[symbol] = now + 2.0
         for symbol in plan["release"]:
             self._watch_owned.pop(symbol, None)
         if not self.is_connected() or self._session is None:
@@ -260,6 +261,10 @@ class IbapiBookTapeMixin:
         except ImportError:
             return
         for symbol in plan["subscribe"]:
+            if (not self._delayed_switched) and now < self._unsubscribed_354_until.get(symbol, 0.0):
+                continue
+            if now < self._mkt_resub_cooldown_until.get(symbol, 0.0):
+                continue
             req_id = self._next_req()
             contract = Contract()
             contract.symbol = ib_symbol(symbol)
@@ -404,6 +409,7 @@ class IbapiBookTapeMixin:
                 self._snap_open.discard(req_id)
                 if self._req_symbols.get(req_id) == symbol:
                     self._req_symbols.pop(req_id, None)
+                self._mkt_resub_cooldown_until[symbol] = now + 2.0
         for symbol in plan["release"]:
             owned.pop(symbol, None)
         if not self.is_connected() or self._session is None:
@@ -413,6 +419,10 @@ class IbapiBookTapeMixin:
         except ImportError:
             return
         for symbol in plan["subscribe"]:
+            if (not self._delayed_switched) and now < self._unsubscribed_354_until.get(symbol, 0.0):
+                continue
+            if now < self._mkt_resub_cooldown_until.get(symbol, 0.0):
+                continue
             req_id = self._next_req()
             contract = Contract()
             contract.symbol = ib_symbol(symbol)
@@ -487,8 +497,9 @@ class IbapiBookTapeMixin:
             contract.exchange = "SMART"
             contract.currency = "USD"
             tape_id = self._next_req()
-            use_hist = symbol not in self._book_no_hist_symbols
-            num_ticks = 20 if use_hist else 0
+            # ADR-0011: 统一使用 num_ticks=0 纯实时逐笔流，彻底绕开 IB Gateway jhmds.tickbytick 与 EMsgPacer 的 AB-BA 死锁路径。
+            use_hist = False
+            num_ticks = 0
             with self._lock:
                 self._book_tape_gen += 1
                 gen = self._book_tape_gen
@@ -564,6 +575,12 @@ class IbapiBookTapeMixin:
                         self._book_zombie_cancels = zombies
                     zombies[int(req_id)] = 0.0
             if req_id is not None:
+                prev_meta = self._book_tape_reqs.get(int(req_id))
+                if prev_meta and prev_meta[1]:
+                    self._book_req_cooldown_until[prev_meta[1]] = max(
+                        float(self._book_req_cooldown_until.get(prev_meta[1], 0.0) or 0.0),
+                        now + 15.0,
+                    )
                 self._send("cancelTickByTickData", req_id, now=now)
 
     def _on_depth(self, req_id: int, position: int, operation: int, side: int, price: float, size: float) -> None:
@@ -805,12 +822,14 @@ class IbapiBookTapeMixin:
         used_hist = meta[2] if meta else False
         if meta and (meta[0] != self._book_tape_gen or sym != self._book_symbol):
             return True
-        if number == 321 and used_hist and sym not in self._book_no_hist_symbols:
+        if number == 321:
             self._book_no_hist_symbols.add(sym)
-            self._book_req_cooldown_until.pop(sym, None)
             self._book_tape_req = None
-            t = time.monotonic() if now is None else float(now)
-            self._sync_book(t)
+            self._book_available = False
+            self._book_reason = message or "逐笔请求被拒绝"
+            if sym:
+                t = time.monotonic() if now is None else float(now)
+                self._book_backoff_until[sym] = t + 300.0
             return True
         from ibkr_engine.picks_market import book_error_hides
 

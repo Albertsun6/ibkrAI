@@ -184,6 +184,7 @@ class EngineWatchlistMixin:
         else:
             prev = leases.get(tid)
             prev_book = str((prev or {}).get("book") or "")
+            first_ts = float((prev or {}).get("first_ts") or now)
             book_ts = float((prev or {}).get("book_ts") or now) if (prev and prev_book == norm_book and norm_book) else (now if norm_book else 0.0)
             leases[tid] = {
                 "active": bool(active),
@@ -191,6 +192,7 @@ class EngineWatchlistMixin:
                 "indices": bool(indices),
                 "book": norm_book,
                 "book_ts": book_ts,
+                "first_ts": first_ts,
                 "ts": now,
             }
         live = list(leases.values())
@@ -198,7 +200,7 @@ class EngineWatchlistMixin:
         eff_indices = any(v["indices"] for v in live)
         eff_symbols: list[str] = []
         if eff_active:
-            for v in sorted(live, key=lambda item: float(item.get("ts") or 0.0), reverse=True):
+            for v in sorted(live, key=lambda item: float(item.get("first_ts") or item.get("ts") or 0.0)):
                 for sym in v.get("symbols") or []:
                     if sym not in eff_symbols:
                         eff_symbols.append(sym)
@@ -313,9 +315,21 @@ class EngineWatchlistMixin:
         view.setdefault("ticks", [])
         return view
 
-    def set_watchlist_page_active(self, active: bool) -> dict:
-        """关注页打开时订 SMART。离开时取消只属于关注页的行情线。不订夜盘。"""
-        self._watchlist_page_active = bool(active)
+    def set_watchlist_page_active(self, active: bool, *, tab_id: str = "") -> dict:
+        """关注页打开时订 SMART。按 tab_id 合并多标签页租约，某标签页离开不误退另一标签页的关注流。不订夜盘。"""
+        now = time.monotonic()
+        tid = str(tab_id or "").strip()[:48] or "default"
+        leases: dict[str, float] | None = getattr(self, "_watchlist_leases", None)
+        if leases is None:
+            leases = {}
+            self._watchlist_leases = leases
+        for k in [k for k, ts in leases.items() if now - float(ts or 0.0) > DESK_LEASE_TTL_SEC]:
+            leases.pop(k, None)
+        if active:
+            leases[tid] = now
+        else:
+            leases.pop(tid, None)
+        self._watchlist_page_active = bool(leases)
         self._sync_watchlist_quotes()
         return {"ok": True, "active": self._watchlist_page_active}
 
@@ -342,6 +356,9 @@ class EngineWatchlistMixin:
         leases = getattr(self, "_desk_leases", None)
         if isinstance(leases, dict):
             leases.clear()
+        wleases = getattr(self, "_watchlist_leases", None)
+        if isinstance(wleases, dict):
+            wleases.clear()
         self.set_watchlist_page_active(False)
         self.set_desk_market_data(active=False, symbols=[], indices=False, book="")
         return self.release_detail_market_data("")
@@ -503,6 +520,12 @@ class EngineWatchlistMixin:
         fn = getattr(self.broker, "set_watchlist_market_data", None)
         if fn is None:
             return
+        wleases = getattr(self, "_watchlist_leases", None)
+        if isinstance(wleases, dict) and wleases:
+            now = time.monotonic()
+            for k in [k for k, ts in wleases.items() if now - float(ts or 0.0) > DESK_LEASE_TTL_SEC]:
+                wleases.pop(k, None)
+            self._watchlist_page_active = bool(wleases)
         active = bool(self._watchlist_page_active)
         items = self.watchlist.items() if active else []
         symbols = [str(item["symbol"]) for item in items]

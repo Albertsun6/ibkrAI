@@ -383,16 +383,29 @@ class IbapiOptionsPoolMixin:
             done = self._market_rules_pending.pop(rid, box)
         return list(done.get("rows") or [])
 
+    def _retire_opt_reqs_locked(self, req_ids: list[int], now: float) -> None:
+        retired = getattr(self, "_opt_retired_reqs", None)
+        if retired is None:
+            retired = {}
+            self._opt_retired_reqs = retired
+        for rid in req_ids:
+            retired[int(rid)] = now
+        if len(retired) > 512:
+            cutoff = now - 60.0
+            self._opt_retired_reqs = {k: v for k, v in retired.items() if v >= cutoff}
+
     def _cancel_opt_reqs(self, req_ids: list[int], *, now: float | None = None) -> None:
         if not req_ids:
             return
         t = time.monotonic() if now is None else float(now)
+        with self._lock:
+            self._retire_opt_reqs_locked(req_ids, t)
         retry: list[int] = []
         for req_id in req_ids:
             rid = int(req_id)
             sent = False
             try:
-                sent = bool(self._send("cancelMktData", rid, now=t, skippable=True))
+                sent = bool(self._send("cancelMktData", rid, now=t, skippable=False))
             except Exception:
                 sent = False
             if not sent and self.is_connected() and self._session is not None:
@@ -426,24 +439,28 @@ class IbapiOptionsPoolMixin:
         return len(req_ids)
 
     def _release_opt_market_line(self, req_id: int) -> bool:
+        now = time.monotonic()
         with self._lock:
             rid = int(req_id)
             leg = self._opt_pool_by_req.pop(rid, None)
             if leg is not None:
                 self._opt_pool_by_leg.pop(leg, None)
                 self._opt_pool_quotes.pop(leg, None)
+                self._retire_opt_reqs_locked([rid], now)
                 return True
             sleg = self._opt_single_by_req.pop(rid, None)
             if sleg is not None:
                 self._opt_single_by_leg.pop(sleg, None)
                 self._opt_single_quotes.pop(sleg, None)
                 self._opt_single_touched.pop(sleg, None)
+                self._retire_opt_reqs_locked([rid], now)
                 return True
             return False
 
     def _opt_pool_error(self, req_id: int, code: int, message: str) -> bool:
         rid = int(req_id)
         num = int(code)
+        now = time.monotonic()
         with self._lock:
             slot = None
             leg = self._opt_pool_by_req.get(rid)
@@ -454,6 +471,12 @@ class IbapiOptionsPoolMixin:
                 if sleg is not None:
                     slot = self._opt_single_quotes.setdefault(sleg, {})
             if slot is None:
+                retired = getattr(self, "_opt_retired_reqs", None) or {}
+                ret_ts = retired.get(rid)
+                if ret_ts is not None and now - float(ret_ts) <= 60.0:
+                    if num in {354, 10167, 10186, 200, 300, 10089, 10090, 10168, 10197}:
+                        self._suppressed_late_cancel_errors = int(getattr(self, "_suppressed_late_cancel_errors", 0)) + 1
+                        return True
                 return False
             if num in {354, 10167, 10186}:
                 slot["delayed"] = True
