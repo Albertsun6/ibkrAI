@@ -37,6 +37,7 @@ from ibkr_engine.constants import (
     EVENT_DRAFT_REJECTED,
     EVENT_DRAFT_SUBMITTED,
     EVENT_DRAFT_WARNING,
+    EVENT_GATEWAY_FROZEN,
     EVENT_MARGIN_CUSHION,
     EVENT_OPTION_EXPIRY,
     EVENT_PAUSED,
@@ -127,6 +128,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         self._emitted_alarm_keys: set[str] = set()
         self._saw_connection = False
         self._open_orders_refresh_mono = 0.0
+        self._maint_hb_silent_since: float | None = None
         self.chat_model = None
         from ibkr_engine.watchlist_panel import PanelWatchlist
 
@@ -1436,7 +1438,9 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             self._emitted_alarm_keys.add(key)
             code = alarm.get("code")
             event = EVENT_API_ALARM
-            if code == 326:
+            if key == "gateway-frozen":
+                event = EVENT_GATEWAY_FROZEN
+            elif code == 326:
                 event = EVENT_CLIENTID_IN_USE
             elif code in (1100, 1101, 1102):
                 event = EVENT_CONNECTIVITY
@@ -1473,24 +1477,38 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             self._after_maintenance()
 
         if not self.broker.is_connected():
+            freeze = getattr(self.broker, "freeze_detector", None)
+            if freeze is not None and freeze.should_skip_connect():
+                self._flush_ib_alarms()
+                self._maybe_fetch_flex()
+                return
             if in_window:
                 try:
                     status = self.broker.connect()
                     self._readonly = status
                     self.broker.subscribe(self.strategy.universe())
+                    if hasattr(self.broker, "reconcile"):
+                        self.broker.reconcile(now=time.monotonic(), force=True)
                 except Exception:
                     log.info("维护窗内未连上 Gateway（%s），不告警", maint.get("reason") or "maintenance")
+                    self._flush_ib_alarms()
                 self._maybe_fetch_flex()
                 return
             self._connect()
-            self._backoff = min(self._backoff * 2, self.cfg.reconnect_max_sec)
+            if freeze is not None and freeze.frozen:
+                self._backoff = max(self._backoff, freeze.recommended_backoff_sec())
+                self._flush_ib_alarms()
+            else:
+                self._backoff = min(self._backoff * 2, self.cfg.reconnect_max_sec)
             if not self.broker.is_connected():
                 self._maybe_fetch_flex()
                 return
             try:
                 self.broker.subscribe(self.strategy.universe())
+                if hasattr(self.broker, "reconcile"):
+                    self.broker.reconcile(now=time.monotonic(), force=True)
             except Exception:
-                log.exception("重连后订阅失败")
+                log.exception("重连后订阅或对账失败")
 
         if not self.broker.heartbeat():
             if in_window:
@@ -1502,6 +1520,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                     and not session_status(self.clock.now_et()).get("closed")
                 ):
                     log.info("夜盘维护窗（00:15–01:45 ET）心跳超时：抑制外部告警并主动快速重连")
+                    self._maint_hb_silent_since = None
                     try:
                         self.broker.disconnect()
                     except Exception:
@@ -1509,8 +1528,22 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                     self._backoff = min(self._backoff, 5.0)
                     self._maybe_fetch_flex()
                     return
+                now_mono = time.monotonic()
+                if not maint.get("needs_owner_2fa"):
+                    if self._maint_hb_silent_since is None:
+                        self._maint_hb_silent_since = now_mono
+                    elif now_mono - self._maint_hb_silent_since >= 90.0:
+                        log.warning("维护窗内心跳静默超过 90s，主动断开重握手验证网关活性")
+                        self._maint_hb_silent_since = None
+                        try:
+                            self.broker.disconnect()
+                        except Exception:
+                            pass
+                        self._maybe_fetch_flex()
+                        return
                 log.info("维护窗内心跳无回复，暂停掉线判定")
             else:
+                self._maint_hb_silent_since = None
                 log.warning("心跳失败，准备重连")
                 emit(
                     self.store,
@@ -1525,6 +1558,8 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                     pass
                 self._maybe_fetch_flex()
                 return
+        else:
+            self._maint_hb_silent_since = None
         self._last_heartbeat_utc = self.clock.now_utc().isoformat()
 
         self._queue_daily_bars()

@@ -282,15 +282,30 @@
     if (global.location) global.location.hash = "orders";
   }
 
+  var followActive = false;
+  var followLeaseTimer = null;
+
+  function watchTabId() {
+    return global.__DESK_TAB_ID || (global.__DESK_TAB_ID = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36));
+  }
+
+  function clearFollowLeaseTimer() {
+    if (followLeaseTimer) {
+      clearInterval(followLeaseTimer);
+      followLeaseTimer = null;
+    }
+  }
+
   function presence(active) {
-    var payload = JSON.stringify({ active: !!active });
+    var body = { active: !!active, tab_id: watchTabId() };
+    var payload = JSON.stringify(body);
     if (!active && global.navigator && global.navigator.sendBeacon) {
       try {
         var blob = new Blob([payload], { type: "application/json" });
         if (global.navigator.sendBeacon("/api/watchlist/presence", blob)) return;
       } catch (err) {}
     }
-    post("/api/watchlist/presence", { active: !!active }).catch(function () {});
+    post("/api/watchlist/presence", body).catch(function () {});
   }
 
   function dropFollowMemory() {
@@ -309,8 +324,12 @@
     if (sc._armed) return;
     sc._armed = true;
     sc.track(function () {
+      clearFollowLeaseTimer();
       dropFollowMemory();
-      presence(false);
+      if (followActive) {
+        followActive = false;
+        presence(false);
+      }
     });
     sc.hold("rows", rows);
   }
@@ -319,11 +338,25 @@
     var on = id === "follow";
     if (on) {
       armFollow();
-      presence(true);
+      if (!followActive) {
+        followActive = true;
+        presence(true);
+      }
+      if (!followLeaseTimer) {
+        followLeaseTimer = setInterval(function () {
+          if (!followActive) return;
+          if (global.document && global.document.hidden) return;
+          presence(true);
+        }, 25000);
+      }
       return;
     }
+    clearFollowLeaseTimer();
     dropFollowMemory();
-    presence(false);
+    if (followActive) {
+      followActive = false;
+      presence(false);
+    }
     if (global.PageLifecycle) global.PageLifecycle.release("follow");
   }
 

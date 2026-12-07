@@ -83,7 +83,8 @@
     if (!root) return null;
     if (root._orderTicket) return root._orderTicket;
 
-    const owner = `ot_${++instSeq}`;
+    const tabId = (typeof window !== "undefined" && (window.__DESK_TAB_ID || (window.__DESK_TAB_ID = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36)))) || "tab";
+    const owner = `${tabId}_ot_${++instSeq}`;
     const initialSymbol = (root.dataset.symbol || "").toUpperCase();
     const el = document.createElement("div");
     el.className = "ot";

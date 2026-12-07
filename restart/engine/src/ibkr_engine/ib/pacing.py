@@ -9,6 +9,32 @@ from typing import Any
 
 from ibkr_engine.constants import SNAPSHOT_METHODS
 
+# 行情与合约查询类出站方法：受每分钟预算与每秒预留裕度（per_sec - 5）硬拦截，防止打满网关 50/s EMsgPacer。
+MARKET_REQ_METHODS = frozenset(
+    {
+        "reqMktData",
+        "reqTickByTickData",
+        "reqMktDepth",
+        "reqHistoricalData",
+        "reqContractDetails",
+        "reqMatchingSymbols",
+        "reqSecDefOptParams",
+    }
+)
+# 退订类出站方法：绝不因每分钟预算被饿死，仅受滚动 1 秒硬顶（per_sec）约束以防瞬时洪峰。
+CANCEL_METHODS = frozenset(
+    {
+        "cancelMktData",
+        "cancelTickByTickData",
+        "cancelMktDepth",
+        "cancelHistoricalData",
+        "cancelAccountSummary",
+        "cancelPnL",
+        "cancelPnLSingle",
+        "cancelPositions",
+    }
+)
+
 
 class RequestMonitor:
     def __init__(self, per_sec: float = 40.0, per_min: float = 120.0) -> None:
@@ -26,31 +52,35 @@ class RequestMonitor:
         self.backoff_until = 0.0
 
     def admit(self, method: str, *, now: float | None = None, skippable: bool = False) -> bool:
-        """允许则记账并返回 True。超预算时快照跳过、其它请求在无 now 时 sleep。"""
+        """允许则记账并返回 True。严格守住每秒硬顶（<=per_sec），退订优先于新开行情订阅。"""
         t = time.monotonic() if now is None else now
+        is_cancel = method in CANCEL_METHODS
+        is_market_req = method in MARKET_REQ_METHODS
+        is_throttlable = bool(skippable or method in SNAPSHOT_METHODS or is_market_req)
         with self._lock:
             self._prune(t)
             if t < self.backoff_until:
-                if skippable or method in SNAPSHOT_METHODS:
+                if is_throttlable and not is_cancel:
                     self._alarm_locked("pacer_backoff", f"退避中，跳过 {method}", method=method)
                     return False
-            over_sec = len(self._sec) >= int(self.per_sec)
             over_min = len(self._min) >= int(self.per_min)
             if over_min:
                 self.skip_snapshots = True
                 self._alarm_locked("pacer_per_min", f"超过每分钟预算 {self.per_min:.0f}", method=method)
-                if skippable or method in SNAPSHOT_METHODS:
+                if is_throttlable and not is_cancel:
                     return False
+            sec_cap = max(1, int(self.per_sec) - 5) if (is_throttlable and not is_cancel) else int(self.per_sec)
+            over_sec = len(self._sec) >= sec_cap
             if over_sec:
+                if is_throttlable or is_cancel:
+                    self._alarm_locked("pacer_per_sec", f"超过每秒预算 {self.per_sec:.0f}", method=method)
+                    return False
                 if now is None:
                     sleep_for = 1.0 - (t - self._sec[0]) if self._sec else 0.05
                     if sleep_for > 0:
                         time.sleep(min(sleep_for, 1.0))
                     t = time.monotonic()
                     self._prune(t)
-                elif skippable or method in SNAPSHOT_METHODS:
-                    self._alarm_locked("pacer_per_sec", f"超过每秒预算 {self.per_sec:.0f}", method=method)
-                    return False
             self._sec.append(t)
             self._min.append((t, method))
             self.counts_total[method] += 1

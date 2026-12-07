@@ -1,5 +1,8 @@
 (function () {
-  var OWNER = "chain_tab";
+  function ownerId() {
+    var tid = (typeof window !== "undefined" && (window.__DESK_TAB_ID || (window.__DESK_TAB_ID = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36)))) || "tab";
+    return tid + "_chain_tab";
+  }
   var esc = window.DeskCore && DeskCore.esc ? DeskCore.esc : function (s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -49,7 +52,7 @@
     }
     if (!state.owned && !force) return;
     state.owned = false;
-    var body = JSON.stringify({ owner: OWNER });
+    var body = JSON.stringify({ owner: ownerId() });
     try {
       if (navigator && typeof navigator.sendBeacon === "function") {
         var blob = new Blob([body], { type: "application/json" });
@@ -184,7 +187,7 @@
     var url = "/api/options/chain?symbol=" + encodeURIComponent(state.symbol)
       + (state.expiry ? "&expiry=" + encodeURIComponent(state.expiry) : "")
       + (state.centerStrike > 0 ? "&center_strike=" + encodeURIComponent(String(state.centerStrike)) : "")
-      + "&owner=" + encodeURIComponent(OWNER)
+      + "&owner=" + encodeURIComponent(ownerId())
       + "&takeover=" + takeover;
     fetch(url, { credentials: "same-origin" })
       .then(function (res) { return res.json(); })

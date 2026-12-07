@@ -768,7 +768,7 @@ def test_book_tape_backfill_overlap_dedup_delayed_and_cooldown(cfg):
     assert sess.count("reqMktDepth") == 0
     assert sess.count("reqTickByTickData") == 1
     req_id = broker._book_tape_req
-    assert sess.args_for("reqTickByTickData")[0][2:] == ("AllLast", 20, False)
+    assert sess.args_for("reqTickByTickData")[0][2:] == ("AllLast", 0, False)
 
     ts0 = int(datetime(2026, 10, 8, 14, 30, 0, tzinfo=timezone.utc).timestamp())
     hist = [
@@ -800,11 +800,13 @@ def test_book_tape_backfill_overlap_dedup_delayed_and_cooldown(cfg):
     broker.set_desk_market_data(["AAPL"], active=True, indices=False, book="AAPL")
     assert sess.count("reqTickByTickData") == 2  # AAPL + MSFT, second AAPL blocked by 15s cooldown
 
-    # 321 仅回退一次 numberOfTicks=0
+    # 321 错误直接退避清空，不再二次重发 reqTickByTickData
     broker.set_desk_market_data(["NVDA"], active=True, indices=False, book="NVDA")
     nv_req = broker._book_tape_req
+    before_321 = sess.count("reqTickByTickData")
     broker._note_book_error(nv_req, 321, "Validation error", now=t0 + 10.0)
-    assert sess.args_for("reqTickByTickData")[-1][2:] == ("AllLast", 0, False)
+    assert broker._book_tape_req is None
+    assert sess.count("reqTickByTickData") == before_321
 
 
 def test_book_tape_early_cancel_suppresses_300_reaps_zombie_stream_and_cancels_on_disconnect(cfg):
