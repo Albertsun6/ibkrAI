@@ -546,6 +546,7 @@ class FakeBroker:
         self._option_quotes[((symbol or "").upper(), str(expiry or "").replace("-", ""))] = {
             "rows": [dict(r) for r in rows],
             "md_type": int(md_type),
+            "quote_at": datetime.now(timezone.utc).isoformat(),
         }
 
     def option_chain_quotes(
@@ -589,6 +590,7 @@ class FakeBroker:
         now_iso = datetime.now(timezone.utc).isoformat()
         data = self._option_quotes.get((sym, exp))
         if data is not None:
+            quote_ts = str(data.get("quote_at") or now_iso)
             want = {round(float(s), 4) for s in sliced} if sliced else None
             rows = []
             for r in data["rows"]:
@@ -600,7 +602,7 @@ class FakeBroker:
                         leg = dict(item[sk])
                         if leg.get("bid") and leg.get("ask"):
                             leg.setdefault("quote_status", "ok")
-                            leg.setdefault("quote_at", now_iso)
+                            leg.setdefault("quote_at", quote_ts)
                         else:
                             leg.setdefault("quote_status", "none")
                             leg.setdefault("quote_at", "")
@@ -611,6 +613,7 @@ class FakeBroker:
                 "md_type": data["md_type"],
                 "owner": "" if one_shot else self._opt_pool_owner,
                 "one_shot": bool(one_shot),
+                "quote_at": quote_ts,
                 "fetched_at": now_iso,
                 "error": "",
             }

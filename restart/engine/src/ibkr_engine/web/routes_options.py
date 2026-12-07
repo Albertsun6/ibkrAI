@@ -99,6 +99,14 @@ def register_options_routes(
                     owner_val = str(parsed.get("owner") or "").strip()
         except Exception:
             pass
+        ws_hub = getattr(request.app.state, "ws_hub", None)
+        if ws_hub is not None and owner_val.endswith("_chain_tab"):
+            tid = owner_val[: -len("_chain_tab")]
+            if tid and any(
+                c.tab_id == tid and not c.hysteresis_expired and not c.closed and bool(c.option_chain)
+                for c in getattr(ws_hub, "_conns", {}).values()
+            ):
+                return {"ok": True, "released": 0, "guarded": True}
         return engine.release_option_chain(owner=owner_val)
 
     app.include_router(router)

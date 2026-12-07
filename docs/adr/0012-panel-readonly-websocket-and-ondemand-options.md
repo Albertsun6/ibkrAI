@@ -4,7 +4,8 @@ date: 2026-12-07
 decision-makers:
   - 峰哥
 supersedes: []
-superseded-by: []
+superseded-by:
+  - ADR-0013（仅替代前台期权链 one_shot 传输章节）
 tags:
   - websocket
   - options

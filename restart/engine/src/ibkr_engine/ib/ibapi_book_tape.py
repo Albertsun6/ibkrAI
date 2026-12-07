@@ -322,36 +322,35 @@ class IbapiBookTapeMixin:
                 "ticks": list(self._book_ticks),
             }
 
+    def _effective_mkt_line_cap_locked(self, now: float | None = None) -> int:
+        cap = self._mkt_line_cap
+        if cap is None:
+            return 95
+        t = time.monotonic() if now is None else float(now)
+        ts = getattr(self, "_mkt_line_cap_ts", None)
+        if ts is not None and t - float(ts) >= 300.0:
+            self._mkt_line_cap = None
+            self._mkt_line_cap_ts = None
+            return 95
+        return max(0, min(95, int(cap)))
+
     def _page_line_budget(self, already: set[str]) -> int:
         """选股新开的线不超过 40，也不超过账户行情线数上限剩下的空位。
 
-        上限只在 IB 回 101 之后才知道。深度摆盘不占这里。
+        上限只在 IB 回 101 之后才知道，并在 300s/重连/农场恢复后自动复位。深度摆盘不占这里。
         """
         from ibkr_engine.picks_market import PICKS_LINE_BUDGET, _norm_set
 
         room = PICKS_LINE_BUDGET
         cap = self._mkt_line_cap
         if cap is not None:
-            room = max(0, int(cap) - len(_norm_set(already)))
+            eff_cap = self._effective_mkt_line_cap_locked()
+            room = max(0, eff_cap - len(_norm_set(already)))
         return min(PICKS_LINE_BUDGET, room)
 
     def _release_page_market_line(self, req_id: int) -> bool:
-        """101 拒绝的选股/关注/底栏线从占用里拿掉，免得空占名额、页面一直停在收盘。"""
+        """101 拒绝的选股/关注/底栏线从占用里拿掉，按全引擎总占线记录上限避免误饿死期权池。"""
         with self._lock:
-            if int(req_id) in self._opt_pool_by_req:
-                leg = self._opt_pool_by_req[int(req_id)]
-                slot = self._opt_pool_quotes.setdefault(leg, {})
-                slot["md_type"] = md_type
-                if delayed:
-                    slot["delayed"] = True
-                return
-            if int(req_id) in self._opt_single_by_req:
-                sleg = self._opt_single_by_req[int(req_id)]
-                slot = self._opt_single_quotes.setdefault(sleg, {})
-                slot["md_type"] = md_type
-                if delayed:
-                    slot["delayed"] = True
-                return
             symbol = self._req_symbols.get(int(req_id))
             if not symbol:
                 return False
@@ -364,7 +363,9 @@ class IbapiBookTapeMixin:
             for owned in owned_maps:
                 if owned.get(symbol) == int(req_id):
                     owned.pop(symbol, None)
-            self._mkt_line_cap = len(self._req_symbols)
+            used_total = self._used_market_lines_locked()
+            self._mkt_line_cap = max(0, min(95, int(used_total)))
+            self._mkt_line_cap_ts = time.monotonic()
         return True
 
     def _sync_desk_market_data(self, now: float) -> None:

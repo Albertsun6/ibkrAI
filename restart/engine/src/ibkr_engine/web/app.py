@@ -202,6 +202,9 @@ def create_app(engine: Engine) -> FastAPI:
             build_stock_push=lambda s, chart="day", use_rth=1, full=False: build_stock_push(engine, s, chart=chart, use_rth=use_rth, full=full),
             is_http_detail_watching=hub.is_detail_watching,
             normalize_symbol=normalize_symbol,
+            set_option_chain_viewport=engine.sync_option_chain_viewport,
+            release_option_chain_viewport=engine.release_option_chain,
+            build_option_chain_push=engine.build_option_chain_push,
         ),
     )
     engine.bind_ws_tab_probe(ws_hub.has_active_tab)

@@ -3317,3 +3317,7 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
 .ch-alert-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; border-top: 1px solid var(--c-line); }
 .ch-alert-form { display: flex; gap: 6px; margin-bottom: 6px; }
 .ch-alert-form input { width: 108px; padding: 3px 6px; border: 1px solid var(--c-head-line); border-radius: var(--r-sm); background: var(--c-bg); color: var(--c-text); font-size: var(--fs-detail); }
+
+/* ADR-0013 期权链参考价弱提示与单租约接管横幅 */
+.oc-ref { display: block; font-size: var(--fs-xs, 0.75rem); color: var(--c-muted); font-style: italic; line-height: 1.2; margin-top: 2px; }
+.oc-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; margin: 4px 0 6px; border-radius: var(--r-sm); background: rgba(245, 158, 11, 0.12); color: var(--c-text); font-size: var(--fs-detail); }
