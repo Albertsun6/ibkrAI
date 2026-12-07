@@ -38,7 +38,10 @@ def test_unified_trade_drawer_entries():
     assert 'id="btn-quick-order"' in HTML
     assert "<span>交易</span>" in HTML
     assert "return openGlobalDrawer(Object.assign({}, spec || {}));" in ORDER_HUB
-    assert 'data-book-act="opt"' in DESK_BOOKS
+    assert "function positionActions" not in DESK_BOOKS
+    assert 't: "交易"' not in DESK_BOOKS
+    assert 'data-book-act="oca"' in DESK_BOOKS
+    assert "OrderHub.openGlobalDrawer(spec)" in DESK_BOOKS
     assert 'data-picks-trade="opt"' in DESK_PICKS
     assert "#books-detail-slot [data-order-ticket]" not in DESK_BOOKS
     assert "OrderHub.openGlobalDrawer(spec)" in DESK_OPTIONS
@@ -438,3 +441,347 @@ vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), ctx);
     )
     assert proc_ticket.returncode == 0, (proc_ticket.stdout or "") + (proc_ticket.stderr or "")
     assert "TICKET_FLOW_OK" in proc_ticket.stdout
+
+
+def test_misc_polish_batch_layout_quotes_overview_and_right_pane_context():
+    # 1) 顶栏已移除 #acct-head，上移 #books-top-slot（含 #books-title 与 #books-q），#vBooks 腾空 .tl-row
+    topbar = HTML.split('<div class="topbar">', 1)[1].split("<header", 1)[0]
+    assert 'id="acct-head"' not in HTML
+    assert 'id="books-top-slot"' in topbar
+    assert 'id="books-title"' in topbar
+    assert 'id="books-q"' in topbar
+    vbooks = HTML.split('id="vBooks"', 1)[1].split('<div class="shell">', 1)[0]
+    assert 'class="tl-row"' not in vbooks
+    assert 'id="books-cols"' in vbooks and 'id="books-csv"' in vbooks and 'id="books-side-btn"' in vbooks
+
+    # 2) 收起态组合概览样式为严格单行，无 11px/12px 门禁违规
+    assert "flex-wrap: nowrap" in DESK_CSS
+    assert "font-size: 11px" not in DESK_CSS
+    assert "font-size: 12px" not in DESK_CSS
+    assert DESK_CSS.count("font-size: 10px") == 1
+
+    # 3) Node vm 实测：#positions 详情实时同步不被 SSE watchlist.rows 冲掉 + mergeStockDetailPayload 不覆盖夜盘价且 change_pct*100 + 概览收起整数无小数 + DeskAI.currentContext 读取右侧详情股
+    node = shutil.which("node")
+    assert node
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+// A) DeskDetail.mergeStockDetailPayload: 不覆盖已有夜盘价 + change_pct 乘 100
+{
+  const w = { window: null, document: { getElementById() { return null; } } };
+  w.window = w;
+  vm.createContext(w);
+  vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), w);
+  const quotes = {
+    CRWV: { symbol: "CRWV", last: 46.87, chg: -1.07, pct: -2.23, label: "夜盘", stale: false },
+    AAPL: { symbol: "AAPL", last: 180.0, chg: 0, pct: 0, label: "收盘", stale: false },
+  };
+  const ctx = {
+    getStockDetails() { return {}; },
+    getQuotes() { return quotes; },
+    getMetrics() { return {}; },
+    onStockMerged() {},
+  };
+  w.DeskDetail.mergeStockDetailPayload("CRWV", { quote: { last: 47.08, change: -0.86, change_pct: -0.0179, prev_close: 47.94 } }, ctx);
+  assert.strictEqual(quotes.CRWV.last, 46.87, "live overnight price should not be overwritten by /api/stock");
+  assert.strictEqual(quotes.CRWV.pct, -2.23, "live overnight pct should not be overwritten");
+  w.DeskDetail.mergeStockDetailPayload("AAPL", { quote: { last: 182.5, change: 2.5, change_pct: 0.0139, prev_close: 180.0 } }, ctx);
+  assert.strictEqual(quotes.AAPL.last, 182.5);
+  assert(Math.abs(quotes.AAPL.pct - 1.39) < 1e-6, "change_pct fraction must convert to percentage points, got " + quotes.AAPL.pct);
+}
+
+// B) DeskFollow.applyFollowList 在非选股页不调用 syncPresence；DeskBooks 概览收起单行精简且无小数位
+{
+  let syncCalls = 0;
+  const w = {
+    window: null,
+    document: { getElementById() { return null; }, querySelector() { return null; } },
+  };
+  w.window = w;
+  vm.createContext(w);
+  vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), w);
+  const state = { symbols: [], rowsMap: {}, loaded: false, ghostOrder: [] };
+  w.DeskFollow.applyFollowList(state, ["NVDA"], [{ symbol: "NVDA", name: "英伟达" }], {
+    stockSymbol() { return ""; },
+    getQuotes() { return {}; },
+    isListHash(p) { return p === "picks"; },
+    hashPage() { return "positions"; },
+    getGroup() { return "关注"; },
+    getGridOn() { return false; },
+    renderTabs() {},
+    renderBody() {},
+    syncPresence() { syncCalls += 1; },
+  });
+  assert.strictEqual(syncCalls, 0, "applyFollowList on #positions must not call syncPresence");
+}
+
+// C) DeskBooks 概览精简词条 + 收起整数无小数 + 持仓无交易列 + syncLines 后立刻 pullQuotes
+{
+  const elements = {};
+  const posts = [];
+  const quoteUpdates = [];
+  function el(id) {
+    if (!elements[id]) {
+      elements[id] = {
+        id, textContent: "", innerHTML: "", value: "", hidden: id === "books-top-slot",
+        style: {}, attrs: {}, listeners: {},
+        classList: {
+          _s: new Set(),
+          add(c) { this._s.add(c); },
+          remove(c) { this._s.delete(c); },
+          contains(c) { return this._s.has(c); },
+        },
+        addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] || null; },
+      };
+    }
+    return elements[id];
+  }
+  el("list-rows-positions").textContent = JSON.stringify([
+    { symbol: "CRWV", sec_type: "STK", qty: 600, avg_cost: 50.87, market_price: 47.04, market_value: 28224, unrealized_pnl: -2299.44, unrealized_pnl_pct: -0.0753, daily_pnl: -539.99, daily_pnl_pct: -0.0188, weight_pct: 0.36, display_name: "CoreWeave" }
+  ]);
+  el("books-pnl-json").textContent = JSON.stringify({
+    net_liquidation: 77912.68, daily: -539.99, daily_pct: -0.0188, unrealized: -2299.44, realized: 0, excess_liquidity: 45123.77, init_margin: 12345.67, maint_margin: 10234.56, cushion: 0.58
+  });
+  ["books-th", "books-tb", "books-title", "books-tabs", "books-q", "pos-overview", "books-cols", "books-csv", "books-side-btn", "books-side", "books-detail-slot", "books-split", "books-top-slot"].forEach(el);
+  const w = {
+    window: null,
+    location: { hash: "#positions" },
+    document: { readyState: "complete", hidden: false, getElementById: el, addEventListener() {} },
+    navigator: {},
+    localStorage: { getItem(k) { return k === "desk.posOvCollapsed" ? "1" : null; }, setItem() {} },
+    setTimeout() { return 1; },
+    clearTimeout() {},
+    setInterval() { return 1; },
+    clearInterval() {},
+    addEventListener() {},
+    AbortController: class { constructor() { this.signal = {}; } abort() {} },
+    DeskPanel: {
+      mountSharedDetail() {},
+      restoreSharedDetail() {},
+      updateSharedDetailQuote(sym, q) { quoteUpdates.push({ sym, q }); },
+      updateSharedDetailBook() {},
+    },
+    fetch(url, opts) {
+      if (String(url).includes("/api/picks/presence")) {
+        posts.push(JSON.parse((opts && opts.body) || "{}"));
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+      }
+      if (String(url).includes("/api/picks/quotes")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ rows: [{ symbol: "CRWV", last: 46.87, chg: -1.07, pct: -2.23, label: "夜盘" }] }) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+    },
+  };
+  w.window = w;
+  vm.createContext(w);
+  vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), w);
+  vm.runInContext(fs.readFileSync(process.argv[4], "utf8"), w);
+  w.DeskBooks.open("positions");
+  assert.strictEqual(el("books-top-slot").hidden, false, "top slot should be visible on #positions");
+  assert.strictEqual(el("books-title").textContent, "持仓");
+  const ov = el("pos-overview").innerHTML;
+  assert(ov.includes("净值") && ov.includes("当日盈亏") && ov.includes("未实现") && ov.includes("已实现") && ov.includes("可用"), "overview labels not simplified: " + ov);
+  assert(ov.includes("$77,913") && !ov.includes("$77,912.68</b>"), "collapsed overview should hide cents: " + ov);
+  assert(ov.includes("精确值 $77,912.68"), "overview should preserve exact amount in hover title: " + ov);
+  assert(!el("books-th").innerHTML.includes("交易"), "positions header should drop 交易 column");
+  w.DeskBooks.close({ keepLines: false });
+  assert.strictEqual(el("books-top-slot").hidden, true, "top slot should hide when leaving books");
+}
+
+// D) DeskAI.currentContext 读取 DeskPanel.rightPaneSymbol
+{
+  const w = {
+    window: null,
+    location: { hash: "#positions" },
+    document: { getElementById() { return null; }, addEventListener() {}, querySelector() { return null; }, readyState: "complete" },
+    localStorage: { getItem() { return null; }, setItem() {} },
+    DeskPanel: { rightPaneSymbol() { return "CRWV"; } },
+  };
+  w.window = w;
+  vm.createContext(w);
+  vm.runInContext(fs.readFileSync(process.argv[5], "utf8"), w);
+  const ctx = w.DeskAI.currentContext();
+  assert.strictEqual(ctx.page, "positions");
+  assert.strictEqual(ctx.symbol, "CRWV");
+}
+
+console.log("MISC_POLISH_OK");
+"""
+    proc = subprocess.run(
+        [
+            node,
+            "-e",
+            script,
+            str(STATIC / "desk-detail.js"),
+            str(STATIC / "desk-follow.js"),
+            str(STATIC / "page-lifecycle.js"),
+            str(STATIC / "desk-books.js"),
+            str(STATIC / "ai-chat.js"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "MISC_POLISH_OK" in proc.stdout
+
+
+def test_csrf_persistence_auto_refresh_and_ptt_auto_default(tmp_path):
+    import os
+    from ibkr_engine.order_preview import panel_csrf_token
+
+    # 1) 同一 data_dir 跨新引擎实例持久化同一 CSRF 令牌，权限 0600
+    eng1 = SimpleNamespace(cfg=SimpleNamespace(data_dir=tmp_path))
+    eng2 = SimpleNamespace(cfg=SimpleNamespace(data_dir=tmp_path))
+    t1 = panel_csrf_token(eng1)
+    t2 = panel_csrf_token(eng2)
+    assert t1 == t2 and len(t1) >= 24
+    tok_file = tmp_path / "panel_csrf_token.txt"
+    assert tok_file.exists()
+    assert (os.stat(tok_file).st_mode & 0o777) == 0o600
+
+    # 2) 前端默认智能路由 + 403 CSRF 自动刷新重试 + PTT 松手填入后回车走 /local-dispatch (allow_cloud_escalate: true)
+    node = shutil.which("node")
+    assert node
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+const byId = {};
+function mk(tag, id) {
+  const cls = new Set();
+  const el = {
+    tagName: tag, id: id || "", hidden: false, value: "", textContent: "", innerHTML: "",
+    style: {}, children: [], attrs: {},
+    classList: { add(c) { cls.add(c); }, remove(c) { cls.delete(c); }, toggle(c, on) { if (on) cls.add(c); else cls.delete(c); }, contains(c) { return cls.has(c); } },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k] || null; },
+    appendChild(ch) { ch.parentNode = this; this.children.push(ch); return ch; },
+    removeChild(ch) { this.children = this.children.filter((x) => x !== ch); },
+    querySelector(sel) {
+      if (sel === ".ai-status") return this._st || (this._st = mk("DIV"));
+      if (sel === ".ai-bub") return this._bub || (this._bub = mk("DIV"));
+      if (sel === ".ai-cards") return this._cards || (this._cards = mk("DIV"));
+      if (sel === "[data-ai-speak]") return this._spk || (this._spk = mk("BUTTON"));
+      return null;
+    },
+    querySelectorAll() { return []; },
+    addEventListener() {},
+    focus() { this.focused = true; },
+    setSelectionRange() {},
+    getContext() { return { clearRect() {}, fillRect() {}, fillStyle: "" }; },
+  };
+  if (id) byId[id] = el;
+  return el;
+}
+["ai-drawer", "ai-mask", "ai-sheet", "ai-log", "ai-q", "ai-send", "ai-model-main", "ai-model-sub", "ai-model-menu", "ai-composer-shell", "ai-composer", "ai-wave-pill", "ai-ptt-wave", "ai-ptt-time", "ai-mic", "ai-attach"].forEach((id) => mk(id === "ai-q" ? "TEXTAREA" : "DIV", id));
+byId["ai-mask"].hidden = true;
+byId["ai-sheet"].hidden = true;
+byId["ai-wave-pill"].hidden = true;
+
+let csrfVal = "stale_csrf_token_old";
+const metaEl = {
+  getAttribute(k) { return k === "content" ? csrfVal : null; },
+  setAttribute(k, v) { if (k === "content") csrfVal = String(v); },
+};
+const calls = [];
+let transcribeCount = 0;
+const ls = { "desk.aiProvider": "gemini-4-hydrogen" };
+const w = {
+  window: null,
+  location: { hash: "#positions", host: "127.0.0.1:8787", protocol: "http:" },
+  localStorage: {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(ls, k) ? ls[k] : null; },
+    setItem(k, v) { ls[k] = String(v); },
+  },
+  DeskPanel: { rightPaneSymbol() { return "CRWV"; } },
+  DeskCore: { esc: (v) => String(v == null ? "" : v), pushEsc() {}, popEsc() {} },
+  FormData: function () { this.append = () => {}; },
+  Blob: function () { this.size = 256; this.type = "audio/webm"; },
+  MediaRecorder: function () {
+    this.state = "recording";
+    this.mimeType = "audio/webm";
+    this.start = () => {};
+    this.stop = () => { this.state = "inactive"; if (this.onstop) this.onstop(); };
+    setTimeout(() => { if (this.ondataavailable) this.ondataavailable({ data: { size: 128 } }); }, 1);
+  },
+  navigator: { mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop() {} }] }) } },
+  document: {
+    readyState: "complete",
+    hidden: false,
+    getElementById: (id) => byId[id] || null,
+    querySelector: (sel) => sel === 'meta[name="ibkr-csrf"]' ? metaEl : null,
+    querySelectorAll: () => [],
+    createElement: (tag) => mk(tag),
+    addEventListener() {},
+  },
+  addEventListener() {},
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  fetch(url, opts) {
+    const u = String(url);
+    const hdrs = (opts && opts.headers) || {};
+    calls.push({ url: u, csrf: hdrs["X-CSRF-Token"] || "", body: opts && typeof opts.body === "string" ? JSON.parse(opts.body) : null });
+    if (u.includes("/api/ai/status")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, default_provider: "auto", csrf_token: "fresh_csrf_token_new" }) });
+    }
+    if (u.includes("/api/voice-order/local-transcribe")) {
+      transcribeCount += 1;
+      if (transcribeCount === 1) {
+        return Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve({ ok: false, message: "CSRF 校验失败，请刷新页面后重试" }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "限价 47 买入 10 股" }) });
+    }
+    if (u.includes("/api/voice-order/local-dispatch")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, tier: "tier0", status: "order_preview", message: "已弹窗核对 CRWV" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  },
+};
+w.window = w;
+w.globalThis = w;
+vm.createContext(w);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), w);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), w);
+
+async function run() {
+  // 旧默认 gemini-4-hydrogen 自动迁移为智能路由 auto
+  assert.strictEqual(byId["ai-model-main"].textContent, "智能路由");
+  assert.strictEqual(byId["ai-model-sub"].textContent, "Auto");
+  assert.strictEqual(ls["desk.aiProvider"], "auto");
+
+  // 触发 PTT 录音并松手填入：首请求 403 -> 自动拉 /api/ai/status 刷新 meta -> 重试成功填入
+  w.MediaRecorder.isTypeSupported = () => true;
+  w.VoicePTT.start({ viaKey: true });
+  await new Promise((r) => setTimeout(r, 230));
+  w.VoicePTT.finish("paste");
+  await new Promise((r) => setTimeout(r, 40));
+
+  assert.strictEqual(csrfVal, "fresh_csrf_token_new", "CSRF meta should auto-refresh on 403");
+  assert.strictEqual(transcribeCount, 2, "transcribe should transparently retry once after CSRF refresh");
+  assert.strictEqual(byId["ai-q"].value, "限价 47 买入 10 股");
+
+  // 回车发送 -> 在默认智能路由下优先走 /local-dispatch 且 allow_cloud_escalate=true 并携带右侧栏 CRWV
+  w.DeskAI.sendPrompt(byId["ai-q"].value, false);
+  await new Promise((r) => setTimeout(r, 30));
+  const disp = calls.find((c) => c.url.includes("/api/voice-order/local-dispatch"));
+  assert(disp, "PTT pasted text on Enter should route to /local-dispatch");
+  assert.strictEqual(disp.csrf, "fresh_csrf_token_new");
+  assert.strictEqual(disp.body.allow_cloud_escalate, true);
+  assert.strictEqual(disp.body.context.symbol, "CRWV");
+  console.log("CSRF_AND_PTT_AUTO_OK");
+}
+run().catch((e) => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(STATIC / "ai-chat.js"), str(STATIC / "voice-ptt.js")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "CSRF_AND_PTT_AUTO_OK" in proc.stdout

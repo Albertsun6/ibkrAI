@@ -280,6 +280,8 @@ def test_presence_subscribes_then_clears(engine, fake):
     assert body["book"]["available"] is False
     quotes = client.get("/api/picks/quotes").json()
     assert [row["key"] for row in quotes["indices"]] == ["DIA", "QQQ", "SPY"]
+    extra_q = client.get("/api/picks/quotes?symbols=CRWV").json()
+    assert [row["symbol"] for row in extra_q["rows"]] == ["NOK", "AAPL", "CRWV"]
     off = client.post("/api/picks/presence", json={"active": False, "symbols": ["NOK"], "indices": False, "book": ""})
     assert off.json()["active"] is False
     assert fake.desk_md_calls[-1]["active"] is False

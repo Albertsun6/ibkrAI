@@ -578,7 +578,7 @@ vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
 
 async function run() {
-  assert.strictEqual(byId["ai-model-main"].textContent, "Gemini 4 Hydrogen");
+  assert.strictEqual(byId["ai-model-main"].textContent, "智能路由");
   window.DeskAI.sendPrompt("对比表格", false);
   await new Promise(r => setTimeout(r, 20));
   assert.strictEqual(byId["ai-sheet"].hidden, false);

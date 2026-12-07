@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
 
-  var activeProvider = "gemini-4-hydrogen";
+  var activeProvider = "auto";
   var threadMap = {};
   var autoThreads = { local: "", gemini: "", codex: "" };
   var autoPinnedCloud = false;
@@ -57,9 +57,17 @@
 
   try {
     var savedProv = localStorage.getItem("desk.aiProvider") || "";
+    var migAuto = localStorage.getItem("desk.aiProvDefaultV2") || "";
+    if (!migAuto) {
+      localStorage.setItem("desk.aiProvDefaultV2", "1");
+      if (!savedProv || savedProv === "gemini-4-hydrogen" || savedProv === "gemini-3-flash-preview" || savedProv === "gemini-3.5-flash-lite") {
+        savedProv = "auto";
+        localStorage.setItem("desk.aiProvider", "auto");
+      }
+    }
     if (savedProv === "gemini-3-flash-preview" || savedProv === "gemini-3.5-flash-lite") {
-      savedProv = "gemini-4-hydrogen";
-      localStorage.setItem("desk.aiProvider", savedProv);
+      savedProv = "auto";
+      localStorage.setItem("desk.aiProvider", "auto");
     }
     if (PROVIDER_META[savedProv]) activeProvider = savedProv;
   } catch (_e) {}
@@ -87,6 +95,25 @@
     });
   }
 
+  function syncCsrfMeta(tok) {
+    var clean = String(tok || "").trim();
+    if (!clean || !document.querySelector) return;
+    var meta = document.querySelector('meta[name="ibkr-csrf"]');
+    if (meta && typeof meta.setAttribute === "function") meta.setAttribute("content", clean);
+  }
+
+  function refreshCsrfToken() {
+    if (!root.fetch) return Promise.resolve("");
+    return fetch("/api/ai/status", { credentials: "same-origin" })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (st) {
+        var tok = st && st.csrf_token ? String(st.csrf_token).trim() : "";
+        if (tok) syncCsrfMeta(tok);
+        return tok;
+      })
+      .catch(function () { return ""; });
+  }
+
   function csrfHeaders() {
     var hdrs = { "Content-Type": "application/json" };
     var meta = document.querySelector ? document.querySelector('meta[name="ibkr-csrf"]') : null;
@@ -102,6 +129,8 @@
     if (page.indexOf("stock/") === 0) {
       sym = decodeURIComponent(page.slice(6)).trim().toUpperCase();
       page = "stock";
+    } else if (root.DeskPanel && typeof root.DeskPanel.rightPaneSymbol === "function") {
+      sym = String(root.DeskPanel.rightPaneSymbol() || "").trim().toUpperCase();
     }
     return { page: page, symbol: sym };
   }
@@ -235,7 +264,7 @@
   }
 
   function syncProviderUI() {
-    var meta = PROVIDER_META[activeProvider] || PROVIDER_META["gemini-4-hydrogen"];
+    var meta = PROVIDER_META[activeProvider] || PROVIDER_META["auto"];
     var mainEl = $("ai-model-main");
     var subEl = $("ai-model-sub");
     if (mainEl) mainEl.textContent = meta.main;
@@ -1069,6 +1098,7 @@
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (st) {
         if (!st) return;
+        if (st.csrf_token) syncCsrfMeta(st.csrf_token);
         var menu = $("ai-model-menu");
         if (!menu) return;
         var opts = menu.querySelectorAll("[data-ai-prov]");
@@ -1185,54 +1215,69 @@
       statusEl.textContent = "本地固定意图解析中...";
     }
     var allowEsc = o.allowCloudEscalate !== undefined ? !!o.allowCloudEscalate : activeProvider !== "local-fast";
-    fetch("/api/voice-order/local-dispatch", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: csrfHeaders(),
-      body: JSON.stringify({
-        text: text,
-        context: ctxSnapshot || currentContext(),
-        allow_cloud_escalate: allowEsc,
-      }),
-    })
-      .then(function (r) { return r.json().catch(function () { return { ok: false, status: "rejected", message: "本地意图请求失败" }; }); })
-      .then(function (res) {
-        if (statusEl) statusEl.hidden = true;
-        if (res && res.status === "escalate_cloud" && allowEsc) {
-          if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-          sendPrompt(text, false, { bypassLocalFast: true });
-          return;
-        }
-        if (res && res.ok) {
-          var tierTag = res.tier ? '<div class="ai-route-pill" data-target="local">' + esc(res.tier === "tier0" ? "本地规则 · 极速" : "本地语义 · Qwen3.5") + "</div>" : "";
-          var bodyMd = res.reply || res.message || "已受理";
-          if (res.preview_ref) bodyMd += "\n\n预览编号 `" + res.preview_ref + "`";
+    function doDispatch(retried) {
+      fetch("/api/voice-order/local-dispatch", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: csrfHeaders(),
+        body: JSON.stringify({
+          text: text,
+          context: ctxSnapshot || currentContext(),
+          allow_cloud_escalate: allowEsc,
+        }),
+      })
+        .then(function (r) {
+          if (r && r.status === 403 && !retried) {
+            return refreshCsrfToken().then(function (tok) {
+              if (tok) {
+                doDispatch(true);
+                return null;
+              }
+              return r.json().catch(function () { return { ok: false, status: "rejected", message: "CSRF 校验失败，请刷新页面后重试" }; });
+            });
+          }
+          return r.json().catch(function () { return { ok: false, status: "rejected", message: "本地意图请求失败" }; });
+        })
+        .then(function (res) {
+          if (res === null) return;
+          if (statusEl) statusEl.hidden = true;
+          if (res && res.status === "escalate_cloud" && allowEsc) {
+            if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
+            sendPrompt(text, false, { bypassLocalFast: true });
+            return;
+          }
+          if (res && res.ok) {
+            var tierTag = res.tier ? '<div class="ai-route-pill" data-target="local">' + esc(res.tier === "tier0" ? "本地规则 · 极速" : "本地语义 · Qwen3.5") + "</div>" : "";
+            var bodyMd = res.reply || res.message || "已受理";
+            if (res.preview_ref) bodyMd += "\n\n预览编号 `" + res.preview_ref + "`";
+            if (bubEl) {
+              bubEl.hidden = false;
+              bubEl.innerHTML = tierTag + renderMarkdown(bodyMd);
+            }
+            if (spkBtn) {
+              spkBtn.hidden = false;
+              spkBtn.setAttribute("data-raw-md", bodyMd);
+            }
+            if (res.panel_action) applyUiAction(res.panel_action, cardsEl);
+            scrollBottom();
+            return;
+          }
+          var errMsg = (res && (res.message || res.error)) || "未能识别或已被安全门禁拦截";
           if (bubEl) {
             bubEl.hidden = false;
-            bubEl.innerHTML = tierTag + renderMarkdown(bodyMd);
+            bubEl.innerHTML = '<span class="lg-down">' + esc(errMsg) + "</span>";
           }
-          if (spkBtn) {
-            spkBtn.hidden = false;
-            spkBtn.setAttribute("data-raw-md", bodyMd);
-          }
-          if (res.panel_action) applyUiAction(res.panel_action, cardsEl);
           scrollBottom();
-          return;
-        }
-        var errMsg = (res && (res.message || res.error)) || "未能识别或已被安全门禁拦截";
-        if (bubEl) {
-          bubEl.hidden = false;
-          bubEl.innerHTML = '<span class="lg-down">' + esc(errMsg) + "</span>";
-        }
-        scrollBottom();
-      })
-      .catch(function () {
-        if (statusEl) statusEl.hidden = true;
-        if (bubEl) {
-          bubEl.hidden = false;
-          bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>';
-        }
-      });
+        })
+        .catch(function () {
+          if (statusEl) statusEl.hidden = true;
+          if (bubEl) {
+            bubEl.hidden = false;
+            bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>';
+          }
+        });
+    }
+    doDispatch(false);
   }
 
   /* ---------------- 核心 SSE 真流式对话发送 ---------------- */
@@ -1255,8 +1300,16 @@
       return;
     }
 
-    if (!opts.bypassLocalFast && activeProvider === "local-fast" && !audioPayload && !imagesPayload.length && text !== "stop" && !busy) {
-      sendVoiceCommand(text, opts.context || currentContext(), { allowCloudEscalate: false });
+    var qEl = $("ai-q");
+    var fromPttPaste = !!(qEl && qEl._fromVoicePtt);
+    var pttCtx = qEl && qEl._voiceCtxSnap ? qEl._voiceCtxSnap : null;
+    if (qEl) {
+      qEl._fromVoicePtt = false;
+      qEl._voiceCtxSnap = null;
+    }
+
+    if (!opts.bypassLocalFast && (activeProvider === "local-fast" || fromPttPaste) && !audioPayload && !imagesPayload.length && text !== "stop" && !busy) {
+      sendVoiceCommand(text, opts.context || pttCtx || currentContext(), { allowCloudEscalate: activeProvider !== "local-fast" });
       return;
     }
 
@@ -1341,15 +1394,28 @@
     setBusy(true);
     abortCtrl = window.AbortController ? new AbortController() : null;
 
-    fetch("/api/ai/stream", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: csrfHeaders(),
-      body: JSON.stringify(reqBody),
-      signal: abortCtrl ? abortCtrl.signal : undefined,
-    })
+    function startStream(retried) {
+      return fetch("/api/ai/stream", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: csrfHeaders(),
+        body: JSON.stringify(reqBody),
+        signal: abortCtrl ? abortCtrl.signal : undefined,
+      }).then(function (res) {
+        if (mySeq !== streamReqSeq) return null;
+        if (res && res.status === 403 && !retried) {
+          return refreshCsrfToken().then(function (tok) {
+            if (tok && mySeq === streamReqSeq) return startStream(true);
+            return res;
+          });
+        }
+        return res;
+      });
+    }
+
+    startStream(false)
       .then(function (res) {
-        if (mySeq !== streamReqSeq) return;
+        if (!res || mySeq !== streamReqSeq) return;
         if (!res || !res.ok || !res.body) {
           if (res && typeof res.json === "function") {
             return res.json().catch(function () { return null; }).then(function (errBody) {
@@ -1741,7 +1807,13 @@
 
     var inp = $("ai-q");
     if (inp) {
-      inp.addEventListener("input", resizeComposerInput);
+      inp.addEventListener("input", function () {
+        if (!String(inp.value || "").trim()) {
+          inp._fromVoicePtt = false;
+          inp._voiceCtxSnap = null;
+        }
+        resizeComposerInput();
+      });
       inp.addEventListener("paste", function (ev) {
         var items = ev.clipboardData && ev.clipboardData.items;
         if (!items) return;
@@ -1784,6 +1856,7 @@
     appendNotice: appendSysNotice,
     resizeComposerInput: resizeComposerInput,
     currentContext: currentContext,
+    refreshCsrfToken: refreshCsrfToken,
     stopSpeaking: stopSpeaking,
     stopGeminiLive: stopGeminiLive,
     resetChat: resetChat,

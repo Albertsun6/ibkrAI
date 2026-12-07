@@ -2161,7 +2161,7 @@ html.stock-simple #vStock .shead .spct { flex: none; }
 
 /* 持仓页顶部可收放账户概览（参考 IBKR Client Portal Portfolio） */
 .pos-ov { flex: none; padding: 12px 16px; border-bottom: 1px solid var(--c-head-line); background: var(--c-bg); }
-.pos-ov.is-collapsed { padding: 7px 16px; }
+.pos-ov.is-collapsed { padding: 5px 12px; }
 .pos-ov-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .pos-ov-ttl { font-size: var(--fs-detail); font-weight: var(--fw-semibold); color: var(--c-text-2); letter-spacing: .02em; }
 .pos-ov-hr { display: inline-flex; align-items: center; gap: 10px; }
@@ -2179,10 +2179,11 @@ html.stock-simple #vStock .shead .spct { flex: none; }
 .pos-ov-dim { color: var(--c-text-3); font-weight: var(--fw-regular); }
 .pos-ov .up { color: var(--c-up); }
 .pos-ov .down { color: var(--c-down); }
-.pos-ov-mini { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--fs-detail); color: var(--c-text); }
-.pos-ov-mitem { display: inline-flex; align-items: baseline; gap: 6px; }
-.pos-ov-sep { color: var(--c-text-3); }
-.pos-ov-mini .pos-ov-tgl { margin-left: auto; }
+.pos-ov-mini { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; font-size: var(--fs-detail); color: var(--c-text); }
+.pos-ov-mini::-webkit-scrollbar { display: none; }
+.pos-ov-mitem { display: inline-flex; align-items: baseline; gap: 5px; flex: none; }
+.pos-ov-sep { color: var(--c-text-3); flex: none; }
+.pos-ov-mini .pos-ov-tgl { flex: none; margin-left: auto; }
 
 /* AI 全功能操控徽标与破坏性操作二次确认卡 */
 .ai-tbadge.is-act { border-color: rgba(0, 184, 184, .45); background: rgba(0, 184, 184, .12); color: var(--c-brand); font-weight: var(--fw-medium); }
@@ -3162,3 +3163,11 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
 .prot-badge.prot-none { border-color: var(--c-head-line); background: var(--c-bg); color: var(--c-text-2); }
 .prot-badge.prot-over { border-color: rgba(234, 72, 76, .6); background: rgba(234, 72, 76, .16); color: var(--c-down); font-weight: var(--fw-semibold); }
 .prot-badge.prot-unk { cursor: default; opacity: .75; }
+
+.books-top-slot { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin-left: 2px; }
+.books-top-slot[hidden] { display: none; }
+.books-top-title { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--c-text); white-space: nowrap; flex: none; }
+.topbar .books-top-search { width: 148px; min-width: 104px; max-width: 168px; height: 22px; padding: 0 9px; gap: 5px; }
+.topbar .books-top-search svg { width: 13px; height: 13px; }
+.topbar .books-top-search #books-q { font-size: var(--fs-detail); line-height: 20px; }
+.topbar > .top-quick { flex: 0 1 auto; min-width: 0; }

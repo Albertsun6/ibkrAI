@@ -180,13 +180,31 @@ def test_local_intent_safety_gates_traceability_realtime_bbo_and_tiers(engine, f
         )
         assert res["ok"] is False and res["status"] == "rejected", (bad_text, res)
 
-    # 2) 禁止静默回落当前页面标的；允许显式指示词“这只”+冻结上下文；禁止无数量平仓
+    # 2) 无右侧栏上下文标的时仍拦截；右侧栏已展开具体标的时默认绑定该标的，显式说出其他代码则优先按口令标的；禁止无数量平仓
     no_sym = asyncio.run(
         voice_local_intent.dispatch_local_fixed_intent(
-            engine, utterance="买入 10 股 限价 190", context={"page": "stock", "symbol": "AAPL"}
+            engine, utterance="买入 10 股 限价 190", context={"page": "positions", "symbol": ""}
         )
     )
     assert no_sym["ok"] is False and no_sym["status"] == "rejected"
+
+    implicit_right_pane = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="买入 10 股 限价 190", context={"page": "positions", "symbol": "AAPL"}
+        )
+    )
+    assert implicit_right_pane["ok"] is True and implicit_right_pane["status"] == "order_preview"
+    assert implicit_right_pane["sheet"]["symbol"] == "AAPL" and implicit_right_pane["placed_to_broker"] is False
+    engine.dismiss_order_preview(implicit_right_pane["preview_id"])
+
+    explicit_override = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="买入 10 股英伟达 限价 135", context={"page": "positions", "symbol": "AAPL"}
+        )
+    )
+    assert explicit_override["ok"] is True and explicit_override["status"] == "order_preview"
+    assert explicit_override["sheet"]["symbol"] == "NVDA" and explicit_override["placed_to_broker"] is False
+    engine.dismiss_order_preview(explicit_override["preview_id"])
 
     deictic_ok = asyncio.run(
         voice_local_intent.dispatch_local_fixed_intent(

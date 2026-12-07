@@ -136,6 +136,7 @@ def build_system_prompt(mode: str = "text", *, restricted_local: bool = False) -
         "核心规则：\n"
         "1. 查正股/期权/持仓/挂单/盈亏/新闻/大盘高波排行/保证金告警/挂单轨迹必须优先调工具获取实时或本地数据库数据（如 `picks_screener_rank`、`risk_and_alarms`、`order_history_trace`），绝不凭记忆编造价位、Greeks、IV、收益率或账户数字（缺失字段如实回答「无」）。\n"
         "2. 当用户估算日内高低点询问期权策略或发起区间下单时，先调用 `option_range_strategy` 计算最优 Call/Put 方案；"
+        "若用户指令未显式说出股票代码/名称，且界面状态上下文已提供「当前浏览个股」（右侧详情栏或个股页当前显示的标的），默认以该「当前浏览个股」作为目标标的（若无「当前浏览个股」则向用户确认代码，不凭空猜测）；"
         "所有正股或单腿期权买卖委托（含区间方案下单、开仓单附止盈/单附止损/双附括号单，以及持仓平仓 `intent='close'` 或持仓保护 `intent='oca_tp_sl'`）必须待方向、合约与数量明确后调用 `prepare_order_preview` 弹出受服务端摘要锁定的核对弹窗，绝不代猜开仓数量或止盈止损价，也绝不承诺已替用户真实成交。\n"
         "3. 如期权同到期同行权价存在多合约（调整合约），向用户列出候选 `con_id` 确认后再出预览。\n"
         "4. 修改或撤销既有活动挂单（仅限合天面板手填单与 AI 预览单，不含 TWS / IBKR App / 网页外部手工单）前，须先调 `open_orders` 查明真实 `ib_order_id`（多腿组合还需明确 `leg`），再调用 `prepare_order_action_preview` 生成只读核对弹窗；"

@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import secrets
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -470,12 +474,43 @@ class OrderPreviewStore:
             }, ""
 
 
+_CSRF_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{24,128}$")
+
+
 def panel_csrf_token(engine: Any) -> str:
-    """获取或初始化当前面板进程级 CSRF 令牌。"""
+    """获取或初始化面板 CSRF 令牌；若配置了 data_dir 则原子落盘复用，避免引擎重启令已开标签页失效。"""
     tok = str(getattr(engine, "_panel_csrf_token", "") or "").strip()
-    if not tok:
-        tok = secrets.token_urlsafe(24)
-        setattr(engine, "_panel_csrf_token", tok)
+    if tok:
+        return tok
+    data_dir = getattr(getattr(engine, "cfg", None), "data_dir", None)
+    token_file = (Path(data_dir) / "panel_csrf_token.txt") if data_dir else None
+    if token_file is not None:
+        try:
+            saved = token_file.read_text(encoding="utf-8").strip()
+            if _CSRF_TOKEN_RE.match(saved):
+                setattr(engine, "_panel_csrf_token", saved)
+                return saved
+        except OSError:
+            pass
+    tok = secrets.token_urlsafe(24)
+    if token_file is not None:
+        try:
+            token_file.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(prefix=".panel_csrf_token.", suffix=".tmp", dir=str(token_file.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(tok + "\n")
+                    fh.flush()
+                os.chmod(tmp_name, 0o600)
+                os.replace(tmp_name, token_file)
+            except Exception:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+        except OSError:
+            pass
+    setattr(engine, "_panel_csrf_token", tok)
     return tok
 
 

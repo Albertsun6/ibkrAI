@@ -215,7 +215,8 @@ def register_ai_routes(
         gem_ok = gemini_live_configured()
         st["gemini_live_ready"] = gem_ok
         st["gemini_ready"] = gem_ok
-        st["default_provider"] = "gemini-4-hydrogen"
+        st["default_provider"] = "auto"
+        st["csrf_token"] = panel_csrf_token(engine)
         st["local_llm"] = local_llm_status()
         st["local_stt"] = local_stt_status()
         st["local_intent"] = local_intent_status()

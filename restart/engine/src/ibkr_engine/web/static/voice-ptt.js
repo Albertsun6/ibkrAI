@@ -233,7 +233,7 @@
     }
   }
 
-  function pasteIntoInput(text) {
+  function pasteIntoInput(text, ctxSnap) {
     ensureAiDockVisible();
     var inp = $("ai-q");
     if (!inp) return;
@@ -241,6 +241,8 @@
     var clean = String(text || "").trim();
     if (!clean) return;
     inp.value = cur && !/\s$/.test(cur) ? (cur + " " + clean) : (cur + clean);
+    inp._fromVoicePtt = true;
+    inp._voiceCtxSnap = ctxSnap || null;
     if (root.DeskAI && root.DeskAI.resizeComposerInput) {
       root.DeskAI.resizeComposerInput();
     } else if (inp.dispatchEvent && typeof Event === "function") {
@@ -253,7 +255,7 @@
     }
   }
 
-  function uploadAndHandle(blob, mime, mode, ctxSnap) {
+  function uploadAndHandle(blob, mime, mode, ctxSnap, retried) {
     if (!blob || !blob.size) return;
     if (blob.size > MAX_LOCAL_AUDIO_BYTES) {
       reportNotice("语音录音超过 2MB 上限（最长 15 秒），请精简重说。");
@@ -273,9 +275,19 @@
       body: fd,
     })
       .then(function (r) {
+        if (r && r.status === 403 && !retried && root.DeskAI && typeof root.DeskAI.refreshCsrfToken === "function") {
+          return root.DeskAI.refreshCsrfToken().then(function (nextTok) {
+            if (nextTok) {
+              uploadAndHandle(blob, mime, mode, ctxSnap, true);
+              return null;
+            }
+            return r.json().catch(function () { return { ok: false, error: "CSRF 校验失败，请刷新页面后重试" }; });
+          });
+        }
         return r.json().catch(function () { return { ok: false, error: "语音转写响应异常" }; });
       })
       .then(function (res) {
+        if (res === null) return;
         if (!res || !res.ok || !String(res.text || "").trim()) {
           reportNotice((res && (res.error || res.message)) || "本机语音转写失败，请检查 18081 服务并重试");
           return;
@@ -284,7 +296,7 @@
         if (mode === "send" && root.DeskAI && root.DeskAI.sendVoiceCommand) {
           root.DeskAI.sendVoiceCommand(cleanText, ctxSnap);
         } else {
-          pasteIntoInput(cleanText);
+          pasteIntoInput(cleanText, ctxSnap);
         }
       })
       .catch(function () {

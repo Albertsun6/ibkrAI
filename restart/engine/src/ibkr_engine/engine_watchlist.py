@@ -189,7 +189,7 @@ class EngineWatchlistMixin:
             "book": self.desk_book_view(self._desk_book),
         }
 
-    def desk_quotes(self) -> dict:
+    def desk_quotes(self, extra_symbols: list[str] | None = None) -> dict:
         """选股行和底栏指数。没有实时成交时显示最近日 K，涨跌用上一交易日收盘。"""
         from ibkr_engine.picks_market import (
             INDEX_PROXIES,
@@ -199,10 +199,16 @@ class EngineWatchlistMixin:
             index_rows,
             lookup_marks,
         )
+        from ibkr_engine.stock_detail import normalize_symbol
         from ibkr_engine.us_session import session_status
 
+        row_symbols: list[str] = list(self._desk_symbols)
+        for raw in (extra_symbols or [])[:60]:
+            sym = normalize_symbol(raw) or ""
+            if sym and sym not in row_symbols:
+                row_symbols.append(sym)
         symbols: list[str] = []
-        for raw in list(self._desk_symbols) + [item[1] for item in INDEX_PROXIES]:
+        for raw in row_symbols + [item[1] for item in INDEX_PROXIES]:
             if raw and raw not in symbols:
                 symbols.append(raw)
         connected = bool(self.broker.is_connected())
@@ -239,7 +245,7 @@ class EngineWatchlistMixin:
             "session": session,
             "connected": connected,
             "stale": stale,
-            "rows": [board[symbol] for symbol in self._desk_symbols if symbol in board],
+            "rows": [board[symbol] for symbol in row_symbols if symbol in board],
             "indices": index_rows(board, stale=stale),
             "book": self.desk_book_view(self._desk_book),
         }
