@@ -16,24 +16,17 @@
   const normExpiry = (raw) => String(raw || "").replace(/-/g, "").trim();
   const normRight = (raw) => (String(raw || "").trim().toUpperCase().startsWith("P") ? "P" : "C");
 
+  function dc() { return (typeof window !== "undefined" && window.DeskCore) || null; }
+
   function esc(s) {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.esc) return window.DeskCore.esc(s);
-    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    return dc() && dc().esc ? dc().esc(s) : String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
   function toast(text, kind) {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.toast) {
-      window.DeskCore.toast(text, kind);
-      return;
-    }
+    if (dc() && dc().toast) { dc().toast(text, kind); return; }
     if (typeof document === "undefined" || !document.body) return;
     let node = document.getElementById("otToast");
-    if (!node) {
-      node = document.createElement("div");
-      node.id = "otToast";
-      node.className = "ottoast";
-      document.body.appendChild(node);
-    }
+    if (!node) { node = document.createElement("div"); node.id = "otToast"; node.className = "ottoast"; document.body.appendChild(node); }
     node.textContent = text;
     node.classList.add("on");
     clearTimeout(toast.h);
@@ -52,26 +45,21 @@
   }
 
   function csrfToken() {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.csrfToken) return window.DeskCore.csrfToken();
-    if (typeof document === "undefined" || !document.querySelector) return "";
-    const meta = document.querySelector('meta[name="ibkr-csrf"]');
+    if (dc() && dc().csrfToken) return dc().csrfToken();
+    const meta = typeof document !== "undefined" && document.querySelector ? document.querySelector('meta[name="ibkr-csrf"]') : null;
     return meta && meta.getAttribute ? String(meta.getAttribute("content") || "").trim() : "";
   }
 
   async function reqJson(url, opts) {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.apiJson) return window.DeskCore.apiJson(url, opts);
+    if (dc() && dc().apiJson) return dc().apiJson(url, opts);
     const cfg = Object.assign({ credentials: "same-origin" }, opts || {});
     const headers = Object.assign({ Accept: "application/json" }, cfg.headers || {});
     const method = String(cfg.method || "GET").toUpperCase();
-    if (method !== "GET" && method !== "HEAD") {
+    if (method !== "GET" && method !== "HEAD" && !headers["X-CSRF-Token"]) {
       const csrf = csrfToken();
-      if (csrf && !headers["X-CSRF-Token"]) headers["X-CSRF-Token"] = csrf;
+      if (csrf) headers["X-CSRF-Token"] = csrf;
     }
-    if (cfg.json !== undefined) {
-      headers["Content-Type"] = "application/json";
-      cfg.body = JSON.stringify(cfg.json);
-      delete cfg.json;
-    }
+    if (cfg.json !== undefined) { headers["Content-Type"] = "application/json"; cfg.body = JSON.stringify(cfg.json); delete cfg.json; }
     cfg.headers = headers;
     const res = await fetch(url, cfg);
     try { return await res.json(); } catch (_e) { return { ok: false, placed: false, message: `请求失败 (${res.status})` }; }

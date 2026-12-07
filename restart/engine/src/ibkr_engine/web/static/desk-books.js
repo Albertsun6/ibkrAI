@@ -52,14 +52,13 @@
   }
 
   function readJson(id) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.readScriptJson) {
+      var out = window.DeskCore.readScriptJson(id, []);
+      return Array.isArray(out) ? out : [];
+    }
     var el = $(id);
     if (!el) return [];
-    try {
-      var data = JSON.parse(el.textContent || "[]");
-      return Array.isArray(data) ? data : [];
-    } catch (err) {
-      return [];
-    }
+    try { var data = JSON.parse(el.textContent || "[]"); return Array.isArray(data) ? data : []; } catch (err) { return []; }
   }
 
   function ordHelper() { return typeof window !== "undefined" ? (window.DeskOrdersHelper || null) : null; }
@@ -83,9 +82,9 @@
   }
 
   function cleanSymbol(raw) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.cleanSymbol) return window.DeskCore.cleanSymbol(raw);
     var text = String(raw || "").trim().toUpperCase().replace(/ /g, ".");
-    if (!/^[A-Z][A-Z0-9.]{0,14}$/.test(text)) return "";
-    return text;
+    return /^[A-Z][A-Z0-9.]{0,14}$/.test(text) ? text : "";
   }
 
   function isOption(row) {

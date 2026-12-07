@@ -8,15 +8,13 @@
 
 from __future__ import annotations
 
-import json
-import secrets
 from typing import Any, Callable
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
 from ibkr_engine.runtime import Engine
+from ibkr_engine.web.http_helpers import guard_panel_write, read_json_dict
 
 
 def register_diagnostics_routes(
@@ -36,22 +34,17 @@ def register_diagnostics_routes(
 
     @app.post("/api/diagnostics/api-health/heal")
     async def api_diagnostics_heal(request: Request):
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        expected = str(panel_csrf_token(engine) or "").strip()
-        csrf_err = csrf_headers_error(request, expected_token=expected, require_json=True)
-        if csrf_err is not None:
-            return csrf_err
-        provided = str(request.headers.get("x-csrf-token") or "").strip()
-        if not expected or not provided or not secrets.compare_digest(provided, expected):
-            return JSONResponse({"ok": False, "error": "缺少或无效的 X-CSRF-Token"}, status_code=403)
-        try:
-            body: dict[str, Any] = await request.json()
-            if not isinstance(body, dict):
-                body = {}
-        except Exception:
-            body = {}
+        err = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+        )
+        if err is not None:
+            return err
+        body = await read_json_dict(request)
 
         allowed, retry_after = engine.api_health.can_heal()
         if not allowed:
@@ -140,16 +133,6 @@ def register_core_aux_routes(
         key = str(body.get("id") or "").strip()
         return key or None
 
-    async def _notice_body(request: Request) -> dict:
-        raw = await request.body()
-        if not raw:
-            return {}
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError:
-            return {}
-        return data if isinstance(data, dict) else {}
-
     @app.post("/logout")
     def logout() -> dict[str, object]:
         """退掉这一页的行情线和新闻缓存。没有登录会话。不下单、不改账户。"""
@@ -178,12 +161,12 @@ def register_core_aux_routes(
 
     @app.post("/api/fill-notices/read")
     async def api_fill_notices_read(request: Request):
-        engine.mark_message_read(_notice_key(await _notice_body(request)))
+        engine.mark_message_read(_notice_key(await read_json_dict(request)))
         return engine.fill_notice_payload()
 
     @app.post("/api/fill-notices/clear")
     async def api_fill_notices_clear(request: Request):
-        engine.clear_message(_notice_key(await _notice_body(request)))
+        engine.clear_message(_notice_key(await read_json_dict(request)))
         return engine.fill_notice_payload()
 
     @app.post("/actions/pause")

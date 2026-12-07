@@ -34,6 +34,7 @@ from ibkr_engine.table_config import (
     reset_desk_table,
     save_desk_table,
 )
+from ibkr_engine.web.http_helpers import read_json_dict, require_json_dict
 from ibkr_engine.web.pages.lists import LIST_COLUMNS
 
 
@@ -72,20 +73,9 @@ def register_desk_routes(
         }
 
     async def _json_body_or_400(request: Request, err_msg: str = "需要 JSON", require_dict: bool = False):
-        try:
-            body = await request.json()
-        except Exception:
-            return None, JSONResponse({"ok": False, "error": err_msg}, status_code=400)
-        if require_dict and not isinstance(body, dict):
-            return None, JSONResponse({"ok": False, "error": err_msg}, status_code=400)
-        return (body if isinstance(body, dict) else {}), None
+        return await require_json_dict(request, err_key="error", err_msg=err_msg, require_dict=require_dict)
 
-    async def _json_dict_soft(request: Request) -> dict[str, Any]:
-        try:
-            body = await request.json()
-        except Exception:
-            return {}
-        return body if isinstance(body, dict) else {}
+    _json_dict_soft = read_json_dict
 
     @app.delete("/api/stock/watch")
     def api_stock_unwatch(symbol: str = "", watch_id: str = ""):
