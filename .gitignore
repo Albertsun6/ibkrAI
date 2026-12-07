@@ -29,3 +29,36 @@ restart/gateway/**/*.secret
 restart/gateway/**/machine.env
 restart/gateway/**/autostart
 
+
+# 本机构建的 Mac 发行包
+/dist/
+
+# 个人凭据与运营环境；业务规则、公共机器模板及 .env.example 继续跟踪。
+.local/
+.env.*
+!.env.example
+*.local.env
+*.local.json
+*.local.yaml
+*.local.yml
+.mcp.json
+.codex/auth.json
+supabase/.temp/
+.pgpass
+.netrc
+client_secret_*.json
+service-account*.json
+service_account*.json
+credentials.json
+*.p12
+*.pfx
+desktop-cloud.json
+cloud.json
+*.hetian
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm

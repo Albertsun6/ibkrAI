@@ -923,13 +923,31 @@ class IbapiBroker(
         self.reconcile(now=now, force=True, bypass_dedup=True)
 
 
-    def connect(self) -> ReadOnlyStatus:
+    def _prepare_connect(self) -> None:
         install_ibapi_guard()
         self._clear_subscription_maps()
         self.detail.reset_requests()
         self._account_ready = False
         self._socket_dead = False
         self._saw_502_on_connect = False
+
+    def _note_connect_timeout(self) -> None:
+        now = time.monotonic()
+        if self.freeze_detector.note_connect_timeout(saw_502=self._saw_502_on_connect, now=now):
+            backoff = self.freeze_detector.recommended_backoff_sec()
+            self.monitor.note_error(
+                504,
+                key="gateway-frozen",
+                message=(
+                    f"IB Gateway {self.cfg.ib_host}:{self.cfg.ib_port} TCP 可连但 API 握手无响应"
+                    f"（疑似网关死锁假死），已进入 {backoff:.0f}s 低频退避并采样线程栈"
+                ),
+                now=now,
+            )
+            self.freeze_detector.maybe_send_sigquit(now=now)
+
+    def connect(self) -> ReadOnlyStatus:
+        self._prepare_connect()
         session = self._make_session()
         self._session = session
         self._capability_requested = apply_readonly_capability(
@@ -947,19 +965,7 @@ class IbapiBroker(
                 session.disconnect()
             except Exception:
                 log.exception("连接超时后断开失败")
-            now = time.monotonic()
-            if self.freeze_detector.note_connect_timeout(saw_502=self._saw_502_on_connect, now=now):
-                backoff = self.freeze_detector.recommended_backoff_sec()
-                self.monitor.note_error(
-                    504,
-                    key="gateway-frozen",
-                    message=(
-                        f"IB Gateway {self.cfg.ib_host}:{self.cfg.ib_port} TCP 可连但 API 握手无响应"
-                        f"（疑似网关死锁假死），已进入 {backoff:.0f}s 低频退避并采样线程栈"
-                    ),
-                    now=now,
-                )
-                self.freeze_detector.maybe_send_sigquit(now=now)
+            self._note_connect_timeout()
             raise ConnectionError(f"连接 {self.cfg.ib_host}:{self.cfg.ib_port} 超时")
         return self.readonly_status()
 

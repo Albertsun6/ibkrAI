@@ -463,7 +463,8 @@ TOOLS: list[dict[str, Any]] = [
 def _get_json(path: str, timeout: float = 10.0) -> dict[str, Any]:
     url = f"{PANEL_URL}{path}"
     with httpx.Client(timeout=timeout, trust_env=False) as client:
-        resp = client.get(url)
+        headers = {"X-AI-Run-Id": RUN_ID, "X-AI-Run-Token": RUN_TOKEN} if RUN_TOKEN else {}
+        resp = client.get(url, headers=headers) if headers else client.get(url)
         resp.raise_for_status()
         data = resp.json()
         return data if isinstance(data, dict) else {"data": data}

@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`137` 个业务模块（共 `62712` 行） · 前端静态 JS：`40` 个文件（共 `30632` 行）
-- HTTP/WS 路由：`126` 条 · SQLite 表：`23` 张 · 自动化测试：`124` 个文件 · 架构 ADR：`13` 篇
+- 后端 Python：`144` 个业务模块（共 `65470` 行） · 前端静态 JS：`42` 个文件（共 `30741` 行）
+- HTTP/WS 路由：`128` 条 · SQLite 表：`23` 张 · 自动化测试：`136` 个文件 · 架构 ADR：`16` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -49,10 +49,17 @@
 - `restart/engine/src/ibkr_engine/chart_math.py` (665L) — 走势图用的周期表和指标。只根据 IB 已经返回的 K 线计算，不访问外部行情。
 - `restart/engine/src/ibkr_engine/clock.py` (49L) — 系统时钟与测试冻结时钟抽象（统一提供 UTC 与美东 ET 时间）。
 - `restart/engine/src/ibkr_engine/company_names.py` (231L) — 股票代码到中文名、英文全名。只读本地对照表，不向 IB 查合约。
-- `restart/engine/src/ibkr_engine/config.py` (516L) — 引擎配置加载器：合并 engine.yaml、环境变量与 macOS Keychain 密钥，强制隔离实盘/模拟盘开关。
+- `restart/engine/src/ibkr_engine/config.py` (517L) — 引擎配置加载器：合并 engine.yaml、环境变量与 macOS Keychain 密钥，强制隔离实盘/模拟盘开关。
 - `restart/engine/src/ibkr_engine/constants.py` (311L) — 安全边界与端口常量。改这里等于改铁律。
 - `restart/engine/src/ibkr_engine/daily_backfill.py` (96L) — 选股、关注、持仓要补的日 K。
 - `restart/engine/src/ibkr_engine/db.py` (622L) — SQLite WAL 数据库连接管理、Schema 建表与渐进式表结构迁移。
+- `restart/engine/src/ibkr_engine/desktop_app.py` (553L) — Mac 桌面入口。引擎与设置共用一个仅绑定本机的端口。
+- `restart/engine/src/ibkr_engine/desktop_archive.py` (429L) — 桌面模拟盘的加密快照。快照只包含本地业务数据，恢复在独立目录完成。
+- `restart/engine/src/ibkr_engine/desktop_cloud.py` (304L) — 将桌面端生成的加密备份分块存入 Supabase。成功清单最后写入。
+- `restart/engine/src/ibkr_engine/desktop_keys.py` (62L) — 桌面版的独立钥匙串条目。密钥通过 Security.framework 传递。
+- `restart/engine/src/ibkr_engine/desktop_prefs.py` (122L) — 桌面面板按资料代际保存可迁移的展示偏好。
+- `restart/engine/src/ibkr_engine/desktop_state.py` (772L) — 本机桌面安装的资料目录、钥匙串引用与备份操作。源码部署沿用原入口。
+- `restart/engine/src/ibkr_engine/desktop_tws.py` (477L) — 桌面版核对本机 TWS 或 IB Gateway 的单一账户，并隔离每次连接的交易授权。
 - `restart/engine/src/ibkr_engine/draft_card.py` (677L) — 挂单草稿卡片。一张卡片里放主单、止盈、止损，并标出数量、金额、最大亏损、字段来源。
 - `restart/engine/src/ibkr_engine/engine_flex.py` (391L) — Engine Flex 同步与调度协作模块（纯只读历史净值/出入金/成交拉取，不触发任何报单动作）。
 - `restart/engine/src/ibkr_engine/engine_snapshot.py` (1066L) — Engine 状态快照、持仓/成交/挂单/草稿视图拼装与增量缓存协作模块（纯只读序列化，绝不报单）。
@@ -73,7 +80,7 @@
 - `restart/engine/src/ibkr_engine/notify.py` (80L) — Webhook 告警投递器与未送达事件的重试冲刷逻辑。
 - `restart/engine/src/ibkr_engine/picks_manual.py` (183L) — 选股页手动加进分组的股票。
 - `restart/engine/src/ibkr_engine/picks_market.py` (421L) — 选股页行情：只订 SMART，离开页面退订。盘口另算，权限不够就空着。
-- `restart/engine/src/ibkr_engine/picks_volatility.py` (608L) — 模块 1「选股 · 大盘高波」量化指标与交易摩擦纯计算引擎（WBS 1.1.3 / 1.1.2）。
+- `restart/engine/src/ibkr_engine/picks_volatility.py` (612L) — 模块 1「选股 · 大盘高波」量化指标与交易摩擦纯计算引擎（WBS 1.1.3 / 1.1.2）。
 - `restart/engine/src/ibkr_engine/pnl_reports.py` (1001L) — 盈亏报告、标的归因与命名操作报告核心引擎（严格只读、全精度计算、原币分加、严格按券商订单 ID 合并）。
 - `restart/engine/src/ibkr_engine/quote_display.py` (426L) — 持仓页现价来源、盘外第二行、休市变灰、周末当日盈亏缓存。
 - `restart/engine/src/ibkr_engine/risk.py` (55L) — 风险检查。金额、股数、当天亏损上限已按峰哥 2026-10-04 的决定取消，不换新数字。
@@ -124,7 +131,7 @@
 - `restart/engine/src/ibkr_engine/ib/ibapi_options_pool.py` (1887L) — IbapiBroker 期权链参数、合约解析与双行情池 Mixin（只读，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_orders_execs.py` (668L) — IbapiBroker 委托观察、成交回报与对账 Mixin（只读回调，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_portfolio.py` (794L) — IbapiBroker 账户盈亏、净值摘要、Tick/夜盘行情与持仓重估 Mixin（只读，不含报单边界）。
-- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` (1308L) — 官方 ibapi 会话：流式订阅一次，几十秒对账一次。placeOrder 已被封死。
+- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` (1314L) — 官方 ibapi 会话：流式订阅一次，几十秒对账一次。placeOrder 已被封死。
 - `restart/engine/src/ibkr_engine/ib/ibapi_whatif_contracts.py` (227L) — IbapiBroker What-If 保证金预览、订单号分配与合约查询 Mixin。
 - `restart/engine/src/ibkr_engine/ib/maintenance.py` (63L) — IBKR 北美日切 / 周末维护窗。时区 America/New_York。
 - `restart/engine/src/ibkr_engine/ib/option_catalog.py` (179L) — 期权合约目录归并、ATM 向外成对排序与美股期权常规交易时段辅助模块（ADR-0013）。
@@ -134,7 +141,7 @@
 - `restart/engine/src/ibkr_engine/ib/safe_client.py` (162L) — 向 IBKR 报单的守卫。
 
 ### Web 路由与页面 (`web/`)
-- `restart/engine/src/ibkr_engine/web/app.py` (413L) — 合天 FastAPI Web 应用工厂、纯 ASGI 鉴权与选择性 GZip 中间件及核心根路由。
+- `restart/engine/src/ibkr_engine/web/app.py` (416L) — 合天 FastAPI Web 应用工厂、纯 ASGI 鉴权与选择性 GZip 中间件及核心根路由。
 - `restart/engine/src/ibkr_engine/web/auth.py` (131L) — 面板 Tailscale/Token 访问门禁、助手 Bearer/HMAC 鉴权与请求速率限制器。
 - `restart/engine/src/ibkr_engine/web/desk_boot.py` (144L) — 新面板列表的启动数据。只带代码、名称、分组，不带说明文字。
 - `restart/engine/src/ibkr_engine/web/http_helpers.py` (91L) — Web 路由层公共请求守卫、JSON 解析与 CSV 下载辅助模块。
@@ -142,7 +149,7 @@
 - `restart/engine/src/ibkr_engine/web/pages/lists.py` (1653L) — 统一列表：列配置只在这里定义。
 - `restart/engine/src/ibkr_engine/web/pages/watchlist_view.py` (77L) — 关注页表格。服务端首屏和测试都读这段 HTML。实时刷新在 watchlist.js。
 - `restart/engine/src/ibkr_engine/web/push.py` (356L) — 面板只读推送：SSE 集线器。
-- `restart/engine/src/ibkr_engine/web/routes_ai.py` (712L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
+- `restart/engine/src/ibkr_engine/web/routes_ai.py` (715L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (194L) — 外部炒股小助 /assistant/v1/* 受控命令路由模块（带 HMAC 防重放鉴权与速率限制）。
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (348L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
 - `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (186L) — API 协议契约漂移诊断与安全自愈路由（ADR-0010）。
@@ -159,11 +166,11 @@
 - `restart/engine/src/ibkr_engine/ai_store.py` (546L) — AI 副驾会话记忆与受控动作无敏审计持久化模块（复用 SerializedConnection 短事务）。
 - `restart/engine/src/ibkr_engine/ai_tier0.py` (595L) — AI 副驾 Tier-0 零模型确定性快车道。
 - `restart/engine/src/ibkr_engine/ai_tools_core.py` (909L) — 合天 AI 副驾单源受控工具内核、统一 System Prompt 与界面上下文防注入清洗模块。
-- `restart/engine/src/ibkr_engine/codex_ai.py` (324L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
-- `restart/engine/src/ibkr_engine/gemini_live.py` (1166L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
+- `restart/engine/src/ibkr_engine/codex_ai.py` (330L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
+- `restart/engine/src/ibkr_engine/gemini_live.py` (1181L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
 - `restart/engine/src/ibkr_engine/local_llm.py` (280L) — 本机 OpenAI 兼容大模型客户端（对接 llama-server --jinja 等本地服务），输出与 Codex / Gemini 统一…
 - `restart/engine/src/ibkr_engine/local_stt.py` (259L) — 本机回环语音转写客户端（仅连 127.0.0.1:18081 Qwen3-ASR / whisper-server，严禁静默上云）。
-- `restart/engine/src/ibkr_engine/mcp_readonly.py` (717L) — 本机合天全功能受控 MCP 服务（JSON-RPC 2.0 over stdio，供 Codex CLI 按需调用）。
+- `restart/engine/src/ibkr_engine/mcp_readonly.py` (718L) — 本机合天全功能受控 MCP 服务（JSON-RPC 2.0 over stdio，供 Codex CLI 按需调用）。
 - `restart/engine/src/ibkr_engine/voice_local_intent.py` (715L) — 本地语音固定指令三级漏斗与安全拦截门（Tier-0 规则 -> Tier-1 18082 Qwen3.5-4B -> Tier-2 云端显式提…
 - `restart/engine/src/ibkr_engine/voice_order/normalize.py` (134L) — 中文口语数字、金额、期权方向与日期规范化。
 - `restart/engine/src/ibkr_engine/voice_order/parser.py` (645L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
@@ -198,7 +205,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-chart.js` (2150L) [`requestAnimationFrame, _sTab, DeskChart`] — 个股与多图交互式 K 线/分时 SVG 图表引擎（window.DeskChart）。
 - `restart/engine/src/ibkr_engine/web/static/desk-cmd.js` (423L) [`DeskCmd`] — 命令面板（Cmd+K / /）、全局键盘导航与选股搜索建议（window.DeskCmd）。
 - `restart/engine/src/ibkr_engine/web/static/desk-core.js` (344L) [`DeskCore`] — 合天前端统一基础底座（window.DeskCore）。
-- `restart/engine/src/ibkr_engine/web/static/desk-detail.js` (522L) [`DeskDetail`] — 桌面端右侧详情抽屉、分栏拖拽与个股深度资料异步加载模块。纯只读，绝不触发报单。
+- `restart/engine/src/ibkr_engine/web/static/desk-detail.js` (525L) [`DeskDetail`] — 桌面端右侧详情抽屉、分栏拖拽与个股深度资料异步加载模块。纯只读，绝不触发报单。
 - `restart/engine/src/ibkr_engine/web/static/desk-follow.js` (246L) [`_sTab, DeskFollow`] — 桌面端关注快捷栏、星标切换、顺序调整与全局刷新协作模块。只读与关注列表写盘，绝不触发报单。
 - `restart/engine/src/ibkr_engine/web/static/desk-grid.js` (679L) [`DeskGrid`] — 多图宫格（1/2/4/6/9 联动与拖拽换位）及选股筛选器（#vScreener + DeskTable）（window.DeskGrid）。
 - `restart/engine/src/ibkr_engine/web/static/desk-logos.js` (92L) [`DeskLogos`] — 公司徽标与官网图标解析（window.DeskLogos）。
@@ -207,9 +214,11 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-options.js` (577L) [`addEventListener, _sTab, DeskOptions`]
 - `restart/engine/src/ibkr_engine/web/static/desk-picks-data.js` (538L) [`DeskPicksData`] — 选股列表列定义、派生指标计算与表头排序工具（window.DeskPicksData）。
 - `restart/engine/src/ibkr_engine/web/static/desk-range-pricer.js` (513L) [`DeskRangePricer`] — 日内高低点期权选优策略卡片、参数输入条与受保护预览联动。
-- `restart/engine/src/ibkr_engine/web/static/desk-stock-view.js` (406L) [`_sTab, DeskStockView`] — 个股详情壳层编排与跨页共享右侧迷你详情（window.DeskStockView）。
+- `restart/engine/src/ibkr_engine/web/static/desk-stock-view.js` (414L) [`_sTab, DeskStockView`] — 个股详情壳层编排与跨页共享右侧迷你详情（window.DeskStockView）。
 - `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1408L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。
-- `restart/engine/src/ibkr_engine/web/static/desk.js` (1347L) [`_sTab, DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
+- `restart/engine/src/ibkr_engine/web/static/desk.js` (1349L) [`_sTab, DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
+- `restart/engine/src/ibkr_engine/web/static/desktop-prefs.js` (70L) [`DesktopDeskPrefs`] — 桌面安装的账户偏好。页面先读取该代资料的快照，再按变动的键依次写回。
+- `restart/engine/src/ibkr_engine/web/static/desktop-session.js` (26L) [`fetch`] — 每个标签页只修改它打开时的账户资料。源码部署不加载此文件。
 - `restart/engine/src/ibkr_engine/web/static/draft-card.js` (347L) — 挂单草稿卡片。字段来自快照里的 card_legs / short_id / max_loss_zh，和服务器渲染同一套。
 - `restart/engine/src/ibkr_engine/web/static/fill-notices.js` (602L) — 右上角消息。铃铛和列表面板是消息中心；新消息另起固定在视口右上角的一条条提示。
 - `restart/engine/src/ibkr_engine/web/static/ledger.js` (1167L) [`LedgerPage`] — 极简双人分账报告与成交对账工作台（合作 / 我）：实时采集为主、Flex 对账单核验补齐、持仓独立列示、融资利息归我单列。
@@ -231,6 +240,7 @@
 
 ## 5. HTTP / WebSocket 路由归属速查
 
+- `restart/engine/src/ibkr_engine/desktop_prefs.py` (`2` 条)：`/desktop/preferences`
 - `restart/engine/src/ibkr_engine/web/app.py` (`5` 条)：`/`, `/api/snapshot`, `/healthz`, `/picks`, `/stock/{symbol}`
 - `restart/engine/src/ibkr_engine/web/routes_ai.py` (`9` 条)：`/api/ai`
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (`4` 条)：`/assistant/v1`
@@ -250,9 +260,9 @@
 - `daily_cash_flow` (`db.py:159`) → `store_ledger_reports.py`
 - `daily_nav` (`db.py:150`) → `store_ledger_reports.py`
 - `daily_reports` (`db.py:165`) → `store_ledger_reports.py`
-- `draft_transitions` (`db.py:50`) → `order_history_store.py`, `state_machine.py`
-- `drafts` (`db.py:19`) → `order_history_store.py`, `state_machine.py`, `bracket.py`, `order_checks.py`
-- `engine_meta` (`db.py:82`) → `state_machine.py`
+- `draft_transitions` (`db.py:50`) → `desktop_archive.py`, `order_history_store.py`, `state_machine.py`
+- `drafts` (`db.py:19`) → `desktop_archive.py`, `order_history_store.py`, `state_machine.py`, `bracket.py`, `order_checks.py`
+- `engine_meta` (`db.py:82`) → `desktop_archive.py`, `state_machine.py`
 - `exec_trader_assignments` (`db.py:226`) → `store_ledger_reports.py`
 - `fill_notices` (`db.py:114`) → `store_notices_events.py`
 - `flex_borrow_fees` (`db.py:241`) → `store_ledger_reports.py`
@@ -261,9 +271,9 @@
 - `op_report_fills` (`db.py:208`) → `store_ledger_reports.py`
 - `op_reports` (`db.py:201`) → `store_ledger_reports.py`
 - `order_change_log` (`db.py:184`) → `ai_tools_core.py`, `order_history_store.py`
-- `outbound_events` (`db.py:60`) → `store_notices_events.py`
+- `outbound_events` (`db.py:60`) → `desktop_archive.py`, `store_notices_events.py`
 - `panel_audit` (`db.py:73`) → `store_notices_events.py`
-- `replay_nonces` (`db.py:68`) → `store_notices_events.py`
+- `replay_nonces` (`db.py:68`) → `desktop_archive.py`, `store_notices_events.py`
 - `submit_log` (`db.py:171`) → `order_history_store.py`, `bracket.py`, `submit.py`
 - `trader_settlements` (`db.py:232`) → `store_ledger_reports.py`
 
@@ -282,5 +292,8 @@
 - `docs/adr/0011-ib-gateway-anti-deadlock-and-l7-freeze-guard.md` [Accepted] — ADR-0011：IB Gateway 防死锁四层加固、多标签页订阅隔离与 L7 假死熔断机制
 - `docs/adr/0012-panel-readonly-websocket-and-ondemand-options.md` [Accepted] — ADR-0012：面板只读 WebSocket 长连接总控、期权零轮询按需快拍与 IB Gateway 10.53 加固
 - `docs/adr/0013-option-catalog-viewport-diff-stream-and-pacer-ledger.md` [Accepted] — ADR-0013：期权链两阶段真值目录、视口差分流与双层限流线数账本
+- `docs/adr/0014-mac-paper-profiles-and-backups.md` [Accepted] — ADR-0014　Mac 模拟盘资料与加密备份
+- `docs/adr/0015-desktop-live-and-backup-ownership.md` [Accepted] — ADR-0015　桌面多环境连接与账本云归属
+- `docs/adr/0016-public-build-and-local-config.md` [Accepted] — ADR-0016　公共源码、个人凭据与 Mac 发行包
 
 <!-- AUTO-GENERATED:END -->

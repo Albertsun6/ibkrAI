@@ -151,7 +151,10 @@
       var merged = Object.assign({}, prevQ);
       var hasLiveQuote = prevQ.last != null && !prevQ.stale && prevQ.label && prevQ.label !== "收盘";
       if (!hasLiveQuote) {
-        if (dq.last != null && !isNaN(Number(dq.last))) merged.last = Number(dq.last);
+        if (dq.last != null && !isNaN(Number(dq.last))) {
+          merged.last = Number(dq.last);
+          merged.delayed = dq.status === "delayed";
+        }
         if (dq.change != null && !isNaN(Number(dq.change))) merged.chg = Number(dq.change);
         if (dq.change_pct != null && !isNaN(Number(dq.change_pct))) merged.pct = Number(dq.change_pct) * 100;
       }
@@ -225,6 +228,11 @@
     if (head) {
       var back = '<button type="button" class="ib" id="s-back">返回</button><span class="sym">' + esc(sym) + "</span>";
       var isFollowed = ctx.getFollowSymbols().indexOf(sym) >= 0;
+      var detail = ctx.getStockDetails()[sym] || {};
+      var flags = q.delayed ? '<span class="dly">延时</span>' : "";
+      if (detail.header && detail.header.in_picks === false) {
+        flags += '<span class="muted">不在当前选股名单</span>';
+      }
       var starBtn = '<button type="button" class="sq-star' + (isFollowed ? " on" : "") + '" data-follow-toggle="' + esc(sym) + '" title="加入/移出顶部「关注」快捷栏">' +
         (isFollowed ? "★ 已关注" : "☆ 关注") + "</button>";
       if (ctx.getStockSimple()) {
@@ -232,11 +240,11 @@
           '<span class="snm">' + esc(named && named.name ? named.name : "--") + "</span>" +
           '<span class="sq num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
           '<span class="schg num ' + tone + '">' + esc(ctx.fmtChg(q.chg)) + "</span>" +
-          '<span class="spct num ' + tone + '">' + esc(ctx.fmtPct(q.pct)) + "</span>" + starBtn;
+          '<span class="spct num ' + tone + '">' + esc(ctx.fmtPct(q.pct)) + "</span>" + flags + starBtn;
       } else {
         head.innerHTML = back +
           '<span class="num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) +
-          " (" + esc(ctx.fmtPct(q.pct)) + ")</span>" + starBtn;
+          " (" + esc(ctx.fmtPct(q.pct)) + ")</span>" + flags + starBtn;
       }
     }
     paintStockCore(q, ctx);

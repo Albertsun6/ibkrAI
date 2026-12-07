@@ -72,11 +72,11 @@ echo "=== MacBook 常开设置 ==="
 [[ $DRY_RUN -eq 1 ]] && echo "（演练模式：只读取、只打印，不写备份、不改系统）"
 
 if [[ ! -d "$ROOT" ]]; then
-  echo "找不到 $ROOT：请先装好 ~/ai-stock 再跑本脚本（备份要放在 ~/ai-stock/backup/）。" >&2
+  echo "找不到 ${ROOT}：请先装好 ~/ai-stock 再跑本脚本（备份要放在 ~/ai-stock/backup/）。" >&2
   exit 1
 fi
 if [[ ! -x "$PMSET" ]]; then
-  echo "找不到 $PMSET（这不是 macOS？）。" >&2
+  echo "找不到 ${PMSET}（这不是 macOS？）。" >&2
   exit 1
 fi
 
@@ -112,9 +112,9 @@ if [[ $DRY_RUN -eq 0 ]]; then
     chown "$SUDO_USER" "$BACKUP_DIR" "$RAW" "$ENVF" "$LATEST" || true
   fi
   echo "已备份：$RAW"
-  echo "        $ENVF（恢复脚本默认用 power-latest.env）"
+  echo "        ${ENVF}（恢复脚本默认用 power-latest.env）"
 else
-  echo "（演练：会写 $RAW 和 $ENVF）"
+  echo "（演练：会写 $RAW 和 ${ENVF}）"
 fi
 
 # ---- 2. 不睡眠（接电 + 电池） ----

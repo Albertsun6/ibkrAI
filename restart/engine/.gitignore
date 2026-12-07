@@ -12,5 +12,12 @@ data/
 .DS_Store
 htmlcov/
 .coverage
+.local/
+.env.*
+!.env.example
+*.local.env
+desktop-cloud.json
+cloud.json
+*.hetian
 dist/
 *.egg-info/

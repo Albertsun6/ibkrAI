@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import csv
 import math
+import sys
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -380,6 +381,9 @@ def corwin_schultz_spread_pct(cleaned: list[dict[str, Any]], n_days: int = _FRIC
 
 def load_pool_ruler(path: Path | None = None) -> dict[str, list[float]]:
     """读取 300 只流动性打分基准尺子（按文件 mtime+size 缓存）。"""
+    bundled_root = getattr(sys, "_MEIPASS", None)
+    if path is None and bundled_root is not None:
+        path = Path(bundled_root) / "config" / "market-ruler.csv"
     target = Path(path or _DEFAULT_RULER_PATH)
     key = str(target)
     try:

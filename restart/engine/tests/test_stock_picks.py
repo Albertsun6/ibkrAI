@@ -284,6 +284,7 @@ def test_mouse_wheel_scrolls_tjx_into_view(engine):
             page = browser.new_page(viewport={"width": 1152, "height": 650})
             try:
                 page.goto(base + "/picks")
+                page.locator('#desk-tabs button[data-g="全部"]').click()
                 page.wait_for_selector("#desk-tablewrap")
                 scroller = page.locator("#desk-tablewrap")
                 last_sym = load_stock_picks(REAL_PICKS)["rows"][-1]["symbol"]

@@ -472,7 +472,10 @@ def register_ai_routes(
             loc_st = local_llm_status()
             gem_ready = gemini_live_configured()
             cdx_st = codex_status()
-            cdx_ready = bool(cdx_st.get("codex_found") and cdx_st.get("auth_present"))
+            # 桌面自动路由只使用客户在本机设置中启用的 Gemini，Codex 仍可显式选择。
+            cdx_ready = not getattr(app.state, "desktop", False) and bool(
+                cdx_st.get("codex_found") and cdx_st.get("auth_present")
+            )
 
             if has_media:
                 fb_prov, fb_target = pick_cloud_provider(

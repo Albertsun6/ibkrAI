@@ -118,7 +118,7 @@ WATCH_PID=""
 IBC_PID=""
 
 # 由 trap 调用。shellcheck 看不到 trap 和函数体之间的引用。
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 stop_children() {
   if [[ -n "${WATCH_PID}" ]]; then
     kill "$WATCH_PID" 2>/dev/null || true

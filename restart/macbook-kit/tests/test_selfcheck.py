@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
+from unittest.mock import patch
 
 from fakes import FakeRunner, FakeTelegram
 from fengge.catchup import claim, record_missed
@@ -71,10 +72,11 @@ def test_job_not_run_20_minutes_after_due(store):
 def test_stuck_running_job(store):
     cfg = store.current()
     fill_today(cfg)
-    claim(cfg.sqlite_path, "macro", datetime(2026, 10, 6, 8, 40, tzinfo=ET), status="running")
-    # created_at 是真实当前时间；把 now 设在 40 分钟之后
-    res = run_checks(cfg, now=datetime.now(timezone.utc) + timedelta(minutes=40), port_check=lambda h, p: True,
-                     http_check=lambda u: True, disk_free_bytes=lambda p: 100 * GB, telegram_configured=lambda: False)
+    fired = datetime(2026, 10, 6, 8, 40, tzinfo=ET)
+    with patch("fengge.catchup.datetime", wraps=datetime) as clock:
+        clock.now.return_value = fired
+        assert claim(cfg.sqlite_path, "macro", fired, status="running")
+    res = checks(cfg, now=fired + timedelta(minutes=40))
     assert any("卡住" in p for p in res.problems)
 
 

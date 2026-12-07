@@ -1,0 +1,15 @@
+# 桌面版首次安装默认连接本机 TWS 模拟盘。用户的密钥、账户和自选保存在应用包以外。
+account:
+  mode: paper
+  terminal: tws
+  host: 127.0.0.1
+  port: 7497
+  client_id: 71
+  master_client_id: 71
+panel:
+  host: 127.0.0.1
+  port: 8788
+web:
+  panel_auth: token
+engine:
+  strategy_yaml: config/desktop-rules.yaml

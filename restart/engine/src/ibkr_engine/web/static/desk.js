@@ -26,7 +26,7 @@
   var gridPeriod = loadJSON("desk.gPeriod", "day");
   if (!GRID_PERIODS.some(function (pair) { return pair[0] === gridPeriod; })) gridPeriod = "day";
   var watch = loadJSON("desk.watch", null);
-  if (!watch || !watch.length) watch = (boot.watch || []).slice();
+  if (!watch || (!window.DesktopDeskPrefs && !watch.length)) watch = (boot.watch || []).slice();
   else (boot.manual_watch || []).forEach(function (sym) {
     if (sym && watch.indexOf(sym) < 0) watch.push(sym);
   });
@@ -87,11 +87,13 @@
   }
 
   function loadJSON(key, fallback) {
+    if (window.DesktopDeskPrefs && window.DesktopDeskPrefs.has(key)) return window.DesktopDeskPrefs.get(key, fallback);
     if (dc() && dc().loadJson) return dc().loadJson(key, fallback);
     try { var raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); } catch (err) { return fallback; }
   }
 
   function saveJSON(key, value) {
+    if (window.DesktopDeskPrefs && window.DesktopDeskPrefs.has(key)) return window.DesktopDeskPrefs.set(key, value);
     if (dc() && dc().saveJson) { dc().saveJson(key, value); return; }
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (err) {}
   }
@@ -1210,9 +1212,9 @@
     if (i >= 0) watch.splice(i, 1);
     else watch.push(sym);
     saveJSON("desk.watch", watch);
-    fetch("/api/watchlist", {
-      method: "POST",
-      credentials: "same-origin",
+    if (window.DesktopDeskPrefs) window.DesktopDeskPrefs.addWatch(sym);
+    else fetch("/api/watchlist", {
+      method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ symbol: sym })
     }).catch(function () {});
