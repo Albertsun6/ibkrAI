@@ -179,15 +179,15 @@ def test_real_config_file_loads():
     by_sym = {row["symbol"]: row for row in loaded["rows"]}
     assert by_sym["AAPL"]["display_name"] == "Apple Inc.（苹果）"
     assert all(" · " + row["name_zh"] not in row["display_name"] for row in loaded["rows"] if row["name_zh"])
-    # 黄金正好这 11 只，顺序固定。AI 电力基建正好 19 只，BE 在最后。这两组和 AI 产业链没有相同代码。
+    # 黄金正好这 11 只，顺序固定。AI 电力基建 2026-12-07 剔除退市股 AES 后为 18 只，BE 在最后。这两组和 AI 产业链没有相同代码。
     # 各组代码互不重复；旧代码 GOLD 不进名单（巴里克 2025-05 起在纽交所用 B）。
-    power_19 = ["CEG", "VST", "TLN", "NRG", "NEE", "ETR", "BEP", "D", "AEP", "SO", "DUK", "XEL", "PCG", "AES", "OKLO", "SMR", "CCJ", "GEV", "BE"]
+    power_18 = ["CEG", "VST", "TLN", "NRG", "NEE", "ETR", "BEP", "D", "AEP", "SO", "DUK", "XEL", "PCG", "OKLO", "SMR", "CCJ", "GEV", "BE"]
     gold_11 = ["NEM", "AEM", "B", "AU", "GFI", "KGC", "WPM", "FNV", "RGLD", "SIG", "SII"]
     gold = next(group for group in loaded["groups"] if group["bucket"] == "黄金")
     power = next(group for group in loaded["groups"] if group["bucket"] == "AI 电力基建")
     assert [row["symbol"] for row in gold["rows"]] == gold_11
-    assert [row["symbol"] for row in power["rows"]] == power_19
-    assert len(power["rows"]) == 19
+    assert [row["symbol"] for row in power["rows"]] == power_18
+    assert len(power["rows"]) == 18
     assert by_sym["BE"]["group"] == "AI 电力基建"
     assert not ({row["symbol"] for row in gold["rows"]} | {row["symbol"] for row in power["rows"]}) & ai_syms
     buckets_by_sym = {}

@@ -76,7 +76,7 @@ def _engine(cfg, store, fake, clock, path: Path) -> Engine:
 
 def test_live_files_have_no_enabled_owner_rules():
     text = (ROOT / "config" / "order_rules.yaml").read_text(encoding="utf-8")
-    assert "rules: []" in text
+    assert "enabled: true" not in text.lower()
     assert "IB Hong Kong" in text
     assert "待验证" in text
     engine_yaml = (ROOT / "config" / "engine.yaml").read_text(encoding="utf-8")
@@ -87,7 +87,10 @@ def test_live_files_have_no_enabled_owner_rules():
     assert "owner_confirmed_at" in template
     assert "requires_owner_action: true" in template
     strategy = OrderRulesStrategy(ROOT / "config" / "order_rules.yaml")
-    assert strategy.rules_public() == []
+    public_rules = strategy.rules_public()
+    assert len(public_rules) == 3
+    assert {r["symbol"] for r in public_rules} == {"ANT", "CRWV", "SNDK"}
+    assert all(not r["effective"] for r in public_rules)
     assert strategy.universe() == []
 
 

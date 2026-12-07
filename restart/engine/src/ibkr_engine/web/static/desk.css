@@ -3321,3 +3321,48 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
 /* ADR-0013 期权链参考价弱提示与单租约接管横幅 */
 .oc-ref { display: block; font-size: var(--fs-xs, 0.75rem); color: var(--c-muted); font-style: italic; line-height: 1.2; margin-top: 2px; }
 .oc-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; margin: 4px 0 6px; border-radius: var(--r-sm); background: rgba(245, 158, 11, 0.12); color: var(--c-text); font-size: var(--fs-detail); }
+
+/* 持仓页顶栏单行合并（保持 #orders 双行筛选不变，且不破坏 #books-top-slot 显隐） */
+#vBooks[data-book="positions"] > .lbody > .center > .titlebar {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: calc(var(--search-h) + 6px);
+  padding: 3px 10px;
+}
+#vBooks[data-book="positions"] .tl-row:not([hidden]),
+#vBooks[data-book="positions"] .tb-row {
+  display: contents;
+}
+#vBooks[data-book="positions"] #books-title {
+  order: 1;
+  flex: 0 0 auto;
+  margin-right: 2px;
+}
+#vBooks[data-book="positions"] #books-tabs {
+  order: 2;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 0;
+  row-gap: 0;
+  min-width: 0;
+}
+#vBooks[data-book="positions"] .sslot {
+  order: 3;
+  flex: 0 1 210px;
+  min-width: 120px;
+}
+#vBooks[data-book="positions"] #books-cols {
+  order: 4;
+  flex: 0 0 auto;
+}
+#vBooks[data-book="positions"] #books-csv {
+  order: 5;
+  flex: 0 0 auto;
+}
+#vBooks[data-book="positions"] .tools {
+  order: 6;
+  flex: 0 0 auto;
+}

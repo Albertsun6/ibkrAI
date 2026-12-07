@@ -2,7 +2,7 @@
   "title": "选股",
   "generated_at": "2026-12-07T22:45:58+08:00",
   "data_as_of": "2026-12-07",
-  "spread_status": "点差为 IBKR 盘中实时报价（2026-12-07，覆盖 65/66 只）",
+  "spread_status": "点差为 IBKR 盘中实时报价（2026-12-07，已剔除退市股 AES，覆盖全池 65/65 只）",
   "universe": "AI 产业链：ai_universe.yaml 里 40 只（9 个环节，含在美上市的外国公司/ADR，不限指数），点名必进 MU、NVDA、SPCX、TSLA。分散底仓：S&P 500（503 只）∪ Nasdaq-100（101 只）成分股（Wikipedia，2026-10-04 抓取），按 2026-07-07 至 2026-10-02 日均成交额取前 300 只为股票池，其中流动性 ≥6 分的 161 只参与。不在股票池里的 AI/关注股 4 只（CRDO, IREN, NOK, TSM）按同一把尺子打分。交易所和是否 ADR 对照 nasdaqtrader.com 全美上市股票目录核对。",
   "method_summary": [
     "30 只 = AI 产业链 15 只 + 分散底仓 15 只；另有「峰哥关注」栏，不占名额（峰哥 2026-10-04 20:52、20:58 HKT 确认）。",
@@ -1811,34 +1811,6 @@
       "avg_volume": null,
       "spread_pct": 0.0695,
       "spread_source": "IBKR 盘中实时报价（2026-12-07 美东，3 次取中间值）",
-      "n_days": null
-    },
-    {
-      "rank": 60,
-      "symbol": "AES",
-      "name": "The AES Corporation（爱依斯）",
-      "name_zh": "爱依斯",
-      "headquarters": "Arlington, Virginia, USA",
-      "headquarters_zh": "美国弗吉尼亚州阿灵顿",
-      "ceo": "Andres Gluski",
-      "ceo_zh": "安德烈斯·格卢斯基",
-      "sector": "公用事业",
-      "industry": "公用事业 / 可再生电力",
-      "bucket": "AI 电力基建",
-      "exchange": "纽交所",
-      "reason": "峰哥 2026-10-09 自选加入（不占 30 只规则名额，未按流动性评分排名）：可再生电力。普通股在纽交所，代码 AES",
-      "sources": [
-        "https://www.aes.com/investors/investor-resources/faqs"
-      ],
-      "ai_segment": null,
-      "must_include": false,
-      "is_adr": false,
-      "country": "United States",
-      "liquidity_score": null,
-      "adv_usd": null,
-      "avg_volume": null,
-      "spread_pct": null,
-      "spread_source": "",
       "n_days": null
     },
     {

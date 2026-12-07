@@ -134,7 +134,7 @@ const samplePositions = [
 ];
 el("list-rows-positions").textContent = JSON.stringify(samplePositions);
 el("books-pnl-json").textContent = JSON.stringify({ net_liquidation: 3000, daily: 2.85, daily_pct: 0.001, unrealized: 271.79, realized: 0, excess_liquidity: 1500, init_margin: 400, maint_margin: 300, cushion: 0.5 });
-["books-th", "books-tb", "books-title", "books-tabs", "books-q", "pos-overview", "books-cols", "books-csv", "books-side-btn", "books-side", "books-place", "books-detail-slot", "books-split"].forEach(el);
+["vBooks", "books-th", "books-tb", "books-title", "books-tabs", "books-q", "pos-overview", "books-cols", "books-csv", "books-side-btn", "books-side", "books-place", "books-detail-slot", "books-split"].forEach(el);
 
 const window = {
   location: { hash: "#positions" },
@@ -240,6 +240,30 @@ if (booksHeadHtml.indexOf('data-k="act"') < 0 || booksHeadHtml.indexOf("关注/�
 if (booksHeadHtml.indexOf("最新价") < 0) {
   throw new Error("positions header should align last column title to 最新价: " + booksHeadHtml);
 }
+if (booksHeadHtml.indexOf('data-k="qty"') < 0 || booksHeadHtml.indexOf(">持仓<") < 0) {
+  throw new Error("positions qty header should be titled 持仓: " + booksHeadHtml);
+}
+if (el("vBooks").attrs["data-book"] !== "positions") {
+  throw new Error("vBooks should set data-book=positions on #positions: " + JSON.stringify(el("vBooks").attrs));
+}
+if (!/<td data-k="qty"[^>]*><span class="num up">10<\/span><\/td>/.test(booksBodyHtml)) {
+  throw new Error("long position qty should render green .num.up: " + booksBodyHtml);
+}
+const totQtyCell = (booksBodyHtml.split('class="tot"')[1] || "").match(/<td data-k="qty"[^>]*>([\s\S]*?)<\/td>/);
+if (!totQtyCell || totQtyCell[1].indexOf("num up") >= 0 || totQtyCell[1].indexOf("num down") >= 0) {
+  throw new Error("total row qty should stay neutral without up/down: " + (totQtyCell ? totQtyCell[0] : "missing"));
+}
+// 空头持仓渲染红色 .num.down
+DB.apply({
+  positions: samplePositions.concat([
+    { symbol: "TSLA", sec_type: "STK", qty: -200, avg_cost: 300, cost_amount: -60000, market_price: 290, market_value: -58000, unrealized_pnl: 2000, unrealized_pnl_pct: 0.0333, daily_pnl: 500, weight_pct: -0.2, display_name: "特斯拉", currency: "USD" }
+  ]),
+  pnl: { net_liquidation: 3000 }
+});
+if (!/<td data-k="qty"[^>]*><span class="num down">-200<\/span><\/td>/.test(el("books-tb").innerHTML)) {
+  throw new Error("short position qty should render red .num.down: " + el("books-tb").innerHTML);
+}
+DB.apply({ positions: samplePositions, pnl: { net_liquidation: 3000 } });
 if (
   booksBodyHtml.indexOf('data-book-act="close"') >= 0 ||
   booksBodyHtml.indexOf('data-book-act="buy"') >= 0 ||

@@ -747,12 +747,13 @@
         }
       },
       {
-        k: "qty", t: "数量", group: "核心持仓", w: 88, absSort: 1,
+        k: "qty", t: "持仓", group: "核心持仓", w: 88, absSort: 1,
         sort: function (row) { return Number(row.qty); },
         csv: function (row) { return row.qty == null ? "" : qtyText(row.qty); },
         html: function (row) {
           if (row._isGroup) return MISSING;
-          return fmtQtyCell(row.qty, truncInt);
+          if (row.is_total) return fmtQtyCell(row.qty, truncInt);
+          return toneSpan(row.qty, fmtQtyCell(row.qty, truncInt));
         }
       },
       {
@@ -1708,6 +1709,8 @@
 
   function render() {
     if (!openId) return;
+    var vb = $("vBooks");
+    if (vb && vb.setAttribute) vb.setAttribute("data-book", openId);
     var topSlot = $("books-top-slot");
     if (topSlot) topSlot.hidden = false;
     var title = $("books-title");
@@ -1857,6 +1860,8 @@
     var id = openId;
     openId = "";
     activeCtrl = null;
+    var vb = $("vBooks");
+    if (vb && vb.removeAttribute) vb.removeAttribute("data-book");
     var topSlot = $("books-top-slot");
     if (topSlot) topSlot.hidden = true;
     ordMode = "active";
