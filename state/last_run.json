@@ -2292,7 +2292,7 @@
  "intraday_range_should_push": true,
  "state_commit_body": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
  "last_report_commit": "de2ceb88730dd6c4c7fcd35263f646b42a86f572",
- "intraday_news_state_tip": "1de54ae7eafc1b20aafcfbc7ba2c5734c46794e5",
+ "intraday_news_state_tip": "150d6ae6cf0f325bc61987732343a7bf486a2b43",
  "premarket_news_machines": {
   "mac_mini": "offline",
   "macbook": "online this run; did not use or restart MacBook Gateway (engine lives on Mac mini)",
@@ -2582,7 +2582,7 @@
  "run_hkt": "2026-12-08T02:46+08:00",
  "premarket_news_state_tip": "878b071bb0ddeea1c10381c10d8555469006741c",
  "premarket_news_state_commit_body": "69b828e078a292a20a88a459fd3de46879912236",
- "state_tip": "1de54ae7eafc1b20aafcfbc7ba2c5734c46794e5",
+ "state_tip": "150d6ae6cf0f325bc61987732343a7bf486a2b43",
  "date": "2026-12-07",
  "trigger_utc": "2026-12-07T18:35:26.445Z",
  "pushed": true,
@@ -4427,7 +4427,7 @@
  "intraday_news_state_body": "58c955121e91f6254a6e83b2410e0f84d8b01c29",
  "intraday_news_tip_body": "d4b5e0a1f4c5194a9aec881a1cfcebd8d1b04e67",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
- "intraday_news_tip": "1de54ae7eafc1b20aafcfbc7ba2c5734c46794e5",
+ "intraday_news_tip": "150d6ae6cf0f325bc61987732343a7bf486a2b43",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
  "intraday_news_first_slot_2026_11_26": {
   "trigger": "2026-11-26T14:41:49.343Z",
@@ -5545,6 +5545,7 @@
   "major_macro_event": "none new; SPCX 8-K already SHORT in premarket, CONT; FR PI 2026-24970 and BLS December schedule already recorded in third slot, CONT; LLY 8-K and OKLO 144 already recorded as picks in fourth slot, CONT; JPM 424B2 x5 recorded not raised; already-SHORT macros CONT",
   "report_commit": "8c9ce1035dc4081aaa4d90b19ff08a659fd62022",
   "state_body": "58c955121e91f6254a6e83b2410e0f84d8b01c29",
-  "tip_body": "d4b5e0a1f4c5194a9aec881a1cfcebd8d1b04e67"
+  "tip_body": "d4b5e0a1f4c5194a9aec881a1cfcebd8d1b04e67",
+  "tip": "150d6ae6cf0f325bc61987732343a7bf486a2b43"
  }
 }
