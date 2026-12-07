@@ -171,6 +171,8 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._completed_orders: dict[str, ObservedOrder] = {}
         self._completed_orders_snapshot: dict[str, ObservedOrder] | None = None
         self._order_observer: Any = None
+        self._market_observer: Any = None
+        self._last_market_notify_mono = 0.0
         self._last_foreign_order_at = ""
         self._order_messages: dict[int, list[str]] = {}
         self._execs: dict[str, ObservedExecution] = {}
@@ -1302,6 +1304,22 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
     def executions(self) -> list[ObservedExecution]:
         with self._lock:
             return list(self._execs.values())
+
+    def set_market_observer(self, fn: Any) -> None:
+        self._market_observer = fn
+
+    def _notify_market_dirty(self, *, force: bool = False) -> None:
+        obs = getattr(self, "_market_observer", None)
+        if not callable(obs):
+            return
+        now = time.monotonic()
+        if not force and now - float(getattr(self, "_last_market_notify_mono", 0.0) or 0.0) < 0.06:
+            return
+        self._last_market_notify_mono = now
+        try:
+            obs()
+        except Exception:
+            pass
 
     def pnl(self) -> AccountPnL:
         with self._lock:

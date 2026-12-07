@@ -495,6 +495,7 @@ class IbapiOrdersExecsMixin:
             merged.symbol,
             merged.status,
         )
+        self._notify_market_dirty(force=True)
 
     def _on_exec(self, contract: Any, execution: Any, from_request: bool = False) -> None:
         exec_id = str(getattr(execution, "execId", "") or "")
@@ -544,6 +545,7 @@ class IbapiOrdersExecsMixin:
                 self._exec_origin[exec_id] = "request" if from_request else "live"
             self._note_exec_watermark(rec.time)
             self._note_foreign_client(client_id)
+        self._notify_market_dirty(force=True)
 
     def _note_exec_watermark(self, when: datetime | None) -> None:
         """只往前走。调用方已经拿着 self._lock。"""

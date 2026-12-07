@@ -736,3 +736,225 @@ console.log("PANEL_LIVE_WS_OK");
     proc = subprocess.run([node, "-e", script, str(STATIC / "panel-live.js")], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "PANEL_LIVE_WS_OK" in proc.stdout
+
+
+def test_ws_send_loop_ping_not_starved_by_continuous_quotes():
+    from ibkr_engine.web.ws_panel import _send_loop
+
+    clock_box = [100.0]
+    sent: list[dict] = []
+
+    class _FakeWs:
+        async def send_text(self, text: str) -> None:
+            sent.append(json.loads(text))
+
+    deps = PanelWsDeps(
+        cfg=SimpleNamespace(panel_auth="token"),
+        snapshot=lambda: {"positions": [], "fills": [], "status": {"connected": True}},
+        desk_quotes=lambda syms=None, book_symbol=None: {"ok": True, "rows": [], "book": {"symbol": book_symbol or ""}},
+        set_desk_market_data=lambda **kw: {"ok": True},
+        set_watchlist_page_active=lambda active, **kw: {"ok": True},
+        detail_want=lambda *a, **k: None,
+        detail_release=lambda sym="": None,
+        build_stock_push=lambda *a, **k: None,
+        is_http_detail_watching=lambda _s: False,
+        normalize_symbol=lambda s: str(s or "").strip().upper() or None,
+    )
+
+    async def scenario():
+        hub = PanelWsHub(deps, clock=lambda: clock_box[0], ping_interval_sec=0.08, visible_timeout_sec=0.2)
+        conn = hub.register_connection(None, tab_id="t_ping")
+        ws = _FakeWs()
+        task = asyncio.create_task(_send_loop(hub, conn, ws))
+        try:
+            await asyncio.sleep(0.01)
+            # 持续推送 quotes 帧跨越 ping_interval_sec，验证不会被业务帧重置 last_ping 导致心跳饥饿
+            for i in range(6):
+                clock_box[0] += 0.03
+                conn.queue.put_nowait({"type": "quotes", "data": {"rows": [{"symbol": "CRWV", "last": 47.0 + i * 0.01}]}})
+                await asyncio.sleep(0.01)
+            assert any(m.get("type") == "ping" for m in sent), f"高频业务帧下仍必须按时发 ping，实得: {[m.get('type') for m in sent]}"
+        finally:
+            conn.closed = True
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+
+def test_prune_expired_leases_preserves_live_ws_tabs_and_expires_http(tmp_path, monkeypatch, clock):
+    from helpers import enabled_example_strategy
+    from ibkr_engine.ib.fake import FakeBroker
+    from ibkr_engine.ib.safe_client import SafeBroker
+    from ibkr_engine.runtime import Engine
+    from ibkr_engine.state_machine import EngineStore
+
+    monkeypatch.setenv("IBKR_ENGINE_LOAD_DOTENV", "0")
+    cfg = load_config(data_dir=tmp_path, load_dotenv=False)
+    fake = FakeBroker()
+    eng = Engine(
+        cfg,
+        EngineStore.open(cfg.sqlite_path, clock=clock),
+        SafeBroker(fake),
+        enabled_example_strategy(cfg.data_dir / "example_enabled.yaml"),
+        clock=clock,
+    )
+    active_ws = {"t_ws_live"}
+    eng.bind_ws_tab_probe(lambda tid: tid in active_ws)
+
+    eng.set_desk_market_data(active=True, symbols=["CRWV"], indices=False, book="CRWV", tab_id="t_ws_live")
+    eng.set_desk_market_data(active=True, symbols=["NVDA"], indices=False, book="NVDA", tab_id="t_http_old", from_http=True)
+    eng.set_watchlist_page_active(True, tab_id="t_ws_live")
+    eng.set_watchlist_page_active(True, tab_id="t_http_old", from_http=True)
+
+    # 将两条租约时间戳拨回 120s 前（超过 75s TTL）
+    old_ts = eng._desk_leases["t_ws_live"]["ts"] - 120.0
+    eng._desk_leases["t_ws_live"]["ts"] = old_ts
+    eng._desk_leases["t_http_old"]["ts"] = old_ts
+    eng._watchlist_leases["t_ws_live"] = old_ts
+    eng._watchlist_leases["t_http_old"] = old_ts
+
+    eng.prune_expired_leases()
+    assert "t_ws_live" in eng._desk_leases
+    assert "t_http_old" not in eng._desk_leases
+    assert eng._desk_book == "CRWV"
+    assert eng._desk_symbols == ["CRWV"]
+    assert eng._watchlist_page_active is True
+    assert "t_ws_live" in eng._watchlist_leases
+    assert "t_http_old" not in eng._watchlist_leases
+
+
+def test_on_tape_updates_quote_last_session_marks_and_notifies_observer(tmp_path):
+    from types import SimpleNamespace
+    from test_ibapi_session import RecordingSession, _broker
+
+    cfg = load_config(data_dir=tmp_path, load_dotenv=False)
+    sess = RecordingSession()
+    broker = _broker(cfg, sess)
+    hits: list[int] = []
+    broker.set_market_observer(lambda: hits.append(1))
+    broker.set_desk_market_data(["CRWV"], active=True, indices=False, book="CRWV")
+    req_id = broker._book_tape_req
+    assert req_id is not None
+
+    attrib = SimpleNamespace(unreported=False, pastLimit=False)
+    broker._on_tape(req_id, 47.88, 12.0, "ISLAND", 1765110000, attrib=attrib)
+    quotes = {q.symbol: q for q in broker.quotes()}
+    assert "CRWV" in quotes and quotes["CRWV"].last == 47.88
+    assert broker.book_view("CRWV")["available"] is True
+    assert len(hits) >= 1
+
+
+def test_shared_detail_facts_tabs_and_stock_ws_race_in_node_vm():
+    node = shutil.which("node")
+    assert node
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const path = require("path");
+const assert = require("assert");
+
+const staticDir = process.argv[1];
+const els = {};
+function mkEl(id) {
+  const e = {
+    id,
+    innerHTML: "",
+    textContent: "",
+    hidden: false,
+    isConnected: true,
+    style: {},
+    dataset: {},
+    children: [],
+    parentNode: null,
+    nextSibling: null,
+    attrs: {},
+    classList: {
+      _s: new Set(),
+      add(c) { this._s.add(c); },
+      remove(c) { this._s.delete(c); },
+      toggle(c, v) { if (v === undefined) { this._s.has(c) ? this._s.delete(c) : this._s.add(c); } else if (v) this._s.add(c); else this._s.delete(c); },
+      contains(c) { return this._s.has(c); }
+    },
+    getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
+    insertBefore(child) { child.parentNode = this; this.children.push(child); return child; },
+    addEventListener() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    getBoundingClientRect() { return { left: 0, width: 460, height: 600, top: 0, bottom: 600 }; },
+  };
+  els[id] = e;
+  return e;
+}
+["detail", "splitD", "desk-detail-head", "desk-ticket-slot", "desk-detail-facts", "desk-dtabs", "desk-detail-body", "books-detail-slot", "desk-status", "big-chart"].forEach(mkEl);
+els["detail"].parentNode = mkEl("detail-home");
+
+let fetchCalls = [];
+let lastWs = null;
+const sandbox = {
+  location: { protocol: "http:", host: "127.0.0.1:8787", hash: "#positions", pathname: "/" },
+  document: {
+    readyState: "loading",
+    hidden: false,
+    body: { dataset: {}, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, getAttribute() { return "positions"; } },
+    documentElement: { classList: { add() {}, remove() {}, toggle() {} } },
+    getElementById(id) { return els[id] || null; },
+    addEventListener() {},
+    removeEventListener() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+  },
+  localStorage: { getItem() { return null; }, setItem() {} },
+  navigator: { sendBeacon() { return false; } },
+  WebSocket: class {
+    constructor(url) { this.url = url; this.readyState = 0; this.sent = []; lastWs = this; }
+    send(d) { this.sent.push(JSON.parse(d)); }
+    close() { this.readyState = 3; }
+  },
+  EventSource: function() { this.close = () => {}; this.addEventListener = () => {}; },
+  fetch(url) {
+    fetchCalls.push(String(url));
+    if (String(url).includes("/api/news")) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [{ symbol: "CRWV", symbols: ["CRWV"], title_zh: "CoreWeave 新闻测试", source: "测试源" }] }) });
+    }
+    if (String(url).includes("/api/stock/CRWV")) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, symbol: "CRWV", quote: { last: 47.43, open: 47.10, high: 48.0, low: 46.9, prev_close: 47.94, volume: 1200000 }, company: { rows: [{ label: "中文名", value: "CoreWeave" }, { label: "行业", value: "AI 算力云" }] }, chart: { view: "intraday", bars: [] } }) });
+    }
+    return Promise.resolve({ ok: false, json: () => Promise.resolve(null) });
+  },
+  setTimeout(fn) { return 1; },
+  clearTimeout() {},
+  setInterval() { return 1; },
+  clearInterval() {},
+  console,
+  __DESK_TEST: true,
+};
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+["page-lifecycle.js", "desk-core.js", "panel-live.js", "desk-longbridge.js", "desk-picks-data.js", "desk-detail.js", "desk-grid.js", "desk-nav.js", "desk-cmd.js", "desk-chart.js", "desk-stock-view.js", "desk.js"].forEach((f) => {
+  vm.runInContext(fs.readFileSync(path.join(staticDir, f), "utf8"), sandbox, { filename: f });
+});
+
+// 1) 持仓页挂载共享详情抽屉：#desk-detail-facts 必须渲染 30 项行情栅格
+sandbox.DeskPanel.mountSharedDetail("CRWV", els["books-detail-slot"], { symbol: "CRWV", name: "CoreWeave" }, { last: 47.43, open: 47.10, bid: 47.35, ask: 47.43, bid_size: 200, ask_size: 100 });
+assert(els["desk-detail-facts"].innerHTML.includes("今开"), "positions right drawer must render #desk-detail-facts");
+assert(els["desk-detail-facts"].innerHTML.includes("47.10"), "positions right drawer must render quote open value");
+assert(els["desk-detail-body"].innerHTML.includes("lb-tape-empty"), "empty tape must use clean empty class");
+assert(!els["desk-detail-body"].innerHTML.includes("<span>--</span><span>--</span><span>--</span><span>--</span>"), "empty tape must not jam 16 dashes");
+
+// 2) WS 尚在 CONNECTING 时调用 loadChart，随后 ws.onopen 必须自动发出含 detail.symbol="CRWV" 的 sync 帧
+const conn = sandbox.PanelLive.connect({ onSnapshot() {}, onQuotes() {}, onStock() {}, onStatus() {} });
+sandbox.__PANEL_LIVE = conn;
+assert.strictEqual(conn.isWsReady(), false);
+sandbox.DeskChart.loadChart("CRWV", "intraday", els["big-chart"], null);
+lastWs.readyState = 1;
+lastWs.onopen();
+const syncMsg = lastWs.sent.find((m) => m.type === "sync");
+assert(syncMsg && syncMsg.detail && syncMsg.detail.symbol === "CRWV", "ws onopen must send queued detail sync");
+console.log("SHARED_DETAIL_AND_WS_RACE_OK");
+"""
+    proc = subprocess.run([node, "-e", script, str(STATIC)], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "SHARED_DETAIL_AND_WS_RACE_OK" in proc.stdout

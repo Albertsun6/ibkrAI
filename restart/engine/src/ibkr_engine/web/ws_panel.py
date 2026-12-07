@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import time
@@ -184,7 +185,15 @@ class PanelWsHub:
         self._pump_lock = asyncio.Lock()
         self._last_pump_at = 0.0
         self._pump_task: asyncio.Task[None] | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._stopping = False
+        try:
+            sig = inspect.signature(deps.desk_quotes)
+            self._quotes_accepts_book = "book_symbol" in sig.parameters or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            )
+        except (TypeError, ValueError):
+            self._quotes_accepts_book = False
 
     def active_connection_count(self) -> int:
         return len(self._conns)
@@ -220,6 +229,22 @@ class PanelWsHub:
     def notify_dirty(self) -> None:
         self._dirty.set()
 
+    def notify_dirty_threadsafe(self) -> None:
+        """供 IB 回调线程即时唤醒推送循环；无连接时 O(0) 直接返回。"""
+        if self._stopping or not self._conns:
+            return
+        loop = self._loop
+        if loop is not None and not loop.is_closed():
+            try:
+                loop.call_soon_threadsafe(self._dirty.set)
+                return
+            except RuntimeError:
+                pass
+        try:
+            self._dirty.set()
+        except Exception:
+            pass
+
     def ensure_started(self) -> None:
         if self._stopping:
             return
@@ -229,6 +254,7 @@ class PanelWsHub:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
+        self._loop = loop
         self._pump_task = loop.create_task(self._pump_loop())
 
     async def stop(self) -> None:
@@ -542,17 +568,26 @@ class PanelWsHub:
                     _offer_bounded(c.queue, {"type": "snapshot", "data": snap})
                     pushed = True
 
-            # 2) 按选股/持仓订阅行分组聚合并行去重查询 desk_quotes
-            quotes_cache: dict[tuple[str, ...], dict[str, Any]] = {}
+            # 2) 按选股/持仓订阅行与 book 标的分组聚合并行去重查询 desk_quotes
+            quotes_cache: dict[tuple[tuple[str, ...], str], dict[str, Any]] = {}
             for c in active_vis:
                 d = c.desk
                 if not (d.get("active") or d.get("symbols") or d.get("indices") or d.get("book")):
                     continue
                 syms = tuple(d.get("symbols") or ())
-                q_body = quotes_cache.get(syms)
+                book_sym = str(d.get("book") or "")
+                q_key = (syms, book_sym)
+                q_body = quotes_cache.get(q_key)
                 if q_body is None:
-                    q_body = await asyncio.to_thread(self.deps.desk_quotes, list(syms) or None)
-                    quotes_cache[syms] = q_body
+                    if self._quotes_accepts_book:
+                        q_body = await asyncio.to_thread(
+                            self.deps.desk_quotes,
+                            list(syms) or None,
+                            book_symbol=book_sym,
+                        )
+                    else:
+                        q_body = await asyncio.to_thread(self.deps.desk_quotes, list(syms) or None)
+                    quotes_cache[q_key] = q_body
                 q_fp = _quotes_fingerprint(q_body)
                 if force or q_fp != c.last_quotes_fp:
                     c.last_quotes_fp = q_fp
@@ -613,7 +648,7 @@ class PanelWsHub:
                 try:
                     await asyncio.wait_for(self._dirty.wait(), timeout=wait_sec)
                     if self.coalesce_sec > 0 and self._conns:
-                        await asyncio.sleep(min(0.15, self.coalesce_sec * 0.3))
+                        await asyncio.sleep(min(0.06, self.coalesce_sec * 0.15))
                 except asyncio.TimeoutError:
                     pass
         except asyncio.CancelledError:
@@ -678,17 +713,17 @@ async def _send_loop(hub: PanelWsHub, conn: _WsConn, websocket: WebSocket) -> No
 
     last_ping = hub._clock()
     while not conn.closed:
+        now = hub._clock()
+        if now - last_ping >= hub.ping_interval_sec:
+            last_ping = now
+            await websocket.send_text(_json_dumps({"type": "ping", "ts": now}))
+        wait_timeout = max(0.05, min(1.0, hub.ping_interval_sec - (hub._clock() - last_ping)))
         try:
-            item = await asyncio.wait_for(conn.queue.get(), timeout=min(1.0, hub.ping_interval_sec))
+            item = await asyncio.wait_for(conn.queue.get(), timeout=wait_timeout)
         except asyncio.TimeoutError:
-            now = hub._clock()
-            if now - last_ping >= hub.ping_interval_sec:
-                last_ping = now
-                await websocket.send_text(_json_dumps({"type": "ping", "ts": now}))
             continue
         kind, payload, new_digest, new_rev, new_status = hub.prepare_outbound_frame(conn, item)
         await websocket.send_text(_json_dumps(payload))
-        last_ping = hub._clock()
         if kind == "snapshot" and new_digest is not None:
             conn.last_fills_digest = new_digest
         elif kind == "stock":

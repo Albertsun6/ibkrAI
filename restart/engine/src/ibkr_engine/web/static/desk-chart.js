@@ -697,11 +697,13 @@
     sc._watched[symbol] = wid;
     sc.track(function () {
       var live = typeof window !== "undefined" ? window.__PANEL_LIVE : null;
-      if (live && typeof live.isWsReady === "function" && live.isWsReady() && typeof live.syncView === "function") {
+      if (live && typeof live.syncView === "function") {
         live.syncView({ detail: null });
-        return;
       }
-      fetch("/api/stock/watch?symbol=" + encodeURIComponent(symbol) + "&watch_id=" + encodeURIComponent(wid), { method: "DELETE", credentials: "same-origin", keepalive: true }).catch(function () {});
+      var needHttpRelease = (sc._httpWatched && sc._httpWatched[symbol]) || !(live && typeof live.isWsReady === "function" && live.isWsReady());
+      if (needHttpRelease) {
+        fetch("/api/stock/watch?symbol=" + encodeURIComponent(symbol) + "&watch_id=" + encodeURIComponent(wid), { method: "DELETE", credentials: "same-origin", keepalive: true }).catch(function () {});
+      }
     });
     return wid;
   }
@@ -807,15 +809,19 @@
     el._rth = rth;
     var wantFull = isBig(el) && view === "day" ? "&full=1" : "";
     var live = typeof window !== "undefined" ? window.__PANEL_LIVE : null;
-    var wsOn = isBig(el) && live && typeof live.isWsReady === "function" && live.isWsReady() && typeof live.syncView === "function";
-    if (wsOn) {
-      live.syncView({ detail: { symbol: symbol, chart: view, use_rth: rth, full: view === "day" } });
+    var wsSent = false;
+    if (isBig(el) && live && typeof live.syncView === "function") {
+      wsSent = !!live.syncView({ detail: { symbol: symbol, chart: view, use_rth: rth, full: view === "day" } });
+    }
+    if (!wsSent && sc && wid) {
+      sc._httpWatched = sc._httpWatched || {};
+      sc._httpWatched[symbol] = wid;
     }
     function pull() {
       if (el._gen !== gen || el.isConnected === false) return;
       var opts = { credentials: "same-origin" };
       if (ctrl) opts.signal = ctrl.signal;
-      var wq = wsOn ? "&watch=0" : (wid ? "&watch_id=" + encodeURIComponent(wid) : "");
+      var wq = wsSent ? "&watch=0" : (wid ? "&watch_id=" + encodeURIComponent(wid) : "");
       fetch("/api/stock/" + encodeURIComponent(symbol) + "?chart=" + encodeURIComponent(view) + "&rth=" + rth + wantFull + wq, opts).then(function (res) {
         if (res && res.status === 404) return { missing: true };
         return res && res.ok ? res.json() : null;

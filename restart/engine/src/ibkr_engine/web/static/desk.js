@@ -301,7 +301,7 @@
       applyStockWatch: applyStockWatch, abortDetailFetch: abortDetailFetch, releaseDetailWatch: releaseDetailWatch,
       abortBottomFetch: abortBottomFetch, pullQuotes: pullQuotes, paintOhlc: paintOhlc, loadChart: loadChart,
       redrawZoomedChart: redrawZoomedChart, scheduleChartResize: scheduleChartResize, paintBottom: paintBottom,
-      loadMetrics: loadMetrics, syncPresence: syncPresence, rememberListScroll: rememberListScroll,
+      loadMetrics: loadMetrics, loadStockAnalysis: loadStockAnalysis, syncPresence: syncPresence, rememberListScroll: rememberListScroll,
       restoreListScroll: restoreListScroll, clearDeskCaches: clearDeskCaches, select: select,
       openListedStock: openListedStock, toggleAI: toggleAI, toggleWatch: toggleWatch,
       toCustomGrid: toCustomGrid, renderTabs: renderTabs, toggleStockWatch: toggleStockWatch,
@@ -695,6 +695,14 @@
             if (sBody && dTab === "行情") paintTabInto(row, sBody);
           }
           if (window._sTab && window._sTab !== "图表" && window._sTab !== "期权链") fillStockPane(sym);
+        } else if (sym === sharedDetailSym && isBooksHash(hashPage()) && !stockSymbol()) {
+          paintSharedDetailQuote();
+        } else if (sym === selected && isListHash(hashPage()) && !stockSymbol() && !effectiveListSideHidden()) {
+          var lRow = rowForSymbol(sym);
+          if (lRow) {
+            paintDetailFacts(lRow);
+            if (dTab === "行情") paintTabInto(lRow, $("desk-detail-body"));
+          }
         }
         if (gridOn) {
           var gSpan = document.querySelector('#grid .gc[data-symbol="' + sym + '"] [data-gp]');
@@ -709,8 +717,9 @@
   }
 
   function detailStill(symbol) {
-    if (symbol === selected && isListHash(hashPage()) && !stockSymbol()) return true;
-    return symbol === stockSymbol();
+    if (symbol === stockSymbol()) return true;
+    if (symbol === sharedDetailSym && isBooksHash(hashPage()) && !stockSymbol()) return true;
+    return !!(symbol === selected && isListHash(hashPage()) && !stockSymbol());
   }
 
   function paintTabInto(row, body) { if (window.DeskDetail && DeskDetail.paintTabInto) DeskDetail.paintTabInto(row, body, deskBridge()); }
@@ -1188,6 +1197,7 @@
   function onStock(msg) {
     if (!msg || !msg.symbol) return;
     var sym = String(msg.symbol).toUpperCase();
+    if (msg.quote) applyStockDetailData(sym, msg);
     if (sym === selected || sym === sharedDetailSym || sym === stockSymbol()) { if (!wsLive()) pullQuotes(listScope); }
     if (sym === stockSymbol()) paintPushedChart(msg);
   }

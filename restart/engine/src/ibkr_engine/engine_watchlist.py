@@ -156,6 +156,10 @@ class EngineWatchlistMixin:
     def bind_ws_tab_probe(self, fn) -> None:
         self._ws_tab_probe = fn
 
+    def _is_ws_tab_live(self, tab_id: str) -> bool:
+        probe = getattr(self, "_ws_tab_probe", None)
+        return bool(tab_id and callable(probe) and probe(tab_id))
+
     def _apply_desk_leases_state(self, leases: dict[str, dict[str, Any]]) -> None:
         live = list(leases.values())
         eff_active = any(v["active"] for v in live)
@@ -193,15 +197,24 @@ class EngineWatchlistMixin:
                 log.exception("选股页行情订阅失败")
 
     def prune_expired_leases(self) -> None:
-        """定期清理超时失效的 HTTP 租约，避免僵尸页面永久占线；无过期条目时 O(n) 快速返回。"""
+        """定期清理超时失效的 HTTP 租约，避免僵尸页面永久占线；活跃 WS 标签页由连接与迟滞托管，不按 75s TTL 误删。"""
         now = time.monotonic()
         dleases: dict[str, dict[str, Any]] | None = getattr(self, "_desk_leases", None)
-        if dleases and any(now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC for v in dleases.values()):
-            for k in [k for k, v in dleases.items() if now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC]:
-                dleases.pop(k, None)
-            self._apply_desk_leases_state(dleases)
+        if dleases:
+            expired_d = [
+                k
+                for k, v in dleases.items()
+                if now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC and not self._is_ws_tab_live(k)
+            ]
+            if expired_d:
+                for k in expired_d:
+                    dleases.pop(k, None)
+                self._apply_desk_leases_state(dleases)
         wleases: dict[str, float] | None = getattr(self, "_watchlist_leases", None)
-        if wleases and any(now - float(ts or 0.0) > DESK_LEASE_TTL_SEC for ts in wleases.values()):
+        if wleases and any(
+            now - float(ts or 0.0) > DESK_LEASE_TTL_SEC and not self._is_ws_tab_live(k)
+            for k, ts in wleases.items()
+        ):
             self._sync_watchlist_quotes()
 
     def set_desk_market_data(
@@ -240,7 +253,11 @@ class EngineWatchlistMixin:
         if leases is None:
             leases = {}
             self._desk_leases = leases
-        for k in [k for k, v in leases.items() if now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC]:
+        for k in [
+            k
+            for k, v in leases.items()
+            if now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC and not self._is_ws_tab_live(k)
+        ]:
             leases.pop(k, None)
         if not active and not indices and not norm_book:
             leases.pop(tid, None)
@@ -267,7 +284,7 @@ class EngineWatchlistMixin:
             "book": self.desk_book_view(norm_book or self._desk_book),
         }
 
-    def desk_quotes(self, extra_symbols: list[str] | None = None) -> dict:
+    def desk_quotes(self, extra_symbols: list[str] | None = None, *, book_symbol: str | None = None) -> dict:
         """选股行和底栏指数。没有实时成交时显示最近日 K，涨跌用上一交易日收盘。"""
         from ibkr_engine.picks_market import (
             INDEX_PROXIES,
@@ -318,6 +335,7 @@ class EngineWatchlistMixin:
                 day=day,
                 stale=stale,
             )
+        target_book = self._desk_book if book_symbol is None else str(book_symbol or "")
         return {
             "ok": True,
             "session": session,
@@ -325,7 +343,7 @@ class EngineWatchlistMixin:
             "stale": stale,
             "rows": [board[symbol] for symbol in row_symbols if symbol in board],
             "indices": index_rows(board, stale=stale),
-            "book": self.desk_book_view(self._desk_book),
+            "book": self.desk_book_view(target_book),
         }
 
     def desk_book_view(self, symbol: str = "") -> dict:
@@ -357,7 +375,11 @@ class EngineWatchlistMixin:
         if leases is None:
             leases = {}
             self._watchlist_leases = leases
-        for k in [k for k, ts in leases.items() if now - float(ts or 0.0) > DESK_LEASE_TTL_SEC]:
+        for k in [
+            k
+            for k, ts in leases.items()
+            if now - float(ts or 0.0) > DESK_LEASE_TTL_SEC and not self._is_ws_tab_live(k)
+        ]:
             leases.pop(k, None)
         if active:
             leases[tid] = now
@@ -557,7 +579,11 @@ class EngineWatchlistMixin:
         wleases = getattr(self, "_watchlist_leases", None)
         if isinstance(wleases, dict) and wleases:
             now = time.monotonic()
-            for k in [k for k, ts in wleases.items() if now - float(ts or 0.0) > DESK_LEASE_TTL_SEC]:
+            for k in [
+                k
+                for k, ts in wleases.items()
+                if now - float(ts or 0.0) > DESK_LEASE_TTL_SEC and not self._is_ws_tab_live(k)
+            ]:
                 wleases.pop(k, None)
             self._watchlist_page_active = bool(wleases)
         active = bool(self._watchlist_page_active)

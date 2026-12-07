@@ -205,6 +205,7 @@ def create_app(engine: Engine) -> FastAPI:
         ),
     )
     engine.bind_ws_tab_probe(ws_hub.has_active_tab)
+    getattr(engine.broker, "set_market_observer", lambda _fn: None)(ws_hub.notify_dirty_threadsafe)
     ai_broker = AIActionBroker()
     app.state.ai_broker = ai_broker
     news = NewsService(engine.cfg.data_dir)
