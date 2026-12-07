@@ -1,12 +1,13 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`7fd3fb1`+（`origin/main` 已合入 PR `#2`–`#30` 与 `ADR-0001`–`ADR-0013`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-08 · 基线版本：`v1.0.0`（覆盖 `86c6eab`+ / PR `#2`–`#33` 与 `ADR-0001`–`ADR-0014`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
 
 ## 1. 立即可做（无需等开盘 / 无需拍板）
 
+- [x] **全链路版本管理体系落地（`v1.0.0`）**：确立仓库根目录 `VERSION` 单一真相源并同步 `pyproject.toml` / `__init__.py` / `CHANGELOG.md`，新增零依赖发版脚本 `scripts/release.py`（`check` / `current` / `bump` / `tag`）、运行时 `version_info.py`（透出 `/healthz`、`GET /api/version` 与快照）、底部状态栏版本徽标及 `#status` 可折叠更新日志卡片，并将版本校验与发版打标接入 `session-wrapup` 流水线
 - [x] **实测 AI Tier-0 快车道与 Gemini 4 悬浮胶囊 / 受控只读工具**：2026-12-07 实盘 `8787` 只读面板 E2E 验收通过（`#ai-q` 发送 `NVDA 报价` 经 `Tier-0` 秒回实时买一/卖一、`#status` 审计卡片实时落盘 `local_quote_snapshot`，0 console error / 0 HTTP >= 400；MacBook 外放回声/自打断留待实机语音通话抽检；离线本地备选按需启动 `restart/engine/scripts/local_llm.sh`）
 - [x] **批量关闭已落地 GitHub Issues**：2026-12-06 经峰哥确认关闭已落地历史 Issue（当前仓库 GitHub Open Issues 已清零，以下保留内部实测与决策追踪）
 - [x] **未知 API 错误码治理与专业消息中心升级**：纳管 IB `2150` 良性衍生值码与 `2148` 保证金缓冲提醒（脱敏账户号、不触发 `api_health: degraded`、与引擎 `margin:*` 去重并自动退役历史 `api-unknown:*`）；升级消息中心（顶栏下方防遮挡、三级语义色条、分类筛选与标的直达）；4 个临界门禁文件（`ibapi_session.py`/`web/app.py`/`desk.js`/`order-ticket.js`）均已拆弹留足余量
@@ -15,6 +16,7 @@
 ## 2. 待美股开盘时段实测验收（周中）
 
 - [ ] **`8788` 模拟盘端到端复测 `#orders` 交互**：以独立目录 `~/.ibkr-engine-paper` 与端口 `8788` 启动模拟盘（严禁在 `8787` 实盘试单），待本机 `4002` Paper Gateway 开启后复测 `#orders` 改价/撤单、`whatIf` 两位小数显示及操作列防遮挡
+- [ ] **PR #33 全市场双轨扫描 L1 实盘验收与新 25 只主池点差刷新**：待本机 `4001` Gateway 启动并开盘后，实测 `POST /api/picks/universe-scan` 4 路 IBKR Scanner 瞬时雷达及 `#screener` 切轨筛选，并重跑 `refresh_existing_spreads.py` 将新吸纳 25 只标的的 Corwin-Schultz 估算点差换为盘中真实 NBBO
 - [x] **期权 Greeks（tick 13/83）持仓与期权链同源对齐（闭环 `#21`）**：已修复 `ibapi_session.py` 透传 `tickType` 至 `_on_option_greeks`，持仓页与期权链均以模型帧（`13/83`）优先且不被非模型帧或 `None` 覆盖；2026-12-07 美股常规时段实盘 `8787` 复核 `NVDA` 期权链 10 档（126–135，含 131 ATM）`Delta`/`Gamma`/`Theta`/`Vega`/`IV` 完整回填且离开后 `POST /api/options/chain/release` 零泄漏释放
 - [x] **盘中采集真实点差并刷新 `stock_picks.json`（`#220`）**：`stock_picks.py` 已将 `BUCKET_ORDER`「银行」组调整至紧接「能源」组之后；`restart/screening/picks/refresh_existing_spreads.py` 已升级优先直采本机 IBKR `8787` 盘中实时 NBBO（规避 Yahoo 免费接口盘中失真宽点差、隔离租约自动释放），并于 `2026-12-07` 美股常规时段完成无损刷新（覆盖 `65/66` 只，仅退市股 `AES` 保留原值）
 
@@ -31,7 +33,9 @@
 - [x] `[P1]` **SEC EDGAR 半自动投研档案生成脚本与核心持仓/关注池扩面**：新建 `sec_edgar_dossier.py` 与 `scripts/build_sec_dossiers.py`（纯标准库、缺数填 `null`、非破坏合并、禁词强校验），将 `stock_dossiers.json` 由 4 只扩面至 **8 只**（补齐 `CRWV`/`NVDA`/`GOOGL`/`TSLA`，覆盖全部实盘持仓与面板关注池）；同步从 `stock_picks.json` 剔除退市股 `AES`（全池 `65/65` 100% 有效盘中点差）
 - [x] `[P2]` 盘中分时图叠加成交量均线（`VOL MA5 / MA20`）与自定义价格预警线
 - [x] `[P2]` 三栏账本「标的归因」表在窄屏展开 AI 抽屉时支持自定义列隐藏（已接入 `DeskTable` `ledger_attr` 与紧凑预设）
-- [ ] `[P3]` 选股模块 `1.3.2` 全市场大盘高波扫描扩展（及按模板续写模块 2–8 WBS 规格）
+- [x] `[P1]` **模块 `1.3.2` 全市场百亿高波双轨扫描与原 65 只主池无偏重构**（[ADR-0014](docs/adr/0014-full-market-largecap-highvol-scanner-and-unbiased-pool-reset.md)，PR `#33`）：新增 `universe_scanner.py`、`scripts/build_largecap_universe.py` 与 `ibapi_scanner.py` 4 路只读雷达（L0 899 只百亿底池 × L1 瞬时扫描 + 离线降级）；取消历史豁免特权重建 45 只新版常驻主池（留 20 汰 44 纳 25，保留只读 `watchlist` `NOK`）
+- [ ] `[P2]` **按五层 WBS 模板续写模块 3–8 功能规格并逐条查漏补缺**（[合天功能规格_WBS.md](docs/合天功能规格_WBS.md)：模块 1 选股、模块 2 机会与 AI 横切层已定稿；模块 3 交易、模块 4 跟踪、模块 5 调仓、模块 6 报告及支撑 7–8 待按五层模板展开）
+- [ ] `[P2]` **新版 45 只百亿高波主池 SEC 档案批量扩面**：当前 `stock_dossiers.json` 覆盖 8 只，基于现有 `scripts/build_sec_dossiers.py` 批量补齐 PR `#33` 新吸纳 25 只核心标的的结构化档案
 
 ## 5. 明确搁置 / 远期项
 
@@ -59,9 +63,14 @@
 
 ---
 
-## 7. 近期已完成里程碑（2026-12-04 ~ 12-07，已合入 `origin/main`）
+## 7. 近期已完成里程碑（2026-12-04 ~ 12-08，已合入 `origin/main`）
 
-- **代码定位引擎、期权链真值架构与消息中心升级（PR `#24`–`#26`，`ADR-0013`）**：
+- **全市场百亿高波双轨扫描、8 股投研档案与盘中点差校准（PR `#30`、`#32`–`#33`，`ADR-0014`）**：
+  - `ADR-0014`（PR `#33`）：落地 `universe_scanner.py`、`scripts/build_largecap_universe.py` 与 `ibapi_scanner.py`（L0 899 只百亿底池 × L1 4 路只读 IBKR Scanner + 离线降级）；打破历史留存特权无偏重评原 64 只主池，留 20 汰 44 纳 25 重建 45 只新版大盘高波常驻主池
+  - PR `#32`：新增 SEC EDGAR 半自动档案脚本 `sec_edgar_dossier.py` / `scripts/build_sec_dossiers.py`，将 `stock_dossiers.json` 扩面至 8 只（补齐 `CRWV`/`NVDA`/`GOOGL`/`TSLA`），持仓页标题精简单行并从主池剔除退市股 `AES`
+  - PR `#30`：升级盘中直采 IBKR `8787` 实时 NBBO 刷新选股点差（`65/66` 无损刷新），调整银行分组展示顺序
+- **AI 审计与代码定位引擎、期权链真值架构及消息中心升级（PR `#24`–`#29`，`ADR-0013`）**：
+  - PR `#27`–`#29`：状态页上线 AI 工具调用与 `Auto` 路由审计摘要（`#ai-audit-box`），自动退役僵尸农场与过时 `STREAM_SILENT_STALL` 告警，修复 WS 停机协程泄漏、FINRA Form-T 异价污染，并将限流对齐至 `360/min`
   - PR `#26`：落地零依赖代码定位引擎 `scripts/code_index.py`（`locate` / `outline` / `impact` / `sync`）、自动同步 `.agents/CODE_MAP.md`、后端 `web/http_helpers.py` 与前端 `window.DeskCore` 公共底座去重，以及索引零漂移与大文件单向棘轮门禁
   - `ADR-0013`（PR `#25`）：落地期权链两阶段真值合约目录（`reqSecDefOptParams` + 单到期日 `reqContractDetails`）、按 `conId` 隔离的视口差分流与只读 WS 推送、`-1` 撤盘安全门及双层令牌桶限流（`360/min` 仅计新开）与 95 线原子账本
   - PR `#24`：纳管 IB `2148`/`2150` 与账户号脱敏、升级分级消息中心（顶栏下方防遮挡/三级色条/分类筛选）、临界文件瘦身及图表成交量均线与归因紧凑列增强

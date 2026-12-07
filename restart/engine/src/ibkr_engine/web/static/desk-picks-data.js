@@ -484,10 +484,20 @@
     var et = now.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false });
     var hk = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Hong_Kong", hour12: false });
     var on = bar.getAttribute("data-connected") === "1";
+    var verDisp = bar.getAttribute("data-version-display") || "";
+    if (!verDisp) {
+      var ver = bar.getAttribute("data-version") || "";
+      var sha = bar.getAttribute("data-git-sha") || "";
+      if (ver) verDisp = "v" + ver + (sha ? " · " + sha : "");
+    }
+    var verHtml = verDisp
+      ? '<a class="ver-badge mono" href="#status" title="查看版本与更新日志">' + esc(verDisp) + "</a>"
+      : "";
     var acct = document.getElementById("card-account");
     var acctHead = document.getElementById("acct-head");
     if (acct && acctHead && acct.textContent) acctHead.textContent = acct.textContent.replace(/^账户\s*/, "");
     bar.innerHTML =
+      verHtml +
       '<span class="sp"></span>' +
       '<span class="ix"><span class="k">美东</span><span>' + et + "</span></span>" +
       '<span class="ix"><span class="k">香港</span><span>' + hk + "</span></span>" +

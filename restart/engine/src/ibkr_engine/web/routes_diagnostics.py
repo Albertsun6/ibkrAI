@@ -14,6 +14,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from ibkr_engine.runtime import Engine
+from ibkr_engine.version_info import version_payload
 from ibkr_engine.web.http_helpers import guard_panel_write, read_json_dict
 
 
@@ -25,6 +26,14 @@ def register_diagnostics_routes(
     actor_of: Callable[[Request], str],
     ip_of: Callable[[Request], str],
 ) -> None:
+    @app.get("/api/version")
+    def api_version(request: Request, limit: int = 8):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        clamped = max(1, min(int(limit or 8), 20))
+        return JSONResponse(version_payload(include_changelog=True, limit=clamped))
+
     @app.get("/api/diagnostics/api-health")
     def api_diagnostics_health(request: Request):
         denied = deny_panel_api(request)

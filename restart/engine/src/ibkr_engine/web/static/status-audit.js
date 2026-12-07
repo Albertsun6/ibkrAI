@@ -5,6 +5,10 @@
   var _lastFetch = 0;
   var _lastData = null;
   var _activeTab = "tools";
+  var _verBound = false;
+  var _verLastFetch = 0;
+  var _verLastData = null;
+  var _verOpen = false;
 
   function $(id) {
     return global.document ? global.document.getElementById(id) : null;
@@ -212,24 +216,100 @@
       .catch(function () {});
   }
 
+  function renderVersion(data) {
+    if (!data || !data.ok) return;
+    _verLastData = data;
+    var disp = data.display || (data.version ? "v" + data.version + (data.git_sha ? " · " + data.git_sha : "") : "");
+    if (disp) {
+      setText("version-tag-badge", disp);
+      setText("status-version-pill", disp);
+    }
+    var metaParts = [];
+    if (data.tag || data.version) metaParts.push("版本：" + (data.tag || ("v" + data.version)));
+    if (data.git_sha) metaParts.push("提交：" + data.git_sha + (data.git_dirty ? "*" : ""));
+    if (data.git_commit_date) metaParts.push("日期：" + data.git_commit_date);
+    if (metaParts.length) setText("version-meta", metaParts.join(" · "));
+
+    var listEl = $("version-changelog-list");
+    if (!listEl) return;
+    var logs = data.changelog || [];
+    if (!logs.length) {
+      listEl.innerHTML = '<div class="small" style="color:var(--muted)">暂无更新日志记录</div>';
+      return;
+    }
+    var blocks = logs.map(function (entry) {
+      var verTxt = entry.version === "Unreleased" ? "Unreleased" : "v" + String(entry.version || "");
+      var dateHtml = entry.date ? ' <span class="mono" style="color:var(--muted)">' + esc(entry.date) + "</span>" : "";
+      var secHtml = (entry.sections || []).map(function (sec) {
+        var headHtml = sec.heading ? '<div class="small" style="font-weight:600;margin-top:4px">' + esc(sec.heading) + "</div>" : "";
+        var itemsHtml = (sec.items || []).map(function (it) {
+          return '<div class="small" style="padding:2px 0 2px 10px;color:var(--c-text-2)">· ' + esc(it) + "</div>";
+        }).join("");
+        return headHtml + itemsHtml;
+      }).join("");
+      return (
+        '<div style="padding:6px 0;border-top:1px solid var(--line)">' +
+          '<div class="small"><strong>' + esc(verTxt) + "</strong>" + dateHtml + "</div>" +
+          secHtml +
+        "</div>"
+      );
+    });
+    listEl.innerHTML = blocks.join("");
+  }
+
+  function _bindVersionControls() {
+    if (_verBound) return;
+    var btn = $("version-toggle-btn");
+    if (!btn) return;
+    _verBound = true;
+    btn.addEventListener("click", function () {
+      _verOpen = !_verOpen;
+      var listEl = $("version-changelog-list");
+      if (listEl) listEl.hidden = !_verOpen;
+      btn.setAttribute("aria-expanded", _verOpen ? "true" : "false");
+      btn.textContent = _verOpen ? "收起更新日志" : "展开更新日志";
+      if (_verOpen && !_verLastData) {
+        refreshVersion(true);
+      }
+    });
+  }
+
+  function refreshVersion(force) {
+    _bindVersionControls();
+    var box = $("version-info-box");
+    if (!box || typeof global.fetch !== "function") return;
+    var now = Date.now();
+    if (!force && _verLastData && now - _verLastFetch < 15000) return;
+    _verLastFetch = now;
+    global.fetch("/api/version?limit=8", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) { if (data && data.ok) renderVersion(data); })
+      .catch(function () {});
+  }
+
   function onPage(pageId) {
     if (pageId === "status") {
       refresh(true);
+      refreshVersion(false);
     }
   }
 
   global.StatusAudit = {
     refresh: refresh,
     render: render,
+    refreshVersion: refreshVersion,
+    renderVersion: renderVersion,
     onPage: onPage,
   };
 
   if (global.document && global.document.addEventListener) {
     global.document.addEventListener("DOMContentLoaded", function () {
       _bindControls();
+      _bindVersionControls();
       var page = $("page-status");
       if (page && (page.classList.contains("is-active") || page.classList.contains("active"))) {
         refresh(true);
+        refreshVersion(true);
       }
     });
   }

@@ -583,6 +583,7 @@
           {% if status.needs_owner_2fa %}<span class="pill warn">需要峰哥 2FA</span>{% endif %}
           {% if status.request_stats and status.request_stats.skip_snapshots %}<span class="pill hot">节奏告警</span>{% endif %}
           {% if status.ib_alarm_hot %}<span class="pill hot">IB 告警</span>{% endif %}
+          <span class="pill mono" id="status-version-pill">{{ status.version_display or ('v' ~ status.version) }}</span>
         </div>
         <div class="row-actions" id="row-actions">
           {% if status.paused %}
@@ -625,6 +626,17 @@
           <div class="small" id="ai-audit-meta" style="margin-top:6px">工具调用：0 · Auto 路由：0 · 对话轮次：0</div>
           <div class="pills" id="ai-audit-lanes" style="margin-top:6px"></div>
           <div id="ai-audit-list" style="margin-top:8px"></div>
+        </div>
+        <div class="grokbot-box" id="version-info-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <h3 style="margin:0">系统版本与更新日志</h3>
+            <div style="display:flex;gap:8px;align-items:center">
+              <span class="pill mono" id="version-tag-badge">{{ status.version_display or ('v' ~ status.version) }}</span>
+              <button class="btn" type="button" id="version-toggle-btn" aria-expanded="false">展开更新日志</button>
+            </div>
+          </div>
+          <div class="small" id="version-meta" style="margin-top:6px">版本：v{{ status.version }}{% if status.git_sha %} · 提交：{{ status.git_sha }}{% endif %}{% if status.git_commit_date %} · 日期：{{ status.git_commit_date }}{% endif %}</div>
+          <div id="version-changelog-list" style="margin-top:8px" hidden></div>
         </div>
       </section>
     </section>
@@ -757,7 +769,7 @@
   </main>
   </div>
     </div>
-    <footer class="statusbar" id="desk-status" data-connected="{{ 1 if status.connected else 0 }}"></footer>
+    <footer class="statusbar" id="desk-status" data-connected="{{ 1 if status.connected else 0 }}" data-version="{{ status.version or '' }}" data-git-sha="{{ status.git_sha or '' }}" data-version-display="{{ status.version_display or '' }}"></footer>
   </div>
   <div class="tipx" id="tipx"></div>
   <div class="cmdmask" id="cmd" hidden>
@@ -871,7 +883,7 @@
   <script src="/static/dashboard.js"></script>
   <script src="/static/theme.js"></script>
   <script src="/static/list-table.js"></script>
-  <script src="/static/panel-render.js"></script>
+  <script src="/static/panel-render.js?v={{ asset_v() }}"></script>
   <script src="/static/status-audit.js?v={{ asset_v() }}"></script>
   <script src="/static/panel-live.js"></script>
   <script src="/static/stock-detail.js"></script>

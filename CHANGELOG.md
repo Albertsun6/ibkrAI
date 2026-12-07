@@ -1,0 +1,27 @@
+# 合天（ibkr-engine）更新日志
+
+本文件遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/) 规范。
+
+- 版本唯一真相源为仓库根目录 `VERSION`，同步约束 `restart/engine/pyproject.toml` 与 `restart/engine/src/ibkr_engine/__init__.py`。
+- 可通过 `python3 scripts/release.py check` 校验版本一致性，通过 `bump` / `tag` 子命令执行规范发版与打标。
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-08
+
+### Added
+- **全链路版本管理体系**：确立仓库根目录 `VERSION` 单一真相源，同步 `pyproject.toml` 与 `ibkr_engine.__version__`，新增 `CHANGELOG.md`、零依赖发版工具 `scripts/release.py`（`check` / `current` / `bump` / `tag`）、运行时元信息 `version_info.py`（`/healthz`、`GET /api/version` 及状态快照），并在底部状态栏与 `#status` 状态页展示紧凑版本徽标及可折叠更新日志。
+- **模块 1 选股引擎与全市场百亿高波双轨扫描（ADR-0014，PR #33）**：上线 `picks_volatility.py`、`universe_scanner.py`、`scripts/build_largecap_universe.py` 与 `ib/ibapi_scanner.py`，实现 L0 全美股 `$10B+` 普通股与 ADR 去噪底池（899 只）与 L1 只读 IBKR 4 路瞬时雷达双轨合流、`#screener` 双数据源切换及一键 `+ 关注` 晋升。
+- **模块 2 机会研判、`Range Pricer v2` 与期权真值目录（ADR-0008 / ADR-0013）**：落地日内短周期选权与双向正股触发期权括号联单（`option_range_pricer.py`）；落地期权链两阶段真值合约目录、按 `conId` 隔离的视口差分流、双层限流线数账本与今日 `±1σ` 一键带入测算。
+- **SEC 结构化投研档案扩面（PR #32）**：新增 `sec_edgar_dossier.py` 与 `scripts/build_sec_dossiers.py`，将 `stock_dossiers.json` 扩展至 8 只核心持仓与关注标的。
+- **实时总线、网关加固与统一工作台（ADR-0010 / ADR-0011 / ADR-0012）**：升级美股 `23×5` 全时段架构与 API 协议契约漂移自愈；落地 IB Gateway 防死锁四层加固、多标签页租约隔离与 L7 假死熔断；上线只读面板 WebSocket Hub（`ws_panel.py`）、统一表格引擎 `DeskTable`（持仓/选股/订单/筛选器/标的归因）与分级消息中心。
+- **AI 副驾多模态与语音管线（ADR-0004 ~ ADR-0007 / ADR-0009）**：全线升级 Gemini 4 悬浮命令胶囊、Tier-0 确定性零模型快车道、21 项单源受控工具（含引擎既有挂单防 TOCTOU 改撤预览）、`AudioWorklet` 全双工二进制语音流、24GB 本机回环语音下单与 `#status` 工具/Auto 路由审计面板。
+- **工程治理与代码定位引擎（PR #26 / PR #9）**：落地零依赖代码定位引擎 `scripts/code_index.py`（`locate` / `outline` / `impact` / `sync`）、`.agents/CODE_MAP.md` 自动同步、单向棘轮体积门禁与 `project-optimize` 八维体检体系。
+
+### Changed
+- **新版 45 只大盘高波主池无偏重构（PR #33）**：彻底取消历史留存/豁免特权，按统一大盘高波硬门槛重评原 64 只主表（留存 20 只、淘汰 44 只、吸纳 25 只新晋百亿高波龙头），重建 45 只常驻主池（保留只读 `watchlist` `NOK`）并同步剔除退市股 `AES`。
+- **前后端公共底座去重（PR #24 / #26）**：抽离 `web/http_helpers.py` 与前端 `window.DeskCore` 公共层，拆解巨石模块并在 `panel-render.js` / `desk.js` / `runtime.py` 落实文件大小门禁。
+
+### Fixed
+- **上游 IB 错误码与逐笔流治理（PR #24 / #27 / #28 / #29）**：纳管 IB `2148` / `2150` / `2151` / `2110` / `2107` / `2108` / `2119` 与迟到 `162` / `366` 误报，自动退役 `farm-down-*` 与过时 `STREAM_SILENT_STALL` 僵尸告警，并过滤盘外 `FINRA` / `ADF` Form-T 偏离大宗污染。
+- **期权 Greeks 保护与盘中真实点差刷新（PR #20 / #30）**：修复期权 Greeks 模型帧（`tick 13/83`）覆盖保护、WS Ping 饥饿与停机协程泄漏，并在美股盘中实盘刷新 `stock_picks.json` 真实 NBBO 买卖点差。

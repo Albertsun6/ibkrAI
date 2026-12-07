@@ -148,7 +148,16 @@
       return true;
     });
     if (st.ib_alarm_hot || hot) html += pill("IB 告警", "hot");
+    var verDisp = st.version_display || (st.version ? "v" + st.version : "");
+    if (verDisp) html += '<span class="pill mono" id="status-version-pill">' + esc(verDisp) + "</span>";
     setHtml("pills", html);
+    var statusBar = $("desk-status");
+    if (statusBar && verDisp) {
+      statusBar.setAttribute("data-version", st.version || "");
+      statusBar.setAttribute("data-git-sha", st.git_sha || "");
+      statusBar.setAttribute("data-version-display", verDisp);
+      if (global.DeskPanel && global.DeskPanel.renderStatus) global.DeskPanel.renderStatus();
+    }
 
     var csrfTok = (global && global.DeskCore && global.DeskCore.csrfToken) ? global.DeskCore.csrfToken() : "";
     var csrfHidden = '<input type="hidden" name="csrf_token" value="' + esc(csrfTok) + '">';
