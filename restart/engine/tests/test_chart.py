@@ -566,39 +566,16 @@ def test_extended_chart_requests_smart_then_overnight(tmp_path):
     )
     feed.on_contract_details(contract_req, details)
     feed.on_contract_end(contract_req)
-    # SMART 还在途，同一只不能再挂夜盘历史。这一拍只补 OVERNIGHT 合约详情。
+    # 23×5 SMART 单轨已覆盖夜盘+盘前+盘中+盘后，不再发起废弃的 OVERNIGHT 合约/历史第二请求（ADR-0010）。
     feed.pump(rec.send, rec.next_req, rec.contract, now=1.0)
     assert len(rec.hist_calls()) == 1
-    ovn_con = [c for c in rec.calls if c[0] == "reqContractDetails"][-1]
-    assert ovn_con[1][1].exchange == "OVERNIGHT"
-    assert ovn_con[1][1].primaryExchange == "NASDAQ"
-    assert not getattr(ovn_con[1][1], "conId", None)
-    hours = "20261004:1800-20261005:0400;20261005:2000-20261006:0400"
-    feed.on_contract_details(
-        ovn_con[1][0],
-        SimpleNamespace(
-            contract=SimpleNamespace(conId=0, symbol="NVDA", currency="USD", primaryExchange="NASDAQ", exchange="OVERNIGHT"),
-            longName="", industry="", category="", subcategory="", stockType="",
-            timeZoneId="US/Eastern", minTick=0.01, tradingHours=hours,
-        ),
-    )
-    feed.on_contract_end(ovn_con[1][0])
+    assert all(c[1][1].exchange == "SMART" for c in rec.calls if c[0] == "reqContractDetails")
     feed.on_hist_bar(smart_req, SimpleNamespace(date="20261005  09:30:00", open=100, high=101, low=99, close=100.5, volume=10, average=100.2))
     feed.on_hist_end(smart_req)
-    feed.want("NVDA", con_id=4815747, now=25.0, chart="intraday", use_rth=0)
-    feed.pump(rec.send, rec.next_req, rec.contract, now=25.0)
-    assert len(rec.hist_calls()) == 2
-    ovn_hist = rec.hist_calls()[-1]
-    assert ovn_hist[3:8] == ("1 D", "1 min", "TRADES", 0, FORMAT_DATE_INTRADAY)
-    assert ovn_hist[1].exchange == "OVERNIGHT"
-    assert ovn_hist[1].primaryExchange == "NASDAQ"
-    assert feed.on_error(ovn_hist[0], 162, "Historical Market Data Service error message:No market data permissions")
     st = feed.state("NVDA", now=26.0)
     assert st["chart_bars"] and st["chart_bars"][0]["close"] == 100.5
     assert st["chart_error"] == ""
-    assert "162" in st["chart_overnight_error"]
-    assert st["overnight_trading_hours"] == hours
-    assert st["chart_overnight_bars"] == []
+    assert st["chart_overnight_loading"] is False
 
 
 def test_old_minute_cache_without_stamp_rev_is_dropped(tmp_path, monkeypatch):

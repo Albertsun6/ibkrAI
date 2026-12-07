@@ -424,7 +424,7 @@ def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_o
         exp_qty = float(leg.get("qty") or draft.qty or 0)
         exp_otype = str(leg.get("order_type") or "LMT").strip().upper()
         exp_oca = str(extra.get("oca_group") or "").strip()
-        exp_outside_rth = False
+        exp_outside_rth = bool((leg or {}).get("outside_rth")) and sec_type != "OPT"
 
     exp_sym = str(draft.symbol or "").strip().upper().replace(" ", ".")
     exp_con = int(getattr(draft, "con_id", 0) or 0)
@@ -464,10 +464,9 @@ def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_o
         if exp_parent > 0 and live_parent > 0 and live_parent != exp_parent:
             return "活动委托父单绑定关系与本地记录不一致，拒绝改价"
 
-    if role == "parent":
-        live_rth = bool(getattr(live_order, "outside_rth", False))
-        if live_rth != exp_outside_rth and hasattr(live_order, "outside_rth") and (live_rth or exp_outside_rth):
-            return "活动委托盘前盘后标记与本地记录不一致，为防覆盖设置已拒绝"
+    live_rth = bool(getattr(live_order, "outside_rth", False))
+    if live_rth != exp_outside_rth:
+        return "活动委托全时段/盘前盘后标记与本地记录不一致，为防覆盖设置已拒绝"
 
     from ibkr_engine.trading.conditions import canonical_conditions_key
 

@@ -14,7 +14,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.listfmt import format_money
-from ibkr_engine.us_session import is_us_equity_session
+from ibkr_engine.us_session import session_status
 
 ET = ZoneInfo("America/New_York")
 HKT = ZoneInfo("Asia/Hong_Kong")
@@ -31,29 +31,15 @@ _SOURCE = {
 
 
 def equity_session(now: datetime) -> dict[str, Any]:
-    """页头时段。只用本地钟和全日休市表，不向 IB 要数据。
-
-    夜盘按固定钟点 20:00–03:50（周日 20:00 起）。03:50–04:00 写成盘前。
-    徽章可以写「夜盘」，关注页仍然不另订 OVERNIGHT。
-    """
-    local = _as_et(now)
-    minutes = local.hour * 60 + local.minute
-    kind = _kind(local, minutes)
-    labels = {
-        "pre": "盘前",
-        "rth": "盘中",
-        "post": "盘后",
-        "overnight": "夜盘",
-        "weekend": "休市·周末",
-        "holiday": "休市·假日",
-    }
-    closed = kind in {"weekend", "holiday"}
+    """页头时段。统一委托 us_session.session_status（23×5 单一真相源，ADR-0010）。"""
+    st = session_status(now)
+    kind = str(st.get("kind") or "")
     return {
         "kind": kind,
-        "label": labels[kind],
-        "closed": closed,
-        "show_ext": kind in {"pre", "post"},
-        "clock": f"美东 {local.strftime('%H:%M')} · 香港 {local.astimezone(HKT).strftime('%H:%M')}",
+        "label": str(st.get("label") or ""),
+        "closed": bool(st.get("closed")),
+        "show_ext": kind in {"pre", "post", "overnight"},
+        "clock": str(st.get("clock") or ""),
     }
 
 
@@ -68,12 +54,12 @@ def decorate_watch_quote(quote: Any, *, session: dict[str, Any], connected: bool
     kind = str(session.get("kind") or "")
     show_ext = bool(session.get("show_ext"))
     ext_px = 0.0
-    if show_ext and close > 0 and last > 0 and abs(last - close) > 1e-9:
+    if show_ext and close > 0 and last > 0 and abs(last - close) > 1e-9 and (kind != "overnight" or md != 2):
         ext_px = last
         display = close
         source = "close"
     elif kind == "overnight":
-        # 不把 SMART 的 last 写成夜盘价。有收盘用收盘，否则才用 last 兜底。
+        # 23×5 SMART 单轨：非冻结时直接用 SMART last，否则回退收盘价。
         if close > 0:
             display = close
             source = "close"
@@ -109,8 +95,8 @@ def decorate_watch_quote(quote: Any, *, session: dict[str, Any], connected: bool
     label = _SOURCE.get(source, "无行情")
     session_label = str(session.get("label") or "")
     title = _hover(getattr(quote, "ts", None) if quote is not None else None, _source_tip(source, session_label))
-    if kind == "overnight" and source == "close":
-        title = (title + "。" if title else "") + "夜盘未另订，显示收盘"
+    if kind == "overnight" and source == "close" and not ext_px:
+        title = (title + "。" if title else "") + "夜盘暂无新成交，显示收盘"
     change_text, change_css = _signed_money(change)
     pct_text, pct_css = _signed_pct(pct)
     return {

@@ -456,11 +456,10 @@ class IbapiPortfolioMixin:
         """
         if price <= 0 or not symbol:
             return
-        from zoneinfo import ZoneInfo
+        from ibkr_engine.us_session import equity_trade_date, session_status
 
-        from ibkr_engine.us_session import session_status
-
-        day = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+        now_utc = datetime.now(timezone.utc)
+        day = equity_trade_date(now_utc).isoformat()
         box = self._session_marks.setdefault(symbol, {})
         if str(box.get("_day") or "") != day:
             box.clear()

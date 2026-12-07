@@ -16,7 +16,7 @@ from typing import Any
 from ibkr_engine.clock import ET
 from ibkr_engine.listfmt import HKT, parse_ts
 from ibkr_engine.models import ObservedExecution, fill_source_zh, mask_account
-from ibkr_engine.us_session import is_us_equity_session, last_us_equity_session
+from ibkr_engine.us_session import equity_trade_date, last_us_equity_session, session_status
 
 
 def moment_of(exec_time: str | None, recorded_at: str | None) -> datetime | None:
@@ -25,14 +25,10 @@ def moment_of(exec_time: str | None, recorded_at: str | None) -> datetime | None
 
 
 def trading_day(moment: datetime) -> date:
-    """美东日历日如果开市，就是这一天；周末和全日休市归到上一个交易日。"""
+    """23×5 统一美股归属交易日（ADR-0010）：美东 >= 20:00 归下一有效交易日并自动跳过节假日。"""
     if moment.tzinfo is None:
-        local = moment.replace(tzinfo=timezone.utc).astimezone(ET)
-    else:
-        local = moment.astimezone(ET)
-    if is_us_equity_session(local.date()):
-        return local.date()
-    return last_us_equity_session(local)
+        moment = moment.replace(tzinfo=timezone.utc)
+    return equity_trade_date(moment)
 
 
 def hkt_text(moment: datetime) -> str:
@@ -59,12 +55,12 @@ def proceeds(side: str | None, qty: float, price: float, multiplier: float) -> f
 
 
 def on_exact_session(moment: datetime | None, session: date) -> bool:
-    """「最近一个美股交易日」的旧口径：美东日历日正好是这一天。没时间的也算。"""
+    """23×5 归属交易日匹配：成交按 equity_trade_date 归入对应交易日。没时间的也算。"""
     if moment is None:
         return True
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(ET).date() == session
+    return equity_trade_date(moment) == session
 
 
 def _masked(account: str | None) -> str:
@@ -252,6 +248,8 @@ def default_fill_day(views: list[dict[str, Any]], now: datetime) -> str:
     days = sorted({str(row.get("us_session") or "") for row in views if row.get("us_session")})
     if days:
         return days[-1]
+    if not session_status(now).get("closed"):
+        return equity_trade_date(now).isoformat()
     return last_us_equity_session(now).isoformat()
 
 

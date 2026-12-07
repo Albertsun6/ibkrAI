@@ -40,7 +40,7 @@ from ibkr_engine.models import AccountPnL, EngineStatus, Position, is_manual_ord
 from ibkr_engine.position_protection import summarize_position_protection
 from ibkr_engine.quote_display import apply_position_quote, positions_stamp_text
 from ibkr_engine.state_machine import _parse_ts
-from ibkr_engine.us_session import last_us_equity_session, session_status
+from ibkr_engine.us_session import equity_trade_date, last_us_equity_session, session_status
 
 log = logging.getLogger("ibkr_engine")
 
@@ -206,6 +206,9 @@ class EngineSnapshotMixin:
             cushion=cushion,
             phrase=self._cushion_phrase(),
         )
+        tracker = getattr(self, "api_health", None)
+        if tracker is not None:
+            active.extend(tracker.alarm_items())
         self.store.sync_alarm_notices(active, retired)
 
     def _fill_notice_views(self) -> list[dict]:
@@ -213,8 +216,9 @@ class EngineSnapshotMixin:
         return [notice_view(row, engine_id) for row in self.store.list_fill_notices()]
 
     def _executions_today(self) -> list[dict[str, object]]:
-        """最近一个美股交易日、美东日历日正好落在这一天的成交（本地库按 stamp 缓存）。"""
-        session = last_us_equity_session(self.clock.now_et())
+        """当前活跃交易日（23×5 开市期按 equity_trade_date，休市期回退最近交易日）的成交。"""
+        now_et = self.clock.now_et()
+        session = equity_trade_date(now_et) if not session_status(now_et).get("closed") else last_us_equity_session(now_et)
         exec_stamp = self.store.executions_stamp()
         today_key = (exec_stamp, session.isoformat())
         today_cache = getattr(self, "_stored_today_execs_cache", None)
@@ -292,6 +296,7 @@ class EngineSnapshotMixin:
             in_maintenance=self._in_maintenance,
             ib_alarms=list(alarms or []),
             request_stats=dict(stats or {}),
+            api_health=self.api_health.summary() if getattr(self, "api_health", None) is not None else {},
         )
 
     def snapshot(self) -> dict:
@@ -390,6 +395,7 @@ class EngineSnapshotMixin:
                     for item in (st.ib_alarms or [])
                 ),
                 "request_stats": st.request_stats,
+                "api_health": st.api_health,
                 "values_trustworthy": bool(st.account_ready),
                 "client_id": self.cfg.ib_client_id,
                 "master_client_id": self.cfg.master_client_id,

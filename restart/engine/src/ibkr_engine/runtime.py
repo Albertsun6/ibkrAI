@@ -112,6 +112,9 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             header_template=cfg.grokbot_header_template,
         )
         self.clock = clock or SystemClock()
+        from ibkr_engine.api_health import ApiHealthTracker
+
+        self.api_health = getattr(self.broker, "api_health", None) or ApiHealthTracker(cfg.data_dir)
         self._daily_cache = DailyPnlCache(Path(cfg.data_dir) / "daily_pnl_cache.json")
         self._flex_client = flex_client
         self._last_heartbeat_utc: str | None = None
@@ -1491,6 +1494,21 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
 
         if not self.broker.heartbeat():
             if in_window:
+                from ibkr_engine.us_session import session_status
+
+                if (
+                    "daily" in (maint.get("kinds") or [])
+                    and not maint.get("needs_owner_2fa")
+                    and not session_status(self.clock.now_et()).get("closed")
+                ):
+                    log.info("夜盘维护窗（00:15–01:45 ET）心跳超时：抑制外部告警并主动快速重连")
+                    try:
+                        self.broker.disconnect()
+                    except Exception:
+                        pass
+                    self._backoff = min(self._backoff, 5.0)
+                    self._maybe_fetch_flex()
+                    return
                 log.info("维护窗内心跳无回复，暂停掉线判定")
             else:
                 log.warning("心跳失败，准备重连")
@@ -1517,6 +1535,21 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         self._sync_watchlist_quotes()
 
         self._flush_ib_alarms()
+
+        from ibkr_engine.us_session import session_status
+
+        if self.api_health.check_stream_liveness(
+            connected=True,
+            session_closed=bool(session_status(self.clock.now_et()).get("closed")),
+            in_maintenance=in_window,
+            active_stream_count=len(self.broker.quotes()),
+        ):
+            reconcile = getattr(self.broker, "reconcile", None)
+            if callable(reconcile):
+                try:
+                    reconcile(force=True)
+                except Exception:
+                    pass
 
         quotes = {q.symbol: q for q in self.broker.quotes()}
         positions = self.broker.positions()

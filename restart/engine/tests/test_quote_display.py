@@ -36,8 +36,13 @@ def test_session_badge_covers_the_seven_labels():
     assert post["show_ext"] is True
     assert post["closed"] is False
     assert session_status(_at(2026, 10, 5, 21, 0))["label"] == "夜盘"
+    pause = session_status(_at(2026, 10, 5, 20, 30))
+    assert pause["label"] == "休市·日切"
+    assert pause["kind"] == "pause"
+    assert pause["closed"] is True
     assert session_status(_at(2026, 10, 4, 19, 0))["label"] == "休市·周末"
-    assert session_status(_at(2026, 10, 4, 20, 30))["label"] == "夜盘"
+    assert session_status(_at(2026, 10, 4, 20, 30))["label"] == "休市·周末"
+    assert session_status(_at(2026, 10, 4, 21, 0))["label"] == "夜盘"
     assert session_status(_at(2026, 10, 2, 21, 0))["label"] == "休市·周末"
     assert session_status(_at(2026, 10, 2, 2, 0))["label"] == "夜盘"
     holiday = session_status(_at(2026, 11, 26, 11, 0))

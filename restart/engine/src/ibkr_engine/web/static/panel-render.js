@@ -163,6 +163,118 @@
       }
     }
     renderGrokbot(snap);
+    renderApiHealth(snap);
+  }
+
+  var _apiHealthBound = false;
+  var _apiHealthLastFetch = 0;
+
+  function _csrfToken() {
+    var doc = global.document;
+    if (!doc) return "";
+    var meta = doc.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.content) return meta.content;
+    var inp = doc.querySelector('input[name="csrf_token"]');
+    return inp ? String(inp.value || "") : "";
+  }
+
+  function renderApiHealthDetails(data) {
+    var listEl = $("api-health-list");
+    if (!listEl || !data) return;
+    var drifts = data.drifts || [];
+    var anoms = data.anomalies || [];
+    if (!drifts.length && !anoms.length) {
+      listEl.innerHTML = '<div class="small" style="color:var(--muted)">暂无未决契约漂移或 API 异常。</div>';
+      return;
+    }
+    var rows = [];
+    drifts.slice(0, 5).forEach(function (d) {
+      rows.push(
+        '<div class="small" style="padding:4px 0;border-top:1px solid var(--line)">' +
+          '<span class="pill ' + (d.severity === "alarm" ? "hot" : "warn") + '">漂移</span> ' +
+          "<strong>" + esc(d.code) + "</strong> " + esc(d.message) +
+          (d.remediation_zh ? ' <span style="color:var(--muted)">建议：' + esc(d.remediation_zh) + "</span>" : "") +
+        "</div>"
+      );
+    });
+    anoms.slice(0, 8).forEach(function (a) {
+      var cls = a.severity === "alarm" || a.severity === "severe" ? "hot" : "warn";
+      rows.push(
+        '<div class="small" style="padding:4px 0;border-top:1px solid var(--line)">' +
+          '<span class="pill ' + cls + '">' + esc(a.code) + " ×" + esc(a.count || 1) + "</span> " +
+          (a.symbol ? "<strong>" + esc(a.symbol) + "</strong> " : "") +
+          esc(a.sample_message || a.category) +
+          (a.auto_fix_applied ? ' <span class="pill on">' + esc(a.auto_fix_applied) + "</span>" : "") +
+          (a.remediation_zh ? ' <span style="color:var(--muted)">· ' + esc(a.remediation_zh) + "</span>" : "") +
+        "</div>"
+      );
+    });
+    listEl.innerHTML = rows.join("");
+  }
+
+  function refreshApiHealthDetails(force) {
+    var now = Date.now();
+    if (!force && now - _apiHealthLastFetch < 15000) return;
+    _apiHealthLastFetch = now;
+    if (typeof global.fetch !== "function") return;
+    global.fetch("/api/diagnostics/api-health", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) { if (data && data.ok) renderApiHealthDetails(data); })
+      .catch(function () {});
+  }
+
+  function renderApiHealth(snap) {
+    var box = $("api-health-box");
+    if (!box) return;
+    var ah = (snap.status && snap.status.api_health) || {};
+    var badge = $("api-health-badge");
+    var st = String(ah.status || "ok");
+    if (badge) {
+      badge.className = "pill " + (st === "degraded" ? "hot" : st === "watch" ? "warn" : "on");
+      badge.textContent = st === "degraded" ? "异常待查" : st === "watch" ? "关注" : "正常";
+    }
+    var gw = ah.gateway_server_version ? "GW v" + ah.gateway_server_version : "未握手";
+    var sdk = ah.ibapi_version ? "ibapi " + ah.ibapi_version : "ibapi —";
+    setText(
+      "api-health-meta",
+      "握手版本：" + gw + " / " + sdk +
+      " · 契约漂移：" + (ah.drift_count || 0) +
+      " · 异常台账：" + (ah.anomaly_count || 0) +
+      " · 缓存自愈：" + (ah.auto_healed_caches || 0) +
+      " · 354 单流隔离：" + (ah.auto_isolated_354 || 0)
+    );
+    var btn = $("api-health-heal-btn");
+    if (btn && !_apiHealthBound) {
+      _apiHealthBound = true;
+      btn.addEventListener("click", function () {
+        btn.disabled = true;
+        setText("api-health-msg", "正在执行状态与会话安全自愈...");
+        global.fetch("/api/diagnostics/api-health/heal", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": _csrfToken(),
+          },
+          body: JSON.stringify({}),
+        })
+          .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+          .then(function (res) {
+            if (res.ok && res.data && res.data.ok) {
+              setText("api-health-msg", "自愈完成：" + (res.data.actions || []).join("；"));
+              if (res.data.snapshot) renderApiHealthDetails(res.data.snapshot);
+            } else {
+              setText("api-health-msg", (res.data && res.data.error) || "自愈请求被拒绝");
+            }
+          })
+          .catch(function () { setText("api-health-msg", "自愈请求失败，请检查网络连接"); })
+          .finally(function () { btn.disabled = false; });
+      });
+    }
+    var page = $("page-status");
+    if (page && page.classList.contains("active")) {
+      refreshApiHealthDetails(false);
+    }
   }
 
   function renderGrokbot(snap) {

@@ -476,6 +476,46 @@ def _spread_warning(market: TicketMarket) -> str:
     return ""
 
 
+def _extended_hours_guards(
+    market: TicketMarket,
+    *,
+    outside_rth: bool,
+    limit_price: float,
+    now: datetime,
+) -> tuple[list[str], str]:
+    """23×5 盘外/全时段双护栏（ADR-0010）：价差 >1.5% 提示；价格偏离 >5% 提示、>20%（LULD）硬拒。"""
+    if market.sec_type != "STK":
+        return [], ""
+    from ibkr_engine.us_session import session_status
+
+    in_ext = bool(session_status(now).get("extended"))
+    if not outside_rth and not in_ext:
+        return [], ""
+    warns: list[str] = []
+    if market.bid > 0 and market.ask > market.bid:
+        mid = (market.bid + market.ask) / 2.0
+        if mid > 0:
+            spread = (market.ask - market.bid) / mid
+            if spread > 0.015:
+                warns.append(
+                    f"盘外流动性偏薄，买卖价差达 {spread * 100:.1f}%（买一 {market.bid:.2f} / 卖一 {market.ask:.2f}），请核对限价"
+                )
+    if outside_rth and limit_price > 0:
+        ref = _reference(market)
+        if ref > 0:
+            dev = abs(float(limit_price) - ref) / ref
+            if dev > 0.20:
+                return (
+                    [],
+                    f"全时段限价 {limit_price:.2f} 偏离参考价 {ref:.2f} 达 {dev * 100:.1f}%，超过夜盘 LULD ±20% 价格带，已拦截防误报",
+                )
+            if dev > 0.05:
+                warns.append(
+                    f"全时段限价 {limit_price:.2f} 偏离参考价 {ref:.2f} 达 {dev * 100:.1f}%（超过 ±5% 盘外价格笼子），请确认价格"
+                )
+    return warns, ""
+
+
 def _contract_label(symbol: str, market: TicketMarket) -> str:
     if market.sec_type == "OPT":
         right_zh = "Call" if market.right == "C" else "Put"
@@ -531,7 +571,7 @@ def _sheet(
     )
     if conditions_zh:
         rows.append(["触发条件", conditions_zh])
-    rows.append(["有效期", tif + (" · 盘前盘后" if outside_rth else "")])
+    rows.append(["有效期", tif + (" · 全时段(夜盘/盘前盘后)" if outside_rth else "")])
     notional_label = "预估权利金" if market.sec_type == "OPT" else "预估金额"
     rows.append([notional_label, f"{_money(notional)} USD" if notional > 0 else "按成交价"])
     rows.append(["预估佣金", f"{_money(commission)} USD"])
@@ -651,12 +691,14 @@ def prepare_ticket(
         tif = "DAY"
 
     outside = _flag(data.get("outside_rth"))
+    child_outside_rth = _flag(data.get("child_outside_rth"))
     if sec_type == "OPT":
-        if outside:
+        if outside or child_outside_rth:
             return None, "期权不允许盘前盘后"
         outside = False
-    elif outside and order_type not in {"LMT", "STP LMT"}:
-        return None, "盘前盘后仅支持限价（LMT）或止损限价（STP LMT）"
+        child_outside_rth = False
+    elif outside and order_type not in {"LMT", "STP LMT", "OCA"}:
+        return None, "全时段（夜盘/盘前盘后）仅支持限价（LMT）、止损限价（STP LMT）或止盈止损 OCA"
 
     source = "voice_ticket" if str(data.get("source") or "") == "voice_ticket" else "ticket"
     utterance = str(data.get("utterance") or "").strip()
@@ -921,9 +963,15 @@ def prepare_ticket(
                     return None, "看跌 Put 正股止损触发价必须高于止盈触发价"
 
         # 单腿保护（仅止盈或仅止损）：生成单腿平仓保护单，不构造 2 腿 OCA
+        oca_outside = bool(outside) and sec_type != "OPT"
         if tp_on != sl_on:
             single_otype = "LMT" if tp_on else sl_order_type
+            if oca_outside and single_otype not in {"LMT", "STP LMT"}:
+                return None, "全时段止损保护单必须使用止损限价（STP LMT）"
             single_lmt = float(tp_px) if tp_on else float(sl_lmt or 0.0)
+            ext_warns, ext_err = _extended_hours_guards(market, outside_rth=oca_outside, limit_price=single_lmt, now=now)
+            if ext_err:
+                return None, ext_err
             single_stp = None if tp_on else sl_px
             single_conds = list(tp_conds) if tp_on else list(sl_conds)
             single_conds_zh = tp_conds_zh if tp_on else sl_conds_zh
@@ -938,6 +986,7 @@ def prepare_ticket(
                 GAP_WARNING_ZH if not tp_on else "",
                 GTC_REMINDER_ZH if tif == "GTC" else "",
                 _spread_warning(market),
+                *ext_warns,
             ]
             prepared = PreparedTicket(
                 symbol=symbol,
@@ -948,7 +997,7 @@ def prepare_ticket(
                 limit_price=single_lmt,
                 stop_price=single_stp,
                 tif=tif,
-                outside_rth=False,
+                outside_rth=oca_outside,
                 notional=notional,
                 commission=commission,
                 legs=[],
@@ -977,7 +1026,7 @@ def prepare_ticket(
                 order_type=single_otype,
                 price_zh=price_zh,
                 tif=tif,
-                outside_rth=False,
+                outside_rth=oca_outside,
                 notional=notional,
                 commission=commission,
                 legs=[],
@@ -987,6 +1036,11 @@ def prepare_ticket(
             )
             return prepared, ""
 
+        if oca_outside and sl_order_type not in {"LMT", "STP LMT"}:
+            return None, "全时段止盈止损 OCA 的止损腿必须使用止损限价（STP LMT）"
+        ext_warns, ext_err = _extended_hours_guards(market, outside_rth=oca_outside, limit_price=float(tp_px), now=now)
+        if ext_err:
+            return None, ext_err
         tp_leg: dict[str, Any] = {
             "role": "take_profit",
             "side": side,
@@ -994,6 +1048,7 @@ def prepare_ticket(
             "qty": qty,
             "limit_price": float(tp_px),
             "stop_price": None,
+            "outside_rth": oca_outside,
             "notional_usd": qty * float(tp_px) * mult,
         }
         if tp_conds:
@@ -1006,6 +1061,7 @@ def prepare_ticket(
             "qty": qty,
             "limit_price": float(sl_lmt),
             "stop_price": sl_px,
+            "outside_rth": oca_outside,
             "notional_usd": qty * float(sl_lmt) * mult,
         }
         if sl_conds:
@@ -1022,7 +1078,7 @@ def prepare_ticket(
         all_conds_zh = "；".join(
             part for part in (f"止盈：{tp_conds_zh}" if tp_conds_zh else "", f"止损：{sl_conds_zh}" if sl_conds_zh else "") if part
         )
-        warnings = [GAP_WARNING_ZH, GTC_REMINDER_ZH if tif == "GTC" else "", _spread_warning(market)]
+        warnings = [GAP_WARNING_ZH, GTC_REMINDER_ZH if tif == "GTC" else "", _spread_warning(market), *ext_warns]
         prepared = PreparedTicket(
             symbol=symbol,
             side=side,
@@ -1032,7 +1088,7 @@ def prepare_ticket(
             limit_price=float(tp_px),
             stop_price=sl_px,
             tif=tif,
-            outside_rth=False,
+            outside_rth=oca_outside,
             notional=notional,
             commission=commission,
             legs=legs,
@@ -1060,7 +1116,7 @@ def prepare_ticket(
             order_type="OCA",
             price_zh=f"止盈 {float(tp_px):.2f} / {sl_price_zh}",
             tif=tif,
-            outside_rth=False,
+            outside_rth=oca_outside,
             notional=notional,
             commission=commission,
             legs=legs,
@@ -1217,6 +1273,12 @@ def prepare_ticket(
                     return None, "看跌 Put 正股止损触发价必须高于止盈触发价"
 
         p_px = _round_px(float(limit_raw), market)
+        ext_warns, ext_err = _extended_hours_guards(market, outside_rth=outside, limit_price=p_px, now=now)
+        if ext_err:
+            return None, ext_err
+        child_out = bool(child_outside_rth) and sec_type != "OPT"
+        if child_out and stop_on and sl_order_type not in {"LMT", "STP LMT"}:
+            return None, "盘外触发的止损子单必须使用止损限价（STP LMT）"
         err = bracket_side_error(
             p_px,
             tp_px,
@@ -1237,6 +1299,7 @@ def prepare_ticket(
             "qty": qty,
             "limit_price": p_px,
             "stop_price": None,
+            "outside_rth": bool(outside) and sec_type != "OPT",
             "notional_usd": qty * p_px * mult,
         }
         if norm_conds:
@@ -1251,6 +1314,7 @@ def prepare_ticket(
                 "qty": qty,
                 "limit_price": tp_px,
                 "stop_price": None,
+                "outside_rth": child_out,
                 "notional_usd": qty * tp_px * mult,
             }
             if tp_conds:
@@ -1265,6 +1329,7 @@ def prepare_ticket(
                 "qty": qty,
                 "limit_price": sl_lmt,
                 "stop_price": sl_px,
+                "outside_rth": child_out,
                 "notional_usd": qty * sl_lmt * mult,
             }
             if sl_conds:
@@ -1302,6 +1367,7 @@ def prepare_ticket(
             cond_eod_warn,
             GTC_REMINDER_ZH if tif == "GTC" else "",
             _spread_warning(market),
+            *ext_warns,
         ]
         prepared = PreparedTicket(
             symbol=symbol,
@@ -1476,12 +1542,16 @@ def prepare_ticket(
             return None, "；".join(checked.errors)
         limit_px = float(checked.limit_price)
 
+    ext_warns, ext_err = _extended_hours_guards(market, outside_rth=outside, limit_price=float(limit_px or 0.0), now=now)
+    if ext_err:
+        return None, ext_err
     notional = abs(qty) * basis_px * mult if basis_px > 0 else 0.0
     commission = estimated_commission(qty, basis_px or 1.0, sec_type=sec_type)
     warnings = [
         gap_warn,
         GTC_REMINDER_ZH if tif == "GTC" else "",
         _spread_warning(market),
+        *ext_warns,
         marketable_note(side, limit_px, ref or None) if order_type == "LMT" else "",
     ]
     prepared = PreparedTicket(

@@ -23,7 +23,12 @@ INDEX_PROXIES: tuple[tuple[str, str], ...] = (
 _SESSION_KEY = {"pre": "pre", "rth": "rth", "post": "post", "overnight": "overnight"}
 _SESSION_LABEL = {"pre": "盘前", "rth": "盘中", "post": "盘后", "overnight": "夜盘"}
 # 当前时段还没有成交时，用今天更早时段的价，不要退回昨收。
-_EARLIER = {"pre": (), "rth": ("pre",), "post": ("rth", "pre"), "overnight": ("post", "rth", "pre")}
+_EARLIER = {
+    "overnight": (),
+    "pre": ("overnight",),
+    "rth": ("pre", "overnight"),
+    "post": ("rth", "pre", "overnight"),
+}
 
 
 def _symbol_keys(symbol: str) -> list[str]:
@@ -282,10 +287,11 @@ def display_quote(
     if price > 0 and prev > 0:
         chg = price - prev
         pct = (chg / prev) * 100.0
-    close_base = rth if rth else None
+    close_base_post = rth if rth else (shown if kind in {"post", "pause"} and shown > 0 else None)
+    close_base_night = rth if rth else (prev if prev > 0 else None)
     pre_chg, pre_pct = _move(pre, prev if prev > 0 else None)
-    post_chg, post_pct = _move(post, close_base)
-    night_chg, night_pct = _move(night, close_base)
+    post_chg, post_pct = _move(post, close_base_post)
+    night_chg, night_pct = _move(night, close_base_night)
     vol = _px(getattr(quote, "volume", 0) if quote is not None else 0)
     last_px = price if price > 0 else 0.0
     amt = (vol * last_px) if vol > 0 and last_px > 0 else 0.0

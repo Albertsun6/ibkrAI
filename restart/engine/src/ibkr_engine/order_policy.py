@@ -228,15 +228,16 @@ def apply_order_policy(
     if outside and order_type not in {"LMT", "STP LMT"}:
         errors.append("勾选盘前盘后时只允许 LMT 或 STP LMT")
 
-    # 5. 隔夜只在规则显式开启时：LMT + TIF Overnight，不能 GTC。
+    # 5. 23×5 隔夜/全时段（ADR-0010）：统一走 SMART + LMT + DAY + outside_rth=True（退役 OVT）。
     if overnight:
         if order_type != "LMT":
             errors.append("隔夜交易只允许限价单")
         if tif == "GTC":
             errors.append("隔夜单不能 GTC，只在当个时段有效")
-        tif = "OVT"
+        tif = "DAY"
+        outside = True
     elif tif == "OVT":
-        errors.append("隔夜交易未在规则里显式开启，不能使用 TIF Overnight")
+        errors.append("OVT 有效期已随 23×5 退役，请改用 SMART + DAY + outside_rth=True")
 
     venue = vwra_block_reason(
         symbol=symbol,

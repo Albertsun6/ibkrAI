@@ -598,13 +598,9 @@ def test_overnight_subscribes_every_stock_not_options(cfg):
     broker._on_position("DU00000000", other, 5, 200)
     broker._on_position("DU00000000", option, 1, 3)
     broker._sync_overnight_market_data(1.0)
+    # 23×5 SMART 单轨已覆盖夜盘全时段，不再额外订阅已退役的 exchange=OVERNIGHT（ADR-0010）
     overnight = [args[1] for args in sess.args_for("reqMktData") if getattr(args[1], "exchange", "") == "OVERNIGHT"]
-    assert sorted(item.symbol for item in overnight) == ["AAPL", "MSFT"]
-    assert {item.secType for item in overnight} == {"STK"}
-    assert overnight[0].primaryExchange == "NASDAQ"
-    broker._sync_overnight_market_data(2.0)
-    again = [args[1] for args in sess.args_for("reqMktData") if getattr(args[1], "exchange", "") == "OVERNIGHT"]
-    assert len(again) == 2
+    assert overnight == []
 
 
 def test_quote_from_detail_keeps_frozen_separate_from_delayed(cfg):

@@ -704,6 +704,7 @@ def _tool_risk_and_alarms(engine: Any, a: dict[str, Any]) -> dict[str, Any]:
         "hint_count": len(hints),
         "alarms": alarms,
         "hints": hints,
+        "api_health": engine.api_health.summary() if getattr(engine, "api_health", None) is not None else {},
     }
 
 

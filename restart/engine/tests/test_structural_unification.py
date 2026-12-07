@@ -313,6 +313,7 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/ai/live-ticket"),
         ("POST", "/api/ai/stream"),
         ("POST", "/api/ai/confirm-proposal"),
+        ("POST", "/api/diagnostics/api-health/heal"),
     ]
     for method, path in json_routes:
         resp = client.request(
@@ -337,6 +338,7 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         "/api/order-ticket/action-preview/apv_fake/commit",
         "/api/voice-order/local-transcribe",
         "/api/voice-order/local-dispatch",
+        "/api/diagnostics/api-health/heal",
     ):
         resp_no_hdr = client.post(
             strict_path,

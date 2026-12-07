@@ -792,40 +792,13 @@ class IbapiOptionsPoolMixin:
         self._sync_overnight_market_data(now)
 
     def _sync_overnight_market_data(self, now: float) -> None:
-        """每只正股持仓另订一路 OVERNIGHT。期权不订。已订过的不重发。"""
+        """23×5 SMART 单轨已覆盖 21:00–20:00 ET 全时段，退役废弃的 exchange=OVERNIGHT 独立订阅（ADR-0010）。"""
         if not self.is_connected() or self._session is None:
             return
-        try:
-            from ibapi.contract import Contract
-        except ImportError:
-            return
         with self._lock:
-            wanted: dict[str, str] = {}
-            for pos in self._positions.values():
-                if pos.sec_type != "STK" or not pos.symbol:
-                    continue
-                wanted[pos.symbol] = pos.currency or "USD"
             current = dict(self._overnight_by_symbol)
-            primary = dict(self._primary_ex)
         for symbol, req_id in list(current.items()):
-            if symbol in wanted:
-                continue
             if self._send("cancelMktData", req_id, now=now):
                 self._overnight_by_symbol.pop(symbol, None)
                 if self._overnight_req.get(req_id) == symbol:
                     self._overnight_req.pop(req_id, None)
-        for symbol, currency in wanted.items():
-            if symbol in self._overnight_by_symbol:
-                continue
-            req_id = self._next_req()
-            contract = Contract()
-            contract.symbol = symbol
-            contract.secType = "STK"
-            contract.exchange = "OVERNIGHT"
-            contract.currency = currency or "USD"
-            listed = primary.get(symbol) or ""
-            if listed:
-                contract.primaryExchange = listed
-            if self._send("reqMktData", req_id, contract, "", False, False, [], now=now):
-                self._overnight_req[req_id] = symbol
-                self._overnight_by_symbol[symbol] = req_id

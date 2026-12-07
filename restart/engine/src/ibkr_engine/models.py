@@ -332,3 +332,4 @@ class EngineStatus:
     in_maintenance: bool = False
     ib_alarms: list = field(default_factory=list)
     request_stats: dict = field(default_factory=dict)
+    api_health: dict = field(default_factory=dict)

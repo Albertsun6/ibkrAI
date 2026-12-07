@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from typing import Any
 
 from ibkr_engine.account_cards import ACCOUNT_NUMBER_TAGS, ACCOUNT_TEXT_TAGS
+from ibkr_engine.api_health import ApiHealthTracker
 from ibkr_engine.config import EngineConfig
 from ibkr_engine.constants import (
     ACCOUNT_SUMMARY_HARD_CAP,
@@ -214,7 +215,9 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._account_asof = ""
         # 个股详情页按需数据（#52）。缓存放 data_dir/market_cache，断线也能看上次的日 K。
         data_dir = getattr(cfg, "data_dir", None)
+        self.api_health = ApiHealthTracker(data_dir)
         self.detail = DetailFeed(cache_dir_for(data_dir) if data_dir else None)
+        self.detail.api_health = self.api_health
         self._chat_contracts: dict[int, dict[str, Any]] = {}
         self._symbol_search: dict[int, dict[str, Any]] = {}
         self._next_order_id: int | None = None
@@ -358,6 +361,9 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
                     broker._open_account_updates(now)
 
             def tickPrice(self, reqId, tickType, price, attrib) -> None:  # noqa: N802
+                if float(price or 0) > 0:
+                    md_now = int(broker._md_by_req.get(int(reqId), 0) or broker._mkt_data_type or 0)
+                    broker.api_health.note_stream_activity(is_live=(md_now == MKT_DATA_LIVE))
                 if broker.detail.on_tick_price(int(reqId), int(tickType), price):
                     return
                 if broker._on_opt_pool_tick(int(reqId), int(tickType), float(price or 0)):
@@ -618,6 +624,16 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self._socket_dead = False
         self._degraded = False
         self._last_heartbeat = t
+        self.api_health.note_connected(t)
+        raw_sess = getattr(self._session, "_inner", self._session)
+        sv_fn = getattr(raw_sess, "serverVersion", None) if hasattr(type(raw_sess), "serverVersion") else None
+        if callable(sv_fn):
+            try:
+                sv = int(sv_fn() or 0)
+                if sv > 0:
+                    self.api_health.note_handshake(sv)
+            except Exception:
+                pass
         # 类型 2：盘中仍是实时，收盘后给冻结数据，开盘自动回到实时。
         # 纸账户没有实时订阅时，354/10186 再切一次到类型 4（延时冻结），不切回 1。
         self._send("reqMarketDataType", MKT_DATA_FROZEN, now=t)
@@ -933,7 +949,31 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             log.warning("ibapi farm broken code=%s %s", code, message)
             return
         if code in IB_ERR_DELAYED_SWITCH:
-            self._switch_delayed_once(now, message)
+            req_i = int(req_id) if req_id is not None else -1
+            sym = ""
+            if req_i > 0:
+                with self._lock:
+                    sym = self._req_symbols.get(req_i, "") or self._overnight_req.get(req_i, "")
+            if self.api_health.note_354_and_should_escalate(req_i, sym, now_mono=now):
+                self._switch_delayed_once(now, message)
+                self.api_health.record_ib_error(
+                    code,
+                    message,
+                    req_id=req_i,
+                    symbol=sym,
+                    auto_fix_applied="升级全局延时冻结通道(MKT_DATA_DELAYED_FROZEN)",
+                )
+            else:
+                with self._lock:
+                    self._md_by_req[req_i] = MKT_DATA_DELAYED_FROZEN
+                self.api_health.record_ib_error(
+                    code,
+                    message,
+                    req_id=req_i,
+                    symbol=sym,
+                    auto_fix_applied="单流隔离(不降级全局实时通道)",
+                )
+                log.info("单流 %s(%s) 无实时权限(%s)，已单流隔离不降级全局实时通道：%s", sym or "-", req_i, code, message)
             return
         if code == IB_ERR_READONLY_REJECT:
             self.monitor.note_error(321, key="err-321-other", message=message)
@@ -956,6 +996,11 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
             self.note_order_message(int(req_id), err_txt)
             if int(code) in {201, 202} or 200 <= int(code) < 300:
                 self._attach_order_reject(int(req_id), err_txt)
+        sym_hint = ""
+        if req_id is not None and int(req_id) > 0:
+            with self._lock:
+                sym_hint = self._req_symbols.get(int(req_id), "")
+        self.api_health.record_ib_error(code, message, req_id=req_id, symbol=sym_hint)
         log.warning("ibapi error req=%s code=%s %s", req_id, code, message)
 
     def check_farm_alarms(self, now: float | None = None) -> None:
@@ -976,6 +1021,18 @@ class IbapiBroker(IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMi
         self.monitor.note_error(354, key="delayed-354", message=f"无实时权限，改用延时冻结：{message}", kind="hint")
         self._send("reqMarketDataType", MKT_DATA_DELAYED_FROZEN, now=now)
         self._mkt_data_type = MKT_DATA_DELAYED_FROZEN
+
+    def reset_delayed_mode(self, now: float | None = None, *, force: bool = False) -> bool:
+        """安全自愈：恢复实时/冻结行情通道（纸盘全局 0-Tick 354 升级态默认不盲目强切，除非 force=True）。"""
+        if not force and self.api_health.is_globally_unsubscribed_delayed():
+            return False
+        t = time.monotonic() if now is None else float(now)
+        self._delayed_switched = False
+        self.monitor.clear_alarm("delayed-354")
+        self.api_health.clear_global_delayed_escalation()
+        self._send("reqMarketDataType", MKT_DATA_FROZEN, now=t)
+        self._mkt_data_type = MKT_DATA_FROZEN
+        return True
 
     def _open_stream_subscriptions(self, now: float) -> None:
         if not self._positions_subscribed:

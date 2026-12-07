@@ -57,5 +57,6 @@
 | [ADR-0007](0007-ai-engine-order-action-preview.md) | AI 引擎既有挂单改撤预览（方案 A · 仅限引擎自建单） | `Accepted` | 2026-12-06 | AI 横切层 / 模块 3（交易） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · 基于 [ADR-0005](0005-ai-tier0-fastpath-and-readonly-tools.md) 演进 |
 | [ADR-0008](0008-range-pricer-v2-and-underlying-triggered-bracket.md) | Range Pricer v2（日内短周期选权与双向正股触发期权括号联单） | `Accepted` | 2026-12-07 | 模块 2（机会）/ 模块 3（交易） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · 增量升级一期 Range Pricer |
 | [ADR-0009](0009-local-stt-and-fixed-intent-voice-order.md) | 24GB 本机回环语音转写与固定指令本地分级下单架构 | `Accepted` | 2026-12-07 | AI 横切层 / 模块 3（语音与安全） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · 基于 [ADR-0005](0005-ai-tier0-fastpath-and-readonly-tools.md) 与 [ADR-0007](0007-ai-engine-order-action-preview.md) 演进 |
+| [ADR-0010](0010-us-equity-23x5-and-api-contract-watchdog.md) | 美股 23×5 全时段统一架构、`SMART` 单轨收敛与 API 契约异常跟踪自愈 | `Accepted` | 2026-12-07 | 支撑域（时段/行情/风控/API 监控） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · 替代旧 `OVERNIGHT` 双轨与 `OVT` 路径 |
 
-> **说明**：后续如推进模块 2–6 重大架构变更或启动方案 B（外部手工单 `client_id=0` 绑定），按 [template.md](template.md) 顺延新建 `ADR-0010`。
+> **说明**：后续如推进模块 2–6 重大架构变更或启动方案 B（外部手工单 `client_id=0` 绑定），按 [template.md](template.md) 顺延新建 `ADR-0011`。

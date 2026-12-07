@@ -950,6 +950,21 @@ def build_ai_order_preview(
             q_bid = float(getattr(q, "bid", 0) or 0)
             q_ask = float(getattr(q, "ask", 0) or 0)
             q_last = float(getattr(q, "last", 0) or 0)
+            from ibkr_engine.us_session import session_status
+
+            in_ext_sess = bool(session_status(engine.clock.now_et()).get("extended"))
+            if raw_ticket["outside_rth"] or in_ext_sess:
+                if q_bid <= 0 or q_ask <= q_bid:
+                    return {
+                        "ok": False,
+                        "error": "盘外/全时段缺少有效买一/卖一盘口报价，禁止自动按「现价」代填，请明确报出具体限价",
+                    }, None
+                ext_mid = (q_bid + q_ask) / 2.0
+                if ext_mid > 0 and (q_ask - q_bid) / ext_mid > 0.01:
+                    return {
+                        "ok": False,
+                        "error": f"盘外/全时段盘口价差达 {(q_ask - q_bid) / ext_mid * 100:.2f}%（超过 1.0%），禁止自动按「现价」代填，请明确报出具体限价",
+                    }, None
             pm = raw_ticket["price_mode"]
             side_eff = raw_ticket["side"]
             if not side_eff and intent_val == "close":

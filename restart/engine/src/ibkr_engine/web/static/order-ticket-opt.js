@@ -226,6 +226,55 @@
       "</div></div>";
   }
 
+  function presetsPopoverHtml(state, esc) {
+    if (!state.presetsOpen) return "";
+    var sec = state.secType;
+    var cur = (state.presets && state.presets[sec]) || { default_qty: sec === "OPT" ? 1 : 100, order_type: "LMT", tif: "DAY", price_mode: "mid" };
+    var typeOpts = (sec === "OPT" ? ["LMT"] : ["LMT", "STP LMT", "TRAIL", "TRAIL LIMIT", "LOC", "STP"])
+      .map(function (c) { return '<option value="' + c + '"' + (c === cur.order_type ? " selected" : "") + ">" + c + "</option>"; }).join("");
+    var tifOpts = ["DAY", "GTC", "GTD"].map(function (t) { return '<option value="' + t + '"' + (t === cur.tif ? " selected" : "") + ">" + t + "</option>"; }).join("");
+    var pmRow = sec === "OPT"
+      ? '<div class="ot-pr-row"><label>期权默认报价</label><select data-pf="price_mode">' + [["mid", "Mid"], ["bid", "买一"], ["ask", "卖一"], ["natural", "对手"]].map(function (kv) { return '<option value="' + kv[0] + '"' + (cur.price_mode === kv[0] ? " selected" : "") + ">" + kv[1] + "</option>"; }).join("") + "</select></div>"
+      : "";
+    return '<div class="ot-preset-pop"><div class="ot-pr-hd"><span>' + (sec === "OPT" ? "期权" : "正股") + '默认预设</span><button type="button" data-o="presetclose" class="otx">×</button></div><div class="ot-pr-row"><label>默认数量</label><input class="num" type="number" min="1" max="100000" data-pf="default_qty" value="' + esc(cur.default_qty) + '"></div><div class="ot-pr-row"><label>默认类型</label><select data-pf="order_type">' + typeOpts + '</select></div><div class="ot-pr-row"><label>默认有效期</label><select data-pf="tif">' + tifOpts + "</select></div>" + pmRow + '<div class="ot-pr-ft"><button type="button" class="otqbtn" data-o="presetreset">恢复默认</button><button type="button" class="otqbtn primary" data-o="presetsave">保存预设</button></div></div>';
+  }
+
+  function detectSessionKind() {
+    if (typeof document === "undefined") return { kind: "", label: "" };
+    var el = document.querySelector("#session-label, .session-pill, .session-badge, .top-session, [data-session-kind]");
+    var txt = el ? String(el.textContent || "") : "";
+    if (txt.indexOf("日切") >= 0) return { kind: "pause", label: "休市·日切" };
+    if (txt.indexOf("夜盘") >= 0) return { kind: "overnight", label: "夜盘" };
+    if (txt.indexOf("盘前") >= 0) return { kind: "pre", label: "盘前" };
+    if (txt.indexOf("盘后") >= 0) return { kind: "post", label: "盘后" };
+    return { kind: "", label: "" };
+  }
+
+  function extendedHoursMainHtml(state, rowFn) {
+    if (state.secType !== "STK") return "";
+    var noRth = state.type !== "LMT" && state.type !== "STP LMT" && state.type !== "OCA";
+    var html = rowFn(
+      "时段",
+      '<label class="ock' + (noRth ? " dis" : "") + '"><input type="checkbox" data-f="rth"' +
+        (state.rth && !noRth ? " checked" : "") + (noRth ? " disabled" : "") + ">全时段（夜盘/盘前盘后）</label>"
+    );
+    var sess = detectSessionKind();
+    if (sess.kind === "pause") {
+      html += '<div class="otwarn" style="margin:2px 0 6px;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,.12);color:#b45309">当前为 20:00–21:00 ET 交易所日切休市，全时段限价单将于 21:00 夜盘开市后参与撮合。</div>';
+    } else if ((sess.kind === "overnight" || sess.kind === "pre" || sess.kind === "post") && !state.rth && !noRth) {
+      html += '<div class="otwarn" style="margin:2px 0 6px;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,.12);color:#b45309">当前处于' + sess.label + "，未勾选全时段时委托将排队至 09:30 盘中才参与撮合。</div>";
+    }
+    return html;
+  }
+
+  function childOutsideRthHtml(state, rowFn, attach) {
+    if (!attach || state.secType !== "STK" || (!state.tp && !state.sl)) return "";
+    return rowFn(
+      "",
+      '<label class="ock"><input type="checkbox" data-f="childRth"' + (state.childRth ? " checked" : "") + ">子单也盘外触发（止损须用限价）</label>"
+    );
+  }
+
   window.IbkrOptionTicket = {
     stepSizeFor: stepSizeFor,
     roundOptionPrice: roundOptionPrice,
@@ -236,6 +285,9 @@
     availCloseQty: availCloseQty,
     seedTpSl: seedTpSl,
     extractLeg1Filled: extractLeg1Filled,
-    rollBannerHtml: rollBannerHtml
+    rollBannerHtml: rollBannerHtml,
+    presetsPopoverHtml: presetsPopoverHtml,
+    extendedHoursMainHtml: extendedHoursMainHtml,
+    childOutsideRthHtml: childOutsideRthHtml
   };
 })();
