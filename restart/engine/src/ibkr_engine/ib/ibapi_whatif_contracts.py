@@ -199,6 +199,11 @@ class IbapiWhatIfContractsMixin:
             box = self._chat_contracts.get(int(req_id))
             if box is None:
                 return
+            max_rows = int(box.get("max_rows") or 0)
+            if max_rows > 0 and len(box["rows"]) >= max_rows:
+                box["overflow"] = True
+                box["event"].set()
+                return
             box["rows"].append(row)
 
     def _chat_contract_end(self, req_id: int) -> None:
@@ -206,6 +211,7 @@ class IbapiWhatIfContractsMixin:
             box = self._chat_contracts.get(int(req_id))
             if box is None:
                 return
+            box["ended"] = True
             box["event"].set()
 
     def _chat_contract_error(self, req_id: int, code: int, message: str) -> bool:

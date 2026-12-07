@@ -117,7 +117,7 @@
     let ctxSeq = 0, chainSeq = 0, presetSeq = 0, ctxDebounceTimer = null, rollUnsub = null, poolUsed = false, destroyed = false;
 
     const invalidatePreview = () => { state.previewId = ""; state.aiInitiated = false; };
-    const optMid = () => (state.optBid > 0 && state.optAsk > 0 ? r2((state.optBid + state.optAsk) / 2) : (state.optLast > 0 ? r2(state.optLast) : 0));
+    const optMid = () => (state.optBid > 0 && state.optAsk > 0 && state.optAsk >= state.optBid ? r2((state.optBid + state.optAsk) / 2) : 0);
 
     function syncRangeDraftFrom(node) {
       const box = node && node.closest ? node.closest("[data-rp-calc]") : null;
@@ -792,10 +792,11 @@
         const nextStrike = Number(spec.strike || 0);
         Object.assign(state, { optExpiry: normExpiry(spec.expiry), optStrike: nextStrike, optRight: normRight(spec.right), optConId: Number(spec.conId || spec.con_id || 0), optChainOpen: !(nextStrike > 0), rth: false });
         if (spec.optQuote && typeof spec.optQuote === "object") {
-          Object.assign(state, { optBid: Number(spec.optQuote.bid || 0), optAsk: Number(spec.optQuote.ask || 0), optLast: Number(spec.optQuote.last || 0), optDelta: spec.optQuote.delta != null ? spec.optQuote.delta : null, optIv: spec.optQuote.iv != null ? spec.optQuote.iv : null });
+          Object.assign(state, { optBid: Number(spec.optQuote.bid || 0), optAsk: Number(spec.optQuote.ask || 0), optLast: Number(spec.optQuote.last || 0), optClose: Number(spec.optQuote.close || 0), optModelPx: Number(spec.optQuote.model_px || 0), optQuoteStatus: String(spec.optQuote.quote_status || ""), optDelta: spec.optQuote.delta != null ? spec.optQuote.delta : null, optIv: spec.optQuote.iv != null ? spec.optQuote.iv : null });
         }
         const optInitPx = Number(spec.limitPrice || mktPx || 0);
         if (optInitPx > 0) { state.optLast = mktPx > 0 ? r2(mktPx) : state.optLast; state.lmt = r2(optInitPx); }
+        else { state.lmt = 0; }
         if (!OPT_ALLOWED[state.type]) state.type = "LMT";
       } else {
         Object.assign(state, { optStrike: 0, optConId: 0, optChainOpen: false, undTrigOn: false });

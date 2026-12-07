@@ -57,6 +57,9 @@ class PanelWsDeps:
     build_stock_push: Callable[..., dict[str, Any] | None]
     is_http_detail_watching: Callable[[str], bool]
     normalize_symbol: Callable[[Any], str | None]
+    set_option_chain_viewport: Callable[..., dict[str, Any]] | None = None
+    release_option_chain_viewport: Callable[[str], Any] | None = None
+    build_option_chain_push: Callable[..., dict[str, Any] | None] | None = None
 
 
 def valid_panel_ws_origin(cfg: Any, websocket: WebSocket) -> bool:
@@ -141,11 +144,13 @@ class _WsConn:
     )
     watchlist_active: bool = False
     detail: dict[str, Any] | None = None
+    option_chain: dict[str, Any] | None = None
     baseline_sent: bool = False
     last_snap_fp: str | None = None
     last_fills_digest: Any = None
     last_quotes_fp: str | None = None
     last_stock_fp: str | None = None
+    last_options_fp: str | None = None
     last_bars_rev: str | None = None
     last_chart_status: str | None = None
     msg_hits: deque[float] = field(default_factory=deque)
@@ -356,8 +361,13 @@ class PanelWsHub:
                 self.deps.detail_release(detail_sym)
             except Exception:
                 log.exception("WS 断线清理个股流失败 symbol=%s", detail_sym)
+        if callable(self.deps.release_option_chain_viewport):
+            try:
+                self.deps.release_option_chain_viewport(f"{tid}_chain_tab")
+            except Exception:
+                log.exception("WS 断线清理期权视口租约失败 tab_id=%s", tid)
 
-    def _apply_conn_leases_sync(self, conn: _WsConn, prev_detail_sym: str = "") -> None:
+    def _apply_conn_leases_sync(self, conn: _WsConn, prev_detail_sym: str = "", prev_had_opt: bool = False) -> None:
         tid = conn.tab_id
         if conn.hysteresis_expired:
             self._release_tab_leases_sync(tid, prev_detail_sym or str((conn.detail or {}).get("symbol") or ""))
@@ -394,6 +404,26 @@ class PanelWsHub:
                 )
             except Exception:
                 log.exception("WS 登记个股详情流失败 symbol=%s", cur_sym)
+        if conn.option_chain and callable(self.deps.set_option_chain_viewport):
+            oc = dict(conn.option_chain)
+            takeover = bool(oc.get("takeover", True))
+            conn.option_chain["takeover"] = False
+            try:
+                self.deps.set_option_chain_viewport(
+                    tab_id=tid,
+                    symbol=str(oc["symbol"]),
+                    expiry=str(oc.get("expiry") or ""),
+                    center_strike=float(oc.get("center_strike") or 0.0),
+                    window=int(oc.get("window") or 10),
+                    takeover=takeover,
+                )
+            except Exception:
+                log.exception("WS 同步期权视口租约失败 tab_id=%s symbol=%s", tid, oc.get("symbol"))
+        elif prev_had_opt and not conn.option_chain and callable(self.deps.release_option_chain_viewport):
+            try:
+                self.deps.release_option_chain_viewport(f"{tid}_chain_tab")
+            except Exception:
+                log.exception("WS 释放期权视口租约失败 tab_id=%s", tid)
 
     def check_hysteresis_and_timeouts(self) -> list[_WsConn]:
         """检查后台迟滞到期释放与心跳超时断连；不阻塞且空转零外部调用。"""
@@ -424,11 +454,12 @@ class PanelWsHub:
         conn.msg_hits.append(now)
         return True
 
-    def _parse_sync_msg(self, conn: _WsConn, msg: dict[str, Any]) -> tuple[bool, bool, str]:
-        """校验并合并客户端 sync 声明。返回 (ok, view_changed, prev_detail_sym)。"""
+    def _parse_sync_msg(self, conn: _WsConn, msg: dict[str, Any]) -> tuple[bool, bool, str, bool]:
+        """校验并合并客户端 sync 声明。返回 (ok, view_changed, prev_detail_sym, prev_had_opt)。"""
         now = self._clock()
         view_changed = False
         prev_detail_sym = str((conn.detail or {}).get("symbol") or "")
+        prev_had_opt = bool(conn.option_chain)
         if "tab_id" in msg and conn.tab_id == conn.conn_id:
             new_tid = _norm_tab_id(msg.get("tab_id"), conn.tab_id)
             if new_tid != conn.tab_id:
@@ -453,13 +484,14 @@ class PanelWsHub:
                         conn.last_snap_fp = None
                         conn.last_quotes_fp = None
                         conn.last_stock_fp = None
+                        conn.last_options_fp = None
                         view_changed = True
                 else:
                     conn.hidden_since = now
         if "desk" in msg:
             raw_desk = msg.get("desk")
             if raw_desk is not None and not isinstance(raw_desk, dict):
-                return False, False, prev_detail_sym
+                return False, False, prev_detail_sym, prev_had_opt
             d = raw_desk or {}
             cleaned: list[str] = []
             for raw_sym in (d.get("symbols") or [])[: MAX_DESK_SYMBOLS * 2]:
@@ -483,7 +515,7 @@ class PanelWsHub:
         if "watchlist" in msg:
             raw_wl = msg.get("watchlist")
             if raw_wl is not None and not isinstance(raw_wl, dict):
-                return False, False, prev_detail_sym
+                return False, False, prev_detail_sym, prev_had_opt
             next_wl = bool((raw_wl or {}).get("active"))
             if next_wl != conn.watchlist_active:
                 conn.watchlist_active = next_wl
@@ -506,14 +538,49 @@ class PanelWsHub:
                         "full": bool(raw_det.get("full")),
                     }
             else:
-                return False, False, prev_detail_sym
+                return False, False, prev_detail_sym, prev_had_opt
             if next_det != conn.detail:
                 conn.detail = next_det
                 conn.last_stock_fp = None
                 conn.last_bars_rev = None
                 conn.last_chart_status = None
                 view_changed = True
-        return True, view_changed, prev_detail_sym
+        if "option_chain" in msg:
+            raw_oc = msg.get("option_chain")
+            if raw_oc is None:
+                next_oc = None
+            elif isinstance(raw_oc, dict):
+                oc_sym = self.deps.normalize_symbol(raw_oc.get("symbol"))
+                if not oc_sym:
+                    next_oc = None
+                else:
+                    exp_clean = str(raw_oc.get("expiry") or "").replace("-", "").strip()
+                    if exp_clean and (len(exp_clean) != 8 or not exp_clean.isdigit()):
+                        return False, False, prev_detail_sym, prev_had_opt
+                    try:
+                        cs = float(raw_oc.get("center_strike") or 0.0)
+                    except (TypeError, ValueError):
+                        return False, False, prev_detail_sym, prev_had_opt
+                    if cs != cs or cs < 0 or cs > 1e7:
+                        return False, False, prev_detail_sym, prev_had_opt
+                    try:
+                        win = max(4, min(16, int(raw_oc.get("window") or 10)))
+                    except (TypeError, ValueError):
+                        return False, False, prev_detail_sym, prev_had_opt
+                    next_oc = {
+                        "symbol": oc_sym,
+                        "expiry": exp_clean,
+                        "center_strike": round(cs, 4),
+                        "window": win,
+                        "takeover": bool(raw_oc.get("takeover", True)),
+                    }
+            else:
+                return False, False, prev_detail_sym, prev_had_opt
+            if next_oc != conn.option_chain or (next_oc and next_oc.get("takeover")):
+                conn.option_chain = next_oc
+                conn.last_options_fp = None
+                view_changed = True
+        return True, view_changed, prev_detail_sym, prev_had_opt
 
     async def handle_client_frame(self, conn: _WsConn, raw_text: str) -> tuple[bool, bool]:
         """处理单个合法客户端帧。返回 (accepted, should_pump_immediately)。"""
@@ -533,11 +600,11 @@ class PanelWsHub:
         conn.last_pong_at = self._clock()
         if mtype == "pong":
             return True, False
-        ok, view_changed, prev_detail_sym = self._parse_sync_msg(conn, obj)
+        ok, view_changed, prev_detail_sym, prev_had_opt = self._parse_sync_msg(conn, obj)
         if not ok:
             return False, False
         if view_changed and not conn.hysteresis_expired:
-            await asyncio.to_thread(self._apply_conn_leases_sync, conn, prev_detail_sym)
+            await asyncio.to_thread(self._apply_conn_leases_sync, conn, prev_detail_sym, prev_had_opt)
         if "seq" in obj:
             _offer_bounded(conn.queue, {"type": "sync_ack", "seq": obj.get("seq"), "ok": True})
         return True, bool(view_changed and conn.visible and not conn.hysteresis_expired)
@@ -633,6 +700,29 @@ class PanelWsHub:
                         },
                     )
                     pushed = True
+
+            # 4) 纯内存只读推送活跃期权链视口（零 IB 阻塞，迟到 OI/Greeks/BBO 实时补齐）
+            if callable(self.deps.build_option_chain_push):
+                for c in active_vis:
+                    oc = c.option_chain
+                    if not oc or not oc.get("symbol"):
+                        continue
+                    opt_body = await asyncio.to_thread(
+                        self.deps.build_option_chain_push,
+                        tab_id=c.tab_id,
+                        symbol=str(oc["symbol"]),
+                        expiry=str(oc.get("expiry") or ""),
+                        center_strike=float(oc.get("center_strike") or 0.0),
+                        window=int(oc.get("window") or 10),
+                    )
+                    if not opt_body:
+                        continue
+                    fp_payload = {k: v for k, v in opt_body.items() if k != "fetched_at"}
+                    opt_fp = _json_dumps(fp_payload)
+                    if force or opt_fp != c.last_options_fp:
+                        c.last_options_fp = opt_fp
+                        _offer_bounded(c.queue, {"type": "options", "data": opt_body})
+                        pushed = True
             return pushed
 
     async def _pump_loop(self) -> None:
@@ -688,6 +778,8 @@ class PanelWsHub:
             return "stock", {"type": "stock", "data": body}, None, rev, status
         if mtype == "quotes":
             return "quotes", {"type": "quotes", "data": item.get("data") or {}}, None, None, None
+        if mtype == "options":
+            return "options", {"type": "options", "data": item.get("data") or {}}, None, None, None
         if mtype == "sync_ack":
             return "sync_ack", item, None, None, None
         return mtype, item, None, None, None

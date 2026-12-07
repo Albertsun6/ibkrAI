@@ -346,7 +346,7 @@ const assert = require("assert");
   vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
   ctx.window.DeskOptions.renderInto(hostEl, "AAPL");
   assert.strictEqual(intervals.length, 0, "desk-options must not register setInterval");
-  assert(fetches[0].includes("window=10") && fetches[0].includes("one_shot=1"), "missing window=10&one_shot=1: " + fetches[0]);
+  assert(fetches[0].includes("window=10") && fetches[0].includes("one_shot=0"), "missing window=10&one_shot=0 (ADR-0013 viewport lease): " + fetches[0]);
   const afterInitCount = fetches.length;
   // 重复调用 renderInto（如后台 metrics / stock 合并刷新）不得重复打 /api/options/chain
   ctx.window.DeskOptions.renderInto(hostEl, "AAPL");

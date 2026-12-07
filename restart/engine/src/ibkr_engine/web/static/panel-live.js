@@ -62,6 +62,7 @@
       onSnapshot: opts.onSnapshot || function () {},
       onQuotes: opts.onQuotes || function () {},
       onStock: opts.onStock || function () {},
+      onOptions: opts.onOptions || function () {},
       onStatus: opts.onStatus || function () {},
     };
   }
@@ -82,10 +83,12 @@
     var wsFailStreak = 0;
     var syncSeq = 0;
     var fallbackSec = cfg.fallbackSec;
+    var optionsListeners = [];
     var viewState = {
       desk: { active: false, symbols: [], indices: false, book: "" },
       watchlist: { active: false },
       detail: null,
+      option_chain: null,
     };
 
     store.subscribe(cfg.onSnapshot);
@@ -197,6 +200,7 @@
         desk: viewState.desk,
         watchlist: viewState.watchlist,
         detail: viewState.detail,
+        option_chain: viewState.option_chain,
       };
       try {
         ws.send(JSON.stringify(payload));
@@ -304,6 +308,13 @@
         }
         if (msg.type === "stock") {
           cfg.onStock(msg.data);
+          return;
+        }
+        if (msg.type === "options") {
+          cfg.onOptions(msg.data);
+          optionsListeners.forEach(function (fn) {
+            try { fn(msg.data); } catch (_e) {}
+          });
         }
       };
       sock.onerror = function () {};
@@ -386,11 +397,21 @@
           if (Object.prototype.hasOwnProperty.call(patch, "desk")) viewState.desk = patch.desk || { active: false, symbols: [], indices: false, book: "" };
           if (Object.prototype.hasOwnProperty.call(patch, "watchlist")) viewState.watchlist = patch.watchlist || { active: false };
           if (Object.prototype.hasOwnProperty.call(patch, "detail")) viewState.detail = patch.detail || null;
+          if (Object.prototype.hasOwnProperty.call(patch, "option_chain")) viewState.option_chain = patch.option_chain || null;
         }
         return sendSyncFrame();
       },
       subscribeSnapshot: function (fn) {
         return typeof fn === "function" ? store.subscribe(fn) : function () {};
+      },
+      subscribeOptions: function (fn) {
+        if (typeof fn !== "function") return function () {};
+        optionsListeners.push(fn);
+        return function () {
+          optionsListeners = optionsListeners.filter(function (item) {
+            return item !== fn;
+          });
+        };
       },
       status: function () {
         return { live: live, ws: wsReady, authStopped: authStopped, fallback: !!(fallbackTimer || fallbackRec) };

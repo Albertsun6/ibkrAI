@@ -130,11 +130,12 @@ def test_110x_and_pacer_and_322_during_patrol(cfg):
     assert sess.count("reqOpenOrders") == 0
 
     base = t0 + 330
-    for n in range(121):
-        broker.monitor.admit("reqCurrentTime", now=base + n * 0.4)
+    over_n = int(broker.monitor.per_min) + 1
+    for n in range(over_n):
+        broker.monitor.admit("reqMktData", now=base + n * 0.12)
     assert broker.monitor.skip_snapshots is True
     before_exec = sess.count("reqExecutions")
-    broker.reconcile(now=base + 49, force=False)
+    broker.reconcile(now=base + over_n * 0.12 + 0.5, force=False)
     assert sess.count("reqExecutions") == before_exec
 
     before_summary = sess.count("reqAccountSummary")

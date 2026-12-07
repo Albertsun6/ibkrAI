@@ -256,25 +256,46 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
             s_lo = max(0, idx_c - 8)
             target_strikes = all_strikes[s_lo : s_lo + 16]
 
+    batch_fn = getattr(rt.broker, "option_range_batch_quotes", None)
     qfn = getattr(rt.broker, "option_chain_quotes", None)
-    if not callable(qfn):
+    if not callable(batch_fn) and not callable(qfn):
         return {"ok": False, "error": "当前连接不支持期权链报价查询"}
 
     chain_snapshots: list[dict[str, Any]] = []
-    for exp_str, dte in exp_list:
-        try:
-            qres = qfn(sym, exp_str, target_strikes, owner="", takeover=False)
-        except TypeError:
-            qres = qfn(sym, exp_str, target_strikes)
-        if qres.get("owner_conflict") and not qres.get("rows"):
-            return {"ok": False, "error": str(qres.get("error") or "期权链行情当前被占用，请稍后重试")}
-        chain_snapshots.append(
-            {
-                "expiry": exp_str,
-                "dte": dte,
-                "rows": list(qres.get("rows") or []),
-            }
+    coverage_note = ""
+    if callable(batch_fn):
+        bres = batch_fn(
+            sym,
+            exp_list,
+            {exp_str: target_strikes for exp_str, _ in exp_list},
+            right_filter=cfg.right_filter,
+            spot=spot,
         )
+        if not bres.get("ok"):
+            return {"ok": False, "error": str(bres.get("error") or "期权链批量扫描失败")}
+        chain_snapshots = list(bres.get("snapshots") or [])
+        req_n = int(bres.get("requested_legs") or 0)
+        adm_n = int(bres.get("admitted_legs") or 0)
+        if req_n > 0 and adm_n < req_n:
+            coverage_note = f"当前行情线余量受限，本次覆盖 {adm_n}/{req_n} 条核心腿（已按平值优先）"
+    else:
+        for exp_str, dte in exp_list:
+            try:
+                qres = qfn(sym, exp_str, target_strikes, owner="range_pricer", takeover=False, one_shot=True)
+            except TypeError:
+                try:
+                    qres = qfn(sym, exp_str, target_strikes, owner="range_pricer", takeover=False)
+                except TypeError:
+                    qres = qfn(sym, exp_str, target_strikes)
+            if qres.get("owner_conflict") and not qres.get("rows"):
+                return {"ok": False, "error": str(qres.get("error") or "期权链行情当前被占用，请稍后重试")}
+            chain_snapshots.append(
+                {
+                    "expiry": exp_str,
+                    "dte": dte,
+                    "rows": list(qres.get("rows") or []),
+                }
+            )
 
     div_cash, ex_div_date, earn_date = _extract_cached_events(rt, sym)
     result = score_option_range(
@@ -295,6 +316,8 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
 
     if range_truncated:
         result.setdefault("notes", []).append("高低点覆盖行权价超过 16 档，已按中心放宽对齐最多 16 档扫链")
+    if coverage_note:
+        result.setdefault("notes", []).append(coverage_note)
     if auto_relaxed_exp:
         result.setdefault("notes", []).append(f"当前 DTE ≤ {max_dte} 内无可用到期日，已自动顺延至最近到期日 {auto_relaxed_exp}")
 

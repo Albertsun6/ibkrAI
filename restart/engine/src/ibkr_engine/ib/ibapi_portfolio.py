@@ -226,8 +226,8 @@ class IbapiPortfolioMixin:
         if md_type <= 0:
             return
         delayed = md_type in (3, 4)
+        notify = False
         with self._lock:
-            self._mkt_data_type = md_type
             self._md_by_req[int(req_id)] = md_type
             if req_id in self._overnight_req:
                 symbol = self._overnight_req[req_id]
@@ -235,20 +235,16 @@ class IbapiPortfolioMixin:
                 if prev is not None:
                     self._overnight_quotes[symbol] = replace(prev, delayed=delayed, market_data_type=md_type)
                 return
-            if int(req_id) in self._opt_pool_by_req:
-                leg = self._opt_pool_by_req[int(req_id)]
-                slot = self._opt_pool_quotes.setdefault(leg, {})
-                slot["md_type"] = md_type
+            opt_slot, _opt_right = self._opt_slot_for_req_locked(int(req_id))
+            if opt_slot is not None:
+                opt_slot["md_type"] = md_type
                 if delayed:
-                    slot["delayed"] = True
-                return
-            if int(req_id) in self._opt_single_by_req:
-                sleg = self._opt_single_by_req[int(req_id)]
-                slot = self._opt_single_quotes.setdefault(sleg, {})
-                slot["md_type"] = md_type
-                if delayed:
-                    slot["delayed"] = True
-                return
+                    opt_slot["delayed"] = True
+                notify = True
+            else:
+                self._mkt_data_type = md_type
+        if notify:
+            self._notify_market_dirty()
             os_entry = getattr(self, "_opt_oneshot_by_req", {}).get(int(req_id))
             if os_entry is not None:
                 os_entry["slot"]["md_type"] = md_type

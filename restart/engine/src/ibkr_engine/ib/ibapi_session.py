@@ -608,7 +608,7 @@ class IbapiBroker(
                 theta,
                 undPrice,
             ) -> None:
-                if broker._on_opt_pool_greeks(int(reqId), int(tickType), impliedVol, delta, gamma, theta, vega):
+                if broker._on_opt_pool_greeks(int(reqId), int(tickType), impliedVol, delta, gamma, theta, vega, optPrice, undPrice):
                     return
                 broker._on_option_greeks(int(reqId), delta, gamma, theta, vega, int(tickType))
 
@@ -639,6 +639,9 @@ class IbapiBroker(
         self._reconcile_exec_pending = False
         self._secdef_farm_down_since = None
         self._opt_contract_neg_cache.clear()
+        self._opt_expiry_catalog_cache.clear()
+        self._mkt_line_cap = None
+        self._mkt_line_cap_ts = 0.0
         self._connected = True
         self._socket_dead = False
         self._degraded = False
@@ -675,7 +678,7 @@ class IbapiBroker(
                 if not self._readonly_confirmed:
                     self._readonly_confirmed = True
                     first = True
-            self.monitor.note_error(code, key="readonly-321", message=f"321 只读确认：{message}")
+            self.monitor.note_error(code, key="readonly-321", message=f"321 只读确认：{message}", kind="hint")
             if first:
                 log.info("Read-Only API 已确认（error %s req=%s）：%s", code, req_id, message)
             return
@@ -685,22 +688,11 @@ class IbapiBroker(
             return
         if req_id is not None and req_id >= 0 and self._chat_contract_error(int(req_id), code, message):
             return
-        if (
-            code in (300, 10168)
-            and req_id is not None
-            and int(req_id) > 0
-            and int(req_id) != self._book_tape_req
-        ):
+        if code in (300, 10168) and req_id is not None and int(req_id) > 0 and int(req_id) != self._book_tape_req:
             cancelled_method = self._consume_recent_cancel(int(req_id), now)
             if cancelled_method is not None:
                 self._suppressed_late_cancel_errors += 1
-                log.debug(
-                    "忽略已取消行情/逐笔的迟到回报 req=%s method=%s code=%s count=%s",
-                    req_id,
-                    cancelled_method,
-                    code,
-                    self._suppressed_late_cancel_errors,
-                )
+                log.debug("忽略已取消行情/逐笔的迟到回报 req=%s method=%s code=%s count=%s", req_id, cancelled_method, code, self._suppressed_late_cancel_errors)
                 return
         if self._note_book_error(req_id, code, message, now=now):
             self.monitor.note_error(code, key=f"book-{code}", message=f"盘口 req={req_id}：{message}")
@@ -710,13 +702,7 @@ class IbapiBroker(
             if handled:
                 tag = label or f"req={req_id}"
                 is_bg_200 = int(code) == 200 and (tag.endswith("(bars)") or tag.endswith("(ivbars)"))
-                self.monitor.note_error(
-                    code,
-                    key=f"detail-{code}",
-                    message=f"详情页请求 {tag} req={req_id}：{message}",
-                    kind="hint" if is_bg_200 else "alarm",
-                    detail_label=label,
-                )
+                self.monitor.note_error(code, key=f"detail-{code}", message=f"详情页请求 {tag} req={req_id}：{message}", kind="hint" if is_bg_200 else "alarm", detail_label=label)
                 log.info("详情页请求 %s req=%s code=%s %s", label or "-", req_id, code, message)
                 return
         if code == IB_ERR_ACCOUNT_SUMMARY_MAX:
@@ -729,7 +715,13 @@ class IbapiBroker(
             log.warning("ibapi pacing 100：%s", message)
             return
         if code == IB_ERR_MAX_TICKERS and req_id is not None and int(req_id) > 0:
-            if self._release_page_market_line(int(req_id)) or self._release_opt_market_line(int(req_id)):
+            hit_page = self._release_page_market_line(int(req_id))
+            hit_opt = False if hit_page else self._release_opt_market_line(int(req_id))
+            if hit_page or hit_opt:
+                if hit_opt:
+                    with self._lock:
+                        self._mkt_line_cap = max(0, min(95, int(self._used_market_lines_locked())))
+                        self._mkt_line_cap_ts = now
                 self.monitor.note_error(101, key="err-101", message=message or "行情线数已满")
                 log.warning("行情线数已满，退回行情订阅 req=%s %s", req_id, message)
                 return
@@ -748,6 +740,7 @@ class IbapiBroker(
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_LOST:
             self._degraded = False
             self._unsubscribed_354_until.clear()
+            self._mkt_line_cap = None
             self.monitor.clear_alarm("err-1100")
             log.warning("1101 连接恢复但数据丢失，重订流并对账")
             self._resubscribe_after_data_loss(now)
@@ -755,6 +748,7 @@ class IbapiBroker(
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_KEPT:
             self._degraded = False
             self._unsubscribed_354_until.clear()
+            self._mkt_line_cap = None
             self.monitor.clear_alarm("err-1100")
             log.info("1102 连接恢复且数据仍在，不重订行情，补拉未成交单")
             self.request_open_orders(now=now, force=True)
@@ -763,10 +757,12 @@ class IbapiBroker(
             self._farm_down_since.pop(code - 1, None)
             if code == 2104:
                 self._unsubscribed_354_until.clear()
+                self._mkt_line_cap = None
             elif code == 2158:
                 self._secdef_farm_down_since = None
                 self.monitor.clear_alarm("farm-down-2157")
                 self._opt_contract_neg_cache.clear()
+                self._opt_expiry_catalog_cache.clear()
             log.info("ibapi farm ok code=%s %s", code, message)
             return
         if int(code) == IB_ERR_SECDEF_FARM_BROKEN:
@@ -791,13 +787,7 @@ class IbapiBroker(
                     sym = self._req_symbols.get(req_i, "") or self._overnight_req.get(req_i, "")
             if self.api_health.note_354_and_should_escalate(req_i, sym, now_mono=now):
                 self._switch_delayed_once(now, message)
-                self.api_health.record_ib_error(
-                    code,
-                    message,
-                    req_id=req_i,
-                    symbol=sym,
-                    auto_fix_applied="升级全局延时冻结通道(MKT_DATA_DELAYED_FROZEN)",
-                )
+                self.api_health.record_ib_error(code, message, req_id=req_i, symbol=sym, auto_fix_applied="升级全局延时冻结通道(MKT_DATA_DELAYED_FROZEN)")
             else:
                 release_page_req = False
                 with self._lock:
@@ -812,13 +802,7 @@ class IbapiBroker(
                             self._req_symbols.pop(req_i, None)
                 if release_page_req and req_i > 0:
                     self._send("cancelMktData", req_i, now=now)
-                self.api_health.record_ib_error(
-                    code,
-                    message,
-                    req_id=req_i,
-                    symbol=sym,
-                    auto_fix_applied="单流隔离(不降级全局实时通道)",
-                )
+                self.api_health.record_ib_error(code, message, req_id=req_i, symbol=sym, auto_fix_applied="单流隔离(不降级全局实时通道)")
                 log.info("单流 %s(%s) 无实时权限(%s)，已单流隔离不降级全局实时通道：%s", sym or "-", req_i, code, message)
             return
         if code == IB_ERR_READONLY_REJECT:
@@ -829,13 +813,7 @@ class IbapiBroker(
             cancelled_method = self._consume_recent_cancel(int(req_id), now)
             if cancelled_method is not None:
                 self._suppressed_late_cancel_errors += 1
-                log.debug(
-                    "忽略已取消行情的迟到回报 req=%s method=%s code=%s count=%s",
-                    req_id,
-                    cancelled_method,
-                    code,
-                    self._suppressed_late_cancel_errors,
-                )
+                log.debug("忽略已取消行情的迟到回报 req=%s method=%s code=%s count=%s", req_id, cancelled_method, code, self._suppressed_late_cancel_errors)
                 return
         if req_id is not None and int(req_id) > 0 and (message or "").strip():
             err_txt = f"{code} {message}".strip()
