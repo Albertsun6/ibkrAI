@@ -940,3 +940,5 @@ html[data-theme="light"] .theme-icon-moon { display: block; }
   .page-picks .picks-table { table-layout: auto; }
   .list-head { flex-wrap: wrap; }
 }
+.ai-audit-tabs { display: inline-flex; gap: 4px; align-items: center; }
+.ai-audit-tabs .btn.is-active { background: var(--accent, #2563eb); color: #fff; border-color: var(--accent, #2563eb); }

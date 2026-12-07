@@ -265,10 +265,13 @@ class PanelWsHub:
     async def stop(self) -> None:
         self._stopping = True
         self._dirty.set()
-        for task in list(self._pending_cleanup.values()):
-            task.cancel()
+        pending_tasks = list(self._pending_cleanup.values())
         self._pending_cleanup.clear()
         self._pending_detail.clear()
+        for task in pending_tasks:
+            task.cancel()
+        if pending_tasks:
+            await asyncio.gather(*pending_tasks, return_exceptions=True)
         if self._pump_task is not None:
             self._pump_task.cancel()
             try:
@@ -301,6 +304,12 @@ class PanelWsHub:
         conn.closed = True
         self._conns.pop(conn.conn_id, None)
         tid = conn.tab_id
+        if self._stopping:
+            prev = self._pending_cleanup.pop(tid, None)
+            if prev is not None and not prev.done():
+                prev.cancel()
+            self._pending_detail.pop(tid, None)
+            return
         same_tab_live = any(c.tab_id == tid for c in self._conns.values())
         if same_tab_live or conn.conn_gen != self._tab_gen.get(tid):
             return
@@ -326,7 +335,11 @@ class PanelWsHub:
             except asyncio.CancelledError:
                 return
             finally:
-                if self._pending_cleanup.get(tid) is asyncio.current_task():
+                try:
+                    cur = asyncio.current_task()
+                except RuntimeError:
+                    cur = None
+                if cur is not None and self._pending_cleanup.get(tid) is cur:
                     self._pending_cleanup.pop(tid, None)
 
         if self.disconnect_debounce_sec <= 0:

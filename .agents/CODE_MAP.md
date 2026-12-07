@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`137` 个业务模块（共 `62339` 行） · 前端静态 JS：`39` 个文件（共 `30386` 行）
-- HTTP/WS 路由：`126` 条 · SQLite 表：`23` 张 · 自动化测试：`123` 个文件 · 架构 ADR：`13` 篇
+- 后端 Python：`137` 个业务模块（共 `62712` 行） · 前端静态 JS：`40` 个文件（共 `30632` 行）
+- HTTP/WS 路由：`126` 条 · SQLite 表：`23` 张 · 自动化测试：`124` 个文件 · 架构 ADR：`13` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -42,7 +42,7 @@
 - `restart/engine/src/ibkr_engine/account_cards.py` (298L) — 账户概览上可勾选的卡片。
 - `restart/engine/src/ibkr_engine/alarm_notices.py` (130L) — 面板告警消息。和成交消息进同一个右上角列表。
 - `restart/engine/src/ibkr_engine/analytics.py` (344L) — 自存每日净值上的百分比、回撤、夏普。不访问 IBKR。
-- `restart/engine/src/ibkr_engine/api_health.py` (637L) — API 协议契约漂移与异常跟踪自愈模块（ADR-0010，纯只读追踪与安全自愈，绝不触碰报单边界）。
+- `restart/engine/src/ibkr_engine/api_health.py` (696L) — API 协议契约漂移与异常跟踪自愈模块（ADR-0010，纯只读追踪与安全自愈，绝不触碰报单边界）。
 - `restart/engine/src/ibkr_engine/assistant_reads.py` (237L) — 助手只读：新闻短文、合并关注、缓存日 K。
 - `restart/engine/src/ibkr_engine/atomic_json.py` (99L) — 统一 JSON 原子持久化与 CSV 安全转义基础设施。
 - `restart/engine/src/ibkr_engine/bar_freshness.py` (46L) — 日 K 够不够拿来算列表涨幅。
@@ -84,7 +84,7 @@
 - `restart/engine/src/ibkr_engine/stock_detail.py` (934L) — 个股详情页（#52 第一版，#81 走势图，#96 四时段）的数据拼装。只读：不发单、不改单、不撤单。
 - `restart/engine/src/ibkr_engine/stock_dossier.py` (595L) — 个股双层分析拼装：第一层自动定量估值/区间表现/同行对比 + 第二层 SEC 结构化投研档案。
 - `restart/engine/src/ibkr_engine/stock_picks.py` (382L) — 读取选股 JSON，整理成面板能直接画的结构。
-- `restart/engine/src/ibkr_engine/store_ledger_reports.py` (712L) — EngineStore 账本缓存版本、净值/Flex 合并、操作报告、手动配对、双人分账与 AI 持久化 Mixin。
+- `restart/engine/src/ibkr_engine/store_ledger_reports.py` (717L) — EngineStore 账本缓存版本、净值/Flex 合并、操作报告、手动配对、双人分账与 AI 持久化 Mixin。
 - `restart/engine/src/ibkr_engine/store_notices_events.py` (340L) — EngineStore 告警通知、成交通知、事件投递、Nonce 与面板审计持久化 Mixin。
 - `restart/engine/src/ibkr_engine/table_config.py` (128L) — 新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。
 - `restart/engine/src/ibkr_engine/trader_reports.py` (998L) — 双人分账报告核心引擎（我 / 合作）：整户真账先核算、切归属不改总账、借券费按卖空分配、融资利息单列。
@@ -142,7 +142,7 @@
 - `restart/engine/src/ibkr_engine/web/pages/lists.py` (1653L) — 统一列表：列配置只在这里定义。
 - `restart/engine/src/ibkr_engine/web/pages/watchlist_view.py` (77L) — 关注页表格。服务端首屏和测试都读这段 HTML。实时刷新在 watchlist.js。
 - `restart/engine/src/ibkr_engine/web/push.py` (356L) — 面板只读推送：SSE 集线器。
-- `restart/engine/src/ibkr_engine/web/routes_ai.py` (637L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
+- `restart/engine/src/ibkr_engine/web/routes_ai.py` (712L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (194L) — 外部炒股小助 /assistant/v1/* 受控命令路由模块（带 HMAC 防重放鉴权与速率限制）。
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (348L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
 - `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (186L) — API 协议契约漂移诊断与安全自愈路由（ADR-0010）。
@@ -151,12 +151,12 @@
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (809L) — 统一订单与交易安全路由模块（从 app.py 与 routes_desk.py 收口合并）。
 - `restart/engine/src/ibkr_engine/web/routes_traders.py` (185L) — 双人子账本（我 / 合作）报告、归属切换、分账配置与利润结算台账路由模块（严格只读计算与本地记账）。
 - `restart/engine/src/ibkr_engine/web/tailscale.py` (60L) — 探测 Tailscale Funnel 是否开着。探测不到就当没开，只在文档里警告。
-- `restart/engine/src/ibkr_engine/web/ws_panel.py` (886L) — 面板只读 WebSocket 推送集线器（ADR-0012）。
+- `restart/engine/src/ibkr_engine/web/ws_panel.py` (899L) — 面板只读 WebSocket 推送集线器（ADR-0012）。
 
 ### AI 副驾、MCP 与语音
 - `restart/engine/src/ibkr_engine/ai_actions.py` (1074L) — 合天全功能 AI 受控动作网关（严格物理隔离真实发单/撤单/改单，绑定短期 run_id 凭证 + 破坏性操作二次确认）。
 - `restart/engine/src/ibkr_engine/ai_router.py` (280L) — AI 副驾确定性本地/云端智能路由器（只读+导航走本地，交易/期权/分析/多意图严格锁定云端）。
-- `restart/engine/src/ibkr_engine/ai_store.py` (325L) — AI 副驾会话记忆与受控动作无敏审计持久化模块（复用 SerializedConnection 短事务）。
+- `restart/engine/src/ibkr_engine/ai_store.py` (546L) — AI 副驾会话记忆与受控动作无敏审计持久化模块（复用 SerializedConnection 短事务）。
 - `restart/engine/src/ibkr_engine/ai_tier0.py` (595L) — AI 副驾 Tier-0 零模型确定性快车道。
 - `restart/engine/src/ibkr_engine/ai_tools_core.py` (909L) — 合天 AI 副驾单源受控工具内核、统一 System Prompt 与界面上下文防注入清洗模块。
 - `restart/engine/src/ibkr_engine/codex_ai.py` (324L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
@@ -191,7 +191,7 @@
 - `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1869L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
 - `restart/engine/src/ibkr_engine/web/static/ai-live-audio.js` (583L) [`DeskAILiveAudio`] — 合天 Gemini 4 Live 主线程音频控制器：优先 AudioWorklet 独立线程，异常或旧环境平滑降级；严格隔离代际与静音 epo…
 - `restart/engine/src/ibkr_engine/web/static/ai-live-worklet.js` (419L) — 合天 Gemini 4 Live 独立音频线程处理器（仅通过 AudioWorklet.addModule 加载，严禁当普通 script 引…
-- `restart/engine/src/ibkr_engine/web/static/dashboard.js` (452L) [`PanelPages`]
+- `restart/engine/src/ibkr_engine/web/static/dashboard.js` (456L) [`PanelPages`]
 - `restart/engine/src/ibkr_engine/web/static/desk-analysis.js` (712L) [`_sTab, DeskAnalysis`] — 个股深度分析面板（今日/财务/估值/档案/简况）与底部交易/持仓/订单面板（window.DeskAnalysis）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books-orders.js` (403L) [`DeskOrdersHelper`] — 订单状态多选筛选、改单追溯时间线抽屉、历史归档与成交明细视图（window.DeskOrdersHelper）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books.js` (2178L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
@@ -222,7 +222,8 @@
 - `restart/engine/src/ibkr_engine/web/static/order-ticket.js` (1068L) [`_orderTicket, IbkrOrderTicket`] — 详情栏与滑出式全局下单抽屉统一交易票据（去草稿化：强制 preview → OrderModal 核对提交）。
 - `restart/engine/src/ibkr_engine/web/static/page-lifecycle.js` (378L) — 页面数据生命周期（C-13）。切页、关掉详情栏 / 多图 / 个股主页时释放这一页的数据。
 - `restart/engine/src/ibkr_engine/web/static/panel-live.js` (426L) — 面板数据订阅：WebSocket 长连接主通道（/api/ws/panel） + SSE/快照兜底。
-- `restart/engine/src/ibkr_engine/web/static/panel-render.js` (1238L) — 把快照画到 8 页面板。订阅层在 panel-live.js，分页在 dashboard.js。
+- `restart/engine/src/ibkr_engine/web/static/panel-render.js` (1244L) — 把快照画到 8 页面板。订阅层在 panel-live.js，分页在 dashboard.js。
+- `restart/engine/src/ibkr_engine/web/static/status-audit.js` (236L)
 - `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (2079L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。
 - `restart/engine/src/ibkr_engine/web/static/theme.js` (132L) [`SiteTheme`] — 全站日间 / 夜间。挂在 <html data-theme="light|dark"> 上，各页共用。
 - `restart/engine/src/ibkr_engine/web/static/voice-ptt.js` (490L) [`VoicePTT`] — 全局裸空格 / 麦克风 Push-to-Talk 本机语音输入条（127.0.0.1:18081 Qwen3-ASR，严禁音频上云）。

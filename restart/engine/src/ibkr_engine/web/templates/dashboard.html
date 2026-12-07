@@ -610,6 +610,22 @@
           <div class="small" id="api-health-msg" style="margin-top:4px;color:var(--muted)"></div>
           <div id="api-health-list" style="margin-top:8px"></div>
         </div>
+        <div class="grokbot-box" id="ai-audit-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <h3 style="margin:0">AI 工具调用与 Auto 路由审计</h3>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="pill" id="ai-audit-badge">空闲</span>
+              <div class="ai-audit-tabs" role="group" aria-label="AI 审计视图">
+                <button class="btn is-active" type="button" data-audit-tab="tools" aria-pressed="true">工具调用</button>
+                <button class="btn" type="button" data-audit-tab="routes" aria-pressed="false">Auto 路由</button>
+              </div>
+              <button class="btn" type="button" id="ai-audit-refresh-btn">刷新</button>
+            </div>
+          </div>
+          <div class="small" id="ai-audit-meta" style="margin-top:6px">工具调用：0 · Auto 路由：0 · 对话轮次：0</div>
+          <div class="pills" id="ai-audit-lanes" style="margin-top:6px"></div>
+          <div id="ai-audit-list" style="margin-top:8px"></div>
+        </div>
       </section>
     </section>
 
@@ -856,6 +872,7 @@
   <script src="/static/theme.js"></script>
   <script src="/static/list-table.js"></script>
   <script src="/static/panel-render.js"></script>
+  <script src="/static/status-audit.js?v={{ asset_v() }}"></script>
   <script src="/static/panel-live.js"></script>
   <script src="/static/stock-detail.js"></script>
   <script src="/static/watchlist.js"></script>

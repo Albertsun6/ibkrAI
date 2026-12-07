@@ -710,3 +710,8 @@ class EngineLedgerReportsMixin:
         from ibkr_engine import ai_store
 
         return ai_store.list_ai_tool_audit(self.conn, limit=limit)
+
+    def summarize_ai_tool_audit(self, *, limit: int = 50, window_limit: int = 500) -> dict[str, Any]:
+        from ibkr_engine import ai_store
+
+        return ai_store.summarize_ai_tool_audit(self.conn, limit=limit, window_limit=window_limit)
