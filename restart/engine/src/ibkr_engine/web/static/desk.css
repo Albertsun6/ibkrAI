@@ -504,6 +504,8 @@ html.nav-collapsed #btn-side { background: var(--c-seg-on); color: var(--c-text)
 .statusbar .sp { flex: 1; }
 .statusbar .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-up); flex: none; }
 .statusbar .dot.off { background: var(--c-down); }
+.statusbar .ver-badge { color: var(--c-text-2); text-decoration: none; }
+.statusbar .ver-badge:hover { color: var(--c-text); text-decoration: underline; }
 
 .cmdmask { position: fixed; inset: 0; z-index: 90; background: var(--c-cmd-mask); }
 .cmdmask[hidden] { display: none; }

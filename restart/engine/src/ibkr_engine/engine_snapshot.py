@@ -6,7 +6,6 @@ import copy
 import logging
 from datetime import date, datetime
 
-from ibkr_engine import __version__
 from ibkr_engine.account_cards import build_account_cards, card_catalog
 from ibkr_engine.alarm_notices import alarm_message_view, panel_alarm_items, parse_alarm_message_id
 from ibkr_engine.analytics import (
@@ -41,6 +40,7 @@ from ibkr_engine.position_protection import summarize_position_protection
 from ibkr_engine.quote_display import apply_position_quote, positions_stamp_text
 from ibkr_engine.state_machine import _parse_ts
 from ibkr_engine.us_session import equity_trade_date, last_us_equity_session, session_status
+from ibkr_engine.version_info import get_build_info
 
 log = logging.getLogger("ibkr_engine")
 
@@ -283,6 +283,7 @@ class EngineSnapshotMixin:
         alarms = self._broker_field("ib_alarms", [])
         account_ready = bool(self._broker_field("account_ready", True))
         connectivity = str(self._broker_field("connectivity_state", "disconnected" if not self.broker.is_connected() else "ok"))
+        build = get_build_info()
         return EngineStatus(
             paused=self.store.is_paused(),
             connected=self.broker.is_connected(),
@@ -296,7 +297,7 @@ class EngineSnapshotMixin:
             circuit_open=circuit,
             draft_counts=counts,
             pending_confirm=int(counts.get("PENDING_CONFIRM", 0)),
-            version=__version__,
+            version=str(build.get("version") or ""),
             readonly=ro,
             readonly_warning=ro.warning,
             panel_auth=self.cfg.panel_auth,
@@ -309,6 +310,10 @@ class EngineSnapshotMixin:
             ib_alarms=list(alarms or []),
             request_stats=dict(stats or {}),
             api_health=self.api_health.summary() if getattr(self, "api_health", None) is not None else {},
+            git_sha=str(build.get("git_sha") or ""),
+            git_commit_date=str(build.get("git_commit_date") or ""),
+            git_dirty=bool(build.get("git_dirty")),
+            version_display=str(build.get("display") or ""),
         )
 
     def snapshot(self) -> dict:
@@ -391,6 +396,10 @@ class EngineSnapshotMixin:
                 "pending_confirm": st.pending_confirm,
                 "draft_counts": st.draft_counts,
                 "version": st.version,
+                "git_sha": st.git_sha,
+                "git_commit_date": st.git_commit_date,
+                "git_dirty": st.git_dirty,
+                "version_display": st.version_display,
                 "readonly_confirmed": st.readonly.confirmed,
                 "readonly_warning": st.readonly_warning,
                 "software_guard": True,

@@ -333,3 +333,7 @@ class EngineStatus:
     ib_alarms: list = field(default_factory=list)
     request_stats: dict = field(default_factory=dict)
     api_health: dict = field(default_factory=dict)
+    git_sha: str = ""
+    git_commit_date: str = ""
+    git_dirty: bool = False
+    version_display: str = ""
