@@ -251,14 +251,54 @@ def test_refresh_existing_spreads_ibkr_sampler_batches_and_releases_lease():
         )
     assert release_seen == [True, False]
 
-    # apply_live_spreads 对 source="ibkr" 使用 IBKR 盘中实时报价标签
-    merged, updated, total = mod.apply_live_spreads(
-        {"stocks": [{"symbol": "NVDA", "spread_pct": 0.9, "spread_source": "旧"}], "watchlist": []},
-        qdoc,
-    )
-    assert updated == 1 and total == 1
+    # apply_live_spreads 对 source="ibkr" 使用 IBKR 盘中实时报价标签，按每股有效样本数标注且不覆盖 data_as_of
+    picks_before = {
+        "data_as_of": "2026-12-06",
+        "stocks": [
+            {"symbol": "NVDA", "spread_pct": 0.9, "spread_source": "旧"},
+            {"symbol": "BADNAN", "spread_pct": 1.2, "spread_source": "Corwin-Schultz 63日估算"},
+        ],
+        "watchlist": [],
+    }
+    qdoc_mix = {
+        "source": "ibkr",
+        "session_date": "2026-12-07",
+        "samples": 3,
+        "quotes": {
+            "NVDA": {"spread_pct": 0.015, "n": 2},
+            "BADNAN": {"spread_pct": float("nan"), "n": 1},
+        },
+    }
+    merged, updated, total = mod.apply_live_spreads(picks_before, qdoc_mix)
+    assert updated == 1 and total == 2
+    assert merged["data_as_of"] == "2026-12-06"
+    assert merged["spread_as_of"] == "2026-12-07"
     assert "IBKR 盘中实时报价" in merged["stocks"][0]["spread_source"]
+    assert "2 次取中间值" in merged["stocks"][0]["spread_source"]
+    assert merged["stocks"][1]["spread_source"] == "Corwin-Schultz 63日估算"
     assert "IBKR 盘中实时报价" in merged["spread_status"]
+    assert mod._calc_spread_pct(float("nan"), 100.0) is None
+    assert mod._calc_spread_pct(100.0, float("inf")) is None
+
+    # 盘中采样期间若会话切换为非 RTH（如收盘）必须中止
+    def closed_midway_http(url: str, *, method: str = "GET", payload: dict | None = None, timeout: float = 8.0):
+        if method == "GET" and "symbols=" not in url:
+            return {"ok": True, "connected": True, "session": {"kind": "rth", "closed": False, "trade_date": "2026-12-07"}}
+        if method == "POST" and url.endswith("/api/picks/presence"):
+            return {"ok": True, "symbols": ["NVDA"]}
+        if method == "GET" and "symbols=" in url:
+            return {"ok": True, "connected": True, "session": {"kind": "post", "closed": False, "trade_date": "2026-12-07"}, "rows": []}
+        raise AssertionError(url)
+
+    with pytest.raises(RuntimeError, match="离开 RTH"):
+        mod.sample_ibkr_engine_quotes(
+            ["NVDA"],
+            warmup_s=0.0,
+            samples=1,
+            sample_gap_s=0.0,
+            http_json_fn=closed_midway_http,
+            sleep_fn=lambda _: None,
+        )
 
 
 def test_chart_vma_and_alert_line_and_notices_tabs_node():

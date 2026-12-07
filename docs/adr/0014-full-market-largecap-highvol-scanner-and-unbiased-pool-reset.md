@@ -113,3 +113,13 @@ tags:
 - 关联规格 / 手册：[合天功能规格_WBS.md](../合天功能规格_WBS.md)（模块 1 · `1.1.1` / `1.1.3` / `1.3.2`）
 - 关键实现文件：`restart/engine/src/ibkr_engine/universe_scanner.py`、`restart/engine/src/ibkr_engine/ib/ibapi_scanner.py`、`scripts/build_largecap_universe.py`、`restart/engine/src/ibkr_engine/web/routes_desk.py`、`restart/engine/src/ibkr_engine/web/static/desk-grid.js`、`restart/engine/src/ibkr_engine/ai_tools_core.py`
 - 关联测试文件：`restart/engine/tests/test_full_market_scanner.py`、`restart/engine/tests/test_no_place_order.py`、`restart/engine/tests/test_stock_picks.py`、`restart/engine/tests/test_picks_high_vol.py`
+
+---
+
+## 10. 协议参数实盘修订记录（2026-12-08）
+
+依据 §8.1 重开条件，2026-12-08 美股盘中在实盘网关 `4001`（`serverVersion 226`）验收 L1 扫描时，发现原 `TagValue("usdMarketCapAbove", "10000000000")` 触发网关拒单 `162: Scanner filter usdMarketCapAbove is disabled.`。经直查活网关 `reqScannerParameters()` XML 实证并四路实测通过后，作如下增量修订（原 §1–§9 历史结论不改写）：
+
+1. **有效过滤器模板**：`MKTCAP`（`access=allowed`）在 `STK.US.MAJOR` 上改为 `TagValue("marketCapAbove1e6", ...)`（单位：**百万美元**，由 `_format_mcap_millions()` 用十进制向上取整换算且最低 `"1"`，如 `$10B` → `"10000"`、`128.14 亿` → `"12814"`）；同时叠加 `TagValue("stkTypes", "exc:ETF")` 原生剔除 ETF 并保留美股正股与 ADR。
+2. **撤订限流与状态分级**：`_cancel_scanner_idempotent()` 仅在 `_send("cancelScannerSubscription", req_id)` 返回 `True` 时标记已撤，否则短退避重试并纳入 `_pending_scanner_cancels` 待续撤、满 6 路暂缓新扫防撞 10 路上限；扫描结果明确区分 `ok` / `partial`（部分通道成功）/ `error`（全失败或全超时，绝不覆写缓存），冷却缓存键绑定有效参数。
+3. **跨源市值口径说明**：IBKR Scanner 内部市值（含 ADR 折算）与 L0 Nasdaq Screener 口径在 `$10B` 门槛边缘允许存在少量单边可见差异，池外命中统一经 `is_excluded_security` 代码级兜底后再入 `radar_hit_count`。

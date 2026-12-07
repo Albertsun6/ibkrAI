@@ -1242,7 +1242,10 @@
     universeRadarBusy = true;
     renderScreener();
     fetch("/api/picks/universe-scan", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json" } })
-      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
       .then(function (body) {
         universeRadarBusy = false;
         if (body) {
@@ -1251,7 +1254,16 @@
         }
         renderScreener();
       })
-      .catch(function () { universeRadarBusy = false; renderScreener(); });
+      .catch(function (err) {
+        universeRadarBusy = false;
+        var base = universeDoc ? Object.assign({}, universeDoc) : { ok: true, rows: [] };
+        base.radar_status = "error";
+        base.radar_ok = false;
+        base.radar_cached = false;
+        base.radar_error = (err && err.message) ? String(err.message) : "网络异常";
+        universeDoc = base;
+        renderScreener();
+      });
   }
 
   function syncWatchSymbols(symbols) {

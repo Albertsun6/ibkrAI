@@ -520,11 +520,14 @@ def merge_universe_with_radar(
     for sym, hit in normalized_hits.items():
         if sym in seen:
             continue
+        company = str(hit.get("company") or "")
+        if is_excluded_security(sym, company):
+            continue
         seen.add(sym)
         rows.append(
             {
                 "symbol": sym,
-                "name": str(hit.get("company") or sym),
+                "name": company or sym,
                 "name_zh": "",
                 "sector": "",
                 "industry": "",
@@ -561,5 +564,7 @@ def merge_universe_with_radar(
         "radar_scanned_at": str(radar.get("scanned_at") or ""),
         "radar_cached": bool(radar.get("cached")),
         "radar_hit_count": radar_hit_count,
+        "radar_ok_channels": radar.get("ok_channels"),
+        "radar_total_channels": radar.get("total_channels"),
         "rows": rows,
     }
