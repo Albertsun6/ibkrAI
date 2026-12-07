@@ -209,6 +209,7 @@ class IbapiBroker(
         self._index_active = False
         self._book_symbol = ""
         self._mkt_line_cap: int | None = None
+        self._mkt_line_cap_ts: float | None = None
         self._session_marks: dict[str, dict[str, Any]] = {}
         self._snap_open: set[int] = set()
         self._snap_last: dict[str, float] = {}
@@ -641,7 +642,7 @@ class IbapiBroker(
         self._opt_contract_neg_cache.clear()
         self._opt_expiry_catalog_cache.clear()
         self._mkt_line_cap = None
-        self._mkt_line_cap_ts = 0.0
+        self._mkt_line_cap_ts = None
         self._connected = True
         self._socket_dead = False
         self._degraded = False
@@ -741,6 +742,7 @@ class IbapiBroker(
             self._degraded = False
             self._unsubscribed_354_until.clear()
             self._mkt_line_cap = None
+            self._mkt_line_cap_ts = None
             self.monitor.clear_alarm("err-1100")
             log.warning("1101 连接恢复但数据丢失，重订流并对账")
             self._resubscribe_after_data_loss(now)
@@ -749,6 +751,7 @@ class IbapiBroker(
             self._degraded = False
             self._unsubscribed_354_until.clear()
             self._mkt_line_cap = None
+            self._mkt_line_cap_ts = None
             self.monitor.clear_alarm("err-1100")
             log.info("1102 连接恢复且数据仍在，不重订行情，补拉未成交单")
             self.request_open_orders(now=now, force=True)
@@ -758,6 +761,7 @@ class IbapiBroker(
             if code == 2104:
                 self._unsubscribed_354_until.clear()
                 self._mkt_line_cap = None
+                self._mkt_line_cap_ts = None
             elif code == 2158:
                 self._secdef_farm_down_since = None
                 self.monitor.clear_alarm("farm-down-2157")

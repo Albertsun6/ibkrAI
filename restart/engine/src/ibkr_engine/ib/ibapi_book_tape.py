@@ -327,10 +327,10 @@ class IbapiBookTapeMixin:
         if cap is None:
             return 95
         t = time.monotonic() if now is None else float(now)
-        ts = float(getattr(self, "_mkt_line_cap_ts", 0.0) or 0.0)
-        if ts > 0 and t - ts >= 300.0:
+        ts = getattr(self, "_mkt_line_cap_ts", None)
+        if ts is not None and t - float(ts) >= 300.0:
             self._mkt_line_cap = None
-            self._mkt_line_cap_ts = 0.0
+            self._mkt_line_cap_ts = None
             return 95
         return max(0, min(95, int(cap)))
 
