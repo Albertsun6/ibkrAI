@@ -1,6 +1,6 @@
 {
   "note": "个股双层分析第二层：结构化投研档案与公司行动校准表。只记经 SEC 文件核实的客观事实、口径拆解、关键事件与多空观察对照，不写任何买卖指令或目标价。缺数填 null（面板渲染 --），严禁编造数字。",
-  "updated_at": "2026-12-02",
+  "updated_at": "2026-12-07",
   "dossiers": {
     "ANT": {
       "symbol": "ANT",
@@ -523,6 +523,498 @@
         "净利息收入占总净营收 57.4%，若全球主要央行进入持续降息周期，净息差与利息收入增速面临直接敏感性压力",
         "Up-C 双层控股架构下公众股东表决权与经济权益占比有限，且部分外部数据源易混用 Class A 股本与合并总股本",
         "市场波动率回落或跨境监管收紧可能拖累期权与国际客户交易活跃度"
+      ]
+    },
+    "CRWV": {
+      "symbol": "CRWV",
+      "archetype": "ai_infra_growth",
+      "archetype_zh": "AI 专用算力云 · 重资产高成长",
+      "updated_at": "2026-12-07",
+      "corporate_actions": {
+        "ipo_date": "2025-03-28",
+        "ipo_price": 40.0,
+        "lockup_end": "2025-09-24",
+        "share_structure_zh": "双重股权架构（公众流通 Class A 每股 1 票表决权 + 创始团队持有高表决权 Class B 普通股）",
+        "splits": []
+      },
+      "last_filing": {
+        "form": "10-Q",
+        "period_end": "2026-09-30",
+        "filed": "2026-11-12",
+        "url": "https://www.sec.gov/edgar/browse/?CIK=0001769628",
+        "note_zh": "SEC EDGAR 最近申报 10-Q（报告期末 2026-09-30，申报日 2026-11-12）"
+      },
+      "periods": [
+        {
+          "period": "2026 Q3",
+          "period_end": "2026-09-30",
+          "form": "10-Q",
+          "revenue_usd": 3661000000,
+          "revenue_yoy_pct": 168.2,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": 207000000,
+          "net_income_usd": -709000000,
+          "fcf_usd": null,
+          "eps_diluted": -1.27,
+          "quality_note_zh": "SEC 10-Q（2026-07-01 至 2026-09-30，申报日 2026-11-12）"
+        },
+        {
+          "period": "2026 Q2",
+          "period_end": "2026-06-30",
+          "form": "10-Q",
+          "revenue_usd": 2575000000,
+          "revenue_yoy_pct": 112.5,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": -49000000,
+          "net_income_usd": -626000000,
+          "fcf_usd": null,
+          "eps_diluted": -1.14,
+          "quality_note_zh": "SEC 10-Q（2026-04-01 至 2026-06-30，申报日 2026-08-12）"
+        },
+        {
+          "period": "FY2025 全年",
+          "period_end": "2025-12-31",
+          "form": "10-K",
+          "revenue_usd": 5131000000,
+          "revenue_yoy_pct": 167.9,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": -46000000,
+          "net_income_usd": -1167000000,
+          "fcf_usd": -7251000000,
+          "eps_diluted": -2.81,
+          "quality_note_zh": "SEC 10-K（2025-01-01 至 2025-12-31，申报日 2026-03-02）"
+        },
+        {
+          "period": "FY2024 全年",
+          "period_end": "2024-12-31",
+          "form": "10-K",
+          "revenue_usd": 1915000000,
+          "revenue_yoy_pct": 736.2,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": 324000000,
+          "net_income_usd": -863000000,
+          "fcf_usd": -5953000000,
+          "eps_diluted": -4.3,
+          "quality_note_zh": "SEC 10-K（2024-01-01 至 2024-12-31，申报日 2026-03-02）"
+        }
+      ],
+      "annualized_revenue_usd": 5131000000,
+      "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-12-31）",
+      "segments": [],
+      "capital_and_commitments": [
+        {
+          "label": "自由现金流与算力资本开支",
+          "value_zh": "FY2025 FCF -72.51 亿美元 / FY2024 FCF -59.53 亿美元",
+          "note_zh": "SEC 10-K 披露大规模 GPU 集群与数据中心建设导致经营现金流与资本开支之间存在显著资金缺口"
+        }
+      ],
+      "events": [
+        {
+          "date": "2025-03-28",
+          "title": "纳斯达克挂牌上市（IPO 发行价 40.00 美元）",
+          "kind": "ipo",
+          "impact_zh": "已落地；公司从私募项目融资转向公开市场股权与债务双通道募资"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "单季营收增速与营业利润转正持续性",
+          "current_zh": "2026 Q3 营收 36.61 亿美元（同比 +168.2%），营业利润 2.07 亿美元",
+          "why_zh": "检验大规模 GPU 折旧与电力运维成本爬坡下，经营利润率能否稳定覆盖高额利息支出"
+        },
+        {
+          "metric": "利息负担与自由现金流缺口收窄节奏",
+          "current_zh": "2026 Q3 营业利润 +2.07 亿美元，但 GAAP 净亏损 -7.09 亿美元",
+          "why_zh": "经营利润与净利润的巨额差额主要反映资产抵押债务融资利息成本"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q 显示 2026 Q3 单季营收达 36.61 亿美元（同比 +168.2%），单季营业利润回正至 2.07 亿美元",
+        "作为专注 AI 训练与推理集群的专用算力云厂商，长期承接头部大模型与超大规模云厂商算力合同"
+      ],
+      "bear_facts": [
+        "高度依赖资产抵押债务与高资本开支扩张，FY2025 全年自由现金流为 -72.51 亿美元，2026 Q3 GAAP 仍净亏损 7.09 亿美元",
+        "客户集中度与 GPU 代际折旧周期较短，一旦核心客户资本开支节奏放缓将直接冲击产能利用率"
+      ]
+    },
+    "NVDA": {
+      "symbol": "NVDA",
+      "archetype": "ai_platform_leader",
+      "archetype_zh": "全球 AI 算力平台龙头",
+      "updated_at": "2026-12-07",
+      "corporate_actions": {
+        "ipo_date": "1999-01-22",
+        "ipo_price": null,
+        "lockup_end": null,
+        "share_structure_zh": "单一普通股架构（1 股 1 票）；2024-06-10 完成 1 拆 10 正向拆股，历史每股指标均已按拆股后口径追溯调整",
+        "splits": [
+          {
+            "effective_date": "2024-06-10",
+            "ratio": 10.0,
+            "note_zh": "1 拆 10 正向拆股（2024-06-07 盘后派发，06-10 除权交易）"
+          }
+        ]
+      },
+      "last_filing": {
+        "form": "10-Q",
+        "period_end": "2026-07-26",
+        "filed": "2026-08-26",
+        "url": "https://www.sec.gov/edgar/browse/?CIK=0001045810",
+        "note_zh": "SEC EDGAR 最近申报 10-Q（报告期末 2026-07-26，申报日 2026-08-26）"
+      },
+      "periods": [
+        {
+          "period": "FY2027 Q2",
+          "period_end": "2026-07-26",
+          "form": "10-Q",
+          "revenue_usd": 96221000000,
+          "revenue_yoy_pct": 105.9,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 75.0,
+          "operating_income_usd": 63734000000,
+          "net_income_usd": 59688000000,
+          "fcf_usd": null,
+          "eps_diluted": 2.46,
+          "quality_note_zh": "SEC 10-Q（2026-04-27 至 2026-07-26，申报日 2026-08-26）"
+        },
+        {
+          "period": "FY2027 Q1",
+          "period_end": "2026-04-26",
+          "form": "10-Q",
+          "revenue_usd": 81615000000,
+          "revenue_yoy_pct": 85.2,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 74.9,
+          "operating_income_usd": 53536000000,
+          "net_income_usd": 58321000000,
+          "fcf_usd": 48587000000,
+          "eps_diluted": 2.39,
+          "quality_note_zh": "SEC 10-Q（2026-01-26 至 2026-04-26，申报日 2026-05-20）"
+        },
+        {
+          "period": "FY2026 全年",
+          "period_end": "2026-01-25",
+          "form": "10-K",
+          "revenue_usd": 215938000000,
+          "revenue_yoy_pct": 65.5,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 71.1,
+          "operating_income_usd": 130387000000,
+          "net_income_usd": 120067000000,
+          "fcf_usd": 96676000000,
+          "eps_diluted": 4.9,
+          "quality_note_zh": "SEC 10-K（2025-01-27 至 2026-01-25，申报日 2026-02-25）"
+        },
+        {
+          "period": "FY2025 全年",
+          "period_end": "2025-01-26",
+          "form": "10-K",
+          "revenue_usd": 130497000000,
+          "revenue_yoy_pct": 114.2,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 75.0,
+          "operating_income_usd": 81453000000,
+          "net_income_usd": 72880000000,
+          "fcf_usd": 60853000000,
+          "eps_diluted": 2.94,
+          "quality_note_zh": "SEC 10-K（2024-01-29 至 2025-01-26，申报日 2026-02-25）"
+        }
+      ],
+      "annualized_revenue_usd": 215938000000,
+      "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2026-01-25）",
+      "segments": [],
+      "capital_and_commitments": [
+        {
+          "label": "自由现金流规模",
+          "value_zh": "FY2026 全年 966.76 亿美元（FY2027 Q1 单季 485.87 亿美元）",
+          "note_zh": "SEC 10-K/10-Q 披露高毛利轻晶圆制造模式带来极强现金转化能力"
+        }
+      ],
+      "events": [
+        {
+          "date": "2024-06-10",
+          "title": "1 拆 10 正向拆股除权交易",
+          "kind": "split",
+          "impact_zh": "已生效；提升二级市场与期权链流动性，SEC 后续季报/年报均按拆股后股本披露"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "单季毛利率与新架构量产爬坡",
+          "current_zh": "FY2027 Q2 毛利率 75.0%（FY2026 全年 71.1%）",
+          "why_zh": "毛利率变化直接反映新一代机柜级算力平台良率与定价权"
+        },
+        {
+          "metric": "营收增速与超大规模云厂商资本开支周期",
+          "current_zh": "FY2027 Q2 单季营收 962.21 亿美元（同比 +105.9%），营业利润 637.34 亿美元",
+          "why_zh": "核心收入高度绑定头部云厂商 AI 资本开支，需跟踪下游资本开支指引拐点"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q 披露 FY2027 Q2 单季营收达 962.21 亿美元（同比 +105.9%），毛利率维持 75.0%，单季净利 596.88 亿美元",
+        "CUDA 软件生态与网络/机柜全栈协同构筑高转换成本，FY2026 全年自由现金流达 966.76 亿美元"
+      ],
+      "bear_facts": [
+        "数据中心收入高度集中于少数超大规模云客户，且下游自研 ASIC 芯片持续推进",
+        "地缘出口管制与先进封装供应链产能波动可能阶段性影响地区出货与毛利率"
+      ]
+    },
+    "GOOGL": {
+      "symbol": "GOOGL",
+      "archetype": "mega_cap_platform",
+      "archetype_zh": "全球搜索与云 AI 巨头 · 三类股架构",
+      "updated_at": "2026-12-07",
+      "corporate_actions": {
+        "ipo_date": "2004-08-19",
+        "ipo_price": null,
+        "lockup_end": null,
+        "share_structure_zh": "三类普通股架构（Class A 代码 GOOGL 每股 1 票、创始团队持有 Class B 每股 10 票、无表决权 Class C 代码 GOOG）；跨源核对总市值须合并全部三类股本，切勿仅用 Class A 股本估算",
+        "splits": [
+          {
+            "effective_date": "2022-07-18",
+            "ratio": 20.0,
+            "note_zh": "1 拆 20 股票股利拆股（Class A/B/C 同步除权）"
+          }
+        ]
+      },
+      "last_filing": {
+        "form": "10-Q",
+        "period_end": "2026-09-30",
+        "filed": "2026-10-29",
+        "url": "https://www.sec.gov/edgar/browse/?CIK=0001652044",
+        "note_zh": "SEC EDGAR 最近申报 10-Q（报告期末 2026-09-30，申报日 2026-10-29）"
+      },
+      "periods": [
+        {
+          "period": "2026 Q3",
+          "period_end": "2026-09-30",
+          "form": "10-Q",
+          "revenue_usd": 127577000000,
+          "revenue_yoy_pct": 24.7,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": 40576000000,
+          "net_income_usd": 26468000000,
+          "fcf_usd": null,
+          "eps_diluted": 2.12,
+          "quality_note_zh": "SEC 10-Q（2026-07-01 至 2026-09-30，申报日 2026-10-29）"
+        },
+        {
+          "period": "2026 Q2",
+          "period_end": "2026-06-30",
+          "form": "10-Q",
+          "revenue_usd": 119796000000,
+          "revenue_yoy_pct": 24.2,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": 40770000000,
+          "net_income_usd": 112193000000,
+          "fcf_usd": null,
+          "eps_diluted": 9.11,
+          "quality_note_zh": "SEC 10-Q（2026-04-01 至 2026-06-30，申报日 2026-07-23）"
+        },
+        {
+          "period": "FY2025 全年",
+          "period_end": "2025-12-31",
+          "form": "10-K",
+          "revenue_usd": 402836000000,
+          "revenue_yoy_pct": 15.1,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": 129039000000,
+          "net_income_usd": 132170000000,
+          "fcf_usd": 73266000000,
+          "eps_diluted": 10.81,
+          "quality_note_zh": "SEC 10-K（2025-01-01 至 2025-12-31，申报日 2026-02-05）"
+        },
+        {
+          "period": "FY2024 全年",
+          "period_end": "2024-12-31",
+          "form": "10-K",
+          "revenue_usd": 350018000000,
+          "revenue_yoy_pct": 13.9,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": 112390000000,
+          "net_income_usd": 100118000000,
+          "fcf_usd": 72764000000,
+          "eps_diluted": 8.04,
+          "quality_note_zh": "SEC 10-K（2024-01-01 至 2024-12-31，申报日 2025-02-05）"
+        }
+      ],
+      "annualized_revenue_usd": 402836000000,
+      "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-12-31）",
+      "segments": [],
+      "capital_and_commitments": [
+        {
+          "label": "三类股本合并口径提示",
+          "value_zh": "Class A (GOOGL) + Class B + Class C (GOOG)",
+          "note_zh": "对比第三方估值数据源时须确认采用全集团合并总股本，避免低估总市值"
+        },
+        {
+          "label": "年度自由现金流基准",
+          "value_zh": "FY2025 732.66 亿美元（FY2024 727.64 亿美元）",
+          "note_zh": "SEC 10-K 经审计现金流；AI 数据中心资本开支攀升直接影响自由现金流弹性"
+        }
+      ],
+      "events": [
+        {
+          "date": "2022-07-18",
+          "title": "1 拆 20 股票股利除权交易",
+          "kind": "split",
+          "impact_zh": "已生效；三类普通股同步拆分，SEC 历史每股数据均已完成追溯复权"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "营业利润与非经常性股权投资重估剔除",
+          "current_zh": "2026 Q3 营收 1,275.77 亿美元（同比 +24.7%），营业利润 405.76 亿美元",
+          "why_zh": "2026 Q2 净利润（1,121.93 亿美元）显著高于营业利润（407.70 亿美元），受账面股权投资公允价值变动影响，看营业利润更能反映核心主业"
+        },
+        {
+          "metric": "AI 基础设施资本开支与 Google Cloud 利润率",
+          "current_zh": "FY2025 全年营收 4,028.36 亿美元，自由现金流 732.66 亿美元",
+          "why_zh": "跟踪自研 TPU 与数据中心折旧爬坡是否能被云业务与搜索商业化增速覆盖"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q 显示 2026 Q3 单季营收 1,275.77 亿美元（同比 +24.7%），单季营业利润达 405.76 亿美元，现金流底盘深厚",
+        "搜索、YouTube、Android 与 Google Cloud 全栈布局叠加自研 TPU 算力基础设施，具备规模与成本协同"
+      ],
+      "bear_facts": [
+        "欧美反垄断诉讼与生态救济措施仍存在结构性监管不确定性",
+        "AI 数据中心资本开支高企叠加生成式 AI 对传统搜索广告形态的长期演进挑战，需持续观察投入产出比"
+      ]
+    },
+    "TSLA": {
+      "symbol": "TSLA",
+      "archetype": "auto_energy_ai",
+      "archetype_zh": "电动车 · 储能 · 自动驾驶高波标的",
+      "updated_at": "2026-12-07",
+      "corporate_actions": {
+        "ipo_date": "2010-06-29",
+        "ipo_price": 17.0,
+        "lockup_end": null,
+        "share_structure_zh": "单一普通股架构；历史经历 2020-08-31（1 拆 5）与 2022-08-25（1 拆 3）累计 15 倍正向拆股（原始 IPO 发行价 $17.00 复权后约 $1.13）",
+        "splits": [
+          {
+            "effective_date": "2020-08-31",
+            "ratio": 5.0,
+            "note_zh": "1 拆 5 股票股利拆股"
+          },
+          {
+            "effective_date": "2022-08-25",
+            "ratio": 3.0,
+            "note_zh": "1 拆 3 股票股利拆股（累计较 IPO 复权 15 倍）"
+          }
+        ]
+      },
+      "last_filing": {
+        "form": "10-Q",
+        "period_end": "2026-09-30",
+        "filed": "2026-10-22",
+        "url": "https://www.sec.gov/edgar/browse/?CIK=0001318605",
+        "note_zh": "SEC EDGAR 最近申报 10-Q（报告期末 2026-09-30，申报日 2026-10-22）"
+      },
+      "periods": [
+        {
+          "period": "2026 Q3",
+          "period_end": "2026-09-30",
+          "form": "10-Q",
+          "revenue_usd": 28046000000,
+          "revenue_yoy_pct": -0.2,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 19.6,
+          "operating_income_usd": 718000000,
+          "net_income_usd": 787000000,
+          "fcf_usd": null,
+          "eps_diluted": 0.22,
+          "quality_note_zh": "SEC 10-Q（2026-07-01 至 2026-09-30，申报日 2026-10-22）"
+        },
+        {
+          "period": "2026 Q2",
+          "period_end": "2026-06-30",
+          "form": "10-Q",
+          "revenue_usd": 28236000000,
+          "revenue_yoy_pct": 25.5,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 16.8,
+          "operating_income_usd": 398000000,
+          "net_income_usd": 1114000000,
+          "fcf_usd": null,
+          "eps_diluted": 0.32,
+          "quality_note_zh": "SEC 10-Q（2026-04-01 至 2026-06-30，申报日 2026-07-23）"
+        },
+        {
+          "period": "FY2025 全年",
+          "period_end": "2025-12-31",
+          "form": "10-K",
+          "revenue_usd": 94827000000,
+          "revenue_yoy_pct": -2.9,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 18.0,
+          "operating_income_usd": 4355000000,
+          "net_income_usd": 3794000000,
+          "fcf_usd": 6220000000,
+          "eps_diluted": 1.08,
+          "quality_note_zh": "SEC 10-K（2025-01-01 至 2025-12-31，申报日 2026-01-29）"
+        },
+        {
+          "period": "FY2024 全年",
+          "period_end": "2024-12-31",
+          "form": "10-K",
+          "revenue_usd": 97690000000,
+          "revenue_yoy_pct": 0.9,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 17.9,
+          "operating_income_usd": 7076000000,
+          "net_income_usd": 7091000000,
+          "fcf_usd": 3581000000,
+          "eps_diluted": 2.04,
+          "quality_note_zh": "SEC 10-K（2024-01-01 至 2024-12-31，申报日 2026-01-29）"
+        }
+      ],
+      "annualized_revenue_usd": 94827000000,
+      "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-12-31）",
+      "segments": [],
+      "capital_and_commitments": [
+        {
+          "label": "年度自由现金流",
+          "value_zh": "FY2025 62.20 亿美元（FY2024 35.81 亿美元）",
+          "note_zh": "SEC 10-K 经审计口径；储能放量与营运资金改善支撑正自由现金流"
+        }
+      ],
+      "events": [
+        {
+          "date": "2022-08-25",
+          "title": "1 拆 3 股票股利除权交易",
+          "kind": "split",
+          "impact_zh": "已生效；叠加 2020 年 1 拆 5 合计 15 倍复权"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "综合毛利率与单季营业利润修复",
+          "current_zh": "2026 Q3 毛利率 19.6%（较 Q2 的 16.8% 回升），单季营业利润 7.18 亿美元",
+          "why_zh": "价格竞争环境下毛利率与营业利润率直接决定整车制造盈利底盘"
+        },
+        {
+          "metric": "营收增速拐点与储能/软件商业化进度",
+          "current_zh": "2026 Q3 营收 280.46 亿美元（同比 -0.2%），FY2025 全年营收 948.27 亿美元",
+          "why_zh": "整车增速放缓阶段，储能与 FSD/Robotaxi 兑现节奏是估值弹性核心变量"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q 显示 2026 Q3 综合毛利率回升至 19.6%（Q2 为 16.8%），FY2025 全年自由现金流达 62.20 亿美元",
+        "兼具全球新能源整车制造、Megapack 储能扩张与端到端自动驾驶算力生态，期权与正股流动性处于全市场第一梯队"
+      ],
+      "bear_facts": [
+        "SEC 财报显示 FY2025 全年营收同比 -2.9%、2026 Q3 营收同比 -0.2%，传统汽车业务面临全球竞争与价格压力",
+        "营业利润率较历史高点显著收缩（2026 Q3 营业利润 7.18 亿美元），新业务商业化落地时间表存在波动风险"
       ]
     }
   }
