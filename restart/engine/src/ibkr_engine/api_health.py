@@ -31,7 +31,7 @@ HEAL_COOLDOWN_SEC = 15.0
 ESCALATE_354_WINDOW_SEC = 60.0
 ESCALATE_354_MIN_STREAMS = 3
 
-_INFO_CODES = frozenset({2104, 2106, 2107, 2108, 2119, 2158})
+_INFO_CODES = frozenset({2100, 2104, 2106, 2107, 2108, 2119, 2150, 2158})
 _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     200: ("contract_def", "warn", "检查合约代码/主交易所或是否误用已废弃的 OVERNIGHT 路由，优先改用 SMART"),
     201: ("exchange_rule_reject", "alarm", "委托被交易所/券商拒单（检查盘外 LULD ±20% 价格带、订单类型与 TIF 规则）"),
@@ -40,6 +40,11 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     413: ("deprecated_or_invalid_param", "warn", "whatIf 预览参数校验失败，核查 transmit 与合约字段"),
     148: ("deprecated_or_invalid_param", "warn", "条件单与当前订单类型不兼容（IB Error 148）"),
     321: ("deprecated_or_invalid_param", "alarm", "IB API 请求参数校验失败（可能为上游接口字段变更或只读模式拒收）"),
+    2109: ("order_attribute_notice", "hint", "盘外交易属性（Outside RTH）在当前委托上被忽略"),
+    2137: ("order_attribute_notice", "hint", "同标的反向挂单交叉提示（Cross Side Warning）"),
+    2148: ("margin_notice", "warn", "账户维持保证金合规，但保证金缓冲（Margin Cushion）低于要求上方 10%"),
+    2168: ("deprecated_or_invalid_param", "warn", "检测到已废弃订单属性 EtradeOnly"),
+    2169: ("deprecated_or_invalid_param", "warn", "检测到已废弃订单属性 FirmQuoteOnly"),
     10268: ("deprecated_or_invalid_param", "alarm", "检测到已废弃订单属性 eTradeOnly，请检查 OutboundOrder 兼容层"),
     10269: ("deprecated_or_invalid_param", "alarm", "检测到已废弃订单属性 firmQuoteOnly，请检查 OutboundOrder 兼容层"),
     354: ("subscription_perm", "hint", "该标的无实时行情权限或路由已废弃，已单流隔离避免污染全局实时通道"),
@@ -66,6 +71,26 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
 }
 
 _SPAN_RE = re.compile(r"(\d{8}):(\d{4})-(?:(\d{8}):)?(\d{4})")
+_ACCOUNT_ID_RE = re.compile(r"\b(?:DU|DF|[DUF])\d{5,}\b")
+_IB2148_TTL_SEC = 12 * 3600.0
+
+
+def _redact_account_ids(text: str) -> str:
+    return _ACCOUNT_ID_RE.sub("[账户]", str(text or ""))
+
+
+def _is_recent_iso(iso_text: str, *, ttl_sec: float = _IB2148_TTL_SEC, now_utc: datetime | None = None) -> bool:
+    s = str(iso_text or "").strip()
+    if not s:
+        return True
+    try:
+        dt_val = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt_val.tzinfo is None:
+            dt_val = dt_val.replace(tzinfo=timezone.utc)
+        now = now_utc or datetime.now(timezone.utc)
+        return (now - dt_val).total_seconds() <= ttl_sec
+    except Exception:
+        return True
 
 
 def _now_iso() -> str:
@@ -154,6 +179,11 @@ class ApiHealthTracker:
                     if known is not None and rec.get("category") == "unknown_new_code":
                         rec["category"], rec["severity"], rec["remediation_zh"] = known
                         migrated = True
+                raw_msg = str(rec.get("sample_message") or "")
+                clean_msg = _redact_account_ids(raw_msg)
+                if clean_msg != raw_msg:
+                    rec["sample_message"] = clean_msg[:240]
+                    migrated = True
                 self._anomalies[str(rec["key"])] = rec
         heals = raw.get("heal_history")
         if isinstance(heals, list):
@@ -385,7 +415,7 @@ class ApiHealthTracker:
                     "count": 1,
                     "first_at": now,
                     "last_at": now,
-                    "sample_message": str(message or "")[:240],
+                    "sample_message": _redact_account_ids(message)[:240],
                     "auto_fix_applied": str(auto_fix_applied or ""),
                     "remediation_zh": remediation,
                 }
@@ -397,7 +427,7 @@ class ApiHealthTracker:
                 rec["count"] = int(prev.get("count") or 0) + 1
                 rec["last_at"] = now
                 if message:
-                    rec["sample_message"] = str(message)[:240]
+                    rec["sample_message"] = _redact_account_ids(message)[:240]
                 if auto_fix_applied:
                     rec["auto_fix_applied"] = str(auto_fix_applied)
             self._anomalies[key] = rec
@@ -439,19 +469,20 @@ class ApiHealthTracker:
                     "count": 1,
                     "first_at": now,
                     "last_at": now,
-                    "sample_message": str(message or "")[:240],
+                    "sample_message": _redact_account_ids(message)[:240],
                     "auto_fix_applied": str(auto_fix_applied or ""),
                     "remediation_zh": str(remediation_zh or "核查对应依赖服务版本与返回字段契约"),
                 }
             else:
                 rec = dict(prev)
-                rec["category"] = category
+                rec["category"] = "external_contract"
                 rec["severity"] = severity
-                rec["remediation_zh"] = remediation
+                if remediation_zh:
+                    rec["remediation_zh"] = str(remediation_zh)
                 rec["count"] = int(prev.get("count") or 0) + 1
                 rec["last_at"] = now
                 if message:
-                    rec["sample_message"] = str(message)[:240]
+                    rec["sample_message"] = _redact_account_ids(message)[:240]
                 if auto_fix_applied:
                     rec["auto_fix_applied"] = str(auto_fix_applied)
             self._anomalies[key] = rec
@@ -507,9 +538,19 @@ class ApiHealthTracker:
             self._save_disk_locked()
         return entry
 
-    def alarm_items(self) -> list[dict[str, Any]]:
-        """将未决契约漂移或未知新错误码转为面板告警项。"""
+    def known_retired_unknown_keys(self) -> list[str]:
+        """返回所有已纳管 IB 状态码对应的历史 api-unknown:* 告警键，供重启同步自动退役。"""
+        return [f"api-unknown:{c}" for c in sorted(_INFO_CODES | set(_CODE_TAXONOMY))]
+
+    def alarm_items(
+        self,
+        *,
+        has_engine_margin_alarm: bool = False,
+        cushion: float | None = None,
+    ) -> list[dict[str, Any]]:
+        """将未决契约漂移、IB 2148 保证金缓冲提醒或未知新错误码转为面板告警项。"""
         out: list[dict[str, Any]] = []
+        has_ib2148 = False
         with self._lock:
             for code, item in self._drifts.items():
                 out.append(
@@ -530,6 +571,22 @@ class ApiHealthTracker:
                             "message": f"捕获未知 API 错误码 {rec.get('code')}：{rec.get('sample_message')}",
                         }
                     )
+                elif (
+                    not has_ib2148
+                    and rec.get("source") == "ibkr"
+                    and str(rec.get("code") or "") == "2148"
+                    and _is_recent_iso(str(rec.get("last_at") or ""))
+                ):
+                    has_ib2148 = True
+        if has_ib2148 and (not has_engine_margin_alarm) and (cushion is None or float(cushion) < 0.105):
+            out.append(
+                {
+                    "key": "ib-2148:cushion",
+                    "code": 2148,
+                    "kind": "alarm",
+                    "message": "账户保证金缓冲低于要求上方 10%（IB 2148，当前账户仍维持合规）",
+                }
+            )
         return out
 
     def summary(self) -> dict[str, Any]:

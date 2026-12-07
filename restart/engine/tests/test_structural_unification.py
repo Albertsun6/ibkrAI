@@ -246,13 +246,20 @@ def test_architecture_invariants_across_repo():
     from ibkr_engine.ib.ibapi_options_pool import IbapiOptionsPoolMixin
     from ibkr_engine.ib.ibapi_orders_execs import IbapiOrdersExecsMixin
     from ibkr_engine.ib.ibapi_portfolio import IbapiPortfolioMixin
+    from ibkr_engine.ib.ibapi_whatif_contracts import IbapiWhatIfContractsMixin
     from ibkr_engine.store_ledger_reports import EngineLedgerReportsMixin
     from ibkr_engine.store_notices_events import EngineNoticesEventsMixin
 
     def _own_methods(cls) -> set[str]:
         return {k for k, v in cls.__dict__.items() if callable(v) and not k.startswith("__")}
 
-    ib_mixins = [IbapiPortfolioMixin, IbapiOrdersExecsMixin, IbapiOptionsPoolMixin, IbapiBookTapeMixin]
+    ib_mixins = [
+        IbapiPortfolioMixin,
+        IbapiOrdersExecsMixin,
+        IbapiOptionsPoolMixin,
+        IbapiBookTapeMixin,
+        IbapiWhatIfContractsMixin,
+    ]
     for i, a in enumerate(ib_mixins):
         for b in ib_mixins[i + 1 :]:
             overlap = _own_methods(a) & _own_methods(b)

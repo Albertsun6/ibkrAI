@@ -200,6 +200,29 @@
     var dtTools = window.DeskTable
       ? '<button type="button" class="btn" data-scr-cols data-dt-cols-btn>列设置</button><button type="button" class="btn" data-scr-csv>导出 CSV</button>'
       : "";
+    var scrTblState = window.DeskTable ? DeskTable.getState("screener", SCR_SCHEMA) : { order: [], hidden: [], widths: {} };
+    var scrHeadHtml = (window.DeskTable && DeskTable.renderHeaderHtml)
+      ? DeskTable.renderHeaderHtml(scrVis, scrTblState, scrSort, {
+          colWidth: function (c, st) { return DeskTable.colWidth(c, st, c.k === "sel" ? 36 : (c.k === "name" ? 168 : 96)); },
+          resizable: true,
+          sortable: function (c) { return c.k !== "sel"; },
+          sortAttr: "data-scr-sort"
+        })
+      : "<tr>" + scrVis.map(function (c) {
+          var ind = window.DeskTable ? DeskTable.sortIndicator(scrSort, c.k) : "";
+          return '<th data-k="' + c.k + '"' + (c.k !== "sel" ? ' data-scr-sort="' + c.k + '"' : "") + (c.l ? ' class="l"' : "") + ">" + esc(c.t + ind) + "</th>";
+        }).join("") + "</tr>";
+    var scrBodyHtml = (window.DeskTable && DeskTable.renderBodyHtml)
+      ? DeskTable.renderBodyHtml(slice, scrVis, scrTblState, {
+          colWidth: function (c, st) { return DeskTable.colWidth(c, st, c.k === "sel" ? 36 : (c.k === "name" ? 168 : 96)); },
+          rowAttrs: function (row) { return { symbol: row.symbol || "" }; },
+          renderCell: function (row, c) { return { html: c.html(row) }; }
+        })
+      : slice.map(function (row) {
+          return '<tr data-symbol="' + esc(row.symbol) + '">' + scrVis.map(function (c) {
+            return "<td" + (c.l ? ' class="l"' : "") + ">" + c.html(row) + "</td>";
+          }).join("") + "</tr>";
+        }).join("");
     host.innerHTML = '<div class="scard"><div class="scr-h"><button type="button" class="bk" data-s="back">返回</button><h1>筛选器</h1>' +
       '<button type="button" class="btn on" data-s="scan"' + (busy ? " disabled" : "") + '>' + (busy ? "扫描中…" : "手动扫描") + '</button>' +
       '<button type="button" class="btn' + (host._cfgOpen ? " on" : "") + '" data-s="cfg">阈值设置</button>' +
@@ -221,17 +244,24 @@
       '<div class="rng">流动性分 <input data-r="liq" data-i="0" value="' + esc((scrState.liq || ["", ""])[0]) + '"> ~ <input data-r="liq" data-i="1" value="' + esc((scrState.liq || ["", ""])[1]) + '"></div>' +
       '<div class="rng">市盈率 <input data-r="pe" data-i="0" value="' + esc((scrState.pe || ["", ""])[0]) + '"> ~ <input data-r="pe" data-i="1" value="' + esc((scrState.pe || ["", ""])[1]) + '"></div>' +
       '<div class="rng">股息率 <input data-r="dy" data-i="0" value="' + esc((scrState.dy || ["", ""])[0]) + '"> ~ <input data-r="dy" data-i="1" value="' + esc((scrState.dy || ["", ""])[1]) + '"> %</div></div>' +
-      '<div class="scard"><div class="rhead">符合条件的证券 <b>' + all.length + '</b> / ' + rows.length + scanTag + ' <button type="button" class="btn" data-s="add">添加到关注</button>' + dtTools + pagerHtml + '</div><div class="tablewrap"><table class="rt qt" id="scr-tbl"><thead id="scr-th"><tr>' +
-      scrVis.map(function (c) {
-        var ind = window.DeskTable ? DeskTable.sortIndicator(scrSort, c.k) : "";
-        return '<th data-k="' + c.k + '"' + (c.k !== "sel" ? ' data-scr-sort="' + c.k + '"' : "") + (c.l ? ' class="l"' : "") + ">" + esc(c.t + ind) + "</th>";
-      }).join("") +
-      '</tr></thead><tbody id="scr-tb">' +
-      slice.map(function (row) {
-        return '<tr data-symbol="' + esc(row.symbol) + '">' + scrVis.map(function (c) {
-          return "<td" + (c.l ? ' class="l"' : "") + ">" + c.html(row) + "</td>";
-        }).join("") + "</tr>";
-      }).join("") + "</tbody></table></div></div>";
+      '<div class="scard"><div class="rhead">符合条件的证券 <b>' + all.length + '</b> / ' + rows.length + scanTag + ' <button type="button" class="btn" data-s="add">添加到关注</button>' + dtTools + pagerHtml + '</div><div class="tablewrap"><table class="rt qt" id="scr-tbl"><thead id="scr-th">' +
+      scrHeadHtml + '</thead><tbody id="scr-tb">' + scrBodyHtml + "</tbody></table></div></div>";
+    if (window.DeskTable && DeskTable.bindHeaderInteractions) {
+      var scrTh = document.getElementById("scr-th");
+      if (scrTh) {
+        DeskTable.bindHeaderInteractions(scrTh, {
+          pageId: "screener",
+          schema: SCR_SCHEMA,
+          onSort: function (k) {
+            if (k === "sel") return;
+            var scol = scrCols.filter(function (c) { return c.k === k; })[0];
+            scrState.sort = DeskTable.nextSortState(scrSort, k, !!(scol && scol.absSort));
+            renderScreener(ctx);
+          },
+          onChanged: function () { renderScreener(ctx); }
+        });
+      }
+    }
     host._presets = presets;
     host._checked = host._checked || {};
     host._allRows = all;

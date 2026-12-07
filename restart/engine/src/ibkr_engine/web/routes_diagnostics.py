@@ -8,11 +8,12 @@
 
 from __future__ import annotations
 
+import json
 import secrets
 from typing import Any, Callable
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
 from ibkr_engine.runtime import Engine
@@ -118,3 +119,85 @@ def register_diagnostics_routes(
                 "snapshot": engine.api_health.snapshot(),
             }
         )
+
+
+def register_core_aux_routes(
+    app: FastAPI,
+    engine: Engine,
+    *,
+    news: Any,
+    hub: Any,
+    release_page_streams: Callable[[str], dict],
+    sec_action: Callable[[Request, str], Any],
+    actor_of: Callable[[Request], str],
+    ip_of: Callable[[Request], str],
+) -> None:
+    """注册新闻、消息中心、行情释放与引擎暂停/恢复路由（保持原有 CSRF 守卫不变）。"""
+
+    def _notice_key(body: object) -> str | None:
+        if not isinstance(body, dict):
+            return None
+        key = str(body.get("id") or "").strip()
+        return key or None
+
+    async def _notice_body(request: Request) -> dict:
+        raw = await request.body()
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    @app.post("/logout")
+    def logout() -> dict[str, object]:
+        """退掉这一页的行情线和新闻缓存。没有登录会话。不下单、不改账户。"""
+        hub.clear_detail()
+        lines = release_page_streams("")
+        return {"ok": True, "lines": lines}
+
+    @app.get("/api/market-lines")
+    def api_market_lines() -> dict[str, object]:
+        """页面行情线数量。只读，给内存验收用。"""
+        return {"ok": True, **engine.page_market_lines()}
+
+    @app.get("/api/news")
+    def api_news(refresh: int = 0):
+        """只读新闻列表。合并公开源，按持仓和关注匹配后给出分析字段。"""
+        return news.feed(engine, force=bool(int(refresh)))
+
+    @app.get("/api/news/push")
+    def api_news_push(refresh: int = 0):
+        """重要新闻的短文。只返回 JSON，并写入数据目录。不调用 webhook。"""
+        return news.push(engine, force=bool(int(refresh)))
+
+    @app.get("/api/fill-notices")
+    def api_fill_notices() -> dict[str, object]:
+        return engine.fill_notice_payload()
+
+    @app.post("/api/fill-notices/read")
+    async def api_fill_notices_read(request: Request):
+        engine.mark_message_read(_notice_key(await _notice_body(request)))
+        return engine.fill_notice_payload()
+
+    @app.post("/api/fill-notices/clear")
+    async def api_fill_notices_clear(request: Request):
+        engine.clear_message(_notice_key(await _notice_body(request)))
+        return engine.fill_notice_payload()
+
+    @app.post("/actions/pause")
+    def action_pause(request: Request, csrf_token: str = Form("")):
+        sec = sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
+        engine.pause(actor_of(request), ip_of(request))
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/actions/resume")
+    def action_resume(request: Request, csrf_token: str = Form("")):
+        sec = sec_action(request, csrf_token)
+        if sec is not None:
+            return sec
+        engine.resume(actor_of(request), ip_of(request))
+        return RedirectResponse("/", status_code=303)

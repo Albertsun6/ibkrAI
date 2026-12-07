@@ -14,7 +14,7 @@
 
 - **位置**：[`restart/engine`](restart/engine/README.md)（2026-12-03 已完整迁移至 `~/code/ibkrAI`）
 - **负责人**：炒股小助
-- **状态（2026-12-07 更新）**：已对齐 `origin/main` 最新提交 `f568e07`（PR `#233`–`#243` 及 PR `#2`–`#9` 已全部合入，`ADR-0001`–`ADR-0008` 完整归档）。现行系统通过本机 `launchd`（`com.fengge.ibkr-engine`）常驻运行在 `http://127.0.0.1:8787`（live 模式，连 IB Gateway `4001`）；如需模拟盘试单，按手册以独立目录 `~/.ibkr-engine-paper` 与端口 `8788` 启动，绝不污染 `8787`。已完整落地「大盘高波」选股引擎、Range Pricer v2（日内短周期选权与双向正股触发期权括号联单）、单/双附带括号单与全生命周期挂单归档、三栏交易账本与 Flex 追平、FIFO 配对、SEC 结构化投研档案（`ANT`/`SPCX`/`SNDK`/`IBKR`）、底部悬浮 AI 副驾（Gemini 4 原生多模态 + Tier-0 零模型快车道 + 21 项受控工具 + `AudioWorklet` Live 双工语音 + 既有引擎挂单改撤预览锁）及 `project-optimize` 八维体检技能。
+- **状态（2026-12-07 更新）**：已对齐 `origin/main` 最新提交 `a551b66`+（PR `#233`–`#243` 及 PR `#2`–`#23` 已全部合入，`ADR-0001`–`ADR-0012` 完整归档，GitHub Open Issues 已清零）。现行系统通过本机 `launchd`（`com.fengge.ibkr-engine`）常驻运行在 `http://127.0.0.1:8787`（live 模式，连 IB Gateway `4001`）；如需模拟盘试单，按手册以独立目录 `~/.ibkr-engine-paper` 与端口 `8788` 启动，绝不污染 `8787`。已完整落地「大盘高波」选股引擎、美股 `23×5` 与 API 协议漂移自愈（`ADR-0010`）、IB Gateway 防死锁四层加固（`ADR-0011`）、只读面板 WebSocket Hub 与零轮询期权（`ADR-0012`）、选股/持仓/筛选器/账本统一 `DeskTable` 引擎、Range Pricer v2、本机回环语音下单（`ADR-0009`）、单/双附带括号单与全生命周期挂单归档、三栏交易账本与 Flex 追平、SEC 结构化投研档案、专业分级消息中心、底部悬浮 AI 副驾及 `project-optimize` 八维体检技能。
 - **操作与架构文档**：
   - 完整操作与运维手册：[docs/合天操作手册.md](docs/合天操作手册.md) · [离线交互式网页手册](docs/hetian-manual.html)
   - 业务架构、ADR 与现行架构：[ADR 架构决策索引](docs/adr/README.md) · [ArchiMate 3.2 业务架构图](docs/hetian-business-archimate.html) · [现行架构说明](docs/现行架构.md)
