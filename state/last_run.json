@@ -1933,11 +1933,11 @@
  "major_macro": false,
  "major_macro_note": "already-SHORT prints unchanged; FFIEC CAMELS 12/04 19:35 ET recorded not raised; no new NFP/FOMC/CPI/GDP print this window",
  "prev_premarket": {
-  "trigger": "2026-12-04T13:39:49.465Z",
-  "report": "reports/2026-12-04/premarket-news.md",
-  "commit": "de2ceb88730dd6c4c7fcd35263f646b42a86f572",
-  "window_et": "2026-12-03T17:00/2026-12-04T08:35",
-  "note": "12/04 盘前 ok_degraded SHORT：周五常规完整交易日（官方日历再核）；Mac mini 离线，MacBook 在线但未用其引擎（引擎在 mini），iPhone 离线；持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 78/78（BRK.B 用 BRK-B）；个股 regular 多为周四收盘，本档有周五盘前 1 分钟棒（持仓四只均有；67 只中 60 只有周五盘前棒，AES/BEP/RGLD/SIG/SII/WAL/ZION 无），不能把周四收盘/盘后写成今日盘前；AES 仍无 12/03 官方 16:00 收盘；EDGAR 67/67 hits=29 holdings_filings=0（选股侧 TSLA 8-K Item 5.07 年会投票、AES Form 4 x15，例行 JPM 424B2 与 Form 4，只记不抬持仓）；major_macro=true：本窗首次核到 BLS 11 月就业形势官方印发 USDL-26-1747，08:30 ET，非农 -6,000，失业率 4.0%，9 月与 10 月合计下修 78,000，升格短推；白宫 H.R. 2347 已在收盘后区间 SHORT，datePublished/dateModified 未变，标续；ADP ITEMDATE 仍 2026-12-02 08:15:00 EST、+76,000，已 SHORT 标续；GDPNow 3.1% Updated Dec 01 Next Dec 08 已 SHORT 标续，幻灯片 LM 仍 2026-12-01 15:55:09 GMT、模型表仍 2026-12-01 16:13:58 GMT；ISM/EIA NGS 3,834 Bcf -24/WPSR/H.4.1 12/03 更新/SpaceX IR Trump Account（PDF LM 仍 2026-11-25 19:15:25 GMT）/IBKR 11 月指标均标续或只记；持仓无新硬事件；should_push_user=true wake_parent=true",
+  "trigger": "2026-12-07T13:31:15.481Z",
+  "report": "reports/2026-12-07/premarket-news.md",
+  "commit": "d8ca11f82c66a933e5be973b7dfdba62571b1717",
+  "window_et": "2026-12-04T18:00/2026-12-07T08:35",
+  "note": "12/07 盘前 ok_degraded SHORT：周一常规完整交易日（本档再核 NYSE hours-calendars 与 Nasdaq 假期表；12/24 提前收盘、12/25 圣诞节休市）；三台离线未硬连，持仓沿用 10/10 快照，关注暂不可用（不以 11/25 05:20 HKT 缓存当作本档已读），选股 64 本地副本未现场复核；本档无 Finnhub 密钥文件，未跑 company-news/quote，不伪造计数；Yahoo 79/79（67+11 另加 ^VIX3M 交叉核对）；preMarketPrice 空，周一盘前以 1 分钟 includePrePost 棒为准，对照分母用周五官方收 IBKR 75.04 / INTC 58.51 / NOK 7.915 / SPCX 132.01；EDGAR 67/67 hits=6 holdings_filings=1（SPCX 8-K Item 8.01 07:28 ET 终止与特斯拉潜在合并评估；选股 TSLA 对应 8-K、CRWV S-3ASR+424B2、JPM 424B2 只记不抬）；material_new_holding_event=true → SHORT；major_macro=false（已 SHORT 的 NFP/H.R.2347/ADP/ISM/初请及 GDPNow/EIA/H.4.1 指纹未变；Fed FFIEC/CAMELS 12/04 19:35 ET 稿只记不抬）；should_push_user=true wake_parent=true；intraday_runs 保持 144",
   "silent_or_short": "SHORT"
  },
  "machines": {
@@ -2490,7 +2490,7 @@
  "trigger": "2026-12-04T19:39:34.407Z",
  "run_hkt": "2026-12-05T03:46+08:00",
  "premarket_news_state_tip": "ce4e0dc75998d3ea28121906646cc84273a981e2",
- "premarket_news_state_commit_body": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
+ "premarket_news_state_commit_body": "69b828e078a292a20a88a459fd3de46879912236",
  "state_tip": "282467de37263d30ddd25a5f22f47a1c63c4651b",
  "date": "2026-12-07",
  "trigger_utc": "2026-12-04T14:34:59.043Z",
@@ -5409,5 +5409,6 @@
   "intraday_runs_then": 143
  },
  "premarket_news_wake_parent": true,
- "last_premarket_report_commit": "d8ca11f82c66a933e5be973b7dfdba62571b1717"
+ "last_premarket_report_commit": "d8ca11f82c66a933e5be973b7dfdba62571b1717",
+ "premarket_news_state_body": "69b828e078a292a20a88a459fd3de46879912236"
 }
