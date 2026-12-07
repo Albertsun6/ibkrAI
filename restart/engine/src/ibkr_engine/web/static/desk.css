@@ -1179,8 +1179,10 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
 .mk2 { margin-right: 8px; }
 
 #vBooks .qt .draft-row-actions { display: flex; gap: 4px; justify-content: flex-start; align-items: center; white-space: nowrap; }
-#vBooks .qt .pos-acts { display: flex; gap: 4px; justify-content: flex-end; align-items: center; }
+#desk-tbl .pos-acts,
+#vBooks .qt .pos-acts { display: flex; gap: 4px; justify-content: flex-start; align-items: center; white-space: nowrap; }
 #vBooks .qt .btn { font-size: var(--fs-base); height: 24px; padding: 0 8px; }
+#desk-tbl .pos-btn,
 #vBooks .qt .pos-btn {
   height: 22px;
   padding: 0 7px;
@@ -1192,11 +1194,22 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
   line-height: 20px;
   cursor: pointer;
 }
+#desk-tbl .pos-btn:hover,
 #vBooks .qt .pos-btn:hover { border-color: var(--c-active-line); background: var(--c-hover); }
+#desk-tbl .pos-btn.close,
+#vBooks .qt .pos-btn.close { border-color: var(--c-text-2); color: var(--c-text); font-weight: var(--fw-medium); }
+#desk-tbl .pos-btn.close:hover,
+#vBooks .qt .pos-btn.close:hover { border-color: var(--c-brand); color: var(--c-brand); background: var(--c-hover); }
+#desk-tbl .pos-btn.buy,
 #vBooks .qt .pos-btn.buy { border-color: var(--c-trade-buy); color: var(--c-trade-buy); }
+#desk-tbl .pos-btn.buy:hover,
 #vBooks .qt .pos-btn.buy:hover { background: var(--c-trade-buy-soft); }
+#desk-tbl .pos-btn.sell,
 #vBooks .qt .pos-btn.sell { border-color: var(--c-trade-sell); color: var(--c-trade-sell); }
+#desk-tbl .pos-btn.sell:hover,
 #vBooks .qt .pos-btn.sell:hover { background: var(--c-trade-sell-soft); }
+#desk-tbl .pos-btn.opt,
+#vBooks .qt .pos-btn.opt { border-color: var(--c-brand); color: var(--c-brand); }
 #vBooks .qt tbody tr[data-row-key] { cursor: pointer; }
 #vBooks .qt form.inline { display: inline-flex; margin: 0; }
 #books-side { width: var(--detail-w); }
@@ -1272,6 +1285,17 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+#books-tbl { table-layout: fixed; }
+#books-tbl th[data-k="name"],
+#books-tbl td[data-k="name"] {
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#books-tbl td[data-k="name"] .nmc {
+  width: 100%;
+  min-width: 0;
 }
 #desk-tbl th[data-k="act"],
 #desk-tbl td[data-k="act"] {

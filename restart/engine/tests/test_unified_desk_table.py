@@ -213,16 +213,60 @@ if (mounted.indexOf("IBKR") < 0 && mounted.indexOf("NVDA") < 0) throw new Error(
 DB.close({ keepLines: false });
 if (mounted[mounted.length - 1] !== "RESTORED") throw new Error("expected restoreSharedDetail on close");
 
-// 7) 持仓页已移除冗余行内交易按钮列（收口至统一交易抽屉），代码列统一 .row-star + .stock-link，名称列使用 .nmc
+// 7) 持仓页与选股页共用统一右侧固定「交易」列（平仓/买/卖/期权）、最新价时段标签/跳价闪烁与共享行情列池
 const booksBodyHtml = (DB.open("positions"), el("books-tb").innerHTML);
+const booksHeadHtml = el("books-th").innerHTML;
 if (booksBodyHtml.indexOf("mini-buy") >= 0 || booksBodyHtml.indexOf('class="mini"') >= 0) {
   throw new Error("positions still uses .mini button class: " + booksBodyHtml);
 }
-if (booksBodyHtml.indexOf('class="pos-btn buy"') >= 0) {
-  throw new Error("positions should no longer render row trade buttons: " + booksBodyHtml);
+if (booksHeadHtml.indexOf('data-k="act"') < 0 || booksHeadHtml.indexOf("交易") < 0) {
+  throw new Error("positions header missing unified right-sticky 交易 column: " + booksHeadHtml);
+}
+if (booksHeadHtml.indexOf("最新价") < 0) {
+  throw new Error("positions header should align last column title to 最新价: " + booksHeadHtml);
+}
+if (
+  booksBodyHtml.indexOf('data-book-act="close"') < 0 ||
+  booksBodyHtml.indexOf('data-book-act="buy"') < 0 ||
+  booksBodyHtml.indexOf('data-book-act="sell"') < 0 ||
+  booksBodyHtml.indexOf('data-book-act="opt"') < 0
+) {
+  throw new Error("positions rows missing unified 平仓/买/卖/期权 action buttons: " + booksBodyHtml);
+}
+const totChunk = booksBodyHtml.split('class="tot"')[1] || "";
+if (totChunk.indexOf("data-book-act=") >= 0) {
+  throw new Error("positions total row must not render trade buttons: " + totChunk);
 }
 if (booksBodyHtml.indexOf('class="stock-link"') < 0 || booksBodyHtml.indexOf('class="nmc"') < 0) {
   throw new Error("missing unified cell markup in positions: " + booksBodyHtml);
+}
+
+// 8) 共享行情 Store：盘前时段标签与跳价闪烁 + 共享行情与波动列（换手率/量比/盘前涨跌幅/期权IV）
+const flashed = [];
+const mockLastTd = {
+  offsetWidth: 100,
+  classList: {
+    remove() {},
+    add(c) { flashed.push(c); }
+  }
+};
+window.document.querySelectorAll = (sel) => (sel.indexOf('NVDA') >= 0 ? [mockLastTd] : []);
+DT.ingestMetrics([{ symbol: "NVDA", shares: 1000000, avg_vol: 500000, iv: 42.5 }]);
+DB.onQuotes({ rows: [{ symbol: "NVDA", last: 134.87, pct: -2.5, chg: -3.45, vol: 20000, label: "盘前", pre_pct: -2.5 }] });
+if (el("books-tb").innerHTML.indexOf("134.87 盘前") < 0) {
+  throw new Error("positions did not render unified 最新价 + 盘前 session label: " + el("books-tb").innerHTML);
+}
+DB.onQuotes({ rows: [{ symbol: "NVDA", last: 135.10, pct: -2.3, chg: -3.22, vol: 20000, label: "盘前" }] });
+if (flashed.indexOf("td-flash-up") < 0) {
+  throw new Error("positions did not trigger td-flash-up on price uptick: " + JSON.stringify(flashed));
+}
+const sharedCols = DB.posSchema.columns.filter((c) => c.group === "共享行情与波动").map((c) => c.k);
+["turn", "vr", "prePct", "iv"].forEach((k) => {
+  if (sharedCols.indexOf(k) < 0) throw new Error("POS_SCHEMA missing shared market column: " + k);
+});
+DT.setState("positions", { hidden: DB.posSchema.columns.filter((c) => ["symbol", "name", "last", "turn", "vr", "iv"].indexOf(c.k) < 0 && !c.pin).map((c) => c.k) }, DB.posSchema);
+if (el("books-tb").innerHTML.indexOf("2.00%") < 0 || el("books-tb").innerHTML.indexOf("42.5%") < 0) {
+  throw new Error("positions shared market columns (turn/iv) did not compute from shared store: " + el("books-tb").innerHTML);
 }
 
 console.log("ok");
