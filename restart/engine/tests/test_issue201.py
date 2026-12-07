@@ -100,9 +100,9 @@ def test_price_change_letter_and_depth_metrics():
     cells = _block("#desk-tbl th,\n#desk-tbl td")
     assert "font-size: var(--fs-base)" in cells
     letter = _block(".lg")
-    assert "font-size: 9px" in letter
+    assert "width: 22px" in letter
+    assert "font-size: var(--fs-sm)" in letter
     assert "font-weight: 700" in letter
-    assert "letter-spacing: -0.3px" in letter
     depth = _block(".lv, .tk")
     assert "height: var(--book-row-h)" in depth
     assert "font-size: var(--fs-detail)" in depth

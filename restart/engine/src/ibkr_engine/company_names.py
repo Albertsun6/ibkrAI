@@ -12,9 +12,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import re
 from typing import Any
 
 import yaml
+
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_PAREN_ZH_RE = re.compile(r"[（(]([^（）()]*[\u4e00-\u9fff][^（）()]*)[）)]")
+_ZH_SUFFIXES = (
+    "集团股份有限公司",
+    "股份有限公司",
+    "控股有限公司",
+    "技术有限公司",
+    "集团有限公司",
+    "技术公司",
+    "有限公司",
+    "母公司 Alphabet",
+    "母公司Alphabet",
+)
+_EN_NOISE_RE = re.compile(
+    r"\b(?:holdings?|corporation|corp\.?|incorporated|inc\.?|company|co\.?|companies|"
+    r"group|limited|ltd\.?|plc|n\.v\.?|s\.a\.?|s\.e\.?|l\.p\.?|lp|partners|platforms|"
+    r"technologies|technology|common|stock|shares|adr|class\s+[abc])\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -131,6 +152,65 @@ def display_company_name(entry: CompanyName | None) -> str:
     if entry.en.strip():
         return entry.en.strip()
     return ""
+
+
+def _shorten_zh(text: str) -> str:
+    s = (text or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"[（(][^（）()]*[）)]", "", s).strip()
+    for suf in _ZH_SUFFIXES:
+        if s.endswith(suf) and len(s) > len(suf):
+            s = s[: -len(suf)].strip()
+    if len(s) > 3 and s.endswith("公司"):
+        s = s[:-2].strip()
+    return s
+
+
+def _shorten_en(text: str) -> str:
+    s = (text or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"[（(][^（）()]*[）)]", "", s)
+    s = s.split(",", 1)[0].strip()
+    s = re.sub(r"^the\s+", "", s, flags=re.IGNORECASE).strip()
+    s = _EN_NOISE_RE.sub(" ", s)
+    s = re.sub(r"[.,&]+$", "", s).strip()
+    words = [w for w in re.split(r"\s+", s) if w and w not in ("&", "-")]
+    if not words:
+        return (text or "").strip()
+    return " ".join(words[:2])
+
+
+def short_company_name(
+    symbol: str = "",
+    zh: str = "",
+    en: str = "",
+    raw: str = "",
+    table: dict[str, CompanyName] | None = None,
+) -> str:
+    """列表名称列专用简称：优先中文简称，无中文时提取精简英文简称。"""
+    zh_s = (zh or "").strip()
+    en_s = (en or "").strip()
+    raw_s = (raw or "").strip()
+    if not zh_s and raw_s:
+        m = _PAREN_ZH_RE.search(raw_s)
+        if m:
+            zh_s = m.group(1).strip()
+        elif _CJK_RE.search(raw_s):
+            zh_s = raw_s
+    if not zh_s and symbol and table:
+        entry = lookup_company(symbol, table)
+        if entry.zh:
+            zh_s = entry.zh
+        elif not en_s and entry.en:
+            en_s = entry.en
+    if zh_s:
+        return _shorten_zh(zh_s) or zh_s
+    src_en = en_s or raw_s
+    if src_en:
+        return _shorten_en(src_en) or src_en
+    return (symbol or "").strip().upper()
 
 
 def contract_label(symbol: str, sec_type: str, local_symbol: str, expiry: str, strike: float, right: str) -> str:

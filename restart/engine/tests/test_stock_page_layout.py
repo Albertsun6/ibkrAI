@@ -44,8 +44,7 @@ def test_stock_side_order_is_price_then_ticket_then_quote_grid():
     assert side.index('class="px') < side.index('id="s-ticket"') < side.index('id="s-detail-facts"')
     assert "data-compact" not in side
     assert "DeskLongbridge.factsHtml" in side
-    mount = _slice(JS, "function mountTicket", "function openDetail")
-    assert "data-compact" not in mount
+    assert "tradeSlotHtml(" in side
     compact = _slice(TICKET, 'if (root.dataset.compact === "1")', "let f = optionBoxHtml();")
     assert "数量" in compact and "价格" in compact and ">预览核对</button>" in compact
     assert "高级选项" not in compact
@@ -282,16 +281,11 @@ vm.runInThisContext(fs.readFileSync(process.env.TICKET_JS, "utf8"), { filename: 
   if (!(px >= 0 && px < ticketAt && ticketAt < factsAt)) fail("右栏顺序不是价格、下单、行情网格 " + html.slice(0, 240));
   if (html.indexOf("今开") < 0 || html.indexOf("市净率") < 0) fail("行情网格缺行");
   if (html.indexOf(">--<") < 0) fail("空行情没有 --");
-  const host = byId["s-ticket"].children[0];
-  if (!host || host.dataset.compact === "1") fail("个股右栏下单区没有解开完整功能");
-  const ot = host.children[0];
-  if (!ot || ot.innerHTML.indexOf("买入") < 0 || ot.innerHTML.indexOf("卖出") < 0) fail("买卖按钮不在价格下");
-  if (ot.innerHTML.indexOf("数量") >= 0) fail("没点就展开了下单区");
-  const click = (ot.listeners.click || [])[0];
-  if (!click) fail("下单区没有点击");
-  click({ target: { closest() { return { dataset: { o: "side", v: "buy" }, disabled: false }; } } });
-  if (ot.innerHTML.indexOf("订单类型") < 0 || ot.innerHTML.indexOf("数量") < 0 || ot.innerHTML.indexOf("价格") < 0 || ot.innerHTML.indexOf("高级选项") < 0) {
-    fail("展开后不是完整下单区 " + ot.innerHTML);
+  if (html.indexOf("买入") < 0 || html.indexOf("卖出") < 0 || html.indexOf("期权交易") < 0) {
+    fail("个股右栏统一交易动作条缺失买入/卖出/期权交易 " + html);
+  }
+  if (html.indexOf('data-trade-drawer="buy"') < 0 || html.indexOf('data-trade-drawer="opt"') < 0) {
+    fail("个股右栏交易动作条未绑定统一抽屉入口 " + html);
   }
 
   global.DeskPanel.toggleSide();

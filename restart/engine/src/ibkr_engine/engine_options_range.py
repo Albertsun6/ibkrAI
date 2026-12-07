@@ -186,6 +186,8 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
     )
 
     exp_list: list[tuple[str, int]] = []
+    auto_relaxed_exp: str = ""
+    all_future_exps: list[tuple[str, int]] = []
     for raw_exp in params.get("expirations") or []:
         s = str(raw_exp).replace("-", "").strip()
         if len(s) != 8 or not s.isdigit():
@@ -195,15 +197,39 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
         except ValueError:
             continue
         dte = (d - today_et).days
-        if dte < 0 or dte > cfg.max_dte:
+        if dte < 0:
             continue
         if want_expiry and s != want_expiry:
             continue
         if dte == 0 and not include_0dte:
             continue
+        all_future_exps.append((s, dte))
+        if dte > cfg.max_dte:
+            continue
         exp_list.append((s, dte))
         if len(exp_list) >= cfg.max_expiries:
             break
+
+    if not exp_list and not want_expiry and cfg.max_dte > 0 and all_future_exps:
+        fallback_exps = [(s, dte) for s, dte in all_future_exps if dte <= max(14, cfg.max_dte)]
+        if not fallback_exps:
+            fallback_exps = all_future_exps[:1]
+        exp_list = fallback_exps[: cfg.max_expiries]
+        if exp_list:
+            auto_relaxed_exp = f"{exp_list[0][0]}（{exp_list[0][1]}D）"
+            effective_max_dte = max(cfg.max_dte, max(d for _, d in exp_list))
+            cfg = PricerConfig(
+                hold_fraction=cfg.hold_fraction,
+                entry_wait_fraction=cfg.entry_wait_fraction,
+                include_0dte=cfg.include_0dte,
+                allow_extreme_range=cfg.allow_extreme_range,
+                include_earnings=cfg.include_earnings,
+                qty=cfg.qty,
+                budget_usd=cfg.budget_usd,
+                max_dte=effective_max_dte,
+                target_strike=cfg.target_strike,
+                right_filter=cfg.right_filter,
+            )
 
     if not exp_list:
         return {"ok": False, "error": f"{sym} 在当前约束（DTE ≤ {cfg.max_dte}{'，含0DTE' if include_0dte else '，不含0DTE'}）下无可选到期日"}
@@ -269,12 +295,23 @@ def analyze_intraday_option_range(rt: Any, raw: dict[str, Any]) -> dict[str, Any
 
     if range_truncated:
         result.setdefault("notes", []).append("高低点覆盖行权价超过 16 档，已按中心放宽对齐最多 16 档扫链")
+    if auto_relaxed_exp:
+        result.setdefault("notes", []).append(f"当前 DTE ≤ {max_dte} 内无可用到期日，已自动顺延至最近到期日 {auto_relaxed_exp}")
 
     is_rth = remaining_session_minutes(now_et, today_et) > 0
     result["is_rth"] = is_rth
     result["max_dte"] = max_dte
     result["include_0dte"] = include_0dte
     result["target_strike"] = target_strike
+    result["auto_strike"] = target_strike is None
+    rec_strike = None
+    for bkey in ("call_range_edge", "put_range_edge", "call_current_spot", "put_current_spot"):
+        bkt = (result.get("scenarios") or {}).get(bkey) or {}
+        top_c = bkt.get("best_roi") or bkt.get("best_expected")
+        if isinstance(top_c, dict) and top_c.get("strike") is not None:
+            rec_strike = top_c.get("strike")
+            break
+    result["recommended_strike"] = rec_strike
     if not is_rth:
         result.setdefault("notes", []).append("当前非美股盘中常规时段，期权与正股报价可能不同步，测算仅供参考")
 

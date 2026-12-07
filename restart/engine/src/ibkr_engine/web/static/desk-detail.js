@@ -285,15 +285,7 @@
       if (ctx.getDetailOpenSymbol() === symbol) ctx.setDetailOpenSymbol("");
       ctx.abortDetailFetch();
       ctx.releaseDetailWatch();
-      var mini = document.getElementById("desk-mini");
-      if (mini) {
-        mini.innerHTML = "";
-        mini._bars = null;
-        mini._chartMeta = null;
-        if (mini.removeAttribute) mini.removeAttribute("data-symbol");
-      }
     });
-    ctx.paintListChart(symbol, sc);
     if (!ctx.getSharedDetailSym() && !ctx.isBooksHash(ctx.hashPage())) {
       if (window.__DESK_TEST) ctx.syncPresence();
       else {
@@ -301,6 +293,134 @@
         openDetail._tapeTimer = setTimeout(function () { ctx.syncPresence(); }, 600);
       }
     }
+  }
+
+  function cleanSym(raw) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.cleanSymbol) {
+      return window.DeskCore.cleanSymbol(raw);
+    }
+    return String(raw == null ? "" : raw).trim().toUpperCase().replace(/ /g, ".");
+  }
+
+  function resolvePositions(positions) {
+    if (Array.isArray(positions) && positions.length) return positions;
+    if (typeof window !== "undefined" && window.DeskBooks && typeof window.DeskBooks.positions === "function") {
+      return window.DeskBooks.positions() || [];
+    }
+    return [];
+  }
+
+  function computeHolding(symbol, positions) {
+    var sym = cleanSym(symbol);
+    var out = {
+      symbol: sym,
+      hasAny: false,
+      stkQty: 0,
+      stkAvg: null,
+      optCount: 0,
+      optAvg: null,
+      totalPnl: 0,
+      hasPnl: false,
+      primaryOpt: null
+    };
+    if (!sym) return out;
+    var list = resolvePositions(positions);
+    var stkCostSum = 0;
+    var stkQtyAbs = 0;
+    var optCostSum = 0;
+    var optQtyAbs = 0;
+    list.forEach(function (p) {
+      if (!p || p.is_locked_grant) return;
+      if (cleanSym(p.symbol) !== sym) return;
+      var q = Number(p.qty || 0);
+      if (!isFinite(q) || Math.abs(q) < 1e-9) return;
+      var isOpt = String(p.sec_type || "").toUpperCase() === "OPT";
+      var mult = isOpt ? (Number(p.multiplier) || 100) : 1;
+      var avgRaw = Number(p.avg_cost);
+      var avgUnit = isFinite(avgRaw) && avgRaw > 0 ? (isOpt ? avgRaw / mult : avgRaw) : null;
+      var pnl = Number(p.unrealized_pnl);
+      if (isFinite(pnl)) {
+        out.totalPnl += pnl;
+        out.hasPnl = true;
+      }
+      if (isOpt) {
+        out.optCount += q;
+        if (!out.primaryOpt) out.primaryOpt = p;
+        if (avgUnit != null) {
+          optCostSum += avgUnit * Math.abs(q);
+          optQtyAbs += Math.abs(q);
+        }
+      } else {
+        out.stkQty += q;
+        if (avgUnit != null) {
+          stkCostSum += avgUnit * Math.abs(q);
+          stkQtyAbs += Math.abs(q);
+        }
+      }
+      out.hasAny = true;
+    });
+    if (stkQtyAbs > 0) out.stkAvg = stkCostSum / stkQtyAbs;
+    if (optQtyAbs > 0) out.optAvg = optCostSum / optQtyAbs;
+    return out;
+  }
+
+  function fmtPosQty(v) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtQty) {
+      return window.DeskCore.fmtQty(v);
+    }
+    var n = Number(v);
+    if (!isFinite(n)) return "--";
+    return Math.abs(n - Math.round(n)) < 1e-9 ? String(Math.round(n)) : String(Math.round(n * 10000) / 10000);
+  }
+
+  function fmtPosMoney(v, signed) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtMoney) {
+      return window.DeskCore.fmtMoney(v, signed, true);
+    }
+    var n = Number(v);
+    if (!isFinite(n)) return "--";
+    var abs = Math.abs(n).toFixed(2);
+    if (n < 0) return "-$" + abs;
+    if (signed && n > 0) return "+$" + abs;
+    return "$" + abs;
+  }
+
+  function holdingBadgeHtml(symbol, positions) {
+    var h = computeHolding(symbol, positions);
+    if (!h.hasAny) return "";
+    var qtyText = "";
+    if (Math.abs(h.stkQty) > 1e-9) {
+      qtyText = fmtPosQty(h.stkQty) + "股" + (Math.abs(h.optCount) > 1e-9 ? " +" + fmtPosQty(h.optCount) + "期" : "");
+    } else {
+      qtyText = "期权 " + fmtPosQty(h.optCount) + "张";
+    }
+    var avgVal = Math.abs(h.stkQty) > 1e-9 ? h.stkAvg : h.optAvg;
+    var avgText = avgVal != null ? fmtPosMoney(avgVal, false) : "--";
+    var pnlTone = h.hasPnl ? (h.totalPnl > 0 ? "up" : (h.totalPnl < 0 ? "down" : "")) : "";
+    var pnlText = h.hasPnl ? fmtPosMoney(h.totalPnl, true) : "--";
+    return '<div class="dp-pos num" data-holding-sym="' + esc(h.symbol) + '">'
+      + '<span class="dp-pos-i"><span class="k">持仓</span><span class="v">' + esc(qtyText) + "</span></span>"
+      + '<span class="dp-pos-i"><span class="k">成本</span><span class="v">' + esc(avgText) + "</span></span>"
+      + '<span class="dp-pos-i"><span class="k">浮盈</span><span class="v ' + pnlTone + '">' + esc(pnlText) + "</span></span>"
+      + "</div>";
+  }
+
+  function tradeBarHtml(symbol, holdingOrPositions) {
+    var sym = cleanSym(symbol);
+    if (!sym) return "";
+    var h = (holdingOrPositions && typeof holdingOrPositions === "object" && !Array.isArray(holdingOrPositions) && "hasAny" in holdingOrPositions)
+      ? holdingOrPositions
+      : computeHolding(sym, holdingOrPositions);
+    var extra = h && h.hasAny
+      ? '<button type="button" class="tbtn sub" data-trade-drawer="close" data-trade-sym="' + esc(sym) + '">平仓</button>'
+        + '<button type="button" class="tbtn sub" data-trade-drawer="oca" data-trade-sym="' + esc(sym) + '">止盈止损</button>'
+      : "";
+    return '<div class="trade-bar" data-trade-bar="' + esc(sym) + '">'
+      + '<button type="button" class="tbtn buy" data-trade-drawer="buy" data-trade-sym="' + esc(sym) + '">买入</button>'
+      + '<button type="button" class="tbtn sell" data-trade-drawer="sell" data-trade-sym="' + esc(sym) + '">卖出</button>'
+      + '<button type="button" class="tbtn opt" data-trade-drawer="opt" data-trade-sym="' + esc(sym) + '">期权交易</button>'
+      + extra
+      + "</div>";
   }
 
   window.DeskDetail = {
@@ -318,6 +438,9 @@
     paintTabs: paintTabs,
     paintSelection: paintSelection,
     scrollSelectedIntoView: scrollSelectedIntoView,
-    openDetail: openDetail
+    openDetail: openDetail,
+    computeHolding: computeHolding,
+    holdingBadgeHtml: holdingBadgeHtml,
+    tradeBarHtml: tradeBarHtml
   };
 })();

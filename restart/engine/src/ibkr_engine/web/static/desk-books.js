@@ -558,7 +558,7 @@
 
     return [
       {
-        k: "symbol", t: "代码", group: "核心持仓", l: 1, stk: 1, pin: 1, w: 154,
+        k: "symbol", t: "代码", group: "核心持仓", l: 1, stk: 1, pin: 1, w: 110,
         sort: function (row) { return row.symbol || ""; },
         csv: function (row) { return row.symbol || ""; },
         html: function (row) {
@@ -566,21 +566,27 @@
           if (row._isGroup) {
             var folded = !!collapsedGroups[row.symbol];
             return '<button type="button" class="grp-tgl" data-grp-tgl="' + esc(row.symbol) + '">' + (folded ? "▸" : "▾") + "</button>"
-              + '<span class="mk">US</span><span class="sym-tx">' + esc(row.symbol) + '</span><span class="grp-cnt">' + row._count + "</span>";
+              + '<span class="sym-tx">' + esc(row.symbol) + '</span><span class="grp-cnt">' + row._count + "</span>";
           }
           var sym = cleanSymbol(row.symbol);
-          return '<span class="sym-cell">' + starHtml(sym) + '<span class="mk">US</span><a class="stock-link" href="#stock/' + esc(sym || row.symbol || "") + '">' + esc(row.symbol || MISSING) + "</a>"
+          return '<span class="sym-cell">' + starHtml(sym) + '<a class="stock-link" href="#stock/' + esc(sym || row.symbol || "") + '">' + esc(row.symbol || MISSING) + "</a>"
             + (isOption(row) ? '<span class="opt-tag">OPT</span>' : "") + "</span>";
         }
       },
       {
-        k: "name", t: "名称", group: "核心持仓", l: 1, stk: 2, pin: 1, w: 184,
+        k: "name", t: "名称", group: "核心持仓", l: 1, stk: 2, pin: 1, w: 128,
         sort: function (row) { return row.is_total ? "" : optionName(row); },
         csv: function (row) { return row.is_total ? "" : optionName(row); },
         html: function (row) {
           if (row.is_total) return "";
-          if (row._isGroup) return '<span class="nmc">' + logoOf(row) + '<span class="t">' + esc(row.display_name || row.symbol) + "</span></span>";
-          return '<span class="nmc">' + (isOption(row) ? "" : logoOf(row)) + '<span class="t">' + esc(optionName(row) || MISSING) + "</span></span>";
+          var shortFn = window.DeskCore && DeskCore.shortName ? DeskCore.shortName : function (s) { return s; };
+          if (row._isGroup) {
+            var gFull = row.display_name || row.symbol || "";
+            return '<span class="nmc" title="' + esc(gFull) + '">' + logoOf(row) + '<span class="t">' + esc(shortFn(gFull, row.symbol) || row.symbol) + "</span></span>";
+          }
+          var fullNm = optionName(row) || MISSING;
+          var shownNm = isOption(row) ? fullNm : (shortFn(fullNm, row.symbol) || fullNm);
+          return '<span class="nmc" title="' + esc(fullNm) + '">' + (isOption(row) ? "" : logoOf(row)) + '<span class="t">' + esc(shownNm) + "</span></span>";
         }
       },
       {
@@ -745,7 +751,7 @@
         html: function (row) { return isOption(row) && row.multiplier != null ? esc(String(row.multiplier)) : MISSING; }
       },
       {
-        k: "act", t: "下单", group: "操作", l: 1, w: 212,
+        k: "act", t: "交易", group: "操作", l: 1, w: 226,
         sort: function () { return ""; },
         html: positionActions
       }
@@ -769,10 +775,12 @@
     if (!row || row.is_total || row._isGroup) return "";
     var sym = cleanSymbol(row.symbol);
     if (!sym) return "";
+    var optBtn = !isOption(row) ? '<button type="button" class="pos-btn opt" data-book-act="opt">期权</button>' : "";
     var rollBtn = isOption(row) ? '<button type="button" class="pos-btn" data-book-act="roll">展期</button>' : "";
     return '<span class="pos-acts">'
       + '<button type="button" class="pos-btn buy" data-book-act="buy">买</button>'
       + '<button type="button" class="pos-btn sell" data-book-act="sell">卖</button>'
+      + optBtn
       + '<button type="button" class="pos-btn" data-book-act="close">平仓</button>'
       + '<button type="button" class="pos-btn" data-book-act="oca">OCA</button>'
       + rollBtn
@@ -1459,34 +1467,9 @@
     if (!row) return;
     var sym = cleanSymbol(row.symbol);
     if (!sym) return;
-    var spec = buildRowSpec(row, action || "buy");
-    var vStock = $("vStock");
-    if (vStock && vStock.classList && vStock.classList.contains("on") && document.querySelector) {
-      var sDetail = $("s-detail");
-      if (sDetail && sDetail.hidden) {
-        var sideBtn = document.querySelector("#vStock .sidebtn[data-side]");
-        if (sideBtn) sideBtn.click();
-      }
-      var stockTicket = document.querySelector("#s-ticket [data-order-ticket]");
-      if (stockTicket && window.IbkrOrderTicket && IbkrOrderTicket.get) {
-        var sApi = IbkrOrderTicket.get(stockTicket);
-        if (sApi && sApi.selectContract) {
-          sApi.selectContract(spec);
-          return;
-        }
-      }
-    }
-    if ((openId === "positions" || openId === "orders") && window.DeskPanel && DeskPanel.mountSharedDetail && document.querySelector) {
-      openBooksDetail(sym, { symbol: sym, name: row.display_name || row.name_zh || sym });
-      var detailTicket = document.querySelector("#books-detail-slot [data-order-ticket]");
-      if (detailTicket && window.IbkrOrderTicket && IbkrOrderTicket.get) {
-        var dApi = IbkrOrderTicket.get(detailTicket);
-        if (dApi && dApi.selectContract) {
-          dApi.selectContract(spec);
-          return;
-        }
-      }
-    }
+    var spec = action === "opt"
+      ? { symbol: sym, secType: "OPT", action: "buy" }
+      : buildRowSpec(row, action || "buy");
     if (window.OrderHub && OrderHub.openGlobalDrawer) {
       var gApi = OrderHub.openGlobalDrawer(spec);
       if (gApi && gApi.selectContract) gApi.selectContract(spec);
@@ -1807,14 +1790,6 @@
           rowClickTimer = null;
           var found = source().filter(function (r) { return r && cleanSymbol(r.symbol) === sym; })[0];
           openBooksDetail(sym, { symbol: sym, name: (found && (found.display_name || found.name_zh)) || sym });
-          if (openId === "positions" && rkClick && document.querySelector) {
-            var rowMatch = source().filter(function (r) { return rowKeyOf(r) === rkClick; })[0];
-            var ticketHost = document.querySelector("#books-detail-slot [data-order-ticket]");
-            if (rowMatch && ticketHost && window.IbkrOrderTicket && IbkrOrderTicket.get) {
-              var api = IbkrOrderTicket.get(ticketHost);
-              if (api && api.selectContract) api.selectContract(buildRowSpec(rowMatch, ""));
-            }
-          }
         }, 260);
       });
 

@@ -15,6 +15,16 @@
     });
   }
 
+  function holdingHtml(sym, ctx) {
+    if (!window.DeskDetail || !DeskDetail.holdingBadgeHtml) return "";
+    return DeskDetail.holdingBadgeHtml(sym, ctx.getPositions ? ctx.getPositions() : []);
+  }
+
+  function tradeSlotHtml(sym, ctx) {
+    if (!window.DeskDetail || !DeskDetail.tradeBarHtml) return "";
+    return DeskDetail.tradeBarHtml(sym, ctx.getPositions ? ctx.getPositions() : []);
+  }
+
   function paintSharedDetailQuote(ctx) {
     var sym = ctx.getSharedDetailSym();
     var row = ctx.getSharedDetailRow();
@@ -27,8 +37,7 @@
         '<div class="dh-top">' + ctx.logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) +
         '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
         '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-        ctx.chHtml(q, tone) + "</div>" +
-        ctx.sessionLine(q);
+        ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + "</div>";
     }
     ctx.paintDetailFacts(row);
   }
@@ -54,7 +63,8 @@
     paintSharedDetailQuote(ctx);
     ctx.openDetail(found.symbol);
     ctx.paintTabs(found);
-    ctx.mountTicket(found.symbol);
+    var slot = $("desk-ticket-slot");
+    if (slot) slot.innerHTML = tradeSlotHtml(found.symbol, ctx);
   }
 
   function updateSharedDetailQuote(sym, q, ctx) {
@@ -226,15 +236,16 @@
       ch.className = "ch num " + tone;
       ch.innerHTML = ctx.chInner(q);
     }
-    var line = ctx.sessionLine(q);
+    var dp = document.querySelector("#s-detail .dp");
+    if (dp) {
+      var oldPos = dp.querySelector(".dp-pos");
+      var nextPos = holdingHtml(sym, ctx);
+      if (oldPos && nextPos) oldPos.outerHTML = nextPos;
+      else if (oldPos && !nextPos) oldPos.remove();
+      else if (!oldPos && nextPos) dp.insertAdjacentHTML("beforeend", nextPos);
+    }
     var sess = document.querySelector("#s-detail .dsess");
-    if (line) {
-      if (sess) sess.outerHTML = line;
-      else {
-        var dp = document.querySelector("#s-detail .dp");
-        if (dp) dp.insertAdjacentHTML("afterend", line);
-      }
-    } else if (sess) sess.remove();
+    if (sess) sess.remove();
     ctx.paintDetailFacts(row);
     if (ctx.getDTab() === "行情") {
       var market = $("s-detail-body");
@@ -267,20 +278,9 @@
     el.innerHTML = '<div class="dh"><div class="dh-top">' + ctx.logoHtml(row) +
       '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
       '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-      ctx.chHtml(q, tone) + "</div>" +
-      ctx.sessionLine(q) + '</div><div id="s-ticket"></div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
+      ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + '</div></div><div id="s-ticket">' + tradeSlotHtml(row.symbol, ctx) + '</div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
       DeskLongbridge.tabsHtml(dTab) + '<div id="s-detail-body"></div></div>';
     ctx.paintTabInto(row, $("s-detail-body"));
-    var slot = $("s-ticket");
-    if (slot && window.IbkrOrderTicket && IbkrOrderTicket.mount) {
-      if (window.OrderHub && OrderHub.destroyOtherTickets) OrderHub.destroyOtherTickets(slot);
-      var node = document.createElement("div");
-      node.setAttribute("data-order-ticket", "");
-      node.setAttribute("data-symbol", row.symbol);
-      node.setAttribute("data-editable-symbol", "1");
-      slot.appendChild(node);
-      IbkrOrderTicket.mount(node);
-    }
     ctx.paintBook();
     ctx.syncSide();
   }

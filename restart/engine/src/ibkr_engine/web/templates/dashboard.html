@@ -59,7 +59,7 @@
       <span class="acct-head" id="acct-head">{{ status.account_masked or "" }}</span>
       <div class="top-quick" id="top-quick" aria-label="关注快捷切票"></div>
       <div class="tb-sp"></div>
-      <button type="button" class="b-btn primary top-order-btn" id="btn-quick-order" title="快捷下单 (Shift+T)" aria-label="快捷下单 (Shift+T)">下单</button>
+      <button type="button" class="b-btn primary top-order-btn" id="btn-quick-order" title="交易 (Shift+T)" aria-label="交易 (Shift+T)"><svg class="top-order-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5L4.5 11h5l-1 6.5L15.5 9h-5z"/></svg><span>交易</span></button>
       <button type="button" class="ib" id="btn-refresh" title="刷新当前页面" aria-label="刷新"><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.7-4.2M16 4v3.5h-3.5"/></svg></button>
       <button type="button" class="ai-btn" id="btn-ai" title="AI" hidden>AI</button>
     </div>
@@ -132,10 +132,9 @@
           <aside class="detail" id="detail">
             <div class="dscroll">
               <div class="dh" id="desk-detail-head"></div>
-              <div id="desk-detail-facts"></div>
-              <div class="mini" id="desk-mini"></div>
-              <div class="dtabs" id="desk-dtabs"></div>
               <div id="desk-ticket-slot"></div>
+              <div id="desk-detail-facts"></div>
+              <div class="dtabs" id="desk-dtabs"></div>
               <div id="desk-detail-body"></div>
             </div>
           </aside>
@@ -631,8 +630,8 @@
           <p class="small">读本地成交记录，默认最近一个有成交的美股交易日。日间和夜间在右上角消息旁边切换，全站共用。新成交出现在右上角消息里，可以标已读或清空，没有声音。</p>
         </section>
         <section class="help-section" id="help-place">
-          <h3>统一下单与快捷抽屉</h3>
-          <p class="small">选股、持仓、个股页内嵌与右上角「下单 (Shift+T)」滑出抽屉统一复用单一交易总线（OrderHub）与单一可编辑票据（OrderTicket）：支持 IBKR 默认预设（⚙）、正股按股数/金额切换、语音解析、期权链选价与规则草稿核对。必须经服务端签发 preview_id 并弹出统一核对窗（含交易前/变更/交易后三态 whatIf 保证金预览），点「确认提交」1-RTT 直发 Gateway。交易开关未打开或 Gateway 只读时直接拦截，不再生成前端草稿。</p>
+          <h3>统一交易抽屉</h3>
+          <p class="small">右上角「交易 (Shift+T)」、选股列表、持仓列表、期权链与右侧详情栏的「买入 / 卖出 / 期权交易」统一滑出右侧全局交易抽屉（OrderHub + OrderTicket），股票与期权共用单一入口：支持 IBKR 默认预设（⚙）、正股按股数/金额切换、语音解析、期权链选价与高低选权自动测算。必须经服务端签发 preview_id 并弹出统一核对窗（含交易前/变更/交易后三态 whatIf 保证金预览），点「确认提交」1-RTT 直发 Gateway。交易开关未打开或 Gateway 只读时直接拦截，不再生成前端草稿。</p>
         </section>
         <section class="help-section" id="help-risk">
           <h3>保证金提醒</h3>
@@ -648,8 +647,8 @@
         </section>
         <section class="help-section" id="help-shortcuts">
           <h3>全局导航与快捷键</h3>
-          <p class="small">左侧图标栏按常用频次排列：持仓、选股、报告、AI、订单、新闻、系统（日报 / 保证金提醒 / 状态 / 出站节奏 / 说明）。左上角按钮可收起/展开左栏；右上角「下单 (Shift+T)」随时呼出右侧滑出交易抽屉。</p>
-          <p class="small">顶栏常驻账户脱敏号与关注快捷胶囊（点击直达对应个股详情，「+」进入关注配置）；右上角依次为快捷下单、刷新、退出、日/夜间全站主题切换与消息铃铛。</p>
+          <p class="small">左侧图标栏按常用频次排列：持仓、选股、报告、AI、订单、新闻、系统（日报 / 保证金提醒 / 状态 / 出站节奏 / 说明）。左上角按钮可收起/展开左栏；右上角「交易 (Shift+T)」随时呼出右侧滑出全局交易抽屉。</p>
+          <p class="small">顶栏常驻账户脱敏号与关注快捷胶囊（点击直达对应个股详情，「+」进入关注配置）；右上角依次为交易、刷新、退出、日/夜间全站主题切换与消息铃铛。</p>
           <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Shift+T 随时开关右侧快捷下单抽屉；Cmd/Ctrl+J 开关底部 AI 副驾悬浮命令胶囊，Option+Space 按住说话直传原生音频；持仓与选股列表支持双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
         </section>
         <section class="help-section" id="help-ledger">

@@ -710,3 +710,222 @@ names:
   "ANT":
     zh: "安索普"
     en: "Anthropic, PBC"
+  "PLTR":
+    zh: "帕兰提尔"
+    en: "Palantir Technologies Inc."
+  "COIN":
+    zh: "Coinbase"
+    en: "Coinbase Global, Inc."
+  "APP":
+    zh: "AppLovin"
+    en: "AppLovin Corporation"
+  "ARM":
+    zh: "安谋"
+    en: "Arm Holdings plc"
+  "MRVL":
+    zh: "美满电子"
+    en: "Marvell Technology, Inc."
+  "CRWD":
+    zh: "众击安全"
+    en: "CrowdStrike Holdings, Inc."
+  "SNOW":
+    zh: "雪花"
+    en: "Snowflake Inc."
+  "NET":
+    zh: "Cloudflare"
+    en: "Cloudflare, Inc."
+  "DDOG":
+    zh: "Datadog"
+    en: "Datadog, Inc."
+  "NOW":
+    zh: "ServiceNow"
+    en: "ServiceNow, Inc."
+  "SHOP":
+    zh: "Shopify"
+    en: "Shopify Inc."
+  "XYZ":
+    zh: "Block"
+    en: "Block, Inc."
+  "SQ":
+    zh: "Block"
+    en: "Block, Inc."
+  "SOFI":
+    zh: "SoFi金融"
+    en: "SoFi Technologies, Inc."
+  "HOOD":
+    zh: "罗宾汉"
+    en: "Robinhood Markets, Inc."
+  "MSTR":
+    zh: "微策投资"
+    en: "Strategy Inc."
+  "SMCI":
+    zh: "超微电脑"
+    en: "Super Micro Computer, Inc."
+  "VRT":
+    zh: "维谛技术"
+    en: "Vertiv Holdings Co"
+  "ANET":
+    zh: "阿里斯塔"
+    en: "Arista Networks, Inc."
+  "CRDO":
+    zh: "默升科技"
+    en: "Credo Technology Group Holding Ltd"
+  "ALAB":
+    zh: "Astera芯片"
+    en: "Astera Labs, Inc."
+  "IREN":
+    zh: "IREN算力"
+    en: "IREN Limited"
+  "ASTS":
+    zh: "太空移动"
+    en: "AST SpaceMobile, Inc."
+  "RKLB":
+    zh: "火箭实验室"
+    en: "Rocket Lab USA, Inc."
+  "IONQ":
+    zh: "IonQ量子"
+    en: "IonQ, Inc."
+  "RGTI":
+    zh: "瑞盖蒂量子"
+    en: "Rigetti Computing, Inc."
+  "QBTS":
+    zh: "D-Wave量子"
+    en: "D-Wave Quantum Inc."
+  "HIMS":
+    zh: "Hims医疗"
+    en: "Hims & Hers Health, Inc."
+  "RDDT":
+    zh: "Reddit"
+    en: "Reddit, Inc."
+  "SPOT":
+    zh: "声田"
+    en: "Spotify Technology S.A."
+  "DASH":
+    zh: "DoorDash"
+    en: "DoorDash, Inc."
+  "MELI":
+    zh: "美客多"
+    en: "MercadoLibre, Inc."
+  "SE":
+    zh: "冬海集团"
+    en: "Sea Limited"
+  "NU":
+    zh: "Nu控股"
+    en: "Nu Holdings Ltd."
+  "GRAB":
+    zh: "Grab"
+    en: "Grab Holdings Limited"
+  "CPNG":
+    zh: "酷澎"
+    en: "Coupang, Inc."
+  "FUTU":
+    zh: "富途控股"
+    en: "Futu Holdings Limited"
+  "TIGR":
+    zh: "老虎证券"
+    en: "UP Fintech Holding Limited"
+  "KWEB":
+    zh: "中概互联ETF"
+    en: "KraneShares CSI China Internet ETF"
+  "FXI":
+    zh: "中国大盘ETF"
+    en: "iShares China Large-Cap ETF"
+  "ASHR":
+    zh: "沪深300ETF"
+    en: "Xtrackers Harvest CSI 300 China A-Shares ETF"
+  "YINN":
+    zh: "三倍做多中国"
+    en: "Direxion Daily FTSE China Bull 3X Shares"
+  "YANG":
+    zh: "三倍做空中国"
+    en: "Direxion Daily FTSE China Bear 3X Shares"
+  "TQQQ":
+    zh: "三倍做多纳指"
+    en: "ProShares UltraPro QQQ"
+  "SQQQ":
+    zh: "三倍做空纳指"
+    en: "ProShares UltraPro Short QQQ"
+  "SOXL":
+    zh: "三倍做多半导体"
+    en: "Direxion Daily Semiconductor Bull 3X Shares"
+  "SOXS":
+    zh: "三倍做空半导体"
+    en: "Direxion Daily Semiconductor Bear 3X Shares"
+  "NVDL":
+    zh: "两倍做多英伟达"
+    en: "GraniteShares 2x Long NVDA Daily ETF"
+  "TSLL":
+    zh: "两倍做多特斯拉"
+    en: "Direxion Daily TSLA Bull 2X Shares"
+  "ETHA":
+    zh: "以太坊ETF"
+    en: "iShares Ethereum Trust ETF"
+  "SLV":
+    zh: "白银ETF"
+    en: "iShares Silver Trust"
+  "USO":
+    zh: "原油ETF"
+    en: "United States Oil Fund, LP"
+  "XBI":
+    zh: "生科ETF"
+    en: "SPDR S&P Biotech ETF"
+  "UVXY":
+    zh: "恐慌指数ETF"
+    en: "ProShares Ultra VIX Short-Term Futures ETF"
+  "RBLX":
+    zh: "罗布乐思"
+    en: "Roblox Corporation"
+  "DKNG":
+    zh: "DraftKings"
+    en: "DraftKings Inc."
+  "DUOL":
+    zh: "多邻国"
+    en: "Duolingo, Inc."
+  "CVNA":
+    zh: "Carvana"
+    en: "Carvana Co."
+  "AFRM":
+    zh: "Affirm"
+    en: "Affirm Holdings, Inc."
+  "UPST":
+    zh: "Upstart"
+    en: "Upstart Holdings, Inc."
+  "TTD":
+    zh: "The Trade Desk"
+    en: "The Trade Desk, Inc."
+  "ZS":
+    zh: "Zscaler"
+    en: "Zscaler, Inc."
+  "MDB":
+    zh: "MongoDB"
+    en: "MongoDB, Inc."
+  "TEAM":
+    zh: "Atlassian"
+    en: "Atlassian Corporation"
+  "WDAY":
+    zh: "Workday"
+    en: "Workday, Inc."
+  "FSLR":
+    zh: "第一太阳能"
+    en: "First Solar, Inc."
+  "ENPH":
+    zh: "Enphase能源"
+    en: "Enphase Energy, Inc."
+  "ON":
+    zh: "安森美"
+    en: "ON Semiconductor Corporation"
+  "WDC":
+    zh: "西部数据"
+    en: "Western Digital Corporation"
+  "STX":
+    zh: "希捷科技"
+    en: "Seagate Technology Holdings plc"
+  "COHR":
+    zh: "高意光电"
+    en: "Coherent Corp."
+  "CLS":
+    zh: "天弘科技"
+    en: "Celestica Inc."
+  "MOD":
+    zh: "摩丁制造"
+    en: "Modine Manufacturing Company"

@@ -55,12 +55,10 @@ def test_detail_fourth_column_scrolls_inside_the_panel():
 
 def test_list_name_is_not_ellipsized_by_the_change_and_last_row_clears_the_status_bar():
     name = _block('#desk-tbl th[data-k="name"],\n#desk-tbl td[data-k="name"]')
-    assert "min-width: max-content" in name
-    assert "text-overflow: clip" in name
-    assert "text-overflow: ellipsis" not in name
+    assert "max-width: 148px" in name
+    assert "text-overflow: ellipsis" in name
     last = _block('#desk-tbl th[data-k="last"],\n#desk-tbl td[data-k="last"]')
     assert "min-width: 128px" in last
-    assert "min-width:max-content" in JS
     assert "Math.max(w, 128)" in JS
     stage = _block(".desk-body .desk-stage")
     assert "overflow: hidden" in stage

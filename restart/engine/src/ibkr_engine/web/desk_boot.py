@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ibkr_engine.company_names import short_company_name
+
 
 def desk_boot(
     picks: dict[str, Any] | None,
@@ -41,7 +43,13 @@ def _from_picks(picks: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str],
         symbol = str(row.get("symbol") or "").strip()
         if not symbol:
             continue
-        name = str(row.get("display_name") or row.get("name") or symbol).strip()
+        raw_full = str(row.get("display_name") or row.get("name") or symbol).strip()
+        name = short_company_name(
+            symbol=symbol,
+            zh=str(row.get("name_zh") or "").strip(),
+            en=str(row.get("name_en") or "").strip(),
+            raw=raw_full,
+        )
         rows.append(
             {
                 "symbol": symbol,

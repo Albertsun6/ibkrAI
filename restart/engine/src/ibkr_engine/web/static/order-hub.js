@@ -143,11 +143,21 @@
     return ctrl;
   }
 
+  function activeContextSymbol() {
+    var detailSym = currentDetailSymbol();
+    if (detailSym) return detailSym;
+    if (root.DeskPanel && typeof root.DeskPanel.activeSymbol === "function") {
+      var act = cleanSym(root.DeskPanel.activeSymbol());
+      if (act) return act;
+    }
+    return "";
+  }
+
   function openGlobalDrawer(spec) {
     var dom = ensureDrawerDom();
     if (!dom) return null;
     hubEpoch += 1;
-    var sym = cleanSym((spec && spec.symbol) || currentDetailSymbol() || "AAPL") || "AAPL";
+    var sym = cleanSym((spec && spec.symbol) || activeContextSymbol() || "AAPL") || "AAPL";
     destroyTicketIn(dom.drawer);
     dom.drawer.innerHTML =
       '<div class="ot-drawer-body"><div data-order-ticket data-symbol="' + esc(sym) +
@@ -165,17 +175,7 @@
   }
 
   function openTicket(spec) {
-    var s = Object.assign({}, spec || {});
-    var pid = currentPageId();
-    var inlineNode = (pid === "stock" && s.preferInline !== false) ? findVisibleInlineTicket() : null;
-    if (inlineNode) {
-      var detailSym = currentDetailSymbol();
-      if (!s.symbol || s.symbol === detailSym) {
-        closeGlobalDrawer();
-        return mountTicketInto(inlineNode, Object.assign({}, s, { symbol: detailSym || s.symbol }));
-      }
-    }
-    return openGlobalDrawer(s);
+    return openGlobalDrawer(Object.assign({}, spec || {}));
   }
 
   function openTicketFromPreview(payload, opts) {
@@ -195,7 +195,7 @@
       closeGlobalDrawer();
       return;
     }
-    openGlobalDrawer({ symbol: currentDetailSymbol() || "" });
+    openGlobalDrawer({ symbol: activeContextSymbol() || "" });
   }
 
   function openPreview(opts) {
