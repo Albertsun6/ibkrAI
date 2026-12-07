@@ -286,3 +286,45 @@ def test_presence_subscribes_then_clears(engine, fake):
     assert off.json()["active"] is False
     assert fake.desk_md_calls[-1]["active"] is False
     assert fake.desk_md_calls[-1]["symbols"] == []
+
+
+def test_presence_multitab_leases_merge_without_evicting_other_tab_book(engine, fake):
+    engine.start()
+    client = TestClient(create_app(engine))
+    r1 = client.post(
+        "/api/picks/presence",
+        json={"active": True, "symbols": ["NVDA", "TSM"], "indices": True, "book": "TSM", "tab_id": "tab-a"},
+    )
+    assert r1.status_code == 200
+    assert fake.desk_md_calls[-1]["book"] == "TSM"
+
+    # 另一标签页（如持仓页）book 为空、股票列表不同，不应冲掉 tab-a 的行情线和 TSM 逐笔订阅
+    r2 = client.post(
+        "/api/picks/presence",
+        json={"active": True, "symbols": ["CRWV", "AAPL"], "indices": False, "book": "", "tab_id": "tab-b"},
+    )
+    assert r2.status_code == 200
+    last = fake.desk_md_calls[-1]
+    assert last["active"] is True
+    assert last["indices"] is True
+    assert last["book"] == "TSM"
+    assert set(last["symbols"]) == {"NVDA", "TSM", "CRWV", "AAPL"}
+
+    # tab-b 关闭释放后，tab-a 的 TSM 逐笔与行情仍保留；tab-a 关闭后全部释放
+    r3 = client.post(
+        "/api/picks/presence",
+        json={"active": False, "symbols": [], "indices": False, "book": "", "tab_id": "tab-b"},
+    )
+    assert r3.status_code == 200
+    assert fake.desk_md_calls[-1]["book"] == "TSM"
+    assert set(fake.desk_md_calls[-1]["symbols"]) == {"NVDA", "TSM"}
+
+    r4 = client.post(
+        "/api/picks/presence",
+        json={"active": False, "symbols": [], "indices": False, "book": "", "tab_id": "tab-a"},
+    )
+    assert r4.status_code == 200
+    assert fake.desk_md_calls[-1]["active"] is False
+    assert fake.desk_md_calls[-1]["book"] == ""
+    assert fake.desk_md_calls[-1]["symbols"] == []
+

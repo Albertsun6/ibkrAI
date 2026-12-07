@@ -810,3 +810,43 @@ def test_book_tape_backfill_overlap_dedup_delayed_and_cooldown(cfg):
     broker._note_book_error(nv_req, 321, "Validation error", now=t0 + 10.0)
     assert sess.args_for("reqTickByTickData")[-1][2:] == ("AllLast", 0, False)
 
+
+def test_book_tape_early_cancel_suppresses_300_reaps_zombie_stream_and_cancels_on_disconnect(cfg):
+    from types import SimpleNamespace
+
+    sess = RecordingSession()
+    broker = _broker(cfg, sess)
+    t0 = 1000.0
+    broker.set_desk_market_data(["TSM"], active=True, indices=False, book="TSM")
+    old_req = broker._book_tape_req
+    assert old_req is not None
+    assert sess.count("reqTickByTickData") == 1
+
+    # 切走 book 触发早退订；若此时 IB 尚在 HMDS 阶段回了 300，不应记成 book-300 告警
+    broker.set_desk_market_data([], active=False, indices=False, book="")
+    assert broker._book_tape_req is None
+    assert sess.count("cancelTickByTickData") == 1
+    before_suppressed = broker._suppressed_late_cancel_errors
+    broker.on_ib_error(old_req, 300, f"Can't find EId with tickerId:{old_req}")
+    assert broker._suppressed_late_cancel_errors == before_suppressed + 1
+    assert not any(a.get("key") == "book-300" for a in broker.ib_alarms())
+
+    # 随后 HMDS 完成并转入实时推送：僵尸回调到达时必须自动补发 cancelTickByTickData 终结该流，且短时间内节流不刷屏
+    hist = [SimpleNamespace(time=1796620992, price=135.98, size=9, exchange="ARCA", tickAttribLast=None, specialConditions="FTI")]
+    broker._on_tape_hist(old_req, hist, True)
+    assert sess.count("cancelTickByTickData") == 2
+    assert sess.args_for("cancelTickByTickData")[-1] == (old_req,)
+    # 1s 内连续多条僵尸逐笔不会重复轰炸 cancelTickByTickData
+    broker._on_tape(old_req, 135.98, 9, "ARCA", 1796620992)
+    assert sess.count("cancelTickByTickData") == 2
+
+    # disconnect() 必须退订在途的逐笔流
+    broker.set_desk_market_data(["AAPL"], active=True, indices=False, book="AAPL")
+    live_req = broker._book_tape_req
+    assert live_req is not None
+    before_cancel = sess.count("cancelTickByTickData")
+    broker.disconnect()
+    assert sess.count("cancelTickByTickData") == before_cancel + 1
+    assert sess.args_for("cancelTickByTickData")[-1] == (live_req,)
+
+

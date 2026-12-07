@@ -110,3 +110,29 @@ def test_voice_parse_endpoint_builds_sheet_with_mid_price_and_never_auto_places(
     assert "语音指令" in labels
     assert "触发条件" in labels
     assert "NVDA 正股价格 ≤ 135.00" in res["sheet"]["conditions_zh"]
+
+
+def test_colloquial_limit_price_and_notional_guard():
+    # 口语价格（无显式「限价」字样）在明确股数时直接解析为 LMT
+    s1 = parse_voice_order("五十块卖一百股CRWV。", names=NAMES, now=NOW)
+    assert s1["ok"] is True, s1
+    assert s1["payload"]["symbol"] == "CRWV"
+    assert s1["payload"]["side"] == "SELL"
+    assert s1["payload"]["qty"] == 100.0
+    assert s1["payload"]["order_type"] == "LMT"
+    assert s1["payload"]["limit_price"] == 50.0
+
+    s2 = parse_voice_order("五十块五买一百股CRWV", names=NAMES, now=NOW)
+    assert s2["ok"] is True, s2
+    assert s2["payload"]["side"] == "BUY"
+    assert s2["payload"]["limit_price"] == 50.5
+
+    s3 = parse_voice_order("卖一百股CRWV 50元", names=NAMES, now=NOW)
+    assert s3["ok"] is True, s3
+    assert s3["payload"]["limit_price"] == 50.0
+
+    # 无股数按金额买股口令绝不误把 5000 美元当成每股限价 5000
+    no_qty = parse_voice_order("买入 5000 美元 AAPL", names=NAMES, now=NOW)
+    assert no_qty["ok"] is False
+    assert "股数" in no_qty["message"]
+

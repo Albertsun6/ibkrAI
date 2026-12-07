@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
+import time
+from typing import Any
 
 from ibkr_engine.company_names import cached_company_names, display_company_name, lookup_company
 
 log = logging.getLogger("ibkr_engine")
+DESK_LEASE_TTL_SEC = 75.0
 
 
 class EngineWatchlistMixin:
@@ -157,8 +160,9 @@ class EngineWatchlistMixin:
         symbols: list | None = None,
         indices: bool = False,
         book: str = "",
+        tab_id: str = "",
     ) -> dict:
-        """选股页打开时订可见行。底栏指数单独开关。离开选股取消只属于选股的线。"""
+        """选股页打开时订可见行。底栏指数单独开关。按 tab_id 租约合并多标签页，互不冲掉行情线与逐笔。"""
         from ibkr_engine.stock_detail import normalize_symbol
 
         cleaned: list[str] = []
@@ -166,10 +170,52 @@ class EngineWatchlistMixin:
             symbol = normalize_symbol(raw) or ""
             if symbol and symbol not in cleaned:
                 cleaned.append(symbol)
-        self._desk_picks_active = bool(active)
-        self._desk_symbols = cleaned if active else []
-        self._desk_indices = bool(indices)
-        self._desk_book = (normalize_symbol(book) or "") if book else ""
+        norm_book = (normalize_symbol(book) or "") if book else ""
+        now = time.monotonic()
+        tid = str(tab_id or "").strip()[:48] or "default"
+        leases: dict[str, dict[str, Any]] | None = getattr(self, "_desk_leases", None)
+        if leases is None:
+            leases = {}
+            self._desk_leases = leases
+        for k in [k for k, v in leases.items() if now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC]:
+            leases.pop(k, None)
+        if not active and not indices and not norm_book:
+            leases.pop(tid, None)
+        else:
+            prev = leases.get(tid)
+            prev_book = str((prev or {}).get("book") or "")
+            book_ts = float((prev or {}).get("book_ts") or now) if (prev and prev_book == norm_book and norm_book) else (now if norm_book else 0.0)
+            leases[tid] = {
+                "active": bool(active),
+                "symbols": cleaned if active else [],
+                "indices": bool(indices),
+                "book": norm_book,
+                "book_ts": book_ts,
+                "ts": now,
+            }
+        live = list(leases.values())
+        eff_active = any(v["active"] for v in live)
+        eff_indices = any(v["indices"] for v in live)
+        eff_symbols: list[str] = []
+        if eff_active:
+            for v in sorted(live, key=lambda item: float(item.get("ts") or 0.0), reverse=True):
+                for sym in v.get("symbols") or []:
+                    if sym not in eff_symbols:
+                        eff_symbols.append(sym)
+                        if len(eff_symbols) >= 40:
+                            break
+                if len(eff_symbols) >= 40:
+                    break
+        book_candidates = [v for v in live if v.get("book")]
+        eff_book = (
+            str(max(book_candidates, key=lambda item: (float(item.get("book_ts") or 0.0), float(item.get("ts") or 0.0)))["book"])
+            if book_candidates
+            else ""
+        )
+        self._desk_picks_active = eff_active
+        self._desk_symbols = eff_symbols
+        self._desk_indices = eff_indices
+        self._desk_book = eff_book
         fn = getattr(self.broker, "set_desk_market_data", None)
         if fn is not None:
             try:
@@ -186,7 +232,7 @@ class EngineWatchlistMixin:
             "active": self._desk_picks_active,
             "indices": self._desk_indices,
             "symbols": list(self._desk_symbols),
-            "book": self.desk_book_view(self._desk_book),
+            "book": self.desk_book_view(norm_book or self._desk_book),
         }
 
     def desk_quotes(self, extra_symbols: list[str] | None = None) -> dict:
@@ -293,6 +339,9 @@ class EngineWatchlistMixin:
 
     def release_page_market_data(self) -> dict:
         """退出登录或标签页关掉：关注页、选股页和个股页的行情线都退掉。"""
+        leases = getattr(self, "_desk_leases", None)
+        if isinstance(leases, dict):
+            leases.clear()
         self.set_watchlist_page_active(False)
         self.set_desk_market_data(active=False, symbols=[], indices=False, book="")
         return self.release_detail_market_data("")

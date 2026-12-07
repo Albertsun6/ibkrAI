@@ -897,10 +897,12 @@
   }
 
   function presencePayload(active, symbols, bookSym) {
-    return { active: !!active, symbols: symbols || [], indices: indicesOn, book: bookSym || "" };
+    var tid = window.__DESK_TAB_ID || (window.__DESK_TAB_ID = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36));
+    return { active: !!active, symbols: symbols || [], indices: indicesOn, book: bookSym || "", tab_id: tid };
   }
 
   function postPresence(payload, useBeacon) {
+    if (useBeacon) { lastPresenceKey = ""; lastPresenceAt = 0; }
     var json = JSON.stringify(payload);
     if (useBeacon && navigator.sendBeacon) {
       var blob = new Blob([json], { type: "application/json" });
@@ -916,9 +918,7 @@
     return fetch("/api/picks/presence", opts);
   }
 
-  var PICKS_GRACE_MS = 60000;
-  var lastListSymbols = [];
-  var picksGraceTimer = null;
+  var PICKS_GRACE_MS = 60000, lastListSymbols = [], picksGraceTimer = null, lastPresenceKey = "", lastPresenceAt = 0;
 
   function clearPicksGrace() {
     if (picksGraceTimer) {
@@ -963,7 +963,11 @@
     }
     var focus = sym || sharedDetailSym || (list ? selected : "");
     var bookSym = focus && bookWanted() ? focus : "";
-    var req = postPresence(presencePayload(symbols.length > 0 || !!bookSym, symbols, bookSym), false);
+    var pPayload = presencePayload(symbols.length > 0 || !!bookSym, symbols, bookSym);
+    var pKey = (pPayload.active ? "1" : "0") + "|" + (pPayload.indices ? "1" : "0") + "|" + pPayload.book + "|" + pPayload.symbols.join(",");
+    if (!window.__DESK_TEST && pKey === lastPresenceKey && Date.now() - lastPresenceAt < 25000) return Promise.resolve({ ok: true, book: book });
+    lastPresenceKey = pKey; lastPresenceAt = Date.now();
+    var req = postPresence(pPayload, false);
     if (!req || !req.then) return Promise.resolve(null);
     return req.then(function (res) { return res && res.ok ? res.json() : null; }).then(function (body) {
       if (body && body.book) book = body.book;

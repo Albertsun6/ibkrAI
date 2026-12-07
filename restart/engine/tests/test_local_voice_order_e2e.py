@@ -763,3 +763,70 @@ run().catch(e => { console.error(e); process.exit(1); });
     )
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "E2E_VM_ALL_OK" in proc.stdout
+
+
+def test_local_intent_colloquial_sell_tier0_and_tier1_order_action_misroute_guard(engine, fake, monkeypatch):
+    fake.set_quotes([Quote("CRWV", 771759702, last=48.0, bid=47.9, ask=48.1, market_data_type=1)])
+    fake.set_positions([Position("CRWV", 771759702, qty=600, avg_cost=40.0, market_price=48.0)])
+    engine.cfg = replace(engine.cfg, trading_enabled=True)
+    engine.start()
+
+    # 1) Tier-0 直接识别口语卖单「五十块卖一百股CRWV。」并生成 order_preview，绝不误判改撤
+    res = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="五十块卖一百股CRWV。", context={"page": "positions", "symbol": "CRWV"}
+        )
+    )
+    assert res["ok"] is True, res
+    assert res["tier"] == "tier0"
+    assert res["status"] == "order_preview"
+    assert res["sheet"]["symbol"] == "CRWV"
+    assert res["sheet"]["side"] == "SELL"
+    assert float(res["sheet"]["qty"]) == 100.0
+    assert any("50.00" in " ".join(r) for r in res["sheet"]["rows"])
+    assert res["placed_to_broker"] is False
+    engine.dismiss_order_preview(res["preview_id"])
+
+    # 2) 即使跳过 Tier-0 且 Tier-1 本地模型误返回 intent_kind="order_action"，无改撤线索词时也绝不误走 order_action_preview
+    async def _fake_bad_llm(utterance, *, frozen_ctx, timeout_sec=5.0):
+        return {
+            "ok": True,
+            "data": {
+                "intent_kind": "order_action",
+                "symbol": "CRWV",
+                "sec_type": "STK",
+                "side": "SELL",
+                "intent": "open",
+                "qty": 100,
+                "order_type": "LMT",
+                "limit_price": None,
+                "use_realtime_bbo": False,
+                "stop_price": None,
+                "take_profit_price": None,
+                "stop_loss_price": None,
+                "stop_loss_limit": None,
+                "expiry": "",
+                "strike": None,
+                "right": "",
+                "ib_order_id": None,
+                "op": "amend",
+                "new_limit_price": 50.0,
+                "low_price": None,
+                "high_price": None,
+                "reason": "",
+            },
+        }
+
+    monkeypatch.setattr(voice_local_intent, "parse_voice_order", lambda *a, **kw: {"ok": False, "partial": {}, "message": "缺限价"})
+    monkeypatch.setattr(voice_local_intent, "_call_local_intent_llm", _fake_bad_llm)
+    res2 = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="帮我出掉一百股CRWV，价格五十", context={"page": "positions", "symbol": "CRWV"}
+        )
+    )
+    assert res2["ok"] is True, res2
+    assert res2["status"] == "order_preview"
+    assert res2["sheet"]["symbol"] == "CRWV"
+    assert any("50.00" in " ".join(r) for r in res2["sheet"]["rows"])
+    engine.dismiss_order_preview(res2["preview_id"])
+

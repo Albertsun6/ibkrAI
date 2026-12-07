@@ -12,6 +12,7 @@
   var openId = "";
   var keepLines = false;
   var postedKey = null;
+  var postedAt = 0;
   var activeCtrl = null;
   var query = "";
   var live = {};
@@ -320,8 +321,13 @@
     return out.slice(0, 40);
   }
 
+  function deskTabId() {
+    return window.__DESK_TAB_ID || (window.__DESK_TAB_ID = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36));
+  }
+
   function postPresence(payload) {
-    var json = JSON.stringify(payload);
+    var bodyPayload = Object.assign({ tab_id: deskTabId() }, payload || {});
+    var json = JSON.stringify(bodyPayload);
     if (!window.fetch) return Promise.resolve(null);
     return window.fetch("/api/picks/presence", {
       method: "POST",
@@ -341,7 +347,8 @@
 
   function releaseQuotes() {
     postedKey = null;
-    var payload = { active: false, symbols: [], indices: false, book: "" };
+    postedAt = 0;
+    var payload = { active: false, symbols: [], indices: false, book: "", tab_id: deskTabId() };
     var json = JSON.stringify(payload);
     if (navigator.sendBeacon) {
       try {
@@ -357,8 +364,10 @@
     var symbols = pageSymbols();
     var bookSym = posDetailOpen && posDetailSym ? posDetailSym : "";
     var key = symbols.join(",") + "|book:" + bookSym;
-    if (key === postedKey) return Promise.resolve(null);
+    var nowMs = Date.now();
+    if (key === postedKey && nowMs - postedAt < 25000) return Promise.resolve(null);
     postedKey = key;
+    postedAt = nowMs;
     return postPresence({ active: symbols.length > 0 || !!bookSym, symbols: symbols, indices: false, book: bookSym }).then(function (body) {
       if (openId && pageSymbols().length) pullQuotes(activeCtrl);
       return body;
