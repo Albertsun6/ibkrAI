@@ -63,6 +63,14 @@ def test_desk_tables_api_roundtrip_and_reset(engine):
     assert disk["positions"]["trunc_int"] is True
     assert disk["positions"]["group_by"] == "underlying"
 
+    # 持仓与选股无固定锁定列：允许隐藏 symbol / code / name
+    r_pos_hide = client.put("/api/desk-tables/positions", json={"hidden": ["symbol", "name"]})
+    assert r_pos_hide.status_code == 200
+    assert r_pos_hide.json()["config"]["hidden"] == ["symbol", "name"]
+    r_picks_hide = client.put("/api/desk-tables/picks", json={"hidden": ["code", "name"]})
+    assert r_picks_hide.status_code == 200
+    assert r_picks_hide.json()["config"]["hidden"] == ["code", "name"]
+
     # 重置
     r_rst = client.post("/api/desk-tables/positions/reset")
     assert r_rst.status_code == 200
@@ -213,32 +221,71 @@ if (mounted.indexOf("IBKR") < 0 && mounted.indexOf("NVDA") < 0) throw new Error(
 DB.close({ keepLines: false });
 if (mounted[mounted.length - 1] !== "RESTORED") throw new Error("expected restoreSharedDetail on close");
 
-// 7) 持仓页与选股页共用统一右侧固定「交易」列（平仓/买/卖/期权）、最新价时段标签/跳价闪烁与共享行情列池
+// 7) 持仓页与选股页统一：无锁定列（无 stk/pin）、无行内交易按钮、关注与位置调整统一置于最后一列「关注/排序」
+const posLocked = DB.posSchema.columns.filter((c) => c.stk || c.pin);
+if (posLocked.length !== 0) {
+  throw new Error("positions schema should not have locked stk/pin columns: " + JSON.stringify(posLocked));
+}
 const booksBodyHtml = (DB.open("positions"), el("books-tb").innerHTML);
 const booksHeadHtml = el("books-th").innerHTML;
 if (booksBodyHtml.indexOf("mini-buy") >= 0 || booksBodyHtml.indexOf('class="mini"') >= 0) {
   throw new Error("positions still uses .mini button class: " + booksBodyHtml);
 }
-if (booksHeadHtml.indexOf('data-k="act"') < 0 || booksHeadHtml.indexOf("交易") < 0) {
-  throw new Error("positions header missing unified right-sticky 交易 column: " + booksHeadHtml);
+if (booksHeadHtml.indexOf("stk") >= 0 || booksBodyHtml.indexOf("stk") >= 0) {
+  throw new Error("positions table should not render sticky .stk class");
+}
+if (booksHeadHtml.indexOf('data-k="act"') < 0 || booksHeadHtml.indexOf("关注/排序") < 0 || booksHeadHtml.indexOf("交易") >= 0) {
+  throw new Error("positions header should have trailing 关注/排序 column without 交易: " + booksHeadHtml);
 }
 if (booksHeadHtml.indexOf("最新价") < 0) {
   throw new Error("positions header should align last column title to 最新价: " + booksHeadHtml);
 }
 if (
-  booksBodyHtml.indexOf('data-book-act="close"') < 0 ||
-  booksBodyHtml.indexOf('data-book-act="buy"') < 0 ||
-  booksBodyHtml.indexOf('data-book-act="sell"') < 0 ||
-  booksBodyHtml.indexOf('data-book-act="opt"') < 0
+  booksBodyHtml.indexOf('data-book-act="close"') >= 0 ||
+  booksBodyHtml.indexOf('data-book-act="buy"') >= 0 ||
+  booksBodyHtml.indexOf('data-book-act="sell"') >= 0 ||
+  booksBodyHtml.indexOf('data-book-act="opt"') >= 0
 ) {
-  throw new Error("positions rows missing unified 平仓/买/卖/期权 action buttons: " + booksBodyHtml);
+  throw new Error("positions rows must not render inline 平仓/买/卖/期权 trade buttons: " + booksBodyHtml);
+}
+const posSymCell = booksBodyHtml.match(/<td data-k="symbol"[^>]*>([\s\S]*?)<\/td>/);
+if (!posSymCell || posSymCell[1].indexOf("data-bstar") >= 0 || posSymCell[1].indexOf("row-star") >= 0) {
+  throw new Error("positions symbol cell should not contain follow star: " + (posSymCell ? posSymCell[0] : "missing"));
+}
+const posActCell = booksBodyHtml.match(/<td data-k="act"[^>]*>([\s\S]*?)<\/td><\/tr>/);
+if (
+  !posActCell ||
+  posActCell[1].indexOf('data-bstar="') < 0 ||
+  posActCell[1].indexOf('data-pos-move="-1"') < 0 ||
+  posActCell[1].indexOf('data-pos-move="1"') < 0
+) {
+  throw new Error("positions trailing act cell must contain star and move buttons: " + booksBodyHtml);
 }
 const totChunk = booksBodyHtml.split('class="tot"')[1] || "";
-if (totChunk.indexOf("data-book-act=") >= 0) {
-  throw new Error("positions total row must not render trade buttons: " + totChunk);
+if (totChunk.indexOf("data-book-act=") >= 0 || totChunk.indexOf("data-bstar=") >= 0 || totChunk.indexOf("data-pos-move=") >= 0) {
+  throw new Error("positions total row must not render action buttons: " + totChunk);
 }
 if (booksBodyHtml.indexOf('class="stock-link"') < 0 || booksBodyHtml.indexOf('class="nmc"') < 0) {
   throw new Error("missing unified cell markup in positions: " + booksBodyHtml);
+}
+// 7b) 点击第 2 行「↑」上移按钮后行序上移并落盘 desk.posRowOrder
+const beforeRows = Array.from(el("books-tb").innerHTML.matchAll(/data-row-key="([^"]+)"/g)).map((m) => m[1]);
+if (beforeRows.length < 2) throw new Error("expected >= 2 position rows for reorder test: " + JSON.stringify(beforeRows));
+const secondKey = beforeRows[1];
+const mvBtn = {
+  getAttribute(k) { return k === "data-pos-move" ? "-1" : (k === "data-pos-mv" ? secondKey : null); }
+};
+(el("books-tb").listeners.click || []).forEach((fn) => fn({
+  preventDefault() {},
+  stopPropagation() {},
+  target: { closest(sel) { return sel === "[data-pos-move]" ? mvBtn : null; } }
+}));
+const afterRows = Array.from(el("books-tb").innerHTML.matchAll(/data-row-key="([^"]+)"/g)).map((m) => m[1]);
+if (afterRows[0] !== secondKey) {
+  throw new Error("positions row move up failed: before=" + JSON.stringify(beforeRows) + " after=" + JSON.stringify(afterRows));
+}
+if (!ls["desk.posRowOrder"] || JSON.parse(ls["desk.posRowOrder"])[0] !== secondKey) {
+  throw new Error("desk.posRowOrder not persisted: " + ls["desk.posRowOrder"]);
 }
 
 // 8) 共享行情 Store：盘前时段标签与跳价闪烁 + 共享行情与波动列（换手率/量比/盘前涨跌幅/期权IV）
@@ -288,6 +335,8 @@ console.log("ok");
     books_src = (WEB / "static" / "desk-books.js").read_text(encoding="utf-8")
     assert "var(--bd)" not in books_src
     assert 'c.k !== "act"' in books_src
+    desk_css = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
+    assert '#vBooks .qt th[data-k="act"]' not in desk_css
 
 
 def test_unified_picks_and_col_config_modal_in_node():

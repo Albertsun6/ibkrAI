@@ -30,8 +30,13 @@
   var posDetailSym = "";
   var rowClickTimer = null;
   var collapsedGroups = {};
+  var posRowOrder = [];
+  try {
+    var savedPosOrd = JSON.parse(localStorage.getItem("desk.posRowOrder") || "[]");
+    if (Array.isArray(savedPosOrd)) posRowOrder = savedPosOrd.filter(function (x) { return typeof x === "string" && x; });
+  } catch (err) { posRowOrder = []; }
   var sortState = {
-    positions: { key: "mv", dir: -1, mode: "val" },
+    positions: posRowOrder.length ? { key: "", dir: 0, mode: "val" } : { key: "mv", dir: -1, mode: "val" },
     orders: { key: "id", dir: -1, mode: "val" }
   };
 
@@ -582,11 +587,16 @@
     return esc(isSigned ? signed(val) : money(val));
   }
 
-  function starHtml(sym) {
+  function isSymbolFollowed(sym) {
     var dp = typeof window !== "undefined" ? window.DeskPanel : null;
-    if (!sym || !dp) return "";
-    var on = dp.isFollowed ? dp.isFollowed(sym) : (dp.isWatched ? dp.isWatched(sym) : false);
-    return '<button type="button" class="row-star' + (on ? " on" : "") + '" data-bstar="' + esc(sym) + '" title="' + (on ? "取消关注" : "加入关注") + '" aria-label="关注">' + (on ? "★" : "☆") + "</button>";
+    if (!sym || !dp) return false;
+    return dp.isFollowed ? !!dp.isFollowed(sym) : (dp.isWatched ? !!dp.isWatched(sym) : false);
+  }
+
+  function starHtml(sym) {
+    if (!sym) return "";
+    var on = isSymbolFollowed(sym);
+    return '<button type="button" class="row-star' + (on ? " on" : "") + '" data-bstar="' + esc(sym) + '" title="' + (on ? "取消关注" : "加入关注") + '" aria-label="' + (on ? "取消关注" : "加入关注") + '">' + (on ? "★" : "☆") + "</button>";
   }
 
   function logoOf(row) {
@@ -697,7 +707,7 @@
 
     return [
       {
-        k: "symbol", t: "代码", group: "核心持仓", l: 1, stk: 1, pin: 1, w: 110,
+        k: "symbol", t: "代码", group: "核心持仓", l: 1, w: 96,
         sort: function (row) { return row.symbol || ""; },
         csv: function (row) { return row.symbol || ""; },
         html: function (row) {
@@ -708,12 +718,12 @@
               + '<span class="sym-tx">' + esc(row.symbol) + '</span><span class="grp-cnt">' + row._count + "</span>";
           }
           var sym = cleanSymbol(row.symbol);
-          return '<span class="sym-cell">' + starHtml(sym) + '<a class="stock-link" href="#stock/' + esc(sym || row.symbol || "") + '">' + esc(row.symbol || MISSING) + "</a>"
+          return '<span class="sym-cell"><a class="stock-link" href="#stock/' + esc(sym || row.symbol || "") + '">' + esc(row.symbol || MISSING) + "</a>"
             + (isOption(row) ? '<span class="opt-tag">OPT</span>' : "") + "</span>";
         }
       },
       {
-        k: "name", t: "名称", group: "核心持仓", l: 1, stk: 2, pin: 1, w: 128,
+        k: "name", t: "名称", group: "核心持仓", l: 1, w: 128,
         sort: function (row) { return row.is_total ? "" : optionName(row); },
         csv: function (row) { return row.is_total ? "" : optionName(row); },
         html: function (row) {
@@ -1048,12 +1058,76 @@
     }).join("") + "</tr></thead><tbody>" + body + "</tbody></table>";
   }
 
+  function applyPosManualOrder(rows) {
+    if (!posRowOrder.length) return rows.slice();
+    var rank = {};
+    posRowOrder.forEach(function (k, idx) { rank[k] = idx; });
+    return rows.slice().sort(function (a, b) {
+      var ka = rowKeyOf(a);
+      var kb = rowKeyOf(b);
+      var ra = Object.prototype.hasOwnProperty.call(rank, ka) ? rank[ka] : 1e9;
+      var rb = Object.prototype.hasOwnProperty.call(rank, kb) ? rank[kb] : 1e9;
+      return ra - rb;
+    });
+  }
+
+  function moveKeyForPosRow(row) {
+    if (!row || row.is_total) return "";
+    if (row._isGroup) {
+      var gs = cleanSymbol(row.symbol);
+      return gs ? "GRP|" + gs : "";
+    }
+    return rowKeyOf(row);
+  }
+
+  function movePositionRow(mvKey, delta) {
+    if (!mvKey || (delta !== -1 && delta !== 1)) return;
+    var curRows = sorted(filtered(source()));
+    if (curRows.length < 2) return;
+    var nextKeys = [];
+    if (mvKey.indexOf("GRP|") === 0) {
+      var targetSym = mvKey.slice(4);
+      var symOrder = [];
+      var bySymKeys = {};
+      curRows.forEach(function (r) {
+        var s = cleanSymbol(r.symbol) || String(r.symbol || "");
+        if (!bySymKeys[s]) { bySymKeys[s] = []; symOrder.push(s); }
+        bySymKeys[s].push(rowKeyOf(r));
+      });
+      var gIdx = symOrder.indexOf(targetSym);
+      var gNext = gIdx + delta;
+      if (gIdx < 0 || gNext < 0 || gNext >= symOrder.length) return;
+      symOrder.splice(gIdx, 1);
+      symOrder.splice(gNext, 0, targetSym);
+      symOrder.forEach(function (s) {
+        (bySymKeys[s] || []).forEach(function (k) { if (k && nextKeys.indexOf(k) < 0) nextKeys.push(k); });
+      });
+    } else {
+      var keys = curRows.map(function (r) { return rowKeyOf(r); }).filter(Boolean);
+      var idx = keys.indexOf(mvKey);
+      var nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= keys.length) return;
+      keys.splice(idx, 1);
+      keys.splice(nextIdx, 0, mvKey);
+      nextKeys = keys;
+    }
+    positions().forEach(function (r) {
+      var k = rowKeyOf(r);
+      if (k && nextKeys.indexOf(k) < 0) nextKeys.push(k);
+    });
+    posRowOrder = nextKeys;
+    sortState.positions = { key: "", dir: 0, mode: "val" };
+    try { localStorage.setItem("desk.posRowOrder", JSON.stringify(posRowOrder)); } catch (err) {}
+    renderHead();
+    renderBody();
+  }
+
   function sorted(rows) {
     var cols = columns();
     var st = sortState[openId] || { key: "", dir: 0, mode: "val" };
     var col = null;
     cols.forEach(function (item) { if (item.k === st.key) col = item; });
-    if (!col || !st.dir) return rows.slice();
+    if (!col || !st.dir) return openId === "positions" ? applyPosManualOrder(rows) : rows.slice();
     var engine = dt();
     if (engine) return engine.sortRows(rows, col, st);
     var dir = st.dir;
@@ -1182,20 +1256,31 @@
     host.innerHTML = html;
   }
 
-  var POS_ACT_WIDTH = 176;
+  var POS_ACT_WIDTH = 88;
 
-  function posTradeButtonsHtml(row) {
-    if (!row || row.is_total || row._isGroup) return "";
+  function posRowActionsHtml(row) {
+    if (!row || row.is_total) return "";
+    var sym = cleanSymbol(row.symbol);
+    if (!sym) return "";
+    var mvKey = moveKeyForPosRow(row);
+    var followed = isSymbolFollowed(sym);
     var engine = dt();
     if (engine && engine.cells && engine.cells.tradeActionsHtml) {
-      return engine.cells.tradeActionsHtml("positions", { row: row });
+      return engine.cells.tradeActionsHtml("positions", {
+        row: row,
+        symbol: sym,
+        followed: followed,
+        moveKey: mvKey,
+        showMove: !!mvKey
+      });
     }
-    return '<span class="pos-acts">' +
-      '<button type="button" class="pos-btn close" data-book-act="close">平仓</button>' +
-      '<button type="button" class="pos-btn buy" data-book-act="buy">买</button>' +
-      '<button type="button" class="pos-btn sell" data-book-act="sell">卖</button>' +
-      '<button type="button" class="pos-btn opt" data-book-act="opt">期权</button>' +
-      "</span>";
+    var mvBtns = mvKey
+      ? '<span class="picks-mv">' +
+        '<button type="button" class="row-mv" data-pos-move="-1" data-pos-mv="' + esc(mvKey) + '" title="上移">↑</button>' +
+        '<button type="button" class="row-mv" data-pos-move="1" data-pos-mv="' + esc(mvKey) + '" title="下移">↓</button>' +
+        "</span>"
+      : "";
+    return '<span class="pos-acts">' + starHtml(sym) + mvBtns + "</span>";
   }
 
   function renderHead() {
@@ -1213,7 +1298,7 @@
     var st = sortState[openId] || {};
     var tblState = tableStateFor(openId);
     var engine = dt();
-    var rightCol = openId === "positions" ? { k: "act", t: "交易", w: POS_ACT_WIDTH, cls: "l picks-act" } : null;
+    var rightCol = openId === "positions" ? { k: "act", t: "关注/排序", w: POS_ACT_WIDTH, cls: "l picks-act" } : null;
     if (engine && engine.renderHeaderHtml) {
       head.innerHTML = engine.renderHeaderHtml(cols, tblState, st, {
         colWidth: function (col, state) { return colWidthPx(col, state); },
@@ -1251,7 +1336,7 @@
     if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) trCls.push("sel");
     var rk = rowKeyOf(row);
     var actTd = openId === "positions"
-      ? '<td data-k="act" class="l picks-act" style="width:' + POS_ACT_WIDTH + "px;min-width:" + POS_ACT_WIDTH + 'px">' + posTradeButtonsHtml(row) + "</td>"
+      ? '<td data-k="act" class="l picks-act" style="width:' + POS_ACT_WIDTH + "px;min-width:" + POS_ACT_WIDTH + 'px">' + posRowActionsHtml(row) + "</td>"
       : "";
     return '<tr data-symbol="' + esc(row.symbol || "") + '"' + (rk ? ' data-row-key="' + esc(rk) + '"' : "") + (isOption(row) ? ' data-opt="1"' : "") + (trCls.length ? ' class="' + trCls.join(" ") + '"' : "") + ">" + cols.map(function (col) {
       var cls = [];
@@ -1309,7 +1394,7 @@
           return { html: col.html(row) };
         },
         rightCol: openId === "positions"
-          ? { k: "act", w: POS_ACT_WIDTH, cls: "l picks-act", html: posTradeButtonsHtml }
+          ? { k: "act", w: POS_ACT_WIDTH, cls: "l picks-act", html: posRowActionsHtml }
           : null
       });
       return;
@@ -1869,7 +1954,7 @@
           onSort: function (key) {
             if (!openId || key === "act") return;
             var col = columns().filter(function (c) { return c.k === key; })[0];
-            sortState[openId] = engine.nextSortState(sortState[openId], key, !!(col && col.absSort));
+            sortState[openId] = engine.nextSortState(sortState[openId], key, { allowAbs: !!(col && col.absSort), allowReset: openId === "positions" });
             renderHead();
             renderBody();
           }
@@ -1964,6 +2049,13 @@
     if (tb) {
       tb.addEventListener("click", function (event) {
         if (!event.target || !event.target.closest) return;
+        var posMv = event.target.closest("[data-pos-move]");
+        if (posMv) {
+          if (event.preventDefault) event.preventDefault();
+          if (event.stopPropagation) event.stopPropagation();
+          movePositionRow(posMv.getAttribute("data-pos-mv"), Number(posMv.getAttribute("data-pos-move")));
+          return;
+        }
         var star = event.target.closest("[data-bstar]");
         if (star) {
           event.stopPropagation();
