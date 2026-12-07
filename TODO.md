@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`1f763d4`+（`origin/main` 已合入 PR `#2`–`#27` 与 `ADR-0001`–`ADR-0013`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-07 · 基线提交：`473a577`+（`origin/main` 已合入 PR `#2`–`#28` 与 `ADR-0001`–`ADR-0013`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -33,7 +33,7 @@
 ## 4. 产品演进 Backlog（源自 12-04 评测报告与功能规格 WBS 拆解）
 
 - [x] `[P1]` **模块 1「大盘高波」选股引擎与上表闭环**（[合天功能规格_WBS.md](docs/合天功能规格_WBS.md) `1.1.3` / `1.2.1` / `1.3.1`）：2026-12-06 已拍板市值硬下限 `≥ 100 亿美元`、作废 `#50` 分散底仓 15 只、本期仅筛本地池；已上线 `picks_volatility.py`（`20日ADR%`/`ATR%`/`rVol`/横截面 `RS`/52w `IV Rank` + `TSM` ADR 美元市值兜底 + 30 只手工股 Corwin-Schultz 兜底）、`ibapi_session.py` `tickGeneric(24)`/tick `106` 与 1Y IV 回填、前端 9 列上表与「大盘高波 / 期权看盘」列预设，以及 `#screener` 缺值穿透修复与「大盘高波 + 窄价差」预设
-- [ ] `[P1]` 状态页展示 AI 工具调用与 `Auto` 本地/云端路由审计日志摘要
+- [x] `[P1]` **状态页展示 AI 工具调用与 `Auto` 本地/云端路由审计日志摘要**：后端落盘 `auto_route` 路由审计并在 `GET /api/ai/audit` 返回聚合 `summary`（工具成功率/高频工具/通道轮次/`Auto` 本地云端分布与回退统计）；状态页 `#ai-audit-box` 支持「工具调用 / Auto 路由」双视图切换与自动刷新，并修复 `#page-status.is-active` 诊断详情未自动加载及历史 `STREAM_SILENT_STALL` 粘滞 `"watch"`、WS 停机协程泄漏问题
 - [ ] `[P1]` 基于 SEC EDGAR API 编写半自动草案生成脚本，将双层投研档案从当前 4 只（`ANT`、`SPCX`、`SNDK`、`IBKR`）扩面至核心持仓与关注池
 - [x] `[P2]` 盘中分时图叠加成交量均线（`VOL MA5 / MA20`）与自定义价格预警线
 - [x] `[P2]` 三栏账本「标的归因」表在窄屏展开 AI 抽屉时支持自定义列隐藏（已接入 `DeskTable` `ledger_attr` 与紧凑预设）
@@ -48,7 +48,7 @@
 
 ---
 
-## 6. GitHub Issues 对账台账（当前 8 条 Open Issues，截至 2026-12-06）
+## 6. 历史 GitHub Issues 追踪台账（GitHub Open Issues 已清零，以下保留内部事项追踪）
 
 | Issue | 主题 | 落地状态与依据 | 当前状态 |
 |---|---|---|---|

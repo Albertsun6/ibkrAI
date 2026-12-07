@@ -119,6 +119,10 @@
     }
     if (window.WatchlistPage && WatchlistPage.onPage) WatchlistPage.onPage(id);
     if (window.NewsPage && NewsPage.onPage) NewsPage.onPage(id);
+    if (id === "status") {
+      if (window.PanelRender && PanelRender.refreshStatusDiagnostics) PanelRender.refreshStatusDiagnostics(true);
+      if (window.StatusAudit && StatusAudit.onPage) StatusAudit.onPage(id);
+    }
     if (id === "help") {
       // #help?s=picks 直接跳到说明页对应小节。
       var sect = (location.hash || "").match(/[?&]s=([a-z_]+)/);

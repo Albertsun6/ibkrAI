@@ -12,6 +12,36 @@ from ibkr_engine.models import mask_account
 _RAW_ACCT_RE = re.compile(r"\b(DU|U)(\d{4,})\b", re.IGNORECASE)
 _DATA_URI_RE = re.compile(r"data:(?:audio|image)/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+", re.IGNORECASE)
 _LONG_B64_RE = re.compile(r"[A-Za-z0-9+/]{128,}={0,2}")
+AUTO_ROUTE_TOOL_NAME = "auto_route"
+_ROUTE_REASON_ZH: dict[str, str] = {
+    "local_fast_read_nav": "本地快读/导航",
+    "pinned_cloud_thread": "锁定云端续聊",
+    "cloud_only_trigger": "交易/期权/分析走云端",
+    "prompt_too_long": "长文本转云端",
+    "multimodal_cloud": "多模态直连云端",
+    "local_offline_fallback_cloud": "本地离线回退云端",
+    "local_error_fallback_cloud": "本地报错回退云端",
+    "non_local_fallback_cloud": "常规问答转云端",
+    "tier0_fastpath": "Tier-0 零模型直出",
+}
+
+
+def classify_ai_lane(provider: str) -> str:
+    """将 AI provider 标识归类为状态页统一通道（tier0 / local / live / codex / cloud / other）。"""
+    p = str(provider or "").strip().lower()
+    if not p:
+        return "other"
+    if p == "tier0" or p.startswith("tier0"):
+        return "tier0"
+    if p == "local-llm" or p.startswith("local:"):
+        return "local"
+    if "live" in p:
+        return "live"
+    if p == "codex":
+        return "codex"
+    if p.startswith("gemini"):
+        return "cloud"
+    return "other"
 
 
 def sanitize_ai_text(text: Any, *, max_len: int = 12000) -> str:
@@ -323,3 +353,194 @@ def list_ai_tool_audit(conn: Any, limit: int = 50) -> list[dict[str, Any]]:
         }
         for r in rows
     ]
+
+
+def _parse_route_meta(args_summary: str, provider: str) -> dict[str, Any]:
+    meta: dict[str, Any] = {}
+    raw = str(args_summary or "").strip()
+    if raw.startswith("{"):
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                meta = parsed
+        except Exception:
+            meta = {}
+    lane = classify_ai_lane(provider)
+    target = str(meta.get("target") or "").strip().lower()
+    if not target:
+        if lane == "tier0":
+            target = "tier0"
+        elif lane == "local":
+            target = "local"
+        elif lane == "codex":
+            target = "codex"
+        else:
+            target = "gemini"
+    reason = str(meta.get("reason") or "").strip()
+    return {
+        "target": target,
+        "reason": reason,
+        "reason_zh": _ROUTE_REASON_ZH.get(reason, reason or "常规路由"),
+        "pinned_cloud": bool(meta.get("pinned_cloud")),
+        "fallback": bool(meta.get("fallback")),
+        "from_target": str(meta.get("from_target") or "").strip().lower(),
+    }
+
+
+def summarize_ai_tool_audit(
+    conn: Any,
+    *,
+    limit: int = 50,
+    window_limit: int = 500,
+) -> dict[str, Any]:
+    """聚合最近 AI 工具调用成功率、通道分布、高频工具与 Auto 本地/云端路由摘要。"""
+    item_cap = max(1, min(200, int(limit)))
+    win_cap = max(1, min(1000, int(window_limit)))
+
+    rows = conn.execute(
+        "SELECT id, run_id, session_id, provider, tool_name, ok, args_summary, result_summary, created_at "
+        "FROM ai_tool_audit ORDER BY id DESC LIMIT ?",
+        (win_cap,),
+    ).fetchall()
+    total_tools_all = int(
+        conn.execute(
+            "SELECT COUNT(*) FROM ai_tool_audit WHERE tool_name != ?",
+            (AUTO_ROUTE_TOOL_NAME,),
+        ).fetchone()[0]
+    )
+    total_routes_all = int(
+        conn.execute(
+            "SELECT COUNT(*) FROM ai_tool_audit WHERE tool_name = ?",
+            (AUTO_ROUTE_TOOL_NAME,),
+        ).fetchone()[0]
+    )
+
+    msg_rows = conn.execute(
+        "SELECT provider FROM ai_messages WHERE role = 'assistant' ORDER BY id DESC LIMIT ?",
+        (win_cap,),
+    ).fetchall()
+    turns_by_lane: dict[str, int] = {
+        "total": 0,
+        "tier0": 0,
+        "local": 0,
+        "cloud": 0,
+        "live": 0,
+        "codex": 0,
+        "other": 0,
+    }
+    for mr in msg_rows:
+        lane = classify_ai_lane(str(mr["provider"] or ""))
+        turns_by_lane["total"] += 1
+        turns_by_lane[lane] = turns_by_lane.get(lane, 0) + 1
+
+    tool_by_lane: dict[str, int] = {"tier0": 0, "local": 0, "cloud": 0, "live": 0, "codex": 0, "other": 0}
+    tool_counts: dict[str, dict[str, int]] = {}
+    tool_ok = 0
+    tool_fail = 0
+    recent_tools: list[dict[str, Any]] = []
+
+    auto_local = 0
+    auto_cloud = 0
+    auto_tier0 = 0
+    auto_fallback = 0
+    reason_counts: dict[str, int] = {}
+    recent_routes: list[dict[str, Any]] = []
+
+    tool_rec_cap = min(item_cap, 20)
+    route_rec_cap = min(item_cap, 15)
+
+    for r in rows:
+        prov = str(r["provider"] or "")
+        tname = str(r["tool_name"] or "")
+        ok_flag = bool(r["ok"])
+        lane = classify_ai_lane(prov)
+
+        if tname == AUTO_ROUTE_TOOL_NAME:
+            meta = _parse_route_meta(str(r["args_summary"] or ""), prov)
+            target = meta["target"]
+            if target == "tier0" or lane == "tier0":
+                auto_tier0 += 1
+            elif target == "local" or lane == "local":
+                auto_local += 1
+            else:
+                auto_cloud += 1
+            if meta["fallback"]:
+                auto_fallback += 1
+            rk = meta["reason"] or "unspecified"
+            reason_counts[rk] = reason_counts.get(rk, 0) + 1
+            if len(recent_routes) < route_rec_cap:
+                recent_routes.append(
+                    {
+                        "id": int(r["id"]),
+                        "run_id": str(r["run_id"]),
+                        "session_id": str(r["session_id"]),
+                        "provider": prov,
+                        "lane": lane,
+                        "ok": ok_flag,
+                        "created_at": str(r["created_at"]),
+                        **meta,
+                    }
+                )
+            continue
+
+        if ok_flag:
+            tool_ok += 1
+        else:
+            tool_fail += 1
+        tool_by_lane[lane] = tool_by_lane.get(lane, 0) + 1
+        tc = tool_counts.setdefault(tname, {"count": 0, "fail": 0})
+        tc["count"] += 1
+        if not ok_flag:
+            tc["fail"] += 1
+        if len(recent_tools) < tool_rec_cap:
+            recent_tools.append(
+                {
+                    "id": int(r["id"]),
+                    "run_id": str(r["run_id"]),
+                    "session_id": str(r["session_id"]),
+                    "provider": prov,
+                    "lane": lane,
+                    "tool_name": tname,
+                    "ok": ok_flag,
+                    "args_summary": str(r["args_summary"]),
+                    "result_summary": str(r["result_summary"]),
+                    "created_at": str(r["created_at"]),
+                }
+            )
+
+    tool_total = tool_ok + tool_fail
+    ok_rate_pct = round(tool_ok * 100.0 / tool_total, 1) if tool_total > 0 else 100.0
+    top_tools = [
+        {"tool_name": k, "count": v["count"], "fail": v["fail"]}
+        for k, v in sorted(tool_counts.items(), key=lambda kv: (-kv[1]["count"], kv[0]))[:6]
+    ]
+    by_reason = [
+        {"reason": k, "label_zh": _ROUTE_REASON_ZH.get(k, k), "count": cnt}
+        for k, cnt in sorted(reason_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:6]
+    ]
+    auto_total = auto_local + auto_cloud + auto_tier0
+
+    return {
+        "window_limit": win_cap,
+        "tools": {
+            "total": tool_total,
+            "total_all": total_tools_all,
+            "ok": tool_ok,
+            "fail": tool_fail,
+            "ok_rate_pct": ok_rate_pct,
+            "by_lane": tool_by_lane,
+            "top_tools": top_tools,
+        },
+        "routing": {
+            "auto_total": auto_total,
+            "auto_total_all": total_routes_all,
+            "local_count": auto_local,
+            "cloud_count": auto_cloud,
+            "tier0_count": auto_tier0,
+            "fallback_count": auto_fallback,
+            "by_reason": by_reason,
+            "turns_by_lane": turns_by_lane,
+        },
+        "recent_tools": recent_tools,
+        "recent_routes": recent_routes,
+    }

@@ -247,7 +247,11 @@ def register_ai_routes(
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
-        return {"ok": True, "items": engine.store.list_ai_tool_audit(limit=limit)}
+        return {
+            "ok": True,
+            "items": engine.store.list_ai_tool_audit(limit=limit),
+            "summary": engine.store.summarize_ai_tool_audit(limit=limit),
+        }
 
     @app.post("/api/ai/live-ticket")
     async def api_ai_live_ticket(request: Request):
@@ -382,6 +386,22 @@ def register_ai_routes(
                 auto_pinned_cloud = bool(body.get("auto_pinned_cloud"))
                 if provider == "auto":
                     t0_sid = str(session_id or auto_threads_map.get("gemini") or "").strip()
+                    record_tool_audit(
+                        engine,
+                        run_id="rt_" + secrets.token_hex(6),
+                        session_id=t0_sid,
+                        provider="tier0",
+                        tool_name="auto_route",
+                        ok=True,
+                        args={
+                            "mode": "auto",
+                            "target": "tier0",
+                            "reason": "tier0_fastpath",
+                            "pinned_cloud": auto_pinned_cloud,
+                            "fallback": False,
+                        },
+                        result={"provider": "tier0", "target": "tier0"},
+                    )
                 else:
                     t0_sid = str(session_id or "").strip()
                 return StreamingResponse(
@@ -490,7 +510,44 @@ def register_ai_routes(
             resolved_tid = str(auto_threads.get(target) or session_id or "")
             allowed = route.get("allowed_tools")
 
+            def _audit_auto_route(
+                chosen_provider: str,
+                chosen_target: str,
+                reason: str,
+                *,
+                pinned: bool,
+                fallback: bool = False,
+                from_target: str = "",
+                tid: str = "",
+            ) -> None:
+                args_meta: dict[str, Any] = {
+                    "mode": "auto",
+                    "target": chosen_target,
+                    "reason": reason,
+                    "pinned_cloud": pinned,
+                    "fallback": fallback,
+                }
+                if from_target:
+                    args_meta["from_target"] = from_target
+                record_tool_audit(
+                    engine,
+                    run_id="rt_" + secrets.token_hex(6),
+                    session_id=tid,
+                    provider=chosen_provider,
+                    tool_name="auto_route",
+                    ok=True,
+                    args=args_meta,
+                    result={"provider": chosen_provider, "target": chosen_target},
+                )
+
             def _auto_stream() -> Iterator[str]:
+                _audit_auto_route(
+                    chosen_prov,
+                    target,
+                    str(route.get("reason") or ""),
+                    pinned=bool(route.get("pinned_cloud")),
+                    tid=resolved_tid,
+                )
                 yield _sse_json(
                     {
                         "type": "route",
@@ -528,6 +585,15 @@ def register_ai_routes(
                                     }
                                 )
                                 fb_tid = str(auto_threads.get(fb_target) or "")
+                                _audit_auto_route(
+                                    fb_prov,
+                                    fb_target,
+                                    "local_error_fallback_cloud",
+                                    pinned=True,
+                                    fallback=True,
+                                    from_target="local",
+                                    tid=fb_tid,
+                                )
                                 yield from _stream_for(fb_target, fb_prov, fb_tid, None)
                                 return
                         yield chunk
@@ -552,6 +618,15 @@ def register_ai_routes(
                                 }
                             )
                             fb_tid = str(auto_threads.get(fb_target) or "")
+                            _audit_auto_route(
+                                fb_prov,
+                                fb_target,
+                                "local_error_fallback_cloud",
+                                pinned=True,
+                                fallback=True,
+                                from_target="local",
+                                tid=fb_tid,
+                            )
                             yield from _stream_for(fb_target, fb_prov, fb_tid, None)
                             return
                     yield _sse_json({"type": "error", "error": f"AI 流式调用异常：{str(exc)[:160]}"})

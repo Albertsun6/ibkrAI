@@ -24,6 +24,8 @@ CUTOVER_23X5_EPOCH = 1796608800.0
 # IB Gateway 10.53+ 引入 23×5 EARLY 协议（includeEarly）的服务端最低版本号
 GATEWAY_23X5_SERVER_VER = 228
 MAX_ANOMALIES = 100
+TRANSIENT_ALARM_ACTIVE_TTL_SEC = 1800.0
+_STREAM_STALL_KEY = "ibkr_stream:STREAM_SILENT_STALL:global"
 STREAM_STALL_SEC = 300.0
 STREAM_STALL_COOLDOWN_SEC = 300.0
 STREAM_GRACE_AFTER_CONNECT_SEC = 90.0
@@ -102,6 +104,17 @@ def _is_recent_iso(iso_text: str, *, ttl_sec: float = _IB2148_TTL_SEC, now_utc: 
         return True
 
 
+def _is_active_transient_alarm(rec: dict[str, Any], *, now_utc: datetime | None = None) -> bool:
+    """判断非未知错误码告警是否仍处于活跃窗（已显式恢复或超过 30 分钟未复发则退出 watch 计数）。"""
+    if rec.get("category") == "unknown_new_code":
+        return False
+    if rec.get("severity") not in {"alarm", "severe"}:
+        return False
+    if str(rec.get("resolved_at") or "").strip():
+        return False
+    return _is_recent_iso(str(rec.get("last_at") or ""), ttl_sec=TRANSIENT_ALARM_ACTIVE_TTL_SEC, now_utc=now_utc)
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -163,6 +176,7 @@ class ApiHealthTracker:
         self._live_tick_count: int = 0
         self._recent_354: dict[str, float] = {}
         self._global_delayed_escalated: bool = False
+        self._has_unresolved_stall: bool = False
         self._load_disk()
 
     def _load_disk(self) -> None:
@@ -199,6 +213,8 @@ class ApiHealthTracker:
             self._heal_history = [dict(x) for x in heals[-20:] if isinstance(x, dict)]
         self._auto_healed_caches = int(raw.get("auto_healed_caches") or 0)
         self._auto_isolated_354 = int(raw.get("auto_isolated_354") or 0)
+        stall = self._anomalies.get(_STREAM_STALL_KEY)
+        self._has_unresolved_stall = bool(stall and not str(stall.get("resolved_at") or "").strip())
         if migrated:
             with self._lock:
                 self._save_disk_locked()
@@ -225,6 +241,19 @@ class ApiHealthTracker:
         except Exception:
             pass
 
+    def _resolve_anomaly_locked(self, key: str, *, resolution_zh: str, resolved_at: str = "") -> bool:
+        rec = self._anomalies.get(key)
+        if not rec or str(rec.get("resolved_at") or "").strip():
+            return False
+        updated = dict(rec)
+        updated["resolved_at"] = resolved_at or _now_iso()
+        if resolution_zh:
+            updated["resolution_zh"] = resolution_zh
+        self._anomalies[key] = updated
+        if key == _STREAM_STALL_KEY:
+            self._has_unresolved_stall = False
+        return True
+
     def note_connected(self, now_mono: float | None = None) -> None:
         t = time.monotonic() if now_mono is None else float(now_mono)
         with self._lock:
@@ -233,6 +262,19 @@ class ApiHealthTracker:
             self._live_tick_count = 0
             self._recent_354.clear()
             self._global_delayed_escalated = False
+            now_iso = _now_iso()
+            changed = self._resolve_anomaly_locked(
+                _STREAM_STALL_KEY,
+                resolution_zh="重连后流监控已重置",
+                resolved_at=now_iso,
+            )
+            for k, rec in list(self._anomalies.items()):
+                if rec.get("source") == "ibkr" and str(rec.get("code") or "") == "1100":
+                    if self._resolve_anomaly_locked(k, resolution_zh="连接已恢复", resolved_at=now_iso):
+                        changed = True
+            self._has_unresolved_stall = False
+            if changed:
+                self._save_disk_locked()
 
     def note_stream_activity(self, *, is_live: bool = False, now_mono: float | None = None) -> None:
         t = time.monotonic() if now_mono is None else float(now_mono)
@@ -240,6 +282,11 @@ class ApiHealthTracker:
             self._last_stream_tick_mono = t
             if is_live:
                 self._live_tick_count += 1
+            if self._has_unresolved_stall:
+                if self._resolve_anomaly_locked(_STREAM_STALL_KEY, resolution_zh="行情流已恢复活跃 Tick 推送"):
+                    self._save_disk_locked()
+                else:
+                    self._has_unresolved_stall = False
 
     def note_354_and_should_escalate(
         self,
@@ -430,6 +477,8 @@ class ApiHealthTracker:
                 }
             else:
                 rec = dict(prev)
+                rec.pop("resolved_at", None)
+                rec.pop("resolution_zh", None)
                 rec["category"] = category
                 rec["severity"] = severity
                 rec["remediation_zh"] = remediation
@@ -484,6 +533,8 @@ class ApiHealthTracker:
                 }
             else:
                 rec = dict(prev)
+                rec.pop("resolved_at", None)
+                rec.pop("resolution_zh", None)
                 rec["category"] = "external_contract"
                 rec["severity"] = severity
                 if remediation_zh:
@@ -495,6 +546,8 @@ class ApiHealthTracker:
                 if auto_fix_applied:
                     rec["auto_fix_applied"] = str(auto_fix_applied)
             self._anomalies[key] = rec
+            if key == _STREAM_STALL_KEY:
+                self._has_unresolved_stall = True
             self._save_disk_locked()
             return dict(rec)
 
@@ -544,6 +597,11 @@ class ApiHealthTracker:
             self._heal_history.append(entry)
             if len(self._heal_history) > 20:
                 self._heal_history = self._heal_history[-20:]
+            self._resolve_anomaly_locked(
+                _STREAM_STALL_KEY,
+                resolution_zh="已执行一键自愈重同步",
+                resolved_at=entry["at"],
+            )
             self._save_disk_locked()
         return entry
 
@@ -603,9 +661,9 @@ class ApiHealthTracker:
             anoms = list(self._anomalies.values())
             drifts = list(self._drifts.values())
             unknown_cnt = sum(1 for a in anoms if a.get("category") == "unknown_new_code")
-            alarm_cnt = sum(1 for a in anoms if a.get("severity") in {"alarm", "severe"})
+            active_alarm_cnt = sum(1 for a in anoms if _is_active_transient_alarm(a))
             status = "degraded" if (unknown_cnt > 0 or any(d.get("severity") == "alarm" for d in drifts)) else (
-                "watch" if (drifts or alarm_cnt > 0) else "ok"
+                "watch" if (drifts or active_alarm_cnt > 0) else "ok"
             )
             return {
                 "status": status,
@@ -614,6 +672,7 @@ class ApiHealthTracker:
                 "negotiated_at_client_cap": bool(self._handshake.get("negotiated_at_client_cap")),
                 "drift_count": len(drifts),
                 "anomaly_count": len(anoms),
+                "active_alarm_count": active_alarm_cnt,
                 "unknown_code_count": unknown_cnt,
                 "auto_healed_caches": self._auto_healed_caches,
                 "auto_isolated_354": self._auto_isolated_354,
