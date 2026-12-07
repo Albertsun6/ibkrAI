@@ -31,6 +31,7 @@ from ibkr_engine.web.auth import (
 )
 from ibkr_engine.web.desk_boot import desk_boot
 from ibkr_engine.web.pages.lists import build_lists
+from ibkr_engine.stock_detail import build_stock_push, normalize_symbol
 from ibkr_engine.web.push import (
     FALLBACK_POLL_SEC,
     SNAPSHOT_PATH,
@@ -38,6 +39,7 @@ from ibkr_engine.web.push import (
     SnapshotHub,
     sse_event_iter,
 )
+from ibkr_engine.web.ws_panel import PanelWsDeps, register_ws_panel_routes
 from ibkr_engine.web.routes_ai import register_ai_routes
 from ibkr_engine.web.routes_assistant import _confirm_command, _pending_public, register_assistant_routes
 from ibkr_engine.web.routes_desk import register_desk_routes
@@ -187,6 +189,22 @@ def create_app(engine: Engine) -> FastAPI:
 
     hub = SnapshotHub(engine)
     app.state.hub = hub
+    ws_hub = register_ws_panel_routes(
+        app,
+        PanelWsDeps(
+            cfg=engine.cfg,
+            snapshot=engine.snapshot,
+            desk_quotes=engine.desk_quotes,
+            set_desk_market_data=engine.set_desk_market_data,
+            set_watchlist_page_active=engine.set_watchlist_page_active,
+            detail_want=lambda s, c=0, chart="day", use_rth=1: getattr(engine.broker, "detail_want", lambda *a, **k: None)(s, c, chart=chart, use_rth=use_rth),
+            detail_release=engine.release_detail_market_data,
+            build_stock_push=lambda s, chart="day", use_rth=1, full=False: build_stock_push(engine, s, chart=chart, use_rth=use_rth, full=full),
+            is_http_detail_watching=hub.is_detail_watching,
+            normalize_symbol=normalize_symbol,
+        ),
+    )
+    engine.bind_ws_tab_probe(ws_hub.has_active_tab)
     ai_broker = AIActionBroker()
     app.state.ai_broker = ai_broker
     news = NewsService(engine.cfg.data_dir)
@@ -417,6 +435,7 @@ def create_app(engine: Engine) -> FastAPI:
         deny_panel_api=deny_panel_api,
         actor_of=actor_of,
         ip_of=ip_of,
+        is_ws_detail_watching=ws_hub.is_detail_watching,
     )
     register_ledger_routes(app, engine, templates=TEMPLATES, ctx_fn=ctx)
     register_options_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of)

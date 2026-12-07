@@ -1150,6 +1150,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         strike: float = 0.0,
         right: str = "",
         con_id: int = 0,
+        one_shot: bool = False,
     ) -> dict:
         from ibkr_engine import engine_order_ticket as _eot
         return _eot.order_ticket_context(
@@ -1160,6 +1161,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             strike=strike,
             right=right,
             con_id=con_id,
+            one_shot=one_shot,
         )
 
     def order_ticket_preview(
@@ -1257,6 +1259,8 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         owner: str = "",
         takeover: bool = True,
         strict_expiry: bool = False,
+        window: int = 16,
+        one_shot: bool = False,
     ) -> dict:
         from ibkr_engine import engine_order_ticket as _eot
         return _eot.option_chain_view(
@@ -1267,6 +1271,8 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             owner=owner,
             takeover=takeover,
             strict_expiry=strict_expiry,
+            window=window,
+            one_shot=one_shot,
         )
 
     def release_option_chain(self, owner: str = "") -> dict:
@@ -1567,6 +1573,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             self.broker.request_refresh()
         except Exception:
             log.exception("刷新账户快照失败")
+        self.prune_expired_leases()
         self._sync_watchlist_quotes()
 
         self._flush_ib_alarms()

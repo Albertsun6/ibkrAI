@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any, Callable
 
@@ -58,7 +59,7 @@ def register_options_routes(
         return res
 
     @router.get("/api/options/chain")
-    def api_options_chain(
+    async def api_options_chain(
         request: Request,
         symbol: str = "",
         expiry: str = "",
@@ -66,17 +67,22 @@ def register_options_routes(
         owner: str = "",
         takeover: bool = True,
         strict_expiry: bool = False,
+        window: int = 16,
+        one_shot: bool = False,
     ):
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
-        return engine.option_chain_view(
+        return await asyncio.to_thread(
+            engine.option_chain_view,
             symbol,
             expiry=expiry,
             center_strike=center_strike,
             owner=owner,
             takeover=takeover,
             strict_expiry=strict_expiry,
+            window=window,
+            one_shot=one_shot,
         )
 
     @router.post("/api/options/chain/release")

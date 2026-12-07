@@ -230,21 +230,45 @@ def _fetch_opt_single_quote(
     right: str,
     *,
     con_id: int = 0,
+    one_shot: bool = False,
 ) -> dict[str, Any]:
-    """优先走独立单腿行情池，不惊动宽屏期权链行情池。"""
+    """优先走独立单腿行情池或一次性快拍，不惊动宽屏期权链行情池。"""
     sq_fn = getattr(rt.broker, "option_single_quote", None)
     if callable(sq_fn):
         try:
-            res = sq_fn(symbol, expiry, strike, right, con_id=con_id, timeout=1.2)
+            res = sq_fn(
+                symbol,
+                expiry,
+                strike,
+                right,
+                con_id=con_id,
+                timeout=1.5 if one_shot else 1.2,
+                one_shot=one_shot,
+            )
         except TypeError:
-            res = sq_fn(symbol, expiry, strike, right)
+            try:
+                res = sq_fn(symbol, expiry, strike, right, con_id=con_id, timeout=1.2)
+            except TypeError:
+                res = sq_fn(symbol, expiry, strike, right)
         if isinstance(res, dict) and res.get("ok"):
             q = dict(res.get("quote") or {})
-            md_type = int(res.get("md_type") or q.get("md_type") or 1)
+            md_type = int(res.get("md_type") or q.get("md_type") or 0)
             q.setdefault("md_type", md_type)
             q.setdefault("source", str(res.get("source") or "single_pool"))
+            if res.get("quote_at") and not q.get("quote_at"):
+                q["quote_at"] = str(res["quote_at"])
+            if res.get("quote_status") and not q.get("quote_status"):
+                q["quote_status"] = str(res["quote_status"])
+            if res.get("fetched_at") and not q.get("fetched_at"):
+                q["fetched_at"] = str(res["fetched_at"])
             return q
-        return {"md_type": int((res or {}).get("md_type") or 0), "error": str((res or {}).get("error") or "")}
+        return {
+            "md_type": int((res or {}).get("md_type") or 0),
+            "quote_at": str((res or {}).get("quote_at") or ""),
+            "quote_status": str((res or {}).get("quote_status") or "none"),
+            "fetched_at": str((res or {}).get("fetched_at") or ""),
+            "error": str((res or {}).get("error") or ""),
+        }
     qfn = getattr(rt.broker, "option_chain_quotes", None)
     if callable(qfn):
         qres = qfn(symbol, expiry, [strike], timeout=1.2)
@@ -443,6 +467,7 @@ def order_ticket_context(
     strike: float = 0.0,
     right: str = "",
     con_id: int = 0,
+    one_shot: bool = False,
 ) -> dict:
     from ibkr_engine.order_ticket import clean_symbol
 
@@ -501,12 +526,21 @@ def order_ticket_context(
                 opt_ambiguous = True
                 opt_choices = list(looked.get("choices") or [])
 
-        sq = _fetch_opt_single_quote(rt, sym, want_exp, want_strike, want_right, con_id=resolved_cid)
+        sq = _fetch_opt_single_quote(
+            rt,
+            sym,
+            want_exp,
+            want_strike,
+            want_right,
+            con_id=resolved_cid,
+            one_shot=one_shot,
+        )
         obid = float(sq.get("bid") or 0)
         oask = float(sq.get("ask") or 0)
         olast = float(sq.get("last") or 0)
         omid = round((obid + oask) / 2.0, 4) if (obid > 0 and oask > 0) else None
         ospread = round((oask - obid) / omid * 100.0, 1) if (omid and omid > 0) else None
+        q_status = str(sq.get("quote_status") or ("ok" if (obid > 0 and oask > 0) else ("partial" if (obid > 0 or oask > 0 or olast > 0) else "none")))
         opt_quote = {
             "bid": obid or None,
             "ask": oask or None,
@@ -523,6 +557,9 @@ def order_ticket_context(
             "md_type": int(sq.get("md_type") or 0),
             "delayed": int(sq.get("md_type") or 0) in {3, 4} or bool(sq.get("delayed")),
             "source": str(sq.get("source") or ""),
+            "quote_at": str(sq.get("quote_at") or sq.get("updated_at") or ""),
+            "quote_status": q_status,
+            "fetched_at": str(sq.get("fetched_at") or ""),
             "error": str(sq.get("error") or ""),
         }
 
@@ -1279,6 +1316,8 @@ def option_chain_view(
     owner: str = "",
     takeover: bool = True,
     strict_expiry: bool = False,
+    window: int = 16,
+    one_shot: bool = False,
 ) -> dict:
     """返回标的期权链到期日列表与当前选中到期日的 T 型报价（带翻页、持仓标记与主池 owner 控制）。"""
     from ibkr_engine.order_ticket import clean_symbol
@@ -1339,6 +1378,8 @@ def option_chain_view(
         want_center = float(center_strike or 0.0)
     except (TypeError, ValueError):
         want_center = 0.0
+    win = max(4, min(16, int(window or 16)))
+    half = win // 2
     lo = 0
     hi = len(all_strikes)
     if all_strikes:
@@ -1348,9 +1389,9 @@ def option_chain_view(
             target_idx = min(range(len(all_strikes)), key=lambda i: abs(all_strikes[i] - und_last))
         else:
             target_idx = len(all_strikes) // 2
-        lo = max(0, target_idx - 8)
-        hi = min(len(all_strikes), lo + 16)
-        lo = max(0, hi - 16)
+        lo = max(0, target_idx - half)
+        hi = min(len(all_strikes), lo + win)
+        lo = max(0, hi - win)
         sliced = all_strikes[lo:hi]
     else:
         sliced = []
@@ -1376,9 +1417,20 @@ def option_chain_view(
     qres: dict[str, Any] = {"rows": [], "md_type": 1}
     if callable(qfn):
         try:
-            qres = qfn(sym, want_exp, sliced, owner=owner, takeover=takeover)
+            qres = qfn(
+                sym,
+                want_exp,
+                sliced,
+                owner=owner,
+                takeover=takeover,
+                one_shot=one_shot,
+                max_strikes=win,
+            )
         except TypeError:
-            qres = qfn(sym, want_exp, sliced)
+            try:
+                qres = qfn(sym, want_exp, sliced, owner=owner, takeover=takeover)
+            except TypeError:
+                qres = qfn(sym, want_exp, sliced)
     rows_by_strike = {round(float(r["strike"]), 4): r for r in (qres.get("rows") or [])}
     rows: list[dict] = []
     for st in sliced:
@@ -1387,6 +1439,7 @@ def option_chain_view(
             leg = dict(item.get(side_key) or {})
             bid = float(leg.get("bid") or 0)
             ask = float(leg.get("ask") or 0)
+            olast = float(leg.get("last") or 0)
             if bid > 0 and ask > 0:
                 mid = round((bid + ask) / 2.0, 4)
                 leg["mid"] = round(mid, 2) if abs(mid - round(mid, 2)) < 1e-6 else mid
@@ -1394,13 +1447,18 @@ def option_chain_view(
             else:
                 leg.pop("mid", None)
                 leg["spread_pct"] = None
+            if not leg.get("quote_status"):
+                leg["quote_status"] = "ok" if (bid > 0 and ask > 0) else ("partial" if (bid > 0 or ask > 0 or olast > 0) else "none")
+            if not leg.get("quote_at") and leg.get("updated_at"):
+                leg["quote_at"] = str(leg["updated_at"])
+            leg.setdefault("quote_at", "")
             item[side_key] = leg
         st_held = held_map.get(f"{st:g}")
         if st_held:
             item["held"] = st_held
         rows.append(item)
-    lower_center = all_strikes[max(0, lo - 8)] if lo > 0 else None
-    upper_center = all_strikes[min(len(all_strikes) - 1, hi + 7)] if hi < len(all_strikes) else None
+    lower_center = all_strikes[max(0, lo - half)] if lo > 0 else None
+    upper_center = all_strikes[min(len(all_strikes) - 1, hi + max(0, half - 1))] if hi < len(all_strikes) else None
     return {
         "ok": True,
         "symbol": sym,
@@ -1411,6 +1469,10 @@ def option_chain_view(
         "selected_dte": selected_dte,
         "atm_strike": atm_strike,
         "center_strike": sliced[len(sliced) // 2] if sliced else None,
+        "window": win,
+        "one_shot": bool(one_shot),
+        "quote_at": str(qres.get("quote_at") or qres.get("fetched_at") or ""),
+        "fetched_at": str(qres.get("fetched_at") or ""),
         "window_start": lo,
         "window_end": hi,
         "all_strikes_count": len(all_strikes),
@@ -1419,7 +1481,7 @@ def option_chain_view(
         "lower_center": lower_center,
         "upper_center": upper_center,
         "held_map": held_map,
-        "md_type": int(qres.get("md_type") or 1),
+        "md_type": int(qres.get("md_type") or 0),
         "owner": str(qres.get("owner") or owner or ""),
         "owner_conflict": bool(qres.get("owner_conflict")),
         "rows": rows,

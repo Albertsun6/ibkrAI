@@ -611,16 +611,32 @@ class IbapiOrdersExecsMixin:
         force: bool = False,
         wall: datetime | None = None,
         full_replay: bool = False,
+        bypass_dedup: bool = False,
     ) -> None:
         if not self.is_connected() or self._session is None:
             return
         t = time.monotonic() if now is None else now
         interval = float(self.cfg.reconcile_sec)
-        if not force and self._last_reconcile and t - self._last_reconcile < interval:
+        gen = int(getattr(self, "_connect_gen", 0))
+        last_gen = int(getattr(self, "_last_reconcile_gen", -1))
+        exec_pending = bool(getattr(self, "_reconcile_exec_pending", False))
+        if not force and not exec_pending and self._last_reconcile and last_gen == gen and (t - self._last_reconcile < interval):
+            return
+        if (
+            force
+            and not bypass_dedup
+            and not full_replay
+            and not exec_pending
+            and self._last_reconcile
+            and last_gen == gen
+            and 0.0 <= (t - self._last_reconcile) < 2.0
+        ):
             return
         if self._session is None:
             return
-        self.request_open_orders(now=t, force=force)
+        open_sent = True
+        if force or not exec_pending or not self._last_reconcile or last_gen != gen or (t - self._last_reconcile >= interval):
+            open_sent = self.request_open_orders(now=t, force=force)
         if force or not self._last_completed_reconcile or (t - self._last_completed_reconcile >= 600.0):
             if self.request_completed_orders(now=t, force=force):
                 self._last_completed_reconcile = t
@@ -638,8 +654,13 @@ class IbapiOrdersExecsMixin:
             skippable=not force,
         )
         if sent:
+            self._reconcile_exec_pending = False
             if since is None:
                 log.info("reqExecutions 全量回放")
             else:
                 log.info("reqExecutions 增量 since=%s", execution_filter_time(since, zone))
-        self._last_reconcile = t
+        else:
+            self._reconcile_exec_pending = True
+        if open_sent or sent:
+            self._last_reconcile = t
+            self._last_reconcile_gen = gen

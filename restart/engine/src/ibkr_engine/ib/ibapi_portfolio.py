@@ -248,6 +248,12 @@ class IbapiPortfolioMixin:
                 if delayed:
                     slot["delayed"] = True
                 return
+            os_entry = getattr(self, "_opt_oneshot_by_req", {}).get(int(req_id))
+            if os_entry is not None:
+                os_entry["slot"]["md_type"] = md_type
+                if delayed:
+                    os_entry["slot"]["delayed"] = True
+                return
             symbol = self._req_symbols.get(int(req_id))
             if symbol and symbol in self._quotes:
                 self._quotes[symbol] = replace(self._quotes[symbol], delayed=delayed, market_data_type=md_type)

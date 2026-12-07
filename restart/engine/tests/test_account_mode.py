@@ -55,7 +55,7 @@ def test_dual_live_uses_gateway_4001(tmp_path, monkeypatch, isolate_from_deploym
     assert cfg.read_only_required is True
     assert cfg.ib_client_id == DEFAULT_CLIENT_ID == 71
     assert cfg.master_client_id == 71
-    assert cfg.reconcile_sec == 30
+    assert cfg.reconcile_sec == 60
     assert cfg.heartbeat_sec == 30
 
 

@@ -17,7 +17,7 @@
     rangeOpen: false,
     loading: false,
     error: "",
-    timer: null,
+    debounceTimer: null,
     inflight: false,
     owned: false,
     seq: 0,
@@ -46,12 +46,13 @@
   }
 
   function release(force) {
-    if (state.timer) {
-      clearInterval(state.timer);
-      state.timer = null;
+    if (state.debounceTimer) {
+      clearTimeout(state.debounceTimer);
+      state.debounceTimer = null;
     }
     if (!state.owned && !force) return;
     state.owned = false;
+    state.needsReload = true;
     var body = JSON.stringify({ owner: ownerId() });
     try {
       if (navigator && typeof navigator.sendBeacon === "function") {
@@ -74,7 +75,22 @@
   }
 
   function releaseIfOwned() {
-    if (state.owned || state.timer) release(false);
+    if (state.debounceTimer) {
+      clearTimeout(state.debounceTimer);
+      state.debounceTimer = null;
+    }
+    if (state.owned) release(false);
+  }
+
+  function quoteAgeText(isoStr) {
+    if (!isoStr) return { text: "", stale: false };
+    var ts = Date.parse(String(isoStr));
+    if (!isFinite(ts)) return { text: "", stale: false };
+    var ageSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    var dt = new Date(ts);
+    var p = function (n) { return String(n).padStart(2, "0"); };
+    var hm = p(dt.getHours()) + ":" + p(dt.getMinutes()) + ":" + p(dt.getSeconds());
+    return { text: "快照 " + hm + (ageSec > 15 ? " · 已过" + ageSec + "s" : ""), stale: ageSec > 15 };
   }
 
   function paint() {
@@ -96,6 +112,7 @@
     var exps = d.expirations || [];
     var rows = d.rows || [];
     var md = mdBadge(Number(d.md_type || 1));
+    var age = quoteAgeText(d.quote_at || d.fetched_at);
     var undPx = d.underlying_last != null ? num(d.underlying_last, 2) : "--";
     var atm = d.atm_strike != null ? Number(d.atm_strike) : null;
 
@@ -146,7 +163,8 @@
       '<div class="oc-wrap">' +
       '<div class="oc-head">' +
       '<div class="oc-hl"><span class="oc-title">' + esc(d.symbol) + ' T 型期权链</span><span class="oc-spot num">正股 $' + esc(undPx) + '</span><span class="oc-md ' + md.cls + '">' + esc(md.text) + "</span>" +
-      '<span class="oc-hint">点 Bid 卖出 · 点 Ask 买入 · 最多订阅 16 档</span></div>' +
+      (age.text ? '<span class="oc-md ' + (age.stale ? "dly" : "") + '">' + esc(age.text) + "</span>" : "") +
+      '<span class="oc-hint">按需快拍 · 平值上下5档 · 点 Bid 卖出 / Ask 买入</span></div>' +
       '<div class="oc-hr">' +
       '<button type="button" class="b-btn" data-oc-act="lower"' + (d.has_lower ? "" : " disabled") + ' data-center="' + esc(loCenter) + '">◀ 更低行权</button>' +
       '<span class="oc-range num">' + esc(rangeText) + "</span>" +
@@ -187,6 +205,7 @@
     var url = "/api/options/chain?symbol=" + encodeURIComponent(state.symbol)
       + (state.expiry ? "&expiry=" + encodeURIComponent(state.expiry) : "")
       + (state.centerStrike > 0 ? "&center_strike=" + encodeURIComponent(String(state.centerStrike)) : "")
+      + "&window=10&one_shot=1"
       + "&owner=" + encodeURIComponent(ownerId())
       + "&takeover=" + takeover;
     fetch(url, { credentials: "same-origin" })
@@ -199,6 +218,9 @@
           state.owned = true;
           state.data = body;
           state.expiry = body.selected_expiry || state.expiry;
+          if (!(state.centerStrike > 0) && body.atm_strike > 0) {
+            state.centerStrike = Number(body.atm_strike);
+          }
           state.error = "";
         } else {
           state.error = (body && body.message) || "加载期权链失败";
@@ -216,20 +238,20 @@
       });
   }
 
+  function scheduleChainFetch(opts) {
+    if (state.debounceTimer) {
+      clearTimeout(state.debounceTimer);
+      state.debounceTimer = null;
+    }
+    state.debounceTimer = setTimeout(function () {
+      state.debounceTimer = null;
+      fetchChain(opts);
+    }, 500);
+  }
+
   function shouldDeferPaint() {
     var curSlot = state.hostEl ? state.hostEl.querySelector("#oc-range-slot") : null;
     return !!(curSlot && document.activeElement && curSlot.contains(document.activeElement));
-  }
-
-  function ensureTickerArmed() {
-    if (state.timer) return;
-    state.timer = setInterval(function () {
-      if (window._sTab !== "期权链" || !state.hostEl || !document.contains(state.hostEl)) {
-        releaseIfOwned();
-        return;
-      }
-      fetchChain({ quiet: true, takeover: false });
-    }, 2500);
   }
 
   function openSideTicketWithLeg(spec) {
@@ -270,7 +292,8 @@
       var expBtn = e.target.closest("[data-oc-exp]");
       if (expBtn) {
         state.expiry = expBtn.getAttribute("data-oc-exp") || "";
-        fetchChain({ force: true, takeover: true });
+        state.centerStrike = 0;
+        scheduleChainFetch({ force: true, takeover: true });
         return;
       }
       var actBtn = e.target.closest("[data-oc-act]");
@@ -279,7 +302,7 @@
         if (act === "lower" || act === "upper") {
           var cs = Number(actBtn.getAttribute("data-center") || 0);
           if (cs > 0) state.centerStrike = cs;
-          fetchChain({ force: true, takeover: true });
+          scheduleChainFetch({ force: true, takeover: true });
         } else if (act === "atm") {
           state.centerStrike = 0;
           fetchChain({ force: true, takeover: true });
@@ -336,7 +359,8 @@
     state.hostEl = host;
     bindHost(host);
     var upper = String(sym || "").trim().toUpperCase();
-    if (state.symbol !== upper) {
+    var symChanged = state.symbol !== upper;
+    if (symChanged) {
       state.symbol = upper;
       state.expiry = "";
       state.centerStrike = 0;
@@ -344,10 +368,16 @@
       state.rangeDraft = null;
       state.rangeRes = null;
       state.error = "";
+      state.needsReload = false;
     }
+    var needFetch = symChanged || state.needsReload || (!state.data && !state.inflight && !state.error);
+    if (!needFetch) {
+      if (!host.querySelector || !host.querySelector(".oc-wrap")) paint();
+      return;
+    }
+    state.needsReload = false;
     paint();
     fetchChain({ force: true, takeover: true });
-    ensureTickerArmed();
   }
 
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
