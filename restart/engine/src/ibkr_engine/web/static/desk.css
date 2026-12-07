@@ -1297,18 +1297,9 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
   width: 100%;
   min-width: 0;
 }
-#desk-tbl th[data-k="act"],
-#desk-tbl td[data-k="act"] {
-  position: sticky;
-  right: 0;
-  z-index: 2;
-  background: var(--c-bg);
-  border-left: 1px solid var(--c-head-line);
-}
-#desk-tbl thead th[data-k="act"] { z-index: 4; background: var(--c-head); }
-#desk-tbl tbody tr:hover td[data-k="act"] { background: var(--c-hover); }
-#desk-tbl tbody tr.sel td[data-k="act"] { background: var(--c-active); }
-.picks-mv { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; }
+.qt thead th[data-k="act"] { cursor: default; }
+#desk-tbl .pos-acts .row-star { margin-right: 0; }
+.picks-mv { display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; }
 .pos-btn.opt { border-color: var(--c-brand); color: var(--c-brand); }
 .top-order-btn {
   display: inline-flex;
