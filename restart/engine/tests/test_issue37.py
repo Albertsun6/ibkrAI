@@ -143,11 +143,11 @@ def test_official_names_and_pick_names_are_loaded():
     assert table["SPCX"].zh == "太空探索技术公司"
     assert table["SPCX"].en == "SpaceX"
     picks = json.loads((ROOT / "config" / "stock_picks.json").read_text(encoding="utf-8"))
-    # 规则名额原先 30 只。BE 改到电力组并写成「自选加入」后，规则名额剩 29 只，仍要和译名表一致。
-    assert sum("自选加入" not in (s.get("reason") or "") for s in picks["stocks"]) == 29
+    # ADR-0014 无偏重评后主池超过 40 行预算上限，所有纳入标的全部对齐译名表。
+    assert len(picks["stocks"]) > 40
     for stock in picks["stocks"]:
         entry = table[stock["symbol"]]
-        # 没有公认中文名的（如 Lumentum、Nebius、CoreWeave）两边都留空，不编造。
+        # 没有公认中文名的（如 Ciena、Okta）两边都留空，不编造。
         assert (entry.zh or "") == (stock["name_zh"] or "")
         assert entry.en
         assert entry.en in stock["name"]

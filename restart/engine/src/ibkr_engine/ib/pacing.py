@@ -19,6 +19,7 @@ MARKET_REQ_METHODS = frozenset(
         "reqContractDetails",
         "reqMatchingSymbols",
         "reqSecDefOptParams",
+        "reqScannerSubscription",
     }
 )
 # 退订类出站方法：绝不因每分钟预算被饿死，也不消耗分钟新开预算，仅受滚动 1 秒硬顶（per_sec）约束以防瞬时洪峰。
@@ -28,6 +29,7 @@ CANCEL_METHODS = frozenset(
         "cancelTickByTickData",
         "cancelMktDepth",
         "cancelHistoricalData",
+        "cancelScannerSubscription",
         "cancelAccountSummary",
         "cancelPnL",
         "cancelPnLSingle",

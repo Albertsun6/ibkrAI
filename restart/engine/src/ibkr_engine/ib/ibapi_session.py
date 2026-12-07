@@ -102,6 +102,7 @@ from ibkr_engine.ib.ibapi_orders_execs import (
     gateway_zone,
 )
 from ibkr_engine.ib.ibapi_portfolio import IbapiPortfolioMixin
+from ibkr_engine.ib.ibapi_scanner import IbapiScannerMixin
 from ibkr_engine.ib.ibapi_whatif_contracts import IbapiWhatIfContractsMixin
 
 log = logging.getLogger("ibkr_engine.ib")
@@ -163,6 +164,7 @@ class IbapiBroker(
     IbapiOptionsPoolMixin,
     IbapiBookTapeMixin,
     IbapiWhatIfContractsMixin,
+    IbapiScannerMixin,
 ):
     def __init__(self, cfg: EngineConfig, session: Any | None = None) -> None:
         install_ibapi_guard()
@@ -248,6 +250,7 @@ class IbapiBroker(
         self._last_whatif_states: dict[int, dict[str, Any]] = {}
         self._suppressed_late_cancel_errors = 0
         self._init_opt_pool_state()
+        self._init_scanner_state()
         self._detail_pending_cancels: set[int] = set()
         self._unsubscribed_354_until: dict[str, float] = {}
         self._mkt_resub_cooldown_until: dict[str, float] = {}
@@ -305,6 +308,8 @@ class IbapiBroker(
         self._opt_contract_neg_cache = {}
         self._detail_pending_cancels = set()
         self._clear_opt_oneshot_maps()
+        if hasattr(self, "_clear_scanner_reqs"):
+            self._clear_scanner_reqs()
         self._unsubscribed_354_until = {}
         self._mkt_resub_cooldown_until = {}
 
@@ -342,7 +347,7 @@ class IbapiBroker(
                 return False
         if not self.monitor.admit(method, now=now, skippable=skippable or method in SNAPSHOT_METHODS):
             return False
-        if method in {"cancelMktData", "cancelTickByTickData", "cancelHistoricalData"} and args:
+        if method in {"cancelMktData", "cancelTickByTickData", "cancelHistoricalData", "cancelScannerSubscription"} and args:
             try:
                 self._record_cancelled_mkt(int(args[0]), method, now=now)
             except (TypeError, ValueError):
@@ -620,6 +625,12 @@ class IbapiBroker(
             def currentTime(self, time_) -> None:  # noqa: N802
                 broker._last_heartbeat = time.monotonic()
 
+            def scannerData(self, reqId, rank, contractDetails, distance, benchmark, projection, legsStr) -> None:  # noqa: N802
+                broker._on_scanner_data(int(reqId), int(rank), contractDetails, distance, benchmark, projection, legsStr)
+
+            def scannerDataEnd(self, reqId) -> None:  # noqa: N802
+                broker._on_scanner_data_end(int(reqId))
+
             def error(self, *args, **kwargs) -> None:
                 broker.on_ib_error(*args, **kwargs)
 
@@ -705,18 +716,24 @@ class IbapiBroker(
         if int(code) in (162, 366) and req_id is not None and int(req_id) > 0:
             cancelled_method = self._consume_recent_cancel(int(req_id), now)
             low_msg = str(message or "").lower()
-            if cancelled_method == "cancelHistoricalData" or "historical data query cancelled" in low_msg:
+            if (
+                cancelled_method in {"cancelHistoricalData", "cancelScannerSubscription"}
+                or "historical data query cancelled" in low_msg
+                or "scanner subscription cancelled" in low_msg
+            ):
                 if self.detail.owns(int(req_id)):
                     self.detail.drop_cancelled_req(int(req_id))
                 self._suppressed_late_cancel_errors += 1
                 log.debug(
-                    "忽略已取消历史查询的迟到回报 req=%s method=%s code=%s count=%s",
+                    "忽略已取消查询/扫描的迟到回报 req=%s method=%s code=%s count=%s",
                     req_id,
                     cancelled_method or "cancelHistoricalData",
                     code,
                     self._suppressed_late_cancel_errors,
                 )
                 return
+        if req_id is not None and int(req_id) > 0 and self._on_scanner_error(int(req_id), int(code), message):
+            return
         if self._note_book_error(req_id, code, message, now=now):
             self.monitor.note_error(code, key=f"book-{code}", message=f"盘口 req={req_id}：{message}")
             return

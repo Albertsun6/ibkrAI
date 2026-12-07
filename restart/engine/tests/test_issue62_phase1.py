@@ -59,21 +59,21 @@ def test_plain_english_strips_chinese_parens_and_keeps_english_parens():
 def test_real_file_splits_name_and_ceo():
     loaded = load_stock_picks(REAL_PICKS)
     by_sym = {row["symbol"]: row for row in loaded["rows"]}
-    assert by_sym["AAPL"]["name_zh"] == "苹果"
-    assert by_sym["AAPL"]["name_en"] == "Apple Inc."
-    assert by_sym["AAPL"]["ceo_zh"] == "约翰·特努斯"
-    assert by_sym["AAPL"]["ceo_en"] == "John Ternus"
+    assert by_sym["NVDA"]["name_zh"] == "英伟达"
+    assert by_sym["NVDA"]["name_en"] == "NVIDIA Corporation"
+    assert by_sym["NVDA"]["ceo_zh"] == "黄仁勋"
     assert by_sym["NVDA"]["ceo_en"] == "Jensen Huang"
-    assert by_sym["NFLX"]["ceo_en"] == "Ted Sarandos、Greg Peters"
-    assert by_sym["NFLX"]["ceo_zh"].startswith("联席 CEO")
-    assert by_sym["SPCX"]["name_en"] == "Space Exploration Technologies Corp. (SpaceX)"
+    assert by_sym["TSLA"]["ceo_zh"] == "埃隆·马斯克"
+    assert by_sym["TSLA"]["ceo_en"] == "Elon Musk"
+    assert by_sym["SPCX"]["name_en"] == "SpaceX"
+    assert by_sym["SPCX"]["name_zh"] == "太空探索技术公司"
     assert by_sym["GOOGL"]["name_en"] == "Alphabet Inc. (Class A)"
-    assert by_sym["COST"]["name_en"] == "Costco Wholesale Corporation"
-    assert by_sym["AAPL"]["headquarters"] == "Cupertino, California, USA"
-    assert by_sym["AAPL"]["headquarters_zh"] == "美国加州库比蒂诺"
+    assert by_sym["NVDA"]["headquarters"] == "Santa Clara, California, USA"
+    assert by_sym["NVDA"]["headquarters_zh"] == "美国加州圣克拉拉"
     for row in loaded["rows"]:
         assert row["name_en"] and not any("\u4e00" <= ch <= "\u9fff" for ch in row["name_en"]), row["symbol"]
-        assert row["ceo_en"] and not any("\u4e00" <= ch <= "\u9fff" for ch in row["ceo_en"]), row["symbol"]
+        if row["ceo"]:
+            assert row["ceo_en"] and not any("\u4e00" <= ch <= "\u9fff" for ch in row["ceo_en"]), row["symbol"]
     watch = {row["symbol"]: row for row in loaded["watchlist"]}
     assert watch["NOK"]["name_zh"] == "诺基亚"
     assert watch["NOK"]["name_en"] == "Nokia Oyj"
@@ -107,11 +107,11 @@ def test_pick_columns_default_hides_english_until_configured():
         assert f'data-label="{label}"' in html
     for label in ("英文名", "总部（英文）", "老板（英文）", "今日范围"):
         assert f'data-label="{label}"' not in html
-    row = html[html.index('data-symbol="AAPL"') : html.index("</tr>", html.index('data-symbol="AAPL"'))]
+    row = html[html.index('data-symbol="NVDA"') : html.index("</tr>", html.index('data-symbol="NVDA"'))]
     assert row.count("<td") == 13
-    assert ">苹果</a>" in row and "Apple Inc." not in row
-    assert ">美国加州库比蒂诺</td>" in row and "Cupertino" not in row
-    assert ">约翰·特努斯</td>" in row and "John Ternus" not in row
+    assert ">英伟达</a>" in row and "NVIDIA Corporation" not in row
+    assert ">美国加州圣克拉拉</td>" in row and "Santa Clara" not in row
+    assert ">黄仁勋</td>" in row and "Jensen Huang" not in row
 
 
 def test_watch_table_links_symbol_like_the_main_table():

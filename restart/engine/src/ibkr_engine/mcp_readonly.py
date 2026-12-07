@@ -143,10 +143,15 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "picks_screener_rank",
-        "description": "按大盘高波指标（20日ADR%、ATR%、rVol、IV Rank、RS、涨跌幅、市值、流动性分、点差）过滤并排序选股池与自选股，只读本地缓存与内存行情。",
+        "description": "按大盘高波指标（20日ADR%、ATR%、rVol、IV Rank、RS、涨跌幅、市值、流动性分、点差）过滤并排序选股池/自选股或全市场百亿底池，只读本地缓存与内存行情。",
         "inputSchema": {
             "type": "object",
             "properties": {
+                "scope": {
+                    "type": "string",
+                    "enum": ["picks", "universe"],
+                    "description": "检索范围：picks(默认当前主池+自选) | universe(L0全美股百亿底池)",
+                },
                 "preset": {
                     "type": "string",
                     "enum": ["all", "high_vol_large_cap", "large_cap", "mega_cap", "watchlist_only"],

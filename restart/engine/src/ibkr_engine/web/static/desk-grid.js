@@ -99,13 +99,28 @@
   function renderScreener(ctx) {
     var host = $("scr");
     if (!host) return;
-    var rows = ctx.rows || [];
+    var scrState = ctx.getScrState();
+    var isUni = scrState.source === "universe";
+    var uDoc = isUni && ctx.getUniverseDoc ? ctx.getUniverseDoc() : null;
+    if (isUni && !uDoc && ctx.fetchUniverse && (!ctx.isUniverseBusy || !ctx.isUniverseBusy())) {
+      ctx.fetchUniverse();
+    }
+    var rows = isUni ? ((uDoc && uDoc.rows) || []) : (ctx.rows || []);
     var metrics = ctx.metrics || {};
     var quotes = ctx.quotes || {};
-    var scrState = ctx.getScrState();
+    function mOf(row) { return isUni ? row : (metrics[row.symbol] || {}); }
+    function qOf(row) {
+      var q = quotes[row.symbol];
+      if (isUni) return (q && q.last != null) ? q : row;
+      return q || {};
+    }
+    function capOf(row) {
+      if (isUni) return row.mcap == null || isNaN(Number(row.mcap)) ? null : Number(row.mcap);
+      return ctx.derived(row, "cap");
+    }
     var sectors = [];
     rows.forEach(function (row) {
-      var m = metrics[row.symbol] || {};
+      var m = mOf(row);
       var s = m.sector || m.industry || "";
       if (s && sectors.indexOf(s) < 0) sectors.push(s);
     });
@@ -121,14 +136,17 @@
       return true;
     }
     function match(row, preset) {
-      var m = metrics[row.symbol] || {};
-      var q = quotes[row.symbol] || {};
+      var m = mOf(row);
+      var q = qOf(row);
       var f = preset || scrState;
+      if (isUni && f.onlyRadar && !(row.in_play_tags && row.in_play_tags.length)) return false;
+      if (isUni && f.onlyNew && (row.in_pool || row.in_watch)) return false;
+      if (isUni && f.preset === 0 && (blank(row.adr5) || Number(row.adr5) < 1.5)) return false;
       if (f.up && (blank(q.pct) || Number(q.pct) < 1)) return false;
       var sector = m.sector || m.industry || "";
       var wanted = f.sectors || [];
       if (wanted.length && (!sector || wanted.indexOf(sector) < 0)) return false;
-      var cap = ctx.derived(row, "cap");
+      var cap = capOf(row);
       if (!inRange(cap == null ? null : cap / 1e8, f.cap)) return false;
       if (!inRange(m.pe, f.pe)) return false;
       if (!inRange(m.dy, f.dy)) return false;
@@ -144,25 +162,39 @@
       var n = Number(v);
       return (n < 0.1 ? ctx.fmtNum(n, 3) : ctx.fmtNum(n, 2)) + "%";
     }
+    function nameCellHtml(row) {
+      var sym = esc(row.symbol || "");
+      var label = esc((row.name_zh || row.name || row.symbol) + " " + (row.symbol || ""));
+      var extra = "";
+      if (isUni) {
+        if (row.in_pool) extra += ' <span class="badge" style="margin-left:4px;">主池</span>';
+        else if (row.in_watch) extra += ' <span class="badge" style="margin-left:4px;">关注</span>';
+        else extra += ' <button type="button" class="btn" data-u-watch="' + sym + '" style="height:22px;line-height:20px;padding:0 6px;margin-left:6px;">+ 关注</button>';
+        (row.in_play_tags || []).forEach(function (tag) {
+          extra += ' <span class="badge on" style="margin-left:4px;border-color:var(--c-brand);color:var(--c-brand);">' + esc(tag) + "</span>";
+        });
+      }
+      return '<span data-open="' + sym + '">' + label + "</span>" + extra;
+    }
     var scrCols = [
       { k: "sel", t: "", l: 1, stk: 1, pin: 1, sort: function () { return ""; }, csv: function () { return ""; }, html: function (row) { return '<input type="checkbox" data-c="' + esc(row.symbol) + '"' + (host._checked && host._checked[row.symbol] ? " checked" : "") + ">"; } },
-      { k: "name", t: "名称", l: 1, stk: 2, pin: 1, sort: function (row) { return row.symbol || ""; }, csv: function (row) { return (row.name || row.symbol) + " " + row.symbol; }, html: function (row) { return '<span data-open="' + esc(row.symbol) + '">' + esc(row.name || row.symbol) + " " + esc(row.symbol) + "</span>"; } },
-      { k: "last", t: "最新价", sort: function (row) { var q = quotes[row.symbol] || {}; return q.last == null ? null : Number(q.last); }, csv: function (row) { var q = quotes[row.symbol] || {}; return q.last == null ? "" : ctx.fmtNum(q.last, 2); }, html: function (row) { var q = quotes[row.symbol] || {}; return '<span class="num ' + ctx.priceTone(q) + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>"; } },
-      { k: "pct", t: "涨跌幅", absSort: 1, sort: function (row) { var q = quotes[row.symbol] || {}; return q.pct == null ? null : Number(q.pct); }, csv: function (row) { var q = quotes[row.symbol] || {}; return q.pct == null ? "" : ctx.fmtPct(q.pct); }, html: function (row) { var q = quotes[row.symbol] || {}; return '<span class="num ' + ctx.priceTone(q) + '">' + esc(ctx.fmtPct(q.pct)) + "</span>"; } },
-      { k: "cap", t: "总市值", absSort: 1, sort: function (row) { return ctx.derived(row, "cap"); }, csv: function (row) { var v = ctx.derived(row, "cap"); return v == null ? "" : ctx.fVol(v); }, html: function (row) { var v = ctx.derived(row, "cap"); return esc(v == null ? "--" : ctx.fVol(v)); } },
-      { k: "pe", t: "市盈率", sort: function (row) { var m = metrics[row.symbol] || {}; return m.pe == null ? null : Number(m.pe); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.pe == null ? "" : ctx.fmtNum(m.pe, 2); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.pe == null ? "--" : ctx.fmtNum(m.pe, 2)); } },
-      { k: "pb", t: "市净率", sort: function (row) { var m = metrics[row.symbol] || {}; return m.pb == null ? null : Number(m.pb); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.pb == null ? "" : ctx.fmtNum(m.pb, 2); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.pb == null ? "--" : ctx.fmtNum(m.pb, 2)); } },
-      { k: "dy", t: "股息率", sort: function (row) { var m = metrics[row.symbol] || {}; return m.dy == null ? null : Number(m.dy); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.dy == null ? "" : ctx.fmtNum(m.dy, 2) + "%"; }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.dy == null ? "--" : ctx.fmtNum(m.dy, 2) + "%"); } },
-      { k: "r5", t: "5日涨幅", absSort: 1, sort: function (row) { var m = metrics[row.symbol] || {}; return m.r5 == null ? null : Number(m.r5); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.r5 == null ? "" : ctx.fmtPct(m.r5); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(ctx.fmtPct(m.r5)); } },
-      { k: "ytd", t: "年初至今", absSort: 1, sort: function (row) { var m = metrics[row.symbol] || {}; return m.ytd == null ? null : Number(m.ytd); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.ytd == null ? "" : ctx.fmtPct(m.ytd); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(ctx.fmtPct(m.ytd)); } },
-      { k: "adr20", t: "20日ADR%", sort: function (row) { var m = metrics[row.symbol] || {}; return m.adr20 == null ? null : Number(m.adr20); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.adr20 == null ? "" : ctx.fmtNum(m.adr20, 2) + "%"; }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.adr20 == null ? "--" : ctx.fmtNum(m.adr20, 2) + "%"); } },
-      { k: "atr20", t: "20日ATR%", sort: function (row) { var m = metrics[row.symbol] || {}; return m.atr20 == null ? null : Number(m.atr20); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.atr20 == null ? "" : ctx.fmtNum(m.atr20, 2) + "%"; }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.atr20 == null ? "--" : ctx.fmtNum(m.atr20, 2) + "%"); } },
-      { k: "iv_rank", t: "IV Rank", sort: function (row) { var m = metrics[row.symbol] || {}; return m.iv_rank == null ? null : Number(m.iv_rank); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.iv_rank == null ? "" : ctx.fmtNum(m.iv_rank, 1); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.iv_rank == null ? "--" : ctx.fmtNum(m.iv_rank, 1)); } },
-      { k: "rs", t: "RS强度", sort: function (row) { var m = metrics[row.symbol] || {}; return m.rs == null ? null : Number(m.rs); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.rs == null ? "" : ctx.fmtNum(m.rs, 1); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.rs == null ? "--" : ctx.fmtNum(m.rs, 1)); } },
-      { k: "rvol", t: "相对放量", sort: function (row) { var m = metrics[row.symbol] || {}; return m.rvol == null ? null : Number(m.rvol); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.rvol == null ? "" : ctx.fmtNum(m.rvol, 2) + "x"; }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.rvol == null ? "--" : ctx.fmtNum(m.rvol, 2) + "x"); } },
-      { k: "spread_pct", t: "买卖点差", sort: function (row) { var m = metrics[row.symbol] || {}; return m.spread_pct == null ? null : Number(m.spread_pct); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.spread_pct == null ? "" : fmtSpread(m.spread_pct); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(fmtSpread(m.spread_pct)); } },
-      { k: "adv_usd", t: "日均成交额", absSort: 1, sort: function (row) { var m = metrics[row.symbol] || {}; return m.adv_usd == null ? null : Number(m.adv_usd); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.adv_usd == null ? "" : ctx.fVol(m.adv_usd); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.adv_usd == null ? "--" : ctx.fVol(m.adv_usd)); } },
-      { k: "liq_score", t: "流动性分", sort: function (row) { var m = metrics[row.symbol] || {}; return m.liq_score == null ? null : Number(m.liq_score); }, csv: function (row) { var m = metrics[row.symbol] || {}; return m.liq_score == null ? "" : String(Math.round(Number(m.liq_score))); }, html: function (row) { var m = metrics[row.symbol] || {}; return esc(m.liq_score == null ? "--" : String(Math.round(Number(m.liq_score)))); } }
+      { k: "name", t: "名称", l: 1, stk: 2, pin: 1, sort: function (row) { return row.symbol || ""; }, csv: function (row) { return (row.name || row.symbol) + " " + row.symbol; }, html: nameCellHtml },
+      { k: "last", t: "最新价", sort: function (row) { var q = qOf(row); return q.last == null ? null : Number(q.last); }, csv: function (row) { var q = qOf(row); return q.last == null ? "" : ctx.fmtNum(q.last, 2); }, html: function (row) { var q = qOf(row); return '<span class="num ' + ctx.priceTone(q) + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>"; } },
+      { k: "pct", t: "涨跌幅", absSort: 1, sort: function (row) { var q = qOf(row); return q.pct == null ? null : Number(q.pct); }, csv: function (row) { var q = qOf(row); return q.pct == null ? "" : ctx.fmtPct(q.pct); }, html: function (row) { var q = qOf(row); return '<span class="num ' + ctx.priceTone(q) + '">' + esc(ctx.fmtPct(q.pct)) + "</span>"; } },
+      { k: "cap", t: "总市值", absSort: 1, sort: function (row) { return capOf(row); }, csv: function (row) { var v = capOf(row); return v == null ? "" : ctx.fVol(v); }, html: function (row) { var v = capOf(row); return esc(v == null ? "--" : ctx.fVol(v)); } },
+      { k: "pe", t: "市盈率", sort: function (row) { var m = mOf(row); return m.pe == null ? null : Number(m.pe); }, csv: function (row) { var m = mOf(row); return m.pe == null ? "" : ctx.fmtNum(m.pe, 2); }, html: function (row) { var m = mOf(row); return esc(m.pe == null ? "--" : ctx.fmtNum(m.pe, 2)); } },
+      { k: "pb", t: "市净率", sort: function (row) { var m = mOf(row); return m.pb == null ? null : Number(m.pb); }, csv: function (row) { var m = mOf(row); return m.pb == null ? "" : ctx.fmtNum(m.pb, 2); }, html: function (row) { var m = mOf(row); return esc(m.pb == null ? "--" : ctx.fmtNum(m.pb, 2)); } },
+      { k: "dy", t: "股息率", sort: function (row) { var m = mOf(row); return m.dy == null ? null : Number(m.dy); }, csv: function (row) { var m = mOf(row); return m.dy == null ? "" : ctx.fmtNum(m.dy, 2) + "%"; }, html: function (row) { var m = mOf(row); return esc(m.dy == null ? "--" : ctx.fmtNum(m.dy, 2) + "%"); } },
+      { k: "r5", t: "5日涨幅", absSort: 1, sort: function (row) { var m = mOf(row); return m.r5 == null ? null : Number(m.r5); }, csv: function (row) { var m = mOf(row); return m.r5 == null ? "" : ctx.fmtPct(m.r5); }, html: function (row) { var m = mOf(row); return esc(ctx.fmtPct(m.r5)); } },
+      { k: "ytd", t: "年初至今", absSort: 1, sort: function (row) { var m = mOf(row); return m.ytd == null ? null : Number(m.ytd); }, csv: function (row) { var m = mOf(row); return m.ytd == null ? "" : ctx.fmtPct(m.ytd); }, html: function (row) { var m = mOf(row); return esc(ctx.fmtPct(m.ytd)); } },
+      { k: "adr20", t: "20日ADR%", sort: function (row) { var m = mOf(row); return m.adr20 == null ? null : Number(m.adr20); }, csv: function (row) { var m = mOf(row); return m.adr20 == null ? "" : ctx.fmtNum(m.adr20, 2) + "%"; }, html: function (row) { var m = mOf(row); return esc(m.adr20 == null ? "--" : ctx.fmtNum(m.adr20, 2) + "%"); } },
+      { k: "atr20", t: "20日ATR%", sort: function (row) { var m = mOf(row); return m.atr20 == null ? null : Number(m.atr20); }, csv: function (row) { var m = mOf(row); return m.atr20 == null ? "" : ctx.fmtNum(m.atr20, 2) + "%"; }, html: function (row) { var m = mOf(row); return esc(m.atr20 == null ? "--" : ctx.fmtNum(m.atr20, 2) + "%"); } },
+      { k: "iv_rank", t: "IV Rank", sort: function (row) { var m = mOf(row); return m.iv_rank == null ? null : Number(m.iv_rank); }, csv: function (row) { var m = mOf(row); return m.iv_rank == null ? "" : ctx.fmtNum(m.iv_rank, 1); }, html: function (row) { var m = mOf(row); return esc(m.iv_rank == null ? "--" : ctx.fmtNum(m.iv_rank, 1)); } },
+      { k: "rs", t: "RS强度", sort: function (row) { var m = mOf(row); return m.rs == null ? null : Number(m.rs); }, csv: function (row) { var m = mOf(row); return m.rs == null ? "" : ctx.fmtNum(m.rs, 1); }, html: function (row) { var m = mOf(row); return esc(m.rs == null ? "--" : ctx.fmtNum(m.rs, 1)); } },
+      { k: "rvol", t: "相对放量", sort: function (row) { var m = mOf(row); return m.rvol == null ? null : Number(m.rvol); }, csv: function (row) { var m = mOf(row); return m.rvol == null ? "" : ctx.fmtNum(m.rvol, 2) + "x"; }, html: function (row) { var m = mOf(row); return esc(m.rvol == null ? "--" : ctx.fmtNum(m.rvol, 2) + "x"); } },
+      { k: "spread_pct", t: "买卖点差", sort: function (row) { var m = mOf(row); return m.spread_pct == null ? null : Number(m.spread_pct); }, csv: function (row) { var m = mOf(row); return m.spread_pct == null ? "" : fmtSpread(m.spread_pct); }, html: function (row) { var m = mOf(row); return esc(fmtSpread(m.spread_pct)); } },
+      { k: "adv_usd", t: "日均成交额", absSort: 1, sort: function (row) { var m = mOf(row); return m.adv_usd == null ? null : Number(m.adv_usd); }, csv: function (row) { var m = mOf(row); return m.adv_usd == null ? "" : ctx.fVol(m.adv_usd); }, html: function (row) { var m = mOf(row); return esc(m.adv_usd == null ? "--" : ctx.fVol(m.adv_usd)); } },
+      { k: "liq_score", t: "流动性分", sort: function (row) { var m = mOf(row); return m.liq_score == null ? null : Number(m.liq_score); }, csv: function (row) { var m = mOf(row); return m.liq_score == null ? "" : String(Math.round(Number(m.liq_score))); }, html: function (row) { var m = mOf(row); return esc(m.liq_score == null ? "--" : String(Math.round(Number(m.liq_score)))); } }
     ];
     var scrVis = window.DeskTable ? DeskTable.visibleColumns(scrCols, DeskTable.getState("screener", SCR_SCHEMA)) : scrCols.filter(function (c) { return ["sel", "name", "pct", "cap", "pe", "dy"].indexOf(c.k) >= 0; });
     var scrSort = scrState.sort && scrState.sort.key ? scrState.sort : { key: (scrState.sort && scrState.sort.k) || "pct", dir: (scrState.sort && scrState.sort.dir) || -1, mode: "val" };
@@ -175,6 +207,9 @@
     var slice = all.slice(scrState.page * pageSize, scrState.page * pageSize + pageSize);
     var scfg = (ctx.getScreeningCfg && ctx.getScreeningCfg()) || { min_mcap_yi_usd: 100, mega_mcap_yi_usd: 2000, min_adr20_pct: 3, max_spread_pct: 2.5, min_liquidity_score: 6, last_scan_at: "" };
     var busy = !!(ctx.isScanBusy && ctx.isScanBusy());
+    var uBusy = !!(ctx.isUniverseBusy && ctx.isUniverseBusy());
+    var rBusy = !!(ctx.isUniverseRadarBusy && ctx.isUniverseRadarBusy());
+    var watchMsg = (ctx.getUniverseWatchMsg && ctx.getUniverseWatchMsg()) || "";
     var presets = [
       { n: "大盘高波 + 窄价差", tablePreset: "high_vol", f: { up: false, sectors: [], cap: [String(scfg.min_mcap_yi_usd), ""], adr20: [String(scfg.min_adr20_pct), ""], spread: ["", String(scfg.max_spread_pct)], liq: [String(scfg.min_liquidity_score), ""], ivr: ["", ""], rs: ["", ""], pe: ["", ""], dy: ["", ""] } },
       { n: "大市值", f: { up: false, sectors: [], cap: [String(scfg.min_mcap_yi_usd), ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""] } },
@@ -193,7 +228,11 @@
         '<button type="button" class="btn on" data-s="cfg-save">保存设置</button>' +
         '<button type="button" class="btn" data-s="cfg-reset">恢复默认</button></div>'
       : "";
-    var scanTag = scfg.last_scan_at ? (' · 上次扫描 ' + esc(scfg.last_scan_at)) : "";
+    var scanTag = isUni
+      ? ((uBusy ? " · 底池加载中…" : (uDoc && uDoc.data_as_of ? (" · L0 截至 " + esc(uDoc.data_as_of)) : "")) +
+         (uDoc && uDoc.radar_hit_count ? (" · 雷达命中 " + uDoc.radar_hit_count + " 只") : (uDoc && uDoc.radar_status === "offline_l0_only" ? " · 网关离线仅L0" : "")) +
+         (watchMsg ? (" · " + esc(watchMsg)) : ""))
+      : (scfg.last_scan_at ? (' · 上次扫描 ' + esc(scfg.last_scan_at)) : "");
     var pagerHtml = pages > 1
       ? '<span class="scr-pg"><button type="button" data-scr-pg="-1"' + (scrState.page <= 0 ? " disabled" : "") + '>‹</button><span>' + (scrState.page + 1) + "/" + pages + '</span><button type="button" data-scr-pg="1"' + (scrState.page >= pages - 1 ? " disabled" : "") + ">›</button></span>"
       : "";
@@ -223,14 +262,23 @@
             return "<td" + (c.l ? ' class="l"' : "") + ">" + c.html(row) + "</td>";
           }).join("") + "</tr>";
         }).join("");
+    var srcTabsHtml = '<button type="button" class="pc' + (!isUni ? " on" : "") + '" data-s="src-picks">当前主池</button>' +
+      '<button type="button" class="pc' + (isUni ? " on" : "") + '" data-s="src-universe">全市场百亿</button>';
+    var uniFiltersHtml = isUni
+      ? '<button type="button" class="pc' + (scrState.onlyRadar ? " on" : "") + '" data-s="u-only-radar">仅盘中异动</button>' +
+        '<button type="button" class="pc' + (scrState.onlyNew ? " on" : "") + '" data-s="u-only-new">仅池外新机会</button>'
+      : "";
+    var scanBtnHtml = isUni
+      ? '<button type="button" class="btn on" data-s="u-scan"' + (rBusy ? " disabled" : "") + '>' + (rBusy ? "雷达扫描中…" : "全市场雷达") + '</button>'
+      : '<button type="button" class="btn on" data-s="scan"' + (busy ? " disabled" : "") + '>' + (busy ? "扫描中…" : "手动扫描") + '</button>';
     host.innerHTML = '<div class="scard"><div class="scr-h"><button type="button" class="bk" data-s="back">返回</button><h1>筛选器</h1>' +
-      '<button type="button" class="btn on" data-s="scan"' + (busy ? " disabled" : "") + '>' + (busy ? "扫描中…" : "手动扫描") + '</button>' +
+      srcTabsHtml + scanBtnHtml +
       '<button type="button" class="btn' + (host._cfgOpen ? " on" : "") + '" data-s="cfg">阈值设置</button>' +
       '<button type="button" class="btn" data-s="reset">重置</button><button type="button" class="btn" data-s="save">保存</button></div>' +
       cfgHtml +
       '<div class="presets">' + presets.map(function (item, i) {
         return '<button type="button" class="pc' + (scrState.preset === i ? " on" : "") + '" data-p="' + i + '">' + esc(item.n) + "</button>";
-      }).join("") + "</div>" +
+      }).join("") + uniFiltersHtml + "</div>" +
       ((scrState.mine || []).map(function (item, i) { return '<button type="button" data-m="' + i + '">' + esc(item.n) + "</button>"; }).join("")) +
       '<div class="seg">' + sectors.map(function (name) {
         var on = (scrState.sectors || []).indexOf(name) >= 0;
@@ -313,6 +361,58 @@
       if (s) {
         var action = s.getAttribute("data-s");
         if (action === "back") location.hash = "picks";
+        if (action === "src-picks" || action === "src-universe") {
+          var nextSource = action === "src-universe" ? "universe" : "picks";
+          scrState.source = nextSource;
+          scrState.sectors = [];
+          scrState.page = 0;
+          if (nextSource === "universe" && scrState.preset == null) {
+            scrState.preset = 0;
+            scrState._autoUniPreset = true;
+            var scfg = (hooks.getScreeningCfg && hooks.getScreeningCfg()) || { min_mcap_yi_usd: 100, min_adr20_pct: 3, max_spread_pct: 2.5, min_liquidity_score: 6 };
+            scrState.cap = [String(scfg.min_mcap_yi_usd), ""];
+            scrState.adr20 = [String(scfg.min_adr20_pct), ""];
+            scrState.spread = ["", String(scfg.max_spread_pct)];
+            scrState.liq = [String(scfg.min_liquidity_score), ""];
+            if (window.DeskTable && typeof DeskTable.applyPreset === "function") {
+              DeskTable.applyPreset("screener", SCR_SCHEMA, "high_vol");
+            }
+          } else if (nextSource === "picks" && scrState._autoUniPreset) {
+            scrState.preset = null;
+            scrState._autoUniPreset = false;
+            scrState.cap = ["", ""];
+            scrState.adr20 = ["", ""];
+            scrState.spread = ["", ""];
+            scrState.liq = ["", ""];
+            scrState.onlyRadar = false;
+            scrState.onlyNew = false;
+          } else if (nextSource === "picks") {
+            scrState.onlyRadar = false;
+            scrState.onlyNew = false;
+          }
+          hooks.saveScrState();
+          if (scrState.source === "universe" && typeof hooks.fetchUniverse === "function") hooks.fetchUniverse(true);
+          else hooks.renderScreener();
+          return;
+        }
+        if (action === "u-only-radar") {
+          scrState.onlyRadar = !scrState.onlyRadar;
+          scrState.page = 0;
+          hooks.saveScrState();
+          hooks.renderScreener();
+          return;
+        }
+        if (action === "u-only-new") {
+          scrState.onlyNew = !scrState.onlyNew;
+          scrState.page = 0;
+          hooks.saveScrState();
+          hooks.renderScreener();
+          return;
+        }
+        if (action === "u-scan") {
+          if (typeof hooks.runUniverseRadarScan === "function") hooks.runUniverseRadarScan();
+          return;
+        }
         if (action === "scan") {
           if (typeof hooks.runManualScan === "function") hooks.runManualScan();
           return;
@@ -339,7 +439,7 @@
           return;
         }
         if (action === "reset") {
-          scrState = { preset: null, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""], mine: scrState.mine || [], page: 0 };
+          scrState = { source: scrState.source || "picks", onlyRadar: false, onlyNew: false, _autoUniPreset: false, preset: null, sectors: [], cap: ["", ""], pe: ["", ""], dy: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""], mine: scrState.mine || [], page: 0 };
           hooks.setScrState(scrState);
         }
         if (action === "save") {
@@ -369,6 +469,7 @@
       var preset = t.closest("[data-p]");
       if (preset && scr._presets) {
         var item = scr._presets[Number(preset.getAttribute("data-p"))];
+        scrState._autoUniPreset = false;
         scrState.preset = Number(preset.getAttribute("data-p"));
         scrState.sectors = (item.f.sectors || []).slice();
         scrState.cap = (item.f.cap || ["", ""]).slice();
@@ -397,6 +498,14 @@
         scrState.preset = null;
         hooks.saveScrState();
         hooks.renderScreener();
+        return;
+      }
+      var uWatch = t.closest("[data-u-watch]");
+      if (uWatch) {
+        var sym = uWatch.getAttribute("data-u-watch");
+        var pack = {};
+        if (sym) pack[sym] = true;
+        hooks.addCheckedToWatch(pack);
         return;
       }
       var open = t.closest("[data-open]");
@@ -580,6 +689,12 @@
       setScrState: st.setScrState,
       saveScrState: function () { st.saveJSON("desk.scr", st.getScrState()); },
       getScreeningCfg: st.getScreeningCfg,
+      getUniverseDoc: st.getUniverseDoc,
+      isUniverseBusy: st.isUniverseBusy,
+      isUniverseRadarBusy: st.isUniverseRadarBusy,
+      getUniverseWatchMsg: st.getUniverseWatchMsg,
+      fetchUniverse: st.fetchUniverse,
+      runUniverseRadarScan: st.runUniverseRadarScan,
       saveScreeningCfg: function (nextCfg) {
         if (!window.fetch) return;
         fetch("/api/picks/screening-config", {
@@ -652,8 +767,13 @@
         });
       },
       addCheckedToWatch: function (checked) {
+        var syms = Object.keys(checked || {}).filter(function (sym) { return !!checked[sym]; });
+        if (typeof st.syncWatchSymbols === "function") {
+          st.syncWatchSymbols(syms);
+          return;
+        }
         var watch = st.getWatch();
-        Object.keys(checked || {}).forEach(function (sym) { if (checked[sym] && watch.indexOf(sym) < 0) watch.push(sym); });
+        syms.forEach(function (sym) { if (watch.indexOf(sym) < 0) watch.push(sym); });
         st.saveJSON("desk.watch", watch);
       },
       renderScreener: st.renderScreener,

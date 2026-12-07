@@ -87,6 +87,8 @@ engine:
   daily_report_after_et: "16:00"
   # 选股页只读 JSON。缺省 config/stock_picks.json。不读 IB，不参与下单。
   stock_picks_json: config/stock_picks.json
+  # L0 全市场百亿高波底池只读快照。缺省 config/universe_largecap_hv.json。
+  universe_largecap_json: config/universe_largecap_hv.json
 
 # 挂单草稿。首批真实规则没定，下面的数字只在规则生效后用。
 # 对话草稿不计入每天张数。待确认草稿最长 15 分钟，写得更长也会收成 15。
