@@ -90,35 +90,10 @@
     if (mask) mask.classList.remove("on");
   }
 
-  function currentPageId() {
-    if (typeof location === "undefined") return "";
-    return (location.hash || "").replace(/^#/, "").split(/[?&/]/)[0] || "overview";
-  }
-
   function currentDetailSymbol() {
     if (typeof location === "undefined") return "";
     var m = (location.hash || "").match(/^#stock\/([^?&/]+)/);
     return m ? cleanSym(decodeURIComponent(m[1])) : "";
-  }
-
-  function findVisibleInlineTicket() {
-    if (typeof document === "undefined") return null;
-    var vStock = document.getElementById("vStock");
-    if (vStock && vStock.classList && vStock.classList.contains("on")) {
-      var sTicket = document.getElementById("s-ticket");
-      if (sTicket) return sTicket.querySelector("[data-order-ticket]") || sTicket;
-    }
-    var detailSlot = document.getElementById("desk-ticket-slot");
-    var detailPane = document.getElementById("detail");
-    if (detailSlot && detailPane && detailPane.classList && detailPane.classList.contains("on") && detailSlot.offsetParent !== null) {
-      return detailSlot.querySelector("[data-order-ticket]") || detailSlot;
-    }
-    var sdPage = document.getElementById("page-stock");
-    if (sdPage && !sdPage.hidden && sdPage.classList && sdPage.classList.contains("active")) {
-      var host = document.getElementById("sd-ticket-box") || sdPage;
-      return host.querySelector("[data-order-ticket]") || host;
-    }
-    return null;
   }
 
   function mountTicketInto(host, spec) {

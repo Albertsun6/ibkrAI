@@ -212,3 +212,229 @@ def test_range_pricer_auto_strike_and_dte_fallback():
     assert res["auto_strike"] is True
     assert res["recommended_strike"] is not None
     assert any("自动顺延" in note for note in (res.get("notes") or []))
+
+
+def test_drawer_options_expiry_widechain_range_voice_and_cleanup():
+    node = shutil.which("node")
+    assert node
+
+    # 1. 静态门禁：清除旧云端 SpeechRecognition、清除重复 selectContract、死代码与 #books-place 残余样式
+    assert "SpeechRecognition" not in (STATIC / "order-ticket.js").read_text(encoding="utf-8")
+    assert "gApi.selectContract" not in (STATIC / "desk-books.js").read_text(encoding="utf-8")
+    assert "findVisibleInlineTicket" not in (STATIC / "order-hub.js").read_text(encoding="utf-8")
+    assert "#books-place" not in (STATIC / "desk.css").read_text(encoding="utf-8")
+    assert "desk-range-pricer.js" in (WEB / "templates" / "order_ticket.html").read_text(encoding="utf-8")
+
+    # 2. DeskDetail.buildTradeDrawerSpec 精准路由纯期权持仓与正股持仓
+    spec_script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+const ctx = { window: null, document: { addEventListener() {}, getElementById() { return null; } } };
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), ctx);
+
+const pureOptPos = [
+  { symbol: "TSLA", sec_type: "OPT", expiry: "2026-12-18", strike: 360, right: "C", con_id: 99881, qty: 3, avg_cost: 620.0, multiplier: 100, unrealized_pnl: 240.0 }
+];
+const optCloseSpec = ctx.DeskDetail.buildTradeDrawerSpec("TSLA", "close", pureOptPos);
+assert.strictEqual(optCloseSpec.secType, "OPT");
+assert.strictEqual(optCloseSpec.expiry, "20261218");
+assert.strictEqual(optCloseSpec.strike, 360);
+assert.strictEqual(optCloseSpec.right, "C");
+assert.strictEqual(optCloseSpec.conId, 99881);
+assert.strictEqual(optCloseSpec.action, "close");
+assert.strictEqual(optCloseSpec.position.qty, 3);
+assert(Math.abs(optCloseSpec.position.avg - 6.2) < 1e-6);
+
+const optOcaSpec = ctx.DeskDetail.buildTradeDrawerSpec("TSLA", "oca", pureOptPos);
+assert.strictEqual(optOcaSpec.secType, "OPT");
+assert.strictEqual(optOcaSpec.action, "oca");
+
+const stkPos = [
+  { symbol: "NVDA", sec_type: "STK", qty: 50, avg_cost: 120.0, unrealized_pnl: 300.0 },
+  { symbol: "NVDA", sec_type: "OPT", expiry: "20261218", strike: 140, right: "C", qty: 1, avg_cost: 300.0, multiplier: 100, unrealized_pnl: 50.0 }
+];
+const stkCloseSpec = ctx.DeskDetail.buildTradeDrawerSpec("NVDA", "close", stkPos);
+assert.strictEqual(stkCloseSpec.secType, "STK");
+assert.strictEqual(stkCloseSpec.position.qty, 50);
+console.log("SPEC_OK");
+"""
+    proc_spec = subprocess.run(
+        [node, "-e", spec_script, str(STATIC / "desk-core.js"), str(STATIC / "desk-detail.js")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_spec.returncode == 0, (proc_spec.stdout or "") + (proc_spec.stderr or "")
+    assert "SPEC_OK" in proc_spec.stdout
+
+    # 3. 抽屉内期权到期日切换 + 跳宽屏期权链收起抽屉 + 高低选权免填行权价 + 语音唤起本机 VoicePTT
+    ticket_script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+class FakeEl {
+  constructor(tag, attrs = {}) {
+    this.tagName = String(tag || "div").toUpperCase();
+    this.attributes = Object.assign({}, attrs);
+    this.dataset = {};
+    Object.keys(attrs).forEach((k) => {
+      if (k.startsWith("data-")) {
+        const camel = k.slice(5).replace(/-([a-z])/g, (_m, c) => c.toUpperCase());
+        this.dataset[camel] = attrs[k];
+      }
+    });
+    this.children = [];
+    this.parentNode = null;
+    this.listeners = {};
+    this._innerHTML = "";
+    this.value = attrs.value || "";
+    this.disabled = false;
+    this.checked = false;
+    this.className = attrs.class || "";
+  }
+  getAttribute(k) { return k in this.attributes ? this.attributes[k] : null; }
+  setAttribute(k, v) {
+    this.attributes[k] = String(v);
+    if (k.startsWith("data-")) {
+      const camel = k.slice(5).replace(/-([a-z])/g, (_m, c) => c.toUpperCase());
+      this.dataset[camel] = String(v);
+    }
+  }
+  appendChild(ch) { ch.parentNode = this; this.children.push(ch); return ch; }
+  removeChild(ch) { const i = this.children.indexOf(ch); if (i >= 0) this.children.splice(i, 1); ch.parentNode = null; }
+  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+  dispatchEvent(ev) {
+    ev.target = ev.target || this;
+    ev.preventDefault = ev.preventDefault || (() => {});
+    (this.listeners[ev.type] || []).forEach((fn) => fn(ev));
+  }
+  set innerHTML(raw) {
+    this._innerHTML = String(raw || "");
+    this.children = [];
+    // Minimal parser only for testing click/change targets via regex markers
+  }
+  get innerHTML() { return this._innerHTML; }
+  querySelector(sel) {
+    if (sel === "#ot-range-res" || sel === "[data-rp-calc]") return null;
+    if (sel.startsWith("[data-o='")) {
+      const val = sel.slice(9, -2);
+      if (this._innerHTML.includes('data-o="' + val + '"')) {
+        return new FakeEl("button", { "data-o": val });
+      }
+    }
+    return null;
+  }
+  querySelectorAll() { return []; }
+  closest(sel) { return sel === "[data-o]" && this.dataset.o ? this : null; }
+}
+
+const fetchedUrls = [];
+const closedDrawers = [];
+const wideChainCalls = [];
+const voiceCalls = [];
+
+const rootEl = new FakeEl("div", { "data-order-ticket": "", "data-symbol": "AAPL", "data-editable-symbol": "1", "data-drawer": "1" });
+const doc = {
+  readyState: "complete",
+  hidden: false,
+  body: new FakeEl("body"),
+  addEventListener() {},
+  removeEventListener() {},
+  createElement(tag) { return new FakeEl(tag); },
+  querySelector(sel) { return sel === 'meta[name="ibkr-csrf"]' ? { getAttribute() { return "tok"; } } : null; },
+  querySelectorAll(sel) { return sel === "[data-order-ticket]" ? [rootEl] : []; },
+  getElementById() { return null; },
+};
+
+const ctx = {
+  console,
+  setTimeout,
+  clearTimeout,
+  setInterval() { return 1; },
+  clearInterval() {},
+  CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
+  document: doc,
+  navigator: {},
+  fetch(url) {
+    fetchedUrls.push(String(url));
+    if (String(url).includes("/api/order-ticket/context")) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, name: "苹果", last: 220, bid: 219.9, ask: 220.1, types: [{ code: "LMT", label: "限价", enabled: true }], tifs: [{ id: "DAY", enabled: true }], trading_enabled: true, readonly: false }) });
+    }
+    if (String(url).includes("/api/options/chain")) {
+      const exp = String(url).includes("expiry=20261224") ? "20261224" : "20261218";
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, selected_expiry: exp, expirations: [{ value: "20261218", label: "12-18" }, { value: "20261224", label: "12-24" }], rows: [{ strike: 220, call: { bid: 3.1, ask: 3.3 }, put: { bid: 2.9, ask: 3.1 } }] }) });
+    }
+    if (String(url).includes("/api/order-ticket/presets")) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, presets: { STK: { default_qty: 100, order_type: "LMT", tif: "DAY" }, OPT: { default_qty: 1, order_type: "LMT", tif: "DAY", price_mode: "mid" } } }) });
+    }
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+  },
+  OrderHub: { closeGlobalDrawer() { closedDrawers.push(true); } },
+  DeskOptions: { openStockChain(sym, opts) { wideChainCalls.push({ sym, opts }); } },
+  VoicePTT: { start(opts) { voiceCalls.push(opts); } },
+};
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), ctx);
+vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), ctx);
+
+(async () => {
+  await new Promise((r) => setTimeout(r, 15));
+  const otNode = rootEl.children[0];
+  // 切到 OPT：即使加载了 IbkrOptionTicket，也必须渲染到期日下拉框并拉小链
+  otNode.dispatchEvent({ type: "click", target: new FakeEl("button", { "data-o": "sec", "data-v": "OPT" }) });
+  await new Promise((r) => setTimeout(r, 15));
+  assert(otNode.innerHTML.includes('data-f="optExpiry"'), "missing optExpiry select when IbkrOptionTicket is loaded");
+  assert(otNode.innerHTML.includes('value="20261224"'), "missing second expiry option");
+  assert(fetchedUrls.some((u) => u.includes("/api/options/chain?symbol=AAPL")), "did not fetch option chain on OPT switch");
+
+  // 切换到期日 20261224
+  const expSel = new FakeEl("select", { "data-f": "optExpiry", value: "20261224" });
+  expSel.tagName = "SELECT";
+  otNode.dispatchEvent({ type: "change", target: expSel });
+  await new Promise((r) => setTimeout(r, 15));
+  assert(fetchedUrls.some((u) => u.includes("expiry=20261224")), "changing optExpiry did not reload chain");
+
+  // 展开高低选权：复用 DeskRangePricer（免填行权价 + ot-range-res）
+  otNode.dispatchEvent({ type: "click", target: new FakeEl("button", { "data-o": "rangetoggle" }) });
+  assert(otNode.innerHTML.includes("免填行权价"), "drawer range calculator did not reuse DeskRangePricer");
+  assert(otNode.innerHTML.includes('id="ot-range-res"'), "drawer range host id mismatch");
+  assert(!otNode.innerHTML.includes('id="oc-range-res"'), "drawer range conflicted with wide chain id");
+
+  // 点击宽屏期权链：先关闭全局抽屉再跳宽屏链
+  otNode.dispatchEvent({ type: "click", target: new FakeEl("button", { "data-o": "openwidechain" }) });
+  assert.strictEqual(closedDrawers.length, 1);
+  assert.strictEqual(wideChainCalls.length, 1);
+  assert.strictEqual(wideChainCalls[0].sym, "AAPL");
+  assert.strictEqual(wideChainCalls[0].opts.expiry, "20261224");
+
+  // 点击语音：关闭全局抽屉并调用 VoicePTT.start
+  otNode.dispatchEvent({ type: "click", target: new FakeEl("button", { "data-o": "vtoggle" }) });
+  assert.strictEqual(closedDrawers.length, 2);
+  assert.strictEqual(voiceCalls.length, 1);
+  assert.strictEqual(voiceCalls[0].viaKey, false);
+  assert.strictEqual(voiceCalls[0].symbol, "AAPL");
+  console.log("TICKET_FLOW_OK");
+})();
+"""
+    proc_ticket = subprocess.run(
+        [
+            node,
+            "-e",
+            ticket_script,
+            str(STATIC / "order-ticket-opt.js"),
+            str(STATIC / "desk-range-pricer.js"),
+            str(STATIC / "order-ticket.js"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_ticket.returncode == 0, (proc_ticket.stdout or "") + (proc_ticket.stderr or "")
+    assert "TICKET_FLOW_OK" in proc_ticket.stdout
