@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`137` 个业务模块（共 `62274` 行） · 前端静态 JS：`39` 个文件（共 `30386` 行）
+- 后端 Python：`137` 个业务模块（共 `62339` 行） · 前端静态 JS：`39` 个文件（共 `30386` 行）
 - HTTP/WS 路由：`126` 条 · SQLite 表：`23` 张 · 自动化测试：`123` 个文件 · 架构 ADR：`13` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -117,14 +117,14 @@
 ### IB 接口与行情池 (`ib/`)
 - `restart/engine/src/ibkr_engine/ib/allowlist.py` (62L) — 运行时强制：只允许只读观察用的 EClient 方法。
 - `restart/engine/src/ibkr_engine/ib/decimals.py` (31L) — ibapi 10.x 把股数、成交量、盘口数量改成 Decimal。
-- `restart/engine/src/ibkr_engine/ib/detail_feed.py` (1765L) — 个股详情页的按需数据（#52 第一版，#81 加上多周期，#96 分时四时段）。只读，不碰下单。
+- `restart/engine/src/ibkr_engine/ib/detail_feed.py` (1788L) — 个股详情页的按需数据（#52 第一版，#81 加上多周期，#96 分时四时段）。只读，不碰下单。
 - `restart/engine/src/ibkr_engine/ib/fake.py` (777L) — 测试用假 IB 客户端。不连网、不报单。placeOrder 仍抛错。
 - `restart/engine/src/ibkr_engine/ib/gateway_freeze.py` (189L) — IB Gateway L7 假死（TCP 通但 API 握手无响应）探针与无阻塞留证（ADR-0011）。
-- `restart/engine/src/ibkr_engine/ib/ibapi_book_tape.py` (867L) — IbapiBroker 合约搜索、关注/桌面行情池预算、深度与逐笔成交 Mixin（只读，不含报单边界）。
+- `restart/engine/src/ibkr_engine/ib/ibapi_book_tape.py` (890L) — IbapiBroker 合约搜索、关注/桌面行情池预算、深度与逐笔成交 Mixin（只读，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_options_pool.py` (1887L) — IbapiBroker 期权链参数、合约解析与双行情池 Mixin（只读，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_orders_execs.py` (668L) — IbapiBroker 委托观察、成交回报与对账 Mixin（只读回调，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_portfolio.py` (794L) — IbapiBroker 账户盈亏、净值摘要、Tick/夜盘行情与持仓重估 Mixin（只读，不含报单边界）。
-- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` (1289L) — 官方 ibapi 会话：流式订阅一次，几十秒对账一次。placeOrder 已被封死。
+- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` (1308L) — 官方 ibapi 会话：流式订阅一次，几十秒对账一次。placeOrder 已被封死。
 - `restart/engine/src/ibkr_engine/ib/ibapi_whatif_contracts.py` (227L) — IbapiBroker What-If 保证金预览、订单号分配与合约查询 Mixin。
 - `restart/engine/src/ibkr_engine/ib/maintenance.py` (63L) — IBKR 北美日切 / 周末维护窗。时区 America/New_York。
 - `restart/engine/src/ibkr_engine/ib/option_catalog.py` (179L) — 期权合约目录归并、ATM 向外成对排序与美股期权常规交易时段辅助模块（ADR-0013）。

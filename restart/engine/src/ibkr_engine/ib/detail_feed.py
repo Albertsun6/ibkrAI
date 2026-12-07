@@ -760,6 +760,29 @@ class DetailFeed:
         with self._lock:
             return int(req_id) in self._by_req
 
+    def drop_cancelled_req(self, req_id: int) -> None:
+        """清理已被主动 cancelHistoricalData 取消的在途历史请求映射。"""
+        rid = int(req_id)
+        with self._lock:
+            hit = self._by_req.pop(rid, None)
+            if hit is None:
+                return
+            sym, kind, extra_key = self._unpack(hit)
+            st = self._syms.get(sym)
+            if st is None:
+                return
+            if kind == "bars" and st.bars_req == rid:
+                st.bars_req = None
+                st.bars_buf = []
+            elif kind == "ivbars" and st.iv_bars_req == rid:
+                st.iv_bars_req = None
+                st.iv_bars_buf = []
+            elif kind == "xbar":
+                extra = st.extras.get(extra_key)
+                if extra is not None and extra.req == rid:
+                    extra.req = None
+                    extra.buf = []
+
     def req_label(self, req_id: int) -> str:
         """返回在途请求的人类可读标签 `SYM(kind)`；未命中返回空串。"""
         if req_id is None or int(req_id) < 0:

@@ -708,6 +708,27 @@ class IbapiBookTapeMixin:
             return
         self._notify_market_dirty()
 
+    @staticmethod
+    def _should_tape_update_quote(exchange: str, special: str, price: float, prev_q: Any) -> bool:
+        """过滤场外 TRF（FINRA/ADF）迟到或盘外 Form-T 偏离 NBBO 的异价大宗打印，避免污染主价与时段价。"""
+        ex = str(exchange or "").strip().upper()
+        if not (ex.startswith("FINRA") or ex == "ADF"):
+            return True
+        conds = set(str(special or "").strip().upper())
+        if conds & {"Z", "U", "W", "B", "4", "M", "Q"}:
+            return False
+        if "T" in conds and prev_q is not None:
+            bid = float(getattr(prev_q, "bid", 0.0) or 0.0)
+            ask = float(getattr(prev_q, "ask", 0.0) or 0.0)
+            if 0.0 < bid <= ask:
+                if price < bid - 1e-6 or price > ask + 1e-6:
+                    return False
+                return True
+            prev_last = float(getattr(prev_q, "last", 0.0) or 0.0)
+            if prev_last > 0.0 and abs(price - prev_last) / prev_last > 0.003:
+                return False
+        return True
+
     def _on_tape(
         self,
         req_id: int,
@@ -795,7 +816,9 @@ class IbapiBookTapeMixin:
                 self._book_reason = ""
                 if regular and sym:
                     prev_q = self._quotes.get(sym)
-                    if prev_q is None or not prev_q.delayed:
+                    if (prev_q is None or not prev_q.delayed) and self._should_tape_update_quote(
+                        exchange, special, price, prev_q
+                    ):
                         now_utc = datetime.now(timezone.utc)
                         base_q = prev_q or Quote(sym, 0, 0.0, market_data_type=MKT_DATA_LIVE)
                         next_high = max(base_q.high, price) if base_q.high > 0 else base_q.high

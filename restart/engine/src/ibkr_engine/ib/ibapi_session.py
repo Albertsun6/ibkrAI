@@ -432,6 +432,8 @@ class IbapiBroker(
             def tickByTickAllLast(  # noqa: N802
                 self, reqId, tickType, time_, price, size, tickAttribLast, exchange, specialConditions
             ) -> None:
+                if float(price or 0) > 0:
+                    broker.api_health.note_stream_activity(is_live=(int(broker._mkt_data_type or 0) == MKT_DATA_LIVE))
                 broker._on_tape(
                     int(reqId),
                     float(price or 0),
@@ -454,6 +456,8 @@ class IbapiBroker(
                 broker.detail.on_hist_bar(int(reqId), bar)
 
             def historicalDataEnd(self, reqId, start, end) -> None:  # noqa: N802
+                broker._farm_down_since.pop(2105, None)
+                broker.monitor.clear_alarm("farm-down-2105")
                 broker.detail.on_hist_end(int(reqId))
 
             def contractDetails(self, reqId, contractDetails) -> None:  # noqa: N802
@@ -639,6 +643,9 @@ class IbapiBroker(
         self._connect_gen = int(getattr(self, "_connect_gen", 0)) + 1
         self._reconcile_exec_pending = False
         self._secdef_farm_down_since = None
+        self._farm_down_since.clear()
+        for farm_key in ("farm-down-2103", "farm-down-2105", "farm-down-2157"):
+            self.monitor.clear_alarm(farm_key)
         self._opt_contract_neg_cache.clear()
         self._opt_expiry_catalog_cache.clear()
         self._mkt_line_cap = None
@@ -694,6 +701,21 @@ class IbapiBroker(
             if cancelled_method is not None:
                 self._suppressed_late_cancel_errors += 1
                 log.debug("忽略已取消行情/逐笔的迟到回报 req=%s method=%s code=%s count=%s", req_id, cancelled_method, code, self._suppressed_late_cancel_errors)
+                return
+        if int(code) in (162, 366) and req_id is not None and int(req_id) > 0:
+            cancelled_method = self._consume_recent_cancel(int(req_id), now)
+            low_msg = str(message or "").lower()
+            if cancelled_method == "cancelHistoricalData" or "historical data query cancelled" in low_msg:
+                if self.detail.owns(int(req_id)):
+                    self.detail.drop_cancelled_req(int(req_id))
+                self._suppressed_late_cancel_errors += 1
+                log.debug(
+                    "忽略已取消历史查询的迟到回报 req=%s method=%s code=%s count=%s",
+                    req_id,
+                    cancelled_method or "cancelHistoricalData",
+                    code,
+                    self._suppressed_late_cancel_errors,
+                )
                 return
         if self._note_book_error(req_id, code, message, now=now):
             self.monitor.note_error(code, key=f"book-{code}", message=f"盘口 req={req_id}：{message}")
@@ -758,16 +780,25 @@ class IbapiBroker(
             return
         if code in IB_ERR_FARM_OK:
             self._farm_down_since.pop(code - 1, None)
+            self.monitor.clear_alarm(f"farm-down-{int(code) - 1}")
             if code == 2104:
                 self._unsubscribed_354_until.clear()
                 self._mkt_line_cap = None
                 self._mkt_line_cap_ts = None
             elif code == 2158:
                 self._secdef_farm_down_since = None
-                self.monitor.clear_alarm("farm-down-2157")
                 self._opt_contract_neg_cache.clear()
                 self._opt_expiry_catalog_cache.clear()
             log.info("ibapi farm ok code=%s %s", code, message)
+            return
+        if int(code) in (2107, 2108):
+            broken_code = 2105 if int(code) == 2107 else 2103
+            self._farm_down_since.pop(broken_code, None)
+            self.monitor.clear_alarm(f"farm-down-{broken_code}")
+            log.info("ibapi farm on-demand code=%s %s", code, message)
+            return
+        if int(code) == 2119:
+            log.info("ibapi farm connecting code=2119 %s", message)
             return
         if int(code) == IB_ERR_SECDEF_FARM_BROKEN:
             if self._secdef_farm_down_since is None:
@@ -818,18 +849,6 @@ class IbapiBroker(
             if cancelled_method is not None:
                 self._suppressed_late_cancel_errors += 1
                 log.debug("忽略已取消行情的迟到回报 req=%s method=%s code=%s count=%s", req_id, cancelled_method, code, self._suppressed_late_cancel_errors)
-                return
-        if int(code) == 162 and req_id is not None and int(req_id) > 0:
-            cancelled_method = self._consume_recent_cancel(int(req_id), now)
-            low_msg = str(message or "").lower()
-            if cancelled_method == "cancelHistoricalData" or "historical data query cancelled" in low_msg:
-                self._suppressed_late_cancel_errors += 1
-                log.debug(
-                    "忽略已取消历史查询的迟到回报 req=%s method=%s code=162 count=%s",
-                    req_id,
-                    cancelled_method or "cancelHistoricalData",
-                    self._suppressed_late_cancel_errors,
-                )
                 return
         if req_id is not None and int(req_id) > 0 and (message or "").strip():
             err_txt = f"{code} {message}".strip()
