@@ -317,6 +317,7 @@
       hasAny: false,
       stkQty: 0,
       stkAvg: null,
+      stkPnl: 0,
       optCount: 0,
       optAvg: null,
       totalPnl: 0,
@@ -352,6 +353,7 @@
         }
       } else {
         out.stkQty += q;
+        if (isFinite(pnl)) out.stkPnl += pnl;
         if (avgUnit != null) {
           stkCostSum += avgUnit * Math.abs(q);
           stkQtyAbs += Math.abs(q);
@@ -423,6 +425,59 @@
       + "</div>";
   }
 
+  function buildTradeDrawerSpec(symbol, action, positions) {
+    var sym = cleanSym(symbol);
+    var act = String(action || "buy").toLowerCase();
+    if (!sym) return null;
+    if (act === "opt") return { symbol: sym, secType: "OPT", action: "buy" };
+    if (act === "close" || act === "oca") {
+      var h = computeHolding(sym, positions);
+      if (Math.abs(h.stkQty) <= 1e-9 && h.primaryOpt) {
+        var p = h.primaryOpt;
+        var mult = Number(p.multiplier || 100);
+        var rawAvg = Number(p.avg_cost || 0);
+        var avg = mult > 0 ? rawAvg / mult : rawAvg;
+        var exp = String(p.expiry || "").replace(/-/g, "");
+        var st = Number(p.strike || 0);
+        var rt = String(p.right || "").toUpperCase().slice(0, 1);
+        return {
+          symbol: sym,
+          secType: "OPT",
+          expiry: exp,
+          strike: st,
+          right: rt,
+          conId: Number(p.con_id || 0),
+          action: act,
+          position: {
+            qty: Number(p.qty || 0),
+            avg: avg,
+            pnl: Number(p.unrealized_pnl || 0),
+            sec_type: "OPT",
+            multiplier: mult,
+            expiry: exp,
+            strike: st,
+            right: rt
+          }
+        };
+      }
+      if (Math.abs(h.stkQty) > 1e-9) {
+        return {
+          symbol: sym,
+          secType: "STK",
+          action: act,
+          position: {
+            qty: h.stkQty,
+            avg: h.stkAvg || 0,
+            pnl: h.stkPnl,
+            sec_type: "STK",
+            multiplier: 1
+          }
+        };
+      }
+    }
+    return { symbol: sym, secType: "STK", action: act };
+  }
+
   window.DeskDetail = {
     NARROW_SPLIT_W: NARROW_SPLIT_W,
     isNarrowSplit: isNarrowSplit,
@@ -441,6 +496,7 @@
     openDetail: openDetail,
     computeHolding: computeHolding,
     holdingBadgeHtml: holdingBadgeHtml,
-    tradeBarHtml: tradeBarHtml
+    tradeBarHtml: tradeBarHtml,
+    buildTradeDrawerSpec: buildTradeDrawerSpec
   };
 })();

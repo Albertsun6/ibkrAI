@@ -465,7 +465,7 @@
     renderInto(box, res);
   }
 
-  function inlineCalculatorHtml(symbol, spot, saved) {
+  function inlineCalculatorHtml(symbol, spot, saved, opts) {
     var s = saved || {};
     var base = Number(spot || 0);
     var loHint = s.low !== undefined ? String(s.low) : (base > 0 ? (base * 0.98).toFixed(2) : "");
@@ -474,6 +474,8 @@
     var dteVal = s.max_dte !== undefined ? String(s.max_dte) : "5";
     var strikeVal = s.strike !== undefined && Number(s.strike) > 0 ? String(s.strike) : "";
     var inc0Ck = s.inc0 ? " checked" : "";
+    var hostId = (opts && opts.hostId) || "oc-range-res";
+    var calcCls = "rp-calc" + (opts && opts.compact ? " rp-calc-compact" : "");
     var dteOpts = [
       ["0", "仅0DTE"],
       ["3", "≤3天"],
@@ -484,7 +486,7 @@
       return '<option value="' + p[0] + '"' + (p[0] === dteVal ? " selected" : "") + ">" + p[1] + "</option>";
     }).join("");
     var noteHtml = s.note ? '<div class="an-meta rp-seed-note">' + esc(s.note) + "</div>" : "";
-    return '<div class="rp-calc" data-rp-calc data-sym="' + esc(symbol || "") + '">' +
+    return '<div class="' + calcCls + '" data-rp-calc data-sym="' + esc(symbol || "") + '">' +
       '<span class="rp-clbl">高低选权(免填行权价)</span>' +
       '<input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="low" placeholder="预估日低" value="' + esc(loHint) + '">' +
       '<input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="high" placeholder="预估日高" value="' + esc(hiHint) + '">' +
@@ -497,7 +499,7 @@
       "</details>" +
       "</div>" +
       noteHtml +
-      '<div class="rp-host" id="oc-range-res"></div>';
+      '<div class="rp-host" id="' + esc(hostId) + '"></div>';
   }
 
   root.DeskRangePricer = {

@@ -1205,8 +1205,7 @@
 
   function openPlaceDraft(data) {
     if (window.OrderHub && OrderHub.openGlobalDrawer) {
-      var ctrl = OrderHub.openGlobalDrawer(Object.assign({}, data || {}, { draft: data || null }));
-      if (ctrl && ctrl.applyDraft && data) ctrl.applyDraft(data);
+      OrderHub.openGlobalDrawer(Object.assign({}, data || {}, { draft: data || null }));
     }
   }
 
@@ -1471,8 +1470,7 @@
       ? { symbol: sym, secType: "OPT", action: "buy" }
       : buildRowSpec(row, action || "buy");
     if (window.OrderHub && OrderHub.openGlobalDrawer) {
-      var gApi = OrderHub.openGlobalDrawer(spec);
-      if (gApi && gApi.selectContract) gApi.selectContract(spec);
+      OrderHub.openGlobalDrawer(spec);
     }
   }
 
@@ -1495,9 +1493,7 @@
       return;
     }
     if (window.OrderHub && OrderHub.openGlobalDrawer) {
-      var gApi = OrderHub.openGlobalDrawer(p);
-      if (gApi && gApi.selectContract) gApi.selectContract(p);
-      else if (gApi && gApi.openWith) gApi.openWith(p);
+      OrderHub.openGlobalDrawer(p);
     }
   }
 

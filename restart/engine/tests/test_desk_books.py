@@ -215,7 +215,8 @@ const window = {
   OrderHub: {
     openGlobalDrawer(spec) {
       openedDrawer += 1;
-      return { selectContract(s) { selectedSpecs.push(s); } };
+      selectedSpecs.push(spec);
+      return {};
     }
   },
   setTimeout() { return 1; },

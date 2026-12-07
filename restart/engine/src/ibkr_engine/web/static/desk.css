@@ -1200,10 +1200,6 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
 #vBooks .qt form.inline { display: inline-flex; margin: 0; }
 #books-side { width: var(--detail-w); }
 #books-side[hidden] { display: none; }
-#books-place { padding: 0; font-size: var(--fs-base); }
-#books-place #order-ticket { border: 0; border-radius: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; }
-#books-place h2 { display: none; }
-#books-place .warnbar { margin: 8px 14px; font-size: var(--fs-base); }
 
 /* 盖掉 app.css 漏进选股页的文字和长条。选择器比 .panel-body .pill、th/td、input:not 更具体。
    数值跟 8790 演示页 css/app.css。不改状态页的「真实」胶囊（.mode-banner）和下单票据。
@@ -2718,21 +2714,6 @@ body.panel-body.desk-body {
 #vBooks tr.sel > td.stk { background: var(--c-active); }
 .qt tr.tot > td { font-weight: var(--fw-semibold); background: var(--c-head); }
 .qt tr.tot > td.stk { background: var(--c-head); }
-#books-place #order-ticket {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--c-text);
-}
-#books-place .order-form label { color: var(--c-text-2); }
-#books-place .order-form input,
-#books-place .order-form select { color: var(--c-text); background: var(--c-bg); border-color: var(--c-border); }
-#books-place .warnbar {
-  margin: 0 0 8px;
-  padding: 8px 10px;
-  border-radius: var(--r-sm);
-}
 .qg {
   grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
   gap: 2px 10px;

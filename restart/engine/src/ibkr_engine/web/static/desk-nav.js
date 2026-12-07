@@ -577,11 +577,11 @@
       var tdSym = tdBtn.getAttribute("data-trade-sym") || ctx.stockSymbol() || ctx.getSelected() || "";
       var tdAct = tdBtn.getAttribute("data-trade-drawer") || "buy";
       if (window.OrderHub && OrderHub.openGlobalDrawer) {
-        if (tdAct === "opt") {
-          OrderHub.openGlobalDrawer({ symbol: tdSym, secType: "OPT", action: "buy" });
-        } else {
-          OrderHub.openGlobalDrawer({ symbol: tdSym, secType: "STK", action: tdAct });
-        }
+        var posList = ctx.getPositions ? ctx.getPositions() : [];
+        var spec = (window.DeskDetail && DeskDetail.buildTradeDrawerSpec)
+          ? DeskDetail.buildTradeDrawerSpec(tdSym, tdAct, posList)
+          : (tdAct === "opt" ? { symbol: tdSym, secType: "OPT", action: "buy" } : { symbol: tdSym, secType: "STK", action: tdAct });
+        if (spec) OrderHub.openGlobalDrawer(spec);
       }
       return;
     }

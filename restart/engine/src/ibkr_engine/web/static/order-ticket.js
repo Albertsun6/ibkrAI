@@ -160,12 +160,12 @@
       previewId: "",
       aiInitiated: false,
       voiceOpen: false,
-      voiceListening: false,
       voiceText: "",
       voiceMsg: "",
       voiceSource: "ticket",
       utterance: "",
       rangeOpen: false,
+      rangeDraft: null,
       rangeResult: null,
       presetsOpen: false,
       presets: {
@@ -176,7 +176,6 @@
       busy: false,
     };
 
-    let recognition = null;
     let ctxSeq = 0;
     let chainSeq = 0;
     let presetSeq = 0;
@@ -187,6 +186,21 @@
 
     const invalidatePreview = () => { state.previewId = ""; state.aiInitiated = false; };
     const optMid = () => (state.optBid > 0 && state.optAsk > 0 ? r2((state.optBid + state.optAsk) / 2) : (state.optLast > 0 ? r2(state.optLast) : 0));
+
+    function syncRangeDraftFrom(node) {
+      const box = node && node.closest ? node.closest("[data-rp-calc]") : null;
+      if (!box) return;
+      const g = (f) => box.querySelector(`[data-rp-f='${f}']`);
+      const lowIn = g("low"), highIn = g("high"), qtyIn = g("qty"), dteIn = g("max_dte"), stIn = g("strike"), incIn = g("inc0");
+      state.rangeDraft = {
+        low: lowIn ? lowIn.value : "",
+        high: highIn ? highIn.value : "",
+        qty: qtyIn ? qtyIn.value : "1",
+        max_dte: dteIn ? dteIn.value : "5",
+        strike: stIn ? stIn.value : "",
+        inc0: !!(incIn && incIn.checked),
+      };
+    }
 
     function activeStepSize(field, val) {
       const h = optHelper();
@@ -223,7 +237,6 @@
       destroyed = true;
       ctxSeq += 1; chainSeq += 1; presetSeq += 1;
       stopTimers();
-      if (recognition) { try { recognition.stop(); } catch (_e) {} recognition = null; }
       if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("pagehide", onPageHide);
       releasePool();
       if (root._orderTicket === api) delete root._orderTicket;
@@ -589,7 +602,7 @@
       const expOpts = state.optExpirations.length
         ? state.optExpirations.map((e) => `<option value="${esc(e.value)}"${e.value === state.optExpiry ? " selected" : ""}>${esc(e.label)}</option>`).join("")
         : (state.optExpiry ? `<option value="${esc(state.optExpiry)}" selected>${esc(state.optExpiry)}</option>` : `<option value="">${state.optLoading ? "加载中..." : "未选到期日"}</option>`);
-      const picked = state.optStrike > 0 ? `${state.symbol} ${state.optExpiry} ${state.optStrike} ${state.optRight === "C" ? "Call" : "Put"}` : "请在宽屏期权链点选合约";
+      const picked = state.optStrike > 0 ? `${state.symbol} ${state.optExpiry} ${state.optStrike} ${state.optRight === "C" ? "Call" : "Put"}` : "请展开小链或宽屏期权链选合约";
       const mid = optMid();
       const pxQuick = h && h.pricingQuickBarHtml
         ? h.pricingQuickBarHtml(state, f2)
@@ -610,8 +623,8 @@
       const wideBtn = typeof window !== "undefined" && window.DeskOptions ? `<button type="button" class="otqbtn" data-o="openwidechain">宽屏期权链 ↗</button>` : "";
       const undDis = state.type === "OCA";
       const undRow = `<div class="otr otch"><label class="ock${undDis ? " dis" : ""}"><input type="checkbox" data-f="undTrigOn"${state.undTrigOn && !undDis ? " checked" : ""}${undDis ? " disabled" : ""}>正股触发</label><div class="otc">${state.undTrigOn && !undDis ? `<select data-f="undTrigOp"><option value="ge"${state.undTrigOp === "ge" ? " selected" : ""}>≥</option><option value="le"${state.undTrigOp === "le" ? " selected" : ""}>≤</option></select>${step("undTrigPx", f2(state.undTrigPx))}` : ""}</div></div>`;
-      const expCtrl = h ? `${wideBtn}<button type="button" class="otqbtn" data-o="optchain">${state.optChainOpen ? "收起链" : "展开小链"}</button>` : `<select data-f="optExpiry">${expOpts}</select><button type="button" class="otqbtn" data-o="optchain">${state.optChainOpen ? "收起链" : "期权链"}</button>`;
-      return `<div class="otopt"><div class="otr"><label>合约</label><div class="otc"><span class="otsel num">${esc(picked)}</span>${expCtrl}</div></div>${ambHtml}${pxQuick}${chainTable}${undRow}</div>`;
+      const expCtrl = `<select data-f="optExpiry">${expOpts}</select><button type="button" class="otqbtn" data-o="optchain">${state.optChainOpen ? "收起链" : "展开小链"}</button>`;
+      return `<div class="otopt"><div class="otr"><label>合约</label><div class="otc"><span class="otsel num">${esc(picked)}</span>${wideBtn}</div></div><div class="otr"><label>到期</label><div class="otc">${expCtrl}</div></div>${ambHtml}${pxQuick}${chainTable}${undRow}</div>`;
     }
 
     function headerHtml() {
@@ -634,12 +647,12 @@
         : rollBanner;
       const symTag = root.dataset.editableSymbol !== "1" && state.symbol && state.symbol !== initialSymbol ? `<span class="otsymtag">${esc(state.symbol)}</span>` : "";
       const topBar = headerHtml()
-        + `<div class="otbar">${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">股票</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div><button type="button" class="otvbtn${state.rangeOpen ? " on" : ""}" data-o="rangetoggle">高低选权</button><button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle">语音</button><button type="button" class="otvbtn${state.presetsOpen ? " on" : ""}" data-o="presetstoggle" title="下单默认预设">⚙</button></div>${presetsPopoverHtml()}`;
+        + `<div class="otbar">${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">股票</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div><button type="button" class="otvbtn${state.rangeOpen ? " on" : ""}" data-o="rangetoggle">高低选权</button><button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="本机语音下单 / 口令核对">语音</button><button type="button" class="otvbtn${state.presetsOpen ? " on" : ""}" data-o="presetstoggle" title="下单默认预设">⚙</button></div>${presetsPopoverHtml()}`;
       const voiceBar = state.voiceOpen
-        ? `<div class="otvoice"><div class="otvrow"><button type="button" class="otmic${state.voiceListening ? " on" : ""}" data-o="vlisten">${state.voiceListening ? "停止" : "说话"}</button><input class="otvin" data-f="voiceText" value="${esc(state.voiceText)}" placeholder="语音或输入口令" autocomplete="off"><button type="button" class="otvgo" data-o="vparse">核对</button></div>${state.voiceMsg ? `<div class="otvmsg">${esc(state.voiceMsg)}</div>` : ""}</div>`
+        ? `<div class="otvoice"><div class="otvrow"><input class="otvin" data-f="voiceText" value="${esc(state.voiceText)}" placeholder="输入口令或用右下角麦克风本机识别" autocomplete="off"><button type="button" class="otvgo" data-o="vparse">核对</button></div>${state.voiceMsg ? `<div class="otvmsg">${esc(state.voiceMsg)}</div>` : ""}</div>`
         : "";
       const rangeBar = state.rangeOpen && root.dataset.compact !== "1" && typeof window !== "undefined" && window.DeskRangePricer
-        ? `<div class="otrange" data-rp-calc data-sym="${esc(state.symbol)}"><div class="otrrow"><input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="low" placeholder="日低" value="${esc(state.last > 0 ? (state.last * 0.98).toFixed(2) : "")}"><input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="high" placeholder="日高" value="${esc(state.last > 0 ? (state.last * 1.02).toFixed(2) : "")}"><input type="number" step="0.5" min="0.5" class="rp-in rp-strike" data-rp-f="strike" placeholder="行权价"><select class="rp-sel" data-rp-f="max_dte"><option value="0">0DTE</option><option value="3">≤3D</option><option value="5" selected>≤5D</option><option value="14">≤14D</option><option value="21">≤21D</option></select><input type="number" step="1" min="1" class="rp-in rp-qty" data-rp-f="qty" placeholder="张数" value="${esc(state.secType === "OPT" ? state.qty : 1)}"><label class="rp-chk"><input type="checkbox" data-rp-f="inc0">0DTE</label><button type="button" class="otvgo" data-rp-run>算买卖价</button></div><div class="rp-host" id="ot-range-res"></div></div>`
+        ? `<div class="otrange">${window.DeskRangePricer.inlineCalculatorHtml(state.symbol, state.last, state.rangeDraft || { qty: state.secType === "OPT" ? state.qty : 1 }, { hostId: "ot-range-res", compact: true })}</div>`
         : "";
       const bannerMsgs = [];
       if (state.tradingEnabled === false) bannerMsgs.push("交易开关未打开，禁止提交（不保存草稿）");
@@ -839,32 +852,12 @@
       }
     }
 
-    function toggleVoiceListen() {
-      const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
-      if (!SR) { state.voiceMsg = "浏览器不支持麦克风识别，可直接输入"; render(); return; }
-      if (state.voiceListening && recognition) { recognition.stop(); state.voiceListening = false; render(); return; }
-      recognition = new SR(); recognition.lang = "zh-CN"; recognition.interimResults = true; recognition.maxAlternatives = 1;
-      state.voiceListening = true; state.voiceMsg = ""; render();
-      let voiceFinal = "";
-      recognition.onresult = (ev) => {
-        let interim = "", finalized = "";
-        for (let i = 0; i < ev.results.length; i++) {
-          const seg = ev.results[i][0].transcript || "";
-          if (ev.results[i].isFinal) finalized += seg; else interim += seg;
-        }
-        voiceFinal = finalized.trim(); state.voiceText = (finalized + interim).trim();
-        const inp = el.querySelector("[data-f='voiceText']"); if (inp) inp.value = state.voiceText;
-      };
-      recognition.onerror = () => { state.voiceListening = false; state.voiceMsg = "麦克风识别失败，可直接输入"; render(); };
-      recognition.onend = () => { state.voiceListening = false; if (voiceFinal) state.voiceText = voiceFinal; render(); if (voiceFinal) onVoiceParse(); };
-      recognition.start();
-    }
-
     function switchSymbol(rawSym) {
       const nextSym = String(rawSym || "").trim().toUpperCase();
       if (!nextSym || nextSym === state.symbol) return;
       invalidatePreview();
       state.symbol = nextSym; state.optExpiry = ""; state.optStrike = 0; state.optConId = 0;
+      state.rangeDraft = null; state.rangeResult = null;
       clearSymbolQuotes(); notifySymbolChange(state.symbol);
       loadContext({ seedMode: "default" });
       if (state.secType === "OPT") loadOptionChain("", { seedMode: "default" });
@@ -878,12 +871,13 @@
       const symChanged = nextSym !== state.symbol;
       invalidatePreview();
       Object.assign(state, { symbol: nextSym, secType: nextSec, open: true, voiceMsg: "", voiceSource: "ticket", utterance: "" });
-      if (symChanged) clearSymbolQuotes();
+      if (symChanged) { state.rangeDraft = null; state.rangeResult = null; clearSymbolQuotes(); }
       if (spec.name) state.name = String(spec.name);
       state.position = spec.position ? { qty: Number(spec.position.qty || 0), avg: Number(spec.position.avg || 0), pnl: Number(spec.position.pnl || 0), sec_type: nextSec, multiplier: Number(spec.position.multiplier || (nextSec === "OPT" ? 100 : 1)) } : null;
       const mktPx = Number(spec.marketPrice || 0);
       if (nextSec === "OPT") {
-        Object.assign(state, { optExpiry: normExpiry(spec.expiry), optStrike: Number(spec.strike || 0), optRight: normRight(spec.right), optConId: Number(spec.conId || spec.con_id || 0), optChainOpen: false, rth: false });
+        const nextStrike = Number(spec.strike || 0);
+        Object.assign(state, { optExpiry: normExpiry(spec.expiry), optStrike: nextStrike, optRight: normRight(spec.right), optConId: Number(spec.conId || spec.con_id || 0), optChainOpen: !(nextStrike > 0), rth: false });
         if (spec.optQuote && typeof spec.optQuote === "object") {
           Object.assign(state, { optBid: Number(spec.optQuote.bid || 0), optAsk: Number(spec.optQuote.ask || 0), optLast: Number(spec.optQuote.last || 0), optDelta: spec.optQuote.delta != null ? spec.optQuote.delta : null, optIv: spec.optQuote.iv != null ? spec.optQuote.iv : null });
         }
@@ -909,13 +903,14 @@
       notifySymbolChange(state.symbol);
       render();
       loadContext({ seedMode });
-      if (nextSec === "OPT" && !optHelper()) loadOptionChain(state.optExpiry, { seedMode });
+      if (nextSec === "OPT" && (!(state.optStrike > 0) || !optHelper())) loadOptionChain(state.optExpiry, { seedMode: state.optStrike > 0 ? seedMode : "none" });
     }
 
     el.addEventListener("click", (e) => {
       const rpRun = e.target.closest("[data-rp-run]");
       if (rpRun && typeof window !== "undefined" && window.DeskRangePricer) {
         const calcBox = rpRun.closest("[data-rp-calc]");
+        syncRangeDraftFrom(calcBox);
         rpRun.disabled = true;
         window.DeskRangePricer.requestRangePricer(window.DeskRangePricer.readCalculatorParams(calcBox, state.symbol))
           .then((res) => { rpRun.disabled = false; state.rangeResult = res; render(); }).catch(() => { rpRun.disabled = false; });
@@ -962,21 +957,36 @@
           if (next === "OPT") {
             state.rth = false;
             if (!OPT_ALLOWED[state.type]) state.type = "LMT";
-            if (!optHelper()) { state.optChainOpen = true; loadOptionChain(state.optExpiry, { seedMode: "default" }); return; }
+            loadContext({ seedMode: "default" });
+            if (!(state.optStrike > 0)) { state.optChainOpen = true; loadOptionChain(state.optExpiry, { seedMode: "none" }); }
+            return;
           } else { stopTimers(); state.undTrigOn = false; }
           loadContext({ seedMode: "default" }); return;
         }
       } else if (k === "openwidechain") {
-        if (typeof window !== "undefined" && window.DeskOptions && window.DeskOptions.openStockChain) window.DeskOptions.openStockChain(state.symbol, { expiry: state.optExpiry, centerStrike: state.optStrike });
+        const sym = state.symbol, exp = state.optExpiry, st = state.optStrike;
+        if (root.dataset.drawer === "1" && typeof window !== "undefined" && window.OrderHub && window.OrderHub.closeGlobalDrawer) {
+          window.OrderHub.closeGlobalDrawer();
+        }
+        if (typeof window !== "undefined" && window.DeskOptions && window.DeskOptions.openStockChain) {
+          window.DeskOptions.openStockChain(sym, { expiry: exp, centerStrike: st });
+        }
         return;
       } else if (k === "pickcon") { state.optConId = Number(b.dataset.cid || 0); state.optAmbiguous = false; loadContext({ seedMode: "default" }); return; }
       else if (k === "rangetoggle") state.rangeOpen = !state.rangeOpen;
-      else if (k === "vtoggle") state.voiceOpen = !state.voiceOpen;
-      else if (k === "vlisten") { toggleVoiceListen(); return; }
+      else if (k === "vtoggle") {
+        if (typeof window !== "undefined" && window.VoicePTT && typeof window.VoicePTT.start === "function") {
+          const sym = state.symbol;
+          if (root.dataset.drawer === "1" && window.OrderHub && window.OrderHub.closeGlobalDrawer) window.OrderHub.closeGlobalDrawer();
+          window.VoicePTT.start({ viaKey: false, symbol: sym });
+          return;
+        }
+        state.voiceOpen = !state.voiceOpen;
+      }
       else if (k === "vparse") { onVoiceParse(); return; }
       else if (k === "optchain") {
         state.optChainOpen = !state.optChainOpen;
-        if (state.optChainOpen && !state.optRows.length) { loadOptionChain(state.optExpiry, { seedMode: "none" }); return; }
+        if (state.optChainOpen && (!state.optRows.length || !state.optExpirations.length)) { loadOptionChain(state.optExpiry, { seedMode: "none" }); return; }
       } else if (k === "pickopt") {
         const st = Number(b.dataset.st || 0), r = b.dataset.r === "P" ? "P" : "C";
         const row = state.optRows.find((x) => Math.abs(x.strike - st) < 1e-4);
@@ -1033,6 +1043,7 @@
     });
 
     el.addEventListener("input", (e) => {
+      syncRangeDraftFrom(e.target);
       const t = e.target, f = t.dataset.f;
       if (!f || t.type === "checkbox" || t.tagName === "SELECT") return;
       if (f === "voiceText") { state.voiceText = t.value; return; }
@@ -1062,11 +1073,12 @@
     });
 
     el.addEventListener("change", (e) => {
+      syncRangeDraftFrom(e.target);
       const t = e.target, f = t.dataset.f;
       if (!f) return;
       if (f === "symInput") { switchSymbol(t.value); return; }
       invalidatePreview();
-      if (f === "optExpiry") { state.optExpiry = t.value; loadOptionChain(state.optExpiry, { seedMode: "none" }); return; }
+      if (f === "optExpiry") { state.optExpiry = t.value; state.optChainOpen = true; loadOptionChain(state.optExpiry, { seedMode: "none" }); return; }
       if (f === "undTrigOn") { state.undTrigOn = state.type === "OCA" ? false : t.checked; if (state.undTrigOn && !state.undTrigPx) state.undTrigPx = r2(state.last || 0); render(); return; }
       if (f === "ocaTp" || f === "ocaSl") {
         if (!t.checked && !state[f === "ocaTp" ? "ocaSl" : "ocaTp"]) { render(); return; }

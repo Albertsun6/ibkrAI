@@ -312,6 +312,9 @@
     recChunks = [];
     recStartedAt = Date.now();
     recCtxSnapshot = snapshotUiContext();
+    if (o.symbol && String(o.symbol).trim()) {
+      recCtxSnapshot.symbol = String(o.symbol).trim().toUpperCase();
+    }
     setWaveUi(true, 0);
 
     recTimer = setInterval(function () {
