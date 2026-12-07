@@ -225,6 +225,8 @@
           }),
           previewId: rec.preview_id,
           aiInitiated: !!rec.ai_initiated,
+          readonly: !!rec.readonly,
+          utterance: (rec.sheet && rec.sheet.utterance) || (rec.canonical_payload && rec.canonical_payload.utterance) || "",
           previewMode: !!options.previewMode,
           onDone: options.onDone,
         });
@@ -262,17 +264,26 @@
     }
 
     var isBuy = sheet.side ? String(sheet.side).toUpperCase() === "BUY" : true;
+    var uttText = String(options.utterance || sheet.utterance || frozenBody.utterance || "").trim();
+    var isReadonlyMode = !!(options.readonly || sheet.readonly);
     var aiBadge = aiMode ? '<div class="ot-ai-badge">由 AI 发起 — 请逐项核对后再确认</div>' : "";
+    var roBanner = isReadonlyMode ? '<div class="ot-ro-banner">只读守护状态：提交后仅模拟预检，不会向 IBKR 真实发单</div>' : "";
+    var uttBanner = uttText ? '<div class="ot-ai-utterance">指令原话：' + esc(uttText) + "</div>" : "";
     var title = sheet.intent === "oca_tp_sl"
       ? "持仓止盈止损确认"
       : (options.previewMode ? (isBuy ? "买入下单预览" : "卖出下单预览") : (isBuy ? "买入订单确认" : "卖出订单确认"));
     var rowsHtml = renderKvRows(sheet.rows || [], isBuy);
+    var editBtnHtml = (aiMode && pid && Object.keys(frozenBody).length)
+      ? '<button type="button" class="otcancel" data-m="edit">回票据微调</button>'
+      : "";
 
     m.innerHTML =
       '<div class="otdlg ot-dlg-wide" role="dialog" aria-modal="true">' +
         '<div class="otdh">' + esc(title) + "</div>" +
         '<div class="otdb">' +
           aiBadge +
+          roBanner +
+          uttBanner +
           rowsHtml +
           '<div class="ot-wi-box" id="otWhatIfRow">' +
             '<div class="ot-wi-hd"><span>IBKR 保证金与佣金试算</span><span class="num" id="otWhatIfShort">试算中...</span></div>' +
@@ -282,6 +293,7 @@
         "</div>" +
         '<div class="otdf">' +
           '<button type="button" class="otcancel" data-m="no">取消</button>' +
+          editBtnHtml +
           '<button type="button" class="otcancel" data-m="whatif">重算</button>' +
           '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-m="ok"' +
             (aiMode ? " disabled" : "") + ">" + (aiMode ? "请核对 (1s)" : "确认提交") + "</button>" +
@@ -326,6 +338,15 @@
     runWhatIf();
 
     var pendingAck = null;
+    m.onkeydown = function (e) {
+      if (!e || !m.classList.contains("on")) return;
+      var k = e.key || e.code;
+      if ((k === " " || k === "Space" || k === "Enter") && e.target && e.target.closest && e.target.closest('[data-m="ok"],[data-m="ackok"]')) {
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+        toast("为防误触，请用鼠标或触控点击确认提交", "warn");
+      }
+    };
     m.onclick = function (e) {
       var b = e.target && e.target.closest ? e.target.closest("[data-m]") : null;
       if (e.target === m || (b && b.getAttribute("data-m") === "no")) {
@@ -338,7 +359,36 @@
         runWhatIf();
         return;
       }
+      if (act === "edit") {
+        if (!pid) { close({ dismissPreview: false }); return; }
+        m._busy = true;
+        b.disabled = true;
+        b.textContent = "载入中...";
+        reqJson("/api/order-ticket/preview-record/" + encodeURIComponent(pid) + "/dismiss", {
+          method: "POST",
+          json: {},
+        }).then(function () {
+          if (myEpoch !== modalEpoch) return;
+          m._busy = false;
+          close({ dismissPreview: false });
+          if (root.OrderHub && root.OrderHub.openTicketFromPreview) {
+            root.OrderHub.openTicketFromPreview(frozenBody, { aiInitiated: !!aiMode, utterance: uttText });
+          }
+        }).catch(function () {
+          if (myEpoch !== modalEpoch) return;
+          m._busy = false;
+          b.disabled = false;
+          b.textContent = "回票据微调";
+          toast("作废旧预览失败，请关闭弹窗重试", "error");
+        });
+        return;
+      }
       if (act !== "ok" && act !== "ackok") return;
+      if (e && typeof e.detail === "number" && e.detail === 0) {
+        if (e.preventDefault) e.preventDefault();
+        toast("为防键盘误触，请用鼠标或触控点击「确认提交」", "warn");
+        return;
+      }
       m._busy = true;
       b.disabled = true;
 
@@ -807,6 +857,7 @@
           sheet: rec.sheet,
           previewId: rec.preview_id,
           aiInitiated: !!rec.ai_initiated,
+          readonly: !!rec.readonly,
           onDone: options.onDone,
         });
       });
@@ -846,6 +897,9 @@
       kv.push(["整组单号", sheet.affected_order_ids.map(function (id) { return "#" + String(id); }).join("、")]);
     }
     var aiBadge = aiMode ? '<div class="ot-ai-badge">由 AI 发起 — 既有挂单改撤只读核对</div>' : "";
+    var roBanner = (options.readonly || sheet.readonly)
+      ? '<div class="ot-ro-banner">只读守护状态：提交后仅模拟预检，不会向 IBKR 真实改撤</div>'
+      : "";
     var diffHtml = _renderActionDiffHtml(sheet);
     var noteStr = String(sheet.ai_note || "").trim().slice(0, 160);
     var noteHtml = noteStr
@@ -862,6 +916,7 @@
         '<div class="otdh">' + esc(sheet.title || "既有挂单改撤核对") + "</div>" +
         '<div class="otdb">' +
           aiBadge +
+          roBanner +
           renderKvRows(kv, isBuy) +
           diffHtml +
           noteHtml +
@@ -890,6 +945,15 @@
       }
     }, 1000);
 
+    m.onkeydown = function (e) {
+      if (!e || !m.classList.contains("on")) return;
+      var k = e.key || e.code;
+      if ((k === " " || k === "Space" || k === "Enter") && e.target && e.target.closest && e.target.closest('[data-apv="ok"]')) {
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+        toast("为防误触，请用鼠标或触控点击确认", "warn");
+      }
+    };
     m.onclick = function (e) {
       var b = e.target && e.target.closest ? e.target.closest("[data-apv]") : null;
       if (e.target === m || (b && b.getAttribute("data-apv") === "no")) {
@@ -897,6 +961,11 @@
         return;
       }
       if (!b || b.getAttribute("data-apv") !== "ok" || b.disabled || m._busy || m._commitStarted) return;
+      if (e && typeof e.detail === "number" && e.detail === 0) {
+        if (e.preventDefault) e.preventDefault();
+        toast("为防键盘误触，请用鼠标或触控点击确认", "warn");
+        return;
+      }
       if (!pid) {
         toast("缺少预览凭证，请重新发起预览", "error");
         return;

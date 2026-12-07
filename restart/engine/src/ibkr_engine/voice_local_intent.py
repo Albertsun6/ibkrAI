@@ -1,0 +1,673 @@
+"""本地语音固定指令三级漏斗与安全拦截门（Tier-0 规则 -> Tier-1 18082 Qwen3.5-4B -> Tier-2 云端显式提示）。
+
+安全红线（fail-closed）：
+1. 物理隔离任何发单模块：绝不导入 trading.*，绝不调用 placeOrder/transmit/reqGlobalCancel。
+2. 强制前置语义门禁：阻断否定/反悔、疑问/试探、二选一、多意图并列与裸市价指令，且被拦截语句绝不上云。
+3. 严禁静默回退与参数猜测：
+   - 无显式标的或指示词（「这只/当前」+冻结上下文 symbol）时绝不代填当前页面标的；
+   - Tier-1 本地模型返回的任何代码与数字槽位必须能在原话中溯源匹配；
+   - 口令包含「现价」且无具体数字时，仅在 market_data_type==1 实时 L1 BBO 存在时才转换为 LMT（买->ask，卖->bid），否则直接拒单。
+4. 仅产出 ai_initiated=True 的 preview_id / action_preview / 只读回答，绝不代人提交订单。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+
+from ibkr_engine.ai_actions import build_ai_order_preview
+from ibkr_engine.ai_tier0 import can_handle_tier0_match, match_tier0_command, stream_tier0_reply
+from ibkr_engine.ai_tools_core import sanitize_ui_context
+from ibkr_engine.company_names import cached_company_names
+from ibkr_engine.local_stt import local_stt_config
+from ibkr_engine.order_action_preview import mask_preview_id
+from ibkr_engine.voice_order.normalize import normalize_spoken_text
+from ibkr_engine.voice_order.parser import _COMMON_ZH, parse_range_voice_query, parse_voice_order
+
+DEFAULT_LOCAL_INTENT_URL = "http://127.0.0.1:18082"
+_INTENT_PROBE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
+_INTENT_PROBE_TTL = 3.0
+
+_NEG_RE = re.compile(
+    r"(?:不要|别买|别卖|别下|先别|先不|不买|不卖|不想(?:买|卖|下)|放弃|停止下单|算了|取消下单|暂停下单)"
+)
+_QUESTION_RE = re.compile(
+    r"(?:[?？]|(?:吗|呢|行不行|可不可以|能不能|要不要|好不好|几股|几张|多少|怎么样|如何|为什么|哪个|哪只|哪些|什么|是不是|对不对|行吗|对吗)(?:[。!！\s,，]|$))"
+)
+_ALT_RE = re.compile(r"(?:或者|还是|要么|二选一|看情况)")
+_COMPOUND_CONN_RE = re.compile(r"(?:然后(?:再|去|帮我)?|顺便|另外|顺带|同时再|并且(?:再)?|还要(?:买|卖|撤|改))")
+_NAKED_MKT_RE = re.compile(
+    r"(?:收盘市价|收盘限价|(?<![A-Za-z])(?:MOC|LOC|MKT)(?![A-Za-z])|(?<![A-Za-z])TRAIL(?![A-Za-z]|\s*LIMIT))",
+    re.IGNORECASE,
+)
+_HAS_MKT_WORD_RE = re.compile(r"(?:^|[^限])市价")
+_HAS_PROTECT_LIMIT_RE = re.compile(
+    r"(?:限价|(?<![A-Za-z])(?:LMT|STP\s*LMT|TRAIL\s*LIMIT|LIT)(?![A-Za-z])|止损限价|触及限价)",
+    re.IGNORECASE,
+)
+_HAS_REALTIME_NOW_PX_RE = re.compile(r"(?<![A-Za-z])现价(?![0-9.])")
+_DEICTIC_RE = re.compile(r"(?:这只|这支|当前(?:这只|这支|标的|股票)?|该股|此股|手头这只)")
+_CLOSE_ALL_RE = re.compile(r"(?:全平|全部|清仓|所有)")
+_CANCEL_ID_RE = re.compile(r"(?:撤单|撤销|撤掉|取消)(?:第|号|委托|挂单|订单|\s)*([0-9]{1,9})")
+_AMEND_ID_RE = re.compile(
+    r"(?:改价|修改|调整)(?:第|号|委托|挂单|订单|\s)*([0-9]{1,9})[^0-9]{0,12}(?:到|为|成|限价)?\s*([0-9]+(?:\.[0-9]+)?)"
+)
+_PRIMARY_ACT_RE = re.compile(r"(?:买入|卖出|做多|做空|平仓|清仓|全平|撤单|撤销|撤掉|取消(?:挂单|委托|订单)?|改价|改单|修改(?:挂单|委托|订单)?)")
+_TICKER_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9.])([A-Za-z]{1,5}(?:\.[A-Z])?)(?![A-Za-z0-9])")
+
+_INTENT_JSON_SCHEMA: dict[str, Any] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "ibkr_voice_fixed_intent",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": [
+                "intent_kind",
+                "symbol",
+                "sec_type",
+                "side",
+                "intent",
+                "qty",
+                "order_type",
+                "limit_price",
+                "use_realtime_bbo",
+                "stop_price",
+                "take_profit_price",
+                "stop_loss_price",
+                "stop_loss_limit",
+                "expiry",
+                "strike",
+                "right",
+                "ib_order_id",
+                "op",
+                "new_limit_price",
+                "low_price",
+                "high_price",
+                "reason",
+            ],
+            "properties": {
+                "intent_kind": {
+                    "type": "string",
+                    "enum": ["order_create", "order_action", "range_query", "unsupported_complex"],
+                },
+                "symbol": {"type": "string"},
+                "sec_type": {"type": "string", "enum": ["STK", "OPT", ""]},
+                "side": {"type": "string", "enum": ["BUY", "SELL", ""]},
+                "intent": {"type": "string", "enum": ["open", "close", "oca_tp_sl", ""]},
+                "qty": {"type": ["integer", "null"]},
+                "order_type": {"type": "string", "enum": ["LMT", "STP LMT", "OCA", "TRAIL LIMIT", ""]},
+                "limit_price": {"type": ["number", "null"]},
+                "use_realtime_bbo": {"type": "boolean"},
+                "stop_price": {"type": ["number", "null"]},
+                "take_profit_price": {"type": ["number", "null"]},
+                "stop_loss_price": {"type": ["number", "null"]},
+                "stop_loss_limit": {"type": ["number", "null"]},
+                "expiry": {"type": "string"},
+                "strike": {"type": ["number", "null"]},
+                "right": {"type": "string", "enum": ["C", "P", ""]},
+                "ib_order_id": {"type": ["integer", "null"]},
+                "op": {"type": "string", "enum": ["cancel", "amend", ""]},
+                "new_limit_price": {"type": ["number", "null"]},
+                "low_price": {"type": ["number", "null"]},
+                "high_price": {"type": ["number", "null"]},
+                "reason": {"type": "string"},
+            },
+        },
+    },
+}
+
+
+def local_intent_config() -> dict[str, str]:
+    base_url = (os.environ.get("IBKR_ENGINE_LOCAL_INTENT_URL") or DEFAULT_LOCAL_INTENT_URL).strip().rstrip("/")
+    model = (os.environ.get("IBKR_ENGINE_LOCAL_INTENT_MODEL") or "Qwen3.5-4B-Q4_K_M").strip()
+    api_key = local_stt_config()["api_key"]
+    return {"base_url": base_url, "model": model, "api_key": api_key}
+
+
+def _is_loopback_url(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").strip().lower()
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
+def local_intent_status(*, probe_timeout: float = 0.25, force: bool = False) -> dict[str, Any]:
+    now = time.monotonic()
+    cached = _INTENT_PROBE_CACHE.get("data")
+    if not force and isinstance(cached, dict) and (now - float(_INTENT_PROBE_CACHE.get("ts") or 0.0)) < _INTENT_PROBE_TTL:
+        return dict(cached)
+
+    cfg = local_intent_config()
+    base = cfg["base_url"]
+    if not _is_loopback_url(base):
+        out = {
+            "ok": False,
+            "ready": False,
+            "url": base,
+            "model": cfg["model"],
+            "error": "本地固定意图模型仅允许监听本机回环地址",
+        }
+        _INTENT_PROBE_CACHE.update({"ts": now, "data": out})
+        return dict(out)
+
+    ready = False
+    models: list[str] = []
+    headers = {"Authorization": f"Bearer {cfg['api_key']}"} if cfg["api_key"] else {}
+    try:
+        with httpx.Client(timeout=probe_timeout, trust_env=False, follow_redirects=False) as client:
+            resp = client.get(f"{base}/v1/models", headers=headers)
+            if resp.status_code == 200:
+                body = resp.json() if resp.content else {}
+                data = body.get("data") if isinstance(body, dict) else []
+                if isinstance(data, list):
+                    models = [str(x.get("id") or "") for x in data if isinstance(x, dict) and x.get("id")]
+                ready = True
+    except Exception:
+        ready = False
+
+    out = {
+        "ok": True,
+        "ready": ready,
+        "url": base,
+        "model": models[0] if models else cfg["model"],
+        "models": models,
+    }
+    _INTENT_PROBE_CACHE.update({"ts": now, "data": out})
+    return dict(out)
+
+
+def validate_utterance_safety(utterance: str) -> str:
+    """前置语义安全门禁：仅放行明确单意图陈述指令，返回空串代表通过，否则返回中文拒绝原因。"""
+    raw = (utterance or "").strip()
+    if len(raw) < 2:
+        return "语音指令过短，请重说具体指令"
+    if len(raw) > 400:
+        return "单条语音固定指令超过 400 字上限，请拆分或改用文字对话"
+    if _NEG_RE.search(raw):
+        return "检测到否定或放弃表述（如「不要/别/算了」），已安全拦截且不生成任何订单"
+    if _QUESTION_RE.search(raw):
+        return "检测到疑问或试探句式，语音下单仅接受明确陈述指令"
+    if _ALT_RE.search(raw):
+        return "检测到并列选择或犹豫表述（如「或者/还是」），请确定唯一标的和方向后再下达指令"
+    if _COMPOUND_CONN_RE.search(raw):
+        return "不支持串联多动作指令，请逐条下达单一清晰指令"
+
+    # 多独立交易动词防并列（保留「买入 ... 止盈卖出 ...」同单括号条款）
+    cleaned = re.sub(r"止盈\s*(?:买入|卖出)?[^,，。;；]*|止损\s*(?:买入|卖出)?[^,，。;；]*", "", raw)
+    acts = _PRIMARY_ACT_RE.findall(cleaned)
+    if len(acts) > 1:
+        return "一条语音仅允许包含一个明确下单或撤单动作，检测到多个动作已安全拦截"
+
+    norm = normalize_spoken_text(raw)
+    if _NAKED_MKT_RE.search(norm) or (_HAS_MKT_WORD_RE.search(norm) and not _HAS_PROTECT_LIMIT_RE.search(norm)):
+        return "语音下单禁止无保护市价单（MKT/MOC/LOC），请明确报出限价金额或保护限价"
+    return ""
+
+
+def _numbers_in_text(norm: str) -> list[float]:
+    nums: list[float] = []
+    for tok in re.findall(r"[0-9]+(?:\.[0-9]+)?", norm):
+        try:
+            nums.append(float(tok))
+        except ValueError:
+            pass
+    return nums
+
+
+def _num_in_spoken(val: Any, spoken_nums: list[float]) -> bool:
+    if val in (None, "", 0):
+        return True
+    try:
+        fv = float(val)
+    except (TypeError, ValueError):
+        return False
+    return any(abs(fv - x) <= 1e-4 for x in spoken_nums)
+
+
+def _symbol_mentioned_in_text(utterance: str, symbol: str, names: dict[str, Any], frozen_symbol: str) -> bool:
+    sym = str(symbol or "").strip().upper()
+    if not sym:
+        return False
+    norm_u = utterance.upper()
+    tokens = [t.upper() for t in _TICKER_TOKEN_RE.findall(norm_u)]
+    if sym in tokens:
+        return True
+    if _COMMON_ZH.get(utterance) == sym or any(zh in utterance and s == sym for zh, s in _COMMON_ZH.items()):
+        return True
+    for key, entry in (names or {}).items():
+        if str(key or "").upper() == sym:
+            zh = str(getattr(entry, "zh", "") or "").strip()
+            if zh and zh in utterance:
+                return True
+    if _DEICTIC_RE.search(utterance) and frozen_symbol and sym == frozen_symbol.upper():
+        return True
+    return False
+
+
+def _trace_slots_or_error(
+    utterance: str,
+    slots: dict[str, Any],
+    *,
+    names: dict[str, Any],
+    frozen_symbol: str,
+    allow_bbo_limit: bool = False,
+) -> str:
+    norm = normalize_spoken_text(utterance)
+    spoken_nums = _numbers_in_text(norm)
+    sym = str(slots.get("symbol") or "").strip().upper()
+    if not _symbol_mentioned_in_text(utterance, sym, names, frozen_symbol):
+        return "未能在口令中确认明确股票代码（若指代当前标请说「这只」）"
+    for field, label in (
+        ("qty", "数量"),
+        ("stop_price", "触发价"),
+        ("strike", "行权价"),
+        ("take_profit_price", "止盈价"),
+        ("stop_loss_price", "止损触发价"),
+        ("stop_loss_limit", "止损限价"),
+        ("ib_order_id", "委托号"),
+        ("new_limit_price", "改价金额"),
+    ):
+        val = slots.get(field)
+        if val not in (None, "", 0) and not _num_in_spoken(val, spoken_nums):
+            return f"本地识别到的{label}（{val}）未出现在原口令中，已按幻觉拦截"
+    lmt = slots.get("limit_price")
+    if lmt not in (None, "", 0) and not allow_bbo_limit and not _num_in_spoken(lmt, spoken_nums):
+        return f"本地识别到的限价（{lmt}）未出现在原口令中，已按幻觉拦截"
+    intent = str(slots.get("intent") or "open").strip().lower()
+    if intent == "close" and slots.get("qty") in (None, "", 0) and not _CLOSE_ALL_RE.search(utterance):
+        return "平仓未明确数量，请说出具体股/张数或明确说「全平 / 全部清仓」"
+    return ""
+
+
+async def _call_local_intent_llm(
+    utterance: str,
+    *,
+    frozen_ctx: dict[str, Any],
+    timeout_sec: float = 5.0,
+) -> dict[str, Any]:
+    cfg = local_intent_config()
+    base = cfg["base_url"]
+    if not _is_loopback_url(base):
+        return {"ok": False, "error": f"安全拦截：本地意图模型仅允许回环地址，当前为 {base}"}
+    headers = {"Content-Type": "application/json"}
+    if cfg["api_key"]:
+        headers["Authorization"] = f"Bearer {cfg['api_key']}"
+
+    sys_prompt = (
+        "你是本机证券语音指令槽位抽取器，不生成对话，不调用工具。"
+        "仅依据用户原话和当前界面上下文提取严格 JSON。"
+        "禁止猜数字或自创未说出的股票代码；若用户说「这只/当前」且上下文提供 symbol，则填该 symbol，否则留空。"
+        "若用户说「现价买入/卖出」且未给出具体金额，设 use_realtime_bbo=true, limit_price=null。"
+        "非固定交易/行权测算/改撤指令（如行情分析、比较、新闻、闲聊）设 intent_kind='unsupported_complex'。"
+    )
+    user_msg = json.dumps(
+        {
+            "utterance": utterance[:400],
+            "context": {
+                "page": frozen_ctx.get("page") or "",
+                "symbol": frozen_ctx.get("symbol") or "",
+                "con_id": frozen_ctx.get("con_id") or 0,
+            },
+        },
+        ensure_ascii=False,
+    )
+    body = {
+        "model": cfg["model"],
+        "temperature": 0.0,
+        "max_tokens": 256,
+        "stream": False,
+        "tools": [],
+        "chat_template_kwargs": {"enable_thinking": False},
+        "response_format": _INTENT_JSON_SCHEMA,
+        "messages": [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": user_msg},
+        ],
+    }
+    try:
+        async with httpx.AsyncClient(timeout=timeout_sec, trust_env=False, follow_redirects=False) as client:
+            resp = await client.post(f"{base}/v1/chat/completions", headers=headers, json=body)
+    except httpx.TimeoutException:
+        return {"ok": False, "offline": True, "error": "本机固定意图模型（18082）响应超时，请稍后重试或补充标准口令"}
+    except Exception:
+        return {"ok": False, "offline": True, "error": "本机固定意图模型（18082）未启动，请先运行 local_ai_stack.sh start"}
+
+    if resp.status_code != 200:
+        return {"ok": False, "offline": True, "error": f"本机固定意图模型返回 HTTP {resp.status_code}"}
+    try:
+        raw_content = str((resp.json()["choices"][0]["message"].get("content") or "")).strip()
+        parsed = json.loads(raw_content)
+        if not isinstance(parsed, dict):
+            return {"ok": False, "error": "本地模型结构化输出格式无效"}
+        return {"ok": True, "data": parsed}
+    except Exception:
+        return {"ok": False, "error": "无法解析本地模型结构化意图输出"}
+
+
+def _apply_explicit_bbo_flag(utterance: str, args: dict[str, Any]) -> bool:
+    """识别无数字的「现价」并标记要求实时 L1 BBO，返回是否开启实时 BBO 检查。"""
+    norm = normalize_spoken_text(utterance)
+    has_raw_now = bool(_HAS_REALTIME_NOW_PX_RE.search(norm))
+    if args.get("limit_price") in (None, "", 0) and (has_raw_now or args.get("price_mode")):
+        if not args.get("price_mode") and has_raw_now:
+            args["price_mode"] = "natural"
+        return True
+    return False
+
+
+def _handle_action_preview(engine: Any, raw_act: dict[str, Any], *, ai_run_id: str, utterance: str) -> dict[str, Any]:
+    preview = engine.order_action_preview(raw_act, ai_initiated=True, ai_run_id=ai_run_id)
+    if not preview.get("ok"):
+        return {
+            "ok": False,
+            "tier": "tier0",
+            "status": "rejected",
+            "utterance": utterance,
+            "message": str(preview.get("message") or "无法生成改撤预览"),
+        }
+    pid = str(preview["preview_id"])
+    sheet = dict(preview.get("sheet") or {})
+    sheet.pop("preview_id", None)
+    sheet["preview_ref"] = preview.get("preview_ref") or mask_preview_id(pid)
+    return {
+        "ok": True,
+        "tier": "tier0",
+        "status": "action_preview",
+        "utterance": utterance,
+        "placed_to_broker": False,
+        "preview_id": pid,
+        "preview_ref": sheet["preview_ref"],
+        "sheet": sheet,
+        "panel_action": {
+            "open_order_action_preview": {
+                "preview_id": pid,
+                "ai_initiated": True,
+                "op": preview["op"],
+                "symbol": str(sheet.get("symbol") or ""),
+                "ib_order_id": preview.get("ib_order_id"),
+                "draft_id": preview.get("draft_id") or "",
+            }
+        },
+        "message": "已在面板弹出改撤核对窗，请您手工核对差异后点击确认。",
+    }
+
+
+def _handle_range_result(engine: Any, range_q: dict[str, Any], *, utterance: str) -> dict[str, Any]:
+    res = engine.analyze_intraday_option_range(
+        {
+            "symbol": range_q["symbol"],
+            "low_price": float(range_q["low_price"]),
+            "high_price": float(range_q["high_price"]),
+            "direction": str(range_q.get("direction") or "both"),
+        }
+    )
+    if not res.get("ok"):
+        return {
+            "ok": False,
+            "tier": "tier0",
+            "status": "rejected",
+            "utterance": utterance,
+            "message": str(res.get("error") or res.get("message") or "期权区间扫描失败"),
+        }
+    return {
+        "ok": True,
+        "tier": "tier0",
+        "status": "range_result",
+        "utterance": utterance,
+        "placed_to_broker": False,
+        "range": res,
+        "panel_action": {"range_strategy": res},
+        "message": f"已完成 {range_q['symbol']} 区间 {range_q['low_price']:.2f}–{range_q['high_price']:.2f} 期权策略测算。",
+    }
+
+
+def _pack_order_preview_resp(prev_out: dict[str, Any], action_ev: dict[str, Any] | None, *, tier: str, utterance: str) -> dict[str, Any]:
+    pid = str(prev_out["preview_id"])
+    pa = dict(action_ev or {})
+    pa.pop("type", None)
+    return {
+        "ok": True,
+        "tier": tier,
+        "status": "order_preview",
+        "utterance": utterance,
+        "placed_to_broker": False,
+        "preview_id": pid,
+        "preview_ref": prev_out.get("preview_ref") or mask_preview_id(pid),
+        "sheet": prev_out.get("sheet") or {},
+        "panel_action": pa,
+        "message": prev_out.get("message") or "",
+    }
+
+
+async def dispatch_local_fixed_intent(
+    engine: Any,
+    *,
+    utterance: str,
+    context: dict[str, Any] | None = None,
+    ai_run_id: str = "",
+    allow_cloud_escalate: bool = False,
+) -> dict[str, Any]:
+    """执行 Tier-0 -> Tier-1(18082) -> Tier-2 三级本地语音指令路由。"""
+    text = (utterance or "").strip()
+    eff_run_id = str(ai_run_id or "").strip() or "voice_panel_active"
+    frozen_ctx = sanitize_ui_context(context or {})
+    frozen_symbol = str(frozen_ctx.get("symbol") or "").strip().upper()
+    names = cached_company_names(getattr(getattr(engine, "cfg", None), "company_names_path", None))
+
+    # 0) 前置确定性安全门（被拒指令直接返回，绝不上云）
+    safety_err = validate_utterance_safety(text)
+    if safety_err:
+        return {
+            "ok": False,
+            "tier": "safety",
+            "status": "rejected",
+            "utterance": text,
+            "message": safety_err,
+        }
+
+    # 1a) Tier-0 只读查询与界面导航（与 ai_tier0 一致，不含交易工具）
+    t0_match = match_tier0_command(text, context=frozen_ctx)
+    if can_handle_tier0_match(engine, t0_match):
+        reply_parts: list[str] = []
+        panel_actions: list[dict[str, Any]] = []
+        for ev_raw in stream_tier0_reply(t0_match, prompt=text, engine=engine, news_service=None):
+            s = str(ev_raw or "").strip()
+            if not s.startswith("data:"):
+                continue
+            try:
+                ev = json.loads(s[5:].strip())
+            except Exception:
+                continue
+            if ev.get("type") in {"delta", "message"} and ev.get("text"):
+                reply_parts.append(str(ev["text"]))
+            elif ev.get("type") == "ui_action":
+                ev.pop("type", None)
+                panel_actions.append(ev)
+        return {
+            "ok": True,
+            "tier": "tier0",
+            "status": "answered",
+            "utterance": text,
+            "placed_to_broker": False,
+            "reply": "".join(reply_parts).strip(),
+            "panel_action": panel_actions[0] if panel_actions else {},
+        }
+
+    # 1b) Tier-0 明确委托号改单 / 撤单
+    norm = normalize_spoken_text(text)
+    amend_m = _AMEND_ID_RE.search(norm)
+    if amend_m:
+        oid = int(amend_m.group(1))
+        npx = float(amend_m.group(2))
+        return _handle_action_preview(
+            engine,
+            {"op": "amend", "ib_order_id": oid, "new_limit_price": npx, "note": text[:120]},
+            ai_run_id=eff_run_id,
+            utterance=text,
+        )
+    cancel_m = _CANCEL_ID_RE.search(norm)
+    if cancel_m and "买入" not in norm and "卖出" not in norm:
+        oid = int(cancel_m.group(1))
+        return _handle_action_preview(
+            engine,
+            {"op": "cancel", "ib_order_id": oid, "note": text[:120]},
+            ai_run_id=eff_run_id,
+            utterance=text,
+        )
+
+    # 1c) Tier-0 日内高低点期权测算
+    range_q = parse_range_voice_query(text, names=names, default_symbol=frozen_symbol if _DEICTIC_RE.search(text) else "")
+    if range_q is not None:
+        trace_err = _trace_slots_or_error(text, {"symbol": range_q["symbol"]}, names=names, frozen_symbol=frozen_symbol)
+        if trace_err:
+            return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": text, "message": trace_err}
+        return _handle_range_result(engine, range_q, utterance=text)
+
+    # 1d) Tier-0 确定性交易规则解析（禁用隐式页面默认股 fallback）
+    parsed = parse_voice_order(
+        text,
+        names=names,
+        default_symbol=frozen_symbol,
+        allow_default_symbol=False,
+        now=engine.clock.now_utc() if hasattr(engine, "clock") else None,
+    )
+    if (
+        not parsed.get("ok")
+        and _HAS_REALTIME_NOW_PX_RE.search(norm)
+        and isinstance(parsed.get("partial"), dict)
+        and "限价" in str(parsed.get("message") or "")
+        and parsed["partial"].get("limit_price") in (None, "", 0)
+    ):
+        cand_part = dict(parsed["partial"])
+        if cand_part.get("symbol") and (cand_part.get("side") or cand_part.get("intent") == "close") and (
+            cand_part.get("qty") or (cand_part.get("intent") == "close" and _CLOSE_ALL_RE.search(text))
+        ):
+            cand_part["price_mode"] = "natural"
+            parsed = {"ok": True, "payload": cand_part, "message": ""}
+    if parsed.get("ok") and isinstance(parsed.get("payload"), dict):
+        payload = dict(parsed["payload"])
+        payload["utterance"] = text[:120]
+        payload["note"] = text[:120]
+        require_bbo = _apply_explicit_bbo_flag(text, payload)
+        if str(payload.get("intent") or "") == "close" and payload.get("qty") in (None, "", 0) and not _CLOSE_ALL_RE.search(text):
+            return {
+                "ok": False,
+                "tier": "tier0",
+                "status": "rejected",
+                "utterance": text,
+                "message": "平仓未明确数量，请说出具体股/张数或明确说「全平 / 全部清仓」",
+            }
+        prev_out, action_ev = build_ai_order_preview(engine, payload, run_id=eff_run_id, require_realtime_bbo=require_bbo)
+        if not prev_out.get("ok"):
+            return {
+                "ok": False,
+                "tier": "tier0",
+                "status": "rejected",
+                "utterance": text,
+                "message": str(prev_out.get("error") or "无法生成下单预览"),
+            }
+        return _pack_order_preview_resp(prev_out, action_ev, tier="tier0", utterance=text)
+
+    # 如果 Tier-0 已命中局部下单要素，且缺字段属于关键数量/代码/行权价等明确提示，先尝试本地 18082 归一化；仅限 18082 在线
+    llm_res = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx)
+    if not llm_res.get("ok"):
+        # Tier-1 本地模型未启动/故障：若 Tier-0 已给出了清晰的缺字段说明，返回该提示；绝不把含交易音频失败静默升云
+        fallback_msg = parsed.get("message") if isinstance(parsed, dict) and parsed.get("partial") else ""
+        return {
+            "ok": False,
+            "tier": "tier1",
+            "status": "rejected",
+            "utterance": text,
+            "message": str(fallback_msg or llm_res.get("error") or "本机固定意图解析失败"),
+        }
+
+    slots = llm_res["data"]
+    kind = str(slots.get("intent_kind") or "unsupported_complex").strip()
+    if kind == "unsupported_complex":
+        if allow_cloud_escalate:
+            return {
+                "ok": True,
+                "tier": "tier2",
+                "status": "escalate_cloud",
+                "utterance": text,
+                "message": str(slots.get("reason") or "该需求超出固定指令范围，已保留文本供转入云端模型深入分析"),
+            }
+        return {
+            "ok": False,
+            "tier": "tier1",
+            "status": "rejected",
+            "utterance": text,
+            "message": str(slots.get("reason") or "本地模型仅处理固定下单/改撤/查询口令；复杂分析请手动切换云端模型"),
+        }
+
+    if kind == "order_action":
+        trace_err = _trace_slots_or_error(text, slots, names=names, frozen_symbol=frozen_symbol)
+        if trace_err and not slots.get("ib_order_id"):
+            return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": trace_err}
+        raw_act = {
+            "op": str(slots.get("op") or "").strip().lower(),
+            "ib_order_id": slots.get("ib_order_id"),
+            "symbol": str(slots.get("symbol") or "").strip().upper(),
+            "new_limit_price": slots.get("new_limit_price"),
+            "note": text[:120],
+        }
+        return _handle_action_preview(engine, raw_act, ai_run_id=eff_run_id, utterance=text)
+
+    if kind == "range_query":
+        if slots.get("low_price") and slots.get("high_price"):
+            trace_err = _trace_slots_or_error(text, {"symbol": slots.get("symbol")}, names=names, frozen_symbol=frozen_symbol)
+            if trace_err:
+                return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": trace_err}
+            return _handle_range_result(
+                engine,
+                {
+                    "symbol": str(slots["symbol"]).strip().upper(),
+                    "low_price": float(slots["low_price"]),
+                    "high_price": float(slots["high_price"]),
+                    "direction": "both",
+                },
+                utterance=text,
+            )
+        return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": "未完整识别区间高低点价格"}
+
+    # kind == "order_create": 严格对每个关键槽位做原话溯源 + 实时盘口检查 + AI 预览窗
+    use_bbo = bool(slots.get("use_realtime_bbo")) or bool(_HAS_REALTIME_NOW_PX_RE.search(norm))
+    trace_err = _trace_slots_or_error(text, slots, names=names, frozen_symbol=frozen_symbol, allow_bbo_limit=use_bbo)
+    if trace_err:
+        return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": trace_err}
+
+    order_req: dict[str, Any] = {
+        "symbol": str(slots.get("symbol") or "").strip().upper(),
+        "sec_type": str(slots.get("sec_type") or "STK").strip().upper() or "STK",
+        "side": str(slots.get("side") or "").strip().upper(),
+        "intent": str(slots.get("intent") or "open").strip().lower() or "open",
+        "qty": slots.get("qty"),
+        "order_type": str(slots.get("order_type") or "LMT").strip().upper() or "LMT",
+        "limit_price": None if use_bbo and slots.get("limit_price") in (None, "", 0) else slots.get("limit_price"),
+        "price_mode": "natural" if use_bbo and slots.get("limit_price") in (None, "", 0) else "",
+        "stop_price": slots.get("stop_price"),
+        "take_profit_price": slots.get("take_profit_price"),
+        "stop_loss_price": slots.get("stop_loss_price"),
+        "stop_loss_limit": slots.get("stop_loss_limit"),
+        "expiry": str(slots.get("expiry") or "").strip(),
+        "strike": slots.get("strike"),
+        "right": str(slots.get("right") or "").strip().upper(),
+        "note": text[:120],
+        "utterance": text[:120],
+    }
+    prev_out, action_ev = build_ai_order_preview(engine, order_req, run_id=eff_run_id, require_realtime_bbo=use_bbo)
+    if not prev_out.get("ok"):
+        return {
+            "ok": False,
+            "tier": "tier1",
+            "status": "rejected",
+            "utterance": text,
+            "message": str(prev_out.get("error") or "无法生成下单预览"),
+        }
+    return _pack_order_preview_resp(prev_out, action_ev, tier="tier1", utterance=text)

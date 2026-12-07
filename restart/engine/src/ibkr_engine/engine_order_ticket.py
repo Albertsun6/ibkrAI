@@ -695,6 +695,15 @@ def order_ticket_preview(
     prepared, err = prepare_order_ticket(rt, raw or {})
     if prepared is None:
         return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": err}
+    is_ai = bool(ai_initiated) or str((raw or {}).get("source") or "").strip().lower() == "ai_preview"
+    if is_ai and prepared.order_type in {"MKT", "MOC", "LOC", "STP", "TRAIL"}:
+        return {
+            "ok": False,
+            "placed": False,
+            "confirmation_waived": False,
+            "draft_id": "",
+            "message": f"AI/语音预览禁止无保护市价或停损单（{prepared.order_type}），请改用限价单 (LMT) 或带保护限价的止损单",
+        }
     if ai_initiated and ai_run_id:
         from ibkr_engine.order_action_preview import _CROSS_STORE_LOCK
 
@@ -963,12 +972,13 @@ def order_ticket_commit(
 
     consumed, perr = _previews_store(rt).consume(pid, raw_dict, strict_match=True)
     if consumed is None:
+        code = 409 if "至少等待 1 秒" in perr else 400
         return {
             "ok": False,
             "placed": False,
             "confirmation_waived": False,
             "draft_id": "",
-            "status_code": 400,
+            "status_code": code,
             "message": perr,
         }
     commit_source_raw = dict(consumed["frozen_payload"])

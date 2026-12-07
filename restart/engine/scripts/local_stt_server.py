@@ -1,0 +1,317 @@
+"""本机 MLX Qwen3-ASR 语音转写微服务（监听 127.0.0.1:18081）。
+
+安全与资源边界：
+1. 仅绑定本机回环 127.0.0.1，校验可选共享 Bearer Key。
+2. 限制单段音频 <= 2MB / <= 15s，经 ffmpeg 安全解码为 16kHz 单声道 float32 PCM。
+3. 支持 context / prompt 注入纯 Ticker 热词列表；单锁串行推理控制 24GB 机器内存峰值。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import logging
+import os
+import resource
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import soundfile as sf
+import uvicorn
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import JSONResponse
+
+log = logging.getLogger("ibkr_local_stt")
+
+MAX_AUDIO_BYTES = 2 * 1024 * 1024
+MAX_DURATION_SEC = 15
+FFMPEG_TIMEOUT_SEC = 5.0
+DEFAULT_MODEL_DIR = str(Path.home() / ".local/share/ibkr-local-ai/models/qwen3-asr-1.7b-4bit")
+DEFAULT_KEY_PATH = Path.home() / ".local/share/ibkr-local-ai/local_ai.key"
+
+_MODEL_LOCK = threading.Lock()
+_INFER_SEM = asyncio.Semaphore(1)
+_MODEL: Any = None
+_MODEL_NAME: str = ""
+_LOAD_ERR: str = ""
+
+
+def _read_api_key() -> str:
+    env_k = (os.environ.get("IBKR_LOCAL_AI_KEY") or "").strip()
+    if env_k:
+        return env_k
+    try:
+        if DEFAULT_KEY_PATH.is_file():
+            return DEFAULT_KEY_PATH.read_text(encoding="utf-8").strip()
+    except Exception:
+        pass
+    return ""
+
+
+def _find_ffmpeg() -> str:
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    for cand in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"):
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return ""
+
+
+def _rss_mb() -> float:
+    usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    if sys.platform == "darwin":
+        return round(usage / (1024 * 1024), 1)
+    return round(usage / 1024, 1)
+
+
+def _load_qwen3_asr_mlx(target: str) -> Any:
+    """加载 Qwen3-ASR（兼容 mlx-community 4bit/8bit 量化权重，修复 QuantizedEmbedding lm_head）。"""
+    import json
+
+    import mlx.core as mx
+    import mlx.nn as nn
+    from huggingface_hub import snapshot_download
+    from qwen3_asr_mlx import Qwen3ASR
+    from qwen3_asr_mlx.config import ModelConfig
+    from qwen3_asr_mlx.decoder import TextDecoder
+    from qwen3_asr_mlx.encoder import AudioEncoder, load_encoder_weights
+    from qwen3_asr_mlx.tokenizer import Tokenizer
+
+    path = Path(target)
+    if not path.is_dir():
+        path = Path(snapshot_download(repo_id=str(target)))
+    cfg_dict = json.loads((path / "config.json").read_text(encoding="utf-8"))
+    qcfg = cfg_dict.get("quantization") or cfg_dict.get("quantization_config") or {}
+    if not qcfg:
+        return Qwen3ASR.from_pretrained(path)
+
+    class _QuantTextDecoder(TextDecoder):
+        def __call__(self, inputs: mx.array, cache: Any = None, is_embeds: bool = False) -> mx.array:
+            h = inputs if is_embeds else self.embed_tokens(inputs)
+            for i, layer in enumerate(self.layers):
+                h = layer(h, cache, layer_idx=i)
+            h = self.norm(h)
+            if hasattr(self.embed_tokens, "as_linear"):
+                return self.embed_tokens.as_linear(h)
+            return h @ self.embed_tokens.weight.T
+
+    config = ModelConfig.from_dict(cfg_dict)
+    encoder = AudioEncoder(config.audio_encoder)
+    load_encoder_weights(encoder, path)
+    decoder = _QuantTextDecoder(config.text_decoder)
+    weights_file = path / "model.safetensors"
+    raw = mx.load(str(weights_file))
+    mapped = [(k[6:], v) for k, v in raw.items() if k.startswith("model.")]
+    key_set = {k for k, _ in mapped}
+    nn.quantize(
+        decoder,
+        group_size=int(qcfg.get("group_size", 64)),
+        bits=int(qcfg.get("bits", 4)),
+        mode=str(qcfg.get("mode", "affine")),
+        class_predicate=lambda p, m: isinstance(m, (nn.Linear, nn.Embedding)) and f"{p}.scales" in key_set,
+    )
+    decoder.load_weights(mapped)
+    mx.eval(decoder.parameters())
+    tokenizer = Tokenizer(path)
+    return Qwen3ASR(config, encoder, decoder, tokenizer)
+
+
+def _ensure_model() -> Any:
+    global _MODEL, _MODEL_NAME, _LOAD_ERR
+    with _MODEL_LOCK:
+        if _MODEL is not None:
+            return _MODEL
+        target = (os.environ.get("IBKR_LOCAL_STT_MODEL") or DEFAULT_MODEL_DIR).strip()
+        if not Path(target).is_dir():
+            target = "mlx-community/Qwen3-ASR-1.7B-4bit"
+        try:
+            t0 = time.monotonic()
+            mdl = _load_qwen3_asr_mlx(target)
+            if hasattr(mdl, "warm_up"):
+                mdl.warm_up()
+            _MODEL = mdl
+            _MODEL_NAME = Path(target).name if Path(target).is_dir() else target
+            _LOAD_ERR = ""
+            log.info("Loaded STT model %s in %.2fs (maxrss=%.1fMB)", _MODEL_NAME, time.monotonic() - t0, _rss_mb())
+            return _MODEL
+        except Exception as exc:
+            _LOAD_ERR = str(exc)
+            raise
+
+
+def _decode_to_pcm16k(raw_bytes: bytes, suffix: str) -> tuple[np.ndarray, float]:
+    ffmpeg_bin = _find_ffmpeg()
+    if not ffmpeg_bin:
+        raise RuntimeError("未找到 ffmpeg，无法解码浏览器音频")
+    with tempfile.TemporaryDirectory(prefix="ibkr_stt_") as tmpdir:
+        src = Path(tmpdir) / f"in{suffix}"
+        wav = Path(tmpdir) / "out.wav"
+        src.write_bytes(raw_bytes)
+        cmd = [
+            ffmpeg_bin,
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-t",
+            str(MAX_DURATION_SEC),
+            "-i",
+            str(src),
+            "-vn",
+            "-sn",
+            "-dn",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            "-f",
+            "wav",
+            str(wav),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=FFMPEG_TIMEOUT_SEC)
+        if proc.returncode != 0 or not wav.is_file():
+            raise RuntimeError(f"音频解码失败：{(proc.stderr or '').strip()[:120]}")
+        samples, sr = sf.read(str(wav), dtype="float32", always_2d=False)
+        if samples.ndim > 1:
+            samples = np.mean(samples, axis=1, dtype=np.float32)
+        if sr != 16000 or len(samples) == 0:
+            raise RuntimeError("音频采样率或时长无效")
+        dur = float(len(samples)) / float(sr)
+        if dur > float(MAX_DURATION_SEC) + 0.6:
+            samples = samples[: 16000 * MAX_DURATION_SEC]
+            dur = float(MAX_DURATION_SEC)
+        return np.ascontiguousarray(samples, dtype=np.float32), dur
+
+
+def _suffix_for_upload(filename: str | None, content_type: str | None) -> str:
+    ct = str(content_type or "").split(";", 1)[0].strip().lower()
+    if ct in {"audio/mp4", "audio/m4a", "audio/x-m4a"}:
+        return ".m4a"
+    if ct == "audio/ogg":
+        return ".ogg"
+    if ct in {"audio/wav", "audio/x-wav"}:
+        return ".wav"
+    if ct in {"audio/mpeg", "audio/mp3"}:
+        return ".mp3"
+    ext = Path(filename or "").suffix.lower()
+    if ext in {".webm", ".m4a", ".mp4", ".ogg", ".wav", ".mp3"}:
+        return ext
+    return ".webm"
+
+
+def _check_auth(request: Request) -> JSONResponse | None:
+    expected = _read_api_key()
+    if not expected:
+        return None
+    auth = str(request.headers.get("authorization") or "").strip()
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not token or not hmac.compare_digest(token, expected):
+        return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+    return None
+
+
+app = FastAPI(title="ibkrAI Local STT", docs_url=None, redoc_url=None)
+
+
+@app.on_event("startup")
+def _warmup_on_boot() -> None:
+    try:
+        _ensure_model()
+    except Exception as exc:
+        log.warning("STT startup warmup skipped: %s", exc)
+
+
+@app.get("/health")
+def health(request: Request) -> JSONResponse:
+    denied = _check_auth(request)
+    if denied is not None:
+        return denied
+    ok = _MODEL is not None
+    return JSONResponse(
+        {
+            "ok": ok,
+            "model": _MODEL_NAME or os.environ.get("IBKR_LOCAL_STT_MODEL") or "Qwen3-ASR-1.7B-4bit",
+            "backend": "mlx",
+            "rss_mb": _rss_mb(),
+            "error": _LOAD_ERR if not ok else "",
+        },
+        status_code=200 if ok else 503,
+    )
+
+
+@app.get("/v1/models")
+def list_models(request: Request) -> JSONResponse:
+    denied = _check_auth(request)
+    if denied is not None:
+        return denied
+    name = _MODEL_NAME or "Qwen3-ASR-1.7B-4bit"
+    return JSONResponse({"object": "list", "data": [{"id": name, "object": "model"}]})
+
+
+@app.post("/v1/audio/transcriptions")
+async def transcribe_endpoint(
+    request: Request,
+    file: UploadFile = File(...),
+    model: str = Form(""),
+    language: str = Form(""),
+    prompt: str = Form(""),
+    context: str = Form(""),
+) -> JSONResponse:
+    del model
+    denied = _check_auth(request)
+    if denied is not None:
+        return denied
+
+    raw = await file.read(MAX_AUDIO_BYTES + 1)
+    if not raw:
+        return JSONResponse({"ok": False, "error": "音频为空"}, status_code=400)
+    if len(raw) > MAX_AUDIO_BYTES:
+        return JSONResponse({"ok": False, "error": "音频超过 2MB 上限"}, status_code=413)
+
+    suffix = _suffix_for_upload(file.filename, file.content_type)
+    ctx_text = (context or prompt or "").strip()[:480] or None
+    lang_arg = (language or "").strip() or None
+
+    async with _INFER_SEM:
+        t0 = time.monotonic()
+        try:
+            samples, dur = await asyncio.to_thread(_decode_to_pcm16k, raw, suffix)
+            mdl = await asyncio.to_thread(_ensure_model)
+            res = await asyncio.to_thread(
+                mdl.transcribe,
+                samples,
+                language=lang_arg,
+                temperature=0.0,
+                context=ctx_text,
+            )
+            text = str(getattr(res, "text", "") or "").strip()
+            ms = int(round((time.monotonic() - t0) * 1000))
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "text": text,
+                    "language": str(getattr(res, "language", "") or ""),
+                    "duration_sec": round(dur, 2),
+                    "latency_ms": ms,
+                    "model": _MODEL_NAME,
+                }
+            )
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)[:180]}, status_code=500)
+
+
+if __name__ == "__main__":
+    host = (os.environ.get("IBKR_LOCAL_STT_HOST") or "127.0.0.1").strip()
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        raise SystemExit("local_stt_server 仅允许监听本机回环地址")
+    port = int(os.environ.get("IBKR_LOCAL_STT_PORT") or "18081")
+    uvicorn.run(app, host=host, port=port, log_level="warning")

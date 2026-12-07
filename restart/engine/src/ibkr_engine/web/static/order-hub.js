@@ -128,8 +128,10 @@
     host.setAttribute("data-symbol", sym);
     destroyOtherTickets(host);
     var ctrl = (root.IbkrOrderTicket.get && root.IbkrOrderTicket.get(host)) ||
-      (root.IbkrOrderTicket.mount && root.IbkrOrderTicket.mount(host));
-    if (ctrl && spec && spec.draft && ctrl.applyDraft) {
+      (root.IbkrOrderTicket.mount && root.IbkrOrderTicket.mount(host, { deferSeed: !!(spec && (spec.previewPayload || spec.draft)) }));
+    if (ctrl && spec && spec.previewPayload && ctrl.applyCanonicalPayload) {
+      ctrl.applyCanonicalPayload(spec.previewPayload, spec.previewOpts || {});
+    } else if (ctrl && spec && spec.draft && ctrl.applyDraft) {
       ctrl.applyDraft(spec.draft);
     } else if (ctrl && spec && (spec.symbol || spec.secType || spec.action || spec.limitPrice)) {
       if (ctrl.selectContract) {
@@ -176,6 +178,17 @@
     return openGlobalDrawer(s);
   }
 
+  function openTicketFromPreview(payload, opts) {
+    var p = Object.assign({}, payload || {});
+    delete p.preview_id;
+    var sym = cleanSym(p.symbol || currentDetailSymbol() || "AAPL") || "AAPL";
+    return openGlobalDrawer({
+      symbol: sym,
+      previewPayload: p,
+      previewOpts: Object.assign({ aiInitiated: !!p.ai_initiated }, opts || {}),
+    });
+  }
+
   function toggleQuickDrawer() {
     var drawer = typeof document !== "undefined" ? document.getElementById(DRAWER_ID) : null;
     if (drawer && drawer.classList.contains("on")) {
@@ -200,6 +213,8 @@
       sheet: rec.sheet,
       previewId: rec.preview_id || "",
       aiInitiated: !!rec.ai_initiated,
+      readonly: !!rec.readonly,
+      utterance: (rec.sheet && rec.sheet.utterance) || (rec.canonical_payload && rec.canonical_payload.utterance) || "",
       payload: Object.assign(
         {},
         rec.canonical_payload || {},
@@ -280,6 +295,7 @@
 
   root.OrderHub = {
     openTicket: openTicket,
+    openTicketFromPreview: openTicketFromPreview,
     openGlobalDrawer: openGlobalDrawer,
     closeGlobalDrawer: closeGlobalDrawer,
     toggleQuickDrawer: toggleQuickDrawer,

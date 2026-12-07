@@ -51,8 +51,8 @@ def register_orders_routes(
             form_token=form_token,
         )
 
-    def _sec_strict_csrf(request: Request) -> JSONResponse | None:
-        sec = _sec_json(request, require_json=True)
+    def _sec_strict_csrf(request: Request, *, require_json: bool = True) -> JSONResponse | None:
+        sec = _sec_json(request, require_json=require_json)
         if sec is not None:
             return sec
         expected = str(panel_csrf_token(engine) or "").strip()
@@ -151,14 +151,16 @@ def register_orders_routes(
         rec = engine.order_preview_public(preview_id)
         if rec is None:
             return JSONResponse({"ok": False, "message": "预览不存在或已过期"}, status_code=404)
-        return rec
+        out = dict(rec)
+        out["readonly"] = not bool(getattr(getattr(engine, "cfg", None), "trading_enabled", False))
+        return out
 
     @app.post("/api/order-ticket/preview-record/{preview_id}/dismiss")
     def api_order_ticket_preview_dismiss(preview_id: str, request: Request):
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
-        sec = _sec_json(request, require_json=True)
+        sec = _sec_strict_csrf(request)
         if sec is not None:
             return sec
         return {"ok": True, "dismissed": bool(engine.dismiss_order_preview(preview_id))}
@@ -171,7 +173,9 @@ def register_orders_routes(
         rec = engine.order_action_preview_public(preview_id, actor=actor_of(request))
         if rec is None:
             return JSONResponse({"ok": False, "message": "改撤预览不存在或已过期"}, status_code=404)
-        return rec
+        out = dict(rec)
+        out["readonly"] = not bool(getattr(getattr(engine, "cfg", None), "trading_enabled", False))
+        return out
 
     @app.post("/api/order-ticket/action-preview/{preview_id}/dismiss")
     def api_order_ticket_action_preview_dismiss(preview_id: str, request: Request):
@@ -245,6 +249,16 @@ def register_orders_routes(
             return JSONResponse({"ok": False, "placed": False, "message": "JSON 无效"}, status_code=400)
         if not isinstance(payload, dict):
             return JSONResponse({"ok": False, "placed": False, "message": "JSON 无效"}, status_code=400)
+        pid = str(payload.get("preview_id") or "").strip()
+        if pid:
+            pub = engine.order_preview_public(pid)
+            if isinstance(pub, dict) and pub.get("ai_initiated"):
+                cval = payload.get("confirmed")
+                if type(cval) is not bool or cval is not True:
+                    return JSONResponse(
+                        {"ok": False, "placed": False, "message": "AI 预览提交必须显式传入布尔值 confirmed: true"},
+                        status_code=400,
+                    )
         out = engine.order_ticket_commit(
             _ticket_body(payload),
             actor=actor_of(request),
@@ -252,7 +266,7 @@ def register_orders_routes(
             ack_over_limit=_ticket_confirmed(payload.get("ack_over_limit")),
             ack_warnings=_ticket_confirmed(payload.get("ack_warnings")),
             client_nonce=str(payload.get("client_nonce") or "").strip(),
-            preview_id=str(payload.get("preview_id") or "").strip(),
+            preview_id=pid,
             ai_initiated=_ticket_confirmed(payload.get("ai_initiated")),
         )
         status = int(out.pop("status_code", 200) or 200)
@@ -555,6 +569,64 @@ def register_orders_routes(
         audio_bytes = await request.body()
         content_type = str(request.headers.get("content-type") or "audio/webm")
         return transcribe_audio(audio_bytes, content_type=content_type)
+
+    @app.post("/api/voice-order/local-transcribe")
+    async def api_voice_order_local_transcribe(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request, require_json=False)
+        if sec is not None:
+            return sec
+        from ibkr_engine.local_stt import MAX_LOCAL_AUDIO_BYTES, transcribe_local_audio
+
+        ctype = str(request.headers.get("content-type") or "").lower()
+        audio_bytes = b""
+        mime = "audio/webm"
+        language = ""
+        if "multipart/form-data" in ctype:
+            form = await request.form()
+            up = form.get("file")
+            if up is not None and hasattr(up, "read"):
+                raw = await up.read(MAX_LOCAL_AUDIO_BYTES + 1)
+                if len(raw) > MAX_LOCAL_AUDIO_BYTES:
+                    return JSONResponse({"ok": False, "text": "", "error": "录音超过 2MB 上限（最长约 15 秒）"}, status_code=413)
+                audio_bytes = raw
+                mime = str(getattr(up, "content_type", "") or "audio/webm")
+            language = str(form.get("language") or "").strip()
+        else:
+            raw = await request.body()
+            if len(raw) > MAX_LOCAL_AUDIO_BYTES:
+                return JSONResponse({"ok": False, "text": "", "error": "录音超过 2MB 上限（最长约 15 秒）"}, status_code=413)
+            audio_bytes = raw
+            mime = str(request.headers.get("content-type") or "audio/webm")
+        res = await transcribe_local_audio(audio_bytes, content_type=mime, engine=engine, language=language)
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    @app.post("/api/voice-order/local-dispatch")
+    async def api_voice_order_local_dispatch(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "status": "rejected", "message": "JSON 无效"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "status": "rejected", "message": "JSON 无效"}, status_code=400)
+        from ibkr_engine.voice_local_intent import dispatch_local_fixed_intent
+
+        context = payload.get("context") if isinstance(payload.get("context"), dict) else {}
+        return await dispatch_local_fixed_intent(
+            engine,
+            utterance=str(payload.get("text") or "").strip(),
+            context=context,
+            ai_run_id=str(payload.get("ai_run_id") or "").strip(),
+            allow_cloud_escalate=bool(payload.get("allow_cloud_escalate")),
+        )
 
     # --- 兼容表单接口（全部强制 CSRF；原 /actions/place-order 已下线） ---
 

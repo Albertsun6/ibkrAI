@@ -848,9 +848,9 @@
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w };
     }),
     presets: [
-      { id: "standard", label: "标准订单", columns: ["id", "symbol", "contract", "side", "otype", "qty", "filled", "limit", "status", "amend", "source", "act"] },
+      { id: "standard", label: "精简默认", columns: ["id", "symbol", "contract", "side", "otype", "qty", "limit", "status", "act"] },
       { id: "detail", label: "执行全貌", columns: ["id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "cond", "status", "note", "updated", "act"] },
-      { id: "compact", label: "精简视图", columns: ["id", "symbol", "contract", "side", "qty", "limit", "status", "act"] }
+      { id: "compact", label: "极简视图", columns: ["id", "symbol", "side", "qty", "limit", "status", "act"] }
     ]
   };
 

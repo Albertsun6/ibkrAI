@@ -208,6 +208,8 @@ def register_ai_routes(
         from ibkr_engine.codex_ai import codex_status
         from ibkr_engine.gemini_live import gemini_live_configured
         from ibkr_engine.local_llm import local_llm_status
+        from ibkr_engine.local_stt import local_stt_status
+        from ibkr_engine.voice_local_intent import local_intent_status
 
         st = codex_status()
         gem_ok = gemini_live_configured()
@@ -215,6 +217,8 @@ def register_ai_routes(
         st["gemini_ready"] = gem_ok
         st["default_provider"] = "gemini-4-hydrogen"
         st["local_llm"] = local_llm_status()
+        st["local_stt"] = local_stt_status()
+        st["local_intent"] = local_intent_status()
         st["auto_routing"] = {
             "supported": True,
             "local_allowed_tools": sorted(AUTO_LOCAL_ALLOWED_TOOLS),

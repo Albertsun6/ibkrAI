@@ -108,7 +108,13 @@
       if (order.indexOf(c.k) < 0) order.push(c.k);
     });
     var hidden = [];
-    var rawHidden = Array.isArray(raw.hidden) ? raw.hidden : def.hidden;
+    var isEmptyUntouchedStd = (
+      (!raw.preset || raw.preset === "standard") &&
+      Array.isArray(raw.hidden) && raw.hidden.length === 0 &&
+      (!Array.isArray(raw.order) || raw.order.length === 0) &&
+      (!raw.widths || !Object.keys(raw.widths).length)
+    );
+    var rawHidden = (!isEmptyUntouchedStd && Array.isArray(raw.hidden)) ? raw.hidden : def.hidden;
     rawHidden.forEach(function (k) {
       if (known[k] && !pinned[k] && hidden.indexOf(k) < 0) hidden.push(k);
     });
@@ -130,7 +136,7 @@
     };
   }
 
-  function isCustomized(raw) {
+  function isCustomized(raw, pageId) {
     if (!raw || typeof raw !== "object") return false;
     return (
       (Array.isArray(raw.order) && raw.order.length > 0) ||
@@ -138,8 +144,7 @@
       (raw.widths && typeof raw.widths === "object" && Object.keys(raw.widths).length > 0) ||
       (raw.preset && raw.preset !== "standard") ||
       !!raw.trunc_int ||
-      raw.group_by === "underlying" ||
-      raw.hide_locked === false
+      (pageId === "positions" && (raw.group_by === "underlying" || raw.hide_locked === false))
     );
   }
 
@@ -155,7 +160,7 @@
         Object.keys(body.tables).forEach(function (pid) {
           if (dirtyPages[pid]) return;
           var remote = body.tables[pid];
-          if (!isCustomized(remote)) return;
+          if (!isCustomized(remote, pid)) return;
           var schema = schemas && schemas[pid];
           if (!schema) {
             stateCache[pid] = cloneState(remote);
@@ -177,6 +182,21 @@
     if (!stateCache[pageId]) {
       var stored = loadLS(STORAGE_PREFIX + pageId, null);
       if (!stored && pageId === "picks") stored = migrateLegacyPicks();
+      var migratedV3 = loadLS(STORAGE_PREFIX + "v3:" + pageId, false);
+      var def = buildDefaultState(pageId, schema);
+      if (
+        !migratedV3 &&
+        stored &&
+        typeof stored === "object" &&
+        (!stored.preset || stored.preset === "standard") &&
+        Array.isArray(stored.hidden) &&
+        stored.hidden.length === 0 &&
+        def.hidden.length > 0
+      ) {
+        stored = Object.assign({}, stored, { hidden: def.hidden, preset: def.preset });
+        saveLS(STORAGE_PREFIX + pageId, stored);
+      }
+      saveLS(STORAGE_PREFIX + "v3:" + pageId, true);
       stateCache[pageId] = normalizeState(pageId, stored, schema);
     } else {
       stateCache[pageId] = normalizeState(pageId, stateCache[pageId], schema);

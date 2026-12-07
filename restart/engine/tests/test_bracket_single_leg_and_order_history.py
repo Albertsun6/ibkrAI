@@ -387,6 +387,7 @@ def test_ai_preview_strict_qty_close_drift_409_and_oca_policy(engine, fake, cloc
     assert any("卖出平仓" in " ".join(r) for r in res_close["sheet"]["rows"])
     fake.set_positions([Position("AAPL", 265598, qty=-5, avg_cost=190.0, market_price=190.0)])
     client = TestClient(app)
+    engine._order_previews._records[res_close["preview_id"]]["created_mono"] -= 1.2
     commit_drift = client.post(
         "/api/order-ticket/commit",
         json={
@@ -413,6 +414,28 @@ def test_ai_preview_strict_qty_close_drift_409_and_oca_policy(engine, fake, cloc
         {"symbol": "AAPL", "intent": "oca_tp_sl", "take_profit_price": 210.0, "stop_loss_price": 178.0, "stop_loss_limit": 177.0, "note": "持仓保护"},
     )
     assert res_oca["ok"] is True, res_oca
+    # AI 预览强制 1s 服务端驻留门禁：未满 1s 提交必须拦截且不作废原 preview_id
+    fast_oca = client.post(
+        "/api/order-ticket/commit",
+        json={
+            "preview_id": res_oca["preview_id"],
+            "symbol": "AAPL",
+            "side": "SELL",
+            "intent": "oca_tp_sl",
+            "qty": 4,
+            "order_type": "OCA",
+            "limit_price": 210.0,
+            "stop_price": 178.0,
+            "take_profit": True,
+            "take_profit_price": 210.0,
+            "stop_loss": True,
+            "stop_loss_price": 178.0,
+            "stop_loss_limit": 177.0,
+            "confirmed": True,
+        },
+    )
+    assert fast_oca.status_code == 409 and "至少等待 1 秒" in fast_oca.json()["message"]
+    engine._order_previews._records[res_oca["preview_id"]]["created_mono"] -= 1.2
     commit_oca = client.post(
         "/api/order-ticket/commit",
         json={

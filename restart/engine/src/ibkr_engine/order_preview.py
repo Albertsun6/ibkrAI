@@ -409,6 +409,8 @@ class OrderPreviewStore:
                 self._ai_runs.pop(run_key, None)
             return True
 
+    MIN_AI_PREVIEW_DWELL_SEC = 1.0
+
     def consume(
         self,
         preview_id: str,
@@ -448,6 +450,11 @@ class OrderPreviewStore:
                 ) or (cand_con > 0 and cand_digest == rec["input_digest"])
                 if not matched:
                     return None, "订单参数自预览后已被修改，请重新预览核对"
+
+            if rec.get("ai_initiated"):
+                elapsed = max(0.0, now_mono - float(rec.get("created_mono") or now_mono))
+                if elapsed + 1e-9 < self.MIN_AI_PREVIEW_DWELL_SEC:
+                    return None, "请先核对订单要素（AI 预览至少等待 1 秒后再点确认提交）"
 
             rec["used"] = True
             run_key = rec.get("ai_run_id") or ""

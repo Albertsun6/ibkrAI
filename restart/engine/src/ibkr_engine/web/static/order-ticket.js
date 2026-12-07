@@ -79,7 +79,7 @@
 
   const post = (url, body) => reqJson(url, { method: "POST", json: body || {} });
 
-  function mount(root) {
+  function mount(root, mountOpts) {
     if (!root) return null;
     if (root._orderTicket) return root._orderTicket;
 
@@ -431,6 +431,29 @@
       state.previewId = (opts && opts.previewId) || "";
       state.aiInitiated = !!(opts && opts.aiInitiated);
       return { symChanged, secChanged };
+    }
+
+    function applyCanonicalPayload(p, opts) {
+      if (!p || typeof p !== "object") return false;
+      const o = opts || {};
+      const diff = applyParsedPayload(p, o.utterance || p.utterance || "", {
+        source: o.source || p.source || (o.aiInitiated ? "ai_preview" : "voice_ticket"),
+        previewId: "",
+        aiInitiated: !!(o.aiInitiated || p.ai_initiated),
+      });
+      if (p.planned_take_profit_price != null) state.plannedTp = r2(p.planned_take_profit_price);
+      const slTrig = p.stop_loss_underlying_trigger || null;
+      const tpTrig = p.take_profit_underlying_trigger || null;
+      if (slTrig || tpTrig) {
+        state.ocaUndOn = true;
+        if (tpTrig && tpTrig.price) state.ocaTpUndPx = r2(tpTrig.price);
+        if (slTrig && slTrig.price) state.ocaSlUndPx = r2(slTrig.price);
+        if (p.stop_loss_order_type === "LMT") state.ocaSlType = "LMT";
+      }
+      render();
+      if (diff.symChanged || diff.secChanged || !mountOpts || mountOpts.deferSeed || state.secType === "STK") loadContext({ seedMode: "none" });
+      if (state.secType === "OPT") loadOptionChain(state.optExpiry, { seedMode: "none" });
+      return true;
     }
 
     function seedPrices() {
@@ -1116,6 +1139,7 @@
     const api = {
       owner,
       selectContract,
+      applyCanonicalPayload,
       refresh: () => loadContext({ seedMode: "none" }),
       destroy,
       getState: () => Object.assign({}, state),
@@ -1124,7 +1148,7 @@
     root._orderTicket = api;
 
     loadPresets();
-    loadContext({ seedMode: "default" });
+    if (!mountOpts || !mountOpts.deferSeed) loadContext({ seedMode: "default" });
     render();
     return api;
   }
