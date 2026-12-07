@@ -218,26 +218,12 @@
 
   function followCtx() {
     return {
-      stockSymbol: stockSymbol,
-      getQuotes: function () { return quotes; },
-      getGroup: function () { return group; },
-      renderTabs: renderTabs,
-      renderBody: renderBody,
-      renderList: renderList,
-      renderGrid: renderGrid,
-      getGridOn: function () { return gridOn; },
-      getGridSourceName: gridSourceName,
-      ensureInitialSelection: ensureInitialSelection,
-      syncPresence: syncPresence,
-      isListHash: isListHash,
-      hashPage: hashPage,
-      loadStockAnalysis: loadStockAnalysis,
-      loadTodayNews: loadTodayNews,
-      paintBottom: paintBottom,
-      pullQuotes: pullQuotes,
-      loadMetrics: loadMetrics,
-      getListScope: function () { return listScope; },
-      onSnapshot: onSnapshot
+      stockSymbol: stockSymbol, getQuotes: function () { return quotes; }, getGroup: function () { return group; },
+      renderTabs: renderTabs, renderBody: renderBody, renderList: renderList, renderGrid: renderGrid,
+      getGridOn: function () { return gridOn; }, getGridSourceName: gridSourceName, ensureInitialSelection: ensureInitialSelection,
+      syncPresence: syncPresence, isListHash: isListHash, hashPage: hashPage, loadStockAnalysis: loadStockAnalysis,
+      loadTodayNews: loadTodayNews, paintBottom: paintBottom, pullQuotes: pullQuotes, loadMetrics: loadMetrics,
+      getListScope: function () { return listScope; }, onSnapshot: onSnapshot
     };
   }
 
@@ -1005,6 +991,7 @@
     var flashes = [], anyChanged = false;
     if (window.DeskTable && DeskTable.ingestQuotes) {
       var res = DeskTable.ingestQuotes(body, quotes);
+      if (window.DeskChart && DeskChart.checkPriceAlerts) DeskChart.checkPriceAlerts(quotes);
       flashes = res.flashes; anyChanged = res.anyChanged;
     } else {
       (body.rows || []).forEach(function (row) {
@@ -1247,89 +1234,46 @@
       hideTip: hideTip,
       typing: typing,
       getCmd: function () { return cmd; },
-      openCmd: openCmd,
-      closeCmd: closeCmd,
-      renderCmd: renderCmd,
-      chooseCmd: chooseCmd,
+      openCmd: openCmd, closeCmd: closeCmd, renderCmd: renderCmd, chooseCmd: chooseCmd,
       chooseCmdByIndex: function (i) { chooseCmd(cmd.list[i]); },
       clearRecentCmd: function () { recent = []; saveJSON("desk.recent", recent); renderCmd(); },
-      onCmdInput: function () { cmd.idx = 0; renderCmd(); },
-      toggleAI: toggleAI,
-      cmdSeedChar: cmdSeedChar,
-      stockSymbol: stockSymbol,
-      visibleRows: visibleRows,
-      getSelected: function () { return selected; },
-      setSelected: function (sym) { selected = sym || ""; },
-      select: select,
-      openListedStock: openListedStock,
-      hashPage: hashPage,
-      renderBody: renderBody,
-      renderDetail: renderDetail,
-      visCols: visCols,
-      cellText: cellText,
-      setDetailW: function (w) { detailW = w; },
-      setStockDetailW: function (w) { stockDetailW = w; },
+      onCmdInput: function () { cmd.idx = 0; renderCmd(); }, toggleAI: toggleAI, cmdSeedChar: cmdSeedChar,
+      stockSymbol: stockSymbol, visibleRows: visibleRows, getSelected: function () { return selected; },
+      setSelected: function (sym) { selected = sym || ""; }, select: select, openListedStock: openListedStock,
+      hashPage: hashPage, renderBody: renderBody, renderDetail: renderDetail, visCols: visCols, cellText: cellText,
+      setDetailW: function (w) { detailW = w; }, setStockDetailW: function (w) { stockDetailW = w; },
       clampDetailPaneW: clampDetailPaneW,
       saveWidth: function (isMain) { saveJSON(isMain ? "desk.detailW" : "desk.stockDetailW", isMain ? detailW : stockDetailW); },
-      scheduleChartResize: scheduleChartResize,
-      resizeStockChart: resizeStockChart,
-      toggleGridMode: function () {
-        gridOn = !gridOn;
-        if (gridOn && !window.__DESK_TEST) gridSideOpen = false;
-        renderList(); renderDetail(); syncPresence(); scheduleChartResize();
-      },
+      scheduleChartResize: scheduleChartResize, resizeStockChart: resizeStockChart,
+      toggleGridMode: function () { gridOn = !gridOn; if (gridOn && !window.__DESK_TEST) gridSideOpen = false; renderList(); renderDetail(); syncPresence(); scheduleChartResize(); },
       cycleGridLayout: function () {
-        var seq = [1, 2, 4, 6, 9];
-        gridLay = seq[(seq.indexOf(gridLay) + 1) % seq.length];
-        var gLay = $("g-lay");
-        if (gLay) gLay.textContent = String(gridLay);
-        saveJSON("desk.gLay", gridLay);
-        renderGrid(); syncPresence();
+        var seq = [1, 2, 4, 6, 9]; gridLay = seq[(seq.indexOf(gridLay) + 1) % seq.length];
+        var gLay = $("g-lay"); if (gLay) gLay.textContent = String(gridLay);
+        saveJSON("desk.gLay", gridLay); renderGrid(); syncPresence();
       },
       stepGridPage: function (d) { gridPage = Math.max(0, gridPage + d); renderGrid(); syncPresence(); },
-      replaceGridCell: replaceGridCell,
-      clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
-      bindGridDrag: bindGridDrag,
-      getSPeriod: function () { return sPeriod; },
-      setSPeriod: function (p) { sPeriod = p; },
-      renderStock: renderStock,
-      zoomChart: zoomChart,
-      resetChartZoom: resetChartZoom,
-      toggleFollowSymbol: toggleFollowSymbol,
-      getDTab: function () { return dTab; },
-      setDTab: function (t) { dTab = t; },
+      replaceGridCell: replaceGridCell, clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
+      bindGridDrag: bindGridDrag, getSPeriod: function () { return sPeriod; }, setSPeriod: function (p) { sPeriod = p; },
+      renderStock: renderStock, zoomChart: zoomChart, resetChartZoom: resetChartZoom, toggleFollowSymbol: toggleFollowSymbol,
+      getDTab: function () { return dTab; }, setDTab: function (t) { dTab = t; },
       activeDetailRow: function () {
         var activeSym = sharedDetailSym || selected;
-        return rows.filter(function (item) { return item.symbol === activeSym; })[0]
-          || (sharedDetailSym ? sharedDetailRow : null)
-          || (activeSym ? { symbol: activeSym, name: activeSym } : null);
+        return rows.filter(function (item) { return item.symbol === activeSym; })[0] || (sharedDetailSym ? sharedDetailRow : null) || (activeSym ? { symbol: activeSym, name: activeSym } : null);
       },
       paintTabs: paintTabs,
       stockDetailRow: function (sym) { return rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym }; },
-      paintTabInto: paintTabInto,
-      openFollowTab: openFollowTab,
+      paintTabInto: paintTabInto, openFollowTab: openFollowTab,
       onSortHeader: function (key, useDeskTable) {
         if (useDeskTable && window.DeskTable) sort = DeskTable.nextSortState(sort, key, { allowAbs: false, allowReset: true, firstDir: 1 });
-        else {
-          if (sort.key !== key) sort = { key: key, dir: 1, mode: "val" };
-          else sort.dir = sort.dir === 1 ? -1 : sort.dir === -1 ? 0 : 1;
-          if (!sort.dir) sort.key = "";
-        }
+        else { if (sort.key !== key) sort = { key: key, dir: 1, mode: "val" }; else sort.dir = sort.dir === 1 ? -1 : sort.dir === -1 ? 0 : 1; if (!sort.dir) sort.key = ""; }
         renderHead(); renderBody();
       },
-      toggleNav: toggleNav,
-      refreshCurrentPage: refreshCurrentPage,
+      toggleNav: toggleNav, refreshCurrentPage: refreshCurrentPage,
       onTooltipOver: function (event) {
-        var el = event.target.closest("[data-tip]");
-        if (el === tipFor) return;
-        hideTip();
-        if (!el) return;
-        tipFor = el;
-        tipTimer = setTimeout(function () { showTip(el); }, 150);
+        var el = event.target.closest("[data-tip]"); if (el === tipFor) return;
+        hideTip(); if (!el) return; tipFor = el; tipTimer = setTimeout(function () { showTip(el); }, 150);
       },
-      onTooltipDown: hideTip,
-      syncChrome: syncChrome,
-      toggleWatch: toggleWatch,
+      onTooltipDown: hideTip, syncChrome: syncChrome, toggleWatch: toggleWatch,
       setGridPeriod: function (gp) { gridPeriod = gp; saveJSON("desk.gPeriod", gridPeriod); renderGrid(); },
       toggleGridSourceMenu: function (gSrc) { if (window.DeskGrid) DeskGrid.toggleGridSourceMenu(gSrc, deskBridge()); },
       onDocumentClick: function (event) { if (window.DeskNav && DeskNav.handleDocumentClick) DeskNav.handleDocumentClick(event, deskBridge()); },
@@ -1344,16 +1288,8 @@
   function bind() {
     if (window.DeskCmd) DeskCmd.bindSearchBox(deskBridge());
     if (window.DeskNav && DeskNav.bindListAndGridEvents) DeskNav.bindListAndGridEvents(deskBridge());
-    window.addEventListener("pagehide", function () {
-      clearPicksGrace();
-      lastListSymbols = [];
-      indicesOn = false;
-      clearDeskCaches();
-      if (!wsLive()) postPresence(presencePayload(false, [], ""), true);
-    });
-    paintTopQuick();
-    loadFollowSymbols();
-    bindSplit();
+    window.addEventListener("pagehide", function () { clearPicksGrace(); lastListSymbols = []; indicesOn = false; clearDeskCaches(); if (!wsLive()) postPresence(presencePayload(false, [], ""), true); });
+    paintTopQuick(); loadFollowSymbols(); bindSplit();
     document.addEventListener("keydown", onKey);
     if (window.DeskNav && DeskNav.bindChromeEvents) DeskNav.bindChromeEvents(navCtx());
   }
@@ -1361,14 +1297,7 @@
   function bindSplit() {
     if (window.DeskDetail && DeskDetail.bindDetailGrip) {
       DeskDetail.bindDetailGrip($("splitD"), "detail", 320, 496, function (w) { detailW = w; scheduleChartResize(); }, function () { saveJSON("desk.detailW", detailW); scheduleChartResize(); });
-      DeskDetail.bindDetailGrip(
-        $("s-split-d"),
-        "s-detail",
-        300,
-        440,
-        function (w) { stockDetailW = w; if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); },
-        function () { saveJSON("desk.stockDetailW", stockDetailW); if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); }
-      );
+      DeskDetail.bindDetailGrip($("s-split-d"), "s-detail", 300, 440, function (w) { stockDetailW = w; if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); }, function () { saveJSON("desk.stockDetailW", stockDetailW); if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); });
       return;
     }
     if (window.DeskNav && DeskNav.bindSplit) DeskNav.bindSplit(navCtx());
@@ -1376,108 +1305,39 @@
 
   function ensureLifecycle(done) {
     if (window.PageLifecycle) { done(); return; }
-    var script = document.createElement("script");
-    script.src = "/static/page-lifecycle.js";
-    script.onload = function () { done(); };
-    document.head.appendChild(script);
+    var script = document.createElement("script"); script.src = "/static/page-lifecycle.js"; script.onload = function () { done(); }; document.head.appendChild(script);
   }
-
-  function renderFilter() {
-    if (window.DeskNav && DeskNav.renderFilter) DeskNav.renderFilter(filters);
-  }
-
-  function exportPicksCsv() {
-    if (window.DeskNav && DeskNav.exportPicksCsv) DeskNav.exportPicksCsv(navCtx());
-  }
-
-  function openCols() {
-    if (window.DeskNav && DeskNav.openCols) DeskNav.openCols(navCtx());
-  }
-
-  function bindGridDrag(grid) {
-    if (window.DeskGrid) DeskGrid.bindGridDrag(grid, gridCtx());
-  }
+  function renderFilter() { if (window.DeskNav && DeskNav.renderFilter) DeskNav.renderFilter(filters); }
+  function exportPicksCsv() { if (window.DeskNav && DeskNav.exportPicksCsv) DeskNav.exportPicksCsv(navCtx()); }
+  function openCols() { if (window.DeskNav && DeskNav.openCols) DeskNav.openCols(navCtx()); }
+  function bindGridDrag(grid) { if (window.DeskGrid) DeskGrid.bindGridDrag(grid, gridCtx()); }
 
   function start() {
-    applyNav();
-    bind();
+    applyNav(); bind();
     var filter = $("desk-filter");
-    if (filter) filter.addEventListener("input", function (event) {
-      var key = event.target.getAttribute("data-f");
-      if (!key) return;
-      filters[key] = event.target.value;
-      saveJSON("desk.filters", filters);
-      renderBody();
-      syncPresence();
-    });
-    if (filter) filter.addEventListener("click", function (event) {
-      if (event.target.id !== "filter-clear") return;
-      filters = {};
-      saveJSON("desk.filters", filters);
-      renderFilter();
-      renderBody();
-    });
-    ensureLifecycle(function () {
-      indicesOn = false;
-      syncChrome();
-      enforceNarrowSplit(true);
-      if (!listScope) pullQuotes(null);
-    });
+    if (filter) filter.addEventListener("input", function (event) { var key = event.target.getAttribute("data-f"); if (!key) return; filters[key] = event.target.value; saveJSON("desk.filters", filters); renderBody(); syncPresence(); });
+    if (filter) filter.addEventListener("click", function (event) { if (event.target.id !== "filter-clear") return; filters = {}; saveJSON("desk.filters", filters); renderFilter(); renderBody(); });
+    ensureLifecycle(function () { indicesOn = false; syncChrome(); enforceNarrowSplit(true); if (!listScope) pullQuotes(null); });
   }
 
   window.DeskPanel = {
-    sync: syncChrome,
-    activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
-    rightPaneSymbol: rightPaneSymbol,
-    metricsKeys: METRIC_KEYS,
-    dash: dash,
-    fmtPct: fmtPct,
-    onStock: onStock,
-    onQuotes: applyQuotesPayload,
-    onSnapshot: onSnapshot,
-    syncFollow: applyFollowList,
-    renderStatus: renderStatus,
-    onTicketCommitted: onTicketCommitted,
-    mountSharedDetail: mountSharedDetail,
-    updateSharedDetailQuote: updateSharedDetailQuote,
-    updateSharedDetailBook: updateSharedDetailBook,
-    restoreSharedDetail: restoreSharedDetail,
-    toggleAI: toggleAI,
-    isFollowed: function (sym) {
-      var u = String(sym || "").trim().toUpperCase();
-      return !!u && followState.symbols.indexOf(u) >= 0;
-    },
-    toggleFollow: toggleFollowSymbol,
-    isWatched: function (sym) { return watch.indexOf(sym) >= 0; },
-    toggleWatch: toggleWatch,
-    logoHtml: logoHtml
+    sync: syncChrome, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
+    rightPaneSymbol: rightPaneSymbol, metricsKeys: METRIC_KEYS, dash: dash, fmtPct: fmtPct, onStock: onStock,
+    onQuotes: applyQuotesPayload, onSnapshot: onSnapshot, syncFollow: applyFollowList, renderStatus: renderStatus,
+    onTicketCommitted: onTicketCommitted, mountSharedDetail: mountSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
+    updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI,
+    isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },
+    toggleFollow: toggleFollowSymbol, isWatched: function (sym) { return watch.indexOf(sym) >= 0; }, toggleWatch: toggleWatch, logoHtml: logoHtml
   };
   if (window.__DESK_TEST) {
-    window.DeskPanel.cmdItems = cmdItems;
-    window.DeskPanel.onKey = onKey;
-    window.DeskPanel.openCmd = openCmd;
-    window.DeskPanel.closeCmd = closeCmd;
-    window.DeskPanel.chooseCmd = chooseCmd;
-    window.DeskPanel.renderCmd = renderCmd;
-    window.DeskPanel.loadChart = loadChart;
-    window.DeskPanel.fillStockSide = fillStockSide;
-    window.DeskPanel.paintBottom = paintBottom;
-    window.DeskPanel.paintBook = paintBook;
-    window.DeskPanel.paintOhlc = paintOhlc;
-    window.DeskPanel.setIndices = function (rows) { indices = rows || []; };
-    window.DeskPanel.priceTone = priceTone;
-    window.DeskPanel.toggleSide = toggleSide;
-    window.DeskPanel.toggleStockWatch = toggleStockWatch;
-    window.DeskPanel.paintStockHead = paintStockHead;
-    window.DeskPanel.sideShown = sideShown;
-    window.DeskPanel.writeStockTabs = writeStockTabs;
-    window.DeskPanel.fillStockPane = fillStockPane;
-    window.DeskPanel.setBottomTab = function (name) { bTab = name || ""; };
-    window.DeskPanel.setMetrics = function (map) { metrics = map || {}; };
-    window.DeskPanel.setStockDetails = function (map) { stockDetails = map || {}; };
-    window.DeskPanel.handleBottomAction = handleBottomAction;
-    window.DeskPanel.bindSplit = bindSplit;
-    window.DeskPanel.syncDetailWidths = syncDetailWidths;
+    Object.assign(window.DeskPanel, {
+      cmdItems: cmdItems, onKey: onKey, openCmd: openCmd, closeCmd: closeCmd, chooseCmd: chooseCmd, renderCmd: renderCmd,
+      loadChart: loadChart, fillStockSide: fillStockSide, paintBottom: paintBottom, paintBook: paintBook, paintOhlc: paintOhlc,
+      setIndices: function (rows) { indices = rows || []; }, priceTone: priceTone, toggleSide: toggleSide, toggleStockWatch: toggleStockWatch,
+      paintStockHead: paintStockHead, sideShown: sideShown, writeStockTabs: writeStockTabs, fillStockPane: fillStockPane,
+      setBottomTab: function (name) { bTab = name || ""; }, setMetrics: function (map) { metrics = map || {}; },
+      setStockDetails: function (map) { stockDetails = map || {}; }, handleBottomAction: handleBottomAction, bindSplit: bindSplit, syncDetailWidths: syncDetailWidths
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

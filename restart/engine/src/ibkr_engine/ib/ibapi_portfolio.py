@@ -699,21 +699,44 @@ class IbapiPortfolioMixin:
         if self._send("reqMktData", req_id, c, "", False, False, []):
             self._greeks_req[req_id] = con_id
 
-    def _on_option_greeks(self, req_id: int, delta: Any, gamma: Any, theta: Any, vega: Any) -> None:
+    def _on_option_greeks(
+        self,
+        req_id: int,
+        delta: Any,
+        gamma: Any,
+        theta: Any,
+        vega: Any,
+        tick_type: int = 13,
+    ) -> None:
         con_id = self._greeks_req.get(req_id)
         if not con_id:
             return
+        is_model = int(tick_type) in (13, 83)
+        d_v = _finite(delta)
+        g_v = _finite(gamma)
+        t_v = _finite(theta)
+        v_v = _finite(vega)
+        if d_v is None and g_v is None and t_v is None and v_v is None:
+            return
         with self._lock:
+            seen_model = getattr(self, "_greeks_model_seen", None)
+            if not isinstance(seen_model, set):
+                seen_model = set()
+                self._greeks_model_seen = seen_model
             for key, pos in list(self._positions.items()):
                 if pos.con_id != con_id:
                     continue
+                if (not is_model) and (con_id in seen_model or pos.delta is not None):
+                    break
                 self._positions[key] = self._copy_pos(
                     pos,
-                    delta=_finite(delta),
-                    gamma=_finite(gamma),
-                    theta=_finite(theta),
-                    vega=_finite(vega),
+                    delta=d_v if d_v is not None else pos.delta,
+                    gamma=g_v if g_v is not None else pos.gamma,
+                    theta=t_v if t_v is not None else pos.theta,
+                    vega=v_v if v_v is not None else pos.vega,
                 )
+                if is_model:
+                    seen_model.add(con_id)
                 break
 
     def _on_position(self, account: str, contract: Any, qty: float, avg_cost: float) -> None:

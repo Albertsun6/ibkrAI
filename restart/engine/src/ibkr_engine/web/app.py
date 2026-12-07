@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -43,7 +43,7 @@ from ibkr_engine.web.ws_panel import PanelWsDeps, register_ws_panel_routes
 from ibkr_engine.web.routes_ai import register_ai_routes
 from ibkr_engine.web.routes_assistant import _confirm_command, _pending_public, register_assistant_routes
 from ibkr_engine.web.routes_desk import register_desk_routes
-from ibkr_engine.web.routes_diagnostics import register_diagnostics_routes
+from ibkr_engine.web.routes_diagnostics import register_core_aux_routes, register_diagnostics_routes
 from ibkr_engine.web.routes_ledger import register_ledger_routes
 from ibkr_engine.web.routes_options import register_options_routes
 from ibkr_engine.web.routes_orders import register_orders_routes
@@ -323,61 +323,9 @@ def create_app(engine: Engine) -> FastAPI:
             return HTMLResponse("代码不对", status_code=404)
         return RedirectResponse(f"/#stock/{sym}", status_code=302)
 
-    @app.post("/logout")
-    def logout() -> dict[str, object]:
-        """退掉这一页的行情线和新闻缓存。没有登录会话。不下单、不改账户。"""
-        hub.clear_detail()
-        lines = _release_page_streams("")
-        return {"ok": True, "lines": lines}
-
-    @app.get("/api/market-lines")
-    def api_market_lines() -> dict[str, object]:
-        """页面行情线数量。只读，给内存验收用。"""
-        return {"ok": True, **engine.page_market_lines()}
-
     @app.get("/api/snapshot")
     def api_snapshot() -> dict[str, object]:
         return engine.snapshot()
-
-    @app.get("/api/news")
-    def api_news(refresh: int = 0):
-        """只读新闻列表。合并公开源，按持仓和关注匹配后给出分析字段。"""
-        return news.feed(engine, force=bool(int(refresh)))
-
-    @app.get("/api/news/push")
-    def api_news_push(refresh: int = 0):
-        """重要新闻的短文。只返回 JSON，并写入数据目录。不调用 webhook。"""
-        return news.push(engine, force=bool(int(refresh)))
-
-    def _notice_key(body: object) -> str | None:
-        if not isinstance(body, dict):
-            return None
-        key = str(body.get("id") or "").strip()
-        return key or None
-
-    async def _notice_body(request: Request) -> dict:
-        raw = await request.body()
-        if not raw:
-            return {}
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError:
-            return {}
-        return data if isinstance(data, dict) else {}
-
-    @app.get("/api/fill-notices")
-    def api_fill_notices() -> dict[str, object]:
-        return engine.fill_notice_payload()
-
-    @app.post("/api/fill-notices/read")
-    async def api_fill_notices_read(request: Request):
-        engine.mark_message_read(_notice_key(await _notice_body(request)))
-        return engine.fill_notice_payload()
-
-    @app.post("/api/fill-notices/clear")
-    async def api_fill_notices_clear(request: Request):
-        engine.clear_message(_notice_key(await _notice_body(request)))
-        return engine.fill_notice_payload()
 
     @app.get(STREAM_PATH)
     async def api_stream(request: Request):
@@ -401,21 +349,16 @@ def create_app(engine: Engine) -> FastAPI:
             },
         )
 
-    @app.post("/actions/pause")
-    def action_pause(request: Request, csrf_token: str = Form("")):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        engine.pause(actor_of(request), ip_of(request))
-        return RedirectResponse("/", status_code=303)
-
-    @app.post("/actions/resume")
-    def action_resume(request: Request, csrf_token: str = Form("")):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        engine.resume(actor_of(request), ip_of(request))
-        return RedirectResponse("/", status_code=303)
+    register_core_aux_routes(
+        app,
+        engine,
+        news=news,
+        hub=hub,
+        release_page_streams=_release_page_streams,
+        sec_action=_sec_action,
+        actor_of=actor_of,
+        ip_of=ip_of,
+    )
 
     register_orders_routes(
         app,

@@ -104,6 +104,81 @@
     return (view === "intraday" || view === "d5") ? "area" : "candle";
   }
 
+  var ALERT_STORAGE_KEY = "desk.priceAlerts";
+
+  function loadAllAlerts() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(ALERT_STORAGE_KEY) || "{}");
+      return raw && typeof raw === "object" ? raw : {};
+    } catch (_e) {
+      return {};
+    }
+  }
+
+  function saveAllAlerts(map) {
+    try {
+      localStorage.setItem(ALERT_STORAGE_KEY, JSON.stringify(map || {}));
+    } catch (_e) {}
+  }
+
+  function getSymbolAlerts(symbol) {
+    var sym = normSym(symbol);
+    if (!sym) return [];
+    var all = loadAllAlerts();
+    return Array.isArray(all[sym]) ? all[sym].filter(function (a) { return a && isFinite(Number(a.price)) && Number(a.price) > 0; }) : [];
+  }
+
+  function addSymbolAlert(symbol, price, refLast) {
+    var sym = normSym(symbol);
+    var px = Number(price);
+    if (!sym || !isFinite(px) || px <= 0) return [];
+    var all = loadAllAlerts();
+    var list = Array.isArray(all[sym]) ? all[sym].slice() : [];
+    var dir = isFinite(Number(refLast)) && Number(refLast) > 0 ? (px >= Number(refLast) ? "above" : "below") : "above";
+    list.push({ id: "pa_" + Date.now() + "_" + Math.floor(Math.random() * 1000), price: Math.round(px * 100) / 100, dir: dir, armed: true });
+    all[sym] = list.slice(-12);
+    saveAllAlerts(all);
+    return all[sym];
+  }
+
+  function removeSymbolAlert(symbol, alertId) {
+    var sym = normSym(symbol);
+    if (!sym) return [];
+    var all = loadAllAlerts();
+    var list = (Array.isArray(all[sym]) ? all[sym] : []).filter(function (a) { return a && a.id !== alertId; });
+    if (list.length) all[sym] = list;
+    else delete all[sym];
+    saveAllAlerts(all);
+    return list;
+  }
+
+  function checkPriceAlerts(quotesMap) {
+    if (!quotesMap || typeof quotesMap !== "object") return 0;
+    var all = loadAllAlerts();
+    var changed = false;
+    var fired = 0;
+    Object.keys(all).forEach(function (sym) {
+      var q = quotesMap[sym];
+      var last = q && q.last != null ? Number(q.last) : NaN;
+      if (!isFinite(last) || last <= 0 || !Array.isArray(all[sym])) return;
+      all[sym].forEach(function (a) {
+        if (!a || !a.armed) return;
+        var target = Number(a.price);
+        var hit = a.dir === "below" ? last <= target : last >= target;
+        if (hit) {
+          a.armed = false;
+          changed = true;
+          fired += 1;
+          if (window.DeskCore && DeskCore.toast) {
+            DeskCore.toast("价格预警触发：" + sym + " 触及 " + fmtNum(target, 2) + "（现价 " + fmtNum(last, 2) + "）", "info");
+          }
+        }
+      });
+    });
+    if (changed) saveAllAlerts(all);
+    return fired;
+  }
+
   function drawScopeKey(symbol, view) {
     var grp = DAILY_VIEWS[view] ? "k" : "min";
     return DRAW_PREFIX + normSym(symbol) + "." + grp;
@@ -331,6 +406,13 @@
       } else if (prefs.sub === "rsi" && bar.rsi != null) {
         indParts.push('<span><span class="k">RSI(14)</span><span class="v">' + esc(fmtNum(bar.rsi, 2)) + "</span></span>");
       }
+    }
+
+    var vma5 = barField(bar, ["vma5"]);
+    var vma20 = barField(bar, ["vma20"]);
+    if (prefs.sub === "vol") {
+      if (vma5 != null) indParts.push('<span class="ind-i"><span class="k">VOL MA5</span><span class="v">' + esc(fVol(vma5)) + "</span></span>");
+      if (vma20 != null) indParts.push('<span class="ind-i"><span class="k">MA20</span><span class="v">' + esc(fVol(vma20)) + "</span></span>");
     }
 
     info.innerHTML = '<div class="ohlc ohlc-main num">' +
@@ -644,7 +726,12 @@
       renderBox.chartStyle = resolvedStyle(el._view);
       renderBox.logScale = !!prefs.logScale;
       renderBox.rightPad = el._rightPad || 0;
-      renderBox.refLines = prefs.showHoldings ? (el._refLines || []) : [];
+      var baseRefs = prefs.showHoldings ? (el._refLines || []).slice() : [];
+      var symAlerts = getSymbolAlerts(el._symbol);
+      symAlerts.forEach(function (a) {
+        baseRefs.push({ kind: "alert", price: a.price, label: (a.armed ? "预警 " : "已触发 ") + fmtNum(a.price, 2) });
+      });
+      renderBox.refLines = baseRefs;
       renderBox.drawings = resolveDrawingsForWindow(el, bars, i0);
       renderBox.measure = resolveMeasureForWindow(el, i0, bars.length);
     }
@@ -1761,6 +1848,7 @@
       '<button type="button" class="ct-btn" data-ct="rth" title="盘前盘后夜盘 / 仅盘中">全时段</button>' +
       '<button type="button" class="ct-btn' + (prefs.logScale ? " on" : "") + '" data-ct="log" title="对数纵坐标">对数</button>' +
       '<button type="button" class="ct-btn' + (prefs.showHoldings ? " on" : "") + '" data-ct="holdings" title="正股持仓成本与挂单线">持仓线</button>' +
+      '<button type="button" class="ct-btn" data-ct="alert" title="设置当前标的自定义价格预警线">预警线</button>' +
       '<span class="ct-sep"></span>' +
       '<button type="button" class="ct-btn ct-act" data-ct="measure" title="区间测距 (或按住 Shift 拖拽)">测距</button>' +
       '<button type="button" class="ct-btn ct-act" data-ct="hline" title="点击主图放置水平参考线">水平线</button>' +
@@ -1851,6 +1939,52 @@
             savePrefs();
             syncChromeActive(chartEl);
             redrawZoomedChart(chartEl);
+          } else if (act === "alert") {
+            var aSym = normSym((chartEl && chartEl._symbol) || (chromeCtx && chromeCtx.symbol) || "");
+            if (!aSym) return;
+            var oldPop = document.getElementById("ch-alert-pop");
+            if (oldPop) { oldPop.remove(); return; }
+            var lastBar = chartEl && chartEl._bars && chartEl._bars.length ? chartEl._bars[chartEl._bars.length - 1] : null;
+            var curPx = lastBar && lastBar.close != null ? Number(lastBar.close) : 0;
+            var pop = document.createElement("div");
+            pop.id = "ch-alert-pop";
+            pop.className = "ch-alert-pop";
+            var paintAlertPop = function () {
+              var items = getSymbolAlerts(aSym);
+              var rowsHtml = items.length
+                ? items.map(function (it) {
+                    return '<div class="ch-alert-row"><span class="num">' + esc(fmtNum(it.price, 2)) + (it.armed ? "" : "（已触发）") + '</span><button type="button" class="btn" data-alert-rm="' + esc(it.id) + '">删除</button></div>';
+                  }).join("")
+                : '<div class="ch-alert-row">暂无预警线</div>';
+              pop.innerHTML =
+                '<div class="ch-alert-form"><input type="number" step="0.01" data-alert-px value="' + (curPx > 0 ? esc(fmtNum(curPx, 2)) : "") + '" placeholder="预警价"><button type="button" class="btn on" data-alert-add="1">添加</button></div>' +
+                rowsHtml;
+            };
+            paintAlertPop();
+            var rect = ctBtn.getBoundingClientRect ? ctBtn.getBoundingClientRect() : { left: 100, bottom: 80 };
+            pop.style.left = Math.max(8, Math.round(rect.left)) + "px";
+            pop.style.top = Math.round(rect.bottom + 4) + "px";
+            pop.addEventListener("click", function (pev) {
+              pev.stopPropagation();
+              if (pev.target && pev.target.closest && pev.target.closest("[data-alert-add]")) {
+                var inp = pop.querySelector("[data-alert-px]");
+                var pv = inp ? Number(inp.value) : NaN;
+                if (isFinite(pv) && pv > 0) {
+                  addSymbolAlert(aSym, pv, curPx);
+                  paintAlertPop();
+                  redrawZoomedChart(chartEl);
+                }
+                return;
+              }
+              var rmBtn = pev.target && pev.target.closest ? pev.target.closest("[data-alert-rm]") : null;
+              if (rmBtn) {
+                removeSymbolAlert(aSym, rmBtn.getAttribute("data-alert-rm"));
+                paintAlertPop();
+                redrawZoomedChart(chartEl);
+              }
+            });
+            document.body.appendChild(pop);
+            openPop = pop;
           } else if (act === "measure" || act === "hline" || act === "trend") {
             toolMode = toolMode === act ? "pan" : act;
             trendAnchor = null;
@@ -1997,6 +2131,10 @@
     closePopups: closePopups,
     syncHoldingsFromSnapshot: syncHoldingsFromSnapshot,
     extractStockRefLines: extractStockRefLines,
+    getSymbolAlerts: getSymbolAlerts,
+    addSymbolAlert: addSymbolAlert,
+    removeSymbolAlert: removeSymbolAlert,
+    checkPriceAlerts: checkPriceAlerts,
     getPrefs: function () { return Object.assign({}, prefs); },
     setPrefs: function (next) {
       if (!next || typeof next !== "object") return;

@@ -1,6 +1,6 @@
 # ibkrAI Code Map (AI Quick Index)
 
-本索引专为 AI 会话快速定位模块、接口、数据库表与安全约束而维护，避免每次开会话全量扫描仓库。基线对齐：`2026-12-07`（覆盖 `ADR-0001`–`ADR-0008`）。
+本索引专为 AI 会话快速定位模块、接口、数据库表与安全约束而维护，避免每次开会话全量扫描仓库。基线对齐：`2026-12-07`（覆盖 `ADR-0001`–`ADR-0012` 与 PR `#21`+）。
 
 ## 1. 安全边界与硬性守门（改动前必读）
 
@@ -36,7 +36,8 @@
 
 ### 2.2 IB 接口、选股波动率与行情池（`restart/engine/src/ibkr_engine/ib/`）
 - `restart/engine/src/ibkr_engine/ib/safe_client.py`：`SafeBroker` 只读包装（物理拦截 `placeOrder` / 写方法）
-- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` & `ibapi_portfolio.py` & `ibapi_orders_execs.py` & `ibapi_options_pool.py` & `ibapi_book_tape.py`：`IbapiBroker` 主连接/回调路由与 4 个互斥业务 Mixin（持仓/盈亏、委托/成交、期权合约/双池、盘口/逐笔）
+- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` & `ibapi_portfolio.py` & `ibapi_orders_execs.py` & `ibapi_options_pool.py` & `ibapi_book_tape.py` & `ibapi_whatif_contracts.py`：`IbapiBroker` 主连接/回调路由与 5 个互斥业务 Mixin（持仓/盈亏、委托/成交、期权合约/双池、盘口/逐笔、What-If 与合约查询）
+- `restart/engine/src/ibkr_engine/api_health.py` & `us_session.py`：API 协议契约漂移自愈、IB 状态码分类脱敏（含 `2148`/`2150` 纳管）与美股 `23×5` 交易时段判定（`ADR-0010`）
 - `restart/engine/src/ibkr_engine/ib/detail_feed.py`：个股详情历史 K 线、`detail-200` 退避（`ADR-0006`）与权限冷却
 - `restart/engine/src/ibkr_engine/ib/fake.py`：`FakeBroker` 隔离测试与沙箱桩实现
 - `restart/engine/src/ibkr_engine/picks_market.py`：行情池切换规划、逐笔买卖方向推断（仅实时 `<1s` BBO）、错码过滤（含 `10190`）
@@ -49,6 +50,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_options.py`：Range Pricer v2 `/api/options/range-pricer`、`/api/options/range-preview` 与期权链释放
 - `restart/engine/src/ibkr_engine/web/routes_ai.py`：`/api/ai/status`、`/api/ai/stream`、`/api/ai/live-ticket`、`/api/ai/live-ws`、`/api/ai/act`、`/api/ai/confirm-proposal`
 - `restart/engine/src/ibkr_engine/web/routes_ledger.py` & `restart/engine/src/ibkr_engine/web/routes_traders.py`：账本归因、操作报告、FIFO 配对改配与双人分账
+- `restart/engine/src/ibkr_engine/web/ws_panel.py` & `routes_diagnostics.py`：只读面板 WebSocket Hub（`ADR-0012`）、API 健康诊断与自愈、新闻/消息中心及引擎停启路由
 
 ### 2.4 AI 副驾、Tier-0 快车道与实时语音（`ADR-0004`–`0007`）
 - `restart/engine/src/ibkr_engine/ai_tier0.py`：Tier-0 确定性零模型快车道（高频导航与简单只读问答毫秒级本地直出，零 Token 消耗，`ADR-0005`）
@@ -73,7 +75,7 @@
 
 ## 4. 架构、ADR、操作手册与工程技能（`docs/` & `.agents/`）
 
-- `docs/adr/README.md`：架构决策记录总索引（已定稿 `ADR-0001`–`ADR-0008`，禁止原地改写历史 ADR 结论）
+- `docs/adr/README.md`：架构决策记录总索引（已定稿 `ADR-0001`–`ADR-0012`，禁止原地改写历史 ADR 结论）
 - `docs/合天功能规格_WBS.md` & `docs/hetian-function-board.html`：《合天全栈架构与业务操作规程 · 功能规格篇》（WBS × MECE 五层框架）
 - `docs/合天操作手册.md` & `docs/hetian-manual.html`：《合天全栈架构与业务操作规程 · 操作手册篇》与纯离线交互式网页版全规程
 - `docs/hetian-business-archimate.html`：ArchiMate 3.2 四层业务架构交互图

@@ -699,8 +699,8 @@ class IbapiOptionsPoolMixin:
             slot, _right = self._opt_slot_for_req_locked(req_id)
             if slot is None:
                 return False
-            # 优先使用 tick 13（Model Option Computation），其他仅在无模型值时补位。
-            if tick_type == 13 or "delta" not in slot:
+            # 优先使用 tick 13 / 83（Model / Delayed Model Option Computation），其他仅在无模型值时补位。
+            if tick_type in (13, 83) or slot.get("delta") is None:
                 if _finite(iv) is not None:
                     slot["iv"] = _finite(iv)
                 if _finite(delta) is not None:

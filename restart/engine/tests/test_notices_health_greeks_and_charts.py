@@ -1,0 +1,206 @@
+"""分支 1/2/3 与消息中心升级专项回归测试。"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from ibkr_engine.api_health import ApiHealthTracker
+from ibkr_engine.chart_math import annotate
+from ibkr_engine.ib.ibapi_session import IbapiBroker
+from ibkr_engine.models import Position
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "src" / "ibkr_engine" / "web"
+STATIC = WEB / "static"
+
+
+def test_ib2150_silenced_and_ib2148_redacted_migrated_and_deduped(tmp_path, engine):
+    anom_path = tmp_path / "api_anomalies.json"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    anom_path.write_text(
+        json.dumps(
+            {
+                "updated_at": now_iso,
+                "anomalies": [
+                    {
+                        "key": "ib:2150:global",
+                        "source": "ibkr",
+                        "category": "unknown_new_code",
+                        "severity": "alarm",
+                        "code": "2150",
+                        "count": 2,
+                        "first_at": now_iso,
+                        "last_at": now_iso,
+                        "sample_message": "Invalid position trade derived value",
+                    },
+                    {
+                        "key": "ib:2148:global",
+                        "source": "ibkr",
+                        "category": "unknown_new_code",
+                        "severity": "alarm",
+                        "code": "2148",
+                        "count": 1,
+                        "first_at": now_iso,
+                        "last_at": now_iso,
+                        "sample_message": "ALERT: Account " + "DU" + "00000000 Margin Cushion level less than 10%",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    tracker = ApiHealthTracker(tmp_path)
+    # 2150 启动迁移已被清理；2148 已迁移且账户号脱敏，且不再触发 degraded
+    assert tracker.record_ib_error(2150, "Invalid position trade derived value") is None
+    snap = tracker.snapshot()
+    codes = [r["code"] for r in snap["anomalies"]]
+    assert "2150" not in codes
+    assert "2148" in codes
+    rec_2148 = next(r for r in snap["anomalies"] if r["code"] == "2148")
+    assert ("DU" + "00000000") not in rec_2148["sample_message"]
+    assert "[账户]" in rec_2148["sample_message"]
+    assert tracker.summary()["status"] == "ok"
+    assert tracker.summary()["unknown_code_count"] == 0
+
+    # 引擎自有 margin:* 未激活且缓冲 < 10.5% 时，输出独立 key 中文提醒（不含建议/请查看）
+    items = tracker.alarm_items(has_engine_margin_alarm=False, cushion=0.08)
+    assert len(items) == 1
+    assert items[0]["key"] == "ib-2148:cushion"
+    assert not items[0]["key"].startswith("margin:")
+    assert "10%" in items[0]["message"]
+    assert "建议" not in items[0]["message"] and "请查看" not in items[0]["message"]
+
+    # 引擎自有 margin:* 已激活或缓冲恢复 >= 10.5% 时去重抑制
+    assert tracker.alarm_items(has_engine_margin_alarm=True, cushion=0.08) == []
+    assert tracker.alarm_items(has_engine_margin_alarm=False, cushion=0.15) == []
+
+    # 历史 engine.db 中残留的 api-unknown:2148/2150 经 _sync_alarms 自动退役
+    engine.store.sync_alarm_notices(
+        [
+            {"key": "api-unknown:2150", "code": 2150, "kind": "alarm", "message": "旧 2150"},
+            {"key": "api-unknown:2148", "code": 2148, "kind": "alarm", "message": "旧 2148"},
+        ]
+    )
+    assert len(engine.store.list_alarm_notices()) == 2
+    engine.api_health = tracker
+    engine.start()
+    engine.tick()
+    remaining_keys = {row["alarm_key"] for row in engine.store.list_alarm_notices()}
+    assert "api-unknown:2150" not in remaining_keys
+    assert "api-unknown:2148" not in remaining_keys
+
+
+def test_option_greeks_model_tick_13_and_83_protected_from_non_model_and_none(cfg):
+    broker = IbapiBroker(cfg, session=object())
+    pos = Position(
+        symbol="NVDA",
+        con_id=9001,
+        qty=2.0,
+        avg_cost=5.0,
+        market_price=5.5,
+        market_value=1100.0,
+        unrealized_pnl=100.0,
+        sec_type="OPT",
+        expiry="20261218",
+        strike=140.0,
+        right="C",
+        multiplier=100,
+    )
+    broker._positions["NVDA:9001"] = pos
+    broker._greeks_req[701] = 9001
+
+    # 先收到 tick 13 模型值
+    broker._on_option_greeks(701, 0.55, 0.04, -0.12, 0.18, tick_type=13)
+    cur = broker._positions["NVDA:9001"]
+    assert cur.delta == pytest.approx(0.55)
+    assert cur.gamma == pytest.approx(0.04)
+
+    # 后到 tick 12 (LAST) 过期值或 sentinel (-2 / None) 不得覆盖模型值
+    broker._on_option_greeks(701, 0.21, 0.01, -0.05, 0.09, tick_type=12)
+    cur2 = broker._positions["NVDA:9001"]
+    assert cur2.delta == pytest.approx(0.55)
+    assert cur2.theta == pytest.approx(-0.12)
+
+    # tick 83 (DELAYED_MODEL) 更新非空字段，None 字段保留原值不擦除
+    broker._on_option_greeks(701, 0.58, None, -0.11, None, tick_type=83)
+    cur3 = broker._positions["NVDA:9001"]
+    assert cur3.delta == pytest.approx(0.58)
+    assert cur3.gamma == pytest.approx(0.04)
+    assert cur3.theta == pytest.approx(-0.11)
+    assert cur3.vega == pytest.approx(0.18)
+
+
+def test_refresh_existing_spreads_preserves_all_groups():
+    script_path = ROOT.parent / "screening" / "picks" / "refresh_existing_spreads.py"
+    spec = importlib.util.spec_from_file_location("refresh_existing_spreads", script_path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+
+    picks_doc = json.loads((ROOT / "config" / "stock_picks.json").read_text(encoding="utf-8"))
+    quotes_doc = {
+        "session_date": "2026-12-07",
+        "samples": 3,
+        "quotes": {
+            "NVDA": {"spread_pct": 0.015, "n": 3},
+            "NEM": {"spread_pct": 0.042, "n": 3},
+        },
+    }
+    merged, updated, total = mod.apply_live_spreads(picks_doc, quotes_doc)
+    assert updated == 2
+    assert total >= len(picks_doc["stocks"])
+    assert len(merged["stocks"]) == len(picks_doc["stocks"])
+    assert [s["symbol"] for s in merged["stocks"]] == [s["symbol"] for s in picks_doc["stocks"]]
+    nvda = next(s for s in merged["stocks"] if s["symbol"] == "NVDA")
+    assert nvda["spread_pct"] == pytest.approx(0.015)
+    assert "2026-12-07" in nvda["spread_source"]
+
+
+def test_chart_vma_and_alert_line_and_notices_tabs_node():
+    bars = [
+        {"date": f"2026-11-{i+1:02d}", "open": 100 + i, "high": 102 + i, "low": 99 + i, "close": 101 + i, "volume": 1000 + i * 100}
+        for i in range(25)
+    ]
+    enriched = annotate(bars, volume_lot=False, line=False)
+    assert enriched[4]["vma5"] is not None
+    assert enriched[19]["vma20"] is not None
+    assert enriched[24]["vma5"] == pytest.approx((3000 + 3100 + 3200 + 3300 + 3400) / 5)
+
+    node = shutil.which("node")
+    assert node
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const bars = JSON.parse(process.argv[1]);
+const sandbox = {
+  window: {},
+  location: { hash: "" },
+  addEventListener() {},
+  removeEventListener() {},
+  document: { readyState: "complete", addEventListener() {}, getElementById() { return null; } }
+};
+sandbox.window = sandbox;
+vm.runInNewContext(fs.readFileSync(process.argv[2], "utf8"), sandbox, { filename: "stock-detail.js" });
+const svg = sandbox.StockDetail.chartSvg(bars, { line: false, prev_close: 100 }, 0, {
+  w: 680, h: 320, sub: "vol", overlay: "ma",
+  refLines: [{ kind: "alert", price: 112.5, label: "预警 112.50" }]
+});
+if (!svg.includes("sd-vma5") || !svg.includes("sd-vma20")) throw new Error("missing vol MA paths");
+if (!svg.includes("sd-ref-alert") || !svg.includes("预警 112.50")) throw new Error("missing alert ref line");
+console.log("ok");
+"""
+    proc = subprocess.run(
+        [node, "-e", script, json.dumps(enriched), str(STATIC / "stock-detail.js")],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert "ok" in proc.stdout

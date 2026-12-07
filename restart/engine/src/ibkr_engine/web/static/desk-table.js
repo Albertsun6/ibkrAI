@@ -867,6 +867,9 @@
         if (ev.target && ev.target.closest && (ev.target.closest("#desk-col-modal") || ev.target.closest("[data-dt-cols-btn]"))) return;
         closeConfigModal();
       });
+      if (typeof window !== "undefined" && window.addEventListener) {
+        window.addEventListener("hashchange", closeConfigModal);
+      }
       if (!(typeof window !== "undefined" && window.DeskCore)) {
         document.addEventListener("keydown", function (ev) {
           if (ev.key === "Escape" && modal.classList.contains("on")) {

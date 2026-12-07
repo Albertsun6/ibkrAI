@@ -91,101 +91,30 @@
     root.appendChild(el);
 
     const state = {
-      symbol: initialSymbol,
-      name: initialSymbol,
-      secType: "STK",
-      last: 0,
-      bid: 0,
-      ask: 0,
-      chg: null,
-      pct: null,
-      position: null,
-      types: [],
-      tifs: [],
-      open: false,
-      side: "buy",
-      intent: "open",
-      qty: 100,
-      qtyMode: "shares",
-      qtyUsd: 0,
-      type: "LMT",
-      lmt: 0,
-      stp: 0,
-      trailMode: "pct",
-      trailVal: 2,
-      lmtOffset: 0.05,
-      tif: "DAY",
-      gtd: "",
-      rth: false,
-      childRth: false,
-      adv: false,
-      tp: false,
-      tpPx: 0,
-      sl: false,
-      slPx: 0,
-      slLmt: 0,
-      ocaTp: true,
-      ocaSl: true,
-      ocaUndOn: false,
-      ocaTpUndPx: 0,
-      ocaSlUndPx: 0,
-      ocaSlType: "STP LMT",
-      conds: [],
-      condCancel: false,
-      condIgnoreRth: false,
-      optExpirations: [],
-      optExpiry: "",
-      optRows: [],
-      optChainOpen: false,
-      optLoading: false,
-      optStrike: 0,
-      optRight: "C",
-      optBid: 0,
-      optAsk: 0,
-      optLast: 0,
-      optIv: null,
-      optDelta: null,
-      optTheta: null,
-      optGamma: null,
-      optVolume: null,
-      optOi: null,
-      optMdType: 0,
-      optQuoteAt: "",
-      optContract: null,
-      optConId: 0,
-      optAmbiguous: false,
-      optChoices: [],
-      undTrigOn: false,
-      undTrigOp: "le",
-      undTrigPx: 0,
-      tradingEnabled: true,
-      readonly: false,
-      previewId: "",
-      aiInitiated: false,
-      voiceOpen: false,
-      voiceText: "",
-      voiceMsg: "",
-      voiceSource: "ticket",
-      utterance: "",
-      rangeOpen: false,
-      rangeDraft: null,
-      rangeResult: null,
-      presetsOpen: false,
+      symbol: initialSymbol, name: initialSymbol, secType: "STK",
+      last: 0, bid: 0, ask: 0, chg: null, pct: null, position: null, types: [], tifs: [],
+      open: false, side: "buy", intent: "open", qty: 100, qtyMode: "shares", qtyUsd: 0,
+      type: "LMT", lmt: 0, stp: 0, trailMode: "pct", trailVal: 2, lmtOffset: 0.05,
+      tif: "DAY", gtd: "", rth: false, childRth: false, adv: false,
+      tp: false, tpPx: 0, sl: false, slPx: 0, slLmt: 0,
+      ocaTp: true, ocaSl: true, ocaUndOn: false, ocaTpUndPx: 0, ocaSlUndPx: 0, ocaSlType: "STP LMT",
+      conds: [], condCancel: false, condIgnoreRth: false,
+      optExpirations: [], optExpiry: "", optRows: [], optChainOpen: false, optLoading: false,
+      optStrike: 0, optRight: "C", optBid: 0, optAsk: 0, optLast: 0,
+      optIv: null, optDelta: null, optTheta: null, optGamma: null, optVolume: null, optOi: null,
+      optMdType: 0, optQuoteAt: "", optContract: null, optConId: 0, optAmbiguous: false, optChoices: [],
+      undTrigOn: false, undTrigOp: "le", undTrigPx: 0,
+      tradingEnabled: true, readonly: false, previewId: "", aiInitiated: false,
+      voiceOpen: false, voiceText: "", voiceMsg: "", voiceSource: "ticket", utterance: "",
+      rangeOpen: false, rangeDraft: null, rangeResult: null, presetsOpen: false,
       presets: {
         STK: { default_qty: 100, order_type: "LMT", tif: "DAY", outside_rth: false },
         OPT: { default_qty: 1, order_type: "LMT", tif: "DAY", outside_rth: false, price_mode: "mid" },
       },
-      roll: null,
-      busy: false,
+      roll: null, busy: false,
     };
 
-    let ctxSeq = 0;
-    let chainSeq = 0;
-    let presetSeq = 0;
-    let ctxDebounceTimer = null;
-    let rollUnsub = null;
-    let poolUsed = false;
-    let destroyed = false;
+    let ctxSeq = 0, chainSeq = 0, presetSeq = 0, ctxDebounceTimer = null, rollUnsub = null, poolUsed = false, destroyed = false;
 
     const invalidatePreview = () => { state.previewId = ""; state.aiInitiated = false; };
     const optMid = () => (state.optBid > 0 && state.optAsk > 0 ? r2((state.optBid + state.optAsk) / 2) : (state.optLast > 0 ? r2(state.optLast) : 0));
@@ -195,14 +124,7 @@
       if (!box) return;
       const g = (f) => box.querySelector(`[data-rp-f='${f}']`);
       const lowIn = g("low"), highIn = g("high"), qtyIn = g("qty"), dteIn = g("max_dte"), stIn = g("strike"), incIn = g("inc0");
-      state.rangeDraft = {
-        low: lowIn ? lowIn.value : "",
-        high: highIn ? highIn.value : "",
-        qty: qtyIn ? qtyIn.value : "1",
-        max_dte: dteIn ? dteIn.value : "5",
-        strike: stIn ? stIn.value : "",
-        inc0: !!(incIn && incIn.checked),
-      };
+      state.rangeDraft = { low: lowIn ? lowIn.value : "", high: highIn ? highIn.value : "", qty: qtyIn ? qtyIn.value : "1", max_dte: dteIn ? dteIn.value : "5", strike: stIn ? stIn.value : "", inc0: !!(incIn && incIn.checked) };
     }
 
     function activeStepSize(field, val) {
@@ -227,9 +149,7 @@
           return;
         }
       } catch (_e) {}
-      if (typeof fetch === "function") {
-        fetch("/api/options/chain/release", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: bodyStr }).catch(() => {});
-      }
+      if (typeof fetch === "function") fetch("/api/options/chain/release", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: bodyStr }).catch(() => {});
     }
 
     function onPageHide() { releasePool(); stopTimers(); }
@@ -237,9 +157,7 @@
 
     function destroy() {
       if (destroyed) return;
-      destroyed = true;
-      ctxSeq += 1; chainSeq += 1; presetSeq += 1;
-      stopTimers();
+      destroyed = true; ctxSeq += 1; chainSeq += 1; presetSeq += 1; stopTimers();
       if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("pagehide", onPageHide);
       releasePool();
       if (root._orderTicket === api) delete root._orderTicket;
@@ -1145,37 +1063,17 @@
       }
     });
 
-    const api = {
-      owner,
-      selectContract,
-      applyCanonicalPayload,
-      refresh: () => loadContext({ seedMode: "none" }),
-      destroy,
-      getState: () => Object.assign({}, state),
-      _root: root,
-    };
+    const api = { owner, selectContract, applyCanonicalPayload, refresh: () => loadContext({ seedMode: "none" }), destroy, getState: () => Object.assign({}, state), _root: root };
     root._orderTicket = api;
-
     loadPresets();
     if (!mountOpts || !mountOpts.deferSeed) loadContext({ seedMode: "default" });
     render();
     return api;
   }
 
-  function boot() {
-    if (typeof document !== "undefined" && document.querySelectorAll) {
-      document.querySelectorAll("[data-order-ticket]").forEach(mount);
-    }
-  }
-  if (typeof document !== "undefined") {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-    else boot();
-  }
+  function boot() { if (typeof document !== "undefined" && document.querySelectorAll) document.querySelectorAll("[data-order-ticket]").forEach(mount); }
+  if (typeof document !== "undefined") { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot(); }
   if (typeof window !== "undefined") {
-    window.IbkrOrderTicket = {
-      mount,
-      get: (node) => (node && node._orderTicket) || null,
-      destroy: (node) => { if (node && node._orderTicket && node._orderTicket.destroy) node._orderTicket.destroy(); },
-    };
+    window.IbkrOrderTicket = { mount, get: (node) => (node && node._orderTicket) || null, destroy: (node) => { if (node && node._orderTicket && node._orderTicket.destroy) node._orderTicket.destroy(); } };
   }
 })();
