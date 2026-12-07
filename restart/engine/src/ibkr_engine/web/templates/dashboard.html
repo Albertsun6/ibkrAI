@@ -56,10 +56,6 @@
     <div class="topbar">
       <button type="button" class="ib" id="btn-side" data-tip="收起" aria-label="收起" aria-expanded="true" aria-controls="sidenav"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path class="nav-bar" d="M7.5 4v12"/></svg></button>
       <button type="button" class="ib" id="btn-hist" title="搜索 / 最近"><svg viewBox="0 0 20 20"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5"/></svg></button>
-      <div class="books-top-slot" id="books-top-slot" hidden>
-        <span class="books-top-title" id="books-title"></span>
-        <div class="search books-top-search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="books-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"></div>
-      </div>
       <div class="top-quick" id="top-quick" aria-label="关注快捷切票"></div>
       <div class="tb-sp"></div>
       <button type="button" class="b-btn primary top-order-btn" id="btn-quick-order" title="交易 (Shift+T)" aria-label="交易 (Shift+T)"><svg class="top-order-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5L4.5 11h5l-1 6.5L15.5 9h-5z"/></svg><span>交易</span></button>
@@ -179,13 +175,15 @@
         <div class="lbody">
           <div class="center">
             <div class="titlebar">
+              <div class="tl-row" id="books-top-slot">
+                <div class="title" id="books-title">持仓</div>
+                <div class="sslot"><div class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="books-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"></div></div>
+                <div class="tools"><button type="button" class="ib sidebtn" id="books-side-btn" data-books-side data-tip="展开详情" aria-label="展开详情"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button></div>
+              </div>
               <div class="tb-row">
                 <div class="tabs" id="books-tabs"></div>
-                <div class="tools">
-                  <button type="button" class="ib" id="books-cols" data-dt-cols-btn data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button>
-                  <button type="button" class="ib" id="books-csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button>
-                  <button type="button" class="ib sidebtn" id="books-side-btn" data-books-side data-tip="展开详情" aria-label="展开详情"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button>
-                </div>
+                <button type="button" class="ib" id="books-cols" data-dt-cols-btn data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button>
+                <button type="button" class="ib" id="books-csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button>
               </div>
             </div>
             <div class="pos-ov" id="pos-overview" hidden></div>

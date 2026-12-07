@@ -145,7 +145,7 @@ const quote = { last: 190.5, chg: 2.5, pct: 1.33, delayed: false };
 const held = books.holdingsHtml(positions.filter(function (row) { return row.symbol === "AAPL"; }), function () { return quote; });
 if (held.indexOf("\u2014") >= 0) throw new Error("em dash in holdings");
 if (held.indexOf("说明") >= 0) throw new Error("note in holdings");
-["盈亏", "盈亏%", "当日盈亏", "占净值", "涨跌额", "涨跌幅", "现价", "均价"].forEach(function (label) {
+["盈亏", "盈亏%", "当日盈亏", "占净值", "涨跌额", "涨跌幅", "最新价", "均价"].forEach(function (label) {
   if (held.indexOf(label) < 0) throw new Error("missing column " + label);
 });
 if (held.indexOf("190.50") < 0 || held.indexOf("+2.50") < 0 || held.indexOf("+1.33%") < 0) throw new Error("quote " + held);

@@ -842,6 +842,7 @@
       });
       var cache = lifecycle().cache("desk-metrics", 12);
       Object.keys(metrics).forEach(function (sym) { cache.set(sym, metrics[sym]); });
+      if (window.DeskTable && DeskTable.ingestMetrics) DeskTable.ingestMetrics(metrics);
       renderBody();
       if (hashPage() === "screener") renderScreener();
       if (selected) renderDetail();
@@ -1002,15 +1003,20 @@
     if (!body) return;
     if (body.session) quoteSession = body.session;
     var flashes = [], anyChanged = false;
-    (body.rows || []).forEach(function (row) {
-      if (!row || !row.symbol) return;
-      var prev = quotes[row.symbol];
-      if (!prev || prev.last !== row.last || prev.pct !== row.pct || prev.vol !== row.vol || prev.pre !== row.pre || prev.post !== row.post || prev.night !== row.night || prev.stale !== row.stale || prev.iv !== row.iv) anyChanged = true;
-      if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: row.symbol, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
-      if (!prev) quotes[row.symbol] = row;
-      else { var m = Object.assign({}, prev); Object.keys(row).forEach(function (k) { if (row[k] != null && row[k] !== "") m[k] = row[k]; }); quotes[row.symbol] = m; }
-    });
-    (body.indices || []).forEach(function (row) { if (row && row.symbol) quotes[row.symbol] = row; });
+    if (window.DeskTable && DeskTable.ingestQuotes) {
+      var res = DeskTable.ingestQuotes(body, quotes);
+      flashes = res.flashes; anyChanged = res.anyChanged;
+    } else {
+      (body.rows || []).forEach(function (row) {
+        if (!row || !row.symbol) return;
+        var prev = quotes[row.symbol];
+        if (!prev || prev.last !== row.last || prev.pct !== row.pct || prev.vol !== row.vol || prev.pre !== row.pre || prev.post !== row.post || prev.night !== row.night || prev.stale !== row.stale || prev.iv !== row.iv) anyChanged = true;
+        if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: row.symbol, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
+        if (!prev) quotes[row.symbol] = row;
+        else { var m = Object.assign({}, prev); Object.keys(row).forEach(function (k) { if (row[k] != null && row[k] !== "") m[k] = row[k]; }); quotes[row.symbol] = m; }
+      });
+      (body.indices || []).forEach(function (row) { if (row && row.symbol) quotes[row.symbol] = row; });
+    }
     indices = body.indices || indices;
     if (body.book) book = body.book;
     var statusBar = $("desk-status");

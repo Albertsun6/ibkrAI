@@ -13,6 +13,106 @@
   var remoteLoaded = false;
   var remoteLoading = false;
   var activeModal = null;
+  var sharedQuotes = {};
+  var sharedMetrics = {};
+
+  function normSym(sym) {
+    return String(sym == null ? "" : sym).trim().toUpperCase().replace(/ /g, ".");
+  }
+
+  function ingestQuotes(bodyOrRows, mirrorMap) {
+    var rowsList = Array.isArray(bodyOrRows)
+      ? bodyOrRows
+      : (bodyOrRows && Array.isArray(bodyOrRows.rows) ? bodyOrRows.rows : []);
+    var indicesList = !Array.isArray(bodyOrRows) && bodyOrRows && Array.isArray(bodyOrRows.indices)
+      ? bodyOrRows.indices
+      : [];
+    var flashes = [];
+    var anyChanged = false;
+    rowsList.forEach(function (row) {
+      if (!row || !row.symbol) return;
+      var sym = normSym(row.symbol);
+      if (!sym) return;
+      var prev = sharedQuotes[sym] || (mirrorMap && mirrorMap[sym]) || null;
+      if (
+        !prev ||
+        prev.last !== row.last ||
+        prev.pct !== row.pct ||
+        prev.chg !== row.chg ||
+        prev.vol !== row.vol ||
+        prev.label !== row.label ||
+        prev.pre !== row.pre ||
+        prev.post !== row.post ||
+        prev.night !== row.night ||
+        prev.stale !== row.stale ||
+        prev.delayed !== row.delayed ||
+        prev.iv !== row.iv
+      ) {
+        anyChanged = true;
+      }
+      if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) {
+        flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
+      }
+      var merged = prev ? Object.assign({}, prev) : {};
+      Object.keys(row).forEach(function (k) {
+        if (row[k] != null && row[k] !== "") merged[k] = row[k];
+      });
+      merged.symbol = sym;
+      sharedQuotes[sym] = merged;
+      if (mirrorMap) mirrorMap[sym] = merged;
+    });
+    indicesList.forEach(function (row) {
+      if (!row || !row.symbol) return;
+      var sym = normSym(row.symbol);
+      if (!sym) return;
+      sharedQuotes[sym] = row;
+      if (mirrorMap) mirrorMap[sym] = row;
+    });
+    if (mirrorMap) {
+      Object.keys(sharedQuotes).forEach(function (k) {
+        if (!mirrorMap[k]) mirrorMap[k] = sharedQuotes[k];
+      });
+    }
+    return { flashes: flashes, anyChanged: anyChanged, quotes: sharedQuotes };
+  }
+
+  function getQuote(sym) {
+    var key = normSym(sym);
+    return key && sharedQuotes[key] ? sharedQuotes[key] : null;
+  }
+
+  function getQuotes() {
+    return sharedQuotes;
+  }
+
+  function ingestMetrics(mapOrRows, mirrorMap) {
+    if (Array.isArray(mapOrRows)) {
+      mapOrRows.forEach(function (row) {
+        if (!row || !row.symbol) return;
+        var sym = normSym(row.symbol);
+        if (!sym) return;
+        sharedMetrics[sym] = row;
+        if (mirrorMap) mirrorMap[sym] = row;
+      });
+    } else if (mapOrRows && typeof mapOrRows === "object") {
+      Object.keys(mapOrRows).forEach(function (k) {
+        var sym = normSym(k);
+        if (!sym || !mapOrRows[k]) return;
+        sharedMetrics[sym] = mapOrRows[k];
+        if (mirrorMap) mirrorMap[sym] = mapOrRows[k];
+      });
+    }
+    return sharedMetrics;
+  }
+
+  function getMetric(sym) {
+    var key = normSym(sym);
+    return key && sharedMetrics[key] ? sharedMetrics[key] : null;
+  }
+
+  function getMetrics() {
+    return sharedMetrics;
+  }
 
   function esc(value) {
     if (typeof window !== "undefined" && window.DeskCore) return window.DeskCore.esc(value);
@@ -356,6 +456,7 @@
     opts = opts || {};
     var widthFn = typeof opts.colWidth === "function" ? opts.colWidth : null;
     var styleFn = typeof opts.colStyle === "function" ? opts.colStyle : null;
+    var rightCol = opts.rightCol || null;
     var leftOff = 0;
     var sum = 0;
     var html = "<tr>" + (cols || []).map(function (col) {
@@ -376,12 +477,255 @@
         + (cls.length ? ' class="' + cls.join(" ") + '"' : "")
         + ' aria-sort="' + aria + '" style="' + style + '">'
         + esc(col.t + mark) + rz + "</th>";
-    }).join("") + "</tr>";
+    }).join("");
+    if (rightCol) {
+      var rw = Number(rightCol.w) || 140;
+      sum += rw;
+      var rCls = rightCol.cls || "l picks-act";
+      html += '<th data-k="' + esc(rightCol.k || "act") + '" class="' + esc(rCls) + '" style="width:' + rw + "px;min-width:" + rw + 'px">' + esc(rightCol.t || "交易") + "</th>";
+    }
+    html += "</tr>";
     if (opts.tableEl && opts.tableEl.style) {
       opts.tableEl.style.width = sum + "px";
     }
     return html;
   }
+
+  function renderBodyHtml(rows, cols, state, opts) {
+    opts = opts || {};
+    var widthFn = typeof opts.colWidth === "function" ? opts.colWidth : null;
+    var styleFn = typeof opts.colStyle === "function" ? opts.colStyle : null;
+    var renderCell = typeof opts.renderCell === "function" ? opts.renderCell : null;
+    var rowAttrsFn = typeof opts.rowAttrs === "function" ? opts.rowAttrs : null;
+    var rightCol = opts.rightCol || null;
+    return (rows || []).map(function (row, idx) {
+      var leftOff = 0;
+      var attrs = rowAttrsFn ? (rowAttrsFn(row, idx) || {}) : {};
+      var attrBits = [];
+      if (attrs.symbol != null && attrs.symbol !== "") attrBits.push('data-symbol="' + esc(attrs.symbol) + '"');
+      if (attrs.rowKey) attrBits.push('data-row-key="' + esc(attrs.rowKey) + '"');
+      if (attrs.isOption) attrBits.push('data-opt="1"');
+      if (attrs.className) attrBits.push('class="' + esc(attrs.className) + '"');
+      var cellsHtml = (cols || []).map(function (col) {
+        var w = colWidth(col, state, widthFn);
+        var style = styleFn
+          ? styleFn(col, leftOff, w)
+          : "width:" + w + "px;min-width:" + w + "px" + (col.stk ? ";left:" + leftOff + "px" : "");
+        if (col.stk) leftOff += w;
+        var cell = renderCell ? renderCell(row, col, w, style) : null;
+        var cls = [];
+        if (col.l) cls.push("l");
+        else cls.push("num");
+        if (col.stk) cls.push("stk", "s" + col.stk);
+        if (cell && cell.extraCls) cls.push(cell.extraCls);
+        var inner = cell && typeof cell === "object" ? (cell.html != null ? cell.html : "") : (cell != null ? String(cell) : "");
+        return '<td data-k="' + esc(col.k) + '"' + (cls.length ? ' class="' + cls.join(" ") + '"' : "") + ' style="' + style + '">' + inner + "</td>";
+      }).join("");
+      var rightHtml = "";
+      if (rightCol) {
+        var rw = Number(rightCol.w) || 140;
+        var rCls = rightCol.cls || "l picks-act";
+        var rInner = typeof rightCol.html === "function" ? rightCol.html(row, idx) : "";
+        rightHtml = '<td data-k="' + esc(rightCol.k || "act") + '" class="' + esc(rCls) + '" style="width:' + rw + "px;min-width:" + rw + 'px">' + rInner + "</td>";
+      }
+      return "<tr" + (attrBits.length ? " " + attrBits.join(" ") : "") + ">" + cellsHtml + rightHtml + "</tr>";
+    }).join("");
+  }
+
+  function flashPriceCell(tbodySelector, symbol, dir) {
+    if (typeof document === "undefined" || !symbol) return;
+    var sym = normSym(symbol);
+    var sel = tbodySelector + ' tr[data-symbol="' + sym + '"]:not(.tot):not(.grp-parent):not([data-opt="1"]) td[data-k="last"]';
+    var nodes = document.querySelectorAll ? document.querySelectorAll(sel) : null;
+    if ((!nodes || !nodes.length) && document.querySelector) {
+      var single = document.querySelector(tbodySelector + ' tr[data-symbol="' + sym + '"] td[data-k="last"]');
+      if (single) nodes = [single];
+    }
+    if (!nodes || !nodes.length) return;
+    for (var i = 0; i < nodes.length; i += 1) {
+      var td = nodes[i];
+      if (!td || !td.classList) continue;
+      td.classList.remove("td-flash-up", "td-flash-down");
+      void td.offsetWidth;
+      td.classList.add(dir > 0 ? "td-flash-up" : "td-flash-down");
+    }
+  }
+
+  function cellClsOf(value) {
+    if (value == null || value === "" || isNaN(Number(value))) return "";
+    var n = Number(value);
+    if (n > 0) return "up";
+    if (n < 0) return "down";
+    return "";
+  }
+
+  function cellPriceTone(q) {
+    q = q || {};
+    if (q.stale) return "dly";
+    var tone = cellClsOf(q.pct);
+    if (q.delayed) tone = (tone + " dly").trim();
+    return tone;
+  }
+
+  function cellFmtNum(value, digits) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtFixed) {
+      return window.DeskCore.fmtFixed(value, digits);
+    }
+    if (value == null || value === "" || isNaN(Number(value))) return MISSING;
+    return Number(value).toFixed(digits);
+  }
+
+  function cellFmtPct(value) {
+    if (value == null || value === "" || isNaN(Number(value))) return MISSING;
+    var n = Math.round(Number(value) * 100) / 100;
+    if (n === 0) return "0.00%";
+    return (n > 0 ? "+" : "-") + Math.abs(n).toFixed(2) + "%";
+  }
+
+  function cellFmtChg(value) {
+    if (value == null || value === "" || isNaN(Number(value))) return MISSING;
+    var n = Number(value);
+    var body = Math.abs(n).toFixed(2);
+    if (n > 0) return "+" + body;
+    if (n < 0) return "-" + body;
+    return body;
+  }
+
+  function cellFmtVol(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtVol) {
+      return window.DeskCore.fmtVol(value);
+    }
+    if (value == null || value === "" || isNaN(Number(value))) return MISSING;
+    var n = Number(value);
+    if (n >= 1e8) return (n / 1e8).toFixed(2) + " 亿";
+    if (n >= 1e4) return (n / 1e4).toFixed(2) + " 万";
+    return String(Math.round(n));
+  }
+
+  function cellFmtPriceWithSession(q, fallbackPx) {
+    if (q && q.last != null && q.last !== "" && !isNaN(Number(q.last))) {
+      var tag = !q.stale && q.label && q.label !== "盘中" ? " " + q.label : "";
+      return cellFmtNum(q.last, 2) + tag;
+    }
+    if (fallbackPx != null && fallbackPx !== "" && isFinite(Number(fallbackPx))) {
+      return cellFmtNum(fallbackPx, 2);
+    }
+    return MISSING;
+  }
+
+  function cellDerived(sym, key, m, q) {
+    m = m || getMetric(sym) || {};
+    q = q || getQuote(sym) || {};
+    if (key === "turn") {
+      if (q.vol == null || !m.shares) return null;
+      return Number(q.vol) / Number(m.shares) * 100;
+    }
+    if (key === "vr") {
+      if (q.vol == null || !m.avg_vol) return null;
+      return Number(q.vol) / Number(m.avg_vol);
+    }
+    if (key === "cap") {
+      if (m.mcap) return Number(m.mcap);
+      if (q.last != null && m.shares) return Number(q.last) * Number(m.shares);
+      return null;
+    }
+    if (key === "iv") {
+      if (q.iv != null && q.iv !== "" && !isNaN(Number(q.iv))) return Number(q.iv);
+      if (m.iv != null && m.iv !== "" && !isNaN(Number(m.iv))) return Number(m.iv);
+      return null;
+    }
+    return null;
+  }
+
+  function sharedMarketCell(sym, key, m, q) {
+    m = m || getMetric(sym) || {};
+    q = q || getQuote(sym) || {};
+    var sessMap = { prePct: "pre_pct", preChg: "pre_chg", postPct: "post_pct", postChg: "post_chg", nightPct: "night_pct", nightChg: "night_chg" };
+    if (key === "last") return { text: cellFmtPriceWithSession(q, null), cls: cellPriceTone(q), sortVal: q.last == null ? null : Number(q.last) };
+    if (key === "pct") return { text: cellFmtPct(q.pct), cls: cellPriceTone(q), sortVal: q.pct == null ? null : Number(q.pct) };
+    if (key === "chg") return { text: cellFmtChg(q.chg), cls: cellPriceTone(q), sortVal: q.chg == null ? null : Number(q.chg) };
+    if (key === "vol") return { text: cellFmtVol(q.vol), cls: "", sortVal: q.vol == null ? null : Number(q.vol) };
+    if (key === "amt") return { text: cellFmtVol(q.amt), cls: "", sortVal: q.amt == null ? null : Number(q.amt) };
+    if (key === "high" || key === "low" || key === "open" || key === "prev" || key === "pre" || key === "post" || key === "night") {
+      return { text: q[key] == null ? MISSING : cellFmtNum(q[key], 2), cls: "", sortVal: q[key] == null ? null : Number(q[key]) };
+    }
+    if (sessMap[key]) {
+      var sv = q[sessMap[key]];
+      var isPct = key.slice(-3) === "Pct";
+      return { text: isPct ? cellFmtPct(sv) : cellFmtChg(sv), cls: cellClsOf(sv), sortVal: sv == null ? null : Number(sv) };
+    }
+    if (key === "turn") {
+      var tv = cellDerived(sym, "turn", m, q);
+      return { text: tv == null ? MISSING : cellFmtNum(tv, 2) + "%", cls: "", sortVal: tv };
+    }
+    if (key === "vr") {
+      var vrv = cellDerived(sym, "vr", m, q);
+      return { text: vrv == null ? MISSING : cellFmtNum(vrv, 2), cls: "", sortVal: vrv };
+    }
+    if (key === "cap") {
+      var capv = cellDerived(sym, "cap", m, q);
+      return { text: capv == null ? MISSING : cellFmtVol(capv), cls: "", sortVal: capv };
+    }
+    if (key === "pe") return { text: m.pe == null ? MISSING : cellFmtNum(m.pe, 2), cls: "", sortVal: m.pe == null ? null : Number(m.pe) };
+    if (key === "pb") return { text: m.pb == null || Number(m.pb) <= 0 ? MISSING : cellFmtNum(m.pb, 2), cls: "", sortVal: m.pb == null ? null : Number(m.pb) };
+    if (key === "dy") return { text: m.dy == null || Number(m.dy) < 0 ? MISSING : cellFmtNum(m.dy, 2) + "%", cls: "", sortVal: m.dy == null ? null : Number(m.dy) };
+    if (key === "iv") {
+      var ivv = cellDerived(sym, "iv", m, q);
+      return { text: ivv == null ? MISSING : cellFmtNum(ivv, 1) + "%", cls: "", sortVal: ivv };
+    }
+    if (key === "iv_rank") return { text: m.iv_rank == null ? MISSING : cellFmtNum(m.iv_rank, 0) + "%", cls: "", sortVal: m.iv_rank == null ? null : Number(m.iv_rank) };
+    if (key === "adr20" || key === "atr20") return { text: m[key] == null ? MISSING : cellFmtNum(m[key], 2) + "%", cls: "", sortVal: m[key] == null ? null : Number(m[key]) };
+    if (key === "rvol") return { text: m.rvol == null ? MISSING : cellFmtNum(m.rvol, 2) + "x", cls: "", sortVal: m.rvol == null ? null : Number(m.rvol) };
+    if (key === "rs") return { text: m.rs == null ? MISSING : String(Math.round(Number(m.rs))), cls: "", sortVal: m.rs == null ? null : Number(m.rs) };
+    if (key === "adv_usd") return { text: cellFmtVol(m.adv_usd), cls: "", sortVal: m.adv_usd == null ? null : Number(m.adv_usd) };
+    if (key === "liq_score") return { text: m.liq_score == null ? MISSING : String(Math.round(Number(m.liq_score))), cls: "", sortVal: m.liq_score == null ? null : Number(m.liq_score) };
+    if (key === "spread_pct") {
+      if (m.spread_pct == null || m.spread_pct === "" || isNaN(Number(m.spread_pct))) return { text: MISSING, cls: "", sortVal: null };
+      var sp = Number(m.spread_pct);
+      return { text: (sp < 0.1 ? cellFmtNum(sp, 3) : cellFmtNum(sp, 2)) + "%", cls: "", sortVal: sp };
+    }
+    return { text: MISSING, cls: "", sortVal: null };
+  }
+
+  function tradeActionsHtml(mode, opts) {
+    opts = opts || {};
+    if (mode === "positions") {
+      var row = opts.row;
+      if (!row || row.is_total || row._isGroup) return "";
+      return '<span class="pos-acts">' +
+        '<button type="button" class="pos-btn close" data-book-act="close">平仓</button>' +
+        '<button type="button" class="pos-btn buy" data-book-act="buy">买</button>' +
+        '<button type="button" class="pos-btn sell" data-book-act="sell">卖</button>' +
+        '<button type="button" class="pos-btn opt" data-book-act="opt">期权</button>' +
+        "</span>";
+    }
+    var sym = esc(normSym(opts.symbol));
+    var mvBtns = opts.showMove
+      ? '<span class="picks-mv">' +
+        '<button type="button" class="row-mv" data-follow-move="-1" data-mv-sym="' + sym + '" title="上移">↑</button>' +
+        '<button type="button" class="row-mv" data-follow-move="1" data-mv-sym="' + sym + '" title="下移">↓</button>' +
+        "</span>"
+      : "";
+    return '<span class="pos-acts">' +
+      '<button type="button" class="pos-btn buy" data-picks-trade="buy" data-trade-sym="' + sym + '">买</button>' +
+      '<button type="button" class="pos-btn sell" data-picks-trade="sell" data-trade-sym="' + sym + '">卖</button>' +
+      '<button type="button" class="pos-btn opt" data-picks-trade="opt" data-trade-sym="' + sym + '">期权</button>' +
+      mvBtns +
+      "</span>";
+  }
+
+  var CELLS_API = {
+    clsOf: cellClsOf,
+    priceTone: cellPriceTone,
+    fmtNum: cellFmtNum,
+    fmtPct: cellFmtPct,
+    fmtChg: cellFmtChg,
+    fmtVol: cellFmtVol,
+    fmtPriceWithSession: cellFmtPriceWithSession,
+    derived: cellDerived,
+    sharedMarketCell: sharedMarketCell,
+    tradeActionsHtml: tradeActionsHtml,
+  };
 
   function sortRows(rows, col, st) {
     if (!col || !st || !st.dir) return (rows || []).slice();
@@ -914,7 +1258,7 @@
 
       // 2) 表头拖拽换序
       var th = event.target && event.target.closest ? event.target.closest("th[data-k]") : null;
-      if (!th || th.classList.contains("stk")) return;
+      if (!th || th.classList.contains("stk") || th.getAttribute("data-k") === "act") return;
       var drag = { k: th.getAttribute("data-k"), x: event.clientX, on: false, over: null, side: "l" };
       function clearDrop() {
         if (drag.over && drag.over.classList) drag.over.classList.remove("dt-th-drop-l", "dt-th-drop-r");
@@ -928,7 +1272,7 @@
         if (!drag.on || !document.elementFromPoint) return;
         var hit = document.elementFromPoint(ev.clientX, ev.clientY);
         var cand = hit && hit.closest ? hit.closest("th[data-k]") : null;
-        if (!cand || cand === th || cand.classList.contains("stk")) { clearDrop(); return; }
+        if (!cand || cand === th || cand.classList.contains("stk") || cand.getAttribute("data-k") === "act") { clearDrop(); return; }
         var rect = cand.getBoundingClientRect ? cand.getBoundingClientRect() : null;
         var side = rect && ev.clientX > rect.left + rect.width / 2 ? "r" : "l";
         if (cand !== drag.over || side !== drag.side) {
@@ -947,7 +1291,7 @@
         if (!drag.on) return;
         var hit = document.elementFromPoint ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
         var targetTh = hit && hit.closest ? hit.closest("th[data-k]") : null;
-        if (!targetTh || targetTh.classList.contains("stk")) return;
+        if (!targetTh || targetTh.classList.contains("stk") || targetTh.getAttribute("data-k") === "act") return;
         var toKey = targetTh.getAttribute("data-k");
         if (!toKey || toKey === drag.k) return;
         var st = getState(pageId, schema);
@@ -1033,6 +1377,15 @@
     ariaSort: ariaSort,
     colWidth: colWidth,
     renderHeaderHtml: renderHeaderHtml,
+    renderBodyHtml: renderBodyHtml,
+    flashPriceCell: flashPriceCell,
+    ingestQuotes: ingestQuotes,
+    getQuote: getQuote,
+    getQuotes: getQuotes,
+    ingestMetrics: ingestMetrics,
+    getMetric: getMetric,
+    getMetrics: getMetrics,
+    cells: CELLS_API,
     sortRows: sortRows,
     fmtQty: fmtQty,
     fmtMoney: fmtMoney,
