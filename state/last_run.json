@@ -2284,7 +2284,7 @@
  "intraday_range_should_push": true,
  "state_commit_body": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
  "last_report_commit": "de2ceb88730dd6c4c7fcd35263f646b42a86f572",
- "intraday_news_state_tip": "039406d5032a6f30f8a6da615faf9b2776bcc713",
+ "intraday_news_state_tip": "e1e820d8dd970a3f597d6d3775b3210e87e711b0",
  "premarket_news_machines": {
   "mac_mini": "offline",
   "macbook": "online this run; did not use or restart MacBook Gateway (engine lives on Mac mini)",
@@ -2555,7 +2555,7 @@
  "run_hkt": "2026-12-08T00:53+08:00",
  "premarket_news_state_tip": "878b071bb0ddeea1c10381c10d8555469006741c",
  "premarket_news_state_commit_body": "69b828e078a292a20a88a459fd3de46879912236",
- "state_tip": "039406d5032a6f30f8a6da615faf9b2776bcc713",
+ "state_tip": "e1e820d8dd970a3f597d6d3775b3210e87e711b0",
  "date": "2026-12-07",
  "trigger_utc": "2026-12-07T16:43:07.735Z",
  "pushed": true,
@@ -4436,7 +4436,7 @@
  "intraday_news_state_body": "587a646717e6cf426eac141873885c8adfd9aff5",
  "intraday_news_tip_body": "9d5d74b991acb5537e2acb997e0ce3c86606ca5e",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
- "intraday_news_tip": "039406d5032a6f30f8a6da615faf9b2776bcc713",
+ "intraday_news_tip": "e1e820d8dd970a3f597d6d3775b3210e87e711b0",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
  "intraday_news_first_slot_2026_11_26": {
   "trigger": "2026-11-26T14:41:49.343Z",
@@ -5508,6 +5508,7 @@
   "major_macro_event": "none new; SPCX 8-K already SHORT in premarket, CONT; FR PI 2026-24970 section 907 determination recorded not raised; BLS December schedule calendar update recorded not raised; already-SHORT macros CONT",
   "report_commit": "47a48e9cd005c0e3793f265874306496590a4134",
   "state_body": "587a646717e6cf426eac141873885c8adfd9aff5",
-  "tip_body": "9d5d74b991acb5537e2acb997e0ce3c86606ca5e"
+  "tip_body": "9d5d74b991acb5537e2acb997e0ce3c86606ca5e",
+  "tip": "e1e820d8dd970a3f597d6d3775b3210e87e711b0"
  }
 }
