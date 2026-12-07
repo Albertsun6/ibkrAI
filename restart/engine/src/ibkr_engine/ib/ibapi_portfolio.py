@@ -169,6 +169,7 @@ class IbapiPortfolioMixin:
                     fields["realized_day"] = realized_n
                 fields["day_open_qty"] = self._day_open_qty_locked(int(con_id), float(prev.qty or 0))
                 self._positions[key] = self._copy_pos(prev, **fields)
+        self._notify_market_dirty()
 
     def _open_account_updates(self, now: float) -> None:
         if self._acct_updates_subscribed:
@@ -328,6 +329,7 @@ class IbapiPortfolioMixin:
                 self._replace_pnl(cushion=parse_cushion(number))
             elif tag in ACCOUNT_NUMBER_TAGS:
                 self._account_extra[tag] = number
+        self._notify_market_dirty()
 
     def _on_tick(self, req_id: int, tick_type: int, price: float) -> None:
         if int(tick_type) == TICK_OPTION_IMPLIED_VOL:
@@ -396,6 +398,7 @@ class IbapiPortfolioMixin:
             if tick_type in (TICK_LAST, TICK_DELAYED_LAST) and price > 0:
                 self._stamp_session_locked(symbol, price, req_id=req_id)
             self._revalue_positions_locked()
+        self._notify_market_dirty()
 
     def _store_overnight_tick_locked(self, req_id: int, tick_type: int, price: float, delayed_tick: bool) -> None:
         """夜盘和 SMART 分开存。不写进持仓现价，避免夜盘 last 盖住盘中收盘。"""
@@ -511,6 +514,7 @@ class IbapiPortfolioMixin:
             prev = bucket.get(symbol)
             base = prev or Quote(symbol, 0, 0.0)
             bucket[symbol] = replace(base, **{field: float(size), "ts": datetime.now(timezone.utc)})
+        self._notify_market_dirty()
 
     def overnight_quotes(self) -> list[Quote]:
         with self._lock:
@@ -658,10 +662,12 @@ class IbapiPortfolioMixin:
                 )
         if removed:
             self._sync_pnl_single()
+            self._notify_market_dirty(force=True)
             return
         if extra["sec_type"] == "OPT":
             self._maybe_subscribe_greeks(con_id, contract)
         self._sync_pnl_single()
+        self._notify_market_dirty()
 
     def _maybe_subscribe_greeks(self, con_id: int, contract: Any) -> None:
         if con_id in self._greeks_req.values():
@@ -766,3 +772,4 @@ class IbapiPortfolioMixin:
                     day_open_qty=self._day_open_qty_locked(con_id, qty),
                 )
         self._sync_pnl_single()
+        self._notify_market_dirty()

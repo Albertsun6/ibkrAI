@@ -196,7 +196,9 @@
     if (!row || !window.DeskLongbridge) return;
     var html = DeskLongbridge.factsHtml(ctx.detailCtx(row));
     var listFacts = document.getElementById("desk-detail-facts");
-    if (listFacts && row.symbol === ctx.getSelected() && ctx.isListHash(ctx.hashPage()) && !ctx.stockSymbol()) listFacts.innerHTML = html;
+    var isListActive = row.symbol === ctx.getSelected() && ctx.isListHash(ctx.hashPage());
+    var isSharedActive = !!(ctx.getSharedDetailSym && row.symbol === ctx.getSharedDetailSym() && ctx.isBooksHash(ctx.hashPage()));
+    if (listFacts && (isListActive || isSharedActive) && !ctx.stockSymbol()) listFacts.innerHTML = html;
     var stockFacts = document.getElementById("s-detail-facts");
     if (stockFacts && row.symbol === ctx.stockSymbol()) stockFacts.innerHTML = html;
   }
@@ -289,6 +291,21 @@
       ctx.abortDetailFetch();
       ctx.releaseDetailWatch();
     });
+    if (!window.__DESK_TEST) {
+      var mMap = ctx.getMetrics ? ctx.getMetrics() : null;
+      if (mMap && !Object.keys(mMap).length && ctx.loadMetrics) {
+        var nowM = Date.now();
+        if (!openDetail._metricsAt || nowM - openDetail._metricsAt > 10000) {
+          openDetail._metricsAt = nowM;
+          ctx.loadMetrics(null);
+        }
+      }
+      var detMap = ctx.getStockDetails ? ctx.getStockDetails() : {};
+      var qCur = (ctx.getQuotes ? ctx.getQuotes()[symbol] : null) || {};
+      if (ctx.loadStockAnalysis && (!detMap[symbol] || qCur.open == null)) {
+        ctx.loadStockAnalysis(symbol);
+      }
+    }
     if (!ctx.getSharedDetailSym() && !ctx.isBooksHash(ctx.hashPage())) {
       if (window.__DESK_TEST) ctx.syncPresence();
       else {

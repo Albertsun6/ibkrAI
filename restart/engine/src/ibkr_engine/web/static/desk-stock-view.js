@@ -40,6 +40,10 @@
         ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + "</div>";
     }
     ctx.paintDetailFacts(row);
+    if (ctx.getDTab && ctx.getDTab() === "行情") {
+      var market = $("desk-detail-body");
+      if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+    }
   }
 
   function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, ctx) {

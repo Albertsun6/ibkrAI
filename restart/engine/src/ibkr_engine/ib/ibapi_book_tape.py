@@ -705,6 +705,7 @@ class IbapiBookTapeMixin:
         if reap_stale:
             self._reap_zombie_tape(int(req_id))
             return
+        self._notify_market_dirty()
 
     def _on_tape(
         self,
@@ -791,9 +792,26 @@ class IbapiBookTapeMixin:
                 del self._book_ticks[60:]
                 self._book_available = True
                 self._book_reason = ""
+                if regular and sym:
+                    prev_q = self._quotes.get(sym)
+                    if prev_q is None or not prev_q.delayed:
+                        now_utc = datetime.now(timezone.utc)
+                        base_q = prev_q or Quote(sym, 0, 0.0, market_data_type=MKT_DATA_LIVE)
+                        next_high = max(base_q.high, price) if base_q.high > 0 else base_q.high
+                        next_low = min(base_q.low, price) if base_q.low > 0 else base_q.low
+                        self._quotes[sym] = replace(
+                            base_q,
+                            last=price,
+                            high=next_high,
+                            low=next_low,
+                            ts=now_utc,
+                        )
+                        self._stamp_session_locked(sym, price)
+                        self._revalue_positions_locked()
         if reap_stale:
             self._reap_zombie_tape(int(req_id))
             return
+        self._notify_market_dirty()
 
     def _note_book_error(
         self, req_id: int | None, code: int, message: str, *, now: float | None = None

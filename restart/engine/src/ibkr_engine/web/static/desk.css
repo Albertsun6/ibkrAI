@@ -1154,6 +1154,7 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
 .bs.lb-bs-empty .s { color: var(--c-text); }
 .lb-depth { font-size: var(--fs-base); }
 .lb-tape { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 12px 8px; font-size: var(--fs-detail); }
+.lb-tape.lb-tape-empty { grid-template-columns: minmax(0, 1fr); color: var(--c-text-2); }
 .lb-tape.lb-tape-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
 .lb-tape-col { display: grid; grid-template-columns: auto 1fr auto auto; gap: 4px; align-items: center; }
 .lb-tape-col .t { color: var(--c-text-2); }
@@ -1469,6 +1470,7 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
 }
 .desk-app .lb-bbo .q,
 .desk-app .lb-bbo .mid { letter-spacing: 0; }
+.desk-app .lb-bbo .mid { text-align: center; color: var(--c-text-2); }
 
 .desk-app .bs {
   position: relative;
