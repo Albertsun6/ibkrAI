@@ -4433,7 +4433,7 @@
   "christmas": "2026-12-25 closed"
  },
  "last_intraday_news_report_commit": "47a48e9cd005c0e3793f265874306496590a4134",
- "intraday_news_state_body": "5853d9460fe3450a2e4c87a2551720d13d64e7c9",
+ "intraday_news_state_body": "587a646717e6cf426eac141873885c8adfd9aff5",
  "intraday_news_tip_body": "51be66c8963ddded315082a7b879dab85166da86",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
  "intraday_news_tip": "039406d5032a6f30f8a6da615faf9b2776bcc713",
@@ -5506,6 +5506,7 @@
   "lateMinutes": 0,
   "report_path": "reports/2026-12-07/intraday-news.md",
   "major_macro_event": "none new; SPCX 8-K already SHORT in premarket, CONT; FR PI 2026-24970 section 907 determination recorded not raised; BLS December schedule calendar update recorded not raised; already-SHORT macros CONT",
-  "report_commit": "47a48e9cd005c0e3793f265874306496590a4134"
+  "report_commit": "47a48e9cd005c0e3793f265874306496590a4134",
+  "state_body": "587a646717e6cf426eac141873885c8adfd9aff5"
  }
 }
