@@ -4473,7 +4473,7 @@
  },
  "last_intraday_news_report_commit": "c5c8a03265ed895483a95cdd5961417b3740b5d7",
  "intraday_news_state_body": "49fbf52b722e2a418c10dbf989989578830100e9",
- "intraday_news_tip_body": "d4b5e0a1f4c5194a9aec881a1cfcebd8d1b04e67",
+ "intraday_news_tip_body": "f52153bbc972008842dfe24e582670b9e428a2d5",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
  "intraday_news_tip": "150d6ae6cf0f325bc61987732343a7bf486a2b43",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
@@ -5629,6 +5629,7 @@
   "report_path": "reports/2026-12-07/intraday-news.md",
   "major_macro_event": "none new; SPCX 8-K already SHORT in premarket, CONT; FR PI 2026-24970 and BLS December schedule already recorded in third slot, CONT; LLY 8-K and OKLO 144 already recorded as picks in fourth slot, CONT; JPM 424B2 x11 (9 new) and FR PI 2026-24997 routine presidential pardon recorded not raised; already-SHORT macros CONT",
   "report_commit": "c5c8a03265ed895483a95cdd5961417b3740b5d7",
-  "state_body": "49fbf52b722e2a418c10dbf989989578830100e9"
+  "state_body": "49fbf52b722e2a418c10dbf989989578830100e9",
+  "tip_body": "f52153bbc972008842dfe24e582670b9e428a2d5"
  }
 }
