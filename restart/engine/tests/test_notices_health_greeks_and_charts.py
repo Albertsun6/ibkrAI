@@ -167,6 +167,100 @@ def test_refresh_existing_spreads_preserves_all_groups():
     assert "2026-12-07" in nvda["spread_source"]
 
 
+def test_refresh_existing_spreads_ibkr_sampler_batches_and_releases_lease():
+    script_path = ROOT.parent / "screening" / "picks" / "refresh_existing_spreads.py"
+    spec = importlib.util.spec_from_file_location("refresh_existing_spreads_ibkr", script_path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+
+    calls: list[tuple[str, str, dict | None]] = []
+    sample_idx = {"NVDA": 0, "AAPL": 0, "JPM": 0}
+    series = {
+        "NVDA": [(100.00, 100.02), (100.00, 100.01), (100.00, 100.03)],
+        "AAPL": [(200.00, 200.04), (200.00, 200.02), (200.00, 200.06)],
+        "JPM": [(300.00, 300.30), (300.00, 300.15), (300.00, 300.45)],
+    }
+
+    def fake_http(url: str, *, method: str = "GET", payload: dict | None = None, timeout: float = 8.0):
+        calls.append((method, url, payload))
+        if method == "POST" and url.endswith("/api/picks/presence"):
+            return {"ok": True}
+        if method == "GET" and "/api/picks/quotes" in url:
+            if "symbols=" not in url:
+                return {
+                    "ok": True,
+                    "connected": True,
+                    "session": {"kind": "rth", "closed": False, "trade_date": "2026-12-07"},
+                    "rows": [],
+                }
+            rows = []
+            for sym in ("NVDA", "AAPL", "JPM", "DEL"):
+                if sym in url:
+                    if sym == "DEL":
+                        rows.append({"symbol": "DEL", "bid": 10.0, "ask": 10.01, "delayed": True, "stale": False})
+                    else:
+                        idx = sample_idx[sym]
+                        sample_idx[sym] += 1
+                        b, a = series[sym][idx]
+                        rows.append({"symbol": sym, "bid": b, "ask": a, "delayed": False, "stale": False})
+            return {"ok": True, "connected": True, "rows": rows}
+        raise AssertionError(f"unexpected call: {method} {url}")
+
+    qdoc = mod.sample_ibkr_engine_quotes(
+        ["NVDA", "AAPL", "DEL", "JPM"],
+        batch_size=2,
+        warmup_s=0.0,
+        samples=3,
+        sample_gap_s=0.0,
+        batch_cooldown_s=0.0,
+        http_json_fn=fake_http,
+        sleep_fn=lambda _: None,
+    )
+    assert qdoc["source"] == "ibkr"
+    assert qdoc["session_date"] == "2026-12-07"
+    assert qdoc["market_states"] == ["REGULAR"]
+    assert "DEL" not in qdoc["quotes"]
+    assert qdoc["quotes"]["NVDA"]["spread_pct"] == pytest.approx((0.02 / 100.01) * 100.0, rel=1e-4)
+    assert qdoc["quotes"]["AAPL"]["spread_pct"] == pytest.approx((0.04 / 200.02) * 100.0, rel=1e-4)
+    assert qdoc["quotes"]["JPM"]["spread_pct"] == pytest.approx((0.30 / 300.15) * 100.0, rel=1e-4)
+
+    presence_posts = [p for m, u, p in calls if m == "POST" and u.endswith("/api/picks/presence")]
+    assert [bool(p["active"]) for p in presence_posts] == [True, False, True, False]
+    assert all(p["tab_id"] == mod.SAMPLER_TAB_ID for p in presence_posts)
+
+    # 异常中断时 finally 仍必须释放 active=False 租约
+    release_seen: list[bool] = []
+
+    def boom_http(url: str, *, method: str = "GET", payload: dict | None = None, timeout: float = 8.0):
+        if method == "GET" and "symbols=" not in url:
+            return {"ok": True, "connected": True, "session": {"kind": "rth", "closed": False, "trade_date": "2026-12-07"}}
+        if method == "POST" and url.endswith("/api/picks/presence"):
+            release_seen.append(bool((payload or {}).get("active")))
+            return {"ok": True}
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        mod.sample_ibkr_engine_quotes(
+            ["NVDA"],
+            warmup_s=0.0,
+            samples=1,
+            sample_gap_s=0.0,
+            http_json_fn=boom_http,
+            sleep_fn=lambda _: None,
+        )
+    assert release_seen == [True, False]
+
+    # apply_live_spreads 对 source="ibkr" 使用 IBKR 盘中实时报价标签
+    merged, updated, total = mod.apply_live_spreads(
+        {"stocks": [{"symbol": "NVDA", "spread_pct": 0.9, "spread_source": "旧"}], "watchlist": []},
+        qdoc,
+    )
+    assert updated == 1 and total == 1
+    assert "IBKR 盘中实时报价" in merged["stocks"][0]["spread_source"]
+    assert "IBKR 盘中实时报价" in merged["spread_status"]
+
+
 def test_chart_vma_and_alert_line_and_notices_tabs_node():
     bars = [
         {"date": f"2026-11-{i+1:02d}", "open": 100 + i, "high": 102 + i, "low": 99 + i, "close": 101 + i, "volume": 1000 + i * 100}
