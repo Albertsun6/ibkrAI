@@ -84,7 +84,7 @@ def register_orders_routes(
         return engine.order_ticket_status()
 
     @app.get("/api/order-ticket/context")
-    def api_order_ticket_context(
+    async def api_order_ticket_context(
         request: Request,
         symbol: str = "",
         sec_type: str = "STK",
@@ -92,17 +92,20 @@ def register_orders_routes(
         strike: float = 0.0,
         right: str = "",
         con_id: int = 0,
+        one_shot: bool = False,
     ):
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
-        return engine.order_ticket_context(
+        return await asyncio.to_thread(
+            engine.order_ticket_context,
             symbol,
             sec_type=sec_type,
             expiry=expiry,
             strike=strike,
             right=right,
             con_id=con_id,
+            one_shot=one_shot,
         )
 
     @app.get("/api/order-ticket/presets")

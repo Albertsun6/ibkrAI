@@ -132,8 +132,16 @@ class _FakeGws:
 
 
 def test_detail_feed_sync_200_no_ghost_inflight_and_long_backoff():
+    from ibkr_engine.ib.detail_feed import BACKOFF_NO_SEC_DEF_PERSIST_SEC
+
     now_box = [100.0]
-    feed = DetailFeed(None, clock=lambda: now_box[0], wall=lambda: 1700000000.0)
+    wall_box = [1700000000.0]
+    feed = DetailFeed(
+        None,
+        clock=lambda: now_box[0],
+        wall=lambda: wall_box[0],
+        secdef_healthy=lambda: False,
+    )
     rec = _FakeRecv(feed, sync_error_on={"reqHistoricalData"})
 
     feed.queue_daily_bars(["AES"])
@@ -145,7 +153,7 @@ def test_detail_feed_sync_200_no_ghost_inflight_and_long_backoff():
     req_id = int(rec.calls[0][1][0])
     assert feed.req_label(req_id) == ""
 
-    # 3599s 内不再重试；满 3600s 才重试
+    # secdef 不健康时仅走 3600s 暂态退避：3599s 内不再重试；满 3600s 才重试
     now_box[0] = 100.0 + BACKOFF_CONTRACT_SEC - 1.0
     feed.pump(rec.send, rec.next_req, rec.contract, now=now_box[0])
     assert len(rec.calls) == 1
@@ -153,6 +161,27 @@ def test_detail_feed_sync_200_no_ghost_inflight_and_long_backoff():
     now_box[0] = 100.0 + BACKOFF_CONTRACT_SEC
     feed.pump(rec.send, rec.next_req, rec.contract, now=now_box[0])
     assert len(rec.calls) == 2
+
+    # secdef 健康时对精准 code=200（退市如 AES）持久化 24h 负缓存，3600s 后也不打网关
+    healthy_feed = DetailFeed(
+        None,
+        clock=lambda: now_box[0],
+        wall=lambda: wall_box[0],
+        secdef_healthy=lambda: True,
+    )
+    rec2 = _FakeRecv(healthy_feed, sync_error_on={"reqHistoricalData"})
+    healthy_feed.queue_daily_bars(["AES"])
+    healthy_feed.pump(rec2.send, rec2.next_req, rec2.contract, now=now_box[0])
+    assert len(rec2.calls) == 1
+    now_box[0] += BACKOFF_CONTRACT_SEC + 10.0
+    wall_box[0] += BACKOFF_CONTRACT_SEC + 10.0
+    healthy_feed.pump(rec2.send, rec2.next_req, rec2.contract, now=now_box[0])
+    assert len(rec2.calls) == 1
+    now_box[0] += BACKOFF_NO_SEC_DEF_PERSIST_SEC
+    wall_box[0] += BACKOFF_NO_SEC_DEF_PERSIST_SEC
+    healthy_feed.queue_daily_bars(["AES"])
+    healthy_feed.pump(rec2.send, rec2.next_req, rec2.contract, now=now_box[0])
+    assert len(rec2.calls) == 2
 
 
 def test_detail_feed_200_bilingual_all_branches_and_contract_unlock_isolation():

@@ -153,48 +153,10 @@ class EngineWatchlistMixin:
             return self.watchlist_remove(symbol)
         return self.watchlist_add(symbol, auto_pick=True)
 
-    def set_desk_market_data(
-        self,
-        *,
-        active: bool,
-        symbols: list | None = None,
-        indices: bool = False,
-        book: str = "",
-        tab_id: str = "",
-    ) -> dict:
-        """选股页打开时订可见行。底栏指数单独开关。按 tab_id 租约合并多标签页，互不冲掉行情线与逐笔。"""
-        from ibkr_engine.stock_detail import normalize_symbol
+    def bind_ws_tab_probe(self, fn) -> None:
+        self._ws_tab_probe = fn
 
-        cleaned: list[str] = []
-        for raw in symbols or []:
-            symbol = normalize_symbol(raw) or ""
-            if symbol and symbol not in cleaned:
-                cleaned.append(symbol)
-        norm_book = (normalize_symbol(book) or "") if book else ""
-        now = time.monotonic()
-        tid = str(tab_id or "").strip()[:48] or "default"
-        leases: dict[str, dict[str, Any]] | None = getattr(self, "_desk_leases", None)
-        if leases is None:
-            leases = {}
-            self._desk_leases = leases
-        for k in [k for k, v in leases.items() if now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC]:
-            leases.pop(k, None)
-        if not active and not indices and not norm_book:
-            leases.pop(tid, None)
-        else:
-            prev = leases.get(tid)
-            prev_book = str((prev or {}).get("book") or "")
-            first_ts = float((prev or {}).get("first_ts") or now)
-            book_ts = float((prev or {}).get("book_ts") or now) if (prev and prev_book == norm_book and norm_book) else (now if norm_book else 0.0)
-            leases[tid] = {
-                "active": bool(active),
-                "symbols": cleaned if active else [],
-                "indices": bool(indices),
-                "book": norm_book,
-                "book_ts": book_ts,
-                "first_ts": first_ts,
-                "ts": now,
-            }
+    def _apply_desk_leases_state(self, leases: dict[str, dict[str, Any]]) -> None:
         live = list(leases.values())
         eff_active = any(v["active"] for v in live)
         eff_indices = any(v["indices"] for v in live)
@@ -229,6 +191,74 @@ class EngineWatchlistMixin:
                 )
             except Exception:
                 log.exception("选股页行情订阅失败")
+
+    def prune_expired_leases(self) -> None:
+        """定期清理超时失效的 HTTP 租约，避免僵尸页面永久占线；无过期条目时 O(n) 快速返回。"""
+        now = time.monotonic()
+        dleases: dict[str, dict[str, Any]] | None = getattr(self, "_desk_leases", None)
+        if dleases and any(now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC for v in dleases.values()):
+            for k in [k for k, v in dleases.items() if now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC]:
+                dleases.pop(k, None)
+            self._apply_desk_leases_state(dleases)
+        wleases: dict[str, float] | None = getattr(self, "_watchlist_leases", None)
+        if wleases and any(now - float(ts or 0.0) > DESK_LEASE_TTL_SEC for ts in wleases.values()):
+            self._sync_watchlist_quotes()
+
+    def set_desk_market_data(
+        self,
+        *,
+        active: bool,
+        symbols: list | None = None,
+        indices: bool = False,
+        book: str = "",
+        tab_id: str = "",
+        from_http: bool = False,
+    ) -> dict:
+        """选股页打开时订可见行。底栏指数单独开关。按 tab_id 租约合并多标签页，互不冲掉行情线与逐笔。"""
+        from ibkr_engine.stock_detail import normalize_symbol
+
+        cleaned: list[str] = []
+        for raw in symbols or []:
+            symbol = normalize_symbol(raw) or ""
+            if symbol and symbol not in cleaned:
+                cleaned.append(symbol)
+        norm_book = (normalize_symbol(book) or "") if book else ""
+        now = time.monotonic()
+        tid = str(tab_id or "").strip()[:48] or "default"
+        if from_http and not active and not indices and not norm_book:
+            probe = getattr(self, "_ws_tab_probe", None)
+            if callable(probe) and probe(tid):
+                return {
+                    "ok": True,
+                    "active": bool(getattr(self, "_desk_picks_active", False)),
+                    "indices": bool(getattr(self, "_desk_indices", False)),
+                    "symbols": list(getattr(self, "_desk_symbols", [])),
+                    "book": self.desk_book_view(norm_book or getattr(self, "_desk_book", "")),
+                    "guarded": True,
+                }
+        leases: dict[str, dict[str, Any]] | None = getattr(self, "_desk_leases", None)
+        if leases is None:
+            leases = {}
+            self._desk_leases = leases
+        for k in [k for k, v in leases.items() if now - float(v.get("ts") or 0.0) > DESK_LEASE_TTL_SEC]:
+            leases.pop(k, None)
+        if not active and not indices and not norm_book:
+            leases.pop(tid, None)
+        else:
+            prev = leases.get(tid)
+            prev_book = str((prev or {}).get("book") or "")
+            first_ts = float((prev or {}).get("first_ts") or now)
+            book_ts = float((prev or {}).get("book_ts") or now) if (prev and prev_book == norm_book and norm_book) else (now if norm_book else 0.0)
+            leases[tid] = {
+                "active": bool(active),
+                "symbols": cleaned if active else [],
+                "indices": bool(indices),
+                "book": norm_book,
+                "book_ts": book_ts,
+                "first_ts": first_ts,
+                "ts": now,
+            }
+        self._apply_desk_leases_state(leases)
         return {
             "ok": True,
             "active": self._desk_picks_active,
@@ -315,10 +345,14 @@ class EngineWatchlistMixin:
         view.setdefault("ticks", [])
         return view
 
-    def set_watchlist_page_active(self, active: bool, *, tab_id: str = "") -> dict:
+    def set_watchlist_page_active(self, active: bool, *, tab_id: str = "", from_http: bool = False) -> dict:
         """关注页打开时订 SMART。按 tab_id 合并多标签页租约，某标签页离开不误退另一标签页的关注流。不订夜盘。"""
         now = time.monotonic()
         tid = str(tab_id or "").strip()[:48] or "default"
+        if from_http and not active:
+            probe = getattr(self, "_ws_tab_probe", None)
+            if callable(probe) and probe(tid):
+                return {"ok": True, "active": bool(getattr(self, "_watchlist_page_active", False)), "guarded": True}
         leases: dict[str, float] | None = getattr(self, "_watchlist_leases", None)
         if leases is None:
             leases = {}

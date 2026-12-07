@@ -58,8 +58,11 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     1101: ("connectivity", "warn", "连接恢复但行情/订阅数据丢失，引擎已自动重订并对账"),
     1102: ("connectivity", "info", "连接恢复且数据保留，已补拉未成交单"),
     326: ("connectivity", "severe", "clientId 已被占用，请检查是否重复启动引擎实例"),
+    502: ("connectivity", "warn", "无法连接 IB Gateway 本地端口（网关未启动、重启中或等待 2FA）"),
     2103: ("connectivity", "warn", "行情农场短暂断开，持续超时将触发告警"),
     2105: ("connectivity", "warn", "历史数据农场短暂断开，持续超时将触发告警"),
+    2157: ("connectivity", "warn", "合约定义农场（secdef）短暂断开，恢复（2158）前暂停写入合约负缓存"),
+    10106: ("deprecated_or_invalid_param", "hint", "新版 IB Gateway/TWS 不支持登录态设置 readonly，请以网关 UI Read-Only API 勾选为准"),
 }
 
 _SPAN_RE = re.compile(r"(\d{8}):(\d{4})-(?:(\d{8}):)?(\d{4})")
@@ -69,13 +72,16 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _detect_ibapi_info(order_cls: Any = None) -> tuple[str, dict[str, bool]]:
+def _detect_ibapi_info(order_cls: Any = None) -> tuple[str, dict[str, bool], int]:
     ver = ""
+    max_client_ver = 226
     cls = order_cls
     try:
         import ibapi
+        from ibapi import server_versions
 
         ver = str(getattr(ibapi, "__version__", "") or "")
+        max_client_ver = int(getattr(server_versions, "MAX_CLIENT_VER", 226) or 226)
         if cls is None:
             from ibapi.order import Order
 
@@ -96,7 +102,7 @@ def _detect_ibapi_info(order_cls: Any = None) -> tuple[str, dict[str, bool]]:
                 caps[k] = hasattr(inst, k)
         except Exception:
             pass
-    return ver, caps
+    return ver, caps, max_client_ver
 
 
 class ApiHealthTracker:
@@ -131,16 +137,32 @@ class ApiHealthTracker:
         raw = read_json_safe(self._path, {})
         if not isinstance(raw, dict):
             return
+        migrated = False
         anoms = raw.get("anomalies")
         if isinstance(anoms, list):
             for item in anoms[-MAX_ANOMALIES:]:
-                if isinstance(item, dict) and item.get("key"):
-                    self._anomalies[str(item["key"])] = dict(item)
+                if not isinstance(item, dict) or not item.get("key"):
+                    continue
+                rec = dict(item)
+                code_str = str(rec.get("code") or "").strip()
+                if rec.get("source") == "ibkr" and code_str.isdigit():
+                    code_i = int(code_str)
+                    if code_i in _INFO_CODES:
+                        migrated = True
+                        continue
+                    known = _CODE_TAXONOMY.get(code_i)
+                    if known is not None and rec.get("category") == "unknown_new_code":
+                        rec["category"], rec["severity"], rec["remediation_zh"] = known
+                        migrated = True
+                self._anomalies[str(rec["key"])] = rec
         heals = raw.get("heal_history")
         if isinstance(heals, list):
             self._heal_history = [dict(x) for x in heals[-20:] if isinstance(x, dict)]
         self._auto_healed_caches = int(raw.get("auto_healed_caches") or 0)
         self._auto_isolated_354 = int(raw.get("auto_isolated_354") or 0)
+        if migrated:
+            with self._lock:
+                self._save_disk_locked()
 
     def _save_disk_locked(self) -> None:
         if self._path is None:
@@ -228,15 +250,25 @@ class ApiHealthTracker:
         ibapi_version: str = "",
         order_cls: Any = None,
     ) -> dict[str, Any]:
-        """连接握手后记录网关服务端版本与本地 ibapi 能力集，识别协议版本漂移。"""
-        detected_ver, caps = _detect_ibapi_info(order_cls=order_cls)
+        """连接握手后记录网关服务端版本与本地 ibapi 能力集，识别协议版本漂移与协商上限。"""
+        detected_ver, caps, max_client_ver = _detect_ibapi_info(order_cls=order_cls)
         sdk_ver = str(ibapi_version or detected_ver or "")
         sv = int(server_version or 0)
         now = _now_iso()
+        at_cap = bool(max_client_ver > 0 and sv >= max_client_ver and sv < GATEWAY_23X5_SERVER_VER and not caps.get("includeEarly"))
+        cap_note = ""
+        if at_cap:
+            cap_note = (
+                f"握手已达本机 ibapi={sdk_ver or 'unknown'} 上限（MAX_CLIENT_VER={max_client_ver}），"
+                "远端 Gateway 是否支持 includeEarly 暂无法从握手版本判定；标准 23×5（SMART + outsideRth）不受影响"
+            )
         with self._lock:
             self._handshake = {
                 "gateway_server_version": sv,
                 "ibapi_version": sdk_ver,
+                "client_max_server_version": max_client_ver,
+                "negotiated_at_client_cap": at_cap,
+                "cap_note_zh": cap_note,
                 "order_capabilities": caps,
                 "checked_at": now,
             }
@@ -359,6 +391,9 @@ class ApiHealthTracker:
                 }
             else:
                 rec = dict(prev)
+                rec["category"] = category
+                rec["severity"] = severity
+                rec["remediation_zh"] = remediation
                 rec["count"] = int(prev.get("count") or 0) + 1
                 rec["last_at"] = now
                 if message:
@@ -410,6 +445,9 @@ class ApiHealthTracker:
                 }
             else:
                 rec = dict(prev)
+                rec["category"] = category
+                rec["severity"] = severity
+                rec["remediation_zh"] = remediation
                 rec["count"] = int(prev.get("count") or 0) + 1
                 rec["last_at"] = now
                 if message:
@@ -507,6 +545,7 @@ class ApiHealthTracker:
                 "status": status,
                 "gateway_server_version": int(self._handshake.get("gateway_server_version") or 0),
                 "ibapi_version": str(self._handshake.get("ibapi_version") or ""),
+                "negotiated_at_client_cap": bool(self._handshake.get("negotiated_at_client_cap")),
                 "drift_count": len(drifts),
                 "anomaly_count": len(anoms),
                 "unknown_code_count": unknown_cnt,

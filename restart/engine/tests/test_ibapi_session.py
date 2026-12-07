@@ -167,17 +167,17 @@ def test_never_calls_bind_methods_even_on_live(tmp_path, monkeypatch, isolate_fr
 
 
 def test_executions_and_open_orders_follow_reconcile_cadence(cfg):
-    assert cfg.reconcile_sec == DEFAULT_RECONCILE_SEC == 30
+    assert cfg.reconcile_sec == DEFAULT_RECONCILE_SEC == 60
     assert cfg.executions_refresh_sec == DEFAULT_EXECUTIONS_REFRESH_SEC
     assert cfg.open_orders_refresh_sec == DEFAULT_OPEN_ORDERS_REFRESH_SEC
     sess = RecordingSession()
     broker = _broker(cfg, sess)
     t0 = 5_000.0
     broker.request_refresh(now=t0)
-    broker.request_refresh(now=t0 + 29)
+    broker.request_refresh(now=t0 + 59)
     assert sess.count("reqExecutions") == 1
     assert sess.count("reqAllOpenOrders") == 1
-    broker.request_refresh(now=t0 + 30)
+    broker.request_refresh(now=t0 + 60)
     assert sess.count("reqExecutions") == 2
     assert sess.count("reqAllOpenOrders") == 2
     assert sess.count("reqPositions") == 1
@@ -219,13 +219,13 @@ def test_reconcile_requests_incremental_executions_not_empty_filter(cfg):
     assert filt.time == "20261008-04:00:00"
     assert filt.clientId == 0
     broker._on_exec(_contract(), _exec("e1", "20261008 21:00:00"), from_request=True)
-    broker.reconcile(now=5_030.0, wall=wall)
+    broker.reconcile(now=5_060.0, wall=wall)
     filt2 = sess.args_for("reqExecutions")[1][1]
     # 21:00 UTC = 次日 05:00 HKT，再往前 2 分钟。
     assert filt2.time == "20261009-04:58:00"
     assert filt2.time != ""
     broker._on_exec(_contract(), _exec("e-old", "20261008 10:00:00"), from_request=True)
-    broker.reconcile(now=5_060.0, wall=wall)
+    broker.reconcile(now=5_120.0, wall=wall)
     assert sess.args_for("reqExecutions")[2][1].time == "20261009-04:58:00"
 
 

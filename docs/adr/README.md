@@ -59,5 +59,6 @@
 | [ADR-0009](0009-local-stt-and-fixed-intent-voice-order.md) | 24GB 本机回环语音转写与固定指令本地分级下单架构 | `Accepted` | 2026-12-07 | AI 横切层 / 模块 3（语音与安全） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · 基于 [ADR-0005](0005-ai-tier0-fastpath-and-readonly-tools.md) 与 [ADR-0007](0007-ai-engine-order-action-preview.md) 演进 |
 | [ADR-0010](0010-us-equity-23x5-and-api-contract-watchdog.md) | 美股 23×5 全时段统一架构、`SMART` 单轨收敛与 API 契约异常跟踪自愈 | `Accepted` | 2026-12-07 | 支撑域（时段/行情/风控/API 监控） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · 替代旧 `OVERNIGHT` 双轨与 `OVT` 路径 |
 | [ADR-0011](0011-ib-gateway-anti-deadlock-and-l7-freeze-guard.md) | IB Gateway 防死锁四层加固、多标签页订阅隔离与 L7 假死熔断机制 | `Accepted` | 2026-12-07 | 支撑域（网关/行情总线/限流/看门狗） | 承接 [ADR-0001](0001-local-engine-and-ib-gateway-runtime.md) · 替代无硬限流与逐笔历史回补路径 |
+| [ADR-0012](0012-panel-readonly-websocket-and-ondemand-options.md) | 面板只读 WebSocket 长连接总控、期权零轮询按需快拍与 IB Gateway 10.53 加固 | `Accepted` | 2026-12-07 | 支撑域（推送协议/期权快拍/网关 10.53） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) 与 [ADR-0011](0011-ib-gateway-anti-deadlock-and-l7-freeze-guard.md) · 替代 2s 报价与期权轮询 |
 
-> **说明**：后续如推进模块 2–6 重大架构变更或启动方案 B（外部手工单 `client_id=0` 绑定），按 [template.md](template.md) 顺延新建 `ADR-0012`。
+> **说明**：后续如推进模块 2–6 重大架构变更或启动方案 B（外部手工单 `client_id=0` 绑定），按 [template.md](template.md) 顺延新建 `ADR-0013`。

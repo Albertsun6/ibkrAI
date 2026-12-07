@@ -234,7 +234,7 @@
       badge.textContent = st === "degraded" ? "异常待查" : st === "watch" ? "关注" : "正常";
     }
     var gw = ah.gateway_server_version ? "GW v" + ah.gateway_server_version : "未握手";
-    var sdk = ah.ibapi_version ? "ibapi " + ah.ibapi_version : "ibapi —";
+    var sdk = (ah.ibapi_version ? "ibapi " + ah.ibapi_version : "ibapi —") + (ah.negotiated_at_client_cap ? " (SDK上限)" : "");
     setText(
       "api-health-meta",
       "握手版本：" + gw + " / " + sdk +

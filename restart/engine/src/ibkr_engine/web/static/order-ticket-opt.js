@@ -85,12 +85,22 @@
     var mid = hasMid ? r4((bid + ask) / 2) : (state.optLast > 0 ? Number(state.optLast) : 0);
     var sp = hasMid && mid > 0 ? Math.round((ask - bid) / mid * 1000) / 10 : null;
     var md = mdText(Number(state.optMdType || 0));
+    var staleTag = "";
+    if (state.optQuoteAt) {
+      var ts = Date.parse(String(state.optQuoteAt));
+      if (isFinite(ts)) {
+        var ageSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+        if (ageSec > 15) staleTag = '<span class="oc-md dly">报价已过' + ageSec + "s</span>";
+      }
+    }
     return '<div class="otoptq num">' +
       (md.text ? '<span class="oc-md ' + md.cls + '">' + md.text + "</span>" : "") +
+      staleTag +
       "<span>买一 " + f2(bid) + "</span>" +
       "<span>中 " + f2(mid) + "</span>" +
       "<span>卖一 " + f2(ask) + "</span>" +
       (sp != null ? '<span class="' + (sp > 5 ? "down" : "") + '">价差 ' + sp.toFixed(1) + "%</span>" : "") +
+      '<button type="button" class="otqbtn" data-o="optrefresh">刷新</button>' +
       '<button type="button" class="otqbtn" data-o="pxbid"' + (bid > 0 ? "" : " disabled") + ">买一</button>" +
       '<button type="button" class="otqbtn" data-o="pxmidm1"' + (hasMid ? "" : " disabled") + ">Mid-1t</button>" +
       '<button type="button" class="otqbtn" data-o="pxmid"' + (hasMid ? "" : " disabled") + ">Mid</button>" +
@@ -156,6 +166,9 @@
       if (q.volume != null) state.optVolume = q.volume;
       if (q.oi != null) state.optOi = q.oi;
       state.optMdType = Number(q.md_type || 0);
+      state.optQuoteAt = String(q.quote_at || body.fetched_at || "");
+    } else if (body.fetched_at) {
+      state.optQuoteAt = String(body.fetched_at);
     }
   }
 

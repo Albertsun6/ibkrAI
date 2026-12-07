@@ -897,6 +897,10 @@
         if (window.WatchlistPage && WatchlistPage.apply) WatchlistPage.apply(snap);
         if (window.PanelPages && PanelPages.refreshTables) PanelPages.refreshTables();
       },
+      onQuotes: function (msg) {
+        if (window.DeskPanel && DeskPanel.onQuotes) DeskPanel.onQuotes(msg);
+        if (window.DeskBooks && DeskBooks.onQuotes) DeskBooks.onQuotes(msg);
+      },
       onStock: function (msg) {
         if (window.StockDetail && StockDetail.applyPush) StockDetail.applyPush(msg);
         if (window.DeskPanel && DeskPanel.onStock) DeskPanel.onStock(msg);
@@ -906,6 +910,7 @@
         if (window.StockDetail && StockDetail.setStreamLive) StockDetail.setStreamLive(!!st.live);
       }
     });
+    window.__PANEL_LIVE = panelStream;
     if (window.PageLifecycle) {
       PageLifecycle.onLogout(function () {
         if (panelStream && panelStream.stop) panelStream.stop();

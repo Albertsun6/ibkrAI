@@ -150,6 +150,7 @@
       optVolume: null,
       optOi: null,
       optMdType: 0,
+      optQuoteAt: "",
       optContract: null,
       optConId: 0,
       optAmbiguous: false,
@@ -181,8 +182,8 @@
     let ctxSeq = 0;
     let chainSeq = 0;
     let presetSeq = 0;
-    let optPollTimer = null;
-    let rollPollTimer = null;
+    let ctxDebounceTimer = null;
+    let rollUnsub = null;
     let poolUsed = false;
     let destroyed = false;
 
@@ -212,8 +213,8 @@
     }
 
     function stopTimers() {
-      if (optPollTimer) { clearInterval(optPollTimer); optPollTimer = null; }
-      if (rollPollTimer) { clearInterval(rollPollTimer); rollPollTimer = null; }
+      if (ctxDebounceTimer) { clearTimeout(ctxDebounceTimer); ctxDebounceTimer = null; }
+      if (rollUnsub) { rollUnsub(); rollUnsub = null; }
     }
 
     function releasePool() {
@@ -285,24 +286,19 @@
     }
 
     function syncPollers() {
-      const h = optHelper();
-      const needOpt = Boolean(!destroyed && h && state.open && state.secType === "OPT" && state.symbol && state.optExpiry && state.optStrike > 0);
-      if (needOpt && !optPollTimer) {
-        optPollTimer = setInterval(() => {
-          if (destroyed || !state.open || state.secType !== "OPT" || !(state.optStrike > 0)) { clearInterval(optPollTimer); optPollTimer = null; return; }
-          if (typeof document !== "undefined" && document.hidden) return;
-          loadContext({ seedMode: "none", quiet: true });
-        }, 3000);
-      } else if (!needOpt && optPollTimer) { clearInterval(optPollTimer); optPollTimer = null; }
-
       const needRoll = Boolean(!destroyed && state.roll && state.roll.active && state.roll.step === 2);
-      if (needRoll && !rollPollTimer) {
-        rollPollTimer = setInterval(() => {
-          if (destroyed || !state.roll || !state.roll.active || state.roll.step !== 2) { clearInterval(rollPollTimer); rollPollTimer = null; return; }
-          if (typeof document !== "undefined" && document.hidden) return;
-          refreshRollFill();
-        }, 2500);
-      } else if (!needRoll && rollPollTimer) { clearInterval(rollPollTimer); rollPollTimer = null; }
+      const live = typeof window !== "undefined" ? window.__PANEL_LIVE : null;
+      if (needRoll && !rollUnsub && live && typeof live.subscribeSnapshot === "function") {
+        rollUnsub = live.subscribeSnapshot((snap) => {
+          if (destroyed || !state.roll || !state.roll.active || state.roll.step !== 2) return;
+          const h = optHelper();
+          if (!h || !h.extractLeg1Filled) return;
+          const next = h.extractLeg1Filled(snap, state.roll.leg1DraftId, state.roll.leg1OrderId, state.roll.leg1Qty);
+          if (next !== state.roll.leg1Filled) { state.roll.leg1Filled = next; render(); }
+        });
+      } else if (!needRoll && rollUnsub) {
+        rollUnsub(); rollUnsub = null;
+      }
     }
 
     function notifySymbolChange(sym) {
@@ -504,7 +500,7 @@
       try {
         const exp = normExpiry(expiry);
         const ownerParam = `&owner=${encodeURIComponent(owner)}&takeover=0`;
-        const q = `/api/options/chain?symbol=${encodeURIComponent(state.symbol)}${exp ? `&expiry=${encodeURIComponent(exp)}` : ""}${ownerParam}`;
+        const q = `/api/options/chain?symbol=${encodeURIComponent(state.symbol)}${exp ? `&expiry=${encodeURIComponent(exp)}` : ""}&window=10&one_shot=1${ownerParam}`;
         const res = await fetch(q, { credentials: "same-origin" });
         const body = await res.json();
         if (destroyed || seq !== chainSeq) return;
@@ -523,10 +519,15 @@
     function contextUrl() {
       let url = `/api/order-ticket/context?symbol=${encodeURIComponent(state.symbol)}`;
       if (state.secType === "OPT" && state.optExpiry && state.optStrike > 0 && state.optRight) {
-        url += `&sec_type=OPT&expiry=${encodeURIComponent(state.optExpiry)}&strike=${encodeURIComponent(String(state.optStrike))}&right=${encodeURIComponent(state.optRight)}`;
+        url += `&sec_type=OPT&expiry=${encodeURIComponent(state.optExpiry)}&strike=${encodeURIComponent(String(state.optStrike))}&right=${encodeURIComponent(state.optRight)}&one_shot=1`;
         if (state.optConId > 0) url += `&con_id=${encodeURIComponent(String(state.optConId))}`;
       }
       return url;
+    }
+
+    function scheduleContext(opts, delayMs) {
+      if (ctxDebounceTimer) { clearTimeout(ctxDebounceTimer); ctxDebounceTimer = null; }
+      ctxDebounceTimer = setTimeout(() => { ctxDebounceTimer = null; loadContext(opts); }, delayMs || 500);
     }
 
     function loadContext(opts) {
@@ -966,7 +967,8 @@
           window.DeskOptions.openStockChain(sym, { expiry: exp, centerStrike: st });
         }
         return;
-      } else if (k === "pickcon") { state.optConId = Number(b.dataset.cid || 0); state.optAmbiguous = false; loadContext({ seedMode: "default" }); return; }
+      } else if (k === "pickcon") { state.optConId = Number(b.dataset.cid || 0); state.optAmbiguous = false; scheduleContext({ seedMode: "default" }, 500); return; }
+      else if (k === "optrefresh") { if (ctxDebounceTimer) { clearTimeout(ctxDebounceTimer); ctxDebounceTimer = null; } loadContext({ seedMode: "none", quiet: true }); return; }
       else if (k === "rangetoggle") state.rangeOpen = !state.rangeOpen;
       else if (k === "vtoggle") {
         if (typeof window !== "undefined" && window.VoicePTT && typeof window.VoicePTT.start === "function") {
@@ -987,7 +989,7 @@
         const leg = row ? (r === "C" ? row.call : row.put) : {};
         Object.assign(state, { optStrike: st, optRight: r, optBid: Number((leg && leg.bid) || 0), optAsk: Number((leg && leg.ask) || 0), optLast: Number((leg && leg.last) || 0), optIv: leg && leg.iv != null ? leg.iv : null, optDelta: leg && leg.delta != null ? leg.delta : null });
         const mid = optMid(); if (mid > 0) { if (state.type === "OCA") seedOcaPrices(mid); else state.lmt = mid; }
-        loadContext({ seedMode: "none" });
+        scheduleContext({ seedMode: "none" }, 500);
       } else if (k === "pxbid" && state.optBid > 0) state.lmt = r2(state.optBid);
       else if (k === "pxask" && state.optAsk > 0) state.lmt = r2(state.optAsk);
       else if (k === "pxmid" && state.optBid > 0 && state.optAsk > 0) state.lmt = r2((state.optBid + state.optAsk) / 2);

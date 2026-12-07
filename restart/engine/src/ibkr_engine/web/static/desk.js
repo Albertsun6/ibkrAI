@@ -694,7 +694,7 @@
             var sBody = $("s-detail-body");
             if (sBody && dTab === "行情") paintTabInto(row, sBody);
           }
-          if (window._sTab && window._sTab !== "图表") fillStockPane(sym);
+          if (window._sTab && window._sTab !== "图表" && window._sTab !== "期权链") fillStockPane(sym);
         }
         if (gridOn) {
           var gSpan = document.querySelector('#grid .gc[data-symbol="' + sym + '"] [data-gp]');
@@ -896,6 +896,8 @@
     return out.slice(0, 40);
   }
 
+  function wsLive() { return !!(window.__PANEL_LIVE && window.__PANEL_LIVE.isWsReady && window.__PANEL_LIVE.isWsReady() && !window.__DESK_TEST); }
+
   function presencePayload(active, symbols, bookSym) {
     var tid = window.__DESK_TAB_ID || (window.__DESK_TAB_ID = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36));
     return { active: !!active, symbols: symbols || [], indices: indicesOn, book: bookSym || "", tab_id: tid };
@@ -904,16 +906,8 @@
   function postPresence(payload, useBeacon) {
     if (useBeacon) { lastPresenceKey = ""; lastPresenceAt = 0; }
     var json = JSON.stringify(payload);
-    if (useBeacon && navigator.sendBeacon) {
-      var blob = new Blob([json], { type: "application/json" });
-      if (navigator.sendBeacon("/api/picks/presence", blob)) return;
-    }
-    var opts = {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: json
-    };
+    if (useBeacon && navigator.sendBeacon && navigator.sendBeacon("/api/picks/presence", new Blob([json], { type: "application/json" }))) return;
+    var opts = { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: json };
     if (useBeacon) opts.keepalive = true;
     return fetch("/api/picks/presence", opts);
   }
@@ -965,6 +959,14 @@
     var bookSym = focus && bookWanted() ? focus : "";
     var pPayload = presencePayload(symbols.length > 0 || !!bookSym, symbols, bookSym);
     var pKey = (pPayload.active ? "1" : "0") + "|" + (pPayload.indices ? "1" : "0") + "|" + pPayload.book + "|" + pPayload.symbols.join(",");
+    if (window.__PANEL_LIVE && window.__PANEL_LIVE.syncView && !window.__DESK_TEST) {
+      var wsSent = window.__PANEL_LIVE.syncView({ desk: { active: pPayload.active, symbols: pPayload.symbols, indices: pPayload.indices, book: pPayload.book } });
+      if (wsSent) {
+        if (pKey === lastPresenceKey && Date.now() - lastPresenceAt < 25000) return Promise.resolve({ ok: true, book: book });
+        lastPresenceKey = pKey; lastPresenceAt = Date.now();
+        return Promise.resolve({ ok: true, book: book });
+      }
+    }
     if (!window.__DESK_TEST && pKey === lastPresenceKey && Date.now() - lastPresenceAt < 25000) return Promise.resolve({ ok: true, book: book });
     lastPresenceKey = pKey; lastPresenceAt = Date.now();
     var req = postPresence(pPayload, false);
@@ -977,103 +979,70 @@
     }).catch(function () { return null; });
   }
 
-  function pullQuotes(sc) {
+  function pullQuotes(sc, qOpts) {
+    if (wsLive() && !(qOpts && qOpts.force)) return;
     if (sc && typeof document !== "undefined" && document.hidden && !window.__DESK_TEST) return;
     var ctrl = window.AbortController ? new AbortController() : null;
     if (ctrl && sc && sc.track) sc.track(function () { ctrl.abort(); });
     var opts = { credentials: "same-origin" };
     if (ctrl) opts.signal = ctrl.signal;
-    fetch("/api/picks/quotes", opts).then(function (res) {
-      return res.ok ? res.json() : null;
-    }).then(function (body) {
-      if (!body) return;
-      if (body.session) quoteSession = body.session;
-      var flashes = [];
-      var anyChanged = false;
-      (body.rows || []).forEach(function (row) {
-        if (!row || !row.symbol) return;
-        var prev = quotes[row.symbol];
-        if (!prev) anyChanged = true;
-        else if (prev.last !== row.last || prev.pct !== row.pct || prev.vol !== row.vol || prev.pre !== row.pre || prev.post !== row.post || prev.night !== row.night || prev.stale !== row.stale || prev.iv !== row.iv) {
-          anyChanged = true;
-        }
-        if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) {
-          flashes.push({ symbol: row.symbol, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
-        }
-        if (prev) {
-          var merged = Object.assign({}, prev);
-          Object.keys(row).forEach(function (k) {
-            if (row[k] != null && row[k] !== "") merged[k] = row[k];
-          });
-          quotes[row.symbol] = merged;
-        } else {
-          quotes[row.symbol] = row;
-        }
+    fetch("/api/picks/quotes", opts).then(function (res) { return res.ok ? res.json() : null; }).then(applyQuotesPayload).catch(function () {});
+  }
+
+  function applyQuotesPayload(body) {
+    if (!body) return;
+    if (body.session) quoteSession = body.session;
+    var flashes = [], anyChanged = false;
+    (body.rows || []).forEach(function (row) {
+      if (!row || !row.symbol) return;
+      var prev = quotes[row.symbol];
+      if (!prev || prev.last !== row.last || prev.pct !== row.pct || prev.vol !== row.vol || prev.pre !== row.pre || prev.post !== row.post || prev.night !== row.night || prev.stale !== row.stale || prev.iv !== row.iv) anyChanged = true;
+      if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: row.symbol, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
+      if (!prev) quotes[row.symbol] = row;
+      else { var m = Object.assign({}, prev); Object.keys(row).forEach(function (k) { if (row[k] != null && row[k] !== "") m[k] = row[k]; }); quotes[row.symbol] = m; }
+    });
+    (body.indices || []).forEach(function (row) { if (row && row.symbol) quotes[row.symbol] = row; });
+    indices = body.indices || indices;
+    if (body.book) book = body.book;
+    var statusBar = $("desk-status");
+    if (statusBar && (body.connected === false || body.stale === true)) statusBar.setAttribute("data-connected", "0");
+    else if (statusBar && body.connected === true && body.stale !== true) statusBar.setAttribute("data-connected", "1");
+    if ((isListHash(hashPage()) && !stockSymbol()) || window.__DESK_TEST) {
+      if (anyChanged || window.__DESK_TEST) renderBody();
+      flashes.forEach(function (item) { flashCell(item.symbol, item.dir); });
+    }
+    if (hashPage() === "screener" && anyChanged) renderScreener();
+    var row = selected ? rowForSymbol(selected) : null;
+    if (row && isListHash(hashPage()) && !stockSymbol()) {
+      var q = quotes[row.symbol] || {}, px = document.querySelector("#desk-detail-head .px"), ch = document.querySelector("#desk-detail-head .ch");
+      if (px) { px.textContent = q.last == null ? "--" : fmtNum(q.last, 2); px.className = "px num " + priceTone(q); }
+      if (ch) { ch.className = "ch num " + priceTone(q); ch.innerHTML = chInner(q); }
+      var dpEl = document.querySelector("#desk-detail-head .dp");
+      if (dpEl && window.DeskDetail && DeskDetail.holdingBadgeHtml) {
+        var oldPos = dpEl.querySelector(".dp-pos"), nextPos = DeskDetail.holdingBadgeHtml(row.symbol, getPositions());
+        if (oldPos && nextPos) oldPos.outerHTML = nextPos;
+        else if (oldPos && !nextPos) oldPos.remove();
+        else if (!oldPos && nextPos) dpEl.insertAdjacentHTML("beforeend", nextPos);
+      }
+      var sess = document.querySelector("#desk-detail-head .dsess");
+      if (sess) sess.remove();
+      paintDetailFacts(row);
+      if (dTab === "行情") { var market = $("desk-detail-body"); if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row)); }
+    } else if (sharedDetailSym) paintSharedDetailQuote();
+    renderStatus();
+    paintTopQuick();
+    paintBook();
+    if (gridOn) {
+      document.querySelectorAll("#grid .gc").forEach(function (cell) {
+        var sym = cell.getAttribute("data-symbol"), quote = quotes[sym] || {}, span = cell.querySelector("[data-gp]");
+        if (!span) return;
+        span.textContent = quote.last == null ? "--" : fmtNum(quote.last, 2) + " (" + fmtPct(quote.pct) + ")";
+        span.className = "num " + priceTone(quote);
+        redrawGridChart(sym);
       });
-      (body.indices || []).forEach(function (row) {
-        if (row && row.symbol) quotes[row.symbol] = row;
-      });
-      indices = body.indices || indices;
-      if (body.book) book = body.book;
-      var statusBar = $("desk-status");
-      if (statusBar && (body.connected === false || body.stale === true)) statusBar.setAttribute("data-connected", "0");
-      else if (statusBar && body.connected === true && body.stale !== true) statusBar.setAttribute("data-connected", "1");
-      if ((isListHash(hashPage()) && !stockSymbol()) || window.__DESK_TEST) {
-        if (anyChanged || window.__DESK_TEST) renderBody();
-        flashes.forEach(function (item) { flashCell(item.symbol, item.dir); });
-      }
-      if (hashPage() === "screener" && anyChanged) renderScreener();
-      var row = selected ? rowForSymbol(selected) : null;
-      if (row && isListHash(hashPage()) && !stockSymbol()) {
-        var q = quotes[row.symbol] || {};
-        var px = document.querySelector("#desk-detail-head .px");
-        var ch = document.querySelector("#desk-detail-head .ch");
-        if (px) {
-          px.textContent = q.last == null ? "--" : fmtNum(q.last, 2);
-          px.className = "px num " + priceTone(q);
-        }
-        if (ch) {
-          ch.className = "ch num " + priceTone(q);
-          ch.innerHTML = chInner(q);
-        }
-        var dpEl = document.querySelector("#desk-detail-head .dp");
-        if (dpEl && window.DeskDetail && DeskDetail.holdingBadgeHtml) {
-          var oldPos = dpEl.querySelector(".dp-pos");
-          var nextPos = DeskDetail.holdingBadgeHtml(row.symbol, getPositions());
-          if (oldPos && nextPos) oldPos.outerHTML = nextPos;
-          else if (oldPos && !nextPos) oldPos.remove();
-          else if (!oldPos && nextPos) dpEl.insertAdjacentHTML("beforeend", nextPos);
-        }
-        var sess = document.querySelector("#desk-detail-head .dsess");
-        if (sess) sess.remove();
-        paintDetailFacts(row);
-        if (dTab === "行情") {
-          var market = $("desk-detail-body");
-          if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row));
-        }
-      } else if (sharedDetailSym) {
-        paintSharedDetailQuote();
-      }
-      renderStatus();
-      paintTopQuick();
-      paintBook();
-      if (gridOn) {
-        document.querySelectorAll("#grid .gc").forEach(function (cell) {
-          var sym = cell.getAttribute("data-symbol");
-          var quote = quotes[sym] || {};
-          var span = cell.querySelector("[data-gp]");
-          if (!span) return;
-          span.textContent = quote.last == null ? "--" : fmtNum(quote.last, 2) + " (" + fmtPct(quote.pct) + ")";
-          span.className = "num " + priceTone(quote);
-          redrawGridChart(sym);
-        });
-      }
-      var sym = stockSymbol();
-      if (sym) {
-        paintStockHead(sym);
-        if (bTab === "持仓") paintHoldings(sym);
-      }
-    }).catch(function () {});
+    }
+    var sym = stockSymbol();
+    if (sym) { paintStockHead(sym); if (bTab === "持仓") paintHoldings(sym); }
   }
 
   function flashCell(symbol, dir) { if (PD && PD.flashCell) PD.flashCell(symbol, dir); }
@@ -1219,7 +1188,7 @@
   function onStock(msg) {
     if (!msg || !msg.symbol) return;
     var sym = String(msg.symbol).toUpperCase();
-    if (sym === selected || sym === sharedDetailSym || sym === stockSymbol()) pullQuotes(listScope);
+    if (sym === selected || sym === sharedDetailSym || sym === stockSymbol()) { if (!wsLive()) pullQuotes(listScope); }
     if (sym === stockSymbol()) paintPushedChart(msg);
   }
 
@@ -1364,7 +1333,7 @@
       lastListSymbols = [];
       indicesOn = false;
       clearDeskCaches();
-      postPresence(presencePayload(false, [], ""), true);
+      if (!wsLive()) postPresence(presencePayload(false, [], ""), true);
     });
     paintTopQuick();
     loadFollowSymbols();
@@ -1448,6 +1417,7 @@
     dash: dash,
     fmtPct: fmtPct,
     onStock: onStock,
+    onQuotes: applyQuotesPayload,
     onSnapshot: onSnapshot,
     syncFollow: applyFollowList,
     renderStatus: renderStatus,

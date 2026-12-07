@@ -171,6 +171,7 @@ IB_ERR_CONNECTIVITY_LOST = 1100
 IB_ERR_CONNECTIVITY_RESTORED_DATA_LOST = 1101
 IB_ERR_CONNECTIVITY_RESTORED_DATA_KEPT = 1102
 IB_ERR_FARM_BROKEN = frozenset({2103, 2105})
+IB_ERR_SECDEF_FARM_BROKEN = 2157
 IB_ERR_FARM_OK = frozenset({2104, 2106, 2158})
 
 # 没有实时权限时改延时（只切一次，不重试循环）。
@@ -220,9 +221,9 @@ ACCOUNT_SUMMARY_TAGS = (
 ACCOUNT_SUMMARY_HARD_CAP = 2
 ACCOUNT_SUMMARY_SOFT_CAP = 1
 
-# 对账节奏。tick_sec=2 只跑策略。挂单/成交快照默认 30 秒，允许配 30–60，越界收到边界。
-# 网页/App 手动单靠 Master API client ID 实时推送；这 30 秒只是兜底。
-DEFAULT_RECONCILE_SEC = 30.0
+# 对账节奏。tick_sec=2 只跑策略。挂单/成交快照默认 60 秒，允许配 30–60，越界收到边界。
+# 网页/App 手动单靠 Master API client ID 实时推送；这 60 秒只是兜底。
+DEFAULT_RECONCILE_SEC = 60.0
 RECONCILE_SEC_MIN = 30.0
 RECONCILE_SEC_MAX = 60.0
 OPEN_ORDERS_REFRESH_GAP_SEC = 5.0

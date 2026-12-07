@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import time
 
 from ibkr_engine.constants import ALLOWED_ECLIENT_METHODS, DEFAULT_CLIENT_ID
 from ibkr_engine.ib.ibapi_session import IbapiBroker
@@ -73,8 +74,8 @@ def test_readonly_patrol_several_minutes(cfg):
     assert counts.get("reqPnL") == 1
     assert counts.get("reqAccountUpdates") == 1
     assert counts.get("reqMktData") == 2
-    assert counts.get("reqAllOpenOrders") == 13
-    assert counts.get("reqExecutions") == 13
+    assert counts.get("reqAllOpenOrders") == 7
+    assert counts.get("reqExecutions") == 7
     assert counts.get("reqCurrentTime") == 13
     assert counts.get("reqOpenOrders", 0) == 0
     assert counts.get("reqAutoOpenOrders", 0) == 0
@@ -116,7 +117,7 @@ def test_110x_and_pacer_and_322_during_patrol(cfg):
     sess = RecordingSession()
     broker = IbapiBroker(cfg, session=sess)
     broker._accounts = ["DU00000000"]
-    t0 = 200_000.0
+    t0 = max(200_000.0, time.monotonic() + 10_000.0)
     broker._mark_connected(now=t0)
     broker.subscribe([ContractSpec("AAPL", 265598)], now=t0)
     broker.on_ib_error(-1, 1100, "lost")

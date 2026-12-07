@@ -58,6 +58,7 @@ def register_desk_routes(
     deny_panel_api: Callable[[Request], Any],
     actor_of: Callable[[Request], str],
     ip_of: Callable[[Request], str],
+    is_ws_detail_watching: Callable[[str], bool] = lambda _sym: False,
 ) -> None:
     def _column_payload(page_id: str, layout: dict) -> dict:
         cols = LIST_COLUMNS[page_id]
@@ -92,13 +93,16 @@ def register_desk_routes(
         sym = normalize_symbol(symbol)
         if sym:
             hub.clear_detail_if(sym, watch_id=watch_id)
-            if not hub.is_detail_watching(sym):
+            if not hub.is_detail_watching(sym) and not is_ws_detail_watching(sym):
                 lines = release_page_streams(sym)
             else:
                 lines = engine.page_market_lines()
         else:
             hub.clear_detail()
-            lines = release_page_streams("")
+            if not is_ws_detail_watching(""):
+                lines = release_page_streams("")
+            else:
+                lines = engine.page_market_lines()
         return {"ok": True, "watching": "", "lines": lines}
 
     @app.get("/api/stock/{symbol}")
@@ -155,6 +159,7 @@ def register_desk_routes(
             indices=bool(body.get("indices")),
             book=str(body.get("book") or ""),
             tab_id=str(body.get("tab_id") or ""),
+            from_http=True,
         )
 
     @app.get("/api/picks/quotes")
@@ -347,6 +352,7 @@ def register_desk_routes(
         return engine.set_watchlist_page_active(
             bool(body.get("active")),
             tab_id=str(body.get("tab_id") or ""),
+            from_http=True,
         )
 
 

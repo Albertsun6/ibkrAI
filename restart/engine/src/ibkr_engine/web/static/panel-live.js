@@ -1,5 +1,5 @@
-/* 面板数据订阅。只连推送 / 兜底拉快照，不改 DOM，不发交易指令。
- * 页面用 PanelLive.connect({ onSnapshot, onStatus }) 接到渲染层。
+/* 面板数据订阅：WebSocket 长连接主通道（/api/ws/panel） + SSE/快照兜底。
+ * 只负责建连、心跳、断线退避重连与视图声明，不改 DOM、不发交易指令。
  */
 (function (global) {
   "use strict";
@@ -29,14 +29,38 @@
     };
   }
 
+  function defaultWsUrl() {
+    var loc = global.location;
+    if (!loc || !loc.host) return "";
+    var proto = String(loc.protocol || "") === "https:" ? "wss:" : "ws:";
+    return proto + "//" + loc.host + "/api/ws/panel";
+  }
+
+  function getTabId() {
+    if (global.__DESK_TAB_ID) return String(global.__DESK_TAB_ID);
+    var id = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+    global.__DESK_TAB_ID = id;
+    return id;
+  }
+
+  function isVisible() {
+    if (global.document && typeof global.document.hidden === "boolean") {
+      return !global.document.hidden;
+    }
+    return true;
+  }
+
   function readOpts(opts) {
     opts = opts || {};
     var body = global.document && global.document.body ? global.document.body.dataset : {};
     return {
       url: opts.url || body.streamPath || "/api/stream",
+      wsUrl: opts.wsUrl !== undefined ? opts.wsUrl : (body.wsPath || defaultWsUrl()),
       snapshotUrl: opts.snapshotUrl || body.snapshotPath || "/api/snapshot",
       fallbackSec: Number(opts.fallbackSec || body.fallbackSec || 30),
+      transport: opts.transport || "",
       onSnapshot: opts.onSnapshot || function () {},
+      onQuotes: opts.onQuotes || function () {},
       onStock: opts.onStock || function () {},
       onStatus: opts.onStatus || function () {},
     };
@@ -45,17 +69,29 @@
   function connect(opts) {
     var cfg = readOpts(opts);
     var store = createStore();
+    var ws = null;
     var es = null;
     var fallbackTimer = null;
     var fallbackRec = null;
+    var retryTimer = null;
+    var watchdogTimer = null;
     var stopped = false;
+    var authStopped = false;
     var live = false;
+    var wsReady = false;
+    var wsFailStreak = 0;
+    var syncSeq = 0;
     var fallbackSec = cfg.fallbackSec;
+    var viewState = {
+      desk: { active: false, symbols: [], indices: false, book: "" },
+      watchlist: { active: false },
+      detail: null,
+    };
 
     store.subscribe(cfg.onSnapshot);
 
     function emitStatus(state, message) {
-      cfg.onStatus({ state: state, message: message, live: state === "live" });
+      cfg.onStatus({ state: state, message: message, live: state === "live", ws: wsReady });
     }
 
     function applySnap(snap) {
@@ -74,6 +110,38 @@
         return JSON.parse(ev.data);
       } catch (err) {
         return null;
+      }
+    }
+
+    function clearWatchdog() {
+      if (watchdogTimer) {
+        global.clearTimeout(watchdogTimer);
+        watchdogTimer = null;
+      }
+    }
+
+    function armWatchdog() {
+      clearWatchdog();
+      if (!wsReady || stopped) return;
+      var ms = isVisible() ? 40000 : 105000;
+      watchdogTimer = global.setTimeout(function () {
+        if (ws && ws.readyState === 1) {
+          try { ws.close(); } catch (err) {}
+        }
+      }, ms);
+    }
+
+    function clearRetry() {
+      if (retryTimer) {
+        global.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    }
+
+    function closeEs() {
+      if (es) {
+        try { es.close(); } catch (err) {}
+        es = null;
       }
     }
 
@@ -119,7 +187,26 @@
       fallbackTimer = global.setInterval(pollSnapshot, ms);
     }
 
-    function bindSource(source) {
+    function sendSyncFrame() {
+      if (!ws || ws.readyState !== 1 || !wsReady || stopped) return false;
+      var payload = {
+        type: "sync",
+        seq: ++syncSeq,
+        tab_id: getTabId(),
+        visible: isVisible(),
+        desk: viewState.desk,
+        watchlist: viewState.watchlist,
+        detail: viewState.detail,
+      };
+      try {
+        ws.send(JSON.stringify(payload));
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function bindSseSource(source) {
       source.addEventListener("hello", function (ev) {
         var hello = parseEventData(ev);
         if (hello && hello.fallback_poll_sec) fallbackSec = Number(hello.fallback_poll_sec);
@@ -138,45 +225,175 @@
       };
       source.onerror = function () {
         live = false;
+        if (wsReady) return;
         emitStatus("reconnecting", "推送断开，正在重连");
         startFallback();
       };
     }
 
-    function openStream() {
-      if (stopped) return;
+    function openSse() {
+      if (stopped || authStopped) return;
       if (typeof global.EventSource !== "function") {
         emitStatus("fallback", "推送断开，已改兜底刷新");
         startFallback();
         return;
       }
-      if (es) {
-        try {
-          es.close();
-        } catch (err) {}
-      }
+      if (es) return;
       es = new global.EventSource(cfg.url);
       if (global.PageLifecycle) global.PageLifecycle.scope("panel").sse(es);
-      bindSource(es);
+      bindSseSource(es);
     }
 
-    openStream();
+    function scheduleWsReconnect() {
+      if (stopped || authStopped || retryTimer) return;
+      var step = Math.min(5, Math.max(0, wsFailStreak - 1));
+      var base = Math.min(30000, 1000 * Math.pow(2, step));
+      var wait = Math.round(base * (0.8 + Math.random() * 0.4));
+      retryTimer = global.setTimeout(function () {
+        retryTimer = null;
+        openWs();
+      }, wait);
+    }
+
+    function openWs() {
+      if (stopped || authStopped) return;
+      if (cfg.transport === "sse" || typeof global.WebSocket !== "function" || !cfg.wsUrl) {
+        openSse();
+        return;
+      }
+      clearRetry();
+      if (ws) {
+        try { ws.close(); } catch (err) {}
+        ws = null;
+      }
+      var sep = cfg.wsUrl.indexOf("?") >= 0 ? "&" : "?";
+      var sock = new global.WebSocket(cfg.wsUrl + sep + "tab_id=" + encodeURIComponent(getTabId()));
+      ws = sock;
+      sock.onopen = function () {
+        if (ws !== sock || stopped) {
+          try { sock.close(); } catch (err) {}
+          return;
+        }
+        wsReady = true;
+        live = true;
+        wsFailStreak = 0;
+        stopFallback();
+        closeEs();
+        armWatchdog();
+        sendSyncFrame();
+        emitStatus("live", "");
+      };
+      sock.onmessage = function (ev) {
+        if (ws !== sock || stopped) return;
+        armWatchdog();
+        var msg = parseEventData(ev);
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "ping") {
+          try {
+            sock.send(JSON.stringify({ type: "pong", ts: msg.ts || Date.now() }));
+          } catch (err) {}
+          return;
+        }
+        if (msg.type === "snapshot") {
+          applySnap(msg.data);
+          return;
+        }
+        if (msg.type === "quotes") {
+          cfg.onQuotes(msg.data);
+          return;
+        }
+        if (msg.type === "stock") {
+          cfg.onStock(msg.data);
+        }
+      };
+      sock.onerror = function () {};
+      sock.onclose = function (ev) {
+        if (ws !== sock) return;
+        wsReady = false;
+        clearWatchdog();
+        ws = null;
+        if (stopped) {
+          live = false;
+          return;
+        }
+        var code = ev && typeof ev.code === "number" ? ev.code : 0;
+        if (code === 1008 || code === 4403) {
+          authStopped = true;
+          stopped = true;
+          live = false;
+          stopFallback();
+          closeEs();
+          emitStatus("auth_error", "连接鉴权失效，请刷新或重新验证");
+          if (global.PageLifecycle && global.PageLifecycle.releaseAll) global.PageLifecycle.releaseAll();
+          return;
+        }
+        live = false;
+        wsFailStreak += 1;
+        emitStatus("reconnecting", "推送断开，正在重连");
+        if (wsFailStreak >= 2) openSse();
+        scheduleWsReconnect();
+      };
+    }
+
+    function onVisibilityChange() {
+      if (stopped) return;
+      if (wsReady) {
+        armWatchdog();
+        sendSyncFrame();
+      }
+    }
+
+    if (global.document && typeof global.document.addEventListener === "function") {
+      global.document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+
+    function stop() {
+      stopped = true;
+      live = false;
+      wsReady = false;
+      clearRetry();
+      clearWatchdog();
+      stopFallback();
+      closeEs();
+      if (global.document && typeof global.document.removeEventListener === "function") {
+        global.document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+      if (ws) {
+        try { ws.close(); } catch (err) {}
+        ws = null;
+      }
+    }
+
+    if (global.PageLifecycle) {
+      global.PageLifecycle.scope("panel").track(function () {
+        if (ws) {
+          try { ws.close(); } catch (err) {}
+          ws = null;
+        }
+      });
+    }
+
+    openWs();
 
     return {
       store: store,
-      stop: function () {
-        stopped = true;
-        live = false;
-        stopFallback();
-        if (es) {
-          try {
-            es.close();
-          } catch (err) {}
-          es = null;
+      stop: stop,
+      isWsReady: function () {
+        return Boolean(!stopped && !authStopped && ws && ws.readyState === 1 && wsReady);
+      },
+      syncView: function (patch) {
+        if (patch && typeof patch === "object") {
+          if (Object.prototype.hasOwnProperty.call(patch, "desk")) viewState.desk = patch.desk || { active: false, symbols: [], indices: false, book: "" };
+          if (Object.prototype.hasOwnProperty.call(patch, "watchlist")) viewState.watchlist = patch.watchlist || { active: false };
+          if (Object.prototype.hasOwnProperty.call(patch, "detail")) viewState.detail = patch.detail || null;
         }
+        return sendSyncFrame();
+      },
+      subscribeSnapshot: function (fn) {
+        return typeof fn === "function" ? store.subscribe(fn) : function () {};
       },
       status: function () {
-        return { live: live, fallback: !!(fallbackTimer || fallbackRec) };
+        return { live: live, ws: wsReady, authStopped: authStopped, fallback: !!(fallbackTimer || fallbackRec) };
       },
     };
   }

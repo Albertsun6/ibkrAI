@@ -72,15 +72,17 @@ class RequestMonitor:
             sec_cap = max(1, int(self.per_sec) - 5) if (is_throttlable and not is_cancel) else int(self.per_sec)
             over_sec = len(self._sec) >= sec_cap
             if over_sec:
-                if is_throttlable or is_cancel:
+                if is_throttlable or is_cancel or now is not None:
                     self._alarm_locked("pacer_per_sec", f"超过每秒预算 {self.per_sec:.0f}", method=method)
                     return False
-                if now is None:
-                    sleep_for = 1.0 - (t - self._sec[0]) if self._sec else 0.05
-                    if sleep_for > 0:
-                        time.sleep(min(sleep_for, 1.0))
-                    t = time.monotonic()
-                    self._prune(t)
+                sleep_for = 1.0 - (t - self._sec[0]) if self._sec else 0.05
+                if sleep_for > 0:
+                    time.sleep(min(sleep_for, 1.0))
+                t = time.monotonic()
+                self._prune(t)
+                if len(self._sec) >= sec_cap:
+                    self._alarm_locked("pacer_per_sec", f"超过每秒预算 {self.per_sec:.0f}", method=method)
+                    return False
             self._sec.append(t)
             self._min.append((t, method))
             self.counts_total[method] += 1

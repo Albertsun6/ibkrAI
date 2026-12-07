@@ -321,6 +321,10 @@
     return out.slice(0, 40);
   }
 
+  function wsLive() {
+    return !!(window.__PANEL_LIVE && window.__PANEL_LIVE.isWsReady && window.__PANEL_LIVE.isWsReady());
+  }
+
   function deskTabId() {
     return window.__DESK_TAB_ID || (window.__DESK_TAB_ID = "t_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36));
   }
@@ -348,6 +352,10 @@
   function releaseQuotes() {
     postedKey = null;
     postedAt = 0;
+    if (wsLive()) {
+      window.__PANEL_LIVE.syncView({ desk: { active: false, symbols: [], indices: false, book: "" } });
+      return;
+    }
     var payload = { active: false, symbols: [], indices: false, book: "", tab_id: deskTabId() };
     var json = JSON.stringify(payload);
     if (navigator.sendBeacon) {
@@ -368,13 +376,31 @@
     if (key === postedKey && nowMs - postedAt < 25000) return Promise.resolve(null);
     postedKey = key;
     postedAt = nowMs;
+    if (window.__PANEL_LIVE && window.__PANEL_LIVE.syncView && window.__PANEL_LIVE.syncView({ desk: { active: symbols.length > 0 || !!bookSym, symbols: symbols, indices: false, book: bookSym } })) {
+      return Promise.resolve({ ok: true });
+    }
     return postPresence({ active: symbols.length > 0 || !!bookSym, symbols: symbols, indices: false, book: bookSym }).then(function (body) {
       if (openId && pageSymbols().length) pullQuotes(activeCtrl);
       return body;
     });
   }
 
+  function applyQuotes(body) {
+    if (!body || !openId) return;
+    (body.rows || []).forEach(function (row) {
+      if (row && row.symbol) live[row.symbol] = row;
+    });
+    if (body.book && posDetailOpen && window.DeskPanel && DeskPanel.updateSharedDetailBook) {
+      DeskPanel.updateSharedDetailBook(body.book);
+    }
+    if (posDetailOpen && posDetailSym && live[posDetailSym] && window.DeskPanel && DeskPanel.updateSharedDetailQuote) {
+      DeskPanel.updateSharedDetailQuote(posDetailSym, live[posDetailSym]);
+    }
+    if (openId === "positions") renderBody();
+  }
+
   function pullQuotes(ctrl) {
+    if (wsLive()) return;
     if (!window.fetch) return;
     var opts = { credentials: "same-origin" };
     if (ctrl) opts.signal = ctrl.signal;
@@ -382,19 +408,7 @@
     var url = "/api/picks/quotes" + (syms.length ? "?symbols=" + encodeURIComponent(syms.join(",")) : "");
     window.fetch(url, opts).then(function (res) {
       return res.ok ? res.json() : null;
-    }).then(function (body) {
-      if (!body || !openId) return;
-      (body.rows || []).forEach(function (row) {
-        if (row && row.symbol) live[row.symbol] = row;
-      });
-      if (body.book && posDetailOpen && window.DeskPanel && DeskPanel.updateSharedDetailBook) {
-        DeskPanel.updateSharedDetailBook(body.book);
-      }
-      if (posDetailOpen && posDetailSym && live[posDetailSym] && window.DeskPanel && DeskPanel.updateSharedDetailQuote) {
-        DeskPanel.updateSharedDetailQuote(posDetailSym, live[posDetailSym]);
-      }
-      if (openId === "positions") renderBody();
-    }).catch(function () {});
+    }).then(applyQuotes).catch(function () {});
   }
 
   function positions() {
@@ -1560,8 +1574,10 @@
         if (!keepLines) releaseQuotes();
       });
       sc.interval(function () {
-        syncLines();
-        if (pageSymbols().length) pullQuotes(ctrl);
+        if (!wsLive()) {
+          syncLines();
+          if (pageSymbols().length) pullQuotes(ctrl);
+        }
         if (window.DeskPanel && DeskPanel.renderStatus) DeskPanel.renderStatus();
       }, 2000);
     }
@@ -1864,6 +1880,7 @@
     open: open,
     close: close,
     apply: apply,
+    onQuotes: applyQuotes,
     refreshSnapshot: refreshSnapshot,
     openDrawer: openTicketPreset,
     positions: positions,

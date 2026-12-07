@@ -190,7 +190,7 @@
     var row = ctx.getRows().filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
     writeStockTabs();
     ctx.paintDetailFacts(row);
-    if (window._sTab && window._sTab !== "图表") ctx.fillStockPane(sym);
+    if (window._sTab && window._sTab !== "图表" && window._sTab !== "期权链") ctx.fillStockPane(sym);
   }
 
   function paintStockCore(q, ctx) {
