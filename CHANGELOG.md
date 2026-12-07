@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+
+## [1.0.1] - 2026-12-08
+
+### Fixed
+- **L1 全市场 IBKR Scanner 实盘协议修复与健壮性加固（ADR-0014 §10）**：修复活网关 `serverVersion 226` 拒绝 `usdMarketCapAbove`（`162` 错误）的问题，切换至官方 `reqScannerParameters()` XML 实证字段 `marketCapAbove1e6`（十进制向上取整换算百万美元，最低 `"1"`）并叠加 `stkTypes=exc:ETF` 原生剔除 ETF、保留正股与 ADR；修复撤订被每秒限流拒绝时误标已撤导致槽位泄漏的风险（增加退避补撤与待撤上限阻断）；明确区分 `ok` / `partial` / `error` 状态与参数维度 5 秒缓存（全超时不再误报成功或覆写有效缓存）；前端 `#screener` 顶栏完整透出 `error` / `partial` / 缓存标记并对报错文本经 `esc()` 转义防 XSS。
+- **盘中点差采样脚本防伪加固（`refresh_existing_spreads.py`）**：补齐 `math.isfinite` 拦截 `NaN`/`Inf`、每轮复核 RTH 常规交易时段与引擎连通性、当选股页占用 40 线额度时自动降级单标的只读详情订阅（`/api/stock/{sym}` + 立即 `DELETE /api/stock/watch`）补采、按每股实际有效采样次数标注来源，并独立记录 `spread_as_of` 不覆写全池基本面 `data_as_of`。
+
+### Changed
+- **新版 45+1 主池 100% 盘中真实 IBKR 点差无损刷新**：在美股常规盘中时段通过本机实盘 `8787` 完成 `stock_picks.json` 全文件 `46/46`（新吸纳 `25/25` 原估算标的 100% 替换、零残留估算、全部实测点差 `<= 0.23%`）无损刷新，成员、顺序、`NOK` 及非点差字段零漂移。
+
 ## [1.0.0] - 2026-12-08
 
 ### Added

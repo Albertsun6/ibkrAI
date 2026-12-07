@@ -228,9 +228,28 @@
         '<button type="button" class="btn on" data-s="cfg-save">保存设置</button>' +
         '<button type="button" class="btn" data-s="cfg-reset">恢复默认</button></div>'
       : "";
+    var radarBadge = "";
+    if (isUni && uDoc) {
+      var rStatus = String(uDoc.radar_status || "");
+      var rawErr = String(uDoc.radar_error || "").trim();
+      var shortErr = rawErr.length > 60 ? rawErr.slice(0, 60) + "…" : rawErr;
+      var cachedTag = uDoc.radar_cached ? "（缓存）" : "";
+      if (rStatus === "error") {
+        radarBadge = ' <span class="dn" title="' + esc(rawErr || "扫描失败") + '">· 雷达失败：' + esc(shortErr || "未知错误") + "</span>";
+      } else if (rStatus === "partial") {
+        var okCh = uDoc.radar_ok_channels != null ? uDoc.radar_ok_channels : "?";
+        var totCh = uDoc.radar_total_channels != null ? uDoc.radar_total_channels : "?";
+        radarBadge = " · 雷达部分完成(" + esc(String(okCh)) + "/" + esc(String(totCh)) + ")，命中 " + (uDoc.radar_hit_count || 0) + " 只" + cachedTag;
+        if (rawErr) radarBadge += ' <span class="dn" title="' + esc(rawErr) + '">（' + esc(shortErr) + "）</span>";
+      } else if (rStatus === "offline_l0_only") {
+        radarBadge = " · 网关离线仅L0";
+      } else if (rStatus === "ok") {
+        radarBadge = (uDoc.radar_hit_count ? (" · 雷达命中 " + uDoc.radar_hit_count + " 只") : " · 雷达 0 命中") + cachedTag;
+      }
+    }
     var scanTag = isUni
       ? ((uBusy ? " · 底池加载中…" : (uDoc && uDoc.data_as_of ? (" · L0 截至 " + esc(uDoc.data_as_of)) : "")) +
-         (uDoc && uDoc.radar_hit_count ? (" · 雷达命中 " + uDoc.radar_hit_count + " 只") : (uDoc && uDoc.radar_status === "offline_l0_only" ? " · 网关离线仅L0" : "")) +
+         radarBadge +
          (watchMsg ? (" · " + esc(watchMsg)) : ""))
       : (scfg.last_scan_at ? (' · 上次扫描 ' + esc(scfg.last_scan_at)) : "");
     var pagerHtml = pages > 1

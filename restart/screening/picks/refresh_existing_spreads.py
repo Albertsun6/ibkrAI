@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import statistics
 import sys
 import time
@@ -55,13 +56,13 @@ def _calc_spread_pct(bid: Any, ask: Any, *, max_pct: float = MAX_VALID_SPREAD_PC
         a = float(ask)
     except (TypeError, ValueError):
         return None
-    if not (b > 0 and a >= b):
+    if not (math.isfinite(b) and math.isfinite(a) and b > 0 and a >= b):
         return None
     mid = (a + b) / 2.0
-    if mid <= 0:
+    if not (math.isfinite(mid) and mid > 0):
         return None
     pct = (a - b) / mid * 100.0
-    if pct < 0 or pct > max_pct:
+    if not math.isfinite(pct) or pct < 0 or pct > max_pct:
         return None
     return pct
 
@@ -110,7 +111,7 @@ def sample_ibkr_engine_quotes(
     for start in range(0, len(unique_syms), step):
         batch = unique_syms[start : start + step]
         try:
-            req_fn(
+            pres_resp = req_fn(
                 f"{base}/api/picks/presence",
                 method="POST",
                 payload={
@@ -121,25 +122,71 @@ def sample_ibkr_engine_quotes(
                     "tab_id": SAMPLER_TAB_ID,
                 },
             )
-            if warmup_s > 0:
-                sleep_fn(warmup_s)
-            qs = urllib.parse.urlencode({"symbols": ",".join(batch)})
-            for k in range(n_samples):
-                if k > 0 and sample_gap_s > 0:
-                    sleep_fn(sample_gap_s)
-                snap = req_fn(f"{base}/api/picks/quotes?{qs}", method="GET")
-                rows = snap.get("rows") if isinstance(snap.get("rows"), list) else []
-                for row in rows:
-                    if not isinstance(row, dict):
-                        continue
-                    sym = str(row.get("symbol") or "").strip().upper()
-                    if sym not in per:
-                        continue
-                    if row.get("delayed") or row.get("stale"):
-                        continue
-                    pct = _calc_spread_pct(row.get("bid"), row.get("ask"))
-                    if pct is not None:
-                        per[sym].append(pct)
+            granted = pres_resp.get("symbols") if isinstance(pres_resp.get("symbols"), list) else None
+            missing_by_budget = (
+                [s for s in batch if s not in {str(x).strip().upper() for x in granted}]
+                if granted is not None
+                else []
+            )
+            if missing_by_budget:
+                # 既有浏览器选股页占用部分 40 线额度时，改走单标的详情只读订阅（/api/stock/{sym}）补采余量，采样后立刻 DELETE /api/stock/watch 退订
+                for miss_sym in missing_by_budget:
+                    wid = f"{SAMPLER_TAB_ID}_{miss_sym}"
+                    try:
+                        req_fn(f"{base}/api/stock/{urllib.parse.quote(miss_sym)}?watch=1&watch_id={urllib.parse.quote(wid)}&chart=day", method="GET")
+                        if warmup_s > 0:
+                            sleep_fn(warmup_s)
+                        for k in range(n_samples):
+                            if k > 0 and sample_gap_s > 0:
+                                sleep_fn(sample_gap_s)
+                            det = req_fn(f"{base}/api/stock/{urllib.parse.quote(miss_sym)}?watch=0&watch_id={urllib.parse.quote(wid)}&chart=day", method="GET")
+                            if not det.get("ok"):
+                                break
+                            q_det = det.get("quote") if isinstance(det.get("quote"), dict) else {}
+                            if q_det.get("delayed"):
+                                continue
+                            pct = _calc_spread_pct(q_det.get("bid"), q_det.get("ask"))
+                            if pct is not None:
+                                per[miss_sym].append(pct)
+                    finally:
+                        try:
+                            req_fn(f"{base}/api/stock/watch?symbol={urllib.parse.quote(miss_sym)}&watch_id={urllib.parse.quote(wid)}", method="DELETE")
+                        except Exception:
+                            pass
+            batch_in_presence = [s for s in batch if s not in set(missing_by_budget)]
+            if batch_in_presence:
+                if warmup_s > 0:
+                    sleep_fn(warmup_s)
+                qs = urllib.parse.urlencode({"symbols": ",".join(batch_in_presence)})
+                for k in range(n_samples):
+                    if k > 0 and sample_gap_s > 0:
+                        sleep_fn(sample_gap_s)
+                    snap = req_fn(f"{base}/api/picks/quotes?{qs}", method="GET")
+                    if not snap.get("ok") or not snap.get("connected"):
+                        raise RuntimeError("采样过程中合天引擎或 IB Gateway 断连，中止点差刷新")
+                    snap_session = snap.get("session")
+                    if isinstance(snap_session, dict):
+                        snap_kind = str(snap_session.get("kind") or "").lower()
+                        snap_date = str(snap_session.get("trade_date") or "")
+                        if snap_kind != "rth" or bool(snap_session.get("closed")) or (
+                            session.get("trade_date") and snap_date and snap_date != str(session.get("trade_date"))
+                        ):
+                            raise RuntimeError("采样过程中美股离开 RTH 常规交易时段，中止点差刷新")
+                    rows = snap.get("rows") if isinstance(snap.get("rows"), list) else []
+                    seen_in_round: set[str] = set()
+                    batch_set = set(batch_in_presence)
+                    for row in rows:
+                        if not isinstance(row, dict):
+                            continue
+                        sym = str(row.get("symbol") or "").strip().upper()
+                        if sym not in batch_set or sym not in per or sym in seen_in_round:
+                            continue
+                        seen_in_round.add(sym)
+                        if row.get("delayed") or row.get("stale"):
+                            continue
+                        pct = _calc_spread_pct(row.get("bid"), row.get("ask"))
+                        if pct is not None:
+                            per[sym].append(pct)
         finally:
             try:
                 req_fn(
@@ -188,15 +235,16 @@ def apply_live_spreads(
     session_date = str(quotes_doc.get("session_date") or "").strip()
     samples = int(quotes_doc.get("samples") or 3)
     is_ibkr = str(quotes_doc.get("source") or "").strip().lower() == "ibkr"
-    if is_ibkr:
-        src_label = (
-            f"IBKR 盘中实时报价（{session_date} 美东，{samples} 次取中间值）"
-            if session_date
-            else "IBKR 盘中实时报价"
-        )
-    else:
-        src_label = (
-            f"盘中报价（{session_date} 美东，{samples} 次取中间值）"
+
+    def _source_label(n_cnt: int) -> str:
+        if is_ibkr:
+            return (
+                f"IBKR 盘中实时报价（{session_date} 美东，{n_cnt} 次取中间值）"
+                if session_date
+                else "IBKR 盘中实时报价"
+            )
+        return (
+            f"盘中报价（{session_date} 美东，{n_cnt} 次取中间值）"
             if session_date
             else "盘中真实报价"
         )
@@ -222,10 +270,14 @@ def apply_live_spreads(
                 sp_f = float(sp)
             except (TypeError, ValueError):
                 continue
-            if sp_f < 0 or sp_f > MAX_VALID_SPREAD_PCT:
+            if not math.isfinite(sp_f) or sp_f < 0 or sp_f > MAX_VALID_SPREAD_PCT:
                 continue
+            try:
+                sym_n = max(1, int(q.get("n") or samples))
+            except (TypeError, ValueError):
+                sym_n = max(1, samples)
             item["spread_pct"] = round(sp_f, 4)
-            item["spread_source"] = src_label
+            item["spread_source"] = _source_label(sym_n)
             updated_cnt += 1
 
     if updated_cnt > 0:
@@ -233,7 +285,7 @@ def apply_live_spreads(
         stamp = (now_hkt or dt.datetime.now(hkt)).astimezone(hkt).replace(microsecond=0).isoformat()
         updated_doc["generated_at"] = stamp
         if session_date:
-            updated_doc["data_as_of"] = session_date
+            updated_doc["spread_as_of"] = session_date
         prefix = "点差为 IBKR 盘中实时报价" if is_ibkr else "点差为盘中真实报价"
         updated_doc["spread_status"] = (
             f"{prefix}（{session_date}，覆盖 {updated_cnt}/{total_cnt} 只）"
