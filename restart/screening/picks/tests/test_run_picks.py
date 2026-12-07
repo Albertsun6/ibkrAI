@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -237,17 +238,59 @@ def test_profiles_keep_chinese_hq_and_ceo():
             assert pr.get(k), (sym, k)
 
 
-def test_generated_file_has_chinese_for_every_stock_and_watch_item():
-    """仓库里的 stock_picks.json 是本脚本生成的：每只（含关注栏）都有中文总部和 CEO，与 verified_profiles.json 一致。"""
+@pytest.fixture
+def quota_market():
+    """给候选清单提供合成行情与公司资料，独立于手工维护的选股结果。"""
+    ai = rp.load_ai_universe()
+    pool = [f'POOL{i}' for i in range(18)]
+    symbols = [*ai['stocks'].symbol, *pool]
+    rows = []
+    for rank, sym in enumerate(symbols, 1):
+        rows.append(dict(symbol=sym, yf_symbol=sym, in_pool=sym in pool, eligible=True,
+                         adv_rank=rank, adv_usd=1e9/rank, adr20=5, n_days=63,
+                         liquidity_score=8, s_adv=8, s_spread=8, s_vol=8, avg_volume=1e7,
+                         spread_pct=0.1, spread_source='合成行情', yf_country='US',
+                         sector_gics='Information Technology', bucket_sector='科技', sub_ind=f'行业{rank}'))
+    profiles = {s: dict(headquarters_zh=f'测试总部{s}', ceo_zh=f'测试负责人{s}') for s in symbols}
+    info = {s: dict(marketCap=20_000_000_000) for s in pool}
+    return pd.DataFrame(rows), ai, profiles, info
+
+
+def test_generated_quota_and_profiles(quota_market):
+    market, ai_config, profiles, info = quota_market
+    stocks, watch, _, _, warnings, missing, _ = rp.build(
+        market, ai_config, {}, [dict(symbol='NOK', note='演练')], profiles, info, {},
+        '2026-10-02', '合成行情', [], market)
+    assert not warnings and not missing
+    assert len(stocks) == len({s['symbol'] for s in stocks}) == 30
+    ai = [s for s in stocks if s['bucket'] == rp.AI_BUCKET]
+    assert len(ai) == 15 and all(s['ai_segment'] for s in ai)
+    assert {s['symbol'] for s in ai if s['must_include']} == {'MU', 'NVDA', 'SPCX', 'TSLA'}
+    assert len([s for s in stocks if s['symbol'].startswith('POOL')]) == 15
+    assert [w['symbol'] for w in watch] == ['NOK']
+    for item in stocks + watch:
+        assert item['headquarters_zh'] == profiles[item['symbol']]['headquarters_zh']
+        assert item['ceo_zh'] == profiles[item['symbol']]['ceo_zh']
+
+
+def test_committed_list_keeps_rule_picks_manual_picks_and_chinese_profiles():
     raw = json.load(open(REPO_PICKS_JSON, encoding='utf-8'))
     prof = json.load(open(os.path.join(PICKS, 'verified_profiles.json'), encoding='utf-8'))
-    assert len(raw['stocks']) == 30 and len({s['symbol'] for s in raw['stocks']}) == 30
-    ai = [s for s in raw['stocks'] if s['bucket'] == rp.AI_BUCKET]
-    assert len(ai) == 15 and {'MU', 'NVDA', 'SPCX', 'TSLA'} <= {s['symbol'] for s in ai}
+    stocks = raw['stocks']
+    rules = [s for s in stocks if '自选加入' not in s['reason']]
+    manual = [s for s in stocks if '自选加入' in s['reason']]
+    assert len(stocks) == len({s['symbol'] for s in stocks}) == 65
+    assert len(rules) == 29 and len(manual) == 36
+    assert 'BE' in {s['symbol'] for s in manual}
+    ai = [s for s in rules if s['bucket'] == rp.AI_BUCKET]
+    assert len(ai) == 14 and {'MU', 'NVDA', 'SPCX', 'TSLA'} <= {s['symbol'] for s in ai}
     assert all(s['ai_segment'] for s in ai)
-    for s in raw['stocks'] + raw['watchlist']:
+    for s in rules + raw['watchlist']:
         pr = prof[s['symbol']]
         assert s['headquarters_zh'] == pr['headquarters_zh'] and s['ceo_zh'] == pr['ceo_zh'], s['symbol']
+    for s in stocks + raw['watchlist']:
+        for field in ('headquarters_zh', 'ceo_zh'):
+            assert re.search('[一-鿿]', s[field]), (s['symbol'], field)
     assert [w['symbol'] for w in raw['watchlist']] == ['NOK']
 
 

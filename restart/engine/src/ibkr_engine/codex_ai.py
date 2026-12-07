@@ -98,6 +98,11 @@ def codex_status() -> dict:
 
 def _build_env() -> dict[str, str]:
     env = os.environ.copy()
+    if env.get("IBKR_ENGINE_DESKTOP") == "1":
+        for name in tuple(env):
+            if name.startswith("IBKR_ENGINE_") or name in {"GEMINI_API_KEY", "GOOGLE_API_KEY"}:
+                env.pop(name)
+
     extra = _candidate_node_dirs()
     cur_path = env.get("PATH") or ""
     parts = [p for p in extra if p not in cur_path.split(":")]
@@ -125,7 +130,8 @@ def _mcp_config_flags(panel_url: str, run_id: str, run_token: str) -> list[str]:
         "-c",
         f"mcp_servers.ibkr_local.command={py_exe}",
         "-c",
-        'mcp_servers.ibkr_local.args=["-m", "ibkr_engine.mcp_readonly"]',
+        ('mcp_servers.ibkr_local.args=["--mcp-helper"]' if getattr(sys, "frozen", False)
+         else 'mcp_servers.ibkr_local.args=["-m", "ibkr_engine.mcp_readonly"]'),
         "-c",
         f"mcp_servers.ibkr_local.env={env_toml}",
     ]

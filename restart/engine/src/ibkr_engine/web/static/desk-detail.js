@@ -152,7 +152,10 @@
       var merged = Object.assign({}, prevQ);
       var hasLiveQuote = prevQ.last != null && !prevQ.stale && prevQ.label && prevQ.label !== "收盘";
       if (!hasLiveQuote) {
-        if (dq.last != null && !isNaN(Number(dq.last))) merged.last = Number(dq.last);
+        if (dq.last != null && !isNaN(Number(dq.last))) {
+          merged.last = Number(dq.last);
+          merged.delayed = dq.status === "delayed";
+        }
         if (dq.change != null && !isNaN(Number(dq.change))) merged.chg = Number(dq.change);
         if (dq.change_pct != null && !isNaN(Number(dq.change_pct))) merged.pct = Number(dq.change_pct) * 100;
       }

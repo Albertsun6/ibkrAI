@@ -56,7 +56,7 @@ FACT = r"""
     bg: cs.backgroundColor,
     topBg: top.backgroundColor,
     navW: Math.round(nav.getBoundingClientRect().width),
-    nv: document.querySelectorAll(".sidenav .nv").length,
+    navItems: Array.from(document.querySelectorAll(".sidenav .nv"), btn => btn.dataset.nav),
     detailOn: detail.classList.contains("on"),
     selected: sel ? sel.getAttribute("data-symbol") : "",
     stored: localStorage.getItem("desk.navCollapsed"),
@@ -113,7 +113,8 @@ def _assert_hit(fact: dict, *, collapsed: bool) -> None:
     assert fact["overlapLogout"] is False
     assert fact["detailOn"] is False
     assert fact["selected"] == ""
-    assert fact["nv"] == 10
+    # 统一订单工作台接管了原先独立的成交、草稿和下单入口。
+    assert fact["navItems"] == ["positions", "list", "overview", "ai", "orders", "news", "reports"]
     assert fact["font"] == "14px"
     assert fact["ai"].strip() == "AI"
     assert fact["logout"].strip() == "退出"
@@ -163,7 +164,7 @@ def test_left_rail_toggle_is_one_click_and_persists(engine):
                         )
                         page = context.new_page()
                         page.goto(base + "/#picks")
-                        page.wait_for_selector("#desk-tb tr")
+                        page.locator('#desk-tabs button[data-g="关注"].on').wait_for()
                         opened = page.evaluate(FACT)
                         assert opened["theme"] == theme, opened
                         _assert_hit(opened, collapsed=False)
@@ -180,7 +181,7 @@ def test_left_rail_toggle_is_one_click_and_persists(engine):
                 context.add_init_script("localStorage.setItem('ibkr-theme', 'dark');")
                 page = context.new_page()
                 page.goto(base + "/#picks")
-                page.wait_for_selector("#desk-tb tr")
+                page.locator('#desk-tabs button[data-g="关注"].on').wait_for()
                 page.locator("#btn-side").click()
                 page.reload()
                 page.wait_for_selector("#btn-side")
@@ -188,13 +189,15 @@ def test_left_rail_toggle_is_one_click_and_persists(engine):
                 _assert_hit(kept, collapsed=True)
                 page.locator("#btn-side").click()
                 page.reload()
-                page.wait_for_selector("#desk-tb tr")
+                page.locator('#desk-tabs button[data-g="关注"].on').wait_for()
                 restored = page.evaluate(FACT)
                 _assert_hit(restored, collapsed=False)
                 page.locator(".sidenav button[data-nav='positions']").click()
                 page.wait_for_function("() => location.hash.indexOf('positions') >= 0")
                 assert page.evaluate("() => Math.round(document.querySelector('.sidenav').getBoundingClientRect().width)") == 60
                 page.goto(base + "/#picks")
+                page.locator('#desk-tabs button[data-g="全部"]').click()
+                page.locator('#desk-tb tr[data-symbol] td[data-k="name"]').first.click()
                 page.wait_for_selector("#desk-tb tr.sel")
                 page.wait_for_selector("#detail.on")
                 held = page.evaluate(

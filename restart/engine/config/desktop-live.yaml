@@ -1,0 +1,15 @@
+# 仅在用户明确选定实盘后读取。引擎仍需通过环境和账户核验。用户的密钥、账户和自选保存在应用包以外。
+account:
+  mode: live
+  terminal: tws
+  host: 127.0.0.1
+  port: 7496
+  client_id: 71
+  master_client_id: 71
+panel:
+  host: 127.0.0.1
+  port: 8788
+web:
+  panel_auth: token
+engine:
+  strategy_yaml: config/desktop-rules.yaml

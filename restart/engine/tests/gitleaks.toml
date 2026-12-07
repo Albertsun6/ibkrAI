@@ -1,10 +1,14 @@
 # 只给测试用：部署机上的真 .env 不进仓库，也不该让 gitleaks 测试失败。
 title = "ibkr-engine-tests"
 
+[extend]
+useDefault = true
+
 [allowlist]
 paths = [
     '''(^|/)\.env$''',
     '''(^|/)\.env\..+$''',
     '''(^|/)data/''',
+    '''(^|/)\.local/''',
     '''(^|/)\.venv/''',
 ]

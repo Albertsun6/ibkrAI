@@ -18,6 +18,7 @@ def test_gitleaks_or_equivalent_clean():
             exe,
             "detect",
             "--no-git",
+            "--redact",
             "--source",
             str(ROOT),
             "--config",

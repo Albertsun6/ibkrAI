@@ -731,10 +731,16 @@ def test_browser_picks_click_opens_detail_and_back_works(engine, fake):
 
     from test_panel_push import live_server
 
-    real_picks = Path(__file__).resolve().parents[1] / "config" / "stock_picks.json"
-    engine.cfg = replace(engine.cfg, stock_picks_path=real_picks)
+    engine.cfg = replace(engine.cfg, stock_picks_path=EXAMPLE_PICKS)
     _with_holdings(fake)
+    fake.set_quotes([replace(q, delayed=True, market_data_type=3) for q in fake.quotes()])
+    minutes = [
+        {"date": "2026-10-02", "time": stamp, "ts": "2026-10-02 " + stamp,
+         "open": price, "close": price, "high": price, "low": price, "volume": 200}
+        for stamp, price in [("09:30", 190.0), ("09:31", 191.2)]
+    ]
     fake.set_detail("AAPL", bars=fake_daily_bars(150.0), bars_fresh=True,
+                    chart_view="intraday", chart_use_rth=0, chart_bars=minutes, chart_fresh=True,
                     quote={"last": 191.2, "close": 190.0}, md_type=3)
     engine.start()
     app = create_app(engine)
@@ -750,30 +756,32 @@ def test_browser_picks_click_opens_detail_and_back_works(engine, fake):
             page.on("pageerror", lambda e: errors.append(str(e)))
             try:
                 page.goto(base + "/#picks")
+                page.locator('#desk-tabs button[data-g="全部"]').click()
                 page.wait_for_selector('#desk-tb tr[data-symbol="AAPL"]')
-                assert page.locator("#picks-table .picks-detail").count() == 0
-                # 点行里非链接的地方：不跳转、不展开。
-                page.locator('#desk-tb tr[data-symbol="AAPL"] td').last.click()
-                page.wait_for_timeout(200)
+                assert page.locator("#desk-tb .picks-detail").count() == 0
+                # 名称单元格只选中本行；代码链接才导航到完整详情。
+                page.locator('#desk-tb tr[data-symbol="AAPL"] td[data-k="name"]').click()
+                page.locator('#desk-tb tr.sel[data-symbol="AAPL"]').wait_for()
                 assert page.url.endswith("#picks")
                 page.locator('#desk-tb tr[data-symbol="AAPL"] a.stock-link').first.click()
-                page.wait_for_selector("#stock-sec-header >> text=AAPL")
+                page.locator("#s-head").get_by_text("AAPL", exact=True).wait_for()
                 assert "#stock/AAPL" in page.url
-                page.wait_for_selector("#stock-sec-chart svg")
-                assert "延时" in page.locator("#stock-sec-quote").inner_text()
-                assert page.locator("#page-stock form").count() == 0
-                assert page.locator("#stock-back").count() == 1
-                assert page.locator(".sd-chart-btn[data-view='day'].is-on").count() == 1
-                page.locator(".sd-chart-btn[data-view='intraday']").click()
-                page.wait_for_selector("#stock-sec-chart >> text=分时")
-                page.locator(".sd-chart-btn[data-view='day']").click()
-                page.wait_for_selector("#stock-sec-chart svg")
+                page.locator("#s-head").get_by_text("延时", exact=True).wait_for()
+                assert page.locator("#vStock form").count() == 0
+                assert page.locator("#s-back").is_visible()
+                periods = page.locator("#s-periods")
+                for period in ("intraday", "day", "intraday"):
+                    periods.locator(f'button[data-p="{period}"]').click()
+                    periods.locator(f'button.on[data-p="{period}"]').wait_for()
+                    page.locator("#big-chart svg").first.wait_for()
                 page.go_back()
-                page.wait_for_selector('#desk-tb tr[data-symbol="AAPL"]')
                 assert page.url.endswith("#picks")
+                page.locator('#desk-tabs button[data-g="关注"].on').wait_for()
+                page.locator('#desk-tabs button[data-g="全部"]').click()
+                page.locator('#desk-tb tr[data-symbol="AAPL"]').wait_for()
                 page.goto(base + "/#stock/NOK?s=options")
-                page.wait_for_selector("#stock-sec-header >> text=NOK")
-                assert "不在当前选股名单" in page.locator("#stock-sec-picks").inner_text()
+                page.locator("#s-head").get_by_text("NOK", exact=True).wait_for()
+                page.locator("#s-head").get_by_text("不在当前选股名单", exact=True).wait_for()
                 assert errors == []
             finally:
                 browser.close()

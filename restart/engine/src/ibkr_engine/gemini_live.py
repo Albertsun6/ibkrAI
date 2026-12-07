@@ -22,8 +22,6 @@ import logging
 import os
 import re
 import secrets
-import subprocess
-import sys
 import threading
 import time
 import urllib.request
@@ -65,6 +63,21 @@ _PCM_RATE_RE = re.compile(r"(?:^|[;\s])rate=(\d+)", re.IGNORECASE)
 _SECRET_REDACT_RE = re.compile(r"(AIza[A-Za-z0-9_-]{8,}|([?&](?:key|ticket)=)[^&\s\"']+)")
 
 _CACHED_LIVE_MODEL: str = ""
+_desktop_authorization = object()
+
+
+def set_desktop_gemini_authorization(key: str) -> None:
+    """桌面设置或资料切换后，已开始的请求不能沿用先前的发送权限。"""
+    global _desktop_authorization
+    os.environ["IBKR_ENGINE_GEMINI_API_KEY"] = key
+    _desktop_authorization = object()
+
+
+def _check_authorization(key: str, authorization: object) -> None:
+    if os.environ.get("IBKR_ENGINE_DESKTOP") == "1" and (
+        authorization is not _desktop_authorization or key != os.environ.get("IBKR_ENGINE_GEMINI_API_KEY")
+    ):
+        raise PermissionError("Gemini 授权已改变，本次对话已停止。")
 
 _THINKING_LEVEL_BY_MODEL: dict[str, str] = {
     "gemini-4-hydrogen": "LOW",
@@ -90,31 +103,14 @@ ALLOWED_GEMINI_MODELS: frozenset[str] = frozenset(
 
 
 def get_gemini_api_key() -> str:
-    for env_name in ("IBKR_ENGINE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
-        val = (os.environ.get(env_name) or "").strip()
-        if val:
-            return val
-    if sys.platform == "darwin":
-        try:
-            out = subprocess.check_output(
-                [
-                    "security",
-                    "find-generic-password",
-                    "-s",
-                    "ibkr-engine.gemini-api-key",
-                    "-a",
-                    "ibkr-engine",
-                    "-w",
-                ],
-                stderr=subprocess.DEVNULL,
-                text=True,
-                timeout=2.0,
-            ).strip()
-            if out:
-                return out
-        except Exception:
-            pass
-    return ""
+    from ibkr_engine.secrets import read_keychain
+
+    if os.environ.get("IBKR_ENGINE_DESKTOP") == "1":
+        return (os.environ.get("IBKR_ENGINE_GEMINI_API_KEY") or "").strip()
+    for name in ("IBKR_ENGINE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        if value := (os.environ.get(name) or "").strip():
+            return value
+    return read_keychain("gemini-api-key") or ""
 
 
 def gemini_live_configured() -> bool:
@@ -157,8 +153,10 @@ def build_gemini_function_declarations(*, for_live: bool = True) -> list[dict[st
     return decls
 
 
-def _redact_live_err(raw: Any) -> str:
+def _redact_live_err(raw: Any, key: str = "") -> str:
     txt = str(raw or "")
+    if key:
+        txt = txt.replace(key, "***")
     return _SECRET_REDACT_RE.sub(lambda m: f"{m.group(2)}***" if m.group(2) else "***", txt)
 
 
@@ -282,7 +280,7 @@ async def resolve_live_model(api_key: str) -> str:
 
     try:
         async with httpx.AsyncClient(**ac_kwargs) as client:
-            resp = await client.get(GEMINI_MODELS_URL, params={"key": api_key, "pageSize": 200})
+            resp = await client.get(GEMINI_MODELS_URL, headers={"x-goog-api-key": api_key}, params={"pageSize": 200})
             if resp.status_code == 200:
                 models = (resp.json() or {}).get("models") or []
                 bidi_candidates: list[str] = []
@@ -397,12 +395,13 @@ async def run_gemini_live_ws(
 ) -> None:
     if not accepted:
         await websocket.accept()
+    authorization = _desktop_authorization
     api_key = get_gemini_api_key()
     if not api_key:
         await websocket.send_json(
             {
                 "type": "error",
-                "error": "尚未配置 Google AI Studio API Key（拿到 AIza... 密钥后发给助手写入后台即可立即启用实时通话）",
+                "error": "尚未配置 Google AI Studio API Key，请在本机配置后重试",
             }
         )
         await websocket.close()
@@ -463,8 +462,10 @@ async def run_gemini_live_ws(
             return {"setup": setup_obj}
 
         async def _try_handshake(model_name: str, *, enable_compression: bool, timeout_sec: float) -> Any:
+            _check_authorization(api_key, authorization)
             gws = await websockets.connect(GEMINI_WS_BASE, **connect_kwargs)
             try:
+                _check_authorization(api_key, authorization)
                 await gws.send(
                     json.dumps(_setup_payload(model_name, enable_compression=enable_compression), ensure_ascii=False)
                 )
@@ -555,6 +556,7 @@ async def run_gemini_live_ws(
         async def _gws_send_json(gws_conn: Any, payload: dict[str, Any]) -> None:
             raw_json = json.dumps(payload, ensure_ascii=False)
             async with gws_send_lock:
+                _check_authorization(api_key, authorization)
                 await gws_conn.send(raw_json)
 
         async def _flush_turn_state() -> None:
@@ -576,6 +578,7 @@ async def run_gemini_live_ws(
                     if closing.is_set():
                         return
                     await _ws_send_json({"type": "tool_call", "tool": fname})
+                    _check_authorization(api_key, authorization)
                     res_obj = await asyncio.to_thread(
                         _exec_tool_inproc, engine, news_service, ai_broker, run_id, fname, fargs
                     )
@@ -804,8 +807,15 @@ async def run_gemini_live_ws(
 
             b2g_task = asyncio.create_task(_browser_to_gemini())
             g2b_task = asyncio.create_task(_gemini_to_browser())
+            wait_tasks = [b2g_task, g2b_task]
+            if os.environ.get("IBKR_ENGINE_DESKTOP") == "1":
+                async def watch_authorization() -> None:
+                    while True:
+                        _check_authorization(api_key, authorization)
+                        await asyncio.sleep(0.5)
+                wait_tasks.append(asyncio.create_task(watch_authorization()))
             done, pending = await asyncio.wait(
-                [b2g_task, g2b_task],
+                wait_tasks,
                 return_when=asyncio.FIRST_COMPLETED,
             )
             closing.set()
@@ -820,7 +830,7 @@ async def run_gemini_live_ws(
                 if exc is not None:
                     raise exc
     except Exception as exc:
-        safe_err = _redact_live_err(exc)
+        safe_err = _redact_live_err(exc, api_key)
         log.info("Gemini Live 会话结束或异常：%s", safe_err)
         try:
             await websocket.send_json({"type": "error", "error": f"实时语音连接中断：{safe_err[:140]}"})
@@ -976,6 +986,7 @@ def stream_gemini_ask(
         yield _sse_json({"type": "error", "error": "指令不能为空"})
         return
 
+    authorization = _desktop_authorization
     api_key = get_gemini_api_key()
     if not api_key:
         yield _sse_json({"type": "error", "error": "尚未配置 Gemini API Key，请切换回 Codex 或配置密钥"})
@@ -1015,7 +1026,7 @@ def stream_gemini_ask(
     run_id, _ = _start_broker_run(action_broker, session_id=tid, provider=primary_mid)
     decls = build_gemini_function_declarations(for_live=False)
     proxy_url = _resolve_external_proxy()
-    client_kwargs: dict[str, Any] = {"timeout": 60.0}
+    client_kwargs: dict[str, Any] = {"timeout": 60.0, "headers": {"x-goog-api-key": api_key}}
     if proxy_url:
         client_kwargs["proxy"] = proxy_url
 
@@ -1054,18 +1065,21 @@ def stream_gemini_ask(
                     cand_url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand_mid}:streamGenerateContent"
                     step_parts = []
                     fcalls = []
-                    with client.stream("POST", cand_url, params={"key": api_key, "alt": "sse"}, json=req_body) as resp:
+                    _check_authorization(api_key, authorization)
+                    with client.stream("POST", cand_url, params={"alt": "sse"}, json=req_body) as resp:
                         if resp.status_code in (429, 503, 404) and not emitted_any_output and cand_mid != cand_list[-1]:
                             _ = resp.read()
                             log.warning("Gemini 模型 %s 返回 HTTP %s，降级切换下一备选模型", cand_mid, resp.status_code)
                             continue
                         if resp.status_code != 200:
                             err_bytes = resp.read()
-                            last_err_text = f"Gemini 接口返回 HTTP {resp.status_code}：{err_bytes.decode('utf-8', errors='replace')[:200]}"
+                            detail = _redact_live_err(err_bytes.decode("utf-8", errors="replace"), api_key)
+                            last_err_text = f"Gemini 接口返回 HTTP {resp.status_code}：{detail[:200]}"
                             break
                         active_mid = cand_mid
                         stream_ok = True
                         for raw_line in resp.iter_lines():
+                            _check_authorization(api_key, authorization)
                             line = raw_line.strip()
                             if not line.startswith("data:"):
                                 continue
@@ -1123,6 +1137,7 @@ def stream_gemini_ask(
                     verb = "正在执行" if fname in ACTION_TOOL_NAMES else "正在读取"
                     emitted_any_output = True
                     yield _sse_json({"type": "status", "text": f"{verb}：{zh}..."})
+                    _check_authorization(api_key, authorization)
                     res_obj = _exec_tool_inproc(engine, news_service, action_broker, run_id, fname, fargs)
                     tools_used.append({"tool": fname, "label": zh})
                     yield _sse_json({"type": "tool_done", "tool": fname, "label": zh})
@@ -1147,8 +1162,8 @@ def stream_gemini_ask(
                 )
                 completed_ok = True
     except Exception as exc:
-        log.exception("Gemini 流式调用异常")
-        yield _sse_json({"type": "error", "error": f"Gemini 调用异常：{str(exc)[:160]}"})
+        log.warning("Gemini 流式调用结束（%s）", type(exc).__name__)
+        yield _sse_json({"type": "error", "error": f"Gemini 调用异常：{_redact_live_err(exc, api_key)[:160]}"})
     finally:
         if action_broker is not None and run_id:
             action_broker.finish_run(run_id)

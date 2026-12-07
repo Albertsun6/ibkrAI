@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ibkr-engine"
-version = "0.1.0"
+version = "0.2.3"
 description = "合天：默认不向 IBKR 报单。仅当 IBKR_ENGINE_TRADING_ENABLED 打开、本次确认已武装、且 Gateway 非只读时才 placeOrder"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,7 +22,9 @@ dependencies = [
 # python -m pip install --upgrade ./vendor/ibapi-10.50.02
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3.0"]
+dev = ["pytest>=8.3.0", "cryptography>=45"]
+desktop = ["cryptography>=45"]
+build-mac = ["cryptography>=45", "pyinstaller>=6.16,<7"]
 
 [project.scripts]
 ibkr-engine = "ibkr_engine.__main__:main"

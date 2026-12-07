@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ibkr-csrf" content="{{ csrf_token or '' }}">
+  {% if desktop_settings %}<meta name="hetian-view" content="{{ desktop_view }}"><script src="/static/desktop-session.js?v={{ asset_v() }}"></script>{% endif %}
   {% include "theme_boot.html" %}
   <title>{% if initial_page == 'picks' %}选股{% elif initial_page == 'follow' %}关注{% else %}合天 · {{ status.account_mode_zh }}{% endif %}</title>
   <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
@@ -12,6 +13,10 @@
   <link rel="stylesheet" href="/static/desk-tokens.css">
   <link rel="stylesheet" href="/static/desk.css">
   <link rel="stylesheet" href="/static/order-ticket.css?v={{ asset_v() }}">
+  {% if desktop_prefs is defined and desktop_prefs is not none %}
+  <script type="application/json" id="desktop-prefs-state">{{ desktop_prefs | tojson }}</script>
+  <script src="/static/desktop-prefs.js?v={{ asset_v() }}"></script>
+  {% endif %}
   <script>
     (function () {
       var forced = "{{ initial_page or '' }}";
@@ -24,8 +29,9 @@
       var ok = ["overview","positions","options","orders","fills","risk","pacing","returns","reports","news","picks","follow","status","help","stock","watch","desk"];
       document.documentElement.setAttribute("data-page", ok.indexOf(raw) >= 0 ? raw : "positions");
       try {
-        if (localStorage.getItem("desk.navCollapsed") === "true") document.documentElement.classList.add("nav-collapsed");
-        if (localStorage.getItem("desk.stockSimple") === "true" && (location.hash || "").indexOf("#stock/") === 0) {
+        function enabled(key) { return window.DesktopDeskPrefs ? window.DesktopDeskPrefs.get(key, false) : localStorage.getItem(key) === "true"; }
+        if (enabled("desk.navCollapsed")) document.documentElement.classList.add("nav-collapsed");
+        if (enabled("desk.stockSimple") && (location.hash || "").indexOf("#stock/") === 0) {
           document.documentElement.classList.add("stock-simple");
         }
       } catch (err) {}
@@ -45,6 +51,7 @@
     <div class="nv-sp"></div>
     <button type="button" class="nv" data-nav="reports" title="系统与说明"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.5 1.5M13.5 13.5L15 15M15 5l-1.5 1.5M6.5 13.5L5 15"/></svg><span class="nvl">系统</span></button>
     <div class="nv-fly" id="fly-reports" hidden>
+      {% if desktop_settings %}<a href="/desktop/settings">本机设置</a>{% endif %}
       <a href="#reports" data-page="reports">日报</a>
       <a href="#risk" data-page="risk">保证金提醒</a>
       <a href="#status" data-page="status">状态</a>
@@ -95,6 +102,7 @@
             <li><a href="#returns" data-page="returns">收益曲线</a></li>
             <li><a href="#risk" data-page="risk">保证金提醒</a></li>
             <li><a href="#pacing" data-page="pacing">出站节奏</a></li>
+            {% if desktop_settings %}<li><a href="/desktop/settings">本机设置与备份</a></li>{% endif %}
             <li><a href="#status" data-page="status">状态</a></li>
             <li><a href="#help" data-page="help">说明</a></li>
           </ul>

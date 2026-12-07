@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
 
 ENGINE = Path(__file__).resolve().parents[1]
-SKIP_PARTS = {".venv", ".git", "__pycache__", ".pytest_cache", "data"}
+SKIP_PARTS = {".venv", ".git", "__pycache__", ".pytest_cache", "data", ".local", "dist"}
 SKIP_NAMES = {".env"}
 # 允许的占位账户。真实 U######## / DU######## 不得入库。
 PLACEHOLDERS = {"U00000000", "DU0000000", "DU00000000"}
@@ -53,10 +55,17 @@ def _full_checkout() -> bool:
 
 
 def _iter_files(root: Path):
-    for path in root.rglob("*"):
+    if (ENGINE.parents[1] / ".git").exists():
+        names = subprocess.check_output(
+            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."]
+        )
+        candidates = (root / os.fsdecode(name) for name in names.split(b"\0") if name)
+    else:
+        candidates = root.rglob("*")
+    for path in candidates:
         if not path.is_file():
             continue
-        if any(part in SKIP_PARTS for part in path.parts):
+        if any(part in SKIP_PARTS for part in path.relative_to(root).parts):
             continue
         if path.name in SKIP_NAMES:
             continue
@@ -104,7 +113,7 @@ def test_no_real_account_numbers_or_keys():
             for match in ACCOUNT_RE.finditer(text):
                 token = match.group(0)
                 if token not in allowed:
-                    bad.append(f"{root.name}/{rel}:{token}")
+                    bad.append(f"{root.name}/{rel}:疑似账户号")
                 elif scanning_kit and token in MACBOOK_KIT_FIXTURE_ACCOUNTS.get(rel, frozenset()):
                     seen_fixtures.setdefault(rel, set()).add(token)
             if KEY_RE.search(text) or AWS_RE.search(text):
@@ -151,16 +160,9 @@ def test_gitignore_covers_env_and_db():
 def test_no_personal_paths_or_cloud_ids_in_repo():
     """公开仓库防回流门禁：禁止提交个人 macOS 家目录路径、云端 Trigger/Session ID 与私人 Gmail。"""
     scan_root = Path(__file__).resolve().parents[3] if _full_checkout() else ENGINE
-    skip_parts = SKIP_PARTS | {"vendor"}
     bad: list[str] = []
-    for path in scan_root.rglob("*"):
-        if not path.is_file():
-            continue
-        if any(part in skip_parts for part in path.parts):
-            continue
-        if path.name in SKIP_NAMES or path.name == ".git":
-            continue
-        if path.suffix in {".db", ".png", ".jpg", ".pyc", ".woff"}:
+    for path in _iter_files(scan_root):
+        if "vendor" in path.relative_to(scan_root).parts or path.name == ".git":
             continue
         rel = path.relative_to(scan_root).as_posix()
         try:
@@ -170,7 +172,7 @@ def test_no_personal_paths_or_cloud_ids_in_repo():
         for match in USER_HOME_RE.finditer(text):
             seg = match.group(1)
             if seg not in ALLOWED_USER_HOME_SEGMENTS:
-                bad.append(f"{rel}:user-home:{seg}")
+                bad.append(f"{rel}:user-home")
         if CLOUD_ID_RE.search(text):
             bad.append(f"{rel}:cloud-id")
         if GMAIL_RE.search(text):

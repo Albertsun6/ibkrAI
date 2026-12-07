@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,7 +12,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import rehearse_briefing  # noqa: E402
 
 
-def test_offline_rehearsal(tmp_path):
+def test_offline_rehearsal(tmp_path, monkeypatch):
+    # 演练持仓中的 TSLA 期权于这天到期，按美东盘前时刻生成提醒。
+    monkeypatch.setattr("fengge.timeutil.now_utc", lambda: datetime(2026, 10, 2, 12, tzinfo=timezone.utc))
     out = tmp_path / "sample.md"
     assert rehearse_briefing.main(["--offline", "--out", str(out), "--workdir", str(tmp_path / "work")]) == 0
     text = out.read_text(encoding="utf-8")

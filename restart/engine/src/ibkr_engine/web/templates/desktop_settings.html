@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>本机设置 · 合天</title>
+  {% include "theme_boot.html" %}
+  <link rel="icon" href="/static/brand/hetian-icon-16.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/desk-tokens.css">
+  <link rel="stylesheet" href="/static/desktop-settings.css">
+  <script defer src="/static/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#settings-content">跳到设置内容</a>
+<header class="appbar">
+  <span class="app-brand"><img src="/static/brand/hetian-mark.svg" alt="" width="30" height="30">合天</span>
+  <a class="back-link" href="/"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4m5-5-5 5 5 5"/></svg>打开本地面板</a>
+  <div class="bar-actions">
+    <button type="button" id="theme-toggle" aria-label="切换日间或夜间模式" aria-pressed="false">
+      <svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4m0-12.8L15 5M5 15l-1.4 1.4"/></svg>
+      <svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M13.7 2.4a7.7 7.7 0 1 0 4 11.6 6.5 6.5 0 0 1-4-11.6Z"/></svg>
+    </button>
+    <button type="button" class="quit" data-do="quit">退出应用</button>
+  </div>
+</header>
+<div class="workspace">
+  <aside class="settings-sidebar">
+    <div class="sidebar-inner">
+      <h1>本机设置</h1>
+      <nav aria-label="设置分区">
+        <a href="#broker" aria-current="location"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="11" rx="1.5"/><path d="M6 18h8m-4-3v3M6 10h2l1.5-3 2 5 1.5-3h1"/></svg>券商账户</a>
+        <a href="#assistant"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m9 2 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/><path d="m16 13 .9 2.1 2.1.9-2.1.9L16 19l-.9-2.1L13 16l2.1-.9Z"/></svg>AI 助手</a>
+        <a href="#backup"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 15a4 4 0 0 1-.5-8 5.3 5.3 0 0 1 10.1 0 4.1 4.1 0 0 1-.6 8"/><path d="M10 17V9m-3 3 3-3 3 3"/></svg>备份与换机</a>
+      </nav>
+    </div>
+  </aside>
+  <main id="settings-content" tabindex="-1">
+    <p id="message" role="status" aria-live="polite"></p>
+    <section id="broker" aria-labelledby="broker-heading">
+      <h2 id="broker-heading">券商账户</h2>
+      <dl class="account-state">
+        <div><dt>当前账本</dt><dd id="mode-badge">读取中…</dd></div>
+        <div><dt>券商连接</dt><dd id="tws-status">读取中…</dd></div>
+        <div><dt>交易权限</dt><dd id="trade-status">读取中…</dd></div>
+      </dl>
+      <h3>连接设置</h3>
+      <p class="hint">选择与交易终端一致的环境，先只读核对账户和持仓。</p>
+      <div class="connection-fields">
+        <label class="entry">拟连接环境<select id="mode"><option value="paper">模拟盘</option><option value="live">实盘</option></select></label>
+        <label class="entry">本机终端<select id="terminal"><option value="tws">TWS</option><option value="ibgateway">IB Gateway</option></select></label>
+        <label class="entry">API 端口<input id="port" type="number" value="7497" min="1" max="65535"></label>
+        <label class="entry">API 客户端编号<input id="client-id" type="number" value="71" min="1" max="2147483647"></label>
+      </div>
+      <p class="hint">在终端启用 API 套接字，将主客户端编号设为上方编号。首次连接请勾选 Read-Only API。</p>
+      <button class="primary" data-do="probe">只读探测账户</button>
+      <div id="probe-result" hidden><p id="probe-text"></p><button data-do="connect">绑定此账户并只读连接</button></div>
+      <div class="actions" id="broker-actions" hidden><button id="disconnect" data-do="disconnect" hidden>断开券商连接</button><button id="enable-trade" data-do="paper-trading" hidden>启用本次交易</button><button id="disable-trade" data-do="disable-trading" hidden>恢复只读</button></div>
+      <div id="accounts-area" hidden><label class="entry">本机账本<select id="accounts"></select></label><button data-do="select-profile">离线打开所选账本</button></div>
+      <p id="tws-error" role="status"></p>
+      <p class="data-path"><span>资料目录</span> <code id="data-dir"></code></p>
+    </section>
+<section id="assistant" aria-labelledby="assistant-heading">
+<h2 id="assistant-heading">AI 助手</h2><div class="service-heading"><h3>Gemini 4 Hydrogen</h3><span class="status" id="ai-status" role="status">读取中…</span></div>
+<p class="hint">用自己的 Google AI Studio 项目密钥调用模型。即使已订阅 Gemini，在这里仍需 API 密钥，用量按该项目的 API 配额和计费设置结算。<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">管理 API 密钥</a> · <a href="https://aistudio.google.com/docs/pricing#gemini-4-hydrogen" target="_blank" rel="noopener noreferrer">查看模型计价</a></p>
+<label class="entry">Gemini API 密钥<input id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="输入新密钥，已有密钥可留空"></label>
+<label class="check"><input type="checkbox" id="ai-allow"> 允许 Gemini 接收本机分析所需的账户数据</label>
+<p class="hint">验证会向 Google 发送一次固定测试文本，成功后将密钥保存到本机钥匙串。免费配额适合用公开或模拟数据测试。启用真实账户分析前，请核对该项目适用的<a href="https://aistudio.google.com/docs/terms" target="_blank" rel="noopener noreferrer">数据使用条款</a>。</p>
+<div class="actions"><button data-do="ai">验证并保存</button><button data-do="remove-ai" id="remove-ai" hidden>移除密钥</button></div>
+<details><summary>使用已有的 Codex CLI 登录</summary>
+<p>在这台 Mac 上安装 Codex CLI 后，可在终端运行 <code>codex login</code>，选择用 ChatGPT 登录，用量按对应套餐与工作区权限计算。已有 OpenAI API 密钥登录的 CLI 则按其 API 项目计费。在交易台的 AI 助手中手动选择 Codex 即可使用本机 CLI。</p>
+<div class="actions"><button type="button" id="check-codex">检查本机 Codex</button><span id="codex-status" role="status" aria-live="polite"></span></div>
+<small>运行 <code>codex login status</code> 可核对 CLI 当前使用的登录方式。<a href="https://developers.openai.com/codex/auth" target="_blank" rel="noopener noreferrer">Codex 登录说明</a></small></details></section>
+<section id="backup" aria-labelledby="backup-heading">
+<h2 id="backup-heading">备份与换机恢复</h2><p class="status" id="cloud-status" role="status">读取中…</p>
+<p class="hint">账本平时保存在这台 Mac。启用云备份后，Supabase 验证你的内测邮箱并保存加密副本，换机时用同一邮箱登录，再用恢复码解密。</p>
+<details><summary>云服务连接</summary><p class="hint">项目地址和可公开密钥用于连接指定的 Supabase 项目。安装包可预置这两项。更换项目后需重新登录，已绑定的账本保留原归属。</p>
+<label class="entry">Supabase 项目地址<input type="url" id="cloud-url"></label><label class="entry">项目可公开密钥（Publishable key）<input id="public-key" autocomplete="off" placeholder="sb_publishable_…"></label>
+<button data-do="configure-cloud">保存云连接</button></details>
+<div id="login-area" hidden><h3>用内测邮箱登录</h3><p class="hint">填写收到邀请的邮箱。首次可直接输入邀请邮件中的数字验证码并登录。以后在这里请求新的验证码，收件箱可使用支持收信的任意邮箱服务。</p>
+<div class="pair"><label class="entry">内测登录邮箱（收件地址）<input id="email" type="email" autocomplete="email"></label><label class="entry">邮件中的验证码<input id="otp" inputmode="numeric" autocomplete="one-time-code"></label></div>
+<div class="actions"><button data-do="send-code">发送验证码</button><button data-do="login">登录云备份</button></div></div>
+<button id="logout" data-do="logout" hidden>退出云备份账号</button>
+<details><summary>运营方设置发件邮箱（Gmail 示例）</summary>
+<p>运营方为整个项目设置一个发件邮箱，由 Supabase 通过 SMTP 代发邀请和验证码。Supabase 默认发信仅面向项目组织的团队邮箱。邀请外部内测客户时须配置自定义 SMTP，客户只填写自己的收件邮箱。</p>
+<ol><li>为发件 Google 账号开启两步验证，单独生成一个供 Supabase 发信的应用专用密码。<a href="https://support.google.com/accounts/answer/185833" target="_blank" rel="noopener noreferrer">Google 配置说明</a></li>
+<li>在 Supabase 的 SMTP 设置启用自定义发信。主机填 <code>smtp.gmail.com</code>，端口选 <code>587</code>（STARTTLS）或 <code>465</code>（TLS）。发件地址和认证用户名都填同一个完整 Gmail 地址。应用专用密码只填在 Supabase 的 SMTP 密码栏。</li>
+<li>在邮件模板的 Invite user、Magic Link 和 Confirm signup 正文加入 <code>{% raw %}{{ .Token }}{% endraw %}</code>。请一位获邀客户实际收信并用验证码登录，以验证整条发信流程。</li></ol>
+<div class="actions" id="admin-links" hidden><a id="smtp-link" target="_blank" rel="noopener noreferrer">打开本项目 SMTP 设置</a><a id="templates-link" target="_blank" rel="noopener noreferrer">打开本项目邮件模板</a></div>
+<p class="hint">本机只显示云项目配置和登录状态。验证码请求被服务器接受后，实际送达情况以收件箱和 Supabase 发信日志为准。</p></details>
+<div id="backup-area" hidden>
+<h3>本机恢复码</h3><p class="hint">换机解密时需要恢复码。请另存到密码管理器或纸上，旧 Mac 和恢复码都丢失时无法解密。</p>
+<button data-do="recovery-code">显示恢复码</button><div id="recovery-show" hidden><output class="secret" id="new-code"></output></div>
+<label class="entry">粘贴已另存的恢复码以核对<input type="password" autocomplete="off" id="confirm-recovery"></label><button data-do="confirm-code">已保存，核对恢复码</button>
+<p id="owner-status" class="status"></p><button id="bind-cloud" data-do="bind-cloud" hidden>绑定当前邮箱并立即备份</button>
+<h3>备份内容</h3><p class="hint">包含交易账本、成交与报告、自选、手工选股、订单预设和已保存的表格布局。</p>
+<label class="check"><input id="include-ai" type="checkbox"> 包含 AI 对话</label>
+<label class="check"><input id="include-reports" type="checkbox"> 包含 Flex 报表附件</label>
+<label class="check"><input id="daily" type="checkbox"> 每天自动上传，离线后在下次联网时补做</label>
+<div class="actions"><button data-do="backup-options">保存备份选项</button><button class="primary" id="backup-now" data-do="backup">立即云备份</button><button data-do="export">导出加密文件</button></div>
+<p class="status" id="backup-status"></p></div>
+<details id="restore-details"><summary>从云端或加密文件恢复</summary>
+<p class="hint">请先断开券商连接。程序会校验副本并切换到离线模式，已有资料保留供切回。</p>
+<label class="entry">备份的恢复码<input id="restore-code" type="password" autocomplete="off"></label>
+<div id="versions-area" hidden><div class="actions"><button data-do="list">查看云端版本</button></div><label class="entry">云端版本<select id="versions"></select></label><p class="hint" id="version-hint"></p><button data-do="restore">恢复选定版本</button></div>
+<div class="actions"><label class="entry">本地加密备份<input type="file" id="archive" accept=".hetian,application/octet-stream"></label><button data-do="import">从文件恢复</button></div></details>
+<details id="migration" hidden><summary>迁入旧部署或切回旧目录</summary>
+<p class="hint">先核对旧账本属于当前券商账户及环境。旧部署可在读取期间保持原位，建议先退出旧引擎以统一文件版本。</p>
+<label class="entry">旧部署的 data 目录<input id="source" type="text" placeholder="粘贴 Finder 中的完整路径"></label>
+<div class="actions"><button data-do="migrate">复制并迁入</button><button data-do="rollback" id="rollback" hidden>切回上一个资料目录</button></div></details>
+</section>
+  </main>
+</div>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const visible = (id, show) => { byId(id).hidden = !show; };
+function message(text, error=false) {
+  const notice = byId("message");
+  notice.classList.toggle("error", error);
+  notice.textContent = text;
+}
+const head = {"X-Hetian-Settings":"1","X-Hetian-View":{{ desktop_view | tojson }}};
+let view = {}, busy = false, listedEmail = "";
+const labelMode = mode => mode === "live" ? "实盘" : "模拟盘";
+const labelTerminal = t => t === "ibgateway" ? "IB Gateway" : "TWS";
+const defaults = {paper:{tws:7497,ibgateway:4002},live:{tws:7496,ibgateway:4001}};
+function resetPort(){byId("port").value=defaults[byId("mode").value][byId("terminal").value];visible("probe-result",false);}
+byId("mode").onchange=byId("terminal").onchange=resetPort;
+byId("client-id").oninput=byId("port").oninput=()=>visible("probe-result",false);
+function render(s, initial) {
+  view = s;
+  const ledger = byId("mode-badge");
+  ledger.textContent = s.bound ? [labelMode(s.mode) + "账本", s.masked].filter(Boolean).join(" · ") : "未绑定账户";
+  ledger.dataset.mode = s.bound ? s.mode : "";
+  byId("tws-status").textContent = s.connected
+    ? labelTerminal(s.terminal) + (s.reconciled ? " · 已对账" : " · 对账中")
+    : s.online ? "等待终端连接" : "本地离线";
+  byId("trade-status").textContent = s.trading ? "本次交易已启用" : s.connected ? "只读" : "交易关闭";
+  byId("trade-status").classList.toggle("trading", s.trading);
+  if(initial){byId("mode").value=s.mode;byId("terminal").value=s.terminal;byId("port").value=s.port;byId("client-id").value=s.client_id;byId("cloud-url").value=s.cloud_url;}
+  byId("tws-error").textContent=s.error;byId("data-dir").textContent=s.data_dir;
+  visible("broker-actions",s.online || s.trading);
+  visible("disconnect",s.online);visible("enable-trade",s.reconciled&&!s.trading);visible("disable-trade",s.trading);
+  byId("enable-trade").textContent="启用本次"+labelMode(s.mode)+"交易";
+  visible("probe-result",!!s.probe.profile_id && s.probe.mode===byId("mode").value && s.probe.terminal===byId("terminal").value && s.probe.port===Number(byId("port").value) && s.probe.client_id===Number(byId("client-id").value));
+  if(s.probe.profile_id)byId("probe-text").textContent=labelMode(s.probe.mode)+" · "+labelTerminal(s.probe.terminal)+" 返回 "+s.probe.masked_account+"，已同步 "+s.probe.position_count+" 项持仓。请与终端核对。";
+  visible("accounts-area",s.accounts.length>1);
+  if(initial||!byId("accounts").options.length){byId("accounts").replaceChildren(...s.accounts.map(a=>new Option(labelMode(a.mode)+" · "+(a.masked_account||a.profile_id.slice(0,8)),a.profile_id)));byId("accounts").value=s.profile_id;}
+  byId("ai-status").textContent = (s.ai_verified ? s.cloud_ai ? "已验证，账户分析已启用" : "已验证，账户分析关闭" : "尚未验证个人密钥");
+  visible("remove-ai",s.ai_verified); byId("ai-allow").checked = s.cloud_ai;
+  byId("cloud-status").textContent = s.email ? "云备份已登录　"+s.email : s.cloud_ready ? "云项目配置已就绪 · 内测邮箱待登录" : "此安装暂未接入托管云服务，可使用本地加密文件迁移。";
+  const project=s.cloud_ready && /^https:\/\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.supabase\.co$/.exec(s.cloud_url);
+  visible("admin-links",!!project);
+  for (const [id,page] of [["smtp-link","smtp"],["templates-link","templates"]]) {
+    if(project) byId(id).href="https://supabase.com/dashboard/project/"+project[1]+"/auth/"+page;
+    else byId(id).removeAttribute("href");
+  }
+  visible("login-area",s.cloud_ready && !s.email); visible("logout",!!s.email); visible("versions-area",!!s.email);
+  visible("backup-area",s.bound && !s.recovery_problem); if (s.recovery_problem) byId("restore-details").open=true; visible("migration",s.bound); visible("rollback",s.rollback);
+  const b=s.binding;
+  byId("owner-status").textContent=b.bound ? (b.matches ? "备份已绑定至当前邮箱" : "此账本已绑定其他云身份或项目，请切回原账号。") : "此账本尚未绑定云备份。";
+  visible("bind-cloud",!!s.email && s.bound && (!b.bound || b.legacy));
+  byId("daily").checked=s.daily;byId("daily").disabled=!s.email||!b.matches;
+  byId("include-ai").checked=s.include_ai; byId("include-reports").checked=s.include_reports;
+  byId("backup-now").disabled=!s.email || !s.code_saved || !b.matches;
+  byId("backup-status").textContent = (s.last_backup ? "最后成功上传　"+new Date(s.last_backup).toLocaleString()+" · "+(s.last_backup_size/1024).toFixed(0)+" KB" : "尚无成功上传记录") + (s.backup_error ? " · "+s.backup_error : "");
+}
+async function refresh(initial=false) {
+  const r=await fetch("/desktop/status",{cache:"no-store"});
+  if (!r.ok) throw Error("本机会话已结束，请再次双击合天。");
+  const data=await r.json();
+  render(data,initial);
+  if(listedEmail!==data.email){listedEmail=data.email;byId("versions").replaceChildren();
+    if(data.email)await loadVersions();}
+
+}
+async function action(name, data={}) {
+  const r=await fetch("/desktop/action/"+name,{method:"POST",headers:{...head,"Content-Type":"application/json"},body:JSON.stringify(data)});
+  const j=await r.json(); if(!r.ok)throw Error(j.detail||"操作失败");return j;
+}
+async function loadVersions(){
+  const j=await action("list");
+  byId("versions").replaceChildren(...j.result.map(x=>{
+    const o=new Option([labelMode(x.mode),x.masked_account||x.profile_id.slice(0,8),new Date(x.created_at).toLocaleString(),Math.ceil(x.size/1024)+" KB"].join(" · "),x.id);
+    o.dataset.profile=x.profile_id;return o;
+  }));
+  if(j.result.length)byId("restore-details").open=true;
+  byId("versions").disabled=!j.result.length;
+  byId("version-hint").textContent=j.result.length?"":"当前邮箱还没有备份。核对券商账户和恢复码后，绑定邮箱即可开始第一份备份。";
+  return j.result.length;
+}
+async function run(name) {
+  const val=id=>byId(id).value.trim(), checked=id=>byId(id).checked;
+  let data={}, j;
+  if(name==="probe")data={port:Number(val("port")),client_id:Number(val("client-id")),mode:val("mode"),terminal:val("terminal")};
+  if(name==="connect")data={profile_id:view.probe.profile_id};
+  if(name==="paper-trading"){
+    const description=labelMode(view.mode)+" · "+view.masked+" · "+labelTerminal(view.terminal);
+    let live="";
+    if(view.mode==="live"){live=prompt(description+" 将使用真实资金。核对持仓和挂单后，输入“启用实盘”确认。")||"";if(live!=="启用实盘")return;}
+    else if(!confirm(description+"：启用本次模拟交易？"))return;
+    name="enable-trading";data={confirmed:true,mode:view.mode,profile_id:view.profile_id,session_id:view.session_id,live_confirmation:live};
+  }
+  if(name==="configure-cloud")data={url:val("cloud-url"),publishable_key:val("public-key")};
+  if(name==="select-profile")data={profile_id:val("accounts")};
+  if(name==="bind-cloud"){
+    if(!confirm("将 "+labelMode(view.mode)+" "+(view.masked||view.profile_id.slice(0,8))+" 的备份绑定到 "+view.email+"，立即上传第一份加密备份，并开启每日备份？"))return;
+    data={profile_id:view.profile_id,email:view.email,code:val("confirm-recovery")};
+  }
+  if(name==="list"){message((await loadVersions())?"已读取当前邮箱的备份。":"当前邮箱还没有可恢复的版本。");return;}
+  if(name==="ai")data={key:val("ai-key"),allow:checked("ai-allow")};
+  if(name==="send-code"||name==="login")data={email:val("email"),code:val("otp")};
+  if(name==="confirm-code")data={code:val("confirm-recovery")};
+  if(name==="backup-options")data={daily:checked("daily"),ai:checked("include-ai"),reports:checked("include-reports")};
+  if(name==="migrate"){if(!confirm("已核对旧数据属于当前券商账户及环境？将复制旧账本到新目录。"))return;data={source:val("source"),confirmed:true};}
+  if(name==="restore"){const v=byId("versions").selectedOptions[0];if(!v)throw Error("请先选择一个云端版本");data={id:v.value,code:val("restore-code"),profile_id:v.dataset.profile};}
+  if(["restore","import","rollback"].includes(name)&&!confirm("确定切换资料目录并离线查看？当前资料将保留。"))return;
+  if(name==="quit"&&!confirm("退出本机面板和引擎？"))return;
+  message("正在处理…");
+  if(name==="export"){
+    const r=await fetch("/desktop/export",{method:"POST",headers:head});if(!r.ok)throw Error((await r.json()).detail);
+    const u=URL.createObjectURL(await r.blob()), a=document.createElement("a");a.href=u;a.download="合天账户备份.hetian";a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);message("已生成加密备份。");return;
+  }
+  if(name==="import"){
+    const f=byId("archive").files[0];if(!f)throw Error("请选择加密备份文件。");
+    const form=new FormData();form.set("archive",f);form.set("code",val("restore-code"));
+    const r=await fetch("/desktop/import",{method:"POST",headers:head,body:form});j=await r.json();if(!r.ok)throw Error(j.detail);
+  } else j=await action(name,data);
+  if(name==="quit"){message("合天已退出，可以关闭此页。");return;}
+  if(name==="recovery-code"){visible("recovery-show",true);byId("new-code").textContent=j.result.code;}
+  if(name==="confirm-code"){visible("recovery-show",false);byId("new-code").textContent="";byId("confirm-recovery").value="";}
+  if(name==="ai"||name==="remove-ai")byId("ai-key").value="";
+  if(name==="login")byId("otp").value="";
+  if(name==="configure-cloud"){byId("public-key").value="";listedEmail="";}
+  if(name==="bind-cloud"||name==="backup"){await refresh();if(view.email)await loadVersions();message(j.result?.message||"加密备份已完成。");return;}
+  if(j.restarting){
+    byId("restore-code").value=""; message("正在重新打开本地资料…");
+    for(let n=0;n<55;n++){await new Promise(r=>setTimeout(r,500));try {const s=await fetch("/desktop/status",{cache:"no-store"});if(s.ok){const v=await s.json();if(!v.restarting && v.view!==head["X-Hetian-View"]){location.replace("/desktop/settings");return;}}}catch(e){}}
+    throw Error("请稍后刷新本页查看状态。");
+  }
+  await refresh();message(name==="send-code"?"服务器已接受验证码请求。请查看内测邮箱的收件箱和垃圾邮件。":"操作完成。");
+}
+byId("check-codex").addEventListener("click",async()=>{
+  const target=byId("codex-status");
+  target.textContent="正在检查本机 CLI…";
+  try{
+    const response=await fetch("/api/ai/status",{cache:"no-store"});
+    if(!response.ok)throw Error();
+    const info=await response.json();
+    target.textContent=!info.codex_found?"未找到 Codex CLI。":info.auth_present?
+      "已找到 CLI 和本机登录记录，尚未验证本次调用或套餐余额。":"已找到 CLI，可用 codex login status 核对登录状态。";
+  }catch{target.textContent="未能读取本机 CLI 状态，请稍后重试。";}
+});
+for(const b of document.querySelectorAll("button[data-do]"))b.addEventListener("click",async()=>{
+  const stop=b.dataset.do==="disable-trading";
+  if(busy&&!stop)return;if(!stop)busy=true;
+  b.setAttribute("aria-busy","true");
+  try{await run(b.dataset.do);}catch(e){message(e instanceof TypeError ? "本机服务未响应，请重新打开合天。" : e.message||"操作失败，请重试。", true);}
+  finally{b.removeAttribute("aria-busy");if(!stop)busy=false;}
+});
+// 当前分区跟随阅读位置。锚点本身支持键盘、浏览器前进和后退。
+const sectionLinks = [...document.querySelectorAll(".settings-sidebar nav a")];
+const sections = sectionLinks.map(link => byId(link.hash.slice(1)));
+function markSection() {
+  const offset = parseFloat(getComputedStyle(sections[0]).scrollMarginTop) + 2;
+  let current = sections[0];
+  for (const section of sections) {
+    if (section.getBoundingClientRect().top <= offset) current = section;
+  }
+  if (Math.ceil(window.scrollY + innerHeight) >= document.documentElement.scrollHeight) {
+    // 短页中多个锚点可能落在同一滚动位置，优先标记明确选中的可见分区。
+    const target = sections.find(section => "#" + section.id === location.hash);
+    if (target && target.getBoundingClientRect().top >= offset - 3) current = target;
+    else if (window.scrollY > 0) current = sections[sections.length - 1];
+  }
+  for (const link of sectionLinks) {
+    if (link.hash === "#" + current.id) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  }
+}
+let frame = 0;
+function queueSectionUpdate() {
+  if (!frame) frame = requestAnimationFrame(() => {frame = 0;markSection();});
+}
+window.addEventListener("scroll", queueSectionUpdate, {passive:true});
+window.addEventListener("hashchange", queueSectionUpdate);
+window.addEventListener("resize", queueSectionUpdate);
+refresh(true).then(markSection).catch(e=>message(e.message, true));
+setInterval(async()=>{if(busy||document.hidden)return;try{const r=await fetch("/desktop/status");if(r.ok){const s=await r.json();if(s.view!==head["X-Hetian-View"]){location.reload();return;}if(s.connected!==view.connected||s.trading!==view.trading||s.reconciled!==view.reconciled)render(s,false);}}catch(e){}},3000);
+</script></body></html>
