@@ -46,11 +46,14 @@
     }
   }
 
-  function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, ctx) {
+  function _applySharedDom(sym, containerEl, fallbackRow, seedQuote, ctx) {
     var el = $("detail");
-    if (!el || !containerEl || !sym) return;
-    if (!ctx.getDetailHome()) ctx.setDetailHome({ parent: el.parentNode, next: el.nextSibling });
-    if (el.parentNode !== containerEl) containerEl.appendChild(el);
+    if (!el || !sym) return null;
+    if (containerEl) {
+      if (!ctx.getDetailHome()) ctx.setDetailHome({ parent: el.parentNode, next: el.nextSibling });
+      if (el.parentNode !== containerEl) containerEl.appendChild(el);
+    }
+    if (el.setAttribute) el.setAttribute("data-sym", sym);
     ctx.setSharedDetailSym(sym);
     var rows = ctx.getRows();
     var found = rows.filter(function (item) { return item.symbol === sym; })[0] || {
@@ -73,10 +76,29 @@
     el.classList.add("on");
     if (el.style) el.style.width = "100%";
     paintSharedDetailQuote(ctx);
+    var slot = $("desk-ticket-slot");
+    if (slot) {
+      var slotHtml = tradeSlotHtml(found.symbol, ctx);
+      if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(slot, slotHtml, { deferWhilePressed: true });
+      else slot.innerHTML = slotHtml;
+    }
+    return found;
+  }
+
+  function previewSharedDetail(sym, fallbackRow, seedQuote, ctx) {
+    var containerEl = $("books-detail-slot") || (($("detail") && $("detail").parentNode) || null);
+    var found = _applySharedDom(sym, containerEl, fallbackRow, seedQuote, ctx);
+    if (!found) return;
+    if (ctx.getDTab && ctx.getDTab() !== "行情" && window.DeskDetail && DeskDetail.paintTabLocalOnly) {
+      DeskDetail.paintTabLocalOnly(found, $("desk-detail-body"), ctx);
+    }
+  }
+
+  function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, ctx) {
+    var found = _applySharedDom(sym, containerEl, fallbackRow, seedQuote, ctx);
+    if (!found) return;
     ctx.openDetail(found.symbol);
     ctx.paintTabs(found);
-    var slot = $("desk-ticket-slot");
-    if (slot) slot.innerHTML = tradeSlotHtml(found.symbol, ctx);
   }
 
   function updateSharedDetailQuote(sym, q, ctx) {
@@ -85,8 +107,6 @@
     quotes[sym] = Object.assign({}, quotes[sym] || {}, q);
     if (ctx.getSharedDetailSym() === sym) {
       paintSharedDetailQuote(ctx);
-      var row = ctx.getSharedDetailRow();
-      if (row && ctx.getDTab() === "行情") ctx.paintTabs(row);
     }
   }
 
@@ -223,20 +243,48 @@
     var head = $("s-head");
     var tone = ctx.priceTone(q);
     if (head) {
-      var back = '<button type="button" class="ib" id="s-back">返回</button><span class="sym">' + esc(sym) + "</span>";
+      var simpleKey = ctx.getStockSimple() ? "1" : "0";
+      var sameHead = head.getAttribute && head.getAttribute("data-sym") === sym && head.getAttribute("data-simple") === simpleKey && head.querySelector && head.querySelector("[data-follow-toggle]");
       var isFollowed = ctx.getFollowSymbols().indexOf(sym) >= 0;
-      var starBtn = '<button type="button" class="sq-star' + (isFollowed ? " on" : "") + '" data-follow-toggle="' + esc(sym) + '" title="加入/移出顶部「关注」快捷栏">' +
-        (isFollowed ? "★ 已关注" : "☆ 关注") + "</button>";
-      if (ctx.getStockSimple()) {
-        head.innerHTML = back +
-          '<span class="snm">' + esc(named && named.name ? named.name : "--") + "</span>" +
-          '<span class="sq num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-          '<span class="schg num ' + tone + '">' + esc(ctx.fmtChg(q.chg)) + "</span>" +
-          '<span class="spct num ' + tone + '">' + esc(ctx.fmtPct(q.pct)) + "</span>" + starBtn;
+      var lastTxt = q.last == null ? "--" : ctx.fmtNum(q.last, 2);
+      if (sameHead) {
+        var sqEl = head.querySelector(".sq");
+        var chgEl = head.querySelector(".schg");
+        var pctEl = head.querySelector(".spct");
+        var sNmEl = head.querySelector(".snm");
+        var simpNumEl = !ctx.getStockSimple() ? head.querySelector("[data-head-px]") : null;
+        if (sNmEl) sNmEl.textContent = named && named.name ? named.name : "--";
+        if (sqEl) { sqEl.textContent = lastTxt; sqEl.className = "sq num " + tone; }
+        if (chgEl) { chgEl.textContent = ctx.fmtChg(q.chg); chgEl.className = "schg num " + tone; }
+        if (pctEl) { pctEl.textContent = ctx.fmtPct(q.pct); pctEl.className = "spct num " + tone; }
+        if (simpNumEl) {
+          simpNumEl.textContent = lastTxt + " (" + ctx.fmtPct(q.pct) + ")";
+          simpNumEl.className = "num " + tone;
+        }
+        var fBtn = head.querySelector("[data-follow-toggle]");
+        if (fBtn) {
+          fBtn.classList.toggle("on", isFollowed);
+          fBtn.textContent = isFollowed ? "★ 已关注" : "☆ 关注";
+        }
       } else {
-        head.innerHTML = back +
-          '<span class="num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) +
-          " (" + esc(ctx.fmtPct(q.pct)) + ")</span>" + starBtn;
+        var back = '<button type="button" class="ib" id="s-back">返回</button><span class="sym">' + esc(sym) + "</span>";
+        var starBtn = '<button type="button" class="sq-star' + (isFollowed ? " on" : "") + '" data-follow-toggle="' + esc(sym) + '" title="加入/移出顶部「关注」快捷栏">' +
+          (isFollowed ? "★ 已关注" : "☆ 关注") + "</button>";
+        if (ctx.getStockSimple()) {
+          head.innerHTML = back +
+            '<span class="snm">' + esc(named && named.name ? named.name : "--") + "</span>" +
+            '<span class="sq num ' + tone + '">' + esc(lastTxt) + "</span>" +
+            '<span class="schg num ' + tone + '">' + esc(ctx.fmtChg(q.chg)) + "</span>" +
+            '<span class="spct num ' + tone + '">' + esc(ctx.fmtPct(q.pct)) + "</span>" + starBtn;
+        } else {
+          head.innerHTML = back +
+            '<span data-head-px="1" class="num ' + tone + '">' + esc(lastTxt) +
+            " (" + esc(ctx.fmtPct(q.pct)) + ")</span>" + starBtn;
+        }
+        if (head.setAttribute) {
+          head.setAttribute("data-sym", sym);
+          head.setAttribute("data-simple", simpleKey);
+        }
       }
     }
     paintStockCore(q, ctx);
@@ -290,11 +338,14 @@
       dTab = DeskLongbridge.TABS[0];
       ctx.setDTab(dTab);
     }
+    var ticketHtml = tradeSlotHtml(row.symbol, ctx);
     el.innerHTML = '<div class="dh"><div class="dh-top">' + ctx.logoHtml(row) +
       '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
       '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-      ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + '</div></div><div id="s-ticket">' + tradeSlotHtml(row.symbol, ctx) + '</div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
+      ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + '</div></div><div id="s-ticket">' + ticketHtml + '</div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
       DeskLongbridge.tabsHtml(dTab) + '<div id="s-detail-body"></div></div>';
+    var stMount = $("s-ticket");
+    if (stMount) stMount._dcLastHtml = ticketHtml;
     ctx.paintTabInto(row, $("s-detail-body"));
     ctx.paintBook();
     ctx.syncSide();
@@ -387,6 +438,7 @@
   window.DeskStockView = {
     STOCK_PANE_TABS: STOCK_PANE_TABS,
     paintSharedDetailQuote: paintSharedDetailQuote,
+    previewSharedDetail: previewSharedDetail,
     mountSharedDetail: mountSharedDetail,
     updateSharedDetailQuote: updateSharedDetailQuote,
     updateSharedDetailBook: updateSharedDetailBook,

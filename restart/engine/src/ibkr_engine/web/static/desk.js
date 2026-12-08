@@ -308,7 +308,7 @@
       setTodayNewsFilter: function (v) { todayNewsFilter = v; },
       moveFollowSymbol: moveFollowSymbol, toggleFollowSymbol: toggleFollowSymbol,
       clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
-      openCmd: openCmd, replaceGridCell: replaceGridCell, bindGridDrag: bindGridDrag
+      openCmd: openCmd, replaceGridCell: replaceGridCell, bindGridDrag: bindGridDrag, rowForSymbol: rowForSymbol
     };
   }
 
@@ -556,11 +556,12 @@
     });
     DeskTable.register("screener", SCR_SCHEMA);
     DeskTable.subscribe("screener", function () {
-      if (hashPage() === "screener") renderScreener();
+      if (hashPage() === "screener") renderScreener({ liveOnly: true });
     });
   }
 
   function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote) { if (window.DeskStockView) DeskStockView.mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, deskBridge()); }
+  function previewSharedDetail(sym, fallbackRow, seedQuote) { if (window.DeskStockView) DeskStockView.previewSharedDetail(sym, fallbackRow, seedQuote, deskBridge()); }
   function updateSharedDetailQuote(sym, q) { if (window.DeskStockView) DeskStockView.updateSharedDetailQuote(sym, q, deskBridge()); }
   function updateSharedDetailBook(nextBook) { if (window.DeskStockView) DeskStockView.updateSharedDetailBook(nextBook, deskBridge()); }
   function restoreSharedDetail() { if (window.DeskStockView) DeskStockView.restoreSharedDetail(deskBridge()); }
@@ -596,6 +597,7 @@
     }
     var row = rowForSymbol(selected);
     if (!row) return;
+    if (el.setAttribute) el.setAttribute("data-sym", row.symbol);
     el.classList.add("on");
     if (split) split.hidden = false;
     el.style.width = clampDetailPaneW(detailW, el, 320) + "px";
@@ -612,10 +614,12 @@
     }
     var slot = $("desk-ticket-slot");
     if (slot && window.DeskDetail && DeskDetail.tradeBarHtml) {
-      slot.innerHTML = DeskDetail.tradeBarHtml(row.symbol, getPositions());
+      var barHtml = DeskDetail.tradeBarHtml(row.symbol, getPositions());
+      if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(slot, barHtml, { deferWhilePressed: true });
+      else slot.innerHTML = barHtml;
     }
     paintDetailFacts(row);
-    openDetail(row.symbol);
+    openDetail(row.symbol, { fromKey: lastSelectFromKey });
     paintTabs(row);
     paintBook();
     syncSide();
@@ -749,7 +753,7 @@
     });
   }
 
-  function openDetail(symbol) { if (window.DeskDetail && DeskDetail.openDetail) DeskDetail.openDetail(symbol, deskBridge()); }
+  function openDetail(symbol, opts) { if (window.DeskDetail && DeskDetail.openDetail) DeskDetail.openDetail(symbol, deskBridge(), opts); }
 
   function closeDetail() {
     detailOpenSymbol = "";
@@ -790,14 +794,17 @@
     location.hash = "stock/" + symbol;
   }
 
+  var lastSelectFromKey = false;
   function select(symbol, opts) {
     opts = opts || {};
     if (!symbol) return;
     var same = symbol === selected;
+    lastSelectFromKey = !!opts.fromKey;
     selected = symbol;
     // 单击不能整表 innerHTML。刚点中的那一行会被拆掉，浏览器要求两次点击落在同一个元素上才派发 dblclick，双击就进不了个股页。
     paintSelection();
     if (opts.fromKey) scrollSelectedIntoView();
+    if (!same && !opts.now && !effectiveListSideHidden() && !opts.fromInit && window.DeskDetail && DeskDetail.paintPreview) DeskDetail.paintPreview(symbol, deskBridge());
     var needExpand = !opts.fromInit && effectiveListSideHidden();
     if (same && detailOpenSymbol === symbol && !needExpand) return;
     if (opts.now) {
@@ -841,8 +848,9 @@
       Object.keys(metrics).forEach(function (sym) { cache.set(sym, metrics[sym]); });
       if (window.DeskTable && DeskTable.ingestMetrics) DeskTable.ingestMetrics(metrics);
       renderBody();
-      if (hashPage() === "screener") renderScreener();
+      if (hashPage() === "screener") renderScreener({ liveOnly: true });
       if (selected) renderDetail();
+      else if (sharedDetailSym && isBooksHash(hashPage()) && !stockSymbol()) paintSharedDetailQuote();
       if (stockSymbol()) refreshStockFacts(stockSymbol());
     }).catch(function () {});
   }
@@ -996,14 +1004,14 @@
     fetch("/api/picks/quotes", opts).then(function (res) { return res.ok ? res.json() : null; }).then(applyQuotesPayload).catch(function () {});
   }
 
-  function applyQuotesPayload(body) {
+  function applyQuotesPayload(body, precomputed) {
     if (!body) return;
     if (body.session) quoteSession = body.session;
-    var flashes = [], anyChanged = false;
+    var flashes = [], anyChanged = false, bboChanged = true, chgMap = null;
     if (window.DeskTable && DeskTable.ingestQuotes) {
-      var res = DeskTable.ingestQuotes(body, quotes);
+      var res = DeskTable.ingestQuotes(body, quotes, precomputed);
       if (window.DeskChart && DeskChart.checkPriceAlerts) DeskChart.checkPriceAlerts(quotes);
-      flashes = res.flashes; anyChanged = res.anyChanged;
+      flashes = res.flashes; anyChanged = res.anyChanged; bboChanged = !!res.bboChanged; chgMap = res.changedSymbols || null;
     } else {
       (body.rows || []).forEach(function (row) {
         if (!row || !row.symbol) return;
@@ -1024,24 +1032,29 @@
       if (anyChanged || window.__DESK_TEST) renderBody();
       flashes.forEach(function (item) { flashCell(item.symbol, item.dir); });
     }
-    if (hashPage() === "screener" && anyChanged) renderScreener();
+    if (hashPage() === "screener" && anyChanged) renderScreener({ liveOnly: true });
     var row = selected ? rowForSymbol(selected) : null;
     if (row && isListHash(hashPage()) && !stockSymbol()) {
-      var q = quotes[row.symbol] || {}, px = document.querySelector("#desk-detail-head .px"), ch = document.querySelector("#desk-detail-head .ch");
-      if (px) { px.textContent = q.last == null ? "--" : fmtNum(q.last, 2); px.className = "px num " + priceTone(q); }
-      if (ch) { ch.className = "ch num " + priceTone(q); ch.innerHTML = chInner(q); }
-      var dpEl = document.querySelector("#desk-detail-head .dp");
-      if (dpEl && window.DeskDetail && DeskDetail.holdingBadgeHtml) {
-        var oldPos = dpEl.querySelector(".dp-pos"), nextPos = DeskDetail.holdingBadgeHtml(row.symbol, getPositions());
-        if (oldPos && nextPos) oldPos.outerHTML = nextPos;
-        else if (oldPos && !nextPos) oldPos.remove();
-        else if (!oldPos && nextPos) dpEl.insertAdjacentHTML("beforeend", nextPos);
+      if (bboChanged || !chgMap || chgMap[row.symbol]) {
+        var q = quotes[row.symbol] || {}, px = document.querySelector("#desk-detail-head .px"), ch = document.querySelector("#desk-detail-head .ch");
+        if (px) { px.textContent = q.last == null ? "--" : fmtNum(q.last, 2); px.className = "px num " + priceTone(q); }
+        if (ch) { ch.className = "ch num " + priceTone(q); ch.innerHTML = chInner(q); }
+        var dpEl = document.querySelector("#desk-detail-head .dp");
+        if (dpEl && window.DeskDetail && DeskDetail.holdingBadgeHtml) {
+          var oldPos = dpEl.querySelector(".dp-pos"), nextPos = DeskDetail.holdingBadgeHtml(row.symbol, getPositions());
+          if (oldPos && nextPos) oldPos.outerHTML = nextPos;
+          else if (oldPos && !nextPos) oldPos.remove();
+          else if (!oldPos && nextPos) dpEl.insertAdjacentHTML("beforeend", nextPos);
+        }
+        var sess = document.querySelector("#desk-detail-head .dsess");
+        if (sess) sess.remove();
+        paintDetailFacts(row);
+        if (dTab === "行情") { var market = $("desk-detail-body"); if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row)); }
       }
-      var sess = document.querySelector("#desk-detail-head .dsess");
-      if (sess) sess.remove();
-      paintDetailFacts(row);
-      if (dTab === "行情") { var market = $("desk-detail-body"); if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row)); }
-    } else if (sharedDetailSym) paintSharedDetailQuote();
+    } else if (sharedDetailSym) {
+      if (bboChanged || !chgMap || chgMap[sharedDetailSym]) paintSharedDetailQuote();
+      if (precomputed) precomputed._handledByDeskPanel = true;
+    }
     renderStatus();
     paintTopQuick();
     paintBook();
@@ -1177,11 +1190,15 @@
     if (!snap) return;
     if (Array.isArray(snap.positions)) latestPositions = snap.positions;
     if (snap.watchlist && Array.isArray(snap.watchlist.symbols)) applyFollowList(snap.watchlist.symbols, snap.watchlist.rows);
+    function writeSlot(slotEl, html) {
+      if (!slotEl) return;
+      if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(slotEl, html, { deferWhilePressed: true });
+      else slotEl.innerHTML = html;
+    }
     var sym = stockSymbol();
     if (sym) {
       paintStockHead(sym);
-      var sSlot = $("s-ticket");
-      if (sSlot && window.DeskDetail && DeskDetail.tradeBarHtml) sSlot.innerHTML = DeskDetail.tradeBarHtml(sym, getPositions());
+      if (window.DeskDetail && DeskDetail.tradeBarHtml) writeSlot($("s-ticket"), DeskDetail.tradeBarHtml(sym, getPositions()));
       if (bTab === "持仓") paintHoldings(sym);
       if (window.DeskChart && DeskChart.syncHoldingsFromSnapshot) DeskChart.syncHoldingsFromSnapshot(snap, sym);
     } else if (selected && !effectiveListSideHidden() && isListHash(hashPage())) {
@@ -1193,12 +1210,10 @@
         else if (oldPos && !nextPos) oldPos.remove();
         else if (!oldPos && nextPos) dpEl.insertAdjacentHTML("beforeend", nextPos);
       }
-      var lSlot = $("desk-ticket-slot");
-      if (lSlot && window.DeskDetail && DeskDetail.tradeBarHtml) lSlot.innerHTML = DeskDetail.tradeBarHtml(selected, getPositions());
+      if (window.DeskDetail && DeskDetail.tradeBarHtml) writeSlot($("desk-ticket-slot"), DeskDetail.tradeBarHtml(selected, getPositions()));
     } else if (sharedDetailSym) {
       paintSharedDetailQuote();
-      var shSlot = $("desk-ticket-slot");
-      if (shSlot && window.DeskDetail && DeskDetail.tradeBarHtml) shSlot.innerHTML = DeskDetail.tradeBarHtml(sharedDetailSym, getPositions());
+      if (window.DeskDetail && DeskDetail.tradeBarHtml) writeSlot($("desk-ticket-slot"), DeskDetail.tradeBarHtml(sharedDetailSym, getPositions()));
     }
   }
 
@@ -1217,7 +1232,7 @@
   function cmdSeedChar(key) { return window.DeskCmd ? DeskCmd.cmdSeedChar(key) : ""; }
   function cmdItems(text) { return window.DeskCmd ? DeskCmd.cmdItems(text, deskBridge()) : []; }
   function renderCmd() { if (window.DeskCmd) DeskCmd.renderCmd(deskBridge()); }
-  function renderScreener() { if (window.DeskGrid) DeskGrid.renderScreener(gridCtx()); }
+  function renderScreener(opts) { if (window.DeskGrid) DeskGrid.renderScreener(gridCtx(), opts); }
   function chooseCmd(row) { if (window.DeskCmd) DeskCmd.chooseCmd(row, deskBridge()); }
 
   function fetchUniverse(force) {
@@ -1431,7 +1446,7 @@
     sync: syncChrome, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
     rightPaneSymbol: rightPaneSymbol, metricsKeys: METRIC_KEYS, dash: dash, fmtPct: fmtPct, onStock: onStock,
     onQuotes: applyQuotesPayload, onSnapshot: onSnapshot, syncFollow: applyFollowList, renderStatus: renderStatus,
-    onTicketCommitted: onTicketCommitted, mountSharedDetail: mountSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
+    onTicketCommitted: onTicketCommitted, mountSharedDetail: mountSharedDetail, previewSharedDetail: previewSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
     updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI,
     isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },
     toggleFollow: toggleFollowSymbol, isWatched: function (sym) { return watch.indexOf(sym) >= 0; }, toggleWatch: toggleWatch, logoHtml: logoHtml

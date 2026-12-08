@@ -314,10 +314,388 @@
     else autoBind();
   }
 
+  function canonicalOptStrike(v) {
+    if (v == null || v === "") return "";
+    var n = Number(v);
+    return isFinite(n) ? String(n) : String(v).trim();
+  }
+
+  function canonicalPosKey(k) {
+    var s = String(k || "");
+    if (s.indexOf("OPT|") !== 0) return s;
+    var p = s.split("|");
+    if (p.length >= 5) {
+      p[2] = p[2].replace(/-/g, "");
+      if (p[3] !== "") p[3] = canonicalOptStrike(p[3]);
+    }
+    return p.join("|");
+  }
+
+  function syncStarButtons(container, attr, isOnFn) {
+    if (!container || !container.querySelectorAll) return;
+    container.querySelectorAll("[" + attr + "]").forEach(function (btn) {
+      var sym = btn.getAttribute(attr);
+      var on = !!isOnFn(sym);
+      if (btn.classList) btn.classList.toggle("on", on);
+      btn.textContent = on ? "★" : "☆";
+      btn.title = on ? "取消关注" : "加入关注";
+      if (btn.setAttribute) btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function _flushDeferred(el) {
+    if (!el) return;
+    if (el._dcPendingPatch) {
+      var pending = el._dcPendingPatch;
+      el._dcPendingPatch = null;
+      patchTableBody(el, pending.html, Object.assign({}, pending.opts || {}, { immediate: true, force: true }));
+    }
+    if (el._dcPendingHtml != null) {
+      var nextHtml = el._dcPendingHtml;
+      var htmlOpts = el._dcPendingHtmlOpts || {};
+      el._dcPendingHtml = null;
+      el._dcPendingHtmlOpts = null;
+      patchHtmlIfChanged(el, nextHtml, Object.assign({}, htmlOpts, { deferWhilePressed: false, force: true }));
+    }
+  }
+
+  function patchHtmlIfChanged(el, html, opts) {
+    if (!el) return false;
+    opts = opts || {};
+    var next = String(html == null ? "" : html);
+    if (opts.deferWhilePressed && el._dcPointerDown && !opts.force) {
+      el._dcPendingHtml = next;
+      el._dcPendingHtmlOpts = opts;
+      return false;
+    }
+    if (!opts.force && (el._dcLastHtml === next || (el._dcLastHtml == null && el.innerHTML === next))) {
+      el._dcLastHtml = next;
+      return false;
+    }
+    el._dcLastHtml = next;
+    el.innerHTML = next;
+    return true;
+  }
+
+  function bindTableInteraction(el, opts) {
+    if (!el || !el.addEventListener) return;
+    el._dcIntOpts = Object.assign({}, el._dcIntOpts || {}, opts || {});
+    if (el._dcIntBound) return;
+    el._dcIntBound = true;
+
+    function clearSafety() {
+      if (el._dcSafetyTimer) {
+        clearTimeout(el._dcSafetyTimer);
+        el._dcSafetyTimer = 0;
+      }
+    }
+
+    function scheduleRelease() {
+      if (!el._dcPointerDown) return;
+      clearSafety();
+      if (el._dcReleaseTimer) return;
+      el._dcReleaseTimer = setTimeout(function () {
+        el._dcReleaseTimer = 0;
+        el._dcPointerDown = false;
+        el._dcPressedTd = null;
+        _flushDeferred(el);
+        var o = el._dcIntOpts;
+        if (o && typeof o.onPointerRelease === "function") o.onPointerRelease();
+      }, 0);
+    }
+
+    function onPress(event) {
+      if (event && event.button != null && event.button !== 0) return;
+      if (el._dcReleaseTimer) {
+        clearTimeout(el._dcReleaseTimer);
+        el._dcReleaseTimer = 0;
+      }
+      el._dcPointerDown = true;
+      var t = event && event.target;
+      el._dcPressedTd = t && t.closest ? t.closest("td, th") : null;
+      clearSafety();
+      el._dcSafetyTimer = setTimeout(function () {
+        el._dcSafetyTimer = 0;
+        el._dcPointerDown = false;
+        el._dcPressedTd = null;
+        _flushDeferred(el);
+      }, 1200);
+    }
+
+    el.addEventListener("pointerdown", onPress);
+    el.addEventListener("mousedown", onPress);
+    el.addEventListener("pointercancel", scheduleRelease);
+    el.addEventListener("mouseenter", function () { el._dcHovering = true; });
+    el.addEventListener("mouseleave", function () {
+      el._dcHovering = false;
+      var o = el._dcIntOpts;
+      if (o && typeof o.onHoverLeave === "function") o.onHoverLeave();
+    });
+
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("pointerup", scheduleRelease);
+      window.addEventListener("mouseup", scheduleRelease);
+      window.addEventListener("pointercancel", scheduleRelease);
+      window.addEventListener("blur", scheduleRelease);
+    }
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) scheduleRelease();
+      });
+    }
+  }
+
+  function isTableHovering(el) {
+    return !!(el && el._dcHovering);
+  }
+
+  function _parseTrList(htmlText) {
+    if (typeof document === "undefined" || !document.createElement) return null;
+    var rows = null;
+    try {
+      var tpl = document.createElement("template");
+      if (tpl && tpl.content && typeof tpl.innerHTML !== "undefined") {
+        tpl.innerHTML = "<table><tbody>" + htmlText + "</tbody></table>";
+        var tb = tpl.content.querySelector ? tpl.content.querySelector("tbody") : null;
+        if (tb && tb.children) rows = Array.prototype.slice.call(tb.children);
+      }
+    } catch (_e1) { rows = null; }
+    if (!rows) {
+      try {
+        var tbl = document.createElement("table");
+        var tb2 = document.createElement("tbody");
+        if (tbl && tb2 && typeof tb2.innerHTML !== "undefined") {
+          tbl.appendChild(tb2);
+          tb2.innerHTML = htmlText;
+          if (tb2.children) rows = Array.prototype.slice.call(tb2.children);
+        }
+      } catch (_e2) { rows = null; }
+    }
+    if (!rows) return null;
+    if (htmlText.indexOf("<tr") >= 0 && rows.length === 0) return null;
+    return rows;
+  }
+
+  function _rowKey(tr) {
+    if (!tr || !tr.getAttribute) return "";
+    var rk = tr.getAttribute("data-row-key");
+    if (rk) return "rk:" + rk;
+    if (tr.classList && tr.classList.contains("tot")) return "__tot__";
+    if (tr.classList && tr.classList.contains("empty-row")) return "__empty__";
+    if (tr.classList && tr.classList.contains("grp-parent")) return "grp:" + (tr.getAttribute("data-symbol") || "");
+    var execId = tr.getAttribute("data-exec");
+    if (execId) return "exec:" + execId;
+    var sym = tr.getAttribute("data-symbol");
+    if (sym) return "sym:" + sym + (tr.getAttribute("data-opt") === "1" ? ":opt" : "");
+    return "";
+  }
+
+  function _syncAttrs(dst, src, preserveFlash) {
+    if (!dst || !src || !dst.attributes || !src.attributes) return;
+    var flash = [];
+    if (preserveFlash && dst.classList) {
+      if (dst.classList.contains("td-flash-up")) flash.push("td-flash-up");
+      if (dst.classList.contains("td-flash-down")) flash.push("td-flash-down");
+    }
+    var srcMap = {};
+    var i;
+    for (i = 0; i < src.attributes.length; i += 1) {
+      srcMap[src.attributes[i].name] = src.attributes[i].value;
+    }
+    var dstNames = [];
+    for (i = 0; i < dst.attributes.length; i += 1) {
+      dstNames.push(dst.attributes[i].name);
+    }
+    for (i = 0; i < dstNames.length; i += 1) {
+      var name = dstNames[i];
+      if (!Object.prototype.hasOwnProperty.call(srcMap, name)) dst.removeAttribute(name);
+    }
+    for (i = 0; i < src.attributes.length; i += 1) {
+      var attr = src.attributes[i];
+      if (dst.getAttribute(attr.name) !== attr.value) dst.setAttribute(attr.name, attr.value);
+    }
+    if (flash.length && dst.classList) {
+      for (i = 0; i < flash.length; i += 1) dst.classList.add(flash[i]);
+    }
+  }
+
+  function _patchLeafEl(oldEl, newEl) {
+    if (!oldEl || !newEl) return false;
+    if (oldEl.tagName !== newEl.tagName) return false;
+    if (oldEl.tagName === "INPUT") {
+      _syncAttrs(oldEl, newEl, false);
+      oldEl.checked = !!newEl.checked;
+      oldEl.disabled = !!newEl.disabled;
+      if (oldEl.value !== newEl.value && (typeof document === "undefined" || document.activeElement !== oldEl)) {
+        oldEl.value = newEl.value;
+      }
+      return true;
+    }
+    if (oldEl.children.length === 0 && newEl.children.length === 0) {
+      _syncAttrs(oldEl, newEl, false);
+      var txt = newEl.textContent;
+      if (oldEl.textContent !== txt) {
+        if (oldEl.childNodes.length === 1 && oldEl.firstChild && oldEl.firstChild.nodeType === 3) {
+          oldEl.firstChild.nodeValue = txt;
+        } else {
+          oldEl.textContent = txt;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function _patchCell(oldTd, newTd) {
+    _syncAttrs(oldTd, newTd, true);
+    if (oldTd.innerHTML === newTd.innerHTML) return;
+    if (oldTd.children.length === 0 && newTd.children.length === 0) {
+      var txt = newTd.textContent;
+      if (oldTd.textContent !== txt) {
+        if (oldTd.childNodes.length === 1 && oldTd.firstChild && oldTd.firstChild.nodeType === 3) {
+          oldTd.firstChild.nodeValue = txt;
+        } else {
+          oldTd.textContent = txt;
+        }
+      }
+      return;
+    }
+    if (oldTd.children.length === 1 && newTd.children.length === 1 && oldTd.childNodes.length === 1 && newTd.childNodes.length === 1) {
+      var oc = oldTd.children[0];
+      var nc = newTd.children[0];
+      if (_patchLeafEl(oc, nc)) return;
+      if (oc.classList && oc.classList.contains("nmc") && nc.classList && nc.classList.contains("nmc") && oc.children.length === nc.children.length && oc.children.length >= 1) {
+        var oLast = oc.children[oc.children.length - 1];
+        var nLast = nc.children[nc.children.length - 1];
+        var prefixSame = oc.children.length === 1 || (oc.children[0].innerHTML === nc.children[0].innerHTML && oc.children[0].className === nc.children[0].className);
+        if (prefixSame && oLast.classList && oLast.classList.contains("t") && nLast.classList && nLast.classList.contains("t")) {
+          _syncAttrs(oc, nc, false);
+          _patchLeafEl(oLast, nLast);
+          return;
+        }
+      }
+    }
+    oldTd.innerHTML = newTd.innerHTML;
+  }
+
+  function _patchTr(oldTr, newTr, pressedTd, pointerDown) {
+    _syncAttrs(oldTr, newTr, false);
+    var oldTds = oldTr.children;
+    var newTds = newTr.children;
+    if (!oldTds || !newTds || oldTds.length !== newTds.length) {
+      if (pointerDown && pressedTd && oldTr.contains && oldTr.contains(pressedTd)) return true;
+      oldTr.innerHTML = newTr.innerHTML;
+      return false;
+    }
+    var deferred = false;
+    for (var i = 0; i < oldTds.length; i += 1) {
+      if (pointerDown && pressedTd && oldTds[i] === pressedTd) {
+        if (oldTds[i].innerHTML !== newTds[i].innerHTML) deferred = true;
+        continue;
+      }
+      _patchCell(oldTds[i], newTds[i]);
+    }
+    return deferred;
+  }
+
+  function patchTableBody(tbodyEl, html, opts) {
+    if (!tbodyEl) return false;
+    opts = opts || {};
+    var nextHtml = String(html == null ? "" : html);
+    var curCount = tbodyEl.children ? tbodyEl.children.length : -1;
+    if (!opts.force && tbodyEl._dcLastHtml === nextHtml && (curCount !== 0 || !nextHtml.trim())) {
+      return false;
+    }
+    var pointerDown = !!(tbodyEl._dcPointerDown && !opts.immediate);
+    var nextRows = _parseTrList(nextHtml);
+    if (!nextRows) {
+      if (pointerDown) {
+        tbodyEl._dcPendingPatch = { html: nextHtml, opts: opts };
+        return false;
+      }
+      tbodyEl._dcLastHtml = nextHtml;
+      tbodyEl.innerHTML = nextHtml;
+      return true;
+    }
+    var existingRows = tbodyEl.children ? Array.prototype.slice.call(tbodyEl.children) : [];
+    if (!existingRows.length || !nextRows.length) {
+      if (pointerDown) {
+        tbodyEl._dcPendingPatch = { html: nextHtml, opts: opts };
+        return false;
+      }
+      tbodyEl._dcLastHtml = nextHtml;
+      tbodyEl.innerHTML = nextHtml;
+      return true;
+    }
+    var oldKeys = [];
+    var newKeys = [];
+    var oldByKey = {};
+    var newByKey = {};
+    var hasDup = false;
+    var i;
+    for (i = 0; i < existingRows.length; i += 1) {
+      var ok = _rowKey(existingRows[i]);
+      if (!ok || Object.prototype.hasOwnProperty.call(oldByKey, ok)) hasDup = true;
+      else oldByKey[ok] = existingRows[i];
+      oldKeys.push(ok);
+    }
+    for (i = 0; i < nextRows.length; i += 1) {
+      var nk = _rowKey(nextRows[i]);
+      if (!nk || Object.prototype.hasOwnProperty.call(newByKey, nk)) hasDup = true;
+      else newByKey[nk] = nextRows[i];
+      newKeys.push(nk);
+    }
+    var sameOrder = !hasDup && oldKeys.length === newKeys.length;
+    if (sameOrder) {
+      for (i = 0; i < oldKeys.length; i += 1) {
+        if (oldKeys[i] !== newKeys[i]) { sameOrder = false; break; }
+      }
+    }
+    if (sameOrder) {
+      var anyDeferred = false;
+      for (i = 0; i < existingRows.length; i += 1) {
+        if (_patchTr(existingRows[i], nextRows[i], tbodyEl._dcPressedTd, pointerDown)) anyDeferred = true;
+      }
+      if (anyDeferred) {
+        tbodyEl._dcPendingPatch = { html: nextHtml, opts: opts };
+      } else {
+        tbodyEl._dcLastHtml = nextHtml;
+      }
+      return true;
+    }
+    if (pointerDown) {
+      tbodyEl._dcPendingPatch = { html: nextHtml, opts: opts };
+      return false;
+    }
+    if (hasDup) {
+      tbodyEl._dcLastHtml = nextHtml;
+      tbodyEl.innerHTML = nextHtml;
+      return true;
+    }
+    for (i = 0; i < existingRows.length; i += 1) {
+      if (!Object.prototype.hasOwnProperty.call(newByKey, oldKeys[i]) && existingRows[i].parentNode) {
+        existingRows[i].parentNode.removeChild(existingRows[i]);
+      }
+    }
+    for (i = 0; i < nextRows.length; i += 1) {
+      var key = newKeys[i];
+      var tr = oldByKey[key];
+      if (tr) _patchTr(tr, nextRows[i], null, false);
+      else tr = nextRows[i];
+      var refNode = tbodyEl.children[i] || null;
+      if (tr !== refNode) tbodyEl.insertBefore(tr, refNode);
+    }
+    tbodyEl._dcLastHtml = nextHtml;
+    return true;
+  }
+
   window.DeskCore = {
     MISSING: MISSING,
     esc: esc,
     cleanSymbol: cleanSymbol,
+    canonicalOptStrike: canonicalOptStrike,
+    canonicalPosKey: canonicalPosKey,
+    syncStarButtons: syncStarButtons,
     shortName: shortName,
     stockHref: stockHref,
     openStock: openStock,
@@ -339,6 +717,10 @@
     popEsc: popEsc,
     hasOpenOverlay: hasOpenOverlay,
     toast: toast,
-    bindSymbolRows: bindSymbolRows
+    bindSymbolRows: bindSymbolRows,
+    patchHtmlIfChanged: patchHtmlIfChanged,
+    bindTableInteraction: bindTableInteraction,
+    isTableHovering: isTableHovering,
+    patchTableBody: patchTableBody
   };
 })();

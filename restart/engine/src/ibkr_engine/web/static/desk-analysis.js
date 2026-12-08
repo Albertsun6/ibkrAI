@@ -554,7 +554,25 @@
         return quotes[row.symbol] || null;
       });
     }
-    panel.innerHTML = html || bottomPlaceholder();
+    if (!html) {
+      var ph = bottomPlaceholder();
+      panel._daHead = "";
+      if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(panel, ph, { deferWhilePressed: true });
+      else panel.innerHTML = ph;
+      panel.classList.add("on");
+      return;
+    }
+    var m = html.match(/^([\s\S]*?<tbody>)([\s\S]*?)(<\/tbody>[\s\S]*)$/i);
+    var existingTb = m && panel.querySelector ? panel.querySelector("table.qt tbody") : null;
+    if (m && existingTb && panel._daHead === m[1] && window.DeskCore && DeskCore.patchTableBody) {
+      DeskCore.patchTableBody(existingTb, m[2]);
+    } else {
+      panel._daHead = m ? m[1] : "";
+      if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(panel, html, { deferWhilePressed: true });
+      else panel.innerHTML = html;
+      var mounted = panel.querySelector ? panel.querySelector("table.qt tbody") : null;
+      if (mounted && window.DeskCore && DeskCore.bindTableInteraction) DeskCore.bindTableInteraction(mounted);
+    }
     panel.classList.add("on");
   }
 

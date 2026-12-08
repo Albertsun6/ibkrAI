@@ -20,7 +20,15 @@
     return String(sym == null ? "" : sym).trim().toUpperCase().replace(/ /g, ".");
   }
 
-  function ingestQuotes(bodyOrRows, mirrorMap) {
+  function ingestQuotes(bodyOrRows, mirrorMap, precomputed) {
+    if (precomputed && precomputed._dtBatch) {
+      if (mirrorMap) {
+        Object.keys(sharedQuotes).forEach(function (k) {
+          mirrorMap[k] = sharedQuotes[k];
+        });
+      }
+      return precomputed;
+    }
     var rowsList = Array.isArray(bodyOrRows)
       ? bodyOrRows
       : (bodyOrRows && Array.isArray(bodyOrRows.rows) ? bodyOrRows.rows : []);
@@ -29,27 +37,26 @@
       : [];
     var flashes = [];
     var anyChanged = false;
+    var bboChanged = false;
+    var changedSymbols = {};
     rowsList.forEach(function (row) {
       if (!row || !row.symbol) return;
       var sym = normSym(row.symbol);
       if (!sym) return;
       var prev = sharedQuotes[sym] || (mirrorMap && mirrorMap[sym]) || null;
-      if (
-        !prev ||
-        prev.last !== row.last ||
-        prev.pct !== row.pct ||
-        prev.chg !== row.chg ||
-        prev.vol !== row.vol ||
-        prev.label !== row.label ||
-        prev.pre !== row.pre ||
-        prev.post !== row.post ||
-        prev.night !== row.night ||
-        prev.stale !== row.stale ||
-        prev.delayed !== row.delayed ||
-        prev.iv !== row.iv
-      ) {
-        anyChanged = true;
-      }
+      var rowChanged = !prev ||
+        prev.last !== row.last || prev.pct !== row.pct || prev.chg !== row.chg ||
+        prev.vol !== row.vol || prev.amt !== row.amt || prev.open !== row.open ||
+        prev.high !== row.high || prev.low !== row.low || prev.prev !== row.prev ||
+        prev.label !== row.label || prev.pre !== row.pre || prev.post !== row.post ||
+        prev.night !== row.night || prev.stale !== row.stale || prev.delayed !== row.delayed ||
+        prev.iv !== row.iv;
+      var rowBboChanged = !prev ||
+        prev.bid !== row.bid || prev.ask !== row.ask ||
+        prev.bid_size !== row.bid_size || prev.ask_size !== row.ask_size;
+      if (rowChanged) anyChanged = true;
+      if (rowBboChanged) bboChanged = true;
+      if (rowChanged || rowBboChanged) changedSymbols[sym] = true;
       if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) {
         flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
       }
@@ -73,7 +80,7 @@
         if (!mirrorMap[k]) mirrorMap[k] = sharedQuotes[k];
       });
     }
-    return { flashes: flashes, anyChanged: anyChanged, quotes: sharedQuotes };
+    return { flashes: flashes, anyChanged: anyChanged, bboChanged: bboChanged, changedSymbols: changedSymbols, quotes: sharedQuotes, _dtBatch: true };
   }
 
   function getQuote(sym) {
@@ -267,9 +274,11 @@
             saveLS(STORAGE_PREFIX + pid, stateCache[pid]);
             return;
           }
-          stateCache[pid] = normalizeState(pid, remote, schema);
+          var nextState = normalizeState(pid, remote, schema);
+          var same = !!(stateCache[pid] && JSON.stringify(stateCache[pid]) === JSON.stringify(nextState));
+          stateCache[pid] = nextState;
           saveLS(STORAGE_PREFIX + pid, stateCache[pid]);
-          emit(pid);
+          if (!same) emit(pid);
         });
       })
       .catch(function () { remoteLoading = false; });
@@ -734,7 +743,21 @@
     tradeActionsHtml: tradeActionsHtml,
   };
 
-  function sortRows(rows, col, st) {
+  function defaultTieKey(row) {
+    if (!row) return "";
+    var sym = normSym(row.symbol || "");
+    var st = row.strike != null && row.strike !== "" ? String(Number(row.strike)) : "";
+    var id = row.ib_order_id || row.perm_id || row.con_id || row.exec_id || "";
+    return sym + "|" + (row.sec_type || "") + "|" + String(row.expiry || "").replace(/-/g, "") + "|" + st + "|" + id;
+  }
+
+  function cmpTie(a, b, tieKeyFn) {
+    var ka = tieKeyFn ? tieKeyFn(a) : defaultTieKey(a);
+    var kb = tieKeyFn ? tieKeyFn(b) : defaultTieKey(b);
+    return ka < kb ? -1 : (ka > kb ? 1 : 0);
+  }
+
+  function sortRows(rows, col, st, tieKeyFn) {
     if (!col || !st || !st.dir) return (rows || []).slice();
     var dir = st.dir;
     var isAbs = st.mode === "abs";
@@ -743,15 +766,18 @@
       var bv = col.sort ? col.sort(b) : b[col.k];
       var an = av == null || av === "" || (typeof av === "number" && !isFinite(av));
       var bn = bv == null || bv === "" || (typeof bv === "number" && !isFinite(bv));
-      if (an && bn) return 0;
+      if (an && bn) return cmpTie(a, b, tieKeyFn);
       if (an) return 1;
       if (bn) return -1;
+      var cmp = 0;
       if (typeof av === "number" && typeof bv === "number") {
         var na = isAbs ? Math.abs(av) : av;
         var nb = isAbs ? Math.abs(bv) : bv;
-        return (na - nb) * dir;
+        cmp = (na - nb) * dir;
+      } else {
+        cmp = String(av).localeCompare(String(bv)) * dir;
       }
-      return String(av).localeCompare(String(bv)) * dir;
+      return cmp !== 0 ? cmp : cmpTie(a, b, tieKeyFn);
     });
   }
 

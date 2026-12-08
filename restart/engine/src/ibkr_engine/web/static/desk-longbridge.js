@@ -233,9 +233,9 @@
     if (!list.length) {
       var hasBook = !!(ctx && ctx.book);
       var matchedBook = hasBook && String(ctx.book.symbol || "").trim().toUpperCase() === sym;
-      var reason = (hasBook && ctx.book.reason)
-        ? ctx.book.reason
-        : ((hasBook && (ctx.book.pending || matchedBook)) ? "实时逐笔已就绪，等待新成交..." : "");
+      var reason = matchedBook
+        ? (ctx.book.reason || ((ctx.book.pending || matchedBook) ? "实时逐笔已就绪，等待新成交..." : ""))
+        : "";
       var hint = reason ? '<div class="lb-tape-hint">' + esc(reason) + "</div>" : "";
       return '<div class="lb-sec">逐笔成交' + headNote + '</div><div class="lb-tape lb-tape-empty"><div class="lb-tape-col"><span>--</span></div></div>' + hint;
     }

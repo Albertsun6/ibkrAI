@@ -110,17 +110,39 @@
     });
   }
 
-  function applyBlock(block) {
+  var lastSymbolsStr = "";
+  var tableDirty = false;
+
+  function isFollowPageActive() {
+    if (followActive) return true;
+    var p = $("page-follow");
+    if (p && p.getAttribute && p.getAttribute("data-page") === "follow") {
+      return !!(p.classList && p.classList.contains("is-active"));
+    }
+    var h = (global.location && global.location.hash) || "";
+    if (/^#?follow(?:[?/&]|$)/i.test(h)) return true;
+    var bp = global.document && global.document.body && global.document.body.getAttribute ? global.document.body.getAttribute("data-page") : "";
+    if (bp) return bp === "follow";
+    return typeof global.DeskCore === "undefined" && typeof global.PageLifecycle === "undefined";
+  }
+
+  function applyBlock(block, opts) {
     if (!block) return;
-    symbols = (block.symbols || []).slice();
+    var nextSyms = (block.symbols || []).slice();
+    var symStr = nextSyms.join(",");
+    var symsChanged = symStr !== lastSymbolsStr;
+    lastSymbolsStr = symStr;
+    symbols = nextSyms;
     rows = (block.rows || []).slice();
     if (global.PageLifecycle) global.PageLifecycle.scope("follow").hold("rows", rows);
     limit = block.limit || 30;
     var count = $("watchlist-count");
     if (count) count.textContent = (block.count || symbols.length) + " / " + limit;
     renderTable();
-    paintStars();
-    if (global.DeskPanel && global.DeskPanel.syncFollow) global.DeskPanel.syncFollow(symbols);
+    if (symsChanged || (opts && opts.fromMutation)) {
+      paintStars();
+      if (global.DeskPanel && global.DeskPanel.syncFollow) global.DeskPanel.syncFollow(symbols);
+    }
   }
 
   function shownRows() {
@@ -152,15 +174,23 @@
     paintSort();
     var body = $("watchlist-body");
     if (!body) return;
+    if (!isFollowPageActive()) {
+      tableDirty = true;
+      return;
+    }
+    tableDirty = false;
+    if (global.DeskCore && global.DeskCore.bindTableInteraction) global.DeskCore.bindTableInteraction(body);
     var list = shownRows();
     if (!list.length) {
-      body.innerHTML =
-        '<tr class="empty-row"><td colspan="7" class="muted">还没有关注</td></tr>';
+      var emptyHtml = '<tr class="empty-row"><td colspan="7" class="muted">还没有关注</td></tr>';
+      if (global.DeskCore && global.DeskCore.patchHtmlIfChanged) global.DeskCore.patchHtmlIfChanged(body, emptyHtml, { deferWhilePressed: true });
+      else body.innerHTML = emptyHtml;
       return;
     }
     var html = "";
     for (var i = 0; i < list.length; i++) html += rowHtml(list[i]);
-    body.innerHTML = html;
+    if (global.DeskCore && global.DeskCore.patchTableBody) global.DeskCore.patchTableBody(body, html);
+    else body.innerHTML = html;
   }
 
   function rowHtml(row) {
@@ -268,7 +298,7 @@
         return;
       }
       showError("");
-      applyBlock(data.watchlist);
+      applyBlock(data.watchlist, { fromMutation: true });
     });
   }
 
@@ -349,6 +379,7 @@
         followActive = true;
         presence(true);
       }
+      if (tableDirty) renderTable();
       if (!followLeaseTimer) {
         followLeaseTimer = setInterval(function () {
           if (!followActive || wsLive()) return;
@@ -373,6 +404,11 @@
   }
 
   function hideResults() {
+    searchSeq += 1;
+    if (searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
     searchRows = [];
     pickedIndex = -1;
     var list = $("watchlist-results");
@@ -467,7 +503,7 @@
       var input = $("watchlist-symbol");
       if (input) input.value = "";
       hideResults();
-      applyBlock(data.watchlist);
+      applyBlock(data.watchlist, { fromMutation: true });
     });
   }
 
@@ -597,7 +633,7 @@
           return;
         }
         showError("");
-        if (data.watchlist) applyBlock(data.watchlist);
+        if (data.watchlist) applyBlock(data.watchlist, { fromMutation: true });
       });
       return;
     }
@@ -613,7 +649,7 @@
       if (action === "order") openTicket(menuSymbol);
       else if (action === "remove") {
         post("/api/watchlist/remove", { symbol: menuSymbol }).then(function (data) {
-          if (data.watchlist) applyBlock(data.watchlist);
+          if (data.watchlist) applyBlock(data.watchlist, { fromMutation: true });
         });
       } else if (action === "up" || action === "down") move(menuSymbol, action);
       return;
@@ -681,7 +717,7 @@
       order.splice(from, 1);
       order.splice(to, 0, dragSymbol);
       post("/api/watchlist/reorder", { symbols: order }).then(function (data) {
-        if (data.ok && data.watchlist) applyBlock(data.watchlist);
+        if (data.ok && data.watchlist) applyBlock(data.watchlist, { fromMutation: true });
       });
     });
   }

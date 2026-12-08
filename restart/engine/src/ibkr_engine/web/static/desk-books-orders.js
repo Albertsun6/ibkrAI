@@ -203,6 +203,9 @@
     return slot;
   }
 
+  var historyReqSeq = 0;
+  var historyOpen = false;
+
   function openOrderHistoryDrawer(row, handlers) {
     if (!row) return;
     var side = document.getElementById("books-side");
@@ -212,6 +215,7 @@
     var hslot = ensureHistorySlot(side);
     if (!hslot) return;
     if (handlers && handlers.closeOther) handlers.closeOther();
+    historyOpen = true;
     if (dslot) dslot.hidden = true;
     hslot.hidden = false;
     side.hidden = false;
@@ -226,6 +230,7 @@
     };
 
     function fetchTimeline() {
+      var reqId = ++historyReqSeq;
       hslot.innerHTML = '<div class="ord-h-head"><div class="ord-h-ttl"><strong>' + esc(meta.symbol || "委托") + ' 变更追溯</strong></div><button type="button" class="otx" data-ord-h-close="1" aria-label="关闭">×</button></div><div class="ord-h-empty">加载历史记录中...</div>';
       var q = "/api/orders/history?perm_id=" + encodeURIComponent(meta.perm_id)
         + "&ib_order_id=" + encodeURIComponent(meta.ib_order_id)
@@ -234,9 +239,11 @@
       fetch(q, { credentials: "same-origin" })
         .then(function (r) { return r && r.ok ? r.json() : null; })
         .then(function (body) {
+          if (reqId !== historyReqSeq || !historyOpen || hslot.hidden) return;
           renderTimelineBody(hslot, meta, body || { timeline: [] });
         })
         .catch(function () {
+          if (reqId !== historyReqSeq || !historyOpen || hslot.hidden) return;
           renderTimelineBody(hslot, meta, { timeline: [] });
         });
     }
@@ -263,6 +270,8 @@
   }
 
   function closeHistoryDrawer() {
+    historyOpen = false;
+    historyReqSeq += 1;
     var hslot = document.getElementById("books-history-slot");
     var side = document.getElementById("books-side");
     var dslot = document.getElementById("books-detail-slot");
@@ -304,7 +313,9 @@
     if (!list.length) {
       return '<tr class="empty-row"><td colspan="11" class="muted">暂无符合条件的历史委托归档</td></tr>';
     }
-    return list.map(function (r) {
+    return list.map(function (r, idx) {
+      var sym = String(r.symbol || "").trim().toUpperCase();
+      var rk = "ARC|" + (r.perm_id || "") + "|" + (r.ib_order_id || "") + "|" + (r.draft_id || "") + "|" + sym + "|" + idx;
       var sideZh = r.side === "BUY" ? "买" : (r.side === "SELL" ? "卖" : (r.side || "--"));
       var stTxt = r.vanished ? ((r.status || "--") + " · 已离开") : (r.status || "--");
       var pxTxt = r.order_type === "MKT" ? "市价" : (r.limit_price != null ? Number(r.limit_price).toFixed(2) : "--");
@@ -313,8 +324,8 @@
         + ' data-perm-id="' + esc(r.perm_id || 0) + '"'
         + ' data-ib-order-id="' + esc(r.ib_order_id || 0) + '"'
         + ' data-draft-id="' + esc(r.draft_id || "") + '"'
-        + ' data-symbol="' + esc(r.symbol || "") + '">追溯</button>';
-      return "<tr>"
+        + ' data-symbol="' + esc(sym) + '">追溯</button>';
+      return '<tr data-symbol="' + esc(sym) + '" data-row-key="' + esc(rk) + '">'
         + '<td class="num">' + esc(r.ib_order_id || r.perm_id || "--") + "</td>"
         + "<td>" + esc(r.symbol || "--") + "</td>"
         + "<td>" + esc(r.contract_label || "--") + "</td>"
@@ -361,16 +372,17 @@
     if (!list.length) {
       return '<tr class="empty-row"><td colspan="11" class="muted">暂无当日实时成交明细</td></tr>';
     }
-    return list.map(function (e) {
+    return list.map(function (e, idx) {
       var rp = e.realized_pnl;
       var rpCls = rp != null && isFinite(Number(rp)) && Number(rp) !== 0 ? (Number(rp) > 0 ? " up" : " down") : "";
       var sym = String(e.symbol || "").toUpperCase();
+      var rk = "FILL|" + (e.exec_id || idx) + "|" + sym;
       var histBtn = (e.ib_order_id || e.perm_id)
         ? '<button type="button" class="link-btn num" data-order-history="1" data-perm-id="' + esc(e.perm_id || 0)
           + '" data-ib-order-id="' + esc(e.ib_order_id || 0) + '" data-symbol="' + esc(sym) + '">'
           + esc(e.order_id_zh || e.ib_order_id || "--") + "</button>"
         : esc(e.order_id_zh || e.ib_order_id || "--");
-      return '<tr data-symbol="' + esc(sym) + '" data-exec="' + esc(e.exec_id || "") + '">'
+      return '<tr data-symbol="' + esc(sym) + '" data-exec="' + esc(e.exec_id || "") + '" data-row-key="' + esc(rk) + '">'
         + '<td class="num">' + esc(e.time_hkt || fmtTimeShort(e.time) || "--") + "</td>"
         + "<td>" + esc(sym || "--") + "</td>"
         + "<td>" + esc(e.side_zh || e.side || "--") + "</td>"

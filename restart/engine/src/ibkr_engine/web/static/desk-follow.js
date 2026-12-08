@@ -45,11 +45,20 @@
   }
 
   function applyFollowList(state, list, wlRows, ctx) {
+    var rowsChanged = false;
     if (Array.isArray(wlRows)) {
       var nextMap = {};
+      var fpParts = [];
       wlRows.forEach(function (r) {
-        if (r && r.symbol) nextMap[String(r.symbol).trim().toUpperCase()] = r;
+        if (r && r.symbol) {
+          var su = String(r.symbol).trim().toUpperCase();
+          nextMap[su] = r;
+          fpParts.push(su + ":" + (r.last != null ? r.last : "") + ":" + (r.chg != null ? r.chg : "") + ":" + (r.pct != null ? r.pct : "") + ":" + (r.display_name || r.name_zh || ""));
+        }
       });
+      var rowsFp = fpParts.join("|");
+      rowsChanged = rowsFp !== (state.lastRowsFp || "");
+      state.lastRowsFp = rowsFp;
       state.rowsMap = nextMap;
     }
     if (!Array.isArray(list)) return;
@@ -64,7 +73,7 @@
     state.loaded = true;
     paintTopQuick(state, ctx);
     var sym = ctx.stockSymbol();
-    if (sym) {
+    if (sym && changed) {
       var star = document.querySelector("#s-head [data-follow-toggle]");
       if (star) {
         var on = state.symbols.indexOf(sym) >= 0;
@@ -76,7 +85,7 @@
     var gridOn = !!(ctx.getGridOn && ctx.getGridOn());
     var gridSrcFollow = !!(gridOn && ctx.getGridSourceName && ctx.getGridSourceName() === "关注");
     var followActive = ctx.getGroup() === "关注" || gridSrcFollow;
-    if (followActive && (changed || Array.isArray(wlRows))) {
+    if (followActive && (changed || rowsChanged)) {
       if (ctx.getGroup() === "关注") {
         ctx.renderTabs();
         ctx.renderBody();
@@ -88,7 +97,7 @@
       }
       if (onList && changed && ctx.ensureInitialSelection) ctx.ensureInitialSelection();
       if (onList) ctx.syncPresence();
-    } else {
+    } else if (changed) {
       var fmeta = $("follow-add-meta");
       if (fmeta) fmeta.textContent = "已关注 " + state.symbols.length + " 只 · 顺序即顶部快捷栏顺序（点 ↑↓ 调序）";
       var tb = $("desk-tb");
@@ -102,7 +111,7 @@
         });
       }
     }
-    if (window.DeskBooks && DeskBooks.syncFollowStars) DeskBooks.syncFollowStars();
+    if (changed && window.DeskBooks && DeskBooks.syncFollowStars) DeskBooks.syncFollowStars();
   }
 
   function moveFollowSymbol(state, sym, delta, ctx) {
