@@ -338,11 +338,14 @@
       dTab = DeskLongbridge.TABS[0];
       ctx.setDTab(dTab);
     }
+    var ticketHtml = tradeSlotHtml(row.symbol, ctx);
     el.innerHTML = '<div class="dh"><div class="dh-top">' + ctx.logoHtml(row) +
       '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
       '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-      ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + '</div></div><div id="s-ticket">' + tradeSlotHtml(row.symbol, ctx) + '</div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
+      ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + '</div></div><div id="s-ticket">' + ticketHtml + '</div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
       DeskLongbridge.tabsHtml(dTab) + '<div id="s-detail-body"></div></div>';
+    var stMount = $("s-ticket");
+    if (stMount) stMount._dcLastHtml = ticketHtml;
     ctx.paintTabInto(row, $("s-detail-body"));
     ctx.paintBook();
     ctx.syncSide();

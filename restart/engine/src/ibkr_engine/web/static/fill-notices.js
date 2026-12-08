@@ -19,6 +19,7 @@
   var lastNotices = [];
   var activeTab = "all";
   var panelOpen = false;
+  var lastRenderFp = "";
 
   function $(id) {
     return global.document.getElementById(id);
@@ -373,6 +374,16 @@
     bell.classList.toggle("has-severe", pinned);
   }
 
+  function snapshotFp(notices, unread) {
+    var u = unread == null ? "" : String(unread);
+    var head = activeTab + "|" + u + "|" + notices.length;
+    var items = notices.map(function (n) {
+      if (!n) return "";
+      return String(n.id || "") + ":" + (n.read ? "1" : "0") + ":" + (n.pinned ? "1" : "0") + ":" + String(n.kind || "");
+    }).join(",");
+    return head + "|" + items;
+  }
+
   function onSnapshot(snap) {
     if (!root() || !snap) return;
     var incoming = rawNotices(snap);
@@ -381,13 +392,17 @@
     incoming.forEach(function (n) {
       if (n && n.id != null) byId[String(n.id)] = n;
     });
-    lastNotices = notices;
-    renderTabs(notices);
-    renderList(notices);
-    renderPin(notices);
     var unread = snap.message_unread;
     if (unread == null) unread = snap.fill_notice_unread;
-    renderBadge(unread);
+    var fp = snapshotFp(notices, unread);
+    lastNotices = notices;
+    if (fp !== lastRenderFp) {
+      lastRenderFp = fp;
+      renderTabs(notices);
+      renderList(notices);
+      renderPin(notices);
+      renderBadge(unread);
+    }
     if (!seeded) {
       incoming.forEach(function (n) {
         if (n && n.id != null) known[String(n.id)] = 1;
@@ -502,6 +517,7 @@
         var nextTab = tabBtn.getAttribute("data-fn-tab") || "all";
         if (nextTab === "all" || nextTab === "fill" || nextTab === "system") {
           activeTab = nextTab;
+          lastRenderFp = "";
           renderTabs(lastNotices);
           renderList(lastNotices);
         }

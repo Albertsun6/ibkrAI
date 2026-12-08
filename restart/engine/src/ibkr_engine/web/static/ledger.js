@@ -747,7 +747,10 @@
     }
   }
 
+  var subbookSeq = 0;
+
   function loadSubbook() {
+    var reqId = ++subbookSeq;
     loading = true;
     var qs = [];
     if (startDate) qs.push("start=" + encodeURIComponent(startDate));
@@ -758,6 +761,7 @@
     return fetch(url, { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
+        if (reqId !== subbookSeq) return;
         loading = false;
         if (data && data.ok) {
           subData = data;
@@ -767,7 +771,7 @@
         }
         paint();
       })
-      .catch(function () { loading = false; paint(); });
+      .catch(function () { if (reqId !== subbookSeq) return; loading = false; paint(); });
   }
 
   function closeAllModals() {

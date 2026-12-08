@@ -556,7 +556,7 @@
     });
     DeskTable.register("screener", SCR_SCHEMA);
     DeskTable.subscribe("screener", function () {
-      if (hashPage() === "screener") renderScreener();
+      if (hashPage() === "screener") renderScreener({ liveOnly: true });
     });
   }
 
@@ -848,7 +848,7 @@
       Object.keys(metrics).forEach(function (sym) { cache.set(sym, metrics[sym]); });
       if (window.DeskTable && DeskTable.ingestMetrics) DeskTable.ingestMetrics(metrics);
       renderBody();
-      if (hashPage() === "screener") renderScreener();
+      if (hashPage() === "screener") renderScreener({ liveOnly: true });
       if (selected) renderDetail();
       else if (sharedDetailSym && isBooksHash(hashPage()) && !stockSymbol()) paintSharedDetailQuote();
       if (stockSymbol()) refreshStockFacts(stockSymbol());
@@ -1032,7 +1032,7 @@
       if (anyChanged || window.__DESK_TEST) renderBody();
       flashes.forEach(function (item) { flashCell(item.symbol, item.dir); });
     }
-    if (hashPage() === "screener" && anyChanged) renderScreener();
+    if (hashPage() === "screener" && anyChanged) renderScreener({ liveOnly: true });
     var row = selected ? rowForSymbol(selected) : null;
     if (row && isListHash(hashPage()) && !stockSymbol()) {
       if (bboChanged || !chgMap || chgMap[row.symbol]) {
@@ -1232,7 +1232,7 @@
   function cmdSeedChar(key) { return window.DeskCmd ? DeskCmd.cmdSeedChar(key) : ""; }
   function cmdItems(text) { return window.DeskCmd ? DeskCmd.cmdItems(text, deskBridge()) : []; }
   function renderCmd() { if (window.DeskCmd) DeskCmd.renderCmd(deskBridge()); }
-  function renderScreener() { if (window.DeskGrid) DeskGrid.renderScreener(gridCtx()); }
+  function renderScreener(opts) { if (window.DeskGrid) DeskGrid.renderScreener(gridCtx(), opts); }
   function chooseCmd(row) { if (window.DeskCmd) DeskCmd.chooseCmd(row, deskBridge()); }
 
   function fetchUniverse(force) {

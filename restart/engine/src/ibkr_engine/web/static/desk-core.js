@@ -368,7 +368,10 @@
       el._dcPendingHtmlOpts = opts;
       return false;
     }
-    if (!opts.force && el._dcLastHtml === next) return false;
+    if (!opts.force && (el._dcLastHtml === next || (el._dcLastHtml == null && el.innerHTML === next))) {
+      el._dcLastHtml = next;
+      return false;
+    }
     el._dcLastHtml = next;
     el.innerHTML = next;
     return true;

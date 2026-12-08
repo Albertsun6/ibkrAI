@@ -121,7 +121,17 @@
     });
   }
 
+  function isStaleReq(seq, reqSym) {
+    if (seq !== state.seq || state.symbol !== reqSym) return true;
+    if (typeof window !== "undefined" && window._sTab != null && window._sTab !== "期权链") return true;
+    if (state.hostEl && state.hostEl.isConnected === false) return true;
+    return false;
+  }
+
   function release(force) {
+    state.seq += 1;
+    state.inflight = false;
+    state.loading = false;
     if (state.debounceTimer) {
       clearTimeout(state.debounceTimer);
       state.debounceTimer = null;
@@ -155,6 +165,9 @@
   }
 
   function releaseIfOwned() {
+    state.seq += 1;
+    state.inflight = false;
+    state.loading = false;
     if (state.debounceTimer) {
       clearTimeout(state.debounceTimer);
       state.debounceTimer = null;
@@ -211,24 +224,28 @@
       var held = r.held || {};
       var isAtm = atm != null && Math.abs(Number(r.strike) - atm) < 1e-4;
       var stVal = Number(r.strike || 0);
+      var dSym = String(d.symbol || state.symbol || "");
+      var dExp = String(d.selected_expiry || state.expiry || "");
       var cHeld = held.C ? '<span class="oc-held' + (held.C < 0 ? " short" : "") + '">' + esc(held.C > 0 ? "+" + held.C : String(held.C)) + "</span>" : "";
       var pHeld = held.P ? '<span class="oc-held' + (held.P < 0 ? " short" : "") + '">' + esc(held.P > 0 ? "+" + held.P : String(held.P)) + "</span>" : "";
       var cWide = c.spread_pct != null && Number(c.spread_pct) > 5 ? " wide" : "";
       var pWide = p.spread_pct != null && Number(p.spread_pct) > 5 ? " wide" : "";
       var cHasBbo = Number(c.bid || 0) > 0 && Number(c.ask || 0) > 0 && Number(c.ask || 0) >= Number(c.bid || 0);
       var pHasBbo = Number(p.bid || 0) > 0 && Number(p.ask || 0) > 0 && Number(p.ask || 0) >= Number(p.bid || 0);
-      return '<tr class="' + (isAtm ? "oc-atm" : "") + '">' +
+      var cMeta = ' data-sym="' + esc(dSym) + '" data-exp="' + esc(dExp) + '" data-cid="' + esc(Number(c.con_id || 0) > 0 ? c.con_id : "") + '"';
+      var pMeta = ' data-sym="' + esc(dSym) + '" data-exp="' + esc(dExp) + '" data-cid="' + esc(Number(p.con_id || 0) > 0 ? p.con_id : "") + '"';
+      return '<tr data-row-key="OPT_ROW|' + esc(stVal) + '"' + (isAtm ? ' class="oc-atm"' : "") + ">" +
         "<td>" + cHeld + "</td>" +
         '<td class="num">' + esc(greek(c.delta, 2)) + "</td>" +
         '<td class="num">' + esc(ivText(c.iv)) + "</td>" +
         '<td class="num oc-muted">' + esc((c.volume != null ? Math.round(c.volume) : "--") + "/" + (c.oi != null ? Math.round(c.oi) : "--")) + "</td>" +
-        '<td class="num oc-pick sell" data-oc-pick data-r="C" data-st="' + esc(stVal) + '" data-oc-side="sell" data-px="' + esc(Number(c.bid || 0) > 0 ? c.bid : "") + '" title="点买一直接卖出 Call">' + esc(num(c.bid)) + "</td>" +
-        '<td class="num oc-pick buy" data-oc-pick data-r="C" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(Number(c.ask || 0) > 0 ? c.ask : "") + '" title="点卖一直接买入 Call">' + esc(num(c.ask)) + "</td>" +
-        '<td class="num oc-pick mid' + cWide + '" data-oc-pick data-r="C" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(cHasBbo && c.mid ? c.mid : "") + '" title="点击带入中间价">' + legMidCellHtml(c) + "</td>" +
+        '<td class="num oc-pick sell" data-oc-pick' + cMeta + ' data-r="C" data-st="' + esc(stVal) + '" data-oc-side="sell" data-px="' + esc(Number(c.bid || 0) > 0 ? c.bid : "") + '" title="点买一直接卖出 Call">' + esc(num(c.bid)) + "</td>" +
+        '<td class="num oc-pick buy" data-oc-pick' + cMeta + ' data-r="C" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(Number(c.ask || 0) > 0 ? c.ask : "") + '" title="点卖一直接买入 Call">' + esc(num(c.ask)) + "</td>" +
+        '<td class="num oc-pick mid' + cWide + '" data-oc-pick' + cMeta + ' data-r="C" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(cHasBbo && c.mid ? c.mid : "") + '" title="点击带入中间价">' + legMidCellHtml(c) + "</td>" +
         '<td class="oc-st num">' + esc(stVal) + (isAtm ? '<em class="oc-atm-tag">ATM</em>' : "") + "</td>" +
-        '<td class="num oc-pick mid' + pWide + '" data-oc-pick data-r="P" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(pHasBbo && p.mid ? p.mid : "") + '" title="点击带入中间价">' + legMidCellHtml(p) + "</td>" +
-        '<td class="num oc-pick sell" data-oc-pick data-r="P" data-st="' + esc(stVal) + '" data-oc-side="sell" data-px="' + esc(Number(p.bid || 0) > 0 ? p.bid : "") + '" title="点买一直接卖出 Put">' + esc(num(p.bid)) + "</td>" +
-        '<td class="num oc-pick buy" data-oc-pick data-r="P" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(Number(p.ask || 0) > 0 ? p.ask : "") + '" title="点卖一直接买入 Put">' + esc(num(p.ask)) + "</td>" +
+        '<td class="num oc-pick mid' + pWide + '" data-oc-pick' + pMeta + ' data-r="P" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(pHasBbo && p.mid ? p.mid : "") + '" title="点击带入中间价">' + legMidCellHtml(p) + "</td>" +
+        '<td class="num oc-pick sell" data-oc-pick' + pMeta + ' data-r="P" data-st="' + esc(stVal) + '" data-oc-side="sell" data-px="' + esc(Number(p.bid || 0) > 0 ? p.bid : "") + '" title="点买一直接卖出 Put">' + esc(num(p.bid)) + "</td>" +
+        '<td class="num oc-pick buy" data-oc-pick' + pMeta + ' data-r="P" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(Number(p.ask || 0) > 0 ? p.ask : "") + '" title="点卖一直接买入 Put">' + esc(num(p.ask)) + "</td>" +
         '<td class="num oc-muted">' + esc((p.volume != null ? Math.round(p.volume) : "--") + "/" + (p.oi != null ? Math.round(p.oi) : "--")) + "</td>" +
         '<td class="num">' + esc(ivText(p.iv)) + "</td>" +
         '<td class="num">' + esc(greek(p.delta, 2)) + "</td>" +
@@ -249,6 +266,20 @@
       bannerHtml = '<div class="oc-banner"><span>' + esc(d.message || "部分远端行权价受限暂未展开") + "</span></div>";
     }
 
+    var ctxKey = [d.symbol || "", d.selected_expiry || "", state.ownerConflict ? "1" : "0", state.rangeOpen ? "1" : "0", bannerHtml].join("|");
+    var existingTbody = host.querySelector ? host.querySelector(".oc-tbl tbody") : null;
+    if (existingTbody && host._ocCtxKey === ctxKey && window.DeskCore && DeskCore.patchTableBody) {
+      DeskCore.patchTableBody(existingTbody, tbody);
+      var spotEl = host.querySelector(".oc-spot");
+      if (spotEl) spotEl.textContent = "正股 $" + undPx;
+      var rangeEl = host.querySelector(".oc-range");
+      if (rangeEl) rangeEl.textContent = rangeText;
+      var loBtn = host.querySelector('[data-oc-act="lower"]');
+      if (loBtn) { loBtn.disabled = !d.has_lower; if (loBtn.setAttribute) loBtn.setAttribute("data-center", loCenter); }
+      var hiBtn = host.querySelector('[data-oc-act="upper"]');
+      if (hiBtn) { hiBtn.disabled = !d.has_upper; if (hiBtn.setAttribute) hiBtn.setAttribute("data-center", hiCenter); }
+      return;
+    }
     var prevSlot = state.rangeOpen ? host.querySelector("#oc-range-slot") : null;
     var prevCalc = prevSlot ? prevSlot.querySelector("[data-rp-calc]") : null;
     var keepSlot = !!(prevSlot && prevCalc && prevCalc.getAttribute("data-sym") === String(d.symbol || ""));
@@ -279,6 +310,9 @@
       "<tr><th>持仓</th><th>Δ</th><th>IV</th><th>量/OI</th><th>买一(卖)</th><th>卖一(买)</th><th>Mid</th><th>Strike</th><th>Mid</th><th>买一(卖)</th><th>卖一(买)</th><th>量/OI</th><th>IV</th><th>Δ</th><th>持仓</th></tr></thead>" +
       "<tbody>" + tbody + "</tbody></table></div>" +
       "</div>";
+    host._ocCtxKey = ctxKey;
+    var mountedTb = host.querySelector ? host.querySelector(".oc-tbl tbody") : null;
+    if (mountedTb && window.DeskCore && DeskCore.bindTableInteraction) DeskCore.bindTableInteraction(mountedTb);
     if (keepSlot) {
       var ph = host.querySelector("#oc-range-slot-ph");
       if (ph && ph.parentNode) ph.parentNode.replaceChild(prevSlot, ph);
@@ -294,6 +328,7 @@
     opts = opts || {};
     ensureWsSubscription();
     var seq = ++state.seq;
+    var reqSym = state.symbol;
     state.inflight = true;
     state.loading = !opts.quiet;
     if (!state.data && !opts.quiet) paint();
@@ -308,7 +343,7 @@
     fetch(url, { credentials: "same-origin" })
       .then(function (res) { return res.json(); })
       .then(function (body) {
-        if (seq !== state.seq) return;
+        if (isStaleReq(seq, reqSym)) return;
         state.inflight = false;
         state.loading = false;
         if (body && body.ok) {
@@ -328,7 +363,7 @@
         paint();
       })
       .catch(function () {
-        if (seq !== state.seq) return;
+        if (isStaleReq(seq, reqSym)) return;
         state.inflight = false;
         state.loading = false;
         if (!state.data) state.error = "网络异常，请重试";
@@ -442,6 +477,10 @@
       }
       var pick = e.target.closest("[data-oc-pick]");
       if (pick && state.data) {
+        var pickSym = String(pick.getAttribute("data-sym") || state.data.symbol || state.symbol || "").trim().toUpperCase();
+        if (state.symbol && pickSym && pickSym !== state.symbol) return;
+        var pickExp = pick.getAttribute("data-exp") || state.data.selected_expiry || state.expiry;
+        var pickCid = Number(pick.getAttribute("data-cid") || 0);
         var right = pick.getAttribute("data-r") === "P" ? "P" : "C";
         var strike = Number(pick.getAttribute("data-st") || 0);
         var side = pick.getAttribute("data-oc-side") === "sell" ? "sell" : "buy";
@@ -451,12 +490,12 @@
         var hasValidBbo = !!(leg && Number(leg.bid || 0) > 0 && Number(leg.ask || 0) > 0 && Number(leg.ask || 0) >= Number(leg.bid || 0));
         var chosenPx = px > 0 ? px : (hasValidBbo && Number(leg.mid || 0) > 0 ? Number(leg.mid) : undefined);
         openSideTicketWithLeg({
-          symbol: state.data.symbol || state.symbol,
+          symbol: pickSym,
           secType: "OPT",
-          expiry: state.data.selected_expiry || state.expiry,
+          expiry: pickExp,
           strike: strike,
           right: right,
-          conId: leg && Number(leg.con_id || 0) > 0 ? Number(leg.con_id) : undefined,
+          conId: pickCid > 0 ? pickCid : (leg && Number(leg.con_id || 0) > 0 ? Number(leg.con_id) : undefined),
           action: side,
           side: side,
           noMarketRef: !hasValidBbo && !(px > 0),

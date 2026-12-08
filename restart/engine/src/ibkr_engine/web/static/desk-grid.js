@@ -96,7 +96,7 @@
     ctx.saveJSON("desk.view", gridOn ? "grid" : "list");
   }
 
-  function renderScreener(ctx) {
+  function renderScreener(ctx, opts) {
     var host = $("scr");
     if (!host) return;
     var scrState = ctx.getScrState();
@@ -281,6 +281,28 @@
             return "<td" + (c.l ? ' class="l"' : "") + ">" + c.html(row) + "</td>";
           }).join("") + "</tr>";
         }).join("");
+    if (opts && opts.liveOnly) {
+      var scrTb = document.getElementById("scr-tb");
+      if (scrTb) {
+        if (window.DeskCore && DeskCore.patchTableBody) DeskCore.patchTableBody(scrTb, scrBodyHtml);
+        else scrTb.innerHTML = scrBodyHtml;
+        var cntEl = host.querySelector ? host.querySelector("[data-scr-cnt]") : null;
+        if (cntEl) cntEl.textContent = String(all.length);
+        var rhead = host.querySelector ? host.querySelector(".rhead") : null;
+        var pgEl = rhead && rhead.querySelector ? rhead.querySelector(".scr-pg") : null;
+        if (pgEl) {
+          if (pages > 1) pgEl.outerHTML = pagerHtml;
+          else if (pgEl.remove) pgEl.remove();
+        } else if (rhead && pages > 1 && rhead.insertAdjacentHTML) {
+          rhead.insertAdjacentHTML("beforeend", pagerHtml);
+        }
+        host._presets = presets;
+        host._checked = host._checked || {};
+        host._allRows = all;
+        host._visCols = scrVis;
+        return;
+      }
+    }
     var srcTabsHtml = '<button type="button" class="pc' + (!isUni ? " on" : "") + '" data-s="src-picks">当前主池</button>' +
       '<button type="button" class="pc' + (isUni ? " on" : "") + '" data-s="src-universe">全市场百亿</button>';
     var uniFiltersHtml = isUni
@@ -311,8 +333,10 @@
       '<div class="rng">流动性分 <input data-r="liq" data-i="0" value="' + esc((scrState.liq || ["", ""])[0]) + '"> ~ <input data-r="liq" data-i="1" value="' + esc((scrState.liq || ["", ""])[1]) + '"></div>' +
       '<div class="rng">市盈率 <input data-r="pe" data-i="0" value="' + esc((scrState.pe || ["", ""])[0]) + '"> ~ <input data-r="pe" data-i="1" value="' + esc((scrState.pe || ["", ""])[1]) + '"></div>' +
       '<div class="rng">股息率 <input data-r="dy" data-i="0" value="' + esc((scrState.dy || ["", ""])[0]) + '"> ~ <input data-r="dy" data-i="1" value="' + esc((scrState.dy || ["", ""])[1]) + '"> %</div></div>' +
-      '<div class="scard"><div class="rhead">符合条件的证券 <b>' + all.length + '</b> / ' + rows.length + scanTag + ' <button type="button" class="btn" data-s="add">添加到关注</button>' + dtTools + pagerHtml + '</div><div class="tablewrap"><table class="rt qt" id="scr-tbl"><thead id="scr-th">' +
+      '<div class="scard"><div class="rhead">符合条件的证券 <b data-scr-cnt="1">' + all.length + '</b> / ' + rows.length + scanTag + ' <button type="button" class="btn" data-s="add">添加到关注</button>' + dtTools + pagerHtml + '</div><div class="tablewrap"><table class="rt qt" id="scr-tbl"><thead id="scr-th">' +
       scrHeadHtml + '</thead><tbody id="scr-tb">' + scrBodyHtml + "</tbody></table></div></div>";
+    var scrTbMounted = document.getElementById("scr-tb");
+    if (scrTbMounted && window.DeskCore && DeskCore.bindTableInteraction) DeskCore.bindTableInteraction(scrTbMounted);
     if (window.DeskTable && DeskTable.bindHeaderInteractions) {
       var scrTh = document.getElementById("scr-th");
       if (scrTh) {
