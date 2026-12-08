@@ -4318,7 +4318,7 @@
  "intraday_news_state_body": "3beb62642c4d832ae95abd22e651b16342a6e165",
  "intraday_news_tip_body": "55861250fb9cf1adb858cc0823675b9871b85020",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
- "intraday_news_tip": "71fcaf4fc254bdb9538a304628549262adc0b25e",
+ "intraday_news_tip": "b5df1b20c897515c33eac8c620c9b71671bb29e6",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
  "intraday_news_first_slot_2026_11_26": {
   "trigger": "2026-11-26T14:41:49.343Z",
@@ -5564,6 +5564,7 @@
   "report_path": "reports/2026-12-08/intraday-news.md",
   "report_commit": "81395a5722bd61c70f559da50c2bd19de8e43fba",
   "state_body": "3beb62642c4d832ae95abd22e651b16342a6e165",
-  "tip_body": "55861250fb9cf1adb858cc0823675b9871b85020"
+  "tip_body": "55861250fb9cf1adb858cc0823675b9871b85020",
+  "tip": "b5df1b20c897515c33eac8c620c9b71671bb29e6"
  }
 }
