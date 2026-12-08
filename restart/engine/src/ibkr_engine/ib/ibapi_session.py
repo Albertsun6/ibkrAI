@@ -192,6 +192,7 @@ class IbapiBroker(
         # 概览新卡片用的账户数。按字段名留一份，和上面 9 项一样，不按币种分行。
         self._account_extra: dict[str, Any] = {}
         self._connected = False
+        self._session_connected_once = False
         self._degraded = False
         self._account_ready = False
         self._thread: threading.Thread | None = None
@@ -369,7 +370,11 @@ class IbapiBroker(
                 broker._capability_requested = apply_readonly_capability(self)
 
             def nextValidId(self, orderId: int) -> None:  # noqa: N802
-                broker._mark_connected()
+                with broker._lock:
+                    first_handshake = not broker._session_connected_once
+                    broker._session_connected_once = True
+                if first_handshake:
+                    broker._mark_connected()
                 broker.note_next_valid_id(int(orderId))
 
             def managedAccounts(self, accountsList: str) -> None:  # noqa: N802
@@ -461,8 +466,9 @@ class IbapiBroker(
                 broker.detail.on_hist_bar(int(reqId), bar)
 
             def historicalDataEnd(self, reqId, start, end) -> None:  # noqa: N802
-                broker._farm_down_since.pop(2105, None)
-                broker.monitor.clear_alarm("farm-down-2105")
+                with broker._lock:
+                    broker._farm_down_since.pop(2105, None)
+                    broker.monitor.clear_alarm("farm-down-2105")
                 broker.detail.on_hist_end(int(reqId))
 
             def contractDetails(self, reqId, contractDetails) -> None:  # noqa: N802
@@ -643,6 +649,7 @@ class IbapiBroker(
 
     def _on_socket_dead(self) -> None:
         self._connected = False
+        self._session_connected_once = False
         self._socket_dead = True
         self._degraded = True
         self._account_ready = False
@@ -653,10 +660,14 @@ class IbapiBroker(
         t = time.monotonic() if now is None else now
         self._connect_gen = int(getattr(self, "_connect_gen", 0)) + 1
         self._reconcile_exec_pending = False
-        self._secdef_farm_down_since = None
-        self._farm_down_since.clear()
-        for farm_key in ("farm-down-2103", "farm-down-2105", "farm-down-2157"):
-            self.monitor.clear_alarm(farm_key)
+        with self._lock:
+            self._session_connected_once = True
+            self._secdef_farm_down_since = None
+            self._farm_down_since.clear()
+            for farm_key in ("farm-down-2103", "farm-down-2105", "farm-down-2157"):
+                self.monitor.clear_alarm(farm_key)
+            self.monitor.clear_alarm("gateway-frozen")
+            self.monitor.clear_alarm("err-1100", retire=False)
         self._opt_contract_neg_cache.clear()
         self._opt_expiry_catalog_cache.clear()
         self._mkt_line_cap = None
@@ -666,7 +677,6 @@ class IbapiBroker(
         self._degraded = False
         self._last_heartbeat = t
         self.freeze_detector.note_connected(t)
-        self.monitor.clear_alarm("gateway-frozen")
         self.api_health.note_connected(t)
         raw_sess = getattr(self._session, "_inner", self._session)
         sv_fn = getattr(raw_sess, "serverVersion", None) if hasattr(type(raw_sess), "serverVersion") else None
@@ -732,6 +742,24 @@ class IbapiBroker(
                     self._suppressed_late_cancel_errors,
                 )
                 return
+        if int(code) == 365 and req_id is not None and int(req_id) > 0:
+            rid = int(req_id)
+            cancelled_method = self._consume_recent_cancel(rid, now)
+            low_msg = str(message or "").lower()
+            with self._lock:
+                active_scanner = rid in getattr(self, "_scanner_reqs", {})
+            if cancelled_method == "cancelScannerSubscription" or (
+                not active_scanner and "no scanner subscription found" in low_msg
+            ):
+                self._suppressed_late_cancel_errors += 1
+                log.debug(
+                    "忽略已取消扫描器的迟到回报 req=%s method=%s code=%s count=%s",
+                    req_id,
+                    cancelled_method or "cancelScannerSubscription",
+                    code,
+                    self._suppressed_late_cancel_errors,
+                )
+                return
         if req_id is not None and int(req_id) > 0 and self._on_scanner_error(int(req_id), int(code), message):
             return
         if self._note_book_error(req_id, code, message, now=now):
@@ -774,7 +802,7 @@ class IbapiBroker(
             return
         if code == IB_ERR_CONNECTIVITY_LOST:
             self._degraded = True
-            self.monitor.note_error(1100, key="err-1100", message="与 IBKR 的连接丢失（1100）")
+            self.monitor.note_error(1100, key="err-1100", message="与 IBKR 的连接丢失（1100）", kind="severe")
             log.warning("1100 连接丢失，进入降级")
             return
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_LOST:
@@ -782,7 +810,8 @@ class IbapiBroker(
             self._unsubscribed_354_until.clear()
             self._mkt_line_cap = None
             self._mkt_line_cap_ts = None
-            self.monitor.clear_alarm("err-1100")
+            self.monitor.clear_alarm("err-1100", retire=False)
+            self.api_health.note_connectivity_restored()
             log.warning("1101 连接恢复但数据丢失，重订流并对账")
             self._resubscribe_after_data_loss(now)
             return
@@ -791,40 +820,46 @@ class IbapiBroker(
             self._unsubscribed_354_until.clear()
             self._mkt_line_cap = None
             self._mkt_line_cap_ts = None
-            self.monitor.clear_alarm("err-1100")
+            self.monitor.clear_alarm("err-1100", retire=False)
+            self.api_health.note_connectivity_restored()
             log.info("1102 连接恢复且数据仍在，不重订行情，补拉未成交单")
             self.request_open_orders(now=now, force=True)
             return
         if code in IB_ERR_FARM_OK:
-            self._farm_down_since.pop(code - 1, None)
-            self.monitor.clear_alarm(f"farm-down-{int(code) - 1}")
+            with self._lock:
+                self._farm_down_since.pop(code - 1, None)
+                self.monitor.clear_alarm(f"farm-down-{int(code) - 1}")
+                if code == 2158:
+                    self._secdef_farm_down_since = None
             if code == 2104:
                 self._unsubscribed_354_until.clear()
                 self._mkt_line_cap = None
                 self._mkt_line_cap_ts = None
             elif code == 2158:
-                self._secdef_farm_down_since = None
                 self._opt_contract_neg_cache.clear()
                 self._opt_expiry_catalog_cache.clear()
             log.info("ibapi farm ok code=%s %s", code, message)
             return
         if int(code) in (2107, 2108):
             broken_code = 2105 if int(code) == 2107 else 2103
-            self._farm_down_since.pop(broken_code, None)
-            self.monitor.clear_alarm(f"farm-down-{broken_code}")
+            with self._lock:
+                self._farm_down_since.pop(broken_code, None)
+                self.monitor.clear_alarm(f"farm-down-{broken_code}")
             log.info("ibapi farm on-demand code=%s %s", code, message)
             return
         if int(code) == 2119:
             log.info("ibapi farm connecting code=2119 %s", message)
             return
         if int(code) == IB_ERR_SECDEF_FARM_BROKEN:
-            if self._secdef_farm_down_since is None:
-                self._secdef_farm_down_since = now
+            with self._lock:
+                if self._secdef_farm_down_since is None:
+                    self._secdef_farm_down_since = now
             self.api_health.record_ib_error(code, message, req_id=req_id)
             log.warning("ibapi secdef farm broken code=%s %s", code, message)
             return
         if code in IB_ERR_FARM_BROKEN:
-            self._farm_down_since.setdefault(code, now)
+            with self._lock:
+                self._farm_down_since.setdefault(code, now)
             log.warning("ibapi farm broken code=%s %s", code, message)
             return
         if int(code) == 10106 and (req_id is None or int(req_id) < 0) and "readonly" in str(message or "").lower():
@@ -882,19 +917,20 @@ class IbapiBroker(
     def check_farm_alarms(self, now: float | None = None) -> None:
         t = time.monotonic() if now is None else now
         limit = float(self.cfg.farm_down_alarm_sec)
-        for code, since in list(self._farm_down_since.items()):
-            if t - since >= limit:
+        with self._lock:
+            for code, since in list(self._farm_down_since.items()):
+                if t - since >= limit:
+                    self.monitor.note_error(
+                        code,
+                        key=f"farm-down-{code}",
+                        message=f"行情农场 {code} 已中断超过 {limit:.0f}s",
+                    )
+            if self._secdef_farm_down_since is not None and (t - self._secdef_farm_down_since >= limit):
                 self.monitor.note_error(
-                    code,
-                    key=f"farm-down-{code}",
-                    message=f"行情农场 {code} 已中断超过 {limit:.0f}s",
+                    IB_ERR_SECDEF_FARM_BROKEN,
+                    key="farm-down-2157",
+                    message=f"合约定义农场 2157 已中断超过 {limit:.0f}s",
                 )
-        if self._secdef_farm_down_since is not None and (t - self._secdef_farm_down_since >= limit):
-            self.monitor.note_error(
-                IB_ERR_SECDEF_FARM_BROKEN,
-                key="farm-down-2157",
-                message=f"合约定义农场 2157 已中断超过 {limit:.0f}s",
-            )
 
     def _switch_delayed_once(self, now: float, message: str) -> None:
         if self._delayed_switched:
@@ -945,6 +981,7 @@ class IbapiBroker(
         self._clear_subscription_maps()
         self.detail.reset_requests()
         self._account_ready = False
+        self._session_connected_once = False
         self._socket_dead = False
         self._saw_502_on_connect = False
         session = self._make_session()
@@ -1020,6 +1057,7 @@ class IbapiBroker(
             except Exception:
                 log.exception("取消 IB 订阅时出错")
         self._connected = False
+        self._session_connected_once = False
         if session is not None:
             try:
                 session.disconnect()
@@ -1286,6 +1324,15 @@ class IbapiBroker(
 
     def ib_alarms(self) -> list[dict]:
         return self.monitor.active_alarms()
+
+    def take_retired_alarms(self) -> list[str]:
+        return self.monitor.take_retired_alarms()
+
+    def snapshot_alarm_sync(self) -> tuple[list[dict], dict[str, int], dict[str, int]]:
+        return self.monitor.snapshot_alarm_sync()
+
+    def ack_alarm_sync(self, retired_seq: dict[str, int], cleared_edge_seq: dict[str, int]) -> None:
+        self.monitor.ack_alarm_sync(retired_seq, cleared_edge_seq)
 
     def subscriptions_view(self) -> dict:
         return {

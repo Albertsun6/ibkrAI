@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -126,6 +127,8 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         self._in_maintenance = False
         self._needs_owner_2fa = False
         self._emitted_alarm_keys: set[str] = set()
+        self._alarm_emit_seq: dict[str, int] = {}
+        self._alarm_sync_lock = threading.Lock()
         self._saw_connection = False
         self._open_orders_refresh_mono = 0.0
         self._maint_hb_silent_since: float | None = None
@@ -1474,6 +1477,13 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         except Exception:
             log.warning("读取 broker.ib_alarms 失败，跳过本轮告警冲刷", exc_info=True)
             return
+        active_keys = {
+            str(alarm.get("key") or "")
+            for alarm in alarms
+            if isinstance(alarm, dict) and alarm.get("key")
+        }
+        # 告警恢复退出 active 后允许后续再次复发时重新推送，不再永久封口。
+        self._emitted_alarm_keys.intersection_update(active_keys)
         today = self.clock.today_et().isoformat()
         for alarm in alarms:
             if not isinstance(alarm, dict):
@@ -1481,7 +1491,6 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             key = str(alarm.get("key") or "")
             if not key or key in self._emitted_alarm_keys:
                 continue
-            self._emitted_alarm_keys.add(key)
             code = alarm.get("code")
             event = EVENT_API_ALARM
             if key == "gateway-frozen":
@@ -1490,12 +1499,18 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 event = EVENT_CLIENTID_IN_USE
             elif code in (1100, 1101, 1102):
                 event = EVENT_CONNECTIVITY
-            if self._in_maintenance and event in {EVENT_CONNECTIVITY, EVENT_DISCONNECT}:
+            if self._in_maintenance and (
+                event in {EVENT_CONNECTIVITY, EVENT_DISCONNECT} or key.startswith("farm-down-")
+            ):
                 continue
+            ep = self._alarm_emit_seq.get(key, 0) + 1
+            self._alarm_emit_seq[key] = ep
+            self._emitted_alarm_keys.add(key)
+            event_key = f"ib-alarm:{today}:{key}" if ep == 1 else f"ib-alarm:{today}:{key}:{ep}"
             emit(
                 self.store,
                 self.notifier,
-                f"ib-alarm:{today}:{key}",
+                event_key,
                 event,
                 {"message": alarm.get("message", ""), "code": code, "key": key},
             )
