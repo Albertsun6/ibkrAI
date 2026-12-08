@@ -1949,7 +1949,7 @@
   "checked_at_hkt": "2026-12-08 21:38 HKT"
  },
  "run_id": "run1208i5",
- "updated_at": "2026-12-09T02:46+08:00",
+ "updated_at": "2026-12-09T02:47+08:00",
  "last_premarket_report": "reports/2026-12-08/premarket-news.md",
  "premarket_news_should_push_user": false,
  "premarket_news_major_macro": false,
@@ -4319,7 +4319,7 @@
  },
  "last_intraday_news_report_commit": "e747dbdb48895da886619dd63df964bc6da0e49c",
  "intraday_news_state_body": "8cb946d5d24056ada1be223c60effb3902efc5c2",
- "intraday_news_tip_body": "55861250fb9cf1adb858cc0823675b9871b85020",
+ "intraday_news_tip_body": "30047e2470ea5c90d061cd796e45d9fb6415e849",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
  "intraday_news_tip": "b5df1b20c897515c33eac8c620c9b71671bb29e6",
  "tip": "ce77bac37c94c02399380f0e6f1dcee23143838f",
@@ -5581,12 +5581,13 @@
   "material_new_holding_event": false,
   "should_push_user": false,
   "wake_parent": false,
-  "run_hkt": "2026-12-09T02:46+08:00",
+  "run_hkt": "2026-12-09T02:47+08:00",
   "intraday_runs": 155,
   "late_seconds": 229.56,
   "lateMinutes": 0,
   "report_path": "reports/2026-12-08/intraday-news.md",
   "report_commit": "e747dbdb48895da886619dd63df964bc6da0e49c",
-  "state_body": "8cb946d5d24056ada1be223c60effb3902efc5c2"
+  "state_body": "8cb946d5d24056ada1be223c60effb3902efc5c2",
+  "tip_body": "30047e2470ea5c90d061cd796e45d9fb6415e849"
  }
 }
