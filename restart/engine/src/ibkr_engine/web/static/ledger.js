@@ -44,10 +44,12 @@
   function fmtInt(v, signed) {
     var n = num(v);
     if (n === null) return "--";
-    var r = Math.round(n);
-    if (r === 0) return "0";
-    var abs = Math.abs(r).toLocaleString("en-US");
-    if (r < 0) return "-" + abs;
+    var clean = Math.round(n * 1e8) / 1e8;
+    if (Math.abs(clean - Math.round(clean)) < 1e-6) clean = Math.round(clean);
+    var t = clean < 0 ? Math.ceil(clean) : Math.floor(clean);
+    if (t === 0) return "0";
+    var abs = Math.abs(t).toLocaleString("en-US");
+    if (t < 0) return "-" + abs;
     return signed ? "+" + abs : abs;
   }
 
@@ -85,9 +87,30 @@
     return n > 0 ? "lg-up" : "lg-down";
   }
 
-  function intSpan(v, signed, cls, label) {
-    var tip = num(v) !== null ? ((label || "精确值") + " " + fmtDec(v, signed)) : "";
-    return "<b" + (cls ? ' class="' + cls + '"' : "") + (tip ? ' title="' + esc(tip) + '"' : "") + ">" + esc(fmtInt(v, signed)) + "</b>";
+  function intSpan(v, signed, cls, label, customTip) {
+    var n = num(v);
+    if (n === null) return "--";
+    var clean = Math.round(n * 1e8) / 1e8;
+    if (Math.abs(clean - Math.round(clean)) < 1e-6) clean = Math.round(clean);
+    var t = clean < 0 ? Math.ceil(clean) : Math.floor(clean);
+    var toneCls = (t === 0 && (cls === "lg-up" || cls === "lg-down")) ? "" : (cls || "");
+    if (root && root.DeskCore && root.DeskCore.fmtTruncMoneyHtml) {
+      var opts = {
+        trunc: true,
+        signed: !!signed,
+        currency: "",
+        cls: toneCls,
+        tipPrefix: (label || "精确值") + " ",
+      };
+      if (customTip) { opts.tipText = customTip; opts.alwaysTip = true; }
+      return root.DeskCore.fmtTruncMoneyHtml(v, opts);
+    }
+    var hasFrac = Math.abs(clean - t) >= 1e-6;
+    var clsList = [toneCls, hasFrac ? "trunc-num" : ""].filter(Boolean).join(" ");
+    var tip = customTip || (hasFrac ? ((label || "精确值") + " " + fmtDec(v, signed)) : "");
+    var shown = fmtInt(v, signed);
+    if (!clsList && !tip) return esc(shown);
+    return "<span" + (clsList ? ' class="' + esc(clsList) + '"' : "") + (tip ? ' data-tip="' + esc(tip) + '"' : "") + ">" + esc(shown) + "</span>";
   }
 
   function traderNames() {
@@ -168,7 +191,7 @@
 
     var covShort = fm.coverage_to ? fm.coverage_to.slice(5) : "";
     var recHtml = rec.has_gap
-      ? '<span class="sb-rec-warn" title="当日券商已实现与本地记录差额 ' + esc(fmtDec(rec.gap_usd, true)) + '">差额 ' + esc(fmtInt(rec.gap_usd, true)) + '</span> <button type="button" class="lg-linkbtn" data-sb-sync-all>' + ((syncing || flexSyncing) ? "同步中..." : "同步") + "</button>"
+      ? '<span class="sb-rec-warn">差额 ' + intSpan(rec.gap_usd, true, "", "当日券商已实现与本地记录差额") + '</span> <button type="button" class="lg-linkbtn" data-sb-sync-all>' + ((syncing || flexSyncing) ? "同步中..." : "同步") + "</button>"
       : '<span class="sb-rec-ok" title="实时采集与券商当日盈亏已核平' + (fm.coverage_to ? " · Flex对账单至 " + esc(fm.coverage_to) : "") + '">对账平' + (covShort ? " · 单至" + esc(covShort) : "") + "</span>";
 
     var meMainTip = "精确交易盈亏 " + fmtDec(m.net_pnl_usd, true) + " · 融资利息 " + fmtDec(miVal, true) + " · 含息净额 " + fmtDec(mAfterInt, true);
@@ -180,11 +203,11 @@
           '<span class="sb-ctitle">' + esc(names.partner) + "</span>" +
           '<span class="lg-hdim num">' + (p.trade_count || 0) + " 笔" + (p.win_rate_pct != null ? " · 胜率 " + p.win_rate_pct.toFixed(0) + "%" : "") + "</span>" +
         "</div>" +
-        '<div class="sb-cval num ' + pnlCls(p.net_pnl_usd) + '" title="精确盈亏 ' + esc(fmtDec(p.net_pnl_usd, true)) + '">' + esc(fmtInt(p.net_pnl_usd, true)) + "</div>" +
+        '<div class="sb-cval num">' + intSpan(p.net_pnl_usd, true, pnlCls(p.net_pnl_usd), "精确盈亏") + "</div>" +
         '<div class="sb-cfoot num">' +
-          '<span>浮盈 ' + intSpan(p.unrealized_pnl_usd, true, pnlCls(p.unrealized_pnl_usd), "精确浮盈") +
-            (Math.abs(pBorrow) >= 0.005 ? " · 借券 " + intSpan(pBorrow, true, pnlCls(pBorrow), "精确借券费") : "") +
-            " · 待结 " + intSpan(p.unsettled_usd, true, pnlCls(p.unsettled_usd), "精确待结") + "</span>" +
+          '<span>浮盈 <b>' + intSpan(p.unrealized_pnl_usd, true, pnlCls(p.unrealized_pnl_usd), "精确浮盈") + "</b>" +
+            (Math.abs(pBorrow) >= 0.005 ? " · 借券 <b>" + intSpan(pBorrow, true, pnlCls(pBorrow), "精确借券费") + "</b>" : "") +
+            " · 待结 <b>" + intSpan(p.unsettled_usd, true, pnlCls(p.unsettled_usd), "精确待结") + "</b></span>" +
           '<button type="button" class="lg-wbtn" data-sb-settle="partner">记结算</button>' +
         "</div>" +
       "</div>" +
@@ -194,11 +217,11 @@
           '<span class="sb-ctitle">' + esc(names.me) + "</span>" +
           '<span class="lg-hdim num">' + (m.trade_count || 0) + " 笔" + (m.win_rate_pct != null ? " · 胜率 " + m.win_rate_pct.toFixed(0) + "%" : "") + "</span>" +
         "</div>" +
-        '<div class="sb-cval num ' + pnlCls(m.net_pnl_usd) + '" title="' + esc(meMainTip) + '">' + esc(fmtInt(m.net_pnl_usd, true)) + "</div>" +
+        '<div class="sb-cval num">' + intSpan(m.net_pnl_usd, true, pnlCls(m.net_pnl_usd), "精确盈亏", meMainTip) + "</div>" +
         '<div class="sb-cfoot num">' +
-          '<span>浮盈 ' + intSpan(m.unrealized_pnl_usd, true, pnlCls(m.unrealized_pnl_usd), "精确浮盈") +
-            (Math.abs(mBorrow) >= 0.005 ? " · 借券 " + intSpan(mBorrow, true, pnlCls(mBorrow), "精确借券费") : "") +
-            " · 融资 " + intSpan(miVal, true, pnlCls(miVal), "精确融资利息") + "</span>" +
+          '<span>浮盈 <b>' + intSpan(m.unrealized_pnl_usd, true, pnlCls(m.unrealized_pnl_usd), "精确浮盈") + "</b>" +
+            (Math.abs(mBorrow) >= 0.005 ? " · 借券 <b>" + intSpan(mBorrow, true, pnlCls(mBorrow), "精确借券费") + "</b>" : "") +
+            " · 融资 <b>" + intSpan(miVal, true, pnlCls(miVal), "精确融资利息") + "</b></span>" +
           '<button type="button" class="lg-linkbtn" data-sb-settle="me">结算记录</button>' +
         "</div>" +
       "</div>" +
@@ -208,11 +231,11 @@
           '<span class="sb-ctitle">合计</span>' +
           '<span class="num">' + recHtml + "</span>" +
         "</div>" +
-        '<div class="sb-cval num ' + pnlCls(a.net_pnl_usd) + '" title="' + esc(allMainTip) + '">' + esc(fmtInt(a.net_pnl_usd, true)) + "</div>" +
+        '<div class="sb-cval num">' + intSpan(a.net_pnl_usd, true, pnlCls(a.net_pnl_usd), "精确合计", allMainTip) + "</div>" +
         '<div class="sb-cfoot num">' +
-          '<span>净值 ' + intSpan(acct.net_liquidation_usd, false, "", "精确净值") +
-            " · 浮盈 " + intSpan(a.unrealized_pnl_usd, true, pnlCls(a.unrealized_pnl_usd), "精确总浮盈") +
-            " · 融资(" + esc(names.me) + ") " + intSpan(miVal, true, pnlCls(miVal), "精确融资利息") + "</span>" +
+          '<span>净值 <b>' + intSpan(acct.net_liquidation_usd, false, "", "精确净值") + "</b>" +
+            " · 浮盈 <b>" + intSpan(a.unrealized_pnl_usd, true, pnlCls(a.unrealized_pnl_usd), "精确总浮盈") + "</b>" +
+            " · 融资(" + esc(names.me) + ") <b>" + intSpan(miVal, true, pnlCls(miVal), "精确融资利息") + "</b></span>" +
           '<button type="button" class="lg-wbtn" data-sb-config>设置</button>' +
         "</div>" +
       "</div>" +
@@ -363,8 +386,7 @@
           var otherTid = fl.trader_id === "partner" ? "me" : "partner";
           var commVal = -(Math.abs(num(fl.comm_usd) || 0));
           var sideCls = fl.side === "BOT" ? "lg-up" : "lg-down";
-          var rpnlTxt = fl.broker_rpnl_usd == null || Math.abs(fl.broker_rpnl_usd) < 0.005 ? "--" : fmtDec(fl.broker_rpnl_usd, true);
-          var rpnlCls = fl.broker_rpnl_usd == null || Math.abs(fl.broker_rpnl_usd) < 0.005 ? "lg-hdim" : pnlCls(fl.broker_rpnl_usd);
+          var rpnlHtml = fl.broker_rpnl_usd == null || Math.abs(fl.broker_rpnl_usd) < 0.005 ? '<span class="lg-hdim">--</span>' : intSpan(fl.broker_rpnl_usd, true, pnlCls(fl.broker_rpnl_usd), "精确值");
           var checked = selectedOrderKeys[fl.order_key] ? " checked" : "";
           return '<tr class="sb-rtrow">' +
             '<td class="sb-td-chk"><input type="checkbox" data-sb-chk="' + esc(fl.order_key) + '"' + checked + "></td>" +
@@ -374,9 +396,9 @@
             '<td class="' + sideCls + '"><b>' + esc(fl.side_zh) + "</b></td>" +
             '<td class="num">' + esc(fmtQty(fl.qty)) + (fl.fill_count > 1 ? ' <span class="lg-hdim">(' + fl.fill_count + "笔)</span>" : "") + "</td>" +
             '<td class="num">' + esc(fmtPx(fl.avg_price)) + "</td>" +
-            '<td class="num">' + esc(fmtDec(fl.amount_usd, true)) + "</td>" +
+            '<td class="num">' + intSpan(fl.amount_usd, true, "", "精确值") + "</td>" +
             '<td class="num lg-hdim">' + esc(fmtDec(commVal, true)) + "</td>" +
-            '<td class="num ' + rpnlCls + '">' + esc(rpnlTxt) + "</td>" +
+            '<td class="num">' + rpnlHtml + "</td>" +
             "<td>" + renderSourceBadge(fl) + "</td>" +
             '<td><button type="button" class="sb-pill ' + (fl.trader_id === "partner" ? "is-partner" : "is-me") + '" data-sb-switch-fill="' + esc(fl.order_key) + '" data-sb-target="' + otherTid + '" title="点击切换给「' + esc(names[otherTid]) + '」">' + esc(fl.trader_name) + " ⇄</button></td>" +
           "</tr>";
@@ -423,7 +445,7 @@
 
     var subBar = '<div class="sb-subbar num">' +
       '<span class="lg-hdim">共 ' + rawRts.length + " 笔平仓（盈利 " + wins + " · 亏损 " + losses + "） · 佣金合计 " + fmtDec(totComm, true) + '</span>' +
-      '<span style="margin-left:auto">区间已实现 <b class="' + pnlCls(totPnl) + '">' + esc(fmtDec(totPnl, true)) + "</b></span>" +
+      '<span style="margin-left:auto">区间已实现 <b>' + intSpan(totPnl, true, pnlCls(totPnl), "精确值") + "</b></span>" +
     "</div>";
 
     var bodyRows = rts.length
@@ -442,7 +464,7 @@
             '<td class="num">' + esc(fmtQty(rt.qty)) + "</td>" +
             '<td class="num lg-hdim">' + esc(fmtDec(commVal, true)) + "</td>" +
             '<td class="num ' + retCls + '">' + esc(retTxt) + "</td>" +
-            '<td class="num ' + pnlCls(rt.net_pnl_usd) + '"><b>' + esc(fmtDec(rt.net_pnl_usd, true)) + "</b></td>" +
+            '<td class="num"><b>' + intSpan(rt.net_pnl_usd, true, pnlCls(rt.net_pnl_usd), "精确值") + "</b></td>" +
             '<td><button type="button" class="sb-pill ' + (rt.trader_id === "partner" ? "is-partner" : "is-me") + '" data-sb-switch-rt="' + esc(rt.round_trip_id) + '" data-sb-target="' + otherTid + '" title="点击切换给「' + esc(names[otherTid]) + '」">' + esc(rt.trader_name) + " ⇄</button></td>" +
           "</tr>";
         }).join("")
@@ -481,8 +503,8 @@
     });
 
     var subBar = '<div class="sb-subbar num">' +
-      '<span class="lg-hdim">共 ' + rawLots.length + " 只实盘持仓 · 净市值 " + fmtDec(totMv, false) + "</span>" +
-      '<span style="margin-left:auto">浮动盈亏合计 <b class="' + pnlCls(totUnreal) + '">' + esc(fmtDec(totUnreal, true)) + "</b></span>" +
+      '<span class="lg-hdim">共 ' + rawLots.length + " 只实盘持仓 · 净市值 " + intSpan(totMv, false, "", "精确值") + "</span>" +
+      '<span style="margin-left:auto">浮动盈亏合计 <b>' + intSpan(totUnreal, true, pnlCls(totUnreal), "精确值") + "</b></span>" +
     "</div>";
 
     var bodyRows = lots.length
@@ -500,8 +522,8 @@
             '<td class="num">' + esc(fmtQty(lot.qty)) + "</td>" +
             '<td class="num">' + esc(fmtPx(lot.cost_price)) + "</td>" +
             '<td class="num">' + esc(fmtPx(lot.market_price)) + "</td>" +
-            '<td class="num">' + esc(fmtDec(lot.market_value_usd, false)) + "</td>" +
-            '<td class="num ' + pnlCls(lot.unrealized_pnl_usd) + '"><b>' + esc(fmtDec(lot.unrealized_pnl_usd, true)) + "</b></td>" +
+            '<td class="num">' + intSpan(lot.market_value_usd, false, "", "精确值") + "</td>" +
+            '<td class="num"><b>' + intSpan(lot.unrealized_pnl_usd, true, pnlCls(lot.unrealized_pnl_usd), "精确值") + "</b></td>" +
             '<td class="num ' + upctCls + '">' + esc(upctTxt) + "</td>" +
             '<td class="num lg-hdim">' + esc(openInfo) + "</td>" +
             '<td><button type="button" class="sb-pill ' + (lot.trader_id === "partner" ? "is-partner" : "is-me") + '" data-sb-switch-lot="' + esc(lotKey) + '" data-sb-target="' + otherTid + '" title="点击切换给「' + esc(names[otherTid]) + '」">' + esc(lot.trader_name) + " ⇄</button></td>" +
@@ -512,8 +534,8 @@
     var footHtml = lots.length > 1
       ? '<tfoot><tr class="sb-tfoot">' +
           '<td colspan="5"><b>合计</b></td>' +
-          '<td class="num"><b>' + esc(fmtDec(totMv, false)) + "</b></td>" +
-          '<td class="num ' + pnlCls(totUnreal) + '"><b>' + esc(fmtDec(totUnreal, true)) + "</b></td>" +
+          '<td class="num"><b>' + intSpan(totMv, false, "", "精确值") + "</b></td>" +
+          '<td class="num"><b>' + intSpan(totUnreal, true, pnlCls(totUnreal), "精确值") + "</b></td>" +
           '<td colspan="3"></td>' +
         "</tr></tfoot>"
       : "";
@@ -566,21 +588,21 @@
         html: function (r) { return '<button type="button" class="sb-symlink" data-sb-pick-sym="' + esc(r.symbol) + '" title="点击筛选该股票"><b>' + esc(r.symbol) + "</b></button>" + (r.name_zh ? ' <span class="lg-hdim">' + esc(r.name_zh) + "</span>" : ""); },
         foot: function (s) { return "<b>合计 (" + s.count + "只)</b>"; } },
       { k: "partner_pnl_usd", t: names.partner, sortKey: "partner_pnl_usd", csv: function (r) { return num(r.partner_pnl_usd) || 0; },
-        cls: function (r) { return "num " + pnlCls(r.partner_pnl_usd); },
-        html: function (r) { return esc(fmtDec(r.partner_pnl_usd, true)); },
-        footCls: function (s) { return "num " + pnlCls(s.sumP); }, foot: function (s) { return "<b>" + esc(fmtDec(s.sumP, true)) + "</b>"; } },
+        cls: function () { return "num"; },
+        html: function (r) { return intSpan(r.partner_pnl_usd, true, pnlCls(r.partner_pnl_usd), "精确值"); },
+        footCls: function () { return "num"; }, foot: function (s) { return "<b>" + intSpan(s.sumP, true, pnlCls(s.sumP), "精确值") + "</b>"; } },
       { k: "me_pnl_usd", t: names.me, sortKey: "me_pnl_usd", csv: function (r) { return num(r.me_pnl_usd) || 0; },
-        cls: function (r) { return "num " + pnlCls(r.me_pnl_usd); },
-        html: function (r) { return esc(fmtDec(r.me_pnl_usd, true)); },
-        footCls: function (s) { return "num " + pnlCls(s.sumM); }, foot: function (s) { return "<b>" + esc(fmtDec(s.sumM, true)) + "</b>"; } },
+        cls: function () { return "num"; },
+        html: function (r) { return intSpan(r.me_pnl_usd, true, pnlCls(r.me_pnl_usd), "精确值"); },
+        footCls: function () { return "num"; }, foot: function (s) { return "<b>" + intSpan(s.sumM, true, pnlCls(s.sumM), "精确值") + "</b>"; } },
       { k: "net_pnl_usd", t: "已实现合计", sortKey: "net_pnl_usd", csv: function (r) { return num(r.net_pnl_usd) || 0; },
-        cls: function (r) { return "num " + pnlCls(r.net_pnl_usd); },
-        html: function (r) { return "<b>" + esc(fmtDec(r.net_pnl_usd, true)) + "</b>"; },
-        footCls: function (s) { return "num " + pnlCls(s.sumAll); }, foot: function (s) { return "<b>" + esc(fmtDec(s.sumAll, true)) + "</b>"; } },
+        cls: function () { return "num"; },
+        html: function (r) { return "<b>" + intSpan(r.net_pnl_usd, true, pnlCls(r.net_pnl_usd), "精确值") + "</b>"; },
+        footCls: function () { return "num"; }, foot: function (s) { return "<b>" + intSpan(s.sumAll, true, pnlCls(s.sumAll), "精确值") + "</b>"; } },
       { k: "unrealized_pnl_usd", t: "当前浮盈", sortKey: "unrealized_pnl_usd", csv: function (r) { return num(r.unrealized_pnl_usd) || 0; },
-        cls: function (r) { var uVal = num(r.unrealized_pnl_usd) || 0; return "num " + (Math.abs(uVal) < 0.005 ? "lg-hdim" : pnlCls(uVal)); },
-        html: function (r) { var uVal = num(r.unrealized_pnl_usd) || 0; return Math.abs(uVal) < 0.005 ? "--" : esc(fmtDec(uVal, true)); },
-        footCls: function (s) { return "num " + pnlCls(s.sumUnreal); }, foot: function (s) { return "<b>" + esc(fmtDec(s.sumUnreal, true)) + "</b>"; } },
+        cls: function (r) { var uVal = num(r.unrealized_pnl_usd) || 0; return "num " + (Math.abs(uVal) < 0.005 ? "lg-hdim" : ""); },
+        html: function (r) { var uVal = num(r.unrealized_pnl_usd) || 0; return Math.abs(uVal) < 0.005 ? "--" : intSpan(uVal, true, pnlCls(uVal), "精确值"); },
+        footCls: function () { return "num"; }, foot: function (s) { return "<b>" + intSpan(s.sumUnreal, true, pnlCls(s.sumUnreal), "精确值") + "</b>"; } },
       { k: "borrow_fee_usd", t: "借券费", sortKey: "", csv: function (r) { return num(r.borrow_fee_usd) || 0; },
         cls: function (r) { return "num " + pnlCls(r.borrow_fee_usd); },
         html: function (r) { return esc(fmtDec(r.borrow_fee_usd, true)); },

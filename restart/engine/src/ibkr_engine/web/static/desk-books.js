@@ -587,7 +587,7 @@
 
   function posTableState() {
     var engine = dt();
-    if (!engine) return { order: [], hidden: [], widths: {}, preset: "standard", trunc_int: false, group_by: "flat", hide_locked: true };
+    if (!engine) return { order: [], hidden: [], widths: {}, preset: "standard", trunc_int: true, group_by: "flat", hide_locked: true };
     return engine.getState("positions", POS_SCHEMA);
   }
 
@@ -603,9 +603,12 @@
     return esc(qtyText(val));
   }
 
-  function fmtMoneyCell(val, truncInt, isSigned) {
+  function fmtMoneyCell(val, truncInt, isSigned, opts) {
     var engine = dt();
-    if (engine) return engine.fmtMoney(val, truncInt, isSigned).html;
+    if (engine) return engine.fmtMoney(val, truncInt, isSigned, opts).html;
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtTruncMoneyHtml) {
+      return window.DeskCore.fmtTruncMoneyHtml(val, Object.assign({ trunc: !!truncInt, signed: !!isSigned }, opts || {}));
+    }
     return esc(isSigned ? signed(val) : money(val));
   }
 
@@ -775,8 +778,8 @@
         csv: function (row) { return row.qty == null ? "" : qtyText(row.qty); },
         html: function (row) {
           if (row._isGroup) return MISSING;
-          if (row.is_total) return fmtQtyCell(row.qty, truncInt);
-          return toneSpan(row.qty, fmtQtyCell(row.qty, truncInt));
+          if (row.is_total) return fmtQtyCell(row.qty, false);
+          return toneSpan(row.qty, fmtQtyCell(row.qty, false));
         }
       },
       {
@@ -825,7 +828,7 @@
         k: "pnl", t: "未实现盈亏", group: "盈亏表现", w: 118, absSort: 1,
         sort: function (row) { return row.unrealized_pnl == null ? null : Number(row.unrealized_pnl); },
         csv: function (row) { return row.unrealized_pnl == null ? "" : Number(row.unrealized_pnl).toFixed(2); },
-        html: function (row) { return toneSpan(row.unrealized_pnl, fmtMoneyCell(row.unrealized_pnl, truncInt, true)); }
+        html: function (row) { return fmtMoneyCell(row.unrealized_pnl, truncInt, true, { cls: "num", autoTone: true }); }
       },
       {
         k: "pnlPct", t: "盈亏%", group: "盈亏表现", w: 94, absSort: 1,
@@ -838,11 +841,8 @@
         sort: function (row) { return row.daily_pnl == null ? null : Number(row.daily_pnl); },
         csv: function (row) { return row.daily_pnl == null ? "" : Number(row.daily_pnl).toFixed(2); },
         html: function (row) {
-          var inner = toneSpan(row.daily_pnl, fmtMoneyCell(row.daily_pnl, truncInt, true));
-          if (row && row.is_total) {
-            return '<span title="当前在仓标的当日盈亏合计（顶部今日盈亏另含当日已平仓标的盈亏）">' + inner + "</span>";
-          }
-          return inner;
+          var extra = row && row.is_total ? " · 当前在仓标的当日盈亏合计（顶部今日盈亏另含当日已平仓标的盈亏）" : "";
+          return fmtMoneyCell(row.daily_pnl, truncInt, true, { cls: "num", autoTone: true, tipSuffix: extra, alwaysTip: !!(row && row.is_total) });
         }
       },
       {
@@ -972,7 +972,7 @@
       { id: "options", label: "期权 Greeks", columns: ["symbol", "name", "contract", "dte", "qty", "avg", "last", "mv", "pnl", "day", "delta", "gamma", "theta", "vega", "mult"] }
     ],
     switches: [
-      { key: "trunc_int", attr: "data-dt-trunc", label: "隐藏分位取整", checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on }; } },
+      { key: "trunc_int", attr: "data-dt-trunc", label: "总额仅显示整数", checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on, trunc_v: 2 }; } },
       { key: "group_by", attr: "data-dt-group", label: "按标的聚合", checked: function (st) { return st.group_by === "underlying"; }, patch: function (on) { return { group_by: on ? "underlying" : "flat" }; } },
       { key: "hide_locked", attr: "data-dt-locked", label: "隐藏未解禁股", checked: function (st) { return st.hide_locked !== false; }, patch: function (on) { return { hide_locked: on }; } }
     ]
@@ -1071,7 +1071,7 @@
   function holdingsHtml(rows, quoteFor) {
     var list = (rows || []).filter(function (row) { return row && !row.is_total; });
     if (!list.length) return "";
-    var allPos = positionCatalog(quoteFor || null, false);
+    var allPos = positionCatalog(quoteFor || null, true);
     var cols = allPos.filter(function (c) { return POS_STANDARD_COLS.indexOf(c.k) >= 0; });
     var body = list.map(function (row) {
       var rk = rowKeyOf(row);
@@ -1538,30 +1538,18 @@
     }
   }
 
-  function ovFmtExactMoney(v, isSigned) {
+  function ovMoneyHtml(v, isSigned) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtTruncMoneyHtml) {
+      return window.DeskCore.fmtTruncMoneyHtml(v, { trunc: true, signed: !!isSigned, currency: "$", minusChar: "−", tipPrefix: "精确值 " });
+    }
     if (v == null || v === "" || !isFinite(Number(v))) return "--";
-    var n = Number(v);
-    var abs = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (n < 0) return "−$" + abs;
-    if (isSigned && n > 0) return "+$" + abs;
-    return "$" + abs;
-  }
-
-  function ovFmtMoney(v, isSigned, forceInt) {
-    if (v == null || v === "" || !isFinite(Number(v))) return "--";
-    var n = Number(v);
-    var useInt = forceInt || n === 0 || Math.abs(n) >= 10;
-    var digits = useInt ? 0 : 2;
-    var rounded = useInt ? Math.round(n) : n;
-    var abs = Math.abs(rounded).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-    if (rounded < 0) return "−$" + abs;
-    if (isSigned && rounded > 0) return "+$" + abs;
-    return "$" + abs;
-  }
-
-  function ovTitleAttr(v, isSigned) {
-    var exact = ovFmtExactMoney(v, isSigned);
-    return exact === "--" ? "" : ' title="精确值 ' + esc(exact) + '"';
+    var clean = Math.round(Number(v) * 1e8) / 1e8;
+    if (Math.abs(clean - Math.round(clean)) < 1e-6) clean = Math.round(clean);
+    var absE = Math.abs(clean).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    var exact = clean < 0 ? "−$" + absE : (isSigned && clean > 0 ? "+$" + absE : "$" + absE);
+    var t = clean < 0 ? Math.ceil(clean) : Math.floor(clean);
+    var shown = t === 0 ? "$0" : (t < 0 ? "−$" : (isSigned && t > 0 ? "+$" : "$")) + Math.abs(t).toLocaleString("en-US");
+    return Math.abs(clean - t) >= 1e-6 ? '<span class="trunc-num" data-tip="精确值 ' + esc(exact) + '">' + esc(shown) + "</span>" : esc(shown);
   }
 
   function ovFmtPct(v) {
@@ -1628,26 +1616,18 @@
     var posCount = allPos.length;
     var lockedUnreal = lockedRows.reduce(function (acc, r) { return acc + (Number(r.unrealized_pnl) || 0); }, 0);
     var adjUnreal = (p.unrealized != null && isFinite(Number(p.unrealized))) ? (Number(p.unrealized) - lockedUnreal) : p.unrealized;
-    var nav = ovFmtMoney(p.net_liquidation, false, ovCollapsed);
-    var navTip = ovTitleAttr(p.net_liquidation, false);
-    var daily = ovFmtMoney(p.daily, true, ovCollapsed);
-    var dailyTip = ovTitleAttr(p.daily, true);
+    var nav = ovMoneyHtml(p.net_liquidation, false);
+    var daily = ovMoneyHtml(p.daily, true);
     var dpct = ovFmtPct(p.daily_pct);
     var dCls = ovCls(p.daily);
-    var unreal = ovFmtMoney(adjUnreal, true, ovCollapsed);
-    var unrealTip = ovTitleAttr(adjUnreal, true);
+    var unreal = ovMoneyHtml(adjUnreal, true);
     var uCls = ovCls(adjUnreal);
     var countTip = lockedRows.length ? ' title="已隐藏未解禁股：' + esc(lockedRows.map(function (r) { return cleanSymbol(r.symbol); }).join("、")) + '"' : "";
-    var real = ovFmtMoney(p.realized, true, ovCollapsed);
-    var realTip = ovTitleAttr(p.realized, true);
+    var real = ovMoneyHtml(p.realized, true);
     var rCls = ovCls(p.realized);
-    var liq = ovFmtMoney(p.excess_liquidity, false, ovCollapsed);
-    var liqTip = ovTitleAttr(p.excess_liquidity, false);
-    var initM = ovFmtMoney(p.init_margin, false, false);
-    var maintM = ovFmtMoney(p.maint_margin, false, false);
-    var marginTip = (p.init_margin != null || p.maint_margin != null)
-      ? ' title="精确值 初始 ' + esc(ovFmtExactMoney(p.init_margin, false)) + " / 维持 " + esc(ovFmtExactMoney(p.maint_margin, false)) + '"'
-      : "";
+    var liq = ovMoneyHtml(p.excess_liquidity, false);
+    var initM = ovMoneyHtml(p.init_margin, false);
+    var maintM = ovMoneyHtml(p.maint_margin, false);
     var cush = (p.cushion != null && isFinite(Number(p.cushion))) ? (Number(p.cushion) * 100).toFixed(0) + "%" : "--";
     var asof = p.account_asof ? "更新 " + esc(p.account_asof) : "";
 
@@ -1655,15 +1635,15 @@
       box.classList.add("is-collapsed");
       box.innerHTML =
         '<div class="pos-ov-mini num">' +
-          '<span class="pos-ov-mitem"' + navTip + '><span class="pos-ov-k">净值</span><b>' + esc(nav) + "</b></span>" +
+          '<span class="pos-ov-mitem"><span class="pos-ov-k">净值</span><b>' + nav + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"' + dailyTip + '><span class="pos-ov-k">当日盈亏</span><b class="' + dCls + '">' + esc(daily) + " (" + esc(dpct) + ")</b></span>" +
+          '<span class="pos-ov-mitem"><span class="pos-ov-k">当日盈亏</span><b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"' + unrealTip + '><span class="pos-ov-k">未实现</span><b class="' + uCls + '">' + esc(unreal) + "</b></span>" +
+          '<span class="pos-ov-mitem"><span class="pos-ov-k">未实现</span><b class="' + uCls + '">' + unreal + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"' + realTip + '><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + esc(real) + "</b></span>" +
+          '<span class="pos-ov-mitem"><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + real + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"' + liqTip + '><span class="pos-ov-k">可用</span><b>' + esc(liq) + "</b></span>" +
+          '<span class="pos-ov-mitem"><span class="pos-ov-k">可用</span><b>' + liq + "</b></span>" +
           '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开 ▾</button>' +
         "</div>";
       return;
@@ -1681,14 +1661,14 @@
       '<div class="pos-ov-grid num">' +
         '<div class="pos-ov-hero">' +
           '<div class="pos-ov-k">净值</div>' +
-          '<div class="pos-ov-nav"' + navTip + ">" + esc(nav) + "</div>" +
-          '<div class="pos-ov-day"' + dailyTip + '>当日盈亏 <b class="' + dCls + '">' + esc(daily) + " (" + esc(dpct) + ")</b></div>" +
+          '<div class="pos-ov-nav">' + nav + "</div>" +
+          '<div class="pos-ov-day">当日盈亏 <b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></div>" +
         "</div>" +
         '<div class="pos-ov-metrics">' +
-          '<div class="pos-ov-cell"' + unrealTip + '><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + esc(unreal) + "</b></div>" +
-          '<div class="pos-ov-cell"' + realTip + '><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + esc(real) + "</b></div>" +
-          '<div class="pos-ov-cell"' + liqTip + '><span class="pos-ov-k">可用资金</span><b class="pos-ov-v">' + esc(liq) + "</b></div>" +
-          '<div class="pos-ov-cell"' + marginTip + '><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + esc(initM) + ' <span class="pos-ov-dim">/ ' + esc(maintM) + "</span></b></div>" +
+          '<div class="pos-ov-cell"><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + unreal + "</b></div>" +
+          '<div class="pos-ov-cell"><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + real + "</b></div>" +
+          '<div class="pos-ov-cell"><span class="pos-ov-k">可用资金</span><b class="pos-ov-v">' + liq + "</b></div>" +
+          '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + initM + ' <span class="pos-ov-dim">/ ' + maintM + "</span></b></div>" +
           '<div class="pos-ov-cell"><span class="pos-ov-k">安全垫</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
           '<div class="pos-ov-cell"><span class="pos-ov-k">持仓数</span><b class="pos-ov-v"' + countTip + ">" + posCount + " 仓</b></div>" +
         "</div>" +

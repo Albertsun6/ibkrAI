@@ -6,6 +6,15 @@
   const r2 = (v) => Math.round(Number(v) * 100) / 100;
   const f2 = (v) => (v == null || isNaN(v) ? "--" : Number(v).toFixed(2));
   const fMoney = (v) => (v == null || isNaN(v) ? "--" : Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const fTotalHtml = (v, signed, suffix, extraCls, autoTone) => {
+    const core = dc();
+    if (core && core.fmtTruncMoneyHtml) {
+      return core.fmtTruncMoneyHtml(v, { trunc: true, signed: !!signed, suffix: suffix || "", cls: extraCls || "", autoTone: !!autoTone, tipPrefix: "精确值 " });
+    }
+    if (v == null || isNaN(v)) return "--";
+    const s = (signed && Number(v) > 0 ? "+" : "") + fMoney(v) + (suffix || "");
+    return extraCls ? `<span class="${esc(extraCls)}">${esc(s)}</span>` : esc(s);
+  };
   const cls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
   const OPT_ALLOWED = { LMT: true, "STP LMT": true, LIT: true, "TRAIL LIMIT": true, OCA: true };
   const COND_KINDS = [["px", "价格"], ["pct", "涨跌幅"], ["vol", "成交量"], ["time", "时间"], ["margin", "保证金"]];
@@ -577,7 +586,7 @@
       const pnl = pos && curPx > 0 && pos.avg > 0 ? (curPx - pos.avg) * pos.qty * (state.secType === "OPT" ? Number(pos.multiplier || 100) : 1) : (pos ? Number(pos.pnl || 0) : 0);
       const rollBanner = optHelper() && optHelper().rollBannerHtml ? optHelper().rollBannerHtml(state) : "";
       const posHtml = pos
-        ? `<div class="otpos"><span>持仓</span><b class="num">${pos.qty}</b><span>均价</span><b class="num">${f2(pos.avg)}</b><span>盈亏</span><b class="num otpl ${cls(pnl)}">${pnl > 0 ? "+" : ""}${fMoney(pnl)}</b><span class="otpos-acts"><button type="button" class="otclose" data-o="close">平仓</button><button type="button" class="otclose otoca" data-o="oca">OCA</button>${state.secType === "OPT" ? `<button type="button" class="otclose" data-o="roll">展期</button>` : ""}</span></div>${rollBanner}`
+        ? `<div class="otpos"><span>持仓</span><b class="num">${pos.qty}</b><span>均价</span><b class="num">${f2(pos.avg)}</b><span>盈亏</span><b class="num otpl">${fTotalHtml(pnl, true, "", "", true)}</b><span class="otpos-acts"><button type="button" class="otclose" data-o="close">平仓</button><button type="button" class="otclose otoca" data-o="oca">OCA</button>${state.secType === "OPT" ? `<button type="button" class="otclose" data-o="roll">展期</button>` : ""}</span></div>${rollBanner}`
         : rollBanner;
       const symTag = root.dataset.editableSymbol !== "1" && state.symbol && state.symbol !== initialSymbol ? `<span class="otsymtag">${esc(state.symbol)}</span>` : "";
       const envTag = `<span class="otenv ${state.accountMode === "live" ? "live" : "paper"}">${state.accountMode === "live" ? "实盘" : "模拟盘"}</span>`;
@@ -646,7 +655,7 @@
       if (state.tif === "GTD") f += row("截止", `<input class="otime" data-f="gtd" type="datetime-local" value="${esc(state.gtd || defaultTime())}">`);
       if (optHelper() && optHelper().extendedHoursMainHtml) f += optHelper().extendedHoursMainHtml(state, row);
       const mult = state.secType === "OPT" ? 100 : 1;
-      f += `<div class="otr ottot"><label>${state.secType === "OPT" ? "预估权利金" : "预估金额"}</label><div class="otc"><b class="num" data-d="tot">${fMoney(Math.abs(refPrice() * state.qty * mult))} USD</b></div></div>`;
+      f += `<div class="otr ottot"><label>${state.secType === "OPT" ? "预估权利金" : "预估金额"}</label><div class="otc"><b class="num" data-d="tot">${fTotalHtml(Math.abs(refPrice() * state.qty * mult), false, " USD")}</b></div></div>`;
       if (optHelper() && optHelper().buyingPowerRowHtml) f += optHelper().buyingPowerRowHtml(state, fMoney);
       let g = "";
       const attach = (state.side === "buy" || (state.secType === "OPT" && state.side === "sell")) && state.type === "LMT" && state.intent === "open";
@@ -1031,7 +1040,7 @@
       }
       const mult = state.secType === "OPT" ? 100 : 1;
       const tot = el.querySelector("[data-d='tot']");
-      if (tot) tot.textContent = fMoney(Math.abs(refPrice() * state.qty * mult)) + " USD";
+      if (tot) tot.innerHTML = fTotalHtml(Math.abs(refPrice() * state.qty * mult), false, " USD");
       live();
     });
 

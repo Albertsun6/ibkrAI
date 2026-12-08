@@ -510,8 +510,12 @@
     tip.classList.add("on");
     var rect = el.getBoundingClientRect();
     var width = tip.offsetWidth;
+    var height = tip.offsetHeight || 26;
+    var gap = tipGap();
+    var topPos = rect.bottom + gap;
+    if (topPos + height > window.innerHeight - 4 && rect.top - height - gap >= 4) topPos = rect.top - height - gap;
     tip.style.left = Math.max(4, Math.min(window.innerWidth - width - 4, rect.left + rect.width / 2 - width / 2)) + "px";
-    tip.style.top = (rect.bottom + tipGap()) + "px";
+    tip.style.top = topPos + "px";
   }
   function hideTip() {
     clearTimeout(tipTimer);
@@ -1383,7 +1387,10 @@
       toggleNav: toggleNav, refreshCurrentPage: refreshCurrentPage,
       onTooltipOver: function (event) {
         var el = event.target.closest("[data-tip]"); if (el === tipFor) return;
-        hideTip(); if (!el) return; tipFor = el; tipTimer = setTimeout(function () { showTip(el); }, 150);
+        hideTip(); if (!el) return; tipFor = el;
+        tipTimer = (el.classList && el.classList.contains("trunc-num"))
+          ? setTimeout(function () { showTip(el); }, 60)
+          : setTimeout(function () { showTip(el); }, 150);
       },
       onTooltipDown: hideTip, syncChrome: syncChrome, toggleWatch: toggleWatch,
       setGridPeriod: function (gp) { gridPeriod = gp; saveJSON("desk.gPeriod", gridPeriod); renderGrid(); },

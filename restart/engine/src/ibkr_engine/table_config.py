@@ -15,6 +15,7 @@ DESK_TABLE_PAGES = ("positions", "picks", "orders", "screener", "ledger_attr")
 FILE_NAME = "desk_tables.json"
 MIN_COL_WIDTH = 44
 MAX_COL_WIDTH = 520
+CURRENT_TRUNC_V = 2
 
 PINNED_COLS: dict[str, tuple[str, ...]] = {
     "positions": (),
@@ -35,7 +36,8 @@ def default_desk_table(page_id: str) -> dict[str, Any]:
         "hidden": [],
         "widths": {},
         "preset": "standard",
-        "trunc_int": False,
+        "trunc_int": page_id == "positions",
+        "trunc_v": CURRENT_TRUNC_V,
         "group_by": "flat",
         "hide_locked": page_id == "positions",
     }
@@ -81,7 +83,14 @@ def normalize_desk_table(page_id: str, raw: Any) -> dict[str, Any]:
             widths[key] = max(MIN_COL_WIDTH, min(MAX_COL_WIDTH, num))
 
     preset = str(raw.get("preset") or "standard").strip()[:32] or "standard"
-    trunc_int = bool(raw.get("trunc_int", False))
+    try:
+        raw_trunc_v = int(raw.get("trunc_v") or 0)
+    except (TypeError, ValueError):
+        raw_trunc_v = 0
+    if page_id == "positions" and raw_trunc_v < CURRENT_TRUNC_V:
+        trunc_int = True
+    else:
+        trunc_int = bool(raw.get("trunc_int", page_id == "positions"))
     group_by = str(raw.get("group_by") or "flat").strip().lower()
     if group_by not in {"flat", "underlying"}:
         group_by = "flat"
@@ -93,6 +102,7 @@ def normalize_desk_table(page_id: str, raw: Any) -> dict[str, Any]:
         "widths": widths,
         "preset": preset,
         "trunc_int": trunc_int,
+        "trunc_v": CURRENT_TRUNC_V,
         "group_by": group_by if page_id == "positions" else "flat",
         "hide_locked": hide_locked,
     }

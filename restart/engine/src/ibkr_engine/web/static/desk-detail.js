@@ -463,12 +463,21 @@
     }
     var avgVal = Math.abs(h.stkQty) > 1e-9 ? h.stkAvg : h.optAvg;
     var avgText = avgVal != null ? fmtPosMoney(avgVal, false) : "--";
-    var pnlTone = h.hasPnl ? (h.totalPnl > 0 ? "up" : (h.totalPnl < 0 ? "down" : "")) : "";
-    var pnlText = h.hasPnl ? fmtPosMoney(h.totalPnl, true) : "--";
+    var pnlHtml = "--";
+    if (h.hasPnl) {
+      if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtTruncMoneyHtml) {
+        pnlHtml = window.DeskCore.fmtTruncMoneyHtml(h.totalPnl, { trunc: true, signed: true, currency: "$", cls: "v", autoTone: true, tipPrefix: "精确值 " });
+      } else {
+        var pnlTone = h.totalPnl > 0 ? "up" : (h.totalPnl < 0 ? "down" : "");
+        pnlHtml = '<span class="v ' + pnlTone + '">' + esc(fmtPosMoney(h.totalPnl, true)) + "</span>";
+      }
+    } else {
+      pnlHtml = '<span class="v">--</span>';
+    }
     return '<div class="dp-pos num" data-holding-sym="' + esc(h.symbol) + '">'
       + '<span class="dp-pos-i"><span class="k">持仓</span><span class="v">' + esc(qtyText) + "</span></span>"
       + '<span class="dp-pos-i"><span class="k">成本</span><span class="v">' + esc(avgText) + "</span></span>"
-      + '<span class="dp-pos-i"><span class="k">浮盈</span><span class="v ' + pnlTone + '">' + esc(pnlText) + "</span></span>"
+      + '<span class="dp-pos-i"><span class="k">浮盈</span>' + pnlHtml + "</span>"
       + "</div>";
   }
 

@@ -119,7 +119,11 @@ const positions = [
 const badge = ctx.DeskDetail.holdingBadgeHtml("NVDA", positions);
 assert(badge.includes("100股 +2期"), badge);
 assert(badge.includes("$120.50"), badge);
-assert(badge.includes("+$1,705.00"), badge);
+assert(badge.includes("+$1,705") && !badge.includes("trunc-num"), badge);
+const fracBadge = ctx.DeskDetail.holdingBadgeHtml("NVDA", [
+  { symbol: "NVDA", sec_type: "STK", qty: 100, avg_cost: 120.5, unrealized_pnl: 1705.38 },
+]);
+assert(fracBadge.includes("+$1,705") && fracBadge.includes("trunc-num") && fracBadge.includes("精确值 +$1,705.38"), fracBadge);
 assert.strictEqual(ctx.DeskDetail.holdingBadgeHtml("AAPL", positions), "");
 
 const barHeld = ctx.DeskDetail.tradeBarHtml("NVDA", positions);
@@ -586,8 +590,8 @@ const assert = require("assert");
   assert.strictEqual(el("books-title").textContent, "持仓");
   const ov = el("pos-overview").innerHTML;
   assert(ov.includes("净值") && ov.includes("当日盈亏") && ov.includes("未实现") && ov.includes("已实现") && ov.includes("可用"), "overview labels not simplified: " + ov);
-  assert(ov.includes("$77,913") && !ov.includes("$77,912.68</b>"), "collapsed overview should hide cents: " + ov);
-  assert(ov.includes("精确值 $77,912.68"), "overview should preserve exact amount in hover title: " + ov);
+  assert(ov.includes("$77,912") && ov.includes("trunc-num") && !ov.includes("$77,912.68</b>"), "collapsed overview should truncate cents with corner dot: " + ov);
+  assert(ov.includes("精确值 $77,912.68"), "overview should preserve exact amount in hover data-tip: " + ov);
   assert(el("books-th").innerHTML.includes('data-k="act"') && el("books-th").innerHTML.includes("关注/排序") && !el("books-th").innerHTML.includes("交易") && !el("books-th").innerHTML.includes("stk"), "positions header should have unlocked columns and trailing 关注/排序 column");
   w.DeskBooks.onQuotes({ rows: [{ symbol: "CRWV", last: 46.87, chg: -1.07, pct: -2.23, label: "夜盘" }] });
   assert(el("books-tb").innerHTML.includes("46.87 夜盘"), "positions should render unified session label on 最新价: " + el("books-tb").innerHTML);

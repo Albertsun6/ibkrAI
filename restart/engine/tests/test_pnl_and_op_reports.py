@@ -379,7 +379,7 @@ ctx.window.document = ctx.document;
 vm.runInNewContext(code, ctx);
 
 setTimeout(() => {
-  if (!host.innerHTML.includes("合计") || !host.innerHTML.includes("按股票汇总") || !host.innerHTML.includes("合作") || !host.innerHTML.includes("+899") || !host.innerHTML.includes("+898.80") || !host.innerHTML.includes("精确浮盈 +452.34") || !host.innerHTML.includes("-1.20")) {
+  if (!host.innerHTML.includes("合计") || !host.innerHTML.includes("按股票汇总") || !host.innerHTML.includes("合作") || !host.innerHTML.includes("+898") || !host.innerHTML.includes("trunc-num") || !host.innerHTML.includes("+898.80") || !host.innerHTML.includes("精确浮盈 +452.34") || !host.innerHTML.includes("-1.20")) {
     console.error("missing cards/integer-with-tip/decimal-detail", host.innerHTML.slice(0, 900));
     process.exit(1);
   }

@@ -346,6 +346,13 @@
     return Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
+  function fmtTotalHtml(v, signed, autoTone) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtTruncMoneyHtml) {
+      return window.DeskCore.fmtTruncMoneyHtml(v, { trunc: true, signed: !!signed, autoTone: !!autoTone, tipPrefix: "精确值 " });
+    }
+    return esc(fmtMoneyCell(v));
+  }
+
   function fillsHeadHtml() {
     return "<tr>"
       + '<th data-k="time">时间(HKT)</th>'
@@ -388,9 +395,9 @@
         + "<td>" + esc(e.side_zh || e.side || "--") + "</td>"
         + '<td class="num">' + esc(e.qty != null ? e.qty : "--") + "</td>"
         + '<td class="num">' + esc(fmtMoneyCell(e.price)) + "</td>"
-        + '<td class="num">' + esc(fmtMoneyCell(e.proceeds)) + "</td>"
+        + '<td class="num">' + fmtTotalHtml(e.proceeds, false, false) + "</td>"
         + '<td class="num">' + esc(fmtMoneyCell(e.commission)) + "</td>"
-        + '<td class="num' + rpCls + '">' + esc(fmtMoneyCell(rp)) + "</td>"
+        + '<td class="num">' + fmtTotalHtml(rp, true, true) + "</td>"
         + "<td>" + esc(e.exchange || "--") + "</td>"
         + "<td>" + histBtn + "</td>"
         + "<td>" + esc(e.source_zh || "--") + "</td>"

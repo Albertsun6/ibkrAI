@@ -144,6 +144,8 @@
     } catch (err) {}
   }
 
+  var CURRENT_TRUNC_V = 2;
+
   function cloneState(st) {
     return {
       order: Array.isArray(st.order) ? st.order.slice() : [],
@@ -151,6 +153,7 @@
       widths: st.widths && typeof st.widths === "object" ? Object.assign({}, st.widths) : {},
       preset: String(st.preset || "standard"),
       trunc_int: !!st.trunc_int,
+      trunc_v: CURRENT_TRUNC_V,
       group_by: st.group_by === "underlying" ? "underlying" : "flat",
       hide_locked: !!st.hide_locked,
     };
@@ -191,7 +194,8 @@
       hidden: defaultHiddenFor(cols, std && std.columns),
       widths: {},
       preset: std ? std.id : "standard",
-      trunc_int: false,
+      trunc_int: pageId === "positions",
+      trunc_v: CURRENT_TRUNC_V,
       group_by: "flat",
       hide_locked: pageId === "positions",
     };
@@ -232,12 +236,17 @@
         if (known[k] && isFinite(n)) widths[k] = Math.max(44, Math.min(520, Math.round(n)));
       });
     }
+    var rawTruncV = Number(raw.trunc_v) || 0;
+    var truncVal = (pageId === "positions" && rawTruncV < CURRENT_TRUNC_V)
+      ? true
+      : (raw.trunc_int === undefined ? def.trunc_int : !!raw.trunc_int);
     return {
       order: order,
       hidden: hidden,
       widths: widths,
       preset: String(raw.preset || def.preset || "standard"),
-      trunc_int: !!raw.trunc_int,
+      trunc_int: truncVal,
+      trunc_v: CURRENT_TRUNC_V,
       group_by: pageId === "positions" && raw.group_by === "underlying" ? "underlying" : "flat",
       hide_locked: pageId === "positions" ? (raw.hide_locked === undefined ? true : !!raw.hide_locked) : false,
     };
@@ -245,12 +254,17 @@
 
   function isCustomized(raw, pageId) {
     if (!raw || typeof raw !== "object") return false;
+    var defTrunc = pageId === "positions";
+    var rawTruncV = Number(raw.trunc_v) || 0;
+    var truncCustom = defTrunc
+      ? (rawTruncV >= CURRENT_TRUNC_V && raw.trunc_int === false)
+      : !!raw.trunc_int;
     return (
       (Array.isArray(raw.order) && raw.order.length > 0) ||
       (Array.isArray(raw.hidden) && raw.hidden.length > 0) ||
       (raw.widths && typeof raw.widths === "object" && Object.keys(raw.widths).length > 0) ||
       (raw.preset && raw.preset !== "standard") ||
-      !!raw.trunc_int ||
+      truncCustom ||
       (pageId === "positions" && (raw.group_by === "underlying" || raw.hide_locked === false))
     );
   }
@@ -788,33 +802,46 @@
   function fmtQty(value, truncInt) {
     var n = Number(value);
     if (value == null || value === "" || !isFinite(n)) return { html: MISSING, raw: "" };
-    var exact = Math.abs(n - Math.round(n)) < 1e-9
-      ? Math.round(n).toLocaleString("en-US")
-      : (Math.round(n * 10000) / 10000).toLocaleString("en-US", { maximumFractionDigits: 4 });
+    var clean = Math.round(n * 1e8) / 1e8;
+    if (Math.abs(clean) < 1e-8) clean = 0;
+    var exact = Math.abs(clean - Math.round(clean)) < 1e-6
+      ? Math.round(clean).toLocaleString("en-US")
+      : (Math.round(clean * 10000) / 10000).toLocaleString("en-US", { maximumFractionDigits: 4 });
     if (!truncInt) return { html: esc(exact), raw: exact };
-    var t = truncZero(n);
-    var intText = t.toLocaleString("en-US");
-    if (Math.abs(n - t) < 1e-9) return { html: esc(intText), raw: exact };
+    var t = truncZero(clean);
+    if (t === 0) t = 0;
+    var intText = t === 0 ? "0" : t.toLocaleString("en-US");
+    if (Math.abs(clean - t) < 1e-6) return { html: esc(intText), raw: exact };
     return {
       html: '<span class="trunc-num" data-tip="精确值 ' + esc(exact) + '">' + esc(intText) + "</span>",
       raw: exact,
     };
   }
 
-  function fmtMoney(value, truncInt, signed) {
+  function fmtMoney(value, truncInt, signed, opts) {
+    var dc = typeof window !== "undefined" ? window.DeskCore : null;
+    var o = Object.assign({ trunc: !!truncInt, signed: !!signed }, opts || {});
+    if (dc && dc.fmtTruncMoneyParts && dc.fmtTruncMoneyHtml) {
+      var p = dc.fmtTruncMoneyParts(value, o);
+      return { html: dc.fmtTruncMoneyHtml(value, o), raw: p.exact, hasFrac: p.hasFrac, tone: p.tone };
+    }
     var n = Number(value);
-    if (value == null || value === "" || !isFinite(n)) return { html: MISSING, raw: "" };
-    var absExact = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    var exact = signed ? (n > 0 ? "+" + absExact : (n < 0 ? "-" + absExact : absExact)) : (n < 0 ? "-" + absExact : absExact);
-    if (!truncInt) return { html: esc(exact), raw: exact };
-    var t = truncZero(n);
-    var absInt = Math.abs(t).toLocaleString("en-US");
-    var intText = signed ? (t > 0 ? "+" + absInt : (t < 0 ? "-" + absInt : absInt)) : (t < 0 ? "-" + absInt : absInt);
-    if (Math.abs(n - t) < 1e-9) return { html: esc(intText), raw: exact };
-    return {
-      html: '<span class="trunc-num" data-tip="精确值 ' + esc(exact) + '">' + esc(intText) + "</span>",
-      raw: exact,
-    };
+    if (value == null || value === "" || !isFinite(n)) return { html: MISSING, raw: "", hasFrac: false, tone: "" };
+    var clean = Math.round(n * 1e8) / 1e8;
+    if (Math.abs(clean) < 1e-8) clean = 0;
+    if (Math.abs(clean - Math.round(clean)) < 1e-6) clean = Math.round(clean);
+    var maxDig = Math.abs(clean * 100 - Math.round(clean * 100)) > 1e-4 ? 4 : 2;
+    var absExact = Math.abs(clean).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: maxDig });
+    var exact = clean < 0 ? "-" + absExact : (signed && clean > 0 ? "+" + absExact : absExact);
+    var t = truncZero(clean);
+    if (t === 0) t = 0;
+    var hasFrac = !!truncInt && Math.abs(clean - t) >= 1e-6;
+    var shown = !truncInt ? exact : (t === 0 ? "0" : (t < 0 ? "-" : (signed && t > 0 ? "+" : "")) + Math.abs(t).toLocaleString("en-US"));
+    var toneVal = (!!truncInt && t === 0) ? "" : (clean > 0 ? "up" : (clean < 0 ? "down" : ""));
+    var clsList = [o.cls || "", (o.autoTone && toneVal) ? toneVal : "", hasFrac ? "trunc-num" : ""].filter(Boolean).join(" ");
+    var tip = o.tipText || (hasFrac ? ((o.tipPrefix != null ? o.tipPrefix : "精确值 ") + exact + (o.tipSuffix || "")) : "");
+    var html = (!clsList && !tip) ? esc(shown) : "<span" + (clsList ? ' class="' + esc(clsList) + '"' : "") + (tip ? ' data-tip="' + esc(tip) + '"' : "") + ">" + esc(shown) + "</span>";
+    return { html: html, raw: exact, hasFrac: hasFrac, tone: toneVal };
   }
 
   function fmtWeightBar(weightRatio) {
@@ -830,7 +857,7 @@
     if (Array.isArray(schema && schema.switches)) return schema.switches;
     if (pageId === "positions") {
       return [
-        { key: "trunc_int", attr: "data-dt-trunc", label: "隐藏分位取整", checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on }; } },
+        { key: "trunc_int", attr: "data-dt-trunc", label: "总额仅显示整数", checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on, trunc_v: CURRENT_TRUNC_V }; } },
         { key: "group_by", attr: "data-dt-group", label: "按标的聚合", checked: function (st) { return st.group_by === "underlying"; }, patch: function (on) { return { group_by: on ? "underlying" : "flat" }; } },
         { key: "hide_locked", attr: "data-dt-locked", label: "隐藏未解禁股", checked: function (st) { return st.hide_locked !== false; }, patch: function (on) { return { hide_locked: on }; } },
       ];
