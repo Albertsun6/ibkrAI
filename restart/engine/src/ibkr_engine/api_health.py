@@ -59,6 +59,7 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     101: ("pacing_or_cap", "warn", "触发账户同时行情线数上限，已自动裁剪选股/关注订阅线"),
     162: ("pacing_or_cap", "warn", "历史 K 线服务异常或 Pacing 限流，已按退避窗口延后重试"),
     322: ("pacing_or_cap", "alarm", "触发账户摘要并发上限（max 2），检查长订阅泄漏"),
+    365: ("pacing_or_cap", "hint", "扫描器订阅已取消或过期，忽略迟到回报"),
     366: ("pacing_or_cap", "hint", "历史请求已取消或过期，忽略迟到回报"),
     300: ("pacing_or_cap", "hint", "已取消行情流的迟到错误回报"),
     1100: ("connectivity", "severe", "与 IBKR 服务器连接丢失，等待自动恢复"),
@@ -275,6 +276,19 @@ class ApiHealthTracker:
             self._has_unresolved_stall = False
             if changed:
                 self._save_disk_locked()
+
+    def note_connectivity_restored(self) -> bool:
+        """连接恢复（1101/1102）时仅消警 1100，不误重置流量计、354 升级或静默断流检测。"""
+        with self._lock:
+            now_iso = _now_iso()
+            changed = False
+            for k, rec in list(self._anomalies.items()):
+                if rec.get("source") == "ibkr" and str(rec.get("code") or "") == "1100":
+                    if self._resolve_anomaly_locked(k, resolution_zh="连接已恢复", resolved_at=now_iso):
+                        changed = True
+            if changed:
+                self._save_disk_locked()
+            return changed
 
     def note_stream_activity(self, *, is_live: bool = False, now_mono: float | None = None) -> None:
         t = time.monotonic() if now_mono is None else float(now_mono)

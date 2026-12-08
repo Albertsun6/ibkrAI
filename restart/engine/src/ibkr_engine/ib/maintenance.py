@@ -41,7 +41,7 @@ class MaintenanceWindow:
 
 def default_windows(gateway_restart: str = "") -> list[MaintenanceWindow]:
     out = [
-        MaintenanceWindow("daily", _parse_hhmm("00:15"), _parse_hhmm("01:45")),
+        MaintenanceWindow("daily", _parse_hhmm("00:00"), _parse_hhmm("01:45")),
         MaintenanceWindow("saturday", _parse_hhmm("00:00"), _parse_hhmm("02:00"), weekday=5),
         MaintenanceWindow("weekly_2fa", _parse_hhmm("00:45"), _parse_hhmm("02:30"), weekday=6),
     ]

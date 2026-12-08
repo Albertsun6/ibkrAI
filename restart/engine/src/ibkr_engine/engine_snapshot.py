@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import threading
 from datetime import date, datetime
 
 from ibkr_engine.account_cards import build_account_cards, card_catalog
@@ -181,38 +182,68 @@ class EngineSnapshotMixin:
         )
 
     def _sync_panel_alarms(self) -> None:
-        connected = bool(self.broker.is_connected())
-        if connected:
-            self._saw_connection = True
-        try:
-            raw_alarms = list(self._broker_field("ib_alarms", []) or [])
-        except Exception:
-            raw_alarms = []
-        take = getattr(self.broker, "take_retired_alarms", None)
-        retired: list[str] = []
-        if callable(take):
-            try:
-                retired = [str(key) for key in (take() or [])]
-            except Exception:
-                retired = []
-        pnl = self.broker.pnl() if connected else None
-        level = self._severity(pnl) if pnl is not None else "unknown"
-        cushion = None if pnl is None else pnl.cushion
-        active = panel_alarm_items(
-            raw_alarms,
-            connected=connected,
-            saw_connection=self._saw_connection,
-            severity=level,
-            cushion=cushion,
-            phrase=self._cushion_phrase(),
-        )
-        tracker = getattr(self, "api_health", None)
-        if tracker is not None:
+        sync_lock = getattr(self, "_alarm_sync_lock", None)
+        if sync_lock is None:
+            sync_lock = threading.Lock()
+            self._alarm_sync_lock = sync_lock
+        with sync_lock:
+            connected = bool(self.broker.is_connected())
+            if connected:
+                self._saw_connection = True
+            retired_seq: dict[str, int] = {}
+            cleared_edge_seq: dict[str, int] = {}
+            retired: list[str] = []
+            cleared_edges: list[str] = []
+            snap_sync = getattr(self.broker, "snapshot_alarm_sync", None)
+            ack_sync = getattr(self.broker, "ack_alarm_sync", None)
+            use_atomic_sync = callable(snap_sync) and callable(ack_sync)
+            if use_atomic_sync:
+                try:
+                    raw_alarms, retired_seq, cleared_edge_seq = snap_sync()
+                    raw_alarms = list(raw_alarms or [])
+                    retired = [str(key) for key in (retired_seq or {}) if key]
+                    cleared_edges = [str(key) for key in (cleared_edge_seq or {}) if key]
+                except Exception:
+                    raw_alarms = []
+                    use_atomic_sync = False
+            if not use_atomic_sync:
+                try:
+                    raw_alarms = list(self._broker_field("ib_alarms", []) or [])
+                except Exception:
+                    raw_alarms = []
+                take = getattr(self.broker, "take_retired_alarms", None)
+                if callable(take):
+                    try:
+                        retired = [str(key) for key in (take() or []) if key]
+                    except Exception:
+                        retired = []
+            pnl = self.broker.pnl() if connected else None
+            level = self._severity(pnl) if pnl is not None else "unknown"
+            cushion = None if pnl is None else pnl.cushion
+            active = panel_alarm_items(
+                raw_alarms,
+                connected=connected,
+                saw_connection=self._saw_connection,
+                severity=level,
+                cushion=cushion,
+                phrase=self._cushion_phrase(),
+            )
+            tracker = getattr(self, "api_health", None)
             has_margin = level in {"yellow", "orange", "red"}
-            tracker_items = tracker.alarm_items(has_engine_margin_alarm=has_margin, cushion=cushion)
-            active.extend(tracker_items)
-            active_keys = {str(item.get("key") or "") for item in active if isinstance(item, dict)}
-            known_retired = set(tracker.known_retired_unknown_keys())
+            if tracker is not None:
+                tracker_items = tracker.alarm_items(has_engine_margin_alarm=has_margin, cushion=cushion)
+                active.extend(tracker_items)
+            active_keys = {str(item.get("key") or "") for item in active if isinstance(item, dict) and item.get("key")}
+            known_retired = set(tracker.known_retired_unknown_keys()) if tracker is not None else set()
+            auto_retirable = {
+                "pacer_per_sec",
+                "pacer_per_min",
+                "pacer_backoff",
+                "farm-down-2103",
+                "farm-down-2105",
+                "farm-down-2157",
+                "gateway-frozen",
+            }
             for row in self.store.list_alarm_notices():
                 akey = str(row["alarm_key"] or "")
                 if akey in known_retired:
@@ -221,7 +252,16 @@ class EngineSnapshotMixin:
                     has_margin or (cushion is not None and float(cushion) >= 0.105)
                 ):
                     retired.append(akey)
-        self.store.sync_alarm_notices(active, retired)
+                elif (
+                    not bool(row["active"])
+                    and akey not in active_keys
+                    and (akey in auto_retirable or akey.startswith("scanner-cancel-"))
+                ):
+                    # 仅对具备数据库已恢复证据（active=0）且属于显式可自动退役白名单的残留瞬态项执行幂等清理。
+                    retired.append(akey)
+            self.store.sync_alarm_notices(active, retired, cleared_edges=cleared_edges)
+            if use_atomic_sync:
+                ack_sync(retired_seq, cleared_edge_seq)
 
     def _fill_notice_views(self) -> list[dict]:
         engine_id = int(self.cfg.ib_client_id)

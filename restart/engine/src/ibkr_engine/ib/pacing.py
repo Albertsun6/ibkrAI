@@ -54,7 +54,9 @@ class RequestMonitor:
         self.error_counts: Counter[int] = Counter()
         self.alarms: list[dict[str, Any]] = []
         self._alarm_keys: set[str] = set()
-        self._retired: list[str] = []
+        self._event_seq: int = 0
+        self._retired_seq: dict[str, int] = {}
+        self._cleared_edge_seq: dict[str, int] = {}
         self.skip_snapshots = False
         self.backoff_until = 0.0
 
@@ -194,10 +196,20 @@ class RequestMonitor:
             self._prune(time.monotonic())
             return list(self.alarms[-20:])
 
-    def clear_alarm(self, key: str) -> bool:
-        """从当前告警里拿掉。同一把钥匙之后可以再记一次。"""
+    def clear_alarm(self, key: str, *, retire: bool = True) -> bool:
+        """从当前告警里拿掉。retire=True 同步从面板消息列表退役；retire=False 保留消息待人工知悉并记录恢复边沿。"""
         with self._lock:
-            return self._auto_retire_alarm_locked(key)
+            if retire:
+                return self._auto_retire_alarm_locked(key)
+            had = key in self._alarm_keys or any(item.get("key") == key for item in self.alarms)
+            if not had:
+                return False
+            self._alarm_keys.discard(key)
+            self.alarms = [item for item in self.alarms if item.get("key") != key]
+            self._event_seq += 1
+            self._cleared_edge_seq[key] = self._event_seq
+            self._retired_seq.pop(key, None)
+            return True
 
     def _auto_retire_alarm_locked(self, key: str) -> bool:
         had = key in self._alarm_keys or any(item.get("key") == key for item in self.alarms)
@@ -205,14 +217,32 @@ class RequestMonitor:
             return False
         self._alarm_keys.discard(key)
         self.alarms = [item for item in self.alarms if item.get("key") != key]
-        self._retired.append(key)
+        self._event_seq += 1
+        self._retired_seq[key] = self._event_seq
+        self._cleared_edge_seq.pop(key, None)
         return True
 
     def take_retired_alarms(self) -> list[str]:
         with self._lock:
-            out = list(self._retired)
-            self._retired.clear()
+            out = list(self._retired_seq.keys())
+            self._retired_seq.clear()
             return out
+
+    def snapshot_alarm_sync(self) -> tuple[list[dict[str, Any]], dict[str, int], dict[str, int]]:
+        """在同锁下原子读取活跃告警、待退役序号和恢复边沿序号，供持久层提交后按序号 ack。"""
+        with self._lock:
+            self._prune(time.monotonic())
+            return list(self.alarms[-20:]), dict(self._retired_seq), dict(self._cleared_edge_seq)
+
+    def ack_alarm_sync(self, retired_seq: dict[str, int], cleared_edge_seq: dict[str, int]) -> None:
+        """仅当期间未被同键新事件覆盖（seq 一致）时消费已提交的退役与恢复边沿。"""
+        with self._lock:
+            for key, seq in (retired_seq or {}).items():
+                if self._retired_seq.get(key) == seq:
+                    self._retired_seq.pop(key, None)
+            for key, seq in (cleared_edge_seq or {}).items():
+                if self._cleared_edge_seq.get(key) == seq:
+                    self._cleared_edge_seq.pop(key, None)
 
     def _prune(self, t: float) -> None:
         while self._sec and t - self._sec[0] >= 1.0:
@@ -233,6 +263,10 @@ class RequestMonitor:
             self._auto_retire_alarm_locked("pacer_per_sec")
 
     def _alarm_locked(self, key: str, message: str, **extra: Any) -> None:
+        self._event_seq += 1
+        # 复发立即作废未消费的旧退役记录；若刚经历退役又秒级复发，记为恢复边沿以便持久层推进新轮次。
+        if self._retired_seq.pop(key, None) is not None:
+            self._cleared_edge_seq[key] = self._event_seq
         detail_label = str(extra.pop("detail_label", "") or "").strip()
         if key in self._alarm_keys:
             if detail_label:

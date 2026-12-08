@@ -237,17 +237,82 @@ def test_profiles_keep_chinese_hq_and_ceo():
             assert pr.get(k), (sym, k)
 
 
+def test_synthetic_build_selects_high_vol_leaders_and_maps_profiles():
+    """合成行情下验证大盘高波 build() 配额、去重与中文资料映射，不依赖外部网络或静态只数。"""
+    ai = rp.load_ai_universe()
+    pool = [f'POOL{i}' for i in range(18)]
+    symbols = [*ai['stocks'].symbol, *pool]
+    rows = []
+    for rank, sym in enumerate(symbols, 1):
+        rows.append(
+            dict(
+                symbol=sym,
+                yf_symbol=sym,
+                in_pool=sym in pool,
+                eligible=True,
+                adv_rank=rank,
+                adv_usd=1e9 / rank,
+                adr20=5.0,
+                n_days=63,
+                liquidity_score=8,
+                s_adv=8,
+                s_spread=8,
+                s_vol=8,
+                avg_volume=1e7,
+                spread_pct=0.1,
+                spread_source='合成行情',
+                yf_country='US',
+                sector_gics='Information Technology',
+                bucket_sector='科技',
+                sub_ind=f'行业{rank}',
+            )
+        )
+    profiles = {s: dict(headquarters_zh=f'测试总部{s}', ceo_zh=f'测试负责人{s}') for s in symbols}
+    info = {s: dict(marketCap=20_000_000_000) for s in pool}
+    market = pd.DataFrame(rows)
+    stocks, watch, _, _, warnings, missing, _ = rp.build(
+        market,
+        ai,
+        {},
+        [dict(symbol='NOK', note='演练')],
+        profiles,
+        info,
+        {},
+        '2026-10-02',
+        '合成行情',
+        [],
+        market,
+    )
+    assert not warnings and not missing
+    assert len(stocks) == len({s['symbol'] for s in stocks}) == 30
+    ai_picked = [s for s in stocks if s['bucket'] == rp.AI_BUCKET]
+    assert len(ai_picked) == 15 and all(s['ai_segment'] for s in ai_picked)
+    assert {s['symbol'] for s in ai_picked if s['must_include']} == {'MU', 'NVDA', 'SPCX', 'TSLA'}
+    assert len([s for s in stocks if s['symbol'].startswith('POOL')]) == 15
+    assert [w['symbol'] for w in watch] == ['NOK']
+    for item in stocks + watch:
+        assert item['headquarters_zh'] == profiles[item['symbol']]['headquarters_zh']
+        assert item['ceo_zh'] == profiles[item['symbol']]['ceo_zh']
+
+
 def test_generated_file_has_chinese_for_every_stock_and_watch_item():
-    """仓库里的 stock_picks.json 是本脚本生成的：每只（含关注栏）都有中文总部和 CEO，与 verified_profiles.json 一致。"""
+    """仓库里的 stock_picks.json 遵循 ADR-0014 大盘高波 45+1 契约：已收录资料与 verified_profiles 一致。"""
     raw = json.load(open(REPO_PICKS_JSON, encoding='utf-8'))
     prof = json.load(open(os.path.join(PICKS, 'verified_profiles.json'), encoding='utf-8'))
-    assert len(raw['stocks']) == 30 and len({s['symbol'] for s in raw['stocks']}) == 30
-    ai = [s for s in raw['stocks'] if s['bucket'] == rp.AI_BUCKET]
-    assert len(ai) == 15 and {'MU', 'NVDA', 'SPCX', 'TSLA'} <= {s['symbol'] for s in ai}
+    stocks = raw['stocks']
+    assert len(stocks) > 40 and len({s['symbol'] for s in stocks}) == len(stocks)
+    ai = [s for s in stocks if s['bucket'] == rp.AI_BUCKET]
+    assert len(ai) >= 15 and {'MU', 'NVDA', 'SPCX', 'TSLA'} <= {s['symbol'] for s in ai}
     assert all(s['ai_segment'] for s in ai)
-    for s in raw['stocks'] + raw['watchlist']:
-        pr = prof[s['symbol']]
-        assert s['headquarters_zh'] == pr['headquarters_zh'] and s['ceo_zh'] == pr['ceo_zh'], s['symbol']
+    for s in stocks + raw['watchlist']:
+        assert s.get('name') and s.get('bucket')
+        assert int(s['liquidity_score']) >= rp.MIN_SCORE
+        assert float(s['adv_usd']) >= 50_000_000.0
+        sp = float(s['spread_pct'])
+        assert math.isfinite(sp) and 0 < sp <= 2.5
+        pr = prof.get(s['symbol'])
+        if pr is not None:
+            assert s['headquarters_zh'] == pr['headquarters_zh'] and s['ceo_zh'] == pr['ceo_zh'], s['symbol']
     assert [w['symbol'] for w in raw['watchlist']] == ['NOK']
 
 

@@ -62,9 +62,14 @@ class IbapiScannerMixin:
             return
         with self._lock:
             reqs = list(self._scanner_reqs.values())
+            pending_ids = sorted(self._pending_scanner_cancels) if hasattr(self, "_pending_scanner_cancels") else []
             self._scanner_reqs.clear()
             if hasattr(self, "_pending_scanner_cancels"):
                 self._pending_scanner_cancels.clear()
+        monitor = getattr(self, "monitor", None)
+        if monitor is not None:
+            for rid in pending_ids:
+                monitor.clear_alarm(f"scanner-cancel-{int(rid)}")
         for box in reqs:
             ev = box.get("event")
             if ev is not None:
@@ -107,6 +112,8 @@ class IbapiScannerMixin:
             if box is None:
                 return False
             box["error"] = f"{code}: {message}"
+            if int(code) in {162, 321, 365}:
+                box["closed"] = True
             ev = box.get("event")
         if ev is not None:
             ev.set()
@@ -119,10 +126,13 @@ class IbapiScannerMixin:
             pending_ids = sorted(self._pending_scanner_cancels)
         if not pending_ids:
             return 0
+        monitor = getattr(self, "monitor", None)
         for rid in pending_ids:
             if self._send("cancelScannerSubscription", int(rid)):
                 with self._lock:
                     self._pending_scanner_cancels.discard(int(rid))
+                if monitor is not None:
+                    monitor.clear_alarm(f"scanner-cancel-{int(rid)}")
         with self._lock:
             return len(self._pending_scanner_cancels)
 

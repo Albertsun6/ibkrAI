@@ -28,14 +28,21 @@ class EngineNoticesEventsMixin:
             ).fetchall()
         )
 
-    def sync_alarm_notices(self, active: list[dict], retire: list[str] | None = None) -> None:
+    def sync_alarm_notices(
+        self,
+        active: list[dict],
+        retire: list[str] | None = None,
+        *,
+        cleared_edges: list[str] | None = None,
+    ) -> None:
         """按当前仍在发生的告警更新。retire 里的钥匙直接关掉，不再留在列表里。
 
         保证金档位换了或恢复正常时，旧档也走 retire：横幅以前会自己消失。
-        断线消息不在 retire 里，重连后还留在列表里，直到峰哥关掉。
+        断线消息不在 retire 里，重连后还留在列表里，直到峰哥关掉；若同周期内发生过恢复边沿再复发，需推进轮次。
         """
         now = self._now()
         retire_set = {str(key) for key in (retire or []) if key}
+        cleared_edge_set = {str(key) for key in (cleared_edges or []) if key}
         by_key = {}
         for item in active or []:
             if not isinstance(item, dict):
@@ -73,6 +80,7 @@ class EngineNoticesEventsMixin:
                     or str(row["kind"]) != kind
                     or int(row["code"]) != code
                     or str(row["message"]) != message
+                    or (key in cleared_edge_set and int(row["dismissed_occurrence"]) >= int(row["occurrence"]))
                 ):
                     needs_write = True
                     break
@@ -110,7 +118,7 @@ class EngineNoticesEventsMixin:
                 occurrence = int(row["occurrence"])
                 dismissed = int(row["dismissed_occurrence"])
                 was_active = bool(row["active"])
-                if (not was_active) and dismissed >= occurrence:
+                if ((not was_active) or (key in cleared_edge_set)) and dismissed >= occurrence:
                     occurrence += 1
                     self.conn.execute(
                         "UPDATE alarm_notices SET kind = ?, code = ?, message = ?, occurrence = ?, "
