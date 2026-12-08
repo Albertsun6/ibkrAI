@@ -12,6 +12,7 @@ import logging
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any
 
 from ibkr_engine.constants import DraftState
@@ -21,6 +22,12 @@ from ibkr_engine.order_policy import apply_order_policy
 from ibkr_engine.risk import check_risk
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.state_machine import EngineStore, _parse_ts
+from ibkr_engine.trading.order_ack import (
+    arm_order_ack,
+    disarm_order_ack,
+    paper_account_guard_error,
+    paper_non_live_quote_allowed,
+)
 from ibkr_engine.trading.order_checks import (
     DONE_ORDER_STATUS,
     NON_AMENDABLE_TYPES,
@@ -105,6 +112,15 @@ class SubmitOutcome:
     warnings: list[str] | None = None
     margin: str = ""
     need_ack: bool = False
+    meta: dict[str, Any] | None = None
+
+
+def _ib_qty(value: Any) -> Decimal:
+    q = Decimal(str(float(value or 0.0)))
+    if q == q.to_integral_value():
+        return Decimal(int(q))
+    txt = format(q, "f").rstrip("0").rstrip(".")
+    return Decimal(txt or "0")
 
 
 class OutboundOrder(_IbOrder):
@@ -157,7 +173,13 @@ class OutboundContract(_IbContract):
         self.lastTradeDateOrContractMonth = str(extra.get("expiry") or "")
         self.strike = float(extra.get("strike") or 0) if sec_type == "OPT" else 0.0
         self.right = str(extra.get("right") or "").upper() if sec_type == "OPT" else ""
-        self.multiplier = str(int(extra.get("multiplier") or (100 if sec_type == "OPT" else 1)))
+        raw_mult = extra.get("multiplier")
+        if sec_type == "OPT":
+            self.multiplier = str(int(raw_mult or 100))
+        elif raw_mult not in (None, "", 0, 1, "1", 1.0, "1.0"):
+            self.multiplier = str(raw_mult)
+        else:
+            self.multiplier = ""
         self.tradingClass = str(extra.get("trading_class") or "")
         self.primaryExchange = "" if sec_type == "OPT" else str(extra.get("primary_exchange") or "")
         if not hasattr(self, "localSymbol"):
@@ -253,7 +275,7 @@ def _build_order(draft, permit: SubmitPermit) -> OutboundOrder:
     order = OutboundOrder()
     order.action = draft.side
     order.orderType = str(draft.order_type or "LMT").upper()
-    order.totalQuantity = float(draft.qty)
+    order.totalQuantity = _ib_qty(draft.qty)
     order.tif = str(extra.get("tif") or "DAY").upper()
     if order.tif == "GTD" and extra.get("good_till_date"):
         order.goodTillDate = str(extra["good_till_date"])
@@ -279,8 +301,8 @@ def _build_order(draft, permit: SubmitPermit) -> OutboundOrder:
         order.lmtPrice = float(draft.limit_price or 0)
         order.auxPrice = _UNSET_DOUBLE
     elif order.orderType == "MKT":
-        order.lmtPrice = 0.0
-        order.auxPrice = 0.0
+        order.lmtPrice = _UNSET_DOUBLE
+        order.auxPrice = _UNSET_DOUBLE
         order.outsideRth = False
     elif order.orderType in {"STP LMT", "LIT"}:
         order.lmtPrice = float(draft.limit_price or 0)
@@ -426,13 +448,20 @@ def _cancel_preview(client: Any, draft_id: str, order_id: int) -> None:
         log.exception("撤掉 whatIf 预览失败 order=%s", order_id)
 
 
+def _maybe_cancel_preview(broker: Any, client: Any, draft_id: str, order_id: int) -> None:
+    skip_fn = getattr(broker, "skip_whatif_cancel", None)
+    if callable(skip_fn) and skip_fn(int(order_id)):
+        return
+    _cancel_preview(client, draft_id, order_id)
+
+
 def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int = 0, oca: str = "", transmit: bool = True) -> OutboundOrder:
     extra = draft.extra or {}
     sec_type = str(extra.get("sec_type") or "STK").upper()
     order = OutboundOrder()
     order.action = leg["side"]
     order.orderType = leg["order_type"]
-    order.totalQuantity = float(leg["qty"])
+    order.totalQuantity = _ib_qty(leg["qty"])
     order.lmtPrice = float(leg["limit_price"])
     if leg.get("stop_price"):
         order.auxPrice = float(leg["stop_price"])
@@ -517,7 +546,7 @@ def _submit_bracket(
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft.id}, order_id=preview_id, status="rejected", detail=message)
                 return SubmitOutcome(False, "rejected", message)
             preview = _await_what_if(broker, client, preview_id)
-            _cancel_preview(client, draft.id, preview_id)
+            _maybe_cancel_preview(broker, client, draft.id, preview_id)
             if preview is None:
                 store.release_submit_claim(draft.id, "whatIf 超时")
                 message = "whatIf 没有返回结果，拒绝提交，避免没看见预防性提示就报单"
@@ -596,6 +625,8 @@ def _submit_bracket(
         _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="reject", params={"draft_id": draft.id}, order_id=None, status="rejected", detail=message)
         return SubmitOutcome(False, "rejected", message, margin=margin or "拿不到")
 
+    store.record_pending_order_id(draft.id, parent_id)
+    arm_order_ack(broker, client, parent_id, "place")
     submit_params = {**_params(draft, credential), "leg_ids": [int(x) for x in live_ids]}
     for idx, (leg, order_id, built_order) in enumerate(built_orders):
         permit = SubmitPermit(draft.id, "place", order_id, True)
@@ -603,7 +634,8 @@ def _submit_bracket(
             _send_place(client, permit, contract, built_order)
         except Exception as exc:
             if idx == 0:
-                store.release_submit_claim(draft.id, "报单失败")
+                disarm_order_ack(broker, client, parent_id)
+                store.release_submit_claim(draft.id, "报单失败", clear_oid=parent_id)
                 message = f"报单被拒：{exc}"
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=submit_params, order_id=order_id, status="rejected", detail=message)
                 return SubmitOutcome(False, "rejected", message, order_id=order_id, margin=margin or "拿不到")
@@ -644,7 +676,7 @@ def _submit_bracket(
         detail=margin or "拿不到",
     )
     return _with_quote_note(
-        SubmitOutcome(True, "submitted", "已提交", order_id=parent_id, warnings=warnings, margin=margin or "拿不到"),
+        SubmitOutcome(True, "submitted", "已提交", order_id=parent_id, warnings=warnings, margin=margin or "拿不到", meta={"draft_id": draft.id}),
         quote_note,
     )
 
@@ -718,6 +750,8 @@ def _submit_oca_pair(
     store.set_extra(draft.id, pre_extra)
     save_record(store, draft.id, make_record(0, take_id, stop_id))
 
+    store.record_pending_order_id(draft.id, take_id)
+    arm_order_ack(broker, client, take_id, "place")
     oca_params = {**_params(draft, credential), "leg_ids": [take_id, stop_id]}
     for idx, (leg, order_id, permit, out_order) in enumerate(compiled_legs):
         try:
@@ -729,7 +763,8 @@ def _submit_oca_pair(
             )
         except Exception as exc:
             if idx == 0:
-                store.release_submit_claim(draft.id, "OCA 报单失败")
+                disarm_order_ack(broker, client, take_id)
+                store.release_submit_claim(draft.id, "OCA 报单失败", clear_oid=take_id)
                 message = f"报单被拒：{exc}"
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=oca_params, order_id=order_id, status="rejected", detail=message)
                 return SubmitOutcome(False, "rejected", message, order_id=order_id)
@@ -769,13 +804,13 @@ def _submit_oca_pair(
         detail=f"OCA:{oca} ({take_id},{stop_id})",
     )
     return _with_quote_note(
-        SubmitOutcome(True, "submitted", "已提交止盈止损 OCA", order_id=take_id, warnings=[], margin="未试算"),
+        SubmitOutcome(True, "submitted", "已提交止盈止损 OCA", order_id=take_id, warnings=[], margin="未试算", meta={"draft_id": draft.id}),
         quote_note,
     )
 
 
-def _realtime_reason(quote) -> str:
-    if quote is None:
+def _realtime_reason(quote, *, allow_non_live: bool = False) -> str:
+    if quote is None or allow_non_live:
         return ""
     md = int(getattr(quote, "market_data_type", 1) or 0)
     delayed = bool(getattr(quote, "delayed", False)) or md in {3, 4}
@@ -872,7 +907,9 @@ def _deviation_reason(draft, quote, cfg, now: datetime) -> str:
 
 def _no_live_quote_note(quote, cfg, now: datetime) -> str:
     if quote is not None and quote_is_fresh(quote, now, float(cfg.quote_max_age_sec)):
-        return ""
+        md = int(getattr(quote, "market_data_type", 1) or 0)
+        if not bool(getattr(quote, "delayed", False)) and md in {0, 1}:
+            return ""
     return NO_LIVE_QUOTE_NOTE
 
 
@@ -894,6 +931,7 @@ def _with_quote_note(outcome: SubmitOutcome, note: str) -> SubmitOutcome:
         warnings=warnings,
         margin=outcome.margin,
         need_ack=outcome.need_ack,
+        meta=outcome.meta,
     )
 
 
@@ -1031,6 +1069,9 @@ def submit_confirmed_draft(
         message = "交易开关未打开，拒绝提交"
         _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="disabled", detail=message)
         return SubmitOutcome(False, "disabled", message)
+    if g := paper_account_guard_error(cfg, broker):
+        _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=g)
+        return SubmitOutcome(False, "rejected", g)
     if channel == "panel":
         from ibkr_engine.trading.confirm_token import consume_confirm_token
 
@@ -1061,7 +1102,7 @@ def submit_confirmed_draft(
         _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=moved)
         return SubmitOutcome(False, "rejected", moved)
     quote_note = _no_live_quote_note(quote, cfg, moment)
-    live_px = _realtime_reason(quote)
+    live_px = _realtime_reason(quote, allow_non_live=paper_non_live_quote_allowed(cfg, broker))
     if live_px:
         _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=live_px)
         return SubmitOutcome(False, "rejected", live_px)
@@ -1161,7 +1202,7 @@ def submit_confirmed_draft(
             _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft_id}, order_id=preview_id, status="rejected", detail=message)
             return SubmitOutcome(False, "rejected", message)
         got_preview = _await_what_if(broker, client, preview_id)
-        _cancel_preview(client, draft.id, preview_id)
+        _maybe_cancel_preview(broker, client, draft.id, preview_id)
         if got_preview is None:
             store.release_submit_claim(draft_id, "whatIf 超时")
             message = "whatIf 没有返回结果，拒绝提交，避免没看见预防性提示就报单"
@@ -1191,10 +1232,13 @@ def submit_confirmed_draft(
         return SubmitOutcome(False, "rejected", message, margin=preview["margin"])
     place_permit = SubmitPermit(draft.id, "place", order_id, True)
     live_order = _build_order(draft, place_permit)
+    store.record_pending_order_id(draft.id, order_id)
+    arm_order_ack(broker, client, order_id, "place")
     try:
         _send_place(client, place_permit, contract, live_order)
     except Exception as exc:
-        store.release_submit_claim(draft_id, "报单失败")
+        disarm_order_ack(broker, client, order_id)
+        store.release_submit_claim(draft_id, "报单失败", clear_oid=order_id)
         message = f"报单被拒：{exc}"
         _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="rejected", detail=message)
         return SubmitOutcome(False, "rejected", message, order_id=order_id, margin=preview["margin"])
@@ -1219,7 +1263,7 @@ def submit_confirmed_draft(
         detail=preview["margin"],
     )
     return _with_quote_note(
-        SubmitOutcome(True, "submitted", "已提交", order_id=order_id, warnings=preview["warnings"], margin=preview["margin"]),
+        SubmitOutcome(True, "submitted", "已提交", order_id=order_id, warnings=preview["warnings"], margin=preview["margin"], meta={"draft_id": draft.id}),
         quote_note,
     )
 
@@ -1262,6 +1306,7 @@ def cancel_confirmed_order(
     expected_targets: list[int] | None = None,
     fail_closed_book: bool = False,
     audit_meta: dict[str, Any] | None = None,
+    defer_transition: bool = False,
 ) -> SubmitOutcome:
     """只撤本引擎提交过的单，而且要再确认一次。
 
@@ -1290,6 +1335,8 @@ def cancel_confirmed_order(
         return SubmitOutcome(False, "rejected", ticket_block)
     if not cfg.trading_enabled:
         return SubmitOutcome(False, "disabled", "交易开关未打开，拒绝撤单")
+    if g := paper_account_guard_error(cfg, broker):
+        return SubmitOutcome(False, "rejected", g)
     if channel == "panel":
         from ibkr_engine.trading.confirm_token import consume_confirm_token
 
@@ -1340,10 +1387,12 @@ def cancel_confirmed_order(
     sent: list[int] = []
     errors: list[str] = []
     for order_id in targets:
+        arm_order_ack(broker, client, int(order_id), "cancel")
         permit = SubmitPermit(draft.id, "cancel", int(order_id), True)
         try:
             _send_cancel(client, permit)
         except Exception as exc:
+            disarm_order_ack(broker, client, int(order_id))
             message = f"撤单被拒：{exc}"
             errors.append(f"{order_id}：{message}")
             _log_submit(
@@ -1376,31 +1425,34 @@ def cancel_confirmed_order(
         )
     if not sent and errors:
         return SubmitOutcome(False, "rejected", "撤单被拒：" + "；".join(errors), order_id=targets[0])
+    cancel_meta = {"draft_id": draft.id, "targets": list(sent), "parent_filled": bool(parent_filled), "parent_id": int(parent_id or 0)}
+    if not defer_transition:
+        if parent_filled:
+            mark_legs_cancel_sent(store, draft.id, sent)
+        else:
+            if parent_id and parent_id in sent:
+                store.transition(draft.id, DraftState.CANCELLED, f"cancel {channel}", ib_order_id=int(parent_id))
+            elif not parent_id and not errors and sent and draft.state in OWNED_STATES:
+                store.transition(draft.id, DraftState.CANCELLED, f"cancel {channel}", ib_order_id=int(sent[0]))
+            mark_legs_cancel_sent(store, draft.id, sent)
     if parent_filled:
-        mark_legs_cancel_sent(store, draft.id, sent)
         names = "、".join(str(item) for item in sent) if sent else "无"
         message = f"主单 {parent_id} 已成交，不能靠主单带走子单。已提交撤销还在的止盈和止损：{names}。"
-    else:
-        if parent_id and parent_id in sent:
-            store.transition(draft.id, DraftState.CANCELLED, f"cancel {channel}", ib_order_id=int(parent_id))
-        elif not parent_id and not errors and sent and draft.state in OWNED_STATES:
-            store.transition(draft.id, DraftState.CANCELLED, f"cancel {channel}", ib_order_id=int(sent[0]))
-        mark_legs_cancel_sent(store, draft.id, sent)
-        if bracket:
-            children = [item for item in targets if item != parent_id]
-            checked = [item for item in children if item in sent]
-            if checked:
-                message = (
-                    f"已提交撤单。主单 {parent_id}。"
-                    f"核对挂单后止盈、止损还在，已再撤 { '、'.join(str(item) for item in checked) }。"
-                )
-            else:
-                message = f"已提交撤单。主单 {parent_id}。核对挂单时止盈和止损已不在。"
+    elif bracket:
+        children = [item for item in targets if item != parent_id]
+        checked = [item for item in children if item in sent]
+        if checked:
+            message = (
+                f"已提交撤单。主单 {parent_id}。"
+                f"核对挂单后止盈、止损还在，已再撤 { '、'.join(str(item) for item in checked) }。"
+            )
         else:
-            message = "已提交撤单"
+            message = f"已提交撤单。主单 {parent_id}。核对挂单时止盈和止损已不在。"
+    else:
+        message = "已提交撤单"
     if errors:
-        return SubmitOutcome(False, "partial_rejected", message + "部分失败：" + "；".join(errors), order_id=parent_id or sent[0])
-    return SubmitOutcome(True, "cancelled", message, order_id=parent_id or (sent[0] if sent else None))
+        return SubmitOutcome(False, "partial_rejected", message + "部分失败：" + "；".join(errors), order_id=parent_id or sent[0], meta=cancel_meta)
+    return SubmitOutcome(True, "cancel_sent" if defer_transition else "cancelled", message, order_id=parent_id or (sent[0] if sent else None), meta=cancel_meta)
 
 
 def amend_confirmed_order(
@@ -1450,6 +1502,8 @@ def amend_confirmed_order(
         return SubmitOutcome(False, "rejected", ticket_block)
     if not cfg.trading_enabled:
         return SubmitOutcome(False, "disabled", "交易开关未打开，拒绝改单")
+    if g := paper_account_guard_error(cfg, broker):
+        return SubmitOutcome(False, "rejected", g)
     if channel == "panel":
         from ibkr_engine.trading.confirm_token import consume_confirm_token
 
@@ -1693,9 +1747,11 @@ def amend_confirmed_order(
             oca=oca,
             transmit=True,
         )
+    arm_order_ack(broker, client, int(order_id), "amend")
     try:
         _send_place(client, permit, contract, order)
     except Exception as exc:
+        disarm_order_ack(broker, client, int(order_id))
         message = f"改单被拒：{exc}"
         _log_submit(
             store,
@@ -1751,7 +1807,7 @@ def amend_confirmed_order(
     else:
         message = "已提交改单"
     return _with_quote_note(
-        SubmitOutcome(True, "amended", message, order_id=int(order_id)),
+        SubmitOutcome(True, "amended", message, order_id=int(order_id), meta={"draft_id": draft.id, "limit_price": policy.limit_price, "stop_price": policy.stop_price}),
         quote_note,
     )
 
@@ -1767,6 +1823,8 @@ def preview_what_if_only(
     """旁路异步试算保证金/佣金（whatIf=True），绝不发正式单。"""
     if not cfg.trading_enabled:
         return SubmitOutcome(False, "disabled", "交易开关未打开，无法向 Gateway 发起 whatIf 试算")
+    if g := paper_account_guard_error(cfg, broker):
+        return SubmitOutcome(False, "rejected", g)
     try:
         client = resolve_order_client(broker)
     except OrderSubmitForbidden as exc:
@@ -1786,7 +1844,7 @@ def preview_what_if_only(
     except Exception as exc:
         return SubmitOutcome(False, "rejected", f"whatIf 失败：{exc}", order_id=preview_id)
     got = _await_what_if(broker, client, preview_id)
-    _cancel_preview(client, permit.draft_id, preview_id)
+    _maybe_cancel_preview(broker, client, permit.draft_id, preview_id)
     if got is None:
         return SubmitOutcome(False, "rejected", "whatIf 超时，未返回结果", order_id=preview_id, margin="拿不到")
     if got.get("reject"):
@@ -1842,6 +1900,8 @@ def global_cancel_confirmed(
         return SubmitOutcome(False, "rejected", block)
     if not cfg.trading_enabled:
         return SubmitOutcome(False, "disabled", "交易开关未打开，拒绝一键全撤")
+    if g := paper_account_guard_error(cfg, broker):
+        return SubmitOutcome(False, "rejected", g)
     if hasattr(broker, "readonly_status") and bool(broker.readonly_status().confirmed):
         return SubmitOutcome(False, "readonly", "IB Gateway 处于只读模式，拒绝一键全撤")
     try:

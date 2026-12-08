@@ -450,8 +450,8 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         payload["status"] = outcome.status
         payload["message"] = outcome.message
         payload["ib_order_id"] = outcome.order_id
-        payload["margin"] = outcome.margin
-        payload["warnings"] = outcome.warnings or []
+        payload["margin"] = str(getattr(outcome, "margin", "") or "")
+        payload["warnings"] = list(getattr(outcome, "warnings", None) or [])
         emit_grok(self.store, self.grokbot, f"grokbot:{event}:{draft.id}:{outcome.status}:{outcome.message}", event, payload)
 
     def accept_chat_sentence(self, text: str, *, actor: str = "") -> str:
@@ -815,14 +815,28 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         return ""
 
     def confirm_and_submit(self, draft_id: str, credential: dict, *, ack_warnings: bool = False) -> dict:
+        from ibkr_engine.trading.order_ack import finalize_place_ack
         from ibkr_engine.trading.submit import _CONFIRM_LOCK
 
         if not _CONFIRM_LOCK.acquire(timeout=30):
             return {"ok": False, "status": "rejected", "message": "正在提交，不会重复下单", "order_id": None, "warnings": [], "margin": "", "need_ack": False}
+        res_meta: dict = {}
         try:
-            return self._confirm_and_submit(draft_id, credential, ack_warnings=ack_warnings)
+            res = self._confirm_and_submit(draft_id, credential, ack_warnings=ack_warnings, _meta_out=res_meta)
         finally:
             _CONFIRM_LOCK.release()
+        oid = int(res.get("order_id") or 0)
+        if res.get("ok") and res.get("status") == "submitted" and oid > 0:
+            res = finalize_place_ack(
+                self.order_client or self.broker,
+                self.store,
+                draft_id=str(res_meta.get("draft_id") or draft_id),
+                order_id=oid,
+                actor=str(credential.get("actor") or ""),
+                channel=str(credential.get("channel") or ""),
+                outcome_dict=res,
+            )
+        return res
 
     def _cushion_now(self) -> float | None:
         try:
@@ -910,7 +924,14 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         self.store.audit(actor, "draft_fields", detail=f"{draft_id}:{message}", ip=ip)
         return message
 
-    def _confirm_and_submit(self, draft_id: str, credential: dict, *, ack_warnings: bool = False) -> dict:
+    def _confirm_and_submit(
+        self,
+        draft_id: str,
+        credential: dict,
+        *,
+        ack_warnings: bool = False,
+        _meta_out: dict | None = None,
+    ) -> dict:
         from ibkr_engine.trading.submit import submit_confirmed_draft
 
         expired = self._expired_block(draft_id, credential)
@@ -948,6 +969,10 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             daily_pnl=daily,
             ack_warnings=ack_warnings,
         )
+        if outcome.ok and draft is not None and _meta_out is not None:
+            _meta_out.update(dict(getattr(outcome, "meta", None) or {"draft_id": draft.id}))
+        elif _meta_out is not None and getattr(outcome, "meta", None):
+            _meta_out.update(dict(outcome.meta))
         if outcome.ok and draft is not None:
             src_id = str((draft.extra or {}).get("source_draft_id") or "").strip()
             if src_id and src_id != draft.id:
@@ -1024,24 +1049,57 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                     "margin": "",
                     "need_ack": False,
                 }
+        client_handle = self.order_client or self.broker
+        track_ack = callable(getattr(client_handle, "wait_order_ack", None))
+        outcome_meta: dict = {}
         try:
             outcome = cancel_confirmed_order(
                 self.store,
                 self.cfg,
-                self.order_client or self.broker,
+                client_handle,
                 draft_id,
                 credential,
                 book=self.broker,
                 expected_targets=expected_targets,
                 fail_closed_book=fail_closed_book,
                 audit_meta=audit_meta,
+                defer_transition=track_ack,
             )
+            outcome_meta = dict(getattr(outcome, "meta", None) or {})
             self.store.audit(str(credential.get("actor") or ""), "confirm_cancel", detail=f"{draft_id}:{outcome.status}")
-            self._announce_submit(outcome, draft_id)
-            return _outcome_dict(outcome)
+            res = _outcome_dict(outcome)
         finally:
             if acquired:
                 release_draft_action(lock_key)
+        if track_ack:
+            from types import SimpleNamespace
+            from ibkr_engine.trading.order_ack import finalize_cancel_ack
+
+            res = finalize_cancel_ack(
+                client_handle,
+                self.store,
+                draft_id=str(outcome_meta.get("draft_id") or lock_key or draft_id),
+                order_id=int(res.get("order_id") or 0),
+                actor=str(credential.get("actor") or ""),
+                channel=str(credential.get("channel") or ""),
+                outcome_dict=res,
+                targets=outcome_meta.get("targets"),
+                parent_filled=bool(outcome_meta.get("parent_filled")),
+                parent_id=int(outcome_meta.get("parent_id") or 0),
+            )
+            self._announce_submit(
+                SimpleNamespace(
+                    status=res.get("status"),
+                    message=res.get("message"),
+                    warnings=res.get("warnings") or [],
+                    order_id=res.get("order_id"),
+                    margin=res.get("margin") or "",
+                ),
+                str(outcome_meta.get("draft_id") or draft_id),
+            )
+        else:
+            self._announce_submit(outcome, draft_id)
+        return res
 
     def confirm_amend(
         self,
@@ -1075,13 +1133,17 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                     "margin": "",
                     "need_ack": False,
                 }
+        client_handle = self.order_client or self.broker
+        track_ack = callable(getattr(client_handle, "wait_order_ack", None))
+        prev_extra = dict(draft.extra or {}) if draft is not None else None
+        outcome_meta: dict = {}
         try:
             quote = self._quote_for_draft(draft) if draft else None
             positions, daily = self._positions_and_pnl()
             outcome = amend_confirmed_order(
                 self.store,
                 self.cfg,
-                self.order_client or self.broker,
+                client_handle,
                 draft_id,
                 credential,
                 limit_price=limit_price,
@@ -1096,12 +1158,40 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 fail_closed_book=fail_closed_book,
                 audit_meta=audit_meta,
             )
+            outcome_meta = dict(getattr(outcome, "meta", None) or {})
             self.store.audit(str(credential.get("actor") or ""), "confirm_amend", detail=f"{draft_id}:{outcome.status}")
-            self._announce_submit(outcome, draft_id)
-            return _outcome_dict(outcome)
+            res = _outcome_dict(outcome)
         finally:
             if acquired:
                 release_draft_action(lock_key)
+        if track_ack:
+            from types import SimpleNamespace
+            from ibkr_engine.trading.order_ack import finalize_amend_ack
+
+            res = finalize_amend_ack(
+                client_handle,
+                self.store,
+                draft_id=str(outcome_meta.get("draft_id") or (draft.id if draft is not None else draft_id)),
+                order_id=int(res.get("order_id") or 0),
+                actor=str(credential.get("actor") or ""),
+                outcome_dict=res,
+                prev_extra=prev_extra,
+                expected_limit=outcome_meta.get("limit_price"),
+                expected_stop=outcome_meta.get("stop_price"),
+            )
+            self._announce_submit(
+                SimpleNamespace(
+                    status=res.get("status"),
+                    message=res.get("message"),
+                    warnings=res.get("warnings") or [],
+                    order_id=res.get("order_id"),
+                    margin=res.get("margin") or "",
+                ),
+                str(outcome_meta.get("draft_id") or (draft.id if draft is not None else draft_id)),
+            )
+        else:
+            self._announce_submit(outcome, draft_id)
+        return res
 
     def mark_owner_placed(self, draft_id: str, actor: str, ip: str = "") -> None:
         self.store.mark_owner_placed(draft_id)
@@ -1966,6 +2056,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                     ex,
                     now=self.clock.now_utc(),
                     from_request=from_request,
+                    engine_client_id=self.cfg.ib_client_id,
                 )
             except IllegalTransition:
                 log.exception("观察成交状态转移失败 exec=%s", ex.exec_id)

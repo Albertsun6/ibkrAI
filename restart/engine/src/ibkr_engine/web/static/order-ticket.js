@@ -84,7 +84,7 @@
       open: false, side: "buy", intent: "open", qty: 100, qtyMode: "shares", qtyUsd: 0,
       type: "LMT", lmt: 0, stp: 0, trailMode: "pct", trailVal: 2, lmtOffset: 0.05,
       tif: "DAY", gtd: "", rth: false, childRth: false, adv: false,
-      tp: false, tpPx: 0, sl: false, slPx: 0, slLmt: 0,
+      tp: false, tpPx: 0, sl: false, slPx: 0, slLmt: 0, slLmtTouched: false,
       ocaTp: true, ocaSl: true, ocaUndOn: false, ocaTpUndPx: 0, ocaSlUndPx: 0, ocaSlType: "STP LMT",
       conds: [], condCancel: false, condIgnoreRth: false,
       optExpirations: [], optExpiry: "", optRows: [], optChainOpen: false, optLoading: false,
@@ -92,7 +92,10 @@
       optIv: null, optDelta: null, optTheta: null, optGamma: null, optVolume: null, optOi: null,
       optMdType: 0, optQuoteAt: "", optContract: null, optConId: 0, optAmbiguous: false, optChoices: [],
       undTrigOn: false, undTrigOp: "le", undTrigPx: 0,
-      tradingEnabled: true, readonly: false, previewId: "", aiInitiated: false,
+      tradingEnabled: true, readonly: false, canTransmit: true,
+      accountMode: "paper", accountModeZh: "模拟", paperAccountError: "",
+      netLiquidation: 0, excessLiquidity: 0, buyingPower: 0,
+      previewId: "", aiInitiated: false,
       voiceOpen: false, voiceText: "", voiceMsg: "", voiceSource: "ticket", utterance: "",
       rangeOpen: false, rangeDraft: null, rangeResult: null, presetsOpen: false,
       presets: {
@@ -102,7 +105,7 @@
       roll: null, busy: false,
     };
 
-    let ctxSeq = 0, chainSeq = 0, presetSeq = 0, ctxDebounceTimer = null, rollUnsub = null, poolUsed = false, destroyed = false;
+    let ctxSeq = 0, chainSeq = 0, presetSeq = 0, ctxDebounceTimer = null, rollUnsub = null, quoteUnsub = null, poolUsed = false, destroyed = false;
 
     const invalidatePreview = () => { state.previewId = ""; state.aiInitiated = false; };
     const optMid = () => (state.optBid > 0 && state.optAsk > 0 && state.optAsk >= state.optBid ? r2((state.optBid + state.optAsk) / 2) : 0);
@@ -125,6 +128,7 @@
     function stopTimers() {
       if (ctxDebounceTimer) { clearTimeout(ctxDebounceTimer); ctxDebounceTimer = null; }
       if (rollUnsub) { rollUnsub(); rollUnsub = null; }
+      if (quoteUnsub) { quoteUnsub(); quoteUnsub = null; }
     }
 
     function releasePool() {
@@ -193,9 +197,9 @@
 
     function syncPollers() {
       const needRoll = Boolean(!destroyed && state.roll && state.roll.active && state.roll.step === 2);
-      const live = typeof window !== "undefined" ? window.__PANEL_LIVE : null;
-      if (needRoll && !rollUnsub && live && typeof live.subscribeSnapshot === "function") {
-        rollUnsub = live.subscribeSnapshot((snap) => {
+      const bus = typeof window !== "undefined" ? window.__PANEL_LIVE : null;
+      if (needRoll && !rollUnsub && bus && typeof bus.subscribeSnapshot === "function") {
+        rollUnsub = bus.subscribeSnapshot((snap) => {
           if (destroyed || !state.roll || !state.roll.active || state.roll.step !== 2) return;
           const h = optHelper();
           if (!h || !h.extractLeg1Filled) return;
@@ -204,6 +208,27 @@
         });
       } else if (!needRoll && rollUnsub) {
         rollUnsub(); rollUnsub = null;
+      }
+      const needLiveQ = Boolean(!destroyed && state.open && state.symbol);
+      if (needLiveQ && !quoteUnsub && bus && typeof bus.subscribeSnapshot === "function") {
+        quoteUnsub = bus.subscribeSnapshot((snap) => {
+          if (destroyed || !state.open || !state.symbol) return;
+          const qRow = (snap && Array.isArray(snap.quotes) && snap.quotes.find((item) => String((item && item.symbol) || "").toUpperCase() === state.symbol))
+            || (typeof window !== "undefined" && window.DeskTable && window.DeskTable.getQuote ? window.DeskTable.getQuote(state.symbol) : null);
+          if (!qRow) return;
+          const nLast = Number(qRow.last || 0), nBid = Number(qRow.bid || 0), nAsk = Number(qRow.ask || 0);
+          if (!(nLast > 0 || nBid > 0 || nAsk > 0)) return;
+          if (nLast === state.last && nBid === state.bid && nAsk === state.ask) return;
+          if (nLast > 0) state.last = nLast;
+          if (nBid > 0) state.bid = nBid;
+          if (nAsk > 0) state.ask = nAsk;
+          if (qRow.pct != null && !isNaN(Number(qRow.pct))) state.pct = Number(qRow.pct);
+          if (qRow.chg != null && !isNaN(Number(qRow.chg))) state.chg = Number(qRow.chg);
+          if (optHelper() && optHelper().patchLiveQuoteDom) optHelper().patchLiveQuoteDom(el, state, f2, cls, fMoney, refPrice);
+          live();
+        });
+      } else if (!needLiveQ && quoteUnsub) {
+        quoteUnsub(); quoteUnsub = null;
       }
     }
 
@@ -233,7 +258,7 @@
         const off = state.secType === "OPT" ? Math.max(0.10, r2(base * 0.15)) : Math.max(1.0, r2(base * 0.03));
         state.tpPx = state.side === "sell" ? r2(base + off) : Math.max(0.05, r2(base - off));
         state.slPx = state.side === "sell" ? Math.max(0.05, r2(base - off)) : r2(base + off);
-        state.slLmt = state.slPx;
+        state.slLmt = state.slPx; state.slLmtTouched = false;
       }
     }
 
@@ -379,7 +404,7 @@
       if (state.secType === "STK" && px > 0) {
         state.lmt = px;
         state.stp = r2(px * (state.side === "buy" ? 1.02 : 0.98));
-        state.tp = false; state.sl = false; state.tpPx = r2(px + 1); state.slPx = Math.max(0.01, r2(px - 1)); state.slLmt = state.slPx;
+        state.tp = false; state.sl = false; state.tpPx = r2(px + 1); state.slPx = Math.max(0.01, r2(px - 1)); state.slLmt = state.slPx; state.slLmtTouched = false;
       }
       if (px > 0) state.undTrigPx = px;
     }
@@ -451,6 +476,13 @@
         state.types = body.types || state.types; state.tifs = body.tifs || state.tifs;
         if (body.trading_enabled !== undefined) state.tradingEnabled = !!body.trading_enabled;
         if (body.readonly !== undefined) state.readonly = !!body.readonly;
+        if (body.can_transmit !== undefined) state.canTransmit = !!body.can_transmit;
+        if (body.account_mode) state.accountMode = String(body.account_mode);
+        if (body.account_mode_zh) state.accountModeZh = String(body.account_mode_zh);
+        state.paperAccountError = String(body.paper_account_error || "");
+        if (body.net_liquidation != null) state.netLiquidation = Number(body.net_liquidation || 0);
+        if (body.excess_liquidity != null) state.excessLiquidity = Number(body.excess_liquidity || 0);
+        if (body.buying_power != null) state.buyingPower = Number(body.buying_power || 0);
         const h = optHelper();
         if (h && h.applyOptContextNonDestructive) h.applyOptContextNonDestructive(state, body);
         if (quiet) {
@@ -548,8 +580,9 @@
         ? `<div class="otpos"><span>持仓</span><b class="num">${pos.qty}</b><span>均价</span><b class="num">${f2(pos.avg)}</b><span>盈亏</span><b class="num otpl ${cls(pnl)}">${pnl > 0 ? "+" : ""}${fMoney(pnl)}</b><span class="otpos-acts"><button type="button" class="otclose" data-o="close">平仓</button><button type="button" class="otclose otoca" data-o="oca">OCA</button>${state.secType === "OPT" ? `<button type="button" class="otclose" data-o="roll">展期</button>` : ""}</span></div>${rollBanner}`
         : rollBanner;
       const symTag = root.dataset.editableSymbol !== "1" && state.symbol && state.symbol !== initialSymbol ? `<span class="otsymtag">${esc(state.symbol)}</span>` : "";
+      const envTag = `<span class="otenv ${state.accountMode === "live" ? "live" : "paper"}">${state.accountMode === "live" ? "实盘" : "模拟盘"}</span>`;
       const topBar = headerHtml()
-        + `<div class="otbar">${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">股票</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div><button type="button" class="otvbtn${state.rangeOpen ? " on" : ""}" data-o="rangetoggle">高低选权</button><button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="本机语音下单 / 口令核对">语音</button><button type="button" class="otvbtn${state.presetsOpen ? " on" : ""}" data-o="presetstoggle" title="下单默认预设">⚙</button></div>${presetsPopoverHtml()}`;
+        + `<div class="otbar">${envTag}${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">股票</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div><button type="button" class="otvbtn${state.rangeOpen ? " on" : ""}" data-o="rangetoggle">高低选权</button><button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="本机语音下单 / 口令核对">语音</button><button type="button" class="otvbtn${state.presetsOpen ? " on" : ""}" data-o="presetstoggle" title="下单默认预设">⚙</button></div>${presetsPopoverHtml()}`;
       const voiceBar = state.voiceOpen
         ? `<div class="otvoice"><div class="otvrow"><input class="otvin" data-f="voiceText" value="${esc(state.voiceText)}" placeholder="输入口令或用右下角麦克风本机识别" autocomplete="off"><button type="button" class="otvgo" data-o="vparse">核对</button></div>${state.voiceMsg ? `<div class="otvmsg">${esc(state.voiceMsg)}</div>` : ""}</div>`
         : "";
@@ -559,6 +592,7 @@
       const bannerMsgs = [];
       if (state.tradingEnabled === false) bannerMsgs.push("交易开关未打开，禁止提交（不保存草稿）");
       else if (state.readonly) bannerMsgs.push("Gateway 处于只读模式，禁止提交（不保存草稿）");
+      if (state.paperAccountError) bannerMsgs.push(state.paperAccountError);
       const statusHtml = root.dataset.compact === "1" ? "" : bannerMsgs.map((m) => `<div class="otwarn">${esc(m)}</div>`).join("");
       const btns = `<div class="trade${state.open ? " sel" : ""}"><button type="button" class="tbuy${state.open && buy ? " on" : ""}" data-o="side" data-v="buy">买入</button><button type="button" class="tsell${state.open && !buy ? " on" : ""}" data-o="side" data-v="sell">卖出</button></div>`;
       const row = (l, c) => `<div class="otr"><label>${l}</label><div class="otc">${c}</div></div>`;
@@ -606,16 +640,22 @@
         if (state.type === "STP LMT" || state.type === "LIT") f += row("触发价", step("stp", f2(state.stp)));
         f += row(state.type === "STP LMT" || state.type === "LIT" ? "限价" : "价格", step("lmt", f2(state.lmt)));
       }
-      if (optHelper() && optHelper().extendedHoursMainHtml) f += optHelper().extendedHoursMainHtml(state, row);
-      let g = state.secType === "STK" ? `<div class="otba num"><span>卖一 <b class="down">${f2(state.ask)}</b></span><span>买一 <b class="up">${f2(state.bid)}</b></span></div>` : "";
+      if (state.secType === "STK" && optHelper() && optHelper().stockPricingQuickBarHtml) f += optHelper().stockPricingQuickBarHtml(state, f2);
       const tifs = state.tifs.length ? state.tifs : [{ id: "DAY", enabled: true }, { id: "GTC", enabled: true }, { id: "IOC", enabled: true }, { id: "GTD", enabled: true }];
-      g += row("有效期", `<div class="oseg">${tifs.map((t) => `<button type="button" data-o="tif" data-v="${t.id}" class="${state.tif === t.id ? "on" : ""}"${t.enabled ? "" : " disabled"}>${t.id}</button>`).join("")}</div>`);
-      if (state.tif === "GTD") g += row("截止", `<input class="otime" data-f="gtd" type="datetime-local" value="${esc(state.gtd || defaultTime())}">`);
-      const attach = (state.side === "buy" || (state.secType === "OPT" && state.side === "sell")) && state.type === "LMT" && state.intent === "open";
-      const child = (k, t) => `<div class="otr otch"><label class="ock${attach ? "" : " dis"}"><input type="checkbox" data-f="${k}"${state[k] && attach ? " checked" : ""}${attach ? "" : " disabled"}>${t}</label><div class="otc">${state[k] && attach ? step(k + "Px", f2(state[k + "Px"])) + `<span class="otd num" data-d="${k}"></span>` : ""}</div></div>`;
-      g += child("tp", "止盈") + child("sl", "止损") + (optHelper() && optHelper().childOutsideRthHtml ? optHelper().childOutsideRthHtml(state, row, attach) : "") + condHtml();
+      f += row("有效期", `<div class="oseg">${tifs.map((t) => `<button type="button" data-o="tif" data-v="${t.id}" class="${state.tif === t.id ? "on" : ""}"${t.enabled ? "" : " disabled"}>${t.id}</button>`).join("")}</div>`);
+      if (state.tif === "GTD") f += row("截止", `<input class="otime" data-f="gtd" type="datetime-local" value="${esc(state.gtd || defaultTime())}">`);
+      if (optHelper() && optHelper().extendedHoursMainHtml) f += optHelper().extendedHoursMainHtml(state, row);
       const mult = state.secType === "OPT" ? 100 : 1;
-      g += `<div class="otr ottot"><label>${state.secType === "OPT" ? "预估权利金" : "预估金额"}</label><div class="otc"><b class="num" data-d="tot">${fMoney(Math.abs(refPrice() * state.qty * mult))} USD</b></div></div>`;
+      f += `<div class="otr ottot"><label>${state.secType === "OPT" ? "预估权利金" : "预估金额"}</label><div class="otc"><b class="num" data-d="tot">${fMoney(Math.abs(refPrice() * state.qty * mult))} USD</b></div></div>`;
+      if (optHelper() && optHelper().buyingPowerRowHtml) f += optHelper().buyingPowerRowHtml(state, fMoney);
+      let g = "";
+      const attach = (state.side === "buy" || (state.secType === "OPT" && state.side === "sell")) && state.type === "LMT" && state.intent === "open";
+      const child = (k, t) => {
+        if (!state[k] || !attach) return `<div class="otr otch"><label class="ock${attach ? "" : " dis"}"><input type="checkbox" data-f="${k}"${attach ? "" : " disabled"}>${t}</label><div class="otc"></div></div>`;
+        const slBox = k === "sl" ? `<div class="otsllmt"><span>保护限价</span>${step("slLmt", f2(state.slLmt || state.slPx))}</div>` : "";
+        return `<div class="otr otch"><label class="ock"><input type="checkbox" data-f="${k}" checked>${t}</label><div class="otc">${step(k + "Px", f2(state[k + "Px"]))}<span class="otd num" data-d="${k}"></span>${slBox}</div></div>`;
+      };
+      g += child("tp", "止盈") + child("sl", "止损") + (optHelper() && optHelper().childOutsideRthHtml ? optHelper().childOutsideRthHtml(state, row, attach) : "") + condHtml();
       if (optHelper() && optHelper().riskSnapshotHtml) f += optHelper().riskSnapshotHtml(state, fMoney);
       f += `<button type="button" class="otadv${state.adv ? " on" : ""}" data-o="adv">高级选项<svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></button>` + (state.adv ? `<div class="otadvb">${g}</div>` : "");
       f += `<div class="otacts"><button type="button" class="otprev" data-o="preview">预览</button><button type="button" class="otsub ${buy ? "tbuy" : "tsell"}" data-o="submit">${state.type === "OCA" ? "预览止盈止损" : `预览${buy ? "买入" : "卖出"}提交`}</button></div>`;
@@ -657,6 +697,10 @@
         previewId: (frozenPayload && frozenPayload.preview_id) || state.previewId || "",
         aiInitiated: !!(opts && opts.aiInitiated),
         previewMode: !!(opts && opts.previewMode),
+        readonly: !!(state.readonly || state.tradingEnabled === false || state.canTransmit === false),
+        accountMode: state.accountMode,
+        accountModeZh: state.accountModeZh,
+        paperAccountError: state.paperAccountError,
         onDone: (out) => {
           invalidatePreview();
           if (out && out.placed && state.roll && state.roll.active) {
@@ -797,9 +841,10 @@
       else if (action === "roll") { enterRollMode(Number(spec.limitPrice || mktPx || 0)); seedMode = "roll"; }
       else {
         state.intent = "open";
+        applyPresetForSec(nextSec, true);
         if (state.type === "OCA") state.type = "LMT";
-        state.side = action === "sell" ? "sell" : (action === "buy" ? "buy" : (state.position && state.position.qty > 0 ? "sell" : "buy"));
-        state.qty = state.side === "sell" && state.position && state.position.qty > 0 ? Math.max(1, Math.round(Math.abs(state.position.qty))) : defQty;
+        state.side = action === "sell" ? "sell" : "buy";
+        state.qty = Number(spec.qty || 0) > 0 ? Math.max(1, Math.round(Number(spec.qty))) : defQty;
         seedMode = Number(spec.limitPrice || mktPx || 0) > 0 && nextSec === "OPT" ? "none" : "default";
       }
       notifySymbolChange(state.symbol);
@@ -904,6 +949,10 @@
         const m = r2((state.optBid + state.optAsk) / 2), sz = activeStepSize("lmt", m), delta = k === "pxmidp1" ? sz : -sz;
         state.lmt = optHelper() ? optHelper().roundOptionPrice(m + delta, sz) : Math.max(sz, r2(m + delta));
       } else if (k === "pxnat") { const nat = state.side === "buy" ? state.optAsk : state.optBid; if (nat > 0) state.lmt = r2(nat); }
+      else if (k === "stkbid" && state.bid > 0) state.lmt = r2(state.bid);
+      else if (k === "stkask" && state.ask > 0) state.lmt = r2(state.ask);
+      else if (k === "stklast" && state.last > 0) state.lmt = r2(state.last);
+      else if (k === "stkmid" && state.bid > 0 && state.ask > 0) state.lmt = r2((state.bid + state.ask) / 2);
       else if (k === "qset") state.qty = Math.max(1, Math.round(Number(b.dataset.q || 1)));
       else if (k === "side") {
         if (state.open && state.side === b.dataset.v && state.type !== "OCA") return;
@@ -922,7 +971,12 @@
       else if (k === "dec" || k === "inc") {
         const f = b.dataset.f, d = k === "inc" ? 1 : -1;
         if (f === "qty") state.qty = Math.max(1, state.qty + d);
-        else { const sz = activeStepSize(f, state[f]); state[f] = Math.max(sz, r2((state[f] || 0) + d * sz)); }
+        else {
+          const sz = activeStepSize(f, state[f]);
+          state[f] = Math.max(sz, r2((state[f] || 0) + d * sz));
+          if (f === "slLmt") state.slLmtTouched = true;
+          if (f === "slPx" && !state.slLmtTouched) state.slLmt = state.slPx;
+        }
       } else if (k === "adv") state.adv = !state.adv;
       else if (k === "tif") { state.tif = b.dataset.v; if (state.tif === "GTD" && !state.gtd) state.gtd = defaultTime(); }
       else if (k === "addcond") { if (state.type !== "OCA") { const px = r2(state.last || state.lmt || 0); state.conds.push({ k: "px", op: "ge", v: px > 0 ? px : 0, conj: "and" }); } }
@@ -968,6 +1022,12 @@
         const eq = el.querySelector(".ot-qty-eq"); if (eq) eq.textContent = `= ${state.qty} 股`;
       } else {
         state[f] = f === "qty" ? Math.max(1, Math.round(n)) : n;
+        if (f === "slLmt") state.slLmtTouched = true;
+        if (f === "slPx" && !state.slLmtTouched) {
+          state.slLmt = state.slPx;
+          const lmtIn = el.querySelector("input[data-f='slLmt']");
+          if (lmtIn) lmtIn.value = f2(state.slLmt);
+        }
       }
       const mult = state.secType === "OPT" ? 100 : 1;
       const tot = el.querySelector("[data-d='tot']");
@@ -1014,6 +1074,7 @@
         }
         render(); return;
       }
+      if (f === "sl") state.slLmtTouched = false;
       if (f === "tp" || f === "sl") {
         state[f] = t.checked;
         if (t.checked) {
@@ -1048,6 +1109,12 @@
       if (t.tagName === "INPUT" && f !== "voiceText" && f !== "gtd" && f !== "qtyUsd") {
         const n = parseFloat(t.value); if (!isNaN(n)) state[f] = f === "qty" ? Math.max(1, Math.round(n)) : r2(n);
         t.value = f === "qty" ? state[f] : f2(state[f]);
+        if (f === "slLmt") state.slLmtTouched = true;
+        if (f === "slPx" && !state.slLmtTouched) {
+          state.slLmt = state.slPx;
+          const lmtIn = el.querySelector("input[data-f='slLmt']");
+          if (lmtIn) lmtIn.value = f2(state.slLmt);
+        }
         live();
       }
     });

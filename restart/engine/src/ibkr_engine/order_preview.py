@@ -156,6 +156,7 @@ def canonicalize_ticket_payload(raw: dict[str, Any] | None) -> dict[str, Any]:
         "tif": str(src.get("tif") or "DAY").strip().upper() or "DAY",
         "good_till_date": str(src.get("good_till_date") or "").strip(),
         "outside_rth": _opt_bool(src.get("outside_rth")),
+        "child_outside_rth": _opt_bool(src.get("child_outside_rth")),
         "take_profit": _opt_bool(src.get("take_profit")),
         "take_profit_price": _opt_float(src.get("take_profit_price"), 6),
         "take_profit_underlying_trigger": tp_und_norm,
@@ -239,6 +240,8 @@ def frozen_payload_from_prepared(raw: dict[str, Any] | None, prepared: Any) -> d
         "tif": str(getattr(prepared, "tif", "DAY") or "DAY").upper(),
         "good_till_date": str(getattr(prepared, "good_till_date", "") or ""),
         "outside_rth": bool(getattr(prepared, "outside_rth", False)),
+        "child_outside_rth": bool(getattr(prepared, "child_outside_rth", False))
+        or any(bool(leg.get("outside_rth")) for leg in legs if isinstance(leg, dict) and leg.get("role") != "parent"),
         "take_profit": take_on,
         "take_profit_price": tp_price,
         "take_profit_conditions": tp_conds,

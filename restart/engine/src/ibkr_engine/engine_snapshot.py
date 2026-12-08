@@ -1042,16 +1042,20 @@ def _allowed_order_actions(
     ib_order_id: int,
 ) -> dict[str, Any]:
     if manual:
-        return {"can_amend": False, "can_cancel": False, "reason": "TWS/App 手工单只读（请到 IBKR 处理）"}
+        msg = "TWS/App 手工单只读（请到 IBKR 处理）"
+        return {"can_amend": False, "can_cancel": False, "reason": msg, "amend_reason": msg, "cancel_reason": msg}
     if not can_act:
-        return {"can_amend": False, "can_cancel": False, "reason": "当前委托不可由本面板操作"}
+        msg = "当前委托不可由本面板操作"
+        return {"can_amend": False, "can_cancel": False, "reason": msg, "amend_reason": msg, "cancel_reason": msg}
     otype = str(order_type or "LMT").strip().upper()
     if otype in _NON_AMENDABLE_TYPES:
-        return {"can_amend": False, "can_cancel": True, "reason": f"{otype} 委托不支持改价，请撤单重下"}
+        msg = f"{otype} 委托不支持改价，请撤单重下"
+        return {"can_amend": False, "can_cancel": True, "reason": msg, "amend_reason": msg, "cancel_reason": ""}
     is_child_leg = int(parent_id or 0) > 0 or bool(str(oca_group or "").strip())
     if str(draft_state or "").upper() == "FILLED" and not (is_child_leg and int(ib_order_id or 0) > 0):
-        return {"can_amend": False, "can_cancel": True, "reason": "主单已成交"}
-    return {"can_amend": True, "can_cancel": True, "reason": ""}
+        msg = "主单已成交"
+        return {"can_amend": False, "can_cancel": True, "reason": msg, "amend_reason": msg, "cancel_reason": ""}
+    return {"can_amend": True, "can_cancel": True, "reason": "", "amend_reason": "", "cancel_reason": ""}
 
 
 def _draft(d, *, now=None, cfg=None, cushion=None) -> dict:

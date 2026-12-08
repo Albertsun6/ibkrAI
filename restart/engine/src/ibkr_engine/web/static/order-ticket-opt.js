@@ -300,11 +300,64 @@
     );
   }
 
+  function stockPricingQuickBarHtml(state, f2) {
+    if (state.secType !== "STK" || state.type === "MKT" || state.type === "MOC" || state.type === "OCA") return "";
+    var bid = Number(state.bid || 0);
+    var ask = Number(state.ask || 0);
+    var last = Number(state.last || 0);
+    var hasMid = bid > 0 && ask > 0 && ask >= bid;
+    var mid = hasMid ? Math.round(((bid + ask) / 2) * 100) / 100 : 0;
+    return '<div class="otoptq otstkq num">' +
+      '<span>买一 <b data-qpatch="bid">' + (bid > 0 ? f2(bid) : "--") + "</b></span>" +
+      '<span>卖一 <b data-qpatch="ask">' + (ask > 0 ? f2(ask) : "--") + "</b></span>" +
+      '<span>最新 <b data-qpatch="last">' + (last > 0 ? f2(last) : "--") + "</b></span>" +
+      '<button type="button" class="otqbtn" data-o="stkbid"' + (bid > 0 ? "" : " disabled") + ">买一</button>" +
+      '<button type="button" class="otqbtn" data-o="stkmid"' + (hasMid ? "" : " disabled") + ">中 " + (hasMid ? f2(mid) : "--") + "</button>" +
+      '<button type="button" class="otqbtn" data-o="stkask"' + (ask > 0 ? "" : " disabled") + ">卖一</button>" +
+      '<button type="button" class="otqbtn" data-o="stklast"' + (last > 0 ? "" : " disabled") + ">最新</button>" +
+      "</div>";
+  }
+
+  function buyingPowerRowHtml(state, fMoney) {
+    var exLiq = Number(state.excessLiquidity || 0);
+    var bp = Number(state.buyingPower || 0);
+    if (!(exLiq > 0 || bp > 0)) return "";
+    var parts = [];
+    if (exLiq > 0) parts.push("剩余流动 $" + fMoney(exLiq));
+    if (bp > 0) parts.push("购买力 $" + fMoney(bp));
+    return '<div class="otr otbp"><label>账户可用</label><div class="otc num"><span class="otbpv" data-d="bp">' + parts.join(" · ") + "</span></div></div>";
+  }
+
+  function patchLiveQuoteDom(el, state, f2, cls, fMoney, refPrice) {
+    if (!el) return;
+    var headPx = el.querySelector(".othead .otquote");
+    if (headPx) {
+      var tone = cls(state.chg != null ? state.chg : (state.pct != null ? state.pct : 0));
+      var pctTxt = state.pct != null && !isNaN(state.pct) ? "<small>" + (state.pct > 0 ? "+" : "") + Number(state.pct).toFixed(2) + "%</small>" : "";
+      headPx.className = "otquote num " + tone;
+      headPx.innerHTML = "<b>" + (state.last > 0 ? f2(state.last) : "--") + "</b>" + pctTxt;
+    }
+    var bEl = el.querySelector("[data-qpatch='bid']");
+    if (bEl) bEl.textContent = state.bid > 0 ? f2(state.bid) : "--";
+    var aEl = el.querySelector("[data-qpatch='ask']");
+    if (aEl) aEl.textContent = state.ask > 0 ? f2(state.ask) : "--";
+    var lEl = el.querySelector("[data-qpatch='last']");
+    if (lEl) lEl.textContent = state.last > 0 ? f2(state.last) : "--";
+    var totEl = el.querySelector("[data-d='tot']");
+    if (totEl) {
+      var mult = state.secType === "OPT" ? 100 : 1;
+      totEl.textContent = fMoney(Math.abs(refPrice() * state.qty * mult)) + " USD";
+    }
+  }
+
   window.IbkrOptionTicket = {
     stepSizeFor: stepSizeFor,
     roundOptionPrice: roundOptionPrice,
     qtyPresetsHtml: qtyPresetsHtml,
     pricingQuickBarHtml: pricingQuickBarHtml,
+    stockPricingQuickBarHtml: stockPricingQuickBarHtml,
+    buyingPowerRowHtml: buyingPowerRowHtml,
+    patchLiveQuoteDom: patchLiveQuoteDom,
     riskSnapshotHtml: riskSnapshotHtml,
     applyOptContextNonDestructive: applyOptContextNonDestructive,
     availCloseQty: availCloseQty,

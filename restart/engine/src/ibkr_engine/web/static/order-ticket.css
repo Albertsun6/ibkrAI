@@ -321,3 +321,11 @@ html[data-theme="dark"] .otmask {
 .rp-adv summary::-webkit-details-marker { display: none; }
 .rp-adv[open] summary { color: var(--c-text); border-style: solid; }
 .rp-tag-auto { background: rgba(48, 126, 242, .14); color: var(--c-trade-buy); font-weight: var(--fw-semibold); }
+.otenv { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: var(--fw-semibold); line-height: 1.5; white-space: nowrap; }
+.otenv.paper { background: rgba(48, 126, 242, .14); color: var(--c-trade-buy); }
+.otenv.live { background: rgba(217, 45, 32, .14); color: var(--c-down); }
+.otdh { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.otstkq { margin-bottom: 6px; }
+.otsllmt { display: flex; align-items: center; gap: 6px; margin-top: 4px; width: 100%; }
+.otsllmt > span { font-size: 12px; color: var(--c-text-2); white-space: nowrap; }
+.otack-err { background: rgba(217, 45, 32, .12); color: var(--c-down); border: 1px solid rgba(217, 45, 32, .35); font-weight: var(--fw-semibold); }

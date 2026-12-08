@@ -1793,6 +1793,8 @@
     return {
       symbol: sym,
       secType: opt ? "OPT" : "STK",
+      conId: Number(row.con_id || 0),
+      marketPrice: Number(row.mark_price || row.last || 0),
       expiry: opt ? exp : "",
       strike: opt ? st : 0,
       right: opt ? rt : "",

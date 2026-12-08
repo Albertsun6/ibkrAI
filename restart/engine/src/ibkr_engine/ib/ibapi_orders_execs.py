@@ -407,6 +407,14 @@ class IbapiOrdersExecsMixin:
         warn = str(getattr(order_state, "warningText", "") or "").strip()
         if warn and int(order_id or 0) > 0:
             self.note_order_message(int(order_id), warn)
+        self._note_order_ack_status(
+            int(order_id or 0),
+            status=merged.status,
+            limit_price=merged.limit_price,
+            aux_price=merged.aux_price,
+            qty=merged.qty,
+        )
+        self._notify_market_dirty(force=True)
 
     def _on_completed_order(self, contract: Any, order: Any, order_state: Any) -> None:
         oid = int(getattr(order, "orderId", 0) or 0)
@@ -424,6 +432,7 @@ class IbapiOrdersExecsMixin:
                 obs("completed", None, rec, False)
             except Exception:
                 log.exception("order observer completedOrder 失败")
+        self._notify_market_dirty(force=True)
 
     def _on_completed_orders_end(self) -> None:
         with self._lock:
@@ -494,6 +503,13 @@ class IbapiOrdersExecsMixin:
             int(merged.client_id or 0),
             merged.symbol,
             merged.status,
+        )
+        self._note_order_ack_status(
+            int(order_id or 0),
+            status=merged.status,
+            limit_price=merged.limit_price,
+            aux_price=merged.aux_price,
+            qty=merged.qty,
         )
         self._notify_market_dirty(force=True)
 

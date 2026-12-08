@@ -10,6 +10,19 @@
 
 
 
+
+## [1.1.0] - 2026-12-08
+
+### Added
+- **页面下单交易完整闭环与纸盘物理隔离**：新增 `trading/order_ack.py` 与独立纸盘启动脚本 `restart/engine/scripts/run-paper.sh`（`:8788` / `:4002` / `client_id=72` / `~/.ibkr-engine-paper`）；`paper` 模式强制校验网关连接及 `managedAccounts` 全为 `DU/DF` 模拟账号，支持 `paper_allow_non_live_quote` 盘外延时行情预览与 `IBKR_ENGINE_DISABLE_KEYCHAIN=1` 凭证隔离。
+
+### Fixed
+- **IBKR `10.50.2` Protobuf 与回执路由修复**：修正股票合约空 `multiplier`、`Decimal` 数量与市价单 `_UNSET_DOUBLE` 序列化问题；实现 `whatIf` 快速失败、`reqId`/`orderId` 冲突隔离、`202` 撤单不误标拒单、`PreSubmitted -> 201` 宽限窗捕获与 `399`/`404`/超时保底 `SUBMITTED`。
+- **状态机并发与账本防双算**：将 ACK 等待移出 `_CONFIRM_LOCK` 与订单行锁；新增 `record_pending_order_id` Write-Ahead 与前向恢复；`observe_execution` 按 `engine_client_id` 过滤并以 SQL `SUM(qty)` / `SUM(qty * price)` 汇总，消除 `orderStatus` + `execDetails` 双算。
+
+### Changed
+- **下单票据与弹窗交互升级**：展示 `模拟盘` / `实盘` 徽章、TIF 与购买力、快捷报价条及 `slPx` → `slLmt` 手改锁定；接入 `bus.subscribeSnapshot` 原地刷新报价；遇到 IB 拒单/错误保留确认窗并切为「`回票据修改`」；后端补齐 `child_outside_rth`、线程池卸荷及 `amend_reason`/`cancel_reason`。
+
 ## [1.0.3] - 2026-12-08
 
 ### Changed

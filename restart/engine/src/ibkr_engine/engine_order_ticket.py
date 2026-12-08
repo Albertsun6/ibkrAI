@@ -127,14 +127,38 @@ def order_ticket_status(rt: Any) -> dict:
     readonly = bool(rt.broker.readonly_status().confirmed)
     enabled = bool(rt.cfg.trading_enabled)
     from ibkr_engine.order_ticket import catalog
+    from ibkr_engine.trading.order_ack import paper_account_guard_error
 
+    paper_err = paper_account_guard_error(rt.cfg, rt.broker)
+    pnl = None
+    extra: dict[str, Any] = {}
+    try:
+        pnl = rt.broker.pnl() if rt.broker.is_connected() else None
+    except Exception:
+        pnl = None
+    fn_extra = getattr(rt.broker, "account_extra", None)
+    if callable(fn_extra):
+        try:
+            extra = dict(fn_extra() or {})
+        except Exception:
+            extra = {}
+    bp = extra.get("BuyingPower")
     body = catalog()
     body.update(
         {
             "ok": True,
             "trading_enabled": enabled,
             "readonly": readonly,
-            "can_transmit": enabled and not readonly,
+            "can_transmit": enabled and not readonly and not bool(paper_err),
+            "account_mode": str(getattr(rt.cfg, "account_mode", "paper") or "paper"),
+            "account_mode_zh": str(
+                getattr(rt.cfg, "account_mode_zh", "")
+                or ("模拟" if getattr(rt.cfg, "is_paper", True) else "真实")
+            ),
+            "paper_account_error": paper_err or "",
+            "net_liquidation": float(getattr(pnl, "net_liquidation", 0.0) or 0.0) if pnl is not None else 0.0,
+            "excess_liquidity": float(getattr(pnl, "excess_liquidity", 0.0) or 0.0) if pnl is not None else 0.0,
+            "buying_power": float(bp or 0.0) if bp not in (None, "") else 0.0,
         }
     )
     return body
@@ -1142,6 +1166,21 @@ def order_ticket_commit(
                 "sheet": prepared.sheet,
                 "message": "IB Gateway 处于只读模式，禁止提交（不写入草稿）",
                 "toast": "Gateway 只读模式",
+            }
+        from ibkr_engine.trading.order_ack import paper_account_guard_error
+
+        paper_err = paper_account_guard_error(rt.cfg, rt.order_client or rt.broker)
+        if paper_err:
+            return {
+                "ok": False,
+                "placed": False,
+                "status": "rejected",
+                "status_code": 403,
+                "confirmation_waived": False,
+                "draft_id": "",
+                "sheet": prepared.sheet,
+                "message": paper_err,
+                "toast": "模拟盘账号校验拦截",
             }
         try:
             draft = write_ticket_draft(rt, prepared, client_nonce=nonce, raw=commit_source_raw)

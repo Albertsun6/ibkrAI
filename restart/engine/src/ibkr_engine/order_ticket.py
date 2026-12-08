@@ -406,6 +406,7 @@ class PreparedTicket:
     outside_rth: bool
     notional: float
     commission: float
+    child_outside_rth: bool = False
     legs: list[dict[str, Any]] = field(default_factory=list)
     sheet: dict[str, Any] = field(default_factory=dict)
     gap_warning_zh: str = ""
@@ -1379,6 +1380,7 @@ def prepare_ticket(
             stop_price=None,
             tif=tif,
             outside_rth=outside,
+            child_outside_rth=child_out,
             notional=notional,
             commission=commission,
             legs=legs,

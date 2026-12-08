@@ -230,7 +230,9 @@ def test_all_eight_order_types_commit_and_bottom_order_actions(engine, fake):
 
     live = _live_orders(gateway)
     assert [o.orderType for o in live] == ["MKT", "STP", "TRAIL", "TRAIL LIMIT", "MOC", "LOC"]
-    assert live[0].lmtPrice == 0.0 and live[0].outsideRth is False
+    from ibkr_engine.trading.submit import _UNSET_DOUBLE
+
+    assert float(live[0].lmtPrice) == _UNSET_DOUBLE and live[0].outsideRth is False
     assert live[1].auxPrice == 175.0
     assert live[2].trailingPercent == 3.0
     assert live[3].auxPrice == 2.5 and live[3].trailStopPrice == 182.0 and live[3].lmtPriceOffset == -0.15
