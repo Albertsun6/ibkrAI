@@ -323,6 +323,13 @@
     setHtml("status-banners", parts.join(""));
   }
 
+  function moneyTotalHtml(n, signed) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtTruncMoneyHtml) {
+      return window.DeskCore.fmtTruncMoneyHtml(n, { trunc: true, signed: !!signed, tipPrefix: "精确值 " });
+    }
+    return esc(money(n));
+  }
+
   function renderCards(snap) {
     var pnl = snap.pnl || {};
     var st = snap.status || {};
@@ -330,16 +337,16 @@
     var extra = [];
     if (pnl.updated_at) extra.push(pnl.updated_at);
     if (pnl.account_asof) extra.push("asof " + pnl.account_asof);
-    setText("card-nlv", money(pnl.net_liquidation));
+    setHtml("card-nlv", moneyTotalHtml(pnl.net_liquidation, false));
     setText("card-nlv-stamp", stampLine(stamps, "account", extra.join(" · ")));
-    setText("pnl-daily", money(pnl.daily));
+    setHtml("pnl-daily", moneyTotalHtml(pnl.daily, true));
     var pct = pct100(pnl.daily_pct);
-    setText(
+    setHtml(
       "pnl-daily-detail",
-      (pct == null ? "数据不足" : pct + "%") + " · 已实现 " + money(pnl.realized) + " · 未实现 " + money(pnl.unrealized)
+      esc(pct == null ? "数据不足" : pct + "%") + " · 已实现 " + moneyTotalHtml(pnl.realized, true) + " · 未实现 " + moneyTotalHtml(pnl.unrealized, true)
     );
     setText("pnl-daily-stamp", (pnl.daily_pct_note || "") + " · " + ((stamps.pnl && stamps.pnl.cadence) || ""));
-    setText("card-excess", money(pnl.excess_liquidity));
+    setHtml("card-excess", moneyTotalHtml(pnl.excess_liquidity, false));
     setText("card-excess-stamp", stampLine(stamps, "account", pnl.updated_at || ""));
     var cush = pct100(pnl.cushion);
     var margin = $("card-margin");
@@ -347,9 +354,9 @@
       margin.className = "num sev-" + (pnl.severity_level || "ok");
       margin.textContent = cush == null ? "—" : cush + "%";
     }
-    setText(
+    setHtml(
       "card-margin-detail",
-      "初始 " + money(pnl.init_margin) + " · 维持 " + money(pnl.maint_margin) + " · " + (pnl.severity_level || "")
+      "初始 " + moneyTotalHtml(pnl.init_margin, false) + " · 维持 " + moneyTotalHtml(pnl.maint_margin, false) + " · " + esc(pnl.severity_level || "")
     );
     setText("card-margin-stamp", (snap.cushion_thresholds && snap.cushion_thresholds.phrase) || "");
     setText("pending-n", String(st.pending_confirm == null ? 0 : st.pending_confirm));
@@ -959,11 +966,11 @@
             '</td><td class="mono">' +
             money(e.price) +
             '</td><td class="mono">' +
-            (e.proceeds == null ? "—" : money(e.proceeds)) +
+            (e.proceeds == null ? "—" : moneyTotalHtml(e.proceeds, false)) +
             "</td><td>" +
             (e.commission == null ? "—" : money(e.commission)) +
             "</td><td>" +
-            (e.realized_pnl == null ? "—" : money(e.realized_pnl)) +
+            (e.realized_pnl == null ? "—" : moneyTotalHtml(e.realized_pnl, true)) +
             "</td><td>" +
             esc(e.exchange || "—") +
             "</td><td>" +
@@ -992,9 +999,9 @@
       el.textContent = cush == null ? "—" : cush + "%";
     }
     setText("risk-cushion-detail", "HighestSeverity " + (pnl.highest_severity || "—") + " · 档位 " + (pnl.severity_level || ""));
-    setText("risk-excess", money(pnl.excess_liquidity));
-    setText("risk-init", money(pnl.init_margin));
-    setText("risk-maint", money(pnl.maint_margin));
+    setHtml("risk-excess", moneyTotalHtml(pnl.excess_liquidity, false));
+    setHtml("risk-init", moneyTotalHtml(pnl.init_margin, false));
+    setHtml("risk-maint", moneyTotalHtml(pnl.maint_margin, false));
     if (st.ib_alarms && st.ib_alarms.length) {
       setHtml(
         "risk-alarms",

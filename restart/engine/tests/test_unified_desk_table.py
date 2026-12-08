@@ -25,7 +25,8 @@ def test_desk_tables_api_roundtrip_and_reset(engine):
     body0 = r0.json()
     assert body0["ok"] is True
     assert set(body0["tables"].keys()) == {"positions", "picks", "orders", "screener", "ledger_attr"}
-    assert body0["tables"]["positions"]["trunc_int"] is False
+    assert body0["tables"]["positions"]["trunc_int"] is True
+    assert body0["tables"]["positions"]["trunc_v"] == 2
     assert body0["tables"]["positions"]["group_by"] == "flat"
     assert body0["tables"]["positions"]["hide_locked"] is True
 
@@ -75,7 +76,7 @@ def test_desk_tables_api_roundtrip_and_reset(engine):
     r_rst = client.post("/api/desk-tables/positions/reset")
     assert r_rst.status_code == 200
     assert r_rst.json()["config"]["preset"] == "standard"
-    assert r_rst.json()["config"]["trunc_int"] is False
+    assert r_rst.json()["config"]["trunc_int"] is True
     assert r_rst.json()["config"]["group_by"] == "flat"
     assert r_rst.json()["config"]["hide_locked"] is True
 
@@ -186,10 +187,15 @@ if (el("books-tb").innerHTML.indexOf("wt-bar") < 0) throw new Error("expected wt
 if (el("pos-overview").innerHTML.indexOf("pos-alloc-bar") < 0) throw new Error("expected pos-alloc-bar");
 if (el("books-tabs").innerHTML.indexOf("按标的") < 0) throw new Error("expected underlying toggle");
 
-// 2) 开启隐藏分位取整
-DT.setState("positions", { trunc_int: true }, DB.posSchema);
-if (el("books-tb").innerHTML.indexOf("trunc-num") < 0) throw new Error("expected trunc-num class");
-if (el("books-tb").innerHTML.indexOf("精确值 3.9862") < 0) throw new Error("expected exact tooltip for 3.9862");
+// 2) 默认开启总额整数截断：持仓数量保留完整碎股 3.9862，金额列截断并带 trunc-num 与精确值气泡
+if (el("books-tb").innerHTML.indexOf("trunc-num") < 0) throw new Error("expected trunc-num class by default");
+if (el("books-tb").innerHTML.indexOf("精确值 300.96") < 0) throw new Error("expected exact tooltip for market_value 300.96");
+if (el("books-tb").innerHTML.indexOf("3.9862") < 0) throw new Error("expected qty 3.9862 to stay full precision");
+DT.setState("positions", { trunc_int: false, trunc_v: 2 }, DB.posSchema);
+if (el("books-tb").innerHTML.indexOf("300.96") < 0 || el("books-tb").innerHTML.indexOf("trunc-num") >= 0) {
+  throw new Error("expected full decimals when trunc_int=false");
+}
+DT.setState("positions", { trunc_int: true, trunc_v: 2 }, DB.posSchema);
 
 // 3) 切换风控全景预设 & 期权 Greeks 预设
 DT.applyPreset("positions", "risk", DB.posSchema);

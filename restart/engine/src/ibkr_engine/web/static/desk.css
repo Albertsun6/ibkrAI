@@ -2496,8 +2496,29 @@ html.stock-simple #vStock .shead .spct { flex: none; }
 }
 .wt-tx { position: relative; z-index: 1; }
 .trunc-num {
-  border-bottom: 1px dashed var(--c-text-3);
-  cursor: help;
+  position: relative;
+  display: inline-block;
+  cursor: default;
+}
+.trunc-num::after {
+  content: "";
+  position: absolute;
+  top: 0.12em;
+  right: -5px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.62;
+  pointer-events: none;
+}
+.pos-ov .trunc-num,
+.sb-card .trunc-num,
+.sb-subbar .trunc-num,
+.dp-pos .trunc-num,
+.ot .trunc-num,
+.cards .trunc-num {
+  margin-right: 5px;
 }
 .pos-alloc {
   margin-top: 10px;

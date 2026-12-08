@@ -148,6 +148,69 @@
     return cur + abs;
   }
 
+  function fmtTruncMoneyParts(value, opts) {
+    var o = opts || {};
+    var n = num(value);
+    if (n === null) return { shown: MISSING, exact: "", hasFrac: false, tone: "", whole: null };
+    var trunc = o.trunc !== false;
+    var signed = !!o.signed;
+    var cur = o.currency || "";
+    var minus = o.minusChar || "-";
+    var clean = Math.round(n * 1e8) / 1e8;
+    if (Math.abs(clean) < 1e-8) clean = 0;
+    if (Math.abs(clean - Math.round(clean)) < 1e-6) clean = Math.round(clean);
+    var centsDiff = Math.abs(clean * 100 - Math.round(clean * 100));
+    var maxDig = centsDiff > 1e-4 ? 4 : 2;
+    var absExact = Math.abs(clean).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: maxDig });
+    var exact = clean < 0 ? minus + cur + absExact : (signed && clean > 0 ? "+" + cur + absExact : cur + absExact);
+    var whole = clean < 0 ? Math.ceil(clean) : Math.floor(clean);
+    if (whole === 0) whole = 0;
+    var hasFrac = trunc && Math.abs(clean - whole) >= 1e-6;
+    var shown;
+    if (!trunc) {
+      shown = exact;
+    } else if (whole === 0) {
+      shown = cur + "0";
+    } else {
+      var absInt = Math.abs(whole).toLocaleString("en-US");
+      shown = whole < 0 ? minus + cur + absInt : (signed && whole > 0 ? "+" + cur + absInt : cur + absInt);
+    }
+    var toneVal;
+    if (trunc && o.zeroNeutral !== false && whole === 0) {
+      toneVal = "";
+    } else {
+      toneVal = clean > 0 ? "up" : (clean < 0 ? "down" : "");
+    }
+    return { shown: shown, exact: exact, hasFrac: hasFrac, tone: toneVal, whole: whole };
+  }
+
+  function fmtTruncMoneyHtml(value, opts) {
+    var o = opts || {};
+    var parts = fmtTruncMoneyParts(value, o);
+    var clsList = [];
+    if (o.cls) clsList.push(String(o.cls).trim());
+    if (o.autoTone && parts.tone) clsList.push((o.tonePrefix || "") + parts.tone);
+    if (parts.hasFrac) clsList.push("trunc-num");
+    var clsStr = clsList.filter(Boolean).join(" ");
+    var tipText = "";
+    if (o.tipText) {
+      tipText = String(o.tipText);
+    } else if (parts.hasFrac) {
+      var prefix = o.tipPrefix != null ? o.tipPrefix : "精确值 ";
+      tipText = prefix + parts.exact + (o.tipSuffix || "");
+    } else if (o.alwaysTip && parts.exact) {
+      var p2 = o.tipPrefix != null ? o.tipPrefix : "精确值 ";
+      tipText = p2 + parts.exact + (o.tipSuffix || "");
+    }
+    var body = esc(parts.shown) + (o.suffix ? esc(o.suffix) : "");
+    if (!clsStr && !tipText) return body;
+    return "<span"
+      + (clsStr ? ' class="' + esc(clsStr) + '"' : "")
+      + (tipText ? ' data-tip="' + esc(tipText) + '"' : "")
+      + (tipText && o.withTitle ? ' title="' + esc(tipText) + '"' : "")
+      + ">" + body + "</span>";
+  }
+
   function fmtSigned(value, digits) {
     var n = num(value);
     if (n === null) return MISSING;
@@ -514,6 +577,14 @@
       var attr = src.attributes[i];
       if (dst.getAttribute(attr.name) !== attr.value) dst.setAttribute(attr.name, attr.value);
     }
+    if (typeof document !== "undefined" && document.getElementById) {
+      var tipEl = document.getElementById("tipx");
+      if (tipEl && tipEl._for === dst && tipEl.classList && tipEl.classList.contains("on")) {
+        var nextTip = dst.getAttribute("data-tip") || "";
+        if (nextTip) tipEl.textContent = nextTip;
+        else tipEl.classList.remove("on");
+      }
+    }
     if (flash.length && dst.classList) {
       for (i = 0; i < flash.length; i += 1) dst.classList.add(flash[i]);
     }
@@ -704,6 +775,8 @@
     fmtFixed: fmtFixed,
     fmtVol: fmtVol,
     fmtMoney: fmtMoney,
+    fmtTruncMoneyParts: fmtTruncMoneyParts,
+    fmtTruncMoneyHtml: fmtTruncMoneyHtml,
     fmtSigned: fmtSigned,
     fmtPct: fmtPct,
     fmtQty: fmtQty,
