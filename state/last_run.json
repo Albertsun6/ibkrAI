@@ -4308,7 +4308,7 @@
   "christmas": "2026-12-25 closed"
  },
  "last_intraday_news_report_commit": "b588a4464a6cf8d2ba652757bad644263640b648",
- "intraday_news_state_body": "6de939567b23f58c66e5aba7300529f41002bac7",
+ "intraday_news_state_body": "557821571341d917f6daae02cc6fd6a37bcd30df",
  "intraday_news_tip_body": "a80805477ae28d143f82c66202c0981cb2d6b545",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
  "intraday_news_tip": "e32b03ad4a435640dea5a91069db717d9028f01b",
@@ -5513,6 +5513,7 @@
   "late_seconds": 358.237,
   "lateMinutes": 0,
   "report_path": "reports/2026-12-08/intraday-news.md",
-  "report_commit": "b588a4464a6cf8d2ba652757bad644263640b648"
+  "report_commit": "b588a4464a6cf8d2ba652757bad644263640b648",
+  "state_body": "557821571341d917f6daae02cc6fd6a37bcd30df"
  }
 }
