@@ -29,11 +29,23 @@
   var posDetailOpen = false;
   var posDetailSym = "";
   var rowClickTimer = null;
+  var wsSnapSeq = 0;
+  var archiveReqSeq = 0;
+  var lastRowKeys = [];
+  var hoverSortDeferred = false;
   var collapsedGroups = {};
   var posRowOrder = [];
+  function canonicalRowKey(k) {
+    if (window.DeskCore && DeskCore.canonicalPosKey) return DeskCore.canonicalPosKey(k);
+    var s = String(k || "");
+    if (s.indexOf("OPT|") !== 0) return s;
+    var p = s.split("|");
+    if (p.length >= 5) { p[2] = p[2].replace(/-/g, ""); if (p[3] !== "" && isFinite(Number(p[3]))) p[3] = String(Number(p[3])); }
+    return p.join("|");
+  }
   try {
     var savedPosOrd = JSON.parse(localStorage.getItem("desk.posRowOrder") || "[]");
-    if (Array.isArray(savedPosOrd)) posRowOrder = savedPosOrd.filter(function (x) { return typeof x === "string" && x; });
+    if (Array.isArray(savedPosOrd)) posRowOrder = savedPosOrd.filter(function (x) { return typeof x === "string" && x; }).map(canonicalRowKey);
   } catch (err) { posRowOrder = []; }
   var sortState = {
     positions: posRowOrder.length ? { key: "", dir: 0, mode: "val" } : { key: "mv", dir: -1, mode: "val" },
@@ -70,15 +82,21 @@
   var ordStatuses = ordHelper() ? ordHelper().loadStatusFilter() : [];
 
   function fetchArchiveRows() {
+    var reqSeq = ++archiveReqSeq;
     var url = "/api/orders/archive?status=" + encodeURIComponent(ordArchiveStatus || "")
       + "&source=" + encodeURIComponent(ordArchiveSource || "");
     fetch(url, { credentials: "same-origin" })
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (body) {
+        if (reqSeq !== archiveReqSeq || openId !== "orders" || ordMode !== "archive") return;
         ordArchiveRows = (body && Array.isArray(body.rows)) ? body.rows : [];
         render();
       })
-      .catch(function () { ordArchiveRows = []; render(); });
+      .catch(function () {
+        if (reqSeq !== archiveReqSeq || openId !== "orders" || ordMode !== "archive") return;
+        ordArchiveRows = [];
+        render();
+      });
   }
 
   function cleanSymbol(raw) {
@@ -435,12 +453,13 @@
     }
   }
 
-  function applyQuotes(body) {
+  function applyQuotes(body, precomputed) {
     if (!body) return;
     var engine = dt();
+    var res = null;
     var flashes = [];
     if (engine && engine.ingestQuotes) {
-      var res = engine.ingestQuotes(body, live);
+      res = engine.ingestQuotes(body, live, precomputed);
       flashes = res.flashes || [];
     } else {
       (body.rows || []).forEach(function (row) {
@@ -458,14 +477,18 @@
       });
     }
     if (!openId) return;
-    if (body.book && posDetailOpen && window.DeskPanel && DeskPanel.updateSharedDetailBook) {
-      DeskPanel.updateSharedDetailBook(body.book);
+    var handled = !!(precomputed && precomputed._handledByDeskPanel);
+    if (posDetailOpen && !handled) {
+      if (body.book && window.DeskPanel && DeskPanel.updateSharedDetailBook) {
+        DeskPanel.updateSharedDetailBook(body.book);
+      }
+      var detChanged = !res || res.bboChanged || !res.changedSymbols || (posDetailSym && res.changedSymbols[posDetailSym]);
+      var detailQ = posDetailSym ? ((engine && engine.getQuote ? engine.getQuote(posDetailSym) : null) || live[posDetailSym]) : null;
+      if (posDetailSym && detailQ && detChanged && window.DeskPanel && DeskPanel.updateSharedDetailQuote) {
+        DeskPanel.updateSharedDetailQuote(posDetailSym, detailQ);
+      }
     }
-    var detailQ = posDetailSym ? ((engine && engine.getQuote ? engine.getQuote(posDetailSym) : null) || live[posDetailSym]) : null;
-    if (posDetailOpen && posDetailSym && detailQ && window.DeskPanel && DeskPanel.updateSharedDetailQuote) {
-      DeskPanel.updateSharedDetailQuote(posDetailSym, detailQ);
-    }
-    if (openId === "positions") {
+    if (openId === "positions" && (!res || res.anyChanged || flashes.length)) {
       renderBody();
       flashes.forEach(function (item) { flashBooksCell(item.symbol, item.dir); });
     }
@@ -919,12 +942,19 @@
   }
 
   function rowKeyOf(row) {
-    if (!row || row.is_total || row._isGroup) return "";
+    if (!row || row.is_total) return "";
     var sym = cleanSymbol(row.symbol);
+    if (row._isGroup) return "GRP|" + (sym || row.symbol || "");
+    if (row.exec_id) return "EXEC|" + String(row.exec_id);
+    if (row.ib_order_id != null || row.perm_id != null || row.draft_id) {
+      return "ORD|" + (row.perm_id || "") + "|" + (row.ib_order_id || "") + "|" + (row.draft_id || "") + "|" + sym;
+    }
     if (!sym) return "";
     if (isOption(row)) {
       var exp = String(row.expiry || "").replace(/-/g, "");
-      var st = row.strike != null ? String(row.strike) : "";
+      var st = (window.DeskCore && DeskCore.canonicalOptStrike)
+        ? DeskCore.canonicalOptStrike(row.strike)
+        : (row.strike != null && row.strike !== "" && isFinite(Number(row.strike)) ? String(Number(row.strike)) : "");
       var rt = String(row.right || "").toUpperCase().slice(0, 1);
       return "OPT|" + sym + "|" + exp + "|" + st + "|" + rt;
     }
@@ -1021,20 +1051,21 @@
   if (dt()) {
     dt().register("positions", POS_SCHEMA);
     dt().register("orders", ORD_SCHEMA);
-    dt().subscribe("positions", function () { if (openId === "positions") { renderOverview(); renderTabs(); renderHead(); renderBody(); syncLines(); } });
-    dt().subscribe("orders", function () { if (openId === "orders") { renderHead(); renderBody(); } });
+    dt().subscribe("positions", function () { if (openId === "positions") { renderOverview(); renderTabs(); renderHead(); renderBody({ forceReorder: true }); syncLines(); } });
+    dt().subscribe("orders", function () { if (openId === "orders") { renderHead(); renderBody({ forceReorder: true }); } });
+  }
+
+  function allCatalogColumns() {
+    if (openId === "orders") return orderCatalog();
+    return positionCatalog(null, !!(posTableState().trunc_int));
   }
 
   function columns() {
     var engine = dt();
-    if (openId === "orders") {
-      var ordAll = orderCatalog();
-      return engine ? engine.visibleColumns(ordAll, ordTableState()) : ordAll;
-    }
-    var st = posTableState();
-    var allPos = positionCatalog(null, !!st.trunc_int);
-    if (engine) return engine.visibleColumns(allPos, st);
-    return allPos.filter(function (c) { return POS_STANDARD_COLS.indexOf(c.k) >= 0; });
+    var allCols = allCatalogColumns();
+    if (openId === "orders") return engine ? engine.visibleColumns(allCols, ordTableState()) : allCols;
+    if (engine) return engine.visibleColumns(allCols, posTableState());
+    return allCols.filter(function (c) { return POS_STANDARD_COLS.indexOf(c.k) >= 0; });
   }
 
   function holdingsHtml(rows, quoteFor) {
@@ -1058,26 +1089,29 @@
     }).join("") + "</tr></thead><tbody>" + body + "</tbody></table>";
   }
 
+  function cmpPosTie(a, b) {
+    var ka = rowKeyOf(a);
+    var kb = rowKeyOf(b);
+    return ka < kb ? -1 : (ka > kb ? 1 : 0);
+  }
+
   function applyPosManualOrder(rows) {
     if (!posRowOrder.length) return rows.slice();
     var rank = {};
-    posRowOrder.forEach(function (k, idx) { rank[k] = idx; });
+    posRowOrder.forEach(function (k, idx) { rank[canonicalRowKey(k)] = idx; });
     return rows.slice().sort(function (a, b) {
-      var ka = rowKeyOf(a);
-      var kb = rowKeyOf(b);
-      var ra = Object.prototype.hasOwnProperty.call(rank, ka) ? rank[ka] : 1e9;
-      var rb = Object.prototype.hasOwnProperty.call(rank, kb) ? rank[kb] : 1e9;
-      return ra - rb;
+      var ka = rowKeyOf(a), kb = rowKeyOf(b);
+      var ha = Object.prototype.hasOwnProperty.call(rank, ka), hb = Object.prototype.hasOwnProperty.call(rank, kb);
+      if (ha && hb) return rank[ka] - rank[kb];
+      if (ha !== hb) return ha ? -1 : 1;
+      var ma = a.market_value == null ? -1e18 : Number(a.market_value), mb = b.market_value == null ? -1e18 : Number(b.market_value);
+      return ma !== mb ? mb - ma : cmpPosTie(a, b);
     });
   }
 
   function moveKeyForPosRow(row) {
     if (!row || row.is_total) return "";
-    if (row._isGroup) {
-      var gs = cleanSymbol(row.symbol);
-      return gs ? "GRP|" + gs : "";
-    }
-    return rowKeyOf(row);
+    return row._isGroup ? (cleanSymbol(row.symbol) ? "GRP|" + cleanSymbol(row.symbol) : "") : rowKeyOf(row);
   }
 
   function movePositionRow(mvKey, delta) {
@@ -1122,20 +1156,30 @@
     renderBody();
   }
 
-  function sorted(rows) {
-    var cols = columns();
-    var st = sortState[openId] || { key: "", dir: 0, mode: "val" };
-    var col = null;
-    cols.forEach(function (item) { if (item.k === st.key) col = item; });
+  function sorted(rows, opts) {
+    var st = sortState[openId] || { key: "", dir: 0, mode: "val" }, col = null;
+    allCatalogColumns().forEach(function (item) { if (item.k === st.key) col = item; });
+    var hovering = !(opts && opts.forceReorder) && openId === "positions" && lastRowKeys.length
+      && window.DeskCore && DeskCore.isTableHovering && DeskCore.isTableHovering($("books-tb"));
+    if (hovering && col && st.dir) {
+      hoverSortDeferred = true;
+      var rank = {};
+      lastRowKeys.forEach(function (k, idx) { rank[k] = idx; });
+      return rows.slice().sort(function (a, b) {
+        var ra = Object.prototype.hasOwnProperty.call(rank, rowKeyOf(a)) ? rank[rowKeyOf(a)] : 1e9;
+        var rb = Object.prototype.hasOwnProperty.call(rank, rowKeyOf(b)) ? rank[rowKeyOf(b)] : 1e9;
+        return ra !== rb ? ra - rb : cmpPosTie(a, b);
+      });
+    }
+    hoverSortDeferred = false;
     if (!col || !st.dir) return openId === "positions" ? applyPosManualOrder(rows) : rows.slice();
     var engine = dt();
-    if (engine) return engine.sortRows(rows, col, st);
+    if (engine) return engine.sortRows(rows, col, st, rowKeyOf);
     var dir = st.dir;
     return rows.slice().sort(function (a, b) {
-      var av = col.sort(a);
-      var bv = col.sort(b);
-      if (typeof av === "number" && typeof bv === "number") return (av - bv) * dir;
-      return String(av).localeCompare(String(bv)) * dir;
+      var av = col.sort(a), bv = col.sort(b);
+      var cmp = (typeof av === "number" && typeof bv === "number") ? (av - bv) * dir : String(av).localeCompare(String(bv)) * dir;
+      return cmp !== 0 ? cmp : cmpPosTie(a, b);
     });
   }
 
@@ -1330,84 +1374,83 @@
   }
 
   function rowHtml(row, cols, tblState, extraCls) {
-    var leftOff = 0;
-    var trCls = [];
+    var leftOff = 0, trCls = [];
     if (extraCls) trCls.push(extraCls);
     if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) trCls.push("sel");
     var rk = rowKeyOf(row);
-    var actTd = openId === "positions"
-      ? '<td data-k="act" class="l picks-act" style="width:' + POS_ACT_WIDTH + "px;min-width:" + POS_ACT_WIDTH + 'px">' + posRowActionsHtml(row) + "</td>"
-      : "";
+    var actTd = openId === "positions" ? '<td data-k="act" class="l picks-act" style="width:' + POS_ACT_WIDTH + "px;min-width:" + POS_ACT_WIDTH + 'px">' + posRowActionsHtml(row) + "</td>" : "";
     return '<tr data-symbol="' + esc(row.symbol || "") + '"' + (rk ? ' data-row-key="' + esc(rk) + '"' : "") + (isOption(row) ? ' data-opt="1"' : "") + (trCls.length ? ' class="' + trCls.join(" ") + '"' : "") + ">" + cols.map(function (col) {
-      var cls = [];
-      if (col.l) cls.push("l");
-      else cls.push("num");
+      var cls = [col.l ? "l" : "num"];
       if (col.stk) cls.push("stk", "s" + col.stk);
-      var w = colWidthPx(col, tblState);
-      var styleParts = ["width:" + w + "px", "min-width:" + w + "px"];
-      if (col.stk) {
-        styleParts.push("left:" + leftOff + "px");
-        leftOff += w;
-      }
-      return '<td data-k="' + esc(col.k) + '"' + (cls.length ? ' class="' + cls.join(" ") + '"' : "") + ' style="' + styleParts.join(";") + '">' + col.html(row) + "</td>";
+      var w = colWidthPx(col, tblState), styleParts = ["width:" + w + "px", "min-width:" + w + "px"];
+      if (col.stk) { styleParts.push("left:" + leftOff + "px"); leftOff += w; }
+      return '<td data-k="' + esc(col.k) + '" class="' + cls.join(" ") + '" style="' + styleParts.join(";") + '">' + col.html(row) + "</td>";
     }).join("") + actTd + "</tr>";
   }
 
-  function renderBody() {
+  function writeBooksBody(body, html, opts) {
+    if (window.DeskCore && DeskCore.patchTableBody) return DeskCore.patchTableBody(body, html, opts);
+    if ((opts && opts.force) || body._lastHtml !== html) { body._lastHtml = html; body.innerHTML = html; }
+  }
+
+  function renderBody(opts) {
     var body = $("books-tb");
     if (!body || !openId) return;
     if (openId === "orders" && ordMode === "archive" && ordHelper()) {
-      body.innerHTML = ordHelper().archiveBodyHtml(ordArchiveRows, query);
+      writeBooksBody(body, ordHelper().archiveBodyHtml(ordArchiveRows, query), opts);
       return;
     }
     if (openId === "orders" && ordMode === "fills" && ordHelper()) {
-      body.innerHTML = ordHelper().fillsBodyHtml(fillsSource(), query);
+      writeBooksBody(body, ordHelper().fillsBodyHtml(fillsSource(), query), opts);
       return;
     }
     var cols = columns();
     if (openId === "positions") ensurePosMetrics(cols);
     var tblState = tableStateFor(openId);
-    var baseRows = sorted(filtered(source()));
+    var baseRows = sorted(filtered(source()), opts);
     var displayRows = (openId === "positions" && tblState && tblState.group_by === "underlying") ? groupedRows(baseRows) : baseRows;
+    lastRowKeys = displayRows.map(function (r) { return rowKeyOf(r); }).filter(Boolean);
     var allDisplay = displayRows.slice();
-    if (openId === "positions" && baseRows.length) {
-      allDisplay.push(positionTotal(baseRows));
-    }
+    if (openId === "positions" && baseRows.length) allDisplay.push(positionTotal(baseRows));
     var engine = dt();
-    if (engine && engine.renderBodyHtml) {
-      body.innerHTML = engine.renderBodyHtml(allDisplay, cols, tblState, {
-        colWidth: function (col, state) { return colWidthPx(col, state); },
-        rowAttrs: function (row) {
-          var cls = [];
-          if (row.is_total) cls.push("tot");
-          else if (row._isGroup) cls.push("grp-parent");
-          else if (row._isChild) cls.push("grp-child");
-          if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) cls.push("sel");
-          return {
-            symbol: row.symbol || "",
-            rowKey: rowKeyOf(row),
-            isOption: isOption(row),
-            className: cls.join(" ")
-          };
-        },
-        renderCell: function (row, col) {
-          return { html: col.html(row) };
-        },
-        rightCol: openId === "positions"
-          ? { k: "act", w: POS_ACT_WIDTH, cls: "l picks-act", html: posRowActionsHtml }
-          : null
-      });
-      return;
-    }
-    var html = displayRows.map(function (row) {
-      var cls = row._isGroup ? "grp-parent" : (row._isChild ? "grp-child" : "");
-      return rowHtml(row, cols, tblState, cls);
-    }).join("");
-    if (openId === "positions" && baseRows.length) {
-      var total = positionTotal(baseRows);
-      html += rowHtml(total, cols, tblState, "tot");
-    }
-    body.innerHTML = html;
+    var bodyHtml = (engine && engine.renderBodyHtml)
+      ? engine.renderBodyHtml(allDisplay, cols, tblState, {
+          colWidth: function (col, state) { return colWidthPx(col, state); },
+          rowAttrs: function (row) {
+            var cls = [];
+            if (row.is_total) cls.push("tot");
+            else if (row._isGroup) cls.push("grp-parent");
+            else if (row._isChild) cls.push("grp-child");
+            if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) cls.push("sel");
+            return { symbol: row.symbol || "", rowKey: rowKeyOf(row), isOption: isOption(row), className: cls.join(" ") };
+          },
+          renderCell: function (row, col) { return { html: col.html(row) }; },
+          rightCol: openId === "positions" ? { k: "act", w: POS_ACT_WIDTH, cls: "l picks-act", html: posRowActionsHtml } : null
+        })
+      : allDisplay.map(function (row) {
+          var cls = row.is_total ? "tot" : (row._isGroup ? "grp-parent" : (row._isChild ? "grp-child" : ""));
+          return rowHtml(row, cols, tblState, cls);
+        }).join("");
+    writeBooksBody(body, bodyHtml, opts);
+  }
+
+  function paintBooksSelection(sym) {
+    var tb = $("books-tb");
+    if (tb && tb.querySelectorAll) tb.querySelectorAll("tr[data-symbol]").forEach(function (tr) {
+      if (tr.classList) tr.classList.toggle("sel", !!sym && !tr.classList.contains("tot") && cleanSymbol(tr.getAttribute("data-symbol")) === sym);
+    });
+  }
+
+  function buildPositionSeed(clean) {
+    if (live[clean]) return live[clean];
+    var stk = (positions() || []).filter(function (r) { return r && !r.is_total && !isOption(r) && cleanSymbol(r.symbol) === clean && Number(r.market_price) > 0; })[0];
+    if (!stk) return null;
+    var qn = Number(stk.qty || 0);
+    return {
+      _seedOnly: true, last: Number(stk.market_price), delayed: !!stk.delayed,
+      pct: stk.daily_pnl_pct != null && isFinite(Number(stk.daily_pnl_pct)) ? Number(stk.daily_pnl_pct) * 100 : null,
+      chg: stk.daily_position_pnl != null && isFinite(Number(stk.daily_position_pnl)) && Math.abs(qn) > 1e-9 ? Number(stk.daily_position_pnl) / qn : null
+    };
   }
 
   function openBooksDetail(sym, rowInfo) {
@@ -1430,29 +1473,10 @@
     if (side.style) side.style.width = booksSideW + "px";
     side.classList.add("on");
     if (split) split.hidden = false;
-    var seed = live[clean] || null;
-    if (!seed) {
-      var posList = positions() || [];
-      var stk = posList.filter(function (r) {
-        return r && !r.is_total && !isOption(r) && cleanSymbol(r.symbol) === clean && Number(r.market_price) > 0;
-      })[0];
-      if (stk) {
-        var stkQty = Number(stk.qty || 0);
-        seed = {
-          _seedOnly: true,
-          last: Number(stk.market_price),
-          pct: stk.daily_pnl_pct != null && isFinite(Number(stk.daily_pnl_pct)) ? Number(stk.daily_pnl_pct) * 100 : null,
-          chg: stk.daily_position_pnl != null && isFinite(Number(stk.daily_position_pnl)) && Math.abs(stkQty) > 1e-9
-            ? Number(stk.daily_position_pnl) / stkQty
-            : null,
-          delayed: !!stk.delayed
-        };
-      }
-    }
-    DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, seed);
+    DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, buildPositionSeed(clean));
     syncToolbar();
     syncLines();
-    renderBody();
+    paintBooksSelection(clean);
   }
 
   function closeBooksDetail() {
@@ -1470,7 +1494,7 @@
     }
     if (split) split.hidden = true;
     syncToolbar();
-    if (openId === "positions" || openId === "orders") renderBody();
+    paintBooksSelection("");
   }
 
   function toggleBooksDetail() {
@@ -1737,12 +1761,14 @@
 
   function refreshSnapshot() {
     if (typeof fetch !== "function") return Promise.resolve(null);
+    var startSeq = wsSnapSeq;
     return fetch("/api/snapshot", { credentials: "same-origin" })
       .then(function (res) { return res && res.ok ? res.json() : null; })
       .then(function (snap) {
+        if (wsSnapSeq !== startSeq) return null;
         if (!snap || typeof snap !== "object" || (!Array.isArray(snap.open_orders) && !Array.isArray(snap.positions))) return null;
         if (window.PanelRender && PanelRender.apply) PanelRender.apply(snap);
-        apply(snap);
+        apply(snap, { fromHttp: true });
         if (window.DeskPanel && DeskPanel.onSnapshot) DeskPanel.onSnapshot(snap);
         return snap;
       })
@@ -1880,8 +1906,9 @@
   var lastTabsFp = "";
   var lastOverviewFp = "";
 
-  function apply(snap) {
+  function apply(snap, opts) {
     if (!snap || typeof snap !== "object") return;
+    if (!opts || !opts.fromHttp) wsSnapSeq += 1;
     lastSnap = snap;
     if (!openId) return;
     var pnl = snap.pnl || {};
@@ -2051,6 +2078,16 @@
 
     var tb = $("books-tb");
     if (tb) {
+      if (window.DeskCore && DeskCore.bindTableInteraction) {
+        DeskCore.bindTableInteraction(tb, {
+          onHoverLeave: function () {
+            if (hoverSortDeferred && openId === "positions") {
+              hoverSortDeferred = false;
+              renderBody({ forceReorder: true });
+            }
+          }
+        });
+      }
       tb.addEventListener("click", function (event) {
         if (!event.target || !event.target.closest) return;
         var posMv = event.target.closest("[data-pos-move]");
@@ -2118,12 +2155,17 @@
         if (!tr || tr.classList.contains("tot")) return;
         var sym = cleanSymbol(tr.getAttribute("data-symbol"));
         if (!sym) return;
-        var rkClick = tr.getAttribute("data-row-key") || "";
+        var found = source().filter(function (r) { return r && cleanSymbol(r.symbol) === sym; })[0];
+        var rowInfo = { symbol: sym, name: (found && (found.display_name || found.name_zh)) || sym };
+        paintBooksSelection(sym);
+        if (posDetailOpen && posDetailSym !== sym && window.DeskPanel && DeskPanel.previewSharedDetail) {
+          posDetailSym = sym;
+          DeskPanel.previewSharedDetail(sym, rowInfo, buildPositionSeed(sym));
+        }
         if (rowClickTimer) clearTimeout(rowClickTimer);
         rowClickTimer = setTimeout(function () {
           rowClickTimer = null;
-          var found = source().filter(function (r) { return r && cleanSymbol(r.symbol) === sym; })[0];
-          openBooksDetail(sym, { symbol: sym, name: (found && (found.display_name || found.name_zh)) || sym });
+          openBooksDetail(sym, rowInfo);
         }, 260);
       });
 
@@ -2171,7 +2213,10 @@
     toggleDetail: toggleBooksDetail,
     setDrawer: setDrawer,
     openPlaceDraft: openPlaceDraft,
-    syncFollowStars: function () { if (openId === "positions") renderBody(); },
+    syncFollowStars: function () {
+      if (openId !== "positions") return;
+      if (window.DeskCore && DeskCore.syncStarButtons) DeskCore.syncStarButtons($("books-tb"), "data-bstar", isSymbolFollowed);
+    },
     collapseSideForNarrow: function () { if (posDetailOpen) closeBooksDetail(); },
     syncLines: syncLines,
     posSchema: POS_SCHEMA,

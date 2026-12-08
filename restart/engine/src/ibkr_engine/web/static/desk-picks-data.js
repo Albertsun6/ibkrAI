@@ -343,11 +343,14 @@
       list = list.slice().sort(function (a, b) {
         var x = ctx.sortValue(a, key);
         var y = ctx.sortValue(b, key);
-        if (x == null && y == null) return 0;
-        if (x == null) return 1;
-        if (y == null) return -1;
-        if (typeof x === "string") return x.localeCompare(y, "zh") * dir;
-        return (x - y) * dir;
+        if (x == null && y == null) cmp = 0;
+        else if (x == null) return 1;
+        else if (y == null) return -1;
+        else if (typeof x === "string") cmp = x.localeCompare(y, "zh") * dir;
+        else cmp = (x - y) * dir;
+        if (cmp !== 0) return cmp;
+        var sa = String(a && a.symbol || ""), sb = String(b && b.symbol || "");
+        return sa < sb ? -1 : (sa > sb ? 1 : 0);
       });
     }
     return list;
@@ -423,8 +426,12 @@
       }
       return { html: text, extraCls: extra };
     }
+    function writePicksBody(bodyHtml) {
+      if (window.DeskCore && DeskCore.patchTableBody) return DeskCore.patchTableBody(host, bodyHtml);
+      if (host._lastHtml !== bodyHtml) { host._lastHtml = bodyHtml; host.innerHTML = bodyHtml; }
+    }
     if (window.DeskTable && DeskTable.renderBodyHtml && DeskTable.cells && DeskTable.cells.tradeActionsHtml) {
-      host.innerHTML = DeskTable.renderBodyHtml(list, cols, st, {
+      writePicksBody(DeskTable.renderBodyHtml(list, cols, st, {
         colWidth: ctx.colWidth,
         colStyle: ctx.colStyle,
         rowAttrs: function (row) {
@@ -447,10 +454,10 @@
             });
           }
         }
-      });
+      }));
       return;
     }
-    host.innerHTML = list.map(function (row) {
+    writePicksBody(list.map(function (row) {
       var left = 0;
       var uRowSym = String(row.symbol || "").toUpperCase();
       var cells = cols.map(function (col) {
@@ -474,7 +481,7 @@
       var unfollowed = group === "关注" && followSymbols.indexOf(uRowSym) < 0;
       var trCls = (row.symbol === selected ? "sel" : "") + (unfollowed ? " is-unfollowed" : "");
       return '<tr data-symbol="' + esc(row.symbol) + '" class="' + trCls.trim() + '">' + cells + actTd + "</tr>";
-    }).join("");
+    }).join(""));
   }
 
   function renderStatus() {

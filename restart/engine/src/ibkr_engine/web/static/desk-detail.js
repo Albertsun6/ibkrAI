@@ -220,6 +220,47 @@
     loadNews(row.symbol, body, ctx.detailModuleCtx());
   }
 
+  function paintTabLocalOnly(row, body, ctx) {
+    if (!body || !row || !window.DeskLongbridge) return;
+    var names = DeskLongbridge.TABS;
+    var dTab = ctx.getDTab();
+    if (names.indexOf(dTab) < 0) { dTab = names[0]; ctx.setDTab(dTab); }
+    var host = document.getElementById("desk-dtabs");
+    if (host) host.innerHTML = DeskLongbridge.tabButtons(dTab);
+    if (dTab === "行情") body.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+    else if (dTab === "财务") body.innerHTML = DeskLongbridge.financeHtml();
+    else if (dTab === "简况") body.innerHTML = DeskLongbridge.profileHtml(profileFields(row, ctx.getMetrics()));
+    else body.innerHTML = DeskLongbridge.newsHtml([]);
+  }
+
+  function paintPreview(symbol, ctx) {
+    if (!symbol || !ctx) return;
+    var row = ctx.rowForSymbol ? ctx.rowForSymbol(symbol) : { symbol: symbol, name: symbol };
+    if (!row) return;
+    var el = document.getElementById("detail");
+    if (!el) return;
+    if (el.setAttribute) el.setAttribute("data-sym", row.symbol);
+    var q = (ctx.getQuotes ? ctx.getQuotes()[row.symbol] : null) || {};
+    var tone = ctx.priceTone ? ctx.priceTone(q) : "";
+    var posHtml = holdingBadgeHtml(row.symbol, ctx.getPositions ? ctx.getPositions() : []);
+    var head = document.getElementById("desk-detail-head");
+    if (head) {
+      head.innerHTML =
+        '<div class="dh-top">' + (ctx.logoHtml ? ctx.logoHtml(row) : "") + '<span class="n">' + esc(row.name || row.symbol) +
+        '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
+        '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
+        (ctx.chHtml ? ctx.chHtml(q, tone) : "") + posHtml + "</div>";
+    }
+    var slot = document.getElementById("desk-ticket-slot");
+    if (slot) {
+      var bar = tradeBarHtml(row.symbol, ctx.getPositions ? ctx.getPositions() : []);
+      if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(slot, bar, { deferWhilePressed: true });
+      else slot.innerHTML = bar;
+    }
+    paintDetailFacts(row, ctx);
+    paintTabLocalOnly(row, document.getElementById("desk-detail-body"), ctx);
+  }
+
   function paintTabs(row, ctx) {
     var host = document.getElementById("desk-dtabs");
     var body = document.getElementById("desk-detail-body");
@@ -273,7 +314,7 @@
     ctx.setListScrollTop(wrap.scrollTop || 0);
   }
 
-  function openDetail(symbol, ctx) {
+  function openDetail(symbol, ctx, opts) {
     if (ctx.getDetailOpenSymbol() === symbol) {
       if (!ctx.getSharedDetailSym() && !ctx.isBooksHash(ctx.hashPage())) ctx.syncPresence();
       return;
@@ -302,16 +343,20 @@
       }
       var detMap = ctx.getStockDetails ? ctx.getStockDetails() : {};
       var qCur = (ctx.getQuotes ? ctx.getQuotes()[symbol] : null) || {};
-      if (ctx.loadStockAnalysis && (!detMap[symbol] || qCur.open == null)) {
+      openDetail._fetchedAt = openDetail._fetchedAt || {};
+      var nowA = Date.now();
+      var lastA = openDetail._fetchedAt[symbol] || 0;
+      var staleOpen = qCur.open == null && (!lastA || nowA - lastA > 30000);
+      if (ctx.loadStockAnalysis && (!detMap[symbol] || staleOpen)) {
+        openDetail._fetchedAt[symbol] = nowA;
         ctx.loadStockAnalysis(symbol);
       }
     }
     if (!ctx.getSharedDetailSym() && !ctx.isBooksHash(ctx.hashPage())) {
+      clearTimeout(openDetail._tapeTimer);
       if (window.__DESK_TEST) ctx.syncPresence();
-      else {
-        clearTimeout(openDetail._tapeTimer);
-        openDetail._tapeTimer = setTimeout(function () { ctx.syncPresence(); }, 600);
-      }
+      else if (opts && opts.fromKey) openDetail._tapeTimer = setTimeout(function () { ctx.syncPresence(); }, 600);
+      else ctx.syncPresence();
     }
   }
 
@@ -510,6 +555,8 @@
     mergeStockDetailPayload: mergeStockDetailPayload,
     paintDetailFacts: paintDetailFacts,
     paintTabInto: paintTabInto,
+    paintTabLocalOnly: paintTabLocalOnly,
+    paintPreview: paintPreview,
     paintTabs: paintTabs,
     paintSelection: paintSelection,
     scrollSelectedIntoView: scrollSelectedIntoView,

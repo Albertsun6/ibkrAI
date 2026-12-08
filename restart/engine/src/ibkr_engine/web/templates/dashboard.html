@@ -925,8 +925,9 @@
         if (window.PanelPages && PanelPages.refreshTables) PanelPages.refreshTables();
       },
       onQuotes: function (msg) {
-        if (window.DeskPanel && DeskPanel.onQuotes) DeskPanel.onQuotes(msg);
-        if (window.DeskBooks && DeskBooks.onQuotes) DeskBooks.onQuotes(msg);
+        var batch = (window.DeskTable && DeskTable.ingestQuotes) ? DeskTable.ingestQuotes(msg) : null;
+        if (window.DeskPanel && DeskPanel.onQuotes) DeskPanel.onQuotes(msg, batch);
+        if (window.DeskBooks && DeskBooks.onQuotes) DeskBooks.onQuotes(msg, batch);
       },
       onStock: function (msg) {
         if (window.StockDetail && StockDetail.applyPush) StockDetail.applyPush(msg);

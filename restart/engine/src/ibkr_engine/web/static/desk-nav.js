@@ -622,6 +622,7 @@
     });
     var tb = $("desk-tb");
     if (tb) {
+      if (window.DeskCore && DeskCore.bindTableInteraction) DeskCore.bindTableInteraction(tb);
       tb.addEventListener("click", function (event) {
         var mv = event.target.closest("[data-follow-move]");
         if (mv) {
