@@ -382,10 +382,11 @@ def test_stuck_submitting_returns_to_pending_on_start(cfg, store, clock, fake):
     store.claim_for_submit(draft.id)
     store.conn.execute("UPDATE drafts SET ib_order_id = ? WHERE id = ?", (42, draft.id))
     store.conn.commit()
-    assert store.recover_stuck_submits() == 0
+    assert store.recover_stuck_submits() == 1
     kept = store.get_draft(draft.id)
-    assert kept.state == DraftState.SUBMITTING
+    assert kept.state == DraftState.SUBMITTED
     assert kept.ib_order_id == 42
+    assert bool((kept.extra or {}).get("reconcile_required")) is True
 
 
 def test_bracket_transmits_parent_last(cfg, store, clock, fake):

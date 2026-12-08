@@ -248,7 +248,9 @@ class IbapiBroker(
         self._next_order_id: int | None = None
         self._whatif_done: dict[int, dict[str, Any]] = {}
         self._whatif_events: dict[int, threading.Event] = {}
+        self._whatif_warnings: dict[int, list[str]] = {}
         self._last_whatif_states: dict[int, dict[str, Any]] = {}
+        self._order_ack_waiters: dict[int, dict[str, Any]] = {}
         self._suppressed_late_cancel_errors = 0
         self._init_opt_pool_state()
         self._init_scanner_state()
@@ -701,6 +703,14 @@ class IbapiBroker(
             self._saw_502_on_connect = True
             self.freeze_detector.note_tcp_refused()
             self.monitor.clear_alarm("gateway-frozen")
+        handled_order = False
+        if req_id is not None and int(req_id) > 0:
+            rid = int(req_id)
+            msg_str = str(message or "")
+            if self._handle_whatif_error(rid, int(code), msg_str):
+                handled_order = True
+            elif self._note_order_ack_error(rid, int(code), msg_str):
+                handled_order = True
         if is_readonly_confirmation(code, message):
             first = False
             with self._lock:
@@ -710,6 +720,14 @@ class IbapiBroker(
             self.monitor.note_error(code, key="readonly-321", message=f"321 只读确认：{message}", kind="hint")
             if first:
                 log.info("Read-Only API 已确认（error %s req=%s）：%s", code, req_id, message)
+            return
+        if handled_order:
+            err_txt = f"{code} {message}".strip()
+            self.note_order_message(int(req_id), err_txt)
+            if int(code) in {200, 201, 203} or (204 <= int(code) < 300):
+                self._attach_order_reject(int(req_id), err_txt)
+            self.api_health.record_ib_error(code, message, req_id=req_id, symbol="")
+            log.warning("ibapi order error req=%s code=%s %s", req_id, code, message)
             return
         if req_id is not None and req_id >= 0 and self._symbol_search_error(int(req_id), code, message):
             return
@@ -905,7 +923,7 @@ class IbapiBroker(
         if req_id is not None and int(req_id) > 0 and (message or "").strip():
             err_txt = f"{code} {message}".strip()
             self.note_order_message(int(req_id), err_txt)
-            if int(code) in {201, 202} or 200 <= int(code) < 300:
+            if int(code) in {200, 201, 203} or (204 <= int(code) < 300):
                 self._attach_order_reject(int(req_id), err_txt)
         sym_hint = ""
         if req_id is not None and int(req_id) > 0:
@@ -982,6 +1000,8 @@ class IbapiBroker(
         self.detail.reset_requests()
         self._account_ready = False
         self._session_connected_once = False
+        with self._lock:
+            self._accounts = []
         self._socket_dead = False
         self._saw_502_on_connect = False
         session = self._make_session()
@@ -1366,6 +1386,10 @@ class IbapiBroker(
             capability_requested=self._capability_requested,
             confirmed=self._readonly_confirmed,
         )
+
+    def managed_accounts(self) -> list[str]:
+        with self._lock:
+            return list(self._accounts)
 
     def managed_accounts_masked(self) -> list[str]:
         with self._lock:

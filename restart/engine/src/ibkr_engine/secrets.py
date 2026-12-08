@@ -34,6 +34,8 @@ def _keychain_available() -> bool:
 
 
 def read_keychain(entry: str) -> str | None:
+    if (os.environ.get("IBKR_ENGINE_DISABLE_KEYCHAIN") or "").strip() == "1":
+        return None
     if not _keychain_available():
         return None
     service = f"{KEYCHAIN_SERVICE_PREFIX}.{entry}"

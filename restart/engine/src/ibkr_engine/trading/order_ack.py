@@ -1,0 +1,462 @@
+"""订单回执分类、纸盘账号实名防呆与无锁状态确认。"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from ibkr_engine.constants import DraftState
+
+log = logging.getLogger("ibkr_engine.order_ack")
+
+# IBKR 纯警告/提示码（不会导致报单被交易所或网关直接拒绝）。
+ORDER_WARNING_CODES = frozenset({399, 404, 434, 2109, 10349})
+
+# 撤单成功回执码：202 = Order Canceled - reason: ...
+CANCEL_OK_CODES = frozenset({202})
+ERR_KIND_CANCEL_OK = "ack_cancel_ok"
+ERR_KIND_CANCEL_FAIL = "ack_cancel_fail"
+ERR_KIND_CANCELLED = "ack_cancelled"
+
+# 撤单明确的失败/拒绝码。
+CANCEL_FAIL_CODES = frozenset({135, 136, 161, 201, 321, 10147, 10148})
+
+# 下单/改单明确硬拒单错误码。
+PLACE_HARD_REJECT_CODES = frozenset(
+    {
+        103,
+        104,
+        105,
+        106,
+        107,
+        109,
+        110,
+        111,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        129,
+        131,
+        133,
+        135,
+        136,
+        141,
+        147,
+        151,
+        161,
+        200,
+        201,
+        203,
+        303,
+        311,
+        321,
+        325,
+        355,
+        388,
+        392,
+        401,
+        402,
+        403,
+        412,
+        435,
+        436,
+        437,
+        463,
+        10043,
+        10147,
+        10148,
+        10150,
+        10268,
+        10269,
+        10287,
+    }
+)
+AMEND_HARD_REJECT_CODES = PLACE_HARD_REJECT_CODES
+
+_INFO_NON_ORDER_CODES = frozenset({300, 322, 354, 365, 366, 10168, 10186})
+_PAPER_PREFIXES = ("DU", "DF")
+
+
+def _in_hard_order_range(code: int) -> bool:
+    if code in ORDER_WARNING_CODES or code in _INFO_NON_ORDER_CODES:
+        return False
+    if code in PLACE_HARD_REJECT_CODES:
+        return True
+    if 103 <= code <= 164 or 311 <= code <= 499:
+        return True
+    if 10000 <= code < 11000:
+        return True
+    return False
+
+
+def classify_order_error(code: int, message: str = "", *, action: str = "place") -> str:
+    """将 IBKR error(reqId, code, message) 归类为 cancel_ok / cancel_fail / warning / reject / cancelled / info。"""
+    c = int(code or 0)
+    act = str(action or "place").strip().lower()
+    if c <= 0:
+        return "info"
+    if c in ORDER_WARNING_CODES:
+        return "warning"
+    if c >= 2000 and c < 10000:
+        return "info"
+    if act == "cancel":
+        if c in CANCEL_OK_CODES:
+            return ERR_KIND_CANCEL_OK
+        if c in CANCEL_FAIL_CODES or _in_hard_order_range(c):
+            return ERR_KIND_CANCEL_FAIL
+        return "info"
+    if c == 202:
+        if act == "amend":
+            return ERR_KIND_CANCELLED
+        return "reject" if act == "place" else "info"
+    if act == "amend":
+        if c in AMEND_HARD_REJECT_CODES or _in_hard_order_range(c):
+            return "reject"
+        return "info"
+    if act == "whatif":
+        if _in_hard_order_range(c) or (0 < c < 2000 and c not in _INFO_NON_ORDER_CODES):
+            return "reject"
+        return "info"
+    if c in PLACE_HARD_REJECT_CODES or _in_hard_order_range(c):
+        return "reject"
+    return "info"
+
+
+def _unwrap_broker(broker: Any) -> Any:
+    """解开 SafeBroker / AllowlistedClient 外层包装，取回真实底层 broker。"""
+    cur = broker
+    seen: set[int] = set()
+    for _ in range(8):
+        if cur is None or id(cur) in seen:
+            break
+        seen.add(id(cur))
+        if type(cur).__name__ not in {"SafeBroker", "AllowlistedClient"}:
+            break
+        try:
+            nxt = object.__getattribute__(cur, "_inner")
+        except Exception:
+            break
+        if nxt is None or nxt is cur:
+            break
+        cur = nxt
+    return cur
+
+
+def is_real_ibapi_broker(broker: Any) -> bool:
+    """判断传入对象是否为真实 IbapiBroker（支持 SafeBroker 外层包装；FakeBroker 返回 False）。"""
+    inner = _unwrap_broker(broker)
+    if inner is None:
+        return False
+    try:
+        from ibkr_engine.ib.ibapi_session import IbapiBroker
+
+        return isinstance(inner, IbapiBroker)
+    except Exception:
+        return type(inner).__name__ == "IbapiBroker"
+
+
+def paper_account_guard_error(cfg: Any, broker: Any) -> str | None:
+    """paper 模式下运行时硬校验 Gateway managedAccounts 必须全为 DU/DF 纸盘账号。"""
+    if not bool(getattr(cfg, "is_paper", True)):
+        return None
+    inner = _unwrap_broker(broker)
+    real_ib = is_real_ibapi_broker(inner)
+    if not real_ib and not bool(getattr(inner, "enforce_paper_account_guard", False)):
+        return None
+    if real_ib and callable(getattr(inner, "is_connected", None)) and not bool(inner.is_connected()):
+        return "模拟盘模式尚未连接 IB Gateway 纸盘网关，拒绝报单以防误连实盘"
+    fn = getattr(inner, "managed_accounts", None)
+    raw = list(fn() or []) if callable(fn) else []
+    accounts = [str(item or "").strip().upper() for item in raw if str(item or "").strip()]
+    if not accounts:
+        return "模拟盘模式尚未收到 IB Gateway managedAccounts 纸盘账号列表，拒绝报单以防误连实盘"
+    bad = [acct for acct in accounts if not acct.startswith(_PAPER_PREFIXES)]
+    if bad:
+        return (
+            f"当前配置为模拟盘(paper)，但连接的 Gateway 返回非纸盘账号 {', '.join(accounts)}，"
+            "拒绝提交！请检查 IB Gateway 登录账户与 4002 端口"
+        )
+    return None
+
+
+def paper_non_live_quote_allowed(cfg: Any, broker: Any) -> bool:
+    """仅当 paper 模式显式开启 paper_allow_non_live_quote 且确认连在 DU/DF 纸盘账号时才放行非实时行情。"""
+    if not bool(getattr(cfg, "is_paper", False)):
+        return False
+    if not bool(getattr(cfg, "paper_allow_non_live_quote", False)):
+        return False
+    return paper_account_guard_error(cfg, broker) is None
+
+
+def _dedupe_warnings(*groups: Any) -> list[str]:
+    out: list[str] = []
+    for grp in groups:
+        for item in grp or []:
+            txt = str(item or "").strip()
+            if txt and txt not in out:
+                out.append(txt)
+    return out
+
+
+def arm_order_ack(broker: Any, client: Any, order_id: int, action: str = "place") -> None:
+    """在发包前注册回执监听器（FakeBroker 无该方法时安全跳过）。"""
+    for obj in (broker, client):
+        fn = getattr(obj, "expect_order_ack", None)
+        if callable(fn):
+            fn(int(order_id), action)
+            return
+
+
+def disarm_order_ack(broker: Any, client: Any, order_id: int) -> None:
+    """本地发送抛错时清理未发出的回执监听器。"""
+    for obj in (broker, client):
+        fn = getattr(obj, "clear_order_ack", None)
+        if callable(fn):
+            fn(int(order_id))
+            return
+
+
+def finalize_place_ack(
+    broker: Any,
+    store: Any,
+    *,
+    draft_id: str,
+    order_id: int,
+    actor: str,
+    channel: str,
+    outcome_dict: dict[str, Any],
+    timeout_sec: float = 3.0,
+) -> dict[str, Any]:
+    """在全局提交锁之外等待 IBKR 对新单的首次回执；明确硬拒单才回退，超时绝不误撤。"""
+    result = dict(outcome_dict)
+    if not result.get("ok") or result.get("status") != "submitted" or int(order_id or 0) <= 0:
+        return result
+    wait_fn = getattr(broker, "wait_order_ack", None)
+    if not callable(wait_fn):
+        return result
+    ack = wait_fn(int(order_id), timeout=timeout_sec)
+    if not isinstance(ack, dict):
+        return result
+
+    warnings = _dedupe_warnings(result.get("warnings"), ack.get("warnings"))
+    result["warnings"] = warnings
+    hard_reject = str(ack.get("hard_reject") or "").strip()
+    if hard_reject:
+        cur = store.get_draft(draft_id)
+        if (
+            cur is not None
+            and cur.state in {DraftState.SUBMITTING, DraftState.SUBMITTED}
+            and float(cur.filled_qty or 0.0) <= 0.0
+        ):
+            try:
+                store.transition(draft_id, DraftState.CANCELLED, f"IB 拒单：{hard_reject}", ib_order_id=int(order_id))
+            except Exception:
+                log.exception("IB 硬拒单回退草稿状态失败 draft=%s", draft_id)
+            fresh = store.get_draft(draft_id)
+            if fresh is not None:
+                extra = dict(fresh.extra or {})
+                extra["reject_reason"] = hard_reject
+                extra["ack_state"] = "rejected"
+                try:
+                    store.set_extra(draft_id, extra)
+                except Exception:
+                    log.exception("写入拒单原因失败 draft=%s", draft_id)
+        store.audit(actor, "place_ack_reject", detail=f"{draft_id}:oid={order_id}:{hard_reject}")
+        result["ok"] = False
+        result["status"] = "rejected"
+        result["message"] = f"IBKR 拒单：{hard_reject}"
+        result["ack_state"] = "rejected"
+        result["reject_reason"] = hard_reject
+        return result
+
+    if bool(ack.get("accepted")):
+        cur = store.get_draft(draft_id)
+        if cur is not None and cur.state == DraftState.SUBMITTING:
+            try:
+                store.transition(draft_id, DraftState.SUBMITTED, f"ack accepted {channel}", ib_order_id=int(order_id))
+            except Exception:
+                log.exception("promote SUBMITTING->SUBMITTED 失败 draft=%s", draft_id)
+        obs = ack.get("observed") or {}
+        if obs.get("status"):
+            result["ib_status"] = str(obs["status"])
+        result["ack_state"] = "accepted"
+        result["message"] = "IBKR 已确认接收委托"
+        return result
+
+    result["warnings"] = _dedupe_warnings(warnings, [f"{int(timeout_sec)} 秒内尚未收到 IBKR 状态回执，请到订单页确认"])
+    result["ack_state"] = "pending_ack"
+    return result
+
+
+def finalize_amend_ack(
+    broker: Any,
+    store: Any,
+    *,
+    draft_id: str,
+    order_id: int,
+    actor: str,
+    outcome_dict: dict[str, Any],
+    prev_extra: dict[str, Any] | None = None,
+    expected_limit: float | None = None,
+    expected_stop: float | None = None,
+    timeout_sec: float = 3.0,
+) -> dict[str, Any]:
+    """在操作锁之外等待改单回执；若被 IBKR 拒绝则恢复票据展示价并刷新真实挂单。"""
+    result = dict(outcome_dict)
+    if not result.get("ok") or result.get("status") != "amended" or int(order_id or 0) <= 0:
+        return result
+    wait_fn = getattr(broker, "wait_order_ack", None)
+    if not callable(wait_fn):
+        return result
+    ack = wait_fn(int(order_id), timeout=timeout_sec)
+    if not isinstance(ack, dict):
+        return result
+
+    warnings = _dedupe_warnings(result.get("warnings"), ack.get("warnings"))
+    result["warnings"] = warnings
+    hard_reject = str(ack.get("hard_reject") or "").strip()
+    cancelled = any(str(err.get("kind") or "") == ERR_KIND_CANCELLED for err in ack.get("errors") or [])
+    if hard_reject or cancelled:
+        if prev_extra is not None:
+            try:
+                cur = store.get_draft(draft_id)
+                if cur is not None:
+                    restored = dict(cur.extra or {})
+                    for k in ("amended_limit", "amended_leg", "amended_leg_limit", "amended_leg_stop", "stop_price", "legs"):
+                        if k in prev_extra:
+                            restored[k] = prev_extra[k]
+                        else:
+                            restored.pop(k, None)
+                    store.set_extra(draft_id, restored)
+            except Exception:
+                log.exception("恢复改单前 extra 失败 draft=%s", draft_id)
+        req_open = getattr(broker, "request_open_orders", None)
+        if callable(req_open):
+            try:
+                req_open(force=True)
+            except Exception:
+                pass
+        reason = hard_reject or "原委托已被 IBKR 撤消，无法改价"
+        store.audit(actor, "amend_ack_reject", detail=f"{draft_id}:oid={order_id}:{reason}")
+        result["ok"] = False
+        result["status"] = "cancelled" if cancelled and not hard_reject else "rejected"
+        result["message"] = reason if cancelled and not hard_reject else f"改单被 IBKR 拒绝：{reason}"
+        result["ack_state"] = "rejected"
+        return result
+
+    obs = ack.get("observed") or {}
+    if bool(ack.get("accepted")):
+        obs_lmt = obs.get("limit_price")
+        obs_aux = obs.get("aux_price")
+        if expected_limit is not None and obs_lmt is not None and abs(float(obs_lmt) - float(expected_limit)) > 1e-3:
+            warnings = _dedupe_warnings(
+                warnings,
+                [f"IBKR 回传限价 {float(obs_lmt):g} 与申请值 {float(expected_limit):g} 不一致，请核对"],
+            )
+            result["warnings"] = warnings
+        if expected_stop is not None and obs_aux is not None and abs(float(obs_aux) - float(expected_stop)) > 1e-3:
+            warnings = _dedupe_warnings(
+                warnings,
+                [f"IBKR 回传触发价 {float(obs_aux):g} 与申请值 {float(expected_stop):g} 不一致，请核对"],
+            )
+            result["warnings"] = warnings
+        result["ack_state"] = "accepted"
+        result["observed_limit_price"] = obs_lmt
+        result["observed_aux_price"] = obs_aux
+        base_msg = str(result.get("message") or "已改单").strip()
+        if "IBKR" not in base_msg:
+            result["message"] = f"{base_msg}（IBKR 已确认）"
+        return result
+
+    result["warnings"] = _dedupe_warnings(warnings, [f"{int(timeout_sec)} 秒内未收到改单回执，请到订单页确认最新价格"])
+    result["ack_state"] = "pending_ack"
+    return result
+
+
+def finalize_cancel_ack(
+    broker: Any,
+    store: Any,
+    *,
+    draft_id: str,
+    order_id: int,
+    actor: str,
+    channel: str,
+    outcome_dict: dict[str, Any],
+    targets: list[int] | None = None,
+    parent_filled: bool = False,
+    parent_id: int = 0,
+    timeout_sec: float = 3.0,
+) -> dict[str, Any]:
+    """在操作锁之外等待撤单 202/Cancelled 回执；拒绝假定已撤单，失败时刷新真挂单。"""
+    result = dict(outcome_dict)
+    sent_ids = [int(x) for x in (targets or ([order_id] if int(order_id or 0) > 0 else [])) if int(x) > 0]
+    wait_id = int(parent_id or (sent_ids[0] if sent_ids else 0) or int(order_id or 0))
+    if not result.get("ok") or result.get("status") not in {"cancelled", "cancel_sent"} or wait_id <= 0:
+        return result
+    wait_fn = getattr(broker, "wait_order_ack", None)
+    if not callable(wait_fn):
+        return result
+    ack = wait_fn(wait_id, timeout=timeout_sec)
+    if not isinstance(ack, dict):
+        return result
+
+    warnings = _dedupe_warnings(result.get("warnings"), ack.get("warnings"))
+    result["warnings"] = warnings
+    cancel_fail = str(ack.get("ack_cancel_fail") or "").strip()
+    if cancel_fail:
+        req_open = getattr(broker, "request_open_orders", None)
+        if callable(req_open):
+            try:
+                req_open(force=True)
+            except Exception:
+                pass
+        store.audit(actor, "cancel_ack_reject", detail=f"{draft_id}:oid={wait_id}:{cancel_fail}")
+        result["ok"] = False
+        result["status"] = "rejected"
+        result["message"] = f"撤单被 IBKR 拒绝：{cancel_fail}"
+        result["ack_state"] = "rejected"
+        return result
+
+    if bool(ack.get("ack_cancel_ok")):
+        cur = store.get_draft(draft_id)
+        if not parent_filled and cur is not None and cur.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL}:
+            try:
+                store.transition(draft_id, DraftState.CANCELLED, f"cancel ack {channel}", ib_order_id=wait_id)
+            except Exception:
+                log.exception("撤单确认落库 CANCELLED 失败 draft=%s", draft_id)
+        from ibkr_engine.trading.bracket import mark_legs_cancel_sent
+
+        if sent_ids:
+            try:
+                mark_legs_cancel_sent(store, draft_id, sent_ids)
+            except Exception:
+                log.exception("标记子腿撤单状态失败 draft=%s", draft_id)
+        result["status"] = "cancelled"
+        result["ack_state"] = "accepted"
+        base_msg = str(result.get("message") or "已撤单").strip()
+        if "IBKR" not in base_msg:
+            result["message"] = f"{base_msg}（IBKR 已确认）"
+        return result
+
+    req_open = getattr(broker, "request_open_orders", None)
+    if callable(req_open):
+        try:
+            req_open(force=True)
+        except Exception:
+            pass
+    result["status"] = "cancel_sent"
+    result["ack_state"] = "pending_ack"
+    result["message"] = "已发送撤单指令，等待 IBKR 确认"
+    result["warnings"] = _dedupe_warnings(warnings, [f"{int(timeout_sec)} 秒内尚未收到撤单回执，请到订单页核对"])
+    return result

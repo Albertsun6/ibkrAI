@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import math
 import threading
+import time
 from typing import Any
+
+from ibkr_engine.trading.order_ack import (
+    ERR_KIND_CANCEL_FAIL,
+    ERR_KIND_CANCEL_OK,
+    ERR_KIND_CANCELLED,
+    classify_order_error,
+)
 
 
 class IbapiWhatIfContractsMixin:
@@ -23,8 +31,47 @@ class IbapiWhatIfContractsMixin:
             return current
 
     def expect_what_if(self, order_id: int) -> None:
+        oid = int(order_id)
         with self._lock:
-            self._whatif_events.setdefault(int(order_id), threading.Event())
+            self._whatif_events.setdefault(oid, threading.Event())
+            wmap = getattr(self, "_whatif_warnings", None)
+            if not isinstance(wmap, dict):
+                self._whatif_warnings = {}
+
+    def skip_whatif_cancel(self, order_id: int) -> bool:
+        """真实 IB Gateway 下 whatIf=True 为纯试算问询，无需额外发送 cancelOrder（避免 10147 噪点）。"""
+        return True
+
+    def _handle_whatif_error(self, order_id: int, code: int, message: str) -> bool:
+        oid = int(order_id or 0)
+        if oid <= 0:
+            return False
+        kind = classify_order_error(int(code), str(message or ""), action="whatif")
+        err_txt = f"{int(code)} {str(message or '').strip()}".strip()
+        with self._lock:
+            event = self._whatif_events.get(oid)
+            if event is None:
+                return False
+            if int(code) >= 2000 and kind != "warning":
+                return False
+            wmap = getattr(self, "_whatif_warnings", None)
+            if not isinstance(wmap, dict):
+                wmap = {}
+                self._whatif_warnings = wmap
+            if kind == "warning":
+                bucket = wmap.setdefault(oid, [])
+                if err_txt and err_txt not in bucket:
+                    bucket.append(err_txt)
+                return True
+            warns = list(wmap.pop(oid, []))
+            self._whatif_done[oid] = {
+                "warnings": warns,
+                "margin": "拿不到",
+                "margin_states": {},
+                "reject": err_txt or f"error {code}",
+            }
+            event.set()
+            return True
 
     def wait_what_if(self, order_id: int, timeout: float = 8.0) -> dict[str, Any] | None:
         oid = int(order_id)
@@ -41,6 +88,180 @@ class IbapiWhatIfContractsMixin:
             with self._lock:
                 self._whatif_events.pop(oid, None)
                 self._whatif_done.pop(oid, None)
+                wmap = getattr(self, "_whatif_warnings", None)
+                if isinstance(wmap, dict):
+                    wmap.pop(oid, None)
+
+    def expect_order_ack(self, order_id: int, action: str = "place") -> None:
+        oid = int(order_id)
+        act = str(action or "place").strip().lower()
+        with self._lock:
+            waiters = getattr(self, "_order_ack_waiters", None)
+            if not isinstance(waiters, dict):
+                waiters = {}
+                self._order_ack_waiters = waiters
+            waiters[oid] = {
+                "action": act,
+                "cond": threading.Condition(self._lock),
+                "statuses": [],
+                "warnings": [],
+                "errors": [],
+                "observed": {},
+                "hard_reject": "",
+                "ack_cancel_ok": False,
+                "ack_cancel_fail": "",
+                "accepted": False,
+                "accepted_at": None,
+                "created_at": time.monotonic(),
+            }
+
+    def clear_order_ack(self, order_id: int) -> None:
+        oid = int(order_id or 0)
+        if oid <= 0:
+            return
+        with self._lock:
+            waiters = getattr(self, "_order_ack_waiters", None)
+            if isinstance(waiters, dict):
+                waiters.pop(oid, None)
+
+    def _note_order_ack_status(
+        self,
+        order_id: int,
+        *,
+        status: str,
+        limit_price: float | None = None,
+        aux_price: float | None = None,
+        qty: float | None = None,
+    ) -> None:
+        oid = int(order_id or 0)
+        if oid <= 0:
+            return
+        st = str(status or "").strip()
+        with self._lock:
+            waiters = getattr(self, "_order_ack_waiters", None)
+            if not isinstance(waiters, dict):
+                return
+            waiter = waiters.get(oid)
+            if waiter is None:
+                return
+            if st:
+                waiter["statuses"].append(st)
+            obs = waiter["observed"]
+            if st:
+                obs["status"] = st
+            if limit_price is not None and float(limit_price) > 0:
+                obs["limit_price"] = float(limit_price)
+            if aux_price is not None and float(aux_price) > 0:
+                obs["aux_price"] = float(aux_price)
+            if qty is not None and float(qty) > 0:
+                obs["qty"] = float(qty)
+            act = waiter["action"]
+            cond = waiter["cond"]
+            if act == "cancel":
+                if st in {"Cancelled", "ApiCancelled"}:
+                    waiter["ack_cancel_ok"] = True
+                    cond.notify_all()
+                elif st == "Filled":
+                    waiter["ack_cancel_fail"] = "委托已成交，无法撤单"
+                    cond.notify_all()
+                return
+            if st in {"Submitted", "Filled", "PreSubmitted"}:
+                if not waiter["accepted"]:
+                    waiter["accepted"] = True
+                    waiter["accepted_at"] = time.monotonic()
+                cond.notify_all()
+            elif st in {"Cancelled", "ApiCancelled"}:
+                if not waiter["hard_reject"]:
+                    waiter["hard_reject"] = "委托已被 IBKR 撤消/拒绝"
+                cond.notify_all()
+
+    def _note_order_ack_error(self, order_id: int, code: int, message: str) -> bool:
+        oid = int(order_id or 0)
+        if oid <= 0:
+            return False
+        err_txt = f"{int(code)} {str(message or '').strip()}".strip()
+        with self._lock:
+            waiters = getattr(self, "_order_ack_waiters", None)
+            if not isinstance(waiters, dict):
+                return False
+            waiter = waiters.get(oid)
+            if waiter is None:
+                return False
+            kind = classify_order_error(int(code), str(message or ""), action=waiter["action"])
+            if int(code) >= 2000 and kind != "warning":
+                return False
+            waiter["errors"].append({"code": int(code), "message": str(message or ""), "kind": kind})
+            cond = waiter["cond"]
+            if kind == "warning":
+                if err_txt and err_txt not in waiter["warnings"]:
+                    waiter["warnings"].append(err_txt)
+                return True
+            if kind == ERR_KIND_CANCEL_OK:
+                waiter["ack_cancel_ok"] = True
+                cond.notify_all()
+                return True
+            if kind == ERR_KIND_CANCEL_FAIL:
+                waiter["ack_cancel_fail"] = err_txt or f"error {code}"
+                cond.notify_all()
+                return True
+            if kind in {"reject", ERR_KIND_CANCELLED}:
+                if not waiter["hard_reject"]:
+                    waiter["hard_reject"] = err_txt or f"error {code}"
+                cond.notify_all()
+                return True
+            return False
+
+    def wait_order_ack(self, order_id: int, timeout: float = 3.0, grace_sec: float = 0.35) -> dict[str, Any] | None:
+        """等待 IBKR 对单笔报单/改单/撤单的首次真实回执（带宽限窗口捕获 PreSubmitted->201 竞态）。"""
+        oid = int(order_id or 0)
+        if oid <= 0:
+            return None
+        deadline = time.monotonic() + max(0.05, float(timeout or 3.0))
+        with self._lock:
+            waiters = getattr(self, "_order_ack_waiters", None)
+            if not isinstance(waiters, dict) or oid not in waiters:
+                return None
+            waiter = waiters[oid]
+            cond = waiter["cond"]
+            try:
+                while True:
+                    if waiter["hard_reject"] or waiter["ack_cancel_fail"] or waiter["ack_cancel_ok"]:
+                        break
+                    obs_status = str((waiter["observed"] or {}).get("status") or "")
+                    if waiter["accepted"]:
+                        if obs_status == "Filled":
+                            break
+                        acc_at = float(waiter["accepted_at"] or waiter["created_at"])
+                        grace_rem = acc_at + max(0.0, float(grace_sec or 0.0)) - time.monotonic()
+                        rem = deadline - time.monotonic()
+                        wait_for = min(rem, grace_rem)
+                        if wait_for <= 0:
+                            break
+                        cond.wait(wait_for)
+                        continue
+                    rem = deadline - time.monotonic()
+                    if rem <= 0:
+                        break
+                    cond.wait(rem)
+                return {
+                    "action": waiter["action"],
+                    "accepted": bool(waiter["accepted"] and not waiter["hard_reject"]),
+                    "hard_reject": str(waiter["hard_reject"] or ""),
+                    "ack_cancel_ok": bool(waiter["ack_cancel_ok"]),
+                    "ack_cancel_fail": str(waiter["ack_cancel_fail"] or ""),
+                    "warnings": list(waiter["warnings"]),
+                    "errors": [dict(x) for x in waiter["errors"]],
+                    "statuses": list(waiter["statuses"]),
+                    "observed": dict(waiter["observed"]),
+                    "timed_out": not bool(
+                        waiter["accepted"]
+                        or waiter["hard_reject"]
+                        or waiter["ack_cancel_ok"]
+                        or waiter["ack_cancel_fail"]
+                    ),
+                }
+            finally:
+                waiters.pop(oid, None)
 
     def note_order_message(self, order_id: int, text: str) -> None:
         """原样留下 IB 返回的警告或拒单说明，不改写、不丢。"""
@@ -114,6 +335,12 @@ class IbapiWhatIfContractsMixin:
             "reject": reject,
         }
         with self._lock:
+            wmap = getattr(self, "_whatif_warnings", None)
+            if isinstance(wmap, dict):
+                for w in wmap.pop(int(order_id), []):
+                    if w not in warnings:
+                        warnings.append(w)
+            result["warnings"] = warnings
             self._whatif_done[int(order_id)] = result
             states_map = getattr(self, "_last_whatif_states", None)
             if isinstance(states_map, dict):

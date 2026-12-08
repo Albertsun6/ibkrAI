@@ -177,6 +177,7 @@ class EngineConfig:
     allow_missing_tokens: bool
     read_only_required: bool
     config_path: Path
+    paper_allow_non_live_quote: bool = False
 
     @property
     def is_paper(self) -> bool:
@@ -522,5 +523,9 @@ def load_config(
         allow_missing_tokens=bool(allow_missing_tokens),
         read_only_required=bool(_nested(raw, "ib_read_only", "required", default=True)),
         config_path=path,
+        paper_allow_non_live_quote=(
+            mode == "paper"
+            and _as_bool(os.environ.get("IBKR_ENGINE_PAPER_ALLOW_NON_LIVE_QUOTE"), False)
+        ),
     )
     return cfg

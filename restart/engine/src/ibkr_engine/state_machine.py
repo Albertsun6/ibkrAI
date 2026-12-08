@@ -192,10 +192,30 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
             return "一键全撤令牌已过期，请重新点击确认"
         return ""
 
-    def release_submit_claim(self, draft_id: str, note: str) -> None:
-        draft = self.get_draft(draft_id)
-        if draft is None or draft.state != DraftState.SUBMITTING or draft.ib_order_id:
+    def record_pending_order_id(self, draft_id: str, order_id: int) -> None:
+        """Write-Ahead：在 placeOrder 发送前先行持久化即将使用的 ib_order_id。"""
+        oid = int(order_id or 0)
+        if oid <= 0:
             return
+        now = self._now()
+        with transaction(self.conn):
+            self.conn.execute(
+                "UPDATE drafts SET ib_order_id = ?, updated_at = ? WHERE id = ? AND state = ? AND ib_order_id IS NULL",
+                (oid, now, draft_id, DraftState.SUBMITTING.value),
+            )
+
+    def release_submit_claim(self, draft_id: str, note: str, *, clear_oid: int | None = None) -> None:
+        draft = self.get_draft(draft_id)
+        if draft is None or draft.state != DraftState.SUBMITTING:
+            return
+        if draft.ib_order_id:
+            if clear_oid is None or int(draft.ib_order_id) != int(clear_oid):
+                return
+            with transaction(self.conn):
+                self.conn.execute(
+                    "UPDATE drafts SET ib_order_id = NULL, updated_at = ? WHERE id = ? AND state = ?",
+                    (self._now(), draft_id, DraftState.SUBMITTING.value),
+                )
         src = str((draft.extra or {}).get("source") or "").strip().lower()
         if src in {"ticket", "voice_ticket", "ai_preview", "panel"} and note != "whatIf 有警告":
             self.transition(draft_id, DraftState.CANCELLED, note)
@@ -203,16 +223,27 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
         self.transition(draft_id, DraftState.PENDING_CONFIRM, note)
 
     def recover_stuck_submits(self) -> int:
-        """重启时，正在提交但还没有订单号的记录恢复。直连票据自动作废不留幽灵草稿。"""
+        """重启时恢复处于 SUBMITTING 的记录：已有订单号转 SUBMITTED 待对账，无单号直连作废。"""
         rows = self.conn.execute(
             "SELECT id, ib_order_id, extra_json FROM drafts WHERE state = ?",
             (DraftState.SUBMITTING.value,),
         ).fetchall()
         n = 0
         for row in rows:
-            if row["ib_order_id"]:
-                continue
             extra = loads(row["extra_json"]) if row["extra_json"] else {}
+            if row["ib_order_id"]:
+                oid = int(row["ib_order_id"])
+                upd_extra = dict(extra or {})
+                upd_extra["reconcile_required"] = True
+                self.set_extra(str(row["id"]), upd_extra)
+                self.transition(
+                    str(row["id"]),
+                    DraftState.SUBMITTED,
+                    "重启恢复时已有 ib_order_id，转已报待对账",
+                    ib_order_id=oid,
+                )
+                n += 1
+                continue
             # 若重启前已 Write-Ahead 登记了任意腿单号，禁止作废为 CANCELLED（防券商侧孤儿活单），转为 SUBMITTED 待对账
             reg_ids: list[int] = []
             b_ids = extra.get("bracket_ids") if isinstance(extra, dict) else None
@@ -618,7 +649,7 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
                 "observed inactive" if status == "inactive" else "observed cancel",
                 **order_fields,
             )
-        if draft.state == DraftState.PENDING_CONFIRM:
+        if draft.state in {DraftState.PENDING_CONFIRM, DraftState.SUBMITTING}:
             draft = self.transition(
                 draft.id,
                 DraftState.SUBMITTED,
@@ -662,6 +693,7 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
         *,
         now: datetime | None = None,
         from_request: bool = False,
+        engine_client_id: int | None = None,
     ) -> Draft | None:
         existing = self.conn.execute(
             "SELECT * FROM observed_executions WHERE exec_id = ?", (ex.exec_id,)
@@ -676,15 +708,24 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
             if sibling is not None:
                 kind = self._apply_correction(ex, sibling)
             else:
-                updated = self._insert_new_execution(ex)
+                updated = self._insert_new_execution(ex, engine_client_id=engine_client_id)
                 kind = "inserted"
         if now is not None:
             self._sync_fill_notice(ex, now=now, kind=kind, from_request=from_request)
         return updated
 
-    def _draft_for_execution(self, order_id: int) -> tuple[Draft | None, str]:
-        """成交只按订单号认草稿。括号单的止盈、止损成交不计入主单已成交数量。"""
+    def _draft_for_execution(
+        self,
+        order_id: int,
+        *,
+        exec_client_id: int = 0,
+        client_known: bool = False,
+        engine_client_id: int | None = None,
+    ) -> tuple[Draft | None, str]:
+        """成交按订单号与引擎 client_id 认草稿。异源 clientId 与子腿成交绝不污染主单。"""
         if not order_id:
+            return None, ""
+        if engine_client_id is not None and client_known and int(exec_client_id or 0) != int(engine_client_id):
             return None, ""
         try:
             rows = self.conn.execute(
@@ -713,8 +754,18 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
 
         return draft, role_of_order_id(self.conn, draft, int(order_id))
 
-    def _insert_new_execution(self, ex: ObservedExecution) -> Draft | None:
-        draft, role = self._draft_for_execution(int(ex.ib_order_id or 0))
+    def _insert_new_execution(
+        self,
+        ex: ObservedExecution,
+        *,
+        engine_client_id: int | None = None,
+    ) -> Draft | None:
+        draft, role = self._draft_for_execution(
+            int(ex.ib_order_id or 0),
+            exec_client_id=int(getattr(ex, "client_id", 0) or 0),
+            client_known=bool(getattr(ex, "client_known", False)),
+            engine_client_id=engine_client_id,
+        )
         if draft is not None and role in {"take_profit", "stop_loss"}:
             self._insert_execution(ex, draft.id)
             if bool((draft.extra or {}).get("oca_pair")):
@@ -722,29 +773,49 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
 
                 return reconcile_oca_pair_state(self, self.get_draft(draft.id) or draft)
             return None
-        updated = None
-        if draft is not None:
-            keep_id = int(draft.ib_order_id or ex.ib_order_id or 0) or None
-            if draft.state == DraftState.PENDING_CONFIRM:
-                draft = self.transition(
-                    draft.id, DraftState.SUBMITTED, f"exec {ex.exec_id} first seen", ib_order_id=keep_id
-                )
-            prev_qty = draft.filled_qty
-            prev_avg = draft.avg_fill_price
-            new_qty = prev_qty + ex.qty
-            new_avg = ((prev_avg * prev_qty) + (ex.price * ex.qty)) / new_qty if new_qty else 0.0
-            note = f"exec {ex.exec_id} {ex.qty}@{ex.price}"
-            dest = DraftState.FILLED if new_qty + 1e-9 >= draft.qty else DraftState.PARTIAL_FILL
-            updated = self.transition(
-                draft.id,
-                dest,
-                note,
-                filled_qty=new_qty,
-                avg_fill_price=new_avg,
-                ib_order_id=keep_id,
-            )
         self._insert_execution(ex, None if draft is None else draft.id)
-        return updated
+        if draft is None:
+            return None
+        keep_id = int(draft.ib_order_id or ex.ib_order_id or 0) or None
+        if draft.state in {DraftState.PENDING_CONFIRM, DraftState.SUBMITTING}:
+            draft = self.transition(
+                draft.id, DraftState.SUBMITTED, f"exec {ex.exec_id} first seen", ib_order_id=keep_id
+            )
+        target_oid = int(keep_id or 0)
+        agg = self.conn.execute(
+            """
+            SELECT COALESCE(SUM(qty), 0) AS sq, COALESCE(SUM(qty * price), 0) AS notional
+            FROM observed_executions
+            WHERE draft_id = ? AND (? = 0 OR ib_order_id = ?)
+            """,
+            (draft.id, target_oid, target_oid),
+        ).fetchone()
+        agg_qty = float(agg["sq"] or 0.0) if agg else 0.0
+        agg_notional = float(agg["notional"] or 0.0) if agg else 0.0
+        new_qty = max(float(draft.filled_qty or 0.0), agg_qty)
+        new_avg = (agg_notional / agg_qty) if agg_qty > 0 else float(ex.price or draft.avg_fill_price or 0.0)
+        if draft.state in TERMINAL_STATES:
+            if new_qty > float(draft.filled_qty or 0.0) + 1e-9 or (
+                new_avg > 0 and abs(new_avg - float(draft.avg_fill_price or 0.0)) > 1e-6
+            ):
+                with transaction(self.conn):
+                    self.conn.execute(
+                        "UPDATE drafts SET filled_qty = ?, avg_fill_price = ?, updated_at = ? WHERE id = ?",
+                        (new_qty, new_avg, self._now(), draft.id),
+                    )
+            return self.get_draft(draft.id)
+        note = f"exec {ex.exec_id} {ex.qty}@{ex.price}"
+        dest = DraftState.FILLED if new_qty + 1e-9 >= draft.qty else DraftState.PARTIAL_FILL
+        if dest not in ALLOWED_TRANSITIONS.get(draft.state, frozenset()):
+            return self.get_draft(draft.id)
+        return self.transition(
+            draft.id,
+            dest,
+            note,
+            filled_qty=new_qty,
+            avg_fill_price=new_avg,
+            ib_order_id=keep_id,
+        )
 
     def _correction_sibling(self, exec_id: str) -> sqlite3.Row | None:
         """同一笔成交的更正（末尾 .01 / .02）。没有这种后缀就不扫表。"""

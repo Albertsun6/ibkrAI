@@ -209,7 +209,10 @@ def test_direct_place_when_enabled_and_not_readonly(engine, fake):
     assert market.json()["placed"] is True
     markets = [call for call in gateway.calls if not isinstance(call, tuple) and not call.whatIf and call.orderType == "MKT"]
     assert len(markets) == 1
-    assert float(markets[0].lmtPrice) == 0
+    from ibkr_engine.trading.submit import _UNSET_DOUBLE
+
+    assert float(markets[0].lmtPrice) == _UNSET_DOUBLE
+    assert float(markets[0].auxPrice) == _UNSET_DOUBLE
     assert engine.store.list_drafts()[-1].notional_usd == 570
 
 

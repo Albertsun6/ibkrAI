@@ -266,23 +266,30 @@
     var isBuy = sheet.side ? String(sheet.side).toUpperCase() === "BUY" : true;
     var uttText = String(options.utterance || sheet.utterance || frozenBody.utterance || "").trim();
     var isReadonlyMode = !!(options.readonly || sheet.readonly);
+    var accMode = String(options.accountMode || sheet.account_mode || "paper").toLowerCase();
+    var accModeZh = accMode === "live" ? "实盘" : "模拟盘";
+    var paperGuardErr = String(options.paperAccountError || "");
     var aiBadge = aiMode ? '<div class="ot-ai-badge">由 AI 发起 — 请逐项核对后再确认</div>' : "";
-    var roBanner = isReadonlyMode ? '<div class="ot-ro-banner">只读守护状态：提交后仅模拟预检，不会向 IBKR 真实发单</div>' : "";
+    var roBanner = isReadonlyMode ? '<div class="ot-ro-banner">只读守护状态：禁止向 IBKR 真实下单</div>' : "";
+    var guardBanner = paperGuardErr ? '<div class="otack otack-err" style="display:block">' + esc(paperGuardErr) + "</div>" : "";
+    var envBadge = '<span class="otenv ' + (accMode === "live" ? "live" : "paper") + '">' + accModeZh + "</span>";
+    var submitBlocked = isReadonlyMode || !!paperGuardErr;
     var uttBanner = uttText ? '<div class="ot-ai-utterance">指令原话：' + esc(uttText) + "</div>" : "";
     var title = sheet.intent === "oca_tp_sl"
       ? "持仓止盈止损确认"
       : (options.previewMode ? (isBuy ? "买入下单预览" : "卖出下单预览") : (isBuy ? "买入订单确认" : "卖出订单确认"));
     var rowsHtml = renderKvRows(sheet.rows || [], isBuy);
-    var editBtnHtml = (aiMode && pid && Object.keys(frozenBody).length)
-      ? '<button type="button" class="otcancel" data-m="edit">回票据微调</button>'
+    var editBtnHtml = (pid && Object.keys(frozenBody).length)
+      ? '<button type="button" class="otcancel" data-m="edit">' + (aiMode ? "回票据微调" : "回票据修改") + "</button>"
       : "";
 
     m.innerHTML =
       '<div class="otdlg ot-dlg-wide" role="dialog" aria-modal="true">' +
-        '<div class="otdh">' + esc(title) + "</div>" +
+        '<div class="otdh"><span>' + esc(title) + "</span>" + envBadge + "</div>" +
         '<div class="otdb">' +
           aiBadge +
           roBanner +
+          guardBanner +
           uttBanner +
           rowsHtml +
           '<div class="ot-wi-box" id="otWhatIfRow">' +
@@ -296,7 +303,7 @@
           editBtnHtml +
           '<button type="button" class="otcancel" data-m="whatif">重算</button>' +
           '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-m="ok"' +
-            (aiMode ? " disabled" : "") + ">" + (aiMode ? "请核对 (1s)" : "确认提交") + "</button>" +
+            ((aiMode || submitBlocked) ? " disabled" : "") + ">" + (submitBlocked ? "只读/禁下单" : (aiMode ? "请核对 (1s)" : "确认提交")) + "</button>" +
         "</div>" +
       "</div>";
     m._busy = false;
@@ -305,7 +312,7 @@
 
     var okBtnInit = m.querySelector(".otok");
     var cancelBtnInit = m.querySelector(".otcancel");
-    if (aiMode && okBtnInit) {
+    if (aiMode && !submitBlocked && okBtnInit) {
       cooldownTimer = setTimeout(function () {
         cooldownTimer = null;
         if (myEpoch !== modalEpoch || !m.classList.contains("on")) return;
@@ -313,7 +320,7 @@
         okBtnInit.textContent = "确认提交";
       }, 1000);
       if (cancelBtnInit && cancelBtnInit.focus) cancelBtnInit.focus();
-    } else if (okBtnInit && okBtnInit.focus) {
+    } else if (okBtnInit && !okBtnInit.disabled && okBtnInit.focus) {
       okBtnInit.focus();
     }
 
@@ -330,7 +337,15 @@
             ? ("初始保证金变化 " + (w.margin_states.init_margin.change || "--"))
             : ((w && (w.margin || w.message)) || "拿不到");
         }
-        if (valEl) valEl.innerHTML = marginStatesHtml(w);
+        if (valEl) {
+          var wh = marginStatesHtml(w);
+          if (w && w.warnings && w.warnings.length) {
+            wh += '<div class="otack" style="display:block;margin-top:4px">' + esc(w.warnings.join("；")) + "</div>";
+          } else if (w && !w.ok && w.message) {
+            wh += '<div class="otack otack-err" style="display:block;margin-top:4px">' + esc(w.message) + "</div>";
+          }
+          valEl.innerHTML = wh;
+        }
       }).catch(function () {
         if (seq === whatifSeq && shortEl) shortEl.textContent = "试算失败";
       });
@@ -359,8 +374,14 @@
         runWhatIf();
         return;
       }
-      if (act === "edit") {
-        if (!pid) { close({ dismissPreview: false }); return; }
+      if (act === "edit" || act === "editfail") {
+        var backTicket = function () {
+          close({ dismissPreview: false });
+          if (root.OrderHub && root.OrderHub.openTicketFromPreview) {
+            root.OrderHub.openTicketFromPreview(frozenBody, { aiInitiated: !!aiMode, utterance: uttText });
+          }
+        };
+        if (!pid || act === "editfail") { backTicket(); return; }
         m._busy = true;
         b.disabled = true;
         b.textContent = "载入中...";
@@ -370,10 +391,7 @@
         }).then(function () {
           if (myEpoch !== modalEpoch) return;
           m._busy = false;
-          close({ dismissPreview: false });
-          if (root.OrderHub && root.OrderHub.openTicketFromPreview) {
-            root.OrderHub.openTicketFromPreview(frozenBody, { aiInitiated: !!aiMode, utterance: uttText });
-          }
+          backTicket();
         }).catch(function () {
           if (myEpoch !== modalEpoch) return;
           m._busy = false;
@@ -422,6 +440,26 @@
           b.disabled = false;
           return;
         }
+        if (out && !out.ok) {
+          var warnBox = document.getElementById("otAckWarn");
+          if (warnBox) {
+            warnBox.className = "otack otack-err";
+            warnBox.style.display = "block";
+            warnBox.textContent = (out && (out.message || out.toast)) || "提交未成功";
+          }
+          b.disabled = true;
+          b.textContent = "提交被拒";
+          var editBtn = m.querySelector("[data-m='edit']");
+          if (editBtn) {
+            editBtn.setAttribute("data-m", "editfail");
+            editBtn.textContent = "回票据修改";
+          }
+          var closeBtn = m.querySelector("[data-m='no']");
+          if (closeBtn) closeBtn.textContent = "关闭";
+          toast((out && (out.toast || out.message)) || "提交未成功", "error");
+          afterDone(options, Object.assign({}, out || {}, { frozenBody: frozenBody }));
+          return;
+        }
         close({ dismissPreview: false });
         var msg = (out && (out.toast || out.message)) || "";
         if (msg) toast(msg, out && out.ok ? "info" : "error");
@@ -430,6 +468,12 @@
         if (myEpoch !== modalEpoch) return;
         m._busy = false;
         b.disabled = false;
+        var warnBox = document.getElementById("otAckWarn");
+        if (warnBox) {
+          warnBox.className = "otack otack-err";
+          warnBox.style.display = "block";
+          warnBox.textContent = "提交请求异常或网络中断，请到订单页核对再试";
+        }
         toast("提交请求失败", "error");
       });
     };
@@ -460,7 +504,7 @@
     m.innerHTML =
       '<div class="otdlg" role="dialog" aria-modal="true">' +
         '<div class="otdh">确认撤销委托</div>' +
-        '<div class="otdb">' + renderKvRows(pairs, false) + warnHtml + "</div>" +
+        '<div class="otdb">' + renderKvRows(pairs, false) + warnHtml + '<div id="omCancelErr" class="otack otack-err" style="display:none"></div></div>' +
         '<div class="otdf">' +
           '<button type="button" class="otcancel" data-mc="no">取消</button>' +
           '<button type="button" class="otok tsell" data-mc="ok"' + (isBlocked ? " disabled" : "") + ">确认撤单</button>" +
@@ -494,8 +538,17 @@
       }).then(function (out) {
         if (!out || myEpoch !== modalEpoch) return;
         m._busy = false;
+        if (!out.ok) {
+          var errBox = document.getElementById("omCancelErr");
+          if (errBox) { errBox.style.display = "block"; errBox.textContent = out.message || "撤单未成功"; }
+          b.disabled = false;
+          b.textContent = "重试撤单";
+          toast(out.message || "撤单未成功", "error");
+          afterDone(options, out);
+          return;
+        }
         close();
-        toast(out.message || (out.ok ? "已提交撤单" : "撤单未成功"), out.ok ? "info" : "error");
+        toast(out.message || "已提交撤单", "info");
         afterDone(options, out);
       }).catch(function (err) {
         if (myEpoch !== modalEpoch) return;
@@ -545,7 +598,7 @@
     m.innerHTML =
       '<div class="otdlg" role="dialog" aria-modal="true">' +
         '<div class="otdh">确认修改委托价格</div>' +
-        '<div class="otdb">' + renderKvRows(pairs, String(options.side || "").toUpperCase() === "BUY") + inputsHtml + warnHtml + "</div>" +
+        '<div class="otdb">' + renderKvRows(pairs, String(options.side || "").toUpperCase() === "BUY") + inputsHtml + warnHtml + '<div id="omAmendErr" class="otack otack-err" style="display:none"></div></div>' +
         '<div class="otdf">' +
           '<button type="button" class="otcancel" data-ma="no">取消</button>' +
           '<button type="button" class="otok tbuy" data-ma="ok"' + (isBlocked ? " disabled" : "") + ">确认改价</button>" +
@@ -633,8 +686,17 @@
       }).then(function (out) {
         if (!out || myEpoch !== modalEpoch) return;
         m._busy = false;
+        if (!out.ok) {
+          var errBox = document.getElementById("omAmendErr");
+          if (errBox) { errBox.style.display = "block"; errBox.textContent = out.message || "改价未成功"; }
+          b.disabled = false;
+          b.textContent = "重试改价";
+          toast(out.message || "改价未成功", "error");
+          afterDone(options, out);
+          return;
+        }
         close();
-        toast(out.message || (out.ok ? "已提交改价" : "改价未成功"), out.ok ? "info" : "error");
+        toast(out.message || "已提交改价", "info");
         afterDone(options, out);
       }).catch(function (err) {
         if (myEpoch !== modalEpoch) return;

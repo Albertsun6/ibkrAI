@@ -137,6 +137,17 @@ def register_orders_routes(
             return JSONResponse({"ok": False, "message": "预览不存在或已过期"}, status_code=404)
         out = dict(rec)
         out["readonly"] = not bool(getattr(getattr(engine, "cfg", None), "trading_enabled", False))
+        st_fn = getattr(engine, "order_ticket_status", None)
+        if callable(st_fn):
+            st = st_fn()
+            out["trading_enabled"] = bool(st.get("trading_enabled"))
+            out["can_transmit"] = bool(st.get("can_transmit"))
+            out["account_mode"] = str(st.get("account_mode") or "")
+            out["account_mode_zh"] = str(st.get("account_mode_zh") or "")
+            out["paper_account_error"] = str(st.get("paper_account_error") or "")
+            out["net_liquidation"] = st.get("net_liquidation")
+            out["excess_liquidity"] = st.get("excess_liquidity")
+            out["buying_power"] = st.get("buying_power")
         return out
 
     @app.post("/api/order-ticket/preview-record/{preview_id}/dismiss")
@@ -159,6 +170,17 @@ def register_orders_routes(
             return JSONResponse({"ok": False, "message": "改撤预览不存在或已过期"}, status_code=404)
         out = dict(rec)
         out["readonly"] = not bool(getattr(getattr(engine, "cfg", None), "trading_enabled", False))
+        st_fn = getattr(engine, "order_ticket_status", None)
+        if callable(st_fn):
+            st = st_fn()
+            out["trading_enabled"] = bool(st.get("trading_enabled"))
+            out["can_transmit"] = bool(st.get("can_transmit"))
+            out["account_mode"] = str(st.get("account_mode") or "")
+            out["account_mode_zh"] = str(st.get("account_mode_zh") or "")
+            out["paper_account_error"] = str(st.get("paper_account_error") or "")
+            out["net_liquidation"] = st.get("net_liquidation")
+            out["excess_liquidity"] = st.get("excess_liquidity")
+            out["buying_power"] = st.get("buying_power")
         return out
 
     @app.post("/api/order-ticket/action-preview/{preview_id}/dismiss")
@@ -217,7 +239,7 @@ def register_orders_routes(
             return JSONResponse({"ok": False, "placed": False, "message": "JSON 无效"}, status_code=400)
         if not isinstance(payload, dict):
             return JSONResponse({"ok": False, "placed": False, "message": "JSON 无效"}, status_code=400)
-        return engine.order_ticket_preview(_ticket_body(payload))
+        return await asyncio.to_thread(engine.order_ticket_preview, _ticket_body(payload))
 
     @app.post("/api/order-ticket/commit")
     async def api_order_ticket_commit(request: Request):
@@ -243,7 +265,8 @@ def register_orders_routes(
                         {"ok": False, "placed": False, "message": "AI 预览提交必须显式传入布尔值 confirmed: true"},
                         status_code=400,
                     )
-        out = engine.order_ticket_commit(
+        out = await asyncio.to_thread(
+            engine.order_ticket_commit,
             _ticket_body(payload),
             actor=actor_of(request),
             confirmed=_ticket_confirmed(payload.get("confirmed")),
@@ -336,7 +359,8 @@ def register_orders_routes(
             "confirm_token": token,
             "ack_over_limit": "1" if _ticket_confirmed(payload.get("ack_over_limit")) else "0",
         }
-        outcome = engine.confirm_and_submit(
+        outcome = await asyncio.to_thread(
+            engine.confirm_and_submit,
             draft_id,
             credential,
             ack_warnings=_ticket_confirmed(payload.get("ack_warnings")),
@@ -391,7 +415,7 @@ def register_orders_routes(
             "utterance": "",
             "confirm_token": token,
         }
-        return engine.confirm_cancel(draft_id, credential)
+        return await asyncio.to_thread(engine.confirm_cancel, draft_id, credential)
 
     @app.post("/api/order-ticket/order/{draft_id}/amend")
     async def api_order_ticket_order_amend(draft_id: str, request: Request):
@@ -430,7 +454,7 @@ def register_orders_routes(
             "utterance": "",
             "confirm_token": token,
         }
-        return engine.confirm_amend(draft_id, credential, price, stop_price=stop_price)
+        return await asyncio.to_thread(engine.confirm_amend, draft_id, credential, price, stop_price=stop_price)
 
     @app.post("/api/orders/refresh")
     def api_refresh_orders(request: Request):
@@ -498,7 +522,7 @@ def register_orders_routes(
         except Exception:
             payload = {}
         token = str((payload or {}).get("token") or "") if isinstance(payload, dict) else ""
-        return engine.confirm_global_cancel(token, actor=actor_of(request), channel="panel")
+        return await asyncio.to_thread(engine.confirm_global_cancel, token, actor=actor_of(request), channel="panel")
 
     @app.post("/api/watchlist/draft")
     async def api_watchlist_draft(request: Request):
