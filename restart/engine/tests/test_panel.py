@@ -81,14 +81,14 @@ def test_live_badge(tmp_path, monkeypatch, fake, clock, isolate_from_deployment_
     client = _client(eng)
     page = client.get("/", follow_redirects=False)
     assert page.status_code == 200
-    assert 'class="mode-banner live" id="mode-badge">真实</span>' in page.text
-    assert "<title>合天 · 真实</title>" in page.text
+    assert 'class="mode-banner live" id="mode-badge" hidden></span>' in page.text
+    assert "<title>合天</title>" in page.text
     assert "真实·可下单" not in page.text
     assert "真实账户·只读" not in page.text
     picks = client.get("/picks")
     assert "<title>选股</title>" in picks.text
     reports = client.get("/reports")
-    assert "<title>本地日报 · 真实</title>" in reports.text
+    assert "<title>本地日报</title>" in reports.text
     assert "延时行情" in page.text
     assert "延时" in page.text
     assert "网关只读已确认（收到 321）" in page.text
@@ -126,8 +126,8 @@ def test_live_trading_enabled_badge(tmp_path, monkeypatch, fake, clock, isolate_
     client = _client(eng)
     page = client.get("/", follow_redirects=False)
     assert page.status_code == 200
-    assert 'class="mode-banner live" id="mode-badge">真实</span>' in page.text
-    assert "<title>合天 · 真实</title>" in page.text
+    assert 'class="mode-banner live" id="mode-badge" hidden></span>' in page.text
+    assert "<title>合天</title>" in page.text
     assert "真实·可下单" not in page.text
     assert "真实账户只读" not in page.text
     assert "真实账户·只读" not in page.text
@@ -136,7 +136,7 @@ def test_live_trading_enabled_badge(tmp_path, monkeypatch, fake, clock, isolate_
     picks = client.get("/picks")
     assert "<title>选股</title>" in picks.text
     reports = client.get("/reports")
-    assert "<title>本地日报 · 真实</title>" in reports.text
+    assert "<title>本地日报</title>" in reports.text
     css = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "app.css").read_text(encoding="utf-8")
     live = css.split(".mode-banner.live {", 1)[1].split("}", 1)[0]
     trading = css.split(".mode-banner.live-trading {", 1)[1].split("}", 1)[0]

@@ -37,7 +37,7 @@
         {% else %}
         <p>{{ n.symbol }} {{ n.side_zh }} {{ n.qty_text }} @ {{ n.price_text }}</p>
         <p class="fill-notices-meta">{{ n.time_hkt }} 香港{% if n.source_zh %} · {{ n.source_zh }}{% endif %}</p>
-        {% if n.commission is not none %}<p class="fill-notices-meta">佣金 {{ n.commission_text }} {{ n.currency }}</p>{% endif %}
+        {% if n.commission is not none %}<p class="fill-notices-meta">{% if n.currency == 'USD' %}佣金 ${{ n.commission_text }}{% else %}佣金 {{ n.commission_text }} {{ n.currency }}{% endif %}</p>{% endif %}
         {% endif %}
         <p class="fill-notices-item-actions">
           <button type="button" class="btn" data-notice-read="{{ n.id }}">已读</button>

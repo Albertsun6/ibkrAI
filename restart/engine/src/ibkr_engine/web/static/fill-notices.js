@@ -1,6 +1,6 @@
 /* 右上角消息。铃铛和列表面板是消息中心；新消息另起固定在视口右上角的一条条提示。
-   成交、报错、严重项只能手动关。普通提醒约 5 秒后自行收起。
-   关掉提示不标已读。不发声音，不申请系统通知。 */
+   所有右上角悬浮提示统一约 5 秒后自动收起（鼠标悬停在气泡上时暂停计时，移开继续）。
+   自动收起或手动关掉提示均不标已读，消息中心列表与未读角标完整保留。不发声音，不申请系统通知。 */
 (function (global) {
   "use strict";
 
@@ -15,6 +15,10 @@
   var openIds = {};
   var queue = [];
   var timers = {};
+  var remainMs = {};
+  var startedAt = {};
+  var hoveredId = "";
+  var lastVisible = [];
   var lastById = {};
   var lastNotices = [];
   var activeTab = "all";
@@ -37,12 +41,8 @@
   }
 
   function isSticky(n) {
-    if (!n) return true;
-    var kind = String(n.kind || "fill");
-    if (n.severe || n.pinned) return true;
-    if (kind === "fill" || kind === "error" || kind === "severe" || kind === "alarm") return true;
-    if (kind === "hint" || kind === "info" || kind === "reminder" || n.hint) return false;
-    return true;
+    if (!n) return false;
+    return false;
   }
 
   function visibleSlice(ids, measure) {
@@ -127,9 +127,15 @@
     if (n.source_zh) meta += " · " + esc(n.source_zh);
     var fee = "";
     if (n.commission != null && n.commission !== "") {
-      fee = '<p class="fill-notices-meta">佣金 ' + esc(n.commission_text || n.commission);
-      if (n.currency) fee += " " + esc(n.currency);
-      fee += "</p>";
+      var curCode = String(n.currency || "").trim().toUpperCase();
+      var rawComm = String(n.commission_text || n.commission).replace(/^\$/, "");
+      if (curCode === "USD") {
+        fee = '<p class="fill-notices-meta">佣金 $' + esc(rawComm) + "</p>";
+      } else {
+        fee = '<p class="fill-notices-meta">佣金 ' + esc(rawComm);
+        if (n.currency) fee += " " + esc(n.currency);
+        fee += "</p>";
+      }
     }
     var sym = String(n.symbol || "").trim();
     var symHtml = sym
@@ -295,22 +301,52 @@
 
   function syncTimers(visible, byId) {
     var show = {};
-    visible.forEach(function (id) {
+    var now = Date.now();
+    lastVisible = (visible || []).slice();
+    lastVisible.forEach(function (id) {
       show[id] = 1;
     });
+    if (hoveredId && !show[hoveredId]) hoveredId = "";
     Object.keys(timers).forEach(function (id) {
       if (!show[id] || !byId[id] || isSticky(byId[id])) {
         global.clearTimeout(timers[id]);
         delete timers[id];
+        delete remainMs[id];
+        delete startedAt[id];
       }
     });
-    visible.forEach(function (id) {
+    Object.keys(remainMs).forEach(function (id) {
+      if (!show[id] || !byId[id]) {
+        delete remainMs[id];
+        delete startedAt[id];
+      }
+    });
+    lastVisible.forEach(function (id) {
       var n = byId[id];
-      if (!n || timers[id] || isSticky(n)) return;
+      if (!n || isSticky(n)) return;
+      if (id === hoveredId) {
+        if (timers[id]) {
+          global.clearTimeout(timers[id]);
+          delete timers[id];
+          var elapsed = Math.max(0, now - (startedAt[id] || now));
+          var base = remainMs[id] != null ? remainMs[id] : TOAST_AUTO_MS;
+          remainMs[id] = Math.max(600, base - elapsed);
+          delete startedAt[id];
+        } else if (remainMs[id] == null) {
+          remainMs[id] = TOAST_AUTO_MS;
+        }
+        return;
+      }
+      if (timers[id]) return;
+      var ms = remainMs[id] != null ? remainMs[id] : TOAST_AUTO_MS;
+      remainMs[id] = ms;
+      startedAt[id] = now;
       timers[id] = global.setTimeout(function () {
         delete timers[id];
+        delete remainMs[id];
+        delete startedAt[id];
         dismissToast(id);
-      }, TOAST_AUTO_MS);
+      }, ms);
     });
   }
 
@@ -335,6 +371,9 @@
       global.clearTimeout(timers[id]);
       delete timers[id];
     }
+    delete remainMs[id];
+    delete startedAt[id];
+    if (hoveredId === id) hoveredId = "";
     renderBubbles(lastById);
   }
 
@@ -495,6 +534,9 @@
       if (target.closest("[data-notices-clear]")) {
         openIds = {};
         queue = [];
+        hoveredId = "";
+        remainMs = {};
+        startedAt = {};
         Object.keys(timers).forEach(function (id) {
           global.clearTimeout(timers[id]);
           delete timers[id];
@@ -505,6 +547,9 @@
       if (target.closest("[data-toasts-collapse]")) {
         openIds = {};
         queue = [];
+        hoveredId = "";
+        remainMs = {};
+        startedAt = {};
         Object.keys(timers).forEach(function (id) {
           global.clearTimeout(timers[id]);
           delete timers[id];
@@ -561,6 +606,26 @@
       if (!target.closest("[data-toast-body]")) return;
       if (event.preventDefault) event.preventDefault();
       setPanel(true);
+    });
+    global.document.addEventListener("mouseover", function (event) {
+      var target = event && event.target;
+      if (!target || !target.closest) return;
+      var bub = target.closest("[data-bubble-id]");
+      var bid = bub && bub.getAttribute ? String(bub.getAttribute("data-bubble-id") || "") : "";
+      if (bid && bid !== hoveredId) {
+        hoveredId = bid;
+        syncTimers(lastVisible, lastById);
+      }
+    });
+    global.document.addEventListener("mouseout", function (event) {
+      if (!hoveredId) return;
+      var rel = event && event.relatedTarget;
+      var nextBub = rel && rel.closest ? rel.closest("[data-bubble-id]") : null;
+      var nextBid = nextBub && nextBub.getAttribute ? String(nextBub.getAttribute("data-bubble-id") || "") : "";
+      if (nextBid !== hoveredId) {
+        hoveredId = nextBid;
+        syncTimers(lastVisible, lastById);
+      }
     });
   }
 

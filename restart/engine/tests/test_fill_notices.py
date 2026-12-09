@@ -443,15 +443,14 @@ require(process.argv[1]);
 const api = global.FillNotices;
 if (!api) fail("missing FillNotices");
 if (api.TOAST_MAX !== 3 || api.TOAST_AUTO_MS !== 5000) fail("limits");
-if (!api.isSticky({ kind: "fill" })) fail("fill sticky");
-if (!api.isSticky({ kind: "error" })) fail("error sticky");
-if (!api.isSticky({ kind: "severe" })) fail("severe sticky");
-if (!api.isSticky({ kind: "alarm", severe: true })) fail("alarm sticky");
-if (!api.isSticky({ kind: "hint", pinned: true })) fail("pinned sticky");
+if (api.isSticky({ kind: "fill" })) fail("fill should auto");
+if (api.isSticky({ kind: "error" })) fail("error should auto");
+if (api.isSticky({ kind: "severe" })) fail("severe should auto");
+if (api.isSticky({ kind: "alarm", severe: true })) fail("alarm should auto");
+if (api.isSticky({ kind: "hint", pinned: true })) fail("pinned should auto");
 if (api.isSticky({ kind: "hint" })) fail("hint should auto");
 if (api.isSticky({ kind: "info" })) fail("info should auto");
 if (api.isSticky({ kind: "reminder" })) fail("reminder should auto");
-if (!api.isSticky({ kind: "fill", hint: true })) fail("fill wins");
 if (api.visibleSlice(["a", "b", "c", "d"], null).join() !== "a,b,c") fail("max 3");
 const cut = api.visibleSlice(["a", "b", "c"], { edge: 192, top: 12, gap: 8, heights: { a: 80, b: 80, c: 80 } });
 if (cut.join() !== "a,b") fail("viewport " + cut.join());
@@ -460,60 +459,61 @@ if (pop.parentNode !== body) fail("pop not on body");
 function msg(id, extra) {
   return Object.assign({
     id, kind: "fill", symbol: id, side_zh: "买入", qty_text: "1", price_text: "10",
-    time_hkt: "2026-10-05 09:00:00", source_zh: "手动单", commission: null, read: false,
+    time_hkt: "2026-10-05 09:00:00", source_zh: "手动单", commission: 1.352, commission_text: "1.352", currency: "USD", read: false,
   }, extra || {});
 }
 api.onSnapshot({ messages: [msg("hist")], message_unread: 1 });
 if (idsOf(pop.innerHTML).length) fail("seeded history toasted");
 api.onSnapshot({ messages: [msg("new"), msg("old"), msg("hist")], message_unread: 3 });
 if (idsOf(pop.innerHTML).join() !== "old,new") fail("newer not below " + idsOf(pop.innerHTML).join());
-if (stickyOf(pop.innerHTML, "new") !== "1") fail("fill not manual");
-if (pending.length) fail("fill armed a timer");
+if (stickyOf(pop.innerHTML, "new") !== "0") fail("fill should be auto-dismiss");
+if (pop.innerHTML.indexOf("佣金 $1.352") < 0 || pop.innerHTML.indexOf("1.352 USD") >= 0) fail("usd fee clean " + pop.innerHTML);
+if (pending.length !== 2 || pending.some((t) => t.ms !== 5000)) fail("fill timers " + pending.length);
 if (badge.textContent !== "3" || badge.hidden) fail("badge");
-api.onSnapshot({
-  messages: [msg("hint", { kind: "hint", text: "延时" }), msg("new"), msg("old")],
-  message_unread: 3,
+
+// 悬停 old 气泡：暂停 old 计时器，即使再次 onSnapshot 重绘也不恢复；new 到 5s 自动收起，old 保留
+if (!listeners.mouseover || !listeners.mouseout) fail("missing hover listeners");
+listeners.mouseover[0]({
+  target: { closest(sel) { return sel === "[data-bubble-id]" ? { getAttribute() { return "old"; } } : null; } },
 });
-if (idsOf(pop.innerHTML).join() !== "old,new,hint") fail("hint order " + idsOf(pop.innerHTML).join());
-if (stickyOf(pop.innerHTML, "hint") !== "0") fail("hint sticky flag");
-if (pending.length !== 1 || pending[0].ms !== 5000) fail("hint timer " + pending.length);
+api.onSnapshot({ messages: [msg("new"), msg("old"), msg("hist")], message_unread: 3 });
+if (pending.length !== 1) fail("hover did not pause old " + pending.length);
 due(5000);
-if (idsOf(pop.innerHTML).join() !== "old,new") fail("hint stayed");
+if (idsOf(pop.innerHTML).join() !== "old") fail("new should auto close while hovered old stays: " + idsOf(pop.innerHTML).join());
 if (calls.length) fail("auto close marked read " + calls.join("|"));
 if (badge.textContent !== "3") fail("badge changed on auto close");
 
+// 移出悬停后 old 恢复计时并自动收起，未读角标仍保留
+listeners.mouseout[0]({ relatedTarget: null });
+if (pending.length !== 1) fail("mouseout did not resume timer " + pending.length);
+due(pending[0].ms);
+if (idsOf(pop.innerHTML).length !== 0) fail("old remained after mouseout");
+if (badge.textContent !== "3") fail("badge changed after old auto close");
+if (calls.length) fail("auto close should not mark read");
+
+// 超过 3 条时仅可见气泡启动计时，手动关闭后队列下一条晋升并启动计时
 api.onSnapshot({
   messages: [
     msg("info", { kind: "info", text: "提示" }),
     msg("err", { kind: "error", text: "拒单" }),
     msg("sev", { kind: "alarm", severe: true, pinned: true, text: "断线" }),
-    msg("new"),
-    msg("old"),
+    msg("m1"),
   ],
   message_unread: 5,
 });
-if (idsOf(pop.innerHTML).join() !== "old,new,sev") fail("queue hid " + idsOf(pop.innerHTML).join());
-if (pending.length) fail("queued info started early");
+if (idsOf(pop.innerHTML).join() !== "m1,sev,err") fail("queue hid " + idsOf(pop.innerHTML).join());
+if (pending.length !== 3) fail("only visible 3 should arm timers " + pending.length);
 const before = badge.textContent;
 click({
   closest(sel) {
-    if (sel === "[data-notice-close]") return { getAttribute() { return "old"; } };
+    if (sel === "[data-notice-close]") return { getAttribute() { return "m1"; } };
     return null;
   },
 });
 if (calls.length) fail("manual close marked read");
 if (badge.textContent !== before) fail("badge changed on close");
-if (idsOf(pop.innerHTML).join() !== "new,sev,err") fail("promote " + idsOf(pop.innerHTML).join());
-if (stickyOf(pop.innerHTML, "err") !== "1") fail("error not manual");
-if (pending.length) fail("error armed a timer");
-click({
-  closest(sel) {
-    if (sel === "[data-notice-close]") return { getAttribute() { return "new"; } };
-    return null;
-  },
-});
-if (idsOf(pop.innerHTML).join() !== "sev,err,info") fail("info promote " + idsOf(pop.innerHTML).join());
-if (pending.length !== 1 || pending[0].ms !== 5000) fail("info timer after promote " + pending.length);
+if (idsOf(pop.innerHTML).join() !== "sev,err,info") fail("promote " + idsOf(pop.innerHTML).join());
+if (stickyOf(pop.innerHTML, "err") !== "0") fail("error should be auto");
 click({
   closest(sel) {
     if (sel === "[data-toast-body]") return {};
@@ -526,10 +526,9 @@ if (panel.hidden) fail("body click did not open panel");
 if (bell.attrs["aria-expanded"] !== "true") fail("aria");
 if (calls.length) fail("open panel marked read");
 due(5000);
-if (idsOf(pop.innerHTML).indexOf("info") !== -1) fail("info remained");
-if (calls.length) fail("info close marked read");
+if (idsOf(pop.innerHTML).length !== 0) fail("all visible should auto dismiss");
+if (calls.length) fail("auto close marked read");
 
-["old", "new", "sev", "err", "info"].forEach((id) => { heights[id] = 80; });
 ["t1", "t2", "t3", "t4"].forEach((id) => { heights[id] = 80; });
 global.innerHeight = 200;
 api.onSnapshot({

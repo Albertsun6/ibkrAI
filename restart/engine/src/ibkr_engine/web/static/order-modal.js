@@ -207,12 +207,11 @@
     var uttText = String(options.utterance || sheet.utterance || frozenBody.utterance || "").trim();
     var isReadonlyMode = !!(options.readonly || sheet.readonly);
     var accMode = String(options.accountMode || sheet.account_mode || "paper").toLowerCase();
-    var accModeZh = accMode === "live" ? "实盘" : "模拟盘";
     var paperGuardErr = String(options.paperAccountError || "");
     var aiBadge = aiMode ? '<div class="ot-ai-badge">' + esc(_m("modal.ai_badge", "由 AI 发起 — 请核对后确认")) + "</div>" : "";
     var roBanner = isReadonlyMode ? '<div class="ot-ro-banner">' + esc(_m("modal.readonly_banner", "只读守护状态：禁止真实下单")) + "</div>" : "";
     var guardBanner = paperGuardErr ? '<div class="otack otack-err" style="display:block">' + esc(paperGuardErr) + "</div>" : "";
-    var envBadge = '<span class="otenv ' + (accMode === "live" ? "live" : "paper") + '">' + accModeZh + "</span>";
+    var envBadge = accMode === "live" ? "" : '<span class="otenv paper">模拟盘</span>';
     var submitBlocked = isReadonlyMode || !!paperGuardErr;
     var uttBanner = uttText ? '<div class="ot-ai-utterance">指令原话：' + esc(uttText) + "</div>" : "";
     var trialOnly = !!options.previewMode;
@@ -227,7 +226,7 @@
     var headerHtml = v7Hero ? v7Hero.headerHtml : ('<div class="otdh"><span>' + esc(title) + '</span><div class="dlg-hd-r">' + editBtnHtml + envBadge + "</div></div>");
     var heroHtml = v7Hero ? (v7Hero.heroHtml + v7Hero.autoCancelHtml) : "";
     var canSkipTif = !!(sheet.tif_zh || String(sheet.tif || "DAY").toUpperCase() !== "GTD");
-    var skipKeys = v7Hero && !trialOnly ? { "标的": 1, "方向": 1, "开平": 1, "数量": 1, "类型": 1, "价格": 1, "有效期": canSkipTif ? 1 : 0, "预估金额": 1, "预估权利金": 1, "预估佣金": 1, "提示": 1 } : null;
+    var skipKeys = v7Hero && !trialOnly ? { "标的": 1, "方向": 1, "开平": 1, "数量": 1, "类型": 1, "价格": 1, "有效期": canSkipTif ? 1 : 0, "预估金额": 1, "预估权利金": 1, "预估佣金": 1, "提示": 1, "语音指令": uttText ? 1 : 0 } : null;
     var filteredRows = skipKeys ? (sheet.rows || []).filter(function (pair) { return !skipKeys[String(pair[0] || "")]; }) : (sheet.rows || []);
     var rowsHtml = renderKvRows(filteredRows, isBuy);
     var sheetWarns = Array.isArray(sheet.warnings) ? sheet.warnings.filter(Boolean) : [];

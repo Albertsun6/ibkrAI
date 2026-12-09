@@ -100,8 +100,9 @@
     var st = snap.status || {};
     var modeCls = st.account_mode_banner || (st.account_mode === "live" ? "live" : "paper");
     if (modeCls === "live-trading") modeCls = "live";
-    if (global.document && st.account_mode_zh) {
-      var modeTitle = "合天 · " + st.account_mode_zh;
+    var isLive = st.account_mode === "live" || modeCls === "live";
+    if (global.document) {
+      var modeTitle = isLive || !st.account_mode_zh ? "合天" : "合天 · " + st.account_mode_zh;
       var body = global.document.body;
       var page = "";
       if (body) {
@@ -121,16 +122,22 @@
         page !== "orders" &&
         page !== "news"
       ) {
-        global.document.title = "合天 · " + st.account_mode_zh;
+        if (isLive || !st.account_mode_zh) {
+          global.document.title = "合天";
+        } else {
+          global.document.title = "合天 · " + st.account_mode_zh;
+        }
       }
     }
     var stats = st.request_stats || {};
-    var modeText = st.account_mode_zh || "";
-    if (modeText.indexOf("可下单") >= 0) modeText = "真实";
+    var modeText = isLive ? "" : st.account_mode_zh || "";
+    if (modeText.indexOf("可下单") >= 0) modeText = "";
     var html =
       '<span class="mode-banner ' +
       modeCls +
-      '" id="mode-badge">' +
+      '" id="mode-badge"' +
+      (isLive ? " hidden" : "") +
+      ">" +
       esc(modeText) +
       "</span>";
     html += pill(st.panel_access_zh || "内网直接打开", "on");

@@ -363,7 +363,7 @@
       setWaveUi(true, (Date.now() - recStartedAt) / 1000);
     }, 200);
     recMaxTimer = setTimeout(function () {
-      if (recActive && myGen === recGen) finish("paste");
+      if (recActive && myGen === recGen) finish(recViaKey ? "send" : "paste");
     }, MAX_RECORD_MS);
 
     if (root.DeskCore && root.DeskCore.pushEsc) {
@@ -458,13 +458,14 @@
 
     document.addEventListener("keyup", function (ev) {
       if (isSpaceEvent(ev) && isOrderModalOpen()) {
+        if (recActive) finish("cancel");
         ev.preventDefault();
         ev.stopPropagation();
         return;
       }
       if (recActive && recViaKey && isSpaceEvent(ev)) {
         ev.preventDefault();
-        finish("paste");
+        finish("send");
       }
     }, true);
 

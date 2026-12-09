@@ -23,6 +23,7 @@ from ibkr_engine.ai_tools_core import TIER0_ALLOWED_TOOLS, exec_ai_tool, record_
 from ibkr_engine.gemini_live import invalidate_gemini_thread
 from ibkr_engine.picks_market import cached_bar_close, cached_last_close
 from ibkr_engine.stock_detail import normalize_symbol
+from ibkr_engine.voice_order.parser import _COMMON_ZH
 
 _MAX_TIER0_LEN = 36
 
@@ -103,6 +104,23 @@ _QUOTE_RE_A = re.compile(
 _QUOTE_RE_B = re.compile(
     r"^(?:现价|报价|查价)\s*\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)$"
 )
+_QUOTE_NATURAL_A = re.compile(
+    r"^(?:请问|帮我(?:查下|查一下|看下|看看)|查下|查一下|报下)?\s*"
+    r"\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?|[\u4e00-\u9fff]{2,8}?)\s*"
+    r"(?:现在|当前|目前|今天|最新)?(?:的)?(?:现价|股价|报价|最新价|价格)"
+    r"(?:是多少|多少(?:钱|块|美金|美元)?|呢|啊|呀)?[?？。!！]*$"
+)
+_QUOTE_NATURAL_B = re.compile(
+    r"^(?:请问|帮我(?:查下|查一下|看下|看看))?\s*"
+    r"\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?|[\u4e00-\u9fff]{2,8}?)\s*"
+    r"(?:现在|当前|目前)\s*多少(?:钱|块|美金|美元)?[?？。!！]*$"
+)
+_QUOTE_FORBID_CN_RE = re.compile(
+    r"买|卖|下单|挂单|委托|撤单|改单|改价|平仓|开仓|建仓|止盈|止损|草稿|预览|"
+    r"配对|归因|滚|展期|期权|行权|指派|备兑|价差|"
+    r"分析|建议|策略|对比|比较|复盘|研判|评估|支撑|阻力|压力|预测|机会|风险|为什么|怎么看|"
+    r"然后|顺便|顺手|接着|并且|同时|另外|以及|并|再|之后|后"
+)
 _ACCOUNT_RE = re.compile(r"^(?:查下?|查一下)?(?:账户)?(?:净值|余额|保证金|安全垫|缓冲)$")
 _ALARMS_RE = re.compile(r"^(?:查下?|查一下)?(?:当前|最新)?(?:保证金告警|风控告警|系统告警|告警|预警)(?:列表)?$")
 _PICKS_RANK_RE = re.compile(r"^(?:查下?|查一下)?(?:大盘高波|选股高波|高波选股|选股活跃|高波|选股)(?:排行|排名|榜单?)$")
@@ -128,12 +146,47 @@ def _valid_ticker(raw: str) -> str:
     return sym
 
 
-def match_tier0_command(prompt: str, *, context: dict[str, Any] | None = None) -> Tier0Match | None:
+def _resolve_quote_symbol(raw_token: str, company_names: dict[str, Any] | None = None) -> str:
+    tok = str(raw_token or "").strip()
+    if not tok:
+        return ""
+    if re.fullmatch(r"[A-Za-z]{1,5}(?:\.[A-Za-z])?", tok):
+        return _valid_ticker(tok)
+    if tok in _COMMON_ZH:
+        return _valid_ticker(_COMMON_ZH[tok])
+    if company_names:
+        for sym, entry in company_names.items():
+            zh = (getattr(entry, "zh", "") or "").strip()
+            if zh and zh == tok:
+                return _valid_ticker(sym)
+    return ""
+
+
+def match_tier0_command(
+    prompt: str,
+    *,
+    context: dict[str, Any] | None = None,
+    company_names: dict[str, Any] | None = None,
+    allow_natural_quote: bool = False,
+) -> Tier0Match | None:
     """严格整句白名单匹配极简只读/跳页口令；不借用当前页面上下文猜测缺省标的。"""
     del context  # 安全起见绝不用 context["symbol"] 补位未指名股票
     clean = re.sub(r"\s+", " ", str(prompt or "").strip())
     if not clean or len(clean) > _MAX_TIER0_LEN:
         return None
+    if allow_natural_quote and not _NEG_RE.search(clean) and not _QUOTE_FORBID_CN_RE.search(clean) and not _HARD_PASS_EN_RE.search(clean):
+        if not re.search(r"[，,；;\n\r]", clean):
+            m_nat = _QUOTE_NATURAL_A.match(clean) or _QUOTE_NATURAL_B.match(clean)
+            if m_nat:
+                sym = _resolve_quote_symbol(m_nat.group(1), company_names=company_names)
+                if sym:
+                    return Tier0Match(
+                        kind="quote",
+                        reason="tier0_quote",
+                        tool_name="local_quote_snapshot",
+                        label="本地实时报价快照",
+                        symbol=sym,
+                    )
     if _BLOCK_PUNCT_RE.search(clean):
         return None
     if _NEG_RE.search(clean) or _HARD_PASS_CN_RE.search(clean) or _HARD_PASS_EN_RE.search(clean):

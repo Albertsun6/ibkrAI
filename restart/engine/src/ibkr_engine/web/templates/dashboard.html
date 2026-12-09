@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ibkr-csrf" content="{{ csrf_token or '' }}">
   {% include "theme_boot.html" %}
-  <title>{% if initial_page == 'picks' %}选股{% elif initial_page == 'follow' %}关注{% else %}合天 · {{ status.account_mode_zh }}{% endif %}</title>
+  <title>{% if initial_page == 'picks' %}选股{% elif initial_page == 'follow' %}关注{% elif status.account_mode == 'live' or not status.account_mode_zh %}合天{% else %}合天 · {{ status.account_mode_zh }}{% endif %}</title>
   <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
   <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/stock-detail.css?v={{ asset_v() }}">
@@ -32,7 +32,7 @@
     })();
   </script>
 </head>
-<body class="panel-body desk-body" data-refresh-ms="0" data-stream-path="{{ stream_path }}" data-snapshot-path="{{ snapshot_path }}" data-fallback-sec="{{ fallback_poll_sec }}" data-initial-page="{{ initial_page or '' }}" data-default-title="合天 · {{ status.account_mode_zh }}">
+<body class="panel-body desk-body" data-refresh-ms="0" data-stream-path="{{ stream_path }}" data-snapshot-path="{{ snapshot_path }}" data-fallback-sec="{{ fallback_poll_sec }}" data-initial-page="{{ initial_page or '' }}" data-default-title="{% if status.account_mode == 'live' or not status.account_mode_zh %}合天{% else %}合天 · {{ status.account_mode_zh }}{% endif %}">
   <div class="desk-app" id="desk-app">
   <nav class="sidenav" id="sidenav" aria-label="导航">
     <img class="logo" src="/static/brand/hetian-mark.svg" alt="">
@@ -571,7 +571,7 @@
       <section class="panel grow">
         <h2>状态</h2>
         <div class="pills" id="pills">
-          <span class="mode-banner {{ status.account_mode_banner }}" id="mode-badge">{{ status.account_mode_zh }}</span>
+          <span class="mode-banner {{ status.account_mode_banner }}" id="mode-badge"{% if status.account_mode == 'live' %} hidden{% endif %}>{% if status.account_mode != 'live' %}{{ status.account_mode_zh }}{% endif %}</span>
           <span class="pill on">{{ status.panel_access_zh }}</span>
           {% if status.paused %}<span class="pill hot">已暂停</span>{% else %}<span class="pill on">运行中</span>{% endif %}
           {% if status.connected %}<span class="pill on">已连接</span>{% else %}<span class="pill hot">未连接</span>{% endif %}
@@ -877,7 +877,7 @@
                 </div>
                 <textarea id="ai-q" rows="1" autocomplete="off" spellcheck="false" placeholder=""></textarea>
                 <div class="ai-cright">
-                  <button type="button" class="ai-ibtn" id="ai-mic" title="按住 Space 说（松手填入）/ 点按↑直发">
+                  <button type="button" class="ai-ibtn" id="ai-mic" title="按住 Space 说（松手直发）/ 点击麦克风录音">
                     <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.2" width="5" height="8.4" rx="2.5"/><path d="M4.2 8.6a4.8 4.8 0 0 0 9.6 0M9 13.4v2.4M6.8 15.8h4.4"/></svg>
                   </button>
                   <button type="button" class="ai-live-orb" id="ai-live-btn" title="Gemini 4 Live 全双工实时语音对话">
@@ -950,6 +950,7 @@
   <script src="/static/desk-longbridge.js?v={{ asset_v() }}"></script>
   <script src="/static/ledger.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
+  <script src="/static/ai-tts.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
   <script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-logos.js?v={{ asset_v() }}"></script>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% include "theme_boot.html" %}
-  <title>本地日报 · {{ status.account_mode_zh }}</title>
+  <title>{% if status.account_mode == 'live' or not status.account_mode_zh %}本地日报{% else %}本地日报 · {{ status.account_mode_zh }}{% endif %}</title>
   <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
   <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
 </head>
