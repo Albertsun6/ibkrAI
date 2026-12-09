@@ -100,12 +100,19 @@ def fill_view(
         day = last_us_equity_session(now)
         time_hkt = ""
         time_sort = ""
+        date_et = ""
+        hm_et = ""
+        hms_et = ""
     else:
         day = trading_day(moment)
         time_hkt = hkt_text(moment)
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=timezone.utc)
         time_sort = moment.astimezone(timezone.utc).isoformat()
+        m_et = moment.astimezone(ET)
+        date_et = m_et.strftime("%Y-%m-%d")
+        hm_et = m_et.strftime("%H:%M")
+        hms_et = m_et.strftime("%H:%M:%S")
     mult = float(multiplier or 1) or 1.0
     perm = int(perm_id or 0)
     order_id = None if ib_order_id is None else int(ib_order_id)
@@ -130,6 +137,9 @@ def fill_view(
         "time": time_sort,
         "time_hkt": time_hkt,
         "time_sort": time_sort,
+        "date_et": date_et,
+        "hm_et": hm_et,
+        "hms_et": hms_et,
         "us_session": day.isoformat(),
         "con_id": int(con_id or 0),
         "currency": currency or "",
@@ -208,6 +218,9 @@ def merge_views(stored: dict[str, Any], live: dict[str, Any]) -> dict[str, Any]:
         "time",
         "time_hkt",
         "time_sort",
+        "date_et",
+        "hm_et",
+        "hms_et",
         "us_session",
         "currency",
         "sec_type",

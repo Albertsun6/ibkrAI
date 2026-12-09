@@ -563,30 +563,50 @@
     }
     if (!isFinite(hi) || !isFinite(lo)) return "";
     var useLog = !!(box && box.logScale) && lo > 0 && hi > lo;
-    var yScale = box && typeof box.yScale === "number" && isFinite(box.yScale) && box.yScale > 0 ? box.yScale : 1;
-    if (useLog) {
-      var lHi = Math.log(hi);
-      var lLo = Math.log(lo);
-      var lSpan = lHi - lLo || 0.04;
-      lHi += lSpan * 0.06;
-      lLo -= lSpan * 0.06;
-      if (Math.abs(yScale - 1) > 0.001) {
-        var lMid = (lHi + lLo) / 2;
-        var lHalf = (lHi - lLo) / 2 / yScale;
-        lHi = lMid + lHalf;
-        lLo = lMid - lHalf;
-      }
-      hi = Math.exp(lHi);
-      lo = Math.exp(lLo);
+    var manualY = box && box.yRange && isFinite(Number(box.yRange.lo)) && isFinite(Number(box.yRange.hi)) && Number(box.yRange.hi) > Number(box.yRange.lo)
+      ? { lo: Number(box.yRange.lo), hi: Number(box.yRange.hi) }
+      : null;
+    if (manualY && (!useLog || manualY.lo > 0)) {
+      // 纵轴手动锁定时直接使用渲染最终上下限，跳过 6% 留白与 yScale 避免拖拽帧漂移
+      lo = manualY.lo;
+      hi = manualY.hi;
     } else {
-      var span = hi - lo || Math.abs(hi) * 0.02 || 1;
-      hi += span * 0.06;
-      lo -= span * 0.06;
-      if (Math.abs(yScale - 1) > 0.001) {
-        var mid = (hi + lo) / 2;
-        var half = (hi - lo) / 2 / yScale;
-        hi = mid + half;
-        lo = mid - half;
+      // Auto-Y 模式：距当前可见 K 线极值 ±3% 内的近端挂单温和纳入首屏视野，远端单交给边缘浮标
+      if (!compact && box && Array.isArray(box.nearOrderPrices) && box.nearOrderPrices.length) {
+        var barHi = hi;
+        var barLo = lo;
+        box.nearOrderPrices.forEach(function (op) {
+          var v = num(op);
+          if (v === null || v <= 0) return;
+          if (v > barHi && (v - barHi) / Math.max(1, barHi) <= 0.03) hi = Math.max(hi, v);
+          if (v < barLo && (barLo - v) / Math.max(1, barLo) <= 0.03) lo = Math.min(lo, v);
+        });
+      }
+      var yScale = box && typeof box.yScale === "number" && isFinite(box.yScale) && box.yScale > 0 ? box.yScale : 1;
+      if (useLog) {
+        var lHi = Math.log(hi);
+        var lLo = Math.log(lo);
+        var lSpan = lHi - lLo || 0.04;
+        lHi += lSpan * 0.06;
+        lLo -= lSpan * 0.06;
+        if (Math.abs(yScale - 1) > 0.001) {
+          var lMid = (lHi + lLo) / 2;
+          var lHalf = (lHi - lLo) / 2 / yScale;
+          lHi = lMid + lHalf;
+          lLo = lMid - lHalf;
+        }
+        hi = Math.exp(lHi);
+        lo = Math.exp(lLo);
+      } else {
+        var span = hi - lo || Math.abs(hi) * 0.02 || 1;
+        hi += span * 0.06;
+        lo -= span * 0.06;
+        if (Math.abs(yScale - 1) > 0.001) {
+          var mid = (hi + lo) / 2;
+          var half = (hi - lo) / 2 / yScale;
+          hi = mid + half;
+          lo = mid - half;
+        }
       }
     }
     var lastPx = null;
@@ -604,7 +624,9 @@
     function axisBox(text) {
       return Math.ceil(String(text).length * 7.4) + 18;
     }
-    var padL = Math.max(72, axisBox(money(lastPx !== null ? lastPx : hi)));
+    var padL = (box && typeof box.lockedPadL === "number" && isFinite(box.lockedPadL) && box.lockedPadL >= 48)
+      ? Math.round(box.lockedPadL)
+      : Math.max(72, axisBox(money(lastPx !== null ? lastPx : hi)));
     var padR = 8;
     if (showPct) padR = Math.max(64, axisBox(signedPct((lastPx - base) / base)));
     padL = Math.min(padL, 112);
@@ -619,7 +641,7 @@
     var plotW = Math.max(40, W - padL - padR);
     var plotR = plotL + plotW;
     var rightPad = (!compact && box && typeof box.rightPad === "number" && isFinite(box.rightPad) && box.rightPad > 0)
-      ? Math.min(24, Math.max(0, box.rightPad))
+      ? Math.max(0, box.rightPad)
       : 0;
     var slots = Math.max(n, 1) + rightPad;
     var step = plotW / slots;
@@ -952,8 +974,14 @@
       else if (overlay === "boll") ["boll_up", "boll_mid", "boll_dn"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
     }
     if (!compact && box && Array.isArray(box.refLines) && box.refLines.length) {
+      var trdSvg = typeof window !== "undefined" ? window.DeskChartTrading : null;
+      var ordSvgCtx = { lo: lo, hi: hi, plotL: plotL, plotR: plotR, topInset: topInset, botInset: botInset, PH: PH, yPrice: yPrice, dragOrd: box.draggingOrder || null };
       box.refLines.forEach(function (ref) {
         if (!ref) return;
+        if (ref.isOrder && box.hasOrderOverlay && trdSvg && trdSvg.renderOrderLineSvg) {
+          trdSvg.renderOrderLineSvg(parts, ref, ordSvgCtx);
+          return;
+        }
         var rp = num(ref.price);
         if (rp === null || rp < lo || rp > hi) return;
         var ry = yPrice(rp);
@@ -964,7 +992,7 @@
         var pillX = Math.max(plotL + 2, plotR - lw - 4);
         var pillY = Math.max(topInset + 1, Math.min(PH - botInset - 17, ry - 8));
         parts.push(
-          '<line class="sd-ref sd-ref-' + kind + '" x1="' + plotL.toFixed(1) + '" x2="' + plotR.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>' +
+          '<line class="sd-ref sd-ref-' + kind + '" data-ref-label="' + esc(lbl) + '" x1="' + plotL.toFixed(1) + '" x2="' + plotR.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>' +
           '<rect class="sd-ref-pill sd-ref-pill-' + kind + '" x="' + pillX.toFixed(1) + '" y="' + pillY.toFixed(1) + '" width="' + lw + '" height="16" rx="4"/>' +
           '<text class="sd-ref-t" text-anchor="middle" dominant-baseline="middle" x="' + (pillX + lw / 2).toFixed(1) + '" y="' + (pillY + 8).toFixed(1) + '">' + esc(lbl) + "</text>"
         );
@@ -1046,10 +1074,13 @@
     parts.push('<line class="sd-cross" id="sd-cross" x1="' + plotL + '" x2="' + plotL + '" y1="0" y2="' + (subTop + SH) + '" visibility="hidden"/>');
     parts.push('<line class="sd-cross sd-cross-y" id="sd-cross-y" x1="' + plotL + '" x2="' + plotR + '" y1="0" y2="0" visibility="hidden"/>');
     parts.push('<rect class="sd-hit" id="sd-hit" x="' + plotL + '" y="0" width="' + plotW + '" height="' + (subTop + SH) + '"/>');
+    if (!compact && box && Array.isArray(box.barFills) && box.barFills.length && typeof window !== "undefined" && window.DeskChartTrading && window.DeskChartTrading.renderBarFillsSvg) {
+      window.DeskChartTrading.renderBarFillsSvg(parts, box.barFills, bars, { plotL: plotL, plotR: plotR, topInset: topInset, botInset: botInset, PH: PH, xAt: xAt, yPrice: yPrice });
+    }
     var aria = isLineLike ? "分时走势图" : "K 线走势图";
     return (
       '<svg class="sd-chart" id="sd-chart" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="' +
-      esc(state.symbol) + " " + aria + '" data-w="' + W + '" data-h="' + H + '" data-step="' + step + '" data-plotl="' + plotL + '" data-plotw="' + plotW + '" data-i0="' + i0 + '" data-count="' + n + '" data-n="' + n + '" data-slots="' + slots +
+      esc(state.symbol) + " " + aria + '" data-w="' + W + '" data-h="' + H + '" data-step="' + step + '" data-plotl="' + plotL + '" data-plotw="' + plotW + '" data-padl="' + padL + '" data-plotr="' + plotR + '" data-i0="' + i0 + '" data-count="' + n + '" data-n="' + n + '" data-slots="' + slots +
       '" data-ph="' + PH + '" data-top-inset="' + topInset + '" data-bot-inset="' + botInset + '" data-sub-top="' + subTop + '" data-sh="' + SH + '" data-sub="' + esc(sub) + '" data-lo="' + lo + '" data-hi="' + hi + '" data-log="' + (useLog ? "1" : "0") + '" data-base="' + (base !== null ? base : "") + '">' + parts.join("") + "</svg>"
     );
   }
