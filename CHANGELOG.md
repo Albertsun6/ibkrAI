@@ -8,6 +8,16 @@
 ## [Unreleased]
 
 
+## [1.3.0] - 2026-12-09
+
+### Added
+- **独立「平仓」模式与受控 `clientId=0` 单标的绑定代撤（ADR-0015）**：交易票据顶层方向升级为 `买入 | 卖出 | 平仓` 三态（`intent="flatten"` 锁死总持仓只读不可改数量）；在 `ib/safe_client.py` 唯一守卫内封装受 `SubmitPermit(action="bind_cancel", channel="panel")` 约束的短连接 `clientId=0` 单标的精准绑定代撤，平仓提交前按合约串行锁定全临界区（先全撤该票引擎单与 TWS 手动单 → 等终态 → 重读最新净持仓按 `min(锁定量, |最新持仓|)` 收敛防反手 → 发平仓单）；AI/语音通道服务端硬拦截 `flatten`。
+- **买卖双向「最多」整单 What-If 校准**：新增严格 CSRF 保护的 `POST /api/order-ticket/max-qty`（支持选项 A 跨零轴反手拆分 `flatten_qty + open_qty`、2–3 次整单 `What-If` 安全垫校验、`3s` 缓存、`probe_step=1` 与禁空安全降级）；前端改价 0ms 本地联动重算并由 `formEpoch` 丢弃过期响应。
+- **下单抽屉内嵌挂单与单笔 TWS 手动单撤单**：`GET /api/order-ticket/context` 与实时快照按合约同步本标的活动挂单（固定最大高度滚动零抖动），引擎单支持行内 `改`/`撤`，`TWS` 手动单支持行内 `撤`（走 `OrderModal` + 一次性 60s 令牌 + 严格 CSRF）。
+
+### Changed
+- **全站主题 Token 单真源与商业零冗余重构**：清除 `order-ticket.css` 全部基础变量重声明与重复暗色覆盖（100% 继承 `desk-tokens.css` 并加入全站 CSS Token 门禁）；废除 `data-compact="1"`，`/order-ticket` 同步加载 `theme_boot.html` 与 `desk.css`；移除 `[股]` 美元切换、`股`/`USD` 重复单位、类型英文叠词与附加副标题；正股数量步进改为 `±50`、快捷档改为 `100 / 200 / 300 / 500 / 最多`；有效期拆为 IBKR 原生 `TIF (DAY/GTC/GTD/IOC)` + 独立 `盘外` 复选框并强制校验 `MOC/LOC` 仅 `DAY` 与 `GTD` 美东未来时间；`OrderModal` 升级为 `4px` 顶部方向色条、大字委托看板与 `46px` 高主确认按钮。
+
 ## [1.2.0] - 2026-12-09
 
 ### Added
