@@ -1,3 +1,113 @@
+# 盘中新闻（持仓+选股+关注）· 2026-12-09 周三第六档
+
+> 降级说明：ListMachines 本档再查（约 03:39 HKT）：Mac mini（machineId 072d4fa3-50eb-4a0a-9cbe-791dc8dec7e5）**离线**，MacBook（machineId 6720f21c-8259-4c20-8b58-44e78fdb6418）**离线**，iPhone Duo（machineId 5b285246-18d4-4dfa-a0bc-b02f24f652f6）**离线**。三台离线，**未硬连、未 SSH、未重建 /tmp/asst_get.py**，亦未使用 IBKR MCP。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**不能把读不到的实盘持仓当成已清仓**；快照后若有成交，股数可能不准。选股 64 只为本地副本（generated_at 2026-10-04T21:09:08+08:00，sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`），**本档未现场复核**。Mac mini 35 只名单**不用**。关注列表 **暂不可用**；不以 2026-11-25 05:20 HKT 缓存当作本档已读，亦不计入新票。股票池去重 **67**（4 持仓 + 64 选股 − 重叠 SPCX）。Finnhub：**本盒无密钥文件**（/tmp/finnhub_key.txt 不存在），**未跑** company-news / general / quote，不伪造计数；本档新闻以 **EDGAR + 公开宏观官网** 为准，媒体只作线索。Yahoo 1 分钟 includePrePost 本档取到持仓与主要指数的 **周三 RTH 棒（14:40 ET）**。对照分母用**周二 12/08 官方收**（日K）：IBKR **77.98**、INTC **55.35**、NOK **7.84**、SPCX **135.125**。**不用** Yahoo 打印的 `chg_pct`（例如 IBKR 打印 +4.15%、INTC 打印 −7.06%、NOK 打印 −1.00%、SPCX 打印 −1.16%，分母不是周二官方收）。EDGAR **67/67**，脚本窗 13:20–15:20 ET 命中 **4**，其中 **1** 条为第五档已记 accession（标续），**3** 条为本档新 accession；**持仓 0**。
+
+模式：**盘中新闻第六档**（定时约 22–23 与 0–3 点 :34 HKT 的第六档 / 当日最后一档；timing late / OBS-036）· 采集约 2026-12-10 03:40–03:46 HKT / 14:40–14:46 ET
+触发：2026-12-09T19:39:02.118Z ≈ 14:39:02 ET / 2026-12-10 03:39:02 HKT，较计划点 03:34 HKT / 14:34 ET（19:34:00Z）约晚 **302.118 秒（5 分 2 秒）**，仍属盘中第六档，**OBS-036 勿改 cron**。
+窗口：12/09 约 **13:45 ET（第五档行情最后棒）→ 约 14:40 ET（本档行情最后棒）**（EDGAR 脚本窗 13:20–15:20 ET，与第五档脚本窗 12:20–14:20 ET 有重叠，已按 accession 核对：重叠命中 1 条 JPM 424B2 `0001918704-26-038814` 为第五档已记，标续）。已在盘前或第一至第五档报过的事项标「续」，不重抬。12/09 周三为**完整常规交易日**。
+
+上一档：2026-12-10 约 02:43 HKT 触发的盘中新闻第五档（ok_degraded SILENT），`reports/2026-12-09/intraday-news.md`，report `614b46d` / state body `5e400eb` / tip body `21c3696` / tip `e397489` / tip record `8475682`。**发布状态**：第五档已推上，本档开始前 fetch，origin/claude/reports = `8475682`，本地与远端一致。`intraday_runs` 第五档 161；本档记为 **162**。
+
+---
+
+## 股票池（universe = 持仓 + 选股 + 关注，去重）
+
+| 来源 | 数量 | 说明 |
+| --- | --- | --- |
+| 持仓 | 4 | 快照 2026-10-10 05:07 HKT：IBKR 3.5761、INTC 401、NOK 11010、SPCX 1（STK，无期权行）。三台离线未现场读取。 |
+| 选股 | 64 | 本地副本 sha256 `dad4b148…`，generated_at 2026-10-04T21:09:08+08:00；未现场复核。 |
+| 关注 | 暂不可用 | 三台离线；不以 11/25 05:20 HKT 缓存当作本档已读。 |
+| 去重合计 | **67** | 4+64−重叠 SPCX。 |
+
+---
+
+## 1. 宏观（本窗；官方节点优先）
+
+- **FOMC 12/08–12/09【本窗首次核到官方声明，升格】**：第五档约 13:45–13:49 ET 时 `monetary20261209a.htm` / `monetary20261209b.htm` 仍为 404。本档探测两址均为 **200**。Fed press_monetary / press_all RSS 最新两条均为 **Wed, 9 Dec 2026 19:00:00 GMT = 14:00 ET = 12/10 03:00 HKT**：
+  - 「Federal Reserve issues FOMC statement」→ `https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm`
+  - 「Federal Reserve Board and Federal Open Market Committee release economic projections from the December 8-9 FOMC meeting」→ `monetary20261209b.htm`
+  - 执行说明 `monetary20261209a1.htm` 200；FOMC 会议页（December 8-9, 2026）写明声明、执行说明、预测材料均 **Released December 09, 2026 at 2:00 p.m.**。该会议页**未列出**新闻发布会文字稿；本档不把媒体对 2:30 p.m. ET 发布会的转述写成官方内容。
+
+  **声明正文（官网，For release at 2:00 p.m. EST）**：委员会以 **12–0** 票通过声明。原文要点：
+  - The Committee decided to **raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent**, in support of the Federal Reserve's dual mandate. The Committee is continuing its policy of maintaining ample reserves in the banking system.
+  - Economic activity is expanding at a strong pace. While uncertainty remains elevated owing, in part, to geopolitical developments, domestic spending has been resilient. Productivity growth is strong, and capital investment is robust. Job gains have kept pace with the workforce, and the unemployment rate has changed little.
+  - **Inflation remains elevated.** Today's policy action will help support a timely return of inflation to the Committee's 2 percent goal. The Committee will deliver price stability.
+
+  **执行说明（Implementation Note issued December 9, 2026）**：理事会一致投票，将准备金余额利率（interest rate paid on reserve balances）上调至 **4.15%**，**自 2026-12-10 生效**。公开市场操作指令自 12/10 起：将联邦基金利率维持在目标区间 **4%–4.25%**；常备隔夜回购利率 **4.25%**；常备隔夜逆回购发行利率 **4.0%**，单一对手方每日上限 **$160 billion**。理事会一致批准一级信贷利率（primary credit rate）上调 1/4 个百分点至 **4.25%**，自 12/10 生效。
+
+  **经济预测摘要 SEP（Table 1，December 2026，中位数）**：
+  - 联邦基金利率（年末目标区间中点）：**2026 年 4.1%**（9 月 4.1%）、**2027 年 4.6%**（9 月 4.1%）、2028 年 4.1%（9 月 3.9%）、2029 年 3.6%（9 月 3.6%）、长期 3.4%（9 月 3.2%）。2027 年底中位数较 2026 年底中位数高 **0.5 个百分点**，相当于两次 25 个基点；这是参与者对合适政策路径的预测中位数，**不是**委员会承诺。
+  - 实际 GDP：**2026 年 2.9%**（9 月 2.3%）、2027 年 2.5%（9 月 2.4%）。
+  - 失业率：2026 年 **4.1%**（9 月 4.1%）、2027 年 4.2%（9 月 4.1%）。
+  - PCE 通胀：2026 年 **3.7%**（9 月 3.7%）、2027 年 2.4%（9 月 2.3%）。
+  - 核心 PCE：2026 年 **3.3%**（9 月 3.4%）、2027 年 2.7%（9 月 2.5%）。
+
+  媒体线索（不作官方）：CNBC 14:38 ET「Fed hikes rates and signals two more coming in 2027」；CNBC 14:33 ET「Dow drops 400 points after Fed forecasts two more hikes next year」。SEP 中位数与「2027 年再高 0.5 个百分点」相符；「400 点」与本档 Yahoo 分钟棒不完全同一口径，见下方行情，不采用媒体点数。
+
+- **GDPNow 1.5%【续】**：亚特兰大联储 GDPNow 专页可见文本与第五档无差异。当前卡片仍为 **1.5%** Fourth-Quarter GDPNow Estimate for 2026:Q4，**Updated: December 09, 2026**，**Next update: December 16, 2026**。官方跟踪幻灯片 Last-Modified 仍 **Wed, 09 Dec 2026 15:42:26 GMT（10:42 ET）**，模型数据表仍 **Wed, 09 Dec 2026 15:42:02 GMT**。本档**续，不重抬**。
+- **联邦公报【续】**：12/09 公开审查（PI）count 仍 **134**，document_number 集合与第五档相同；最新 filed_at 仍为 11:15 ET 两条「Meetings; Sunshine Act」（2026-25182、2026-25188）。12/09 documents count 仍 112。本窗无新增。
+- **Fed 商业票据（CP）日度统计【续】**：可见文本与第五档无差异（第五档已记 Data as of December 8 / Posted December 9，例行）。
+- **EIA WPSR【续】**：`ir.eia.gov/wpsr/overview.pdf` Last-Modified 仍 **Wed, 09 Dec 2026 14:45:13 GMT（09:45 ET）**，与第五档相同。
+- **财政部 / 白宫 / BEA【续】**：新闻列表可见文本与第五档无差异。
+- **理事会讲稿 RSS【续】**：speeches_and_testimony.xml 与第五档逐字节相同，最新仍为 Bowman 11/25、Cook 11/20 等，本窗无新讲稿。
+
+指数与风险资产（Yahoo 1 分钟；对照周二 12/08 官方收。不采用 Yahoo `chg_pct`）：
+- 现金指数 **14:40 ET**：道指 **50,472.97**（周二官方收 50,738.80，约 **−0.52%**，约 −266 点；第五档 13:45 ET 为 50,676.39），标普 **7,218.07**（7,257.08，约 **−0.54%**；第五档 7,244.24），纳指 **23,936.57**（24,026.11，约 **−0.37%**；第五档 24,005.30）。
+- 分钟棒对照决议前后（同一次 1 分钟序列）：道指 13:59 ET **50,676.58** → 14:00 ET **50,470.51**（该分钟约 −206 点）→ 14:35 ET **50,245.35**（相对 13:59 约 −431 点）。标普 13:59 **7,245.19** → 14:00 **7,217.10** → 14:35 **7,182.74**。这是价量记录，单独不另抬；抬升依据是官方 FOMC 声明。
+- 期货最后棒 **14:30 ET**：YM=F **50,336**（周二 16:00 棒 50,763，约 **−0.84%**），ES=F **7,193**（7,258.25，约 **−0.90%**），NQ=F **26,556**（26,691.75，约 **−0.51%**）。
+- **^VIX** **22.69**（14:25 ET；周二收 21.83，约 **+3.94%**；第五档 13:30 ET 为 21.39）。**^VIX3M** **23.37**（14:25 ET；周二收 22.82，约 **+2.41%**）。
+- **^TNX** **4.969**（14:25 ET；周二收 5.004，约 **−0.70%**）。
+- WTI（CL=F）**82.20**（14:30 ET；周二 16:00 棒 82.22，约 **−0.02%**）；布伦特（BZ=F）**87.92**（14:30 ET；周二 16:00 棒 90.70，约 **−3.07%**）；黄金（GC=F）**3,758.3**（14:30 ET；周二 16:00 棒 3,784.5，约 **−0.69%**）。
+
+---
+
+## 2. 持仓公司（本窗）
+
+周三 RTH 1 分钟棒 **14:40 ET**，相对周二官方收。价量单独不够抬。
+
+- **IBKR**：EDGAR 最新仍为 12/02 Form 4 `0001381197-26-000165`，本窗无新申报。IBKR 新闻稿列表（pressReleases）可见文本与第五档无差异。周三 RTH **79.79**（14:40 ET），相对周二官方收 **77.98** 约 **+2.32%**（第五档 13:45 ET 为 79.48，约 +1.92%）。Yahoo 日高/日低 81.285 / 78.42。价量单独不够抬。
+- **INTC**：EDGAR 最新仍为 11/16 13F-HR，本窗无新申报。Intel 新闻稿列表可见文本与第五档无差异；intel.com 新闻室仅条目排序变化（同一 10/27「Intel & Oracle boost enterprise AI on OCI」）。周三 RTH **56.23**（14:40 ET），相对周二官方收 **55.35** 约 **+1.59%**（第五档 56.12，约 +1.39%）。Yahoo 日高/日低 57.01 / 54.69。价量单独不够抬。
+- **NOK【续】**：EDGAR 最新仍为 **2026-12-08 12:26 ET** 6-K `0001104659-26-135481`，本窗无新 6-K。Nokia 新闻室可见文本与第五档无差异。周三 RTH **7.90**（14:40 ET），相对周二官方收 **7.84** 约 **+0.77%**（第五档 7.89，约 +0.64%）。
+- **SPCX【续，8-K 已在 12/07 盘前 SHORT】**：EDGAR 最新申报仍为 **2026-12-07 07:28 ET** 8-K `0001628280-26-077534`，之后无新申报。SpaceX IR 首页与 updates 页与第五档逐字节相同；Trump Account 官方 PDF Last-Modified 仍 **Wed, 25 Nov 2026 19:15:25 GMT**。媒体本窗有 BNP Paribas 开始覆盖、给予 Underperform / 目标价 100 美元等，**无对应发行人 8-K/IR 新稿**，只作线索。周三 RTH **138.25**（14:40 ET），相对周二官方收 **135.125** 约 **+2.31%**（第五档 13:45 ET 为 137.39，约 +1.68%）。Yahoo 日高/日低 139.34 / 130.78。价量单独不够抬。
+
+**持仓四只本窗 EDGAR 申报 0；无新的持仓官方硬事件。**
+
+---
+
+## 3. 选股摘记（不构成持仓短推）
+
+本窗 EDGAR 脚本窗 13:20–15:20 ET 命中 4，持仓 0，全部为选股 **JPM 例行** 424B2：
+
+- 与第五档重叠、标续：JPM 424B2（初步定价补充）13:22 ET `0001918704-26-038814`。
+- 本档新 accession（3 条）：JPM 424B2（初步定价补充）14:29 ET `0001918704-26-038827`；14:31 ET `0001918704-26-038828`；14:32 ET `0001918704-26-038829`。
+
+均为结构性产品定价/招股补充，例行，只记不抬。
+
+---
+
+## 4. 推送判断
+
+- material_new_holding_event = **false**（持仓四只本窗 EDGAR 0；IBKR 新闻稿列表 / INTC / NOK / SpaceX IR 可见文本与第五档无差异；NOK 6-K `0001104659-26-135481` 续；SPCX 8-K `0001628280-26-077534` 已在 12/07 盘前 SHORT，续；盘中价量单独不够抬。）
+- major_macro = **true**（本窗首次核到联储官网 12/09 14:00 ET FOMC 声明：12–0 将联邦基金利率目标区间上调 1/4 个百分点至 4%–4.25%；同刻公布 SEP，联邦基金利率中位数 2027 年底 4.6%，较 2026 年底 4.1% 高 0.5 个百分点。第五档采集时声明尚未发布。）
+- should_push_user = **true**
+- wake_parent = **true**
+- 判定：**SHORT**，短推峰哥（文字+语音）。不写买卖建议。
+
+---
+
+### 数据源与方法备注
+
+- 触发 2026-12-09T19:39:02.118Z ≈ 14:39:02 ET / 03:39:02 HKT，较 :34 约晚 302.118 秒，**OBS-036 勿改 cron**。
+- Finnhub：本档无密钥文件，未跑，不伪造计数。
+- EDGAR（data.sec.gov submissions；受理时间转 ET；脚本窗 12/09 13:20–15:20 ET）：读取 **67/67**，缺失 0、错误 0，命中 **4**（续 1、新 3），持仓 **0**，全部为选股 JPM 424B2。
+- 官方宏观与持仓 IR 以官网/SEC 为准；媒体只作线索。不把 403/404/500 页编成事实。GDPNow 以专页卡片与幻灯片 Last-Modified 为准。
+- 个股周三盘中以 1 分钟 includePrePost 的 RTH 棒为准（14:40 ET）；对照分母为周二 12/08 日K官方收 IBKR 77.98 / INTC 55.35 / NOK 7.84 / SPCX 135.125。
+- 未改 cron、未合并 main、未下单、密钥未写入仓库或报告。
+
+生成：2026-12-10 约 03:46 HKT · #134 盘中新闻第六档（定时·部分降级·三台离线不硬连·持仓快照·关注暂不可用·选股本地副本未现场复核·无 Finnhub·EDGAR 67/67 命中 4（续 1 新 3）持仓 0·FOMC 12/09 14:00 ET 声明 12–0 加息 1/4 至 4%–4.25%·SEP 2027 年底联邦基金利率中位数 4.6%·SHORT）
+
+---
+
 # 盘中新闻（持仓+选股+关注）· 2026-12-09 周三第五档
 
 > 降级说明：ListMachines 本档再查（约 02:43 HKT）：Mac mini（machineId 072d4fa3-50eb-4a0a-9cbe-791dc8dec7e5）**离线**，MacBook（machineId 6720f21c-8259-4c20-8b58-44e78fdb6418）**离线**，iPhone Duo（machineId 5b285246-18d4-4dfa-a0bc-b02f24f652f6）**离线**。三台离线，**未硬连、未 SSH、未重建 /tmp/asst_get.py**，亦未使用 IBKR MCP。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**不能把读不到的实盘持仓当成已清仓**；快照后若有成交，股数可能不准。选股 64 只为本地副本（generated_at 2026-10-04T21:09:08+08:00，sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`），**本档未现场复核**。Mac mini 35 只名单**不用**。关注列表 **暂不可用**；不以 2026-11-25 05:20 HKT 缓存当作本档已读，亦不计入新票。股票池去重 **67**（4 持仓 + 64 选股 − 重叠 SPCX）。Finnhub：**本盒无密钥文件**（/tmp/finnhub_key.txt 不存在），**未跑** company-news / general / quote，不伪造计数；本档新闻以 **EDGAR + 公开宏观官网** 为准，媒体只作线索。Yahoo 1 分钟 includePrePost 本档取到持仓与主要指数的 **周三 RTH 棒（13:45 ET）**。对照分母用**周二 12/08 官方收**（日K）：IBKR **77.98**、INTC **55.35**、NOK **7.84**、SPCX **135.125**。**不用** Yahoo 打印的 `chg_pct`（例如 IBKR 打印 +3.75%、INTC 打印 −7.24%、NOK 打印 −1.13%、SPCX 打印 −1.77%，分母不是周二官方收）。EDGAR **67/67**，脚本窗 12:20–14:20 ET 命中 **3**，其中 **1** 条为第四档已记 accession（标续），**2** 条为本档新 accession；**持仓 0**。
