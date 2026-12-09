@@ -103,7 +103,11 @@ def normalize_ib_time(raw: Any) -> str:
         sec = m2.group(6) or "00"
         return f"{m2.group(1)}{m2.group(2)}{m2.group(3)} {m2.group(4)}:{m2.group(5)}:{sec} US/Eastern"
     try:
+        from zoneinfo import ZoneInfo
+
         dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(ZoneInfo("America/New_York"))
         return dt.strftime("%Y%m%d %H:%M:%S US/Eastern")
     except ValueError:
         return ""

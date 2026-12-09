@@ -4,9 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ibkr-csrf" content="{{ csrf_token or '' }}">
+  {% include "theme_boot.html" %}
   <title>合天下单 · {{ symbol or 'AAPL' }}</title>
   <link rel="stylesheet" href="/static/desk-tokens.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/desk.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/order-ticket.css?v={{ asset_v() }}">
 </head>
 <body class="ot-page">
@@ -18,6 +20,7 @@
   <script src="/static/order-hub.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-range-pricer.js?v={{ asset_v() }}"></script>
   <script src="/static/order-ticket-opt.js?v={{ asset_v() }}"></script>
+  <script src="/static/order-ticket-v7.js?v={{ asset_v() }}"></script>
   <script src="/static/order-ticket.js?v={{ asset_v() }}"></script>
 </body>
 </html>

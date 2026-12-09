@@ -234,6 +234,12 @@ def test_architecture_invariants_across_repo():
     assert "font-size: 11px" not in desk_css
     assert "font-size: 12px" not in desk_css
     assert desk_css.count("font-size: 10px") == 1
+    # 3.0) 全站 CSS 主题 Token 单一真源守门：除 desk-tokens.css 外禁止在任何选择器重声明 --c-* / --fs-* / --fw-* / --lb-*
+    css_token_re = re.compile(r"(?<![A-Za-z0-9_-])--(?:c|fs|fw|lb)-[A-Za-z0-9_-]*\s*:")
+    for css_path in sorted((WEB / "static").glob("*.css")):
+        if css_path.name == "desk-tokens.css":
+            continue
+        assert not css_token_re.search(css_path.read_text(encoding="utf-8")), f"{css_path.name} 违规重声明基础主题 Token"
     assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 1500
     assert len((WEB / "static" / "order-ticket.js").read_text(encoding="utf-8").splitlines()) < 1200
     assert len((SRC / "runtime.py").read_text(encoding="utf-8").splitlines()) < 2100
@@ -253,8 +259,10 @@ def test_architecture_invariants_across_repo():
         WEB / "static" / "panel-render.js": 1300,
         WEB / "static" / "ledger.js": 1230,
         WEB / "static" / "order-modal.js": 1100,
+        WEB / "static" / "order-ticket-v7.js": 600,
         SRC / "ib" / "ibapi_options_pool.py": 1950,
         SRC / "trading" / "submit.py": 1950,
+        SRC / "trading" / "flatten_max.py": 700,
         SRC / "ib" / "detail_feed.py": 1830,
         SRC / "engine_order_ticket.py": 1790,
         SRC / "web" / "pages" / "lists.py": 1720,
@@ -341,6 +349,9 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/order-ticket/preview"),
         ("POST", "/api/order-ticket/commit"),
         ("POST", "/api/order-ticket/whatif"),
+        ("POST", "/api/order-ticket/max-qty"),
+        ("POST", "/api/order-ticket/manual-order/12345/cancel-token"),
+        ("POST", "/api/order-ticket/manual-order/12345/cancel"),
         ("POST", "/api/order-ticket/preview-record/prv_fake/dismiss"),
         ("POST", "/api/order-ticket/action-preview/apv_fake/dismiss"),
         ("POST", "/api/order-ticket/action-preview/apv_fake/commit"),
@@ -388,6 +399,9 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         "/api/voice-order/local-transcribe",
         "/api/voice-order/local-dispatch",
         "/api/diagnostics/api-health/heal",
+        "/api/order-ticket/max-qty",
+        "/api/order-ticket/manual-order/12345/cancel-token",
+        "/api/order-ticket/manual-order/12345/cancel",
     ):
         resp_no_hdr = client.post(
             strict_path,

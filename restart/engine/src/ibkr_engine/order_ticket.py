@@ -438,6 +438,7 @@ class PreparedTicket:
     planned_take_profit_price: float | None = None
     source: str = "ticket"
     utterance: str = ""
+    expected_cancel_keys: list[str] = field(default_factory=list)
 
 
 def _side(raw: Any) -> str:
@@ -547,7 +548,7 @@ def _sheet(
 ) -> dict[str, Any]:
     buy = side == "BUY"
     side_zh = "买入" if buy else "卖出"
-    if intent == "close":
+    if intent in {"close", "flatten"}:
         intent_zh = "平仓"
         direction_zh = f"{side_zh}平仓"
     elif intent == "oca_tp_sl":
@@ -573,7 +574,11 @@ def _sheet(
     )
     if conditions_zh:
         rows.append(["触发条件", conditions_zh])
-    rows.append(["有效期", tif + (" · 全时段(夜盘/盘前盘后)" if outside_rth else "")])
+    tif_tail = " · 含盘外" if outside_rth else ""
+    if tif == "GTD" and getattr(market, "_gtd_label", ""):
+        rows.append(["有效期", f"GTD（{getattr(market, '_gtd_label', '')}）{tif_tail}"])
+    else:
+        rows.append(["有效期", tif + tif_tail])
     notional_label = "预估权利金" if market.sec_type == "OPT" else "预估金额"
     rows.append([notional_label, f"{_money(notional)} USD" if notional > 0 else "按成交价"])
     rows.append(["预估佣金", f"{_money(commission)} USD"])
@@ -673,7 +678,14 @@ def prepare_ticket(
 
     raw_intent = str(data.get("intent") or "").strip().lower()
     order_type = _norm_type(data.get("order_type") or ("OCA" if raw_intent == "oca_tp_sl" else "LMT"))
-    intent = "oca_tp_sl" if (raw_intent == "oca_tp_sl" or order_type == "OCA") else ("close" if raw_intent == "close" else "open")
+    if raw_intent == "oca_tp_sl" or order_type == "OCA":
+        intent = "oca_tp_sl"
+    elif raw_intent == "flatten":
+        intent = "flatten"
+    elif raw_intent == "close":
+        intent = "close"
+    else:
+        intent = "open"
 
     allowed_types = ENABLED_OPT_TYPES if sec_type == "OPT" else ENABLED_TYPES
     if order_type not in allowed_types:
@@ -684,13 +696,25 @@ def prepare_ticket(
     tif = str(data.get("tif") or "DAY").strip().upper()
     if tif not in ENABLED_TIFS:
         return None, "有效期只支持 DAY、GTC、IOC 和 GTD"
+    if order_type in {"MOC", "LOC"} and tif != "DAY":
+        return None, "收盘单（MOC/LOC）仅支持当日有效（DAY）"
     good_till_date = ""
     if tif == "GTD":
         good_till_date = normalize_ib_time(data.get("good_till_date"))
         if not good_till_date:
             return None, "GTD 订单必须填写有效截止时间"
-    if order_type in {"MOC", "LOC"}:
-        tif = "DAY"
+        from zoneinfo import ZoneInfo
+
+        et_tz = ZoneInfo("America/New_York")
+        parts = good_till_date.split()
+        try:
+            gtd_dt = datetime.strptime(f"{parts[0]} {parts[1]}", "%Y%m%d %H:%M:%S").replace(tzinfo=et_tz)
+        except Exception:
+            return None, "GTD 截止时间格式无效，请使用美东时间"
+        now_et = now.astimezone(et_tz) if now.tzinfo is not None else now.replace(tzinfo=timezone.utc).astimezone(et_tz)
+        if gtd_dt <= now_et:
+            return None, "GTD 截止时间必须晚于当前美东时间"
+        setattr(market, "_gtd_label", gtd_dt.strftime("%m-%d %H:%M ET"))
 
     outside = _flag(data.get("outside_rth"))
     child_outside_rth = _flag(data.get("child_outside_rth"))
@@ -1148,8 +1172,21 @@ def prepare_ticket(
         )
         return prepared, ""
 
-    # 2) 平仓快捷模式（支持部分平仓 + 限价/止损限价/移动止损限价 + 有效期）
-    if intent == "close":
+    # 2) 独立平仓清场模式（flatten：忽略在途占用冻结，锁死总持仓量，提交前全撤该票全部挂单）
+    if intent == "flatten":
+        if abs(market.position_qty) <= 1e-9:
+            return None, "没有持仓"
+        side = "SELL" if market.position_qty > 0 else "BUY"
+        abs_pos = float(round(abs(market.position_qty)))
+        qty_raw = _num(data.get("qty"))
+        if qty_raw is not None:
+            if qty_raw <= 0 or abs(qty_raw - round(qty_raw)) > 1e-6:
+                return None, "平仓数量必须是正整数"
+            if int(round(qty_raw)) != int(abs_pos):
+                return None, f"独立平仓模式数量锁定为当前总持仓（{int(abs_pos)}），部分减仓请使用普通买入/卖出"
+        qty = abs_pos
+    # 2b) 兼容既有 AI/语音/期权展期平仓模式（close：尊重可平数，不触发全撤）
+    elif intent == "close":
         if abs(market.position_qty) <= 1e-9:
             return None, "没有持仓"
         if avail_close <= 1e-9:
@@ -1183,7 +1220,7 @@ def prepare_ticket(
     if take_on or stop_on:
         if tif == "IOC":
             return None, "括号单（附带止盈止损）不支持即成即撤（IOC）"
-        if intent == "close":
+        if intent in {"close", "flatten"}:
             return None, "平仓不附带止盈止损，请改用持仓止盈止损 OCA"
         if order_type != "LMT" or (side != "BUY" and not (sec_type == "OPT" and side == "SELL")):
             return None, "建仓附带止盈止损只附在买入限价上（期权另支持卖出限价开仓）"

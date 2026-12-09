@@ -1,45 +1,10 @@
-/* 详情栏下单区。接入：<div data-order-ticket data-symbol="AAPL"></div> */
+/* 详情栏与统一下单抽屉样式（100% 继承 desk-tokens.css，禁止重声明主题变量）。接入：<div data-order-ticket data-symbol="AAPL"></div> */
 .ot-root, .ot, .otmask, .ottoast {
-  --lb-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Heiti SC", sans-serif;
-  --lb-num: tabular-nums;
-  --fs-base: 14px;
-  --fs-md: 16px;
-  --fw-regular: 400;
-  --fw-medium: 500;
-  --fw-semibold: 600;
-  --c-text: #070A13;
-  --c-text-2: #696E77;
-  --c-text-3: #A8AAAD;
-  --c-up: #00ADA2;
-  --c-down: #FF3874;
-  --c-bg: #FFFFFF;
-  --c-line: #EDEDED;
-  --c-border: #DBDDE1;
-  --c-muted: #F0F2F4;
-  --c-hover: #F4F4F6;
-  --c-brand: #00B8B8;
-  --c-seg: #FAFAFA;
-  --c-seg-on: #E7E8E9;
-  --r-md: 8px;
-  --c-trade-buy: #307EF2;
-  --c-trade-sell: #EA484C;
-  --c-trade-buy-hover: #2A6FD6;
-  --c-trade-sell-hover: #D63E42;
-  --trade-h: 36px;
-  --trade-r: 4px;
-  --trade-gap: 8px;
-  --trade-fs: 15px;
-  --c-trade-buy-soft: rgba(48, 126, 242, .12);
-  --c-trade-sell-soft: rgba(234, 72, 76, .12);
-  --ot-row-h: 40px;
-  --ot-ctl-h: 30px;
-  --ot-label-w: 64px;
-  --ot-mask: rgba(7, 10, 19, .32);
   font-family: var(--lb-font);
   color: var(--c-text);
   font-size: var(--fs-base);
 }
-body:not(.panel-body) { margin: 0; background: #fff; }
+body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color: var(--c-text); }
 .ot-root { max-width: 496px; background: var(--c-bg); }
 .num { font-variant-numeric: var(--lb-num); }
 .up { color: var(--c-up); }
@@ -48,12 +13,21 @@ body:not(.panel-body) { margin: 0; background: #fff; }
 .trade button { flex: 1; height: var(--trade-h); border: 0; border-radius: var(--trade-r); color: #fff; font-size: var(--trade-fs); font-weight: var(--fw-semibold); letter-spacing: .5px; cursor: pointer; }
 .trade .tbuy { background: var(--c-trade-buy); }
 .trade .tsell { background: var(--c-trade-sell); }
+.trade .tclose { background: rgba(234, 72, 76, .88); }
 .trade .tbuy:hover { background: var(--c-trade-buy-hover); }
-.trade .tsell:hover { background: var(--c-trade-sell-hover); }
+.trade .tsell:hover, .trade .tclose:hover { background: var(--c-trade-sell-hover); }
 .trade button:active { filter: brightness(.92); }
 .trade.sel button:not(.on).tbuy { background: var(--c-trade-buy-soft); color: var(--c-trade-buy); }
 .trade.sel button:not(.on).tsell { background: var(--c-trade-sell-soft); color: var(--c-trade-sell); }
+.trade.sel button:not(.on).tclose { background: var(--c-seg); color: var(--c-text-2); border: 1px solid var(--c-border); }
 .trade.sel button:not(.on):hover { filter: brightness(.97); }
+.otqty-lock { display: flex; align-items: center; justify-content: space-between; flex: 1; height: var(--ot-ctl-h); padding: 0 10px; border: 1px solid var(--c-border); border-radius: var(--trade-r); background: var(--c-muted); color: var(--c-text); font-weight: var(--fw-semibold); }
+.otqty-lock small { font-size: 12px; font-weight: var(--fw-regular); color: var(--c-text-2); }
+.otqbtn.allin { border-color: var(--c-brand); color: var(--c-brand); font-weight: var(--fw-semibold); }
+.otqbtn.allin.on { background: var(--c-brand-soft); }
+.tif-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.tif-row select { flex: 1; min-width: 0; }
+.rth-chk { flex: none; font-size: 13px; }
 .ot { font-size: var(--fs-base); }
 .otpos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 14px 2px; padding: 6px 10px; border-radius: 6px; background: var(--c-seg); color: var(--c-text-2); font-size: 12px; }
 .otpos b { color: var(--c-text); font-weight: var(--fw-medium); margin-right: 4px; }
@@ -139,19 +113,53 @@ body:not(.panel-body) { margin: 0; background: #fff; }
 .otsub.tsell:hover, .otok.tsell:hover { background: var(--c-trade-sell-hover); }
 .otmask { position: fixed; inset: 0; z-index: 300; display: none; align-items: center; justify-content: center; background: var(--ot-mask); }
 .otmask.on { display: flex; }
-.otdlg { width: 400px; max-width: calc(100vw - 32px); background: var(--c-bg); border-radius: var(--r-md); box-shadow: 0 12px 40px rgba(0, 0, 0, .18); font-size: var(--fs-base); overflow: hidden; }
-.otdh { padding: 16px 20px 8px; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.otdlg { width: 420px; max-width: calc(100vw - 32px); background: var(--c-bg); border: 1px solid var(--c-border); border-radius: var(--r-md); box-shadow: 0 16px 48px rgba(0, 0, 0, .32); font-size: var(--fs-base); overflow: hidden; }
+.otdlg.dir-buy { border-top: 4px solid var(--c-trade-buy, #307EF2); }
+.otdlg.dir-sell { border-top: 4px solid var(--c-trade-sell, #EA484C); }
+.otdh { padding: 14px 20px 10px; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.dlg-hd-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dlg-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 5px; font-size: 13px; font-weight: var(--fw-semibold); color: #fff; white-space: nowrap; }
+.dlg-badge.buy { background: var(--c-trade-buy, #307EF2); }
+.dlg-badge.sell { background: var(--c-trade-sell, #EA484C); }
+.dlg-sym { font-size: 18px; font-weight: var(--fw-bold, 700); color: var(--c-text); letter-spacing: .3px; }
+.dlg-name { font-size: 13px; font-weight: var(--fw-regular); color: var(--c-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlg-hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 8px; padding: 12px 14px; border: 1px solid var(--c-border); border-radius: var(--r-md); background: var(--c-seg); }
+.dlg-hero-l { display: flex; flex-direction: column; gap: 3px; }
+.dlg-hero-main { font-size: 20px; font-weight: var(--fw-bold, 700); color: var(--c-text); line-height: 1.2; }
+.dlg-hero-main span { font-size: 14px; font-weight: var(--fw-regular); color: var(--c-text-2); margin: 0 2px; }
+.dlg-hero-sub { font-size: 12px; color: var(--c-text-2); }
+.dlg-hero-r { text-align: right; display: flex; flex-direction: column; gap: 3px; }
+.dlg-hero-amt { font-size: 20px; font-weight: var(--fw-bold, 700); color: var(--c-text); line-height: 1.2; }
+.ot-auto-cancel { margin: 8px 0; padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(217, 119, 6, .45); background: rgba(245, 158, 11, .12); color: var(--c-warn, #d97706); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.ot-auto-cancel-hd { font-weight: var(--fw-semibold); }
+.ot-auto-cancel-item { font-size: 12px; color: var(--c-text); opacity: .9; }
 .otdb { padding: 4px 20px 12px; }
-.otdb > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--c-line); }
+.otdb > div:not(.dlg-hero):not(.ot-auto-cancel):not(.ot-wi-box):not(.otack):not(.ot-ai-badge):not(.ot-ro-banner):not(.ot-ai-utterance) { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--c-line); }
 .otdb > div > span:first-child { flex: none; color: var(--c-text-2); }
 .otdb > div > span:last-child { text-align: right; }
 .otdb .cbuy { color: var(--c-trade-buy); }
 .otdb .csell { color: var(--c-trade-sell); }
-.otdf { display: flex; gap: 10px; padding: 8px 20px 18px; }
-.otdf button { flex: 1; height: var(--trade-h); border-radius: var(--trade-r); font-size: var(--trade-fs); cursor: pointer; }
-.otcancel { border: 1px solid var(--c-border); background: var(--c-bg); color: var(--c-text); }
+.otdf { display: flex; gap: 10px; padding: 10px 20px 18px; align-items: center; }
+.otdf button { height: 42px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+.otdf .otcancel { flex: 1; border: 1px solid var(--c-border); background: var(--c-bg); color: var(--c-text); }
+.otdf .otok { flex: 2.2; height: 46px; font-size: 16px; font-weight: var(--fw-semibold); border: 0; color: #fff; }
 .otcancel:hover { background: var(--c-hover); }
-.otok { border: 0; color: #fff; font-weight: var(--fw-semibold); }
+.ot-ord-sec { margin: 8px 14px 4px; padding-top: 8px; border-top: 1px solid var(--c-line); }
+.ot-ord-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 12px; font-weight: var(--fw-semibold); color: var(--c-text-2); }
+.ot-ord-list { max-height: 132px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.ot-ord-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-seg); font-size: 12px; }
+.ot-ord-l { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.ot-ord-side { padding: 1px 5px; border-radius: 3px; font-size: 11px; font-weight: var(--fw-semibold); flex: none; }
+.ot-ord-side.buy { background: var(--c-trade-buy-soft); color: var(--c-trade-buy); }
+.ot-ord-side.sell { background: var(--c-trade-sell-soft); color: var(--c-trade-sell); }
+.ot-ord-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text); }
+.ot-ord-sub { font-size: 11px; color: var(--c-text-2); }
+.ot-ord-tws { padding: 0 4px; border-radius: 3px; border: 1px solid var(--c-border); background: var(--c-muted); color: var(--c-text-2); font-size: 10px; font-weight: var(--fw-semibold); flex: none; }
+.ot-ord-acts { display: inline-flex; gap: 4px; flex: none; }
+.ot-ord-btn { height: 22px; padding: 0 7px; border: 1px solid var(--c-border); border-radius: 4px; background: var(--c-bg); color: var(--c-text); font-size: 11px; cursor: pointer; }
+.ot-ord-btn:hover { border-color: var(--c-brand); color: var(--c-brand); }
+.ot-ord-btn.del:hover { border-color: var(--c-trade-sell); color: var(--c-trade-sell); }
+.ot-ord-btn:disabled { opacity: .4; cursor: not-allowed; }
 .ottoast { position: fixed; left: 50%; top: 72px; z-index: 310; transform: translateX(-50%); padding: 10px 18px; border-radius: var(--r-md); background: rgba(7, 10, 19, .86); color: #fff; font-size: var(--fs-base); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .ottoast.on { opacity: 1; }
 .othead { display: flex; align-items: center; gap: 8px; padding: 8px 14px 6px; border-bottom: 1px solid var(--c-line); min-width: 0; }
@@ -261,21 +269,7 @@ body:not(.panel-body) { margin: 0; background: #fff; }
 .ot-drawer-body { padding: 8px 0 16px; }
 #confirm-opt-quotes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
 #confirm-opt-quotes[hidden] { display: none; }
-html[data-theme="dark"] .ot-root,
-html[data-theme="dark"] .ot,
-html[data-theme="dark"] .otmask {
-  --c-bg: #121418;
-  --c-text: #E8EAED;
-  --c-text-2: #A4AAB3;
-  --c-text-3: #6E747C;
-  --c-line: #262A31;
-  --c-border: #343841;
-  --c-muted: #23262D;
-  --c-hover: #262A32;
-  --c-seg: #1A1D23;
-  --c-seg-on: #2E333C;
-  --ot-mask: rgba(0, 0, 0, .55);
-}
+
 .otrange { padding: 4px 14px 8px; border-bottom: 1px solid var(--c-line); }
 .otrrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .otrange .rp-calc-compact { gap: 6px; padding: 6px 8px; }

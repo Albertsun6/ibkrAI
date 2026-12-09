@@ -27,6 +27,8 @@ Before starting feature or bugfix work (and before creating or reusing a git wor
 - **Order boundary**: `placeOrder(`, `.transmit = True`, and `reqGlobalCancel(` may ONLY appear in `restart/engine/src/ibkr_engine/trading/submit.py`.
 - **File size gates**: Keep `runtime.py < 2100` lines, `web/app.py < 650` lines, `web/static/desk.js < 1500` lines. Extract new route/runtime cohesive groups into `web/routes_*.py` and `engine_*.py`.
 - **Frontend gates**: Every JS `esc()` must delegate to `window.DeskCore.esc` or escape `'` as `&#39;`; `desk.css` forbids `font-size: 11px`/`12px` and keeps `10px` count == 1; business pages contain no prose paragraphs; 持仓（`#books-tbl`）与选股（`#desk-tbl`）共用 `DeskTable` 统一列表规范，涉及「列表页」列/行操作调整时须同步核查两处及 `table_config.py`。
+  - **主题 Token 单一真源**：所有子样式表必须 100% 继承 `desk-tokens.css`，严禁在其它 `.css` 的任何选择器中重声明 `--c-*`、`--fs-*`、`--fw-*`、`--lb-*` 变量。
+  - **商业软件零冗余原则**：禁止重复自明单位（如数量旁 `[股]`、快捷档 `股` 后缀、金额 `USD` 后缀）、中英叠词（如 `限价 LMT`）及常驻教学副标题（如 `括号单`、`触发挂单`）。
 - **ADR 架构决策门禁**：涉及运行拓扑、资金与安全红线、多引擎/路由协议或跨模块持久契约的重大决策，须按 `docs/adr/template.md` 在 `docs/adr/` 新建编号 ADR 并更新 `docs/adr/README.md` 索引，严禁原地改写已采纳 ADR 的历史结论。
 
 ## 4. Mandatory Post-Task Self-Evolution
