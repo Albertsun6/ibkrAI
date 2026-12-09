@@ -542,15 +542,17 @@
     if (needLmt) pairs.push(["原限价", options.limitPrice != null && options.limitPrice !== "" ? String(options.limitPrice) : "--"]);
     if (options.orderId) pairs.push(["子/主单号", String(options.orderId)]);
 
+    var initLmtVal = options.nextLimitPrice != null && options.nextLimitPrice !== "" ? options.nextLimitPrice : options.limitPrice;
+    var initStopVal = options.nextStopPrice != null && options.nextStopPrice !== "" ? options.nextStopPrice : options.stopPrice;
     var inputsHtml =
       '<div class="ot-amend-box">' +
         (needLmt
           ? '<div class="ot-amend-row"><label for="omAmendLmt">新限价</label>' +
-              '<input id="omAmendLmt" class="num" type="number" step="0.01" min="0.01" value="' + esc(options.limitPrice != null ? options.limitPrice : "") + '"></div>'
+              '<input id="omAmendLmt" class="num" type="number" step="0.01" min="0.01" value="' + esc(initLmtVal != null ? initLmtVal : "") + '"></div>'
           : "") +
         (showStop
           ? '<div class="ot-amend-row"><label for="omAmendStop">新触发价</label>' +
-              '<input id="omAmendStop" class="num" type="number" step="0.01" min="0.01" value="' + esc(options.stopPrice != null ? options.stopPrice : "") + '"></div>'
+              '<input id="omAmendStop" class="num" type="number" step="0.01" min="0.01" value="' + esc(initStopVal != null ? initStopVal : "") + '"></div>'
           : "") +
         '<div id="omAmendOptQ" class="ot-opt-q" hidden></div>' +
       "</div>";
@@ -571,6 +573,12 @@
     m.classList.add("on");
     pushEsc(function () { close(); });
     if (root.DeskInspector && root.DeskInspector.bindAmendDiffAndSpread) root.DeskInspector.bindAmendDiffAndSpread(m, options);
+    if ((options.nextLimitPrice != null && options.nextLimitPrice !== "") || (options.nextStopPrice != null && options.nextStopPrice !== "")) {
+      var trigInp = document.getElementById("omAmendLmt") || document.getElementById("omAmendStop");
+      if (trigInp && typeof trigInp.dispatchEvent === "function" && typeof Event === "function") {
+        try { trigInp.dispatchEvent(new Event("input", { bubbles: true })); } catch (_e) {}
+      }
+    }
 
     if (isOpt && options.symbol && options.expiry && options.strike && options.right) {
       var qUrl = "/api/order-ticket/context?symbol=" + encodeURIComponent(options.symbol) +

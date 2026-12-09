@@ -36,6 +36,8 @@ from ibkr_engine.chart_math import (
 )
 from ibkr_engine.clock import ET
 from ibkr_engine.expected_range import chart_bands, range_view
+from ibkr_engine.fill_notices import split_exec_id
+from ibkr_engine.fills import moment_of, trading_day
 from ibkr_engine.company_names import cached_company_names, lookup_company
 from ibkr_engine.session_bands import extended_last, merge_session_bars, overnight_note, parse_trading_hours
 from ibkr_engine.stock_dossier import build_stock_analysis, dossiers_path, load_stock_dossiers
@@ -493,21 +495,91 @@ def _chart_block(
     }
 
 
-def _holdings_block(snap: dict[str, Any], sym: str) -> dict[str, Any]:
+def _stk_fills_for_symbol(
+    snap: dict[str, Any],
+    sym: str,
+    *,
+    today_only: bool = False,
+) -> list[dict[str, Any]]:
+    """提取指定标的的正股（STK）成交，按 exec_id 家族保留最高更正序号，严格过滤期权。"""
+    raw_fills = snap.get("fills") or []
+    default_day = str(snap.get("fills_default_day") or "")
+    by_family: dict[str, tuple[int, dict[str, Any]]] = {}
+
+    def _consider(item: dict[str, Any]) -> None:
+        if not isinstance(item, dict) or not same_symbol(item.get("symbol"), sym):
+            return
+        sec = str(item.get("sec_type") or "STK").strip().upper()
+        if sec != "STK" or item.get("expiry") or item.get("right") or (float(item.get("strike") or 0) > 0):
+            return
+        exec_id = str(item.get("exec_id") or "").strip()
+        if not exec_id:
+            exec_id = f"anon|{item.get('time') or ''}|{item.get('side') or ''}|{item.get('price') or 0}|{item.get('qty') or 0}"
+        family, seq = split_exec_id(exec_id)
+        prev = by_family.get(family)
+        if prev is not None and prev[0] > seq:
+            return
+        date_et = str(item.get("date_et") or "")
+        hm_et = str(item.get("hm_et") or "")
+        hms_et = str(item.get("hms_et") or "")
+        us_session = str(item.get("us_session") or "")
+        if not date_et or not hm_et or not us_session:
+            moment = moment_of(str(item.get("time") or item.get("time_sort") or ""), "")
+            if moment is not None:
+                m_et = (moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment).astimezone(ET)
+                date_et = date_et or m_et.strftime("%Y-%m-%d")
+                hm_et = hm_et or m_et.strftime("%H:%M")
+                hms_et = hms_et or m_et.strftime("%H:%M:%S")
+                us_session = us_session or trading_day(moment).isoformat()
+        if today_only and default_day and us_session and us_session != default_day:
+            return
+        row = {
+            "exec_id": exec_id,
+            "ib_order_id": int(item.get("ib_order_id") or 0),
+            "perm_id": int(item.get("perm_id") or 0),
+            "symbol": sym,
+            "sec_type": "STK",
+            "side": str(item.get("side") or "").upper(),
+            "qty": float(item.get("qty") or 0),
+            "price": float(item.get("price") or 0),
+            "time": str(item.get("time") or item.get("time_sort") or ""),
+            "date_et": date_et,
+            "hm_et": hm_et,
+            "hms_et": hms_et,
+            "us_session": us_session,
+        }
+        by_family[family] = (seq, row)
+
+    if raw_fills:
+        for f in raw_fills:
+            _consider(f)
+    else:
+        for e in snap.get("executions_today") or []:
+            _consider(e)
+
+    out = [pair[1] for pair in by_family.values() if pair[1]["qty"] > 0 and pair[1]["price"] > 0]
+    out.sort(key=lambda r: (r["date_et"], r["hms_et"], r["time"], r["exec_id"]))
+    return out
+
+
+def _holdings_block(snap: dict[str, Any], sym: str, *, include_all_fills: bool = True) -> dict[str, Any]:
     positions = [p for p in snap.get("positions") or [] if same_symbol(p.get("symbol"), sym)]
     stocks = [p for p in positions if (p.get("sec_type") or "STK") != "OPT"]
     options = [p for p in positions if (p.get("sec_type") or "") == "OPT"]
     orders = [o for o in snap.get("open_orders") or [] if same_symbol(o.get("symbol"), sym)]
     execs = [e for e in snap.get("executions_today") or [] if same_symbol(e.get("symbol"), sym)]
+    fills = _stk_fills_for_symbol(snap, sym, today_only=not include_all_fills)
     drafts = [d for d in snap.get("drafts") or [] if same_symbol(d.get("symbol"), sym)]
     return {
         "stocks": stocks,
         "options": options,
         "orders": orders,
         "executions": execs,
+        "fills": fills,
+        "fills_complete": bool(include_all_fills),
         "drafts": drafts,
         "held": bool(stocks or options),
-        "note": "只看，不能在这里下单、改单、撤单。草稿的确认/否决仍在「草稿」页。",
+        "note": "图表支持查看持仓线、买卖成交与经二次确认的改撤单；草稿审批仍在「草稿」页。",
     }
 
 
@@ -619,7 +691,7 @@ def build_stock_detail(
     cfg = engine.cfg
     snap = engine.snapshot()
     connected = bool(snap.get("status", {}).get("connected"))
-    holdings = _holdings_block(snap, sym)
+    holdings = _holdings_block(snap, sym, include_all_fills=True)
     con_id = 0
     for p in holdings["stocks"]:
         if p.get("con_id"):
@@ -926,7 +998,7 @@ def build_stock_push(
         "chart_view": view,
         "use_rth": rth,
         "quote": quote,
-        "holdings": _holdings_block(snap, sym),
+        "holdings": _holdings_block(snap, sym, include_all_fills=False),
         "bars_rev": chart_block.get("fetched_at") or "",
         "chart_status": chart_block.get("status") or "",
         "live_bar": live,

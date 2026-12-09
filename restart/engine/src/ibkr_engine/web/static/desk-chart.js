@@ -28,6 +28,42 @@
   var openPop = null;
   var chartHovered = false;
   var cachedSnapHoldings = {};
+  var cachedSnapOrders = {};
+  var cachedSnapFills = {};
+
+  function trading() {
+    return typeof window !== "undefined" ? window.DeskChartTrading : null;
+  }
+
+  function maxRightPadFor(visSlots) {
+    var trd = trading();
+    return trd && trd.maxRightPadFor ? trd.maxRightPadFor(visSlots) : Math.max(MAX_RIGHT_PAD, 24, Math.round((visSlots || 0) * 0.65));
+  }
+
+  function applyHoldingsPayload(sym, source, el, replaceFills) {
+    var s = normSym(sym);
+    if (!s || !source) return false;
+    var trd = trading();
+    var nextRefs = extractStockRefLines(s, source);
+    var prevRefs = cachedSnapHoldings[s];
+    cachedSnapHoldings[s] = nextRefs;
+    var prevOrds = cachedSnapOrders[s];
+    var nextOrds = trd && trd.extractStockOrders ? trd.extractStockOrders(s, source) : [];
+    cachedSnapOrders[s] = nextOrds;
+    var prevFills = cachedSnapFills[s];
+    var nextFills = trd && trd.extractStockFills
+      ? trd.extractStockFills(s, source, prevFills, !!replaceFills)
+      : (prevFills || []);
+    cachedSnapFills[s] = nextFills;
+    if (el && el._symbol === s) {
+      el._refLines = nextRefs;
+      el._stockOrders = nextOrds;
+      el._stockFills = nextFills;
+    }
+    return JSON.stringify(prevRefs || []) !== JSON.stringify(nextRefs) ||
+      JSON.stringify(prevOrds || []) !== JSON.stringify(nextOrds) ||
+      JSON.stringify(prevFills || []) !== JSON.stringify(nextFills);
+  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -104,80 +140,10 @@
     return (view === "intraday" || view === "d5") ? "area" : "candle";
   }
 
-  var ALERT_STORAGE_KEY = "desk.priceAlerts";
-
-  function loadAllAlerts() {
-    try {
-      var raw = JSON.parse(localStorage.getItem(ALERT_STORAGE_KEY) || "{}");
-      return raw && typeof raw === "object" ? raw : {};
-    } catch (_e) {
-      return {};
-    }
-  }
-
-  function saveAllAlerts(map) {
-    try {
-      localStorage.setItem(ALERT_STORAGE_KEY, JSON.stringify(map || {}));
-    } catch (_e) {}
-  }
-
-  function getSymbolAlerts(symbol) {
-    var sym = normSym(symbol);
-    if (!sym) return [];
-    var all = loadAllAlerts();
-    return Array.isArray(all[sym]) ? all[sym].filter(function (a) { return a && isFinite(Number(a.price)) && Number(a.price) > 0; }) : [];
-  }
-
-  function addSymbolAlert(symbol, price, refLast) {
-    var sym = normSym(symbol);
-    var px = Number(price);
-    if (!sym || !isFinite(px) || px <= 0) return [];
-    var all = loadAllAlerts();
-    var list = Array.isArray(all[sym]) ? all[sym].slice() : [];
-    var dir = isFinite(Number(refLast)) && Number(refLast) > 0 ? (px >= Number(refLast) ? "above" : "below") : "above";
-    list.push({ id: "pa_" + Date.now() + "_" + Math.floor(Math.random() * 1000), price: Math.round(px * 100) / 100, dir: dir, armed: true });
-    all[sym] = list.slice(-12);
-    saveAllAlerts(all);
-    return all[sym];
-  }
-
-  function removeSymbolAlert(symbol, alertId) {
-    var sym = normSym(symbol);
-    if (!sym) return [];
-    var all = loadAllAlerts();
-    var list = (Array.isArray(all[sym]) ? all[sym] : []).filter(function (a) { return a && a.id !== alertId; });
-    if (list.length) all[sym] = list;
-    else delete all[sym];
-    saveAllAlerts(all);
-    return list;
-  }
-
-  function checkPriceAlerts(quotesMap) {
-    if (!quotesMap || typeof quotesMap !== "object") return 0;
-    var all = loadAllAlerts();
-    var changed = false;
-    var fired = 0;
-    Object.keys(all).forEach(function (sym) {
-      var q = quotesMap[sym];
-      var last = q && q.last != null ? Number(q.last) : NaN;
-      if (!isFinite(last) || last <= 0 || !Array.isArray(all[sym])) return;
-      all[sym].forEach(function (a) {
-        if (!a || !a.armed) return;
-        var target = Number(a.price);
-        var hit = a.dir === "below" ? last <= target : last >= target;
-        if (hit) {
-          a.armed = false;
-          changed = true;
-          fired += 1;
-          if (window.DeskCore && DeskCore.toast) {
-            DeskCore.toast("价格预警触发：" + sym + " 触及 " + fmtNum(target, 2) + "（现价 " + fmtNum(last, 2) + "）", "info");
-          }
-        }
-      });
-    });
-    if (changed) saveAllAlerts(all);
-    return fired;
-  }
+  function getSymbolAlerts(symbol) { var t = trading(); return t && t.getSymbolAlerts ? t.getSymbolAlerts(symbol) : []; }
+  function addSymbolAlert(symbol, price, refLast) { var t = trading(); return t && t.addSymbolAlert ? t.addSymbolAlert(symbol, price, refLast) : []; }
+  function removeSymbolAlert(symbol, alertId) { var t = trading(); return t && t.removeSymbolAlert ? t.removeSymbolAlert(symbol, alertId) : []; }
+  function checkPriceAlerts(quotesMap) { var t = trading(); return t && t.checkPriceAlerts ? t.checkPriceAlerts(quotesMap) : 0; }
 
   function drawScopeKey(symbol, view) {
     var grp = DAILY_VIEWS[view] ? "k" : "min";
@@ -415,6 +381,14 @@
       if (vma20 != null) indParts.push('<span class="ind-i"><span class="k">MA20</span><span class="v">' + esc(fVol(vma20)) + "</span></span>");
     }
 
+    var fillBadge = "";
+    var chartHost = el || $("big-chart");
+    var trd = trading();
+    if (bar && chartHost && chartHost._bars && trd && trd.barFillSummaryHtml) {
+      var bIdx = chartHost._bars.indexOf(bar);
+      if (bIdx >= 0) fillBadge = trd.barFillSummaryHtml(chartHost, bIdx);
+    }
+
     info.innerHTML = '<div class="ohlc ohlc-main num">' +
       (stamp ? '<span><span class="k">时间</span><span class="v">' + esc(String(stamp)) + "</span></span>" : "") +
       '<span><span class="k">开</span><span class="v">' + esc(fmtNum(open, 2)) + "</span></span>" +
@@ -424,6 +398,7 @@
       '<span><span class="k">涨跌</span><span class="v' + chgCls + '">' + esc(chgStr) + "</span></span>" +
       '<span><span class="k">振幅</span><span class="v">' + esc(amp == null ? "--" : amp.toFixed(2) + "%") + "</span></span>" +
       '<span><span class="k">成交量</span><span class="v">' + esc(vol == null || vol === "" ? "--" : fVol(vol)) + "</span></span>" +
+      fillBadge +
       "</div>" + (indParts.length ? '<div class="ind-strip num">' + indParts.join("") + "</div>" : "");
   }
 
@@ -483,22 +458,23 @@
       if (!qty || !isFinite(cost) || cost <= 0 || cost >= 1e9) return;
       lines.push({ price: cost, kind: "cost", label: "持仓 " + fmtNum(cost, 2) });
     });
-    var orders = source.orders || source.open_orders || [];
-    (orders || []).forEach(function (o) {
+    var trd = trading();
+    if (trd && trd.extractStockOrders) {
+      trd.extractStockOrders(target, source).forEach(function (ord) {
+        lines.push({ price: ord.price, kind: ord.kind, label: ord.label, isOrder: true, ordKey: ord.ordKey, canAmend: ord.canAmend, canCancel: ord.canCancel });
+      });
+      return lines;
+    }
+    (source.orders || source.open_orders || []).forEach(function (o) {
       if (!o || normSym(o.symbol) !== target) return;
-      var sec = String(o.sec_type || "STK").toUpperCase();
-      if (sec !== "STK" || o.expiry || Number(o.strike) > 0 || o.right) return;
+      if (String(o.sec_type || "STK").toUpperCase() !== "STK" || o.expiry || Number(o.strike) > 0 || o.right) return;
       var st = String(o.status || "");
       if (st === "Cancelled" || st === "ApiCancelled" || st === "Filled" || st === "Inactive") return;
-      var ot = String(o.order_type || "").toUpperCase();
-      var lmt = Number(o.limit_price);
-      var stp = Number(o.stop_price);
+      var ot = String(o.order_type || "").toUpperCase(), lmt = Number(o.limit_price), stp = Number(o.stop_price);
       var px = (isFinite(lmt) && lmt > 0 && lmt < 1e9) ? lmt : (isFinite(stp) && stp > 0 && stp < 1e9 && ot !== "MKT" ? stp : NaN);
       if (!isFinite(px)) return;
-      var side = String(o.side || "").toUpperCase();
-      var isSell = side === "SELL" || side === "SLD";
-      var prefix = ot.indexOf("STP") >= 0 ? "止损 " : (isSell ? "卖单 " : "买单 ");
-      lines.push({ price: px, kind: isSell ? "sell" : "buy", label: prefix + fmtNum(px, 2) });
+      var isSell = String(o.side || "").toUpperCase() === "SELL" || String(o.side || "").toUpperCase() === "SLD";
+      lines.push({ price: px, kind: isSell ? "sell" : "buy", label: (ot.indexOf("STP") >= 0 ? "止损 " : (isSell ? "卖单 " : "买单 ")) + fmtNum(px, 2) });
     });
     return lines;
   }
@@ -532,7 +508,8 @@
     if (!full || !full.length) return;
     var fullLen = full.length;
     var visSlots = Math.max(1, vEnd - vStart);
-    var maxTotal = fullLen + MAX_RIGHT_PAD;
+    var maxPad = isBig(el) ? maxRightPadFor(visSlots) : 0;
+    var maxTotal = fullLen + maxPad;
     if (visSlots > maxTotal) visSlots = maxTotal;
     if (vStart < 0) {
       vStart = 0;
@@ -543,7 +520,7 @@
       vStart = Math.max(0, vEnd - visSlots);
     }
     if (vEnd > fullLen) {
-      el._rightPad = isBig(el) ? Math.min(MAX_RIGHT_PAD, vEnd - fullLen) : 0;
+      el._rightPad = isBig(el) ? Math.min(maxPad, vEnd - fullLen) : 0;
       el._winF = { start: Math.max(0, Math.min(fullLen - 1, vStart)), end: fullLen };
       el._pinnedRight = true;
     } else {
@@ -563,7 +540,7 @@
     var visSlots = Math.max(1, (f.end - f.start) + rp);
     var vEnd = f.end + rp + deltaBars;
     var minEnd = Math.min(fullLen, visSlots);
-    var maxEnd = fullLen + (isBig(el) ? MAX_RIGHT_PAD : 0);
+    var maxEnd = fullLen + (isBig(el) ? maxRightPadFor(visSlots) : 0);
     vEnd = Math.max(minEnd, Math.min(maxEnd, vEnd));
     el._rangeId = "";
     applyWindowSlots(el, vEnd - visSlots, vEnd);
@@ -623,14 +600,57 @@
     el._pinnedRight = true;
     el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
     el._yScale = 1;
+    el._yRange = null;
+    el._lockedPadL = 0;
     el._rangeId = "";
     activeMeasure = null;
     updateMeasureTip(null);
     redrawZoomedChart(el);
   }
 
-  function scaleChartY(el, factor) {
+  function resetChartY(el) {
     if (!el || !el._fullBars || !el._fullBars.length) return;
+    el._yScale = 1;
+    el._yRange = null;
+    el._lockedPadL = 0;
+    redrawZoomedChart(el);
+  }
+
+  function computeShiftedYRange(lo0, hi0, dyPx, m) {
+    var trd = trading();
+    if (trd && trd.computeShiftedYRange) return trd.computeShiftedYRange(lo0, hi0, dyPx, m);
+    var spanYPx = Math.max(1, (m.ph - m.topInset - m.botInset) * Math.max(0.001, m.scaleY));
+    var dPrice = (dyPx / spanYPx) * (hi0 - lo0);
+    return { lo: Math.max(0.0001, lo0 + dPrice), hi: Math.max(0.0002, hi0 + dPrice) };
+  }
+
+  function panChartY(el, dyPx) {
+    if (!el || !el._fullBars || !el._fullBars.length || !isFinite(dyPx)) return;
+    var m = readChartMetrics(el);
+    if (!isFinite(m.lo) || !isFinite(m.hi) || m.hi <= m.lo) return;
+    if (!el._lockedPadL) el._lockedPadL = m.plotL;
+    el._yRange = computeShiftedYRange(m.lo, m.hi, dyPx, m);
+    scheduleRedraw(el);
+  }
+
+  function centerYOnPrice(el, targetPx) {
+    if (!el || !el._fullBars || !el._fullBars.length || !isFinite(targetPx) || !(targetPx > 0)) return;
+    var m = readChartMetrics(el);
+    var trd = trading();
+    var next = trd && trd.centerYRange ? trd.centerYRange(m, targetPx) : null;
+    if (!next) return;
+    if (!el._lockedPadL) el._lockedPadL = m.plotL;
+    el._yRange = next;
+    redrawZoomedChart(el);
+  }
+
+  function scaleChartY(el, factor) {
+    if (!el || !el._fullBars || !el._fullBars.length || !isFinite(factor) || !(factor > 0)) return;
+    var trd = trading();
+    if (el._yRange && trd && trd.scaleYRange) {
+      var scaled = trd.scaleYRange(el._yRange.lo, el._yRange.hi, factor, readChartMetrics(el).log);
+      if (scaled) { el._yRange = scaled; redrawZoomedChart(el); return; }
+    }
     var cur = typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1;
     var next = Math.max(0.35, Math.min(4.0, cur * factor));
     if (Math.abs(next - cur) < 0.002) return;
@@ -664,6 +684,8 @@
     el._anchorRightKey = barKey(full[Math.max(0, eIdx - 1)]);
     el._rangeId = pr.rangeId || "";
     el._yScale = 1;
+    el._yRange = null;
+    el._lockedPadL = 0;
     el._hasWin = true;
     el._winSym = el._symbol;
     el._winView = el._view;
@@ -720,18 +742,30 @@
     }
     var yScale = typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1;
     var renderBox = { w: size.w, h: size.h, yScale: yScale };
+    var trd = trading();
     if (isBig(el)) {
       renderBox.overlay = prefs.overlay;
       renderBox.sub = prefs.sub;
       renderBox.chartStyle = resolvedStyle(el._view);
       renderBox.logScale = !!prefs.logScale;
       renderBox.rightPad = el._rightPad || 0;
+      if (el._yRange && isFinite(el._yRange.lo) && isFinite(el._yRange.hi) && el._yRange.hi > el._yRange.lo) renderBox.yRange = el._yRange;
+      if (el._lockedPadL > 0) renderBox.lockedPadL = el._lockedPadL;
       var baseRefs = prefs.showHoldings ? (el._refLines || []).slice() : [];
-      var symAlerts = getSymbolAlerts(el._symbol);
-      symAlerts.forEach(function (a) {
+      getSymbolAlerts(el._symbol).forEach(function (a) {
         baseRefs.push({ kind: "alert", price: a.price, label: (a.armed ? "预警 " : "已触发 ") + fmtNum(a.price, 2) });
       });
       renderBox.refLines = baseRefs;
+      renderBox.hasOrderOverlay = !!(trd && trd.renderOverlays && el.parentNode);
+      if (prefs.showHoldings && Array.isArray(el._stockOrders) && el._stockOrders.length) renderBox.nearOrderPrices = el._stockOrders.map(function (o) { return o.price; });
+      if (el._ordDragState && el._ordDragState.active) renderBox.draggingOrder = el._ordDragState;
+      if (trd && trd.matchFillsToBars && prefs.showHoldings) {
+        var matchedFills = trd.matchFillsToBars(bars, el._stockFills || [], el._view, !!el._rth);
+        renderBox.barFills = matchedFills;
+        var fMap = {};
+        matchedFills.forEach(function (entry) { fMap[entry.idx] = entry; });
+        el._barFillMap = fMap;
+      } else { el._barFillMap = null; }
       renderBox.drawings = resolveDrawingsForWindow(el, bars, i0);
       renderBox.measure = resolveMeasureForWindow(el, i0, bars.length);
     }
@@ -744,18 +778,16 @@
     el._chart = {
       destroy: function () {
         el.innerHTML = "";
-        el._bars = null;
-        el._fullBars = null;
-        el._win = null;
-        el._winF = null;
-        el._hasWin = false;
-        el._rightPad = 0;
-        el._yScale = 1;
-        el._chartMeta = null;
+        el._bars = el._fullBars = el._win = el._winF = el._yRange = el._barFillMap = el._ordDragState = el._chartMeta = null;
+        el._hasWin = false; el._rightPad = 0; el._yScale = 1; el._lockedPadL = 0;
+        var t = trading(); if (isBig(el) && t && t.clearOverlays) t.clearOverlays();
       }
     };
     if (isBig(el)) {
       bindCrosshair(el, bars);
+      if (trd && trd.renderOverlays) {
+        trd.renderOverlays(el, readChartMetrics(el), { showHoldings: !!prefs.showHoldings });
+      }
       paintOhlc(bars[bars.length - 1]);
       var zoomed = el._fullBars && el._win && (el._win.start > 0 || el._win.end < el._fullBars.length);
       if (el.classList && el.classList.toggle) el.classList.toggle("is-zoomed", !!zoomed);
@@ -839,18 +871,11 @@
       el._chart = null;
     }
     el.innerHTML = "";
-    el._bars = null;
-    el._fullBars = null;
-    el._win = null;
-    el._winF = null;
-    el._hasWin = false;
-    el._rightPad = 0;
-    el._chartMeta = null;
-    el._symbol = normSym(symbol);
-    el._view = view;
-    el._fixedBox = box || null;
-    el._box = box || null;
+    el._bars = el._fullBars = el._win = el._winF = el._yRange = el._ordDragState = el._chartMeta = null;
+    el._hasWin = false; el._rightPad = 0; el._yScale = 1; el._lockedPadL = 0;
+    el._symbol = normSym(symbol); el._view = view; el._fixedBox = box || null; el._box = box || null;
     if (isBig(el)) {
+      var tClr = trading(); if (tClr && tClr.clearOverlays) tClr.clearOverlays();
       trendAnchor = null;
       drawPreview = null;
       activeMeasure = null;
@@ -869,6 +894,8 @@
       pendingRange = null;
       var cached = cachedSnapHoldings[el._symbol];
       if (cached) el._refLines = cached;
+      el._stockOrders = cachedSnapOrders[el._symbol] || [];
+      el._stockFills = cachedSnapFills[el._symbol] || [];
     }
     showChartMiss(el);
     var ctrl = window.AbortController ? new AbortController() : null;
@@ -921,9 +948,7 @@
         }
         if ((data.analysis || data.quote) && typeof onDetailData === "function") onDetailData(symbol, data);
         if (isBig(el) && data.holdings) {
-          var nextRefs = extractStockRefLines(symbol, data.holdings);
-          cachedSnapHoldings[el._symbol] = nextRefs;
-          el._refLines = nextRefs;
+          applyHoldingsPayload(symbol, data.holdings, el, !!data.holdings.fills_complete);
         }
         var chart = data.chart || {};
         if (chart.view && chart.view !== view) return;
@@ -1124,10 +1149,29 @@
       }
     }
 
+    if (isBig(el)) {
+      var trdBind = trading();
+      if (trdBind && trdBind.bindOverlayEvents) {
+        trdBind.bindOverlayEvents(el, {
+          readMetrics: function () { return readChartMetrics(el); },
+          svgToPrice: svgToPrice,
+          redraw: function () { redrawZoomedChart(el); },
+          scheduleRedraw: function () { scheduleRedraw(el); },
+          resetY: function () { resetChartY(el); },
+          centerOnPrice: function (px) { centerYOnPrice(el, px); }
+        });
+      }
+    }
+
     el.addEventListener("mouseenter", function () { chartHovered = true; });
-    el.addEventListener("mouseleave", function () {
+    el.addEventListener("mouseleave", function (event) {
+      var rel = event && event.relatedTarget;
+      var trdLeave = trading();
+      if (trdLeave && trdLeave.hideFillTip) trdLeave.hideFillTip(el);
+      if (rel && rel.id === "c-xhair-plus") return;
       chartHovered = false;
       clearCrosshair(el);
+      if (trdLeave && trdLeave.hideXhairPlus) trdLeave.hideXhairPlus();
       if (isBig(el)) paintOhlc(el._bars && el._bars.length ? el._bars[el._bars.length - 1] : null, el);
     });
 
@@ -1139,8 +1183,12 @@
       var sy = (event.clientY - m.rect.top) / Math.max(0.001, m.scaleY);
 
       if (isOnYAxis(event.clientX, m)) {
+        if (!el._lockedPadL) el._lockedPadL = m.plotL;
         yDrag = {
           y0: event.clientY,
+          lo0: m.lo,
+          hi0: m.hi,
+          log: m.log,
           scale0: typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1
         };
         if (el.classList && el.classList.add) el.classList.add("is-dragging");
@@ -1205,9 +1253,14 @@
       var f = el._winF || { start: 0, end: el._fullBars.length };
       drag = {
         x0: event.clientX,
+        y0: event.clientY,
         start0: f.start,
         end0: f.end,
         rp0: el._rightPad || 0,
+        yLocked: !!el._yRange,
+        yAnchorClientY: event.clientY,
+        lo0: m.lo,
+        hi0: m.hi,
         moved: false
       };
       event.preventDefault();
@@ -1216,12 +1269,9 @@
     if (typeof window !== "undefined" && window.addEventListener) {
       window.addEventListener("mousemove", function (event) {
         if (yDrag && el._fullBars) {
-          var dy = yDrag.y0 - event.clientY;
-          var nextScale = Math.max(0.35, Math.min(4.0, yDrag.scale0 * Math.pow(1.003, dy)));
-          if (Math.abs(nextScale - (el._yScale || 1)) >= 0.005) {
-            el._yScale = nextScale;
-            scheduleRedraw(el);
-          }
+          var trdY = trading();
+          var scaledY = trdY && trdY.scaleYRange ? trdY.scaleYRange(yDrag.lo0, yDrag.hi0, Math.pow(1.003, yDrag.y0 - event.clientY), yDrag.log) : null;
+          if (scaledY) { el._yRange = scaledY; scheduleRedraw(el); }
           return;
         }
         if (measDrag && el._fullBars) {
@@ -1241,8 +1291,9 @@
         }
         if (!drag || !el._fullBars) return;
         var dxPx = event.clientX - drag.x0;
+        var dyPx = event.clientY - drag.y0;
         if (!drag.moved) {
-          if (Math.abs(dxPx) <= 3) return;
+          if (Math.hypot(dxPx, dyPx) <= 3) return;
           drag.moved = true;
           if (el.classList && el.classList.add) el.classList.add("is-dragging");
         }
@@ -1251,11 +1302,23 @@
         var plotPx = Math.max(1, m.plotW * m.scaleX);
         var dxBars = (dxPx / plotPx) * visSlots * 0.92;
         var fullLen = el._fullBars.length;
-        var maxEnd = fullLen + MAX_RIGHT_PAD;
+        var maxEnd = fullLen + maxRightPadFor(visSlots);
         var minEnd = Math.min(fullLen, visSlots);
         var vEnd = Math.max(minEnd, Math.min(maxEnd, (drag.end0 + drag.rp0) - dxBars));
         el._rangeId = "";
         applyWindowSlots(el, vEnd - visSlots, vEnd);
+
+        // 垂直位移超过 4px 时扣除 4px 死区锚定纵轴，兼顾慢拖零跳变与快拖单帧跟手
+        if (!drag.yLocked && Math.abs(dyPx) > 4 && isFinite(m.lo) && isFinite(m.hi) && m.hi > m.lo) {
+          drag.yLocked = true;
+          drag.yAnchorClientY = drag.y0 + (dyPx > 0 ? 4 : -4);
+          drag.lo0 = m.lo;
+          drag.hi0 = m.hi;
+          if (!el._lockedPadL) el._lockedPadL = m.plotL;
+        }
+        if (drag.yLocked && isFinite(drag.lo0) && isFinite(drag.hi0) && drag.hi0 > drag.lo0) {
+          el._yRange = computeShiftedYRange(drag.lo0, drag.hi0, event.clientY - drag.yAnchorClientY, m);
+        }
         scheduleRedraw(el);
       });
 
@@ -1322,8 +1385,7 @@
     el.addEventListener("dblclick", function (event) {
       var m = readChartMetrics(el);
       if (event && isOnYAxis(event.clientX, m)) {
-        el._yScale = 1;
-        redrawZoomedChart(el);
+        resetChartY(el);
         return;
       }
       resetChartZoom(el);
@@ -1361,8 +1423,18 @@
       var plotRightPx = (m.plotL + m.plotW) * m.scaleX;
       var slot = svgToSlot(sx, m);
       var n = el._bars.length;
+      var inBars = slot >= 0 && slot < n;
       var i = Math.max(0, Math.min(n - 1, slot));
       var bar = el._bars[i] || {};
+      var trdMove = trading();
+      var fillMk = event.target && event.target.closest ? event.target.closest(".sd-fill-mk") : null;
+      if (fillMk && trdMove && trdMove.showFillTip) {
+        trdMove.showFillTip(el, m, Number(fillMk.getAttribute("data-fill-bar")), fillMk.getAttribute("data-fill-side"), event.clientX, event.clientY);
+      } else if (inBars && el._barFillMap && el._barFillMap[i] && trdMove && trdMove.showFillTip) {
+        trdMove.showFillTip(el, m, i, null, event.clientX, event.clientY);
+      } else if (trdMove && trdMove.hideFillTip) {
+        trdMove.hideFillTip(el);
+      }
       paintOhlc(bar, el);
 
       var snapX = slotCenterX(slot, m) * m.scaleX;
@@ -1382,6 +1454,7 @@
         var pxTag = ensureOverlay(el, "xhair-px");
         pxTag.textContent = fmtNum(cursorPx, 2);
         pxTag.style.top = my.toFixed(1) + "px";
+        if (trdMove && trdMove.positionXhairPlus) trdMove.positionXhairPlus(el, m, my, cursorPx);
 
         if (isFinite(m.base) && m.base > 0) {
           var pctTag = ensureOverlay(el, "xhair-pct");
@@ -1392,6 +1465,7 @@
           if (oldPct) oldPct.remove();
         }
       } else {
+        if (trdMove && trdMove.hideXhairPlus) trdMove.hideXhairPlus();
         [".xhair-y", ".xhair-px", ".xhair-pct"].forEach(function (sel) {
           var node = el.querySelector(sel);
           if (node) node.remove();
@@ -1430,10 +1504,9 @@
     var el = $("big-chart");
     if (!el || el.isConnected === false || !msg) return;
     if (msg.use_rth != null && el._rth != null && Number(msg.use_rth) !== Number(el._rth)) return;
+    var holdingsChanged = false;
     if (msg.holdings && el._symbol) {
-      var refs = extractStockRefLines(el._symbol, msg.holdings);
-      cachedSnapHoldings[el._symbol] = refs;
-      el._refLines = refs;
+      holdingsChanged = applyHoldingsPayload(el._symbol, msg.holdings, el, !!msg.holdings.fills_complete);
     }
     var chart = msg.chart;
     if (chart && (!chart.view || chart.view === view)) {
@@ -1452,7 +1525,10 @@
         return;
       }
     }
-    if (!msg.live_bar || msg.chart_view !== view || !el._chartMeta || !window.StockDetail || !StockDetail.applyLiveBar) return;
+    if (!msg.live_bar || msg.chart_view !== view || !el._chartMeta || !window.StockDetail || !StockDetail.applyLiveBar) {
+      if (holdingsChanged && el._fullBars && el._fullBars.length) redrawZoomedChart(el);
+      return;
+    }
     if (el._fullBars && el._fullBars.length) el._chartMeta.bars = el._fullBars.slice();
     if (!StockDetail.applyLiveBar(el._chartMeta, msg.live_bar)) return;
     drawChart(el, el._chartMeta.bars || el._bars || [], el._chartMeta, el._fixedBox || chartBox(el, el._box));
@@ -1461,13 +1537,9 @@
   function syncHoldingsFromSnapshot(snap, symbol) {
     if (!snap || !symbol) return;
     var sym = normSym(symbol);
-    var nextRefs = extractStockRefLines(sym, snap);
-    var prev = cachedSnapHoldings[sym];
-    cachedSnapHoldings[sym] = nextRefs;
     var el = $("big-chart");
-    if (!el || el._symbol !== sym) return;
-    if (JSON.stringify(prev || []) === JSON.stringify(nextRefs)) return;
-    el._refLines = nextRefs;
+    var changed = applyHoldingsPayload(sym, snap, el, Array.isArray(snap.fills));
+    if (!el || el._symbol !== sym || !changed) return;
     if (el._fullBars && el._fullBars.length && (!window._sTab || window._sTab === "图表")) {
       el._dirtyRefs = false;
       redrawZoomedChart(el);
@@ -1932,6 +2004,7 @@
           } else if (act === "log") {
             prefs.logScale = !prefs.logScale;
             savePrefs();
+            if (chartEl) { chartEl._yRange = null; chartEl._lockedPadL = 0; }
             syncChromeActive(chartEl);
             redrawZoomedChart(chartEl);
           } else if (act === "holdings") {
@@ -1941,50 +2014,10 @@
             redrawZoomedChart(chartEl);
           } else if (act === "alert") {
             var aSym = normSym((chartEl && chartEl._symbol) || (chromeCtx && chromeCtx.symbol) || "");
-            if (!aSym) return;
-            var oldPop = document.getElementById("ch-alert-pop");
-            if (oldPop) { oldPop.remove(); return; }
-            var lastBar = chartEl && chartEl._bars && chartEl._bars.length ? chartEl._bars[chartEl._bars.length - 1] : null;
-            var curPx = lastBar && lastBar.close != null ? Number(lastBar.close) : 0;
-            var pop = document.createElement("div");
-            pop.id = "ch-alert-pop";
-            pop.className = "ch-alert-pop";
-            var paintAlertPop = function () {
-              var items = getSymbolAlerts(aSym);
-              var rowsHtml = items.length
-                ? items.map(function (it) {
-                    return '<div class="ch-alert-row"><span class="num">' + esc(fmtNum(it.price, 2)) + (it.armed ? "" : "（已触发）") + '</span><button type="button" class="btn" data-alert-rm="' + esc(it.id) + '">删除</button></div>';
-                  }).join("")
-                : '<div class="ch-alert-row">暂无预警线</div>';
-              pop.innerHTML =
-                '<div class="ch-alert-form"><input type="number" step="0.01" data-alert-px value="' + (curPx > 0 ? esc(fmtNum(curPx, 2)) : "") + '" placeholder="预警价"><button type="button" class="btn on" data-alert-add="1">添加</button></div>' +
-                rowsHtml;
-            };
-            paintAlertPop();
-            var rect = ctBtn.getBoundingClientRect ? ctBtn.getBoundingClientRect() : { left: 100, bottom: 80 };
-            pop.style.left = Math.max(8, Math.round(rect.left)) + "px";
-            pop.style.top = Math.round(rect.bottom + 4) + "px";
-            pop.addEventListener("click", function (pev) {
-              pev.stopPropagation();
-              if (pev.target && pev.target.closest && pev.target.closest("[data-alert-add]")) {
-                var inp = pop.querySelector("[data-alert-px]");
-                var pv = inp ? Number(inp.value) : NaN;
-                if (isFinite(pv) && pv > 0) {
-                  addSymbolAlert(aSym, pv, curPx);
-                  paintAlertPop();
-                  redrawZoomedChart(chartEl);
-                }
-                return;
-              }
-              var rmBtn = pev.target && pev.target.closest ? pev.target.closest("[data-alert-rm]") : null;
-              if (rmBtn) {
-                removeSymbolAlert(aSym, rmBtn.getAttribute("data-alert-rm"));
-                paintAlertPop();
-                redrawZoomedChart(chartEl);
-              }
-            });
-            document.body.appendChild(pop);
-            openPop = pop;
+            var trdAl = trading();
+            if (aSym && trdAl && trdAl.openAlertPopover) {
+              openPop = trdAl.openAlertPopover(ctBtn, chartEl, aSym, function () { redrawZoomedChart(chartEl); });
+            }
           } else if (act === "measure" || act === "hline" || act === "trend") {
             toolMode = toolMode === act ? "pan" : act;
             trendAnchor = null;
@@ -2050,6 +2083,11 @@
         var chartEl = $("big-chart");
         if (!chartEl || !chartEl._fullBars || !chartEl._fullBars.length) return;
         if (event.key === "Escape") {
+          if (chartEl._cancelOrderDrag && chartEl._cancelOrderDrag()) {
+            event.preventDefault();
+            if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+            return;
+          }
           if (openPop || toolMode !== "pan" || activeMeasure) {
             closePopups();
             toolMode = "pan";
@@ -2074,6 +2112,12 @@
         } else if (event.key === "ArrowRight") {
           event.preventDefault();
           panChart(chartEl, Math.max(1, visCount * 0.12));
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          panChartY(chartEl, 28);
+        } else if (event.key === "ArrowDown") {
+          event.preventDefault();
+          panChartY(chartEl, -28);
         } else if (event.key === "=" || event.key === "+") {
           event.preventDefault();
           zoomChart(chartEl, 0.85, 0.5);
@@ -2117,6 +2161,9 @@
     redrawZoomedChart: redrawZoomedChart,
     zoomChart: zoomChart,
     panChart: panChart,
+    panChartY: panChartY,
+    centerYOnPrice: centerYOnPrice,
+    resetChartY: resetChartY,
     jumpToEdge: jumpToEdge,
     resetChartZoom: resetChartZoom,
     scaleChartY: scaleChartY,

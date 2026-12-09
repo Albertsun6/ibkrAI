@@ -467,3 +467,292 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
     proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert json.loads(proc.stdout.strip())["ok"] is True
+
+
+def test_stock_detail_stk_fills_et_fields_correction_dedup_and_push_scope():
+    from ibkr_engine.fills import fill_view
+    from ibkr_engine.stock_detail import _holdings_block
+
+    now = datetime(2026, 12, 9, 15, 0, tzinfo=ET)
+    # 1) fill_view 输出美东精确 date_et / hm_et / hms_et，且美东 21:30 归入次日 us_session (ADR-0010)
+    ovn = fill_view(
+        exec_id="e100",
+        ib_order_id=10,
+        perm_id=9001,
+        client_id=7,
+        client_known=True,
+        symbol="CRWV",
+        side="BOT",
+        qty=100,
+        price=46.38,
+        moment=datetime(2026, 12, 7, 21, 30, 15, tzinfo=ET),
+        exchange="SMART",
+        account="DU0000000",
+        commission=1.0,
+        realized_pnl=None,
+        currency="USD",
+        multiplier=1.0,
+        sec_type="STK",
+        order_ref="",
+        con_id=0,
+        engine_client_id=7,
+        now=now,
+    )
+    assert ovn["date_et"] == "2026-12-07"
+    assert ovn["hm_et"] == "21:30"
+    assert ovn["hms_et"] == "21:30:15"
+    assert ovn["us_session"] == "2026-12-08"
+
+    # 2) _holdings_block: 按 exec_id 家族保留 .01 更正稿、过滤同名 OPT 期权、push 模式只下发当日
+    today_orig = dict(ovn, exec_id="e200", date_et="2026-12-09", hm_et="09:37", hms_et="09:37:12", us_session="2026-12-09", side="SLD", qty=200, price=46.45)
+    today_corr = dict(today_orig, exec_id="e200.01", price=46.48)
+    opt_fill = dict(today_orig, exec_id="e300", sec_type="OPT", expiry="20261218", strike=50.0, right="C")
+    snap = {
+        "positions": [],
+        "open_orders": [],
+        "executions_today": [],
+        "drafts": [],
+        "fills_default_day": "2026-12-09",
+        "fills": [ovn, today_orig, today_corr, opt_fill],
+    }
+    full_h = _holdings_block(snap, "CRWV", include_all_fills=True)
+    assert full_h["fills_complete"] is True
+    assert len(full_h["fills"]) == 2
+    by_id = {f["exec_id"]: f for f in full_h["fills"]}
+    assert "e100" in by_id and "e200.01" in by_id
+    assert by_id["e200.01"]["price"] == 46.48
+    assert "e300" not in by_id
+
+    push_h = _holdings_block(snap, "CRWV", include_all_fills=False)
+    assert push_h["fills_complete"] is False
+    assert [f["exec_id"] for f in push_h["fills"]] == ["e200.01"]
+
+
+def test_2d_pan_fills_and_order_overlay_in_node():
+    node = shutil.which("node")
+    assert node, "需要 node"
+
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+function fail(msg) { console.error(msg); process.exit(1); }
+
+function makeEl(id, tag) {
+  const el = {
+    id: id || "",
+    tagName: (tag || "DIV").toUpperCase(),
+    isConnected: true,
+    hidden: false,
+    disabled: false,
+    className: "",
+    clientWidth: 960,
+    clientHeight: 460,
+    children: [],
+    attrs: {},
+    style: { setProperty() {} },
+    textContent: "",
+    _html: "",
+    _l: {},
+    classList: {
+      _set: new Set(),
+      add(c) { this._set.add(c); },
+      remove(c) { this._set.delete(c); },
+      toggle(c, f) { const on = f == null ? !this._set.has(c) : !!f; if (on) this._set.add(c); else this._set.delete(c); return on; },
+      contains(c) { return this._set.has(c); }
+    },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+    appendChild(c) { c.parentNode = this; this.children.push(c); if (c.id) byId[c.id] = c; return c; },
+    removeChild(c) { this.children = this.children.filter((x) => x !== c); },
+    remove() { if (this.parentNode) this.parentNode.removeChild(this); },
+    addEventListener(type, fn) { (this._l[type] || (this._l[type] = [])).push(fn); },
+    removeEventListener(type, fn) { if (this._l[type]) this._l[type] = this._l[type].filter((x) => x !== fn); },
+    dispatch(type, ev) { (this._l[type] || []).forEach((fn) => fn(ev)); },
+    getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight, bottom: 30 }; },
+    contains(n) { return n === this || this.children.indexOf(n) >= 0; },
+    closest() { return null; },
+    querySelector(sel) {
+      if (sel === "svg.sd-chart") return this._svgNode || null;
+      return this.children.find((c) => c.className && sel.indexOf(c.className.split(" ")[0]) >= 0) || null;
+    },
+    querySelectorAll() { return []; },
+  };
+  Object.defineProperty(el, "innerHTML", {
+    get() { return this._html; },
+    set(v) {
+      this._html = String(v || "");
+      const svgMatch = /<svg[^>]+class="sd-chart"([^>]*)>/.exec(this._html);
+      if (svgMatch) {
+        const attrs = {};
+        const re = /([a-z0-9-]+)="([^"]*)"/g;
+        let m;
+        while ((m = re.exec(svgMatch[1]))) attrs[m[1]] = m[2];
+        this._svgNode = { getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; } };
+      } else {
+        this._svgNode = null;
+      }
+    }
+  });
+  return el;
+}
+
+const byId = {};
+["vStock", "big-chart-wrap", "big-chart", "s-info", "s-ctools", "s-nav", "s-rangebar", "s-periods", "c-jump-live", "c-measure-tip"].forEach((id) => {
+  byId[id] = makeEl(id, "DIV");
+});
+byId["vStock"].classList.add("on");
+byId["big-chart-wrap"].appendChild(byId["big-chart"]);
+
+const winListeners = {};
+const calls = { amend: [], cancel: [], ticket: [] };
+global.window = global;
+global.addEventListener = (t, fn) => { (winListeners[t] = winListeners[t] || []).push(fn); };
+global.removeEventListener = () => {};
+global.requestAnimationFrame = (fn) => { fn(); return 1; };
+global.cancelAnimationFrame = () => {};
+global.ResizeObserver = class { observe() {} disconnect() {} };
+global.localStorage = { getItem() { return null; }, setItem() {} };
+global.sessionStorage = { getItem() { return null; }, setItem() {} };
+global.location = { hash: "#stock/CRWV" };
+global.document = {
+  readyState: "complete",
+  hidden: false,
+  activeElement: byId["big-chart"],
+  body: makeEl("body", "BODY"),
+  documentElement: makeEl("html", "HTML"),
+  addEventListener() {},
+  removeEventListener() {},
+  createElement(t) { return makeEl("", t); },
+  getElementById(id) { return byId[id] || null; },
+};
+global.OrderHub = {
+  amendOrder(p) { calls.amend.push(p); },
+  cancelOrder(p) { calls.cancel.push(p); },
+  openTicket(p) { calls.ticket.push(p); },
+  refreshSnapshot() {},
+};
+
+vm.runInThisContext(fs.readFileSync(process.env.LIFE_JS, "utf8"), { filename: "page-lifecycle.js" });
+vm.runInThisContext(fs.readFileSync(process.env.TRADING_JS, "utf8"), { filename: "desk-chart-trading.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
+vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
+
+const big = byId["big-chart"];
+big._symbol = "CRWV";
+big._view = "intraday";
+big._rth = 1;
+const bars = [];
+for (let i = 0; i < 60; i++) {
+  const m = 9 * 60 + 30 + i;
+  const hm = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  const px = 46.5 + Math.sin(i / 8) * 0.4;
+  bars.push({ date: "2026-12-09", time: hm, open: px - 0.05, high: px + 0.12, low: px - 0.12, close: px, volume: 1000 });
+}
+
+// 同步持仓、近端挂单(47.80 在 +2% 内)、远端挂单(52.50 超出 +3%)、同价双挂单与正股/期权成交
+global.DeskChart.syncHoldingsFromSnapshot({
+  positions: [{ symbol: "CRWV", sec_type: "STK", qty: 300, avg_cost: 46.6 }],
+  open_orders: [
+    { symbol: "CRWV", sec_type: "STK", side: "SELL", qty: 400, filled: 0, remaining: 400, order_type: "LMT", limit_price: 47.80, tif: "GTC", status: "Submitted", draft_id: "dr1", ib_order_id: 101, allowed_actions: { can_amend: true, can_cancel: true } },
+    { symbol: "CRWV", sec_type: "STK", side: "SELL", qty: 200, filled: 0, remaining: 200, order_type: "LMT", limit_price: 52.50, tif: "GTC", status: "Submitted", draft_id: "dr2", ib_order_id: 102, allowed_actions: { can_amend: true, can_cancel: true } },
+  ],
+  fills: [
+    { exec_id: "f1", perm_id: 501, symbol: "CRWV", sec_type: "STK", side: "BUY", qty: 100, price: 46.52, date_et: "2026-12-09", hm_et: "09:40", hms_et: "09:40:10", us_session: "2026-12-09" },
+    { exec_id: "f2", perm_id: 501, symbol: "CRWV", sec_type: "STK", side: "BUY", qty: 200, price: 46.58, date_et: "2026-12-09", hm_et: "09:40", hms_et: "09:40:42", us_session: "2026-12-09" },
+    { exec_id: "f2.01", perm_id: 501, symbol: "CRWV", sec_type: "STK", side: "BUY", qty: 200, price: 46.61, date_et: "2026-12-09", hm_et: "09:40", hms_et: "09:40:42", us_session: "2026-12-09" },
+    { exec_id: "f_pre", perm_id: 502, symbol: "CRWV", sec_type: "STK", side: "SELL", qty: 50, price: 46.20, date_et: "2026-12-09", hm_et: "08:15", hms_et: "08:15:00", us_session: "2026-12-09" },
+    { exec_id: "f_opt", perm_id: 503, symbol: "CRWV", sec_type: "OPT", side: "SELL", qty: 1, price: 2.50, date_et: "2026-12-09", hm_et: "09:45", hms_et: "09:45:00", us_session: "2026-12-09" },
+  ],
+}, "CRWV");
+
+global.DeskChart.drawChart(big, bars, { view: "intraday", style: "line" }, { w: 960, h: 460 });
+
+// 1) 校验 ±3% 近端挂单纳入首屏、远端挂单不压扁 K 线而收为顶边 ▲ 浮标
+const hi0 = Number(big._svgNode.getAttribute("data-hi"));
+if (hi0 < 47.80 || hi0 > 50.0) fail("近端/远端挂单纵轴策略异常: hi0=" + hi0);
+if (byId["c-ord-layer"].innerHTML.indexOf("d_dr1_101") < 0) fail("近端挂单胶囊未渲染在独立浮层");
+if (byId["c-edge-top"].innerHTML.indexOf("52.50") < 0) fail("远端挂单未渲染为顶边 ▲ 浮标");
+
+// 2) 校验正股成交去重(.01覆盖)、rth=1过滤盘前、过滤OPT、白边高对比箭头(#059669)
+const bar10 = big._barFillMap && big._barFillMap[10];
+if (!bar10 || !bar10.buy || bar10.buy.qty !== 300 || bar10.buy.fillCount !== 2 || bar10.buy.orderCount !== 1) {
+  fail("同单拆单聚合或更正去重异常: " + JSON.stringify(bar10));
+}
+const expectedAvg = (100 * 46.52 + 200 * 46.61) / 300;
+if (Math.abs(bar10.buy.avgPrice - expectedAvg) > 1e-4) fail("成交均价加权计算错误: " + bar10.buy.avgPrice);
+if (big._barFillMap[0]) fail("rth=1 时盘前成交错贴到了 09:30");
+if (big.innerHTML.indexOf("sd-fill-buy") < 0 || big.innerHTML.indexOf("#059669") < 0 || big.innerHTML.indexOf('stroke="#FFFFFF"') < 0) {
+  fail("高对比白边买入成交箭头未渲染");
+}
+if (big.innerHTML.indexOf('id="sd-hit"') > big.innerHTML.indexOf("sd-fill-buy")) {
+  fail("sd-hit 覆盖在 sd-fill-mk 之上会拦截成交悬停事件");
+}
+
+// 3) 校验纯垂直向下拖拽（dx=0, dy=60）解锁 2D 纵轴且自动纵轴按钮出现，点重置恢复
+const loBefore = Number(big._svgNode.getAttribute("data-lo"));
+big.dispatch("mousedown", { button: 0, clientX: 400, clientY: 180, preventDefault() {} });
+(winListeners.mousemove || []).forEach((fn) => fn({ clientX: 400, clientY: 240 }));
+(winListeners.mouseup || []).forEach((fn) => fn());
+if (!big._yRange || !(big._yRange.lo > loBefore)) fail("纯垂直向下拖拽未上移价格视野");
+if (byId["c-autoy-btn"].hidden !== false) fail("手动纵轴后自动纵轴复位按钮未显示");
+
+// 对数纵轴极限平移钳位保护（不下溢为 0 或 NaN）
+const logShifted = global.DeskChartTrading.computeShiftedYRange(40, 50, -50000, { ph: 400, topInset: 10, botInset: 10, scaleY: 1, log: true });
+if (!isFinite(logShifted.lo) || logShifted.lo < 0.0001 || !(logShifted.hi > logShifted.lo)) {
+  fail("对数纵轴极限平移未钳位: " + JSON.stringify(logShifted));
+}
+
+// 点击远端挂单边缘浮标一键居中到 52.50
+global.DeskChart.centerYOnPrice(big, 52.50);
+if (!(big._yRange.lo < 52.50 && big._yRange.hi > 52.50)) fail("centerYOnPrice 未将 52.50 居中进视野");
+global.DeskChart.resetChartY(big);
+if (big._yRange !== null || byId["c-autoy-btn"].hidden !== true) fail("resetChartY 未恢复自动纵轴");
+
+// 4) 校验挂单拖拽改价透传 nextLimitPrice；Escape 中止拖拽；点击 ✕ 走撤单确认；挂单被撤松手零改单
+const fakePill = { getAttribute(k) { return k === "data-ord-key" ? "d_dr1_101" : null; }, closest(s) { return s === "[data-ord-key]" ? this : null; } };
+byId["c-ord-layer"].dispatch("mousedown", { button: 0, clientY: 100, target: fakePill, stopPropagation() {}, preventDefault() {} });
+(winListeners.mousemove || []).forEach((fn) => fn({ clientY: 140 }));
+(winListeners.mouseup || []).forEach((fn) => fn());
+if (calls.amend.length !== 1 || !(calls.amend[0].nextLimitPrice > 0) || calls.amend[0].limitPrice !== 47.80) {
+  fail("拖拽挂单未透传原价与 nextLimitPrice: " + JSON.stringify(calls.amend));
+}
+
+// Escape 中止拖拽改价 -> 松手零改单
+byId["c-ord-layer"].dispatch("mousedown", { button: 0, clientY: 100, target: fakePill, stopPropagation() {}, preventDefault() {} });
+(winListeners.mousemove || []).forEach((fn) => fn({ clientY: 135 }));
+if (!big._cancelOrderDrag || !big._cancelOrderDrag()) fail("Escape 未中止拖拽改价");
+(winListeners.mouseup || []).forEach((fn) => fn());
+if (calls.amend.length !== 1) fail("Escape 中止后松手仍发起了改单");
+
+// 点击胶囊 ✕ 调起 OrderHub.cancelOrder
+const fakeX = { getAttribute(k) { return k === "data-ord-cancel" ? "d_dr1_101" : null; }, closest(s) { return s === "[data-ord-cancel]" ? this : null; } };
+byId["c-ord-layer"].dispatch("mousedown", { button: 0, target: fakeX, stopPropagation() {}, preventDefault() {} });
+if (calls.cancel.length !== 1 || calls.cancel[0].draftId !== "dr1") fail("点击胶囊 ✕ 未触发 OrderHub.cancelOrder");
+
+// 拖拽期间挂单被撤 -> 松手必须零改单请求
+byId["c-ord-layer"].dispatch("mousedown", { button: 0, clientY: 100, target: fakePill, stopPropagation() {}, preventDefault() {} });
+(winListeners.mousemove || []).forEach((fn) => fn({ clientY: 130 }));
+global.DeskChart.syncHoldingsFromSnapshot({ positions: [], open_orders: [], fills: [] }, "CRWV");
+(winListeners.mouseup || []).forEach((fn) => fn());
+if (calls.amend.length !== 1) fail("拖拽中挂单已撤但松手仍发起了改单");
+
+// 5) 校验季 K 自然周期分桶（bar.date 为季末也能匹配季初成交）
+const qBars = [{ date: "2026-03-31", open: 40, high: 50, low: 39, close: 48 }];
+const qMatched = global.DeskChartTrading.matchFillsToBars(qBars, [
+  { exec_id: "q1", side: "BUY", qty: 10, price: 41, date_et: "2026-01-05", hm_et: "10:00", us_session: "2026-01-05" }
+], "quarter", true);
+if (qMatched.length !== 1 || qMatched[0].idx !== 0) fail("季 K 自然周期分桶匹配失败");
+
+console.log(JSON.stringify({ ok: true }));
+"""
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:" + str(Path(node).parent),
+        "LIFE_JS": str(WEB / "static" / "page-lifecycle.js"),
+        "TRADING_JS": str(WEB / "static" / "desk-chart-trading.js"),
+        "STOCK_DETAIL_JS": str(WEB / "static" / "stock-detail.js"),
+        "CHART_JS": str(WEB / "static" / "desk-chart.js"),
+    }
+    proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert json.loads(proc.stdout.strip())["ok"] is True
