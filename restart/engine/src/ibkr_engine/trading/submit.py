@@ -118,33 +118,16 @@ class OutboundOrder(_IbOrder):
 
     def __init__(self) -> None:
         super().__init__()
-        self.action = "BUY"
-        self.orderType = "LMT"
-        self.totalQuantity = 0.0
-        self.lmtPrice = _UNSET_DOUBLE
-        self.auxPrice = _UNSET_DOUBLE
-        self.trailingPercent = _UNSET_DOUBLE
-        self.trailStopPrice = _UNSET_DOUBLE
-        self.lmtPriceOffset = _UNSET_DOUBLE
-        self.tif = "DAY"
-        self.goodTillDate = ""
-        self.outsideRth = False
-        self.includeOvernight = False
-        self.transmit = False
-        self.whatIf = False
-        self.orderRef = ""
-        self.parentId = 0
-        self.ocaGroup = ""
-        self.ocaType = 0
-        self.conditions = []
-        self.conditionsCancelOrder = False
-        self.conditionsIgnoreRth = False
+        self.action, self.orderType, self.totalQuantity = "BUY", "LMT", 0.0
+        self.lmtPrice = self.auxPrice = self.trailingPercent = self.trailStopPrice = self.lmtPriceOffset = _UNSET_DOUBLE
+        self.tif, self.goodTillDate = "DAY", ""
+        self.outsideRth = self.includeOvernight = self.transmit = self.whatIf = False
+        self.orderRef, self.parentId, self.ocaGroup, self.ocaType = "", 0, "", 0
+        self.conditions, self.conditionsCancelOrder, self.conditionsIgnoreRth = [], False, False
         # 9.81 默认这两项为 True，Gateway 会报 10268/10269。10.50 已从 Order 删掉，不再编码。
-        if hasattr(self, "eTradeOnly"):
-            self.eTradeOnly = False
-        if hasattr(self, "firmQuoteOnly"):
-            self.firmQuoteOnly = False
-        # 账户号留空。不从草稿、配置或环境里抄。
+        for attr in ("eTradeOnly", "firmQuoteOnly"):
+            if hasattr(self, attr):
+                setattr(self, attr, False)
         self.account = ""
 
 
@@ -349,10 +332,11 @@ def _build_order(draft, permit: SubmitPermit) -> OutboundOrder:
     raw_conditions = list(extra.get("conditions") or [])
     if raw_conditions:
         from ibkr_engine.trading.conditions import compile_ib_conditions
-
         order.conditions = compile_ib_conditions(raw_conditions)
         order.conditionsCancelOrder = bool(extra.get("conditions_cancel_order"))
         order.conditionsIgnoreRth = bool(extra.get("conditions_ignore_rth"))
+    from ibkr_engine.order_algo import apply_algo_to_ib_order
+    apply_algo_to_ib_order(order, extra, is_child=False)
     return order
 
 
@@ -490,10 +474,11 @@ def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int =
         if bool(extra.get("conditions_cancel_order")):
             raise OrderSubmitForbidden("bracket-cancel-condition")
         from ibkr_engine.trading.conditions import compile_ib_conditions
-
         order.conditions = compile_ib_conditions(leg_conds)
         order.conditionsCancelOrder = False
         order.conditionsIgnoreRth = False
+    from ibkr_engine.order_algo import apply_algo_to_ib_order
+    apply_algo_to_ib_order(order, extra, is_child=(int(parent_id or 0) > 0))
     return order
 
 
@@ -1666,26 +1651,10 @@ def amend_confirmed_order(
             elif target_side.upper() == "SELL" and rounded_lmt > rounded_stop:
                 return SubmitOutcome(False, "rejected", f"卖出止损限价（{rounded_lmt:g}）必须低于或等于触发价（{rounded_stop:g}）")
         mult = float(draft_extra.get("multiplier") or (100 if sec_type == "OPT" else 1))
-        policy = PolicyResult(
-            ok=rounded_lmt > 0,
-            errors=[] if rounded_lmt > 0 else ["限价必须大于 0"],
-            order_type=target_otype,
-            tif=str(draft_extra.get("tif") or "DAY"),
-            outside_rth=bool(draft_extra.get("outside_rth")) and sec_type != "OPT",
-            limit_price=rounded_lmt,
-            stop_price=rounded_stop,
-            notional=abs(qty) * rounded_lmt * mult,
-            multiplier=mult,
-        )
+        policy = PolicyResult(ok=rounded_lmt > 0, errors=[] if rounded_lmt > 0 else ["限价必须大于 0"], order_type=target_otype, tif=str(draft_extra.get("tif") or "DAY"), outside_rth=bool(draft_extra.get("outside_rth")) and sec_type != "OPT", limit_price=rounded_lmt, stop_price=rounded_stop, notional=abs(qty) * rounded_lmt * mult, multiplier=mult)
     else:
         if new_stop is not None and stop_price not in (None, ""):
-            q_stop, s_err = quantize_order_price(
-                new_stop,
-                sec_type=sec_type,
-                min_tick=min_tick,
-                penny_pilot=penny_cfg,
-                tick_increments=tick_inc,
-            )
+            q_stop, s_err = quantize_order_price(new_stop, sec_type=sec_type, min_tick=min_tick, penny_pilot=penny_cfg, tick_increments=tick_inc)
             if s_err or q_stop is None:
                 return SubmitOutcome(False, "rejected", s_err or "止损触发价无效")
             spec["stop_price"] = q_stop
@@ -1693,7 +1662,6 @@ def amend_confirmed_order(
         if policy.ok and target_otype == "STP LMT" and policy.stop_price is not None:
             from ibkr_engine.chat.checks import stop_side_error
             from ibkr_engine.models import effective_quote_price
-
             ref_px = float(effective_quote_price(quote)[0] or 0.0) if quote is not None else 0.0
             if not ref_px or ref_px <= 0:
                 ref_px = float(((draft_extra.get("quote") or {}).get("last")) or 0.0)
@@ -1715,7 +1683,6 @@ def amend_confirmed_order(
             p_leg = extra_leg(draft, "parent") if role == "parent" else None
             if p_leg and list(p_leg.get("conditions") or []):
                 from ibkr_engine.trading.conditions import compile_ib_conditions
-
                 order.conditions = compile_ib_conditions(list(p_leg.get("conditions") or []))
                 order.conditionsCancelOrder = False
                 order.conditionsIgnoreRth = False
@@ -1729,14 +1696,7 @@ def amend_confirmed_order(
             built["stop_price"] = policy.stop_price
         parent_for_child = int((record.get("parent") or {}).get("order_id") or 0) if record else 0
         oca = str(draft_extra.get("oca_group") or "")
-        order = _build_leg_order(
-            draft,
-            permit,
-            built,
-            parent_id=parent_for_child,
-            oca=oca,
-            transmit=True,
-        )
+        order = _build_leg_order(draft, permit, built, parent_id=parent_for_child, oca=oca, transmit=True)
     arm_order_ack(broker, client, int(order_id), "amend")
     try:
         _send_place(client, permit, contract, order)
@@ -1924,6 +1884,45 @@ def execute_panel_bind_cancel(
             return {"ok": False, "message": str(res.get("message") or "TWS 手动单绑定代撤失败")}
         _log_submit(store, draft_id=draft_id, actor=actor, channel="panel", action="bind_cancel", params={"perm_ids": list(res.get("cancelled_perm_ids") or [])}, order_id=None, status="Cancelled", detail="client0_bind_cancel")
     return {"ok": True, "message": "已全部撤单"}
+
+
+def execute_panel_bind_amend(store: EngineStore, cfg, broker: Any, *, book: Any = None, draft_id: str, actor: str, target_con_id: int, perm_id: int, order_type: str, limit_price: float | None, stop_price: float | None, timeout_sec: float = 3.5) -> dict[str, Any]:
+    """ADR-0016：面板二次确认后的 TWS 手动单（clientId=0）受控绑定改价唯一报单入口。"""
+    from ibkr_engine.ib.safe_client import open_bound_manual_order_client0
+    from ibkr_engine.trading.manual_amend import apply_fake_manual_amend
+    if not cfg.trading_enabled:
+        return {"ok": False, "message": "交易开关未打开，拒绝改价"}
+    if g := paper_account_guard_error(cfg, broker):
+        return {"ok": False, "message": g}
+    chk_book = book if book is not None else broker
+    if hasattr(chk_book, "readonly_status") and bool(chk_book.readonly_status().confirmed):
+        return {"ok": False, "message": "IB Gateway 处于只读模式，拒绝改价"}
+    arm_submit(SubmitPermit(draft_id, "bind_amend", 0, True, channel="panel"))
+    try:
+        with open_bound_manual_order_client0(chk_book, host=str(getattr(cfg, "ib_host", "127.0.0.1") or "127.0.0.1"), port=int(getattr(cfg, "ib_port", 4002) or 4002), target_con_id=int(target_con_id or 0), target_perm_id=int(perm_id), timeout_sec=timeout_sec) as sess:
+            if not sess.get("ok"):
+                return {"ok": False, "message": str(sess.get("message") or "TWS 手动单绑定改价失败")}
+            bound_oid = int(sess["bound_oid"])
+            if sess.get("is_fake"):
+                apply_fake_manual_amend(sess, int(perm_id), limit_price, stop_price)
+            else:
+                ib_ord = sess["order"]
+                for attr in ("eTradeOnly", "firmQuoteOnly"):
+                    if hasattr(ib_ord, attr):
+                        setattr(ib_ord, attr, False)
+                if limit_price is not None:
+                    ib_ord.lmtPrice = float(limit_price)
+                if stop_price is not None:
+                    ib_ord.auxPrice = float(stop_price)
+                ib_ord.transmit = True
+                sess["app"].placeOrder(bound_oid, sess["contract"], ib_ord)
+                ack = sess["await_ack"](timeout_sec)
+                if not ack.get("ok"):
+                    return {"ok": False, "message": str(ack.get("message") or "TWS 手动单改价未获确认")}
+    finally:
+        clear_submit()
+    _log_submit(store, draft_id=draft_id, actor=actor, channel="panel", action="bind_amend", params={"perm_id": int(perm_id), "order_type": order_type, "limit_price": limit_price, "stop_price": stop_price}, order_id=bound_oid, status="Submitted", detail="client0_bind_amend")
+    return {"ok": True, "order_id": bound_oid, "message": "已提交 TWS 手动单改价"}
 
 
 def _params(draft, credential: dict[str, Any]) -> dict[str, Any]:

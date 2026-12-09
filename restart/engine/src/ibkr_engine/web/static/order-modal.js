@@ -521,13 +521,15 @@
   function openAmend(opts) {
     var options = opts || {};
     var m = ensureMask();
-    if (!m || !options.draftId) return;
+    var isManual = !!(options.manual || !options.draftId);
+    if (!m || (!options.draftId && !(isManual && Number(options.permId) > 0))) return;
     var myEpoch = ++modalEpoch;
     clearTimers();
 
     var otype = String(options.orderType || "LMT").toUpperCase();
+    var needLmt = otype !== "STP" && otype !== "MIT";
     var showStop = options.stopPrice != null && options.stopPrice !== ""
-      || otype === "STP LMT" || otype === "LIT" || otype === "STP";
+      || otype === "STP LMT" || otype === "LIT" || otype === "STP" || otype === "MIT";
     var isOpt = String(options.secType || "STK").toUpperCase() === "OPT";
     var isBlocked = options.canAmend === false;
 
@@ -535,14 +537,17 @@
       ["标的", String(options.symbol || "--") + (isOpt ? " " + [options.expiry, options.strike, options.right].filter(Boolean).join(" ") : "")],
       ["方向 / 数量", _sideZh(options.side) + " " + String(options.qty || "--")],
       ["订单类型", _typeZh(otype) + (options.legRole ? " · " + options.legRole : "")],
-      ["原限价", options.limitPrice != null && options.limitPrice !== "" ? String(options.limitPrice) : "--"],
     ];
+    if (isManual) pairs.push(["委托来源", "TWS / 外部手动单 (#" + String(options.permId) + ")"]);
+    if (needLmt) pairs.push(["原限价", options.limitPrice != null && options.limitPrice !== "" ? String(options.limitPrice) : "--"]);
     if (options.orderId) pairs.push(["子/主单号", String(options.orderId)]);
 
     var inputsHtml =
       '<div class="ot-amend-box">' +
-        '<div class="ot-amend-row"><label for="omAmendLmt">新限价</label>' +
-          '<input id="omAmendLmt" class="num" type="number" step="0.01" min="0.01" value="' + esc(options.limitPrice != null ? options.limitPrice : "") + '"></div>' +
+        (needLmt
+          ? '<div class="ot-amend-row"><label for="omAmendLmt">新限价</label>' +
+              '<input id="omAmendLmt" class="num" type="number" step="0.01" min="0.01" value="' + esc(options.limitPrice != null ? options.limitPrice : "") + '"></div>'
+          : "") +
         (showStop
           ? '<div class="ot-amend-row"><label for="omAmendStop">新触发价</label>' +
               '<input id="omAmendStop" class="num" type="number" step="0.01" min="0.01" value="' + esc(options.stopPrice != null ? options.stopPrice : "") + '"></div>'
@@ -603,14 +608,17 @@
       }
       if (!b || b.getAttribute("data-ma") !== "ok" || b.disabled || m._busy) return;
       var lmtIn = document.getElementById("omAmendLmt");
-      var newLmt = lmtIn ? parseFloat(lmtIn.value) : NaN;
-      if (!isFinite(newLmt) || newLmt <= 0) {
-        toast("请输入大于 0 的新限价", "error");
-        return;
+      var newLmt = null;
+      if (needLmt) {
+        newLmt = lmtIn ? parseFloat(lmtIn.value) : NaN;
+        if (!isFinite(newLmt) || newLmt <= 0) {
+          toast("请输入大于 0 的新限价", "error");
+          return;
+        }
       }
       var stopIn = document.getElementById("omAmendStop");
       var newStop = null;
-      if (stopIn && stopIn.value !== "") {
+      if (stopIn && (stopIn.value !== "" || !needLmt)) {
         newStop = parseFloat(stopIn.value);
         if (!isFinite(newStop) || newStop <= 0) {
           toast("止损触发价必须大于 0", "error");
@@ -619,20 +627,23 @@
       }
       m._busy = true;
       b.disabled = true;
-      reqJson("/api/order-ticket/confirm-token/" + encodeURIComponent(options.draftId), {
+      var tokUrl = isManual
+        ? ("/api/order-ticket/manual-order/" + encodeURIComponent(String(options.permId)) + "/amend-token")
+        : ("/api/order-ticket/confirm-token/" + encodeURIComponent(options.draftId));
+      var amendUrl = isManual
+        ? ("/api/order-ticket/manual-order/" + encodeURIComponent(String(options.permId)) + "/amend")
+        : ("/api/order-ticket/order/" + encodeURIComponent(options.draftId) + "/amend");
+      reqJson(tokUrl, {
         method: "POST",
-        json: {
-          action: "amend",
-          order_id: options.orderId || "",
-          limit_price: newLmt,
-          stop_price: newStop,
-        },
+        json: isManual
+          ? { limit_price: newLmt, stop_price: newStop }
+          : { action: "amend", order_id: options.orderId || "", limit_price: newLmt, stop_price: newStop },
       }).then(function (tok) {
         if (myEpoch !== modalEpoch) return null;
         if (!tok || !tok.ok || !tok.token) {
           throw new Error((tok && (tok.error || tok.message)) || "无法签发改单确认令牌");
         }
-        return reqJson("/api/order-ticket/order/" + encodeURIComponent(options.draftId) + "/amend", {
+        return reqJson(amendUrl, {
           method: "POST",
           json: {
             confirmed: true,

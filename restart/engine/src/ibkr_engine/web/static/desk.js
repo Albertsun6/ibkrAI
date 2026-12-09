@@ -610,17 +610,9 @@
     el.classList.add("on");
     if (split) split.hidden = false;
     el.style.width = clampDetailPaneW(detailW, el, 320) + "px";
-    var q = quotes[row.symbol] || {};
-    var tone = priceTone(q);
-    var head = $("desk-detail-head");
+    var q = quotes[row.symbol] || {}, tone = priceTone(q), head = $("desk-detail-head");
     var posHtml = (window.DeskDetail && DeskDetail.holdingBadgeHtml) ? DeskDetail.holdingBadgeHtml(row.symbol, getPositions()) : "";
-    if (head) {
-      head.innerHTML =
-        '<div class="dh-top">' + logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) +
-        '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
-        '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : fmtNum(q.last, 2)) + "</span>" +
-        chHtml(q, tone) + posHtml + "</div>";
-    }
+    if (head) syncDeskHead(head, row, q, tone, posHtml);
     var slot = $("desk-ticket-slot");
     if (slot && window.DeskDetail && DeskDetail.tradeBarHtml) {
       var barHtml = DeskDetail.tradeBarHtml(row.symbol, getPositions());
@@ -632,6 +624,16 @@
     paintTabs(row);
     paintBook();
     syncSide();
+  }
+
+  function syncDeskHead(headEl, row, q, tone, posHtml) {
+    var topHtml = logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span>";
+    var pxText = q.last == null ? "--" : fmtNum(q.last, 2);
+    if (window.DeskInspector && DeskInspector.syncHeader) {
+      DeskInspector.syncHeader(headEl, { symbol: row.symbol, topHtml: topHtml, pxText: pxText, tone: tone, chHtml: chHtml(q, tone), quote: q, holdingHtml: posHtml });
+    } else {
+      headEl.innerHTML = '<div class="dh-top">' + topHtml + '</div><div class="dp"><span class="px num ' + tone + '">' + esc(pxText) + "</span>" + chHtml(q, tone) + posHtml + "</div>";
+    }
   }
 
   function sessionLine(q) {
@@ -694,13 +696,6 @@
           paintDetailFacts(row);
           var side = $("s-detail");
           if (side) {
-            var dp = side.querySelector(".dh .dp");
-            if (dp) {
-              var q = quotes[sym] || {};
-              var tone = priceTone(q);
-              var sPos = (window.DeskDetail && DeskDetail.holdingBadgeHtml) ? DeskDetail.holdingBadgeHtml(sym, getPositions()) : "";
-              dp.innerHTML = '<span class="px num ' + tone + '">' + esc(q.last == null ? "--" : fmtNum(q.last, 2)) + "</span>" + chHtml(q, tone) + sPos;
-            }
             var sBody = $("s-detail-body");
             if (sBody && dTab === "行情") paintTabInto(row, sBody);
           }
@@ -1045,18 +1040,9 @@
     var row = selected ? rowForSymbol(selected) : null;
     if (row && isListHash(hashPage()) && !stockSymbol()) {
       if (bboChanged || !chgMap || chgMap[row.symbol]) {
-        var q = quotes[row.symbol] || {}, px = document.querySelector("#desk-detail-head .px"), ch = document.querySelector("#desk-detail-head .ch");
-        if (px) { px.textContent = q.last == null ? "--" : fmtNum(q.last, 2); px.className = "px num " + priceTone(q); }
-        if (ch) { ch.className = "ch num " + priceTone(q); ch.innerHTML = chInner(q); }
-        var dpEl = document.querySelector("#desk-detail-head .dp");
-        if (dpEl && window.DeskDetail && DeskDetail.holdingBadgeHtml) {
-          var oldPos = dpEl.querySelector(".dp-pos"), nextPos = DeskDetail.holdingBadgeHtml(row.symbol, getPositions());
-          if (oldPos && nextPos) oldPos.outerHTML = nextPos;
-          else if (oldPos && !nextPos) oldPos.remove();
-          else if (!oldPos && nextPos) dpEl.insertAdjacentHTML("beforeend", nextPos);
-        }
-        var sess = document.querySelector("#desk-detail-head .dsess");
-        if (sess) sess.remove();
+        var q = quotes[row.symbol] || {}, headEl = $("desk-detail-head");
+        var nextPos = (window.DeskDetail && DeskDetail.holdingBadgeHtml) ? DeskDetail.holdingBadgeHtml(row.symbol, getPositions()) : "";
+        if (headEl) syncDeskHead(headEl, row, q, priceTone(q), nextPos);
         paintDetailFacts(row);
         if (dTab === "行情") { var market = $("desk-detail-body"); if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row)); }
       }
@@ -1198,6 +1184,7 @@
   function onSnapshot(snap) {
     if (!snap) return;
     if (Array.isArray(snap.positions)) latestPositions = snap.positions;
+    if (window.DeskInspector && DeskInspector.onSnapshot) DeskInspector.onSnapshot(snap);
     if (snap.watchlist && Array.isArray(snap.watchlist.symbols) && !(window.DeskFollow && DeskFollow.isMutating && DeskFollow.isMutating(followState))) applyFollowList(snap.watchlist.symbols, snap.watchlist.rows);
     function writeSlot(slotEl, html) {
       if (!slotEl) return;
@@ -1211,13 +1198,10 @@
       if (bTab === "持仓") paintHoldings(sym);
       if (window.DeskChart && DeskChart.syncHoldingsFromSnapshot) DeskChart.syncHoldingsFromSnapshot(snap, sym);
     } else if (selected && !effectiveListSideHidden() && isListHash(hashPage())) {
-      var dpEl = document.querySelector("#desk-detail-head .dp");
-      if (dpEl && window.DeskDetail && DeskDetail.holdingBadgeHtml) {
-        var oldPos = dpEl.querySelector(".dp-pos");
-        var nextPos = DeskDetail.holdingBadgeHtml(selected, getPositions());
-        if (oldPos && nextPos) oldPos.outerHTML = nextPos;
-        else if (oldPos && !nextPos) oldPos.remove();
-        else if (!oldPos && nextPos) dpEl.insertAdjacentHTML("beforeend", nextPos);
+      var lRow = rowForSymbol(selected), headL = $("desk-detail-head");
+      if (lRow && headL) {
+        var lq = quotes[lRow.symbol] || {}, lPos = (window.DeskDetail && DeskDetail.holdingBadgeHtml) ? DeskDetail.holdingBadgeHtml(lRow.symbol, getPositions()) : "";
+        syncDeskHead(headL, lRow, lq, priceTone(lq), lPos);
       }
       if (window.DeskDetail && DeskDetail.tradeBarHtml) writeSlot($("desk-ticket-slot"), DeskDetail.tradeBarHtml(selected, getPositions()));
     } else if (sharedDetailSym) {

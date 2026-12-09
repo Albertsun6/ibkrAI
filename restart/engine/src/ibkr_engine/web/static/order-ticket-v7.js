@@ -9,16 +9,65 @@
     });
   }
 
+  var AMENDABLE_ORDER_TYPES = ["LMT", "STP LMT", "STP", "LIT", "MIT", "LOC"];
+  var PMA_ORDER_TYPES = ["LMT", "STP LMT", "LIT", "LOC", "TRAIL LIMIT"];
+
   function rthAllowedFor(state, isOca) {
     if (!state || state.secType !== "STK") return false;
+    if (state.algoStrategy === "Adaptive") return false;
     if (state.tif === "IOC") return false;
     return isOca || state.type === "LMT" || state.type === "STP LMT";
+  }
+
+  function adaptiveAllowedFor(state, isOca, isBracket) {
+    if (!state || isOca || isBracket || state.intent === "flatten") return false;
+    if (state.tif === "IOC") return false;
+    if (state.conds && state.conds.length) return false;
+    return state.secType === "STK" || state.secType === "OPT";
+  }
+
+  function pmaAllowedFor(state, isOca) {
+    if (!state || state.algoStrategy === "Adaptive") return false;
+    return isOca || PMA_ORDER_TYPES.indexOf(String(state.type || "").toUpperCase()) >= 0;
+  }
+
+  function typeOptionsHtml(state, optAllowed, isFlat, isOca, isBracket) {
+    var adapOk = adaptiveAllowedFor(state, isOca, isBracket);
+    var isAdap = state.algoStrategy === "Adaptive" && state.type === "LMT";
+    var out = [];
+    (state.types || []).forEach(function (t) {
+      var ok = t.enabled && (state.secType !== "OPT" || !!optAllowed[t.code]) && !(isFlat && t.code === "OCA");
+      var sel = t.code === state.type && !isAdap;
+      out.push('<option value="' + esc(t.code) + '"' + (sel ? " selected" : "") + (ok ? "" : " disabled") + ">" + esc(t.label) + "</option>");
+      if (t.code === "LMT") {
+        out.push('<option value="ADAPTIVE_LMT"' + (isAdap ? " selected" : "") + (adapOk ? "" : " disabled") + ">自适应限价</option>");
+      }
+    });
+    return out.join("");
+  }
+
+  function adaptivePriorityRowHtml(state, rowFn) {
+    if (!state || state.algoStrategy !== "Adaptive") return "";
+    var cur = String(state.adaptivePriority || "Normal");
+    var btns = [["Patient", "耐心"], ["Normal", "正常"], ["Urgent", "紧急"]].map(function (p) {
+      return '<button type="button" data-o="aprio" data-v="' + p[0] + '" class="' + (cur === p[0] ? "on" : "") + '">' + p[1] + "</button>";
+    }).join("");
+    return rowFn("紧迫度", '<div class="oseg ot-prio-seg">' + btns + "</div>");
+  }
+
+  function pmaRowHtml(state, rowFn, isOca) {
+    var ok = pmaAllowedFor(state, isOca);
+    var isAdap = !!(state && state.algoStrategy === "Adaptive");
+    if (!ok && !isAdap) return "";
+    var on = ok && state.pma !== false;
+    var tip = isAdap ? "自适应算法由 IBKR 智能路由控价，与价格管理算法互斥" : "IBKR 价格管理算法：防乌龙指及盘外/远端限价拒单";
+    return rowFn("", '<label class="ock pma-chk' + (on ? " on" : "") + (ok ? "" : " dis") + '" title="' + esc(tip) + '"><input type="checkbox" data-f="pma"' + (on ? " checked" : "") + (ok ? "" : " disabled") + ">价格管理算法</label>");
   }
 
   function tifRthRowHtml(state, rowFn, isOca, isBracket) {
     var hasConds = !!(state.conds && state.conds.length);
     var trigBlocked = ["STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "MOC", "LOC"].indexOf(state.type) >= 0;
-    var iocAllowed = !isOca && !isBracket && !hasConds && !trigBlocked && state.intent !== "flatten";
+    var iocAllowed = !isOca && !isBracket && !hasConds && !trigBlocked && state.intent !== "flatten" && state.algoStrategy !== "Adaptive";
     var isCloseOnly = state.type === "MOC" || state.type === "LOC";
     var cur = String(state.tif || "DAY").toUpperCase();
     var opt = function (v, lbl, dis) {
@@ -127,6 +176,23 @@
     return { Submitted: "已报", PreSubmitted: "预提交", PendingSubmit: "待提交", ApiPending: "待提交", PendingCancel: "待撤", Partial: "部分成交", Inactive: "未生效" }[String(st || "")] || String(st || "已报");
   }
 
+  function ordKeyOf(o, idx) {
+    if (!o) return "i_" + idx;
+    if (o.draft_id) return "d_" + o.draft_id;
+    if (Number(o.perm_id || 0) > 0) return "p_" + o.perm_id;
+    if (Number(o.ib_order_id || 0) > 0) return "o_" + o.ib_order_id;
+    return "i_" + idx;
+  }
+
+  function _optTagShort(o) {
+    var exp = String(o.expiry || "").replace(/-/g, "");
+    var md = exp.length === 8 ? (exp.slice(4, 6) + "/" + exp.slice(6, 8)) : exp;
+    var st = o.strike != null && Number(o.strike) > 0 ? String(Number(o.strike)) : "";
+    var rt = String(o.right || "").toUpperCase().slice(0, 1);
+    var txt = [md, st + rt].filter(Boolean).join(" ");
+    return txt ? (txt + " · ") : "";
+  }
+
   function openOrdersSectionHtml(state, f2) {
     var list = Array.isArray(state && state.openOrders) ? state.openOrders : [];
     if (!list.length) return "";
@@ -138,24 +204,30 @@
       var px = hasLmt && hasStp ? ("触发 " + f2(o.stop_price) + " / " + f2(o.limit_price)) : (hasLmt ? f2(o.limit_price) : (hasStp ? f2(o.stop_price) : "市价"));
       var isManual = !!o.manual;
       var allow = o.allowed_actions || {};
-      var hasDraft = !!o.draft_id;
-      var canAmend = !isManual && allow.can_amend !== false && hasDraft;
-      var canDirectCancel = isManual ? (Number(o.client_id || 0) === 0 && Number(o.perm_id || 0) > 0) : (Number(o.perm_id || 0) > 0 || Number(o.ib_order_id || 0) > 0);
-      var canCancel = (hasDraft && !isManual && allow.can_cancel !== false) || canDirectCancel;
-      var key = o.perm_id ? ("p_" + o.perm_id) : ("o_" + (o.ib_order_id || idx));
-      var twsTag = isManual ? '<span class="ot-ord-tws" title="外部 TWS/App 手动单（支持 clientId=0 绑定代撤）">TWS</span>' : "";
-      var amendBtn = canAmend ? '<button type="button" class="ot-ord-btn" data-o="ordamend" data-idx="' + idx + '">改</button>' : "";
+      var hasDraft = !!o.draft_id && !isManual;
+      var otypeUp = String(o.order_type || "LMT").toUpperCase();
+      var priceAmendable = AMENDABLE_ORDER_TYPES.indexOf(otypeUp) >= 0;
+      var isTwsZero = isManual && o.client_id != null && o.client_id !== "" && Number(o.client_id) === 0 && Number(o.perm_id || 0) > 0;
+      var canCancel = isManual ? isTwsZero : (allow.can_cancel !== false && (hasDraft || Number(o.perm_id || 0) > 0 || Number(o.ib_order_id || 0) > 0));
+      var canAmend = isManual ? (isTwsZero && priceAmendable) : (allow.can_amend !== false && priceAmendable && hasDraft);
+      var useManualRoute = !hasDraft || isManual;
+      var key = ordKeyOf(o, idx);
+      var twsTag = isManual ? '<span class="ot-ord-tws" title="外部 TWS/App 手动单（支持 clientId=0 受控改价与代撤）">TWS</span>' : "";
+      var amendBtn = canAmend
+        ? '<button type="button" class="ot-ord-btn" data-o="ordamend" data-ord-key="' + esc(key) + '" data-idx="' + idx + '" data-manual="' + (useManualRoute ? "1" : "0") + '">改</button>'
+        : "";
       var cancelBtn = canCancel
-        ? '<button type="button" class="ot-ord-btn del" data-o="ordcancel" data-idx="' + idx + '" data-manual="' + (!hasDraft ? "1" : "0") + '">撤</button>'
+        ? '<button type="button" class="ot-ord-btn del" data-o="ordcancel" data-ord-key="' + esc(key) + '" data-idx="' + idx + '" data-manual="' + (useManualRoute ? "1" : "0") + '">撤</button>'
         : "";
       var metaBits = [String(o.tif || "DAY").toUpperCase()];
       if (o.outside_rth) metaBits.push("盘外");
       metaBits.push(_statusZhShort(o.status));
+      var contractPrefix = (state && state.showContractTag && String(o.sec_type || "STK").toUpperCase() === "OPT") ? _optTagShort(o) : "";
       return '<div class="ot-ord-row" data-ord-key="' + esc(key) + '">' +
         '<div class="ot-ord-l">' +
           '<span class="ot-ord-side ' + (isBuy ? "buy" : "sell") + '">' + (isBuy ? "买" : "卖") + "</span>" +
           '<div class="ot-ord-main num">' +
-            '<div class="ot-ord-info"><b>' + esc(String(qty)) + "</b> @ <b>" + esc(px) + "</b> · " + esc(_typeZhShort(o.order_type)) + "</div>" +
+            '<div class="ot-ord-info">' + esc(contractPrefix) + "<b>" + esc(String(qty)) + "</b> @ <b>" + esc(px) + "</b> · " + esc(_typeZhShort(o.order_type)) + "</div>" +
             '<div class="ot-ord-meta">' + esc(metaBits.join(" · ")) + "</div>" +
           "</div>" +
           twsTag +
@@ -163,7 +235,7 @@
         '<div class="ot-ord-acts">' + amendBtn + cancelBtn + "</div>" +
       "</div>";
     }).join("");
-    return '<div class="ot-ord-sec"><div class="ot-ord-hd"><span>挂单 (' + list.length + ')</span><span>' + esc(state.symbol || "") + '</span></div><div class="ot-ord-list">' + rows + "</div></div>";
+    return '<div class="ot-ord-sec"><div class="ot-ord-list">' + rows + "</div></div>";
   }
 
   function patchOpenOrdersDom(el, state, f2) {
@@ -325,14 +397,37 @@
     return '<div class="otconds">' + rows + opts + '<button type="button" class="oadd" data-o="addcond"' + (condDis ? " disabled" : "") + ">＋ 添加</button></div>";
   }
 
-  function dispatchOpenOrderAction(state, kind, idx, reloadFn) {
-    var o = (state.openOrders || [])[Number(idx)];
+  function dispatchOpenOrderAction(state, kind, idxOrKey, reloadFn) {
+    var list = Array.isArray(state && state.openOrders) ? state.openOrders : [];
+    var o = null;
+    if (idxOrKey != null && idxOrKey !== "") {
+      var wantKey = String(idxOrKey);
+      for (var i = 0; i < list.length; i++) {
+        if (ordKeyOf(list[i], i) === wantKey) { o = list[i]; break; }
+      }
+      if (!o && !isNaN(Number(idxOrKey))) o = list[Number(idxOrKey)] || null;
+    }
     if (!o || !root.OrderHub) return;
-    if (kind === "ordamend" && o.draft_id && root.OrderHub.amendOrder) {
-      root.OrderHub.amendOrder({ draftId: o.draft_id, symbol: o.symbol, side: o.side, qty: o.remaining || o.qty, orderType: o.order_type || "LMT", limitPrice: o.limit_price, stopPrice: o.stop_price, orderId: o.ib_order_id || "", secType: o.sec_type || "STK", expiry: o.expiry, strike: o.strike, right: o.right, conId: o.con_id, onDone: reloadFn });
+    var hasDraft = !!o.draft_id && !o.manual;
+    if (kind === "ordamend" && root.OrderHub.amendOrder) {
+      root.OrderHub.amendOrder({
+        draftId: hasDraft ? o.draft_id : "",
+        manual: !hasDraft,
+        permId: Number(o.perm_id || o.ib_order_id || 0),
+        symbol: o.symbol, side: o.side, qty: o.remaining || o.qty,
+        orderType: o.order_type || "LMT", limitPrice: o.limit_price, stopPrice: o.stop_price,
+        orderId: o.ib_order_id || "", secType: o.sec_type || "STK",
+        expiry: o.expiry, strike: o.strike, right: o.right, conId: o.con_id, onDone: reloadFn,
+      });
     } else if (kind === "ordcancel" && root.OrderHub.cancelOrder) {
-      var hasDraft = !!o.draft_id && !o.manual;
-      root.OrderHub.cancelOrder({ draftId: hasDraft ? o.draft_id : "", manual: !hasDraft, permId: Number(o.perm_id || o.ib_order_id || 0), symbol: o.symbol, side: o.side, qty: o.remaining || o.qty, orderType: o.order_type || "LMT", limitPrice: o.limit_price, orderId: o.ib_order_id || o.perm_id || "", onDone: reloadFn });
+      root.OrderHub.cancelOrder({
+        draftId: hasDraft ? o.draft_id : "",
+        manual: !hasDraft,
+        permId: Number(o.perm_id || o.ib_order_id || 0),
+        symbol: o.symbol, side: o.side, qty: o.remaining || o.qty,
+        orderType: o.order_type || "LMT", limitPrice: o.limit_price,
+        orderId: o.ib_order_id || o.perm_id || "", onDone: reloadFn,
+      });
     }
   }
 
@@ -362,6 +457,12 @@
 
   root.IbkrTicketV7 = {
     rthAllowedFor: rthAllowedFor,
+    adaptiveAllowedFor: adaptiveAllowedFor,
+    pmaAllowedFor: pmaAllowedFor,
+    typeOptionsHtml: typeOptionsHtml,
+    adaptivePriorityRowHtml: adaptivePriorityRowHtml,
+    pmaRowHtml: pmaRowHtml,
+    ordKeyOf: ordKeyOf,
     tifRthRowHtml: tifRthRowHtml,
     qtyPresetsHtml: qtyPresetsHtml,
     stockPricingQuickBarHtml: stockPricingQuickBarHtml,

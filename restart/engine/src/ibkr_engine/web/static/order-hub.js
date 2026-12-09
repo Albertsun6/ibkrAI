@@ -106,7 +106,9 @@
     host.setAttribute("data-order-ticket", "");
     host.setAttribute("data-symbol", sym);
     destroyOtherTickets(host);
-    var ctrl = (root.IbkrOrderTicket.get && root.IbkrOrderTicket.get(host)) ||
+    var existing = root.IbkrOrderTicket.get && root.IbkrOrderTicket.get(host);
+    if (existing && spec && spec.resumeOnly) return existing;
+    var ctrl = existing ||
       (root.IbkrOrderTicket.mount && root.IbkrOrderTicket.mount(host, { deferSeed: !!(spec && (spec.previewPayload || spec.draft)) }));
     if (ctrl && spec && spec.previewPayload && ctrl.applyCanonicalPayload) {
       ctrl.applyCanonicalPayload(spec.previewPayload, spec.previewOpts || {});

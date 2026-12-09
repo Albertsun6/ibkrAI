@@ -356,6 +356,61 @@ def register_orders_routes(
         status = int(out.pop("status_code", 200) or 200)
         return JSONResponse(out, status_code=status) if status != 200 else out
 
+    @app.post("/api/order-ticket/manual-order/{perm_id}/amend-token")
+    async def api_manual_order_amend_token(perm_id: int, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        body = payload if isinstance(payload, dict) else {}
+        from ibkr_engine.trading.manual_amend import issue_manual_amend_token
+
+        tok, err = await asyncio.to_thread(
+            issue_manual_amend_token,
+            engine,
+            perm_id,
+            limit_price=body.get("limit_price"),
+            stop_price=body.get("stop_price"),
+            actor=actor_of(request),
+        )
+        if err:
+            return JSONResponse({"ok": False, "error": err}, status_code=400)
+        return JSONResponse({"ok": True, "token": tok}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/order-ticket/manual-order/{perm_id}/amend")
+    async def api_manual_order_amend(perm_id: int, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict) or not _ticket_confirmed(payload.get("confirmed")):
+            return JSONResponse({"ok": False, "message": "改价需要二次确认"}, status_code=400)
+        from ibkr_engine.trading.manual_amend import confirm_manual_order_amend
+
+        out = await asyncio.to_thread(
+            confirm_manual_order_amend,
+            engine,
+            perm_id,
+            token=str(payload.get("confirm_token") or "").strip(),
+            limit_price=payload.get("limit_price"),
+            stop_price=payload.get("stop_price"),
+            actor=actor_of(request),
+        )
+        status = int(out.pop("status_code", 200) or 200)
+        return JSONResponse(out, status_code=status) if status != 200 else out
+
     @app.post("/api/order-ticket/confirm-token/{draft_id}")
     async def api_order_ticket_confirm_token(draft_id: str, request: Request):
         denied = deny_panel_api(request)

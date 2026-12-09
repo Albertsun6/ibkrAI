@@ -39,11 +39,20 @@
     var tone = ctx.priceTone(q);
     var head = $("desk-detail-head");
     if (head) {
-      head.innerHTML =
-        '<div class="dh-top">' + ctx.logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) +
-        '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
-        '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-        ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + "</div>" + inspFooterHtml(q, $("detail"));
+      var topHtml = ctx.logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span>";
+      var pxText = q.last == null ? "--" : ctx.fmtNum(q.last, 2);
+      var chText = ctx.chHtml(q, tone);
+      var posHtml = holdingHtml(row.symbol, ctx);
+      var det = $("detail");
+      if (window.DeskInspector && DeskInspector.syncHeader) {
+        DeskInspector.syncHeader(head, {
+          symbol: row.symbol, topHtml: topHtml, pxText: pxText, tone: tone, chHtml: chText,
+          quote: q, holdingHtml: posHtml,
+          activeMode: det && det.classList && det.classList.contains("is-ticket-mode") ? "ticket" : "quote"
+        });
+      } else {
+        head.innerHTML = '<div class="dh-top">' + topHtml + '</div><div class="dp"><span class="px num ' + tone + '">' + esc(pxText) + "</span>" + chText + posHtml + "</div>" + inspFooterHtml(q, det);
+      }
     }
     ctx.paintDetailFacts(row);
     if (ctx.getDTab && ctx.getDTab() === "行情") {
@@ -298,27 +307,28 @@
     }
     paintStockCore(q, ctx);
     ctx.paintBook();
-    var px = document.querySelector("#s-detail .px");
-    if (px) {
-      px.textContent = q.last == null ? "--" : ctx.fmtNum(q.last, 2);
-      px.className = "px num " + tone;
-    }
-    var ch = document.querySelector("#s-detail .ch");
-    if (ch) {
-      ch.className = "ch num " + tone;
-      ch.innerHTML = ctx.chInner(q);
-    }
-    var dp = document.querySelector("#s-detail .dp");
-    if (dp) {
-      var oldPos = dp.querySelector(".dp-pos");
-      var nextPos = holdingHtml(sym, ctx);
-      if (oldPos && nextPos) oldPos.outerHTML = nextPos;
-      else if (oldPos && !nextPos) oldPos.remove();
-      else if (!oldPos && nextPos) dp.insertAdjacentHTML("beforeend", nextPos);
+    var sDet = $("s-detail");
+    var sHead = sDet && sDet.querySelector ? sDet.querySelector(".dh") : null;
+    if (sHead && window.DeskInspector && DeskInspector.syncHeader) {
+      DeskInspector.syncHeader(sHead, {
+        symbol: sym,
+        topHtml: ctx.logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span>",
+        pxText: q.last == null ? "--" : ctx.fmtNum(q.last, 2),
+        tone: tone,
+        chHtml: ctx.chHtml(q, tone),
+        quote: q,
+        holdingHtml: holdingHtml(sym, ctx),
+        activeMode: sDet.classList && sDet.classList.contains("is-ticket-mode") ? "ticket" : "quote"
+      });
+    } else {
+      var px = document.querySelector("#s-detail .px");
+      if (px) { px.textContent = q.last == null ? "--" : ctx.fmtNum(q.last, 2); px.className = "px num " + tone; }
+      var ch = document.querySelector("#s-detail .ch");
+      if (ch) { ch.className = "ch num " + tone; ch.innerHTML = ctx.chInner(q); }
+      if (window.DeskInspector && DeskInspector.patchBbo) DeskInspector.patchBbo(sDet, q);
     }
     var sess = document.querySelector("#s-detail .dsess");
     if (sess) sess.remove();
-    if (window.DeskInspector && DeskInspector.patchBbo) DeskInspector.patchBbo($("s-detail"), q);
     ctx.paintDetailFacts(row);
     if (ctx.getDTab() === "行情") {
       var market = $("s-detail-body");
@@ -349,14 +359,43 @@
       ctx.setDTab(dTab);
     }
     var ticketHtml = tradeSlotHtml(row.symbol, ctx);
-    el.innerHTML = '<div class="dh"><div class="dh-top">' + ctx.logoHtml(row) +
-      '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
-      '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-      ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + "</div>" + inspFooterHtml(q, el) + '</div><div id="s-ticket">' + ticketHtml + '</div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
-      DeskLongbridge.tabsHtml(dTab) + '<div id="s-detail-body"></div></div>';
-    var stMount = $("s-ticket");
-    if (stMount) stMount._dcLastHtml = ticketHtml;
+    var topHtml = ctx.logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span>";
+    var pxText = q.last == null ? "--" : ctx.fmtNum(q.last, 2);
+    var chText = ctx.chHtml(q, tone);
+    var posHtml = holdingHtml(row.symbol, ctx);
+    var factsHtml = DeskLongbridge.factsHtml(ctx.detailCtx(row));
+    var tabsHtml = DeskLongbridge.tabsHtml(dTab);
+    var activeMode = el.classList && el.classList.contains("is-ticket-mode") ? "ticket" : "quote";
+    var didMount = false;
+    if (!el.querySelector || !el.querySelector(".dh") || !$("s-detail-body")) {
+      didMount = true;
+      el.innerHTML =
+        '<div class="dh"><div class="dh-top">' + topHtml + '</div><div class="dp"><span class="px num ' + tone + '">' + esc(pxText) + "</span>" + chText + posHtml + "</div>" + inspFooterHtml(q, el) + "</div>" +
+        '<div id="s-ticket">' + ticketHtml + "</div>" +
+        '<div class="dscroll"><div id="s-detail-facts">' + factsHtml + '</div><div id="s-dtabs-host">' + tabsHtml + '</div><div id="s-detail-body"></div></div>';
+    }
+    var sDh = el.querySelector ? el.querySelector(".dh") : null;
+    if (sDh && window.DeskInspector && DeskInspector.syncHeader) {
+      DeskInspector.syncHeader(sDh, {
+        symbol: row.symbol, topHtml: topHtml, pxText: pxText, tone: tone, chHtml: chText,
+        quote: q, holdingHtml: posHtml, activeMode: activeMode
+      });
+    } else if (sDh && !didMount) {
+      sDh.innerHTML = '<div class="dh-top">' + topHtml + '</div><div class="dp"><span class="px num ' + tone + '">' + esc(pxText) + "</span>" + chText + posHtml + "</div>" + inspFooterHtml(q, el);
+    }
+    if (!didMount) {
+      var stMount = $("s-ticket");
+      if (stMount) {
+        if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(stMount, ticketHtml, { deferWhilePressed: true });
+        else { stMount.innerHTML = ticketHtml; stMount._dcLastHtml = ticketHtml; }
+      }
+      var sf = $("s-detail-facts");
+      if (sf) sf.innerHTML = factsHtml;
+      var stabs = $("s-dtabs-host");
+      if (stabs) stabs.innerHTML = tabsHtml;
+    }
     ctx.paintTabInto(row, $("s-detail-body"));
+    if (window.DeskInspector && DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(row.symbol);
     ctx.paintBook();
     ctx.syncSide();
   }

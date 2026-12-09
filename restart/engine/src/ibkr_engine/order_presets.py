@@ -23,6 +23,7 @@ DEFAULT_ORDER_PRESETS: dict[str, dict[str, Any]] = {
         "order_type": "LMT",
         "tif": "DAY",
         "outside_rth": False,
+        "use_price_mgmt_algo": True,
     },
     "OPT": {
         "default_qty": 1,
@@ -30,6 +31,7 @@ DEFAULT_ORDER_PRESETS: dict[str, dict[str, Any]] = {
         "tif": "DAY",
         "outside_rth": False,
         "price_mode": "mid",
+        "use_price_mgmt_algo": True,
     },
 }
 
@@ -86,11 +88,13 @@ def validate_asset_preset(asset: str, raw: Any) -> dict[str, Any]:
     if outside_rth:
         raise ValueError("默认下单预设禁止自动开启盘前盘后（outside_rth）")
 
+    use_pma = _coerce_bool(raw.get("use_price_mgmt_algo", base.get("use_price_mgmt_algo", True)), default=True)
     cleaned: dict[str, Any] = {
         "default_qty": qty,
         "order_type": otype,
         "tif": tif,
         "outside_rth": False,
+        "use_price_mgmt_algo": use_pma,
     }
     if sec == "OPT":
         pm = str(raw.get("price_mode", base["price_mode"]) or "").strip().lower()

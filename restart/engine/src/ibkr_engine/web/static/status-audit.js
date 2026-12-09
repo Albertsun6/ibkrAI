@@ -338,6 +338,7 @@
         '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认类型</span><select data-preset-sec="' + sec + '" data-preset-f="order_type" style="min-width:130px">' + typeOpts + "</select></label>" +
         '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认有效期</span><select data-preset-sec="' + sec + '" data-preset-f="tif" style="min-width:130px">' + tifOpts + "</select></label>" +
         pmRow +
+        '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">价格管理算法</span><input type="checkbox" data-preset-sec="' + sec + '" data-preset-f="use_price_mgmt_algo"' + (cur.use_price_mgmt_algo !== false ? " checked" : "") + "></label>" +
       "</div>"
     );
   }
@@ -362,7 +363,7 @@
       var sec = el.getAttribute("data-preset-sec");
       var f = el.getAttribute("data-preset-f");
       if (!payload[sec]) continue;
-      payload[sec][f] = f === "default_qty" ? Math.max(1, Math.round(Number(el.value || 1))) : el.value;
+      payload[sec][f] = el.type === "checkbox" ? !!el.checked : (f === "default_qty" ? Math.max(1, Math.round(Number(el.value || 1))) : el.value);
     }
     return payload;
   }
@@ -379,6 +380,7 @@
         _apiJson("/api/order-ticket/presets", { method: "PUT", json: _readPresetsPayload() })
           .then(function (out) {
             if (out && out.ok && out.presets) {
+              if (global.IbkrOrderTicket && global.IbkrOrderTicket.setPresetsCache) global.IbkrOrderTicket.setPresetsCache(out.presets);
               renderPresets(out.presets);
               _notify("已保存正股与期权交易默认预设", "ok");
             } else _notify((out && out.message) || "保存预设失败", "error");
@@ -393,6 +395,7 @@
         _apiJson("/api/order-ticket/presets/reset", { method: "POST", json: {} })
           .then(function (out) {
             if (out && out.ok && out.presets) {
+              if (global.IbkrOrderTicket && global.IbkrOrderTicket.setPresetsCache) global.IbkrOrderTicket.setPresetsCache(out.presets);
               renderPresets(out.presets);
               _notify("已恢复默认预设", "ok");
             } else _notify((out && out.message) || "恢复默认失败", "error");
