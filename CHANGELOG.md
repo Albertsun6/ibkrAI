@@ -8,6 +8,16 @@
 ## [Unreleased]
 
 
+## [1.4.0] - 2026-12-09
+
+### Added
+- **全局提示词单一真源（SSOT）与运行时热配置设置面板**：新增 `prompts.json`（6 大业务域共 137 条精简标准提示词）与 `prompts.py`，接入 `scripts/sync_glossary.py`（SHA-256 哈希守门）同步至前端 `DeskGlossary.msg()`；新增按 `data_dir` 隔离的 `prompts_store.py`（原子落盘 `data/prompts_override.json`）、严格 CSRF 保护的 `web/routes_prompts.py` 与 `#status` 系统页「提示词与拒单翻译设置」面板（`prompts-admin.js`），支持在线热改提示词、脱敏收集未命中 IBKR 英文至「未译收件箱」一键补录包含词规则、在线试译预览，以及主控台与独立 `/order-ticket` 页双端 `modal.*` 热同步。
+- **IBKR 常见拒单与警告全链路中文化**：新增 `trading/ib_error_zh.py`，覆盖 `201` 初始/维持保证金不足（含 `new total ... of` 与 `<br>` 变体精准差额计算）、现金不足、卖空无券、盘外碎股、`110` 最小价差、NBBO 价格带、`200/203/321`、`103/104/105`、`135/136/161/10147/10148` 及 `399/404/2109/10349` 警告；底层审计保留英文原文不动，通过 `SubmitOutcome.meta["err_kind"]` 透传结构化分类，用户自由改写中文译文不破坏业务分支。
+
+### Changed & Fixed
+- **确认弹窗全家族零冗余清理**：消除 `限价 LMT` 中英叠词、`1.00 USD` 后缀、Hero 卡下方重复 `有效期` 行、只读态第 3 重红框、`runWhatIf` 报错连续重复 3 遍与警告重复 2 遍缺陷；撤单/改价/策略/AI 改撤弹窗统一 `BUY/SELL/LMT` 为中文并删除改单窗常驻教学小字。
+- **修复 `10000+` 订单错误码误过滤漏洞**：修复 `ibapi_whatif_contracts.py` 将 `10147/10148/10268` 等订单失败码按 `code >= 2000` 农场状态过滤丢弃的问题。
+
 ## [1.3.1] - 2026-12-09
 
 ### Fixed

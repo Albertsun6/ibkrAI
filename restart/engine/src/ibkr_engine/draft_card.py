@@ -619,7 +619,9 @@ def render_pending_card(d: dict) -> Markup:
         notes.append(f'<ul class="small">{checks}</ul>')
     warn = ""
     if d.get("whatif_warnings"):
-        joined = "；".join(str(item) for item in d.get("whatif_warnings") or [])
+        from ibkr_engine.trading.ib_error_zh import format_ibkr_warnings_zh
+
+        joined = "；".join(format_ibkr_warnings_zh(d.get("whatif_warnings") or []))
         over = "1" if d.get("over_hard_limit") else "0"
         warn = (
             f'<p class="small">whatIf 警告：{esc(joined)}。保证金影响：{esc(d.get("whatif_margin") or "拿不到")}</p>'

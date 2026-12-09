@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from ibkr_engine import prompts
 from ibkr_engine.clock import FrozenClock
 from ibkr_engine.config import load_config
 from ibkr_engine.ib.fake import FakeBroker
@@ -35,6 +36,13 @@ def isolate_from_deployment_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("ibkr_engine.config.hydrate_keychain_into_environ", lambda *a, **k: None)
     monkeypatch.setattr("ibkr_engine.secrets.read_keychain", lambda *a, **k: None)
     monkeypatch.setattr("ibkr_engine.secrets.hydrate_keychain_into_environ", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
+def _reset_prompts_runtime():
+    prompts.reset_runtime_state()
+    yield
+    prompts.reset_runtime_state()
 
 
 @pytest.fixture

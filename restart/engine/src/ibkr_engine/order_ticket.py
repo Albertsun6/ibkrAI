@@ -13,16 +13,9 @@ from datetime import datetime
 from typing import Any, Callable
 
 from ibkr_engine.chat.checks import bracket_side_error, marketable_note, stop_side_error
-from ibkr_engine.order_policy import (
-    GAP_WARNING_ZH,
-    GTC_REMINDER_ZH,
-    apply_order_policy,
-    option_tick,
-    round_option_limit,
-    round_stock_limit,
-    round_to_tick,
-)
 from ibkr_engine.clock import ET
+from ibkr_engine.order_policy import GAP_WARNING_ZH, GTC_REMINDER_ZH, apply_order_policy, option_tick, round_option_limit, round_stock_limit, round_to_tick
+from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.trading.conditions import (
     DEFAULT_UNDERLYING_TRIGGER_METHOD,
     describe_conditions_zh,
@@ -219,14 +212,14 @@ def owner_confirmation_error(credential: dict[str, Any] | None) -> str:
     channel = str(data.get("channel") or "").strip().lower()
     actor = str(data.get("actor") or "").strip().lower()
     if channel in _BLOCKED_CHANNELS or _blocked_actor(actor):
-        return "例程、巡检、推送或其他机器人的消息不算确认"
+        return _pmsg("ticket.bot_actor_blocked")
     if channel == "voice":
         if "可以" not in str(data.get("utterance") or ""):
-            return "口头确认必须是峰哥亲口说的「可以」"
+            return _pmsg("ticket.voice_confirm_word")
         return ""
     if channel == "panel":
         return ""
-    return "确认只能来自面板上的确认，或峰哥亲口说的可以"
+    return _pmsg("ticket.confirm_channel_only")
 
 
 def ticket_confirmation_error(draft, credential: dict[str, Any] | None) -> str:
@@ -474,7 +467,7 @@ def _spread_warning(market: TicketMarket) -> str:
     if market.bid > 0 and market.ask > market.bid:
         mid = (market.bid + market.ask) / 2.0
         if mid > 0 and (market.ask - market.bid) / mid > 0.15:
-            return f"买卖价差较宽（买一 {market.bid:.2f} / 卖一 {market.ask:.2f}），建议使用中间价 {mid:.2f}"
+            return _pmsg("guard.opt_wide_spread", bid=f"{market.bid:.2f}", ask=f"{market.ask:.2f}", mid=f"{mid:.2f}")
     return ""
 
 
@@ -500,22 +493,15 @@ def _extended_hours_guards(
         if mid > 0:
             spread = (market.ask - market.bid) / mid
             if spread > 0.015:
-                warns.append(
-                    f"盘外流动性偏薄，买卖价差达 {spread * 100:.1f}%（买一 {market.bid:.2f} / 卖一 {market.ask:.2f}），请核对限价"
-                )
+                warns.append(_pmsg("guard.ext_wide_spread", pct=f"{spread * 100:.1f}", bid=f"{market.bid:.2f}", ask=f"{market.ask:.2f}"))
     if outside_rth and limit_price > 0:
         ref = float(ref_price) if (ref_price is not None and ref_price > 0) else _reference(market)
         if ref > 0:
             dev = abs(float(limit_price) - ref) / ref
             if dev > 0.20:
-                return (
-                    [],
-                    f"全时段限价 {limit_price:.2f} 偏离参考价 {ref:.2f} 达 {dev * 100:.1f}%，超过夜盘 LULD ±20% 价格带，已拦截防误报",
-                )
+                return [], _pmsg("guard.ext_luld_reject", ref=f"{ref:.2f}", pct=f"{dev * 100:.1f}")
             if dev > 0.05:
-                warns.append(
-                    f"全时段限价 {limit_price:.2f} 偏离参考价 {ref:.2f} 达 {dev * 100:.1f}%（超过 ±5% 盘外价格笼子），请确认价格"
-                )
+                warns.append(_pmsg("guard.ext_price_cage", ref=f"{ref:.2f}", pct=f"{dev * 100:.1f}"))
     return warns, ""
 
 
@@ -573,11 +559,9 @@ def _sheet(
     )
     if conditions_zh:
         rows.append(["触发条件", conditions_zh])
+    tif_core = f"GTD（{getattr(market, '_gtd_label', '')}）" if (tif == "GTD" and getattr(market, "_gtd_label", "")) else tif
     tif_tail = " · 含盘外" if outside_rth else ""
-    if tif == "GTD" and getattr(market, "_gtd_label", ""):
-        rows.append(["有效期", f"GTD（{getattr(market, '_gtd_label', '')}）{tif_tail}"])
-    else:
-        rows.append(["有效期", tif + tif_tail])
+    rows.append(["有效期", tif_core + tif_tail])
     notional_label = "预估权利金" if market.sec_type == "OPT" else "预估金额"
     rows.append([notional_label, f"${_money(notional)}" if notional > 0 else "按成交价"])
     rows.append(["预估佣金", f"${_money(commission)}"])
@@ -620,9 +604,10 @@ def _sheet(
         "order_type_zh": type_zh,
         "price_zh": price_zh,
         "tif": tif,
+        "tif_zh": tif_core,
         "outside_rth": outside_rth,
         "notional": notional,
-        "notional_zh": f"${_money(notional)}",
+        "notional_zh": f"${_money(notional)}" if notional > 0 else "按成交价",
         "commission": commission,
         "commission_zh": f"${_money(commission)}",
         "conditions_zh": conditions_zh,
@@ -645,16 +630,16 @@ def prepare_ticket(
     data = dict(raw or {})
     blocked = _forbidden(data)
     if blocked:
-        return None, "不处理出入金、转账、账户权限，也不接受跳过确认"
+        return None, _pmsg("ticket.forbidden_action")
     if str(data.get("sec_type") or "").strip().upper() == "BAG" or data.get("combo_legs"):
-        return None, "多腿组合单（BAG）本阶段暂未开放"
+        return None, _pmsg("ticket.bag_unsupported")
     symbol = clean_symbol(data.get("symbol"))
     if not symbol:
-        return None, "标的要填美股代码，例如 AAPL"
+        return None, _pmsg("ticket.symbol_required")
 
     sec_type = str(data.get("sec_type") or market.sec_type or "STK").strip().upper()
     if sec_type not in {"STK", "OPT"}:
-        return None, "标的只支持正股（STK）或单腿期权（OPT）"
+        return None, _pmsg("ticket.sec_type_only")
     market.sec_type = sec_type
     if sec_type == "OPT":
         expiry = str(data.get("expiry") or market.expiry or "").replace("-", "").strip()
@@ -663,11 +648,11 @@ def prepare_ticket(
         if strike is None:
             strike = market.strike if market.strike > 0 else None
         if not _EXPIRY.fullmatch(expiry):
-            return None, "期权到期日格式应为 YYYYMMDD"
+            return None, _pmsg("ticket.opt_expiry_fmt")
         if right not in {"C", "P"}:
-            return None, "期权方向请选看涨（C）或看跌（P）"
+            return None, _pmsg("ticket.opt_right_only")
         if strike is None or strike <= 0:
-            return None, "期权行权价必须大于 0"
+            return None, _pmsg("ticket.opt_strike_pos")
         market.expiry = expiry
         market.right = right
         market.strike = float(strike)
@@ -689,19 +674,19 @@ def prepare_ticket(
     allowed_types = ENABLED_OPT_TYPES if sec_type == "OPT" else ENABLED_TYPES
     if order_type not in allowed_types:
         if sec_type == "OPT" and order_type in {"MKT", "MIT", "MOC", "LOC", "STP", "TRAIL"}:
-            return None, f"期权为防宽价差滑点不允许 {order_type}，请改用限价单（LMT）或止损限价单"
-        return None, f"不支持的订单类型：{order_type}"
+            return None, _pmsg("ticket.opt_slippage_guard", order_type=order_type)
+        return None, _pmsg("ticket.unsupported_type", order_type=order_type)
 
     tif = str(data.get("tif") or "DAY").strip().upper()
     if tif not in ENABLED_TIFS:
-        return None, "有效期只支持 DAY、GTC、IOC 和 GTD"
+        return None, _pmsg("ticket.tif_invalid")
     if order_type in {"MOC", "LOC"} and tif != "DAY":
-        return None, "收盘单（MOC/LOC）仅支持当日有效（DAY）"
+        return None, _pmsg("ticket.close_tif_day_only")
     good_till_date = ""
     if tif == "GTD":
         good_till_date = normalize_ib_time(data.get("good_till_date"))
         if not good_till_date:
-            return None, "GTD 订单必须填写有效截止时间"
+            return None, _pmsg("ticket.gtd_required")
         from zoneinfo import ZoneInfo
 
         et_tz = ZoneInfo("America/New_York")
@@ -709,27 +694,27 @@ def prepare_ticket(
         try:
             gtd_dt = datetime.strptime(f"{parts[0]} {parts[1]}", "%Y%m%d %H:%M:%S").replace(tzinfo=et_tz)
         except Exception:
-            return None, "GTD 截止时间格式无效，请使用美东时间"
+            return None, _pmsg("ticket.gtd_tz")
         now_et = now.astimezone(et_tz) if now.tzinfo is not None else now.replace(tzinfo=timezone.utc).astimezone(et_tz)
         if gtd_dt <= now_et:
-            return None, "GTD 截止时间必须晚于当前美东时间"
+            return None, _pmsg("ticket.gtd_past")
         setattr(market, "_gtd_label", gtd_dt.strftime("%m-%d %H:%M ET"))
 
     outside = _flag(data.get("outside_rth"))
     child_outside_rth = _flag(data.get("child_outside_rth"))
     if sec_type == "OPT":
         if outside or child_outside_rth:
-            return None, "期权不允许盘前盘后"
+            return None, _pmsg("ticket.opt_no_ext")
         outside = False
         child_outside_rth = False
     elif outside and order_type not in {"LMT", "STP LMT", "OCA"}:
-        return None, "全时段（夜盘/盘前盘后）仅支持限价（LMT）、止损限价（STP LMT）或止盈止损 OCA"
+        return None, _pmsg("ticket.ext_types_only")
     if tif == "IOC" and outside:
-        return None, "即成即撤（IOC）仅支持盘中即时撮合，不可勾选全时段"
+        return None, _pmsg("ticket.ioc_no_ext")
     if tif == "IOC" and intent == "oca_tp_sl":
-        return None, "持仓止盈止损（OCA）不支持即成即撤（IOC）"
+        return None, _pmsg("ticket.oca_no_ioc")
     if tif == "IOC" and order_type in {"STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "MOC", "LOC"}:
-        return None, f"{order_type} 触发类委托不支持即成即撤（IOC）"
+        return None, _pmsg("ticket.trigger_no_ioc", order_type=order_type)
 
     source = "voice_ticket" if str(data.get("source") or "") == "voice_ticket" else "ticket"
     utterance = str(data.get("utterance") or "").strip()
@@ -876,7 +861,7 @@ def prepare_ticket(
                 return None, "数量必须是整数"
             qty = float(round(qty_raw))
         if qty > avail_close + 1e-9:
-            return None, f"止盈止损 OCA 数量（{int(qty)}）超过当前可用可平仓数量（{int(avail_close)}）"
+            return None, _pmsg("ticket.exceed_avail_close", qty=int(qty), avail=int(avail_close))
         side = "SELL" if pos_qty > 0 else "BUY"
 
         has_tp_flag = "take_profit" in data and data.get("take_profit") is not None
@@ -908,7 +893,7 @@ def prepare_ticket(
         if sl_cond_err:
             return None, sl_cond_err
         if (tp_conds or sl_conds) and not (sec_type == "OPT" and pos_qty > 0):
-            return None, "持仓保护逐腿正股价格条件触发仅支持多头期权（OPT）平仓"
+            return None, _pmsg("ticket.opt_cond_long_only")
         if tp_conds and not tp_on:
             return None, "配置止盈触发条件时必须开启止盈腿"
         if sl_conds and not sl_on:
@@ -932,7 +917,7 @@ def prepare_ticket(
             sl_otype_in = str(data.get("stop_loss_order_type") or "").strip().upper()
             if sl_otype_in == "LMT" or (sl_conds and not sl_otype_in):
                 if sl_raw is not None and sl_raw > 0:
-                    return None, "正股条件止损（LMT）与期权止损触发价（STP LMT）不可混用，请二选一"
+                    return None, _pmsg("ticket.sl_mode_conflict")
                 if sl_otype_in == "STP LMT":
                     return None, "正股条件止损与 STP LMT 方式冲突"
                 if not sl_conds:
@@ -946,7 +931,7 @@ def prepare_ticket(
                 if sl_otype_in and sl_otype_in != "STP LMT":
                     return None, f"不支持的止损腿订单类型：{sl_otype_in}"
                 if sl_conds:
-                    return None, "STP LMT 止损腿不支持叠加条件触发（IB 错误 148）"
+                    return None, _pmsg("ticket.sl_no_cond")
                 if sl_raw is None or sl_raw <= 0:
                     return None, "止损触发价要大于 0"
                 sl_limit_eff = sl_lmt_raw if (sl_lmt_raw is not None and sl_lmt_raw > 0) else sl_raw
@@ -1000,7 +985,7 @@ def prepare_ticket(
         if tp_on != sl_on:
             single_otype = "LMT" if tp_on else sl_order_type
             if oca_outside and single_otype not in {"LMT", "STP LMT"}:
-                return None, "全时段止损保护单必须使用止损限价（STP LMT）"
+                return None, _pmsg("ticket.ext_sl_must_stplmt")
             single_lmt = float(tp_px) if tp_on else float(sl_lmt or 0.0)
             ext_warns, ext_err = _extended_hours_guards(market, outside_rth=oca_outside, limit_price=single_lmt, now=now)
             if ext_err:
@@ -1182,7 +1167,7 @@ def prepare_ticket(
             if qty_raw <= 0 or abs(qty_raw - round(qty_raw)) > 1e-6:
                 return None, "平仓数量必须是正整数"
             if int(round(qty_raw)) != int(abs_pos):
-                return None, f"独立平仓模式数量锁定为当前总持仓（{int(abs_pos)}），部分减仓请使用普通买入/卖出"
+                return None, _pmsg("ticket.flatten_qty_locked", qty=int(abs_pos))
         qty = abs_pos
     # 2b) 兼容既有 AI/语音/期权展期平仓模式（close：尊重可平数，不触发全撤）
     elif intent == "close":
@@ -1218,9 +1203,9 @@ def prepare_ticket(
     stop_on = _flag(data.get("stop_loss"))
     if take_on or stop_on:
         if tif == "IOC":
-            return None, "括号单（附带止盈止损）不支持即成即撤（IOC）"
+            return None, _pmsg("ticket.bracket_no_ioc")
         if intent in {"close", "flatten"}:
-            return None, "平仓不附带止盈止损，请改用持仓止盈止损 OCA"
+            return None, _pmsg("ticket.close_no_bracket")
         if order_type != "LMT" or (side != "BUY" and not (sec_type == "OPT" and side == "SELL")):
             return None, "建仓附带止盈止损只附在买入限价上（期权另支持卖出限价开仓）"
         tp_conds, tp_conds_zh, tp_cond_err = _norm_child_und_conds(
@@ -1272,7 +1257,7 @@ def prepare_ticket(
             sl_limit = _num(data.get("stop_loss_limit"))
             if sl_otype_in == "LMT" or (sl_conds and not sl_otype_in):
                 if sl is not None and sl > 0:
-                    return None, "正股条件止损（LMT）与期权止损触发价（STP LMT）不可混用，请二选一"
+                    return None, _pmsg("ticket.sl_mode_conflict")
                 if sl_otype_in == "STP LMT":
                     return None, "正股条件止损与 STP LMT 方式冲突"
                 if not sl_conds:
@@ -1286,7 +1271,7 @@ def prepare_ticket(
                 if sl_otype_in and sl_otype_in != "STP LMT":
                     return None, f"不支持的止损腿订单类型：{sl_otype_in}"
                 if sl_conds:
-                    return None, "STP LMT 止损腿不支持叠加条件触发（IB 错误 148）"
+                    return None, _pmsg("ticket.sl_no_cond")
                 if sl is None or sl <= 0:
                     return None, "止损触发价要大于 0"
                 if sl_limit is None or sl_limit <= 0:
