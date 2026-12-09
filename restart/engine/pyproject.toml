@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ibkr-engine"
-version = "1.5.0"
+version = "1.6.0"
 description = "合天：默认不向 IBKR 报单。仅当 IBKR_ENGINE_TRADING_ENABLED 打开、本次确认已武装、且 Gateway 非只读时才 placeOrder"
 readme = "README.md"
 requires-python = ">=3.11"
