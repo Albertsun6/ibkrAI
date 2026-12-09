@@ -4,6 +4,9 @@
   "use strict";
 
   var ESC_ID = "inspector-ticket";
+  var liveOpenOrders = null;
+  var ctxOrdersBySym = {};
+  var liveSubscribed = false;
 
   function $(id) {
     return typeof document !== "undefined" ? document.getElementById(id) : null;
@@ -31,23 +34,106 @@
     return isFinite(n) && n > 0 ? String(Math.round(n)) : "";
   }
 
+  function readInitialOpenOrders() {
+    if (liveOpenOrders !== null) return liveOpenOrders;
+    var snap = root.DeskPanel && typeof root.DeskPanel.latestSnapshot === "function" ? root.DeskPanel.latestSnapshot() : null;
+    if (snap && Array.isArray(snap.open_orders)) {
+      liveOpenOrders = snap.open_orders;
+      return liveOpenOrders;
+    }
+    var scriptEl = $("books-orders");
+    if (scriptEl && scriptEl.textContent) {
+      try {
+        var parsed = JSON.parse(scriptEl.textContent);
+        if (Array.isArray(parsed)) { liveOpenOrders = parsed; return liveOpenOrders; }
+      } catch (_e) {}
+    }
+    return [];
+  }
+
+  function ordersForSymbol(sym) {
+    var clean = cleanSym(sym);
+    if (!clean) return [];
+    var base = readInitialOpenOrders();
+    var matched = base.filter(function (o) { return o && cleanSym(o.symbol) === clean; });
+    if (matched.length) return matched;
+    return Array.isArray(ctxOrdersBySym[clean]) ? ctxOrdersBySym[clean] : [];
+  }
+
+  function topOrdersHtml(sym, explicitList) {
+    var clean = cleanSym(sym);
+    if (!clean) return "";
+    var list = Array.isArray(explicitList) ? explicitList : ordersForSymbol(clean);
+    if (!list.length) return "";
+    if (root.IbkrTicketV7 && typeof root.IbkrTicketV7.openOrdersSectionHtml === "function") {
+      return root.IbkrTicketV7.openOrdersSectionHtml({ symbol: clean, openOrders: list, showContractTag: true }, fmtPx);
+    }
+    return "";
+  }
+
+  function patchPinnedOrdersFor(detailEl, explicitSym) {
+    if (!detailEl || !detailEl.querySelector) return;
+    var slot = detailEl.querySelector('[data-dh-slot="orders"]');
+    if (!slot) return;
+    var sym = cleanSym(explicitSym || (detailEl.getAttribute && detailEl.getAttribute("data-sym")) || "");
+    var next = topOrdersHtml(sym);
+    if (slot.innerHTML !== next) slot.innerHTML = next;
+  }
+
+  function patchAllPinnedOrders() {
+    if (typeof document === "undefined") return;
+    ["detail", "s-detail"].forEach(function (id) {
+      var el = $(id);
+      if (el) patchPinnedOrdersFor(el);
+    });
+  }
+
+  function onSnapshot(snap) {
+    if (!snap || !Array.isArray(snap.open_orders)) return;
+    liveOpenOrders = snap.open_orders;
+    ctxOrdersBySym = {};
+    patchAllPinnedOrders();
+  }
+
+  function ingestSymbolOpenOrders(sym, list) {
+    var clean = cleanSym(sym);
+    if (!clean || !Array.isArray(list)) return;
+    ctxOrdersBySym[clean] = list.slice();
+    patchAllPinnedOrders();
+  }
+
+  function ensureLiveSubscription() {
+    if (liveSubscribed) return;
+    var bus = root.__PANEL_LIVE;
+    if (bus && typeof bus.subscribeSnapshot === "function") {
+      liveSubscribed = true;
+      bus.subscribeSnapshot(onSnapshot);
+    }
+  }
+
   function bboStripHtml(q) {
     var obj = q || {};
-    var bid = fmtPx(obj.bid);
-    var ask = fmtPx(obj.ask);
+    var bidNum = Number(obj.bid);
+    var askNum = Number(obj.ask);
+    var hasBid = isFinite(bidNum) && bidNum > 0;
+    var hasAsk = isFinite(askNum) && askNum > 0;
+    var bid = hasBid ? bidNum.toFixed(2) : "--";
+    var ask = hasAsk ? askNum.toFixed(2) : "--";
     var bsz = fmtSz(obj.bid_size);
     var asz = fmtSz(obj.ask_size);
     return '<div class="dh-bbo num" data-bbo-strip="1">' +
-      '<span class="dh-bbo-i"><span class="k">买一</span><b class="up">' + esc(bid) + "</b>" + (bsz ? '<span class="sz">×' + esc(bsz) + "</span>" : "") + "</span>" +
-      '<span class="dh-bbo-i"><span class="k">卖一</span><b class="down">' + esc(ask) + "</b>" + (asz ? '<span class="sz">×' + esc(asz) + "</span>" : "") + "</span>" +
+      '<button type="button" class="dh-bbo-r"' + (hasAsk ? ' data-bbo-pick="ask" data-bbo-px="' + esc(ask) + '" title="点击带入卖价 ' + esc(ask) + '"' : " disabled") + '>' +
+        '<span class="k">卖价</span><b class="ask">' + esc(ask) + (asz ? '<span class="sz"> × ' + esc(asz) + "</span>" : "") + "</b></button>" +
+      '<button type="button" class="dh-bbo-r"' + (hasBid ? ' data-bbo-pick="bid" data-bbo-px="' + esc(bid) + '" title="点击带入买价 ' + esc(bid) + '"' : " disabled") + '>' +
+        '<span class="k">买价</span><b class="bid">' + esc(bid) + (bsz ? '<span class="sz"> × ' + esc(bsz) + "</span>" : "") + "</b></button>" +
       "</div>";
   }
 
   function modeBarHtml(activeMode) {
     var m = activeMode === "ticket" ? "ticket" : "quote";
-    return '<div class="insp-mode-bar" role="tablist" aria-label="右栏视图">' +
-      '<button type="button" class="insp-mbtn' + (m === "quote" ? " on" : "") + '" data-insp-mode="quote" aria-selected="' + (m === "quote" ? "true" : "false") + '">行情·盘口</button>' +
-      '<button type="button" class="insp-mbtn' + (m === "ticket" ? " on" : "") + '" data-insp-mode="ticket" aria-selected="' + (m === "ticket" ? "true" : "false") + '">交易票据</button>' +
+    return '<div class="insp-mode-bar" role="tablist" aria-label="右栏视图" data-dh-slot="modebar">' +
+      '<button type="button" class="insp-mbtn' + (m === "quote" ? " on" : "") + '" data-insp-mode="quote" aria-selected="' + (m === "quote" ? "true" : "false") + '">行情</button>' +
+      '<button type="button" class="insp-mbtn' + (m === "ticket" ? " on" : "") + '" data-insp-mode="ticket" aria-selected="' + (m === "ticket" ? "true" : "false") + '">交易</button>' +
       "</div>";
   }
 
@@ -57,13 +143,62 @@
 
   function patchBbo(containerEl, q) {
     if (!containerEl || !containerEl.querySelector) return;
+    var slot = containerEl.querySelector('[data-dh-slot="bbo"]');
+    var next = bboStripHtml(q);
+    if (slot) {
+      if (slot.innerHTML !== next) slot.innerHTML = next;
+      return;
+    }
     var strip = containerEl.querySelector('[data-bbo-strip="1"]');
     if (!strip) return;
     var tmp = document.createElement("div");
-    tmp.innerHTML = bboStripHtml(q);
+    tmp.innerHTML = next;
     if (tmp.firstChild && strip.innerHTML !== tmp.firstChild.innerHTML) {
       strip.innerHTML = tmp.firstChild.innerHTML;
     }
+  }
+
+  function syncHeader(headEl, spec) {
+    if (!headEl || !spec) return;
+    ensureLiveSubscription();
+    var sym = cleanSym(spec.symbol || "");
+    var detailEl = headEl.closest ? headEl.closest(".detail, #detail, #s-detail") : null;
+    if (detailEl && sym && detailEl.setAttribute) detailEl.setAttribute("data-sym", sym);
+    var mode = spec.activeMode === "ticket" || (detailEl && detailEl.classList && detailEl.classList.contains("is-ticket-mode")) ? "ticket" : "quote";
+    if (!headEl.querySelector || !headEl.querySelector('[data-dh-slot="px"]') || !headEl.querySelector('[data-dh-slot="modebar"]')) {
+      headEl.innerHTML =
+        '<div class="dh-top" data-dh-slot="top"></div>' +
+        '<div class="dp" data-dh-slot="dp">' +
+          '<div class="dp-l"><span class="px num" data-dh-slot="px"></span><span class="dp-ch" data-dh-slot="ch"></span></div>' +
+          '<div class="dh-bbo-slot" data-dh-slot="bbo"></div>' +
+        "</div>" +
+        '<div class="dh-pos-slot" data-dh-slot="pos"></div>' +
+        '<div class="dh-ord-slot" data-dh-slot="orders"></div>' +
+        modeBarHtml(mode);
+    }
+    var topEl = headEl.querySelector('[data-dh-slot="top"]');
+    if (topEl && spec.topHtml !== undefined && topEl.innerHTML !== spec.topHtml) topEl.innerHTML = spec.topHtml;
+    var pxEl = headEl.querySelector('[data-dh-slot="px"]');
+    if (pxEl && spec.pxText !== undefined) {
+      var pxCls = "px num" + (spec.tone ? " " + spec.tone : "");
+      if (pxEl.textContent !== spec.pxText) pxEl.textContent = spec.pxText;
+      if (pxEl.className !== pxCls) pxEl.className = pxCls;
+    }
+    var chEl = headEl.querySelector('[data-dh-slot="ch"]');
+    if (chEl && spec.chHtml !== undefined && chEl.innerHTML !== spec.chHtml) chEl.innerHTML = spec.chHtml;
+    var bboEl = headEl.querySelector('[data-dh-slot="bbo"]');
+    if (bboEl && spec.quote !== undefined) {
+      var nextBbo = bboStripHtml(spec.quote);
+      if (bboEl.innerHTML !== nextBbo) bboEl.innerHTML = nextBbo;
+    }
+    var posEl = headEl.querySelector('[data-dh-slot="pos"]');
+    if (posEl && spec.holdingHtml !== undefined && posEl.innerHTML !== spec.holdingHtml) posEl.innerHTML = spec.holdingHtml;
+    var ordEl = headEl.querySelector('[data-dh-slot="orders"]');
+    if (ordEl && sym) {
+      var nextOrd = topOrdersHtml(sym);
+      if (ordEl.innerHTML !== nextOrd) ordEl.innerHTML = nextOrd;
+    }
+    syncModeButtons(headEl, mode);
   }
 
   function activeDockContainer() {
@@ -122,7 +257,23 @@
     return !!document.querySelector("#detail.is-ticket-mode, #s-detail.is-ticket-mode");
   }
 
-  function closeDockedTicket() {
+  function buildSeedForSymbol(sym) {
+    var clean = cleanSym(sym);
+    var out = {};
+    if (!clean) return out;
+    var q = (root.DeskTable && typeof root.DeskTable.getQuote === "function" && root.DeskTable.getQuote(clean)) || null;
+    if (q && (Number(q.last) > 0 || Number(q.bid) > 0 || Number(q.ask) > 0)) out.seedQuote = q;
+    if (root.DeskDetail && typeof root.DeskDetail.computeHolding === "function") {
+      var h = root.DeskDetail.computeHolding(clean);
+      if (h && Math.abs(h.stkQty) > 1e-9) {
+        out.position = { qty: h.stkQty, avg: h.stkAvg || 0, pnl: h.stkPnl || 0, sec_type: "STK", multiplier: 1 };
+      }
+    }
+    return out;
+  }
+
+  function closeDockedTicket(opts) {
+    var doDestroy = !!(opts && opts.destroy);
     if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(ESC_ID);
     if (typeof document === "undefined") return;
     ["detail", "s-detail"].forEach(function (id) {
@@ -131,23 +282,27 @@
       el.classList.remove("is-ticket-mode");
       syncModeButtons(el, "quote");
       var host = el.querySelector ? el.querySelector('[data-insp-ticket="1"]') : null;
-      if (host) {
+      if (!host) return;
+      var ticketNode = host.querySelector ? host.querySelector("[data-order-ticket]") : null;
+      var ctrl = ticketNode && root.IbkrOrderTicket && root.IbkrOrderTicket.get ? root.IbkrOrderTicket.get(ticketNode) : null;
+      if (doDestroy) {
         if (root.IbkrOrderTicket && root.IbkrOrderTicket.destroy) {
-          host.querySelectorAll("[data-order-ticket]").forEach(function (n) {
-            root.IbkrOrderTicket.destroy(n);
-          });
+          host.querySelectorAll("[data-order-ticket]").forEach(function (n) { root.IbkrOrderTicket.destroy(n); });
           if (host.hasAttribute && host.hasAttribute("data-order-ticket")) root.IbkrOrderTicket.destroy(host);
         }
         host.innerHTML = "";
-        host.hidden = true;
+      } else if (ctrl && typeof ctrl.setPaused === "function") {
+        ctrl.setPaused(true);
       }
+      host.hidden = true;
     });
   }
 
   function openDockedTicket(spec, mountFn) {
     var dock = activeDockContainer();
     if (!dock || typeof mountFn !== "function") return null;
-    var sym = cleanSym((spec && spec.symbol) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "AAPL") || "AAPL";
+    var s = spec || {};
+    var sym = cleanSym(s.symbol || (dock.detailEl.getAttribute && dock.detailEl.getAttribute("data-sym")) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "AAPL") || "AAPL";
     if (dock.kind === "books" && root.DeskBooks && root.DeskBooks.openBooksDetail) {
       if (!dock.panelEl.classList.contains("on") || dock.detailEl.getAttribute("data-sym") !== sym) {
         root.DeskBooks.openBooksDetail(sym);
@@ -166,32 +321,61 @@
     }
     var host = ensureTicketHost(dock.detailEl);
     if (!host) return null;
+    var ticketNode = host.querySelector ? host.querySelector("[data-order-ticket]") : null;
+    var existingCtrl = ticketNode && root.IbkrOrderTicket && root.IbkrOrderTicket.get ? root.IbkrOrderTicket.get(ticketNode) : null;
+    var staleSym = ticketNode && ticketNode.getAttribute ? cleanSym(ticketNode.getAttribute("data-stale-sym") || "") : "";
+    var mountedSym = ticketNode && ticketNode.getAttribute ? cleanSym(ticketNode.getAttribute("data-symbol") || "") : "";
+    var isPlainResume = !!(s.resumeOnly || (!s.action && !s.secType && !s.limitPrice && !s.qty && !s.previewPayload && !s.draft));
     host.hidden = false;
-    host.innerHTML = '<div data-order-ticket data-symbol="' + esc(sym) + '" data-editable-symbol="1" data-docked="1"></div>';
-    var ticketNode = host.querySelector("[data-order-ticket]");
-    if (ticketNode) {
-      ticketNode.addEventListener("ot:drawerclose", function () { closeDockedTicket(); });
-    }
     dock.detailEl.classList.add("is-ticket-mode");
     syncModeButtons(dock.detailEl, "ticket");
-    if (root.DeskCore && root.DeskCore.pushEsc) {
-      root.DeskCore.pushEsc(ESC_ID, closeDockedTicket);
+    if (root.DeskCore && root.DeskCore.pushEsc) root.DeskCore.pushEsc(ESC_ID, closeDockedTicket);
+    if (existingCtrl && mountedSym === sym && (!staleSym || staleSym === sym) && isPlainResume) {
+      if (ticketNode.removeAttribute) ticketNode.removeAttribute("data-stale-sym");
+      else if (ticketNode.setAttribute) ticketNode.setAttribute("data-stale-sym", "");
+      if (typeof existingCtrl.setPaused === "function") existingCtrl.setPaused(false);
+      return existingCtrl;
     }
-    return mountFn(ticketNode, Object.assign({}, spec || {}, { symbol: sym }));
+    if (!ticketNode || !existingCtrl) {
+      host.innerHTML = '<div data-order-ticket data-symbol="' + esc(sym) + '" data-editable-symbol="1" data-docked="1"></div>';
+      ticketNode = host.querySelector("[data-order-ticket]");
+      if (ticketNode) {
+        ticketNode.addEventListener("ot:drawerclose", function () { closeDockedTicket(); });
+      }
+    } else {
+      if (ticketNode.removeAttribute) ticketNode.removeAttribute("data-stale-sym");
+      else if (ticketNode.setAttribute) ticketNode.setAttribute("data-stale-sym", "");
+      if (ticketNode.setAttribute) ticketNode.setAttribute("data-symbol", sym);
+      if (typeof existingCtrl.setPaused === "function") existingCtrl.setPaused(false);
+    }
+    var enriched = Object.assign(buildSeedForSymbol(sym), s, { symbol: sym, resumeOnly: false });
+    return mountFn(ticketNode, enriched);
   }
 
   function syncActiveSymbol(sym) {
-    if (!isTicketMode()) return;
     var clean = cleanSym(sym);
-    if (!clean || !root.IbkrOrderTicket || !root.IbkrOrderTicket.get) return;
+    if (!clean) return;
     var dock = activeDockContainer();
-    if (!dock || !dock.detailEl || !dock.detailEl.classList.contains("is-ticket-mode")) return;
-    var ticketNode = dock.detailEl.querySelector('[data-insp-ticket="1"] [data-order-ticket]');
-    if (!ticketNode) return;
+    if (!dock || !dock.detailEl) return;
+    patchPinnedOrdersFor(dock.detailEl, clean);
+    var ticketNode = dock.detailEl.querySelector ? dock.detailEl.querySelector('[data-insp-ticket="1"] [data-order-ticket]') : null;
+    if (!ticketNode || !root.IbkrOrderTicket || !root.IbkrOrderTicket.get) return;
     var ctrl = root.IbkrOrderTicket.get(ticketNode);
-    if (ctrl && ctrl.selectContract && cleanSym(ticketNode.getAttribute("data-symbol")) !== clean) {
+    if (!ctrl) return;
+    if (!dock.detailEl.classList.contains("is-ticket-mode")) {
+      if (cleanSym(ticketNode.getAttribute("data-symbol")) !== clean) {
+        if (ticketNode.setAttribute) ticketNode.setAttribute("data-stale-sym", clean);
+        if (typeof ctrl.setPaused === "function") ctrl.setPaused(true);
+      } else {
+        if (ticketNode.removeAttribute) ticketNode.removeAttribute("data-stale-sym");
+        else if (ticketNode.setAttribute) ticketNode.setAttribute("data-stale-sym", "");
+      }
+      return;
+    }
+    if (ctrl.selectContract && cleanSym(ticketNode.getAttribute("data-symbol")) !== clean) {
       ticketNode.setAttribute("data-symbol", clean);
-      ctrl.selectContract({ symbol: clean, secType: "STK", action: "buy" });
+      if (ticketNode.removeAttribute) ticketNode.removeAttribute("data-stale-sym");
+      ctrl.selectContract(Object.assign(buildSeedForSymbol(clean), { symbol: clean, secType: "STK", action: "buy" }));
     }
   }
 
@@ -393,6 +577,42 @@
       if (ctxState && !(ev && ev.target && ev.target.closest && ev.target.closest("#desk-ctx-menu"))) {
         closeContextMenu();
       }
+      var ordBtn = ev && ev.target && ev.target.closest ? ev.target.closest('.dh-ord-slot [data-o="ordamend"], .dh-ord-slot [data-o="ordcancel"]') : null;
+      if (ordBtn && root.IbkrTicketV7 && root.IbkrTicketV7.dispatchOpenOrderAction) {
+        ev.preventDefault();
+        var detOrd = ordBtn.closest ? ordBtn.closest(".detail") : null;
+        var symOrd = cleanSym((detOrd && detOrd.getAttribute && detOrd.getAttribute("data-sym")) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "");
+        var actOrd = ordBtn.getAttribute("data-o");
+        var keyOrd = ordBtn.getAttribute("data-ord-key") || ordBtn.getAttribute("data-idx");
+        root.IbkrTicketV7.dispatchOpenOrderAction(
+          { symbol: symOrd, openOrders: ordersForSymbol(symOrd) },
+          actOrd,
+          keyOrd,
+          function () { if (root.OrderHub && root.OrderHub.refreshSnapshot) root.OrderHub.refreshSnapshot(); }
+        );
+        return;
+      }
+      var bboBtn = ev && ev.target && ev.target.closest ? ev.target.closest("[data-bbo-pick]") : null;
+      if (bboBtn && !bboBtn.disabled) {
+        ev.preventDefault();
+        var pxVal = parseFloat(bboBtn.getAttribute("data-bbo-px") || "");
+        var pick = bboBtn.getAttribute("data-bbo-pick");
+        if (!isFinite(pxVal) || pxVal <= 0) return;
+        var detBbo = bboBtn.closest ? bboBtn.closest(".detail") : null;
+        var symBbo = cleanSym((detBbo && detBbo.getAttribute && detBbo.getAttribute("data-sym")) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "");
+        if (isTicketMode() && detBbo && detBbo.querySelector) {
+          var tNode = detBbo.querySelector('[data-insp-ticket="1"] [data-order-ticket]');
+          var tCtrl = tNode && root.IbkrOrderTicket && root.IbkrOrderTicket.get ? root.IbkrOrderTicket.get(tNode) : null;
+          if (tCtrl && typeof tCtrl.setLimitPrice === "function") {
+            tCtrl.setLimitPrice(pxVal);
+            return;
+          }
+        }
+        if (root.OrderHub && root.OrderHub.openGlobalDrawer) {
+          root.OrderHub.openGlobalDrawer({ symbol: symBbo, secType: "STK", action: pick === "ask" ? "buy" : "sell", limitPrice: pxVal });
+        }
+        return;
+      }
       var btn = ev && ev.target && ev.target.closest ? ev.target.closest("[data-insp-mode]") : null;
       if (!btn) return;
       ev.preventDefault();
@@ -402,8 +622,9 @@
         return;
       }
       if (mode === "ticket" && root.OrderHub && root.OrderHub.openGlobalDrawer) {
-        var sym = (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "";
-        root.OrderHub.openGlobalDrawer({ symbol: sym });
+        var detMode = btn.closest ? btn.closest(".detail") : null;
+        var sym = cleanSym((detMode && detMode.getAttribute && detMode.getAttribute("data-sym")) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "");
+        root.OrderHub.openGlobalDrawer({ symbol: sym, resumeOnly: true });
       }
     });
   }
@@ -415,6 +636,11 @@
     bboStripHtml: bboStripHtml,
     modeBarHtml: modeBarHtml,
     headerFooterHtml: headerFooterHtml,
+    syncHeader: syncHeader,
+    topOrdersHtml: topOrdersHtml,
+    ordersForSymbol: ordersForSymbol,
+    onSnapshot: onSnapshot,
+    ingestSymbolOpenOrders: ingestSymbolOpenOrders,
     patchBbo: patchBbo,
     canDockCurrentView: canDockCurrentView,
     isTicketMode: isTicketMode,

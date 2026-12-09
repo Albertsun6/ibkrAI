@@ -352,6 +352,8 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/order-ticket/max-qty"),
         ("POST", "/api/order-ticket/manual-order/12345/cancel-token"),
         ("POST", "/api/order-ticket/manual-order/12345/cancel"),
+        ("POST", "/api/order-ticket/manual-order/12345/amend-token"),
+        ("POST", "/api/order-ticket/manual-order/12345/amend"),
         ("POST", "/api/order-ticket/preview-record/prv_fake/dismiss"),
         ("POST", "/api/order-ticket/action-preview/apv_fake/dismiss"),
         ("POST", "/api/order-ticket/action-preview/apv_fake/commit"),

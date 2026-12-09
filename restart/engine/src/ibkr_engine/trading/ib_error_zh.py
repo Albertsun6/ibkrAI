@@ -212,6 +212,9 @@ def translate_ibkr_error(
         if code == 2109 or "outside regular trading hours attribute is ignored" in low:
             return ("warning", msg("ibkr.rth_ignored", tag=code_tag))
 
+        if code == 2161 or "limit price was capped" in low:
+            return ("warning", f"限价已被价格管理算法按监管上限截断，委托仍在挂单但可能延迟成交{code_tag}")
+
         if code == 10349 or "tif was set to day based on order preset" in low:
             return ("warning", msg("ibkr.tif_preset_day", tag=code_tag))
 
@@ -228,7 +231,7 @@ def translate_ibkr_error(
             return (ck, f"{czh}{code_tag}" if (code_tag and f"[#{code}]" not in czh) else czh)
 
         # 11. 未知英文兜底（区分警告 / 无外壳 / 默认拒单；自动脱敏记入未译收件箱）
-        warn_mode = is_warning or (code in {399, 404, 2109, 10349})
+        warn_mode = is_warning or (code in {399, 404, 2109, 2161, 10349})
         if not stripped:
             if warn_mode:
                 return ("warning", msg("ibkr.warn_bare", tag=code_tag))

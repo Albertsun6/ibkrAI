@@ -346,7 +346,7 @@
     var draftId = open.getAttribute("data-confirm-for") || "";
     var isManual = open.getAttribute("data-manual") === "1";
     var permId = Number(open.getAttribute("data-perm-id") || open.getAttribute("data-order-id") || 0);
-    if ((!draftId && !(action === "cancel" && isManual && permId > 0)) || !window.OrderModal) return;
+    if ((!draftId && !((action === "cancel" || action === "amend") && isManual && permId > 0)) || !window.OrderModal) return;
     var rawPx = open.getAttribute("data-price");
     var rawStop = open.getAttribute("data-stop-price");
     var baseInfo = {

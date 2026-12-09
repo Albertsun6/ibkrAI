@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from ibkr_engine.chat.checks import bracket_side_error, marketable_note, stop_side_error
 from ibkr_engine.clock import ET
+from ibkr_engine.order_algo import describe_algo_sheet_rows, normalize_ticket_algo
 from ibkr_engine.order_policy import GAP_WARNING_ZH, GTC_REMINDER_ZH, apply_order_policy, option_tick, round_option_limit, round_stock_limit, round_to_tick
 from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.trading.conditions import (
@@ -432,6 +433,41 @@ class PreparedTicket:
     source: str = "ticket"
     utterance: str = ""
     expected_cancel_keys: list[str] = field(default_factory=list)
+    use_price_mgmt_algo: bool | None = None
+    algo_strategy: str = ""
+    adaptive_priority: str = ""
+
+
+def _finalize_ticket_algo(prepared: PreparedTicket, data: dict[str, Any]) -> tuple[PreparedTicket | None, str]:
+    algo_cfg, algo_err = normalize_ticket_algo(
+        data, sec_type=prepared.sec_type, order_type=prepared.order_type, tif=prepared.tif,
+        outside_rth=prepared.outside_rth, has_child_legs=bool(prepared.legs) and not prepared.oca_pair,
+        oca_pair=prepared.oca_pair, intent=prepared.intent, has_conditions=bool(prepared.conditions),
+    )
+    if algo_err or algo_cfg is None:
+        return None, algo_err or "执行算法参数无效"
+    prepared.use_price_mgmt_algo = algo_cfg["use_price_mgmt_algo"]
+    prepared.algo_strategy = algo_cfg["algo_strategy"]
+    prepared.adaptive_priority = algo_cfg["adaptive_priority"]
+    sh = prepared.sheet
+    if isinstance(sh, dict):
+        next_tzh, extra_rows = describe_algo_sheet_rows(
+            order_type_zh=str(sh.get("order_type_zh") or ""), use_price_mgmt_algo=prepared.use_price_mgmt_algo,
+            algo_strategy=prepared.algo_strategy, adaptive_priority=prepared.adaptive_priority,
+            order_type=prepared.order_type, oca_pair=prepared.oca_pair,
+        )
+        sh["order_type_zh"] = next_tzh
+        sh["use_price_mgmt_algo"] = prepared.use_price_mgmt_algo
+        sh["algo_strategy"] = prepared.algo_strategy
+        sh["adaptive_priority"] = prepared.adaptive_priority
+        if extra_rows and isinstance(sh.get("rows"), list):
+            for row in sh["rows"]:
+                if isinstance(row, list) and row and row[0] == "类型":
+                    row[1] = next_tzh
+            ins = next((i + 1 for i, r in enumerate(sh["rows"]) if isinstance(r, list) and r and r[0] == "有效期"), len(sh["rows"]))
+            for offset, er in enumerate(extra_rows):
+                sh["rows"].insert(ins + offset, er)
+    return prepared, ""
 
 
 def _side(raw: Any) -> str:
@@ -1036,23 +1072,11 @@ def prepare_ticket(
                 utterance=utterance,
             )
             prepared.sheet = _sheet(
-                symbol=symbol,
-                market=market,
-                side=side,
-                intent="close",
-                qty=qty,
-                order_type=single_otype,
-                price_zh=price_zh,
-                tif=tif,
-                outside_rth=oca_outside,
-                notional=notional,
-                commission=commission,
-                legs=[],
-                warnings=warnings,
-                conditions_zh=single_conds_zh,
-                utterance=utterance,
+                symbol=symbol, market=market, side=side, intent="close", qty=qty, order_type=single_otype,
+                price_zh=price_zh, tif=tif, outside_rth=oca_outside, notional=notional, commission=commission,
+                legs=[], warnings=warnings, conditions_zh=single_conds_zh, utterance=utterance,
             )
-            return prepared, ""
+            return _finalize_ticket_algo(prepared, data)
 
         if oca_outside and sl_order_type not in {"LMT", "STP LMT"}:
             return None, "全时段止盈止损 OCA 的止损腿必须使用止损限价（STP LMT）"
@@ -1138,23 +1162,12 @@ def prepare_ticket(
             utterance=utterance,
         )
         prepared.sheet = _sheet(
-            symbol=symbol,
-            market=market,
-            side=side,
-            intent="oca_tp_sl",
-            qty=qty,
-            order_type="OCA",
-            price_zh=f"止盈 {float(tp_px):.2f} / {sl_price_zh}",
-            tif=tif,
-            outside_rth=oca_outside,
-            notional=notional,
-            commission=commission,
-            legs=legs,
-            warnings=warnings,
-            conditions_zh=all_conds_zh,
-            utterance=utterance,
+            symbol=symbol, market=market, side=side, intent="oca_tp_sl", qty=qty, order_type="OCA",
+            price_zh=f"止盈 {float(tp_px):.2f} / {sl_price_zh}", tif=tif, outside_rth=oca_outside,
+            notional=notional, commission=commission, legs=legs, warnings=warnings,
+            conditions_zh=all_conds_zh, utterance=utterance,
         )
-        return prepared, ""
+        return _finalize_ticket_algo(prepared, data)
 
     # 2) 独立平仓清场模式（flatten：忽略在途占用冻结，锁死总持仓量，提交前全撤该票全部挂单）
     if intent == "flatten":
@@ -1446,23 +1459,11 @@ def prepare_ticket(
             utterance=utterance,
         )
         prepared.sheet = _sheet(
-            symbol=symbol,
-            market=market,
-            side=side,
-            intent=intent,
-            qty=qty,
-            order_type="LMT",
-            price_zh=f"{p_px:.2f}",
-            tif=tif,
-            outside_rth=outside,
-            notional=notional,
-            commission=commission,
-            legs=legs,
-            conditions_zh=conditions_zh,
-            warnings=warnings,
-            utterance=utterance,
+            symbol=symbol, market=market, side=side, intent=intent, qty=qty, order_type="LMT",
+            price_zh=f"{p_px:.2f}", tif=tif, outside_rth=outside, notional=notional, commission=commission,
+            legs=legs, conditions_zh=conditions_zh, warnings=warnings, utterance=utterance,
         )
-        return prepared, ""
+        return _finalize_ticket_algo(prepared, data)
 
     # 4) 普通单腿单（含 LMT / MKT / STP LMT / LIT / MIT / TRAIL LIMIT / MOC / LOC + 可选云端条件）
     limit_raw = _num(data.get("limit_price"))
@@ -1635,25 +1636,13 @@ def prepare_ticket(
         utterance=utterance,
     )
     prepared.sheet = _sheet(
-        symbol=symbol,
-        market=market,
-        side=side,
-        intent=intent,
-        qty=qty,
-        order_type=order_type,
-        price_zh=price_zh,
-        tif=tif,
-        outside_rth=outside,
-        notional=notional,
-        commission=commission,
-        legs=[],
-        conditions_zh=conditions_zh,
-        warnings=warnings,
-        utterance=utterance,
+        symbol=symbol, market=market, side=side, intent=intent, qty=qty, order_type=order_type,
+        price_zh=price_zh, tif=tif, outside_rth=outside, notional=notional, commission=commission,
+        legs=[], conditions_zh=conditions_zh, warnings=warnings, utterance=utterance,
     )
     if confirmation_waived(notional):
         return None, "任何金额都要确认"
-    return prepared, ""
+    return _finalize_ticket_algo(prepared, data)
 
 
 def _policy_spec(symbol: str, order_type: str, tif: str, outside: bool, stop: float | None) -> dict[str, Any]:

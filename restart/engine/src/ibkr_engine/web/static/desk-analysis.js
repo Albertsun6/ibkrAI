@@ -616,7 +616,7 @@
     var oid = btn.getAttribute("data-oid") || "";
     var isManual = btn.getAttribute("data-manual") === "1";
     var permId = Number(btn.getAttribute("data-perm-id") || oid || 0);
-    if (!window.OrderHub || (!draftId && !(act === "cancel-order" && isManual && permId > 0))) return;
+    if (!window.OrderHub || (!draftId && !((act === "cancel-order" || act === "amend-order") && isManual && permId > 0))) return;
     var after = function () { if (sym) paintBottom(sym, ctx); };
     if (act === "veto-draft") {
       window.OrderHub.vetoDraft(draftId, { onDone: after });
@@ -632,7 +632,7 @@
       });
     } else if (act === "amend-order") {
       window.OrderHub.amendOrder({
-        draftId: draftId, orderId: oid, symbol: sym, side: side, qty: qty,
+        draftId: draftId, manual: isManual, permId: permId, orderId: oid, symbol: sym, side: side, qty: qty,
         orderType: otype || "LMT",
         secType: btn.getAttribute("data-sec-type") || "STK",
         expiry: btn.getAttribute("data-expiry") || "",
@@ -654,7 +654,8 @@
       (row.manual && Number(row.client_id || 0) === 0 && Number(row.perm_id || 0) > 0) ||
       (!row.manual && (Number(row.perm_id || 0) > 0 || Number(row.ib_order_id || 0) > 0))
     );
-    var canAmend = hasDraft && (actions ? !!actions.can_amend : (otype === "LMT" || otype === "STP LMT" || otype === "LOC"));
+    var directAmendable = !hasDraft && row.manual && row.client_id != null && row.client_id !== "" && Number(row.client_id) === 0 && Number(row.perm_id || 0) > 0 && ["LMT", "STP LMT", "STP", "LIT", "MIT", "LOC"].indexOf(otype) >= 0;
+    var canAmend = (hasDraft && (actions ? !!actions.can_amend : (otype === "LMT" || otype === "STP LMT" || otype === "LOC"))) || directAmendable;
     var canCancel = (hasDraft && (actions ? !!actions.can_cancel : true)) || directCancelable;
     if (!canAmend && !canCancel) {
       return row.manual ? '<span class="b-tag">手动单(只读)</span>' : '<span class="b-tag">--</span>';

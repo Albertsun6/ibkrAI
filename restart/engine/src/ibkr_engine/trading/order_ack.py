@@ -12,7 +12,7 @@ from ibkr_engine.trading.ib_error_zh import format_ibkr_error_zh, format_ibkr_wa
 log = logging.getLogger("ibkr_engine.order_ack")
 
 # IBKR 纯警告/提示码（不会导致报单被交易所或网关直接拒绝）。
-ORDER_WARNING_CODES = frozenset({399, 404, 434, 2109, 10349})
+ORDER_WARNING_CODES = frozenset({399, 404, 434, 2109, 2161, 10349})
 
 # 撤单成功回执码：202 = Order Canceled - reason: ...
 CANCEL_OK_CODES = frozenset({202})

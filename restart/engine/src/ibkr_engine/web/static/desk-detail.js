@@ -245,14 +245,18 @@
     var posHtml = holdingBadgeHtml(row.symbol, ctx.getPositions ? ctx.getPositions() : []);
     var head = document.getElementById("desk-detail-head");
     if (head) {
-      var bboBar = (typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.headerFooterHtml)
-        ? window.DeskInspector.headerFooterHtml(q, el.classList && el.classList.contains("is-ticket-mode") ? "ticket" : "quote")
-        : "";
-      head.innerHTML =
-        '<div class="dh-top">' + (ctx.logoHtml ? ctx.logoHtml(row) : "") + '<span class="n">' + esc(row.name || row.symbol) +
-        '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
-        '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-        (ctx.chHtml ? ctx.chHtml(q, tone) : "") + posHtml + "</div>" + bboBar;
+      var topHtml = (ctx.logoHtml ? ctx.logoHtml(row) : "") + '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span>";
+      var pxText = q.last == null ? "--" : ctx.fmtNum(q.last, 2);
+      var chText = ctx.chHtml ? ctx.chHtml(q, tone) : "";
+      if (typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.syncHeader) {
+        window.DeskInspector.syncHeader(head, {
+          symbol: row.symbol, topHtml: topHtml, pxText: pxText, tone: tone, chHtml: chText,
+          quote: q, holdingHtml: posHtml,
+          activeMode: el.classList && el.classList.contains("is-ticket-mode") ? "ticket" : "quote"
+        });
+      } else {
+        head.innerHTML = '<div class="dh-top">' + topHtml + '</div><div class="dp"><span class="px num ' + tone + '">' + esc(pxText) + "</span>" + chText + posHtml + "</div>";
+      }
     }
     var slot = document.getElementById("desk-ticket-slot");
     if (slot) {

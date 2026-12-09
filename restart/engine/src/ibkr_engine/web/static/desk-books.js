@@ -579,16 +579,17 @@
     var nonAmendable = otype === "MKT" || otype === "MOC" || otype === "MIT" || otype === "TRAIL" || otype === "TRAIL LIMIT";
     var isChildLeg = Number(row.parent_id || 0) > 0 || !!row.oca_group;
     var directCancelable = !row.draft_id && (
-      (row.manual && Number(row.client_id || 0) === 0 && Number(row.perm_id || 0) > 0)
+      (row.manual && row.client_id != null && row.client_id !== "" && Number(row.client_id) === 0 && Number(row.perm_id || 0) > 0)
       || (!row.manual && (Number(row.perm_id || 0) > 0 || Number(row.ib_order_id || 0) > 0))
     );
+    var directAmendable = !row.draft_id && row.manual && row.client_id != null && row.client_id !== "" && Number(row.client_id) === 0 && Number(row.perm_id || 0) > 0 && ["LMT", "STP LMT", "STP", "LIT", "MIT", "LOC"].indexOf(otype) >= 0;
     var canCancel = (allowed ? !!allowed.can_cancel : fallbackAct) || directCancelable;
-    var canAmend = allowed ? !!allowed.can_amend : (fallbackAct && !nonAmendable && (row.draft_state !== "FILLED" || (isChildLeg && Number(row.ib_order_id || 0) > 0)));
+    var canAmend = (allowed ? !!allowed.can_amend : (fallbackAct && !nonAmendable && (row.draft_state !== "FILLED" || (isChildLeg && Number(row.ib_order_id || 0) > 0)))) || directAmendable;
     var cancelBtn = canCancel
       ? '<button type="button" class="b-btn danger"' + common + (directCancelable ? ' data-manual="1"' : "") + ' data-action="cancel">' + esc(gT("order_lifecycle.action_cancel", "撤单")) + "</button>"
       : (allowed && allowed.cancel_reason ? '<button type="button" class="b-btn" disabled title="' + esc(allowed.cancel_reason) + '">撤单</button>' : "");
     var amendBtn = canAmend
-      ? '<button type="button" class="b-btn"' + common + ' data-action="amend">' + esc(gT("order_lifecycle.action_amend", "改价")) + "</button>"
+      ? '<button type="button" class="b-btn"' + common + (directAmendable ? ' data-manual="1"' : "") + ' data-action="amend">' + esc(gT("order_lifecycle.action_amend", "改价")) + "</button>"
       : (allowed && allowed.amend_reason && Number(row.ib_order_id || 0) > 0 ? '<button type="button" class="b-btn" disabled title="' + esc(allowed.amend_reason) + '">改价</button>' : "");
     return '<div class="draft-row-actions">' + histBtn + cancelBtn + amendBtn + "</div>";
   }
@@ -1891,6 +1892,7 @@
     if (!snap || typeof snap !== "object") return;
     if (!opts || !opts.fromHttp) wsSnapSeq += 1;
     lastSnap = snap;
+    if (typeof window !== "undefined" && window.DeskInspector && DeskInspector.onSnapshot) DeskInspector.onSnapshot(snap);
     if (!openId) return;
     var pnl = snap.pnl || {};
     var posState = posTableState();

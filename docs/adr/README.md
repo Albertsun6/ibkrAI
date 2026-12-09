@@ -63,5 +63,6 @@
 | [ADR-0013](0013-option-catalog-viewport-diff-stream-and-pacer-ledger.md) | 期权链两阶段真值目录、视口差分流与双层限流线数账本 | `Accepted` | 2026-12-07 | 支撑域（期权目录/视口流/限流账本/安全） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) 与 [ADR-0011](0011-ib-gateway-anti-deadlock-and-l7-freeze-guard.md) · 局部替代 [ADR-0012](0012-panel-readonly-websocket-and-ondemand-options.md) 期权 `one_shot` 传输 |
 | [ADR-0014](0014-full-market-largecap-highvol-scanner-and-unbiased-pool-reset.md) | 模块 1.3.2 全市场百亿高波双轨扫描与主池无偏重构架构 | `Accepted` | 2026-12-08 | 模块 1（选股 · 大盘高波）/ 行情扫描 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0011](0011-ib-gateway-anti-deadlock-and-l7-freeze-guard.md) · [ADR-0013](0013-option-catalog-viewport-diff-stream-and-pacer-ledger.md) |
 | [ADR-0015](0015-single-symbol-flatten-bind-cancel-and-ticket-v7.md) | 单标的独立平仓 `clientId=0` 受控绑定代撤与交易票据 v7 统一架构 | `Accepted` | 2026-12-09 | 模块 3（交易）/ 安全守卫 / 前端票据 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0010](0010-us-equity-23x5-and-api-contract-watchdog.md) |
+| [ADR-0016](0016-client0-manual-bind-amend-and-execution-algos.md) | TWS 手动单（`clientId=0`）受控绑定改价与 IBKR 原生执行算法（PMA / Adaptive）统一架构 | `Accepted` | 2026-12-09 | 模块 3（交易）/ 安全守卫 / 前端检视坞 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0015](0015-single-symbol-flatten-bind-cancel-and-ticket-v7.md) |
 
-> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0016`。
+> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0017`。

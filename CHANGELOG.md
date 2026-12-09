@@ -8,6 +8,16 @@
 ## [Unreleased]
 
 
+
+## [1.6.0] - 2026-12-10
+
+### Added
+- **IBKR 原生交易管理算法（PMA 价格管理算法 + 自适应限价 Adaptive）**：`STK`/`OPT` 含限价委托单默认启用 `价格管理算法`（`order.usePriceMgmtAlgo`，单笔可取消勾选且显式发 `0`，`平仓` `intent="flatten"` 默认 `False` 防止紧急平仓被 Warning `2161` 截价，支持 `#status` 默认预设）；`类型` 下拉在 `限价` 后新增 `自适应限价`（`耐心 | 正常 | 紧急` 三档紧迫度，前后端强互斥 `盘外`/`IOC`/`价格管理算法`/括号单/条件单）；`order_ack.py` 与 `ib_error_zh.py` 新增 Warning `2161` 非阻断分级与中文提示。
+- **全站 TWS（`clientId=0`）手动单原位绑定改价（`ADR-0016`）**：通过临时独立 `clientId=0` 通道 `reqOpenOrders` 绑定并仅覆盖限价/触发价（`permId` + `conId` + 方向 + 数量 + `orderType` + `90s` 一次性确认令牌五重校验，物理调用严格收口于 `safe_client.py` 与 `trading/submit.py`），顶部置顶挂单、`#orders` 订单表与 `#stock/<SYM>` 底栏挂单同步放开 `改` 入口。
+
+### Changed & Fixed
+- **右侧 `InspectorDock` 二次精修与零卡顿切换**：分页重命名为 `行情 | 交易`，采用同标的 `IbkrOrderTicket` keep-alive 与 `DeskInspector.syncHeader` 分槽位增量 DOM 补丁消除切页卡顿与 1s 刷价吞点击；现价右侧改为红蓝双行可点选带价 `卖价 / 买价`，`持仓 · 成本 · 浮盈` 下移为通栏单行条；当标的挂单（`≥1` 笔）去除外层灰框与标题、裸行置顶常驻于 `行情 | 交易` 上方（`0` 笔自动零高折叠，票据内消除重复挂单块与正股持仓条），挂单操作键升级为确定性 `data-ord-key` 防快照重排串单。
+
 ## [1.5.0] - 2026-12-09
 
 ### Added

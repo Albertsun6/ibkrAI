@@ -7,6 +7,7 @@ reqGlobalCancel 永远不放行。本文件不写下单调用。
 
 from __future__ import annotations
 
+import contextlib
 import threading
 from typing import Any
 
@@ -14,7 +15,7 @@ from ibkr_engine.constants import FORBIDDEN_SUBMIT_METHODS, WRITE_ACCESS_METHODS
 
 _GUARD_INSTALLED = False
 _PERMIT = threading.local()
-_PLACE_ACTIONS = frozenset({"whatif", "place", "amend"})
+_PLACE_ACTIONS = frozenset({"whatif", "place", "amend", "bind_amend"})
 
 
 class OrderSubmitForbidden(RuntimeError):
@@ -63,7 +64,7 @@ def permit_allows(kind: str) -> bool:
     if kind == "reqGlobalCancel":
         return action == "global_cancel" and str(getattr(permit, "channel", "") or "") == "panel"
     if kind == "reqOpenOrders":
-        return action == "bind_cancel" and str(getattr(permit, "channel", "") or "") == "panel"
+        return action in {"bind_cancel", "bind_amend"} and str(getattr(permit, "channel", "") or "") == "panel"
     return False
 
 
@@ -312,6 +313,168 @@ def bind_and_cancel_manual_orders_client0(
         return {"ok": True, "cancelled_perm_ids": acked_perms, "message": ""}
     except Exception as exc:
         return {"ok": False, "code": "exception", "message": f"clientId=0 绑定代撤异常：{exc}"}
+    finally:
+        try:
+            app.disconnect()
+        except Exception:
+            pass
+        if th is not None:
+            th.join(timeout=1.0)
+
+
+@contextlib.contextmanager
+def open_bound_manual_order_client0(
+    broker: Any,
+    *,
+    host: str,
+    port: int,
+    target_con_id: int,
+    target_perm_id: int,
+    timeout_sec: float = 3.0,
+):
+    """ADR-0016：仅在持有 panel bind_amend 凭证时短连 clientId=0 绑定并返回目标 permId 原单会话。"""
+    if not permit_allows("reqOpenOrders"):
+        raise WriteAccessForbidden("reqOpenOrders")
+    want_perm = int(target_perm_id or 0)
+    if want_perm <= 0:
+        yield {"ok": False, "code": "invalid_perm_id", "message": "缺少有效的手动单 permId"}
+        return
+
+    from ibkr_engine.trading.order_ack import _unwrap_broker, is_real_ibapi_broker
+
+    inner = _unwrap_broker(broker)
+    if not is_real_ibapi_broker(inner):
+        if bool(getattr(inner, "simulate_client0_error_326", False)):
+            yield {"ok": False, "code": "client0_conflict_326", "message": "IB Gateway 返回 Error 326（clientId=0 已被其他终端占用），无法绑定改价 TWS 手动单"}
+            return
+        reject_set = {int(x) for x in (getattr(inner, "simulate_amend_reject_perm_ids", None) or set())}
+        if want_perm in reject_set:
+            yield {"ok": False, "code": "amend_rejected", "message": f"TWS 手动单改价被拒（permId={want_perm}）"}
+            return
+        raw_orders = list(getattr(inner, "_open_orders", None) or [])
+        hit_idx = -1
+        hit_item = None
+        for idx, item in enumerate(raw_orders):
+            cid = int(getattr(item, "client_id", 0) or 0)
+            pid = int(getattr(item, "perm_id", 0) or 0)
+            ocid = int(getattr(item, "con_id", 0) or 0)
+            con_ok = target_con_id <= 0 or ocid <= 0 or ocid == int(target_con_id)
+            if cid == 0 and pid == want_perm and con_ok:
+                hit_idx = idx
+                hit_item = item
+                break
+        if hit_item is None:
+            yield {"ok": False, "code": "manual_not_bound", "message": "未找到目标 TWS 手动单，请刷新挂单后重试"}
+            return
+        bound_oid = int(getattr(hit_item, "ib_order_id", 0) or 0)
+        if bound_oid <= 0:
+            next_oid = int(getattr(inner, "_bound_next_oid", 80000) or 80000)
+            bound_oid = next_oid
+            setattr(inner, "_bound_next_oid", next_oid + 1)
+        yield {"ok": True, "is_fake": True, "inner": inner, "raw_orders": raw_orders, "hit_idx": hit_idx, "target": hit_item, "bound_oid": bound_oid}
+        return
+
+    from ibapi.client import EClient
+    from ibapi.wrapper import EWrapper
+
+    lock = threading.Lock()
+    ready_ev = threading.Event()
+    open_end_ev = threading.Event()
+    ack_ev = threading.Event()
+    state: dict[str, Any] = {"bound_oid": 0, "contract": None, "order": None, "amended": False, "ack_ok": False, "err": {}}
+
+    class _BindAmendApp(EWrapper, EClient):
+        def __init__(self) -> None:
+            EWrapper.__init__(self)
+            EClient.__init__(self, wrapper=self)
+
+        def nextValidId(self, orderId: int) -> None:  # noqa: N802
+            ready_ev.set()
+
+        def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802
+            pid = int(getattr(order, "permId", 0) or 0)
+            ocid = int(getattr(contract, "conId", 0) or 0)
+            with lock:
+                if not state["amended"]:
+                    if pid == want_perm and (target_con_id <= 0 or ocid <= 0 or ocid == int(target_con_id)):
+                        state["bound_oid"] = int(orderId)
+                        state["contract"] = contract
+                        state["order"] = order
+                elif int(orderId) == int(state["bound_oid"]):
+                    state["ack_ok"] = True
+                    ack_ev.set()
+
+        def openOrderEnd(self) -> None:  # noqa: N802
+            open_end_ev.set()
+
+        def orderStatus(self, orderId, status, *args, **kwargs) -> None:  # noqa: N802
+            st = str(status or "").strip()
+            with lock:
+                if state["amended"] and int(orderId) == int(state["bound_oid"]):
+                    if st in {"Submitted", "PreSubmitted", "PendingSubmit"}:
+                        state["ack_ok"] = True
+                        ack_ev.set()
+                    elif st in {"Filled", "Cancelled", "ApiCancelled", "Inactive"}:
+                        state["err"].setdefault("code", "order_terminal")
+                        state["err"].setdefault("message", f"手动单状态已变为 {st}，改价未生效")
+                        ack_ev.set()
+
+        def error(self, reqId, errorCode, errorString, *args, **kwargs) -> None:  # noqa: N802
+            code = int(errorCode or 0)
+            msg = str(errorString or "").strip()
+            with lock:
+                if code == 326:
+                    state["err"] = {"code": "client0_conflict_326", "message": f"IB Gateway 返回 Error 326（clientId=0 被占用）：{msg}"}
+                    ready_ev.set(); open_end_ev.set(); ack_ev.set()
+                elif code == 321:
+                    state["err"] = {"code": "readonly_321", "message": f"IB Gateway 处于只读模式（Error 321），无法改价：{msg}"}
+                    open_end_ev.set(); ack_ev.set()
+                elif state["amended"] and int(reqId) == int(state["bound_oid"]) and code in {103, 104, 105, 110, 135, 136, 161, 201, 202, 387, 463, 10147, 10148}:
+                    state["err"].setdefault("code", f"amend_err_{code}")
+                    state["err"].setdefault("message", f"手动单改价被拒（{code} {msg}）")
+                    ack_ev.set()
+
+    app = _BindAmendApp()
+    th = None
+    try:
+        app.connect(str(host or "127.0.0.1"), int(port or 4002), clientId=0)
+        th = threading.Thread(target=app.run, name="ib-client0-bind-amend", daemon=True)
+        th.start()
+        if not ready_ev.wait(timeout=max(1.5, float(timeout_sec))):
+            yield {"ok": False, "code": "connect_timeout", "message": "连接 clientId=0 超时，无法绑定改价 TWS 手动单"}
+            return
+        with lock:
+            if state["err"]:
+                yield {"ok": False, **state["err"]}
+                return
+        app.reqOpenOrders()
+        if not open_end_ev.wait(timeout=max(2.0, float(timeout_sec))):
+            yield {"ok": False, "code": "bind_timeout", "message": "等待 clientId=0 绑定手动单列表超时"}
+            return
+        with lock:
+            if state["err"]:
+                yield {"ok": False, **state["err"]}
+                return
+            if not state["bound_oid"] or state["contract"] is None or state["order"] is None:
+                yield {"ok": False, "code": "manual_not_bound", "message": "clientId=0 未匹配到目标 TWS 手动单，请刷新挂单后重试"}
+                return
+            state["amended"] = True
+
+        def _await_ack(wait_s: float = 3.0) -> dict[str, Any]:
+            if not ack_ev.wait(timeout=max(2.0, float(wait_s))):
+                return {"ok": False, "code": "amend_ack_timeout", "message": "等待 TWS 手动单改价回执超时，请刷新挂单确认"}
+            with lock:
+                if state["err"]:
+                    return {"ok": False, **state["err"]}
+                return {"ok": bool(state["ack_ok"]), "message": ""}
+
+        yield {
+            "ok": True, "is_fake": False, "app": app,
+            "bound_oid": int(state["bound_oid"]), "contract": state["contract"], "order": state["order"],
+            "await_ack": _await_ack,
+        }
+    except Exception as exc:
+        yield {"ok": False, "code": "exception", "message": f"clientId=0 绑定改价异常：{exc}"}
     finally:
         try:
             app.disconnect()
