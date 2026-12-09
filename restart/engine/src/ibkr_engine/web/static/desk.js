@@ -44,6 +44,8 @@
   var universeWatchMsg = "";
   var cmdPick = null;
   var viewKey = "";
+  var lastOriginHash = "picks";
+  var latestSnap = null;
   var suggIdx = 0;
   var suggList = [];
   var bTab = "";
@@ -268,6 +270,8 @@
       getActiveStockScope: function () { return activeStockScope; }, setActiveStockScope: function (v) { activeStockScope = v; },
       getListScope: function () { return listScope; }, setListScope: function (v) { listScope = v; },
       getViewKey: function () { return viewKey; }, setViewKey: function (v) { viewKey = v; },
+      getOriginHash: function () { return lastOriginHash || "picks"; },
+      setOriginHash: function (v) { if (v && v !== "stock") lastOriginHash = v; },
       getRowClickTimer: function () { return rowClickTimer; },
       getGridOn: function () { return gridOn; }, getGridSrc: function () { return gridSrc; },
       setGridSrc: function (v) { gridSrc = v; }, getGridCells: function () { return gridCells; },
@@ -1320,15 +1324,21 @@
   }
 
   function toggleWatch(sym) {
-    var i = watch.indexOf(sym);
+    var clean = String(sym || "").trim().toUpperCase();
+    if (!clean) return;
+    var i = watch.indexOf(clean);
     if (i >= 0) watch.splice(i, 1);
-    else watch.push(sym);
+    else watch.push(clean);
     saveJSON("desk.watch", watch);
-    fetch("/api/watchlist", {
+    if (window.DeskFollow && DeskFollow.toggleFollowSymbol) {
+      DeskFollow.toggleFollowSymbol(followState, clean, followCtx());
+      return;
+    }
+    fetch("/api/watchlist/toggle", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ symbol: sym })
+      body: JSON.stringify({ symbol: clean })
     }).catch(function () {});
     if (isListHash(hashPage())) renderList();
   }
@@ -1356,7 +1366,7 @@
       onCmdInput: function () { cmd.idx = 0; renderCmd(); }, toggleAI: toggleAI, cmdSeedChar: cmdSeedChar,
       stockSymbol: stockSymbol, visibleRows: visibleRows, getSelected: function () { return selected; },
       setSelected: function (sym) { selected = sym || ""; }, select: select, openListedStock: openListedStock,
-      hashPage: hashPage, renderBody: renderBody, renderDetail: renderDetail, visCols: visCols, cellText: cellText,
+      hashPage: hashPage, getOriginHash: function () { return lastOriginHash || "picks"; }, renderBody: renderBody, renderDetail: renderDetail, visCols: visCols, cellText: cellText,
       setDetailW: function (w) { detailW = w; }, setStockDetailW: function (w) { stockDetailW = w; },
       clampDetailPaneW: clampDetailPaneW,
       saveWidth: function (isMain) { saveJSON(isMain ? "desk.detailW" : "desk.stockDetailW", isMain ? detailW : stockDetailW); },
@@ -1452,7 +1462,7 @@
   window.DeskPanel = {
     sync: syncChrome, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
     rightPaneSymbol: rightPaneSymbol, metricsKeys: METRIC_KEYS, dash: dash, fmtPct: fmtPct, onStock: onStock,
-    onQuotes: applyQuotesPayload, onSnapshot: onSnapshot, syncFollow: applyFollowList, renderStatus: renderStatus,
+    onQuotes: applyQuotesPayload, onSnapshot: function (snap) { latestSnap = snap || latestSnap; return onSnapshot(snap); }, latestSnapshot: function () { return latestSnap; }, syncFollow: applyFollowList, renderStatus: renderStatus,
     onTicketCommitted: onTicketCommitted, mountSharedDetail: mountSharedDetail, previewSharedDetail: previewSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
     updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI,
     isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },

@@ -136,8 +136,8 @@ def test_longbridge_blocks_use_real_numbers_or_dash():
 
 
 def test_detail_panel_wires_layout_and_releases_watch():
-    assert 'src="/static/desk-longbridge.js"' in HTML
-    assert HTML.index("desk-longbridge.js") < HTML.index('src="/static/desk.js"')
+    assert 'src="/static/desk-longbridge.js' in HTML
+    assert HTML.index("desk-longbridge.js") < HTML.index('src="/static/desk.js')
     assert 'id="desk-detail-facts"' in HTML
     assert "DeskLongbridge.factsHtml" in DESK
     assert "DeskLongbridge.marketHtml" in DESK

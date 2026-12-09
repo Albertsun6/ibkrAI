@@ -256,7 +256,7 @@
     });
     var sHead = $("s-head");
     if (sHead) sHead.addEventListener("click", function (event) {
-      if (event.target.closest("#s-back")) { location.hash = "picks"; return; }
+      if (event.target.closest("#s-back")) { location.hash = (ctx.getOriginHash && ctx.getOriginHash()) || "picks"; return; }
       var star = event.target.closest("[data-follow-toggle]");
       if (star) { ctx.toggleFollowSymbol(star.getAttribute("data-follow-toggle")); }
     });
@@ -361,11 +361,6 @@
       var suggBox = $("desk-sugg");
       if (suggBox && !event.target.closest("#desk-q") && !event.target.closest("#desk-sugg")) suggBox.classList.remove("on");
     });
-    window.addEventListener("beforeinput", function (event) {
-      if (event.target === $("cmdq")) return;
-      if (!/^[\/、]$/.test(event.data || "")) return;
-      if (ctx.typing(event.target)) { event.preventDefault(); ctx.openCmd(); }
-    }, true);
     var cmdq = $("cmdq");
     if (cmdq) cmdq.addEventListener("input", ctx.onCmdInput);
     var ai = $("btn-ai");
@@ -451,6 +446,7 @@
     }
     var id = ctx.hashPage();
     var sym = ctx.stockSymbol();
+    if (!sym && id && ctx.setOriginHash) ctx.setOriginHash(id);
     var list = ctx.isListHash(id) && !sym;
     var screener = id === "screener";
     var books = ctx.isBooksHash(id) && !sym;

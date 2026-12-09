@@ -264,7 +264,7 @@
       return window.IbkrTicketV7.tifRthRowHtml(state, rowFn, isOca, isBracket);
     }
     var rthAllowed = state.secType === "STK" && (isOca || state.type === "LMT" || state.type === "STP LMT") && state.tif !== "IOC";
-    var sel = '<select data-f="tif"><option value="DAY"' + (state.tif === "DAY" ? " selected" : "") + '>当日 DAY</option><option value="GTC"' + (state.tif === "GTC" ? " selected" : "") + '>撤前 GTC</option><option value="GTD"' + (state.tif === "GTD" ? " selected" : "") + '>指定 GTD</option><option value="IOC"' + (state.tif === "IOC" ? " selected" : "") + '>即成 IOC</option></select>';
+    var sel = '<select data-f="tif"><option value="DAY"' + (state.tif === "DAY" ? " selected" : "") + '>当日</option><option value="GTC"' + (state.tif === "GTC" ? " selected" : "") + '>撤前有效</option><option value="GTD"' + (state.tif === "GTD" ? " selected" : "") + '>指定日期</option><option value="IOC"' + (state.tif === "IOC" ? " selected" : "") + '>即成剩撤</option></select>';
     var chk = '<label class="ock rth-chk' + (rthAllowed ? "" : " dis") + '"><input type="checkbox" data-f="rth"' + (rthAllowed && state.rth ? " checked" : "") + (rthAllowed ? "" : " disabled") + ">盘外</label>";
     return rowFn("有效期", '<div class="tif-row">' + sel + chk + "</div>");
   }

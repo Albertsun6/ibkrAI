@@ -42,7 +42,9 @@ html[data-page="place"] #vBooks { display: flex; }
   height: auto;
   flex-direction: column;
 }
-.desk-body .banners { display: none !important; }
+.desk-body .banners:empty { display: none; }
+.desk-body .banners { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px; background: var(--c-head); border-bottom: 1px solid var(--c-head-line); flex: none; }
+.desk-body .banners .warnbar { margin: 0; padding: 3px 8px; border-radius: var(--r-sm); font-size: var(--fs-sm); line-height: 1.4; color: var(--c-warn); background: var(--c-down-bg); border: 1px solid var(--c-border); }
 
 /* 旧顶栏交易导航下线。退出、主题、消息占右列，跟左列同一行，中间留空隙。 */
 .desk-body header.top {
@@ -3389,3 +3391,54 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
   order: 6;
   flex: 0 0 auto;
 }
+
+/* Wave 1: 右侧无遮挡检视与内嵌交易坞 InspectorDock */
+.dh-bbo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: var(--c-head);
+  border: 1px solid var(--c-line);
+  font-size: var(--fs-sm);
+}
+.dh-bbo-i { display: inline-flex; align-items: baseline; gap: 4px; }
+.dh-bbo-i .k, .dh-bbo-i .sz { color: var(--c-text-2); }
+.insp-mode-bar {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--c-seg);
+  border: 1px solid var(--c-line);
+}
+.insp-mbtn {
+  flex: 1 1 0;
+  height: 24px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-sm);
+  color: var(--c-text-2);
+  font-weight: var(--fw-medium);
+}
+.insp-mbtn.on {
+  background: var(--c-brand);
+  color: #fff;
+}
+.insp-ticket-host {
+  padding: 6px 10px 12px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.detail.is-ticket-mode #desk-ticket-slot,
+.detail.is-ticket-mode #desk-detail-facts,
+.detail.is-ticket-mode #desk-dtabs,
+.detail.is-ticket-mode #desk-detail-body,
+.detail.is-ticket-mode #s-ticket,
+.detail.is-ticket-mode > .dscroll { display: none; }
+#detail.is-ticket-mode .dscroll { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+#detail.is-ticket-mode .dh { flex: none; position: sticky; top: 0; z-index: 5; background: var(--c-bg); }

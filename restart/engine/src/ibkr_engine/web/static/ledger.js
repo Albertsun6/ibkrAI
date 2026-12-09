@@ -309,6 +309,7 @@
         '<button type="button" class="' + (activeTab === "positions" ? "on" : "") + '" data-lg-tab="positions">当前持仓' + (openCount > 0 ? " " + openCount : "") + "</button>" +
         '<button type="button" class="' + (activeTab === "attr" ? "on" : "") + '" data-lg-tab="attr">按股票汇总</button>' +
         '<button type="button" class="' + (activeTab === "fills" ? "on" : "") + '" data-lg-tab="fills">成交记录</button>' +
+        '<button type="button" class="' + (activeTab === "nav" ? "on" : "") + '" data-lg-tab="nav">净值曲线</button>' +
       "</div>" +
       dateControls +
       '<input type="search" class="pr-sym" data-sb-sym placeholder="代码/名称" value="' + esc(symbolFilter) + '">' +
@@ -752,7 +753,10 @@
     }
 
     var body = "";
-    if (activeTab === "fills") body = renderFillsTab();
+    var hist = document.getElementById("history-panel");
+    if (hist) hist.hidden = activeTab !== "nav";
+    if (activeTab === "nav") body = "";
+    else if (activeTab === "fills") body = renderFillsTab();
     else if (activeTab === "positions") body = renderPositionsTab();
     else if (activeTab === "attr") body = renderAttrTab();
     else body = renderDetailTab();
@@ -1164,6 +1168,7 @@
     if (h.indexOf("tab=fills") >= 0) activeTab = "fills";
     else if (h.indexOf("tab=positions") >= 0 || h.indexOf("tab=lots") >= 0) activeTab = "positions";
     else if (h.indexOf("tab=attr") >= 0) activeTab = "attr";
+    else if (h.indexOf("tab=nav") >= 0) activeTab = "nav";
     else if (h === "#returns" || h.indexOf("tab=pnl") >= 0) activeTab = "pnl";
   }
 
@@ -1188,6 +1193,7 @@
   }
 
   root.LedgerPage = { refresh: loadSubbook, boot: boot };
+  root.LedgerBoard = { load: function () { return loadSubbook(); }, refresh: loadSubbook };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })(typeof window !== "undefined" ? window : this);

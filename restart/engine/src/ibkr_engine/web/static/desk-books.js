@@ -1251,7 +1251,7 @@
     var csvBtn = $("books-csv");
     var sideBtn = $("books-side-btn");
     var configurableCols = openId === "positions" || (openId === "orders" && ordMode === "active");
-    var exportable = openId === "positions" || openId === "orders";
+    var exportable = openId === "positions" || (openId === "orders" && ordMode !== "archive");
     var hasDrawer = openId === "positions" || openId === "orders";
     if (colsBtn) colsBtn.hidden = !configurableCols;
     if (csvBtn) csvBtn.hidden = !exportable;
@@ -1482,12 +1482,14 @@
     side.classList.add("on");
     if (split) split.hidden = false;
     DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, buildPositionSeed(clean));
+    if (window.DeskCore && DeskCore.pushEsc) DeskCore.pushEsc("books-side", closeBooksDetail);
     syncToolbar();
     syncLines();
     paintBooksSelection(clean);
   }
 
   function closeBooksDetail() {
+    if (window.DeskCore && DeskCore.popEsc) DeskCore.popEsc("books-side");
     posDetailOpen = false;
     posDetailSym = "";
     var side = $("books-side");
@@ -1685,6 +1687,26 @@
   }
 
   function exportCurrentCsv() {
+    var engine = dt();
+    var stamp = new Date().toISOString().slice(0, 10);
+    if (openId === "orders" && ordMode === "fills") {
+      if (!engine || !engine.exportCsv) return;
+      var qf = String(query || "").trim().toUpperCase();
+      var fillRows = (executions || []).filter(function (r) {
+        return !qf || String(r.symbol || "").toUpperCase().indexOf(qf) >= 0 || String(r.contract_desc || "").toUpperCase().indexOf(qf) >= 0;
+      });
+      var fillCols = [
+        { k: "time", t: "时间", csv: function (r) { return r.time || r.exec_time || ""; } },
+        { k: "symbol", t: "代码", csv: function (r) { return r.symbol || ""; } },
+        { k: "side", t: "方向", csv: function (r) { return r.side_zh || r.side || ""; } },
+        { k: "qty", t: "数量", csv: function (r) { return r.qty == null ? "" : String(r.qty); } },
+        { k: "price", t: "成交价", csv: function (r) { return r.price == null ? "" : String(r.price); } },
+        { k: "commission", t: "佣金", csv: function (r) { return r.commission == null ? "" : String(r.commission); } },
+        { k: "order_id", t: "单号", csv: function (r) { return r.ib_order_id || r.perm_id || ""; } }
+      ];
+      engine.exportCsv("hetian-fills-" + stamp + ".csv", fillCols, fillRows, null);
+      return;
+    }
     if (openId === "orders" && ordMode === "archive") {
       var dlUrl = "/api/orders/archive.csv?status=" + encodeURIComponent(ordArchiveStatus || "")
         + "&source=" + encodeURIComponent(ordArchiveSource || "")
@@ -1698,12 +1720,10 @@
       document.body.removeChild(link);
       return;
     }
-    var engine = dt();
     if (!engine || !schemaFor(openId)) return;
     var cols = columns().filter(function (c) { return c.k !== "act"; });
     var rows = sorted(filtered(source()));
     var tot = openId === "positions" && rows.length ? positionTotal(rows) : null;
-    var stamp = new Date().toISOString().slice(0, 10);
     engine.exportCsv("hetian-" + openId + "-" + stamp + ".csv", cols, rows, tot);
   }
 

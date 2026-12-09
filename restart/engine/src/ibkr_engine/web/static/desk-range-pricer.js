@@ -215,7 +215,10 @@
          '<input type="number" step="0.01" min="0.01" placeholder="保护卖限(必填)" class="rp-slin" data-rp-sl="und_lmt" value="' + esc(slVals.und_lmt != null ? slVals.und_lmt : "") + '">' +
          '<button type="button" class="rp-btn primary" data-rp-order="' + esc(primaryPlan) + '" data-rp-with-sl="und_lmt" data-rp-plan="' + esc(planId) + '" data-rp-cid="' + esc(best.candidate_id) + '" data-rp-qty="' + esc(best.qty) + '">带正股止损预览</button>');
     var slWarnTip = slMode === "opt_stp" ? '<div class="rp-warn">注意：期权 STP LMT 触发易受 0DTE 宽价差针刺影响</div>' : "";
-    var drawerBtn = '<button type="button" class="rp-btn" data-rp-drawer="1" data-rp-sym="' + esc(best.symbol) + '" data-rp-exp="' + esc(best.expiry) + '" data-rp-st="' + esc(best.strike) + '" data-rp-rt="' + esc(best.right) + '" data-rp-px="' + esc(best.buy_price) + '">' + esc(gT("order_ticket.bring_to_ticket", "带入下单")) + "</button>";
+    var trigOp = trig && trig.op ? String(trig.op) : (res && res.trigger_op ? String(res.trigger_op) : "");
+    var trigPx = trig && trig.price != null ? trig.price : (res && res.trigger_price != null ? res.trigger_price : "");
+    var tpPx = sellShow != null && isFinite(Number(sellShow)) && Number(sellShow) > 0 ? Number(sellShow).toFixed(2) : "";
+    var drawerBtn = '<button type="button" class="rp-btn" data-rp-drawer="1" data-rp-sym="' + esc(best.symbol) + '" data-rp-exp="' + esc(best.expiry) + '" data-rp-st="' + esc(best.strike) + '" data-rp-rt="' + esc(best.right) + '" data-rp-px="' + esc(best.buy_price) + '" data-rp-qty="' + esc(best.qty || 1) + '" data-rp-trig-op="' + esc(trigOp) + '" data-rp-trig-px="' + esc(trigPx) + '" data-rp-tp="' + esc(tpPx) + '">' + esc(gT("order_ticket.bring_to_ticket", "带入下单")) + "</button>";
     var actBtns = trig
       ? ('<button type="button" class="rp-btn primary" data-rp-order="conditional_bracket" data-rp-plan="' + esc(planId) + '" data-rp-cid="' + esc(best.candidate_id) + '" data-rp-qty="' + esc(best.qty) + '">' + esc(gT("order_ticket.preview_cond_bracket", "预览联单")) + "</button>" +
          '<button type="button" class="rp-btn" data-rp-order="conditional_entry" data-rp-plan="' + esc(planId) + '" data-rp-cid="' + esc(best.candidate_id) + '" data-rp-qty="' + esc(best.qty) + '">仅条件买</button>' +
@@ -371,15 +374,24 @@
         }
         var drBtn = e.target.closest("[data-rp-drawer]");
         if (drBtn && root.OrderHub && root.OrderHub.openGlobalDrawer) {
+          var drTrigPx = Number(drBtn.getAttribute("data-rp-trig-px") || 0);
+          var drTrigOp = drBtn.getAttribute("data-rp-trig-op") || "";
+          var drTpPx = Number(drBtn.getAttribute("data-rp-tp") || 0);
           root.OrderHub.openGlobalDrawer({
             symbol: drBtn.getAttribute("data-rp-sym") || "",
             secType: "OPT",
             expiry: drBtn.getAttribute("data-rp-exp") || "",
             strike: Number(drBtn.getAttribute("data-rp-st") || 0),
             right: drBtn.getAttribute("data-rp-rt") || "C",
+            qty: Number(drBtn.getAttribute("data-rp-qty") || 1) || 1,
             action: "buy",
             side: "buy",
-            limitPrice: Number(drBtn.getAttribute("data-rp-px") || 0) || undefined
+            limitPrice: Number(drBtn.getAttribute("data-rp-px") || 0) || undefined,
+            undTrigOn: drTrigPx > 0,
+            undTrigOp: drTrigOp === "le" ? "le" : "ge",
+            undTrigPx: drTrigPx > 0 ? drTrigPx : undefined,
+            tp: drTpPx > 0,
+            tpPx: drTpPx > 0 ? drTpPx : undefined
           });
           return;
         }

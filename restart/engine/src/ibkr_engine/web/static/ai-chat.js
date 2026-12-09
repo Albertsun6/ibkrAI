@@ -972,8 +972,9 @@
 
     if (act.select_op_id && root.LedgerBoard && root.LedgerBoard.selectOp) {
       root.LedgerBoard.selectOp(act.select_op_id);
-    } else if (ref.indexOf("reports") >= 0 && root.LedgerBoard && root.LedgerBoard.load) {
-      root.LedgerBoard.load(true);
+    } else if (ref.indexOf("reports") >= 0) {
+      if (root.LedgerPage && root.LedgerPage.refresh) root.LedgerPage.refresh();
+      else if (root.LedgerBoard && root.LedgerBoard.load) root.LedgerBoard.load(true);
     }
 
     if (
@@ -1574,6 +1575,13 @@
       }
     } catch (_e) {}
     if (!mask.hidden) {
+      if (root.DeskCore && root.DeskCore.pushEsc) {
+        root.DeskCore.pushEsc("ai-dock", function () {
+          var closeEl = $("ai-close");
+          if (closeEl && closeEl.click) closeEl.click();
+          else { mask.hidden = true; if (root.DeskCore.popEsc) root.DeskCore.popEsc("ai-dock"); }
+        });
+      }
       onOpen();
     }
   }
@@ -1654,6 +1662,7 @@
         showSheet(false);
         var mask = $("ai-mask");
         if (mask) mask.hidden = true;
+        if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-dock");
         try { localStorage.setItem("desk.aiOpen", "0"); } catch (_e) {}
         var btn = $("btn-ai");
         if (btn) btn.classList.remove("on");

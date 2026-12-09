@@ -79,6 +79,7 @@
   function closeGlobalDrawer() {
     hubEpoch += 1;
     if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(ESC_ID);
+    if (root.DeskInspector && root.DeskInspector.closeDockedTicket) root.DeskInspector.closeDockedTicket();
     if (typeof document === "undefined") return;
     var mask = document.getElementById(DRAWER_MASK_ID);
     var drawer = document.getElementById(DRAWER_ID);
@@ -87,7 +88,10 @@
       drawer.classList.remove("on");
       drawer.innerHTML = "";
     }
-    if (mask) mask.classList.remove("on");
+    if (mask) {
+      mask.classList.remove("on");
+      mask.classList.remove("is-light");
+    }
   }
 
   function currentDetailSymbol() {
@@ -137,10 +141,21 @@
   }
 
   function openGlobalDrawer(spec) {
+    var s = spec || {};
+    if (!s.forceFloating && root.DeskInspector && root.DeskInspector.canDockCurrentView && root.DeskInspector.canDockCurrentView()) {
+      var oldMask = typeof document !== "undefined" ? document.getElementById(DRAWER_MASK_ID) : null;
+      var oldDrawer = typeof document !== "undefined" ? document.getElementById(DRAWER_ID) : null;
+      if (oldDrawer) { destroyTicketIn(oldDrawer); oldDrawer.classList.remove("on"); oldDrawer.innerHTML = ""; }
+      if (oldMask) { oldMask.classList.remove("on"); oldMask.classList.remove("is-light"); }
+      if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(ESC_ID);
+      hubEpoch += 1;
+      var dockSym = cleanSym(s.symbol || activeContextSymbol() || "AAPL") || "AAPL";
+      return root.DeskInspector.openDockedTicket(Object.assign({}, s, { symbol: dockSym }), mountTicketInto);
+    }
     var dom = ensureDrawerDom();
     if (!dom) return null;
     hubEpoch += 1;
-    var sym = cleanSym((spec && spec.symbol) || activeContextSymbol() || "AAPL") || "AAPL";
+    var sym = cleanSym(s.symbol || activeContextSymbol() || "AAPL") || "AAPL";
     destroyTicketIn(dom.drawer);
     dom.drawer.innerHTML =
       '<div class="ot-drawer-body"><div data-order-ticket data-symbol="' + esc(sym) +
@@ -150,11 +165,12 @@
       host.addEventListener("ot:drawerclose", function () { closeGlobalDrawer(); });
     }
     dom.mask.classList.add("on");
+    dom.mask.classList.add("is-light");
     dom.drawer.classList.add("on");
     if (root.DeskCore && root.DeskCore.pushEsc) {
       root.DeskCore.pushEsc(ESC_ID, closeGlobalDrawer);
     }
-    return mountTicketInto(host, Object.assign({}, spec || {}, { symbol: sym }));
+    return mountTicketInto(host, Object.assign({}, s, { symbol: sym }));
   }
 
   function openTicket(spec) {
@@ -173,6 +189,10 @@
   }
 
   function toggleQuickDrawer() {
+    if (root.DeskInspector && root.DeskInspector.isTicketMode && root.DeskInspector.isTicketMode()) {
+      root.DeskInspector.closeDockedTicket();
+      return;
+    }
     var drawer = typeof document !== "undefined" ? document.getElementById(DRAWER_ID) : null;
     if (drawer && drawer.classList.contains("on")) {
       closeGlobalDrawer();
@@ -256,6 +276,9 @@
 
   function onPageSwitch(pageId) {
     if (typeof document === "undefined") return;
+    if (pageId !== "stock" && pageId !== "picks" && pageId !== "desk" && pageId !== "positions" && pageId !== "orders") {
+      if (root.DeskInspector && root.DeskInspector.closeDockedTicket) root.DeskInspector.closeDockedTicket();
+    }
     if (pageId !== "stock") {
       destroyTicketIn(document.getElementById("s-ticket"));
       destroyTicketIn(document.getElementById("sd-ticket-box"));

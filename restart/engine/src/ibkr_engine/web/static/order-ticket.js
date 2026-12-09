@@ -531,18 +531,9 @@
     }
 
     function condHtml() {
-      const condDis = state.type === "OCA";
-      const rows = condDis ? "" : state.conds.map((row, i) => {
-        const conjSel = i > 0 ? `<select data-f="cconj" data-i="${i}"><option value="and"${row.conj !== "or" ? " selected" : ""}>且</option><option value="or"${row.conj === "or" ? " selected" : ""}>或</option></select>` : "";
-        const kindSel = `<select data-f="ck" data-i="${i}">${COND_KINDS.map(([k, lb]) => `<option value="${k}"${row.k === k ? " selected" : ""}>${lb}</option>`).join("")}</select>`;
-        const opSel = row.k === "time" ? "" : `<select data-f="cop" data-i="${i}">${COND_OPS.map(([k, lb]) => `<option value="${k}"${row.op === k ? " selected" : ""}>${lb}</option>`).join("")}</select>`;
-        const valHtml = row.k === "time"
-          ? `<input class="otime" data-f="cv" data-i="${i}" type="datetime-local" value="${esc(row.v || "")}">`
-          : `<div class="ostep"><button type="button" data-o="cdec" data-i="${i}">−</button><input class="num" data-f="cv" data-i="${i}" value="${esc(row.k === "vol" ? String(Math.max(0, Math.round(Number(row.v) || 0))) : f2(row.v))}" inputmode="decimal" autocomplete="off"><button type="button" data-o="cinc" data-i="${i}">+</button></div>${(row.k === "pct" || row.k === "margin") ? `<span class="otunit">%</span>` : ""}`;
-        return `<div class="otcondrow">${conjSel}${kindSel}${opSel}${valHtml}<button type="button" class="otcrm" data-o="rmcond" data-i="${i}">删除</button></div>`;
-      }).join("");
-      const opts = !condDis && state.conds.length ? `<div class="otcondopts"><label class="ock"><input type="checkbox" data-f="condCancel"${state.condCancel ? " checked" : ""}>满足撤单</label><label class="ock"><input type="checkbox" data-f="condRth"${state.condIgnoreRth ? " checked" : ""}>含盘外</label></div>` : "";
-      return `<div class="otconds">${rows}${opts}<button type="button" class="oadd" data-o="addcond"${condDis ? " disabled" : ""}>＋ 添加</button></div>`;
+      if (v7() && v7().condHtml) return v7().condHtml(state, COND_KINDS, COND_OPS, f2);
+      const d = state.type === "OCA", rows = d ? "" : state.conds.map((row, i) => `<div class="otcondrow">${i > 0 ? `<select data-f="cconj" data-i="${i}"><option value="and"${row.conj !== "or" ? " selected" : ""}>且</option><option value="or"${row.conj === "or" ? " selected" : ""}>或</option></select>` : ""}<select data-f="ck" data-i="${i}">${COND_KINDS.map(([k, lb]) => `<option value="${k}"${row.k === k ? " selected" : ""}>${lb}</option>`).join("")}</select>${row.k === "time" ? "" : `<select data-f="cop" data-i="${i}">${COND_OPS.map(([k, lb]) => `<option value="${k}"${row.op === k ? " selected" : ""}>${lb}</option>`).join("")}</select>`}${row.k === "time" ? `<input class="otime" data-f="cv" data-i="${i}" type="datetime-local" value="${esc(row.v || "")}">` : `<div class="ostep"><button type="button" data-o="cdec" data-i="${i}">−</button><input class="num" data-f="cv" data-i="${i}" value="${esc(row.k === "vol" ? String(Math.max(0, Math.round(Number(row.v) || 0))) : f2(row.v))}" inputmode="decimal" autocomplete="off"><button type="button" data-o="cinc" data-i="${i}">+</button></div>${(row.k === "pct" || row.k === "margin") ? `<span class="otunit">%</span>` : ""}`}<button type="button" class="otcrm" data-o="rmcond" data-i="${i}">删除</button></div>`).join("");
+      return `<div class="otconds">${rows}${!d && state.conds.length ? `<div class="otcondopts"><label class="ock"><input type="checkbox" data-f="condCancel"${state.condCancel ? " checked" : ""}>满足撤单</label><label class="ock"><input type="checkbox" data-f="condRth"${state.condIgnoreRth ? " checked" : ""}>含盘外</label></div>` : ""}<button type="button" class="oadd" data-o="addcond"${d ? " disabled" : ""}>＋ 添加</button></div>`;
     }
 
     function closingDir() {
@@ -608,7 +599,7 @@
       const envTag = !isDesk && state.accountMode !== "live" ? `<span class="otenv paper">模拟盘</span>` : "";
       const rangeBtn = state.secType === "OPT" ? `<button type="button" class="otvbtn${state.rangeOpen ? " on" : ""}" data-o="rangetoggle">区间选权</button>` : "";
       const topBar = headerHtml()
-        + `<div class="otbar"><div class="otbar-l">${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">正股</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div></div><div class="otbar-r">${envTag}${rangeBtn}<button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="语音下单">🎙</button></div></div>`;
+        + `<div class="otbar"><div class="otbar-l">${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">正股</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div></div><div class="otbar-r">${envTag}${rangeBtn}<button type="button" class="otvbtn" data-o="openpresets" title="交易默认预设">⚙</button><button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="语音/口令解析">🎙</button></div></div>`;
       const voiceBar = state.voiceOpen
         ? `<div class="otvoice"><div class="otvrow"><input class="otvin" data-f="voiceText" value="${esc(state.voiceText)}" placeholder="输入口令或点击麦克风识别" autocomplete="off"><button type="button" class="otvgo" data-o="vparse">解析</button></div>${state.voiceMsg ? `<div class="otvmsg">${esc(state.voiceMsg)}</div>` : ""}</div>`
         : "";
@@ -779,19 +770,20 @@
           state.qty = Number(state.roll.leg1Filled); render(); toast("展期第 2 腿数量不得超过第 1 腿实际成交数量"); return;
         }
       }
+      const myEpoch = formEpoch, mySym = state.symbol;
       state.busy = true;
       try {
         const bodyPayload = payload();
         const out = await post("/api/order-ticket/preview", bodyPayload);
-        if (destroyed) return;
+        if (destroyed || myEpoch !== formEpoch || state.symbol !== mySym) return;
         if (!out.ok || !out.sheet) { toast(out.message || "无法生成下单预览", "error"); return; }
         state.previewId = String(out.preview_id || "");
         const frozen = Object.assign({}, out.canonical_payload || bodyPayload, state.previewId ? { preview_id: state.previewId } : {});
         dispatchModalPreview(out.sheet, frozen, { previewMode: mode === "preview", aiInitiated: false });
       } catch (_err) {
-        toast("预览失败", "error");
+        if (myEpoch === formEpoch && state.symbol === mySym) toast("预览失败", "error");
       } finally {
-        state.busy = false;
+        if (myEpoch === formEpoch) state.busy = false;
       }
     }
 
@@ -864,7 +856,7 @@
     function switchSymbol(rawSym) {
       const nextSym = String(rawSym || "").trim().toUpperCase();
       if (!nextSym || nextSym === state.symbol) return;
-      formEpoch += 1; invalidatePreview();
+      formEpoch += 1; state.busy = false; invalidatePreview();
       state.symbol = nextSym; state.optExpiry = ""; state.optStrike = 0; state.optConId = 0;
       state.openOrders = []; state.maxActive = false; state.maxBusy = false; state.maxHint = ""; state.maxCache = null;
       state.rangeDraft = null; state.rangeResult = null;
@@ -879,9 +871,12 @@
       const nextSec = String(spec.secType || "STK").toUpperCase() === "OPT" ? "OPT" : "STK";
       const action = String(spec.action || "row").toLowerCase();
       const symChanged = nextSym !== state.symbol;
-      formEpoch += 1; invalidatePreview();
+      formEpoch += 1; state.busy = false; invalidatePreview();
       Object.assign(state, { symbol: nextSym, secType: nextSec, open: true, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, voiceMsg: "", voiceSource: "ticket", utterance: "" });
       if (symChanged) { state.rangeDraft = null; state.rangeResult = null; clearSymbolQuotes(); }
+      if (spec.undTrigOn && Number(spec.undTrigPx || 0) > 0) Object.assign(state, { undTrigOn: true, undTrigOp: spec.undTrigOp === "le" ? "le" : "ge", undTrigPx: r2(Number(spec.undTrigPx)) });
+      if (spec.tp && Number(spec.tpPx || 0) > 0) Object.assign(state, { tp: true, tpPx: r2(Number(spec.tpPx)), tpslOpen: true });
+      if (spec.sl && Number(spec.slPx || 0) > 0) Object.assign(state, { sl: true, slPx: r2(Number(spec.slPx)), slLmt: r2(Number(spec.slLmt || spec.slPx)), tpslOpen: true });
       if (spec.name) state.name = String(spec.name);
       state.position = spec.position ? { qty: Number(spec.position.qty || 0), avg: Number(spec.position.avg || 0), pnl: Number(spec.position.pnl || 0), sec_type: nextSec, multiplier: Number(spec.position.multiplier || (nextSec === "OPT" ? 100 : 1)) } : null;
       const mktPx = Number(spec.marketPrice || 0);
@@ -954,23 +949,23 @@
         }
       } else if (k === "openwidechain") {
         const sym = state.symbol, exp = state.optExpiry, st = state.optStrike;
-        if (root.dataset.drawer === "1" && typeof window !== "undefined" && window.OrderHub && window.OrderHub.closeGlobalDrawer) {
+        if (root.dataset.drawer === "1" && root.dataset.docked !== "1" && typeof window !== "undefined" && window.OrderHub && window.OrderHub.closeGlobalDrawer) {
           window.OrderHub.closeGlobalDrawer();
         }
         if (typeof window !== "undefined" && window.DeskOptions && window.DeskOptions.openStockChain) {
           window.DeskOptions.openStockChain(sym, { expiry: exp, centerStrike: st });
         }
         return;
+      } else if (k === "openpresets") {
+        if (root.dataset.drawer === "1" && typeof window !== "undefined" && window.OrderHub && window.OrderHub.closeGlobalDrawer) window.OrderHub.closeGlobalDrawer();
+        if (typeof location !== "undefined") location.hash = "status";
+        setTimeout(() => { const box = typeof document !== "undefined" && document.getElementById("order-presets-box"); if (box && box.scrollIntoView) box.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
+        return;
       } else if (k === "pickcon") { state.optConId = Number(b.dataset.cid || 0); state.optAmbiguous = false; scheduleContext({ seedMode: "default" }, 500); return; }
       else if (k === "optrefresh") { if (ctxDebounceTimer) { clearTimeout(ctxDebounceTimer); ctxDebounceTimer = null; } loadContext({ seedMode: "none", quiet: true }); return; }
       else if (k === "rangetoggle") state.rangeOpen = !state.rangeOpen;
       else if (k === "vtoggle") {
-        if (typeof window !== "undefined" && window.VoicePTT && typeof window.VoicePTT.start === "function") {
-          const sym = state.symbol;
-          if (root.dataset.drawer === "1" && window.OrderHub && window.OrderHub.closeGlobalDrawer) window.OrderHub.closeGlobalDrawer();
-          window.VoicePTT.start({ viaKey: false, symbol: sym });
-          return;
-        }
+        if (root.dataset.docked !== "1" && typeof window !== "undefined" && window.VoicePTT && window.VoicePTT.start) { if (root.dataset.drawer === "1" && window.OrderHub && window.OrderHub.closeGlobalDrawer) window.OrderHub.closeGlobalDrawer(); window.VoicePTT.start({ viaKey: false, symbol: state.symbol }); return; }
         state.voiceOpen = !state.voiceOpen;
       }
       else if (k === "vparse") { onVoiceParse(); return; }

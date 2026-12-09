@@ -224,7 +224,9 @@
         }
       }
       var onStockPage = !!ctx.stockSymbol();
+      var onListPage = ctx.isListHash ? ctx.isListHash(ctx.hashPage()) : true;
       if (key === "ArrowDown" || key === "ArrowUp") {
+        if (!onStockPage && !onListPage) return;
         var list = ctx.visibleRows();
         if (!list.length) return;
         var current = onStockPage ? ctx.stockSymbol() : ctx.getSelected();
@@ -240,10 +242,11 @@
         }
         event.preventDefault();
       }
-      if (key === "Enter" && ctx.getSelected() && !onStockPage) ctx.openListedStock(ctx.getSelected());
+      if (key === "Enter" && onListPage && ctx.getSelected() && !onStockPage) ctx.openListedStock(ctx.getSelected());
       if (key === "Escape") {
-        if (onStockPage) { location.hash = "picks"; return; }
+        if (onStockPage) { location.hash = (ctx.getOriginHash && ctx.getOriginHash()) || "picks"; return; }
         if (ctx.hashPage() === "screener") { location.hash = "picks"; return; }
+        if (!onListPage) return;
         ctx.setSelected("");
         ctx.renderBody();
         ctx.renderDetail();
@@ -311,6 +314,11 @@
 
     function addToGroup(symbol, name) {
       var target = ctx.getGroup() || "全部";
+      var clean = String(symbol || "").trim().toUpperCase();
+      if (target === "关注" && ctx.toggleFollowSymbol) {
+        var curFollow = (ctx.getFollowSymbols && ctx.getFollowSymbols()) || [];
+        if (curFollow.indexOf(clean) < 0) ctx.toggleFollowSymbol(clean);
+      }
       fetch("/api/picks/groups", {
         method: "POST",
         credentials: "same-origin",
@@ -346,11 +354,12 @@
       var sugg = $("desk-sugg");
       if (!sugg) return;
       var watch = ctx.getWatch() || [];
+      var fSyms = (ctx.getFollowSymbols && ctx.getFollowSymbols()) || [];
       suggList = suggHits();
       if (suggIdx >= suggList.length) suggIdx = Math.max(0, suggList.length - 1);
       sugg.classList.toggle("on", suggList.length > 0);
       sugg.innerHTML = suggList.map(function (row, i) {
-        var on = watch.indexOf(row.symbol) >= 0;
+        var on = fSyms.indexOf(row.symbol) >= 0 || watch.indexOf(row.symbol) >= 0;
         return '<div class="sg' + (i === suggIdx ? " on" : "") + '" data-symbol="' + esc(row.symbol) + '">' + ctx.logoHtml(row) + '<span class="mk">US</span><span>' + esc(row.symbol) +
           '</span><span class="nm">' + esc(row.name || "") + '</span><button type="button" class="add" data-w="' + esc(row.symbol) + '">' + (on ? "♥" : "+") + "</button></div>";
       }).join("");

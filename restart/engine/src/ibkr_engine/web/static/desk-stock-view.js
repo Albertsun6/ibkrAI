@@ -25,6 +25,12 @@
     return DeskDetail.tradeBarHtml(sym, ctx.getPositions ? ctx.getPositions() : []);
   }
 
+  function inspFooterHtml(q, detailEl) {
+    if (!window.DeskInspector || !DeskInspector.headerFooterHtml) return "";
+    var isTk = !!(detailEl && detailEl.classList && detailEl.classList.contains("is-ticket-mode"));
+    return DeskInspector.headerFooterHtml(q, isTk ? "ticket" : "quote");
+  }
+
   function paintSharedDetailQuote(ctx) {
     var sym = ctx.getSharedDetailSym();
     var row = ctx.getSharedDetailRow();
@@ -37,7 +43,7 @@
         '<div class="dh-top">' + ctx.logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) +
         '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
         '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-        ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + "</div>";
+        ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + "</div>" + inspFooterHtml(q, $("detail"));
     }
     ctx.paintDetailFacts(row);
     if (ctx.getDTab && ctx.getDTab() === "行情") {
@@ -99,6 +105,7 @@
     if (!found) return;
     ctx.openDetail(found.symbol);
     ctx.paintTabs(found);
+    if (window.DeskInspector && DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(found.symbol);
   }
 
   function updateSharedDetailQuote(sym, q, ctx) {
@@ -277,7 +284,9 @@
             '<span class="schg num ' + tone + '">' + esc(ctx.fmtChg(q.chg)) + "</span>" +
             '<span class="spct num ' + tone + '">' + esc(ctx.fmtPct(q.pct)) + "</span>" + starBtn;
         } else {
+          var sideHid = !!(ctx.getStockSideHidden && ctx.getStockSideHidden());
           head.innerHTML = back +
+            (sideHid ? ('<span class="snm">' + esc(named && named.name ? named.name : "--") + "</span>") : "") +
             '<span data-head-px="1" class="num ' + tone + '">' + esc(lastTxt) +
             " (" + esc(ctx.fmtPct(q.pct)) + ")</span>" + starBtn;
         }
@@ -309,6 +318,7 @@
     }
     var sess = document.querySelector("#s-detail .dsess");
     if (sess) sess.remove();
+    if (window.DeskInspector && DeskInspector.patchBbo) DeskInspector.patchBbo($("s-detail"), q);
     ctx.paintDetailFacts(row);
     if (ctx.getDTab() === "行情") {
       var market = $("s-detail-body");
@@ -342,7 +352,7 @@
     el.innerHTML = '<div class="dh"><div class="dh-top">' + ctx.logoHtml(row) +
       '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
       '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-      ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + '</div></div><div id="s-ticket">' + ticketHtml + '</div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
+      ctx.chHtml(q, tone) + holdingHtml(row.symbol, ctx) + "</div>" + inspFooterHtml(q, el) + '</div><div id="s-ticket">' + ticketHtml + '</div><div class="dscroll"><div id="s-detail-facts">' + DeskLongbridge.factsHtml(ctx.detailCtx(row)) + "</div>" +
       DeskLongbridge.tabsHtml(dTab) + '<div id="s-detail-body"></div></div>';
     var stMount = $("s-ticket");
     if (stMount) stMount._dcLastHtml = ticketHtml;

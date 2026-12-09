@@ -216,9 +216,9 @@
       return;
     }
     var page = ctx.hashPage();
-    if (page === "returns" && window.LedgerBoard && LedgerBoard.load) {
-      LedgerBoard.load(true);
-      return;
+    if (page === "returns") {
+      if (window.LedgerPage && LedgerPage.refresh) { LedgerPage.refresh(); return; }
+      if (window.LedgerBoard && LedgerBoard.load) { LedgerBoard.load(true); return; }
     }
     if (page === "news") {
       var nr = $("news-refresh");
