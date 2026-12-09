@@ -50,6 +50,12 @@ def release_draft_action(draft_id: str) -> None:
         _DRAFT_ACTION_INFLIGHT.discard(key)
 
 
+def has_inflight_draft_actions() -> bool:
+    """只读探测当前是否存在执行中的报单/改撤草稿互斥锁。"""
+    with _DRAFT_ACTION_LOCK:
+        return bool(_DRAFT_ACTION_INFLIGHT)
+
+
 def order_identity_key(order: Any) -> str:
     """优先 permId，无 permId 时使用 (clientId, orderId) 复合键，防不同 client 撞号。"""
     pid = int(getattr(order, "perm_id", 0) or 0)

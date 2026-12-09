@@ -8,11 +8,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Callable
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from ibkr_engine.auto_updater import AutoUpdater
 from ibkr_engine.runtime import Engine
 from ibkr_engine.version_info import version_payload
 from ibkr_engine.web.http_helpers import guard_panel_write, read_json_dict
@@ -33,6 +35,111 @@ def register_diagnostics_routes(
             return denied
         clamped = max(1, min(int(limit or 8), 20))
         return JSONResponse(version_payload(include_changelog=True, limit=clamped))
+
+    def _get_updater() -> AutoUpdater:
+        upd = getattr(engine, "auto_updater", None)
+        if upd is None:
+            upd = AutoUpdater(data_dir=engine.cfg.data_dir)
+            engine.auto_updater = upd
+        return upd
+
+    @app.get("/api/system/update/status")
+    def api_system_update_status(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return JSONResponse(_get_updater().status())
+
+    @app.put("/api/system/update/settings")
+    async def api_system_update_settings(request: Request):
+        err = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+            allow_during_upgrade=True,
+        )
+        if err is not None:
+            return err
+        body = await read_json_dict(request)
+        upd = _get_updater()
+        settings = upd.update_settings(body)
+        return JSONResponse({"ok": True, "settings": settings})
+
+    @app.post("/api/system/update/check")
+    async def api_system_update_check(request: Request):
+        err = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+            allow_during_upgrade=True,
+        )
+        if err is not None:
+            return err
+        upd = _get_updater()
+        res = await asyncio.to_thread(upd.check_for_updates, force=True)
+        return JSONResponse(res)
+
+    @app.post("/api/system/update/auto-boot")
+    async def api_system_update_auto_boot(request: Request):
+        err = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+            allow_during_upgrade=True,
+        )
+        if err is not None:
+            return err
+        body = await read_json_dict(request)
+        client_busy = bool(body.get("client_busy"))
+        upd = _get_updater()
+        res = await asyncio.to_thread(
+            upd.apply_upgrade,
+            engine,
+            trigger="auto",
+            client_busy=client_busy,
+            actor=actor_of(request),
+            ip=ip_of(request),
+        )
+        status_code = int(res.pop("status_code", 200) or 200)
+        return JSONResponse(res, status_code=status_code)
+
+    @app.post("/api/system/update/apply")
+    async def api_system_update_apply(request: Request):
+        err = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+            allow_during_upgrade=True,
+        )
+        if err is not None:
+            return err
+        body = await read_json_dict(request)
+        expected_sha = str(body.get("expected_sha") or "").strip()
+        client_busy = bool(body.get("client_busy"))
+        upd = _get_updater()
+        res = await asyncio.to_thread(
+            upd.apply_upgrade,
+            engine,
+            trigger="manual",
+            expected_sha=expected_sha,
+            client_busy=client_busy,
+            actor=actor_of(request),
+            ip=ip_of(request),
+        )
+        status_code = int(res.pop("status_code", 200) or 200)
+        return JSONResponse(res, status_code=status_code)
 
     @app.get("/api/diagnostics/api-health")
     def api_diagnostics_health(request: Request):

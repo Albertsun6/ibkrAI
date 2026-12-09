@@ -194,6 +194,10 @@ def create_app(engine: Engine) -> FastAPI:
     app.add_middleware(SelectiveGZipMiddleware, minimum_size=1000, compresslevel=5)
     app.add_middleware(AuthMiddleware, engine=engine)
     from ibkr_engine.ai_actions import AIActionBroker
+    from ibkr_engine.auto_updater import AutoUpdater, BOOT_ID
+
+    if getattr(engine, "auto_updater", None) is None:
+        engine.auto_updater = AutoUpdater(data_dir=engine.cfg.data_dir)
 
     hub = SnapshotHub(engine)
     app.state.hub = hub
@@ -314,6 +318,7 @@ def create_app(engine: Engine) -> FastAPI:
             "git_sha": st.git_sha,
             "git_commit_date": st.git_commit_date,
             "version_display": st.version_display,
+            "boot_id": BOOT_ID,
             "client_id": engine.cfg.ib_client_id,
             "master_client_id": engine.cfg.master_client_id,
             "last_foreign_order_at": _last_foreign_order_at(engine),

@@ -487,6 +487,21 @@ class OrderActionPreviewStore:
                 if abs(live_filled - float(rec.get("prev_filled") or 0)) > 1e-6:
                     self._pending_actions.pop(ikey, None)
 
+    def has_active_or_pending(self) -> bool:
+        """只读探测是否存在未过期的活跃改撤预览或等待券商回报的挂起动作。"""
+        now_mono = self._now_mono()
+        with self._lock:
+            if any(
+                rec.get("status") in {"pending", "committing"}
+                and now_mono <= float(rec.get("expires_mono", 0.0))
+                for rec in self._records.values()
+            ):
+                return True
+            return any(
+                now_mono <= float(rec.get("expires_mono", 0.0))
+                for rec in self._pending_actions.values()
+            )
+
     def has_pending_action(self, identity_key: str, draft_id: str) -> dict[str, Any] | None:
         with self._lock:
             rec = self._pending_actions.get(identity_key)

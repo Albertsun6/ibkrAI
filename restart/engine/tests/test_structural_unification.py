@@ -376,6 +376,10 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/ai/stream"),
         ("POST", "/api/ai/confirm-proposal"),
         ("POST", "/api/diagnostics/api-health/heal"),
+        ("PUT", "/api/system/update/settings"),
+        ("POST", "/api/system/update/check"),
+        ("POST", "/api/system/update/auto-boot"),
+        ("POST", "/api/system/update/apply"),
     ]
     for method, path in json_routes:
         resp = client.request(
@@ -401,6 +405,9 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         "/api/voice-order/local-transcribe",
         "/api/voice-order/local-dispatch",
         "/api/diagnostics/api-health/heal",
+        "/api/system/update/check",
+        "/api/system/update/auto-boot",
+        "/api/system/update/apply",
         "/api/order-ticket/max-qty",
         "/api/order-ticket/manual-order/12345/cancel-token",
         "/api/order-ticket/manual-order/12345/cancel",
