@@ -123,17 +123,17 @@ _TYPE_ALIASES = {
     "持仓止盈止损": "OCA",
 }
 _TYPE_ZH = {
-    "LMT": "限价 LMT",
-    "MKT": "市价 MKT",
-    "STP": "止损市价 STP",
-    "STP LMT": "止损限价 STP LMT",
-    "LIT": "触及限价 LIT",
-    "MIT": "触及市价 MIT",
-    "TRAIL": "追踪止损 TRAIL",
-    "TRAIL LIMIT": "追踪止损限价 TRAIL LIMIT",
-    "MOC": "收盘市价 MOC",
-    "LOC": "收盘限价 LOC",
-    "OCA": "持仓止盈止损 OCA",
+    "LMT": "限价",
+    "MKT": "市价",
+    "STP": "止损市价",
+    "STP LMT": "止损限价",
+    "LIT": "触及限价",
+    "MIT": "触及市价",
+    "TRAIL": "追踪止损",
+    "TRAIL LIMIT": "追踪止损限价",
+    "MOC": "收盘市价",
+    "LOC": "收盘限价",
+    "OCA": "持仓止盈止损",
 }
 
 
@@ -574,14 +574,14 @@ def _sheet(
     )
     if conditions_zh:
         rows.append(["触发条件", conditions_zh])
+    tif_core = f"GTD（{getattr(market, '_gtd_label', '')}）" if (tif == "GTD" and getattr(market, "_gtd_label", "")) else tif
     tif_tail = " · 含盘外" if outside_rth else ""
-    if tif == "GTD" and getattr(market, "_gtd_label", ""):
-        rows.append(["有效期", f"GTD（{getattr(market, '_gtd_label', '')}）{tif_tail}"])
-    else:
-        rows.append(["有效期", tif + tif_tail])
+    rows.append(["有效期", tif_core + tif_tail])
     notional_label = "预估权利金" if market.sec_type == "OPT" else "预估金额"
-    rows.append([notional_label, f"{_money(notional)} USD" if notional > 0 else "按成交价"])
-    rows.append(["预估佣金", f"{_money(commission)} USD"])
+    notional_disp = f"${_money(notional)}" if notional > 0 else "按成交价"
+    commission_disp = f"${_money(commission)}"
+    rows.append([notional_label, notional_disp])
+    rows.append(["预估佣金", commission_disp])
     if market.sec_type == "OPT" and (market.iv is not None or market.delta is not None):
         bits = []
         if market.delta is not None:
@@ -621,11 +621,12 @@ def _sheet(
         "order_type_zh": type_zh,
         "price_zh": price_zh,
         "tif": tif,
+        "tif_zh": tif_core,
         "outside_rth": outside_rth,
         "notional": notional,
-        "notional_zh": f"{_money(notional)} USD",
+        "notional_zh": notional_disp,
         "commission": commission,
-        "commission_zh": f"{_money(commission)} USD",
+        "commission_zh": commission_disp,
         "conditions_zh": conditions_zh,
         "legs": legs,
         "rows": rows,

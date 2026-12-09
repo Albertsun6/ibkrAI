@@ -22,6 +22,7 @@ from ibkr_engine.order_policy import apply_order_policy
 from ibkr_engine.risk import check_risk
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.state_machine import EngineStore, _parse_ts
+from ibkr_engine.trading.ib_error_zh import format_ibkr_error_zh, format_ibkr_warnings_zh
 from ibkr_engine.trading.order_ack import arm_order_ack, disarm_order_ack, paper_account_guard_error, paper_non_live_quote_allowed
 from ibkr_engine.trading.order_checks import (
     DONE_ORDER_STATUS, NON_AMENDABLE_TYPES, book_orders_strict, bracket_cancel_plan,
@@ -542,9 +543,9 @@ def _submit_bracket(
                 return SubmitOutcome(False, "rejected", message, margin="拿不到")
             if preview.get("reject"):
                 store.release_submit_claim(draft.id, "whatIf 拒绝")
-                message = str(preview["reject"])
-                _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft.id}, order_id=preview_id, status="rejected", detail=message)
-                return SubmitOutcome(False, "rejected", message, margin=preview.get("margin") or "拿不到")
+                raw_reject = str(preview["reject"])
+                _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft.id}, order_id=preview_id, status="rejected", detail=raw_reject)
+                return SubmitOutcome(False, "rejected", format_ibkr_error_zh(raw_reject), margin=preview.get("margin") or "拿不到")
             previews.append(preview)
     warnings: list[str] = []
     for preview in previews:
@@ -557,9 +558,9 @@ def _submit_bracket(
         extra["whatif_margin"] = margin or "拿不到"
         store.set_extra(draft.id, extra)
         store.release_submit_claim(draft.id, "whatIf 有警告")
-        detail = "；".join(warnings)
-        _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft.id}, order_id=preview_ids[-1], status="warning", detail=detail)
-        return SubmitOutcome(False, "warning", detail, order_id=preview_ids[-1], warnings=warnings, margin=margin or "拿不到", need_ack=True)
+        _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft.id}, order_id=preview_ids[-1], status="warning", detail="；".join(warnings))
+        zh_warnings = format_ibkr_warnings_zh(warnings)
+        return SubmitOutcome(False, "warning", "；".join(zh_warnings), order_id=preview_ids[-1], warnings=zh_warnings, margin=margin or "拿不到", need_ack=True)
     live_ids: list[int] = []
     for _leg in legs:
         order_id = _take_order_id(broker, client)
@@ -1198,9 +1199,9 @@ def submit_confirmed_draft(
             return SubmitOutcome(False, "rejected", message, margin="拿不到")
         if got_preview.get("reject"):
             store.release_submit_claim(draft_id, "whatIf 拒绝")
-            message = str(got_preview["reject"])
-            _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft_id}, order_id=preview_id, status="rejected", detail=message)
-            return SubmitOutcome(False, "rejected", message, margin=got_preview.get("margin") or "拿不到")
+            raw_reject = str(got_preview["reject"])
+            _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft_id}, order_id=preview_id, status="rejected", detail=raw_reject)
+            return SubmitOutcome(False, "rejected", format_ibkr_error_zh(raw_reject), margin=got_preview.get("margin") or "拿不到")
         preview = got_preview
         if preview["warnings"] and not ack_warnings:
             fresh = store.get_draft(draft_id)
@@ -1209,9 +1210,9 @@ def submit_confirmed_draft(
             extra["whatif_margin"] = preview["margin"]
             store.set_extra(draft.id, extra)
             store.release_submit_claim(draft_id, "whatIf 有警告")
-            detail = "；".join(preview["warnings"])
-            _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft_id}, order_id=preview_id, status="warning", detail=detail)
-            return SubmitOutcome(False, "warning", detail, order_id=preview_id, warnings=preview["warnings"], margin=preview["margin"], need_ack=True)
+            _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft_id}, order_id=preview_id, status="warning", detail="；".join(preview["warnings"]))
+            zh_warnings = format_ibkr_warnings_zh(preview["warnings"])
+            return SubmitOutcome(False, "warning", "；".join(zh_warnings), order_id=preview_id, warnings=zh_warnings, margin=preview["margin"], need_ack=True)
     order_id = _take_order_id(broker, client)
     if order_id is None or (preview_id is not None and order_id == preview_id):
         store.release_submit_claim(draft_id, "正式单没有新订单号")
@@ -1806,13 +1807,13 @@ def preview_what_if_only(
     if got is None:
         return SubmitOutcome(False, "rejected", "whatIf 超时，未返回结果", order_id=preview_id, margin="拿不到")
     if got.get("reject"):
-        return SubmitOutcome(False, "rejected", str(got["reject"]), order_id=preview_id, margin=str(got.get("margin") or "拿不到"))
+        return SubmitOutcome(False, "rejected", format_ibkr_error_zh(str(got["reject"])), order_id=preview_id, margin=str(got.get("margin") or "拿不到"))
     return SubmitOutcome(
         True,
         "whatif",
         "试算完成",
         order_id=preview_id,
-        warnings=list(got.get("warnings") or []),
+        warnings=format_ibkr_warnings_zh(got.get("warnings") or []),
         margin=str(got.get("margin") or "拿不到"),
     )
 
@@ -1908,7 +1909,8 @@ def execute_panel_bind_cancel(
             if callable(wait_fn):
                 ack = wait_fn(int(oid), timeout=timeout_sec) or {}
                 if ack.get("ack_cancel_fail") or not ack.get("ack_cancel_ok"):
-                    return {"ok": False, "message": f"引擎单 #{oid} 撤单未获确认：{ack.get('ack_cancel_fail') or '超时'}"}
+                    ack_fail = str(ack.get("ack_cancel_fail") or "").strip()
+                    return {"ok": False, "message": f"引擎单 #{oid} 撤单未获确认：{format_ibkr_error_zh(ack_fail, bare=True) if ack_fail else '超时'}"}
             if hasattr(chk_book, "drop_open_order"):
                 chk_book.drop_open_order(int(oid))
             _log_submit(store, draft_id=ref_did or draft_id, actor=actor, channel="panel", action="flatten_cancel", params={"ib_order_id": int(oid)}, order_id=int(oid), status="Cancelled", detail="flatten")

@@ -574,12 +574,19 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
             probe_step = 1
             ok1, av1, err1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, actor=actor)
     if not ok1:
-        if flatten_qty > 0 and side == "SELL":
-            res = {"ok": True, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": True, "message": f"该标的当前卖空受限（{err1}），最多可卖出现有 {flatten_qty} 股多头"}
+        from ibkr_engine.trading.ib_error_zh import translate_ibkr_error
+
+        err_kind, err_zh = translate_ibkr_error(err1)
+        if flatten_qty > 0 and side == "SELL" and err_kind == "short_restricted":
+            res = {"ok": True, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": True, "message": f"最多可卖出现有 {flatten_qty} 股（{err_zh}）"}
             with _MAX_QTY_CACHE_LOCK:
                 _MAX_QTY_CACHE[cache_key] = (now_m, dict(res))
             return res
-        return {"ok": True if flatten_qty > 0 else False, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": side == "SELL", "message": f"保证金不足或试算被拒：{err1}"}
+        if flatten_qty > 0:
+            msg = f"最多可平 {flatten_qty} 股（新开仓受限：{err_zh}）"
+        else:
+            msg = f"最多可开 0 股：{err_zh}"
+        return {"ok": True if flatten_qty > 0 else False, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": err_kind == "short_restricted", "message": msg}
 
     if av1 is not None and avail_at_flat > av1:
         per_share_margin = max(0.01, (avail_at_flat - av1) / float(probe_step))

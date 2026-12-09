@@ -205,12 +205,14 @@
 
     var qtyStr = sheet.qty != null ? String(sheet.qty) : "--";
     var pxStr = String(sheet.price_zh || "--");
-    var subParts = [sheet.order_type_zh || sheet.order_type || "限价", sheet.tif || "DAY"];
+    var tifLabel = String(sheet.tif_zh || sheet.tif || "DAY").replace(/\s*·\s*含盘外\s*$/, "");
+    var subParts = [sheet.order_type_zh || _typeZhShort(sheet.order_type) || "限价", tifLabel];
     if (sheet.outside_rth) subParts.push("含盘外");
     var amtNum = Number(sheet.notional || 0);
+    var fallbackNotional = sheet.notional_zh ? String(sheet.notional_zh).replace(/\s*USD\s*$/i, "").trim() : "";
     var amtStr = amtNum > 0
       ? ("$" + Math.round(amtNum).toLocaleString("en-US"))
-      : (sheet.notional_zh ? String(sheet.notional_zh).replace(/\s*USD\s*$/i, "") : "按成交价");
+      : ((fallbackNotional && fallbackNotional !== "$0.00" && fallbackNotional !== "0.00") ? fallbackNotional : "按成交价");
     var heroHtml = '<div class="dlg-hero num">' +
       '<div class="dlg-hero-l">' +
         '<div class="dlg-hero-main">' + esc(qtyStr) + " <span>@</span> " + esc(pxStr) + "</div>" +
