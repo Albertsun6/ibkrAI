@@ -2106,7 +2106,7 @@
   "iphone": "offline",
   "checked_at_hkt": "2026-12-10 ~02:43 this slot ListMachines all three offline"
  },
- "intraday_news_state_commit_body": "e8eb8a2da1b748ea12c1680f4cd0099d5370510f",
+ "intraday_news_state_commit_body": "5e400eb0fab4b2c17e3c9be43098daafd73bd350",
  "intraday_news_obs036": "trigger 2026-12-09T18:43:37.346Z ≈ 13:43:37 ET / 2026-12-10 02:43:37 HKT, about 577.346 seconds late vs :34 (18:34:00Z); late_seconds=577.346; lateMinutes=0; fifth intraday news slot of Wednesday 2026-12-09; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
@@ -4289,7 +4289,7 @@
   "christmas": "2026-12-25 closed"
  },
  "last_intraday_news_report_commit": "d23245640057054b62365f056b5cf2430601f45a",
- "intraday_news_state_body": "e8eb8a2da1b748ea12c1680f4cd0099d5370510f",
+ "intraday_news_state_body": "5e400eb0fab4b2c17e3c9be43098daafd73bd350",
  "intraday_news_tip_body": "4df8d71cf1e08010172578acc2c41072ebab2f4f",
  "tip_body": "1829df23d864801593968cf7e2988e718830d98f",
  "intraday_news_tip": "4d688850abcaf5ff97c59dc59b792f6cdc532724",
