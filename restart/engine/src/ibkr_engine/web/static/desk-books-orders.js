@@ -326,19 +326,66 @@
     }
   }
 
+  var modeSort = { archive: { key: "", dir: 0 }, fills: { key: "", dir: 0 } };
+  var NUM_SORT_KEYS = { id: 1, qty: 1, limit: 1, amend: 1, updated: 1, time: 1, price: 1, proceeds: 1, commission: 1, rpnl: 1, order_id: 1 };
+
+  function toggleModeSort(mode, key) {
+    var st = modeSort[mode];
+    if (!st || !key || key === "act") return;
+    var first = NUM_SORT_KEYS[key] ? -1 : 1;
+    if (st.key !== key) { st.key = key; st.dir = first; }
+    else if (st.dir === first) { st.dir = -first; }
+    else { st.key = ""; st.dir = 0; }
+  }
+
+  function sortArrow(mode, key) {
+    var st = modeSort[mode] || {};
+    if (st.key !== key || !st.dir) return "";
+    return st.dir > 0 ? " ▲" : " ▼";
+  }
+
+  function sortAria(mode, key) {
+    var st = modeSort[mode] || {};
+    if (st.key !== key || !st.dir) return "none";
+    return st.dir > 0 ? "ascending" : "descending";
+  }
+
+  function sortByMode(list, mode, getters) {
+    var st = modeSort[mode] || {};
+    var fn = st.key && st.dir && getters[st.key];
+    if (!fn) return list;
+    var dir = st.dir;
+    return list.slice().sort(function (a, b) {
+      var x = fn(a);
+      var y = fn(b);
+      var ex = x == null || x === "" || (typeof x === "number" && !isFinite(x));
+      var ey = y == null || y === "" || (typeof y === "number" && !isFinite(y));
+      if (ex && ey) return 0;
+      if (ex) return 1;
+      if (ey) return -1;
+      if (typeof x === "string" || typeof y === "string") return String(x).localeCompare(String(y), "zh") * dir;
+      return (x === y ? 0 : (x > y ? 1 : -1)) * dir;
+    });
+  }
+
+  function modeTh(mode, key, label) {
+    if (key === "act") return '<th data-k="act">' + label + "</th>";
+    return '<th data-k="' + key + '" aria-sort="' + sortAria(mode, key) + '">' + label + sortArrow(mode, key) + "</th>";
+  }
+
   function archiveHeadHtml() {
     return "<tr>"
-      + '<th data-k="id">单号</th>'
-      + '<th data-k="symbol">代码</th>'
-      + '<th data-k="contract">合约</th>'
-      + '<th data-k="side">方向</th>'
-      + '<th data-k="qty">数量</th>'
-      + '<th data-k="limit">价格</th>'
-      + '<th data-k="status">终态</th>'
-      + '<th data-k="source">来源</th>'
-      + '<th data-k="amend">改单</th>'
-      + '<th data-k="updated">更新时间</th>'
-      + '<th data-k="act">追溯</th>'
+      + modeTh("archive", "id", "单号")
+      + modeTh("archive", "symbol", "代码")
+      + modeTh("archive", "contract", "合约")
+      + modeTh("archive", "side", "方向")
+      + modeTh("archive", "qty", "数量")
+      + modeTh("archive", "limit", "价格")
+      + modeTh("archive", "status", "终态")
+      + modeTh("archive", "source", "来源")
+      + modeTh("archive", "amend", "改单")
+      + modeTh("archive", "updated", "更新时间")
+      + modeTh("archive", "act", "追溯")
       + "</tr>";
   }
 
@@ -347,6 +394,18 @@
     var list = (Array.isArray(rows) ? rows : []).filter(function (r) {
       if (!query) return true;
       return ([r.symbol, r.contract_label, r.ib_order_id, r.status, r.source_zh, r.ai_note].join(" ").toUpperCase().indexOf(query) >= 0);
+    });
+    list = sortByMode(list, "archive", {
+      id: function (r) { return Number(r.ib_order_id || r.perm_id || 0); },
+      symbol: function (r) { return String(r.symbol || "").toUpperCase(); },
+      contract: function (r) { return String(r.contract_label || ""); },
+      side: function (r) { return String(r.side || ""); },
+      qty: function (r) { return r.qty != null ? Number(r.qty) : null; },
+      limit: function (r) { return r.limit_price != null ? Number(r.limit_price) : null; },
+      status: function (r) { return String(r.status || ""); },
+      source: function (r) { return String(r.source_zh || ""); },
+      amend: function (r) { return Number(r.amend_count || 0); },
+      updated: function (r) { return String(r.updated_at || ""); }
     });
     if (!list.length) {
       return '<tr class="empty-row"><td colspan="11" class="muted">暂无符合条件的历史委托归档</td></tr>';
@@ -361,7 +420,7 @@
       var stCell = '<td' + (rawSt ? ' title="' + esc(rawSt) + '"' : "") + ">" + esc(stTxt) + "</td>";
       var pxTxt = r.order_type === "MKT" ? "市价" : (r.limit_price != null ? Number(r.limit_price).toFixed(2) : "--");
       var srcCell = '<td title="' + esc(r.ai_note || r.source_zh || "") + '">' + esc(r.source_zh || "--") + "</td>";
-      var btn = '<button type="button" class="btn" data-order-history="1"'
+      var btn = '<button type="button" class="b-btn" data-order-history="1"'
         + ' data-perm-id="' + esc(r.perm_id || 0) + '"'
         + ' data-ib-order-id="' + esc(r.ib_order_id || 0) + '"'
         + ' data-draft-id="' + esc(r.draft_id || "") + '"'
@@ -396,17 +455,17 @@
 
   function fillsHeadHtml() {
     return "<tr>"
-      + '<th data-k="time">时间(HKT)</th>'
-      + '<th data-k="symbol">代码</th>'
-      + '<th data-k="side">方向</th>'
-      + '<th data-k="qty">数量</th>'
-      + '<th data-k="price">成交均价</th>'
-      + '<th data-k="proceeds">成交额</th>'
-      + '<th data-k="commission">' + esc(gT("ledger_report.commission", "佣金")) + "</th>"
-      + '<th data-k="rpnl">已实现盈亏</th>'
-      + '<th data-k="exch">交易所</th>'
-      + '<th data-k="order_id">单号</th>'
-      + '<th data-k="source">来源</th>'
+      + modeTh("fills", "time", "时间(HKT)")
+      + modeTh("fills", "symbol", "代码")
+      + modeTh("fills", "side", "方向")
+      + modeTh("fills", "qty", "数量")
+      + modeTh("fills", "price", "成交均价")
+      + modeTh("fills", "proceeds", "成交额")
+      + modeTh("fills", "commission", esc(gT("ledger_report.commission", "佣金")))
+      + modeTh("fills", "rpnl", "已实现盈亏")
+      + modeTh("fills", "exch", "交易所")
+      + modeTh("fills", "order_id", "单号")
+      + modeTh("fills", "source", "来源")
       + "</tr>";
   }
 
@@ -416,6 +475,19 @@
       if (!e) return false;
       if (!query) return true;
       return ([e.symbol, e.side_zh, e.side, e.ib_order_id, e.order_id_zh, e.exchange, e.source_zh].join(" ").toUpperCase().indexOf(query) >= 0);
+    });
+    list = sortByMode(list, "fills", {
+      time: function (e) { return String(e.time_hkt || e.time || ""); },
+      symbol: function (e) { return String(e.symbol || "").toUpperCase(); },
+      side: function (e) { return String(e.side_zh || e.side || ""); },
+      qty: function (e) { return e.qty != null ? Number(e.qty) : null; },
+      price: function (e) { return e.price != null ? Number(e.price) : null; },
+      proceeds: function (e) { return e.proceeds != null ? Number(e.proceeds) : null; },
+      commission: function (e) { return e.commission != null ? Number(e.commission) : null; },
+      rpnl: function (e) { return e.realized_pnl != null ? Number(e.realized_pnl) : null; },
+      exch: function (e) { return String(e.exchange || ""); },
+      order_id: function (e) { return Number(e.ib_order_id || e.perm_id || 0); },
+      source: function (e) { return String(e.source_zh || ""); }
     });
     if (!list.length) {
       return '<tr class="empty-row"><td colspan="11" class="muted">暂无当日实时成交明细</td></tr>';
@@ -446,6 +518,42 @@
     }).join("");
   }
 
+  function exportModeCsv(mode, opts) {
+    var o = opts || {};
+    var stamp = o.stamp || new Date().toISOString().slice(0, 10);
+    if (mode === "fills") {
+      var engine = o.engine;
+      if (!engine || !engine.exportCsv) return;
+      var qf = String(o.query || "").trim().toUpperCase();
+      var fillRows = (o.executions || []).filter(function (r) {
+        return !qf || String(r.symbol || "").toUpperCase().indexOf(qf) >= 0 || String(r.contract_desc || "").toUpperCase().indexOf(qf) >= 0;
+      });
+      var fillCols = [
+        { k: "time", t: "时间", csv: function (r) { return r.time || r.exec_time || ""; } },
+        { k: "symbol", t: "代码", csv: function (r) { return r.symbol || ""; } },
+        { k: "side", t: "方向", csv: function (r) { return r.side_zh || r.side || ""; } },
+        { k: "qty", t: "数量", csv: function (r) { return r.qty == null ? "" : String(r.qty); } },
+        { k: "price", t: "成交价", csv: function (r) { return r.price == null ? "" : String(r.price); } },
+        { k: "commission", t: "佣金", csv: function (r) { return r.commission == null ? "" : String(r.commission); } },
+        { k: "order_id", t: "单号", csv: function (r) { return r.ib_order_id || r.perm_id || ""; } }
+      ];
+      engine.exportCsv("hetian-fills-" + stamp + ".csv", fillCols, fillRows, null);
+      return;
+    }
+    if (mode === "archive") {
+      var dlUrl = "/api/orders/archive.csv?status=" + encodeURIComponent(o.archiveStatus || "")
+        + "&source=" + encodeURIComponent(o.archiveSource || "")
+        + "&symbol=" + encodeURIComponent(String(o.query || "").trim().toUpperCase())
+        + "&limit=500";
+      var link = document.createElement("a");
+      link.href = dlUrl;
+      link.download = "orders-archive.csv";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  }
+
   window.DeskOrdersHelper = {
     loadStatusFilter: loadStatusFilter,
     saveStatusFilter: saveStatusFilter,
@@ -455,6 +563,9 @@
     fmtTimeShort: fmtTimeShort,
     openOrderHistoryDrawer: openOrderHistoryDrawer,
     closeHistoryDrawer: closeHistoryDrawer,
+    toggleModeSort: toggleModeSort,
+    getModeSort: function (mode) { return modeSort[mode] ? Object.assign({}, modeSort[mode]) : { key: "", dir: 0 }; },
+    exportModeCsv: exportModeCsv,
     archiveHeadHtml: archiveHeadHtml,
     archiveBodyHtml: archiveBodyHtml,
     fillsHeadHtml: fillsHeadHtml,

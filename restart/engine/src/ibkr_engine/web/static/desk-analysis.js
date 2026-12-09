@@ -614,7 +614,9 @@
     var px = btn.getAttribute("data-px") || "";
     var spx = btn.getAttribute("data-stop-px") || "";
     var oid = btn.getAttribute("data-oid") || "";
-    if (!draftId || !window.OrderHub) return;
+    var isManual = btn.getAttribute("data-manual") === "1";
+    var permId = Number(btn.getAttribute("data-perm-id") || oid || 0);
+    if (!window.OrderHub || (!draftId && !(act === "cancel-order" && isManual && permId > 0))) return;
     var after = function () { if (sym) paintBottom(sym, ctx); };
     if (act === "veto-draft") {
       window.OrderHub.vetoDraft(draftId, { onDone: after });
@@ -625,7 +627,7 @@
       });
     } else if (act === "cancel-order") {
       window.OrderHub.cancelOrder({
-        draftId: draftId, orderId: oid, symbol: sym, side: side, qty: qty,
+        draftId: draftId, manual: isManual, permId: permId, orderId: oid, symbol: sym, side: side, qty: qty,
         orderType: otype || "LMT", limitPrice: px, onDone: after,
       });
     } else if (act === "amend-order") {
@@ -645,13 +647,20 @@
   }
 
   function orderActionCell(row) {
-    if (row.manual) return '<span class="b-tag">手动单(只读)</span>';
-    if (!row.draft_id) return '<span class="b-tag">--</span>';
     var actions = row.allowed_actions || null;
     var otype = String(row.order_type || "LMT").toUpperCase();
-    var canAmend = actions ? !!actions.can_amend : (otype === "LMT" || otype === "STP LMT" || otype === "LOC");
-    var canCancel = actions ? !!actions.can_cancel : true;
-    var attrs = ' data-did="' + esc(row.draft_id) + '" data-sym="' + esc(row.symbol || "") + '" data-side-v="' + esc(row.side || "") +
+    var hasDraft = !!(row.draft_id && !row.manual);
+    var directCancelable = !hasDraft && (
+      (row.manual && Number(row.client_id || 0) === 0 && Number(row.perm_id || 0) > 0) ||
+      (!row.manual && (Number(row.perm_id || 0) > 0 || Number(row.ib_order_id || 0) > 0))
+    );
+    var canAmend = hasDraft && (actions ? !!actions.can_amend : (otype === "LMT" || otype === "STP LMT" || otype === "LOC"));
+    var canCancel = (hasDraft && (actions ? !!actions.can_cancel : true)) || directCancelable;
+    if (!canAmend && !canCancel) {
+      return row.manual ? '<span class="b-tag">手动单(只读)</span>' : '<span class="b-tag">--</span>';
+    }
+    var attrs = ' data-did="' + esc(hasDraft ? row.draft_id : "") + '" data-manual="' + (directCancelable ? "1" : "0") +
+      '" data-perm-id="' + esc(row.perm_id || row.ib_order_id || "") + '" data-sym="' + esc(row.symbol || "") + '" data-side-v="' + esc(row.side || "") +
       '" data-qty="' + esc(row.qty || "") + '" data-otype="' + esc(otype) + '" data-px="' + esc(row.limit_price == null ? "" : row.limit_price) +
       '" data-stop-px="' + esc(row.stop_price == null ? "" : row.stop_price) +
       '" data-sec-type="' + esc(row.sec_type || "STK") + '" data-expiry="' + esc(row.expiry || "") +
@@ -663,28 +672,31 @@
     return html || '<span class="b-tag">--</span>';
   }
 
+  function normBottomTab(raw) {
+    if (raw === "交易" || raw === "当日订单" || raw === "当前挂单") return "当前挂单";
+    if (raw === "历史订单" || raw === "当日成交") return "当日成交";
+    if (raw === "持仓") return "持仓";
+    return "";
+  }
+
   function paintBottom(sym, ctx) {
     var tabs = $("b-tabs");
     var panel = $("b-panel");
     if (!tabs || !panel) return;
     var getBTab = ctx && ctx.getBTab ? ctx.getBTab : function () { return ""; };
-    var bTab = getBTab();
-    var names = ["交易", "当日订单", "历史订单", "持仓"];
+    var bTab = normBottomTab(getBTab());
+    var names = ["当前挂单", "当日成交", "持仓"];
     tabs.innerHTML = names.map(function (name) {
       return '<button type="button" class="bt' + (name === bTab ? " on" : "") + '" data-b="' + name + '">' + name + "</button>";
     }).join("");
     if (!bTab) { panel.innerHTML = bottomPlaceholder(); panel.classList.add("on"); return; }
     if (bTab === "持仓") { abortBottomFetch(); paintHoldings(sym, ctx); return; }
     panel.classList.add("on");
-    abortBottomFetch();
-    bottomCtrl = window.AbortController ? new AbortController() : null;
-    var opts = { credentials: "same-origin" };
-    if (bottomCtrl) opts.signal = bottomCtrl.signal;
-    fetch("/api/snapshot", opts).then(function (res) { return res.ok ? res.json() : null; }).then(function (snap) {
-      var curTab = getBTab();
+
+    function renderFromSnap(snap) {
+      var curTab = normBottomTab(getBTab());
       if (!snap || curTab === "" || curTab === "持仓") return;
-      var rowsHtml = "";
-      if (curTab === "交易") {
+      if (curTab === "当前挂单") {
         var opens = (snap.open_orders || []).filter(function (row) { return row && row.symbol === sym; });
         var barHtml = '<div class="b-acts"><button type="button" class="b-btn primary" data-bact="open-ticket" data-sym="' + esc(sym) + '">开单 / 止盈止损</button></div>';
         if (opens.length) {
@@ -697,23 +709,26 @@
         } else {
           panel.innerHTML = barHtml + bottomPlaceholder();
         }
-      } else if (curTab === "当日订单") {
-        rowsHtml = (snap.open_orders || []).filter(function (row) { return row.symbol === sym; }).map(function (row) {
-          var oPx = row.limit_price == null || row.limit_price === "" || Number(row.limit_price) <= 0 ? (row.order_type || "--") : fmtNum(row.limit_price, 2);
-          return '<tr data-symbol="' + esc(row.symbol || "") + '"><td>' + esc(row.symbol) + "</td><td>" + esc(row.side) + "</td><td>" + esc(row.qty) + "</td><td>" +
-            esc(row.order_type || "LMT") + "</td><td>" + esc(oPx) + "</td><td>" + esc(row.status) + '</td><td class="b-acts">' + orderActionCell(row) + "</td></tr>";
-        }).join("");
-        panel.innerHTML = rowsHtml ? '<table class="b-tbl num"><tr><th>代码</th><th>方向</th><th>数量</th><th>类型</th><th>价格</th><th>状态</th><th>操作</th></tr>' + rowsHtml + "</table>" : bottomPlaceholder();
       } else {
-        rowsHtml = (snap.executions_today || []).filter(function (row) { return row.symbol === sym; }).map(function (row) {
+        var fRows = (snap.executions_today || []).filter(function (row) { return row && row.symbol === sym; }).map(function (row) {
           return '<tr data-symbol="' + esc(row.symbol || "") + '"><td>' + esc(row.time || "--") + "</td><td>" + esc(row.symbol) + "</td><td>" + esc(row.side) + "</td><td>" + esc(row.qty) + "</td><td>" + esc(row.price == null || row.price === "" ? "--" : row.price) + "</td></tr>";
         }).join("");
-        panel.innerHTML = rowsHtml ? "<table><tr><th>时间</th><th>代码</th><th>方向</th><th>数量</th><th>成交价</th></tr>" + rowsHtml + "</table>" : bottomPlaceholder();
+        panel.innerHTML = fRows ? "<table><tr><th>时间</th><th>代码</th><th>方向</th><th>数量</th><th>成交价</th></tr>" + fRows + "</table>" : bottomPlaceholder();
       }
       panel.classList.add("on");
+    }
+
+    var liveSnap = window.DeskPanel && DeskPanel.latestSnapshot ? DeskPanel.latestSnapshot() : null;
+    if (liveSnap) { abortBottomFetch(); renderFromSnap(liveSnap); return; }
+    abortBottomFetch();
+    bottomCtrl = window.AbortController ? new AbortController() : null;
+    var opts = { credentials: "same-origin" };
+    if (bottomCtrl) opts.signal = bottomCtrl.signal;
+    fetch("/api/snapshot", opts).then(function (res) { return res.ok ? res.json() : null; }).then(function (snap) {
+      renderFromSnap(snap);
     }).catch(function (err) {
       if (err && err.name === "AbortError") return;
-      var curTab = getBTab();
+      var curTab = normBottomTab(getBTab());
       if (curTab === "" || curTab === "持仓") return;
       panel.innerHTML = bottomPlaceholder();
       panel.classList.add("on");

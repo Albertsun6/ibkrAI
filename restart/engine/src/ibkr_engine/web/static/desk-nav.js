@@ -256,7 +256,7 @@
     });
     var sHead = $("s-head");
     if (sHead) sHead.addEventListener("click", function (event) {
-      if (event.target.closest("#s-back")) { location.hash = "picks"; return; }
+      if (event.target.closest("#s-back")) { location.hash = (ctx.getOriginHash && ctx.getOriginHash()) || "picks"; return; }
       var star = event.target.closest("[data-follow-toggle]");
       if (star) { ctx.toggleFollowSymbol(star.getAttribute("data-follow-toggle")); }
     });
@@ -361,11 +361,6 @@
       var suggBox = $("desk-sugg");
       if (suggBox && !event.target.closest("#desk-q") && !event.target.closest("#desk-sugg")) suggBox.classList.remove("on");
     });
-    window.addEventListener("beforeinput", function (event) {
-      if (event.target === $("cmdq")) return;
-      if (!/^[\/、]$/.test(event.data || "")) return;
-      if (ctx.typing(event.target)) { event.preventDefault(); ctx.openCmd(); }
-    }, true);
     var cmdq = $("cmdq");
     if (cmdq) cmdq.addEventListener("input", ctx.onCmdInput);
     var ai = $("btn-ai");
@@ -451,6 +446,7 @@
     }
     var id = ctx.hashPage();
     var sym = ctx.stockSymbol();
+    if (!sym && id && ctx.setOriginHash) ctx.setOriginHash(id);
     var list = ctx.isListHash(id) && !sym;
     var screener = id === "screener";
     var books = ctx.isBooksHash(id) && !sym;
@@ -458,7 +454,7 @@
     var nextKey = sym ? "stock:" + sym : (screener ? "screener" : (books ? "books:" + id : (list ? "list" : id || "legacy")));
     var viewKey = ctx.getViewKey();
     if (sym && viewKey !== nextKey) ctx.setStockSideHidden(false);
-    if (list && viewKey && viewKey !== "list" && !window.__DESK_TEST && ctx.setGroup) ctx.setGroup("关注");
+    if (list && viewKey && viewKey !== "list" && viewKey !== "screener" && !window.__DESK_TEST && ctx.setGroup) ctx.setGroup("关注");
     if (viewKey === "list" && nextKey !== "list") ctx.rememberListScroll();
     if (viewKey && viewKey !== nextKey) ctx.clearDeskCaches(sym);
     ctx.setViewKey(nextKey);
@@ -477,7 +473,7 @@
     document.querySelectorAll(".sidenav .nv").forEach(function (btn) {
       var nav = btn.getAttribute("data-nav");
       var on = false;
-      if (nav === "list") on = list || !!sym;
+      if (nav === "list") on = list || screener || !!sym;
       else if (nav === "screener") on = screener;
       else if (nav === "reports") on = !!REPORTS[id];
       else if (nav === "ai") on = !!($("ai-mask") && !$("ai-mask").hidden);

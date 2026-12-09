@@ -6,7 +6,7 @@
   {% include "theme_boot.html" %}
   <title>本地日报 · {{ status.account_mode_zh }}</title>
   <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
 </head>
 <body>
   <header class="top">
@@ -29,7 +29,7 @@
       </ul>
     </section>
   </main>
-  <script src="/static/theme.js"></script>
-  <script src="/static/fill-notices.js"></script>
+  <script src="/static/theme.js?v={{ asset_v() }}"></script>
+  <script src="/static/fill-notices.js?v={{ asset_v() }}"></script>
 </body>
 </html>

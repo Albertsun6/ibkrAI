@@ -25,10 +25,10 @@
       return '<option value="' + v + '"' + (cur === v ? " selected" : "") + (dis ? " disabled" : "") + ">" + lbl + "</option>";
     };
     var sel = '<select data-f="tif">' +
-      opt("DAY", "当日 DAY", false) +
-      opt("GTC", "撤前 GTC", isCloseOnly) +
-      opt("GTD", "指定 GTD", isCloseOnly) +
-      opt("IOC", "即成 IOC", !iocAllowed || isCloseOnly) +
+      opt("DAY", "当日", false) +
+      opt("GTC", "撤前有效", isCloseOnly) +
+      opt("GTD", "指定日期", isCloseOnly) +
+      opt("IOC", "即成剩撤", !iocAllowed || isCloseOnly) +
       "</select>";
     var rthOk = rthAllowedFor(state, isOca);
     var rthOn = rthOk && !!state.rth;
@@ -265,6 +265,8 @@
     var subParts = [sheet.order_type_zh || _typeZhShort(sheet.order_type) || "限价", tifLabel];
     if (String(sheet.sec_type || "STK").toUpperCase() !== "OPT" && tifUp !== "IOC") {
       subParts.push(sheet.outside_rth ? "含盘外" : "仅盘中");
+    } else if (sheet.outside_rth) {
+      subParts.push("含盘外");
     }
     var amtNum = Number(sheet.notional || 0);
     var cleanNotional = sheet.notional_zh ? _fmtUsdClean(sheet.notional_zh) : "";
@@ -300,48 +302,6 @@
       ? (acList.length ? "自动全撤并平仓" : "确认平仓")
       : (isOca ? "确认止盈止损" : (isBuy ? "确认买入" : "确认卖出"));
     return { headerHtml: headerHtml, heroHtml: heroHtml, autoCancelHtml: autoCancelHtml, okLabel: okLabel, dirCls: dirCls };
-  }
-
-  function slLmtInlineHtml(state, stepFn, f2, slPxVal, slLmtVal, buyCover) {
-    var sp = Number(slPxVal || 0), sl = Number(slLmtVal || sp || 0);
-    var zero = Math.abs(sl - sp) < 1e-4;
-    var pct = sp > 0 ? Math.abs((sl - sp) / sp) * 100 : 0;
-    var lbl = zero ? "0%" : ((sl >= sp ? "+" : "-") + pct.toFixed(1) + "%");
-    var warn = zero ? '<div class="ot-sllmt-bar" style="color:#b45309">限价同触发价（0 缓冲），跳空易触发后不成交</div>' : "";
-    var ed = state.slLmtEdit
-      ? '<div class="ot-sllmt-bar">' + stepFn("slLmt", f2(sl)) + '<button type="button" class="otqbtn" data-o="slbuf" data-v="0">0%</button><button type="button" class="otqbtn" data-o="slbuf" data-v="0.5">' + (buyCover ? "+" : "-") + '0.5%</button><button type="button" class="otqbtn" data-o="slbuf" data-v="1">' + (buyCover ? "+" : "-") + "1%</button></div>"
-      : "";
-    return '<div class="ot-sllmt-bar"><button type="button" class="otqbtn' + (zero ? " ot-sllmt-warn" : "") + '" data-o="togglesllmt" title="点击调整止损保护限价缓冲"><span data-d="sllmt-lbl">保护限价 ' + f2(sl) + " (" + lbl + ") ✎</span></button></div>" + warn + ed;
-  }
-
-  function optionBoxHtml(state, stepFn, f2, optMidFn, optHelper) {
-    if (state.secType !== "OPT") return "";
-    var expOpts = state.optExpirations.length
-      ? state.optExpirations.map(function (e) { return '<option value="' + esc(e.value) + '"' + (e.value === state.optExpiry ? " selected" : "") + ">" + esc(e.label) + "</option>"; }).join("")
-      : (state.optExpiry ? '<option value="' + esc(state.optExpiry) + '" selected>' + esc(state.optExpiry) + "</option>" : '<option value="">' + (state.optLoading ? "加载中..." : "未选到期日") + "</option>");
-    var picked = state.optStrike > 0 ? (state.symbol + " " + state.optExpiry + " " + state.optStrike + " " + (state.optRight === "C" ? "Call" : "Put")) : "请展开小链或宽屏期权链选合约";
-    var mid = optMidFn();
-    var pxQuick = optHelper && optHelper.pricingQuickBarHtml
-      ? optHelper.pricingQuickBarHtml(state, f2)
-      : (state.optStrike > 0 ? '<div class="otoptq num"><span>买一 ' + f2(state.optBid) + "</span><span>中 " + f2(mid) + "</span><span>卖一 " + f2(state.optAsk) + '</span><button type="button" class="otqbtn" data-o="pxbid">买一</button><button type="button" class="otqbtn" data-o="pxmid">Mid</button><button type="button" class="otqbtn" data-o="pxnat">对手</button></div>' : "");
-    var chainTable = "";
-    if (state.optChainOpen && state.optRows.length) {
-      var body = state.optRows.map(function (row) {
-        var c = row.call || {}, p = row.put || {};
-        var cOn = state.optRight === "C" && Math.abs(state.optStrike - row.strike) < 1e-4;
-        var pOn = state.optRight === "P" && Math.abs(state.optStrike - row.strike) < 1e-4;
-        return '<tr><td class="otcell' + (cOn ? " on" : "") + '" data-o="pickopt" data-r="C" data-st="' + row.strike + '">' + f2(c.bid) + "/" + f2(c.ask) + '</td><td class="otst num">' + row.strike + '</td><td class="otcell' + (pOn ? " on" : "") + '" data-o="pickopt" data-r="P" data-st="' + row.strike + '">' + f2(p.bid) + "/" + f2(p.ask) + "</td></tr>";
-      }).join("");
-      chainTable = '<div class="otchain"><table class="num"><thead><tr><th>Call 买/卖</th><th>行权</th><th>Put 买/卖</th></tr></thead><tbody>' + body + "</tbody></table></div>";
-    }
-    var ambHtml = state.optAmbiguous && state.optChoices && state.optChoices.length
-      ? '<div class="otamb"><span>多合约冲突：</span>' + state.optChoices.map(function (c) { return '<button type="button" class="otqbtn" data-o="pickcon" data-cid="' + esc(c.con_id) + '">' + esc(c.trading_class || c.local_symbol || c.con_id) + "</button>"; }).join("") + "</div>"
-      : "";
-    var wideBtn = root.DeskOptions ? '<button type="button" class="otqbtn" data-o="openwidechain">宽屏期权链 ↗</button>' : "";
-    var undDis = state.type === "OCA";
-    var undRow = '<div class="otr otch"><label class="ock' + (undDis ? " dis" : "") + '"><input type="checkbox" data-f="undTrigOn"' + (state.undTrigOn && !undDis ? " checked" : "") + (undDis ? " disabled" : "") + '>正股触发</label><div class="otc">' + (state.undTrigOn && !undDis ? '<select data-f="undTrigOp"><option value="ge"' + (state.undTrigOp === "ge" ? " selected" : "") + '>≥</option><option value="le"' + (state.undTrigOp === "le" ? " selected" : "") + ">≤</option></select>" + stepFn("undTrigPx", f2(state.undTrigPx)) : "") + "</div></div>";
-    var expCtrl = '<select data-f="optExpiry">' + expOpts + '</select><button type="button" class="otqbtn" data-o="optchain">' + (state.optChainOpen ? "收起链" : "展开小链") + "</button>";
-    return '<div class="otopt"><div class="otr"><label>合约</label><div class="otc"><span class="otsel num">' + esc(picked) + "</span>" + wideBtn + '</div></div><div class="otr"><label>到期</label><div class="otc">' + expCtrl + "</div></div>" + ambHtml + pxQuick + chainTable + undRow + "</div>";
   }
 
   function condHtml(state, COND_KINDS, COND_OPS, f2) {
@@ -412,8 +372,6 @@
     buildModalHeroHtml: buildModalHeroHtml,
     buildModalWhatIfHtml: buildModalWhatIfHtml,
     condHtml: condHtml,
-    slLmtInlineHtml: slLmtInlineHtml,
-    optionBoxHtml: optionBoxHtml,
     dispatchOpenOrderAction: dispatchOpenOrderAction,
     runMaxQtyRequest: runMaxQtyRequest,
   };

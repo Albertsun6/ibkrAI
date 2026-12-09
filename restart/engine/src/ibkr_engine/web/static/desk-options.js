@@ -582,9 +582,9 @@
     };
     window._sTab = "期权链";
     if (typeof document !== "undefined") {
-      var tabBtns = document.querySelectorAll ? document.querySelectorAll("#s-tabs [data-stab]") : [];
+      var tabBtns = document.querySelectorAll ? document.querySelectorAll("#s-tabs [data-st]") : [];
       for (var i = 0; i < tabBtns.length; i++) {
-        var isOpt = tabBtns[i].getAttribute("data-stab") === "期权链";
+        var isOpt = tabBtns[i].getAttribute("data-st") === "期权链";
         if (tabBtns[i].classList) tabBtns[i].classList.toggle("on", isOpt);
       }
       var host = state.hostEl || (document.getElementById ? document.getElementById("s-info") : null);

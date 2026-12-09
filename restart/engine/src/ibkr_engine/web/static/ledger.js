@@ -309,6 +309,8 @@
         '<button type="button" class="' + (activeTab === "positions" ? "on" : "") + '" data-lg-tab="positions">当前持仓' + (openCount > 0 ? " " + openCount : "") + "</button>" +
         '<button type="button" class="' + (activeTab === "attr" ? "on" : "") + '" data-lg-tab="attr">按股票汇总</button>' +
         '<button type="button" class="' + (activeTab === "fills" ? "on" : "") + '" data-lg-tab="fills">成交记录</button>' +
+        '<button type="button" class="' + (activeTab === "nav" ? "on" : "") + '" data-lg-tab="nav">净值曲线</button>' +
+        '<button type="button" class="' + (activeTab === "daily" ? "on" : "") + '" data-lg-tab="daily">每日日报</button>' +
       "</div>" +
       dateControls +
       '<input type="search" class="pr-sym" data-sb-sym placeholder="代码/名称" value="' + esc(symbolFilter) + '">' +
@@ -653,8 +655,9 @@
     });
 
     var allCols = attrColumns(names);
+    var attrSt = root.DeskTable ? root.DeskTable.getState("ledger_attr", LEDGER_ATTR_SCHEMA) : { widths: {} };
     var visCols = root.DeskTable
-      ? root.DeskTable.visibleColumns(allCols, root.DeskTable.getState("ledger_attr", LEDGER_ATTR_SCHEMA))
+      ? root.DeskTable.visibleColumns(allCols, attrSt)
       : allCols;
     var toolsBar = root.DeskTable
       ? '<div class="lg-attr-bar"><span class="lg-hdim">共 ' + rawRows.length + ' 只标的</span>' +
@@ -662,13 +665,21 @@
           '<button type="button" class="btn" data-lg-attr-csv="1">导出 CSV</button></div>'
       : "";
     var headCells = visCols.map(function (c) {
-      if (c.sortKey) return sortTh("attr", c.sortKey, c.t, true);
-      return "<th" + (c.l ? "" : ' class="num"') + ">" + esc(c.t) + "</th>";
+      var w = attrSt && attrSt.widths && attrSt.widths[c.k];
+      var sty = w ? ' style="width:' + w + 'px;min-width:' + w + 'px"' : "";
+      var rz = '<span class="rz" data-rz="' + esc(c.k) + '"></span>';
+      if (c.sortKey) {
+        var st = sortState.attr || {};
+        var on = st.key === c.sortKey;
+        var arrow = on ? (st.dir === "asc" ? " ↑" : " ↓") : "";
+        return '<th data-k="' + esc(c.k) + '" class="num sb-th-sort' + (on ? " is-sorted" : "") + '" data-sb-sort="attr:' + esc(c.sortKey) + '"' + sty + ">" + esc(c.t) + arrow + rz + "</th>";
+      }
+      return '<th data-k="' + esc(c.k) + '"' + (c.l ? "" : ' class="num"') + sty + ">" + esc(c.t) + rz + "</th>";
     }).join("");
     var bodyRows = rows.map(function (r) {
       return '<tr data-symbol="' + esc(r.symbol || "") + '">' + visCols.map(function (c) {
         var tdCls = typeof c.cls === "function" ? c.cls(r) : "";
-        return "<td" + (tdCls ? ' class="' + tdCls + '"' : "") + ">" + c.html(r) + "</td>";
+        return '<td data-k="' + esc(c.k) + '"' + (tdCls ? ' class="' + tdCls + '"' : "") + ">" + c.html(r) + "</td>";
       }).join("") + "</tr>";
     }).join("");
     var footCells = visCols.map(function (c) {
@@ -752,13 +763,21 @@
     }
 
     var body = "";
-    if (activeTab === "fills") body = renderFillsTab();
+    var hist = document.getElementById("history-panel");
+    if (hist) hist.hidden = activeTab !== "nav";
+    if (activeTab === "nav") body = "";
+    else if (activeTab === "daily") body = (root.DeskSystemHub && root.DeskSystemHub.renderDailyReportsTab) ? root.DeskSystemHub.renderDailyReportsTab(paint) : '<div class="lg-empty">暂无日报</div>';
+    else if (activeTab === "fills") body = renderFillsTab();
     else if (activeTab === "positions") body = renderPositionsTab();
     else if (activeTab === "attr") body = renderAttrTab();
     else body = renderDetailTab();
 
     var toastHtml = toastMsg ? '<div class="pr-toast">' + esc(toastMsg) + "</div>" : "";
     host.innerHTML = renderCards() + renderToolbar() + (loading && !subData ? '<div class="lg-empty">加载中...</div>' : body) + renderModals() + toastHtml;
+    if (activeTab === "attr" && root.DeskTable && root.DeskTable.bindHeaderInteractions && host.querySelector) {
+      var attrThead = host.querySelector("#lg-attr-tbl thead");
+      if (attrThead) root.DeskTable.bindHeaderInteractions(attrThead, { pageId: "ledger_attr", schema: LEDGER_ATTR_SCHEMA });
+    }
 
     if (keepSymFocus && host.querySelector) {
       var inp = host.querySelector("[data-sb-sym]");
@@ -866,6 +885,9 @@
       var t = ev.target;
       if (!t || !t.closest) return;
       if (t.closest("[data-sb-close-modal]") || (t.hasAttribute && t.hasAttribute("data-sb-modal-bg"))) { closeAllModals(); return; }
+
+      var ddBtn = t.closest("[data-daily-day]");
+      if (ddBtn && root.DeskSystemHub && root.DeskSystemHub.selectDailyDay) { root.DeskSystemHub.selectDailyDay(ddBtn.getAttribute("data-daily-day"), paint); return; }
 
       var tabBtn = t.closest("[data-lg-tab]");
       if (tabBtn) {
@@ -1164,6 +1186,8 @@
     if (h.indexOf("tab=fills") >= 0) activeTab = "fills";
     else if (h.indexOf("tab=positions") >= 0 || h.indexOf("tab=lots") >= 0) activeTab = "positions";
     else if (h.indexOf("tab=attr") >= 0) activeTab = "attr";
+    else if (h.indexOf("tab=nav") >= 0) activeTab = "nav";
+    else if (h.indexOf("tab=daily") >= 0) activeTab = "daily";
     else if (h === "#returns" || h.indexOf("tab=pnl") >= 0) activeTab = "pnl";
   }
 
@@ -1188,6 +1212,7 @@
   }
 
   root.LedgerPage = { refresh: loadSubbook, boot: boot };
+  root.LedgerBoard = { load: function () { return loadSubbook(); }, refresh: loadSubbook };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })(typeof window !== "undefined" ? window : this);

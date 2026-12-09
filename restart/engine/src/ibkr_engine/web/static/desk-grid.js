@@ -312,7 +312,10 @@
     var scanBtnHtml = isUni
       ? '<button type="button" class="btn on" data-s="u-scan"' + (rBusy ? " disabled" : "") + '>' + (rBusy ? "雷达扫描中…" : "全市场雷达") + '</button>'
       : '<button type="button" class="btn on" data-s="scan"' + (busy ? " disabled" : "") + '>' + (busy ? "扫描中…" : "手动扫描") + '</button>';
-    host.innerHTML = '<div class="scard"><div class="scr-h"><button type="button" class="bk" data-s="back">返回</button><h1>筛选器</h1>' +
+    var viewSegHtml = '<div class="pr-seg scr-vseg" role="tablist" aria-label="选股视图">' +
+      '<button type="button" data-s="back">列表</button>' +
+      '<button type="button" class="on" aria-selected="true">筛选器</button></div>';
+    host.innerHTML = '<div class="scard"><div class="scr-h"><button type="button" class="bk" data-s="back">返回</button><h1>选股 · 筛选器</h1>' + viewSegHtml +
       srcTabsHtml + scanBtnHtml +
       '<button type="button" class="btn' + (host._cfgOpen ? " on" : "") + '" data-s="cfg">阈值设置</button>' +
       '<button type="button" class="btn" data-s="reset">重置</button><button type="button" class="btn" data-s="save">保存</button></div>' +

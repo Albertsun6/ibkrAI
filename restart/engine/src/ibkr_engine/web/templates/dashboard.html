@@ -102,6 +102,7 @@
     {{ lists.session_badge }}
   </header>
     <div class="desk-stage">
+      <div class="banners" id="status-banners">{% if not status.connected %}<div class="warnbar" id="disconnect-banner">未连接。行情和账户数字可能停在断开前。</div>{% endif %}{% if status.needs_owner_2fa %}<div class="warnbar">周日维护：需要峰哥在 IB Gateway 做 2FA，不是合天故障。</div>{% endif %}{% if status.in_maintenance and not status.needs_owner_2fa %}<div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>{% endif %}{% if status.account_ready is defined and not status.account_ready %}<div class="warnbar">AccountReady=false：账户数值暂不可信。</div>{% endif %}</div>
       <section class="desk-view on" id="vList">
         <div class="lbody">
           <div class="center">
@@ -196,21 +197,6 @@
         </div>
       </section>
       <div class="shell">
-
-  <div class="banners" id="status-banners">
-  {% if not status.connected %}
-  <div class="warnbar" id="disconnect-banner">未连接。行情和账户数字可能停在断开前。</div>
-  {% endif %}
-  {% if status.needs_owner_2fa %}
-  <div class="warnbar">周日维护：需要峰哥在 IB Gateway 做 2FA，不是合天故障。</div>
-  {% endif %}
-  {% if status.in_maintenance and not status.needs_owner_2fa %}
-  <div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>
-  {% endif %}
-  {% if status.account_ready is defined and not status.account_ready %}
-  <div class="warnbar">AccountReady=false：账户数值暂不可信。</div>
-  {% endif %}
-  </div>
 
   <main class="pages">
     <section class="page{% if not initial_page or initial_page == 'overview' %} is-active{% endif %}" id="page-overview" data-page="overview">
@@ -908,7 +894,7 @@
   <script src="/static/draft-card.js?v={{ asset_v() }}"></script>
   <script src="/static/order-page.js?v={{ asset_v() }}"></script>
   <script src="/static/dashboard.js?v={{ asset_v() }}"></script>
-  <script src="/static/theme.js"></script>
+  <script src="/static/theme.js?v={{ asset_v() }}"></script>
   <script src="/static/list-table.js?v={{ asset_v() }}"></script>
   <script src="/static/panel-render.js?v={{ asset_v() }}"></script>
   <script src="/static/status-audit.js?v={{ asset_v() }}"></script>
@@ -917,8 +903,9 @@
   <script src="/static/stock-detail.js?v={{ asset_v() }}"></script>
   <script src="/static/watchlist.js?v={{ asset_v() }}"></script>
   <script src="/static/news.js?v={{ asset_v() }}"></script>
-  <script src="/static/fill-notices.js"></script>
+  <script src="/static/fill-notices.js?v={{ asset_v() }}"></script>
   <script src="/static/order-modal.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-inspector.js?v={{ asset_v() }}"></script>
   <script src="/static/order-hub.js?v={{ asset_v() }}"></script>
   <script src="/static/order-ticket-opt.js?v={{ asset_v() }}"></script>
   <script src="/static/order-ticket-v7.js?v={{ asset_v() }}"></script>
@@ -927,7 +914,7 @@
   <script src="/static/desk-table.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-books-orders.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-books.js?v={{ asset_v() }}"></script>
-  <script src="/static/desk-longbridge.js"></script>
+  <script src="/static/desk-longbridge.js?v={{ asset_v() }}"></script>
   <script src="/static/ledger.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
@@ -943,7 +930,7 @@
   <script src="/static/desk-nav.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-cmd.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-stock-view.js?v={{ asset_v() }}"></script>
-  <script src="/static/desk.js"></script>
+  <script src="/static/desk.js?v={{ asset_v() }}"></script>
   <script>
     var panelStream = PanelLive.connect({
       onSnapshot: function (snap) {

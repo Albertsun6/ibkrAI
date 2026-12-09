@@ -121,6 +121,13 @@ def register_ledger_routes(
     def api_reports() -> dict[str, Any]:
         return {"ok": True, "reports": engine.store.list_daily_reports()}
 
+    @app.get("/api/reports/daily/{day_et}")
+    def api_report_daily_one(day_et: str):
+        markdown = engine.store.get_daily_report(day_et)
+        if not markdown:
+            return JSONResponse({"ok": False, "error": "没有这份日报"}, status_code=404)
+        return {"ok": True, "day_et": day_et, "markdown": markdown}
+
     @app.get("/api/reports/pnl.csv")
     def api_reports_pnl_csv(start: str = "", end: str = "", symbol: str = ""):
         """导出指定区间（可选代码过滤）的盈亏与买卖配对明细 CSV（UTF-8 BOM）。纯只读。"""

@@ -298,7 +298,7 @@ def test_header_widget_is_shared_and_has_no_sound():
     css = (WEB / "static" / "app.css").read_text(encoding="utf-8")
     for text in (html, reports, report):
         assert '{% include "fill_notices.html" %}' in text
-        assert 'src="/static/fill-notices.js"' in text
+        assert 'src="/static/fill-notices.js' in text
     assert "新成交出现在右上角消息里" in html
     assert "Notification" not in js
     assert "Audio(" not in js

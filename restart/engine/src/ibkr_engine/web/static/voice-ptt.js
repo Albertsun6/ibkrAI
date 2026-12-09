@@ -77,11 +77,33 @@
     return false;
   }
 
+  function isSpaceEvent(ev) {
+    return !!(ev && (ev.code === "Space" || ev.key === " " || ev.key === "\u00a0"));
+  }
+
+  function isReadingPageOrPanel(target) {
+    if (typeof document !== "undefined" && document.body && document.body.classList && document.body.classList.contains("desk-legacy")) {
+      return true;
+    }
+    if (target && target.closest && target.closest(".help-panel, #page-news, #page-reports, #page-returns")) {
+      return true;
+    }
+    return false;
+  }
+
+  function canTriggerOptionSpace(ev) {
+    if (!ev || !isSpaceEvent(ev)) return false;
+    if (ev.isComposing || ev.keyCode === 229) return false;
+    if (!ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return false;
+    return !isOrderModalOpen();
+  }
+
   function canTriggerSpaceKey(ev) {
     if (!ev) return false;
     if (ev.code !== "Space" && ev.key !== " ") return false;
     if (ev.isComposing || ev.keyCode === 229) return false;
     if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return false;
+    if (isReadingPageOrPanel(ev.target)) return false;
     return !isBlockingTargetOrOverlay(ev.target);
   }
 
@@ -110,6 +132,13 @@
       if (typeof document !== "undefined" && document.querySelector) {
         var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
         if (navAi) navAi.classList.add("on");
+      }
+      if (root.DeskCore && root.DeskCore.pushEsc) {
+        root.DeskCore.pushEsc("ai-dock", function () {
+          var closeEl = $("ai-close");
+          if (closeEl && closeEl.click) closeEl.click();
+          else { mask.hidden = true; if (root.DeskCore.popEsc) root.DeskCore.popEsc("ai-dock"); }
+        });
       }
       if (root.DeskAI && root.DeskAI.onOpen) root.DeskAI.onOpen();
     }
@@ -416,24 +445,24 @@
     document._voicePttBound = true;
 
     document.addEventListener("keydown", function (ev) {
-      if ((ev.code === "Space" || ev.key === " ") && isOrderModalOpen()) {
+      if (isSpaceEvent(ev) && isOrderModalOpen()) {
         ev.preventDefault();
         ev.stopPropagation();
         return;
       }
-      if (!canTriggerSpaceKey(ev)) return;
+      if (!canTriggerOptionSpace(ev) && !canTriggerSpaceKey(ev)) return;
       ev.preventDefault();
       if (ev.repeat || recActive) return;
       start({ viaKey: true });
     }, true);
 
     document.addEventListener("keyup", function (ev) {
-      if ((ev.code === "Space" || ev.key === " ") && isOrderModalOpen()) {
+      if (isSpaceEvent(ev) && isOrderModalOpen()) {
         ev.preventDefault();
         ev.stopPropagation();
         return;
       }
-      if (recActive && recViaKey && (ev.code === "Space" || ev.key === " ")) {
+      if (recActive && recViaKey && isSpaceEvent(ev)) {
         ev.preventDefault();
         finish("paste");
       }
@@ -484,6 +513,7 @@
     finish: finish,
     isActive: function () { return recActive; },
     canTriggerSpaceKey: canTriggerSpaceKey,
+    canTriggerOptionSpace: canTriggerOptionSpace,
     drawBars: drawBars,
     esc: esc,
   };

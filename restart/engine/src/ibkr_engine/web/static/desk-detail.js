@@ -245,11 +245,14 @@
     var posHtml = holdingBadgeHtml(row.symbol, ctx.getPositions ? ctx.getPositions() : []);
     var head = document.getElementById("desk-detail-head");
     if (head) {
+      var bboBar = (typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.headerFooterHtml)
+        ? window.DeskInspector.headerFooterHtml(q, el.classList && el.classList.contains("is-ticket-mode") ? "ticket" : "quote")
+        : "";
       head.innerHTML =
         '<div class="dh-top">' + (ctx.logoHtml ? ctx.logoHtml(row) : "") + '<span class="n">' + esc(row.name || row.symbol) +
         '</span><span class="c">' + esc(row.symbol) + "</span></div>" +
         '<div class="dp"><span class="px num ' + tone + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>" +
-        (ctx.chHtml ? ctx.chHtml(q, tone) : "") + posHtml + "</div>";
+        (ctx.chHtml ? ctx.chHtml(q, tone) : "") + posHtml + "</div>" + bboBar;
     }
     var slot = document.getElementById("desk-ticket-slot");
     if (slot) {
@@ -259,6 +262,9 @@
     }
     paintDetailFacts(row, ctx);
     paintTabLocalOnly(row, document.getElementById("desk-detail-body"), ctx);
+    if (typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.syncActiveSymbol) {
+      window.DeskInspector.syncActiveSymbol(row.symbol);
+    }
   }
 
   function paintTabs(row, ctx) {

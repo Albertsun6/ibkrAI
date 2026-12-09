@@ -42,7 +42,7 @@ def test_theme_is_one_switch_for_the_whole_site():
     assert 'id="fill-notices-badge"' in notices
 
     for text in (dashboard, reports, report):
-        assert 'src="/static/theme.js"' in text
+        assert 'src="/static/theme.js' in text
 
     assert 'html[data-theme="light"]' in css
     assert ".page-fills[data-theme" not in css

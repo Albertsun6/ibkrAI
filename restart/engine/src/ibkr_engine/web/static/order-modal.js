@@ -565,6 +565,7 @@
     m._busy = false;
     m.classList.add("on");
     pushEsc(function () { close(); });
+    if (root.DeskInspector && root.DeskInspector.bindAmendDiffAndSpread) root.DeskInspector.bindAmendDiffAndSpread(m, options);
 
     if (isOpt && options.symbol && options.expiry && options.strike && options.right) {
       var qUrl = "/api/order-ticket/context?symbol=" + encodeURIComponent(options.symbol) +
