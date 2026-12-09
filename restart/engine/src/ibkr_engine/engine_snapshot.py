@@ -676,6 +676,13 @@ class EngineSnapshotMixin:
         row["leg_role"] = leg_role
         row["notional_usd"] = float((leg_info or {}).get("notional_usd") or (draft.notional_usd if draft else 0) or 0)
         row["child_order_ids"] = extra.get("child_order_ids") or []
+        from ibkr_engine.trading.order_checks import check_amend_qty_eligibility
+
+        can_qty, qty_block = check_amend_qty_eligibility(draft=draft, live_order=order)
+        if leg_role in {"take_profit", "stop_loss"}:
+            can_qty, qty_block = False, "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配"
+        row["can_amend_qty"] = can_qty
+        row["amend_qty_block_reason"] = qty_block
         row["draft_state"] = draft.state.value if draft is not None else ""
         row["outside_rth"] = bool(getattr(order, "outside_rth", False) or extra.get("outside_rth"))
         if not row["conditions_summary"] and extra.get("conditions_zh"):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 from typing import Any, Callable
 
 from fastapi import FastAPI, Form, Request
@@ -377,6 +378,7 @@ def register_orders_routes(
             perm_id,
             limit_price=body.get("limit_price"),
             stop_price=body.get("stop_price"),
+            qty=body.get("qty"),
             actor=actor_of(request),
         )
         if err:
@@ -406,6 +408,7 @@ def register_orders_routes(
             token=str(payload.get("confirm_token") or "").strip(),
             limit_price=payload.get("limit_price"),
             stop_price=payload.get("stop_price"),
+            qty=payload.get("qty"),
             actor=actor_of(request),
         )
         status = int(out.pop("status_code", 200) or 200)
@@ -438,11 +441,21 @@ def register_orders_routes(
                 stop_val = float(payload.get("stop_price"))
             except (TypeError, ValueError):
                 return JSONResponse({"ok": False, "error": "止损触发价不是数字"}, status_code=400)
+        qty_val = None
+        if payload.get("qty") not in (None, ""):
+            try:
+                q_f = float(payload.get("qty"))
+                if not math.isfinite(q_f) or abs(q_f - round(q_f)) > 1e-6 or q_f <= 0:
+                    return JSONResponse({"ok": False, "error": "新委托数量必须为大于 0 的整数"}, status_code=400)
+                qty_val = int(round(q_f))
+            except (TypeError, ValueError, OverflowError):
+                return JSONResponse({"ok": False, "error": "新委托数量不是数字"}, status_code=400)
         token, err = engine.issue_confirm_token(
             draft_id,
             action=action,
             limit_price=price,
             stop_price=stop_val,
+            amend_qty=qty_val,
             order_id=str(payload.get("order_id") or ""),
         )
         if err:
@@ -561,6 +574,16 @@ def register_orders_routes(
                 stop_price = float(raw_stop)
             except (TypeError, ValueError):
                 stop_price = None
+        raw_qty = payload.get("qty")
+        amend_qty = None
+        if raw_qty not in (None, ""):
+            try:
+                q_f = float(raw_qty)
+                if not math.isfinite(q_f) or abs(q_f - round(q_f)) > 1e-6 or q_f <= 0:
+                    return JSONResponse({"ok": False, "message": "新委托数量必须为大于 0 的整数"}, status_code=400)
+                amend_qty = int(round(q_f))
+            except (TypeError, ValueError, OverflowError):
+                return JSONResponse({"ok": False, "message": "新委托数量不是数字"}, status_code=400)
         credential = {
             "draft_id": draft_id,
             "order_id": str(payload.get("order_id") or ""),
@@ -570,7 +593,7 @@ def register_orders_routes(
             "utterance": "",
             "confirm_token": token,
         }
-        return await asyncio.to_thread(engine.confirm_amend, draft_id, credential, price, stop_price=stop_price)
+        return await asyncio.to_thread(engine.confirm_amend, draft_id, credential, price, stop_price=stop_price, amend_qty=amend_qty)
 
     @app.post("/api/orders/refresh")
     def api_refresh_orders(request: Request):

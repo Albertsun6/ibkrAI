@@ -92,11 +92,7 @@
     if (el.style) el.style.width = "100%";
     paintSharedDetailQuote(ctx);
     var slot = $("desk-ticket-slot");
-    if (slot) {
-      var slotHtml = tradeSlotHtml(found.symbol, ctx);
-      if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(slot, slotHtml, { deferWhilePressed: true });
-      else slot.innerHTML = slotHtml;
-    }
+    if (slot) slot.innerHTML = "";
     return found;
   }
 
@@ -114,7 +110,10 @@
     if (!found) return;
     ctx.openDetail(found.symbol);
     ctx.paintTabs(found);
-    if (window.DeskInspector && DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(found.symbol);
+    if (window.DeskInspector) {
+      if (DeskInspector.enterTicketForSymbol) DeskInspector.enterTicketForSymbol(found.symbol, { force: true });
+      else if (DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(found.symbol);
+    }
   }
 
   function updateSharedDetailQuote(sym, q, ctx) {
@@ -358,7 +357,7 @@
       dTab = DeskLongbridge.TABS[0];
       ctx.setDTab(dTab);
     }
-    var ticketHtml = tradeSlotHtml(row.symbol, ctx);
+    var ticketHtml = "";
     var topHtml = ctx.logoHtml(row) + '<span class="n">' + esc(row.name || row.symbol) + '</span><span class="c">' + esc(row.symbol) + "</span>";
     var pxText = q.last == null ? "--" : ctx.fmtNum(q.last, 2);
     var chText = ctx.chHtml(q, tone);
@@ -395,7 +394,10 @@
       if (stabs) stabs.innerHTML = tabsHtml;
     }
     ctx.paintTabInto(row, $("s-detail-body"));
-    if (window.DeskInspector && DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(row.symbol);
+    if (window.DeskInspector) {
+      if (DeskInspector.enterTicketForSymbol) DeskInspector.enterTicketForSymbol(row.symbol);
+      else if (DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(row.symbol);
+    }
     ctx.paintBook();
     ctx.syncSide();
   }

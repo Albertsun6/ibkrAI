@@ -1483,6 +1483,7 @@
     side.classList.add("on");
     if (split) split.hidden = false;
     DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, buildPositionSeed(clean));
+    if (window.DeskInspector && DeskInspector.enterTicketForSymbol) DeskInspector.enterTicketForSymbol(clean, { force: true });
     if (window.DeskCore && DeskCore.pushEsc) DeskCore.pushEsc("books-side", closeBooksDetail);
     syncToolbar();
     syncLines();

@@ -320,17 +320,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 return quote
         return None
 
-    def issue_confirm_token(
-        self,
-        draft_id: str,
-        *,
-        action: str = "submit",
-        limit_price: float | None = None,
-        stop_price: float | None = None,
-        order_id: int | str = "",
-        risk_digest: str = "",
-        target_ids: list[int] | None = None,
-    ) -> tuple[str, str]:
+    def issue_confirm_token(self, draft_id: str, *, action: str = "submit", limit_price: float | None = None, stop_price: float | None = None, amend_qty: int | None = None, order_id: int | str = "", risk_digest: str = "", target_ids: list[int] | None = None) -> tuple[str, str]:
         from ibkr_engine.trading.confirm_token import issue_confirm_token
 
         draft = self.store.get_draft(draft_id)
@@ -407,17 +397,13 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                     want_oid = 0
                 if want_oid > 0 and int(draft.ib_order_id or 0) > 0 and want_oid != int(draft.ib_order_id):
                     return "", f"订单号 {want_oid} 与该单不匹配"
-        token = issue_confirm_token(
-            self.store,
-            draft,
-            self.clock.now_utc(),
-            action=action,
-            limit_price=limit_price,
-            stop_price=stop_price,
-            order_id=order_id,
-            risk_digest=risk_digest,
-            target_ids=target_ids,
-        )
+            if amend_qty not in (None, ""):
+                from ibkr_engine.trading.order_checks import check_amend_qty_eligibility, validate_amend_total_qty
+                can_q, q_blk = check_amend_qty_eligibility(draft=draft, record=record)
+                amend_qty, q_err = validate_amend_total_qty(amend_qty, orig_qty=float(draft.qty), filled_qty=float(draft.filled_qty or 0), can_amend_qty=can_q, block_reason=q_blk)
+                if q_err:
+                    return "", q_err
+        token = issue_confirm_token(self.store, draft, self.clock.now_utc(), action=action, limit_price=limit_price, stop_price=stop_price, amend_qty=amend_qty, order_id=order_id, risk_digest=risk_digest, target_ids=target_ids)
         self.store.audit("panel", "confirm_token", detail=f"{action}:{draft_id}")
         return token, ""
 
@@ -1103,20 +1089,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             self._announce_submit(outcome, draft_id)
         return res
 
-    def confirm_amend(
-        self,
-        draft_id: str,
-        credential: dict,
-        limit_price: float,
-        *,
-        stop_price: float | None = None,
-        expected_order_id: int | None = None,
-        expected_leg_role: str | None = None,
-        expected_live_order: object | None = None,
-        fail_closed_book: bool = False,
-        audit_meta: dict | None = None,
-        already_locked: bool = False,
-    ) -> dict:
+    def confirm_amend(self, draft_id: str, credential: dict, limit_price: float, *, stop_price: float | None = None, amend_qty: int | None = None, expected_order_id: int | None = None, expected_leg_role: str | None = None, expected_live_order: object | None = None, fail_closed_book: bool = False, audit_meta: dict | None = None, already_locked: bool = False) -> dict:
         from ibkr_engine.trading.order_checks import release_draft_action, try_acquire_draft_action
         from ibkr_engine.trading.submit import amend_confirmed_order
 
@@ -1150,6 +1123,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 credential,
                 limit_price=limit_price,
                 stop_price=stop_price,
+                amend_qty=amend_qty,
                 quote=quote,
                 positions=positions,
                 daily_pnl=daily,
@@ -1180,6 +1154,8 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 prev_extra=prev_extra,
                 expected_limit=outcome_meta.get("limit_price"),
                 expected_stop=outcome_meta.get("stop_price"),
+                prev_qty=outcome_meta.get("prev_qty") if outcome_meta.get("qty") is not None else None,
+                prev_notional=outcome_meta.get("prev_notional") if outcome_meta.get("qty") is not None else None,
             )
             self._announce_submit(
                 SimpleNamespace(
@@ -1193,6 +1169,14 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
             )
         else:
             self._announce_submit(outcome, draft_id)
+        if res.get("ok"):
+            if str(credential.get("channel") or "") == "panel" and not audit_meta:
+                from ibkr_engine.trading.order_checks import patch_broker_open_order_after_amend
+                patch_broker_open_order_after_amend(self, order_id=int(res.get("order_id") or 0), client_id=int(getattr(self.cfg, "ib_client_id", 0) or 0), limit_price=outcome_meta.get("limit_price"), stop_price=outcome_meta.get("stop_price"), qty=outcome_meta.get("qty"))
+            if outcome_meta.get("qty") is not None:
+                res["qty"] = outcome_meta.get("qty")
+            res["limit_price"] = outcome_meta.get("limit_price")
+            res["stop_price"] = outcome_meta.get("stop_price")
         return res
 
     def mark_owner_placed(self, draft_id: str, actor: str, ip: str = "") -> None:

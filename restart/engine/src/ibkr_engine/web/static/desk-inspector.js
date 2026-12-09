@@ -5,8 +5,11 @@
 
   var ESC_ID = "inspector-ticket";
   var liveOpenOrders = null;
+  var liveSnapSeq = 0;
+  var orderSeq = 0;
   var ctxOrdersBySym = {};
   var liveSubscribed = false;
+  var lastDefaultTicketSym = "";
 
   function $(id) {
     return typeof document !== "undefined" ? document.getElementById(id) : null;
@@ -54,10 +57,14 @@
   function ordersForSymbol(sym) {
     var clean = cleanSym(sym);
     if (!clean) return [];
+    var ctxRec = ctxOrdersBySym[clean];
+    if (ctxRec && ctxRec.seq > liveSnapSeq && Array.isArray(ctxRec.list)) {
+      return ctxRec.list;
+    }
     var base = readInitialOpenOrders();
     var matched = base.filter(function (o) { return o && cleanSym(o.symbol) === clean; });
     if (matched.length) return matched;
-    return Array.isArray(ctxOrdersBySym[clean]) ? ctxOrdersBySym[clean] : [];
+    return (ctxRec && Array.isArray(ctxRec.list)) ? ctxRec.list : [];
   }
 
   function topOrdersHtml(sym, explicitList) {
@@ -91,6 +98,7 @@
   function onSnapshot(snap) {
     if (!snap || !Array.isArray(snap.open_orders)) return;
     liveOpenOrders = snap.open_orders;
+    liveSnapSeq = ++orderSeq;
     ctxOrdersBySym = {};
     patchAllPinnedOrders();
   }
@@ -98,8 +106,67 @@
   function ingestSymbolOpenOrders(sym, list) {
     var clean = cleanSym(sym);
     if (!clean || !Array.isArray(list)) return;
-    ctxOrdersBySym[clean] = list.slice();
+    ctxOrdersBySym[clean] = { seq: ++orderSeq, list: list.slice() };
     patchAllPinnedOrders();
+  }
+
+  function _matchAmendRow(o, patch) {
+    if (!o || !patch) return false;
+    var pPerm = Number(patch.permId || patch.perm_id || 0);
+    if (pPerm > 0 && Number(o.perm_id || 0) === pPerm) return true;
+    var pDraft = String(patch.draftId || patch.draft_id || "");
+    if (pDraft && String(o.draft_id || "") === pDraft) {
+      var pOid = Number(patch.orderId || patch.order_id || 0);
+      if (!pOid || Number(o.ib_order_id || 0) === pOid) return true;
+    }
+    var pOid2 = Number(patch.orderId || patch.order_id || 0);
+    if (pOid2 !== 0 && Number(o.ib_order_id || 0) === pOid2) return true;
+    return false;
+  }
+
+  function _patchOrderArr(arr, patch) {
+    if (!Array.isArray(arr)) return false;
+    var hit = false;
+    for (var i = 0; i < arr.length; i++) {
+      var o = arr[i];
+      if (!_matchAmendRow(o, patch)) continue;
+      var next = Object.assign({}, o);
+      if (patch.limitPrice != null && isFinite(Number(patch.limitPrice)) && Number(patch.limitPrice) > 0) {
+        next.limit_price = Number(patch.limitPrice);
+      }
+      if (patch.stopPrice != null && isFinite(Number(patch.stopPrice)) && Number(patch.stopPrice) > 0) {
+        next.stop_price = Number(patch.stopPrice);
+      }
+      if (patch.qty != null && isFinite(Number(patch.qty)) && Number(patch.qty) > 0) {
+        var filled = Math.max(0, Number(o.filled || 0));
+        next.qty = Number(patch.qty);
+        next.remaining = Math.max(0, Number(patch.qty) - filled);
+      }
+      arr[i] = next;
+      hit = true;
+    }
+    return hit;
+  }
+
+  function applyOptimisticAmend(patch) {
+    if (!patch) return false;
+    var hit = false;
+    if (liveOpenOrders === null) {
+      var initList = readInitialOpenOrders();
+      if (Array.isArray(initList) && initList.length) liveOpenOrders = initList.slice();
+    }
+    if (Array.isArray(liveOpenOrders)) {
+      if (_patchOrderArr(liveOpenOrders, patch)) hit = true;
+    }
+    var sym = cleanSym(patch.symbol || "");
+    if (sym && ctxOrdersBySym[sym] && Array.isArray(ctxOrdersBySym[sym].list)) {
+      if (_patchOrderArr(ctxOrdersBySym[sym].list, patch)) {
+        ctxOrdersBySym[sym].seq = ++orderSeq;
+        hit = true;
+      }
+    }
+    if (hit) patchAllPinnedOrders();
+    return hit;
   }
 
   function ensureLiveSubscription() {
@@ -123,17 +190,17 @@
     var asz = fmtSz(obj.ask_size);
     return '<div class="dh-bbo num" data-bbo-strip="1">' +
       '<button type="button" class="dh-bbo-r"' + (hasAsk ? ' data-bbo-pick="ask" data-bbo-px="' + esc(ask) + '" title="点击带入卖价 ' + esc(ask) + '"' : " disabled") + '>' +
-        '<span class="k">卖价</span><b class="ask">' + esc(ask) + (asz ? '<span class="sz"> × ' + esc(asz) + "</span>" : "") + "</b></button>" +
+        '<span class="k">卖价</span><b class="ask px-v">' + esc(ask) + '</b><span class="ask sz">' + (asz ? "× " + esc(asz) : "") + "</span></button>" +
       '<button type="button" class="dh-bbo-r"' + (hasBid ? ' data-bbo-pick="bid" data-bbo-px="' + esc(bid) + '" title="点击带入买价 ' + esc(bid) + '"' : " disabled") + '>' +
-        '<span class="k">买价</span><b class="bid">' + esc(bid) + (bsz ? '<span class="sz"> × ' + esc(bsz) + "</span>" : "") + "</b></button>" +
+        '<span class="k">买价</span><b class="bid px-v">' + esc(bid) + '</b><span class="bid sz">' + (bsz ? "× " + esc(bsz) : "") + "</span></button>" +
       "</div>";
   }
 
   function modeBarHtml(activeMode) {
-    var m = activeMode === "ticket" ? "ticket" : "quote";
+    var m = activeMode === "quote" ? "quote" : "ticket";
     return '<div class="insp-mode-bar" role="tablist" aria-label="右栏视图" data-dh-slot="modebar">' +
-      '<button type="button" class="insp-mbtn' + (m === "quote" ? " on" : "") + '" data-insp-mode="quote" aria-selected="' + (m === "quote" ? "true" : "false") + '">行情</button>' +
       '<button type="button" class="insp-mbtn' + (m === "ticket" ? " on" : "") + '" data-insp-mode="ticket" aria-selected="' + (m === "ticket" ? "true" : "false") + '">交易</button>' +
+      '<button type="button" class="insp-mbtn' + (m === "quote" ? " on" : "") + '" data-insp-mode="quote" aria-selected="' + (m === "quote" ? "true" : "false") + '">行情</button>' +
       "</div>";
   }
 
@@ -379,6 +446,22 @@
     }
   }
 
+  function enterTicketForSymbol(sym, opts) {
+    var clean = cleanSym(sym);
+    if (!clean) return null;
+    if (root.__DESK_TEST) return null;
+    if (!root.OrderHub || typeof root.OrderHub.openGlobalDrawer !== "function" || !root.IbkrOrderTicket) return null;
+    var dock = activeDockContainer();
+    if (!dock || !dock.detailEl) return null;
+    var force = !!(opts && opts.force);
+    var symChanged = clean !== lastDefaultTicketSym;
+    lastDefaultTicketSym = clean;
+    if (!force && !symChanged && dock.detailEl.classList && dock.detailEl.classList.contains("is-ticket-mode")) {
+      return null;
+    }
+    return root.OrderHub.openGlobalDrawer({ symbol: clean });
+  }
+
   function bindAmendDiffAndSpread(modalEl, options) {
     if (!modalEl || !options) return;
     var box = modalEl.querySelector(".ot-amend-box");
@@ -391,18 +474,32 @@
       box.appendChild(diffEl);
     }
     var origLmt = Number(options.limitPrice);
+    var origQty = Number(options.totalQty || options.qty || 0);
+    var filledQty = Math.max(0, Number(options.filled || 0));
     var sideUp = String(options.side || "").toUpperCase();
-    var l1 = { bid: 0, ask: 0 };
+    var l1 = { bid: 0, ask: 0, delayed: false };
 
     function paintDiff() {
       var lmtIn = modalEl.querySelector("#omAmendLmt");
+      var qtyIn = modalEl.querySelector("#omAmendQty");
       var nextLmt = lmtIn ? parseFloat(lmtIn.value) : NaN;
+      var nextQty = qtyIn && !qtyIn.disabled ? Math.round(parseFloat(qtyIn.value)) : NaN;
       var parts = [];
+      var errMsg = "";
+      if (qtyIn && !qtyIn.disabled && isFinite(nextQty)) {
+        if (nextQty <= 0 || (filledQty > 0 && nextQty <= filledQty)) {
+          errMsg = filledQty > 0 ? ("新总数量必须严格大于已成交 " + filledQty) : "新委托数量必须大于 0";
+        } else if (origQty > 0) {
+          var dq = nextQty - origQty;
+          var qNote = filledQty > 0 ? ("（已成 " + filledQty + " · 剩余 " + (nextQty - filledQty) + "）") : "";
+          parts.push("数量：" + origQty + " → " + nextQty + (dq ? " (" + (dq > 0 ? "+" : "") + dq + ")" : " (不变)") + qNote);
+        }
+      }
       if (isFinite(origLmt) && origLmt > 0 && isFinite(nextLmt) && nextLmt > 0) {
         var delta = nextLmt - origLmt;
         var pct = (delta / origLmt) * 100;
         var sign = delta > 0 ? "+" : "";
-        parts.push("限价变动：" + origLmt.toFixed(2) + " → " + nextLmt.toFixed(2) + " (" + sign + delta.toFixed(2) + " / " + sign + pct.toFixed(2) + "%)");
+        parts.push("限价：" + origLmt.toFixed(2) + " → " + nextLmt.toFixed(2) + " (" + sign + delta.toFixed(2) + " / " + sign + pct.toFixed(2) + "%)");
       }
       var crossWarn = "";
       if (isFinite(nextLmt) && nextLmt > 0) {
@@ -411,17 +508,25 @@
         } else if (sideUp === "SELL" && l1.bid > 0 && nextLmt <= l1.bid) {
           crossWarn = "⚠ 新限价已触及/穿过买一 (" + l1.bid.toFixed(2) + ")，提交后可能立即成交";
         } else if (l1.bid > 0 || l1.ask > 0) {
-          parts.push("L1 盘口：" + fmtPx(l1.bid) + " / " + fmtPx(l1.ask));
+          parts.push("L1 盘口：" + fmtPx(l1.bid) + " / " + fmtPx(l1.ask) + (l1.delayed ? "（延时）" : ""));
         }
       }
-      diffEl.innerHTML = (parts.length ? "<div>" + esc(parts.join(" · ")) + "</div>" : "") +
+      diffEl.innerHTML =
+        (errMsg ? '<div class="ot-amend-err">' + esc(errMsg) + "</div>" : "") +
+        (parts.length ? "<div>" + esc(parts.join(" · ")) + "</div>" : "") +
         (crossWarn ? '<div class="ot-amend-cross">' + esc(crossWarn) + "</div>" : "");
+      var okBtn = modalEl.querySelector('[data-ma="ok"]');
+      if (okBtn && options.canAmend !== false && !modalEl._busy) {
+        okBtn.disabled = !!errMsg;
+      }
     }
 
     var lmtInput = modalEl.querySelector("#omAmendLmt");
     if (lmtInput) lmtInput.addEventListener("input", paintDiff);
     var stopInput = modalEl.querySelector("#omAmendStop");
     if (stopInput) stopInput.addEventListener("input", paintDiff);
+    var qtyInput = modalEl.querySelector("#omAmendQty");
+    if (qtyInput) qtyInput.addEventListener("input", paintDiff);
     paintDiff();
 
     if (options.symbol && typeof root.fetch === "function") {
@@ -437,6 +542,21 @@
           var src = isOpt ? (ctx.opt_quote || {}) : (ctx.quote || ctx);
           l1.bid = Number(src.bid || 0);
           l1.ask = Number(src.ask || 0);
+          var mdt = Number(src.market_data_type || ctx.market_data_type || 1);
+          l1.delayed = !!(src.delayed || mdt >= 3);
+          var qBox = modalEl.querySelector("#omAmendOptQ");
+          if (qBox && (l1.bid > 0 || l1.ask > 0)) {
+            var mid = (l1.bid > 0 && l1.ask > 0) ? ((l1.bid + l1.ask) / 2) : (Number(src.mid || 0));
+            var disAttr = l1.delayed ? ' disabled title="延时行情禁用快捷填价"' : "";
+            var btns = [];
+            if (l1.bid > 0) btns.push('<button type="button" class="otqbtn" data-fill-lmt="' + l1.bid.toFixed(2) + '"' + disAttr + ">买一 " + l1.bid.toFixed(2) + "</button>");
+            if (mid > 0) btns.push('<button type="button" class="otqbtn" data-fill-lmt="' + mid.toFixed(2) + '"' + disAttr + ">Mid " + mid.toFixed(2) + "</button>");
+            if (l1.ask > 0) btns.push('<button type="button" class="otqbtn" data-fill-lmt="' + l1.ask.toFixed(2) + '"' + disAttr + ">卖一 " + l1.ask.toFixed(2) + "</button>");
+            if (btns.length) {
+              qBox.innerHTML = "<span>" + (l1.delayed ? "盘口（延时）：" : "快捷填价：") + "</span>" + btns.join("");
+              qBox.hidden = false;
+            }
+          }
           paintDiff();
         })
         .catch(function () {});
@@ -641,11 +761,13 @@
     ordersForSymbol: ordersForSymbol,
     onSnapshot: onSnapshot,
     ingestSymbolOpenOrders: ingestSymbolOpenOrders,
+    applyOptimisticAmend: applyOptimisticAmend,
     patchBbo: patchBbo,
     canDockCurrentView: canDockCurrentView,
     isTicketMode: isTicketMode,
     openDockedTicket: openDockedTicket,
     closeDockedTicket: closeDockedTicket,
+    enterTicketForSymbol: enterTicketForSymbol,
     syncActiveSymbol: syncActiveSymbol,
     bindAmendDiffAndSpread: bindAmendDiffAndSpread,
     openContextMenu: openContextMenu,

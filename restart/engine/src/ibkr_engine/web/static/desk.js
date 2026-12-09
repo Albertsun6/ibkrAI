@@ -614,14 +614,11 @@
     var posHtml = (window.DeskDetail && DeskDetail.holdingBadgeHtml) ? DeskDetail.holdingBadgeHtml(row.symbol, getPositions()) : "";
     if (head) syncDeskHead(head, row, q, tone, posHtml);
     var slot = $("desk-ticket-slot");
-    if (slot && window.DeskDetail && DeskDetail.tradeBarHtml) {
-      var barHtml = DeskDetail.tradeBarHtml(row.symbol, getPositions());
-      if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(slot, barHtml, { deferWhilePressed: true });
-      else slot.innerHTML = barHtml;
-    }
+    if (slot) slot.innerHTML = "";
     paintDetailFacts(row);
     openDetail(row.symbol, { fromKey: lastSelectFromKey });
     paintTabs(row);
+    if (window.DeskInspector && DeskInspector.enterTicketForSymbol) DeskInspector.enterTicketForSymbol(row.symbol);
     paintBook();
     syncSide();
   }
@@ -1194,7 +1191,6 @@
     var sym = stockSymbol();
     if (sym) {
       paintStockHead(sym);
-      if (window.DeskDetail && DeskDetail.tradeBarHtml) writeSlot($("s-ticket"), DeskDetail.tradeBarHtml(sym, getPositions()));
       if (bTab === "持仓") paintHoldings(sym);
       if (window.DeskChart && DeskChart.syncHoldingsFromSnapshot) DeskChart.syncHoldingsFromSnapshot(snap, sym);
     } else if (selected && !effectiveListSideHidden() && isListHash(hashPage())) {
@@ -1203,10 +1199,8 @@
         var lq = quotes[lRow.symbol] || {}, lPos = (window.DeskDetail && DeskDetail.holdingBadgeHtml) ? DeskDetail.holdingBadgeHtml(lRow.symbol, getPositions()) : "";
         syncDeskHead(headL, lRow, lq, priceTone(lq), lPos);
       }
-      if (window.DeskDetail && DeskDetail.tradeBarHtml) writeSlot($("desk-ticket-slot"), DeskDetail.tradeBarHtml(selected, getPositions()));
     } else if (sharedDetailSym) {
       paintSharedDetailQuote();
-      if (window.DeskDetail && DeskDetail.tradeBarHtml) writeSlot($("desk-ticket-slot"), DeskDetail.tradeBarHtml(sharedDetailSym, getPositions()));
     }
   }
 

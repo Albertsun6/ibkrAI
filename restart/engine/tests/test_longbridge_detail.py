@@ -20,10 +20,8 @@ CSS = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
 HTML = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
 
 LABELS = [
-    "今开", "最高", "最低", "昨收", "52 周高", "52 周低", "每手", "货币",
-    "成交量", "成交额", "总市值", "流通市值", "总股本", "流通股本", "平均价",
-    "量比", "委比", "股息(TTM)", "每股收益(TTM)", "每股收益(动)", "每股收益(静)", "每股净资产",
-    "换手率", "振幅", "股息率(TTM)", "市盈率(TTM)", "市盈率(动)", "市盈率(静)", "市净率",
+    "今开", "最高", "最低", "昨收", "成交量", "成交额", "换手率", "振幅",
+    "量比", "委比", "总市值", "总股本", "52 周高", "52 周低", "市盈率(TTM)", "市净率",
 ]
 
 _PROGRAM = r"""
@@ -46,12 +44,8 @@ function cell(html, label) {
 const empty = lb.factsHtml({ symbol: "INTC", quote: {}, metrics: {} });
 LABELS.forEach(function (label) { if (empty.indexOf(label) < 0) throw new Error("empty missing " + label); });
 if (cell(empty, "今开") !== "--") throw new Error("open should be dash");
-if (cell(empty, "流通市值") !== "--") throw new Error("float cap");
-if (cell(empty, "平均价") !== "--") throw new Error("avg");
-if (cell(empty, "每手") !== "--") throw new Error("lot");
-if (cell(empty, "股息(TTM)") !== "--") throw new Error("dividend amount");
-if (cell(empty, "货币") !== "USD") throw new Error("currency");
-if (empty.indexOf("大笔") < 0 || empty.indexOf("业绩披露") < 0) throw new Error("rows");
+if (empty.indexOf("data-qg-cfg-toggle") < 0) throw new Error("missing field config toggle");
+if (empty.indexOf("大笔") >= 0 || empty.indexOf("业绩披露") >= 0) throw new Error("dead rows should be removed");
 ["110.210", "2,000", "2000 股", "Nasdaq"].forEach(function (bad) {
   if (empty.indexOf(bad) >= 0) throw new Error("sample " + bad);
 });
@@ -67,13 +61,8 @@ const full = lb.factsHtml({
     bps: 17.53, pb: 6.29, pe: null, dy: 1.5, avg_vol: 23770000, mcap: 550389000000
   }
 });
-must("full", full, ["110.09", "111.60", "108.55", "113.12", "142.35", "32.89", "2804.21 万股", "30.87 亿", "5503.89 亿", "49.94 亿股", "1.18", "0.56%", "2.70%", "-48.05%", "-2.26", "17.53", "6.29", "1.50%", "亏损"]);
-if (cell(full, "流通市值") !== "--") throw new Error("float cap filled");
-if (cell(full, "流通股本") !== "--") throw new Error("float shares filled");
-if (cell(full, "平均价") !== "--") throw new Error("avg filled from amount");
-if (cell(full, "每股收益(动)") !== "--" || cell(full, "每股收益(静)") !== "--") throw new Error("other eps");
-if (cell(full, "市盈率(动)") !== "--" || cell(full, "市盈率(静)") !== "--") throw new Error("other pe");
-if (cell(full, "股息(TTM)") !== "--") throw new Error("dividend cash");
+must("full", full, ["110.09", "111.60", "108.55", "113.12", "142.35", "32.89", "2804.21 万", "30.87 亿", "5503.89 亿", "49.94 亿", "1.18", "0.56%", "2.70%", "-48.05%", "6.29", "亏损"]);
+if (full.indexOf("大笔") >= 0 || full.indexOf("业绩披露") >= 0) throw new Error("dead placeholder rows still present");
 if (full.indexOf("110.076") >= 0) throw new Error("fake average");
 const market = lb.marketHtml({
   symbol: "INTC",
@@ -148,13 +137,12 @@ def test_detail_panel_wires_layout_and_releases_watch():
     assert 'id="desk-mini"' not in HTML
     assert "function paintListChart" not in DESK
     assert "DeskDetail.holdingBadgeHtml" in DESK
-    assert "DeskDetail.tradeBarHtml" in DESK
     assert "font-size: 11px" not in CSS
     assert CSS.count("font-size: 10px") == 1
     assert ".lb-bbo .tg" in CSS
     assert ".qg-lb" in CSS
-    assert "repeat(8, auto)" in CSS
-    assert "column-gap: 4px" in CSS
+    assert "minmax(0, auto) minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr)" in CSS
+    assert "column-gap: 6px" in CSS
     node = shutil.which("node")
     assert node
     subprocess.run([node, "--check", str(WEB / "static" / "desk-longbridge.js")], check=True)

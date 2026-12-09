@@ -259,15 +259,12 @@
       }
     }
     var slot = document.getElementById("desk-ticket-slot");
-    if (slot) {
-      var bar = tradeBarHtml(row.symbol, ctx.getPositions ? ctx.getPositions() : []);
-      if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(slot, bar, { deferWhilePressed: true });
-      else slot.innerHTML = bar;
-    }
+    if (slot) slot.innerHTML = "";
     paintDetailFacts(row, ctx);
     paintTabLocalOnly(row, document.getElementById("desk-detail-body"), ctx);
-    if (typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.syncActiveSymbol) {
-      window.DeskInspector.syncActiveSymbol(row.symbol);
+    if (typeof window !== "undefined" && window.DeskInspector) {
+      if (window.DeskInspector.enterTicketForSymbol) window.DeskInspector.enterTicketForSymbol(row.symbol, { force: true });
+      else if (window.DeskInspector.syncActiveSymbol) window.DeskInspector.syncActiveSymbol(row.symbol);
     }
   }
 

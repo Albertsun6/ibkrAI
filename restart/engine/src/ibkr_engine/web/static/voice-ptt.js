@@ -508,9 +508,102 @@
     else bind();
   }
 
+  var tkRec = null;
+  var tkStream = null;
+  var tkTimer = null;
+
+  function _stopTicketMedia() {
+    if (tkTimer) { clearTimeout(tkTimer); tkTimer = null; }
+    if (tkStream) {
+      try { tkStream.getTracks().forEach(function (t) { t.stop(); }); } catch (_e) {}
+      tkStream = null;
+    }
+    tkRec = null;
+  }
+
+  function _uploadTicketAudio(blob, mime, opts, startEpoch, retried) {
+    if (!blob || !blob.size) { if (opts.onError) opts.onError("录音过短，请重试"); return; }
+    if (blob.size > MAX_LOCAL_AUDIO_BYTES) { if (opts.onError) opts.onError("录音超过 2MB 上限（最长 15 秒）"); return; }
+    var fd = new FormData();
+    var ext = mime.indexOf("mp4") >= 0 ? "m4a" : mime.indexOf("ogg") >= 0 ? "ogg" : mime.indexOf("wav") >= 0 ? "wav" : "webm";
+    fd.append("file", blob, "ticket." + ext);
+    var hdrs = {};
+    var tok = csrfToken();
+    if (tok) hdrs["X-CSRF-Token"] = tok;
+    if (opts.onStateChange) opts.onStateChange("transcribing");
+    root.fetch("/api/voice-order/local-transcribe", { method: "POST", credentials: "same-origin", headers: hdrs, body: fd })
+      .then(function (r) {
+        if (r && r.status === 403 && !retried && root.DeskAI && typeof root.DeskAI.refreshCsrfToken === "function") {
+          return root.DeskAI.refreshCsrfToken().then(function (nt) {
+            if (nt) { _uploadTicketAudio(blob, mime, opts, startEpoch, true); return null; }
+            return r.json().catch(function () { return { ok: false, error: "CSRF 校验失败，请刷新页面" }; });
+          });
+        }
+        return r.json().catch(function () { return { ok: false, error: "本机转写响应异常" }; });
+      })
+      .then(function (res) {
+        if (res === null) return;
+        if (typeof opts.getEpoch === "function" && opts.getEpoch() !== startEpoch) return;
+        if (opts.onStateChange) opts.onStateChange("idle");
+        if (!res || !res.ok || !String(res.text || "").trim()) {
+          if (opts.onError) opts.onError((res && (res.error || res.message)) || "本机 18081 语音服务未就绪，音频未上云");
+          return;
+        }
+        if (opts.onTranscribed) opts.onTranscribed(String(res.text).trim());
+      })
+      .catch(function () {
+        if (typeof opts.getEpoch === "function" && opts.getEpoch() !== startEpoch) return;
+        if (opts.onStateChange) opts.onStateChange("idle");
+        if (opts.onError) opts.onError("无法连接本机语音服务（127.0.0.1:18081），音频未上云");
+      });
+  }
+
+  function toggleTicketRecord(opts) {
+    var o = opts || {};
+    if (tkRec && tkRec.state === "recording") {
+      try { tkRec.stop(); } catch (_e) { _stopTicketMedia(); if (o.onStateChange) o.onStateChange("idle"); }
+      return;
+    }
+    if (recActive) finish("cancel");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      if (o.onError) o.onError("当前浏览器不支持本机麦克风录音");
+      return;
+    }
+    var startEpoch = typeof o.getEpoch === "function" ? o.getEpoch() : 0;
+    if (o.onStateChange) o.onStateChange("recording");
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (typeof o.getEpoch === "function" && o.getEpoch() !== startEpoch) {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_e) {}
+        if (o.onStateChange) o.onStateChange("idle");
+        return;
+      }
+      tkStream = stream;
+      var mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : (MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "");
+      var chunks = [];
+      tkRec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      tkRec.ondataavailable = function (e) { if (e.data && e.data.size > 0) chunks.push(e.data); };
+      tkRec.onstop = function () {
+        var useMime = (tkRec && tkRec.mimeType) || mime || "audio/webm";
+        _stopTicketMedia();
+        if (typeof o.getEpoch === "function" && o.getEpoch() !== startEpoch) return;
+        var blob = new Blob(chunks, { type: useMime });
+        _uploadTicketAudio(blob, useMime, o, startEpoch, false);
+      };
+      tkRec.start(150);
+      tkTimer = setTimeout(function () {
+        if (tkRec && tkRec.state === "recording") { try { tkRec.stop(); } catch (_e) {} }
+      }, MAX_REC_MS);
+    }).catch(function () {
+      _stopTicketMedia();
+      if (o.onStateChange) o.onStateChange("idle");
+      if (o.onError) o.onError("无法访问麦克风，请允许浏览器麦克风权限");
+    });
+  }
+
   root.VoicePTT = {
     start: start,
     finish: finish,
+    toggleTicketRecord: toggleTicketRecord,
     isActive: function () { return recActive; },
     canTriggerSpaceKey: canTriggerSpaceKey,
     canTriggerOptionSpace: canTriggerOptionSpace,

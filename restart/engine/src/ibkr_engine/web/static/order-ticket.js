@@ -102,7 +102,7 @@
       accountMode: "paper", accountModeZh: "模拟", paperAccountError: "",
       netLiquidation: 0, excessLiquidity: 0, buyingPower: 0, availableFunds: null,
       previewId: "", aiInitiated: false,
-      voiceOpen: false, voiceText: "", voiceMsg: "", voiceSource: "ticket", utterance: "",
+      voiceOpen: false, voiceText: "", voiceMsg: "", voiceSource: "ticket", utterance: "", voiceRecState: "idle",
       rangeOpen: false, rangeDraft: null, rangeResult: null,
       presets: cachedPresets ? JSON.parse(JSON.stringify(cachedPresets)) : {
         STK: { default_qty: 100, order_type: "LMT", tif: "DAY", outside_rth: false, use_price_mgmt_algo: true },
@@ -610,7 +610,7 @@
       const topBar = headerHtml()
         + `<div class="otbar"><div class="otbar-l">${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">正股</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div></div><div class="otbar-r">${envTag}${rangeBtn}<button type="button" class="otvbtn" data-o="openpresets" title="交易默认预设">⚙</button><button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="语音/口令解析">🎙</button></div></div>`;
       const voiceBar = state.voiceOpen
-        ? `<div class="otvoice"><div class="otvrow"><input class="otvin" data-f="voiceText" value="${esc(state.voiceText)}" placeholder="输入口令或点击麦克风识别" autocomplete="off"><button type="button" class="otvgo" data-o="vparse">解析</button></div>${state.voiceMsg ? `<div class="otvmsg">${esc(state.voiceMsg)}</div>` : ""}</div>`
+        ? `<div class="otvoice"><div class="otvrow"><button type="button" class="otvmic${state.voiceRecState === "recording" ? " is-rec" : ""}" data-o="vmic" title="本机 18081 Qwen3-ASR 录音（音频不上云）"${state.voiceRecState === "transcribing" ? " disabled" : ""}>${state.voiceRecState === "recording" ? "■ 完成" : (state.voiceRecState === "transcribing" ? "识别中" : "🎙 说话")}</button><input class="otvin" data-f="voiceText" value="${esc(state.voiceText)}" placeholder="说或输：限价92.5买200股" autocomplete="off"><button type="button" class="otvgo" data-o="vparse">解析</button></div>${state.voiceMsg ? `<div class="otvmsg">${esc(state.voiceMsg)}</div>` : ""}</div>`
         : "";
       const rangeBar = state.rangeOpen && typeof window !== "undefined" && window.DeskRangePricer
         ? `<div class="otrange">${window.DeskRangePricer.inlineCalculatorHtml(state.symbol, state.last, state.rangeDraft || { qty: state.secType === "OPT" ? state.qty : 1 }, { hostId: "ot-range-res", compact: true })}</div>`
@@ -954,9 +954,10 @@
       } else if (k === "pickcon") { state.optConId = Number(b.dataset.cid || 0); state.optAmbiguous = false; scheduleContext({ seedMode: "default" }, 500); return; }
       else if (k === "optrefresh") { if (ctxDebounceTimer) { clearTimeout(ctxDebounceTimer); ctxDebounceTimer = null; } loadContext({ seedMode: "none", quiet: true }); return; }
       else if (k === "rangetoggle") state.rangeOpen = !state.rangeOpen;
-      else if (k === "vtoggle") {
-        if (root.dataset.docked !== "1" && typeof window !== "undefined" && window.VoicePTT && window.VoicePTT.start) { if (root.dataset.drawer === "1" && window.OrderHub && window.OrderHub.closeGlobalDrawer) window.OrderHub.closeGlobalDrawer(); window.VoicePTT.start({ viaKey: false, symbol: state.symbol }); return; }
-        state.voiceOpen = !state.voiceOpen;
+      else if (k === "vtoggle") { state.voiceOpen = !state.voiceOpen; }
+      else if (k === "vmic") {
+        if (typeof window !== "undefined" && window.VoicePTT && window.VoicePTT.toggleTicketRecord) window.VoicePTT.toggleTicketRecord({ symbol: state.symbol, getEpoch: () => formEpoch, onStateChange: (st) => { state.voiceRecState = st; if (st === "recording") state.voiceMsg = "正在本机录音，说完点「■ 完成」..."; render(); }, onTranscribed: (txt) => { state.voiceText = txt; state.voiceMsg = ""; render(); onVoiceParse(); }, onError: (msg) => { state.voiceMsg = msg; render(); } }); else { state.voiceMsg = "本机录音模块未加载"; render(); }
+        return;
       }
       else if (k === "vparse") { onVoiceParse(); return; }
       else if (k === "optchain") {

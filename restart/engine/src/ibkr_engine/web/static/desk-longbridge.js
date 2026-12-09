@@ -8,18 +8,83 @@
   "use strict";
 
   var TABS = ["行情", "资讯", "简况"];
+  var QUOTE_CFG_KEY = "desk.quoteFields.v1";
+  var QUOTE_FIELD_CATALOG = [
+    { k: "今开", def: true },
+    { k: "最高", def: true },
+    { k: "最低", def: true },
+    { k: "昨收", def: true },
+    { k: "成交量", def: true },
+    { k: "成交额", def: true },
+    { k: "换手率", def: true },
+    { k: "振幅", def: true },
+    { k: "量比", def: true },
+    { k: "委比", def: true },
+    { k: "总市值", def: true },
+    { k: "总股本", def: true },
+    { k: "52 周高", def: true },
+    { k: "52 周低", def: true },
+    { k: "市盈率(TTM)", def: true },
+    { k: "市净率", def: true },
+    { k: "每股收益(TTM)", def: false },
+    { k: "每股净资产", def: false },
+    { k: "股息率(TTM)", def: false }
+  ];
+  var DEFAULT_QUOTE_FIELDS = QUOTE_FIELD_CATALOG.filter(function (f) { return f.def; }).map(function (f) { return f.k; });
   var QUOTE_ROWS = [
-    ["今开", "成交量", "量比", "换手率"],
-    ["最高", "成交额", "委比", "振幅"],
-    ["最低", "总市值", "股息(TTM)", "股息率(TTM)"],
-    ["昨收", "流通市值", "每股收益(TTM)", "市盈率(TTM)"],
-    ["52 周高", "总股本", "每股收益(动)", "市盈率(动)"],
-    ["52 周低", "流通股本", "每股收益(静)", "市盈率(静)"],
-    ["每手", "平均价", "每股净资产", "市净率"],
-    ["货币", "", "", ""]
+    ["今开", "最高"],
+    ["最低", "昨收"],
+    ["成交量", "成交额"],
+    ["换手率", "振幅"],
+    ["量比", "委比"],
+    ["总市值", "总股本"],
+    ["52 周高", "52 周低"],
+    ["市盈率(TTM)", "市净率"]
   ];
   var FIN_ROWS = ["营业收入", "营业收入同比", "净利润", "净利润同比", "每股收益", "每股净资产", "毛利率", "净利率", "净资产收益率"];
   var PROFILE_KEYS = ["公司名称", "英文名", "行业", "总部", "CEO", "主交易所", "公司介绍"];
+  var _lastFactsCtx = null;
+  var _cfgOpen = false;
+
+  function _validFieldSet() {
+    var set = {};
+    QUOTE_FIELD_CATALOG.forEach(function (f) { set[f.k] = 1; });
+    return set;
+  }
+
+  function getQuoteFieldConfig() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        var raw = localStorage.getItem(QUOTE_CFG_KEY);
+        if (raw) {
+          var arr = JSON.parse(raw);
+          if (Array.isArray(arr) && arr.length) {
+            var valid = _validFieldSet();
+            var filtered = arr.filter(function (k) { return valid[k]; });
+            if (filtered.length) return filtered;
+          }
+        }
+      }
+    } catch (_e) {}
+    return DEFAULT_QUOTE_FIELDS.slice();
+  }
+
+  function setQuoteFieldConfig(keys) {
+    var valid = _validFieldSet();
+    var next = (Array.isArray(keys) ? keys : []).filter(function (k) { return valid[k]; });
+    if (!next.length) next = DEFAULT_QUOTE_FIELDS.slice();
+    try {
+      if (typeof localStorage !== "undefined") localStorage.setItem(QUOTE_CFG_KEY, JSON.stringify(next));
+    } catch (_e) {}
+    return next;
+  }
+
+  function resetQuoteFieldConfig() {
+    try {
+      if (typeof localStorage !== "undefined") localStorage.removeItem(QUOTE_CFG_KEY);
+    } catch (_e) {}
+    return DEFAULT_QUOTE_FIELDS.slice();
+  }
 
   function esc(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
@@ -116,14 +181,12 @@
     out["52 周低"] = { text: fmtNum(metrics.low52, 2), cls: num(metrics.low52) == null ? "" : "down" };
     out["每手"] = { text: "--", cls: "" };
     out["货币"] = { text: "USD", cls: "" };
-    out["成交量"] = { text: vol == null ? "--" : fVol(vol, "股"), cls: "" };
+    out["成交量"] = { text: vol == null ? "--" : fVol(vol, ""), cls: "" };
     out["成交额"] = { text: num(quote.amt) == null ? "--" : fVol(quote.amt, ""), cls: "" };
     var cap = mcap;
     if ((cap == null || cap <= 0) && last != null && last > 0 && shares != null && shares > 0) cap = last * shares;
     out["总市值"] = { text: cap == null || cap <= 0 ? "--" : fVol(cap, ""), cls: "" };
-    out["流通市值"] = { text: "--", cls: "" };
-    out["总股本"] = { text: shares == null || shares <= 0 ? "--" : fVol(shares, "股"), cls: "" };
-    out["流通股本"] = { text: "--", cls: "" };
+    out["总股本"] = { text: shares == null || shares <= 0 ? "--" : fVol(shares, ""), cls: "" };
     /* 成交额按现价乘成交量估算，除回去还是现价，不是成交均价。 */
     out["平均价"] = { text: "--", cls: "" };
     var vr = vol != null && avg != null && avg > 0 ? vol / avg : null;
@@ -162,15 +225,77 @@
 
   function factsHtml(ctx) {
     ctx = ctx || {};
+    _lastFactsCtx = ctx;
     var map = quoteValues(ctx.quote, ctx.metrics);
-    var cells = QUOTE_ROWS.map(function (row) {
-      return row.map(function (label) {
-        if (!label) return cell("", "", "");
-        var item = map[label];
-        return cell(label, item.text, item.cls);
-      }).join("");
+    var active = getQuoteFieldConfig();
+    var activeSet = {};
+    active.forEach(function (k) { activeSet[k] = 1; });
+    var ordered = QUOTE_FIELD_CATALOG.filter(function (f) { return activeSet[f.k]; }).map(function (f) { return f.k; });
+    if (ordered.length % 2 === 1) ordered.push("");
+    var cells = ordered.map(function (label) {
+      if (!label) return cell("", "", "");
+      var item = map[label] || { text: "--", cls: "" };
+      return cell(label, item.text, item.cls);
     }).join("");
-    return '<div class="qg-lb num">' + cells + "</div>" + infoLine("大笔", "--", "--") + infoLine("业绩披露", "--", "--");
+    var cfgItems = QUOTE_FIELD_CATALOG.map(function (f) {
+      var chk = activeSet[f.k] ? " checked" : "";
+      return '<label class="qg-cfg-item"><input type="checkbox" data-qg-field="' + esc(f.k) + '"' + chk + '><span>' + esc(f.k) + "</span></label>";
+    }).join("");
+    return '<div class="qg-hd">' +
+      '<span class="qg-ttl">核心指标</span>' +
+      '<button type="button" class="qg-cfg-btn' + (_cfgOpen ? " on" : "") + '" data-qg-cfg-toggle="1" aria-expanded="' + (_cfgOpen ? "true" : "false") + '">⚙ 字段 (' + active.length + ")</button>" +
+      "</div>" +
+      '<div class="qg-cfg-pop"' + (_cfgOpen ? "" : " hidden") + '>' +
+        '<div class="qg-cfg-top"><span>展示字段</span><button type="button" class="qg-cfg-rst" data-qg-reset="1">恢复默认</button></div>' +
+        '<div class="qg-cfg-grid">' + cfgItems + "</div>" +
+      "</div>" +
+      '<div class="qg-lb num">' + cells + "</div>";
+  }
+
+  function _repaintMountedFacts() {
+    if (typeof document === "undefined" || !_lastFactsCtx) return;
+    var html = factsHtml(_lastFactsCtx);
+    ["desk-detail-facts", "s-detail-facts"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && el.innerHTML) el.innerHTML = html;
+    });
+  }
+
+  if (typeof document !== "undefined" && document.addEventListener && !document._qgCfgBound) {
+    document._qgCfgBound = true;
+    document.addEventListener("click", function (ev) {
+      var tgl = ev.target && ev.target.closest ? ev.target.closest("[data-qg-cfg-toggle]") : null;
+      if (tgl) {
+        ev.preventDefault();
+        _cfgOpen = !_cfgOpen;
+        _repaintMountedFacts();
+        return;
+      }
+      var rst = ev.target && ev.target.closest ? ev.target.closest("[data-qg-reset]") : null;
+      if (rst) {
+        ev.preventDefault();
+        resetQuoteFieldConfig();
+        _repaintMountedFacts();
+      }
+    });
+    document.addEventListener("change", function (ev) {
+      var cb = ev.target && ev.target.closest ? ev.target.closest("[data-qg-field]") : null;
+      if (!cb) return;
+      var key = cb.getAttribute("data-qg-field");
+      if (!key) return;
+      var cur = getQuoteFieldConfig();
+      if (cb.checked) {
+        if (cur.indexOf(key) < 0) cur.push(key);
+      } else {
+        cur = cur.filter(function (k) { return k !== key; });
+      }
+      if (!cur.length) {
+        cb.checked = true;
+        return;
+      }
+      setQuoteFieldConfig(cur);
+      _repaintMountedFacts();
+    });
   }
 
   function sessionHtml(quote, session) {
@@ -373,8 +498,13 @@
   return {
     TABS: TABS,
     QUOTE_ROWS: QUOTE_ROWS,
+    QUOTE_FIELD_CATALOG: QUOTE_FIELD_CATALOG,
+    DEFAULT_QUOTE_FIELDS: DEFAULT_QUOTE_FIELDS,
     FIN_ROWS: FIN_ROWS,
     PROFILE_KEYS: PROFILE_KEYS,
+    getQuoteFieldConfig: getQuoteFieldConfig,
+    setQuoteFieldConfig: setQuoteFieldConfig,
+    resetQuoteFieldConfig: resetQuoteFieldConfig,
     factsHtml: factsHtml,
     sessionHtml: sessionHtml,
     marketHtml: marketHtml,

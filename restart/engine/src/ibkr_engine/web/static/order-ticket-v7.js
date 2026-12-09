@@ -414,7 +414,13 @@
         draftId: hasDraft ? o.draft_id : "",
         manual: !hasDraft,
         permId: Number(o.perm_id || o.ib_order_id || 0),
-        symbol: o.symbol, side: o.side, qty: o.remaining || o.qty,
+        symbol: o.symbol, side: o.side,
+        qty: o.qty || o.remaining, totalQty: Number(o.qty || o.remaining || 0),
+        filled: Number(o.filled || 0), remaining: Number(o.remaining || o.qty || 0),
+        tif: o.tif || "", canAmendQty: o.can_amend_qty !== false,
+        amendQtyBlockReason: o.amend_qty_block_reason || "",
+        ocaGroup: o.oca_group || "", parentId: Number(o.parent_id || 0),
+        legRole: o.leg_role || "", childOrderIds: o.child_order_ids || [],
         orderType: o.order_type || "LMT", limitPrice: o.limit_price, stopPrice: o.stop_price,
         orderId: o.ib_order_id || "", secType: o.sec_type || "STK",
         expiry: o.expiry, strike: o.strike, right: o.right, conId: o.con_id, onDone: reloadFn,
@@ -455,6 +461,63 @@
     });
   }
 
+  function buildAmendModalHtml(options, helpers) {
+    var o = options || {};
+    var isBuy = String(o.side || "").toUpperCase() === "BUY";
+    var isManual = !!(o.manual || !o.draftId);
+    var otype = String(o.orderType || "LMT").toUpperCase();
+    var needLmt = otype !== "STP" && otype !== "MIT";
+    var showStop = (o.stopPrice != null && o.stopPrice !== "") || otype === "STP LMT" || otype === "LIT" || otype === "STP" || otype === "MIT";
+    var isOpt = String(o.secType || "STK").toUpperCase() === "OPT";
+    var isBlocked = o.canAmend === false;
+    var filled = Math.max(0, Number(o.filled || 0));
+    var totalQty = Number(o.totalQty || o.qty || 0);
+    var isLinked = o.canAmendQty === false || !!(o.ocaGroup || Number(o.parentId || 0) > 0 || (o.legRole && o.legRole !== "parent") || (Array.isArray(o.childOrderIds) && o.childOrderIds.length));
+    var qtyDis = (isBlocked || isLinked) ? " disabled" : "";
+    var srcTag = isManual
+      ? ('<span class="ot-ord-src">TWS #' + esc(String(o.permId || "")) + "</span>")
+      : (Number(o.orderId || 0) > 0 ? ('<span class="ot-ord-src">#' + esc(String(o.orderId)) + "</span>") : "");
+    var symText = String(o.symbol || "--") + (isOpt ? " " + [o.expiry, o.strike, o.right].filter(Boolean).join(" ") : "");
+    var metaLine = helpers.typeZh(otype) + (o.tif ? " · " + esc(String(o.tif).toUpperCase()) : "") + (o.legRole ? " · " + esc(o.legRole) : "");
+    var origPx = o.limitPrice != null && o.limitPrice !== "" && isFinite(Number(o.limitPrice)) ? Number(o.limitPrice).toFixed(2) : "--";
+    var guardHtml = isLinked
+      ? '<div class="ot-amend-guard">' + esc(o.amendQtyBlockReason || "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配") + "</div>"
+      : (filled > 0 ? '<div class="ot-amend-guard">该笔已部分成交 ' + esc(String(filled)) + "：新总数量须严格大于 " + esc(String(filled)) + "，改量将重置交易所排队优先级。</div>" : "");
+    var initLmt = o.nextLimitPrice != null && o.nextLimitPrice !== "" ? o.nextLimitPrice : o.limitPrice;
+    var initStop = o.nextStopPrice != null && o.nextStopPrice !== "" ? o.nextStopPrice : o.stopPrice;
+    var qtyHint = isLinked ? "关联单锁定数量" : (filled > 0 ? ("已成 " + filled + "，须 > " + filled) : "总委托数量");
+    var qStep = isOpt ? 1 : 10;
+    return '<div class="otdlg ' + (isBuy ? "dir-buy" : "dir-sell") + '" role="dialog" aria-modal="true">' +
+      '<div class="otdh"><div class="ot-amend-hd-l"><span>修改委托</span>' + srcTag + "</div></div>" +
+      '<div class="otdb">' +
+        '<div class="ot-amend-hero">' +
+          '<div class="ot-amend-hero-l"><span class="ot-ord-side ' + (isBuy ? "buy" : "sell") + '">' + esc(helpers.sideZh(o.side)) + '</span><b class="ot-amend-sym">' + esc(symText) + '</b><span class="ot-amend-meta">' + metaLine + "</span></div>" +
+          '<div class="ot-amend-hero-r num"><span class="k">原委托</span><b>' + esc(String(totalQty || "--")) + " @ " + esc(origPx) + "</b></div>" +
+        "</div>" +
+        guardHtml +
+        '<div class="ot-amend-box">' +
+          '<div class="ot-amend-row"><div class="ot-amend-lbl"><label for="omAmendQty">委托数量</label><span class="sub">' + esc(qtyHint) + '</span></div>' +
+            '<div class="ostep ot-amend-step"><button type="button" data-amend-step="qty" data-delta="-' + qStep + '"' + qtyDis + '>−</button><input id="omAmendQty" class="num" type="number" step="1" min="' + (filled + 1) + '" value="' + esc(totalQty > 0 ? String(Math.round(totalQty)) : "") + '"' + qtyDis + '><button type="button" data-amend-step="qty" data-delta="' + qStep + '"' + qtyDis + ">+</button></div></div>" +
+          (needLmt
+            ? '<div class="ot-amend-row"><div class="ot-amend-lbl"><label for="omAmendLmt">委托限价</label></div>' +
+                '<div class="ostep ot-amend-step"><button type="button" data-amend-step="lmt" data-delta="-0.05">−</button><input id="omAmendLmt" class="num" type="number" step="0.01" min="0.01" value="' + esc(initLmt != null ? initLmt : "") + '"><button type="button" data-amend-step="lmt" data-delta="0.05">+</button></div></div>'
+            : "") +
+          (showStop
+            ? '<div class="ot-amend-row"><div class="ot-amend-lbl"><label for="omAmendStop">触发价</label></div>' +
+                '<div class="ostep ot-amend-step"><button type="button" data-amend-step="stop" data-delta="-0.05">−</button><input id="omAmendStop" class="num" type="number" step="0.01" min="0.01" value="' + esc(initStop != null ? initStop : "") + '"><button type="button" data-amend-step="stop" data-delta="0.05">+</button></div></div>'
+            : "") +
+          '<div id="omAmendOptQ" class="ot-opt-q" hidden></div>' +
+        "</div>" +
+        (isBlocked ? '<div class="otack" style="display:block">' + esc(o.blockReason || "当前订单不可改单") + "</div>" : "") +
+        '<div id="omAmendErr" class="otack otack-err" style="display:none"></div>' +
+      "</div>" +
+      '<div class="otdf">' +
+        '<button type="button" class="otcancel" data-ma="no">取消</button>' +
+        '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-ma="ok"' + (isBlocked ? " disabled" : "") + ">确认修改</button>" +
+      "</div>" +
+    "</div>";
+  }
+
   root.IbkrTicketV7 = {
     rthAllowedFor: rthAllowedFor,
     adaptiveAllowedFor: adaptiveAllowedFor,
@@ -472,6 +535,7 @@
     recalcMaxFromPrice: recalcMaxFromPrice,
     buildModalHeroHtml: buildModalHeroHtml,
     buildModalWhatIfHtml: buildModalWhatIfHtml,
+    buildAmendModalHtml: buildAmendModalHtml,
     condHtml: condHtml,
     dispatchOpenOrderAction: dispatchOpenOrderAction,
     runMaxQtyRequest: runMaxQtyRequest,

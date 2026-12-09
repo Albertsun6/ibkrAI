@@ -33,7 +33,7 @@ def test_drafts_page_markup_and_inactive_banner(cfg, fake, clock):
     page = client.get("/")
     assert page.status_code == 200
     assert 'id="page-orders"' in page.text
-    assert 'id="btn-quick-order"' in page.text
+    assert 'id="btn-quick-order"' not in page.text
     assert 'id="page-drafts"' not in page.text
     assert 'id="page-place"' not in page.text
     assert 'action="/actions/submit"' not in page.text

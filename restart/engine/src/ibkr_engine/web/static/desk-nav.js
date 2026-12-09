@@ -675,10 +675,6 @@
         if (id === "btn-fwd") history.forward();
       });
     });
-    var quickOrdBtn = $("btn-quick-order");
-    if (quickOrdBtn) quickOrdBtn.addEventListener("click", function () {
-      if (window.OrderHub && OrderHub.toggleQuickDrawer) OrderHub.toggleQuickDrawer();
-    });
   }
 
   window.DeskNav = {

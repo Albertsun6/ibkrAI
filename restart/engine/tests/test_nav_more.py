@@ -66,7 +66,7 @@ def test_more_pages_keep_hash_routes_and_highlight_the_menu():
     assert 'id="page-place"' not in HTML
     assert 'id="page-drafts"' not in HTML
     assert 'id="page-ai-drafts"' not in HTML
-    assert 'id="btn-quick-order"' in HTML
+    assert 'id="btn-quick-order"' not in HTML
     assert "MORE_LABEL" in JS
     assert 'label.textContent = name ? "更多 · " + name : "更多"' in JS
     assert "setMoreOpen" in JS

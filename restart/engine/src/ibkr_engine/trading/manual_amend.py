@@ -13,7 +13,12 @@ from typing import Any
 
 from ibkr_engine.order_ticket import clean_symbol
 from ibkr_engine.trading.flatten_max import _contract_lock
-from ibkr_engine.trading.order_checks import quantize_order_price
+from ibkr_engine.trading.order_checks import (
+    check_amend_qty_eligibility,
+    patch_broker_open_order_after_amend,
+    quantize_order_price,
+    validate_amend_total_qty,
+)
 
 AMENDABLE_MANUAL_TYPES = frozenset({"LMT", "STP LMT", "STP", "LIT", "MIT", "LOC"})
 _MANUAL_AMEND_TOKENS: dict[str, dict[str, Any]] = {}
@@ -76,9 +81,10 @@ def issue_manual_amend_token(
     *,
     limit_price: Any = None,
     stop_price: Any = None,
+    qty: Any = None,
     actor: str = "panel",
 ) -> tuple[str, str]:
-    """为单笔 TWS 手动单（clientId=0）签发 90 秒一次性改价令牌。"""
+    """为单笔 TWS 手动单（clientId=0）签发 90 秒一次性改单令牌（价格 + 独立单数量）。"""
     pid = int(perm_id or 0)
     if pid <= 0:
         return "", "缺少有效的挂单 permId"
@@ -88,10 +94,16 @@ def issue_manual_amend_token(
         return "", "未在活动挂单中找到该 TWS 委托"
     cid = int(getattr(target, "client_id", 0) or 0)
     if cid != 0:
-        return "", f"该挂单归属 clientId={cid}，仅支持 TWS 手动单（clientId=0）受控绑定改价"
+        return "", f"该挂单归属 clientId={cid}，仅支持 TWS 手动单（clientId=0）受控绑定改单"
     otype = str(getattr(target, "order_type", "LMT") or "LMT").strip().upper()
     side = str(getattr(target, "side", "") or "").strip().upper()
     sec_type = str(getattr(target, "sec_type", "STK") or "STK").strip().upper()
+    orig_qty = float(getattr(target, "qty", 0) or 0)
+    orig_filled = max(0.0, float(getattr(target, "filled", 0) or 0))
+    can_qty, qty_block = check_amend_qty_eligibility(live_order=target, all_open_orders=orders)
+    q_qty, q_err = validate_amend_total_qty(qty, orig_qty=orig_qty, filled_qty=orig_filled, can_amend_qty=can_qty, block_reason=qty_block)
+    if q_err:
+        return "", q_err
     q_lmt, q_stp, err = _validate_and_quantize(
         order_type=otype, side=side, sec_type=sec_type, limit_price=limit_price, stop_price=stop_price
     )
@@ -110,6 +122,9 @@ def issue_manual_amend_token(
             "sec_type": sec_type,
             "order_type": otype,
             "side": side,
+            "orig_qty": orig_qty,
+            "orig_filled": orig_filled,
+            "qty": q_qty,
             "limit_price": q_lmt,
             "stop_price": q_stp,
             "actor": actor or "panel",
@@ -125,9 +140,10 @@ def confirm_manual_order_amend(
     token: str,
     limit_price: Any = None,
     stop_price: Any = None,
+    qty: Any = None,
     actor: str = "panel",
 ) -> dict[str, Any]:
-    """消费一次性改价令牌并经 trading/submit.py 唯一守卫执行 clientId=0 绑定改价。"""
+    """消费一次性改单令牌并经 trading/submit.py 唯一守卫执行 clientId=0 绑定改单。"""
     from ibkr_engine.trading.submit import execute_panel_bind_amend
 
     pid = int(perm_id or 0)
@@ -138,7 +154,15 @@ def confirm_manual_order_amend(
     with _MANUAL_AMEND_LOCK:
         rec = _MANUAL_AMEND_TOKENS.pop(tok, None)
     if rec is None or now_m > float(rec["exp"]) or int(rec["perm_id"]) != pid:
-        return {"ok": False, "message": "改价令牌无效或已过期，请重新打开改价窗", "status_code": 400}
+        return {"ok": False, "message": "改单令牌无效或已过期，请重新打开改单窗", "status_code": 400}
+    q_qty, q_err = validate_amend_total_qty(
+        qty,
+        orig_qty=float(rec.get("orig_qty") or 0),
+        filled_qty=float(rec.get("orig_filled") or 0),
+        can_amend_qty=True,
+    )
+    if q_err:
+        return {"ok": False, "message": q_err, "status_code": 400}
     q_lmt, q_stp, err = _validate_and_quantize(
         order_type=str(rec["order_type"]),
         side=str(rec["side"]),
@@ -148,10 +172,22 @@ def confirm_manual_order_amend(
     )
     if err:
         return {"ok": False, "message": err, "status_code": 400}
-    if q_lmt != rec["limit_price"] or q_stp != rec["stop_price"]:
-        return {"ok": False, "message": "改价参数与确认令牌不一致，请重新确认", "status_code": 400}
+    if q_lmt != rec["limit_price"] or q_stp != rec["stop_price"] or q_qty != rec.get("qty"):
+        return {"ok": False, "message": "改单参数与确认令牌不一致，请重新确认", "status_code": 400}
     lk = _contract_lock(str(getattr(rt.cfg, "account_mode", "paper")), int(rec["con_id"]), str(rec["symbol"]))
     with lk:
+        live_orders = list(rt.broker.open_orders() or [])
+        live_tgt = next((o for o in live_orders if int(getattr(o, "perm_id", 0) or 0) == pid), None)
+        live_filled = max(0.0, float(getattr(live_tgt, "filled", rec.get("orig_filled", 0)) or 0)) if live_tgt is not None else float(rec.get("orig_filled") or 0)
+        live_qty = float(getattr(live_tgt, "qty", rec.get("orig_qty", 0)) or 0) if live_tgt is not None else float(rec.get("orig_qty") or 0)
+        if q_qty is not None:
+            can_qty, qty_block = check_amend_qty_eligibility(live_order=live_tgt, all_open_orders=live_orders)
+            if not can_qty:
+                return {"ok": False, "message": qty_block, "status_code": 409}
+            if live_tgt is not None and abs(live_qty - float(rec.get("orig_qty") or 0)) > 1e-6:
+                return {"ok": False, "message": "该委托数量已在外部变动，请刷新后重新改单", "status_code": 409}
+            if live_filled > 0 and q_qty <= int(math.ceil(live_filled - 1e-9)):
+                return {"ok": False, "message": f"该委托最新已成交 {live_filled:g}，新总数量必须严格大于 {live_filled:g}", "status_code": 409}
         res = execute_panel_bind_amend(
             rt.store,
             rt.cfg,
@@ -164,19 +200,49 @@ def confirm_manual_order_amend(
             order_type=str(rec["order_type"]),
             limit_price=q_lmt,
             stop_price=q_stp,
+            qty=q_qty,
         )
         if not res.get("ok"):
-            return {"ok": False, "message": str(res.get("message") or "TWS 手动单改价失败"), "status_code": 409}
-        px_parts = []
+            return {"ok": False, "message": str(res.get("message") or "TWS 手动单改单失败"), "status_code": 409}
+        patch_broker_open_order_after_amend(
+            rt,
+            perm_id=pid,
+            order_id=int(res.get("order_id") or 0),
+            client_id=0,
+            limit_price=q_lmt,
+            stop_price=q_stp,
+            qty=q_qty,
+        )
+        final_qty = float(q_qty) if q_qty is not None else live_qty
+        parts = []
+        if q_qty is not None:
+            parts.append(f"数量 {int(q_qty)}")
         if q_stp is not None:
-            px_parts.append(f"触发 {q_stp:.2f}")
+            parts.append(f"触发 {q_stp:.2f}")
         if q_lmt is not None:
-            px_parts.append(f"限价 {q_lmt:.2f}")
-        return {"ok": True, "status": "amended", "message": f"已绑定并修改 TWS 手动单 #{pid}（{' / '.join(px_parts)}）"}
+            parts.append(f"限价 {q_lmt:.2f}")
+        return {
+            "ok": True,
+            "status": "amended",
+            "perm_id": pid,
+            "order_id": int(res.get("order_id") or 0),
+            "qty": final_qty,
+            "filled": live_filled,
+            "remaining": max(0.0, final_qty - live_filled),
+            "limit_price": q_lmt,
+            "stop_price": q_stp,
+            "message": f"已绑定并修改 TWS 手动单 #{pid}（{' / '.join(parts)}）",
+        }
 
 
-def apply_fake_manual_amend(sess: dict[str, Any], perm_id: int, limit_price: float | None, stop_price: float | None) -> None:
-    """FakeBroker 本地模拟 clientId=0 绑定改价，更新内存挂单并记入审计轨迹。"""
+def apply_fake_manual_amend(
+    sess: dict[str, Any],
+    perm_id: int,
+    limit_price: float | None,
+    stop_price: float | None,
+    qty: int | None = None,
+) -> None:
+    """FakeBroker 本地模拟 clientId=0 绑定改单，更新内存挂单并记入审计轨迹。"""
     from dataclasses import is_dataclass, replace as dc_replace
 
     tgt = sess["target"]
@@ -185,6 +251,12 @@ def apply_fake_manual_amend(sess: dict[str, Any], perm_id: int, limit_price: flo
         upd["limit_price"] = float(limit_price)
     if stop_price is not None and hasattr(tgt, "stop_price"):
         upd["stop_price"] = float(stop_price)
+    if qty is not None and int(qty) > 0:
+        filled = max(0.0, float(getattr(tgt, "filled", 0) or 0))
+        if hasattr(tgt, "qty"):
+            upd["qty"] = float(qty)
+        if hasattr(tgt, "remaining"):
+            upd["remaining"] = max(0.0, float(qty) - filled)
     new_obj = dc_replace(tgt, **upd) if (is_dataclass(tgt) and upd) else tgt
     if not is_dataclass(tgt):
         for k, v in upd.items():
@@ -196,4 +268,4 @@ def apply_fake_manual_amend(sess: dict[str, Any], perm_id: int, limit_price: flo
     if not isinstance(log_list, list):
         log_list = []
         setattr(sess["inner"], "bound_manual_amends", log_list)
-    log_list.append({"perm_id": int(perm_id), "bound_order_id": int(sess["bound_oid"]), "limit_price": limit_price, "stop_price": stop_price})
+    log_list.append({"perm_id": int(perm_id), "bound_order_id": int(sess["bound_oid"]), "limit_price": limit_price, "stop_price": stop_price, "qty": qty})
