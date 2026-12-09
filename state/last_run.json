@@ -2154,7 +2154,7 @@
  "intraday_range_should_push": true,
  "state_commit_body": "6fe026a3ff6ca1af2d1d5cfa101fdc3ca51d3df6",
  "last_report_commit": "de2ceb88730dd6c4c7fcd35263f646b42a86f572",
- "intraday_news_state_tip": "868543f17787b6f4ae8668c36fc36147a08bfeae",
+ "intraday_news_state_tip": "96dfb114d69e011c630d3bdb02d3cc2669e10de8",
  "premarket_news_machines": {
   "mac_mini": "offline",
   "macbook": "online this run; did not use or restart MacBook Gateway (engine lives on Mac mini)",
