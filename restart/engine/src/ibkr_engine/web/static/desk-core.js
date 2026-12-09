@@ -760,8 +760,63 @@
     return true;
   }
 
+  /* GLOSSARY:START */
+  var GLOSSARY_DATA = {"hash":"00614c50ecdb3647ebd5105b50cf85e908c72feb7f44f73cd838528514ab072d","order_source":{"ai":"AI","external_tws":"外部","panel":"面板","voice":"语音"},"order_status":{"ApiCancelled":"已撤单","ApiPending":"待提交","Cancelled":"已撤单","Filled":"已成交","Inactive":"未生效","PendingCancel":"待撤","PendingSubmit":"待提交","PreSubmitted":"预提交","Rejected":"已拒单","Submitted":"已报"},"order_type":{"LIT":"触及限价","LMT":"限价","LOC":"收盘限价","MIT":"触及市价","MKT":"市价","MOC":"收盘市价","OCA":"止盈止损","STP":"止损市价","STP LMT":"止损限价","TRAIL":"追踪止损","TRAIL LIMIT":"追踪止损限价"},"order_type_aliases":{"移动止损限价":"TRAIL LIMIT"},"order_type_short":{"TRAIL LIMIT":"追踪止损限"},"shorts":{"account.card.day_trades":"日内次数","account.card.ewl":"有贷权益","account.card.full_liquidity":"无折扣流动","account.card.gross_pos":"持仓总值","account.card.lookahead_excess":"预估超额流动","account.card.lookahead_funds":"预估可用","account.card.post_exp":"到期流动性","account.card.segment":"分段","account.card.sma":"SMA","account.card.whatif_pm":"试算PM","account.cushion":"缓冲","account.excess_liquidity":"超额流动","account.init_margin":"初始","account.maint_margin":"维持","account.pending_confirm":"待确认","account.realized_pnl":"已实现","account.unrealized_pnl":"未实现","ledger_report.avg_fill_price":"均价","ledger_report.perf_report":"绩效","market.bull_bear_facts":"多空对照","market.sigma_bands":"σ 波动带","market.sr_ladder":"支撑阻力","nav_system.ai_audit":"路由审计","nav_system.api_contract":"契约监测","nav_system.changelog_collapse":"收起","nav_system.changelog_expand":"展开","options_risk.chain_hint":"点价下单","options_risk.port_delta":"组合Δ","options_risk.range_pricer_collapse":"收起选权","options_risk.range_pricer_no_strike":"区间选权","options_risk.seed_range":"区间选权 ↗","order_lifecycle.all_archive":"全部","order_lifecycle.all_sources":"全部","order_lifecycle.global_cancel":"全撤","order_lifecycle.partial":"部分成","order_lifecycle.tab_active":"活动","order_lifecycle.tab_archive":"归档","order_lifecycle.tab_fills":"成交","order_lifecycle.vanished":"离开","position.group_by":"按标的","position.overview":"概览"},"terms":{"account.available_funds":"可用资金","account.card.accrued_cash":"应计利息","account.card.available_funds":"可用资金","account.card.buying_power":"购买力","account.card.day_trades":"剩余日内交易次数","account.card.dividends":"应计股息","account.card.ewl":"有贷款价值的权益","account.card.full_liquidity":"无折扣流动性","account.card.gross_pos":"证券持仓总值","account.card.leverage":"杠杆","account.card.lookahead_excess":"预估超额流动性","account.card.lookahead_funds":"预估可用资金","account.card.lookahead_margin":"预估保证金","account.card.option_mv":"期权市值","account.card.other_mv":"其他市值","account.card.post_exp":"到期后流动性","account.card.prev_ewl":"前日权益","account.card.regt":"Reg T","account.card.segment":"证券期货分段","account.card.settled_cash":"已结算现金","account.card.sma":"特别备忘账户","account.card.stock_mv":"股票市值","account.card.total_cash":"现金","account.card.whatif_pm":"试算组合保证金","account.conn":"连接","account.cushion":"保证金缓冲","account.daily_pnl":"当日盈亏","account.equity_with_loan":"含贷权益","account.excess_liquidity":"超额流动性","account.init_maint":"初始 / 维持","account.init_margin":"初始保证金","account.maint_margin":"维持保证金","account.margin":"保证金","account.nlv":"净值","account.pending_confirm":"待峰哥确认","account.realized_pnl":"已实现盈亏","account.unrealized_pnl":"未实现盈亏","ledger_report.avg_fill_price":"成交均价","ledger_report.commission":"佣金","ledger_report.perf_report":"绩效报告","ledger_report.proceeds":"成交额","market.bull_bear_facts":"多空事实对照","market.chg":"涨跌额","market.day_range":"今日范围","market.last":"最新价","market.pct":"涨跌幅","market.sigma_bands":"今日 σ 波动带","market.sr_ladder":"支撑阻力梯队","market.today_news":"当日新闻","nav_system.ai_audit":"AI 路由审计","nav_system.api_contract":"API 契约监测","nav_system.changelog_collapse":"收起更新日志","nav_system.changelog_expand":"展开更新日志","nav_system.self_heal":"自愈同步","options_risk.atm":"平值","options_risk.chain_hint":"点买一卖 · 点卖一买","options_risk.lower_strike":"◀ 更低","options_risk.port_delta":"组合 Delta","options_risk.range_pricer":"区间选权","options_risk.range_pricer_collapse":"收起区间选权","options_risk.range_pricer_no_strike":"区间选权(免填行权价)","options_risk.seed_range":"带入区间选权 ↗","options_risk.upper_strike":"更高 ▶","order_lifecycle.action_amend":"改价","order_lifecycle.action_cancel":"撤单","order_lifecycle.action_history":"追溯","order_lifecycle.all":"全部","order_lifecycle.all_archive":"全部归档","order_lifecycle.all_sources":"全部来源","order_lifecycle.global_cancel":"一键全撤","order_lifecycle.global_cancel_all":"全账户撤单","order_lifecycle.partial":"部分成交","order_lifecycle.tab_active":"活动委托","order_lifecycle.tab_archive":"历史归档","order_lifecycle.tab_fills":"成交明细","order_lifecycle.vanished":"已离开","order_ticket.bring_to_ticket":"带入下单","order_ticket.close_position":"平仓","order_ticket.confirm_submit":"确认提交","order_ticket.preview_bracket":"预览括号单","order_ticket.preview_cond_bracket":"预览联单","order_ticket.qty_all":"全部","order_ticket.submit_order":"提交","order_ticket.whatif_trial":"试算","position.avg":"均价","position.cost":"总成本","position.count":"持仓数","position.dte":"DTE","position.group_by":"按标的聚合","position.hide_locked":"隐藏未解禁","position.market_value":"市值","position.name":"名称","position.overview":"组合概览","position.protect":"保护","position.qty":"持仓","position.symbol":"代码","position.trunc_int":"总额取整","position.weight":"占净值"},"tif":{"DAY":"当日","GTC":"撤前有效","GTD":"指定日期","IOC":"即成即撤"}};
+  /* GLOSSARY:END */
+
+  function _gTerm(key, fb, useShort) {
+    var k = String(key == null ? "" : key).trim();
+    if (!k) return fb == null ? "" : String(fb);
+    if (useShort && GLOSSARY_DATA.shorts && Object.prototype.hasOwnProperty.call(GLOSSARY_DATA.shorts, k)) {
+      return GLOSSARY_DATA.shorts[k];
+    }
+    if (GLOSSARY_DATA.terms && Object.prototype.hasOwnProperty.call(GLOSSARY_DATA.terms, k)) {
+      return GLOSSARY_DATA.terms[k];
+    }
+    return fb == null ? k : String(fb);
+  }
+
+  function _gMapLookup(map, raw, caseMode) {
+    var s = String(raw == null ? "" : raw).trim();
+    if (!s || !map) return s;
+    if (Object.prototype.hasOwnProperty.call(map, s)) return map[s];
+    var target = caseMode === "lower" ? s.toLowerCase() : s.toUpperCase();
+    var keys = Object.keys(map);
+    for (var i = 0; i < keys.length; i += 1) {
+      var k = keys[i];
+      if ((caseMode === "lower" ? k.toLowerCase() : k.toUpperCase()) === target) return map[k];
+    }
+    return s;
+  }
+
+  var glossaryApi = {
+    hash: String(GLOSSARY_DATA.hash || ""),
+    t: function (key, fb) { return _gTerm(key, fb, false); },
+    s: function (key, fb) { return _gTerm(key, fb, true); },
+    orderStatus: function (code) {
+      return _gMapLookup(GLOSSARY_DATA.order_status, code, "lower");
+    },
+    orderType: function (code, isShort) {
+      var raw = String(code == null ? "" : code).trim();
+      if (!raw) return "";
+      var canonical = _gMapLookup(GLOSSARY_DATA.order_type_aliases, raw, "upper");
+      if (isShort && GLOSSARY_DATA.order_type_short) {
+        var sh = _gMapLookup(GLOSSARY_DATA.order_type_short, canonical, "upper");
+        if (sh !== canonical) return sh;
+      }
+      return _gMapLookup(GLOSSARY_DATA.order_type, canonical, "upper");
+    },
+    orderSource: function (src) {
+      return _gMapLookup(GLOSSARY_DATA.order_source, src, "lower");
+    },
+    tif: function (code) {
+      return _gMapLookup(GLOSSARY_DATA.tif, code, "upper");
+    }
+  };
+
   window.DeskCore = {
     MISSING: MISSING,
+    glossary: glossaryApi,
     esc: esc,
     cleanSymbol: cleanSymbol,
     canonicalOptStrike: canonicalOptStrike,
@@ -796,4 +851,5 @@
     isTableHovering: isTableHovering,
     patchTableBody: patchTableBody
   };
+  window.DeskGlossary = glossaryApi;
 })();

@@ -535,7 +535,7 @@ if (orRows.length !== 2 || orRows[0].ib_order_id !== 2 || orRows[1].ib_order_id 
   throw new Error("bad OR filter: " + JSON.stringify(orRows));
 }
 const tabsHtml = H.ordersTabsHtml(sample, ["Submitted"], "active", "");
-if (tabsHtml.indexOf("一键全撤 · 全账户") < 0 || tabsHtml.indexOf("已报") < 0) {
+if (tabsHtml.indexOf("全账户撤单") < 0 || tabsHtml.indexOf("已报") < 0) {
   throw new Error("missing tabs ui");
 }
 console.log("ok");

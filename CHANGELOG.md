@@ -8,6 +8,18 @@
 ## [Unreleased]
 
 
+## [1.2.0] - 2026-12-09
+
+### Added
+- **全局统一精简名词库 SSOT**：新增 `glossary.json`、`glossary.py`、`scripts/sync_glossary.py` 及 `DeskCore` 嵌入字典，收敛全站金融指标、委托状态/类型与页面操作术语并补充一致性回归测试。
+- **交易票据资金与默认预设迁移**：交易票据上下文透传 `available_funds`；在 `#page-status` 新增 `#order-presets-box` 统一管理正股与期权默认下单预设。
+
+### Changed
+- **交易票据 v6 极简布局与交互重构**：移除实盘红标、顶部预设齿轮与只读黄条，正股隐藏「区间选权」；持仓摘要上移至买卖按钮上方；将「全时段」并入满宽 `有效期` 下拉框且正股限价默认 `DAY_EXT`；将「止盈止损」与「条件单」收至底部并内联保护限价缓冲编辑；底部操作按钮收敛为「试算」与「提交」，纯试算弹窗隐藏发单按钮。
+
+### Fixed
+- **单点「平仓」交互与后端安全门禁**：修复输入数量后点击「平仓」需二次点击的问题（数字输入仅原地刷新金额不重建 DOM，单次点击即刻重置为全额可平数量）；补齐后端 `IOC` 与盘外/触发单/括号单/条件单/OCA 互斥拦截、平仓 `LMT` 保留 `outside_rth=True` 与双边 OCA `stop_loss_limit` 方向校验；修复 `OrderHub.openPreviewFromServer` 门禁字段透传与轻量容器 `querySelectorAll` 兼容。
+
 ## [1.1.1] - 2026-12-08
 
 ### Changed

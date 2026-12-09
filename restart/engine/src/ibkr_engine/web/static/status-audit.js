@@ -9,6 +9,34 @@
   var _verLastFetch = 0;
   var _verLastData = null;
   var _verOpen = false;
+  var _presetsBound = false;
+  var _presetsData = null;
+
+  function _notify(text, kind) {
+    if (global.DeskCore && typeof global.DeskCore.toast === "function") {
+      global.DeskCore.toast(text, kind);
+      return;
+    }
+    setText("order-presets-status", text);
+  }
+
+  function _apiJson(url, opts) {
+    if (global.DeskCore && typeof global.DeskCore.apiJson === "function") {
+      return global.DeskCore.apiJson(url, opts);
+    }
+    var cfg = Object.assign({ credentials: "same-origin" }, opts || {});
+    var headers = Object.assign({ Accept: "application/json" }, cfg.headers || {});
+    if (cfg.method && cfg.method !== "GET" && global.DeskCore && global.DeskCore.csrfToken) {
+      headers["X-CSRF-Token"] = global.DeskCore.csrfToken();
+    }
+    if (cfg.json !== undefined) {
+      headers["Content-Type"] = "application/json";
+      cfg.body = JSON.stringify(cfg.json);
+      delete cfg.json;
+    }
+    cfg.headers = headers;
+    return global.fetch(url, cfg).then(function (r) { return r.json(); });
+  }
 
   function $(id) {
     return global.document ? global.document.getElementById(id) : null;
@@ -287,10 +315,107 @@
       .catch(function () {});
   }
 
+  function _renderPresetCard(sec, cur) {
+    var isOpt = sec === "OPT";
+    var types = isOpt ? ["LMT"] : ["LMT", "STP LMT", "TRAIL", "TRAIL LIMIT", "LOC", "STP"];
+    var typeOpts = types.map(function (c) {
+      return '<option value="' + c + '"' + (c === cur.order_type ? " selected" : "") + ">" + c + "</option>";
+    }).join("");
+    var tifOpts = ["DAY", "GTC", "GTD"].map(function (t) {
+      return '<option value="' + t + '"' + (t === cur.tif ? " selected" : "") + ">" + t + "</option>";
+    }).join("");
+    var pmRow = isOpt
+      ? '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认报价</span><select data-preset-sec="OPT" data-preset-f="price_mode" style="min-width:130px">' +
+          [["mid", "Mid"], ["bid", "买一"], ["ask", "卖一"], ["natural", "对手"]].map(function (kv) {
+            return '<option value="' + kv[0] + '"' + (cur.price_mode === kv[0] ? " selected" : "") + ">" + kv[1] + "</option>";
+          }).join("") +
+        "</select></label>"
+      : "";
+    return (
+      '<div class="preset-card" style="padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft,transparent)">' +
+        '<div style="font-weight:600;margin-bottom:8px">' + (isOpt ? "期权 (OPT)" : "正股 (STK)") + "</div>" +
+        '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="small">默认数量</span><input class="num" type="number" min="1" max="100000" data-preset-sec="' + sec + '" data-preset-f="default_qty" value="' + esc(cur.default_qty) + '" style="width:130px"></label>' +
+        '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认类型</span><select data-preset-sec="' + sec + '" data-preset-f="order_type" style="min-width:130px">' + typeOpts + "</select></label>" +
+        '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认有效期</span><select data-preset-sec="' + sec + '" data-preset-f="tif" style="min-width:130px">' + tifOpts + "</select></label>" +
+        pmRow +
+      "</div>"
+    );
+  }
+
+  function renderPresets(presets) {
+    _bindPresetControls();
+    _presetsData = presets || _presetsData;
+    var form = $("order-presets-form");
+    if (!form || !_presetsData) return;
+    var stk = _presetsData.STK || { default_qty: 100, order_type: "LMT", tif: "DAY" };
+    var opt = _presetsData.OPT || { default_qty: 1, order_type: "LMT", tif: "DAY", price_mode: "mid" };
+    form.innerHTML = _renderPresetCard("STK", stk) + _renderPresetCard("OPT", opt);
+  }
+
+  function _readPresetsPayload() {
+    var form = $("order-presets-form");
+    var payload = { STK: {}, OPT: {} };
+    if (!form) return payload;
+    var fields = form.querySelectorAll("[data-preset-sec][data-preset-f]");
+    for (var i = 0; i < fields.length; i++) {
+      var el = fields[i];
+      var sec = el.getAttribute("data-preset-sec");
+      var f = el.getAttribute("data-preset-f");
+      if (!payload[sec]) continue;
+      payload[sec][f] = f === "default_qty" ? Math.max(1, Math.round(Number(el.value || 1))) : el.value;
+    }
+    return payload;
+  }
+
+  function _bindPresetControls() {
+    if (_presetsBound) return;
+    var saveBtn = $("preset-save-btn");
+    var resetBtn = $("preset-reset-btn");
+    if (!saveBtn && !resetBtn) return;
+    _presetsBound = true;
+    if (saveBtn) {
+      saveBtn.addEventListener("click", function () {
+        saveBtn.disabled = true;
+        _apiJson("/api/order-ticket/presets", { method: "PUT", json: _readPresetsPayload() })
+          .then(function (out) {
+            if (out && out.ok && out.presets) {
+              renderPresets(out.presets);
+              _notify("已保存正股与期权交易默认预设", "ok");
+            } else _notify((out && out.message) || "保存预设失败", "error");
+          })
+          .catch(function () { _notify("保存预设失败", "error"); })
+          .finally(function () { saveBtn.disabled = false; });
+      });
+    }
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function () {
+        resetBtn.disabled = true;
+        _apiJson("/api/order-ticket/presets/reset", { method: "POST", json: {} })
+          .then(function (out) {
+            if (out && out.ok && out.presets) {
+              renderPresets(out.presets);
+              _notify("已恢复默认预设", "ok");
+            } else _notify((out && out.message) || "恢复默认失败", "error");
+          })
+          .catch(function () { _notify("恢复默认失败", "error"); })
+          .finally(function () { resetBtn.disabled = false; });
+      });
+    }
+  }
+
+  function refreshPresets() {
+    _bindPresetControls();
+    if (!$("order-presets-box") || typeof global.fetch !== "function") return;
+    _apiJson("/api/order-ticket/presets", { method: "GET" })
+      .then(function (out) { if (out && out.ok && out.presets) renderPresets(out.presets); })
+      .catch(function () {});
+  }
+
   function onPage(pageId) {
     if (pageId === "status") {
       refresh(true);
       refreshVersion(false);
+      refreshPresets();
     }
   }
 
@@ -299,6 +424,8 @@
     render: render,
     refreshVersion: refreshVersion,
     renderVersion: renderVersion,
+    refreshPresets: refreshPresets,
+    renderPresets: renderPresets,
     onPage: onPage,
   };
 
@@ -306,10 +433,12 @@
     global.document.addEventListener("DOMContentLoaded", function () {
       _bindControls();
       _bindVersionControls();
+      _bindPresetControls();
       var page = $("page-status");
       if (page && (page.classList.contains("is-active") || page.classList.contains("active"))) {
         refresh(true);
         refreshVersion(true);
+        refreshPresets();
       }
     });
   }

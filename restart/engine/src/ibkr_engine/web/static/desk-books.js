@@ -55,6 +55,8 @@
   function $(id) { return document.getElementById(id); }
   function lifecycle() { return window.PageLifecycle; }
   function dt() { return window.DeskTable || null; }
+  function gl() { return typeof window !== "undefined" ? (window.DeskGlossary || (window.DeskCore && window.DeskCore.glossary) || null) : null; }
+  function gT(key, fb, isShort) { var g = gl(); return g ? (isShort ? g.s(key, fb) : g.t(key, fb)) : fb; }
 
   function esc(value) {
     if (typeof window !== "undefined" && window.DeskCore) return window.DeskCore.esc(value);
@@ -223,18 +225,19 @@
     return side || MISSING;
   }
 
+  var TYPE_FALLBACK = { MKT: "市价", "STP LMT": "止损限价", STP: "止损市价", LIT: "触及限价", MIT: "触及市价", "TRAIL LIMIT": "追踪止损限价", TRAIL: "追踪止损", MOC: "收盘市价", LOC: "收盘限价", OCA: "止盈止损", LMT: "限价" };
   function typeText(orderType) {
-    if (orderType === "MKT") return "市价";
-    if (orderType === "STP LMT") return "止损限价";
-    if (orderType === "STP") return "止损单";
-    if (orderType === "LIT") return "触及限价";
-    if (orderType === "MIT") return "触及市价";
-    if (orderType === "TRAIL LIMIT") return "移动止损限价";
-    if (orderType === "TRAIL") return "追踪止损";
-    if (orderType === "MOC") return "收盘市价";
-    if (orderType === "LOC") return "收盘限价";
-    if (orderType === "LMT") return "限价";
-    return orderType || "限价";
+    var g = gl();
+    if (g && g.orderType) return g.orderType(orderType) || "限价";
+    return TYPE_FALLBACK[orderType] || orderType || "限价";
+  }
+  var STATUS_FALLBACK = { PendingSubmit: "待提交", ApiPending: "待提交", PreSubmitted: "预提交", Submitted: "已报", PendingCancel: "待撤", Filled: "已成交", Cancelled: "已撤单", ApiCancelled: "已撤单", Inactive: "未生效", Rejected: "已拒单" };
+  function statusCellHtml(row) {
+    var raw = String((row && row.status) || "").trim();
+    if (!raw) return MISSING;
+    var g = gl();
+    var txt = (g && g.orderStatus) ? g.orderStatus(raw) : (STATUS_FALLBACK[raw] || raw);
+    return '<span title="' + esc(raw) + '">' + esc(txt) + "</span>";
   }
 
   function greekText(value) {
@@ -577,10 +580,10 @@
     var canCancel = allowed ? !!allowed.can_cancel : fallbackAct;
     var canAmend = allowed ? !!allowed.can_amend : (fallbackAct && !nonAmendable && (row.draft_state !== "FILLED" || (isChildLeg && Number(row.ib_order_id || 0) > 0)));
     var cancelBtn = canCancel
-      ? '<button type="button" class="btn danger"' + common + ' data-action="cancel">确认撤单</button>'
+      ? '<button type="button" class="btn danger"' + common + ' data-action="cancel">' + esc(gT("order_lifecycle.action_cancel", "撤单")) + "</button>"
       : (allowed && allowed.cancel_reason ? '<button type="button" class="btn" disabled title="' + esc(allowed.cancel_reason) + '">撤单</button>' : "");
     var amendBtn = canAmend
-      ? '<button type="button" class="btn"' + common + ' data-action="amend">确认改价</button>'
+      ? '<button type="button" class="btn"' + common + ' data-action="amend">' + esc(gT("order_lifecycle.action_amend", "改价")) + "</button>"
       : (allowed && allowed.amend_reason && Number(row.ib_order_id || 0) > 0 ? '<button type="button" class="btn" disabled title="' + esc(allowed.amend_reason) + '">改价</button>' : "");
     return '<div class="draft-row-actions">' + histBtn + cancelBtn + amendBtn + "</div>";
   }
@@ -841,7 +844,7 @@
         sort: function (row) { return row.daily_pnl == null ? null : Number(row.daily_pnl); },
         csv: function (row) { return row.daily_pnl == null ? "" : Number(row.daily_pnl).toFixed(2); },
         html: function (row) {
-          var extra = row && row.is_total ? " · 当前在仓标的当日盈亏合计（顶部今日盈亏另含当日已平仓标的盈亏）" : "";
+          var extra = row && row.is_total ? " · 当前在仓标的当日盈亏合计（账户顶部当日盈亏另含已平仓盈亏）" : "";
           return fmtMoneyCell(row.daily_pnl, truncInt, true, { cls: "num", autoTone: true, tipSuffix: extra, alwaysTip: !!(row && row.is_total) });
         }
       },
@@ -882,7 +885,7 @@
         html: function (row) { return row.is_total ? "" : esc(row.currency || "USD"); }
       },
       {
-        k: "dte", t: "离到期天数", group: "期权与衍生品", w: 96, defaultHidden: true,
+        k: "dte", t: gT("position.dte", "DTE"), group: "期权与衍生品", w: 96, defaultHidden: true,
         sort: function (row) { return isOption(row) && row.days_to_expiry != null ? Number(row.days_to_expiry) : null; },
         csv: function (row) { return isOption(row) && row.days_to_expiry != null ? String(row.days_to_expiry) : ""; },
         html: function (row) {
@@ -972,9 +975,9 @@
       { id: "options", label: "期权 Greeks", columns: ["symbol", "name", "contract", "dte", "qty", "avg", "last", "mv", "pnl", "day", "delta", "gamma", "theta", "vega", "mult"] }
     ],
     switches: [
-      { key: "trunc_int", attr: "data-dt-trunc", label: "总额仅显示整数", checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on, trunc_v: 2 }; } },
-      { key: "group_by", attr: "data-dt-group", label: "按标的聚合", checked: function (st) { return st.group_by === "underlying"; }, patch: function (on) { return { group_by: on ? "underlying" : "flat" }; } },
-      { key: "hide_locked", attr: "data-dt-locked", label: "隐藏未解禁股", checked: function (st) { return st.hide_locked !== false; }, patch: function (on) { return { hide_locked: on }; } }
+      { key: "trunc_int", attr: "data-dt-trunc", label: gT("position.trunc_int", "总额取整"), checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on, trunc_v: 2 }; } },
+      { key: "group_by", attr: "data-dt-group", label: gT("position.group_by", "按标的聚合"), checked: function (st) { return st.group_by === "underlying"; }, patch: function (on) { return { group_by: on ? "underlying" : "flat" }; } },
+      { key: "hide_locked", attr: "data-dt-locked", label: gT("position.hide_locked", "隐藏未解禁"), checked: function (st) { return st.hide_locked !== false; }, patch: function (on) { return { hide_locked: on }; } }
     ]
   };
 
@@ -1001,7 +1004,7 @@
         var txt = bits.join(" · ");
         return txt ? '<span class="ord-cond" title="' + esc(txt) + '">' + esc(txt) + "</span>" : MISSING;
       } },
-      { k: "status", t: "状态", group: "状态与操作", l: 1, w: 116, sort: function (row) { return row.status || ""; }, html: function (row) { return esc(row.status || MISSING); } },
+      { k: "status", t: "状态", group: "状态与操作", l: 1, w: 116, sort: function (row) { return row.status || ""; }, html: statusCellHtml },
       { k: "note", t: "挂起/说明", group: "状态与操作", l: 1, w: 148, sort: function (row) { return row.reject_reason || row.why_held || ""; }, html: function (row) {
         var txt = row.reject_reason || row.why_held || "";
         return txt ? '<span class="ord-note" title="' + esc(txt) + '">' + esc(txt) + "</span>" : MISSING;
@@ -1622,7 +1625,7 @@
     var dCls = ovCls(p.daily);
     var unreal = ovMoneyHtml(adjUnreal, true);
     var uCls = ovCls(adjUnreal);
-    var countTip = lockedRows.length ? ' title="已隐藏未解禁股：' + esc(lockedRows.map(function (r) { return cleanSymbol(r.symbol); }).join("、")) + '"' : "";
+    var countTip = lockedRows.length ? ' title="已隐藏未解禁：' + esc(lockedRows.map(function (r) { return cleanSymbol(r.symbol); }).join("、")) + '"' : "";
     var real = ovMoneyHtml(p.realized, true);
     var rCls = ovCls(p.realized);
     var liq = ovMoneyHtml(p.excess_liquidity, false);
@@ -1643,7 +1646,7 @@
           '<span class="pos-ov-sep">·</span>' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + real + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">可用</span><b>' + liq + "</b></span>" +
+          '<span class="pos-ov-mitem"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + "</span><b>" + liq + "</b></span>" +
           '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开 ▾</button>' +
         "</div>";
       return;
@@ -1667,9 +1670,9 @@
         '<div class="pos-ov-metrics">' +
           '<div class="pos-ov-cell"><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + unreal + "</b></div>" +
           '<div class="pos-ov-cell"><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + real + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">可用资金</span><b class="pos-ov-v">' + liq + "</b></div>" +
+          '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
           '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + initM + ' <span class="pos-ov-dim">/ ' + maintM + "</span></b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">安全垫</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
+          '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
           '<div class="pos-ov-cell"><span class="pos-ov-k">持仓数</span><b class="pos-ov-v"' + countTip + ">" + posCount + " 仓</b></div>" +
         "</div>" +
       "</div>" +

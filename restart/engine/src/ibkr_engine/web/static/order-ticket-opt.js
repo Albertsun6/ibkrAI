@@ -53,25 +53,32 @@
     return Math.max(0, Math.floor(Math.abs(Number(pos.qty) || 0)));
   }
 
+  function _closingDir(state) {
+    var pos = state.position;
+    if (!pos || !pos.qty) return false;
+    return (Number(pos.qty) > 0 && state.side === "sell") || (Number(pos.qty) < 0 && state.side === "buy");
+  }
+
   function qtyPresetsHtml(state) {
-    var isCloseMode = state.intent === "close" || state.type === "OCA";
+    var isCloseMode = state.intent === "close" || state.type === "OCA" || _closingDir(state);
     if (isCloseMode && state.position && state.position.qty) {
       var avail = availCloseQty(state);
       var totalAbs = Math.abs(Number(state.position.qty) || 0);
       var occupied = Math.max(0, totalAbs - avail);
       var q25 = Math.max(1, Math.floor(avail * 0.25));
       var q50 = Math.max(1, Math.floor(avail * 0.5));
+      var curQ = Math.round(Number(state.qty) || 0);
       var occNote = occupied > 0 ? "（在途占 " + occupied + "）" : "";
       return '<div class="otqrow num">' +
         '<span class="otqinfo">可平 ' + avail + (state.secType === "OPT" ? " 张" : " 股") + occNote + "</span>" +
         (avail > 0
-          ? '<button type="button" class="otqbtn" data-o="qset" data-q="' + q25 + '">25%</button>' +
-            '<button type="button" class="otqbtn" data-o="qset" data-q="' + q50 + '">50%</button>' +
-            '<button type="button" class="otqbtn" data-o="qset" data-q="' + avail + '">全平 ' + avail + "</button>"
+          ? '<button type="button" class="otqbtn' + (curQ === q25 ? " on" : "") + '" data-o="qset" data-q="' + q25 + '">25%</button>' +
+            '<button type="button" class="otqbtn' + (curQ === q50 ? " on" : "") + '" data-o="qset" data-q="' + q50 + '">50%</button>' +
+            '<button type="button" class="otqbtn' + (curQ === avail ? " on" : "") + '" data-o="qset" data-q="' + avail + '">全部</button>'
           : "") +
         "</div>";
     }
-    var presets = state.secType === "OPT" ? [1, 2, 5, 10] : [10, 50, 100, 500];
+    var presets = state.secType === "OPT" ? [1, 2, 5] : [50, 100, 500];
     return '<div class="otqrow num">' + presets.map(function (q) {
       return '<button type="button" class="otqbtn' + (Number(state.qty) === q ? " on" : "") + '" data-o="qset" data-q="' + q + '">' + q + (state.secType === "OPT" ? "张" : "股") + "</button>";
     }).join("") + "</div>";
@@ -129,6 +136,8 @@
     var be = isCall ? (k + px) : Math.max(0, k - px);
     var maxGain = "--";
     var maxLoss = "--";
+    var posQty = Number((state.position && state.position.qty) || 0);
+    var closingCall = !buy && isCall && state.intent === "close" && posQty > 0;
     if (px > 0) {
       if (buy && isCall) {
         maxGain = "无限";
@@ -136,6 +145,9 @@
       } else if (buy && !isCall) {
         maxGain = "+$" + fMoney(Math.max(0, k - px) * mult * q);
         maxLoss = "-$" + fMoney(px * mult * q);
+      } else if (closingCall) {
+        maxGain = "平仓锁定权利金";
+        maxLoss = "仅释出持仓";
       } else if (!buy && isCall) {
         maxGain = "+$" + fMoney(px * mult * q);
         maxLoss = "无限（裸卖看涨 · 含跳空风险）";
@@ -251,19 +263,6 @@
       "</div></div>";
   }
 
-  function presetsPopoverHtml(state, esc) {
-    if (!state.presetsOpen) return "";
-    var sec = state.secType;
-    var cur = (state.presets && state.presets[sec]) || { default_qty: sec === "OPT" ? 1 : 100, order_type: "LMT", tif: "DAY", price_mode: "mid" };
-    var typeOpts = (sec === "OPT" ? ["LMT"] : ["LMT", "STP LMT", "TRAIL", "TRAIL LIMIT", "LOC", "STP"])
-      .map(function (c) { return '<option value="' + c + '"' + (c === cur.order_type ? " selected" : "") + ">" + c + "</option>"; }).join("");
-    var tifOpts = ["DAY", "GTC", "GTD"].map(function (t) { return '<option value="' + t + '"' + (t === cur.tif ? " selected" : "") + ">" + t + "</option>"; }).join("");
-    var pmRow = sec === "OPT"
-      ? '<div class="ot-pr-row"><label>期权默认报价</label><select data-pf="price_mode">' + [["mid", "Mid"], ["bid", "买一"], ["ask", "卖一"], ["natural", "对手"]].map(function (kv) { return '<option value="' + kv[0] + '"' + (cur.price_mode === kv[0] ? " selected" : "") + ">" + kv[1] + "</option>"; }).join("") + "</select></div>"
-      : "";
-    return '<div class="ot-preset-pop"><div class="ot-pr-hd"><span>' + (sec === "OPT" ? "期权" : "正股") + '默认预设</span><button type="button" data-o="presetclose" class="otx">×</button></div><div class="ot-pr-row"><label>默认数量</label><input class="num" type="number" min="1" max="100000" data-pf="default_qty" value="' + esc(cur.default_qty) + '"></div><div class="ot-pr-row"><label>默认类型</label><select data-pf="order_type">' + typeOpts + '</select></div><div class="ot-pr-row"><label>默认有效期</label><select data-pf="tif">' + tifOpts + "</select></div>" + pmRow + '<div class="ot-pr-ft"><button type="button" class="otqbtn" data-o="presetreset">恢复默认</button><button type="button" class="otqbtn primary" data-o="presetsave">保存预设</button></div></div>';
-  }
-
   function detectSessionKind() {
     if (typeof document === "undefined") return { kind: "", label: "" };
     var el = document.querySelector("#session-label, .session-pill, .session-badge, .top-session, [data-session-kind]");
@@ -275,28 +274,46 @@
     return { kind: "", label: "" };
   }
 
-  function extendedHoursMainHtml(state, rowFn) {
-    if (state.secType !== "STK") return "";
-    var noRth = state.type !== "LMT" && state.type !== "STP LMT" && state.type !== "OCA";
-    var html = rowFn(
-      "时段",
-      '<label class="ock' + (noRth ? " dis" : "") + '"><input type="checkbox" data-f="rth"' +
-        (state.rth && !noRth ? " checked" : "") + (noRth ? " disabled" : "") + ">全时段（夜盘/盘前盘后）</label>"
-    );
+  function tifSessionHtml(state, rowFn, isOca, isBracket) {
+    var rthAllowed = state.secType === "STK" && (isOca || state.type === "LMT" || state.type === "STP LMT");
+    var rthEffective = rthAllowed && !!state.rth && state.tif !== "IOC";
+    var hasConds = !!(state.conds && state.conds.length);
+    var trigBlocked = ["STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "MOC", "LOC"].indexOf(state.type) >= 0;
+    var iocAllowed = !isOca && !isBracket && !hasConds && !trigBlocked;
+    var cur = String(state.tif || "DAY") + "_" + (rthEffective ? "EXT" : "RTH");
+    var disReason = state.secType === "OPT" ? "（期权仅盘中）" : "（当前类型仅盘中）";
+    var opt = function (val, lbl, dis) {
+      return '<option value="' + val + '"' + (cur === val ? " selected" : "") + (dis ? " disabled" : "") + ">" + lbl + "</option>";
+    };
+    var sel = '<select data-f="tifSession">' +
+      '<optgroup label="全时段（夜盘 / 盘前盘后 / 盘中）">' +
+        opt("DAY_EXT", "全时段 · 当日有效 (DAY)" + (rthAllowed ? "" : disReason), !rthAllowed) +
+        opt("GTC_EXT", "全时段 · 撤前有效 (GTC)" + (rthAllowed ? "" : disReason), !rthAllowed) +
+        opt("GTD_EXT", "全时段 · 指定日期 (GTD)" + (rthAllowed ? "" : disReason), !rthAllowed) +
+      "</optgroup>" +
+      '<optgroup label="仅盘中（09:30–16:00 常规时段）">' +
+        opt("DAY_RTH", "仅盘中 · 当日有效 (DAY)", false) +
+        opt("GTC_RTH", "仅盘中 · 撤前有效 (GTC)", false) +
+        opt("GTD_RTH", "仅盘中 · 指定日期 (GTD)", false) +
+        opt("IOC_RTH", "即成即撤 (IOC)" + (iocAllowed ? "" : "（当前不可用）"), !iocAllowed) +
+      "</optgroup></select>";
+    var html = rowFn("有效期", sel);
     var sess = detectSessionKind();
-    if (sess.kind === "pause") {
-      html += '<div class="otwarn" style="margin:2px 0 6px;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,.12);color:#b45309">当前为 20:00–21:00 ET 交易所日切休市，全时段限价单将于 21:00 夜盘开市后参与撮合。</div>';
-    } else if ((sess.kind === "overnight" || sess.kind === "pre" || sess.kind === "post") && !state.rth && !noRth) {
-      html += '<div class="otwarn" style="margin:2px 0 6px;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,.12);color:#b45309">当前处于' + sess.label + "，未勾选全时段时委托将排队至 09:30 盘中才参与撮合。</div>";
+    if (state.secType === "STK" && sess.kind === "pause") {
+      html += '<div class="otwarn" style="margin:2px 0 4px">当前为 20:00–21:00 ET 交易所日切休市，全时段限价单将于 21:00 夜盘开市后参与撮合。</div>';
     }
     return html;
+  }
+
+  function extendedHoursMainHtml(state, rowFn) {
+    return tifSessionHtml(state, rowFn, state.type === "OCA", !!(state.tp || state.sl));
   }
 
   function childOutsideRthHtml(state, rowFn, attach) {
     if (!attach || state.secType !== "STK" || (!state.tp && !state.sl)) return "";
     return rowFn(
       "",
-      '<label class="ock"><input type="checkbox" data-f="childRth"' + (state.childRth ? " checked" : "") + ">子单也盘外触发（止损须用限价）</label>"
+      '<label class="ock"><input type="checkbox" data-f="childRth"' + (state.childRth ? " checked" : "") + ">子单含盘外（止损限价生效）</label>"
     );
   }
 
@@ -308,27 +325,64 @@
     var hasMid = bid > 0 && ask > 0 && ask >= bid;
     var mid = hasMid ? Math.round(((bid + ask) / 2) * 100) / 100 : 0;
     return '<div class="otoptq otstkq num">' +
-      '<span>买一 <b data-qpatch="bid">' + (bid > 0 ? f2(bid) : "--") + "</b></span>" +
-      '<span>卖一 <b data-qpatch="ask">' + (ask > 0 ? f2(ask) : "--") + "</b></span>" +
-      '<span>最新 <b data-qpatch="last">' + (last > 0 ? f2(last) : "--") + "</b></span>" +
-      '<button type="button" class="otqbtn" data-o="stkbid"' + (bid > 0 ? "" : " disabled") + ">买一</button>" +
-      '<button type="button" class="otqbtn" data-o="stkmid"' + (hasMid ? "" : " disabled") + ">中 " + (hasMid ? f2(mid) : "--") + "</button>" +
-      '<button type="button" class="otqbtn" data-o="stkask"' + (ask > 0 ? "" : " disabled") + ">卖一</button>" +
-      '<button type="button" class="otqbtn" data-o="stklast"' + (last > 0 ? "" : " disabled") + ">最新</button>" +
+      '<button type="button" class="otqbtn" data-o="stkbid"' + (bid > 0 ? "" : " disabled") + '>买一 <b data-qpatch="bid">' + (bid > 0 ? f2(bid) : "--") + "</b></button>" +
+      '<button type="button" class="otqbtn" data-o="stkmid"' + (hasMid ? "" : " disabled") + '>Mid <b data-qpatch="mid">' + (hasMid ? f2(mid) : "--") + "</b></button>" +
+      '<button type="button" class="otqbtn" data-o="stkask"' + (ask > 0 ? "" : " disabled") + '>卖一 <b data-qpatch="ask">' + (ask > 0 ? f2(ask) : "--") + "</b></button>" +
+      '<span style="display:none"><b data-qpatch="last">' + (last > 0 ? f2(last) : "--") + "</b></span>" +
       "</div>";
   }
 
-  function buyingPowerRowHtml(state, fMoney) {
-    var exLiq = Number(state.excessLiquidity || 0);
-    var bp = Number(state.buyingPower || 0);
-    if (!(exLiq > 0 || bp > 0)) return "";
-    var parts = [];
-    if (exLiq > 0) parts.push("剩余流动 $" + fMoney(exLiq));
-    if (bp > 0) parts.push("购买力 $" + fMoney(bp));
-    return '<div class="otr otbp"><label>账户可用</label><div class="otc num"><span class="otbpv" data-d="bp">' + parts.join(" · ") + "</span></div></div>";
+  function _moneyHtml(v, signed, fTotalHtml, fMoney) {
+    if (typeof fTotalHtml === "function") return fTotalHtml(v, signed, "");
+    var n = Number(v || 0);
+    return (signed && n > 0 ? "+" : "") + "$" + fMoney(n);
   }
 
-  function patchLiveQuoteDom(el, state, f2, cls, fMoney, refPrice) {
+  function buyingPowerRowHtml(state, fMoney, fTotalHtml) {
+    var parts = [];
+    if (state.availableFunds != null && isFinite(Number(state.availableFunds))) {
+      var af = Number(state.availableFunds);
+      parts.push("可用 <b>$" + _moneyHtml(af, false, fTotalHtml, fMoney) + "</b>");
+    }
+    if (state.excessLiquidity != null && isFinite(Number(state.excessLiquidity))) {
+      var ex = Number(state.excessLiquidity);
+      parts.push('超额流动 <b class="' + (ex < 0 ? "down" : "") + '">$' + _moneyHtml(ex, false, fTotalHtml, fMoney) + "</b>");
+    } else if (state.buyingPower != null && isFinite(Number(state.buyingPower)) && Number(state.buyingPower) > 0) {
+      parts.push("购买力 <b>$" + _moneyHtml(Number(state.buyingPower), false, fTotalHtml, fMoney) + "</b>");
+    }
+    if (!parts.length) return "";
+    return '<span class="otbpv num" data-d="bp">' + parts.join(" · ") + "</span>";
+  }
+
+  function footerSummaryHtml(state, fTotalHtml, fMoney, refPrice) {
+    if (state.type === "OCA") {
+      var pos = state.position || {};
+      var base = Number(pos.avg || 0) > 0 ? Number(pos.avg) : refPrice();
+      var mult = state.secType === "OPT" ? Number(pos.multiplier || 100) : 1;
+      var q = Math.max(1, Number(state.qty || 1));
+      var dirMult = Number(pos.qty || 0) < 0 ? -1 : (Number(pos.qty || 0) > 0 ? 1 : (state.side === "sell" ? 1 : -1));
+      var bits = [];
+      if (state.ocaTp && base > 0 && Number(state.tpPx) > 0) {
+        var tpPnl = (Number(state.tpPx) - base) * q * mult * dirMult;
+        bits.push('<span class="' + (tpPnl >= 0 ? "up" : "down") + '">止盈 ' + (typeof fTotalHtml === "function" ? fTotalHtml(tpPnl, true, "") : fMoney(tpPnl)) + "</span>");
+      }
+      if (state.ocaSl && base > 0) {
+        var slUse = Number(state.slLmt || state.slPx || 0);
+        if (slUse > 0) {
+          var slPnl = (slUse - base) * q * mult * dirMult;
+          bits.push('<span class="' + (slPnl >= 0 ? "up" : "down") + '">止损 ' + (typeof fTotalHtml === "function" ? fTotalHtml(slPnl, true, "") : fMoney(slPnl)) + "</span>");
+        }
+      }
+      return '<div class="otfoot num"><span class="otfoot-l" title="按止盈/止损保护限价估算，未含佣金">预计盈亏</span><span class="otfoot-r">' + (bits.length ? bits.join(" · ") : "--") + "</span></div>";
+    }
+    var m = state.secType === "OPT" ? 100 : 1;
+    var estAmt = Math.abs(refPrice() * state.qty * m);
+    var estHtml = typeof fTotalHtml === "function" ? fTotalHtml(estAmt, false, " USD") : (fMoney(estAmt) + " USD");
+    var bpHtml = buyingPowerRowHtml(state, fMoney, fTotalHtml);
+    return '<div class="otfoot num"><span class="otfoot-l">' + (state.secType === "OPT" ? "预估权利金" : "预估金额") + ' <b data-d="tot">' + estHtml + "</b></span>" + (bpHtml ? '<span class="otfoot-r">' + bpHtml + "</span>" : "") + "</div>";
+  }
+
+  function patchLiveQuoteDom(el, state, f2, cls, fMoney, refPrice, fTotalHtml) {
     if (!el) return;
     var headPx = el.querySelector(".othead .otquote");
     if (headPx) {
@@ -341,12 +395,19 @@
     if (bEl) bEl.textContent = state.bid > 0 ? f2(state.bid) : "--";
     var aEl = el.querySelector("[data-qpatch='ask']");
     if (aEl) aEl.textContent = state.ask > 0 ? f2(state.ask) : "--";
+    var mEl = el.querySelector("[data-qpatch='mid']");
+    if (mEl) mEl.textContent = (state.bid > 0 && state.ask > 0 && state.ask >= state.bid) ? f2((state.bid + state.ask) / 2) : "--";
     var lEl = el.querySelector("[data-qpatch='last']");
     if (lEl) lEl.textContent = state.last > 0 ? f2(state.last) : "--";
     var totEl = el.querySelector("[data-d='tot']");
     if (totEl) {
       var mult = state.secType === "OPT" ? 100 : 1;
-      totEl.textContent = fMoney(Math.abs(refPrice() * state.qty * mult)) + " USD";
+      var amt = Math.abs(refPrice() * state.qty * mult);
+      if (typeof fTotalHtml === "function" && typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtTruncMoneyHtml) {
+        totEl.innerHTML = fTotalHtml(amt, false, " USD");
+      } else {
+        totEl.textContent = fMoney(amt) + " USD";
+      }
     }
   }
 
@@ -357,6 +418,8 @@
     pricingQuickBarHtml: pricingQuickBarHtml,
     stockPricingQuickBarHtml: stockPricingQuickBarHtml,
     buyingPowerRowHtml: buyingPowerRowHtml,
+    footerSummaryHtml: footerSummaryHtml,
+    tifSessionHtml: tifSessionHtml,
     patchLiveQuoteDom: patchLiveQuoteDom,
     riskSnapshotHtml: riskSnapshotHtml,
     applyOptContextNonDestructive: applyOptContextNonDestructive,
@@ -364,7 +427,6 @@
     seedTpSl: seedTpSl,
     extractLeg1Filled: extractLeg1Filled,
     rollBannerHtml: rollBannerHtml,
-    presetsPopoverHtml: presetsPopoverHtml,
     extendedHoursMainHtml: extendedHoursMainHtml,
     childOutsideRthHtml: childOutsideRthHtml
   };

@@ -8,6 +8,10 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   };
+  function gT(key, fb) {
+    var g = typeof window !== "undefined" ? (window.DeskGlossary || (window.DeskCore && window.DeskCore.glossary)) : null;
+    return g && g.t ? g.t(key, fb) : fb;
+  }
   var state = {
     symbol: "",
     expiry: "",
@@ -289,13 +293,13 @@
       '<div class="oc-hl"><span class="oc-title">' + esc(d.symbol) + ' T 型期权链</span><span class="oc-spot num">正股 $' + esc(undPx) + '</span><span class="oc-md ' + md.cls + '">' + esc(md.text) + "</span>" +
       (d.market_open === false ? '<span class="oc-md frz">期权休市 · 冻结参考</span>' : "") +
       (age.text ? '<span class="oc-md ' + (age.stale ? "dly" : "") + '">' + esc(age.text) + "</span>" : "") +
-      '<span class="oc-hint">视口差分热流 · 平值上下5档 · 点 Bid 卖出 / Ask 买入</span></div>' +
+      '<span class="oc-hint">' + esc(gT("options_risk.chain_hint", "点买一卖 · 点卖一买")) + "</span></div>" +
       '<div class="oc-hr">' +
-      '<button type="button" class="b-btn" data-oc-act="lower"' + (d.has_lower ? "" : " disabled") + ' data-center="' + esc(loCenter) + '">◀ 更低行权</button>' +
+      '<button type="button" class="b-btn" data-oc-act="lower"' + (d.has_lower ? "" : " disabled") + ' data-center="' + esc(loCenter) + '">' + esc(gT("options_risk.lower_strike", "◀ 更低")) + "</button>" +
       '<span class="oc-range num">' + esc(rangeText) + "</span>" +
-      '<button type="button" class="b-btn" data-oc-act="upper"' + (d.has_upper ? "" : " disabled") + ' data-center="' + esc(hiCenter) + '">更高行权 ▶</button>' +
-      '<button type="button" class="b-btn" data-oc-act="atm">回到平值</button>' +
-      '<button type="button" class="b-btn" data-oc-act="range">' + (state.rangeOpen ? "收起区间选权" : "高低点选权") + "</button>" +
+      '<button type="button" class="b-btn" data-oc-act="upper"' + (d.has_upper ? "" : " disabled") + ' data-center="' + esc(hiCenter) + '">' + esc(gT("options_risk.upper_strike", "更高 ▶")) + "</button>" +
+      '<button type="button" class="b-btn" data-oc-act="atm">' + esc(gT("options_risk.atm", "平值")) + "</button>" +
+      '<button type="button" class="b-btn" data-oc-act="range">' + esc(state.rangeOpen ? gT("options_risk.range_pricer_collapse", "收起区间选权") : gT("options_risk.range_pricer", "区间选权")) + "</button>" +
       '<button type="button" class="b-btn" data-oc-act="refresh">' + (state.loading ? "刷新中..." : "刷新") + "</button>" +
       "</div></div>" +
       bannerHtml +

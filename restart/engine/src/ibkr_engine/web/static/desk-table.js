@@ -857,9 +857,9 @@
     if (Array.isArray(schema && schema.switches)) return schema.switches;
     if (pageId === "positions") {
       return [
-        { key: "trunc_int", attr: "data-dt-trunc", label: "总额仅显示整数", checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on, trunc_v: CURRENT_TRUNC_V }; } },
+        { key: "trunc_int", attr: "data-dt-trunc", label: "总额取整", checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on, trunc_v: CURRENT_TRUNC_V }; } },
         { key: "group_by", attr: "data-dt-group", label: "按标的聚合", checked: function (st) { return st.group_by === "underlying"; }, patch: function (on) { return { group_by: on ? "underlying" : "flat" }; } },
-        { key: "hide_locked", attr: "data-dt-locked", label: "隐藏未解禁股", checked: function (st) { return st.hide_locked !== false; }, patch: function (on) { return { hide_locked: on }; } },
+        { key: "hide_locked", attr: "data-dt-locked", label: "隐藏未解禁", checked: function (st) { return st.hide_locked !== false; }, patch: function (on) { return { hide_locked: on }; } },
       ];
     }
     return [];

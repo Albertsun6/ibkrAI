@@ -532,7 +532,7 @@ def test_panel_cancel_and_amend_need_second_confirm(cfg, store, clock, fake):
     client = TestClient(create_app(eng))
     snap = client.get("/api/snapshot").json()
     books_src = (Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static" / "desk-books.js").read_text(encoding="utf-8")
-    assert "确认撤单" in books_src and "确认改价" in books_src
+    assert 'data-action="cancel"' in books_src and "撤单" in books_src and 'data-action="amend"' in books_src and "改价" in books_src
     assert any(o.get("id") == draft.id and o.get("symbol") == draft.symbol and o.get("state") == "SUBMITTED" for o in (snap.get("drafts_open") or []))
     bare = client.post(f"/actions/confirm-cancel/{draft.id}", data={}, follow_redirects=False)
     assert bare.status_code == 303

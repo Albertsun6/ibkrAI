@@ -10,6 +10,8 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
+from ibkr_engine.glossary import order_source_zh as _glossary_source_zh
+
 log = logging.getLogger("ibkr_engine")
 
 TRACKED_FIELDS: tuple[str, ...] = (
@@ -46,7 +48,7 @@ SOURCE_LABELS_ZH: dict[str, str] = {
     "engine_amend": "引擎改单",
     "engine_cancel": "引擎撤单",
     "engine_submit": "引擎提交",
-    "external_tws": "外部 (TWS/App)",
+    "external_tws": _glossary_source_zh("external_tws"),
     "ib_callback": "IB 回报",
     "ib_snapshot": "IB 快照",
 }
@@ -1056,18 +1058,25 @@ def _matches_archive_source(source_kind: str, source_filter: str) -> bool:
     return cur == sf
 
 
-def _resolve_archive_origin(
+_CREATION_SUBMIT_ACTIONS = frozenset({"place", "submit", "submit_bracket", "submit_oca"})
+_ACTION_ONLY_SOURCES = frozenset({"ai_action_preview", "panel_action_preview"})
+
+
+def _classify_archive_source(
     *,
     client_id: int,
     engine_client_id: int,
     first_source: str,
-    last_source: str,
-    draft_id: str,
-    draft_extra: dict[str, Any] | None,
-    submit_params: list[dict[str, Any]],
+    last_source: str = "",
+    draft_id: str = "",
+    draft_extra: dict[str, Any] | None = None,
+    submit_params: list[dict[str, Any]] | None = None,
 ) -> tuple[str, str, str]:
+    """按创建渠道归属历史委托来源（面板创建后由 AI 改撤仍归 panel）。"""
+    del last_source
+    params_list = list(submit_params or [])
     ai_note = ""
-    for p in reversed(submit_params):
+    for p in reversed(params_list):
         if p.get("ai_note"):
             ai_note = _clean_text(p.get("ai_note"), 120)
             break
@@ -1075,18 +1084,43 @@ def _resolve_archive_origin(
         ai_note = _clean_text(draft_extra.get("ai_note"), 120)
 
     if int(engine_client_id) >= 0 and int(client_id) != int(engine_client_id):
-        return "external_tws", "外部 (TWS/App)", ""
-    if first_source in {"ai_submit", "ai_amend", "ai_cancel"} or last_source in {"ai_submit", "ai_amend", "ai_cancel"}:
-        return "ai", "AI 发起", ai_note
-    if draft_extra and _is_ai_submit({}, draft_extra):
-        return "ai", "AI 发起", ai_note
-    if any(_is_ai_submit(p) for p in submit_params):
-        return "ai", "AI 发起", ai_note
-    if draft_id or first_source in {"engine_submit", "engine_amend", "engine_cancel"} or submit_params:
-        return "panel", "面板手工", ai_note or _clean_text((draft_extra or {}).get("utterance") or "", 80)
-    if int(engine_client_id) >= 0 and int(client_id) == int(engine_client_id):
-        return "panel", "面板手工", ai_note
-    return "external_tws", "外部 (TWS/App)", ""
+        return "external_tws", _glossary_source_zh("external_tws"), ""
+
+    first_src = str(first_source or "").strip()
+    creation_params = [
+        p
+        for p in params_list
+        if (str(p.get("_action") or p.get("action") or "").strip().lower() in _CREATION_SUBMIT_ACTIONS)
+        or (
+            not str(p.get("_action") or p.get("action") or "").strip()
+            and str(p.get("source") or "").strip() not in _ACTION_ONLY_SOURCES
+        )
+    ]
+
+    origin = ""
+    if first_src == "ai_submit":
+        origin = "ai"
+    elif first_src == "engine_submit":
+        origin = "panel"
+    elif draft_extra and _is_ai_submit({}, draft_extra):
+        origin = "ai"
+    elif draft_extra and str(draft_extra.get("source") or "").strip() in _DIRECT_TICKET_SOURCES:
+        origin = "panel"
+    elif creation_params:
+        origin = "ai" if any(_is_ai_submit(p) for p in creation_params) else "panel"
+    elif draft_id or first_src in {"engine_amend", "engine_cancel"} or params_list or (
+        int(engine_client_id) >= 0 and int(client_id) == int(engine_client_id)
+    ):
+        origin = "panel"
+
+    if origin == "ai":
+        return "ai", _glossary_source_zh("ai"), ai_note
+    if origin == "panel":
+        return "panel", _glossary_source_zh("panel"), ai_note or _clean_text((draft_extra or {}).get("utterance") or "", 80)
+    return "external_tws", _glossary_source_zh("external_tws"), ""
+
+
+_resolve_archive_origin = _classify_archive_source
 
 
 def query_orders_archive(
@@ -1127,11 +1161,18 @@ def query_orders_archive(
             clauses.append("ib_order_id=?")
             args.append(oid)
         rows = conn.execute(
-            f"SELECT params_json FROM submit_log WHERE ({' OR '.join(clauses)}) "
+            f"SELECT action, params_json FROM submit_log WHERE ({' OR '.join(clauses)}) "
             "AND LOWER(COALESCE(status,'')) NOT IN ('rejected','disabled','readonly','failed') ORDER BY id ASC",
             tuple(args),
         ).fetchall()
-        return [_parse_json_dict(r["params_json"]) for r in rows]
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            parsed = _parse_json_dict(r["params_json"])
+            act = str(r["action"] or "").strip().lower()
+            if act and "_action" not in parsed:
+                parsed["_action"] = act
+            out.append(parsed)
+        return out
 
     def _draft_extra_for(did: str) -> dict[str, Any] | None:
         if conn is None or not did:

@@ -41,7 +41,7 @@ def test_list_pages_put_toolbar_in_the_title_row_and_drop_long_notes():
     moved = (
         "期权不再单独占一页",
         "统一承载「活动委托 / 历史归档 / 成交明细」",
-        "支持 IBKR 默认预设",
+        "交易默认预设统一在「状态 → 交易默认预设」管理",
         "只读。有中文名显示中文名",
         "顶部横幅在每一页都保留",
         "每天收盘后生成 Markdown",

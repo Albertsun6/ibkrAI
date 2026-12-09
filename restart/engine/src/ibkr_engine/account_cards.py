@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ibkr_engine.glossary import t as _gt
+
 
 @dataclass(frozen=True)
 class Field:
@@ -27,25 +29,25 @@ class CardSpec:
 
 # 页面上原来就有的六张。默认开。配置里和下面的新卡片一起勾。
 CORE_CARDS: tuple[tuple[str, str], ...] = (
-    ("nlv", "净值"),
-    ("daily", "当日盈亏"),
-    ("excess", "超额流动性"),
-    ("margin", "保证金"),
-    ("pending", "待峰哥确认"),
-    ("conn", "连接"),
+    ("nlv", _gt("account.nlv")),
+    ("daily", _gt("account.daily_pnl")),
+    ("excess", _gt("account.excess_liquidity")),
+    ("margin", _gt("account.margin")),
+    ("pending", _gt("account.pending_confirm")),
+    ("conn", _gt("account.conn")),
 )
 
 CARD_SPECS: tuple[CardSpec, ...] = (
     # 高：#80 建议天天看的，去掉各币种现金和汇率。默认开。
-    CardSpec("available_funds", "可用资金", "high", True, (Field("AvailableFunds"),)),
-    CardSpec("buying_power", "购买力", "high", True, (Field("BuyingPower"),)),
-    CardSpec("total_cash", "现金", "high", True, (Field("TotalCashValue"),)),
-    CardSpec("settled_cash", "已结算现金", "high", True, (Field("SettledCash"),)),
-    CardSpec("stock_mv", "股票市值", "high", True, (Field("StockMarketValue"),)),
-    CardSpec("option_mv", "期权市值", "high", True, (Field("OptionMarketValue"),)),
+    CardSpec("available_funds", _gt("account.card.available_funds"), "high", True, (Field("AvailableFunds"),)),
+    CardSpec("buying_power", _gt("account.card.buying_power"), "high", True, (Field("BuyingPower"),)),
+    CardSpec("total_cash", _gt("account.card.total_cash"), "high", True, (Field("TotalCashValue"),)),
+    CardSpec("settled_cash", _gt("account.card.settled_cash"), "high", True, (Field("SettledCash"),)),
+    CardSpec("stock_mv", _gt("account.card.stock_mv"), "high", True, (Field("StockMarketValue"),)),
+    CardSpec("option_mv", _gt("account.card.option_mv"), "high", True, (Field("OptionMarketValue"),)),
     CardSpec(
         "lookahead_excess",
-        "预估超额流动性",
+        _gt("account.card.lookahead_excess"),
         "high",
         True,
         (
@@ -54,13 +56,13 @@ CARD_SPECS: tuple[CardSpec, ...] = (
         ),
     ),
     # 中：默认关。
-    CardSpec("ewl", "有贷款价值的权益", "medium", False, (Field("EquityWithLoanValue"),)),
-    CardSpec("gross_pos", "证券持仓总值", "medium", False, (Field("GrossPositionValue"),)),
-    CardSpec("leverage", "杠杆", "medium", False, (Field("Leverage-S"),)),
-    CardSpec("lookahead_funds", "预估可用资金", "medium", False, (Field("LookAheadAvailableFunds"),)),
+    CardSpec("ewl", _gt("account.card.ewl"), "medium", False, (Field("EquityWithLoanValue"),)),
+    CardSpec("gross_pos", _gt("account.card.gross_pos"), "medium", False, (Field("GrossPositionValue"),)),
+    CardSpec("leverage", _gt("account.card.leverage"), "medium", False, (Field("Leverage-S"),)),
+    CardSpec("lookahead_funds", _gt("account.card.lookahead_funds"), "medium", False, (Field("LookAheadAvailableFunds"),)),
     CardSpec(
         "lookahead_margin",
-        "预估保证金",
+        _gt("account.card.lookahead_margin"),
         "medium",
         False,
         (
@@ -70,7 +72,7 @@ CARD_SPECS: tuple[CardSpec, ...] = (
     ),
     CardSpec(
         "post_exp",
-        "到期后流动性",
+        _gt("account.card.post_exp"),
         "medium",
         False,
         (
@@ -78,11 +80,11 @@ CARD_SPECS: tuple[CardSpec, ...] = (
             Field("PostExpirationMargin", "保证金"),
         ),
     ),
-    CardSpec("sma", "特别备忘账户", "medium", False, (Field("SMA"),)),
-    CardSpec("accrued_cash", "应计利息", "medium", False, (Field("AccruedCash"),)),
+    CardSpec("sma", _gt("account.card.sma"), "medium", False, (Field("SMA"),)),
+    CardSpec("accrued_cash", _gt("account.card.accrued_cash"), "medium", False, (Field("AccruedCash"),)),
     CardSpec(
         "dividends",
-        "应计股息",
+        _gt("account.card.dividends"),
         "medium",
         False,
         (
@@ -92,7 +94,7 @@ CARD_SPECS: tuple[CardSpec, ...] = (
     ),
     CardSpec(
         "regt",
-        "Reg T",
+        _gt("account.card.regt"),
         "medium",
         False,
         (
@@ -100,11 +102,11 @@ CARD_SPECS: tuple[CardSpec, ...] = (
             Field("RegTMargin", "保证金"),
         ),
     ),
-    CardSpec("prev_ewl", "前日权益", "medium", False, (Field("PreviousDayEquityWithLoanValue"),)),
+    CardSpec("prev_ewl", _gt("account.card.prev_ewl"), "medium", False, (Field("PreviousDayEquityWithLoanValue"),)),
     # 低：默认关。没有单独 API 字段的项（隔夜、净值不确定度、外汇在途、净值曲线、持仓分布、通知）不做卡。
     CardSpec(
         "day_trades",
-        "剩余日内交易次数",
+        _gt("account.card.day_trades"),
         "low",
         False,
         (
@@ -117,7 +119,7 @@ CARD_SPECS: tuple[CardSpec, ...] = (
     ),
     CardSpec(
         "full_liquidity",
-        "无折扣流动性",
+        _gt("account.card.full_liquidity"),
         "low",
         False,
         (
@@ -129,7 +131,7 @@ CARD_SPECS: tuple[CardSpec, ...] = (
     ),
     CardSpec(
         "segment",
-        "证券期货分段",
+        _gt("account.card.segment"),
         "low",
         False,
         (
@@ -147,7 +149,7 @@ CARD_SPECS: tuple[CardSpec, ...] = (
     ),
     CardSpec(
         "other_mv",
-        "其他市值",
+        _gt("account.card.other_mv"),
         "low",
         False,
         (
@@ -162,7 +164,7 @@ CARD_SPECS: tuple[CardSpec, ...] = (
             Field("WarrantValue", "权证"),
         ),
     ),
-    CardSpec("whatif_pm", "试算组合保证金", "low", False, (Field("WhatIfPMEnabled", "", "text"),)),
+    CardSpec("whatif_pm", _gt("account.card.whatif_pm"), "low", False, (Field("WhatIfPMEnabled", "", "text"),)),
 )
 
 ACCOUNT_TEXT_TAGS = frozenset(
