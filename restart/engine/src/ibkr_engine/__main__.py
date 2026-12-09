@@ -5,10 +5,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import signal
+import sys
 
 import uvicorn
 
+from ibkr_engine.auto_updater import AutoUpdater, set_upgrade_draining
 from ibkr_engine.config import load_config
 from ibkr_engine.logging_setup import setup_logging
 from ibkr_engine.runtime import Engine
@@ -29,10 +32,12 @@ def build_uvicorn_config(app, host: str, port: int) -> uvicorn.Config:
         proxy_headers=False,
         ws_max_size=262144,
         ws_max_queue=64,
+        timeout_graceful_shutdown=3,
     )
 
 
 def main(argv: list[str] | None = None) -> None:
+    raw_argv = list(argv) if argv is not None else list(sys.argv[1:])
     parser = argparse.ArgumentParser(
         description=(
             "合天：默认不报单。仅当 IBKR_ENGINE_TRADING_ENABLED 打开、"
@@ -41,7 +46,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--config", default="", help="engine.yaml 路径")
     parser.add_argument("--data-dir", default="", help="数据目录")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
 
     cfg = load_config(
         args.config or None,
@@ -49,6 +54,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     cfg.require_tokens()
     logger = setup_logging(cfg.log_dir, cfg.log_retain_days)
+    updater = AutoUpdater(data_dir=cfg.data_dir)
+    if updater.reconcile_startup_upgrade_before_serve():
+        logger.warning("冷启动崩溃守卫已回滚至旧版本，立即原地重启")
+        set_upgrade_draining(False)
+        os.execv(sys.executable, [sys.executable, "-m", "ibkr_engine", *raw_argv])
+
     logger.info(
         "启动 account_mode=%s (%s) host=%s port=%s terminal=%s",
         cfg.account_mode,
@@ -58,19 +69,43 @@ def main(argv: list[str] | None = None) -> None:
         cfg.ib_terminal,
     )
     engine = Engine.from_config(cfg)
+    engine.auto_updater = updater
     engine.start()
     app = create_app(engine)
+    restart_requested = False
 
     async def runner() -> None:
+        nonlocal restart_requested
         config = build_uvicorn_config(app, cfg.panel_host, cfg.panel_port)
         server = uvicorn.Server(config)
+
+        def _trigger_restart() -> None:
+            nonlocal restart_requested
+            restart_requested = True
+            engine._stop = True
+            server.should_exit = True
+
+        updater.bind_restart_callback(_trigger_restart)
 
         async def ticks() -> None:
             hub = getattr(app.state, "hub", None)
             ws_hub = getattr(app.state, "ws_hub", None)
+            startup_confirmed = False
             while not engine._stop and not server.should_exit:
                 try:
                     await asyncio.to_thread(engine.tick)
+                    if not startup_confirmed:
+                        startup_confirmed = True
+                        updater.confirm_startup_upgrade_healthy()
+                        if updater.settings().get("auto_upgrade_on_startup"):
+                            asyncio.create_task(
+                                asyncio.to_thread(
+                                    updater.apply_upgrade,
+                                    engine,
+                                    trigger="startup",
+                                    actor="startup",
+                                )
+                            )
                     if hub is not None:
                         await asyncio.to_thread(hub.publish_if_changed)
                         await asyncio.to_thread(hub.publish_detail_if_changed)
@@ -86,6 +121,10 @@ def main(argv: list[str] | None = None) -> None:
         finally:
             engine.stop()
             task.cancel()
+            try:
+                await asyncio.wait_for(task, timeout=2.0)
+            except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
+                pass
 
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
@@ -98,6 +137,11 @@ def main(argv: list[str] | None = None) -> None:
         loop.run_until_complete(runner())
     finally:
         loop.close()
+
+    if restart_requested:
+        logger.info("平滑升级重启：os.execv 切换新版本进程")
+        set_upgrade_draining(False)
+        os.execv(sys.executable, [sys.executable, "-m", "ibkr_engine", *raw_argv])
 
 
 if __name__ == "__main__":

@@ -389,6 +389,15 @@ class OrderPreviewStore:
                 "sheet": dict(rec["sheet"]),
             }
 
+    def has_active(self) -> bool:
+        """只读探测是否存在未消费且未过期的活跃下单预览。"""
+        now_mono = self._now_mono()
+        with self._lock:
+            return any(
+                not rec.get("used") and now_mono <= float(rec["expires_mono"])
+                for rec in self._records.values()
+            )
+
     def has_active_ai_run(self, ai_run_id: str) -> bool:
         """只读探测该 ai_run_id 是否仍在本预览池中持有未过期且未使用的预览。"""
         run_key = str(ai_run_id or "").strip()

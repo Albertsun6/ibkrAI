@@ -57,8 +57,9 @@ def guard_panel_write(
     require_json: bool = True,
     form_token: str = "",
     csrf_err_key: str = "message",
+    allow_during_upgrade: bool = False,
 ) -> JSONResponse | None:
-    """统一执行面板连接门禁 + 同源/CSRF 校验；strict_csrf=True 时无条件强制校验 X-CSRF-Token。"""
+    """统一执行面板连接门禁 + 同源/CSRF 校验 + 升级排空 503 拦截；strict_csrf=True 时无条件强制校验 X-CSRF-Token。"""
     if deny_panel_api is not None:
         denied = deny_panel_api(request)
         if denied is not None:
@@ -78,6 +79,15 @@ def guard_panel_write(
             return JSONResponse(
                 {"ok": False, csrf_err_key: "缺少或无效的 X-CSRF-Token"},
                 status_code=403,
+            )
+    if not allow_during_upgrade:
+        from ibkr_engine.auto_updater import is_upgrade_draining
+
+        if is_upgrade_draining():
+            msg = "系统正在平滑升级重启（约 2 秒），请稍候重试"
+            return JSONResponse(
+                {"ok": False, "upgrading": True, "message": msg, "error": msg},
+                status_code=503,
             )
     return None
 

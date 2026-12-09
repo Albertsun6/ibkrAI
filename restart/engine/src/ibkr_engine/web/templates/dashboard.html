@@ -54,6 +54,18 @@
     </div>
   </nav>
   <div class="desk-main">
+    <div class="upd-boot-banner" id="upd-boot-banner" hidden role="status" aria-live="polite">
+      <div class="upd-boot-head">
+        <span class="upd-boot-dot" aria-hidden="true"></span>
+        <strong id="upd-boot-title">正在平滑升级…</strong>
+      </div>
+      <div class="upd-steps mono">
+        <span data-upd-step="0">1. 离体预检</span>
+        <span data-upd-step="1">2. 排空闸门</span>
+        <span data-upd-step="2">3. 快进切换</span>
+        <span data-upd-step="3">4. boot_id 探活</span>
+      </div>
+    </div>
     <div class="topbar">
       <button type="button" class="ib" id="btn-side" data-tip="收起" aria-label="收起" aria-expanded="true" aria-controls="sidenav"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path class="nav-bar" d="M7.5 4v12"/></svg></button>
       <button type="button" class="ib" id="btn-hist" title="搜索 / 最近"><svg viewBox="0 0 20 20"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5"/></svg></button>
@@ -641,13 +653,34 @@
         </div>
         <div class="grokbot-box" id="version-info-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-            <h3 style="margin:0">系统版本与更新日志</h3>
-            <div style="display:flex;gap:8px;align-items:center">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <h3 style="margin:0">系统版本与自动升级</h3>
               <span class="pill mono" id="version-tag-badge">{{ status.version_display or ('v' ~ status.version) }}</span>
+              <span class="pill upd-pill is-muted" id="update-state-pill">已是最新</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <label class="upd-auto-toggle small"><input type="checkbox" id="auto-open-toggle" checked><span>每次打开自动升级</span></label>
+              <button class="btn" type="button" id="version-check-btn">检查更新</button>
+              <button class="btn primary" type="button" id="version-upgrade-btn" hidden>立即升级</button>
               <button class="btn" type="button" id="version-toggle-btn" aria-expanded="false">展开更新日志</button>
             </div>
           </div>
-          <div class="small" id="version-meta" style="margin-top:6px">版本：v{{ status.version }}{% if status.git_sha %} · 提交：{{ status.git_sha }}{% endif %}{% if status.git_commit_date %} · 日期：{{ status.git_commit_date }}{% endif %}</div>
+          <div class="small" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">
+            <span id="version-meta">版本：v{{ status.version }}{% if status.git_sha %} · 提交：{{ status.git_sha }}{% endif %}{% if status.git_commit_date %} · 日期：{{ status.git_commit_date }}{% endif %}</span>
+            <span class="mono" style="color:var(--muted)">追踪：origin/main</span>
+            <span class="mono" id="upd-checked-meta" style="color:var(--muted)"></span>
+          </div>
+          <div class="upd-guard is-warn" id="upd-guard-notice" hidden>
+            <div class="small" id="upd-guard-title" style="font-weight:600"></div>
+            <div class="small" id="upd-guard-desc"></div>
+          </div>
+          <div class="upd-incoming" id="upd-incoming-box" hidden>
+            <div class="upd-incoming-head">
+              <span class="small"><strong>待升级版本：</strong><span class="mono" id="upd-incoming-ver"></span></span>
+              <span class="pill mono upd-deps-tag is-ok" id="upd-incoming-deps">免 pip</span>
+            </div>
+            <div id="upd-incoming-commits" style="margin-top:6px"></div>
+          </div>
           <div id="version-changelog-list" style="margin-top:8px" hidden></div>
         </div>
       </section>
@@ -927,6 +960,7 @@
   <script src="/static/desk-follow.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-detail.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-picks-data.js?v={{ asset_v() }}"></script>
+  <script src="/static/auto-update.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-nav.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-cmd.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-stock-view.js?v={{ asset_v() }}"></script>

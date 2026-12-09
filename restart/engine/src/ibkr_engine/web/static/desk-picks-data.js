@@ -502,14 +502,29 @@
     var verHtml = verDisp
       ? '<a class="ver-badge mono" href="#status" title="查看版本与更新日志">' + esc(verDisp) + "</a>"
       : "";
+    var updHtml = (verDisp && window.DeskUpdater && typeof window.DeskUpdater.footerHtml === "function")
+      ? window.DeskUpdater.footerHtml()
+      : "";
     var acct = document.getElementById("card-account");
     var acctHead = document.getElementById("acct-head");
     if (acct && acctHead && acct.textContent) acctHead.textContent = acct.textContent.replace(/^账户\s*/, "");
+    var barSig = verDisp + "|" + updHtml + "|" + (on ? "1" : "0");
+    if (typeof bar.querySelector === "function" && bar._verSig === barSig) {
+      var etNode = bar.querySelector("[data-clock-et]");
+      var hkNode = bar.querySelector("[data-clock-hk]");
+      if (etNode && hkNode) {
+        etNode.textContent = et;
+        hkNode.textContent = hk;
+        return;
+      }
+    }
+    bar._verSig = barSig;
     bar.innerHTML =
       verHtml +
+      updHtml +
       '<span class="sp"></span>' +
-      '<span class="ix"><span class="k">美东</span><span>' + et + "</span></span>" +
-      '<span class="ix"><span class="k">香港</span><span>' + hk + "</span></span>" +
+      '<span class="ix"><span class="k">美东</span><span data-clock-et>' + et + "</span></span>" +
+      '<span class="ix"><span class="k">香港</span><span data-clock-hk>' + hk + "</span></span>" +
       '<span class="dot' + (on ? "" : " off") + '"></span>';
   }
 
