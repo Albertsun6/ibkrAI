@@ -22,22 +22,10 @@ from ibkr_engine.order_policy import apply_order_policy
 from ibkr_engine.risk import check_risk
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.state_machine import EngineStore, _parse_ts
-from ibkr_engine.trading.order_ack import (
-    arm_order_ack,
-    disarm_order_ack,
-    paper_account_guard_error,
-    paper_non_live_quote_allowed,
-)
+from ibkr_engine.trading.order_ack import arm_order_ack, disarm_order_ack, paper_account_guard_error, paper_non_live_quote_allowed
 from ibkr_engine.trading.order_checks import (
-    DONE_ORDER_STATUS,
-    NON_AMENDABLE_TYPES,
-    book_orders_strict,
-    bracket_cancel_plan,
-    deviation_reason,
-    parent_already_filled,
-    quantize_order_price,
-    still_working,
-    verify_amend_outbound_parity,
+    DONE_ORDER_STATUS, NON_AMENDABLE_TYPES, book_orders_strict, bracket_cancel_plan,
+    deviation_reason, parent_already_filled, quantize_order_price, still_working, verify_amend_outbound_parity,
 )
 
 try:
@@ -830,7 +818,7 @@ def _read_what_if(client: Any) -> dict[str, Any] | None:
     warnings = [str(x) for x in (raw.get("warnings") or []) if str(x).strip()]
     margin = str(raw.get("margin") or "拿不到")
     margin_states = dict(raw.get("margin_states") or {}) if isinstance(raw.get("margin_states"), dict) else {}
-    return {"warnings": warnings, "margin": margin, "margin_states": margin_states}
+    return {"warnings": warnings, "margin": margin, "margin_states": margin_states, "reject": str(raw.get("reject") or "")}
 
 
 def _policy_for_draft(draft, moment: datetime):
@@ -1753,18 +1741,7 @@ def amend_confirmed_order(
     except Exception as exc:
         disarm_order_ack(broker, client, int(order_id))
         message = f"改单被拒：{exc}"
-        _log_submit(
-            store,
-            draft_id=draft_id,
-            actor=actor,
-            channel=channel,
-            action="amend",
-            params={"limit_price": limit_price, "stop_price": stop_price, "leg": role},
-            order_id=int(order_id),
-            status="rejected",
-            detail=message,
-            audit_meta=audit_meta,
-        )
+        _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": limit_price, "stop_price": stop_price, "leg": role}, order_id=int(order_id), status="rejected", detail=message, audit_meta=audit_meta)
         return SubmitOutcome(False, "rejected", message, order_id=int(order_id))
     extra = dict((store.get_draft(draft.id) or draft).extra or {})
     if role == "parent":
@@ -1788,28 +1765,9 @@ def amend_confirmed_order(
         if updated_legs:
             extra["legs"] = updated_legs
     store.set_extra(draft.id, extra)
-    _log_submit(
-        store,
-        draft_id=draft_id,
-        actor=actor,
-        channel=channel,
-        action="amend",
-        params={"limit_price": policy.limit_price, "stop_price": policy.stop_price, "draft_id": draft_id, "leg": role},
-        order_id=int(order_id),
-        status="Submitted",
-        detail="",
-        audit_meta=audit_meta,
-    )
-    if role == "take_profit":
-        message = "已提交改止盈"
-    elif role == "stop_loss":
-        message = "已提交改止损"
-    else:
-        message = "已提交改单"
-    return _with_quote_note(
-        SubmitOutcome(True, "amended", message, order_id=int(order_id), meta={"draft_id": draft.id, "limit_price": policy.limit_price, "stop_price": policy.stop_price}),
-        quote_note,
-    )
+    _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": policy.limit_price, "stop_price": policy.stop_price, "draft_id": draft_id, "leg": role}, order_id=int(order_id), status="Submitted", detail="", audit_meta=audit_meta)
+    message = {"take_profit": "已提交改止盈", "stop_loss": "已提交改止损"}.get(role, "已提交改单")
+    return _with_quote_note(SubmitOutcome(True, "amended", message, order_id=int(order_id), meta={"draft_id": draft.id, "limit_price": policy.limit_price, "stop_price": policy.stop_price}), quote_note)
 
 
 def preview_what_if_only(
@@ -1919,27 +1877,70 @@ def global_cancel_confirmed(
     return SubmitOutcome(True, "global_cancelled", "已发送一键全撤指令（reqGlobalCancel）")
 
 
+def execute_panel_bind_cancel(
+    store: EngineStore, cfg, broker: Any, *, book: Any = None, draft_id: str, actor: str,
+    target_con_id: int, engine_targets: list[tuple[int, str]], manual_perm_ids: list[int], timeout_sec: float = 3.0,
+) -> dict[str, Any]:
+    """ADR-0015：面板二次确认后的单标的精准全撤（引擎单走 clientId=71，手动单走受控 clientId=0 绑定）。"""
+    from ibkr_engine.ib.safe_client import bind_and_cancel_manual_orders_client0
+
+    if not cfg.trading_enabled:
+        return {"ok": False, "message": "交易开关未打开，拒绝自动撤单"}
+    if g := paper_account_guard_error(cfg, broker):
+        return {"ok": False, "message": g}
+    chk_book = book if book is not None else broker
+    if hasattr(chk_book, "readonly_status") and bool(chk_book.readonly_status().confirmed):
+        return {"ok": False, "message": "IB Gateway 处于只读模式，拒绝自动撤单"}
+    if engine_targets:
+        try:
+            client = resolve_order_client(broker)
+        except OrderSubmitForbidden as exc:
+            return {"ok": False, "message": str(exc)}
+        wait_fn = getattr(broker, "wait_order_ack", None)
+        for oid, ref_did in engine_targets:
+            arm_order_ack(broker, client, int(oid), "cancel")
+            permit = SubmitPermit(ref_did or draft_id, "cancel", int(oid), True, channel="panel")
+            try:
+                _send_cancel(client, permit)
+            except Exception as exc:
+                disarm_order_ack(broker, client, int(oid))
+                return {"ok": False, "message": f"引擎单 #{oid} 撤单被拒：{exc}"}
+            if callable(wait_fn):
+                ack = wait_fn(int(oid), timeout=timeout_sec) or {}
+                if ack.get("ack_cancel_fail") or not ack.get("ack_cancel_ok"):
+                    return {"ok": False, "message": f"引擎单 #{oid} 撤单未获确认：{ack.get('ack_cancel_fail') or '超时'}"}
+            if hasattr(chk_book, "drop_open_order"):
+                chk_book.drop_open_order(int(oid))
+            _log_submit(store, draft_id=ref_did or draft_id, actor=actor, channel="panel", action="flatten_cancel", params={"ib_order_id": int(oid)}, order_id=int(oid), status="Cancelled", detail="flatten")
+    if manual_perm_ids:
+        permit = SubmitPermit(draft_id, "bind_cancel", 0, True, channel="panel")
+        arm_submit(permit)
+        try:
+            res = bind_and_cancel_manual_orders_client0(
+                chk_book, host=str(getattr(cfg, "ib_host", "127.0.0.1") or "127.0.0.1"),
+                port=int(getattr(cfg, "ib_port", 4002) or 4002), target_con_id=int(target_con_id or 0),
+                target_perm_ids={int(p) for p in manual_perm_ids if int(p) > 0}, timeout_sec=timeout_sec,
+            )
+        finally:
+            clear_submit()
+        if not res.get("ok"):
+            return {"ok": False, "message": str(res.get("message") or "TWS 手动单绑定代撤失败")}
+        _log_submit(store, draft_id=draft_id, actor=actor, channel="panel", action="bind_cancel", params={"perm_ids": list(res.get("cancelled_perm_ids") or [])}, order_id=None, status="Cancelled", detail="client0_bind_cancel")
+    return {"ok": True, "message": "已全部撤单"}
+
+
 def _params(draft, credential: dict[str, Any]) -> dict[str, Any]:
     extra = draft.extra or {}
     src = str(extra.get("source") or "")
     out = {
-        "draft_id": draft.id,
-        "symbol": draft.symbol,
-        "side": draft.side,
-        "qty": draft.qty,
-        "order_type": draft.order_type,
-        "limit_price": draft.limit_price,
-        "tif": extra.get("tif") or "DAY",
-        "channel": credential.get("channel"),
-        "confirmed_at": credential.get("confirmed_at"),
-        "utterance": credential.get("utterance") or "",
-        "source": src,
+        "draft_id": draft.id, "symbol": draft.symbol, "side": draft.side, "qty": draft.qty,
+        "order_type": draft.order_type, "limit_price": draft.limit_price, "tif": extra.get("tif") or "DAY",
+        "channel": credential.get("channel"), "confirmed_at": credential.get("confirmed_at"),
+        "utterance": credential.get("utterance") or "", "source": src,
         "ai_initiated": bool(extra.get("ai_initiated") or src == "ai_preview"),
     }
-    if extra.get("preview_ref"):
-        out["preview_ref"] = str(extra.get("preview_ref") or "")
-    if extra.get("ai_run_id"):
-        out["ai_run_id"] = str(extra.get("ai_run_id") or "")
-    if extra.get("ai_note"):
-        out["ai_note"] = str(extra.get("ai_note") or "")[:160].strip()
+    for k, lim in (("preview_ref", 0), ("ai_run_id", 0), ("ai_note", 160)):
+        if extra.get(k):
+            v = str(extra.get(k) or "")
+            out[k] = v[:lim].strip() if lim else v
     return out

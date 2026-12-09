@@ -305,7 +305,7 @@ def test_ticket_v6_ui_interactions_and_trial_submit_separation(tmp_path):
     assert node
     bundle = "\n".join(
         (STATIC / name).read_text(encoding="utf-8")
-        for name in ("desk-core.js", "order-ticket-opt.js", "order-modal.js", "order-hub.js", "order-ticket.js")
+        for name in ("desk-core.js", "order-ticket-opt.js", "order-ticket-v7.js", "order-modal.js", "order-hub.js", "order-ticket.js")
     )
     js = _VM_DOM + r"""
 const calls = [];
@@ -363,7 +363,7 @@ const qa = (s) => document.querySelectorAll(s);
 
   // 2) 选中买入 -> 输入 qty=5 + blur change -> 单次点击平仓立即变为 600 且切换为卖
   q("[data-o='side'][data-v='buy']").click();
-  const tifDefault = q("[data-f='tifSession']").value;
+  const tifDefault = q("[data-f='tif']").value + (q("[data-f='rth']").checked ? "_EXT" : "_RTH");
   const qtyIn = q("input[data-f='qty']");
   qtyIn.value = "5";
   qtyIn.dispatchEvent({ type: "input", bubbles: true, target: qtyIn });
@@ -373,9 +373,10 @@ const qa = (s) => document.querySelectorAll(s);
   const afterCloseSide = root._orderTicket.getState().side;
   const hasModeBanner = !!q(".otmode");
 
-  // 3) 止盈止损在关闭方向切换 OCA 且支持保护限价编辑与清空 conds
+  // 3) 止盈止损在卖出关闭方向切换 OCA 且支持保护限价编辑与清空 conds
+  q("[data-o='side'][data-v='sell']").click();
   const closeHtml = q(".ot").innerHTML;
-  const attAfterTif = closeHtml.indexOf('ot-att-bar') > 0 && closeHtml.indexOf('data-f="tifSession"') > 0 && closeHtml.indexOf('ot-att-bar') > closeHtml.indexOf('data-f="tifSession"');
+  const attAfterTif = closeHtml.indexOf('ot-att-bar') > 0 && closeHtml.indexOf('data-f="tif"') > 0 && closeHtml.indexOf('ot-att-bar') > closeHtml.indexOf('data-f="tif"');
   q("[data-o='tpslToggle']").click();
   const ocaEntered = root._orderTicket.getState().type === "OCA";
   q("[data-o='togglesllmt']").click();
@@ -398,7 +399,7 @@ const qa = (s) => document.querySelectorAll(s);
 
   q("[data-o='submit']").click();
   await tick(); await tick();
-  const submitModalTitle = q("#otMask .otdh span").textContent;
+  const submitModalTitle = q("#otMask [data-m='ok']").textContent;
   const submitHasOk = !!q("#otMask [data-m='ok']");
   q("#otMask [data-m='no']").click();
   await tick();
@@ -461,7 +462,7 @@ const qa = (s) => document.querySelectorAll(s);
         "trialTitle": "保证金与佣金试算（不发单）",
         "trialHasOk": False,
         "eqLoanChanged": True,
-        "submitModalTitle": "买入订单确认",
+        "submitModalTitle": "确认买入",
         "submitHasOk": True,
         "bpHasTrunc": True,
         "patchTotKeepTrunc": True,

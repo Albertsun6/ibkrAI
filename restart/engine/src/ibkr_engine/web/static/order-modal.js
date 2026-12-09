@@ -263,13 +263,22 @@
     var uttBanner = uttText ? '<div class="ot-ai-utterance">指令原话：' + esc(uttText) + "</div>" : "";
     var trialOnly = !!options.previewMode;
     var title = trialOnly ? "保证金与佣金试算（不发单）" : (sheet.intent === "oca_tp_sl" ? "持仓止盈止损确认" : (isBuy ? "买入订单确认" : "卖出订单确认"));
-    var rowsHtml = renderKvRows(sheet.rows || [], isBuy);
+    var v7Hero = (root.IbkrTicketV7 && root.IbkrTicketV7.buildModalHeroHtml)
+      ? root.IbkrTicketV7.buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge)
+      : null;
+    var dlgDirCls = v7Hero && v7Hero.dirCls ? (" " + v7Hero.dirCls) : "";
+    var headerHtml = v7Hero ? v7Hero.headerHtml : ('<div class="otdh"><span>' + esc(title) + "</span>" + envBadge + "</div>");
+    var heroHtml = v7Hero ? (v7Hero.heroHtml + v7Hero.autoCancelHtml) : "";
+    var skipKeys = v7Hero && !trialOnly ? { "标的": 1, "方向": 1, "开平": 1, "数量": 1, "类型": 1, "价格": 1, "预估金额": 1, "预估权利金": 1 } : null;
+    var filteredRows = skipKeys ? (sheet.rows || []).filter(function (pair) { return !skipKeys[String(pair[0] || "")]; }) : (sheet.rows || []);
+    var rowsHtml = renderKvRows(filteredRows, isBuy);
+    var okText = (v7Hero && v7Hero.okLabel) || "确认提交";
     var editBtnHtml = !trialOnly && pid && Object.keys(frozenBody).length ? '<button type="button" class="otcancel" data-m="edit">' + (aiMode ? "回票据微调" : "回票据修改") + "</button>" : "";
-    var submitBtnHtml = trialOnly ? "" : '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-m="ok"' + ((aiMode || submitBlocked) ? " disabled" : "") + ">" + (submitBlocked ? "只读/禁下单" : (aiMode ? "请核对 (1s)" : "确认提交")) + "</button>";
+    var submitBtnHtml = trialOnly ? "" : '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-m="ok"' + ((aiMode || submitBlocked) ? " disabled" : "") + ">" + (submitBlocked ? "只读/禁下单" : (aiMode ? "请核对 (1s)" : esc(okText))) + "</button>";
     m.innerHTML =
-      '<div class="otdlg ot-dlg-wide" role="dialog" aria-modal="true">' +
-        '<div class="otdh"><span>' + esc(title) + "</span>" + envBadge + "</div>" +
-        '<div class="otdb">' + aiBadge + roBanner + guardBanner + uttBanner + rowsHtml +
+      '<div class="otdlg ot-dlg-wide' + dlgDirCls + '" role="dialog" aria-modal="true">' +
+        headerHtml +
+        '<div class="otdb">' + aiBadge + roBanner + guardBanner + uttBanner + heroHtml + rowsHtml +
           '<div class="ot-wi-box" id="otWhatIfRow"><div class="ot-wi-hd"><span>IBKR 保证金与佣金试算</span><span class="num" id="otWhatIfShort">' + (submitBlocked ? "已跳过" : "试算中...") + '</span></div><div id="otWhatIfVal" class="ot-wi-body"></div></div>' +
           '<div id="otAckWarn" class="otack" style="display:none"></div>' +
         "</div>" +
@@ -455,7 +464,8 @@
   function openCancel(opts) {
     var options = opts || {};
     var m = ensureMask();
-    if (!m || !options.draftId) return;
+    var isManual = !!(options.manual && Number(options.permId || 0) > 0 && !options.draftId);
+    if (!m || (!options.draftId && !isManual)) return;
     var myEpoch = ++modalEpoch;
     clearTimers();
 
@@ -496,15 +506,21 @@
       if (!b || b.getAttribute("data-mc") !== "ok" || b.disabled || m._busy) return;
       m._busy = true;
       b.disabled = true;
-      reqJson("/api/order-ticket/confirm-token/" + encodeURIComponent(options.draftId), {
+      var tokUrl = isManual
+        ? ("/api/order-ticket/manual-order/" + encodeURIComponent(String(options.permId)) + "/cancel-token")
+        : ("/api/order-ticket/confirm-token/" + encodeURIComponent(options.draftId));
+      var cancelUrl = isManual
+        ? ("/api/order-ticket/manual-order/" + encodeURIComponent(String(options.permId)) + "/cancel")
+        : ("/api/order-ticket/order/" + encodeURIComponent(options.draftId) + "/cancel");
+      reqJson(tokUrl, {
         method: "POST",
-        json: { action: "cancel", order_id: options.orderId || "" },
+        json: isManual ? {} : { action: "cancel", order_id: options.orderId || "" },
       }).then(function (tok) {
         if (myEpoch !== modalEpoch) return null;
         if (!tok || !tok.ok || !tok.token) {
           throw new Error((tok && (tok.error || tok.message)) || "无法签发撤单确认令牌");
         }
-        return reqJson("/api/order-ticket/order/" + encodeURIComponent(options.draftId) + "/cancel", {
+        return reqJson(cancelUrl, {
           method: "POST",
           json: { confirmed: true, confirm_token: tok.token, order_id: options.orderId || "" },
         });

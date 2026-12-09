@@ -295,6 +295,65 @@ def register_orders_routes(
             return JSONResponse({"ok": False, "margin": "拿不到", "warnings": [], "message": "JSON 无效"}, status_code=400)
         return await asyncio.to_thread(engine.order_ticket_whatif, _ticket_body(payload), actor=actor_of(request))
 
+    @app.post("/api/order-ticket/max-qty")
+    async def api_order_ticket_max_qty(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "max_qty": 0, "message": "JSON 无效"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "max_qty": 0, "message": "JSON 无效"}, status_code=400)
+        from ibkr_engine.trading.flatten_max import compute_ticket_max_qty
+
+        return await asyncio.to_thread(compute_ticket_max_qty, engine, _ticket_body(payload), actor=actor_of(request))
+
+    @app.post("/api/order-ticket/manual-order/{perm_id}/cancel-token")
+    async def api_manual_order_cancel_token(perm_id: int, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request, require_json=True)
+        if sec is not None:
+            return sec
+        from ibkr_engine.trading.flatten_max import issue_manual_cancel_token
+
+        tok, err = await asyncio.to_thread(issue_manual_cancel_token, engine, perm_id, actor=actor_of(request))
+        if err:
+            return JSONResponse({"ok": False, "error": err}, status_code=400)
+        return JSONResponse({"ok": True, "token": tok}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/order-ticket/manual-order/{perm_id}/cancel")
+    async def api_manual_order_cancel(perm_id: int, request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request, require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict) or not _ticket_confirmed(payload.get("confirmed")):
+            return JSONResponse({"ok": False, "message": "撤单需要二次确认"}, status_code=400)
+        from ibkr_engine.trading.flatten_max import confirm_manual_order_cancel
+
+        out = await asyncio.to_thread(
+            confirm_manual_order_cancel,
+            engine,
+            perm_id,
+            token=str(payload.get("confirm_token") or "").strip(),
+            actor=actor_of(request),
+        )
+        status = int(out.pop("status_code", 200) or 200)
+        return JSONResponse(out, status_code=status) if status != 200 else out
+
     @app.post("/api/order-ticket/confirm-token/{draft_id}")
     async def api_order_ticket_confirm_token(draft_id: str, request: Request):
         denied = deny_panel_api(request)

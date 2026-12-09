@@ -45,10 +45,8 @@ def test_stock_side_order_is_price_then_ticket_then_quote_grid():
     assert "data-compact" not in side
     assert "DeskLongbridge.factsHtml" in side
     assert "tradeSlotHtml(" in side
-    compact = _slice(TICKET, 'if (root.dataset.compact === "1")', "let f = optionBoxHtml();")
-    assert "数量" in compact and "价格" in compact and ">预览核对</button>" in compact
-    assert "高级选项" not in compact
-    assert 'data-o="submit"' in compact
+    assert "dataset.compact" not in TICKET
+    assert 'data-o="submit"' in TICKET
     assert "#307EF2" in (WEB / "static" / "order-ticket.css").read_text(encoding="utf-8")
     assert "#EA484C" in (WEB / "static" / "order-ticket.css").read_text(encoding="utf-8")
 

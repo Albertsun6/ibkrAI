@@ -258,6 +258,7 @@ def frozen_payload_from_prepared(raw: dict[str, Any] | None, prepared: Any) -> d
         "source": str(src.get("source") or getattr(prepared, "source", "ticket") or "ticket"),
         "ai_note": str(src.get("ai_note") or src.get("note") or "")[:160].strip(),
         "utterance": str(src.get("utterance") or getattr(prepared, "utterance", "") or ""),
+        "expected_cancel_keys": list(getattr(prepared, "expected_cancel_keys", None) or []),
     }
 
 

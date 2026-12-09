@@ -709,6 +709,12 @@ def order_ticket_context(
             if len(pending_drafts) >= 12:
                 break
 
+    from ibkr_engine.trading.flatten_max import context_symbol_open_orders
+
+    sym_open_orders = context_symbol_open_orders(
+        rt, symbol=sym, sec_type=want_sec, expiry=want_exp, strike=want_strike, right=want_right, con_id=want_con
+    )
+
     status.update(
         {
             "symbol": sym,
@@ -719,6 +725,7 @@ def order_ticket_context(
             "chg": chg,
             "pct": pct,
             "position": position,
+            "open_orders": sym_open_orders,
             "opt_contract": opt_contract,
             "opt_quote": opt_quote,
             "opt_ambiguous": opt_ambiguous,
@@ -759,6 +766,9 @@ def order_ticket_preview(
     if prepared is None:
         return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": err}
     is_ai = bool(ai_initiated) or str((raw or {}).get("source") or "").strip().lower() == "ai_preview"
+    raw_src = str((raw or {}).get("source") or prepared.source or "").strip().lower()
+    if prepared.intent == "flatten" and (is_ai or raw_src in {"ai_preview", "voice", "voice_ticket"}):
+        return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": "独立平仓自动全撤仅允许在面板由本人二次确认触发，AI/语音请使用普通平仓"}
     if is_ai and prepared.order_type in {"MKT", "MOC", "LOC", "STP", "TRAIL"}:
         return {
             "ok": False,
@@ -767,6 +777,10 @@ def order_ticket_preview(
             "draft_id": "",
             "message": f"AI/语音预览禁止无保护市价或停损单（{prepared.order_type}），请改用限价单 (LMT) 或带保护限价的止损单",
         }
+    if prepared.intent == "flatten":
+        from ibkr_engine.trading.flatten_max import attach_flatten_preview_orders
+
+        attach_flatten_preview_orders(rt, prepared)
     if ai_initiated and ai_run_id:
         from ibkr_engine.order_action_preview import _CROSS_STORE_LOCK
 
@@ -1073,29 +1087,16 @@ def order_ticket_commit(
             "draft_id": "",
             "message": "目标持仓方向自预览后已发生变化，委托方向已漂移，请重新预览核对",
         }
-    if prepared.intent in {"close", "oca_tp_sl"}:
+    if prepared.intent in {"close", "oca_tp_sl", "flatten"}:
         frozen_con = int(commit_source_raw.get("con_id") or 0)
         if frozen_con > 0 and int(prepared.con_id or 0) > 0 and int(prepared.con_id) != frozen_con:
-            return {
-                "ok": False,
-                "placed": False,
-                "status": "conflict",
-                "status_code": 409,
-                "confirmation_waived": False,
-                "draft_id": "",
-                "message": "目标合约 conId 自预览后已发生变化，请重新预览核对",
-            }
-        frozen_qty = int(commit_source_raw.get("qty") or 0)
-        if frozen_qty > 0 and int(round(float(prepared.qty or 0))) != frozen_qty:
-            return {
-                "ok": False,
-                "placed": False,
-                "status": "conflict",
-                "status_code": 409,
-                "confirmation_waived": False,
-                "draft_id": "",
-                "message": "可用可平仓数量自预览后已发生变化，请重新预览核对",
-            }
+            return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "message": "目标合约 conId 自预览后已发生变化，请重新预览核对"}
+        if prepared.intent in {"close", "oca_tp_sl"}:
+            frozen_qty = int(commit_source_raw.get("qty") or 0)
+            if frozen_qty > 0 and int(round(float(prepared.qty or 0))) != frozen_qty:
+                return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "message": "可用可平仓数量自预览后已发生变化，请重新预览核对"}
+    if prepared.intent == "flatten" and (consumed_ai or str(commit_source_raw.get("source") or "").strip().lower() in {"ai_preview", "voice", "voice_ticket"}):
+        return {"ok": False, "placed": False, "status": "rejected", "status_code": 403, "confirmation_waived": False, "draft_id": "", "message": "独立平仓自动全撤仅允许在面板由本人二次确认触发"}
     raw = commit_source_raw
     block = owner_confirmation_error(
         {
@@ -1184,64 +1185,29 @@ def order_ticket_commit(
                 "message": paper_err,
                 "toast": "模拟盘账号校验拦截",
             }
-        try:
-            draft = write_ticket_draft(rt, prepared, client_nonce=nonce, raw=commit_source_raw)
-        except ValueError as exc:
-            if str(exc) == "conflict":
-                return {
-                    "ok": False,
-                    "placed": False,
-                    "status": "conflict",
-                    "status_code": 409,
-                    "confirmation_waived": False,
-                    "draft_id": "",
-                    "message": "幂等键 client_nonce 与历史下单参数不一致，拒绝重放",
-                }
-            raise
-        if draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
-            return {
-                "ok": True,
-                "placed": True,
-                "duplicate_prevented": True,
-                "status": draft.state.value,
-                "confirmation_waived": False,
-                "draft_id": draft.id,
-                "order_id": draft.ib_order_id,
-                "sheet": prepared.sheet,
-                "message": "同一确认请求已受理，跳过重复下单",
-                "toast": "已提交",
-            }
-        if draft.state == DraftState.SUBMITTING:
-            return {
-                "ok": False,
-                "placed": False,
-                "duplicate_prevented": True,
-                "status": draft.state.value,
-                "confirmation_waived": False,
-                "draft_id": draft.id,
-                "sheet": prepared.sheet,
-                "message": "同一草稿正在提交中，请勿重复下单",
-                "toast": "正在提交中",
-            }
-        if draft.state != DraftState.PENDING_CONFIRM:
-            return {
-                "ok": False,
-                "placed": False,
-                "status": "conflict",
-                "status_code": 409,
-                "confirmation_waived": False,
-                "draft_id": draft.id,
-                "sheet": prepared.sheet,
-                "message": f"该幂等键状态为 {draft.state_zh}，不能重复提交",
-            }
+        from contextlib import nullcontext
+        from ibkr_engine.trading.flatten_max import flatten_contract_lock, orchestrate_flatten_pre_submit
 
-        # 一阶段提交强制忽略客户端预填的风险放行标志，必须先经过服务端风控判定
-        outcome = rt._confirm_order_page_click(
-            draft.id,
-            actor or "panel",
-            ack_warnings=False,
-            ack_over_limit=False,
-        )
+        flat_cm = flatten_contract_lock(rt, prepared) if prepared.intent == "flatten" else nullcontext()
+        with flat_cm:
+            if prepared.intent == "flatten":
+                prepared, early_res = orchestrate_flatten_pre_submit(rt, prepared, commit_source_raw, actor=actor or "panel", lock_held=True)
+                if early_res is not None or prepared is None:
+                    return early_res or {"ok": False, "placed": False, "message": "平仓前置清场中止"}
+            try:
+                draft = write_ticket_draft(rt, prepared, client_nonce=nonce, raw=commit_source_raw)
+            except ValueError as exc:
+                if str(exc) == "conflict":
+                    return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "message": "幂等键 client_nonce 与历史下单参数不一致，拒绝重放"}
+                raise
+            if draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
+                return {"ok": True, "placed": True, "duplicate_prevented": True, "status": draft.state.value, "confirmation_waived": False, "draft_id": draft.id, "order_id": draft.ib_order_id, "sheet": prepared.sheet, "message": "同一确认请求已受理，跳过重复下单", "toast": "已提交"}
+            if draft.state == DraftState.SUBMITTING:
+                return {"ok": False, "placed": False, "duplicate_prevented": True, "status": draft.state.value, "confirmation_waived": False, "draft_id": draft.id, "sheet": prepared.sheet, "message": "同一草稿正在提交中，请勿重复下单", "toast": "正在提交中"}
+            if draft.state != DraftState.PENDING_CONFIRM:
+                return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": draft.id, "sheet": prepared.sheet, "message": f"该幂等键状态为 {draft.state_zh}，不能重复提交"}
+            # 一阶段提交强制忽略客户端预填的风险放行标志，必须先经过服务端风控判定
+            outcome = rt._confirm_order_page_click(draft.id, actor or "panel", ack_warnings=False, ack_over_limit=False)
         placed = bool(outcome.get("ok"))
         msg = str(outcome.get("message") or "")
         need_ack = bool(outcome.get("need_ack"))
