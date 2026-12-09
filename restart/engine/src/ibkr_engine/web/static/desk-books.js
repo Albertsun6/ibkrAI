@@ -550,7 +550,7 @@
   }
 
   function orderActions(row) {
-    var histBtn = '<button type="button" class="btn" data-order-history="1"'
+    var histBtn = '<button type="button" class="b-btn" data-order-history="1"'
       + ' data-perm-id="' + esc(row.perm_id || 0) + '"'
       + ' data-ib-order-id="' + esc(row.ib_order_id || 0) + '"'
       + ' data-draft-id="' + esc(row.draft_id || "") + '"'
@@ -585,11 +585,11 @@
     var canCancel = (allowed ? !!allowed.can_cancel : fallbackAct) || directCancelable;
     var canAmend = allowed ? !!allowed.can_amend : (fallbackAct && !nonAmendable && (row.draft_state !== "FILLED" || (isChildLeg && Number(row.ib_order_id || 0) > 0)));
     var cancelBtn = canCancel
-      ? '<button type="button" class="btn danger"' + common + (directCancelable ? ' data-manual="1"' : "") + ' data-action="cancel">' + esc(gT("order_lifecycle.action_cancel", "撤单")) + "</button>"
-      : (allowed && allowed.cancel_reason ? '<button type="button" class="btn" disabled title="' + esc(allowed.cancel_reason) + '">撤单</button>' : "");
+      ? '<button type="button" class="b-btn danger"' + common + (directCancelable ? ' data-manual="1"' : "") + ' data-action="cancel">' + esc(gT("order_lifecycle.action_cancel", "撤单")) + "</button>"
+      : (allowed && allowed.cancel_reason ? '<button type="button" class="b-btn" disabled title="' + esc(allowed.cancel_reason) + '">撤单</button>' : "");
     var amendBtn = canAmend
-      ? '<button type="button" class="btn"' + common + ' data-action="amend">' + esc(gT("order_lifecycle.action_amend", "改价")) + "</button>"
-      : (allowed && allowed.amend_reason && Number(row.ib_order_id || 0) > 0 ? '<button type="button" class="btn" disabled title="' + esc(allowed.amend_reason) + '">改价</button>' : "");
+      ? '<button type="button" class="b-btn"' + common + ' data-action="amend">' + esc(gT("order_lifecycle.action_amend", "改价")) + "</button>"
+      : (allowed && allowed.amend_reason && Number(row.ib_order_id || 0) > 0 ? '<button type="button" class="b-btn" disabled title="' + esc(allowed.amend_reason) + '">改价</button>' : "");
     return '<div class="draft-row-actions">' + histBtn + cancelBtn + amendBtn + "</div>";
   }
 
@@ -1516,9 +1516,7 @@
     var first = list.filter(function (r) { return r && !r.is_total && cleanSymbol(r.symbol); })[0];
     if (first) {
       openBooksDetail(first.symbol, { symbol: cleanSymbol(first.symbol), name: first.display_name || first.name_zh || first.symbol });
-      return;
     }
-    if (window.OrderHub && OrderHub.openGlobalDrawer) OrderHub.openGlobalDrawer({ symbol: "" });
   }
 
   function setDrawer(on) {
@@ -1689,35 +1687,8 @@
   function exportCurrentCsv() {
     var engine = dt();
     var stamp = new Date().toISOString().slice(0, 10);
-    if (openId === "orders" && ordMode === "fills") {
-      if (!engine || !engine.exportCsv) return;
-      var qf = String(query || "").trim().toUpperCase();
-      var fillRows = (executions || []).filter(function (r) {
-        return !qf || String(r.symbol || "").toUpperCase().indexOf(qf) >= 0 || String(r.contract_desc || "").toUpperCase().indexOf(qf) >= 0;
-      });
-      var fillCols = [
-        { k: "time", t: "时间", csv: function (r) { return r.time || r.exec_time || ""; } },
-        { k: "symbol", t: "代码", csv: function (r) { return r.symbol || ""; } },
-        { k: "side", t: "方向", csv: function (r) { return r.side_zh || r.side || ""; } },
-        { k: "qty", t: "数量", csv: function (r) { return r.qty == null ? "" : String(r.qty); } },
-        { k: "price", t: "成交价", csv: function (r) { return r.price == null ? "" : String(r.price); } },
-        { k: "commission", t: "佣金", csv: function (r) { return r.commission == null ? "" : String(r.commission); } },
-        { k: "order_id", t: "单号", csv: function (r) { return r.ib_order_id || r.perm_id || ""; } }
-      ];
-      engine.exportCsv("hetian-fills-" + stamp + ".csv", fillCols, fillRows, null);
-      return;
-    }
-    if (openId === "orders" && ordMode === "archive") {
-      var dlUrl = "/api/orders/archive.csv?status=" + encodeURIComponent(ordArchiveStatus || "")
-        + "&source=" + encodeURIComponent(ordArchiveSource || "")
-        + "&symbol=" + encodeURIComponent(String(query || "").trim().toUpperCase())
-        + "&limit=500";
-      var link = document.createElement("a");
-      link.href = dlUrl;
-      link.download = "orders-archive.csv";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+    if (openId === "orders" && ordMode !== "active" && ordHelper() && ordHelper().exportModeCsv) {
+      ordHelper().exportModeCsv(ordMode, { engine: engine, stamp: stamp, query: query, executions: fillsSource(), archiveStatus: ordArchiveStatus, archiveSource: ordArchiveSource });
       return;
     }
     if (!engine || !schemaFor(openId)) return;
@@ -1994,6 +1965,10 @@
           getSchema: function () { return schemaFor(openId); },
           onSort: function (key) {
             if (!openId || key === "act") return;
+            if (openId === "orders" && ordMode !== "active" && ordHelper() && ordHelper().toggleModeSort) {
+              ordHelper().toggleModeSort(ordMode, key);
+              renderHead(); renderBody(); return;
+            }
             var col = columns().filter(function (c) { return c.k === key; })[0];
             sortState[openId] = engine.nextSortState(sortState[openId], key, { allowAbs: !!(col && col.absSort), allowReset: openId === "positions" });
             renderHead();
@@ -2006,6 +1981,10 @@
           if (!cell || !openId) return;
           var key = cell.getAttribute("data-k");
           if (key === "act") return;
+          if (openId === "orders" && ordMode !== "active" && ordHelper() && ordHelper().toggleModeSort) {
+            ordHelper().toggleModeSort(ordMode, key);
+            renderHead(); renderBody(); return;
+          }
           var st = sortState[openId];
           if (st.key !== key) sortState[openId] = { key: key, dir: 1, mode: "val" };
           else st.dir = st.dir === 1 ? -1 : 1;
@@ -2184,7 +2163,7 @@
         if (event.target && event.target.closest && event.target.closest("button, a, input, select")) return;
         var tr = event.target && event.target.closest ? event.target.closest("tr[data-symbol]") : null;
         if (!tr || tr.classList.contains("tot")) return;
-        var sym = (tr.getAttribute("data-symbol") || "").trim().toUpperCase();
+        var sym = cleanSymbol(tr.getAttribute("data-symbol"));
         if (!sym) return;
         location.hash = "stock/" + encodeURIComponent(sym);
       });
@@ -2221,8 +2200,22 @@
     openColsModal: openColsModal,
     exportCsv: exportCurrentCsv,
     toggleDetail: toggleBooksDetail,
+    openBooksDetail: openBooksDetail,
     setDrawer: setDrawer,
     openPlaceDraft: openPlaceDraft,
+    openRowActionByKey: function (rk, act) { var m = rk ? source().filter(function (r) { return rowKeyOf(r) === rk; })[0] : null; if (m) openRowTicket(m, act); },
+    selectedSymbol: function () { return posDetailSym || ""; },
+    stepSelection: function (delta) {
+      var tb = $("books-tb");
+      if (!tb || !tb.querySelectorAll || (openId !== "positions" && openId !== "orders")) return false;
+      var syms = [], seen = {};
+      tb.querySelectorAll("tr[data-symbol]").forEach(function (tr) { var s = (!tr.classList || !tr.classList.contains("tot")) ? cleanSymbol(tr.getAttribute("data-symbol")) : ""; if (s && !seen[s]) { seen[s] = 1; syms.push(s); } });
+      if (!syms.length) return false;
+      var cur = syms.indexOf(posDetailSym), idx = cur < 0 ? (delta >= 0 ? 0 : syms.length - 1) : Math.max(0, Math.min(syms.length - 1, cur + (delta >= 0 ? 1 : -1)));
+      var sym = syms[idx], found = source().filter(function (r) { return r && cleanSymbol(r.symbol) === sym; })[0];
+      openBooksDetail(sym, { symbol: sym, name: (found && (found.display_name || found.name_zh)) || sym });
+      return true;
+    },
     syncFollowStars: function () {
       if (openId !== "positions") return;
       if (window.DeskCore && DeskCore.syncStarButtons) DeskCore.syncStarButtons($("books-tb"), "data-bstar", isSymbolFollowed);

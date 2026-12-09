@@ -71,6 +71,7 @@
     var changed = next.join(",") !== state.symbols.join(",");
     state.symbols = next;
     state.loaded = true;
+    if (ctx && typeof ctx.syncWatch === "function") ctx.syncWatch(next);
     paintTopQuick(state, ctx);
     var sym = ctx.stockSymbol();
     if (sym && changed) {
@@ -125,6 +126,7 @@
     order.splice(idx, 1);
     order.splice(nextIdx, 0, u);
     applyFollowList(state, order, null, ctx);
+    state.pendingMut = (state.pendingMut || 0) + 1;
     fetch("/api/watchlist/reorder", {
       method: "POST",
       credentials: "same-origin",
@@ -134,7 +136,9 @@
       if (data && data.ok && data.watchlist) {
         applyFollowList(state, data.watchlist.symbols, data.watchlist.rows, ctx);
       }
-    }).catch(function () {});
+    }).catch(function () {}).then(function () {
+      state.pendingMut = Math.max(0, (state.pendingMut || 1) - 1);
+    });
   }
 
   function showFollowError(msg) {
@@ -171,6 +175,7 @@
     if (wasFollowed && onFollowList) {
       state.ghostOrder = displayList(state);
     }
+    state.pendingMut = (state.pendingMut || 0) + 1;
     fetch("/api/watchlist/toggle", {
       method: "POST",
       credentials: "same-origin",
@@ -193,6 +198,8 @@
       }
     }).catch(function () {
       showFollowError("网络异常，未能更新关注：" + u);
+    }).then(function () {
+      state.pendingMut = Math.max(0, (state.pendingMut || 1) - 1);
     });
   }
 
@@ -250,6 +257,7 @@
     showFollowError: showFollowError,
     loadFollowSymbols: loadFollowSymbols,
     toggleFollowSymbol: toggleFollowSymbol,
+    isMutating: function (state) { return !!(state && state.pendingMut > 0); },
     refreshCurrentPage: refreshCurrentPage
   };
 })();

@@ -3442,3 +3442,40 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
 .detail.is-ticket-mode > .dscroll { display: none; }
 #detail.is-ticket-mode .dscroll { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 #detail.is-ticket-mode .dh { flex: none; position: sticky; top: 0; z-index: 5; background: var(--c-bg); }
+.desk-ctx-menu {
+  position: fixed;
+  z-index: 1200;
+  min-width: 156px;
+  padding: 4px;
+  border-radius: var(--r);
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--shadow-dropdown);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.desk-ctx-menu.on { display: flex; }
+.desk-ctx-hd {
+  padding: 4px 8px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--c-text-2);
+  border-bottom: 1px solid var(--c-line);
+  margin-bottom: 2px;
+}
+.desk-ctx-item {
+  width: 100%;
+  text-align: left;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  color: var(--c-text);
+  background: transparent;
+  cursor: pointer;
+}
+.desk-ctx-item:hover { background: var(--c-hover); }
+.desk-ctx-item.up { color: var(--c-up); font-weight: var(--fw-medium); }
+.desk-ctx-item.down { color: var(--c-down); font-weight: var(--fw-medium); }
+.desk-ctx-sep { height: 1px; background: var(--c-line); margin: 2px 4px; }

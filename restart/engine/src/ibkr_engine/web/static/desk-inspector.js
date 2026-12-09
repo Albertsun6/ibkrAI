@@ -259,8 +259,140 @@
     }
   }
 
+  var CTX_ESC_ID = "desk-ctx-menu";
+  var ctxState = null;
+
+  function closeContextMenu() {
+    ctxState = null;
+    if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(CTX_ESC_ID);
+    var m = $("desk-ctx-menu");
+    if (m) {
+      m.hidden = true;
+      m.classList.remove("on");
+      m.innerHTML = "";
+    }
+  }
+
+  function isSymbolFollowed(sym) {
+    if (!sym || !root.DeskPanel) return false;
+    if (typeof root.DeskPanel.isFollowed === "function") return !!root.DeskPanel.isFollowed(sym);
+    if (typeof root.DeskPanel.isWatched === "function") return !!root.DeskPanel.isWatched(sym);
+    return false;
+  }
+
+  function openContextMenu(spec) {
+    if (typeof document === "undefined" || !spec || !spec.symbol) return;
+    var sym = cleanSym(spec.symbol);
+    if (!sym) return;
+    var m = $("desk-ctx-menu");
+    if (!m) {
+      m = document.createElement("div");
+      m.id = "desk-ctx-menu";
+      m.className = "desk-ctx-menu";
+      m.setAttribute("role", "menu");
+      if (document.body && document.body.appendChild) document.body.appendChild(m);
+    }
+    var followed = isSymbolFollowed(sym);
+    ctxState = { symbol: sym, rowKey: spec.rowKey || "", inBooks: !!spec.inBooks };
+    m.innerHTML =
+      '<div class="desk-ctx-hd num">' + esc(sym) + "</div>" +
+      '<button type="button" class="desk-ctx-item up" role="menuitem" data-ctx-act="buy">买入</button>' +
+      '<button type="button" class="desk-ctx-item down" role="menuitem" data-ctx-act="sell">卖出</button>' +
+      '<button type="button" class="desk-ctx-item" role="menuitem" data-ctx-act="opt">期权链</button>' +
+      '<div class="desk-ctx-sep"></div>' +
+      '<button type="button" class="desk-ctx-item" role="menuitem" data-ctx-act="follow">' + (followed ? "取消关注" : "加入关注") + "</button>" +
+      '<button type="button" class="desk-ctx-item" role="menuitem" data-ctx-act="detail">个股详情</button>';
+    var vw = Number(root.innerWidth) || 1280;
+    var vh = Number(root.innerHeight) || 800;
+    var x = Math.max(8, Math.min(vw - 172, Number(spec.x) || 8));
+    var y = Math.max(8, Math.min(vh - 210, Number(spec.y) || 8));
+    if (m.style) {
+      m.style.left = x + "px";
+      m.style.top = y + "px";
+    }
+    m.hidden = false;
+    if (m.classList) m.classList.add("on");
+    if (root.DeskCore && root.DeskCore.pushEsc) root.DeskCore.pushEsc(CTX_ESC_ID, closeContextMenu);
+  }
+
+  function runContextAction(act) {
+    var st = ctxState;
+    closeContextMenu();
+    if (!st || !st.symbol) return;
+    var sym = st.symbol;
+    if (act === "buy" || act === "sell") {
+      if (st.inBooks && st.rowKey && root.DeskBooks && typeof root.DeskBooks.openRowActionByKey === "function") {
+        root.DeskBooks.openRowActionByKey(st.rowKey, act);
+        return;
+      }
+      if (root.OrderHub && typeof root.OrderHub.openGlobalDrawer === "function") {
+        root.OrderHub.openGlobalDrawer({ symbol: sym, action: act });
+      }
+      return;
+    }
+    if (act === "opt") {
+      root._sTab = "期权链";
+      if (root.location) root.location.hash = "stock/" + encodeURIComponent(sym);
+      return;
+    }
+    if (act === "follow") {
+      if (root.DeskPanel && typeof root.DeskPanel.toggleFollow === "function") root.DeskPanel.toggleFollow(sym);
+      else if (root.DeskPanel && typeof root.DeskPanel.toggleWatch === "function") root.DeskPanel.toggleWatch(sym);
+      return;
+    }
+    if (act === "detail") {
+      if (root.location) root.location.hash = "stock/" + encodeURIComponent(sym);
+    }
+  }
+
+  function triggerHeaderCols(th) {
+    if (!th || !th.closest) return false;
+    var btn = null;
+    if (th.closest("#books-th")) btn = $("books-cols");
+    else if (th.closest("#desk-th")) btn = $("btn-cols");
+    else if (th.closest("#scr-th")) btn = $("scr-cols") || (document.querySelector && document.querySelector("[data-scr-cols]"));
+    if (btn && !btn.hidden && typeof btn.click === "function") {
+      btn.click();
+      return true;
+    }
+    return false;
+  }
+
   if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("contextmenu", function (ev) {
+      if (!ev || !ev.target || !ev.target.closest) return;
+      var th = ev.target.closest("#books-th th, #desk-th th, #scr-th th");
+      if (th) {
+        if (triggerHeaderCols(th)) {
+          if (ev.preventDefault) ev.preventDefault();
+          closeContextMenu();
+        }
+        return;
+      }
+      var tr = ev.target.closest("#books-tb tr[data-symbol], #desk-tb tr[data-symbol], #scr-tb tr[data-symbol]");
+      if (!tr || (tr.classList && (tr.classList.contains("tot") || tr.classList.contains("empty-row")))) return;
+      var sym = cleanSym(tr.getAttribute("data-symbol"));
+      if (!sym) return;
+      if (ev.preventDefault) ev.preventDefault();
+      openContextMenu({
+        symbol: sym,
+        rowKey: tr.getAttribute("data-row-key") || "",
+        inBooks: !!(tr.closest && tr.closest("#books-tb")),
+        x: ev.clientX,
+        y: ev.clientY
+      });
+    });
+
     document.addEventListener("click", function (ev) {
+      var ctxBtn = ev && ev.target && ev.target.closest ? ev.target.closest("#desk-ctx-menu [data-ctx-act]") : null;
+      if (ctxBtn) {
+        if (ev.preventDefault) ev.preventDefault();
+        runContextAction(ctxBtn.getAttribute("data-ctx-act"));
+        return;
+      }
+      if (ctxState && !(ev && ev.target && ev.target.closest && ev.target.closest("#desk-ctx-menu"))) {
+        closeContextMenu();
+      }
       var btn = ev && ev.target && ev.target.closest ? ev.target.closest("[data-insp-mode]") : null;
       if (!btn) return;
       ev.preventDefault();
@@ -275,6 +407,9 @@
       }
     });
   }
+  if (typeof root !== "undefined" && root.addEventListener) {
+    root.addEventListener("hashchange", closeContextMenu);
+  }
 
   root.DeskInspector = {
     bboStripHtml: bboStripHtml,
@@ -286,6 +421,8 @@
     openDockedTicket: openDockedTicket,
     closeDockedTicket: closeDockedTicket,
     syncActiveSymbol: syncActiveSymbol,
-    bindAmendDiffAndSpread: bindAmendDiffAndSpread
+    bindAmendDiffAndSpread: bindAmendDiffAndSpread,
+    openContextMenu: openContextMenu,
+    closeContextMenu: closeContextMenu
   };
 })(typeof window !== "undefined" ? window : globalThis);

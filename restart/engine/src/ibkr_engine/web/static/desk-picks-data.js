@@ -340,14 +340,16 @@
     if (sort.key && sort.dir) {
       var key = sort.key;
       var dir = sort.dir;
+      var useAbs = sort.mode === "abs";
       list = list.slice().sort(function (a, b) {
         var x = ctx.sortValue(a, key);
         var y = ctx.sortValue(b, key);
+        var cmp = 0;
         if (x == null && y == null) cmp = 0;
         else if (x == null) return 1;
         else if (y == null) return -1;
         else if (typeof x === "string") cmp = x.localeCompare(y, "zh") * dir;
-        else cmp = (x - y) * dir;
+        else cmp = ((useAbs ? Math.abs(x) : x) - (useAbs ? Math.abs(y) : y)) * dir;
         if (cmp !== 0) return cmp;
         var sa = String(a && a.symbol || ""), sb = String(b && b.symbol || "");
         return sa < sb ? -1 : (sa > sb ? 1 : 0);

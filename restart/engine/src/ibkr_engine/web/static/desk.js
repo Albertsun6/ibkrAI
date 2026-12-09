@@ -231,7 +231,8 @@
       getGridOn: function () { return gridOn; }, getGridSourceName: gridSourceName, ensureInitialSelection: ensureInitialSelection,
       syncPresence: syncPresence, isListHash: isListHash, hashPage: hashPage, loadStockAnalysis: loadStockAnalysis,
       loadTodayNews: loadTodayNews, paintBottom: paintBottom, pullQuotes: pullQuotes, loadMetrics: loadMetrics,
-      getListScope: function () { return listScope; }, onSnapshot: onSnapshot
+      getListScope: function () { return listScope; }, onSnapshot: onSnapshot,
+      syncWatch: function (list) { watch = Array.isArray(list) ? list.slice() : []; saveJSON("desk.watch", watch); }
     };
   }
 
@@ -1197,7 +1198,7 @@
   function onSnapshot(snap) {
     if (!snap) return;
     if (Array.isArray(snap.positions)) latestPositions = snap.positions;
-    if (snap.watchlist && Array.isArray(snap.watchlist.symbols)) applyFollowList(snap.watchlist.symbols, snap.watchlist.rows);
+    if (snap.watchlist && Array.isArray(snap.watchlist.symbols) && !(window.DeskFollow && DeskFollow.isMutating && DeskFollow.isMutating(followState))) applyFollowList(snap.watchlist.symbols, snap.watchlist.rows);
     function writeSlot(slotEl, html) {
       if (!slotEl) return;
       if (window.DeskCore && DeskCore.patchHtmlIfChanged) DeskCore.patchHtmlIfChanged(slotEl, html, { deferWhilePressed: true });
@@ -1390,8 +1391,10 @@
       stockDetailRow: function (sym) { return rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym }; },
       paintTabInto: paintTabInto, openFollowTab: openFollowTab,
       onSortHeader: function (key, useDeskTable) {
-        if (useDeskTable && window.DeskTable) sort = DeskTable.nextSortState(sort, key, { allowAbs: false, allowReset: true, firstDir: 1 });
-        else { if (sort.key !== key) sort = { key: key, dir: 1, mode: "val" }; else sort.dir = sort.dir === 1 ? -1 : sort.dir === -1 ? 0 : 1; if (!sort.dir) sort.key = ""; }
+        var col = COLS.filter(function (c) { return c.k === key; })[0];
+        var firstDir = (col && col.l) ? 1 : -1;
+        if (useDeskTable && window.DeskTable) sort = DeskTable.nextSortState(sort, key, { allowAbs: !!(col && col.absSort), allowReset: true, firstDir: firstDir });
+        else { if (sort.key !== key) sort = { key: key, dir: firstDir, mode: "val" }; else sort.dir = sort.dir === firstDir ? -firstDir : (sort.dir === -firstDir ? 0 : firstDir); if (!sort.dir) sort.key = ""; }
         renderHead(); renderBody();
       },
       toggleNav: toggleNav, refreshCurrentPage: refreshCurrentPage,

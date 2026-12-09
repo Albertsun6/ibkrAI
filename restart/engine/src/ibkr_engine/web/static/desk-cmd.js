@@ -68,7 +68,39 @@
     return out;
   }
 
+  var CMD_ACTIONS = [
+    { id: "nav:positions", name: "持仓看板", hint: "#positions", kw: "positions 持仓 仓位", run: function () { location.hash = "positions"; } },
+    { id: "nav:orders", name: "订单与成交", hint: "#orders", kw: "orders 订单 挂单 成交 撤单", run: function () { location.hash = "orders"; } },
+    { id: "nav:picks", name: "选股列表", hint: "#picks", kw: "picks 选股 关注 自选", run: function () { location.hash = "picks"; } },
+    { id: "nav:screener", name: "市场筛选器", hint: "#screener", kw: "screener 筛选 扫描", run: function () { location.hash = "screener"; } },
+    { id: "nav:returns", name: "收益与分账报告", hint: "#returns", kw: "returns 收益 报告 分账 净值", run: function () { location.hash = "returns"; } },
+    { id: "nav:news", name: "新闻资讯", hint: "#news", kw: "news 新闻 资讯", run: function () { location.hash = "news"; } },
+    { id: "nav:status", name: "系统与风控状态", hint: "#status", kw: "status risk 系统 状态 风控", run: function () { location.hash = "status"; } },
+    { id: "act:ticket", name: "打开交易票据", hint: "Shift+T", kw: "trade ticket 下单 买入 卖出 票据", run: function () {
+      if (window.OrderHub && OrderHub.openGlobalDrawer) OrderHub.openGlobalDrawer({ symbol: (window.DeskPanel && DeskPanel.activeSymbol && DeskPanel.activeSymbol()) || "" });
+    } },
+    { id: "act:cols", name: "当前表格列设置", hint: "列配置", kw: "cols columns 列设置 表头", run: function () {
+      var btn = $("books-cols") && !$("books-cols").hidden ? $("books-cols") : ($("btn-cols") || document.querySelector("[data-dt-cols-btn]"));
+      if (btn && btn.click) btn.click();
+    } },
+    { id: "act:theme", name: "切换深色 / 浅色主题", hint: "主题", kw: "theme dark light 主题 深色 浅色", run: function () {
+      var t = $("theme-toggle"); if (t && t.click) t.click();
+    } }
+  ];
+
+  function actionItems(rawText) {
+    var q = String(rawText || "").trim().slice(1).trim().toLowerCase();
+    return CMD_ACTIONS.filter(function (a) {
+      if (!q) return true;
+      return (a.name + " " + a.hint + " " + a.kw).toLowerCase().indexOf(q) >= 0;
+    }).map(function (a) {
+      return { kind: "action", symbol: a.id, name: a.name, hint: a.hint, run: a.run };
+    });
+  }
+
   function cmdItems(text, ctx) {
+    var raw = String(text || "").trim();
+    if (raw.charAt(0) === ">" || raw.charAt(0) === "＞") return actionItems(raw);
     var v = normalizeCmdQuery(text);
     if (!v) {
       var seen = {};
@@ -115,6 +147,10 @@
     if (cmd.idx >= cmd.list.length) cmd.idx = Math.max(0, cmd.list.length - 1);
     var heart = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16.5s-6.5-3.9-6.5-8.3A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 6.5 2.2c0 4.4-6.5 8.3-6.5 8.3z"/></svg>';
     host.innerHTML = cmd.list.length ? cmd.list.map(function (row, i) {
+      if (row.kind === "action") {
+        return '<div class="cmd-r' + (i === cmd.idx ? " on" : "") + '" data-i="' + i + '" data-cmd-action="' + esc(row.symbol) + '">' +
+          '<span class="lg">&gt;</span><span class="nm">' + esc(row.name) + '</span><span class="cd">' + esc(row.hint || "") + "</span></div>";
+      }
       var on = watch.indexOf(row.symbol) >= 0;
       return '<div class="cmd-r' + (i === cmd.idx ? " on" : "") + '" data-i="' + i + '">' + ctx.logoHtml(row) +
         '<span class="nm">' + esc(row.name || row.symbol) +
@@ -175,6 +211,11 @@
 
   function chooseCmd(row, ctx) {
     if (!row) return;
+    if (row.kind === "action" && typeof row.run === "function") {
+      closeCmd(ctx);
+      row.run(ctx);
+      return;
+    }
     var pick = ctx.getCmdPick();
     remember(row.symbol, ctx);
     closeCmd(ctx);
@@ -225,7 +266,12 @@
       }
       var onStockPage = !!ctx.stockSymbol();
       var onListPage = ctx.isListHash ? ctx.isListHash(ctx.hashPage()) : true;
+      var onBooksPage = !onStockPage && !!(ctx.isBooksHash && ctx.isBooksHash(ctx.hashPage()));
       if (key === "ArrowDown" || key === "ArrowUp") {
+        if (onBooksPage && window.DeskBooks && DeskBooks.stepSelection) {
+          if (DeskBooks.stepSelection(key === "ArrowDown" ? 1 : -1)) event.preventDefault();
+          return;
+        }
         if (!onStockPage && !onListPage) return;
         var list = ctx.visibleRows();
         if (!list.length) return;
@@ -241,6 +287,15 @@
           ctx.select(next, { now: true, fromKey: true });
         }
         event.preventDefault();
+      }
+      if (key === "Enter" && onBooksPage && window.DeskBooks && DeskBooks.selectedSymbol) {
+        var bSym = DeskBooks.selectedSymbol();
+        if (bSym) {
+          if (ctx.setOriginHash) ctx.setOriginHash(ctx.hashPage());
+          location.hash = "stock/" + encodeURIComponent(bSym);
+          event.preventDefault();
+          return;
+        }
       }
       if (key === "Enter" && onListPage && ctx.getSelected() && !onStockPage) ctx.openListedStock(ctx.getSelected());
       if (key === "Escape") {
