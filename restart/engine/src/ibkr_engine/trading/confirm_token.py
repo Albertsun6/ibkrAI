@@ -27,6 +27,7 @@ def draft_fingerprint(
     action: str = "submit",
     limit_price: float | None = None,
     stop_price: float | None = None,
+    amend_qty: float | None = None,
     order_id: int | str = "",
     risk_digest: str = "",
     target_ids: list[int] | None = None,
@@ -45,7 +46,12 @@ def draft_fingerprint(
         price = effective_limit(draft)
     else:
         price = float(draft.limit_price)
-    notional = shown_notional(draft, action=action, limit_price=price)
+    eff_qty = float(amend_qty) if (action == "amend" and amend_qty not in (None, "") and float(amend_qty) > 0) else float(draft.qty)
+    if action == "amend" and amend_qty not in (None, "") and float(amend_qty) > 0:
+        mult = float(extra.get("multiplier") or (100 if str(extra.get("sec_type") or "STK").upper() == "OPT" else 1))
+        notional = abs(eff_qty) * price * mult
+    else:
+        notional = shown_notional(draft, action=action, limit_price=price)
     top_cond_key = canonical_conditions_key(
         extra.get("conditions"),
         cancel_on_met=bool(extra.get("conditions_cancel_order")),
@@ -56,7 +62,7 @@ def draft_fingerprint(
         str(draft.symbol),
         str(int(getattr(draft, "con_id", 0) or 0)),
         str(draft.side),
-        f"{float(draft.qty):.6f}",
+        f"{eff_qty:.6f}",
         str(draft.order_type),
         f"{price:.6f}",
         str(extra.get("tif") or "DAY"),
@@ -98,6 +104,7 @@ def issue_confirm_token(
     action: str = "submit",
     limit_price: float | None = None,
     stop_price: float | None = None,
+    amend_qty: float | None = None,
     order_id: int | str = "",
     risk_digest: str = "",
     target_ids: list[int] | None = None,
@@ -113,6 +120,7 @@ def issue_confirm_token(
             action=action,
             limit_price=limit_price,
             stop_price=stop_price,
+            amend_qty=amend_qty,
             order_id=order_id,
             risk_digest=risk_digest,
             target_ids=target_ids,
@@ -121,6 +129,7 @@ def issue_confirm_token(
         if action == "amend":
             extra["confirm_token_oid"] = _norm_oid(order_id)
             extra["confirm_token_stop"] = None if stop_price in (None, "") else float(stop_price)
+            extra["confirm_token_qty"] = None if amend_qty in (None, "") else float(amend_qty)
         if action == "cancel" and target_ids:
             extra["confirm_token_targets"] = sorted(set(int(i) for i in target_ids if int(i) > 0))
         if action == "submit" and risk_digest:
@@ -138,6 +147,7 @@ def consume_confirm_token(
     action: str = "submit",
     limit_price: float | None = None,
     stop_price: float | None = None,
+    amend_qty: float | None = None,
     order_id: int | str = "",
     risk_digest: str = "",
     target_ids: list[int] | None = None,
@@ -162,6 +172,7 @@ def consume_confirm_token(
             action=action,
             limit_price=limit_price,
             stop_price=stop_price,
+            amend_qty=amend_qty,
             order_id=order_id,
             risk_digest=risk_digest or str(extra.get("pending_risk_digest") or ""),
             target_ids=expected_targets,
@@ -174,6 +185,7 @@ def consume_confirm_token(
         extra.pop("confirm_token_action", None)
         extra.pop("confirm_token_oid", None)
         extra.pop("confirm_token_stop", None)
+        extra.pop("confirm_token_qty", None)
         extra.pop("confirm_token_targets", None)
         store.set_extra(current.id, extra)
         return ""

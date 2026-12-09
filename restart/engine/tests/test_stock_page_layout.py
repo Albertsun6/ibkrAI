@@ -44,7 +44,6 @@ def test_stock_side_order_is_price_then_ticket_then_quote_grid():
     assert side.index('class="px') < side.index('id="s-ticket"') < side.index('id="s-detail-facts"')
     assert "data-compact" not in side
     assert "DeskLongbridge.factsHtml" in side
-    assert "tradeSlotHtml(" in side
     assert "dataset.compact" not in TICKET
     assert 'data-o="submit"' in TICKET
     assert "#307EF2" in (WEB / "static" / "order-ticket.css").read_text(encoding="utf-8")
@@ -279,12 +278,8 @@ vm.runInThisContext(fs.readFileSync(process.env.TICKET_JS, "utf8"), { filename: 
   if (!(px >= 0 && px < ticketAt && ticketAt < factsAt)) fail("右栏顺序不是价格、下单、行情网格 " + html.slice(0, 240));
   if (html.indexOf("今开") < 0 || html.indexOf("市净率") < 0) fail("行情网格缺行");
   if (html.indexOf(">--<") < 0) fail("空行情没有 --");
-  if (html.indexOf("买入") < 0 || html.indexOf("卖出") < 0 || html.indexOf("期权交易") < 0) {
-    fail("个股右栏统一交易动作条缺失买入/卖出/期权交易 " + html);
-  }
-  if (html.indexOf('data-trade-drawer="buy"') < 0 || html.indexOf('data-trade-drawer="opt"') < 0) {
-    fail("个股右栏交易动作条未绑定统一抽屉入口 " + html);
-  }
+  if (html.indexOf('data-qg-cfg-toggle="1"') < 0) fail("行情字段配置按钮缺失 " + html);
+  if (html.indexOf('data-trade-drawer="buy"') >= 0) fail("行情分页不应保留冗余交易按钮 " + html);
 
   global.DeskPanel.toggleSide();
   if (detail.classList.contains("on")) fail("个股页不能手动收起");

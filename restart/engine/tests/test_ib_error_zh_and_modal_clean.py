@@ -417,7 +417,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     okWarnCount,
     okCommHasDollar,
     cancelZh: cancelHtml.includes("卖出 600") && cancelHtml.includes("限价") && !cancelHtml.includes("SELL 600"),
-    amendZhAndNoNote: amendHtml.includes("买入 100") && amendHtml.includes("止损限价") && !amendHtml.includes("Cancel/Replace"),
+    amendZhAndNoNote: amendHtml.includes("修改委托") && amendHtml.includes("委托数量") && !amendHtml.includes("Cancel/Replace"),
     ruleZh: ruleHtml.includes("买入 10") && ruleHtml.includes("限价 135") && !ruleHtml.includes("BUY 10"),
     actZh: actHtml.includes("卖出 600") && actHtml.includes("限价 · GTC") && !actHtml.includes("SELL 600"),
   }));

@@ -35,8 +35,7 @@ RANGE_JS = (STATIC / "desk-range-pricer.js").read_text(encoding="utf-8")
 
 
 def test_unified_trade_drawer_entries():
-    assert 'id="btn-quick-order"' in HTML
-    assert "<span>交易</span>" in HTML
+    assert 'id="btn-quick-order"' not in HTML
     assert "return openGlobalDrawer(Object.assign({}, spec || {}));" in ORDER_HUB
     assert "function positionActions" not in DESK_BOOKS
     assert 't: "关注/排序"' in DESK_BOOKS
@@ -422,12 +421,10 @@ vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), ctx);
   assert.strictEqual(wideChainCalls[0].sym, "AAPL");
   assert.strictEqual(wideChainCalls[0].opts.expiry, "20261224");
 
-  // 点击语音：关闭全局抽屉并调用 VoicePTT.start
+  // 点击语音：展开票据内置本机录音语音栏（含 vmic 按钮与口令输入框）
   otNode.dispatchEvent({ type: "click", target: new FakeEl("button", { "data-o": "vtoggle" }) });
-  assert.strictEqual(closedDrawers.length, 2);
-  assert.strictEqual(voiceCalls.length, 1);
-  assert.strictEqual(voiceCalls[0].viaKey, false);
-  assert.strictEqual(voiceCalls[0].symbol, "AAPL");
+  assert(otNode.innerHTML.includes('data-o="vmic"'), "voice bar missing local mic button");
+  assert(otNode.innerHTML.includes('data-f="voiceText"'), "voice bar missing text input");
   console.log("TICKET_FLOW_OK");
 })();
 """

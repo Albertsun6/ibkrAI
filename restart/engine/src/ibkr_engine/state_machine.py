@@ -529,6 +529,14 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin):
             raise KeyError(draft_id)
         return updated
 
+    def set_draft_qty(self, draft_id: str, qty: float, notional_usd: float) -> Draft:
+        with transaction(self.conn):
+            self.conn.execute("UPDATE drafts SET qty = ?, notional_usd = ?, updated_at = ? WHERE id = ?", (float(qty), float(notional_usd), self._now(), draft_id))
+        updated = self.get_draft(draft_id)
+        if updated is None:
+            raise KeyError(draft_id)
+        return updated
+
     def expire_due(self) -> list[Draft]:
         """超过 15 分钟或自己的到期时间，待确认草稿作废。不补发。"""
         from ibkr_engine.trading.confirm_id import confirmation_deadline

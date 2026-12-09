@@ -81,8 +81,8 @@ def test_topbar_padding_and_issue198_labels_stay():
 
 def test_quote_grid_is_eight_columns_with_4px_gap():
     grid = _block(".qg-lb")
-    assert "grid-template-columns: repeat(8, auto)" in grid
-    assert "column-gap: 4px" in grid
+    assert "grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr)" in grid
+    assert "column-gap: 6px" in grid
     assert "repeat(4, max-content" not in grid
 
 

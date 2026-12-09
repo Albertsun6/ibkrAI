@@ -988,7 +988,7 @@ def test_zero_ms_detail_preview_no_cross_contamination_and_premarket_ttl():
   // 0ms 即时检验
   assert(env.doc.getElementById("books-tb").querySelector('tr[data-symbol="ANT"]').classList.contains("sel"), "0ms .sel highlight missing on ANT");
   assert(env.doc.getElementById("desk-detail-head").innerHTML.includes("ANT"), "0ms detail header did not switch to ANT");
-  assert(env.doc.getElementById("desk-ticket-slot").innerHTML.includes('data-trade-sym="ANT"'), "0ms trade bar did not switch to ANT");
+  assert.strictEqual(env.doc.getElementById("desk-ticket-slot").innerHTML, "", "quote tab must not render redundant trade bar");
   assert(!env.doc.getElementById("desk-detail-body").innerHTML.includes("CRWV 盘口等待中"), "CRWV book reason leaked into ANT preview");
   assert.strictEqual(fetches.length, beforePosClick, "positions row click fetched before 260ms window");
   env.advanceTime(300);
@@ -1094,13 +1094,11 @@ def test_sitewide_audit_races_and_stability():
     env.win.DeskPanel.sync();
     const backBtn = env.doc.getElementById("s-back");
     const starBtn = env.doc.getElementById("s-head").querySelector("[data-follow-toggle]");
-    const buyBtn = env.doc.getElementById("s-ticket").querySelector('[data-trade-drawer="buy"]');
-    assert(backBtn && starBtn && buyBtn, "stock head/ticket buttons missing");
+    assert(backBtn && starBtn, "stock head buttons missing");
     env.win.DeskPanel.onQuotes({ rows: [{ symbol: "AAPL", last: 221.5, pct: 2.1, chg: 4.5 }] });
     env.win.DeskPanel.onSnapshot({ positions: [{ symbol: "AAPL", sec_type: "STK", qty: 10, avg_cost: 180, unrealized_pnl: 415 }], watchlist: { symbols: ["AAPL", "NOK"], rows: [] } });
     assert.strictEqual(backBtn.isConnected, true, "#s-back destroyed on quote/snapshot");
     assert.strictEqual(starBtn.isConnected, true, "follow toggle button destroyed on quote/snapshot");
-    assert.strictEqual(buyBtn.isConnected, true, "trade buy button destroyed on snapshot");
   }
 
   // 4) 订单追溯、归档、账本 A->B 倒序，关注搜索 Esc/blur 保护，消息抽屉去重

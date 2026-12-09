@@ -44,7 +44,7 @@ def test_books_pages_stay_on_the_longbridge_shell():
     assert 'class="qt"' in view
     assert 'id="page-place"' not in HTML
     assert 'id="page-drafts"' not in HTML
-    assert 'id="btn-quick-order"' in HTML
+    assert 'id="btn-quick-order"' not in HTML
     assert 'id="order-form"' not in HTML
     assert 'id="confirm-dialog"' not in HTML
     assert 'window.OrderModal' in (WEB / "static" / "order-modal.js").read_text(encoding="utf-8")
@@ -147,7 +147,7 @@ def test_dashboard_still_serves_place_form(engine):
     text = page.text
     assert 'id="vBooks"' in text
     assert 'id="books-orders"' in text
-    assert 'id="btn-quick-order"' in text
+    assert 'id="btn-quick-order"' not in text
     assert "order-modal.js" in text
     assert "order-hub.js" in text
     assert "order-ticket.js" in text

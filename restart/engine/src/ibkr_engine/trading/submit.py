@@ -1430,26 +1430,7 @@ def cancel_confirmed_order(
     return SubmitOutcome(True, "cancel_sent" if defer_transition else "cancelled", message, order_id=parent_id or (sent[0] if sent else None), meta=cancel_meta)
 
 
-def amend_confirmed_order(
-    store: EngineStore,
-    cfg,
-    broker: Any,
-    draft_id: str,
-    credential: dict[str, Any],
-    *,
-    limit_price: float,
-    stop_price: float | None = None,
-    quote=None,
-    positions=None,
-    daily_pnl: float = 0.0,
-    now: datetime | None = None,
-    book: Any = None,
-    expected_order_id: int | None = None,
-    expected_leg_role: str | None = None,
-    expected_live_order: Any = None,
-    fail_closed_book: bool = False,
-    audit_meta: dict[str, Any] | None = None,
-) -> SubmitOutcome:
+def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, credential: dict[str, Any], *, limit_price: float, stop_price: float | None = None, amend_qty: int | None = None, quote=None, positions=None, daily_pnl: float = 0.0, now: datetime | None = None, book: Any = None, expected_order_id: int | None = None, expected_leg_role: str | None = None, expected_live_order: Any = None, fail_closed_book: bool = False, audit_meta: dict[str, Any] | None = None) -> SubmitOutcome:
     """只改本引擎自己的单的限价或止损触发价。用该腿自己的 orderId 再送一次，仍然要确认。
 
     没点名腿时改主单；独立 OCA 或括号单必须点名子腿或传入对应订单号，绝不误改他腿。
@@ -1482,16 +1463,7 @@ def amend_confirmed_order(
     if channel == "panel":
         from ibkr_engine.trading.confirm_token import consume_confirm_token
 
-        token_err = consume_confirm_token(
-            store,
-            draft,
-            str(credential.get("confirm_token") or ""),
-            _utcnow(store.clock.now_utc()),
-            action="amend",
-            limit_price=limit_price,
-            stop_price=stop_price,
-            order_id=str(credential.get("order_id") or ""),
-        )
+        token_err = consume_confirm_token(store, draft, str(credential.get("confirm_token") or ""), _utcnow(store.clock.now_utc()), action="amend", limit_price=limit_price, stop_price=stop_price, amend_qty=amend_qty, order_id=str(credential.get("order_id") or ""))
         if token_err:
             return SubmitOutcome(False, "rejected", token_err)
         draft = store.get_draft(draft_id) or draft
@@ -1574,7 +1546,14 @@ def amend_confirmed_order(
             spec["stop_price"] = new_stop
         target_side = str(draft.side)
 
-    qty = float((leg or {}).get("qty") or draft.qty)
+    orig_qty = float((leg or {}).get("qty") or draft.qty)
+    live_filled = max(0.0, float(getattr(expected_live_order, "filled", 0) or 0), float(getattr(draft, "filled_qty", 0) or 0))
+    from ibkr_engine.trading.order_checks import check_amend_qty_eligibility, validate_amend_total_qty
+    can_qty, qty_block = check_amend_qty_eligibility(draft=draft, record=record, live_order=expected_live_order, all_open_orders=live_orders)
+    next_qty, qty_err = validate_amend_total_qty(amend_qty, orig_qty=orig_qty, filled_qty=live_filled, can_amend_qty=can_qty, block_reason=qty_block)
+    if qty_err:
+        return SubmitOutcome(False, "rejected", qty_err)
+    qty = float(next_qty) if next_qty is not None else orig_qty
     target_otype = str(spec.get("order_type") or draft.order_type or "").upper()
     if target_otype in NON_AMENDABLE_TYPES:
         return SubmitOutcome(False, "rejected", f"{target_otype} 订单不支持直接改限价，请撤单后重下")
@@ -1595,6 +1574,10 @@ def amend_confirmed_order(
             parity_err = verify_amend_outbound_parity(draft, leg, role, check_live)
             if parity_err:
                 return SubmitOutcome(False, "rejected", parity_err)
+            if next_qty is not None:
+                c_filled = max(0.0, float(getattr(check_live, "filled", 0) or 0))
+                if c_filled > 0 and next_qty <= int(math.ceil(c_filled - 1e-9)):
+                    return SubmitOutcome(False, "rejected", f"该委托最新已成交 {c_filled:g}，新总数量必须严格大于 {c_filled:g}")
 
     penny_cfg = draft_extra.get("penny_pilot", True)
     min_tick = float(draft_extra.get("min_tick") or 0.0)
@@ -1687,6 +1670,8 @@ def amend_confirmed_order(
                 order.conditionsCancelOrder = False
                 order.conditionsIgnoreRth = False
         order.lmtPrice = policy.limit_price
+        if next_qty is not None:
+            order.totalQuantity = _ib_qty(next_qty)
         if policy.stop_price is not None and policy.stop_price > 0 and order.orderType in {"STP LMT", "LIT", "STP"}:
             order.auxPrice = float(policy.stop_price)
     else:
@@ -1726,10 +1711,13 @@ def amend_confirmed_order(
             updated_legs.append(copied)
         if updated_legs:
             extra["legs"] = updated_legs
+    prev_qty, prev_notional = float(draft.qty), float(draft.notional_usd)
     store.set_extra(draft.id, extra)
-    _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": policy.limit_price, "stop_price": policy.stop_price, "draft_id": draft_id, "leg": role}, order_id=int(order_id), status="Submitted", detail="", audit_meta=audit_meta)
+    if role == "parent" and next_qty is not None:
+        store.set_draft_qty(draft.id, float(next_qty), float(policy.notional))
+    _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": policy.limit_price, "stop_price": policy.stop_price, "qty": next_qty, "draft_id": draft_id, "leg": role}, order_id=int(order_id), status="Submitted", detail="", audit_meta=audit_meta)
     message = {"take_profit": "已提交改止盈", "stop_loss": "已提交改止损"}.get(role, "已提交改单")
-    return _with_quote_note(SubmitOutcome(True, "amended", message, order_id=int(order_id), meta={"draft_id": draft.id, "limit_price": policy.limit_price, "stop_price": policy.stop_price}), quote_note)
+    return _with_quote_note(SubmitOutcome(True, "amended", message, order_id=int(order_id), meta={"draft_id": draft.id, "limit_price": policy.limit_price, "stop_price": policy.stop_price, "qty": next_qty, "prev_qty": prev_qty, "prev_notional": prev_notional}), quote_note)
 
 
 def preview_what_if_only(
@@ -1886,30 +1874,34 @@ def execute_panel_bind_cancel(
     return {"ok": True, "message": "已全部撤单"}
 
 
-def execute_panel_bind_amend(store: EngineStore, cfg, broker: Any, *, book: Any = None, draft_id: str, actor: str, target_con_id: int, perm_id: int, order_type: str, limit_price: float | None, stop_price: float | None, timeout_sec: float = 3.5) -> dict[str, Any]:
-    """ADR-0016：面板二次确认后的 TWS 手动单（clientId=0）受控绑定改价唯一报单入口。"""
+def execute_panel_bind_amend(store: EngineStore, cfg, broker: Any, *, book: Any = None, draft_id: str, actor: str, target_con_id: int, perm_id: int, order_type: str, limit_price: float | None, stop_price: float | None, qty: int | None = None, timeout_sec: float = 3.5) -> dict[str, Any]:
+    """ADR-0016/0017：面板二次确认后的 TWS 手动单（clientId=0）受控绑定改单唯一报单入口。"""
     from ibkr_engine.ib.safe_client import open_bound_manual_order_client0
     from ibkr_engine.trading.manual_amend import apply_fake_manual_amend
     if not cfg.trading_enabled:
-        return {"ok": False, "message": "交易开关未打开，拒绝改价"}
+        return {"ok": False, "message": "交易开关未打开，拒绝改单"}
     if g := paper_account_guard_error(cfg, broker):
         return {"ok": False, "message": g}
     chk_book = book if book is not None else broker
     if hasattr(chk_book, "readonly_status") and bool(chk_book.readonly_status().confirmed):
-        return {"ok": False, "message": "IB Gateway 处于只读模式，拒绝改价"}
+        return {"ok": False, "message": "IB Gateway 处于只读模式，拒绝改单"}
     arm_submit(SubmitPermit(draft_id, "bind_amend", 0, True, channel="panel"))
     try:
         with open_bound_manual_order_client0(chk_book, host=str(getattr(cfg, "ib_host", "127.0.0.1") or "127.0.0.1"), port=int(getattr(cfg, "ib_port", 4002) or 4002), target_con_id=int(target_con_id or 0), target_perm_id=int(perm_id), timeout_sec=timeout_sec) as sess:
             if not sess.get("ok"):
-                return {"ok": False, "message": str(sess.get("message") or "TWS 手动单绑定改价失败")}
+                return {"ok": False, "message": str(sess.get("message") or "TWS 手动单绑定改单失败")}
             bound_oid = int(sess["bound_oid"])
             if sess.get("is_fake"):
-                apply_fake_manual_amend(sess, int(perm_id), limit_price, stop_price)
+                apply_fake_manual_amend(sess, int(perm_id), limit_price, stop_price, qty=qty)
             else:
                 ib_ord = sess["order"]
+                if qty is not None and (int(getattr(ib_ord, "parentId", 0) or 0) > 0 or str(getattr(ib_ord, "ocaGroup", "") or "").strip()):
+                    return {"ok": False, "message": "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配"}
                 for attr in ("eTradeOnly", "firmQuoteOnly"):
                     if hasattr(ib_ord, attr):
                         setattr(ib_ord, attr, False)
+                if qty is not None:
+                    ib_ord.totalQuantity = _ib_qty(qty)
                 if limit_price is not None:
                     ib_ord.lmtPrice = float(limit_price)
                 if stop_price is not None:
@@ -1918,11 +1910,11 @@ def execute_panel_bind_amend(store: EngineStore, cfg, broker: Any, *, book: Any 
                 sess["app"].placeOrder(bound_oid, sess["contract"], ib_ord)
                 ack = sess["await_ack"](timeout_sec)
                 if not ack.get("ok"):
-                    return {"ok": False, "message": str(ack.get("message") or "TWS 手动单改价未获确认")}
+                    return {"ok": False, "message": str(ack.get("message") or "TWS 手动单改单未获确认")}
     finally:
         clear_submit()
-    _log_submit(store, draft_id=draft_id, actor=actor, channel="panel", action="bind_amend", params={"perm_id": int(perm_id), "order_type": order_type, "limit_price": limit_price, "stop_price": stop_price}, order_id=bound_oid, status="Submitted", detail="client0_bind_amend")
-    return {"ok": True, "order_id": bound_oid, "message": "已提交 TWS 手动单改价"}
+    _log_submit(store, draft_id=draft_id, actor=actor, channel="panel", action="bind_amend", params={"perm_id": int(perm_id), "order_type": order_type, "limit_price": limit_price, "stop_price": stop_price, "qty": qty}, order_id=bound_oid, status="Submitted", detail="client0_bind_amend")
+    return {"ok": True, "order_id": bound_oid, "message": "已提交 TWS 手动单改单"}
 
 
 def _params(draft, credential: dict[str, Any]) -> dict[str, Any]:

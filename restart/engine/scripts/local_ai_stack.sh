@@ -7,6 +7,10 @@ RUN_DIR="$BASE_DIR/run"
 LOG_DIR="$BASE_DIR/logs"
 KEY_FILE="$BASE_DIR/local_ai.key"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MAIN_SCRIPTS_DIR="${IBKR_MAIN_SCRIPTS_DIR:-$HOME/code/ibkrAI/restart/engine/scripts}"
+LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
+STT_LABEL="com.fengge.ibkr-local-stt"
+INTENT_LABEL="com.fengge.ibkr-local-intent"
 
 mkdir -p "$RUN_DIR" "$LOG_DIR"
 
@@ -63,6 +67,68 @@ check_http() {
   fi
 }
 
+write_launchd_plist() {
+  local label="$1"
+  local script_path="$2"
+  local log_prefix="$3"
+  local plist="$LAUNCH_AGENTS_DIR/${label}.plist"
+  if [[ ! -f "$script_path" ]]; then
+    echo "缺少主仓脚本，拒绝安装 LaunchAgent：$script_path" >&2
+    return 1
+  fi
+  mkdir -p "$LAUNCH_AGENTS_DIR"
+  cat >"$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>${label}</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/bash</string>
+		<string>${script_path}</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>${MAIN_SCRIPTS_DIR}</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>PYTHONUNBUFFERED</key>
+		<string>1</string>
+		<key>LANG</key>
+		<string>en_US.UTF-8</string>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>${LOG_DIR}/${log_prefix}.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>${LOG_DIR}/${log_prefix}.err.log</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+</dict>
+</plist>
+EOF
+  local uid_val
+  uid_val="$(id -u)"
+  launchctl bootout "gui/${uid_val}/${label}" >/dev/null 2>&1 || true
+  launchctl bootstrap "gui/${uid_val}" "$plist"
+  launchctl kickstart -k "gui/${uid_val}/${label}" >/dev/null 2>&1 || true
+  echo "已安装并拉起 LaunchAgent: ${label} -> ${script_path}"
+}
+
+uninstall_launchd_one() {
+  local label="$1"
+  local plist="$LAUNCH_AGENTS_DIR/${label}.plist"
+  launchctl bootout "gui/$(id -u)/${label}" >/dev/null 2>&1 || true
+  rm -f "$plist"
+  echo "已卸载 LaunchAgent: ${label}"
+}
+
 cmd="${1:-status}"
 case "$cmd" in
   start)
@@ -79,12 +145,22 @@ case "$cmd" in
     start_one "local-stt" "$SCRIPT_DIR/local_stt.sh"
     start_one "local-intent" "$SCRIPT_DIR/local_intent_llm.sh"
     ;;
+  install-launchd)
+    stop_one "local-stt" >/dev/null 2>&1 || true
+    stop_one "local-intent" >/dev/null 2>&1 || true
+    write_launchd_plist "$STT_LABEL" "$MAIN_SCRIPTS_DIR/local_stt.sh" "local-stt"
+    write_launchd_plist "$INTENT_LABEL" "$MAIN_SCRIPTS_DIR/local_intent_llm.sh" "local-intent"
+    ;;
+  uninstall-launchd)
+    uninstall_launchd_one "$STT_LABEL"
+    uninstall_launchd_one "$INTENT_LABEL"
+    ;;
   status)
     check_http "STT(18081)" "http://127.0.0.1:18081/health"
     check_http "INTENT(18082)" "http://127.0.0.1:18082/v1/models"
     ;;
   *)
-    echo "用法: $0 {start|stop|restart|status}" >&2
+    echo "用法: $0 {start|stop|restart|install-launchd|uninstall-launchd|status}" >&2
     exit 1
     ;;
 esac

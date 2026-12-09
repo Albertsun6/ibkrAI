@@ -43,8 +43,8 @@ def test_detail_fourth_column_scrolls_inside_the_panel():
     assert "overflow: hidden" in detail
     assert "font-size" not in detail
     grid = _block(".qg-lb")
-    assert "repeat(8, auto)" in grid
-    assert "overflow-x: auto" in grid
+    assert "minmax(0, auto) minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr)" in grid
+    assert "overflow-x: hidden" in grid
     assert "max-width: 100%" in grid
     assert "font-size: var(--fs-detail)" in grid
     scroll = _block(".dscroll")

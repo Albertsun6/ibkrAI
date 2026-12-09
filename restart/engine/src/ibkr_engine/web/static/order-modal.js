@@ -528,47 +528,22 @@
 
     var otype = String(options.orderType || "LMT").toUpperCase();
     var needLmt = otype !== "STP" && otype !== "MIT";
-    var showStop = options.stopPrice != null && options.stopPrice !== ""
-      || otype === "STP LMT" || otype === "LIT" || otype === "STP" || otype === "MIT";
-    var isOpt = String(options.secType || "STK").toUpperCase() === "OPT";
-    var isBlocked = options.canAmend === false;
-
-    var pairs = [
-      ["标的", String(options.symbol || "--") + (isOpt ? " " + [options.expiry, options.strike, options.right].filter(Boolean).join(" ") : "")],
-      ["方向 / 数量", _sideZh(options.side) + " " + String(options.qty || "--")],
-      ["订单类型", _typeZh(otype) + (options.legRole ? " · " + options.legRole : "")],
-    ];
-    if (isManual) pairs.push(["委托来源", "TWS / 外部手动单 (#" + String(options.permId) + ")"]);
-    if (needLmt) pairs.push(["原限价", options.limitPrice != null && options.limitPrice !== "" ? String(options.limitPrice) : "--"]);
-    if (options.orderId) pairs.push(["子/主单号", String(options.orderId)]);
-
-    var initLmtVal = options.nextLimitPrice != null && options.nextLimitPrice !== "" ? options.nextLimitPrice : options.limitPrice;
-    var initStopVal = options.nextStopPrice != null && options.nextStopPrice !== "" ? options.nextStopPrice : options.stopPrice;
-    var inputsHtml =
-      '<div class="ot-amend-box">' +
-        (needLmt
-          ? '<div class="ot-amend-row"><label for="omAmendLmt">新限价</label>' +
-              '<input id="omAmendLmt" class="num" type="number" step="0.01" min="0.01" value="' + esc(initLmtVal != null ? initLmtVal : "") + '"></div>'
-          : "") +
-        (showStop
-          ? '<div class="ot-amend-row"><label for="omAmendStop">新触发价</label>' +
-              '<input id="omAmendStop" class="num" type="number" step="0.01" min="0.01" value="' + esc(initStopVal != null ? initStopVal : "") + '"></div>'
-          : "") +
-        '<div id="omAmendOptQ" class="ot-opt-q" hidden></div>' +
-      "</div>";
-    var warnHtml = isBlocked
-      ? '<div class="otack" style="display:block">' + esc(options.blockReason || "当前订单不可改价") + "</div>"
-      : "";
-
-    m.innerHTML =
-      '<div class="otdlg" role="dialog" aria-modal="true">' +
-        '<div class="otdh">确认修改委托价格</div>' +
-        '<div class="otdb">' + renderKvRows(pairs, String(options.side || "").toUpperCase() === "BUY") + inputsHtml + warnHtml + '<div id="omAmendErr" class="otack otack-err" style="display:none"></div></div>' +
-        '<div class="otdf">' +
-          '<button type="button" class="otcancel" data-ma="no">取消</button>' +
-          '<button type="button" class="otok tbuy" data-ma="ok"' + (isBlocked ? " disabled" : "") + ">确认改价</button>" +
-        "</div>" +
-      "</div>";
+    var origQty = Number(options.totalQty || options.qty || 0);
+    var filledQty = Math.max(0, Number(options.filled || 0));
+    if (root.IbkrTicketV7 && root.IbkrTicketV7.buildAmendModalHtml) {
+      m.innerHTML = root.IbkrTicketV7.buildAmendModalHtml(options, { sideZh: _sideZh, typeZh: _typeZh });
+    } else {
+      var isBuyFb = String(options.side || "").toUpperCase() === "BUY";
+      m.innerHTML =
+        '<div class="otdlg ' + (isBuyFb ? "dir-buy" : "dir-sell") + '" role="dialog" aria-modal="true">' +
+          '<div class="otdh">修改委托</div>' +
+          '<div class="otdb"><div class="ot-amend-box">' +
+            '<div class="ot-amend-row"><label for="omAmendQty">委托数量</label><input id="omAmendQty" class="num" type="number" step="1" min="' + (filledQty + 1) + '" value="' + esc(origQty || "") + '"></div>' +
+            (needLmt ? '<div class="ot-amend-row"><label for="omAmendLmt">委托限价</label><input id="omAmendLmt" class="num" type="number" step="0.01" min="0.01" value="' + esc(options.limitPrice != null ? options.limitPrice : "") + '"></div>' : "") +
+          '</div><div id="omAmendErr" class="otack otack-err" style="display:none"></div></div>' +
+          '<div class="otdf"><button type="button" class="otcancel" data-ma="no">取消</button><button type="button" class="otok ' + (isBuyFb ? "tbuy" : "tsell") + '" data-ma="ok">确认修改</button></div>' +
+        "</div>";
+    }
     m._busy = false;
     m.classList.add("on");
     pushEsc(function () { close(); });
@@ -580,33 +555,30 @@
       }
     }
 
-    if (isOpt && options.symbol && options.expiry && options.strike && options.right) {
-      var qUrl = "/api/order-ticket/context?symbol=" + encodeURIComponent(options.symbol) +
-        "&sec_type=OPT&expiry=" + encodeURIComponent(options.expiry) +
-        "&strike=" + encodeURIComponent(String(options.strike)) +
-        "&right=" + encodeURIComponent(options.right) +
-        (options.conId ? "&con_id=" + encodeURIComponent(String(options.conId)) : "");
-      reqJson(qUrl).then(function (ctx) {
-        if (myEpoch !== modalEpoch || !m.classList.contains("on")) return;
-        var oq = ctx && ctx.opt_quote;
-        var box = document.getElementById("omAmendOptQ");
-        if (!oq || !box) return;
-        var btns = [];
-        if (oq.bid > 0) btns.push('<button type="button" class="otqbtn" data-fill-lmt="' + Number(oq.bid).toFixed(2) + '">买一 ' + Number(oq.bid).toFixed(2) + "</button>");
-        if (oq.mid > 0) btns.push('<button type="button" class="otqbtn" data-fill-lmt="' + Number(oq.mid).toFixed(2) + '">Mid ' + Number(oq.mid).toFixed(2) + "</button>");
-        if (oq.ask > 0) btns.push('<button type="button" class="otqbtn" data-fill-lmt="' + Number(oq.ask).toFixed(2) + '">卖一 ' + Number(oq.ask).toFixed(2) + "</button>");
-        if (btns.length) {
-          box.innerHTML = "<span>实时期权价：</span>" + btns.join("");
-          box.hidden = false;
-        }
-      }).catch(function () {});
-    }
-
     m.onclick = function (e) {
+      var stepBtn = e.target && e.target.closest ? e.target.closest("[data-amend-step]") : null;
+      if (stepBtn && !stepBtn.disabled) {
+        var kind = stepBtn.getAttribute("data-amend-step");
+        var delta = parseFloat(stepBtn.getAttribute("data-delta") || "0");
+        var targetId = kind === "qty" ? "omAmendQty" : (kind === "stop" ? "omAmendStop" : "omAmendLmt");
+        var inpStep = document.getElementById(targetId);
+        if (inpStep && !inpStep.disabled && isFinite(delta)) {
+          var cur = parseFloat(inpStep.value);
+          var base = isFinite(cur) ? cur : (kind === "qty" ? origQty : 0);
+          var nextV = base + delta;
+          if (kind === "qty") inpStep.value = String(Math.max(filledQty + 1, Math.round(nextV)));
+          else inpStep.value = Math.max(0.01, nextV).toFixed(2);
+          try { inpStep.dispatchEvent(new Event("input", { bubbles: true })); } catch (_e) {}
+        }
+        return;
+      }
       var fillBtn = e.target && e.target.closest ? e.target.closest("[data-fill-lmt]") : null;
-      if (fillBtn) {
+      if (fillBtn && !fillBtn.disabled) {
         var inp = document.getElementById("omAmendLmt");
-        if (inp) inp.value = fillBtn.getAttribute("data-fill-lmt") || "";
+        if (inp) {
+          inp.value = fillBtn.getAttribute("data-fill-lmt") || "";
+          try { inp.dispatchEvent(new Event("input", { bubbles: true })); } catch (_e) {}
+        }
         return;
       }
       var b = e.target && e.target.closest ? e.target.closest("[data-ma]") : null;
@@ -615,6 +587,21 @@
         return;
       }
       if (!b || b.getAttribute("data-ma") !== "ok" || b.disabled || m._busy) return;
+      var qtyIn = document.getElementById("omAmendQty");
+      var newQty = null;
+      if (qtyIn && !qtyIn.disabled && qtyIn.value !== "") {
+        var parsedQ = parseFloat(qtyIn.value);
+        if (!isFinite(parsedQ) || parsedQ <= 0 || Math.abs(parsedQ - Math.round(parsedQ)) > 1e-6) {
+          toast("新委托数量必须为大于 0 的整数", "error");
+          return;
+        }
+        var intQ = Math.round(parsedQ);
+        if (filledQty > 0 && intQ <= filledQty) {
+          toast("新总数量必须严格大于已成交数量 (" + filledQty + ")", "error");
+          return;
+        }
+        if (!(origQty > 0 && Math.abs(intQ - origQty) < 1e-6)) newQty = intQ;
+      }
       var lmtIn = document.getElementById("omAmendLmt");
       var newLmt = null;
       if (needLmt) {
@@ -644,8 +631,8 @@
       reqJson(tokUrl, {
         method: "POST",
         json: isManual
-          ? { limit_price: newLmt, stop_price: newStop }
-          : { action: "amend", order_id: options.orderId || "", limit_price: newLmt, stop_price: newStop },
+          ? { limit_price: newLmt, stop_price: newStop, qty: newQty }
+          : { action: "amend", order_id: options.orderId || "", limit_price: newLmt, stop_price: newStop, qty: newQty },
       }).then(function (tok) {
         if (myEpoch !== modalEpoch) return null;
         if (!tok || !tok.ok || !tok.token) {
@@ -659,6 +646,7 @@
             order_id: options.orderId || "",
             limit_price: newLmt,
             stop_price: newStop,
+            qty: newQty,
           },
         });
       }).then(function (out) {
@@ -666,21 +654,33 @@
         m._busy = false;
         if (!out.ok) {
           var errBox = document.getElementById("omAmendErr");
-          if (errBox) { errBox.style.display = "block"; errBox.textContent = out.message || "改价未成功"; }
+          if (errBox) { errBox.style.display = "block"; errBox.textContent = out.message || "改单未成功"; }
           b.disabled = false;
-          b.textContent = "重试改价";
-          toast(out.message || "改价未成功", "error");
+          b.textContent = "重试修改";
+          toast(out.message || "改单未成功", "error");
           afterDone(options, out);
           return;
         }
         close();
-        toast(out.message || "已提交改价", "info");
+        if (root.DeskInspector && root.DeskInspector.applyOptimisticAmend) {
+          root.DeskInspector.applyOptimisticAmend({
+            symbol: options.symbol,
+            permId: options.permId,
+            draftId: options.draftId,
+            orderId: options.orderId,
+            limitPrice: out.limit_price != null ? out.limit_price : newLmt,
+            stopPrice: out.stop_price != null ? out.stop_price : newStop,
+            qty: out.qty != null ? out.qty : newQty,
+          });
+        }
+        if (root.OrderHub && root.OrderHub.refreshSnapshot) root.OrderHub.refreshSnapshot();
+        toast(out.message || "已提交修改委托", "info");
         afterDone(options, out);
       }).catch(function (err) {
         if (myEpoch !== modalEpoch) return;
         m._busy = false;
         b.disabled = false;
-        toast((err && err.message) || "改价请求失败", "error");
+        toast((err && err.message) || "改单请求失败", "error");
       });
     };
   }

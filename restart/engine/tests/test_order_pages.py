@@ -61,7 +61,7 @@ def test_nav_has_order_and_ai_draft_pages_and_no_position_popup():
     assert 'id="page-place"' not in HTML
     assert 'id="page-drafts"' not in HTML
     assert 'id="page-ai-drafts"' not in HTML
-    assert 'id="btn-quick-order"' in HTML
+    assert 'id="btn-quick-order"' not in HTML
     assert "order-modal.js" in HTML
     assert "order-hub.js" in HTML
     assert "order-ticket.js" in HTML

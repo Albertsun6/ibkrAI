@@ -312,6 +312,8 @@ def finalize_amend_ack(
     prev_extra: dict[str, Any] | None = None,
     expected_limit: float | None = None,
     expected_stop: float | None = None,
+    prev_qty: float | None = None,
+    prev_notional: float | None = None,
     timeout_sec: float = 3.0,
 ) -> dict[str, Any]:
     """在操作锁之外等待改单回执；若被 IBKR 拒绝则恢复票据展示价并刷新真实挂单。"""
@@ -341,6 +343,8 @@ def finalize_amend_ack(
                         else:
                             restored.pop(k, None)
                     store.set_extra(draft_id, restored)
+                if prev_qty is not None and prev_notional is not None and hasattr(store, "set_draft_qty"):
+                    store.set_draft_qty(draft_id, prev_qty, prev_notional)
             except Exception:
                 log.exception("恢复改单前 extra 失败 draft=%s", draft_id)
         req_open = getattr(broker, "request_open_orders", None)

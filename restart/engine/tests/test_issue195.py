@@ -200,8 +200,8 @@ def test_title_status_news_and_topbar_gap():
     assert "line-height: 20px" in nt
     assert "letter-spacing: 0" in nt
     qg = _block(".qg-lb")
-    assert "repeat(8, auto)" in qg
-    assert "column-gap: 4px" in qg
+    assert "minmax(0, auto) minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr)" in qg
+    assert "column-gap: 6px" in qg
     assert "repeat(4, max-content minmax(2.5em, 1fr))" not in CSS
     typed = _block(".desk-app .qg-lb")
     assert "font-size: var(--fs-detail)" in typed

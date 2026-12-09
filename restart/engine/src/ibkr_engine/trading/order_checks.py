@@ -488,3 +488,151 @@ def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_o
                 return "活动委托触发条件（合约号/方向/阈值/触发方式）与本地记录不一致，为防丢失条件已拒绝改价"
 
     return ""
+
+
+AMEND_LINKED_QTY_BLOCK_ZH = "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配"
+
+
+def check_amend_qty_eligibility(
+    *,
+    draft: Any = None,
+    record: dict | None = None,
+    live_order: Any = None,
+    all_open_orders: list | None = None,
+) -> tuple[bool, str]:
+    """ADR-0017：仅单笔独立挂单允许原地修改数量；括号单与 OCA 关联单禁止改量。"""
+    extra = dict(getattr(draft, "extra", None) or {}) if draft is not None else {}
+    if extra.get("oca_pair") or extra.get("bracket") or str(extra.get("oca_group") or "").strip():
+        return False, AMEND_LINKED_QTY_BLOCK_ZH
+    if list(extra.get("child_order_ids") or []):
+        return False, AMEND_LINKED_QTY_BLOCK_ZH
+    if record is not None:
+        leg_ids = [
+            int((record.get(r) or {}).get("order_id") or 0)
+            for r in ("parent", "take_profit", "stop_loss")
+            if int((record.get(r) or {}).get("order_id") or 0) > 0
+        ]
+        if len(leg_ids) > 1:
+            return False, AMEND_LINKED_QTY_BLOCK_ZH
+    if live_order is not None:
+        if str(getattr(live_order, "oca_group", "") or "").strip():
+            return False, AMEND_LINKED_QTY_BLOCK_ZH
+        if int(getattr(live_order, "parent_id", 0) or getattr(live_order, "parentId", 0) or 0) > 0:
+            return False, AMEND_LINKED_QTY_BLOCK_ZH
+        tgt_oid = int(getattr(live_order, "ib_order_id", 0) or 0)
+        if tgt_oid > 0 and all_open_orders:
+            for item in all_open_orders:
+                if item is live_order:
+                    continue
+                if int(getattr(item, "parent_id", 0) or getattr(item, "parentId", 0) or 0) == tgt_oid:
+                    return False, AMEND_LINKED_QTY_BLOCK_ZH
+    return True, ""
+
+
+def validate_amend_total_qty(
+    raw_qty: Any,
+    *,
+    orig_qty: float,
+    filled_qty: float,
+    can_amend_qty: bool,
+    block_reason: str = "",
+) -> tuple[int | None, str]:
+    """校验改单新总数量（IBKR totalQuantity）：不变返回 None；变化须为正整数且严格 > filled。"""
+    if raw_qty in (None, ""):
+        return None, ""
+    try:
+        val = float(raw_qty)
+    except (TypeError, ValueError):
+        return None, "新委托数量格式无效"
+    if not math.isfinite(val) or val <= 0 or abs(val - round(val)) > 1e-6:
+        return None, "新委托数量必须为大于 0 的整数"
+    new_int = int(round(val))
+    if orig_qty > 0 and abs(new_int - float(orig_qty)) < 1e-6:
+        return None, ""
+    if not can_amend_qty:
+        return None, block_reason or AMEND_LINKED_QTY_BLOCK_ZH
+    filled = max(0.0, float(filled_qty or 0.0))
+    if filled > 0 and new_int <= int(math.ceil(filled - 1e-9)):
+        return None, f"该委托已部分成交 {filled:g}，新总数量必须严格大于 {filled:g}"
+    return new_int, ""
+
+
+def patch_broker_open_order_after_amend(
+    rt: Any,
+    *,
+    perm_id: int = 0,
+    order_id: int = 0,
+    client_id: int | None = None,
+    limit_price: float | None = None,
+    stop_price: float | None = None,
+    qty: int | None = None,
+) -> bool:
+    """改单成功后即时乐观更新 broker 内存挂单，并触发 reqAllOpenOrders 权威刷新。"""
+    from dataclasses import is_dataclass, replace as dc_replace
+    from ibkr_engine.trading.order_ack import _unwrap_broker
+
+    broker = getattr(rt, "broker", None)
+    if broker is None:
+        return False
+    inner = _unwrap_broker(broker)
+    patched = False
+
+    def _matches(item: Any) -> bool:
+        if perm_id > 0 and int(getattr(item, "perm_id", 0) or 0) == int(perm_id):
+            return True
+        if order_id != 0 and int(getattr(item, "ib_order_id", 0) or 0) == int(order_id):
+            if client_id is None or int(getattr(item, "client_id", 0) or 0) == int(client_id):
+                return True
+        return False
+
+    def _apply(item: Any) -> Any:
+        upd: dict[str, Any] = {}
+        if limit_price is not None and hasattr(item, "limit_price"):
+            upd["limit_price"] = float(limit_price)
+        if stop_price is not None:
+            if hasattr(item, "aux_price"):
+                upd["aux_price"] = float(stop_price)
+            if hasattr(item, "stop_price"):
+                upd["stop_price"] = float(stop_price)
+        if qty is not None and int(qty) > 0:
+            filled = max(0.0, float(getattr(item, "filled", 0) or 0))
+            if hasattr(item, "qty"):
+                upd["qty"] = float(qty)
+            if hasattr(item, "remaining"):
+                upd["remaining"] = max(0.0, float(qty) - filled)
+        if not upd:
+            return item
+        if is_dataclass(item):
+            return dc_replace(item, **upd)
+        for k, v in upd.items():
+            setattr(item, k, v)
+        return item
+
+    lock = getattr(inner, "_lock", None)
+    orders_map = getattr(inner, "_orders", None)
+    if isinstance(orders_map, dict):
+        if lock is not None:
+            with lock:
+                for k, v in list(orders_map.items()):
+                    if _matches(v):
+                        orders_map[k] = _apply(v)
+                        patched = True
+        else:
+            for k, v in list(orders_map.items()):
+                if _matches(v):
+                    orders_map[k] = _apply(v)
+                    patched = True
+    raw_list = getattr(inner, "_open_orders", None)
+    if isinstance(raw_list, list):
+        for idx, v in enumerate(raw_list):
+            if _matches(v):
+                raw_list[idx] = _apply(v)
+                patched = True
+
+    req_open = getattr(broker, "request_open_orders", None)
+    if callable(req_open):
+        try:
+            req_open(force=True)
+        except Exception:
+            pass
+    return patched
