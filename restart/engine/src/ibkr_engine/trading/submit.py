@@ -19,6 +19,7 @@ from ibkr_engine.constants import DraftState
 from ibkr_engine.ib.safe_client import OrderSubmitForbidden, arm_submit, clear_submit
 from ibkr_engine.models import is_manual_order
 from ibkr_engine.order_policy import apply_order_policy
+from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.risk import check_risk
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.state_machine import EngineStore, _parse_ts
@@ -40,7 +41,7 @@ except Exception:  # pragma: no cover
 
 # 没有新鲜行情时不拒绝提交，但要让确认的人看见这句话。
 # 这是「无现价改用历史参考价」的提交侧，和草稿侧的参考价是同一件事，可以单独撤掉。
-NO_LIVE_QUOTE_NOTE = "无实时行情，按历史参考价提交"
+NO_LIVE_QUOTE_NOTE = _pmsg("guard.no_live_quote")
 
 log = logging.getLogger("ibkr_engine.submit")
 _CONFIRM_LOCK = threading.Lock()
@@ -520,7 +521,7 @@ def _submit_bracket(
             preview_id = _take_order_id(broker, client)
             if preview_id is None:
                 store.release_submit_claim(draft.id, "没有订单号")
-                message = "还没有拿到 Gateway 的下一个订单号，拒绝提交"
+                message = _pmsg("submit.no_order_id")
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="reject", params={"draft_id": draft.id}, order_id=None, status="rejected", detail=message)
                 return SubmitOutcome(False, "rejected", message)
             preview_ids.append(preview_id)
@@ -538,7 +539,7 @@ def _submit_bracket(
             _maybe_cancel_preview(broker, client, draft.id, preview_id)
             if preview is None:
                 store.release_submit_claim(draft.id, "whatIf 超时")
-                message = "whatIf 没有返回结果，拒绝提交，避免没看见预防性提示就报单"
+                message = _pmsg("submit.whatif_timeout")
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft.id}, order_id=preview_id, status="rejected", detail=message)
                 return SubmitOutcome(False, "rejected", message, margin="拿不到")
             if preview.get("reject"):
@@ -804,9 +805,9 @@ def _realtime_reason(quote, *, allow_non_live: bool = False) -> str:
     md = int(getattr(quote, "market_data_type", 1) or 0)
     delayed = bool(getattr(quote, "delayed", False)) or md in {3, 4}
     if md == 2:
-        return "现在不是实时价（冻结），不能确认"
+        return _pmsg("guard.quote_frozen")
     if delayed or md not in {0, 1}:
-        return "现在不是实时价（延时），不能确认" if delayed else "现在不是实时价，不能确认"
+        return _pmsg("guard.quote_delayed") if delayed else _pmsg("guard.quote_not_live")
     return ""
 
 
@@ -1055,7 +1056,7 @@ def submit_confirmed_draft(
         )
         return SubmitOutcome(False, "rejected", ticket_block)
     if not cfg.trading_enabled:
-        message = "交易开关未打开，拒绝提交"
+        message = _pmsg("submit.trading_disabled")
         _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="disabled", detail=message)
         return SubmitOutcome(False, "disabled", message)
     if g := paper_account_guard_error(cfg, broker):
@@ -1085,7 +1086,7 @@ def submit_confirmed_draft(
     from ibkr_engine.trading.confirm_id import confirmation_deadline
 
     if confirmation_deadline(draft, moment) <= moment:
-        return SubmitOutcome(False, "rejected", "草稿已超过 15 分钟或已到过期时间，作废，需要重新确认")
+        return SubmitOutcome(False, "rejected", _pmsg("submit.draft_expired"))
     moved = _deviation_reason(draft, quote, cfg, moment)
     if moved:
         _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=moved)
@@ -1194,7 +1195,7 @@ def submit_confirmed_draft(
         _maybe_cancel_preview(broker, client, draft.id, preview_id)
         if got_preview is None:
             store.release_submit_claim(draft_id, "whatIf 超时")
-            message = "whatIf 没有返回结果，拒绝提交，避免没看见预防性提示就报单"
+            message = _pmsg("submit.whatif_timeout")
             _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="whatif", params={"draft_id": draft_id}, order_id=preview_id, status="rejected", detail=message)
             return SubmitOutcome(False, "rejected", message, margin="拿不到")
         if got_preview.get("reject"):
@@ -1323,7 +1324,7 @@ def cancel_confirmed_order(
     if ticket_block:
         return SubmitOutcome(False, "rejected", ticket_block)
     if not cfg.trading_enabled:
-        return SubmitOutcome(False, "disabled", "交易开关未打开，拒绝撤单")
+        return SubmitOutcome(False, "disabled", _pmsg("submit.trading_disabled_cancel"))
     if g := paper_account_guard_error(cfg, broker):
         return SubmitOutcome(False, "rejected", g)
     if channel == "panel":
@@ -1490,7 +1491,7 @@ def amend_confirmed_order(
     if ticket_block:
         return SubmitOutcome(False, "rejected", ticket_block)
     if not cfg.trading_enabled:
-        return SubmitOutcome(False, "disabled", "交易开关未打开，拒绝改单")
+        return SubmitOutcome(False, "disabled", _pmsg("submit.trading_disabled_amend"))
     if g := paper_account_guard_error(cfg, broker):
         return SubmitOutcome(False, "rejected", g)
     if channel == "panel":
@@ -1781,7 +1782,7 @@ def preview_what_if_only(
 ) -> SubmitOutcome:
     """旁路异步试算保证金/佣金（whatIf=True），绝不发正式单。"""
     if not cfg.trading_enabled:
-        return SubmitOutcome(False, "disabled", "交易开关未打开，无法向 Gateway 发起 whatIf 试算")
+        return SubmitOutcome(False, "disabled", _pmsg("submit.trading_disabled_whatif"))
     if g := paper_account_guard_error(cfg, broker):
         return SubmitOutcome(False, "rejected", g)
     try:
@@ -1805,17 +1806,10 @@ def preview_what_if_only(
     got = _await_what_if(broker, client, preview_id)
     _maybe_cancel_preview(broker, client, permit.draft_id, preview_id)
     if got is None:
-        return SubmitOutcome(False, "rejected", "whatIf 超时，未返回结果", order_id=preview_id, margin="拿不到")
+        return SubmitOutcome(False, "rejected", _pmsg("submit.whatif_only_timeout"), order_id=preview_id, margin="拿不到")
     if got.get("reject"):
         return SubmitOutcome(False, "rejected", format_ibkr_error_zh(str(got["reject"])), order_id=preview_id, margin=str(got.get("margin") or "拿不到"))
-    return SubmitOutcome(
-        True,
-        "whatif",
-        "试算完成",
-        order_id=preview_id,
-        warnings=format_ibkr_warnings_zh(got.get("warnings") or []),
-        margin=str(got.get("margin") or "拿不到"),
-    )
+    return SubmitOutcome(True, "whatif", "试算完成", order_id=preview_id, warnings=format_ibkr_warnings_zh(got.get("warnings") or []), margin=str(got.get("margin") or "拿不到"))
 
 
 def preview_what_if_detail(

@@ -25,6 +25,7 @@
     return (g && g !== up) ? g : (_TYPE_ZH_MAP[up] || raw);
   }
   function _fmtComm(v) { var s = String(v == null ? "" : v).trim(); return !s ? "--" : (/^[+-]?\d[\d,]*(?:\.\d+)?$/.test(s) ? ("$" + s) : s); }
+  function _m(k, fb) { return (root.DeskGlossary && typeof root.DeskGlossary.msg === "function") ? root.DeskGlossary.msg(k, null, fb) : fb; }
 
   function toast(msg, kind) {
     if (root.DeskCore && root.DeskCore.toast) {
@@ -201,7 +202,7 @@
     var options = opts || {};
     var existingMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
     if (options.aiInitiated && isModalOpen(existingMask)) {
-      toast("当前仍有待核对弹窗未关闭，请先处理当前窗口", "warn");
+      toast(_m("modal.busy_open", "请先处理当前待核对弹窗"), "warn");
       return false;
     }
     if (!options.sheet && options.previewId) {
@@ -210,7 +211,7 @@
         var curMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
         if (loadEpoch !== modalEpoch || (options.aiInitiated && isModalOpen(curMask))) return;
         if (!rec || !rec.ok || !rec.sheet) {
-          toast((rec && rec.message) || "下单预览不存在或已过期", "error");
+          toast((rec && rec.message) || _m("modal.preview_expired", "预览不存在或已过期"), "error");
           return;
         }
         openPreview({
@@ -235,7 +236,7 @@
     var m = ensureMask();
     if (!m) return;
     if (options.aiInitiated && isModalOpen(m)) {
-      toast("当前仍有待核对弹窗未关闭，请先处理当前窗口", "warn");
+      toast(_m("modal.busy_open", "请先处理当前待核对弹窗"), "warn");
       return false;
     }
     var myEpoch = ++modalEpoch;
@@ -265,8 +266,8 @@
     var accMode = String(options.accountMode || sheet.account_mode || "paper").toLowerCase();
     var accModeZh = accMode === "live" ? "实盘" : "模拟盘";
     var paperGuardErr = String(options.paperAccountError || "");
-    var aiBadge = aiMode ? '<div class="ot-ai-badge">由 AI 发起 — 请逐项核对后再确认</div>' : "";
-    var roBanner = isReadonlyMode ? '<div class="ot-ro-banner">只读守护状态：禁止向 IBKR 真实下单</div>' : "";
+    var aiBadge = aiMode ? '<div class="ot-ai-badge">' + esc(_m("modal.ai_badge", "由 AI 发起 — 请核对后确认")) + "</div>" : "";
+    var roBanner = isReadonlyMode ? '<div class="ot-ro-banner">' + esc(_m("modal.readonly_banner", "只读守护状态：禁止真实下单")) + "</div>" : "";
     var guardBanner = paperGuardErr ? '<div class="otack otack-err" style="display:block">' + esc(paperGuardErr) + "</div>" : "";
     var envBadge = '<span class="otenv ' + (accMode === "live" ? "live" : "paper") + '">' + accModeZh + "</span>";
     var submitBlocked = isReadonlyMode || !!paperGuardErr;
@@ -354,7 +355,7 @@
       if ((k === " " || k === "Space" || k === "Enter") && e.target && e.target.closest && e.target.closest('[data-m="ok"],[data-m="ackok"]')) {
         if (e.preventDefault) e.preventDefault();
         if (e.stopPropagation) e.stopPropagation();
-        toast("为防误触，请用鼠标或触控点击确认提交", "warn");
+        toast(_m("modal.mouse_only", "防误触：请用鼠标或触控点击确认提交"), "warn");
       }
     };
     m.onclick = function (e) {
@@ -392,14 +393,14 @@
           m._busy = false;
           b.disabled = false;
           b.textContent = "回票据微调";
-          toast("作废旧预览失败，请关闭弹窗重试", "error");
+          toast(_m("modal.dismiss_failed", "作废旧预览失败，请关闭重试"), "error");
         });
         return;
       }
       if (act !== "ok" && act !== "ackok") return;
       if (e && typeof e.detail === "number" && e.detail === 0) {
         if (e.preventDefault) e.preventDefault();
-        toast("为防键盘误触，请用鼠标或触控点击「确认提交」", "warn");
+        toast(_m("modal.mouse_only", "防误触：请用鼠标或触控点击确认提交"), "warn");
         return;
       }
       m._busy = true;
@@ -428,7 +429,7 @@
           var warnEl = document.getElementById("otAckWarn");
           if (warnEl) {
             warnEl.style.display = "block";
-            warnEl.textContent = out.message || "触发风控确认，请确认已知风险后继续提交";
+            warnEl.textContent = out.message || _m("modal.risk_ack_prompt", "触发风控确认，确认风险后继续提交");
           }
           b.setAttribute("data-m", "ackok");
           b.textContent = "确认继续提交";
@@ -467,7 +468,7 @@
         if (warnBox) {
           warnBox.className = "otack otack-err";
           warnBox.style.display = "block";
-          warnBox.textContent = "提交请求异常或网络中断，请到订单页核对再试";
+          warnBox.textContent = _m("modal.net_unknown", "请求异常，请到订单页核对勿重发");
         }
         toast("提交请求失败", "error");
       });
@@ -904,7 +905,7 @@
     var options = opts || {};
     var existingMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
     if (options.aiInitiated && isModalOpen(existingMask)) {
-      toast("当前仍有待核对弹窗未关闭，请先处理当前窗口", "warn");
+      toast(_m("modal.busy_open", "请先处理当前待核对弹窗"), "warn");
       return false;
     }
     if (!options.sheet && options.previewId) {
@@ -913,7 +914,7 @@
         var curMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
         if (loadEpoch !== modalEpoch || (options.aiInitiated && isModalOpen(curMask))) return;
         if (!rec || !rec.ok || !rec.sheet) {
-          toast((rec && rec.message) || "改撤预览不存在或已过期", "error");
+          toast((rec && rec.message) || _m("modal.action_expired", "改撤预览不存在或已过期"), "error");
           return;
         }
         openActionPreview({
@@ -932,7 +933,7 @@
     var m = ensureMask();
     if (!m) return false;
     if (options.aiInitiated && isModalOpen(m)) {
-      toast("当前仍有待核对弹窗未关闭，请先处理当前窗口", "warn");
+      toast(_m("modal.busy_open", "请先处理当前待核对弹窗"), "warn");
       return false;
     }
 
@@ -959,9 +960,9 @@
     if (isCancel && Array.isArray(sheet.affected_order_ids) && sheet.affected_order_ids.length > 1) {
       kv.push(["整组单号", sheet.affected_order_ids.map(function (id) { return "#" + String(id); }).join("、")]);
     }
-    var aiBadge = aiMode ? '<div class="ot-ai-badge">由 AI 发起 — 既有挂单改撤只读核对</div>' : "";
+    var aiBadge = aiMode ? '<div class="ot-ai-badge">' + esc(_m("modal.ai_action_badge", "由 AI 发起 — 挂单改撤核对")) + "</div>" : "";
     var roBanner = (options.readonly || sheet.readonly)
-      ? '<div class="ot-ro-banner">只读守护状态：提交后仅模拟预检，不会向 IBKR 真实改撤</div>'
+      ? '<div class="ot-ro-banner">' + esc(_m("modal.readonly_action_banner", "只读守护状态：仅模拟预检，不真实改撤")) + "</div>"
       : "";
     var diffHtml = _renderActionDiffHtml(sheet);
     var noteStr = String(sheet.ai_note || "").trim().slice(0, 160);
@@ -1014,7 +1015,7 @@
       if ((k === " " || k === "Space" || k === "Enter") && e.target && e.target.closest && e.target.closest('[data-apv="ok"]')) {
         if (e.preventDefault) e.preventDefault();
         if (e.stopPropagation) e.stopPropagation();
-        toast("为防误触，请用鼠标或触控点击确认", "warn");
+        toast(_m("modal.mouse_only_action", "防误触：请用鼠标或触控点击确认"), "warn");
       }
     };
     m.onclick = function (e) {
@@ -1026,7 +1027,7 @@
       if (!b || b.getAttribute("data-apv") !== "ok" || b.disabled || m._busy || m._commitStarted) return;
       if (e && typeof e.detail === "number" && e.detail === 0) {
         if (e.preventDefault) e.preventDefault();
-        toast("为防键盘误触，请用鼠标或触控点击确认", "warn");
+        toast(_m("modal.mouse_only_action", "防误触：请用鼠标或触控点击确认"), "warn");
         return;
       }
       if (!pid) {
@@ -1046,7 +1047,7 @@
         if (!out || out._status === 0) {
           b.disabled = true;
           b.textContent = "结果待核对";
-          var unkMsg = "请求超时或网络异常，执行结果未知，请刷新订单工作台核对真实挂单，切勿重复点击";
+          var unkMsg = _m("modal.timeout_unknown", "请求超时，结果未知，请刷新订单页核对勿重发");
           var ackEl = document.getElementById("otApvAck");
           if (ackEl) {
             ackEl.style.display = "block";
@@ -1077,7 +1078,7 @@
         m._busy = false;
         b.disabled = true;
         b.textContent = "结果待核对";
-        toast("请求超时或网络异常，结果未知，请刷新订单工作台核对真实挂单，切勿重复点击", "error");
+        toast(_m("modal.timeout_unknown", "请求超时，结果未知，请刷新订单页核对勿重发"), "error");
       });
     };
     return true;

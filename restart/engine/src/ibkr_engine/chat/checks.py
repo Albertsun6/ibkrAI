@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.signal.order_rules import quote_is_fresh
 
 _WEEKDAY = "一二三四五六日"
@@ -160,15 +161,15 @@ def stop_side_error(side: str, stop: float, limit: float, last: float | None) ->
         return "没有现价，不能检查止损在不在正确的一侧。没有草稿。"
     if side == "BUY":
         if stop <= last:
-            return f"买入止损的触发价必须高于现价。现价 {last:g}，你写的触发价 {stop:g}，这张单没有生成。"
+            return _pmsg("ticket.buy_stop_above", stop=f"{stop:g}", last=f"{last:g}")
         if limit < stop:
-            return f"买入止损的限价必须大于或等于触发价。触发价 {stop:g}，限价 {limit:g}，这张单没有生成。"
+            return _pmsg("ticket.buy_stop_lmt", limit=f"{limit:g}", stop=f"{stop:g}")
         return ""
     if side == "SELL":
         if stop >= last:
-            return f"卖出止损的触发价必须低于现价。现价 {last:g}，你写的触发价 {stop:g}，这张单没有生成。"
+            return _pmsg("ticket.sell_stop_below", stop=f"{stop:g}", last=f"{last:g}")
         if limit > stop:
-            return f"卖出止损的限价必须低于或等于触发价。触发价 {stop:g}，限价 {limit:g}，这张单没有生成。"
+            return _pmsg("ticket.sell_stop_lmt", limit=f"{limit:g}", stop=f"{stop:g}")
         return ""
     return "没有方向，不能检查止损。没有草稿。"
 
@@ -254,7 +255,7 @@ def marketable_note(side: str, limit: float, last: float | None) -> str:
     if last is None or last <= 0 or limit <= 0:
         return ""
     if side == "BUY" and limit > last:
-        return "这个限价高于现价，报出后可能马上成交。"
+        return _pmsg("guard.cross_buy")
     if side == "SELL" and limit < last:
-        return "这个限价低于现价，报出后可能马上成交。"
+        return _pmsg("guard.cross_sell")
     return ""

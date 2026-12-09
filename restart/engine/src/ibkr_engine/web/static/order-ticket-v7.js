@@ -306,7 +306,8 @@
       state.maxBusy = false;
       if (!res || !res.ok || !(Number(res.max_qty) > 0)) {
         state.maxActive = false; ctx.render();
-        ctx.toast((res && res.message) || "可用保证金不足，无法测算最多股数", "error");
+        var fb = (root.DeskGlossary && root.DeskGlossary.msg) ? root.DeskGlossary.msg("modal.max_qty_fallback", null, "保证金不足，无法测算最多股数") : "保证金不足，无法测算最多股数";
+        ctx.toast((res && res.message) || fb, "error");
         return;
       }
       state.qty = Math.max(1, Math.round(Number(res.max_qty)));
@@ -315,7 +316,7 @@
       ctx.invalidatePreview(); ctx.render();
       if (res.message) ctx.toast(res.message, "info");
     }).catch(function () {
-      if (!ctx.isDestroyed() && myEpoch === ctx.getEpoch()) { state.maxBusy = false; ctx.render(); ctx.toast("最多股数测算失败", "error"); }
+      if (!ctx.isDestroyed() && myEpoch === ctx.getEpoch()) { state.maxBusy = false; ctx.render(); ctx.toast((root.DeskGlossary && root.DeskGlossary.msg) ? root.DeskGlossary.msg("modal.max_qty_failed", null, "最多股数测算失败") : "最多股数测算失败", "error"); }
     });
   }
 

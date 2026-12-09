@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from ibkr_engine.order_ticket import clean_symbol, estimated_commission
+from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.trading.order_ack import _unwrap_broker, is_real_ibapi_broker
 
 _CONTRACT_LOCKS_GUARD = threading.Lock()
@@ -490,10 +491,10 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     data = dict(raw or {})
     symbol = clean_symbol(data.get("symbol"))
     if not symbol:
-        return {"ok": False, "max_qty": 0, "message": "标的不能为空"}
+        return {"ok": False, "max_qty": 0, "message": _pmsg("max_qty.symbol_empty")}
     sec_type = str(data.get("sec_type") or "STK").strip().upper()
     if sec_type != "STK":
-        return {"ok": False, "max_qty": 0, "message": "「最多」仅支持正股标的"}
+        return {"ok": False, "max_qty": 0, "message": _pmsg("max_qty.stk_only")}
     side_raw = str(data.get("side") or "BUY").strip().upper()
     side = "SELL" if side_raw in {"SELL", "卖", "卖出"} else "BUY"
     order_type = str(data.get("order_type") or "LMT").strip().upper()
@@ -513,7 +514,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     lmt_in = _to_float(data.get("limit_price"))
     ref_px = float(lmt_in) if (lmt_in is not None and lmt_in > 0 and order_type not in {"MKT", "MOC"}) else last_px
     if ref_px <= 0:
-        return {"ok": False, "max_qty": 0, "message": "缺少有效参考价格，无法测算最多股数"}
+        return {"ok": False, "max_qty": 0, "message": _pmsg("max_qty.no_price")}
 
     pos = ticket_position(rt, symbol, sec_type="STK")
     pos_qty = float(getattr(pos, "qty", 0.0) or 0.0) if pos is not None else 0.0
@@ -578,15 +579,12 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
 
         err_kind, err_zh = translate_ibkr_error(err1)
         if flatten_qty > 0 and side == "SELL" and err_kind == "short_restricted":
-            res = {"ok": True, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": True, "message": f"最多可卖出现有 {flatten_qty} 股（{err_zh}）"}
+            res = {"ok": True, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": True, "message": _pmsg("max_qty.short_cap", qty=flatten_qty, reason=err_zh)}
             with _MAX_QTY_CACHE_LOCK:
                 _MAX_QTY_CACHE[cache_key] = (now_m, dict(res))
             return res
-        if flatten_qty > 0:
-            msg = f"最多可平 {flatten_qty} 股（新开仓受限：{err_zh}）"
-        else:
-            msg = f"最多可开 0 股：{err_zh}"
-        return {"ok": True if flatten_qty > 0 else False, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": err_kind == "short_restricted", "message": msg}
+        msg_txt = _pmsg("max_qty.flatten_only", qty=flatten_qty, reason=err_zh) if flatten_qty > 0 else _pmsg("max_qty.zero_open", reason=err_zh)
+        return {"ok": True if flatten_qty > 0 else False, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": err_kind == "short_restricted", "message": msg_txt}
 
     if av1 is not None and avail_at_flat > av1:
         per_share_margin = max(0.01, (avail_at_flat - av1) / float(probe_step))
