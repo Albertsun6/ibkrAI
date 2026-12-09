@@ -261,14 +261,18 @@
     var qtyStr = sheet.qty != null ? String(sheet.qty) : "--";
     var pxStr = String(sheet.price_zh || "--");
     var tifUp = String(sheet.tif || "DAY").toUpperCase();
-    var subParts = [_typeZhShort(sheet.order_type), tifUp];
+    var tifLabel = String(sheet.tif_zh || sheet.tif || "DAY").replace(/\s*·\s*含盘外\s*$/, "");
+    var subParts = [sheet.order_type_zh || _typeZhShort(sheet.order_type) || "限价", tifLabel];
     if (String(sheet.sec_type || "STK").toUpperCase() !== "OPT" && tifUp !== "IOC") {
       subParts.push(sheet.outside_rth ? "含盘外" : "仅盘中");
+    } else if (sheet.outside_rth) {
+      subParts.push("含盘外");
     }
     var amtNum = Number(sheet.notional || 0);
+    var fallbackNotional = sheet.notional_zh ? String(sheet.notional_zh).replace(/\s*USD\s*$/i, "").trim() : "";
     var amtStr = amtNum > 0
       ? ("$" + Math.round(amtNum).toLocaleString("en-US"))
-      : (sheet.notional_zh ? _fmtUsdClean(sheet.notional_zh) : "按成交价");
+      : ((fallbackNotional && fallbackNotional !== "$0.00" && fallbackNotional !== "0.00") ? _fmtUsdClean(fallbackNotional) : "按成交价");
     var heroHtml = '<div class="dlg-hero num">' +
       '<div class="dlg-hero-l">' +
         '<div class="dlg-hero-main">' + esc(qtyStr) + " <span>@</span> " + esc(pxStr) + "</div>" +

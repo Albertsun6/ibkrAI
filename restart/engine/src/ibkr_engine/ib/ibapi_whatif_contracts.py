@@ -52,7 +52,7 @@ class IbapiWhatIfContractsMixin:
             event = self._whatif_events.get(oid)
             if event is None:
                 return False
-            if int(code) >= 2000 and kind != "warning":
+            if (2000 <= int(code) < 10000 and kind != "warning") or kind == "info":
                 return False
             wmap = getattr(self, "_whatif_warnings", None)
             if not isinstance(wmap, dict):
@@ -188,7 +188,7 @@ class IbapiWhatIfContractsMixin:
             if waiter is None:
                 return False
             kind = classify_order_error(int(code), str(message or ""), action=waiter["action"])
-            if int(code) >= 2000 and kind != "warning":
+            if (2000 <= int(code) < 10000 and kind != "warning") or kind == "info":
                 return False
             waiter["errors"].append({"code": int(code), "message": str(message or ""), "kind": kind})
             cond = waiter["cond"]

@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from ibkr_engine.constants import DraftState
+from ibkr_engine.trading.ib_error_zh import format_ibkr_error_zh, format_ibkr_warnings_zh
 
 log = logging.getLogger("ibkr_engine.order_ack")
 
@@ -250,7 +251,7 @@ def finalize_place_ack(
         return result
 
     warnings = _dedupe_warnings(result.get("warnings"), ack.get("warnings"))
-    result["warnings"] = warnings
+    result["warnings"] = format_ibkr_warnings_zh(warnings)
     hard_reject = str(ack.get("hard_reject") or "").strip()
     if hard_reject:
         cur = store.get_draft(draft_id)
@@ -275,7 +276,7 @@ def finalize_place_ack(
         store.audit(actor, "place_ack_reject", detail=f"{draft_id}:oid={order_id}:{hard_reject}")
         result["ok"] = False
         result["status"] = "rejected"
-        result["message"] = f"IBKR 拒单：{hard_reject}"
+        result["message"] = f"IBKR 拒单：{format_ibkr_error_zh(hard_reject, bare=True)}"
         result["ack_state"] = "rejected"
         result["reject_reason"] = hard_reject
         return result
@@ -324,7 +325,7 @@ def finalize_amend_ack(
         return result
 
     warnings = _dedupe_warnings(result.get("warnings"), ack.get("warnings"))
-    result["warnings"] = warnings
+    result["warnings"] = format_ibkr_warnings_zh(warnings)
     hard_reject = str(ack.get("hard_reject") or "").strip()
     cancelled = any(str(err.get("kind") or "") == ERR_KIND_CANCELLED for err in ack.get("errors") or [])
     if hard_reject or cancelled:
@@ -351,7 +352,7 @@ def finalize_amend_ack(
         store.audit(actor, "amend_ack_reject", detail=f"{draft_id}:oid={order_id}:{reason}")
         result["ok"] = False
         result["status"] = "cancelled" if cancelled and not hard_reject else "rejected"
-        result["message"] = reason if cancelled and not hard_reject else f"改单被 IBKR 拒绝：{reason}"
+        result["message"] = reason if cancelled and not hard_reject else f"改单被 IBKR 拒绝：{format_ibkr_error_zh(reason, bare=True)}"
         result["ack_state"] = "rejected"
         return result
 
@@ -412,7 +413,7 @@ def finalize_cancel_ack(
         return result
 
     warnings = _dedupe_warnings(result.get("warnings"), ack.get("warnings"))
-    result["warnings"] = warnings
+    result["warnings"] = format_ibkr_warnings_zh(warnings)
     cancel_fail = str(ack.get("ack_cancel_fail") or "").strip()
     if cancel_fail:
         req_open = getattr(broker, "request_open_orders", None)
@@ -424,7 +425,7 @@ def finalize_cancel_ack(
         store.audit(actor, "cancel_ack_reject", detail=f"{draft_id}:oid={wait_id}:{cancel_fail}")
         result["ok"] = False
         result["status"] = "rejected"
-        result["message"] = f"撤单被 IBKR 拒绝：{cancel_fail}"
+        result["message"] = f"撤单被 IBKR 拒绝：{format_ibkr_error_zh(cancel_fail, bare=True)}"
         result["ack_state"] = "rejected"
         return result
 
