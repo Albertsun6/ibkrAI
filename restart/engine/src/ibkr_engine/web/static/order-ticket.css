@@ -13,21 +13,29 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .trade button { flex: 1; height: var(--trade-h); border: 0; border-radius: var(--trade-r); color: #fff; font-size: var(--trade-fs); font-weight: var(--fw-semibold); letter-spacing: .5px; cursor: pointer; }
 .trade .tbuy { background: var(--c-trade-buy); }
 .trade .tsell { background: var(--c-trade-sell); }
-.trade .tclose { background: rgba(234, 72, 76, .88); }
+.trade .tclose { flex: .92; background: #D97706; color: #fff; }
 .trade .tbuy:hover { background: var(--c-trade-buy-hover); }
-.trade .tsell:hover, .trade .tclose:hover { background: var(--c-trade-sell-hover); }
+.trade .tsell:hover { background: var(--c-trade-sell-hover); }
+.trade .tclose:hover { background: #B45309; }
 .trade button:active { filter: brightness(.92); }
 .trade.sel button:not(.on).tbuy { background: var(--c-trade-buy-soft); color: var(--c-trade-buy); }
 .trade.sel button:not(.on).tsell { background: var(--c-trade-sell-soft); color: var(--c-trade-sell); }
-.trade.sel button:not(.on).tclose { background: var(--c-seg); color: var(--c-text-2); border: 1px solid var(--c-border); }
+.trade.sel button:not(.on).tclose { background: rgba(217, 119, 6, .14); color: var(--c-warn, #D97706); border: 1px solid rgba(217, 119, 6, .34); }
 .trade.sel button:not(.on):hover { filter: brightness(.97); }
-.otqty-lock { display: flex; align-items: center; justify-content: space-between; flex: 1; height: var(--ot-ctl-h); padding: 0 10px; border: 1px solid var(--c-border); border-radius: var(--trade-r); background: var(--c-muted); color: var(--c-text); font-weight: var(--fw-semibold); }
-.otqty-lock small { font-size: 12px; font-weight: var(--fw-regular); color: var(--c-text-2); }
-.otqbtn.allin { border-color: var(--c-brand); color: var(--c-brand); font-weight: var(--fw-semibold); }
-.otqbtn.allin.on { background: var(--c-brand-soft); }
-.tif-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.trade-bar .tbtn.close { border-color: rgba(217, 119, 6, .42); background: rgba(217, 119, 6, .14); color: var(--c-warn, #D97706); }
+.otqty-lock { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; height: var(--ot-ctl-h); padding: 0 10px; border: 1px solid var(--c-border); border-radius: var(--trade-r); background: var(--c-muted); color: var(--c-text); font-weight: var(--fw-semibold); }
+.otqty-lock small { font-size: 11px; font-weight: var(--fw-regular); color: var(--c-text-2); }
+.otqbtn.allin { border-color: rgba(48, 126, 242, .45); color: var(--c-trade-buy); font-weight: var(--fw-semibold); }
+.otqbtn.allin.on { background: var(--c-trade-buy); border-color: var(--c-trade-buy); color: #fff; }
+.otqbtn.allin.sell { border-color: rgba(234, 72, 76, .45); color: var(--c-trade-sell); }
+.otqbtn.allin.sell.on { background: var(--c-trade-sell); border-color: var(--c-trade-sell); color: #fff; }
+.ot-allin-note { margin: 0 0 6px calc(var(--ot-label-w) + 8px); font-size: 12px; line-height: 1.35; color: var(--c-brand); }
+.tif-row { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .tif-row select { flex: 1; min-width: 0; }
-.rth-chk { flex: none; font-size: 13px; }
+.rth-chk { flex: none; display: inline-flex; align-items: center; gap: 5px; height: var(--ot-ctl-h); padding: 0 10px; border: 1px solid var(--c-border); border-radius: var(--trade-r); background: var(--c-seg); color: var(--c-text); font-size: 12px; cursor: pointer; user-select: none; white-space: nowrap; }
+.rth-chk.on { border-color: var(--c-brand); background: var(--c-brand-soft); color: var(--c-brand); font-weight: var(--fw-semibold); }
+.rth-chk.dis { opacity: .42; cursor: not-allowed; }
+.rth-chk input { width: 14px; height: 14px; margin: 0; accent-color: var(--c-brand); }
 .ot { font-size: var(--fs-base); }
 .otpos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 14px 2px; padding: 6px 10px; border-radius: 6px; background: var(--c-seg); color: var(--c-text-2); font-size: 12px; }
 .otpos b { color: var(--c-text); font-weight: var(--fw-medium); margin-right: 4px; }
@@ -87,8 +95,8 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .otacts .otsub { margin-top: 0; flex: 1; }
 .otacts .otprev:disabled, .otacts .otsub:disabled { opacity: .45; cursor: not-allowed; }
 .ot-att-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 0 2px; }
-.ot-att-btn { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; padding: 0 10px; border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-seg); color: var(--c-text); font-size: 13px; cursor: pointer; }
-.ot-att-btn.on { border-color: var(--c-trade-buy); background: var(--c-trade-buy-soft); }
+.ot-att-btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-height: 30px; padding: 0 10px; border: 1px solid var(--c-border); border-radius: var(--trade-r); background: var(--c-seg); color: var(--c-text); font-size: 13px; cursor: pointer; }
+.ot-att-btn.on { border-color: var(--c-trade-buy); background: var(--c-trade-buy-soft); color: var(--c-trade-buy); font-weight: var(--fw-semibold); }
 .ot-att-btn:disabled { opacity: .45; cursor: not-allowed; }
 .ot-att-btn .ot-att-sub { font-size: 11px; color: var(--c-text-3); }
 .ot-att-btn.on .ot-att-sub { color: var(--c-trade-buy); font-weight: var(--fw-medium); }
@@ -113,48 +121,60 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .otsub.tsell:hover, .otok.tsell:hover { background: var(--c-trade-sell-hover); }
 .otmask { position: fixed; inset: 0; z-index: 300; display: none; align-items: center; justify-content: center; background: var(--ot-mask); }
 .otmask.on { display: flex; }
-.otdlg { width: 420px; max-width: calc(100vw - 32px); background: var(--c-bg); border: 1px solid var(--c-border); border-radius: var(--r-md); box-shadow: 0 16px 48px rgba(0, 0, 0, .32); font-size: var(--fs-base); overflow: hidden; }
+.otdlg { width: 448px; max-width: calc(100vw - 24px); background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 10px; box-shadow: 0 20px 56px rgba(0, 0, 0, .52); font-size: var(--fs-base); overflow: hidden; }
 .otdlg.dir-buy { border-top: 4px solid var(--c-trade-buy, #307EF2); }
 .otdlg.dir-sell { border-top: 4px solid var(--c-trade-sell, #EA484C); }
-.otdh { padding: 14px 20px 10px; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.otdh { padding: 16px 20px 10px; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .dlg-hd-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.dlg-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 5px; font-size: 13px; font-weight: var(--fw-semibold); color: #fff; white-space: nowrap; }
+.dlg-hd-r { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.dlg-link { height: 24px; padding: 0 8px; border: 1px solid var(--c-border); border-radius: 4px; background: var(--c-seg); color: var(--c-text-2); font-size: 12px; font-weight: var(--fw-medium); cursor: pointer; white-space: nowrap; }
+.dlg-link:hover { border-color: var(--c-brand); color: var(--c-brand); }
+.dlg-badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 5px; font-size: 13px; font-weight: var(--fw-bold, 700); color: #fff; white-space: nowrap; }
 .dlg-badge.buy { background: var(--c-trade-buy, #307EF2); }
 .dlg-badge.sell { background: var(--c-trade-sell, #EA484C); }
-.dlg-sym { font-size: 18px; font-weight: var(--fw-bold, 700); color: var(--c-text); letter-spacing: .3px; }
+.dlg-sym { font-size: 20px; font-weight: var(--fw-bold, 700); color: var(--c-text); letter-spacing: .3px; }
 .dlg-name { font-size: 13px; font-weight: var(--fw-regular); color: var(--c-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dlg-hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 8px; padding: 12px 14px; border: 1px solid var(--c-border); border-radius: var(--r-md); background: var(--c-seg); }
+.dlg-hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 8px; padding: 14px 16px; border: 1px solid var(--c-border); border-radius: var(--r-md); background: var(--c-head, var(--c-seg)); }
 .dlg-hero-l { display: flex; flex-direction: column; gap: 3px; }
-.dlg-hero-main { font-size: 20px; font-weight: var(--fw-bold, 700); color: var(--c-text); line-height: 1.2; }
-.dlg-hero-main span { font-size: 14px; font-weight: var(--fw-regular); color: var(--c-text-2); margin: 0 2px; }
+.dlg-hero-main { font-size: 22px; font-weight: var(--fw-bold, 700); color: var(--c-text); line-height: 1.15; }
+.dlg-hero-main span { font-size: 15px; font-weight: var(--fw-regular); color: var(--c-text-2); margin: 0 4px; }
 .dlg-hero-sub { font-size: 12px; color: var(--c-text-2); }
 .dlg-hero-r { text-align: right; display: flex; flex-direction: column; gap: 3px; }
-.dlg-hero-amt { font-size: 20px; font-weight: var(--fw-bold, 700); color: var(--c-text); line-height: 1.2; }
+.dlg-hero-amt { font-size: 22px; font-weight: var(--fw-bold, 700); color: var(--c-text); line-height: 1.15; }
+.ot-wi-compact { margin-top: 8px; padding: 8px 11px; border-radius: 6px; border: 1px solid var(--c-border); background: var(--c-seg); font-size: 12px; color: var(--c-text-2); }
+.ot-wi-compact b { color: var(--c-text); font-weight: var(--fw-semibold); }
+.ot-wi-compact-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ot-wi-compact details { margin-top: 6px; }
+.ot-wi-compact details summary { cursor: pointer; font-size: 11px; color: var(--c-text-2); }
 .ot-auto-cancel { margin: 8px 0; padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(217, 119, 6, .45); background: rgba(245, 158, 11, .12); color: var(--c-warn, #d97706); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .ot-auto-cancel-hd { font-weight: var(--fw-semibold); }
 .ot-auto-cancel-item { font-size: 12px; color: var(--c-text); opacity: .9; }
 .otdb { padding: 4px 20px 12px; }
-.otdb > div:not(.dlg-hero):not(.ot-auto-cancel):not(.ot-wi-box):not(.otack):not(.ot-ai-badge):not(.ot-ro-banner):not(.ot-ai-utterance) { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--c-line); }
+.otdb > div:not(.dlg-hero):not(.ot-auto-cancel):not(.ot-wi-box):not(.ot-wi-compact):not(.otack):not(.ot-ai-badge):not(.ot-ro-banner):not(.ot-ai-utterance) { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--c-line); }
 .otdb > div > span:first-child { flex: none; color: var(--c-text-2); }
 .otdb > div > span:last-child { text-align: right; }
 .otdb .cbuy { color: var(--c-trade-buy); }
 .otdb .csell { color: var(--c-trade-sell); }
 .otdf { display: flex; gap: 10px; padding: 10px 20px 18px; align-items: center; }
-.otdf button { height: 42px; border-radius: 6px; font-size: 14px; cursor: pointer; }
-.otdf .otcancel { flex: 1; border: 1px solid var(--c-border); background: var(--c-bg); color: var(--c-text); }
-.otdf .otok { flex: 2.2; height: 46px; font-size: 16px; font-weight: var(--fw-semibold); border: 0; color: #fff; }
-.otcancel:hover { background: var(--c-hover); }
-.ot-ord-sec { margin: 8px 14px 4px; padding-top: 8px; border-top: 1px solid var(--c-line); }
+.otdf button { height: 46px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+.otdf .otcancel { flex: 1; border: 1px solid var(--c-border); background: var(--c-seg); color: var(--c-text-2); font-weight: var(--fw-medium); }
+.otdf .otok { flex: 2.2; height: 46px; font-size: 16px; font-weight: var(--fw-bold, 700); letter-spacing: .4px; border: 0; color: #fff; }
+.otdf .otok.tbuy { box-shadow: 0 4px 14px rgba(48, 126, 242, .36); }
+.otdf .otok.tsell { box-shadow: 0 4px 14px rgba(234, 72, 76, .36); }
+.otdf .otok:disabled { box-shadow: none; }
+.otcancel:hover { background: var(--c-hover); color: var(--c-text); }
+.ot-ord-sec { margin: 8px 14px 8px; padding-top: 8px; border-top: 1px solid var(--c-line); }
 .ot-ord-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 12px; font-weight: var(--fw-semibold); color: var(--c-text-2); }
-.ot-ord-list { max-height: 132px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
-.ot-ord-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-seg); font-size: 12px; }
-.ot-ord-l { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.ot-ord-list { max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.ot-ord-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border: 1px solid var(--c-line); border-radius: var(--trade-r); background: var(--c-seg); font-size: 12px; }
+.ot-ord-l { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
 .ot-ord-side { padding: 1px 5px; border-radius: 3px; font-size: 11px; font-weight: var(--fw-semibold); flex: none; }
 .ot-ord-side.buy { background: var(--c-trade-buy-soft); color: var(--c-trade-buy); }
 .ot-ord-side.sell { background: var(--c-trade-sell-soft); color: var(--c-trade-sell); }
+.ot-ord-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ot-ord-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text); }
-.ot-ord-sub { font-size: 11px; color: var(--c-text-2); }
-.ot-ord-tws { padding: 0 4px; border-radius: 3px; border: 1px solid var(--c-border); background: var(--c-muted); color: var(--c-text-2); font-size: 10px; font-weight: var(--fw-semibold); flex: none; }
+.ot-ord-meta { font-size: 11px; color: var(--c-text-2); }
+.ot-ord-tws { padding: 1px 5px; border-radius: 3px; border: 0; background: rgba(251, 191, 36, .18); color: var(--c-warn, #D97706); font-size: 11px; font-weight: var(--fw-semibold); flex: none; }
 .ot-ord-acts { display: inline-flex; gap: 4px; flex: none; }
 .ot-ord-btn { height: 22px; padding: 0 7px; border: 1px solid var(--c-border); border-radius: 4px; background: var(--c-bg); color: var(--c-text); font-size: 11px; cursor: pointer; }
 .ot-ord-btn:hover { border-color: var(--c-brand); color: var(--c-brand); }
@@ -164,8 +184,8 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .ottoast.on { opacity: 1; }
 .othead { display: flex; align-items: center; gap: 8px; padding: 8px 14px 6px; border-bottom: 1px solid var(--c-line); min-width: 0; }
 .othead-l { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-.otsymin { width: 70px; flex: none; height: 26px; padding: 0 7px; border: 1px solid var(--c-border); border-radius: var(--trade-r); font-size: 13px; font-weight: var(--fw-semibold); text-transform: uppercase; background: var(--c-seg); color: var(--c-text); outline: 0; }
-.otsymin:focus { border-color: var(--c-brand); background: var(--c-bg); }
+.ot input.otsymin, .otsymin { width: 76px; flex: 0 0 76px; height: 28px; padding: 0 8px; border: 1px solid var(--c-border); border-radius: var(--trade-r); font-size: 13px; font-weight: var(--fw-semibold); text-transform: uppercase; background: var(--c-seg); color: var(--c-text); outline: 0; }
+.ot input.otsymin:focus, .otsymin:focus { border-color: var(--c-brand); background: var(--c-bg); }
 .otname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--c-text-2); }
 .otquote { flex: none; display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 13px; }
 .otquote b { font-size: 15px; font-weight: var(--fw-semibold); }
@@ -173,6 +193,7 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .otx { flex: none; width: 24px; height: 24px; border: 0; border-radius: var(--trade-r); background: transparent; color: var(--c-text-2); font-size: 18px; line-height: 22px; text-align: center; cursor: pointer; }
 .otx:hover { background: var(--c-hover); color: var(--c-text); }
 .otbar { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 14px 4px; white-space: nowrap; }
+.otbar-l, .otbar-r { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .otbar .oseg { height: 28px; flex: none; }
 .otbar .oseg button { min-width: 48px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 .otsymtag { flex: none; padding: 2px 6px; border-radius: var(--trade-r); background: var(--c-muted); color: var(--c-text); font-size: 12px; font-weight: var(--fw-semibold); }
@@ -203,7 +224,8 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .otopt .otc { flex-wrap: wrap; gap: 4px 8px; }
 .otsel { flex: 1 1 140px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: var(--fw-semibold); color: var(--c-text); }
 .otamb { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 0; font-size: var(--fs-base); color: var(--c-down); }
-.otqrow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 2px 0 6px; }
+.otqrow { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; padding: 2px 0 6px calc(var(--ot-label-w) + 8px); }
+.otqrow .otqbtn { flex: 1; min-width: 0; height: 26px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; text-align: center; font-size: 12px; }
 .otqinfo { font-size: var(--fs-base); color: var(--c-text-2); margin-right: 4px; }
 .otrisk { border: 1px dashed var(--c-line); border-radius: var(--trade-r); padding: 6px 8px; margin-top: 6px; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-base); background: var(--c-muted); }
 .otrisk > div { display: flex; justify-content: space-between; gap: 8px; }

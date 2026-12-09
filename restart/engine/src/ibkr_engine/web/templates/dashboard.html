@@ -7,10 +7,10 @@
   {% include "theme_boot.html" %}
   <title>{% if initial_page == 'picks' %}选股{% elif initial_page == 'follow' %}关注{% else %}合天 · {{ status.account_mode_zh }}{% endif %}</title>
   <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
-  <link rel="stylesheet" href="/static/app.css">
-  <link rel="stylesheet" href="/static/stock-detail.css">
-  <link rel="stylesheet" href="/static/desk-tokens.css">
-  <link rel="stylesheet" href="/static/desk.css">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/stock-detail.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/desk-tokens.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/desk.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/order-ticket.css?v={{ asset_v() }}">
   <script>
     (function () {
@@ -887,19 +887,19 @@
   <script type="application/json" id="books-executions">{{ snap.executions_today | tojson }}</script>
   <script type="application/json" id="list-rows-picks">{{ lists.picks_cells_json }}</script>
   <script type="application/json" id="desk-boot">{{ desk_boot | tojson }}</script>
-  <script src="/static/page-lifecycle.js"></script>
-  <script src="/static/desk-core.js"></script>
-  <script src="/static/draft-card.js"></script>
-  <script src="/static/order-page.js"></script>
-  <script src="/static/dashboard.js"></script>
+  <script src="/static/page-lifecycle.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-core.js?v={{ asset_v() }}"></script>
+  <script src="/static/draft-card.js?v={{ asset_v() }}"></script>
+  <script src="/static/order-page.js?v={{ asset_v() }}"></script>
+  <script src="/static/dashboard.js?v={{ asset_v() }}"></script>
   <script src="/static/theme.js"></script>
-  <script src="/static/list-table.js"></script>
+  <script src="/static/list-table.js?v={{ asset_v() }}"></script>
   <script src="/static/panel-render.js?v={{ asset_v() }}"></script>
   <script src="/static/status-audit.js?v={{ asset_v() }}"></script>
-  <script src="/static/panel-live.js"></script>
-  <script src="/static/stock-detail.js"></script>
-  <script src="/static/watchlist.js"></script>
-  <script src="/static/news.js"></script>
+  <script src="/static/panel-live.js?v={{ asset_v() }}"></script>
+  <script src="/static/stock-detail.js?v={{ asset_v() }}"></script>
+  <script src="/static/watchlist.js?v={{ asset_v() }}"></script>
+  <script src="/static/news.js?v={{ asset_v() }}"></script>
   <script src="/static/fill-notices.js"></script>
   <script src="/static/order-modal.js?v={{ asset_v() }}"></script>
   <script src="/static/order-hub.js?v={{ asset_v() }}"></script>
@@ -908,24 +908,24 @@
   <script src="/static/desk-range-pricer.js?v={{ asset_v() }}"></script>
   <script src="/static/order-ticket.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-table.js?v={{ asset_v() }}"></script>
-  <script src="/static/desk-books-orders.js"></script>
+  <script src="/static/desk-books-orders.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-books.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-longbridge.js"></script>
-  <script src="/static/ledger.js"></script>
+  <script src="/static/ledger.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
   <script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>
-  <script src="/static/desk-logos.js"></script>
-  <script src="/static/desk-chart.js"></script>
+  <script src="/static/desk-logos.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-chart.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-options.js?v={{ asset_v() }}"></script>
-  <script src="/static/desk-analysis.js"></script>
-  <script src="/static/desk-grid.js"></script>
-  <script src="/static/desk-follow.js"></script>
+  <script src="/static/desk-analysis.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-grid.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-follow.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-detail.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-picks-data.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-nav.js?v={{ asset_v() }}"></script>
-  <script src="/static/desk-cmd.js"></script>
-  <script src="/static/desk-stock-view.js"></script>
+  <script src="/static/desk-cmd.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-stock-view.js?v={{ asset_v() }}"></script>
   <script src="/static/desk.js"></script>
   <script>
     var panelStream = PanelLive.connect({

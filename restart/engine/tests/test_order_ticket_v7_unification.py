@@ -398,10 +398,10 @@ global.fetch = (url, opts) => {
   if (u.indexOf("/api/order-ticket/presets") >= 0) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, presets: { STK: { default_qty: 100, order_type: "LMT", tif: "DAY" }, OPT: { default_qty: 1, order_type: "LMT", tif: "DAY" } } }) });
   if (u.indexOf("/api/order-ticket/max-qty") >= 0) {
     return new Promise((resolve) => {
-      maxQtyResolve = () => resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, max_qty: 1250, flatten_qty: 0, open_qty: 1250, per_share_margin: 22.0, avail_at_flat: 38600, ref_price: 86.35 }) });
+      maxQtyResolve = () => resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, max_qty: 1250, flatten_qty: 0, open_qty: 1250, per_share_margin: 22.0, margin_rate_pct: 25, avail_at_flat: 38600, ref_price: 86.35, hint: "做多保证金 ~25% · 可用 $38,600，最多可买 1250" }) });
     });
   }
-  if (u.indexOf("/api/order-ticket/whatif") >= 0) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, margin_states: {}, warnings: [] }) });
+  if (u.indexOf("/api/order-ticket/whatif") >= 0) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, margin_states: { init_margin: { before: "10,000", change: "+2,500", after: "12,500" }, commission: "1.00 USD" }, warnings: [] }) });
   if (u.indexOf("/api/order-ticket/preview") >= 0) {
     const isFlat = body && body.intent === "flatten";
     return Promise.resolve({
@@ -410,11 +410,11 @@ global.fetch = (url, opts) => {
         ok: true, preview_id: "prv_v7",
         sheet: {
           symbol: "SNDK", name: "SanDisk", side: (body && body.side) || "SELL", intent: (body && body.intent) || "open",
-          direction_zh: isFlat ? "卖出平仓" : "买入", qty: (body && body.qty) || 100, order_type_zh: "限价", price_zh: "86.35",
-          tif: (body && body.tif) || "DAY", outside_rth: !!(body && body.outside_rth), notional: ((body && body.qty) || 100) * 86.35,
-          notional_zh: "51,810 USD",
+          direction_zh: isFlat ? "卖出平仓" : "买入", qty: (body && body.qty) || 100, order_type: "LMT", order_type_zh: "限价", price_zh: "86.25",
+          tif: (body && body.tif) || "DAY", outside_rth: !!(body && body.outside_rth), notional: ((body && body.qty) || 100) * 86.25,
+          notional_zh: "$51,750.00",
           auto_cancel_orders: isFlat ? ctxData.open_orders : [],
-          rows: [["标的", "SanDisk SNDK"], ["数量", "600 股"]],
+          rows: [["标的", "SanDisk SNDK"], ["数量", "600"], ["有效期", "DAY · 含盘外"], ["预估佣金", "$3.00"]],
         },
         canonical_payload: body || {},
       }),
@@ -425,6 +425,7 @@ global.fetch = (url, opts) => {
 document.body.classList.add("desk-body");
 const root = document.createElement("div");
 root.dataset.symbol = "SNDK";
+root.dataset.drawer = "1";
 root.attrs.set("data-order-ticket", "");
 document.body.appendChild(root);
 """ + bundle + r"""
@@ -433,8 +434,9 @@ const q = (s) => document.querySelector(s);
 const qa = (s) => document.querySelectorAll(s);
 (async () => {
   await tick(); await tick();
+  // 0) 抽屉挂载即默认展开，无需二次点买入
+  const openedByDefault = !!q(".otf") && !!q("input[data-f='qty']");
   // 1) 三态方向栏 + 零冗余检查
-  q("[data-o='side'][data-v='buy']").click();
   const hasCloseTab = !!q(".trade .tclose");
   const hasQtyModeBtn = !!q("[data-o='qtymode']");
   const hasOccBanner = !!q(".otpos-occ");
@@ -447,17 +449,19 @@ const qa = (s) => document.querySelectorAll(s);
   const footText = q(".otfoot").textContent;
   const conciseFoot = footText.indexOf("USD") < 0 && footText.indexOf("超额流动") < 0 && footText.indexOf("金额") >= 0 && footText.indexOf("可用") >= 0;
 
-  // 2) ±50 步进
+  // 2) ±50 步进 + 最低 1 点 + 回到 50
   q("[data-o='inc'][data-f='qty']").click();
   const qtyInc = q("input[data-f='qty']").value;
   q("[data-o='dec'][data-f='qty']").click();
   q("[data-o='dec'][data-f='qty']").click();
   q("[data-o='dec'][data-f='qty']").click();
   const qtyFloor = q("input[data-f='qty']").value;
+  q("[data-o='inc'][data-f='qty']").click();
+  const qtyFromFloor = q("input[data-f='qty']").value;
 
-  // 3) 分离式 TIF + 盘外
+  // 3) 分离式 TIF + 盘外胶囊
   const tifVal = q("select[data-f='tif']").value;
-  const rthChecked = !!q("input[data-f='rth']").checked;
+  const rthChecked = !!q("input[data-f='rth']").checked && q(".rth-chk").classList.contains("on");
   const typeSel = q("select[data-f='type']");
   typeSel.value = "MKT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
@@ -465,12 +469,16 @@ const qa = (s) => document.querySelectorAll(s);
   typeSel.value = "LMT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
 
-  // 4) formEpoch 丢弃过期「最多」响应
+  // 4) formEpoch 丢弃过期「最多」响应 + 正常「最多」展示 .ot-allin-note
   q("[data-o='qmax']").click();
   q("[data-o='qset'][data-q='200']").click();
   if (maxQtyResolve) maxQtyResolve();
   await tick(); await tick();
   const qtyAfterStaleMax = q("input[data-f='qty']").value;
+  q("[data-o='qmax']").click();
+  if (maxQtyResolve) maxQtyResolve();
+  await tick(); await tick();
+  const maxHintShown = !!q(".ot-allin-note") && q(".ot-allin-note").textContent.indexOf("1250") >= 0;
 
   // 5) 内嵌挂单 (2) + 行内撤 TWS 手动单弹出 OrderModal
   const ordCount = qa(".ot-ord-row").length;
@@ -480,22 +488,32 @@ const qa = (s) => document.querySelectorAll(s);
   const cancelModalOpen = q("#otMask").classList.contains("on");
   q("#otMask [data-mc='no']").click();
 
-  // 6) 点「平仓」锁死数量 600 + 隐藏快捷档 + 弹出高醒目核对弹窗
+  // 6) 点「平仓」锁死数量 600 + 对手价 86.25 + 隐藏快捷档与附加栏 + 弹出双按钮高醒目核对弹窗
   q("[data-o='close']").click();
-  const flattenLocked = !!q(".otqty-lock") && q("input[data-f='qty']").value === "600" && !q("[data-o='qmax']");
+  const flattenLocked = !!q(".otqty-lock") && q("input[data-f='qty']").value === "600" && q("input[data-f='lmt']").value === "86.25" && !q("[data-o='qmax']") && !q(".ot-att-bar");
   q("[data-o='submit']").click();
   await tick(); await tick();
   const dlg = q("#otMask .otdlg");
   const modalHasDirSell = dlg.classList.contains("dir-sell");
   const modalHasHero = !!q("#otMask .dlg-hero");
   const modalHasAutoCancel = !!q("#otMask .ot-auto-cancel");
+  const modalFooterBtnCount = qa("#otMask .otdf button").length;
+  const modalHasHeaderEdit = !!q("#otMask .otdh [data-m='edit']");
+  const modalNoUsd = q("#otMask .otdb").textContent.indexOf("USD") < 0;
+  const modalNoDupTif = q("#otMask .otdb").innerHTML.indexOf("<span>有效期</span>") < 0;
   const modalOkText = q("#otMask [data-m='ok']").textContent.trim();
+  q("#otMask [data-m='no']").click();
+
+  // 7) 从「平仓」切回「买入」，数量自动恢复默认 100
+  q("[data-o='side'][data-v='buy']").click();
+  const qtyResetAfterFlat = q("input[data-f='qty']").value;
 
   process.stdout.write(JSON.stringify({
-    hasCloseTab, hasQtyModeBtn, hasOccBanner, noBilingualType, presets, stkQuoteLabels,
-    noAttSub, conciseFoot, qtyInc, qtyFloor, tifVal, rthChecked, rthDisabledOnMkt,
-    qtyAfterStaleMax, ordCount, hasTwsTag, cancelModalOpen, flattenLocked,
-    modalHasDirSell, modalHasHero, modalHasAutoCancel, modalOkText,
+    openedByDefault, hasCloseTab, hasQtyModeBtn, hasOccBanner, noBilingualType, presets, stkQuoteLabels,
+    noAttSub, conciseFoot, qtyInc, qtyFloor, qtyFromFloor, tifVal, rthChecked, rthDisabledOnMkt,
+    qtyAfterStaleMax, maxHintShown, ordCount, hasTwsTag, cancelModalOpen, flattenLocked,
+    modalHasDirSell, modalHasHero, modalHasAutoCancel, modalFooterBtnCount, modalHasHeaderEdit,
+    modalNoUsd, modalNoDupTif, modalOkText, qtyResetAfterFlat,
   }));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -505,6 +523,7 @@ const qa = (s) => document.querySelectorAll(s);
     assert proc.returncode == 0, proc.stderr or proc.stdout
     out = json.loads(proc.stdout)
     assert out == {
+        "openedByDefault": True,
         "hasCloseTab": True,
         "hasQtyModeBtn": False,
         "hasOccBanner": False,
@@ -515,10 +534,12 @@ const qa = (s) => document.querySelectorAll(s);
         "conciseFoot": True,
         "qtyInc": "150",
         "qtyFloor": "1",
+        "qtyFromFloor": "50",
         "tifVal": "DAY",
         "rthChecked": True,
         "rthDisabledOnMkt": True,
         "qtyAfterStaleMax": "200",
+        "maxHintShown": True,
         "ordCount": 2,
         "hasTwsTag": True,
         "cancelModalOpen": True,
@@ -526,5 +547,41 @@ const qa = (s) => document.querySelectorAll(s);
         "modalHasDirSell": True,
         "modalHasHero": True,
         "modalHasAutoCancel": True,
+        "modalFooterBtnCount": 2,
+        "modalHasHeaderEdit": True,
+        "modalNoUsd": True,
+        "modalNoDupTif": True,
         "modalOkText": "自动全撤并平仓",
+        "qtyResetAfterFlat": "100",
     }
+
+
+def test_order_ticket_sheet_zero_redundancy_and_orphan_engine_cancel(engine, fake):
+    """核对单禁止中英叠词与 USD/股后缀；无草稿本引擎挂单同样可经一次性令牌安全撤单。"""
+    from datetime import datetime
+    from ibkr_engine.order_ticket import ET, TicketMarket, _TYPE_ZH, prepare_ticket
+    from ibkr_engine.trading.flatten_max import confirm_manual_order_cancel, issue_manual_cancel_token
+
+    assert _TYPE_ZH["LMT"] == "限价"
+    assert _TYPE_ZH["STP LMT"] == "止损限价"
+    prepared, err = prepare_ticket(
+        {"symbol": "SNDK", "side": "BUY", "qty": 100, "order_type": "LMT", "limit_price": 86.25, "tif": "DAY", "outside_rth": True},
+        TicketMarket(name="闪迪", last=86.35, bid=86.25, ask=86.40, con_id=123),
+        now=datetime(2026, 6, 1, 10, 0, tzinfo=ET),
+    )
+    assert err == "" and prepared is not None
+    assert prepared.sheet["order_type_zh"] == "限价"
+    assert prepared.sheet["notional_zh"].startswith("$") and "USD" not in prepared.sheet["notional_zh"]
+    assert prepared.sheet["commission_zh"].startswith("$") and "USD" not in prepared.sheet["commission_zh"]
+    rows_map = dict(prepared.sheet["rows"])
+    assert rows_map["数量"] == "100"
+    assert "USD" not in rows_map["预估金额"] and "USD" not in rows_map["预估佣金"]
+
+    fake.set_positions([Position("AAPL", 265598, qty=600.0, avg_cost=180.0, market_price=190.0)])
+    fake.inject_open_order(ObservedOrder(ib_order_id=9001, perm_id=19001, client_id=engine.cfg.ib_client_id, symbol="AAPL", side="SELL", qty=400, filled=0, remaining=400, order_type="LMT", limit_price=195.0, tif="GTC", status="Submitted", con_id=265598, sec_type="STK"))
+    gw = _arm_v7(engine, fake)
+    tok, terr = issue_manual_cancel_token(engine, 19001, actor="panel")
+    assert terr == "" and tok
+    res = confirm_manual_order_cancel(engine, 19001, token=tok, actor="panel")
+    assert res["ok"] is True
+    assert any(c[0] == "cancel" and c[1] == 9001 for c in gw.calls)

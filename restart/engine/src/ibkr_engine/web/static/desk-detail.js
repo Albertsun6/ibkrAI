@@ -488,7 +488,7 @@
       ? holdingOrPositions
       : computeHolding(sym, holdingOrPositions);
     var extra = h && h.hasAny
-      ? '<button type="button" class="tbtn sub" data-trade-drawer="close" data-trade-sym="' + esc(sym) + '">平仓</button>'
+      ? '<button type="button" class="tbtn sub close" data-trade-drawer="close" data-trade-sym="' + esc(sym) + '">平仓</button>'
         + '<button type="button" class="tbtn sub" data-trade-drawer="oca" data-trade-sym="' + esc(sym) + '">止盈止损</button>'
       : "";
     return '<div class="trade-bar" data-trade-bar="' + esc(sym) + '">'
@@ -548,6 +548,15 @@
           }
         };
       }
+    }
+    var hBuy = computeHolding(sym, positions);
+    if (Math.abs(hBuy.stkQty) > 1e-9) {
+      return {
+        symbol: sym,
+        secType: "STK",
+        action: act,
+        position: { qty: hBuy.stkQty, avg: hBuy.stkAvg || 0, pnl: hBuy.stkPnl, sec_type: "STK", multiplier: 1 }
+      };
     }
     return { symbol: sym, secType: "STK", action: act };
   }

@@ -358,64 +358,60 @@ def orchestrate_flatten_pre_submit(
 
 
 def issue_manual_cancel_token(rt: Any, perm_id: int, *, actor: str = "panel") -> tuple[str, str]:
-    """为单笔 clientId=0 TWS 手动单签发一次性面板撤单确认令牌（60s TTL）。"""
+    """为单笔 TWS 手动单（clientId=0）或无草稿本引擎挂单签发一次性面板撤单确认令牌（60s TTL）。"""
     pid = int(perm_id or 0)
     if pid <= 0:
-        return "", "无效的手动单 permId"
+        return "", "无效的挂单标识"
     try:
         orders = list(rt.broker.open_orders() or [])
     except Exception:
         orders = []
+    engine_cid = int(getattr(rt.cfg, "ib_client_id", 0) or 0)
     target = next((o for o in orders if int(getattr(o, "perm_id", 0) or 0) == pid), None)
     if target is None:
-        return "", "未在活动挂单中找到该手动单"
-    if int(getattr(target, "client_id", 0) or 0) != 0:
-        return "", f"该挂单归属 clientId={getattr(target, 'client_id', '')}，非 TWS 手动单（clientId=0）"
+        target = next((o for o in orders if int(getattr(o, "client_id", 0) or 0) == engine_cid and int(getattr(o, "ib_order_id", 0) or 0) == pid), None)
+    if target is None:
+        return "", "未在活动挂单中找到该委托"
+    cid = int(getattr(target, "client_id", 0) or 0)
+    oid = int(getattr(target, "ib_order_id", 0) or 0)
+    if cid == 0:
+        owner_kind = "manual_client0"
+    elif cid == engine_cid and oid > 0:
+        owner_kind = "engine"
+    else:
+        return "", f"该挂单归属 clientId={cid}，非 TWS 手动单（clientId=0）或本引擎挂单"
     now_m = time.monotonic()
     tok = secrets.token_urlsafe(24)
     with _MANUAL_TOKENS_LOCK:
         dead = [k for k, v in _MANUAL_TOKENS.items() if now_m > float(v["exp"])]
         for k in dead:
             _MANUAL_TOKENS.pop(k, None)
-        _MANUAL_TOKENS[tok] = {
-            "perm_id": pid,
-            "con_id": int(getattr(target, "con_id", 0) or 0),
-            "symbol": clean_symbol(getattr(target, "symbol", "") or ""),
-            "actor": actor or "panel",
-            "exp": now_m + _MANUAL_TOKEN_TTL_SEC,
-        }
+        _MANUAL_TOKENS[tok] = {"perm_id": pid, "ib_order_id": oid, "order_ref": str(getattr(target, "order_ref", "") or ""), "owner_kind": owner_kind, "con_id": int(getattr(target, "con_id", 0) or 0), "symbol": clean_symbol(getattr(target, "symbol", "") or ""), "actor": actor or "panel", "exp": now_m + _MANUAL_TOKEN_TTL_SEC}
     return tok, ""
 
 
 def confirm_manual_order_cancel(rt: Any, perm_id: int, *, token: str, actor: str = "panel") -> dict[str, Any]:
-    """消费一次性令牌并执行单笔 clientId=0 TWS 手动单精准绑定代撤。"""
+    """消费一次性令牌并执行单笔 TWS 手动单或无草稿本引擎挂单精准撤单。"""
     from ibkr_engine.trading.submit import execute_panel_bind_cancel
 
     pid = int(perm_id or 0)
     tok = str(token or "").strip()
     if pid <= 0 or not tok:
-        return {"ok": False, "message": "缺少有效的 permId 或一次性确认令牌", "status_code": 400}
+        return {"ok": False, "message": "缺少有效的挂单标识或一次性确认令牌", "status_code": 400}
     now_m = time.monotonic()
     with _MANUAL_TOKENS_LOCK:
         rec = _MANUAL_TOKENS.pop(tok, None)
     if rec is None or now_m > float(rec["exp"]) or int(rec["perm_id"]) != pid:
-        return {"ok": False, "message": "手动单撤单令牌无效或已过期，请重新打开确认窗", "status_code": 400}
+        return {"ok": False, "message": "撤单令牌无效或已过期，请重新打开确认窗", "status_code": 400}
+    is_eng = rec.get("owner_kind") == "engine"
+    eng_targets = [(int(rec["ib_order_id"]), str(rec.get("order_ref") or f"manual:{pid}"))] if is_eng else []
+    man_ids = [] if is_eng else [pid]
     lk = _contract_lock(str(getattr(rt.cfg, "account_mode", "paper")), int(rec["con_id"]), str(rec["symbol"]))
     with lk:
-        res = execute_panel_bind_cancel(
-            rt.store,
-            rt.cfg,
-            rt.order_client or rt.broker,
-            book=rt.broker,
-            draft_id=f"manual:{pid}",
-            actor=actor or "panel",
-            target_con_id=int(rec["con_id"]),
-            engine_targets=[],
-            manual_perm_ids=[pid],
-        )
+        res = execute_panel_bind_cancel(rt.store, rt.cfg, rt.order_client or rt.broker, book=rt.broker, draft_id=f"manual:{pid}", actor=actor or "panel", target_con_id=int(rec["con_id"]), engine_targets=eng_targets, manual_perm_ids=man_ids)
         if not res.get("ok"):
-            return {"ok": False, "message": str(res.get("message") or "TWS 手动单撤单失败"), "status_code": 409}
-        return {"ok": True, "status": "cancelled", "message": f"已绑定并撤销 TWS 手动单 #{pid}"}
+            return {"ok": False, "message": str(res.get("message") or "撤单失败"), "status_code": 409}
+        return {"ok": True, "status": "cancelled", "message": f"已提交撤单 #{rec['ib_order_id']}" if is_eng else f"已绑定并撤销 TWS 手动单 #{pid}"}
 
 
 def _to_float(val: Any) -> float | None:
@@ -575,11 +571,11 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
             ok1, av1, err1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, actor=actor)
     if not ok1:
         if flatten_qty > 0 and side == "SELL":
-            res = {"ok": True, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": True, "message": f"该标的当前卖空受限（{err1}），最多可卖出现有 {flatten_qty} 股多头"}
+            res = {"ok": True, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "margin_rate_pct": 0, "pending_same_qty": 0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": True, "hint": f"卖空受限 · 最多可平现有多头 {flatten_qty}", "message": f"该标的当前卖空受限（{err1}），最多可卖出现有 {flatten_qty} 多头"}
             with _MAX_QTY_CACHE_LOCK:
                 _MAX_QTY_CACHE[cache_key] = (now_m, dict(res))
             return res
-        return {"ok": True if flatten_qty > 0 else False, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": side == "SELL", "message": f"保证金不足或试算被拒：{err1}"}
+        return {"ok": True if flatten_qty > 0 else False, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "margin_rate_pct": 0, "pending_same_qty": 0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": side == "SELL", "hint": "", "message": f"保证金不足或试算被拒：{err1}"}
 
     if av1 is not None and avail_at_flat > av1:
         per_share_margin = max(0.01, (avail_at_flat - av1) / float(probe_step))
@@ -621,23 +617,19 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
                 open_qty = max(0, int(math.floor(est_open * 0.95)))
 
     max_qty = flatten_qty + open_qty
+    margin_rate_pct = max(1, min(100, int(round((per_share_margin / ref_px) * 100)))) if (per_share_margin > 0 and ref_px > 0) else 0
+    pending_same_qty = int(round(sum(float(x.get("qty") or 0) for x in collect_contract_open_orders(rt, symbol=symbol, sec_type="STK", con_id=con_id) if x.get("side") == side)))
     msg = ""
     if max_qty <= 0:
         msg = "当前可用资金不足，最大可下单股数为 0"
+        hint = msg
     elif flatten_qty > 0 and open_qty > 0:
         msg = f"含平仓 {flatten_qty} + 新开 {open_qty}"
-    res = {
-        "ok": True,
-        "max_qty": int(max_qty),
-        "flatten_qty": int(flatten_qty),
-        "open_qty": int(open_qty),
-        "per_share_margin": round(per_share_margin, 4),
-        "avail_at_flat": round(avail_at_flat, 2),
-        "ref_price": round(ref_px, 4),
-        "safety_buffer_pct": buf_pct,
-        "short_restricted": False,
-        "message": msg,
-    }
+        hint = f"{'做空' if side == 'SELL' else '做多'}保证金 ~{margin_rate_pct}% · 含{'平多' if side == 'SELL' else '平空'} {flatten_qty} + 新开 {open_qty}，最多 {max_qty}"
+    else:
+        pend_tail = f"（含在途 {pending_same_qty}）" if pending_same_qty > 0 else ""
+        hint = f"{'做多' if side == 'BUY' else '做空'}保证金 ~{margin_rate_pct}% · 可用 ${avail_funds:,.0f}{pend_tail}，最多可{'买' if side == 'BUY' else '卖'} {max_qty}"
+    res = {"ok": True, "max_qty": int(max_qty), "flatten_qty": int(flatten_qty), "open_qty": int(open_qty), "per_share_margin": round(per_share_margin, 4), "margin_rate_pct": margin_rate_pct, "pending_same_qty": pending_same_qty, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": False, "hint": hint, "message": msg}
     with _MAX_QTY_CACHE_LOCK:
         if len(_MAX_QTY_CACHE) > 64:
             _MAX_QTY_CACHE.clear()

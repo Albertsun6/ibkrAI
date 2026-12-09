@@ -125,6 +125,14 @@
       var act = cleanSym(root.DeskPanel.activeSymbol());
       if (act) return act;
     }
+    if (root.DeskBooks && typeof root.DeskBooks.positions === "function") {
+      var list = root.DeskBooks.positions() || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && !list[i].is_locked_grant && cleanSym(list[i].symbol)) {
+          return cleanSym(list[i].symbol);
+        }
+      }
+    }
     return "";
   }
 
