@@ -507,6 +507,7 @@
         if (body.excess_liquidity != null) state.excessLiquidity = Number(body.excess_liquidity || 0);
         if (body.buying_power != null) state.buyingPower = Number(body.buying_power || 0);
         if ("available_funds" in body) state.availableFunds = body.available_funds != null ? Number(body.available_funds) : null;
+        if (body.prompt_overrides && window.DeskGlossary && window.DeskGlossary.setPromptOverrides) window.DeskGlossary.setPromptOverrides(body.prompt_overrides);
         const h = optHelper();
         if (h && h.applyOptContextNonDestructive) h.applyOptContextNonDestructive(state, body);
         if (quiet) {

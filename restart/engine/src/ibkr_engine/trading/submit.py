@@ -23,7 +23,7 @@ from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.risk import check_risk
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.state_machine import EngineStore, _parse_ts
-from ibkr_engine.trading.ib_error_zh import format_ibkr_error_zh, format_ibkr_warnings_zh
+from ibkr_engine.trading.ib_error_zh import format_ibkr_error_zh, format_ibkr_warnings_zh, translate_ibkr_error
 from ibkr_engine.trading.order_ack import arm_order_ack, disarm_order_ack, paper_account_guard_error, paper_non_live_quote_allowed
 from ibkr_engine.trading.order_checks import (
     DONE_ORDER_STATUS, NON_AMENDABLE_TYPES, book_orders_strict, bracket_cancel_plan,
@@ -1808,7 +1808,8 @@ def preview_what_if_only(
     if got is None:
         return SubmitOutcome(False, "rejected", _pmsg("submit.whatif_only_timeout"), order_id=preview_id, margin="拿不到")
     if got.get("reject"):
-        return SubmitOutcome(False, "rejected", format_ibkr_error_zh(str(got["reject"])), order_id=preview_id, margin=str(got.get("margin") or "拿不到"))
+        ekind, ezh = translate_ibkr_error(str(got["reject"]))
+        return SubmitOutcome(False, "rejected", ezh, order_id=preview_id, margin=str(got.get("margin") or "拿不到"), meta={"err_kind": ekind})
     return SubmitOutcome(True, "whatif", "试算完成", order_id=preview_id, warnings=format_ibkr_warnings_zh(got.get("warnings") or []), margin=str(got.get("margin") or "拿不到"))
 
 

@@ -456,7 +456,7 @@ def _probe_whatif(
     tif: str,
     outside_rth: bool,
     actor: str,
-) -> tuple[bool, float | None, str]:
+) -> tuple[bool, float | None, str, str]:
     from ibkr_engine.trading.submit import preview_what_if_detail
 
     draft = SimpleNamespace(
@@ -479,9 +479,10 @@ def _probe_whatif(
     )
     out, states = preview_what_if_detail(rt.store, rt.cfg, rt.order_client or rt.broker, draft, actor=actor)
     if not out.ok:
-        return False, None, str(out.message or "What-If 试算被拒")
+        ekind = str((out.meta or {}).get("err_kind") or "")
+        return False, None, str(out.message or "What-If 试算被拒"), ekind
     avail_after = _avail_after_from_states(states, 0.0)
-    return True, avail_after, ""
+    return True, avail_after, "", ""
 
 
 def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel") -> dict[str, Any]:
@@ -539,7 +540,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     # 1) 基准可用资金：跨零轴先探测平仓腿释放后的真实可用资金
     avail_at_flat = avail_funds
     if flatten_qty > 0:
-        ok0, av0, _err0 = _probe_whatif(
+        ok0, av0, _err0, _k0 = _probe_whatif(
             rt,
             symbol=symbol,
             con_id=con_id,
@@ -557,7 +558,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
 
     # 2) 探测新开仓边际保证金（flatten_qty + probe_step）
     probe_step = max(1, min(100, int(max(1.0, avail_at_flat) / max(ref_px * 0.25, 1.0))))
-    ok1, av1, err1 = _probe_whatif(
+    ok1, av1, err1, kind1 = _probe_whatif(
         rt,
         symbol=symbol,
         con_id=con_id,
@@ -573,11 +574,12 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     if not ok1:
         if probe_step > 1:
             probe_step = 1
-            ok1, av1, err1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, actor=actor)
+            ok1, av1, err1, kind1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, actor=actor)
     if not ok1:
         from ibkr_engine.trading.ib_error_zh import translate_ibkr_error
 
-        err_kind, err_zh = translate_ibkr_error(err1)
+        t_kind, err_zh = translate_ibkr_error(err1)
+        err_kind = kind1 or t_kind
         if flatten_qty > 0 and side == "SELL" and err_kind == "short_restricted":
             res = {"ok": True, "max_qty": flatten_qty, "flatten_qty": flatten_qty, "open_qty": 0, "per_share_margin": 0.0, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": True, "message": _pmsg("max_qty.short_cap", qty=flatten_qty, reason=err_zh)}
             with _MAX_QTY_CACHE_LOCK:
@@ -603,7 +605,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     # 3) 整单最终核验（Call 3）
     open_qty = est_open
     if est_open > 0:
-        ok2, av2, _err2 = _probe_whatif(
+        ok2, av2, _err2, _k2 = _probe_whatif(
             rt,
             symbol=symbol,
             con_id=con_id,

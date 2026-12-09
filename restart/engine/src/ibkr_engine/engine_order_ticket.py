@@ -145,6 +145,8 @@ def order_ticket_status(rt: Any) -> dict:
     bp = extra.get("BuyingPower")
     af = extra.get("AvailableFunds")
     body = catalog()
+    from ibkr_engine.prompts import get_frontend_prompt_overrides
+
     body.update(
         {
             "ok": True,
@@ -161,6 +163,7 @@ def order_ticket_status(rt: Any) -> dict:
             "excess_liquidity": float(getattr(pnl, "excess_liquidity", 0.0) or 0.0) if pnl is not None else 0.0,
             "buying_power": float(bp or 0.0) if bp not in (None, "") else 0.0,
             "available_funds": float(af) if af not in (None, "") else None,
+            "prompt_overrides": get_frontend_prompt_overrides(rt.cfg.data_dir),
         }
     )
     return body

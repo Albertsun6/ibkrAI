@@ -214,6 +214,7 @@
           toast((rec && rec.message) || _m("modal.preview_expired", "预览不存在或已过期"), "error");
           return;
         }
+        if (rec.prompt_overrides && root.DeskGlossary && root.DeskGlossary.setPromptOverrides) root.DeskGlossary.setPromptOverrides(rec.prompt_overrides);
         openPreview({
           sheet: rec.sheet,
           payload: Object.assign({}, rec.canonical_payload || {}, { preview_id: rec.preview_id, ai_initiated: !!rec.ai_initiated, source: rec.source || (rec.ai_initiated ? "ai_preview" : "ticket") }),
@@ -917,6 +918,7 @@
           toast((rec && rec.message) || _m("modal.action_expired", "改撤预览不存在或已过期"), "error");
           return;
         }
+        if (rec.prompt_overrides && root.DeskGlossary && root.DeskGlossary.setPromptOverrides) root.DeskGlossary.setPromptOverrides(rec.prompt_overrides);
         openActionPreview({
           sheet: rec.sheet,
           previewId: rec.preview_id,

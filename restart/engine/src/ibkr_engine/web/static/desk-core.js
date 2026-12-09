@@ -789,6 +789,7 @@
     return s;
   }
 
+  var PROMPT_OVERRIDES = {};
   var glossaryApi = {
     hash: String(GLOSSARY_DATA.hash || ""),
     t: function (key, fb) { return _gTerm(key, fb, false); },
@@ -812,11 +813,25 @@
     tif: function (code) {
       return _gMapLookup(GLOSSARY_DATA.tif, code, "upper");
     },
+    setPromptOverrides: function (map) {
+      var next = {};
+      var base = GLOSSARY_DATA.prompts || {};
+      if (map && typeof map === "object") {
+        Object.keys(map).forEach(function (k) {
+          if (Object.prototype.hasOwnProperty.call(base, k) && typeof map[k] === "string" && map[k].trim()) {
+            next[k] = map[k].trim();
+          }
+        });
+      }
+      PROMPT_OVERRIDES = next;
+    },
     msg: function (key, params, fb) {
       var k = String(key == null ? "" : key).trim();
-      var tpl = (k && GLOSSARY_DATA.prompts && Object.prototype.hasOwnProperty.call(GLOSSARY_DATA.prompts, k))
-        ? String(GLOSSARY_DATA.prompts[k])
-        : (fb != null ? String(fb) : k);
+      var tpl = (k && Object.prototype.hasOwnProperty.call(PROMPT_OVERRIDES, k))
+        ? String(PROMPT_OVERRIDES[k])
+        : ((k && GLOSSARY_DATA.prompts && Object.prototype.hasOwnProperty.call(GLOSSARY_DATA.prompts, k))
+          ? String(GLOSSARY_DATA.prompts[k])
+          : (fb != null ? String(fb) : k));
       if (!params || typeof params !== "object") return tpl;
       return tpl.replace(/\{([a-zA-Z0-9_]+)\}/g, function (all, name) {
         return Object.prototype.hasOwnProperty.call(params, name) && params[name] != null ? String(params[name]) : all;

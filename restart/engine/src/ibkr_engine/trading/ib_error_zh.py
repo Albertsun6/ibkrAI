@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
-from ibkr_engine.prompts import msg
+from ibkr_engine.prompts import match_custom_ibkr_rule, msg, record_untranslated_ibkr
 
 _HAS_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _BR_RE = re.compile(r"<\s*br\s*/?\s*>", re.IGNORECASE)
@@ -25,7 +25,8 @@ _SHELL_PREFIX_RE = re.compile(
 
 _EQUITY_MARGIN_RE = re.compile(
     r"equity\s+with\s+loan\s+value\s*\[\s*([+-]?[\d,]+(?:\.\d+)?)\s*([A-Z]{3})?\s*\]\s*"
-    r"must\s+exceed\s+(?:the\s+)?(initial|maintenance)\s+margin\s*\[\s*([+-]?[\d,]+(?:\.\d+)?)\s*([A-Z]{3})?\s*\]",
+    r"must\s+exceed\b[^\[\]]{0,80}?\b(initial|maintenance)\s+margin\b[^\[\]]{0,40}?\["
+    r"\s*([+-]?[\d,]+(?:\.\d+)?)\s*([A-Z]{3})?\s*\]",
     re.IGNORECASE,
 )
 
@@ -91,6 +92,7 @@ def translate_ibkr_error(
     *,
     is_warning: bool = False,
     bare: bool = False,
+    record_inbox: bool = True,
 ) -> tuple[str, str]:
     """将 IBKR 原始拒单或警告转为 `(kind, 中文说明)`；解析异常时兜底返回原文，绝不抛错。"""
     original = str(raw or "").strip()
@@ -113,6 +115,12 @@ def translate_ibkr_error(
             return (_classify_existing_zh(zh_body), zh_body)
 
         low = body.lower()
+
+        # 0. 高优自定义规则（priority=True 显式覆盖内置规则）
+        hi_custom = match_custom_ibkr_rule(code, body, priority_only=True)
+        if hi_custom is not None:
+            ck, czh = hi_custom
+            return (ck, f"{czh}{code_tag}" if (code_tag and f"[#{code}]" not in czh) else czh)
 
         # 1. 初始 / 维持保证金不足（带金额精确提取）
         m_eq = _EQUITY_MARGIN_RE.search(body)
@@ -213,7 +221,13 @@ def translate_ibkr_error(
         if "will not be placed at the exchange until" in low:
             return ("warning", msg("ibkr.queued_until_open", tag=code_tag))
 
-        # 10. 未知英文兜底（区分警告 / 无外壳 / 默认拒单）
+        # 10. 普通自定义包含词规则（内置规则未命中时接管）
+        lo_custom = match_custom_ibkr_rule(code, body, priority_only=False)
+        if lo_custom is not None:
+            ck, czh = lo_custom
+            return (ck, f"{czh}{code_tag}" if (code_tag and f"[#{code}]" not in czh) else czh)
+
+        # 11. 未知英文兜底（区分警告 / 无外壳 / 默认拒单；自动脱敏记入未译收件箱）
         warn_mode = is_warning or (code in {399, 404, 2109, 10349})
         if not stripped:
             if warn_mode:
@@ -222,6 +236,11 @@ def translate_ibkr_error(
                 return ("other", msg("ibkr.reject_bare_inner", tag=code_tag))
             return ("other", msg("ibkr.reject_bare", tag=code_tag))
 
+        if record_inbox:
+            try:
+                record_untranslated_ibkr(code, stripped)
+            except Exception:
+                pass
         if warn_mode:
             return ("warning", msg("ibkr.warn_detail", body=stripped, tag=code_tag))
         if bare:
