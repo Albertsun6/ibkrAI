@@ -83,10 +83,11 @@
     el.className = "ot";
     root.appendChild(el);
 
+    const defaultOpen = root.dataset.drawer === "1" || root.dataset.defaultOpen === "1" || (typeof document !== "undefined" && document.body && document.body.classList && document.body.classList.contains("ot-page"));
     const state = {
       symbol: initialSymbol, name: initialSymbol, secType: "STK",
       last: 0, bid: 0, ask: 0, chg: null, pct: null, position: null, openOrders: [], types: [], tifs: [],
-      open: false, side: "buy", intent: "open", qty: 100, maxActive: false, maxBusy: false, maxCache: null,
+      open: defaultOpen, side: "buy", intent: "open", qty: 100, maxActive: false, maxBusy: false, maxHint: "", maxCache: null,
       type: "LMT", lmt: 0, stp: 0, trailMode: "pct", trailVal: 2, lmtOffset: 0.05,
       tif: "DAY", gtd: "", rth: true, childRth: false, adv: false, tpslOpen: false, slLmtEdit: false,
       tp: false, tpPx: 0, sl: false, slPx: 0, slLmt: 0, slLmtTouched: false,
@@ -281,7 +282,7 @@
     function enterOcaMode(refPx, fromBtn) {
       formEpoch += 1;
       const nextTif = fromBtn ? "GTC" : (state.tif === "IOC" ? "GTC" : (state.tif || "GTC"));
-      Object.assign(state, { open: true, type: "OCA", intent: "oca_tp_sl", maxActive: false, maxBusy: false, maxCache: null, tif: nextTif, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false, adv: false, tpslOpen: true, tp: false, sl: false, rth: state.secType === "STK", ocaTp: true, ocaSl: true, ocaUndOn: false, ocaSlType: "STP LMT" });
+      Object.assign(state, { open: true, type: "OCA", intent: "oca_tp_sl", maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tif: nextTif, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false, adv: false, tpslOpen: true, tp: false, sl: false, rth: state.secType === "STK", ocaTp: true, ocaSl: true, ocaUndOn: false, ocaSlType: "STP LMT" });
       seedOcaPrices(refPx || 0);
       if (state.last > 0) {
         const isCall = state.optRight !== "P";
@@ -294,12 +295,13 @@
       formEpoch += 1;
       const keepRth = state.secType === "STK";
       const nextTif = state.tif === "IOC" ? "DAY" : (state.tif || "DAY");
-      Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", tif: nextTif, rth: keepRth, maxActive: false, maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
+      Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", tif: nextTif, rth: keepRth, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
       if (state.position && state.position.qty) {
         state.side = state.position.qty > 0 ? "sell" : "buy";
         state.qty = asRoll ? Math.max(1, Math.round(availClose() || Math.abs(state.position.qty))) : Math.max(1, Math.round(Math.abs(state.position.qty)));
       }
-      const base = refPx > 0 ? r2(refPx) : r2(state.secType === "OPT" ? (optMid() || state.lmt) : (state.last || state.lmt));
+      const natStk = !asRoll && state.secType === "STK" ? (state.side === "sell" ? (state.bid || state.last) : (state.ask || state.last)) : 0;
+      const base = refPx > 0 ? r2(refPx) : r2(state.secType === "OPT" ? (optMid() || state.lmt) : (natStk || state.last || state.lmt));
       if (base > 0) state.lmt = base;
     }
 
@@ -518,7 +520,7 @@
         if (mode === "default") {
           seedPrices();
           if (state.secType === "OPT" && !(state.lmt > 0)) { const m = optMid(); if (m > 0) state.lmt = m; }
-        } else if (mode === "close") enterCloseMode(state.secType === "OPT" ? (optMid() || state.lmt) : state.last);
+        } else if (mode === "close") enterCloseMode(state.secType === "OPT" ? (optMid() || state.lmt) : 0);
         else if (mode === "oca") enterOcaMode(state.secType === "OPT" ? (optMid() || state.lmt) : state.last, true);
         else if (mode === "roll") enterRollMode(state.secType === "OPT" ? (optMid() || state.lmt) : state.last);
         else if (mode === "none") {
@@ -535,18 +537,12 @@
         const conjSel = i > 0 ? `<select data-f="cconj" data-i="${i}"><option value="and"${row.conj !== "or" ? " selected" : ""}>且</option><option value="or"${row.conj === "or" ? " selected" : ""}>或</option></select>` : "";
         const kindSel = `<select data-f="ck" data-i="${i}">${COND_KINDS.map(([k, lb]) => `<option value="${k}"${row.k === k ? " selected" : ""}>${lb}</option>`).join("")}</select>`;
         const opSel = row.k === "time" ? "" : `<select data-f="cop" data-i="${i}">${COND_OPS.map(([k, lb]) => `<option value="${k}"${row.op === k ? " selected" : ""}>${lb}</option>`).join("")}</select>`;
-        let valHtml;
-        if (row.k === "time") valHtml = `<input class="otime" data-f="cv" data-i="${i}" type="datetime-local" value="${esc(row.v || "")}">`;
-        else {
-          const shown = row.k === "vol" ? String(Math.max(0, Math.round(Number(row.v) || 0))) : f2(row.v);
-          const unit = (row.k === "pct" || row.k === "margin") ? `<span class="otunit">%</span>` : "";
-          valHtml = `<div class="ostep"><button type="button" data-o="cdec" data-i="${i}">−</button><input class="num" data-f="cv" data-i="${i}" value="${esc(shown)}" inputmode="decimal" autocomplete="off"><button type="button" data-o="cinc" data-i="${i}">+</button></div>${unit}`;
-        }
+        const valHtml = row.k === "time"
+          ? `<input class="otime" data-f="cv" data-i="${i}" type="datetime-local" value="${esc(row.v || "")}">`
+          : `<div class="ostep"><button type="button" data-o="cdec" data-i="${i}">−</button><input class="num" data-f="cv" data-i="${i}" value="${esc(row.k === "vol" ? String(Math.max(0, Math.round(Number(row.v) || 0))) : f2(row.v))}" inputmode="decimal" autocomplete="off"><button type="button" data-o="cinc" data-i="${i}">+</button></div>${(row.k === "pct" || row.k === "margin") ? `<span class="otunit">%</span>` : ""}`;
         return `<div class="otcondrow">${conjSel}${kindSel}${opSel}${valHtml}<button type="button" class="otcrm" data-o="rmcond" data-i="${i}">删除</button></div>`;
       }).join("");
-      const opts = !condDis && state.conds.length
-        ? `<div class="otcondopts"><label class="ock"><input type="checkbox" data-f="condCancel"${state.condCancel ? " checked" : ""}>满足撤单</label><label class="ock"><input type="checkbox" data-f="condRth"${state.condIgnoreRth ? " checked" : ""}>含盘外</label></div>`
-        : "";
+      const opts = !condDis && state.conds.length ? `<div class="otcondopts"><label class="ock"><input type="checkbox" data-f="condCancel"${state.condCancel ? " checked" : ""}>满足撤单</label><label class="ock"><input type="checkbox" data-f="condRth"${state.condIgnoreRth ? " checked" : ""}>含盘外</label></div>` : "";
       return `<div class="otconds">${rows}${opts}<button type="button" class="oadd" data-o="addcond"${condDis ? " disabled" : ""}>＋ 添加</button></div>`;
     }
 
@@ -613,7 +609,7 @@
       const envTag = !isDesk && state.accountMode !== "live" ? `<span class="otenv paper">模拟盘</span>` : "";
       const rangeBtn = state.secType === "OPT" ? `<button type="button" class="otvbtn${state.rangeOpen ? " on" : ""}" data-o="rangetoggle">区间选权</button>` : "";
       const topBar = headerHtml()
-        + `<div class="otbar">${envTag}${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">正股</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div>${rangeBtn}<button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="语音下单">🎙</button></div>`;
+        + `<div class="otbar"><div class="otbar-l">${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">正股</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div></div><div class="otbar-r">${envTag}${rangeBtn}<button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="语音下单">🎙</button></div></div>`;
       const voiceBar = state.voiceOpen
         ? `<div class="otvoice"><div class="otvrow"><input class="otvin" data-f="voiceText" value="${esc(state.voiceText)}" placeholder="输入口令或点击麦克风识别" autocomplete="off"><button type="button" class="otvgo" data-o="vparse">解析</button></div>${state.voiceMsg ? `<div class="otvmsg">${esc(state.voiceMsg)}</div>` : ""}</div>`
         : "";
@@ -647,13 +643,19 @@
           if (state.type === "STP LMT" || state.type === "LIT") f += row("触发价", step("stp", f2(state.stp)));
           f += row(state.type === "STP LMT" || state.type === "LIT" ? "限价" : "价格", step("lmt", f2(state.lmt)));
         }
-        if (state.secType === "STK" && h && h.stockPricingQuickBarHtml) f += h.stockPricingQuickBarHtml(state, f2);
+        if (state.secType === "STK") {
+          const qb = (vh && vh.stockPricingQuickBarHtml) || (h && h.stockPricingQuickBarHtml);
+          if (qb) f += qb(state, f2);
+        }
       }
       const qtyCtrl = isFlat
-        ? `<div class="otqty-lock num"><span>${state.qty}</span><small>锁定全仓清场</small><input type="hidden" data-f="qty" value="${state.qty}"></div>`
+        ? `<div class="otqty-lock num"><span>${state.qty}</span><small>已锁全部持仓 · 提交自动全撤挂单</small><input type="hidden" data-f="qty" value="${state.qty}"></div>`
         : step("qty", state.qty);
       f += row(state.secType === "OPT" ? "张数" : "数量", qtyCtrl);
-      if (!isFlat && h && h.qtyPresetsHtml) f += h.qtyPresetsHtml(state);
+      if (!isFlat) {
+        const qp = (vh && vh.qtyPresetsHtml) || (h && h.qtyPresetsHtml);
+        if (qp) f += qp(state);
+      }
       f += vh && vh.tifRthRowHtml
         ? vh.tifRthRowHtml(state, row, isOca, attach && (state.tp || state.sl))
         : (h && h.tifSessionHtml ? h.tifSessionHtml(state, row, isOca, attach && (state.tp || state.sl)) : row("有效期", `<select data-f="tif"><option value="${esc(state.tif)}">${esc(state.tif)}</option></select>`));
@@ -661,7 +663,7 @@
       const canTpSl = !isFlat && (isOca || isCloseDir || attach);
       const tpslActive = !isFlat && (isOca || (attach && (state.tpslOpen || state.tp || state.sl)));
       const condActive = !isFlat && (state.adv || (state.conds && state.conds.length > 0));
-      f += `<div class="ot-att-bar"><button type="button" class="ot-att-btn${tpslActive ? " on" : ""}" data-o="tpslToggle"${canTpSl ? "" : " disabled"}><span>${tpslActive ? "☑" : "☐"} 止盈止损</span></button><button type="button" class="ot-att-btn${condActive ? " on" : ""}" data-o="adv"${isFlat || (isOca && !isCloseDir) ? " disabled" : ""}><span>${condActive ? "☑" : "☐"} 条件${state.conds.length ? ` (${state.conds.length})` : ""}</span></button></div>`;
+      if (!isFlat) f += `<div class="ot-att-bar"><button type="button" class="ot-att-btn${tpslActive ? " on" : ""}" data-o="tpslToggle"${canTpSl ? "" : " disabled"}><span>${tpslActive ? "☑" : "☐"} 止盈止损</span></button><button type="button" class="ot-att-btn${condActive ? " on" : ""}" data-o="adv"${isOca && !isCloseDir ? " disabled" : ""}><span>${condActive ? "☑" : "☐"} 条件${state.conds.length ? ` (${state.conds.length})` : ""}</span></button></div>`;
       if (isOca) {
         const isLongOpt = state.secType === "OPT" && pos && Number(pos.qty) > 0;
         const isCall = state.optRight !== "P";
@@ -690,8 +692,9 @@
       if (!isFlat && state.adv) f += `<div class="ot-att-panel">${condHtml()}</div>`;
       if (h && h.riskSnapshotHtml) f += h.riskSnapshotHtml(state, fMoney);
       const mult = state.secType === "OPT" ? 100 : 1;
-      f += h && h.footerSummaryHtml
-        ? h.footerSummaryHtml(state, fTotalHtml, fMoney, refPrice)
+      const footFn = (vh && vh.footerSummaryHtml) || (h && h.footerSummaryHtml);
+      f += footFn
+        ? footFn(state, fTotalHtml, fMoney, refPrice)
         : `<div class="otfoot num"><span class="otfoot-l">${state.secType === "OPT" ? "权利金" : "金额"} <b data-d="tot">$${fTotalHtml(Math.abs(refPrice() * state.qty * mult), false, "")}</b></span></div>`;
       const wiDis = !!(state.readonly || state.tradingEnabled === false || state.paperAccountError);
       const subDis = !!state.paperAccountError;
@@ -723,8 +726,10 @@
         lbl.textContent = `保护限价 ${f2(sl)} (${Math.abs(sl - sp) < 1e-4 ? "0%" : `${sl >= sp ? "+" : "-"}${pct.toFixed(1)}%`}) ✎`;
       }
       if (el.querySelectorAll) el.querySelectorAll("[data-o='qset']").forEach((btn) => {
-        btn.classList.toggle("on", !btn.disabled && Math.round(Number(state.qty)) === Math.round(Number(btn.dataset.q)));
+        btn.classList.toggle("on", !state.maxActive && !btn.disabled && Math.round(Number(state.qty)) === Math.round(Number(btn.dataset.q)));
       });
+      const mh = el.querySelector("[data-d='max-hint']");
+      if (mh && state.maxHint) mh.textContent = state.maxHint;
     }
 
     function render() {
@@ -862,7 +867,7 @@
       if (!nextSym || nextSym === state.symbol) return;
       formEpoch += 1; invalidatePreview();
       state.symbol = nextSym; state.optExpiry = ""; state.optStrike = 0; state.optConId = 0;
-      state.openOrders = []; state.maxActive = false; state.maxCache = null;
+      state.openOrders = []; state.maxActive = false; state.maxBusy = false; state.maxHint = ""; state.maxCache = null;
       state.rangeDraft = null; state.rangeResult = null;
       clearSymbolQuotes(); notifySymbolChange(state.symbol);
       loadContext({ seedMode: "default" });
@@ -876,7 +881,7 @@
       const action = String(spec.action || "row").toLowerCase();
       const symChanged = nextSym !== state.symbol;
       formEpoch += 1; invalidatePreview();
-      Object.assign(state, { symbol: nextSym, secType: nextSec, open: true, maxActive: false, maxBusy: false, maxCache: null, voiceMsg: "", voiceSource: "ticket", utterance: "" });
+      Object.assign(state, { symbol: nextSym, secType: nextSec, open: true, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, voiceMsg: "", voiceSource: "ticket", utterance: "" });
       if (symChanged) { state.rangeDraft = null; state.rangeResult = null; clearSymbolQuotes(); }
       if (spec.name) state.name = String(spec.name);
       state.position = spec.position ? { qty: Number(spec.position.qty || 0), avg: Number(spec.position.avg || 0), pnl: Number(spec.position.pnl || 0), sec_type: nextSec, multiplier: Number(spec.position.multiplier || (nextSec === "OPT" ? 100 : 1)) } : null;
@@ -938,7 +943,7 @@
         formEpoch += 1; invalidatePreview();
         const next = b.dataset.v === "OPT" ? "OPT" : "STK";
         if (state.secType !== next) {
-          state.secType = next; state.open = true; state.maxActive = false; state.maxBusy = false; state.maxCache = null; applyPresetForSec(next, true);
+          state.secType = next; state.open = true; state.maxActive = false; state.maxBusy = false; state.maxHint = ""; state.maxCache = null; applyPresetForSec(next, true);
           if (next === "OPT") {
             state.rth = false;
             if (!OPT_ALLOWED[state.type]) state.type = "LMT";
@@ -991,15 +996,17 @@
       else if (k === "stkask" && state.ask > 0) { state.lmt = r2(state.ask); if (state.maxActive && v7()) v7().recalcMaxFromPrice(state, refPrice()); }
       else if (k === "stklast" && state.last > 0) { state.lmt = r2(state.last); if (state.maxActive && v7()) v7().recalcMaxFromPrice(state, refPrice()); }
       else if (k === "stkmid" && state.bid > 0 && state.ask > 0) { state.lmt = r2((state.bid + state.ask) / 2); if (state.maxActive && v7()) v7().recalcMaxFromPrice(state, refPrice()); }
-      else if (k === "qset") { formEpoch += 1; state.maxActive = false; state.qty = Math.max(1, Math.round(Number(b.dataset.q || 1))); }
+      else if (k === "qset") { formEpoch += 1; state.maxActive = false; state.maxBusy = false; state.maxHint = ""; state.qty = Math.max(1, Math.round(Number(b.dataset.q || 1))); }
       else if (k === "side") {
         if (state.open && state.side === b.dataset.v && state.type !== "OCA" && state.intent === "open") return;
+        const wasFlat = state.intent === "flatten";
         formEpoch += 1;
-        Object.assign(state, { open: true, intent: "open", side: b.dataset.v, maxActive: false, maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false });
+        Object.assign(state, { open: true, intent: "open", side: b.dataset.v, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false });
+        if (wasFlat) state.qty = Number((state.presets[state.secType] && state.presets[state.secType].default_qty) || (state.secType === "OPT" ? 1 : 100));
         if (state.type === "OCA") state.type = "LMT";
         const sr = state.secType === "OPT" ? (optMid() || state.lmt || 0) : (state.last || state.lmt || 0);
         if (sr > 0) state.stp = Math.max(activeStepSize("stp", sr), r2(sr * (state.side === "buy" ? 1.02 : 0.98)));
-      } else if (k === "close" && state.position) enterCloseMode(state.secType === "OPT" ? (optMid() || state.lmt) : state.last, false);
+      } else if (k === "close" && state.position) enterCloseMode(state.secType === "OPT" ? (optMid() || state.lmt) : 0, false);
       else if (k === "oca" && state.position) enterOcaMode(state.secType === "OPT" ? (optMid() || state.lmt) : state.last);
       else if (k === "roll" && state.secType === "OPT" && state.position) enterRollMode(optMid() || state.lmt);
       else if (k === "rollcancel") state.roll = null;
@@ -1010,8 +1017,8 @@
       else if (k === "dec" || k === "inc") {
         const f = b.dataset.f, d = k === "inc" ? 1 : -1;
         if (f === "qty") {
-          formEpoch += 1; state.maxActive = false;
-          if (state.secType === "STK") state.qty = d > 0 ? state.qty + 50 : (state.qty <= 50 ? 1 : state.qty - 50);
+          formEpoch += 1; state.maxActive = false; state.maxBusy = false; state.maxHint = "";
+          if (state.secType === "STK") state.qty = d > 0 ? (state.qty < 50 ? 50 : state.qty + 50) : (state.qty <= 50 ? 1 : state.qty - 50);
           else state.qty = Math.max(1, state.qty + d);
         } else {
           const sz = activeStepSize(f, state[f]);
@@ -1082,7 +1089,7 @@
       }
       const n = parseFloat(t.value);
       if (isNaN(n)) return;
-      if (f === "qty") { formEpoch += 1; state.maxActive = false; }
+      if (f === "qty") { formEpoch += 1; state.maxActive = false; state.maxBusy = false; state.maxHint = ""; }
       syncNumField(f, n);
       if ((f === "lmt" || f === "stp") && state.maxActive && v7() && v7().recalcMaxFromPrice(state, refPrice())) {
         const qIn = el.querySelector("input[data-f='qty']");

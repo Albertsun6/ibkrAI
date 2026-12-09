@@ -16,7 +16,7 @@
     });
   }
 
-  var _TYPE_ZH_MAP = { LMT: "限价", MKT: "市价", STP: "止损市价", "STP LMT": "止损限价", LIT: "触及限价", MIT: "触及市价", TRAIL: "追踪止损", "TRAIL LIMIT": "追踪止损限价", MOC: "收盘市价", LOC: "收盘限价", OCA: "止盈止损" };
+  var _TYPE_ZH_MAP = { LMT: "限价", MKT: "市价", STP: "止损", "STP LMT": "止损限价", LIT: "触及限价", MIT: "触及市价", TRAIL: "追踪止损", "TRAIL LIMIT": "追踪限价", MOC: "收盘市价", LOC: "收盘限价", OCA: "止盈止损" };
   function _sideZh(s) { var u = String(s || "").trim().toUpperCase(); return u === "BUY" ? "买入" : (u === "SELL" ? "卖出" : (s == null || s === "" ? "--" : String(s))); }
   function _typeZh(t) {
     var raw = String(t || "").trim(), up = raw.toUpperCase();
@@ -28,18 +28,10 @@
   function _m(k, fb) { return (root.DeskGlossary && typeof root.DeskGlossary.msg === "function") ? root.DeskGlossary.msg(k, null, fb) : fb; }
 
   function toast(msg, kind) {
-    if (root.DeskCore && root.DeskCore.toast) {
-      root.DeskCore.toast(msg, kind);
-      return;
-    }
+    if (root.DeskCore && root.DeskCore.toast) { root.DeskCore.toast(msg, kind); return; }
     if (typeof document === "undefined" || !document.body || !msg) return;
     var node = document.getElementById("otToast");
-    if (!node) {
-      node = document.createElement("div");
-      node.id = "otToast";
-      node.className = "ottoast";
-      document.body.appendChild(node);
-    }
+    if (!node) { node = document.createElement("div"); node.id = "otToast"; node.className = "ottoast"; document.body.appendChild(node); }
     node.textContent = String(msg);
     node.classList.add("on");
     clearTimeout(toast._h);
@@ -89,12 +81,7 @@
   function ensureMask() {
     if (typeof document === "undefined" || !document.body) return null;
     var m = document.getElementById(MASK_ID);
-    if (!m) {
-      m = document.createElement("div");
-      m.id = MASK_ID;
-      m.className = "otmask";
-      document.body.appendChild(m);
-    }
+    if (!m) { m = document.createElement("div"); m.id = MASK_ID; m.className = "otmask"; document.body.appendChild(m); }
     return m;
   }
 
@@ -103,51 +90,24 @@
 
   function dismissPendingPreview(m) {
     if (!m || !m.dataset) return;
-    var pid = m.dataset.previewId || "";
-    var apid = m.dataset.actionPreviewId || "";
-    var commitStarted = !!m._commitStarted;
-    delete m.dataset.previewId;
-    delete m.dataset.aiPreviewId;
-    delete m.dataset.actionPreviewId;
-    if (pid) {
-      reqJson("/api/order-ticket/preview-record/" + encodeURIComponent(pid) + "/dismiss", {
-        method: "POST",
-        json: {},
-      }).catch(function () {});
-    }
-    if (apid && !commitStarted) {
-      reqJson("/api/order-ticket/action-preview/" + encodeURIComponent(apid) + "/dismiss", {
-        method: "POST",
-        json: {},
-      }).catch(function () {});
-    }
+    var pid = m.dataset.previewId || "", apid = m.dataset.actionPreviewId || "", commitStarted = !!m._commitStarted;
+    delete m.dataset.previewId; delete m.dataset.aiPreviewId; delete m.dataset.actionPreviewId;
+    if (pid) reqJson("/api/order-ticket/preview-record/" + encodeURIComponent(pid) + "/dismiss", { method: "POST", json: {} }).catch(function () {});
+    if (apid && !commitStarted) reqJson("/api/order-ticket/action-preview/" + encodeURIComponent(apid) + "/dismiss", { method: "POST", json: {} }).catch(function () {});
   }
 
   function close(opts) {
-    modalEpoch += 1;
-    clearTimers();
+    modalEpoch += 1; clearTimers();
     if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(ESC_ID);
     var m = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
     if (!m) return;
     if (opts && opts.dismissPreview) dismissPendingPreview(m);
-    else if (m.dataset) {
-      delete m.dataset.previewId;
-      delete m.dataset.aiPreviewId;
-      delete m.dataset.actionPreviewId;
-    }
-    m.classList.remove("on");
-    m.onclick = null;
-    m._busy = false;
-    m._commitStarted = false;
+    else if (m.dataset) { delete m.dataset.previewId; delete m.dataset.aiPreviewId; delete m.dataset.actionPreviewId; }
+    m.classList.remove("on"); m.onclick = null; m._busy = false; m._commitStarted = false;
   }
 
   function pushEsc(onCancel) {
-    if (root.DeskCore && root.DeskCore.pushEsc) {
-      root.DeskCore.pushEsc(ESC_ID, function () {
-        if (typeof onCancel === "function") onCancel();
-        else close({ dismissPreview: true });
-      });
-    }
+    if (root.DeskCore && root.DeskCore.pushEsc) root.DeskCore.pushEsc(ESC_ID, function () { if (typeof onCancel === "function") onCancel(); else close({ dismissPreview: true }); });
   }
 
   function afterDone(opts, res) {
@@ -157,34 +117,16 @@
   }
 
   function marginStatesHtml(w) {
+    if (root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml) return root.IbkrTicketV7.buildModalWhatIfHtml(w, true);
     var st = w && w.margin_states;
-    if (!st || typeof st !== "object") {
-      var warns = (w && w.warnings && w.warnings.length) ? " · " + w.warnings.join("；") : "";
-      return esc((w && (w.margin || w.message)) || "拿不到") + esc(warns);
-    }
-    var defs = [
-      ["初始保证金", st.init_margin],
-      ["维持保证金", st.maint_margin],
-      ["含贷权益", st.equity_with_loan],
-    ];
-    var trs = "";
-    defs.forEach(function (pair) {
-      var slot = pair[1];
-      if (!slot || typeof slot !== "object") return;
-      trs += "<tr><td>" + esc(pair[0]) + '</td><td class="num">' + esc(slot.before || "--") +
-        '</td><td class="num">' + esc(slot.change || "--") +
-        '</td><td class="num">' + esc(slot.after || "--") + "</td></tr>";
-    });
-    if (!trs) {
-      var warnsFallback = (w && w.warnings && w.warnings.length) ? " · " + w.warnings.join("；") : "";
-      return esc((w && (w.margin || w.message)) || "拿不到") + esc(warnsFallback);
-    }
+    if (!st || typeof st !== "object") return esc((w && (w.margin || w.message)) || "拿不到");
+    var trs = [["初始保证金", st.init_margin], ["维持保证金", st.maint_margin], ["含贷权益", st.equity_with_loan]].map(function (p) {
+      return p[1] && typeof p[1] === "object" ? "<tr><td>" + esc(p[0]) + '</td><td class="num">' + esc(p[1].before || "--") + '</td><td class="num">' + esc(p[1].change || "--") + '</td><td class="num">' + esc(p[1].after || "--") + "</td></tr>" : "";
+    }).join("");
+    if (!trs) return esc((w && (w.margin || w.message)) || "拿不到");
     var comm = st.commission != null ? '<div class="ot-wi-comm">预估佣金 <b class="num">' + esc(_fmtComm(st.commission)) + "</b></div>" : "";
-    var warnHtml = (w && w.warnings && w.warnings.length)
-      ? '<div class="ot-wi-warn">' + esc(w.warnings.join("；")) + "</div>"
-      : "";
-    return '<table class="ot-wi-tbl"><thead><tr><th>保证金项</th><th>前</th><th>变化</th><th>后</th></tr></thead><tbody>' +
-      trs + "</tbody></table>" + comm + warnHtml;
+    var warnHtml = (w && w.warnings && w.warnings.length) ? '<div class="ot-wi-warn">' + esc(w.warnings.join("；")) + "</div>" : "";
+    return '<table class="ot-wi-tbl"><thead><tr><th>保证金项</th><th>前</th><th>变化</th><th>后</th></tr></thead><tbody>' + trs + "</tbody></table>" + comm + warnHtml;
   }
 
   function renderKvRows(rows, isBuy) {
@@ -275,27 +217,34 @@
     var uttBanner = uttText ? '<div class="ot-ai-utterance">指令原话：' + esc(uttText) + "</div>" : "";
     var trialOnly = !!options.previewMode;
     var title = trialOnly ? "保证金与佣金试算（不发单）" : (sheet.intent === "oca_tp_sl" ? "持仓止盈止损确认" : (isBuy ? "买入订单确认" : "卖出订单确认"));
+    var editBtnHtml = !trialOnly && pid && Object.keys(frozenBody).length
+      ? '<button type="button" class="dlg-link" data-m="edit">' + (aiMode ? "微调" : "修改") + "</button>"
+      : "";
     var v7Hero = (root.IbkrTicketV7 && root.IbkrTicketV7.buildModalHeroHtml)
-      ? root.IbkrTicketV7.buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge)
+      ? root.IbkrTicketV7.buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge, editBtnHtml)
       : null;
     var dlgDirCls = v7Hero && v7Hero.dirCls ? (" " + v7Hero.dirCls) : "";
-    var headerHtml = v7Hero ? v7Hero.headerHtml : ('<div class="otdh"><span>' + esc(title) + "</span>" + envBadge + "</div>");
+    var headerHtml = v7Hero ? v7Hero.headerHtml : ('<div class="otdh"><span>' + esc(title) + '</span><div class="dlg-hd-r">' + editBtnHtml + envBadge + "</div></div>");
     var heroHtml = v7Hero ? (v7Hero.heroHtml + v7Hero.autoCancelHtml) : "";
     var canSkipTif = !!(sheet.tif_zh || String(sheet.tif || "DAY").toUpperCase() !== "GTD");
-    var skipKeys = v7Hero && !trialOnly ? { "标的": 1, "方向": 1, "开平": 1, "数量": 1, "类型": 1, "价格": 1, "预估金额": 1, "预估权利金": 1, "有效期": canSkipTif ? 1 : 0 } : null;
+    var skipKeys = v7Hero && !trialOnly ? { "标的": 1, "方向": 1, "开平": 1, "数量": 1, "类型": 1, "价格": 1, "有效期": canSkipTif ? 1 : 0, "预估金额": 1, "预估权利金": 1, "预估佣金": 1, "提示": 1 } : null;
     var filteredRows = skipKeys ? (sheet.rows || []).filter(function (pair) { return !skipKeys[String(pair[0] || "")]; }) : (sheet.rows || []);
     var rowsHtml = renderKvRows(filteredRows, isBuy);
+    var sheetWarns = Array.isArray(sheet.warnings) ? sheet.warnings.filter(Boolean) : [];
+    var sheetWarnHtml = !trialOnly && sheetWarns.length ? '<div class="otack" style="display:block">' + esc(sheetWarns.join("；")) + "</div>" : "";
     var okText = (v7Hero && v7Hero.okLabel) || "确认提交";
-    var editBtnHtml = !trialOnly && pid && Object.keys(frozenBody).length ? '<button type="button" class="otcancel" data-m="edit">' + (aiMode ? "回票据微调" : "回票据修改") + "</button>" : "";
     var submitBtnHtml = trialOnly ? "" : '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-m="ok"' + ((aiMode || submitBlocked) ? " disabled" : "") + ">" + (submitBlocked ? "只读/禁下单" : (aiMode ? "请核对 (1s)" : esc(okText))) + "</button>";
+    var wiBoxHtml = trialOnly
+      ? '<div class="ot-wi-box" id="otWhatIfRow"><div class="ot-wi-hd"><span>IBKR 保证金与佣金试算</span><span class="num" id="otWhatIfShort">' + (submitBlocked ? "已跳过" : "试算中...") + '</span></div><div id="otWhatIfVal" class="ot-wi-body"></div></div>'
+      : '<div class="ot-wi-compact" id="otWhatIfRow"><div id="otWhatIfVal"><div class="ot-wi-compact-hd"><span>' + (submitBlocked ? "保证金试算已跳过" : "保证金试算中...") + "</span></div></div></div>";
     m.innerHTML =
       '<div class="otdlg ot-dlg-wide' + dlgDirCls + '" role="dialog" aria-modal="true">' +
         headerHtml +
-        '<div class="otdb">' + aiBadge + roBanner + guardBanner + uttBanner + heroHtml + rowsHtml +
-          '<div class="ot-wi-box" id="otWhatIfRow"><div class="ot-wi-hd"><span>IBKR 保证金与佣金试算</span><span class="num" id="otWhatIfShort">' + (submitBlocked ? (isReadonlyMode ? "只读跳过" : "已拦截") : "试算中...") + '</span></div><div id="otWhatIfVal" class="ot-wi-body"></div></div>' +
+        '<div class="otdb">' + aiBadge + roBanner + guardBanner + uttBanner + heroHtml + rowsHtml + sheetWarnHtml +
+          wiBoxHtml +
           '<div id="otAckWarn" class="otack" style="display:none"></div>' +
         "</div>" +
-        '<div class="otdf"><button type="button" class="otcancel" data-m="no">' + (trialOnly ? "关闭" : "取消") + "</button>" + editBtnHtml + (submitBlocked ? "" : '<button type="button" class="otcancel" data-m="whatif">重算</button>') + submitBtnHtml + "</div>" +
+        '<div class="otdf"><button type="button" class="otcancel" data-m="no">' + (trialOnly ? "关闭" : "取消") + "</button>" + submitBtnHtml + "</div>" +
       "</div>";
     m._busy = false;
     m.classList.add("on");
@@ -318,15 +267,20 @@
     function runWhatIf() {
       var shortEl = document.getElementById("otWhatIfShort"), valEl = document.getElementById("otWhatIfVal");
       if (submitBlocked) {
-        if (shortEl) shortEl.textContent = isReadonlyMode ? "只读跳过" : "已拦截";
-        if (valEl) valEl.innerHTML = "";
+        var skipLbl = isReadonlyMode ? "只读跳过" : "已拦截";
+        if (trialOnly) { if (shortEl) shortEl.textContent = skipLbl; if (valEl) valEl.innerHTML = ""; }
+        else if (valEl) valEl.innerHTML = '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">' + esc(skipLbl) + "</span></div>";
         return;
       }
-      var seq = ++whatifSeq;
-      if (shortEl) shortEl.textContent = "试算中...";
-      if (valEl) valEl.innerHTML = "";
+      var seq = ++whatifSeq, runLbl = "试算中...";
+      if (trialOnly) { if (shortEl) shortEl.textContent = runLbl; if (valEl) valEl.innerHTML = ""; }
+      else if (valEl) valEl.innerHTML = '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">' + esc(runLbl) + "</span></div>";
       reqJson("/api/order-ticket/whatif", { method: "POST", json: frozenBody }).then(function (w) {
         if (seq !== whatifSeq || myEpoch !== modalEpoch || !m.classList.contains("on")) return;
+        if (!trialOnly && root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml) {
+          if (valEl) valEl.innerHTML = root.IbkrTicketV7.buildModalWhatIfHtml(w, false);
+          return;
+        }
         if (w && !w.ok) {
           if (shortEl) shortEl.textContent = "试算未通过";
           if (valEl) {
@@ -340,11 +294,12 @@
             ? ("初始保证金变化 " + (w.margin_states.init_margin.change || "--"))
             : ((w && w.margin) || "拿不到");
         }
-        if (valEl) {
-          valEl.innerHTML = marginStatesHtml(w);
-        }
+        if (valEl) valEl.innerHTML = marginStatesHtml(w);
       }).catch(function () {
-        if (seq === whatifSeq && shortEl) shortEl.textContent = "试算失败";
+        if (seq === whatifSeq) {
+          if (shortEl && trialOnly) shortEl.textContent = "试算失败";
+          else if (valEl) valEl.innerHTML = '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">保证金试算失败</span><button type="button" class="dlg-link" data-m="whatif">↻</button></div>';
+        }
       });
     }
     runWhatIf();

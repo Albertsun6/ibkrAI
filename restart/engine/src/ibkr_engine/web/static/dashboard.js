@@ -344,11 +344,15 @@
     var expiredSubmit = open.getAttribute("data-expired") === "1" && action === "submit";
     if (open.disabled || expiredSubmit) return;
     var draftId = open.getAttribute("data-confirm-for") || "";
-    if (!draftId || !window.OrderModal) return;
+    var isManual = open.getAttribute("data-manual") === "1";
+    var permId = Number(open.getAttribute("data-perm-id") || open.getAttribute("data-order-id") || 0);
+    if ((!draftId && !(action === "cancel" && isManual && permId > 0)) || !window.OrderModal) return;
     var rawPx = open.getAttribute("data-price");
     var rawStop = open.getAttribute("data-stop-price");
     var baseInfo = {
       draftId: draftId,
+      manual: isManual,
+      permId: permId,
       shortId: open.getAttribute("data-short-id") || "",
       orderId: open.getAttribute("data-order-id") || "",
       symbol: open.getAttribute("data-symbol") || "",

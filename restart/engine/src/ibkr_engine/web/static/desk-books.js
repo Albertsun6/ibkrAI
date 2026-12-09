@@ -573,14 +573,19 @@
       + ' data-tif="' + esc(row.tif || "DAY") + '"'
       + ' data-notional="' + esc(row.notional_usd) + '"'
       + ' data-order-id="' + esc(row.ib_order_id || "") + '"'
+      + ' data-perm-id="' + esc(row.perm_id || row.ib_order_id || "") + '"'
       + ' data-children="' + esc((row.child_order_ids || []).join("、")) + '"';
     var fallbackAct = !!(row.can_act && !row.manual && row.draft_id);
     var nonAmendable = otype === "MKT" || otype === "MOC" || otype === "MIT" || otype === "TRAIL" || otype === "TRAIL LIMIT";
     var isChildLeg = Number(row.parent_id || 0) > 0 || !!row.oca_group;
-    var canCancel = allowed ? !!allowed.can_cancel : fallbackAct;
+    var directCancelable = !row.draft_id && (
+      (row.manual && Number(row.client_id || 0) === 0 && Number(row.perm_id || 0) > 0)
+      || (!row.manual && (Number(row.perm_id || 0) > 0 || Number(row.ib_order_id || 0) > 0))
+    );
+    var canCancel = (allowed ? !!allowed.can_cancel : fallbackAct) || directCancelable;
     var canAmend = allowed ? !!allowed.can_amend : (fallbackAct && !nonAmendable && (row.draft_state !== "FILLED" || (isChildLeg && Number(row.ib_order_id || 0) > 0)));
     var cancelBtn = canCancel
-      ? '<button type="button" class="btn danger"' + common + ' data-action="cancel">' + esc(gT("order_lifecycle.action_cancel", "撤单")) + "</button>"
+      ? '<button type="button" class="btn danger"' + common + (directCancelable ? ' data-manual="1"' : "") + ' data-action="cancel">' + esc(gT("order_lifecycle.action_cancel", "撤单")) + "</button>"
       : (allowed && allowed.cancel_reason ? '<button type="button" class="btn" disabled title="' + esc(allowed.cancel_reason) + '">撤单</button>' : "");
     var amendBtn = canAmend
       ? '<button type="button" class="btn"' + common + ' data-action="amend">' + esc(gT("order_lifecycle.action_amend", "改价")) + "</button>"

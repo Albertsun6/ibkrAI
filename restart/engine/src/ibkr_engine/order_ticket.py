@@ -118,15 +118,15 @@ _TYPE_ALIASES = {
 _TYPE_ZH = {
     "LMT": "限价",
     "MKT": "市价",
-    "STP": "止损市价",
+    "STP": "止损",
     "STP LMT": "止损限价",
     "LIT": "触及限价",
     "MIT": "触及市价",
     "TRAIL": "追踪止损",
-    "TRAIL LIMIT": "追踪止损限价",
+    "TRAIL LIMIT": "追踪限价",
     "MOC": "收盘市价",
     "LOC": "收盘限价",
-    "OCA": "持仓止盈止损",
+    "OCA": "止盈止损",
 }
 
 
@@ -544,7 +544,6 @@ def _sheet(
         intent_zh = "开仓"
         direction_zh = side_zh
     type_zh = _TYPE_ZH.get(order_type, order_type)
-    unit_zh = "张" if market.sec_type == "OPT" else "股"
     rows: list[list[str]] = []
     if utterance:
         rows.append(["语音指令", utterance])
@@ -553,7 +552,7 @@ def _sheet(
             ["标的", _contract_label(symbol, market)],
             ["方向", direction_zh],
             ["开平", intent_zh],
-            ["数量", f"{qty:g} {unit_zh}"],
+            ["数量", f"{qty:g}"],
             ["类型", type_zh],
             ["价格", price_zh],
         ]
@@ -564,10 +563,8 @@ def _sheet(
     tif_tail = " · 含盘外" if outside_rth else ""
     rows.append(["有效期", tif_core + tif_tail])
     notional_label = "预估权利金" if market.sec_type == "OPT" else "预估金额"
-    notional_disp = f"${_money(notional)}" if notional > 0 else "按成交价"
-    commission_disp = f"${_money(commission)}"
-    rows.append([notional_label, notional_disp])
-    rows.append(["预估佣金", commission_disp])
+    rows.append([notional_label, f"${_money(notional)}" if notional > 0 else "按成交价"])
+    rows.append(["预估佣金", f"${_money(commission)}"])
     if market.sec_type == "OPT" and (market.iv is not None or market.delta is not None):
         bits = []
         if market.delta is not None:
@@ -583,9 +580,9 @@ def _sheet(
         leg_cond_zh = str(leg.get("conditions_zh") or "").strip()
         cond_tail = f" · {leg_cond_zh}" if leg_cond_zh else ""
         if leg.get("order_type") == "STP LMT":
-            detail = f"{leg_side_zh} {float(leg['qty']):g} {unit_zh} · 触发 {float(leg['stop_price']):.2f} / 限价 {float(leg['limit_price']):.2f}"
+            detail = f"{leg_side_zh} {float(leg['qty']):g} · 触发 {float(leg['stop_price']):.2f} / 限价 {float(leg['limit_price']):.2f}"
         else:
-            detail = f"{leg_side_zh} {float(leg['qty']):g} {unit_zh} · 限价 {float(leg['limit_price']):.2f}{cond_tail}"
+            detail = f"{leg_side_zh} {float(leg['qty']):g} · 限价 {float(leg['limit_price']):.2f}{cond_tail}"
         rows.append([label, detail])
     warn_list = [w for w in (warnings or []) if w]
     if warn_list:
@@ -610,9 +607,9 @@ def _sheet(
         "tif_zh": tif_core,
         "outside_rth": outside_rth,
         "notional": notional,
-        "notional_zh": notional_disp,
+        "notional_zh": f"${_money(notional)}" if notional > 0 else "按成交价",
         "commission": commission,
-        "commission_zh": commission_disp,
+        "commission_zh": f"${_money(commission)}",
         "conditions_zh": conditions_zh,
         "legs": legs,
         "rows": rows,
