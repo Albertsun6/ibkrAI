@@ -2475,9 +2475,9 @@
  },
  "trigger": "2026-12-08T19:36:40.441Z",
  "run_hkt": "2026-12-08T03:43+08:00",
- "premarket_news_state_tip": "d8c789b2e9c695f5b1f353fd8669d998fe544291",
+ "premarket_news_state_tip": "8a8f7dcbeffcb120a36470426c89fa6625f56fb8",
  "premarket_news_state_commit_body": "000e9db279f36b224b0d79417832605648a70db9",
- "state_tip": "d8c789b2e9c695f5b1f353fd8669d998fe544291",
+ "state_tip": "8a8f7dcbeffcb120a36470426c89fa6625f56fb8",
  "date": "2026-12-09",
  "trigger_utc": "2026-12-08T19:36:40.441Z",
  "pushed": true,
@@ -4856,8 +4856,8 @@
   },
   "note": "Wednesday 1m includePrePost premarket bars vs Tuesday 12/08 official close (after-close range recheck); Yahoo preMarketPrice empty"
  },
- "final_tip": "d8c789b2e9c695f5b1f353fd8669d998fe544291",
- "final_tip_sha": "d8c789b2e9c695f5b1f353fd8669d998fe544291",
+ "final_tip": "8a8f7dcbeffcb120a36470426c89fa6625f56fb8",
+ "final_tip_sha": "8a8f7dcbeffcb120a36470426c89fa6625f56fb8",
  "trading": false,
  "env_changed": false,
  "intraday_news_first_slot_2026_12_02": {
@@ -5299,7 +5299,7 @@
  "last_premarket_report_commit": "30df650b6b4c3fc0180211724aae7c64368f22ce",
  "premarket_news_state_body": "000e9db279f36b224b0d79417832605648a70db9",
  "premarket_news_tip_body": "0e2e34e354440b41188937ac42f6c45a05ac89f7",
- "premarket_news_tip": "d8c789b2e9c695f5b1f353fd8669d998fe544291",
+ "premarket_news_tip": "8a8f7dcbeffcb120a36470426c89fa6625f56fb8",
  "intraday_news_first_slot_2026_12_07": {
   "date": "2026-12-07",
   "slot": "first",
