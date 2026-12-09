@@ -1,6 +1,93 @@
 /* 新闻页。只读列表：时间倒序，点行展开摘要和分析。不写说明。 */
 (function () {
   var loading = false;
+  var allItems = [];
+  var bucketFilter = "all";
+  var newsQuery = "";
+  var FILTER_OPTS = [
+    { id: "all", label: "全部" },
+    { id: "position", label: "持仓" },
+    { id: "watch", label: "关注" },
+    { id: "important", label: "重要" }
+  ];
+
+  function filterItems(items) {
+    var src = Array.isArray(items) ? items : [];
+    var q = String(newsQuery || "").trim().toLowerCase();
+    return src.filter(function (item) {
+      if (!item) return false;
+      var buckets = item.buckets || [];
+      var analysis = item.analysis || null;
+      if (bucketFilter === "important" && !(analysis && analysis.important)) return false;
+      if ((bucketFilter === "position" || bucketFilter === "watch") && buckets.indexOf(bucketFilter) < 0) return false;
+      if (!q) return true;
+      var hay = [item.title_zh, item.title, item.summary_zh, item.summary, item.source, analysis && analysis.conclusion, analysis && (analysis.symbols || []).join(" ")].join(" ").toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+  }
+
+  function repaintFiltered(emptyText) {
+    var list = filterItems(allItems);
+    var msg = emptyText || ((bucketFilter !== "all" || newsQuery) ? "当前筛选无匹配新闻" : "暂无新闻");
+    render(list, msg);
+  }
+
+  function syncFilterButtons(host) {
+    if (!host || !host.querySelectorAll) return;
+    var btns = host.querySelectorAll("[data-news-bucket]");
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute("data-news-bucket") === bucketFilter;
+      btns[i].classList.toggle("on", on);
+      btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+
+  function ensureNewsToolbar() {
+    var page = document.getElementById("page-news");
+    if (!page || !page.querySelector) return;
+    var head = page.querySelector(".list-head");
+    if (!head || document.getElementById("news-filters")) return;
+    var seg = document.createElement("div");
+    seg.id = "news-filters";
+    seg.className = "pr-seg";
+    seg.setAttribute("role", "group");
+    seg.setAttribute("aria-label", "新闻筛选");
+    for (var i = 0; i < FILTER_OPTS.length; i++) {
+      var opt = FILTER_OPTS[i];
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("data-news-bucket", opt.id);
+      b.setAttribute("aria-pressed", opt.id === bucketFilter ? "true" : "false");
+      if (opt.id === bucketFilter) b.className = "on";
+      b.textContent = opt.label;
+      seg.appendChild(b);
+    }
+    seg.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-news-bucket]") : null;
+      if (!btn) return;
+      bucketFilter = btn.getAttribute("data-news-bucket") || "all";
+      syncFilterButtons(seg);
+      repaintFiltered();
+    });
+    var inp = document.createElement("input");
+    inp.id = "news-q";
+    inp.type = "search";
+    inp.className = "pr-sym";
+    inp.placeholder = "筛选标题/代码";
+    inp.setAttribute("aria-label", "筛选新闻");
+    inp.addEventListener("input", function () {
+      newsQuery = inp.value || "";
+      repaintFiltered();
+    });
+    var refBtn = document.getElementById("news-refresh");
+    if (refBtn && refBtn.parentNode === head) {
+      head.insertBefore(seg, refBtn);
+      head.insertBefore(inp, refBtn);
+    } else {
+      head.appendChild(seg);
+      head.appendChild(inp);
+    }
+  }
 
   function pad(n) {
     return n < 10 ? "0" + n : String(n);
@@ -174,7 +261,8 @@
           render([], data.error || "暂无新闻");
           return;
         }
-        render(storeNews(data.items || []), "暂无新闻");
+        allItems = storeNews(data.items || []);
+        repaintFiltered("暂无新闻");
       })
       .catch(function () {
         render([], "暂无新闻");
@@ -210,9 +298,19 @@
       if (row) toggle(row);
     });
     body.addEventListener("keydown", function (event) {
-      if (event.key !== "Enter" && event.key !== " ") return;
       var row = event.target && event.target.closest ? event.target.closest("tr.news-row") : null;
       if (!row) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        var rows = body.querySelectorAll ? Array.prototype.slice.call(body.querySelectorAll("tr.news-row")) : [];
+        var idx = rows.indexOf(row);
+        if (idx >= 0) {
+          var nextIdx = event.key === "ArrowDown" ? Math.min(rows.length - 1, idx + 1) : Math.max(0, idx - 1);
+          if (rows[nextIdx] && rows[nextIdx].focus) rows[nextIdx].focus();
+          event.preventDefault();
+        }
+        return;
+      }
+      if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
       toggle(row);
     });
@@ -258,11 +356,13 @@
       if (window.PageLifecycle) window.PageLifecycle.release("news");
       return;
     }
+    ensureNewsToolbar();
     armNews();
     load(false);
   }
 
-  window.NewsPage = { onPage: onPage, render: render };
+  ensureNewsToolbar();
+  window.NewsPage = { onPage: onPage, render: render, ensureNewsToolbar: ensureNewsToolbar };
 
   if (document.body && document.body.getAttribute("data-page") === "news") onPage("news");
 })();

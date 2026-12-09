@@ -454,7 +454,7 @@
     var nextKey = sym ? "stock:" + sym : (screener ? "screener" : (books ? "books:" + id : (list ? "list" : id || "legacy")));
     var viewKey = ctx.getViewKey();
     if (sym && viewKey !== nextKey) ctx.setStockSideHidden(false);
-    if (list && viewKey && viewKey !== "list" && !window.__DESK_TEST && ctx.setGroup) ctx.setGroup("关注");
+    if (list && viewKey && viewKey !== "list" && viewKey !== "screener" && !window.__DESK_TEST && ctx.setGroup) ctx.setGroup("关注");
     if (viewKey === "list" && nextKey !== "list") ctx.rememberListScroll();
     if (viewKey && viewKey !== nextKey) ctx.clearDeskCaches(sym);
     ctx.setViewKey(nextKey);
@@ -473,7 +473,7 @@
     document.querySelectorAll(".sidenav .nv").forEach(function (btn) {
       var nav = btn.getAttribute("data-nav");
       var on = false;
-      if (nav === "list") on = list || !!sym;
+      if (nav === "list") on = list || screener || !!sym;
       else if (nav === "screener") on = screener;
       else if (nav === "reports") on = !!REPORTS[id];
       else if (nav === "ai") on = !!($("ai-mask") && !$("ai-mask").hidden);

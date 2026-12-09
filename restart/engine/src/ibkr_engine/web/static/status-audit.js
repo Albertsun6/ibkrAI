@@ -411,13 +411,196 @@
       .catch(function () {});
   }
 
+  /* ---- Wave 3：统一系统多页签中心（#status/#risk/#pacing/#help）与 #returns 内嵌每日日报阅读器 ---- */
+  var SYS_TABS = [
+    { id: "status", label: "运行与预设", hash: "#status" },
+    { id: "risk", label: "保证金提醒", hash: "#risk" },
+    { id: "pacing", label: "出站节奏", hash: "#pacing" },
+    { id: "help", label: "快捷键与说明", hash: "#help" }
+  ];
+  var _dailyState = { list: null, loadingList: false, activeDay: "", docs: {}, loadingDay: "" };
+
+  function _hashDayParam() {
+    var h = (global.location && global.location.hash) || "";
+    var m = h.match(/[?&]day=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+
+  function _renderMdSafe(md) {
+    var lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+    var out = [];
+    var inList = false;
+    var inCode = false;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.trim().indexOf("```") === 0) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        out.push(inCode ? "</code></pre>" : '<pre class="desk-md-pre"><code>');
+        inCode = !inCode;
+        continue;
+      }
+      if (inCode) { out.push(esc(line) + "\n"); continue; }
+      var t = line.trim();
+      if (!t) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        continue;
+      }
+      if (/^#{1,3}\s+/.test(t)) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        var lvl = t.match(/^(#{1,3})/)[1].length;
+        var tag = lvl === 1 ? "h3" : (lvl === 2 ? "h4" : "h5");
+        out.push("<" + tag + ' class="desk-md-h">' + esc(t.replace(/^#{1,3}\s+/, "")) + "</" + tag + ">");
+        continue;
+      }
+      if (/^[-*]\s+/.test(t)) {
+        if (!inList) { out.push('<ul class="desk-md-ul">'); inList = true; }
+        out.push("<li>" + esc(t.replace(/^[-*]\s+/, "")) + "</li>");
+        continue;
+      }
+      if (inList) { out.push("</ul>"); inList = false; }
+      out.push('<p class="desk-md-p">' + esc(t) + "</p>");
+    }
+    if (inList) out.push("</ul>");
+    if (inCode) out.push("</code></pre>");
+    return out.join("");
+  }
+
+  function _fetchDailyDoc(day, onUpdate) {
+    if (!day || _dailyState.docs[day] != null || _dailyState.loadingDay === day || typeof global.fetch !== "function") return;
+    _dailyState.loadingDay = day;
+    _apiJson("/api/reports/daily/" + encodeURIComponent(day), { method: "GET" })
+      .then(function (res) {
+        _dailyState.loadingDay = "";
+        _dailyState.docs[day] = (res && res.ok && typeof res.markdown === "string") ? res.markdown : ("暂无 " + day + " 日报内容");
+        if (typeof onUpdate === "function") onUpdate();
+      })
+      .catch(function () {
+        _dailyState.loadingDay = "";
+        _dailyState.docs[day] = "读取日报失败，请稍后重试";
+        if (typeof onUpdate === "function") onUpdate();
+      });
+  }
+
+  function _fetchDailyList(onUpdate) {
+    if (_dailyState.loadingList || typeof global.fetch !== "function") return;
+    _dailyState.loadingList = true;
+    _apiJson("/api/reports", { method: "GET" })
+      .then(function (res) {
+        _dailyState.loadingList = false;
+        _dailyState.list = (res && res.ok && Array.isArray(res.reports)) ? res.reports : [];
+        if (!_dailyState.activeDay && _dailyState.list.length) {
+          _dailyState.activeDay = String(_dailyState.list[0].day_et || "");
+        }
+        if (_dailyState.activeDay) _fetchDailyDoc(_dailyState.activeDay, onUpdate);
+        if (typeof onUpdate === "function") onUpdate();
+      })
+      .catch(function () {
+        _dailyState.loadingList = false;
+        _dailyState.list = [];
+        if (typeof onUpdate === "function") onUpdate();
+      });
+  }
+
+  function selectDailyDay(day, onUpdate) {
+    var d = String(day || "").trim();
+    if (!d) return;
+    _dailyState.activeDay = d;
+    if (global.history && global.history.replaceState && global.location && String(global.location.hash || "").indexOf("#returns") === 0) {
+      try { global.history.replaceState(null, "", "#returns?tab=daily&day=" + encodeURIComponent(d)); } catch (_e) {}
+    }
+    _fetchDailyDoc(d, onUpdate);
+    if (typeof onUpdate === "function") onUpdate();
+  }
+
+  function renderDailyReportsTab(onUpdate) {
+    var hashDay = _hashDayParam();
+    if (hashDay && hashDay !== _dailyState.activeDay) _dailyState.activeDay = hashDay;
+    if (_dailyState.list === null) {
+      _fetchDailyList(onUpdate);
+      return '<div class="lg-empty">正在加载每日日报...</div>';
+    }
+    if (!_dailyState.list.length) {
+      return '<div class="lg-empty">暂无本地收盘日报（每日收盘后自动归档）</div>';
+    }
+    if (!_dailyState.activeDay) _dailyState.activeDay = String(_dailyState.list[0].day_et || "");
+    var active = _dailyState.activeDay;
+    if (_dailyState.docs[active] == null) _fetchDailyDoc(active, onUpdate);
+    var navHtml = _dailyState.list.map(function (r) {
+      var d = String(r.day_et || "");
+      return '<button type="button" class="desk-daily-item' + (d === active ? " on" : "") + '" data-daily-day="' + esc(d) + '">' +
+        '<span class="num">' + esc(d) + "</span>" +
+        (r.created_at ? '<span class="desk-daily-ts num">' + esc(_fmtTime(r.created_at)) + "</span>" : "") +
+        "</button>";
+    }).join("");
+    var bodyHtml = _dailyState.docs[active] != null
+      ? '<div class="desk-daily-head"><strong class="num">' + esc(active) + ' 收盘日报</strong><a class="desk-daily-raw" href="/reports/' + encodeURIComponent(active) + '" target="_blank" rel="noopener">独立页打开 ↗</a></div>' +
+        '<div class="desk-daily-md">' + _renderMdSafe(_dailyState.docs[active]) + "</div>"
+      : '<div class="lg-empty">正在加载 ' + esc(active) + " 日报...</div>";
+    return '<div class="desk-daily-wrap"><div class="desk-daily-nav" role="tablist" aria-label="日报日期">' + navHtml + '</div><div class="desk-daily-body">' + bodyHtml + "</div></div>";
+  }
+
+  function ensureSystemTabs() {
+    if (!global.document || !global.document.getElementById || typeof global.document.createElement !== "function") return;
+    SYS_TABS.forEach(function (cur) {
+      var sec = $("page-" + cur.id);
+      if (!sec || (sec.querySelector && sec.querySelector(".desk-sys-tabs"))) return;
+      var bar = global.document.createElement("nav");
+      bar.className = "desk-sys-tabs";
+      bar.setAttribute("aria-label", "系统中心页签");
+      bar.innerHTML =
+        '<div class="pr-seg" role="tablist">' +
+          SYS_TABS.map(function (t) {
+            return '<a class="desk-sys-tab' + (t.id === cur.id ? " on" : "") + '" href="' + t.hash + '" data-sys-tab="' + t.id + '">' + esc(t.label) + "</a>";
+          }).join("") +
+        "</div>" +
+        '<a class="desk-sys-daily" href="#returns?tab=daily">每日日报 →</a>';
+      if (sec.insertBefore && sec.firstChild) sec.insertBefore(bar, sec.firstChild);
+      else if (sec.appendChild) sec.appendChild(bar);
+    });
+  }
+
+  function _bindReportLinkInterceptor() {
+    if (!global.document || !global.document.addEventListener || global.document._deskDailyBound) return;
+    global.document._deskDailyBound = true;
+    global.document.addEventListener("click", function (ev) {
+      if (!ev || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+      if (!a) return;
+      var href = String(a.getAttribute("href") || "");
+      if (a.closest && a.closest("#fly-reports") && a.getAttribute("data-page") === "reports") {
+        ev.preventDefault();
+        if (global.location) global.location.hash = "returns?tab=daily";
+        return;
+      }
+      if (a.getAttribute("target") === "_blank") return;
+      var m = href.match(/^\/reports\/([0-9]{4}-[0-9]{2}-[0-9]{2})\/?$/);
+      if (m) {
+        ev.preventDefault();
+        if (global.location) global.location.hash = "returns?tab=daily&day=" + encodeURIComponent(m[1]);
+        return;
+      }
+      if (href === "/reports") {
+        ev.preventDefault();
+        if (global.location) global.location.hash = "returns?tab=daily";
+      }
+    });
+  }
+
   function onPage(pageId) {
+    ensureSystemTabs();
     if (pageId === "status") {
       refresh(true);
       refreshVersion(false);
       refreshPresets();
     }
   }
+
+  global.DeskSystemHub = {
+    ensureSystemTabs: ensureSystemTabs,
+    renderDailyReportsTab: renderDailyReportsTab,
+    selectDailyDay: selectDailyDay,
+    _resetDailyCache: function () { _dailyState = { list: null, loadingList: false, activeDay: "", docs: {}, loadingDay: "" }; }
+  };
 
   global.StatusAudit = {
     refresh: refresh,
@@ -430,16 +613,20 @@
   };
 
   if (global.document && global.document.addEventListener) {
-    global.document.addEventListener("DOMContentLoaded", function () {
+    var _bootSys = function () {
       _bindControls();
       _bindVersionControls();
       _bindPresetControls();
+      ensureSystemTabs();
+      _bindReportLinkInterceptor();
       var page = $("page-status");
       if (page && (page.classList.contains("is-active") || page.classList.contains("active"))) {
         refresh(true);
         refreshVersion(true);
         refreshPresets();
       }
-    });
+    };
+    if (global.document.readyState === "loading") global.document.addEventListener("DOMContentLoaded", _bootSys);
+    else _bootSys();
   }
 })(typeof window !== "undefined" ? window : this);

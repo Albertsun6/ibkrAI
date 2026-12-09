@@ -310,6 +310,7 @@
         '<button type="button" class="' + (activeTab === "attr" ? "on" : "") + '" data-lg-tab="attr">按股票汇总</button>' +
         '<button type="button" class="' + (activeTab === "fills" ? "on" : "") + '" data-lg-tab="fills">成交记录</button>' +
         '<button type="button" class="' + (activeTab === "nav" ? "on" : "") + '" data-lg-tab="nav">净值曲线</button>' +
+        '<button type="button" class="' + (activeTab === "daily" ? "on" : "") + '" data-lg-tab="daily">每日日报</button>' +
       "</div>" +
       dateControls +
       '<input type="search" class="pr-sym" data-sb-sym placeholder="代码/名称" value="' + esc(symbolFilter) + '">' +
@@ -765,6 +766,7 @@
     var hist = document.getElementById("history-panel");
     if (hist) hist.hidden = activeTab !== "nav";
     if (activeTab === "nav") body = "";
+    else if (activeTab === "daily") body = (root.DeskSystemHub && root.DeskSystemHub.renderDailyReportsTab) ? root.DeskSystemHub.renderDailyReportsTab(paint) : '<div class="lg-empty">暂无日报</div>';
     else if (activeTab === "fills") body = renderFillsTab();
     else if (activeTab === "positions") body = renderPositionsTab();
     else if (activeTab === "attr") body = renderAttrTab();
@@ -883,6 +885,9 @@
       var t = ev.target;
       if (!t || !t.closest) return;
       if (t.closest("[data-sb-close-modal]") || (t.hasAttribute && t.hasAttribute("data-sb-modal-bg"))) { closeAllModals(); return; }
+
+      var ddBtn = t.closest("[data-daily-day]");
+      if (ddBtn && root.DeskSystemHub && root.DeskSystemHub.selectDailyDay) { root.DeskSystemHub.selectDailyDay(ddBtn.getAttribute("data-daily-day"), paint); return; }
 
       var tabBtn = t.closest("[data-lg-tab]");
       if (tabBtn) {
@@ -1182,6 +1187,7 @@
     else if (h.indexOf("tab=positions") >= 0 || h.indexOf("tab=lots") >= 0) activeTab = "positions";
     else if (h.indexOf("tab=attr") >= 0) activeTab = "attr";
     else if (h.indexOf("tab=nav") >= 0) activeTab = "nav";
+    else if (h.indexOf("tab=daily") >= 0) activeTab = "daily";
     else if (h === "#returns" || h.indexOf("tab=pnl") >= 0) activeTab = "pnl";
   }
 

@@ -143,6 +143,10 @@
 
   function showFollowError(msg) {
     if (!msg) return;
+    if (typeof window !== "undefined" && window.DeskCore && typeof window.DeskCore.toast === "function") {
+      window.DeskCore.toast(msg, "error");
+      return;
+    }
     var box = document.getElementById("follow-toast");
     if (!box) {
       box = document.createElement("div");
