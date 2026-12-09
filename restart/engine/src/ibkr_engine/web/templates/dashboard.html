@@ -303,7 +303,7 @@
           <label>从 <input type="date" id="fills-from" value="{{ snap.fills_default_day }}"></label>
           <label>到 <input type="date" id="fills-to" value="{{ snap.fills_default_day }}"></label>
         </div>
-        <a class="b-btn primary" href="#returns">绩效账本（盈亏与回撤）→</a>
+        <a class="b-btn primary" href="#returns">{{ g("ledger_report.perf_report") }} →</a>
         {{ lists.toolbar_executions }}
       </div>
       <div class="list-scroll" id="executions-scroll">
@@ -601,10 +601,10 @@
         </div>
         <div class="grokbot-box" id="api-health-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-            <h3 style="margin:0">API 协议契约与异常监测</h3>
+            <h3 style="margin:0">{{ g("nav_system.api_contract") }}</h3>
             <div style="display:flex;gap:8px;align-items:center">
               <span class="pill on" id="api-health-badge">正常</span>
-              <button class="btn" type="button" id="api-health-heal-btn">一键自愈重同步</button>
+              <button class="btn" type="button" id="api-health-heal-btn">{{ g("nav_system.self_heal") }}</button>
             </div>
           </div>
           <div class="small" id="api-health-meta" style="margin-top:6px">握手版本：— · 契约漂移：0 · 异常台账：0 · 缓存自愈：0 · 354 单流隔离：0</div>
@@ -613,7 +613,7 @@
         </div>
         <div class="grokbot-box" id="ai-audit-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-            <h3 style="margin:0">AI 工具调用与 Auto 路由审计</h3>
+            <h3 style="margin:0">{{ g("nav_system.ai_audit") }}</h3>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <span class="pill" id="ai-audit-badge">空闲</span>
               <div class="ai-audit-tabs" role="group" aria-label="AI 审计视图">
@@ -626,6 +626,17 @@
           <div class="small" id="ai-audit-meta" style="margin-top:6px">工具调用：0 · Auto 路由：0 · 对话轮次：0</div>
           <div class="pills" id="ai-audit-lanes" style="margin-top:6px"></div>
           <div id="ai-audit-list" style="margin-top:8px"></div>
+        </div>
+        <div class="grokbot-box" id="order-presets-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <h3 style="margin:0">交易默认预设（正股 / 期权）</h3>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn" type="button" id="preset-reset-btn">恢复默认</button>
+              <button class="btn is-active" type="button" id="preset-save-btn">保存预设</button>
+            </div>
+          </div>
+          <div class="small" id="order-presets-status" style="margin-top:4px;color:var(--muted)">正股交易票据默认勾选全时段（盘中/盘前盘后/夜盘），此处维护正股与期权的默认数量、类型与有效期</div>
+          <div id="order-presets-form" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"></div>
         </div>
         <div class="grokbot-box" id="version-info-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
@@ -670,7 +681,7 @@
         </section>
         <section class="help-section" id="help-place">
           <h3>统一交易抽屉</h3>
-          <p class="small">右上角「交易 (Shift+T)」、选股列表、期权链与右侧详情栏的「买入 / 卖出 / 期权交易」统一滑出右侧全局交易抽屉（OrderHub + OrderTicket），股票与期权共用单一入口：支持 IBKR 默认预设（⚙）、正股按股数/金额切换、语音解析、期权链选价与高低选权自动测算。必须经服务端签发 preview_id 并弹出统一核对窗（含交易前/变更/交易后三态 whatIf 保证金预览），点「确认提交」1-RTT 直发 Gateway。交易开关未打开或 Gateway 只读时直接拦截，不再生成前端草稿。</p>
+          <p class="small">右上角「交易 (Shift+T)」、选股列表、期权链与右侧详情栏的「买入 / 卖出 / 期权交易」统一滑出右侧全局交易抽屉（OrderHub + OrderTicket），正股与期权共用单一入口：支持正股按股数/金额切换、语音解析、期权链选价与区间选权自动测算；交易默认预设统一在「状态 → 交易默认预设」管理。点击「试算」可在不发单前提下调用券商预估保证金与佣金；点击「提交」须经服务端签发 preview_id 并弹出统一核对窗（含交易前/变更/交易后三态 whatIf 保证金），点「确认提交」1-RTT 直发 Gateway。交易开关未打开或 Gateway 只读时直接拦截，不再生成前端草稿。</p>
         </section>
         <section class="help-section" id="help-risk">
           <h3>保证金提醒</h3>
@@ -892,7 +903,7 @@
   <script src="/static/fill-notices.js"></script>
   <script src="/static/order-modal.js?v={{ asset_v() }}"></script>
   <script src="/static/order-hub.js?v={{ asset_v() }}"></script>
-  <script src="/static/order-ticket-opt.js"></script>
+  <script src="/static/order-ticket-opt.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-range-pricer.js?v={{ asset_v() }}"></script>
   <script src="/static/order-ticket.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-table.js?v={{ asset_v() }}"></script>

@@ -46,7 +46,7 @@ TYPE_ROWS = (
     ("LIT", "触及限价", "LIT", True),
     ("MIT", "触及市价", "MIT", True),
     ("TRAIL", "追踪止损", "TRAIL", True),
-    ("TRAIL LIMIT", "移动止损限价", "TRAIL LIMIT", True),
+    ("TRAIL LIMIT", "追踪止损限价", "TRAIL LIMIT", True),
     ("MOC", "收盘市价", "MOC", True),
     ("LOC", "收盘限价", "LOC", True),
     ("OCA", "持仓止盈止损", "OCA", True),
@@ -130,7 +130,7 @@ _TYPE_ZH = {
     "LIT": "触及限价 LIT",
     "MIT": "触及市价 MIT",
     "TRAIL": "追踪止损 TRAIL",
-    "TRAIL LIMIT": "移动止损限价 TRAIL LIMIT",
+    "TRAIL LIMIT": "追踪止损限价 TRAIL LIMIT",
     "MOC": "收盘市价 MOC",
     "LOC": "收盘限价 LOC",
     "OCA": "持仓止盈止损 OCA",
@@ -483,6 +483,7 @@ def _extended_hours_guards(
     outside_rth: bool,
     limit_price: float,
     now: datetime,
+    ref_price: float | None = None,
 ) -> tuple[list[str], str]:
     """23×5 盘外/全时段双护栏（ADR-0010）：价差 >1.5% 提示；价格偏离 >5% 提示、>20%（LULD）硬拒。"""
     if market.sec_type != "STK":
@@ -502,7 +503,7 @@ def _extended_hours_guards(
                     f"盘外流动性偏薄，买卖价差达 {spread * 100:.1f}%（买一 {market.bid:.2f} / 卖一 {market.ask:.2f}），请核对限价"
                 )
     if outside_rth and limit_price > 0:
-        ref = _reference(market)
+        ref = float(ref_price) if (ref_price is not None and ref_price > 0) else _reference(market)
         if ref > 0:
             dev = abs(float(limit_price) - ref) / ref
             if dev > 0.20:
@@ -700,6 +701,12 @@ def prepare_ticket(
         child_outside_rth = False
     elif outside and order_type not in {"LMT", "STP LMT", "OCA"}:
         return None, "全时段（夜盘/盘前盘后）仅支持限价（LMT）、止损限价（STP LMT）或止盈止损 OCA"
+    if tif == "IOC" and outside:
+        return None, "即成即撤（IOC）仅支持盘中即时撮合，不可勾选全时段"
+    if tif == "IOC" and intent == "oca_tp_sl":
+        return None, "持仓止盈止损（OCA）不支持即成即撤（IOC）"
+    if tif == "IOC" and order_type in {"STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "MOC", "LOC"}:
+        return None, f"{order_type} 触发类委托不支持即成即撤（IOC）"
 
     source = "voice_ticket" if str(data.get("source") or "") == "voice_ticket" else "ticket"
     utterance = str(data.get("utterance") or "").strip()
@@ -760,6 +767,8 @@ def prepare_ticket(
     )
     if cond_err:
         return None, cond_err
+    if tif == "IOC" and norm_conds:
+        return None, "条件单不支持即成即撤（IOC）"
     compat_err = validate_conditions_for_order_type(order_type, norm_conds, cancel_on_met=cancel_on_met)
     if compat_err:
         return None, compat_err
@@ -1042,6 +1051,18 @@ def prepare_ticket(
         ext_warns, ext_err = _extended_hours_guards(market, outside_rth=oca_outside, limit_price=float(tp_px), now=now)
         if ext_err:
             return None, ext_err
+        sl_warns, sl_err = _extended_hours_guards(
+            market,
+            outside_rth=oca_outside,
+            limit_price=float(sl_lmt),
+            now=now,
+            ref_price=float(sl_px) if sl_px else None,
+        )
+        if sl_err:
+            return None, sl_err
+        for w in sl_warns:
+            if w not in ext_warns:
+                ext_warns.append(w)
         tp_leg: dict[str, Any] = {
             "role": "take_profit",
             "side": side,
@@ -1145,7 +1166,6 @@ def prepare_ticket(
             qty = float(round(qty_raw))
             if qty > avail_close + 1e-9:
                 return None, f"平仓数量（{int(qty)}）超过当前可用可平仓数量（{int(avail_close)}）"
-        outside = False
     else:
         side = _side(data.get("side"))
         if not side:
@@ -1161,6 +1181,8 @@ def prepare_ticket(
     take_on = _flag(data.get("take_profit"))
     stop_on = _flag(data.get("stop_loss"))
     if take_on or stop_on:
+        if tif == "IOC":
+            return None, "括号单（附带止盈止损）不支持即成即撤（IOC）"
         if intent == "close":
             return None, "平仓不附带止盈止损，请改用持仓止盈止损 OCA"
         if order_type != "LMT" or (side != "BUY" and not (sec_type == "OPT" and side == "SELL")):

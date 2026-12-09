@@ -776,9 +776,9 @@ const tabsHtml = h.ordersTabsHtml([], [], "archive", "", 0, "ai");
 assert(tabsHtml.includes('data-ord-arch-src="ai"') && tabsHtml.includes('data-ord-arch-csv="1"'));
 assert(h.archiveHeadHtml().includes("来源"));
 const archBody = h.archiveBodyHtml([
-  { ib_order_id: 3001, symbol: "META", contract_label: "META", side: "BUY", qty: 2, limit_price: 500, status: "Filled", source_zh: "AI 发起", ai_note: "<img src=x onerror=1>", amend_count: 1, updated_at: "2026-12-06T12:00:00Z" }
+  { ib_order_id: 3001, symbol: "META", contract_label: "META", side: "BUY", qty: 2, limit_price: 500, status: "Filled", source_zh: "AI", ai_note: "<img src=x onerror=1>", amend_count: 1, updated_at: "2026-12-06T12:00:00Z" }
 ], "");
-assert(archBody.includes("AI 发起") && !archBody.includes("<img src=x"));
+assert(archBody.includes("AI") && archBody.includes("已成交") && !archBody.includes("<img src=x"));
 h.openOrderHistoryDrawer({ perm_id: 9001, ib_order_id: 7001, symbol: "AAPL" });
 setImmediate(() => {
   const html = elements["books-history-slot"].innerHTML;

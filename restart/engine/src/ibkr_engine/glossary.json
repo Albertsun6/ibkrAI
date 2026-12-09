@@ -1,0 +1,966 @@
+{
+  "version": 1,
+  "domains": [
+    "account",
+    "market",
+    "position",
+    "order_ticket",
+    "options_risk",
+    "order_lifecycle",
+    "ledger_report",
+    "nav_system"
+  ],
+  "terms": {
+    "account.nlv": {
+      "label": "净值",
+      "short": "净值",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "account.daily_pnl": {
+      "label": "当日盈亏",
+      "short": "当日盈亏",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": ["今日盈亏"]
+    },
+    "account.unrealized_pnl": {
+      "label": "未实现盈亏",
+      "short": "未实现",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.realized_pnl": {
+      "label": "已实现盈亏",
+      "short": "已实现",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.excess_liquidity": {
+      "label": "超额流动性",
+      "short": "超额流动",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": ["可用资金", "可用"]
+    },
+    "account.available_funds": {
+      "label": "可用资金",
+      "short": "可用资金",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.margin": {
+      "label": "保证金",
+      "short": "保证金",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "account.equity_with_loan": {
+      "label": "含贷权益",
+      "short": "含贷权益",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": ["净清算/含贷资产"]
+    },
+    "account.init_margin": {
+      "label": "初始保证金",
+      "short": "初始",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.maint_margin": {
+      "label": "维持保证金",
+      "short": "维持",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.init_maint": {
+      "label": "初始 / 维持",
+      "short": "初始 / 维持",
+      "domain": "account",
+      "kind": "label",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "account.cushion": {
+      "label": "保证金缓冲",
+      "short": "缓冲",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": ["安全垫"]
+    },
+    "account.pending_confirm": {
+      "label": "待峰哥确认",
+      "short": "待确认",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.conn": {
+      "label": "连接",
+      "short": "连接",
+      "domain": "account",
+      "kind": "metric",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "account.card.available_funds": {
+      "label": "可用资金",
+      "short": "可用资金",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.buying_power": {
+      "label": "购买力",
+      "short": "购买力",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "account.card.total_cash": {
+      "label": "现金",
+      "short": "现金",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "account.card.settled_cash": {
+      "label": "已结算现金",
+      "short": "已结算现金",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.stock_mv": {
+      "label": "股票市值",
+      "short": "股票市值",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.option_mv": {
+      "label": "期权市值",
+      "short": "期权市值",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.lookahead_excess": {
+      "label": "预估超额流动性",
+      "short": "预估超额流动",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "account.card.ewl": {
+      "label": "有贷款价值的权益",
+      "short": "有贷权益",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 10,
+      "deprecated": []
+    },
+    "account.card.gross_pos": {
+      "label": "证券持仓总值",
+      "short": "持仓总值",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "account.card.leverage": {
+      "label": "杠杆",
+      "short": "杠杆",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "account.card.lookahead_funds": {
+      "label": "预估可用资金",
+      "short": "预估可用",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "account.card.lookahead_margin": {
+      "label": "预估保证金",
+      "short": "预估保证金",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.post_exp": {
+      "label": "到期后流动性",
+      "short": "到期流动性",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "account.card.sma": {
+      "label": "特别备忘账户",
+      "short": "SMA",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "account.card.accrued_cash": {
+      "label": "应计利息",
+      "short": "应计利息",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.dividends": {
+      "label": "应计股息",
+      "short": "应计股息",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.regt": {
+      "label": "Reg T",
+      "short": "Reg T",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.prev_ewl": {
+      "label": "前日权益",
+      "short": "前日权益",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.day_trades": {
+      "label": "剩余日内交易次数",
+      "short": "日内次数",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 10,
+      "deprecated": []
+    },
+    "account.card.full_liquidity": {
+      "label": "无折扣流动性",
+      "short": "无折扣流动",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "account.card.segment": {
+      "label": "证券期货分段",
+      "short": "分段",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "account.card.other_mv": {
+      "label": "其他市值",
+      "short": "其他市值",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "account.card.whatif_pm": {
+      "label": "试算组合保证金",
+      "short": "试算PM",
+      "domain": "account",
+      "kind": "card",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "market.last": {
+      "label": "最新价",
+      "short": "最新价",
+      "domain": "market",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "market.chg": {
+      "label": "涨跌额",
+      "short": "涨跌额",
+      "domain": "market",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "market.pct": {
+      "label": "涨跌幅",
+      "short": "涨跌幅",
+      "domain": "market",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "market.day_range": {
+      "label": "今日范围",
+      "short": "今日范围",
+      "domain": "market",
+      "kind": "column",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "market.sigma_bands": {
+      "label": "今日 σ 波动带",
+      "short": "σ 波动带",
+      "domain": "market",
+      "kind": "title",
+      "max_len": 10,
+      "deprecated": ["今日预期波动带（σ 支撑阻力）"]
+    },
+    "market.sr_ladder": {
+      "label": "支撑阻力梯队",
+      "short": "支撑阻力",
+      "domain": "market",
+      "kind": "title",
+      "max_len": 8,
+      "deprecated": ["多重支撑阻力位阶梯（枢轴 + σ + 均线）"]
+    },
+    "market.today_news": {
+      "label": "当日新闻",
+      "short": "当日新闻",
+      "domain": "market",
+      "kind": "title",
+      "max_len": 6,
+      "deprecated": ["当日新闻全景（中文翻译 + 利好/利空/中性分类）"]
+    },
+    "market.bull_bear_facts": {
+      "label": "多空事实对照",
+      "short": "多空对照",
+      "domain": "market",
+      "kind": "title",
+      "max_len": 8,
+      "deprecated": ["多空客观事实对照卡（只列核实事实，不含买卖建议）"]
+    },
+    "position.overview": {
+      "label": "组合概览",
+      "short": "概览",
+      "domain": "position",
+      "kind": "title",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "position.symbol": {
+      "label": "代码",
+      "short": "代码",
+      "domain": "position",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "position.name": {
+      "label": "名称",
+      "short": "名称",
+      "domain": "position",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "position.qty": {
+      "label": "持仓",
+      "short": "持仓",
+      "domain": "position",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "position.avg": {
+      "label": "均价",
+      "short": "均价",
+      "domain": "position",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "position.cost": {
+      "label": "总成本",
+      "short": "总成本",
+      "domain": "position",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "position.market_value": {
+      "label": "市值",
+      "short": "市值",
+      "domain": "position",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "position.weight": {
+      "label": "占净值",
+      "short": "占净值",
+      "domain": "position",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "position.protect": {
+      "label": "保护",
+      "short": "保护",
+      "domain": "position",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "position.count": {
+      "label": "持仓数",
+      "short": "持仓数",
+      "domain": "position",
+      "kind": "label",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "position.dte": {
+      "label": "DTE",
+      "short": "DTE",
+      "domain": "position",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": ["离到期天数"]
+    },
+    "position.trunc_int": {
+      "label": "总额取整",
+      "short": "总额取整",
+      "domain": "position",
+      "kind": "toggle",
+      "max_len": 6,
+      "deprecated": ["总额仅显示整数"]
+    },
+    "position.group_by": {
+      "label": "按标的聚合",
+      "short": "按标的",
+      "domain": "position",
+      "kind": "toggle",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "position.hide_locked": {
+      "label": "隐藏未解禁",
+      "short": "隐藏未解禁",
+      "domain": "position",
+      "kind": "toggle",
+      "max_len": 6,
+      "deprecated": ["隐藏未解禁股"]
+    },
+    "order_ticket.bring_to_ticket": {
+      "label": "带入下单",
+      "short": "带入下单",
+      "domain": "order_ticket",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": ["带入交易抽屉"]
+    },
+    "order_ticket.preview_cond_bracket": {
+      "label": "预览联单",
+      "short": "预览联单",
+      "domain": "order_ticket",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": ["双向正股触发联单 (预览)"]
+    },
+    "order_ticket.preview_bracket": {
+      "label": "预览括号单",
+      "short": "预览括号单",
+      "domain": "order_ticket",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": ["立即买+止盈止损括号 (预览)"]
+    },
+    "order_ticket.whatif_trial": {
+      "label": "试算",
+      "short": "试算",
+      "domain": "order_ticket",
+      "kind": "action",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "order_ticket.submit_order": {
+      "label": "提交",
+      "short": "提交",
+      "domain": "order_ticket",
+      "kind": "action",
+      "max_len": 4,
+      "deprecated": ["预览买入", "预览卖出"]
+    },
+    "order_ticket.confirm_submit": {
+      "label": "确认提交",
+      "short": "确认提交",
+      "domain": "order_ticket",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": ["核对买入", "核对卖出", "预览止盈止损"]
+    },
+    "order_ticket.close_position": {
+      "label": "平仓",
+      "short": "平仓",
+      "domain": "order_ticket",
+      "kind": "action",
+      "max_len": 4,
+      "deprecated": ["恢复默认平仓方向/数量"]
+    },
+    "order_ticket.qty_all": {
+      "label": "全部",
+      "short": "全部",
+      "domain": "order_ticket",
+      "kind": "action",
+      "max_len": 4,
+      "deprecated": ["全平"]
+    },
+    "options_risk.chain_hint": {
+      "label": "点买一卖 · 点卖一买",
+      "short": "点价下单",
+      "domain": "options_risk",
+      "kind": "hint",
+      "max_len": 12,
+      "deprecated": ["视口差分热流 · 平值上下5档 · 点 Bid 卖出 / Ask 买入"]
+    },
+    "options_risk.range_pricer": {
+      "label": "区间选权",
+      "short": "区间选权",
+      "domain": "options_risk",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": ["高低点选权"]
+    },
+    "options_risk.range_pricer_no_strike": {
+      "label": "区间选权(免填行权价)",
+      "short": "区间选权",
+      "domain": "options_risk",
+      "kind": "title",
+      "max_len": 12,
+      "deprecated": ["高低选权(免填行权价)"]
+    },
+    "options_risk.range_pricer_collapse": {
+      "label": "收起区间选权",
+      "short": "收起选权",
+      "domain": "options_risk",
+      "kind": "action",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "options_risk.seed_range": {
+      "label": "带入区间选权 ↗",
+      "short": "区间选权 ↗",
+      "domain": "options_risk",
+      "kind": "action",
+      "max_len": 10,
+      "deprecated": ["带入高低选权 ↗"]
+    },
+    "options_risk.lower_strike": {
+      "label": "◀ 更低",
+      "short": "◀ 更低",
+      "domain": "options_risk",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": ["◀ 更低行权"]
+    },
+    "options_risk.upper_strike": {
+      "label": "更高 ▶",
+      "short": "更高 ▶",
+      "domain": "options_risk",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": ["更高行权 ▶"]
+    },
+    "options_risk.atm": {
+      "label": "平值",
+      "short": "平值",
+      "domain": "options_risk",
+      "kind": "action",
+      "max_len": 4,
+      "deprecated": ["回到平值"]
+    },
+    "options_risk.port_delta": {
+      "label": "组合 Delta",
+      "short": "组合Δ",
+      "domain": "options_risk",
+      "kind": "column",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "order_lifecycle.tab_active": {
+      "label": "活动委托",
+      "short": "活动",
+      "domain": "order_lifecycle",
+      "kind": "tab",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "order_lifecycle.tab_archive": {
+      "label": "历史归档",
+      "short": "归档",
+      "domain": "order_lifecycle",
+      "kind": "tab",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "order_lifecycle.tab_fills": {
+      "label": "成交明细",
+      "short": "成交",
+      "domain": "order_lifecycle",
+      "kind": "tab",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "order_lifecycle.all": {
+      "label": "全部",
+      "short": "全部",
+      "domain": "order_lifecycle",
+      "kind": "filter",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "order_lifecycle.all_archive": {
+      "label": "全部归档",
+      "short": "全部",
+      "domain": "order_lifecycle",
+      "kind": "filter",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "order_lifecycle.all_sources": {
+      "label": "全部来源",
+      "short": "全部",
+      "domain": "order_lifecycle",
+      "kind": "filter",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "order_lifecycle.partial": {
+      "label": "部分成交",
+      "short": "部分成",
+      "domain": "order_lifecycle",
+      "kind": "status",
+      "max_len": 6,
+      "deprecated": ["Partial · 部分成交"]
+    },
+    "order_lifecycle.action_cancel": {
+      "label": "撤单",
+      "short": "撤单",
+      "domain": "order_lifecycle",
+      "kind": "action",
+      "max_len": 4,
+      "deprecated": ["确认撤单"]
+    },
+    "order_lifecycle.action_amend": {
+      "label": "改价",
+      "short": "改价",
+      "domain": "order_lifecycle",
+      "kind": "action",
+      "max_len": 4,
+      "deprecated": ["确认改价"]
+    },
+    "order_lifecycle.action_history": {
+      "label": "追溯",
+      "short": "追溯",
+      "domain": "order_lifecycle",
+      "kind": "action",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "order_lifecycle.global_cancel": {
+      "label": "一键全撤",
+      "short": "全撤",
+      "domain": "order_lifecycle",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "order_lifecycle.global_cancel_all": {
+      "label": "全账户撤单",
+      "short": "全账户撤单",
+      "domain": "order_lifecycle",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": ["一键全撤 · 全账户"]
+    },
+    "order_lifecycle.vanished": {
+      "label": "已离开",
+      "short": "离开",
+      "domain": "order_lifecycle",
+      "kind": "status",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "ledger_report.perf_report": {
+      "label": "绩效报告",
+      "short": "绩效",
+      "domain": "ledger_report",
+      "kind": "link",
+      "max_len": 6,
+      "deprecated": ["绩效分账与完整成交", "绩效账本（盈亏与回撤）"]
+    },
+    "ledger_report.commission": {
+      "label": "佣金",
+      "short": "佣金",
+      "domain": "ledger_report",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": ["手续费"]
+    },
+    "ledger_report.proceeds": {
+      "label": "成交额",
+      "short": "成交额",
+      "domain": "ledger_report",
+      "kind": "column",
+      "max_len": 4,
+      "deprecated": []
+    },
+    "ledger_report.avg_fill_price": {
+      "label": "成交均价",
+      "short": "均价",
+      "domain": "ledger_report",
+      "kind": "column",
+      "max_len": 6,
+      "deprecated": []
+    },
+    "nav_system.api_contract": {
+      "label": "API 契约监测",
+      "short": "契约监测",
+      "domain": "nav_system",
+      "kind": "title",
+      "max_len": 10,
+      "deprecated": ["API 协议契约与异常监测"]
+    },
+    "nav_system.self_heal": {
+      "label": "自愈同步",
+      "short": "自愈同步",
+      "domain": "nav_system",
+      "kind": "action",
+      "max_len": 6,
+      "deprecated": ["一键自愈重同步"]
+    },
+    "nav_system.ai_audit": {
+      "label": "AI 路由审计",
+      "short": "路由审计",
+      "domain": "nav_system",
+      "kind": "title",
+      "max_len": 10,
+      "deprecated": ["AI 工具调用与 Auto 路由审计"]
+    },
+    "nav_system.changelog_expand": {
+      "label": "展开更新日志",
+      "short": "展开",
+      "domain": "nav_system",
+      "kind": "action",
+      "max_len": 8,
+      "deprecated": []
+    },
+    "nav_system.changelog_collapse": {
+      "label": "收起更新日志",
+      "short": "收起",
+      "domain": "nav_system",
+      "kind": "action",
+      "max_len": 8,
+      "deprecated": []
+    }
+  },
+  "maps": {
+    "order_status": {
+      "PendingSubmit": {
+        "label": "待提交",
+        "short": "待提交",
+        "deprecated": ["PendingSubmit · 待提交"]
+      },
+      "ApiPending": {
+        "label": "待提交",
+        "short": "待提交",
+        "deprecated": []
+      },
+      "PreSubmitted": {
+        "label": "预提交",
+        "short": "预提交",
+        "deprecated": ["PreSubmitted · 预提交"]
+      },
+      "Submitted": {
+        "label": "已报",
+        "short": "已报",
+        "deprecated": ["Submitted · 已报"]
+      },
+      "PendingCancel": {
+        "label": "待撤",
+        "short": "待撤",
+        "deprecated": ["PendingCancel · 待撤"]
+      },
+      "Filled": {
+        "label": "已成交",
+        "short": "已成交",
+        "deprecated": ["已成交 Filled"]
+      },
+      "Cancelled": {
+        "label": "已撤单",
+        "short": "已撤单",
+        "deprecated": ["已撤单 Cancelled"]
+      },
+      "ApiCancelled": {
+        "label": "已撤单",
+        "short": "已撤单",
+        "deprecated": []
+      },
+      "Inactive": {
+        "label": "未生效",
+        "short": "未生效",
+        "deprecated": ["Inactive · 未生效", "未生效/拒单 Inactive"]
+      },
+      "Rejected": {
+        "label": "已拒单",
+        "short": "已拒单",
+        "deprecated": []
+      }
+    },
+    "order_type": {
+      "LMT": {
+        "label": "限价",
+        "short": "限价",
+        "aliases": [],
+        "deprecated": []
+      },
+      "MKT": {
+        "label": "市价",
+        "short": "市价",
+        "aliases": [],
+        "deprecated": []
+      },
+      "STP": {
+        "label": "止损市价",
+        "short": "止损市价",
+        "aliases": [],
+        "deprecated": ["止损单"]
+      },
+      "STP LMT": {
+        "label": "止损限价",
+        "short": "止损限价",
+        "aliases": [],
+        "deprecated": []
+      },
+      "LIT": {
+        "label": "触及限价",
+        "short": "触及限价",
+        "aliases": [],
+        "deprecated": []
+      },
+      "MIT": {
+        "label": "触及市价",
+        "short": "触及市价",
+        "aliases": [],
+        "deprecated": []
+      },
+      "TRAIL": {
+        "label": "追踪止损",
+        "short": "追踪止损",
+        "aliases": [],
+        "deprecated": []
+      },
+      "TRAIL LIMIT": {
+        "label": "追踪止损限价",
+        "short": "追踪止损限",
+        "aliases": ["移动止损限价"],
+        "deprecated": ["移动止损限价"]
+      },
+      "MOC": {
+        "label": "收盘市价",
+        "short": "收盘市价",
+        "aliases": [],
+        "deprecated": []
+      },
+      "LOC": {
+        "label": "收盘限价",
+        "short": "收盘限价",
+        "aliases": [],
+        "deprecated": []
+      },
+      "OCA": {
+        "label": "止盈止损",
+        "short": "止盈止损",
+        "aliases": [],
+        "deprecated": []
+      }
+    },
+    "order_source": {
+      "panel": {
+        "label": "面板",
+        "short": "面板",
+        "deprecated": ["面板手工"]
+      },
+      "ai": {
+        "label": "AI",
+        "short": "AI",
+        "deprecated": ["AI 发起"]
+      },
+      "voice": {
+        "label": "语音",
+        "short": "语音",
+        "deprecated": []
+      },
+      "external_tws": {
+        "label": "外部",
+        "short": "外部",
+        "aliases": ["tws"],
+        "deprecated": ["外部 (TWS/App)", "外部 TWS"]
+      }
+    },
+    "tif": {
+      "DAY": {
+        "label": "当日",
+        "short": "当日",
+        "deprecated": []
+      },
+      "GTC": {
+        "label": "撤前有效",
+        "short": "撤前有效",
+        "deprecated": []
+      },
+      "IOC": {
+        "label": "即成即撤",
+        "short": "即成即撤",
+        "deprecated": []
+      },
+      "GTD": {
+        "label": "指定日期",
+        "short": "指定日期",
+        "deprecated": []
+      }
+    }
+  }
+}

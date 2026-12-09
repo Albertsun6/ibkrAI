@@ -143,6 +143,7 @@ def order_ticket_status(rt: Any) -> dict:
         except Exception:
             extra = {}
     bp = extra.get("BuyingPower")
+    af = extra.get("AvailableFunds")
     body = catalog()
     body.update(
         {
@@ -159,6 +160,7 @@ def order_ticket_status(rt: Any) -> dict:
             "net_liquidation": float(getattr(pnl, "net_liquidation", 0.0) or 0.0) if pnl is not None else 0.0,
             "excess_liquidity": float(getattr(pnl, "excess_liquidity", 0.0) or 0.0) if pnl is not None else 0.0,
             "buying_power": float(bp or 0.0) if bp not in (None, "") else 0.0,
+            "available_funds": float(af) if af not in (None, "") else None,
         }
     )
     return body

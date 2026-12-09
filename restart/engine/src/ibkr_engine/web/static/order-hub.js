@@ -188,7 +188,10 @@
       sheet: rec.sheet,
       previewId: rec.preview_id || "",
       aiInitiated: !!rec.ai_initiated,
-      readonly: !!rec.readonly,
+      readonly: !!(rec.readonly || rec.can_transmit === false),
+      accountMode: rec.account_mode || "",
+      accountModeZh: rec.account_mode_zh || "",
+      paperAccountError: rec.paper_account_error || "",
       utterance: (rec.sheet && rec.sheet.utterance) || (rec.canonical_payload && rec.canonical_payload.utterance) || "",
       payload: Object.assign(
         {},

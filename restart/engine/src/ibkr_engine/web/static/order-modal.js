@@ -87,16 +87,8 @@
     return m;
   }
 
-  function clearTimers() {
-    if (cooldownTimer) {
-      clearTimeout(cooldownTimer);
-      cooldownTimer = null;
-    }
-  }
-
-  function isModalOpen(m) {
-    return !!(m && m.classList && m.classList.contains("on"));
-  }
+  function clearTimers() { if (cooldownTimer) { clearTimeout(cooldownTimer); cooldownTimer = null; } }
+  function isModalOpen(m) { return !!(m && m.classList && m.classList.contains("on")); }
 
   function dismissPendingPreview(m) {
     if (!m || !m.dataset) return;
@@ -148,14 +140,9 @@
   }
 
   function afterDone(opts, res) {
-    if (root.OrderHub && root.OrderHub.refreshSnapshot) {
-      root.OrderHub.refreshSnapshot();
-    } else if (root.DeskBooks && root.DeskBooks.refreshSnapshot) {
-      root.DeskBooks.refreshSnapshot();
-    }
-    if (opts && typeof opts.onDone === "function") {
-      try { opts.onDone(res); } catch (_e) {}
-    }
+    if (root.OrderHub && root.OrderHub.refreshSnapshot) root.OrderHub.refreshSnapshot();
+    else if (root.DeskBooks && root.DeskBooks.refreshSnapshot) root.DeskBooks.refreshSnapshot();
+    if (opts && typeof opts.onDone === "function") { try { opts.onDone(res); } catch (_e) {} }
   }
 
   function marginStatesHtml(w) {
@@ -167,7 +154,7 @@
     var defs = [
       ["初始保证金", st.init_margin],
       ["维持保证金", st.maint_margin],
-      ["净清算/含贷资产", st.equity_with_loan],
+      ["含贷权益", st.equity_with_loan],
     ];
     var trs = "";
     defs.forEach(function (pair) {
@@ -218,14 +205,13 @@
         }
         openPreview({
           sheet: rec.sheet,
-          payload: Object.assign({}, rec.canonical_payload || {}, {
-            preview_id: rec.preview_id,
-            ai_initiated: !!rec.ai_initiated,
-            source: rec.source || (rec.ai_initiated ? "ai_preview" : "ticket"),
-          }),
+          payload: Object.assign({}, rec.canonical_payload || {}, { preview_id: rec.preview_id, ai_initiated: !!rec.ai_initiated, source: rec.source || (rec.ai_initiated ? "ai_preview" : "ticket") }),
           previewId: rec.preview_id,
           aiInitiated: !!rec.ai_initiated,
-          readonly: !!rec.readonly,
+          readonly: !!(rec.readonly || rec.can_transmit === false),
+          accountMode: rec.account_mode || "",
+          accountModeZh: rec.account_mode_zh || "",
+          paperAccountError: rec.paper_account_error || "",
           utterance: (rec.sheet && rec.sheet.utterance) || (rec.canonical_payload && rec.canonical_payload.utterance) || "",
           previewMode: !!options.previewMode,
           onDone: options.onDone,
@@ -275,36 +261,19 @@
     var envBadge = '<span class="otenv ' + (accMode === "live" ? "live" : "paper") + '">' + accModeZh + "</span>";
     var submitBlocked = isReadonlyMode || !!paperGuardErr;
     var uttBanner = uttText ? '<div class="ot-ai-utterance">指令原话：' + esc(uttText) + "</div>" : "";
-    var title = sheet.intent === "oca_tp_sl"
-      ? "持仓止盈止损确认"
-      : (options.previewMode ? (isBuy ? "买入下单预览" : "卖出下单预览") : (isBuy ? "买入订单确认" : "卖出订单确认"));
+    var trialOnly = !!options.previewMode;
+    var title = trialOnly ? "保证金与佣金试算（不发单）" : (sheet.intent === "oca_tp_sl" ? "持仓止盈止损确认" : (isBuy ? "买入订单确认" : "卖出订单确认"));
     var rowsHtml = renderKvRows(sheet.rows || [], isBuy);
-    var editBtnHtml = (pid && Object.keys(frozenBody).length)
-      ? '<button type="button" class="otcancel" data-m="edit">' + (aiMode ? "回票据微调" : "回票据修改") + "</button>"
-      : "";
-
+    var editBtnHtml = !trialOnly && pid && Object.keys(frozenBody).length ? '<button type="button" class="otcancel" data-m="edit">' + (aiMode ? "回票据微调" : "回票据修改") + "</button>" : "";
+    var submitBtnHtml = trialOnly ? "" : '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-m="ok"' + ((aiMode || submitBlocked) ? " disabled" : "") + ">" + (submitBlocked ? "只读/禁下单" : (aiMode ? "请核对 (1s)" : "确认提交")) + "</button>";
     m.innerHTML =
       '<div class="otdlg ot-dlg-wide" role="dialog" aria-modal="true">' +
         '<div class="otdh"><span>' + esc(title) + "</span>" + envBadge + "</div>" +
-        '<div class="otdb">' +
-          aiBadge +
-          roBanner +
-          guardBanner +
-          uttBanner +
-          rowsHtml +
-          '<div class="ot-wi-box" id="otWhatIfRow">' +
-            '<div class="ot-wi-hd"><span>IBKR 保证金与佣金试算</span><span class="num" id="otWhatIfShort">试算中...</span></div>' +
-            '<div id="otWhatIfVal" class="ot-wi-body"></div>' +
-          "</div>" +
+        '<div class="otdb">' + aiBadge + roBanner + guardBanner + uttBanner + rowsHtml +
+          '<div class="ot-wi-box" id="otWhatIfRow"><div class="ot-wi-hd"><span>IBKR 保证金与佣金试算</span><span class="num" id="otWhatIfShort">' + (submitBlocked ? "已跳过" : "试算中...") + '</span></div><div id="otWhatIfVal" class="ot-wi-body"></div></div>' +
           '<div id="otAckWarn" class="otack" style="display:none"></div>' +
         "</div>" +
-        '<div class="otdf">' +
-          '<button type="button" class="otcancel" data-m="no">取消</button>' +
-          editBtnHtml +
-          '<button type="button" class="otcancel" data-m="whatif">重算</button>' +
-          '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-m="ok"' +
-            ((aiMode || submitBlocked) ? " disabled" : "") + ">" + (submitBlocked ? "只读/禁下单" : (aiMode ? "请核对 (1s)" : "确认提交")) + "</button>" +
-        "</div>" +
+        '<div class="otdf"><button type="button" class="otcancel" data-m="no">' + (trialOnly ? "关闭" : "取消") + "</button>" + editBtnHtml + (submitBlocked ? "" : '<button type="button" class="otcancel" data-m="whatif">重算</button>') + submitBtnHtml + "</div>" +
       "</div>";
     m._busy = false;
     m.classList.add("on");
@@ -325,9 +294,13 @@
     }
 
     function runWhatIf() {
+      var shortEl = document.getElementById("otWhatIfShort"), valEl = document.getElementById("otWhatIfVal");
+      if (submitBlocked) {
+        if (shortEl) shortEl.textContent = "不可用";
+        if (valEl) valEl.innerHTML = '<div class="otack" style="display:block">交易开关未开启：当前仅本地核对参数，不发起券商试算或发单</div>';
+        return;
+      }
       var seq = ++whatifSeq;
-      var shortEl = document.getElementById("otWhatIfShort");
-      var valEl = document.getElementById("otWhatIfVal");
       if (shortEl) shortEl.textContent = "试算中...";
       if (valEl) valEl.innerHTML = "";
       reqJson("/api/order-ticket/whatif", { method: "POST", json: frozenBody }).then(function (w) {

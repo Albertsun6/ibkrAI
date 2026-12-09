@@ -6,6 +6,11 @@
 
   function $(id) { return document.getElementById(id); }
 
+  function gT(key, fb) {
+    var g = typeof window !== "undefined" ? (window.DeskGlossary || (window.DeskCore && window.DeskCore.glossary)) : null;
+    return g && g.t ? g.t(key, fb) : fb;
+  }
+
   function esc(value) {
     if (typeof window !== "undefined" && window.DeskCore) return window.DeskCore.esc(value);
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
@@ -284,10 +289,10 @@
         ? '<button type="button" class="b-btn" data-an-act="seed-range-pricer" data-sym="' + esc(sym) +
           '" data-lo="' + esc(bLo.toFixed(2)) + '" data-hi="' + esc(bHi.toFixed(2)) +
           '" data-delayed="' + (m.delayed || (detail.quote && detail.quote.delayed) ? "1" : "0") +
-          '" data-src="' + esc(tl.sigma_source_zh || "今日 ±1σ 波动带") + '">带入高低选权 ↗</button>'
+          '" data-src="' + esc(tl.sigma_source_zh || "今日 ±1σ 波动带") + '">' + esc(gT("options_risk.seed_range", "带入区间选权 ↗")) + "</button>"
         : "";
       tHtml += '<div class="td-grid">';
-      tHtml += '<div class="td-col"><div class="td-nhead"><div class="an-h">今日预期波动带（σ 支撑阻力）</div>' + seedBtn + "</div>";
+      tHtml += '<div class="td-col"><div class="td-nhead"><div class="an-h">' + esc(gT("market.sigma_bands", "今日 σ 波动带")) + "</div>" + seedBtn + "</div>";
       if (bands.length) {
         tHtml += '<table class="an-tbl num"><thead><tr><th>档位</th><th>参考价位</th><th>距现价</th></tr></thead><tbody>' +
           bands.map(function (b) {
@@ -300,7 +305,7 @@
       }
       tHtml += "</div>";
 
-      tHtml += '<div class="td-col"><div class="an-h">多重支撑阻力位阶梯（枢轴 + σ + 均线）</div>';
+      tHtml += '<div class="td-col"><div class="an-h">' + esc(gT("market.sr_ladder", "支撑阻力梯队")) + "</div>";
       if (ladder.length) {
         tHtml += '<table class="an-tbl num"><thead><tr><th>标识</th><th>价位说明</th><th>来源</th><th>价格</th><th>距现价</th></tr></thead><tbody>' +
           ladder.map(function (lv) {
@@ -333,7 +338,7 @@
       var neutPct = (counts.neutral / totalMood * 100).toFixed(1);
       var bearPct = (counts.bearish / totalMood * 100).toFixed(1);
 
-      tHtml += '<div class="an-sec"><div class="td-nhead"><div class="an-h">当日新闻全景（中文翻译 + 利好/利空/中性分类）</div><div class="td-nact"><span class="an-meta">' +
+      tHtml += '<div class="an-sec"><div class="td-nhead"><div class="an-h">' + esc(gT("market.today_news", "当日新闻")) + '</div><div class="td-nact"><span class="an-meta">' +
         esc(fetchedStamp) + '</span><button type="button" class="b-btn" data-refresh-news>刷新新闻</button></div></div>';
       tHtml += '<div class="td-sbar">' +
         '<div class="td-sfilters">' +
@@ -496,7 +501,7 @@
       var bulls = an.bull_facts || [];
       var bears = an.bear_facts || [];
       if (bulls.length || bears.length) {
-        dHtml += '<div class="an-sec"><div class="an-h">多空客观事实对照卡（只列核实事实，不含买卖建议）</div><div class="an-dual">';
+        dHtml += '<div class="an-sec"><div class="an-h">' + esc(gT("market.bull_bear_facts", "多空事实对照")) + '</div><div class="an-dual">';
         dHtml += '<div class="an-box an-bull"><div class="an-bh">多头支撑事实</div><ul>' + bulls.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
         dHtml += '<div class="an-box an-bear"><div class="an-bh">空头与结构风险事实</div><ul>' + bears.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
         dHtml += "</div></div>";

@@ -4,26 +4,59 @@
 
   var STORAGE_KEY = "desk.ordersStatusFilter";
   var STATUS_PILLS = [
-    ["all", "全部"],
-    ["Submitted", "Submitted · 已报"],
-    ["PreSubmitted", "PreSubmitted · 预提交"],
-    ["PendingSubmit", "PendingSubmit · 待提交"],
-    ["PendingCancel", "PendingCancel · 待撤"],
-    ["Inactive", "Inactive · 未生效"],
-    ["Partial", "Partial · 部分成交"]
+    ["all", "全部", ""],
+    ["Submitted", "已报", "Submitted"],
+    ["PreSubmitted", "预提交", "PreSubmitted"],
+    ["PendingSubmit", "待提交", "PendingSubmit / ApiPending"],
+    ["PendingCancel", "待撤", "PendingCancel"],
+    ["Inactive", "未生效", "Inactive"],
+    ["Partial", "部分成交", "Partial"]
   ];
   var ARCHIVE_PILLS = [
-    ["", "全部归档"],
-    ["Filled", "已成交 Filled"],
-    ["Cancelled", "已撤单 Cancelled"],
-    ["Inactive", "未生效/拒单 Inactive"]
+    ["", "全部归档", ""],
+    ["Filled", "已成交", "Filled"],
+    ["Cancelled", "已撤单", "Cancelled"],
+    ["Inactive", "未生效", "Inactive / Rejected"]
   ];
   var ARCHIVE_SOURCE_PILLS = [
     ["", "全部来源"],
-    ["ai", "AI 发起"],
-    ["panel", "面板手工"],
-    ["external_tws", "外部 TWS"]
+    ["ai", "AI"],
+    ["panel", "面板"],
+    ["external_tws", "外部"]
   ];
+  var STATUS_FALLBACK = {
+    PendingSubmit: "待提交", ApiPending: "待提交", PreSubmitted: "预提交",
+    Submitted: "已报", PendingCancel: "待撤", Filled: "已成交",
+    Cancelled: "已撤单", ApiCancelled: "已撤单", Inactive: "未生效", Rejected: "已拒单"
+  };
+
+  function gl() {
+    return typeof window !== "undefined" ? (window.DeskGlossary || (window.DeskCore && window.DeskCore.glossary) || null) : null;
+  }
+
+  function gT(key, fb) {
+    var g = gl();
+    return g && g.t ? g.t(key, fb) : fb;
+  }
+
+  function gStatus(code, fb) {
+    var raw = String(code == null ? "" : code).trim();
+    if (!raw) return fb || "--";
+    var g = gl();
+    if (g && g.orderStatus) {
+      var mapped = g.orderStatus(raw);
+      if (mapped && mapped !== raw) return mapped;
+    }
+    return STATUS_FALLBACK[raw] || fb || raw;
+  }
+
+  function gSrc(code, fb) {
+    var raw = String(code == null ? "" : code).trim();
+    if (!raw) return fb || "";
+    var g = gl();
+    if (g && g.orderSource) return g.orderSource(raw);
+    return fb || raw;
+  }
 
   function esc(value) {
     if (typeof window !== "undefined" && window.DeskCore) return window.DeskCore.esc(value);
@@ -92,17 +125,20 @@
 
     if (curMode === "fills") {
       return modeSwitch
-        + '<a class="pill" href="#returns?tab=fills">绩效分账与完整成交 →</a>';
+        + '<a class="pill" href="#returns?tab=fills">' + esc(gT("ledger_report.perf_report", "绩效报告")) + " →</a>";
     }
 
     if (curMode === "archive") {
       var arcSt = String(archiveStatus || "");
       var arcSrc = String(archiveSource || "");
       var arcPills = ARCHIVE_PILLS.map(function (pair) {
-        return '<button type="button" class="pill' + (arcSt === pair[0] ? " on" : "") + '" data-ord-arch-st="' + esc(pair[0]) + '">' + esc(pair[1]) + "</button>";
+        var lbl = pair[0] ? gStatus(pair[0], pair[1]) : gT("order_lifecycle.all_archive", pair[1]);
+        var ttl = pair[2] ? ' title="' + esc(pair[2]) + '"' : "";
+        return '<button type="button" class="pill' + (arcSt === pair[0] ? " on" : "") + '" data-ord-arch-st="' + esc(pair[0]) + '"' + ttl + ">" + esc(lbl) + "</button>";
       }).join("");
       var srcPills = ARCHIVE_SOURCE_PILLS.map(function (pair) {
-        return '<button type="button" class="pill' + (arcSrc === pair[0] ? " on" : "") + '" data-ord-arch-src="' + esc(pair[0]) + '">' + esc(pair[1]) + "</button>";
+        var lbl = pair[0] ? gSrc(pair[0], pair[1]) : gT("order_lifecycle.all_sources", pair[1]);
+        return '<button type="button" class="pill' + (arcSrc === pair[0] ? " on" : "") + '" data-ord-arch-src="' + esc(pair[0]) + '">' + esc(lbl) + "</button>";
       }).join("");
       var csvBtn = '<button type="button" class="pill" data-ord-arch-csv="1">导出 CSV</button>';
       return modeSwitch + arcPills + '<span class="pill-sep"></span>' + srcPills + '<span class="pill-sep"></span>' + csvBtn;
@@ -113,13 +149,15 @@
       var k = pair[0];
       var on = k === "all" ? sel.length === 0 : sel.indexOf(k) >= 0;
       var cnt = counts[k] || 0;
-      return '<button type="button" class="pill' + (on ? " on" : "") + '" data-ord-status="' + esc(k) + '">'
-        + esc(pair[1]) + ' <span class="pill-cnt num">' + esc(cnt) + "</span></button>";
+      var lbl = k === "all" ? gT("order_lifecycle.all", pair[1]) : (k === "Partial" ? gT("order_lifecycle.partial", pair[1]) : gStatus(k, pair[1]));
+      var ttl = pair[2] ? ' title="' + esc(pair[2]) + '"' : "";
+      return '<button type="button" class="pill' + (on ? " on" : "") + '" data-ord-status="' + esc(k) + '"' + ttl + ">"
+        + esc(lbl) + ' <span class="pill-cnt num">' + esc(cnt) + "</span></button>";
     }).join("");
 
     var cancelTip = "撤销当前 IBKR 账户全部活动委托（跨筛选条件与标的全部撤销，含 TWS 手工挂单）";
     var globalBtn = '<span class="pill-sep"></span>'
-      + '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1" title="' + esc(cancelTip) + '" data-tip="' + esc(cancelTip) + '">一键全撤 · 全账户</button>';
+      + '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1" title="' + esc(cancelTip) + '" data-tip="' + esc(cancelTip) + '">' + esc(gT("order_lifecycle.global_cancel_all", "全账户撤单")) + "</button>";
     return modeSwitch + pills + globalBtn;
   }
 
@@ -317,7 +355,10 @@
       var sym = String(r.symbol || "").trim().toUpperCase();
       var rk = "ARC|" + (r.perm_id || "") + "|" + (r.ib_order_id || "") + "|" + (r.draft_id || "") + "|" + sym + "|" + idx;
       var sideZh = r.side === "BUY" ? "买" : (r.side === "SELL" ? "卖" : (r.side || "--"));
-      var stTxt = r.vanished ? ((r.status || "--") + " · 已离开") : (r.status || "--");
+      var rawSt = String(r.status || "").trim();
+      var stZh = rawSt ? gStatus(rawSt, rawSt) : "--";
+      var stTxt = r.vanished ? (stZh + " · " + gT("order_lifecycle.vanished", "已离开")) : stZh;
+      var stCell = '<td' + (rawSt ? ' title="' + esc(rawSt) + '"' : "") + ">" + esc(stTxt) + "</td>";
       var pxTxt = r.order_type === "MKT" ? "市价" : (r.limit_price != null ? Number(r.limit_price).toFixed(2) : "--");
       var srcCell = '<td title="' + esc(r.ai_note || r.source_zh || "") + '">' + esc(r.source_zh || "--") + "</td>";
       var btn = '<button type="button" class="btn" data-order-history="1"'
@@ -332,7 +373,7 @@
         + "<td>" + esc(sideZh) + "</td>"
         + '<td class="num">' + esc(r.qty != null ? r.qty : "--") + "</td>"
         + '<td class="num">' + esc(pxTxt) + "</td>"
-        + "<td>" + esc(stTxt) + "</td>"
+        + stCell
         + srcCell
         + '<td class="num">' + esc(Number(r.amend_count || 0)) + "</td>"
         + '<td class="num">' + esc(fmtTimeShort(r.updated_at)) + "</td>"
@@ -361,7 +402,7 @@
       + '<th data-k="qty">数量</th>'
       + '<th data-k="price">成交均价</th>'
       + '<th data-k="proceeds">成交额</th>'
-      + '<th data-k="commission">手续费</th>'
+      + '<th data-k="commission">' + esc(gT("ledger_report.commission", "佣金")) + "</th>"
       + '<th data-k="rpnl">已实现盈亏</th>'
       + '<th data-k="exch">交易所</th>'
       + '<th data-k="order_id">单号</th>'

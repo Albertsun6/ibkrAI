@@ -27,6 +27,11 @@
     });
   }
 
+  function gT(key, fb) {
+    var g = root.DeskGlossary || (root.DeskCore && root.DeskCore.glossary);
+    return g && g.t ? g.t(key, fb) : fb;
+  }
+
   function csrfToken() {
     var m = document.querySelector ? document.querySelector('meta[name="ibkr-csrf"]') : null;
     return m ? String(m.getAttribute("content") || "").trim() : "";
@@ -210,13 +215,13 @@
          '<input type="number" step="0.01" min="0.01" placeholder="保护卖限(必填)" class="rp-slin" data-rp-sl="und_lmt" value="' + esc(slVals.und_lmt != null ? slVals.und_lmt : "") + '">' +
          '<button type="button" class="rp-btn primary" data-rp-order="' + esc(primaryPlan) + '" data-rp-with-sl="und_lmt" data-rp-plan="' + esc(planId) + '" data-rp-cid="' + esc(best.candidate_id) + '" data-rp-qty="' + esc(best.qty) + '">带正股止损预览</button>');
     var slWarnTip = slMode === "opt_stp" ? '<div class="rp-warn">注意：期权 STP LMT 触发易受 0DTE 宽价差针刺影响</div>' : "";
-    var drawerBtn = '<button type="button" class="rp-btn" data-rp-drawer="1" data-rp-sym="' + esc(best.symbol) + '" data-rp-exp="' + esc(best.expiry) + '" data-rp-st="' + esc(best.strike) + '" data-rp-rt="' + esc(best.right) + '" data-rp-px="' + esc(best.buy_price) + '">带入交易抽屉</button>';
+    var drawerBtn = '<button type="button" class="rp-btn" data-rp-drawer="1" data-rp-sym="' + esc(best.symbol) + '" data-rp-exp="' + esc(best.expiry) + '" data-rp-st="' + esc(best.strike) + '" data-rp-rt="' + esc(best.right) + '" data-rp-px="' + esc(best.buy_price) + '">' + esc(gT("order_ticket.bring_to_ticket", "带入下单")) + "</button>";
     var actBtns = trig
-      ? ('<button type="button" class="rp-btn primary" data-rp-order="conditional_bracket" data-rp-plan="' + esc(planId) + '" data-rp-cid="' + esc(best.candidate_id) + '" data-rp-qty="' + esc(best.qty) + '">双向正股触发联单 (预览)</button>' +
+      ? ('<button type="button" class="rp-btn primary" data-rp-order="conditional_bracket" data-rp-plan="' + esc(planId) + '" data-rp-cid="' + esc(best.candidate_id) + '" data-rp-qty="' + esc(best.qty) + '">' + esc(gT("order_ticket.preview_cond_bracket", "预览联单")) + "</button>" +
          '<button type="button" class="rp-btn" data-rp-order="conditional_entry" data-rp-plan="' + esc(planId) + '" data-rp-cid="' + esc(best.candidate_id) + '" data-rp-qty="' + esc(best.qty) + '">仅条件买</button>' +
          drawerBtn +
          '<button type="button" class="rp-btn" data-rp-toggle-sl="' + esc(bucketKey) + '">' + (slOpen ? "收起止损" : "+ 止损保护") + "</button>")
-      : ('<button type="button" class="rp-btn primary" data-rp-toggle-sl="' + esc(bucketKey) + '">立即买+止盈止损括号 (预览)</button>' + drawerBtn);
+      : ('<button type="button" class="rp-btn primary" data-rp-toggle-sl="' + esc(bucketKey) + '">' + esc(gT("order_ticket.preview_bracket", "预览括号单")) + "</button>" + drawerBtn);
 
     return '<div class="rp-col" data-rp-cand="' + esc(best.candidate_id) + '" data-rp-bkey="' + esc(bucketKey) + '">' +
       '<div class="rp-chd ' + toneCls + '">' +
@@ -487,7 +492,7 @@
     }).join("");
     var noteHtml = s.note ? '<div class="an-meta rp-seed-note">' + esc(s.note) + "</div>" : "";
     return '<div class="' + calcCls + '" data-rp-calc data-sym="' + esc(symbol || "") + '">' +
-      '<span class="rp-clbl">高低选权(免填行权价)</span>' +
+      '<span class="rp-clbl">' + esc(gT("options_risk.range_pricer_no_strike", "区间选权(免填行权价)")) + "</span>" +
       '<input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="low" placeholder="预估日低" value="' + esc(loHint) + '">' +
       '<input type="number" step="0.01" min="0.01" class="rp-in" data-rp-f="high" placeholder="预估日高" value="' + esc(hiHint) + '">' +
       '<select class="rp-sel" data-rp-f="max_dte">' + dteOpts + "</select>" +
