@@ -49,6 +49,7 @@
       <a href="#risk" data-page="risk">保证金提醒</a>
       <a href="#status" data-page="status">状态</a>
       <a href="#pacing" data-page="pacing">出站节奏</a>
+      <a href="#status" data-page="status" data-focus-box="prompts-admin-box">提示词与翻译</a>
       <a href="#help" data-page="help">说明</a>
     </div>
   </nav>
@@ -624,6 +625,21 @@
           <div class="small" id="order-presets-status" style="margin-top:4px;color:var(--muted)">正股交易票据默认勾选全时段（盘中/盘前盘后/夜盘），此处维护正股与期权的默认数量、类型与有效期</div>
           <div id="order-presets-form" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"></div>
         </div>
+        <div class="grokbot-box" id="prompts-admin-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <h3 style="margin:0">提示词与拒单翻译设置</h3>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="pill" id="prompts-admin-badge">0 已改</span>
+              <div role="group" aria-label="提示词管理视图" style="display:flex;gap:6px">
+                <button class="btn is-active" type="button" data-pa-tab="prompts" aria-pressed="true">全局提示词</button>
+                <button class="btn" type="button" data-pa-tab="ibkr" aria-pressed="false">券商拒单翻译</button>
+              </div>
+              <button class="btn" type="button" id="prompts-reset-all-btn">全部恢复默认</button>
+            </div>
+          </div>
+          <div class="small" id="prompts-admin-msg" style="margin-top:4px;color:var(--muted)"></div>
+          <div id="prompts-admin-body" style="margin-top:10px"></div>
+        </div>
         <div class="grokbot-box" id="version-info-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <h3 style="margin:0">系统版本与更新日志</h3>
@@ -882,6 +898,7 @@
   <script src="/static/list-table.js?v={{ asset_v() }}"></script>
   <script src="/static/panel-render.js?v={{ asset_v() }}"></script>
   <script src="/static/status-audit.js?v={{ asset_v() }}"></script>
+  <script src="/static/prompts-admin.js?v={{ asset_v() }}"></script>
   <script src="/static/panel-live.js?v={{ asset_v() }}"></script>
   <script src="/static/stock-detail.js?v={{ asset_v() }}"></script>
   <script src="/static/watchlist.js?v={{ asset_v() }}"></script>

@@ -36,7 +36,7 @@ STATIC = ROOT / "src" / "ibkr_engine" / "web" / "static"
             "201 Order rejected - reason:YOUR ORDER IS NOT ACCEPTED. IN ORDER TO OBTAIN THE DESIRED POSITION "
             "YOUR EQUITY WITH LOAN VALUE [73114.99 USD] MUST EXCEED THE INITIAL MARGIN [74674.14 USD]",
             "margin_insufficient",
-            ["可用保证金不足", "$73,114.99", "$74,674.14", "差额 $1,559.15", "[#201]"],
+            ["保证金不足", "$73,114.99", "$74,674.14", "差 $1,559.15", "[#201]"],
             ["YOUR ORDER IS NOT ACCEPTED", "EQUITY WITH LOAN VALUE"],
         ),
         # 负数含贷权益 + 千分位 + <br> 换行
@@ -44,14 +44,14 @@ STATIC = ROOT / "src" / "ibkr_engine" / "web" / "static"
             "201 Order rejected - reason:YOUR EQUITY WITH LOAN VALUE [-1,234.56 USD]<br>"
             "MUST EXCEED THE MAINTENANCE MARGIN [5,000.00 USD]",
             "margin_insufficient",
-            ["可用保证金不足", "-$1,234.56", "维持保证金", "$5,000.00", "差额 $6,234.56", "[#201]"],
+            ["保证金不足", "-$1,234.56", "维持保证金", "$5,000.00", "差 $6,234.56", "[#201]"],
             ["<br>", "MUST EXCEED"],
         ),
         # 非美元币种 HKD
         (
             "201 Order rejected - reason:YOUR EQUITY WITH LOAN VALUE [50000.00 HKD] MUST EXCEED THE INITIAL MARGIN [62000.50 HKD]",
             "margin_insufficient",
-            ["50,000.00 HKD", "62,000.50 HKD", "差额 12,000.50 HKD", "[#201]"],
+            ["50,000.00 HKD", "62,000.50 HKD", "差 12,000.50 HKD", "[#201]"],
             ["$"],
         ),
         # 两侧币种不同：不强行算差额
@@ -59,13 +59,13 @@ STATIC = ROOT / "src" / "ibkr_engine" / "web" / "static"
             "201 Order rejected - reason:YOUR EQUITY WITH LOAN VALUE [10000.00 USD] MUST EXCEED THE INITIAL MARGIN [90000.00 HKD]",
             "margin_insufficient",
             ["$10,000.00", "90,000.00 HKD", "[#201]"],
-            ["差额"],
+            ["差 "],
         ),
         # 现金账户资金不足
         (
             "201 Order rejected - reason:CASH AVAILABLE: 1200.50 USD; CASH NEEDED FOR THIS ORDER AND OTHER PENDING ORDERS: 3500.00 USD",
             "cash_insufficient",
-            ["可用现金不足", "$1,200.50", "$3,500.00", "差额 $2,299.50", "[#201]"],
+            ["现金不足", "$1,200.50", "$3,500.00", "差 $2,299.50", "[#201]"],
             ["CASH AVAILABLE"],
         ),
         # 卖空券源受限（无错误码的 rejectReason，不应伪造 [#201]）
@@ -79,7 +79,7 @@ STATIC = ROOT / "src" / "ibkr_engine" / "web" / "static"
         (
             "201 Order rejected - reason:Odd lots are not allowed outside regular trading hours",
             "odd_lot",
-            ["盘外/夜盘时段不支持碎股", "[#201]"],
+            ["盘外/夜盘不支持碎股", "[#201]"],
             ["Odd lots"],
         ),
         # 110 最小报价单位
@@ -102,15 +102,15 @@ STATIC = ROOT / "src" / "ibkr_engine" / "web" / "static"
         ("321 Error validating request: Read-Only API is enabled", "readonly", ["只读模式", "[#321]"], ["Error validating"]),
         # 103 / 104 / 105 / 135 / 161 / 10147 / 10148
         ("103 Duplicate order id", "duplicate_id", ["单号重复", "[#103]"], ["Duplicate"]),
-        ("104 Can't modify a filled order", "already_filled", ["已成交，无法修改", "[#104]"], ["filled order"]),
-        ("105 Order being modified does not match original order", "amend_mismatch", ["合约或方向不一致", "[#105]"], ["does not match"]),
-        ("10147 OrderId 9001 that needs to be cancelled is not found", "cancel_not_found", ["未找到对应活动挂单", "[#10147]"], ["is not found"]),
+        ("104 Can't modify a filled order", "already_filled", ["已成交，不可修改", "[#104]"], ["filled order"]),
+        ("105 Order being modified does not match original order", "amend_mismatch", ["原挂单不一致", "[#105]"], ["does not match"]),
+        ("10147 OrderId 9001 that needs to be cancelled is not found", "cancel_not_found", ["未找到活动挂单", "[#10147]"], ["is not found"]),
         ("10148 OrderId 9002 that needs to be cancelled cannot be cancelled, state: Filled", "cancel_state", ["不可撤销", "[#10148]"], ["cannot be cancelled"]),
         # 警告类 404 / 2109 / 10349 / 399
         ("404 Order held while securities are located.", "short_restricted", ["后台寻券确认", "[#404]"], ["Order held"]),
         ("2109 Order Event Warning: Outside Regular Trading Hours attribute is ignored based on the order type", "warning", ["含盘外", "忽略", "[#2109]"], ["Outside Regular"]),
         ("10349 Order TIF was set to DAY based on order preset", "warning", ["调整为 DAY", "[#10349]"], ["order preset"]),
-        ("399 Order message: Warning: your order will not be placed at the exchange until 2026-12-10 09:30:00 US/Eastern", "warning", ["暂存至开盘后报出", "[#399]"], ["will not be placed"]),
+        ("399 Order message: Warning: your order will not be placed at the exchange until 2026-12-10 09:30:00 US/Eastern", "warning", ["暂存至开盘报出", "[#399]"], ["will not be placed"]),
         # 已有中文警告必须原样直通
         ("价格偏离市价，需要确认 o163", "other", ["价格偏离市价，需要确认 o163"], ["[#"]),
         ("399 Order message: 价格偏离，原文保留", "other", ["价格偏离，原文保留", "[#399]"], ["Order message"]),
@@ -191,8 +191,8 @@ def test_order_ack_translates_user_message_but_keeps_raw_audit(store, clock):
         outcome_dict={"ok": True, "status": "submitted"},
     )
     assert res_place["ok"] is False
-    assert "IBKR 拒单：可用保证金不足" in res_place["message"]
-    assert "$73,114.99" in res_place["message"] and "差额 $1,559.15" in res_place["message"]
+    assert "IBKR 拒单：保证金不足" in res_place["message"]
+    assert "$73,114.99" in res_place["message"] and "差 $1,559.15" in res_place["message"]
     assert "委托被券商拒绝" not in res_place["message"]
     assert "含盘外" in res_place["warnings"][0]
     # 底层 reject_reason 保留英文原文
@@ -210,7 +210,7 @@ def test_order_ack_translates_user_message_but_keeps_raw_audit(store, clock):
         outcome_dict={"ok": True, "status": "cancelled"},
     )
     assert res_cancel["ok"] is False
-    assert "撤单被 IBKR 拒绝：未找到对应活动挂单" in res_cancel["message"]
+    assert "撤单被 IBKR 拒绝：未找到活动挂单" in res_cancel["message"]
     assert "[#10147]" in res_cancel["message"]
 
     # 3) amend reject 104
@@ -223,7 +223,7 @@ def test_order_ack_translates_user_message_but_keeps_raw_audit(store, clock):
         outcome_dict={"ok": True, "status": "amended"},
     )
     assert res_amend["ok"] is False
-    assert "改单被 IBKR 拒绝：委托已成交，无法修改" in res_amend["message"]
+    assert "改单被 IBKR 拒绝：委托已成交，不可修改" in res_amend["message"]
 
 
 def test_flatten_max_chinese_messages_for_margin_and_short(engine, fake):
@@ -262,8 +262,8 @@ def test_flatten_max_chinese_messages_for_margin_and_short(engine, fake):
     # 1) 无持仓买入保证金不足
     r1 = client.post("/api/order-ticket/max-qty", json={"symbol": "AAPL", "sec_type": "STK", "side": "BUY", "order_type": "LMT", "limit_price": 80.0}, headers=hdrs).json()
     assert r1["ok"] is False and r1["max_qty"] == 0
-    assert r1["message"].startswith("最多可开 0 股：可用保证金不足")
-    assert "$73,114.99" in r1["message"] and "差额 $1,559.15" in r1["message"]
+    assert r1["message"].startswith("最多可开 0 股：保证金不足")
+    assert "$73,114.99" in r1["message"] and "差 $1,559.15" in r1["message"]
     assert "YOUR ORDER IS NOT ACCEPTED" not in r1["message"]
 
     # 2) 有 200 股多头，卖出反手时因保证金不足受限（非卖空无券）
@@ -271,13 +271,13 @@ def test_flatten_max_chinese_messages_for_margin_and_short(engine, fake):
     gw.pos_qty = 200.0
     r2 = client.post("/api/order-ticket/max-qty", json={"symbol": "AAPL", "sec_type": "STK", "side": "SELL", "order_type": "LMT", "limit_price": 190.0}, headers=hdrs).json()
     assert r2["ok"] is True and r2["max_qty"] == 200 and r2["short_restricted"] is False
-    assert r2["message"].startswith("最多可平 200 股（新开仓受限：可用保证金不足")
+    assert r2["message"].startswith("最多可平 200 股（新开受限：保证金不足")
 
     # 3) 有 200 股多头，卖出反手时因无融券额度受限
     gw._reject_text = "201 Order rejected - reason:Shares not available for short sale"
     r3 = client.post("/api/order-ticket/max-qty", json={"symbol": "AAPL", "sec_type": "STK", "side": "SELL", "order_type": "LMT", "limit_price": 191.0}, headers=hdrs).json()
     assert r3["ok"] is True and r3["max_qty"] == 200 and r3["short_restricted"] is True
-    assert "最多可卖出现有 200 股" in r3["message"] and "无可用融券额度" in r3["message"]
+    assert "最多可卖现有 200 股" in r3["message"] and "无可用融券额度" in r3["message"]
 
 
 def test_order_ticket_sheet_zero_redundancy(clock):
@@ -409,7 +409,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     roNoTifRow: !roHtml.includes("<span>有效期</span>"),
     roNoThirdRedBox: !roHtml.includes("交易开关未开启"),
     roShort,
-    roValEmpty: roVal.trim() === "",
+    roValCompactSkip: roVal.trim() === "只读跳过" && !roHtml.includes("otack-err"),
     roWhatifCount,
     failShort,
     failErrCount,
@@ -434,7 +434,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
         "roNoTifRow": True,
         "roNoThirdRedBox": True,
         "roShort": "只读跳过",
-        "roValEmpty": True,
+        "roValCompactSkip": True,
         "roWhatifCount": 0,
         "failShort": "试算未通过",
         "failErrCount": 1,

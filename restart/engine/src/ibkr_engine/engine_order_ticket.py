@@ -145,6 +145,8 @@ def order_ticket_status(rt: Any) -> dict:
     bp = extra.get("BuyingPower")
     af = extra.get("AvailableFunds")
     body = catalog()
+    from ibkr_engine.prompts import get_frontend_prompt_overrides
+
     body.update(
         {
             "ok": True,
@@ -161,6 +163,7 @@ def order_ticket_status(rt: Any) -> dict:
             "excess_liquidity": float(getattr(pnl, "excess_liquidity", 0.0) or 0.0) if pnl is not None else 0.0,
             "buying_power": float(bp or 0.0) if bp not in (None, "") else 0.0,
             "available_funds": float(af) if af not in (None, "") else None,
+            "prompt_overrides": get_frontend_prompt_overrides(rt.cfg.data_dir),
         }
     )
     return body
@@ -768,14 +771,18 @@ def order_ticket_preview(
     is_ai = bool(ai_initiated) or str((raw or {}).get("source") or "").strip().lower() == "ai_preview"
     raw_src = str((raw or {}).get("source") or prepared.source or "").strip().lower()
     if prepared.intent == "flatten" and (is_ai or raw_src in {"ai_preview", "voice", "voice_ticket"}):
-        return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": "独立平仓自动全撤仅允许在面板由本人二次确认触发，AI/语音请使用普通平仓"}
+        from ibkr_engine.prompts import msg as _pmsg
+
+        return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": _pmsg("ticket.flatten_panel_only")}
     if is_ai and prepared.order_type in {"MKT", "MOC", "LOC", "STP", "TRAIL"}:
+        from ibkr_engine.prompts import msg as _pmsg
+
         return {
             "ok": False,
             "placed": False,
             "confirmation_waived": False,
             "draft_id": "",
-            "message": f"AI/语音预览禁止无保护市价或停损单（{prepared.order_type}），请改用限价单 (LMT) 或带保护限价的止损单",
+            "message": _pmsg("ticket.ai_no_unprotected", order_type=prepared.order_type),
         }
     if prepared.intent == "flatten":
         from ibkr_engine.trading.flatten_max import attach_flatten_preview_orders

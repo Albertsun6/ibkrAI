@@ -143,6 +143,8 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         self._desk_book = ""
         from ibkr_engine.order_preview import OrderPreviewStore, panel_csrf_token
 
+        from ibkr_engine import prompts
+        prompts.bind_data_dir(cfg.data_dir)
         self._order_previews = OrderPreviewStore(clock=self.clock)
         self._panel_csrf_token = panel_csrf_token(self)
         self._install_order_observer()

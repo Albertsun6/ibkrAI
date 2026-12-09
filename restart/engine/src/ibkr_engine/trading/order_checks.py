@@ -7,6 +7,7 @@ import threading
 from typing import Any
 
 from ibkr_engine.constants import DraftState
+from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.order_policy import round_option_limit, round_stock_limit, round_to_tick
 from ibkr_engine.order_ticket import tick_from_increments
 from ibkr_engine.signal.order_rules import quote_is_fresh
@@ -270,11 +271,11 @@ def deviation_reason(draft: Any, quote: Any, cfg: Any, now: Any) -> str:
     base = float(snap.get("last") or 0)
     current = float(getattr(quote, "last", 0) or 0)
     if base <= 0 or current <= 0:
-        return "缺少可比较的价格，拒绝提交"
+        return _pmsg("guard.missing_ref_price")
     pct = abs(current - base) / base * 100.0
     limit = float(cfg.price_deviation_pct)
     if pct - 1e-9 > limit:
-        return f"现价 {current:.4f} 相对草稿快照 {base:.4f} 偏离 {pct:.2f}%，超过 {limit:g}%，拒绝提交，需要重新确认"
+        return _pmsg("guard.price_deviation", pct=f"{pct:.2f}", limit=f"{limit:g}")
     return ""
 
 
@@ -466,7 +467,7 @@ def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_o
 
     live_rth = bool(getattr(live_order, "outside_rth", False))
     if live_rth != exp_outside_rth:
-        return "活动委托全时段/盘前盘后标记与本地记录不一致，为防覆盖设置已拒绝"
+        return _pmsg("submit.ext_flag_mismatch")
 
     from ibkr_engine.trading.conditions import canonical_conditions_key
 

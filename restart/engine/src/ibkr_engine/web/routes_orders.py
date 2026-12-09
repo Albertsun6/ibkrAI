@@ -148,6 +148,7 @@ def register_orders_routes(
             out["net_liquidation"] = st.get("net_liquidation")
             out["excess_liquidity"] = st.get("excess_liquidity")
             out["buying_power"] = st.get("buying_power")
+            out["prompt_overrides"] = st.get("prompt_overrides") or {}
         return out
 
     @app.post("/api/order-ticket/preview-record/{preview_id}/dismiss")
@@ -181,6 +182,7 @@ def register_orders_routes(
             out["net_liquidation"] = st.get("net_liquidation")
             out["excess_liquidity"] = st.get("excess_liquidity")
             out["buying_power"] = st.get("buying_power")
+            out["prompt_overrides"] = st.get("prompt_overrides") or {}
         return out
 
     @app.post("/api/order-ticket/action-preview/{preview_id}/dismiss")

@@ -142,6 +142,12 @@ class AuthMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        from ibkr_engine import prompts
+
+        with prompts.use_data_dir(self.engine.cfg.data_dir):
+            await self._dispatch(scope, receive, send)
+
+    async def _dispatch(self, scope: dict[str, object], receive: object, send: object) -> None:
         request = StarletteRequest(scope, receive)
         denied = panel_gate_response(self.engine, request)
         if denied is not None:
@@ -402,6 +408,8 @@ def create_app(engine: Engine) -> FastAPI:
     )
     register_assistant_routes(app, engine, api_limiter=api_limiter, ip_of=ip_of)
     register_diagnostics_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
+    from ibkr_engine.web.routes_prompts import register_prompts_routes
+    register_prompts_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
 
     return app
 

@@ -215,8 +215,8 @@
     var warns = (w && Array.isArray(w.warnings) ? w.warnings : []).filter(Boolean);
     var warnHtml = warns.length ? '<div class="otack" style="display:block;margin-top:6px">' + esc(warns.join("；")) + "</div>" : "";
     if (!w || (!w.ok && !st)) {
-      var errTxt = (w && (w.message || w.margin)) || "试算暂不可用";
-      return '<div class="ot-wi-compact-hd"><span>保证金试算：' + esc(errTxt) + '</span><button type="button" class="dlg-link" data-m="whatif" title="重新试算">↻</button></div>' + warnHtml;
+      var errTxt = (w && w.warnings && w.warnings.length) ? w.warnings.join("；") : ((w && (w.message || w.margin)) || "试算未获通过");
+      return '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">试算未通过</span><button type="button" class="dlg-link" data-m="whatif" title="重新试算">↻</button></div><div class="otack otack-err" style="display:block;margin-top:6px">' + esc(errTxt) + "</div>";
     }
     var defs = st && typeof st === "object" ? [["初始保证金", st.init_margin], ["维持保证金", st.maint_margin], ["含贷权益", st.equity_with_loan]] : [];
     var trs = defs.map(function (pair) {
@@ -233,7 +233,7 @@
     var imChg = st && st.init_margin && st.init_margin.change ? String(st.init_margin.change).replace(/\s*USD\s*$/i, "") : ((w && w.margin) || "--");
     var summary = "预计初始保证金变化 <b class=\"num\">" + esc(imChg) + "</b>" + (commStr ? (" · 预估佣金 <b class=\"num\">" + esc(commStr) + "</b>") : "");
     var detHtml = tblHtml ? ("<details><summary>展开保证金明细</summary>" + tblHtml + "</details>") : "";
-    return '<div class="ot-wi-compact-hd"><span>' + summary + '</span><button type="button" class="dlg-link" data-m="whatif" title="重新试算">↻</button></div>' + detHtml + warnHtml;
+    return '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">' + summary + '</span><button type="button" class="dlg-link" data-m="whatif" title="重新试算">↻</button></div>' + detHtml + warnHtml;
   }
 
   function buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge, editBtnHtml) {
@@ -261,7 +261,7 @@
     var qtyStr = sheet.qty != null ? String(sheet.qty) : "--";
     var pxStr = String(sheet.price_zh || "--");
     var tifUp = String(sheet.tif || "DAY").toUpperCase();
-    var tifLabel = String(sheet.tif_zh || sheet.tif || "DAY").replace(/\s*·\s*含盘外\s*$/, "");
+    var tifLabel = String(sheet.tif_zh || tifUp).replace(/\s*·\s*含盘外\s*$/, "");
     var subParts = [sheet.order_type_zh || _typeZhShort(sheet.order_type) || "限价", tifLabel];
     if (String(sheet.sec_type || "STK").toUpperCase() !== "OPT" && tifUp !== "IOC") {
       subParts.push(sheet.outside_rth ? "含盘外" : "仅盘中");
@@ -269,10 +269,10 @@
       subParts.push("含盘外");
     }
     var amtNum = Number(sheet.notional || 0);
-    var fallbackNotional = sheet.notional_zh ? String(sheet.notional_zh).replace(/\s*USD\s*$/i, "").trim() : "";
+    var cleanNotional = sheet.notional_zh ? _fmtUsdClean(sheet.notional_zh) : "";
     var amtStr = amtNum > 0
       ? ("$" + Math.round(amtNum).toLocaleString("en-US"))
-      : ((fallbackNotional && fallbackNotional !== "$0.00" && fallbackNotional !== "0.00") ? _fmtUsdClean(fallbackNotional) : "按成交价");
+      : ((cleanNotional && cleanNotional !== "--" && cleanNotional !== "$0.00" && cleanNotional !== "$0") ? cleanNotional : "按成交价");
     var heroHtml = '<div class="dlg-hero num">' +
       '<div class="dlg-hero-l">' +
         '<div class="dlg-hero-main">' + esc(qtyStr) + " <span>@</span> " + esc(pxStr) + "</div>" +
@@ -346,7 +346,8 @@
       state.maxBusy = false;
       if (!res || !res.ok || !(Number(res.max_qty) > 0)) {
         state.maxActive = false; state.maxHint = ""; ctx.render();
-        ctx.toast((res && res.message) || "可用保证金不足，无法测算最多股数", "error");
+        var fb = (root.DeskGlossary && root.DeskGlossary.msg) ? root.DeskGlossary.msg("modal.max_qty_fallback", null, "保证金不足，无法测算最多股数") : "保证金不足，无法测算最多股数";
+        ctx.toast((res && res.message) || fb, "error");
         return;
       }
       state.qty = Math.max(1, Math.round(Number(res.max_qty)));
@@ -355,7 +356,7 @@
       state.maxCache = { perShareMargin: Number(res.per_share_margin || 0), marginRatePct: Number(res.margin_rate_pct || 0), availAtFlat: Number(res.avail_at_flat || 0), flattenQty: Number(res.flatten_qty || 0), refPrice: Number(res.ref_price || ctx.refPrice()), safetyBufferPct: Number(res.safety_buffer_pct || 0.005) };
       ctx.invalidatePreview(); ctx.render();
     }).catch(function () {
-      if (!ctx.isDestroyed() && myEpoch === ctx.getEpoch()) { state.maxBusy = false; ctx.render(); ctx.toast("最多股数测算失败", "error"); }
+      if (!ctx.isDestroyed() && myEpoch === ctx.getEpoch()) { state.maxBusy = false; ctx.render(); ctx.toast((root.DeskGlossary && root.DeskGlossary.msg) ? root.DeskGlossary.msg("modal.max_qty_failed", null, "最多股数测算失败") : "最多股数测算失败", "error"); }
     });
   }
 

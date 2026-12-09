@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from ibkr_engine.constants import DraftState
+from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.trading.ib_error_zh import format_ibkr_error_zh, format_ibkr_warnings_zh
 
 log = logging.getLogger("ibkr_engine.order_ack")
@@ -176,12 +177,12 @@ def paper_account_guard_error(cfg: Any, broker: Any) -> str | None:
     if not real_ib and not bool(getattr(inner, "enforce_paper_account_guard", False)):
         return None
     if real_ib and callable(getattr(inner, "is_connected", None)) and not bool(inner.is_connected()):
-        return "模拟盘模式尚未连接 IB Gateway 纸盘网关，拒绝报单以防误连实盘"
+        return _pmsg("guard.paper_not_connected")
     fn = getattr(inner, "managed_accounts", None)
     raw = list(fn() or []) if callable(fn) else []
     accounts = [str(item or "").strip().upper() for item in raw if str(item or "").strip()]
     if not accounts:
-        return "模拟盘模式尚未收到 IB Gateway managedAccounts 纸盘账号列表，拒绝报单以防误连实盘"
+        return _pmsg("guard.paper_no_accounts")
     bad = [acct for acct in accounts if not acct.startswith(_PAPER_PREFIXES)]
     if bad:
         return (
@@ -292,10 +293,10 @@ def finalize_place_ack(
         if obs.get("status"):
             result["ib_status"] = str(obs["status"])
         result["ack_state"] = "accepted"
-        result["message"] = "IBKR 已确认接收委托"
+        result["message"] = _pmsg("submit.ack_accepted")
         return result
 
-    result["warnings"] = _dedupe_warnings(warnings, [f"{int(timeout_sec)} 秒内尚未收到 IBKR 状态回执，请到订单页确认"])
+    result["warnings"] = _dedupe_warnings(warnings, [_pmsg("submit.ack_pending", sec=int(timeout_sec))])
     result["ack_state"] = "pending_ack"
     return result
 
@@ -380,7 +381,7 @@ def finalize_amend_ack(
             result["message"] = f"{base_msg}（IBKR 已确认）"
         return result
 
-    result["warnings"] = _dedupe_warnings(warnings, [f"{int(timeout_sec)} 秒内未收到改单回执，请到订单页确认最新价格"])
+    result["warnings"] = _dedupe_warnings(warnings, [_pmsg("submit.amend_pending", sec=int(timeout_sec))])
     result["ack_state"] = "pending_ack"
     return result
 
@@ -458,6 +459,6 @@ def finalize_cancel_ack(
             pass
     result["status"] = "cancel_sent"
     result["ack_state"] = "pending_ack"
-    result["message"] = "已发送撤单指令，等待 IBKR 确认"
-    result["warnings"] = _dedupe_warnings(warnings, [f"{int(timeout_sec)} 秒内尚未收到撤单回执，请到订单页核对"])
+    result["message"] = _pmsg("submit.cancel_sent")
+    result["warnings"] = _dedupe_warnings(warnings, [_pmsg("submit.cancel_pending", sec=int(timeout_sec))])
     return result

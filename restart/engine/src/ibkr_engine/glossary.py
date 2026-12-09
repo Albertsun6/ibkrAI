@@ -162,6 +162,8 @@ def _canonical_frontend_dict() -> dict[str, Any]:
         for k, v in (maps_in.get("tif") or {}).items()
     }
 
+    from ibkr_engine.prompts import export_frontend_prompts
+
     return {
         "terms": terms,
         "shorts": shorts,
@@ -171,6 +173,7 @@ def _canonical_frontend_dict() -> dict[str, Any]:
         "order_type_aliases": order_type_aliases,
         "order_source": order_source,
         "tif": tif,
+        "prompts": export_frontend_prompts(),
     }
 
 
