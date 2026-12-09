@@ -274,6 +274,6 @@ def test_wave1_inspector_dock_stale_preview_guard_amend_diff_and_manual_cancel()
   process.stdout.write("ok\n");
 })().catch((e) => { console.error(e); process.exit(1); });
 """
-    proc = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
+    proc = subprocess.run([node, "-"], input=script, capture_output=True, text=True, timeout=20)
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert "ok" in proc.stdout
