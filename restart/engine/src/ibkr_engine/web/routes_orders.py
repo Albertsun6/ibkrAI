@@ -768,7 +768,7 @@ def register_orders_routes(
             utterance=str(payload.get("text") or "").strip(),
             context=context,
             ai_run_id=str(payload.get("ai_run_id") or "").strip(),
-            allow_cloud_escalate=bool(payload.get("allow_cloud_escalate")),
+            allow_cloud_escalate=payload.get("allow_cloud_escalate") is True,
         )
 
     # --- 兼容表单接口（全部强制 CSRF；原 /actions/place-order 已下线） ---

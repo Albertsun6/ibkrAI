@@ -62,6 +62,16 @@ _ORDER_ACTION_CUE_RE = re.compile(
     r"(?:撤单|撤销|撤掉|取消|全撤|改价|改单|修改|改成|改为|调到|调成|调高|调低|上调|下调)"
 )
 _PRIMARY_ACT_RE = re.compile(r"(?:买入|卖出|做多|做空|平仓|清仓|全平|撤单|撤销|撤掉|取消(?:挂单|委托|订单)?|改价|改单|修改(?:挂单|委托|订单)?)")
+_TRADE_OR_ORDER_CUE_RE = re.compile(
+    r"(?:买|卖|做多|做空|开仓|建仓|平仓|清仓|全平|加仓|减仓|出掉|下单|发单|报单|"
+    r"撤单|撤销|撤掉|全撤|取消(?:挂单|委托|订单|第)?|改价|改单|修改(?:挂单|委托|订单|第)?|"
+    r"调高|调低|上调|下调|止盈|止损|市价|限价|保护限价|"
+    r"(?<!查看)(?<!看看)(?<!看下)(?<!打开)(?<!切到)(?<!切换到)(?<!跳到)(?:挂单|委托)|"
+    r"[0-9]+(?:\.[0-9]+)?\s*(?:股|张|手|份)|"
+    r"看涨|看跌|认购|认沽|"
+    r"(?<![A-Za-z])(?:buy|sell|bot|sld|long|short|close|cancel|amend|mkt|lmt|stp|moc|loc|oca|trail|call|put)(?![A-Za-z]))",
+    re.IGNORECASE,
+)
 _TICKER_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9.])([A-Za-z]{1,5}(?:\.[A-Z])?)(?![A-Za-z0-9])")
 
 _INTENT_JSON_SCHEMA: dict[str, Any] = {
@@ -297,6 +307,17 @@ def _trace_slots_or_error(
     return ""
 
 
+def _has_trade_or_order_cue(raw: str, norm: str, *, names: dict[str, Any] | None = None, frozen_symbol: str = "") -> bool:
+    """判断语句是否包含任何交易、改撤、仓位、数量或期权区间测算线索。"""
+    if _TRADE_OR_ORDER_CUE_RE.search(raw) or _TRADE_OR_ORDER_CUE_RE.search(norm):
+        return True
+    if _CANCEL_ID_RE.search(norm) or _AMEND_ID_RE.search(norm):
+        return True
+    if parse_range_voice_query(raw, names=names or {}, default_symbol=frozen_symbol) is not None:
+        return True
+    return False
+
+
 async def _call_local_intent_llm(
     utterance: str,
     *,
@@ -310,6 +331,11 @@ async def _call_local_intent_llm(
     headers = {"Content-Type": "application/json"}
     if cfg["api_key"]:
         headers["Authorization"] = f"Bearer {cfg['api_key']}"
+    eff_model = cfg["model"]
+    if not (os.environ.get("IBKR_ENGINE_LOCAL_INTENT_MODEL") or "").strip():
+        cached_probe = _INTENT_PROBE_CACHE.get("data")
+        if isinstance(cached_probe, dict) and cached_probe.get("ready") and cached_probe.get("model"):
+            eff_model = str(cached_probe["model"])
 
     sys_prompt = (
         "你是本机证券语音指令槽位抽取器，不生成对话，不调用工具。"
@@ -331,7 +357,7 @@ async def _call_local_intent_llm(
         ensure_ascii=False,
     )
     body = {
-        "model": cfg["model"],
+        "model": eff_model,
         "temperature": 0.0,
         "max_tokens": 256,
         "stream": False,
@@ -472,8 +498,74 @@ async def dispatch_local_fixed_intent(
     frozen_ctx = sanitize_ui_context(context or {})
     frozen_symbol = str(frozen_ctx.get("symbol") or "").strip().upper()
     names = cached_company_names(getattr(getattr(engine, "cfg", None), "company_names_path", None))
+    norm = normalize_spoken_text(text)
 
-    # 0) 前置确定性安全门（被拒指令直接返回，绝不上云）
+    if len(text) < 2:
+        return {
+            "ok": False,
+            "tier": "safety",
+            "status": "rejected",
+            "utterance": text,
+            "message": "语音指令过短，请重说具体指令",
+        }
+    if len(text) > 400:
+        return {
+            "ok": False,
+            "tier": "safety",
+            "status": "rejected",
+            "utterance": text,
+            "message": "单条语音固定指令超过 400 字上限，请拆分或改用文字对话",
+        }
+
+    has_trade_cue = _has_trade_or_order_cue(text, norm, names=names, frozen_symbol=frozen_symbol)
+
+    # 0a) 纯只读查询与界面导航（不含任何交易/改撤/数量/期权线索时优先毫秒级本地回答）
+    if not has_trade_cue:
+        t0_match = match_tier0_command(text, context=frozen_ctx, company_names=names, allow_natural_quote=True)
+        if can_handle_tier0_match(engine, t0_match):
+            reply_parts: list[str] = []
+            panel_actions: list[dict[str, Any]] = []
+            for ev_raw in stream_tier0_reply(t0_match, prompt=text, engine=engine, news_service=None):
+                s = str(ev_raw or "").strip()
+                if not s.startswith("data:"):
+                    continue
+                try:
+                    ev = json.loads(s[5:].strip())
+                except Exception:
+                    continue
+                if ev.get("type") in {"delta", "message"} and ev.get("text"):
+                    reply_parts.append(str(ev["text"]))
+                elif ev.get("type") == "ui_action":
+                    ev.pop("type", None)
+                    panel_actions.append(ev)
+            return {
+                "ok": True,
+                "tier": "tier0",
+                "status": "answered",
+                "utterance": text,
+                "placed_to_broker": False,
+                "reply": "".join(reply_parts).strip(),
+                "panel_action": panel_actions[0] if panel_actions else {},
+            }
+
+        # 0b) 纯非交易问句/对话：绝不进入下单槽位解析器，按授权直通云端 AI 副驾回答
+        if allow_cloud_escalate is True:
+            return {
+                "ok": True,
+                "tier": "tier2",
+                "status": "escalate_cloud",
+                "utterance": text,
+                "message": "已转入 AI 副驾回答",
+            }
+        return {
+            "ok": False,
+            "tier": "tier0",
+            "status": "rejected",
+            "utterance": text,
+            "message": "当前为纯本地离线模式，本地缓存暂无该数据；请切换「智能路由 / Gemini 4」查询实时行情与深度分析",
+        }
+
+    # 1) 凡含任何交易/改撤/数量/期权线索，强制前置确定性安全门（被拒指令直接返回，绝不上云）
     safety_err = validate_utterance_safety(text)
     if safety_err:
         return {
@@ -484,36 +576,7 @@ async def dispatch_local_fixed_intent(
             "message": safety_err,
         }
 
-    # 1a) Tier-0 只读查询与界面导航（与 ai_tier0 一致，不含交易工具）
-    t0_match = match_tier0_command(text, context=frozen_ctx)
-    if can_handle_tier0_match(engine, t0_match):
-        reply_parts: list[str] = []
-        panel_actions: list[dict[str, Any]] = []
-        for ev_raw in stream_tier0_reply(t0_match, prompt=text, engine=engine, news_service=None):
-            s = str(ev_raw or "").strip()
-            if not s.startswith("data:"):
-                continue
-            try:
-                ev = json.loads(s[5:].strip())
-            except Exception:
-                continue
-            if ev.get("type") in {"delta", "message"} and ev.get("text"):
-                reply_parts.append(str(ev["text"]))
-            elif ev.get("type") == "ui_action":
-                ev.pop("type", None)
-                panel_actions.append(ev)
-        return {
-            "ok": True,
-            "tier": "tier0",
-            "status": "answered",
-            "utterance": text,
-            "placed_to_broker": False,
-            "reply": "".join(reply_parts).strip(),
-            "panel_action": panel_actions[0] if panel_actions else {},
-        }
-
     # 1b) Tier-0 明确委托号改单 / 撤单
-    norm = normalize_spoken_text(text)
     amend_m = _AMEND_ID_RE.search(norm)
     if amend_m:
         oid = int(amend_m.group(1))

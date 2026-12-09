@@ -514,6 +514,7 @@ function makeEl(tag, id) {
     querySelectorAll() { return []; },
     appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
     removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); },
+    remove() { if (this.parentNode && this.parentNode.removeChild) this.parentNode.removeChild(this); },
     focus() { this.focused = true; },
     setSelectionRange() {},
     addEventListener(n, fn) { (ev[n] = ev[n] || []).push(fn); },
@@ -658,7 +659,7 @@ async function run() {
   await new Promise(r => setTimeout(r, 15));
   assert.strictEqual(trackStopped, 1);
 
-  // 3) 点击麦克风 + 点 ■（粘贴到输入框聚焦）；再点 ↑（直发 /local-dispatch）
+  // 3) 点击麦克风 + 点 ■（粘贴到输入框聚焦）；再测试按住 Space (>200ms) 松手自动直发 + 弹窗打开时松手 cancel
   ctx.MediaRecorder.isTypeSupported = () => true;
   ctx.VoicePTT.start({ viaKey: false });
   micResolve({ getTracks: () => [{ stop: () => {} }] });
@@ -668,6 +669,31 @@ async function run() {
   await new Promise(r => setTimeout(r, 20));
   assert.strictEqual(byId["ai-q"].value, "买入 10 股 NVDA 限价 135");
   assert.strictEqual(byId["ai-q"].focused, true);
+
+  // 3b) 按住 Space 说话 > 200ms 后松开 keyup -> 自动转写并直发 /local-dispatch
+  const beforeSpaceCalls = fetchCalls.length;
+  fireKey("keydown", {});
+  micResolve({ getTracks: () => [{ stop: () => {} }] });
+  await new Promise(r => setTimeout(r, 230));
+  mockResponses.push({ ok: true, text: "闪迪现在的价格是多少？" });
+  mockResponses.push({ ok: true, tier: "tier0", status: "answered", reply: "SNDK 现价 $92.50" });
+  fireKey("keyup", {});
+  await new Promise(r => setTimeout(r, 30));
+  const afterSpaceUrls = fetchCalls.slice(beforeSpaceCalls).map(c => c.url);
+  assert(afterSpaceUrls.some(u => u.includes("/api/voice-order/local-transcribe")), "space keyup did not transcribe");
+  assert(afterSpaceUrls.some(u => u.includes("/api/voice-order/local-dispatch")), "space keyup did not auto-send");
+
+  // 3c) 录音中途弹出下单确认窗，松开 Space 必须 cancel 释放录音且不触发发单
+  let stoppedOnModal = 0;
+  fireKey("keydown", {});
+  micResolve({ getTracks: () => [{ stop: () => { stoppedOnModal += 1; } }] });
+  await new Promise(r => setTimeout(r, 20));
+  otMask.classList.add("on");
+  fireKey("keyup", {});
+  await new Promise(r => setTimeout(r, 10));
+  assert.strictEqual(ctx.VoicePTT.isActive(), false);
+  assert(stoppedOnModal >= 1, "mic track not stopped when modal opened mid-recording");
+  otMask.classList.remove("on");
 
   // 4) OrderModal：拒绝 detail===0 键盘点击 + 展示原话/只读提示 + 「回票据微调」先 dismiss 再回填
   const openedTickets = [];
@@ -681,8 +707,9 @@ async function run() {
     previewId: "prv_ai_1",
     aiInitiated: true,
     readonly: true,
+    accountMode: "live",
     utterance: "买入 10 股 NVDA 限价 135",
-    sheet: { side: "BUY", rows: [["标的", "NVDA"]], readonly: true, utterance: "买入 10 股 NVDA 限价 135" },
+    sheet: { side: "BUY", rows: [["标的", "NVDA"], ["语音指令", "买入 10 股 NVDA 限价 135"]], readonly: true, utterance: "买入 10 股 NVDA 限价 135" },
     payload: {
       symbol: "NVDA", sec_type: "OPT", con_id: 9988, side: "BUY", qty: 2,
       order_type: "LMT", limit_price: 5.5, expiry: "20261218", strike: 140, right: "C",
@@ -690,6 +717,7 @@ async function run() {
     },
   });
   assert(otMask.innerHTML.includes("指令原话：买入 10 股 NVDA 限价 135"));
+  assert(!otMask.innerHTML.includes("otenv live") && !otMask.innerHTML.includes(">实盘<"));
   assert(otMask.innerHTML.includes("只读守护状态"));
   assert(otMask.innerHTML.includes('data-m="edit"'));
   const okBtn = otMask.querySelector(".otok");
@@ -829,4 +857,61 @@ def test_local_intent_colloquial_sell_tier0_and_tier1_order_action_misroute_guar
     assert res2["sheet"]["symbol"] == "CRWV"
     assert any("50.00" in " ".join(r) for r in res2["sheet"]["rows"])
     engine.dismiss_order_preview(res2["preview_id"])
+
+
+def test_voice_readonly_questions_and_sndk_homophone_and_strict_bool(engine, fake):
+    fake.set_quotes([Quote("SNDK", 777001, last=91.25, bid=91.20, ask=91.30, market_data_type=1)])
+    engine.cfg = replace(engine.cfg, trading_enabled=True)
+    engine.start()
+
+    # 1) 「闪迪现在的价格是多少？」与同音词「山地现在的价格是多少？」走 Tier-0 秒回，绝不误报语音下单拦截
+    for q in ("闪迪现在的价格是多少？", "山地现在的价格是多少？"):
+        r = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                engine, utterance=q, context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+            )
+        )
+        assert r["ok"] is True and r["status"] == "answered", (q, r)
+        assert "SNDK" in r["reply"] and "91.25" in r["reply"], (q, r)
+
+    # 2) 非 Tier-0 的纯只读问句，授权升云时返回 escalate_cloud，绝不进入下单槽位器
+    esc = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="闪迪今天财报和走势怎么看？", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert esc["ok"] is True and esc["status"] == "escalate_cloud", esc
+
+    # 3) 「九十块买十股山地。」即使右侧无默认标的，也能靠同音映射精准识别 SNDK 并生成预览单
+    buy_sndk = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="九十块买十股山地。", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert buy_sndk["ok"] is True and buy_sndk["status"] == "order_preview", buy_sndk
+    assert buy_sndk["sheet"]["symbol"] == "SNDK" and buy_sndk["placed_to_broker"] is False
+    engine.dismiss_order_preview(buy_sndk["preview_id"])
+
+    # 4) 含交易动作的疑问/复合句仍 100% fail-closed 拦截且绝不上云
+    for bad in ("查闪迪价格后买十股", "闪迪来一百股吗？", "买入 10 股 SNDK 限价 90 吗？"):
+        rej = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                engine, utterance=bad, context={"page": "positions", "symbol": "SNDK"}, allow_cloud_escalate=True
+            )
+        )
+        assert rej["ok"] is False and rej["status"] == "rejected", (bad, rej)
+
+    # 5) 路由层严格校验 allow_cloud_escalate 布尔值（字符串 "false" 绝不当作 True）
+    client = TestClient(create_app(engine))
+    tok = panel_csrf_token(engine)
+    resp = client.post(
+        "/api/voice-order/local-dispatch",
+        json={"text": "英伟达今天走势怎么看？", "context": {}, "allow_cloud_escalate": "false"},
+        headers={"X-CSRF-Token": tok, "Origin": "http://testserver"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ok"] is False and body["status"] == "rejected"
+    assert "语音下单仅接受明确陈述指令" not in body["message"]
+
 

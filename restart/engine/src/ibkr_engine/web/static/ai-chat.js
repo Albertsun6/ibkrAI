@@ -212,55 +212,33 @@
     if (btn) btn.textContent = wideMode ? "⤡ 还原" : "⤢ 宽阅";
   }
 
-  /* ---------------- 本地离线精炼语音播报 (TTS) ---------------- */
-  function extractSpeakableSummary(mdText) {
-    var clean = String(mdText || "")
-      .replace(/```[\s\S]*?```/g, "")
-      .replace(/`[^`]+`/g, "")
-      .replace(/\*\*([^*]+)\*\*/g, "$1")
-      .replace(/^[#>*\-\d.]+\s+/gm, "")
-      .replace(/\b[0-9a-f]{6,}\.[0-9a-f]{6,}(?:\.\d+)*\b/gi, "")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (!clean) return "";
-    var sentences = clean.split(/(?<=[。！？!?；;\n])/);
-    var picked = sentences.slice(0, 2).join("").trim();
-    return picked.length > 115 ? picked.slice(0, 115) : picked;
-  }
-
+  /* ---------------- 自然女声语音播报 (委托 DeskAITts) ---------------- */
   function stopSpeaking() {
+    if (root.DeskAITts && root.DeskAITts.stop) {
+      root.DeskAITts.stop();
+      return;
+    }
     if (root.speechSynthesis) {
       try { root.speechSynthesis.cancel(); } catch (_e) {}
     }
   }
 
-  function speakText(rawMd, onDone) {
-    stopSpeaking();
-    if (!root.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
-      if (onDone) onDone();
+  function speakText(rawMd, btnEl, onDone) {
+    if (typeof btnEl === "function") {
+      onDone = btnEl;
+      btnEl = null;
+    }
+    if (root.DeskAITts && root.DeskAITts.speak) {
+      root.DeskAITts.speak(rawMd, {
+        btn: btnEl,
+        onDone: onDone,
+        provider: activeProvider,
+        headers: csrfHeaders,
+        refreshCsrf: refreshCsrfToken,
+      });
       return;
     }
-    var summary = extractSpeakableSummary(rawMd);
-    if (!summary) {
-      if (onDone) onDone();
-      return;
-    }
-    var utt = new SpeechSynthesisUtterance(summary);
-    utt.lang = "zh-CN";
-    utt.rate = 1.08;
-    var voices = root.speechSynthesis.getVoices ? root.speechSynthesis.getVoices() : [];
-    var zhLocal = null;
-    for (var i = 0; i < voices.length; i++) {
-      var v = voices[i];
-      if (v.lang && v.lang.indexOf("zh") === 0) {
-        if (v.localService && (!zhLocal || v.name.indexOf("Tingting") >= 0)) zhLocal = v;
-        else if (!zhLocal) zhLocal = v;
-      }
-    }
-    if (zhLocal) utt.voice = zhLocal;
-    utt.onend = function () { if (onDone) onDone(); };
-    utt.onerror = function () { if (onDone) onDone(); };
-    root.speechSynthesis.speak(utt);
+    if (onDone) onDone();
   }
 
   function syncProviderUI() {
@@ -900,7 +878,7 @@
     if (!log || log.children.length) return;
     log.innerHTML = '<div class="ai-welcome">' +
       '<div class="ai-wt">AI 副驾 · 本机语音 + 多模态</div>' +
-      '<div class="ai-ws">• <b>全局空格按住说</b>：在非输入区按住 <b>Space</b> 录音（松开填入输入框，点击 <b>↑</b> 直接下单预览/执行）<br>' +
+      '<div class="ai-ws">• <b>全局空格按住说</b>：在非输入区按住 <b>Space</b> 说话，松开即自动发送执行<br>' +
       '• <b>文字与贴图</b>：支持 Cmd+V 粘贴或点左 <b>+</b> 上传截图<br>' +
       '• <b>实时双工通话</b>：点 <b>✦</b> 启动 Gemini 4 Live</div>' +
       "</div>";
@@ -1244,7 +1222,7 @@
           if (statusEl) statusEl.hidden = true;
           if (res && res.status === "escalate_cloud" && allowEsc) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            sendPrompt(text, false, { bypassLocalFast: true });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true });
             return;
           }
           if (res && res.ok) {
@@ -1272,6 +1250,12 @@
         })
         .catch(function () {
           if (statusEl) statusEl.hidden = true;
+          var hasTradeCue = /(?:买|卖|平仓|清仓|全平|下单|撤|改价|改单|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|cancel|amend|mkt|lmt)/i.test(text);
+          if (allowEsc && !hasTradeCue) {
+            if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true });
+            return;
+          }
           if (bubEl) {
             bubEl.hidden = false;
             bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>';
@@ -1286,7 +1270,7 @@
     var text = String(rawText || "").trim();
     var opts = mediaOpts && typeof mediaOpts === "object" ? mediaOpts : {};
     var audioPayload = opts.audio || null;
-    var imagesPayload = pendingImages.map(function (img) {
+    var imagesPayload = opts.ignorePendingImages ? [] : pendingImages.map(function (img) {
       return { mime_type: img.mime_type, data: img.data };
     });
 
@@ -1327,8 +1311,10 @@
     stopSpeaking();
     var inp = $("ai-q");
     if (inp) { inp.value = ""; resizeComposerInput(); }
-    pendingImages = [];
-    renderAttachments();
+    if (!opts.ignorePendingImages) {
+      pendingImages = [];
+      renderAttachments();
+    }
 
     var reqProv = activeProvider;
     var isAutoReq = reqProv === "auto";
@@ -1439,9 +1425,6 @@
           if (fullMd && spkBtn) {
             spkBtn.hidden = false;
             spkBtn.setAttribute("data-raw-md", fullMd);
-          }
-          if (fullMd && fromVoice) {
-            speakText(fullMd);
           }
         }
 
@@ -1753,7 +1736,11 @@
       }
       var spk = ev.target.closest("[data-ai-speak]");
       if (spk) {
-        speakText(spk.getAttribute("data-raw-md") || "");
+        if (root.DeskAITts && root.DeskAITts.isActiveBtn && root.DeskAITts.isActiveBtn(spk)) {
+          stopSpeaking();
+        } else {
+          speakText(spk.getAttribute("data-raw-md") || "", spk);
+        }
         return;
       }
       if (ev.target.closest("#ai-send")) {

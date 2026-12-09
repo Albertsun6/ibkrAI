@@ -10,7 +10,7 @@ from typing import Any, Callable, Iterator
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, WebSocket
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ibkr_engine.ai_router import (
     AUTO_LOCAL_ALLOWED_TOOLS,
@@ -19,6 +19,7 @@ from ibkr_engine.ai_router import (
 )
 from ibkr_engine.ai_tier0 import can_handle_tier0_match, match_tier0_command, stream_tier0_reply
 from ibkr_engine.ai_tools_core import CORE_DIRECT_READONLY_TOOLS, exec_ai_tool, record_tool_audit
+from ibkr_engine.company_names import cached_company_names
 from ibkr_engine.constants import PANEL_AUTH_TAILSCALE
 from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
 from ibkr_engine.web.auth import check_panel_connection_gate
@@ -379,7 +380,8 @@ def register_ai_routes(
         panel_url = f"http://{engine.cfg.panel_host}:{engine.cfg.panel_port}"
 
         if not has_media and body.get("tier0") is not False and provider in {"gemini-4-hydrogen", "auto"}:
-            t0_match = match_tier0_command(prompt, context=context)
+            names_tbl = cached_company_names(getattr(getattr(engine, "cfg", None), "company_names_path", None))
+            t0_match = match_tier0_command(prompt, context=context, company_names=names_tbl)
             if t0_match is not None and can_handle_tier0_match(engine, t0_match):
                 auto_threads_raw = body.get("auto_threads")
                 auto_threads_map = auto_threads_raw if isinstance(auto_threads_raw, dict) else {}
@@ -710,3 +712,45 @@ def register_ai_routes(
         pid = str((body or {}).get("proposal_id") or "").strip()
         res = ai_broker.confirm_proposal(engine, pid)
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    @app.post("/api/ai/tts")
+    async def api_ai_tts(request: Request):
+        """AI 副驾自然女声朗读合成（面板鉴权 + CSRF 后才允许调用 Gemini Aoede / edge-tts 晓晓）。"""
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = csrf_headers_error(request, expected_token=panel_csrf_token(engine), require_json=True)
+        if sec is not None:
+            return sec
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "fallback": "browser", "error": "无效 JSON"}, status_code=400)
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "fallback": "browser", "error": "无效请求体"}, status_code=400)
+        raw_text = str(body.get("text") or "").strip()
+        if not raw_text:
+            return JSONResponse({"ok": False, "fallback": "browser", "error": "无可朗读文本"}, status_code=400)
+        prov = str(body.get("provider") or "").strip().lower()
+        allow_cloud = prov != "local-fast"
+        from ibkr_engine.ai_tts import synthesize_female_tts
+
+        res = await synthesize_female_tts(raw_text, allow_cloud=allow_cloud)
+        if not res.get("ok") or not res.get("audio"):
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "fallback": str(res.get("fallback") or "browser"),
+                    "error": str(res.get("error") or "神经语音合成暂不可用"),
+                },
+                status_code=200,
+            )
+        return Response(
+            content=res["audio"],
+            media_type=str(res.get("mime_type") or "audio/wav"),
+            headers={
+                "Cache-Control": "no-store",
+                "X-TTS-Provider": str(res.get("provider") or ""),
+                "X-TTS-Voice": str(res.get("voice") or ""),
+            },
+        )

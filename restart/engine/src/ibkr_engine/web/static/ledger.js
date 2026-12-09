@@ -282,7 +282,7 @@
     var csvUrl = csvPath + "?" + csvQs.join("&");
 
     var dateControls = activeTab === "positions"
-      ? '<span class="lg-hdim">实盘当前持仓</span>'
+      ? '<span class="lg-hdim">当前持仓</span>'
       : '<div class="pr-seg">' +
           '<button type="button" class="' + (preset === "coop" ? "on" : "") + '" data-sb-preset="coop">合作以来</button>' +
           '<button type="button" class="' + (preset === "latest" ? "on" : "") + '" data-sb-preset="latest">最新日</button>' +
@@ -505,7 +505,7 @@
     });
 
     var subBar = '<div class="sb-subbar num">' +
-      '<span class="lg-hdim">共 ' + rawLots.length + " 只实盘持仓 · 净市值 " + intSpan(totMv, false, "", "精确值") + "</span>" +
+      '<span class="lg-hdim">共 ' + rawLots.length + " 只持仓 · 净市值 " + intSpan(totMv, false, "", "精确值") + "</span>" +
       '<span style="margin-left:auto">浮动盈亏合计 <b>' + intSpan(totUnreal, true, pnlCls(totUnreal), "精确值") + "</b></span>" +
     "</div>";
 
@@ -517,7 +517,7 @@
           var upctTxt = lot.unrealized_pct == null ? "--" : fmtPct(lot.unrealized_pct, false);
           var upctCls = lot.unrealized_pct == null ? "lg-hdim" : pnlCls(lot.unrealized_pct);
           var lotKey = lot.lot_key || (lot.symbol + "|" + idx);
-          var openInfo = lot.trade_date ? lot.trade_date : (lot.source_zh || "实盘持仓");
+          var openInfo = lot.trade_date ? lot.trade_date : (lot.source_zh || "持仓");
           return '<tr class="sb-rtrow">' +
             '<td><button type="button" class="sb-symlink" data-sb-jump-fills="' + esc(lot.symbol) + '" title="点击查看该股成交记录"><b>' + esc(lot.symbol) + "</b></button>" + (lot.name_zh ? ' <span class="lg-hdim">' + esc(lot.name_zh) + "</span>" : "") + "</td>" +
             "<td>" + dirHtml + "</td>" +
