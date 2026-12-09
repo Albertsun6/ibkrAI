@@ -1,3 +1,98 @@
+# 盘中新闻（持仓+选股+关注）· 2026-12-09 周三第五档
+
+> 降级说明：ListMachines 本档再查（约 02:43 HKT）：Mac mini（machineId 072d4fa3-50eb-4a0a-9cbe-791dc8dec7e5）**离线**，MacBook（machineId 6720f21c-8259-4c20-8b58-44e78fdb6418）**离线**，iPhone Duo（machineId 5b285246-18d4-4dfa-a0bc-b02f24f652f6）**离线**。三台离线，**未硬连、未 SSH、未重建 /tmp/asst_get.py**，亦未使用 IBKR MCP。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**不能把读不到的实盘持仓当成已清仓**；快照后若有成交，股数可能不准。选股 64 只为本地副本（generated_at 2026-10-04T21:09:08+08:00，sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`），**本档未现场复核**。Mac mini 35 只名单**不用**。关注列表 **暂不可用**；不以 2026-11-25 05:20 HKT 缓存当作本档已读，亦不计入新票。股票池去重 **67**（4 持仓 + 64 选股 − 重叠 SPCX）。Finnhub：**本盒无密钥文件**（/tmp/finnhub_key.txt 不存在），**未跑** company-news / general / quote，不伪造计数；本档新闻以 **EDGAR + 公开宏观官网** 为准，媒体只作线索。Yahoo 1 分钟 includePrePost 本档取到持仓与主要指数的 **周三 RTH 棒（13:45 ET）**。对照分母用**周二 12/08 官方收**（日K）：IBKR **77.98**、INTC **55.35**、NOK **7.84**、SPCX **135.125**。**不用** Yahoo 打印的 `chg_pct`（例如 IBKR 打印 +3.75%、INTC 打印 −7.24%、NOK 打印 −1.13%、SPCX 打印 −1.77%，分母不是周二官方收）。EDGAR **67/67**，脚本窗 12:20–14:20 ET 命中 **3**，其中 **1** 条为第四档已记 accession（标续），**2** 条为本档新 accession；**持仓 0**。
+
+模式：**盘中新闻第五档**（定时约 22–23 与 0–3 点 :34 HKT 的第五档；timing late / OBS-036）· 采集约 2026-12-10 02:45–02:49 HKT / 13:45–13:49 ET
+触发：2026-12-09T18:43:37.346Z ≈ 13:43:37 ET / 2026-12-10 02:43:37 HKT，较计划点 02:34 HKT / 13:34 ET（18:34:00Z）约晚 **577.346 秒（9 分 37 秒）**，仍属盘中第五档，**OBS-036 勿改 cron**。
+窗口：12/09 约 **12:40 ET（第四档行情最后棒）→ 约 13:45 ET（本档行情最后棒）**（EDGAR 脚本窗 12:20–14:20 ET，与第四档脚本窗 11:20–13:10 ET 有重叠，已按 accession 核对：重叠命中 1 条 JPM 424B2 `0001918704-26-038803` 为第四档已记，标续）。已在盘前或第一至第四档报过的事项标「续」，不重抬。12/09 周三为**完整常规交易日**。
+
+上一档：2026-12-10 约 01:37 HKT 触发的盘中新闻第四档（ok_degraded SILENT），`reports/2026-12-09/intraday-news.md`，report `6c305a6` / state body `e8eb8a2` / tip body `4df8d71` / tip `96dfb11` / tip record `8c8bbf8`。**发布状态**：第四档已推上，本档开始前 fetch，origin/claude/reports = `8c8bbf8`，本地与远端一致。`intraday_runs` 第四档 160；本档记为 **161**。
+
+---
+
+## 股票池（universe = 持仓 + 选股 + 关注，去重）
+
+| 来源 | 数量 | 说明 |
+| --- | --- | --- |
+| 持仓 | 4 | 快照 2026-10-10 05:07 HKT：IBKR 3.5761、INTC 401、NOK 11010、SPCX 1（STK，无期权行）。三台离线未现场读取。 |
+| 选股 | 64 | 本地副本 sha256 `dad4b148…`，generated_at 2026-10-04T21:09:08+08:00；未现场复核。 |
+| 关注 | 暂不可用 | 三台离线；不以 11/25 05:20 HKT 缓存当作本档已读。 |
+| 去重合计 | **67** | 4+64−重叠 SPCX。 |
+
+---
+
+## 1. 宏观（本窗；官方节点优先）
+
+- **FOMC 12/08–12/09【即将，本档采集时未发布】**：本档约 13:45–13:49 ET（距 14:00 ET 决议约 11–15 分钟）探测：货币政策声明探测 URL `monetary20261209a.htm` **404**、`monetary20261209b.htm` **404**（13:48 ET 复核仍 404）；Fed press_all / press_monetary / speeches 三个 RSS 与第四档**逐字节相同**（13:48 ET 复核亦相同），press_all 最新仍为 **Fri, 4 Dec 2026 21:30:00 GMT** First Bancorp 申请批准，press_monetary 最新仍为 **Tue, 24 Nov 2026 19:00:00 GMT** 贴现率会议纪要；Fed 新闻稿列表、Fed 12 月日历与 FOMC 日历可见文本与第四档无差异，FOMC 会议 **2:00 p.m. ET（9 日）**、新闻发布会 **2:30 p.m.**。**决议尚未到点，也没有提前印发**，不升格。媒体 12:41–13:41 ET 有 CNBC「Fed rate decision live updates: Interest rates and 2027 outlook in focus」、CNBC Economy「Liesman: Amid renewed pressure, Warsh is set to defy Trump on rates…again」等会前预览/直播页，**不是联储官方声明**，只作线索。
+- **GDPNow 1.5%【续】**：亚特兰大联储 GDPNow 专页本档 200，当前卡片仍为 **1.5%** Fourth-Quarter GDPNow Estimate for 2026:Q4，**Updated: December 09, 2026**，**Next update: December 16, 2026**；专页可见文本与第四档无差异。GDPNow RSS 与第四档**逐字节相同**，最新一条仍为 **Wed, 09 Dec 2026 10:47:00 EST**「Latest Fourth-Quarter GDP Growth Estimate 1.5 Percent」。官方跟踪幻灯片 Last-Modified 仍 **Wed, 09 Dec 2026 15:42:26 GMT（10:42 ET）**，模型数据表仍 **Wed, 09 Dec 2026 15:42:02 GMT**。本档**续，不重抬**。
+- **联邦公报【续】**：12/09 公开审查（PI）count 仍 **134**，JSON 与第四档逐字节相同，逐条 latest filed_at 仍为 11:15 ET 两条「Meetings; Sunshine Act」（消费品安全委员会 2026-25182、联邦存款保险公司 2026-25188）；12/09 documents count 仍 112。本窗无新增。
+- **Fed 商业票据（CP）日度统计【例行，只记】**：联储「Commercial Paper Rates and Outstanding Summary」本档更新为 **Data as of December 8, 2026 / Posted December 9, 2026**（第四档所存副本仍为 Data as of December 7 / Posted December 8）。该页注明通常每日 1:00 p.m. 发布。日度例行统计，不升格。
+- **EIA WPSR【续】**：`ir.eia.gov/wpsr/overview.pdf` Last-Modified 仍 **Wed, 09 Dec 2026 14:45:13 GMT（09:45 ET）**，与第四档相同。WPSR 周报页「Previous Issues」下拉新增 December 9, 2026 一项并去掉列表末端旧项，属下拉列表更新，非新报告。
+- **NAR 11 月成屋销售【续】**：第二档已记，本窗无新官方打印。
+- **财政部【续】**：财政部新闻列表可见文本与第四档无差异。
+- **白宫【续】**：白宫 news / briefing-room / actions 可见文本与第四档无差异。
+- **BEA【续】**：BEA 新闻与 10 月个人收入与支出页可见文本与第四档无差异。
+- **BLS【续】**：12 月日程可见文本与第四档相同，**12/10 周四 08:30 AM ET CPI（11 月）**，不是本窗。
+- 其余官网（纽约联储、ISM、S&P Global PMI、ADP、DOL、Census、USTR、Commerce）可见文本与第四档无差异；Commerce press 仍 403、BLS news_release 仍 503；ISM 服务业 11 月页本档 404（第四档 200），不把错误页编成事实。
+
+指数与风险资产（Yahoo 1 分钟；对照周二 12/08 官方收 / 周二 16:00 ET 棒。不采用 Yahoo `chg_pct`）：
+- 现金指数 **13:45 ET**：道指 **50,676.39**（周二官方收 50,738.80，约 **−0.12%**），标普 **7,244.24**（7,257.08，约 **−0.18%**），纳指 **24,005.30**（24,026.11，约 **−0.09%**）。
+- 期货 **13:35 ET**：YM=F **50,717**（周二 16:00 棒 50,763，约 **−0.09%**），ES=F **7,253**（7,258.25，约 **−0.07%**），NQ=F **26,797.75**（26,691.75，约 **+0.40%**）。
+- **^VIX** **21.39**（13:30 ET；周二收 21.83，约 **−2.02%**）。**^VIX3M** **22.45**（13:30 ET）。
+- **^TNX** **4.975**（13:30 ET；周二收 5.004，约 **−0.58%**）。
+- WTI（CL=F）**82.17**（13:35 ET；周二 16:00 棒 82.22，约 **−0.06%**）；布伦特（BZ=F）**87.86**（13:34 ET；周二 16:00 棒 90.70，约 **−3.13%**）；黄金（GC=F）**3,804.6**（13:35 ET；周二 16:00 棒 3,784.5，约 **+0.53%**）。
+
+---
+
+## 2. 持仓公司（本窗）
+
+周三 RTH 1 分钟棒 **13:45 ET**，相对周二官方收。价量单独不够抬。
+
+- **IBKR**：EDGAR 最新仍为 12/02 Form 4，本窗无新申报。IBKR IR 首页与新闻稿列表（pressReleases）可见文本与第四档无差异，列表内最新日期仍为 **December 1, 2026**；Presentations & Events 页本档由 403 恢复 200，可见文本与第三档（当时 200）相同，最新列为 **December 8, 2026** Goldman Sachs Financial Services Conference（第三档已记，非本窗新事件）；www.interactivebrokers.com 新闻稿页本档 403，不据此判断内容。周三 RTH **79.48**（13:45 ET），相对周二官方收 **77.98** 约 **+1.92%**（第四档 12:40 ET 为 79.58，约 +2.05%）。Yahoo 日高/日低 81.285 / 78.42。价量单独不够抬。
+- **INTC**：EDGAR 最新仍为 11/16 13F-HR，本窗无新申报。Intel 新闻稿列表可见文本与第四档无差异；intel.com 新闻室仅条目排序变化（同一 10/27 条目），newsroom.intel.com 仍 403。周三 RTH **56.12**（13:45 ET），相对周二官方收 **55.35** 约 **+1.39%**（第四档 56.04，约 +1.25%）。Yahoo 日高/日低 57.01 / 54.69。价量单独不够抬。
+- **NOK【续】**：EDGAR 最新仍为 **2026-12-08 12:26 ET** 6-K `0001104659-26-135481`（自有股例行），本窗无新 6-K。Nokia 新闻室可见文本与第四档无差异。周三 RTH **7.89**（13:45 ET），相对周二官方收 **7.84** 约 **+0.64%**（第四档 7.889，约 +0.62%）。Yahoo 日高/日低 8.04 / 7.88。
+- **SPCX【续，8-K 已在 12/07 盘前 SHORT】**：EDGAR 最新申报仍为 **2026-12-07 07:28 ET** 8-K（`0001628280-26-077534`），之后无新申报。SpaceX IR 首页与 updates 页可见文本与第四档无差异；Trump Account 官方 PDF Last-Modified 仍 **Wed, 25 Nov 2026 19:15:25 GMT**。媒体本窗有「Tesla Stocks Fall … After SpaceX Merger Talks End and Share-Sale Limits Expire」（13:12 ET）、Barron's 分析师看空 SpaceX（12:40 ET）、SpaceX 与 Bloom Energy 4.3GW AI 电力、SpaceX CFO 称美国主要运营商为「cartel」等，**无对应发行人 8-K/IR 新稿**，只作线索。周三 RTH **137.39**（13:45 ET），相对周二官方收 **135.125** 约 **+1.68%**（第四档 12:40 ET 为 136.62，约 +1.11%）。Yahoo 日高/日低 139.34 / 130.78。价量单独不够抬。
+
+**持仓四只本窗 EDGAR 申报 0；无新的持仓官方硬事件。**
+
+---
+
+## 3. 选股摘记（不构成持仓短推）
+
+本窗 EDGAR 脚本窗 12:20–14:20 ET 命中 3，持仓 0，全部为选股 **JPM 例行** 424B2：
+
+- 与第四档重叠、标续：JPM 424B2（定价补充）12:34:01 ET `0001918704-26-038803`。
+- 本档新 accession（2 条）：JPM 424B2（初步定价补充）12:49:24 ET `0001213900-26-127951`；424B2（初步定价补充）13:22:31 ET `0001918704-26-038814`。
+
+均为结构性产品定价/招股补充，例行，只记不抬。
+
+---
+
+## 4. 推送判断
+
+- material_new_holding_event = **false**（持仓四只本窗 EDGAR 0；IBKR 新闻稿列表 / INTC / NOK / SpaceX IR 可见文本与第四档无差异；IBKR Presentations & Events 与第三档相同；NOK 6-K `0001104659-26-135481` 续；SPCX 8-K `0001628280-26-077534` 已在 12/07 盘前 SHORT，续；盘中价量单独不够抬。）
+- major_macro = **false**（FOMC 决议 12/09 14:00 ET 本档约 13:45–13:49 ET 未发布：monetary20261209a/b.htm 404、Fed RSS 与第四档逐字节相同；GDPNow 仍 1.5%，RSS 与幻灯片 Last-Modified 与第四档相同，续；联邦公报 PI 仍 134，无新增；Fed CP 日度统计例行；EIA WPSR、NAR 成屋、财政部、白宫、BEA、BLS 均续。）
+- should_push_user = **false**
+- wake_parent = **false**
+- 判定：**SILENT**，不短推峰哥，不写「无变化」填充。
+
+盘中突发提示（不构成本档短推）：今日 **FOMC** 决议 **2:00 p.m. ET**、新闻发布会 **2:30 p.m. ET**（即 12/10 03:00 HKT / 03:30 HKT）；BLS **12/10 08:30 ET** CPI（21:30 HKT）。
+
+---
+
+### 数据源与方法备注
+
+- 触发 2026-12-09T18:43:37.346Z ≈ 13:43:37 ET / 02:43:37 HKT，较 :34 约晚 577.346 秒，**OBS-036 勿改 cron**。
+- Finnhub：本档无密钥文件，未跑，不伪造计数。
+- EDGAR（data.sec.gov submissions；受理时间转 ET；脚本窗 12/09 12:20–14:20 ET，约 02:45 HKT 抓取）：读取 **67/67**，缺失 0、错误 0，命中 **3**（续 1、新 2），持仓 **0**，全部为选股 JPM 424B2。
+- 官方宏观与持仓 IR 以官网/SEC 为准；媒体只作线索。不把 403/404/500 页编成事实。GDPNow 以专页卡片、RSS 与幻灯片 Last-Modified 为准。
+- 个股周三盘中以 1 分钟 includePrePost 的 RTH 棒为准（13:45 ET）；对照分母为周二 12/08 日K官方收 IBKR 77.98 / INTC 55.35 / NOK 7.84 / SPCX 135.125。
+- 未改 cron、未合并 main、未下单、密钥未写入仓库或报告。
+
+生成：2026-12-10 约 02:49 HKT · #134 盘中新闻第五档（定时·部分降级·三台离线不硬连·持仓快照·关注暂不可用·选股本地副本未现场复核·无 Finnhub·EDGAR 67/67 命中 3（续 1 新 2）持仓 0·GDPNow 1.5% 续·FOMC 决议 14:00 ET 未发布·SILENT）
+
+---
+
 # 盘中新闻（持仓+选股+关注）· 2026-12-09 周三第四档
 
 > 降级说明：ListMachines 本档再查（约 01:43 HKT）：Mac mini（machineId 072d4fa3-50eb-4a0a-9cbe-791dc8dec7e5）**离线**，MacBook（machineId 6720f21c-8259-4c20-8b58-44e78fdb6418）**离线**，iPhone Duo（machineId 5b285246-18d4-4dfa-a0bc-b02f24f652f6）**离线**。三台离线，**未硬连、未 SSH、未重建 /tmp/asst_get.py**，亦未使用 IBKR MCP。持仓股数沿用 **2026-10-10 05:07 HKT** 快照（IBKR 3.5761 / INTC 401 / NOK 11010 / SPCX 1，STK；无期权行）；**不能把读不到的实盘持仓当成已清仓**；快照后若有成交，股数可能不准。选股 64 只为本地副本（generated_at 2026-10-04T21:09:08+08:00，sha256 `dad4b148699bfd8cf231ba7a05257e34f2fe761fb0edb6b197fbc082f4860a40`），**本档未现场复核**。Mac mini 35 只名单**不用**。关注列表 **暂不可用**；不以 2026-11-25 05:20 HKT 缓存当作本档已读，亦不计入新票。股票池去重 **67**（4 持仓 + 64 选股 − 重叠 SPCX）。Finnhub：**本盒无密钥文件**（/tmp/finnhub_key.txt 不存在），**未跑** company-news / general / quote，不伪造计数；本档新闻以 **EDGAR + 公开宏观官网** 为准，媒体只作线索。Yahoo 1 分钟 includePrePost 本档取到持仓与主要指数的 **周三 RTH 棒（12:40 ET）**。对照分母用**周二 12/08 官方收**（日K）：IBKR **77.98**、INTC **55.35**、NOK **7.84**、SPCX **135.125**。**不用** Yahoo 打印的 `chg_pct`（例如 IBKR 打印 +3.88%、INTC 打印 −7.37%、NOK 打印 −1.14%、SPCX 打印 −2.32%，分母不是周二官方收）。EDGAR **67/67**，脚本窗 11:20–13:10 ET 命中 **4**，其中 **1** 条为第三档已记 accession（标续），**3** 条为本档新 accession；**持仓 0**。
