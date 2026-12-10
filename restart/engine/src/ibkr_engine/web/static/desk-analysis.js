@@ -686,11 +686,18 @@
     if (!tabs || !panel) return;
     var getBTab = ctx && ctx.getBTab ? ctx.getBTab : function () { return ""; };
     var bTab = normBottomTab(getBTab());
+    var liveSnap = window.DeskPanel && DeskPanel.latestSnapshot ? DeskPanel.latestSnapshot() : null;
+    var openCnt = liveSnap && Array.isArray(liveSnap.open_orders) ? liveSnap.open_orders.filter(function (r) { return r && r.symbol === sym; }).length : 0;
+    var fillCnt = liveSnap && Array.isArray(liveSnap.executions_today) ? liveSnap.executions_today.filter(function (r) { return r && r.symbol === sym; }).length : 0;
+    var posCnt = window.DeskBooks && DeskBooks.positions ? DeskBooks.positions().filter(function (r) { return r && r.symbol === sym; }).length : 0;
+    var counts = { "当前挂单": openCnt, "当日成交": fillCnt, "持仓": posCnt };
     var names = ["当前挂单", "当日成交", "持仓"];
     tabs.innerHTML = names.map(function (name) {
-      return '<button type="button" class="bt' + (name === bTab ? " on" : "") + '" data-b="' + name + '">' + name + "</button>";
-    }).join("");
-    if (!bTab) { panel.innerHTML = bottomPlaceholder(); panel.classList.add("on"); return; }
+      var cnt = counts[name] ? ' <span class="bt-cnt num">(' + counts[name] + ")</span>" : "";
+      return '<button type="button" class="bt' + (name === bTab ? " on" : "") + '" data-b="' + name + '">' + name + cnt + "</button>";
+    }).join("") + '<span class="bt-hint">' + (bTab ? "点击当前页签收起 ▾" : "按需展开 ▴") + "</span>";
+    if (!bTab) { panel.innerHTML = ""; panel.hidden = true; return; }
+    panel.hidden = false;
     if (bTab === "持仓") { abortBottomFetch(); paintHoldings(sym, ctx); return; }
     panel.classList.add("on");
 

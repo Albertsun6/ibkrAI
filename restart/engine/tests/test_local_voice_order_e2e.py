@@ -525,7 +525,7 @@ function makeEl(tag, id) {
   return el;
 }
 
-["ai-mask", "ai-drawer", "ai-sheet", "ai-log", "ai-quick", "ai-composer-shell", "ai-composer", "ai-wave-pill",
+["ai-mask", "ai-drawer", "ai-sheet", "ai-log", "ai-prompts-btn", "ai-prompts-panel", "ai-tts-btn", "ai-composer-shell", "ai-composer", "ai-wave-pill",
  "ai-ptt-wave", "ai-ptt-time", "ai-ptt-cancel", "ai-ptt-to-input", "ai-ptt-send", "ai-mic", "ai-q", "ai-send",
  "ai-model-main", "ai-model-sub", "ai-model-menu", "ai-hist-menu", "ai-live-btn", "ai-attach", "cmd", "column-config"
 ].forEach(id => makeEl(id === "ai-q" ? "TEXTAREA" : id === "ai-ptt-wave" ? "CANVAS" : "DIV", id));
@@ -544,6 +544,17 @@ const ls = { "desk.aiProvider": "local-fast" };
 ls["desk.tbl:picks"] = JSON.stringify({ preset: "standard", hidden: [], order: [] });
 
 const ctx = {
+  URL: {
+    createObjectURL: () => "blob:mock-tts-1",
+    revokeObjectURL: () => {},
+  },
+  Audio: function() {
+    this.paused = true;
+    this.muted = false;
+    this.src = "";
+    this.play = () => { this.paused = false; return Promise.resolve(); };
+    this.pause = () => { this.paused = true; };
+  },
   TextDecoder,
   Event: function(n) { this.type = n; },
   FormData: function() { this.data = {}; this.append = (k, v) => { this.data[k] = v; }; },
@@ -604,6 +615,32 @@ const ctx = {
         }),
       });
     }
+    if (String(url).includes("/api/ai/tts")) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: { get: k => String(k).toLowerCase() === "content-type" ? "audio/wav" : "" },
+        blob: () => Promise.resolve({ size: 128 }),
+      });
+    }
+    if (String(url).includes("/api/ai/stream")) {
+      const sseText = 'data: {"type":"message","text":"ET 04:00 起算"}\n\ndata: {"type":"done"}\n\n';
+      const chunks = [Buffer.from(sseText, "utf8")];
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        body: {
+          getReader() {
+            return {
+              read() {
+                if (chunks.length) return Promise.resolve({ done: false, value: chunks.shift() });
+                return Promise.resolve({ done: true, value: undefined });
+              },
+            };
+          },
+        },
+      });
+    }
     const next = mockResponses.length ? mockResponses.shift() : { ok: true, text: "买入 10 股 NVDA 限价 135" };
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(next) });
   },
@@ -612,6 +649,8 @@ const ctx = {
 ctx.window = ctx;
 ctx.globalThis = ctx;
 vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/ai-tts.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/ai-prompts.js", "utf8"), ctx);
 vm.runInContext(fs.readFileSync(staticDir + "/ai-chat.js", "utf8"), ctx);
 vm.runInContext(fs.readFileSync(staticDir + "/voice-ptt.js", "utf8"), ctx);
 vm.runInContext(fs.readFileSync(staticDir + "/order-modal.js", "utf8"), ctx);
@@ -682,6 +721,67 @@ async function run() {
   const afterSpaceUrls = fetchCalls.slice(beforeSpaceCalls).map(c => c.url);
   assert(afterSpaceUrls.some(u => u.includes("/api/voice-order/local-transcribe")), "space keyup did not transcribe");
   assert(afterSpaceUrls.some(u => u.includes("/api/voice-order/local-dispatch")), "space keyup did not auto-send");
+
+  // 3b-2) 语音升云 (escalate_cloud -> sendPrompt) 绝不得重复渲染用户气泡，且不误清空等待期间新输入的草稿
+  byId["ai-log"].children.length = 0;
+  byId["ai-q"].value = "草稿保留测试";
+  mockResponses.push({ ok: true, tier: "tier2", status: "escalate_cloud", utterance: "当日盈亏指的是几点到几点？" });
+  ctx.DeskAI.sendVoiceCommand("当日盈亏指的是几点到几点？", null, { allowCloudEscalate: true, skipClearInput: true });
+  await new Promise(r => setTimeout(r, 30));
+  const userBubblesEsc = byId["ai-log"].children.filter(c => String(c.className || "").includes("ai-user"));
+  assert.strictEqual(userBubblesEsc.length, 1, "escalate_cloud duplicated user bubble: " + userBubblesEsc.length);
+  assert(String(userBubblesEsc[0].innerHTML || "").includes("当日盈亏指的是几点到几点？"));
+  const botTurnsEsc = byId["ai-log"].children.filter(c => String(c.className || "").includes("ai-bot"));
+  assert.strictEqual(botTurnsEsc.length, 1, "escalate_cloud should keep exactly 1 assistant turn");
+  assert.strictEqual(byId["ai-q"].value, "草稿保留测试", "escalate_cloud should not wipe input box");
+
+  // 3b-3) 自动朗读开关 (#ai-tts-btn)：在非离线模式 (auto) 下，开启时普通回复自动合成播报、纯跳页短确认跳过 TTS；关闭时零 /api/ai/tts 请求
+  byId["ai-drawer"].dispatchEvent({
+    type: "click",
+    target: { closest: sel => sel === "[data-ai-prov]" ? { getAttribute: () => "auto" } : null },
+  });
+  assert.strictEqual(ctx.DeskAITts.isAutoEnabled(), false);
+  const ttsCount0 = fetchCalls.filter(c => String(c.url).includes("/api/ai/tts")).length;
+  ctx.DeskAITts.setAutoEnabled(true);
+  assert.strictEqual(ctx.DeskAITts.isAutoEnabled(), true);
+  assert(byId["ai-tts-btn"].textContent.includes("🔊"));
+  // 普通实质回答 -> 自动调 /api/ai/tts
+  mockResponses.push({ ok: true, tier: "tier0", status: "answered", reply: "SNDK 现价 $93.54，距日内均线偏离 1.2%。" });
+  ctx.DeskAI.sendVoiceCommand("闪迪现在的价格是多少？", null, { allowCloudEscalate: false });
+  await new Promise(r => setTimeout(r, 30));
+  const ttsCount1 = fetchCalls.filter(c => String(c.url).includes("/api/ai/tts")).length;
+  assert.strictEqual(ttsCount1, ttsCount0 + 1, "auto-tts ON should synthesize substantive reply");
+  // 纯跳页确认 (panel_action.navigate) -> 自动跳过 TTS
+  mockResponses.push({ ok: true, tier: "tier0", status: "answered", reply: "已切至 ANT 个股详情。", panel_action: { navigate: "#stock/ANT" } });
+  ctx.DeskAI.sendVoiceCommand("打开ANT页面。", null, { allowCloudEscalate: false });
+  await new Promise(r => setTimeout(r, 30));
+  const ttsCount2 = fetchCalls.filter(c => String(c.url).includes("/api/ai/tts")).length;
+  assert.strictEqual(ttsCount2, ttsCount1, "auto-tts should skip pure ui_navigate short confirmation");
+  // 关闭自动朗读 -> 普通回答零 /api/ai/tts 请求
+  ctx.DeskAITts.setAutoEnabled(false);
+  mockResponses.push({ ok: true, tier: "tier0", status: "answered", reply: "账户净值 $81,244。" });
+  ctx.DeskAI.sendVoiceCommand("账户净值。", null, { allowCloudEscalate: false });
+  await new Promise(r => setTimeout(r, 30));
+  const ttsCount3 = fetchCalls.filter(c => String(c.url).includes("/api/ai/tts")).length;
+  assert.strictEqual(ttsCount3, ttsCount2, "auto-tts OFF must not call /api/ai/tts");
+  byId["ai-drawer"].dispatchEvent({
+    type: "click",
+    target: { closest: sel => sel === "[data-ai-prov]" ? { getAttribute: () => "local-fast" } : null },
+  });
+
+  // 3b-4) 收纳式「指令库」：/ 唤起过滤、fill 下单条目仅填入 #ai-q 绝不直发、send 条目正常发送
+  ctx.DeskAIPrompts.handleComposerInput("/买入");
+  assert.strictEqual(ctx.DeskAIPrompts.isOpen(), true);
+  assert.strictEqual(byId["ai-prompts-panel"].hidden, false);
+  const callsBeforeFill = fetchCalls.length;
+  ctx.DeskAIPrompts.handlePanelClick({
+    closest: sel => sel === "[data-ai-ptext]" ? {
+      getAttribute: k => k === "data-ai-pmode" ? "fill" : "限价 118 买入 100 股 NVDA",
+    } : null,
+  });
+  assert.strictEqual(ctx.DeskAIPrompts.isOpen(), false);
+  assert.strictEqual(byId["ai-q"].value, "限价 118 买入 100 股 NVDA");
+  assert.strictEqual(fetchCalls.length, callsBeforeFill, "fill mode prompt must NOT auto-send");
 
   // 3c) 录音中途弹出下单确认窗，松开 Space 必须 cancel 释放录音且不触发发单
   let stoppedOnModal = 0;
@@ -881,6 +981,30 @@ def test_voice_readonly_questions_and_sndk_homophone_and_strict_bool(engine, fak
         )
     )
     assert esc["ok"] is True and esc["status"] == "escalate_cloud", esc
+
+    # 2b) Whisper 语音转写自动附带句尾句号的导航与只读口令（如「打开ANT页面。」、「打开闪迪页面。」、「账户净值。」）直接命中 Tier-0 秒切，不升云
+    nav_ant = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="打开ANT页面。", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert nav_ant["ok"] is True and nav_ant["tier"] == "tier0" and nav_ant["status"] == "answered", nav_ant
+    assert nav_ant["panel_action"].get("navigate") == "#stock/ANT", nav_ant
+
+    nav_sndk = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="打开闪迪页面。", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert nav_sndk["ok"] is True and nav_sndk["tier"] == "tier0" and nav_sndk["status"] == "answered", nav_sndk
+    assert nav_sndk["panel_action"].get("navigate") == "#stock/SNDK", nav_sndk
+
+    acct_q = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="账户净值。", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert acct_q["ok"] is True and acct_q["tier"] == "tier0" and acct_q["status"] == "answered", acct_q
 
     # 3) 「九十块买十股山地。」即使右侧无默认标的，也能靠同音映射精准识别 SNDK 并生成预览单
     buy_sndk = asyncio.run(

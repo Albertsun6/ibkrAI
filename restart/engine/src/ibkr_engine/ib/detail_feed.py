@@ -928,6 +928,15 @@ class DetailFeed:
                 st.bars_buf.append(row)
             return True
 
+    def is_active_hist_req(self, req_id: int) -> bool:
+        """判断历史 K 线请求是否属于当前活跃详情订阅标的（用于区分首屏直推与后台批量回填）。"""
+        with self._lock:
+            hit = self._by_req.get(int(req_id))
+            if not hit:
+                return False
+            st = self._syms.get(hit[0])
+            return bool(st is not None and st.wanted_at is not None and (self._clock() - st.wanted_at) < WANT_TTL_SEC)
+
     def on_hist_end(self, req_id: int) -> bool:
         with self._lock:
             extra_hit = self._extra_hit(req_id)

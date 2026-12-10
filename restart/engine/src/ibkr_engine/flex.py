@@ -61,6 +61,7 @@ class FlexTrade:
     account_masked: str = ""
     contract_desc: str = ""
     fx_rate_to_base: float = 1.0
+    has_exact_time: bool = True
 
 
 @dataclass(frozen=True)
@@ -180,7 +181,9 @@ def _parse_flex_trade(attrs: dict[str, str]) -> FlexTrade | None:
     commission = abs(comm_raw) if comm_raw is not None else 0.0
     realized = _float(attrs.get("fifoPnlRealized") or attrs.get("realizedPnl"))
     t_day = _parse_flex_date(attrs.get("tradeDate") or attrs.get("dateTime") or attrs.get("reportDate"))
-    time_iso = _parse_flex_datetime_iso(attrs.get("dateTime"), t_day)
+    raw_dt_attr = (attrs.get("dateTime") or "").strip()
+    time_iso = _parse_flex_datetime_iso(raw_dt_attr, t_day)
+    has_exact_time = bool(raw_dt_attr and len(raw_dt_attr.replace(";", " ").replace("T", " ").strip()) > 10)
     exec_id = (attrs.get("ibExecID") or attrs.get("execID") or "").strip()
     if not exec_id:
         tid = (attrs.get("tradeID") or attrs.get("ibOrderID") or attrs.get("orderID") or "").strip()
@@ -219,6 +222,7 @@ def _parse_flex_trade(attrs: dict[str, str]) -> FlexTrade | None:
         account_masked=acct_masked,
         contract_desc=contract_desc,
         fx_rate_to_base=fx_rate,
+        has_exact_time=has_exact_time,
     )
 
 

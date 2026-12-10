@@ -223,15 +223,17 @@
     }
   }
 
-  function speakText(rawMd, btnEl, onDone) {
+  function speakText(rawMd, btnEl, onDone, extraOpts) {
     if (typeof btnEl === "function") {
       onDone = btnEl;
       btnEl = null;
     }
+    var ex = extraOpts && typeof extraOpts === "object" ? extraOpts : {};
     if (root.DeskAITts && root.DeskAITts.speak) {
       root.DeskAITts.speak(rawMd, {
         btn: btnEl,
         onDone: onDone,
+        auto: !!ex.auto,
         provider: activeProvider,
         headers: csrfHeaders,
         refreshCsrf: refreshCsrfToken,
@@ -240,6 +242,11 @@
     }
     if (onDone) onDone();
   }
+
+  function shouldAutoSpeak(fullMd, isPureNav) {
+    return !!(fullMd && !isPureNav && !isLiveOn() && root.DeskAITts && root.DeskAITts.isAutoEnabled && root.DeskAITts.isAutoEnabled());
+  }
+  function unlockTtsAudio() { if (root.DeskAITts && root.DeskAITts.unlockAudio) root.DeskAITts.unlockAudio(); }
 
   function syncProviderUI() {
     var meta = PROVIDER_META[activeProvider] || PROVIDER_META["auto"];
@@ -842,35 +849,8 @@
     return out.join("");
   }
 
-  function quickPrompts() {
-    var ctx = currentContext();
-    if (ctx.symbol) {
-      return [
-        "分析 " + ctx.symbol + " 今日 σ 波动带与第一支撑位",
-        "假设 " + ctx.symbol + " 今日低高点区间，算收益最高的 Call/Put 买卖价",
-        "把 " + ctx.symbol + " 加入我的自选关注",
-      ];
-    }
-    if (ctx.page === "returns") {
-      return [
-        "复盘近一周盈亏报告与待核对配对缺口",
-        "把最近最大一笔卖单归入新建的「重点复盘报告」",
-        "查看所有命名操作报告",
-      ];
-    }
-    return [
-      "盘点账户净值、持仓与未成交挂单",
-      "打开 NVDA 个股详情页看支撑位",
-      "打开盈亏报告复盘近一周表现",
-    ];
-  }
-
   function renderQuickBar() {
-    var bar = $("ai-quick");
-    if (!bar) return;
-    bar.innerHTML = quickPrompts().map(function (p) {
-      return '<button type="button" class="ai-qpill" data-ai-prompt="' + esc(p) + '">' + esc(p) + "</button>";
-    }).join("");
+    if (root.DeskAIPrompts && root.DeskAIPrompts.isOpen && root.DeskAIPrompts.isOpen()) root.DeskAIPrompts.render();
   }
 
   function renderEmptyHint() {
@@ -1067,6 +1047,7 @@
     var log = $("ai-log");
     if (log) log.innerHTML = "";
     renderEmptyHint();
+    if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close();
     renderQuickBar();
   }
 
@@ -1078,6 +1059,9 @@
       .then(function (st) {
         if (!st) return;
         if (st.csrf_token) syncCsrfMeta(st.csrf_token);
+        if (st.prompt_catalog && root.DeskAIPrompts && root.DeskAIPrompts.setCatalog) {
+          root.DeskAIPrompts.setCatalog(st.prompt_catalog);
+        }
         var menu = $("ai-model-menu");
         if (!menu) return;
         var opts = menu.querySelectorAll("[data-ai-prov]");
@@ -1126,6 +1110,8 @@
 
   function loadSessionMessages(sid, provHint) {
     if (!sid || !root.fetch) return;
+    stopSpeaking();
+    if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close();
     fetch("/api/ai/sessions/" + encodeURIComponent(sid) + "?limit=40", { credentials: "same-origin" })
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (d) {
@@ -1178,6 +1164,16 @@
     var text = String(rawText || "").trim();
     if (!text) return;
     var o = opts || {};
+    stopSpeaking();
+    unlockTtsAudio();
+    if (busy) {
+      streamReqSeq += 1;
+      if (abortCtrl) {
+        try { abortCtrl.abort(); } catch (_e) {}
+        abortCtrl = null;
+      }
+      setBusy(false);
+    }
     if (!o.skipClearInput) {
       var inp = $("ai-q");
       if (inp) { inp.value = ""; resizeComposerInput(); }
@@ -1222,7 +1218,7 @@
           if (statusEl) statusEl.hidden = true;
           if (res && res.status === "escalate_cloud" && allowEsc) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true });
             return;
           }
           if (res && res.ok) {
@@ -1238,6 +1234,10 @@
               spkBtn.setAttribute("data-raw-md", bodyMd);
             }
             if (res.panel_action) applyUiAction(res.panel_action, cardsEl);
+            var isPureNavLocal = !!(res.panel_action && res.panel_action.navigate && !res.preview_ref);
+            if (shouldAutoSpeak(bodyMd, isPureNavLocal)) {
+              speakText(bodyMd, spkBtn, null, { auto: true });
+            }
             scrollBottom();
             return;
           }
@@ -1253,7 +1253,7 @@
           var hasTradeCue = /(?:买|卖|平仓|清仓|全平|下单|撤|改价|改单|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|cancel|amend|mkt|lmt)/i.test(text);
           if (allowEsc && !hasTradeCue) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true });
             return;
           }
           if (bubEl) {
@@ -1278,10 +1278,12 @@
 
     if (isLiveReadyWs() && text && !audioPayload && !imagesPayload.length) {
       showSheet(true);
-      appendUserBubble(text);
+      if (!opts.skipUserBubble) appendUserBubble(text);
       liveSession.ws.send(JSON.stringify({ type: "text", text: text }));
-      var qIn = $("ai-q");
-      if (qIn) { qIn.value = ""; resizeComposerInput(); }
+      if (!opts.skipClearInput) {
+        var qIn = $("ai-q");
+        if (qIn) { qIn.value = ""; resizeComposerInput(); }
+      }
       return;
     }
 
@@ -1305,12 +1307,16 @@
         abortCtrl = null;
       }
       setBusy(false);
-      return;
+      if (!opts.skipUserBubble) return;
     }
 
     stopSpeaking();
-    var inp = $("ai-q");
-    if (inp) { inp.value = ""; resizeComposerInput(); }
+    unlockTtsAudio();
+    if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close();
+    if (!opts.skipClearInput) {
+      var inp = $("ai-q");
+      if (inp) { inp.value = ""; resizeComposerInput(); }
+    }
     if (!opts.ignorePendingImages) {
       pendingImages = [];
       renderAttachments();
@@ -1322,10 +1328,12 @@
     var mySeq = streamReqSeq;
 
     showSheet(true);
-    var userLabel = text || (audioPayload ? "[原生语音指令 · 直传 Gemini 4]" : "[截图提问]");
-    if (text && audioPayload) userLabel = text + " [语音]";
-    else if (text && imagesPayload.length) userLabel = text + " [" + imagesPayload.length + " 图]";
-    appendUserBubble(userLabel, audioPayload || imagesPayload.length);
+    if (!opts.skipUserBubble) {
+      var userLabel = text || (audioPayload ? "[原生语音指令 · 直传 Gemini 4]" : "[截图提问]");
+      if (text && audioPayload) userLabel = text + " [语音]";
+      else if (text && imagesPayload.length) userLabel = text + " [" + imagesPayload.length + " 图]";
+      appendUserBubble(userLabel, audioPayload || imagesPayload.length);
+    }
 
     var turnEl = createAssistantTurn();
     var statusEl = turnEl ? turnEl.querySelector(".ai-status") : null;
@@ -1338,6 +1346,8 @@
     var streamBuf = "";
     var routePillHtml = "";
     var lastRouteTarget = "";
+    var sawToolNames = [];
+    var sawUiNavigate = false;
     var rafPending = false;
 
     function combinedMarkdown() {
@@ -1426,6 +1436,13 @@
             spkBtn.hidden = false;
             spkBtn.setAttribute("data-raw-md", fullMd);
           }
+          var isPureNavStream = sawUiNavigate && (
+            sawToolNames.length === 0 ||
+            sawToolNames.every(function (t) { return t === "ui_navigate"; })
+          );
+          if (shouldAutoSpeak(fullMd, isPureNavStream)) {
+            speakText(fullMd, spkBtn, null, { auto: true });
+          }
         }
 
         function handleEvent(ev) {
@@ -1473,6 +1490,7 @@
               msgChunks.push(streamBuf);
               streamBuf = "";
             }
+            if (ev.tool) sawToolNames.push(String(ev.tool));
             if (toolsEl && ev.label) {
               var tag = document.createElement("span");
               var isAct = !!ACTION_TOOLS[ev.tool || ""];
@@ -1481,6 +1499,7 @@
               toolsEl.appendChild(tag);
             }
           } else if (ev.type === "ui_action") {
+            if (ev.navigate) sawUiNavigate = true;
             applyUiAction(ev, cardsEl);
           } else if (ev.type === "confirm_card") {
             appendConfirmCard(cardsEl, ev);
@@ -1583,6 +1602,27 @@
     initDockVisibility();
     syncProviderUI();
     renderEmptyHint();
+    if (root.DeskAITts && root.DeskAITts.syncAutoBtn) root.DeskAITts.syncAutoBtn();
+    if (root.DeskAIPrompts && root.DeskAIPrompts.init) {
+      root.DeskAIPrompts.init({
+        getContext: currentContext,
+        onShowSheet: showSheet,
+        onSend: function (t) {
+          var q = $("ai-q");
+          if (q && String(q.value || "").charAt(0) === "/") { q.value = ""; resizeComposerInput(); }
+          if (!busy) sendPrompt(t, false);
+        },
+        onFill: function (t) {
+          var q = $("ai-q");
+          if (!q) return;
+          q.value = t;
+          q._fromVoicePtt = false;
+          q._voiceCtxSnap = null;
+          resizeComposerInput();
+          if (typeof q.focus === "function") q.focus();
+        },
+      });
+    }
     renderQuickBar();
     syncVoiceButtons();
     resizeComposerInput();
@@ -1627,11 +1667,10 @@
     });
 
     drawer.addEventListener("click", function (ev) {
-      if (ev.target.closest("#ai-collapse")) {
-        showSheet(false);
-        setHistMenu(false);
-        return;
-      }
+      if (ev.target.closest("#ai-collapse")) { if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close(); showSheet(false); setHistMenu(false); return; }
+      if (ev.target.closest("#ai-prompts-btn")) { setHistMenu(false); if (root.DeskAIPrompts && root.DeskAIPrompts.toggle) root.DeskAIPrompts.toggle(); return; }
+      if (ev.target.closest("#ai-tts-btn")) { if (root.DeskAITts && root.DeskAITts.toggleAuto) root.DeskAITts.toggleAuto(); return; }
+      if (ev.target.closest("#ai-prompts-panel") && root.DeskAIPrompts && root.DeskAIPrompts.handlePanelClick && root.DeskAIPrompts.handlePanelClick(ev.target)) return;
       if (ev.target.closest("#ai-wide")) {
         toggleWide();
         return;
@@ -1786,9 +1825,11 @@
         if (cCard) cCard.innerHTML = '<div class="lg-hdim">已取消该操作</div>';
         return;
       }
-      var qp = ev.target.closest("[data-ai-prompt]");
-      if (qp && !busy) {
-        sendPrompt(qp.getAttribute("data-ai-prompt"), false);
+    });
+
+    document.addEventListener("input", function (ev) {
+      if (ev && ev.target && ev.target.id === "ai-prompts-q" && root.DeskAIPrompts && root.DeskAIPrompts.handlePanelInput) {
+        root.DeskAIPrompts.handlePanelInput(ev.target);
       }
     });
 
@@ -1807,6 +1848,9 @@
         if (!String(inp.value || "").trim()) {
           inp._fromVoicePtt = false;
           inp._voiceCtxSnap = null;
+        }
+        if (root.DeskAIPrompts && root.DeskAIPrompts.handleComposerInput) {
+          root.DeskAIPrompts.handleComposerInput(inp.value);
         }
         resizeComposerInput();
       });

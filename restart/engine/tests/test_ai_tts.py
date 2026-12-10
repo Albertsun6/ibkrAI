@@ -109,3 +109,13 @@ def test_ai_tts_gemini_aoede_pcm_wrap_cache_and_edge_fallback(engine, monkeypatc
     assert r_mp3.headers["content-type"].startswith("audio/mpeg")
     assert r_mp3.headers["x-tts-provider"] == "edge-tts"
     assert r_mp3.content == b"ID3FAKE_MP3"
+
+    # 缓存容量升级至 48 条；且 edge-tts 回退音频绝不污染 Aoede 主键，Gemini 恢复后立即重新命中 Aoede
+    assert ai_tts._CACHE_MAX_ITEMS == 48
+    assert ("Aoede", "闪迪最新价 91.25 美元。") not in ai_tts._TTS_CACHE
+    monkeypatch.setattr(ai_tts, "get_gemini_api_key", lambda: "test-key")
+    res_recovered = asyncio.run(ai_tts.synthesize_female_tts("闪迪最新价 91.25 美元。"))
+    assert res_recovered["ok"] is True
+    assert res_recovered["voice"] == "Aoede"
+    assert res_recovered["provider"] == "gemini-3.8-flash-lite-tts"
+    assert ("Aoede", "闪迪最新价 91.25 美元。") in ai_tts._TTS_CACHE

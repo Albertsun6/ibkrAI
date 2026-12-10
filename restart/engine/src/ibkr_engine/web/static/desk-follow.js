@@ -231,6 +231,12 @@
       if (window.LedgerPage && LedgerPage.refresh) { LedgerPage.refresh(); return; }
       if (window.LedgerBoard && LedgerBoard.load) { LedgerBoard.load(true); return; }
     }
+    if (page === "trades") {
+      if (window.TradesHistory && TradesHistory.refresh) { TradesHistory.refresh(); return; }
+    }
+    if (page === "bookkeeping") {
+      if (window.BookkeepingPage && BookkeepingPage.refresh) { BookkeepingPage.refresh(); return; }
+    }
     if (page === "news") {
       var nr = $("news-refresh");
       if (nr) nr.click();

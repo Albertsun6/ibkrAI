@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/static/stock-detail.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/desk-tokens.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/desk.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/desk-ui.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/order-ticket.css?v={{ asset_v() }}">
   <script>
     (function () {
@@ -21,7 +22,7 @@
       if (raw === "drafts" || raw === "ai-drafts" || raw === "place") raw = "orders";
       if (!raw) raw = "positions";
       if (raw === "picks") raw = "desk";
-      var ok = ["overview","positions","options","orders","fills","risk","pacing","returns","reports","news","picks","follow","status","help","stock","watch","desk"];
+      var ok = ["overview","positions","options","orders","fills","trades","bookkeeping","risk","pacing","returns","reports","news","picks","follow","status","help","stock","watch","desk"];
       document.documentElement.setAttribute("data-page", ok.indexOf(raw) >= 0 ? raw : "positions");
       try {
         if (localStorage.getItem("desk.navCollapsed") === "true") document.documentElement.classList.add("nav-collapsed");
@@ -41,6 +42,8 @@
     <button type="button" class="nv" data-nav="overview" title="报告"><svg viewBox="0 0 20 20"><path d="M3 16V9M8 16V4M13 16v-6M17 16V7"/></svg><span class="nvl">报告</span></button>
     <button type="button" class="nv" data-nav="ai" title="AI 投研助手 (Cmd+J)"><svg viewBox="0 0 20 20"><path d="M10 3l1.7 4.3L16 9l-4.3 1.7L10 15l-1.7-4.3L4 9l4.3-1.7z"/><path d="M15.5 14l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="nvl">AI</span></button>
     <button type="button" class="nv" data-nav="orders" title="订单"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/></svg><span class="nvl">订单</span></button>
+    <button type="button" class="nv" data-nav="trades" title="交易历史"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.8"/></svg><span class="nvl">历史</span></button>
+    <button type="button" class="nv" data-nav="bookkeeping" title="记账"><svg viewBox="0 0 20 20"><rect x="4" y="3.5" width="12" height="13" rx="1.5"/><path d="M7 7.5h6M7 10.5h6M7 13.5h4"/></svg><span class="nvl">记账</span></button>
     <button type="button" class="nv" data-nav="news" title="新闻"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/><path d="M10 3.5v13M10 9h6.5"/></svg><span class="nvl">新闻</span></button>
     <div class="nv-sp"></div>
     <button type="button" class="nv" data-nav="reports" title="系统与说明"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.5 1.5M13.5 13.5L15 15M15 5l-1.5 1.5M6.5 13.5L5 15"/></svg><span class="nvl">系统</span></button>
@@ -162,7 +165,11 @@
             <div class="stabs" id="s-tabs"></div>
             <div class="spane" id="s-pane">
               <div class="squote" id="s-core"></div>
-              <div class="ctools" id="s-ctools"></div>
+              <div class="cbar" id="s-cbar">
+                <div class="pbar" id="s-periods"></div>
+                <div class="ctools" id="s-ctools"></div>
+              </div>
+              <div class="c-rth-tip" id="s-rth-tip" hidden></div>
               <div class="sinfo" id="s-info"></div>
               <div class="bigchart-wrap" id="big-chart-wrap">
                 <div class="bigchart" id="big-chart" tabindex="0"></div>
@@ -170,8 +177,7 @@
                 <div class="c-measure-tip" id="c-measure-tip" hidden></div>
               </div>
               <div class="cnav" id="s-nav" hidden></div>
-              <div class="crange" id="s-rangebar"></div>
-              <div class="pbar" id="s-periods"></div>
+              <div class="crange" id="s-rangebar" hidden></div>
             </div>
             <div class="btabs" id="b-tabs"></div>
             <div class="bpanel" id="b-panel"></div>
@@ -184,6 +190,8 @@
         </div>
       </section>
       <section class="desk-view" id="vScreener"><div class="scr" id="scr"></div></section>
+      <section class="desk-view" id="vTrades"><div class="dui-page" id="trades-root"></div></section>
+      <section class="desk-view" id="vBookkeeping"><div class="dui-page" id="bookkeeping-root"></div></section>
       <section class="desk-view" id="vBooks">
         <div class="lbody">
           <div class="center">
@@ -835,15 +843,17 @@
               <button type="button" class="ai-hbtn" id="ai-hist-btn" title="历史会话">历史 ▾</button>
               <div class="ai-hist-menu" id="ai-hist-menu" hidden></div>
             </div>
+            <button type="button" class="ai-hbtn" id="ai-prompts-btn" title="常用投研、跳页与下单指令库（输入框敲 / 亦可唤起）">指令库 ▾</button>
           </div>
           <div class="ai-hact">
+            <button type="button" class="ai-hbtn" id="ai-tts-btn" title="自动朗读：开启后每轮 AI 回复完成自动合成自然女声并播报">🔈 自动读</button>
             <button type="button" class="ai-hbtn" id="ai-new" title="开启新对话">新对话</button>
             <button type="button" class="ai-hbtn" id="ai-wide" title="切换宽阅视图">⤢ 宽阅</button>
             <button type="button" class="ai-hbtn" id="ai-collapse" title="收起结果卡 (Esc)">▾</button>
             <button type="button" class="lg-wclose" id="ai-close" title="隐藏命令胶囊 (Cmd+J)">×</button>
           </div>
         </div>
-        <div class="ai-quick" id="ai-quick"></div>
+        <div class="ai-prompts-panel" id="ai-prompts-panel" hidden></div>
         <div class="ai-b" id="ai-log"></div>
       </div>
       <div class="ai-dock" id="ai-dock">
@@ -948,9 +958,14 @@
   <script src="/static/desk-books-orders.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-books.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-longbridge.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-ui.js?v={{ asset_v() }}"></script>
+  <script src="/static/ledger-time.js?v={{ asset_v() }}"></script>
   <script src="/static/ledger.js?v={{ asset_v() }}"></script>
+  <script src="/static/trades-history.js?v={{ asset_v() }}"></script>
+  <script src="/static/bookkeeping.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-tts.js?v={{ asset_v() }}"></script>
+  <script src="/static/ai-prompts.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
   <script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-logos.js?v={{ asset_v() }}"></script>

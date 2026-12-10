@@ -521,11 +521,12 @@
     var W = Math.max(compact ? 180 : medium ? 200 : 280, rawW || 1000);
     var H = compact ? Math.max(64, rawH) : medium ? Math.max(140, rawH) : Math.max(280, rawH || 520);
     var axisH = compact ? 16 : medium ? 20 : 22;
-    var GAP = (compact || noSub) ? 0 : medium ? 10 : 18;
-    var SH = (compact || noSub) ? 0 : medium ? Math.round(Math.max(30, Math.min(56, H * 0.22))) : Math.round(Math.max(72, Math.min(150, H * 0.22)));
+    var isLineView = baseStyle === "line" || style === "line" || style === "area";
+    var GAP = (compact || noSub) ? 0 : (medium || isLineView) ? 8 : 18;
+    var SH = (compact || noSub) ? 0 : medium ? Math.round(Math.max(30, Math.min(56, H * 0.22))) : (isLineView ? Math.round(Math.max(44, Math.min(72, H * 0.15))) : Math.round(Math.max(72, Math.min(150, H * 0.22))));
     var PH = H - GAP - SH - axisH;
     if (!compact && !medium && !noSub && PH < 120) {
-      SH = Math.max(56, H - GAP - axisH - 120);
+      SH = Math.max(44, H - GAP - axisH - 120);
       PH = H - GAP - SH - axisH;
     }
     var n = bars.length;
@@ -552,7 +553,7 @@
       if (pc0 > hi) hi = pc0;
       if (pc0 < lo) lo = pc0;
     }
-    var dayBands = chart && chart.view === "intraday" ? chart.bands : null;
+    var dayBands = (chart && chart.view === "intraday" && box && box.showBands) ? chart.bands : null;
     if (dayBands) {
       [dayBands.low1, dayBands.high1].forEach(function (v) {
         var bv = num(v);
@@ -562,7 +563,8 @@
       });
     }
     if (!isFinite(hi) || !isFinite(lo)) return "";
-    var useLog = !!(box && box.logScale) && lo > 0 && hi > lo;
+    var isIntradayLike = chart && (chart.view === "intraday" || chart.view === "d5");
+    var useLog = !isIntradayLike && !!(box && box.logScale) && lo > 0 && hi > lo;
     var manualY = box && box.yRange && isFinite(Number(box.yRange.lo)) && isFinite(Number(box.yRange.hi)) && Number(box.yRange.hi) > Number(box.yRange.lo)
       ? { lo: Number(box.yRange.lo), hi: Number(box.yRange.hi) }
       : null;
@@ -647,7 +649,7 @@
     var step = plotW / slots;
     var bodyW = Math.max(1, Math.min(9, step * 0.62));
     var hasSession = bars.some(function (b) { return b.session; });
-    var topInset = hasSession ? (compact ? 16 : 22) : (compact ? 6 : 10);
+    var topInset = compact ? (hasSession ? 16 : 6) : (isLineLike ? 36 : (hasSession ? 22 : 10));
     var botInset = compact ? 6 : 10;
     var yMetric = { ph: PH, topInset: topInset, botInset: botInset, lo: lo, hi: hi, log: useLog };
     function yPrice(v) {
@@ -810,13 +812,14 @@
           '<text class="sd-axis" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (H - 4) + '">' + esc(label) + "</text>"
       );
     });
+    var prevLabelY = null;
     if (baseStyle === "line" && num(chart.prev_close) !== null) {
       var py = yPrice(num(chart.prev_close));
-      var prevLabelY = Math.max(14, py - 4);
+      prevLabelY = Math.max(topInset + 10, py - 4);
       if (yLast !== null && Math.abs(py - yLast) < 16) prevLabelY = Math.min(PH - 4, py + 14);
       parts.push(
         '<line class="sd-prev" x1="' + plotL + '" x2="' + plotR + '" y1="' + py.toFixed(1) + '" y2="' + py.toFixed(1) + '"/>' +
-          '<text class="sd-axis" x="' + (plotL + 4).toFixed(1) + '" y="' + prevLabelY.toFixed(1) + '">昨收</text>'
+          '<text class="sd-axis" text-anchor="end" x="' + (plotR - 6).toFixed(1) + '" y="' + prevLabelY.toFixed(1) + '">昨收</text>'
       );
     }
     if (dayBands) {
@@ -1067,8 +1070,8 @@
       }
     }
     if (!compact) {
-      markExtreme(parts, bars, xAt, yPrice, "high", true, plotL, plotR, PH);
-      markExtreme(parts, bars, xAt, yPrice, "low", false, plotL, plotR, PH);
+      markExtreme(parts, bars, xAt, yPrice, "high", true, plotL, plotR, PH, topInset, prevLabelY);
+      markExtreme(parts, bars, xAt, yPrice, "low", false, plotL, plotR, PH, topInset, prevLabelY);
     }
     pushLastPrice(parts, lastPx, lastIdx, yLast, showPct, base, plotL, plotR, xAt, PH, W);
     parts.push('<line class="sd-cross" id="sd-cross" x1="' + plotL + '" x2="' + plotL + '" y1="0" y2="' + (subTop + SH) + '" visibility="hidden"/>');
@@ -1163,7 +1166,7 @@
     return c !== null && c >= o;
   }
 
-  function markExtreme(parts, bars, xAt, yPrice, key, isHigh, plotL, plotR, priceH) {
+  function markExtreme(parts, bars, xAt, yPrice, key, isHigh, plotL, plotR, priceH, topInset, avoidRightY) {
     var best = null;
     var idx = -1;
     bars.forEach(function (b, i) {
@@ -1178,8 +1181,11 @@
     var yy = yPrice(best);
     var yLimit = priceH || 246;
     var xLimit = Math.min(plotR - 54, plotL + Math.max(0, plotR - plotL) * 0.82);
-    var yText = isHigh ? Math.max(14, yy - 3) : Math.min(yy + 14, yLimit - 4);
+    var yText = isHigh ? Math.max((topInset || 14) + 2, yy - 3) : Math.min(yy + 14, yLimit - 4);
     var anchor = xAt(idx) > xLimit ? "end" : "start";
+    if (anchor === "end" && avoidRightY != null && Math.abs(yText - avoidRightY) < 14) {
+      yText = isHigh ? Math.max((topInset || 14) + 2, avoidRightY - 14) : Math.min(yLimit - 4, avoidRightY + 14);
+    }
     var x = anchor === "end" ? xAt(idx) - 3 : xAt(idx) + 3;
     parts.push('<text class="sd-mark" text-anchor="' + anchor + '" x="' + x.toFixed(1) + '" y="' + yText.toFixed(1) + '">' + esc(money(best)) + "</text>");
   }

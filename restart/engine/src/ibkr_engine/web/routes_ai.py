@@ -206,6 +206,7 @@ def register_ai_routes(
     @app.get("/api/ai/status")
     def api_ai_status() -> dict[str, Any]:
         """检查本机 Gemini 4、Codex CLI、本地模型就绪状态与路由能力。纯只读。"""
+        from ibkr_engine.ai_prompt_catalog import get_ai_prompt_catalog_payload
         from ibkr_engine.codex_ai import codex_status
         from ibkr_engine.gemini_live import gemini_live_configured
         from ibkr_engine.local_llm import local_llm_status
@@ -226,6 +227,7 @@ def register_ai_routes(
             "local_allowed_tools": sorted(AUTO_LOCAL_ALLOWED_TOOLS),
         }
         st["tier0"] = {"supported": True}
+        st["prompt_catalog"] = get_ai_prompt_catalog_payload()
         return st
 
     @app.get("/api/ai/sessions")

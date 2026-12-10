@@ -596,3 +596,63 @@ def test_snapshot_hub_empty_subscribers_skips_and_csv_filename_sanitized(engine)
     assert "hetian-pnl-2026-12-01evil-2026-12-07X.csv" in disp
     assert "\r" not in disp and "\n" not in disp
 
+
+def test_ai_prompt_catalog_bidirectional_capability_gate(engine):
+    """能力与用户指令库同源 CI 硬门禁：正向 100% 覆盖、反向零僵尸、写操作强制 fill 禁止一键直发。"""
+    from ibkr_engine import ai_prompt_catalog, ai_tier0, mcp_readonly
+
+    payload = ai_prompt_catalog.get_ai_prompt_catalog_payload()
+    cats = {c["id"] for c in payload["categories"]}
+    items = payload["items"]
+    assert items, "ai_prompt_catalog 不能为空"
+
+    real_tools = {t["name"] for t in mcp_readonly.TOOLS}
+    real_tier0 = set(ai_tier0.TIER0_KINDS)
+    mutating_actions = set(mcp_readonly.ACTION_TOOL_NAMES) - {"ui_navigate"}
+
+    seen_ids: set[str] = set()
+    covered_tools: set[str] = set()
+    covered_tier0: set[str] = set()
+    for it in items:
+        pid = it["id"]
+        assert pid and pid not in seen_ids, f"重复或空的指令 ID: {pid!r}"
+        seen_ids.add(pid)
+        assert it["category"] in cats and it["category"] != "all", f"非法分类: {it}"
+        assert it["action_mode"] in {"send", "fill"}, f"非法 action_mode: {it}"
+        tpl = str(it.get("template") or "").strip()
+        assert tpl, f"空指令模板: {it}"
+        # 占位符仅允许 {SYM}
+        placeholders = set(re.findall(r"\{([^}]+)\}", tpl))
+        assert placeholders <= {"SYM"}, f"不支持的占位符 {placeholders}: {it}"
+
+        ctype = it["capability_type"]
+        cid = it["capability_id"]
+        if ctype == "tool":
+            assert cid in real_tools, f"反向防僵尸门禁拦截：指令库引用了不存在的工具 {cid!r}"
+            covered_tools.add(cid)
+            if cid in mutating_actions:
+                assert it["action_mode"] == "fill", f"写操作工具 {cid!r} 必须强制 action_mode='fill'，严禁一键直发"
+        elif ctype == "tier0":
+            assert cid in real_tier0, f"反向防僵尸门禁拦截：指令库引用了不存在的 Tier-0 类型 {cid!r}"
+            covered_tier0.add(cid)
+        else:
+            raise AssertionError(f"非法 capability_type: {ctype!r}")
+
+    missing_tools = sorted(real_tools - covered_tools)
+    missing_tier0 = sorted(real_tier0 - covered_tier0)
+    assert not missing_tools, f"正向全覆盖门禁拦截：新增工具未在 ai_prompt_catalog.py 补齐指令示例: {missing_tools}"
+    assert not missing_tier0, f"正向全覆盖门禁拦截：新增 Tier-0 能力未在 ai_prompt_catalog.py 补齐指令示例: {missing_tier0}"
+
+    # /api/ai/status 必须下发同源 prompt_catalog 且静态模板不含旧 #ai-quick
+    engine.start()
+    client = TestClient(create_app(engine))
+    st = client.get("/api/ai/status").json()
+    assert isinstance(st.get("prompt_catalog"), dict)
+    assert len(st["prompt_catalog"]["items"]) == len(items)
+    tpl_html = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    assert 'id="ai-quick"' not in tpl_html
+    assert 'id="ai-prompts-btn"' in tpl_html
+    assert 'id="ai-prompts-panel"' in tpl_html
+    assert 'id="ai-tts-btn"' in tpl_html
+
+

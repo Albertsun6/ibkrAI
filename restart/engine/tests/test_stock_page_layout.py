@@ -106,12 +106,13 @@ def test_stock_simple_watch_is_a_class_toggle():
 def test_empty_regions_stay_and_depth_expand_is_hidden():
     bottom = ANALYSIS_JS.split("function paintBottom", 1)[1]
     holdings = _slice(ANALYSIS_JS, "function paintHoldings", "function bottomPlaceholder")
-    assert 'classList.remove("on")' not in bottom
+    assert 'if (!bTab) { panel.innerHTML = ""; panel.hidden = true; return; }' in bottom
     assert "bottomPlaceholder()" in bottom
     assert 'classList.toggle("on"' not in holdings
     assert "bottomPlaceholder()" in holdings
     assert ".bpanel { display: none" not in CSS
     assert "display: block" in _slice(CSS, ".bpanel {", ".bpanel .bempty")
+    assert ".bpanel[hidden] { display: none" in CSS
     assert ".spane.off { display: none" not in CSS
     assert "height: 420px" not in CSS
     big = _slice(CSS, ".bigchart {", "}")
@@ -341,16 +342,16 @@ vm.runInThisContext(fs.readFileSync(process.env.TICKET_JS, "utf8"), { filename: 
 
   global.DeskPanel.setBottomTab("");
   global.DeskPanel.paintBottom("JNJ");
-  if (byId["b-panel"].innerHTML.indexOf("--") < 0) fail("底栏空着被藏了");
+  if (byId["b-panel"].hidden !== true) fail("底栏未选页签时未默认收起");
   global.DeskPanel.setBottomTab("持仓");
   global.DeskBooks = { positions() { return []; } };
   global.DeskPanel.paintBottom("JNJ");
-  if (byId["b-panel"].innerHTML.indexOf("bempty") < 0) fail("空持仓被藏了");
+  if (byId["b-panel"].hidden !== false || byId["b-panel"].innerHTML.indexOf("bempty") < 0) fail("空持仓被藏了");
   global.DeskPanel.setBottomTab("交易");
   global.DeskPanel.paintBottom("JNJ");
   await flush();
   await flush();
-  if (byId["b-panel"].innerHTML.indexOf("--") < 0) fail("空订单被藏了 " + byId["b-panel"].innerHTML);
+  if (byId["b-panel"].hidden !== false || byId["b-panel"].innerHTML.indexOf("--") < 0) fail("空订单被藏了 " + byId["b-panel"].innerHTML);
 
   const rail = byId["s-book-rail"];
   rail.hidden = false;
