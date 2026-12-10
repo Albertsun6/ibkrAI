@@ -9,6 +9,7 @@
   var TOAST_TOP = 12;
   var TOAST_EDGE_PAD = 8;
   var TOAST_AUTO_MS = 5000;
+  var TOAST_NEWS_S_MS = 10000;
 
   var seeded = false;
   var known = {};
@@ -72,8 +73,28 @@
     return !n || !n.kind || n.kind === "fill";
   }
 
+  function isNewsNotice(n) {
+    return !!(n && n.kind === "news");
+  }
+
+  function toastDurationMs(n) {
+    if (isNewsNotice(n) && String(n.tier || "") === "S") return TOAST_NEWS_S_MS;
+    return TOAST_AUTO_MS;
+  }
+
   function noticeMetaTag(n) {
     if (isFillNotice(n)) return { cls: "is-fill", label: "成交" };
+    if (isNewsNotice(n)) {
+      var tier = String(n.tier || "A");
+      var dim = String(n.dimension || "");
+      var stanceZh = String(n.stance_zh || "");
+      if (tier === "S") {
+        var lbl = dim === "macro" ? "S级 · 宏观突发" : (dim === "open_order" ? "S级 · 挂单预警" : "S级 · 持仓突发");
+        if (stanceZh && stanceZh !== "中性") lbl += " " + stanceZh;
+        return { cls: "is-pinned is-news-s", label: lbl };
+      }
+      return { cls: "is-hint is-news-a", label: "A级 · 市场催化" + (stanceZh && stanceZh !== "中性" ? " " + stanceZh : "") };
+    }
     var kind = String(n.kind || "");
     if (n.pinned || n.severe || kind === "severe" || kind === "error") {
       return { cls: "is-pinned", label: "重要告警" };
@@ -87,7 +108,8 @@
   function filteredNotices(notices) {
     var list = notices || [];
     if (activeTab === "fill") return list.filter(isFillNotice);
-    if (activeTab === "system") return list.filter(function (n) { return !isFillNotice(n); });
+    if (activeTab === "news") return list.filter(isNewsNotice);
+    if (activeTab === "system") return list.filter(function (n) { return !isFillNotice(n) && !isNewsNotice(n); });
     return list;
   }
 
@@ -96,10 +118,12 @@
     if (!host) return;
     var all = notices || [];
     var fills = all.filter(isFillNotice).length;
-    var sys = all.length - fills;
+    var newsCnt = all.filter(isNewsNotice).length;
+    var sys = all.length - fills - newsCnt;
     var defs = [
       ["all", "全部", all.length],
       ["fill", "成交", fills],
+      ["news", "新闻", newsCnt],
       ["system", "风控与系统", sys],
     ];
     host.innerHTML = defs
@@ -120,6 +144,34 @@
   }
 
   function line(n) {
+    if (isNewsNotice(n)) {
+      var syms = Array.isArray(n.symbols) ? n.symbols : [];
+      var symHtml = syms
+        .slice(0, 3)
+        .map(function (s) {
+          var clean = String(s || "").trim().toUpperCase();
+          return clean ? '<span class="fn-sym" data-fn-sym="' + esc(clean) + '">' + esc(clean) + "</span>" : "";
+        })
+        .join(" ");
+      var title = esc(n.title_zh || n.title || "");
+      var concl = n.conclusion ? '<p class="fill-notices-meta">' + esc(n.conclusion) + "</p>" : "";
+      var srcTier = n.source_tier === "paid" ? "付费实时" : "免费实时";
+      var foldTxt = Number(n.fold_count || 1) > 1 ? " · 合并" + Number(n.fold_count) + "源" : "";
+      var meta = esc(srcTier) + " · " + esc(n.source || "") + foldTxt;
+      var brief = esc(n.spoken_brief || n.title_zh || n.title || "");
+      return (
+        "<p>" +
+        (symHtml ? symHtml + " " : "") +
+        title +
+        "</p>" +
+        concl +
+        '<p class="fill-notices-meta">' +
+        meta +
+        ' <button type="button" class="btn fn-news-spk" data-news-speak="' +
+        brief +
+        '">🔈 播报</button></p>'
+      );
+    }
     if (n && n.kind && n.kind !== "fill") {
       return "<p>" + esc(n.text || n.message || "") + "</p>";
     }
@@ -329,16 +381,16 @@
           global.clearTimeout(timers[id]);
           delete timers[id];
           var elapsed = Math.max(0, now - (startedAt[id] || now));
-          var base = remainMs[id] != null ? remainMs[id] : TOAST_AUTO_MS;
+          var base = remainMs[id] != null ? remainMs[id] : toastDurationMs(n);
           remainMs[id] = Math.max(600, base - elapsed);
           delete startedAt[id];
         } else if (remainMs[id] == null) {
-          remainMs[id] = TOAST_AUTO_MS;
+          remainMs[id] = toastDurationMs(n);
         }
         return;
       }
       if (timers[id]) return;
-      var ms = remainMs[id] != null ? remainMs[id] : TOAST_AUTO_MS;
+      var ms = remainMs[id] != null ? remainMs[id] : toastDurationMs(n);
       remainMs[id] = ms;
       startedAt[id] = now;
       timers[id] = global.setTimeout(function () {
@@ -395,7 +447,9 @@
   }
 
   function rawNotices(snap) {
-    return ((snap && (snap.messages || snap.fill_notices)) || []).slice();
+    var base = ((snap && (snap.messages || snap.fill_notices)) || []).slice();
+    var newsList = (snap && snap.news_alerts && Array.isArray(snap.news_alerts.alerts)) ? snap.news_alerts.alerts : [];
+    return newsList.concat(base);
   }
 
   function noticeList(snap) {
@@ -455,7 +509,8 @@
         if (!n || n.id == null) continue;
         var id = String(n.id);
         if (!known[id] && !n.read) {
-          if (!openIds[id]) {
+          var allowPopup = !isNewsNotice(n) || !(global.DeskNewsAlerts && typeof global.DeskNewsAlerts.isPopupEnabled === "function" && !global.DeskNewsAlerts.isPopupEnabled());
+          if (allowPopup && !openIds[id]) {
             openIds[id] = 1;
             queue.push(id);
           }
@@ -560,11 +615,22 @@
       var tabBtn = target.closest("[data-fn-tab]");
       if (tabBtn) {
         var nextTab = tabBtn.getAttribute("data-fn-tab") || "all";
-        if (nextTab === "all" || nextTab === "fill" || nextTab === "system") {
+        if (nextTab === "all" || nextTab === "fill" || nextTab === "news" || nextTab === "system") {
           activeTab = nextTab;
           lastRenderFp = "";
           renderTabs(lastNotices);
           renderList(lastNotices);
+        }
+        return;
+      }
+      var spkBtn = target.closest("[data-news-speak]");
+      if (spkBtn) {
+        event.stopPropagation();
+        var spkTxt = spkBtn.getAttribute("data-news-speak") || "";
+        if (global.DeskNewsAlerts && typeof global.DeskNewsAlerts.speakText === "function") {
+          global.DeskNewsAlerts.speakText(spkTxt, spkBtn);
+        } else if (global.DeskAITts && typeof global.DeskAITts.speak === "function") {
+          global.DeskAITts.speak(spkTxt, { btn: spkBtn, provider: "auto" });
         }
         return;
       }

@@ -200,12 +200,32 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
         flush_grok(self.store, self.grokbot)
         self._hydrate_local_flex_if_needed()
         self._announce_readonly()
+        self._start_news_monitor()
         from ibkr_engine.web.tailscale import warn_if_funnel_on
 
         warn_if_funnel_on(panel_auth=self.cfg.panel_auth)
 
+    def _start_news_monitor(self) -> None:
+        if getattr(self, "news_monitor", None) is None:
+            from ibkr_engine.news.monitor import NewsMonitor
+            from ibkr_engine.news.service import universe_from_engine
+
+            drain_fn = getattr(self.broker, "drain_ib_news", None)
+            self.news_monitor = NewsMonitor(
+                self.cfg.data_dir,
+                get_readonly_universe=lambda: universe_from_engine(self),
+                drain_ib_news=drain_fn if callable(drain_fn) else None,
+            )
+        if not isinstance(self.broker, FakeBroker):
+            self.news_monitor.start()
+
     def stop(self) -> None:
         self._stop = True
+        if getattr(self, "news_monitor", None) is not None:
+            try:
+                self.news_monitor.stop()
+            except Exception:
+                pass
         try:
             self.broker.disconnect()
         except Exception:

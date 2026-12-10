@@ -8,6 +8,16 @@
 ## [Unreleased]
 
 
+## [1.13.0] - 2026-12-10
+
+### Added
+- 新增实时股市突发新闻付费优先→免费自动降级预警系统（`ADR-0020`）：IBKR 原生 `reqNewsProviders` / `tickNews` 窄接口（`ib/ibapi_news.py`，专用 `9_000_000+` 号段与连接 `epoch` 错误隔离，防 `354` 拒权误伤全站实盘行情）+ 外部常驻单写入者 `NewsMonitor`（`news/monitor.py`，自动识别 Benzinga/Polygon/Alpaca/Finnhub 付费密钥并平滑降级至 7×24 全球快讯/权威财经/SEC `8-K` 免费实时底座，含 HTTPS 域名白名单 SSRF 守卫、2MB 流式截断与 `ETag`/`304` 条件缓存）。
+- 新增三维影响映射（宏观重磅冲击、当前持仓与未成交活跃挂单标的、核心产业链传导）与确定性 `S/A/B` 分级（本地规则锁定 S 级上限防 Prompt Injection），配合启动静默建水位、15 分钟事件指纹折叠冷却与同 URL 更正稿保留新正文。
+- 盯盘工作台新增 WebSocket 秒级推送右上角实时预警弹窗（S 级 10s / A 级 5s 悬停暂停、点股票代码胶囊直达个股与右栏检视坞）、消息中心新增 `新闻` 分类页签、顶栏与 `#news` 页同步提供 `🔔 弹窗` / `🔊 播报` 双开关，`#news` 页升级为 `DeskUI` 两行紧凑顶栏与纯 DOM 零 `innerHTML` 渲染。
+
+### Changed
+- 升级 `window.DeskAITts`（`ai-tts.js` + `ai_tts.py`）为全站唯一自然神经女声播报底座（首选 Gemini 3.8 TTS `Aoede` 温润中文财经女声，自动回退 `edge-tts` `zh-CN-XiaoxiaoNeural` 晓晓原速神经女声），内置自动 CSRF 鉴权与 403 刷新、跨标签 `navigator.locks` + `BroadcastChannel` 原子认领、不打断队列、`VoicePTT`/`DeskAI` 录音通话避让及财经口语润色（`format_spoken_brief`），并修复本地路由回答误退浏览器机械音的问题。
+
 ## [1.12.0] - 2026-12-10
 
 ### Added

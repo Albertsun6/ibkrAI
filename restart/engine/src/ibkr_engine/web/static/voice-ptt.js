@@ -606,6 +606,9 @@
     finish: finish,
     toggleTicketRecord: toggleTicketRecord,
     isActive: function () { return recActive; },
+    isRecording: function () {
+      return !!(recActive || (recRecorder && recRecorder.state === "recording") || (tkRec && tkRec.state === "recording"));
+    },
     canTriggerSpaceKey: canTriggerSpaceKey,
     canTriggerOptionSpace: canTriggerOptionSpace,
     drawBars: drawBars,

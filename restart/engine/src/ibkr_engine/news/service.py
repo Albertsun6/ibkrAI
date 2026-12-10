@@ -29,10 +29,11 @@ def universe_from_engine(engine) -> list[UniverseName]:
 
     snap = engine.snapshot()
     positions = list(snap.get("positions") or [])
+    open_orders = list(snap.get("open_orders") or [])
     watch = list((snap.get("watchlist") or {}).get("rows") or [])
     picks_doc = load_stock_picks(engine.cfg.stock_picks_path)
     picks = list(picks_doc.get("rows") or []) if picks_doc.get("ok") else []
-    return build_universe(positions, watch, picks)
+    return build_universe(positions, watch, picks, open_orders=open_orders)
 
 
 def _clone(item: NewsItem) -> NewsItem:
@@ -44,6 +45,8 @@ def _clone(item: NewsItem) -> NewsItem:
         url=item.url,
         title_zh=item.title_zh,
         summary_zh=item.summary_zh,
+        source_tier=item.source_tier,
+        article_id=item.article_id,
     )
 
 
@@ -153,6 +156,13 @@ class NewsService:
             self._cache_fetched_at = ""
 
     def feed(self, engine, *, force: bool = False) -> dict:
+        monitor = getattr(engine, "news_monitor", None)
+        if monitor is not None and self._uses_default_fetcher and not (os.environ.get("IBKR_ENGINE_NEWS_FIXTURE") or "").strip():
+            if force:
+                return monitor.step_once()
+            cur = monitor.feed_payload()
+            if cur.get("fetched_at"):
+                return cur
         try:
             universe = universe_from_engine(engine)
         except Exception:
@@ -163,9 +173,24 @@ class NewsService:
         match_items(clones, universe)
         self.analyzer.annotate(clones)
         public = [item.public() for item in clones]
+        sources_pub = [row.public() for row in sources]
         attempted = [row for row in sources if row.status != "skipped"]
         ok = bool(public) or any(row.ok for row in attempted)
         error = "" if ok else "新闻源没有返回"
+        paid_ok = [r for r in sources_pub if r.get("ok") and r.get("tier") == "paid"]
+        free_ok = [r for r in sources_pub if r.get("ok") and r.get("tier") != "paid"]
+        active_tier = "paid" if paid_ok else "free"
+        channel_status = {
+            "active_tier": active_tier,
+            "active_tier_zh": "付费实时" if active_tier == "paid" else "免费实时",
+            "active_sources": [r["name"] for r in (paid_ok if paid_ok else free_ok)],
+            "paid_active_count": len(paid_ok),
+            "free_active_count": len(free_ok),
+            "today_s_count": sum(1 for it in public if isinstance(it.get("analysis"), dict) and it["analysis"].get("severity_tier") == "S"),
+            "position_hit_count": sum(1 for it in public if ("position" in (it.get("buckets") or []) or "open_order" in (it.get("buckets") or []))),
+            "folded_count": 0,
+            "sources": sources_pub,
+        }
         payload = {
             "ok": ok,
             "error": error,
@@ -174,7 +199,8 @@ class NewsService:
             "ttl_sec": self.ttl_sec,
             "analyzer": getattr(self.analyzer, "name", ""),
             "items": public,
-            "sources": [row.public() for row in sources],
+            "sources": sources_pub,
+            "channel_status": channel_status,
         }
         write_news_push_cache(self.data_dir, format_news_push(public, fetched_at=fetched_at))
         return payload

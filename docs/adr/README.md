@@ -67,5 +67,6 @@
 | [ADR-0017](0017-order-amend-qty-sync-and-local-voice-daemons.md) | 单笔委托原地改数量安全边界、0ms 挂单状态同步与本机语音常驻守护架构 | `Accepted` | 2026-12-10 | 模块 3（交易）/ 安全守卫 / AI 语音守护 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0009](0009-local-stt-and-fixed-intent-voice-order.md) · [ADR-0016](0016-client0-manual-bind-amend-and-execution-algos.md) |
 | [ADR-0018](0018-auto-upgrade-drain-gate-and-rollback-guard.md) | 合天双时机自动快进升级、原子排空闸门与冷启动回滚架构 | `Accepted` | 2026-12-10 | 支撑域（运行生命周期 / 安全守卫 / 前端状态栏） | 承接 [ADR-0001](0001-local-engine-and-ib-gateway-runtime.md) · [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) |
 | [ADR-0019](0019-desk-ui-kit-trades-time-analytics-and-bookkeeping.md) | 公共 UI 组件库 `DeskUI`、极简挂单交易历史、美东最佳时间分析与独立多人记账架构 | `Accepted` | 2026-12-10 | 公共 UI 底座 / 交易历史 / 盈亏报告 / 独立记账 | 承接 [ADR-0010](0010-us-equity-23x5-and-api-contract-watchdog.md) |
+| [ADR-0020](0020-realtime-news-ladder-and-unified-neural-tts.md) | 实时股市突发新闻付费/免费自动降级阶梯与全局统一自然神经语音架构 | `Accepted` | 2026-12-10 | 新闻预警 / IBKR 新闻流 / 全局统一神经语音 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0011](0011-ib-gateway-anti-deadlock-and-l7-freeze-guard.md) · [ADR-0019](0019-desk-ui-kit-trades-time-analytics-and-bookkeeping.md) |
 
-> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0020`。
+> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0021`。

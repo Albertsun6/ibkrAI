@@ -91,6 +91,7 @@ from ibkr_engine.models import (
 )
 
 from ibkr_engine.ib.ibapi_book_tape import IbapiBookTapeMixin, _matching_symbol_row
+from ibkr_engine.ib.ibapi_news import IbapiNewsMixin
 from ibkr_engine.ib.ibapi_options_pool import IbapiOptionsPoolMixin, _contract_option_fields
 from ibkr_engine.ib.ibapi_orders_execs import (
     IbapiOrdersExecsMixin,
@@ -165,6 +166,7 @@ class IbapiBroker(
     IbapiBookTapeMixin,
     IbapiWhatIfContractsMixin,
     IbapiScannerMixin,
+    IbapiNewsMixin,
 ):
     def __init__(self, cfg: EngineConfig, session: Any | None = None) -> None:
         install_ibapi_guard()
@@ -203,6 +205,7 @@ class IbapiBroker(
         self._raw_session = session
         self._session = AllowlistedClient(session) if session is not None else None
         self._req_id = 1000
+        self._init_ib_news()
         self._clear_subscription_maps()
         self._watch_active = False
         self._watch_wanted: list[str] = []
@@ -646,6 +649,12 @@ class IbapiBroker(
             def scannerDataEnd(self, reqId) -> None:  # noqa: N802
                 broker._on_scanner_data_end(int(reqId))
 
+            def newsProviders(self, newsProviders) -> None:  # noqa: N802
+                broker._on_ib_news_providers(newsProviders)
+
+            def tickNews(self, tickerId, timeStamp, providerCode, articleId, headline, extraData) -> None:  # noqa: N802
+                broker._on_ib_tick_news(int(tickerId), timeStamp, str(providerCode or ""), str(articleId or ""), str(headline or ""), str(extraData or ""))
+
             def error(self, *args, **kwargs) -> None:
                 broker.on_ib_error(*args, **kwargs)
 
@@ -663,6 +672,7 @@ class IbapiBroker(
         self._degraded = True
         self._account_ready = False
         self._clear_subscription_maps()
+        self._news_on_disconnect()
         self.detail.reset_requests()
 
     def _mark_connected(self, now: float | None = None) -> None:
@@ -701,11 +711,14 @@ class IbapiBroker(
         self._send("reqMarketDataType", MKT_DATA_FROZEN, now=t)
         self._mkt_data_type = MKT_DATA_FROZEN
         self._open_stream_subscriptions(t)
+        self._news_on_connected()
         self.reconcile(now=t, force=True)
 
     def on_ib_error(self, *args: Any, **kwargs: Any) -> None:
         req_id, code, message = parse_ib_error(*args, **kwargs)
         now = time.monotonic()
+        if req_id is not None and self._handle_ib_news_error(int(req_id), int(code), str(message or "")):
+            return
         if int(code) == 502:
             self._saw_502_on_connect = True
             self.freeze_detector.note_tcp_refused()
@@ -840,6 +853,7 @@ class IbapiBroker(
             self.api_health.note_connectivity_restored()
             log.warning("1101 连接恢复但数据丢失，重订流并对账")
             self._resubscribe_after_data_loss(now)
+            self._news_on_reconnect_1101()
             return
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_KEPT:
             self._degraded = False
@@ -1005,6 +1019,7 @@ class IbapiBroker(
     def connect(self) -> ReadOnlyStatus:
         install_ibapi_guard()
         self._clear_subscription_maps()
+        self._news_on_disconnect()
         self.detail.reset_requests()
         self._account_ready = False
         self._session_connected_once = False
@@ -1092,6 +1107,7 @@ class IbapiBroker(
             except Exception:
                 log.exception("断开 IB 连接时出错")
         self._clear_subscription_maps()
+        self._news_on_disconnect()
         self.detail.reset_requests()
         self._account_ready = False
 

@@ -234,7 +234,7 @@
         btn: btnEl,
         onDone: onDone,
         auto: !!ex.auto,
-        provider: activeProvider,
+        provider: "auto",
         headers: csrfHeaders,
         refreshCsrf: refreshCsrfToken,
       });
@@ -1899,6 +1899,7 @@
     refreshCsrfToken: refreshCsrfToken,
     stopSpeaking: stopSpeaking,
     stopGeminiLive: stopGeminiLive,
+    isLiveOn: isLiveOn,
     resetChat: resetChat,
     applyUiAction: applyUiAction,
     startGeminiLive: startGeminiLive,

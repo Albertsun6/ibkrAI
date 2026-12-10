@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import json
+import re
+from datetime import datetime, timezone
 from xml.etree import ElementTree as ET
+from zoneinfo import ZoneInfo
 
 from ibkr_engine.news.items import MAX_SUMMARY, NewsItem, strip_html, to_utc_iso
 
 _PER_FEED = 30
+_SHANGHAI = ZoneInfo("Asia/Shanghai")
+_XXE_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.I)
 
 
 def _local(tag: str) -> str:
@@ -51,6 +56,8 @@ def parse_feed_xml(payload: bytes | str, source: str, *, limit: int = _PER_FEED)
         raw = payload
     if len(raw) > 2_000_000:
         raise ValueError("feed too large")
+    if _XXE_RE.search(raw):
+        raise ValueError("xml doctype/entity forbidden")
     root = ET.fromstring(raw)
     items: list[NewsItem] = []
     for node in root.iter():
@@ -97,6 +104,162 @@ def parse_finnhub(payload: object, *, source_fallback: str = "Finnhub", limit: i
                 published_at=to_utc_iso(row.get("datetime") or row.get("published_at")),
                 summary=strip_html(row.get("summary") or "")[:MAX_SUMMARY],
                 url=str(row.get("url") or "").strip(),
+                source_tier="paid",
+                article_id=str(row.get("id") or "").strip(),
+            )
+        )
+        if len(items) >= limit:
+            break
+    return items
+
+
+def _cn_time_to_utc(value: object) -> str:
+    """解析中文 7x24 快讯时间：Unix 秒直转 UTC；无时区日期串显式按 Asia/Shanghai 转 UTC。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return to_utc_iso(value)
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if text.isdigit():
+        num = int(text)
+        if num > 10_000_000_000:
+            num = num // 1000
+        return to_utc_iso(num)
+    if text.endswith("Z") or "+" in text[10:]:
+        return to_utc_iso(text)
+    try:
+        dt = datetime.fromisoformat(text.replace(" ", "T")).replace(tzinfo=_SHANGHAI)
+        return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return to_utc_iso(text)
+
+
+def parse_wscn_lives(payload: object, *, source: str = "7x24快讯", limit: int = _PER_FEED) -> list[NewsItem]:
+    """解析华尔街见闻全球 7x24 免费实时财经快讯 JSON。"""
+    if isinstance(payload, (bytes, str)):
+        payload = json.loads(payload)
+    rows = []
+    if isinstance(payload, dict):
+        data = payload.get("data")
+        if isinstance(data, dict) and isinstance(data.get("items"), list):
+            rows = data["items"]
+        elif isinstance(payload.get("items"), list):
+            rows = payload["items"]
+    items: list[NewsItem] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        content = strip_html(row.get("content_text") or row.get("content") or "")
+        title = strip_html(row.get("title") or "") or content[:120]
+        if not title:
+            continue
+        uri = str(row.get("uri") or row.get("url") or "").strip()
+        items.append(
+            NewsItem(
+                title=title[:300],
+                title_zh=title[:300],
+                source=source,
+                published_at=_cn_time_to_utc(row.get("display_time") or row.get("created_at")),
+                summary=content[:MAX_SUMMARY],
+                summary_zh=content[:MAX_SUMMARY],
+                url=uri if uri.startswith(("http://", "https://")) else "",
+                source_tier="free",
+                article_id=str(row.get("id") or "").strip(),
+            )
+        )
+        if len(items) >= limit:
+            break
+    return items
+
+
+def parse_polygon_news(payload: object, *, limit: int = _PER_FEED) -> list[NewsItem]:
+    if isinstance(payload, (bytes, str)):
+        payload = json.loads(payload)
+    rows = payload.get("results") if isinstance(payload, dict) else []
+    items: list[NewsItem] = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        title = strip_html(row.get("title") or "")
+        if not title:
+            continue
+        pub = row.get("publisher") if isinstance(row.get("publisher"), dict) else {}
+        src = strip_html(pub.get("name") or "") or "Polygon"
+        tickers = [str(t).upper() for t in (row.get("tickers") or []) if t][:6]
+        desc = strip_html(row.get("description") or "")
+        if tickers and not any(t in title for t in tickers):
+            desc = f"[{' '.join(tickers)}] {desc}".strip()
+        items.append(
+            NewsItem(
+                title=title[:300],
+                source=src[:80],
+                published_at=to_utc_iso(row.get("published_utc")),
+                summary=desc[:MAX_SUMMARY],
+                url=str(row.get("article_url") or "").strip(),
+                source_tier="paid",
+                article_id=str(row.get("id") or "").strip(),
+            )
+        )
+        if len(items) >= limit:
+            break
+    return items
+
+
+def parse_alpaca_news(payload: object, *, limit: int = _PER_FEED) -> list[NewsItem]:
+    if isinstance(payload, (bytes, str)):
+        payload = json.loads(payload)
+    rows = payload.get("news") if isinstance(payload, dict) else []
+    items: list[NewsItem] = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        title = strip_html(row.get("headline") or "")
+        if not title:
+            continue
+        syms = [str(s).upper() for s in (row.get("symbols") or []) if s][:6]
+        summary = strip_html(row.get("summary") or "")
+        if syms and not any(s in title for s in syms):
+            summary = f"[{' '.join(syms)}] {summary}".strip()
+        items.append(
+            NewsItem(
+                title=title[:300],
+                source=strip_html(row.get("source") or "") or "Alpaca",
+                published_at=to_utc_iso(row.get("created_at") or row.get("updated_at")),
+                summary=summary[:MAX_SUMMARY],
+                url=str(row.get("url") or "").strip(),
+                source_tier="paid",
+                article_id=str(row.get("id") or "").strip(),
+            )
+        )
+        if len(items) >= limit:
+            break
+    return items
+
+
+def parse_benzinga_news(payload: object, *, limit: int = _PER_FEED) -> list[NewsItem]:
+    if isinstance(payload, (bytes, str)):
+        payload = json.loads(payload)
+    rows = payload if isinstance(payload, list) else (payload.get("data") if isinstance(payload, dict) else [])
+    items: list[NewsItem] = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        title = strip_html(row.get("title") or "")
+        if not title:
+            continue
+        stocks = [str(s.get("name") or "").upper() for s in (row.get("stocks") or []) if isinstance(s, dict) and s.get("name")][:6]
+        teaser = strip_html(row.get("teaser") or row.get("body") or "")
+        if stocks and not any(s in title for s in stocks):
+            teaser = f"[{' '.join(stocks)}] {teaser}".strip()
+        items.append(
+            NewsItem(
+                title=title[:300],
+                source="Benzinga",
+                published_at=to_utc_iso(row.get("created") or row.get("updated")),
+                summary=teaser[:MAX_SUMMARY],
+                url=str(row.get("url") or "").strip(),
+                source_tier="paid",
+                article_id=str(row.get("id") or "").strip(),
             )
         )
         if len(items) >= limit:

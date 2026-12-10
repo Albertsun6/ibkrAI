@@ -359,3 +359,17 @@
   align-items: center;
   gap: 4px;
 }
+
+.news-sw.is-on {
+  border-color: var(--c-brand);
+  color: var(--c-brand);
+  font-weight: var(--fw-semibold);
+}
+
+.news-dui-bar {
+  margin-bottom: 8px;
+}
+
+.fn-news-spk {
+  margin-left: 6px;
+}
