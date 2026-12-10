@@ -8,9 +8,14 @@
 ## [Unreleased]
 
 
+## [1.15.3] - 2026-12-10
 
+### Fixed
+- 修复期权链只读 WS 推送（`option_chain_cached_quotes`）未续期 `_opt_pool_touched` 导致打开满 60 秒被 `_gc_option_chain_pool` 清池退订变成全表 `--` 的缺陷，并在 `build_option_chain_push` 增加缺失腿/跨档位移非阻塞自愈，同时提升单到期日合约目录超时至 `2.2s`。
+- 消除前端 SPA 同标的重绘误释放期权池（`desk-stock-view.js`）及切页时 WS `syncView` 与异步 `sendBeacon` 竞态误杀问题，并补齐 `patchTableBody` 快路径对顶栏行情状态胶囊与快照时间的实时刷新。
 
-
+### Changed
+- 参考 IBKR 重构 T 型期权链（`desk-options.js` / `order-ticket.css` / `desk.css`）为 15 列 `table-layout: fixed` 对称固定网格：买价/卖价紧贴中央行权价脊柱、Call/Put 四象限实值（ITM）底色、正股现价 `2px` 蓝色水平分界线、行权价统一小数位对齐、单行内联参考价（`收/理`）及 `10档 / 16档` 一键切换，彻底消除列宽与行高跳动。
 
 ## [1.15.2] - 2026-12-10
 

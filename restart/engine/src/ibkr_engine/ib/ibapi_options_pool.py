@@ -1246,14 +1246,22 @@ class IbapiOptionsPoolMixin:
                     "error": "",
                 }
             if self._opt_pool_key != key:
-                return {"rows": [], "md_type": 0, "owner": active_owner, "error": ""}
+                return {"rows": [], "md_type": 0, "owner": active_owner, "pool_missing": True, "error": ""}
+            if self._opt_pool_by_req and (not want_owner or want_owner == active_owner or not active_owner):
+                self._opt_pool_touched = now
+                if not active_owner and want_owner:
+                    self._opt_pool_owner = want_owner
+                    active_owner = want_owner
             rows: list[dict[str, Any]] = []
             seen_mds: list[int] = []
             any_delayed = False
+            missing_legs = 0
             for st in sliced:
                 c_q = dict(self._opt_pool_quotes.get((st, "C")) or {})
                 p_q = dict(self._opt_pool_quotes.get((st, "P")) or {})
-                for sl in (c_q, p_q):
+                for r_key, sl in (("C", c_q), ("P", p_q)):
+                    if (st, r_key) not in self._opt_pool_by_leg and not sl.get("throttled") and not sl.get("error"):
+                        missing_legs += 1
                     if sl:
                         sl["quote_status"] = self._opt_leg_status(sl)
                         sl.setdefault("quote_at", "")
@@ -1269,6 +1277,7 @@ class IbapiOptionsPoolMixin:
                 "md_type": md_type,
                 "owner": active_owner,
                 "owner_conflict": False,
+                "missing_legs": missing_legs,
                 "fetched_at": datetime.now(timezone.utc).isoformat(),
                 "error": "",
             }

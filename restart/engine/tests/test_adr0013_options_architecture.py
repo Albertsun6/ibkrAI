@@ -534,3 +534,164 @@ setTimeout(() => {
     )
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "ADR0013_FRONTEND_SAFETY_OK" in proc.stdout
+
+
+def test_option_chain_ws_keepalive_and_pool_self_heal(cfg):
+    from datetime import datetime, timezone
+    from ibkr_engine.engine_order_ticket import build_option_chain_push
+
+    broker, sess = _connected(cfg)
+    owner = "tab_keepalive_chain_tab"
+    strikes = [91.88, 92.5, 93.13, 93.75]
+    broker.option_chain_quotes("SNDK", "20261211", strikes, timeout=0.0, owner=owner, takeover=True)
+    assert len(broker._opt_pool_by_req) == 8
+
+    # 1) 活跃 WS 推送读取 option_chain_cached_quotes 必须续期 _opt_pool_touched，避免 60s GC 误杀
+    now = time.monotonic()
+    broker._opt_pool_touched = now - 55.0
+    snap = broker.option_chain_cached_quotes("SNDK", "20261211", strikes, owner=owner)
+    assert snap.get("missing_legs") == 0
+    assert broker._opt_pool_touched >= now - 1.0
+    broker._gc_option_chain_pool(time.monotonic() + 10.0)
+    assert len(broker._opt_pool_by_req) == 8, "active WS reader must keep pool alive past 60s"
+
+    # 无活跃读取且空闲超 60s 后，GC 正常释放
+    broker._gc_option_chain_pool(broker._opt_pool_touched + 61.0)
+    assert len(broker._opt_pool_by_req) == 0
+
+    # 2) 池被清空或正股跨档位移后，build_option_chain_push 自动非阻塞补订（timeout=0.0）
+    broker._opt_params_cache["SNDK"] = (
+        time.monotonic(),
+        {
+            "symbol": "SNDK",
+            "underlying_con_id": 760250490,
+            "expirations": ["20261211"],
+            "strikes": strikes,
+            "series_by_expiry": {"20261211": {"strikes": strikes}},
+            "error": "",
+        },
+    )
+    fake_rt = SimpleNamespace(
+        broker=broker,
+        clock=SimpleNamespace(now_et=lambda: datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)),
+        _book_quote=lambda _s: SimpleNamespace(last=92.88),
+    )
+    before_reqs = sess.count("reqMktData")
+    healed = build_option_chain_push(fake_rt, tab_id="tab_keepalive", symbol="SNDK", expiry="20261211", window=4)
+    assert healed is not None and healed["ok"] is True
+    assert "_pool_needs_sync" not in healed
+    assert sess.count("reqMktData") > before_reqs
+    assert len(broker._opt_pool_by_req) == 8
+
+
+def test_ibkr_option_chain_fixed_grid_itm_and_ws_release_guard():
+    ot_css = (STATIC / "order-ticket.css").read_text(encoding="utf-8")
+    assert "table-layout: fixed;" in ot_css
+    assert ".oc-tbl td.oc-itm" in ot_css
+    assert ".oc-tbl tr.oc-spot-below > td" in ot_css
+
+    node = shutil.which("node")
+    assert node
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+let optSubCb = null;
+const releasePosts = [];
+const wsSyncs = [];
+const els = {
+  ".oc-spot": { textContent: "" },
+  ".oc-md-main": { textContent: "", className: "" },
+  ".oc-md-age": { textContent: "", className: "", hidden: false },
+  ".oc-range": { textContent: "" },
+  '[data-oc-act="lower"]': { disabled: false, setAttribute() {} },
+  '[data-oc-act="upper"]': { disabled: false, setAttribute() {} },
+  '[data-oc-act="refresh"]': { textContent: "" },
+  ".oc-tbl tbody": { _patched: 0 },
+};
+let mounted = false;
+const hostEl = {
+  innerHTML: "",
+  _ocBound: false,
+  listeners: {},
+  addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+  querySelector(sel) { return mounted ? (els[sel] || null) : null; },
+  querySelectorAll() { return []; },
+};
+const ctx = {
+  console, Date, setTimeout, clearTimeout, encodeURIComponent,
+  _sTab: "期权链",
+  DeskCore: {
+    esc: (s) => String(s == null ? "" : s),
+    patchTableBody(tb, html) { tb._patched += 1; tb._last = html; return true; },
+    bindTableInteraction() {},
+  },
+  __PANEL_LIVE: {
+    syncView(v) { wsSyncs.push(v); return true; },
+    subscribeOptions(fn) { optSubCb = fn; },
+  },
+  document: { activeElement: null, getElementById: () => hostEl, querySelectorAll: () => [] },
+  navigator: { sendBeacon(url) { releasePosts.push(String(url)); return true; } },
+  Blob: function (p) { this.p = p; },
+  fetch(url) {
+    if (String(url).includes("/api/options/chain/release")) {
+      releasePosts.push(String(url));
+      return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
+    }
+    return Promise.resolve({
+      json: () => Promise.resolve({
+        ok: true, symbol: "SNDK", selected_expiry: "20261211", underlying_last: 92.88, atm_strike: 93.13,
+        md_type: 1, market_open: true, quote_at: new Date().toISOString(),
+        expirations: [{ value: "20261211", label: "2026-12-11 (1D)" }],
+        rows: [
+          { strike: 90.63, call: { bid: 3.1, ask: 3.2, mid: 3.15, iv: 1.5, delta: 0.72, volume: 120, oi: 1229 }, put: { bid: 0.9, ask: 1.0, mid: 0.95, iv: 1.5, delta: -0.28, volume: 30, oi: 400 } },
+          { strike: 92.5, call: { bid: 1.8, ask: 1.9, mid: 1.85, iv: 1.49, delta: 0.56, volume: 221, oi: 4899 }, put: { bid: 1.4, ask: 1.5, mid: 1.45, iv: 1.49, delta: -0.44, volume: 77, oi: 568 } },
+          { strike: 93.13, call: { bid: 1.4, ask: 1.5, mid: 1.45, iv: 1.48, delta: 0.49, volume: 50, oi: 900 }, put: { bid: 1.7, ask: 1.8, mid: 1.75, iv: 1.48, delta: -0.51, volume: 60, oi: 800 } },
+          { strike: 95, call: { bid: 0.7, ask: 0.8, mid: 0.75, iv: 1.47, delta: 0.31, volume: 10, oi: 300 }, put: { bid: 2.9, ask: 3.0, mid: 2.95, iv: 1.47, delta: -0.69, volume: 12, oi: 540 } },
+        ],
+      }),
+    });
+  },
+};
+ctx.window = ctx;
+ctx.addEventListener = () => {};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
+
+ctx.DeskOptions.renderInto(hostEl, "SNDK");
+setTimeout(() => {
+  assert(hostEl.innerHTML.includes("<colgroup>"), "missing fixed colgroup");
+  assert.strictEqual((hostEl.innerHTML.match(/<col style=/g) || []).length, 15, "must have 15 fixed columns");
+  assert(hostEl.innerHTML.includes("oc-itm"), "missing IBKR ITM quadrant shading");
+  assert(hostEl.innerHTML.includes("oc-spot-below"), "missing IBKR spot price divider line");
+  assert(hostEl.innerHTML.includes(">92.50<") && hostEl.innerHTML.includes(">95.00<"), "strikes must align to uniform 2 decimals");
+
+  // 走 patchTableBody 快路径：WS 推送必须同步刷新顶栏状态胶囊与快照时间
+  mounted = true;
+  const staleIso = new Date(Date.now() - 25000).toISOString();
+  optSubCb({
+    ok: true, symbol: "SNDK", selected_expiry: "20261211", underlying_last: 94.1, atm_strike: 93.13,
+    md_type: 3, market_open: true, quote_at: staleIso,
+    expirations: [{ value: "20261211", label: "2026-12-11 (1D)" }],
+    rows: [{ strike: 93.13, call: { bid: 2.1, ask: 2.2, mid: 2.15 }, put: { bid: 1.1, ask: 1.2, mid: 1.15 } }],
+  });
+  assert.strictEqual(els[".oc-tbl tbody"]._patched, 1, "should use patchTableBody fast path");
+  assert.strictEqual(els[".oc-md-main"].textContent, "延时行情", "fast path must refresh md badge");
+  assert(els[".oc-md-age"].textContent.includes("已过"), "fast path must refresh snapshot age");
+
+  // 应用内 releaseIfOwned：WS syncView 成功时不发异步 HTTP release 避免竞态误杀
+  ctx.DeskOptions.releaseIfOwned();
+  assert.strictEqual(releasePosts.length, 0, "in-SPA releaseIfOwned should rely on ordered WS syncView");
+  assert.strictEqual(wsSyncs[wsSyncs.length - 1].option_chain, null);
+  console.log("IBKR_OPTION_CHAIN_GRID_OK");
+}, 25);
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(STATIC / "desk-options.js")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "IBKR_OPTION_CHAIN_GRID_OK" in proc.stdout

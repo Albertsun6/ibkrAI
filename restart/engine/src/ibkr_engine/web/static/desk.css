@@ -3469,7 +3469,7 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
 .ch-alert-form input { width: 108px; padding: 3px 6px; border: 1px solid var(--c-head-line); border-radius: var(--r-sm); background: var(--c-bg); color: var(--c-text); font-size: var(--fs-detail); }
 
 /* ADR-0013 期权链参考价弱提示与单租约接管横幅 */
-.oc-ref { display: block; font-size: var(--fs-xs, 0.75rem); color: var(--c-muted); font-style: italic; line-height: 1.2; margin-top: 2px; }
+.oc-ref { display: inline-block; margin-left: 2px; font-size: var(--fs-sm); color: var(--c-text-3); font-style: normal; line-height: 1; vertical-align: baseline; }
 .oc-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; margin: 4px 0 6px; border-radius: var(--r-sm); background: rgba(245, 158, 11, 0.12); color: var(--c-text); font-size: var(--fs-detail); }
 
 /* 持仓页顶栏单行合并（保持 #orders 双行筛选不变，且不破坏 #books-top-slot 显隐） */

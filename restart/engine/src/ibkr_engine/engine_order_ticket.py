@@ -1422,7 +1422,7 @@ def option_chain_view(
                 sym,
                 want_exp,
                 underlying_con_id=int(params.get("underlying_con_id") or 0),
-                timeout=0.0 if cache_only else 1.2,
+                timeout=0.0 if cache_only else 2.2,
             )
             if isinstance(cat, dict) and cat.get("verified") and cat.get("strikes"):
                 all_strikes = sorted(float(x) for x in cat["strikes"])
@@ -1577,7 +1577,7 @@ def option_chain_view(
     if not msg and throttled_count > 0:
         msg = "部分远端行权价受行情线或速率保护暂未展开，平值核心档已优先加载"
     quote_at_out = latest_bbo_at or str(qres.get("quote_at") or (qres.get("fetched_at") if one_shot else "") or "")
-    return {
+    out = {
         "ok": True,
         "symbol": sym,
         "underlying_con_id": int(params.get("underlying_con_id") or 0),
@@ -1609,6 +1609,9 @@ def option_chain_view(
         "rows": rows,
         "message": msg,
     }
+    if cache_only and not qres.get("owner_conflict") and (qres.get("pool_missing") or int(qres.get("missing_legs") or 0) > 0):
+        out["_pool_needs_sync"] = True
+    return out
 
 
 def sync_option_chain_viewport(
@@ -1648,19 +1651,21 @@ def build_option_chain_push(
 ) -> dict | None:
     """供只读 WS 推送泵纯内存读取当前期权视口状态（零 IB 出站、零阻塞）。"""
     owner = f"{str(tab_id or '').strip()}_chain_tab" if str(tab_id or "").strip() else "ws_chain_tab"
+    win = max(4, min(16, int(window or 10)))
     res = option_chain_view(
-        rt,
-        symbol,
-        expiry=expiry,
-        center_strike=center_strike,
-        owner=owner,
-        takeover=False,
-        window=max(4, min(16, int(window or 10))),
-        one_shot=False,
-        cache_only=True,
+        rt, symbol, expiry=expiry, center_strike=center_strike,
+        owner=owner, takeover=False, window=win, one_shot=False, cache_only=True,
     )
     if not isinstance(res, dict) or not res.get("ok"):
         return None
+    if res.pop("_pool_needs_sync", False) and not res.get("owner_conflict"):
+        healed = option_chain_view(
+            rt, symbol, expiry=expiry, center_strike=center_strike,
+            owner=owner, takeover=False, window=win, one_shot=False, cache_only=False, timeout=0.0,
+        )
+        if isinstance(healed, dict) and healed.get("ok"):
+            healed.pop("_pool_needs_sync", None)
+            res = healed
     return res
 
 

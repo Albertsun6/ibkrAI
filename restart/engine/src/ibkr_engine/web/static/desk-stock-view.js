@@ -3,6 +3,8 @@
   "use strict";
 
   var STOCK_PANE_TABS = ["图表", "期权链", "今日", "财务", "估值", "档案", "简况"];
+  var activeStockSym = "";
+  var keepingSameStockOpt = false;
 
   function $(id) { return document.getElementById(id); }
 
@@ -413,14 +415,18 @@
     if (ctx.getStockSimple() && window._sTab !== "图表") window._sTab = "图表";
     ctx.applyStockWatch();
     var lc = ctx.lifecycle();
+    keepingSameStockOpt = window._sTab === "期权链" && !!sym && activeStockSym === sym;
     lc.closeView("desk-stock");
+    keepingSameStockOpt = false;
+    activeStockSym = sym || "";
     var sc = lc.openView("desk-stock");
     sc.track(function () {
       ctx.abortDetailFetch();
       ctx.releaseDetailWatch();
       ctx.abortBottomFetch();
       abortAnalysisFetch(ctx);
-      if (window.DeskOptions && DeskOptions.releaseIfOwned) DeskOptions.releaseIfOwned();
+      if (!keepingSameStockOpt && window.DeskOptions && DeskOptions.releaseIfOwned) DeskOptions.releaseIfOwned();
+      if (!keepingSameStockOpt) activeStockSym = "";
     });
     sc.interval(function () { ctx.pullQuotes(sc); }, 2000);
     paintStockHead(sym, ctx);
