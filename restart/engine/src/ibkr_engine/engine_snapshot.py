@@ -480,6 +480,11 @@ class EngineSnapshotMixin:
             "fill_notice_unread": sum(1 for item in fill_notices if not item.get("read")),
             "messages": messages,
             "message_unread": sum(1 for item in messages if not item.get("read")),
+            "news_alerts": (
+                self.news_monitor.alerts_snapshot()
+                if getattr(self, "news_monitor", None) is not None
+                else {"seeded": False, "seeded_epoch": 0, "alert_seq": 0, "active_tier": "free", "active_tier_zh": "免费实时", "active_sources": [], "folded_count": 0, "alerts": []}
+            ),
             "cushion_thresholds": {
                 "yellow": self.cfg.cushion_yellow,
                 "orange": self.cfg.cushion_orange,

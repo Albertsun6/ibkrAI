@@ -1,8 +1,11 @@
-/* 合天 AI 自然女声朗读播放器（服务端 Gemini Aoede / edge-tts 晓晓，支持顶栏自动朗读开关、手势 Audio 预解锁与迟到防突响）。 */
+/* 合天全局统一自然女声朗读播放器（首选服务端 Gemini Aoede / edge-tts 晓晓神经女声，支持自动 CSRF、跨标签原子认领、不打断队列与录音避让）。 */
 (function (root) {
   "use strict";
 
   var AUTO_KEY = "desk.aiAutoTts";
+  var CLAIM_LS_KEY = "desk.ttsClaimed.v1";
+  var ALERT_QUEUE_MAX = 2;
+  var ALERT_DEFAULT_MAX_AGE_MS = 60000;
   var SILENT_WAV_URI = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
   var ttsSeq = 0;
@@ -12,11 +15,191 @@
   var ttsActiveBtn = null;
   var sharedAudio = null;
   var audioUnlocked = false;
+  var alertQueue = [];
+  var claimedLocal = {};
+  var bc = null;
   var autoEnabled = false;
   try {
     autoEnabled = !!(root.localStorage && root.localStorage.getItem(AUTO_KEY) === "1");
   } catch (_e) {
     autoEnabled = false;
+  }
+  try {
+    if (typeof root.BroadcastChannel === "function") {
+      bc = new root.BroadcastChannel("hetian_tts_claimed");
+      bc.onmessage = function (ev) {
+        var d = ev && ev.data;
+        if (d && d.key) claimedLocal[String(d.key)] = Date.now();
+      };
+    }
+  } catch (_e) {
+    bc = null;
+  }
+
+  function defaultCsrfToken() {
+    if (root.DeskCore && typeof root.DeskCore.csrfToken === "function") {
+      var tok = String(root.DeskCore.csrfToken() || "").trim();
+      if (tok) return tok;
+    }
+    if (typeof document !== "undefined" && document.querySelector) {
+      var meta = document.querySelector('meta[name="ibkr-csrf"]');
+      if (meta) return String(meta.getAttribute("content") || "").trim();
+    }
+    return "";
+  }
+
+  function defaultHeaders() {
+    var hdr = { "Content-Type": "application/json" };
+    var tok = defaultCsrfToken();
+    if (tok) hdr["X-CSRF-Token"] = tok;
+    return hdr;
+  }
+
+  function defaultRefreshCsrf() {
+    if (root.DeskAI && typeof root.DeskAI.refreshCsrfToken === "function") {
+      return root.DeskAI.refreshCsrfToken();
+    }
+    if (!root.fetch) return Promise.resolve("");
+    return root.fetch("/api/snapshot", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) {
+        var tok = (r && r.headers && r.headers.get && r.headers.get("X-CSRF-Token")) || "";
+        if (tok && typeof document !== "undefined" && document.querySelector) {
+          var meta = document.querySelector('meta[name="ibkr-csrf"]');
+          if (meta) meta.setAttribute("content", tok);
+        }
+        return tok;
+      })
+      .catch(function () { return ""; });
+  }
+
+  function isMicBusy() {
+    try {
+      if (root.VoicePTT && typeof root.VoicePTT.isRecording === "function" && root.VoicePTT.isRecording()) return true;
+      if (root.VoicePTT && typeof root.VoicePTT.isActive === "function" && root.VoicePTT.isActive()) return true;
+      if (root.DeskAI && typeof root.DeskAI.isLiveOn === "function" && root.DeskAI.isLiveOn()) return true;
+      if (typeof document !== "undefined" && document.querySelector) {
+        if (document.querySelector(".vptt-bar.is-rec, .ot-mic-btn.is-rec")) return true;
+      }
+    } catch (_e) {}
+    return false;
+  }
+
+  function isPlaying() {
+    return !!(ttsAbort || (ttsAudio && !ttsAudio.paused) || (root.speechSynthesis && root.speechSynthesis.speaking));
+  }
+
+  function pruneClaimed() {
+    var now = Date.now();
+    for (var k in claimedLocal) {
+      if (now - claimedLocal[k] > 900000) delete claimedLocal[k];
+    }
+  }
+
+  function readClaimMap() {
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(CLAIM_LS_KEY);
+      var parsed = raw ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== "object") return {};
+      var now = Date.now();
+      var out = {};
+      for (var k in parsed) {
+        if (now - Number(parsed[k] || 0) < 900000) out[k] = Number(parsed[k]);
+      }
+      return out;
+    } catch (_e) {
+      return {};
+    }
+  }
+
+  function markClaimed(key) {
+    var now = Date.now();
+    claimedLocal[key] = now;
+    try {
+      if (root.localStorage) {
+        var map = readClaimMap();
+        map[key] = now;
+        root.localStorage.setItem(CLAIM_LS_KEY, JSON.stringify(map));
+      }
+    } catch (_e) {}
+    try {
+      if (bc) bc.postMessage({ key: key, ts: now });
+    } catch (_e) {}
+  }
+
+  function tryClaimAlert(dedupeKey, onClaimed) {
+    var key = String(dedupeKey || "").trim();
+    if (!key) {
+      onClaimed();
+      return;
+    }
+    pruneClaimed();
+    if (claimedLocal[key]) return;
+    var checkAndClaim = function () {
+      if (claimedLocal[key]) return false;
+      var map = readClaimMap();
+      if (map[key]) {
+        claimedLocal[key] = map[key];
+        return false;
+      }
+      markClaimed(key);
+      return true;
+    };
+    if (typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function") {
+      try {
+        navigator.locks.request("hetian_tts_" + key, { ifAvailable: true }, function (lock) {
+          if (!lock) return;
+          if (checkAndClaim()) onClaimed();
+        }).catch(function () {
+          if (checkAndClaim()) onClaimed();
+        });
+        return;
+      } catch (_e) {}
+    }
+    if (checkAndClaim()) onClaimed();
+  }
+
+  function pumpAlertQueue() {
+    if (isPlaying() || !alertQueue.length) return;
+    var now = Date.now();
+    while (alertQueue.length) {
+      var next = alertQueue.shift();
+      if (!next) continue;
+      if (now - next.enqueuedAt > next.maxAgeMs) continue;
+      if (next.canPlay && !next.canPlay()) continue;
+      if (isMicBusy()) continue;
+      speak(next.text, {
+        auto: true,
+        bypassAiAuto: true,
+        canPlay: next.canPlay,
+        provider: "auto",
+        onDone: pumpAlertQueue,
+      });
+      return;
+    }
+  }
+
+  function enqueueAlert(rawText, opts) {
+    var o = opts || {};
+    var summary = extractSummary(rawText);
+    if (!summary) return;
+    var canPlay = typeof o.canPlay === "function" ? o.canPlay : function () { return true; };
+    if (!canPlay() || isMicBusy()) return;
+    var maxAgeMs = Number(o.maxAgeMs) > 0 ? Number(o.maxAgeMs) : ALERT_DEFAULT_MAX_AGE_MS;
+    tryClaimAlert(o.dedupeKey || "", function () {
+      if (!canPlay() || isMicBusy()) return;
+      if (isPlaying()) {
+        alertQueue.push({ text: summary, canPlay: canPlay, enqueuedAt: Date.now(), maxAgeMs: maxAgeMs });
+        while (alertQueue.length > ALERT_QUEUE_MAX) alertQueue.shift();
+        return;
+      }
+      speak(summary, {
+        auto: true,
+        bypassAiAuto: true,
+        canPlay: canPlay,
+        provider: "auto",
+        onDone: pumpAlertQueue,
+      });
+    });
   }
 
   function extractSummary(mdText) {
@@ -104,6 +287,7 @@
 
   function stop() {
     ttsSeq += 1;
+    alertQueue = [];
     if (ttsAbort) {
       try { ttsAbort.abort(); } catch (_e) {}
       ttsAbort = null;
@@ -145,8 +329,8 @@
     return zhList[0];
   }
 
-  function speakBrowser(summary, mySeq, btnEl, onDone, isAuto) {
-    if (mySeq !== ttsSeq || (isAuto && !autoEnabled)) return;
+  function speakBrowser(summary, mySeq, btnEl, onDone, isAuto, canPlay) {
+    if (mySeq !== ttsSeq || (isAuto && canPlay && !canPlay()) || (isAuto && isMicBusy())) return;
     if (!root.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
       if (ttsActiveBtn === btnEl) { resetBtn(btnEl); ttsActiveBtn = null; }
       if (onDone) onDone();
@@ -180,10 +364,13 @@
     var onDone = typeof o.onDone === "function" ? o.onDone : null;
     var provider = String(o.provider || "auto");
     var isAuto = !!o.auto;
-    var headersFn = typeof o.headers === "function" ? o.headers : function () { return { "Content-Type": "application/json" }; };
-    var refreshCsrf = typeof o.refreshCsrf === "function" ? o.refreshCsrf : null;
+    var canPlay = typeof o.canPlay === "function"
+      ? o.canPlay
+      : (o.bypassAiAuto ? function () { return true; } : function () { return autoEnabled; });
+    var headersFn = typeof o.headers === "function" ? o.headers : defaultHeaders;
+    var refreshCsrf = typeof o.refreshCsrf === "function" ? o.refreshCsrf : defaultRefreshCsrf;
 
-    if (isAuto && !autoEnabled) {
+    if (isAuto && (!canPlay() || isMicBusy())) {
       if (onDone) onDone();
       return;
     }
@@ -196,7 +383,7 @@
     var mySeq = ttsSeq;
     ttsActiveBtn = btnEl;
     if (provider === "local-fast" || !root.fetch || typeof Audio === "undefined") {
-      speakBrowser(summary, mySeq, btnEl, onDone, isAuto);
+      speakBrowser(summary, mySeq, btnEl, onDone, isAuto, canPlay);
       return;
     }
     if (btnEl) {
@@ -206,6 +393,12 @@
     var ctrl = root.AbortController ? new root.AbortController() : null;
     ttsAbort = ctrl;
 
+    function stillAllowed() {
+      if (mySeq !== ttsSeq) return false;
+      if (isAuto && (!canPlay() || isMicBusy())) return false;
+      return true;
+    }
+
     function fetchTts(retried) {
       return root.fetch("/api/ai/tts", {
         method: "POST",
@@ -214,10 +407,10 @@
         body: JSON.stringify({ text: summary, provider: provider }),
         signal: ctrl ? ctrl.signal : undefined,
       }).then(function (r) {
-        if (mySeq !== ttsSeq || (isAuto && !autoEnabled)) return null;
+        if (!stillAllowed()) return null;
         if (r && r.status === 403 && !retried && refreshCsrf) {
           return refreshCsrf().then(function (tok) {
-            if (tok && mySeq === ttsSeq && (!isAuto || autoEnabled)) return fetchTts(true);
+            if (tok && stillAllowed()) return fetchTts(true);
             return null;
           });
         }
@@ -227,7 +420,7 @@
 
     fetchTts(false)
       .then(function (resp) {
-        if (!resp || mySeq !== ttsSeq || (isAuto && !autoEnabled)) return null;
+        if (!resp || !stillAllowed()) return null;
         var ct = String((resp.headers && resp.headers.get && resp.headers.get("content-type")) || "").toLowerCase();
         if (resp.ok && ct.indexOf("audio/") === 0 && typeof resp.blob === "function") {
           return resp.blob().then(function (blob) { return { kind: "audio", blob: blob }; });
@@ -235,11 +428,12 @@
         return { kind: "fallback" };
       })
       .then(function (out) {
-        if (!out || mySeq !== ttsSeq || (isAuto && !autoEnabled)) {
+        if (!out || !stillAllowed()) {
           if (ttsActiveBtn === btnEl && mySeq === ttsSeq) {
             resetBtn(btnEl);
             ttsActiveBtn = null;
           }
+          if (onDone) onDone();
           return;
         }
         ttsAbort = null;
@@ -276,19 +470,18 @@
           audio.onerror = function () {
             if (mySeq !== ttsSeq) return;
             cleanup();
-            if (!isAuto) speakBrowser(summary, mySeq, btnEl, onDone, false);
+            if (!isAuto) speakBrowser(summary, mySeq, btnEl, onDone, false, canPlay);
           };
           var p = audio.play();
           if (p && typeof p.catch === "function") {
             p.catch(function () {
               if (mySeq !== ttsSeq) return;
               if (isAuto) {
-                // 浏览器 Autoplay 拦截时保留服务端热缓存，提示用户点按 0ms 秒播，不强跳刺耳机器音
                 cleanup("🔈 点按秒播");
                 return;
               }
               cleanup();
-              speakBrowser(summary, mySeq, btnEl, onDone, false);
+              speakBrowser(summary, mySeq, btnEl, onDone, false, canPlay);
             });
           }
           return;
@@ -298,7 +491,7 @@
           if (onDone) onDone();
           return;
         }
-        speakBrowser(summary, mySeq, btnEl, onDone, false);
+        speakBrowser(summary, mySeq, btnEl, onDone, false, canPlay);
       })
       .catch(function () {
         if (mySeq !== ttsSeq) return;
@@ -308,13 +501,16 @@
           if (onDone) onDone();
           return;
         }
-        speakBrowser(summary, mySeq, btnEl, onDone, false);
+        speakBrowser(summary, mySeq, btnEl, onDone, false, canPlay);
       });
   }
 
   root.DeskAITts = {
     speak: speak,
+    enqueueAlert: enqueueAlert,
     stop: stop,
+    isPlaying: isPlaying,
+    isMicBusy: isMicBusy,
     isActiveBtn: function (btn) { return !!btn && ttsActiveBtn === btn; },
     extractSummary: extractSummary,
     isAutoEnabled: isAutoEnabled,

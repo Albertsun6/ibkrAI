@@ -12,6 +12,7 @@ _TAG = re.compile(r"<[^>]+>")
 _SPACE = re.compile(r"\s+")
 _TITLE_KEY = re.compile(r"[^a-z0-9\u4e00-\u9fff]+")
 _UTM = re.compile(r"^(utm_|mc_|yclid|gclid|fbclid)", re.I)
+_CORRECTION_RE = re.compile(r"(?:\bcorrection\b|\bcorrected\b|更正|修正|撤回)", re.I)
 
 MAX_ITEMS = 80
 MAX_SUMMARY = 800
@@ -30,6 +31,18 @@ class NewsItem:
     relevant: bool = False
     buckets: list[str] = field(default_factory=list)
     analysis: dict | None = None
+    source_tier: str = "free"
+    article_id: str = ""
+
+    def __post_init__(self) -> None:
+        self.title = strip_html(self.title)[:300]
+        self.summary = strip_html(self.summary)[:MAX_SUMMARY]
+        if self.title_zh:
+            self.title_zh = strip_html(self.title_zh)[:300]
+        if self.summary_zh:
+            self.summary_zh = strip_html(self.summary_zh)[:MAX_SUMMARY]
+        self.source_tier = "paid" if str(self.source_tier or "").lower() == "paid" else "free"
+        self.article_id = str(self.article_id or "").strip()[:120]
 
     def public(self) -> dict:
         url = self.url if self.url.startswith(("http://", "https://")) else ""
@@ -37,6 +50,8 @@ class NewsItem:
             "title": self.title,
             "title_zh": self.title_zh,
             "source": self.source,
+            "source_tier": self.source_tier,
+            "article_id": self.article_id,
             "published_at": self.published_at,
             "summary": self.summary,
             "summary_zh": self.summary_zh,
@@ -128,13 +143,30 @@ def _url_key(url: str) -> str:
 
 
 def _absorb(prev: NewsItem, item: NewsItem) -> None:
-    if len(item.summary) > len(prev.summary):
-        prev.summary = item.summary
-        prev.summary_zh = item.summary_zh or ""
-    elif not prev.summary_zh and item.summary_zh and item.summary == prev.summary:
-        prev.summary_zh = item.summary_zh
-    if item.published_at and (not prev.published_at or item.published_at > prev.published_at):
+    # 严格更晚时间戳的明确更正稿保留新正文（防止“新时间+旧正文”错配）；普通转载仍保留更长摘要。
+    newer = bool(item.published_at and prev.published_at and item.published_at > prev.published_at)
+    is_correction = bool(newer and _CORRECTION_RE.search(f"{item.title} {item.summary}"))
+    if is_correction:
         prev.published_at = item.published_at
+        if item.summary:
+            prev.summary = item.summary
+            prev.summary_zh = item.summary_zh or ""
+        if item.title:
+            prev.title = item.title
+            if item.title_zh:
+                prev.title_zh = item.title_zh
+    else:
+        if len(item.summary) > len(prev.summary):
+            prev.summary = item.summary
+            prev.summary_zh = item.summary_zh or ""
+        elif not prev.summary_zh and item.summary_zh and item.summary == prev.summary:
+            prev.summary_zh = item.summary_zh
+        if item.published_at and (not prev.published_at or item.published_at > prev.published_at):
+            prev.published_at = item.published_at
+    if item.source_tier == "paid":
+        prev.source_tier = "paid"
+    if not prev.article_id and item.article_id:
+        prev.article_id = item.article_id
     if not prev.url and item.url:
         prev.url = item.url
     if not prev.source and item.source:

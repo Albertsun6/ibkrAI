@@ -63,6 +63,7 @@ def snapshot_fingerprint(snap: dict[str, Any]) -> str:
         "reports": snap.get("reports"),
         "drafts": snap.get("drafts"),
         "messages": snap.get("messages"),
+        "news_alerts": snap.get("news_alerts"),
     }
     raw = json.dumps(payload, sort_keys=True, default=str, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()

@@ -16,8 +16,26 @@ _CJK = re.compile(r"[\u4e00-\u9fff]")
 _SPLIT = re.compile(r"[（）()·/|,，]+")
 _SYMBOL = re.compile(r"[A-Z]{1,5}(?:\.[A-Z])?")
 
-BUCKET_ORDER = ("position", "watch", "pick")
-BUCKET_ZH = {"position": "持仓", "watch": "关注", "pick": "选股"}
+BUCKET_ORDER = ("position", "open_order", "watch", "chain", "pick")
+BUCKET_ZH = {
+    "position": "持仓",
+    "open_order": "挂单",
+    "watch": "关注",
+    "chain": "产业链",
+    "pick": "选股",
+}
+
+# 高频美股核心产业链传导映射：当持仓/挂单/关注含左侧标的时，自动把右侧上游/同行标的纳入 chain 维度。
+SUPPLY_CHAIN_MAP: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    "NVDA": (("TSM", ("台积电", "TSMC")), ("ASML", ("阿斯麦",)), ("SMCI", ("超微电脑",)), ("MU", ("美光",))),
+    "AMD": (("TSM", ("台积电", "TSMC")), ("ASML", ("阿斯麦",)), ("NVDA", ("英伟达",))),
+    "AVGO": (("TSM", ("台积电", "TSMC")), ("NVDA", ("英伟达",))),
+    "AAPL": (("TSM", ("台积电", "TSMC")), ("QCOM", ("高通",))),
+    "TSLA": (("BYDDY", ("比亚迪",)), ("NVDA", ("英伟达",))),
+    "MSFT": (("NVDA", ("英伟达",)), ("ORCL", ("甲骨文",))),
+    "META": (("NVDA", ("英伟达",)), ("GOOGL", ("谷歌",))),
+    "AMZN": (("NVDA", ("英伟达",)), ("MSFT", ("微软",))),
+}
 
 # 标题里大写很常见、又不是这只股票的词。前面带 $ 仍然算代码。
 SYMBOL_STOP = frozenset(
@@ -148,15 +166,36 @@ def _add(table: dict[str, UniverseName], bucket: str, row: dict, *fields: str) -
             entry.names.add(name)
 
 
-def build_universe(positions: list | None, watch_rows: list | None, pick_rows: list | None = None) -> list[UniverseName]:
-    """持仓和关注必匹配。选股名单有则一并匹配，没有就跳过。"""
+def build_universe(
+    positions: list | None,
+    watch_rows: list | None,
+    pick_rows: list | None = None,
+    open_orders: list | None = None,
+) -> list[UniverseName]:
+    """持仓、未成交挂单和关注必匹配；选股名单有则一并匹配，并自动扩展核心产业链关联标的。"""
     table: dict[str, UniverseName] = {}
     for row in positions or []:
         _add(table, "position", row, "name_zh", "name_en", "display_name", "long_name", "name")
+    for row in open_orders or []:
+        if not isinstance(row, dict):
+            continue
+        _add(table, "open_order", row, "name_zh", "name_en", "display_name", "long_name", "name")
     for row in watch_rows or []:
         _add(table, "watch", row, "name", "name_zh", "name_en", "display_name")
     for row in pick_rows or []:
         _add(table, "pick", row, "name", "name_zh", "name_en", "display_name")
+
+    # 为持仓/挂单/关注中的核心标的扩展产业链上下游映射
+    core_syms = [sym for sym, entry in table.items() if entry.buckets & {"position", "open_order", "watch"}]
+    for sym in core_syms:
+        for peer_sym, peer_names in SUPPLY_CHAIN_MAP.get(sym, ()):
+            entry = table.get(peer_sym)
+            if entry is None:
+                entry = UniverseName(symbol=peer_sym)
+                table[peer_sym] = entry
+            entry.buckets.add("chain")
+            for nm in peer_names:
+                entry.names.add(nm)
     return [table[key] for key in sorted(table)]
 
 

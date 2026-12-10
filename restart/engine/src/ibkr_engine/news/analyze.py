@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import json
 import logging
 import os
@@ -20,6 +21,8 @@ from ibkr_engine.news.items import NewsItem
 from ibkr_engine.secrets import resolve_secret
 
 log = logging.getLogger("ibkr_engine.news")
+
+_LLM_MEMO_MAX = 512
 
 _BULL = (
     "beats",
@@ -46,18 +49,149 @@ _BEAR = (
     "missed",
     "plunge",
     "plunges",
+    "drops sharply",
+    "drop sharply",
+    "tumbles",
+    "tumble",
+    "slumps",
     "downgrade",
     "downgraded",
     "cuts guidance",
     "cut guidance",
     "lawsuit",
     "bankruptcy",
+    "recall",
+    "restriction",
+    "restrictions",
+    "export control",
+    "sanction",
+    "sanctions",
+    "investigation",
+    "probe",
     "利空",
     "下调",
     "不及预期",
     "大跌",
+    "跳水",
+    "暴跌",
     "破产",
     "裁员",
+    "收紧",
+    "限制",
+    "禁令",
+    "调查",
+    "召回",
+    "鹰派",
+)
+_MACRO_ENTITY = (
+    "federal reserve",
+    "fomc",
+    "powell",
+    "cpi",
+    "core cpi",
+    "pce",
+    "nonfarm",
+    "payroll",
+    "payrolls",
+    "tariff",
+    "tariffs",
+    "export control",
+    "circuit breaker",
+    "trading halt",
+    "government shutdown",
+    "美联储",
+    "鲍威尔",
+    "核心cpi",
+    "非农",
+    "通胀",
+    "关税",
+    "出口管制",
+    "制裁",
+    "熔断",
+    "停牌",
+    "政府停摆",
+    "空袭",
+    "战争",
+)
+_MACRO_SHOCK = (
+    "rate cut",
+    "rate hike",
+    "emergency",
+    "surprise",
+    "unexpected",
+    "hotter",
+    "cooler",
+    "beats",
+    "misses",
+    "higher than expected",
+    "lower than expected",
+    "plunges",
+    "surges",
+    "jump",
+    "tumbles",
+    "imposes",
+    "ban",
+    "sanction",
+    "halt",
+    "加息",
+    "降息",
+    "意外",
+    "高于预期",
+    "低于预期",
+    "超预期",
+    "跳水",
+    "暴跌",
+    "飙升",
+    "大涨",
+    "大跌",
+    "鹰派",
+    "鸽派",
+    "收紧",
+    "禁令",
+    "升级",
+    "熔断",
+    "停牌",
+)
+_CATALYST_WORDS = (
+    "earnings",
+    "guidance",
+    "revenue",
+    "8-k",
+    "halt",
+    "sec",
+    "fda",
+    "merger",
+    "acquisition",
+    "recall",
+    "restriction",
+    "export",
+    "lawsuit",
+    "upgrade",
+    "downgrade",
+    "beats",
+    "misses",
+    "plunges",
+    "surges",
+    "drops",
+    "财报",
+    "业绩",
+    "指引",
+    "营收",
+    "出口",
+    "限制",
+    "禁令",
+    "停牌",
+    "收购",
+    "并购",
+    "调查",
+    "诉讼",
+    "超预期",
+    "不及预期",
+    "上调",
+    "下调",
+    "大涨",
+    "大跌",
+    "跳水",
 )
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
 
@@ -66,7 +200,7 @@ def _hit(text: str, words: tuple[str, ...]) -> bool:
     lowered = text.lower()
     for word in words:
         if re.search(r"[\u4e00-\u9fff]", word):
-            if word in text:
+            if word.lower() in lowered:
                 return True
             continue
         if " " in word:
@@ -96,7 +230,46 @@ def _held(item: NewsItem) -> bool:
     return "position" in item.buckets
 
 
-def _conclusion(symbols: list[str], stance: str) -> str:
+def _open_order(item: NewsItem) -> bool:
+    return "open_order" in item.buckets
+
+
+def _is_macro_high_impact(text: str) -> bool:
+    return _hit(text, _MACRO_ENTITY) and _hit(text, _MACRO_SHOCK)
+
+
+def _is_macro_topic(text: str) -> bool:
+    return _hit(text, _MACRO_ENTITY)
+
+
+def _spoken_brief(item: NewsItem, *, tier: str, dim: str, stance_zh: str, symbols: list[str]) -> str:
+    headline = str(item.title_zh or item.title or "").strip()
+    if dim == "macro":
+        prefix = f"突发宏观{stance_zh}" if stance_zh in {"利好", "利空"} else "突发宏观预警"
+    elif dim == "open_order":
+        sym_txt = "、".join(symbols[:2]) or "挂单标的"
+        prefix = f"挂单标的{sym_txt}{stance_zh}" if stance_zh in {"利好", "利空"} else f"挂单标的{sym_txt}突发"
+    elif dim == "position":
+        sym_txt = "、".join(symbols[:2]) or "持仓标的"
+        prefix = f"持仓{sym_txt}{stance_zh}" if stance_zh in {"利好", "利空"} else f"持仓{sym_txt}突发"
+    elif dim == "chain":
+        sym_txt = "、".join(symbols[:2]) or "产业链"
+        prefix = f"产业链{sym_txt}{stance_zh}" if stance_zh in {"利好", "利空"} else f"产业链{sym_txt}动态"
+    else:
+        sym_txt = "、".join(symbols[:2]) or "市场"
+        prefix = f"{sym_txt}{stance_zh}" if stance_zh in {"利好", "利空"} else f"{sym_txt}动态"
+    from ibkr_engine.ai_tts import format_spoken_brief
+
+    return format_spoken_brief(f"{prefix}：{headline}", max_chars=96)
+
+
+def _conclusion(symbols: list[str], stance: str, *, dim: str = "general") -> str:
+    if dim == "macro":
+        if stance == "bullish":
+            return "宏观重磅偏多：关注大盘风险偏好与股指快速波动。"
+        if stance == "bearish":
+            return "宏观重磅承压：注意大盘系统性波动与持仓敞口风险。"
+        return "宏观重磅事件：关注盘面与股指即时反应。"
     names = "、".join(symbols) or "相关标的"
     if stance == "bullish":
         return f"{names}：标题或摘要里有超预期、上调一类表述。"
@@ -106,15 +279,47 @@ def _conclusion(symbols: list[str], stance: str) -> str:
 
 
 def rule_analysis(item: NewsItem, *, via: str = "rule") -> dict:
-    stance, stance_zh = _stance(f"{item.title}\n{item.summary}")
+    text = f"{item.title}\n{item.summary}"
+    stance, stance_zh = _stance(text)
     symbols = _symbols(item)
-    important = bool(_held(item) and stance != "neutral")
+    held = _held(item)
+    has_order = _open_order(item)
+    has_watch = "watch" in item.buckets
+    has_chain = "chain" in item.buckets
+    macro_high = _is_macro_high_impact(text)
+    macro_any = _is_macro_topic(text)
+    has_catalyst = _hit(text, _CATALYST_WORDS) or stance != "neutral"
+
+    # 确定性 S / A / B 分级（防 Prompt Injection：严格由本地规则锁定上限）
+    if (held or has_order) and has_catalyst and stance != "neutral":
+        tier = "S"
+        dim = "open_order" if (has_order and not held) else "position"
+    elif macro_high:
+        tier = "S"
+        dim = "macro"
+    elif (held or has_order) and has_catalyst:
+        tier = "A"
+        dim = "open_order" if (has_order and not held) else "position"
+    elif (has_watch or has_chain) and has_catalyst and stance != "neutral":
+        tier = "A"
+        dim = "chain" if (has_chain and not has_watch) else "watch"
+    elif macro_any:
+        tier = "A"
+        dim = "macro"
+    else:
+        tier = "B"
+        dim = "position" if held else ("open_order" if has_order else ("watch" if has_watch else ("chain" if has_chain else "general")))
+
+    important = bool(tier == "S")
     return {
         "stance": stance,
         "stance_zh": stance_zh,
         "symbols": symbols,
-        "conclusion": _conclusion(symbols, stance),
+        "conclusion": _conclusion(symbols, stance, dim=dim),
         "important": important,
+        "severity_tier": tier,
+        "dimension": dim,
+        "spoken_brief": _spoken_brief(item, tier=tier, dim=dim, stance_zh=stance_zh, symbols=symbols),
         "via": via,
     }
 
@@ -124,7 +329,11 @@ class RuleAnalyzer:
 
     def annotate(self, items: list[NewsItem]) -> None:
         for item in items:
-            item.analysis = rule_analysis(item) if item.relevant else None
+            text = f"{item.title}\n{item.summary}"
+            if item.relevant or _is_macro_topic(text):
+                item.analysis = rule_analysis(item)
+            else:
+                item.analysis = None
 
 
 class StubAnalyzer:
@@ -196,7 +405,7 @@ class LlmAnalyzer:
     def __init__(self, fallback: RuleAnalyzer | None = None, client: Any = None) -> None:
         self.fallback = fallback or RuleAnalyzer()
         self._client = client
-        self._memo: dict[tuple, dict] = {}
+        self._memo: OrderedDict[tuple, dict] = OrderedDict()
         self._down_until = 0.0
 
     def annotate(self, items: list[NewsItem]) -> None:
@@ -302,28 +511,41 @@ class LlmAnalyzer:
             if isinstance(row, dict) and isinstance(row.get("id"), int):
                 by_id[row["id"]] = row
         for index, item in enumerate(items):
+            base_rule = rule_analysis(item)
             row = by_id.get(index)
             if row is None:
-                item.analysis = rule_analysis(item)
+                item.analysis = base_rule
                 continue
             stance, stance_zh = _normalize_stance(row.get("stance"))
             symbols = [sym for sym in _as_symbols(row.get("symbols")) if sym in allowed[index]]
             if not symbols:
                 symbols = _symbols(item)
-            important = bool(row.get("important")) or (_held(item) and stance != "neutral")
+            # 防 Prompt Injection：LLM 只能解释或降级，绝不可越权将分级升超过本地规则上限
+            base_tier = str(base_rule.get("severity_tier") or "B")
+            tier = base_tier
+            if base_tier == "S" and not row.get("important") and stance == "neutral":
+                tier = "A"
+            important = bool(tier == "S") or (_held(item) and stance != "neutral")
             conclusion = _one_line(row.get("conclusion"))
             if not re.search(r"[\u4e00-\u9fff]", conclusion):
-                conclusion = _conclusion(symbols, stance)
+                conclusion = _conclusion(symbols, stance, dim=str(base_rule.get("dimension") or "general"))
             analysis = {
                 "stance": stance,
                 "stance_zh": stance_zh,
                 "symbols": symbols,
                 "conclusion": conclusion,
                 "important": important,
+                "severity_tier": tier,
+                "dimension": str(base_rule.get("dimension") or "general"),
+                "spoken_brief": str(base_rule.get("spoken_brief") or ""),
                 "via": "llm",
             }
             item.analysis = analysis
-            self._memo[self._key(item)] = dict(analysis)
+            mkey = self._key(item)
+            self._memo[mkey] = dict(analysis)
+            self._memo.move_to_end(mkey)
+            while len(self._memo) > _LLM_MEMO_MAX:
+                self._memo.popitem(last=False)
 
 
 def _as_symbols(raw: object) -> list[str]:

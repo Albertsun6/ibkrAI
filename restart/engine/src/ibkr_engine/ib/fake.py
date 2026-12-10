@@ -763,6 +763,28 @@ class FakeBroker:
             "cached": False,
         }
 
+    def inject_fake_tick_news(self, item: dict[str, Any], *, tier: str = "free", code: str = "BRFG") -> None:
+        buf = getattr(self, "_fake_ib_news_queue", None)
+        if buf is None:
+            buf = []
+            self._fake_ib_news_queue = buf
+        self._fake_ib_news_tier = tier
+        self._fake_ib_news_code = code
+        buf.append(dict(item))
+
+    def drain_ib_news(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        buf = list(getattr(self, "_fake_ib_news_queue", None) or [])
+        self._fake_ib_news_queue = []
+        tier = str(getattr(self, "_fake_ib_news_tier", "idle") or "idle")
+        code = str(getattr(self, "_fake_ib_news_code", "") or "")
+        return buf, {
+            "tier": tier if self._connected else "idle",
+            "active_codes": [code] if (self._connected and code) else [],
+            "authorized_codes": [code] if code else [],
+            "degraded": {},
+            "dropped": 0,
+        }
+
 
 def empty_detail_state(symbol: str) -> dict:
     return {

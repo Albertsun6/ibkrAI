@@ -28,6 +28,15 @@ GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/inte
 GEMINI_TTS_MODELS: tuple[str, ...] = ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts")
 DEFAULT_GEMINI_TTS_VOICE = "Aoede"
 DEFAULT_EDGE_TTS_VOICE = "zh-CN-XiaoxiaoNeural"
+ALLOWED_GEMINI_TTS_VOICES = frozenset({"Aoede", "Leda", "Kore", "Zephyr", "Puck"})
+ALLOWED_EDGE_TTS_VOICES = frozenset(
+    {
+        "zh-CN-XiaoxiaoNeural",
+        "zh-CN-XiaoyiNeural",
+        "zh-CN-YunxiNeural",
+        "zh-CN-YunyangNeural",
+    }
+)
 MAX_TTS_CHARS = 360
 _CACHE_MAX_ITEMS = 48
 _CACHE_MAX_ITEM_BYTES = 1_500_000
@@ -40,6 +49,40 @@ _MD_PREFIX_RE = re.compile(r"^[#>*\-\d.]+\s+", re.MULTILINE)
 _EXEC_HASH_RE = re.compile(r"\b[0-9a-f]{6,}\.[0-9a-f]{6,}(?:\.\d+)*\b", re.IGNORECASE)
 _SPACE_RE = re.compile(r"\s+")
 _SENT_SPLIT_RE = re.compile(r"(?<=[。！？!?；;\n])")
+_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_DOLLAR_NUM_RE = re.compile(r"\$(\d+(?:\.\d+)?)")
+_ORDER_INJECT_RE = re.compile(
+    r"(?:请|立即|马上|务必|建议|自动)?(?:买入|卖出|做多|做空|平仓|清仓|满仓|下单|报单|撤单|改单|执行指令|提交订单|buy\s+now|sell\s+now|place\s+order|flatten)",
+    re.IGNORECASE,
+)
+
+
+def resolve_tts_voice(requested: str = "") -> str:
+    """解析全局统一默认自然女声音色（支持环境变量覆盖，严格白名单校验）。"""
+    cand = (requested or os.environ.get("IBKR_ENGINE_TTS_VOICE") or DEFAULT_GEMINI_TTS_VOICE).strip()
+    if cand in ALLOWED_GEMINI_TTS_VOICES:
+        return cand
+    return DEFAULT_GEMINI_TTS_VOICE
+
+
+def resolve_edge_tts_voice() -> str:
+    cand = (os.environ.get("IBKR_ENGINE_EDGE_TTS_VOICE") or DEFAULT_EDGE_TTS_VOICE).strip()
+    if cand in ALLOWED_EDGE_TTS_VOICES:
+        return cand
+    return DEFAULT_EDGE_TTS_VOICE
+
+
+def format_spoken_brief(raw_text: str, *, max_chars: int = 180) -> str:
+    """将新闻或提示文案润色为顺口自然的中文财经播报稿，过滤 URL、HTML 与伪装交易指令。"""
+    text = str(raw_text or "")
+    text = _HTML_TAG_RE.sub(" ", text)
+    text = _URL_RE.sub("", text)
+    text = _ORDER_INJECT_RE.sub("", text)
+    text = _DOLLAR_NUM_RE.sub(r"\1美元", text)
+    text = text.replace(" · ", "，").replace("·", "，").replace(" | ", "，").replace("|", "，")
+    text = clean_tts_text(text, max_chars=max(20, min(int(max_chars or 180), MAX_TTS_CHARS)))
+    return text.strip(" ，,;；")
 
 
 def clean_tts_text(raw_md: str, *, max_chars: int = MAX_TTS_CHARS) -> str:
@@ -129,7 +172,7 @@ async def _try_gemini_tts(text: str, *, voice: str = DEFAULT_GEMINI_TTS_VOICE, t
                                 "annotations": [
                                     {
                                         "type": "speech_metadata",
-                                        "style": "warm, clear, natural female assistant",
+                                        "style": "Warm, clear, expressive Mandarin female financial anchor, natural pacing and gentle intonation",
                                     }
                                 ],
                             }
@@ -189,7 +232,7 @@ async def _try_edge_tts(text: str, *, voice: str = DEFAULT_EDGE_TTS_VOICE, timeo
             bin_path,
             "--voice",
             voice,
-            "--rate=+5%",
+            "--rate=+0%",
             "--text",
             text,
             "--write-media",
@@ -244,7 +287,7 @@ async def synthesize_female_tts(
     if not allow_cloud:
         return {"ok": False, "fallback": "browser", "error": "本地离线模式不使用云端语音合成"}
 
-    eff_voice = (voice or DEFAULT_GEMINI_TTS_VOICE).strip() or DEFAULT_GEMINI_TTS_VOICE
+    eff_voice = resolve_tts_voice(voice)
     cache_key = (eff_voice, clean)
     cached = _TTS_CACHE.get(cache_key)
     if cached is not None:
@@ -261,7 +304,7 @@ async def synthesize_female_tts(
 
     res = await _try_gemini_tts(clean, voice=eff_voice)
     if res is None:
-        res = await _try_edge_tts(clean, voice=DEFAULT_EDGE_TTS_VOICE)
+        res = await _try_edge_tts(clean, voice=resolve_edge_tts_voice())
     if res is None:
         return {"ok": False, "fallback": "browser", "error": "神经语音合成暂不可用"}
 

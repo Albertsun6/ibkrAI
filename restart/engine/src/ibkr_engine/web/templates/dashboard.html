@@ -946,7 +946,6 @@
   <script src="/static/desk-chart-trading.js?v={{ asset_v() }}"></script>
   <script src="/static/stock-detail.js?v={{ asset_v() }}"></script>
   <script src="/static/watchlist.js?v={{ asset_v() }}"></script>
-  <script src="/static/news.js?v={{ asset_v() }}"></script>
   <script src="/static/fill-notices.js?v={{ asset_v() }}"></script>
   <script src="/static/order-modal.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-inspector.js?v={{ asset_v() }}"></script>
@@ -966,6 +965,8 @@
   <script src="/static/bookkeeping.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-tts.js?v={{ asset_v() }}"></script>
+  <script src="/static/news-alerts.js?v={{ asset_v() }}"></script>
+  <script src="/static/news.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-prompts.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
   <script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>
@@ -987,6 +988,7 @@
     var panelStream = PanelLive.connect({
       onSnapshot: function (snap) {
         PanelRender.apply(snap);
+        if (window.DeskNewsAlerts && DeskNewsAlerts.applySnapshot) DeskNewsAlerts.applySnapshot(snap);
         if (window.DeskBooks && DeskBooks.apply) DeskBooks.apply(snap);
         if (window.DeskPanel && DeskPanel.onSnapshot) DeskPanel.onSnapshot(snap);
         if (window.WatchlistPage && WatchlistPage.apply) WatchlistPage.apply(snap);
