@@ -29,10 +29,10 @@
  "last_attempt_premarket_status": "ok_degraded",
  "last_attempt_close": "2026-09-15T20:36:24Z",
  "last_attempt_close_status": "failed",
- "intraday_range": "2026-12-09T21:07:17.401Z",
+ "intraday_range": "2026-12-10T21:03:48.484Z",
  "intraday_range_status": "ok_degraded",
  "intraday_range_symbols": 67,
- "last_attempt_intraday_range": "2026-12-09T21:07:17.401Z",
+ "last_attempt_intraday_range": "2026-12-10T21:03:48.484Z",
  "last_attempt_intraday_range_status": "ok_degraded",
  "intraday_news": "2026-12-10T19:34:16.721Z",
  "intraday_news_status": "ok_degraded",
@@ -90,7 +90,7 @@
   "universe": 67,
   "yahoo_atr_ok": 66,
   "yahoo_failed": 1,
-  "yahoo_close_date_2026_12_09": 66,
+  "yahoo_close_date_2026_12_10": 66,
   "holdings": 4,
   "picks": 64,
   "watchlist": 0,
@@ -98,9 +98,9 @@
   "finnhub_calls": 0,
   "finnhub_window_hits": null,
   "edgar_reads": "67/67",
-  "edgar_hits": 19,
+  "edgar_hits": 29,
   "edgar_holdings": 0,
-  "expand": 16,
+  "expand": 22,
   "expand_symbols": [
    "NVDA",
    "AMD",
@@ -110,11 +110,17 @@
    "DELL",
    "NBIS",
    "CRWV",
-   "V",
-   "GFI",
-   "WPM",
-   "FNV",
-   "VST",
+   "MSFT",
+   "TSLA",
+   "AAPL",
+   "JPM",
+   "JNJ",
+   "ZION",
+   "WAL",
+   "CEG",
+   "NEE",
+   "AEP",
+   "XEL",
    "OKLO",
    "SMR",
    "BE"
@@ -180,7 +186,7 @@
   "new_accessions": 15,
   "detail": "NEW this window JPM 424B2 13:41:16/13:42:38/13:44:44/13:45:16/13:46:29/13:47:56/13:55:03/14:02:53/14:03:38/14:17:47/14:35:42 ET; JPM 424B3 13:42:05/13:42:21/13:43:16 ET; AEP Form 3 14:17:15 ET; routine structured-product supplements and insider initial ownership; holdings 0"
  },
- "intraday_range_last_report": "reports/2026-12-10/intraday-range.md",
+ "intraday_range_last_report": "reports/2026-12-11/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
  "premarket_news_path": "reports/2026-12-10/premarket-news.md",
  "premarket_news_sources": {
@@ -208,7 +214,7 @@
  },
  "premarket_news_holdings_hit": 0,
  "intraday_news_path": "reports/2026-12-10/intraday-news.md",
- "intraday_range_total_risk_usd": 6189.2097102647995,
+ "intraday_range_total_risk_usd": 6246.4159665833,
  "premarket_news_note": "12/10 盘前 ok_degraded SHORT：周四常规全日交易；Mac mini/iPhone 离线，MacBook 在线但无之前档位用过的只读持仓路径，未用、未硬连；持仓沿用 10/10 快照，关注暂不可用，选股 64 本地副本未现场复核；无 Finnhub 密钥文件，未跑；BLS 12/10 08:30 ET 官方发布 11 月 CPI（USDL-26-1764）：总体环比 −0.1%、同比 +3.7%，核心环比 +0.2%、同比 +2.9%；实际收入：实际平均时薪环比 +0.3%、同比 −0.7% → 重大宏观；劳工部初请 193,000（+12,000）例行；BEA 州级年度数据例行；FOMC 决议第六档已 SHORT 续；发布会文字稿 PDF 与上一档逐字节相同（开场陈述，无问答），续；纪要 404；GDPNow 1.5% 续；SPCX 8-K 12/07 盘前已 SHORT 续；EDGAR 67/67 命中 31（6 条上一档已记）持仓 0；material_new_holding_event=false major_macro=true → SHORT；intraday_runs 保持 162",
  "intraday_news_holdings": {
   "IBKR": 3.5761,
@@ -282,7 +288,7 @@
   "SPCX"
  ],
  "intraday_news_window_et": "2026-12-10T13:42-14:37",
- "intraday_range_note": "12/10 05:00 收盘后区间 ok_degraded SILENT：基于 12/09 周三常规收盘（16:00 ET）、供 12/10 周四；Yahoo 股票日线 66/67 最近日K=2026-12-09；AES 无官方 12/09 收盘（ATR 未算）；持仓快照（三台离线不硬连）；关注暂不可用；选股 64 本地副本未现场复核；Finnhub 未跑；EDGAR 67/67 hits=19 持仓 0；FOMC 12/09 14:00 ET 决议（12-0 加息 1/4 至 4%-4.25%，SEP 2027 年底 4.6%）已在 12/09 盘中第六档 SHORT，续；本窗新挂出 Fed 主席发布会开场陈述文字稿（PRELIMINARY，Last-Modified 15:46:44 ET），读官方文本为复述决议与 SEP、无新政策决定，判续不升格；GDPNow 1.5% 续；SPCX 8-K 0001628280-26-077534 续；NOK 6-K 0001104659-26-135481 已只记；选股 CRWV 8-K 股权融资交割、BEP 6-K 结构简化、MSFT 8-K 5.07 股东大会结果、OKLO/SO/TLN 内部人申报、JPM 例行只记不抬；material_new=false major_macro=false；SILENT 不短推。",
+ "intraday_range_note": "12/11 05:00 收盘后区间 ok_degraded SILENT：基于 12/10 周四常规收盘（16:00 ET）、供 12/11 周五；Yahoo 股票日线 66/67 最近日K=2026-12-10；AES 无官方 12/10 收盘（ATR 未算）；持仓快照（mini 离线，MacBook 在线未用）；关注暂不可用；选股 64 本地副本未现场复核；Finnhub 未跑；EDGAR 67/67 hits=29 持仓 0；BLS 11 月 CPI 已在 12/10 盘前 SHORT，续；FOMC 12/09 决议已在 12/09 盘中第六档 SHORT，续；GDPNow 1.5% 续；SPCX 8-K 0001628280-26-077534 续；白宫 12/10 15:26 ET H.R. 4624 签署与 15:41 ET 汽油价格稿只记不抬；选股 JPM 结构性产品例行与 SO Form 4 只记不抬；周四收盘指数约 -3%、VIX 约 26 为行情与媒体归因；material_new=false major_macro=false；SILENT 不短推。",
  "premarket_news_macro_count": 1,
  "premarket_news_company_count": 6,
  "premarket_news_holdings": [
@@ -298,41 +304,40 @@
  "intraday_news_trigger": "2026-12-10T19:34:16.721Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (Mac mini offline, MacBook offline do not hard-connect, iPhone offline; do not treat unavailable live positions as flat)",
- "intraday_range_yahoo_close_date": "2026-12-09",
+ "intraday_range_yahoo_close_date": "2026-12-10",
  "intraday_range_risk_by_symbol": {
-  "IBKR": 12.147897264800001,
-  "INTC": 1832.619724,
-  "NOK": 4336.65183,
-  "SPCX": 7.790259
+  "IBKR": 12.160717583299999,
+  "INTC": 1827.868676,
+  "NOK": 4398.73722,
+  "SPCX": 7.649353
  },
  "intraday_range_atr_pct": {
-  "IBKR": 4.26,
-  "INTC": 7.94,
-  "NOK": 4.93,
-  "SPCX": 5.65
+  "IBKR": 4.4,
+  "INTC": 8.56,
+  "NOK": 5.3,
+  "SPCX": 5.49
  },
- "intraday_range_report": "8569de046ef142f37719a0fc92d5495eb36ae4c3",
+ "intraday_range_report": "446e659660e4aa9ca7e59dbc92a87999bdc5d777",
  "intraday_range_mode": "收盘后区间",
- "intraday_range_based_on": "2026-12-09 Wednesday regular full session 16:00 ET close for 2026-12-10 Thursday",
+ "intraday_range_based_on": "2026-12-10 Thursday regular full session 16:00 ET close for 2026-12-11 Friday",
  "intraday_range_degradation": [
-  "Mac mini offline this run; MacBook offline -> do not hard-connect; iPhone offline; asst_get not rebuilt; IBKR MCP not used",
+  "Mac mini offline this run; MacBook online but engine is on mini, MacBook not used; iPhone offline; asst_get not rebuilt; IBKR MCP not used",
   "holdings snapshot 2026-10-10 05:07 HKT (do not treat unavailable live positions as flat)",
-  "关注列表暂不可用（三台离线；不以 11/25 05:20 HKT 缓存当作本档已读）",
+  "关注列表暂不可用（mini 离线；不以 11/25 05:20 HKT 缓存当作本档已读）",
   "stock_picks.json not reconfirmed live; local 64-pick copy sha256 dad4b148… generated_at 2026-10-04; mini 35-pick not used",
   "Finnhub not run: no key file; did not recover from keychain or git history",
-  "AES Yahoo daily this run only a 2026-12-04 09:33 ET bar at 15.04; no 12/07, 12/08 or 12/09 daily or 1m bars; ATR not computed",
-  "Holdings 12/09 daily closes: IBKR 79.73 / INTC 57.55 / SPCX 137.98 identical between primary (~16:14 ET) and recheck (~16:21 ET); NOK close primary 7.995 -> recheck 7.990 (adopted recheck); INTC open 54.70 -> 54.705; 37 symbols incl. NOK had 12/09 close micro-revisions",
-  "SPCX 12/08 Tuesday close: prior range record 135.125, this series 135.13; SPCX change uses 135.13",
-  "12/09 VIX/WTI/Brent daily closes drifting after close (VIX 20.84->20.71, WTI 82.22->82.19, Brent 88.06->87.99); this-series 12/08 WTI/Brent 82.29/90.75 vs prior range recheck 82.33/90.81; changes use this-series denominators"
+  "AES Yahoo daily this run only a 2026-12-04 09:33 ET bar at 15.04; no 12/10 daily bar; ATR not computed",
+  "Holdings 12/10 daily closes identical between primary (~16:05 ET) and recheck (~16:08 ET): IBKR 77.33 / INTC 53.28 / NOK 7.538 / SPCX 139.22; SNDK 12/10 close primary 85.44 -> recheck 85.43, adopted primary",
+  "VIX 12/10 daily close primary 25.83 -> recheck 25.86; WTI 81.44 -> 81.47; Brent 89.68 -> 89.73; this-series 12/09 Brent 89.70 vs prior range recheck 87.99 (prior bar OHLC inconsistent); changes use this-series denominators"
  ],
- "intraday_range_run_hkt": "2026-12-10 05:21 HKT",
- "intraday_range_trigger": "2026-12-09T21:07:17.401Z",
+ "intraday_range_run_hkt": "2026-12-11 05:09 HKT",
+ "intraday_range_trigger": "2026-12-10T21:03:48.484Z",
  "intraday_news_report_commit": "44b65f808e3b6026b51ada2e5e46d7a30e8d2a4a",
  "intraday_news_material_new_holding_event": false,
  "intraday_news_major_macro": false,
  "premarket_news_report": "5c7a66cca846d38ba11ba10edd1f7e8b253c68f9",
  "premarket_news_report_commit": "5c7a66cca846d38ba11ba10edd1f7e8b253c68f9",
- "intraday_range_report_commit": "8569de046ef142f37719a0fc92d5495eb36ae4c3",
+ "intraday_range_report_commit": "446e659660e4aa9ca7e59dbc92a87999bdc5d777",
  "intraday_news_slot": "sixth",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
@@ -342,16 +347,16 @@
   "unique": 67
  },
  "intraday_range_closes": {
-  "IBKR": 79.73,
-  "INTC": 57.55,
-  "NOK": 7.99,
-  "SPCX": 137.98
+  "IBKR": 77.33,
+  "INTC": 53.28,
+  "NOK": 7.538,
+  "SPCX": 139.22
  },
  "intraday_range_chg_pct_vs_prior": {
-  "IBKR": 2.24,
-  "INTC": 3.97,
-  "NOK": 1.91,
-  "SPCX": 2.11
+  "IBKR": -3.01,
+  "INTC": -7.42,
+  "NOK": -5.66,
+  "SPCX": 0.9
  },
  "intraday_news_history": [
   {
@@ -4033,8 +4038,8 @@
   "run_hkt": "2026-11-25T03:46:06+08:00",
   "report_commit": "069b2630b6ed02567ef349cbb7693e597e46f69f"
  },
- "intraday_range_report_path": "reports/2026-12-10/intraday-range.md",
- "intraday_range_obs036": "trigger 2026-12-09T21:07:17.401Z = 05:07:17 HKT 2026-12-10 / 16:07:17 ET 2026-12-09, +437.4 sec vs 05:00 HKT / 2026-12-09T21:00:00Z; late_seconds=437, lateMinutes=0; do not change cron",
+ "intraday_range_report_path": "reports/2026-12-11/intraday-range.md",
+ "intraday_range_obs036": "trigger 2026-12-10T21:03:48.484Z = 05:03:48 HKT 2026-12-11 / 16:03:48 ET 2026-12-10, +228.5 sec vs 05:00 HKT / 2026-12-10T21:00:00Z; late_seconds=228, lateMinutes=0; do not change cron",
  "intraday_range_watchlist": {
   "available": false,
   "follow": [],
@@ -5445,11 +5450,11 @@
   "tip": "bd3567be52eeeadd73fe1eded7243cee0d8db681"
  },
  "intraday_range_prior_close_denominator": {
-  "IBKR": 77.98,
-  "INTC": 55.35,
-  "NOK": 7.84,
-  "SPCX": 135.13,
-  "note": "this-run Yahoo 3mo series 12/08 Tuesday closes; IBKR/INTC/NOK match prior range record; SPCX prior range record 135.125, this series 135.13"
+  "IBKR": 79.73,
+  "INTC": 57.55,
+  "NOK": 7.99,
+  "SPCX": 137.98,
+  "note": "this-run Yahoo 3mo series 12/09 Wednesday closes; match prior range record"
  },
  "intraday_range_wake_parent": false,
  "intraday_range_push": "SILENT",
