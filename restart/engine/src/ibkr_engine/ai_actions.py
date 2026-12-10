@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import queue
 import re
 import secrets
@@ -33,7 +34,10 @@ ALLOWED_PAGES = frozenset(
     {
         "positions",
         "picks",
+        "screener",
         "orders",
+        "trades",
+        "bookkeeping",
         "drafts",
         "ai-drafts",
         "place",
@@ -61,14 +65,22 @@ def validate_ui_route(
     p = str(page or "").strip().lower().lstrip("#")
     if p in {"watchlist", "follow", "desk"}:
         p = "picks"
-    if p in {"ledger", "pnl", "ops", "attr", "attribution"}:
+    elif p in {"trade-history", "trades-history"}:
+        p = "trades"
+    elif p in {"accounting"}:
+        p = "bookkeeping"
+    if p in {"ledger", "pnl", "ops", "attr", "attribution", "best_time", "best-time", "fills"}:
         if p == "pnl" and not tab:
             tab = "pnl"
-        elif p == "ops" and not tab:
-            tab = "ops"
+        elif p in {"ops", "fills"} and not tab:
+            tab = "fills"
+        elif p in {"best_time", "best-time"} and not tab:
+            tab = "best_time"
         elif p in {"attr", "attribution"} and not tab:
             tab = "attr"
         p = "returns"
+    if tab == "ops":
+        tab = "fills"
     if p not in ALLOWED_PAGES:
         return None, f"不支持跳转到未注册页面：{page}"
     if p == "stock":
@@ -78,7 +90,7 @@ def validate_ui_route(
         return f"#stock/{sym}", None
     if p == "returns":
         qs = []
-        if tab in {"pnl", "attr", "ops"}:
+        if tab in {"pnl", "attr", "best_time", "fills", "positions", "nav", "daily"}:
             qs.append(f"tab={tab}")
         sym_f = normalize_symbol(symbol) or ""
         if sym_f and SYM_RE.match(sym_f):
@@ -756,7 +768,7 @@ class AIActionBroker:
                     try:
                         fn(force=True, full_replay=True)
                     except Exception:
-                        pass
+                        logging.getLogger("ibkr_engine").warning("AI sync_data 触发 reconcile 失败", exc_info=True)
                 flex_res = engine.sync_flex_now()
                 self.push_event(run_id, {"type": "ui_action", "refresh": ["reports", "positions", "orders"]})
                 return {"ok": True, "flex_sync": flex_res}

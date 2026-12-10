@@ -61,25 +61,34 @@ _NON_TICKER_WORDS = frozenset(
         "SLD", "LMT", "MKT", "STP", "OCA", "DAY", "GTC", "IOC", "GTD", "RTH", "STK", "OPT", "TWR",
         "ADR", "ATR", "RSI", "KDJ", "MACD", "BOLL", "EMA", "VOL", "FIFO", "LOW", "HIGH", "CALL", "PUT",
         "HTTP", "JSON", "SQL", "CSV", "WAL", "RS", "RVOL",
-        "PLACE", "DRAFTS", "ORDERS", "POSITIONS", "PICKS", "NEWS", "RETURNS", "REPORTS", "RISK",
-        "PACING", "STATUS", "HELP", "WATCHLIST", "FOLLOW", "DESK", "LEDGER", "PNL", "OPS", "ATTR",
+        "PLACE", "DRAFTS", "ORDERS", "POSITIONS", "PICKS", "SCREENER", "TRADES", "BOOKKEEPING",
+        "NEWS", "RETURNS", "REPORTS", "RISK", "PACING", "STATUS", "HELP", "WATCHLIST",
+        "FOLLOW", "DESK", "LEDGER", "PNL", "OPS", "ATTR", "FILLS",
     }
 )
 
 _PAGE_NAV_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ("持仓", "positions", "", "持仓页"),
+    ("选股器", "screener", "", "选股筛选器"),
+    ("筛选器", "screener", "", "选股筛选器"),
     ("选股池", "picks", "", "选股与关注页"),
     ("选股", "picks", "", "选股与关注页"),
     ("关注", "picks", "", "选股与关注页"),
     ("自选", "picks", "", "选股与关注页"),
+    ("交易历史", "trades", "", "交易历史页"),
+    ("历史成交", "trades", "", "交易历史页"),
+    ("多人记账", "bookkeeping", "", "多人记账页"),
+    ("记账", "bookkeeping", "", "多人记账页"),
     ("挂单", "orders", "", "活动挂单页"),
     ("委托", "orders", "", "活动挂单页"),
     ("新闻", "news", "", "新闻全景页"),
     ("资讯", "news", "", "新闻全景页"),
+    ("最佳时间", "returns", "best_time", "报告 · 最佳时间分析"),
     ("盈亏报告", "returns", "pnl", "账本 · 盈亏报告"),
     ("标的归因", "returns", "attr", "账本 · 标的归因"),
     ("归因", "returns", "attr", "账本 · 标的归因"),
-    ("操作报告", "returns", "ops", "账本 · 操作报告"),
+    ("成交记录", "returns", "fills", "报告 · 成交记录"),
+    ("操作报告", "returns", "fills", "报告 · 成交记录"),
     ("账本", "returns", "", "复盘账本页"),
     ("日报", "reports", "", "每日日报页"),
     ("保证金提醒", "risk", "", "保证金风控页"),
@@ -94,7 +103,7 @@ _PAGE_NAV_SPECS: tuple[tuple[str, str, str, str], ...] = (
 )
 
 _DIRECT_HASH_PAGE_RE = re.compile(
-    r"^[#/]?(positions|picks|watchlist|follow|desk|orders|news|returns|ledger|pnl|attr|ops|reports|risk|pacing|status|help)$",
+    r"^[#/]?(positions|picks|screener|watchlist|follow|desk|orders|trades|bookkeeping|news|returns|ledger|pnl|attr|ops|fills|best_time|reports|risk|pacing|status|help)$",
     re.IGNORECASE,
 )
 _DIRECT_HASH_STOCK_RE = re.compile(r"^[#/]?stock/([A-Za-z][A-Za-z0-9.]{0,9})$", re.IGNORECASE)

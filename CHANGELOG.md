@@ -8,6 +8,21 @@
 ## [Unreleased]
 
 
+
+## [1.14.0] - 2026-12-10
+
+### Fixed
+- 修复多人记账（`routes_bookkeeping.py`）、系统自升级（`auto_updater.py`）与 API 自愈（`routes_diagnostics.py`）因传入 `dict` 或误调不存在方法导致的审计日志静默丢失，并在 `store_notices_events.py:audit()` 内置 `dict`/`list` 自动 JSON 序列化。
+- 将 `api_ledger_sync_flex`、`api_voice_order_transcribe`、`local_llm_status`、`codex_status` 阻塞 I/O 下沉至 `asyncio.to_thread`，消除异步事件循环卡顿；修复 `ai_actions.py`、`runtime.py`、`news/monitor.py` 核心链路异常静默吞错。
+
+### Added
+- 全站存量 33 条面板 JSON 写路由（`routes_traders.py`、`routes_ledger.py`、`routes_diagnostics.py`、`routes_options.py`、`routes_desk.py`）全部接入同源 CSRF 与 503 升级排空守卫（新增独立 `body_token` 兼容 5 处 `navigator.sendBeacon` 离页释放，排空期纯释放放行 `200`、新增订阅拦截 `503`），并同步完成全站 14 个前端 JS 适配与单测固化。
+- `DeskUI` 新增公共错误态组件 `DeskUI.errorBlock`（接入 `bookkeeping.js`、`trades-history.js`、`ledger-time.js`）；补齐 `ai_actions.py` / `ai_tier0.py` 对 `trades` / `bookkeeping` / `screener` / `best_time` 路由覆盖；SQLite 增补 `idx_ocl_event_id` 与 `idx_submit_action_oid` 复合索引及 `amend_counts_by_order` `total_changes` 版本缓存；`project-optimize` 体检脚本升级至 v2.1 剪枝 4 类静态假阳性。
+
+### Changed
+- 重构 `#returns` 合并双顶栏为两行紧凑 `DeskUI` 顶栏（`ledger-time.js` 支持 `embedded` 模式），重构 `#screener` 为两行 `DeskUI` + 按需展开 `4×2` 高级区间网格；`desk-tokens.css` 增补符合 WCAG AA 对比度的告警色 Token 并清零 `order-ticket.css` 全部 `11px`/`12px` 与琥珀色 Hex 硬编码。
+- 拆解 5 个濒临棘轮上限的核心文件并单向收紧结构门禁：`state_machine.py`（`1147→797` 行，抽离 `store_executions.py` 并纳入 Mixin 重名冲突守门）、`order_history_store.py`（`1397→1067` 行，抽离 `order_archive_query.py` 并分块批量预取 `drafts`/`submit_log`）、`desk-books.js`（`2238→2115` 行）、`order-ticket.js`（`1199→1077` 行）、`stock-detail.js`（`2139→1318` 行，抽离 `stock-detail-chart.js` 并保留 `StockDetail.chartSvg` 兼容入口）；`normalize_symbol` 与 `empty_detail_state` 下沉至 `models.py` 消除跨层反向导入。
+
 ## [1.13.0] - 2026-12-10
 
 ### Added

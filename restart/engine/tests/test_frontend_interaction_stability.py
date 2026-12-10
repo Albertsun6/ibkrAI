@@ -1076,6 +1076,7 @@ def test_sitewide_audit_races_and_stability():
       derived: () => null, fmtNum: (v, d) => Number(v).toFixed(d), fmtPct: (v) => v == null ? "--" : v.toFixed(2) + "%",
       fVol: (v) => String(v), priceTone: (q) => (q.pct || 0) > 0 ? "up" : ""
     };
+    env.doc.getElementById("scr")._advOpen = true;
     env.win.DeskGrid.renderScreener(ctx);
     const capInput = env.doc.getElementById("scr").querySelector('input[data-r="cap"][data-i="0"]');
     capInput.focus();

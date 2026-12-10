@@ -7,7 +7,7 @@ from typing import Any, Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from ibkr_engine.web.http_helpers import csv_attachment_response, read_json_dict
+from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
 
 
 def register_trader_routes(
@@ -121,6 +121,9 @@ def register_trader_routes(
 
     @app.put("/api/reports/traders/config")
     async def api_traders_config_put(request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await read_json_dict(request)
         try:
             if "flex_query_id" in body:
@@ -142,6 +145,9 @@ def register_trader_routes(
 
     @app.post("/api/reports/traders/assign")
     async def api_traders_assign(request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await read_json_dict(request)
         exec_ids = [str(x).strip() for x in (body.get("exec_ids") or []) if str(x).strip()]
         trader_id = str(body.get("trader_id") or "").strip()
@@ -164,6 +170,9 @@ def register_trader_routes(
 
     @app.post("/api/reports/traders/settlements")
     async def api_traders_settlement_add(request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await read_json_dict(request)
         try:
             rec = engine.store.add_trader_settlement(
@@ -177,7 +186,10 @@ def register_trader_routes(
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.delete("/api/reports/traders/settlements/{settlement_id}")
-    def api_traders_settlement_delete(settlement_id: int):
+    def api_traders_settlement_delete(settlement_id: int, request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         ok = engine.store.delete_trader_settlement(settlement_id)
         return JSONResponse(
             {"ok": ok, "settlements": engine.store.list_trader_settlements()},

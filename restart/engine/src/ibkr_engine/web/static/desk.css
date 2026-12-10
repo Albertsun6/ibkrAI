@@ -1121,6 +1121,18 @@ html.lifecycle-hidden .desk-app .qt tbody tr.sel td { animation: none; }
 .td-flash-down { animation: desk-flash-down 0.9s linear; }
 @keyframes desk-flash-up { from { background: var(--c-flash-up); } to { background: transparent; } }
 @keyframes desk-flash-down { from { background: var(--c-flash-down); } to { background: transparent; } }
+td.stk.td-flash-up { animation: desk-flash-up-stk 0.9s linear; }
+td.stk.td-flash-down { animation: desk-flash-down-stk 0.9s linear; }
+tr:hover td.stk.td-flash-up { animation: desk-flash-up-stk-h 0.9s linear; }
+tr:hover td.stk.td-flash-down { animation: desk-flash-down-stk-h 0.9s linear; }
+tr.sel td.stk.td-flash-up { animation: desk-flash-up-stk-s 0.9s linear; }
+tr.sel td.stk.td-flash-down { animation: desk-flash-down-stk-s 0.9s linear; }
+@keyframes desk-flash-up-stk { from { background: var(--c-flash-up); } to { background: var(--c-bg); } }
+@keyframes desk-flash-down-stk { from { background: var(--c-flash-down); } to { background: var(--c-bg); } }
+@keyframes desk-flash-up-stk-h { from { background: var(--c-flash-up); } to { background: var(--c-hover); } }
+@keyframes desk-flash-down-stk-h { from { background: var(--c-flash-down); } to { background: var(--c-hover); } }
+@keyframes desk-flash-up-stk-s { from { background: var(--c-flash-up); } to { background: var(--c-active); } }
+@keyframes desk-flash-down-stk-s { from { background: var(--c-flash-down); } to { background: var(--c-active); } }
 .book { flex: none; display: none; flex-direction: column; min-width: 280px; border-left: 1px solid var(--c-head-line); background: var(--c-bg); overflow: auto; font-size: var(--fs-base); }
 .book.on { display: flex; }
 .book[hidden] { display: none; }
@@ -2184,7 +2196,7 @@ html.stock-simple #vStock .shead .spct { flex: none; }
 .lg-day-sub { font-size: var(--fs-detail); color: var(--c-text-2); }
 .lg-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-detail); }
 .lg-tbl th, .lg-tbl td { padding: 8px 8px; border-bottom: 1px solid var(--c-line); text-align: left; white-space: nowrap; }
-.lg-tbl th:last-child, .lg-tbl td:last-child { text-align: right; }
+.lg-tbl th.num, .lg-tbl td.num { text-align: right; font-variant-numeric: var(--lb-num); }
 .lg-tbl th { color: var(--c-text-2); font-weight: var(--fw-medium); }
 .lg-foot { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--c-line); color: var(--c-text-2); font-size: var(--fs-detail); }
 .lg-drill { margin-top: 14px; }

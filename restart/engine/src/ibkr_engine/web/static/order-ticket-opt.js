@@ -406,6 +406,161 @@
     return '<div class="otopt"><div class="otr"><label>合约</label><div class="otc"><span class="otsel num">' + _escOpt(picked) + "</span>" + wideBtn + '</div></div><div class="otr"><label>到期</label><div class="otc">' + expCtrl + "</div></div>" + ambHtml + pxQuick + chainTable + undRow + "</div>";
   }
 
+  function buildOrderPayload(state, canChild) {
+    var isOca = state.type === "OCA";
+    var out = {
+      symbol: state.symbol, sec_type: state.secType, side: state.side, intent: isOca ? "oca_tp_sl" : state.intent,
+      qty: state.qty, order_type: state.type, limit_price: state.lmt,
+      stop_price: ["STP", "STP LMT", "LIT", "MIT"].indexOf(state.type) >= 0 ? state.stp : null,
+      trailing_percent: (state.type === "TRAIL" || state.type === "TRAIL LIMIT") && state.trailMode === "pct" ? state.trailVal : null,
+      trail_amount: (state.type === "TRAIL" || state.type === "TRAIL LIMIT") && state.trailMode === "amt" ? state.trailVal : null,
+      lmt_price_offset: state.type === "TRAIL LIMIT" ? state.lmtOffset : null,
+      tif: state.tif, good_till_date: state.tif === "GTD" ? state.gtd : "",
+      outside_rth: state.secType === "STK" && state.algoStrategy !== "Adaptive" && state.rth, child_outside_rth: state.secType === "STK" && !!state.childRth,
+      use_price_mgmt_algo: state.algoStrategy === "Adaptive" ? null : !!state.pma,
+      algo_strategy: state.algoStrategy || "",
+      adaptive_priority: state.algoStrategy === "Adaptive" ? (state.adaptivePriority || "Normal") : "",
+      take_profit: isOca ? !!state.ocaTp : (canChild && state.tp), take_profit_price: state.tpPx,
+      stop_loss: isOca ? !!state.ocaSl : (canChild && state.sl), stop_loss_price: state.slPx, stop_loss_limit: state.slLmt || state.slPx,
+      conditions: isOca ? [] : state.conds.map(function (row) { return { k: row.k, op: row.op || "ge", v: row.v, conj: row.conj || "and" }; }),
+      conditions_cancel_order: isOca ? false : state.condCancel, conditions_ignore_rth: isOca ? false : state.condIgnoreRth,
+      source: state.voiceSource, utterance: state.utterance
+    };
+    if (isOca && state.secType === "OPT" && state.position && Number(state.position.qty) > 0 && state.ocaUndOn) {
+      var isCall = state.optRight !== "P";
+      if (state.ocaTp && state.ocaTpUndPx > 0) out.take_profit_underlying_trigger = { op: isCall ? "ge" : "le", price: state.ocaTpUndPx };
+      if (state.ocaSl) {
+        out.stop_loss_order_type = state.ocaSlType;
+        if (state.ocaSlType === "LMT") {
+          out.stop_loss_price = null;
+          if (state.ocaSlUndPx > 0) out.stop_loss_underlying_trigger = { op: isCall ? "le" : "ge", price: state.ocaSlUndPx };
+        }
+      }
+    }
+    if (state.secType === "OPT") {
+      out.expiry = state.optExpiry; out.strike = state.optStrike; out.right = state.optRight;
+      if (state.optConId > 0) out.con_id = state.optConId;
+      if (!isOca && state.undTrigOn && state.undTrigPx > 0) out.underlying_trigger = { op: state.undTrigOp, price: state.undTrigPx };
+    }
+    return out;
+  }
+
+  function applyParsedPayload(state, p, utterance, opts, h) {
+    if (!p || typeof p !== "object") return { symChanged: false, secChanged: false };
+    var r2 = h.r2, normExpiry = h.normExpiry, normRight = h.normRight;
+    var prevSym = state.symbol, prevSec = state.secType;
+    var nextSym = p.symbol ? String(p.symbol).toUpperCase() : state.symbol;
+    var symChanged = Boolean(nextSym && nextSym !== prevSym);
+    if (symChanged) { state.symbol = nextSym; h.onSymbolChange(state.symbol); }
+    state.secType = p.sec_type === "OPT" ? "OPT" : "STK";
+    var secChanged = state.secType !== prevSec;
+    Object.assign(state, {
+      open: true, intent: p.intent || "open", side: String(p.side || "BUY").toLowerCase() === "sell" ? "sell" : "buy",
+      qty: p.qty ? Number(p.qty) : state.qty, type: p.order_type ? String(p.order_type).toUpperCase() : state.type,
+      rth: !!p.outside_rth, tp: !!p.take_profit, sl: !!p.stop_loss,
+      algoStrategy: String(p.algo_strategy || ""), adaptivePriority: String(p.adaptive_priority || "Normal"),
+      pma: p.use_price_mgmt_algo !== undefined && p.use_price_mgmt_algo !== null ? !!p.use_price_mgmt_algo : state.pma,
+      tpslOpen: !!(p.take_profit || p.stop_loss),
+      condCancel: !!p.conditions_cancel_order, condIgnoreRth: !!p.conditions_ignore_rth
+    });
+    if (p.limit_price != null) state.lmt = r2(p.limit_price);
+    if (p.stop_price != null) state.stp = r2(p.stop_price);
+    if (p.trailing_percent != null) { state.trailMode = "pct"; state.trailVal = Number(p.trailing_percent); }
+    else if (p.trail_amount != null) { state.trailMode = "amt"; state.trailVal = Number(p.trail_amount); }
+    if (p.lmt_price_offset != null) state.lmtOffset = Number(p.lmt_price_offset);
+    if (p.tif) state.tif = String(p.tif).toUpperCase();
+    if (p.good_till_date != null) state.gtd = String(p.good_till_date || "");
+    if (p.take_profit_price != null) state.tpPx = r2(p.take_profit_price);
+    if (p.stop_loss_price != null) state.slPx = r2(p.stop_loss_price);
+    if (p.stop_loss_limit != null) state.slLmt = r2(p.stop_loss_limit);
+    var rawUndTrig = p.underlying_trigger || null;
+    if (state.type === "OCA" || state.intent === "oca_tp_sl") {
+      Object.assign(state, { type: "OCA", intent: "oca_tp_sl", conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
+    } else if (Array.isArray(p.conditions)) {
+      state.conds = [];
+      p.conditions.forEach(function (c) {
+        if (c && c.is_underlying && !rawUndTrig) rawUndTrig = { op: c.op || "le", price: c.v };
+        else if (c) state.conds.push({ k: c.k || "px", op: c.op || "ge", v: c.v, conj: c.conj || "and" });
+      });
+    } else state.conds = [];
+    state.adv = Array.isArray(state.conds) && state.conds.length > 0 && state.type !== "OCA";
+    if (state.secType === "OPT") {
+      if (p.expiry) state.optExpiry = normExpiry(p.expiry);
+      if (p.strike) state.optStrike = Number(p.strike);
+      if (p.right) state.optRight = normRight(p.right);
+      if (p.con_id != null) state.optConId = Number(p.con_id || 0);
+      if (state.type !== "OCA" && rawUndTrig && rawUndTrig.price) {
+        state.undTrigOn = true; state.undTrigOp = rawUndTrig.op || "le"; state.undTrigPx = r2(rawUndTrig.price);
+      } else state.undTrigOn = false;
+    } else { state.undTrigOn = false; state.optConId = 0; }
+    state.voiceSource = (opts && opts.source) || "voice_ticket";
+    state.utterance = utterance || "";
+    state.previewId = (opts && opts.previewId) || "";
+    state.aiInitiated = !!(opts && opts.aiInitiated);
+    return { symChanged: symChanged, secChanged: secChanged };
+  }
+
+  function condHtml(state, condKinds, condOps, f2) {
+    var condDis = state.type === "OCA";
+    var rows = condDis ? "" : state.conds.map(function (row, i) {
+      var conjSel = i > 0 ? '<select data-f="cconj" data-i="' + i + '"><option value="and"' + (row.conj !== "or" ? " selected" : "") + '>且</option><option value="or"' + (row.conj === "or" ? " selected" : "") + ">或</option></select>" : "";
+      var kindSel = '<select data-f="ck" data-i="' + i + '">' + condKinds.map(function (kv) { return '<option value="' + kv[0] + '"' + (row.k === kv[0] ? " selected" : "") + ">" + kv[1] + "</option>"; }).join("") + "</select>";
+      var opSel = row.k === "time" ? "" : '<select data-f="cop" data-i="' + i + '">' + condOps.map(function (kv) { return '<option value="' + kv[0] + '"' + (row.op === kv[0] ? " selected" : "") + ">" + kv[1] + "</option>"; }).join("") + "</select>";
+      var valHtml = row.k === "time" ? '<input class="otime" data-f="cv" data-i="' + i + '" type="datetime-local" value="' + _escOpt(row.v || "") + '">'
+        : '<div class="ostep"><button type="button" data-o="cdec" data-i="' + i + '">−</button><input class="num" data-f="cv" data-i="' + i + '" value="' + _escOpt(row.k === "vol" ? String(Math.max(0, Math.round(Number(row.v) || 0))) : f2(row.v)) + '" inputmode="decimal" autocomplete="off"><button type="button" data-o="cinc" data-i="' + i + '">+</button></div>' + ((row.k === "pct" || row.k === "margin") ? '<span class="otunit">%</span>' : "");
+      return '<div class="otcondrow">' + conjSel + kindSel + opSel + valHtml + '<button type="button" class="otcrm" data-o="rmcond" data-i="' + i + '">删除</button></div>';
+    }).join("");
+    var opts = !condDis && state.conds.length ? '<div class="otcondopts"><label class="ock"><input type="checkbox" data-f="condCancel"' + (state.condCancel ? " checked" : "") + '>满足撤单</label><label class="ock"><input type="checkbox" data-f="condRth"' + (state.condIgnoreRth ? " checked" : "") + ">含盘外</label></div>" : "";
+    return '<div class="otconds">' + rows + opts + '<button type="button" class="oadd" data-o="addcond"' + (condDis ? " disabled" : "") + ">＋ 添加</button></div>";
+  }
+
+  function headerHtml(root, state, f2, cls) {
+    if (root.dataset.docked === "1" || root.dataset.editableSymbol !== "1") return "";
+    var titleName = state.name && state.name !== state.symbol ? state.name : "";
+    var pctHtml = state.pct != null && !isNaN(state.pct) ? "<small>" + (state.pct > 0 ? "+" : "") + Number(state.pct).toFixed(2) + "%</small>" : "";
+    var pxTone = cls(state.chg != null ? state.chg : (state.pct != null ? state.pct : 0));
+    var closeBtn = root.dataset.drawer === "1" ? '<button type="button" class="otx" data-o="drawerclose" aria-label="关闭">×</button>' : "";
+    return '<div class="othead"><div class="othead-l"><input class="otsymin" data-f="symInput" value="' + _escOpt(state.symbol) + '" placeholder="代码" autocomplete="off"><span class="otname" title="' + _escOpt(titleName || state.symbol) + '">' + _escOpt(titleName) + '</span></div><span class="otquote num ' + pxTone + '"><b>' + (state.last > 0 ? f2(state.last) : "--") + "</b>" + pctHtml + "</span>" + closeBtn + "</div>";
+  }
+
+  function seedOcaPrices(state, refPx, r2, optMid, availClose) {
+    var base = refPx > 0 ? r2(refPx) : r2(state.secType === "OPT" ? (optMid() || state.lmt) : (state.last || state.lmt));
+    if (state.position && state.position.qty) {
+      state.side = state.position.qty > 0 ? "sell" : "buy";
+      state.qty = Math.max(1, Math.round(availClose() || Math.abs(state.position.qty)));
+    }
+    if (base > 0) {
+      var off = state.secType === "OPT" ? Math.max(0.10, r2(base * 0.15)) : Math.max(1.0, r2(base * 0.03));
+      state.tpPx = state.side === "sell" ? r2(base + off) : Math.max(0.05, r2(base - off));
+      state.slPx = state.side === "sell" ? Math.max(0.05, r2(base - off)) : r2(base + off);
+      state.slLmt = state.slPx; state.slLmtTouched = false;
+    }
+  }
+
+  function enterOcaMode(state, refPx, fromBtn, r2, optMid, availClose) {
+    var nextTif = fromBtn ? "GTC" : ((state.tif === "IOC" || state.tif === "OPG") ? "GTC" : (state.tif || "GTC"));
+    Object.assign(state, { open: true, type: "OCA", intent: "oca_tp_sl", algoStrategy: "", adaptivePriority: "Normal", maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tif: nextTif, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false, adv: false, tpslOpen: true, tp: false, sl: false, rth: state.secType === "STK", ocaTp: true, ocaSl: true, ocaUndOn: false, ocaSlType: "STP LMT" });
+    seedOcaPrices(state, refPx || 0, r2, optMid, availClose);
+    if (state.last > 0) {
+      var isCall = state.optRight !== "P";
+      state.ocaTpUndPx = r2(state.last * (isCall ? 1.02 : 0.98));
+      state.ocaSlUndPx = r2(state.last * (isCall ? 0.98 : 1.02));
+    }
+  }
+
+  function enterCloseMode(state, refPx, asRoll, r2, optMid, availClose) {
+    var keepRth = state.secType === "STK";
+    var nextTif = (state.tif === "IOC" || state.tif === "OPG") ? "DAY" : (state.tif || "DAY");
+    Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", algoStrategy: "", adaptivePriority: "Normal", pma: asRoll ? state.pma : false, tif: nextTif, rth: keepRth, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
+    if (state.position && state.position.qty) {
+      state.side = state.position.qty > 0 ? "sell" : "buy";
+      state.qty = asRoll ? Math.max(1, Math.round(availClose() || Math.abs(state.position.qty))) : Math.max(1, Math.round(Math.abs(state.position.qty)));
+    }
+    var natStk = !asRoll && state.secType === "STK" ? (state.side === "sell" ? (state.bid || state.last) : (state.ask || state.last)) : 0;
+    var base = refPx > 0 ? r2(refPx) : r2(state.secType === "OPT" ? (optMid() || state.lmt) : (natStk || state.last || state.lmt));
+    if (base > 0) state.lmt = base;
+  }
+
   window.IbkrOptionTicket = {
     stepSizeFor: stepSizeFor,
     roundOptionPrice: roundOptionPrice,
@@ -425,6 +580,13 @@
     extendedHoursMainHtml: extendedHoursMainHtml,
     childOutsideRthHtml: childOutsideRthHtml,
     slLmtInlineHtml: slLmtInlineHtml,
-    optionBoxHtml: optionBoxHtml
+    optionBoxHtml: optionBoxHtml,
+    buildOrderPayload: buildOrderPayload,
+    applyParsedPayload: applyParsedPayload,
+    condHtml: condHtml,
+    headerHtml: headerHtml,
+    seedOcaPrices: seedOcaPrices,
+    enterOcaMode: enterOcaMode,
+    enterCloseMode: enterCloseMode
   };
 })();

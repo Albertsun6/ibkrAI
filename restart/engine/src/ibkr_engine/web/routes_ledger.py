@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date as _date
 from typing import Any, Callable
 
@@ -9,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
-from ibkr_engine.web.http_helpers import csv_attachment_response, read_json_dict
+from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
 
 
 def register_ledger_routes(
@@ -69,8 +70,11 @@ def register_ledger_routes(
         return build_ledger(engine.snapshot())
 
     @app.post("/api/ledger/sync-fills")
-    def api_ledger_sync_fills() -> dict[str, Any]:
+    def api_ledger_sync_fills(request: Request):
         """触发 IB Gateway 全量回放会话成交（不截断时间）并返回最新账本。纯只读。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         from ibkr_engine.ledger import build_ledger
 
         fn = getattr(engine.broker, "reconcile", None)
@@ -86,15 +90,22 @@ def register_ledger_routes(
     @app.post("/api/ledger/sync-flex")
     async def api_ledger_sync_flex(request: Request):
         """触发 IBKR Flex 历史拉取（每日净值 + 出入金 + 历史成交）并返回最新账本。纯只读。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         from ibkr_engine.ledger import build_ledger
 
         body = await read_json_dict(request)
-        sync = engine.sync_flex_now(
-            str(body.get("query_id") or ""),
-            trade_confirm_query_id=str(body.get("trade_confirm_query_id") or ""),
-        )
+        qid = str(body.get("query_id") or "")
+        tc_qid = str(body.get("trade_confirm_query_id") or "")
+
+        def _run_sync() -> tuple[dict[str, Any], dict[str, Any]]:
+            res = engine.sync_flex_now(qid, trade_confirm_query_id=tc_qid)
+            return res, build_ledger(engine.snapshot())
+
+        sync, ledger_data = await asyncio.to_thread(_run_sync)
         return JSONResponse(
-            {"ok": bool(sync.get("ok")), "sync": sync, "ledger": build_ledger(engine.snapshot())},
+            {"ok": bool(sync.get("ok")), "sync": sync, "ledger": ledger_data},
             status_code=200 if sync.get("ok") else 400,
         )
 
@@ -242,6 +253,9 @@ def register_ledger_routes(
     @app.post("/api/reports/ops/add")
     async def api_reports_ops_add(request: Request):
         """将选中订单或成交加入已有或新建的命名操作报告（自动去重）。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await read_json_dict(request)
         exec_ids = [str(x).strip() for x in (body.get("exec_ids") or []) if str(x).strip()]
         report_id = body.get("report_id")
@@ -267,6 +281,9 @@ def register_ledger_routes(
     @app.post("/api/reports/ops/{report_id}/remove")
     async def api_reports_ops_remove(report_id: int, request: Request):
         """从指定操作报告移出单笔或多笔成交（不影响其他报告）。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await read_json_dict(request)
         exec_ids_in = [str(x).strip() for x in (body.get("exec_ids") or []) if str(x).strip()]
         exec_id = str(body.get("exec_id") or "").strip()
@@ -280,6 +297,9 @@ def register_ledger_routes(
 
     @app.post("/api/reports/ops/{report_id}/rename")
     async def api_reports_ops_rename(report_id: int, request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await read_json_dict(request)
         new_name = str(body.get("name") or "").strip()
         try:
@@ -289,7 +309,10 @@ def register_ledger_routes(
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.delete("/api/reports/ops/{report_id}")
-    def api_reports_ops_delete(report_id: int):
+    def api_reports_ops_delete(report_id: int, request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         ok = engine.store.delete_op_report(report_id)
         return JSONResponse({"ok": ok, "reports": engine.store.list_op_reports()}, status_code=200 if ok else 404)
 
@@ -312,6 +335,9 @@ def register_ledger_routes(
     @app.post("/api/reports/pairings/{exec_id}/preview")
     async def api_reports_pairing_preview(exec_id: str, request: Request):
         """预览手动改配前后的配对价差盈亏与剩余数量（全历史防冲突校验，不落库）。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         from ibkr_engine.pnl_reports import preview_fill_manual_pairing
 
         body = await read_json_dict(request)
@@ -328,6 +354,9 @@ def register_ledger_routes(
     @app.post("/api/reports/pairings/{exec_id}")
     async def api_reports_pairing_save(exec_id: str, request: Request):
         """保存手动改配（保存前原子防冲突校验，失败时保留原配对）。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         from ibkr_engine.pnl_reports import get_fill_pairing_detail, preview_fill_manual_pairing
 
         body = await read_json_dict(request)
@@ -357,8 +386,11 @@ def register_ledger_routes(
         return {"ok": True, "pairing": updated, "preview": res}
 
     @app.post("/api/reports/pairings/{exec_id}/reset")
-    def api_reports_pairing_reset(exec_id: str):
+    def api_reports_pairing_reset(exec_id: str, request: Request):
         """恢复该笔平仓成交的自动 FIFO 配对。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         from ibkr_engine.pnl_reports import get_fill_pairing_detail
 
         engine.store.reset_manual_pairings_for_close(exec_id)

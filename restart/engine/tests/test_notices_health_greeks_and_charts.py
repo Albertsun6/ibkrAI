@@ -325,6 +325,7 @@ const sandbox = {
   document: { readyState: "complete", addEventListener() {}, getElementById() { return null; } }
 };
 sandbox.window = sandbox;
+vm.runInNewContext(fs.readFileSync(process.argv[2].replace("stock-detail.js", "stock-detail-chart.js"), "utf8"), sandbox, { filename: "stock-detail-chart.js" });
 vm.runInNewContext(fs.readFileSync(process.argv[2], "utf8"), sandbox, { filename: "stock-detail.js" });
 const svg = sandbox.StockDetail.chartSvg(bars, { line: false, prev_close: 100 }, 0, {
   w: 680, h: 320, sub: "vol", overlay: "ma",

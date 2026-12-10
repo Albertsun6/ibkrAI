@@ -14,6 +14,7 @@
     symbol: "",
     data: null,
     loading: false,
+    error: "",
     expanded: {},
     reqSeq: 0,
     bound: false
@@ -264,7 +265,9 @@
     host.innerHTML = U.topPanel([row1, row2]) +
       (state.loading && !state.data
         ? '<div class="dui-empty">加载中...</div>'
-        : U.expandableTable({ columns: columns, rows: rows, emptyText: "暂无成交记录" }));
+        : state.error
+          ? U.errorBlock({ message: state.error, retryAttr: 'data-th-retry="1"' })
+          : U.expandableTable({ columns: columns, rows: rows, emptyText: "暂无成交记录" }));
 
     if (keepSymFocus) {
       var symEl = document.getElementById("th-sym");
@@ -278,6 +281,7 @@
   function load() {
     var seq = ++state.reqSeq;
     state.loading = true;
+    state.error = "";
     if (!state.data) render();
     var q = buildQuery();
     return apiJson("/api/trades/history" + (q ? "?" + q : "")).then(function (res) {
@@ -287,11 +291,16 @@
         state.data = res;
         if (!state.start && res.start_date) state.start = res.start_date;
         if (!state.end && res.end_date) state.end = res.end_date;
+      } else {
+        state.error = (res && (res.error || res.message)) || "交易历史加载失败";
+        if (root.DeskCore && root.DeskCore.toast) root.DeskCore.toast(state.error, "error");
       }
       render();
     }).catch(function () {
       if (seq !== state.reqSeq) return;
       state.loading = false;
+      state.error = "网络异常，交易历史未刷新";
+      if (root.DeskCore && root.DeskCore.toast) root.DeskCore.toast(state.error, "error");
       render();
     });
   }
@@ -307,6 +316,8 @@
       var t = ev.target;
       if (!t || !t.closest) return;
       if (t.closest("select, input, a")) return;
+
+      if (t.closest("[data-th-retry]")) { load(); return; }
 
       var pBtn = t.closest("[data-th-preset]");
       if (pBtn) {

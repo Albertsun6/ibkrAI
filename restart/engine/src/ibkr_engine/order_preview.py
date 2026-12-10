@@ -533,6 +533,7 @@ def csrf_headers_error(
     expected_token: str,
     require_json: bool = True,
     form_token: str = "",
+    body_token: str = "",
 ) -> JSONResponse | None:
     """对写操作路由执行 Content-Type + 同源（Origin/Referer/Sec-Fetch-Site）+ CSRF token 校验。"""
     if require_json:
@@ -548,6 +549,7 @@ def csrf_headers_error(
     sec_site = str(request.headers.get("sec-fetch-site") or "").strip().lower()
     hdr_csrf = str(request.headers.get("x-csrf-token") or "").strip()
     clean_form = "" if require_json else str(form_token or "").strip()
+    clean_body = str(body_token or "").strip()
     host = str(request.headers.get("host") or request.url.netloc or "").strip().lower()
     req_scheme = str(getattr(request.url, "scheme", "") or "").strip().lower()
 
@@ -582,8 +584,13 @@ def csrf_headers_error(
             {"ok": False, "placed": False, "message": "CSRF 校验失败，请刷新页面后重试"},
             status_code=403,
         )
+    if hdr_csrf and clean_body and not secrets.compare_digest(hdr_csrf, clean_body):
+        return JSONResponse(
+            {"ok": False, "placed": False, "message": "CSRF 校验失败，请刷新页面后重试"},
+            status_code=403,
+        )
 
-    provided = hdr_csrf or clean_form
+    provided = hdr_csrf or clean_form or clean_body
     has_browser_origin = bool(origin or referer or sec_site)
     if has_browser_origin or provided:
         if not expected_token or not provided or not secrets.compare_digest(provided, expected_token):

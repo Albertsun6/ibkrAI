@@ -297,6 +297,7 @@ global.fetch = (url) => {
 };
 
 vm.runInThisContext(fs.readFileSync(process.env.LIFE_JS, "utf8"), { filename: "page-lifecycle.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS.replace("stock-detail.js", "stock-detail-chart.js"), "utf8"), { filename: "stock-detail-chart.js" });
 vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
 vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
 
@@ -640,6 +641,7 @@ global.OrderHub = {
 
 vm.runInThisContext(fs.readFileSync(process.env.LIFE_JS, "utf8"), { filename: "page-lifecycle.js" });
 vm.runInThisContext(fs.readFileSync(process.env.TRADING_JS, "utf8"), { filename: "desk-chart-trading.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS.replace("stock-detail.js", "stock-detail-chart.js"), "utf8"), { filename: "stock-detail-chart.js" });
 vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
 vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
 
@@ -843,6 +845,7 @@ global.sessionStorage = { _m: {}, getItem(k){return this._m[k]??null;}, setItem(
 global.requestAnimationFrame = (fn) => { rafQueue.push(fn); return rafQueue.length; };
 global.window._sTab = "图表";
 
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS.replace("stock-detail.js", "stock-detail-chart.js"), "utf8"), { filename: "stock-detail-chart.js" });
 vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
 vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
 
@@ -958,6 +961,7 @@ global.requestAnimationFrame = (fn) => { rafQueue.push(fn); return rafQueue.leng
 global.window._sTab = "图表";
 
 vm.runInThisContext(fs.readFileSync(process.env.DESK_TABLE_JS, "utf8"), { filename: "desk-table.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS.replace("stock-detail.js", "stock-detail-chart.js"), "utf8"), { filename: "stock-detail-chart.js" });
 vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
 vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
 
@@ -1127,6 +1131,7 @@ global.fetch = (url) => {
 
 vm.runInThisContext(fs.readFileSync(process.env.LIFE_JS, "utf8"), { filename: "page-lifecycle.js" });
 vm.runInThisContext(fs.readFileSync(process.env.CFG_JS, "utf8"), { filename: "desk-chart-config.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS.replace("stock-detail.js", "stock-detail-chart.js"), "utf8"), { filename: "stock-detail-chart.js" });
 vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
 vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
 

@@ -2332,10 +2332,13 @@
   }
 
   function postJson(url, body) {
+    var hdrs = body ? { "Content-Type": "application/json" } : {};
+    var tok = (typeof window !== "undefined" && window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
+    if (tok) hdrs["X-CSRF-Token"] = tok;
     return fetch(url, {
       method: body ? "PUT" : "POST",
       credentials: "same-origin",
-      headers: body ? { "Content-Type": "application/json" } : {},
+      headers: hdrs,
       body: body ? JSON.stringify(body) : undefined,
     }).then(function (res) {
       if (!res.ok) throw new Error("保存失败");

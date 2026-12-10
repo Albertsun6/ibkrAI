@@ -711,7 +711,7 @@ def register_orders_routes(
 
         audio_bytes = await request.body()
         content_type = str(request.headers.get("content-type") or "audio/webm")
-        return transcribe_audio(audio_bytes, content_type=content_type)
+        return await asyncio.to_thread(transcribe_audio, audio_bytes, content_type=content_type)
 
     @app.post("/api/voice-order/local-transcribe")
     async def api_voice_order_local_transcribe(request: Request):

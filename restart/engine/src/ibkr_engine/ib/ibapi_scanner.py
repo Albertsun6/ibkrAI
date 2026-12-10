@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Any
 
 from ibkr_engine.clock import ET
-from ibkr_engine.stock_detail import normalize_symbol
+from ibkr_engine.models import normalize_symbol
 
 SCANNER_CHANNELS: tuple[tuple[str, str], ...] = (
     ("HOT_BY_VOLUME", "放量异动"),

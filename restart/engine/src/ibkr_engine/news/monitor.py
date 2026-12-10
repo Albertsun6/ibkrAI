@@ -390,7 +390,7 @@ class NewsMonitor:
             try:
                 self._on_news_updated()
             except Exception:
-                pass
+                log.warning("实时新闻告警更新回调失败", exc_info=True)
         return self.feed_payload()
 
     def inject_alert_item(self, item: NewsItem) -> dict[str, Any]:

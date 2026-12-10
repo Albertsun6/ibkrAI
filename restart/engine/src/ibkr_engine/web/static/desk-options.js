@@ -148,9 +148,11 @@
     state.owned = false;
     state.needsReload = true;
     var body = JSON.stringify({ owner: ownerId() });
+    var cTok = (typeof window !== "undefined" && window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
     try {
       if (navigator && typeof navigator.sendBeacon === "function") {
-        var blob = new Blob([body], { type: "application/json" });
+        var bBody = cTok ? JSON.stringify(Object.assign({ csrf_token: cTok }, JSON.parse(body))) : body;
+        var blob = new Blob([bBody], { type: "application/json" });
         navigator.sendBeacon("/api/options/chain/release", blob);
         return;
       }
@@ -159,7 +161,7 @@
       try {
         fetch("/api/options/chain/release", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: cTok ? { "Content-Type": "application/json", "X-CSRF-Token": cTok } : { "Content-Type": "application/json" },
           body: body,
           credentials: "same-origin",
           keepalive: true

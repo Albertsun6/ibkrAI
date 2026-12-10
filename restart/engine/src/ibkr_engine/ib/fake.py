@@ -9,6 +9,7 @@ from ibkr_engine.ib.protocol import ContractSpec
 from ibkr_engine.ib.readonly import evaluate_readonly
 from ibkr_engine.ib.safe_client import OrderSubmitForbidden
 from ibkr_engine.models import (
+    empty_detail_state,
     AccountPnL,
     ObservedExecution,
     ObservedOrder,
@@ -784,37 +785,6 @@ class FakeBroker:
             "degraded": {},
             "dropped": 0,
         }
-
-
-def empty_detail_state(symbol: str) -> dict:
-    return {
-        "symbol": symbol,
-        "con_id": 0,
-        "contract": {},
-        "contract_fetched_at": "",
-        "contract_loading": False,
-        "contract_error": "",
-        "bars": [],
-        "bars_fetched_at": "",
-        "bars_fresh": False,
-        "bars_loading": False,
-        "bars_error": "",
-        "bars_wait_sec": 0,
-        "chart_view": "",
-        "chart_use_rth": 1,
-        "chart_bars": [],
-        "chart_fetched_at": "",
-        "chart_fresh": False,
-        "chart_loading": False,
-        "chart_error": "",
-        "chart_wait_sec": 0,
-        "quote": {},
-        "quote_at": "",
-        "md_type": 0,
-        "md_type_zh": "",
-        "streaming": False,
-        "stream_error": "",
-    }
 
 
 def fake_daily_bars(start_price: float, days: int = 252, end: date | None = None, seed: int = 7) -> list[dict]:

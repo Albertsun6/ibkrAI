@@ -7,7 +7,6 @@
   var TITLES = { positions: "持仓", orders: "订单" };
   var MISSING = "--";
   var LOCKED_SYMBOLS = { IBKR: 1 };
-  var ALLOC_COLORS = ["#2563eb", "#0891b2", "#7c3aed", "#d97706", "#059669", "#64748b", "#94a3b8"];
 
   var openId = "";
   var keepLines = false;
@@ -356,12 +355,13 @@
 
   function postPresence(payload) {
     var bodyPayload = Object.assign({ tab_id: deskTabId() }, payload || {});
+    var tok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
     var json = JSON.stringify(bodyPayload);
     if (!window.fetch) return Promise.resolve(null);
     return window.fetch("/api/picks/presence", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: tok ? { "Content-Type": "application/json", "X-CSRF-Token": tok } : { "Content-Type": "application/json" },
       body: json,
       keepalive: true
     }).then(function (res) {
@@ -385,7 +385,9 @@
     var json = JSON.stringify(payload);
     if (navigator.sendBeacon) {
       try {
-        var blob = new Blob([json], { type: "application/json" });
+        var bTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
+        var bJson = bTok ? JSON.stringify(Object.assign({ csrf_token: bTok }, payload)) : json;
+        var blob = new Blob([bJson], { type: "application/json" });
         if (navigator.sendBeacon("/api/picks/presence", blob)) return;
       } catch (err) {}
     }
@@ -1549,142 +1551,20 @@
     }
   }
 
-  function ovMoneyHtml(v, isSigned) {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtTruncMoneyHtml) {
-      return window.DeskCore.fmtTruncMoneyHtml(v, { trunc: true, signed: !!isSigned, currency: "$", minusChar: "−", tipPrefix: "精确值 " });
-    }
-    if (v == null || v === "" || !isFinite(Number(v))) return "--";
-    var clean = Math.round(Number(v) * 1e8) / 1e8;
-    if (Math.abs(clean - Math.round(clean)) < 1e-6) clean = Math.round(clean);
-    var absE = Math.abs(clean).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    var exact = clean < 0 ? "−$" + absE : (isSigned && clean > 0 ? "+$" + absE : "$" + absE);
-    var t = clean < 0 ? Math.ceil(clean) : Math.floor(clean);
-    var shown = t === 0 ? "$0" : (t < 0 ? "−$" : (isSigned && t > 0 ? "+$" : "$")) + Math.abs(t).toLocaleString("en-US");
-    return Math.abs(clean - t) >= 1e-6 ? '<span class="trunc-num" data-tip="精确值 ' + esc(exact) + '">' + esc(shown) + "</span>" : esc(shown);
-  }
-
-  function ovFmtPct(v) {
-    if (v == null || v === "" || !isFinite(Number(v))) return "--";
-    var n = Number(v) * 100;
-    return (n > 0 ? "+" : (n < 0 ? "−" : "")) + Math.abs(n).toFixed(2) + "%";
-  }
-
-  function ovCls(v) {
-    if (v == null || v === "" || !isFinite(Number(v))) return "";
-    var n = Number(v);
-    if (Math.abs(n) < 1e-9) return "";
-    return n > 0 ? "up" : "down";
-  }
-
-  function renderAllocBar(rows, nlv) {
-    var nav = Number(nlv);
-    if (!isFinite(nav) || nav <= 0) return "";
-    var bySym = {};
-    (rows || []).forEach(function (r) {
-      if (!r || r.is_total) return;
-      var mv = Math.abs(Number(r.market_value) || 0);
-      if (mv <= 0) return;
-      var sym = cleanSymbol(r.symbol) || r.symbol || "其他";
-      bySym[sym] = (bySym[sym] || 0) + mv;
-    });
-    var items = Object.keys(bySym).map(function (sym) {
-      return { label: sym, pct: (bySym[sym] / nav) * 100 };
-    }).sort(function (a, b) { return b.pct - a.pct; });
-    if (!items.length) return "";
-
-    var top = items.slice(0, 5);
-    var restPct = items.slice(5).reduce(function (acc, it) { return acc + it.pct; }, 0);
-    if (restPct > 0.05) top.push({ label: "其他持仓", pct: restPct });
-    var totalPosPct = top.reduce(function (acc, it) { return acc + it.pct; }, 0);
-    if (totalPosPct < 99.5) top.push({ label: "现金/余量", pct: Math.max(0, 100 - totalPosPct), cash: true });
-    var norm = top.reduce(function (acc, it) { return acc + it.pct; }, 0) || 100;
-
-    var segs = top.map(function (it, idx) {
-      var color = it.cash ? "var(--c-head-line)" : ALLOC_COLORS[idx % (ALLOC_COLORS.length - 1)];
-      var w = (it.pct / norm) * 100;
-      return '<span class="pos-alloc-seg" style="width:' + w.toFixed(2) + "%;background:" + color + '" data-tip="' + esc(it.label + " " + it.pct.toFixed(1) + "%") + '"></span>';
-    }).join("");
-    var legend = top.map(function (it, idx) {
-      var color = it.cash ? "var(--c-head-line)" : ALLOC_COLORS[idx % (ALLOC_COLORS.length - 1)];
-      return '<span class="pos-alloc-lg"><i style="background:' + color + '"></i>' + esc(it.label) + " " + it.pct.toFixed(1) + "%</span>";
-    }).join("");
-    return '<div class="pos-alloc"><div class="pos-alloc-bar">' + segs + '</div><div class="pos-alloc-leg num">' + legend + "</div></div>";
-  }
-
   function renderOverview() {
-    var box = $("pos-overview");
-    if (!box) return;
-    if (openId !== "positions") {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
-    var p = readPnl();
-    var rawPos = (lastSnap && Array.isArray(lastSnap.positions)) ? lastSnap.positions : readJson("list-rows-positions");
-    var hideLocked = posTableState().hide_locked !== false;
-    var lockedRows = hideLocked ? rawPos.filter(function (r) { return isLockedStock(r); }) : [];
-    var allPos = rawPos.filter(function (r) { return r && !r.is_total && !(hideLocked && isLockedStock(r)); });
-    var posCount = allPos.length;
-    var lockedUnreal = lockedRows.reduce(function (acc, r) { return acc + (Number(r.unrealized_pnl) || 0); }, 0);
-    var adjUnreal = (p.unrealized != null && isFinite(Number(p.unrealized))) ? (Number(p.unrealized) - lockedUnreal) : p.unrealized;
-    var nav = ovMoneyHtml(p.net_liquidation, false);
-    var daily = ovMoneyHtml(p.daily, true);
-    var dpct = ovFmtPct(p.daily_pct);
-    var dCls = ovCls(p.daily);
-    var unreal = ovMoneyHtml(adjUnreal, true);
-    var uCls = ovCls(adjUnreal);
-    var countTip = lockedRows.length ? ' title="已隐藏未解禁：' + esc(lockedRows.map(function (r) { return cleanSymbol(r.symbol); }).join("、")) + '"' : "";
-    var real = ovMoneyHtml(p.realized, true);
-    var rCls = ovCls(p.realized);
-    var liq = ovMoneyHtml(p.excess_liquidity, false);
-    var initM = ovMoneyHtml(p.init_margin, false);
-    var maintM = ovMoneyHtml(p.maint_margin, false);
-    var cush = (p.cushion != null && isFinite(Number(p.cushion))) ? (Number(p.cushion) * 100).toFixed(0) + "%" : "--";
-    var asof = p.account_asof ? "更新 " + esc(p.account_asof) : "";
-
-    if (ovCollapsed) {
-      box.classList.add("is-collapsed");
-      box.innerHTML =
-        '<div class="pos-ov-mini num">' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">净值</span><b>' + nav + "</b></span>" +
-          '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">当日盈亏</span><b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></span>" +
-          '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">未实现</span><b class="' + uCls + '">' + unreal + "</b></span>" +
-          '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + real + "</b></span>" +
-          '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + "</span><b>" + liq + "</b></span>" +
-          '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开 ▾</button>' +
-        "</div>";
-      return;
-    }
-
-    box.classList.remove("is-collapsed");
-    box.innerHTML =
-      '<div class="pos-ov-head">' +
-        '<span class="pos-ov-ttl">组合概览</span>' +
-        '<span class="pos-ov-hr">' +
-          (asof ? '<span class="pos-ov-asof num">' + asof + "</span>" : "") +
-          '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>收起 ▴</button>' +
-        "</span>" +
-      "</div>" +
-      '<div class="pos-ov-grid num">' +
-        '<div class="pos-ov-hero">' +
-          '<div class="pos-ov-k">净值</div>' +
-          '<div class="pos-ov-nav">' + nav + "</div>" +
-          '<div class="pos-ov-day">当日盈亏 <b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></div>" +
-        "</div>" +
-        '<div class="pos-ov-metrics">' +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + unreal + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + real + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + initM + ' <span class="pos-ov-dim">/ ' + maintM + "</span></b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">持仓数</span><b class="pos-ov-v"' + countTip + ">" + posCount + " 仓</b></div>" +
-        "</div>" +
-      "</div>" +
-      renderAllocBar(allPos, p.net_liquidation);
+    var helper = ordHelper();
+    if (!helper || !helper.renderOverview) return;
+    helper.renderOverview({
+      box: $("pos-overview"),
+      openId: openId,
+      ovCollapsed: ovCollapsed,
+      pnl: readPnl(),
+      rawPos: (lastSnap && Array.isArray(lastSnap.positions)) ? lastSnap.positions : readJson("list-rows-positions"),
+      hideLocked: posTableState().hide_locked !== false,
+      isLockedStock: isLockedStock,
+      cleanSymbol: cleanSymbol,
+      gT: gT
+    });
   }
 
   function exportCurrentCsv() {

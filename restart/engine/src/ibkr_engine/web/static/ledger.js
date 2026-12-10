@@ -7,6 +7,7 @@
   var traderFilter = ""; // "" -> follow backend default ("partner")
   var startDate = "";
   var endDate = "";
+  var customDateOpen = false;
   var symbolFilter = "";
   var symTimer = null;
   var fillsQuick = "all"; // all | BOT | SLD | pending
@@ -173,89 +174,59 @@
     return '<th class="' + cls + '" data-sb-sort="' + tab + ":" + key + '">' + esc(label) + arrow + "</th>";
   }
 
-  function renderCards() {
-    if (!subData || !subData.cards) return "";
-    var p = subData.cards.partner || {};
-    var m = subData.cards.me || {};
-    var a = subData.cards.all || {};
-    var acct = subData.account || {};
-    var cur = activeTraderId();
-    var miVal = num(subData.margin_interest && subData.margin_interest.net_usd) || 0;
-    var rec = subData.reconcile || {};
-    var fm = subData.flex_meta || {};
-    var names = traderNames();
-    var pBorrow = num(p.borrow_fee_usd) || 0;
-    var mBorrow = num(m.borrow_fee_usd) || 0;
-    var mAfterInt = (num(m.net_pnl_usd) || 0) + miVal;
-    var aAfterInt = (num(a.net_pnl_usd) || 0) + miVal;
-
-    var covShort = fm.coverage_to ? fm.coverage_to.slice(5) : "";
-    var recHtml = rec.has_gap
-      ? '<span class="sb-rec-warn">差额 ' + intSpan(rec.gap_usd, true, "", "当日券商已实现与本地记录差额") + '</span> <button type="button" class="lg-linkbtn" data-sb-sync-all>' + ((syncing || flexSyncing) ? "同步中..." : "同步") + "</button>"
-      : '<span class="sb-rec-ok" title="实时采集与券商当日盈亏已核平' + (fm.coverage_to ? " · Flex对账单至 " + esc(fm.coverage_to) : "") + '">对账平' + (covShort ? " · 单至" + esc(covShort) : "") + "</span>";
-
-    var meMainTip = "精确交易盈亏 " + fmtDec(m.net_pnl_usd, true) + " · 融资利息 " + fmtDec(miVal, true) + " · 含息净额 " + fmtDec(mAfterInt, true);
-    var allMainTip = "精确合计 " + fmtDec(a.net_pnl_usd, true) + " · 含融资利息净额 " + fmtDec(aAfterInt, true);
-
-    return '<div class="sb-cards">' +
-      '<div class="sb-card' + (cur === "partner" ? " is-on" : "") + '" data-trader-card="partner">' +
-        '<div class="sb-chead">' +
-          '<span class="sb-ctitle">' + esc(names.partner) + "</span>" +
-          '<span class="lg-hdim num">' + (p.trade_count || 0) + " 笔" + (p.win_rate_pct != null ? " · 胜率 " + p.win_rate_pct.toFixed(0) + "%" : "") + "</span>" +
-        "</div>" +
-        '<div class="sb-cval num">' + intSpan(p.net_pnl_usd, true, pnlCls(p.net_pnl_usd), "精确盈亏") + "</div>" +
-        '<div class="sb-cfoot num">' +
-          '<span>浮盈 <b>' + intSpan(p.unrealized_pnl_usd, true, pnlCls(p.unrealized_pnl_usd), "精确浮盈") + "</b>" +
-            (Math.abs(pBorrow) >= 0.005 ? " · 借券 <b>" + intSpan(pBorrow, true, pnlCls(pBorrow), "精确借券费") + "</b>" : "") +
-            " · 待结 <b>" + intSpan(p.unsettled_usd, true, pnlCls(p.unsettled_usd), "精确待结") + "</b></span>" +
-          '<button type="button" class="lg-wbtn" data-sb-settle="partner">记结算</button>' +
-        "</div>" +
-      "</div>" +
-
-      '<div class="sb-card' + (cur === "me" ? " is-on" : "") + '" data-trader-card="me">' +
-        '<div class="sb-chead">' +
-          '<span class="sb-ctitle">' + esc(names.me) + "</span>" +
-          '<span class="lg-hdim num">' + (m.trade_count || 0) + " 笔" + (m.win_rate_pct != null ? " · 胜率 " + m.win_rate_pct.toFixed(0) + "%" : "") + "</span>" +
-        "</div>" +
-        '<div class="sb-cval num">' + intSpan(m.net_pnl_usd, true, pnlCls(m.net_pnl_usd), "精确盈亏", meMainTip) + "</div>" +
-        '<div class="sb-cfoot num">' +
-          '<span>浮盈 <b>' + intSpan(m.unrealized_pnl_usd, true, pnlCls(m.unrealized_pnl_usd), "精确浮盈") + "</b>" +
-            (Math.abs(mBorrow) >= 0.005 ? " · 借券 <b>" + intSpan(mBorrow, true, pnlCls(mBorrow), "精确借券费") + "</b>" : "") +
-            " · 融资 <b>" + intSpan(miVal, true, pnlCls(miVal), "精确融资利息") + "</b></span>" +
-          '<button type="button" class="lg-linkbtn" data-sb-settle="me">结算记录</button>' +
-        "</div>" +
-      "</div>" +
-
-      '<div class="sb-card' + (cur === "all" ? " is-on" : "") + '" data-trader-card="all">' +
-        '<div class="sb-chead">' +
-          '<span class="sb-ctitle">合计</span>' +
-          '<span class="num">' + recHtml + "</span>" +
-        "</div>" +
-        '<div class="sb-cval num">' + intSpan(a.net_pnl_usd, true, pnlCls(a.net_pnl_usd), "精确合计", allMainTip) + "</div>" +
-        '<div class="sb-cfoot num">' +
-          '<span>净值 <b>' + intSpan(acct.net_liquidation_usd, false, "", "精确净值") + "</b>" +
-            " · 浮盈 <b>" + intSpan(a.unrealized_pnl_usd, true, pnlCls(a.unrealized_pnl_usd), "精确总浮盈") + "</b>" +
-            " · 融资(" + esc(names.me) + ") <b>" + intSpan(miVal, true, pnlCls(miVal), "精确融资利息") + "</b></span>" +
-          '<button type="button" class="lg-wbtn" data-sb-config>设置</button>' +
-        "</div>" +
-      "</div>" +
-    "</div>";
-  }
-
   function computeWeekStart(isoDate) {
     if (!isoDate || isoDate.length < 10) return "";
     var parts = isoDate.slice(0, 10).split("-");
     var d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
     if (isNaN(d.getTime())) return "";
-    var wd = d.getUTCDay(); // 0=Sun,1=Mon...
+    var wd = d.getUTCDay();
     var diff = wd === 0 ? 6 : (wd - 1);
     d.setUTCDate(d.getUTCDate() - diff);
     return d.toISOString().slice(0, 10);
   }
 
-  function renderToolbar() {
+  function renderTopPanel() {
     var names = traderNames();
     var cur = activeTraderId();
+    var cards = (subData && subData.cards) || {};
+    var p = cards.partner || {};
+    var m = cards.me || {};
+    var a = cards.all || {};
+    var acct = (subData && subData.account) || {};
+    var miVal = num(subData && subData.margin_interest && subData.margin_interest.net_usd) || 0;
+    var rec = (subData && subData.reconcile) || {};
+    var fm = (subData && subData.flex_meta) || {};
+    var curCard = cur === "me" ? m : (cur === "all" ? a : p);
+    var covShort = fm.coverage_to ? fm.coverage_to.slice(5) : "";
+    var recHtml = rec.has_gap
+      ? '<span class="sb-rec-warn">差额 ' + intSpan(rec.gap_usd, true, "", "当日券商已实现与本地记录差额") + '</span> <button type="button" class="dui-link" data-sb-sync-all>' + ((syncing || flexSyncing) ? "同步中..." : "同步") + "</button>"
+      : '<span class="sb-rec-ok" title="实时采集与券商当日盈亏已核平' + (fm.coverage_to ? " · Flex对账单至 " + esc(fm.coverage_to) : "") + '">对账平' + (covShort ? " · 单至" + esc(covShort) : "") + "</span>";
+    var allMainTip = "精确合计 " + fmtDec(a.net_pnl_usd, true) + " · 含融资利息净额 " + fmtDec((num(a.net_pnl_usd) || 0) + miVal, true);
+    var curTip = cur === "me"
+      ? ("精确交易盈亏 " + fmtDec(m.net_pnl_usd, true) + " · 融资利息 " + fmtDec(miVal, true))
+      : (cur === "all" ? allMainTip : "精确盈亏 " + fmtDec(p.net_pnl_usd, true));
+    var badgeTxt = (curCard.trade_count || 0) + (curCard.win_rate_pct != null ? " · " + curCard.win_rate_pct.toFixed(0) + "%" : "");
+
+    var extraStat = cur === "partner"
+      ? '<span class="dui-stat"><span class="dui-stat-lbl">待结</span><b class="dui-stat-val">' + intSpan(p.unsettled_usd, true, pnlCls(p.unsettled_usd), "精确待结") + "</b></span>" +
+        '<span class="dui-stat"><span class="dui-stat-lbl">合计</span><b class="dui-stat-val">' + intSpan(a.net_pnl_usd, true, pnlCls(a.net_pnl_usd), "精确合计", allMainTip) + "</b></span>"
+      : (cur === "me"
+        ? '<span class="dui-stat"><span class="dui-stat-lbl">融资</span><b class="dui-stat-val">' + intSpan(miVal, true, pnlCls(miVal), "精确融资利息") + "</b></span>" +
+          '<span class="dui-stat"><span class="dui-stat-lbl">合计</span><b class="dui-stat-val">' + intSpan(a.net_pnl_usd, true, pnlCls(a.net_pnl_usd), "精确合计", allMainTip) + "</b></span>"
+        : '<span class="dui-stat"><span class="dui-stat-lbl">净值</span><b class="dui-stat-val">' + intSpan(acct.net_liquidation_usd, false, "", "精确净值") + "</b></span>" +
+          '<span class="dui-stat"><span class="dui-stat-lbl">融资</span><b class="dui-stat-val">' + intSpan(miVal, true, pnlCls(miVal), "精确融资利息") + "</b></span>");
+
+    var row1 =
+      '<div class="dui-seg">' +
+        '<button type="button" class="' + (cur === "partner" ? "is-on" : "") + '" data-sb-trader="partner">' + esc(names.partner) + "</button>" +
+        '<button type="button" class="' + (cur === "me" ? "is-on" : "") + '" data-sb-trader="me">' + esc(names.me) + "</button>" +
+        '<button type="button" class="' + (cur === "all" ? "is-on" : "") + '" data-sb-trader="all">全部</button></div>' +
+      '<div class="dui-stats">' +
+        '<span class="dui-stat"><span class="dui-stat-lbl">' + (cur === "all" ? "合计" : "已实现") + '</span><b class="dui-stat-val">' + intSpan(curCard.net_pnl_usd, true, pnlCls(curCard.net_pnl_usd), "精确盈亏", curTip) + '</b><span class="dui-stat-badge">' + esc(badgeTxt) + "</span></span>" +
+        '<span class="dui-stat"><span class="dui-stat-lbl">浮盈</span><b class="dui-stat-val">' + intSpan(curCard.unrealized_pnl_usd, true, pnlCls(curCard.unrealized_pnl_usd), "精确浮盈") + "</b></span>" +
+        extraStat + '<span class="dui-stat num">' + recHtml + "</span></div>" +
+      '<div class="dui-spacer"><button type="button" class="dui-btn" data-sb-settle="partner">记结算</button><button type="button" class="dui-btn" data-sb-settle="me">结算记录</button><button type="button" class="dui-btn" data-sb-config>设置</button></div>';
+
     var sd = startDate || (subData && subData.start_date) || "";
     var ed = endDate || (subData && subData.end_date) || "";
     var coopStart = (subData && subData.config && subData.config.coop_start_date) || "2026-11-27";
@@ -268,11 +239,13 @@
       : (((subData && subData.open_lots) || []).length);
 
     var preset = "";
-    if (sd === coopStart && ed === cutoff) preset = "coop";
-    else if (sd === cutoff && ed === cutoff) preset = "latest";
-    else if (weekStart && sd === weekStart && ed === cutoff) preset = "week";
-    else if (monthStart && sd === monthStart && ed === cutoff) preset = "month";
-    else if (earliest && sd === earliest && ed === cutoff) preset = "all";
+    if (!customDateOpen) {
+      if (sd === coopStart && ed === cutoff) preset = "coop";
+      else if (sd === cutoff && ed === cutoff) preset = "latest";
+      else if (weekStart && sd === weekStart && ed === cutoff) preset = "week";
+      else if (monthStart && sd === monthStart && ed === cutoff) preset = "month";
+      else if (earliest && sd === earliest && ed === cutoff) preset = "all";
+    }
 
     var csvPath = activeTab === "fills"
       ? "/api/reports/fills.csv"
@@ -281,47 +254,73 @@
     if (symbolFilter) csvQs.push("symbol=" + encodeURIComponent(symbolFilter));
     var csvUrl = csvPath + "?" + csvQs.join("&");
 
+    var showCustom = customDateOpen || (!preset && !!sd);
     var dateControls = activeTab === "positions"
-      ? '<span class="lg-hdim">当前持仓</span>'
-      : '<div class="pr-seg">' +
-          '<button type="button" class="' + (preset === "coop" ? "on" : "") + '" data-sb-preset="coop">合作以来</button>' +
-          '<button type="button" class="' + (preset === "latest" ? "on" : "") + '" data-sb-preset="latest">最新日</button>' +
-          '<button type="button" class="' + (preset === "week" ? "on" : "") + '" data-sb-preset="week">本周</button>' +
-          '<button type="button" class="' + (preset === "month" ? "on" : "") + '" data-sb-preset="month">本月</button>' +
-          '<button type="button" class="' + (preset === "all" ? "on" : "") + '" data-sb-preset="all">全部</button>' +
+      ? ""
+      : '<div class="dui-seg">' +
+          '<button type="button" class="' + (preset === "coop" ? "is-on" : "") + '" data-sb-preset="coop">合作以来</button>' +
+          '<button type="button" class="' + (preset === "latest" ? "is-on" : "") + '" data-sb-preset="latest">最新日</button>' +
+          '<button type="button" class="' + (preset === "week" ? "is-on" : "") + '" data-sb-preset="week">本周</button>' +
+          '<button type="button" class="' + (preset === "month" ? "is-on" : "") + '" data-sb-preset="month">本月</button>' +
+          '<button type="button" class="' + (preset === "all" ? "is-on" : "") + '" data-sb-preset="all">全部</button>' +
+          '<button type="button" class="' + (showCustom ? "is-on" : "") + '" data-sb-preset="custom">自定义</button>' +
         "</div>" +
-        '<input type="date" class="pr-date num" data-sb-date="start" value="' + esc(sd) + '" title="起始美东交易日">' +
-        '<span class="lg-hdim">~</span>' +
-        '<input type="date" class="pr-date num" data-sb-date="end" value="' + esc(ed) + '" title="结束美东交易日">';
+        (showCustom
+          ? '<span class="dui-range-inline"><input type="date" class="dui-inp dui-inp-date" data-sb-date="start" value="' + esc(sd) + '" title="起始美东交易日"><span class="dui-muted">~</span><input type="date" class="dui-inp dui-inp-date" data-sb-date="end" value="' + esc(ed) + '" title="结束美东交易日"></span>'
+          : "");
+
+    var subInline = "";
+    if (activeTab === "best_time" && root.LedgerTimeView) {
+      var btV = root.LedgerTimeView.getView ? root.LedgerTimeView.getView() : "best_time";
+      var btB = root.LedgerTimeView.getBasis ? root.LedgerTimeView.getBasis() : "entry";
+      subInline =
+        '<div class="dui-seg">' +
+          '<button type="button" class="' + (btV === "best_time" ? "is-on" : "") + '" data-lt-view="best_time">时段</button>' +
+          '<button type="button" class="' + (btV === "pnl_rows" ? "is-on" : "") + '" data-lt-view="pnl_rows">明细</button>' +
+          '<button type="button" class="' + (btV === "by_symbol" ? "is-on" : "") + '" data-lt-view="by_symbol">按股</button>' +
+        "</div>" +
+        '<div class="dui-seg">' +
+          '<button type="button" class="' + (btB === "entry" ? "is-on" : "") + '" data-lt-basis="entry">入场</button>' +
+          '<button type="button" class="' + (btB === "exit" ? "is-on" : "") + '" data-lt-basis="exit">出场</button>' +
+        "</div>";
+    } else if (activeTab === "fills") {
+      subInline =
+        '<div class="dui-seg">' +
+          '<button type="button" class="' + (fillsQuick === "all" ? "is-on" : "") + '" data-sb-fquick="all">全部</button>' +
+          '<button type="button" class="' + (fillsQuick === "BOT" ? "is-on" : "") + '" data-sb-fquick="BOT">买入</button>' +
+          '<button type="button" class="' + (fillsQuick === "SLD" ? "is-on" : "") + '" data-sb-fquick="SLD">卖出</button>' +
+          '<button type="button" class="' + (fillsQuick === "pending" ? "is-on" : "") + '" data-sb-fquick="pending">待核</button>' +
+        "</div>";
+    }
 
     var symChip = symbolFilter
-      ? '<button type="button" class="sb-chip" data-sb-clear-sym title="清除股票筛选">' + esc(symbolFilter.toUpperCase()) + " ×</button>"
+      ? '<button type="button" class="dui-chip" data-sb-clear-sym title="清除股票筛选">' + esc(symbolFilter.toUpperCase()) + " ×</button>"
       : "";
 
-    return '<div class="sb-bar">' +
-      '<div class="pr-seg">' +
-        '<button type="button" class="' + (cur === "partner" ? "on" : "") + '" data-sb-trader="partner">' + esc(names.partner) + "</button>" +
-        '<button type="button" class="' + (cur === "me" ? "on" : "") + '" data-sb-trader="me">' + esc(names.me) + "</button>" +
-        '<button type="button" class="' + (cur === "all" ? "on" : "") + '" data-sb-trader="all">全部</button>' +
-      "</div>" +
-      '<div class="pr-seg" role="tablist">' +
-        '<button type="button" class="' + (activeTab === "pnl" ? "on" : "") + '" data-lg-tab="pnl">盈亏明细</button>' +
-        '<button type="button" class="' + (activeTab === "positions" ? "on" : "") + '" data-lg-tab="positions">当前持仓' + (openCount > 0 ? " " + openCount : "") + "</button>" +
-        '<button type="button" class="' + (activeTab === "attr" ? "on" : "") + '" data-lg-tab="attr">按股票汇总</button>' +
-        '<button type="button" class="' + (activeTab === "fills" ? "on" : "") + '" data-lg-tab="fills">成交记录</button>' +
-        '<button type="button" class="' + (activeTab === "best_time" ? "on" : "") + '" data-lg-tab="best_time">最佳时间</button>' +
-        '<button type="button" class="' + (activeTab === "nav" ? "on" : "") + '" data-lg-tab="nav">净值曲线</button>' +
-        '<button type="button" class="' + (activeTab === "daily" ? "on" : "") + '" data-lg-tab="daily">每日日报</button>' +
+    var row2 =
+      '<div class="dui-seg" role="tablist">' +
+        '<button type="button" class="' + (activeTab === "pnl" ? "is-on" : "") + '" data-lg-tab="pnl">盈亏明细</button>' +
+        '<button type="button" class="' + (activeTab === "positions" ? "is-on" : "") + '" data-lg-tab="positions">当前持仓' + (openCount > 0 ? " " + openCount : "") + "</button>" +
+        '<button type="button" class="' + (activeTab === "attr" ? "is-on" : "") + '" data-lg-tab="attr">按股票汇总</button>' +
+        '<button type="button" class="' + (activeTab === "fills" ? "is-on" : "") + '" data-lg-tab="fills">成交记录</button>' +
+        '<button type="button" class="' + (activeTab === "best_time" ? "is-on" : "") + '" data-lg-tab="best_time">最佳时间</button>' +
+        '<button type="button" class="' + (activeTab === "nav" ? "is-on" : "") + '" data-lg-tab="nav">净值曲线</button>' +
+        '<button type="button" class="' + (activeTab === "daily" ? "is-on" : "") + '" data-lg-tab="daily">每日日报</button>' +
       "</div>" +
       dateControls +
-      '<input type="search" class="pr-sym" data-sb-sym placeholder="代码/名称" value="' + esc(symbolFilter) + '">' +
+      '<input type="search" class="dui-inp dui-inp-sym" data-sb-sym placeholder="代码" value="' + esc(symbolFilter) + '">' +
       symChip +
-      '<span style="margin-left:auto;display:inline-flex;gap:6px;align-items:center">' +
-        '<button type="button" class="lg-wbtn" data-sb-sync title="从 IB Gateway 全量回放实时成交">' + (syncing ? "同步中..." : "同步实时") + "</button>" +
-        '<button type="button" class="lg-wbtn" data-sb-sync-flex title="拉取 IBKR Flex 对账单校验并补齐漏单">' + (flexSyncing ? "对账中..." : "同步对账单") + "</button>" +
-        '<a class="lg-wbtn" href="' + csvUrl + '" download>导出 CSV</a>' +
-      "</span>" +
-    "</div>";
+      subInline +
+      '<div class="dui-spacer">' +
+        '<button type="button" class="dui-btn" data-sb-sync title="从 IB Gateway 全量回放实时成交">' + (syncing ? "同步中..." : "同步实时") + "</button>" +
+        '<button type="button" class="dui-btn" data-sb-sync-flex title="拉取 IBKR Flex 对账单校验并补齐漏单">' + (flexSyncing ? "对账中..." : "同步对账单") + "</button>" +
+        '<a class="dui-btn" href="' + csvUrl + '" download>导出 CSV</a>' +
+      "</div>";
+
+    if (root.DeskUI && typeof root.DeskUI.topPanel === "function") {
+      return root.DeskUI.topPanel([row1, row2]);
+    }
+    return '<div class="dui-top"><div class="dui-top-row">' + row1 + '</div><div class="dui-top-row">' + row2 + "</div></div>";
   }
 
   function renderSourceBadge(fl) {
@@ -356,33 +355,15 @@
     var rawFills = (subData && subData.fills) || [];
     var fills = visibleFills();
     var names = traderNames();
-    var buys = rawFills.filter(function (f) { return f.side === "BOT"; }).length;
-    var sells = rawFills.length - buys;
-    var pendCount = rawFills.filter(function (f) { return !f.reconciled; }).length;
-    var fm = (subData && subData.flex_meta) || {};
-    var covTxt = fm.coverage_to ? (" · 对账单覆盖至 " + fm.coverage_to) : "";
-
     var selKeys = fills.filter(function (f) { return !!selectedOrderKeys[f.order_key]; });
     var allChecked = fills.length > 0 && selKeys.length === fills.length;
-
     var batchHtml = selKeys.length > 0
       ? '<span class="sb-batch-bar">已选 <b>' + selKeys.length + '</b> 单：' +
-          '<button type="button" class="lg-wbtn" data-sb-batch="partner">划归「' + esc(names.partner) + '」</button>' +
-          '<button type="button" class="lg-wbtn" data-sb-batch="me">划归「' + esc(names.me) + '」</button>' +
-          '<button type="button" class="lg-linkbtn" data-sb-batch-clear>取消</button>' +
-        "</span>"
+          '<button type="button" class="dui-btn" data-sb-batch="partner">划归「' + esc(names.partner) + '」</button>' +
+          '<button type="button" class="dui-btn" data-sb-batch="me">划归「' + esc(names.me) + '」</button>' +
+          '<button type="button" class="dui-link" data-sb-batch-clear>取消</button></span>'
       : "";
-
-    var subBar = '<div class="sb-subbar">' +
-      '<div class="pr-seg">' +
-        '<button type="button" class="' + (fillsQuick === "all" ? "on" : "") + '" data-sb-fquick="all">全部 ' + rawFills.length + "</button>" +
-        '<button type="button" class="' + (fillsQuick === "BOT" ? "on" : "") + '" data-sb-fquick="BOT">买入 ' + buys + "</button>" +
-        '<button type="button" class="' + (fillsQuick === "SLD" ? "on" : "") + '" data-sb-fquick="SLD">卖出 ' + sells + "</button>" +
-        '<button type="button" class="' + (fillsQuick === "pending" ? "on" : "") + '" data-sb-fquick="pending">待核对 ' + pendCount + "</button>" +
-      "</div>" +
-      batchHtml +
-      '<span class="lg-hdim num" style="margin-left:auto">实时收集 · Flex对账校验' + esc(covTxt) + "</span>" +
-    "</div>";
+    var subBar = selKeys.length > 0 ? '<div class="sb-subbar">' + batchHtml + "</div>" : "";
 
     var bodyRows = fills.length
       ? fills.map(function (fl) {
@@ -434,22 +415,7 @@
       net_pnl_usd: function (x) { return num(x.net_pnl_usd) || 0; }
     });
     var names = traderNames();
-    var wins = 0;
-    var losses = 0;
-    var totComm = 0;
-    var totPnl = 0;
-    rawRts.forEach(function (r) {
-      var p = num(r.net_pnl_usd) || 0;
-      if (p > 0.005) wins += 1;
-      else if (p < -0.005) losses += 1;
-      totComm -= Math.abs(num(r.comm_usd) || 0);
-      totPnl += p;
-    });
-
-    var subBar = '<div class="sb-subbar num">' +
-      '<span class="lg-hdim">共 ' + rawRts.length + " 笔平仓（盈利 " + wins + " · 亏损 " + losses + "） · 佣金合计 " + fmtDec(totComm, true) + '</span>' +
-      '<span style="margin-left:auto">区间已实现 <b>' + intSpan(totPnl, true, pnlCls(totPnl), "精确值") + "</b></span>" +
-    "</div>";
+    var subBar = "";
 
     var bodyRows = rts.length
       ? rts.map(function (rt) {
@@ -769,13 +735,23 @@
     if (activeTab === "nav") body = "";
     else if (activeTab === "daily") body = (root.DeskSystemHub && root.DeskSystemHub.renderDailyReportsTab) ? root.DeskSystemHub.renderDailyReportsTab(paint) : '<div class="lg-empty">暂无日报</div>';
     else if (activeTab === "fills") body = renderFillsTab();
-    else if (activeTab === "best_time") body = (root.LedgerTimeView && root.LedgerTimeView.renderHtml) ? root.LedgerTimeView.renderHtml(paint) : '<div class="lg-empty">暂无数据</div>';
+    else if (activeTab === "best_time") {
+      body = (root.LedgerTimeView && root.LedgerTimeView.renderHtml)
+        ? root.LedgerTimeView.renderHtml(paint, {
+            embedded: true,
+            trader: activeTraderId(),
+            start: startDate || (subData && subData.start_date) || "",
+            end: endDate || (subData && subData.end_date) || "",
+            symbol: symbolFilter
+          })
+        : '<div class="lg-empty">暂无数据</div>';
+    }
     else if (activeTab === "positions") body = renderPositionsTab();
     else if (activeTab === "attr") body = renderAttrTab();
     else body = renderDetailTab();
 
     var toastHtml = toastMsg ? '<div class="pr-toast">' + esc(toastMsg) + "</div>" : "";
-    host.innerHTML = renderCards() + renderToolbar() + (loading && !subData ? '<div class="lg-empty">加载中...</div>' : body) + renderModals() + toastHtml;
+    host.innerHTML = renderTopPanel() + (loading && !subData ? '<div class="lg-empty">加载中...</div>' : body) + renderModals() + toastHtml;
     if (activeTab === "attr" && root.DeskTable && root.DeskTable.bindHeaderInteractions && host.querySelector) {
       var attrThead = host.querySelector("#lg-attr-tbl thead");
       if (attrThead) root.DeskTable.bindHeaderInteractions(attrThead, { pageId: "ledger_attr", schema: LEDGER_ATTR_SCHEMA });
@@ -825,11 +801,18 @@
     paint();
   }
 
+  function _csrfHdr(extra) {
+    var h = Object.assign({}, extra || {});
+    var tok = (typeof window !== "undefined" && window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
+    if (tok) h["X-CSRF-Token"] = tok;
+    return h;
+  }
+
   function postAssign(payload, targetTid) {
     fetch("/api/reports/traders/assign", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: _csrfHdr({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload)
     })
       .then(function (r) { return r.json(); })
@@ -867,11 +850,11 @@
     syncing = true;
     flexSyncing = true;
     paint();
-    fetch("/api/ledger/sync-fills", { method: "POST", credentials: "same-origin" })
+    fetch("/api/ledger/sync-fills", { method: "POST", credentials: "same-origin", headers: _csrfHdr() })
       .catch(function () {})
       .then(function () {
         syncing = false;
-        return fetch("/api/ledger/sync-flex", { method: "POST", credentials: "same-origin" }).then(function (r) { return r.json(); });
+        return fetch("/api/ledger/sync-flex", { method: "POST", credentials: "same-origin", headers: _csrfHdr() }).then(function (r) { return r.json(); });
       })
       .then(function (res) {
         showToast(res && res.ok ? "实时与对账单均已同步" : "实时已同步，对账单暂未更新");
@@ -1038,7 +1021,10 @@
         if (syncing) return;
         syncing = true;
         paint();
-        fetch("/api/ledger/sync-fills", { method: "POST", credentials: "same-origin" }).finally(function () { syncing = false; showToast("已同步实时成交"); loadSubbook(); });
+        fetch("/api/ledger/sync-fills", { method: "POST", credentials: "same-origin", headers: _csrfHdr() })
+          .then(function (r) { showToast(r && r.ok ? "已同步实时成交" : "同步实时成交失败"); })
+          .catch(function () { showToast("同步实时成交失败"); })
+          .finally(function () { syncing = false; loadSubbook(); });
         return;
       }
 
@@ -1047,7 +1033,7 @@
         if (flexSyncing) return;
         flexSyncing = true;
         paint();
-        fetch("/api/ledger/sync-flex", { method: "POST", credentials: "same-origin" })
+        fetch("/api/ledger/sync-flex", { method: "POST", credentials: "same-origin", headers: _csrfHdr() })
           .then(function (r) { return r.json(); })
           .then(function (res) { showToast(res && res.ok ? "对账单同步完成" : ((res && res.error) || "对账单同步失败")); })
           .catch(function () { showToast("对账单同步失败"); })
@@ -1086,7 +1072,17 @@
       if (trBtn) { traderFilter = trBtn.getAttribute("data-sb-trader") || "partner"; loadSubbook(); return; }
 
       var preBtn = t.closest("[data-sb-preset]");
-      if (preBtn) { applyPreset(preBtn.getAttribute("data-sb-preset")); return; }
+      if (preBtn) {
+        var pk = preBtn.getAttribute("data-sb-preset");
+        if (pk === "custom") { customDateOpen = !customDateOpen; paint(); return; }
+        customDateOpen = false;
+        applyPreset(pk);
+        return;
+      }
+      var ltV = t.closest("[data-lt-view]");
+      if (ltV && root.LedgerTimeView && root.LedgerTimeView.setView) { root.LedgerTimeView.setView(ltV.getAttribute("data-lt-view") || "best_time", paint); paint(); return; }
+      var ltB = t.closest("[data-lt-basis]");
+      if (ltB && root.LedgerTimeView && root.LedgerTimeView.setBasis) { root.LedgerTimeView.setBasis(ltB.getAttribute("data-lt-basis") || "entry", paint); paint(); return; }
 
       var swRt = t.closest("[data-sb-switch-rt]");
       if (swRt) {
@@ -1106,7 +1102,7 @@
       }
 
       if (t.closest("[data-sb-cfg-save]") && configModal) {
-        fetch("/api/reports/traders/config", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(configModal) })
+        fetch("/api/reports/traders/config", { method: "PUT", credentials: "same-origin", headers: _csrfHdr({ "Content-Type": "application/json" }), body: JSON.stringify(configModal) })
           .then(function (r) { return r.json(); })
           .then(function (res) {
             if (res && res.ok) { closeAllModals(); showToast("设置已保存"); loadSubbook(); }
@@ -1117,7 +1113,7 @@
       }
 
       if (t.closest("[data-sb-st-add]") && settleModal) {
-        fetch("/api/reports/traders/settlements", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settleModal) })
+        fetch("/api/reports/traders/settlements", { method: "POST", credentials: "same-origin", headers: _csrfHdr({ "Content-Type": "application/json" }), body: JSON.stringify(settleModal) })
           .then(function (r) { return r.json(); })
           .then(function (res) {
             if (res && res.ok) { settleModal.amount_usd = ""; settleModal.note = ""; showToast("已记录结算"); loadSubbook(); }
@@ -1129,7 +1125,7 @@
 
       var stDel = t.closest("[data-sb-st-del]");
       if (stDel) {
-        fetch("/api/reports/traders/settlements/" + encodeURIComponent(stDel.getAttribute("data-sb-st-del")), { method: "DELETE", credentials: "same-origin" })
+        fetch("/api/reports/traders/settlements/" + encodeURIComponent(stDel.getAttribute("data-sb-st-del")), { method: "DELETE", credentials: "same-origin", headers: _csrfHdr() })
           .then(function () { loadSubbook(); }).catch(function () {});
       }
     });
@@ -1162,7 +1158,7 @@
       }
       if (t.hasAttribute("data-sb-sym-def")) {
         var sym = t.getAttribute("data-sb-sym-def");
-        fetch("/api/reports/traders/assign", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol_default: { symbol: sym, trader_id: t.value || "" } }) })
+        fetch("/api/reports/traders/assign", { method: "POST", credentials: "same-origin", headers: _csrfHdr({ "Content-Type": "application/json" }), body: JSON.stringify({ symbol_default: { symbol: sym, trader_id: t.value || "" } }) })
           .then(function () { showToast(sym + " 默认归属已更新"); loadSubbook(); }).catch(function () {});
         return;
       }

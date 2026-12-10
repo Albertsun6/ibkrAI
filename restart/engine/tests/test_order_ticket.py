@@ -420,13 +420,14 @@ def test_voice_routine_and_cancel_need_owner_confirmation(engine, fake, clock):
 def test_ticket_files_do_not_call_place_order():
     src = (ROOT / "src" / "ibkr_engine" / "order_ticket.py").read_text(encoding="utf-8")
     js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-ticket.js").read_text(encoding="utf-8")
+    opt_js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-ticket-opt.js").read_text(encoding="utf-8")
     modal_js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-modal.js").read_text(encoding="utf-8")
     hub_js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-hub.js").read_text(encoding="utf-8")
     css = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-ticket.css").read_text(encoding="utf-8")
     html = (ROOT / "src" / "ibkr_engine" / "web" / "templates" / "order_ticket.html").read_text(encoding="utf-8")
     assert "place" + "Order(" not in src
     assert "transmit = " + "True" not in src
-    for script in (js, modal_js, hub_js):
+    for script in (js, opt_js, modal_js, hub_js):
         assert "place" + "Order" not in script
     assert "确认提交" in modal_js
     assert "/api/order-ticket/commit" in modal_js
@@ -439,7 +440,7 @@ def test_ticket_files_do_not_call_place_order():
     assert "data-order-ticket" in html
     assert "disabled" in js
     assert 'class="oadd" disabled' not in js
-    assert 'data-o="addcond"' in js
+    assert 'data-o="addcond"' in (js + opt_js)
     assert "/api/voice-order/parse" in js
     assert "/api/options/chain" in js
     for label in ("价格", "涨跌幅", "成交量", "时间", "保证金"):
@@ -490,6 +491,11 @@ function makeEl(tag, attrs) {
       const parts = el._className.split(/\s+/).filter(Boolean);
       if (parts.indexOf(c) < 0) parts.push(c);
       el.className = parts.join(" ");
+    },
+    toggle(c, force) {
+      const has = this.contains(c);
+      if (force === undefined ? !has : !!force) this.add(c);
+      else this.remove(c);
     },
     remove(c) {
       el.className = el._className.split(/\s+/).filter((x) => x && x !== c).join(" ");
@@ -687,7 +693,7 @@ def _ticket_bundle() -> str:
     sdir = ROOT / "src" / "ibkr_engine" / "web" / "static"
     return "\n".join(
         (sdir / name).read_text(encoding="utf-8")
-        for name in ("desk-core.js", "order-modal.js", "order-hub.js", "order-ticket.js")
+        for name in ("desk-core.js", "order-ticket-opt.js", "order-modal.js", "order-hub.js", "order-ticket.js")
     )
 
 
@@ -882,6 +888,7 @@ global.fetch = (url, opts) => {
         chg: isNvda ? 2.5 : 1.75,
         pct: isNvda ? 1.81 : 0.93,
         position: isNvda ? { qty: 50, avg: 125, pnl: 775 } : { qty: 100, avg: 175, pnl: 1525 },
+        opt_quote: isNvda && u.indexOf("sec_type=OPT") >= 0 ? { bid: 5.4, ask: 5.6, last: 5.5, delta: 0.5 } : undefined,
         types: [
           { code: "LMT", label: "限价", enabled: true },
           { code: "OCA", label: "持仓止盈止损", enabled: true }
@@ -956,9 +963,10 @@ async function tick() { await new Promise((r) => setTimeout(r, 0)); }
   await tick();
   await tick();
   const ctxCalls = posts.filter((p) => p.url.indexOf("/api/order-ticket/context?symbol=NVDA") >= 0);
-  const chainCalls = posts.filter((p) => p.url.indexOf("/api/options/chain?symbol=NVDA") >= 0);
   if (!ctxCalls.length) throw new Error("voice cross-symbol did not fetch NVDA context");
-  if (!chainCalls.length) throw new Error("voice cross-symbol did not fetch NVDA option chain");
+  if (!ctxCalls.some((p) => p.url.indexOf("sec_type=OPT") >= 0 && p.url.indexOf("strike=140") >= 0)) {
+    throw new Error("voice cross-symbol did not pass OPT contract params to context: " + JSON.stringify(ctxCalls));
+  }
   const st = window.IbkrOrderTicket.get(root).getState();
   if (st.symbol !== "NVDA" || st.secType !== "OPT" || st.optBid !== 5.4) {
     throw new Error("voice cross-symbol state not synced: " + JSON.stringify(st));

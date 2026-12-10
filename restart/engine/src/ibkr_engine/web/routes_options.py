@@ -77,11 +77,19 @@ def register_options_routes(
 
     @router.post("/api/options/chain/release")
     async def api_options_chain_release(request: Request, owner: str = ""):
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        owner_val = str(owner or "").strip()
         parsed = await read_json_dict(request)
+        sec = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=False,
+            require_json=False,
+            body_token=str(parsed.get("csrf_token") or ""),
+            allow_during_upgrade=True,
+        )
+        if sec is not None:
+            return sec
+        owner_val = str(owner or "").strip()
         if parsed.get("owner") is not None:
             owner_val = str(parsed.get("owner") or "").strip()
         ws_hub = getattr(request.app.state, "ws_hub", None)

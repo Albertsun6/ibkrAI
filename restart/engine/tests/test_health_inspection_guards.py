@@ -1,0 +1,459 @@
+"""项目体检 Top 1 回归门禁：面板审计落库、异步路由非阻塞与 repo_pulse AST 精度守护。"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import json
+import time
+from pathlib import Path
+
+import httpx
+from fastapi.testclient import TestClient
+
+from ibkr_engine.order_preview import panel_csrf_token
+from ibkr_engine.web.app import create_app
+
+
+def _load_repo_pulse_module():
+    repo_root = Path(__file__).resolve().parents[3]
+    script = repo_root / ".agents" / "skills" / "project-optimize" / "scripts" / "repo_pulse.py"
+    spec = importlib.util.spec_from_file_location("repo_pulse_mod", script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_store_audit_accepts_dict_and_persists_heal_and_bookkeeping_audits(engine):
+    engine.start()
+    # 1) store.audit 传入 dict/list 须自动 JSON 序列化，不可抛 sqlite3.ProgrammingError
+    engine.store.audit("tester", "system_upgrade", detail={"trigger": "manual", "to_version": "1.13.0"}, ip="127.0.0.1")
+    rows = engine.store.list_audit(limit=20)
+    up_rows = [r for r in rows if r["action"] == "system_upgrade"]
+    assert up_rows, "system_upgrade 审计未落盘"
+    assert json.loads(up_rows[0]["detail"])["trigger"] == "manual"
+    assert up_rows[0]["ip"] == "127.0.0.1"
+
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+    headers = {
+        "Origin": "http://testserver",
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrf,
+    }
+
+    # 2) /api/diagnostics/api-health/heal 须真实落库 api_health_heal 审计且携带 ip
+    r_heal = client.post("/api/diagnostics/api-health/heal", json={"force_md": False}, headers=headers)
+    assert r_heal.status_code == 200
+    rows = engine.store.list_audit(limit=30)
+    heal_rows = [r for r in rows if r["action"] == "api_health_heal"]
+    assert heal_rows, "api_health_heal 审计被静默吞错丢失"
+    assert heal_rows[0]["ip"] != ""
+
+    # 3) routes_bookkeeping 写操作须调用真实 engine.store.audit 落库（非不存在的 record_panel_audit）
+    r_person = client.post("/api/bookkeeping/people", json={"name": "审计测试员", "role": "成员"}, headers=headers)
+    assert r_person.status_code == 200
+    pid = r_person.json()["person"]["id"]
+    r_entry = client.post(
+        "/api/bookkeeping/entries",
+        json={
+            "entry_date": "2026-12-10",
+            "kind": "expense",
+            "category": "数据费",
+            "person_id": pid,
+            "currency": "USD",
+            "raw_amount": 12.5,
+            "note": "audit-check",
+        },
+        headers=headers,
+    )
+    assert r_entry.status_code == 200
+    actions = {r["action"] for r in engine.store.list_audit(limit=50)}
+    assert "bookkeeping.person_add" in actions
+    assert "bookkeeping.entry_add" in actions
+
+
+def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
+    engine.start()
+    app = create_app(engine)
+    csrf = panel_csrf_token(engine)
+    headers = {
+        "Origin": "http://testserver",
+        "Sec-Fetch-Site": "same-origin",
+        "X-CSRF-Token": csrf,
+    }
+
+    def _slow_sync_flex(*_args, **_kwargs):
+        time.sleep(0.25)
+        return {"ok": True, "skipped": True}
+
+    def _slow_transcribe(_audio_bytes, *, content_type="audio/webm"):
+        time.sleep(0.25)
+        return {"ok": True, "text": "买100股NVDA", "content_type": content_type}
+
+    monkeypatch.setattr(engine, "sync_flex_now", _slow_sync_flex)
+    monkeypatch.setattr("ibkr_engine.voice_order.transcribe.transcribe_audio", _slow_transcribe)
+
+    async def _measure_max_loop_stall(coro_fn) -> float:
+        max_gap = 0.0
+        done = False
+
+        async def _heartbeat():
+            nonlocal max_gap
+            last = time.perf_counter()
+            while not done:
+                await asyncio.sleep(0.02)
+                now = time.perf_counter()
+                max_gap = max(max_gap, now - last)
+                last = now
+
+        hb = asyncio.create_task(_heartbeat())
+        await asyncio.sleep(0.01)
+        try:
+            await coro_fn()
+        finally:
+            done = True
+            await hb
+        return max_gap
+
+    async def _run_checks():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
+            gap_flex = await _measure_max_loop_stall(
+                lambda: ac.post(
+                    "/api/ledger/sync-flex",
+                    json={},
+                    headers={**headers, "Content-Type": "application/json"},
+                )
+            )
+            gap_stt = await _measure_max_loop_stall(
+                lambda: ac.post(
+                    "/api/voice-order/transcribe",
+                    content=b"fake-audio",
+                    headers={**headers, "Content-Type": "audio/webm"},
+                )
+            )
+        return gap_flex, gap_stt
+
+    gap_flex, gap_stt = asyncio.run(_run_checks())
+    assert gap_flex < 0.12, f"/api/ledger/sync-flex 阻塞主事件循环 {gap_flex:.3f}s"
+    assert gap_stt < 0.12, f"/api/voice-order/transcribe 阻塞主事件循环 {gap_stt:.3f}s"
+
+
+def test_repo_pulse_ast_false_positive_guards(tmp_path):
+    rp = _load_repo_pulse_module()
+
+    # 1) 平级 elif 链不虚增控制流嵌套深度
+    elif_src = (
+        "def f(x: int) -> int:\n"
+        "    if x == 1:\n        return 1\n"
+        + "".join(f"    elif x == {i}:\n        return {i}\n" for i in range(2, 12))
+        + "    return 0\n"
+    )
+    ast_info = rp.analyze_python_ast("pkg/sample.py", elif_src)
+    assert ast_info["deep_nested_funcs"] == [], f"平级 elif 被误判为深嵌套: {ast_info['deep_nested_funcs']}"
+
+    # 2) if TYPE_CHECKING 仅类型导入不计入运行时循环依赖图；from pkg import submod 不连包根 __init__.py
+    init_src = "from pkg import a\n"
+    a_src = (
+        "from typing import TYPE_CHECKING\n"
+        "if TYPE_CHECKING:\n"
+        "    from pkg import b\n"
+        "from pkg import b_mod\n"
+    )
+    b_src = "from pkg import a\n"
+    b_mod_src = "VAL = 1\n"
+    file_texts = {
+        "src/pkg/__init__.py": init_src,
+        "src/pkg/a.py": a_src,
+        "src/pkg/b.py": b_src,
+        "src/pkg/b_mod.py": b_mod_src,
+    }
+    py_infos = {rel: rp.analyze_python_ast(rel, txt) for rel, txt in file_texts.items()}
+    arch = rp.analyze_architecture(py_infos, file_texts)
+    assert arch["circular_dependencies_count"] == 0, f"误报循环依赖: {arch['circular_dependencies']}"
+
+    # 3) 测试函数调用同文件内含 assert 的 helper（如 _run_node）不误判为弱断言
+    test_src = (
+        "def _run_node(script: str) -> None:\n"
+        "    assert script != ''\n\n"
+        "def test_via_helper():\n"
+        "    _run_node('ok')\n"
+    )
+    test_health, _ = rp.analyze_test_health(
+        tmp_path,
+        ["tests/test_sample_helper.py"],
+        {"tests/test_sample_helper.py": test_src},
+        [],
+        [],
+    )
+    assert test_health["weak_test_candidates_count"] == 0, (
+        f"同文件断言 helper 被误判为弱断言: {test_health['weak_test_candidates']}"
+    )
+
+
+def test_ai_navigation_and_tier0_support_new_adr0019_routes(engine):
+    from ibkr_engine.ai_actions import validate_ui_route
+    from ibkr_engine.ai_tier0 import _NON_TICKER_WORDS, match_tier0_command
+
+    assert validate_ui_route("trades") == ("#trades", None)
+    assert validate_ui_route("bookkeeping") == ("#bookkeeping", None)
+    assert validate_ui_route("screener") == ("#screener", None)
+    assert validate_ui_route("returns", tab="best_time") == ("#returns?tab=best_time", None)
+    assert validate_ui_route("returns", tab="fills") == ("#returns?tab=fills", None)
+    assert validate_ui_route("ops") == ("#returns?tab=fills", None)
+    assert validate_ui_route("returns", tab="ops") == ("#returns?tab=fills", None)
+
+    for word in ("TRADES", "BOOKKEEPING", "SCREENER"):
+        assert word in _NON_TICKER_WORDS
+
+    cases = [
+        ("打开交易历史", "#trades"),
+        ("打开多人记账", "#bookkeeping"),
+        ("切到选股器", "#screener"),
+        ("打开最佳时间", "#returns?tab=best_time"),
+        ("#bookkeeping", "#bookkeeping"),
+    ]
+    for prompt, expected_route in cases:
+        m = match_tier0_command(prompt)
+        assert m is not None and m.tool_name == "ui_navigate", f"未命中 Tier-0 导航: {prompt}"
+        assert m.target == expected_route, f"{prompt} -> {m.target} (期望 {expected_route})"
+
+
+def test_snapshot_amend_counts_indexes_and_stamp_cache(engine):
+    from ibkr_engine.order_history_store import amend_counts_by_order
+
+    idx_names = {
+        r["name"]
+        for r in engine.store.conn.execute("SELECT name FROM sqlite_master WHERE type='index'").fetchall()
+    }
+    assert "idx_ocl_event_id" in idx_names
+    assert "idx_submit_action_oid" in idx_names
+
+    bp1, bo1 = amend_counts_by_order(engine.store.conn)
+    bp2, bo2 = amend_counts_by_order(engine.store.conn)
+    assert bp1 == bp2 == {} and bo1 == bo2 == {}
+
+    engine.store.conn.execute(
+        "INSERT INTO order_change_log(at, perm_id, client_id, ib_order_id, draft_id, symbol, event_type, field) "
+        "VALUES ('2026-12-10T10:00:00Z', 9001, 71, 501, 'd1', 'NVDA', 'amended', 'lmtPrice')"
+    )
+    engine.store.conn.execute(
+        "INSERT INTO order_change_log(at, perm_id, client_id, ib_order_id, draft_id, symbol, event_type, field) "
+        "VALUES ('2026-12-10T10:01:00Z', 0, 71, 502, 'd2', 'AAPL', 'amended', 'lmtPrice')"
+    )
+    engine.store.conn.commit()
+    bp3, bo3 = amend_counts_by_order(engine.store.conn)
+    assert bp3.get(9001) == 1
+    assert bo3.get(502) == 1
+
+
+def test_frontend_desk_ui_error_state_and_ime_esc_guards():
+    static = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static"
+    assert "errorBlock" in (static / "desk-ui.js").read_text(encoding="utf-8")
+    for fname in ("bookkeeping.js", "trades-history.js", "ledger-time.js"):
+        txt = (static / fname).read_text(encoding="utf-8")
+        assert "state.error" in txt, f"{fname} 缺少 state.error 错误态跟踪"
+        assert "U.errorBlock" in txt, f"{fname} 未复用公共组件 DeskUI.errorBlock"
+    wl_txt = (static / "watchlist.js").read_text(encoding="utf-8")
+    assert "event.isComposing || event.keyCode === 229" in wl_txt
+    css_txt = (static / "desk.css").read_text(encoding="utf-8")
+    assert ".lg-tbl th.num" in css_txt and ".lg-tbl td.num" in css_txt
+
+
+def test_top3_returns_and_screener_two_row_compact_top_panel():
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    assert node
+    static = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static"
+    script = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const staticDir = process.argv[1];
+const makeEl = (id) => ({
+  id,
+  innerHTML: "",
+  hidden: false,
+  value: "",
+  style: {},
+  _listeners: {},
+  addEventListener(ev, fn) { this._listeners[ev] = fn; },
+  querySelector() { return null; },
+  querySelectorAll() { return []; },
+});
+
+const hostLedger = makeEl("ledger-root");
+const histPanel = makeEl("history-panel");
+const scrEl = makeEl("scr");
+const els = { "ledger-root": hostLedger, "history-panel": histPanel, "scr": scrEl };
+
+const fakeSubbook = {
+  ok: true,
+  active_trader: "partner",
+  start_date: "2026-11-27",
+  end_date: "2026-12-10",
+  cutoff_date: "2026-12-10",
+  earliest_date: "2026-11-01",
+  config: { coop_start_date: "2026-11-27", partner_name: "合作", me_name: "我" },
+  account: { net_liquidation_usd: 125000, daily_pnl_usd: 1850 },
+  cards: {
+    partner: { trader_id: "partner", name: "合作", net_pnl_usd: 898.8, trade_count: 1, win_rate_pct: 100, unrealized_pnl_usd: 452.34, unsettled_usd: 898.8 },
+    me: { trader_id: "me", name: "我", net_pnl_usd: 497, trade_count: 1, win_rate_pct: 100, unrealized_pnl_usd: 0 },
+    all: { trader_id: "all", name: "账户合计", net_pnl_usd: 1395.8, trade_count: 2, win_rate_pct: 100, unrealized_pnl_usd: 452.34 },
+  },
+  margin_interest: { net_usd: -7 },
+  reconcile: { ok: true, has_gap: false, gap_usd: 0 },
+  round_trips: [],
+  open_lots: [],
+  fills: [],
+  by_symbol: [],
+  settlements: [],
+};
+
+const fakePnlTime = {
+  ok: true,
+  start_date: "2026-11-27",
+  end_date: "2026-12-10",
+  people: [{ id: "partner", name: "合作", active: true }, { id: "me", name: "我", active: true }],
+  summary: { gross_win_usd: 1200, gross_loss_usd: -300, fee_usd: 12.5, net_pnl_usd: 900, win_rate_pct: 66.7, closed_count: 3 },
+  pnl_rows: [],
+  by_symbol: [],
+  time_analytics: {
+    by_session: [{ id: "open_1h", label: "开盘", range_et: "09:30-10:30", closed_count: 2, win_rate_pct: 100, gross_win_usd: 1200, gross_loss_usd: 0, net_pnl_usd: 1200 }],
+    by_hour: [],
+    meta: { eligible_count: 3, excluded_no_time_count: 0, excluded_non_us_count: 0 }
+  }
+};
+
+const ctx = {
+  window: {},
+  location: { hash: "#returns" },
+  localStorage: { getItem: () => null, setItem: () => {} },
+  document: {
+    readyState: "complete",
+    getElementById: (id) => els[id] || null,
+    createElement: () => makeEl(""),
+    addEventListener: () => {},
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  },
+  fetch: (url) => Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve(url.indexOf("pnl-time") >= 0 ? fakePnlTime : fakeSubbook),
+  }),
+  setTimeout,
+  clearTimeout,
+  Promise, Number, String, Object, Math, Date, JSON, isFinite, encodeURIComponent, console,
+};
+ctx.window = ctx;
+ctx.globalThis = ctx;
+
+for (const fn of ["desk-core.js", "desk-ui.js", "ledger-time.js", "ledger.js", "desk-grid.js"]) {
+  vm.runInNewContext(fs.readFileSync(path.join(staticDir, fn), "utf-8"), ctx);
+}
+
+setTimeout(() => {
+  const countRows = (html) => (html.match(/class="dui-top-row"/g) || []).length;
+  // 1) #returns 常规 pnl 页签：严格 2 行顶栏，无旧三卡片
+  const pnlHtml = hostLedger.innerHTML;
+  if (countRows(pnlHtml) !== 2) throw new Error("returns pnl top rows != 2: " + countRows(pnlHtml));
+  if (pnlHtml.includes("sb-cards")) throw new Error("returns still renders legacy sb-cards");
+  for (const attr of ["data-sb-settle", "data-sb-config", "data-sb-sync", "data-sb-sync-flex"]) {
+    if (!pnlHtml.includes(attr)) throw new Error("returns missing control: " + attr);
+  }
+  if (pnlHtml.includes("USD") || pnlHtml.includes("$")) throw new Error("returns contains redundant currency");
+
+  // 2) #returns?tab=best_time：严格 2 行顶栏（消除双顶栏堆叠）
+  ctx.LedgerTimeView._state.data = fakePnlTime;
+  hostLedger._listeners.click({
+    target: { closest: (sel) => sel === "[data-lg-tab]" ? { getAttribute: () => "best_time" } : null },
+    stopPropagation: () => {},
+  });
+  const btHtml = hostLedger.innerHTML;
+  if (countRows(btHtml) !== 2) throw new Error("returns best_time top rows != 2 (double topbar!): " + countRows(btHtml));
+  if (!btHtml.includes("data-lt-basis")) throw new Error("returns best_time missing inline basis switch");
+
+  // 3) #screener 默认态：严格 2 行顶栏，默认收起 4x2 高级区间网格
+  const sState = { source: "picks", preset: 0, sectors: [], cap: ["100", ""], pe: ["", ""], dy: ["", ""], adr20: ["3", ""], ivr: ["", ""], spread: ["", "0.25"], rs: ["", ""], liq: ["6", ""], page: 0 };
+  const scrCtx = {
+    rows: [{ symbol: "NVDA", name: "英伟达", group: "半导体" }],
+    metrics: {}, quotes: {},
+    getScrState: () => sState,
+    getScreeningCfg: () => ({ min_mcap_yi_usd: 100, mega_mcap_yi_usd: 2000, min_adr20_pct: 3, max_spread_pct: 2.5, min_liquidity_score: 6 }),
+    derived: () => null, fmtNum: (v, d) => Number(v).toFixed(d), fmtPct: () => "--", fVol: () => "--", priceTone: () => "",
+  };
+  ctx.DeskGrid.renderScreener(scrCtx);
+  const scrHtml0 = scrEl.innerHTML;
+  if (countRows(scrHtml0) !== 2) throw new Error("screener default top rows != 2: " + countRows(scrHtml0));
+  if (scrHtml0.includes("dui-adv-grid")) throw new Error("screener should collapse adv grid by default");
+  if (!scrHtml0.includes('data-s="adv"')) throw new Error("screener missing adv toggle");
+
+  // 4) #screener 展开高级区间：渲染 4x2 网格且含全部 8 组 data-r
+  scrEl._advOpen = true;
+  ctx.DeskGrid.renderScreener(scrCtx);
+  const scrHtml1 = scrEl.innerHTML;
+  if (!scrHtml1.includes("dui-adv-grid")) throw new Error("screener adv grid not rendered when open");
+  for (const rk of ["cap", "adr20", "ivr", "spread", "rs", "liq", "pe", "dy"]) {
+    if (!scrHtml1.includes('data-r="' + rk + '"')) throw new Error("screener adv missing range: " + rk);
+  }
+  console.log("TOP3_OK");
+  process.exit(0);
+}, 50);
+"""
+    proc = subprocess.run([node, "-e", script, str(static)], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0 and "TOP3_OK" in (proc.stdout or ""), (proc.stdout or "") + (proc.stderr or "")
+
+
+def test_top4b_sendbeacon_body_token_and_upgrade_draining_guard(engine, monkeypatch):
+    from fastapi.testclient import TestClient
+    from ibkr_engine import auto_updater
+    from ibkr_engine.order_preview import panel_csrf_token
+    from ibkr_engine.web.app import create_app
+
+    engine.start()
+    client = TestClient(create_app(engine))
+    tok = panel_csrf_token(engine)
+    same_origin = {"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"}
+
+    # 1) sendBeacon 离页释放携带 Origin + JSON body csrf_token（无 X-CSRF-Token 头）应放行 200
+    for path, payload in (
+        ("/api/picks/presence", {"active": False, "symbols": [], "indices": False, "csrf_token": tok}),
+        ("/api/watchlist/presence", {"active": False, "csrf_token": tok}),
+        ("/api/options/chain/release", {"owner": "tab1_chain_tab", "csrf_token": tok}),
+    ):
+        r_ok = client.post(path, json=payload, headers=same_origin)
+        assert r_ok.status_code == 200, f"sendBeacon body_token 应放行: {path} -> {r_ok.status_code} {r_ok.text}"
+        r_bad = client.post(path, json={**payload, "csrf_token": "wrong-tok"}, headers=same_origin)
+        assert r_bad.status_code == 403, f"错误 body_token 应 403: {path}"
+
+    # 2) 升级排空期间：普通写路由与新增订阅 presence 返回 503；纯释放路由返回 200
+    monkeypatch.setattr(auto_updater, "is_upgrade_draining", lambda: True)
+    hdr_csrf = {**same_origin, "X-CSRF-Token": tok}
+
+    r_wl = client.post("/api/watchlist/toggle", json={"symbol": "AAPL"}, headers=hdr_csrf)
+    assert r_wl.status_code == 503 and r_wl.json().get("upgrading") is True
+    r_sync = client.post("/api/ledger/sync-fills", headers=hdr_csrf)
+    assert r_sync.status_code == 503
+    # picks/presence 新增订阅（active=True 或带 symbols/indices）在排空期应拦截 503
+    r_sub = client.post("/api/picks/presence", json={"active": False, "symbols": ["NVDA"], "indices": True, "csrf_token": tok}, headers=same_origin)
+    assert r_sub.status_code == 503
+
+    # 纯离页释放路由在排空期应放行 200
+    r_rel1 = client.post("/api/picks/presence", json={"active": False, "symbols": [], "indices": False, "csrf_token": tok}, headers=same_origin)
+    assert r_rel1.status_code == 200
+    r_rel2 = client.post("/api/watchlist/presence", json={"active": False, "csrf_token": tok}, headers=same_origin)
+    assert r_rel2.status_code == 200
+    r_rel3 = client.delete("/api/stock/watch?symbol=AAPL", headers=hdr_csrf)
+    assert r_rel3.status_code == 200
+    r_rel4 = client.post("/api/options/chain/release", json={"owner": "tab1_chain_tab", "csrf_token": tok}, headers=same_origin)
+    assert r_rel4.status_code == 200
+
+
+
