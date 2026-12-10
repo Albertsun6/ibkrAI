@@ -10,6 +10,17 @@
 
 
 
+
+## [1.15.1] - 2026-12-10
+
+### Added
+- 为 `restart/engine/config/stock_dossiers.json` 中 20 只高权重核心标的（8 只既有实盘持仓/自选深度刷新 + 12 只实盘高频成交与主池 Top 10 全新建档：`MU`、`NOK`、`INTC`、`TSM`、`SKHY`、`NBIS`、`AMD`、`BE`、`DELL`、`AVGO`、`IONQ`、`GEV`）补齐定性多空客观事实（`≥3v3`）、胜负观察指标与 `2026-12` 至 `2027-05` 前瞻事件日历（含 `SNDK` `FY2027 Q1`、`NVDA` `FY2027 Q3`、`SPCX` `2026 Q3`、`IBKR` `2026 Q3/Q2` 最新 SEC XBRL 财务值及 `MU 2026-12-17` 已确认财报排雷）。
+- 在 `restart/engine/tests/test_sec_edgar_dossier.py` 新增 20 只核心高权重档案完整性、全池 47 只 `period_end` 降序、`SNDK` 原始拆股前 EPS 防重复除权、`NOK`/`SKHY` 币种与 XBRL 提示承载及 `MU` 固定基准日 `urgent` 窗口回归门禁。
+
+### Fixed
+- 将金融企业专用总净营收标签 `RevenuesNetOfInterestExpense` 提至 `sec_edgar_dossier.py` `REVENUE_TAGS` 首位，防止 `IBKR` 刷新时被窄口径非利息收入冲刷。
+- `sec_edgar_dossier.py` 新增 `_merge_curated_periods` 按 `(period_end, is_annual)` 逐期无损合并，修复 `merge_dossier(..., refresh_periods=True)` 整表替换导致人工拆股批注与招股书历史基准年丢失的问题。
+
 ## [1.15.0] - 2026-12-10
 
 ### Added

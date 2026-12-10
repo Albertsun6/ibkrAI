@@ -29,11 +29,11 @@ SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 COMPANYFACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
 
 REVENUE_TAGS = (
+    "RevenuesNetOfInterestExpense",
     "RevenueFromContractWithCustomerExcludingAssessedTax",
     "Revenues",
     "SalesRevenueNet",
     "RevenueFromContractWithCustomerIncludingAssessedTax",
-    "RevenuesNetOfInterestExpense",
 )
 GROSS_PROFIT_TAGS = ("GrossProfit",)
 OP_INCOME_TAGS = ("OperatingIncomeLoss",)
@@ -652,6 +652,88 @@ def _merge_last_filing(
     return generated_lf, True
 
 
+def _is_auto_quality_note(note: Any) -> bool:
+    """判断财务期批注是否为空或自动生成的 SEC 模板说明（而非人工精修批注）。"""
+    text = str(note or "").strip()
+    return (not text) or text.startswith("SEC ")
+
+
+def _period_merge_key(period_row: dict[str, Any]) -> tuple[str, bool]:
+    """生成 (period_end, is_annual) 复合键，避免同报告期末的单季与全年行互相覆盖。"""
+    end = str(period_row.get("period_end") or "").strip()
+    label = str(period_row.get("period") or "")
+    form = str(period_row.get("form") or "").upper()
+    is_annual = ("全年" in label) or form.startswith(("10-K", "20-F", "40-F"))
+    return end, is_annual
+
+
+def _is_protected_curated_period(period_row: dict[str, Any]) -> bool:
+    """判断既有手工期次是否属于招股书基准期或带有人工精修批注的受保护期次。"""
+    form = str(period_row.get("form") or "").upper()
+    if any(tok in form for tok in ("424B4", "S-1", "F-1")):
+        return True
+    return not _is_auto_quality_note(period_row.get("quality_note_zh"))
+
+
+def _merge_curated_periods(
+    ex_periods: list[dict[str, Any]],
+    gen_periods: list[dict[str, Any]],
+    *,
+    max_keep: int = 5,
+) -> list[dict[str, Any]]:
+    """对已人工校准标的按 (period_end, is_annual) 逐期无损合并，保留手工批注与招股书基准期。"""
+    ex_by_key: dict[tuple[str, bool], dict[str, Any]] = {}
+    for ep in ex_periods:
+        if isinstance(ep, dict):
+            ex_by_key[_period_merge_key(ep)] = ep
+
+    merged_map: dict[tuple[str, bool], dict[str, Any]] = {}
+    for gp in gen_periods:
+        if not isinstance(gp, dict):
+            continue
+        key = _period_merge_key(gp)
+        ep = ex_by_key.get(key)
+        if ep is None:
+            merged_map[key] = json.loads(json.dumps(gp, ensure_ascii=False))
+            continue
+        row = json.loads(json.dumps(gp, ensure_ascii=False))
+        # 若自动提取某字段为空而既有手工记录有值，则保留手工值
+        for k, v in ep.items():
+            if row.get(k) is None and v is not None:
+                row[k] = v
+        # 保护人工精修批注及手工期间标签
+        if not _is_auto_quality_note(ep.get("quality_note_zh")):
+            row["quality_note_zh"] = ep["quality_note_zh"]
+            if ep.get("period"):
+                row["period"] = ep["period"]
+        merged_map[key] = row
+
+    # 保留既有独有期次（如招股书 2025 全年基准期、或总期数未超上限的历史对比期）
+    for key, ep in ex_by_key.items():
+        if key not in merged_map:
+            if _is_protected_curated_period(ep) or len(merged_map) < max_keep:
+                merged_map[key] = json.loads(json.dumps(ep, ensure_ascii=False))
+
+    combined = sorted(
+        merged_map.values(),
+        key=lambda p: (
+            str(p.get("period_end") or ""),
+            0 if _period_merge_key(p)[1] else 1,
+        ),
+        reverse=True,
+    )
+    if len(combined) <= max_keep:
+        return combined
+
+    # 超出上限时优先保留全部受保护期次，再按最新期末补齐至 max_keep
+    protected_keys = {_period_merge_key(p) for p in combined if _is_protected_curated_period(p)}
+    kept: list[dict[str, Any]] = []
+    for p in combined:
+        if _period_merge_key(p) in protected_keys or len(kept) < max_keep:
+            kept.append(p)
+    return kept
+
+
 def merge_dossier(
     existing: dict[str, Any] | None,
     generated: dict[str, Any],
@@ -681,20 +763,41 @@ def merge_dossier(
 
     gen_periods = generated.get("periods") or []
     ex_periods = merged.get("periods") or []
-    allow_period_replace = bool(gen_periods and (refresh_periods or not ex_periods))
-    if allow_period_replace and is_curated and ex_periods:
-        ex_max_end = max(str(p.get("period_end") or "") for p in ex_periods if isinstance(p, dict))
-        gen_max_end = max(str(p.get("period_end") or "") for p in gen_periods if isinstance(p, dict))
-        if gen_max_end < ex_max_end or (gen_max_end == ex_max_end and len(gen_periods) < len(ex_periods)):
-            allow_period_replace = False
-    if allow_period_replace:
-        merged["periods"] = gen_periods
-        changed = True
+    ex_max_end = max((str(p.get("period_end") or "") for p in ex_periods if isinstance(p, dict)), default="")
+    gen_max_end = max((str(p.get("period_end") or "") for p in gen_periods if isinstance(p, dict)), default="")
+    periods_updated = False
 
-    if generated.get("annualized_revenue_usd") is not None and (
-        (refresh_periods and (allow_period_replace or not is_curated))
-        or merged.get("annualized_revenue_usd") is None
-    ):
+    if gen_periods and (refresh_periods or not ex_periods):
+        if is_curated and ex_periods:
+            if gen_max_end >= ex_max_end:
+                merged_periods = _merge_curated_periods(ex_periods, gen_periods)
+                if merged_periods != ex_periods:
+                    merged["periods"] = merged_periods
+                    changed = True
+                    periods_updated = True
+        else:
+            merged["periods"] = gen_periods
+            changed = True
+            periods_updated = True
+
+    ex_ann_basis = str(merged.get("annualized_revenue_basis_zh") or "")
+    allow_ann_update = (
+        generated.get("annualized_revenue_usd") is not None
+        and (
+            merged.get("annualized_revenue_usd") is None
+            or (
+                refresh_periods
+                and (
+                    not is_curated
+                    or (
+                        periods_updated
+                        and (gen_max_end > ex_max_end or ex_ann_basis.startswith("按最新 "))
+                    )
+                )
+            )
+        )
+    )
+    if allow_ann_update:
         merged["annualized_revenue_usd"] = generated.get("annualized_revenue_usd")
         merged["annualized_revenue_basis_zh"] = generated.get("annualized_revenue_basis_zh") or ""
         changed = True

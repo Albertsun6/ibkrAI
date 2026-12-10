@@ -6,7 +6,7 @@
       "symbol": "ANT",
       "archetype": "frontier_growth",
       "archetype_zh": "前沿高成长 · 超新股",
-      "updated_at": "2026-12-02",
+      "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": "2026-11-19",
         "ipo_price": 83.0,
@@ -96,19 +96,19 @@
       "events": [
         {
           "date": "2026-11-19",
-          "title": "纳斯达克挂牌上市（IPO 发行价 83.00 美元）",
+          "title": "纳斯达克挂牌上市（IPO 发行价 83.00 美元 · 已落地）",
           "kind": "ipo",
           "impact_zh": "已落地；上市首阶段未满 63 个交易日，均线与长周期涨幅以较发行价表现为准"
         },
         {
           "date": "2027-02-25",
-          "title": "预计上市后首份定期财报窗口（2026 Q4 / 全年）",
+          "title": "上市后首份定期财报披露（2026 Q4 / 全年 · 预计窗口）",
           "kind": "earnings_est",
-          "impact_zh": "首次检验 IPO 后单季 ARR 增速、毛利率与推理算力摊销真实水平（日期为预估窗）"
+          "impact_zh": "首次检验 IPO 后单季 ARR 增速、毛利率与推理算力摊销真实水平"
         },
         {
           "date": "2027-05-18",
-          "title": "IPO 180 天禁售期（Lock-up）预计届满",
+          "title": "IPO 180 天禁售期（Lock-up）届满（按招股书条款计算）",
           "kind": "lockup",
           "impact_zh": "早期股东、员工与战略方解禁流通窗口，需提前跟踪潜在供给释放"
         }
@@ -145,7 +145,7 @@
       "symbol": "SPCX",
       "archetype": "frontier_growth",
       "archetype_zh": "多业务平台 · 次新巨头",
-      "updated_at": "2026-12-02",
+      "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": "2026-06-12",
         "ipo_price": 135.0,
@@ -156,24 +156,39 @@
       "last_filing": {
         "form": "10-Q",
         "period_end": "2026-09-30",
-        "filed": "2026-10-30",
+        "filed": "2026-10-22",
+        "accession": "0001628280-26-066880",
         "url": "https://www.sec.gov/edgar/browse/?CIK=0001181412",
-        "note_zh": "已披露 2026 Q2 及 Q3 10-Q，尚未提交上市后首份年度 10-K"
+        "note_zh": "已披露 2026 Q2 及 Q3 Form 10-Q，尚未提交上市后首份年度 10-K"
       },
       "periods": [
+        {
+          "period": "2026 Q3",
+          "period_end": "2026-09-30",
+          "form": "10-Q",
+          "revenue_usd": 14575000000,
+          "revenue_yoy_pct": 161.4,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": 2791000000,
+          "net_income_usd": 4404000000,
+          "fcf_usd": null,
+          "eps_diluted": 0.35,
+          "quality_note_zh": "SEC 10-Q（2026-07-01 至 2026-09-30，申报日 2026-10-22），单季营收同比 +161.4% 且实现单季经营与净利润转正"
+        },
         {
           "period": "2026 Q2",
           "period_end": "2026-06-30",
           "form": "10-Q",
-          "revenue_usd": 7810000000,
-          "revenue_yoy_pct": 92.0,
+          "revenue_usd": 7814000000,
+          "revenue_yoy_pct": 91.9,
           "revenue_qoq_pct": null,
           "gross_margin_pct": null,
-          "operating_income_usd": null,
-          "net_income_usd": null,
+          "operating_income_usd": -143000000,
+          "net_income_usd": -541000000,
           "fcf_usd": null,
-          "eps_diluted": null,
-          "quality_note_zh": "上市后首份 10-Q（2026-08-04 提交），单季营收同比增 92%；Q3 10-Q 细项可按需拉取补全"
+          "eps_diluted": -0.09,
+          "quality_note_zh": "上市后首份 10-Q（2026-08-04 提交），单季营收同比 +91.9%"
         },
         {
           "period": "2025 全年",
@@ -190,8 +205,8 @@
           "quality_note_zh": "招股书披露三大分部收入合计 186.8 亿美元（连接 113.9 亿 + 航天 40.9 亿 + AI 32.0 亿）"
         }
       ],
-      "annualized_revenue_usd": 31240000000,
-      "annualized_revenue_basis_zh": "按已核实 2026 Q2 单季营收 78.1 亿美元×4 保守折算年化（约 312.4 亿美元）",
+      "annualized_revenue_usd": 58300000000,
+      "annualized_revenue_basis_zh": "按 2026 Q3 Form 10-Q 单季营收 145.75 亿美元×4 线性折算年化（约 583.0 亿美元）",
       "segments": [
         {
           "name": "连接（Connectivity · Starlink 宽带与手机直连）",
@@ -225,50 +240,50 @@
       "events": [
         {
           "date": "2026-12-09",
-          "title": "IPO 180 天禁售期（Lock-up）届满窗口",
+          "title": "IPO 180 天禁售期（Lock-up）届满（已过解禁日 · 进入流通消化期）",
           "kind": "lockup",
-          "impact_zh": "自 2026-06-12 上市满 180 天，近期最关键的筹码供给与波动率事件窗口"
+          "impact_zh": "自 2026-06-12 上市满 180 天已于 12-09 到期，短期须跟踪内部人与早期机构解禁后的换手承接情况"
         },
         {
           "date": "2027-02-28",
-          "title": "上市后首份年度报告（2026 10-K）预计窗口",
+          "title": "上市后首份年度报告（FY2026 10-K）披露（预计窗口）",
           "kind": "earnings_est",
-          "impact_zh": "将首次完整披露合并 xAI 后的全年经审计三表与分部利润率"
+          "impact_zh": "将首次完整披露合并 xAI 后的全年经审计三表、分部利润率与资本开支明细"
         }
       ],
       "watch_metrics": [
         {
-          "metric": "12 月上中旬 180 天禁售解禁换手率与承接强度",
-          "current_zh": "2026-06-12 发行价 135.00 美元，距满 180 天仅约 1 周",
-          "why_zh": "次新巨头解禁前后常出现阶段性流动性冲击与期权隐含波动率抬升"
+          "metric": "180 天禁售解禁后换手率与筹码承接强度",
+          "current_zh": "2026-12-09 刚满 180 天禁售期（2026-06-12 发行价 135.00 美元）",
+          "why_zh": "次新巨头解禁后数周常伴随阶段性供给释放与期权隐含波动率抬升"
         },
         {
-          "metric": "Starlink 订阅净增 vs xAI 资本开支强度",
+          "metric": "单季营收爆发与单季盈利持续性",
+          "current_zh": "2026 Q3 营收 145.75 亿美元（同比 +161.4%），单季净利转正至 44.04 亿美元",
+          "why_zh": "验证 Q3 扭亏为盈是否由 Starlink 与 AI 双引擎经营杠杆持续驱动，而非一次性非经营收益"
+        },
+        {
+          "metric": "Starlink 订阅净增 vs xAI / Starship 资本开支强度",
           "current_zh": "2025 年连接分部占总收入 61.0%（113.9 亿美元）",
           "why_zh": "决定合并自由现金流能否在支撑 AI 算力扩张的同时维持正值"
-        },
-        {
-          "metric": "单季营收同比增速斜率",
-          "current_zh": "2026 Q2 营收 78.1 亿美元（同比 +92%）",
-          "why_zh": "高估值溢价依赖连接与 AI 双引擎维持高速增长"
         }
       ],
       "bull_facts": [
-        "全球唯一兼具低成本可回收火箭运力、约 9,600 颗低轨通信星座与前沿大模型（xAI）的垂直一体化平台，商业壁垒极深",
-        "Starlink 已跨越规模化盈亏平衡成为高粘性订阅现金牛，2026 Q2 合并收入同比高增 92% 至 78.1 亿美元",
+        "全球唯一兼具低成本可回收火箭运力、低轨通信星座与前沿大模型（xAI）的垂直一体化平台，商业壁垒极深",
+        "SEC 10-Q 显示 2026 Q3 营收跃升至 145.75 亿美元（同比 +161.4%），营业利润 27.91 亿美元、净利润 44.04 亿美元实现单季扭亏为盈",
         "上市不足一月即被纳入纳斯达克 100 指数，被动指数基金与机构配置底仓深厚"
       ],
       "bear_facts": [
-        "2026-06-12 IPO 后的 180 天禁售期即将在 12 月 9 日左右到期，内部人与早期机构解禁带来直接短期供给压力",
-        "并入 xAI 后算力集群资本开支巨大，叠加 Starship 研发投入，拉低合并报表短期利润率透明度",
-        "上市仅半年，多只 2 倍杠杆做多/做空单股 ETF（SPCU/SPAL/SPCQ 等）放大了日内助涨助跌波动"
+        "2026-12-09 刚届满 IPO 后 180 天禁售期，内部人与早期机构解禁筹码短期可能带来直接供给与波动压力",
+        "并入 xAI 后算力集群资本开支巨大，叠加 Starship 研发投入，全年经审计自由现金流与分部盈利透明度仍待首份 10-K 验证",
+        "上市仅半年，多只 2 倍杠杆单股 ETF 放大了日内助涨助跌波动"
       ]
     },
     "SNDK": {
       "symbol": "SNDK",
       "archetype": "cyclical_semi",
       "archetype_zh": "强周期存储芯片 · 分拆+拆股",
-      "updated_at": "2026-12-02",
+      "updated_at": "2026-12-10",
       "corporate_actions": {
         "spin_off_date": "2025-02-21",
         "ipo_date": "2025-02-24",
@@ -293,33 +308,47 @@
           "period": "FY2027 Q1",
           "period_end": "2026-10-02",
           "form": "10-Q",
-          "revenue_usd": null,
-          "revenue_yoy_pct": null,
+          "revenue_usd": 11031000000,
+          "revenue_yoy_pct": 377.9,
           "revenue_qoq_pct": null,
-          "gross_margin_pct": null,
-          "operating_income_usd": null,
-          "net_income_usd": null,
-          "fcf_usd": null,
-          "eps_diluted": null,
-          "quality_note_zh": "2026-10-30 披露（截至 2026-10-02）；注意原文股本与 EPS 为 11-20 1 拆 8 拆股前口径，跨源对比须乘除 8 倍校准"
+          "gross_margin_pct": 85.0,
+          "operating_income_usd": 8780000000,
+          "net_income_usd": 8101000000,
+          "fcf_usd": 6309000000,
+          "eps_diluted": 52.6,
+          "quality_note_zh": "2026-10-30 披露（截至 2026-10-02）；注意原文股本与稀释 EPS（$52.60）为 11-20 1 拆 8 拆股前口径，拆股后等价单季 EPS 约 $6.58，跨源对比须乘除 8 倍校准"
         },
         {
           "period": "FY2026 全年",
           "period_end": "2026-07-03",
           "form": "10-K",
-          "revenue_usd": 20250000000,
-          "revenue_yoy_pct": null,
+          "revenue_usd": 20248000000,
+          "revenue_yoy_pct": 175.3,
           "revenue_qoq_pct": null,
-          "gross_margin_pct": null,
-          "operating_income_usd": null,
-          "net_income_usd": null,
-          "fcf_usd": null,
-          "eps_diluted": null,
-          "quality_note_zh": "分拆后首个完整财年 10-K（2026-08-17 提交），全年营收 202.5 亿美元"
+          "gross_margin_pct": 71.5,
+          "operating_income_usd": 12389000000,
+          "net_income_usd": 11433000000,
+          "fcf_usd": 11494000000,
+          "eps_diluted": 73.76,
+          "quality_note_zh": "分拆后首个完整财年 10-K（2026-08-17 提交），全年营收 202.48 亿美元、自由现金流 114.94 亿美元（每股指标为 11-20 拆股前口径）"
+        },
+        {
+          "period": "FY2025 全年",
+          "period_end": "2025-06-27",
+          "form": "10-K",
+          "revenue_usd": 7355000000,
+          "revenue_yoy_pct": 10.4,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 30.1,
+          "operating_income_usd": -1377000000,
+          "net_income_usd": -1641000000,
+          "fcf_usd": -120000000,
+          "eps_diluted": -11.32,
+          "quality_note_zh": "SEC 10-K 比较基数期（存储周期谷底亏损期，毛利率 30.1%）"
         }
       ],
-      "annualized_revenue_usd": 20250000000,
-      "annualized_revenue_basis_zh": "按 2026 财年 10-K 全年营收 202.5 亿美元计",
+      "annualized_revenue_usd": 20248000000,
+      "annualized_revenue_basis_zh": "按 FY2026 Form 10-K 全年经审计营收 202.48 亿美元计（FY2027 Q1 单季营收已达 110.31 亿美元）",
       "segments": [
         {
           "name": "边缘端（Edge · 移动与 PC 嵌入式存储）",
@@ -358,26 +387,32 @@
       "events": [
         {
           "date": "2026-11-20",
-          "title": "1 拆 8 正向拆股生效交易",
+          "title": "1 拆 8 正向拆股生效交易（已落地）",
           "kind": "split",
           "impact_zh": "已生效；降低单股面值提升散户与期权链流动性，注意核对第三方数据源是否已完成股本复权"
         },
         {
+          "date": "2026-12-17",
+          "title": "存储同行美光（MU）FY2027 Q1 财报发布（已确认 · 行业景气联动排雷）",
+          "kind": "sector_catalyst",
+          "impact_zh": "美东盘后发布；美光对企业级 NAND 供需、资本开支与毛利率指引将直接映射 SNDK 周期景气预期"
+        },
+        {
           "date": "2027-01-29",
-          "title": "FY2027 Q2 财报预计披露窗口",
+          "title": "FY2027 Q2 财报披露（预计窗口）",
           "kind": "earnings_est",
-          "impact_zh": "拆股后首份季报，重点验证企业级 SSD 占比提升与 NAND 合约价环比走势"
+          "impact_zh": "拆股后首份季报，重点验证 85.0% 超高毛利率可持续性、企业级 SSD 占比提升与 NAND 合约价环比走势"
         }
       ],
       "watch_metrics": [
         {
           "metric": "季度毛利率环比（QoQ）与 NAND 合约价拐点",
-          "current_zh": "强周期存储核心先行指标（优于滞后的静态 TTM 市盈率）",
-          "why_zh": "存储股在周期顶点 PE 最低、周期谷底 PE 最高或亏损，看毛利率环比与存货周转才能避开周期陷阱"
+          "current_zh": "FY2027 Q1 毛利率 85.0%（FY2026 全年 71.5%，FY2025 仅 30.1%）",
+          "why_zh": "存储股在周期顶点 PE 最低、毛利率最高，须紧盯毛利率环比与存货周转以防范高基数均值回归"
         },
         {
-          "metric": "数据中心企业级 SSD 收入占比",
-          "current_zh": "FY2026 约占 25%（约 50.6 亿美元）",
+          "metric": "数据中心企业级 SSD 收入占比与单季自由现金流",
+          "current_zh": "FY2026 数据中心占比约 25%；FY2027 Q1 单季 FCF 63.09 亿美元",
           "why_zh": "AI 数据中心高容量 eSSD 占比越高，盈利中枢越能摆脱传统消费存储剧烈波动"
         },
         {
@@ -387,21 +422,21 @@
         }
       ],
       "bull_facts": [
-        "自西部数据分拆后轻装上阵，FY2026 全年营收达 202.5 亿美元，数据中心企业级 SSD 占比已达四分之一并受益于 AI 存储扩容",
-        "董事会批准高达 140 亿美元股票回购计划，展现强劲周期景气现金流回报意愿；1 拆 8 拆股后股票与期权交易活跃度显著改善",
-        "与铠侠（Kioxia）长期合资晶圆制造体系具备规模成本优势"
+        "SEC 10-Q 显示 FY2027 Q1 单季营收飙升至 110.31 亿美元（同比 +377.9%），毛利率达 85.0%、单季自由现金流 63.09 亿美元，盈利爆发力极强",
+        "FY2026 全年营收 202.48 亿美元（同比 +175.3%），数据中心企业级 SSD 占比已达四分之一并受益于 AI 存储扩容",
+        "董事会批准高达 140 亿美元股票回购计划，叠加与铠侠（Kioxia）合资晶圆制造规模成本优势及 1 拆 8 后流动性改善"
       ],
       "bear_facts": [
-        "NAND 闪存行业历史上具有极强供需与价格周期性，一旦原厂扩产或终端备货放缓，ASP 与毛利率可能快速回落",
-        "边缘端与消费端合计仍占约 74.5% 收入，仍受全球手机与 PC 宏观出货景气制约",
-        "11-20 刚完成 1 拆 8 拆股，部分外部免费数据接口在下一份 10-Q 前易出现拆股前后股本混用风险"
+        "NAND 闪存行业历史上具有极强供需与价格周期性，FY2025 毛利率曾低至 30.1% 并亏损，FY2027 Q1 的 85.0% 毛利率处于历史高位，存在扩产后均值回归风险",
+        "边缘端与消费端合计仍占 FY2026 约 74.5% 收入，仍受全球手机与 PC 宏观出货景气制约",
+        "11-20 刚完成 1 拆 8 拆股，FY2027 Q1 10-Q 原始 EPS（$52.60）为拆股前口径，跨源对比若未复权易产生 8 倍估值错算"
       ]
     },
     "IBKR": {
       "symbol": "IBKR",
       "archetype": "financial_compounder",
       "archetype_zh": "全球电子券商龙头 · 高息差复利",
-      "updated_at": "2026-12-04",
+      "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": "2007-05-04",
         "ipo_price": 30.01,
@@ -416,13 +451,42 @@
         ]
       },
       "last_filing": {
-        "form": "10-K",
-        "period_end": "2025-12-31",
-        "filed": "2026-02-27",
+        "form": "10-Q",
+        "period_end": "2026-09-30",
+        "filed": "2026-11-05",
+        "accession": "0001381197-26-000163",
         "url": "https://www.sec.gov/edgar/browse/?CIK=0001381197",
-        "note_zh": "FY2025 年度报告（Note 4 已就 2025-06 1 拆 4 股票股利完成历史股本与每股收益追溯调整）"
+        "note_zh": "2026 Q3 Form 10-Q（截至 2026-09-30，总净营收含净利息收入口径）"
       },
       "periods": [
+        {
+          "period": "2026 Q3",
+          "period_end": "2026-09-30",
+          "form": "10-Q",
+          "revenue_usd": 1914000000,
+          "revenue_yoy_pct": 15.6,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "SEC 10-Q（2026-07-01 至 2026-09-30，申报日 2026-11-05；按 RevenuesNetOfInterestExpense 总净营收口径）"
+        },
+        {
+          "period": "2026 Q2",
+          "period_end": "2026-06-30",
+          "form": "10-Q",
+          "revenue_usd": 1896000000,
+          "revenue_yoy_pct": 28.1,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": null,
+          "operating_income_usd": null,
+          "net_income_usd": null,
+          "fcf_usd": null,
+          "eps_diluted": null,
+          "quality_note_zh": "SEC 10-Q（2026-04-01 至 2026-06-30，申报日 2026-08-06；按 RevenuesNetOfInterestExpense 总净营收口径）"
+        },
         {
           "period": "FY2025 全年",
           "period_end": "2025-12-31",
@@ -492,9 +556,21 @@
       "events": [
         {
           "date": "2025-06-18",
-          "title": "1 拆 4 股票股利除权交易",
+          "title": "1 拆 4 股票股利除权交易（已落地）",
           "kind": "split",
           "impact_zh": "已生效；每股面值拆分为原价四分之一，提升个人投资者与期权流动性"
+        },
+        {
+          "date": "2026-12-16",
+          "title": "美联储 12 月 FOMC 利率决议与点阵图（已确认 · 净息差敏感窗口）",
+          "kind": "macro",
+          "impact_zh": "净利息收入占 IBKR 总净营收过半，基准利率路径变化直接影响客户闲置现金与保证金贷款利差预期"
+        },
+        {
+          "date": "2027-01-20",
+          "title": "FY2026 Q4 及全年业绩披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "验证客户权益、DARTs 交易活跃度增速能否对冲降息周期对净利息收入的压力"
         }
       ],
       "watch_metrics": [
@@ -515,9 +591,9 @@
         }
       ],
       "bull_facts": [
-        "FY2025 总净营收达 62.05 亿美元（同比 +19.7%），佣金与净利息双引擎同步扩张",
+        "SEC 10-Q/10-K 显示 2026 Q3 单季总净营收达 19.14 亿美元（同比 +15.6%），FY2025 全年总净营收 62.05 亿美元（同比 +19.7%），佣金与净利息双引擎稳步扩张",
         "全球多市场直连与高度自动化基础设施形成极低单位成本与显著规模效应，客户账户数与客户总权益持续增长",
-        "2025 年 6 月完成 1 拆 4 拆股后二级市场流动性进一步改善"
+        "2025 年 6 月完成 1 拆 4 拆股后二级市场与期权流动性进一步改善"
       ],
       "bear_facts": [
         "净利息收入占总净营收 57.4%，若全球主要央行进入持续降息周期，净息差与利息收入增速面临直接敏感性压力",
@@ -529,7 +605,7 @@
       "symbol": "CRWV",
       "archetype": "ai_infra_growth",
       "archetype_zh": "AI 专用算力云 · 重资产高成长",
-      "updated_at": "2026-12-07",
+      "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": "2025-03-28",
         "ipo_price": 40.0,
@@ -615,9 +691,15 @@
       "events": [
         {
           "date": "2025-03-28",
-          "title": "纳斯达克挂牌上市（IPO 发行价 40.00 美元）",
+          "title": "纳斯达克挂牌上市（IPO 发行价 40.00 美元 · 已落地）",
           "kind": "ipo",
           "impact_zh": "已落地；公司从私募项目融资转向公开市场股权与债务双通道募资"
+        },
+        {
+          "date": "2027-03-01",
+          "title": "FY2026 全年业绩与 10-K 披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点核对年度剩余履约义务（RPO）、资产抵押债务利率负担与自由现金流缺口收敛进度"
         }
       ],
       "watch_metrics": [
@@ -633,19 +715,21 @@
         }
       ],
       "bull_facts": [
-        "SEC 10-Q 显示 2026 Q3 单季营收达 36.61 亿美元（同比 +168.2%），单季营业利润回正至 2.07 亿美元",
-        "作为专注 AI 训练与推理集群的专用算力云厂商，长期承接头部大模型与超大规模云厂商算力合同"
+        "SEC 10-Q 显示 2026 Q3 单季营收达 36.61 亿美元（同比 +168.2%），单季营业利润回正至 2.07 亿美元（Q2 为 -0.49 亿美元）",
+        "FY2025 全年营收 51.31 亿美元（同比 +167.9%），作为专注 AI 训练与推理集群的专用算力云厂商，深度绑定头部大模型与云厂商多年期合同",
+        "2025 年上市后打通公开市场股债双融资通道，在大规模 GPU 机房交付与电力资源锁定方面具备先发体量"
       ],
       "bear_facts": [
-        "高度依赖资产抵押债务与高资本开支扩张，FY2025 全年自由现金流为 -72.51 亿美元，2026 Q3 GAAP 仍净亏损 7.09 亿美元",
-        "客户集中度与 GPU 代际折旧周期较短，一旦核心客户资本开支节奏放缓将直接冲击产能利用率"
+        "高度依赖资产抵押债务与重资本开支扩张，FY2025 全年自由现金流为 -72.51 亿美元（FY2024 为 -59.53 亿美元）",
+        "2026 Q3 虽录得营业利润 +2.07 亿美元，但高额融资利息导致 GAAP 仍净亏损 7.09 亿美元，债务再融资成本敏感度高",
+        "客户高度集中且 GPU 代际折旧周期较短，一旦核心客户算力资本开支放缓或转向自建集群，产能利用率将直接承压"
       ]
     },
     "NVDA": {
       "symbol": "NVDA",
       "archetype": "ai_platform_leader",
       "archetype_zh": "全球 AI 算力平台龙头",
-      "updated_at": "2026-12-07",
+      "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": "1999-01-22",
         "ipo_price": null,
@@ -661,12 +745,27 @@
       },
       "last_filing": {
         "form": "10-Q",
-        "period_end": "2026-07-26",
-        "filed": "2026-08-26",
+        "period_end": "2026-10-25",
+        "filed": "2026-12-09",
+        "accession": "0001045810-26-000101",
         "url": "https://www.sec.gov/edgar/browse/?CIK=0001045810",
-        "note_zh": "SEC EDGAR 最近申报 10-Q（报告期末 2026-07-26，申报日 2026-08-26）"
+        "note_zh": "SEC EDGAR 最近申报 FY2027 Q3 10-Q（报告期末 2026-10-25，申报日 2026-12-09）"
       },
       "periods": [
+        {
+          "period": "FY2027 Q3",
+          "period_end": "2026-10-25",
+          "form": "10-Q",
+          "revenue_usd": 115844000000,
+          "revenue_yoy_pct": 103.2,
+          "revenue_qoq_pct": null,
+          "gross_margin_pct": 74.8,
+          "operating_income_usd": 77520000000,
+          "net_income_usd": 65287000000,
+          "fcf_usd": null,
+          "eps_diluted": 2.7,
+          "quality_note_zh": "SEC 10-Q（2026-07-27 至 2026-10-25，申报日 2026-12-09）"
+        },
         {
           "period": "FY2027 Q2",
           "period_end": "2026-07-26",
@@ -680,20 +779,6 @@
           "fcf_usd": null,
           "eps_diluted": 2.46,
           "quality_note_zh": "SEC 10-Q（2026-04-27 至 2026-07-26，申报日 2026-08-26）"
-        },
-        {
-          "period": "FY2027 Q1",
-          "period_end": "2026-04-26",
-          "form": "10-Q",
-          "revenue_usd": 81615000000,
-          "revenue_yoy_pct": 85.2,
-          "revenue_qoq_pct": null,
-          "gross_margin_pct": 74.9,
-          "operating_income_usd": 53536000000,
-          "net_income_usd": 58321000000,
-          "fcf_usd": 48587000000,
-          "eps_diluted": 2.39,
-          "quality_note_zh": "SEC 10-Q（2026-01-26 至 2026-04-26，申报日 2026-05-20）"
         },
         {
           "period": "FY2026 全年",
@@ -737,37 +822,56 @@
       "events": [
         {
           "date": "2024-06-10",
-          "title": "1 拆 10 正向拆股除权交易",
+          "title": "1 拆 10 正向拆股除权交易（已落地）",
           "kind": "split",
           "impact_zh": "已生效；提升二级市场与期权链流动性，SEC 后续季报/年报均按拆股后股本披露"
+        },
+        {
+          "date": "2027-02-24",
+          "title": "FY2027 Q4 及全年财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "验证新一代机柜级算力平台出货爬坡、毛利率守住 74% 区间及 2027 财年下游云资本开支指引"
+        },
+        {
+          "date": "2027-03-15",
+          "title": "NVIDIA GTC 2027 年度开发者大会（已确认 · 圣何塞）",
+          "kind": "product",
+          "impact_zh": "3 月 15–18 日举行，核心发布下一代 GPU/互连网络路线图、推理软件栈与企业 AI 生态进展"
         }
       ],
       "watch_metrics": [
         {
-          "metric": "单季毛利率与新架构量产爬坡",
-          "current_zh": "FY2027 Q2 毛利率 75.0%（FY2026 全年 71.1%）",
-          "why_zh": "毛利率变化直接反映新一代机柜级算力平台良率与定价权"
+          "metric": "单季营收增速与超大规模云厂商资本开支周期",
+          "current_zh": "FY2027 Q3 单季营收 1,158.44 亿美元（同比 +103.2%），营业利润 775.20 亿美元",
+          "why_zh": "单季营收已突破千亿美元关口，高基数下增速斜率与云厂商资本开支指引直接锚定估值中枢"
         },
         {
-          "metric": "营收增速与超大规模云厂商资本开支周期",
-          "current_zh": "FY2027 Q2 单季营收 962.21 亿美元（同比 +105.9%），营业利润 637.34 亿美元",
-          "why_zh": "核心收入高度绑定头部云厂商 AI 资本开支，需跟踪下游资本开支指引拐点"
+          "metric": "单季毛利率与新架构量产爬坡",
+          "current_zh": "FY2027 Q3 毛利率 74.8%（FY2027 Q2 为 75.0%，FY2026 全年 71.1%）",
+          "why_zh": "毛利率变化直接反映新一代机柜级算力平台良率、先进封装成本与定价权"
+        },
+        {
+          "metric": "年度自由现金流转化与客户集中度",
+          "current_zh": "FY2026 全年自由现金流 966.76 亿美元（FY2027 Q1 单季 485.87 亿美元）",
+          "why_zh": "轻晶圆制造模式带来极强现金转化，但需持续监控头部云客户自研 ASIC 替代节奏"
         }
       ],
       "bull_facts": [
-        "SEC 10-Q 披露 FY2027 Q2 单季营收达 962.21 亿美元（同比 +105.9%），毛利率维持 75.0%，单季净利 596.88 亿美元",
-        "CUDA 软件生态与网络/机柜全栈协同构筑高转换成本，FY2026 全年自由现金流达 966.76 亿美元"
+        "SEC 10-Q（2026-12-09 申报）披露 FY2027 Q3 单季营收达 1,158.44 亿美元（同比 +103.2%），毛利率维持 74.8%，单季净利 652.87 亿美元",
+        "CUDA 软件生态、NVLink/InfiniBand 网络与机柜级全栈协同构筑极高转换成本，客户跨平台迁移摩擦大",
+        "FY2026 全年自由现金流达 966.76 亿美元，充沛现金流支撑高强度研发迭代与持续股东回报"
       ],
       "bear_facts": [
-        "数据中心收入高度集中于少数超大规模云客户，且下游自研 ASIC 芯片持续推进",
-        "地缘出口管制与先进封装供应链产能波动可能阶段性影响地区出货与毛利率"
+        "数据中心收入高度集中于少数超大规模云客户，下游云厂商自研 ASIC 芯片（TPU/Trainium 等）持续推进",
+        "单季营收已突破千亿美元基数，一旦下游 AI 商业化回报不及预期引发资本开支减速，盈利弹性可能双向放大",
+        "地缘出口管制与台积电先进制程/CoWoS 封装供应链产能波动可能阶段性影响地区出货与毛利率"
       ]
     },
     "GOOGL": {
       "symbol": "GOOGL",
       "archetype": "mega_cap_platform",
       "archetype_zh": "全球搜索与云 AI 巨头 · 三类股架构",
-      "updated_at": "2026-12-07",
+      "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": "2004-08-19",
         "ipo_price": null,
@@ -864,9 +968,15 @@
       "events": [
         {
           "date": "2022-07-18",
-          "title": "1 拆 20 股票股利除权交易",
+          "title": "1 拆 20 股票股利除权交易（已落地）",
           "kind": "split",
           "impact_zh": "已生效；三类普通股同步拆分，SEC 历史每股数据均已完成追溯复权"
+        },
+        {
+          "date": "2027-02-03",
+          "title": "FY2026 Q4 及全年财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点核对 Google Cloud 营收与利润率扩张、搜索广告 AI 变现进展及 2027 年 AI 资本开支指引"
         }
       ],
       "watch_metrics": [
@@ -882,19 +992,21 @@
         }
       ],
       "bull_facts": [
-        "SEC 10-Q 显示 2026 Q3 单季营收 1,275.77 亿美元（同比 +24.7%），单季营业利润达 405.76 亿美元，现金流底盘深厚",
-        "搜索、YouTube、Android 与 Google Cloud 全栈布局叠加自研 TPU 算力基础设施，具备规模与成本协同"
+        "SEC 10-Q 显示 2026 Q3 单季营收达 1,275.77 亿美元（同比 +24.7%），单季营业利润 405.76 亿美元，现金流底盘深厚",
+        "搜索、YouTube、Android 与 Google Cloud 全栈布局叠加自研 TPU 算力基础设施，具备显著规模与单位推理成本优势",
+        "FY2025 全年自由现金流达 732.66 亿美元（FY2024 为 727.64 亿美元），在高额 AI 基础设施投入期仍保持强劲造血能力"
       ],
       "bear_facts": [
-        "欧美反垄断诉讼与生态救济措施仍存在结构性监管不确定性",
-        "AI 数据中心资本开支高企叠加生成式 AI 对传统搜索广告形态的长期演进挑战，需持续观察投入产出比"
+        "欧美反垄断诉讼与搜索/广告生态救济措施仍存在结构性监管与上诉不确定性",
+        "AI 数据中心资本开支高企叠加生成式 AI 对传统搜索广告形态的长期演进挑战，需持续观察投入产出比",
+        "三类股权架构下公众股表决权分散，且 2026 Q2 净利润（1,121.93 亿美元）受股权投资公允价值重估扰动明显，易干扰静态估值判断"
       ]
     },
     "TSLA": {
       "symbol": "TSLA",
       "archetype": "auto_energy_ai",
       "archetype_zh": "电动车 · 储能 · 自动驾驶高波标的",
-      "updated_at": "2026-12-07",
+      "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": "2010-06-29",
         "ipo_price": 17.0,
@@ -991,9 +1103,21 @@
       "events": [
         {
           "date": "2022-08-25",
-          "title": "1 拆 3 股票股利除权交易",
+          "title": "1 拆 3 股票股利除权交易（已落地）",
           "kind": "split",
           "impact_zh": "已生效；叠加 2020 年 1 拆 5 合计 15 倍复权"
+        },
+        {
+          "date": "2027-01-02",
+          "title": "2026 Q4 全球生产、交付与储能装机公告（预计窗口）",
+          "kind": "delivery_est",
+          "impact_zh": "季度财报前最关键的高频基本面催化，直接检验整车销量企稳与 Megapack 储能装机增速"
+        },
+        {
+          "date": "2027-01-27",
+          "title": "FY2026 Q4 及全年财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点核对汽车业务毛利率修复可持续性、储能利润占比及 FSD/Robotaxi 商业化时间表更新"
         }
       ],
       "watch_metrics": [
@@ -1009,18 +1133,20 @@
         }
       ],
       "bull_facts": [
-        "SEC 10-Q 显示 2026 Q3 综合毛利率回升至 19.6%（Q2 为 16.8%），FY2025 全年自由现金流达 62.20 亿美元",
-        "兼具全球新能源整车制造、Megapack 储能扩张与端到端自动驾驶算力生态，期权与正股流动性处于全市场第一梯队"
+        "SEC 10-Q 显示 2026 Q3 综合毛利率回升至 19.6%（较 Q2 的 16.8% 改善 2.8 个百分点），单季营业利润回升至 7.18 亿美元",
+        "FY2025 全年自由现金流达 62.20 亿美元（较 FY2024 的 35.81 亿美元显著增长），Megapack 储能放量提供第二利润支柱",
+        "兼具全球新能源整车制造、能源储能与端到端自动驾驶算力生态，正股与期权流动性稳居全市场第一梯队"
       ],
       "bear_facts": [
-        "SEC 财报显示 FY2025 全年营收同比 -2.9%、2026 Q3 营收同比 -0.2%，传统汽车业务面临全球竞争与价格压力",
-        "营业利润率较历史高点显著收缩（2026 Q3 营业利润 7.18 亿美元），新业务商业化落地时间表存在波动风险"
+        "SEC 财报显示 FY2025 全年营收同比 -2.9%（948.27 亿美元）、2026 Q3 营收同比 -0.2%（280.46 亿美元），主业整车面临全球价格竞争压力",
+        "营业利润率较历史周期高点显著收缩（2026 Q3 营业利润仅 7.18 亿美元），高估值高度依赖远期软件与自动驾驶兑现",
+        "FSD 监管审批、Robotaxi 规模化落地与地缘贸易关税政策存在较大时间表波动风险"
       ]
     },
     "NBIS": {
       "symbol": "NBIS",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · Nebius Group N.V.",
+      "archetype": "ai_infra_growth",
+      "archetype_zh": "欧美自建 AI 算力云 · FPI 20-F 年报披露",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -1071,15 +1197,41 @@
       "annualized_revenue_basis_zh": "按最新 20-F 全年经审计营收（截至 2025-12-31）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2027-02-25",
+          "title": "FY2026 全年业绩与算力集群爬坡披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "检验年化经常性收入（ARR）兑现进度、GPU 机房上线规模及资本开支融资安排"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "FPI 20-F 年报口径与经营亏损 vs 账面净利背离",
+          "current_zh": "FY2025 20-F 营收 5.30 亿美元（+479.0%），营业亏损 -6.12 亿美元，FCF -36.81 亿美元（净利 +0.825 亿含非经营项）",
+          "why_zh": "外籍发行人无季度 10-Q XBRL，且重组/投资公允价值变动易扭曲净利润，评估主业须紧盯营业利润与自由现金流"
+        },
+        {
+          "metric": "GPU 算力集群资本开支与资金跑道",
+          "current_zh": "FY2025 全年自由现金流为 -36.81 亿美元（FY2024 为 -5.62 亿美元）",
+          "why_zh": "重资产扩建期现金消耗极快，需持续关注股权融资稀释风险与电力/机房交付节奏"
+        }
+      ],
+      "bull_facts": [
+        "SEC FY2025 20-F（截至 2025-12-31）显示全年营收达 5.30 亿美元，同比大增 479.0%，AI 专用算力云商业化进入高速爬坡期",
+        "在欧洲与北美同步推进自建数据中心与全栈 AI 云软件栈布局，承接主权 AI 与头部模型厂商的非超大规模云算力溢出需求",
+        "剥离历史非核心业务后聚焦纯 AI 基础设施赛道，资产结构较转型前显著清晰且日均成交活跃度居主池前列"
+      ],
+      "bear_facts": [
+        "SEC FY2025 20-F 显示主业仍处大额投入亏损期：全年营业亏损 -6.12 亿美元、自由现金流 -36.81 亿美元，对外部资本市场融资高度依赖",
+        "FY2025 账面净利润（+0.825 亿美元）显著高于营业利润（-6.12 亿美元），含非经营性科目扰动，不可直接视作主业盈利",
+        "直接面对三大超大规模云厂商与 CoreWeave 等同行的算力价格与电力资源竞争，高波属性下估值对资本开支与融资消息高度敏感"
+      ]
     },
     "AMD": {
       "symbol": "AMD",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · ADVANCED MICRO DEVICES INC",
+      "archetype": "ai_compute_challenger",
+      "archetype_zh": "AI 算力 GPU 与服务器 CPU 第二极",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -1158,15 +1310,41 @@
       "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-12-27）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2027-02-02",
+          "title": "FY2026 Q4 及全年财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点核对数据中心 AI GPU（MI 系列）年度出货指引、EPYC 服务器 CPU 份额扩张与毛利率走势"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "单季营收规模与毛利率稳步抬升",
+          "current_zh": "2026 Q3 10-Q 营收 133.77 亿美元、毛利率 53.9%、营业利润 28.32 亿美元、净利 24.28 亿美元",
+          "why_zh": "数据中心高毛利产品占比提升是推动综合毛利率与营业利润率上台阶的核心驱动力"
+        },
+        {
+          "metric": "AI 加速器软件生态（ROCm）与头部云客户放量进度",
+          "current_zh": "FY2025 10-K 全年营收 346.39 亿美元，2026 Q3 较 Q2（115.36 亿）环比显著扩张",
+          "why_zh": "能否在推理与训练集群中持续拿到头部云厂商复购订单，决定 AI 业务估值重估上限"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q（2026-11-04 申报）显示 2026 Q3 单季营收达 133.77 亿美元（Q2 为 115.36 亿美元），毛利率稳居 53.9%，单季净利润 24.28 亿美元",
+        "EPYC 服务器 CPU 在数据中心市场持续扩大份额，为公司提供稳定高毛利现金流底盘，同时支撑 MI 系列 AI GPU 迭代",
+        "作为全球唯一在高性能 x86 CPU 与数据中心 GPU 双线具备量产实力的挑战者，受益于云厂商多供应商去单一依赖诉求"
+      ],
+      "bear_facts": [
+        "在 AI 训练与机柜级集群生态上仍面临 NVIDIA CUDA 软件护城河与全栈网络方案的强势压制",
+        "超大规模云厂商自研推理/训练 ASIC 芯片并行扩张，可能挤压第三方通用 GPU 第二供应商的市场空间",
+        "轻晶圆制造模式高度依赖台积电先进制程与 CoWoS 封装配额，叠加嵌入式/游戏周期业务波动影响整体增速稳定性"
+      ]
     },
     "BE": {
       "symbol": "BE",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · Bloom Energy Corp",
+      "archetype": "ai_power_infra",
+      "archetype_zh": "数据中心表后燃料电池供电 · AI 电力弹性",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -1245,15 +1423,41 @@
       "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-12-31）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2027-02-18",
+          "title": "FY2026 Q4 及全年财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "验证数据中心大单交付确认节奏、产能扩张进度及全年经营现金流转正质量"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "单季营收爆发与毛利率扩张",
+          "current_zh": "2026 Q3 10-Q 营收 12.31 亿美元、毛利率 33.9%、营业利润 2.25 亿美元（FY2025 全年 20.02 亿美元）",
+          "why_zh": "规模效应带动单瓦制造成本下降，毛利率稳定在 33% 以上是摆脱传统新能源设备低毛利估值框架的关键"
+        },
+        {
+          "metric": "AI 数据中心表后供电订单交付与产能爬坡",
+          "current_zh": "2026 Q3 营收较 Q2（10.61 亿美元）持续环比增长，单季净利 2.49 亿美元",
+          "why_zh": "电网并网排队瓶颈是核心催化，须持续核对合同签单向实际装机收入的转化率"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q（2026-10-22 申报）显示 2026 Q3 单季营收达 12.31 亿美元（已超 FY2025 全年 20.02 亿美元的一半），毛利率升至 33.9%、单季营业利润 2.25 亿美元",
+        "固体氧化物燃料电池（SOFC）部署周期显著短于传统电网扩容与核电建设，精准切中 AI 数据中心表后快速供电刚需痛点",
+        "连续多季实现规模化营业利润与净利润（2026 Q3 净利 2.49 亿美元，Q2 为 1.99 亿美元），验证商业模式已跨越盈亏平衡点"
+      ],
+      "bear_facts": [
+        "收入高度依赖大额数据中心与公用事业项目交付时点，单季订单验收节奏波动容易引发股价剧烈震荡（20 日 ADR 超 9%）",
+        "面临燃气轮机（如 GEV）、电网扩容提速及其他分布式电源方案的长期替代竞争，天然气价格与环保政策亦影响客户经济性",
+        "高成长预期下市值快速扩张（约 637 亿美元），一旦数据中心电力订单增速放缓或产能爬坡受阻，估值回撤弹性极大"
+      ]
     },
     "MU": {
       "symbol": "MU",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · MICRON TECHNOLOGY INC",
+      "archetype": "cyclical_semi",
+      "archetype_zh": "强周期存储芯片 · HBM 与 DRAM 龙头",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -1304,15 +1508,47 @@
       "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2026-09-03）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2026-12-17",
+          "title": "FY2027 Q1 财报发布（已确认 · 美东盘后）",
+          "kind": "earnings",
+          "impact_zh": "官方已确认美东时间 12-17 16:30 发布；重点检验 HBM 产能爬坡、DRAM/NAND 合约价与 80% 级毛利率持续性"
+        },
+        {
+          "date": "2027-03-25",
+          "title": "FY2027 Q2 财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "跟踪 2027 财年资本开支节奏与存储行业供需平衡变化"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "综合毛利率与周期盈利高点持续性",
+          "current_zh": "FY2026 10-K 全年毛利率 80.7%（FY2025 为 39.8%），单年 FCF 589.63 亿美元",
+          "why_zh": "存储周期上行期毛利率与现金流爆发力极强，但周期拐点往往领先于静态市盈率变化"
+        },
+        {
+          "metric": "HBM 产能占比与 2027 财年资本开支（CapEx）指引",
+          "current_zh": "FY2026 10-K 营收 1,331.88 亿美元，净利润 849.69 亿美元",
+          "why_zh": "HBM 高附加值占比决定盈利中枢上移幅度，而行业扩产 CapEx 增速决定下一轮供给过剩时点"
+        }
+      ],
+      "bull_facts": [
+        "SEC FY2026 10-K（截至 2026-09-03）显示全年营收跃升至 1,331.88 亿美元（FY2025 为 373.78 亿美元），营业利润 993.40 亿美元，盈利体量大幅跨越",
+        "FY2026 全年毛利率达 80.7%、自由现金流高达 589.63 亿美元（FY2025 仅 16.68 亿美元），充分兑现 AI 服务器 HBM 与高密度 DRAM 超级景气",
+        "作为美国本土核心 DRAM/HBM 晶圆制造商，在 AI 算力集群供应链本土化与头部 GPU 厂商认证中具备关键战略卡位"
+      ],
+      "bear_facts": [
+        "存储半导体本质仍具强周期属性，FY2026 的 80.7% 毛利率显著高于历史常态（FY2025 为 39.8%），全行业扩产后存在价格与毛利率均值回归风险",
+        "HBM 领域面临 SK 海力士与三星的激烈代际竞争，良率波动或核心 AI 客户认证延期会直接冲击高毛利产品份额",
+        "重资产晶圆厂折旧与高额资本开支在需求下行周期中具有强刚性，若下游云资本开支减速将放大盈利回撤弹性"
+      ]
     },
     "DELL": {
       "symbol": "DELL",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · Dell Technologies Inc.",
+      "archetype": "ai_server_infra",
+      "archetype_zh": "AI 服务器整机与企业存储龙头",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -1391,10 +1627,42 @@
       "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2026-01-30）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2026-12-08",
+          "title": "提交 FY2027 Q3 Form 10-Q（已落地）",
+          "kind": "filing",
+          "impact_zh": "已披露截至 2026-10-30 季报：单季营收 549.37 亿美元、毛利率 21.0%、净利润 56.73 亿美元"
+        },
+        {
+          "date": "2027-02-26",
+          "title": "FY2027 Q4 及全年财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点核对 AI 服务器积压订单（Backlog）、液冷机柜毛利率及 FY2028 年度业绩指引"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "AI 服务器放量下的营业利润额 vs 毛利率百分比",
+          "current_zh": "FY2027 Q3 10-Q 营收 549.37 亿美元、毛利率 21.0%、营业利润 74.42 亿美元（Q2 为 53.85 亿美元）",
+          "why_zh": "高单价 GPU 整机天然拉低毛利率百分比，但只要营业利润额与现金流同步高增，即说明规模杠杆有效"
+        },
+        {
+          "metric": "企业级存储与液冷运维服务附带率",
+          "current_zh": "FY2026 10-K 全年营收 1,135.38 亿美元，FY2027 单季营收已跨上 500 亿美元台阶",
+          "why_zh": "高毛利企业存储与部署服务附带率决定 AI 服务器热潮中长期盈利中枢能否抬升"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q（2026-12-08 申报）显示 FY2027 Q3 单季营收跃升至 549.37 亿美元（Q2 为 469.71 亿美元），单季营业利润 74.42 亿美元、净利润 56.73 亿美元",
+        "全球企业级销售渠道、液冷机柜集成与全球供应链交付能力居行业前列，深度受益于企业与二线云厂商 AI 服务器部署潮",
+        "在 AI 服务器高速放量期间综合毛利率稳定在 21.0%（Q2 为 20.9%），展现出较强的成本控制与规模采购议价能力"
+      ],
+      "bear_facts": [
+        "服务器整机代工与系统集成环节竞争激烈（面临超微电脑、HPE 及 ODM 直供竞争），硬件毛利率天花板显著低于上游芯片环节",
+        "营收体量高度绑定上游头部 GPU 芯片供应节奏与新一代液冷架构换代周期，客户采购节奏波动易造成季度业绩起伏",
+        "传统商用 PC 与通用企业服务器更新需求受宏观 IT 预算制约，高额营运资金周转需求亦对现金流管理提出更高要求"
+      ]
     },
     "COHR": {
       "symbol": "COHR",
@@ -1951,8 +2219,8 @@
     },
     "IONQ": {
       "symbol": "IONQ",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · IonQ, Inc.",
+      "archetype": "frontier_quantum",
+      "archetype_zh": "离子阱量子计算高波前沿标的",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -2031,10 +2299,36 @@
       "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-12-31）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2027-02-25",
+          "title": "FY2026 Q4 及全年财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点核对年度商业化订单预订额（Bookings）、量子比特路线图里程碑与现金消耗节奏"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "营业亏损 vs GAAP 净利润的非现金重估噪音排雷",
+          "current_zh": "2026 Q3 10-Q 营收 1.738 亿美元、营业亏损 -4.33 亿美元，但 GAAP 净利 +5.64 亿（Q2 净亏 -18.68 亿）",
+          "why_zh": "单季净利润与营业利润严重背离源于认股权证/衍生负债公允价值非现金重估，切勿将 Q3 账面正净利误判为主业盈利"
+        },
+        {
+          "metric": "营收体量扩张与研发/并购现金跑道",
+          "current_zh": "FY2025 10-K 全年营收 1.30 亿美元，2026 Q3 单季营收已达 1.738 亿美元",
+          "why_zh": "前沿技术路线仍处早期商业化阶段，营收绝对规模与现金储备决定持续研发与股权稀释节奏"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q（2026-11-05 申报）显示 2026 Q3 单季营收达 1.738 亿美元（超 Q2 的 0.801 亿美元及 FY2025 全年 1.30 亿美元），商业化合同交付加速",
+        "离子阱量子计算技术路线具备高保真度与全连接特性，已接入主流公有云平台并持续斩获政府与企业科研合作订单",
+        "作为美股纯正量子计算龙头标的，具备极高市场关注度与资金弹性，技术里程碑突破常带来显著催化"
+      ],
+      "bear_facts": [
+        "SEC 10-Q 显示主业仍处深度投入亏损：2026 Q3 营业亏损达 -4.33 亿美元（Q2 营业亏损 -3.37 亿美元），距离经营性盈利尚远",
+        "GAAP 净利润受认股权证与衍生金融工具公允价值重估剧烈摆动（Q2 -18.68 亿 vs Q3 +5.64 亿），静态市盈率指标完全失真",
+        "量子计算距大规模通用商业容错应用仍具技术不确定性，叠加超导/中性原子等竞品路线竞争，股价波动率极高（20 日 ADR 近 10%）"
+      ]
     },
     "MRVL": {
       "symbol": "MRVL",
@@ -2299,8 +2593,8 @@
     },
     "INTC": {
       "symbol": "INTC",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · INTEL CORP",
+      "archetype": "idm_turnaround",
+      "archetype_zh": "IDM 晶圆制造转型 · 客户端与服务器 CPU",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -2379,10 +2673,36 @@
       "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-12-27）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2027-01-28",
+          "title": "FY2026 Q4 及全年财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "验证 2026 Q3 扭亏后的毛利率延续性、先进制程良率爬坡与外部代工客户签约进展"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "综合毛利率与扣非经营盈利修复持续性",
+          "current_zh": "2026 Q3 10-Q 营收 165.13 亿美元、毛利率 43.0%、净利 33.20 亿美元（Q2 净亏 -110.33 亿美元）",
+          "why_zh": "区分 2026 Q2 一次性重组减值噪音与核心产品线/晶圆厂真实稼动率改善"
+        },
+        {
+          "metric": "代工分部（Intel Foundry）亏损收窄与 18A 节点外部流片",
+          "current_zh": "FY2025 10-K 全年营收 528.53 亿美元，重资产晶圆厂折旧压力仍高",
+          "why_zh": "先进制程良率与外部大客户订单是决定 IDM 转型成败及资本开支回收的核心胜负手"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q（2026-10-30 申报）显示 2026 Q3 营收回升至 165.13 亿美元，毛利率由 Q2 的 40.4% 改善至 43.0%，单季营业利润 25.22 亿美元、净利润转正至 33.20 亿美元",
+        "拥有美国本土稀缺的先进逻辑晶圆制造产能与封装基地，在供应链地缘分散化背景下具备长期战略稀缺性",
+        "x86 客户端 PC 与传统企业服务器存量生态庞大，成本削减与重组落地后经营杠杆修复空间显著"
+      ],
+      "bear_facts": [
+        "数据中心服务器 CPU 份额持续受到 AMD 竞争，且在 AI 训练 GPU 加速器赛道明显落后于头部厂商",
+        "2026 Q2 10-Q 曾录得高达 -110.33 亿美元单季净亏损，显示晶圆厂转型期的资产减值与重组波动风险仍高",
+        "先进制程研发与建厂资本开支极其庞大，若外部代工客户规模量产不及预期，折旧将长期压制自由现金流与毛利率"
+      ]
     },
     "META": {
       "symbol": "META",
@@ -2546,8 +2866,8 @@
     },
     "AVGO": {
       "symbol": "AVGO",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · Broadcom Inc.",
+      "archetype": "ai_asic_networking",
+      "archetype_zh": "定制 AI ASIC 与数据中心交换芯片巨头",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -2626,10 +2946,42 @@
       "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-11-02）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2026-12-09",
+          "title": "发布 FY2026 Q4 及全年业绩公告（已落地 · 待提交 FY2026 10-K）",
+          "kind": "earnings",
+          "impact_zh": "已于 12-09 美东盘后发布业绩新闻稿，后续正式 FY2026 10-K 申报后将同步刷新 SEC XBRL 财务行"
+        },
+        {
+          "date": "2027-03-05",
+          "title": "FY2027 Q1 财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "跟踪超大规模云客户定制 XPU（ASIC）量产爬坡、以太网交换芯片份额及 VMware 软件续约率"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "综合毛利率与高经营杠杆盈利质量",
+          "current_zh": "FY2026 Q3 10-Q 营收 295.91 亿美元、毛利率 69.1%、营业利润 159.55 亿美元、净利 130.88 亿美元",
+          "why_zh": "定制 AI ASIC 与 VMware 基础设施软件双高毛利结构，是支撑万亿美元级市值的核心盈利底座"
+        },
+        {
+          "metric": "头部云厂商定制 XPU 客户拓展与集中度",
+          "current_zh": "FY2025 10-K 全年营收 638.87 亿美元，FY2026 Q3 单季营收较 Q2（221.87 亿）大幅跃升",
+          "why_zh": "核心定制芯片项目高度集中于少数超大规模云客户，新客户流片落地节奏决定中长期增速"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q（2026-09-10 申报）显示 FY2026 Q3 单季营收达 295.91 亿美元（Q2 为 221.87 亿美元），综合毛利率 69.1%，营业利润 159.55 亿美元、净利 130.88 亿美元",
+        "同时卡位超大规模云厂商定制 AI ASIC（XPU）与数据中心高速以太网交换/SerDes 互连芯片两大核心增量赛道",
+        "基础设施软件（VMware 等）提供高粘性经常性订阅现金流，有效平滑半导体业务周期波动并支撑稳定分红与回购"
+      ],
+      "bear_facts": [
+        "定制 AI ASIC 业务高度集中于少数头部科技巨头，单个核心客户的架构调整或自研推进可能对年度订单造成显著扰动",
+        "历史多次大型并购（含 VMware）积累了较高债务规模，且软件商业模式调整面临企业客户续约摩擦与合规审查风险",
+        "2026-12-09 刚发布 FY2026 Q4 业绩新闻稿、正式 10-K 尚待 SEC 申报，短期跨源财报口径更新存在数日时间差"
+      ]
     },
     "AMAT": {
       "symbol": "AMAT",
@@ -2981,8 +3333,8 @@
     },
     "SKHY": {
       "symbol": "SKHY",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · SK hynix Inc.",
+      "archetype": "cyclical_semi",
+      "archetype_zh": "全球 HBM 与存储芯片巨头 · 存托招股披露",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -3003,16 +3355,48 @@
       "annualized_revenue_usd": null,
       "annualized_revenue_basis_zh": "",
       "segments": [],
-      "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "capital_and_commitments": [
+        {
+          "label": "SEC 披露状态与 XBRL 说明",
+          "value_zh": "仅收录 424B4 招股文件（无美元 XBRL）",
+          "note_zh": "SEC EDGAR 最近申报为 2026-07-10 Form 424B4，尚无结构化美元 XBRL 财报标签，定量三表须核对韩国 K-IFRS 定期报告"
+        }
+      ],
+      "events": [
+        {
+          "date": "2027-01-26",
+          "title": "FY2026 Q4 及全年业绩发布（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点核对 HBM3E/HBM4 出货占比、DRAM 合约价趋势及 2027 年资本开支预算"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "SEC 424B4 存托披露口径与无 XBRL 提示",
+          "current_zh": "当前 SEC 仅收录 2026-07-10 Form 424B4，无美元 XBRL 财报标签，财务表按事实诚信红线留空",
+          "why_zh": "避免缺失结构化源时编造数字；跟踪单季营收与营业利润须对照韩国交易所 K-IFRS 韩元财报原文"
+        },
+        {
+          "metric": "HBM 世代领先优势与核心 GPU 客户份额",
+          "current_zh": "全球 AI 训练集群 HBM 核心主力供应商，与 MU/SNDK 构成存储板块核心联动标的",
+          "why_zh": "HBM 堆叠良率与定制化认证进度直接决定相对传统 DRAM 的超额毛利率"
+        }
+      ],
+      "bull_facts": [
+        "在 AI 算力刚需的 HBM（高带宽内存）领域拥有显著的先发量产与良率优势，深度绑定全球头部 AI GPU 供应链",
+        "AI 服务器对高容量 DRAM 与企业级 SSD 的结构性需求提升，推动产品组合向高毛利数据中心存储升级",
+        "美股存托挂牌后拓宽全球美元机构配置通道，与 MU、SNDK 形成高关联度的存储板块交易联动"
+      ],
+      "bear_facts": [
+        "SEC EDGAR 尚无结构化美元 XBRL 财务数据（仅 2026-07-10 Form 424B4），跨市场韩元报表折算与信息同步存在口径摩擦",
+        "存储芯片行业具强周期特征，若全行业 HBM 与 DRAM 扩产速度超过 AI 终端需求增速，价格与利润率可能面临剧烈回调",
+        "面临美光与三星在下一代 HBM4 工艺与先进封装上的持续追赶，叠加韩元汇率与地缘供应链波动风险"
+      ]
     },
     "TSM": {
       "symbol": "TSM",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD",
+      "archetype": "ai_foundry_leader",
+      "archetype_zh": "全球先进制程与 CoWoS 代工龙头 · FPI 20-F",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -3063,10 +3447,42 @@
       "annualized_revenue_basis_zh": "按最新 20-F · IFRS 全年经审计营收（截至 2024-12-31）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2027-01-10",
+          "title": "2026 年 12 月及全年合并月度营收公告（预计窗口）",
+          "kind": "monthly_sales_est",
+          "impact_zh": "台积电按月度惯例于次月 10 日前后披露台币月度营收，是法说会前最及时的高频景气验证指标"
+        },
+        {
+          "date": "2027-01-21",
+          "title": "2026 Q4 法人说明会与 2027 年度资本开支指引（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点关注 2027 年全年资本开支预算、2nm/N3 产能利用率、CoWoS 扩产进度及海外晶圆厂毛利率稀释幅度"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "FPI 20-F 财报期与高频月度营收 6-K 披露口径",
+          "current_zh": "最新 SEC 申报为 FY2025 20-F（2026-04-16），当前美元 XBRL 财务行截至 FY2024 IFRS 年报（营收 882.68 亿美元、毛利率 56.1%）",
+          "why_zh": "外籍发行人（FPI）不申报 10-Q XBRL，高频基本面须结合每月 10 日月度营收公告与季度 6-K 业绩简报跟踪"
+        },
+        {
+          "metric": "先进制程（3nm/2nm）与 CoWoS 封装产能利用率及毛利率",
+          "current_zh": "FY2024 20-F（IFRS）毛利率 56.1%、营业利润 403.19 亿美元、FCF 265.38 亿美元",
+          "why_zh": "先进节点定价权与满载稼动率决定能否对冲海外建厂折旧上升对毛利率的稀释"
+        }
+      ],
+      "bull_facts": [
+        "SEC 20-F（IFRS）披露 FY2024 经审计营收达 882.68 亿美元、毛利率 56.1%、自由现金流 265.38 亿美元，盈利质量与现金创造力居全球半导体制造首位",
+        "垄断全球绝大部分尖端逻辑制程（3nm/2nm）与 CoWoS 先进封装产能，是 NVIDIA、AMD、Apple、博通等全部头部 AI 芯片的共同总阀门",
+        "不涉足自有芯片品牌设计的纯代工定位消除与客户利益冲突，高粘性客户群与巨额研发/良率护城河难以在短期被追赶"
+      ],
+      "bear_facts": [
+        "地缘政治风险溢价长期影响 ADR 估值倍数，且美国/日本/欧洲海外晶圆厂建设与运营成本显著高于中国台湾本土，可能阶段性稀释综合毛利率",
+        "重资本开支商业模式对下游 AI 算力与高端智能手机景气周期高度敏感，若大客户削减订单将引发折旧压力上升",
+        "作为 FPI 仅按年提交 20-F（当前美元 XBRL 结构化财报行滞后于季度经营节奏），且台币兑美元汇率波动直接影响美元口径毛利率"
+      ]
     },
     "STX": {
       "symbol": "STX",
@@ -3404,8 +3820,8 @@
     },
     "GEV": {
       "symbol": "GEV",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · GE Vernova Inc.",
+      "archetype": "ai_power_infra",
+      "archetype_zh": "全球燃气轮机与电网设备龙头 · AI 电力基建",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -3484,10 +3900,36 @@
       "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-12-31）",
       "segments": [],
       "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "events": [
+        {
+          "date": "2027-01-27",
+          "title": "FY2026 Q4 及全年财报披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点核对燃气发电与电网（Electrification）在手订单增速、毛利率扩张进度及风电分部减亏情况"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "综合毛利率与营业利润率阶梯式扩张",
+          "current_zh": "2026 Q3 10-Q 营收 126.42 亿美元、毛利率 24.6%（Q2 为 21.3%）、营业利润 13.94 亿美元",
+          "why_zh": "高价燃气轮机新签订单交付叠加风电历史低价合同出清，是驱动利润率持续改善的主线"
+        },
+        {
+          "metric": "电力（Power）与电气化（Electrification）在手订单积压",
+          "current_zh": "FY2025 10-K 全年营收 380.68 亿美元，2026 Q3 单季净利 12.91 亿美元（Q2 为 6.68 亿美元）",
+          "why_zh": "AI 数据中心与再工业化带动的基荷电力与高压电网设备需求决定了未来 3–5 年的业绩能见度"
+        }
+      ],
+      "bull_facts": [
+        "SEC 10-Q（2026-10-28 申报）显示 2026 Q3 单季营收达 126.42 亿美元，毛利率由 Q2 的 21.3% 跃升至 24.6%，营业利润翻倍至 13.94 亿美元、净利 12.91 亿美元",
+        "全球重型燃气轮机与高压电网变压器/开关设备核心龙头，直接受益于北美 AI 数据中心电力缺口与全球电网升级周期",
+        "存量庞大燃气轮机装机基盘带来高毛利长期运维服务收入，与设备交付形成稳健的双层现金流结构"
+      ],
+      "bear_facts": [
+        "风电业务（尤其是海上风电历史项目）仍存在供应链成本、质保拨备与政策补贴变动带来的盈利拖累风险",
+        "重型燃机与电网设备产能爬坡周期较长，核心铸件/零部件供应链瓶颈可能限制短期交付增速",
+        "股价充分计入 AI 电力基建长期景气预期（市值超 2,000 亿美元），若数据中心扩建或公用事业资本开支放缓将面临估值消化压力"
+      ]
     },
     "ACN": {
       "symbol": "ACN",
@@ -4072,8 +4514,8 @@
     },
     "NOK": {
       "symbol": "NOK",
-      "archetype": "sec_edgar_draft",
-      "archetype_zh": "SEC EDGAR 档案 · NOKIA CORP",
+      "archetype": "optical_telecom",
+      "archetype_zh": "光网络与通信基础设施 · 欧元 20-F 披露",
       "updated_at": "2026-12-10",
       "corporate_actions": {
         "ipo_date": null,
@@ -4094,11 +4536,43 @@
       "annualized_revenue_usd": null,
       "annualized_revenue_basis_zh": "",
       "segments": [],
-      "capital_and_commitments": [],
-      "events": [],
-      "watch_metrics": [],
-      "bull_facts": [],
-      "bear_facts": []
+      "capital_and_commitments": [
+        {
+          "label": "SEC 20-F 披露币种口径",
+          "value_zh": "EUR 欧元原生披露（未折算美元）",
+          "note_zh": "最近核心申报为 FY2025 Form 20-F（截至 2025-12-31，申报日 2026-03-05），系统保留美元财务表为空以防汇率错配"
+        }
+      ],
+      "events": [
+        {
+          "date": "2027-01-28",
+          "title": "FY2026 Q4 及全年欧元业绩披露（预计窗口）",
+          "kind": "earnings_est",
+          "impact_zh": "重点核对光网络（Optical Networks）与超大规模数据中心订单增速、以及移动网络业务企稳情况"
+        }
+      ],
+      "watch_metrics": [
+        {
+          "metric": "SEC 20-F 欧元原生披露口径与汇率折算",
+          "current_zh": "最新 20-F（2025-12-31）采用 EUR 欧元原生 XBRL，美元财务表按规则留空",
+          "why_zh": "跨市场对比 ADR 市值与欧元财务指标时须使用同期 EUR/USD 汇率，避免系统硬折算造成口径失真"
+        },
+        {
+          "metric": "网络基础设施（光网络/IP 路由）占比 vs 移动网络周期",
+          "current_zh": "战略重心转向 AI 数据中心光互连与云厂商网络升级",
+          "why_zh": "光网络与数据中心订单增速决定公司能否摆脱传统电信运营商 5G 资本开支低迷的估值压制"
+        }
+      ],
+      "bull_facts": [
+        "通过强化光网络与 IP 路由布局，切入超大规模云厂商 AI 数据中心互联需求，正在打开传统电信设备之外的增量市场",
+        "专利许可（Nokia Technologies）业务具备极高毛利率与长期授权合同现金流，为周期低谷提供稳定盈利缓冲",
+        "管理层换帅（2025-04-01 新任总裁兼 CEO 上任）后持续推进成本结构优化与向高增长光通信/云网络聚焦"
+      ],
+      "bear_facts": [
+        "传统移动网络（Mobile Networks）受全球电信运营商 5G 投资周期放缓与激烈价格竞争拖累，营收弹性受限",
+        "SEC 20-F 原生财报以 EUR 欧元披露且为年度主导（无美股季度 10-Q XBRL），美股 ADR 投资者面临欧元汇率折算与财报频率差异",
+        "数据中心光通信赛道竞争者众多（含头部光模块与系统厂商），AI 订单放量能否迅速抵消传统电信业务下滑仍需季报持续验证"
+      ]
     }
   }
 }
