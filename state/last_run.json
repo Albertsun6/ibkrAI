@@ -2472,7 +2472,7 @@
  },
  "trigger": "2026-12-08T19:36:40.441Z",
  "run_hkt": "2026-12-08T03:43+08:00",
- "premarket_news_state_tip": "8a8f7dcbeffcb120a36470426c89fa6625f56fb8",
+ "premarket_news_state_tip": "30e96eca43d24576a1bde431e8e3d32ceb6c880d",
  "premarket_news_state_commit_body": "318d69c368ea8f4257e3b0e0328b20640d88443b",
  "state_tip": "8a8f7dcbeffcb120a36470426c89fa6625f56fb8",
  "date": "2026-12-09",
@@ -5296,7 +5296,7 @@
  "last_premarket_report_commit": "30df650b6b4c3fc0180211724aae7c64368f22ce",
  "premarket_news_state_body": "318d69c368ea8f4257e3b0e0328b20640d88443b",
  "premarket_news_tip_body": "48043fba114a370b52f8a25943502c1cec4c0eee",
- "premarket_news_tip": "8a8f7dcbeffcb120a36470426c89fa6625f56fb8",
+ "premarket_news_tip": "30e96eca43d24576a1bde431e8e3d32ceb6c880d",
  "intraday_news_first_slot_2026_12_07": {
   "date": "2026-12-07",
   "slot": "first",
