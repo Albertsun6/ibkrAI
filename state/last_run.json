@@ -2112,7 +2112,7 @@
   "iphone": "offline",
   "checked_at_hkt": "2026-12-10 ~03:39 this slot ListMachines all three offline"
  },
- "intraday_news_state_commit_body": "cccd9a7954db1895280bd43c092016cb5b41f0de",
+ "intraday_news_state_commit_body": "1f19daa4298625a5a5c3852bbdb239b37eebb454",
  "intraday_news_obs036": "trigger 2026-12-10T19:34:16.721Z = 14:34:16 ET / 03:34:16 HKT (12/11), about 16.721 seconds late vs :34 (19:34:00Z); late_seconds=16.721; lateMinutes=0; sixth intraday news slot of Thursday 2026-12-10; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
