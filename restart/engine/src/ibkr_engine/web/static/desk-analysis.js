@@ -393,7 +393,7 @@
         ["净资产收益率", "--"]
       ]);
       if (periods.length) {
-        html += '<div class="an-sec"><div class="an-h">多期财务与会计质量还原</div><table class="an-tbl num"><thead><tr><th>报告期</th><th>表单</th><th>营业收入</th><th>营收同比</th><th>GAAP 净利润</th><th>财务质量与口径批注</th></tr></thead><tbody>';
+        html += '<div class="an-sec"><div class="an-h">多期财务与会计质量还原</div><table class="an-tbl num"><thead><tr><th>报告期</th><th>表单</th><th>营业收入</th><th>营收同比</th><th>净利润</th><th>财务质量与口径批注</th></tr></thead><tbody>';
         html += periods.map(function (p) {
           return "<tr><td>" + esc(p.period || "--") + "</td><td>" + esc(p.form || "--") + "</td><td>" +
             esc(fmtUsdBig(p.revenue_usd)) + "</td><td>" + esc(signedPctText(p.revenue_yoy_pct)) + "</td><td>" +
@@ -505,6 +505,37 @@
         dHtml += '<div class="an-box an-bull"><div class="an-bh">多头支撑事实</div><ul>' + bulls.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
         dHtml += '<div class="an-box an-bear"><div class="an-bh">空头与结构风险事实</div><ul>' + bears.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
         dHtml += "</div></div>";
+      }
+      if (!evs.length && !watches.length && !bulls.length && !bears.length) {
+        var lf = an.last_filing || {};
+        var cards = [
+          {
+            k: "最新核心表单",
+            v: lf.form || "--",
+            n: lf.filed ? "申报日 " + lf.filed : "--"
+          },
+          {
+            k: "最近报告期末",
+            v: lf.period_end || (latestP && latestP.period_end) || "--",
+            n: periods.length ? "已收录 " + periods.length + " 期美元 XBRL 财报" : "暂无美元 XBRL 财报期"
+          },
+          {
+            k: "年化营收基准",
+            v: val.ps_annualized != null && val.ps_annualized > 0 ? "市销率 " + fmtNum(val.ps_annualized, 2) + "x" : (periods.length ? "已收录营收底座" : "--"),
+            n: val.ps_basis_zh || lf.note_zh || "--"
+          }
+        ];
+        if (val.ps_basis_zh && lf.note_zh) {
+          cards.push({
+            k: "申报核验说明",
+            v: an.updated_at || "--",
+            n: lf.note_zh
+          });
+        }
+        dHtml += '<div class="an-sec"><div class="an-h">SEC 申报与定量底座</div><div class="an-cards">' + cards.map(function (c) {
+          return '<div class="an-card"><div class="an-ck">' + esc(c.k) + '</div><div class="an-cv num">' +
+            esc(c.v) + '</div><div class="an-cn">' + esc(c.n) + "</div></div>";
+        }).join("") + "</div></div>";
       }
       info.innerHTML = dHtml;
       return;

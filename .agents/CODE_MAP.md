@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`160` 个业务模块（共 `74757` 行） · 前端静态 JS：`54` 个文件（共 `40158` 行）
+- 后端 Python：`160` 个业务模块（共 `75048` 行） · 前端静态 JS：`54` 个文件（共 `40189` 行）
 - HTTP/WS 路由：`157` 条 · SQLite 表：`25` 张 · 自动化测试：`147` 个文件 · 架构 ADR：`20` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -83,7 +83,7 @@
 - `restart/engine/src/ibkr_engine/quote_display.py` (426L) — 持仓页现价来源、盘外第二行、休市变灰、周末当日盈亏缓存。
 - `restart/engine/src/ibkr_engine/risk.py` (55L) — 风险检查。金额、股数、当天亏损上限已按峰哥 2026-10-04 的决定取消，不换新数字。
 - `restart/engine/src/ibkr_engine/runtime.py` (2080L) — 合天主引擎运行时：连接守护、风控状态机、快照与下单安全编排。
-- `restart/engine/src/ibkr_engine/sec_edgar_dossier.py` (433L) — SEC EDGAR 半自动投研档案（stock_dossiers.json）拉取与无损合并工具。
+- `restart/engine/src/ibkr_engine/sec_edgar_dossier.py` (724L) — SEC EDGAR 半自动投研档案（stock_dossiers.json）拉取与无损合并工具。
 - `restart/engine/src/ibkr_engine/secrets.py` (111L) — 从环境变量和 macOS 钥匙串读密钥。仓库里不放真实值。
 - `restart/engine/src/ibkr_engine/session_bands.py` (294L) — 分时 / 五日 / 分钟 K 的四时段：夜盘、盘前、盘中、盘后。
 - `restart/engine/src/ibkr_engine/state_machine.py` (797L) — 草稿状态机与 SQLite 持久化存储（委托、成交、告警、净值与分账配置）。
@@ -219,7 +219,7 @@
 - `restart/engine/src/ibkr_engine/web/static/auto-update.js` (436L) [`DeskUpdater, setTimeout`] — 合天自动升级与人工检测升级前端控制器（window.DeskUpdater）。
 - `restart/engine/src/ibkr_engine/web/static/bookkeeping.js` (530L) [`BookkeepingPage`] — 独立多人记账管理工具（#bookkeeping，window.BookkeepingPage，ADR-0019）。100% 经由 window…
 - `restart/engine/src/ibkr_engine/web/static/dashboard.js` (461L) [`PanelPages`]
-- `restart/engine/src/ibkr_engine/web/static/desk-analysis.js` (758L) [`_sTab, DeskAnalysis`] — 个股深度分析面板（今日/财务/估值/档案/简况）与底部交易/持仓/订单面板（window.DeskAnalysis）。
+- `restart/engine/src/ibkr_engine/web/static/desk-analysis.js` (789L) [`_sTab, DeskAnalysis`] — 个股深度分析面板（今日/财务/估值/档案/简况）与底部交易/持仓/订单面板（window.DeskAnalysis）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books-orders.js` (732L) [`DeskOrdersHelper`] — 订单状态多选筛选、改单追溯时间线抽屉、历史归档与成交明细视图（window.DeskOrdersHelper）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books.js` (2115L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-config.js` (246L) [`DeskChartConfig`] — 全站图表统一配置中心（window.DeskChartConfig）。

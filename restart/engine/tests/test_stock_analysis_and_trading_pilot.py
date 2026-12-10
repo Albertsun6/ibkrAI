@@ -372,6 +372,29 @@ def test_frontend_renders_pilot_tabs_in_desk_js():
           bear_facts: ["算力刚性支出大"],
           peers: [{ symbol: "ANT", is_self: true, name_zh: "安索普", segment_zh: "AI·大模型", last: 99.6, pct: 4.84, mcap: 900000000000 }]
         }
+      },
+      NOK: {
+        analysis: {
+          has_dossier: true,
+          archetype: "sec_edgar_draft",
+          archetype_zh: "SEC EDGAR 档案 · NOKIA CORP",
+          updated_at: "2026-12-10",
+          last_filing: {
+            form: "20-F",
+            period_end: "2025-12-31",
+            filed: "2026-03-05",
+            url: "https://www.sec.gov/edgar/browse/?CIK=0000924613",
+            note_zh: "SEC EDGAR 最近申报 20-F（报告期末 2025-12-31，申报日 2026-03-05）；XBRL 原生披露货币为 EUR，未折算美元"
+          },
+          periods: [],
+          valuation: { mcap: 25000000000, ps_annualized: null, ps_basis_zh: "" },
+          performance: {},
+          events: [],
+          watch_metrics: [],
+          bull_facts: [],
+          bear_facts: [],
+          peers: []
+        }
       }
     });
 
@@ -394,6 +417,13 @@ def test_frontend_renders_pilot_tabs_in_desk_js():
     const docHtml = byId["s-info"].innerHTML;
     if (docHtml.indexOf("180 天禁售解禁") < 0 || docHtml.indexOf("多头支撑事实") < 0 || docHtml.indexOf("空头与结构风险事实") < 0) {
       throw new Error("档案页签缺少事件或多空对照卡: " + docHtml);
+    }
+
+    global._sTab = "档案";
+    global.DeskPanel.fillStockPane("NOK");
+    const nokDocHtml = byId["s-info"].innerHTML;
+    if (nokDocHtml.indexOf("SEC 申报与定量底座") < 0 || nokDocHtml.indexOf("20-F") < 0 || nokDocHtml.indexOf("EUR") < 0) {
+      throw new Error("草案标的档案页签缺少 SEC 申报与定量底座卡: " + nokDocHtml);
     }
     console.log(JSON.stringify({ ok: true }));
     """
