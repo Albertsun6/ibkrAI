@@ -49,7 +49,7 @@ class EngineFlexMixin:
         count = 0
         for tr in trades or ():
             when = None
-            if tr.time_iso:
+            if tr.time_iso and getattr(tr, "has_exact_time", True):
                 try:
                     when = datetime.fromisoformat(tr.time_iso)
                 except ValueError:

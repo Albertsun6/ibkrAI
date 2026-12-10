@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -17,6 +18,9 @@ from ibkr_engine.fill_notices import (
     notice_is_fresh,
 )
 from ibkr_engine.models import ObservedExecution
+
+
+_VALID_PERSON_ID_RE = re.compile(r"^(?:me|partner|p_[a-z0-9]{4,16})$")
 
 
 class EngineLedgerReportsMixin:
@@ -504,7 +508,11 @@ class EngineLedgerReportsMixin:
 
     def list_exec_trader_assignments(self) -> dict[str, str]:
         rows = self.conn.execute("SELECT exec_id, trader_id FROM exec_trader_assignments").fetchall()
-        return {str(r["exec_id"]): str(r["trader_id"]) for r in rows if r["trader_id"] in {"partner", "me"}}
+        return {
+            str(r["exec_id"]): str(r["trader_id"])
+            for r in rows
+            if _VALID_PERSON_ID_RE.match(str(r["trader_id"] or ""))
+        }
 
     def assign_exec_traders(self, exec_ids: list[str], trader_id: str | None) -> int:
         cleaned = [str(x or "").strip() for x in (exec_ids or []) if str(x or "").strip()]
@@ -518,7 +526,7 @@ class EngineLedgerReportsMixin:
                 for eid in cleaned:
                     cur = self.conn.execute("DELETE FROM exec_trader_assignments WHERE exec_id = ?", (eid,))
                     changed += int(cur.rowcount or 0)
-            elif tid in {"partner", "me"}:
+            elif _VALID_PERSON_ID_RE.match(tid):
                 for eid in cleaned:
                     self.conn.execute(
                         "INSERT INTO exec_trader_assignments(exec_id, trader_id, updated_at) VALUES (?, ?, ?) "
@@ -530,6 +538,20 @@ class EngineLedgerReportsMixin:
                 raise ValueError(f"不支持的操盘人标识：{tid}")
         self._trader_method_rev += 1
         return changed
+
+    def get_default_trade_person(self) -> str:
+        raw = str(self.get_meta("trades.default_person", "") or "").strip()
+        if _VALID_PERSON_ID_RE.match(raw):
+            return raw
+        return str(self.get_trader_config().get("default_trader") or "me")
+
+    def set_default_trade_person(self, person_id: str) -> str:
+        pid = str(person_id or "").strip()
+        if not _VALID_PERSON_ID_RE.match(pid):
+            raise ValueError(f"无效的默认交易人标识：{pid}")
+        self.set_meta("trades.default_person", pid)
+        self._trader_method_rev += 1
+        return pid
 
     def list_trader_settlements(self) -> list[dict[str, Any]]:
         rows = self.conn.execute(

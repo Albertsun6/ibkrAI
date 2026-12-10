@@ -369,6 +369,9 @@ def create_app(engine: Engine) -> FastAPI:
             },
         )
 
+    from ibkr_engine.web.routes_bookkeeping import register_bookkeeping_routes
+    register_bookkeeping_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
+
     register_core_aux_routes(
         app,
         engine,
