@@ -8,10 +8,16 @@
 ## [Unreleased]
 
 
+## [1.12.0] - 2026-12-10
 
+### Added
+- 开放美股正股卖空开仓（`STK + SELL + LMT`）附带买回止盈/止损括号单（对齐 IBKR `Sell + Attach Orders`），并在预览与确认提交双阶段核验实时持仓（持多头或持仓未知自动拦截引导走 `OCA`），补齐裸空及借券/SSR 风险提示；前端将展示与提交载荷判定统一收敛至 `IbkrTicketV7.canAttachBracket`。
+- 开放美股开盘集合竞价有效期 `At the Opening (OPG)`（支持 `LOO / MOO`），落实全通道硬互斥（禁盘外、括号子腿、OCA、条件、自适应算法、清场与 VWRA）、美东 `09:28` 截止与 `MOO` 跳空提醒，并兼容既有 `LMT + OPG` 改价。
+- 主「订单」查看页（`#orders`）活动委托表与历史委托归档表新增「有效期」列（统一显示 `撤前有效 · 盘外` / `早盘+当日` / `开盘竞价` / `当日`），改单弹窗顶部补显 `· 盘外`；名词库 `glossary.json` 新增 `OPG` / `ERL` / `EPD` 中文映射并同步前端字典。
 
-
-
+### Fixed
+- 修复 `engine_snapshot.py` 将父单 `outside_rth=True` 误传染给仅盘中生效止损子腿的显示偏差；补齐 `order_history_store.py` 两条归档路径的 `tif` 输出（缺值显示 `--` 不伪造 `DAY`）；清理 `#status` 预设区过时矛盾副标题。
+- 修复 `ib/safe_client.py` 两处 `clientId=0` 错误回调未调用 `parse_ib_error` 导致 `ibapi 10.50` 五参数回调误读 `errorTime` 吞掉拒单码的问题；收紧 `order_checks.py` 与 `submit.py` 对外部绑定负 `parentId`（`!= 0`）括号子单的禁改量守卫。
 
 ## [1.11.0] - 2026-12-10
 

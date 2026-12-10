@@ -1220,6 +1220,7 @@ def query_orders_archive(
             "why_held": str(getattr(order, "why_held", "") or ""),
             "reject_reason": str(getattr(order, "reject_reason", "") or ""),
             "conditions_summary": str(getattr(order, "conditions_summary", "") or ""),
+            "tif": str(getattr(order, "tif", "") or "").strip().upper(),
             "outside_rth": bool(getattr(order, "outside_rth", False)),
             "oca_group": str(getattr(order, "oca_group", "") or ""),
             "parent_id": int(getattr(order, "parent_id", 0) or 0),
@@ -1266,13 +1267,14 @@ def query_orders_archive(
             did = str(row["draft_id"] or "")
             key = (pid, oid if pid == 0 else 0, did if (pid == 0 and oid == 0) else "")
             detail = _parse_json_dict(row["last_detail"])
+            d_extra = _draft_extra_for(did)
             src_kind, src_zh, ai_note = _resolve_archive_origin(
                 client_id=cid,
                 engine_client_id=engine_client_id,
                 first_source=str(row["first_source"] or ""),
                 last_source=str(row["last_source"] or ""),
                 draft_id=did,
-                draft_extra=_draft_extra_for(did),
+                draft_extra=d_extra,
                 submit_params=_submit_params_for(did, oid),
             )
             if key in seen:
@@ -1310,6 +1312,7 @@ def query_orders_archive(
                 "why_held": str(detail.get("why_held") or ""),
                 "reject_reason": str(detail.get("reject_reason") or ""),
                 "conditions_summary": str(detail.get("conditions_summary") or ""),
+                "tif": str(detail.get("tif") or (d_extra or {}).get("tif") or "").strip().upper(),
                 "outside_rth": bool(detail.get("outside_rth")),
                 "oca_group": str(detail.get("oca_group") or ""),
                 "parent_id": int(detail.get("parent_id") or 0),

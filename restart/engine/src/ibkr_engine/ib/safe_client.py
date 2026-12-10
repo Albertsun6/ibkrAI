@@ -12,6 +12,7 @@ import threading
 from typing import Any
 
 from ibkr_engine.constants import FORBIDDEN_SUBMIT_METHODS, WRITE_ACCESS_METHODS
+from ibkr_engine.ib.readonly import parse_ib_error
 
 _GUARD_INSTALLED = False
 _PERMIT = threading.local()
@@ -250,9 +251,9 @@ def bind_and_cancel_manual_orders_client0(
                         fatal_err.setdefault("message", f"手动单 {matched[int(orderId)]} 已成交，撤单终态异常")
                         done_ev.set()
 
-        def error(self, reqId, errorCode, errorString, *args, **kwargs) -> None:  # noqa: N802
-            code = int(errorCode or 0)
-            msg = str(errorString or "").strip()
+        def error(self, *args, **kwargs) -> None:  # noqa: N802
+            reqId, code, msg = parse_ib_error(*args, **kwargs)
+            msg = str(msg or "").strip()
             if code == 326:
                 with lock:
                     fatal_err["code"] = "client0_conflict_326"
@@ -419,9 +420,9 @@ def open_bound_manual_order_client0(
                         state["err"].setdefault("message", f"手动单状态已变为 {st}，改价未生效")
                         ack_ev.set()
 
-        def error(self, reqId, errorCode, errorString, *args, **kwargs) -> None:  # noqa: N802
-            code = int(errorCode or 0)
-            msg = str(errorString or "").strip()
+        def error(self, *args, **kwargs) -> None:  # noqa: N802
+            reqId, code, msg = parse_ib_error(*args, **kwargs)
+            msg = str(msg or "").strip()
             with lock:
                 if code == 326:
                     state["err"] = {"code": "client0_conflict_326", "message": f"IB Gateway 返回 Error 326（clientId=0 被占用）：{msg}"}

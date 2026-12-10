@@ -15,7 +15,7 @@ from typing import Any, Callable
 from ibkr_engine.chat.checks import bracket_side_error, marketable_note, stop_side_error
 from ibkr_engine.clock import ET
 from ibkr_engine.order_algo import describe_algo_sheet_rows, normalize_ticket_algo
-from ibkr_engine.order_policy import GAP_WARNING_ZH, GTC_REMINDER_ZH, apply_order_policy, option_tick, round_option_limit, round_stock_limit, round_to_tick
+from ibkr_engine.order_policy import GAP_WARNING_ZH, GTC_REMINDER_ZH, apply_order_policy, opg_ticket_warnings, option_tick, round_option_limit, round_stock_limit, round_to_tick, validate_opg_ticket
 from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.trading.conditions import (
     DEFAULT_UNDERLYING_TRIGGER_METHOD,
@@ -45,7 +45,7 @@ TYPE_ROWS = (
     ("LOC", "收盘限价", "LOC", True),
     ("OCA", "持仓止盈止损", "OCA", True),
 )
-ENABLED_TIFS = frozenset({"DAY", "GTC", "IOC", "GTD"})
+ENABLED_TIFS = frozenset({"DAY", "GTC", "IOC", "GTD", "OPG"})
 
 _BLOCKED_ACTORS = frozenset(
     {
@@ -182,6 +182,7 @@ def catalog() -> dict[str, Any]:
             {"id": "GTC", "enabled": True},
             {"id": "IOC", "enabled": True},
             {"id": "GTD", "enabled": True},
+            {"id": "OPG", "enabled": True},
         ],
         "conditions_enabled": True,
         "attach_enabled": True,
@@ -270,6 +271,7 @@ class TicketMarket:
     ask: float = 0.0
     position_qty: float = 0.0
     position_avg: float = 0.0
+    position_query_failed: bool = False
     available_close_qty: float | None = None
     blocking_close_orders: list[dict[str, Any]] = field(default_factory=list)
     name: str = ""
@@ -751,6 +753,10 @@ def prepare_ticket(
         return None, _pmsg("ticket.oca_no_ioc")
     if tif == "IOC" and order_type in {"STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "MOC", "LOC"}:
         return None, _pmsg("ticket.trigger_no_ioc", order_type=order_type)
+    if tif == "OPG":
+        opg_err = validate_opg_ticket(sec_type=sec_type, order_type=order_type, outside_rth=outside, child_outside_rth=child_outside_rth, intent=intent, symbol=symbol)
+        if opg_err:
+            return None, opg_err
 
     source = "voice_ticket" if str(data.get("source") or "") == "voice_ticket" else "ticket"
     utterance = str(data.get("utterance") or "").strip()
@@ -813,6 +819,8 @@ def prepare_ticket(
         return None, cond_err
     if tif == "IOC" and norm_conds:
         return None, "条件单不支持即成即撤（IOC）"
+    if tif == "OPG" and norm_conds:
+        return None, "开盘竞价（OPG）不支持叠加触发条件"
     compat_err = validate_conditions_for_order_type(order_type, norm_conds, cancel_on_met=cancel_on_met)
     if compat_err:
         return None, compat_err
@@ -1211,16 +1219,23 @@ def prepare_ticket(
             return None, "数量要是整数"
         qty = float(round(qty_raw))
 
-    # 3) 建仓限价附带止盈止损括号单（正股限买入限价；期权支持买入/卖出限价；OPT BUY LMT 另受控支持双向正股价格条件触发）
+    # 3) 建仓限价附带止盈止损括号单（正股与期权均支持买入/卖出限价开仓；OPT BUY LMT 另受控支持双向正股价格条件触发）
     take_on = _flag(data.get("take_profit"))
     stop_on = _flag(data.get("stop_loss"))
     if take_on or stop_on:
         if tif == "IOC":
             return None, _pmsg("ticket.bracket_no_ioc")
+        if tif == "OPG":
+            return None, "开盘竞价（OPG）不支持附带止盈止损括号子单"
         if intent in {"close", "flatten"}:
             return None, _pmsg("ticket.close_no_bracket")
-        if order_type != "LMT" or (side != "BUY" and not (sec_type == "OPT" and side == "SELL")):
-            return None, "建仓附带止盈止损只附在买入限价上（期权另支持卖出限价开仓）"
+        if order_type != "LMT" or side not in {"BUY", "SELL"}:
+            return None, "建仓附带止盈止损仅支持限价开仓单（LMT）"
+        if side == "SELL":
+            if market.position_query_failed:
+                return None, "当前无法核实持仓状态，暂不允许提交卖出开仓括号单"
+            if pos_qty > 1e-9:
+                return None, "当前持有该标的多头仓位，卖出附带止盈止损请改用「持仓止盈止损（OCA）」，避免平多后残留反向买回子单"
         tp_conds, tp_conds_zh, tp_cond_err = _norm_child_und_conds(
             data.get("take_profit_conditions"),
             data.get("take_profit_underlying_trigger"),
@@ -1393,11 +1408,9 @@ def prepare_ticket(
                 sl_leg["conditions"] = list(sl_conds)
                 sl_leg["conditions_zh"] = sl_conds_zh
             legs.append(sl_leg)
-        short_opt_no_sl_warn = (
-            "期权卖出开仓仅附带止盈单、未设止损保护，若标的逆向波动存在裸空敞口风险"
-            if (sec_type == "OPT" and side == "SELL" and take_on and not stop_on)
-            else ""
-        )
+        short_opt_no_sl_warn = "期权卖出开仓仅附带止盈单、未设止损保护，若标的逆向波动存在裸空敞口风险" if (sec_type == "OPT" and side == "SELL" and take_on and not stop_on) else ""
+        short_stk_no_sl_warn = "正股卖空开仓仅附带止盈单、未设止损保护，若标的上涨存在裸空敞口风险" if (sec_type == "STK" and side == "SELL" and take_on and not stop_on) else ""
+        short_stk_borrow_warn = "正股卖空受券商可借券库存、融券费率及 SSR 卖空限制约束（现金账户不可卖空）" if (sec_type == "STK" and side == "SELL") else ""
         cond_fill_warn = (
             "正股触达触发价后按期权限价报出；若盘中 IV 回落或点差扩大，存在触发后未成交风险"
             if has_any_cond
@@ -1419,6 +1432,8 @@ def prepare_ticket(
         warnings = [
             GAP_WARNING_ZH if (stop_on and sl_order_type == "STP LMT") else "",
             short_opt_no_sl_warn,
+            short_stk_no_sl_warn,
+            short_stk_borrow_warn,
             zero_dte_no_sl_warn,
             cond_fill_warn,
             cond_eod_warn,
@@ -1576,14 +1591,8 @@ def prepare_ticket(
         if not has_amt:
             trail_amt = None
 
-    # 校验 VWRA 伦敦时段等基础规则（仅对普通 STK LMT/STP LMT 调用）
-    if sec_type == "STK" and order_type in {"LMT", "STP LMT"} and tif in {"DAY", "GTC"}:
-        checked = apply_order_policy(
-            _policy_spec(symbol, order_type, tif, outside, stop_px),
-            now=now,
-            qty=qty,
-            raw_limit=float(limit_px),
-        )
+    if sec_type == "STK" and order_type in {"LMT", "STP LMT"} and tif in {"DAY", "GTC", "OPG"}:
+        checked = apply_order_policy(_policy_spec(symbol, order_type, tif, outside, stop_px), now=now, qty=qty, raw_limit=float(limit_px))
         if not checked.ok:
             return None, "；".join(checked.errors)
         limit_px = float(checked.limit_price)
@@ -1591,6 +1600,7 @@ def prepare_ticket(
     ext_warns, ext_err = _extended_hours_guards(market, outside_rth=outside, limit_price=float(limit_px or 0.0), now=now)
     if ext_err:
         return None, ext_err
+    opg_warns = opg_ticket_warnings(order_type=order_type, now=now) if tif == "OPG" else []
     notional = abs(qty) * basis_px * mult if basis_px > 0 else 0.0
     commission = estimated_commission(qty, basis_px or 1.0, sec_type=sec_type)
     warnings = [
@@ -1598,6 +1608,7 @@ def prepare_ticket(
         GTC_REMINDER_ZH if tif == "GTC" else "",
         _spread_warning(market),
         *ext_warns,
+        *opg_warns,
         marketable_note(side, limit_px, ref or None) if order_type == "LMT" else "",
     ]
     prepared = PreparedTicket(

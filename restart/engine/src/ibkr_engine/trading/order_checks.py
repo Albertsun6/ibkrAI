@@ -523,10 +523,10 @@ def check_amend_qty_eligibility(
     if live_order is not None:
         if str(getattr(live_order, "oca_group", "") or "").strip():
             return False, AMEND_LINKED_QTY_BLOCK_ZH
-        if int(getattr(live_order, "parent_id", 0) or getattr(live_order, "parentId", 0) or 0) > 0:
+        if int(getattr(live_order, "parent_id", 0) or getattr(live_order, "parentId", 0) or 0) != 0:
             return False, AMEND_LINKED_QTY_BLOCK_ZH
         tgt_oid = int(getattr(live_order, "ib_order_id", 0) or 0)
-        if tgt_oid > 0 and all_open_orders:
+        if tgt_oid != 0 and all_open_orders:
             for item in all_open_orders:
                 if item is live_order:
                     continue

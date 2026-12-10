@@ -570,7 +570,7 @@
       + ' data-type="' + esc(otype || "LMT") + '"'
       + ' data-price="' + esc(row.limit_price) + '"'
       + ' data-stop-price="' + esc(stopPx) + '"'
-      + ' data-tif="' + esc(row.tif || "DAY") + '"'
+      + ' data-tif="' + esc(row.tif || "") + '"' + (row.outside_rth ? ' data-outside-rth="1"' : "")
       + ' data-notional="' + esc(row.notional_usd) + '"'
       + ' data-order-id="' + esc(row.ib_order_id || "") + '"'
       + ' data-perm-id="' + esc(row.perm_id || row.ib_order_id || "") + '"'
@@ -1002,6 +1002,7 @@
         var stp = row.stop_price != null && Number(row.stop_price) > 0 ? "触发 " + money(row.stop_price) + " / " : "";
         return esc(stp + money(row.limit_price));
       } },
+      { k: "tif", t: "有效期", group: "执行与价格", l: 1, w: 112, sort: function (row) { return (row.tif || "") + (row.outside_rth ? "_1" : "_0"); }, html: function (row) { return esc(ordHelper() && ordHelper().formatOrderTifSession ? ordHelper().formatOrderTifSession(row) : ((row.tif || MISSING) + (row.outside_rth ? " · 盘外" : ""))); } },
       { k: "cond", t: "条件/附属", group: "执行与价格", l: 1, w: 140, sort: function (row) { return row.conditions_summary || ""; }, html: function (row) {
         var bits = [];
         if (row.conditions_summary) bits.push(row.conditions_summary);
@@ -1039,9 +1040,9 @@
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w };
     }),
     presets: [
-      { id: "standard", label: "精简默认", columns: ["id", "symbol", "contract", "side", "otype", "qty", "limit", "status", "act"] },
-      { id: "detail", label: "执行全貌", columns: ["id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "cond", "status", "note", "updated", "act"] },
-      { id: "compact", label: "极简视图", columns: ["id", "symbol", "side", "qty", "limit", "status", "act"] }
+      { id: "standard", label: "精简默认", columns: ["id", "symbol", "contract", "side", "otype", "qty", "limit", "tif", "status", "act"] },
+      { id: "detail", label: "执行全貌", columns: ["id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "tif", "cond", "status", "note", "updated", "act"] },
+      { id: "compact", label: "极简视图", columns: ["id", "symbol", "side", "qty", "limit", "tif", "status", "act"] }
     ]
   };
 

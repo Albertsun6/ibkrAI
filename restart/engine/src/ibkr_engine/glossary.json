@@ -960,6 +960,21 @@
         "label": "指定日期",
         "short": "指定日期",
         "deprecated": []
+      },
+      "OPG": {
+        "label": "开盘竞价",
+        "short": "开盘",
+        "deprecated": []
+      },
+      "ERL": {
+        "label": "早盘",
+        "short": "早盘",
+        "deprecated": []
+      },
+      "EPD": {
+        "label": "早盘+当日",
+        "short": "早盘+当日",
+        "deprecated": []
       }
     }
   }

@@ -15,14 +15,22 @@
   function rthAllowedFor(state, isOca) {
     if (!state || state.secType !== "STK") return false;
     if (state.algoStrategy === "Adaptive") return false;
-    if (state.tif === "IOC") return false;
+    if (state.tif === "IOC" || state.tif === "OPG") return false;
     return isOca || state.type === "LMT" || state.type === "STP LMT";
   }
 
   function adaptiveAllowedFor(state, isOca, isBracket) {
     if (!state || isOca || isBracket || state.intent === "flatten") return false;
-    if (state.tif === "IOC") return false;
+    if (state.tif === "IOC" || state.tif === "OPG") return false;
     if (state.conds && state.conds.length) return false;
+    return state.secType === "STK" || state.secType === "OPT";
+  }
+
+  function canAttachBracket(state) {
+    if (!state || state.intent !== "open" || state.type !== "LMT") return false;
+    if (state.algoStrategy === "Adaptive" || state.tif === "IOC" || state.tif === "OPG") return false;
+    if (state.side !== "buy" && state.side !== "sell") return false;
+    if (state.side === "sell" && state.position && Number(state.position.qty || 0) > 0) return false;
     return state.secType === "STK" || state.secType === "OPT";
   }
 
@@ -68,6 +76,7 @@
     var hasConds = !!(state.conds && state.conds.length);
     var trigBlocked = ["STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "MOC", "LOC"].indexOf(state.type) >= 0;
     var iocAllowed = !isOca && !isBracket && !hasConds && !trigBlocked && state.intent !== "flatten" && state.algoStrategy !== "Adaptive";
+    var opgAllowed = state.secType === "STK" && (state.type === "LMT" || state.type === "MKT") && !isOca && !isBracket && !hasConds && state.intent !== "flatten" && state.algoStrategy !== "Adaptive";
     var isCloseOnly = state.type === "MOC" || state.type === "LOC";
     var cur = String(state.tif || "DAY").toUpperCase();
     var opt = function (v, lbl, dis) {
@@ -78,6 +87,7 @@
       opt("GTC", "撤前有效", isCloseOnly) +
       opt("GTD", "指定日期", isCloseOnly) +
       opt("IOC", "即成剩撤", !iocAllowed || isCloseOnly) +
+      opt("OPG", "开盘竞价", !opgAllowed || isCloseOnly) +
       "</select>";
     var rthOk = rthAllowedFor(state, isOca);
     var rthOn = rthOk && !!state.rth;
@@ -219,7 +229,9 @@
       var cancelBtn = canCancel
         ? '<button type="button" class="ot-ord-btn del" data-o="ordcancel" data-ord-key="' + esc(key) + '" data-idx="' + idx + '" data-manual="' + (useManualRoute ? "1" : "0") + '">撤</button>'
         : "";
-      var metaBits = [String(o.tif || "DAY").toUpperCase()];
+      var rawTif = String(o.tif || "DAY").trim().toUpperCase();
+      var tifDisp = (root.DeskGlossary && typeof root.DeskGlossary.tif === "function") ? root.DeskGlossary.tif(rawTif) : rawTif;
+      var metaBits = [tifDisp];
       if (o.outside_rth) metaBits.push("盘外");
       metaBits.push(_statusZhShort(o.status));
       var contractPrefix = (state && state.showContractTag && String(o.sec_type || "STK").toUpperCase() === "OPT") ? _optTagShort(o) : "";
@@ -417,7 +429,7 @@
         symbol: o.symbol, side: o.side,
         qty: o.qty || o.remaining, totalQty: Number(o.qty || o.remaining || 0),
         filled: Number(o.filled || 0), remaining: Number(o.remaining || o.qty || 0),
-        tif: o.tif || "", canAmendQty: o.can_amend_qty !== false,
+        tif: o.tif || "", outsideRth: !!o.outside_rth, canAmendQty: o.can_amend_qty !== false,
         amendQtyBlockReason: o.amend_qty_block_reason || "",
         ocaGroup: o.oca_group || "", parentId: Number(o.parent_id || 0),
         legRole: o.leg_role || "", childOrderIds: o.child_order_ids || [],
@@ -478,7 +490,10 @@
       ? ('<span class="ot-ord-src">TWS #' + esc(String(o.permId || "")) + "</span>")
       : (Number(o.orderId || 0) > 0 ? ('<span class="ot-ord-src">#' + esc(String(o.orderId)) + "</span>") : "");
     var symText = String(o.symbol || "--") + (isOpt ? " " + [o.expiry, o.strike, o.right].filter(Boolean).join(" ") : "");
-    var metaLine = helpers.typeZh(otype) + (o.tif ? " · " + esc(String(o.tif).toUpperCase()) : "") + (o.legRole ? " · " + esc(o.legRole) : "");
+    var rawAmendTif = o.tif ? String(o.tif).trim().toUpperCase() : "";
+    var amendTifZh = rawAmendTif ? ((root.DeskGlossary && typeof root.DeskGlossary.tif === "function") ? root.DeskGlossary.tif(rawAmendTif) : rawAmendTif) : "";
+    var hasRth = !!(o.outsideRth || o.outside_rth);
+    var metaLine = helpers.typeZh(otype) + (amendTifZh ? " · " + esc(amendTifZh) : "") + (hasRth ? " · 盘外" : "") + (o.legRole ? " · " + esc(o.legRole) : "");
     var origPx = o.limitPrice != null && o.limitPrice !== "" && isFinite(Number(o.limitPrice)) ? Number(o.limitPrice).toFixed(2) : "--";
     var guardHtml = isLinked
       ? '<div class="ot-amend-guard">' + esc(o.amendQtyBlockReason || "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配") + "</div>"
@@ -521,6 +536,7 @@
   root.IbkrTicketV7 = {
     rthAllowedFor: rthAllowedFor,
     adaptiveAllowedFor: adaptiveAllowedFor,
+    canAttachBracket: canAttachBracket,
     pmaAllowedFor: pmaAllowedFor,
     typeOptionsHtml: typeOptionsHtml,
     adaptivePriorityRowHtml: adaptivePriorityRowHtml,
