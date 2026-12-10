@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -337,3 +338,45 @@ class EngineStatus:
     git_commit_date: str = ""
     git_dirty: bool = False
     version_display: str = ""
+
+
+_URL_SYMBOL = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}$")
+
+
+def normalize_symbol(raw: Any) -> str | None:
+    """URL / 面板用的代码：大写，IB 的空格写成点（BRK B → BRK.B）。不合法返回 None。"""
+    text = str(raw or "").strip().upper().replace(" ", ".")
+    if not _URL_SYMBOL.match(text):
+        return None
+    return text
+
+
+def empty_detail_state(symbol: str) -> dict[str, Any]:
+    return {
+        "symbol": symbol,
+        "con_id": 0,
+        "contract": {},
+        "contract_fetched_at": "",
+        "contract_loading": False,
+        "contract_error": "",
+        "bars": [],
+        "bars_fetched_at": "",
+        "bars_fresh": False,
+        "bars_loading": False,
+        "bars_error": "",
+        "bars_wait_sec": 0,
+        "chart_view": "",
+        "chart_use_rth": 1,
+        "chart_bars": [],
+        "chart_fetched_at": "",
+        "chart_fresh": False,
+        "chart_loading": False,
+        "chart_error": "",
+        "chart_wait_sec": 0,
+        "quote": {},
+        "quote_at": "",
+        "md_type": 0,
+        "md_type_zh": "",
+        "streaming": False,
+        "stream_error": "",
+    }

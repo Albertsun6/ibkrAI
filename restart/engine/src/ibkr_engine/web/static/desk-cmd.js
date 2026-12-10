@@ -378,10 +378,11 @@
         var curFollow = (ctx.getFollowSymbols && ctx.getFollowSymbols()) || [];
         if (curFollow.indexOf(clean) < 0) ctx.toggleFollowSymbol(clean);
       }
+      var gTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
       fetch("/api/picks/groups", {
         method: "POST",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: gTok ? { "Content-Type": "application/json", "X-CSRF-Token": gTok } : { "Content-Type": "application/json" },
         body: JSON.stringify({ symbol: symbol, name: name || "", group: target })
       }).then(function (res) {
         return res.json();

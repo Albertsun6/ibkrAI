@@ -658,9 +658,11 @@
     var symbol = detailWatched;
     if (!symbol) return;
     detailWatched = "";
+    var wTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
     fetch("/api/stock/watch?symbol=" + encodeURIComponent(symbol), {
       method: "DELETE",
       credentials: "same-origin",
+      headers: wTok ? { "X-CSRF-Token": wTok } : undefined,
       keepalive: true
     }).catch(function () {});
   }
@@ -921,9 +923,11 @@
 
   function postPresence(payload, useBeacon) {
     if (useBeacon) { lastPresenceKey = ""; lastPresenceAt = 0; }
+    var pTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
     var json = JSON.stringify(payload);
-    if (useBeacon && navigator.sendBeacon && navigator.sendBeacon("/api/picks/presence", new Blob([json], { type: "application/json" }))) return;
-    var opts = { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: json };
+    var bJson = pTok ? JSON.stringify(Object.assign({ csrf_token: pTok }, payload)) : json;
+    if (useBeacon && navigator.sendBeacon && navigator.sendBeacon("/api/picks/presence", new Blob([bJson], { type: "application/json" }))) return;
+    var opts = { method: "POST", credentials: "same-origin", headers: pTok ? { "Content-Type": "application/json", "X-CSRF-Token": pTok } : { "Content-Type": "application/json" }, body: json };
     if (useBeacon) opts.keepalive = true;
     return fetch("/api/picks/presence", opts);
   }
@@ -1243,7 +1247,8 @@
     if (!window.fetch || universeRadarBusy) return;
     universeRadarBusy = true;
     renderScreener();
-    fetch("/api/picks/universe-scan", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json" } })
+    var uTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
+    fetch("/api/picks/universe-scan", { method: "POST", credentials: "same-origin", headers: uTok ? { Accept: "application/json", "X-CSRF-Token": uTok } : { Accept: "application/json" } })
       .then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
         return r.json();
@@ -1280,10 +1285,11 @@
     if (!added.length || !window.fetch) { renderScreener(); return; }
     universeWatchMsg = "";
     Promise.all(added.map(function (sym) {
+      var wlTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
       return fetch("/api/watchlist", {
         method: "POST",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: wlTok ? { "Content-Type": "application/json", "X-CSRF-Token": wlTok } : { "Content-Type": "application/json" },
         body: JSON.stringify({ symbol: sym, auto_pick: true })
       }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); }).catch(function () { return { ok: false }; });
     })).then(function (results) {
@@ -1313,10 +1319,11 @@
       DeskFollow.toggleFollowSymbol(followState, clean, followCtx());
       return;
     }
+    var tgTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
     fetch("/api/watchlist/toggle", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: tgTok ? { "Content-Type": "application/json", "X-CSRF-Token": tgTok } : { "Content-Type": "application/json" },
       body: JSON.stringify({ symbol: clean })
     }).catch(function () {});
     if (isListHash(hashPage())) renderList();

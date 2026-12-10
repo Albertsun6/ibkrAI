@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
@@ -473,9 +474,11 @@ def register_ai_routes(
             auto_pinned_cloud = bool(body.get("auto_pinned_cloud"))
             preferred_cloud = str(body.get("preferred_cloud") or "gemini-4-hydrogen").strip().lower()
 
-            loc_st = local_llm_status()
+            loc_st, cdx_st = await asyncio.gather(
+                asyncio.to_thread(local_llm_status),
+                asyncio.to_thread(codex_status),
+            )
             gem_ready = gemini_live_configured()
-            cdx_st = codex_status()
             cdx_ready = bool(cdx_st.get("codex_found") and cdx_st.get("auth_present"))
 
             if has_media:

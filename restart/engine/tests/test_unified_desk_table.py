@@ -171,6 +171,7 @@ window.window = window;
 vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
+vm.runInContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-books-orders.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), window);
 
 const DT = window.DeskTable;

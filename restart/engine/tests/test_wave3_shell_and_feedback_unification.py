@@ -46,7 +46,7 @@ def test_wave3_screener_keeps_list_nav_active_and_preserves_group():
     assert 'if (nav === "list") on = list || screener || !!sym;' in nav_src
     assert 'viewKey !== "screener"' in nav_src
     grid_src = (STATIC / "desk-grid.js").read_text(encoding="utf-8")
-    assert 'class="pr-seg scr-vseg"' in grid_src
+    assert 'class="dui-seg scr-vseg"' in grid_src
 
 
 def test_wave3_system_tabs_daily_reader_and_report_link_interception():

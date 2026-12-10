@@ -477,7 +477,7 @@ def test_chart_assets_keep_font_size_and_css_variables():
     assert sizes and min(sizes) >= 13
     assert "var(--green)" in css and "var(--red)" in css
     assert "--chart-up" in css and "--chart-down" in css
-    js = (WEB / "static" / "stock-detail.js").read_text(encoding="utf-8")
+    js = (WEB / "static" / "stock-detail.js").read_text(encoding="utf-8") + "\n" + (WEB / "static" / "stock-detail-chart.js").read_text(encoding="utf-8")
     assert "分时" in js or "intraday" in js
     assert "data-view" in js and "均价" in js and "昨收" in js
     assert "只看盘中" in js

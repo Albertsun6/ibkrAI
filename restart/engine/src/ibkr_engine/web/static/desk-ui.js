@@ -226,6 +226,12 @@
     "</div>";
   }
 
+  function errorBlock(opts) {
+    var o = opts || {};
+    var btn = o.retryAttr ? button({ label: o.retryLabel || "重试", attr: o.retryAttr }) : "";
+    return '<div class="dui-error" role="alert"><span>' + esc(o.message || "加载失败") + "</span>" + btn + "</div>";
+  }
+
   root.DeskUI = {
     esc: esc,
     fmtNum: fmtNum,
@@ -242,6 +248,7 @@
     input: input,
     button: button,
     expandableTable: expandableTable,
-    barList: barList
+    barList: barList,
+    errorBlock: errorBlock
   };
 })(typeof window !== "undefined" ? window : globalThis);

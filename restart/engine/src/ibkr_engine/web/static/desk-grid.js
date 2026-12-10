@@ -234,14 +234,14 @@
       { n: "高股息", f: { up: false, dy: ["2.5", ""], sectors: [], cap: ["", ""], pe: ["", ""], adr20: ["", ""], ivr: ["", ""], spread: ["", ""], rs: ["", ""], liq: ["", ""] } }
     ];
     var cfgHtml = host._cfgOpen
-      ? '<div class="scr-cfg" id="scr-cfg" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--c-line);margin-bottom:8px;">' +
-        '<span class="rng">大盘下限 <input data-scfg="min_mcap_yi_usd" value="' + esc(scfg.min_mcap_yi_usd) + '"> 亿</span>' +
-        '<span class="rng">超大盘 <input data-scfg="mega_mcap_yi_usd" value="' + esc(scfg.mega_mcap_yi_usd) + '"> 亿</span>' +
-        '<span class="rng">高波ADR% <input data-scfg="min_adr20_pct" value="' + esc(scfg.min_adr20_pct) + '"> %</span>' +
-        '<span class="rng">点差上限 <input data-scfg="max_spread_pct" value="' + esc(scfg.max_spread_pct) + '"> %</span>' +
-        '<span class="rng">流动性分 <input data-scfg="min_liquidity_score" value="' + esc(scfg.min_liquidity_score) + '"></span>' +
-        '<button type="button" class="btn on" data-s="cfg-save">保存设置</button>' +
-        '<button type="button" class="btn" data-s="cfg-reset">恢复默认</button></div>'
+      ? '<div class="dui-cfg-row" id="scr-cfg">' +
+        '<span>大盘 <input class="dui-inp dui-inp-amt" data-scfg="min_mcap_yi_usd" value="' + esc(scfg.min_mcap_yi_usd) + '"> 亿</span>' +
+        '<span>超大盘 <input class="dui-inp dui-inp-amt" data-scfg="mega_mcap_yi_usd" value="' + esc(scfg.mega_mcap_yi_usd) + '"> 亿</span>' +
+        '<span>ADR% <input class="dui-inp dui-inp-sym" data-scfg="min_adr20_pct" value="' + esc(scfg.min_adr20_pct) + '"></span>' +
+        '<span>点差% <input class="dui-inp dui-inp-sym" data-scfg="max_spread_pct" value="' + esc(scfg.max_spread_pct) + '"></span>' +
+        '<span>流动性 <input class="dui-inp dui-inp-sym" data-scfg="min_liquidity_score" value="' + esc(scfg.min_liquidity_score) + '"></span>' +
+        '<div class="dui-spacer"><button type="button" class="dui-btn is-primary" data-s="cfg-save">保存设置</button>' +
+        '<button type="button" class="dui-btn" data-s="cfg-reset">恢复默认</button></div></div>'
       : "";
     var radarBadge = "";
     if (isUni && uDoc) {
@@ -271,7 +271,7 @@
       ? '<span class="scr-pg"><button type="button" data-scr-pg="-1"' + (scrState.page <= 0 ? " disabled" : "") + '>‹</button><span>' + (scrState.page + 1) + "/" + pages + '</span><button type="button" data-scr-pg="1"' + (scrState.page >= pages - 1 ? " disabled" : "") + ">›</button></span>"
       : "";
     var dtTools = window.DeskTable
-      ? '<button type="button" class="btn" data-scr-cols data-dt-cols-btn>列设置</button><button type="button" class="btn" data-scr-csv>导出 CSV</button>'
+      ? '<button type="button" class="dui-btn" data-scr-cols data-dt-cols-btn>列设置</button><button type="button" class="dui-btn" data-scr-csv>导出 CSV</button>'
       : "";
     var scrTblState = window.DeskTable ? DeskTable.getState("screener", SCR_SCHEMA) : { order: [], hidden: [], widths: {} };
     var scrHeadHtml = (window.DeskTable && DeskTable.renderHeaderHtml)
@@ -318,41 +318,91 @@
         return;
       }
     }
-    var srcTabsHtml = '<button type="button" class="pc' + (!isUni ? " on" : "") + '" data-s="src-picks">当前主池</button>' +
-      '<button type="button" class="pc' + (isUni ? " on" : "") + '" data-s="src-universe">全市场百亿</button>';
+    var srcTabsHtml = '<div class="dui-seg">' +
+      '<button type="button" class="' + (!isUni ? "is-on" : "") + '" data-s="src-picks">当前主池</button>' +
+      '<button type="button" class="' + (isUni ? "is-on" : "") + '" data-s="src-universe">全市场百亿</button></div>';
     var uniFiltersHtml = isUni
-      ? '<button type="button" class="pc' + (scrState.onlyRadar ? " on" : "") + '" data-s="u-only-radar">仅盘中异动</button>' +
-        '<button type="button" class="pc' + (scrState.onlyNew ? " on" : "") + '" data-s="u-only-new">仅池外新机会</button>'
+      ? '<button type="button" class="dui-btn' + (scrState.onlyRadar ? " is-primary" : "") + '" data-s="u-only-radar">仅异动</button>' +
+        '<button type="button" class="dui-btn' + (scrState.onlyNew ? " is-primary" : "") + '" data-s="u-only-new">仅新机会</button>'
       : "";
     var scanBtnHtml = isUni
-      ? '<button type="button" class="btn on" data-s="u-scan"' + (rBusy ? " disabled" : "") + '>' + (rBusy ? "雷达扫描中…" : "全市场雷达") + '</button>'
-      : '<button type="button" class="btn on" data-s="scan"' + (busy ? " disabled" : "") + '>' + (busy ? "扫描中…" : "手动扫描") + '</button>';
-    var viewSegHtml = '<div class="pr-seg scr-vseg" role="tablist" aria-label="选股视图">' +
+      ? '<button type="button" class="dui-btn is-primary" data-s="u-scan"' + (rBusy ? " disabled" : "") + '>' + (rBusy ? "雷达扫描中…" : "全市场雷达") + '</button>'
+      : '<button type="button" class="dui-btn is-primary" data-s="scan"' + (busy ? " disabled" : "") + '>' + (busy ? "扫描中…" : "手动扫描") + '</button>';
+    var viewSegHtml = '<div class="dui-seg scr-vseg" role="tablist" aria-label="选股视图">' +
       '<button type="button" data-s="back">列表</button>' +
-      '<button type="button" class="on" aria-selected="true">筛选器</button></div>';
-    host.innerHTML = '<div class="scard"><div class="scr-h"><button type="button" class="bk" data-s="back">返回</button><h1>选股 · 筛选器</h1>' + viewSegHtml +
-      srcTabsHtml + scanBtnHtml +
-      '<button type="button" class="btn' + (host._cfgOpen ? " on" : "") + '" data-s="cfg">阈值设置</button>' +
-      '<button type="button" class="btn" data-s="reset">重置</button><button type="button" class="btn" data-s="save">保存</button></div>' +
-      cfgHtml +
-      '<div class="presets">' + presets.map(function (item, i) {
-        return '<button type="button" class="pc' + (scrState.preset === i ? " on" : "") + '" data-p="' + i + '">' + esc(item.n) + "</button>";
-      }).join("") + uniFiltersHtml + "</div>" +
-      ((scrState.mine || []).map(function (item, i) { return '<button type="button" data-m="' + i + '">' + esc(item.n) + "</button>"; }).join("")) +
-      '<div class="seg">' + sectors.map(function (name) {
-        var on = (scrState.sectors || []).indexOf(name) >= 0;
-        return '<button type="button" data-sec="' + esc(name) + '"' + (on ? ' class="on"' : "") + ">" + esc(name) + "</button>";
-      }).join("") + "</div>" +
-      '<div class="rng">市值 <input data-r="cap" data-i="0" value="' + esc((scrState.cap || ["", ""])[0]) + '"> ~ <input data-r="cap" data-i="1" value="' + esc((scrState.cap || ["", ""])[1]) + '"> 亿</div>' +
-      '<div class="rng">20日ADR% <input data-r="adr20" data-i="0" value="' + esc((scrState.adr20 || ["", ""])[0]) + '"> ~ <input data-r="adr20" data-i="1" value="' + esc((scrState.adr20 || ["", ""])[1]) + '"> %</div>' +
-      '<div class="rng">IV Rank <input data-r="ivr" data-i="0" value="' + esc((scrState.ivr || ["", ""])[0]) + '"> ~ <input data-r="ivr" data-i="1" value="' + esc((scrState.ivr || ["", ""])[1]) + '"></div>' +
-      '<div class="rng">买卖点差 <input data-r="spread" data-i="0" value="' + esc((scrState.spread || ["", ""])[0]) + '"> ~ <input data-r="spread" data-i="1" value="' + esc((scrState.spread || ["", ""])[1]) + '"> %</div>' +
-      '<div class="rng">RS强度 <input data-r="rs" data-i="0" value="' + esc((scrState.rs || ["", ""])[0]) + '"> ~ <input data-r="rs" data-i="1" value="' + esc((scrState.rs || ["", ""])[1]) + '"></div>' +
-      '<div class="rng">流动性分 <input data-r="liq" data-i="0" value="' + esc((scrState.liq || ["", ""])[0]) + '"> ~ <input data-r="liq" data-i="1" value="' + esc((scrState.liq || ["", ""])[1]) + '"></div>' +
-      '<div class="rng">市盈率 <input data-r="pe" data-i="0" value="' + esc((scrState.pe || ["", ""])[0]) + '"> ~ <input data-r="pe" data-i="1" value="' + esc((scrState.pe || ["", ""])[1]) + '"></div>' +
-      '<div class="rng">股息率 <input data-r="dy" data-i="0" value="' + esc((scrState.dy || ["", ""])[0]) + '"> ~ <input data-r="dy" data-i="1" value="' + esc((scrState.dy || ["", ""])[1]) + '"> %</div></div>' +
-      '<div class="scard"><div class="rhead">符合条件的证券 <b data-scr-cnt="1">' + all.length + '</b> / ' + rows.length + scanTag + ' <button type="button" class="btn" data-s="add">添加到关注</button>' + dtTools + pagerHtml + '</div><div class="tablewrap"><table class="rt qt" id="scr-tbl"><thead id="scr-th">' +
-      scrHeadHtml + '</thead><tbody id="scr-tb">' + scrBodyHtml + "</tbody></table></div></div>";
+      '<button type="button" class="is-on" aria-selected="true">筛选器</button></div>';
+
+    var rangeDefs = [
+      { k: "cap", l: "市值", u: "亿" },
+      { k: "adr20", l: "20日ADR%", u: "%" },
+      { k: "ivr", l: "IV Rank", u: "" },
+      { k: "spread", l: "买卖点差", u: "%" },
+      { k: "rs", l: "RS强度", u: "" },
+      { k: "liq", l: "流动性分", u: "" },
+      { k: "pe", l: "市盈率", u: "" },
+      { k: "dy", l: "股息率", u: "%" }
+    ];
+    var activeChips = [];
+    rangeDefs.forEach(function (rd) {
+      var pair = scrState[rd.k] || ["", ""];
+      var lo = String(pair[0] || "").trim();
+      var hi = String(pair[1] || "").trim();
+      if (lo || hi) {
+        var desc = rd.l + " " + (lo && hi ? (lo + "~" + hi + rd.u) : (lo ? ("≥" + lo + rd.u) : ("≤" + hi + rd.u)));
+        activeChips.push('<span class="dui-chip">' + esc(desc) + '<button type="button" class="dui-chip-x" data-s-clear-r="' + rd.k + '" title="清除">×</button></span>');
+      }
+    });
+    var selSectors = scrState.sectors || [];
+    var secOpts = '<option value="">板块: 全部</option>' +
+      (selSectors.length > 1 ? '<option value="__multi__" selected>已选 ' + selSectors.length + " 板块</option>" : "") +
+      sectors.map(function (name) {
+        var chosen = selSectors.length === 1 && selSectors[0] === name;
+        return '<option value="' + esc(name) + '"' + (chosen ? " selected" : "") + ">板块: " + esc(name) + "</option>";
+      }).join("");
+
+    var scrRow1 = viewSegHtml + srcTabsHtml +
+      '<span class="dui-stat"><span class="dui-stat-lbl">命中</span><b class="dui-stat-val" data-scr-cnt="1">' + all.length + '</b><span class="dui-stat-badge">/ ' + rows.length + scanTag + "</span></span>" +
+      '<div class="dui-spacer rhead">' + scanBtnHtml +
+        '<button type="button" class="dui-btn" data-s="add">+ 加入关注</button>' +
+        '<button type="button" class="dui-btn' + (host._cfgOpen ? " is-primary" : "") + '" data-s="cfg">阈值设置</button>' +
+        dtTools + pagerHtml +
+      "</div>";
+
+    var scrRow2 =
+      '<div class="dui-seg">' +
+        '<button type="button" class="' + (scrState.preset == null ? "is-on" : "") + '" data-s="reset">全部</button>' +
+        presets.map(function (item, i) {
+          return '<button type="button" class="' + (scrState.preset === i ? "is-on" : "") + '" data-p="' + i + '">' + esc(item.n) + "</button>";
+        }).join("") +
+      "</div>" +
+      uniFiltersHtml +
+      ((scrState.mine || []).map(function (item, i) { return '<button type="button" class="dui-btn" data-m="' + i + '">' + esc(item.n) + "</button>"; }).join("")) +
+      '<select class="dui-sel" data-scr-sec-sel title="按板块筛选">' + secOpts + "</select>" +
+      activeChips.join("") +
+      '<div class="dui-spacer">' +
+        '<button type="button" class="dui-btn' + (host._advOpen ? " is-primary" : "") + '" data-s="adv">高级区间' + (activeChips.length ? " (" + activeChips.length + ")" : "") + (host._advOpen ? " ▴" : " ▾") + "</button>" +
+        '<button type="button" class="dui-btn" data-s="save">保存</button>' +
+        '<button type="button" class="dui-btn" data-s="reset">重置</button>' +
+      "</div>";
+
+    var advHtml = host._advOpen
+      ? '<div class="dui-adv-grid">' + rangeDefs.map(function (rd) {
+          var pair = scrState[rd.k] || ["", ""];
+          return '<div class="dui-adv-cell"><span class="dui-adv-lbl">' + esc(rd.l) + '</span>' +
+            '<input class="dui-inp" data-r="' + rd.k + '" data-i="0" placeholder="最小" value="' + esc(pair[0]) + '">' +
+            '<span class="dui-muted">~</span>' +
+            '<input class="dui-inp" data-r="' + rd.k + '" data-i="1" placeholder="最大" value="' + esc(pair[1]) + '"></div>';
+        }).join("") + "</div>" +
+        '<div class="dui-adv-sectors seg">' + sectors.map(function (name) {
+          var on = selSectors.indexOf(name) >= 0;
+          return '<button type="button" class="dui-btn' + (on ? " is-primary" : "") + '" data-sec="' + esc(name) + '">' + esc(name) + "</button>";
+        }).join("") + "</div>"
+      : "";
+
+    var topPanelHtml = '<div class="dui-top"><div class="dui-top-row">' + scrRow1 + '</div><div class="dui-top-row">' + scrRow2 + "</div>" + advHtml + cfgHtml + "</div>";
+    host.innerHTML = topPanelHtml +
+      '<div class="dui-tablewrap tablewrap"><table class="rt qt" id="scr-tbl"><thead id="scr-th">' +
+      scrHeadHtml + '</thead><tbody id="scr-tb">' + scrBodyHtml + "</tbody></table></div>";
     var scrTbMounted = document.getElementById("scr-tb");
     if (scrTbMounted && window.DeskCore && DeskCore.bindTableInteraction) DeskCore.bindTableInteraction(scrTbMounted);
     if (window.DeskTable && DeskTable.bindHeaderInteractions) {
@@ -478,6 +528,11 @@
           if (typeof hooks.runManualScan === "function") hooks.runManualScan();
           return;
         }
+        if (action === "adv") {
+          scr._advOpen = !scr._advOpen;
+          hooks.renderScreener();
+          return;
+        }
         if (action === "cfg") {
           scr._cfgOpen = !scr._cfgOpen;
           hooks.renderScreener();
@@ -525,6 +580,18 @@
         }
         hooks.saveScrState();
         hooks.renderScreener();
+        return;
+      }
+      var clearChip = t.closest("[data-s-clear-r]");
+      if (clearChip) {
+        var rk = clearChip.getAttribute("data-s-clear-r");
+        if (rk) {
+          scrState[rk] = ["", ""];
+          scrState.preset = null;
+          scrState.page = 0;
+          hooks.saveScrState();
+          hooks.renderScreener();
+        }
         return;
       }
       var preset = t.closest("[data-p]");
@@ -636,6 +703,17 @@
     scr.addEventListener("change", function (event) {
       var t = event.target;
       if (t.getAttribute("data-c")) { scr._checked = scr._checked || {}; scr._checked[t.getAttribute("data-c")] = t.checked; return; }
+      if (t.hasAttribute && t.hasAttribute("data-scr-sec-sel")) {
+        var sv = String(t.value || "");
+        if (sv === "__multi__") return;
+        var sState = hooks.getScrState();
+        sState.sectors = sv ? [sv] : [];
+        sState.preset = null;
+        sState.page = 0;
+        hooks.saveScrState();
+        hooks.renderScreener();
+        return;
+      }
       if (!t.getAttribute("data-r")) return;
       var scrState = hooks.getScrState();
       var key = t.getAttribute("data-r");
@@ -758,10 +836,11 @@
       runUniverseRadarScan: st.runUniverseRadarScan,
       saveScreeningCfg: function (nextCfg) {
         if (!window.fetch) return;
+        var sTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
         fetch("/api/picks/screening-config", {
           method: "PUT",
           credentials: "same-origin",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          headers: sTok ? { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": sTok } : { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify(nextCfg || {})
         }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
           if (!d || !d.config) return;
@@ -772,10 +851,11 @@
       },
       resetScreeningCfg: function () {
         if (!window.fetch) return;
+        var rTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
         fetch("/api/picks/screening-config/reset", {
           method: "POST",
           credentials: "same-origin",
-          headers: { Accept: "application/json" }
+          headers: rTok ? { Accept: "application/json", "X-CSRF-Token": rTok } : { Accept: "application/json" }
         }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
           if (!d || !d.config) return;
           st.setScreeningCfg(Object.assign({}, st.getScreeningCfg(), d.config));
@@ -787,10 +867,11 @@
         if (!window.fetch || st.isScanBusy()) return;
         st.setScanBusy(true);
         st.renderScreener();
+        var scTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
         fetch("/api/picks/scan", {
           method: "POST",
           credentials: "same-origin",
-          headers: { Accept: "application/json" }
+          headers: scTok ? { Accept: "application/json", "X-CSRF-Token": scTok } : { Accept: "application/json" }
         }).then(function (r) { return r.ok ? r.json() : null; }).then(function (body) {
           st.setScanBusy(false);
           if (body && body.screening) st.setScreeningCfg(Object.assign({}, st.getScreeningCfg(), body.screening));

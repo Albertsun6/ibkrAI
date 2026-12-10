@@ -491,7 +491,7 @@ def test_today_levels_fallback_and_free_news_translation(tmp_path, monkeypatch):
 
 def test_news_matcher_sentiment_and_chart_svg_coords():
     chart_js = (WEB / "static" / "desk-chart.js").read_text(encoding="utf-8")
-    sd_js = (WEB / "static" / "stock-detail.js").read_text(encoding="utf-8")
+    sd_js = (WEB / "static" / "stock-detail.js").read_text(encoding="utf-8") + "\n" + (WEB / "static" / "stock-detail-chart.js").read_text(encoding="utf-8")
     assert 'data-lo="' in sd_js and 'data-hi="' in sd_js and 'data-top-inset="' in sd_js
     assert "xhair-y" in chart_js and "xhair-px" in chart_js and "zoomChart(" in chart_js
 

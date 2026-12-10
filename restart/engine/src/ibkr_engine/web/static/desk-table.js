@@ -330,10 +330,11 @@
     if (typeof window === "undefined" || !window.fetch) return;
     if (saveTimers[pageId]) clearTimeout(saveTimers[pageId]);
     saveTimers[pageId] = setTimeout(function () {
+      var dTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
       window.fetch("/api/desk-tables/" + encodeURIComponent(pageId), {
         method: "PUT",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: dTok ? { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": dTok } : { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(st),
       }).catch(function () {});
     }, 180);
@@ -371,10 +372,11 @@
     saveLS(STORAGE_PREFIX + pageId, next);
     if (pageId === "picks") mirrorLegacyPicks(next);
     if (typeof window !== "undefined" && window.fetch) {
+      var rTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
       window.fetch("/api/desk-tables/" + encodeURIComponent(pageId) + "/reset", {
         method: "POST",
         credentials: "same-origin",
-        headers: { Accept: "application/json" },
+        headers: rTok ? { Accept: "application/json", "X-CSRF-Token": rTok } : { Accept: "application/json" },
       }).catch(function () {});
     }
     emit(pageId);

@@ -35,7 +35,7 @@ from ibkr_engine.table_config import (
     reset_desk_table,
     save_desk_table,
 )
-from ibkr_engine.web.http_helpers import read_json_dict, require_json_dict
+from ibkr_engine.web.http_helpers import guard_panel_write, read_json_dict, require_json_dict
 from ibkr_engine.web.pages.lists import LIST_COLUMNS
 
 
@@ -79,8 +79,11 @@ def register_desk_routes(
     _json_dict_soft = read_json_dict
 
     @app.delete("/api/stock/watch")
-    def api_stock_unwatch(symbol: str = "", watch_id: str = ""):
+    def api_stock_unwatch(request: Request, symbol: str = "", watch_id: str = ""):
         """离开详情页时取消推送，并退订这只的行情线。带代码只取消这一只；带 watch_id 时忽略晚到的旧视图释放。只读。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False, allow_during_upgrade=True)
+        if sec is not None:
+            return sec
         sym = normalize_symbol(symbol)
         if sym:
             hub.clear_detail_if(sym, watch_id=watch_id)
@@ -131,6 +134,9 @@ def register_desk_routes(
     @app.post("/api/picks/groups")
     async def api_picks_group_add(request: Request):
         """搜索点选加进当前分组。写数据目录的 picks_manual.json，不改选股脚本产出，不下单。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await _json_dict_soft(request)
         result = add_member(
             manual_path(engine.cfg.data_dir),
@@ -145,10 +151,24 @@ def register_desk_routes(
     async def api_picks_presence(request: Request):
         """选股页打开时订可见行的 SMART。离开页面取消只属于选股的线。不下单。"""
         body = await _json_dict_soft(request)
+        active = bool(body.get("active"))
+        symbols = list(body.get("symbols") or [])
+        indices = bool(body.get("indices"))
+        is_pure_release = (not active) and (not symbols) and (not indices)
+        sec = guard_panel_write(
+            request,
+            engine,
+            strict_csrf=False,
+            require_json=False,
+            body_token=str(body.get("csrf_token") or ""),
+            allow_during_upgrade=is_pure_release,
+        )
+        if sec is not None:
+            return sec
         return engine.set_desk_market_data(
-            active=bool(body.get("active")),
-            symbols=list(body.get("symbols") or []),
-            indices=bool(body.get("indices")),
+            active=active,
+            symbols=symbols,
+            indices=indices,
             book=str(body.get("book") or ""),
             tab_id=str(body.get("tab_id") or ""),
             from_http=True,
@@ -187,6 +207,9 @@ def register_desk_routes(
     @app.put("/api/picks/screening-config")
     async def api_put_screening_config(request: Request):
         """保存用户在筛选器页面修改的大盘市值/高波 ADR%/点差/流动性阈值。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body, err = await _json_body_or_400(request, require_dict=True)
         if err is not None:
             return err
@@ -194,14 +217,20 @@ def register_desk_routes(
         return {"ok": True, "config": saved}
 
     @app.post("/api/picks/screening-config/reset")
-    def api_reset_screening_config() -> dict[str, Any]:
+    def api_reset_screening_config(request: Request):
         """恢复大盘高波阈值到 engine.yaml 默认配置。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         cfg = reset_screening_config(engine.cfg.data_dir, engine.cfg.config_path)
         return {"ok": True, "config": cfg}
 
     @app.post("/api/picks/scan")
-    def api_manual_picks_scan() -> dict[str, Any]:
+    def api_manual_picks_scan(request: Request):
         """人工点击「手动扫描」触发：刷新缓存、排队缺失日线（仅网关在线时）、重算全池指标并记录扫描时间。不做后台自动扫描。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         stock_picks._PICKS_CACHE.clear()
         clear_metrics_mem_cache()
         picks = stock_picks.load_stock_picks(engine.cfg.stock_picks_path)
@@ -274,8 +303,11 @@ def register_desk_routes(
         return _universe_payload()
 
     @app.post("/api/picks/universe-scan")
-    def api_picks_universe_scan() -> dict[str, Any]:
+    def api_picks_universe_scan(request: Request):
         """人工触发 L1 盘中 IBKR Scanner 4 路瞬时雷达并与 L0 内存 Join。离线自动降级只读 L0，不排 detail_feed。"""
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         screening = load_screening_config(engine.cfg.data_dir, engine.cfg.config_path)
         min_mcap_usd = float(screening.get("min_mcap_yi_usd") or 100.0) * 100_000_000.0
         scan_fn = getattr(engine.broker, "scanner_snapshot", None)
@@ -303,6 +335,9 @@ def register_desk_routes(
 
     @app.put("/api/list-columns/{page_id}")
     async def api_put_list_columns(page_id: str, request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         if page_id not in CONFIGURABLE_PAGES:
             return JSONResponse({"ok": False, "error": "这个页面不能配置列"}, status_code=404)
         body, err = await _json_body_or_400(request)
@@ -313,7 +348,10 @@ def register_desk_routes(
         return _column_payload(page_id, layout)
 
     @app.post("/api/list-columns/{page_id}/reset")
-    def api_reset_list_columns(page_id: str):
+    def api_reset_list_columns(page_id: str, request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         if page_id not in CONFIGURABLE_PAGES:
             return JSONResponse({"ok": False, "error": "这个页面不能配置列"}, status_code=404)
         layout = default_layout(LIST_COLUMNS[page_id])
@@ -327,6 +365,9 @@ def register_desk_routes(
 
     @app.put("/api/desk-tables/{page_id}")
     async def api_put_desk_table(page_id: str, request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         if page_id not in DESK_TABLE_PAGES:
             return JSONResponse({"ok": False, "error": "不支持的表格页"}, status_code=404)
         body, err = await _json_body_or_400(request)
@@ -336,7 +377,10 @@ def register_desk_routes(
         return {"ok": True, "page": page_id, "config": saved}
 
     @app.post("/api/desk-tables/{page_id}/reset")
-    def api_reset_desk_table(page_id: str):
+    def api_reset_desk_table(page_id: str, request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         if page_id not in DESK_TABLE_PAGES:
             return JSONResponse({"ok": False, "error": "不支持的表格页"}, status_code=404)
         saved = reset_desk_table(desk_tables_path(engine.cfg.data_dir), page_id)
@@ -355,6 +399,9 @@ def register_desk_routes(
 
     @app.post("/api/watchlist")
     async def api_watchlist_add(request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await _json_dict_soft(request)
         result = engine.watchlist_add(
             str(body.get("symbol") or ""),
@@ -366,23 +413,35 @@ def register_desk_routes(
 
     @app.post("/api/watchlist/remove")
     async def api_watchlist_remove(request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await _json_dict_soft(request)
         result = engine.watchlist_remove(str(body.get("symbol") or ""))
         return JSONResponse(result, status_code=200 if result.get("ok") else 400)
 
     @app.delete("/api/watchlist/{symbol}")
-    def api_watchlist_delete(symbol: str):
+    def api_watchlist_delete(symbol: str, request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         result = engine.watchlist_remove(symbol)
         return JSONResponse(result, status_code=200 if result.get("ok") else 400)
 
     @app.post("/api/watchlist/reorder")
     async def api_watchlist_reorder(request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await _json_dict_soft(request)
         result = engine.watchlist_reorder(list(body.get("symbols") or []))
         return JSONResponse(result, status_code=200 if result.get("ok") else 400)
 
     @app.post("/api/watchlist/toggle")
     async def api_watchlist_toggle(request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
         body = await _json_dict_soft(request)
         result = engine.watchlist_toggle(str(body.get("symbol") or ""))
         return JSONResponse(result, status_code=200 if result.get("ok") else 400)
@@ -391,8 +450,19 @@ def register_desk_routes(
     async def api_watchlist_presence(request: Request):
         """打开关注页才订 SMART。离开页面取消只属于关注页的行情。按 tab_id 合并多标签页租约。不订夜盘。"""
         body = await _json_dict_soft(request)
+        active = bool(body.get("active"))
+        sec = guard_panel_write(
+            request,
+            engine,
+            strict_csrf=False,
+            require_json=False,
+            body_token=str(body.get("csrf_token") or ""),
+            allow_during_upgrade=(not active),
+        )
+        if sec is not None:
+            return sec
         return engine.set_watchlist_page_active(
-            bool(body.get("active")),
+            active,
             tab_id=str(body.get("tab_id") or ""),
             from_http=True,
         )

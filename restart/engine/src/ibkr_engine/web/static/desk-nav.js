@@ -48,6 +48,7 @@
     }
     openFlyId = "";
     if (restoreFocus) flyAnchor = null;
+    if (window.DeskCore && window.DeskCore.popEsc) window.DeskCore.popEsc("nav-flyout");
   }
 
   function toggleFlyout(btn, flyId) {
@@ -57,12 +58,16 @@
     if (!nextOpen) {
       fly.hidden = true;
       openFlyId = "";
+      if (window.DeskCore && window.DeskCore.popEsc) window.DeskCore.popEsc("nav-flyout");
       return;
     }
     flyAnchor = btn || null;
     openFlyId = flyId;
     fly.hidden = false;
     placeFlyout(fly, btn);
+    if (window.DeskCore && window.DeskCore.pushEsc) {
+      window.DeskCore.pushEsc("nav-flyout", function () { closeFlyouts(true); });
+    }
   }
 
   function repositionOpenFlyout() {

@@ -11,6 +11,7 @@
     query: "",
     data: null,
     loading: false,
+    error: "",
     reqSeq: 0,
     bound: false,
     form: {
@@ -204,6 +205,8 @@
     var tableHtml = "";
     if (state.loading && !state.data) {
       tableHtml = '<div class="dui-empty">加载中...</div>';
+    } else if (state.error) {
+      tableHtml = U.errorBlock({ message: state.error, retryAttr: 'data-bk-retry="1"' });
     } else if (state.tab === "entries") {
       var eRows = (d.entries || []).map(function (e) {
         var amtCls = e.kind === "payout" ? "dui-muted" : U.pnlCls(e.amount_usd);
@@ -293,6 +296,7 @@
   function load() {
     var seq = ++state.reqSeq;
     state.loading = true;
+    state.error = "";
     if (!state.data) render();
     var q = buildQuery();
     return apiJson("/api/bookkeeping/summary" + (q ? "?" + q : "")).then(function (res) {
@@ -302,11 +306,16 @@
         state.data = res;
         if (!state.start && res.start_date) state.start = res.start_date;
         if (!state.end && res.end_date) state.end = res.end_date;
+      } else {
+        state.error = (res && (res.error || res.message)) || "记账数据加载失败";
+        toast(state.error, "error");
       }
       render();
     }).catch(function () {
       if (seq !== state.reqSeq) return;
       state.loading = false;
+      state.error = "网络异常，记账数据未刷新";
+      toast(state.error, "error");
       render();
     });
   }
@@ -373,6 +382,8 @@
     host.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!t || !t.closest) return;
+
+      if (t.closest("[data-bk-retry]")) { load(); return; }
 
       var tabBtn = t.closest("[data-bk-tab]");
       if (tabBtn) {

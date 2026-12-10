@@ -534,10 +534,13 @@
   function post(path, id) {
     var fetchFn = global.fetch;
     if (!fetchFn) return;
+    var tok = (global.DeskCore && global.DeskCore.csrfToken && global.DeskCore.csrfToken()) || "";
+    var hdrs = { Accept: "application/json", "Content-Type": "application/json" };
+    if (tok) hdrs["X-CSRF-Token"] = tok;
     fetchFn(path, {
       method: "POST",
       credentials: "same-origin",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      headers: hdrs,
       body: JSON.stringify(id ? { id: id } : {}),
     })
       .then(function (res) {

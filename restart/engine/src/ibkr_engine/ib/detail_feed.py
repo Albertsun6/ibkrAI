@@ -1730,7 +1730,7 @@ def read_cached_daily_bars(
     ``bars`` 是默认的 1 年日线，不是 extras 里的分时或分钟线。
     不创建缓存目录，不调用 DetailFeed.want，因此不会向 Gateway 要历史数据。
     """
-    from ibkr_engine.stock_detail import normalize_symbol
+    from ibkr_engine.models import normalize_symbol
 
     start_day = _day_text(start)
     end_day = _day_text(end)

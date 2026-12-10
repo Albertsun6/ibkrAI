@@ -98,9 +98,13 @@
   }
 
   function post(url, body) {
+    var hdrs = { "Content-Type": "application/json" };
+    var tok = (global.DeskCore && global.DeskCore.csrfToken && global.DeskCore.csrfToken()) || "";
+    if (tok) hdrs["X-CSRF-Token"] = tok;
     return fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      headers: hdrs,
       body: JSON.stringify(body || {}),
     }).then(function (res) {
       return res.json().then(function (data) {
@@ -245,6 +249,7 @@
 
   function closeMenu() {
     var menu = $("watchlist-menu");
+    if (global.DeskCore && global.DeskCore.popEsc) global.DeskCore.popEsc("watchlist-menu");
     if (!menu) return;
     menu.hidden = true;
     if (menu.removeAttribute) menu.removeAttribute("data-symbol");
@@ -276,6 +281,7 @@
     var top = Math.max(8, Math.min(y, viewH - height - 8));
     menu.style.left = Math.round(left) + "px";
     menu.style.top = Math.round(top) + "px";
+    if (global.DeskCore && global.DeskCore.pushEsc) global.DeskCore.pushEsc("watchlist-menu", closeMenu);
   }
 
   function manualOrder() {
@@ -338,7 +344,9 @@
     var payload = JSON.stringify(body);
     if (!active && global.navigator && global.navigator.sendBeacon) {
       try {
-        var blob = new Blob([payload], { type: "application/json" });
+        var bTok = (global.DeskCore && global.DeskCore.csrfToken && global.DeskCore.csrfToken()) || "";
+        var bPayload = bTok ? JSON.stringify(Object.assign({ csrf_token: bTok }, body)) : payload;
+        var blob = new Blob([bPayload], { type: "application/json" });
         if (global.navigator.sendBeacon("/api/watchlist/presence", blob)) return;
       } catch (err) {}
     }
@@ -418,6 +426,7 @@
     }
     var input = $("watchlist-symbol");
     if (input) input.setAttribute("aria-expanded", "false");
+    if (global.DeskCore && global.DeskCore.popEsc) global.DeskCore.popEsc("watchlist-results");
   }
 
   function placeResults() {
@@ -446,6 +455,7 @@
     list.hidden = false;
     if (input) input.setAttribute("aria-expanded", "true");
     placeResults();
+    if (global.DeskCore && global.DeskCore.pushEsc) global.DeskCore.pushEsc("watchlist-results", hideResults);
   }
 
   function statusHtml(text) {
@@ -573,6 +583,7 @@
       if (!composing) scheduleSearch();
     });
     addInput.addEventListener("keydown", function (event) {
+      if (composing || event.isComposing || event.keyCode === 229) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         if (!searchRows.length) return;
         event.preventDefault();

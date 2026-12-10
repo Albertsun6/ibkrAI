@@ -8,9 +8,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import fcntl
+import json
 import logging
 import os
 from pathlib import Path
@@ -215,7 +217,7 @@ class AutoUpdater:
         return self.settings()
 
     @contextmanager
-    def _file_lock(self):
+    def _file_lock(self) -> Iterator[bool]:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         fh = open(self.lock_path, "a+", encoding="utf-8")
         acquired = False
@@ -728,18 +730,22 @@ class AutoUpdater:
                         store.audit(
                             actor,
                             "system_upgrade",
-                            detail={
-                                "trigger": trigger,
-                                "from_version": old_ver,
-                                "from_sha": old_sha[:7],
-                                "to_version": target_ver,
-                                "to_sha": target_sha[:7],
-                                "deps_changed": deps_changed,
-                                "ip": ip,
-                            },
+                            detail=json.dumps(
+                                {
+                                    "trigger": trigger,
+                                    "from_version": old_ver,
+                                    "from_sha": old_sha[:7],
+                                    "to_version": target_ver,
+                                    "to_sha": target_sha[:7],
+                                    "deps_changed": deps_changed,
+                                },
+                                ensure_ascii=False,
+                                sort_keys=True,
+                            ),
+                            ip=ip,
                         )
                     except Exception:
-                        pass
+                        logger.warning("记录 system_upgrade 面板审计失败", exc_info=True)
 
                 self._schedule_restart(delay_sec=restart_delay_sec)
             except Exception as exc:

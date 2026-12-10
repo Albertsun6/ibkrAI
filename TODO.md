@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-08 · 基线版本：`v1.0.1`（覆盖 `186d7d5`+ / PR `#2`–`#35` 与 `ADR-0001`–`ADR-0014`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-10 · 基线版本：`v1.14.0`（覆盖 `31ce98a`+ / PR `#2`–`#56` 与 `ADR-0001`–`ADR-0020`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -42,7 +42,6 @@
 - `#32` 网格交易（10-05 峰哥拍板以后再做，当前不实现）
 - `#97` 多屏监控：5–6 块外接屏各开一只股票详情（标签：`状态:搁置`）
 - `#50` 选股策略审查：补充 AI 相关股票（10-05 峰哥拍板先放不做）
-- 剩余 34 条业务写路由（删操作报告、分账写路由等）CSRF 校验补齐（12-07 拍板：当前纯本机回环部署暂缓，留待跨机/远程访问前补齐）
 
 ---
 
@@ -63,8 +62,14 @@
 
 ---
 
-## 7. 近期已完成里程碑（2026-12-04 ~ 12-08，已合入 `origin/main`）
+## 7. 近期已完成里程碑（2026-12-04 ~ 12-10，已合入 `origin/main`）
 
+- **单笔 `clientId=0` 受控改撤、自动快进升级、`DeskUI` 记账历史、实时新闻预警与统一神经女声（`v1.1.0`–`v1.13.0`，`ADR-0015`–`ADR-0020`）**：
+  - `ADR-0020`（`v1.13.0`，PR `#55`）：上线实时股市突发新闻付费/免费自动降级阶梯（IBKR 原生新闻流 / Finnhub / RSS）、盯盘弹窗与全站统一自然女声朗读（Gemini `Aoede` / `edge-tts` 晓晓回退）
+  - `ADR-0019`（PR `#51`–`#52`）：落地公共 UI 组件库 `DeskUI`（`desk-ui.js`/`desk-ui.css`，顶部 `≤ 2` 紧凑行）、挂单级可折叠交易历史（`#trades`）、美东最佳时间盈亏分析（`#returns?tab=best_time`）与独立多人记账工具（`#bookkeeping`）
+  - `ADR-0018`：落地双时机自动快进升级引擎（`auto_updater.py`）、原子排空闸门（503 写保护）与冷启动崩溃自动回滚守卫
+  - `ADR-0015`–`ADR-0017`（PR `#54` 等）：落地单标的独立平仓与 TWS 手动单（`clientId=0`）单笔一次性令牌受控绑定撤单/改价/原地改量、IBKR 原生执行算法（PMA / Adaptive）、正股卖空括号单、OPG 开盘竞价与本机语音常驻守护（`18081+18082`）
+  - 工程治理（PR `#53`）：升级 `project-optimize` 至 v2.0/v2.1 十维 MECE 全栈体检与 AST 精度守门
 - **全市场百亿高波双轨扫描、8 股投研档案与盘中点差校准（PR `#30`、`#32`–`#33`，`ADR-0014`）**：
   - `ADR-0014`（PR `#33`）：落地 `universe_scanner.py`、`scripts/build_largecap_universe.py` 与 `ibapi_scanner.py`（L0 899 只百亿底池 × L1 4 路只读 IBKR Scanner + 离线降级）；打破历史留存特权无偏重评原 64 只主池，留 20 汰 44 纳 25 重建 45 只新版大盘高波常驻主池
   - PR `#32`：新增 SEC EDGAR 半自动档案脚本 `sec_edgar_dossier.py` / `scripts/build_sec_dossiers.py`，将 `stock_dossiers.json` 扩面至 8 只（补齐 `CRWV`/`NVDA`/`GOOGL`/`TSLA`），持仓页标题精简单行并从主池剔除退市股 `AES`

@@ -234,6 +234,10 @@ def test_architecture_invariants_across_repo():
     assert "font-size: 11px" not in desk_css
     assert "font-size: 12px" not in desk_css
     assert desk_css.count("font-size: 10px") == 1
+    ot_css = (WEB / "static" / "order-ticket.css").read_text(encoding="utf-8")
+    assert "font-size: 11px" not in ot_css
+    assert "font-size: 12px" not in ot_css
+    assert not re.search(r"#[dD]97706|#[bB]45309", ot_css), "order-ticket.css 禁止硬编码琥珀告警色 Hex"
     # 3.0) 全站 CSS 主题 Token 单一真源守门：除 desk-tokens.css 外禁止在任何选择器重声明 --c-* / --fs-* / --fw-* / --lb-*
     css_token_re = re.compile(r"(?<![A-Za-z0-9_-])--(?:c|fs|fw|lb)-[A-Za-z0-9_-]*\s*:")
     for css_path in sorted((WEB / "static").glob("*.css")):
@@ -241,25 +245,28 @@ def test_architecture_invariants_across_repo():
             continue
         assert not css_token_re.search(css_path.read_text(encoding="utf-8")), f"{css_path.name} 违规重声明基础主题 Token"
     assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 1500
-    assert len((WEB / "static" / "order-ticket.js").read_text(encoding="utf-8").splitlines()) < 1200
+    assert len((WEB / "static" / "order-ticket.js").read_text(encoding="utf-8").splitlines()) < 1080
     assert len((SRC / "runtime.py").read_text(encoding="utf-8").splitlines()) < 2100
     assert len((SRC / "ib" / "ibapi_session.py").read_text(encoding="utf-8").splitlines()) < 1500
-    assert len((SRC / "state_machine.py").read_text(encoding="utf-8").splitlines()) < 1150
+    assert len((SRC / "state_machine.py").read_text(encoding="utf-8").splitlines()) < 880
     assert len((SRC / "order_action_preview.py").read_text(encoding="utf-8").splitlines()) < 1750
     assert len((WEB / "app.py").read_text(encoding="utf-8").splitlines()) < 480
 
     # 3.1) 其余超千行大文件单向棘轮上限（防止 AI 上下文黑洞继续膨胀）
     ratchet_limits = {
         WEB / "static" / "list-table.js": 2700,
-        WEB / "static" / "desk-books.js": 2240,
+        WEB / "static" / "desk-books.js": 2130,
+        WEB / "static" / "desk-books-orders.js": 850,
         WEB / "static" / "desk-chart.js": 2210,
-        WEB / "static" / "stock-detail.js": 2140,
+        WEB / "static" / "stock-detail.js": 1360,
+        WEB / "static" / "stock-detail-chart.js": 1000,
         WEB / "static" / "ai-chat.js": 1930,
         WEB / "static" / "desk-table.js": 1470,
         WEB / "static" / "panel-render.js": 1300,
         WEB / "static" / "ledger.js": 1230,
         WEB / "static" / "order-modal.js": 1100,
         WEB / "static" / "order-ticket-v7.js": 600,
+        WEB / "static" / "order-ticket-opt.js": 700,
         SRC / "ib" / "ibapi_options_pool.py": 1950,
         SRC / "trading" / "submit.py": 1950,
         SRC / "trading" / "flatten_max.py": 700,
@@ -267,7 +274,17 @@ def test_architecture_invariants_across_repo():
         SRC / "engine_order_ticket.py": 1790,
         SRC / "web" / "pages" / "lists.py": 1720,
         SRC / "order_ticket.py": 1690,
-        SRC / "order_history_store.py": 1400,
+        SRC / "order_history_store.py": 1120,
+        SRC / "order_archive_query.py": 450,
+        SRC / "store_executions.py": 450,
+        WEB / "static" / "desk.css": 4000,
+        WEB / "static" / "desk-chart-trading.js": 1100,
+        SRC / "stock_detail.py": 1220,
+        SRC / "gemini_live.py": 1200,
+        SRC / "engine_snapshot.py": 1170,
+        SRC / "ai_actions.py": 1140,
+        SRC / "ai_tools_core.py": 1120,
+        SRC / "pnl_reports.py": 1030,
     }
     for fpath, limit in ratchet_limits.items():
         actual = len(fpath.read_text(encoding="utf-8").splitlines())
@@ -280,6 +297,7 @@ def test_architecture_invariants_across_repo():
     from ibkr_engine.ib.ibapi_portfolio import IbapiPortfolioMixin
     from ibkr_engine.ib.ibapi_scanner import IbapiScannerMixin
     from ibkr_engine.ib.ibapi_whatif_contracts import IbapiWhatIfContractsMixin
+    from ibkr_engine.store_executions import EngineExecutionsMixin
     from ibkr_engine.store_ledger_reports import EngineLedgerReportsMixin
     from ibkr_engine.store_notices_events import EngineNoticesEventsMixin
 
@@ -298,8 +316,11 @@ def test_architecture_invariants_across_repo():
         for b in ib_mixins[i + 1 :]:
             overlap = _own_methods(a) & _own_methods(b)
             assert not overlap, f"{a.__name__} 与 {b.__name__} 存在同名方法冲突: {overlap}"
-    store_overlap = _own_methods(EngineNoticesEventsMixin) & _own_methods(EngineLedgerReportsMixin)
-    assert not store_overlap, f"EngineStore Mixin 存在同名方法冲突: {store_overlap}"
+    store_mixins = [EngineNoticesEventsMixin, EngineLedgerReportsMixin, EngineExecutionsMixin]
+    for i, a in enumerate(store_mixins):
+        for b in store_mixins[i + 1 :]:
+            store_overlap = _own_methods(a) & _own_methods(b)
+            assert not store_overlap, f"{a.__name__} 与 {b.__name__} 存在同名方法冲突: {store_overlap}"
     assert 'id="confirm-dialog"' not in tpl_html
     assert 'id="watchlist-ticket"' not in tpl_html
     assert '@app.post("/actions/place-order")' not in routes_orders
@@ -380,20 +401,65 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/system/update/check"),
         ("POST", "/api/system/update/auto-boot"),
         ("POST", "/api/system/update/apply"),
+        ("POST", "/api/trades/assign-trader"),
+        ("POST", "/api/bookkeeping/entries"),
+        ("DELETE", "/api/bookkeeping/entries/99999"),
+        ("POST", "/api/bookkeeping/people"),
+        ("PUT", "/api/bookkeeping/people/me"),
+        ("PUT", "/api/prompts/override"),
+        ("POST", "/api/prompts/reset"),
+        ("POST", "/api/prompts/ibkr-rules"),
+        ("POST", "/api/prompts/untranslated/clear"),
+        ("POST", "/api/ai/tts"),
+        # 批次 4B：存量 33 条面板 JSON 写路由（traders 4 + ledger 9 + diagnostics 2 + options 1 + desk 17）
+        ("PUT", "/api/reports/traders/config"),
+        ("POST", "/api/reports/traders/assign"),
+        ("POST", "/api/reports/traders/settlements"),
+        ("DELETE", "/api/reports/traders/settlements/99999"),
+        ("POST", "/api/ledger/sync-fills"),
+        ("POST", "/api/ledger/sync-flex"),
+        ("POST", "/api/reports/ops/add"),
+        ("POST", "/api/reports/ops/99999/remove"),
+        ("POST", "/api/reports/ops/99999/rename"),
+        ("DELETE", "/api/reports/ops/99999"),
+        ("POST", "/api/reports/pairings/E1/preview"),
+        ("POST", "/api/reports/pairings/E1"),
+        ("POST", "/api/reports/pairings/E1/reset"),
+        ("POST", "/api/fill-notices/read"),
+        ("POST", "/api/fill-notices/clear"),
+        ("POST", "/api/options/chain/release"),
+        ("DELETE", "/api/stock/watch"),
+        ("POST", "/api/picks/groups"),
+        ("POST", "/api/picks/presence"),
+        ("PUT", "/api/picks/screening-config"),
+        ("POST", "/api/picks/screening-config/reset"),
+        ("POST", "/api/picks/scan"),
+        ("POST", "/api/picks/universe-scan"),
+        ("PUT", "/api/list-columns/picks"),
+        ("POST", "/api/list-columns/picks/reset"),
+        ("PUT", "/api/desk-tables/picks"),
+        ("POST", "/api/desk-tables/picks/reset"),
+        ("POST", "/api/watchlist"),
+        ("POST", "/api/watchlist/remove"),
+        ("DELETE", "/api/watchlist/AAPL"),
+        ("POST", "/api/watchlist/reorder"),
+        ("POST", "/api/watchlist/toggle"),
+        ("POST", "/api/watchlist/presence"),
     ]
     for method, path in json_routes:
+        req_kwargs = {"content": b'{"symbol":"AAPL"}'} if method == "DELETE" else {"json": {"symbol": "AAPL"}}
         resp = client.request(
             method,
             path,
-            json={"symbol": "AAPL"},
             headers={**same_origin, "Content-Type": "application/json"},
+            **req_kwargs,
         )
         assert resp.status_code == 403, f"{method} {path} did not reject missing X-CSRF-Token: {resp.status_code}"
         cross_resp = client.request(
             method,
             path,
-            json={"symbol": "AAPL"},
             headers={"Origin": "http://evil.example", "Sec-Fetch-Site": "cross-site", "Content-Type": "application/json"},
+            **req_kwargs,
         )
         assert cross_resp.status_code == 403, f"{method} {path} did not reject cross-origin request: {cross_resp.status_code}"
 
@@ -411,6 +477,12 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         "/api/order-ticket/max-qty",
         "/api/order-ticket/manual-order/12345/cancel-token",
         "/api/order-ticket/manual-order/12345/cancel",
+        "/api/trades/assign-trader",
+        "/api/bookkeeping/entries",
+        "/api/bookkeeping/people",
+        "/api/prompts/reset",
+        "/api/prompts/ibkr-rules",
+        "/api/prompts/untranslated/clear",
     ):
         resp_no_hdr = client.post(
             strict_path,

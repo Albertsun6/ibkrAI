@@ -31,3 +31,7 @@
 - **十维 MECE 重构（永久稳定标签 `D1 [ARCH]`~`D10 [SEC]`）**：将原 8 维升格为 10 维，深化 `D1 [ARCH]`（架构设计合理性五拷问），独立升格 `D2 [QUALITY]`、`D3 [DEPS]`、`D4 [CONSIST]`、`D5 [COMPLETE]`、`D6 [TEST]`、`D7 [DOC]`，并将安全不可自豁免锁定至稳定标签 `D10 [SEC]` 防编号漂移。
 - **定量脚本 `repo_pulse.py` 深度升级（Python 3.9+ 零依赖）**：新增 7 大模块——Tarjan SCC 循环依赖与 `Ca×Ce` 耦合中枢/分层越权、控制流深嵌套与宽泛静默吞错、按子工程最近清单归属的幽灵/僵尸依赖扫描、CSS Token 与配置散落一致性、桩函数与 `/static/*` 双向孤儿、Churn 热区零测试映射与弱断言/sleep 扫描、状态感知活文档分桶与 Markdown 本地死链扫描；修复 `--root` 缺失时 `stderr` 绝对路径泄露与重名文件显示混淆。
 - **跨项目复用**：同步抽取通用版至全局 `~/.agents/skills/project-optimize/`，仓库版保留 `ibkr_profile.md` 专属画像。
+
+### [2026-12-10] v2.1 十维实战首跑证伪与四类静态假阳性剪枝（`project_health_inspection`）
+- **四类误报剪枝（零触碰 `D10 [SEC]`）**：① `_max_control_depth` 原规则将平级 `elif` 链递归计深（`web/pages/lists.py:1341 _cell()` 误报 19 层）→ 新规则对单元素 `If.orelse` 保持同层；② `analyze_architecture` 原规则未跳过 `if TYPE_CHECKING:` 且对 `from pkg import submod` 建包根边（`ibkr_engine/__init__.py:12` 诱发 26 节点伪环）→ 新规则跳过 `TYPE_CHECKING` 并仅对子模块建边；③ `analyze_test_health` 原规则未穿透同文件断言 helper（`test_frontend_interaction_stability.py:662` 误报 7 处弱断言）→ 新规则先扫本地 `assert` helper 集合；④ `analyze_consistency` 原规则统计全部 CSS 变量（旧 `app.css` 误报 123 处）→ 新规则仅报设计系统前缀重声明与跨文件重复自定义属性。
+- **回归保护与跨项目同步**：新增 `test_health_inspection_guards.py` 锁定上述 4 类 AST 精度回归，同步修复 `auto_updater.py`/`routes_diagnostics.py`/`routes_bookkeeping.py` 3 处 `panel_audit` 静默丢失及 3 处异步路由主循环阻塞。

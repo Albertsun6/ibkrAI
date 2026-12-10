@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 from typing import Any, Callable
 
 from fastapi import FastAPI, Form, Request
@@ -215,10 +217,11 @@ def register_diagnostics_routes(
             engine.store.audit(
                 actor,
                 "api_health_heal",
-                detail={"actions": actions, "force_md": force_md, "ip": ip},
+                detail=json.dumps({"actions": actions, "force_md": force_md}, ensure_ascii=False, sort_keys=True),
+                ip=ip,
             )
         except Exception:
-            pass
+            logging.getLogger("ibkr_engine").warning("记录 api_health_heal 面板审计失败", exc_info=True)
         return JSONResponse(
             {
                 "ok": True,
@@ -277,11 +280,17 @@ def register_core_aux_routes(
 
     @app.post("/api/fill-notices/read")
     async def api_fill_notices_read(request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         engine.mark_message_read(_notice_key(await read_json_dict(request)))
         return engine.fill_notice_payload()
 
     @app.post("/api/fill-notices/clear")
     async def api_fill_notices_clear(request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        if sec is not None:
+            return sec
         engine.clear_message(_notice_key(await read_json_dict(request)))
         return engine.fill_notice_payload()
 

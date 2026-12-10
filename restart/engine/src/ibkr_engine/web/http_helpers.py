@@ -56,6 +56,7 @@ def guard_panel_write(
     strict_csrf: bool = False,
     require_json: bool = True,
     form_token: str = "",
+    body_token: str = "",
     csrf_err_key: str = "message",
     allow_during_upgrade: bool = False,
 ) -> JSONResponse | None:
@@ -70,6 +71,7 @@ def guard_panel_write(
         expected_token=expected,
         require_json=require_json,
         form_token=form_token,
+        body_token=body_token,
     )
     if sec is not None:
         return sec

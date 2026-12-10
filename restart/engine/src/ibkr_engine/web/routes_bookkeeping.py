@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
@@ -50,15 +51,17 @@ def register_bookkeeping_routes(
         return raw_execs, engine.store.list_manual_pairings()
 
     def _audit(request: Request, action: str, detail: str) -> None:
-        rec_fn = getattr(engine.store, "record_panel_audit", None)
-        if not callable(rec_fn):
-            return
         actor = actor_of(request) if callable(actor_of) else "panel"
         ip = ip_of(request) if callable(ip_of) else ""
+        audit_fn = getattr(engine.store, "audit", None)
+        rec_fn = getattr(engine.store, "record_panel_audit", None)
         try:
-            rec_fn(actor=actor, ip=ip, action=action, detail=detail)
+            if callable(audit_fn):
+                audit_fn(actor, action, detail=detail, ip=ip)
+            elif callable(rec_fn):
+                rec_fn(actor=actor, ip=ip, action=action, detail=detail)
         except Exception:
-            pass
+            logging.getLogger("ibkr_engine").warning("记录记账/交易历史面板审计失败: %s", action, exc_info=True)
 
     @app.get("/api/trades/history")
     def api_trades_history(
@@ -102,7 +105,7 @@ def register_bookkeeping_routes(
         side: str = "all",
         trader: str = "all",
         symbol: str = "",
-    ):
+    ) -> Any:
         rep = api_trades_history(
             preset=preset,
             start=start,
@@ -118,7 +121,7 @@ def register_bookkeeping_routes(
         return csv_attachment_response(export_trades_history_csv(rep), fname)
 
     @app.post("/api/trades/assign-trader")
-    async def api_trades_assign_trader(request: Request):
+    async def api_trades_assign_trader(request: Request) -> Any:
         denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=True)
         if denied is not None:
             return denied
@@ -208,13 +211,13 @@ def register_bookkeeping_routes(
         person: str = "all",
         kind: str = "all",
         q: str = "",
-    ):
+    ) -> Any:
         rep = api_bookkeeping_summary(preset=preset, start=start, end=end, person=person, kind=kind, q=q)
         fname = f"hetian-bookkeeping-{rep['start_date']}-{rep['end_date']}.csv"
         return csv_attachment_response(export_bookkeeping_csv(rep), fname)
 
     @app.post("/api/bookkeeping/entries")
-    async def api_bookkeeping_entry_add(request: Request):
+    async def api_bookkeeping_entry_add(request: Request) -> Any:
         denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=True)
         if denied is not None:
             return denied
@@ -240,7 +243,7 @@ def register_bookkeeping_routes(
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.delete("/api/bookkeeping/entries/{entry_id}")
-    def api_bookkeeping_entry_delete(entry_id: int, request: Request):
+    def api_bookkeeping_entry_delete(entry_id: int, request: Request) -> JSONResponse:
         denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=False)
         if denied is not None:
             return denied
@@ -258,7 +261,7 @@ def register_bookkeeping_routes(
         }
 
     @app.post("/api/bookkeeping/people")
-    async def api_bookkeeping_person_add(request: Request):
+    async def api_bookkeeping_person_add(request: Request) -> Any:
         denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=True)
         if denied is not None:
             return denied
@@ -273,7 +276,7 @@ def register_bookkeeping_routes(
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.put("/api/bookkeeping/people/{person_id}")
-    async def api_bookkeeping_person_update(person_id: str, request: Request):
+    async def api_bookkeeping_person_update(person_id: str, request: Request) -> Any:
         denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=True)
         if denied is not None:
             return denied

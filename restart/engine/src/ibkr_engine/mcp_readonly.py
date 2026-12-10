@@ -247,10 +247,10 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "page": {
                     "type": "string",
-                    "description": "目标页面：positions(持仓) | picks(选股/关注) | stock(个股详情，需传symbol) | returns(账本：盈亏报告/标的归因/操作报告) | orders(挂单) | drafts(挂单草稿) | ai-drafts(AI草稿) | place(下单台) | news(新闻) | reports(日报) | risk(保证金提醒) | pacing(出站节奏) | status(状态) | help(说明)",
+                    "description": "目标页面：positions(持仓) | picks(选股/关注) | screener(选股筛选器) | stock(个股详情，需传symbol) | returns(报告：盈亏/归因/最佳时间/成交) | trades(交易历史) | bookkeeping(多人记账) | orders(挂单) | news(新闻) | reports(日报) | risk(保证金提醒) | pacing(出站节奏) | status(状态) | help(说明)",
                 },
                 "symbol": {"type": "string", "description": "当 page=stock 时必填；当 page=returns 时可选按代码过滤"},
-                "tab": {"type": "string", "description": "当 page=returns 时可选：pnl(盈亏报告)、attr(标的归因) 或 ops(操作报告)"},
+                "tab": {"type": "string", "description": "当 page=returns 时可选：pnl(盈亏报告)、attr(标的归因)、best_time(最佳时间)、fills(成交记录) 或 positions(持仓批次)"},
                 "report_id": {"type": "integer", "description": "当 page=returns 且 tab=ops 时可选：直接选中指定报告 ID"},
             },
             "required": ["page"],
@@ -500,16 +500,6 @@ def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "positions": snap.get("positions") or [],
             "watchlist_symbols": ((snap.get("watchlist") or {}).get("symbols")) or [],
             "greeks": snap.get("greeks"),
-        }
-
-    if name == "trading_ledger":
-        lg = _get_json("/api/ledger")
-        return {
-            "summary": lg.get("summary"),
-            "reconcile": lg.get("reconcile"),
-            "daily": (lg.get("daily") or [])[:14],
-            "by_symbol": (lg.get("by_symbol") or [])[:20],
-            "recent_trades": (lg.get("trades") or [])[:25],
         }
 
     if name == "option_chain_lookup":

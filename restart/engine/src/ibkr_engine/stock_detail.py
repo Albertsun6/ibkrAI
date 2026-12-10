@@ -42,6 +42,7 @@ from ibkr_engine.company_names import cached_company_names, lookup_company
 from ibkr_engine.session_bands import extended_last, merge_session_bars, overnight_note, parse_trading_hours
 from ibkr_engine.stock_dossier import build_stock_analysis, dossiers_path, load_stock_dossiers
 from ibkr_engine.stock_picks import load_stock_picks
+from ibkr_engine.models import _URL_SYMBOL, empty_detail_state, normalize_symbol
 from ibkr_engine.us_session import equity_trade_date, session_status
 
 log = logging.getLogger("ibkr_engine.stock_detail")
@@ -51,20 +52,11 @@ DASH = "—"
 CHART_DAYS = 126  # 约半年交易日
 TRANSLATED_TAG = "译文"
 
-_URL_SYMBOL = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}$")
 # 简介末尾的「来源：…」整段（同一行或单独一行）。有 description_source 时渲染前去掉，避免和「介绍来源」行重复。
 _TRAILING_SOURCE = re.compile(r"(?:^|\s*\n\s*|\s+)来源：[^\n]*\s*$")
 _HTTP_URL = re.compile(r"https?://\S+")
 _SOURCE_PREFIX = re.compile(r"^来源：\s*")
 _FILED_PAREN = re.compile(r"（\s*提交日\s*([^）]+?)\s*）")
-
-
-def normalize_symbol(raw: Any) -> str | None:
-    """URL / 面板用的代码：大写，IB 的空格写成点（BRK B → BRK.B）。不合法返回 None。"""
-    text = str(raw or "").strip().upper().replace(" ", ".")
-    if not _URL_SYMBOL.match(text):
-        return None
-    return text
 
 
 def same_symbol(a: Any, b: Any) -> bool:
@@ -780,13 +772,9 @@ def build_stock_detail(
         broker.detail_want(sym, con_id, chart=view, use_rth=rth)
         state = broker.detail_state(sym)
     except AttributeError:
-        from ibkr_engine.ib.fake import empty_detail_state
-
         state = empty_detail_state(sym)
     except Exception:
         log.exception("取详情数据出错")
-        from ibkr_engine.ib.fake import empty_detail_state
-
         state = empty_detail_state(sym)
     main_quote = None
     if connected:

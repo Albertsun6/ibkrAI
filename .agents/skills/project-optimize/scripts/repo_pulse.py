@@ -265,7 +265,17 @@ def _max_control_depth(body: list[ast.stmt], current: int = 0) -> int:
             for attr in ("body", "orelse", "finalbody"):
                 sub = getattr(stmt, attr, None)
                 if sub:
-                    best = max(best, _max_control_depth(sub, nxt))
+                    sub_depth = (
+                        current
+                        if (
+                            isinstance(stmt, ast.If)
+                            and attr == "orelse"
+                            and len(sub) == 1
+                            and isinstance(sub[0], ast.If)
+                        )
+                        else nxt
+                    )
+                    best = max(best, _max_control_depth(sub, sub_depth))
             if isinstance(stmt, ast.Try):
                 for h in stmt.handlers:
                     best = max(best, _max_control_depth(h.body, nxt))
@@ -356,6 +366,14 @@ def _class_is_abstract_or_exception(cls: ast.ClassDef) -> bool:
             name = base.attr
         if name in {"ABC", "Protocol", "Exception", "BaseException", "RuntimeError", "ValueError", "TypedDict"}:
             return True
+    return False
+
+
+def _is_type_checking_guard(test: ast.expr) -> bool:
+    if isinstance(test, ast.Name) and test.id == "TYPE_CHECKING":
+        return True
+    if isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING":
+        return True
     return False
 
 
@@ -469,6 +487,11 @@ def analyze_python_ast(rel: str, text: str) -> dict[str, Any]:
                 visit_block(node.orelse, in_optional_import_try, in_abstract_cls)
                 visit_block(node.finalbody, in_optional_import_try, in_abstract_cls)
             elif isinstance(node, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
+                if isinstance(node, ast.If) and _is_type_checking_guard(node.test):
+                    orelse = getattr(node, "orelse", None)
+                    if orelse:
+                        visit_block(orelse, in_optional_import_try, in_abstract_cls)
+                    continue
                 visit_block(node.body, in_optional_import_try, in_abstract_cls)
                 orelse = getattr(node, "orelse", None)
                 if orelse:
@@ -527,16 +550,18 @@ def analyze_architecture(
                     base = ".".join(base_parts)
                     if mod:
                         full = f"{base}.{mod}" if base else mod
-                        candidates.append(full)
-                        for n in names:
-                            candidates.append(f"{full}.{n}")
+                        sub_hits = [f"{full}.{n}" for n in names if f"{full}.{n}" in known_mods]
+                        candidates.extend(sub_hits)
+                        if not names or len(sub_hits) < len(names):
+                            candidates.append(full)
                     else:
                         for n in names:
                             candidates.append(f"{base}.{n}" if base else n)
             elif mod:
-                candidates.append(mod)
-                for n in names:
-                    candidates.append(f"{mod}.{n}")
+                sub_hits = [f"{mod}.{n}" for n in names if f"{mod}.{n}" in known_mods]
+                candidates.extend(sub_hits)
+                if not names or len(sub_hits) < len(names):
+                    candidates.append(mod)
 
             for cand in candidates:
                 target = cand
@@ -962,18 +987,30 @@ def analyze_consistency(rel_files: list[str], file_texts: dict[str, str]) -> dic
     token_files = [
         r for r in rel_files
         if Path(r).suffix.lower() == ".css"
-        and ("tokens" in Path(r).name.lower() or "variables" in Path(r).name.lower())
+        and any(k in Path(r).name.lower() for k in ("tokens", "variables", "theme"))
     ]
     css_redecl: list[dict[str, Any]] = []
     if token_files:
         token_set = set(token_files)
+        ds_prefix_re = re.compile(r"^--(?:c|fs|fw|lb|sp|radius|z|font)-")
+        var_name_re = re.compile(r"(?<![A-Za-z0-9_-])(--[A-Za-z0-9_-]+)\s*:")
+        per_file_vars: dict[str, list[str]] = {}
+        var_file_owners: dict[str, set[str]] = defaultdict(set)
         for rel in rel_files:
             if Path(rel).suffix.lower() != ".css" or rel in token_set:
                 continue
-            text = file_texts.get(rel, "")
-            vars_found = CSS_VAR_DECL_RE.findall(text)
+            vars_found = var_name_re.findall(file_texts.get(rel, ""))
             if vars_found:
-                css_redecl.append({"file": rel, "declarations": len(vars_found)})
+                per_file_vars[rel] = vars_found
+                for v in set(vars_found):
+                    var_file_owners[v].add(rel)
+        for rel, vars_found in per_file_vars.items():
+            violations = [
+                v for v in vars_found
+                if ds_prefix_re.match(v) or len(var_file_owners.get(v, ())) >= 2
+            ]
+            if violations:
+                css_redecl.append({"file": rel, "declarations": len(violations)})
         css_redecl.sort(key=lambda x: (-x["declarations"], x["file"]))
 
     env_counts: list[dict[str, Any]] = []
@@ -1067,7 +1104,11 @@ def analyze_completeness(
     }
 
 
-def _test_func_has_assertion(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+def _test_func_has_assertion(
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    local_assert_helpers: set[str] | None = None,
+) -> bool:
+    helpers = local_assert_helpers or set()
     for sub in ast.walk(node):
         if isinstance(sub, ast.Assert):
             return True
@@ -1079,7 +1120,8 @@ def _test_func_has_assertion(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bo
                 fn_name = sub.func.attr
             fn_l = fn_name.lower()
             if (
-                fn_l in {"raises", "warns", "deprecated_call", "fail", "xfail"}
+                fn_name in helpers
+                or fn_l in {"raises", "warns", "deprecated_call", "fail", "xfail"}
                 or fn_l.startswith(("assert", "check", "verify", "_assert", "_check", "_verify"))
             ):
                 return True
@@ -1112,6 +1154,15 @@ def analyze_test_health(
         except SyntaxError:
             continue
 
+        local_assert_helpers: set[str] = set()
+        for top_node in tree.body:
+            if (
+                isinstance(top_node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and not top_node.name.startswith("test_")
+                and _test_func_has_assertion(top_node)
+            ):
+                local_assert_helpers.add(top_node.name)
+
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for a in node.names:
@@ -1127,7 +1178,7 @@ def analyze_test_health(
                     test_imported_tokens.add(a.name.lower())
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
                 test_funcs_total += 1
-                if not _test_func_has_assertion(node):
+                if not _test_func_has_assertion(node, local_assert_helpers):
                     weak_tests.append(f"{rel}:{node.lineno} ({node.name})")
             elif isinstance(node, ast.Call):
                 if isinstance(node.func, ast.Attribute) and node.func.attr == "sleep":

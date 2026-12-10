@@ -1742,7 +1742,7 @@ class Engine(EngineFlexMixin, EngineWatchlistMixin, EngineSnapshotMixin):
                 try:
                     reconcile(force=True)
                 except Exception:
-                    pass
+                    log.warning("流静默自愈触发对账失败", exc_info=True)
 
         quotes = {q.symbol: q for q in self.broker.quotes()}
         positions = self.broker.positions()

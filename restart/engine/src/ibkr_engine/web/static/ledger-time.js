@@ -12,8 +12,11 @@
     view: "best_time",
     data: null,
     loading: false,
+    error: "",
     reqSeq: 0,
-    boundHost: null
+    boundHost: null,
+    embedded: false,
+    extSig: ""
   };
 
   function ui() { return root.DeskUI; }
@@ -119,6 +122,8 @@
     var bodyHtml = "";
     if (state.loading && !state.data) {
       bodyHtml = '<div class="dui-empty">加载中...</div>';
+    } else if (state.error) {
+      bodyHtml = U.errorBlock({ message: state.error, retryAttr: 'data-lt-retry="1"' });
     } else if (state.view === "best_time") {
       var sessItems = (ta.by_session || []).map(function (s) {
         var wr = s.win_rate_pct == null ? "--" : (s.win_rate_pct.toFixed(0) + "%");
@@ -216,6 +221,9 @@
       });
     }
 
+    if (state.embedded) {
+      return '<div id="lt-root" class="dui-body">' + bodyHtml + "</div>";
+    }
     return '<div id="lt-root" class="dui-body">' + U.topPanel([row1, row2]) + bodyHtml + "</div>";
   }
 
@@ -237,6 +245,7 @@
   function load(onPaint) {
     var seq = ++state.reqSeq;
     state.loading = true;
+    state.error = "";
     return apiJson("/api/reports/pnl-time?" + buildQuery()).then(function (res) {
       if (seq !== state.reqSeq) return;
       state.loading = false;
@@ -244,11 +253,16 @@
         state.data = res;
         if (!state.start && res.start_date) state.start = res.start_date;
         if (!state.end && res.end_date) state.end = res.end_date;
+      } else {
+        state.error = (res && (res.error || res.message)) || "最佳时间分析加载失败";
+        if (root.DeskCore && root.DeskCore.toast) root.DeskCore.toast(state.error, "error");
       }
       repaint(onPaint);
     }).catch(function () {
       if (seq !== state.reqSeq) return;
       state.loading = false;
+      state.error = "网络异常，最佳时间分析未刷新";
+      if (root.DeskCore && root.DeskCore.toast) root.DeskCore.toast(state.error, "error");
       repaint(onPaint);
     });
   }
@@ -263,6 +277,8 @@
     target.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!t || !t.closest) return;
+
+      if (t.closest("[data-lt-retry]")) { load(onPaint); return; }
 
       var vBtn = t.closest("[data-lt-view]");
       if (vBtn) {
@@ -348,11 +364,42 @@
     });
   }
 
-  function renderHtml(onPaint) {
+  function renderHtml(onPaint, opts) {
+    var o = opts || {};
+    state.embedded = !!o.embedded;
+    if (state.embedded) {
+      var nextTrader = o.trader || "all";
+      var nextStart = o.start || "";
+      var nextEnd = o.end || "";
+      var nextSym = String(o.symbol || "").trim().toUpperCase();
+      var sig = nextTrader + "|" + nextStart + "|" + nextEnd + "|" + nextSym;
+      if (sig !== state.extSig) {
+        state.extSig = sig;
+        state.trader = nextTrader;
+        state.start = nextStart;
+        state.end = nextEnd;
+        state.preset = (nextStart || nextEnd) ? "custom" : "month";
+        state.symbol = nextSym;
+        load(onPaint);
+      } else if (!state.data && !state.loading) {
+        load(onPaint);
+      }
+      return buildHtml();
+    }
     if (!state.data && !state.loading) {
       load(onPaint);
     }
     return buildHtml();
+  }
+
+  function setView(v, onPaint) {
+    state.view = v || "best_time";
+    repaint(onPaint);
+  }
+
+  function setBasis(b, onPaint) {
+    state.basis = b || "entry";
+    load(onPaint);
   }
 
   function afterMount(host, onPaint) {
@@ -364,6 +411,10 @@
     renderHtml: renderHtml,
     afterMount: afterMount,
     refresh: load,
+    setView: setView,
+    setBasis: setBasis,
+    getView: function () { return state.view; },
+    getBasis: function () { return state.basis; },
     _state: state
   };
 })(typeof window !== "undefined" ? window : globalThis);

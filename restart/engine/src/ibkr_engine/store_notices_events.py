@@ -333,11 +333,15 @@ class EngineNoticesEventsMixin:
                 return False
         return True
 
-    def audit(self, actor: str, action: str, detail: str = "", ip: str = "") -> None:
+    def audit(self, actor: str, action: str, detail: str | dict[str, Any] | list[Any] = "", ip: str = "") -> None:
+        if isinstance(detail, (dict, list)):
+            detail_str = json.dumps(detail, ensure_ascii=False, sort_keys=True)
+        else:
+            detail_str = "" if detail is None else str(detail)
         with transaction(self.conn):
             self.conn.execute(
                 "INSERT INTO panel_audit(at, actor, action, detail, ip) VALUES (?, ?, ?, ?, ?)",
-                (self._now(), actor, action, detail, ip),
+                (self._now(), actor, action, detail_str, ip),
             )
 
     def list_audit(self, limit: int = 100) -> list[dict[str, Any]]:

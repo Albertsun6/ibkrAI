@@ -837,7 +837,8 @@
       }
       var needHttpRelease = (sc._httpWatched && sc._httpWatched[symbol]) || !(live && typeof live.isWsReady === "function" && live.isWsReady());
       if (needHttpRelease) {
-        fetch("/api/stock/watch?symbol=" + encodeURIComponent(symbol) + "&watch_id=" + encodeURIComponent(wid), { method: "DELETE", credentials: "same-origin", keepalive: true }).catch(function () {});
+        var cTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
+        fetch("/api/stock/watch?symbol=" + encodeURIComponent(symbol) + "&watch_id=" + encodeURIComponent(wid), { method: "DELETE", credentials: "same-origin", headers: cTok ? { "X-CSRF-Token": cTok } : undefined, keepalive: true }).catch(function () {});
       }
     });
     return wid;

@@ -127,10 +127,11 @@
     order.splice(nextIdx, 0, u);
     applyFollowList(state, order, null, ctx);
     state.pendingMut = (state.pendingMut || 0) + 1;
+    var rTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
     fetch("/api/watchlist/reorder", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: rTok ? { "Content-Type": "application/json", "X-CSRF-Token": rTok } : { "Content-Type": "application/json" },
       body: JSON.stringify({ symbols: order })
     }).then(function (r) { return r && r.ok ? r.json() : null; }).then(function (data) {
       if (data && data.ok && data.watchlist) {
@@ -180,10 +181,11 @@
       state.ghostOrder = displayList(state);
     }
     state.pendingMut = (state.pendingMut || 0) + 1;
+    var tTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
     fetch("/api/watchlist/toggle", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: tTok ? { "Content-Type": "application/json", "X-CSRF-Token": tTok } : { "Content-Type": "application/json" },
       body: JSON.stringify({ symbol: u })
     }).then(function (r) {
       return r.json().catch(function () { return { ok: false, error: "关注请求失败" }; });
