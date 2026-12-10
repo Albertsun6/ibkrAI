@@ -282,6 +282,32 @@ CREATE TABLE IF NOT EXISTS ai_tool_audit (
     result_summary TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS bookkeeping_people (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 100,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bookkeeping_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entry_date TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    person_id TEXT NOT NULL DEFAULT '',
+    symbol TEXT NOT NULL DEFAULT '',
+    currency TEXT NOT NULL DEFAULT 'USD',
+    fx_rate REAL NOT NULL DEFAULT 1.0,
+    raw_amount REAL NOT NULL DEFAULT 0,
+    amount_usd REAL NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -582,6 +608,23 @@ def _migrate(conn: sqlite3.Connection) -> None:
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ai_messages_session ON ai_messages(session_id, id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ai_audit_created ON ai_tool_audit(created_at DESC)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS bookkeeping_people ("
+        "id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '', "
+        "active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 100, "
+        "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS bookkeeping_entries ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, entry_date TEXT NOT NULL, kind TEXT NOT NULL, "
+        "category TEXT NOT NULL DEFAULT '', person_id TEXT NOT NULL DEFAULT '', "
+        "symbol TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT 'USD', "
+        "fx_rate REAL NOT NULL DEFAULT 1.0, raw_amount REAL NOT NULL DEFAULT 0, "
+        "amount_usd REAL NOT NULL, note TEXT NOT NULL DEFAULT '', "
+        "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_bk_entries_date ON bookkeeping_entries(entry_date DESC, id DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_bk_entries_person ON bookkeeping_entries(person_id)")
 
 
 def init_db(path: Path) -> SerializedConnection:

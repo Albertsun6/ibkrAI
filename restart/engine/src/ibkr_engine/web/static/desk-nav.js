@@ -449,9 +449,11 @@
     if (!sym && id && ctx.setOriginHash) ctx.setOriginHash(id);
     var list = ctx.isListHash(id) && !sym;
     var screener = id === "screener";
+    var trades = id === "trades";
+    var bookkeeping = id === "bookkeeping";
     var books = ctx.isBooksHash(id) && !sym;
-    var desk = list || !!sym || screener || books;
-    var nextKey = sym ? "stock:" + sym : (screener ? "screener" : (books ? "books:" + id : (list ? "list" : id || "legacy")));
+    var desk = list || !!sym || screener || books || trades || bookkeeping;
+    var nextKey = sym ? "stock:" + sym : (screener ? "screener" : (trades ? "trades" : (bookkeeping ? "bookkeeping" : (books ? "books:" + id : (list ? "list" : id || "legacy")))));
     var viewKey = ctx.getViewKey();
     if (sym && viewKey !== nextKey) ctx.setStockSideHidden(false);
     if (list && viewKey && viewKey !== "list" && viewKey !== "screener" && !window.__DESK_TEST && ctx.setGroup) ctx.setGroup("关注");
@@ -464,10 +466,14 @@
     var vList = $("vList");
     var vStock = $("vStock");
     var vScr = $("vScreener");
+    var vTrades = $("vTrades");
+    var vBookkeeping = $("vBookkeeping");
     var vBooks = $("vBooks");
     if (vList) vList.classList.toggle("on", list);
     if (vStock) vStock.classList.toggle("on", !!sym);
     if (vScr) vScr.classList.toggle("on", screener);
+    if (vTrades) vTrades.classList.toggle("on", trades);
+    if (vBookkeeping) vBookkeeping.classList.toggle("on", bookkeeping);
     if (vBooks) vBooks.classList.toggle("on", books);
     var REPORTS = ctx.REPORTS || {};
     document.querySelectorAll(".sidenav .nv").forEach(function (btn) {
@@ -531,6 +537,18 @@
       ctx.closeDetail();
       ctx.renderStock(sym);
       ctx.syncPresence();
+    } else if (trades) {
+      if (ctx.getListScope()) { lc.closeView("desk-list"); ctx.setListScope(null); }
+      lc.closeView("desk-stock");
+      lc.closeView("desk-legacy");
+      ctx.closeDetail();
+      if (window.TradesHistory && TradesHistory.open) TradesHistory.open();
+    } else if (bookkeeping) {
+      if (ctx.getListScope()) { lc.closeView("desk-list"); ctx.setListScope(null); }
+      lc.closeView("desk-stock");
+      lc.closeView("desk-legacy");
+      ctx.closeDetail();
+      if (window.BookkeepingPage && BookkeepingPage.open) BookkeepingPage.open();
     } else if (books) {
       if (ctx.getListScope()) { lc.closeView("desk-list"); ctx.setListScope(null); }
       lc.closeView("desk-stock");

@@ -309,6 +309,7 @@
         '<button type="button" class="' + (activeTab === "positions" ? "on" : "") + '" data-lg-tab="positions">当前持仓' + (openCount > 0 ? " " + openCount : "") + "</button>" +
         '<button type="button" class="' + (activeTab === "attr" ? "on" : "") + '" data-lg-tab="attr">按股票汇总</button>' +
         '<button type="button" class="' + (activeTab === "fills" ? "on" : "") + '" data-lg-tab="fills">成交记录</button>' +
+        '<button type="button" class="' + (activeTab === "best_time" ? "on" : "") + '" data-lg-tab="best_time">最佳时间</button>' +
         '<button type="button" class="' + (activeTab === "nav" ? "on" : "") + '" data-lg-tab="nav">净值曲线</button>' +
         '<button type="button" class="' + (activeTab === "daily" ? "on" : "") + '" data-lg-tab="daily">每日日报</button>' +
       "</div>" +
@@ -768,6 +769,7 @@
     if (activeTab === "nav") body = "";
     else if (activeTab === "daily") body = (root.DeskSystemHub && root.DeskSystemHub.renderDailyReportsTab) ? root.DeskSystemHub.renderDailyReportsTab(paint) : '<div class="lg-empty">暂无日报</div>';
     else if (activeTab === "fills") body = renderFillsTab();
+    else if (activeTab === "best_time") body = (root.LedgerTimeView && root.LedgerTimeView.renderHtml) ? root.LedgerTimeView.renderHtml(paint) : '<div class="lg-empty">暂无数据</div>';
     else if (activeTab === "positions") body = renderPositionsTab();
     else if (activeTab === "attr") body = renderAttrTab();
     else body = renderDetailTab();
@@ -778,6 +780,7 @@
       var attrThead = host.querySelector("#lg-attr-tbl thead");
       if (attrThead) root.DeskTable.bindHeaderInteractions(attrThead, { pageId: "ledger_attr", schema: LEDGER_ATTR_SCHEMA });
     }
+    if (activeTab === "best_time" && root.LedgerTimeView && root.LedgerTimeView.afterMount) root.LedgerTimeView.afterMount(host, paint);
 
     if (keepSymFocus && host.querySelector) {
       var inp = host.querySelector("[data-sb-sym]");
@@ -1184,6 +1187,7 @@
   function applyHashTab() {
     var h = (root.location && root.location.hash) || "";
     if (h.indexOf("tab=fills") >= 0) activeTab = "fills";
+    else if (h.indexOf("tab=best_time") >= 0) activeTab = "best_time";
     else if (h.indexOf("tab=positions") >= 0 || h.indexOf("tab=lots") >= 0) activeTab = "positions";
     else if (h.indexOf("tab=attr") >= 0) activeTab = "attr";
     else if (h.indexOf("tab=nav") >= 0) activeTab = "nav";
