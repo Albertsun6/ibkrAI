@@ -1178,6 +1178,15 @@
     var text = String(rawText || "").trim();
     if (!text) return;
     var o = opts || {};
+    stopSpeaking();
+    if (busy) {
+      streamReqSeq += 1;
+      if (abortCtrl) {
+        try { abortCtrl.abort(); } catch (_e) {}
+        abortCtrl = null;
+      }
+      setBusy(false);
+    }
     if (!o.skipClearInput) {
       var inp = $("ai-q");
       if (inp) { inp.value = ""; resizeComposerInput(); }
@@ -1222,7 +1231,7 @@
           if (statusEl) statusEl.hidden = true;
           if (res && res.status === "escalate_cloud" && allowEsc) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true });
             return;
           }
           if (res && res.ok) {
@@ -1253,7 +1262,7 @@
           var hasTradeCue = /(?:买|卖|平仓|清仓|全平|下单|撤|改价|改单|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|cancel|amend|mkt|lmt)/i.test(text);
           if (allowEsc && !hasTradeCue) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true });
             return;
           }
           if (bubEl) {
@@ -1278,10 +1287,12 @@
 
     if (isLiveReadyWs() && text && !audioPayload && !imagesPayload.length) {
       showSheet(true);
-      appendUserBubble(text);
+      if (!opts.skipUserBubble) appendUserBubble(text);
       liveSession.ws.send(JSON.stringify({ type: "text", text: text }));
-      var qIn = $("ai-q");
-      if (qIn) { qIn.value = ""; resizeComposerInput(); }
+      if (!opts.skipClearInput) {
+        var qIn = $("ai-q");
+        if (qIn) { qIn.value = ""; resizeComposerInput(); }
+      }
       return;
     }
 
@@ -1305,12 +1316,14 @@
         abortCtrl = null;
       }
       setBusy(false);
-      return;
+      if (!opts.skipUserBubble) return;
     }
 
     stopSpeaking();
-    var inp = $("ai-q");
-    if (inp) { inp.value = ""; resizeComposerInput(); }
+    if (!opts.skipClearInput) {
+      var inp = $("ai-q");
+      if (inp) { inp.value = ""; resizeComposerInput(); }
+    }
     if (!opts.ignorePendingImages) {
       pendingImages = [];
       renderAttachments();
@@ -1322,10 +1335,12 @@
     var mySeq = streamReqSeq;
 
     showSheet(true);
-    var userLabel = text || (audioPayload ? "[原生语音指令 · 直传 Gemini 4]" : "[截图提问]");
-    if (text && audioPayload) userLabel = text + " [语音]";
-    else if (text && imagesPayload.length) userLabel = text + " [" + imagesPayload.length + " 图]";
-    appendUserBubble(userLabel, audioPayload || imagesPayload.length);
+    if (!opts.skipUserBubble) {
+      var userLabel = text || (audioPayload ? "[原生语音指令 · 直传 Gemini 4]" : "[截图提问]");
+      if (text && audioPayload) userLabel = text + " [语音]";
+      else if (text && imagesPayload.length) userLabel = text + " [" + imagesPayload.length + " 图]";
+      appendUserBubble(userLabel, audioPayload || imagesPayload.length);
+    }
 
     var turnEl = createAssistantTurn();
     var statusEl = turnEl ? turnEl.querySelector(".ai-status") : null;

@@ -604,6 +604,24 @@ const ctx = {
         }),
       });
     }
+    if (String(url).includes("/api/ai/stream")) {
+      const sseText = 'data: {"type":"message","text":"ET 04:00 起算"}\n\ndata: {"type":"done"}\n\n';
+      const chunks = [Buffer.from(sseText, "utf8")];
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        body: {
+          getReader() {
+            return {
+              read() {
+                if (chunks.length) return Promise.resolve({ done: false, value: chunks.shift() });
+                return Promise.resolve({ done: true, value: undefined });
+              },
+            };
+          },
+        },
+      });
+    }
     const next = mockResponses.length ? mockResponses.shift() : { ok: true, text: "买入 10 股 NVDA 限价 135" };
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(next) });
   },
@@ -682,6 +700,19 @@ async function run() {
   const afterSpaceUrls = fetchCalls.slice(beforeSpaceCalls).map(c => c.url);
   assert(afterSpaceUrls.some(u => u.includes("/api/voice-order/local-transcribe")), "space keyup did not transcribe");
   assert(afterSpaceUrls.some(u => u.includes("/api/voice-order/local-dispatch")), "space keyup did not auto-send");
+
+  // 3b-2) 语音升云 (escalate_cloud -> sendPrompt) 绝不得重复渲染用户气泡，且不误清空等待期间新输入的草稿
+  byId["ai-log"].children.length = 0;
+  byId["ai-q"].value = "草稿保留测试";
+  mockResponses.push({ ok: true, tier: "tier2", status: "escalate_cloud", utterance: "当日盈亏指的是几点到几点？" });
+  ctx.DeskAI.sendVoiceCommand("当日盈亏指的是几点到几点？", null, { allowCloudEscalate: true, skipClearInput: true });
+  await new Promise(r => setTimeout(r, 30));
+  const userBubblesEsc = byId["ai-log"].children.filter(c => String(c.className || "").includes("ai-user"));
+  assert.strictEqual(userBubblesEsc.length, 1, "escalate_cloud duplicated user bubble: " + userBubblesEsc.length);
+  assert(String(userBubblesEsc[0].innerHTML || "").includes("当日盈亏指的是几点到几点？"));
+  const botTurnsEsc = byId["ai-log"].children.filter(c => String(c.className || "").includes("ai-bot"));
+  assert.strictEqual(botTurnsEsc.length, 1, "escalate_cloud should keep exactly 1 assistant turn");
+  assert.strictEqual(byId["ai-q"].value, "草稿保留测试", "escalate_cloud should not wipe input box");
 
   // 3c) 录音中途弹出下单确认窗，松开 Space 必须 cancel 释放录音且不触发发单
   let stoppedOnModal = 0;
@@ -881,6 +912,30 @@ def test_voice_readonly_questions_and_sndk_homophone_and_strict_bool(engine, fak
         )
     )
     assert esc["ok"] is True and esc["status"] == "escalate_cloud", esc
+
+    # 2b) Whisper 语音转写自动附带句尾句号的导航与只读口令（如「打开ANT页面。」、「打开闪迪页面。」、「账户净值。」）直接命中 Tier-0 秒切，不升云
+    nav_ant = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="打开ANT页面。", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert nav_ant["ok"] is True and nav_ant["tier"] == "tier0" and nav_ant["status"] == "answered", nav_ant
+    assert nav_ant["panel_action"].get("navigate") == "#stock/ANT", nav_ant
+
+    nav_sndk = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="打开闪迪页面。", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert nav_sndk["ok"] is True and nav_sndk["tier"] == "tier0" and nav_sndk["status"] == "answered", nav_sndk
+    assert nav_sndk["panel_action"].get("navigate") == "#stock/SNDK", nav_sndk
+
+    acct_q = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="账户净值。", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert acct_q["ok"] is True and acct_q["tier"] == "tier0" and acct_q["status"] == "answered", acct_q
 
     # 3) 「九十块买十股山地。」即使右侧无默认标的，也能靠同音映射精准识别 SNDK 并生成预览单
     buy_sndk = asyncio.run(

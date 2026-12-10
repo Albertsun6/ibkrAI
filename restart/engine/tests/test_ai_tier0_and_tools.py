@@ -282,6 +282,13 @@ def test_tier0_corpus_precision_no_false_hijack_and_hard_gates(engine, fake, mon
         if exp_target:
             assert m.target == exp_target, q
 
+    # 语音模式 (allow_natural_quote=True) 容忍 STT 句尾单个句号，但默认文本模式与句中句号/否定仍严格放行
+    assert match_tier0_command("打开ANT页面。", allow_natural_quote=False) is None
+    m_voice_ant = match_tier0_command("打开ANT页面。", allow_natural_quote=True)
+    assert m_voice_ant is not None and m_voice_ant.reason == "tier0_nav" and m_voice_ant.target == "#stock/ANT"
+    assert match_tier0_command("打开持仓。查看新闻", allow_natural_quote=True) is None
+    assert match_tier0_command("不要打开ANT页面。", allow_natural_quote=True) is None
+
     # 无 API Key / 全模型离线，白名单仍 200 成功、0 次模型调用、0 次 reqMktData
     monkeypatch.setattr(gemini_live, "gemini_live_configured", lambda: False)
     monkeypatch.setattr(codex_ai, "codex_status", lambda: {"ok": False, "codex_found": False, "auth_present": False})

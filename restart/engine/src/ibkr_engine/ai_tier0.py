@@ -97,6 +97,7 @@ _DIRECT_HASH_STOCK_RE = re.compile(r"^[#/]?stock/([A-Za-z][A-Za-z0-9.]{0,9})$", 
 _NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|跳到|跳转到|进入|去)\s*(.+)$")
 _NAV_SUFFIX_RE = re.compile(r"(?:页|页面|看板|面板|列表)$")
 _STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)(?:\s*(?:个股|详情|K线|k线|页面?))?$")
+_ZH_STOCK_NAV_BODY_RE = re.compile(r"^([\u4e00-\u9fff]{2,8}?)(?:\s*(?:个股|详情|K线|k线|页面?))?$")
 
 _QUOTE_RE_A = re.compile(
     r"^(?:查下?|查一下|报下?)?\s*\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)\s*(?:现价|报价|股价|最新价)$"
@@ -187,6 +188,10 @@ def match_tier0_command(
                         label="本地实时报价快照",
                         symbol=sym,
                     )
+    if allow_natural_quote:
+        clean = re.sub(r"[。.]+$", "", clean).strip()
+        if not clean:
+            return None
     if _BLOCK_PUNCT_RE.search(clean):
         return None
     if _NEG_RE.search(clean) or _HARD_PASS_CN_RE.search(clean) or _HARD_PASS_EN_RE.search(clean):
@@ -266,6 +271,23 @@ def match_tier0_command(
                     target=target,
                     page_label=f"{sym} 个股详情",
                 )
+        if allow_natural_quote:
+            m_zh_stk = _ZH_STOCK_NAV_BODY_RE.match(body)
+            if m_zh_stk:
+                sym = _resolve_quote_symbol(m_zh_stk.group(1), company_names=company_names)
+                if sym:
+                    target, err = validate_ui_route("stock", symbol=sym)
+                    if not err and target:
+                        return Tier0Match(
+                            kind="nav",
+                            reason="tier0_nav",
+                            tool_name="ui_navigate",
+                            label="切换前端视图",
+                            page="stock",
+                            symbol=sym,
+                            target=target,
+                            page_label=f"{sym} 个股详情",
+                        )
         return None
 
     m_q = _QUOTE_RE_A.match(clean) or _QUOTE_RE_B.match(clean)
