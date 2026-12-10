@@ -238,31 +238,51 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .otrisk > div { display: flex; justify-content: space-between; gap: 8px; }
 .otrisk span { color: var(--c-text-2); }
 .otack { margin-top: 8px; padding: 6px 8px; border-radius: var(--trade-r); border: 1px solid var(--c-down); color: var(--c-down); font-size: var(--fs-base); }
-.oc-wrap { display: flex; flex-direction: column; gap: 10px; }
+.oc-wrap { display: flex; flex-direction: column; gap: 8px; }
 .oc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-.oc-hl, .oc-hr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.oc-hl, .oc-hr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .oc-title { font-size: 15px; font-weight: var(--fw-semibold); color: var(--c-text); }
-.oc-spot { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--c-text); }
-.oc-hint, .oc-range, .oc-muted { color: var(--c-text-2); }
-.oc-md { padding: 1px 6px; border-radius: 999px; font-size: var(--fs-base); background: var(--c-seg); color: var(--c-text-2); }
-.oc-md.live { color: var(--c-up); }
-.oc-md.dly, .oc-md.frz { color: var(--c-down); }
-.oc-exps { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-.oc-exp { white-space: nowrap; padding: 4px 10px; border: 1px solid var(--c-border); border-radius: 999px; background: var(--c-bg); color: var(--c-text); cursor: pointer; font-size: var(--fs-base); }
+.oc-spot { display: inline-block; min-width: 98px; font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--c-text); font-variant-numeric: var(--lb-num); }
+.oc-range { display: inline-block; min-width: 168px; text-align: center; color: var(--c-text-2); font-variant-numeric: var(--lb-num); }
+.oc-hint, .oc-muted { color: var(--c-text-2); }
+.oc-md { padding: 1px 7px; border-radius: 999px; font-size: var(--fs-sm); background: var(--c-seg); color: var(--c-text-2); font-variant-numeric: var(--lb-num); }
+.oc-md[hidden] { display: none; }
+.oc-md.live { color: var(--c-up); background: var(--c-up-bg); }
+.oc-md.dly, .oc-md.frz { color: var(--c-down); background: var(--c-down-bg); }
+.oc-exps { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.oc-exp { white-space: nowrap; padding: 3px 10px; border: 1px solid var(--c-border); border-radius: 999px; background: var(--c-bg); color: var(--c-text); cursor: pointer; font-size: var(--fs-detail); }
 .oc-exp.on { background: var(--c-trade-buy); border-color: var(--c-trade-buy); color: #fff; font-weight: var(--fw-semibold); }
-.oc-tbl-wrap { overflow: auto; border: 1px solid var(--c-line); border-radius: var(--trade-r); }
-.oc-tbl { width: 100%; border-collapse: collapse; text-align: center; font-size: 13px; }
-.oc-tbl th, .oc-tbl td { padding: 4px 4px; border-bottom: 1px solid var(--c-line); white-space: nowrap; }
-.oc-tbl thead tr.oc-grp th { background: var(--c-muted); font-weight: var(--fw-semibold); }
-.oc-st { font-weight: var(--fw-semibold); background: var(--c-seg); color: var(--c-text); }
-.oc-atm { background: rgba(48, 126, 242, 0.08); }
-.oc-atm-tag { margin-left: 4px; font-style: normal; font-size: var(--fs-sm); color: var(--c-trade-buy); }
-.oc-pick { cursor: pointer; }
-.oc-pick.buy:hover { background: rgba(48, 126, 242, 0.14); color: var(--c-trade-buy); }
-.oc-pick.sell:hover { background: rgba(234, 72, 76, 0.14); color: var(--c-trade-sell); }
-.oc-pick.mid.wide { color: var(--c-down); }
-.oc-held { display: inline-block; padding: 1px 5px; border-radius: 4px; background: var(--c-trade-buy-soft); color: var(--c-trade-buy); font-weight: var(--fw-semibold); }
-.oc-held.short { background: rgba(234, 72, 76, 0.14); color: var(--c-trade-sell); }
+.oc-tbl-wrap { overflow-x: auto; border: 1px solid var(--c-head-line); border-radius: var(--trade-r); background: var(--c-bg); }
+.oc-tbl { width: 100%; min-width: 940px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--fs-detail); font-variant-numeric: var(--lb-num); }
+.oc-tbl th, .oc-tbl td { height: 28px; padding: 0 6px; border-bottom: 1px solid var(--c-line); vertical-align: middle; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+.oc-tbl th.c, .oc-tbl td.c, .oc-tbl thead tr.oc-grp th, .oc-tbl th.oc-th-st, .oc-tbl td.oc-st { text-align: center; }
+.oc-tbl thead tr.oc-grp th { height: 26px; background: var(--c-head); font-weight: var(--fw-semibold); border-bottom: 1px solid var(--c-head-line); font-size: var(--fs-detail); }
+.oc-tbl thead tr.oc-grp th.oc-grp-c { color: var(--c-up); }
+.oc-tbl thead tr.oc-grp th.oc-grp-p { color: var(--c-down); }
+.oc-tbl thead tr.oc-grp th.oc-grp-st { color: var(--c-text); border-left: 1px solid var(--c-head-line); border-right: 1px solid var(--c-head-line); }
+.oc-tbl thead tr.oc-sub th { height: 24px; background: var(--c-seg); color: var(--c-text-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); border-bottom: 1px solid var(--c-head-line); }
+.oc-tbl thead tr.oc-sub th.oc-th-bid { color: var(--c-trade-sell); }
+.oc-tbl thead tr.oc-sub th.oc-th-ask { color: var(--c-trade-buy); }
+.oc-tbl thead tr.oc-sub th.oc-th-st { color: var(--c-text); border-left: 1px solid var(--c-head-line); border-right: 1px solid var(--c-head-line); }
+.oc-tbl tbody tr:last-child td { border-bottom: 0; }
+.oc-tbl td.oc-itm { background: var(--c-active); }
+.oc-tbl td.oc-st { font-weight: var(--fw-semibold); background: var(--c-head); color: var(--c-text); border-left: 1px solid var(--c-head-line); border-right: 1px solid var(--c-head-line); }
+.oc-tbl tr.oc-atm td.oc-st { background: var(--c-trade-buy-soft); color: var(--c-trade-buy); }
+.oc-st-val { display: inline-block; }
+.oc-atm-tag { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: var(--r-xs); background: var(--c-trade-buy); color: #fff; font-style: normal; font-size: var(--fs-sm); line-height: 16px; vertical-align: middle; }
+.oc-tbl tr.oc-spot-below > td { box-shadow: inset 0 -2px 0 var(--c-trade-buy); }
+.oc-tbl tr.oc-spot-above > td { box-shadow: inset 0 2px 0 var(--c-trade-buy); }
+.oc-tbl tbody tr:hover > td:not(.oc-st) { filter: brightness(0.97); }
+.oc-pick { cursor: pointer; font-weight: var(--fw-medium); }
+.oc-pick.sell { color: var(--c-text); }
+.oc-pick.sell:hover { background: var(--c-trade-sell-soft) !important; color: var(--c-trade-sell); font-weight: var(--fw-semibold); }
+.oc-pick.buy { color: var(--c-text); }
+.oc-pick.buy:hover { background: var(--c-trade-buy-soft) !important; color: var(--c-trade-buy); font-weight: var(--fw-semibold); }
+.oc-pick.mid { color: var(--c-text-2); font-weight: var(--fw-regular); }
+.oc-pick.mid:hover { background: var(--c-hover) !important; color: var(--c-text); }
+.oc-pick.mid.wide { color: var(--c-warn); }
+.oc-held { display: inline-block; padding: 0 5px; border-radius: var(--r-xs); background: var(--c-trade-buy-soft); color: var(--c-trade-buy); font-weight: var(--fw-semibold); line-height: 18px; }
+.oc-held.short { background: var(--c-trade-sell-soft); color: var(--c-trade-sell); }
 .ot-empty { padding: 28px 12px; text-align: center; color: var(--c-text-2); }
 .ot-dlg-wide { width: 460px; max-width: calc(100vw - 32px); }
 .ot-apv-note { margin-top: 8px; padding: 6px 8px; border-radius: var(--trade-r); background: var(--c-muted); border: 1px solid var(--c-line); font-size: var(--fs-base); color: var(--c-text-2); line-height: 1.4; }
