@@ -9,6 +9,18 @@
 
 
 
+
+## [1.15.0] - 2026-12-10
+
+### Added
+- 将 `stock_picks.json` 全部 46 只主池/观察池标的（连同原有 `IBKR` 共 47 只）批量扩面合入 `restart/engine/config/stock_dossiers.json`，保持既有 8 只人工校准档案字节级无损。
+- `sec_edgar_dossier.py` 新增 `Accept-Encoding: gzip` 解压、请求级内层全局限速锁（`<= 5 req/s` 覆盖并发与重试）、HTTP `404` 免重试 `SecNotFoundError`、境外发行人 `20-F`/`40-F`/`F-1` 与独立 `ifrs-full` 科目表（按公司整体锁定单一会计准则，如 `TSM` `20-F · IFRS` 美元期与 `NBIS` `20-F/A`）、原生非美元币种（如 `NOK` `EUR`）严禁汇率折算护栏，以及 `resolve_ticker_meta` `.`/`-` 互转查表。
+- `scripts/build_sec_dossiers.py` 新增 `--from-picks`、`--workers` 并发拉取、主线程确定性顺序写盘及缺失 CIK/拉取失败中止写盘门禁。
+
+### Fixed
+- 修复 `sec_edgar_dossier.py` 中年报比较期行沿用当年 `fy` 导致两年财报撞标 `FY2025 全年` 的缺陷，补齐 `6M`/`9M` 中期报告回退与年化逻辑，并加固 `merge_dossier` 在 `--refresh-periods` 下保护同表单同申报日人工批注与多期列表。
+- 修复 `desk-analysis.js` 在 `sec_edgar_draft` 定量档案下「档案」页签留白问题（新增紧凑 `SEC 申报与定量底座` 卡片组），并将多期财务表头 `GAAP 净利润` 收敛为兼容双准则的 `净利润`。
+
 ## [1.14.0] - 2026-12-10
 
 ### Fixed
