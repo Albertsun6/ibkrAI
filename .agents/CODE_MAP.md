@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`153` 个业务模块（共 `70831` 行） · 前端静态 JS：`47` 个文件（共 `37265` 行）
+- 后端 Python：`153` 个业务模块（共 `70831` 行） · 前端静态 JS：`47` 个文件（共 `37266` 行）
 - HTTP/WS 路由：`146` 条 · SQLite 表：`23` 张 · 自动化测试：`143` 个文件 · 架构 ADR：`18` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -215,7 +215,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-books-orders.js` (574L) [`DeskOrdersHelper`] — 订单状态多选筛选、改单追溯时间线抽屉、历史归档与成交明细视图（window.DeskOrdersHelper）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books.js` (2234L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-trading.js` (1068L) [`DeskChartTrading`] — 个股主图交易交互层（window.DeskChartTrading）：
-- `restart/engine/src/ibkr_engine/web/static/desk-chart.js` (2186L) [`requestAnimationFrame, _sTab, DeskChart`] — 个股与多图交互式 K 线/分时 SVG 图表引擎（window.DeskChart）。
+- `restart/engine/src/ibkr_engine/web/static/desk-chart.js` (2187L) [`requestAnimationFrame, _sTab, DeskChart`] — 个股与多图交互式 K 线/分时 SVG 图表引擎（window.DeskChart）。
 - `restart/engine/src/ibkr_engine/web/static/desk-cmd.js` (491L) [`DeskCmd`] — 命令面板（Cmd+K / /）、全局键盘导航与选股搜索建议（window.DeskCmd）。
 - `restart/engine/src/ibkr_engine/web/static/desk-core.js` (880L) [`DeskCore, DeskGlossary`] — 合天前端统一基础底座（window.DeskCore）。
 - `restart/engine/src/ibkr_engine/web/static/desk-detail.js` (594L) [`DeskDetail`] — 桌面端右侧详情抽屉、分栏拖拽与个股深度资料异步加载模块。纯只读，绝不触发报单。

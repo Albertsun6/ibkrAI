@@ -1060,7 +1060,7 @@
       });
     }
     var sym = stockSymbol();
-    if (sym) { paintStockHead(sym); if (bTab === "持仓") paintHoldings(sym); }
+    if (sym) { paintStockHead(sym); if (bTab === "持仓") paintHoldings(sym); if (window.DeskChart && DeskChart.ingestLiveQuote) DeskChart.ingestLiveQuote(sym, quotes[sym], quoteSession); }
   }
 
   function flashCell(symbol, dir) { if (PD && PD.flashCell) PD.flashCell(symbol, dir); }

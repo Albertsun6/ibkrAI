@@ -393,6 +393,7 @@ class IbapiBroker(
                     md_now = int(broker._md_by_req.get(int(reqId), 0) or broker._mkt_data_type or 0)
                     broker.api_health.note_stream_activity(is_live=(md_now == MKT_DATA_LIVE))
                 if broker.detail.on_tick_price(int(reqId), int(tickType), price):
+                    broker._notify_market_dirty()
                     return
                 if broker._on_opt_pool_tick(int(reqId), int(tickType), float(price or 0)):
                     return
@@ -402,6 +403,7 @@ class IbapiBroker(
                 if int(tickType) != TICK_OPTION_IMPLIED_VOL:
                     return
                 if broker.detail.on_tick_price(int(reqId), int(tickType), value):
+                    broker._notify_market_dirty()
                     return
                 broker._on_tick(int(reqId), int(tickType), float(value or 0))
 
@@ -411,7 +413,9 @@ class IbapiBroker(
             def tickSize(self, reqId, tickType, size) -> None:  # noqa: N802
                 # 详情页用成交量、90 日均量。选股列表同时记下成交量和买卖盘量。
                 # 10.50 的 size 是 Decimal，例如碎股成交量。
-                broker.detail.on_tick_size(int(reqId), int(tickType), size)
+                if broker.detail.on_tick_size(int(reqId), int(tickType), size):
+                    broker._notify_market_dirty()
+                    return
                 sz = ib_size(size)
                 if broker._on_opt_pool_size(int(reqId), int(tickType), sz):
                     return
@@ -461,6 +465,7 @@ class IbapiBroker(
 
             def marketDataType(self, reqId, marketDataType) -> None:  # noqa: N802
                 if broker.detail.on_market_data_type(int(reqId), int(marketDataType or 0)):
+                    broker._notify_market_dirty()
                     return
                 broker._on_market_data_type(int(reqId), int(marketDataType or 0))
 
@@ -471,7 +476,9 @@ class IbapiBroker(
                 with broker._lock:
                     broker._farm_down_since.pop(2105, None)
                     broker.monitor.clear_alarm("farm-down-2105")
-                broker.detail.on_hist_end(int(reqId))
+                active_detail = broker.detail.is_active_hist_req(int(reqId))
+                if broker.detail.on_hist_end(int(reqId)):
+                    broker._notify_market_dirty(force=active_detail)
 
             def contractDetails(self, reqId, contractDetails) -> None:  # noqa: N802
                 if not broker.detail.on_contract_details(int(reqId), contractDetails):

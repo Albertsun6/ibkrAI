@@ -421,12 +421,11 @@
     var periods = $("s-periods");
     var sPeriod = ctx.getSPeriod();
     if (periods) {
+      var coreIds = { intraday: 1, d5: 1, day: 1, week: 1, month: 1, "1min": 1, "5min": 1, "15min": 1, "60min": 1 };
       periods.innerHTML = ctx.PERIODS.map(function (pair) {
+        if (!coreIds[pair[0]]) return "";
         return '<button type="button" class="pd' + (pair[0] === sPeriod ? " on" : "") + '" data-p="' + pair[0] + '">' + pair[1] + "</button>";
-      }).join("") +
-        '<span class="pbar-zoom"><button type="button" class="pd pz" data-zoom="in" title="放大时间轴 (滚轮向上)">+</button>' +
-        '<button type="button" class="pd pz" data-zoom="out" title="缩小时间轴 (滚轮向下)">-</button>' +
-        '<button type="button" class="pd pz" data-zoom="reset" title="重置缩放 (双击图表)">重置</button></span>';
+      }).join("");
     }
     if (window.DeskChart && DeskChart.mountStockChartChrome) {
       DeskChart.mountStockChartChrome({

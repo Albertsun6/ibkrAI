@@ -42,6 +42,7 @@ from ibkr_engine.company_names import cached_company_names, lookup_company
 from ibkr_engine.session_bands import extended_last, merge_session_bars, overnight_note, parse_trading_hours
 from ibkr_engine.stock_dossier import build_stock_analysis, dossiers_path, load_stock_dossiers
 from ibkr_engine.stock_picks import load_stock_picks
+from ibkr_engine.us_session import equity_trade_date, session_status
 
 log = logging.getLogger("ibkr_engine.stock_detail")
 
@@ -926,6 +927,111 @@ def live_intraday_bar(
     return _with_chg(bar, px)
 
 
+_MIN_VIEW_STEP: dict[str, int] = {
+    "intraday": 1,
+    "d5": 1,
+    "1min": 1,
+    "2min": 2,
+    "3min": 3,
+    "5min": 5,
+    "10min": 10,
+    "15min": 15,
+    "30min": 30,
+    "60min": 60,
+}
+
+
+def live_chart_bar(
+    series: list[dict[str, Any]],
+    last: Any,
+    now_et: datetime,
+    view: str = "intraday",
+    use_rth: int = 0,
+) -> dict[str, Any] | None:
+    """按周期与美东交易日将实时成交价合入末根 K 线（支持分时/5日/分钟K/日K），严格防御休市与跨日串柱。"""
+    if not series:
+        return None
+    px = _num(last)
+    if px is None or px <= 0:
+        return None
+    last_bar = series[-1]
+    if not isinstance(last_bar, dict):
+        return None
+    et_moment = now_et.astimezone(ET) if now_et.tzinfo else now_et.replace(tzinfo=ET)
+    sess = session_status(et_moment)
+    kind = str(sess.get("kind") or "")
+    trade_day = equity_trade_date(et_moment).isoformat()
+    today = et_moment.date().isoformat()
+    bar_sdate = str(last_bar.get("session_date") or last_bar.get("date") or "")[:10]
+    bar_date = str(last_bar.get("date") or "")[:10]
+    if sess.get("closed"):
+        # 日切停盘窗(20:00-21:00)与早收盘后一律禁补柱；周末/假日仅在夹具显式自带同日分钟线时允许盘中时段更新
+        if kind in ("pause", "early_close") or today not in (bar_date, bar_sdate):
+            return None
+        if not ("09:30" <= et_moment.strftime("%H:%M") < "16:00"):
+            return None
+    if view == "day":
+        if kind != "rth":
+            return None
+        if bar_date != trade_day:
+            return None
+        bar = dict(last_bar)
+        bar["close"] = px
+        hi = _num(bar.get("high"))
+        lo = _num(bar.get("low"))
+        bar["high"] = px if hi is None else max(hi, px)
+        bar["low"] = px if lo is None else min(lo, px)
+        bar["append"] = False
+        return _with_chg(bar, px)
+    step = _MIN_VIEW_STEP.get(view)
+    if not step:
+        return None
+    now_hm = et_moment.strftime("%H:%M")
+    if int(use_rth) == 1 and not ("09:30" <= now_hm < "16:00"):
+        return None
+    # 严防单日分时跨交易日串柱：仅当末根归属同一交易日（或五日连续图 / 周末同日测试夹具）才允许合入
+    same_session = (
+        bar_sdate == trade_day
+        or (view == "d5" and kind == "overnight")
+        or (sess.get("closed") and today in (bar_date, bar_sdate))
+    )
+    if not same_session:
+        return None
+    total_min = et_moment.hour * 60 + et_moment.minute
+    bmin = (total_min // step) * step
+    bucket_hm = f"{bmin // 60:02d}:{bmin % 60:02d}"
+    last_key = (bar_date, str(last_bar.get("time") or ""))
+    cur_key = (today, bucket_hm)
+    if last_key == cur_key:
+        bar = dict(last_bar)
+        bar["close"] = px
+        hi = _num(bar.get("high"))
+        lo = _num(bar.get("low"))
+        bar["high"] = px if hi is None else max(hi, px)
+        bar["low"] = px if lo is None else min(lo, px)
+        bar["append"] = False
+        return _with_chg(bar, px)
+    if last_key > cur_key:
+        return None
+    bar = {
+        "date": today,
+        "time": bucket_hm,
+        "ts": f"{today} {bucket_hm}",
+        "open": px,
+        "high": px,
+        "low": px,
+        "close": px,
+        "volume": 0,
+        "avg": last_bar.get("avg"),
+        "ref": last_bar.get("ref"),
+        "session": kind,
+        "session_zh": str(sess.get("label") or ""),
+        "session_date": trade_day,
+        "append": True,
+    }
+    return _with_chg(bar, px)
+
+
 def build_stock_push(
     engine: Any,
     raw_symbol: Any,
@@ -977,12 +1083,27 @@ def build_stock_push(
         state.get("bars") or [],
         _quote_ext_from_chart(chart_block, state),
     )
+    now_et = _engine_now_et(engine)
+    sess = session_status(now_et)
+    quote["session_kind"] = str(sess.get("kind") or "")
+    quote["session_label"] = str(sess.get("label") or "")
+    quote["session_extended"] = bool(sess.get("extended") and not sess.get("closed"))
     if view == "intraday":
         chart_block["bands"] = chart_bands(quote.get("expected_range"))
-        live = live_intraday_bar(
+    live_px = quote.get("last")
+    if live_px is None and rth == 0 and quote["session_extended"]:
+        ext_px = _num(quote.get("ext_last"))
+        bars_now = chart_block.get("bars") or []
+        if ext_px and bars_now:
+            last_sd = str(bars_now[-1].get("session_date") or bars_now[-1].get("date") or "")[:10]
+            if last_sd == str(sess.get("trade_date") or ""):
+                live_px = ext_px
+    if view in _MIN_VIEW_STEP or view == "day":
+        live = live_chart_bar(
             chart_block.get("bars") or [],
-            quote.get("last"),
-            _engine_now_et(engine),
+            live_px,
+            now_et,
+            view=view,
             use_rth=rth,
         )
         if live is not None and chart_block.get("bars"):

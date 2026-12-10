@@ -756,3 +756,153 @@ console.log(JSON.stringify({ ok: true }));
     proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert json.loads(proc.stdout.strip())["ok"] is True
+
+
+def test_stock_chart_clean_autoy_rth_and_live_quote_sync(tmp_path):
+    """回归：多周期跨日安全 live_chart_bar、DetailFeed 活跃历史直推判定、分时纵轴去波动带压平与前端双推去重锁步。"""
+    from datetime import datetime
+    from ibkr_engine.clock import ET
+    from ibkr_engine.ib.detail_feed import DetailFeed
+    from ibkr_engine.stock_detail import live_chart_bar
+
+    # 1) 后端 live_chart_bar：5min 跨桶、day 仅盘中更新、20:30 日切休市禁生柱、21:15 夜盘归下一交易日
+    s5 = [{"date": "2026-10-05", "time": "10:00", "open": 100.0, "high": 101.0, "low": 99.5, "close": 100.5, "ref": 100.0, "session_date": "2026-10-05"}]
+    b_same = live_chart_bar(s5, 101.8, datetime(2026, 10, 5, 10, 3, tzinfo=ET), view="5min", use_rth=1)
+    assert b_same is not None and b_same["append"] is False and b_same["time"] == "10:00" and b_same["high"] == 101.8
+    b_next = live_chart_bar(s5, 102.0, datetime(2026, 10, 5, 10, 5, tzinfo=ET), view="5min", use_rth=1)
+    assert b_next is not None and b_next["append"] is True and b_next["time"] == "10:05"
+    assert live_chart_bar(s5, 102.0, datetime(2026, 10, 5, 16, 5, tzinfo=ET), view="5min", use_rth=1) is None
+    assert live_chart_bar(s5, 102.0, datetime(2026, 10, 5, 20, 30, tzinfo=ET), view="intraday", use_rth=0) is None
+    # 单日分时不跨日串柱（周一 21:15 属周二交易日，不追加到周一分时）；五日图与周二夜盘同交易日正常追加
+    assert live_chart_bar(s5, 102.5, datetime(2026, 10, 5, 21, 15, tzinfo=ET), view="intraday", use_rth=0) is None
+    b_ovn_d5 = live_chart_bar(s5, 102.5, datetime(2026, 10, 5, 21, 15, tzinfo=ET), view="d5", use_rth=0)
+    assert b_ovn_d5 is not None and b_ovn_d5["append"] is True and b_ovn_d5["session"] == "overnight" and b_ovn_d5["session_date"] == "2026-10-06"
+    s_ovn = [{"date": "2026-10-05", "time": "21:10", "open": 102.0, "high": 102.2, "low": 101.9, "close": 102.1, "ref": 100.5, "session_date": "2026-10-06"}]
+    b_ovn_same = live_chart_bar(s_ovn, 102.6, datetime(2026, 10, 6, 0, 5, tzinfo=ET), view="intraday", use_rth=0)
+    assert b_ovn_same is not None and b_ovn_same["append"] is True and b_ovn_same["time"] == "00:05" and b_ovn_same["session_date"] == "2026-10-06"
+    sday = [{"date": "2026-10-05", "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5, "ref": 99.5}]
+    assert live_chart_bar(sday, 103.0, datetime(2026, 10, 5, 11, 0, tzinfo=ET), view="day", use_rth=1)["high"] == 103.0
+    assert live_chart_bar(sday, 103.0, datetime(2026, 10, 5, 17, 0, tzinfo=ET), view="day", use_rth=0) is None
+
+    # 2) DetailFeed 活跃详情历史请求判定（活跃标的可 force=True，后台回填不 force）
+    now_t = [100.0]
+    feed = DetailFeed(tmp_path, clock=lambda: now_t[0], wall=lambda: 1700000000.0)
+    feed.want("AAPL", 0, now=100.0, chart="intraday", use_rth=0)
+    st_aapl = feed._get("AAPL")
+    feed._by_req[501] = ("AAPL", "bars")
+    assert feed.is_active_hist_req(501) is True
+    st_aapl.wanted_at = 0.0
+    assert feed.is_active_hist_req(501) is False
+
+    # 3) 前端 Node VM：Auto-Y 默认不被 dayBands 撑平、s-nav 分时全显隐藏、s-rangebar 分时隐藏、ingestLiveQuote 去重与切股丢弃
+    node = shutil.which("node")
+    assert node, "需要 node"
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+function fail(msg) { console.error(msg); process.exit(1); }
+
+const byId = {};
+function makeEl(id) {
+  const el = {
+    id, hidden: false, disabled: false, isConnected: true, clientWidth: 960, clientHeight: 480,
+    innerHTML: "", textContent: "", style: {}, attrs: {}, children: [], _l: {},
+    classList: { _s: new Set(), add(c){this._s.add(c);}, remove(c){this._s.delete(c);}, toggle(c,f){const on=f==null?!this._s.has(c):!!f; if(on)this._s.add(c); else this._s.delete(c); return on;}, contains(c){return this._s.has(c);} },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; },
+    addEventListener(t, fn) { (this._l[t] || (this._l[t] = [])).push(fn); },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    appendChild(c) { this.children.push(c); return c; },
+  };
+  if (id) byId[id] = el;
+  return el;
+}
+["vStock", "s-pane", "s-ctools", "s-rth-tip", "s-info", "big-chart", "c-jump-live", "c-measure-tip", "s-nav", "s-rangebar", "s-periods"].forEach(makeEl);
+const rafQueue = [];
+global.window = global;
+global.addEventListener = () => {};
+global.removeEventListener = () => {};
+global.location = { hash: "" };
+global.document = {
+  hidden: false,
+  readyState: "complete",
+  getElementById: (id) => byId[id] || null,
+  createElement: () => makeEl(""),
+  addEventListener() {},
+  removeEventListener() {},
+  body: makeEl("body"),
+};
+global.localStorage = { _m: {}, getItem(k){return this._m[k]??null;}, setItem(k,v){this._m[k]=String(v);} };
+global.sessionStorage = { _m: {}, getItem(k){return this._m[k]??null;}, setItem(k,v){this._m[k]=String(v);} };
+global.requestAnimationFrame = (fn) => { rafQueue.push(fn); return rafQueue.length; };
+global.window._sTab = "图表";
+
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
+vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
+
+const bars = [];
+for (let i = 0; i < 60; i++) {
+  const px = 350 + Math.sin(i / 8) * 1.8;
+  bars.push({ date: "2026-12-09", time: "09:" + String(i).padStart(2, "0"), open: px, high: px + 0.2, low: px - 0.2, close: px, avg: 350.1, volume: 10000, ref: 354.0 });
+}
+const chart = { view: "intraday", style: "line", prev_close: 354.0, bands: { low1: 338.0, high1: 368.0 } };
+
+// 默认 showBands=false：纵轴不被 368.0 撑开，且昨收右对齐
+const svgTight = global.StockDetail.chartSvg(bars, chart, 0, { w: 960, h: 480, showBands: false });
+const hiTight = Number(svgTight.match(/data-hi="([^"]+)"/)[1]);
+if (!(hiTight < 357)) fail("分时默认 Auto-Y 仍被 dayBands 撑平: hi=" + hiTight);
+if (svgTight.indexOf('text-anchor="end"') < 0 || svgTight.indexOf(">昨收</text>") < 0) fail("昨收标签未右对齐");
+
+// 显式 showBands=true：允许波动带进入视野
+const svgBand = global.StockDetail.chartSvg(bars, chart, 0, { w: 960, h: 480, showBands: true });
+const hiBand = Number(svgBand.match(/data-hi="([^"]+)"/)[1]);
+if (!(hiBand >= 368)) fail("开启 showBands 后未包含波动带上沿: hi=" + hiBand);
+
+// DeskChart：分时全显自动隐藏 s-nav 与 s-rangebar，ingestLiveQuote 去重与切股丢弃
+const big = byId["big-chart"];
+big._symbol = "AAPL";
+big._view = "intraday";
+big._rth = 0;
+global.DeskChart.drawChart(big, bars, chart, { w: 960, h: 480 });
+if (byId["s-nav"].hidden !== true) fail("分时全显时 s-nav 未自动隐藏");
+if (byId["s-rangebar"].hidden !== true) fail("分时视图下 s-rangebar 未隐藏");
+
+// 切股旧帧 MSFT 必须丢弃；空 sess 与跨交易日旧柱必须拦截
+if (global.DeskChart.ingestLiveQuote("MSFT", { last: 400.0 }, { kind: "rth", extended: false, closed: false, trade_date: "2026-12-09" }) !== false) {
+  fail("切股旧帧未被丢弃");
+}
+if (global.DeskChart.ingestLiveQuote("AAPL", { last: 351.23 }, null) !== false) {
+  fail("空 sess 未被拦截");
+}
+if (global.DeskChart.ingestLiveQuote("AAPL", { last: 351.23 }, { kind: "rth", extended: false, closed: false, trade_date: "2026-12-10" }) !== false) {
+  fail("跨交易日旧末根未被拦截");
+}
+// 合法 AAPL 实时价写入 + 同价去重
+if (global.DeskChart.ingestLiveQuote("AAPL", { last: 351.23 }, { kind: "post", extended: true, closed: false, trade_date: "2026-12-09" }) !== true) {
+  fail("合法全时段盘后实时价未进入图表");
+}
+if (global.DeskChart.ingestLiveQuote("AAPL", { last: 351.23 }, { kind: "post", extended: true, closed: false, trade_date: "2026-12-09" }) !== false) {
+  fail("同价双推未去重");
+}
+while (rafQueue.length) rafQueue.shift()();
+if (big._fullBars[big._fullBars.length - 1].close !== 351.23) fail("rAF 后末根价格未更新");
+
+// 仅盘中且盘后时段：禁改 RTH 柱并弹出 #s-rth-tip
+global.DeskChart.setPrefs({ rthOnly: true });
+big._rth = 1;
+if (global.DeskChart.ingestLiveQuote("AAPL", { last: 349.50 }, { kind: "post", extended: true, closed: false }) !== false) {
+  fail("仅盘中模式下盘后价非法修改了盘中柱");
+}
+if (byId["s-rth-tip"].hidden !== false) fail("仅盘中遭遇盘后活跃成交时未显示一键切全时段提示条");
+
+console.log(JSON.stringify({ ok: true }));
+"""
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:" + str(Path(node).parent),
+        "STOCK_DETAIL_JS": str(WEB / "static" / "stock-detail.js"),
+        "CHART_JS": str(WEB / "static" / "desk-chart.js"),
+    }
+    proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert json.loads(proc.stdout.strip())["ok"] is True
