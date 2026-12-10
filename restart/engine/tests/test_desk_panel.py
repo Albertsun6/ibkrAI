@@ -83,7 +83,10 @@ def test_shell_hides_old_trading_nav_and_keeps_report_entry():
     assert 'data-nav="list"' in HTML
     assert 'data-nav="overview"' in HTML
     assert '<span class="nvl">报告</span>' in HTML
-    assert '<span class="nvl">系统</span>' in HTML
+    assert '<span class="nvl">设置</span>' in HTML
+    assert '<span class="nvl">系统</span>' not in HTML
+    assert 'data-nav="reports" title="设置"' in HTML
+    assert "M10 3v2M10 15v2" not in HTML
     assert 'id="fly-reports"' in HTML
     fly = HTML.split('id="fly-reports"', 1)[1].split("</div>", 1)[0]
     for label in REPORTS:
