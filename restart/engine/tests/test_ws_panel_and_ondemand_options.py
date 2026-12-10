@@ -567,10 +567,11 @@ def test_ws_panel_cswsh_auth_and_protocol_boundaries(tmp_path, monkeypatch, cloc
         assert resp.status_code == 200
         assert resp.json().get("guarded") is True
 
-        # 超帧大小 (>16KB) / 非白名单动作 (place_order) -> 1008 关闭
+        # 超帧大小 (>16KB) / 非白名单动作 (place_order) -> 1008 关闭（排空可能已入队的 250ms 尾随推送帧）
         ws.send_text(json.dumps({"type": "place_order", "symbol": "AAPL", "qty": 10}))
         with pytest.raises(WebSocketDisconnect) as exc_info:
-            ws.receive_text()
+            for _ in range(6):
+                ws.receive_text()
         assert exc_info.value.code == 1008
 
 
