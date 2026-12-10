@@ -26,3 +26,8 @@
 - **误报剪枝（非安全维度 6）**：原规则将 `docs/adr/0001-local-engine-and-ib-gateway-runtime.md`~`0005-*.md` 标为 `⚠️` 文档漂移 → 新规则在 `repo_pulse.py` 与 `dimensions.md` 将编号 ADR 标为 `(ADR定稿)` 归档基准，仅对活索引 `docs/adr/README.md` 告警。
 - **盲区补洞与沙箱避坑**：`repo_pulse.py` 新增「未标注 Python 函数 Top 5 文件」精准消缺视图；`ibkr_profile.md` 补充本地沙箱浏览器巡检免 `403` 组合参数（`IBKR_ENGINE_LOAD_DOTENV=0` + `IBKR_ENGINE_PANEL_AUTH=token` + `IBKR_ENGINE_TRADING_ENABLED=false`）。
 - **实战基线走势**：全库 7 主题低风险原子优化一次过检（文档/死导入/类型标注/纯计算函数拆解/前端去重与 IME+Esc 栈/窄屏双主题 UI 修复/性能与 CSV 安全/单向收紧门禁），类型覆盖率提升且静态 JS 语法门禁扩至全量 36 文件。
+
+### [2026-12-10] v2.0 升级十维 MECE、架构合理性拓扑与深度定量体检（吸纳行业标杆 + Claude/Codex 双审）
+- **十维 MECE 重构（永久稳定标签 `D1 [ARCH]`~`D10 [SEC]`）**：将原 8 维升格为 10 维，深化 `D1 [ARCH]`（架构设计合理性五拷问），独立升格 `D2 [QUALITY]`、`D3 [DEPS]`、`D4 [CONSIST]`、`D5 [COMPLETE]`、`D6 [TEST]`、`D7 [DOC]`，并将安全不可自豁免锁定至稳定标签 `D10 [SEC]` 防编号漂移。
+- **定量脚本 `repo_pulse.py` 深度升级（Python 3.9+ 零依赖）**：新增 7 大模块——Tarjan SCC 循环依赖与 `Ca×Ce` 耦合中枢/分层越权、控制流深嵌套与宽泛静默吞错、按子工程最近清单归属的幽灵/僵尸依赖扫描、CSS Token 与配置散落一致性、桩函数与 `/static/*` 双向孤儿、Churn 热区零测试映射与弱断言/sleep 扫描、状态感知活文档分桶与 Markdown 本地死链扫描；修复 `--root` 缺失时 `stderr` 绝对路径泄露与重名文件显示混淆。
+- **跨项目复用**：同步抽取通用版至全局 `~/.agents/skills/project-optimize/`，仓库版保留 `ibkr_profile.md` 专属画像。

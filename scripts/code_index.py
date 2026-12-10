@@ -160,7 +160,13 @@ def _extract_route_decorator(dec: ast.expr) -> list[tuple[str, str]]:
     return []
 
 
-def _parse_python_file(path: Path, root: Path) -> tuple[ModuleInfo, list[RouteInfo]]:
+def _parse_python_file(
+    path: Path,
+    root: Path,
+    *,
+    include_symbols: bool = True,
+    include_api_refs: bool = True,
+) -> tuple[ModuleInfo, list[RouteInfo], str]:
     rel = _rel(path, root)
     text = path.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
@@ -173,30 +179,34 @@ def _parse_python_file(path: Path, root: Path) -> tuple[ModuleInfo, list[RouteIn
     try:
         tree = ast.parse(text, filename=rel)
     except SyntaxError:
-        return ModuleInfo(rel_path=rel, module_name=mod_name, kind="py", lines=len(lines), summary="(SyntaxError)"), []
+        return ModuleInfo(rel_path=rel, module_name=mod_name, kind="py", lines=len(lines), summary="(SyntaxError)"), [], text
 
     doc = ast.get_docstring(tree) or ""
     summary = _first_sentence(doc)
 
-    for node in tree.body:
-        if isinstance(node, ast.ClassDef):
-            end = getattr(node, "end_lineno", node.lineno) or node.lineno
-            cdoc = _first_sentence(ast.get_docstring(node) or "")
-            symbols.append(SymbolInfo("class", node.name, rel, node.lineno, end, doc=cdoc))
-            for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    iend = getattr(item, "end_lineno", item.lineno) or item.lineno
-                    sig = f"({_format_args(item.args)})"
-                    symbols.append(
-                        SymbolInfo("method", f"{node.name}.{item.name}", rel, item.lineno, iend, sig=sig)
-                    )
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            end = getattr(node, "end_lineno", node.lineno) or node.lineno
-            sig = f"({_format_args(node.args)})"
-            fdoc = _first_sentence(ast.get_docstring(node) or "")
-            symbols.append(SymbolInfo("func", node.name, rel, node.lineno, end, sig=sig, doc=fdoc))
+    if include_symbols:
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                end = getattr(node, "end_lineno", node.lineno) or node.lineno
+                cdoc = _first_sentence(ast.get_docstring(node) or "")
+                symbols.append(SymbolInfo("class", node.name, rel, node.lineno, end, doc=cdoc))
+                for item in node.body:
+                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        iend = getattr(item, "end_lineno", item.lineno) or item.lineno
+                        sig = f"({_format_args(item.args)})"
+                        symbols.append(
+                            SymbolInfo("method", f"{node.name}.{item.name}", rel, item.lineno, iend, sig=sig)
+                        )
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                end = getattr(node, "end_lineno", node.lineno) or node.lineno
+                sig = f"({_format_args(node.args)})"
+                fdoc = _first_sentence(ast.get_docstring(node) or "")
+                symbols.append(SymbolInfo("func", node.name, rel, node.lineno, end, sig=sig, doc=fdoc))
 
-    for node in ast.walk(tree):
+    # Walk statement blocks only (skip expression AST nodes -> ~15x fewer visits)
+    stack: list[ast.stmt] = list(tree.body)
+    while stack:
+        node = stack.pop()
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.startswith("ibkr_engine"):
@@ -208,12 +218,30 @@ def _parse_python_file(path: Path, root: Path) -> tuple[ModuleInfo, list[RouteIn
                     if alias.name != "*":
                         imports.add(f"{node.module}.{alias.name}")
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            end = getattr(node, "end_lineno", node.lineno) or node.lineno
-            for dec in node.decorator_list:
-                for method, rpath in _extract_route_decorator(dec):
-                    routes.append(RouteInfo(method, rpath, node.name, rel, node.lineno, end))
+            if node.decorator_list:
+                end = getattr(node, "end_lineno", node.lineno) or node.lineno
+                for dec in node.decorator_list:
+                    for method, rpath in _extract_route_decorator(dec):
+                        routes.append(RouteInfo(method, rpath, node.name, rel, node.lineno, end))
+            stack.extend(node.body)
+        elif isinstance(node, ast.ClassDef):
+            stack.extend(node.body)
+        elif isinstance(node, (ast.If, ast.For, ast.AsyncFor, ast.While)):
+            stack.extend(node.body)
+            if node.orelse:
+                stack.extend(node.orelse)
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            stack.extend(node.body)
+        elif isinstance(node, ast.Try):
+            stack.extend(node.body)
+            for handler in node.handlers:
+                stack.extend(handler.body)
+            if node.orelse:
+                stack.extend(node.orelse)
+            if node.finalbody:
+                stack.extend(node.finalbody)
 
-    api_refs = {m.group(1) for m in API_PATH_RE.finditer(text)}
+    api_refs = {m.group(1) for m in API_PATH_RE.finditer(text)} if include_api_refs else set()
     info = ModuleInfo(
         rel_path=rel,
         module_name=mod_name,
@@ -224,7 +252,7 @@ def _parse_python_file(path: Path, root: Path) -> tuple[ModuleInfo, list[RouteIn
         api_refs=api_refs,
         symbols=symbols,
     )
-    return info, routes
+    return info, routes, text
 
 
 _REGEX_PREV_CHARS = frozenset("(,=:[!&|?;{}")
@@ -392,7 +420,13 @@ def _scan_js_top_functions(text: str, total_lines: int) -> list[tuple[str, str, 
     return results
 
 
-def _parse_js_file(path: Path, root: Path) -> ModuleInfo:
+def _parse_js_file(
+    path: Path,
+    root: Path,
+    *,
+    include_js_funcs: bool = True,
+    include_api_refs: bool = True,
+) -> ModuleInfo:
     rel = _rel(path, root)
     text = path.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
@@ -420,10 +454,11 @@ def _parse_js_file(path: Path, root: Path) -> ModuleInfo:
         exports.append(name)
         symbols.append(SymbolInfo("js_export", f"window.{name}", rel, ln, ln))
 
-    for name, args, start, end in _scan_js_top_functions(text, len(lines)):
-        symbols.append(SymbolInfo("js_func", name, rel, start, end, sig=f"({args})"))
+    if include_js_funcs:
+        for name, args, start, end in _scan_js_top_functions(text, len(lines)):
+            symbols.append(SymbolInfo("js_func", name, rel, start, end, sig=f"({args})"))
 
-    api_refs = {m.group(1) for m in API_PATH_RE.finditer(text)}
+    api_refs = {m.group(1) for m in API_PATH_RE.finditer(text)} if include_api_refs else set()
     return ModuleInfo(
         rel_path=rel,
         module_name=path.name,
@@ -466,40 +501,49 @@ def _scan_adrs(root: Path) -> list[tuple[str, str, str]]:
     return out
 
 
-def build_index(root: Path = REPO_ROOT) -> RepoIndex:
+def build_index(root: Path = REPO_ROOT, *, mode: str = "full") -> RepoIndex:
     idx = RepoIndex(root=root)
+    is_sync = mode == "sync"
     src_root = root / "restart" / "engine" / "src" / "ibkr_engine"
     static_root = src_root / "web" / "static"
     tpl_root = src_root / "web" / "templates"
     tests_root = root / "restart" / "engine" / "tests"
+    py_texts: list[tuple[Path, str, str]] = []
 
     # 1. Python source modules & routes
     if src_root.is_dir():
         for py_file in sorted(src_root.rglob("*.py")):
             if "__pycache__" in py_file.parts:
                 continue
-            mod, routes = _parse_python_file(py_file, root)
+            mod, routes, txt = _parse_python_file(
+                py_file,
+                root,
+                include_symbols=not is_sync,
+                include_api_refs=not is_sync,
+            )
             idx.modules[mod.rel_path] = mod
             idx.routes.extend(routes)
+            py_texts.append((py_file, mod.rel_path, txt))
 
     # 2. SQLite tables (definitions in db.py, references across src_root)
     db_path = src_root / "db.py"
     if db_path.is_file():
         db_rel = _rel(db_path, root)
-        for lineno, line in enumerate(db_path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        db_txt = next((txt for p, _, txt in py_texts if p == db_path), None)
+        if db_txt is None:
+            db_txt = db_path.read_text(encoding="utf-8", errors="replace")
+        for lineno, line in enumerate(db_txt.splitlines(), 1):
             m = CREATE_TABLE_RE.search(line)
             if m:
                 tname = m.group(1)
                 if tname not in idx.tables:
                     idx.tables[tname] = TableInfo(name=tname, file=db_rel, line=lineno)
-    if idx.tables and src_root.is_dir():
+    if idx.tables and py_texts:
         table_names = set(idx.tables.keys())
         refs_by_table: dict[str, set[str]] = defaultdict(set)
-        for py_file in sorted(src_root.rglob("*.py")):
-            if "__pycache__" in py_file.parts or py_file == db_path:
+        for py_file, rel, txt in py_texts:
+            if py_file == db_path:
                 continue
-            rel = _rel(py_file, root)
-            txt = py_file.read_text(encoding="utf-8", errors="replace")
             for m in SQL_REF_RE.finditer(txt):
                 cand = m.group(1)
                 if cand in table_names:
@@ -510,9 +554,14 @@ def build_index(root: Path = REPO_ROOT) -> RepoIndex:
     # 3. Frontend static JS & HTML template loading
     if static_root.is_dir():
         for js_file in sorted(static_root.glob("*.js")):
-            mod = _parse_js_file(js_file, root)
+            mod = _parse_js_file(
+                js_file,
+                root,
+                include_js_funcs=not is_sync,
+                include_api_refs=not is_sync,
+            )
             idx.modules[mod.rel_path] = mod
-    if tpl_root.is_dir():
+    if not is_sync and tpl_root.is_dir():
         for tpl in sorted(tpl_root.glob("*.html")):
             txt = tpl.read_text(encoding="utf-8", errors="replace")
             scripts = [m.group(1) for m in STATIC_JS_RE.finditer(txt)]
@@ -522,6 +571,9 @@ def build_index(root: Path = REPO_ROOT) -> RepoIndex:
     if tests_root.is_dir():
         for tf in sorted(tests_root.glob("test_*.py")):
             trel = _rel(tf, root)
+            if is_sync:
+                idx.test_imports[trel] = set()
+                continue
             txt = tf.read_text(encoding="utf-8", errors="replace")
             imps = {m.group(1) for m in PY_IMPORT_RE.finditer(txt)}
             for m in PY_FROM_IMPORT_RE.finditer(txt):
@@ -909,7 +961,7 @@ def main(argv: list[str] | None = None) -> int:
         if cand.is_file() and cand.suffix in {".py", ".js"}:
             idx = RepoIndex(root=root)
             if cand.suffix == ".py":
-                mod, routes = _parse_python_file(cand, root)
+                mod, routes, _ = _parse_python_file(cand, root)
                 idx.modules[mod.rel_path] = mod
                 idx.routes.extend(routes)
             else:
@@ -918,7 +970,7 @@ def main(argv: list[str] | None = None) -> int:
             print(cmd_outline(idx, mod.rel_path))
             return 0
 
-    idx = build_index(root)
+    idx = build_index(root, mode="sync" if args.cmd == "sync" else "full")
 
     if args.cmd == "locate":
         print(cmd_locate(idx, args.query, limit=max(1, min(args.limit, 40))))
