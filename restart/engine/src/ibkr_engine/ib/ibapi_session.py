@@ -788,13 +788,14 @@ class IbapiBroker(
         if req_id is not None and int(req_id) > 0 and self._on_scanner_error(int(req_id), int(code), message):
             return
         if self._note_book_error(req_id, code, message, now=now):
-            self.monitor.note_error(code, key=f"book-{code}", message=f"盘口 req={req_id}：{message}")
+            book_hint = int(code) in {200, 354, 478, 10089, 10090, 10092, 10167, 10186, 10189, 10190}
+            self.monitor.note_error(code, key=f"book-{code}", message=f"盘口 req={req_id}：{message}", kind="hint" if book_hint else "alarm")
             return
         if req_id is not None and req_id >= 0:
             handled, label = self.detail.on_error_with_label(req_id, code, message)
             if handled:
                 tag = label or f"req={req_id}"
-                is_bg_200 = int(code) == 200 and (tag.endswith("(bars)") or tag.endswith("(ivbars)"))
+                is_bg_200 = int(code) in (200, 478)
                 self.monitor.note_error(code, key=f"detail-{code}", message=f"详情页请求 {tag} req={req_id}：{message}", kind="hint" if is_bg_200 else "alarm", detail_label=label)
                 log.info("详情页请求 %s req=%s code=%s %s", label or "-", req_id, code, message)
                 return

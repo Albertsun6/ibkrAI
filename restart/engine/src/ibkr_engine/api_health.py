@@ -36,6 +36,7 @@ ESCALATE_354_MIN_STREAMS = 3
 _INFO_CODES = frozenset({2100, 2104, 2106, 2107, 2108, 2119, 2150, 2151, 2158})
 _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     200: ("contract_def", "warn", "检查合约代码/主交易所或是否误用已废弃的 OVERNIGHT 路由，优先改用 SMART"),
+    478: ("contract_def", "warn", "请求合约参数与网关合约定义冲突或标的代码无效，请核对股票代码与交易所"),
     201: ("exchange_rule_reject", "alarm", "委托被交易所/券商拒单（检查盘外 LULD ±20% 价格带、订单类型与 TIF 规则）"),
     202: ("exchange_rule_reject", "info", "委托已撤销"),
     103: ("exchange_rule_reject", "warn", "重复订单号，检查 nextValidId 同步状态"),

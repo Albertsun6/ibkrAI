@@ -708,3 +708,84 @@ run().catch(e => { console.error(e); process.exit(1); });
     proc = subprocess.run([node, "-e", script, str(ai_js)], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert "ok" in proc.stdout
+
+
+def test_tier0_company_aliases_nonexistent_symbol_guard_and_ib478(engine, fake, tmp_path):
+    from ibkr_engine.api_health import ApiHealthTracker
+    from ibkr_engine.company_names import cached_company_names, resolve_company_alias
+
+    names_tbl = cached_company_names(engine.cfg.company_names_path)
+    # 1) 5 字母英文公司名（apple/tesla/intel/visa）及中文公司名必须精准映射，绝不拼成无效代码
+    for raw, exp in (
+        ("打开apple", "#stock/AAPL"),
+        ("打开Apple", "#stock/AAPL"),
+        ("打开苹果", "#stock/AAPL"),
+        ("打开tesla", "#stock/TSLA"),
+        ("打开google", "#stock/GOOGL"),
+        ("打开英伟达", "#stock/NVDA"),
+        ("打开intel", "#stock/INTC"),
+        ("打开visa", "#stock/V"),
+    ):
+        m = match_tier0_command(raw, company_names=names_tbl)
+        assert m is not None and m.target == exp, f"{raw!r} -> {m!r}"
+    q_apple = match_tier0_command("apple 现价", company_names=names_tbl)
+    assert q_apple is not None and q_apple.kind == "quote" and q_apple.symbol == "AAPL"
+    assert resolve_company_alias("META", names_tbl) == "META"
+
+    # 2) 不存在的 1-5 字母假代码（FOOBR/APPL）不得被 Tier-0 盲跳；加入自选的真实代码（ANT）可正常命中
+    m_fake = match_tier0_command("打开FOOBR", company_names=names_tbl)
+    assert m_fake is not None and m_fake.symbol == "FOOBR"
+    assert ai_tier0.can_handle_tier0_match(engine, m_fake) is False
+
+    m_aapl = match_tier0_command("打开apple", company_names=names_tbl)
+    assert ai_tier0.can_handle_tier0_match(engine, m_aapl) is True
+
+    engine.watchlist_add("ANT")
+    m_ant = match_tier0_command("打开ANT", company_names=names_tbl)
+    assert m_ant is not None and ai_tier0.can_handle_tier0_match(engine, m_ant) is True
+
+    # 3) AI 工具 ui_navigate：apple 自动纠正为 AAPL；网关查无此股（FOOBR）硬拦截且不下发 ui_action
+    fake.connect()
+    fake.search_contracts = (
+        lambda q: {"ok": True, "rows": [{"symbol": "AAPL", "sec_type": "STK", "con_id": 265598, "currency": "USD"}]}
+        if q == "APPL"
+        else {"ok": True, "rows": []}
+    )
+    app = create_app(engine)
+    broker = app.state.ai_broker
+    rid, _tok = broker.start_run(session_id="gm_nav_guard", provider="codex")
+
+    res_apple = broker.dispatch(engine, rid, "ui_navigate", {"page": "stock", "symbol": "apple"})
+    assert res_apple["ok"] is True and res_apple["navigated_to"] == "#stock/AAPL"
+
+    res_bad = broker.dispatch(engine, rid, "ui_navigate", {"page": "stock", "symbol": "APPL"})
+    assert res_bad["ok"] is False
+    assert "AAPL" in res_bad["error"]
+
+    res_none = broker.dispatch(engine, rid, "ui_navigate", {"page": "stock", "symbol": "FOOBR"})
+    assert res_none["ok"] is False
+
+    # 4) IB 错误码 478 归类为 contract_def / warn，旧磁盘 unknown_new_code 启动自动迁移
+    anoms_file = tmp_path / "api_anomalies.json"
+    anoms_file.write_text(
+        json.dumps(
+            {
+                "anomalies": [
+                    {
+                        "key": "ibkr:478",
+                        "source": "ibkr",
+                        "code": 478,
+                        "category": "unknown_new_code",
+                        "severity": "alarm",
+                        "count": 1,
+                        "last_at": "2026-12-10T01:30:00Z",
+                        "sample_message": "Parameters in request conflicts with contract parameters",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    tracker = ApiHealthTracker(tmp_path)
+    rec478 = next(a for a in tracker.snapshot()["anomalies"] if int(a["code"]) == 478)
+    assert rec478["category"] == "contract_def" and rec478["severity"] == "warn"
