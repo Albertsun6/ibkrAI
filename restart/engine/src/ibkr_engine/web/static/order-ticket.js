@@ -175,7 +175,7 @@
       if (p.order_type) state.type = String(p.order_type).toUpperCase();
       if (p.tif) state.tif = String(p.tif).toUpperCase();
       state.algoStrategy = ""; state.adaptivePriority = "Normal"; state.pma = p.use_price_mgmt_algo !== false;
-      state.rth = sec === "STK" && state.tif !== "IOC" && ["LMT", "STP LMT", "OCA"].includes(state.type);
+      state.rth = sec === "STK" && state.tif !== "IOC" && state.tif !== "OPG" && ["LMT", "STP LMT", "OCA"].includes(state.type);
     }
 
     function loadPresets() {
@@ -282,7 +282,7 @@
 
     function enterOcaMode(refPx, fromBtn) {
       formEpoch += 1;
-      const nextTif = fromBtn ? "GTC" : (state.tif === "IOC" ? "GTC" : (state.tif || "GTC"));
+      const nextTif = fromBtn ? "GTC" : ((state.tif === "IOC" || state.tif === "OPG") ? "GTC" : (state.tif || "GTC"));
       Object.assign(state, { open: true, type: "OCA", intent: "oca_tp_sl", algoStrategy: "", adaptivePriority: "Normal", maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tif: nextTif, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false, adv: false, tpslOpen: true, tp: false, sl: false, rth: state.secType === "STK", ocaTp: true, ocaSl: true, ocaUndOn: false, ocaSlType: "STP LMT" });
       seedOcaPrices(refPx || 0);
       if (state.last > 0) {
@@ -295,7 +295,7 @@
     function enterCloseMode(refPx, asRoll) {
       formEpoch += 1;
       const keepRth = state.secType === "STK";
-      const nextTif = state.tif === "IOC" ? "DAY" : (state.tif || "DAY");
+      const nextTif = (state.tif === "IOC" || state.tif === "OPG") ? "DAY" : (state.tif || "DAY");
       Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", algoStrategy: "", adaptivePriority: "Normal", pma: asRoll ? state.pma : false, tif: nextTif, rth: keepRth, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
       if (state.position && state.position.qty) {
         state.side = state.position.qty > 0 ? "sell" : "buy";
@@ -314,7 +314,7 @@
 
     function payload() {
       const isOca = state.type === "OCA";
-      const canChild = (state.side === "buy" || (state.secType === "OPT" && state.side === "sell")) && state.type === "LMT" && state.intent === "open";
+      const canChild = v7() && v7().canAttachBracket ? v7().canAttachBracket(state) : ((state.side === "buy" || state.side === "sell") && state.type === "LMT" && state.intent === "open" && state.tif !== "IOC" && state.tif !== "OPG");
       const out = {
         symbol: state.symbol, sec_type: state.secType, side: state.side, intent: isOca ? "oca_tp_sl" : state.intent,
         qty: state.qty, order_type: state.type, limit_price: state.lmt,
@@ -624,7 +624,7 @@
       let f = optionBoxHtml();
       const isOca = state.type === "OCA";
       const isCloseDir = !isFlat && closingDir() && avail > 0;
-      const attach = !isFlat && state.algoStrategy !== "Adaptive" && (state.side === "buy" || (state.secType === "OPT" && state.side === "sell")) && state.type === "LMT" && state.intent === "open";
+      const attach = !isFlat && (vh && vh.canAttachBracket ? vh.canAttachBracket(state) : ((state.side === "buy" || state.side === "sell") && state.type === "LMT" && state.intent === "open" && state.algoStrategy !== "Adaptive" && state.tif !== "IOC" && state.tif !== "OPG"));
       const typeList = (vh && vh.typeOptionsHtml)
         ? vh.typeOptionsHtml(state, OPT_ALLOWED, isFlat, isOca, attach && (state.tp || state.sl))
         : state.types.map((t) => `<option value="${t.code}"${t.code === state.type ? " selected" : ""}>${t.label}</option>`).join("");
@@ -929,7 +929,7 @@
         if (state.secType !== next) {
           state.secType = next; state.open = true; state.maxActive = false; state.maxBusy = false; state.maxHint = ""; state.maxCache = null; applyPresetForSec(next, true);
           if (next === "OPT") {
-            state.rth = false;
+            state.rth = false; if (state.tif === "OPG") state.tif = "DAY";
             if (!OPT_ALLOWED[state.type]) state.type = "LMT";
             loadContext({ seedMode: "default" });
             if (!(state.optStrike > 0)) { state.optChainOpen = true; loadOptionChain(state.optExpiry, { seedMode: "none" }); }
@@ -1024,7 +1024,7 @@
           Object.assign(state, { tpslOpen: on, tp: on, sl: on });
           if (!on) state.slLmtEdit = false;
           else {
-            if (state.tif === "IOC") state.tif = "DAY";
+            if (state.tif === "IOC" || state.tif === "OPG") state.tif = "DAY";
             seedTpSlField(null);
             const sp = Number(state.slPx || 0);
             if (sp > 0) state.slLmt = Math.max(activeStepSize("slLmt", sp), r2(sp * (state.side !== "buy" ? 1.005 : 0.995)));
@@ -1041,7 +1041,7 @@
       } else if (k === "addcond" && state.type !== "OCA") {
         const px = r2(state.last || state.lmt || 0);
         state.conds.push({ k: "px", op: "ge", v: px > 0 ? px : 0, conj: "and" });
-        if (state.tif === "IOC") state.tif = "DAY";
+        if (state.tif === "IOC" || state.tif === "OPG") state.tif = "DAY";
       }
       else if (k === "rmcond") state.conds.splice(Number(b.dataset.i), 1);
       else if (k === "cinc" || k === "cdec") {
@@ -1116,7 +1116,7 @@
       if (f === "childRth") { state.childRth = t.checked; return; }
       if (f === "tif") {
         state.tif = String(t.value || "DAY").toUpperCase();
-        if (state.tif === "IOC") state.rth = false;
+        if (state.tif === "IOC" || state.tif === "OPG") { state.rth = false; state.tp = false; state.sl = false; state.tpslOpen = false; }
         if (state.tif === "GTD" && !state.gtd) state.gtd = defaultTime();
         render(); return;
       }
@@ -1133,7 +1133,7 @@
         if (t.value === "ADAPTIVE_LMT") {
           Object.assign(state, { type: "LMT", algoStrategy: "Adaptive", adaptivePriority: state.adaptivePriority || "Normal", rth: false, tp: false, sl: false, tpslOpen: false, adv: false, conds: [] });
           if (state.intent === "oca_tp_sl") state.intent = "open";
-          if (state.tif === "IOC") state.tif = "DAY";
+          if (state.tif === "IOC" || state.tif === "OPG") state.tif = "DAY";
           render(); return;
         }
         const picked = state.types.find((row) => row.code === t.value);
@@ -1143,9 +1143,9 @@
         const wasRthCapable = ["LMT", "STP LMT", "OCA"].includes(state.type);
         state.type = t.value; if (state.intent === "oca_tp_sl") state.intent = "open";
         if (state.type !== "LMT") { state.tp = false; state.sl = false; state.tpslOpen = false; }
-        if (["STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "MOC", "LOC"].includes(state.type) && state.tif === "IOC") state.tif = "DAY";
+        if (["STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT", "MOC", "LOC"].includes(state.type) && (state.tif === "IOC" || state.tif === "OPG")) state.tif = "DAY";
         if (state.secType !== "STK" || !["LMT", "STP LMT"].includes(state.type)) state.rth = false;
-        else if (!wasRthCapable && state.tif !== "IOC") state.rth = true;
+        else if (!wasRthCapable && state.tif !== "IOC" && state.tif !== "OPG") state.rth = true;
         if (state.type === "STP LMT") {
           if (state.side === "buy" && state.lmt < state.stp) state.lmt = state.stp;
           if (state.side === "sell" && state.lmt > state.stp) state.lmt = state.stp;
@@ -1155,7 +1155,7 @@
       if (f === "sl") state.slLmtTouched = false;
       if (f === "tp" || f === "sl") {
         state[f] = t.checked;
-        if (t.checked && state.tif === "IOC") state.tif = "DAY";
+        if (t.checked && (state.tif === "IOC" || state.tif === "OPG")) state.tif = "DAY";
         if (t.checked) seedTpSlField(f);
         render(); return;
       }

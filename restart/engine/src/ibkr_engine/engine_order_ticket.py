@@ -181,12 +181,15 @@ def ticket_position(
     strike: float = 0.0,
     right: str = "",
     con_id: int = 0,
+    status_out: dict[str, bool] | None = None,
 ):
     if not rt.broker.is_connected():
         return None
     try:
         rows = list(rt.broker.positions() or [])
     except Exception:
+        if status_out is not None:
+            status_out["failed"] = True
         return None
     want_sec = str(sec_type or "STK").upper()
     want_exp = str(expiry or "").replace("-", "")
@@ -360,6 +363,7 @@ def prepare_order_ticket(rt: Any, raw: dict):
         opt_md_type = int(side_q.get("md_type") or 1)
         opt_delayed = opt_md_type in {3, 4} or bool(side_q.get("delayed"))
 
+        pos_status: dict[str, bool] = {}
         pos = ticket_position(
             rt,
             symbol,
@@ -368,6 +372,7 @@ def prepare_order_ticket(rt: Any, raw: dict):
             strike=strike,
             right=right,
             con_id=con_id,
+            status_out=pos_status,
         )
         pos_qty = float(getattr(pos, "qty", 0) or 0) if pos is not None else 0.0
         pos_avg = float(getattr(pos, "avg_cost", 0) or 0) if pos is not None else 0.0
@@ -413,6 +418,7 @@ def prepare_order_ticket(rt: Any, raw: dict):
             ask=opt_ask,
             position_qty=pos_qty,
             position_avg=pos_avg,
+            position_query_failed=bool(pos_status.get("failed")),
             available_close_qty=avail_close,
             blocking_close_orders=blockers,
             name=name,
@@ -456,7 +462,8 @@ def prepare_order_ticket(rt: Any, raw: dict):
     last = stk_last
     bid = float(getattr(stk_quote, "bid", 0) or 0) if stk_quote is not None else 0.0
     ask = float(getattr(stk_quote, "ask", 0) or 0) if stk_quote is not None else 0.0
-    pos = ticket_position(rt, symbol, sec_type="STK")
+    pos_status: dict[str, bool] = {}
+    pos = ticket_position(rt, symbol, sec_type="STK", con_id=stk_con_id, status_out=pos_status)
     qty = float(getattr(pos, "qty", 0) or 0) if pos is not None else 0.0
     avg = float(getattr(pos, "avg_cost", 0) or 0) if pos is not None else 0.0
     avail_close, blockers = _calc_available_close(rt, qty, symbol=symbol, sec_type="STK", con_id=stk_con_id)
@@ -468,6 +475,7 @@ def prepare_order_ticket(rt: Any, raw: dict):
             ask=ask,
             position_qty=qty,
             position_avg=avg,
+            position_query_failed=bool(pos_status.get("failed")),
             available_close_qty=avail_close,
             blocking_close_orders=blockers,
             name=name,

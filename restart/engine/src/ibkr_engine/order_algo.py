@@ -54,8 +54,8 @@ def normalize_ticket_algo(
             return None, "自适应算法仅支持单腿限价或市价单"
         if outside_rth:
             return None, "自适应算法仅支持常规交易时段（盘中），请先关闭盘外"
-        if str(tif or "").upper() == "IOC":
-            return None, "自适应算法不支持即成剩撤（IOC）"
+        if str(tif or "").upper() in {"IOC", "OPG"}:
+            return None, "自适应算法不支持即成剩撤（IOC）或开盘竞价（OPG）"
         if has_child_legs or has_conditions:
             return None, "自适应算法不支持附加止盈止损子单或触发条件"
         return {

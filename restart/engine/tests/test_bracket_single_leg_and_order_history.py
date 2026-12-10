@@ -194,12 +194,13 @@ def test_single_tp_and_single_sl_brackets_stk_and_opt(engine, fake, clock):
     draft_opt = engine.store.get_draft(opt_sell_tp["draft_id"])
     assert classify(None, draft_opt, ObservedOrder(ib_order_id=999999, perm_id=1, client_id=engine.cfg.ib_client_id, symbol="NVDA", side="BUY", qty=1, filled=0, remaining=1, limit_price=3.0, status="Submitted")) == "child"
 
-    # 4) 拒绝场景：正股 SELL 不允许附挂、平仓不允许附挂、期权 outside_rth 拒绝
+    # 4) 正股卖空开仓附挂现已开放（空仓允许、带裸空提醒），平仓不允许附挂、期权 outside_rth 拒绝
     pv_stk_sell = client.post(
         "/api/order-ticket/preview",
         json={"symbol": "AAPL", "sec_type": "STK", "side": "SELL", "qty": 5, "limit_price": 190.0, "take_profit": True, "take_profit_price": 180.0},
     ).json()
-    assert pv_stk_sell["ok"] is False
+    assert pv_stk_sell["ok"] is True
+    assert any("裸空" in w for w in (pv_stk_sell["sheet"].get("warnings") or []))
 
     fake.set_positions([Position("AAPL", 265598, qty=10, avg_cost=180.0, market_price=190.0)])
     pv_close = client.post(

@@ -684,7 +684,15 @@ class EngineSnapshotMixin:
         row["can_amend_qty"] = can_qty
         row["amend_qty_block_reason"] = qty_block
         row["draft_state"] = draft.state.value if draft is not None else ""
-        row["outside_rth"] = bool(getattr(order, "outside_rth", False) or extra.get("outside_rth"))
+        if bool(getattr(order, "outside_rth", False)):
+            row_rth = True
+        elif leg_info is not None and "outside_rth" in leg_info:
+            row_rth = bool(leg_info.get("outside_rth"))
+        elif leg_role in {"take_profit", "stop_loss"} or int(getattr(order, "parent_id", 0) or 0) != 0:
+            row_rth = bool(extra.get("outside_rth") if extra.get("oca_pair") else extra.get("child_outside_rth"))
+        else:
+            row_rth = bool(extra.get("outside_rth"))
+        row["outside_rth"] = row_rth and sec_type != "OPT"
         if not row["conditions_summary"] and extra.get("conditions_zh"):
             row["conditions_summary"] = str(extra.get("conditions_zh") or "")
         if not row["reject_reason"] and extra.get("reject_reason"):

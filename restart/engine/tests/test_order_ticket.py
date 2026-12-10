@@ -193,7 +193,7 @@ def test_bracket_close_and_stop_limit_shapes():
         now=NOW,
     )
     assert sell_attach is None
-    assert "买入限价" in sell_why
+    assert "OCA" in sell_why
     closed, close_err = prepare_ticket(
         {"symbol": "AAPL", "intent": "close", "order_type": "LMT", "limit_price": 191, "qty": 1},
         market,

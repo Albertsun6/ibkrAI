@@ -440,6 +440,8 @@ def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int =
     if leg.get("stop_price"):
         order.auxPrice = float(leg["stop_price"])
     order.tif = str(extra.get("tif") or "DAY").upper()
+    if int(parent_id or 0) != 0 and order.tif == "OPG":
+        raise OrderSubmitForbidden("child-leg-opg-forbidden")
     if order.tif == "GTD" and extra.get("good_till_date"):
         order.goodTillDate = str(extra["good_till_date"])
     if int(parent_id or 0) == 0 and str(leg.get("role") or "") == "parent":
@@ -1895,7 +1897,7 @@ def execute_panel_bind_amend(store: EngineStore, cfg, broker: Any, *, book: Any 
                 apply_fake_manual_amend(sess, int(perm_id), limit_price, stop_price, qty=qty)
             else:
                 ib_ord = sess["order"]
-                if qty is not None and (int(getattr(ib_ord, "parentId", 0) or 0) > 0 or str(getattr(ib_ord, "ocaGroup", "") or "").strip()):
+                if qty is not None and (int(getattr(ib_ord, "parentId", 0) or 0) != 0 or str(getattr(ib_ord, "ocaGroup", "") or "").strip()):
                     return {"ok": False, "message": "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配"}
                 for attr in ("eTradeOnly", "firmQuoteOnly"):
                     if hasattr(ib_ord, attr):

@@ -373,6 +373,14 @@
     return '<th data-k="' + key + '" aria-sort="' + sortAria(mode, key) + '">' + label + sortArrow(mode, key) + "</th>";
   }
 
+  function formatOrderTifSession(row) {
+    var raw = String((row && row.tif) || "").trim().toUpperCase();
+    var fallbackMap = { DAY: "当日", GTC: "撤前有效", IOC: "即成即撤", GTD: "指定日期", OPG: "开盘竞价", ERL: "早盘", EPD: "早盘+当日" };
+    var base = raw ? (gl() && typeof gl().tif === "function" ? gl().tif(raw) : (fallbackMap[raw] || raw)) : "";
+    if (row && (row.outside_rth || row.outsideRth)) return base ? (base + " · 盘外") : "盘外";
+    return base || "--";
+  }
+
   function archiveHeadHtml() {
     return "<tr>"
       + modeTh("archive", "id", "单号")
@@ -381,6 +389,7 @@
       + modeTh("archive", "side", "方向")
       + modeTh("archive", "qty", "数量")
       + modeTh("archive", "limit", "价格")
+      + modeTh("archive", "tif", "有效期")
       + modeTh("archive", "status", "终态")
       + modeTh("archive", "source", "来源")
       + modeTh("archive", "amend", "改单")
@@ -393,7 +402,7 @@
     var query = String(q || "").trim().toUpperCase();
     var list = (Array.isArray(rows) ? rows : []).filter(function (r) {
       if (!query) return true;
-      return ([r.symbol, r.contract_label, r.ib_order_id, r.status, r.source_zh, r.ai_note].join(" ").toUpperCase().indexOf(query) >= 0);
+      return ([r.symbol, r.contract_label, r.ib_order_id, r.status, r.source_zh, r.ai_note, r.tif].join(" ").toUpperCase().indexOf(query) >= 0);
     });
     list = sortByMode(list, "archive", {
       id: function (r) { return Number(r.ib_order_id || r.perm_id || 0); },
@@ -402,13 +411,14 @@
       side: function (r) { return String(r.side || ""); },
       qty: function (r) { return r.qty != null ? Number(r.qty) : null; },
       limit: function (r) { return r.limit_price != null ? Number(r.limit_price) : null; },
+      tif: function (r) { return formatOrderTifSession(r); },
       status: function (r) { return String(r.status || ""); },
       source: function (r) { return String(r.source_zh || ""); },
       amend: function (r) { return Number(r.amend_count || 0); },
       updated: function (r) { return String(r.updated_at || ""); }
     });
     if (!list.length) {
-      return '<tr class="empty-row"><td colspan="11" class="muted">暂无符合条件的历史委托归档</td></tr>';
+      return '<tr class="empty-row"><td colspan="12" class="muted">暂无符合条件的历史委托归档</td></tr>';
     }
     return list.map(function (r, idx) {
       var sym = String(r.symbol || "").trim().toUpperCase();
@@ -419,6 +429,8 @@
       var stTxt = r.vanished ? (stZh + " · " + gT("order_lifecycle.vanished", "已离开")) : stZh;
       var stCell = '<td' + (rawSt ? ' title="' + esc(rawSt) + '"' : "") + ">" + esc(stTxt) + "</td>";
       var pxTxt = r.order_type === "MKT" ? "市价" : (r.limit_price != null ? Number(r.limit_price).toFixed(2) : "--");
+      var tifTxt = formatOrderTifSession(r);
+      var tifCell = '<td' + (r.tif ? ' title="' + esc(r.tif) + '"' : "") + ">" + esc(tifTxt) + "</td>";
       var srcCell = '<td title="' + esc(r.ai_note || r.source_zh || "") + '">' + esc(r.source_zh || "--") + "</td>";
       var btn = '<button type="button" class="b-btn" data-order-history="1"'
         + ' data-perm-id="' + esc(r.perm_id || 0) + '"'
@@ -432,6 +444,7 @@
         + "<td>" + esc(sideZh) + "</td>"
         + '<td class="num">' + esc(r.qty != null ? r.qty : "--") + "</td>"
         + '<td class="num">' + esc(pxTxt) + "</td>"
+        + tifCell
         + stCell
         + srcCell
         + '<td class="num">' + esc(Number(r.amend_count || 0)) + "</td>"
@@ -568,6 +581,7 @@
     exportModeCsv: exportModeCsv,
     archiveHeadHtml: archiveHeadHtml,
     archiveBodyHtml: archiveBodyHtml,
+    formatOrderTifSession: formatOrderTifSession,
     fillsHeadHtml: fillsHeadHtml,
     fillsBodyHtml: fillsBodyHtml
   };

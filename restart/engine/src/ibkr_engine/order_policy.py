@@ -103,6 +103,7 @@ def _norm_tif(raw: str) -> str:
     aliases = {
         "DAY": "DAY",
         "GTC": "GTC",
+        "OPG": "OPG",
         "OVT": "OVT",
         "OVERNIGHT": "OVT",
         "OVERNIGHT ONLY": "OVT",
@@ -146,8 +147,8 @@ def vwra_block_reason(
         return "VWRA 只用 LSE 的 USD 上市线"
     if _norm_type(order_type) != "LMT":
         return "VWRA 只下限价单"
-    if _norm_tif(tif) == "GTC":
-        return "VWRA 限价单默认当日有效，本规则不使用 GTC"
+    if _norm_tif(tif) in {"GTC", "OPG"}:
+        return "VWRA 限价单默认当日有效，本规则不使用 GTC 或 OPG"
     return ""
 
 
@@ -219,12 +220,16 @@ def apply_order_policy(
         tif = "DAY"
     if tif == "GTC" and not explicit_tif:
         tif = "DAY"
-    if tif not in {"DAY", "GTC", "OVT"}:
+    if tif not in {"DAY", "GTC", "OVT", "OPG"}:
         errors.append(f"不支持的有效期：{tif}")
+    if tif == "OPG" and (sec_type != "STK" or order_type != "LMT"):
+        errors.append("策略层 OPG 仅支持美股限价单")
 
     # 4. 默认不勾盘前盘后。勾了只允许 LMT 或 STP LMT。
     if not spec.get("outside_rth"):
         outside = False
+    if outside and tif == "OPG":
+        errors.append("开盘竞价（OPG）不允许勾选盘前盘后")
     if outside and order_type not in {"LMT", "STP LMT"}:
         errors.append("勾选盘前盘后时只允许 LMT 或 STP LMT")
 
@@ -275,3 +280,31 @@ def apply_order_policy(
         gap_warning_zh=gap_text,
         preview_zh=preview,
     )
+
+
+def validate_opg_ticket(*, sec_type: str, order_type: str, outside_rth: bool, child_outside_rth: bool, intent: str, symbol: str = "") -> str:
+    """校验美股开盘竞价（OPG）前置硬约束，不通过返回中文拦截原因。"""
+    if sec_type != "STK":
+        return "开盘竞价（OPG）仅支持美股正股"
+    if (symbol or "").upper() == "VWRA":
+        return "VWRA 仅在伦敦交易所时段交易，不支持美股开盘竞价（OPG）"
+    if intent in {"oca_tp_sl", "flatten"}:
+        return "持仓止盈止损（OCA）与一键清场平仓不支持开盘竞价（OPG）"
+    if order_type not in {"LMT", "MKT"}:
+        return "开盘竞价（OPG）仅支持限价单（LOO）或市价单（MOO）"
+    if outside_rth or child_outside_rth:
+        return "开盘竞价（OPG）仅参与主交易所开盘集合竞价，不支持勾选盘外"
+    return ""
+
+
+def opg_ticket_warnings(*, order_type: str, now: datetime) -> list[str]:
+    """生成开盘竞价（OPG）美东 09:28 截止提醒与 MOO 跳空风险提示。"""
+    from ibkr_engine.clock import ET
+
+    warns: list[str] = []
+    now_et = now.astimezone(ET) if now.tzinfo is not None else now.replace(tzinfo=ET)
+    if now_et.weekday() < 5 and (9, 28) <= (now_et.hour, now_et.minute) < (16, 0):
+        warns.append("当前已过美东 09:28 开盘竞价截止时间，OPG 委托可能被交易所拒绝或顺延至下一交易日开盘竞价")
+    if order_type == "MKT":
+        warns.append("开盘市价单（MOO）无价格保护，开盘大幅跳空时实际成交金额可能显著偏离预估金额")
+    return warns
