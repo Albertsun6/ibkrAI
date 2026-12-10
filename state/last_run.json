@@ -156,7 +156,7 @@
   "NOK",
   "SPCX"
  ],
- "premarket_news": "2026-12-09T13:35:47.941Z",
+ "premarket_news": "2026-12-10T13:30:08.401Z",
  "premarket_news_status": "ok_degraded",
  "last_attempt_premarket_news": "2026-12-09T13:35:47.941Z",
  "premarket_news_failed": [],
@@ -165,7 +165,7 @@
   "ran": false,
   "reads": "0/67",
   "calls": 0,
-  "reason": "no /tmp/finnhub_key.txt; machines offline, did not recover from keychain or git history; counts not fabricated"
+  "reason": "no /tmp/finnhub_key.txt; did not recover from keychain or git history; counts not fabricated"
  },
  "intraday_news_universe": 67,
  "intraday_news_edgar": {
@@ -182,7 +182,7 @@
  },
  "intraday_range_last_report": "reports/2026-12-10/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
- "premarket_news_path": "reports/2026-12-09/premarket-news.md",
+ "premarket_news_path": "reports/2026-12-10/premarket-news.md",
  "premarket_news_sources": {
   "yahoo_1m_prepost": true,
   "yahoo_daily": true,
@@ -209,7 +209,7 @@
  "premarket_news_holdings_hit": 0,
  "intraday_news_path": "reports/2026-12-08/intraday-news.md",
  "intraday_range_total_risk_usd": 6189.2097102647995,
- "premarket_news_note": "12/09 盘前 ok_degraded SILENT：周三常规全日交易（本档再核 NYSE hours-calendars 与 Nasdaq 假期表；12/24 提前收盘、12/25 圣诞节休市）；三台离线未硬连，持仓沿用 10/10 快照，关注暂不可用，选股 64 本地副本未现场复核；无 Finnhub 密钥文件，未跑，不伪造计数；Yahoo 79/79；preMarketPrice 空，周三盘前以 1 分钟 includePrePost 棒为准，对照分母用周二 12/08 官方收 IBKR 77.98 / INTC 55.35 / NOK 7.84 / SPCX 135.125；EDGAR 67/67 hits=90 holdings_filings=0（选股 FNV 6-K 27.5 亿美元白银流量、D/NEE 南卡和解与 425、CEG 8-K 任命 COO、META 8-K 5.02 技术性 officer 指定、TSM/MSFT/JPM 例行，只记不抬）；GDPNow 1.6% Updated Dec 08 / Next Dec 09 尚未更新（12/08 第三档已 SHORT，续）；FOMC 决议 12/09 14:00 ET 本档未发布；BLS 日程 12/09 无列、CPI 12/10 08:30 ET；material_new_holding_event=false major_macro=false → SILENT；intraday_runs 保持 156",
+ "premarket_news_note": "12/10 盘前 ok_degraded SHORT：周四常规全日交易；Mac mini/iPhone 离线，MacBook 在线但无之前档位用过的只读持仓路径，未用、未硬连；持仓沿用 10/10 快照，关注暂不可用，选股 64 本地副本未现场复核；无 Finnhub 密钥文件，未跑；BLS 12/10 08:30 ET 官方发布 11 月 CPI（USDL-26-1764）：总体环比 −0.1%、同比 +3.7%，核心环比 +0.2%、同比 +2.9%；实际收入：实际平均时薪环比 +0.3%、同比 −0.7% → 重大宏观；劳工部初请 193,000（+12,000）例行；BEA 州级年度数据例行；FOMC 决议第六档已 SHORT 续；发布会文字稿 PDF 与上一档逐字节相同（开场陈述，无问答），续；纪要 404；GDPNow 1.5% 续；SPCX 8-K 12/07 盘前已 SHORT 续；EDGAR 67/67 命中 31（6 条上一档已记）持仓 0；material_new_holding_event=false major_macro=true → SHORT；intraday_runs 保持 162",
  "intraday_news_holdings": {
   "IBKR": 3.5761,
   "INTC": 401.0,
@@ -221,14 +221,16 @@
  "intraday_news_pushed": false,
  "premarket_news_edgar": {
   "reads": "67/67",
-  "hits": 90,
+  "hits": 31,
+  "hits_prev_run_already_recorded": 6,
+  "hits_new_this_window": 25,
   "holdings_filings": 0,
   "miss": 0,
   "err": 0,
-  "since": "2026-12-08T16:06:00",
-  "until": "2026-12-09T08:50:00",
+  "since": "2026-12-09T16:07:00",
+  "until": "2026-12-10T08:50:00",
   "holdings": "none",
-  "routine": "TSM 4 x30 + JPM 424B3 x18 / 424B2 x17 / Form 3 x1 + MSFT 4 x12 + D 425 x2 / 8-K 7.01,8.01,9.01 x1 (NextEra-Dominion SC settlement) + NEE 425 x1 + FNV 6-K x1 ($2.75B silver stream) + CEG 8-K 5.02,9.01 x1 (Eggers president and COO) + META 8-K 5.02 x1 (Bosworth officer designation) + AMD 8-K 5.02 x1 (already recorded) + COST 4 + ETR 4 + TSLA 4 + AMAT 5"
+  "new_record_only": "NVDA 8-K 5.02 16:39:34 ET 0001045810-26-000100 (exec comp; Huang $1 salary) + NVDA 10-Q 16:41:29 ET 0001045810-26-000101 (SEC/DOJ/Commerce investigations re Megaspeed) + WAL 8-K 8.01,9.01 20:30:24 ET 0001628280-26-078267 ($400M buyback) + TSM 6-K 06:25:40 ET 12/10 0001046179-26-000870 (Nov revenue NT$561.9bn, +63.5% y/y) + BEP 6-K 16:25:28 ET 0001104659-26-135958 (voting results 99.66%) + COST/V proxy & ARS + JPM 424B2 x9/424B3/FWP + NVDA/META/SNDK Form 4 routine"
  },
  "universe": 67,
  "finnhub": {
@@ -289,7 +291,7 @@
   "NOK",
   "SPCX"
  ],
- "premarket_news_window_et": "2026-12-08T16:06/16:36/2026-12-09T08:35/08:50",
+ "premarket_news_window_et": "2026-12-09T16:07/16:24/2026-12-10T08:35/08:50",
  "premarket_news_pushed": false,
  "intraday_news_report": "reports/2026-12-04/intraday-news.md",
  "intraday_news_run": "2026-12-04T22:42+08:00",
@@ -328,8 +330,8 @@
  "intraday_news_report_commit": "f642b49b013ee1d6bcc61f227e23d75dd3e67db0",
  "intraday_news_material_new_holding_event": false,
  "intraday_news_major_macro": true,
- "premarket_news_report": "30df650b6b4c3fc0180211724aae7c64368f22ce",
- "premarket_news_report_commit": "30df650b6b4c3fc0180211724aae7c64368f22ce",
+ "premarket_news_report": "5c7a66cca846d38ba11ba10edd1f7e8b253c68f9",
+ "premarket_news_report_commit": "5c7a66cca846d38ba11ba10edd1f7e8b253c68f9",
  "intraday_range_report_commit": "8569de046ef142f37719a0fc92d5495eb36ae4c3",
  "intraday_news_slot": "sixth",
  "intraday_news_universe_count": 67,
@@ -1926,8 +1928,8 @@
  "run_id": "run1209i6",
  "updated_at": "2026-12-10T03:44+08:00",
  "last_premarket_report": "reports/2026-12-09/premarket-news.md",
- "premarket_news_should_push_user": false,
- "premarket_news_major_macro": false,
+ "premarket_news_should_push_user": true,
+ "premarket_news_major_macro": true,
  "premarket_news_material_new_holding_event": false,
  "intraday_news_should_push_user": true,
  "intraday_news_state_commit": "f9dce0524795f3db8aab1c089535e6d9d3b00e7f",
@@ -2161,11 +2163,11 @@
  "intraday_news_state_tip": "51c976010e5458d1662f39f93683764dfe01dace",
  "premarket_news_machines": {
   "mac_mini": "offline",
-  "macbook": "online this run; did not use or restart MacBook Gateway (engine lives on Mac mini)",
+  "macbook": "online; no previously used read-only holdings path on MacBook; not used (engine lives on Mac mini)",
   "iphone": "offline",
-  "checked_at_hkt": "2026-12-04 21:41 HKT"
+  "checked_at_hkt": "2026-12-10 21:36 HKT"
  },
- "premarket_news_obs036": "trigger 2026-12-09T13:35:47.941Z ≈ 08:35:47 ET / 21:35:47 HKT, about 48 seconds late vs 08:35 ET (13:35:00Z); late_seconds=48; lateMinutes=0; still premarket (open 09:30 ET); Wednesday 2026-12-09 regular full session; do not change cron",
+ "premarket_news_obs036": "trigger 2026-12-10T13:30:08.401Z = 08:30:08 ET / 21:30:08 HKT, about 292 seconds early vs 08:35 ET (13:35:00Z); late_seconds=-292; early_seconds=292; lateMinutes=0; still premarket (open 09:30 ET); Thursday 2026-12-10 regular full session; do not change cron",
  "premarket_news_obs038": {
   "flag": "11/19 premarket after 11/19 05:00 range SILENT and 11/18 sixth-slot SHORT (FOMC minutes)",
   "CONT": [
@@ -2186,7 +2188,7 @@
  },
  "premarket_news_mode": "premarket_news",
  "premarket_news_degraded": true,
- "premarket_news_push": "SILENT",
+ "premarket_news_push": "SHORT",
  "short_push": "峰哥，盘中新闻第六档（12/09 周三末档）：本窗首次核到联储官网 FOMC 声明，美东 12/09 下午 2:00（香港 12/10 凌晨 3:00）印发。联邦公开市场委员会以 12 比 0 决定，把联邦基金利率目标区间上调 1/4 个百分点，至 4%–4.25%。声明称经济活动以强劲步伐扩张，通胀仍然偏高，这次行动有助于通胀及时回到 2% 目标。同刻公布的经济预测摘要：联邦基金利率中位数，2026 年底 4.1%，2027 年底 4.6%（9 月预测 4.1%），即 2027 年底中位数高 0.5 个百分点；这是预测，不是承诺。执行说明：准备金余额利率升至 4.15%，一级信贷利率升至 4.25%，都从 12/10 生效。持仓四只 IBKR、INTC、NOK、SPCX 本窗没有新的官方申报。报告已推到 claude/reports。",
  "positions_source": "snapshot 2026-10-10 05:07 HKT (Mac mini offline; MacBook online this run but did not use MacBook Gateway, engine is on mini; iPhone offline; do not treat unavailable live positions as flat)",
  "watchlist_available": false,
@@ -2478,9 +2480,9 @@
  "pushed": true,
  "updated_at_utc": "2026-12-04T14:39:00Z",
  "updated_at_hkt": "2026-12-08T03:43+08:00",
- "premarket_news_push_reason": "SILENT: material_new_holding_event=false (holdings IBKR/INTC/NOK/SPCX EDGAR 0 in window; SPCX 8-K 0001628280-26-077534 already SHORT in 12/07 premarket, no new official follow-up); major_macro=false (GDPNow 1.6% Updated Dec 08 / Next Dec 09 not yet updated, already SHORT 12/08 third intraday; FOMC decision 14:00 ET 12/09 not released by ~09:04 ET; BLS December schedule has no 12/09 release, CPI 12/10 08:30 ET; FR PI 12/09 morning batch routine). Wednesday premarket px alone not enough.",
- "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-12-09/premarket-news.md",
- "premarket_news_run_hkt": "2026-12-09T22:07+08:00",
+ "premarket_news_push_reason": "SHORT: major_macro=true (BLS official November 2026 CPI released 08:30 ET 12/10, USDL-26-1764: all items -0.1% m/m SA, +3.7% y/y; core +0.2% m/m, +2.9% y/y; real average hourly earnings +0.3% m/m, -0.7% y/y); material_new_holding_event=false (holdings EDGAR 0 in window).",
+ "premarket_news_report_url": "https://github.com/Albertsun6/ibkrAI/blob/claude/reports/reports/2026-12-10/premarket-news.md",
+ "premarket_news_run_hkt": "2026-12-10T21:41+08:00",
  "premarket_news_holdings_universe": [
   "IBKR",
   "INTC",
@@ -2810,7 +2812,7 @@
  "intraday_news_expected": true,
  "intraday_news_sixth_slot": "2026-12-08 sixth slot SILENT (last slot of day)",
  "picks_count": 64,
- "premarket_news_watchlist": "关注列表暂不可用（三台离线；不以 11/25 05:20 HKT 缓存当作本档已读）",
+ "premarket_news_watchlist": "关注列表暂不可用（mini 离线；不以 11/25 05:20 HKT 缓存当作本档已读）",
  "intraday_news_watchlist": {
   "available": false,
   "watch": [],
@@ -4406,7 +4408,7 @@
   "source": "Yahoo regularMarketPrice as reported in the fifth slot; IBKR/INTC/SPCX unchanged this slot; NOK kept at 7.51 (this slot Yahoo field prints 7.58 at the same timestamp)"
  },
  "early_close_et": "2026-11-27 13:00 ET",
- "premarket_news_short_push": null,
+ "premarket_news_short_push": "峰哥，盘前宏观：美国劳工统计局（BLS）今天美东 08:30 官方发布 11 月 CPI。总体 CPI 环比下降 0.1%（10 月 +0.4%），同比上涨 3.7%；核心 CPI（剔除食品和能源）环比上涨 0.2%（前三个月各 +0.3%），同比上涨 2.9%。能源环比 −4.6%，其中汽油 −8.6%，是总体下降的主要原因。同日实际收入：实际平均时薪环比 +0.3%，同比 −0.7%。CNBC 称总体和核心均符合 Dow Jones 共识。持仓四只（IBKR/INTC/NOK/SPCX）本窗没有新的官方申报。周四盘前（约 08:37 ET，对照 12/09 周三收盘）：IBKR 78.58（−1.4%）、INTC 56.05（−2.6%）、NOK 7.92（−0.9%）、SPCX 138.87（+0.6%）。报告：claude/reports:reports/2026-12-10/premarket-news.md",
  "intraday_slot": "sixth",
  "last_intraday_news_report": "reports/2026-12-08/intraday-news.md",
  "intraday_news_material_note": "No new issuer 8-K/IR hard statement for holdings in this window. EDGAR holdings 0. SPCX 8-K Item 8.01 already SHORT in premarket (07:28 ET, outside this window), CONT. IBKR Business Wire overnight-routing PR already recorded in second slot, CONT (direct BW curl 403 this run). NOK Threat Intelligence Report datePublished unchanged, CONT, not 8-K/6-K. IBKR December 1 monthly metrics / Dec 8 conference CONT. Intel newsroom latest visible still Dec 03. SpaceX IR PDF Last-Modified still 2026-11-25 19:15:25 GMT. LLY 8-K and OKLO Form 144 already recorded as picks in fourth slot, CONT. Monday RTH px alone not enough.",
@@ -5290,7 +5292,7 @@
   "note": "previous intraday news was 12/04 fifth slot, SILENT, report 87dcd93, tip_record e762065, intradaily_runs 143",
   "intraday_runs_then": 143
  },
- "premarket_news_wake_parent": false,
+ "premarket_news_wake_parent": true,
  "last_premarket_report_commit": "30df650b6b4c3fc0180211724aae7c64368f22ce",
  "premarket_news_state_body": "000e9db279f36b224b0d79417832605648a70db9",
  "premarket_news_tip_body": "0e2e34e354440b41188937ac42f6c45a05ac89f7",
@@ -5452,11 +5454,11 @@
  "intraday_range_wake_parent": false,
  "intraday_range_push": "SILENT",
  "premarket_news_comparison_close": {
-  "IBKR": 77.98,
-  "INTC": 55.35,
-  "NOK": 7.84,
-  "SPCX": 135.125,
-  "basis": "Tuesday 2026-12-08 official close (after-close range recheck)"
+  "IBKR": 79.73,
+  "INTC": 57.55,
+  "NOK": 7.99,
+  "SPCX": 137.98,
+  "basis": "Wednesday 2026-12-09 official close"
  },
  "intraday_news_first_slot_2026_12_08": {
   "date": "2026-12-08",
@@ -5678,5 +5680,54 @@
   "prior_local_unpushed": false,
   "origin_before": "8475682",
   "fomc": "12-0 raise 1/4 pp to 4-4.25%; SEP FF median 2026 4.1%, 2027 4.6%"
- }
+ },
+ "premarket_news_short_push_voice": "峰哥，BLS 今天早上官方发布 11 月 CPI：总体环比降 0.1%，同比 3.7%；核心环比涨 0.2%，同比 2.9%。持仓四只本窗没有新的官方事件。报告路径：claude/reports 分支 reports/2026-12-10/premarket-news.md。",
+ "premarket_news_premarket_px": {
+  "IBKR": {
+   "wed_close": 79.73,
+   "thu_pre": 78.58,
+   "thu_pre_et": "2026-12-10 08:33 ET",
+   "vs_wed_close_pct": -1.44
+  },
+  "INTC": {
+   "wed_close": 57.55,
+   "thu_pre": 56.05,
+   "thu_pre_et": "2026-12-10 08:37 ET",
+   "vs_wed_close_pct": -2.61
+  },
+  "NOK": {
+   "wed_close": 7.99,
+   "thu_pre": 7.9205,
+   "thu_pre_et": "2026-12-10 08:37 ET",
+   "vs_wed_close_pct": -0.87
+  },
+  "SPCX": {
+   "wed_close": 137.98,
+   "thu_pre": 138.8708,
+   "thu_pre_et": "2026-12-10 08:37 ET",
+   "vs_wed_close_pct": 0.65
+  },
+  "note": "Thursday 1m includePrePost premarket bars vs Wednesday 12/09 official close; Yahoo preMarketPrice empty"
+ },
+ "premarket_news_cpi": {
+  "official_released": true,
+  "source": "https://www.bls.gov/news.release/cpi.htm ; archives/cpi_12102026.htm ; pdf/cpi.pdf (Last-Modified Thu, 10 Dec 2026 12:53:52 GMT)",
+  "usdl": "USDL-26-1764",
+  "all_items_mom_sa": -0.1,
+  "all_items_yoy": 3.7,
+  "core_mom_sa": 0.2,
+  "core_yoy": 2.9,
+  "energy_mom": -4.6,
+  "gasoline_mom": -8.6,
+  "food_mom": 0.5,
+  "shelter_mom": 0.4,
+  "real_earnings": {
+   "usdl": "USDL-26-1766",
+   "real_avg_hourly_mom": 0.3,
+   "real_avg_hourly_yoy": -0.7,
+   "real_avg_weekly_mom": 0.3,
+   "real_avg_weekly_yoy": -0.4
+  }
+ },
+ "premarket_news_late_seconds": -292
 }
