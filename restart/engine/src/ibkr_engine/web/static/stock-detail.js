@@ -611,26 +611,35 @@
         }
       }
     }
-    var lastPx = null;
-    var lastIdx = -1;
+    var barLastPx = null;
+    var barLastIdx = -1;
     for (var li = n - 1; li >= 0; li--) {
       var lc = num(bars[li].close);
       if (lc !== null) {
-        lastPx = lc;
-        lastIdx = li;
+        barLastPx = lc;
+        barLastIdx = li;
         break;
       }
     }
+    var boxLivePx = box && num(box.livePrice) !== null && num(box.livePrice) > 0 ? num(box.livePrice) : null;
+    var metaLivePx = chart && num(chart.live_price) !== null && num(chart.live_price) > 0 ? num(chart.live_price) : null;
+    var lastPx = boxLivePx !== null ? boxLivePx : (metaLivePx !== null ? metaLivePx : barLastPx);
+    var outTop = lastPx !== null && lastPx > hi;
+    var outBot = lastPx !== null && lastPx < lo;
+    var tailInView = !(box && box.tailInView === false);
+    var dotIdx = (tailInView && !outTop && !outBot && barLastIdx >= 0 && lastPx !== null && barLastPx !== null && Math.abs(lastPx - barLastPx) <= 1e-4) ? barLastIdx : -1;
     var base = num(chart.prev_close);
+    var liveBase = (base !== null && base !== 0 && box && num(box.liveBase) !== null && num(box.liveBase) > 0) ? num(box.liveBase) : base;
     var showPct = base !== null && base !== 0 && lastPx !== null;
     function axisBox(text) {
       return Math.ceil(String(text).length * 7.4) + 18;
     }
+    var leftPillTxt = (outTop ? "↑ " : (outBot ? "↓ " : "")) + money(lastPx !== null ? lastPx : hi);
     var padL = (box && typeof box.lockedPadL === "number" && isFinite(box.lockedPadL) && box.lockedPadL >= 48)
       ? Math.round(box.lockedPadL)
-      : Math.max(72, axisBox(money(lastPx !== null ? lastPx : hi)));
+      : Math.max(72, axisBox(leftPillTxt));
     var padR = 8;
-    if (showPct) padR = Math.max(64, axisBox(signedPct((lastPx - base) / base)));
+    if (showPct && liveBase) padR = Math.max(64, axisBox(signedPct((lastPx - liveBase) / liveBase)));
     padL = Math.min(padL, 112);
     padR = Math.min(padR, 100);
     if (W - padL - padR < 140) {
@@ -754,13 +763,14 @@
     var parts = [];
     if (hasSession) pushSessionBands(parts, bars, xAt, step, plotL, plotR, subTop + SH);
     var yLast = lastPx === null ? null : yPrice(lastPx);
+    var yLastShown = yLast === null ? null : (outTop ? Math.max(1, topInset) : (outBot ? Math.max(1, PH - botInset) : Math.max(1, Math.min(PH - 1, yLast))));
     var yTicks = compact ? 2 : (PH < 110 ? 2 : 4);
     var logLo = useLog ? Math.log(lo) : 0;
     var logHi = useLog ? Math.log(hi) : 0;
     for (var t = 0; t <= yTicks; t++) {
       var pv = useLog ? Math.exp(logLo + ((logHi - logLo) * t) / yTicks) : (lo + ((hi - lo) * t) / yTicks);
       var yy = yPrice(pv);
-      var hideTick = yLast !== null && Math.abs(yy - yLast) < 18;
+      var hideTick = yLastShown !== null && Math.abs(yy - yLastShown) < 18;
       parts.push(
         '<line class="sd-grid" x1="' + plotL + '" x2="' + plotR + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '"/>'
       );
@@ -1073,7 +1083,7 @@
       markExtreme(parts, bars, xAt, yPrice, "high", true, plotL, plotR, PH, topInset, prevLabelY);
       markExtreme(parts, bars, xAt, yPrice, "low", false, plotL, plotR, PH, topInset, prevLabelY);
     }
-    pushLastPrice(parts, lastPx, lastIdx, yLast, showPct, base, plotL, plotR, xAt, PH, W);
+    pushLastPrice(parts, lastPx, dotIdx, yLast, outTop, outBot, topInset, botInset, showPct, liveBase, plotL, plotR, xAt, PH, W);
     parts.push('<line class="sd-cross" id="sd-cross" x1="' + plotL + '" x2="' + plotL + '" y1="0" y2="' + (subTop + SH) + '" visibility="hidden"/>');
     parts.push('<line class="sd-cross sd-cross-y" id="sd-cross-y" x1="' + plotL + '" x2="' + plotR + '" y1="0" y2="0" visibility="hidden"/>');
     parts.push('<rect class="sd-hit" id="sd-hit" x="' + plotL + '" y="0" width="' + plotW + '" height="' + (subTop + SH) + '"/>');
@@ -1088,23 +1098,29 @@
     );
   }
 
-  /* 横虚线画在最后一根收盘价上，左侧药丸是这个价格。整段共用昨收时，右侧同一高度再放涨跌幅。 */
-  function pushLastPrice(parts, lastPx, lastIdx, yLast, showPct, base, plotL, plotR, xAt, priceH, svgW) {
-    if (lastPx === null || lastIdx < 0 || yLast === null) return;
-    var yLine = Math.max(1, Math.min(priceH - 1, yLast));
+  /* 横虚线始终指示实时现价，左侧药丸显示该价格（超出当前视口纵轴时贴顶/贴底吸附带箭头，不压扁历史 K 线）。整段共用昨收时，右侧同高放涨跌幅。 */
+  function pushLastPrice(parts, lastPx, dotIdx, yLast, outTop, outBot, topInset, botInset, showPct, base, plotL, plotR, xAt, priceH, svgW) {
+    if (lastPx === null || yLast === null || !isFinite(yLast)) return;
+    var minLineY = Math.max(1, topInset || 1);
+    var maxLineY = Math.max(minLineY, priceH - Math.max(1, botInset || 1));
+    var yLine = outTop ? minLineY : (outBot ? maxLineY : Math.max(1, Math.min(priceH - 1, yLast)));
     var pillH = 20;
-    var yPill = Math.max(pillH / 2 + 1, Math.min(priceH - pillH / 2 - 1, yLast));
+    var yPill = Math.max(pillH / 2 + 1, Math.min(priceH - pillH / 2 - 1, yLine));
+    var lineCls = "sd-last-line" + ((outTop || outBot) ? " sd-last-clamped" : "");
     parts.push(
-      '<line class="sd-last-line" x1="' + plotL.toFixed(1) + '" x2="' + plotR.toFixed(1) +
+      '<line class="' + lineCls + '" x1="' + plotL.toFixed(1) + '" x2="' + plotR.toFixed(1) +
       '" y1="' + yLine.toFixed(1) + '" y2="' + yLine.toFixed(1) + '"/>'
     );
-    var cx = xAt(lastIdx);
-    parts.push(
-      '<circle class="sd-last-glow" cx="' + cx.toFixed(1) + '" cy="' + yLast.toFixed(1) + '" r="7"/>' +
-      '<circle class="sd-last-dot" cx="' + cx.toFixed(1) + '" cy="' + yLast.toFixed(1) + '" r="3.2"/>'
-    );
-    parts.push(lastPill(plotL - 4, yPill, money(lastPx), "left", svgW));
-    if (showPct) parts.push(lastPill(plotR + 4, yPill, signedPct((lastPx - base) / base), "right", svgW));
+    if (!outTop && !outBot && dotIdx >= 0) {
+      var cx = xAt(dotIdx);
+      parts.push(
+        '<circle class="sd-last-glow" cx="' + cx.toFixed(1) + '" cy="' + yLast.toFixed(1) + '" r="7"/>' +
+        '<circle class="sd-last-dot" cx="' + cx.toFixed(1) + '" cy="' + yLast.toFixed(1) + '" r="3.2"/>'
+      );
+    }
+    var prefix = outTop ? "↑ " : (outBot ? "↓ " : "");
+    parts.push(lastPill(plotL - 4, yPill, prefix + money(lastPx), "left", svgW));
+    if (showPct && base) parts.push(lastPill(plotR + 4, yPill, signedPct((lastPx - base) / base), "right", svgW));
   }
 
   function lastPill(edge, y, label, side, svgW) {
@@ -1752,7 +1768,14 @@
       state.data.chart = msg.chart;
       chartTouched = true;
     }
-    if (msg.live_bar && view === "intraday" && msg.chart_view === "intraday" && state.data.chart) {
+    if (msg.quote && msg.quote.last != null && state.data.chart) {
+      var nextLive = num(msg.quote.last);
+      if (nextLive !== null && nextLive > 0 && state.data.chart.live_price !== nextLive) {
+        state.data.chart.live_price = nextLive;
+        chartTouched = true;
+      }
+    }
+    if (msg.live_bar && msg.chart_view === view && state.data.chart) {
       if (applyLiveBar(state.data.chart, msg.live_bar)) chartTouched = true;
     }
     if (!isActive()) {

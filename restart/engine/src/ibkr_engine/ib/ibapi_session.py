@@ -1201,13 +1201,10 @@ class IbapiBroker(
         self._market_observer = fn
 
     def _notify_market_dirty(self, *, force: bool = False) -> None:
+        del force
         obs = getattr(self, "_market_observer", None)
         if not callable(obs):
             return
-        now = time.monotonic()
-        if not force and now - float(getattr(self, "_last_market_notify_mono", 0.0) or 0.0) < 0.06:
-            return
-        self._last_market_notify_mono = now
         try:
             obs()
         except Exception:

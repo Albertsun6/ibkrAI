@@ -906,3 +906,122 @@ console.log(JSON.stringify({ ok: true }));
     proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert json.loads(proc.stdout.strip())["ok"] is True
+
+
+def test_unified_live_price_blue_line_clamping_and_quote_store_in_node():
+    node = shutil.which("node")
+    assert node, "需要 node"
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+function fail(msg) { console.error(msg); process.exit(1); }
+
+const byId = {};
+function makeEl(id) {
+  const el = {
+    id, hidden: false, disabled: false, isConnected: true, clientWidth: 960, clientHeight: 480,
+    innerHTML: "", textContent: "", style: {}, attrs: {}, children: [], _l: {},
+    classList: { _s: new Set(), add(c){this._s.add(c);}, remove(c){this._s.delete(c);}, toggle(c,f){const on=f==null?!this._s.has(c):!!f; if(on)this._s.add(c); else this._s.delete(c); return on;}, contains(c){return this._s.has(c);} },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; },
+    addEventListener(t, fn) { (this._l[t] || (this._l[t] = [])).push(fn); },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    appendChild(c) { this.children.push(c); return c; },
+  };
+  if (id) byId[id] = el;
+  return el;
+}
+["vStock", "s-pane", "s-ctools", "s-rth-tip", "s-info", "big-chart", "c-jump-live", "c-measure-tip", "s-nav", "s-rangebar", "s-periods", "gch-AAPL"].forEach(makeEl);
+const rafQueue = [];
+global.window = global;
+global.addEventListener = () => {};
+global.removeEventListener = () => {};
+global.location = { hash: "" };
+global.document = {
+  hidden: false,
+  readyState: "complete",
+  getElementById: (id) => byId[id] || null,
+  createElement: () => makeEl(""),
+  addEventListener() {},
+  removeEventListener() {},
+  body: makeEl("body"),
+};
+global.localStorage = { _m: {}, getItem(k){return this._m[k]??null;}, setItem(k,v){this._m[k]=String(v);} };
+global.sessionStorage = { _m: {}, getItem(k){return this._m[k]??null;}, setItem(k,v){this._m[k]=String(v);} };
+global.requestAnimationFrame = (fn) => { rafQueue.push(fn); return rafQueue.length; };
+global.window._sTab = "图表";
+
+vm.runInThisContext(fs.readFileSync(process.env.DESK_TABLE_JS, "utf8"), { filename: "desk-table.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
+vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
+
+// 1) DeskTable.ingestQuotes：单调 quote_ts 拒收迟到旧包 + 跨日显式空值清理
+const mirror = {};
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 2000, rows: [{ symbol: "AAPL", last: 210.5, prev: 200.0, post: 210.5, post_label: "盘后" }] }, mirror);
+if (mirror.AAPL.last !== 210.5 || mirror.AAPL.post !== 210.5) fail("新报价未写入 sharedQuotes");
+// 迟到旧包 quote_ts=1500 必须被拦截
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 1500, rows: [{ symbol: "AAPL", last: 205.0, prev: 200.0 }] }, mirror);
+if (mirror.AAPL.last !== 210.5) fail("迟到旧包覆盖了最新报价");
+// 跨日日切空值必须清空残留 post / post_label
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 3000, rows: [{ symbol: "AAPL", last: 212.0, prev: 210.0, post: null, post_label: "" }] }, mirror);
+if (mirror.AAPL.post !== null || mirror.AAPL.post_label !== "") fail("跨日显式空值未清理残留盘后字段");
+
+// 2) 向左平移查看历史低价视口（100..105）而当前最新价为 212.0：蓝线必须贴顶显示 ↑ 212.00，不压扁历史纵轴，且不画悬空 sd-last-dot
+const histBars = [];
+for (let i = 0; i < 60; i++) {
+  const px = i < 40 ? 100 + (i % 5) : 200 + (i - 40) * 0.6;
+  histBars.push({ date: "2026-12-09", time: "10:" + String(i).padStart(2, "0"), open: px, high: px + 0.5, low: px - 0.5, close: px, volume: 1000, ref: 200.0 });
+}
+const big = byId["big-chart"];
+big._symbol = "AAPL";
+big._view = "intraday";
+big._rth = 0;
+global.DeskChart.drawChart(big, histBars, { view: "intraday", style: "line", prev_close: 102.0 }, { w: 960, h: 480 });
+// 强制切到历史左半区 [0, 30]
+big._winF = { start: 0, end: 30 };
+big._pinnedRight = false;
+global.DeskChart.redrawZoomedChart(big);
+const svgHist = big.innerHTML;
+const hiHist = Number(svgHist.match(/data-hi="([^"]+)"/)[1]);
+if (hiHist > 120) fail("历史视口纵轴被远端最新价撑平: hi=" + hiHist);
+if (svgHist.indexOf("↑ 212.00") < 0) fail("越界最新价未在左侧胶囊贴顶显示 ↑ 212.00");
+if (svgHist.indexOf("sd-last-clamped") < 0) fail("越界蓝虚线缺少 sd-last-clamped 标记");
+if (svgHist.indexOf("sd-last-dot") >= 0) fail("历史视口越界时不应绘制悬空 sd-last-dot");
+
+// 3) 仅盘中遇盘后新价：不篡改 RTH 柱收盘价（return false），但触发 rAF 更新蓝色最新价线到 215.80
+big._winF = { start: 0, end: histBars.length };
+big._pinnedRight = true;
+big._rth = 1;
+const tailBefore = big._fullBars[big._fullBars.length - 1].close;
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 4000, rows: [{ symbol: "AAPL", last: 215.8, post: 215.8, prev: 210.0 }] }, mirror);
+const barMutated = global.DeskChart.ingestLiveQuote("AAPL", mirror.AAPL, { kind: "post", extended: true, closed: false, trade_date: "2026-12-09" });
+if (barMutated !== false) fail("仅盘中模式下盘后价非法修改了 RTH 柱");
+while (rafQueue.length) rafQueue.shift()();
+if (big._fullBars[big._fullBars.length - 1].close !== tailBefore) fail("仅盘中模式下 RTH 柱收盘价被篡改");
+if (big.innerHTML.indexOf("215.80") < 0) fail("仅盘中模式下蓝色最新价胶囊未同步显示盘后最新价 215.80");
+
+// 4) 多图微图 #gch-AAPL：尺寸未变但最新价变更时，redrawGridChart 必须重绘并同步最新价胶囊
+const mini = byId["gch-AAPL"];
+mini.clientWidth = 300;
+mini.clientHeight = 120;
+mini._symbol = "AAPL";
+mini._view = "intraday";
+global.DeskChart.drawChart(mini, histBars, { view: "intraday", style: "line", prev_close: 210.0 }, { w: 300, h: 120 });
+if (mini.innerHTML.indexOf("215.80") < 0) fail("多图微图首次绘制未显示统一最新价 215.80");
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5000, rows: [{ symbol: "AAPL", last: 218.25, prev: 210.0 }] }, mirror);
+mini._fixedBox = null;
+global.DeskChart.redrawGridChart("AAPL", false);
+if (mini.innerHTML.indexOf("218.25") < 0) fail("多图微图在尺寸未变时未随最新价更新胶囊 218.25");
+
+console.log(JSON.stringify({ ok: true }));
+"""
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:" + str(Path(node).parent),
+        "DESK_TABLE_JS": str(WEB / "static" / "desk-table.js"),
+        "STOCK_DETAIL_JS": str(WEB / "static" / "stock-detail.js"),
+        "CHART_JS": str(WEB / "static" / "desk-chart.js"),
+    }
+    proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert json.loads(proc.stdout.strip())["ok"] is True

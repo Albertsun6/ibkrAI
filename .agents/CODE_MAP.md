@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`156` 个业务模块（共 `72407` 行） · 前端静态 JS：`51` 个文件（共 `38879` 行）
+- 后端 Python：`156` 个业务模块（共 `72577` 行） · 前端静态 JS：`51` 个文件（共 `38927` 行）
 - HTTP/WS 路由：`157` 条 · SQLite 表：`25` 张 · 自动化测试：`144` 个文件 · 架构 ADR：`19` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -58,7 +58,7 @@
 - `restart/engine/src/ibkr_engine/draft_card.py` (679L) — 挂单草稿卡片。一张卡片里放主单、止盈、止损，并标出数量、金额、最大亏损、字段来源。
 - `restart/engine/src/ibkr_engine/engine_flex.py` (391L) — Engine Flex 同步与调度协作模块（纯只读历史净值/出入金/成交拉取，不触发任何报单动作）。
 - `restart/engine/src/ibkr_engine/engine_snapshot.py` (1126L) — Engine 状态快照、持仓/成交/挂单/草稿视图拼装与增量缓存协作模块（纯只读序列化，绝不报单）。
-- `restart/engine/src/ibkr_engine/engine_watchlist.py` (603L) — Engine 关注列表、桌面行情线预算与选股报价协作模块（只读行情与本地待确认草稿，绝不报单）。
+- `restart/engine/src/ibkr_engine/engine_watchlist.py` (658L) — Engine 关注列表、桌面行情线预算与选股报价协作模块（只读行情与本地待确认草稿，绝不报单）。
 - `restart/engine/src/ibkr_engine/fill_notices.py` (97L) — 成交消息。一条消息对应一笔成交（按 execId 家族去重）。
 - `restart/engine/src/ibkr_engine/fills.py` (291L) — 成交页用的字段。
 - `restart/engine/src/ibkr_engine/flex.py` (535L) — H01 Flex Web Service v3：SendRequest → 轮询 GetStatement → 解析按日净值。
@@ -87,7 +87,7 @@
 - `restart/engine/src/ibkr_engine/secrets.py` (111L) — 从环境变量和 macOS 钥匙串读密钥。仓库里不放真实值。
 - `restart/engine/src/ibkr_engine/session_bands.py` (294L) — 分时 / 五日 / 分钟 K 的四时段：夜盘、盘前、盘中、盘后。
 - `restart/engine/src/ibkr_engine/state_machine.py` (1147L) — 草稿状态机与 SQLite 持久化存储（委托、成交、告警、净值与分账配置）。
-- `restart/engine/src/ibkr_engine/stock_detail.py` (1127L) — 个股详情页（#52 第一版，#81 走势图，#96 四时段）的数据拼装。只读：不发单、不改单、不撤单。
+- `restart/engine/src/ibkr_engine/stock_detail.py` (1190L) — 个股详情页（#52 第一版，#81 走势图，#96 四时段）的数据拼装。只读：不发单、不改单、不撤单。
 - `restart/engine/src/ibkr_engine/stock_dossier.py` (595L) — 个股双层分析拼装：第一层自动定量估值/区间表现/同行对比 + 第二层 SEC 结构化投研档案。
 - `restart/engine/src/ibkr_engine/stock_picks.py` (382L) — 读取选股 JSON，整理成面板能直接画的结构。
 - `restart/engine/src/ibkr_engine/store_ledger_reports.py` (739L) — EngineStore 账本缓存版本、净值/Flex 合并、操作报告、手动配对、双人分账与 AI 持久化 Mixin。
@@ -139,7 +139,7 @@
 - `restart/engine/src/ibkr_engine/ib/ibapi_orders_execs.py` (684L) — IbapiBroker 委托观察、成交回报与对账 Mixin（只读回调，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_portfolio.py` (794L) — IbapiBroker 账户盈亏、净值摘要、Tick/夜盘行情与持仓重估 Mixin（只读，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_scanner.py` (336L) — IBKR 原生 Scanner 只读快拍 Mixin（ADR-0014）。
-- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` (1403L) — 官方 ibapi 会话：流式订阅一次，几十秒对账一次。placeOrder 已被封死。
+- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` (1400L) — 官方 ibapi 会话：流式订阅一次，几十秒对账一次。placeOrder 已被封死。
 - `restart/engine/src/ibkr_engine/ib/ibapi_whatif_contracts.py` (454L) — IbapiBroker What-If 保证金预览、订单号分配与合约查询 Mixin。
 - `restart/engine/src/ibkr_engine/ib/maintenance.py` (63L) — IBKR 北美日切 / 周末维护窗。时区 America/New_York。
 - `restart/engine/src/ibkr_engine/ib/option_catalog.py` (179L) — 期权合约目录归并、ATM 向外成对排序与美股期权常规交易时段辅助模块（ADR-0013）。
@@ -168,7 +168,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_prompts.py` (207L) — 全局提示词与 IBKR 拒单自定义翻译受控配置路由。
 - `restart/engine/src/ibkr_engine/web/routes_traders.py` (185L) — 双人子账本（我 / 合作）报告、归属切换、分账配置与利润结算台账路由模块（严格只读计算与本地记账）。
 - `restart/engine/src/ibkr_engine/web/tailscale.py` (60L) — 探测 Tailscale Funnel 是否开着。探测不到就当没开，只在文档里警告。
-- `restart/engine/src/ibkr_engine/web/ws_panel.py` (899L) — 面板只读 WebSocket 推送集线器（ADR-0012）。
+- `restart/engine/src/ibkr_engine/web/ws_panel.py` (954L) — 面板只读 WebSocket 推送集线器（ADR-0012）。
 
 ### AI 副驾、MCP 与语音
 - `restart/engine/src/ibkr_engine/ai_actions.py` (1074L) — 合天全功能 AI 受控动作网关（严格物理隔离真实发单/撤单/改单，绑定短期 run_id 凭证 + 破坏性操作二次确认）。
@@ -219,10 +219,10 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-books-orders.js` (574L) [`DeskOrdersHelper`] — 订单状态多选筛选、改单追溯时间线抽屉、历史归档与成交明细视图（window.DeskOrdersHelper）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books.js` (2234L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-trading.js` (1068L) [`DeskChartTrading`] — 个股主图交易交互层（window.DeskChartTrading）：
-- `restart/engine/src/ibkr_engine/web/static/desk-chart.js` (2187L) [`requestAnimationFrame, _sTab, DeskChart`] — 个股与多图交互式 K 线/分时 SVG 图表引擎（window.DeskChart）。
+- `restart/engine/src/ibkr_engine/web/static/desk-chart.js` (2205L) [`requestAnimationFrame, _sTab, DeskChart`] — 个股与多图交互式 K 线/分时 SVG 图表引擎（window.DeskChart）。
 - `restart/engine/src/ibkr_engine/web/static/desk-cmd.js` (491L) [`DeskCmd`] — 命令面板（Cmd+K / /）、全局键盘导航与选股搜索建议（window.DeskCmd）。
 - `restart/engine/src/ibkr_engine/web/static/desk-core.js` (880L) [`DeskCore, DeskGlossary`] — 合天前端统一基础底座（window.DeskCore）。
-- `restart/engine/src/ibkr_engine/web/static/desk-detail.js` (594L) [`DeskDetail`] — 桌面端右侧详情抽屉、分栏拖拽与个股深度资料异步加载模块。纯只读，绝不触发报单。
+- `restart/engine/src/ibkr_engine/web/static/desk-detail.js` (602L) [`DeskDetail`] — 桌面端右侧详情抽屉、分栏拖拽与个股深度资料异步加载模块。纯只读，绝不触发报单。
 - `restart/engine/src/ibkr_engine/web/static/desk-follow.js` (273L) [`_sTab, DeskFollow`] — 桌面端关注快捷栏、星标切换、顺序调整与全局刷新协作模块。只读与关注列表写盘，绝不触发报单。
 - `restart/engine/src/ibkr_engine/web/static/desk-grid.js` (845L) [`DeskGrid`] — 多图宫格（1/2/4/6/9 联动与拖拽换位）及选股筛选器（#vScreener + DeskTable）（window.DeskGrid）。
 - `restart/engine/src/ibkr_engine/web/static/desk-inspector.js` (776L) [`fetch, _sTab, DeskInspector`] — 合天右侧统一无遮挡检视与内嵌交易坞（window.DeskInspector）及人工改价 Diff/穿盘口提示。
@@ -232,8 +232,8 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-options.js` (620L) [`addEventListener, _sTab, DeskOptions`]
 - `restart/engine/src/ibkr_engine/web/static/desk-picks-data.js` (572L) [`DeskPicksData`] — 选股列表列定义、派生指标计算与表头排序工具（window.DeskPicksData）。
 - `restart/engine/src/ibkr_engine/web/static/desk-range-pricer.js` (530L) [`DeskRangePricer`] — 日内高低点期权选优策略卡片、参数输入条与受保护预览联动。
-- `restart/engine/src/ibkr_engine/web/static/desk-stock-view.js` (508L) [`_sTab, DeskStockView`] — 个股详情壳层编排与跨页共享右侧迷你详情（window.DeskStockView）。
-- `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1461L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。
+- `restart/engine/src/ibkr_engine/web/static/desk-stock-view.js` (515L) [`_sTab, DeskStockView`] — 个股详情壳层编排与跨页共享右侧迷你详情（window.DeskStockView）。
+- `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1453L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。
 - `restart/engine/src/ibkr_engine/web/static/desk-ui.js` (247L) [`DeskUI`] — 合天公共 UI 组件库（window.DeskUI，ADR-0019）：统一高密度紧凑顶栏（≤2行）、零常驻帮助、data-tip 悬停提示。
 - `restart/engine/src/ibkr_engine/web/static/desk.js` (1465L) [`_sTab, DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
 - `restart/engine/src/ibkr_engine/web/static/draft-card.js` (347L) — 挂单草稿卡片。字段来自快照里的 card_legs / short_id / max_loss_zh，和服务器渲染同一套。
@@ -253,7 +253,7 @@
 - `restart/engine/src/ibkr_engine/web/static/panel-render.js` (1267L) — 把快照画到 8 页面板。订阅层在 panel-live.js，分页在 dashboard.js。
 - `restart/engine/src/ibkr_engine/web/static/prompts-admin.js` (361L) [`PromptsAdmin`] — 系统状态页：全局提示词热覆写与 IBKR 拒单自定义翻译管理面板（#prompts-admin-box）。
 - `restart/engine/src/ibkr_engine/web/static/status-audit.js` (635L)
-- `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (2116L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。
+- `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (2139L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。
 - `restart/engine/src/ibkr_engine/web/static/theme.js` (132L) [`SiteTheme`] — 全站日间 / 夜间。挂在 <html data-theme="light|dark"> 上，各页共用。
 - `restart/engine/src/ibkr_engine/web/static/trades-history.js` (450L) [`TradesHistory`] — 挂单级可折叠交易历史页面（#trades，window.TradesHistory，ADR-0019）。100% 经由 window.Desk…
 - `restart/engine/src/ibkr_engine/web/static/voice-ptt.js` (614L) [`VoicePTT`] — 全局裸空格 / 麦克风 Push-to-Talk 本机语音输入条（127.0.0.1:18081 Qwen3-ASR，严禁音频上云）。

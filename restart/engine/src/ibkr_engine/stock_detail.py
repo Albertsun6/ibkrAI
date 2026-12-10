@@ -322,6 +322,65 @@ def _quote_block(
     }
 
 
+def _merge_unified_quote(
+    quote: dict[str, Any],
+    engine: Any,
+    sym: str,
+    connected: bool,
+) -> dict[str, Any] | None:
+    """将全局统一报价（含逐笔 _on_tape、夜盘流与 _session_marks）合入个股详情报价，消除右栏与图表双轨分裂。"""
+    if not connected:
+        return None
+    fn = getattr(engine, "unified_display_quote", None)
+    if not callable(fn):
+        return None
+    try:
+        uq = fn(sym)
+    except Exception:
+        return None
+    if not isinstance(uq, dict):
+        return None
+    u_last = _num(uq.get("last"))
+    u_label = str(uq.get("label") or "")
+    live_session = u_label in ("盘前", "盘中", "盘后", "夜盘") and not bool(uq.get("stale"))
+    if u_last is not None and u_last > 0 and (live_session or quote.get("last") is None or bool(quote.get("price_note"))):
+        quote["last"] = u_last
+        if live_session:
+            quote["price_note"] = ""
+            if quote.get("status") == "none":
+                quote["status"] = "delayed" if uq.get("delayed") else "live"
+                quote["status_zh"] = "延时" if uq.get("delayed") else "实时"
+    u_prev = _num(uq.get("prev"))
+    if u_prev is not None and u_prev > 0 and (live_session or not _num(quote.get("prev_close"))):
+        quote["prev_close"] = u_prev
+    cur_last = _num(quote.get("last"))
+    cur_prev = _num(quote.get("prev_close"))
+    if cur_last is not None and cur_prev and cur_prev > 0:
+        quote["change"] = cur_last - cur_prev
+        quote["change_pct"] = (cur_last - cur_prev) / cur_prev
+    for src_k, dst_k in (("bid", "bid"), ("ask", "ask"), ("open", "open")):
+        val = _num(uq.get(src_k))
+        if val is not None and val > 0 and (live_session or quote.get(dst_k) is None):
+            quote[dst_k] = val
+    u_high = _num(uq.get("high"))
+    if u_high is not None and u_high > 0:
+        cur_high = _num(quote.get("high"))
+        quote["high"] = u_high if cur_high is None else max(cur_high, u_high)
+    u_low = _num(uq.get("low"))
+    if u_low is not None and u_low > 0:
+        cur_low = _num(quote.get("low"))
+        quote["low"] = u_low if (cur_low is None or cur_low <= 0) else min(cur_low, u_low)
+    u_vol = _num(uq.get("vol"))
+    if u_vol is not None and u_vol > 0:
+        cur_vol = _num(quote.get("volume"))
+        quote["volume"] = u_vol if cur_vol is None else max(cur_vol, u_vol)
+    if uq.get("quote_ts"):
+        quote["quote_ts"] = uq.get("quote_ts")
+    if u_label:
+        quote["display_label"] = u_label
+    return uq
+
+
 def _expected_range(quote: dict[str, Any], main_quote: Any, last: Any) -> dict[str, Any]:
     iv = quote.get("implied_vol")
     if iv is None and main_quote is not None:
@@ -757,6 +816,8 @@ def build_stock_detail(
     now = datetime.now(timezone.utc)
     chart = _chart_block(state, connected, view, rth, full=full)
     quote = _quote_block(state, connected, holdings["stocks"], main_quote, bars, _quote_ext_from_chart(chart, state))
+    _merge_unified_quote(quote, engine, sym, connected)
+    chart["live_price"] = _num(quote.get("last"))
     # 今日 ±1σ 只叠在分时上。其他周期不带这组价格，避免把日 K 的纵轴撑开。
     chart["bands"] = chart_bands(quote.get("expected_range")) if view == "intraday" else None
 
@@ -1083,11 +1144,13 @@ def build_stock_push(
         state.get("bars") or [],
         _quote_ext_from_chart(chart_block, state),
     )
+    _merge_unified_quote(quote, engine, sym, connected)
     now_et = _engine_now_et(engine)
     sess = session_status(now_et)
     quote["session_kind"] = str(sess.get("kind") or "")
     quote["session_label"] = str(sess.get("label") or "")
     quote["session_extended"] = bool(sess.get("extended") and not sess.get("closed"))
+    chart_block["live_price"] = _num(quote.get("last"))
     if view == "intraday":
         chart_block["bands"] = chart_bands(quote.get("expected_range"))
     live_px = quote.get("last")

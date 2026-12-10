@@ -284,6 +284,57 @@ class EngineWatchlistMixin:
             "book": self.desk_book_view(norm_book or self._desk_book),
         }
 
+    def _next_quote_ts_ms(self) -> int:
+        now_ms = int(time.time() * 1000)
+        prev = int(getattr(self, "_last_quote_ts_ms", 0) or 0)
+        ts = now_ms if now_ms > prev else prev + 1
+        self._last_quote_ts_ms = ts
+        return ts
+
+    def unified_display_quote(self, symbol: str) -> dict[str, Any] | None:
+        """单只标的的全局统一报价口径，与 desk_quotes 100% 同源。"""
+        from ibkr_engine.picks_market import (
+            cached_bar_close,
+            cached_last_close,
+            display_quote,
+            lookup_marks,
+        )
+        from ibkr_engine.stock_detail import normalize_symbol
+        from ibkr_engine.us_session import equity_trade_date, session_status
+
+        sym = normalize_symbol(symbol) or ""
+        if not sym:
+            return None
+        connected = bool(self.broker.is_connected())
+        quotes = self._quotes_indexed()
+        overnight = self._overnight_indexed()
+        marks_fn = getattr(self.broker, "session_marks", None)
+        try:
+            marks = marks_fn() if callable(marks_fn) else {}
+        except Exception:
+            marks = {}
+        if not isinstance(marks, dict):
+            marks = {}
+        moment = self.clock.now_et()
+        session = session_status(moment)
+        stale = not connected
+        if stale:
+            session = {**session, "stale": True}
+        day = equity_trade_date(moment).isoformat()
+        row = display_quote(
+            symbol=sym,
+            quote=quotes.get(sym),
+            overnight=overnight.get(sym),
+            session=session,
+            marks=lookup_marks(marks, sym),
+            bar_close=cached_last_close(self.cfg.data_dir, sym),
+            prev_close=cached_bar_close(self.cfg.data_dir, sym, day),
+            day=day,
+            stale=stale,
+        )
+        row["quote_ts"] = self._next_quote_ts_ms()
+        return row
+
     def desk_quotes(self, extra_symbols: list[str] | None = None, *, book_symbol: str | None = None) -> dict:
         """选股行和底栏指数。没有实时成交时显示最近日 K，涨跌用上一交易日收盘。"""
         from ibkr_engine.picks_market import (
@@ -322,9 +373,10 @@ class EngineWatchlistMixin:
         if stale:
             session = {**session, "stale": True}
         day = equity_trade_date(moment).isoformat()
+        quote_ts = self._next_quote_ts_ms()
         board: dict[str, dict] = {}
         for symbol in symbols:
-            board[symbol] = display_quote(
+            row = display_quote(
                 symbol=symbol,
                 quote=quotes.get(symbol),
                 overnight=overnight.get(symbol),
@@ -335,9 +387,12 @@ class EngineWatchlistMixin:
                 day=day,
                 stale=stale,
             )
+            row["quote_ts"] = quote_ts
+            board[symbol] = row
         target_book = self._desk_book if book_symbol is None else str(book_symbol or "")
         return {
             "ok": True,
+            "quote_ts": quote_ts,
             "session": session,
             "connected": connected,
             "stale": stale,

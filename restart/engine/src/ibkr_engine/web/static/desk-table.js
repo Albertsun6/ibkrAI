@@ -20,30 +20,24 @@
     return String(sym == null ? "" : sym).trim().toUpperCase().replace(/ /g, ".");
   }
 
+  var NULLABLE_QUOTE_KEYS = { last: 1, chg: 1, pct: 1, label: 1, pre: 1, post: 1, night: 1, rth: 1, pre_chg: 1, pre_pct: 1, post_chg: 1, post_pct: 1, night_chg: 1, night_pct: 1, pre_label: 1, post_label: 1, night_label: 1, rth_label: 1, bid: 1, ask: 1, bid_size: 1, ask_size: 1, stale: 1, delayed: 1 };
+
   function ingestQuotes(bodyOrRows, mirrorMap, precomputed) {
     if (precomputed && precomputed._dtBatch) {
-      if (mirrorMap) {
-        Object.keys(sharedQuotes).forEach(function (k) {
-          mirrorMap[k] = sharedQuotes[k];
-        });
-      }
+      if (mirrorMap) Object.keys(sharedQuotes).forEach(function (k) { mirrorMap[k] = sharedQuotes[k]; });
       return precomputed;
     }
-    var rowsList = Array.isArray(bodyOrRows)
-      ? bodyOrRows
-      : (bodyOrRows && Array.isArray(bodyOrRows.rows) ? bodyOrRows.rows : []);
-    var indicesList = !Array.isArray(bodyOrRows) && bodyOrRows && Array.isArray(bodyOrRows.indices)
-      ? bodyOrRows.indices
-      : [];
-    var flashes = [];
-    var anyChanged = false;
-    var bboChanged = false;
-    var changedSymbols = {};
+    var rowsList = Array.isArray(bodyOrRows) ? bodyOrRows : (bodyOrRows && Array.isArray(bodyOrRows.rows) ? bodyOrRows.rows : []);
+    var indicesList = !Array.isArray(bodyOrRows) && bodyOrRows && Array.isArray(bodyOrRows.indices) ? bodyOrRows.indices : [];
+    var batchTs = (!Array.isArray(bodyOrRows) && bodyOrRows && Number(bodyOrRows.quote_ts) > 0) ? Number(bodyOrRows.quote_ts) : 0;
+    var flashes = [], anyChanged = false, bboChanged = false, changedSymbols = {};
     rowsList.forEach(function (row) {
       if (!row || !row.symbol) return;
       var sym = normSym(row.symbol);
       if (!sym) return;
       var prev = sharedQuotes[sym] || (mirrorMap && mirrorMap[sym]) || null;
+      var rowTs = Number(row.quote_ts || batchTs || 0), prevTs = prev && Number(prev.quote_ts) > 0 ? Number(prev.quote_ts) : 0;
+      if (prev && prevTs > 0 && rowTs > 0 && rowTs < prevTs) { if (mirrorMap && !mirrorMap[sym]) mirrorMap[sym] = prev; return; }
       var rowChanged = !prev ||
         prev.last !== row.last || prev.pct !== row.pct || prev.chg !== row.chg ||
         prev.vol !== row.vol || prev.amt !== row.amt || prev.open !== row.open ||
@@ -51,19 +45,14 @@
         prev.label !== row.label || prev.pre !== row.pre || prev.post !== row.post ||
         prev.night !== row.night || prev.stale !== row.stale || prev.delayed !== row.delayed ||
         prev.iv !== row.iv;
-      var rowBboChanged = !prev ||
-        prev.bid !== row.bid || prev.ask !== row.ask ||
-        prev.bid_size !== row.bid_size || prev.ask_size !== row.ask_size;
+      var rowBboChanged = !prev || prev.bid !== row.bid || prev.ask !== row.ask || prev.bid_size !== row.bid_size || prev.ask_size !== row.ask_size;
       if (rowChanged) anyChanged = true;
       if (rowBboChanged) bboChanged = true;
       if (rowChanged || rowBboChanged) changedSymbols[sym] = true;
-      if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) {
-        flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
-      }
+      if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
       var merged = prev ? Object.assign({}, prev) : {};
-      Object.keys(row).forEach(function (k) {
-        if (row[k] != null && row[k] !== "") merged[k] = row[k];
-      });
+      Object.keys(row).forEach(function (k) { if (NULLABLE_QUOTE_KEYS[k] || (row[k] != null && row[k] !== "")) merged[k] = row[k]; });
+      if (rowTs > 0) merged.quote_ts = rowTs;
       merged.symbol = sym;
       sharedQuotes[sym] = merged;
       if (mirrorMap) mirrorMap[sym] = merged;
@@ -72,8 +61,11 @@
       if (!row || !row.symbol) return;
       var sym = normSym(row.symbol);
       if (!sym) return;
-      sharedQuotes[sym] = row;
-      if (mirrorMap) mirrorMap[sym] = row;
+      var prevIdx = sharedQuotes[sym], idxTs = Number(row.quote_ts || batchTs || 0), prevIdxTs = prevIdx && Number(prevIdx.quote_ts) > 0 ? Number(prevIdx.quote_ts) : 0;
+      if (prevIdx && prevIdxTs > 0 && idxTs > 0 && idxTs < prevIdxTs) return;
+      var idxRow = idxTs > 0 ? Object.assign({}, row, { quote_ts: idxTs }) : row;
+      sharedQuotes[sym] = idxRow;
+      if (mirrorMap) mirrorMap[sym] = idxRow;
     });
     if (mirrorMap) {
       Object.keys(sharedQuotes).forEach(function (k) {

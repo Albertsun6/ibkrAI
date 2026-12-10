@@ -958,3 +958,152 @@ console.log("SHARED_DETAIL_AND_WS_RACE_OK");
     proc = subprocess.run([node, "-e", script, str(STATIC)], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "SHARED_DETAIL_AND_WS_RACE_OK" in proc.stdout
+
+
+def test_ws_panel_global_250ms_trailing_coalescing_and_snapshot_cap():
+    from ibkr_engine.web.ws_panel import (
+        WS_COALESCE_SEC,
+        WS_QUEUE_MAX,
+        WS_SNAPSHOT_MIN_INTERVAL_SEC,
+        _quotes_fingerprint,
+    )
+
+    assert WS_COALESCE_SEC == pytest.approx(0.25)
+    assert WS_SNAPSHOT_MIN_INTERVAL_SEC == pytest.approx(0.5)
+    assert WS_QUEUE_MAX >= 8
+
+    # _quotes_fingerprint 必须忽略 quote_ts，防止价格未变时因时间戳不同空推
+    fp1 = _quotes_fingerprint({"ok": True, "quote_ts": 1001, "rows": [{"symbol": "AAPL", "last": 200.0, "quote_ts": 1001}]})
+    fp2 = _quotes_fingerprint({"ok": True, "quote_ts": 2002, "rows": [{"symbol": "AAPL", "last": 200.0, "quote_ts": 2002}]})
+    assert fp1 == fp2
+
+    price_box = [100.0]
+    snap_ver = [1]
+    snap_calls = [0]
+    quote_calls = [0]
+
+    def snap_fn():
+        snap_calls[0] += 1
+        return {"status": {"connected": True}, "positions": [{"symbol": "AAPL", "v": snap_ver[0]}], "fills": []}
+
+    def quotes_fn(syms=None, *, book_symbol=""):
+        quote_calls[0] += 1
+        return {"ok": True, "quote_ts": int(time.time() * 1000), "rows": [{"symbol": "AAPL", "last": price_box[0]}], "indices": []}
+
+    deps = PanelWsDeps(
+        cfg=SimpleNamespace(),
+        snapshot=snap_fn,
+        desk_quotes=quotes_fn,
+        set_desk_market_data=lambda *a, **kw: {"ok": True},
+        set_watchlist_page_active=lambda *a, **kw: {"ok": True},
+        detail_want=lambda *a, **kw: None,
+        detail_release=lambda *a, **kw: None,
+        build_stock_push=lambda *a, **kw: None,
+        is_http_detail_watching=lambda _s: False,
+        normalize_symbol=lambda s: str(s or "").strip().upper() or None,
+    )
+
+    async def scenario():
+        hub = PanelWsHub(deps, coalesce_sec=0.05, snapshot_interval_sec=0.14)
+        c1 = hub.register_connection(None, tab_id="t_rate")
+        c1.baseline_sent = True
+        await hub.handle_client_frame(
+            c1,
+            json.dumps({"type": "sync", "visible": True, "desk": {"active": True, "symbols": ["AAPL"]}}),
+        )
+        hub.ensure_started()
+        try:
+            # 1) 首帧应快速到达
+            await asyncio.sleep(0.03)
+            items = []
+            while not c1.queue.empty():
+                items.append(c1.queue.get_nowait())
+            q_items = [it for it in items if it.get("type") == "quotes"]
+            assert q_items and q_items[-1]["data"]["rows"][0]["last"] == 100.0
+            snap_after_first = snap_calls[0]
+
+            # 2) 短时间连续 3 笔成交：不得丢尾帧 103.5，且在 50ms 窗口后精准合并送达
+            for px in (101.0, 102.0, 103.5):
+                price_box[0] = px
+                snap_ver[0] += 1
+                hub.notify_dirty_threadsafe()
+                await asyncio.sleep(0.005)
+            await asyncio.sleep(0.08)
+            burst_items = []
+            while not c1.queue.empty():
+                burst_items.append(c1.queue.get_nowait())
+            q_burst = [it for it in burst_items if it.get("type") == "quotes"]
+            assert q_burst and q_burst[-1]["data"]["rows"][0]["last"] == 103.5
+            # snapshot 因 140ms 门限被延后，再等一个短周期应自动尾帧补发，绝不遗漏
+            assert snap_calls[0] == snap_after_first
+            await asyncio.sleep(0.14)
+            assert snap_calls[0] > snap_after_first
+        finally:
+            await hub.stop()
+
+    asyncio.run(scenario())
+
+
+def test_build_stock_push_unifies_with_desk_quotes_and_never_reverts(engine, fake):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from ibkr_engine.ib.fake import fake_daily_bars
+    from ibkr_engine.ib.protocol import Quote
+    from ibkr_engine.stock_detail import build_stock_detail, build_stock_push
+
+    et = ZoneInfo("America/New_York")
+    # 模拟美东 10:30 盘中：detail_feed SMART 流仍停在旧价 95.48，而全局 _quotes / session_marks 已收到逐笔新价 96.15
+    moment = datetime(2026, 12, 9, 10, 30, tzinfo=et)
+    engine.clock = SimpleNamespace(
+        now_et=lambda: moment,
+        now_utc=lambda: moment.astimezone(timezone.utc),
+        today_et=lambda: moment.date(),
+    )
+    fake._quotes = [Quote("NVDA", 1, 96.15, bid=96.14, ask=96.16, close=90.0, high=96.30, low=94.80, open=95.0, volume=500000)]
+    fake.session_marks = lambda: {"NVDA": {"_day": "2026-12-09", "rth": 96.15}}
+    fake.set_detail(
+        "NVDA",
+        bars=fake_daily_bars(90.0, days=30),
+        bars_fresh=True,
+        quote={"last": 95.48, "close": 90.0, "high": 95.90, "low": 94.90},
+        md_type=1,
+        chart_view="intraday",
+        chart_use_rth=0,
+        chart_bars=[
+            {
+                "date": "2026-12-09",
+                "time": "10:29",
+                "ts": "2026-12-09 10:29",
+                "open": 95.40,
+                "high": 95.55,
+                "low": 95.35,
+                "close": 95.48,
+                "volume": 1000,
+                "wap": 95.45,
+                "session": "rth",
+                "session_zh": "盘中",
+                "session_date": "2026-12-09",
+            }
+        ],
+        chart_fresh=True,
+    )
+    engine.start()
+
+    dq = engine.desk_quotes(extra_symbols=["NVDA"])
+    nvda_row = next(r for r in dq["rows"] if r["symbol"] == "NVDA")
+    assert nvda_row["last"] == pytest.approx(96.15)
+    assert int(dq["quote_ts"]) > 0
+
+    push_pkg = build_stock_push(engine, "NVDA", chart="intraday", use_rth=0)
+    assert push_pkg is not None
+    assert push_pkg["quote"]["last"] == pytest.approx(96.15)
+    assert push_pkg["chart"]["live_price"] == pytest.approx(96.15)
+    assert push_pkg["live_bar"]["close"] == pytest.approx(96.15)
+    assert push_pkg["quote"]["high"] == pytest.approx(96.30)
+    assert push_pkg["quote"]["low"] == pytest.approx(94.80)
+    assert int(push_pkg["quote"]["quote_ts"]) > int(dq["quote_ts"])
+
+    detail_pkg = build_stock_detail(engine, "NVDA", chart="intraday", use_rth=0)
+    assert detail_pkg["quote"]["last"] == pytest.approx(96.15)
+    assert detail_pkg["chart"]["live_price"] == pytest.approx(96.15)

@@ -701,6 +701,20 @@
     return true;
   }
 
+  function resolveLiveQuoteFor(el, chart) {
+    var sym = el && el._symbol ? normSym(el._symbol) : "";
+    var dtQ = (sym && typeof window !== "undefined" && window.DeskTable && DeskTable.getQuote) ? DeskTable.getQuote(sym) : null;
+    var locQ = el && el._liveQuote && (!el._liveQuote.symbol || el._liveQuote.symbol === sym) ? el._liveQuote : null;
+    var q = (dtQ && locQ) ? (Number(locQ.quote_ts || 0) > Number(dtQ.quote_ts || 0) ? locQ : dtQ) : (dtQ || locQ);
+    var px = q && q.last != null && isFinite(Number(q.last)) && Number(q.last) > 0 ? Number(q.last) : null;
+    var base = q && q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null;
+    if (px === null && chart && chart.live_price != null && isFinite(Number(chart.live_price)) && Number(chart.live_price) > 0) px = Number(chart.live_price);
+    if (px === null && el && el._fullBars && el._fullBars.length) {
+      for (var fi = el._fullBars.length - 1; fi >= 0; fi--) { var fc = Number(el._fullBars[fi] && el._fullBars[fi].close); if (isFinite(fc) && fc > 0) { px = fc; break; } }
+    }
+    return { price: px, base: base };
+  }
+
   function drawChart(el, bars, chart, box, isSubView) {
     if (!el || !bars || !bars.length || !window.StockDetail || !StockDetail.chartSvg) return false;
     var size = box || el._box || { w: el.clientWidth || 640, h: el.clientHeight || 280 };
@@ -751,7 +765,12 @@
       i0 = el._win.start || 0;
     }
     var yScale = typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1;
-    var renderBox = { w: size.w, h: size.h, yScale: yScale };
+    var fullTotal = el._fullBars && el._fullBars.length ? el._fullBars.length : bars.length;
+    var liveInfo = resolveLiveQuoteFor(el, chart || {});
+    var renderBox = { w: size.w, h: size.h, yScale: yScale, tailInView: !isSubView || (el._win ? el._win.end : fullTotal) >= fullTotal };
+    if (liveInfo.price !== null) renderBox.livePrice = liveInfo.price;
+    if (liveInfo.base !== null) renderBox.liveBase = liveInfo.base;
+    el._drawnLivePx = liveInfo.price;
     var trd = trading();
     if (isBig(el)) {
       renderBox.overlay = prefs.overlay;
@@ -882,8 +901,8 @@
       el._chart = null;
     }
     el.innerHTML = "";
-    el._bars = el._fullBars = el._win = el._winF = el._yRange = el._ordDragState = el._chartMeta = null;
-    el._hasWin = false; el._rightPad = 0; el._yScale = 1; el._lockedPadL = 0;
+    el._bars = el._fullBars = el._win = el._winF = el._yRange = el._ordDragState = el._chartMeta = el._liveQuote = null;
+    el._hasWin = false; el._rightPad = 0; el._yScale = 1; el._lockedPadL = 0; el._drawnLivePx = null;
     el._symbol = normSym(symbol); el._view = view; el._fixedBox = box || null; el._box = box || null;
     if (isBig(el)) {
       var tClr = trading(); if (tClr && tClr.clearOverlays) tClr.clearOverlays();
@@ -984,7 +1003,9 @@
   function redrawGridChart(sym, force) {
     var el = document.getElementById("gch-" + sym);
     if (!el || !el._bars || !window.StockDetail || !StockDetail.chartSvg) return false;
-    return syncChartSize(el, !!force);
+    var liveInfo = resolveLiveQuoteFor(el, el._chartMeta || {});
+    var pxChanged = liveInfo.price !== null && liveInfo.price !== el._drawnLivePx;
+    return syncChartSize(el, !!force || pxChanged);
   }
 
   function clearCrosshair(el) {
@@ -1548,35 +1569,39 @@
     drawChart(el, el._chartMeta.bars || el._bars || [], el._chartMeta, el._fixedBox || chartBox(el, el._box));
   }
 
+  function scheduleLiveRedraw(el, sym, view, rth) {
+    if (el._liveRaf) return;
+    var raf = typeof window !== "undefined" && window.requestAnimationFrame ? window.requestAnimationFrame : function (fn) { return setTimeout(fn, 16); };
+    el._liveRaf = raf(function () {
+      el._liveRaf = 0;
+      if (el.isConnected !== false && !(typeof document !== "undefined" && document.hidden) && el._symbol === sym && el._view === view && el._rth === rth) redrawZoomedChart(el);
+    });
+  }
+
   function ingestLiveQuote(symbol, q, sess) {
     var el = $("big-chart");
-    if (!el || el.isConnected === false || !symbol || !q) return false;
-    if (typeof document !== "undefined" && document.hidden) return false;
-    if (window._sTab && window._sTab !== "图表") return false;
+    if (!el || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (window._sTab && window._sTab !== "图表")) return false;
     var sym = normSym(symbol);
     if (!el._symbol || el._symbol !== sym) return false;
-    var extNow = !!(sess && sess.extended && !sess.closed) || !!(q.post || q.pre || q.night);
-    lastSessionExt = extNow;
+    lastSessionExt = !!(sess && sess.extended && !sess.closed) || !!(q.post || q.pre || q.night);
     syncRthTip(el);
-    if (!sess || sess.closed) return false;
-    if (!el._fullBars || !el._fullBars.length) return false;
-    if (el._ordDragState && el._ordDragState.active) return false;
-    var kind = String(sess.kind || "");
-    if (el._rth === 1 && kind && kind !== "rth") return false;
-    if (DAILY_VIEWS[el._view] && el._view !== "day") return false;
-    if (el._view === "day" && kind !== "rth") return false;
-    var rawPx = kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last;
-    var px = Number(rawPx);
-    if (!isFinite(px) || px <= 0) return false;
+    if (!el._fullBars || !el._fullBars.length || (el._ordDragState && el._ordDragState.active)) return false;
+    var kind = String((sess && sess.kind) || ""), view = el._view, rth = el._rth;
+    var px = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
+    if (isFinite(px) && px > 0) {
+      var prevLive = el._liveQuote, qTs = Number(q.quote_ts || 0), prevTs = (prevLive && Number(prevLive.quote_ts || 0)) || 0;
+      if (!(qTs > 0 && prevTs > 0 && qTs < prevTs)) {
+        var nextPrev = q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : (prevLive ? prevLive.prev : null);
+        var overlayChanged = !prevLive || prevLive.last !== px || prevLive.prev !== nextPrev || el._drawnLivePx !== px;
+        el._liveQuote = { symbol: sym, last: px, prev: nextPrev, quote_ts: qTs || prevTs };
+        if (overlayChanged) scheduleLiveRedraw(el, sym, view, rth);
+      }
+    }
+    if (!sess || sess.closed || (el._rth === 1 && kind && kind !== "rth") || (DAILY_VIEWS[view] && view !== "day") || (view === "day" && kind !== "rth") || !isFinite(px) || px <= 0) return false;
     var last = el._fullBars[el._fullBars.length - 1];
     if (!last) return false;
-    var tDate = String(sess.trade_date || "").slice(0, 10);
-    if (tDate) {
-      var bSdate = String(last.session_date || last.date || "").slice(0, 10);
-      if (bSdate && bSdate !== tDate && el._view !== "d5") return false;
-    }
-    var view = el._view;
-    var rth = el._rth;
+    var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String(last.session_date || last.date || "").slice(0, 10);
+    if (tDate && bSdate && bSdate !== tDate && view !== "d5") return false;
     var fp = sym + "|" + view + "|" + rth + "|" + barKey(last) + "|" + px.toFixed(4);
     if (el._lastLiveFp === fp && Number(last.close) === px) return false;
     el._lastLiveFp = fp;
@@ -1585,14 +1610,7 @@
     if (last.low == null || px < Number(last.low)) last.low = px;
     var ref = Number(last.ref || (el._chartMeta && el._chartMeta.prev_close) || 0);
     if (ref > 0) { last.chg = Number((px - ref).toFixed(4)); last.chg_pct = (px - ref) / ref; }
-    if (el._liveRaf) return true;
-    var raf = typeof window !== "undefined" && window.requestAnimationFrame ? window.requestAnimationFrame : function (fn) { return setTimeout(fn, 16); };
-    el._liveRaf = raf(function () {
-      el._liveRaf = 0;
-      if (el.isConnected === false || (typeof document !== "undefined" && document.hidden)) return;
-      if (el._symbol !== sym || el._view !== view || el._rth !== rth) return;
-      redrawZoomedChart(el);
-    });
+    scheduleLiveRedraw(el, sym, view, rth);
     return true;
   }
 
