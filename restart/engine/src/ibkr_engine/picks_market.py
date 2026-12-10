@@ -215,6 +215,8 @@ def classify_tape_direction(
             return "B"
         if price <= bid + 1e-9:
             return "S"
+        if bid < ask - 1e-9:
+            return "N"
     if prev_price is not None and prev_price > 0:
         if price > prev_price + 1e-9:
             return "B"

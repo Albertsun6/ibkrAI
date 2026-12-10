@@ -2095,8 +2095,7 @@ html.stock-simple #vStock .shead .spct { flex: none; }
 .td-vdesc { color: var(--c-text-2); font-size: var(--fs-detail); margin-top: 6px; line-height: 1.45; }
 .xhair-y { position: absolute; height: 0; border-top: 1px dashed var(--c-text-2); pointer-events: none; z-index: 4; opacity: .75; }
 .xhair-px, .xhair-pct, .xhair-tm { position: absolute; padding: 1px 6px; border-radius: var(--r-sm); background: var(--c-text); color: var(--c-bg); font-size: var(--fs-detail); font-weight: var(--fw-medium); line-height: 1.4; pointer-events: none; z-index: 5; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.xhair-px { left: 2px; transform: translateY(-50%); }
-.xhair-pct { right: 2px; transform: translateY(-50%); }
+.xhair-px { right: 2px; transform: translateY(-50%); }
 .xhair-tm { bottom: 2px; transform: translateX(-50%); }
 .pbar-zoom { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; padding-left: 8px; }
 .desk-app .pd.pz { padding: 0 8px; color: var(--c-text-2); }

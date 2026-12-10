@@ -157,6 +157,10 @@ function makeEl(id, tag) {
       if (sel === "svg.sd-chart") return this._svgNode || null;
       if (sel === ".cnav-track") return this._track || null;
       if (sel === "#cr-meta") return byId["cr-meta"] || null;
+      if (sel && sel[0] === ".") {
+        const cls = sel.slice(1);
+        return this.children.find((c) => c.className && c.className.split(/\s+/).indexOf(cls) >= 0) || null;
+      }
       return this.children.find((c) => c.className && sel.indexOf(c.className.split(" ")[0]) >= 0) || null;
     },
     querySelectorAll() { return []; },
@@ -450,6 +454,19 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   (docListeners.keydown || []).forEach((fn) => fn({ key: "ArrowRight", target: big, preventDefault() {} }));
   if (!(big._winF.end > beforeArrowEnd)) fail("方向键向右平移失败");
 
+  // 7.5) 右侧金额轴去百分比 + 实时重绘悬停十字与 OHLC 保活
+  if (Number(big._svgNode.getAttribute("data-padr") || 0) < 48) fail("右侧价格轴宽度不足");
+  big.dispatch("mousemove", { clientX: 300, clientY: 160 });
+  if (!big.children.some((c) => c.className === "xhair-px")) fail("悬停未生成右侧价格标签 .xhair-px");
+  if (big.children.some((c) => c.className === "xhair-pct")) fail("不应渲染百分比标签 .xhair-pct");
+  const hoverInfoBeforeRedraw = byId["s-info"].innerHTML;
+  big.children = [];
+  global.DeskChart.redrawZoomedChart(big);
+  if (!big.children.some((c) => c.className === "xhair-px")) fail("实时重绘后悬停价格标签消失");
+  if (byId["s-info"].innerHTML !== hoverInfoBeforeRedraw) fail("实时重绘后悬停柱 OHLC 被末根覆盖");
+  big.dispatch("mouseleave", {});
+  if (big._lastHoverClient !== null) fail("mouseleave 后未清理 _lastHoverClient");
+
   // 8) 中途切周期作废待定时间段
   const rangeBtn = makeEl("", "BUTTON");
   rangeBtn.setAttribute("data-range", "2y");
@@ -580,6 +597,10 @@ function makeEl(id, tag) {
     closest() { return null; },
     querySelector(sel) {
       if (sel === "svg.sd-chart") return this._svgNode || null;
+      if (sel && sel[0] === ".") {
+        const cls = sel.slice(1);
+        return this.children.find((c) => c.className && c.className.split(/\s+/).indexOf(cls) >= 0) || null;
+      }
       return this.children.find((c) => c.className && sel.indexOf(c.className.split(" ")[0]) >= 0) || null;
     },
     querySelectorAll() { return []; },

@@ -114,14 +114,81 @@
     return out;
   }
 
-  function ordersTabsHtml(rows, activeList, mode, archiveStatus, fillsCount, archiveSource) {
+  function ordersModeBarHtml(rows, mode, fillsCount) {
+    var curMode = mode === "archive" ? "archive" : (mode === "fills" ? "fills" : "active");
+    var activeCnt = Array.isArray(rows) ? rows.length : 0;
+    var activeBadge = ' <span class="pill-cnt num">' + esc(activeCnt) + "</span>";
+    var fillsBadge = typeof fillsCount === "number" ? ' <span class="pill-cnt num">' + esc(fillsCount) + "</span>" : "";
+    return '<button type="button" class="ord-mode-btn' + (curMode === "active" ? " on" : "") + '" data-ord-mode="active">' + esc(gT("order_lifecycle.tab_active", "活动委托")) + activeBadge + "</button>"
+      + '<button type="button" class="ord-mode-btn' + (curMode === "archive" ? " on" : "") + '" data-ord-mode="archive">' + esc(gT("order_lifecycle.tab_archive", "历史归档")) + "</button>"
+      + '<button type="button" class="ord-mode-btn' + (curMode === "fills" ? " on" : "") + '" data-ord-mode="fills">' + esc(gT("order_lifecycle.tab_fills", "成交明细")) + fillsBadge + "</button>";
+  }
+
+  function syncOrdersTopRow(isOrders, rows, mode, fillsCount) {
+    if (typeof document === "undefined" || !document.getElementById) return false;
+    var topSlot = document.getElementById("books-top-slot");
+    if (!topSlot || !topSlot.querySelector) return false;
+    var bar = document.getElementById("orders-mode-bar");
+    var cancelBtn = document.getElementById("books-global-cancel");
+    var curMode = mode === "archive" ? "archive" : (mode === "fills" ? "fills" : "active");
+    if (!isOrders) {
+      if (bar) bar.hidden = true;
+      if (cancelBtn) cancelBtn.hidden = true;
+      return false;
+    }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "orders-mode-bar";
+      bar.className = "ord-mode-bar";
+      bar.setAttribute("role", "tablist");
+      var ttl = document.getElementById("books-title");
+      if (ttl && ttl.insertAdjacentElement) ttl.insertAdjacentElement("afterend", bar);
+      else topSlot.appendChild(bar);
+    }
+    bar.hidden = false;
+    bar.innerHTML = ordersModeBarHtml(rows, curMode, fillsCount);
+    var tools = topSlot.querySelector(".tools");
+    if (tools) {
+      if (!cancelBtn) {
+        var cancelTip = "撤销当前 IBKR 账户全部活动委托（跨筛选条件与标的全部撤销，含 TWS 手工挂单）";
+        cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.id = "books-global-cancel";
+        cancelBtn.className = "pill pill-danger";
+        cancelBtn.setAttribute("data-global-cancel", "1");
+        cancelBtn.title = cancelTip;
+        cancelBtn.setAttribute("data-tip", cancelTip);
+        cancelBtn.textContent = gT("order_lifecycle.global_cancel_all", "全账户撤单");
+        if (tools.insertBefore && tools.firstChild) tools.insertBefore(cancelBtn, tools.firstChild);
+        else tools.appendChild(cancelBtn);
+      }
+      cancelBtn.hidden = curMode !== "active";
+    }
+    return true;
+  }
+
+  function amendCellHtml(row) {
+    var n = Number((row && row.amend_count) || 0);
+    if (n <= 0) return "0";
+    return '<button type="button" class="ord-amends ord-amends-btn num" data-order-history="1"'
+      + ' data-perm-id="' + esc(row.perm_id || 0) + '"'
+      + ' data-ib-order-id="' + esc(row.ib_order_id || 0) + '"'
+      + ' data-draft-id="' + esc(row.draft_id || "") + '"'
+      + ' data-symbol="' + esc(row.symbol || "") + '"'
+      + ' title="查看改单与变更历史">改 ' + esc(n) + "</button>";
+  }
+
+  function ordersTabsHtml(rows, activeList, mode, archiveStatus, fillsCount, archiveSource, opts) {
     var curMode = mode === "archive" ? "archive" : (mode === "fills" ? "fills" : "active");
     var sel = Array.isArray(activeList) ? activeList : [];
+    var split = !!(opts && opts.splitTopRow);
     var fillsBadge = typeof fillsCount === "number" ? ' <span class="pill-cnt num">' + esc(fillsCount) + "</span>" : "";
-    var modeSwitch = '<button type="button" class="pill' + (curMode === "active" ? " on" : "") + '" data-ord-mode="active">活动委托</button>'
+    var modeSwitch = split ? "" : (
+      '<button type="button" class="pill' + (curMode === "active" ? " on" : "") + '" data-ord-mode="active">活动委托</button>'
       + '<button type="button" class="pill' + (curMode === "archive" ? " on" : "") + '" data-ord-mode="archive">历史归档</button>'
       + '<button type="button" class="pill' + (curMode === "fills" ? " on" : "") + '" data-ord-mode="fills">成交明细' + fillsBadge + "</button>"
-      + '<span class="pill-sep"></span>';
+      + '<span class="pill-sep"></span>'
+    );
 
     if (curMode === "fills") {
       return modeSwitch
@@ -136,16 +203,27 @@
         var ttl = pair[2] ? ' title="' + esc(pair[2]) + '"' : "";
         return '<button type="button" class="pill' + (arcSt === pair[0] ? " on" : "") + '" data-ord-arch-st="' + esc(pair[0]) + '"' + ttl + ">" + esc(lbl) + "</button>";
       }).join("");
-      var srcPills = ARCHIVE_SOURCE_PILLS.map(function (pair) {
-        var lbl = pair[0] ? gSrc(pair[0], pair[1]) : gT("order_lifecycle.all_sources", pair[1]);
-        return '<button type="button" class="pill' + (arcSrc === pair[0] ? " on" : "") + '" data-ord-arch-src="' + esc(pair[0]) + '">' + esc(lbl) + "</button>";
-      }).join("");
+      var srcHtml = split
+        ? ('<select class="ord-src-sel" data-ord-arch-src-select="1" aria-label="来源筛选">'
+            + ARCHIVE_SOURCE_PILLS.map(function (pair) {
+                var lbl = pair[0] ? gSrc(pair[0], pair[1]) : gT("order_lifecycle.all_sources", pair[1]);
+                return '<option value="' + esc(pair[0]) + '"' + (arcSrc === pair[0] ? " selected" : "") + ">" + esc(lbl) + "</option>";
+              }).join("")
+            + "</select>")
+        : ARCHIVE_SOURCE_PILLS.map(function (pair) {
+            var lbl = pair[0] ? gSrc(pair[0], pair[1]) : gT("order_lifecycle.all_sources", pair[1]);
+            return '<button type="button" class="pill' + (arcSrc === pair[0] ? " on" : "") + '" data-ord-arch-src="' + esc(pair[0]) + '">' + esc(lbl) + "</button>";
+          }).join("");
       var csvBtn = '<button type="button" class="pill" data-ord-arch-csv="1">导出 CSV</button>';
-      return modeSwitch + arcPills + '<span class="pill-sep"></span>' + srcPills + '<span class="pill-sep"></span>' + csvBtn;
+      return modeSwitch + arcPills + '<span class="pill-sep"></span>' + srcHtml + '<span class="pill-sep"></span>' + csvBtn;
     }
 
     var counts = countsByStatus(rows);
-    var pills = STATUS_PILLS.map(function (pair) {
+    var pills = STATUS_PILLS.filter(function (pair) {
+      var k = pair[0];
+      if (!split || k === "all") return true;
+      return (counts[k] || 0) > 0 || sel.indexOf(k) >= 0;
+    }).map(function (pair) {
       var k = pair[0];
       var on = k === "all" ? sel.length === 0 : sel.indexOf(k) >= 0;
       var cnt = counts[k] || 0;
@@ -156,8 +234,10 @@
     }).join("");
 
     var cancelTip = "撤销当前 IBKR 账户全部活动委托（跨筛选条件与标的全部撤销，含 TWS 手工挂单）";
-    var globalBtn = '<span class="pill-sep"></span>'
-      + '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1" title="' + esc(cancelTip) + '" data-tip="' + esc(cancelTip) + '">' + esc(gT("order_lifecycle.global_cancel_all", "全账户撤单")) + "</button>";
+    var globalBtn = split ? "" : (
+      '<span class="pill-sep"></span>'
+      + '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1" title="' + esc(cancelTip) + '" data-tip="' + esc(cancelTip) + '">' + esc(gT("order_lifecycle.global_cancel_all", "全账户撤单")) + "</button>"
+    );
     return modeSwitch + pills + globalBtn;
   }
 
@@ -447,7 +527,7 @@
         + tifCell
         + stCell
         + srcCell
-        + '<td class="num">' + esc(Number(r.amend_count || 0)) + "</td>"
+        + '<td class="num">' + amendCellHtml(r) + "</td>"
         + '<td class="num">' + esc(fmtTimeShort(r.updated_at)) + "</td>"
         + "<td>" + btn + "</td>"
         + "</tr>";
@@ -710,11 +790,37 @@
       renderAllocBar(allPos, p.net_liquidation, cleanSym);
   }
 
+  function bindOrdersTopEvents(handlers) {
+    if (typeof document === "undefined" || !document.getElementById || !handlers) return;
+    var topSlot = document.getElementById("books-top-slot");
+    if (topSlot && !topSlot._ordTopBound) {
+      topSlot._ordTopBound = true;
+      topSlot.addEventListener("click", function (ev) {
+        if (!ev.target || !ev.target.closest) return;
+        if (ev.target.closest("[data-global-cancel]")) { handlers.onGlobalCancel(); return; }
+        var om = ev.target.closest("[data-ord-mode]");
+        if (om) handlers.onMode(om.getAttribute("data-ord-mode"));
+      });
+    }
+    var tabs = document.getElementById("books-tabs");
+    if (tabs && !tabs._ordSrcSelBound) {
+      tabs._ordSrcSelBound = true;
+      tabs.addEventListener("change", function (ev) {
+        var sel = ev.target && ev.target.closest ? ev.target.closest("[data-ord-arch-src-select]") : null;
+        if (sel) handlers.onArchiveSource(sel.value || "");
+      });
+    }
+  }
+
   window.DeskOrdersHelper = {
     loadStatusFilter: loadStatusFilter,
     saveStatusFilter: saveStatusFilter,
     filterOrderRows: filterOrderRows,
     countsByStatus: countsByStatus,
+    ordersModeBarHtml: ordersModeBarHtml,
+    syncOrdersTopRow: syncOrdersTopRow,
+    amendCellHtml: amendCellHtml,
+    bindOrdersTopEvents: bindOrdersTopEvents,
     ordersTabsHtml: ordersTabsHtml,
     fmtTimeShort: fmtTimeShort,
     openOrderHistoryDrawer: openOrderHistoryDrawer,

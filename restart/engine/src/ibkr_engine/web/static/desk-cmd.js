@@ -70,7 +70,7 @@
 
   var CMD_ACTIONS = [
     { id: "nav:positions", name: "持仓看板", hint: "#positions", kw: "positions 持仓 仓位", run: function () { location.hash = "positions"; } },
-    { id: "nav:orders", name: "订单与成交", hint: "#orders", kw: "orders 订单 挂单 成交 撤单", run: function () { location.hash = "orders"; } },
+    { id: "nav:orders", name: "挂单与成交", hint: "#orders", kw: "orders 订单 挂单 成交 撤单", run: function () { location.hash = "orders"; } },
     { id: "nav:picks", name: "选股列表", hint: "#picks", kw: "picks 选股 关注 自选", run: function () { location.hash = "picks"; } },
     { id: "nav:screener", name: "市场筛选器", hint: "#screener", kw: "screener 筛选 扫描", run: function () { location.hash = "screener"; } },
     { id: "nav:returns", name: "收益与分账报告", hint: "#returns", kw: "returns 收益 报告 分账 净值", run: function () { location.hash = "returns"; } },

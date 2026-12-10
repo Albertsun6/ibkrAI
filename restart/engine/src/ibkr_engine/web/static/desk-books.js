@@ -4,7 +4,7 @@
   "use strict";
 
   var SCOPES = { positions: "desk-positions", orders: "desk-orders" };
-  var TITLES = { positions: "持仓", orders: "订单" };
+  var TITLES = { positions: "持仓", orders: "挂单" };
   var MISSING = "--";
   var LOCKED_SYMBOLS = { IBKR: 1 };
 
@@ -1019,10 +1019,7 @@
         var txt = row.reject_reason || row.why_held || "";
         return txt ? '<span class="ord-note" title="' + esc(txt) + '">' + esc(txt) + "</span>" : MISSING;
       } },
-      { k: "amend", t: "改单", group: "状态与操作", w: 68, sort: function (row) { return Number(row.amend_count) || 0; }, html: function (row) {
-        var n = Number(row.amend_count || 0);
-        return n > 0 ? '<span class="ord-amends num">改 ' + esc(n) + "</span>" : "0";
-      } },
+      { k: "amend", t: "改单", group: "状态与操作", w: 68, sort: function (row) { return Number(row.amend_count) || 0; }, html: function (row) { return ordHelper() && ordHelper().amendCellHtml ? ordHelper().amendCellHtml(row) : (Number(row.amend_count || 0) > 0 ? '<span class="ord-amends num">改 ' + esc(row.amend_count) + "</span>" : "0"); } },
       { k: "updated", t: "更新时间", group: "状态与操作", w: 118, sort: function (row) { return row.updated_at || ""; }, html: function (row) {
         if (ordHelper() && ordHelper().fmtTimeShort) {
           return esc(ordHelper().fmtTimeShort(row.updated_at));
@@ -1043,7 +1040,7 @@
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w };
     }),
     presets: [
-      { id: "standard", label: "精简默认", columns: ["id", "symbol", "contract", "side", "otype", "qty", "limit", "tif", "status", "act"] },
+      { id: "standard", label: "精简默认", columns: ["id", "symbol", "contract", "side", "otype", "qty", "limit", "tif", "status", "amend", "act"] },
       { id: "detail", label: "执行全貌", columns: ["id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "tif", "cond", "status", "note", "updated", "act"] },
       { id: "compact", label: "极简视图", columns: ["id", "symbol", "side", "qty", "limit", "tif", "status", "act"] }
     ]
@@ -1277,20 +1274,16 @@
     var host = $("books-tabs");
     if (!host) return;
     if (openId === "orders") {
+      var ordRows = (lastSnap && lastSnap.open_orders) || readJson("books-orders");
       if (ordHelper()) {
-        host.innerHTML = ordHelper().ordersTabsHtml(
-          (lastSnap && lastSnap.open_orders) || readJson("books-orders"),
-          ordStatuses,
-          ordMode,
-          ordArchiveStatus,
-          fillsSource().length,
-          ordArchiveSource
-        );
+        var splitTop = ordHelper().syncOrdersTopRow ? ordHelper().syncOrdersTopRow(true, ordRows, ordMode, fillsSource().length) : false;
+        host.innerHTML = ordHelper().ordersTabsHtml(ordRows, ordStatuses, ordMode, ordArchiveStatus, fillsSource().length, ordArchiveSource, { splitTopRow: splitTop });
       } else {
         host.innerHTML = '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1">一键全撤</button>';
       }
       return;
     }
+    if (ordHelper() && ordHelper().syncOrdersTopRow) ordHelper().syncOrdersTopRow(false);
     if (openId !== "positions") { host.innerHTML = ""; return; }
     var seg = segment();
     var st = posTableState();
@@ -1487,8 +1480,7 @@
     if (side.style) side.style.width = booksSideW + "px";
     side.classList.add("on");
     if (split) split.hidden = false;
-    DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, buildPositionSeed(clean));
-    if (window.DeskInspector && DeskInspector.enterTicketForSymbol) DeskInspector.enterTicketForSymbol(clean, { force: true });
+    DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, buildPositionSeed(clean), { defaultMode: openId === "positions" ? "quote" : "ticket" });
     if (window.DeskCore && DeskCore.pushEsc) DeskCore.pushEsc("books-side", dismissBooksDetail);
     syncToolbar();
     syncLines();
@@ -1887,6 +1879,11 @@
       }
     }
 
+    if (ordHelper() && ordHelper().bindOrdersTopEvents) ordHelper().bindOrdersTopEvents({
+      onGlobalCancel: triggerGlobalCancel,
+      onMode: function (m) { if (openId !== "orders") return; ordMode = m === "archive" ? "archive" : (m === "fills" ? "fills" : "active"); var w = $("books-wrap"); if (w) w.scrollLeft = 0; if (ordMode === "archive") fetchArchiveRows(); else render(); },
+      onArchiveSource: function (src) { if (openId === "orders") { ordArchiveSource = src; fetchArchiveRows(); } }
+    });
     var tabs = $("books-tabs");
     if (tabs) tabs.addEventListener("click", function (event) {
       if (!event.target || !event.target.closest) return;

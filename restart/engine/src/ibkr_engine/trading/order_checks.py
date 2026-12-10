@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import math
 import threading
 from typing import Any
@@ -616,24 +617,42 @@ def patch_broker_open_order_after_amend(
 
     lock = getattr(inner, "_lock", None)
     orders_map = getattr(inner, "_orders", None)
+    deltas: list[tuple[Any, Any]] = []
     if isinstance(orders_map, dict):
         if lock is not None:
             with lock:
                 for k, v in list(orders_map.items()):
                     if _matches(v):
-                        orders_map[k] = _apply(v)
+                        prev_v = v if is_dataclass(v) else copy.copy(v)
+                        next_v = _apply(v)
+                        orders_map[k] = next_v
+                        deltas.append((prev_v, next_v))
                         patched = True
         else:
             for k, v in list(orders_map.items()):
                 if _matches(v):
-                    orders_map[k] = _apply(v)
+                    prev_v = v if is_dataclass(v) else copy.copy(v)
+                    next_v = _apply(v)
+                    orders_map[k] = next_v
+                    deltas.append((prev_v, next_v))
                     patched = True
     raw_list = getattr(inner, "_open_orders", None)
     if isinstance(raw_list, list):
         for idx, v in enumerate(raw_list):
             if _matches(v):
-                raw_list[idx] = _apply(v)
+                prev_v = v if is_dataclass(v) else copy.copy(v)
+                next_v = _apply(v)
+                raw_list[idx] = next_v
+                deltas.append((prev_v, next_v))
                 patched = True
+
+    obs = getattr(inner, "_order_observer", None)
+    if deltas and callable(obs):
+        for prev_v, next_v in deltas:
+            try:
+                obs("delta", prev_v, next_v, False)
+            except Exception:
+                pass
 
     req_open = getattr(broker, "request_open_orders", None)
     if callable(req_open):

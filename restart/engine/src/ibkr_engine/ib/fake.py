@@ -313,6 +313,7 @@ class FakeBroker:
             "bids": [],
             "asks": [],
             "ticks": ticks,
+            "flow": None,
         }
 
     def session_marks(self) -> dict:

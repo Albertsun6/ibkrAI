@@ -310,8 +310,24 @@ class IbapiBookTapeMixin:
     def book_view(self, symbol: str = "") -> dict[str, Any]:
         want = str(symbol or self._book_symbol or "").strip().upper()
         with self._lock:
+            flow_map = getattr(self, "_book_flow_stats", None) or {}
+            target_sym = want or self._book_symbol
+            raw_flow = flow_map.get(target_sym) if target_sym else None
+            flow_copy = (
+                {
+                    "day": raw_flow["day"],
+                    "buy_amt": round(float(raw_flow["buy_amt"]), 2),
+                    "sell_amt": round(float(raw_flow["sell_amt"]), 2),
+                    "neu_amt": round(float(raw_flow["neu_amt"]), 2),
+                    "count": int(raw_flow["count"]),
+                    "since": str(raw_flow.get("since") or ""),
+                    "has_gap": bool(raw_flow.get("has_gap", False)),
+                }
+                if isinstance(raw_flow, dict) and int(raw_flow.get("count") or 0) > 0
+                else None
+            )
             if want and want != self._book_symbol:
-                return {"available": False, "reason": "", "bids": [], "asks": [], "ticks": [], "pending": False}
+                return {"available": False, "reason": "", "bids": [], "asks": [], "ticks": [], "pending": False, "flow": flow_copy}
             return {
                 "symbol": self._book_symbol,
                 "available": bool(self._book_available and (self._book_bids or self._book_asks or self._book_ticks)),
@@ -320,6 +336,7 @@ class IbapiBookTapeMixin:
                 "bids": list(self._book_bids),
                 "asks": list(self._book_asks),
                 "ticks": list(self._book_ticks),
+                "flow": flow_copy,
             }
 
     def _effective_mkt_line_cap_locked(self, now: float | None = None) -> int:
@@ -563,6 +580,11 @@ class IbapiBookTapeMixin:
             self._cancel_depth(now)
             with self._lock:
                 req_id = self._book_tape_req
+                prev_sym = self._book_tape_reqs.get(int(req_id))[1] if (req_id is not None and int(req_id) in self._book_tape_reqs) else ""
+                if prev_sym:
+                    flow_map = getattr(self, "_book_flow_stats", None)
+                    if isinstance(flow_map, dict) and prev_sym in flow_map and int(flow_map[prev_sym].get("count") or 0) > 0:
+                        flow_map[prev_sym]["paused"] = True
                 self._book_tape_gen += 1
                 self._book_tape_req = None
                 self._book_ticks = []
@@ -613,6 +635,54 @@ class IbapiBookTapeMixin:
             n /= 1000.0
         return int(n) if n > 0 else 0
 
+    def _accumulate_tape_flow_locked(self, symbol: str, item: dict[str, Any]) -> None:
+        if not symbol or not item.get("regular", False):
+            return
+        px = float(item.get("px") or 0.0)
+        q = float(item.get("q") or 0.0)
+        day = str(item.get("day") or "")
+        if px <= 0.0 or q <= 0.0 or not day:
+            return
+        flow_map = getattr(self, "_book_flow_stats", None)
+        if flow_map is None:
+            flow_map = {}
+            self._book_flow_stats = flow_map
+        rec = flow_map.get(symbol)
+        if rec is None or rec.get("day") != day:
+            if len(flow_map) >= 64 and symbol not in flow_map:
+                oldest = next(iter(flow_map))
+                flow_map.pop(oldest, None)
+            rec = {
+                "day": day,
+                "buy_amt": 0.0,
+                "sell_amt": 0.0,
+                "neu_amt": 0.0,
+                "count": 0,
+                "since": str(item.get("t") or ""),
+                "last_ts": 0,
+                "has_gap": False,
+                "paused": False,
+            }
+            flow_map[symbol] = rec
+        elif rec.get("paused"):
+            rec["has_gap"] = True
+            rec["paused"] = False
+        clock = str(item.get("t") or "")
+        if clock and (not rec["since"] or clock < rec["since"]):
+            rec["since"] = clock
+        ts_sec = int(item.get("ts") or 0)
+        if ts_sec > int(rec.get("last_ts") or 0):
+            rec["last_ts"] = ts_sec
+        amt = px * q
+        d = str(item.get("dir") or "N").upper()
+        if d == "B":
+            rec["buy_amt"] += amt
+        elif d == "S":
+            rec["sell_amt"] += amt
+        else:
+            rec["neu_amt"] += amt
+        rec["count"] += 1
+
     def _tape_realtime_and_bbo_locked(self, symbol: str) -> tuple[bool, float, float, bool]:
         quote = self._quotes.get(symbol)
         if quote is not None:
@@ -620,11 +690,13 @@ class IbapiBookTapeMixin:
             realtime = (not bool(getattr(quote, "delayed", False))) and (md_type == MKT_DATA_LIVE)
             if not realtime:
                 return False, 0.0, 0.0, False
-            ts = getattr(quote, "ts", None)
+            bbo_map = getattr(self, "_bbo_ts", None)
+            bbo_ts = bbo_map.get(symbol) if isinstance(bbo_map, dict) else None
+            ts = bbo_ts if isinstance(bbo_ts, datetime) else getattr(quote, "ts", None)
             fresh = False
             if isinstance(ts, datetime):
                 moment = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
-                fresh = abs((datetime.now(timezone.utc) - moment).total_seconds()) < 1.0
+                fresh = abs((datetime.now(timezone.utc) - moment).total_seconds()) < 15.0
             return True, float(getattr(quote, "bid", 0.0) or 0.0), float(getattr(quote, "ask", 0.0) or 0.0), fresh
         return int(self._mkt_data_type) == MKT_DATA_LIVE, 0.0, 0.0, False
 
@@ -695,8 +767,15 @@ class IbapiBookTapeMixin:
                     else:
                         d = "N"
                     item["dir"] = d
+                flow_map = getattr(self, "_book_flow_stats", None)
+                prev_rec = flow_map.get(sym) if isinstance(flow_map, dict) else None
+                prev_day = str(prev_rec.get("day") or "") if isinstance(prev_rec, dict) else ""
+                prev_last_ts = int(prev_rec.get("last_ts") or 0) if isinstance(prev_rec, dict) and int(prev_rec.get("count") or 0) > 0 else 0
                 for item in parsed:
                     self._book_ticks.insert(0, item)
+                    if prev_last_ts > 0 and str(item.get("day") or "") == prev_day and int(item.get("ts") or 0) <= prev_last_ts:
+                        continue
+                    self._accumulate_tape_flow_locked(sym, item)
                 del self._book_ticks[60:]
                 if self._book_ticks:
                     self._book_available = True
@@ -795,22 +874,21 @@ class IbapiBookTapeMixin:
                     if regular
                     else "N"
                 )
-                self._book_ticks.insert(
-                    0,
-                    {
-                        "day": day,
-                        "t": text,
-                        "ts": ts_sec,
-                        "px": price,
-                        "q": size,
-                        "ex": exchange,
-                        "dir": direction,
-                        "regular": regular,
-                        "unreported": unreported,
-                        "past_limit": past_limit,
-                        "cond": special,
-                    },
-                )
+                tick_item = {
+                    "day": day,
+                    "t": text,
+                    "ts": ts_sec,
+                    "px": price,
+                    "q": size,
+                    "ex": exchange,
+                    "dir": direction,
+                    "regular": regular,
+                    "unreported": unreported,
+                    "past_limit": past_limit,
+                    "cond": special,
+                }
+                self._book_ticks.insert(0, tick_item)
+                self._accumulate_tape_flow_locked(sym, tick_item)
                 del self._book_ticks[60:]
                 self._book_available = True
                 self._book_reason = ""
