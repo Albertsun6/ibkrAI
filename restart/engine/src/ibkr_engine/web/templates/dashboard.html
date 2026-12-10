@@ -162,7 +162,11 @@
             <div class="stabs" id="s-tabs"></div>
             <div class="spane" id="s-pane">
               <div class="squote" id="s-core"></div>
-              <div class="ctools" id="s-ctools"></div>
+              <div class="cbar" id="s-cbar">
+                <div class="pbar" id="s-periods"></div>
+                <div class="ctools" id="s-ctools"></div>
+              </div>
+              <div class="c-rth-tip" id="s-rth-tip" hidden></div>
               <div class="sinfo" id="s-info"></div>
               <div class="bigchart-wrap" id="big-chart-wrap">
                 <div class="bigchart" id="big-chart" tabindex="0"></div>
@@ -170,8 +174,7 @@
                 <div class="c-measure-tip" id="c-measure-tip" hidden></div>
               </div>
               <div class="cnav" id="s-nav" hidden></div>
-              <div class="crange" id="s-rangebar"></div>
-              <div class="pbar" id="s-periods"></div>
+              <div class="crange" id="s-rangebar" hidden></div>
             </div>
             <div class="btabs" id="b-tabs"></div>
             <div class="bpanel" id="b-panel"></div>
@@ -835,15 +838,17 @@
               <button type="button" class="ai-hbtn" id="ai-hist-btn" title="历史会话">历史 ▾</button>
               <div class="ai-hist-menu" id="ai-hist-menu" hidden></div>
             </div>
+            <button type="button" class="ai-hbtn" id="ai-prompts-btn" title="常用投研、跳页与下单指令库（输入框敲 / 亦可唤起）">指令库 ▾</button>
           </div>
           <div class="ai-hact">
+            <button type="button" class="ai-hbtn" id="ai-tts-btn" title="自动朗读：开启后每轮 AI 回复完成自动合成自然女声并播报">🔈 自动读</button>
             <button type="button" class="ai-hbtn" id="ai-new" title="开启新对话">新对话</button>
             <button type="button" class="ai-hbtn" id="ai-wide" title="切换宽阅视图">⤢ 宽阅</button>
             <button type="button" class="ai-hbtn" id="ai-collapse" title="收起结果卡 (Esc)">▾</button>
             <button type="button" class="lg-wclose" id="ai-close" title="隐藏命令胶囊 (Cmd+J)">×</button>
           </div>
         </div>
-        <div class="ai-quick" id="ai-quick"></div>
+        <div class="ai-prompts-panel" id="ai-prompts-panel" hidden></div>
         <div class="ai-b" id="ai-log"></div>
       </div>
       <div class="ai-dock" id="ai-dock">
@@ -951,6 +956,7 @@
   <script src="/static/ledger.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-tts.js?v={{ asset_v() }}"></script>
+  <script src="/static/ai-prompts.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
   <script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-logos.js?v={{ asset_v() }}"></script>

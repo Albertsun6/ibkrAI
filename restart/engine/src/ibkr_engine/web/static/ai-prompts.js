@@ -1,0 +1,243 @@
+/* 合天 AI 副驾「指令库」收纳抽屉（消费后端 ai_prompt_catalog 单一真源，支持分类过滤、/ 唤起与 send/fill 双模式）。 */
+(function (root) {
+  "use strict";
+
+  var DEFAULT_CATEGORIES = [
+    { id: "all", label: "推荐" },
+    { id: "stock", label: "个股·期权" },
+    { id: "order", label: "下单·改撤" },
+    { id: "acct", label: "账户·风控" },
+    { id: "ledger", label: "复盘·秒切" },
+  ];
+
+  var DEFAULT_ITEMS = [
+    { id: "t0_quote", category: "stock", template: "{SYM} 现在的价格是多少？", action_mode: "send", capability_type: "tier0", capability_id: "quote", badge: "0ms 秒查" },
+    { id: "tool_stock_board", category: "stock", template: "分析 {SYM} 今日 σ 波动带与支撑阻力阶梯", action_mode: "send", capability_type: "tool", capability_id: "stock_decision_board", badge: "决策看板" },
+    { id: "tool_option_range", category: "stock", template: "假设 {SYM} 今日低点 115 高点 125，算净收益最高的 Call/Put", action_mode: "fill", capability_type: "tool", capability_id: "option_range_strategy", badge: "区间测算" },
+    { id: "act_order_preview", category: "order", template: "限价 118 买入 100 股 {SYM}", action_mode: "fill", capability_type: "tool", capability_id: "prepare_order_preview", badge: "下单预览" },
+    { id: "tool_account_overview", category: "acct", template: "盘点账户净值、保证金安全垫与当前持仓", action_mode: "send", capability_type: "tool", capability_id: "account_overview", badge: "账户总览" },
+    { id: "tool_pnl_pairings", category: "ledger", template: "复盘近一周盈亏报告与待核对配对缺口", action_mode: "send", capability_type: "tool", capability_id: "pnl_and_pairings", badge: "盈亏配对" },
+    { id: "t0_nav", category: "ledger", template: "打开 {SYM} 页面", action_mode: "send", capability_type: "tier0", capability_id: "nav", badge: "0ms 秒切" },
+  ];
+
+  var categories = DEFAULT_CATEGORIES.slice();
+  var items = DEFAULT_ITEMS.slice();
+  var activeCat = "all";
+  var searchText = "";
+  var opened = false;
+  var hooks = {
+    getContext: function () { return { page: "", symbol: "" }; },
+    onSend: function () {},
+    onFill: function () {},
+    onShowSheet: function () {},
+  };
+
+  function $(id) {
+    return typeof document !== "undefined" ? document.getElementById(id) : null;
+  }
+
+  function esc(v) {
+    if (root.DeskCore && root.DeskCore.esc) return root.DeskCore.esc(v);
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (ch) {
+      return ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : ch === '"' ? "&quot;" : "&#39;";
+    });
+  }
+
+  function currentSymbol() {
+    var ctx = (hooks.getContext && hooks.getContext()) || {};
+    var sym = String(ctx.symbol || "").trim().toUpperCase();
+    return sym || "NVDA";
+  }
+
+  function resolveTemplate(tpl) {
+    return String(tpl || "").replace(/\{SYM\}/g, currentSymbol());
+  }
+
+  function syncBtn() {
+    var btn = $("ai-prompts-btn");
+    if (!btn) return;
+    if (btn.classList) btn.classList.toggle("is-on", opened);
+    btn.textContent = opened ? "指令库 ▴" : "指令库 ▾";
+    if (btn.setAttribute) btn.setAttribute("aria-expanded", opened ? "true" : "false");
+  }
+
+  function filteredItems() {
+    var ctx = (hooks.getContext && hooks.getContext()) || {};
+    var hasSym = !!String(ctx.symbol || "").trim();
+    var q = String(searchText || "").replace(/^\/+/, "").trim().toLowerCase();
+    var out = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it || !it.template) continue;
+      if (activeCat !== "all" && it.category !== activeCat) continue;
+      var text = resolveTemplate(it.template);
+      if (q) {
+        var hay = (text + " " + (it.badge || "") + " " + (it.capability_id || "")).toLowerCase();
+        if (hay.indexOf(q) < 0) continue;
+      }
+      out.push({ item: it, text: text });
+    }
+    if (activeCat === "all" && !q) {
+      var prio = hasSym ? { stock: 0, order: 1, acct: 2, ledger: 3 } : { acct: 0, ledger: 1, stock: 2, order: 3 };
+      out.sort(function (a, b) {
+        var pa = prio[a.item.category] != null ? prio[a.item.category] : 9;
+        var pb = prio[b.item.category] != null ? prio[b.item.category] : 9;
+        return pa - pb;
+      });
+    }
+    return out;
+  }
+
+  function render() {
+    var panel = $("ai-prompts-panel");
+    if (!panel) return;
+    panel.hidden = !opened;
+    syncBtn();
+    if (!opened) return;
+
+    var tabsHtml = categories.map(function (c) {
+      var cls = "ai-ptab" + (c.id === activeCat ? " on" : "");
+      return '<button type="button" class="' + cls + '" data-ai-pcat="' + esc(c.id) + '">' + esc(c.label) + "</button>";
+    }).join("");
+
+    var rows = filteredItems();
+    var listHtml = rows.length
+      ? rows.map(function (row) {
+          var it = row.item;
+          var mode = it.action_mode === "fill" ? "fill" : "send";
+          var actTxt = mode === "fill" ? "填入 ✎" : "直发 ↵";
+          return (
+            '<button type="button" class="ai-prow" data-ai-pmode="' + esc(mode) + '" data-ai-ptext="' + esc(row.text) + '" data-ai-pcap="' + esc(it.capability_id || "") + '">' +
+              '<span class="ai-ptext">' + esc(row.text) + "</span>" +
+              '<span class="ai-pmeta">' +
+                (it.badge ? '<span class="ai-pbadge">' + esc(it.badge) + "</span>" : "") +
+                '<span class="ai-pact' + (mode === "fill" ? " is-fill" : "") + '">' + esc(actTxt) + "</span>" +
+              "</span>" +
+            "</button>"
+          );
+        }).join("")
+      : '<div class="ai-pempty">无匹配指令</div>';
+
+    panel.innerHTML =
+      '<div class="ai-pbar">' +
+        '<div class="ai-ptabs">' + tabsHtml + "</div>" +
+        '<input type="text" class="ai-psearch" id="ai-prompts-q" value="' + esc(searchText) + '" placeholder="筛选" autocomplete="off" spellcheck="false">' +
+      "</div>" +
+      '<div class="ai-plist">' + listHtml + "</div>";
+  }
+
+  function toggle(force) {
+    var next = force == null ? !opened : !!force;
+    opened = next;
+    if (opened && hooks.onShowSheet) hooks.onShowSheet(true);
+    if (!opened) searchText = "";
+    render();
+    if (opened && root.DeskCore && root.DeskCore.pushEsc) {
+      root.DeskCore.pushEsc("ai-prompts", function () { toggle(false); });
+    } else if (!opened && root.DeskCore && root.DeskCore.popEsc) {
+      root.DeskCore.popEsc("ai-prompts");
+    }
+    return opened;
+  }
+
+  function setCatalog(payload) {
+    if (!payload || typeof payload !== "object") return;
+    if (Array.isArray(payload.categories) && payload.categories.length) {
+      categories = payload.categories.slice();
+    }
+    if (Array.isArray(payload.items) && payload.items.length) {
+      items = payload.items.slice();
+    }
+    if (opened) render();
+  }
+
+  function handleComposerInput(val) {
+    var s = String(val || "");
+    if (s.charAt(0) === "/") {
+      searchText = s.slice(1);
+      if (!opened) toggle(true);
+      else render();
+      return true;
+    }
+    if (opened && searchText) {
+      searchText = "";
+      render();
+    }
+    return false;
+  }
+
+  function handlePanelClick(target) {
+    if (!target || !target.closest) return false;
+    var catBtn = target.closest("[data-ai-pcat]");
+    if (catBtn) {
+      activeCat = catBtn.getAttribute("data-ai-pcat") || "all";
+      render();
+      return true;
+    }
+    var row = target.closest("[data-ai-ptext]");
+    if (row) {
+      var mode = row.getAttribute("data-ai-pmode") || "send";
+      var text = row.getAttribute("data-ai-ptext") || "";
+      toggle(false);
+      if (mode === "fill") {
+        if (hooks.onFill) hooks.onFill(text);
+      } else {
+        if (hooks.onSend) hooks.onSend(text);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function handlePanelInput(target) {
+    if (!target || target.id !== "ai-prompts-q") return false;
+    searchText = String(target.value || "");
+    var panel = $("ai-prompts-panel");
+    var listEl = panel ? panel.querySelector(".ai-plist") : null;
+    if (!listEl) {
+      render();
+      return true;
+    }
+    var rows = filteredItems();
+    listEl.innerHTML = rows.length
+      ? rows.map(function (row) {
+          var it = row.item;
+          var mode = it.action_mode === "fill" ? "fill" : "send";
+          var actTxt = mode === "fill" ? "填入 ✎" : "直发 ↵";
+          return (
+            '<button type="button" class="ai-prow" data-ai-pmode="' + esc(mode) + '" data-ai-ptext="' + esc(row.text) + '" data-ai-pcap="' + esc(it.capability_id || "") + '">' +
+              '<span class="ai-ptext">' + esc(row.text) + "</span>" +
+              '<span class="ai-pmeta">' +
+                (it.badge ? '<span class="ai-pbadge">' + esc(it.badge) + "</span>" : "") +
+                '<span class="ai-pact' + (mode === "fill" ? " is-fill" : "") + '">' + esc(actTxt) + "</span>" +
+              "</span>" +
+            "</button>"
+          );
+        }).join("")
+      : '<div class="ai-pempty">无匹配指令</div>';
+    return true;
+  }
+
+  function init(opts) {
+    if (opts && typeof opts === "object") {
+      if (typeof opts.getContext === "function") hooks.getContext = opts.getContext;
+      if (typeof opts.onSend === "function") hooks.onSend = opts.onSend;
+      if (typeof opts.onFill === "function") hooks.onFill = opts.onFill;
+      if (typeof opts.onShowSheet === "function") hooks.onShowSheet = opts.onShowSheet;
+    }
+    syncBtn();
+  }
+
+  root.DeskAIPrompts = {
+    init: init,
+    setCatalog: setCatalog,
+    toggle: toggle,
+    close: function () { return toggle(false); },
+    isOpen: function () { return !!opened; },
+    render: render,
+    handleComposerInput: handleComposerInput,
+    handlePanelClick: handlePanelClick,
+    handlePanelInput: handlePanelInput,
+    getItems: function () { return items.slice(); },
+  };
+})(typeof window !== "undefined" ? window : globalThis);

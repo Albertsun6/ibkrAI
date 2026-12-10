@@ -26,6 +26,7 @@ from ibkr_engine.stock_detail import normalize_symbol
 from ibkr_engine.voice_order.parser import _COMMON_ZH
 
 _MAX_TIER0_LEN = 36
+TIER0_KINDS: tuple[str, ...] = ("nav", "quote", "account", "alarms", "picks_rank")
 
 # 明确排除的导航页（涉及下单与草稿确认台绝不走零模型快跳，留给模型安全确认流程）
 _FORBIDDEN_NAV_PAGES = frozenset({"place", "drafts", "ai-drafts"})

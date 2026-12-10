@@ -29,7 +29,7 @@ GEMINI_TTS_MODELS: tuple[str, ...] = ("gemini-3.8-flash-lite-tts", "gemini-3.8-f
 DEFAULT_GEMINI_TTS_VOICE = "Aoede"
 DEFAULT_EDGE_TTS_VOICE = "zh-CN-XiaoxiaoNeural"
 MAX_TTS_CHARS = 360
-_CACHE_MAX_ITEMS = 24
+_CACHE_MAX_ITEMS = 48
 _CACHE_MAX_ITEM_BYTES = 1_500_000
 _TTS_CACHE: OrderedDict[tuple[str, str], tuple[bytes, str, str, str]] = OrderedDict()
 
@@ -266,8 +266,11 @@ async def synthesize_female_tts(
         return {"ok": False, "fallback": "browser", "error": "神经语音合成暂不可用"}
 
     audio_bytes = res["audio"]
+    actual_voice = str(res.get("voice") or eff_voice).strip() or eff_voice
     if len(audio_bytes) <= _CACHE_MAX_ITEM_BYTES:
-        _TTS_CACHE[cache_key] = (audio_bytes, res["mime_type"], res["provider"], res["voice"])
+        # 仅按实际合成音色入缓存：主音色 Aoede 临时故障回退晓晓时，绝不污染 Aoede 主键
+        write_key = (actual_voice, clean)
+        _TTS_CACHE[write_key] = (audio_bytes, res["mime_type"], res["provider"], actual_voice)
         while len(_TTS_CACHE) > _CACHE_MAX_ITEMS:
             _TTS_CACHE.popitem(last=False)
     return res
