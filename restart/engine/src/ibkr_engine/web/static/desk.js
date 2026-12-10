@@ -5,7 +5,7 @@
 
   var METRIC_KEYS = ["pb", "dy", "r5", "r10", "r6m", "ytd", "industry", "pe", "eps", "mcap", "shares", "high52", "low52", "bps", "avg_vol", "sector", "hq", "ceo", "grp", "liq_score", "adv_usd", "spread_pct", "spread_src", "adr20", "atr20", "rvol", "rs", "iv", "iv_rank", "iv_pct"];
   var REPORTS = { reports: 1, returns: 1, risk: 1, pacing: 1, status: 1, help: 1 };
-  var PERIODS = [["intraday", "分时"], ["d5", "5 日"], ["day", "日 K"], ["week", "周 K"], ["month", "月 K"], ["quarter", "季 K"], ["year", "年 K"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["30min", "30 分"], ["60min", "1 小时"]];
+  var PERIODS = (typeof window !== "undefined" && window.DeskChartConfig && window.DeskChartConfig.ALL_PERIODS) || [["intraday", "分时"], ["d5", "5 日"], ["day", "日 K"], ["week", "周 K"], ["month", "月 K"], ["quarter", "季 K"], ["year", "年 K"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["30min", "30 分"], ["60min", "1 小时"]];
   var PD = typeof window !== "undefined" ? window.DeskPicksData : null;
   var COLS = PD ? PD.COLS : [];
   var PICKS_SCHEMA = PD ? PD.PICKS_SCHEMA : { columns: [], presets: [] };
@@ -22,9 +22,9 @@
   var gridPage = 0;
   var gridCells = loadJSON("desk.gCells", null);
   var gridSrc = loadJSON("desk.gSrc", null);
-  var GRID_PERIODS = [["day", "日 K"], ["week", "周 K"], ["month", "月 K"], ["quarter", "季 K"], ["year", "年 K"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["30min", "30 分"], ["60min", "1 小时"]];
-  var gridPeriod = loadJSON("desk.gPeriod", "day");
-  if (!GRID_PERIODS.some(function (pair) { return pair[0] === gridPeriod; })) gridPeriod = "day";
+  var _initChartPeriod = (typeof window !== "undefined" && window.DeskChartConfig && window.DeskChartConfig.getPeriod) ? window.DeskChartConfig.getPeriod() : loadJSON("desk.gPeriod", "intraday");
+  if (!PERIODS.some(function (pair) { return pair[0] === _initChartPeriod; })) _initChartPeriod = "intraday";
+  var gridPeriod = _initChartPeriod;
   var watch = loadJSON("desk.watch", null);
   if (!watch || !watch.length) watch = (boot.watch || []).slice();
   else (boot.manual_watch || []).forEach(function (sym) {
@@ -50,7 +50,7 @@
   var suggList = [];
   var bTab = "";
   var dTab = "行情";
-  var sPeriod = "intraday";
+  var sPeriod = _initChartPeriod;
   var indicesOn = false;
   var quoteTimer = null;
   var group = window.__DESK_TEST ? "全部" : "关注";
@@ -267,7 +267,7 @@
       getAnalysisCtrl: function () { return analysisCtrl; }, setAnalysisCtrl: function (v) { analysisCtrl = v; },
       getStockSimple: function () { return stockSimple; }, getStockSideHidden: function () { return stockSideHidden; },
       setStockSideHidden: function (v) { stockSideHidden = !!v; }, getStockDetailW: function () { return stockDetailW; },
-      getSPeriod: function () { return sPeriod; }, setSPeriod: function (v) { sPeriod = v; },
+      getSPeriod: function () { return sPeriod; }, setSPeriod: function (v) { sPeriod = gridPeriod = v; if (window.DeskChartConfig) DeskChartConfig.setPeriod(v); else saveJSON("desk.gPeriod", v); },
       getActiveStockScope: function () { return activeStockScope; }, setActiveStockScope: function (v) { activeStockScope = v; },
       getListScope: function () { return listScope; }, setListScope: function (v) { listScope = v; },
       getViewKey: function () { return viewKey; }, setViewKey: function (v) { viewKey = v; },
@@ -1056,7 +1056,7 @@
         if (!span) return;
         span.textContent = quote.last == null ? "--" : fmtNum(quote.last, 2) + " (" + fmtPct(quote.pct) + ")";
         span.className = "num " + priceTone(quote);
-        redrawGridChart(sym);
+        redrawGridChart(sym, false, quote, quoteSession);
       });
     }
     var sym = stockSymbol();
@@ -1075,7 +1075,7 @@
   function redrawZoomedChart(el) { return window.DeskChart ? DeskChart.redrawZoomedChart(el) : false; }
   function drawChart(el, bars, chart, box, isSubView) { return window.DeskChart ? DeskChart.drawChart(el, bars, chart, box, isSubView) : false; }
   function loadChart(symbol, view, el, sc, box) { if (window.DeskChart) DeskChart.loadChart(symbol, view, el, sc, box, applyStockDetailData); }
-  function redrawGridChart(sym) { if (window.DeskChart) DeskChart.redrawGridChart(sym); }
+  function redrawGridChart(sym, force, q, sess) { if (window.DeskChart) DeskChart.redrawGridChart(sym, force, q, sess); }
   function clearCrosshair(el) { if (window.DeskChart) DeskChart.clearCrosshair(el); }
 
   function renderStock(sym) { if (window.DeskStockView) DeskStockView.renderStock(sym, deskBridge()); }
@@ -1358,7 +1358,7 @@
       },
       stepGridPage: function (d) { gridPage = Math.max(0, gridPage + d); renderGrid(); syncPresence(); },
       replaceGridCell: replaceGridCell, clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
-      bindGridDrag: bindGridDrag, getSPeriod: function () { return sPeriod; }, setSPeriod: function (p) { sPeriod = p; },
+      bindGridDrag: bindGridDrag, getSPeriod: function () { return sPeriod; }, setSPeriod: function (p) { sPeriod = gridPeriod = p; if (window.DeskChartConfig) DeskChartConfig.setPeriod(p); else saveJSON("desk.gPeriod", p); },
       renderStock: renderStock, zoomChart: zoomChart, resetChartZoom: resetChartZoom, toggleFollowSymbol: toggleFollowSymbol,
       getDTab: function () { return dTab; }, setDTab: function (t) { dTab = t; },
       activeDetailRow: function () {
@@ -1384,7 +1384,7 @@
           : setTimeout(function () { showTip(el); }, 150);
       },
       onTooltipDown: hideTip, syncChrome: syncChrome, toggleWatch: toggleWatch,
-      setGridPeriod: function (gp) { gridPeriod = gp; saveJSON("desk.gPeriod", gridPeriod); renderGrid(); },
+      getGridPeriod: function () { return gridPeriod; }, setGridPeriod: function (gp) { gridPeriod = sPeriod = gp; if (window.DeskChartConfig) DeskChartConfig.setPeriod(gp); else saveJSON("desk.gPeriod", gp); renderGrid(); },
       toggleGridSourceMenu: function (gSrc) { if (window.DeskGrid) DeskGrid.toggleGridSourceMenu(gSrc, deskBridge()); },
       onDocumentClick: function (event) { if (window.DeskNav && DeskNav.handleDocumentClick) DeskNav.handleDocumentClick(event, deskBridge()); },
       screenerCtx: function () {

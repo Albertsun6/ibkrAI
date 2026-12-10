@@ -20,10 +20,11 @@ DESK_CMD = (WEB / "static" / "desk-cmd.js").read_text(encoding="utf-8")
 DESK_STOCK_VIEW = (WEB / "static" / "desk-stock-view.js").read_text(encoding="utf-8")
 DESK_PICKS_DATA = (WEB / "static" / "desk-picks-data.js").read_text(encoding="utf-8")
 DESK_LOGOS = (WEB / "static" / "desk-logos.js").read_text(encoding="utf-8")
+DESK_CHART_CFG = (WEB / "static" / "desk-chart-config.js").read_text(encoding="utf-8")
 DESK_CHART = (WEB / "static" / "desk-chart.js").read_text(encoding="utf-8")
 DESK_ANALYSIS = (WEB / "static" / "desk-analysis.js").read_text(encoding="utf-8")
 DESK_GRID = (WEB / "static" / "desk-grid.js").read_text(encoding="utf-8")
-DESK_ALL = "\n".join([DESK_LOGOS, DESK_CHART, DESK_ANALYSIS, DESK_GRID, DESK_CMD, DESK_STOCK_VIEW, DESK_PICKS_DATA, DESK_JS])
+DESK_ALL = "\n".join([DESK_LOGOS, DESK_CHART_CFG, DESK_CHART, DESK_ANALYSIS, DESK_GRID, DESK_CMD, DESK_STOCK_VIEW, DESK_PICKS_DATA, DESK_JS])
 DESK_CSS = (WEB / "static" / "desk.css").read_text(encoding="utf-8")
 TOKENS = (WEB / "static" / "desk-tokens.css").read_text(encoding="utf-8")
 THEME = (WEB / "static" / "theme.js").read_text(encoding="utf-8")
@@ -134,17 +135,20 @@ def test_dark_tokens_are_placeholders_and_theme_follows_system():
 
 
 def test_grid_periods_put_quarter_and_year_after_month():
-    assert '["quarter", "季 K"]' in DESK_GRID and '["year", "年 K"]' in DESK_GRID
-    assert 'var GRID_PERIODS = [["day", "日 K"], ["week", "周 K"], ["month", "月 K"], ["quarter", "季 K"], ["year", "年 K"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["30min", "30 分"], ["60min", "1 小时"]]' in DESK_GRID
+    assert 'src="/static/desk-chart-config.js?v=' in HTML
+    assert 'id="g-ctools"' in HTML
+    assert '["intraday", "分时"]' in DESK_CHART_CFG and '["d5", "5 日"]' in DESK_CHART_CFG
+    assert '["quarter", "季 K"]' in DESK_CHART_CFG and '["year", "年 K"]' in DESK_CHART_CFG
+    assert DESK_CHART_CFG.index('["month", "月 K"]') < DESK_CHART_CFG.index('["quarter", "季 K"]') < DESK_CHART_CFG.index('["year", "年 K"]') < DESK_CHART_CFG.index('["1min", "1 分"]')
     render = DESK_GRID.split("function renderGrid", 1)[1].split("function renderScreener", 1)[0]
-    assert "periods.innerHTML = GRID_PERIODS.map" in render
-    assert "periods.innerHTML = PERIODS.map" not in render
+    assert "cfg.renderPeriodsBarHtml" in render
+    assert "mountGridChartChrome" in render
     stock = DESK_STOCK_VIEW.split("function renderStock", 1)[1].split("function switchStockTab", 1)[0]
     assert "PERIODS.map" in stock
-    assert DESK_GRID.index('["month", "月 K"]') < DESK_GRID.index('["quarter", "季 K"]') < DESK_GRID.index('["year", "年 K"]') < DESK_GRID.index('["1min", "1 分"]')
     load = DESK_CHART.split("function loadChart", 1)[1].split("function redrawGridChart", 1)[0]
     assert 'view === "quarter"' in load and 'view === "year"' in load
     assert "el._bars = null" in load
+    assert "watch=0" in load
 
 
 def test_search_pick_adds_current_group_and_does_not_open_stock():

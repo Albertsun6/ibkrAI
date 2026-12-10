@@ -149,26 +149,34 @@
     var dq = data.quote;
     if (dq && typeof dq === "object") {
       var prevQ = quotes[sym] || {};
-      var merged = Object.assign({}, prevQ);
-      var hasLiveQuote = prevQ.last != null && !prevQ.stale && prevQ.label && prevQ.label !== "收盘";
-      if (!hasLiveQuote) {
-        if (dq.last != null && !isNaN(Number(dq.last))) merged.last = Number(dq.last);
-        if (dq.change != null && !isNaN(Number(dq.change))) merged.chg = Number(dq.change);
-        if (dq.change_pct != null && !isNaN(Number(dq.change_pct))) merged.pct = Number(dq.change_pct) * 100;
+      var dqTs = Number(dq.quote_ts || 0);
+      var prevTs = Number(prevQ.quote_ts || 0);
+      var staleDetail = dqTs > 0 && prevTs > 0 && dqTs < prevTs;
+      if (!staleDetail) {
+        var merged = Object.assign({}, prevQ);
+        var hasLiveQuote = prevQ.last != null && !prevQ.stale && prevQ.label && prevQ.label !== "收盘";
+        var allowLast = !hasLiveQuote || (dqTs > 0 && dqTs >= prevTs && !dq.price_note);
+        if (allowLast) {
+          if (dq.last != null && !isNaN(Number(dq.last))) merged.last = Number(dq.last);
+          if (dq.change != null && !isNaN(Number(dq.change))) merged.chg = Number(dq.change);
+          if (dq.change_pct != null && !isNaN(Number(dq.change_pct))) merged.pct = Number(dq.change_pct) * 100;
+          if (dq.display_label) merged.label = dq.display_label;
+          if (dqTs > 0) merged.quote_ts = dqTs;
+        }
+        if (dq.open != null && !isNaN(Number(dq.open))) merged.open = Number(dq.open);
+        if (dq.high != null && !isNaN(Number(dq.high))) merged.high = Number(dq.high);
+        if (dq.low != null && !isNaN(Number(dq.low))) merged.low = Number(dq.low);
+        if (dq.prev_close != null && !isNaN(Number(dq.prev_close))) merged.prev = Number(dq.prev_close);
+        if (dq.volume != null && !isNaN(Number(dq.volume))) merged.vol = Number(dq.volume);
+        if (dq.bid != null && !isNaN(Number(dq.bid))) merged.bid = Number(dq.bid);
+        if (dq.ask != null && !isNaN(Number(dq.ask))) merged.ask = Number(dq.ask);
+        if (dq.bid_size != null && !isNaN(Number(dq.bid_size))) merged.bid_size = Number(dq.bid_size);
+        if (dq.ask_size != null && !isNaN(Number(dq.ask_size))) merged.ask_size = Number(dq.ask_size);
+        if (merged.amt == null && merged.last != null && merged.vol != null && merged.last > 0 && merged.vol > 0) {
+          merged.amt = merged.last * merged.vol;
+        }
+        quotes[sym] = merged;
       }
-      if (dq.open != null && !isNaN(Number(dq.open))) merged.open = Number(dq.open);
-      if (dq.high != null && !isNaN(Number(dq.high))) merged.high = Number(dq.high);
-      if (dq.low != null && !isNaN(Number(dq.low))) merged.low = Number(dq.low);
-      if (dq.prev_close != null && !isNaN(Number(dq.prev_close))) merged.prev = Number(dq.prev_close);
-      if (dq.volume != null && !isNaN(Number(dq.volume))) merged.vol = Number(dq.volume);
-      if (dq.bid != null && !isNaN(Number(dq.bid))) merged.bid = Number(dq.bid);
-      if (dq.ask != null && !isNaN(Number(dq.ask))) merged.ask = Number(dq.ask);
-      if (dq.bid_size != null && !isNaN(Number(dq.bid_size))) merged.bid_size = Number(dq.bid_size);
-      if (dq.ask_size != null && !isNaN(Number(dq.ask_size))) merged.ask_size = Number(dq.ask_size);
-      if (merged.amt == null && merged.last != null && merged.vol != null && merged.last > 0 && merged.vol > 0) {
-        merged.amt = merged.last * merged.vol;
-      }
-      quotes[sym] = merged;
     }
     var dv = data.analysis && data.analysis.valuation;
     if (dv && typeof dv === "object") {

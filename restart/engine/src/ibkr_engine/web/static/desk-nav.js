@@ -347,6 +347,11 @@
     if (mask) mask.addEventListener("mousedown", function (event) { if (event.target === mask) ctx.closeCmd(); });
     var gPeriods = $("g-periods");
     if (gPeriods) gPeriods.addEventListener("click", function (event) {
+      var more = event.target.closest("[data-more-min]");
+      if (more && window.DeskChart && DeskChart.toggleMoreMin) {
+        DeskChart.toggleMoreMin(more, ctx.getGridPeriod(), function (nextP) { ctx.setGridPeriod(nextP); });
+        return;
+      }
       var btn = event.target.closest("[data-gp]");
       if (btn) ctx.setGridPeriod(btn.getAttribute("data-gp"));
     });

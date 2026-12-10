@@ -20,9 +20,12 @@ from typing import Any, Iterator
 from ibkr_engine.ai_actions import ALLOWED_PAGES, SYM_RE, validate_ui_route
 from ibkr_engine.ai_store import append_ai_turn, sanitize_ai_text
 from ibkr_engine.ai_tools_core import TIER0_ALLOWED_TOOLS, exec_ai_tool, record_tool_audit
+from ibkr_engine.company_names import cached_company_names, resolve_company_alias
 from ibkr_engine.gemini_live import invalidate_gemini_thread
+from ibkr_engine.picks_manual import load_members, manual_path
 from ibkr_engine.picks_market import cached_bar_close, cached_last_close
 from ibkr_engine.stock_detail import normalize_symbol
+from ibkr_engine.stock_picks import load_stock_picks
 from ibkr_engine.voice_order.parser import _COMMON_ZH
 
 _MAX_TIER0_LEN = 36
@@ -98,13 +101,14 @@ _DIRECT_HASH_STOCK_RE = re.compile(r"^[#/]?stock/([A-Za-z][A-Za-z0-9.]{0,9})$", 
 _NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|跳到|跳转到|进入|去)\s*(.+)$")
 _NAV_SUFFIX_RE = re.compile(r"(?:页|页面|看板|面板|列表)$")
 _STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)(?:\s*(?:个股|详情|K线|k线|页面?))?$")
+_NAME_STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z][A-Za-z .&]{1,22}|[\u4e00-\u9fff]{2,8}?)(?:\s*(?:个股|详情|K线|k线|页面?))?$")
 _ZH_STOCK_NAV_BODY_RE = re.compile(r"^([\u4e00-\u9fff]{2,8}?)(?:\s*(?:个股|详情|K线|k线|页面?))?$")
 
 _QUOTE_RE_A = re.compile(
-    r"^(?:查下?|查一下|报下?)?\s*\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)\s*(?:现价|报价|股价|最新价)$"
+    r"^(?:查下?|查一下|报下?)?\s*\$?([A-Za-z]{1,16}(?:\.[A-Za-z])?|[\u4e00-\u9fff]{2,8}?)\s*(?:现价|报价|股价|最新价)$"
 )
 _QUOTE_RE_B = re.compile(
-    r"^(?:现价|报价|查价)\s*\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)$"
+    r"^(?:现价|报价|查价)\s*\$?([A-Za-z]{1,16}(?:\.[A-Za-z])?|[\u4e00-\u9fff]{2,8}?)$"
 )
 _QUOTE_NATURAL_A = re.compile(
     r"^(?:请问|帮我(?:查下|查一下|看下|看看)|查下|查一下|报下)?\s*"
@@ -152,15 +156,13 @@ def _resolve_quote_symbol(raw_token: str, company_names: dict[str, Any] | None =
     tok = str(raw_token or "").strip()
     if not tok:
         return ""
-    if re.fullmatch(r"[A-Za-z]{1,5}(?:\.[A-Za-z])?", tok):
-        return _valid_ticker(tok)
+    alias_sym = resolve_company_alias(tok, company_names)
+    if alias_sym:
+        return _valid_ticker(alias_sym)
     if tok in _COMMON_ZH:
         return _valid_ticker(_COMMON_ZH[tok])
-    if company_names:
-        for sym, entry in company_names.items():
-            zh = (getattr(entry, "zh", "") or "").strip()
-            if zh and zh == tok:
-                return _valid_ticker(sym)
+    if re.fullmatch(r"[A-Za-z]{1,5}(?:\.[A-Za-z])?", tok):
+        return _valid_ticker(tok)
     return ""
 
 
@@ -255,11 +257,22 @@ def match_tier0_command(
                     )
                 return None
 
-        m_stk = _STOCK_NAV_BODY_RE.match(body)
-        if m_stk:
-            sym = _valid_ticker(m_stk.group(1))
-            if not sym:
-                return None
+        sym = ""
+        m_name_stk = _NAME_STOCK_NAV_BODY_RE.match(body)
+        if m_name_stk:
+            raw_name = m_name_stk.group(1).strip()
+            alias = resolve_company_alias(raw_name, company_names) or _COMMON_ZH.get(raw_name, "")
+            if alias:
+                sym = _valid_ticker(alias)
+        if not sym:
+            m_stk = _STOCK_NAV_BODY_RE.match(body)
+            if m_stk:
+                sym = _valid_ticker(m_stk.group(1))
+        if not sym and allow_natural_quote:
+            m_zh_stk = _ZH_STOCK_NAV_BODY_RE.match(body)
+            if m_zh_stk:
+                sym = _resolve_quote_symbol(m_zh_stk.group(1), company_names=company_names)
+        if sym:
             target, err = validate_ui_route("stock", symbol=sym)
             if not err and target:
                 return Tier0Match(
@@ -272,28 +285,11 @@ def match_tier0_command(
                     target=target,
                     page_label=f"{sym} 个股详情",
                 )
-        if allow_natural_quote:
-            m_zh_stk = _ZH_STOCK_NAV_BODY_RE.match(body)
-            if m_zh_stk:
-                sym = _resolve_quote_symbol(m_zh_stk.group(1), company_names=company_names)
-                if sym:
-                    target, err = validate_ui_route("stock", symbol=sym)
-                    if not err and target:
-                        return Tier0Match(
-                            kind="nav",
-                            reason="tier0_nav",
-                            tool_name="ui_navigate",
-                            label="切换前端视图",
-                            page="stock",
-                            symbol=sym,
-                            target=target,
-                            page_label=f"{sym} 个股详情",
-                        )
         return None
 
     m_q = _QUOTE_RE_A.match(clean) or _QUOTE_RE_B.match(clean)
     if m_q:
-        sym = _valid_ticker(m_q.group(1))
+        sym = _resolve_quote_symbol(m_q.group(1), company_names=company_names)
         if not sym:
             return None
         return Tier0Match(
@@ -445,12 +441,78 @@ def lookup_local_quote(engine: Any, symbol: str) -> dict[str, Any] | None:
     }
 
 
+def is_locally_known_symbol(engine: Any, symbol: str) -> bool:
+    """纯本地只读核验标的代码是否在已知权威股票池/持仓/关注/缓存中，零网络请求。"""
+    sym = normalize_symbol(symbol) or ""
+    if not sym:
+        return False
+    broker = getattr(engine, "broker", None)
+    if broker is not None:
+        try:
+            st = broker.detail_state(sym) if callable(getattr(broker, "detail_state", None)) else None
+            if isinstance(st, dict):
+                cerr = str(st.get("contract_error") or "")
+                berr = str(st.get("bars_error") or "")
+                if ("No security definition" in cerr or "No security definition" in berr) and not (st.get("bars") or []):
+                    return False
+        except Exception:
+            pass
+    cfg = getattr(engine, "cfg", None)
+    cpath = getattr(cfg, "company_names_path", None)
+    names = cached_company_names(cpath) or {}
+    if sym in names or sym.replace(".", " ") in names or sym.replace(" ", ".") in names:
+        return True
+    try:
+        picks = load_stock_picks(getattr(cfg, "stock_picks_path", None)) or {}
+        for row in (picks.get("picks") or picks.get("items") or picks.get("rows") or []):
+            if isinstance(row, dict) and (normalize_symbol(row.get("symbol")) or "") == sym:
+                return True
+    except Exception:
+        pass
+    data_dir = getattr(cfg, "data_dir", None)
+    if data_dir is not None:
+        try:
+            for row in load_members(manual_path(data_dir)) or []:
+                if isinstance(row, dict) and (normalize_symbol(row.get("symbol")) or "") == sym:
+                    return True
+        except Exception:
+            pass
+        try:
+            px = cached_last_close(data_dir, sym)
+            if px is not None and float(px) > 0:
+                return True
+        except Exception:
+            pass
+    try:
+        wl = engine.watchlist_public() if callable(getattr(engine, "watchlist_public", None)) else {}
+        for raw_s in (wl.get("symbols") or []):
+            if (normalize_symbol(raw_s) or "") == sym:
+                return True
+    except Exception:
+        pass
+    if broker is not None:
+        for fn_name in ("quotes", "positions", "open_orders"):
+            fn = getattr(broker, fn_name, None)
+            if not callable(fn):
+                continue
+            try:
+                for item in fn() or []:
+                    item_sym = item.get("symbol") if isinstance(item, dict) else getattr(item, "symbol", None)
+                    if (normalize_symbol(item_sym) or "") == sym:
+                        return True
+            except Exception:
+                continue
+    return False
+
+
 def can_handle_tier0_match(engine: Any, match: Tier0Match | None) -> bool:
-    """二次确认是否可在 Tier-0 完结（查现价且本地无数据时返回 False 放行模型）。"""
+    """二次确认是否可在 Tier-0 完结（查现价无本地数据或跳未知代码时返回 False 放行模型）。"""
     if match is None:
         return False
     if match.kind == "quote":
         return lookup_local_quote(engine, match.symbol) is not None
+    if match.kind == "nav" and match.page == "stock":
+        return is_locally_known_symbol(engine, match.symbol)
     return True
 
 

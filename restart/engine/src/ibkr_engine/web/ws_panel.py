@@ -37,8 +37,10 @@ WS_VISIBLE_TIMEOUT_SEC = 30.0
 WS_HIDDEN_TIMEOUT_SEC = 90.0
 WS_HIDDEN_HYSTERESIS_SEC = 10.0
 WS_DISCONNECT_DEBOUNCE_SEC = 3.0
-WS_COALESCE_SEC = 0.5
-WS_QUEUE_MAX = 4
+WS_COALESCE_SEC = 0.25
+WS_SNAPSHOT_MIN_INTERVAL_SEC = 0.5
+WS_IDLE_POLL_SEC = 0.5
+WS_QUEUE_MAX = 8
 
 _ALLOWED_CLIENT_TYPES = frozenset({"sync", "pong"})
 
@@ -95,7 +97,20 @@ def _json_dumps(obj: Any) -> str:
 
 
 def _quotes_fingerprint(body: dict[str, Any]) -> str:
-    return _json_dumps(body)
+    if not isinstance(body, dict):
+        return _json_dumps(body)
+    clean: dict[str, Any] = {}
+    for k, v in body.items():
+        if k == "quote_ts":
+            continue
+        if k == "rows" and isinstance(v, list):
+            clean[k] = [
+                {rk: rv for rk, rv in r.items() if rk != "quote_ts"} if isinstance(r, dict) else r
+                for r in v
+            ]
+        else:
+            clean[k] = v
+    return _json_dumps(clean)
 
 
 def _norm_tab_id(raw: Any, fallback: str) -> str:
@@ -171,6 +186,7 @@ class PanelWsHub:
         hidden_hysteresis_sec: float = WS_HIDDEN_HYSTERESIS_SEC,
         disconnect_debounce_sec: float = WS_DISCONNECT_DEBOUNCE_SEC,
         coalesce_sec: float = WS_COALESCE_SEC,
+        snapshot_interval_sec: float | None = None,
     ) -> None:
         self.deps = deps
         self._clock = clock or time.monotonic
@@ -180,6 +196,12 @@ class PanelWsHub:
         self.hidden_hysteresis_sec = float(hidden_hysteresis_sec)
         self.disconnect_debounce_sec = float(disconnect_debounce_sec)
         self.coalesce_sec = float(coalesce_sec)
+        if snapshot_interval_sec is not None:
+            self.snapshot_interval_sec = float(snapshot_interval_sec)
+        elif abs(self.coalesce_sec - WS_COALESCE_SEC) < 1e-9:
+            self.snapshot_interval_sec = WS_SNAPSHOT_MIN_INTERVAL_SEC
+        else:
+            self.snapshot_interval_sec = max(self.coalesce_sec, self.coalesce_sec * 2.0)
 
         self._conn_seq = 0
         self._tab_gen: dict[str, int] = {}
@@ -187,8 +209,11 @@ class PanelWsHub:
         self._pending_cleanup: dict[str, asyncio.Task[None]] = {}
         self._pending_detail: dict[str, str] = {}
         self._dirty = asyncio.Event()
+        self._dirty_pending = False
         self._pump_lock = asyncio.Lock()
         self._last_pump_at = 0.0
+        self._last_snap_pump_at = 0.0
+        self._snap_deferred = False
         self._pump_task: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stopping = False
@@ -232,12 +257,14 @@ class PanelWsHub:
         return bool(sym and sym in watched)
 
     def notify_dirty(self) -> None:
+        self._dirty_pending = True
         self._dirty.set()
 
     def notify_dirty_threadsafe(self) -> None:
-        """供 IB 回调线程即时唤醒推送循环；无连接时 O(0) 直接返回。"""
-        if self._stopping or not self._conns:
+        """供 IB 回调线程即时唤醒推送循环；无连接或已置脏时 O(1) 返回，绝不丢尾帧。"""
+        if self._stopping or not self._conns or self._dirty_pending:
             return
+        self._dirty_pending = True
         loop = self._loop
         if loop is not None and not loop.is_closed():
             try:
@@ -622,7 +649,7 @@ class PanelWsHub:
             _offer_bounded(conn.queue, {"type": "sync_ack", "seq": obj.get("seq"), "ok": True})
         return True, bool(view_changed and conn.visible and not conn.hysteresis_expired)
 
-    async def pump_once(self, *, force: bool = False) -> bool:
+    async def pump_once(self, *, force: bool = False, include_snapshot: bool = True) -> bool:
         """检查可见订阅者并计算推送。无 visible 连接时零快照/报价计算 (`O(0)`)。"""
         async with self._pump_lock:
             timed_out = await asyncio.to_thread(self.check_hysteresis_and_timeouts)
@@ -638,15 +665,22 @@ class PanelWsHub:
             self._last_pump_at = self._clock()
             pushed = False
 
-            snap = await asyncio.to_thread(self.deps.snapshot)
-            snap_fp = snapshot_fingerprint(snap)
-            for c in active_vis:
-                if not c.baseline_sent:
-                    continue
-                if force or snap_fp != c.last_snap_fp:
-                    c.last_snap_fp = snap_fp
-                    _offer_bounded(c.queue, {"type": "snapshot", "data": snap})
-                    pushed = True
+            need_snap = (
+                force
+                or include_snapshot
+                or any(c.baseline_sent and not c.last_snap_fp for c in active_vis)
+            )
+            if need_snap:
+                snap = await asyncio.to_thread(self.deps.snapshot)
+                snap_fp = snapshot_fingerprint(snap)
+                self._last_snap_pump_at = self._last_pump_at
+                for c in active_vis:
+                    if not c.baseline_sent:
+                        continue
+                    if force or snap_fp != c.last_snap_fp:
+                        c.last_snap_fp = snap_fp
+                        _offer_bounded(c.queue, {"type": "snapshot", "data": snap})
+                        pushed = True
 
             # 2) 按选股/持仓订阅行与 book 标的分组聚合并行去重查询 desk_quotes
             quotes_cache: dict[tuple[tuple[str, ...], str], dict[str, Any]] = {}
@@ -741,17 +775,38 @@ class PanelWsHub:
     async def _pump_loop(self) -> None:
         try:
             while not self._stopping:
+                if self._conns and self.coalesce_sec > 0 and self._last_pump_at > 0:
+                    since_last = self._clock() - self._last_pump_at
+                    if since_last < self.coalesce_sec:
+                        await asyncio.sleep(self.coalesce_sec - since_last)
+                        if self._stopping:
+                            break
+                self._dirty_pending = False
                 self._dirty.clear()
                 if self._conns:
                     try:
-                        await self.pump_once(force=False)
+                        now_pump = self._clock()
+                        want_snap = (
+                            self._last_snap_pump_at <= 0.0
+                            or (now_pump - self._last_snap_pump_at) >= self.snapshot_interval_sec
+                            or any(
+                                c.visible and not c.hysteresis_expired and not c.closed and c.baseline_sent and not c.last_snap_fp
+                                for c in self._conns.values()
+                            )
+                        )
+                        await self.pump_once(force=False, include_snapshot=want_snap)
+                        self._snap_deferred = not want_snap
                     except Exception:
                         log.exception("WS 推送 pump 异常")
-                wait_sec = self.coalesce_sec if self._conns else 2.0
+                if not self._conns:
+                    wait_sec = 2.0
+                elif self._snap_deferred:
+                    rem = self.snapshot_interval_sec - (self._clock() - self._last_snap_pump_at)
+                    wait_sec = max(0.01, min(WS_IDLE_POLL_SEC, rem))
+                else:
+                    wait_sec = max(self.coalesce_sec, WS_IDLE_POLL_SEC)
                 try:
                     await asyncio.wait_for(self._dirty.wait(), timeout=wait_sec)
-                    if self.coalesce_sec > 0 and self._conns:
-                        await asyncio.sleep(min(0.06, self.coalesce_sec * 0.15))
                 except asyncio.TimeoutError:
                     pass
         except asyncio.CancelledError:

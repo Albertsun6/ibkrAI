@@ -17,7 +17,7 @@ import threading
 import time
 from typing import Any
 
-from ibkr_engine.company_names import cached_company_names, display_company_name
+from ibkr_engine.company_names import cached_company_names, display_company_name, resolve_company_alias
 from ibkr_engine.picks_manual import add_member, load_members, manual_path
 from ibkr_engine.pnl_reports import (
     build_op_report_detail,
@@ -404,14 +404,52 @@ class AIActionBroker:
 
         # ---------------- 受控写操作与界面联动 ----------------
         if tool == "ui_navigate":
+            raw_page = str(a.get("page") or "").strip().lower().lstrip("#")
+            raw_sym = str(a.get("symbol") or "").strip()
+            if raw_page == "stock" and raw_sym:
+                cpath = getattr(getattr(engine, "cfg", None), "company_names_path", None)
+                alias_sym = resolve_company_alias(raw_sym, cached_company_names(cpath) or {})
+                if alias_sym:
+                    raw_sym = alias_sym
             target, err = validate_ui_route(
-                str(a.get("page") or ""),
-                symbol=str(a.get("symbol") or ""),
+                raw_page,
+                symbol=raw_sym,
                 tab=str(a.get("tab") or ""),
                 report_id=int(a["report_id"]) if a.get("report_id") not in (None, "") else None,
             )
             if err or not target:
                 return {"ok": False, "error": err or "目标路由无效"}
+            if raw_page == "stock":
+                from ibkr_engine.ai_tier0 import is_locally_known_symbol
+
+                norm_sym = normalize_symbol(raw_sym) or ""
+                if not is_locally_known_symbol(engine, norm_sym):
+                    broker = getattr(engine, "broker", None)
+                    if broker is not None and callable(getattr(broker, "detail_state", None)):
+                        try:
+                            st = broker.detail_state(norm_sym) or {}
+                            if "No security definition" in str(st.get("contract_error") or ""):
+                                return {"ok": False, "error": f"不存在美股代码 {norm_sym}（IBKR 无此证券定义），未打开该页面"}
+                        except Exception:
+                            pass
+                    if (
+                        broker is not None
+                        and broker.is_connected()
+                        and callable(getattr(broker, "search_contracts", None))
+                        and callable(getattr(engine, "watchlist_search", None))
+                    ):
+                        sr = engine.watchlist_search(norm_sym) or {}
+                        if sr.get("ok") and isinstance(sr.get("rows"), list):
+                            rows = sr["rows"]
+                            exact = any((normalize_symbol(r.get("symbol")) or "") == norm_sym for r in rows if isinstance(r, dict))
+                            if not exact:
+                                cands = [
+                                    str(r.get("symbol") or "").strip().upper()
+                                    for r in rows[:5]
+                                    if isinstance(r, dict) and str(r.get("symbol") or "").strip()
+                                ]
+                                hint = f"（相近候选：{', '.join(cands)}）" if cands else ""
+                                return {"ok": False, "error": f"IBKR 未找到股票代码 {norm_sym}，已阻止打开无效页面{hint}"}
             self.push_event(run_id, {"type": "ui_action", "navigate": target})
             return {"ok": True, "navigated_to": target}
 

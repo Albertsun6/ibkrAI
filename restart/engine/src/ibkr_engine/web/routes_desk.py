@@ -97,16 +97,17 @@ def register_desk_routes(
         return {"ok": True, "watching": "", "lines": lines}
 
     @app.get("/api/stock/{symbol}")
-    def api_stock(symbol: str, chart: str = "day", rth: int = 1, watch_id: str = "", full: int = 0, watch: int = 1):
+    def api_stock(symbol: str, chart: str = "day", rth: int = 1, watch_id: str = "", full: int = 0, watch: int = 1, chart_req: int = 0):
         """个股详情页数据（#52 / #81 / #96）。只读。"""
         use_rth = 1 if int(rth) != 0 else 0
         want_full = bool(int(full))
         want_watch = int(watch) != 0
+        want_chart_req = int(chart_req) != 0
         sym_norm = normalize_symbol(symbol) or ""
         req_chart = chart
         req_rth = use_rth
         req_full = want_full
-        if not want_watch and sym_norm and hub.is_detail_watching(sym_norm):
+        if not want_watch and not want_chart_req and sym_norm and hub.is_detail_watching(sym_norm):
             info_fn = getattr(hub, "detail_watch_info", None)
             cur_watch = info_fn(sym_norm) if callable(info_fn) else None
             if cur_watch:

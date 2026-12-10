@@ -64,6 +64,11 @@ def test_api_full_daily_bars_watch_isolation_and_rth_live_bar(engine, fake):
     after = hub.detail_watch_info("AAPL")
     assert after == before
 
+    # 显式图表请求（多图或 WS 同步后的主图）：带 watch=0&chart_req=1 不覆盖订阅，但严格返回所请求的 day 周期
+    explicit_grid = client.get("/api/stock/AAPL?chart=day&rth=1&watch=0&chart_req=1").json()["chart"]
+    assert explicit_grid["view"] == "day" and len(explicit_grid["bars"]) == 126
+    assert hub.detail_watch_info("AAPL") == before
+
     # full=1 订阅应让 SSE 推送也保持全量日 K
     from ibkr_engine.stock_detail import build_stock_push
 
@@ -900,6 +905,270 @@ console.log(JSON.stringify({ ok: true }));
 """
     env = {
         "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:" + str(Path(node).parent),
+        "STOCK_DETAIL_JS": str(WEB / "static" / "stock-detail.js"),
+        "CHART_JS": str(WEB / "static" / "desk-chart.js"),
+    }
+    proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert json.loads(proc.stdout.strip())["ok"] is True
+
+
+def test_unified_live_price_blue_line_clamping_and_quote_store_in_node():
+    node = shutil.which("node")
+    assert node, "需要 node"
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+function fail(msg) { console.error(msg); process.exit(1); }
+
+const byId = {};
+function makeEl(id) {
+  const el = {
+    id, hidden: false, disabled: false, isConnected: true, clientWidth: 960, clientHeight: 480,
+    innerHTML: "", textContent: "", style: {}, attrs: {}, children: [], _l: {},
+    classList: { _s: new Set(), add(c){this._s.add(c);}, remove(c){this._s.delete(c);}, toggle(c,f){const on=f==null?!this._s.has(c):!!f; if(on)this._s.add(c); else this._s.delete(c); return on;}, contains(c){return this._s.has(c);} },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; },
+    addEventListener(t, fn) { (this._l[t] || (this._l[t] = [])).push(fn); },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    appendChild(c) { this.children.push(c); return c; },
+  };
+  if (id) byId[id] = el;
+  return el;
+}
+["vStock", "s-pane", "s-ctools", "s-rth-tip", "s-info", "big-chart", "c-jump-live", "c-measure-tip", "s-nav", "s-rangebar", "s-periods", "gch-AAPL"].forEach(makeEl);
+const rafQueue = [];
+global.window = global;
+global.addEventListener = () => {};
+global.removeEventListener = () => {};
+global.location = { hash: "" };
+global.document = {
+  hidden: false,
+  readyState: "complete",
+  getElementById: (id) => byId[id] || null,
+  createElement: () => makeEl(""),
+  addEventListener() {},
+  removeEventListener() {},
+  body: makeEl("body"),
+};
+global.localStorage = { _m: {}, getItem(k){return this._m[k]??null;}, setItem(k,v){this._m[k]=String(v);} };
+global.sessionStorage = { _m: {}, getItem(k){return this._m[k]??null;}, setItem(k,v){this._m[k]=String(v);} };
+global.requestAnimationFrame = (fn) => { rafQueue.push(fn); return rafQueue.length; };
+global.window._sTab = "图表";
+
+vm.runInThisContext(fs.readFileSync(process.env.DESK_TABLE_JS, "utf8"), { filename: "desk-table.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
+vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
+
+// 1) DeskTable.ingestQuotes：单调 quote_ts 拒收迟到旧包 + 跨日显式空值清理
+const mirror = {};
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 2000, rows: [{ symbol: "AAPL", last: 210.5, prev: 200.0, post: 210.5, post_label: "盘后" }] }, mirror);
+if (mirror.AAPL.last !== 210.5 || mirror.AAPL.post !== 210.5) fail("新报价未写入 sharedQuotes");
+// 迟到旧包 quote_ts=1500 必须被拦截
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 1500, rows: [{ symbol: "AAPL", last: 205.0, prev: 200.0 }] }, mirror);
+if (mirror.AAPL.last !== 210.5) fail("迟到旧包覆盖了最新报价");
+// 跨日日切空值必须清空残留 post / post_label
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 3000, rows: [{ symbol: "AAPL", last: 212.0, prev: 210.0, post: null, post_label: "" }] }, mirror);
+if (mirror.AAPL.post !== null || mirror.AAPL.post_label !== "") fail("跨日显式空值未清理残留盘后字段");
+
+// 2) 向左平移查看历史低价视口（100..105）而当前最新价为 212.0：蓝线必须贴顶显示 ↑ 212.00，不压扁历史纵轴，且不画悬空 sd-last-dot
+const histBars = [];
+for (let i = 0; i < 60; i++) {
+  const px = i < 40 ? 100 + (i % 5) : 200 + (i - 40) * 0.6;
+  histBars.push({ date: "2026-12-09", time: "10:" + String(i).padStart(2, "0"), open: px, high: px + 0.5, low: px - 0.5, close: px, volume: 1000, ref: 200.0 });
+}
+const big = byId["big-chart"];
+big._symbol = "AAPL";
+big._view = "intraday";
+big._rth = 0;
+global.DeskChart.drawChart(big, histBars, { view: "intraday", style: "line", prev_close: 102.0 }, { w: 960, h: 480 });
+// 强制切到历史左半区 [0, 30]
+big._winF = { start: 0, end: 30 };
+big._pinnedRight = false;
+global.DeskChart.redrawZoomedChart(big);
+const svgHist = big.innerHTML;
+const hiHist = Number(svgHist.match(/data-hi="([^"]+)"/)[1]);
+if (hiHist > 120) fail("历史视口纵轴被远端最新价撑平: hi=" + hiHist);
+if (svgHist.indexOf("↑ 212.00") < 0) fail("越界最新价未在左侧胶囊贴顶显示 ↑ 212.00");
+if (svgHist.indexOf("sd-last-clamped") < 0) fail("越界蓝虚线缺少 sd-last-clamped 标记");
+if (svgHist.indexOf("sd-last-dot") >= 0) fail("历史视口越界时不应绘制悬空 sd-last-dot");
+
+// 3) 仅盘中遇盘后新价：不篡改 RTH 柱收盘价（return false），但触发 rAF 更新蓝色最新价线到 215.80
+big._winF = { start: 0, end: histBars.length };
+big._pinnedRight = true;
+big._rth = 1;
+const tailBefore = big._fullBars[big._fullBars.length - 1].close;
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 4000, rows: [{ symbol: "AAPL", last: 215.8, post: 215.8, prev: 210.0 }] }, mirror);
+const barMutated = global.DeskChart.ingestLiveQuote("AAPL", mirror.AAPL, { kind: "post", extended: true, closed: false, trade_date: "2026-12-09" });
+if (barMutated !== false) fail("仅盘中模式下盘后价非法修改了 RTH 柱");
+while (rafQueue.length) rafQueue.shift()();
+if (big._fullBars[big._fullBars.length - 1].close !== tailBefore) fail("仅盘中模式下 RTH 柱收盘价被篡改");
+if (big.innerHTML.indexOf("215.80") < 0) fail("仅盘中模式下蓝色最新价胶囊未同步显示盘后最新价 215.80");
+
+// 4) 多图微图 #gch-AAPL：尺寸未变但最新价变更时，redrawGridChart 必须重绘并同步最新价胶囊
+const mini = byId["gch-AAPL"];
+mini.clientWidth = 300;
+mini.clientHeight = 120;
+mini._symbol = "AAPL";
+mini._view = "intraday";
+global.DeskChart.drawChart(mini, histBars, { view: "intraday", style: "line", prev_close: 210.0 }, { w: 300, h: 120 });
+if (mini.innerHTML.indexOf("215.80") < 0) fail("多图微图首次绘制未显示统一最新价 215.80");
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5000, rows: [{ symbol: "AAPL", last: 218.25, prev: 210.0 }] }, mirror);
+mini._fixedBox = null;
+global.DeskChart.redrawGridChart("AAPL", false);
+if (mini.innerHTML.indexOf("218.25") < 0) fail("多图微图在尺寸未变时未随最新价更新胶囊 218.25");
+
+console.log(JSON.stringify({ ok: true }));
+"""
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:" + str(Path(node).parent),
+        "DESK_TABLE_JS": str(WEB / "static" / "desk-table.js"),
+        "STOCK_DETAIL_JS": str(WEB / "static" / "stock-detail.js"),
+        "CHART_JS": str(WEB / "static" / "desk-chart.js"),
+    }
+    proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert json.loads(proc.stdout.strip())["ok"] is True
+
+
+def test_unified_chart_config_syncs_grid_and_stock_detail():
+    """DeskChartConfig 统一配置：主图与多图同步周期/指标/图型/时段，纯渲染变更 0 次重复拉取，多图隔离 &watch=0。"""
+    node = shutil.which("node")
+    assert node, "node is required for JS chart verification"
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+function fail(msg) { console.error("FAIL:", msg); process.exit(1); }
+const byId = {};
+const fetches = [];
+const gridNodes = [];
+
+function mkEl(id, cls) {
+  const listeners = {};
+  const clsSet = new Set((cls || "").split(/\s+/).filter(Boolean));
+  const el = {
+    id: id || "",
+    className: cls || "",
+    innerHTML: "",
+    textContent: "",
+    hidden: false,
+    disabled: false,
+    clientWidth: id === "big-chart" ? 960 : 320,
+    clientHeight: id === "big-chart" ? 480 : 180,
+    style: {},
+    classList: {
+      add(c) { clsSet.add(c); },
+      remove(c) { clsSet.delete(c); },
+      contains(c) { return clsSet.has(c); },
+      toggle(c, f) { const on = f === undefined ? !clsSet.has(c) : !!f; if (on) clsSet.add(c); else clsSet.delete(c); return on; },
+    },
+    getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight, right: this.clientWidth, bottom: this.clientHeight }; },
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    removeEventListener(type, fn) { listeners[type] = (listeners[type] || []).filter((f) => f !== fn); },
+    querySelector(sel) {
+      if (sel === '[data-ct="rth"]') return this._rthBtn || (this._rthBtn = mkEl("", "ct-btn"));
+      if (sel === '[data-ct="ind-menu"]') return this._indBtn || (this._indBtn = mkEl("", "ct-btn"));
+      if (sel === '[data-ct="draw-menu"]') return this._drawBtn || (this._drawBtn = mkEl("", "ct-btn"));
+      return null;
+    },
+    querySelectorAll() { return []; },
+    closest() { return null; },
+    setAttribute() {},
+    getAttribute() { return ""; },
+  };
+  if (id) byId[id] = el;
+  return el;
+}
+
+const big = mkEl("big-chart");
+const gch = mkEl("gch-AAPL", "gch");
+gridNodes.push(gch);
+mkEl("s-ctools", "ctools");
+mkEl("g-ctools", "ctools");
+mkEl("s-periods", "pbar");
+mkEl("s-ohlc");
+mkEl("s-rangebar");
+mkEl("s-rth-tip");
+mkEl("c-jump-live");
+mkEl("s-nav");
+mkEl("vStock", "view");
+
+const lsMap = { "desk.gPeriod": JSON.stringify("5min") };
+global.localStorage = { getItem(k) { return lsMap[k] ?? null; }, setItem(k, v) { lsMap[k] = String(v); } };
+global.sessionStorage = { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); } };
+global.window = global;
+global.window.addEventListener = () => {};
+global.window.removeEventListener = () => {};
+global.location = { hash: "" };
+global.document = {
+  getElementById(id) { return byId[id] || null; },
+  querySelectorAll(sel) { return sel === "#grid .gch" ? gridNodes : []; },
+  createElement() { return mkEl(""); },
+  addEventListener() {},
+  removeEventListener() {},
+  body: { appendChild() {}, removeChild() {} },
+};
+global.requestAnimationFrame = (fn) => { fn(); return 1; };
+global.fetch = (url) => {
+  fetches.push(String(url));
+  const bars = [];
+  for (let i = 0; i < 40; i++) {
+    const px = 200 + i * 0.8 + (i % 3) * 0.4;
+    bars.push({ date: "2026-12-09", time: "10:" + String(i).padStart(2, "0"), open: px - 0.3, high: px + 0.9, low: px - 0.9, close: px, volume: 1200 + i * 10 });
+  }
+  return Promise.resolve({
+    ok: true,
+    status: 200,
+    json: async () => ({ ok: true, symbol: "AAPL", chart: { view: "5min", style: "candle", status: "ok", bars, prev_close: 199.5 } }),
+  });
+};
+
+vm.runInThisContext(fs.readFileSync(process.env.LIFE_JS, "utf8"), { filename: "page-lifecycle.js" });
+vm.runInThisContext(fs.readFileSync(process.env.CFG_JS, "utf8"), { filename: "desk-chart-config.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
+vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
+
+(async () => {
+  if (global.DeskChartConfig.getPeriod() !== "5min") fail("旧 desk.gPeriod 未迁移: " + global.DeskChartConfig.getPeriod());
+  const barHtml = global.DeskChartConfig.renderPeriodsBarHtml("intraday", "data-gp", false);
+  if (barHtml.indexOf('data-gp="intraday"') < 0 || barHtml.indexOf('data-gp="d5"') < 0 || barHtml.indexOf('data-more-min="1"') < 0) {
+    fail("renderPeriodsBarHtml 缺少分时/5 日/更多 ▾");
+  }
+
+  global.DeskChartConfig.update({ rthOnly: true, overlay: "ma", sub: "vol" });
+  const sc = global.PageLifecycle.openView("test-unified-cfg");
+  global.DeskChart.mountGridChartChrome({ period: "5min", scope: sc, ctoolsEl: byId["g-ctools"] });
+  global.DeskChart.loadChart("AAPL", "5min", gch, sc);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  if (!fetches.some((u) => u.indexOf("watch=0") >= 0 && u.indexOf("chart_req=1") >= 0 && u.indexOf("rth=1") >= 0)) {
+    fail("多图 loadChart 未携带 watch=0&chart_req=1 与 rth=1: " + JSON.stringify(fetches));
+  }
+  const fetchCountBefore = fetches.length;
+  const svgBefore = gch.innerHTML;
+
+  global.DeskChart.setPrefs({ overlay: "boll", sub: "macd" });
+  if (fetches.length !== fetchCountBefore) fail("纯渲染偏好变更触发了多余 HTTP 请求");
+  if (gch.innerHTML === svgBefore) fail("切换 BOLL+MACD 后多图未原地重绘");
+  if (byId["g-ctools"]._indBtn.textContent.indexOf("BOLL·MACD") < 0) {
+    fail("多图工具栏指标按钮未同步 BOLL·MACD: " + byId["g-ctools"]._indBtn.textContent);
+  }
+  if (byId["s-ctools"]._indBtn.textContent.indexOf("BOLL·MACD") < 0) {
+    fail("个股工具栏指标按钮未同步 BOLL·MACD: " + byId["s-ctools"]._indBtn.textContent);
+  }
+  global.DeskChartConfig.setPeriod("intraday");
+  if (JSON.parse(lsMap["desk.chartPrefs"]).period !== "intraday" || JSON.parse(lsMap["desk.gPeriod"]) !== "intraday") {
+    fail("周期未双向写入持久化存储");
+  }
+  console.log(JSON.stringify({ ok: true }));
+})().catch((err) => fail(err && err.stack ? err.stack : String(err)));
+"""
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:" + str(Path(node).parent),
+        "LIFE_JS": str(WEB / "static" / "page-lifecycle.js"),
+        "CFG_JS": str(WEB / "static" / "desk-chart-config.js"),
         "STOCK_DETAIL_JS": str(WEB / "static" / "stock-detail.js"),
         "CHART_JS": str(WEB / "static" / "desk-chart.js"),
     }

@@ -9,17 +9,33 @@
   var DRAW_PREFIX = "desk.chartDrawings.";
   var MAX_RIGHT_PAD = 16;
   var MAX_DRAWINGS = 30;
-  var DAILY_VIEWS = { day: 1, week: 1, month: 1, quarter: 1, year: 1 };
-  var MIN_VIEWS = { "1min": 1, "2min": 1, "3min": 1, "5min": 1, "10min": 1, "15min": 1, "30min": 1, "60min": 1 };
-  var EXTRA_MIN_PERIODS = [["quarter", "季 K"], ["year", "年 K"], ["2min", "2 分"], ["3min", "3 分"], ["10min", "10 分"], ["30min", "30 分"]];
-  var OVERLAY_ITEMS = [["ma", "MA"], ["ema", "EMA"], ["boll", "BOLL"], ["none", "无"]];
-  var SUB_ITEMS = [["vol", "VOL"], ["macd", "MACD"], ["kdj", "KDJ"], ["rsi", "RSI"], ["none", "无"]];
-  var STYLE_ITEMS = [["auto", "默认图型"], ["candle", "实心蜡烛"], ["hollow", "空心蜡烛"], ["ohlc", "美国线"], ["line", "折线"], ["area", "面积图"]];
-  var RANGE_ITEMS = [["5d", "5日"], ["1m", "1月"], ["3m", "3月"], ["6m", "6月"], ["ytd", "YTD"], ["1y", "1年"], ["2y", "2年"], ["5y", "5年"], ["all", "全部"], ["custom", "自定义 ▾"]];
+  var CFG = (typeof window !== "undefined" && window.DeskChartConfig) || (function () {
+    var d = { ver: 3, period: "intraday", overlay: "ma", sub: "vol", chartStyle: "auto", logScale: false, rthOnly: false, showHoldings: true, showBands: false };
+    var extra = [["quarter", "季 K"], ["year", "年 K"], ["2min", "2 分"], ["3min", "3 分"], ["10min", "10 分"], ["30min", "30 分"]];
+    var styles = [["auto", "默认图型"], ["candle", "实心蜡烛"], ["hollow", "空心蜡烛"], ["ohlc", "美国线"], ["line", "折线"], ["area", "面积图"]];
+    var ranges = [["5d", "5日"], ["1m", "1月"], ["3m", "3月"], ["6m", "6月"], ["ytd", "YTD"], ["1y", "1年"], ["2y", "2年"], ["5y", "5年"], ["all", "全部"], ["custom", "自定义 ▾"]];
+    try { if (typeof localStorage !== "undefined") { var r = JSON.parse(localStorage.getItem(PREFS_KEY) || "null"); if (r && typeof r === "object") Object.assign(d, r); if (!(r && r.period)) { var gp = JSON.parse(localStorage.getItem("desk.gPeriod") || "null"); if (gp) d.period = gp; } } } catch (e) {}
+    var sv = function () { try { if (typeof localStorage !== "undefined") localStorage.setItem(PREFS_KEY, JSON.stringify(d)); } catch (e) {} };
+    var sh = {
+      DAILY_VIEWS: { day: 1, week: 1, month: 1, quarter: 1, year: 1 }, MIN_VIEWS: { "1min": 1, "2min": 1, "3min": 1, "5min": 1, "10min": 1, "15min": 1, "30min": 1, "60min": 1 },
+      EXTRA_PERIODS: extra, STYLE_ITEMS: styles, RANGE_ITEMS: ranges,
+      get: function () { return Object.assign({}, d); }, getRef: function () { return d; }, getPeriod: function () { return d.period; },
+      setPeriod: function (p) { if (p) { d.period = p; sv(); } }, update: function (p) { if (p) { Object.assign(d, p); sv(); } return { prefs: Object.assign({}, d) }; }, save: sv,
+      resolvedStyle: function (v) { return d.chartStyle !== "auto" ? d.chartStyle : ((v === "intraday" || v === "d5") ? "area" : "candle"); },
+      renderCtoolsHtml: function (ad) { return '<button type="button" class="ct-btn" data-ct="rth">全时段</button><button type="button" class="ct-btn" data-ct="ind-menu">指标 ▾</button>' + (ad ? '<button type="button" class="ct-btn ct-act" data-ct="draw-menu">画线 ▾</button>' : ""); },
+      renderIndMenuHtml: function () { return ""; }, renderDrawMenuHtml: function () { return ""; },
+      renderRangebarHtml: function () { return '<span class="cr-lbl">区间</span>' + ranges.map(function (p) { return '<button type="button" class="cr-btn" data-range="' + p[0] + '">' + p[1] + "</button>"; }).join("") + '<span class="cr-meta num" id="cr-meta">--</span>'; },
+      syncCtoolsBar: function () {}
+    };
+    if (typeof window !== "undefined") window.DeskChartConfig = sh;
+    return sh;
+  })();
+  var DAILY_VIEWS = CFG.DAILY_VIEWS, MIN_VIEWS = CFG.MIN_VIEWS, EXTRA_MIN_PERIODS = CFG.EXTRA_PERIODS, STYLE_ITEMS = CFG.STYLE_ITEMS;
   var watchSeq = 0;
 
-  var prefs = loadPrefs();
+  var prefs = CFG.getRef();
   var chromeCtx = null;
+  var gridChromeCtx = null;
   var pendingRange = null;
   var toolMode = "pan";
   var trendAnchor = null;
@@ -105,44 +121,8 @@
     return String(symbol || "").trim().toUpperCase().replace(/ /g, ".");
   }
 
-  function loadPrefs() {
-    var def = { ver: 2, overlay: "ma", sub: "vol", chartStyle: "auto", logScale: false, rthOnly: false, showHoldings: true, showBands: false };
-    try {
-      if (typeof localStorage === "undefined") return def;
-      var raw = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
-      if (!raw || typeof raw !== "object") return def;
-      if (["ma", "ema", "boll", "none"].indexOf(raw.overlay) >= 0) def.overlay = raw.overlay;
-      if (["vol", "macd", "kdj", "rsi", "none"].indexOf(raw.sub) >= 0) def.sub = raw.sub;
-      if (["auto", "candle", "hollow", "ohlc", "line", "area"].indexOf(raw.chartStyle) >= 0) def.chartStyle = raw.chartStyle;
-      if (typeof raw.showHoldings === "boolean") def.showHoldings = raw.showHoldings;
-      if (Number(raw.ver) >= 2) {
-        def.logScale = !!raw.logScale;
-        def.rthOnly = !!raw.rthOnly;
-        def.showBands = !!raw.showBands;
-      }
-    } catch (err) {}
-    return def;
-  }
-
-  function savePrefs() {
-    try {
-      if (typeof localStorage !== "undefined") localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-    } catch (err) {}
-    try {
-      if (typeof sessionStorage !== "undefined") {
-        var cur = {};
-        try { cur = JSON.parse(sessionStorage.getItem("ibkr-chart-pref") || "{}"); } catch (e) {}
-        cur.overlay = prefs.overlay;
-        cur.sub = prefs.sub;
-        sessionStorage.setItem("ibkr-chart-pref", JSON.stringify(cur));
-      }
-    } catch (err) {}
-  }
-
-  function resolvedStyle(view) {
-    if (prefs.chartStyle && prefs.chartStyle !== "auto") return prefs.chartStyle;
-    return (view === "intraday" || view === "d5") ? "area" : "candle";
-  }
+  function savePrefs() { CFG.save(); }
+  function resolvedStyle(view) { return CFG.resolvedStyle(view); }
 
   function getSymbolAlerts(symbol) { var t = trading(); return t && t.getSymbolAlerts ? t.getSymbolAlerts(symbol) : []; }
   function addSymbolAlert(symbol, price, refLast) { var t = trading(); return t && t.addSymbolAlert ? t.addSymbolAlert(symbol, price, refLast) : []; }
@@ -701,6 +681,20 @@
     return true;
   }
 
+  function resolveLiveQuoteFor(el, chart) {
+    var sym = el && el._symbol ? normSym(el._symbol) : "";
+    var dtQ = (sym && typeof window !== "undefined" && window.DeskTable && DeskTable.getQuote) ? DeskTable.getQuote(sym) : null;
+    var locQ = el && el._liveQuote && (!el._liveQuote.symbol || el._liveQuote.symbol === sym) ? el._liveQuote : null;
+    var q = (dtQ && locQ) ? (Number(locQ.quote_ts || 0) > Number(dtQ.quote_ts || 0) ? locQ : dtQ) : (dtQ || locQ);
+    var px = q && q.last != null && isFinite(Number(q.last)) && Number(q.last) > 0 ? Number(q.last) : null;
+    var base = q && q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null;
+    if (px === null && chart && chart.live_price != null && isFinite(Number(chart.live_price)) && Number(chart.live_price) > 0) px = Number(chart.live_price);
+    if (px === null && el && el._fullBars && el._fullBars.length) {
+      for (var fi = el._fullBars.length - 1; fi >= 0; fi--) { var fc = Number(el._fullBars[fi] && el._fullBars[fi].close); if (isFinite(fc) && fc > 0) { px = fc; break; } }
+    }
+    return { price: px, base: base };
+  }
+
   function drawChart(el, bars, chart, box, isSubView) {
     if (!el || !bars || !bars.length || !window.StockDetail || !StockDetail.chartSvg) return false;
     var size = box || el._box || { w: el.clientWidth || 640, h: el.clientHeight || 280 };
@@ -709,10 +703,13 @@
       var fullLen = bars.length;
       el._fullBars = bars.slice();
       if (!isBig(el)) {
-        el._winF = { start: 0, end: fullLen };
-        el._win = { start: 0, end: fullLen };
+        var gSpan = homeSpanFor(el._view, fullLen);
+        el._winF = { start: Math.max(0, fullLen - gSpan), end: fullLen };
+        el._win = deriveWin(el._winF, fullLen);
         el._rightPad = 0;
         el._pinnedRight = true;
+        bars = el._fullBars.slice(el._win.start, el._win.end);
+        i0 = el._win.start;
       } else if (applyPendingRange(el)) {
         el._win = deriveWin(el._winF, fullLen);
         bars = el._fullBars.slice(el._win.start, el._win.end);
@@ -751,22 +748,30 @@
       i0 = el._win.start || 0;
     }
     var yScale = typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1;
-    var renderBox = { w: size.w, h: size.h, yScale: yScale };
+    var fullTotal = el._fullBars && el._fullBars.length ? el._fullBars.length : bars.length;
+    var liveInfo = resolveLiveQuoteFor(el, chart || {});
+    var renderBox = { w: size.w, h: size.h, yScale: yScale, tailInView: !isSubView || (el._win ? el._win.end : fullTotal) >= fullTotal };
+    if (liveInfo.price !== null) renderBox.livePrice = liveInfo.price;
+    if (liveInfo.base !== null) renderBox.liveBase = liveInfo.base;
+    el._drawnLivePx = liveInfo.price;
     var trd = trading();
-    if (isBig(el)) {
-      renderBox.overlay = prefs.overlay;
-      renderBox.sub = prefs.sub;
-      renderBox.chartStyle = resolvedStyle(el._view);
-      renderBox.logScale = !(el._view === "intraday" || el._view === "d5") && !!prefs.logScale;
-      renderBox.showBands = !!prefs.showBands;
-      renderBox.rightPad = el._rightPad || 0;
-      if (el._yRange && isFinite(el._yRange.lo) && isFinite(el._yRange.hi) && el._yRange.hi > el._yRange.lo) renderBox.yRange = el._yRange;
-      if (el._lockedPadL > 0) renderBox.lockedPadL = el._lockedPadL;
-      var baseRefs = prefs.showHoldings ? (el._refLines || []).slice() : [];
+    // 主图与多图宫格统一套用 DeskChartConfig 渲染偏好（指标/图型/对数/波动带/持仓参考线）
+    renderBox.overlay = prefs.overlay;
+    renderBox.sub = prefs.sub;
+    renderBox.chartStyle = resolvedStyle(el._view);
+    renderBox.logScale = !(el._view === "intraday" || el._view === "d5") && !!prefs.logScale;
+    renderBox.showBands = !!prefs.showBands;
+    var baseRefs = prefs.showHoldings ? ((el._refLines || (el._symbol && cachedSnapHoldings[el._symbol]) || []).slice()) : [];
+    if (el._symbol) {
       getSymbolAlerts(el._symbol).forEach(function (a) {
         baseRefs.push({ kind: "alert", price: a.price, label: (a.armed ? "预警 " : "已触发 ") + fmtNum(a.price, 2) });
       });
-      renderBox.refLines = baseRefs;
+    }
+    if (baseRefs.length) renderBox.refLines = baseRefs;
+    if (isBig(el)) {
+      renderBox.rightPad = el._rightPad || 0;
+      if (el._yRange && isFinite(el._yRange.lo) && isFinite(el._yRange.hi) && el._yRange.hi > el._yRange.lo) renderBox.yRange = el._yRange;
+      if (el._lockedPadL > 0) renderBox.lockedPadL = el._lockedPadL;
       renderBox.hasOrderOverlay = !!(trd && trd.renderOverlays && el.parentNode);
       if (prefs.showHoldings && Array.isArray(el._stockOrders) && el._stockOrders.length) renderBox.nearOrderPrices = el._stockOrders.map(function (o) { return o.price; });
       if (el._ordDragState && el._ordDragState.active) renderBox.draggingOrder = el._ordDragState;
@@ -882,8 +887,8 @@
       el._chart = null;
     }
     el.innerHTML = "";
-    el._bars = el._fullBars = el._win = el._winF = el._yRange = el._ordDragState = el._chartMeta = null;
-    el._hasWin = false; el._rightPad = 0; el._yScale = 1; el._lockedPadL = 0;
+    el._bars = el._fullBars = el._win = el._winF = el._yRange = el._ordDragState = el._chartMeta = el._liveQuote = null;
+    el._hasWin = false; el._rightPad = 0; el._yScale = 1; el._lockedPadL = 0; el._drawnLivePx = null;
     el._symbol = normSym(symbol); el._view = view; el._fixedBox = box || null; el._box = box || null;
     if (isBig(el)) {
       var tClr = trading(); if (tClr && tClr.clearOverlays) tClr.clearOverlays();
@@ -928,17 +933,18 @@
       });
     }
     if (!box) observeChartResize(el, sc, gen);
-    var wid = armChartWatch(sc, symbol);
+    var isMain = isBig(el);
+    var wid = isMain ? armChartWatch(sc, symbol) : "";
     var isDaily = view === "day" || view === "week" || view === "month" || view === "quarter" || view === "year";
-    var rth = isDaily ? 1 : (isBig(el) && prefs.rthOnly ? 1 : 0);
+    var rth = isDaily ? 1 : (prefs.rthOnly ? 1 : 0);
     el._rth = rth;
-    var wantFull = isBig(el) && view === "day" ? "&full=1" : "";
+    var wantFull = isMain && view === "day" ? "&full=1" : "";
     var live = typeof window !== "undefined" ? window.__PANEL_LIVE : null;
     var wsSent = false;
-    if (isBig(el) && live && typeof live.syncView === "function") {
+    if (isMain && live && typeof live.syncView === "function") {
       wsSent = !!live.syncView({ detail: { symbol: symbol, chart: view, use_rth: rth, full: view === "day" } });
     }
-    if (!wsSent && sc && wid) {
+    if (isMain && !wsSent && sc && wid) {
       sc._httpWatched = sc._httpWatched || {};
       sc._httpWatched[symbol] = wid;
     }
@@ -946,7 +952,7 @@
       if (el._gen !== gen || el.isConnected === false) return;
       var opts = { credentials: "same-origin" };
       if (ctrl) opts.signal = ctrl.signal;
-      var wq = wsSent ? "&watch=0" : (wid ? "&watch_id=" + encodeURIComponent(wid) : "");
+      var wq = (!isMain || wsSent) ? "&watch=0&chart_req=1" : (wid ? "&watch_id=" + encodeURIComponent(wid) : "");
       fetch("/api/stock/" + encodeURIComponent(symbol) + "?chart=" + encodeURIComponent(view) + "&rth=" + rth + wantFull + wq, opts).then(function (res) {
         if (res && res.status === 404) return { missing: true };
         return res && res.ok ? res.json() : null;
@@ -981,10 +987,37 @@
     pull();
   }
 
-  function redrawGridChart(sym, force) {
+  function redrawAllGridCharts() {
+    if (typeof document === "undefined" || !document.querySelectorAll) return;
+    document.querySelectorAll("#grid .gch").forEach(function (gEl) {
+      if (gEl && gEl._fullBars && gEl._fullBars.length) redrawZoomedChart(gEl);
+    });
+  }
+
+  function redrawGridChart(sym, force, q, sess) {
     var el = document.getElementById("gch-" + sym);
     if (!el || !el._bars || !window.StockDetail || !StockDetail.chartSvg) return false;
-    return syncChartSize(el, !!force);
+    var mutated = false;
+    if (q && el._fullBars && el._fullBars.length) {
+      var kind = String((sess && sess.kind) || ""), view = el._view;
+      var px = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
+      if (isFinite(px) && px > 0) {
+        el._liveQuote = { symbol: normSym(sym), last: px, prev: q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null, quote_ts: Number(q.quote_ts || 0) };
+        if (sess && !sess.closed && !(el._rth === 1 && kind && kind !== "rth") && !(DAILY_VIEWS[view] && view !== "day") && !(view === "day" && kind !== "rth")) {
+          var last = el._fullBars[el._fullBars.length - 1];
+          var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String((last && (last.session_date || last.date)) || "").slice(0, 10);
+          if (last && (!tDate || !bSdate || bSdate === tDate || view === "d5") && Number(last.close) !== px) {
+            last.close = px;
+            if (last.high == null || px > Number(last.high)) last.high = px;
+            if (last.low == null || px < Number(last.low)) last.low = px;
+            mutated = true;
+          }
+        }
+      }
+    }
+    var liveInfo = resolveLiveQuoteFor(el, el._chartMeta || {});
+    var pxChanged = mutated || (liveInfo.price !== null && liveInfo.price !== el._drawnLivePx);
+    return syncChartSize(el, !!force || pxChanged);
   }
 
   function clearCrosshair(el) {
@@ -1548,35 +1581,39 @@
     drawChart(el, el._chartMeta.bars || el._bars || [], el._chartMeta, el._fixedBox || chartBox(el, el._box));
   }
 
+  function scheduleLiveRedraw(el, sym, view, rth) {
+    if (el._liveRaf) return;
+    var raf = typeof window !== "undefined" && window.requestAnimationFrame ? window.requestAnimationFrame : function (fn) { return setTimeout(fn, 16); };
+    el._liveRaf = raf(function () {
+      el._liveRaf = 0;
+      if (el.isConnected !== false && !(typeof document !== "undefined" && document.hidden) && el._symbol === sym && el._view === view && el._rth === rth) redrawZoomedChart(el);
+    });
+  }
+
   function ingestLiveQuote(symbol, q, sess) {
     var el = $("big-chart");
-    if (!el || el.isConnected === false || !symbol || !q) return false;
-    if (typeof document !== "undefined" && document.hidden) return false;
-    if (window._sTab && window._sTab !== "图表") return false;
+    if (!el || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (window._sTab && window._sTab !== "图表")) return false;
     var sym = normSym(symbol);
     if (!el._symbol || el._symbol !== sym) return false;
-    var extNow = !!(sess && sess.extended && !sess.closed) || !!(q.post || q.pre || q.night);
-    lastSessionExt = extNow;
+    lastSessionExt = !!(sess && sess.extended && !sess.closed) || !!(q.post || q.pre || q.night);
     syncRthTip(el);
-    if (!sess || sess.closed) return false;
-    if (!el._fullBars || !el._fullBars.length) return false;
-    if (el._ordDragState && el._ordDragState.active) return false;
-    var kind = String(sess.kind || "");
-    if (el._rth === 1 && kind && kind !== "rth") return false;
-    if (DAILY_VIEWS[el._view] && el._view !== "day") return false;
-    if (el._view === "day" && kind !== "rth") return false;
-    var rawPx = kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last;
-    var px = Number(rawPx);
-    if (!isFinite(px) || px <= 0) return false;
+    if (!el._fullBars || !el._fullBars.length || (el._ordDragState && el._ordDragState.active)) return false;
+    var kind = String((sess && sess.kind) || ""), view = el._view, rth = el._rth;
+    var px = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
+    if (isFinite(px) && px > 0) {
+      var prevLive = el._liveQuote, qTs = Number(q.quote_ts || 0), prevTs = (prevLive && Number(prevLive.quote_ts || 0)) || 0;
+      if (!(qTs > 0 && prevTs > 0 && qTs < prevTs)) {
+        var nextPrev = q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : (prevLive ? prevLive.prev : null);
+        var overlayChanged = !prevLive || prevLive.last !== px || prevLive.prev !== nextPrev || el._drawnLivePx !== px;
+        el._liveQuote = { symbol: sym, last: px, prev: nextPrev, quote_ts: qTs || prevTs };
+        if (overlayChanged) scheduleLiveRedraw(el, sym, view, rth);
+      }
+    }
+    if (!sess || sess.closed || (el._rth === 1 && kind && kind !== "rth") || (DAILY_VIEWS[view] && view !== "day") || (view === "day" && kind !== "rth") || !isFinite(px) || px <= 0) return false;
     var last = el._fullBars[el._fullBars.length - 1];
     if (!last) return false;
-    var tDate = String(sess.trade_date || "").slice(0, 10);
-    if (tDate) {
-      var bSdate = String(last.session_date || last.date || "").slice(0, 10);
-      if (bSdate && bSdate !== tDate && el._view !== "d5") return false;
-    }
-    var view = el._view;
-    var rth = el._rth;
+    var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String(last.session_date || last.date || "").slice(0, 10);
+    if (tDate && bSdate && bSdate !== tDate && view !== "d5") return false;
     var fp = sym + "|" + view + "|" + rth + "|" + barKey(last) + "|" + px.toFixed(4);
     if (el._lastLiveFp === fp && Number(last.close) === px) return false;
     el._lastLiveFp = fp;
@@ -1585,14 +1622,7 @@
     if (last.low == null || px < Number(last.low)) last.low = px;
     var ref = Number(last.ref || (el._chartMeta && el._chartMeta.prev_close) || 0);
     if (ref > 0) { last.chg = Number((px - ref).toFixed(4)); last.chg_pct = (px - ref) / ref; }
-    if (el._liveRaf) return true;
-    var raf = typeof window !== "undefined" && window.requestAnimationFrame ? window.requestAnimationFrame : function (fn) { return setTimeout(fn, 16); };
-    el._liveRaf = raf(function () {
-      el._liveRaf = 0;
-      if (el.isConnected === false || (typeof document !== "undefined" && document.hidden)) return;
-      if (el._symbol !== sym || el._view !== view || el._rth !== rth) return;
-      redrawZoomedChart(el);
-    });
+    scheduleLiveRedraw(el, sym, view, rth);
     return true;
   }
 
@@ -1922,33 +1952,15 @@
     }
   }
 
+  function syncCtoolsBar(ctools, view, isMain) {
+    CFG.syncCtoolsBar(ctools, view, isMain, toolMode);
+  }
+
   function syncChromeActive(el) {
-    var ctools = $("s-ctools");
-    var view = (el && el._view) || (chromeCtx && chromeCtx.period) || "day";
+    var view = (el && el._view) || (chromeCtx && chromeCtx.period) || CFG.getPeriod() || "day";
     var isDaily = !!DAILY_VIEWS[view];
-    var isLine = view === "intraday" || view === "d5";
-    if (ctools) {
-      var rthBtn = ctools.querySelector('[data-ct="rth"]');
-      if (rthBtn) {
-        rthBtn.disabled = isDaily;
-        rthBtn.classList.toggle("on", !isDaily && !prefs.rthOnly);
-        rthBtn.textContent = isDaily ? "常规日线" : (prefs.rthOnly ? "仅盘中" : "全时段");
-      }
-      var indBtn = ctools.querySelector('[data-ct="ind-menu"]');
-      if (indBtn) {
-        var tags = [];
-        if (!isLine && prefs.overlay !== "none") tags.push(prefs.overlay.toUpperCase());
-        if (prefs.sub !== "none") tags.push(prefs.sub.toUpperCase());
-        indBtn.textContent = (tags.length ? ("指标 " + tags.join("·")) : "指标") + " ▾";
-        indBtn.classList.toggle("on", tags.length > 0 || !!prefs.showBands);
-      }
-      var drawBtn = ctools.querySelector('[data-ct="draw-menu"]');
-      if (drawBtn) {
-        var dm = { measure: "测距", hline: "水平线", trend: "趋势线" }[toolMode] || "";
-        drawBtn.textContent = (dm ? (dm + " ●") : "画线") + " ▾";
-        drawBtn.classList.toggle("on", !!dm);
-      }
-    }
+    syncCtoolsBar($("s-ctools"), view, true);
+    syncCtoolsBar($("g-ctools"), (gridChromeCtx && gridChromeCtx.period) || CFG.getPeriod() || view, false);
     var periods = $("s-periods");
     var resetBtn = periods && periods.querySelector ? periods.querySelector('[data-zoom="reset"]') : null;
     if (resetBtn) {
@@ -1981,17 +1993,8 @@
     syncChromeActive(el);
   }
 
-  function renderCtoolsHtml() {
-    return '<button type="button" class="ct-btn" data-ct="rth" title="盘前盘后夜盘 / 仅盘中">全时段</button>' +
-      '<button type="button" class="ct-btn" data-ct="ind-menu" title="主副图指标、图型、持仓线与波动带">指标 ▾</button>' +
-      '<button type="button" class="ct-btn ct-act" data-ct="draw-menu" title="测距、水平线、趋势线、预警线与清线">画线 ▾</button>';
-  }
-
-  function renderRangebarHtml() {
-    return '<span class="cr-lbl">区间</span>' + RANGE_ITEMS.map(function (p) {
-      return '<button type="button" class="cr-btn" data-range="' + p[0] + '">' + p[1] + "</button>";
-    }).join("") + '<span class="cr-meta num" id="cr-meta">--</span>';
-  }
+  function renderCtoolsHtml(allowDraw) { return CFG.renderCtoolsHtml(allowDraw !== false); }
+  function renderRangebarHtml() { return CFG.renderRangebarHtml(); }
 
   function decoratePeriodsBar(periodsEl, activePeriod) {
     if (!periodsEl) return;
@@ -2018,55 +2021,46 @@
     if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.pushEsc) window.DeskCore.pushEsc("chart-pop", closePopups);
   }
 
+  function applyRenderPrefChange(chartEl, resetY) {
+    savePrefs();
+    if (resetY && chartEl) { chartEl._yRange = null; chartEl._lockedPadL = 0; }
+    syncChromeActive(chartEl);
+    if (chartEl && chartEl._fullBars && chartEl._fullBars.length) redrawZoomedChart(chartEl);
+    redrawAllGridCharts();
+    closePopups();
+  }
+
   function handleCtoolClick(ev, anchorFallback) {
     var chartEl = $("big-chart");
     var t = ev && ev.target;
     var ovBtn = t && t.closest ? t.closest("[data-ov]") : null;
-    if (ovBtn) { prefs.overlay = ovBtn.getAttribute("data-ov"); savePrefs(); syncChromeActive(chartEl); redrawZoomedChart(chartEl); closePopups(); return; }
+    if (ovBtn) { prefs.overlay = ovBtn.getAttribute("data-ov"); applyRenderPrefChange(chartEl, false); return; }
     var subBtn = t && t.closest ? t.closest("[data-sub]") : null;
-    if (subBtn) { prefs.sub = subBtn.getAttribute("data-sub"); savePrefs(); syncChromeActive(chartEl); redrawZoomedChart(chartEl); closePopups(); return; }
+    if (subBtn) { prefs.sub = subBtn.getAttribute("data-sub"); applyRenderPrefChange(chartEl, false); return; }
     var stOpt = t && t.closest ? t.closest("[data-style]") : null;
-    if (stOpt) { prefs.chartStyle = stOpt.getAttribute("data-style"); savePrefs(); syncChromeActive(chartEl); redrawZoomedChart(chartEl); closePopups(); return; }
+    if (stOpt) { prefs.chartStyle = stOpt.getAttribute("data-style"); applyRenderPrefChange(chartEl, false); return; }
     var ctBtn = t && t.closest ? t.closest("[data-ct]") : null;
     if (!ctBtn || ctBtn.disabled) return;
     var act = ctBtn.getAttribute("data-ct");
-    var view = (chartEl && chartEl._view) || (chromeCtx && chromeCtx.period) || "intraday";
+    var fromGrid = !!(ctBtn.closest && ctBtn.closest("#g-ctools"));
+    var view = fromGrid ? ((gridChromeCtx && gridChromeCtx.period) || CFG.getPeriod() || "intraday") : ((chartEl && chartEl._view) || (chromeCtx && chromeCtx.period) || CFG.getPeriod() || "intraday");
     var isLine = view === "intraday" || view === "d5";
     if (act === "ind-menu") {
-      var html = '<div class="c-pop-sec"><div class="c-pop-lbl">主图指标</div><div class="c-pop-row">' +
-        OVERLAY_ITEMS.map(function (p) { return '<button type="button" class="ct-btn' + (prefs.overlay === p[0] ? " on" : "") + '" data-ov="' + p[0] + '">' + p[1] + "</button>"; }).join("") +
-        '</div></div><div class="c-pop-sec"><div class="c-pop-lbl">副图指标</div><div class="c-pop-row">' +
-        SUB_ITEMS.map(function (p) { return '<button type="button" class="ct-btn' + (prefs.sub === p[0] ? " on" : "") + '" data-sub="' + p[0] + '">' + p[1] + "</button>"; }).join("") +
-        '</div></div><div class="c-pop-sec"><div class="c-pop-lbl">图型</div><div class="c-pop-row">' +
-        STYLE_ITEMS.map(function (p) { return '<button type="button" class="ct-btn' + (prefs.chartStyle === p[0] ? " on" : "") + '" data-style="' + p[0] + '">' + p[1] + "</button>"; }).join("") +
-        '</div></div><div class="c-pop-sec"><div class="c-pop-row">' +
-        '<button type="button" class="ct-btn' + (prefs.showHoldings ? " on" : "") + '" data-ct="holdings">持仓/挂单线</button>' +
-        '<button type="button" class="ct-btn' + (prefs.showBands ? " on" : "") + '" data-ct="bands">±1σ波动带</button>' +
-        (isLine ? "" : '<button type="button" class="ct-btn' + (prefs.logScale ? " on" : "") + '" data-ct="log">对数坐标</button>') +
-        "</div></div>";
-      showCustomPopover(ctBtn, "ind-menu", html, function (e2) { handleCtoolClick(e2, ctBtn); });
+      showCustomPopover(ctBtn, "ind-menu", CFG.renderIndMenuHtml(isLine), function (e2) { handleCtoolClick(e2, ctBtn); });
     } else if (act === "draw-menu") {
-      var dHtml = '<button type="button" class="c-pop-item' + (toolMode === "measure" ? " on" : "") + '" data-ct="measure">区间测距 (Shift+拖)</button>' +
-        '<button type="button" class="c-pop-item' + (toolMode === "hline" ? " on" : "") + '" data-ct="hline">水平参考线</button>' +
-        '<button type="button" class="c-pop-item' + (toolMode === "trend" ? " on" : "") + '" data-ct="trend">两点趋势线</button>' +
-        '<button type="button" class="c-pop-item" data-ct="alert">价格预警线</button>' +
-        '<button type="button" class="c-pop-item c-pop-danger" data-ct="clear-draw">清除当前画线</button>';
-      showCustomPopover(ctBtn, "draw-menu", dHtml, function (e2) { handleCtoolClick(e2, ctBtn); });
+      showCustomPopover(ctBtn, "draw-menu", CFG.renderDrawMenuHtml(toolMode), function (e2) { handleCtoolClick(e2, ctBtn); });
     } else if (act === "style") {
-      showMenuPopover(ctBtn, "style", STYLE_ITEMS, prefs.chartStyle, function (val) { prefs.chartStyle = val; savePrefs(); syncChromeActive(chartEl); redrawZoomedChart(chartEl); });
+      showMenuPopover(ctBtn, "style", STYLE_ITEMS, prefs.chartStyle, function (val) { prefs.chartStyle = val; applyRenderPrefChange(chartEl, false); });
     } else if (act === "rth") {
-      prefs.rthOnly = !prefs.rthOnly; savePrefs();
-      if (chromeCtx && chromeCtx.onSelectPeriod) chromeCtx.onSelectPeriod(view);
+      prefs.rthOnly = !prefs.rthOnly; savePrefs(); syncChromeActive(chartEl);
+      if (fromGrid && gridChromeCtx && gridChromeCtx.onReloadGrid) gridChromeCtx.onReloadGrid();
+      else if (chromeCtx && chromeCtx.onSelectPeriod) chromeCtx.onSelectPeriod(view);
     } else if (act === "log") {
-      prefs.logScale = !prefs.logScale; savePrefs();
-      if (chartEl) { chartEl._yRange = null; chartEl._lockedPadL = 0; }
-      syncChromeActive(chartEl); redrawZoomedChart(chartEl); closePopups();
+      prefs.logScale = !prefs.logScale; applyRenderPrefChange(chartEl, true);
     } else if (act === "holdings") {
-      prefs.showHoldings = !prefs.showHoldings; savePrefs(); syncChromeActive(chartEl); redrawZoomedChart(chartEl); closePopups();
+      prefs.showHoldings = !prefs.showHoldings; applyRenderPrefChange(chartEl, false);
     } else if (act === "bands") {
-      prefs.showBands = !prefs.showBands; savePrefs();
-      if (chartEl) { chartEl._yRange = null; chartEl._lockedPadL = 0; }
-      syncChromeActive(chartEl); redrawZoomedChart(chartEl); closePopups();
+      prefs.showBands = !prefs.showBands; applyRenderPrefChange(chartEl, true);
     } else if (act === "alert") {
       var aSym = normSym((chartEl && chartEl._symbol) || (chromeCtx && chromeCtx.symbol) || "");
       var trdAl = trading();
@@ -2078,6 +2072,27 @@
       if (chartEl && chartEl._symbol) saveDrawings(chartEl._symbol, chartEl._view, []);
       trendAnchor = null; drawPreview = null; activeMeasure = null; updateMeasureTip(null); toolMode = "pan"; closePopups(); syncChromeActive(chartEl); redrawZoomedChart(chartEl);
     }
+  }
+
+  function onChartDocMouseDown(ev) {
+    if (!openPop || (openPop.contains && openPop.contains(ev.target))) return;
+    if (ev.target && ev.target.closest && ev.target.closest('[data-ct="style"], [data-ct="ind-menu"], [data-ct="draw-menu"], [data-range="custom"], [data-more-min]')) return;
+    closePopups();
+  }
+
+  function mountGridChartChrome(ctx) {
+    gridChromeCtx = ctx || null;
+    var ctools = (ctx && ctx.ctoolsEl) || $("g-ctools");
+    if (ctools) {
+      ctools.innerHTML = renderCtoolsHtml(false);
+      if (!ctools._bound) { ctools._bound = true; ctools.addEventListener("click", handleCtoolClick); }
+    }
+    if (ctx && ctx.scope && ctx.scope.track && typeof document !== "undefined" && document.addEventListener && !document._gridPopBound) {
+      document._gridPopBound = true;
+      document.addEventListener("mousedown", onChartDocMouseDown);
+      ctx.scope.track(function () { document._gridPopBound = false; closePopups(); document.removeEventListener("mousedown", onChartDocMouseDown); });
+    }
+    syncCtoolsBar(ctools, (ctx && ctx.period) || CFG.getPeriod(), false);
   }
 
   function mountStockChartChrome(ctx) {
@@ -2120,11 +2135,6 @@
       jump.addEventListener("click", function () { var c = $("big-chart"); if (c) jumpToEdge(c, "right"); });
     }
     if (ctx && ctx.scope && ctx.scope.track && typeof document !== "undefined" && document.addEventListener) {
-      var onDocDown = function (ev) {
-        if (!openPop || (openPop.contains && openPop.contains(ev.target))) return;
-        if (ev.target && ev.target.closest && ev.target.closest('[data-ct="style"], [data-ct="ind-menu"], [data-ct="draw-menu"], [data-range="custom"], [data-more-min]')) return;
-        closePopups();
-      };
       var onKey = function (event) {
         if (event.isComposing || event.keyCode === 229) return;
         var vStock = $("vStock");
@@ -2156,9 +2166,9 @@
         else if (k === "End") { event.preventDefault(); jumpToEdge(chartEl, "right"); }
         else if (k === "0") { event.preventDefault(); resetChartZoom(chartEl); }
       };
-      document.addEventListener("mousedown", onDocDown);
+      document.addEventListener("mousedown", onChartDocMouseDown);
       document.addEventListener("keydown", onKey, true);
-      ctx.scope.track(function () { closePopups(); document.removeEventListener("mousedown", onDocDown); document.removeEventListener("keydown", onKey, true); });
+      ctx.scope.track(function () { closePopups(); document.removeEventListener("mousedown", onChartDocMouseDown); document.removeEventListener("keydown", onKey, true); });
     }
     syncChromeActive(el);
   }
@@ -2173,15 +2183,18 @@
     centerYOnPrice: centerYOnPrice, resetChartY: resetChartY, jumpToEdge: jumpToEdge, resetChartZoom: resetChartZoom,
     scaleChartY: scaleChartY, drawChart: drawChart, loadChart: loadChart, redrawGridChart: redrawGridChart,
     syncChartSize: syncChartSize, clearCrosshair: clearCrosshair, paintPushedChart: paintPushedChart,
-    ingestLiveQuote: ingestLiveQuote, mountStockChartChrome: mountStockChartChrome, toggleMoreMin: toggleMoreMin,
-    closePopups: closePopups, syncHoldingsFromSnapshot: syncHoldingsFromSnapshot, extractStockRefLines: extractStockRefLines,
+    ingestLiveQuote: ingestLiveQuote, mountStockChartChrome: mountStockChartChrome, mountGridChartChrome: mountGridChartChrome, toggleMoreMin: toggleMoreMin,
+    closePopups: closePopups, syncHoldingsFromSnapshot: syncHoldingsFromSnapshot, extractStockRefLines: extractStockRefLines, redrawAllGridCharts: redrawAllGridCharts,
     getSymbolAlerts: getSymbolAlerts, addSymbolAlert: addSymbolAlert, removeSymbolAlert: removeSymbolAlert, checkPriceAlerts: checkPriceAlerts,
-    getPrefs: function () { return Object.assign({}, prefs); },
+    getPrefs: function () { return CFG.get(); },
     setPrefs: function (next) {
       if (!next || typeof next !== "object") return;
-      prefs = Object.assign({}, prefs, next); savePrefs();
+      CFG.update(next);
+      prefs = CFG.getRef();
       var el = $("big-chart");
-      if (el) { syncChromeActive(el); redrawZoomedChart(el); }
+      syncChromeActive(el);
+      if (el && el._fullBars && el._fullBars.length) redrawZoomedChart(el);
+      redrawAllGridCharts();
     }
   };
 })();

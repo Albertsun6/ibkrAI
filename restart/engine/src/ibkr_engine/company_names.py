@@ -229,3 +229,110 @@ def contract_label(symbol: str, sec_type: str, local_symbol: str, expiry: str, s
         return local
     bits = [symbol or local, expiry_s, strike_s, (right or "").upper()]
     return " ".join(bit for bit in bits if bit)
+
+
+COMMON_COMPANY_ALIASES: dict[str, str] = {
+    "APPLE": "AAPL",
+    "APPLEINC": "AAPL",
+    "苹果": "AAPL",
+    "TESLA": "TSLA",
+    "特斯拉": "TSLA",
+    "NVIDIA": "NVDA",
+    "英伟达": "NVDA",
+    "MICROSOFT": "MSFT",
+    "微软": "MSFT",
+    "GOOGLE": "GOOGL",
+    "ALPHABET": "GOOGL",
+    "谷歌": "GOOGL",
+    "AMAZON": "AMZN",
+    "亚马逊": "AMZN",
+    "FACEBOOK": "META",
+    "META": "META",
+    "脸书": "META",
+    "NETFLIX": "NFLX",
+    "奈飞": "NFLX",
+    "BROADCOM": "AVGO",
+    "博通": "AVGO",
+    "INTEL": "INTC",
+    "英特尔": "INTC",
+    "AMD": "AMD",
+    "超微": "AMD",
+    "TSMC": "TSM",
+    "TAIWANSEMICONDUCTOR": "TSM",
+    "台积电": "TSM",
+    "ORACLE": "ORCL",
+    "甲骨文": "ORCL",
+    "CISCO": "CSCO",
+    "思科": "CSCO",
+    "ADOBE": "ADBE",
+    "VISA": "V",
+    "维萨": "V",
+    "MASTERCARD": "MA",
+    "万事达": "MA",
+    "ALIBABA": "BABA",
+    "阿里巴巴": "BABA",
+    "阿里": "BABA",
+    "BAIDU": "BIDU",
+    "百度": "BIDU",
+    "PINDUODUO": "PDD",
+    "拼多多": "PDD",
+    "WEIBO": "WB",
+    "微博": "WB",
+    "MICRON": "MU",
+    "美光": "MU",
+    "SANDISK": "SNDK",
+    "闪迪": "SNDK",
+    "山地": "SNDK",
+    "COREWEAVE": "CRWV",
+    "PALANTIR": "PLTR",
+    "COINBASE": "COIN",
+    "ROBINHOOD": "HOOD",
+    "SUPERMICRO": "SMCI",
+    "BERKSHIRE": "BRK.B",
+    "伯克希尔": "BRK.B",
+    "SP500": "SPY",
+    "标普": "SPY",
+    "NASDAQ": "QQQ",
+    "纳指": "QQQ",
+}
+
+
+def resolve_company_alias(raw_token: str, table: dict[str, CompanyName] | None = None) -> str:
+    """将中英文公司名或口语简称解析为美股标准代码；若本身是对照表已知代码则原样返回，未命中返回空串。"""
+    tok = str(raw_token or "").strip().lstrip("$").strip()
+    if not tok:
+        return ""
+    up = tok.upper()
+    if table:
+        if up in table:
+            return up
+        if up.replace(" ", ".") in table:
+            return up.replace(" ", ".")
+    compact_en = re.sub(r"[\s.,&]+", "", up)
+    if tok in COMMON_COMPANY_ALIASES:
+        return COMMON_COMPANY_ALIASES[tok]
+    if up in COMMON_COMPANY_ALIASES:
+        return COMMON_COMPANY_ALIASES[up]
+    if compact_en in COMMON_COMPANY_ALIASES:
+        return COMMON_COMPANY_ALIASES[compact_en]
+    if not table:
+        return ""
+    # 1) 中文名精确或去后缀简称匹配
+    for sym, entry in table.items():
+        zh = (getattr(entry, "zh", "") or "").strip()
+        if zh and (zh == tok or _shorten_zh(zh) == tok):
+            return sym
+    # 2) 英文简称匹配（仅当唯一命中且不与对照表其他真实代码冲突）
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9 .&-]{1,30}", tok):
+        hits: set[str] = set()
+        for sym, entry in table.items():
+            en = (getattr(entry, "en", "") or "").strip()
+            if not en:
+                continue
+            short = _shorten_en(en).strip().upper()
+            first = short.split()[0] if short else ""
+            if up == short or (len(up) >= 4 and up == first) or compact_en == re.sub(r"[\s.,&]+", "", short):
+                hits.add(sym)
+        if len(hits) == 1:
+            return next(iter(hits))
+    return ""
