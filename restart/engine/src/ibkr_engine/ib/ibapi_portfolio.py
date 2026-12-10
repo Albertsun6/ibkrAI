@@ -363,8 +363,20 @@ class IbapiPortfolioMixin:
                 last = price
             elif tick_type in (TICK_BID, TICK_DELAYED_BID) and price > 0:
                 bid = price
+                if tick_type == TICK_BID:
+                    bbo_map = getattr(self, "_bbo_ts", None)
+                    if bbo_map is None:
+                        bbo_map = {}
+                        self._bbo_ts = bbo_map
+                    bbo_map[symbol] = datetime.now(timezone.utc)
             elif tick_type in (TICK_ASK, TICK_DELAYED_ASK) and price > 0:
                 ask = price
+                if tick_type == TICK_ASK:
+                    bbo_map = getattr(self, "_bbo_ts", None)
+                    if bbo_map is None:
+                        bbo_map = {}
+                        self._bbo_ts = bbo_map
+                    bbo_map[symbol] = datetime.now(timezone.utc)
             elif tick_type in (TICK_CLOSE, TICK_DELAYED_CLOSE) and price > 0:
                 close = price
             elif tick_type in (TICK_OPEN, TICK_DELAYED_OPEN) and price > 0:

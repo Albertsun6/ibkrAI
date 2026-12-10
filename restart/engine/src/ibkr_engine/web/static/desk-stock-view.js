@@ -57,9 +57,10 @@
       }
     }
     ctx.paintDetailFacts(row);
-    if (ctx.getDTab && ctx.getDTab() === "行情") {
-      var market = $("desk-detail-body");
-      if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+    var market = $("desk-detail-body");
+    if (market && window.DeskLongbridge) {
+      if (DeskLongbridge.patchQuoteStream) DeskLongbridge.patchQuoteStream(market, ctx.detailCtx(row));
+      else market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
     }
   }
 
@@ -107,14 +108,21 @@
     }
   }
 
-  function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, ctx) {
+  function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, ctx, opts) {
+    var prevSym = ctx.getSharedDetailSym ? ctx.getSharedDetailSym() : "";
     var found = _applySharedDom(sym, containerEl, fallbackRow, seedQuote, ctx);
     if (!found) return;
     ctx.openDetail(found.symbol);
     ctx.paintTabs(found);
     if (window.DeskInspector) {
-      if (DeskInspector.enterTicketForSymbol) DeskInspector.enterTicketForSymbol(found.symbol, { force: true });
-      else if (DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(found.symbol);
+      if (opts && opts.defaultMode === "quote") {
+        if (prevSym !== found.symbol && DeskInspector.closeDockedTicket) DeskInspector.closeDockedTicket();
+        if (DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(found.symbol);
+      } else if (DeskInspector.enterTicketForSymbol) {
+        DeskInspector.enterTicketForSymbol(found.symbol, { force: true });
+      } else if (DeskInspector.syncActiveSymbol) {
+        DeskInspector.syncActiveSymbol(found.symbol);
+      }
     }
   }
 
@@ -131,9 +139,12 @@
     if (!nextBook || typeof nextBook !== "object") return;
     ctx.setBook(nextBook);
     var row = ctx.getSharedDetailRow();
-    if (ctx.getSharedDetailSym() && row && ctx.getDTab() === "行情") {
+    if (ctx.getSharedDetailSym() && row) {
       var market = $("desk-detail-body");
-      if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+      if (market && window.DeskLongbridge) {
+        if (DeskLongbridge.patchQuoteStream) DeskLongbridge.patchQuoteStream(market, ctx.detailCtx(row), { slots: ["bbo", "tape", "flow"] });
+        else market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+      }
     }
   }
 
@@ -380,7 +391,7 @@
       el.innerHTML =
         '<div class="dh"><div class="dh-top">' + topHtml + '</div><div class="dp"><span class="px num ' + tone + '">' + esc(pxText) + "</span>" + chText + posHtml + "</div>" + inspFooterHtml(q, el) + "</div>" +
         '<div id="s-ticket">' + ticketHtml + "</div>" +
-        '<div class="dscroll"><div id="s-detail-facts">' + factsHtml + '</div><div id="s-dtabs-host">' + tabsHtml + '</div><div id="s-detail-body"></div></div>';
+        '<div class="dscroll"><div id="s-detail-facts">' + factsHtml + '</div><div id="s-dtabs-host" hidden></div><div id="s-detail-body"></div></div>';
     }
     var sDh = el.querySelector ? el.querySelector(".dh") : null;
     if (sDh && window.DeskInspector && DeskInspector.syncHeader) {
@@ -400,7 +411,7 @@
       var sf = $("s-detail-facts");
       if (sf) sf.innerHTML = factsHtml;
       var stabs = $("s-dtabs-host");
-      if (stabs) stabs.innerHTML = tabsHtml;
+      if (stabs) { stabs.hidden = true; stabs.innerHTML = ""; }
     }
     ctx.paintTabInto(row, $("s-detail-body"));
     if (window.DeskInspector) {

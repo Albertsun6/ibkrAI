@@ -362,9 +362,15 @@
     var host = document.getElementById("desk-tabs");
     if (!host) return;
     var group = ctx.getGroup();
+    var rows = (ctx.getRows && ctx.getRows()) || [];
     var names = ["关注"].concat((ctx.getBoot().groups || [])).concat(["全部"]);
     host.innerHTML = names.map(function (name) {
-      return '<button type="button" class="pill' + (name === group ? " on" : "") + '" data-g="' + esc(name) + '">' + esc(name) + "</button>";
+      var cnt = 0;
+      if (name === "关注") cnt = ctx.followDisplayList ? ctx.followDisplayList().length : 0;
+      else if (name === "全部") cnt = rows.length;
+      else cnt = rows.filter(function (r) { return ctx.rowInGroup ? ctx.rowInGroup(r, name) : (r && r.group === name); }).length;
+      return '<button type="button" class="pill' + (name === group ? " on" : "") + '" data-g="' + esc(name) + '">' +
+        esc(name) + ' <span class="pill-cnt num">' + esc(cnt) + "</span></button>";
     }).join("");
   }
 

@@ -41,7 +41,7 @@
     <button type="button" class="nv" data-nav="list" title="选股"><svg viewBox="0 0 20 20"><path d="M10 16.5s-6.5-3.9-6.5-8.3A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 6.5 2.2c0 4.4-6.5 8.3-6.5 8.3z"/></svg><span class="nvl">选股</span></button>
     <button type="button" class="nv" data-nav="overview" title="报告"><svg viewBox="0 0 20 20"><path d="M3 16V9M8 16V4M13 16v-6M17 16V7"/></svg><span class="nvl">报告</span></button>
     <button type="button" class="nv" data-nav="ai" title="AI 投研助手 (Cmd+J)"><svg viewBox="0 0 20 20"><path d="M10 3l1.7 4.3L16 9l-4.3 1.7L10 15l-1.7-4.3L4 9l4.3-1.7z"/><path d="M15.5 14l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="nvl">AI</span></button>
-    <button type="button" class="nv" data-nav="orders" title="订单"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/></svg><span class="nvl">订单</span></button>
+    <button type="button" class="nv" data-nav="orders" title="挂单"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/></svg><span class="nvl">挂单</span></button>
     <button type="button" class="nv" data-nav="trades" title="交易历史"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.8"/></svg><span class="nvl">历史</span></button>
     <button type="button" class="nv" data-nav="bookkeeping" title="记账"><svg viewBox="0 0 20 20"><rect x="4" y="3.5" width="12" height="13" rx="1.5"/><path d="M7 7.5h6M7 10.5h6M7 13.5h4"/></svg><span class="nvl">记账</span></button>
     <button type="button" class="nv" data-nav="news" title="新闻"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/><path d="M10 3.5v13M10 9h6.5"/></svg><span class="nvl">新闻</span></button>
@@ -90,7 +90,7 @@
       <ol class="page-tabs">
         <li><a href="#overview" data-page="overview">账户概览</a></li>
         <li><a href="#positions" data-page="positions">持仓</a></li>
-        <li><a href="#orders" data-page="orders">订单</a></li>
+        <li><a href="#orders" data-page="orders">挂单</a></li>
         <li><a href="#fills" data-page="fills">成交</a></li>
         <li><a href="#news" data-page="news">新闻</a></li>
         <li><a href="#picks" data-page="picks">选股</a></li>
@@ -150,7 +150,7 @@
               <div class="dh" id="desk-detail-head"></div>
               <div id="desk-ticket-slot"></div>
               <div id="desk-detail-facts"></div>
-              <div class="dtabs" id="desk-dtabs"></div>
+              <div class="dtabs" id="desk-dtabs" hidden></div>
               <div id="desk-detail-body"></div>
             </div>
           </aside>
@@ -292,7 +292,7 @@
     <section class="page page-orders" id="page-orders" data-page="orders">
     <section class="panel grow">
       <div class="list-head">
-        <h2>订单</h2>
+        <h2>挂单</h2>
         {{ lists.toolbar_orders }}
         <button type="button" class="btn danger" id="orders-global-cancel">一键全撤</button>
       </div>

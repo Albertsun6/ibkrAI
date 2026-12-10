@@ -298,7 +298,7 @@
       renderDetail: renderDetail, renderGrid: renderGrid, renderScreener: renderScreener, renderStatus: renderStatus,
       renderStock: renderStock, paintDetailFacts: paintDetailFacts, openDetail: openDetail, closeDetail: closeDetail,
       paintTabs: paintTabs, paintTabInto: paintTabInto,
-      detailCtx: detailCtx, detailModuleCtx: detailModuleCtx, fillStockPane: fillStockPane, fillStockSide: fillStockSide,
+      detailCtx: detailCtx, detailModuleCtx: detailModuleCtx, detailStill: detailStill, fillStockPane: fillStockPane, fillStockSide: fillStockSide,
       paintTopQuick: paintTopQuick, paintBook: paintBook, syncSide: syncSide, clampDetailPaneW: clampDetailPaneW,
       applyStockWatch: applyStockWatch, abortDetailFetch: abortDetailFetch, releaseDetailWatch: releaseDetailWatch,
       abortBottomFetch: abortBottomFetch, pullQuotes: pullQuotes, paintOhlc: paintOhlc, loadChart: loadChart,
@@ -569,7 +569,7 @@
     });
   }
 
-  function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote) { if (window.DeskStockView) DeskStockView.mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, deskBridge()); }
+  function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, opts) { if (window.DeskStockView) DeskStockView.mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, deskBridge(), opts); }
   function previewSharedDetail(sym, fallbackRow, seedQuote) { if (window.DeskStockView) DeskStockView.previewSharedDetail(sym, fallbackRow, seedQuote, deskBridge()); }
   function updateSharedDetailQuote(sym, q) { if (window.DeskStockView) DeskStockView.updateSharedDetailQuote(sym, q, deskBridge()); }
   function updateSharedDetailBook(nextBook) { if (window.DeskStockView) DeskStockView.updateSharedDetailBook(nextBook, deskBridge()); }
@@ -644,7 +644,9 @@
       quote: quotes[row.symbol] || {},
       metrics: metrics[row.symbol] || {},
       session: quoteSession || {},
-      book: book
+      book: book,
+      stockDetail: stockDetails[row.symbol] || null,
+      positions: getPositions()
     };
   }
 
@@ -1045,7 +1047,7 @@
         var nextPos = (window.DeskDetail && DeskDetail.holdingBadgeHtml) ? DeskDetail.holdingBadgeHtml(row.symbol, getPositions()) : "";
         if (headEl) syncDeskHead(headEl, row, q, priceTone(q), nextPos);
         paintDetailFacts(row);
-        if (dTab === "行情") { var market = $("desk-detail-body"); if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row)); }
+        if (dTab === "行情") { var market = $("desk-detail-body"); if (market && window.DeskLongbridge) { if (DeskLongbridge.patchQuoteStream) DeskLongbridge.patchQuoteStream(market, detailCtx(row)); else market.innerHTML = DeskLongbridge.marketHtml(detailCtx(row)); } }
       }
     } else if (sharedDetailSym) {
       if (bboChanged || !chgMap || chgMap[sharedDetailSym]) paintSharedDetailQuote();

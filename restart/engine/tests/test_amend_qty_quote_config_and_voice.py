@@ -66,9 +66,23 @@ def test_manual_order_amend_qty_partial_fill_and_linked_guard(engine, fake):
     assert r_ok.status_code == 200
     body = r_ok.json()
     assert body["ok"] is True and body["qty"] == 400.0 and body["remaining"] == 400.0 and body["limit_price"] == 92.50
-    # 立即从快照读到新量价
+    # 立即从快照读到新量价，且改单历史与 amend_count 同步落库（不漏记，同值回报不双记）
     snap_rows = [o for o in client.get("/api/snapshot").json()["open_orders"] if o["perm_id"] == 234377854]
     assert len(snap_rows) == 1 and snap_rows[0]["qty"] == 400.0 and snap_rows[0]["limit_price"] == 92.50
+    assert snap_rows[0]["amend_count"] == 1
+    # 模拟 IBKR openOrder 同值回报到达：幂等不双记
+    fake.inject_open_order(
+        ObservedOrder(
+            ib_order_id=int(body["order_id"]), perm_id=234377854, client_id=0, symbol="SNDK", con_id=7001,
+            side="SELL", qty=400.0, filled=0.0, remaining=400.0, order_type="LMT",
+            limit_price=92.50, status="Submitted",
+        )
+    )
+    snap_after_cb = [o for o in client.get("/api/snapshot").json()["open_orders"] if o["perm_id"] == 234377854]
+    assert snap_after_cb[0]["amend_count"] == 1
+    hist = client.get("/api/orders/history?perm_id=234377854&symbol=SNDK").json()
+    events_txt = " | ".join(str(it.get("event") or "") for it in hist.get("timeline") or [])
+    assert "92.5" in events_txt and "400" in events_txt, events_txt
 
     # 2) 部分成交单 (filled=200)：新总量 <= 200 拦截；新总量 350 放行且 remaining=150
     r_bad_q = client.post("/api/order-ticket/manual-order/234377855/amend-token", json={"limit_price": 94.00, "qty": 200}, headers=hdrs)

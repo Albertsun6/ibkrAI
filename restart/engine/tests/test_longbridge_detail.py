@@ -112,6 +112,38 @@ if (tabs.indexOf('class="dtab on" data-t="简况"') < 0) throw new Error("active
 const sess = lb.sessionHtml({ label: "盘中" }, { et: "10:39" });
 must("sess", sess, ["盘中", "10:39 美东"]);
 if (lb.sessionHtml({}, {}).indexOf("--") < 0) throw new Error("session dash");
+const stream = lb.quoteStreamHtml({
+  symbol: "NVDA",
+  quote: { last: 141.2, bid: 141.18, ask: 141.21, bid_size: 400, ask_size: 200 },
+  book: {
+    symbol: "NVDA",
+    available: true,
+    ticks: [{ day: "2026-12-10", t: "10:05:00", px: 141.21, q: 100, dir: "B", regular: true }],
+    flow: { day: "2026-12-10", buy_amt: 800000, sell_amt: 200000, neu_amt: 50000, count: 120, since: "09:30:01", has_gap: false }
+  },
+  stockDetail: {
+    analysis: {
+      today_levels: {
+        anchor_price: 138.0, last_price: 141.2, sigma: 4.0, sigma_pct: 2.9, z_score: 0.8,
+        sigma_source_zh: "IBKR 期权隐含波动率 (IV)",
+        ladder: [
+          { tag: "+1σ", label: "+1σ 常规上沿", kind: "resistance", price: 142.0, dist_pct: 0.57 },
+          { tag: "现价", label: "当前实时", kind: "current", price: 141.2, dist_pct: 0 },
+          { tag: "-1σ", label: "-1σ 常规下沿", kind: "support", price: 134.0, dist_pct: -5.1 }
+        ]
+      }
+    }
+  },
+  positions: [{ symbol: "NVDA", sec_type: "OPT", qty: 2, multiplier: 100, delta: 0.5, gamma: 0.02, theta: -0.15, vega: 0.12 }]
+}, {
+  newsItems: [
+    { title_zh: "重要利好：英伟达上调业绩指引", analysis: { important: true, stance: "bullish" }, published_at: "2026-12-10T14:22:00Z" },
+    { title_zh: "例行中性消息", analysis: { important: false, stance: "neutral" }, published_at: "2026-12-10T10:00:00Z" }
+  ],
+  profileFields: [{ k: "公司名称", v: "英伟达" }, { k: "行业", v: "半导体" }]
+});
+must("stream", stream, ["支撑阻力 · σ 波动带", "期权 Greeks", "-30.00/日", "lb-tape-box", "今日累计 120 笔", "重要资讯", "简况", "个股详情 →"]);
+if (stream.indexOf("例行中性消息") >= 0) throw new Error("neutral news leaked into important section");
 console.log(JSON.stringify({ ok: true }));
 """.replace("__LABELS__", json.dumps(LABELS, ensure_ascii=False))
 

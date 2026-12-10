@@ -84,7 +84,7 @@ def test_dashboard_keeps_existing_fields():
         "<h3>保证金</h3>",
         "IB 出站节奏",
         "Greeks 汇总",
-        "<h2>订单</h2>",
+        "<h2>挂单</h2>",
         "<h2>成交</h2>",
         "统一承载「活动委托 / 历史归档 / 成交明细」",
         "<h2>本地日报</h2>",

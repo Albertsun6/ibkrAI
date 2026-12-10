@@ -82,7 +82,7 @@ def test_legacy_friday_fills_show_from_db_while_disconnected(engine):
     assert 'id="executions-table"' not in orders
     assert 'href="#fills"' in page
     assert ">成交</a>" in page
-    assert ">订单</a>" in page
+    assert ">挂单</a>" in page
     assert "挂单成交" not in page
     assert 'id="fills-from"' in fills and 'value="2026-10-05"' in fills
     assert 'id="fills-to"' in fills

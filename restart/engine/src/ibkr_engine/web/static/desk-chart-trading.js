@@ -601,9 +601,9 @@
       btn.hidden = true;
       return;
     }
-    var plotLeftPx = m.plotL * m.scaleX;
+    var plotRightPx = (m.plotL + m.plotW) * m.scaleX;
     btn.style.top = my.toFixed(1) + "px";
-    btn.style.left = Math.max(2, Math.round(plotLeftPx) + 2) + "px";
+    btn.style.left = Math.max(2, Math.round(plotRightPx) - 24) + "px";
     btn.setAttribute("data-px", String(roundTick(cursorPx)));
     btn.hidden = false;
   }
@@ -883,8 +883,8 @@
       }
     }
     var pxTxt = fmtPx(rp);
-    var badgeW = Math.min(ctx.plotL - 4, Math.max(46, Math.ceil(pxTxt.length * 7.2) + 12));
-    var badgeX = Math.max(2, ctx.plotL - badgeW - 3);
+    var badgeW = Math.max(46, Math.ceil(pxTxt.length * 7.2) + 12);
+    var badgeX = ctx.plotR + 3;
     var badgeY = Math.max(ctx.topInset + 1, Math.min(ctx.PH - ctx.botInset - 19, ry - 9));
     parts.push(
       '<line class="' + ordCls + '" data-ref-label="' + esc(lbl) + '" x1="' + ctx.plotL.toFixed(1) + '" x2="' + ctx.plotR.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>' +

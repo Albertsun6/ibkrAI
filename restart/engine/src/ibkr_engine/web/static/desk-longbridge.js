@@ -355,6 +355,7 @@
     var headNote = (ctx && ctx.book && ctx.book.ticks && list.length)
       ? '<span class="lb-sub">' + esc(sym) + " 正股</span>"
       : "";
+    var head = '<div class="lb-sec" title="B：主动买盘（≥卖一） · S：主动卖盘（≤买一） · N：价差中点中性 · 非：非常规/碎股">逐笔成交' + headNote + "</div>";
     if (!list.length) {
       var hasBook = !!(ctx && ctx.book);
       var matchedBook = hasBook && String(ctx.book.symbol || "").trim().toUpperCase() === sym;
@@ -362,63 +363,82 @@
         ? (ctx.book.reason || ((ctx.book.pending || matchedBook) ? "实时逐笔已就绪，等待新成交..." : ""))
         : "";
       var hint = reason ? '<div class="lb-tape-hint">' + esc(reason) + "</div>" : "";
-      return '<div class="lb-sec">逐笔成交' + headNote + '</div><div class="lb-tape lb-tape-empty"><div class="lb-tape-col"><span>--</span></div></div>' + hint;
+      return head + '<div class="lb-tape-box" data-lb-tape-box="1"><div class="lb-tape lb-tape-empty"><div class="lb-tape-col"><span>--</span></div></div>' + hint + "</div>";
     }
+    var dirTips = {
+      B: "B：主动买盘（成交价 ≥ 卖一，计入流入）",
+      S: "S：主动卖盘（成交价 ≤ 买一，计入流出）",
+      N: "N：价差中点或中性成交（不偏多空）"
+    };
     var rows = list.slice(0, 16).map(function (item) {
       var dir = String(item.dir || "N").toUpperCase();
       var cls = dir === "B" ? "up" : (dir === "S" ? "down" : "");
-      var tag = dir === "B" ? "B" : (dir === "S" ? "S" : (item.ex || "-"));
-      if (item.regular === false) tag = "非";
+      var tag = dir === "B" ? "B" : (dir === "S" ? "S" : (item.ex || "N"));
+      var tip = dirTips[dir] || dirTips.N;
+      if (item.regular === false) { tag = "非"; tip = "非：非常规/碎股打印（不计入常规资金流）"; }
       var qNum = Number(item.q);
       var qTxt = Math.abs(qNum - Math.round(qNum)) < 1e-4 ? String(Math.round(qNum)) : qNum.toFixed(2);
-      return '<div class="lb-tape-col num">' +
+      return '<div class="lb-tape-col num" title="' + esc(tip) + '">' +
         '<span class="t">' + esc(item.t || "--") + "</span>" +
         '<span class="' + cls + '">' + esc(fmtNum(item.px, 2)) + "</span>" +
-        '<span>' + esc(qTxt) + "</span>" +
+        "<span>" + esc(qTxt) + "</span>" +
         '<span class="' + cls + '">' + esc(tag) + "</span></div>";
     }).join("");
-    return '<div class="lb-sec">逐笔成交' + headNote + '</div><div class="lb-tape lb-tape-rows">' + rows + "</div>";
+    return head + '<div class="lb-tape-box" data-lb-tape-box="1"><div class="lb-tape lb-tape-rows">' + rows + "</div></div>";
   }
 
   function flowHtml(ctx) {
-    var list = validBookTicks(ctx);
-    if (!list.length) {
-      return '<div class="lb-sec">成交统计</div><div class="lb-flow"><div class="lb-ring"><span>--</span></div>' +
-        '<div class="lb-flow-k"><span>流入</span><b>--</b></div><div class="lb-flow-k"><span>流出</span><b>--</b></div>' +
-        '<div class="lb-flow-k"><span>中性</span><b>--</b></div><div class="lb-flow-k"><span>净流出</span><b>--</b></div></div>';
+    var sym = String((ctx && ctx.symbol) || "").trim().toUpperCase();
+    var bookObj = ctx && ctx.book ? ctx.book : null;
+    var bookSym = String((bookObj && bookObj.symbol) || "").trim().toUpperCase();
+    var bkFlow = bookObj && bookObj.flow && (!bookSym || bookSym === sym) && Number(bookObj.flow.count || 0) > 0
+      ? bookObj.flow
+      : null;
+    var buyAmt = 0, sellAmt = 0, neuAmt = 0, sampleBadge = "";
+    if (bkFlow) {
+      buyAmt = Number(bkFlow.buy_amt || 0);
+      sellAmt = Number(bkFlow.sell_amt || 0);
+      neuAmt = Number(bkFlow.neu_amt || 0);
+      var sinceTxt = bkFlow.since ? " · " + esc(bkFlow.since) + " 起" : "";
+      var gapTxt = bkFlow.has_gap ? "（含切股断档）" : "";
+      sampleBadge = '<span class="lb-sub" title="后端按美东交易日持续累计，切股保留；新鲜双边盘口价差中点归中性">今日累计 ' + esc(bkFlow.count) + " 笔" + sinceTxt + gapTxt + "</span>";
+    } else {
+      var list = validBookTicks(ctx);
+      if (!list.length) {
+        return '<div class="lb-sec">成交统计</div><div class="lb-flow"><div class="lb-ring"><span>--</span></div>' +
+          '<div class="lb-flow-k"><span>流入</span><b>--</b></div><div class="lb-flow-k"><span>流出</span><b>--</b></div>' +
+          '<div class="lb-flow-k"><span>中性</span><b>--</b></div><div class="lb-flow-k"><span>净流出</span><b>--</b></div></div>';
+      }
+      var latestDay = "";
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].day) { latestDay = String(list[i].day); break; }
+      }
+      var regularRows = list.filter(function (item) {
+        if (item.regular === false) return false;
+        if (latestDay && item.day && String(item.day) !== latestDay) return false;
+        return true;
+      });
+      if (!regularRows.length) {
+        return '<div class="lb-sec">成交统计</div><div class="lb-flow"><div class="lb-ring"><span>--</span></div>' +
+          '<div class="lb-flow-k"><span>流入</span><b>--</b></div><div class="lb-flow-k"><span>流出</span><b>--</b></div>' +
+          '<div class="lb-flow-k"><span>中性</span><b>--</b></div><div class="lb-flow-k"><span>净流出</span><b>--</b></div></div>';
+      }
+      var startClock = regularRows[regularRows.length - 1].t || "";
+      regularRows.forEach(function (item) {
+        var turn = Number(item.px) * Number(item.q);
+        var dir = String(item.dir || "N").toUpperCase();
+        if (dir === "B") buyAmt += turn;
+        else if (dir === "S") sellAmt += turn;
+        else neuAmt += turn;
+      });
+      sampleBadge = '<span class="lb-sub">近 ' + regularRows.length + " 笔" + (startClock ? " · " + esc(startClock) + " 起" : "") + "</span>";
     }
-    var latestDay = "";
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].day) { latestDay = String(list[i].day); break; }
-    }
-    var regularRows = list.filter(function (item) {
-      if (item.regular === false) return false;
-      if (latestDay && item.day && String(item.day) !== latestDay) return false;
-      return true;
-    });
-    if (!regularRows.length) {
-      return '<div class="lb-sec">成交统计</div><div class="lb-flow"><div class="lb-ring"><span>--</span></div>' +
-        '<div class="lb-flow-k"><span>流入</span><b>--</b></div><div class="lb-flow-k"><span>流出</span><b>--</b></div>' +
-        '<div class="lb-flow-k"><span>中性</span><b>--</b></div><div class="lb-flow-k"><span>净流出</span><b>--</b></div></div>';
-    }
-    var buyAmt = 0;
-    var sellAmt = 0;
-    var neuAmt = 0;
-    var startClock = regularRows[regularRows.length - 1].t || "";
-    regularRows.forEach(function (item) {
-      var turn = Number(item.px) * Number(item.q);
-      var dir = String(item.dir || "N").toUpperCase();
-      if (dir === "B") buyAmt += turn;
-      else if (dir === "S") sellAmt += turn;
-      else neuAmt += turn;
-    });
     var bsTot = buyAmt + sellAmt;
     var ringPct = bsTot > 0 ? Math.round((buyAmt / bsTot) * 100) : null;
     var netAmt = buyAmt - sellAmt;
     var netLabel = netAmt > 0 ? "净流入" : "净流出";
     var netShown = netAmt > 0 ? netAmt : Math.abs(netAmt);
     var netCls = netAmt > 0 ? "up" : (netAmt < 0 ? "down" : "");
-    var sampleBadge = '<span class="lb-sub">近 ' + regularRows.length + " 笔" + (startClock ? " · " + esc(startClock) + " 起" : "") + "</span>";
     var ringStyle = ringPct != null ? ' style="--ring-b:' + ringPct + '%"' : "";
     return '<div class="lb-sec">成交统计' + sampleBadge + '</div><div class="lb-flow">' +
       '<div class="lb-ring' + (ringPct != null ? " has" : "") + '"' + ringStyle + "><span>" + (ringPct != null ? ringPct + "%" : "--") + "</span></div>" +
@@ -428,9 +448,186 @@
       '<div class="lb-flow-k"><span>' + netLabel + '</span><b class="num ' + netCls + '">' + esc(fmtAmt(netShown)) + "</b></div></div>";
   }
 
+  function srSigmaHtml(ctx) {
+    ctx = ctx || {};
+    var detail = ctx.stockDetail || null;
+    var tl = detail && detail.analysis && detail.analysis.today_levels ? detail.analysis.today_levels : null;
+    var q = ctx.quote || {};
+    var livePx = num(q.last);
+    var anchor = tl ? num(tl.anchor_price) : null;
+    var sigma = tl ? num(tl.sigma) : null;
+    var zVal = (livePx != null && anchor != null && sigma != null && sigma > 0)
+      ? ((livePx - anchor) / sigma)
+      : (tl ? num(tl.z_score) : null);
+    var subText = sigma != null
+      ? "日σ " + fmtNum(sigma, 2) + (tl.sigma_pct != null ? " (±" + fmtNum(tl.sigma_pct, 1) + "%)" : "") + (zVal != null ? " · " + (zVal >= 0 ? "+" : "") + zVal.toFixed(2) + "σ" : "")
+      : "--";
+    var tip = (tl && tl.sigma_source_zh) ? tl.sigma_source_zh : "按昨收与期权 IV / 历史波动率计算今日 σ 波动带与支撑阻力位";
+    var head = '<div class="lb-sec lb-sec-row"><span>支撑阻力 · σ 波动带</span><span class="lb-sub num" title="' + esc(tip) + '">' + esc(subText) + "</span></div>";
+    var ladder = (tl && Array.isArray(tl.ladder)) ? tl.ladder : [];
+    if (!ladder.length) {
+      return head + '<div class="lb-sr-wrap"><div class="lb-sub">--</div></div>';
+    }
+    var curPx = livePx != null && livePx > 0 ? livePx : num(tl.last_price);
+    var keepTags = { "+2σ": 1, "+1σ": 1, "R2": 1, "R1": 1, "现价": 1, "S1": 1, "S2": 1, "-1σ": 1, "-2σ": 1 };
+    var filtered = ladder.filter(function (lv) { return lv && (keepTags[lv.tag] || lv.kind === "current"); });
+    if (!filtered.length) filtered = ladder.slice(0, 7);
+    var items = filtered.map(function (lv) {
+      var px = lv.kind === "current" && curPx != null ? curPx : num(lv.price);
+      var dist = (lv.kind === "current") ? 0 : (px != null && curPx != null && curPx > 0 ? ((px / curPx - 1) * 100) : num(lv.dist_pct));
+      return { tag: lv.tag, label: lv.label, kind: lv.kind, px: px, dist: dist };
+    }).sort(function (a, b) { return (b.px || 0) - (a.px || 0); }).slice(0, 7);
+    var rowsHtml = items.map(function (lv) {
+      var isCur = lv.kind === "current";
+      var pCls = lv.kind === "resistance" ? "down" : (lv.kind === "support" ? "up" : "");
+      var dTxt = isCur ? "当前" : signedPct(lv.dist);
+      return '<tr class="' + (isCur ? "is-cur" : "") + '"><td><span class="lb-sr-badge">' + esc(lv.tag) + "</span></td><td>" +
+        esc(lv.label || "") + '</td><td class="r ' + pCls + '"><b>' + esc(fmtNum(lv.px, 2)) + '</b></td><td class="r muted">' + esc(dTxt) + "</td></tr>";
+    }).join("");
+    return head + '<div class="lb-sr-wrap"><table class="lb-sr-tbl num"><tbody>' + rowsHtml + "</tbody></table></div>";
+  }
+
+  function greeksHtml(ctx) {
+    ctx = ctx || {};
+    var sym = String(ctx.symbol || "").trim().toUpperCase().replace(/ /g, ".");
+    var list = Array.isArray(ctx.positions) ? ctx.positions : [];
+    var optRows = list.filter(function (p) {
+      if (!p || p.is_total) return false;
+      var st = String(p.sec_type || "").toUpperCase();
+      var isOpt = st === "OPT" || st === "FOP" || !!(p.right || p.expiry || Number(p.strike || 0) > 0);
+      if (!isOpt) return false;
+      var ps = String(p.symbol || "").trim().toUpperCase().replace(/ /g, ".");
+      return ps === sym;
+    });
+    var sums = { delta: 0, gamma: 0, theta: 0, vega: 0 };
+    var has = { delta: false, gamma: false, theta: false, vega: false };
+    optRows.forEach(function (p) {
+      var qty = Number(p.qty || 0);
+      var mult = Number(p.multiplier || 100) || 100;
+      ["delta", "gamma", "theta", "vega"].forEach(function (k) {
+        var v = num(p[k]);
+        if (v != null) {
+          sums[k] += v * qty * mult;
+          has[k] = true;
+        }
+      });
+    });
+    function fmtG(k, suffix) {
+      if (!has[k]) return "--";
+      var v = sums[k];
+      var s = v > 0 ? "+" : "";
+      return s + (Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")) + (suffix || "");
+    }
+    var sub = optRows.length ? (optRows.length + " 腿期权") : "无期权持仓";
+    return '<div class="lb-sec lb-sec-row"><span>期权 Greeks</span><span class="lb-sub" title="组合希腊值 = 单张 Greek × 持仓张数 × 合约乘数">' + esc(sub) + "</span></div>" +
+      '<div class="lb-gk-strip num">' +
+        '<div class="lb-gk-cell"><span class="lb-gk-k">Delta</span><span class="lb-gk-v">' + esc(fmtG("delta")) + "</span></div>" +
+        '<div class="lb-gk-cell"><span class="lb-gk-k">Gamma</span><span class="lb-gk-v">' + esc(fmtG("gamma")) + "</span></div>" +
+        '<div class="lb-gk-cell is-theta" title="组合每日时间衰减"><span class="lb-gk-k">Theta</span><span class="lb-gk-v">' + esc(fmtG("theta", "/日")) + "</span></div>" +
+        '<div class="lb-gk-cell"><span class="lb-gk-k">Vega</span><span class="lb-gk-v">' + esc(fmtG("vega")) + "</span></div>" +
+      "</div>";
+  }
+
+  function importantNewsHtml(items) {
+    var list = Array.isArray(items) ? items : [];
+    var ranked = [];
+    list.forEach(function (it) {
+      if (!it) return;
+      var st = (typeof window !== "undefined" && window.DeskAnalysis && window.DeskAnalysis.classifyNewsSentiment)
+        ? window.DeskAnalysis.classifyNewsSentiment(it)
+        : { code: "neutral", label: "中性", icon: "●", cls: "neut" };
+      if (st.code === "neutral") return;
+      var imp = !!(it.analysis && it.analysis.important);
+      ranked.push({ it: it, st: st, imp: imp });
+    });
+    ranked.sort(function (a, b) { return (b.imp ? 1 : 0) - (a.imp ? 1 : 0); });
+    var top = ranked.slice(0, 2);
+    var head = '<div class="lb-sec lb-sec-row"><span>重要资讯</span><span class="lb-sub">利好/利空</span></div>';
+    if (!top.length) {
+      return head + '<div class="lb-imp-list"><div class="lb-sub">暂无重要利好/利空资讯</div></div>';
+    }
+    var body = top.map(function (entry) {
+      var it = entry.it, st = entry.st;
+      var title = it.title_zh || it.title || "--";
+      var when = it.published_at ? String(it.published_at).replace("T", " ").slice(11, 16) : "";
+      var href = it.url && /^https?:\/\//.test(String(it.url)) ? String(it.url) : "";
+      var ttlHtml = href
+        ? '<a class="lb-imp-ttl" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" title="' + esc(title) + '">' + esc(title) + "</a>"
+        : '<span class="lb-imp-ttl" title="' + esc(title) + '">' + esc(title) + "</span>";
+      return '<div class="lb-imp-row"><span class="lb-imp-tag ' + esc(st.cls) + '">' + esc(st.icon + " " + st.label) + "</span>" +
+        ttlHtml + (when ? '<span class="lb-imp-tm num">' + esc(when) + "</span>" : "") + "</div>";
+    }).join("");
+    return head + '<div class="lb-imp-list">' + body + "</div>";
+  }
+
+  function compactProfileHtml(symbol, fields) {
+    var sym = String(symbol || "").trim().toUpperCase();
+    var by = {};
+    (fields || []).forEach(function (row) {
+      if (row && row.k && filled(row.v)) by[row.k] = row.v;
+    });
+    var keys = ["公司名称", "行业", "总部", "CEO", "主交易所"];
+    var kv = keys.map(function (k) {
+      return '<span class="k">' + esc(k) + '</span><span class="v">' + esc(filled(by[k]) ? by[k] : "--") + "</span>";
+    }).join("");
+    var desc = filled(by["公司介绍"]) ? '<div class="lb-sub" style="margin-top:6px;line-height:1.45">' + esc(String(by["公司介绍"]).slice(0, 160)) + "</div>" : "";
+    return '<div class="lb-sec lb-sec-row"><span>简况</span><a class="lb-prof-link" href="#stock/' + esc(encodeURIComponent(sym)) + '">个股详情 →</a></div>' +
+      '<div class="lb-prof-wrap"><div class="qg-lb num">' + kv + "</div>" + desc + "</div>";
+  }
+
   function marketHtml(ctx) {
     ctx = ctx || {};
     return buySell(ctx.quote) + bbo(ctx.quote) + tapeHtml(ctx) + flowHtml(ctx);
+  }
+
+  function quoteStreamHtml(ctx, extra) {
+    ctx = ctx || {};
+    extra = extra || {};
+    return '<div data-lb-slot="sr">' + srSigmaHtml(ctx) + "</div>" +
+      '<div data-lb-slot="greeks">' + greeksHtml(ctx) + "</div>" +
+      '<div data-lb-slot="bbo">' + buySell(ctx.quote) + bbo(ctx.quote) + "</div>" +
+      '<div data-lb-slot="tape">' + tapeHtml(ctx) + "</div>" +
+      '<div data-lb-slot="flow">' + flowHtml(ctx) + "</div>" +
+      '<div data-lb-slot="news">' + importantNewsHtml(extra.newsItems) + "</div>" +
+      '<div data-lb-slot="profile">' + compactProfileHtml(ctx.symbol, extra.profileFields) + "</div>";
+  }
+
+  function patchQuoteStream(bodyEl, ctx, opts) {
+    if (!bodyEl || !ctx) return;
+    opts = opts || {};
+    var sym = String(ctx.symbol || "").trim().toUpperCase();
+    var hasSlots = !!(bodyEl.querySelector && bodyEl.querySelector('[data-lb-slot="flow"]'));
+    var sameSym = bodyEl.getAttribute && bodyEl.getAttribute("data-lb-sym") === sym;
+    if (!hasSlots || !sameSym) {
+      if (bodyEl.setAttribute) bodyEl.setAttribute("data-lb-sym", sym);
+      bodyEl.innerHTML = quoteStreamHtml(ctx, opts);
+      return;
+    }
+    var slots = opts.slots || ["sr", "greeks", "bbo", "tape", "flow"];
+    function setSlot(name, html) {
+      var node = bodyEl.querySelector('[data-lb-slot="' + name + '"]');
+      if (!node || node.innerHTML === html) return;
+      if (name === "tape") {
+        var box = node.querySelector('[data-lb-tape-box="1"]');
+        var prevTop = box ? (box.scrollTop || 0) : 0;
+        node.innerHTML = html;
+        if (prevTop > 4) {
+          var nextBox = node.querySelector('[data-lb-tape-box="1"]');
+          if (nextBox) nextBox.scrollTop = prevTop;
+        }
+        return;
+      }
+      node.innerHTML = html;
+    }
+    slots.forEach(function (name) {
+      if (name === "sr") setSlot("sr", srSigmaHtml(ctx));
+      else if (name === "greeks") setSlot("greeks", greeksHtml(ctx));
+      else if (name === "bbo") setSlot("bbo", buySell(ctx.quote) + bbo(ctx.quote));
+      else if (name === "tape") setSlot("tape", tapeHtml(ctx));
+      else if (name === "flow") setSlot("flow", flowHtml(ctx));
+      else if (name === "news" && opts.newsItems !== undefined) setSlot("news", importantNewsHtml(opts.newsItems));
+      else if (name === "profile" && opts.profileFields !== undefined) setSlot("profile", compactProfileHtml(sym, opts.profileFields));
+    });
   }
 
   function financeHtml() {
@@ -508,6 +705,12 @@
     factsHtml: factsHtml,
     sessionHtml: sessionHtml,
     marketHtml: marketHtml,
+    srSigmaHtml: srSigmaHtml,
+    greeksHtml: greeksHtml,
+    importantNewsHtml: importantNewsHtml,
+    compactProfileHtml: compactProfileHtml,
+    quoteStreamHtml: quoteStreamHtml,
+    patchQuoteStream: patchQuoteStream,
     financeHtml: financeHtml,
     profileHtml: profileHtml,
     newsHtml: newsHtml,

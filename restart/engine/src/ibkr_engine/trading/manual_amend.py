@@ -264,6 +264,12 @@ def apply_fake_manual_amend(
     sess["raw_orders"][sess["hit_idx"]] = new_obj
     if hasattr(sess["inner"], "_open_orders"):
         sess["inner"]._open_orders = sess["raw_orders"]
+    obs = getattr(sess["inner"], "_order_observer", None)
+    if callable(obs) and upd:
+        try:
+            obs("delta", tgt, new_obj, False)
+        except Exception:
+            pass
     log_list = getattr(sess["inner"], "bound_manual_amends", None)
     if not isinstance(log_list, list):
         log_list = []

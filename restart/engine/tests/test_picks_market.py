@@ -288,6 +288,74 @@ def test_presence_subscribes_then_clears(engine, fake):
     assert fake.desk_md_calls[-1]["symbols"] == []
 
 
+def test_tape_midpoint_neutral_bbo_freshness_and_persistent_flow(cfg):
+    from datetime import timedelta, timezone
+    from types import SimpleNamespace
+    from ibkr_engine.ib.ibapi_session import IbapiBroker
+    from ibkr_engine.models import Quote
+    from ibkr_engine.picks_market import classify_tape_direction
+
+    # 1) 新鲜双边报价内严格落入价差中点归 N（不沿用 prev_dir）；过期或锁盘才回退 tick-rule
+    assert classify_tape_direction(100.05, bid=100.00, ask=100.10, allow_quote=True, realtime=True, prev_price=100.02, prev_dir="B") == "N"
+    assert classify_tape_direction(100.05, bid=100.00, ask=100.10, allow_quote=False, realtime=True, prev_price=100.02, prev_dir="B") == "B"
+    assert classify_tape_direction(100.05, bid=100.05, ask=100.05, allow_quote=True, realtime=True, prev_price=100.02, prev_dir="B") == "B"
+
+    # 2) 独立 _bbo_ts 不被 _on_tape 刷鲜 + 超过 60 笔仍持续累计 + 切股返回保留累计并标 has_gap
+    broker = IbapiBroker(cfg)
+    broker._mkt_data_type = 1
+    broker._book_symbol = "NVDA"
+    broker._book_tape_req = 101
+    broker._book_tape_gen = 1
+    broker._book_tape_reqs[101] = (1, "NVDA", False)
+    stale_ts = datetime.now(timezone.utc) - timedelta(seconds=60)
+    broker._quotes["NVDA"] = Quote(symbol="NVDA", con_id=1, last=140.0, bid=139.9, ask=140.1, market_data_type=1, ts=stale_ts)
+    broker._bbo_ts = {"NVDA": stale_ts}
+    t0 = int(datetime(2026, 12, 10, 15, 0, 0, tzinfo=timezone.utc).timestamp())
+    attrib = SimpleNamespace(unreported=False, pastLimit=False)
+
+    # 60 秒旧 BBO 收到一笔成交后，仍不应把 BBO 判定为新鲜
+    broker._on_tape(101, 140.05, 100.0, "ISLAND", t0, attrib=attrib)
+    _rt, _b, _a, fresh_after = broker._tape_realtime_and_bbo_locked("NVDA")
+    assert fresh_after is False
+
+    # 刷新真实 BBO 时间戳后连续注入 64 笔（总 65 笔，超过 _book_ticks 60 笔上限）
+    broker._bbo_ts["NVDA"] = datetime.now(timezone.utc)
+    for i in range(64):
+        px = 140.10 if i % 2 == 0 else 140.00
+        broker._on_tape(101, px, 10.0, "ISLAND", t0 + i + 1, attrib=attrib)
+    view1 = broker.book_view("NVDA")
+    assert len(view1["ticks"]) == 60
+    assert view1["flow"] is not None
+    assert view1["flow"]["count"] == 65
+    assert view1["flow"]["has_gap"] is False
+
+    # 切股取消再切回：保留既有累计并标 has_gap=True
+    broker._cancel_book(100.0)
+    broker._book_symbol = "NVDA"
+    broker._book_tape_req = 102
+    broker._book_tape_gen += 1
+    broker._book_tape_reqs[102] = (broker._book_tape_gen, "NVDA", False)
+    broker._on_tape(102, 140.10, 10.0, "ISLAND", t0 + 100, attrib=attrib)
+    view2 = broker.book_view("NVDA")
+    assert view2["flow"]["count"] == 66
+    assert view2["flow"]["has_gap"] is True
+
+    # 再次切回推送历史逐笔时，已累计过的历史时间戳不得重复计入 flow，仅增量新时间戳累加
+    broker._book_tape_req = 103
+    broker._book_tape_reqs[103] = (broker._book_tape_gen, "NVDA", True)
+    broker._on_tape_hist(
+        103,
+        [
+            SimpleNamespace(time=t0 + 100, price=140.10, size=10.0, exchange="ISLAND", specialConditions="", tickAttribLast=attrib),
+            SimpleNamespace(time=t0 + 105, price=140.15, size=20.0, exchange="ISLAND", specialConditions="", tickAttribLast=attrib),
+        ],
+        done=True,
+    )
+    view3 = broker.book_view("NVDA")
+    assert view3["flow"]["count"] == 67
+
+
+
 def test_presence_multitab_leases_merge_without_evicting_other_tab_book(engine, fake):
     engine.start()
     client = TestClient(create_app(engine))

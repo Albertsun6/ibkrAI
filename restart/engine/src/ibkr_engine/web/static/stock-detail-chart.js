@@ -287,19 +287,14 @@
     function axisBox(text) {
       return Math.ceil(String(text).length * 7.4) + 18;
     }
-    var leftPillTxt = (outTop ? "↑ " : (outBot ? "↓ " : "")) + money(lastPx !== null ? lastPx : hi);
-    var padL = (box && typeof box.lockedPadL === "number" && isFinite(box.lockedPadL) && box.lockedPadL >= 48)
-      ? Math.round(box.lockedPadL)
-      : Math.max(72, axisBox(leftPillTxt));
-    var padR = 8;
-    if (showPct && liveBase) padR = Math.max(64, axisBox(signedPct((lastPx - liveBase) / liveBase)));
-    padL = Math.min(padL, 112);
-    padR = Math.min(padR, 100);
+    var rightPillTxt = (outTop ? "↑ " : (outBot ? "↓ " : "")) + money(lastPx !== null ? lastPx : hi);
+    var padL = compact ? 6 : 10;
+    var padR = (box && typeof box.lockedPadR === "number" && isFinite(box.lockedPadR) && box.lockedPadR >= 48)
+      ? Math.round(box.lockedPadR)
+      : (compact ? 58 : Math.max(72, axisBox(rightPillTxt)));
+    padR = Math.min(padR, 112);
     if (W - padL - padR < 140) {
-      var room = Math.max(80, W - 140);
-      var ratio = room / (padL + padR);
-      padL = Math.max(48, Math.floor(padL * ratio));
-      padR = Math.max(showPct ? 48 : 6, Math.floor(padR * ratio));
+      padR = Math.max(48, Math.min(padR, W - padL - 140));
     }
     var plotL = padL;
     var plotW = Math.max(40, W - padL - padR);
@@ -429,14 +424,8 @@
       );
       if (hideTick) continue;
       parts.push(
-        '<text class="sd-axis" text-anchor="end" x="' + (plotL - 6).toFixed(1) + '" y="' + (yy + 4).toFixed(1) + '">' + esc(money(pv)) + "</text>"
+        '<text class="sd-axis" text-anchor="start" x="' + (plotR + 6).toFixed(1) + '" y="' + (yy + 4).toFixed(1) + '">' + esc(money(pv)) + "</text>"
       );
-      if (showPct) {
-        parts.push(
-          '<text class="sd-axis" x="' + (plotR + 6).toFixed(1) + '" y="' + (yy + 4).toFixed(1) + '">' +
-          esc(signedPct((pv - base) / base)) + "</text>"
-        );
-      }
     }
     var labelPx = 64;
     var labelEvery = Math.max(1, Math.ceil((n * labelPx) / Math.max(plotW, 1)));
@@ -482,7 +471,7 @@
       if (yLast !== null && Math.abs(py - yLast) < 16) prevLabelY = Math.min(PH - 4, py + 14);
       parts.push(
         '<line class="sd-prev" x1="' + plotL + '" x2="' + plotR + '" y1="' + py.toFixed(1) + '" y2="' + py.toFixed(1) + '"/>' +
-          '<text class="sd-axis" text-anchor="end" x="' + (plotR - 6).toFixed(1) + '" y="' + prevLabelY.toFixed(1) + '">昨收</text>'
+          '<text class="sd-axis" text-anchor="start" x="' + (plotL + 6).toFixed(1) + '" y="' + prevLabelY.toFixed(1) + '">昨收</text>'
       );
     }
     if (dayBands) {
@@ -746,7 +735,7 @@
     var aria = isLineLike ? "分时走势图" : "K 线走势图";
     return (
       '<svg class="sd-chart" id="sd-chart" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="' +
-      esc((box && box.symbol) || _ctx.symbol || "") + " " + aria + '" data-w="' + W + '" data-h="' + H + '" data-step="' + step + '" data-plotl="' + plotL + '" data-plotw="' + plotW + '" data-padl="' + padL + '" data-plotr="' + plotR + '" data-i0="' + i0 + '" data-count="' + n + '" data-n="' + n + '" data-slots="' + slots +
+      esc((box && box.symbol) || _ctx.symbol || "") + " " + aria + '" data-w="' + W + '" data-h="' + H + '" data-step="' + step + '" data-plotl="' + plotL + '" data-plotw="' + plotW + '" data-padl="' + padL + '" data-padr="' + padR + '" data-plotr="' + plotR + '" data-i0="' + i0 + '" data-count="' + n + '" data-n="' + n + '" data-slots="' + slots +
       '" data-ph="' + PH + '" data-top-inset="' + topInset + '" data-bot-inset="' + botInset + '" data-sub-top="' + subTop + '" data-sh="' + SH + '" data-sub="' + esc(sub) + '" data-lo="' + lo + '" data-hi="' + hi + '" data-log="' + (useLog ? "1" : "0") + '" data-base="' + (base !== null ? base : "") + '">' + parts.join("") + "</svg>"
     );
   }
@@ -772,8 +761,7 @@
       );
     }
     var prefix = outTop ? "↑ " : (outBot ? "↓ " : "");
-    parts.push(lastPill(plotL - 4, yPill, prefix + money(lastPx), "left", svgW));
-    if (showPct && base) parts.push(lastPill(plotR + 4, yPill, signedPct((lastPx - base) / base), "right", svgW));
+    parts.push(lastPill(plotR + 4, yPill, prefix + money(lastPx), "right", svgW));
   }
 
   function lastPill(edge, y, label, side, svgW) {

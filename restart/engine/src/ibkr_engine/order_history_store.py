@@ -63,6 +63,7 @@ _ACTION_ZH = {
     "submit_bracket": "括号下单",
     "submit_oca": "OCA 下单",
     "amend": "改价",
+    "bind_amend": "绑定改单",
     "cancel": "撤单",
     "global_cancel": "一键全撤",
     "whatif": "试算",
@@ -240,10 +241,20 @@ def _attribute_source(
 ) -> str:
     cid = int(getattr(order, "client_id", 0) or 0)
     oid = int(getattr(order, "ib_order_id", 0) or 0)
+    pid = int(getattr(order, "perm_id", 0) or 0)
+    at_dt = _parse_iso_dt(at_iso)
     if int(engine_client_id) >= 0 and cid != int(engine_client_id):
+        if pid > 0 and event_type == "amended":
+            manual_row = conn.execute(
+                "SELECT at, action, status FROM submit_log WHERE draft_id=? ORDER BY id DESC LIMIT 1",
+                (f"manual:{pid}",),
+            ).fetchone()
+            if manual_row is not None and str(manual_row["status"] or "").strip().lower() not in _REJECTED_STATUSES:
+                m_dt = _parse_iso_dt(str(manual_row["at"] or ""))
+                if at_dt is None or m_dt is None or abs((at_dt - m_dt).total_seconds()) <= 30.0:
+                    return "engine_amend"
         return "external_tws"
     did = str(draft_id or "").strip()
-    at_dt = _parse_iso_dt(at_iso)
     candidates: list[Any] = []
     seen_ids: set[int] = set()
     if oid > 0:
@@ -870,9 +881,9 @@ def query_order_history(
     elif oid > 0 and pid <= 0:
         sub_clauses.append("ib_order_id=?")
         sub_args.append(oid)
-    elif oid > 0:
-        sub_clauses.append("ib_order_id=? AND draft_id!=''")
-        sub_args.append(oid)
+    if pid > 0:
+        sub_clauses.append("draft_id=?")
+        sub_args.append(f"manual:{pid}")
 
     if sub_clauses:
         for row in conn.execute(
