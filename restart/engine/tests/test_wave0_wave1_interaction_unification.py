@@ -518,6 +518,34 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
   window.DeskInspector.onSnapshot({ open_orders: [] });
   if (dh.querySelector('[data-dh-slot="orders"]').innerHTML !== "") throw new Error("Zero orders did not auto-collapse");
 
+  // 8) 选股黑屏回归：CRDO 在 #detail 挂载后，#s-detail 接管导致 #detail 内票据销毁 -> 切回 #picks 后 enterTicketForSymbol("CRDO") 必须重建存活票据而非留黑屏
+  window.OrderHub.openGlobalDrawer({ symbol: "CRDO", secType: "STK", action: "buy" });
+  if (!detail.classList.contains("is-ticket-mode")) throw new Error("detail failed to enter ticket mode for CRDO");
+  const vStock = document.createElement("section");
+  vStock.id = "vStock";
+  const sDetail = document.createElement("aside");
+  sDetail.id = "s-detail";
+  const sDh = document.createElement("div");
+  sDh.className = "dh";
+  sDh.innerHTML = window.DeskInspector.headerFooterHtml({ bid: 93.20, ask: 94.95, bid_size: 100, ask_size: 200 }, "quote");
+  sDetail.appendChild(sDh);
+  vStock.appendChild(sDetail);
+  document.body.appendChild(vStock);
+  vList.classList.remove("on");
+  vStock.classList.add("on");
+  window.DeskInspector.enterTicketForSymbol("CRDO", { force: true });
+  const staleHost = detail.querySelector('[data-insp-ticket="1"]');
+  if (detail.classList.contains("is-ticket-mode") || (staleHost && !staleHost.hidden)) {
+    throw new Error("destroyOtherTickets left stale is-ticket-mode or visible empty host on #detail");
+  }
+  vStock.classList.remove("on");
+  vList.classList.add("on");
+  window.DeskInspector.enterTicketForSymbol("CRDO");
+  const rebuiltTicket = detail.querySelector('[data-insp-ticket="1"] [data-order-ticket]');
+  if (!rebuiltTicket || !window.IbkrOrderTicket.get(rebuiltTicket) || !detail.classList.contains("is-ticket-mode")) {
+    throw new Error("enterTicketForSymbol failed to remount destroyed CRDO ticket on return to #vList");
+  }
+
   process.stdout.write("ok\n");
 })().catch((e) => { console.error(e); process.exit(1); });
 """

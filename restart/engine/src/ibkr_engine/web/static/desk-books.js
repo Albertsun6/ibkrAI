@@ -27,6 +27,7 @@
 
   var posDetailOpen = false;
   var posDetailSym = "";
+  var posDetailUserClosed = false;
   var rowClickTimer = null;
   var wsSnapSeq = 0;
   var archiveReqSeq = 0;
@@ -1479,6 +1480,7 @@
     }
     posDetailSym = clean;
     posDetailOpen = true;
+    posDetailUserClosed = false;
     if (ordHelper()) ordHelper().closeHistoryDrawer();
     dslot.hidden = false;
     side.hidden = false;
@@ -1487,10 +1489,20 @@
     if (split) split.hidden = false;
     DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, buildPositionSeed(clean));
     if (window.DeskInspector && DeskInspector.enterTicketForSymbol) DeskInspector.enterTicketForSymbol(clean, { force: true });
-    if (window.DeskCore && DeskCore.pushEsc) DeskCore.pushEsc("books-side", closeBooksDetail);
+    if (window.DeskCore && DeskCore.pushEsc) DeskCore.pushEsc("books-side", dismissBooksDetail);
     syncToolbar();
     syncLines();
     paintBooksSelection(clean);
+  }
+
+  function openFirstBooksDetail() {
+    var list = sorted(filtered(source()));
+    var first = list.filter(function (r) { return r && !r.is_total && cleanSymbol(r.symbol); })[0];
+    if (first) openBooksDetail(first.symbol, { symbol: cleanSymbol(first.symbol), name: first.display_name || first.name_zh || first.symbol });
+  }
+  function dismissBooksDetail() { posDetailUserClosed = true; closeBooksDetail(); }
+  function autoOpenBooksDetailIfNeeded() {
+    if (openId === "positions" && !posDetailOpen && !posDetailUserClosed) openFirstBooksDetail();
   }
 
   function closeBooksDetail() {
@@ -1513,15 +1525,9 @@
   }
 
   function toggleBooksDetail() {
-    if (posDetailOpen) {
-      closeBooksDetail();
-      return;
-    }
-    var list = sorted(filtered(source()));
-    var first = list.filter(function (r) { return r && !r.is_total && cleanSymbol(r.symbol); })[0];
-    if (first) {
-      openBooksDetail(first.symbol, { symbol: cleanSymbol(first.symbol), name: first.display_name || first.name_zh || first.symbol });
-    }
+    if (posDetailOpen) { dismissBooksDetail(); return; }
+    posDetailUserClosed = false;
+    openFirstBooksDetail();
   }
 
   function setDrawer(on) {
@@ -1716,6 +1722,7 @@
     query = "";
     posDetailOpen = false;
     posDetailSym = "";
+    posDetailUserClosed = false;
     var box = $("books-q");
     if (box) box.value = "";
     var wrap = $("books-wrap");
@@ -1740,6 +1747,7 @@
       }, 2000);
     }
     render();
+    if (id === "positions") autoOpenBooksDetailIfNeeded();
     if (id === "orders") refreshSnapshot();
     if (id === "positions" && pageSymbols().length) pullQuotes(ctrl);
   }
@@ -1792,6 +1800,7 @@
     if (!(openId === "orders" && ordMode === "archive")) {
       renderBody();
     }
+    if (openId === "positions") autoOpenBooksDetailIfNeeded();
     syncLines();
   }
 

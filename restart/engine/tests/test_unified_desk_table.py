@@ -221,10 +221,15 @@ if (timers.length < 1) throw new Error("expected debounced PUT timer");
 DT.resetState("positions", DB.posSchema);
 if (timers.length !== 0) throw new Error("resetState did not clear debounced PUT timer");
 
-// 6) 右侧共享详情抽屉默认折叠，toggleDetail 展开，close 时恢复
-if (el("books-side").hidden !== true) throw new Error("side drawer should be hidden by default");
+// 6) 进入持仓页默认展开右侧共享详情抽屉，toggleDetail 可手动收起且 apply 不强行弹回，再 toggleDetail 展开，close 时恢复
+if (el("books-side").hidden !== false) throw new Error("side drawer should open by default on positions");
+if (mounted.indexOf("NVDA") < 0 && mounted.indexOf("IBKR") < 0) throw new Error("expected auto mountSharedDetail call on open");
 DB.toggleDetail();
-if (mounted.indexOf("IBKR") < 0 && mounted.indexOf("NVDA") < 0) throw new Error("expected mountSharedDetail call");
+if (el("books-side").hidden !== true) throw new Error("toggleDetail should close drawer");
+DB.apply({ positions: samplePositions, pnl: { net_liquidation: 3000 } });
+if (el("books-side").hidden !== true) throw new Error("apply should not reopen user-closed drawer");
+DB.toggleDetail();
+if (el("books-side").hidden !== false) throw new Error("toggleDetail should reopen drawer");
 DB.close({ keepLines: false });
 if (mounted[mounted.length - 1] !== "RESTORED") throw new Error("expected restoreSharedDetail on close");
 
