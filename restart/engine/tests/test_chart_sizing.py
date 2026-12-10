@@ -214,7 +214,7 @@ Object.defineProperty(gridEl, "innerHTML", {
 
 const path = require("path");
 const staticDir = path.dirname(process.env.DESK_JS);
-["desk-picks-data.js", "desk-nav.js", "desk-cmd.js", "desk-stock-view.js"].forEach((f) => {
+["desk-chart-config.js", "desk-picks-data.js", "desk-nav.js", "desk-cmd.js", "desk-stock-view.js"].forEach((f) => {
   vm.runInThisContext(fs.readFileSync(path.join(staticDir, f), "utf8"), { filename: f });
 });
 vm.runInThisContext(fs.readFileSync(process.env.DESK_JS, "utf8"), { filename: "desk.js" });

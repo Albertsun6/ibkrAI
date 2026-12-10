@@ -2,8 +2,8 @@
 (function () {
   "use strict";
 
-  // 多图周期条照演示：日 K 起，季 K、年 K 在月 K 后、分钟 K 前。分时和 5 日留在个股页。
-  var GRID_PERIODS = [["day", "日 K"], ["week", "周 K"], ["month", "月 K"], ["quarter", "季 K"], ["year", "年 K"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["30min", "30 分"], ["60min", "1 小时"]];
+  // 多图与个股共用 window.DeskChartConfig 统一周期目录与图表配置。
+  function chartCfg() { return (typeof window !== "undefined" && window.DeskChartConfig) || null; }
 
   var SCR_SCHEMA = {
     columns: [
@@ -73,10 +73,25 @@
     if (srcBtn) srcBtn.textContent = srcName === "custom" ? "自定义" : srcName;
     var periods = $("g-periods");
     var gridPeriod = ctx.getGridPeriod();
+    var cfg = chartCfg();
     if (periods) {
-      periods.innerHTML = GRID_PERIODS.map(function (pair) {
-        return '<button type="button" class="pd' + (pair[0] === gridPeriod ? " on" : "") + '" data-gp="' + pair[0] + '">' + pair[1] + "</button>";
-      }).join("");
+      if (cfg && cfg.renderPeriodsBarHtml) {
+        periods.innerHTML = cfg.renderPeriodsBarHtml(gridPeriod, "data-gp", false);
+      } else {
+        var fallbackP = [["intraday", "分时"], ["d5", "5 日"], ["day", "日 K"], ["week", "周 K"], ["month", "月 K"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["60min", "1 小时"]];
+        periods.innerHTML = fallbackP.map(function (pair) {
+          return '<button type="button" class="pd' + (pair[0] === gridPeriod ? " on" : "") + '" data-gp="' + pair[0] + '">' + pair[1] + "</button>";
+        }).join("");
+      }
+    }
+    if (window.DeskChart && DeskChart.mountGridChartChrome) {
+      DeskChart.mountGridChartChrome({
+        periodsEl: periods,
+        ctoolsEl: $("g-ctools"),
+        period: gridPeriod,
+        scope: ctx.getListScope(),
+        onReloadGrid: function () { renderGrid(ctx); }
+      });
     }
     var page = $("g-page");
     var custom = srcName === "custom";
@@ -828,7 +843,7 @@
   }
 
   window.DeskGrid = {
-    GRID_PERIODS: GRID_PERIODS,
+    GRID_PERIODS: (chartCfg() && chartCfg().ALL_PERIODS) || [],
     SCR_SCHEMA: SCR_SCHEMA,
     renderGrid: renderGrid,
     renderScreener: renderScreener,
