@@ -899,7 +899,6 @@ def test_single_ingest_and_single_paint_per_tick():
 
   env.win.location.hash = "#positions";
   env.win.DeskPanel.sync();
-  env.win.DeskBooks.toggleDetail();
   env.advanceTime(300);
 
   const factsEl = env.doc.getElementById("desk-detail-facts");
@@ -972,10 +971,9 @@ def test_zero_ms_detail_preview_no_cross_contamination_and_premarket_ttl():
     "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-books.js", "desk.js"
   ]);
 
-  // 1) 持仓页右侧已展开 CRWV -> 点击 ANT：0ms 本地切详情且清掉 CRWV 盘口 reason/pending，260ms 内零 fetch
+  // 1) 持仓页右侧默认展开 CRWV -> 点击 ANT：0ms 本地切详情且清掉 CRWV 盘口 reason/pending，260ms 内零 fetch
   env.win.location.hash = "#positions";
   env.win.DeskPanel.sync();
-  env.win.DeskBooks.toggleDetail();
   env.win.DeskBooks.onQuotes({
     rows: [{ symbol: "CRWV", last: 47.55, pct: 5.13, chg: 2.32 }],
     book: { symbol: "CRWV", available: false, pending: true, reason: "CRWV 盘口等待中", ticks: [] }
@@ -1182,6 +1180,54 @@ def test_sitewide_audit_races_and_stability():
     const w1 = fnList._innerWriteCount || 0;
     env.win.FillNotices.onSnapshot(msgSnap);
     assert.strictEqual(fnList._innerWriteCount || 0, w1, "identical snapshot rewrote #fill-notices-list");
+  }
+
+  // 5) 持仓页默认展开详情 & 手动收起后 apply 不弹回 & 订单页保持默认收起；切回选股页对齐关注组首行
+  {
+    const env = createDomEnv();
+    const pos = [
+      { symbol: "SNDK", sec_type: "STK", qty: 600, avg_cost: 97.17, market_price: 93.35, market_value: 56010, unrealized_pnl: -2294, unrealized_pnl_pct: -0.04, daily_pnl: 1512, weight_pct: 0.4, display_name: "闪迪" },
+      { symbol: "CRWV", sec_type: "STK", qty: 600, avg_cost: 50.87, market_price: 47.55, market_value: 28530, unrealized_pnl: -1993, unrealized_pnl_pct: -0.06, daily_pnl: 1392, weight_pct: 0.2, display_name: "CoreWeave" }
+    ];
+    mountDeskDom(env, null, []);
+    loadScripts(env, [
+      "page-lifecycle.js", "desk-core.js", "desk-table.js", "desk-logos.js",
+      "desk-longbridge.js", "desk-detail.js", "desk-picks-data.js", "desk-follow.js",
+      "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-books.js", "desk.js"
+    ]);
+    env.win.location.hash = "#positions";
+    env.win.DeskPanel.sync();
+    assert.strictEqual(env.doc.getElementById("books-side").hidden, true, "empty positions should stay closed until data arrives");
+    env.win.DeskBooks.apply({ positions: pos, pnl: { net_liquidation: 150000 } });
+    assert.strictEqual(env.doc.getElementById("books-side").hidden, false, "positions should auto-open detail drawer once snapshot arrives");
+    assert.strictEqual(env.doc.getElementById("detail").getAttribute("data-sym"), "SNDK", "positions should select first row by default");
+    env.win.DeskBooks.toggleDetail();
+    assert.strictEqual(env.doc.getElementById("books-side").hidden, true, "manual toggleDetail must close drawer");
+    env.win.DeskBooks.apply({ positions: pos, pnl: { net_liquidation: 151000 } });
+    assert.strictEqual(env.doc.getElementById("books-side").hidden, true, "snapshot apply must respect manual close");
+    env.win.location.hash = "#orders";
+    env.win.DeskPanel.sync();
+    assert.strictEqual(env.doc.getElementById("books-side").hidden, true, "orders page must keep detail drawer closed by default");
+
+    // 切组选中非关注股 CRWV 后进入 #stock/CRWV，再返回 #picks 时左表切回「关注」，右侧必须对齐「关注」首行而非残留 CRWV
+    env.win.location.hash = "#picks";
+    env.win.DeskPanel.sync();
+    env.win.DeskPanel.syncFollow(["AAPL", "NOK"]);
+    const tabsEl = env.doc.getElementById("desk-tabs");
+    const aiPill = tabsEl.querySelector('[data-g="AI"]');
+    assert(aiPill, "AI group pill must exist");
+    env.w3cClick(aiPill, aiPill);
+    const crwvCell = env.doc.getElementById("desk-tb").querySelector('tr[data-symbol="CRWV"] .nmc .t');
+    assert(crwvCell, "CRWV row must exist in AI group");
+    env.w3cClick(crwvCell, crwvCell);
+    env.advanceTime(500);
+    assert.strictEqual(env.win.DeskPanel.activeSymbol(), "CRWV", "clicking CRWV in AI group should select CRWV");
+    env.win.location.hash = "#stock/CRWV";
+    env.win.DeskPanel.sync();
+    env.win.location.hash = "#picks";
+    env.win.DeskPanel.sync();
+    assert.strictEqual(env.win.DeskPanel.activeSymbol(), "AAPL", "returning to #picks did not realign selected row to 关注 list");
+    assert.strictEqual(env.doc.getElementById("detail").getAttribute("data-sym"), "AAPL", "detail drawer stayed on stale CRWV instead of AAPL");
   }
 
   console.log("OK_SITEWIDE_AUDIT");

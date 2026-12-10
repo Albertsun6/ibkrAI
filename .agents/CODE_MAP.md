@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`160` 个业务模块（共 `75151` 行） · 前端静态 JS：`54` 个文件（共 `40189` 行）
+- 后端 Python：`160` 个业务模块（共 `75151` 行） · 前端静态 JS：`54` 个文件（共 `40230` 行）
 - HTTP/WS 路由：`157` 条 · SQLite 表：`25` 张 · 自动化测试：`147` 个文件 · 架构 ADR：`20` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -221,7 +221,7 @@
 - `restart/engine/src/ibkr_engine/web/static/dashboard.js` (461L) [`PanelPages`]
 - `restart/engine/src/ibkr_engine/web/static/desk-analysis.js` (789L) [`_sTab, DeskAnalysis`] — 个股深度分析面板（今日/财务/估值/档案/简况）与底部交易/持仓/订单面板（window.DeskAnalysis）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books-orders.js` (732L) [`DeskOrdersHelper`] — 订单状态多选筛选、改单追溯时间线抽屉、历史归档与成交明细视图（window.DeskOrdersHelper）。
-- `restart/engine/src/ibkr_engine/web/static/desk-books.js` (2115L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
+- `restart/engine/src/ibkr_engine/web/static/desk-books.js` (2124L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-config.js` (246L) [`DeskChartConfig`] — 全站图表统一配置中心（window.DeskChartConfig）。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-trading.js` (1070L) [`DeskChartTrading`] — 个股主图交易交互层（window.DeskChartTrading）：
 - `restart/engine/src/ibkr_engine/web/static/desk-chart.js` (2201L) [`DeskChartConfig, requestAnimationFrame, _sTab`] — 个股与多图交互式 K 线/分时 SVG 图表引擎（window.DeskChart）。
@@ -230,10 +230,10 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-detail.js` (602L) [`DeskDetail`] — 桌面端右侧详情抽屉、分栏拖拽与个股深度资料异步加载模块。纯只读，绝不触发报单。
 - `restart/engine/src/ibkr_engine/web/static/desk-follow.js` (275L) [`_sTab, DeskFollow`] — 桌面端关注快捷栏、星标切换、顺序调整与全局刷新协作模块。只读与关注列表写盘，绝不触发报单。
 - `restart/engine/src/ibkr_engine/web/static/desk-grid.js` (941L) [`DeskGrid`] — 多图宫格（1/2/4/6/9 联动与拖拽换位）及选股筛选器（#vScreener + DeskTable）（window.DeskGrid）。
-- `restart/engine/src/ibkr_engine/web/static/desk-inspector.js` (776L) [`fetch, _sTab, DeskInspector`] — 合天右侧统一无遮挡检视与内嵌交易坞（window.DeskInspector）及人工改价 Diff/穿盘口提示。
+- `restart/engine/src/ibkr_engine/web/static/desk-inspector.js` (788L) [`fetch, _sTab, DeskInspector`] — 合天右侧统一无遮挡检视与内嵌交易坞（window.DeskInspector）及人工改价 Diff/穿盘口提示。
 - `restart/engine/src/ibkr_engine/web/static/desk-logos.js` (96L) [`DeskLogos`] — 公司徽标与官网图标解析（window.DeskLogos）。
 - `restart/engine/src/ibkr_engine/web/static/desk-longbridge.js` (518L) [`DeskLongbridge`] — 个股右边详情的长桥版式。只拼已经拿到的行情和财务缓存。
-- `restart/engine/src/ibkr_engine/web/static/desk-nav.js` (724L) [`dispatchEvent, scrollTo, _bookForce`] — 侧栏导航与飞出层定位（fixed 防裁剪）、顶部导航按钮、快捷键与选股外围事件绑定（window.DeskNav）。
+- `restart/engine/src/ibkr_engine/web/static/desk-nav.js` (727L) [`dispatchEvent, scrollTo, _bookForce`] — 侧栏导航与飞出层定位（fixed 防裁剪）、顶部导航按钮、快捷键与选股外围事件绑定（window.DeskNav）。
 - `restart/engine/src/ibkr_engine/web/static/desk-options.js` (622L) [`addEventListener, _sTab, DeskOptions`]
 - `restart/engine/src/ibkr_engine/web/static/desk-picks-data.js` (572L) [`DeskPicksData`] — 选股列表列定义、派生指标计算与表头排序工具（window.DeskPicksData）。
 - `restart/engine/src/ibkr_engine/web/static/desk-range-pricer.js` (530L) [`DeskRangePricer`] — 日内高低点期权选优策略卡片、参数输入条与受保护预览联动。
@@ -248,7 +248,7 @@
 - `restart/engine/src/ibkr_engine/web/static/list-table.js` (2640L) [`ListTable`] — 统一列表：排序（含绝对值）、各页分开的排序状态、搜索、盈亏筛选、导出 CSV、分组、合计行、千分位、数量 / 成本金额 / 市值 / 未实现盈…
 - `restart/engine/src/ibkr_engine/web/static/news-alerts.js` (186L) [`DeskNewsAlerts`] — 合天实时股市新闻预警前端控制器（window.DeskNewsAlerts，ADR-0020）：
 - `restart/engine/src/ibkr_engine/web/static/news.js` (490L) [`NewsPage`] — 新闻页（ADR-0020）。100% 复用 window.DeskUI 紧凑两行顶栏，支持付费/免费源状态、S/A/B 分级筛选与统一自然女声…
-- `restart/engine/src/ibkr_engine/web/static/order-hub.js` (325L) [`OrderHub`] — 合天全站统一交易调度总线与右侧滑出式下单抽屉（window.OrderHub）。
+- `restart/engine/src/ibkr_engine/web/static/order-hub.js` (342L) [`OrderHub`] — 合天全站统一交易调度总线与右侧滑出式下单抽屉（window.OrderHub）。
 - `restart/engine/src/ibkr_engine/web/static/order-modal.js` (1072L) [`OrderModal`] — 合天全站统一订单核对与风控确认弹窗（window.OrderModal）。
 - `restart/engine/src/ibkr_engine/web/static/order-page.js` (201L) [`OrderPage`]
 - `restart/engine/src/ibkr_engine/web/static/order-ticket-opt.js` (592L) [`IbkrOptionTicket`]

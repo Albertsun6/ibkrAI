@@ -53,6 +53,9 @@ def test_books_pages_stay_on_the_longbridge_shell():
     assert CSS.count("font-size: 10px") == 1
     assert ".desk-app .bbo .tg" in CSS
     assert "font-size: 12px" not in CSS
+    assert "minmax(7.5ch, auto) minmax(9ch, auto)" in CSS
+    bbo_blk = CSS.split(".dh-bbo-r .k", 1)[1].split(".dh-ord-slot", 1)[0]
+    assert bbo_blk.count("white-space: nowrap") >= 3
     assert ".ot-global-drawer" in (WEB / "static" / "order-ticket.css").read_text(encoding="utf-8")
     assert "font-size: var(--fs-base)" in CSS
 

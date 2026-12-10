@@ -456,7 +456,19 @@
     var force = !!(opts && opts.force);
     var symChanged = clean !== lastDefaultTicketSym;
     lastDefaultTicketSym = clean;
-    if (!force && !symChanged && dock.detailEl.classList && dock.detailEl.classList.contains("is-ticket-mode")) {
+    var host = dock.detailEl.querySelector ? dock.detailEl.querySelector('[data-insp-ticket="1"]') : null;
+    var ticketNode = host && host.querySelector ? host.querySelector("[data-order-ticket]") : null;
+    var liveCtrl = ticketNode && root.IbkrOrderTicket && typeof root.IbkrOrderTicket.get === "function"
+      ? root.IbkrOrderTicket.get(ticketNode)
+      : null;
+    var mountedSym = ticketNode && ticketNode.getAttribute ? cleanSym(ticketNode.getAttribute("data-symbol") || "") : "";
+    var hasLiveMountedTicket = !!(
+      dock.detailEl.classList && dock.detailEl.classList.contains("is-ticket-mode") &&
+      host && !host.hidden &&
+      liveCtrl &&
+      mountedSym === clean
+    );
+    if (!force && !symChanged && hasLiveMountedTicket) {
       return null;
     }
     return root.OrderHub.openGlobalDrawer({ symbol: clean });

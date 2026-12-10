@@ -52,6 +52,23 @@
     document.querySelectorAll("[data-order-ticket]").forEach(function (n) {
       if (keepNode && (n === keepNode || (keepNode.contains && keepNode.contains(n)))) return;
       if (root.IbkrOrderTicket.destroy) root.IbkrOrderTicket.destroy(n);
+      var host = n.closest ? n.closest('[data-insp-ticket="1"]') : null;
+      var det = n.closest ? n.closest(".detail") : null;
+      if (det && keepNode && det.contains && det.contains(keepNode)) return;
+      if (host) {
+        host.hidden = true;
+        host.innerHTML = "";
+      }
+      if (det) {
+        if (det.classList && det.classList.remove) det.classList.remove("is-ticket-mode");
+        if (det.querySelectorAll) {
+          det.querySelectorAll("[data-insp-mode]").forEach(function (btn) {
+            var isQ = btn.getAttribute("data-insp-mode") === "quote";
+            if (btn.classList && btn.classList.toggle) btn.classList.toggle("on", isQ);
+            if (btn.setAttribute) btn.setAttribute("aria-selected", isQ ? "true" : "false");
+          });
+        }
+      }
     });
   }
 

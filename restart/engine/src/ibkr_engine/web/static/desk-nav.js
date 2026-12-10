@@ -526,9 +526,12 @@
         ctx.loadMetrics(ls);
         ctx.pullQuotes(ls);
       }
-      if (!ctx.getSelected()) {
-        var firstPick = ctx.visibleRows()[0];
-        if (firstPick) ctx.setSelected(firstPick.symbol);
+      var enteringList = viewKey !== "list";
+      var visRows = ctx.visibleRows ? ctx.visibleRows() : [];
+      var curSel = ctx.getSelected();
+      var curInVis = !!(curSel && visRows.some(function (r) { return r && r.symbol === curSel; }));
+      if ((!curSel || (enteringList && !curInVis)) && visRows.length) {
+        ctx.setSelected(visRows[0].symbol);
       }
       ctx.renderList();
       ctx.restoreListScroll();
