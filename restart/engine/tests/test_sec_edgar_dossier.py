@@ -1,4 +1,4 @@
-"""SEC EDGAR 半自动投研档案生成模块与 8 只实盘持仓/关注池投研档案回归测试。"""
+"""SEC EDGAR 半自动投研档案生成模块与 20 只高权重持仓/关注/高频池投研档案回归测试。"""
 
 from __future__ import annotations
 
@@ -524,3 +524,188 @@ def test_real_dossiers_cover_all_picks_and_core_symbols():
 
     assert "EUR" in dossiers["NOK"]["last_filing"]["note_zh"]
     assert "IFRS" in dossiers["TSM"]["periods"][0]["quality_note_zh"]
+
+
+def test_merge_dossier_curated_period_granularity_and_ibkr_revenue_tag():
+    """回归：curated 按期无损合并保留招股书基准年与人工拆股批注；金融总净营收标签优先。"""
+    # 1. SPCX：新草案仅含更晚单季 2026 Q4，合并后必须保留招股书 2025 全年基准行且按 period_end 降序
+    spcx_existing = {
+        "symbol": "SPCX",
+        "archetype": "frontier_growth",
+        "updated_at": "2026-12-10",
+        "periods": [
+            {"period": "2026 Q3", "period_end": "2026-09-30", "form": "10-Q", "revenue_usd": 14_575_000_000, "quality_note_zh": "SEC 10-Q"},
+            {"period": "2025 全年", "period_end": "2025-12-31", "form": "424B4", "revenue_usd": 18_680_000_000, "quality_note_zh": "招股书披露三大分部收入"},
+        ],
+        "annualized_revenue_usd": 58_300_000_000,
+        "annualized_revenue_basis_zh": "按 2026 Q3 线性折算",
+    }
+    spcx_gen = {
+        "symbol": "SPCX",
+        "archetype": "sec_edgar_draft",
+        "updated_at": "2027-02-28",
+        "periods": [
+            {"period": "2026 Q4", "period_end": "2026-12-31", "form": "10-Q", "revenue_usd": 16_000_000_000, "quality_note_zh": "SEC 10-Q（自动）"},
+        ],
+        "annualized_revenue_usd": 64_000_000_000,
+        "annualized_revenue_basis_zh": "按最新单季 10-Q 线性年化",
+    }
+    spcx_merged = merge_dossier(spcx_existing, spcx_gen, refresh_periods=True)
+    spcx_ends = [p["period_end"] for p in spcx_merged["periods"]]
+    assert spcx_ends == sorted(spcx_ends, reverse=True)
+    assert any(p.get("form") == "424B4" and p.get("period") == "2025 全年" for p in spcx_merged["periods"])
+    assert spcx_merged["periods"][0]["period_end"] == "2026-12-31"
+
+    # 2. SNDK：同 period_end、同期数的自动刷新绝不覆盖手工拆股校准 quality_note_zh
+    sndk_existing = {
+        "symbol": "SNDK",
+        "archetype": "cyclical_semi",
+        "updated_at": "2026-12-10",
+        "periods": [
+            {
+                "period": "FY2027 Q1",
+                "period_end": "2026-10-02",
+                "form": "10-Q",
+                "revenue_usd": 11_031_000_000,
+                "eps_diluted": 52.6,
+                "quality_note_zh": "2026-10-30 披露；原文稀释 EPS（$52.60）为 11-20 1 拆 8 拆股前口径",
+            }
+        ],
+        "annualized_revenue_usd": 20_248_000_000,
+        "annualized_revenue_basis_zh": "按 FY2026 Form 10-K 全年经审计营收计",
+    }
+    sndk_gen = {
+        "symbol": "SNDK",
+        "archetype": "sec_edgar_draft",
+        "updated_at": "2026-12-11",
+        "periods": [
+            {
+                "period": "FY2027 Q1",
+                "period_end": "2026-10-02",
+                "form": "10-Q",
+                "revenue_usd": 11_031_000_000,
+                "eps_diluted": 52.6,
+                "quality_note_zh": "SEC 10-Q（2026-07-04 至 2026-10-02，申报日 2026-10-30）",
+            }
+        ],
+        "annualized_revenue_usd": 44_124_000_000,
+        "annualized_revenue_basis_zh": "按最新单季 10-Q 营收线性年化",
+    }
+    sndk_merged = merge_dossier(sndk_existing, sndk_gen, refresh_periods=True)
+    assert "1 拆 8" in sndk_merged["periods"][0]["quality_note_zh"]
+    assert sndk_merged["annualized_revenue_usd"] == 20_248_000_000
+
+    # 3. IBKR：同一期同时存在窄口径客户合同收入与 RevenuesNetOfInterestExpense 时，优先命中含净利息总净营收
+    ibkr_facts = {
+        "facts": {
+            "us-gaap": {
+                "RevenueFromContractWithCustomerExcludingAssessedTax": {
+                    "units": {
+                        "USD": [
+                            {"start": "2025-01-01", "end": "2025-12-31", "val": 2_440_000_000, "form": "10-K", "fp": "FY", "fy": 2025, "filed": "2026-02-27"},
+                        ]
+                    }
+                },
+                "RevenuesNetOfInterestExpense": {
+                    "units": {
+                        "USD": [
+                            {"start": "2025-01-01", "end": "2025-12-31", "val": 6_205_000_000, "form": "10-K", "fp": "FY", "fy": 2025, "filed": "2026-02-27"},
+                            {"start": "2026-07-01", "end": "2026-09-30", "val": 1_914_000_000, "form": "10-Q", "fp": "Q3", "fy": 2026, "filed": "2026-11-05"},
+                        ]
+                    }
+                },
+            }
+        }
+    }
+    ibkr_periods, ibkr_ann, _ = extract_periods_from_companyfacts(ibkr_facts)
+    assert ibkr_ann == 6_205_000_000
+    assert ibkr_periods[0]["revenue_usd"] == 1_914_000_000
+    assert ibkr_periods[1]["revenue_usd"] == 6_205_000_000
+    ibkr_existing = {
+        "symbol": "IBKR",
+        "archetype": "financial_compounder",
+        "periods": [ibkr_periods[1]],
+        "annualized_revenue_usd": 6_205_000_000,
+        "annualized_revenue_basis_zh": "按 FY2025 Form 10-K 经审计总净营收 62.05 亿美元计",
+    }
+    ibkr_draft = {
+        "symbol": "IBKR",
+        "archetype": "sec_edgar_draft",
+        "periods": ibkr_periods,
+        "annualized_revenue_usd": ibkr_ann,
+        "annualized_revenue_basis_zh": "按最新 10-K 全年经审计营收（截至 2025-12-31）",
+    }
+    ibkr_merged = merge_dossier(ibkr_existing, ibkr_draft, refresh_periods=True)
+    assert ibkr_merged["annualized_revenue_usd"] == 6_205_000_000
+
+
+def test_curated_20_high_weight_dossiers_qualitative_and_event_gates():
+    """回归门禁：20 只高权重核心标的定性事实、前瞻事件日历、时间倒序及 MU urgent 窗口。"""
+    import re
+
+    ref_today = date(2026, 12, 10)
+    dossiers = load_stock_dossiers(REAL_DOSSIERS)
+    core_20 = {
+        "SNDK", "IBKR", "NVDA", "SPCX", "ANT", "GOOGL", "TSLA", "CRWV",
+        "MU", "NOK", "INTC", "TSM", "SKHY", "NBIS", "AMD", "BE", "DELL", "AVGO", "IONQ", "GEV",
+    }
+    iso_re = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+    # 1. 全部 47 只标的：非空 periods 必须按 period_end 严格从新到旧单调非增排列
+    for sym, dos in dossiers.items():
+        ends = [str(p.get("period_end") or "") for p in (dos.get("periods") or [])]
+        assert ends == sorted(ends, reverse=True), f"{sym} periods 未按 period_end 降序排列: {ends}"
+
+    # 2. 20 只核心高权重标的完整性门禁
+    for sym in sorted(core_20):
+        dos = dossiers[sym]
+        assert dos.get("archetype") not in (None, "", "sec_edgar_draft"), f"{sym} 仍为 sec_edgar_draft"
+        assert not str(dos.get("archetype_zh") or "").startswith("SEC EDGAR 档案"), f"{sym} archetype_zh 未升级"
+        assert len(dos.get("bull_facts") or []) >= 3, f"{sym} bull_facts 不足 3 条"
+        assert len(dos.get("bear_facts") or []) >= 3, f"{sym} bear_facts 不足 3 条"
+        assert len(dos.get("watch_metrics") or []) >= 2, f"{sym} watch_metrics 不足 2 条"
+        events = dos.get("events") or []
+        assert any(str(ev.get("date") or "") >= "2026-12-10" for ev in events), f"{sym} 缺少前瞻事件日历"
+        for ev in events:
+            d_str = str(ev.get("date") or "")
+            assert iso_re.match(d_str), f"{sym} 事件日期非 ISO 格式: {d_str}"
+            if str(ev.get("kind") or "").endswith("_est"):
+                assert "预计" in str(ev.get("title") or ""), f"{sym} 预估事件标题未标注预计: {ev}"
+
+    # 3. SNDK 原始拆股前 EPS 锚定防重复除权
+    sndk_q1 = dossiers["SNDK"]["periods"][0]
+    assert sndk_q1["period"] == "FY2027 Q1"
+    assert sndk_q1["revenue_usd"] == 11_031_000_000
+    assert sndk_q1["eps_diluted"] == 52.6
+
+    # 4. NOK 与 SKHY 缺美元 XBRL 原因须在 watch_metrics 中显式承载（防兜底卡片隐藏后信息丢失）
+    nok_wm = json.dumps(dossiers["NOK"]["watch_metrics"], ensure_ascii=False)
+    assert "EUR" in nok_wm or "欧元" in nok_wm
+    skhy_wm = json.dumps(dossiers["SKHY"]["watch_metrics"], ensure_ascii=False)
+    assert "424B4" in skhy_wm and "XBRL" in skhy_wm
+
+    # 5. MU 近期财报排雷：2026-12-10 恰好触发 1 条 urgent（2026-12-17），2026-12-18 过期后归零
+    mu_on = build_stock_analysis(
+        symbol="MU",
+        today_et=ref_today,
+        dossier=dossiers["MU"],
+        metric_row={"shares": 1_000_000_000, "mcap": 100_000_000_000},
+        live_price=100.0,
+        daily_bars=[{"date": "2026-12-09", "open": 98, "high": 101, "low": 97, "close": 100}],
+        pick=None,
+        picks={"stocks": [], "watchlist": []},
+    )
+    urgent_on = [e for e in mu_on["events"] if e.get("urgent")]
+    assert len(urgent_on) == 1 and urgent_on[0]["date"] == "2026-12-17"
+
+    mu_after = build_stock_analysis(
+        symbol="MU",
+        today_et=date(2026, 12, 18),
+        dossier=dossiers["MU"],
+        metric_row={"shares": 1_000_000_000, "mcap": 100_000_000_000},
+        live_price=100.0,
+        daily_bars=[{"date": "2026-12-17", "open": 98, "high": 101, "low": 97, "close": 100}],
+        pick=None,
+        picks={"stocks": [], "watchlist": []},
+    )
+    assert not any(e.get("urgent") for e in mu_after["events"])
