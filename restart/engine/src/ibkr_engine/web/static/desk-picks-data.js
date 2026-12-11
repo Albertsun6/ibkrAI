@@ -43,12 +43,35 @@
     { k: "iv_rank", t: "IV Rank", group: "波动率与动能", w: 92, defaultHidden: 1 },
     { k: "rs", t: "RS强度", group: "波动率与动能", w: 88, defaultHidden: 1 },
     { k: "rvol", t: "相对放量", group: "波动率与动能", w: 92, defaultHidden: 1 },
+    { k: "tech_rating", t: "技术评级", group: "技术分析", w: 116, l: 1, defaultHidden: 1 },
+    { k: "tech_regime", t: "技术状态", group: "技术分析", w: 110, l: 1, defaultHidden: 1 },
+    { k: "rsi14", t: "RSI(14)", group: "技术分析", w: 84, defaultHidden: 1 },
+    { k: "boll_pb", t: "布林%B", group: "技术分析", w: 84, defaultHidden: 1 },
+    { k: "boll_bw_rank", t: "带宽分位", group: "技术分析", w: 88, defaultHidden: 1 },
     { k: "industry", t: "所属行业", group: "公司概况", w: 140, l: 1, defaultHidden: 1 },
     { k: "grp", t: "板块", group: "公司概况", w: 100, l: 1, defaultHidden: 1 },
     { k: "hq", t: "总部", group: "公司概况", w: 180, l: 1, defaultHidden: 1 },
     { k: "ceo", t: "CEO", group: "公司概况", w: 120, l: 1, defaultHidden: 1 }
   ].concat((typeof window !== "undefined" && window.DeskWorkbench && window.DeskWorkbench.HOLDING_FIELDS_FOR_PICKS) || []);
   var HOLDING_KEYS = { pos_qty: 1, pos_mv: 1, pos_pnl: 1, pos_pnl_pct: 1 };
+  var TECH_KEYS = { tech_rating: 1, tech_regime: 1, rsi14: 1, boll_pb: 1, boll_bw_rank: 1 };
+  function techCell(row, key, metrics) {
+    var sym = row && row.symbol;
+    var baseM = (metrics && sym && metrics[sym]) || {};
+    var m = (typeof window !== "undefined" && window.DeskTech && window.DeskTech.mergedMetric)
+      ? window.DeskTech.mergedMetric(sym, baseM)
+      : baseM;
+    if (m.tech_score === undefined && m.tech_regime === undefined && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ensureTechLoaded) {
+      window.DeskTech.ensureTechLoaded();
+    }
+    if (typeof window !== "undefined" && window.DeskTech && window.DeskTech.evalSharedTechCell) {
+      return window.DeskTech.evalSharedTechCell(sym, key, m);
+    }
+    if (typeof window !== "undefined" && window.DeskWorkbench && window.DeskWorkbench.evalSharedMarketField) {
+      return window.DeskWorkbench.evalSharedMarketField(sym, key, m, {}, row);
+    }
+    return { text: "--", cls: "", sortVal: null };
+  }
   function livePositions() {
     if (typeof window === "undefined") return [];
     if (window.DeskPanel && typeof window.DeskPanel.getPositions === "function") return window.DeskPanel.getPositions() || [];
@@ -66,6 +89,7 @@
     presets: [
       { id: "standard", label: "精简默认", columns: ["code", "name", "last", "pct", "chg", "vol", "cap"] },
       { id: "high_vol", label: "大盘高波", columns: ["code", "name", "last", "pct", "cap", "adr20", "atr20", "rvol", "rs", "iv_rank", "spread_pct", "adv_usd", "liq_score", "grp"] },
+      { id: "technical", label: "技术分析", columns: ["code", "name", "last", "pct", "tech_rating", "tech_regime", "rsi14", "boll_pb", "boll_bw_rank", "rvol", "adr20", "grp"] },
       { id: "options_watch", label: "期权看盘", columns: ["code", "name", "last", "pct", "iv", "iv_rank", "adr20", "atr20", "spread_pct", "adv_usd", "liq_score", "r5", "grp"] },
       { id: "compact", label: "精简看盘", columns: ["code", "name", "last", "pct", "chg", "vol", "amt", "cap", "pe", "ytd", "grp"] },
       { id: "valuation", label: "估值基本面", columns: ["code", "name", "last", "pct", "cap", "pe", "pb", "dy", "r5", "r6m", "ytd", "industry", "grp"] },
@@ -220,6 +244,7 @@
     if (col.k === "grp") return dash(m.grp || row.group);
     if (col.k === "hq") return dash(m.hq);
     if (HOLDING_KEYS[col.k]) return holdingCell(row, col.k).text;
+    if (TECH_KEYS[col.k]) return techCell(row, col.k, metrics).text;
     if (col.k === "ceo") return dash(m.ceo);
     return "--";
   }
@@ -228,6 +253,7 @@
     var m = (metrics && metrics[row.symbol]) || {};
     var q = (quotes && quotes[row.symbol]) || {};
     if (HOLDING_KEYS[col.k]) return holdingCell(row, col.k).cls;
+    if (TECH_KEYS[col.k]) return techCell(row, col.k, metrics).cls;
     if (RETURN_KEYS[col.k]) return clsOf(m[col.k]);
     if (col.k === "prePct" || col.k === "preChg") return clsOf(q.pre_pct);
     if (col.k === "postPct" || col.k === "postChg") return clsOf(q.post_pct);
@@ -238,6 +264,7 @@
 
   function sortValue(row, key, metrics, quotes) {
     if (HOLDING_KEYS[key]) return holdingCell(row, key).sortVal;
+    if (TECH_KEYS[key]) return techCell(row, key, metrics).sortVal;
     if (key === "code") return row.symbol || "";
     if (key === "name") return row.name || "";
     var m = (metrics && metrics[row.symbol]) || {};

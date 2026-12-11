@@ -291,6 +291,7 @@ class SnapshotHub:
             "bars_rev": rev,
             "chart_status": status,
             "live_bar": payload.get("live_bar"),
+            "technical": payload.get("technical"),
         }
         if include_chart:
             body["chart"] = payload.get("chart") or {}

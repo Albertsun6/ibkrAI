@@ -755,6 +755,8 @@ def build_stock_detail(
     chart: str = "day",
     use_rth: int = 1,
     full: bool = False,
+    *,
+    readonly_cache: bool = False,
 ) -> dict[str, Any]:
     sym = normalize_symbol(raw_symbol)
     view = spec_for(chart).id
@@ -790,7 +792,8 @@ def build_stock_detail(
                 pass
     broker = engine.broker
     try:
-        broker.detail_want(sym, con_id, chart=view, use_rth=rth)
+        if not readonly_cache:
+            broker.detail_want(sym, con_id, chart=view, use_rth=rth)
         state = broker.detail_state(sym)
     except AttributeError:
         state = empty_detail_state(sym)
@@ -830,7 +833,7 @@ def build_stock_detail(
     # 今日 ±1σ 只叠在分时上。其他周期不带这组价格，避免把日 K 的纵轴撑开。
     chart["bands"] = chart_bands(quote.get("expected_range")) if view == "intraday" else None
 
-    from ibkr_engine.list_metrics import build_metrics, quote_lasts
+    from ibkr_engine.list_metrics import build_metrics, quote_facts_map, quote_lasts
 
     raw_quotes = []
     if connected:
@@ -838,18 +841,13 @@ def build_stock_detail(
             raw_quotes = list(broker.quotes() or [])
         except Exception:
             raw_quotes = []
+    now_et = _engine_now_et(engine)
     lasts_map = quote_lasts(raw_quotes)
+    qfacts_map = quote_facts_map(raw_quotes, now_et=now_et)
     live_px = _num(quote.get("last"))
     if live_px and live_px > 0:
         lasts_map[sym] = live_px
-    metrics_payload = build_metrics(
-        picks,
-        cfg.data_dir,
-        lasts=lasts_map,
-        moment=now,
-        refresh=False,
-        extra_symbols=[sym],
-    )
+    metrics_payload = build_metrics(picks, cfg.data_dir, lasts=lasts_map, quote_facts=qfacts_map, moment=now, refresh=False, extra_symbols=[sym])
     metrics_map = {str(r.get("symbol") or ""): r for r in (metrics_payload.get("rows") or []) if r.get("symbol")}
     quotes_map: dict[str, dict[str, Any]] = {}
     for q_obj in raw_quotes:
@@ -866,25 +864,23 @@ def build_stock_detail(
             "pct": (cp_ratio * 100.0) if cp_ratio is not None else (quotes_map.get(sym) or {}).get("pct"),
         }
 
+    from ibkr_engine.tech_analysis import resolve_bars_at
+
     dossier = load_stock_dossiers(dossiers_path(cfg.stock_picks_path)).get(sym)
     daily_bars = state.get("bars") if isinstance(state.get("bars"), list) and state.get("bars") else []
+    bars_at = resolve_bars_at(state)
     if not daily_bars:
         from ibkr_engine.ib.detail_feed import cache_dir_for
         from ibkr_engine.list_metrics import _read_disk
 
-        daily_bars = _read_disk(cache_dir_for(cfg.data_dir), sym).get("bars") or []
+        disk_cached = _read_disk(cache_dir_for(cfg.data_dir), sym)
+        daily_bars = disk_cached.get("completed_bars") or disk_cached.get("bars") or []
+        bars_at = resolve_bars_at(disk_cached)
     analysis = build_stock_analysis(
-        symbol=sym,
-        today_et=_engine_now_et(engine).date(),
-        dossier=dossier,
-        metric_row=metrics_map.get(sym),
-        live_price=live_px,
-        daily_bars=daily_bars,
-        pick=pick,
-        picks=picks,
-        metrics_map=metrics_map,
-        quotes_map=quotes_map,
-        quote_block=quote,
+        symbol=sym, today_et=now_et.date(), dossier=dossier, metric_row=metrics_map.get(sym),
+        live_price=live_px, daily_bars=daily_bars, pick=pick, picks=picks,
+        metrics_map=metrics_map, quotes_map=quotes_map, quote_block=quote,
+        now_et=now_et, bars_at=bars_at, chart_view=view, chart_bars=chart.get("bars"),
     )
 
     return {
@@ -1190,14 +1186,17 @@ def build_stock_push(
                 chart_block["bars"][-1] = row
     else:
         live = None
+    from ibkr_engine.picks_volatility import clean_ohlcv_bars, compute_rvol
+    from ibkr_engine.stock_dossier import build_intraday_levels
+    from ibkr_engine.tech_analysis import build_stock_technical_bundle, extract_clean_rth_quote_ts, resolve_bars_at
+    push_daily = state.get("bars") or []
+    push_rth_ts = extract_clean_rth_quote_ts(now_et=now_et, quote_block=quote)
+    push_rvol = compute_rvol(clean_ohlcv_bars(push_daily), as_of=now_et.date(), moment=now_et, live_vol=_num(quote.get("volume"))) if push_daily else None
+    push_tl = build_intraday_levels(quote=quote, daily_bars=push_daily, ipo_price=None) if push_daily else None
+    push_tech = build_stock_technical_bundle(symbol=sym, daily_bars=push_daily, bars_at=resolve_bars_at(state), now_et=now_et, live_price=_num(quote.get("last")), price_is_rth_live=push_rth_ts is not None, quote_ts=push_rth_ts, rvol=push_rvol, chart_view=view, chart_bars=chart_block.get("bars"), today_levels=push_tl) if push_daily else None
     return {
-        "symbol": sym,
-        "chart_view": view,
-        "use_rth": rth,
-        "quote": quote,
+        "symbol": sym, "chart_view": view, "use_rth": rth, "quote": quote,
         "holdings": _holdings_block(snap, sym, include_all_fills=False),
-        "bars_rev": chart_block.get("fetched_at") or "",
-        "chart_status": chart_block.get("status") or "",
-        "live_bar": live,
-        "chart": chart_block,
+        "bars_rev": chart_block.get("fetched_at") or "", "chart_status": chart_block.get("status") or "",
+        "live_bar": live, "chart": chart_block, "technical": push_tech,
     }

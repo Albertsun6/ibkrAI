@@ -580,10 +580,18 @@
     return buySell(ctx.quote) + bbo(ctx.quote) + tapeHtml(ctx) + flowHtml(ctx);
   }
 
+  function techStripHtml(ctx) {
+    if (typeof window !== "undefined" && window.DeskTech && window.DeskTech.renderInspectorTechStrip) {
+      return window.DeskTech.renderInspectorTechStrip(ctx);
+    }
+    return "";
+  }
+
   function quoteStreamHtml(ctx, extra) {
     ctx = ctx || {};
     extra = extra || {};
-    return '<div data-lb-slot="sr">' + srSigmaHtml(ctx) + "</div>" +
+    return '<div data-lb-slot="tech">' + techStripHtml(ctx) + "</div>" +
+      '<div data-lb-slot="sr">' + srSigmaHtml(ctx) + "</div>" +
       '<div data-lb-slot="greeks">' + greeksHtml(ctx) + "</div>" +
       '<div data-lb-slot="bbo">' + buySell(ctx.quote) + bbo(ctx.quote) + "</div>" +
       '<div data-lb-slot="tape">' + tapeHtml(ctx) + "</div>" +
@@ -603,7 +611,7 @@
       bodyEl.innerHTML = quoteStreamHtml(ctx, opts);
       return;
     }
-    var slots = opts.slots || ["sr", "greeks", "bbo", "tape", "flow"];
+    var slots = opts.slots || ["tech", "sr", "greeks", "bbo", "tape", "flow"];
     function setSlot(name, html) {
       var node = bodyEl.querySelector('[data-lb-slot="' + name + '"]');
       if (!node || node.innerHTML === html) return;
@@ -620,7 +628,8 @@
       node.innerHTML = html;
     }
     slots.forEach(function (name) {
-      if (name === "sr") setSlot("sr", srSigmaHtml(ctx));
+      if (name === "tech") setSlot("tech", techStripHtml(ctx));
+      else if (name === "sr") setSlot("sr", srSigmaHtml(ctx));
       else if (name === "greeks") setSlot("greeks", greeksHtml(ctx));
       else if (name === "bbo") setSlot("bbo", buySell(ctx.quote) + bbo(ctx.quote));
       else if (name === "tape") setSlot("tape", tapeHtml(ctx));

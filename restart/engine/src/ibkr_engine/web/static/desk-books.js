@@ -385,13 +385,17 @@
 
   function ensurePosMetrics(cols) {
     if (openId !== "positions" || posMetricsLoaded || posMetricsLoading || !window.fetch) return;
-    var engine = dt();
-    if (engine && engine.getMetrics && Object.keys(engine.getMetrics()).length > 0) {
-      posMetricsLoaded = true;
-      return;
-    }
     var needed = (cols || []).some(function (c) { return !!POS_METRIC_COLS[c.k]; });
     if (!needed) return;
+    var engine = dt();
+    if (engine && engine.getMetrics) {
+      var existing = engine.getMetrics() || {};
+      var stkSyms = positions().filter(function (r) { return r && !r.is_total && !isOption(r); }).map(function (r) { return cleanSymbol(r.symbol); }).filter(Boolean);
+      if (stkSyms.length > 0 && stkSyms.every(function (s) { return !!(existing[s] && existing[s].tech_regime !== undefined); })) {
+        posMetricsLoaded = true;
+        return;
+      }
+    }
     posMetricsLoading = true;
     var opts = { credentials: "same-origin" };
     if (activeCtrl && activeCtrl.signal) opts.signal = activeCtrl.signal;
@@ -401,8 +405,9 @@
       posMetricsLoading = false;
       if (!body || !Array.isArray(body.rows)) return;
       posMetricsLoaded = true;
+      if (typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestRows) window.DeskTech.ingestRows(body.rows);
       if (engine && engine.ingestMetrics) engine.ingestMetrics(body.rows);
-      if (openId === "positions") renderBody();
+      if (openId === "positions") renderBody({ force: true });
     }).catch(function () { posMetricsLoading = false; });
   }
 
@@ -924,6 +929,7 @@
     }),
     presets: [
       { id: "standard", label: "标准看盘", columns: POS_STANDARD_COLS },
+      { id: "technical", label: "技术分析", columns: ["symbol", "name", "qty", "last", "day", "tech_rating", "tech_regime", "rsi14", "boll_pb", "boll_bw_rank", "pnl", "protect"] },
       { id: "risk", label: "风控全景", columns: ["symbol", "name", "secType", "qty", "avg", "cost", "last", "mv", "pnl", "pnlPct", "day", "weight", "protect", "dayRange", "portDelta", "dte", "currency"] },
       { id: "options", label: "期权 Greeks", columns: ["symbol", "name", "contract", "dte", "qty", "avg", "last", "mv", "pnl", "day", "delta", "gamma", "theta", "vega", "mult"] }
     ],

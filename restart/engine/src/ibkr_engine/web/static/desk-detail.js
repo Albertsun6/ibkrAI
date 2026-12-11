@@ -112,7 +112,7 @@
     if (hasSr && _stockFetchAt[sym] && (now - _stockFetchAt[sym]) < 90000) {
       var cLines = ((cached.company || {}).rows || []).filter(function (r) { return r && r.label; });
       if (window.DeskLongbridge && DeskLongbridge.patchQuoteStream) {
-        DeskLongbridge.patchQuoteStream(body, ctx.detailCtx(row), { slots: ["sr", "profile"], profileFields: mergeProfile(base, cLines) });
+        DeskLongbridge.patchQuoteStream(body, ctx.detailCtx(row), { slots: ["tech", "sr", "profile"], profileFields: mergeProfile(base, cLines) });
       }
       return;
     }
@@ -131,7 +131,7 @@
       if (body.getAttribute && body.getAttribute("data-lb-sym") && body.getAttribute("data-lb-sym") !== sym) return;
       var lines = ((data.company || {}).rows || []).filter(function (r) { return r && r.label; });
       if (window.DeskLongbridge && DeskLongbridge.patchQuoteStream) {
-        DeskLongbridge.patchQuoteStream(body, ctx.detailCtx(row), { slots: ["sr", "profile"], profileFields: mergeProfile(base, lines) });
+        DeskLongbridge.patchQuoteStream(body, ctx.detailCtx(row), { slots: ["tech", "sr", "profile"], profileFields: mergeProfile(base, lines) });
       }
     }).catch(function () {});
   }
@@ -208,6 +208,16 @@
         nextDet.analysis = Object.assign({}, data.analysis || {}, { today_levels: prevTl });
       }
       stockDetails[sym] = nextDet;
+      if (data.analysis && data.analysis.technical && data.analysis.technical.daily && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestSingle) {
+        window.DeskTech.ingestSingle(sym, data.analysis.technical.daily);
+      }
+    } else if (data.technical && typeof data.technical === "object") {
+      var prevD2 = stockDetails[sym] || {};
+      var prevAn = prevD2.analysis && typeof prevD2.analysis === "object" ? prevD2.analysis : {};
+      stockDetails[sym] = Object.assign({}, prevD2, { analysis: Object.assign({}, prevAn, { technical: data.technical }) });
+      if (data.technical.daily && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestSingle) {
+        window.DeskTech.ingestSingle(sym, data.technical.daily);
+      }
     }
     var dq = data.quote;
     if (dq && typeof dq === "object") {
@@ -301,7 +311,7 @@
     var profMerged = det && det.company && det.company.rows ? mergeProfile(baseProf, det.company.rows) : baseProf;
     var newsItems = _newsCache.items ? _filterNewsForSym(_newsCache.items, row.symbol, ctx) : [];
     if (DeskLongbridge.patchQuoteStream) {
-      DeskLongbridge.patchQuoteStream(body, ctx.detailCtx(row), { slots: ["sr", "greeks", "bbo", "tape", "flow", "news", "profile"], profileFields: profMerged, newsItems: newsItems });
+      DeskLongbridge.patchQuoteStream(body, ctx.detailCtx(row), { slots: ["tech", "sr", "greeks", "bbo", "tape", "flow", "news", "profile"], profileFields: profMerged, newsItems: newsItems });
     } else {
       body.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
     }

@@ -69,11 +69,16 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "stock_decision_board",
-        "description": "获取指定美股代码的完整实盘决策看板：实时报价、今日 σ 波动带（±0.5σ ~ ±2σ）、多重支撑阻力位阶梯（枢轴 R3–S3 + 均线）、SEC 财务/估值/事件排雷档案。",
+        "description": "获取指定美股代码的完整实盘决策看板：实时报价、状态自适应技术分析涨跌评估（布林带/RSI/均线/MACD/防守位）、今日 σ 波动带（±0.5σ ~ ±2σ）、多重支撑阻力位阶梯及 SEC 档案。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "symbol": {"type": "string", "description": "美股代码，如 ANT、SPCX、SNDK、NVDA、AMD、TSM"},
+                "chart": {
+                    "type": "string",
+                    "enum": ["day", "week", "month", "60min", "30min", "15min", "5min"],
+                    "description": "可选：只读已缓存的参考周期用于多周期共振对比（默认 day，绝不触发新 IB 订阅）",
+                },
             },
             "required": ["symbol"],
             "additionalProperties": False,
@@ -143,23 +148,23 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "picks_screener_rank",
-        "description": "按大盘高波指标（20日ADR%、ATR%、rVol、IV Rank、RS、涨跌幅、市值、流动性分、点差）过滤并排序选股池/自选股或全市场百亿底池，只读本地缓存与内存行情。",
+        "description": "按大盘高波指标（ADR%、ATR%、rVol、IV Rank、RS、涨跌幅、市值、流动性分、点差）及技术面指标（技术评分 tech_score、RSI14、布林%B、带宽分位/挤压）过滤并排序选股池、自选股、当前持仓或全市场百亿底池，只读本地缓存与内存行情。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "scope": {
                     "type": "string",
                     "enum": ["picks", "universe"],
-                    "description": "检索范围：picks(默认当前主池+自选) | universe(L0全美股百亿底池)",
+                    "description": "检索范围：picks(默认当前主池+自选+持仓) | universe(L0全美股百亿底池)",
                 },
                 "preset": {
                     "type": "string",
-                    "enum": ["all", "high_vol_large_cap", "large_cap", "mega_cap", "watchlist_only"],
-                    "description": "可选过滤预设：all(全池) | high_vol_large_cap(大盘高波窄价差) | large_cap(大盘) | mega_cap(超大盘) | watchlist_only(仅关注池)",
+                    "enum": ["all", "high_vol_large_cap", "large_cap", "mega_cap", "watchlist_only", "positions_only"],
+                    "description": "可选过滤预设：all(全池) | high_vol_large_cap(大盘高波窄价差) | large_cap(大盘) | mega_cap(超大盘) | watchlist_only(仅关注池) | positions_only(仅当前持仓)",
                 },
                 "sort_by": {
                     "type": "string",
-                    "enum": ["adr20", "atr20", "rvol", "iv_rank", "iv", "rs", "chg_pct", "r5", "ytd", "mcap", "liq_score", "spread_pct"],
+                    "enum": ["adr20", "atr20", "rvol", "iv_rank", "iv", "rs", "chg_pct", "r5", "ytd", "mcap", "liq_score", "spread_pct", "tech_score", "rsi14", "boll_pb", "boll_bw_rank"],
                     "description": "排序指标字段（默认 adr20）",
                 },
                 "order": {"type": "string", "enum": ["desc", "asc"], "description": "排序方向（spread_pct 默认 asc，其余默认 desc）"},
@@ -169,6 +174,11 @@ TOOLS: list[dict[str, Any]] = [
                 "min_rvol": {"type": "number", "description": "可选最低相对放量倍数 rVol"},
                 "min_iv_rank": {"type": "number", "description": "可选最低期权 IV Rank (0-100)"},
                 "max_spread_pct": {"type": "number", "description": "可选最大买卖点差百分数"},
+                "min_tech_score": {"type": "number", "description": "可选最低技术评分 (0-100)"},
+                "max_tech_score": {"type": "number", "description": "可选最高技术评分 (0-100)"},
+                "min_rsi": {"type": "number", "description": "可选最低 RSI(14) (0-100)"},
+                "max_rsi": {"type": "number", "description": "可选最高 RSI(14) (0-100)"},
+                "boll_squeeze_only": {"type": "boolean", "description": "是否仅筛选布林带收口挤压或刚收口突破的标的"},
                 "limit": {"type": "integer", "description": "返回前 N 条，范围 1–30（默认 10）"},
             },
             "additionalProperties": False,
@@ -564,7 +574,12 @@ def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         sym = str((args or {}).get("symbol") or "").strip().upper()
         if not sym:
             return {"ok": False, "error": "缺少 symbol 参数"}
-        data = _get_json(f"/api/stock/{quote(sym)}?chart=day", timeout=12.0)
+        req_chart = str((args or {}).get("chart") or "day").strip().lower() or "day"
+        if req_chart not in {"day", "week", "month", "60min", "30min", "15min", "5min"}:
+            return {"ok": False, "error": f"不支持的 chart 周期: {req_chart}"}
+        data = _get_json(f"/api/stock/{quote(sym)}?readonly_cache=1&watch=0&board_chart={quote(req_chart)}", timeout=12.0)
+        if data.get("ok") is False:
+            return data
         return {
             "symbol": data.get("symbol") or sym,
             "connected": data.get("connected"),

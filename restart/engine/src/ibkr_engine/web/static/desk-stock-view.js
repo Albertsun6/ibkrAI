@@ -193,6 +193,10 @@
     var stockDetails = ctx.getStockDetails();
     var quotes = ctx.getQuotes();
     if (data.analysis || data.company || data.picks) stockDetails[sym] = data;
+    else if (data.technical && typeof data.technical === "object") {
+      var prevS = stockDetails[sym] || {};
+      stockDetails[sym] = Object.assign({}, prevS, { analysis: Object.assign({}, prevS.analysis || {}, { technical: data.technical }) });
+    }
     var dq = data.quote;
     if (dq && typeof dq === "object") {
       var prevQ = quotes[sym] || {};

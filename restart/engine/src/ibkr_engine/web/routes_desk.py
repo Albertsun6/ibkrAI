@@ -101,8 +101,15 @@ def register_desk_routes(
         return {"ok": True, "watching": "", "lines": lines}
 
     @app.get("/api/stock/{symbol}")
-    def api_stock(symbol: str, chart: str = "day", rth: int = 1, watch_id: str = "", full: int = 0, watch: int = 1, chart_req: int = 0):
+    def api_stock(symbol: str, chart: str = "day", rth: int = 1, watch_id: str = "", full: int = 0, watch: int = 1, chart_req: int = 0, readonly_cache: int = 0, board_chart: str = ""):
         """个股详情页数据（#52 / #81 / #96）。只读。"""
+        if int(readonly_cache) != 0:
+            from ibkr_engine.tech_analysis import build_readonly_stock_board
+
+            res = build_readonly_stock_board(engine, symbol, board_chart or chart)
+            if not res.get("ok"):
+                return JSONResponse(res, status_code=400 if "chart" in str(res.get("error") or "") else 404)
+            return res
         use_rth = 1 if int(rth) != 0 else 0
         want_full = bool(int(full))
         want_watch = int(watch) != 0
@@ -184,17 +191,22 @@ def register_desk_routes(
     @app.get("/api/picks/metrics")
     def api_picks_metrics() -> dict[str, Any]:
         """选股多维指标（长桥七列 + 大盘高波与交易摩擦指标）。只读本地缓存与内存行情，不报单。缺值是 null。"""
+        from ibkr_engine.list_metrics import quote_lasts
+
         picks = stock_picks.load_stock_picks(engine.cfg.stock_picks_path)
+        now_et = engine.clock.now_et()
         try:
-            qfacts = quote_facts_map(engine.broker.quotes())
+            raw_quotes = list(engine.broker.quotes() or [])
         except Exception:
-            qfacts = {}
+            raw_quotes = []
+        lasts = quote_lasts(raw_quotes)
+        qfacts = quote_facts_map(raw_quotes, now_et=now_et)
         return build_metrics(
             picks,
             engine.cfg.data_dir,
-            lasts=subscribed_lasts(),
+            lasts=lasts,
             quote_facts=qfacts,
-            moment=engine.clock.now_et(),
+            moment=now_et,
             refresh=True,
             extra_symbols=engine.list_bar_symbols(),
             config_path=engine.cfg.config_path,
