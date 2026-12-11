@@ -715,8 +715,7 @@ html[data-theme="dark"] .tc-pill.is-hk .tc-dot { background: var(--c-warn); }
 .detail:not(.is-ticket-mode) > .dscroll > #s-detail-body {
   display: contents;
 }
-.detail:not(.is-ticket-mode) #desk-detail-body > *,
-.detail:not(.is-ticket-mode) #s-detail-body > * {
+.detail:not(.is-ticket-mode) :where(#desk-detail-body, #s-detail-body) > * {
   flex: none;
   order: 20;
 }
