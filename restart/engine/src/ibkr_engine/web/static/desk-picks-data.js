@@ -146,7 +146,7 @@
 
   function priceTone(q) {
     q = q || {};
-    if (q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.frozen) return "dly";
+    if (q.stale || q.prior_close || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.frozen) return "dly";
     var tone = clsOf(q.pct);
     if (q.delayed) tone = (tone + " dly").trim();
     return tone;
@@ -200,7 +200,7 @@
     if (RETURN_KEYS[col.k]) return fmtPct(m[col.k]);
     if (col.k === "last") {
       if (q.last == null) return "--";
-      var showTag = (!q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.price_source === "bar_close") && q.label && q.label !== "盘中";
+      var showTag = (!q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.price_source === "bar_close" || q.price_source === "ib_close" || q.prior_close) && q.label && q.label !== "盘中";
       var tag = showTag ? " " + q.label : "";
       return fmtNum(q.last, 2) + tag;
     }

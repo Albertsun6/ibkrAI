@@ -88,7 +88,7 @@ def test_disconnected_quotes_use_prior_close_and_blank_indices(engine, fake, clo
     assert fresh["prev"] == 10.2
     assert fresh["label"] == "盘中"
     assert fresh["pct"] == pytest_approx((11 - 10.2) / 10.2 * 100)
-    assert live["indices"][0]["pct"] is not None or live["indices"][0]["last"] is None
+    assert live["indices"][0]["pct"] is not None or live["indices"][0]["last"] is None or live["indices"][0].get("prior_close") is True
 
 
 def test_status_bar_grays_price_and_turns_the_dot_red():

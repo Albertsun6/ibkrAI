@@ -199,6 +199,8 @@ class IbapiBroker(
         self._connected = False
         self._session_connected_once = False
         self._degraded = False
+        self._us_mkt_degraded = False
+        self._detail_deg_lock = threading.Lock()
         self._account_ready = False
         self._thread: threading.Thread | None = None
         self._last_heartbeat = 0.0
@@ -235,6 +237,7 @@ class IbapiBroker(
         self._exec_watermark: datetime | None = None
         self._orders_snapshot: set[str] | None = None
         self._farm_down_since: dict[int, float] = {}
+        self._mkt_farms_down: set[str] = set()
         self._secdef_farm_down_since: float | None = None
         self._socket_dead = False
         self._acct_updates_subscribed = False
@@ -322,6 +325,10 @@ class IbapiBroker(
             self._clear_scanner_reqs()
         self._unsubscribed_354_until = {}
         self._mkt_resub_cooldown_until = {}
+        self._degraded_mkt_reqs: set[int] = set()
+        with getattr(self, "_detail_deg_lock", threading.Lock()):
+            self._degraded_detail_reqs: set[int] = set()
+        self._degraded_book_tape_req: int | None = None
 
     def _next_req(self) -> int:
         self._req_id += 1
@@ -400,6 +407,9 @@ class IbapiBroker(
                     md_now = int(broker._md_by_req.get(int(reqId), 0) or broker._mkt_data_type or 0)
                     broker.api_health.note_stream_activity(is_live=(md_now == MKT_DATA_LIVE))
                 if broker.detail.on_tick_price(int(reqId), int(tickType), price):
+                    if float(price or 0) > 0:
+                        with broker._detail_deg_lock:
+                            broker._degraded_detail_reqs.discard(int(reqId))
                     broker._notify_market_dirty()
                     return
                 if broker._on_opt_pool_tick(int(reqId), int(tickType), float(price or 0)):
@@ -410,6 +420,9 @@ class IbapiBroker(
                 if int(tickType) != TICK_OPTION_IMPLIED_VOL:
                     return
                 if broker.detail.on_tick_price(int(reqId), int(tickType), value):
+                    if float(value or 0) > 0:
+                        with broker._detail_deg_lock:
+                            broker._degraded_detail_reqs.discard(int(reqId))
                     broker._notify_market_dirty()
                     return
                 broker._on_tick(int(reqId), int(tickType), float(value or 0))
@@ -430,6 +443,9 @@ class IbapiBroker(
                 # 详情页用成交量、90 日均量。选股列表同时记下成交量和买卖盘量。
                 # 10.50 的 size 是 Decimal，例如碎股成交量。
                 if broker.detail.on_tick_size(int(reqId), int(tickType), size):
+                    if ib_size(size) > 0:
+                        with broker._detail_deg_lock:
+                            broker._degraded_detail_reqs.discard(int(reqId))
                     broker._notify_market_dirty()
                     return
                 sz = ib_size(size)
@@ -686,6 +702,7 @@ class IbapiBroker(
         self._session_connected_once = False
         self._socket_dead = True
         self._degraded = True
+        self._us_mkt_degraded = True
         self._account_ready = False
         self._clear_subscription_maps()
         self._news_on_disconnect()
@@ -699,6 +716,7 @@ class IbapiBroker(
             self._session_connected_once = True
             self._secdef_farm_down_since = None
             self._farm_down_since.clear()
+            self._mkt_farms_down.clear()
             for farm_key in ("farm-down-2103", "farm-down-2105", "farm-down-2157"):
                 self.monitor.clear_alarm(farm_key)
             self.monitor.clear_alarm("gateway-frozen")
@@ -710,6 +728,7 @@ class IbapiBroker(
         self._connected = True
         self._socket_dead = False
         self._degraded = False
+        self._us_mkt_degraded = False
         self._last_heartbeat = t
         self.freeze_detector.note_connected(t)
         self.api_health.note_connected(t)
@@ -856,12 +875,16 @@ class IbapiBroker(
             self.monitor.backoff_until = now + max(self.cfg.reconnect_initial_sec, 5.0)
             return
         if code == IB_ERR_CONNECTIVITY_LOST:
-            self._degraded = True
+            with self._lock:
+                self._degraded = True
+                self._us_mkt_degraded = True
             self.monitor.note_error(1100, key="err-1100", message="与 IBKR 的连接丢失（1100）", kind="severe")
             log.warning("1100 连接丢失，进入降级")
             return
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_LOST:
-            self._degraded = False
+            with self._lock:
+                self._degraded = False
+                self._us_mkt_degraded = self._is_us_mkt_degraded_locked()
             self._unsubscribed_354_until.clear()
             self._mkt_line_cap = None
             self._mkt_line_cap_ts = None
@@ -872,7 +895,9 @@ class IbapiBroker(
             self._news_on_reconnect_1101()
             return
         if code == IB_ERR_CONNECTIVITY_RESTORED_DATA_KEPT:
-            self._degraded = False
+            with self._lock:
+                self._degraded = False
+                self._us_mkt_degraded = self._is_us_mkt_degraded_locked()
             self._unsubscribed_354_until.clear()
             self._mkt_line_cap = None
             self._mkt_line_cap_ts = None
@@ -880,17 +905,18 @@ class IbapiBroker(
             self.api_health.note_connectivity_restored()
             log.info("1102 连接恢复且数据仍在，不重订行情，补拉未成交单")
             self.request_open_orders(now=now, force=True)
+            self._recover_degraded_streams(now)
             return
         if code in IB_ERR_FARM_OK:
             with self._lock:
-                self._farm_down_since.pop(code - 1, None)
-                self.monitor.clear_alarm(f"farm-down-{int(code) - 1}")
+                self._clear_farm_down_locked(int(code), message)
                 if code == 2158:
                     self._secdef_farm_down_since = None
             if code == 2104:
                 self._unsubscribed_354_until.clear()
                 self._mkt_line_cap = None
                 self._mkt_line_cap_ts = None
+                self._recover_degraded_streams(now)
             elif code == 2158:
                 self._opt_contract_neg_cache.clear()
                 self._opt_expiry_catalog_cache.clear()
@@ -899,8 +925,9 @@ class IbapiBroker(
         if int(code) in (2107, 2108):
             broken_code = 2105 if int(code) == 2107 else 2103
             with self._lock:
-                self._farm_down_since.pop(broken_code, None)
-                self.monitor.clear_alarm(f"farm-down-{broken_code}")
+                self._clear_farm_down_locked(int(code), message, broken_override=broken_code)
+            if broken_code == 2103:
+                self._recover_degraded_streams(now)
             log.info("ibapi farm on-demand code=%s %s", code, message)
             return
         if int(code) == 2119:
@@ -915,7 +942,7 @@ class IbapiBroker(
             return
         if code in IB_ERR_FARM_BROKEN:
             with self._lock:
-                self._farm_down_since.setdefault(code, now)
+                self._note_farm_broken_locked(int(code), message, now)
             log.warning("ibapi farm broken code=%s %s", code, message)
             return
         if int(code) == 10106 and (req_id is None or int(req_id) < 0) and "readonly" in str(message or "").lower():
@@ -943,6 +970,7 @@ class IbapiBroker(
                                 release_page_req = True
                         if release_page_req and self._req_symbols.get(req_i) == sym:
                             self._req_symbols.pop(req_i, None)
+                            self._degraded_mkt_reqs.discard(req_i)
                 if release_page_req and req_i > 0:
                     self._send("cancelMktData", req_i, now=now)
                 self.api_health.record_ib_error(code, message, req_id=req_i, symbol=sym, auto_fix_applied="单流隔离(不降级全局实时通道)")
@@ -1029,6 +1057,10 @@ class IbapiBroker(
             self.subscribe(specs, now=now)
         self._sync_underlying_market_data(now)
         self._sync_pnl_single(now)
+        if self._watch_active:
+            self._sync_watchlist_market_data(now)
+        if self._picks_active or self._index_active or self._book_symbol:
+            self._sync_desk_market_data(now)
         self.reconcile(now=now, force=True, bypass_dedup=True)
 
 
@@ -1290,6 +1322,8 @@ class IbapiBroker(
                     req_id = self._next_req()
                     self._req_symbols[req_id] = spec.symbol
                     already.add(spec.symbol)
+                    if self._is_us_mkt_degraded_locked():
+                        self._degraded_mkt_reqs.add(int(req_id))
                 try:
                     c = Contract()
                     c.symbol = spec.symbol
@@ -1307,6 +1341,7 @@ class IbapiBroker(
                         with self._lock:
                             if self._req_symbols.get(req_id) == spec.symbol:
                                 self._req_symbols.pop(req_id, None)
+                            self._degraded_mkt_reqs.discard(int(req_id))
                             already.discard(spec.symbol)
 
     def request_refresh(self, now: float | None = None) -> None:
@@ -1314,7 +1349,14 @@ class IbapiBroker(
         if not self.is_connected():
             return
         t = time.monotonic() if now is None else now
+        self._recover_degraded_streams(t)
         self._open_stream_subscriptions(t)
+        with self._lock:
+            missing_specs = bool(self._subscribed_specs) and any(
+                s.symbol not in set(self._req_symbols.values()) for s in self._subscribed_specs
+            )
+        if missing_specs:
+            self.subscribe(list(self._subscribed_specs), now=t)
         self._sync_pnl_single(t)
         self._sync_underlying_market_data(t)
         self._sync_watchlist_market_data(t)
@@ -1350,6 +1392,8 @@ class IbapiBroker(
         ids = self.detail.release(symbol or None)
         now = time.monotonic()
         for req_id in ids:
+            with self._detail_deg_lock:
+                self._degraded_detail_reqs.discard(int(req_id))
             if not self._send("cancelMktData", req_id, now=now, skippable=False):
                 if self.is_connected() and self._session is not None:
                     self._detail_pending_cancels.add(int(req_id))
@@ -1385,7 +1429,7 @@ class IbapiBroker(
         self._flush_detail_pending_cancels(now)
         try:
             self.detail.pump(
-                lambda method, *args, now=None: self._send(method, *args, now=now),
+                self._detail_send,
                 self._next_req,
                 self._detail_contract,
                 now=now,
@@ -1432,8 +1476,9 @@ class IbapiBroker(
             if self.freeze_detector.frozen:
                 return "gateway_frozen"
             return "disconnected"
-        if self._degraded:
-            return "degraded"
+        with self._lock:
+            if self._is_us_mkt_degraded_locked():
+                return "degraded"
         return "ok"
 
     def readonly_status(self) -> ReadOnlyStatus:

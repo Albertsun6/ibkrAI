@@ -481,6 +481,9 @@ class IbapiPortfolioMixin:
 
     def _on_tick(self, req_id: int, tick_type: int, price: float) -> None:
         if int(tick_type) == TICK_OPTION_IMPLIED_VOL:
+            if price > 0:
+                with self._lock:
+                    self._degraded_mkt_reqs.discard(int(req_id))
             self._set_implied_vol(req_id, price)
             return
         delayed_tick = tick_type in _DELAYED_TICKS
@@ -494,6 +497,8 @@ class IbapiPortfolioMixin:
             symbol = self._req_symbols.get(req_id)
             if not symbol:
                 return
+            if price > 0:
+                self._degraded_mkt_reqs.discard(int(req_id))
             prev = self._quotes.get(symbol)
             md_type, delayed = self._resolve_req_md_locked(req_id, prev, delayed_tick)
             if tick_type in (TICK_LAST, TICK_DELAYED_LAST) and price > 0:
@@ -1072,6 +1077,8 @@ class IbapiPortfolioMixin:
             if not symbol:
                 return
             is_ovn = req_id in self._overnight_req
+            if not is_ovn:
+                self._degraded_mkt_reqs.discard(int(req_id))
             bucket = self._overnight_quotes if is_ovn else self._quotes
             prev = bucket.get(symbol)
             if prev is None:
@@ -1103,6 +1110,8 @@ class IbapiPortfolioMixin:
             symbol = self._req_symbols.get(req_id)
             if not symbol:
                 return
+            if price > 0:
+                self._degraded_mkt_reqs.discard(int(req_id))
             prev = self._quotes.get(symbol)
             now = datetime.now(timezone.utc)
             if prev is None:

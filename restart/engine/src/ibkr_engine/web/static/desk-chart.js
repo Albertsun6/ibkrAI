@@ -1022,7 +1022,7 @@
     if (!qTd && q.price_date && tDate) { var pd = String(q.price_date).slice(0, 10); if (kind === "overnight" ? (pd !== tDate && nextCalDay(pd) !== tDate) : (pd !== tDate)) return false; }
     if (!((kind === "post" && q.post != null) || (kind === "pre" && q.pre != null) || (kind === "overnight" && q.night != null))) {
       var dl = String(q.display_label || q.label || "");
-      if (dl && (dl === "收盘" || (kind === "rth" && dl !== "盘中") || (kind === "post" && dl !== "盘后") || (kind === "pre" && dl !== "盘前") || (kind === "overnight" && dl !== "夜盘"))) return false;
+      if (dl && (/收盘$/.test(dl) || (kind === "rth" && dl !== "盘中") || (kind === "post" && dl !== "盘后") || (kind === "pre" && dl !== "盘前") || (kind === "overnight" && dl !== "夜盘"))) return false;
     }
     return true;
   }

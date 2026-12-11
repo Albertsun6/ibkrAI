@@ -1077,4 +1077,171 @@ def test_post_close_tick_close_transition_and_frozen_flag(tmp_path, monkeypatch)
     assert row_single_bar["last"] == 120.0 and row_single_bar["pct"] is None and row_single_bar["chg"] is None
 
 
+def test_rth_prior_close_fallback_and_degraded_stale(engine, fake, tmp_path):
+    """盘中缺实时流回退前日收盘须带日期标签、锁定当日昨收并置空涨跌幅；1100/2103 降级联动 stale=True。"""
+    import json as _json
+    from ibkr_engine.ib.detail_feed import cache_dir_for as _cdf, market_cache_file as _mcf
+
+    rth_now = datetime(2026, 12, 11, 13, 19, tzinfo=ET)
+    sess_rth = session_status(rth_now)
+    assert sess_rth["kind"] == "rth"
+    assert sess_rth["completed_rth_date"] == "2026-12-10"
+
+    # 1) 盘中在线但首包未到，回退周四 12-10 日 K 125.57（存在周三 bar_prev_close=132.82）：
+    #    必须标 "12-10 收盘" + prior_close=True，prev 锁定 125.57，chg/pct 置空（绝不算出昨日 -5.46%）
+    row_rth_bar = display_quote(
+        symbol="NVDA",
+        quote=None,
+        overnight=None,
+        session=sess_rth,
+        marks={},
+        bar_close=125.57,
+        bar_date="2026-12-10",
+        completed_rth_close=125.57,
+        prev_close=125.57,
+        bar_prev_close=132.82,
+        day="2026-12-11",
+        stale=False,
+    )
+    assert row_rth_bar["last"] == 125.57
+    assert row_rth_bar["label"] == "12-10 收盘"
+    assert row_rth_bar["prior_close"] is True
+    assert row_rth_bar["prev"] == 125.57
+    assert row_rth_bar["chg"] is None and row_rth_bar["pct"] is None
+
+    # 2) 盘中在线无日 K 但有昨日有效 IB close=125.57 + supplied_prev=132.82
+    ts_thu_1700 = int(datetime(2026, 12, 10, 17, 0, tzinfo=ET).timestamp())
+    q_ib = Quote("NVDA", 1, last=0.0, close=125.57, close_ts=ts_thu_1700)
+    row_rth_ib = display_quote(
+        symbol="NVDA",
+        quote=q_ib,
+        overnight=None,
+        session=sess_rth,
+        marks={},
+        marks_detail={"_day": "2026-12-10", "prev_ib_close": (132.82, ts_thu_1700 - 3600, "2026-12-10")},
+        bar_close=None,
+        prev_close=132.82,
+        day="2026-12-11",
+        stale=False,
+    )
+    assert row_rth_ib["last"] == 125.57
+    assert row_rth_ib["label"] == "12-10 收盘"
+    assert row_rth_ib["prior_close"] is True
+    assert row_rth_ib["prev"] == 125.57
+    assert row_rth_ib["chg"] is None and row_rth_ib["pct"] is None
+
+    # 3a) 盘中断流 stale=True 且有 12-10 日 K：走 stale_cache，输出 "12-10 收盘" + prev=125.57 + chg/pct=None
+    row_rth_stale_bar = display_quote(
+        symbol="NVDA",
+        quote=None,
+        overnight=None,
+        session={**sess_rth, "stale": True},
+        marks={},
+        bar_close=125.57,
+        bar_date="2026-12-10",
+        completed_rth_close=125.57,
+        prev_close=125.57,
+        bar_prev_close=132.82,
+        day="2026-12-11",
+        stale=True,
+    )
+    assert row_rth_stale_bar["price_source"] == "stale_cache"
+    assert row_rth_stale_bar["label"] == "12-10 收盘"
+    assert row_rth_stale_bar["prior_close"] is True
+    assert row_rth_stale_bar["prev"] == 125.57
+    assert row_rth_stale_bar["chg"] is None and row_rth_stale_bar["pct"] is None
+    assert row_rth_stale_bar["stale"] is True
+
+    # 3b) 盘中断流 stale=True、无日 K、仅存 IB close=125.57：stale_quote 同样必须带日期 "12-10 收盘"
+    q_stale_ib = Quote("NVDA", 1, last=0.0, close=125.57, close_ts=int(rth_now.timestamp()))
+    row_rth_stale_quote = display_quote(
+        symbol="NVDA",
+        quote=q_stale_ib,
+        overnight=None,
+        session={**sess_rth, "stale": True},
+        marks={},
+        bar_close=None,
+        day="2026-12-11",
+        stale=True,
+    )
+    assert row_rth_stale_quote["price_source"] == "stale_quote"
+    assert row_rth_stale_quote["label"] == "12-10 收盘"
+    assert row_rth_stale_quote["prior_close"] is True
+    assert row_rth_stale_quote["chg"] is None and row_rth_stale_quote["pct"] is None
+
+    # 4) engine_watchlist 联动 broker.connectivity_state() != "ok" 时 desk_quotes / unified_display_quote 均标 stale=True
+    mc_file = _mcf(_cdf(engine.cfg.data_dir), "NVDA")
+    mc_file.parent.mkdir(parents=True, exist_ok=True)
+    mc_file.write_text(
+        _json.dumps(
+            {
+                "bars": [
+                    {"date": "2026-12-09", "close": 132.82},
+                    {"date": "2026-12-10", "close": 125.57},
+                ],
+                "bars_at": datetime(2026, 12, 10, 17, 0, tzinfo=ET).timestamp(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    engine.clock.instant = rth_now
+    engine.start()
+    fake.connectivity_state = lambda: "degraded"
+    uq = engine.unified_display_quote("NVDA")
+    assert uq is not None and uq["stale"] is True and uq["label"] == "12-10 收盘" and uq["chg"] is None
+    dq = engine.desk_quotes(extra_symbols=["NVDA"])
+    assert dq["stale"] is True
+    nvda_row = next(r for r in dq["rows"] if r["symbol"] == "NVDA")
+    assert nvda_row["stale"] is True and nvda_row["label"] == "12-10 收盘" and nvda_row["prev"] == 125.57 and nvda_row["pct"] is None
+
+    # 5) F1 回归：RTH 盘中(12-11)无日 K，仅有前日 12-10 15:59 末笔 110 与 close=100，绝不命中 verified_last 冒充今日盘中 +10%
+    ts_prev_1559 = int(datetime(2026, 12, 10, 15, 59, tzinfo=ET).timestamp())
+    row_prev_last = display_quote(
+        symbol="OLDLAST",
+        quote=Quote("OLDLAST", 2, last=110.0, last_ts=ts_prev_1559, close=100.0, close_ts=ts_prev_1559),
+        overnight=None,
+        session=sess_rth,
+        marks={},
+        bar_close=None,
+        day="2026-12-11",
+        stale=False,
+    )
+    assert row_prev_last["label"] != "盘中"
+    assert row_prev_last["pct"] is None and row_prev_last["chg"] is None
+
+    # 6) F12 & F13 回归：stock_detail._merge_unified_quote 处理 RTH stale_cache/prior_close 与周末 frozen ib_close
+    from types import SimpleNamespace as _NS
+    from ibkr_engine.stock_detail import _merge_unified_quote
+
+    det_rth = {"last": 125.57, "prev_close": 132.82, "price_note": "无实时报价，显示最近日 K", "status": "live", "last_ts": ts_prev_1559}
+    _merge_unified_quote(
+        det_rth,
+        _NS(unified_display_quote=lambda _s: {
+            "last": 125.57, "prev": 125.57, "chg": None, "pct": None,
+            "label": "12-10 收盘", "price_source": "stale_cache", "price_date": "2026-12-10",
+            "stale": True, "prior_close": True, "quote_ts": 1001,
+        }),
+        "NVDA",
+        True,
+    )
+    assert det_rth["prev_close"] == 125.57 and det_rth["price_note"] == ""
+    assert det_rth["status"] == "offline" and det_rth["stale"] is True
+    assert det_rth["change"] is None and det_rth["change_pct"] is None and "last_ts" not in det_rth
+
+    det_wknd = {"last": None, "prev_close": 100.0, "price_note": "", "status": "none"}
+    _merge_unified_quote(
+        det_wknd,
+        _NS(unified_display_quote=lambda _s: {
+            "last": 110.0, "prev": 100.0, "chg": 10.0, "pct": 10.0,
+            "label": "收盘", "price_source": "ib_close", "price_date": "2026-12-11",
+            "stale": False, "frozen": True, "prior_close": False, "quote_ts": 1002,
+        }),
+        "NVDA",
+        True,
+    )
+    assert det_wknd["status"] == "frozen" and det_wknd["change"] == pytest_approx(10.0)
+
+
+
+
 

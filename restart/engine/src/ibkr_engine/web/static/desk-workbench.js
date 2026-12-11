@@ -484,7 +484,7 @@
     }
     function priceTone(q) {
       q = q || {};
-      if (q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.frozen) return "dly";
+      if (q.stale || q.prior_close || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.frozen) return "dly";
       var t = toneOf(q.pct);
       return q.delayed ? (t + " dly").trim() : t;
     }

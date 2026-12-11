@@ -1565,6 +1565,122 @@ def test_md_type_isolation_bbo_separation_out_of_order_45_and_unowned_cleanup(cf
     assert p_ls.market_price == 0.0 and p_ls.price_source == "none"
 
 
+def test_degraded_and_usfarm_2103_marks_stale_and_resubscribes_orphan_streams_on_1102(cfg):
+    """1100/2103 usfarm 降级期新开的 0-tick 选股与逐笔孤儿流，须等 1102 与 usfarm 均恢复后原子单次补订，且不动断流前常驻流。"""
+    sess = RecordingSession()
+    broker = _broker(cfg, sess)
+    t0 = time.monotonic()
+    broker._mark_connected(now=t0)
+    broker.subscribe([ContractSpec("SNDK", 101)], now=t0)
+    sndk_req_before = next(rid for rid, sym in broker._req_symbols.items() if sym == "SNDK")
+
+    # 1) hfarm + usfarm 2103 + 1100
+    broker.on_ib_error(-1, 2103, "市场数据场连接中断:hfarm")
+    broker.on_ib_error(-1, 2103, "市场数据场连接中断:usfarm")
+    broker.on_ib_error(-1, 1100, "Connectivity between IB and Trader Workstation has been lost")
+    assert broker.connectivity_state() == "degraded"
+
+    # 2) 降级黑洞窗口内打开 #picks 选股与逐笔流（均 0 tick）
+    broker.set_desk_market_data(["NVDA", "GOOGL"], active=True, indices=False, book="NVDA")
+    nvda_req_1 = next(rid for rid, sym in broker._req_symbols.items() if sym == "NVDA")
+    googl_req_1 = next(rid for rid, sym in broker._req_symbols.items() if sym == "GOOGL")
+    tape_req_1 = broker._book_tape_req
+    assert tape_req_1 is not None
+
+    mkt_before_recovery = sess.count("reqMktData")
+    tape_before_recovery = sess.count("reqTickByTickData")
+
+    # 3) 先收 1102（但 usfarm 仍中断），再收 hfarm 2104 与 usopt 2108（demand.usopt 不误清 usfarm）：仍属 degraded，绝不提前重订
+    broker.on_ib_error(-1, 1102, "Connectivity has been restored - data maintained.")
+    assert broker.connectivity_state() == "degraded"
+    broker.on_ib_error(-1, 2104, "市场数据场连接正常:hfarm")
+    assert broker.connectivity_state() == "degraded"
+    broker.on_ib_error(-1, 2108, "Market data farm connection is inactive but should be available upon demand.usopt")
+    assert broker.connectivity_state() == "degraded"
+    assert sess.count("reqMktData") == mkt_before_recovery
+    assert sess.count("reqTickByTickData") == tape_before_recovery
+
+    # 3b) 仅收到 tickSize(VOLUME) 的降级流（GOOGL）在恢复后应视为有效流，保留原 req_id 不误取消（F11）
+    broker._on_size(googl_req_1, 8, 1000.0)
+
+    # 4) usfarm 2104 恢复：connectivity_state 恢复 ok；仅 0-tick 的 NVDA 换新 req_id，SNDK 与已收 size 的 GOOGL 不动；
+    #    逐笔流在 <15s 内先取消、受 15s 冷却保护不立即二发，冷却到期后 request_refresh 补发 1 次（F9）
+    broker.on_ib_error(-1, 2104, "市场数据场连接正常:usfarm")
+    assert broker.connectivity_state() == "ok"
+    assert broker._req_symbols.get(sndk_req_before) == "SNDK"
+    assert broker._req_symbols.get(googl_req_1) == "GOOGL"
+    nvda_req_2 = next(rid for rid, sym in broker._req_symbols.items() if sym == "NVDA")
+    assert nvda_req_2 != nvda_req_1
+    cancelled_mkt = {args[0] for args in sess.args_for("cancelMktData")}
+    assert nvda_req_1 in cancelled_mkt
+    assert sndk_req_before not in cancelled_mkt and googl_req_1 not in cancelled_mkt
+    cancelled_tape = {args[0] for args in sess.args_for("cancelTickByTickData")}
+    assert tape_req_1 in cancelled_tape
+    assert sess.count("reqTickByTickData") == tape_before_recovery  # 15s 冷却内不立即二发
+    mkt_after_recovery = sess.count("reqMktData")
+    assert mkt_after_recovery == mkt_before_recovery + 1
+
+    # 推进超过 15s 冷却后 request_refresh 精确补发 1 次逐笔
+    broker.request_refresh(now=t0 + 25.0)
+    assert sess.count("reqTickByTickData") == tape_before_recovery + 1
+    assert broker._book_tape_req is not None and broker._book_tape_req != tape_req_1
+
+    # 5) 紧接着再来一条 usfarm.nj 2104，不得二次重复重订
+    broker.on_ib_error(-1, 2104, "市场数据场连接正常:usfarm.nj")
+    assert sess.count("reqMktData") == mkt_after_recovery
+
+    # 6) 无名 2103 + 具名 2104:usfarm 配对解除（F3）
+    broker.on_ib_error(-1, 2103, "Market data farm connection is broken")
+    assert broker.connectivity_state() == "degraded"
+    broker.on_ib_error(-1, 2104, "Market data farm connection is OK:usfarm")
+    assert broker.connectivity_state() == "ok"
+
+    # 7) 1101 恢复优先保障核心策略 subscribe，不被满编 40 只选股页面线挤掉（F8）
+    broker._picks_active = True
+    broker._picks_wanted = [f"P{i:02d}" for i in range(40)]
+    broker._subscribed_specs = [ContractSpec("CORE1", 999)]
+    t_1101 = t0 + 100.0
+    broker._resubscribe_after_data_loss(t_1101)
+    assert "CORE1" in set(broker._req_symbols.values())
+
+    # 8) R2-P0-NEW-1 回归：DetailFeed.pump 持 detail._lock 调 _detail_send 与期权快照持 broker._lock 调 open_stream_ids 绝不 AB-BA 互锁
+    import threading as _th
+    from types import SimpleNamespace as _NS
+
+    broker.on_ib_error(-1, 1100, "Connectivity lost")
+    barrier = _th.Barrier(2)
+    errs: list[Exception] = []
+
+    def _t_detail() -> None:
+        try:
+            with broker.detail._lock:
+                barrier.wait(timeout=2.0)
+                broker._detail_send("reqMktData", 9901, _NS(symbol="AAPL"), "", False, False, [], now=t_1101 + 70.0)
+        except Exception as exc:
+            errs.append(exc)
+
+    def _t_broker() -> None:
+        try:
+            with broker._lock:
+                barrier.wait(timeout=2.0)
+                broker.detail.open_stream_ids()
+        except Exception as exc:
+            errs.append(exc)
+
+    th1 = _th.Thread(target=_t_detail)
+    th2 = _th.Thread(target=_t_broker)
+    th1.start()
+    th2.start()
+    th1.join(timeout=2.0)
+    th2.join(timeout=2.0)
+    assert not th1.is_alive() and not th2.is_alive(), "检测到 _detail_send 与 broker._lock 发生 AB-BA 死锁"
+    assert not errs
+    assert 9901 in broker._degraded_detail_reqs
+
+
+
+
+
 
 
 
