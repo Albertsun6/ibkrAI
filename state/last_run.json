@@ -23,7 +23,7 @@
   "Brent 12/03 close revised from prior range record 90.12 to 92.94; 12/04 daily close 91.63 is above that bar high 90.45; 1m last 16:00 ET 91.63; do not use 90.12 as denominator and do not treat the inconsistent OHLC as a clean official settlement",
   "BLS 2026_sched 404 (used empsit current/archive 200); CNBC 12/04 live/day URLs 404 (used RSS); ADP official PR URL 404 this run; IBKR press-releases.php 404; Intel newsroom 404/403; Nokia about-us/newsroom 404; SpaceX IR detail/list 404; FR [is] API 500; NY Fed RSS malformed; Treasury press RSS 404"
  ],
- "intraday_runs": 169,
+ "intraday_runs": 170,
  "intraday_expected": true,
  "last_attempt_premarket": "2026-12-09T13:35:47.941Z",
  "last_attempt_premarket_status": "ok_degraded",
@@ -34,7 +34,7 @@
  "intraday_range_symbols": 67,
  "last_attempt_intraday_range": "2026-12-10T21:03:48.484Z",
  "last_attempt_intraday_range_status": "ok_degraded",
- "intraday_news": "2026-12-11T14:40:07.314Z",
+ "intraday_news": "2026-12-11T15:40:00.163Z",
  "intraday_news_status": "ok_degraded",
  "last_attempt_intraday_news": "2026-12-09T19:39:02.118Z",
  "last_attempt_intraday_news_status": "ok_degraded",
@@ -176,14 +176,16 @@
  "intraday_news_universe": 67,
  "intraday_news_edgar": {
   "reads": "67/67",
-  "hits": 18,
+  "hits": 16,
   "holdings_filings": 0,
   "miss": 0,
-  "err": 0,
-  "since": "2026-12-11T08:35:00",
-  "until": "2026-12-11T10:15:00",
-  "overlap_with_premarket": 1,
-  "detail": "CEG 8-K/A 5.02,9.01 09:33:28 ET 0001868275-26-000130 (Crandall committee appointments 12/07, routine); JPM 424B2/424B3/FWP structured-product routine incl. recheck 09:41:34 ET; JPM 424B2 08:35:15 ET already listed premarket; holdings 0"
+  "first_pass": "63/67 (COST/JPM/PCG/XEL SSL timeout; JPM timeout -> 0 hits that pass)",
+  "coverage_note": "union of passes + single-symbol submissions reads covers all 67; holdings ok every pass",
+  "since": "2026-12-11T09:35:00",
+  "until": "2026-12-11T11:15:00",
+  "overlap_with_first_slot_cont": 3,
+  "new_accessions": 13,
+  "detail": "CONT JPM 424B2 09:35:11/09:35:20/09:41:34 ET (first slot recorded); NEW JPM 424B2 09:46:00/09:48:35/09:48:41/09:50:14/09:51:26/09:51:55/09:57:59/10:12:04/10:25:10/10:28:19/10:40:10 ET and JPM FWP 10:16:26/10:18:56 ET routine structured-product; holdings 0"
  },
  "intraday_range_last_report": "reports/2026-12-11/intraday-range.md",
  "last_attempt_premarket_news_status": "ok_degraded",
@@ -278,14 +280,14 @@
   "Federal Reserve H.4.1 current still November 27, 2026; Thursday 16:30 ET not yet at ~14:40 ET collection"
  ],
  "failed": false,
- "intraday_news_note": "12/11 盘中新闻第一档 ok_degraded SILENT：周五常规全日交易；Mac mini/iPhone 离线，MacBook 在线但无之前档位用过的只读持仓路径，未用、未硬连；持仓沿用 10/10 快照，关注暂不可用，选股 64 本地副本未现场复核；无 Finnhub 密钥文件，未跑；EDGAR 67/67 命中 18（盘前已列 1 条 JPM 424B2 08:35:15 ET 重叠；本窗新：选股 CEG 8-K/A 5.02 董事委员会任命补充 09:33:28 ET、JPM 结构性产品 424B2/424B3/FWP 例行）持仓 0；联储三条 RSS 与盘前逐字节相同，12/11 联储新闻稿探测 404，无新理事会讲稿；BLS 官方日程 12/11 周五无发布，PPI 12/15 08:30 ET；白宫/财政部/USTR 与盘前逐字节相同；CPI 12/10 盘前已 SHORT 续；FOMC 决议第六档已 SHORT 续，发布会完整问答文字稿 md5 62461229 未变续；GDPNow 1.5% 续；联邦公报 12/11 公开审查 0→119 例行；SPCX 8-K 12/07 盘前已 SHORT 续；material_new_holding_event=false major_macro=false → SILENT；intraday_runs 168→169",
+ "intraday_news_note": "12/11 盘中新闻第二档 ok_degraded SILENT：周五常规全日交易；Mac mini/iPhone 离线，本执行复查 MacBook 在线但未用、未硬连；持仓沿用 10/10 快照，关注暂不可用，选股 64 本地副本未现场复核；无 Finnhub 密钥文件，未跑；EDGAR 多轮合并覆盖 67/67，脚本窗 09:35–11:15 ET 命中 16（JPM 424B2×14、FWP×2；其中第一档已记 3 条续，本窗新 13 条例行）持仓 0；密歇根大学 12 月消费者情绪初值 55.7（11 月 51.5）官网 Last-Modified 09:58:02 ET 本窗新印发，按 11/20 密歇根终值只记不抬口径不升格；联储三条 RSS 与第一档逐字节相同，12/11 联储新闻稿探测 404，无新理事会讲稿；BLS 12/11 周五无发布，PPI 12/15 08:30 ET；白宫/财政部/USTR 无本窗新稿；CPI 12/10 盘前已 SHORT 续；FOMC 决议第六档已 SHORT 续，发布会完整问答文字稿 md5 62461229 未变续；GDPNow 1.5% 续；SPCX 8-K 12/07 盘前已 SHORT 续；material_new_holding_event=false major_macro=false → SILENT；intraday_runs 169→170",
  "intraday_range_holdings": [
   "IBKR",
   "INTC",
   "NOK",
   "SPCX"
  ],
- "intraday_news_window_et": "2026-12-11T08:35/08:38-09:40",
+ "intraday_news_window_et": "2026-12-11T09:40/09:48-10:40",
  "intraday_range_note": "12/11 05:00 收盘后区间 ok_degraded SILENT：基于 12/10 周四常规收盘（16:00 ET）、供 12/11 周五；Yahoo 股票日线 66/67 最近日K=2026-12-10；AES 无官方 12/10 收盘（ATR 未算）；持仓快照（mini 离线，MacBook 在线未用）；关注暂不可用；选股 64 本地副本未现场复核；Finnhub 未跑；EDGAR 67/67 hits=29 持仓 0；BLS 11 月 CPI 已在 12/10 盘前 SHORT，续；FOMC 12/09 决议已在 12/09 盘中第六档 SHORT，续；GDPNow 1.5% 续；SPCX 8-K 0001628280-26-077534 续；白宫 12/10 15:26 ET H.R. 4624 签署与 15:41 ET 汽油价格稿只记不抬；选股 JPM 结构性产品例行与 SO Form 4 只记不抬；周四收盘指数约 -3%、VIX 约 26 为行情与媒体归因；material_new=false major_macro=false；SILENT 不短推。",
  "premarket_news_macro_count": 1,
  "premarket_news_company_count": 6,
@@ -299,7 +301,7 @@
  "premarket_news_pushed": false,
  "intraday_news_report": "reports/2026-12-04/intraday-news.md",
  "intraday_news_run": "2026-12-04T22:42+08:00",
- "intraday_news_trigger": "2026-12-11T14:40:07.314Z",
+ "intraday_news_trigger": "2026-12-11T15:40:00.163Z",
  "intraday_range_holdings_live": false,
  "intraday_range_holdings_source": "snapshot 2026-10-10 05:07 HKT (Mac mini offline, MacBook offline do not hard-connect, iPhone offline; do not treat unavailable live positions as flat)",
  "intraday_range_yahoo_close_date": "2026-12-10",
@@ -330,13 +332,13 @@
  ],
  "intraday_range_run_hkt": "2026-12-11 05:09 HKT",
  "intraday_range_trigger": "2026-12-10T21:03:48.484Z",
- "intraday_news_report_commit": "68ac0f94e7bc884cf25ec79a9414535c212c848b",
+ "intraday_news_report_commit": "272f14290cbb3061b55aa82e10c260afa7d19c64",
  "intraday_news_material_new_holding_event": false,
  "intraday_news_major_macro": false,
  "premarket_news_report": "9bb915150ba31b7a2f18b1a8db82906874872292",
  "premarket_news_report_commit": "9bb915150ba31b7a2f18b1a8db82906874872292",
  "intraday_range_report_commit": "446e659660e4aa9ca7e59dbc92a87999bdc5d777",
- "intraday_news_slot": "first",
+ "intraday_news_slot": "second",
  "intraday_news_universe_count": 67,
  "intraday_news_universe_counts": {
   "holdings": 4,
@@ -2017,7 +2019,7 @@
   },
   "note": "Do not use Yahoo chg_pct; denominator is Monday official close"
  },
- "intraday_news_run_hkt": "2026-12-11T22:46+08:00",
+ "intraday_news_run_hkt": "2026-12-11T23:52+08:00",
  "intraday_news_obs038": "trigger 2026-12-03T19:37:57.185Z ≈ 14:37:57 ET / 03:37:57 HKT, about 3 min 57 s late vs :34; late_seconds=237; timing exact / lateMinutes 0; sixth/last intraday news slot (~22-23 and 0-3 HKT :34); Thursday 2026-12-03 regular full session; do not change cron",
  "should_push_user": true,
  "intraday_news_state_commits": {
@@ -2116,7 +2118,7 @@
   "checked_at_hkt": "2026-12-10 ~03:39 this slot ListMachines all three offline"
  },
  "intraday_news_state_commit_body": "364f3984b1212e7df76bb7bfb68332fd002a5239",
- "intraday_news_obs036": "trigger 2026-12-11T14:40:07.314Z = 09:40:07 ET / 22:40:07 HKT, about 367.314 seconds late vs :34 (14:34:00Z); late_seconds=367.314; lateMinutes=0; first intraday news slot of Friday 2026-12-11; do not change cron",
+ "intraday_news_obs036": "trigger 2026-12-11T15:40:00.163Z = 10:40:00 ET / 23:40:00 HKT, about 360.163 seconds late vs :34 (15:34:00Z); late_seconds=360.163; lateMinutes=0; second intraday news slot of Friday 2026-12-11; do not change cron",
  "ok": true,
  "yahoo_atr_ok": 67,
  "yahoo_close_date": "2026-11-23",
@@ -5728,5 +5730,16 @@
   }
  },
  "premarket_news_late_seconds": 174,
- "intraday_news_late_seconds": 367.314
+ "intraday_news_late_seconds": 360.163,
+ "intraday_news_umich": {
+  "release": "Preliminary Results for December 2026",
+  "sentiment": 55.7,
+  "november": 51.5,
+  "current_conditions": 50.8,
+  "expectations": 58.8,
+  "year_ahead_inflation_expectations": "3.5%",
+  "long_run_inflation_expectations": "3.2%",
+  "last_modified": "Fri, 11 Dec 2026 14:58:02 GMT (09:58:02 ET)",
+  "assessment": "new in window; recorded not raised per 11/20 Michigan final precedent"
+ }
 }
