@@ -21,15 +21,36 @@
   var ovCollapsed = false;
   try { ovCollapsed = localStorage.getItem("desk.posOvCollapsed") === "1"; } catch (err) { ovCollapsed = false; }
 
-  var booksSideW = 460;
-  try {
-    var sw = Number(localStorage.getItem("desk.booksDetailW"));
-    if (isFinite(sw) && sw >= 380 && sw <= 720) booksSideW = Math.round(sw);
-  } catch (err) {}
-
+  function getInspHidden() {
+    if (window.DeskInspector && DeskInspector.isSideHidden) return DeskInspector.isSideHidden();
+    try { return localStorage.getItem("desk.sideHidden") === "true"; } catch (_e) { return false; }
+  }
+  function setInspHidden(v) {
+    if (window.DeskInspector && DeskInspector.setSideHidden) { DeskInspector.setSideHidden(!!v); return; }
+    try { localStorage.setItem("desk.sideHidden", v ? "true" : "false"); } catch (_e) {}
+  }
+  function getInspW() {
+    if (window.DeskInspector && DeskInspector.getWidth) return DeskInspector.getWidth();
+    try {
+      var sw = Number(localStorage.getItem("desk.detailW") || localStorage.getItem("desk.booksDetailW"));
+      if (isFinite(sw) && sw >= 380 && sw <= 720) return Math.round(sw);
+    } catch (_e) {}
+    return 460;
+  }
+  function setInspW(w, persist) {
+    booksSideW = Math.max(380, Math.min(720, Math.round(Number(w) || 460)));
+    if (window.DeskInspector && DeskInspector.setWidth) { booksSideW = DeskInspector.setWidth(booksSideW, persist); return booksSideW; }
+    if (persist !== false) { try { localStorage.setItem("desk.detailW", String(booksSideW)); } catch (_e) {} }
+    return booksSideW;
+  }
+  function isNarrowAiBlocking() {
+    if (!(window.DeskDetail && DeskDetail.isNarrowSplit && DeskDetail.isNarrowSplit())) return false;
+    var aiMask = $("ai-mask");
+    return !!(aiMask && !aiMask.hidden && !(aiMask.getAttribute && aiMask.getAttribute("data-ai-layout") === "floating"));
+  }
+  var booksSideW = getInspW();
   var posDetailOpen = false;
   var posDetailSym = "";
-  var posDetailUserClosed = false;
   var rowClickTimer = null;
   var wsSnapSeq = 0;
   var archiveReqSeq = 0;
@@ -1385,7 +1406,7 @@
     };
   }
 
-  function openBooksDetail(sym, rowInfo) {
+  function openBooksDetail(sym, rowInfo, opts) {
     if (openId !== "positions" && openId !== "orders") return;
     var clean = cleanSymbol(sym);
     if (!clean) return;
@@ -1393,20 +1414,20 @@
     var dslot = $("books-detail-slot");
     var split = $("books-split");
     if (!side || !dslot || !window.DeskPanel || !DeskPanel.mountSharedDetail) return;
-    if (window.DeskDetail && DeskDetail.isNarrowSplit && DeskDetail.isNarrowSplit() && DeskPanel.toggleAI) {
-      var aiMask = $("ai-mask");
-      if (aiMask && !aiMask.hidden && !(aiMask.getAttribute && aiMask.getAttribute("data-ai-layout") === "floating")) DeskPanel.toggleAI(false);
+    var isTransient = !!(opts && opts.transient);
+    if (!isTransient && isNarrowAiBlocking() && DeskPanel.toggleAI) {
+      DeskPanel.toggleAI(false);
     }
     posDetailSym = clean;
     posDetailOpen = true;
-    posDetailUserClosed = false;
     if (ordHelper()) ordHelper().closeHistoryDrawer();
     dslot.hidden = false;
     side.hidden = false;
+    booksSideW = getInspW();
     if (side.style) side.style.width = booksSideW + "px";
     side.classList.add("on");
     if (split) split.hidden = false;
-    DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, buildPositionSeed(clean), { defaultMode: openId === "positions" ? "quote" : "ticket" });
+    DeskPanel.mountSharedDetail(clean, dslot, rowInfo || { symbol: clean }, buildPositionSeed(clean));
     if (window.DeskCore && DeskCore.pushEsc) DeskCore.pushEsc("books-side", dismissBooksDetail);
     syncToolbar();
     syncLines();
@@ -1420,13 +1441,13 @@
   }
   function dismissBooksDetail() {
     if (posGrid && posGrid.isGridOn()) posGrid.setGridSideOpen(false);
-    else posDetailUserClosed = true;
+    else if (openId === "positions") setInspHidden(true);
     closeBooksDetail();
   }
   function autoOpenBooksDetailIfNeeded() {
-    if (openId !== "positions" || posDetailOpen) return;
+    if (openId !== "positions" || posDetailOpen || isNarrowAiBlocking()) return;
     if (posGrid && posGrid.isGridOn()) { if (posGrid.isGridSideOpen()) openFirstBooksDetail(); return; }
-    if (!posDetailUserClosed) openFirstBooksDetail();
+    if (!getInspHidden()) openFirstBooksDetail();
   }
 
   function closeBooksDetail() {
@@ -1452,7 +1473,7 @@
   function toggleBooksDetail() {
     if (posDetailOpen) { dismissBooksDetail(); return; }
     if (posGrid && posGrid.isGridOn()) posGrid.setGridSideOpen(true);
-    else posDetailUserClosed = false;
+    else if (openId === "positions") setInspHidden(false);
     openFirstBooksDetail();
     if (posGrid && posGrid.isGridOn()) posGrid.scheduleResize();
   }
@@ -1613,7 +1634,6 @@
     query = "";
     posDetailOpen = false;
     posDetailSym = "";
-    posDetailUserClosed = false;
     var box = $("books-q");
     if (box) box.value = "";
     var wrap = $("books-wrap");
@@ -1713,8 +1733,7 @@
       var startX = event.clientX;
       var startW = side.getBoundingClientRect ? side.getBoundingClientRect().width : booksSideW;
       function onMove(ev) {
-        var next = Math.max(380, Math.min(720, Math.round(startW + (startX - ev.clientX))));
-        booksSideW = next;
+        var next = setInspW(startW + (startX - ev.clientX), false);
         if (side.style) side.style.width = next + "px";
         if (posGrid && posGrid.isGridOn()) posGrid.scheduleResize();
       }
@@ -1722,12 +1741,17 @@
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
-        try { localStorage.setItem("desk.booksDetailW", String(booksSideW)); } catch (err) {}
+        setInspW(booksSideW, true);
         if (posGrid && posGrid.isGridOn()) posGrid.scheduleResize();
       }
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onUp);
+    });
+    split.addEventListener("dblclick", function () {
+      var next = setInspW(460, true);
+      if (side.style) side.style.width = next + "px";
+      if (posGrid && posGrid.isGridOn()) posGrid.scheduleResize();
     });
   }
 
@@ -2012,7 +2036,7 @@
           }
         },
         closeDetailSilently: function () { if (posDetailOpen) closeBooksDetail(); },
-        restoreDetailIfAllowed: function () { if (!posDetailUserClosed && !posDetailOpen) openFirstBooksDetail(); },
+        restoreDetailIfAllowed: function () { if (!getInspHidden() && !posDetailOpen && !isNarrowAiBlocking()) openFirstBooksDetail(); },
         syncToolbar: syncToolbar,
         renderTabs: renderTabs,
         renderBody: renderBody,

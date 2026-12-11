@@ -58,16 +58,17 @@
   var sort = { key: "code", dir: 0, mode: "val" };
   var selected = "";
   var sideHidden = loadJSON("desk.sideHidden", false);
-  // 个股页不读列表的 desk.sideHidden。进来默认展开；手动收起只在这一页、这一次停留里生效。
-  var stockSideHidden = false;
   var gridSideOpen = false;
-  var narrowDetailMuted = false;
+  var narrowDetailMuted = false, narrowForceSideOpen = false;
   // 简洁看盘：只留报价和走势。完整布局不靠这个开关改结构。
   var stockSimple = loadJSON("desk.stockSimple", false) === true;
   var stockTabSaved = "";
   var navCollapsed = loadJSON("desk.navCollapsed", false) === true;
-  var detailW = loadJSON("desk.detailW", 496);
-  var stockDetailW = loadJSON("desk.stockDetailW", 440);
+  var detailW = (window.DeskInspector && DeskInspector.getWidth) ? DeskInspector.getWidth() : loadJSON("desk.detailW", 460);
+  function inspHidden() { return (window.DeskInspector && DeskInspector.isSideHidden) ? DeskInspector.isSideHidden() : sideHidden; }
+  function setInspHidden(v) { sideHidden = !!v; if (window.DeskInspector && DeskInspector.setSideHidden) DeskInspector.setSideHidden(sideHidden); else saveJSON("desk.sideHidden", sideHidden); }
+  function inspWidth() { return (window.DeskInspector && DeskInspector.getWidth) ? DeskInspector.getWidth() : detailW; }
+  function setInspWidth(w, persist) { detailW = w; if (window.DeskInspector && DeskInspector.setWidth) detailW = DeskInspector.setWidth(w, persist); else if (persist !== false) saveJSON("desk.detailW", detailW); }
   var cmd = { open: false, idx: 0, list: [] };
   var listScope = null;
   var activeStockScope = null;
@@ -265,8 +266,8 @@
       getTodayNewsFeed: function () { return todayNewsFeed; }, setTodayNewsFeed: function (v) { todayNewsFeed = v; },
       getTodayNewsLoading: function () { return todayNewsLoading; }, setTodayNewsLoading: function (v) { todayNewsLoading = !!v; },
       getAnalysisCtrl: function () { return analysisCtrl; }, setAnalysisCtrl: function (v) { analysisCtrl = v; },
-      getStockSimple: function () { return stockSimple; }, getStockSideHidden: function () { return stockSideHidden; },
-      setStockSideHidden: function (v) { stockSideHidden = !!v; }, getStockDetailW: function () { return stockDetailW; },
+      getStockSimple: function () { return stockSimple; }, getStockSideHidden: function () { return narrowDetailMuted || (!narrowForceSideOpen && inspHidden()); },
+      setStockSideHidden: function (v) { narrowDetailMuted = !!v; }, getStockDetailW: function () { return inspWidth(); },
       getSPeriod: function () { return (window.DeskChartConfig && DeskChartConfig.getPeriod) ? DeskChartConfig.getPeriod() : sPeriod; }, setSPeriod: function (v) { sPeriod = gridPeriod = v; if (window.DeskChartConfig) DeskChartConfig.setPeriod(v); else saveJSON("desk.gPeriod", v); },
       getActiveStockScope: function () { return activeStockScope; }, setActiveStockScope: function (v) { activeStockScope = v; },
       getListScope: function () { return listScope; }, setListScope: function (v) { listScope = v; },
@@ -333,15 +334,17 @@
 
   function effectiveListSideHidden() {
     if (narrowDetailMuted) return true;
+    if (narrowForceSideOpen) return false;
     if (gridOn && !window.__DESK_TEST) return !gridSideOpen;
-    return sideHidden;
+    return inspHidden();
   }
 
   function sideShown() {
-    if (stockSymbol()) return !stockSideHidden;
     if (narrowDetailMuted) return false;
+    if (narrowForceSideOpen) return stockSymbol() ? true : !!selected;
+    if (stockSymbol()) return !inspHidden();
     if (gridOn && !window.__DESK_TEST) return gridSideOpen && !!selected;
-    if (sideHidden) return false;
+    if (inspHidden()) return false;
     return !!selected;
   }
 
@@ -374,61 +377,37 @@
     scheduleChartResize();
   }
 
-  function isFloatingAI(mask) {
-    return !!(mask && mask.getAttribute && mask.getAttribute("data-ai-layout") === "floating");
-  }
+  function isFloatingAI(mask) { return !!(mask && mask.getAttribute && mask.getAttribute("data-ai-layout") === "floating"); }
+  function hideAiIfNarrow() { var m = isNarrowViewport() ? $("ai-mask") : null; if (m && !m.hidden && !isFloatingAI(m)) toggleAI(false); }
 
   function toggleSide() {
+    narrowForceSideOpen = false;
     var sym = stockSymbol();
     if (sym) {
-      stockSideHidden = !stockSideHidden;
-      if (!stockSideHidden && isNarrowViewport()) {
-        var sMask = $("ai-mask");
-        if (sMask && !sMask.hidden && !isFloatingAI(sMask)) toggleAI(false);
-      }
-      var row = rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
-      fillStockSide(row);
-      syncSide();
-      scheduleChartResize();
-      return;
+      var showStock = narrowDetailMuted ? true : inspHidden();
+      narrowDetailMuted = false;
+      setInspHidden(!showStock);
+      if (showStock) hideAiIfNarrow();
+      fillStockSide(rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym });
+      syncSide(); scheduleChartResize(); return;
     }
     if (gridOn && !window.__DESK_TEST) {
       gridSideOpen = !sideShown();
       if (gridSideOpen) {
         narrowDetailMuted = false;
-        if (isNarrowViewport()) {
-          var gMask = $("ai-mask");
-          if (gMask && !gMask.hidden && !isFloatingAI(gMask)) toggleAI(false);
-        }
-        if (!selected) {
-          var gList = visibleRows();
-          if (gList.length) {
-            selected = gList[0].symbol;
-            paintSelection();
-          }
-        }
+        hideAiIfNarrow();
+        if (!selected) { var gList = visibleRows(); if (gList.length) { selected = gList[0].symbol; paintSelection(); } }
       }
-      renderDetail();
-      scheduleChartResize();
-      return;
+      renderDetail(); scheduleChartResize(); return;
     }
     var show = narrowDetailMuted ? true : !sideShown();
     narrowDetailMuted = false;
-    sideHidden = !show;
-    saveJSON("desk.sideHidden", sideHidden);
-    if (show && isNarrowViewport()) {
-      var lMask = $("ai-mask");
-      if (lMask && !lMask.hidden && !isFloatingAI(lMask)) toggleAI(false);
+    setInspHidden(!show);
+    if (show) {
+      hideAiIfNarrow();
+      if (!selected) { var list = visibleRows(); if (list.length) { selected = list[0].symbol; renderBody(); } }
     }
-    if (show && !selected) {
-      var list = visibleRows();
-      if (list.length) {
-        selected = list[0].symbol;
-        renderBody();
-      }
-    }
-    renderDetail();
-    scheduleChartResize();
+    renderDetail(); scheduleChartResize();
   }
 
   function setStockSimpleClass(on) {
@@ -541,13 +520,18 @@
   }
 
   function syncDetailWidths() {
+    var w = inspWidth();
     var dEl = $("detail");
-    if (dEl && dEl.classList && dEl.classList.contains("on") && dEl.style) {
-      dEl.style.width = clampDetailPaneW(detailW, dEl, 320) + "px";
+    if (sharedDetailSym && $("books-side") && $("books-side").classList && $("books-side").classList.contains("on")) {
+      var bSide = $("books-side");
+      if (bSide.style) bSide.style.width = clampDetailPaneW(w, bSide, 320) + "px";
+      if (dEl && dEl.style) dEl.style.width = "100%";
+    } else if (dEl && dEl.classList && dEl.classList.contains("on") && dEl.style) {
+      dEl.style.width = clampDetailPaneW(w, dEl, 320) + "px";
     }
     var sEl = $("s-detail");
     if (sEl && sEl.classList && sEl.classList.contains("on") && sEl.style) {
-      sEl.style.width = clampDetailPaneW(stockDetailW, sEl, 300) + "px";
+      sEl.style.width = clampDetailPaneW(w, sEl, 300) + "px";
     }
   }
 
@@ -610,7 +594,7 @@
     if (el.setAttribute) el.setAttribute("data-sym", row.symbol);
     el.classList.add("on");
     if (split) split.hidden = false;
-    el.style.width = clampDetailPaneW(detailW, el, 320) + "px";
+    el.style.width = clampDetailPaneW(inspWidth(), el, 320) + "px";
     var q = quotes[row.symbol] || {}, tone = priceTone(q), head = $("desk-detail-head");
     var posHtml = (window.DeskDetail && DeskDetail.holdingBadgeHtml) ? DeskDetail.holdingBadgeHtml(row.symbol, getPositions()) : "";
     if (head) syncDeskHead(head, row, q, tone, posHtml);
@@ -619,7 +603,10 @@
     paintDetailFacts(row);
     openDetail(row.symbol, { fromKey: lastSelectFromKey });
     paintTabs(row);
-    if (window.DeskInspector && DeskInspector.enterTicketForSymbol) DeskInspector.enterTicketForSymbol(row.symbol);
+    if (window.DeskInspector) {
+      if (DeskInspector.syncInspectorForSymbol) DeskInspector.syncInspectorForSymbol(row.symbol);
+      else if (DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(row.symbol);
+    }
     paintBook();
     syncSide();
   }
@@ -779,10 +766,9 @@
     if (!symbol || symbol !== selected || stockSymbol()) return;
     if (!isListHash(hashPage())) return;
     if (expandIfHidden && effectiveListSideHidden()) {
-      sideHidden = false;
-      saveJSON("desk.sideHidden", false);
-      narrowDetailMuted = false;
-      if (gridOn && !window.__DESK_TEST) gridSideOpen = true;
+      if (narrowDetailMuted) narrowDetailMuted = false;
+      else if (gridOn && !window.__DESK_TEST) gridSideOpen = true;
+      else setInspHidden(false);
     }
     if (effectiveListSideHidden()) return;
     renderDetail();
@@ -1376,9 +1362,9 @@
       stockSymbol: stockSymbol, visibleRows: visibleRows, getSelected: function () { return selected; },
       setSelected: function (sym) { selected = sym || ""; }, select: select, openListedStock: openListedStock,
       hashPage: hashPage, getOriginHash: function () { return lastOriginHash || "picks"; }, renderBody: renderBody, renderDetail: renderDetail, visCols: visCols, cellText: cellText,
-      setDetailW: function (w) { detailW = w; }, setStockDetailW: function (w) { stockDetailW = w; },
+      setDetailW: function (w) { setInspWidth(w, false); }, setStockDetailW: function (w) { setInspWidth(w, false); },
       clampDetailPaneW: clampDetailPaneW,
-      saveWidth: function (isMain) { saveJSON(isMain ? "desk.detailW" : "desk.stockDetailW", isMain ? detailW : stockDetailW); },
+      saveWidth: function () { setInspWidth(detailW, true); },
       scheduleChartResize: scheduleChartResize, resizeStockChart: resizeStockChart,
       toggleGridMode: function () { gridOn = !gridOn; if (gridOn && !window.__DESK_TEST) gridSideOpen = false; renderList(); renderDetail(); syncPresence(); scheduleChartResize(); },
       cycleGridLayout: function () {
@@ -1446,8 +1432,8 @@
 
   function bindSplit() {
     if (window.DeskDetail && DeskDetail.bindDetailGrip) {
-      DeskDetail.bindDetailGrip($("splitD"), "detail", 320, 496, function (w) { detailW = w; scheduleChartResize(); }, function () { saveJSON("desk.detailW", detailW); scheduleChartResize(); });
-      DeskDetail.bindDetailGrip($("s-split-d"), "s-detail", 300, 440, function (w) { stockDetailW = w; if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); }, function () { saveJSON("desk.stockDetailW", stockDetailW); if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); });
+      DeskDetail.bindDetailGrip($("splitD"), "detail", 320, 460, function (w) { setInspWidth(w, false); scheduleChartResize(); }, function () { setInspWidth(detailW, true); scheduleChartResize(); });
+      DeskDetail.bindDetailGrip($("s-split-d"), "s-detail", 300, 460, function (w) { setInspWidth(w, false); if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); }, function () { setInspWidth(detailW, true); if (window.requestAnimationFrame) window.requestAnimationFrame(resizeStockChart); else resizeStockChart(); });
       return;
     }
     if (window.DeskNav && DeskNav.bindSplit) DeskNav.bindSplit(navCtx());
@@ -1470,12 +1456,24 @@
     ensureLifecycle(function () { indicesOn = false; syncChrome(); enforceNarrowSplit(true); if (!listScope) pullQuotes(null); });
   }
 
+  function showSideForDock(kind) {
+    narrowDetailMuted = false;
+    hideAiIfNarrow();
+    if (kind === "list" && gridOn && !window.__DESK_TEST) { gridSideOpen = true; }
+    else if (isNarrowViewport()) { narrowForceSideOpen = true; }
+    else { narrowForceSideOpen = false; setInspHidden(false); }
+    var sym = stockSymbol();
+    if (kind === "stock" && sym) { fillStockSide(rows.filter(function (i) { return i.symbol === sym; })[0] || { symbol: sym, name: sym }); }
+    else if (kind === "list") { var el = $("detail"); if (el) el.classList.add("on"); var sp = $("splitD"); if (sp) sp.hidden = false; }
+    syncSide(); scheduleChartResize();
+  }
+
   window.DeskPanel = {
     sync: syncChrome, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
     rightPaneSymbol: rightPaneSymbol, metricsKeys: METRIC_KEYS, dash: dash, fmtPct: fmtPct, onStock: onStock,
     onQuotes: applyQuotesPayload, onSnapshot: function (snap) { latestSnap = snap || latestSnap; return onSnapshot(snap); }, latestSnapshot: function () { return latestSnap; }, syncFollow: applyFollowList, renderStatus: renderStatus,
     onTicketCommitted: onTicketCommitted, mountSharedDetail: mountSharedDetail, previewSharedDetail: previewSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
-    updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI,
+    updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI, showSideForDock: showSideForDock,
     isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },
     toggleFollow: toggleFollowSymbol, isWatched: function (sym) { return watch.indexOf(sym) >= 0; }, toggleWatch: toggleWatch, logoHtml: logoHtml,
     getPositions: getPositions, openCmd: openCmd, loadChart: loadChart, syncProfile: function () { if (isListHash(hashPage())) renderList(); },

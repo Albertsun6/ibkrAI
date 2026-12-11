@@ -109,17 +109,15 @@
   }
 
   function mountSharedDetail(sym, containerEl, fallbackRow, seedQuote, ctx, opts) {
-    var prevSym = ctx.getSharedDetailSym ? ctx.getSharedDetailSym() : "";
     var found = _applySharedDom(sym, containerEl, fallbackRow, seedQuote, ctx);
     if (!found) return;
     ctx.openDetail(found.symbol);
     ctx.paintTabs(found);
     if (window.DeskInspector) {
-      if (opts && opts.defaultMode === "quote") {
-        if (prevSym !== found.symbol && DeskInspector.closeDockedTicket) DeskInspector.closeDockedTicket();
-        if (DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(found.symbol);
-      } else if (DeskInspector.enterTicketForSymbol) {
+      if (opts && opts.forceMode === "ticket" && DeskInspector.enterTicketForSymbol) {
         DeskInspector.enterTicketForSymbol(found.symbol, { force: true });
+      } else if (DeskInspector.syncInspectorForSymbol) {
+        DeskInspector.syncInspectorForSymbol(found.symbol);
       } else if (DeskInspector.syncActiveSymbol) {
         DeskInspector.syncActiveSymbol(found.symbol);
       }
@@ -443,7 +441,7 @@
     }
     ctx.paintTabInto(row, $("s-detail-body"));
     if (window.DeskInspector) {
-      if (DeskInspector.enterTicketForSymbol) DeskInspector.enterTicketForSymbol(row.symbol);
+      if (DeskInspector.syncInspectorForSymbol) DeskInspector.syncInspectorForSymbol(row.symbol);
       else if (DeskInspector.syncActiveSymbol) DeskInspector.syncActiveSymbol(row.symbol);
     }
     ctx.paintBook();

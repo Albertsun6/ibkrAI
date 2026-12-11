@@ -102,7 +102,7 @@
         gridLay: "desk.pos.gLay",
         gridCells: "desk.pos.gCells",
         gridSrc: "desk.pos.gSrc",
-        detailW: "desk.booksDetailW"
+        detailW: "desk.detailW"
       },
       gridSources: [
         { id: "custom", label: "自定义" },

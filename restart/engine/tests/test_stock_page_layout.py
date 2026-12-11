@@ -25,18 +25,16 @@ def _slice(text: str, start: str, end: str) -> str:
     return text.split(start, 1)[1].split(end, 1)[0]
 
 
-def test_stock_page_ignores_list_side_and_keeps_manual_toggle():
+def test_stock_page_shares_global_inspector_side_state():
     assert 'loadJSON("desk.sideHidden", false)' in JS
     chrome = _slice(NAV_JS, "function syncChrome", "function handleDocumentClick")
-    assert "if (sym && viewKey !== nextKey) ctx.setStockSideHidden(false);" in chrome
+    assert "setStockSideHidden(false)" not in chrome
     side = _slice(STOCK_VIEW_JS, "function fillStockSide", "function renderStock")
     assert "getStockSideHidden" in side
-    assert 'loadJSON("desk.sideHidden"' not in side
     toggle = _slice(JS, "function toggleSide", "function tipGap")
-    assert 'saveJSON("desk.sideHidden", sideHidden)' in toggle
-    assert toggle.index("if (sym)") < toggle.index('saveJSON("desk.sideHidden", sideHidden)')
+    assert "setInspHidden" in toggle
     shown = _slice(JS, "function sideShown", "function syncSide")
-    assert shown.index("stockSymbol()") < shown.index("if (sideHidden)")
+    assert "inspHidden()" in shown
 
 
 def test_stock_side_order_is_price_then_ticket_then_quote_grid():
@@ -270,8 +268,12 @@ vm.runInThisContext(fs.readFileSync(process.env.TICKET_JS, "utf8"), { filename: 
 
 (async () => {
   const detail = byId["s-detail"];
+  // 全局 desk.sideHidden=true 时，个股右栏同步保持收起；手动点击展开后同步写回全局 desk.sideHidden=false
   global.DeskPanel.fillStockSide({ symbol: "JNJ", name: "强生" });
-  if (!detail.classList.contains("on")) fail("列表收起后个股右栏没有展开");
+  if (detail.classList.contains("on")) fail("全局收起态下个股右栏应保持收起");
+  global.DeskPanel.toggleSide();
+  if (!detail.classList.contains("on")) fail("个股页点击展开右栏失败");
+  if (mem["desk.sideHidden"] !== "false") fail("个股展开未同步全局 desk.sideHidden: " + mem["desk.sideHidden"]);
   const html = detail.innerHTML;
   const px = html.indexOf('class="px');
   const ticketAt = html.indexOf('id="s-ticket"');
@@ -284,7 +286,7 @@ vm.runInThisContext(fs.readFileSync(process.env.TICKET_JS, "utf8"), { filename: 
 
   global.DeskPanel.toggleSide();
   if (detail.classList.contains("on")) fail("个股页不能手动收起");
-  if (mem["desk.sideHidden"] !== "true") fail("个股收起改写了列表状态");
+  if (mem["desk.sideHidden"] !== "true") fail("个股收起未同步全局 desk.sideHidden");
   global.DeskPanel.toggleSide();
   if (!detail.classList.contains("on")) fail("个股页不能再展开");
 
@@ -423,11 +425,11 @@ vm.runInThisContext(fs.readFileSync(process.env.TICKET_JS, "utf8"), { filename: 
   if (detail.style.width !== "700px") fail("拖拽上限夹紧失败: " + detail.style.width);
   up();
   if (document.body.style.userSelect !== "") fail("松开鼠标后未恢复 body userSelect");
-  if (mem["desk.stockDetailW"] !== "700") fail("拖拽宽度未持久化到 desk.stockDetailW: " + mem["desk.stockDetailW"]);
+  if (mem["desk.detailW"] !== "700") fail("拖拽宽度未持久化到统一 desk.detailW: " + mem["desk.detailW"]);
   const dbl = (sGrip.listeners.dblclick || [])[0];
   if (!dbl) fail("#s-split-d 未绑定双击复位");
   dbl();
-  if (detail.style.width !== "440px" || mem["desk.stockDetailW"] !== "440") fail("双击复位 #s-split-d 失败: " + detail.style.width);
+  if (detail.style.width !== "460px" || mem["desk.detailW"] !== "460") fail("双击复位 #s-split-d 失败: " + detail.style.width);
 
   console.log(JSON.stringify({ ok: true }));
 })().catch((err) => fail(err && err.stack ? err.stack : String(err)));
