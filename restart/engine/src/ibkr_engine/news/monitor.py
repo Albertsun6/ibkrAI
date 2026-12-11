@@ -583,7 +583,7 @@ class NewsMonitor:
             if content_zh:
                 item.content_zh = content_zh[:MAX_CONTENT]
 
-    def apply_item_analysis(self, key_or_alert_id: str, analysis: dict[str, Any]) -> None:
+    def apply_item_analysis(self, key_or_alert_id: str, analysis: dict[str, Any], *, expected_hash: str = "") -> None:
         needle = str(key_or_alert_id or "").strip()
         if not needle or not isinstance(analysis, dict):
             return
@@ -591,12 +591,13 @@ class NewsMonitor:
         is_alert_id = needle.startswith("news:")
         with self._lock:
             target_key = needle
-            target_hash = ""
+            target_hash = str(expected_hash or "")
             if is_alert_id:
                 for a in self._alerts:
                     if str(a.get("id") or "") == needle:
                         target_key = str(a.get("item_key") or needle)
-                        target_hash = str(a.get("content_hash") or "")
+                        if not target_hash:
+                            target_hash = str(a.get("content_hash") or "")
                         break
             for it in self._items:
                 if _item_key(it) == target_key:

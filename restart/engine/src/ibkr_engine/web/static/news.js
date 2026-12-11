@@ -582,7 +582,7 @@
         } else {
           spkRowBtn.textContent = "⏳ 拉取全文…";
           fetchRowArticle(skey, function (art) {
-            runSpeak(art ? (art.content_zh || art.content || "") : "");
+            runSpeak((art && art.full_available) ? (art.content_zh || art.content || "") : "");
           });
         }
         return;

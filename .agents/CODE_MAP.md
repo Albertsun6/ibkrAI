@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`161` 个业务模块（共 `78025` 行） · 前端静态 JS：`55` 个文件（共 `42575` 行）
+- 后端 Python：`161` 个业务模块（共 `78027` 行） · 前端静态 JS：`55` 个文件（共 `42575` 行）
 - HTTP/WS 路由：`159` 条 · SQLite 表：`25` 张 · 自动化测试：`149` 个文件 · 架构 ADR：`21` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -164,7 +164,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (194L) — 外部炒股小助 /assistant/v1/* 受控命令路由模块（带 HMAC 防重放鉴权与速率限制）。
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (304L) — 挂单级交易历史、美东最佳时间分析与独立多人记账路由模块（ADR-0019）。
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (475L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
-- `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (379L) — API 协议契约漂移诊断与安全自愈路由（ADR-0010）。
+- `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (381L) — API 协议契约漂移诊断与安全自愈路由（ADR-0010）。
 - `restart/engine/src/ibkr_engine/web/routes_ledger.py` (421L) — 交易账本、日报、区间盈亏报告、命名操作报告与跨日 FIFO 批次改配路由模块（纯只读与本地复盘标注）。
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (105L) — 日内高低点期权定量选优与受控预览子路由。
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (972L) — 统一订单与交易安全路由模块（从 app.py 与 routes_desk.py 收口合并）。
@@ -200,9 +200,9 @@
 - `restart/engine/src/ibkr_engine/news/analyze.py` (873L) — 相关新闻的利好 / 利空 / 中性。
 - `restart/engine/src/ibkr_engine/news/article.py` (444L) — 按需只读新闻完整正文提取器（ADR-0021）。
 - `restart/engine/src/ibkr_engine/news/fetch.py` (539L) — 拉取公开新闻源。密钥只从环境变量或钥匙串读，不写进仓库。
-- `restart/engine/src/ibkr_engine/news/items.py` (282L) — 新闻条目、去重、按时间倒序。
+- `restart/engine/src/ibkr_engine/news/items.py` (281L) — 新闻条目、去重、按时间倒序。
 - `restart/engine/src/ibkr_engine/news/match.py` (244L) — 把标题和摘要对上持仓、关注、选股。
-- `restart/engine/src/ibkr_engine/news/monitor.py` (726L) — 常驻单写入者实时股市新闻监控与分级降噪引擎（ADR-0020）。
+- `restart/engine/src/ibkr_engine/news/monitor.py` (727L) — 常驻单写入者实时股市新闻监控与分级降噪引擎（ADR-0020）。
 - `restart/engine/src/ibkr_engine/news/parse.py` (312L) — 把 RSS、Atom、Finnhub JSON 收成同一条结构。不访问网络。
 - `restart/engine/src/ibkr_engine/news/push.py` (123L) — 把重要新闻收成可推送的短文，并写到数据目录 ``news_push.json``。
 - `restart/engine/src/ibkr_engine/news/service.py` (292L) — 合并、匹配、分析，带几分钟内存缓存。

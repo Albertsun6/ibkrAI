@@ -312,6 +312,7 @@ def register_core_aux_routes(
         def _run_sync() -> tuple[int, dict]:
             from ibkr_engine.news.analyze import LlmAnalyzer
             from ibkr_engine.news.article import resolve_full_article
+            from ibkr_engine.news.monitor import _content_hash
 
             art = resolve_full_article(engine, news, key)
             if art is None:
@@ -322,12 +323,13 @@ def register_core_aux_routes(
                 item = news.find_item(key)
             if item is None:
                 return 404, {"ok": False, "error": "未找到该新闻条目"}
+            pre_hash = _content_hash(item)
             analyzer = getattr(mon, "_analyzer", None) if mon is not None else getattr(news, "analyzer", None)
             if not isinstance(analyzer, LlmAnalyzer):
                 analyzer = LlmAnalyzer(data_dir=engine.cfg.data_dir)
             analysis = analyzer.analyze_single_item(item, full_text=str(art.get("content_zh") or art.get("content") or ""))
             if mon is not None and hasattr(mon, "apply_item_analysis"):
-                mon.apply_item_analysis(key, analysis)
+                mon.apply_item_analysis(key, analysis, expected_hash=pre_hash)
             return 200, {
                 "ok": True,
                 "key": key,

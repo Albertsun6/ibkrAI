@@ -208,8 +208,7 @@ def _absorb(prev: NewsItem, item: NewsItem) -> None:
             prev.content_zh = ""
         if item.title:
             prev.title = item.title
-            if item.title_zh:
-                prev.title_zh = item.title_zh
+            prev.title_zh = item.title_zh or ""
     elif prev_is_correction:
         # prev 本身就是更新时间戳的更正稿，绝不让更早旧稿的更长正文覆盖它
         pass

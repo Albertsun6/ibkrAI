@@ -845,7 +845,7 @@
         }
         if (found) {
           var speakNow = function (art) {
-            var fullTxt = art ? String(art.content_zh || art.content || "") : "";
+            var fullTxt = (art && art.full_available) ? String(art.content_zh || art.content || "") : "";
             var script = buildFullSpeechScript(found, fullTxt);
             if (global.DeskNewsAlerts && typeof global.DeskNewsAlerts.speakFull === "function") {
               global.DeskNewsAlerts.speakFull(script, spkBtn);
