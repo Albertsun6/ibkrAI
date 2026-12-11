@@ -976,3 +976,173 @@ vm.runInNewContext(fs.readFileSync(process.env.STATIC_DIR + "/ai-chat.js", "utf8
         timeout=20,
     )
     assert "VM_ACTION_PREVIEW_OK" in proc.stdout
+
+
+def test_amend_after_price_move_and_ibkr_parent_perm_oca(engine, fake, clock):
+    """实盘 SPCX #38 同构回归：
+    1) 建单快照 138.80，主单 #37 (perm_id=1104937132) 成交后，止盈子腿 #38 (SELL 300 @ 141.20) 挂单中，
+       IBKR 将子腿 oca_group 改写为父单 perm_id ("1104937132")。
+    2) 现价涨至 140.80（偏离历史建单快照 +1.44% > 1%）：
+       - 新建待确认草稿 confirm_and_submit 仍被偏离门禁拒绝；
+       - 面板直接改价 confirm_amend（141.20 -> 141.10）成功；
+       - AI 预览改价（order_action_preview + commit）成功且兼容父单 perm_id 作为 oca_group；
+       - 若在 60s 预览确认窗口内现价再跳变 > 1%，commit 仍返回 409 price_deviation_exceeded。
+    """
+    tnow = [500.0]
+    engine._order_action_previews = oap.OrderActionPreviewStore(clock=clock, mono_fn=lambda: tnow[0])
+    gw = _arm(engine, fake, enabled=True)
+    now_utc = clock.now_utc()
+
+    # 1) 建单快照 138.80 的全新待确认草稿在现价 140.80 (+1.44%) 时仍被 confirm_and_submit 拒绝
+    fresh_draft, _ = engine.store.create_draft(
+        OrderIntent(
+            idempotency_key="k_spcx_new_pending",
+            strategy_id="s1",
+            rule_id="r1",
+            symbol="SPCX",
+            con_id=777001,
+            side="BUY",
+            qty=10,
+            order_type="LMT",
+            limit_price=137.9,
+            reason="test",
+            target_qty=10,
+            current_qty=0.0,
+            notional_usd=1379.0,
+            example=False,
+        )
+    )
+    engine.store.set_extra(
+        fresh_draft.id,
+        {
+            "source": "ticket",
+            "from_order_page": True,
+            "tif": "DAY",
+            "sec_type": "STK",
+            "quote": {"last": 138.80},
+        },
+    )
+    engine.store.transition(fresh_draft.id, DraftState.PENDING_CONFIRM, "publish")
+    fake.set_quotes([Quote("SPCX", 777001, last=140.80, bid=140.84, ask=140.86, ts=now_utc)])
+    sub_tok, sub_err = engine.issue_confirm_token(fresh_draft.id, action="submit")
+    assert sub_err == "" and sub_tok
+    sub_res = engine.confirm_and_submit(
+        fresh_draft.id,
+        {
+            "draft_id": fresh_draft.id,
+            "channel": "panel",
+            "confirmed_at": now_utc.isoformat(),
+            "actor": "fengge",
+            "utterance": "",
+            "confirm_token": sub_tok,
+        },
+    )
+    assert sub_res["ok"] is False and "偏离" in sub_res["message"]
+
+    # 2) 已成交主单 #37 + 活动止盈子腿 #38（建单快照 138.80，现价 140.80）
+    draft, _ = engine.store.create_draft(
+        OrderIntent(
+            idempotency_key="k_spcx_bracket_37",
+            strategy_id="s1",
+            rule_id="r1",
+            symbol="SPCX",
+            con_id=777001,
+            side="BUY",
+            qty=300,
+            order_type="LMT",
+            limit_price=137.90,
+            reason="test",
+            target_qty=300,
+            current_qty=0.0,
+            notional_usd=41370.0,
+            example=False,
+        )
+    )
+    engine.store.set_extra(
+        draft.id,
+        {
+            "source": "ticket",
+            "from_order_page": True,
+            "tif": "DAY",
+            "sec_type": "STK",
+            "outside_rth": True,
+            "bracket": True,
+            "oca_pair": False,
+            "oca_group": "b6340ece705d24bbb92c",
+            "quote": {"last": 138.80},
+            "legs": [
+                {"role": "parent", "side": "BUY", "order_type": "LMT", "qty": 300.0, "limit_price": 137.90, "outside_rth": True},
+                {"role": "take_profit", "side": "SELL", "order_type": "LMT", "qty": 300.0, "limit_price": 141.20, "outside_rth": True},
+            ],
+        },
+    )
+    engine.store.transition(draft.id, DraftState.PENDING_CONFIRM, "publish")
+    engine.store.transition(draft.id, DraftState.SUBMITTED, "submitted", ib_order_id=37)
+    rec = make_record(37, 38, 0)
+    rec["parent"]["perm_id"] = 1104937132
+    rec["parent"]["status"] = "Filled"
+    rec["parent"]["filled"] = 300.0
+    rec["take_profit"]["perm_id"] = 1104937133
+    rec["take_profit"]["status"] = "Submitted"
+    save_record(engine.store, draft.id, rec)
+    engine.store.transition(draft.id, DraftState.FILLED, "parent filled", ib_order_id=37, filled_qty=300.0, avg_fill_price=137.90)
+
+    tp_live = ObservedOrder(
+        ib_order_id=38,
+        perm_id=1104937133,
+        client_id=int(engine.cfg.ib_client_id),
+        order_ref=draft.id,
+        symbol="SPCX",
+        con_id=777001,
+        sec_type="STK",
+        side="SELL",
+        qty=300,
+        filled=0,
+        remaining=300,
+        limit_price=141.20,
+        order_type="LMT",
+        tif="DAY",
+        oca_group="1104937132",
+        parent_id=37,
+        outside_rth=True,
+        status="Submitted",
+    )
+    fake.inject_open_order(tp_live)
+
+    # 2a) 面板直接改价 141.20 -> 141.10 必须成功
+    tok, err = engine.issue_confirm_token(draft.id, action="amend", order_id=38, limit_price=141.10)
+    assert err == "" and tok
+    amend_res = engine.confirm_amend(
+        draft.id,
+        {
+            "draft_id": draft.id,
+            "order_id": "38",
+            "channel": "panel",
+            "confirmed_at": now_utc.isoformat(),
+            "actor": "fengge",
+            "utterance": "",
+            "confirm_token": tok,
+        },
+        141.10,
+    )
+    assert amend_res["ok"] is True and amend_res["status"] == "amended", amend_res
+    assert float(gw.calls[-1][3].lmtPrice) == 141.10
+
+    # 更新内存挂单为 141.10，继续测 AI 预览改价（现价仍偏离历史快照 +1.44%，且 IBKR oca_group 为父单 perm_id）
+    fake.inject_open_order(replace(tp_live, limit_price=141.10))
+    pv = engine.order_action_preview({"op": "amend", "ib_order_id": 38, "new_limit_price": 141.05})
+    assert pv["ok"] is True, pv
+    tnow[0] += 1.2
+    cm = engine.commit_order_action_preview(pv["preview_id"], actor="panel", confirmed=True)
+    assert cm["ok"] is True, cm
+    assert float(gw.calls[-1][3].lmtPrice) == 141.05
+
+    # 2b) 预览生成后 60s 窗口内若现价再剧烈跳变 > 1%（140.80 -> 143.00，+1.56%），提交仍应 409 拦截
+    fake.inject_open_order(replace(tp_live, limit_price=141.05))
+    pv2 = engine.order_action_preview({"op": "amend", "ib_order_id": 38, "new_limit_price": 141.00})
+    assert pv2["ok"] is True, pv2
+    fake.set_quotes([Quote("SPCX", 777001, last=143.00, bid=142.95, ask=143.05, ts=now_utc)])
+    tnow[0] += 1.2
+    cm2 = engine.commit_order_action_preview(pv2["preview_id"], actor="panel", confirmed=True)
+    assert cm2["ok"] is False and cm2["code"] == "price_deviation_exceeded", cm2
+    assert cm2["status_code"] == 409

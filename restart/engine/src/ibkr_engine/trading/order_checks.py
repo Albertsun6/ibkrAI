@@ -286,6 +286,21 @@ def deviation_reason(draft: Any, quote: Any, cfg: Any, now: Any) -> str:
     return ""
 
 
+def preview_price_deviation_reason(preview_last: float, quote: Any, cfg: Any, now: Any) -> str:
+    """有新鲜行情且存在预览快照价时，现价相对预览时刻偏离过大就拒绝。"""
+    base = float(preview_last or 0)
+    if base <= 0 or quote is None or not quote_is_fresh(quote, now, float(cfg.quote_max_age_sec)):
+        return ""
+    current = float(getattr(quote, "last", 0) or 0)
+    if current <= 0:
+        return ""
+    pct = abs(current - base) / base * 100.0
+    limit = float(cfg.price_deviation_pct)
+    if pct - 1e-9 > limit:
+        return _pmsg("guard.price_deviation", pct=f"{pct:.2f}", limit=f"{limit:g}")
+    return ""
+
+
 def _draft_ids_from_extra(draft: Any) -> set[int]:
     extra = getattr(draft, "extra", None) or {}
     ids: set[int] = set()
@@ -463,7 +478,16 @@ def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_o
         return f"活动委托有效期（{live_tif}）与本地记录（{exp_tif}）不一致，为防覆盖有效期已拒绝"
 
     live_oca = str(getattr(live_order, "oca_group", "") or "").strip()
-    if live_oca and exp_oca and live_oca != exp_oca:
+    allowed_ocas = {exp_oca} if exp_oca else set()
+    if role != "parent" and not extra.get("oca_pair"):
+        p_perm = int(
+            ((extra.get("bracket_ids") or {}).get("parent") or {}).get("perm_id")
+            or getattr(draft, "parent_perm_id", 0)
+            or 0
+        )
+        if p_perm > 0:
+            allowed_ocas.add(str(p_perm))
+    if live_oca and allowed_ocas and live_oca not in allowed_ocas:
         return "活动委托 OCA 组与本地记录不一致，拒绝改价"
 
     if role != "parent" and not extra.get("oca_pair"):

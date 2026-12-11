@@ -518,20 +518,16 @@
     var otype = String(o.orderType || "LMT").toUpperCase();
     var needLmt = otype !== "STP" && otype !== "MIT";
     var showStop = (o.stopPrice != null && o.stopPrice !== "") || otype === "STP LMT" || otype === "LIT" || otype === "STP" || otype === "MIT";
-    var isOpt = String(o.secType || "STK").toUpperCase() === "OPT";
-    var isBlocked = o.canAmend === false;
-    var filled = Math.max(0, Number(o.filled || 0));
-    var totalQty = Number(o.totalQty || o.qty || 0);
+    var isOpt = String(o.secType || "STK").toUpperCase() === "OPT", isBlocked = o.canAmend === false;
+    var filled = Math.max(0, Number(o.filled || 0)), totalQty = Number(o.totalQty || o.qty || 0);
     var isLinked = o.canAmendQty === false || !!(o.ocaGroup || Number(o.parentId || 0) > 0 || (o.legRole && o.legRole !== "parent") || (Array.isArray(o.childOrderIds) && o.childOrderIds.length));
     var qtyDis = (isBlocked || isLinked) ? " disabled" : "";
-    var srcTag = isManual
-      ? ('<span class="ot-ord-src">TWS #' + esc(String(o.permId || "")) + "</span>")
-      : (Number(o.orderId || 0) > 0 ? ('<span class="ot-ord-src">#' + esc(String(o.orderId)) + "</span>") : "");
+    var srcTag = isManual ? ('<span class="ot-ord-src">TWS #' + esc(String(o.permId || "")) + "</span>") : (Number(o.orderId || 0) > 0 ? ('<span class="ot-ord-src">#' + esc(String(o.orderId)) + "</span>") : "");
     var symText = String(o.symbol || "--") + (isOpt ? " " + [o.expiry, o.strike, o.right].filter(Boolean).join(" ") : "");
     var rawAmendTif = o.tif ? String(o.tif).trim().toUpperCase() : "";
     var amendTifZh = rawAmendTif ? ((root.DeskGlossary && typeof root.DeskGlossary.tif === "function") ? root.DeskGlossary.tif(rawAmendTif) : rawAmendTif) : "";
-    var hasRth = !!(o.outsideRth || o.outside_rth);
-    var metaLine = helpers.typeZh(otype) + (amendTifZh ? " · " + esc(amendTifZh) : "") + (hasRth ? " · 盘外" : "") + (o.legRole ? " · " + esc(o.legRole) : "");
+    var legRoleZh = o.legRole ? ({ parent: "主单", take_profit: "止盈", stop_loss: "止损", child: "子单" }[String(o.legRole)] || String(o.legRole)) : "";
+    var metaLine = helpers.typeZh(otype) + (amendTifZh ? " · " + esc(amendTifZh) : "") + ((o.outsideRth || o.outside_rth) ? " · 盘外" : "") + (legRoleZh ? " · " + esc(legRoleZh) : "");
     var origPx = o.limitPrice != null && o.limitPrice !== "" && isFinite(Number(o.limitPrice)) ? Number(o.limitPrice).toFixed(2) : "--";
     var guardHtml = isLinked
       ? '<div class="ot-amend-guard">' + esc(o.amendQtyBlockReason || "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配") + "</div>"

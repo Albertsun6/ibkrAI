@@ -501,12 +501,12 @@ assert.ok(H.archiveHeadHtml().includes("有效期"));
 assert.ok(H.archiveBodyHtml([{ symbol: "SNDK", tif: "GTC", outside_rth: true, status: "Cancelled", qty: 100, limit_price: 93.99 }], "").includes("撤前有效 · 盘外"));
 
 const V7 = ctx.IbkrTicketV7;
-// 改单弹窗显示 盘外
+// 改单弹窗显示 盘外 且子腿角色中文展示（不泄露英文 take_profit）
 const amendHtml = V7.buildAmendModalHtml(
-  { symbol: "SNDK", side: "SELL", orderType: "LMT", tif: "GTC", outsideRth: true, qty: 600, limitPrice: 93.99, permId: 123, manual: true },
+  { symbol: "SNDK", side: "SELL", orderType: "LMT", tif: "GTC", outsideRth: true, legRole: "take_profit", qty: 600, limitPrice: 93.99, permId: 123, manual: true },
   { sideZh: (s) => (s === "BUY" ? "买" : "卖"), typeZh: () => "限价" }
 );
-assert.ok(amendHtml.includes("撤前有效") && amendHtml.includes("盘外"), amendHtml);
+assert.ok(amendHtml.includes("撤前有效") && amendHtml.includes("盘外") && amendHtml.includes("止盈") && !amendHtml.includes("take_profit"), amendHtml);
 
 // 正股卖空括号单统一判定：空仓/空头允许，持多头禁止，OPG/IOC/Adaptive 禁止
 assert.strictEqual(V7.canAttachBracket({ secType: "STK", side: "sell", intent: "open", type: "LMT", tif: "DAY", algoStrategy: "", position: null }), true);
@@ -515,6 +515,51 @@ assert.strictEqual(V7.canAttachBracket({ secType: "STK", side: "sell", intent: "
 assert.strictEqual(V7.canAttachBracket({ secType: "STK", side: "sell", intent: "open", type: "LMT", tif: "OPG", algoStrategy: "", position: null }), false);
 assert.strictEqual(V7.rthAllowedFor({ secType: "STK", type: "LMT", tif: "OPG", algoStrategy: "" }, false), false);
 assert.ok(V7.tifRthRowHtml({ secType: "STK", type: "LMT", tif: "DAY", rth: false, intent: "open", algoStrategy: "", conds: [] }, (l, c) => c, false, false).includes("开盘竞价"));
+
+// K 线挂单归一化与 OrderHub.amendOrder 统一锁量富化（防括号子腿从 K 线/底表入口漏锁数量框）
+let capturedAmendOpts = null;
+ctx.OrderModal = { openAmend(opts) { capturedAmendOpts = opts; } };
+const sndkChildRow = {
+  draft_id: "08c6248568da43a787b7ff33ce1f3f7a",
+  manual: false,
+  ib_order_id: 43,
+  perm_id: 1104937140,
+  symbol: "SNDK",
+  side: "SELL",
+  qty: 200,
+  filled: 0,
+  remaining: 200,
+  order_type: "LMT",
+  limit_price: 92.7,
+  tif: "DAY",
+  outside_rth: true,
+  oca_group: "1104937139",
+  parent_id: 42,
+  leg_role: "take_profit",
+  can_amend_qty: false,
+  amend_qty_block_reason: "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配",
+  status: "PreSubmitted",
+};
+ctx.DeskInspector = { ordersForSymbol(sym) { return sym === "SNDK" ? [sndkChildRow] : []; } };
+vm.runInContext(fs.readFileSync(staticDir + "/order-hub.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/desk-chart-trading.js", "utf8"), ctx);
+
+// 1) K 线挂单归一化必须保留关联单锁量元数据
+const normOrders = ctx.DeskChartTrading.extractStockOrders("SNDK", { open_orders: [sndkChildRow] });
+assert.strictEqual(normOrders.length, 1);
+assert.strictEqual(normOrders[0].canAmendQty, false);
+assert.strictEqual(normOrders[0].ocaGroup, "1104937139");
+assert.strictEqual(normOrders[0].parentId, 42);
+assert.strictEqual(normOrders[0].legRole, "take_profit");
+
+// 2) 仅传最小字段走 OrderHub.amendOrder 也必须自动富化锁量与止盈角色
+ctx.OrderHub.amendOrder({ draftId: sndkChildRow.draft_id, manual: false, permId: 1104937140, orderId: 43, symbol: "SNDK", side: "SELL", qty: 200, orderType: "LMT", limitPrice: 92.7 });
+assert.ok(capturedAmendOpts, "OrderModal.openAmend must be called");
+assert.strictEqual(capturedAmendOpts.canAmendQty, false);
+assert.strictEqual(capturedAmendOpts.legRole, "take_profit");
+assert.strictEqual(capturedAmendOpts.parentId, 42);
+const enrichedHtml = V7.buildAmendModalHtml(capturedAmendOpts, { sideZh: () => "卖出", typeZh: () => "限价" });
+assert.ok(enrichedHtml.includes('id="omAmendQty"') && enrichedHtml.includes(" disabled") && enrichedHtml.includes("关联单锁定数量") && enrichedHtml.includes("ot-amend-guard") && enrichedHtml.includes("止盈") && !enrichedHtml.includes("take_profit"), enrichedHtml);
 """
     proc = subprocess.run([node, "-e", script, json.dumps(payload), str(STATIC)], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr or proc.stdout

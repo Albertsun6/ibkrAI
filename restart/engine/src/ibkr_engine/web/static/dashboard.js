@@ -375,7 +375,8 @@
     if (action === "cancel") {
       window.OrderModal.openCancel(baseInfo);
     } else if (action === "amend") {
-      window.OrderModal.openAmend(baseInfo);
+      if (window.OrderHub && window.OrderHub.amendOrder) window.OrderHub.amendOrder(baseInfo);
+      else window.OrderModal.openAmend(baseInfo);
     } else {
       window.OrderModal.openRuleDraftConfirm(Object.assign(baseInfo, {
         overLimit: open.getAttribute("data-over-limit") === "1",

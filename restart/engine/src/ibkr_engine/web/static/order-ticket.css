@@ -164,7 +164,7 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .ot-auto-cancel-hd { font-weight: var(--fw-semibold); }
 .ot-auto-cancel-item { font-size: var(--fs-sm); color: var(--c-text); opacity: .9; }
 .otdb { padding: 4px 20px 12px; }
-.otdb > div:not(.dlg-hero):not(.ot-auto-cancel):not(.ot-wi-box):not(.ot-wi-compact):not(.otack):not(.ot-ai-badge):not(.ot-ro-banner):not(.ot-ai-utterance) { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--c-line); }
+.otdb > div:not(.dlg-hero):not(.ot-auto-cancel):not(.ot-wi-box):not(.ot-wi-compact):not(.otack):not(.ot-ai-badge):not(.ot-ro-banner):not(.ot-ai-utterance):not(.ot-amend-hero):not(.ot-amend-guard):not(.ot-amend-box) { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--c-line); }
 .otdb > div > span:first-child { flex: none; color: var(--c-text-2); }
 .otdb > div > span:last-child { text-align: right; }
 .otdb .cbuy { color: var(--c-trade-buy); }
