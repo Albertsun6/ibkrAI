@@ -251,7 +251,8 @@
     ctx.setAnalysisCtrl(ctrl);
     var opts = { credentials: "same-origin" };
     if (ctrl) opts.signal = ctrl.signal;
-    fetch("/api/stock/" + encodeURIComponent(sym) + "?chart=day&rth=1&watch=0", opts).then(function (res) {
+    var curP = (typeof window !== "undefined" && window.DeskChartConfig && typeof window.DeskChartConfig.getPeriod === "function" && window.DeskChartConfig.getPeriod()) || "day";
+    fetch("/api/stock/" + encodeURIComponent(sym) + "?chart=" + encodeURIComponent(curP) + "&rth=1&watch=0", opts).then(function (res) {
       return res && res.ok ? res.json() : null;
     }).then(function (data) {
       if (data && data.ok) applyStockDetailData(sym, data, ctx);

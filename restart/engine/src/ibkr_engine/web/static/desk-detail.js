@@ -126,7 +126,13 @@
       if (!data) return;
       _stockFetchAt[sym] = Date.now();
       var details = ctx.getStockDetails ? ctx.getStockDetails() : null;
-      if (details) details[sym] = data;
+      if (details) {
+        if (window.DeskDetail && window.DeskDetail.mergeStockDetailPayload) {
+          mergeStockDetailPayload(sym, data, ctx);
+        } else {
+          details[sym] = data;
+        }
+      }
       if ((ctx.detailStill && !ctx.detailStill(sym)) || !body.isConnected) return;
       if (body.getAttribute && body.getAttribute("data-lb-sym") && body.getAttribute("data-lb-sym") !== sym) return;
       var lines = ((data.company || {}).rows || []).filter(function (r) { return r && r.label; });
@@ -192,31 +198,57 @@
     loadNewsEnrich(symbol, { symbol: symbol, name: symbol }, body, ctx);
   }
 
+  function _preserveActiveTechIfStaleDay(prevDet, incomingTech, dataChartView) {
+    var prevTech = prevDet && prevDet.analysis && prevDet.analysis.technical;
+    if (!prevTech || !prevTech.active_timeframe || !incomingTech || incomingTech.active_timeframe) return incomingTech;
+    var curP = (typeof window !== "undefined" && window.DeskChartConfig && typeof window.DeskChartConfig.getPeriod === "function")
+      ? String(window.DeskChartConfig.getPeriod() || "day").toLowerCase()
+      : "day";
+    var incomingView = String(dataChartView || incomingTech.chart_view || "day").toLowerCase();
+    var prevTf = String(prevTech.active_timeframe.timeframe || "").toLowerCase();
+    if (curP !== "day" && incomingView === "day" && prevTf === curP) {
+      return Object.assign({}, incomingTech, {
+        chart_view: prevTech.chart_view || prevTf,
+        chart_view_zh: prevTech.chart_view_zh || prevTech.active_timeframe.timeframe_zh || "",
+        active_timeframe: prevTech.active_timeframe,
+        resonance: prevTech.resonance || null
+      });
+    }
+    return incomingTech;
+  }
+
   function mergeStockDetailPayload(sym, data, ctx) {
     if (!sym || !data) return;
     var stockDetails = ctx.getStockDetails();
     var quotes = ctx.getQuotes();
     var metrics = ctx.getMetrics();
+    var dataChartView = (data.chart && data.chart.view) || data.chart_view || "";
     if (data.analysis || data.company || data.picks) {
       var prevDet = stockDetails[sym];
       var nextDet = Object.assign({}, prevDet || {}, data);
+      var nextAn = Object.assign({}, (prevDet && prevDet.analysis) || {}, data.analysis || {});
       var prevTl = prevDet && prevDet.analysis && prevDet.analysis.today_levels;
       var nextTl = data.analysis && data.analysis.today_levels;
       var hasPrevLadder = !!(prevTl && Array.isArray(prevTl.ladder) && prevTl.ladder.length);
       var hasNextLadder = !!(nextTl && Array.isArray(nextTl.ladder) && nextTl.ladder.length);
       if (hasPrevLadder && !hasNextLadder) {
-        nextDet.analysis = Object.assign({}, data.analysis || {}, { today_levels: prevTl });
+        nextAn.today_levels = prevTl;
       }
+      if (nextAn.technical) {
+        nextAn.technical = _preserveActiveTechIfStaleDay(prevDet, nextAn.technical, dataChartView);
+      }
+      if (data.analysis || nextAn.today_levels || nextAn.technical) nextDet.analysis = nextAn;
       stockDetails[sym] = nextDet;
-      if (data.analysis && data.analysis.technical && data.analysis.technical.daily && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestSingle) {
-        window.DeskTech.ingestSingle(sym, data.analysis.technical.daily);
+      if (nextAn.technical && nextAn.technical.daily && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestSingle) {
+        window.DeskTech.ingestSingle(sym, nextAn.technical.daily);
       }
     } else if (data.technical && typeof data.technical === "object") {
       var prevD2 = stockDetails[sym] || {};
       var prevAn = prevD2.analysis && typeof prevD2.analysis === "object" ? prevD2.analysis : {};
-      stockDetails[sym] = Object.assign({}, prevD2, { analysis: Object.assign({}, prevAn, { technical: data.technical }) });
-      if (data.technical.daily && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestSingle) {
-        window.DeskTech.ingestSingle(sym, data.technical.daily);
+      var nextTech = _preserveActiveTechIfStaleDay(prevD2, data.technical, dataChartView);
+      stockDetails[sym] = Object.assign({}, prevD2, { analysis: Object.assign({}, prevAn, { technical: nextTech }) });
+      if (nextTech.daily && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestSingle) {
+        window.DeskTech.ingestSingle(sym, nextTech.daily);
       }
     }
     var dq = data.quote;

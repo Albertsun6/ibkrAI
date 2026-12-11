@@ -587,6 +587,13 @@
     return "";
   }
 
+  function techCtx(ctx, bodyEl) {
+    var bid = bodyEl && bodyEl.id ? String(bodyEl.id) : "";
+    if (bid === "s-detail-body") return Object.assign({}, ctx, { followActiveTf: true });
+    if (bid === "desk-detail-body") return Object.assign({}, ctx, { followActiveTf: false });
+    return ctx;
+  }
+
   function quoteStreamHtml(ctx, extra) {
     ctx = ctx || {};
     extra = extra || {};
@@ -606,9 +613,10 @@
     var sym = String(ctx.symbol || "").trim().toUpperCase();
     var hasSlots = !!(bodyEl.querySelector && bodyEl.querySelector('[data-lb-slot="flow"]'));
     var sameSym = bodyEl.getAttribute && bodyEl.getAttribute("data-lb-sym") === sym;
+    var tCtx = techCtx(ctx, bodyEl);
     if (!hasSlots || !sameSym) {
       if (bodyEl.setAttribute) bodyEl.setAttribute("data-lb-sym", sym);
-      bodyEl.innerHTML = quoteStreamHtml(ctx, opts);
+      bodyEl.innerHTML = quoteStreamHtml(tCtx, opts);
       return;
     }
     var slots = opts.slots || ["tech", "sr", "greeks", "bbo", "tape", "flow"];
@@ -628,7 +636,7 @@
       node.innerHTML = html;
     }
     slots.forEach(function (name) {
-      if (name === "tech") setSlot("tech", techStripHtml(ctx));
+      if (name === "tech") setSlot("tech", techStripHtml(tCtx));
       else if (name === "sr") setSlot("sr", srSigmaHtml(ctx));
       else if (name === "greeks") setSlot("greeks", greeksHtml(ctx));
       else if (name === "bbo") setSlot("bbo", buySell(ctx.quote) + bbo(ctx.quote));

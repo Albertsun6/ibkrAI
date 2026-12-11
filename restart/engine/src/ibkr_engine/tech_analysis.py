@@ -21,8 +21,12 @@ from ibkr_engine.us_session import is_completed_daily_bar, rth_close_dt, session
 
 ET = ZoneInfo("America/New_York")
 
-RESONANCE_VIEWS: frozenset[str] = frozenset({"5min", "10min", "15min", "30min", "60min", "week", "month"})
-BOARD_CHART_WHITELIST: frozenset[str] = frozenset({"day", "week", "month", "60min", "30min", "15min", "5min"})
+_MINUTE_VIEWS: frozenset[str] = frozenset(
+    {"intraday", "d5", "1min", "2min", "3min", "5min", "10min", "15min", "30min", "60min"}
+)
+_MINUTE_TA_MAX_BARS = 260
+RESONANCE_VIEWS: frozenset[str] = _MINUTE_VIEWS | frozenset({"week", "month"})
+BOARD_CHART_WHITELIST: frozenset[str] = frozenset({"day"}) | RESONANCE_VIEWS
 TECH_SORT_FIELDS: frozenset[str] = frozenset({"tech_score", "rsi14", "boll_pb", "boll_bw_rank"})
 _BAD_QUOTE_SOURCES: frozenset[str] = frozenset({"stale_cache", "stale_quote", "none", "bar_close", "ib_close", "position"})
 _BAD_QUOTE_STATUS: frozenset[str] = frozenset({"frozen", "delayed", "offline", "none"})
@@ -32,6 +36,11 @@ _VIEW_LABELS: dict[str, str] = {
     "day": "日 K",
     "week": "周 K",
     "month": "月 K",
+    "intraday": "分时",
+    "d5": "五日",
+    "1min": "1 分",
+    "2min": "2 分",
+    "3min": "3 分",
     "5min": "5 分",
     "10min": "10 分",
     "15min": "15 分",
@@ -750,6 +759,39 @@ def cached_completed_daily_ta(
     return dict(res)
 
 
+def _format_tf_as_of(bar: dict[str, Any], is_minute: bool) -> str:
+    d_str = str(bar.get("date") or "").strip()
+    t_str = str(bar.get("time") or "").strip()
+    if is_minute and d_str and t_str:
+        return f"{d_str} {t_str}"
+    return d_str or t_str
+
+
+def _eval_timeframe_bars(
+    bars: list[dict[str, Any]] | None,
+    view: str,
+    *,
+    live_basis: bool,
+) -> dict[str, Any] | None:
+    if view not in RESONANCE_VIEWS or not bars:
+        return None
+    is_min = view in _MINUTE_VIEWS
+    tf_bars = _filter_rth_minute_bars(bars) if is_min else _clean_bars_copy(bars)
+    if is_min and len(tf_bars) > _MINUTE_TA_MAX_BARS:
+        tf_bars = tf_bars[-_MINUTE_TA_MAX_BARS:]
+    if len(tf_bars) < 20:
+        return None
+    basis = ("rth_bars" if is_min else "chart_bars") if live_basis else ("cached_rth_bars" if is_min else "cached_chart_bars")
+    return evaluate_bars_ta(
+        tf_bars,
+        completed_count=max(0, len(tf_bars) - 1),
+        rvol=None,
+        timeframe=view,
+        inputs_basis=basis,
+        as_of=_format_tf_as_of(tf_bars[-1], is_min),
+    )
+
+
 def _compute_resonance(daily: dict[str, Any], active: dict[str, Any] | None) -> dict[str, Any] | None:
     if not daily.get("ok") or not active or not active.get("ok"):
         return None
@@ -805,23 +847,14 @@ def build_stock_technical_bundle(
             today_levels=today_levels,
         )
 
-    active_ta: dict[str, Any] | None = None
     view = str(chart_view or "day").strip().lower()
-    if view in RESONANCE_VIEWS and chart_bars:
-        tf_bars = _filter_rth_minute_bars(chart_bars) if view.endswith("min") else _clean_bars_copy(chart_bars)
-        if len(tf_bars) >= 20:
-            active_ta = evaluate_bars_ta(
-                tf_bars,
-                completed_count=max(0, len(tf_bars) - 1),
-                rvol=None,
-                timeframe=view,
-                inputs_basis="rth_bars" if view.endswith("min") else "chart_bars",
-                as_of=str(tf_bars[-1].get("date") or ""),
-            )
+    active_ta = _eval_timeframe_bars(chart_bars, view, live_basis=True)
 
     resonance = _compute_resonance(daily_ta, active_ta)
     return {
         "symbol": symbol,
+        "chart_view": view,
+        "chart_view_zh": _VIEW_LABELS.get(view, view),
         "daily": daily_ta,
         "active_timeframe": active_ta,
         "resonance": resonance,
@@ -871,26 +904,19 @@ def enrich_board_with_cached_chart(
             cached_bars = _lookup_cached_series_bars(broker.detail_state(symbol) or {}, raw)
         except Exception:
             cached_bars = []
-    if cached_bars:
-        tf_bars = _filter_rth_minute_bars(cached_bars) if raw.endswith("min") else _clean_bars_copy(cached_bars)
-        if len(tf_bars) >= 20:
-            active_ta = evaluate_bars_ta(
-                tf_bars,
-                completed_count=max(0, len(tf_bars) - 1),
-                rvol=None,
-                timeframe=raw,
-                inputs_basis="cached_rth_bars" if raw.endswith("min") else "cached_chart_bars",
-                as_of=str(tf_bars[-1].get("date") or ""),
-            )
-            tech = dict(tech)
-            tech["active_timeframe"] = active_ta
-            tech["resonance"] = _compute_resonance(tech["daily"], active_ta)
-            tech["requested_chart_cached"] = True
-            analysis = dict(analysis)
-            analysis["technical"] = tech
-            detail_data = dict(detail_data)
-            detail_data["analysis"] = analysis
-            return detail_data
+    active_ta = _eval_timeframe_bars(cached_bars, raw, live_basis=False)
+    if active_ta is not None:
+        tech = dict(tech)
+        tech["chart_view"] = raw
+        tech["chart_view_zh"] = _VIEW_LABELS.get(raw, raw)
+        tech["active_timeframe"] = active_ta
+        tech["resonance"] = _compute_resonance(tech["daily"], active_ta)
+        tech["requested_chart_cached"] = True
+        analysis = dict(analysis)
+        analysis["technical"] = tech
+        detail_data = dict(detail_data)
+        detail_data["analysis"] = analysis
+        return detail_data
     tech = dict(tech)
     tech["active_timeframe"] = None
     tech["resonance"] = None
