@@ -679,7 +679,11 @@
         if (myEpoch !== modalEpoch) return;
         m._busy = false;
         b.disabled = false;
-        toast((err && err.message) || "改单请求失败", "error");
+        var msg = (err && err.message) || "改单请求失败";
+        var errBox = document.getElementById("omAmendErr");
+        if (errBox) { errBox.style.display = "block"; errBox.textContent = msg; }
+        b.textContent = "重试修改";
+        toast(msg, "error");
       });
     };
   }

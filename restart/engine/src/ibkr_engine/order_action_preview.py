@@ -33,9 +33,9 @@ from ibkr_engine.trading.order_checks import (
     TRANSITIONAL_ORDER_STATUS,
     book_orders_strict,
     bracket_cancel_plan,
-    deviation_reason,
     order_identity_key,
     parent_already_filled,
+    preview_price_deviation_reason,
     prove_engine_order_draft,
     quantize_live_price,
     quantize_order_price,
@@ -1116,9 +1116,11 @@ def create_order_action_preview(
             return _err("noop_amend", f"新限价（{new_limit_q:g}）与当前挂单完全一致，无需改单")
 
         quote = rt._quote_for_draft(draft)
-        dev_err = deviation_reason(draft, quote, rt.cfg, now_utc)
-        if dev_err:
-            return _err("price_deviation_exceeded", dev_err)
+        preview_quote_last = (
+            float(getattr(quote, "last", 0) or 0.0)
+            if (quote is not None and quote_is_fresh(quote, now_utc, float(rt.cfg.quote_max_age_sec)))
+            else 0.0
+        )
 
         if target_otype == "STP LMT" and new_stop_q is not None:
             ref_px = float(effective_quote_price(quote)[0] or 0.0) if quote is not None else 0.0
@@ -1185,6 +1187,7 @@ def create_order_action_preview(
             "new_stop_price": new_stop_q,
             "old_status": live_status,
             "old_filled": live_filled,
+            "preview_quote_last": preview_quote_last,
             "spread_check_status": spread_status,
             "crosses_spread": crosses_spread,
             "conditions": leg_conds,
@@ -1435,7 +1438,9 @@ def _live_toctou_check(rt: Any, rec: dict[str, Any]) -> tuple[Any | None, dict[i
 
     now_utc = rt.clock.now_utc()
     quote = rt._quote_for_draft(draft)
-    dev_err = deviation_reason(draft, quote, rt.cfg, now_utc)
+    dev_err = preview_price_deviation_reason(
+        float(frozen.get("preview_quote_last") or 0.0), quote, rt.cfg, now_utc
+    )
     if dev_err:
         return None, {}, {**_err("price_deviation_exceeded", dev_err), "status_code": 409}
 

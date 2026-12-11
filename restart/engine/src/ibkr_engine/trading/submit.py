@@ -1502,9 +1502,6 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
     if (not order_id) or (draft.state not in OWNED_STATES and not child_after_fill):
         return SubmitOutcome(False, "rejected", "只能改合天已经提交的单")
     moment = _utcnow(now or store.clock.now_utc())
-    moved = _deviation_reason(draft, quote, cfg, moment)
-    if moved:
-        return SubmitOutcome(False, "rejected", moved)
     quote_note = _no_live_quote_note(quote, cfg, moment)
     draft_extra = draft.extra or {}
     source = str(draft_extra.get("source") or "")

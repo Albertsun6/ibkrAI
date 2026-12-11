@@ -262,9 +262,51 @@
     }
   }
 
+  function _findLiveOrderForAmend(row) {
+    if (!row || typeof row !== "object") return null;
+    var list = [];
+    if (row.symbol && root.DeskInspector && typeof root.DeskInspector.ordersForSymbol === "function") {
+      list = root.DeskInspector.ordersForSymbol(row.symbol) || [];
+    }
+    if (!list.length && root.DeskPanel && typeof root.DeskPanel.latestSnapshot === "function") {
+      var snap = root.DeskPanel.latestSnapshot();
+      if (snap && Array.isArray(snap.open_orders)) list = snap.open_orders;
+    }
+    var pid = Number(row.permId || row.perm_id || 0);
+    var oid = Number(row.orderId || row.ib_order_id || 0);
+    var isMan = !!row.manual;
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (!item) continue;
+      if (pid > 0 && Number(item.perm_id || 0) === pid) return item;
+      if (!isMan && oid > 0 && !item.manual && Number(item.ib_order_id || 0) === oid) return item;
+    }
+    return null;
+  }
+
+  function _enrichAmendRow(row) {
+    var base = Object.assign({}, row || {});
+    var live = _findLiveOrderForAmend(base);
+    if (!live) return base;
+    if (live.can_amend_qty === false) base.canAmendQty = false;
+    else if (base.canAmendQty === undefined && live.can_amend_qty !== undefined) base.canAmendQty = live.can_amend_qty !== false;
+    if (!base.amendQtyBlockReason && live.amend_qty_block_reason) base.amendQtyBlockReason = live.amend_qty_block_reason;
+    if (!base.ocaGroup && live.oca_group) base.ocaGroup = live.oca_group;
+    if (!Number(base.parentId || 0) && Number(live.parent_id || 0) > 0) base.parentId = Number(live.parent_id);
+    if (!base.legRole && live.leg_role) base.legRole = live.leg_role;
+    if ((!Array.isArray(base.childOrderIds) || !base.childOrderIds.length) && Array.isArray(live.child_order_ids) && live.child_order_ids.length) {
+      base.childOrderIds = live.child_order_ids;
+    }
+    if (!base.tif && live.tif) base.tif = live.tif;
+    if (base.outsideRth === undefined && live.outside_rth !== undefined) base.outsideRth = !!live.outside_rth;
+    if (base.filled === undefined && live.filled != null) base.filled = Number(live.filled || 0);
+    if (!Number(base.totalQty || 0) && Number(live.qty || 0) > 0) base.totalQty = Number(live.qty);
+    return base;
+  }
+
   function amendOrder(row) {
     if (root.OrderModal && root.OrderModal.openAmend) {
-      root.OrderModal.openAmend(row);
+      root.OrderModal.openAmend(_enrichAmendRow(row));
     }
   }
 
