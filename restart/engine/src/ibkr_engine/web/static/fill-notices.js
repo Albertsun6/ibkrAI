@@ -25,6 +25,10 @@
   var activeTab = "all";
   var panelOpen = false;
   var lastRenderFp = "";
+  var expandedNews = {};
+  var articleCache = {};
+  var loadingArticles = {};
+  var analyzingNews = {};
 
   function $(id) {
     return global.document.getElementById(id);
@@ -82,18 +86,35 @@
     return TOAST_AUTO_MS;
   }
 
+  function newsStanceMeta(n) {
+    var st = String((n && n.stance) || "neutral").toLowerCase();
+    if (st === "bullish" || (n && (n.stance_label === "利多" || n.stance_zh === "利好"))) {
+      return { cls: "is-bull", label: "利多" };
+    }
+    if (st === "bearish" || (n && (n.stance_label === "利空" || n.stance_zh === "利空"))) {
+      return { cls: "is-bear", label: "利空" };
+    }
+    return { cls: "is-neutral", label: "中性" };
+  }
+
+  function newsViaBadge(n) {
+    if (!n) return "";
+    if (String(n.ai_stage || "") === "pending") return '<span class="fn-via is-pending">AI分析中…</span>';
+    if (String(n.via || "") === "llm") return '<span class="fn-via is-ai">AI解读</span>';
+    return '<span class="fn-via">规则</span>';
+  }
+
   function noticeMetaTag(n) {
     if (isFillNotice(n)) return { cls: "is-fill", label: "成交" };
     if (isNewsNotice(n)) {
       var tier = String(n.tier || "A");
       var dim = String(n.dimension || "");
-      var stanceZh = String(n.stance_zh || "");
       if (tier === "S") {
         var lbl = dim === "macro" ? "S级 · 宏观突发" : (dim === "open_order" ? "S级 · 挂单预警" : "S级 · 持仓突发");
-        if (stanceZh && stanceZh !== "中性") lbl += " " + stanceZh;
         return { cls: "is-pinned is-news-s", label: lbl };
       }
-      return { cls: "is-hint is-news-a", label: "A级 · 市场催化" + (stanceZh && stanceZh !== "中性" ? " " + stanceZh : "") };
+      var albl = dim === "macro" ? "A级 · 宏观动态" : "A级 · 市场催化";
+      return { cls: "is-hint is-news-a", label: albl };
     }
     var kind = String(n.kind || "");
     if (n.pinned || n.severe || kind === "severe" || kind === "error") {
@@ -143,7 +164,96 @@
       .join("");
   }
 
-  function line(n) {
+  function buildFullSpeechScript(n, fullText) {
+    var st = newsStanceMeta(n);
+    var title = String((n && (n.title_zh || n.title)) || "").trim();
+    var reason = String((n && (n.reason || n.conclusion)) || "").trim();
+    var body = String(fullText || (n && (n.summary_zh || n.summary)) || "").trim();
+    var parts = [st.label + "：" + title];
+    if (reason) parts.push("判断理由：" + reason);
+    if (body && body !== title) parts.push("正文：" + body);
+    return parts.join("。");
+  }
+
+  function fetchNewsArticle(key, cb) {
+    if (!key) { cb(null); return; }
+    if (articleCache[key]) { cb(articleCache[key]); return; }
+    var fetchFn = global.fetch;
+    if (!fetchFn) { cb(null); return; }
+    loadingArticles[key] = 1;
+    fetchFn("/api/news/article?key=" + encodeURIComponent(key), {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (data) {
+        delete loadingArticles[key];
+        if (data && data.ok) articleCache[key] = data;
+        cb(data && data.ok ? data : null);
+      })
+      .catch(function () {
+        delete loadingArticles[key];
+        cb(null);
+      });
+  }
+
+  function triggerNewsAiAnalyze(key, btnEl) {
+    var fetchFn = global.fetch;
+    if (!key || !fetchFn || analyzingNews[key]) return;
+    analyzingNews[key] = 1;
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "⏳ AI分析中…";
+    }
+    var tok = (global.DeskCore && global.DeskCore.csrfToken && global.DeskCore.csrfToken()) || "";
+    var hdrs = { Accept: "application/json", "Content-Type": "application/json" };
+    if (tok) hdrs["X-CSRF-Token"] = tok;
+    fetchFn("/api/news/analyze", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: hdrs,
+      body: JSON.stringify({ key: key }),
+    })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (data) {
+        delete analyzingNews[key];
+        if (data && data.ok && data.analysis) {
+          for (var i = 0; i < lastNotices.length; i++) {
+            var n = lastNotices[i];
+            if (n && (String(n.id || "") === key || String(n.item_key || "") === key)) {
+              n.stance = data.analysis.stance || n.stance;
+              n.stance_zh = data.analysis.stance_zh || n.stance_zh;
+              n.stance_label = data.analysis.stance_label || n.stance_label;
+              n.reason = data.analysis.reason || data.analysis.conclusion || n.reason;
+              n.conclusion = n.reason;
+              n.via = data.analysis.via || "llm";
+              n.ai_stage = "done";
+              n.analysis_rev = Number(n.analysis_rev || 1) + 1;
+            }
+          }
+          if (data.content_zh) {
+            articleCache[key] = { ok: true, content_zh: data.content_zh, full_available: !!data.full_available };
+          }
+          lastRenderFp = "";
+          renderList(lastNotices);
+          return;
+        }
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = "✨ AI解读";
+        }
+      })
+      .catch(function () {
+        delete analyzingNews[key];
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = "✨ AI解读";
+        }
+      });
+  }
+
+  function line(n, opts) {
+    var compact = !!(opts && opts.compact);
     if (isNewsNotice(n)) {
       var syms = Array.isArray(n.symbols) ? n.symbols : [];
       var symHtml = syms
@@ -153,23 +263,53 @@
           return clean ? '<span class="fn-sym" data-fn-sym="' + esc(clean) + '">' + esc(clean) + "</span>" : "";
         })
         .join(" ");
-      var title = esc(n.title_zh || n.title || "");
-      var concl = n.conclusion ? '<p class="fill-notices-meta">' + esc(n.conclusion) + "</p>" : "";
+      var titleRaw = String(n.title_zh || n.title || "");
+      var title = esc(titleRaw);
+      var sumRaw = String(n.summary_zh || n.summary || "").trim();
+      var showSum = !compact && sumRaw && sumRaw !== titleRaw;
+      var sumHtml = showSum ? '<p class="fn-news-summary">摘要：' + esc(sumRaw) + "</p>" : "";
+      var reasonRaw = String(n.reason || n.conclusion || "").trim();
+      var reasonHtml = reasonRaw ? '<p class="fn-news-reason"><strong>理由：</strong>' + esc(reasonRaw) + "</p>" : "";
+      var nid = String(n.id || "");
+      var artKey = String(n.item_key || nid);
+      var isExp = !compact && !!expandedNews[nid];
+      var fullHtml = "";
+      if (isExp) {
+        var cached = articleCache[artKey] || articleCache[nid];
+        var bodyTxt = cached ? String(cached.content_zh || cached.content || sumRaw || titleRaw) : (loadingArticles[artKey] ? "正在加载完整全文…" : (sumRaw || titleRaw));
+        var urlLink = (n.url && /^https?:\/\//i.test(n.url))
+          ? ' <a class="fn-ext-link" href="' + esc(n.url) + '" target="_blank" rel="noopener noreferrer">源网页 ↗</a>'
+          : "";
+        fullHtml = '<div class="fn-news-full"><div class="fn-news-full-hd"><span>完整全文</span>' + urlLink + '</div><div class="fn-news-full-body">' + esc(bodyTxt) + "</div></div>";
+      }
       var srcTier = n.source_tier === "paid" ? "付费实时" : "免费实时";
       var foldTxt = Number(n.fold_count || 1) > 1 ? " · 合并" + Number(n.fold_count) + "源" : "";
       var meta = esc(srcTier) + " · " + esc(n.source || "") + foldTxt;
-      var brief = esc(n.spoken_brief || n.title_zh || n.title || "");
+      var expBtn = !compact
+        ? ' <button type="button" class="btn fn-news-exp" data-news-expand="' + esc(nid) + '" data-news-key="' + esc(artKey) + '">' + (isExp ? "收起全文" : "展开全文") + "</button>"
+        : "";
+      var aiBtn = (!compact && String(n.via || "") !== "llm" && String(n.ai_stage || "") !== "pending")
+        ? ' <button type="button" class="btn fn-news-ai" data-news-ai="' + esc(artKey) + '">✨ AI解读</button>'
+        : "";
       return (
-        "<p>" +
+        '<p class="fn-news-title">' +
         (symHtml ? symHtml + " " : "") +
         title +
         "</p>" +
-        concl +
-        '<p class="fill-notices-meta">' +
+        sumHtml +
+        reasonHtml +
+        fullHtml +
+        '<p class="fill-notices-meta fn-news-bar"><span class="fn-news-src">' +
         meta +
-        ' <button type="button" class="btn fn-news-spk" data-news-speak="' +
-        brief +
-        '">🔈 播报</button></p>'
+        "</span><span class=\"fn-news-btns\">" +
+        expBtn +
+        ' <button type="button" class="btn fn-news-spk" data-news-speak-id="' +
+        esc(nid) +
+        '" data-news-key="' +
+        esc(artKey) +
+        '" data-tts-idle-label="🔈 朗读全文">🔈 朗读全文</button>' +
+        aiBtn +
+        "</span></p>"
       );
     }
     if (n && n.kind && n.kind !== "fill") {
@@ -221,16 +361,23 @@
       .map(function (n) {
         var tag = noticeMetaTag(n);
         var cls = tag.cls;
+        var extraBadges = "";
+        if (isNewsNotice(n)) {
+          var st = newsStanceMeta(n);
+          extraBadges = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n);
+        }
         return (
           '<li data-notice-id="' +
           esc(n.id) +
           '" data-read="' +
           (n.read ? "1" : "0") +
           (cls ? '" class="' + cls : "") +
-          '"><div class="fn-item-top"><span class="fn-tag">' +
+          '"><div class="fn-item-top"><span class="fn-tag-grp"><span class="fn-tag">' +
           tag.label +
+          "</span>" +
+          extraBadges +
           "</span></div>" +
-          line(n) +
+          line(n, { compact: false }) +
           '<p class="fill-notices-item-actions"><button type="button" class="btn" data-notice-read="' +
           esc(n.id) +
           '">已读</button><button type="button" class="btn" data-notice-dismiss="' +
@@ -283,6 +430,11 @@
           if (!n) return "";
           var sticky = isSticky(n);
           var tag = noticeMetaTag(n);
+          var stanceHtml = "";
+          if (isNewsNotice(n)) {
+            var st = newsStanceMeta(n);
+            stanceHtml = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n);
+          }
           return (
             '<div class="' +
             toastClass(n) +
@@ -290,12 +442,14 @@
             esc(id) +
             '" data-sticky="' +
             (sticky ? "1" : "0") +
-            '"><div class="fn-card-top"><span class="fn-tag">' +
+            '"><div class="fn-card-top"><span class="fn-tag-grp"><span class="fn-tag">' +
             tag.label +
+            "</span>" +
+            stanceHtml +
             '</span><button type="button" class="btn fn-x" data-notice-close="' +
             esc(id) +
             '">关闭</button></div><div class="fill-notices-toast-body" data-toast-body="1">' +
-            line(n) +
+            line(n, { compact: true }) +
             "</div></div>"
           );
         })
@@ -472,7 +626,23 @@
     var head = activeTab + "|" + u + "|" + notices.length;
     var items = notices.map(function (n) {
       if (!n) return "";
-      return String(n.id || "") + ":" + (n.read ? "1" : "0") + ":" + (n.pinned ? "1" : "0") + ":" + String(n.kind || "");
+      return (
+        String(n.id || "") +
+        ":" +
+        (n.read ? "1" : "0") +
+        ":" +
+        (n.pinned ? "1" : "0") +
+        ":" +
+        String(n.kind || "") +
+        ":" +
+        String(n.stance || "") +
+        ":" +
+        String(n.ai_stage || "") +
+        ":" +
+        String(n.analysis_rev || "") +
+        ":" +
+        String(n.fold_count || "")
+      );
     }).join(",");
     return head + "|" + items;
   }
@@ -552,7 +722,11 @@
       })
       .then(function (data) {
         if (!data) return;
-        onSnapshot({ messages: data.notices || [], message_unread: data.unread || 0 });
+        onSnapshot({
+          messages: data.notices || [],
+          message_unread: data.unread || 0,
+          news_alerts: data.news_alerts,
+        });
       })
       .catch(function () {});
   }
@@ -626,14 +800,74 @@
         }
         return;
       }
-      var spkBtn = target.closest("[data-news-speak]");
+      var expBtn = target.closest("[data-news-expand]");
+      if (expBtn) {
+        event.stopPropagation();
+        var eid = expBtn.getAttribute("data-news-expand") || "";
+        var ekey = expBtn.getAttribute("data-news-key") || eid;
+        if (expandedNews[eid]) {
+          delete expandedNews[eid];
+          renderList(lastNotices);
+          return;
+        }
+        expandedNews[eid] = 1;
+        renderList(lastNotices);
+        if (!articleCache[ekey]) {
+          fetchNewsArticle(ekey, function () {
+            renderList(lastNotices);
+          });
+        }
+        return;
+      }
+      var aiBtn = target.closest("[data-news-ai]");
+      if (aiBtn) {
+        event.stopPropagation();
+        triggerNewsAiAnalyze(aiBtn.getAttribute("data-news-ai") || "", aiBtn);
+        return;
+      }
+      var spkBtn = target.closest("[data-news-speak-id], [data-news-speak]");
       if (spkBtn) {
         event.stopPropagation();
+        if (global.DeskAITts && typeof global.DeskAITts.isActiveBtn === "function" && global.DeskAITts.isActiveBtn(spkBtn) && global.DeskAITts.isPlaying()) {
+          global.DeskAITts.stop();
+          return;
+        }
+        var spkId = spkBtn.getAttribute("data-news-speak-id") || "";
+        var spkKey = spkBtn.getAttribute("data-news-key") || spkId;
+        var found = null;
+        for (var fi = 0; fi < lastNotices.length; fi++) {
+          if (lastNotices[fi] && String(lastNotices[fi].id || "") === spkId) {
+            found = lastNotices[fi];
+            break;
+          }
+        }
+        if (found) {
+          var speakNow = function (art) {
+            var fullTxt = art ? String(art.content_zh || art.content || "") : "";
+            var script = buildFullSpeechScript(found, fullTxt);
+            if (global.DeskNewsAlerts && typeof global.DeskNewsAlerts.speakFull === "function") {
+              global.DeskNewsAlerts.speakFull(script, spkBtn);
+            } else if (global.DeskAITts && typeof global.DeskAITts.speak === "function") {
+              global.DeskAITts.speak(script, { btn: spkBtn, provider: "auto", full: true, idleLabel: "🔈 朗读全文" });
+            }
+          };
+          if (articleCache[spkKey]) {
+            speakNow(articleCache[spkKey]);
+          } else if (found.has_full_content && global.fetch) {
+            spkBtn.textContent = "⏳ 拉取全文…";
+            fetchNewsArticle(spkKey, function (art) {
+              speakNow(art);
+            });
+          } else {
+            speakNow(null);
+          }
+          return;
+        }
         var spkTxt = spkBtn.getAttribute("data-news-speak") || "";
-        if (global.DeskNewsAlerts && typeof global.DeskNewsAlerts.speakText === "function") {
-          global.DeskNewsAlerts.speakText(spkTxt, spkBtn);
+        if (global.DeskNewsAlerts && typeof global.DeskNewsAlerts.speakFull === "function") {
+          global.DeskNewsAlerts.speakFull(spkTxt, spkBtn);
         } else if (global.DeskAITts && typeof global.DeskAITts.speak === "function") {
-          global.DeskAITts.speak(spkTxt, { btn: spkBtn, provider: "auto" });
+          global.DeskAITts.speak(spkTxt, { btn: spkBtn, provider: "auto", full: true, idleLabel: "🔈 朗读全文" });
         }
         return;
       }
@@ -709,7 +943,11 @@
       })
       .then(function (data) {
         if (!data) return;
-        onSnapshot({ messages: data.notices || [], message_unread: data.unread || 0 });
+        onSnapshot({
+          messages: data.notices || [],
+          message_unread: data.unread || 0,
+          news_alerts: data.news_alerts,
+        });
       })
       .catch(function () {});
   }

@@ -274,6 +274,68 @@ def register_core_aux_routes(
         """重要新闻的短文。只返回 JSON，并写入数据目录。不调用 webhook。"""
         return news.push(engine, force=bool(int(refresh)))
 
+    _news_analyze_inflight: set[str] = set()
+    _news_analyze_ts: list[float] = []
+
+    @app.get("/api/news/article")
+    def api_news_article(key: str = ""):
+        """严格只读：仅按服务端已收录 key 拉取单篇新闻完整正文与译文（拒绝任意外部 URL）。"""
+        from ibkr_engine.news.article import resolve_full_article
+
+        res = resolve_full_article(engine, news, key)
+        if res is None:
+            return JSONResponse({"ok": False, "error": "未找到该新闻条目"}, status_code=404)
+        return res
+
+    @app.post("/api/news/analyze")
+    async def api_news_analyze(request: Request):
+        """按需单条全文深度 AI 归因（面板同源鉴权 + 并发单飞去重 + 每分钟限流）。"""
+        import time as _time
+
+        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        if sec is not None:
+            return sec
+        body = await read_json_dict(request)
+        key = str((body or {}).get("key") or "").strip()
+        if not key:
+            return JSONResponse({"ok": False, "error": "缺少新闻标识"}, status_code=400)
+        now = _time.monotonic()
+        _news_analyze_ts[:] = [t for t in _news_analyze_ts if now - t < 60.0]
+        if len(_news_analyze_ts) >= 20:
+            return JSONResponse({"ok": False, "error": "AI 分析请求过于频繁，请稍后再试"}, status_code=429)
+        if key in _news_analyze_inflight:
+            return JSONResponse({"ok": False, "error": "该条新闻正在分析中"}, status_code=409)
+        _news_analyze_inflight.add(key)
+        _news_analyze_ts.append(now)
+        try:
+            from ibkr_engine.news.analyze import LlmAnalyzer
+            from ibkr_engine.news.article import resolve_full_article
+
+            art = resolve_full_article(engine, news, key)
+            if art is None:
+                return JSONResponse({"ok": False, "error": "未找到该新闻条目"}, status_code=404)
+            mon = getattr(engine, "news_monitor", None)
+            item = mon.find_item(key) if (mon is not None and hasattr(mon, "find_item")) else None
+            if item is None and hasattr(news, "find_item"):
+                item = news.find_item(key)
+            if item is None:
+                return JSONResponse({"ok": False, "error": "未找到该新闻条目"}, status_code=404)
+            analyzer = getattr(mon, "_analyzer", None) if mon is not None else getattr(news, "analyzer", None)
+            if not isinstance(analyzer, LlmAnalyzer):
+                analyzer = LlmAnalyzer(data_dir=engine.cfg.data_dir)
+            analysis = analyzer.analyze_single_item(item, full_text=str(art.get("content_zh") or art.get("content") or ""))
+            if mon is not None and hasattr(mon, "apply_item_analysis"):
+                mon.apply_item_analysis(key, analysis)
+            return {
+                "ok": True,
+                "key": key,
+                "analysis": analysis,
+                "content_zh": art.get("content_zh") or "",
+                "full_available": bool(art.get("full_available")),
+            }
+        finally:
+            _news_analyze_inflight.discard(key)
+
     @app.get("/api/fill-notices")
     def api_fill_notices() -> dict[str, object]:
         return engine.fill_notice_payload()

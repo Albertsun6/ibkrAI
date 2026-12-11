@@ -738,9 +738,10 @@ def register_ai_routes(
             return JSONResponse({"ok": False, "fallback": "browser", "error": "无可朗读文本"}, status_code=400)
         prov = str(body.get("provider") or "").strip().lower()
         allow_cloud = prov != "local-fast"
+        full_mode = bool(body.get("full"))
         from ibkr_engine.ai_tts import synthesize_female_tts
 
-        res = await synthesize_female_tts(raw_text, allow_cloud=allow_cloud)
+        res = await synthesize_female_tts(raw_text, allow_cloud=allow_cloud, full=full_mode)
         if not res.get("ok") or not res.get("audio"):
             return JSONResponse(
                 {

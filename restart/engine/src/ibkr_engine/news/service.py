@@ -13,7 +13,7 @@ from pathlib import Path
 from ibkr_engine.atomic_json import atomic_write_json
 from ibkr_engine.news.analyze import build_analyzer
 from ibkr_engine.news.fetch import SourceReport, default_fetch
-from ibkr_engine.news.items import NewsItem, merge_news
+from ibkr_engine.news.items import NewsItem, compute_item_key, merge_news
 from ibkr_engine.news.match import UniverseName, build_universe, match_items
 from ibkr_engine.news.push import format_news_push, write_news_push_cache
 from ibkr_engine.news.translate import NewsTranslator
@@ -45,8 +45,11 @@ def _clone(item: NewsItem) -> NewsItem:
         url=item.url,
         title_zh=item.title_zh,
         summary_zh=item.summary_zh,
+        content=item.content,
+        content_zh=item.content_zh,
         source_tier=item.source_tier,
         article_id=item.article_id,
+        provider_code=item.provider_code,
     )
 
 
@@ -55,7 +58,7 @@ class NewsService:
         self.data_dir = Path(data_dir)
         self._uses_default_fetcher = fetcher is None
         self.fetcher = fetcher or default_fetch
-        self.analyzer = analyzer or build_analyzer()
+        self.analyzer = analyzer or build_analyzer(self.data_dir)
         self.translator = translator if translator is not None else NewsTranslator(self.data_dir)
         self.ttl_sec = ttl_sec
         self._lock = threading.Lock()
@@ -145,6 +148,16 @@ class NewsService:
             )
         except Exception:
             log.debug("新闻磁盘缓存写入失败", exc_info=True)
+
+    def find_item(self, key: str) -> NewsItem | None:
+        needle = str(key or "").strip()
+        if not needle:
+            return None
+        with self._lock:
+            for it in self._cache_items:
+                if compute_item_key(it) == needle:
+                    return it
+        return None
 
     def clear_memory(self) -> None:
         """退出登录时丢掉新闻缓存。下次打开再取。"""

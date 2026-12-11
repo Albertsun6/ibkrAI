@@ -38,6 +38,7 @@ ALLOWED_EDGE_TTS_VOICES = frozenset(
     }
 )
 MAX_TTS_CHARS = 360
+MAX_FULL_TTS_CHUNK_CHARS = 900
 _CACHE_MAX_ITEMS = 48
 _CACHE_MAX_ITEM_BYTES = 1_500_000
 _TTS_CACHE: OrderedDict[tuple[str, str], tuple[bytes, str, str, str]] = OrderedDict()
@@ -53,7 +54,9 @@ _URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _DOLLAR_NUM_RE = re.compile(r"\$(\d+(?:\.\d+)?)")
 _ORDER_INJECT_RE = re.compile(
-    r"(?:请|立即|马上|务必|建议|自动)?(?:买入|卖出|做多|做空|平仓|清仓|满仓|下单|报单|撤单|改单|执行指令|提交订单|buy\s+now|sell\s+now|place\s+order|flatten)",
+    r"(?:(?:请|立即|马上|务必|建议|自动|赶快|切记)+\s*(?:满仓|半仓|重仓|市价|限价|全部|立刻|马上)*\s*(?:买入|卖出|做多|做空|平仓|清仓|下单|报单|撤单|改单|执行指令|提交订单)+"
+    r"|执行指令|提交订单"
+    r"|\b(?:buy\s+now|sell\s+now|place\s+order|flatten\s+all|close\s+position\s+now)\b)",
     re.IGNORECASE,
 )
 
@@ -73,20 +76,21 @@ def resolve_edge_tts_voice() -> str:
     return DEFAULT_EDGE_TTS_VOICE
 
 
-def format_spoken_brief(raw_text: str, *, max_chars: int = 180) -> str:
-    """将新闻或提示文案润色为顺口自然的中文财经播报稿，过滤 URL、HTML 与伪装交易指令。"""
+def format_spoken_brief(raw_text: str, *, max_chars: int = 180, full: bool = False) -> str:
+    """将新闻或提示文案润色为顺口自然的中文财经播报稿，过滤 URL、HTML 与祈使交易指令（保留客观报道原意）。"""
     text = str(raw_text or "")
     text = _HTML_TAG_RE.sub(" ", text)
     text = _URL_RE.sub("", text)
     text = _ORDER_INJECT_RE.sub("", text)
     text = _DOLLAR_NUM_RE.sub(r"\1美元", text)
     text = text.replace(" · ", "，").replace("·", "，").replace(" | ", "，").replace("|", "，")
-    text = clean_tts_text(text, max_chars=max(20, min(int(max_chars or 180), MAX_TTS_CHARS)))
+    limit = MAX_FULL_TTS_CHUNK_CHARS if full else MAX_TTS_CHARS
+    text = clean_tts_text(text, max_chars=max(20, min(int(max_chars or limit), limit)), full=full)
     return text.strip(" ，,;；")
 
 
-def clean_tts_text(raw_md: str, *, max_chars: int = MAX_TTS_CHARS) -> str:
-    """将 Markdown 回复精简为自然流畅的口语播报摘要。"""
+def clean_tts_text(raw_md: str, *, max_chars: int = MAX_TTS_CHARS, full: bool = False) -> str:
+    """将 Markdown 回复精简为自然流畅的口语播报稿；full=True 时不截断 3 句，支持长文完整分段朗读。"""
     clean = str(raw_md or "")
     clean = _CODE_FENCE_RE.sub("", clean)
     clean = _INLINE_CODE_RE.sub(lambda m: m.group(0).strip("`"), clean)
@@ -96,6 +100,9 @@ def clean_tts_text(raw_md: str, *, max_chars: int = MAX_TTS_CHARS) -> str:
     clean = _SPACE_RE.sub(" ", clean).strip()
     if not clean:
         return ""
+    if full:
+        cap = max(20, min(int(max_chars or MAX_FULL_TTS_CHUNK_CHARS), MAX_FULL_TTS_CHUNK_CHARS))
+        return clean[:cap].strip()
     sentences = [s.strip() for s in _SENT_SPLIT_RE.split(clean) if s.strip()]
     picked = "".join(sentences[:3]).strip() if sentences else clean
     cap = max(20, min(int(max_chars or MAX_TTS_CHARS), MAX_TTS_CHARS))
@@ -279,9 +286,14 @@ async def synthesize_female_tts(
     *,
     allow_cloud: bool = True,
     voice: str = DEFAULT_GEMINI_TTS_VOICE,
+    full: bool = False,
 ) -> dict[str, Any]:
     """合成自然女声语音：首选 Gemini Aoede，回退 edge-tts 晓晓；纯离线模式交由浏览器兜底。"""
-    clean = clean_tts_text(raw_text)
+    clean = clean_tts_text(
+        raw_text,
+        max_chars=MAX_FULL_TTS_CHUNK_CHARS if full else MAX_TTS_CHARS,
+        full=full,
+    )
     if not clean:
         return {"ok": False, "fallback": "browser", "error": "无可朗读文本"}
     if not allow_cloud:

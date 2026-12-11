@@ -8,21 +8,33 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+import hashlib
 import json
 import logging
 import os
+from pathlib import Path
 import re
+import threading
 import time
 from typing import Any
 
 import httpx
 
+from ibkr_engine.atomic_json import atomic_write_json, read_json_safe
+from ibkr_engine.news.fetch import _fixture_mode
 from ibkr_engine.news.items import NewsItem
 from ibkr_engine.secrets import resolve_secret
 
 log = logging.getLogger("ibkr_engine.news")
 
-_LLM_MEMO_MAX = 512
+_LLM_MEMO_MAX = 300
+AI_ANALYSIS_CACHE_FILE = "news_ai_analysis.json"
+GEMINI_NEWS_MODELS: tuple[str, ...] = ("gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash")
+
+# 单一真源：后端兼容字段 stance_zh（利好/利空/中性）与展示/播报字段 stance_label（利多/利空/中性）1:1 严格映射
+STANCE_TO_ZH: dict[str, str] = {"bullish": "利好", "bearish": "利空", "neutral": "中性"}
+STANCE_TO_LABEL: dict[str, str] = {"bullish": "利多", "bearish": "利空", "neutral": "中性"}
+_TIER_RANK: dict[str, int] = {"B": 0, "A": 1, "S": 2}
 
 _BULL = (
     "beats",
@@ -58,6 +70,9 @@ _BEAR = (
     "downgraded",
     "cuts guidance",
     "cut guidance",
+    "骤降",
+    "重挫",
+    "闪崩",
     "lawsuit",
     "bankruptcy",
     "recall",
@@ -216,10 +231,14 @@ def _stance(text: str) -> tuple[str, str]:
     bull = _hit(text, _BULL)
     bear = _hit(text, _BEAR)
     if bull and not bear:
-        return "bullish", "利好"
+        return "bullish", STANCE_TO_ZH["bullish"]
     if bear and not bull:
-        return "bearish", "利空"
-    return "neutral", "中性"
+        return "bearish", STANCE_TO_ZH["bearish"]
+    return "neutral", STANCE_TO_ZH["neutral"]
+
+
+def stance_label_for(stance: str) -> str:
+    return STANCE_TO_LABEL.get(str(stance or "").strip().lower(), "中性")
 
 
 def _symbols(item: NewsItem) -> list[str]:
@@ -242,45 +261,106 @@ def _is_macro_topic(text: str) -> bool:
     return _hit(text, _MACRO_ENTITY)
 
 
-def _spoken_brief(item: NewsItem, *, tier: str, dim: str, stance_zh: str, symbols: list[str]) -> str:
+def _strip_imperative_orders(text: str) -> str:
+    from ibkr_engine.ai_tts import _ORDER_INJECT_RE
+
+    return _ORDER_INJECT_RE.sub("", str(text or "")).strip()
+
+
+def _quick_spoken_brief(item: NewsItem, *, tier: str, dim: str, stance_label: str, symbols: list[str]) -> str:
+    """T+0 首跳极速简明快播稿（<=110字），保障盯盘毫秒级实效。"""
     headline = str(item.title_zh or item.title or "").strip()
     if dim == "macro":
-        prefix = f"突发宏观{stance_zh}" if stance_zh in {"利好", "利空"} else "突发宏观预警"
+        prefix = f"突发宏观{stance_label}" if stance_label in {"利多", "利空"} else "突发宏观快讯"
     elif dim == "open_order":
         sym_txt = "、".join(symbols[:2]) or "挂单标的"
-        prefix = f"挂单标的{sym_txt}{stance_zh}" if stance_zh in {"利好", "利空"} else f"挂单标的{sym_txt}突发"
+        prefix = f"挂单标的{sym_txt}{stance_label}" if stance_label in {"利多", "利空"} else f"挂单标的{sym_txt}快讯"
     elif dim == "position":
         sym_txt = "、".join(symbols[:2]) or "持仓标的"
-        prefix = f"持仓{sym_txt}{stance_zh}" if stance_zh in {"利好", "利空"} else f"持仓{sym_txt}突发"
+        prefix = f"持仓{sym_txt}{stance_label}" if stance_label in {"利多", "利空"} else f"持仓{sym_txt}快讯"
     elif dim == "chain":
         sym_txt = "、".join(symbols[:2]) or "产业链"
-        prefix = f"产业链{sym_txt}{stance_zh}" if stance_zh in {"利好", "利空"} else f"产业链{sym_txt}动态"
+        prefix = f"产业链{sym_txt}{stance_label}" if stance_label in {"利多", "利空"} else f"产业链{sym_txt}动态"
     else:
         sym_txt = "、".join(symbols[:2]) or "市场"
-        prefix = f"{sym_txt}{stance_zh}" if stance_zh in {"利好", "利空"} else f"{sym_txt}动态"
+        prefix = f"{sym_txt}{stance_label}" if stance_label in {"利多", "利空"} else f"{sym_txt}快讯"
     from ibkr_engine.ai_tts import format_spoken_brief
 
-    return format_spoken_brief(f"{prefix}：{headline}", max_chars=96)
+    return format_spoken_brief(f"{prefix}：{headline}", max_chars=110)
 
 
-def _conclusion(symbols: list[str], stance: str, *, dim: str = "general") -> str:
+def _ai_followup_brief(*, dim: str, stance_label: str, symbols: list[str], reason: str) -> str:
+    """T+1~3s AI 归因完成后的专属追加播报稿（不重复读标题，直接补充多空定性与理由）。"""
+    clean_reason = _strip_imperative_orders(reason)
+    if not clean_reason:
+        return ""
+    if dim == "macro":
+        subj = "宏观事件"
+    else:
+        subj = "、".join(symbols[:2]) or "该事件"
+    from ibkr_engine.ai_tts import format_spoken_brief
+
+    return format_spoken_brief(f"AI解读补充：{subj}判定{stance_label}。理由：{clean_reason}", max_chars=260, full=True)
+
+
+def _spoken_brief(
+    item: NewsItem,
+    *,
+    tier: str,
+    dim: str,
+    stance_zh: str,
+    symbols: list[str],
+    reason: str = "",
+) -> str:
+    stance_label = "利多" if stance_zh in {"利好", "利多"} else ("利空" if stance_zh == "利空" else "中性")
+    quick = _quick_spoken_brief(item, tier=tier, dim=dim, stance_label=stance_label, symbols=symbols)
+    clean_reason = _strip_imperative_orders(reason)
+    if not clean_reason:
+        return quick
+    from ibkr_engine.ai_tts import format_spoken_brief
+
+    return format_spoken_brief(f"{quick}。判断理由：{clean_reason}", max_chars=260, full=True)
+
+
+def _rule_reason(text: str, symbols: list[str], stance: str, *, dim: str = "general") -> str:
+    low = text.lower()
+    names = "、".join(symbols[:3])
+    prefix = f"{names}：" if names and dim != "macro" else ""
     if dim == "macro":
         if stance == "bullish":
-            return "宏观重磅偏多：关注大盘风险偏好与股指快速波动。"
+            return "宏观数据或政策信号偏鸽/提振风险偏好，短期有助于缓和利率与估值压力。"
         if stance == "bearish":
-            return "宏观重磅承压：注意大盘系统性波动与持仓敞口风险。"
-        return "宏观重磅事件：关注盘面与股指即时反应。"
-    names = "、".join(symbols) or "相关标的"
+            return "宏观通胀、利率或政策冲击偏紧/承压，短期易引发大盘与高估值板块波动放大。"
+        if _hit(low, ("sofr", "利率", "收益率", "联邦基金", "fed", "fomc", "powell", "美联储")):
+            return "涉及美联储利率或美元流动性指标变化，暂未见单边超预期方向，需跟踪美债收益率与股指即时反应。"
+        if _hit(low, ("cpi", "pce", "通胀", "非农", "payroll", "gdp", "关税", "tariff")):
+            return "涉及宏观通胀、就业或贸易政策披露，当前多空信号尚未单边明朗，维持中性观察。"
+        return "属宏观事件常规进展披露，暂未触发单边流动性或盈利预期冲击，维持中性判断。"
     if stance == "bullish":
-        return f"{names}：标题或摘要里有超预期、上调一类表述。"
+        if _hit(low, ("beat", "beats", "tops estimates", "超预期", "record revenue", "创新高")):
+            return f"{prefix}财报业绩或营收指引超预期，强化盈利增长确定性，对估值形成正向催化。"
+        if _hit(low, ("upgrade", "upgraded", "raises guidance", "上调")):
+            return f"{prefix}获机构评级上调或公司上调业绩指引，提升市场基本面预期。"
+        return f"{prefix}出现积极经营或市场催化信号，短期提振标的预期与资金关注度。"
     if stance == "bearish":
-        return f"{names}：标题或摘要里有下调、不及预期一类表述。"
-    return f"{names}：标题和摘要里没有明确的利好或利空字样。"
+        if _hit(low, ("miss", "misses", "downgrade", "downgraded", "cuts guidance", "下调", "不及预期")):
+            return f"{prefix}面临机构评级/指引下调或业绩不及预期，短期对盈利预期与估值形成压制。"
+        if _hit(low, ("recall", "lawsuit", "probe", "sec ", "export", "管制", "调查", "诉讼", "召回", "关税")):
+            return f"{prefix}涉及监管调查、出口限制或合规风险事件，短期放大经营不确定性与风险溢价。"
+        return f"{prefix}出现业绩或外部环境承压信号，短期可能压制市场风险偏好（涉及预期下调风险）。"
+    if _hit(low, ("merger", "acquire", "acquisition", "合并", "收购", "取消")):
+        return f"{prefix}属资本运作或并购架构变动消息，短期多空影响相互抵消，维持中性并可点击 AI 解读结合全文深析。"
+    return f"{prefix}属常规经营或市场资讯披露，未见业绩指引、评级或监管实质冲击，暂维持中性判断。"
 
 
-def rule_analysis(item: NewsItem, *, via: str = "rule") -> dict:
-    text = f"{item.title}\n{item.summary}"
+def _conclusion(symbols: list[str], stance: str, *, dim: str = "general", text: str = "") -> str:
+    return _rule_reason(text, symbols, stance, dim=dim)
+
+
+def rule_analysis(item: NewsItem, *, via: str = "rule", ai_stage: str = "done") -> dict:
+    text = f"{item.title}\n{item.summary}\n{item.title_zh}\n{item.summary_zh}"
     stance, stance_zh = _stance(text)
+    stance_label = stance_label_for(stance)
     symbols = _symbols(item)
     held = _held(item)
     has_order = _open_order(item)
@@ -311,15 +391,21 @@ def rule_analysis(item: NewsItem, *, via: str = "rule") -> dict:
         dim = "position" if held else ("open_order" if has_order else ("watch" if has_watch else ("chain" if has_chain else "general")))
 
     important = bool(tier == "S")
+    reason = _rule_reason(text, symbols, stance, dim=dim)
     return {
         "stance": stance,
         "stance_zh": stance_zh,
+        "stance_label": stance_label,
         "symbols": symbols,
-        "conclusion": _conclusion(symbols, stance, dim=dim),
+        "reason": reason,
+        "conclusion": reason,
         "important": important,
         "severity_tier": tier,
         "dimension": dim,
-        "spoken_brief": _spoken_brief(item, tier=tier, dim=dim, stance_zh=stance_zh, symbols=symbols),
+        "quick_spoken_brief": _quick_spoken_brief(item, tier=tier, dim=dim, stance_label=stance_label, symbols=symbols),
+        "spoken_brief": _spoken_brief(item, tier=tier, dim=dim, stance_zh=stance_zh, symbols=symbols, reason=reason),
+        "ai_followup_brief": "",
+        "ai_stage": ai_stage,
         "via": via,
     }
 
@@ -365,6 +451,17 @@ class StubAnalyzer:
             }
 
 
+def news_gemini_api_key() -> str:
+    """解析本机 Gemini API Key（fixture 模式关闭；走 secrets.resolve_secret 确保 pytest 隔离）。"""
+    if _fixture_mode():
+        return ""
+    for env_name in ("IBKR_ENGINE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        val = (os.environ.get(env_name) or "").strip()
+        if val:
+            return val
+    return resolve_secret("IBKR_ENGINE_GEMINI_API_KEY", "gemini-api-key")
+
+
 def llm_api_key() -> str:
     return resolve_secret("IBKR_ENGINE_NEWS_LLM_API_KEY", "news-llm-api-key")
 
@@ -390,162 +487,358 @@ def _parse_array(text: str) -> list:
 
 def _normalize_stance(raw: object) -> tuple[str, str]:
     text = str(raw or "").strip().lower()
-    if text in {"bullish", "利好"}:
-        return "bullish", "利好"
+    if text in {"bullish", "利好", "利多"}:
+        return "bullish", STANCE_TO_ZH["bullish"]
     if text in {"bearish", "利空"}:
-        return "bearish", "利空"
-    return "neutral", "中性"
+        return "bearish", STANCE_TO_ZH["bearish"]
+    return "neutral", STANCE_TO_ZH["neutral"]
+
+
+def _content_digest(item: NewsItem, extra_text: str = "") -> str:
+    body = f"{item.title}\n{item.summary}\n{item.content[:2400]}\n{extra_text[:2400]}"
+    return hashlib.sha256(body.encode("utf-8", errors="ignore")).hexdigest()[:16]
+
+
+def _clamp_tier(candidate_tier: str, rule_tier: str) -> str:
+    if _TIER_RANK.get(candidate_tier, 0) > _TIER_RANK.get(rule_tier, 0):
+        return rule_tier
+    return candidate_tier
 
 
 class LlmAnalyzer:
-    """OpenAI 兼容 ``/chat/completions``。密钥不进日志。失败时用规则。"""
+    """自适应 AI 归因分析器：支持显式 OpenAI 兼容接口或自动复用本机 Gemini Key（失败优雅回退规则）。"""
 
     name = "llm"
 
-    def __init__(self, fallback: RuleAnalyzer | None = None, client: Any = None) -> None:
+    def __init__(
+        self,
+        fallback: RuleAnalyzer | None = None,
+        client: Any = None,
+        data_dir: Path | str | None = None,
+    ) -> None:
         self.fallback = fallback or RuleAnalyzer()
         self._client = client
-        self._memo: OrderedDict[tuple, dict] = OrderedDict()
+        self._data_dir = Path(data_dir) if data_dir is not None else None
+        self._lock = threading.Lock()
+        self._memo: OrderedDict[str, dict] = OrderedDict()
         self._down_until = 0.0
+        self._load_disk_cache()
+
+    def _cache_path(self) -> Path | None:
+        if self._data_dir is None:
+            return None
+        return self._data_dir / AI_ANALYSIS_CACHE_FILE
+
+    def _load_disk_cache(self) -> None:
+        path = self._cache_path()
+        if path is None:
+            return
+        raw = read_json_safe(path, {})
+        if not isinstance(raw, dict):
+            return
+        for k, v in raw.items():
+            if isinstance(v, dict) and v.get("stance"):
+                self._memo[str(k)] = dict(v)
+        while len(self._memo) > _LLM_MEMO_MAX:
+            self._memo.popitem(last=False)
+
+    def _save_disk_cache(self) -> None:
+        path = self._cache_path()
+        if path is None:
+            return
+        with self._lock:
+            snap = dict(self._memo)
+        try:
+            atomic_write_json(path, snap)
+        except Exception:
+            log.debug("新闻 AI 分析缓存写盘失败", exc_info=True)
+
+    def _provider(self) -> tuple[str, str, str, str]:
+        """返回 (provider_kind, api_key, base_url, model_name)。"""
+        key, base, model = llm_settings()
+        if key and base.lower().startswith("https://") and model:
+            return ("openai", key, base, model)
+        gem_key = news_gemini_api_key()
+        if gem_key:
+            gem_model = (os.environ.get("IBKR_ENGINE_NEWS_GEMINI_MODEL") or GEMINI_NEWS_MODELS[0]).strip()
+            return ("gemini", gem_key, "", gem_model or GEMINI_NEWS_MODELS[0])
+        return ("", "", "", "")
+
+    def is_ai_ready(self) -> bool:
+        if time.monotonic() < self._down_until:
+            return False
+        prov, _k, _b, _m = self._provider()
+        return bool(prov)
+
+    def _is_candidate(self, item: NewsItem) -> bool:
+        text = f"{item.title}\n{item.summary}\n{item.title_zh}\n{item.summary_zh}"
+        return bool(item.relevant or _is_macro_topic(text))
+
+    def _cache_key(self, item: NewsItem, model: str, extra_text: str = "") -> str:
+        ident = (item.url or "").strip() or (item.title or "").strip()
+        syms = ",".join(str(row.get("symbol") or "") for row in item.matches)
+        buckets = ",".join(item.buckets)
+        digest = _content_digest(item, extra_text=extra_text)
+        return hashlib.sha256(f"{ident}|{syms}|{buckets}|{digest}|{model}".encode("utf-8", errors="ignore")).hexdigest()[:28]
+
+    def annotate_fast(self, items: list[NewsItem]) -> list[NewsItem]:
+        """T+0 零网络快路径：命中缓存直接回填，未命中先用规则秒出结果并标 ai_stage='pending'，返回待后台 AI 富化列表。"""
+        prov, _k, _b, model = self._provider()
+        ai_on = bool(prov) and time.monotonic() >= self._down_until
+        pending: list[NewsItem] = []
+        for item in items:
+            if not self._is_candidate(item):
+                item.analysis = None
+                continue
+            if ai_on:
+                ckey = self._cache_key(item, model)
+                with self._lock:
+                    cached = self._memo.get(ckey)
+                    if cached is not None:
+                        self._memo.move_to_end(ckey)
+                if cached is not None:
+                    item.analysis = dict(cached)
+                    continue
+                item.analysis = rule_analysis(item, ai_stage="pending")
+                pending.append(item)
+            else:
+                item.analysis = rule_analysis(item, ai_stage="done")
+        # 优先富化 S 级、A 级与规则判中性的歧义条目
+        pending.sort(
+            key=lambda it: (
+                -_TIER_RANK.get(str((it.analysis or {}).get("severity_tier") or "B"), 0),
+                0 if (it.analysis or {}).get("stance") == "neutral" else 1,
+            )
+        )
+        return pending
+
+    def enrich_batch(self, items: list[NewsItem], *, max_items: int = 8) -> list[NewsItem]:
+        """后台异步批量 AI 归因：只更新传入条目并返回成功升级为 AI 结论的条目列表。"""
+        if not items:
+            return []
+        if time.monotonic() < self._down_until:
+            for it in items:
+                if isinstance(it.analysis, dict):
+                    it.analysis["ai_stage"] = "done"
+            return []
+        prov, key, base, model = self._provider()
+        if not prov:
+            for it in items:
+                if isinstance(it.analysis, dict):
+                    it.analysis["ai_stage"] = "done"
+            return []
+        batch = items[:max_items]
+        try:
+            self._fill(batch, provider=prov, key=key, base=base, model=model)
+            self._save_disk_cache()
+            return [it for it in batch if isinstance(it.analysis, dict) and it.analysis.get("via") == "llm"]
+        except Exception:
+            log.exception("新闻 AI 模型调用失败，退回本地规则")
+            self._down_until = time.monotonic() + 120
+            for it in batch:
+                it.analysis = rule_analysis(it, ai_stage="done")
+            return []
+
+    def analyze_single_item(self, item: NewsItem, *, full_text: str = "") -> dict:
+        """按需单条全文深度 AI 归因（供 POST /api/news/analyze 调用）。"""
+        prov, key, base, model = self._provider()
+        if not prov or time.monotonic() < self._down_until:
+            item.analysis = rule_analysis(item, ai_stage="done")
+            return dict(item.analysis)
+        ckey = self._cache_key(item, model, extra_text=full_text)
+        with self._lock:
+            cached = self._memo.get(ckey)
+        if cached is not None:
+            item.analysis = dict(cached)
+            return dict(cached)
+        try:
+            self._fill([item], provider=prov, key=key, base=base, model=model, full_text_map={0: full_text})
+            self._save_disk_cache()
+        except Exception:
+            log.exception("单条新闻 AI 深度分析失败，退回规则")
+            self._down_until = time.monotonic() + 120
+            item.analysis = rule_analysis(item, ai_stage="done")
+        return dict(item.analysis or rule_analysis(item, ai_stage="done"))
 
     def annotate(self, items: list[NewsItem]) -> None:
-        relevant = [item for item in items if item.relevant]
-        for item in items:
-            if not item.relevant:
-                item.analysis = None
-        if not relevant:
-            return
-        if time.monotonic() < self._down_until:
-            self.fallback.annotate(items)
-            return
-        key, base, model = llm_settings()
-        if not key or not base.lower().startswith("https://") or not model:
-            self.fallback.annotate(items)
-            return
-        pending: list[NewsItem] = []
-        for item in relevant:
-            cached = self._memo.get(self._key(item))
-            if cached is not None:
-                item.analysis = dict(cached)
-            else:
-                pending.append(item)
+        """同步全量分析（保留与既有 /api/news 与单测的完全兼容）。"""
+        pending = self.annotate_fast(items)
         if not pending:
             return
         head, tail = pending[:12], pending[12:]
         for item in tail:
-            item.analysis = rule_analysis(item)
-        try:
-            self._fill(head, key=key, base=base, model=model)
-        except Exception:
-            log.exception("新闻模型调用失败，改用规则")
-            self._down_until = time.monotonic() + 180
-            for item in head:
-                item.analysis = rule_analysis(item)
+            item.analysis = rule_analysis(item, ai_stage="done")
+        self.enrich_batch(head, max_items=12)
 
-    def _key(self, item: NewsItem) -> tuple:
-        symbols = tuple(str(row.get("symbol") or "") for row in item.matches)
-        return (item.url or item.title, symbols, tuple(item.buckets))
-
-    def _fill(self, items: list[NewsItem], *, key: str, base: str, model: str) -> None:
-        if not items:
-            return
-        payload = []
-        allowed: dict[int, set[str]] = {}
-        for index, item in enumerate(items):
-            symbols = _symbols(item)
-            allowed[index] = set(symbols)
-            payload.append(
-                {
-                    "id": index,
-                    "title": item.title,
-                    "summary": item.summary[:400],
-                    "symbols": symbols,
-                    "buckets": list(item.buckets),
-                }
-            )
+    def _call_openai(self, *, key: str, base: str, model: str, sys_prompt: str, user_prompt: str) -> str:
         body = {
             "model": model,
             "temperature": 0,
             "messages": [
-                {
-                    "role": "system",
-                    "content": "你只做新闻归因。不写买卖指令，不写应买应卖。只输出 JSON 数组。",
-                },
-                {
-                    "role": "user",
-                    "content": (
-                        "对每条输出一个对象，字段：id、stance（bullish、bearish 或 neutral）、"
-                        "symbols（只能从该条 symbols 里选）、conclusion（必须是简体中文，不要英文）、"
-                        "important（布尔；持仓相关且非中性时为 true）。\n"
-                        + json.dumps(payload, ensure_ascii=False)
-                    ),
-                },
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": user_prompt},
             ],
         }
         url = base + "/chat/completions"
+        headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
         if self._client is not None:
-            response = self._client.post(
-                url,
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json=body,
-                timeout=12.0,
-            )
+            response = self._client.post(url, headers=headers, json=body, timeout=12.0)
         else:
             with httpx.Client(timeout=12.0) as client:
-                response = client.post(
-                    url,
-                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                    json=body,
-                )
+                response = client.post(url, headers=headers, json=body)
         response.raise_for_status()
         data = response.json()
-        content = ""
         choices = data.get("choices") if isinstance(data, dict) else None
-        if isinstance(choices, list) and choices:
-            message = choices[0].get("message") if isinstance(choices[0], dict) else None
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+            message = choices[0].get("message")
             if isinstance(message, dict):
-                content = str(message.get("content") or "")
+                return str(message.get("content") or "")
+        return ""
+
+    def _call_gemini(self, *, key: str, model: str, sys_prompt: str, user_prompt: str) -> str:
+        """调用 Google Gemini generateContent（严禁传废弃 temperature 参数，支持代理与模型降级）。"""
+        from ibkr_engine.gemini_live import _resolve_external_proxy
+
+        models = [model] + [m for m in GEMINI_NEWS_MODELS if m != model]
+        req_body: dict[str, Any] = {
+            "systemInstruction": {"parts": [{"text": sys_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json"},
+        }
+        proxy_url = _resolve_external_proxy()
+        client_kw: dict[str, Any] = {"timeout": 6.5}
+        if proxy_url:
+            client_kw["proxy"] = proxy_url
+        last_exc: Exception | None = None
+        for cand in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand}:generateContent"
+            headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
+            try:
+                if self._client is not None:
+                    response = self._client.post(url, headers=headers, json=req_body, timeout=6.5)
+                else:
+                    with httpx.Client(**client_kw) as client:
+                        response = client.post(url, headers=headers, json=req_body)
+                if getattr(response, "status_code", 200) in {404, 429, 503} and cand != models[-1]:
+                    continue
+                response.raise_for_status()
+                data = response.json()
+                cands = data.get("candidates") if isinstance(data, dict) else None
+                if isinstance(cands, list) and cands and isinstance(cands[0], dict):
+                    parts = ((cands[0].get("content") or {}).get("parts")) or []
+                    texts = [str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("text") and not p.get("thought")]
+                    if texts:
+                        return "".join(texts)
+            except Exception as exc:
+                last_exc = exc
+                continue
+        if last_exc is not None:
+            raise last_exc
+        raise ValueError("empty gemini response")
+
+    def _fill(
+        self,
+        items: list[NewsItem],
+        *,
+        provider: str,
+        key: str,
+        base: str,
+        model: str,
+        full_text_map: dict[int, str] | None = None,
+    ) -> None:
+        if not items:
+            return
+        payload = []
+        allowed: dict[int, set[str]] = {}
+        ft_map = full_text_map or {}
+        for index, item in enumerate(items):
+            symbols = _symbols(item)
+            allowed[index] = set(symbols)
+            body_text = ft_map.get(index) or item.content_zh or item.content or item.summary_zh or item.summary
+            payload.append(
+                {
+                    "id": index,
+                    "title": item.title_zh or item.title,
+                    "summary": (item.summary_zh or item.summary)[:400],
+                    "content": body_text[:1800],
+                    "symbols": symbols,
+                    "buckets": list(item.buckets),
+                }
+            )
+        sys_prompt = "你是美股与宏观财经新闻归因分析师。严格只做客观归因与多空定性，严禁写任何买卖指令、仓位或操作要求。只输出合法 JSON 数组。"
+        user_prompt = (
+            "对每条新闻输出一个 JSON 对象，字段包括："
+            "id（整数）、stance（只能是 bullish、bearish 或 neutral）、"
+            "symbols（只能从该条 symbols 里选）、"
+            "reason（必须是 1~2 句精炼简体中文，说明具体的业绩/利率/流动性/基本面传导理由，禁止英文与买卖指令）、"
+            "summary_zh（可选，1~2 句简体中文核心摘要）、"
+            "important（布尔；持仓/挂单相关且非中性或重大宏观冲击时为 true）。\n"
+            + json.dumps(payload, ensure_ascii=False)
+        )
+        if provider == "openai":
+            content = self._call_openai(key=key, base=base, model=model, sys_prompt=sys_prompt, user_prompt=user_prompt)
+        else:
+            content = self._call_gemini(key=key, model=model, sys_prompt=sys_prompt, user_prompt=user_prompt)
+
         rows = _parse_array(content)
         by_id: dict[int, dict] = {}
         for row in rows:
             if isinstance(row, dict) and isinstance(row.get("id"), int):
                 by_id[row["id"]] = row
         for index, item in enumerate(items):
-            base_rule = rule_analysis(item)
+            base_rule = rule_analysis(item, ai_stage="done")
             row = by_id.get(index)
             if row is None:
                 item.analysis = base_rule
                 continue
             stance, stance_zh = _normalize_stance(row.get("stance"))
+            stance_label = stance_label_for(stance)
             symbols = [sym for sym in _as_symbols(row.get("symbols")) if sym in allowed[index]]
             if not symbols:
                 symbols = _symbols(item)
-            # 防 Prompt Injection：LLM 只能解释或降级，绝不可越权将分级升超过本地规则上限
+            # 防 Prompt Injection：AI 合并后强制把等级压回 <= 本地规则上限
             base_tier = str(base_rule.get("severity_tier") or "B")
             tier = base_tier
             if base_tier == "S" and not row.get("important") and stance == "neutral":
                 tier = "A"
+            tier = _clamp_tier(tier, base_tier)
             important = bool(tier == "S") or (_held(item) and stance != "neutral")
-            conclusion = _one_line(row.get("conclusion"))
-            if not re.search(r"[\u4e00-\u9fff]", conclusion):
-                conclusion = _conclusion(symbols, stance, dim=str(base_rule.get("dimension") or "general"))
+            raw_reason = _one_line(row.get("reason") or row.get("conclusion"))
+            reason = _strip_imperative_orders(raw_reason)
+            if not re.search(r"[\u4e00-\u9fff]", reason):
+                reason = _conclusion(
+                    symbols,
+                    stance,
+                    dim=str(base_rule.get("dimension") or "general"),
+                    text=f"{item.title}\n{item.summary}",
+                )
+            ai_sum = _one_line(row.get("summary_zh"))
+            if ai_sum and re.search(r"[\u4e00-\u9fff]", ai_sum) and not item.summary_zh:
+                item.summary_zh = ai_sum[:400]
+            dim = str(base_rule.get("dimension") or "general")
             analysis = {
                 "stance": stance,
                 "stance_zh": stance_zh,
+                "stance_label": stance_label,
                 "symbols": symbols,
-                "conclusion": conclusion,
+                "reason": reason,
+                "conclusion": reason,
                 "important": important,
                 "severity_tier": tier,
-                "dimension": str(base_rule.get("dimension") or "general"),
-                "spoken_brief": str(base_rule.get("spoken_brief") or ""),
+                "dimension": dim,
+                "quick_spoken_brief": _quick_spoken_brief(item, tier=tier, dim=dim, stance_label=stance_label, symbols=symbols),
+                "spoken_brief": _spoken_brief(item, tier=tier, dim=dim, stance_zh=stance_zh, symbols=symbols, reason=reason),
+                "ai_followup_brief": _ai_followup_brief(dim=dim, stance_label=stance_label, symbols=symbols, reason=reason),
+                "ai_stage": "done",
                 "via": "llm",
             }
             item.analysis = analysis
-            mkey = self._key(item)
-            self._memo[mkey] = dict(analysis)
-            self._memo.move_to_end(mkey)
-            while len(self._memo) > _LLM_MEMO_MAX:
-                self._memo.popitem(last=False)
+            ckey = self._cache_key(item, model, extra_text=ft_map.get(index, ""))
+            with self._lock:
+                self._memo[ckey] = dict(analysis)
+                self._memo.move_to_end(ckey)
+                while len(self._memo) > _LLM_MEMO_MAX:
+                    self._memo.popitem(last=False)
 
 
 def _as_symbols(raw: object) -> list[str]:
@@ -561,16 +854,18 @@ def _as_symbols(raw: object) -> list[str]:
 
 def _one_line(raw: object) -> str:
     text = re.sub(r"\s+", " ", str(raw or "")).strip()
-    return text[:180]
+    return text[:220]
 
 
-def build_analyzer() -> object:
+def build_analyzer(data_dir: Path | str | None = None) -> object:
     mode = (os.environ.get("IBKR_ENGINE_NEWS_ANALYZER") or "").strip().lower()
     enabled = (os.environ.get("IBKR_ENGINE_NEWS_LLM") or "").strip().lower()
-    if not mode and enabled in {"1", "true", "yes", "on"}:
-        mode = "llm"
     if mode == "stub":
         return StubAnalyzer()
-    if mode == "llm":
-        return LlmAnalyzer()
+    if mode == "rule" or enabled in {"0", "false", "no", "off"}:
+        return RuleAnalyzer()
+    if mode == "llm" or enabled in {"1", "true", "yes", "on"}:
+        return LlmAnalyzer(data_dir=data_dir)
+    if news_gemini_api_key():
+        return LlmAnalyzer(data_dir=data_dir)
     return RuleAnalyzer()

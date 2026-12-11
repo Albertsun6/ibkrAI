@@ -22,6 +22,7 @@ KEYCHAIN_MAP = {
     "cursor-api-key": "IBKR_ENGINE_CURSOR_API_KEY",
     "finnhub-api-key": "IBKR_ENGINE_FINNHUB_API_KEY",
     "news-llm-api-key": "IBKR_ENGINE_NEWS_LLM_API_KEY",
+    "gemini-api-key": "IBKR_ENGINE_GEMINI_API_KEY",
 }
 
 

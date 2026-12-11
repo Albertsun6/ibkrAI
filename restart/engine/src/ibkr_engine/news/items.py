@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -15,7 +16,8 @@ _UTM = re.compile(r"^(utm_|mc_|yclid|gclid|fbclid)", re.I)
 _CORRECTION_RE = re.compile(r"(?:\bcorrection\b|\bcorrected\b|更正|修正|撤回)", re.I)
 
 MAX_ITEMS = 80
-MAX_SUMMARY = 800
+MAX_SUMMARY = 600
+MAX_CONTENT = 12000
 
 
 @dataclass
@@ -33,6 +35,9 @@ class NewsItem:
     analysis: dict | None = None
     source_tier: str = "free"
     article_id: str = ""
+    content: str = ""
+    content_zh: str = ""
+    provider_code: str = ""
 
     def __post_init__(self) -> None:
         self.title = strip_html(self.title)[:300]
@@ -41,26 +46,68 @@ class NewsItem:
             self.title_zh = strip_html(self.title_zh)[:300]
         if self.summary_zh:
             self.summary_zh = strip_html(self.summary_zh)[:MAX_SUMMARY]
+        if self.content:
+            self.content = strip_html_paragraphs(self.content)[:MAX_CONTENT]
+        if self.content_zh:
+            self.content_zh = strip_html_paragraphs(self.content_zh)[:MAX_CONTENT]
         self.source_tier = "paid" if str(self.source_tier or "").lower() == "paid" else "free"
         self.article_id = str(self.article_id or "").strip()[:120]
+        self.provider_code = str(self.provider_code or "").strip().upper()[:24]
 
     def public(self) -> dict:
         url = self.url if self.url.startswith(("http://", "https://")) else ""
+        summary_eff = self.summary_zh or self.summary
+        content_eff = self.content_zh or self.content
+        has_full = bool(
+            (len(content_eff) > len(summary_eff) + 24)
+            or bool(url)
+            or bool(self.provider_code and self.article_id)
+        )
         return {
+            "item_key": compute_item_key(self),
             "title": self.title,
             "title_zh": self.title_zh,
             "source": self.source,
             "source_tier": self.source_tier,
+            "provider_code": self.provider_code,
             "article_id": self.article_id,
             "published_at": self.published_at,
             "summary": self.summary,
             "summary_zh": self.summary_zh,
+            "content": self.content,
+            "content_zh": self.content_zh,
+            "has_full_content": has_full,
             "url": url,
             "relevant": bool(self.relevant),
             "buckets": list(self.buckets),
             "matches": [dict(row) for row in self.matches],
             "analysis": None if self.analysis is None else dict(self.analysis),
         }
+
+
+def compute_item_key(item: NewsItem) -> str:
+    if item.article_id:
+        return f"{item.source.lower()}:id:{item.article_id}"
+    if item.url:
+        return f"url:{item.url.strip().lower()}"
+    digest = hashlib.sha1(f"{item.source}|{item.title}".encode("utf-8", errors="ignore")).hexdigest()[:16]
+    return f"h:{digest}"
+
+
+_BLOCK_BREAK = re.compile(r"</(?:p|div|li|br|h[1-6]|tr)>|<br\s*/?>", re.I)
+
+
+def strip_html_paragraphs(raw: object) -> str:
+    """保留自然段落换行（\\n\\n）的 HTML 清洗，供完整正文阅读与朗读使用。"""
+    text = _BLOCK_BREAK.sub("\n\n", str(raw or ""))
+    text = _TAG.sub(" ", text)
+    text = unescape(text)
+    paras = []
+    for part in re.split(r"\n{2,}|\r\n\r\n", text):
+        cleaned = _SPACE.sub(" ", part).strip()
+        if cleaned:
+            paras.append(cleaned)
+    return "\n\n".join(paras)
 
 
 def strip_html(raw: object) -> str:
@@ -151,6 +198,9 @@ def _absorb(prev: NewsItem, item: NewsItem) -> None:
         if item.summary:
             prev.summary = item.summary
             prev.summary_zh = item.summary_zh or ""
+        if item.content:
+            prev.content = item.content
+            prev.content_zh = item.content_zh or ""
         if item.title:
             prev.title = item.title
             if item.title_zh:
@@ -161,10 +211,17 @@ def _absorb(prev: NewsItem, item: NewsItem) -> None:
             prev.summary_zh = item.summary_zh or ""
         elif not prev.summary_zh and item.summary_zh and item.summary == prev.summary:
             prev.summary_zh = item.summary_zh
+        if len(item.content) > len(prev.content):
+            prev.content = item.content
+            prev.content_zh = item.content_zh or ""
+        elif not prev.content_zh and item.content_zh and item.content == prev.content:
+            prev.content_zh = item.content_zh
         if item.published_at and (not prev.published_at or item.published_at > prev.published_at):
             prev.published_at = item.published_at
     if item.source_tier == "paid":
         prev.source_tier = "paid"
+    if not prev.provider_code and item.provider_code:
+        prev.provider_code = item.provider_code
     if not prev.article_id and item.article_id:
         prev.article_id = item.article_id
     if not prev.url and item.url:

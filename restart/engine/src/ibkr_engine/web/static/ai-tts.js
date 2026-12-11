@@ -10,6 +10,7 @@
 
   var ttsSeq = 0;
   var ttsAbort = null;
+  var ttsPrefetchAbort = null;
   var ttsAudio = null;
   var ttsAudioUrl = "";
   var ttsActiveBtn = null;
@@ -172,6 +173,7 @@
         bypassAiAuto: true,
         canPlay: next.canPlay,
         provider: "auto",
+        full: !!next.full,
         onDone: pumpAlertQueue,
       });
       return;
@@ -180,7 +182,8 @@
 
   function enqueueAlert(rawText, opts) {
     var o = opts || {};
-    var summary = extractSummary(rawText);
+    var isFull = !!o.full;
+    var summary = isFull ? cleanFullText(rawText) : extractSummary(rawText);
     if (!summary) return;
     var canPlay = typeof o.canPlay === "function" ? o.canPlay : function () { return true; };
     if (!canPlay() || isMicBusy()) return;
@@ -188,7 +191,7 @@
     tryClaimAlert(o.dedupeKey || "", function () {
       if (!canPlay() || isMicBusy()) return;
       if (isPlaying()) {
-        alertQueue.push({ text: summary, canPlay: canPlay, enqueuedAt: Date.now(), maxAgeMs: maxAgeMs });
+        alertQueue.push({ text: summary, full: isFull, canPlay: canPlay, enqueuedAt: Date.now(), maxAgeMs: maxAgeMs });
         while (alertQueue.length > ALERT_QUEUE_MAX) alertQueue.shift();
         return;
       }
@@ -197,13 +200,14 @@
         bypassAiAuto: true,
         canPlay: canPlay,
         provider: "auto",
+        full: isFull,
         onDone: pumpAlertQueue,
       });
     });
   }
 
-  function extractSummary(mdText) {
-    var clean = String(mdText || "")
+  function cleanFullText(mdText) {
+    return String(mdText || "")
       .replace(/```[\s\S]*?```/g, "")
       .replace(/`([^`]+)`/g, "$1")
       .replace(/\*\*([^*]+)\*\*/g, "$1")
@@ -211,6 +215,38 @@
       .replace(/\b[0-9a-f]{6,}\.[0-9a-f]{6,}(?:\.\d+)*\b/gi, "")
       .replace(/\s+/g, " ")
       .trim();
+  }
+
+  function splitFullChunks(mdText, maxChunkLen) {
+    var clean = cleanFullText(mdText);
+    if (!clean) return [];
+    var cap = Number(maxChunkLen) > 80 ? Number(maxChunkLen) : 560;
+    if (clean.length <= cap) return [clean];
+    var sentences = clean.split(/(?<=[。！？!?；;\n])/);
+    var chunks = [];
+    var cur = "";
+    for (var i = 0; i < sentences.length; i++) {
+      var seg = String(sentences[i] || "").trim();
+      if (!seg) continue;
+      if (cur && cur.length + seg.length > cap) {
+        chunks.push(cur.trim());
+        cur = "";
+      }
+      if (seg.length > cap) {
+        for (var pos = 0; pos < seg.length; pos += cap) {
+          var slice = seg.slice(pos, pos + cap).trim();
+          if (slice) chunks.push(slice);
+        }
+      } else {
+        cur += seg;
+      }
+    }
+    if (cur.trim()) chunks.push(cur.trim());
+    return chunks;
+  }
+
+  function extractSummary(mdText) {
+    var clean = cleanFullText(mdText);
     if (!clean) return "";
     var sentences = clean.split(/(?<=[。！？!?；;\n])/);
     var picked = sentences.slice(0, 3).join("").trim();
@@ -279,10 +315,25 @@
     }
   }
 
+  function captureIdleLabel(btn, explicitLabel) {
+    if (!btn) return;
+    if (explicitLabel && btn.setAttribute) {
+      btn.setAttribute("data-tts-idle-label", String(explicitLabel));
+      return;
+    }
+    if (btn.getAttribute && !btn.getAttribute("data-tts-idle-label")) {
+      var cur = String(btn.textContent || "").trim();
+      if (cur && cur.indexOf("停止") < 0 && cur.indexOf("合成中") < 0 && btn.setAttribute) {
+        btn.setAttribute("data-tts-idle-label", cur);
+      }
+    }
+  }
+
   function resetBtn(btn, label) {
     if (!btn) return;
     if (btn.classList) btn.classList.remove("is-on");
-    btn.textContent = label || "🔈 朗读摘要";
+    var saved = (btn.getAttribute && btn.getAttribute("data-tts-idle-label")) || "";
+    btn.textContent = label || saved || "🔈 朗读摘要";
   }
 
   function stop() {
@@ -291,6 +342,10 @@
     if (ttsAbort) {
       try { ttsAbort.abort(); } catch (_e) {}
       ttsAbort = null;
+    }
+    if (ttsPrefetchAbort) {
+      try { ttsPrefetchAbort.abort(); } catch (_e) {}
+      ttsPrefetchAbort = null;
     }
     if (ttsAudio) {
       try { ttsAudio.pause(); ttsAudio.onended = null; ttsAudio.onerror = null; ttsAudio.src = ""; } catch (_e) {}
@@ -364,34 +419,35 @@
     var onDone = typeof o.onDone === "function" ? o.onDone : null;
     var provider = String(o.provider || "auto");
     var isAuto = !!o.auto;
+    var isFull = !!o.full;
     var canPlay = typeof o.canPlay === "function"
       ? o.canPlay
       : (o.bypassAiAuto ? function () { return true; } : function () { return autoEnabled; });
     var headersFn = typeof o.headers === "function" ? o.headers : defaultHeaders;
     var refreshCsrf = typeof o.refreshCsrf === "function" ? o.refreshCsrf : defaultRefreshCsrf;
 
+    if (!isAuto && btnEl && ttsActiveBtn === btnEl && isPlaying()) {
+      stop();
+      return;
+    }
     if (isAuto && (!canPlay() || isMicBusy())) {
       if (onDone) onDone();
       return;
     }
+    captureIdleLabel(btnEl, o.idleLabel);
     stop();
-    var summary = extractSummary(rawMd);
-    if (!summary) {
+    var chunks = isFull ? splitFullChunks(rawMd, 560) : [extractSummary(rawMd)];
+    chunks = chunks.filter(function (c) { return !!c; });
+    if (!chunks.length) {
       if (onDone) onDone();
       return;
     }
     var mySeq = ttsSeq;
     ttsActiveBtn = btnEl;
     if (provider === "local-fast" || !root.fetch || typeof Audio === "undefined") {
-      speakBrowser(summary, mySeq, btnEl, onDone, isAuto, canPlay);
+      speakBrowser(chunks.join(" "), mySeq, btnEl, onDone, isAuto, canPlay);
       return;
     }
-    if (btnEl) {
-      if (btnEl.classList) btnEl.classList.add("is-on");
-      btnEl.textContent = isAuto ? "⏳ 自动合成中..." : "⏳ 合成中...";
-    }
-    var ctrl = root.AbortController ? new root.AbortController() : null;
-    ttsAbort = ctrl;
 
     function stillAllowed() {
       if (mySeq !== ttsSeq) return false;
@@ -399,45 +455,82 @@
       return true;
     }
 
-    function fetchTts(retried) {
-      return root.fetch("/api/ai/tts", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: headersFn(),
-        body: JSON.stringify({ text: summary, provider: provider }),
-        signal: ctrl ? ctrl.signal : undefined,
-      }).then(function (r) {
-        if (!stillAllowed()) return null;
-        if (r && r.status === 403 && !retried && refreshCsrf) {
-          return refreshCsrf().then(function (tok) {
-            if (tok && stillAllowed()) return fetchTts(true);
-            return null;
-          });
-        }
-        return r;
-      });
+    function fetchChunk(chunkText, isPrefetch) {
+      var ctrl = root.AbortController ? new root.AbortController() : null;
+      if (isPrefetch) ttsPrefetchAbort = ctrl;
+      else ttsAbort = ctrl;
+
+      function doReq(retried) {
+        return root.fetch("/api/ai/tts", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: headersFn(),
+          body: JSON.stringify({ text: chunkText, provider: provider, full: isFull }),
+          signal: ctrl ? ctrl.signal : undefined,
+        }).then(function (r) {
+          if (!stillAllowed()) return null;
+          if (r && r.status === 403 && !retried && refreshCsrf) {
+            return refreshCsrf().then(function (tok) {
+              if (tok && stillAllowed()) return doReq(true);
+              return null;
+            });
+          }
+          return r;
+        });
+      }
+
+      return doReq(false)
+        .then(function (resp) {
+          if (!resp || !stillAllowed()) return null;
+          var ct = String((resp.headers && resp.headers.get && resp.headers.get("content-type")) || "").toLowerCase();
+          if (resp.ok && ct.indexOf("audio/") === 0 && typeof resp.blob === "function") {
+            return resp.blob().then(function (blob) { return { kind: "audio", blob: blob }; });
+          }
+          return { kind: "fallback" };
+        })
+        .catch(function () {
+          return { kind: "error" };
+        });
     }
 
-    fetchTts(false)
-      .then(function (resp) {
-        if (!resp || !stillAllowed()) return null;
-        var ct = String((resp.headers && resp.headers.get && resp.headers.get("content-type")) || "").toLowerCase();
-        if (resp.ok && ct.indexOf("audio/") === 0 && typeof resp.blob === "function") {
-          return resp.blob().then(function (blob) { return { kind: "audio", blob: blob }; });
+    function finishAll(nextLabel) {
+      if (mySeq === ttsSeq) {
+        if (ttsActiveBtn === btnEl) {
+          resetBtn(btnEl, nextLabel);
+          ttsActiveBtn = null;
         }
-        return { kind: "fallback" };
-      })
-      .then(function (out) {
+      }
+      if (onDone) onDone();
+    }
+
+    var prefetched = {};
+    function playIndex(idx) {
+      if (!stillAllowed()) {
+        finishAll();
+        return;
+      }
+      if (idx >= chunks.length) {
+        finishAll();
+        return;
+      }
+      var chunkText = chunks[idx];
+      if (btnEl) {
+        if (btnEl.classList) btnEl.classList.add("is-on");
+        if (idx === 0) btnEl.textContent = isAuto ? "⏳ 自动合成中..." : "⏳ 合成中...";
+      }
+      var prom = prefetched[idx] || fetchChunk(chunkText, false);
+      delete prefetched[idx];
+      prom.then(function (out) {
         if (!out || !stillAllowed()) {
-          if (ttsActiveBtn === btnEl && mySeq === ttsSeq) {
-            resetBtn(btnEl);
-            ttsActiveBtn = null;
-          }
-          if (onDone) onDone();
+          finishAll();
           return;
         }
         ttsAbort = null;
         if (out.kind === "audio" && out.blob && out.blob.size > 0 && root.URL && root.URL.createObjectURL) {
+          // 播放当前段的同时后台预取下一段，实现全文零停顿无缝衔接
+          if (idx + 1 < chunks.length && !prefetched[idx + 1] && stillAllowed()) {
+            prefetched[idx + 1] = fetchChunk(chunks[idx + 1], true);
+          }
           var url = root.URL.createObjectURL(out.blob);
           ttsAudioUrl = url;
           var audio = ensureSharedAudio() || new Audio();
@@ -446,63 +539,55 @@
           ttsAudio = audio;
           if (btnEl) {
             if (btnEl.classList) btnEl.classList.add("is-on");
-            btnEl.textContent = "⏹ 停止朗读";
+            btnEl.textContent = chunks.length > 1
+              ? "⏹ 停止朗读 (" + (idx + 1) + "/" + chunks.length + ")"
+              : "⏹ 停止朗读";
           }
-          var cleanup = function (nextLabel) {
-            if (mySeq === ttsSeq) {
-              if (ttsAudio === audio) {
-                audio.onended = null;
-                audio.onerror = null;
-                ttsAudio = null;
-              }
-              if (ttsAudioUrl === url) {
-                try { root.URL.revokeObjectURL(url); } catch (_e) {}
-                ttsAudioUrl = "";
-              }
-              if (ttsActiveBtn === btnEl) {
-                resetBtn(btnEl, nextLabel);
-                ttsActiveBtn = null;
-              }
+          var releaseAudio = function () {
+            if (ttsAudio === audio) {
+              audio.onended = null;
+              audio.onerror = null;
+              ttsAudio = null;
             }
-            if (onDone) onDone();
+            if (ttsAudioUrl === url) {
+              try { root.URL.revokeObjectURL(url); } catch (_e) {}
+              ttsAudioUrl = "";
+            }
           };
-          audio.onended = function () { cleanup(); };
+          audio.onended = function () {
+            releaseAudio();
+            if (stillAllowed()) playIndex(idx + 1);
+            else finishAll();
+          };
           audio.onerror = function () {
             if (mySeq !== ttsSeq) return;
-            cleanup();
-            if (!isAuto) speakBrowser(summary, mySeq, btnEl, onDone, false, canPlay);
+            releaseAudio();
+            if (!isAuto) speakBrowser(chunks.slice(idx).join(" "), mySeq, btnEl, onDone, false, canPlay);
+            else finishAll();
           };
           var p = audio.play();
           if (p && typeof p.catch === "function") {
             p.catch(function () {
               if (mySeq !== ttsSeq) return;
+              releaseAudio();
               if (isAuto) {
-                cleanup("🔈 点按秒播");
+                finishAll("🔈 点按秒播");
                 return;
               }
-              cleanup();
-              speakBrowser(summary, mySeq, btnEl, onDone, false, canPlay);
+              speakBrowser(chunks.slice(idx).join(" "), mySeq, btnEl, onDone, false, canPlay);
             });
           }
           return;
         }
         if (isAuto) {
-          if (ttsActiveBtn === btnEl) { resetBtn(btnEl); ttsActiveBtn = null; }
-          if (onDone) onDone();
+          finishAll();
           return;
         }
-        speakBrowser(summary, mySeq, btnEl, onDone, false, canPlay);
-      })
-      .catch(function () {
-        if (mySeq !== ttsSeq) return;
-        ttsAbort = null;
-        if (isAuto) {
-          if (ttsActiveBtn === btnEl) { resetBtn(btnEl); ttsActiveBtn = null; }
-          if (onDone) onDone();
-          return;
-        }
-        speakBrowser(summary, mySeq, btnEl, onDone, false, canPlay);
+        speakBrowser(chunks.slice(idx).join(" "), mySeq, btnEl, onDone, false, canPlay);
       });
+    }
+
+    playIndex(0);
   }
 
   root.DeskAITts = {
@@ -513,6 +598,7 @@
     isMicBusy: isMicBusy,
     isActiveBtn: function (btn) { return !!btn && ttsActiveBtn === btn; },
     extractSummary: extractSummary,
+    splitFullChunks: splitFullChunks,
     isAutoEnabled: isAutoEnabled,
     setAutoEnabled: setAutoEnabled,
     toggleAuto: toggleAuto,

@@ -23,6 +23,7 @@ FREE_IB_PROVIDERS: tuple[str, ...] = ("BRFG", "BRFUPDN", "DJNL")
 NEWS_REQ_ID_BASE = 9_000_000
 NEWS_MAX_SUBS = 3
 NEWS_QUEUE_MAXLEN = 200
+NEWS_MAX_INFLIGHT_ARTICLES = 2
 
 _IB_PREFIX_RE = re.compile(r"^(?:\{[^{}]*\})+!?")
 _IB_EXTRA_SYM_RE = re.compile(r"\bK:([A-Z]{1,5}(?:\.[A-Z])?)\b")
@@ -86,6 +87,7 @@ class IbapiNewsMixin:
         self._news_discovery_inflight = False
         self._news_queue: deque[dict[str, Any]] = deque(maxlen=NEWS_QUEUE_MAXLEN)
         self._news_dropped = 0
+        self._news_article_reqs: dict[int, dict[str, Any]] = {}  # req_id -> {epoch, event, text, error}
 
     def _news_alloc_req_id_locked(self) -> int:
         rid = self._news_next_req_id
@@ -100,6 +102,13 @@ class IbapiNewsMixin:
             self._news_req_map.clear()
             self._news_active_codes.clear()
             self._news_discovery_inflight = False
+            pending_articles = list(self._news_article_reqs.values())
+            self._news_article_reqs.clear()
+        for entry in pending_articles:
+            entry["error"] = "disconnected"
+            ev = entry.get("event")
+            if ev is not None:
+                ev.set()
 
     def _news_on_connected(self, now: float | None = None) -> None:
         if not _ib_news_enabled():
@@ -215,17 +224,67 @@ class IbapiNewsMixin:
                 }
             )
 
+    def fetch_ib_news_article(self, provider_code: str, article_id: str, *, timeout_sec: float = 3.5) -> str:
+        """只读按需拉取单篇 IBKR 新闻正文（独立 _news_article_reqs 隔离，绝不影响 BroadTape 订阅）。"""
+        code = str(provider_code or "").strip().upper()
+        aid = str(article_id or "").strip()
+        if not code or not aid or not _ib_news_enabled():
+            return ""
+        ev = threading.Event()
+        with self._news_lock:
+            if len(self._news_article_reqs) >= NEWS_MAX_INFLIGHT_ARTICLES:
+                return ""
+            rid = self._news_alloc_req_id_locked()
+            epoch = self._news_conn_epoch
+            entry: dict[str, Any] = {"epoch": epoch, "event": ev, "text": "", "error": ""}
+            self._news_article_reqs[rid] = entry
+        ok = False
+        try:
+            ok = bool(self._send("reqNewsArticle", rid, code, aid, [], skippable=True))
+        except Exception:
+            ok = False
+        if not ok:
+            with self._news_lock:
+                self._news_article_reqs.pop(rid, None)
+            return ""
+        ev.wait(timeout=max(0.2, min(float(timeout_sec or 3.5), 6.0)))
+        with self._news_lock:
+            done = self._news_article_reqs.pop(rid, entry)
+        return str(done.get("text") or "").strip()
+
+    def _on_ib_news_article(self, req_id: int, article_type: int, article_text: str) -> None:
+        """IBKR newsArticle 回调：严格核对连接 epoch，仅接收纯文本/HTML（article_type == 0）。"""
+        rid = int(req_id or 0)
+        with self._news_lock:
+            entry = self._news_article_reqs.get(rid)
+            if entry is None or entry.get("epoch") != self._news_conn_epoch:
+                return
+            if int(article_type or 0) == 0 and article_text:
+                entry["text"] = str(article_text)
+            ev = entry.get("event")
+        if ev is not None:
+            ev.set()
+
     def _handle_ib_news_error(self, req_id: int, code: int, message: str) -> bool:
         """在 on_ib_error 最顶端隔离新闻错误：绝不落入订单错误或 354 全局延时升级。"""
         rid = int(req_id)
         err_code = int(code)
+        # 100 pacing 必须放行回主监控触发全局限流保护
+        if err_code == 100:
+            return False
+        # 单篇正文请求错误优先独立消费：绝不误降级整路 BroadTape 实时订阅
+        with self._news_lock:
+            art_entry = self._news_article_reqs.pop(rid, None)
+        if art_entry is not None:
+            art_entry["error"] = f"{err_code}: {str(message or '')[:120]}"
+            ev = art_entry.get("event")
+            if ev is not None:
+                ev.set()
+            return True
         is_news_rid = rid >= NEWS_REQ_ID_BASE
         with self._news_lock:
             meta = self._news_req_map.get(rid)
         if not is_news_rid and meta is None:
-            return False
-        # 100 pacing 必须放行回主监控触发全局限流保护
-        if err_code == 100:
             return False
         # 已取消的迟到回报静默消费
         if err_code in {300, 10168}:
