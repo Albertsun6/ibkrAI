@@ -41,9 +41,10 @@ from zoneinfo import ZoneInfo
 
 from ibkr_engine.bar_freshness import bars_cover_returns
 from ibkr_engine.chart_math import DAY_SERIES_KEY, series_ttl, spec_for
-from ibkr_engine.us_session import is_us_equity_extended_open, last_us_equity_session
 from ibkr_engine.expected_range import normalize_iv
 from ibkr_engine.ib.decimals import ib_size
+from ibkr_engine.ib_time import parse_quote_at_epoch, parse_unix_ts_sec
+from ibkr_engine.us_session import is_us_equity_extended_open, last_us_equity_session
 
 log = logging.getLogger("ibkr_engine.ib.detail")
 
@@ -190,11 +191,7 @@ class _Extra:
         self.label = label
         self.bars: list[dict[str, Any]] = []
         self.bars_at = 0.0
-        self.req: int | None = None
-        self.sent = 0.0
-        self.buf: list[dict[str, Any]] = []
-        self.error = ""
-        self.retry_at = 0.0
+        self.req, self.sent, self.error, self.retry_at = None, 0.0, "", 0.0
 
 
 def _iso(wall: float | None) -> str:
@@ -204,35 +201,10 @@ def _iso(wall: float | None) -> str:
 
 
 # 美国主上市地。IB 的 primaryExchange 用这些短名。
-_US_PRIMARY = frozenset(
-    {
-        "NYSE",
-        "NASDAQ",
-        "NASDAQ.NMS",
-        "NMS",
-        "ISLAND",
-        "ARCA",
-        "NYSEARCA",
-        "AMEX",
-        "NYSEMKT",
-        "BATS",
-        "BZX",
-        "BYX",
-        "BATY",
-        "IEX",
-        "PHLX",
-        "CBOE",
-        "PEARL",
-        "MEMX",
-        "EDGX",
-        "EDGA",
-        "BEX",
-        "DRCTEDGE",
-        "EDGEA",
-        "NYSENAT",
-        "NSX",
-    }
-)
+_US_PRIMARY = frozenset({
+    "NYSE", "NASDAQ", "NASDAQ.NMS", "NMS", "ISLAND", "ARCA", "NYSEARCA", "AMEX", "NYSEMKT", "BATS", "BZX", "BYX",
+    "BATY", "IEX", "PHLX", "CBOE", "PEARL", "MEMX", "EDGX", "EDGA", "BEX", "DRCTEDGE", "EDGEA", "NYSENAT", "NSX",
+})
 # 正股、ETF、ADR，以及有限合伙单位（BEP 的 stockType 是 LP）。空类型不因此被丢掉。
 _SHARE_TYPES = frozenset({"", "COMMON", "ETF", "ADR", "REIT", "LP", "PARTNERSHIP", "LTD PART", "LTD", "UNIT"})
 
@@ -373,10 +345,7 @@ class _Sym:
         # 合约
         self.contract: dict[str, Any] = {}
         self.contract_at = 0.0
-        self.contract_req: int | None = None
-        self.contract_sent = 0.0
-        self.contract_error = ""
-        self.contract_retry_at = 0.0
+        self.contract_req, self.contract_sent, self.contract_error, self.contract_retry_at = None, 0.0, "", 0.0
         self.contract_rows: list[dict[str, Any]] = []
         # 日 K
         self.bars: list[dict[str, Any]] = []
@@ -410,12 +379,11 @@ class _Sym:
         self.ovn_contract_retry_at = 0.0
         self.ovn_rows: list[dict[str, Any]] = []
         # 行情
-        self.stream_req: int | None = None
-        self.stream_error = ""
-        self.stream_retry_at = 0.0
+        self.stream_req, self.stream_error, self.stream_retry_at = None, "", 0.0
         self.quote: dict[str, Any] = {}
         self.quote_at = 0.0
-        self.md_type = 0
+        self.last_price, self.pending_ts, self.pending_price = (0, 0.0, False), (0, 0, 0.0, False), (0, 0.0, 0.0, False)
+        self.md_type, self.last_md, self.bid_md, self.ask_md, self.close_md = 0, 0, 0, 0, 0
         self.no_sec_def_at = 0.0
         self.no_sec_def_con_id = 0
         self.loaded_disk = False
@@ -525,6 +493,8 @@ class DetailFeed:
                 targets = list(self._syms.values())
             for st in targets:
                 st.wanted_at = None
+                st.md_type = 0
+                self._clear_pair(st)
                 if st.stream_req is not None:
                     cancelled.append(int(st.stream_req))
                     self._by_req.pop(st.stream_req, None)
@@ -693,8 +663,9 @@ class DetailFeed:
                     if self._stream_count_locked() < MAX_STREAMS:
                         req = next_req()
                         entry = (st.symbol, "stream")
-                        st.stream_req = req
-                        st.stream_error = ""
+                        st.stream_req, st.stream_error, st.md_type = req, "", 0
+                        self._clear_pair(st)
+                        self._scrub_nonlive(st, 0, True)
                         self._by_req[req] = entry
                         ok = False
                         try:
@@ -743,17 +714,11 @@ class DetailFeed:
         with self._lock:
             self._by_req.clear()
             for st in self._syms.values():
-                st.stream_req = None
-                st.bars_req = None
-                st.bars_buf = []
-                st.iv_bars_req = None
-                st.iv_bars_buf = []
+                st.stream_req, st.bars_req, st.bars_buf, st.iv_bars_req, st.iv_bars_buf = None, None, [], None, []
                 for ex in st.extras.values():
-                    ex.req = None
-                    ex.buf = []
-                st.contract_req = None
-                st.ovn_contract_req = None
-                st.ovn_rows = []
+                    ex.req, ex.buf = None, []
+                st.contract_req, st.ovn_contract_req, st.ovn_rows = None, None, []
+                self._scrub_nonlive(st, int(st.md_type or 0), True); self._clear_pair(st)
                 st.md_type = 0
 
     def owns(self, req_id: int) -> bool:
@@ -854,48 +819,129 @@ class DetailFeed:
                 ex.retry_at = 0.0
 
     # ---- ibapi 回调 ----
+    @staticmethod
+    def _clear_pair(st: Any) -> None:
+        st.last_price, st.pending_ts, st.pending_price, st.stale_ts_drop = (0, 0.0, False), (0, 0, 0.0, False), (0, 0.0, 0.0, False), (0, 0.0, False)
+
+    @staticmethod
+    def _touch_delayed(st: Any, tick_type: int, delayed: Any = DELAYED_TICKS) -> bool:
+        if tick_type in delayed and st.md_type < 3:
+            st.md_type = 3
+        return True
+
+    @staticmethod
+    def _scrub_nonlive(st: Any, prev_md: int = 0, reset: bool = False) -> None:
+        bad = (0, 2, 3, 4) if reset else (2, 3, 4)
+        if "last" in st.quote and (int(getattr(st, "last_md", 0) or 0) in bad or (prev_md in (0, 2, 3, 4) and int(st.quote.get("last_ts") or 0) <= 0)):
+            st.quote.pop("last", None); st.quote.pop("last_ts", None); st.quote.pop("_unpaired", None); st.last_md = 0
+        for k, mk in (("bid", "bid_md"), ("ask", "ask_md")):
+            if k in st.quote and (int(getattr(st, mk, 0) or 0) in bad or prev_md in (0, 2, 3, 4)):
+                st.quote.pop(k, None); st.quote.pop(f"{k}_size", None); setattr(st, mk, 0)
+        if "close" in st.quote and (int(getattr(st, "close_md", 0) or 0) in ((0, 3, 4) if reset else (3, 4)) or prev_md in (3, 4)):
+            st.quote.pop("close", None); st.close_md = 0
+
     def on_tick_price(self, req_id: int, tick_type: int, price: Any) -> bool:
-        field = TICK_FIELDS.get(int(tick_type))
+        field, tt = TICK_FIELDS.get(int(tick_type)), int(tick_type)
         with self._lock:
-            st = self._stream_sym(req_id)
-            if st is None:
+            if (st := self._stream_sym(req_id)) is None:
                 return False
             if field == "implied_vol":
-                iv = normalize_iv(price)
-                if iv is None:
+                if (iv := normalize_iv(price)) is None:
                     st.quote.pop("implied_vol", None)
                 else:
                     st.quote["implied_vol"] = iv
                 st.quote_at = self._wall()
                 return True
-            value = _num(price)
-            if field and value and value > 0:
-                st.quote[field] = value
-                st.quote_at = self._wall()
-            if int(tick_type) in DELAYED_TICKS and st.md_type < 3:
-                st.md_type = 3
-            return True
+            if field and (value := _num(price)) and value > 0:
+                if field != "last":
+                    st.quote[field], st.quote_at = value, self._wall()
+                    if field in ("bid", "ask", "close"): setattr(st, f"{field}_md", 3 if tt in DELAYED_TICKS else int(st.md_type or 0))
+                    return self._touch_delayed(st, tt)
+                now_m, r_id, is_d = time.monotonic(), int(req_id), tt in DELAYED_TICKS
+                prev_ts = int(st.quote.get("last_ts") or 0)
+                p_req, p_ts, p_m, p_d = getattr(st, "pending_ts", (0, 0, 0.0, False))
+                if p_req == r_id and bool(p_d) == is_d and 0 < p_ts < prev_ts:
+                    st.pending_ts = (0, 0, 0.0, False)
+                has_pts = p_req == r_id and bool(p_d) == is_d and p_ts >= prev_ts and p_ts > 0 and (now_m - p_m) <= 5.0
+                if prev_ts <= 0 or has_pts:
+                    st.quote["last"], st.last_md = value, (3 if is_d else int(st.md_type or 0))
+                    st.quote_at = self._wall()
+                    st.pending_price = (0, 0.0, 0.0, False)
+                    if has_pts:
+                        st.quote.pop("_unpaired", None)
+                        st.quote["last_ts"], st.pending_ts, st.last_price, st.stale_ts_drop = int(p_ts), (0, 0, 0.0, False), (0, 0.0, False), (0, 0.0, False)
+                    else:
+                        st.quote["_unpaired"] = True
+                        st.last_price, st.stale_ts_drop = (r_id, now_m, is_d), (0, 0.0, False)
+                else:
+                    sd_req, sd_m, sd_d = getattr(st, "stale_ts_drop", (0, 0.0, False))
+                    if sd_req == r_id and bool(sd_d) == is_d and (now_m - sd_m) <= 5.0:
+                        st.stale_ts_drop = (0, 0.0, False)
+                        return self._touch_delayed(st, tt)
+                    st.pending_price = (r_id, float(value), now_m, is_d)
+            return self._touch_delayed(st, tt)
 
     def on_tick_size(self, req_id: int, tick_type: int, size: Any) -> bool:
-        field = SIZE_FIELDS.get(int(tick_type))
+        field, tt = SIZE_FIELDS.get(int(tick_type)), int(tick_type)
         with self._lock:
-            st = self._stream_sym(req_id)
-            if st is None:
+            if (st := self._stream_sym(req_id)) is None:
                 return False
-            value = _num(size)
-            if field and value is not None:
+            if field and (value := _num(size)) is not None:
                 st.quote[field] = value
                 st.quote_at = self._wall()
-            if int(tick_type) in DELAYED_TICKS and st.md_type < 3:
-                st.md_type = 3
-            return True
+            return self._touch_delayed(st, tt)
+
+    def on_tick_string(self, req_id: int, tick_type: int, value: Any) -> bool:
+        tt, r_id = int(tick_type), int(req_id)
+        with self._lock:
+            if (st := self._stream_sym(r_id)) is None:
+                return False
+            if tt in (45, 88):
+                ts_sec, now_m, is_d = parse_unix_ts_sec(value), time.monotonic(), tt == 88
+                pp_req, pp_px, pp_m, pp_d, *_ = getattr(st, "pending_price", (0, 0.0, 0.0, False))
+                has_ppx = pp_req == r_id and bool(pp_d) == is_d and pp_px > 0 and (now_m - pp_m) <= 5.0
+                if ts_sec <= 0:
+                    if str(value or "").strip():
+                        if has_ppx: st.pending_price = (0, 0.0, 0.0, False)
+                        else: st.stale_ts_drop = (r_id, now_m, is_d)
+                    return self._touch_delayed(st, tt, (88,))
+                prev_ts = int(st.quote.get("last_ts") or 0)
+                if prev_ts > 0 and ts_sec < prev_ts:
+                    if has_ppx: st.pending_price = (0, 0.0, 0.0, False)
+                    else:
+                        p_req, old_pts, p_m, p_d = getattr(st, "pending_ts", (0, 0, 0.0, False))
+                        if not (p_req == r_id and bool(p_d) == is_d and old_pts > prev_ts and (now_m - p_m) <= 5.0):
+                            st.stale_ts_drop = (r_id, now_m, is_d)
+                else:
+                    lp_req, lp_m, lp_d = getattr(st, "last_price", (0, 0.0, False))
+                    paired = lp_req == r_id and bool(lp_d) == is_d and (now_m - lp_m) <= 5.0
+                    if has_ppx or (ts_sec > prev_ts and paired):
+                        if has_ppx:
+                            st.quote["last"], st.last_md = float(pp_px), (3 if is_d else int(st.md_type or 0))
+                            st.pending_price = (0, 0.0, 0.0, False)
+                        st.quote.pop("_unpaired", None)
+                        st.last_price, st.stale_ts_drop, st.quote["last_ts"] = (0, 0.0, False), (0, 0.0, False), ts_sec
+                        quote_at_sec = parse_quote_at_epoch(st.quote_at)
+                        if quote_at_sec <= 0.0 or float(ts_sec) >= quote_at_sec: st.quote_at = self._wall()
+                    elif ts_sec >= prev_ts:
+                        p_req, old_pts, _, p_d = getattr(st, "pending_ts", (0, 0, 0.0, False))
+                        if p_req != r_id or bool(p_d) != is_d or ts_sec >= old_pts:
+                            st.pending_ts, st.stale_ts_drop = (r_id, ts_sec, now_m, is_d), (0, 0.0, False)
+            return self._touch_delayed(st, tt, (88,))
 
     def on_market_data_type(self, req_id: int, md_type: int) -> bool:
         with self._lock:
-            st = self._stream_sym(req_id)
-            if st is None:
+            if (st := self._stream_sym(req_id)) is None:
                 return False
-            st.md_type = int(md_type or 0)
+            prev_md, new_md = int(st.md_type or 0), int(md_type or 0)
+            if prev_md == 0 and new_md > 0:
+                for k, mk in (("last", "last_md"), ("bid", "bid_md"), ("ask", "ask_md"), ("close", "close_md")):
+                    if k in st.quote and int(getattr(st, mk, 0) or 0) == 0 and (new_md > 1 or (k == "last" and int(st.quote.get("last_ts") or 0) > 0)): setattr(st, mk, new_md)
+            if (prev_md > 0 and new_md > 0 and prev_md != new_md) or (prev_md == 0 and new_md == 1):
+                self._clear_pair(st)
+            if new_md == 1:
+                self._scrub_nonlive(st, prev_md)
+            st.md_type = new_md
             return True
 
     def on_hist_bar(self, req_id: int, bar: Any) -> bool:
@@ -1526,13 +1572,7 @@ class DetailFeed:
                 bars = [r for r in item.get("bars") or [] if isinstance(r, dict) and r.get("date")]
                 if not bars:
                     continue
-                ex = st.extras.get(key) or _Extra(
-                    key,
-                    str(item.get("bar_size") or ""),
-                    str(item.get("duration") or ""),
-                    _rth_value(item.get("use_rth"), 1),
-                    str(item.get("label") or key),
-                )
+                ex = st.extras.get(key) or _Extra(key, str(item.get("bar_size") or ""), str(item.get("duration") or ""), _rth_value(item.get("use_rth"), 1), str(item.get("label") or key))
                 ex.bar_size = str(item.get("bar_size") or ex.bar_size)
                 ex.duration = str(item.get("duration") or ex.duration)
                 ex.use_rth = _rth_value(item.get("use_rth"), ex.use_rth)
@@ -1545,13 +1585,7 @@ class DetailFeed:
             st.contract_at = float(raw.get("contract_at") or 0.0)
             if self.api_health is not None:
                 try:
-                    chk = self.api_health.inspect_contract_schedule(
-                        st.symbol,
-                        str(st.contract.get("trading_hours") or ""),
-                        fetched_at=st.contract_at,
-                        from_cache=True,
-                        now_wall=self._wall(),
-                    )
+                    chk = self.api_health.inspect_contract_schedule(st.symbol, str(st.contract.get("trading_hours") or ""), fetched_at=st.contract_at, from_cache=True, now_wall=self._wall())
                     if chk.get("stale_cache"):
                         st.contract_at = 0.0
                 except Exception:
@@ -1573,13 +1607,7 @@ class DetailFeed:
                 if not st.contract or not st.contract_at:
                     continue
                 if self.api_health is not None:
-                    chk = self.api_health.inspect_contract_schedule(
-                        st.symbol,
-                        str(st.contract.get("trading_hours") or ""),
-                        fetched_at=st.contract_at,
-                        from_cache=True,
-                        now_wall=wall,
-                    )
+                    chk = self.api_health.inspect_contract_schedule(st.symbol, str(st.contract.get("trading_hours") or ""), fetched_at=st.contract_at, from_cache=True, now_wall=wall)
                     if chk.get("stale_cache"):
                         st.contract_at = 0.0
                         self._save_disk_locked(st)
@@ -1597,13 +1625,7 @@ class DetailFeed:
                     if not isinstance(contract, dict) or cat <= 0:
                         continue
                     sym = str(raw.get("symbol") or path.stem)
-                    chk = self.api_health.inspect_contract_schedule(
-                        sym,
-                        str(contract.get("trading_hours") or ""),
-                        fetched_at=cat,
-                        from_cache=True,
-                        now_wall=wall,
-                    )
+                    chk = self.api_health.inspect_contract_schedule(sym, str(contract.get("trading_hours") or ""), fetched_at=cat, from_cache=True, now_wall=wall)
                     if chk.get("stale_cache"):
                         raw["contract_at"] = 0.0
                         try:

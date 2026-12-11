@@ -205,12 +205,32 @@
       if (!staleDetail) {
         var merged = Object.assign({}, prevQ);
         var hasLiveQuote = prevQ.last != null && !prevQ.stale && prevQ.label && prevQ.label !== "收盘";
-        var allowLast = !hasLiveQuote || (dqTs > 0 && dqTs >= prevTs && !dq.price_note);
-        if (allowLast) {
-          if (dq.last != null && !isNaN(Number(dq.last))) merged.last = Number(dq.last);
+        var hasDqLast = dq.last != null && dq.last !== "" && isFinite(Number(dq.last));
+        var isPosNote = !!(dq.price_note && String(dq.price_note).indexOf("持仓") >= 0);
+        var isOfflineNote = !!(dq.price_note && (String(dq.price_note).indexOf("未连接") >= 0 || String(dq.price_note).indexOf("离线") >= 0 || dq.status === "offline"));
+        var blockedByNote = !!(dq.price_note && (hasLiveQuote || (!isPosNote && !isOfflineNote)));
+        var clearToNone = (dq.price_source === "none") || (hasLiveQuote && blockedByNote && dqTs > 0 && dqTs >= prevTs);
+        var allowLast = hasDqLast && !blockedByNote && !clearToNone && (!hasLiveQuote || (dqTs > 0 && dqTs >= prevTs));
+        if (clearToNone) {
+          merged.last = null; merged.chg = null; merged.pct = null; merged.label = "";
+          merged.price_source = "none"; merged.stale = !!dq.stale;
+          delete merged.price_date; delete merged.last_ts;
+          if (dqTs > 0) merged.quote_ts = dqTs;
+        } else {
+          if (!hasLiveQuote && blockedByNote && !merged.price_source) merged.price_source = "none";
+        }
+        if (allowLast && !clearToNone) {
+          merged.last = Number(dq.last);
           if (dq.change != null && !isNaN(Number(dq.change))) merged.chg = Number(dq.change);
           if (dq.change_pct != null && !isNaN(Number(dq.change_pct))) merged.pct = Number(dq.change_pct) * 100;
           if (dq.display_label) merged.label = dq.display_label;
+          else if (isPosNote || (dq.price_source !== "bar_close" && dq.price_source !== "ib_close")) merged.label = "";
+          if (dq.last_ts != null && !isNaN(Number(dq.last_ts))) merged.last_ts = Number(dq.last_ts); else delete merged.last_ts;
+          if (dq.price_source != null) merged.price_source = dq.price_source; else merged.price_source = isPosNote ? "position" : (isOfflineNote ? "stale_cache" : (dq.last_ts ? "session" : ""));
+          if (dq.price_date != null) merged.price_date = dq.price_date; else delete merged.price_date;
+          if (dq.stale != null) merged.stale = !!dq.stale; else if (isOfflineNote) merged.stale = true; else if (dq.status && dq.status !== "none") merged.stale = false;
+          if (dq.delayed != null) merged.delayed = !!dq.delayed; else if (dq.status === "delayed") merged.delayed = true; else if (dq.status === "live" || dq.status === "frozen") merged.delayed = false;
+          if (dq.frozen != null) merged.frozen = !!dq.frozen; else if (dq.status === "frozen") merged.frozen = true; else if (dq.status === "live" || dq.status === "delayed") merged.frozen = false;
           if (dqTs > 0) merged.quote_ts = dqTs;
         }
         if (dq.open != null && !isNaN(Number(dq.open))) merged.open = Number(dq.open);

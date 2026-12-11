@@ -295,7 +295,8 @@ class EngineWatchlistMixin:
         """单只标的的全局统一报价口径，与 desk_quotes 100% 同源。"""
         from ibkr_engine.picks_market import (
             cached_bar_close,
-            cached_last_close,
+            cached_close_on_date,
+            cached_last_close_with_date,
             display_quote,
             lookup_marks,
         )
@@ -309,26 +310,39 @@ class EngineWatchlistMixin:
         quotes = self._quotes_indexed()
         overnight = self._overnight_indexed()
         marks_fn = getattr(self.broker, "session_marks", None)
+        marks_detail_fn = getattr(self.broker, "session_marks_detail", None)
         try:
             marks = marks_fn() if callable(marks_fn) else {}
         except Exception:
             marks = {}
+        try:
+            marks_detail = marks_detail_fn() if callable(marks_detail_fn) else {}
+        except Exception:
+            marks_detail = {}
         if not isinstance(marks, dict):
             marks = {}
+        if not isinstance(marks_detail, dict):
+            marks_detail = {}
         moment = self.clock.now_et()
         session = session_status(moment)
         stale = not connected
         if stale:
             session = {**session, "stale": True}
         day = equity_trade_date(moment).isoformat()
+        done_rth_day = str(session.get("completed_rth_date") or session.get("close_date") or "")
+        bar_close, bar_date = cached_last_close_with_date(self.cfg.data_dir, sym)
         row = display_quote(
             symbol=sym,
             quote=quotes.get(sym),
             overnight=overnight.get(sym),
             session=session,
             marks=lookup_marks(marks, sym),
-            bar_close=cached_last_close(self.cfg.data_dir, sym),
+            bar_close=bar_close,
+            bar_date=bar_date,
+            marks_detail=lookup_marks(marks_detail, sym),
+            completed_rth_close=cached_close_on_date(self.cfg.data_dir, sym, done_rth_day),
             prev_close=cached_bar_close(self.cfg.data_dir, sym, day),
+            bar_prev_close=cached_bar_close(self.cfg.data_dir, sym, bar_date) if bar_date else None,
             day=day,
             stale=stale,
         )
@@ -336,11 +350,12 @@ class EngineWatchlistMixin:
         return row
 
     def desk_quotes(self, extra_symbols: list[str] | None = None, *, book_symbol: str | None = None) -> dict:
-        """选股行和底栏指数。没有实时成交时显示最近日 K，涨跌用上一交易日收盘。"""
+        """选股行和底栏指数。没有实时成交时严格校对已完成收盘与连接状态，严禁展示过期多日缓存。"""
         from ibkr_engine.picks_market import (
             INDEX_PROXIES,
             cached_bar_close,
-            cached_last_close,
+            cached_close_on_date,
+            cached_last_close_with_date,
             display_quote,
             index_rows,
             lookup_marks,
@@ -361,29 +376,42 @@ class EngineWatchlistMixin:
         quotes = self._quotes_indexed()
         overnight = self._overnight_indexed()
         marks_fn = getattr(self.broker, "session_marks", None)
+        marks_detail_fn = getattr(self.broker, "session_marks_detail", None)
         try:
             marks = marks_fn() if callable(marks_fn) else {}
         except Exception:
             marks = {}
+        try:
+            marks_detail = marks_detail_fn() if callable(marks_detail_fn) else {}
+        except Exception:
+            marks_detail = {}
         if not isinstance(marks, dict):
             marks = {}
+        if not isinstance(marks_detail, dict):
+            marks_detail = {}
         moment = self.clock.now_et()
         session = session_status(moment)
         stale = not connected
         if stale:
             session = {**session, "stale": True}
         day = equity_trade_date(moment).isoformat()
+        done_rth_day = str(session.get("completed_rth_date") or session.get("close_date") or "")
         quote_ts = self._next_quote_ts_ms()
         board: dict[str, dict] = {}
         for symbol in symbols:
+            bar_close, bar_date = cached_last_close_with_date(self.cfg.data_dir, symbol)
             row = display_quote(
                 symbol=symbol,
                 quote=quotes.get(symbol),
                 overnight=overnight.get(symbol),
                 session=session,
                 marks=lookup_marks(marks, symbol),
-                bar_close=cached_last_close(self.cfg.data_dir, symbol),
+                bar_close=bar_close,
+                bar_date=bar_date,
+                marks_detail=lookup_marks(marks_detail, symbol),
+                completed_rth_close=cached_close_on_date(self.cfg.data_dir, symbol, done_rth_day),
                 prev_close=cached_bar_close(self.cfg.data_dir, symbol, day),
+                bar_prev_close=cached_bar_close(self.cfg.data_dir, symbol, bar_date) if bar_date else None,
                 day=day,
                 stale=stale,
             )

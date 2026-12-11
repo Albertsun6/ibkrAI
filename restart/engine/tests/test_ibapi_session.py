@@ -1017,6 +1017,554 @@ def test_finra_form_t_outlier_kept_on_tape_without_polluting_quote_last(cfg):
     # 3) 连续竞价交易所（NASDAQ）真实盘前成交：正常更新主价
     broker._on_tape(req_id, 46.35, 100.0, "NASDAQ", 1796650078, attrib=attrib, special="T")
     assert broker._quotes["CRWV"].last == 46.35
+    assert broker._quotes["CRWV"].last_ts == 1796650078
+
+
+def test_md_type_isolation_bbo_separation_out_of_order_45_and_unowned_cleanup(cfg):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from ibkr_engine.constants import (
+        MKT_DATA_DELAYED_FROZEN,
+        MKT_DATA_FROZEN,
+        MKT_DATA_LIVE,
+        TICK_ASK,
+        TICK_BID,
+        TICK_LAST,
+        TICK_LAST_TIMESTAMP,
+    )
+    from ibkr_engine.models import effective_quote_price
+
+    et = ZoneInfo("America/New_York")
+    sess = RecordingSession()
+    broker = _broker(cfg, sess)
+    broker._mkt_data_type = MKT_DATA_LIVE
+
+    # 1) _on_market_data_type 只改对应 req 报价，不污染全局或他股
+    broker._req_symbols[101] = "AAPL"
+    broker._req_symbols[102] = "MSFT"
+    ts_live = int(datetime(2026, 12, 10, 18, 5, 0, tzinfo=et).timestamp())
+    broker._on_tick(101, TICK_LAST, 210.0)
+    broker._on_tick_string(101, TICK_LAST_TIMESTAMP, str(ts_live))
+    broker._on_tick(102, TICK_LAST, 420.0)
+    broker._on_tick_string(102, TICK_LAST_TIMESTAMP, str(ts_live))
+
+    broker._on_market_data_type(101, MKT_DATA_FROZEN)
+    q_map = {q.symbol: q for q in broker.quotes()}
+    assert q_map["AAPL"].market_data_type == MKT_DATA_FROZEN
+    assert q_map["MSFT"].market_data_type == MKT_DATA_LIVE
+    assert broker._mkt_data_type == MKT_DATA_LIVE
+
+    # 未知 req_id 不连坐全市场标延时
+    broker._on_market_data_type(9999, MKT_DATA_DELAYED_FROZEN)
+    assert broker._mkt_data_type == MKT_DATA_LIVE
+    assert {q.symbol: q for q in broker.quotes()}["MSFT"].delayed is False
+
+    # 2) BID/ASK 不再混入 Quote.last；effective_quote_price 仍提供 mid 给估值
+    broker._req_symbols[103] = "BBOONLY"
+    broker._on_tick(103, TICK_BID, 50.0)
+    broker._on_tick(103, TICK_ASK, 52.0)
+    q_bbo = {q.symbol: q for q in broker.quotes()}["BBOONLY"]
+    assert q_bbo.last == 0.0
+    px, src, _d = effective_quote_price(q_bbo)
+    assert px == pytest.approx(51.0) and src == "mid"
+
+    # 3) 45 先于 4 到达时同样配对提交；迟到旧 45 绝不覆盖新价
+    broker._req_symbols[104] = "RACE"
+    ts_new = ts_live + 30
+    broker._on_tick_string(104, TICK_LAST_TIMESTAMP, str(ts_new))
+    broker._on_tick(104, TICK_LAST, 88.8)
+    q_race = {q.symbol: q for q in broker.quotes()}["RACE"]
+    assert q_race.last == 88.8 and q_race.last_ts == ts_new
+    # 迟到旧时间戳 45 (ts_live) 绝不覆盖
+    broker._on_tick(104, TICK_LAST, 77.7)
+    broker._on_tick_string(104, TICK_LAST_TIMESTAMP, str(ts_live))
+    q_race_after = {q.symbol: q for q in broker.quotes()}["RACE"]
+    assert q_race_after.last == 88.8 and q_race_after.last_ts == ts_new
+
+    # 4) 关注退订不误伤选股活跃线，无任何持有者退订后清理无主 _quotes 与 _session_marks
+    broker.set_desk_market_data(["BRK.B", "TEMP"], active=True, indices=False)
+    broker.set_watchlist_market_data(["BRK.B"], active=True)
+    req_temp = broker._picks_owned["TEMP"]
+    broker._on_tick(req_temp, TICK_LAST, 123.4)
+    broker._on_tick_string(req_temp, TICK_LAST_TIMESTAMP, str(ts_new))
+    assert any(q.symbol == "TEMP" for q in broker.quotes())
+    assert "TEMP" in broker.session_marks()
+
+    # 关注页退出：BRK.B 仍被选股占用，不能被关注页退订误取消
+    cancels_before = sess.count("cancelMktData")
+    broker.set_watchlist_market_data([], active=False)
+    assert sess.count("cancelMktData") == cancels_before
+    assert "BRK.B" in broker._picks_owned
+
+    # 选股页退出：TEMP 无任何活跃持有者，必须取消并清理无主 _quotes 与 _session_marks
+    broker.set_desk_market_data([], active=False, indices=False)
+    assert sess.count("cancelMktData") > cancels_before
+    assert all(q.symbol != "TEMP" for q in broker.quotes())
+    assert "TEMP" not in broker.session_marks()
+
+    # 5) 回归守门：_on_tape 不将冻结 BBO 改标 LIVE；detail on_tick_string 迟到不刷新 quote_at；pend price 过期不误配
+    from ibkr_engine.constants import MKT_DATA_FROZEN, TICK_BID, TICK_ASK
+    import time as _time
+
+    broker._req_symbols[777] = "FRZN"
+    broker._on_market_data_type(777, MKT_DATA_FROZEN)
+    broker._on_tick(777, TICK_BID, 100.0)
+    broker._on_tick(777, TICK_ASK, 100.5)
+    broker._book_symbol = "FRZN"
+    broker._book_tape_req = 778
+    broker._book_tape_gen = 1
+    broker._on_tape(778, 100.2, 10, "NASDAQ", "1796944020")
+    q_frzn = next(q for q in broker.quotes() if q.symbol == "FRZN")
+    assert q_frzn.last == 100.2
+    assert q_frzn.market_data_type == MKT_DATA_FROZEN
+
+    # 首笔成交前仅先收到 marketDataType=2 且尚无 Quote 时，首笔 tape 仍保留 FROZEN
+    broker._req_symbols[776] = "FRZ0"
+    broker._on_market_data_type(776, MKT_DATA_FROZEN)
+    broker._book_symbol = "FRZ0"
+    broker._book_tape_req = 775
+    broker._book_tape_gen = 1
+    broker._on_tape(775, 99.5, 10, "NASDAQ", "1796944020")
+    q_frz0 = next(q for q in broker.quotes() if q.symbol == "FRZ0")
+    assert q_frz0.last == 99.5 and q_frz0.market_data_type == MKT_DATA_FROZEN
+
+    # detail on_tick_string 浮点 quote_at（生产实际类型）在旧 tick 45 到来时同样不刷新
+    from ibkr_engine.ib.detail_feed import DetailFeed
+
+    df = DetailFeed(cfg.data_dir / "detail_cache")
+    df.want("OLDQ")
+    st_d = df._syms["OLDQ"]
+    st_d.stream_req = 801
+    df._by_req[801] = ("OLDQ", "stream")
+    st_d.quote = {"last": 50.0, "last_ts": ts_live - 100}
+    st_d.quote_at = float(ts_live)
+    df.on_tick_string(801, TICK_LAST_TIMESTAMP, str(ts_live - 10))
+    assert st_d.quote_at == float(ts_live)
+
+    # 乱序 600ms 延迟配对成功（<=5s TTL）；超过 TTL(>5s) 不误消费后续 45
+    broker._req_symbols[780] = "JITR"
+    broker._on_tick(780, TICK_LAST, 100.0)
+    broker._on_tick_string(780, TICK_LAST_TIMESTAMP, str(ts_live))
+    broker._on_tick(780, TICK_LAST, 101.0)
+    gen_cur = int(getattr(broker, "_connect_gen", 0) or 0)
+    broker._req_trade_pending[(gen_cur, 780, False)]["price_mono"] = _time.monotonic() - 0.6
+    broker._on_tick_string(780, TICK_LAST_TIMESTAMP, str(ts_new))
+    q_jitr = next(q for q in broker.quotes() if q.symbol == "JITR")
+    assert q_jitr.last == 101.0 and q_jitr.last_ts == ts_new
+
+    broker._req_symbols[779] = "PAIR"
+    broker._on_tick(779, TICK_LAST, 100.0)
+    broker._on_tick_string(779, TICK_LAST_TIMESTAMP, str(ts_live))
+    broker._on_tick(779, TICK_LAST, 101.0)
+    broker._req_trade_pending[(gen_cur, 779, False)]["price_mono"] = _time.monotonic() - 6.0
+    broker._on_tick_string(779, TICK_LAST_TIMESTAMP, str(ts_new))
+    broker._on_tick(779, TICK_LAST, 102.0)
+    q_pair = next(q for q in broker.quotes() if q.symbol == "PAIR")
+    assert q_pair.last == 102.0 and q_pair.last_ts == ts_new
+
+    # BBO 刷新不得把过期 Quote.close 的 close_ts 冲成当天
+    from datetime import timezone as _tz2
+    old_dec4 = Quote("COLD", 781, 0.0, close=88.0, ts=datetime(2026, 12, 4, 21, 0, tzinfo=_tz2.utc))
+    with broker._lock:
+        broker._quotes["COLD"] = old_dec4
+    broker._req_symbols[781] = "COLD"
+    broker._on_tick(781, TICK_BID, 90.0)
+    q_cold = next(q for q in broker.quotes() if q.symbol == "COLD")
+    assert q_cold.close_ts == int(datetime(2026, 12, 4, 21, 0, tzinfo=_tz2.utc).timestamp())
+
+    # 6) md_type=2 后先来成交量 tick(_on_size) 再来首笔 tape -> 仍保留 FROZEN，且 tape 推进后迟到 45 不拿旧 committed_price 100 覆盖 110
+    from ibkr_engine.constants import TICK_VOLUME
+
+    broker._req_symbols[782] = "VOLF"
+    broker._on_market_data_type(782, MKT_DATA_FROZEN)
+    broker._on_size(782, TICK_VOLUME, 500)
+    broker._book_symbol = "VOLF"
+    broker._book_tape_req = 783
+    broker._book_tape_gen = 1
+    broker._on_tape(783, 88.5, 10, "NASDAQ", str(ts_live))
+    q_volf = next(q for q in broker.quotes() if q.symbol == "VOLF")
+    assert q_volf.last == 88.5 and q_volf.market_data_type == MKT_DATA_FROZEN
+
+    broker._req_symbols[784] = "TAPEOVR"
+    broker._on_tick(784, TICK_LAST, 100.0)
+    broker._on_tick_string(784, TICK_LAST_TIMESTAMP, str(ts_live))
+    broker._book_symbol = "TAPEOVR"
+    broker._book_tape_req = 785
+    broker._book_tape_gen = 1
+    broker._on_tape(785, 110.0, 10, "NASDAQ", str(ts_live + 1))
+    broker._on_tick_string(784, TICK_LAST_TIMESTAMP, str(ts_live + 2))
+    q_to = next(q for q in broker.quotes() if q.symbol == "TAPEOVR")
+    assert q_to.last == 110.0
+
+    # 7) 跨 20:00 换日首笔夜盘成交后 session_marks_detail 仍保留 prev_day 盘后价
+    ts_1950 = int(datetime(2026, 12, 10, 19, 50, 0, tzinfo=et).timestamp())
+    ts_2101 = int(datetime(2026, 12, 10, 21, 1, 0, tzinfo=et).timestamp())
+    broker._req_symbols[786] = "OVNK"
+    broker._on_tick(786, TICK_LAST, 90.0)
+    broker._on_tick_string(786, TICK_LAST_TIMESTAMP, str(ts_1950))
+    broker._on_tick(786, TICK_LAST, 95.0)
+    broker._on_tick_string(786, TICK_LAST_TIMESTAMP, str(ts_2101))
+    det_ov = broker.session_marks_detail()["OVNK"]
+    assert det_ov["prev_day"]["day"] == "2026-12-10"
+    assert det_ov["prev_day"]["slots"]["post"][0] == 90.0
+
+    # 8) 夜盘 md_type=4 下首个 _on_size 保留 md_type=4；_on_size/_set_implied_vol 不冲掉旧 Quote.close_ts
+    from ibkr_engine.constants import TICK_OPTION_IMPLIED_VOL
+
+    broker._overnight_req[787] = "OVNSZ"
+    broker._on_market_data_type(787, MKT_DATA_DELAYED_FROZEN)
+    broker._on_size(787, TICK_VOLUME, 200)
+    q_ovnsz = next(q for q in broker.overnight_quotes() if q.symbol == "OVNSZ")
+    assert q_ovnsz.market_data_type == MKT_DATA_DELAYED_FROZEN and q_ovnsz.delayed is True
+
+    old_cs = Quote("CSZ", 788, 0.0, close=77.0, ts=datetime(2026, 12, 4, 21, 0, tzinfo=_tz2.utc))
+    with broker._lock:
+        broker._quotes["CSZ"] = old_cs
+    broker._req_symbols[788] = "CSZ"
+    broker._on_size(788, TICK_VOLUME, 100)
+    broker._on_tick(788, TICK_OPTION_IMPLIED_VOL, 0.35)
+    broker._on_tick(788, TICK_BID, 78.0)
+    q_csz = next(q for q in broker.quotes() if q.symbol == "CSZ")
+    assert q_csz.close_ts == int(datetime(2026, 12, 4, 21, 0, tzinfo=_tz2.utc).timestamp())
+
+    # 9) 100 @ T 后迟到 45=T-10 与紧随的旧价 LAST=88 必须一并丢弃，绝不把 88 错挂到 T+10；随后新成交 110 @ T+10 正常提交
+    broker._req_symbols[789] = "STALETS"
+    broker._on_tick(789, TICK_LAST, 100.0)
+    broker._on_tick_string(789, TICK_LAST_TIMESTAMP, str(ts_live))
+    broker._on_tick_string(789, TICK_LAST_TIMESTAMP, str(ts_live - 10))
+    broker._on_tick(789, TICK_LAST, 88.0)
+    broker._on_tick_string(789, TICK_LAST_TIMESTAMP, str(ts_live + 10))
+    assert next(q for q in broker.quotes() if q.symbol == "STALETS").last == 100.0
+    assert (broker.session_marks().get("STALETS") or {}).get("post") != 88.0
+    broker._on_tick(789, TICK_LAST, 110.0)
+    q_st = next(q for q in broker.quotes() if q.symbol == "STALETS")
+    assert q_st.last == 110.0 and q_st.last_ts == ts_live + 10
+
+    # LAST=88 -> 45(4102444800 异常未来) -> 45(T+1) 同样必须一并丢弃 88，不得挂成 88@T+1
+    broker._req_symbols[815] = "FUT88"
+    broker._on_tick(815, TICK_LAST, 100.0)
+    broker._on_tick_string(815, TICK_LAST_TIMESTAMP, str(ts_live))
+    broker._on_tick(815, TICK_LAST, 88.0)
+    broker._on_tick_string(815, TICK_LAST_TIMESTAMP, "4102444800")
+    broker._on_tick_string(815, TICK_LAST_TIMESTAMP, str(ts_live + 15))
+    assert next(q for q in broker.quotes() if q.symbol == "FUT88").last == 100.0
+    broker._on_tick(815, TICK_LAST, 101.0)
+    assert next(q for q in broker.quotes() if q.symbol == "FUT88").last == 101.0
+
+    # 10) 100 @ T 后先到 45=T+20 再到 LAST=120 时，必须发布 120 @ T+20（不能只留在 100 @ T+20）；重复同价 TICK_CLOSE 不刷近 close_ts
+    broker._on_tick_string(789, TICK_LAST_TIMESTAMP, str(ts_live + 20))
+    broker._on_tick(789, TICK_LAST, 120.0)
+    q_st2 = next(q for q in broker.quotes() if q.symbol == "STALETS")
+    assert q_st2.last == 120.0 and q_st2.last_ts == ts_live + 20
+
+    with broker._lock:
+        broker._quotes["OLDCLOSE"] = Quote("OLDCLOSE", 790, 0.0, close=95.0, close_ts=1796914800)
+    broker._req_symbols[790] = "OLDCLOSE"
+    broker._on_tick(790, TICK_CLOSE, 95.0)
+    q_oc = next(q for q in broker.quotes() if q.symbol == "OLDCLOSE")
+    assert q_oc.close_ts == 1796914800
+
+    # 11) broker 路径 68=90 -> md_type=1 -> 45=T+1 不得留 90 为 live；TICK_CLOSE 95->120 记录 prev_ib_close=95
+    from ibkr_engine.constants import TICK_DELAYED_LAST
+
+    broker._req_symbols[791] = "DEL2LIVE"
+    broker._on_tick(791, TICK_DELAYED_LAST, 90.0)
+    broker._on_market_data_type(791, MKT_DATA_LIVE)
+    broker._on_tick_string(791, TICK_LAST_TIMESTAMP, str(ts_live + 10))
+    q_d2l = next(q for q in broker.quotes() if q.symbol == "DEL2LIVE")
+    assert q_d2l.last == 0.0 and q_d2l.last_ts == 0
+
+    with broker._lock:
+        broker._quotes["CHGC"] = Quote("CHGC", 792, 110.0, close=95.0, close_ts=int(datetime(2026, 12, 9, 17, 0, tzinfo=et).timestamp()))
+    broker._req_symbols[792] = "CHGC"
+    broker._on_tick(792, TICK_CLOSE, 120.0)
+    det_chgc = broker.session_marks_detail().get("CHGC") or {}
+    assert det_chgc.get("prev_ib_close") and det_chgc["prev_ib_close"][0] == 95.0
+
+    # 12) live 请求上 68=90 -> live BID=91 -> marketDataType(1) -> 45=T 不得把 90 留成 live；冻结 LAST=90+45=T -> md_type=1 须清掉冻结 session_marks
+    broker._req_symbols[793] = "BIDMASK"
+    broker._on_market_data_type(793, MKT_DATA_LIVE)
+    broker._on_tick(793, TICK_DELAYED_LAST, 90.0)
+    broker._on_tick(793, TICK_BID, 91.0)
+    broker._on_market_data_type(793, MKT_DATA_LIVE)
+    broker._on_tick_string(793, TICK_LAST_TIMESTAMP, str(ts_live + 10))
+    q_bm = next(q for q in broker.quotes() if q.symbol == "BIDMASK")
+    assert q_bm.last == 0.0 and q_bm.last_ts == 0
+
+    broker._req_symbols[794] = "FRZSCRUB"
+    broker._on_market_data_type(794, MKT_DATA_FROZEN)
+    ts_rth = int(datetime(2026, 12, 10, 14, 0, 0, tzinfo=et).timestamp())
+    broker._on_tick(794, TICK_LAST, 90.0)
+    broker._on_tick_string(794, TICK_LAST_TIMESTAMP, str(ts_rth))
+    assert broker.session_marks().get("FRZSCRUB", {}).get("rth") == 90.0
+    broker._on_market_data_type(794, MKT_DATA_LIVE)
+    assert "rth" not in (broker.session_marks().get("FRZSCRUB") or {})
+
+    # 延时 BID=100 / ASK=110 / LAST=90 切 live 后必须清掉非 live 盘口，持仓重估不得返回 live mid (105, "mid", False)
+    from ibkr_engine.constants import TICK_DELAYED_ASK, TICK_DELAYED_BID
+
+    broker._req_symbols[795] = "DLYMID"
+    broker._on_market_data_type(795, 3)
+    broker._on_tick(795, TICK_DELAYED_BID, 100.0)
+    broker._on_tick(795, TICK_DELAYED_ASK, 110.0)
+    broker._on_tick(795, TICK_DELAYED_LAST, 90.0)
+    broker._on_market_data_type(795, MKT_DATA_LIVE)
+    q_dm = next(q for q in broker.quotes() if q.symbol == "DLYMID")
+    assert q_dm.bid == 0.0 and q_dm.ask == 0.0 and q_dm.last == 0.0
+    assert effective_quote_price(q_dm) == (0.0, "none", False)
+
+    # 迟到 45=T-1 必须一并丢弃配对前的挂起 LAST=110，T+1 到来时绝不先把 110 错挂成 T+1；随后新成交 120 才按 T+1 提交
+    broker._req_symbols[796] = "LATEKEEP"
+    ts_base = int(datetime(2026, 12, 10, 15, 0, 0, tzinfo=et).timestamp())
+    broker._on_tick(796, TICK_LAST, 100.0)
+    broker._on_tick_string(796, TICK_LAST_TIMESTAMP, str(ts_base))
+    broker._on_tick(796, TICK_LAST, 110.0)
+    broker._on_tick_string(796, TICK_LAST_TIMESTAMP, str(ts_base - 1))
+    broker._on_tick_string(796, TICK_LAST_TIMESTAMP, str(ts_base + 1))
+    q_lk = next(q for q in broker.quotes() if q.symbol == "LATEKEEP")
+    assert q_lk.last == 100.0 and q_lk.last_ts == ts_base
+    broker._on_tick(796, TICK_LAST, 120.0)
+    q_lk2 = next(q for q in broker.quotes() if q.symbol == "LATEKEEP")
+    assert q_lk2.last == 120.0 and q_lk2.last_ts == ts_base + 1
+
+    # 冻结 RTH 90 / POST 92 跨日滚入 prev_day 后再切 live，必须连同 prev_day 与 prev_rth 一起清干净
+    broker._req_symbols[797] = "FRZROLL"
+    broker._on_market_data_type(797, MKT_DATA_FROZEN)
+    ts_d1_rth = int(datetime(2026, 12, 9, 15, 30, 0, tzinfo=et).timestamp())
+    ts_d1_post = int(datetime(2026, 12, 9, 17, 30, 0, tzinfo=et).timestamp())
+    ts_d2_ovn = int(datetime(2026, 12, 9, 21, 0, 0, tzinfo=et).timestamp())
+    broker._on_tick(797, TICK_LAST, 90.0)
+    broker._on_tick_string(797, TICK_LAST_TIMESTAMP, str(ts_d1_rth))
+    broker._on_tick(797, TICK_LAST, 92.0)
+    broker._on_tick_string(797, TICK_LAST_TIMESTAMP, str(ts_d1_post))
+    broker._on_tick(797, TICK_LAST, 93.0)
+    broker._on_tick_string(797, TICK_LAST_TIMESTAMP, str(ts_d2_ovn))
+    md_roll = broker.session_marks_detail().get("FRZROLL") or {}
+    assert (md_roll.get("prev_day") or {}).get("slots", {}).get("post", (0,))[0] == 92.0
+    broker._on_market_data_type(797, MKT_DATA_LIVE)
+    md_after = broker.session_marks_detail().get("FRZROLL") or {}
+    assert md_after.get("prev_day") is None and md_after.get("prev_rth") is None and md_after.get("last_verified") is None
+
+    # 延时 TICK_DELAYED_CLOSE=90 切 live 后必须清掉，不得由 (90, "close", True) 变成 (90, "close", False)
+    from ibkr_engine.constants import TICK_DELAYED_CLOSE
+
+    broker._req_symbols[798] = "DLYCLS"
+    broker._on_market_data_type(798, 3)
+    broker._on_tick(798, TICK_DELAYED_CLOSE, 90.0)
+    assert effective_quote_price(next(q for q in broker.quotes() if q.symbol == "DLYCLS")) == (90.0, "close", True)
+    broker._on_market_data_type(798, MKT_DATA_LIVE)
+    assert effective_quote_price(next(q for q in broker.quotes() if q.symbol == "DLYCLS")) == (0.0, "none", False)
+
+    # 同一请求在 LAST 与 45 之间重复收到相同 md=1 时，不得清掉排队中的成交
+    broker._req_symbols[799] = "REPMD"
+    broker._on_market_data_type(799, MKT_DATA_LIVE)
+    broker._on_tick(799, TICK_LAST, 115.0)
+    broker._on_market_data_type(799, MKT_DATA_LIVE)
+    broker._on_tick_string(799, TICK_LAST_TIMESTAMP, str(ts_base + 5))
+    q_rep = next(q for q in broker.quotes() if q.symbol == "REPMD")
+    assert q_rep.last == 115.0 and q_rep.last_ts == ts_base + 5
+
+    # 超范围时间戳 1e30 不得写入 Quote.last_ts 也不得引发 OverflowError
+    broker._on_tick_string(799, TICK_LAST_TIMESTAMP, "1e30")
+    q_after_big = next(q for q in broker.quotes() if q.symbol == "REPMD")
+    assert q_after_big.last == 115.0 and q_after_big.last_ts == ts_base + 5
+
+    # reqMktData 抛 BrokenPipeError 后必须回滚订阅登记，允许后续重试发出第二次订阅
+    class _PipeFailSess(RecordingSession):
+        def __init__(self):
+            super().__init__()
+            self.fail_once = True
+
+        def reqMktData(self, *args, **kwargs):
+            self.calls.append(("reqMktData", args))
+            if self.fail_once:
+                self.fail_once = False
+                raise BrokenPipeError("broken pipe")
+
+    sess_pf = _PipeFailSess()
+    broker_pf = _broker(cfg, sess_pf)
+    broker_pf._connected = True
+    plan = {"cancel": [], "release": [], "subscribe": ["QQQ"], "sec_type": "STK", "exchange": "SMART"}
+    with pytest.raises(BrokenPipeError):
+        broker_pf._apply_symbol_plan(plan, broker_pf._picks_owned, now=1.0)
+    assert "QQQ" not in broker_pf._picks_owned
+    broker_pf._apply_symbol_plan(plan, broker_pf._picks_owned, now=2.0)
+    assert sess_pf.count("reqMktData") == 2 and "QQQ" in broker_pf._picks_owned
+
+    # 13) 延时收盘 90 曾给持仓估值 -> 切 live 后 _revalue_positions_locked 必须清零延迟估值，不能保留 (90, 'close', True)
+    from ibkr_engine.models import Position
+
+    with broker._lock:
+        broker._positions["DLYPOS:8801"] = Position("DLYPOS", 8801, qty=10.0, avg_cost=80.0, multiplier=1.0, account="DU1")
+    broker._req_symbols[800] = "DLYPOS"
+    broker._on_market_data_type(800, 3)
+    broker._on_tick(800, TICK_DELAYED_CLOSE, 90.0)
+    pos_d = next(p for p in broker.positions() if p.symbol == "DLYPOS")
+    assert pos_d.market_price == 90.0 and pos_d.delayed is True and pos_d.market_value == 900.0
+    broker._on_market_data_type(800, MKT_DATA_LIVE)
+    pos_l = next(p for p in broker.positions() if p.symbol == "DLYPOS")
+    assert pos_l.market_price == 0.0 and pos_l.market_value == 0.0 and pos_l.delayed is False and pos_l.price_source == "none"
+
+    # 14) 持仓底层 _sync_underlying_market_data 遇 BrokenPipeError 必须回滚 _iv_extra/_req_symbols 允许重试
+    sess_hp = _PipeFailSess()
+    broker_hp = _broker(cfg, sess_hp)
+    with broker_hp._lock:
+        broker_hp._positions["AAPL:265598"] = Position("AAPL", 265598, qty=10.0, avg_cost=150.0, account="DU1")
+    with pytest.raises(BrokenPipeError):
+        broker_hp._sync_underlying_market_data(now=1.0)
+    assert "AAPL" not in broker_hp._iv_extra
+    broker_hp._sync_underlying_market_data(now=2.0)
+    assert sess_hp.count("reqMktData") == 2 and "AAPL" in broker_hp._iv_extra
+
+    # 15) 远未来时间戳 4102444800 (2100年) 必须被拒绝，不得阻断随后正常的 2026 成交
+    broker._req_symbols[801] = "FUT45"
+    broker._on_tick(801, TICK_LAST, 100.0)
+    broker._on_tick_string(801, TICK_LAST_TIMESTAMP, str(ts_base))
+    broker._on_tick(801, TICK_LAST, 105.0)
+    broker._on_tick_string(801, TICK_LAST_TIMESTAMP, "4102444800")
+    broker._on_tick(801, TICK_LAST, 120.0)
+    broker._on_tick_string(801, TICK_LAST_TIMESTAMP, str(ts_base + 10))
+    q_fut = next(q for q in broker.quotes() if q.symbol == "FUT45")
+    assert q_fut.last == 120.0 and q_fut.last_ts == ts_base + 10
+
+    # 16) 夜盘回放 12-09 22:00 成交不得按收到时间 (12-10夜盘->12-11) 错算进 12-11 新日 marks
+    broker._overnight_req[802] = "OVNOLD"
+    ts_dec9_ovn = int(datetime(2026, 12, 9, 22, 0, 0, tzinfo=et).timestamp())
+    broker._on_tick(802, TICK_LAST, 100.0)
+    broker._on_tick_string(802, TICK_LAST_TIMESTAMP, str(ts_dec9_ovn))
+    assert (broker.session_marks().get("OVNOLD") or {}).get("_day") == "2026-12-10"
+    assert (next(q for q in broker.overnight_quotes() if q.symbol == "OVNOLD").last_ts) == ts_dec9_ovn
+
+    # 17) 未来+1天 tick 45 与 tape 未来 4102444800 均被拒绝；88@T-1 后紧跟先到 45=T+1 再到 LAST=101 必须保留 101@T+1；夜盘冻结 pending 90 切 live 被清；延时 90->110 prev_ib_close 切 live 被清
+    day_ahead_ts = int(time.time()) + 86400
+    broker._on_tick(801, TICK_LAST, 105.0)
+    broker._on_tick_string(801, TICK_LAST_TIMESTAMP, str(day_ahead_ts))
+    broker._on_tick(801, TICK_LAST, 121.0)
+    broker._on_tick_string(801, TICK_LAST_TIMESTAMP, str(ts_base + 15))
+    assert next(q for q in broker.quotes() if q.symbol == "FUT45").last == 121.0
+
+    broker._req_symbols[803] = "TAPEFUT"
+    broker._on_tick(803, TICK_LAST, 105.0)
+    broker._on_tick_string(803, TICK_LAST_TIMESTAMP, str(ts_base))
+    broker._book_symbol = "TAPEFUT"
+    broker._book_tape_req = 804
+    broker._book_tape_gen = 1
+    broker._on_tape(804, 199.0, 10, "NASDAQ", "4102444800")
+    broker._on_tick(803, TICK_LAST, 120.0)
+    broker._on_tick_string(803, TICK_LAST_TIMESTAMP, str(ts_base + 5))
+    assert next(q for q in broker.quotes() if q.symbol == "TAPEFUT").last == 120.0
+
+    broker._req_symbols[805] = "RECLM"
+    broker._on_tick(805, TICK_LAST, 100.0)
+    broker._on_tick_string(805, TICK_LAST_TIMESTAMP, str(ts_base))
+    broker._on_tick(805, TICK_LAST, 88.0)
+    broker._on_tick_string(805, TICK_LAST_TIMESTAMP, str(ts_base - 1))
+    broker._on_tick_string(805, TICK_LAST_TIMESTAMP, str(ts_base + 1))
+    assert next(q for q in broker.quotes() if q.symbol == "RECLM").last == 100.0
+    broker._on_tick(805, TICK_LAST, 101.0)
+    q_rc = next(q for q in broker.quotes() if q.symbol == "RECLM")
+    assert q_rc.last == 101.0 and q_rc.last_ts == ts_base + 1
+
+    broker._overnight_req[806] = "OVNFRZ"
+    broker._on_market_data_type(806, MKT_DATA_FROZEN)
+    broker._on_tick(806, TICK_LAST, 90.0)
+    broker._on_market_data_type(806, MKT_DATA_LIVE)
+    broker._on_tick_string(806, TICK_LAST_TIMESTAMP, str(ts_base + 10))
+    assert next(q for q in broker.overnight_quotes() if q.symbol == "OVNFRZ").last == 0.0
+
+    broker._req_symbols[807] = "DLYPIB"
+    broker._on_market_data_type(807, 3)
+    broker._on_tick(807, TICK_DELAYED_CLOSE, 90.0)
+    broker._on_tick(807, TICK_DELAYED_CLOSE, 110.0)
+    assert (broker.session_marks_detail().get("DLYPIB") or {}).get("prev_ib_close")[0] == 90.0
+    broker._on_market_data_type(807, MKT_DATA_LIVE)
+    assert (broker.session_marks_detail().get("DLYPIB") or {}).get("prev_ib_close") is None
+
+    # 18) 未来 tape 4102444800 不得写入 2099-12-31 逐笔或清空当日累计资金流；夜盘同支持 100@T->88->T-1->T+1->101；默认冻结模式下未先发 md=2 的 LAST=90 切 live 被清
+    broker._req_symbols[808] = "TAPEFLOW"
+    broker._book_symbol = "TAPEFLOW"
+    broker._book_tape_req = 809
+    broker._book_tape_gen = 1
+    broker._on_tick(808, TICK_BID, 104.0)
+    broker._on_tick(808, TICK_ASK, 105.0)
+    broker._on_tape(809, 105.0, 100.0, "NASDAQ", str(ts_base))
+    bk_before = broker.book_view(symbol="TAPEFLOW")
+    flow_before = bk_before["flow"]["day"]
+    ticks_before = len(bk_before["ticks"])
+    assert flow_before != "" and ticks_before >= 1
+    broker._on_tape(809, 199.0, 50.0, "NASDAQ", "4102444800")
+    bk_after = broker.book_view(symbol="TAPEFLOW")
+    assert len(bk_after["ticks"]) == ticks_before and bk_after["flow"]["day"] == flow_before
+    broker._on_tape(809, 120.0, 10.0, "NASDAQ", str(ts_base + 2))
+    assert next(q for q in broker.quotes() if q.symbol == "TAPEFLOW").last == 120.0
+
+    broker._overnight_req[810] = "OVNREC"
+    broker._on_tick(810, TICK_LAST, 100.0)
+    broker._on_tick_string(810, TICK_LAST_TIMESTAMP, str(ts_base))
+    broker._on_tick(810, TICK_LAST, 88.0)
+    broker._on_tick_string(810, TICK_LAST_TIMESTAMP, str(ts_base - 1))
+    broker._on_tick_string(810, TICK_LAST_TIMESTAMP, str(ts_base + 1))
+    assert next(q for q in broker.overnight_quotes() if q.symbol == "OVNREC").last == 100.0
+    broker._on_tick(810, TICK_LAST, 101.0)
+    q_or = next(q for q in broker.overnight_quotes() if q.symbol == "OVNREC")
+    assert q_or.last == 101.0 and q_or.last_ts == ts_base + 1
+
+    broker_def = _broker(cfg, RecordingSession())
+    assert broker_def._mkt_data_type == MKT_DATA_FROZEN
+    broker_def._req_symbols[811] = "DEFFRZ"
+    broker_def._overnight_req[812] = "DEFOVN"
+    broker_def._on_tick(811, TICK_LAST, 90.0)
+    broker_def._on_tick(812, TICK_LAST, 90.0)
+    broker_def._on_market_data_type(811, MKT_DATA_LIVE)
+    broker_def._on_market_data_type(812, MKT_DATA_LIVE)
+    broker_def._on_tick_string(811, TICK_LAST_TIMESTAMP, str(ts_base + 10))
+    broker_def._on_tick_string(812, TICK_LAST_TIMESTAMP, str(ts_base + 10))
+    assert next(q for q in broker_def.quotes() if q.symbol == "DEFFRZ").last == 0.0
+    assert next(q for q in broker_def.overnight_quotes() if q.symbol == "DEFOVN").last == 0.0
+
+    # 冻结 BBO 90/92 估值 mid=91 切 live 清空盘口后，持仓 valuation 不得滞留 91 mid
+    broker._req_symbols[813] = "FRZMID"
+    broker._positions["DU1:FRZMID"] = Position("FRZMID", 813, 10.0, avg_cost=90.0, market_price=0.0, market_value=0.0, unrealized_pnl=0.0, account="DU1", price_source="none")
+    broker._on_market_data_type(813, MKT_DATA_FROZEN)
+    broker._on_tick(813, TICK_BID, 90.0)
+    broker._on_tick(813, TICK_ASK, 92.0)
+    p_mid = next(p for p in broker.positions() if p.symbol == "FRZMID")
+    assert p_mid.market_price == pytest.approx(91.0) and p_mid.price_source == "mid"
+    broker._on_market_data_type(813, MKT_DATA_LIVE)
+    p_cleared = next(p for p in broker.positions() if p.symbol == "FRZMID")
+    assert p_cleared.market_price == 0.0 and p_cleared.price_source == "none"
+
+    # _on_tape_hist 遇到未来 4102444800 时必须丢弃该历史异常笔，绝不冲掉当日累计成交流
+    broker._book_symbol = "THFUT"
+    broker._book_tape_req = 814
+    broker._book_tape_gen = 1
+    broker._book_tape_reqs[814] = (1, "THFUT", True)
+    broker._on_tape(814, 100.0, 50, "NASDAQ", str(ts_base))
+    bv_before = broker.book_view(symbol="THFUT")
+    ticks_th_before = len(bv_before["ticks"])
+    broker._on_tape_hist(
+        814,
+        [SimpleNamespace(time=4102444800, price=500.0, size=100, exchange="NASDAQ", tickAttribLast=None, specialConditions="")],
+        True,
+    )
+    broker._on_tape(814, 120.0, 20, "NASDAQ", str(ts_base + 5))
+    bv_after = broker.book_view(symbol="THFUT")
+    assert len(bv_after["ticks"]) == ticks_th_before + 1 and bv_after["flow"]["day"] == bv_before["flow"]["day"]
+    assert all(int(t.get("ts") or 0) != 4102444800 for t in broker._book_ticks)
+
+    # md=1 下未配 45 的 LAST=90 给持仓估值 "last" 后，重复 md=1 清掉 Quote.last=0.0 时持仓估值也必须清零
+    broker._req_symbols[816] = "LASTSCRUB"
+    broker._positions["DU1:LASTSCRUB"] = Position("LASTSCRUB", 816, 10.0, avg_cost=80.0, market_price=0.0, account="DU1", price_source="none")
+    broker._on_market_data_type(816, MKT_DATA_LIVE)
+    broker._on_tick(816, TICK_LAST, 90.0)
+    assert next(p for p in broker.positions() if p.symbol == "LASTSCRUB").price_source == "last"
+    broker._on_market_data_type(816, MKT_DATA_LIVE)
+    p_ls = next(p for p in broker.positions() if p.symbol == "LASTSCRUB")
+    assert next(q for q in broker.quotes() if q.symbol == "LASTSCRUB").last == 0.0
+    assert p_ls.market_price == 0.0 and p_ls.price_source == "none"
+
+
 
 
 

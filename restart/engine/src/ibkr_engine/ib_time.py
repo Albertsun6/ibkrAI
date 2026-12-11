@@ -6,7 +6,10 @@ Gateway 的时区常常是 Asia/Hong_Kong。旧逻辑只截前 17 位再当成 U
 
 from __future__ import annotations
 
+import math
+import time
 from datetime import datetime, timezone
+from typing import Any
 from zoneinfo import ZoneInfo
 
 _FORMATS = (
@@ -90,3 +93,41 @@ def parse_ib_time(raw: str) -> datetime | None:
             return None
         return naive.replace(tzinfo=zone).astimezone(timezone.utc)
     return naive.replace(tzinfo=timezone.utc)
+
+
+def parse_unix_ts_sec(raw: Any) -> int:
+    """将 IB Unix 秒或毫秒时间值解析为非负整数秒（非法返回 0）。"""
+    try:
+        number = float(raw)
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(number) or number <= 0:
+        return 0
+    if number > 1e12:
+        number /= 1000.0
+    sec = int(number)
+    if sec <= 0 or sec > int(time.time()) + 300:
+        return 0
+    return sec
+
+
+def parse_quote_at_epoch(raw: Any) -> float:
+    """将 float 秒或 ISO 时间字符串统一解析为 epoch 秒（无效返回 0.0）。"""
+    if isinstance(raw, (int, float)):
+        val = float(raw or 0.0)
+        return val if math.isfinite(val) and val > 0 else 0.0
+    text = str(raw or "").strip()
+    if not text:
+        return 0.0
+    try:
+        val = float(text)
+        return val if math.isfinite(val) and val > 0 else 0.0
+    except ValueError:
+        pass
+    try:
+        dt = datetime.fromisoformat(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return float(dt.timestamp())
+    except ValueError:
+        return 0.0

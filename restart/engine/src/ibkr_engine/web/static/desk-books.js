@@ -466,6 +466,7 @@
     var flashes = [];
     if (engine && engine.ingestQuotes) {
       res = engine.ingestQuotes(body, live, precomputed);
+      if (res && res.staleBatch) return;
       flashes = res.flashes || [];
     } else {
       (body.rows || []).forEach(function (row) {
@@ -811,7 +812,9 @@
         sort: function (row) { var v = lastShown(row); return v == null ? null : Number(v); },
         csv: function (row) { var v = lastShown(row); return v == null ? "" : priceText(v); },
         html: function (row) {
-          return '<span class="num ' + lastTone(row) + '">' + esc(lastCellText(row)) + "</span>";
+          var q = quoteOf(row);
+          var tip = (!isOption(row) && dt() && dt().cells && dt().cells.quotePriceTip) ? dt().cells.quotePriceTip(q) : "";
+          return '<span class="num ' + lastTone(row) + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : "") + ">" + esc(lastCellText(row)) + "</span>";
         }
       },
       {
@@ -1764,6 +1767,9 @@
     closeBooksDetail();
     var lc = lifecycle();
     if (lc) lc.closeView(SCOPES[id]);
+    if (!keepLines) {
+      Object.keys(live).forEach(function (k) { delete live[k]; });
+    }
     keepLines = false;
   }
 

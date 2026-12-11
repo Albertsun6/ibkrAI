@@ -121,7 +121,7 @@ def extended_last(bars: list[dict]) -> dict:
             best = row
             best_key = key
     if best is None:
-        return {"session": "", "session_zh": "夜盘", "last": None, "time": ""}
+        return {"session": "", "session_zh": "夜盘", "last": None, "time": "", "session_date": ""}
     last = best.get("close")
     try:
         last_n = float(last) if last is not None else None
@@ -132,6 +132,7 @@ def extended_last(bars: list[dict]) -> dict:
         "session_zh": best.get("session_zh") or SESSION_ZH.get(best.get("session") or "", "夜盘"),
         "last": last_n,
         "time": best.get("time") or "",
+        "session_date": str(best.get("session_date") or best.get("date") or "")[:10],
     }
 
 

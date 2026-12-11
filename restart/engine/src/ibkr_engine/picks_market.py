@@ -234,6 +234,9 @@ def _move(price: float | None, base: float | None) -> tuple[float | None, float 
     return chg, (chg / base) * 100.0
 
 
+_UNSET_BAR_PREV = object()
+
+
 def display_quote(
     *,
     symbol: str,
@@ -245,53 +248,330 @@ def display_quote(
     day: str = "",
     prev_close: float | None = None,
     stale: bool = False,
+    bar_date: str = "",
+    marks_detail: dict[str, Any] | None = None,
+    completed_rth_close: float | None = None,
+    bar_prev_close: Any = _UNSET_BAR_PREV,
 ) -> dict[str, Any]:
-    """一行报价。涨跌相对昨收。
+    """一行报价。严格区分实盘成交、已完成常规收盘、IB前收与过期日 K 缓存，绝不拿旧缓存误导。"""
+    from datetime import datetime, timezone
 
-    昨收先用 quote.close。没有这笔时用上一交易日的日 K 收盘（prev_close）。
-    bar_close 是最近一根日 K，可以是当天，只在没有现价时拿来显示，不当昨收。
-    没有可靠昨收时涨跌留空，页面显示 --。
-    盘前、盘后、夜盘三列只放各自时段的成交。没有就是空，不拿现价配别的时段标签。
-    盘前涨跌相对昨收。盘后和夜盘相对当日盘中收盘；没有当日收盘，涨跌留空。
-    当前时段没有成交时，主价格用最近收盘，不把别的时段的价当成现在的价。
-    行情过期时不把主价格标成盘中。
-    """
+    from ibkr_engine.clock import ET
+    from ibkr_engine.us_session import completed_rth_date, equity_trade_date, is_completed_daily_bar, rth_close_dt, session_status
+
     kind = str((session or {}).get("kind") or "")
-    prev = _px(getattr(quote, "close", 0) if quote is not None else 0)
-    if prev <= 0:
-        prev = _px(prev_close)
+    required_rth_day = str((session or {}).get("completed_rth_date") or (session or {}).get("close_date") or "")
+    ib_close = _px(getattr(quote, "close", 0) if quote is not None else 0)
+    close_epoch_pre = int(getattr(quote, "close_ts", 0) or 0) if quote is not None else 0
+    req_close_dt_pre = rth_close_dt(required_rth_day) if required_rth_day else None
+    ib_close_prior_ts = bool(ib_close > 0 and req_close_dt_pre is not None and 0 < close_epoch_pre < int(req_close_dt_pre.timestamp()))
+    prev = ib_close if ib_close > 0 else _px(prev_close)
     stored = session_marks_for_day(marks, day)
+    prev_stored: dict[str, float] = {}
+    if kind in {"overnight", "pause"} and required_rth_day and required_rth_day != day:
+        prev_stored = session_marks_for_day(marks, required_rth_day)
+        prev_day_meta = (marks_detail or {}).get("prev_day") if isinstance(marks_detail, dict) else None
+        if isinstance(prev_day_meta, dict) and str(prev_day_meta.get("day") or "") == required_rth_day:
+            p_slots = prev_day_meta.get("slots")
+            if isinstance(p_slots, dict):
+                for sk in ("pre", "rth", "post"):
+                    if sk not in prev_stored:
+                        sv = p_slots.get(sk)
+                        if isinstance(sv, (tuple, list)) and len(sv) >= 1 and _px(sv[0]) > 0:
+                            prev_stored[sk] = _px(sv[0])
+
+    meta_day = str((marks_detail or {}).get("_day") or "") if isinstance(marks_detail, dict) else ""
+    detail_slots = (marks_detail or {}).get("slots") if isinstance(marks_detail, dict) else {}
+    detail_slot_md = (marks_detail or {}).get("slot_md") if isinstance(marks_detail, dict) else {}
+    if not isinstance(detail_slots, dict):
+        detail_slots = {}
+    if not isinstance(detail_slot_md, dict):
+        detail_slot_md = {}
+
+    def _slot_ts(key: str) -> int:
+        if not meta_day or meta_day == day:
+            item = detail_slots.get(key)
+            if isinstance(item, (tuple, list)) and len(item) >= 2:
+                try:
+                    return int(item[1] or 0)
+                except (TypeError, ValueError):
+                    return 0
+        if kind in {"overnight", "pause"} and required_rth_day and key in ("pre", "rth", "post"):
+            if meta_day == required_rth_day:
+                item = detail_slots.get(key)
+                if isinstance(item, (tuple, list)) and len(item) >= 2:
+                    try:
+                        return int(item[1] or 0)
+                    except (TypeError, ValueError):
+                        return 0
+            prev_day_meta = (marks_detail or {}).get("prev_day") if isinstance(marks_detail, dict) else None
+            if isinstance(prev_day_meta, dict) and str(prev_day_meta.get("day") or "") == required_rth_day:
+                item = (prev_day_meta.get("slots") or {}).get(key)
+                if isinstance(item, (tuple, list)) and len(item) >= 2:
+                    try:
+                        return int(item[1] or 0)
+                    except (TypeError, ValueError):
+                        return 0
+        return 0
+
+    def _slot_md(key: str) -> int:
+        try:
+            if not meta_day or meta_day == day:
+                val = int(detail_slot_md.get(key) or 0)
+                if val > 0:
+                    return val
+            if kind in {"overnight", "pause"} and required_rth_day and key in ("pre", "rth", "post"):
+                if meta_day == required_rth_day:
+                    val = int(detail_slot_md.get(key) or 0)
+                    if val > 0:
+                        return val
+                prev_day_meta = (marks_detail or {}).get("prev_day") if isinstance(marks_detail, dict) else None
+                if isinstance(prev_day_meta, dict) and str(prev_day_meta.get("day") or "") == required_rth_day:
+                    return int((prev_day_meta.get("slot_md") or {}).get(key) or 0)
+        except (TypeError, ValueError):
+            pass
+        return 0
+
+    def _et_date_for(ts_sec: int, fallback: str) -> str:
+        if ts_sec > 0:
+            try:
+                return datetime.fromtimestamp(ts_sec, tz=timezone.utc).astimezone(ET).date().isoformat()
+            except Exception:
+                pass
+        return fallback
+
     slot = _SESSION_KEY.get(kind)
-    pre = stored.get("pre")
-    post = stored.get("post")
+    pre = stored.get("pre") or prev_stored.get("pre")
+    post = stored.get("post") or prev_stored.get("post")
     night = stored.get("overnight")
-    rth = stored.get("rth")
+    rth = stored.get("rth") or prev_stored.get("rth")
     price = 0.0
     label = ""
+    last_ts = 0
+    price_date = ""
+    price_source = "none"
+    chosen_md = 0
+    shown = _px(bar_close)
+    clean_bar_date = str(bar_date or "").strip()[:10]
+    fresh_rth_bar = _px(completed_rth_close)
+    if fresh_rth_bar <= 0 and shown > 0 and clean_bar_date and required_rth_day and clean_bar_date == required_rth_day:
+        fresh_rth_bar = shown
+    bar_is_fresh = fresh_rth_bar > 0
+
     current = {"pre": pre, "rth": rth, "post": post, "overnight": night}.get(slot or "")
     if current:
         price, label = current, _SESSION_LABEL[slot]
+        last_ts = _slot_ts(slot or "")
+        chosen_md = _slot_md(slot or "")
+        if slot == "overnight" and chosen_md <= 0 and overnight is not None:
+            chosen_md = int(getattr(overnight, "market_data_type", 0) or 0)
+        price_date = _et_date_for(last_ts, day)
+        price_source = "session"
+    elif kind in {"post", "overnight", "pause", "early_close"}:
+        # 盘后/夜盘尚无当段成交：优先更高时效的已收盘时段(post)，其次已完成官方日 K 收盘，最后才退回盘前/盘中未结标记
+        if kind in {"overnight", "pause"} and post:
+            price, label = post, _SESSION_LABEL["post"]
+            last_ts = _slot_ts("post")
+            chosen_md = _slot_md("post")
+            fallback_d = required_rth_day if (not stored.get("post") and required_rth_day) else day
+            price_date = _et_date_for(last_ts, fallback_d)
+            price_source = "session"
     else:
         for key in _EARLIER.get(slot or "", ()):
             earlier = {"pre": pre, "rth": rth, "post": post, "overnight": night}.get(key)
             if earlier:
                 price, label = earlier, _SESSION_LABEL[key]
+                last_ts = _slot_ts(key)
+                chosen_md = _slot_md(key)
+                fallback_d = required_rth_day if (key in prev_stored and not stored.get(key) and required_rth_day) else day
+                price_date = _et_date_for(last_ts, fallback_d)
+                price_source = "session"
                 break
-    shown = _px(bar_close)
-    if price <= 0 and shown > 0:
-        price, label = shown, "收盘"
-    elif price <= 0 and prev > 0:
-        price, label = prev, "收盘"
+
+    raw_close_ts = int(getattr(quote, "close_ts", 0) or 0) if quote is not None else 0
+    close_epoch = raw_close_ts
+    if close_epoch <= 0:
+        raw_quote_ts = getattr(quote, "ts", None) if quote is not None else None
+        if raw_quote_ts is not None:
+            try:
+                qt = raw_quote_ts if raw_quote_ts.tzinfo else raw_quote_ts.replace(tzinfo=timezone.utc)
+                close_epoch = int(qt.timestamp())
+            except Exception:
+                close_epoch = 0
+    req_close_dt = rth_close_dt(required_rth_day) if required_rth_day else None
+    q_ts_day = ""
+    if close_epoch > 0:
+        c_done = completed_rth_date(datetime.fromtimestamp(close_epoch, tz=timezone.utc))
+        q_ts_day = c_done.isoformat() if c_done is not None else ""
+    supplied_prev = _px(prev_close)
+    has_pib_flip = False
+    if isinstance(marks_detail, dict):
+        p_ib = marks_detail.get("prev_ib_close")
+        if isinstance(p_ib, (tuple, list)) and len(p_ib) >= 1:
+            p_ib_px = _px(p_ib[0])
+            p_ib_ts = int(p_ib[1] or 0) if len(p_ib) >= 2 else 0
+            p_ib_day = str(p_ib[2] or "") if len(p_ib) >= 3 else ""
+            day_ok = (p_ib_day == required_rth_day) if (p_ib_day and required_rth_day) else (
+                p_ib_ts <= 0 or req_close_dt is None or p_ib_ts < int(req_close_dt.timestamp())
+            )
+            if p_ib_px > 0 and day_ok:
+                supplied_prev = p_ib_px
+                has_pib_flip = ib_close > 0 and abs(ib_close - p_ib_px) > 1e-6
+    unconfirmed_early_close = (
+        not has_pib_flip
+        and not bar_is_fresh
+        and req_close_dt is not None
+        and close_epoch > 0
+        and close_epoch < int(req_close_dt.timestamp()) + 900
+    )
+    ib_close_fresh = ib_close > 0 and (
+        close_epoch <= 0
+        or req_close_dt is None
+        or (close_epoch >= int(req_close_dt.timestamp()) and not unconfirmed_early_close)
+    )
+    rth_px = _px(rth)
+    ib_close_is_prior = supplied_prev > 0 and abs(ib_close - supplied_prev) < 1e-6 and (
+        (rth_px > 0 and abs(rth_px - ib_close) > 1e-6)
+        or (not has_pib_flip and not (fresh_rth_bar > 0 and abs(fresh_rth_bar - ib_close) < 1e-6))
+    )
+    verified_ib_close = (
+        not stale
+        and ib_close_fresh
+        and close_epoch > 0
+        and not ib_close_is_prior
+        and not (rth_px > 0 and not has_pib_flip and not bar_is_fresh)
+    )
+    has_completed_rth_close = bar_is_fresh or verified_ib_close
+
+    if price <= 0 and not stale:
+        lv = (marks_detail or {}).get("last_verified") if isinstance(marks_detail, dict) else None
+        lv_px = _px(lv.get("price")) if isinstance(lv, dict) else 0.0
+        lv_ts = int(lv.get("ts") or 0) if isinstance(lv, dict) else 0
+        lv_day = str(lv.get("day") or "") if isinstance(lv, dict) else ""
+        lv_kind = str(lv.get("kind") or "") if isinstance(lv, dict) else ""
+        lv_md = int(lv.get("md_type") or 0) if isinstance(lv, dict) else 0
+        if lv_px <= 0 and quote is not None:
+            q_last = _px(getattr(quote, "last", 0))
+            q_ts = int(getattr(quote, "last_ts", 0) or 0)
+            if q_last > 0 and q_ts > 0:
+                trade_dt = datetime.fromtimestamp(q_ts, tz=timezone.utc)
+                lv_px = q_last
+                lv_ts = q_ts
+                lv_day = equity_trade_date(trade_dt).isoformat()
+                lv_kind = str(session_status(trade_dt).get("kind") or "")
+                lv_md = int(getattr(quote, "market_data_type", 0) or 0)
+        if lv_px > 0 and lv_ts > 0:
+            trade_dt_et = datetime.fromtimestamp(lv_ts, tz=timezone.utc).astimezone(ET)
+            trade_et_day = trade_dt_et.date().isoformat()
+            check_close_dt = req_close_dt if has_completed_rth_close else None
+            after_close_beat = check_close_dt is None or trade_dt_et >= check_close_dt
+            if after_close_beat and (not required_rth_day or lv_day >= required_rth_day or trade_et_day >= required_rth_day):
+                price = lv_px
+                last_ts = lv_ts
+                chosen_md = lv_md
+                price_date = trade_et_day or lv_day
+                label = _SESSION_LABEL.get(lv_kind, "盘外" if lv_kind == "pause" else "")
+                price_source = "verified_last"
+
+    if price <= 0 and bar_is_fresh:
+        price = fresh_rth_bar
+        label = "收盘"
+        price_date = required_rth_day or clean_bar_date
+        price_source = "bar_close"
+    elif price <= 0 and verified_ib_close:
+        price = ib_close
+        label = "收盘"
+        price_date = required_rth_day
+        price_source = "ib_close"
+    elif price <= 0 and kind in {"post", "overnight", "pause", "early_close"}:
+        for key in ("rth", "pre"):
+            earlier = {"rth": rth, "pre": pre}.get(key)
+            if earlier:
+                price, label = earlier, _SESSION_LABEL[key]
+                last_ts = _slot_ts(key)
+                chosen_md = _slot_md(key)
+                fallback_d = required_rth_day if (key in prev_stored and not stored.get(key) and required_rth_day) else day
+                price_date = _et_date_for(last_ts, fallback_d)
+                price_source = "session"
+                break
+    if price <= 0 and not stale and ib_close_fresh and not ib_close_is_prior:
+        price = ib_close
+        label = "收盘"
+        price_date = required_rth_day
+        price_source = "ib_close"
+    elif price <= 0 and stale:
+        if shown > 0:
+            price = shown
+            label = f"{clean_bar_date[5:]} 收盘" if clean_bar_date else "收盘"
+            price_date = clean_bar_date
+            price_source = "stale_cache"
+        elif ib_close > 0:
+            price = ib_close
+            stale_q_day = q_ts_day if (q_ts_day and (not required_rth_day or q_ts_day <= required_rth_day)) else ""
+            label = f"{stale_q_day[5:]} 收盘" if stale_q_day and stale_q_day != required_rth_day else "收盘"
+            price_date = stale_q_day or required_rth_day
+            price_source = "stale_quote"
+
     if stale and label == "盘中":
         label = ""
+
+    if (
+        ib_close > 0
+        and supplied_prev > 0
+        and abs(ib_close - supplied_prev) > 1e-6
+        and (
+            (
+                fresh_rth_bar > 0
+                and abs(ib_close - fresh_rth_bar) < 1e-6
+                and (required_rth_day == day or kind in {"post", "early_close"} or price_source in {"bar_close", "ib_close"})
+            )
+            or (price_source in {"bar_close", "ib_close"} and abs(ib_close - price) < 1e-6)
+            or (verified_ib_close and kind in {"post", "early_close"})
+        )
+    ):
+        prev = supplied_prev
+
+    prev_rth_info = (marks_detail or {}).get("prev_rth") if isinstance(marks_detail, dict) else None
+    prev_rth_px = 0.0
+    if isinstance(prev_rth_info, dict) and (not required_rth_day or str(prev_rth_info.get("day") or "") == required_rth_day):
+        prev_rth_px = _px(prev_rth_info.get("price"))
+    confirmed_ib_close = verified_ib_close and (has_pib_flip or bar_is_fresh)
+    rth_close_ref = (
+        fresh_rth_bar
+        or (ib_close if confirmed_ib_close else 0.0)
+        or _px(rth)
+        or prev_rth_px
+        or (ib_close if verified_ib_close else 0.0)
+    )
+
+    eff_prev = prev
+    if kind in {"overnight", "pause"} and rth_close_ref > 0 and price_source in {"session", "verified_last"}:
+        eff_prev = rth_close_ref
+    elif (
+        required_rth_day
+        and required_rth_day != day
+        and price_source in {"session", "verified_last"}
+        and (ib_close_prior_ts or eff_prev <= 0 or (close_epoch_pre > 0 and fresh_rth_bar > 0 and not has_pib_flip))
+    ):
+        verified_prior = fresh_rth_bar or (_px(bar_close) if bar_is_fresh else 0.0) or _px(prev_close)
+        if verified_prior > 0:
+            eff_prev = verified_prior
+    if bar_prev_close is not _UNSET_BAR_PREV and price_source == "bar_close" and (ib_close <= 0 or ib_close_is_prior):
+        eff_prev = _px(bar_prev_close)
+
     chg = None
     pct = None
-    if price > 0 and prev > 0:
-        chg = price - prev
-        pct = (chg / prev) * 100.0
-    close_base_post = rth if rth else (shown if kind in {"post", "pause"} and shown > 0 else None)
-    close_base_night = rth if rth else (prev if prev > 0 else None)
-    pre_chg, pre_pct = _move(pre, prev if prev > 0 else None)
+    if price > 0 and eff_prev > 0 and price_source not in {"stale_cache", "stale_quote", "none"}:
+        chg = price - eff_prev
+        pct = (chg / eff_prev) * 100.0
+    close_base_post = rth_close_ref if rth_close_ref > 0 else (rth if rth else None)
+    close_base_night = (
+        rth_close_ref
+        if rth_close_ref > 0
+        else (rth if rth else (ib_close if ib_close > 0 else (_px(prev_close) if _px(prev_close) > 0 else None)))
+    )
+    pre_base = eff_prev if (required_rth_day and required_rth_day != day and eff_prev > 0) else prev
+    pre_chg, pre_pct = _move(pre, pre_base if (pre_base > 0 and stored.get("pre")) else None)
     post_chg, post_pct = _move(post, close_base_post)
     night_chg, night_pct = _move(night, close_base_night)
     vol = _px(getattr(quote, "volume", 0) if quote is not None else 0)
@@ -299,6 +579,9 @@ def display_quote(
     amt = (vol * last_px) if vol > 0 and last_px > 0 else 0.0
     delayed = bool(getattr(quote, "delayed", False)) if quote is not None else False
     md = int(getattr(quote, "market_data_type", 0) or 0) if quote is not None else 0
+    eff_mark_md = chosen_md if chosen_md > 0 else md
+    is_delayed = (eff_mark_md in (3, 4)) or (delayed and chosen_md not in (1, 2))
+    is_frozen = (eff_mark_md == 2) and not is_delayed and price_source not in {"bar_close", "stale_cache", "none"}
     raw_iv = getattr(quote, "implied_vol", None) if quote is not None else None
     from ibkr_engine.expected_range import normalize_iv
 
@@ -316,8 +599,12 @@ def display_quote(
         "high": _or_none(getattr(quote, "high", 0) if quote is not None else 0),
         "low": _or_none(getattr(quote, "low", 0) if quote is not None else 0),
         "open": _or_none(getattr(quote, "open", 0) if quote is not None else 0),
-        "prev": prev or None,
+        "prev": eff_prev or None,
         "label": label,
+        "last_ts": last_ts or None,
+        "price_date": price_date,
+        "price_source": price_source,
+        "frozen": bool(is_frozen),
         "pre": pre,
         "post": post,
         "night": night,
@@ -337,21 +624,39 @@ def display_quote(
         "bid_size": _or_none(getattr(quote, "bid_size", 0) if quote is not None else 0),
         "ask_size": _or_none(getattr(quote, "ask_size", 0) if quote is not None else 0),
         "iv": iv_pct,
-        "delayed": delayed or md in (3, 4),
+        "delayed": is_delayed,
         "stale": bool(stale),
     }
 
 
-def _daily_rows(data_dir: Path | str | None, symbol: str) -> list[dict[str, Any]]:
-    """日 K 缓存里的 bars（复用 list_metrics 的 mtime 内存缓存）。没有文件或读不了就是空。不向 IB 发请求。"""
+def _daily_disk(data_dir: Path | str | None, symbol: str) -> tuple[list[dict[str, Any]], float]:
+    """读取日 K 缓存 bars 与抓取时间戳 bars_at。"""
     if not data_dir or not symbol:
-        return []
+        return [], 0.0
     from ibkr_engine.list_metrics import _read_disk
 
-    bars = _read_disk(cache_dir_for(data_dir), symbol).get("bars")
+    raw = _read_disk(cache_dir_for(data_dir), symbol)
+    bars = raw.get("bars")
     if not isinstance(bars, list):
-        return []
-    return [row for row in bars if isinstance(row, dict)]
+        return [], 0.0
+    try:
+        bars_at = float(raw.get("bars_at") or 0.0)
+    except (TypeError, ValueError):
+        bars_at = 0.0
+    return [row for row in bars if isinstance(row, dict)], bars_at
+
+
+def _daily_rows(data_dir: Path | str | None, symbol: str) -> list[dict[str, Any]]:
+    """日 K 缓存里的 bars（复用 list_metrics 的 mtime 内存缓存）。没有文件或读不了就是空。不向 IB 发请求。"""
+    rows, _ = _daily_disk(data_dir, symbol)
+    return rows
+
+
+def _is_completed_daily_bar(day_s: str, bars_at: float) -> bool:
+    """委托 us_session.is_completed_daily_bar，拦截收盘前抓到的未完成日 K 快照。"""
+    from ibkr_engine.us_session import is_completed_daily_bar
+
+    return is_completed_daily_bar(day_s, bars_at)
 
 
 def _bar_day(row: dict[str, Any]) -> str:
@@ -364,26 +669,51 @@ def _bar_day(row: dict[str, Any]) -> str:
     return ""
 
 
-def cached_last_close(data_dir: Path | str | None, symbol: str) -> float | None:
-    """最近一根日 K 收盘，可以是当天。只用于没有现价时的显示价，不当昨收。"""
-    for row in reversed(_daily_rows(data_dir, symbol)):
+def cached_last_close_with_date(data_dir: Path | str | None, symbol: str) -> tuple[float | None, str]:
+    """最近一根已完成日 K 收盘及其日期 (close, YYYY-MM-DD)。盘中未收完快照跳过，无有效返回 (None, '')。"""
+    rows, bars_at = _daily_disk(data_dir, symbol)
+    for row in reversed(rows):
+        day_s = _bar_day(row)
         close = _px(row.get("close"))
-        if close > 0:
-            return close
+        if close > 0 and _is_completed_daily_bar(day_s, bars_at):
+            return close, day_s
+    return None, ""
+
+
+def cached_close_on_date(data_dir: Path | str | None, symbol: str, target_day: str) -> float | None:
+    """精确匹配指定交易日 target_day 的已完成日 K 收盘。盘中未收完或日期不符返回 None。"""
+    want = str(target_day or "").strip()[:10]
+    if len(want) != 10 or want[4] != "-" or want[7] != "-":
+        return None
+    rows, bars_at = _daily_disk(data_dir, symbol)
+    if not _is_completed_daily_bar(want, bars_at):
+        return None
+    for row in reversed(rows):
+        if _bar_day(row) == want:
+            close = _px(row.get("close"))
+            if close > 0:
+                return close
     return None
 
 
+def cached_last_close(data_dir: Path | str | None, symbol: str) -> float | None:
+    """最近一根日 K 收盘，可以是当天。只用于没有现价时的显示价，不当昨收。"""
+    close, _day = cached_last_close_with_date(data_dir, symbol)
+    return close
+
+
 def cached_bar_close(data_dir: Path | str | None, symbol: str, day: str = "") -> float | None:
-    """上一交易日收盘。day 当天和更晚的 bar 不当昨收。没有更早的收盘就是 None。"""
+    """上一交易日收盘。day 当天和更晚、或盘中未收完快照不作昨收。没有更早的收盘就是 None。"""
     cutoff = str(day or "").strip()[:10]
     if len(cutoff) != 10 or cutoff[4] != "-" or cutoff[7] != "-":
         return None
     best_day = ""
     best_close: float | None = None
-    for row in _daily_rows(data_dir, symbol):
+    rows, bars_at = _daily_disk(data_dir, symbol)
+    for row in rows:
         stamp = _bar_day(row)
         close = _px(row.get("close"))
-        if not stamp or close <= 0 or stamp >= cutoff:
+        if not stamp or close <= 0 or stamp >= cutoff or not _is_completed_daily_bar(stamp, bars_at):
             continue
         if stamp >= best_day:
             best_day = stamp

@@ -38,6 +38,8 @@ class Quote:
     volume: float = 0.0
     bid_size: float = 0.0
     ask_size: float = 0.0
+    last_ts: int = 0
+    close_ts: int = 0
 
 
 @dataclass(frozen=True)

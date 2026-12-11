@@ -973,10 +973,33 @@ def test_ws_panel_global_250ms_trailing_coalescing_and_snapshot_cap():
     assert WS_SNAPSHOT_MIN_INTERVAL_SEC == pytest.approx(0.5)
     assert WS_QUEUE_MAX >= 8
 
-    # _quotes_fingerprint 必须忽略 quote_ts，防止价格未变时因时间戳不同空推
-    fp1 = _quotes_fingerprint({"ok": True, "quote_ts": 1001, "rows": [{"symbol": "AAPL", "last": 200.0, "quote_ts": 1001}]})
-    fp2 = _quotes_fingerprint({"ok": True, "quote_ts": 2002, "rows": [{"symbol": "AAPL", "last": 200.0, "quote_ts": 2002}]})
+    # _quotes_fingerprint 必须忽略 rows 和 indices 的 quote_ts，但对 last_ts 敏感
+    fp1 = _quotes_fingerprint(
+        {
+            "ok": True,
+            "quote_ts": 1001,
+            "rows": [{"symbol": "AAPL", "last": 200.0, "last_ts": 1796944000, "quote_ts": 1001}],
+            "indices": [{"symbol": "DIA", "last": 440.0, "quote_ts": 1001}],
+        }
+    )
+    fp2 = _quotes_fingerprint(
+        {
+            "ok": True,
+            "quote_ts": 2002,
+            "rows": [{"symbol": "AAPL", "last": 200.0, "last_ts": 1796944000, "quote_ts": 2002}],
+            "indices": [{"symbol": "DIA", "last": 440.0, "quote_ts": 2002}],
+        }
+    )
+    fp3 = _quotes_fingerprint(
+        {
+            "ok": True,
+            "quote_ts": 2002,
+            "rows": [{"symbol": "AAPL", "last": 200.0, "last_ts": 1796944020, "quote_ts": 2002}],
+            "indices": [{"symbol": "DIA", "last": 440.0, "quote_ts": 2002}],
+        }
+    )
     assert fp1 == fp2
+    assert fp1 != fp3
 
     price_box = [100.0]
     snap_ver = [1]

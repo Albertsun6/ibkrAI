@@ -103,7 +103,7 @@ def _quotes_fingerprint(body: dict[str, Any]) -> str:
     for k, v in body.items():
         if k == "quote_ts":
             continue
-        if k == "rows" and isinstance(v, list):
+        if k in {"rows", "indices"} and isinstance(v, list):
             clean[k] = [
                 {rk: rv for rk, rv in r.items() if rk != "quote_ts"} if isinstance(r, dict) else r
                 for r in v

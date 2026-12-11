@@ -122,6 +122,7 @@ def test_display_quote_drops_previous_day_post():
         session=session,
         marks={"_day": "2026-10-07", "post": 171.09},
         bar_close=166,
+        bar_date="2026-10-07",
         day="2026-10-08",
     )
     assert row["post"] is None
@@ -233,7 +234,16 @@ def test_cached_bar_close_skips_today_and_undated(tmp_path):
 
 def test_display_quote_falls_back_to_bar_close():
     session = session_status(datetime(2026, 10, 8, 8, 0, tzinfo=ET))
-    row = display_quote(symbol="SPCX", quote=None, overnight=None, session=session, marks={}, bar_close=166, day="2026-10-08")
+    row = display_quote(
+        symbol="SPCX",
+        quote=None,
+        overnight=None,
+        session=session,
+        marks={},
+        bar_close=166,
+        bar_date="2026-10-07",
+        day="2026-10-08",
+    )
     assert row["last"] == 166
     assert row["label"] == "收盘"
     assert row["pct"] is None
@@ -395,4 +405,676 @@ def test_presence_multitab_leases_merge_without_evicting_other_tab_book(engine, 
     assert fake.desk_md_calls[-1]["active"] is False
     assert fake.desk_md_calls[-1]["book"] == ""
     assert fake.desk_md_calls[-1]["symbols"] == []
+
+
+def test_e2e_replay_net_single_post_tick_and_stale_daily_cache_blocked(tmp_path):
+    """验收回放 1：NET 18:07 单笔带 45 成交即刻显 327.23 盘后；同价连打推时间戳；过期 6 日 K 在线显 None、离线灰显真实日期。"""
+    import json
+    from datetime import timezone
+    from types import SimpleNamespace
+
+    from ibkr_engine.config import load_config
+    from ibkr_engine.constants import TICK_LAST, TICK_LAST_TIMESTAMP
+    from ibkr_engine.ib.detail_feed import cache_dir_for, market_cache_file
+    from ibkr_engine.ib.ibapi_session import IbapiBroker
+    from ibkr_engine.us_session import equity_trade_date
+
+    cfg = load_config(data_dir=tmp_path, load_dotenv=False)
+    broker = IbapiBroker(cfg)
+    broker._connected = True
+    broker._req_symbols[201] = "NET"
+
+    # 1) 订阅后收到 IB 单笔 4 (327.23) + 45 (18:07 ET)，绝不吞首笔
+    ts_1807 = int(datetime(2026, 12, 10, 18, 7, 0, tzinfo=ET).timestamp())
+    broker._on_tick(201, TICK_LAST, 327.23)
+    broker._on_tick_string(201, TICK_LAST_TIMESTAMP, str(ts_1807))
+
+    # 2) 同价连打时 IB 只推 45 (18:09 ET)，必须推进 last_ts 而不卡住
+    ts_1809 = int(datetime(2026, 12, 10, 18, 9, 0, tzinfo=ET).timestamp())
+    broker._on_tick_string(201, TICK_LAST_TIMESTAMP, str(ts_1809))
+
+    q_net = next(q for q in broker.quotes() if q.symbol == "NET")
+    assert q_net.last == 327.23
+    assert q_net.last_ts == ts_1809
+
+    moment = datetime(2026, 12, 10, 18, 10, tzinfo=ET)
+    sess = session_status(moment)
+    day = equity_trade_date(moment).isoformat()
+    row_net = display_quote(
+        symbol="NET",
+        quote=q_net,
+        overnight=None,
+        session=sess,
+        marks=broker.session_marks().get("NET"),
+        marks_detail=broker.session_marks_detail().get("NET"),
+        bar_close=349.60,
+        bar_date="2026-12-09",
+        day=day,
+        prev_close=349.60,
+    )
+    assert row_net["last"] == 327.23
+    assert row_net["label"] == "盘后"
+    assert row_net["post"] == 327.23
+    assert row_net["last_ts"] == ts_1809
+    assert row_net["price_source"] == "session"
+
+    # 3) 仅剩 6 天前 2026-12-04 日 K（无实时成交、无 IB close），即使 prev_close 有旧值也绝不绕回 last
+    stale_path = market_cache_file(cache_dir_for(tmp_path), "OLDX")
+    stale_path.parent.mkdir(parents=True, exist_ok=True)
+    stale_path.write_text(json.dumps({"bars": [{"date": "2026-12-04", "close": 100.0}]}), encoding="utf-8")
+
+    row_online = display_quote(
+        symbol="OLDX",
+        quote=None,
+        overnight=None,
+        session=sess,
+        marks={},
+        bar_close=100.0,
+        bar_date="2026-12-04",
+        prev_close=100.0,
+        day=day,
+        stale=False,
+    )
+    assert row_online["last"] is None
+    assert row_online["chg"] is None and row_online["pct"] is None
+    assert row_online["price_source"] == "none"
+
+    row_offline = display_quote(
+        symbol="OLDX",
+        quote=None,
+        overnight=None,
+        session={**sess, "stale": True},
+        marks={},
+        bar_close=100.0,
+        bar_date="2026-12-04",
+        prev_close=100.0,
+        day=day,
+        stale=True,
+    )
+    assert row_offline["last"] == 100.0
+    assert row_offline["label"] == "12-04 收盘"
+    assert row_offline["price_date"] == "2026-12-04"
+    assert row_offline["price_source"] == "stale_cache"
+    assert row_offline["chg"] is None and row_offline["pct"] is None
+
+
+def test_e2e_replay_cross_2000_rollover_out_of_order_and_intraday_bar_guard(tmp_path):
+    """验收回放 2：21:01 夜盘写入后迟到 19:50 盘后不回滚不清空；21:30 无夜盘显 19:50 盘后且夜盘列 None；盘中不用当天未收完日 K 冒充收盘。"""
+    from ibkr_engine.config import load_config
+    from ibkr_engine.constants import TICK_LAST, TICK_LAST_TIMESTAMP
+    from ibkr_engine.ib.ibapi_session import IbapiBroker
+    from ibkr_engine.us_session import equity_trade_date
+
+    cfg = load_config(data_dir=tmp_path, load_dotenv=False)
+    broker = IbapiBroker(cfg)
+    broker._connected = True
+    broker._req_symbols[301] = "NVDA"
+    broker._req_symbols[302] = "XYZ"
+
+    # A) 16:00 RTH 收盘 100，21:01 夜盘成交 102，随后迟到 19:50 盘后包 90 -> 主价不回滚、新日 marks 不被清空
+    ts_1600 = int(datetime(2026, 12, 10, 15, 59, 0, tzinfo=ET).timestamp())
+    ts_2101 = int(datetime(2026, 12, 10, 21, 1, 0, tzinfo=ET).timestamp())
+    ts_1950 = int(datetime(2026, 12, 10, 19, 50, 0, tzinfo=ET).timestamp())
+    broker._on_tick(301, TICK_LAST, 100.0)
+    broker._on_tick_string(301, TICK_LAST_TIMESTAMP, str(ts_1600))
+    broker._on_tick(301, TICK_LAST, 102.0)
+    broker._on_tick_string(301, TICK_LAST_TIMESTAMP, str(ts_2101))
+    # 迟到 19:50
+    broker._on_tick(301, TICK_LAST, 90.0)
+    broker._on_tick_string(301, TICK_LAST_TIMESTAMP, str(ts_1950))
+
+    q_nvda = next(q for q in broker.quotes() if q.symbol == "NVDA")
+    assert q_nvda.last == 102.0
+    assert q_nvda.last_ts == ts_2101
+    assert broker.session_marks()["NVDA"]["_day"] == "2026-12-11"
+    assert broker.session_marks()["NVDA"]["overnight"] == 102.0
+
+    # B) XYZ 在 16:00 收 100、19:50 盘后 90，到 21:30 ET 夜盘暂无夜盘成交 -> 主价 90 盘后，night 为 None，基准用 100 (-10%)
+    broker._on_tick(302, TICK_LAST, 100.0)
+    broker._on_tick_string(302, TICK_LAST_TIMESTAMP, str(ts_1600))
+    broker._on_tick(302, TICK_LAST, 90.0)
+    broker._on_tick_string(302, TICK_LAST_TIMESTAMP, str(ts_1950))
+
+    moment_2130 = datetime(2026, 12, 10, 21, 30, tzinfo=ET)
+    sess_2130 = session_status(moment_2130)
+    day_2130 = equity_trade_date(moment_2130).isoformat()
+    assert day_2130 == "2026-12-11"
+    q_xyz = next(q for q in broker.quotes() if q.symbol == "XYZ")
+    row_xyz = display_quote(
+        symbol="XYZ",
+        quote=q_xyz,
+        overnight=None,
+        session=sess_2130,
+        marks=broker.session_marks().get("XYZ"),
+        marks_detail=broker.session_marks_detail().get("XYZ"),
+        bar_close=100.0,
+        bar_date="2026-12-10",
+        completed_rth_close=100.0,
+        day=day_2130,
+        prev_close=105.0,
+    )
+    assert row_xyz["last"] == 90.0
+    assert row_xyz["label"] == "盘后"
+    assert row_xyz["night"] is None
+    assert row_xyz["post"] == 90.0
+    assert row_xyz["price_source"] in {"session", "verified_last"}
+    assert row_xyz["pct"] == pytest_approx(-10.0)
+
+    # B2) 无 completed_rth_close 传参时，仍由 prev_day/required_rth_day marks 拿到 100 作为涨跌基准，不落回 prev_close=105 (-14.29%)
+    row_xyz_nobar = display_quote(
+        symbol="XYZ",
+        quote=q_xyz,
+        overnight=None,
+        session=sess_2130,
+        marks=broker.session_marks().get("XYZ"),
+        marks_detail=broker.session_marks_detail().get("XYZ"),
+        bar_close=None,
+        bar_date="",
+        completed_rth_close=None,
+        day=day_2130,
+        prev_close=105.0,
+    )
+    assert row_xyz_nobar["last"] == 90.0 and row_xyz_nobar["label"] == "盘后"
+    assert row_xyz_nobar["post"] == 90.0 and row_xyz_nobar["night"] is None
+    assert row_xyz_nobar["pct"] == pytest_approx(-10.0)
+
+    # B3) Dec 10 21:10 夜盘成交提示日期应是实盘日历日 2026-12-10 而非顺延贸易日 2026-12-11
+    ts_2110 = int(datetime(2026, 12, 10, 21, 10, 0, tzinfo=ET).timestamp())
+    broker._on_tick(301, TICK_LAST, 103.0)
+    broker._on_tick_string(301, TICK_LAST_TIMESTAMP, str(ts_2110))
+    row_nvda = display_quote(
+        symbol="NVDA",
+        quote=next(q for q in broker.quotes() if q.symbol == "NVDA"),
+        overnight=None,
+        session=sess_2130,
+        marks=broker.session_marks().get("NVDA"),
+        marks_detail=broker.session_marks_detail().get("NVDA"),
+        bar_close=None,
+        day=day_2130,
+    )
+    assert row_nvda["price_date"] == "2026-12-10"
+
+    # D) 周六回放周五 10:00 盘中成交 100 + 已完成官方日 K 110 -> 110 收盘胜出
+    sat_sess = session_status(datetime(2026, 12, 12, 10, 0, tzinfo=ET))
+    ts_fri10 = int(datetime(2026, 12, 11, 10, 0, 0, tzinfo=ET).timestamp())
+    row_sat = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=100.0, last_ts=ts_fri10, close=110.0),
+        overnight=None,
+        session=sat_sess,
+        marks={},
+        marks_detail={"last_verified": {"price": 100.0, "ts": ts_fri10, "day": "2026-12-11", "kind": "rth"}},
+        bar_close=110.0,
+        bar_date="2026-12-11",
+        completed_rth_close=110.0,
+        day="2026-12-11",
+    )
+    assert row_sat["last"] == 110.0 and row_sat["price_source"] == "bar_close"
+
+    # D2) 18:00 post 时同时存在 10:00 盘中时段记录 100 与已完成官方日 K 110 -> 110 收盘胜出；21:30 盘后 90 基准用 110 (-18.18%)
+    post_sess = session_status(datetime(2026, 12, 10, 18, 0, tzinfo=ET))
+    row_post_bar = display_quote(
+        symbol="AAPL",
+        quote=None,
+        overnight=None,
+        session=post_sess,
+        marks={"_day": "2026-12-10", "rth": 100.0},
+        bar_close=110.0,
+        bar_date="2026-12-10",
+        completed_rth_close=110.0,
+        day="2026-12-10",
+    )
+    assert row_post_bar["last"] == 110.0 and row_post_bar["price_source"] == "bar_close"
+    row_night_base = display_quote(
+        symbol="AAPL",
+        quote=None,
+        overnight=None,
+        session=sess_2130,
+        marks={"_day": "2026-12-10", "rth": 100.0, "post": 90.0},
+        bar_close=110.0,
+        bar_date="2026-12-10",
+        completed_rth_close=110.0,
+        day=day_2130,
+    )
+    assert row_night_base["last"] == 90.0 and abs(row_night_base["pct"] - (-18.181818)) < 1e-3
+
+    # D3) 15:50 抓到的盘中未完成日 K 快照（bars_at 早于 16:00 ET）在收盘后不得冒充已完成收盘 bar_close
+    import json as _json
+    from ibkr_engine.ib.detail_feed import cache_dir_for as _cdf, market_cache_file as _mcf
+    from ibkr_engine.picks_market import cached_close_on_date, cached_last_close_with_date
+
+    snap_file = _mcf(_cdf(tmp_path), "INTR")
+    snap_file.parent.mkdir(parents=True, exist_ok=True)
+    snap_file.write_text(
+        _json.dumps(
+            {
+                "bars": [{"date": "2026-12-09", "close": 105.0}, {"date": "2026-12-10", "close": 99.0}],
+                "bars_at": datetime(2026, 12, 10, 15, 50, tzinfo=ET).timestamp(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert cached_close_on_date(tmp_path, "INTR", "2026-12-10") is None
+    assert cached_last_close_with_date(tmp_path, "INTR") == (105.0, "2026-12-09")
+
+    # D4) 15:50 快照同样不得污染 cached_bar_close 昨收或 list_metrics._read_disk 的 daily/last_close；post_pct 也须用正式收盘 110 算
+    from ibkr_engine.picks_market import cached_bar_close
+    from ibkr_engine.list_metrics import _read_disk as _lm_read
+
+    assert cached_bar_close(tmp_path, "INTR", day="2026-12-11") == 105.0
+    lm_disk = _lm_read(_cdf(tmp_path), "INTR")
+    assert lm_disk["last_close"] == 105.0 and [r["date"] for r in lm_disk["daily"]] == ["2026-12-09"]
+
+    row_post_move = display_quote(
+        symbol="AAPL",
+        quote=None,
+        overnight=None,
+        session=sess_2130,
+        marks={"_day": "2026-12-10", "rth": 100.0, "post": 112.0},
+        bar_close=110.0,
+        bar_date="2026-12-10",
+        completed_rth_close=110.0,
+        day=day_2130,
+    )
+    assert abs(row_post_move["post_pct"] - 1.818181) < 1e-3
+
+    # D5) 当天 03:00 夜盘成交 90 与 16:00 官方日 K 110 并存，18:00 post 应显 110 收盘而非 03:00 夜盘 90
+    ts_0300 = int(datetime(2026, 12, 10, 3, 0, 0, tzinfo=ET).timestamp())
+    row_0300 = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=90.0, last_ts=ts_0300),
+        overnight=None,
+        session=post_sess,
+        marks={},
+        marks_detail={"last_verified": {"price": 90.0, "ts": ts_0300, "day": "2026-12-10", "kind": "overnight"}},
+        bar_close=110.0,
+        bar_date="2026-12-10",
+        completed_rth_close=110.0,
+        day="2026-12-10",
+    )
+    assert row_0300["last"] == 110.0 and row_0300["price_source"] == "bar_close"
+
+    # D5b) 无日 K 时，17:00 新收到有效 IB 收盘价 110 同样胜过 03:00 夜盘 90
+    ts_1700 = int(datetime(2026, 12, 10, 17, 0, 0, tzinfo=ET).timestamp())
+    row_0300_ib = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=90.0, last_ts=ts_0300, close=110.0, close_ts=ts_1700),
+        overnight=None,
+        session=post_sess,
+        marks={},
+        marks_detail={"last_verified": {"price": 90.0, "ts": ts_0300, "day": "2026-12-10", "kind": "overnight"}},
+        bar_close=None,
+        day="2026-12-10",
+    )
+    assert row_0300_ib["last"] == 110.0 and row_0300_ib["price_source"] == "ib_close"
+
+    # D5c) 已校验日 K 官方收盘价 110 存在时，post_pct 基准用 110 (+9.09%) 而非盘中 rth 95 (+26.32%)
+    row_post_ib = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=120.0, close=110.0, close_ts=ts_1700),
+        overnight=None,
+        session=sess_2130,
+        marks={"_day": "2026-12-10", "rth": 95.0, "post": 120.0},
+        bar_close=110.0,
+        bar_date="2026-12-10",
+        day=day_2130,
+    )
+    assert abs(row_post_ib["post_pct"] - 9.090909) < 1e-3
+
+    # D4b) 缺日期尾行 {"close": 99} 不得漏进 list_metrics last_close
+    snap_nodate = _mcf(_cdf(tmp_path), "NODT")
+    snap_nodate.write_text(
+        _json.dumps({"bars": [{"date": "2026-12-09", "close": 105.0}, {"close": 99.0}]}),
+        encoding="utf-8",
+    )
+    assert _lm_read(_cdf(tmp_path), "NODT")["last_close"] == 105.0
+
+    # D6) 15:59 收盘前收到的昨收 IB close=100，在 16:01 post 绝不冒充当天收盘
+    sess_1601 = session_status(datetime(2026, 12, 10, 16, 1, tzinfo=ET))
+    ts_1559 = int(datetime(2026, 12, 10, 15, 59, 0, tzinfo=ET).timestamp())
+    q_preclose = Quote("PRECL", 8, last=0.0, close=100.0, close_ts=ts_1559)
+    row_preclose_on = display_quote(symbol="PRECL", quote=q_preclose, overnight=None, session=sess_1601, marks={}, bar_close=None, day="2026-12-10", stale=False)
+    assert row_preclose_on["last"] is None and row_preclose_on["price_source"] == "none"
+
+    # E) 仅存 2026-12-04 过期内存 Quote.close=100（无日 K）：在线禁止标成 12-10 收盘；离线标 12-04 收盘
+    from datetime import timezone as _tz
+    old_quote = Quote("OLDM", 9, last=0.0, close=100.0, ts=datetime(2026, 12, 4, 21, 0, tzinfo=_tz.utc))
+    row_old_on = display_quote(
+        symbol="OLDM", quote=old_quote, overnight=None, session=sess_2130, marks={}, bar_close=None, day=day_2130, stale=False
+    )
+    assert row_old_on["last"] is None and row_old_on["price_source"] == "none"
+    row_old_off = display_quote(
+        symbol="OLDM", quote=old_quote, overnight=None, session={**sess_2130, "stale": True}, marks={}, bar_close=None, day=day_2130, stale=True
+    )
+    assert row_old_off["last"] == 100.0 and row_old_off["price_date"] == "2026-12-04" and row_old_off["label"] == "12-04 收盘"
+
+    # C) 盘中 10:00 不把当天未收完日 K 当收盘
+    moment_1000 = datetime(2026, 12, 10, 10, 0, tzinfo=ET)
+    sess_1000 = session_status(moment_1000)
+    assert sess_1000["completed_rth_date"] == "2026-12-09"
+    row_rth = display_quote(
+        symbol="XYZ",
+        quote=None,
+        overnight=None,
+        session=sess_1000,
+        marks={},
+        bar_close=95.0,
+        bar_date="2026-12-10",
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_rth["last"] is None
+
+    # D5d) 17:00 ET 收到的前日 IB close=95 不得取代今日盘中真实成交 rth=110；收到今日新高 IB close=120 时必须展示 120 收盘并按 95 算 +26.32%
+    row_prior_ib = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=0.0, close=95.0, close_ts=ts_1700),
+        overnight=None,
+        session=post_sess,
+        marks={"_day": "2026-12-10", "rth": 110.0},
+        bar_close=None,
+        prev_close=95.0,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_prior_ib["last"] == 110.0 and row_prior_ib["label"] == "盘中" and row_prior_ib["prev"] == 95.0
+
+    row_changed_ib = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=0.0, close=120.0, close_ts=ts_1700),
+        overnight=None,
+        session=post_sess,
+        marks={"_day": "2026-12-10", "rth": 110.0},
+        marks_detail={"_day": "2026-12-10", "prev_ib_close": (95.0, ts_1700 - 3600, "2026-12-10")},
+        bar_close=None,
+        prev_close=95.0,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_changed_ib["last"] == 120.0 and row_changed_ib["label"] == "收盘" and row_changed_ib["prev"] == 95.0
+    assert abs(row_changed_ib["pct"] - 26.315789) < 1e-3
+
+    # 无日 K 盘中印记（rth=None）且 quote.close==prev_close 在全时段不得触发 None > 0 TypeError；仅 broker prev_ib_close=95 -> 120 也不自比 0%
+    for hour in (8, 10, 17, 21):
+        s_chk = session_status(datetime(2026, 12, 10, hour, 0, tzinfo=ET))
+        r_chk = display_quote(
+            symbol="EQC",
+            quote=Quote("EQC", 1, last=0.0, close=95.0, close_ts=ts_1700),
+            overnight=None,
+            session=s_chk,
+            marks={},
+            bar_close=None,
+            prev_close=95.0,
+            day=equity_trade_date(datetime(2026, 12, 10, hour, 0, tzinfo=ET)).isoformat(),
+            stale=False,
+        )
+        assert r_chk is not None
+
+    row_post_pct_safe = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=120.0, close=95.0, close_ts=ts_1700),
+        overnight=None,
+        session=post_sess,
+        marks={"_day": "2026-12-10", "rth": 110.0, "post": 120.0},
+        bar_close=None,
+        prev_close=None,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert abs(row_post_pct_safe["post_pct"] - 9.090909) < 1e-3
+
+    row_broker_prev_ib = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=0.0, close=120.0, close_ts=ts_1700),
+        overnight=None,
+        session=post_sess,
+        marks={"_day": "2026-12-10", "rth": 110.0},
+        marks_detail={"prev_ib_close": (95.0, int(datetime(2026, 12, 9, 17, 0, tzinfo=ET).timestamp()))},
+        bar_close=None,
+        prev_close=80.0,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_broker_prev_ib["last"] == 120.0 and row_broker_prev_ib["prev"] == 95.0 and abs(row_broker_prev_ib["pct"] - 26.315789) < 1e-3
+
+    row_today_close_bar = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=0.0, close=120.0, close_ts=ts_1700),
+        overnight=None,
+        session=post_sess,
+        marks={},
+        bar_close=120.0,
+        bar_date="2026-12-10",
+        prev_close=95.0,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_today_close_bar["last"] == 120.0 and row_today_close_bar["prev"] == 95.0
+    assert abs(row_today_close_bar["pct"] - 26.315789) < 1e-3
+
+    row_today_close_ib = display_quote(
+        symbol="AAPL",
+        quote=Quote("AAPL", 1, last=0.0, close=120.0, close_ts=ts_1700),
+        overnight=None,
+        session=post_sess,
+        marks={},
+        bar_close=None,
+        prev_close=95.0,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_today_close_ib["last"] == 120.0 and row_today_close_ib["prev"] == 95.0
+    assert abs(row_today_close_ib["pct"] - 26.315789) < 1e-3
+
+
+def test_post_close_tick_close_transition_and_frozen_flag(tmp_path, monkeypatch):
+    """17:00 首收 TICK_CLOSE=95 -> 17:01 切 120 须压过 80 旧缓存报 +26.32%；冻结 RTH 90 必标 frozen=True；次日盘中不被旧 prev_ib_close 带偏。"""
+    from datetime import timezone
+
+    import ibkr_engine.ib.ibapi_portfolio as port_mod
+    from ibkr_engine.config import load_config
+    from ibkr_engine.constants import MKT_DATA_FROZEN, TICK_CLOSE, TICK_LAST, TICK_LAST_TIMESTAMP
+    from ibkr_engine.ib.ibapi_session import IbapiBroker
+    from ibkr_engine.us_session import equity_trade_date
+
+    clock_dt = [datetime(2026, 12, 10, 17, 0, 0, tzinfo=ET).astimezone(timezone.utc)]
+
+    class _FakeDt(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            cur = clock_dt[0]
+            return cur if tz is None else cur.astimezone(tz)
+
+    import ibkr_engine.ib_time as time_mod
+    monkeypatch.setattr(port_mod, "datetime", _FakeDt)
+    monkeypatch.setattr(time_mod.time, "time", lambda: clock_dt[0].timestamp())
+    cfg = load_config(data_dir=tmp_path, load_dotenv=False)
+    broker = IbapiBroker(cfg)
+    broker._connected = True
+    broker._req_symbols[811] = "FLIP"
+    broker._on_tick(811, TICK_CLOSE, 95.0)
+    clock_dt[0] = datetime(2026, 12, 10, 17, 1, 0, tzinfo=ET).astimezone(timezone.utc)
+    broker._on_tick(811, TICK_CLOSE, 120.0)
+    post_moment = datetime(2026, 12, 10, 17, 1, 0, tzinfo=ET)
+    row_flip = display_quote(
+        symbol="FLIP",
+        quote=next(q for q in broker.quotes() if q.symbol == "FLIP"),
+        overnight=None,
+        session=session_status(post_moment),
+        marks=broker.session_marks().get("FLIP"),
+        marks_detail=broker.session_marks_detail().get("FLIP"),
+        bar_close=None,
+        prev_close=80.0,
+        day=equity_trade_date(post_moment).isoformat(),
+        stale=False,
+    )
+    assert row_flip["last"] == 120.0 and row_flip["prev"] == 95.0
+    assert abs(row_flip["pct"] - 26.315789) < 1e-3
+
+    # 次日盘中 (12-11 10:00 RTH) 成交 125，必须相对昨收 120 (+4.17%)，不得退回前日 prev_ib_close=95
+    ts_rth_next = int(datetime(2026, 12, 11, 10, 0, 0, tzinfo=ET).timestamp())
+    clock_dt[0] = datetime(2026, 12, 11, 10, 0, 0, tzinfo=ET).astimezone(timezone.utc)
+    broker._on_tick(811, TICK_LAST, 125.0)
+    broker._on_tick_string(811, TICK_LAST_TIMESTAMP, str(ts_rth_next))
+    rth_next = datetime(2026, 12, 11, 10, 0, 0, tzinfo=ET)
+    row_next = display_quote(
+        symbol="FLIP",
+        quote=next(q for q in broker.quotes() if q.symbol == "FLIP"),
+        overnight=None,
+        session=session_status(rth_next),
+        marks=broker.session_marks().get("FLIP"),
+        marks_detail=broker.session_marks_detail().get("FLIP"),
+        bar_close=120.0,
+        bar_date="2026-12-10",
+        completed_rth_close=120.0,
+        prev_close=95.0,
+        day=equity_trade_date(rth_next).isoformat(),
+        stale=False,
+    )
+    assert row_next["last"] == 125.0 and row_next["prev"] == 120.0
+    assert abs(row_next["pct"] - 4.166667) < 1e-3
+
+    # 冻结 md=2 下的 RTH 90 必须标 frozen=True，不能以非冻结“盘中”示人
+    broker._req_symbols[812] = "FRZNOW"
+    broker._on_market_data_type(812, MKT_DATA_FROZEN)
+    ts_rth_now = int(datetime(2026, 12, 11, 11, 0, 0, tzinfo=ET).timestamp())
+    clock_dt[0] = datetime(2026, 12, 11, 11, 0, 0, tzinfo=ET).astimezone(timezone.utc)
+    broker._on_tick(812, TICK_LAST, 90.0)
+    broker._on_tick_string(812, TICK_LAST_TIMESTAMP, str(ts_rth_now))
+    row_frz = display_quote(
+        symbol="FRZNOW",
+        quote=next(q for q in broker.quotes() if q.symbol == "FRZNOW"),
+        overnight=None,
+        session=session_status(datetime(2026, 12, 11, 11, 0, 0, tzinfo=ET)),
+        marks=broker.session_marks().get("FRZNOW"),
+        marks_detail=broker.session_marks_detail().get("FRZNOW"),
+        bar_close=None,
+        day="2026-12-11",
+        stale=False,
+    )
+    assert row_frz["last"] == 90.0 and row_frz["label"] == "盘中" and row_frz["frozen"] is True
+
+    # 16:01 首收昨收 95（无成交翻转、无今日 rth）不得被标成当日收盘；rth=110 且收盘确认翻 120 后盘后 126 的 post_pct 必须用 120 (+5.00%)
+    ts_1601 = int(datetime(2026, 12, 10, 16, 1, 0, tzinfo=ET).timestamp())
+    sess_1601 = session_status(datetime(2026, 12, 10, 16, 1, 0, tzinfo=ET))
+    row_prior_1601 = display_quote(
+        symbol="PRI",
+        quote=Quote("PRI", 1, last=0.0, close=95.0, close_ts=ts_1601),
+        overnight=None,
+        session=sess_1601,
+        marks={},
+        bar_close=None,
+        prev_close=95.0,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_prior_1601["last"] is None and row_prior_1601["price_source"] == "none"
+
+    row_post_confirmed = display_quote(
+        symbol="FLIP",
+        quote=Quote("FLIP", 1, last=126.0, last_ts=ts_1601 + 3600, close=120.0, close_ts=ts_1601 + 300),
+        overnight=None,
+        session=session_status(datetime(2026, 12, 10, 17, 5, 0, tzinfo=ET)),
+        marks={"_day": "2026-12-10", "rth": 110.0, "post": 126.0},
+        marks_detail={
+            "_day": "2026-12-10",
+            "slots": {"rth": (110.0, ts_1601 - 120), "post": (126.0, ts_1601 + 3600)},
+            "prev_ib_close": (95.0, ts_1601, "2026-12-10"),
+        },
+        bar_close=None,
+        prev_close=80.0,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_post_confirmed["last"] == 126.0 and abs(row_post_confirmed["post_pct"] - 5.0) < 1e-3
+
+    # 16:01 与 16:16 未经确认的 TICK_CLOSE=95（伴随今日盘中 rth=110，即使 prev_close=None 或 80）绝不能盖过 110 或扭曲盘后 120 为 +26.32%
+    ts_1616 = ts_1601 + 900
+    sess_1616 = session_status(datetime(2026, 12, 10, 16, 16, 0, tzinfo=ET))
+    row_unconf_none = display_quote(
+        symbol="UNCONF",
+        quote=Quote("UNCONF", 1, last=0.0, close=95.0, close_ts=ts_1601),
+        overnight=None,
+        session=sess_1601,
+        marks={"_day": "2026-12-10", "rth": 110.0},
+        bar_close=None,
+        prev_close=None,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_unconf_none["last"] == 110.0 and row_unconf_none["label"] == "盘中"
+    row_unconf_80 = display_quote(
+        symbol="UNCONF",
+        quote=Quote("UNCONF", 1, last=120.0, last_ts=ts_1616 + 60, close=95.0, close_ts=ts_1616),
+        overnight=None,
+        session=sess_1616,
+        marks={"_day": "2026-12-10", "rth": 110.0, "post": 120.0},
+        bar_close=None,
+        prev_close=80.0,
+        day="2026-12-10",
+        stale=False,
+    )
+    assert row_unconf_80["last"] == 120.0 and abs(row_unconf_80["post_pct"] - 9.090909) < 1e-3
+
+    # 盘中 10:05 收到昨日盘前旧 ib_close=95 (close_ts < 昨收16:00) 但已有昨日已核验收盘 120 时，涨跌幅分母必须用 120 (+4.17%) 而非 95 (+31.58%)
+    d_rth = datetime(2026, 12, 11, 10, 5, tzinfo=ET)
+    q_stale_close = Quote(
+        "XYZ", 0, 125.0, close=95.0,
+        last_ts=int(d_rth.timestamp()),
+        close_ts=int(datetime(2026, 12, 10, 10, 0, tzinfo=ET).timestamp()),
+        market_data_type=1,
+    )
+    row_stale_close = display_quote(
+        symbol="XYZ",
+        quote=q_stale_close,
+        overnight=None,
+        session=session_status(d_rth),
+        day="2026-12-11",
+        marks=None,
+        bar_close=120.0,
+        bar_date="2026-12-10",
+        completed_rth_close=120.0,
+        prev_close=120.0,
+    )
+    assert row_stale_close["last"] == 125.0 and row_stale_close["prev"] == 120.0
+    assert abs(row_stale_close["pct"] - 4.166667) < 1e-3 and row_stale_close["price_source"] == "verified_last"
+
+    # 18:00 冷订阅收到的旧 close=95 带有接收戳且存在 completed_rth_close=120 时，次日 RTH 主涨跌与 pre_pct 均以 120 为准
+    q_cold_stamp = Quote(
+        "XYZ", 0, 125.0, close=95.0,
+        last_ts=int(d_rth.timestamp()),
+        close_ts=int(datetime(2026, 12, 10, 18, 0, tzinfo=ET).timestamp()),
+        market_data_type=1,
+    )
+    row_pre_fix = display_quote(
+        symbol="XYZ",
+        quote=q_cold_stamp,
+        overnight=None,
+        session=session_status(d_rth),
+        day="2026-12-11",
+        marks={"_day": "2026-12-11", "pre": 126.0, "rth": 125.0},
+        bar_close=120.0,
+        bar_date="2026-12-10",
+        completed_rth_close=120.0,
+        prev_close=120.0,
+    )
+    assert abs(row_pre_fix["pct"] - 4.166667) < 1e-3 and abs(row_pre_fix["pre_pct"] - 5.0) < 1e-3
+
+    # 仅有单根已完成日 K (120) 且传 bar_prev_close=None 时，bar_close 兜底不得自比报 0.00%
+    row_single_bar = display_quote(
+        symbol="ONEBAR",
+        quote=None,
+        overnight=None,
+        session=session_status(d_rth),
+        day="2026-12-11",
+        marks=None,
+        bar_close=120.0,
+        bar_date="2026-12-10",
+        completed_rth_close=120.0,
+        prev_close=120.0,
+        bar_prev_close=None,
+    )
+    assert row_single_bar["last"] == 120.0 and row_single_bar["pct"] is None and row_single_bar["chg"] is None
+
+
 

@@ -23,7 +23,7 @@ from ibkr_engine.ai_tools_core import TIER0_ALLOWED_TOOLS, exec_ai_tool, record_
 from ibkr_engine.company_names import cached_company_names, resolve_company_alias
 from ibkr_engine.gemini_live import invalidate_gemini_thread
 from ibkr_engine.picks_manual import load_members, manual_path
-from ibkr_engine.picks_market import cached_bar_close, cached_last_close
+from ibkr_engine.picks_market import cached_bar_close, cached_last_close, cached_last_close_with_date
 from ibkr_engine.stock_detail import normalize_symbol
 from ibkr_engine.stock_picks import load_stock_picks
 from ibkr_engine.voice_order.parser import _COMMON_ZH
@@ -414,11 +414,12 @@ def lookup_local_quote(engine: Any, symbol: str) -> dict[str, Any] | None:
             price_source = "夜盘报价" if connected else "断线前夜盘缓存"
             ts_str = _fmt_ts(getattr(ovn_obj, "ts", None))
         else:
-            bar_px = _finite(cached_last_close(data_dir, sym))
+            bar_px_raw, bar_dt = cached_last_close_with_date(data_dir, sym)
+            bar_px = _finite(bar_px_raw)
             if bar_px is not None and bar_px > 0:
                 last_px = bar_px
                 price_source = "离线日 K 收盘参考"
-                ts_str = day_str
+                ts_str = bar_dt or "日期未知"
             else:
                 try:
                     pos_list = list(engine.broker.positions()) if connected else []

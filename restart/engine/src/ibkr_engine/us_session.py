@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.clock import ET
@@ -148,6 +148,7 @@ def session_status(moment: datetime) -> dict:
     def pack(label: str, kind: str, *, closed: bool, extended: bool, show_ext: bool) -> dict:
         prev = last_us_equity_session(local)
         close_day = _rth_close_day(local, kind)
+        done_rth_day = _completed_rth_day(local, kind)
         early = is_early_close(close_day) if close_day else False
         close_hm = "13:00" if early else "16:00"
         return {
@@ -162,6 +163,7 @@ def session_status(moment: datetime) -> dict:
             "prev_session": prev.isoformat(),
             "prev_weekday": _WEEKDAY[prev.weekday()],
             "close_date": close_day.isoformat() if close_day else "",
+            "completed_rth_date": done_rth_day.isoformat() if done_rth_day else "",
             "close_weekday": _WEEKDAY[close_day.weekday()] if close_day else "",
             "close_hm": close_hm,
             "early_close": is_early_close(day),
@@ -222,3 +224,42 @@ def _rth_close_day(local: datetime, kind: str) -> date | None:
             return day
         return last_us_equity_session(datetime.combine(day - timedelta(days=1), time(12, 0), tzinfo=ET))
     return last_us_equity_session(local)
+
+
+def _completed_rth_day(local: datetime, kind: str) -> date | None:
+    """截至 moment 已正式收盘完成的最近一个常规交易日（盘中不含当天）。"""
+    if kind == "rth":
+        return last_us_equity_session(datetime.combine(local.date() - timedelta(days=1), time(12, 0), tzinfo=ET))
+    return _rth_close_day(local, kind)
+
+
+def completed_rth_date(moment: datetime) -> date | None:
+    """对外导出：截至 moment 已完成常规收盘的最近美股交易日。"""
+    st = session_status(moment)
+    raw = str(st.get("completed_rth_date") or "")
+    return date.fromisoformat(raw) if raw else None
+
+
+def rth_close_dt(day_str: str) -> datetime | None:
+    """返回指定 YYYY-MM-DD 交易日常规收盘的美东精确时刻（早收盘日 13:00，其余 16:00）。"""
+    raw = str(day_str or "").strip()[:10]
+    try:
+        d = date.fromisoformat(raw)
+    except ValueError:
+        return None
+    close_min = _EARLY_RTH_END if is_early_close(d) else _RTH_END
+    return datetime.combine(d, time(close_min // 60, close_min % 60), tzinfo=ET)
+
+
+def is_completed_daily_bar(day_str: str, bars_at: float) -> bool:
+    """当日 K 带真实抓取时间戳 bars_at 时，拦截收盘前(如 15:50 ET)抓到的未完成当日快照。"""
+    raw = str(day_str or "").strip()[:10]
+    if not raw or len(raw) != 10:
+        return False
+    if bars_at < 1_500_000_000.0:
+        return True
+    close_dt = rth_close_dt(raw)
+    if close_dt is None:
+        return False
+    fetch_dt = datetime.fromtimestamp(float(bars_at), tz=timezone.utc).astimezone(ET)
+    return fetch_dt >= close_dt

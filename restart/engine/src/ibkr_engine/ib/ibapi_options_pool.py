@@ -1846,41 +1846,56 @@ class IbapiOptionsPoolMixin:
             from ibapi.contract import Contract
         except ImportError:
             return
-        with self._lock:
-            held: dict[str, Position] = {}
-            for pos in self._positions.values():
-                if not pos.symbol:
+        guard_fn = getattr(self, "_mkt_sub_guard_lock", None)
+        with (guard_fn() if callable(guard_fn) else self._lock):
+            with self._lock:
+                held: dict[str, Position] = {}
+                for pos in self._positions.values():
+                    if not pos.symbol:
+                        continue
+                    prev = held.get(pos.symbol)
+                    if prev is None or (prev.sec_type == "OPT" and pos.sec_type != "OPT"):
+                        held[pos.symbol] = pos
+                strategy = {spec.symbol for spec in self._subscribed_specs}
+                have = set(self._req_symbols.values())
+                extra = dict(self._iv_extra)
+            for symbol, req_id in list(extra.items()):
+                if symbol in held or symbol in strategy:
                     continue
-                prev = held.get(pos.symbol)
-                if prev is None or (prev.sec_type == "OPT" and pos.sec_type != "OPT"):
-                    held[pos.symbol] = pos
-            strategy = {spec.symbol for spec in self._subscribed_specs}
-            have = set(self._req_symbols.values())
-            extra = dict(self._iv_extra)
-        for symbol, req_id in list(extra.items()):
-            if symbol in held or symbol in strategy:
-                continue
-            if self._send("cancelMktData", req_id, now=now):
-                self._iv_extra.pop(symbol, None)
-                if self._req_symbols.get(req_id) == symbol:
-                    self._req_symbols.pop(req_id, None)
-        for symbol, pos in held.items():
-            if symbol in have or symbol in self._iv_extra:
-                continue
-            req_id = self._next_req()
-            c = Contract()
-            c.symbol = symbol
-            c.exchange = "SMART"
-            c.currency = pos.currency or "USD"
-            if pos.sec_type == "OPT":
-                c.secType = "STK"
-            else:
-                c.secType = pos.sec_type or "STK"
-                if pos.con_id:
-                    c.conId = int(pos.con_id)
-            if self._send("reqMktData", req_id, c, UNDERLYING_IV_GENERIC_TICKS, False, False, [], now=now):
-                self._req_symbols[req_id] = symbol
-                self._iv_extra[symbol] = req_id
+                if self._send("cancelMktData", req_id, now=now):
+                    with self._lock:
+                        self._iv_extra.pop(symbol, None)
+                        if self._req_symbols.get(req_id) == symbol:
+                            self._req_symbols.pop(req_id, None)
+            for symbol, pos in held.items():
+                if symbol in have or symbol in self._iv_extra:
+                    continue
+                with self._lock:
+                    if symbol in set(self._req_symbols.values()) or symbol in self._iv_extra:
+                        continue
+                    req_id = self._next_req()
+                    self._req_symbols[req_id] = symbol
+                    self._iv_extra[symbol] = req_id
+                c = Contract()
+                c.symbol = symbol
+                c.exchange = "SMART"
+                c.currency = pos.currency or "USD"
+                if pos.sec_type == "OPT":
+                    c.secType = "STK"
+                else:
+                    c.secType = pos.sec_type or "STK"
+                    if pos.con_id:
+                        c.conId = int(pos.con_id)
+                iv_sent = False
+                try:
+                    iv_sent = bool(self._send("reqMktData", req_id, c, UNDERLYING_IV_GENERIC_TICKS, False, False, [], now=now))
+                finally:
+                    if not iv_sent:
+                        with self._lock:
+                            if self._iv_extra.get(symbol) == req_id:
+                                self._iv_extra.pop(symbol, None)
+                            if self._req_symbols.get(req_id) == symbol:
+                                self._req_symbols.pop(req_id, None)
         self._sync_overnight_market_data(now)
 
     def _sync_overnight_market_data(self, now: float) -> None:
