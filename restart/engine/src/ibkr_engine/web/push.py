@@ -107,9 +107,12 @@ def _offer(q: queue.Queue, item: dict[str, Any]) -> None:
 
 
 def stock_push_fingerprint(body: dict[str, Any]) -> str:
-    """报价和分时末根变了才推。心跳式的更新时间不算。"""
+    """报价、分时末根或技术面指标变了才推。心跳式的更新时间不算。"""
     quote = body.get("quote") or {}
     live = body.get("live_bar") or {}
+    tech = body.get("technical") if isinstance(body.get("technical"), dict) else None
+    t_daily = tech.get("daily") if (tech and isinstance(tech.get("daily"), dict)) else None
+    t_act = tech.get("active_timeframe") if (tech and isinstance(tech.get("active_timeframe"), dict)) else None
     semantic = {
         "symbol": body.get("symbol"),
         "chart_view": body.get("chart_view"),
@@ -129,6 +132,18 @@ def stock_push_fingerprint(body: dict[str, Any]) -> str:
         "live_low": live.get("low") if isinstance(live, dict) else None,
         "live_time": live.get("time") if isinstance(live, dict) else None,
         "live_date": live.get("date") if isinstance(live, dict) else None,
+        "tech_fp": {
+            "d": (t_daily.get("score"), t_daily.get("rsi14"), t_daily.get("boll_pb"), t_daily.get("as_of")) if t_daily else None,
+            "a": (
+                t_act.get("timeframe"),
+                t_act.get("score"),
+                t_act.get("rsi14"),
+                t_act.get("boll_pb"),
+                t_act.get("as_of"),
+            )
+            if t_act
+            else None,
+        },
     }
     raw = json.dumps(semantic, sort_keys=True, default=str, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()

@@ -6,7 +6,7 @@ trading/submit.py 才会调用原来的 placeOrder。
 
 from __future__ import annotations
 
-__version__ = "1.18.2"
+__version__ = "1.18.3"
 
 # 导入即安装 ibapi.placeOrder 补丁（若 ibapi 已安装）。
 from ibkr_engine.ib.safe_client import install_ibapi_guard

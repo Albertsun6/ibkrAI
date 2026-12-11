@@ -102,14 +102,38 @@
   var _stockFetchAt = {};
   var _newsCache = { at: 0, items: null };
 
+  function _isChartFollowBody(bodyEl) {
+    if (!bodyEl) return false;
+    if (bodyEl.id === "s-detail-body") return true;
+    if (typeof document === "undefined" || !document.getElementById) return false;
+    var booksSlot = document.getElementById("books-detail-slot");
+    var inBooks = !!(booksSlot && booksSlot.contains && booksSlot.contains(bodyEl));
+    var gv = document.getElementById(inBooks ? "books-gridview" : "gridview");
+    return !!(gv && gv.classList && gv.classList.contains("on"));
+  }
+
+  function _chartRthForPeriod(period) {
+    var p = String(period || "day").toLowerCase();
+    if (p === "day" || p === "week" || p === "month" || p === "quarter" || p === "year") return 1;
+    var prefs = (typeof window !== "undefined" && window.DeskChart && typeof window.DeskChart.getPrefs === "function") ? window.DeskChart.getPrefs() : null;
+    return (prefs && prefs.rthOnly) ? 1 : 0;
+  }
+
   function loadStockEnrich(symbol, row, body, ctx) {
     if (!symbol || !body) return;
     var sym = String(symbol).trim().toUpperCase();
     var base = profileFields(row, ctx.getMetrics());
     var cached = ctx.getStockDetails && ctx.getStockDetails()[sym];
     var now = Date.now();
+    var followTf = _isChartFollowBody(body);
+    var reqChart = followTf && typeof window !== "undefined" && window.DeskChartConfig && typeof window.DeskChartConfig.getPeriod === "function"
+      ? String(window.DeskChartConfig.getPeriod() || "day").toLowerCase()
+      : "day";
+    var reqRth = _chartRthForPeriod(reqChart);
     var hasSr = !!(cached && cached.analysis && cached.analysis.today_levels && Array.isArray(cached.analysis.today_levels.ladder) && cached.analysis.today_levels.ladder.length);
-    if (hasSr && _stockFetchAt[sym] && (now - _stockFetchAt[sym]) < 90000) {
+    var cachedTf = cached && cached.analysis && cached.analysis.technical && cached.analysis.technical.active_timeframe;
+    var tfMatches = !followTf || reqChart === "day" || !!(cachedTf && String(cachedTf.timeframe || "").toLowerCase() === reqChart);
+    if (hasSr && tfMatches && _stockFetchAt[sym] && (now - _stockFetchAt[sym]) < 90000) {
       var cLines = ((cached.company || {}).rows || []).filter(function (r) { return r && r.label; });
       if (window.DeskLongbridge && DeskLongbridge.patchQuoteStream) {
         DeskLongbridge.patchQuoteStream(body, ctx.detailCtx(row), { slots: ["tech", "sr", "profile"], profileFields: mergeProfile(base, cLines) });
@@ -120,7 +144,8 @@
     _stockFetchCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     var opts = { credentials: "same-origin" };
     if (_stockFetchCtrl) opts.signal = _stockFetchCtrl.signal;
-    fetch("/api/stock/" + encodeURIComponent(sym) + "?chart=day&rth=1&watch=0", opts).then(function (res) {
+    var qChartReq = followTf ? "&chart_req=1" : "";
+    fetch("/api/stock/" + encodeURIComponent(sym) + "?chart=" + encodeURIComponent(reqChart) + "&rth=" + reqRth + "&watch=0" + qChartReq, opts).then(function (res) {
       return res && res.ok ? res.json() : null;
     }).then(function (data) {
       if (!data) return;

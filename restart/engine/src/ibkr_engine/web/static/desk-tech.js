@@ -181,9 +181,14 @@
     if (tf && tf.ok && tf.score != null && res) {
       var tfTone = toneOfScore(tf.score);
       var tfCls = tfTone === "bull" ? "up" : (tfTone === "bear" ? "down" : "");
+      var tfExtra = [];
+      if (tf.rsi14 != null) tfExtra.push("RSI " + fmtNum(tf.rsi14, 1));
+      if (tf.boll_pb != null) tfExtra.push("%B " + fmtNum(tf.boll_pb, 2));
+      if (tf.defense_level && tf.defense_level.price != null) tfExtra.push("防守 " + fmtNum(tf.defense_level.price, 2));
       resHtml = '<div class="ta-res num"><span class="ta-res-k">多周期共振</span>' +
         '<span class="ta-pill ' + (res.code === "aligned_bull" ? "is-bull" : (res.code === "aligned_bear" ? "is-bear" : "is-warn")) + '">' + esc(res.label_zh) + "</span>" +
         '<span>' + esc(tf.timeframe_zh || tf.timeframe) + ' <b class="' + tfCls + '">' + esc(String(tf.score)) + "分 · " + esc(tf.rating || "") + "</b></span>" +
+        (tfExtra.length ? '<span class="ta-meta">' + esc(tfExtra.join(" · ")) + "</span>" : "") +
         '<span class="ta-meta">' + esc(res.summary_zh || "") + "</span></div>";
     }
 
@@ -241,6 +246,23 @@
     "</div>";
   }
 
+  var TF_LABELS = {
+    day: "日K", week: "周 K", month: "月 K",
+    intraday: "分时", d5: "五日",
+    "1min": "1 分", "2min": "2 分", "3min": "3 分",
+    "5min": "5 分", "10min": "10 分", "15min": "15 分",
+    "30min": "30 分", "60min": "1 小时"
+  };
+
+  function resolveTargetPeriod(ctx, tf) {
+    if (ctx && ctx.chartPeriod) return String(ctx.chartPeriod).toLowerCase();
+    if (typeof window !== "undefined" && window.DeskChartConfig && typeof window.DeskChartConfig.getPeriod === "function") {
+      return String(window.DeskChartConfig.getPeriod() || "day").toLowerCase();
+    }
+    if (tf && tf.timeframe) return String(tf.timeframe).toLowerCase();
+    return "day";
+  }
+
   function renderInspectorTechStrip(ctx) {
     ctx = ctx || {};
     var detail = ctx.stockDetail || null;
@@ -248,12 +270,35 @@
     var d = tech && tech.daily ? tech.daily : null;
     var tf = tech && tech.active_timeframe && tech.active_timeframe.ok && tech.active_timeframe.score != null ? tech.active_timeframe : null;
     var res = tech && tech.resonance ? tech.resonance : null;
-    var onStockPage = ctx.followActiveTf === true ||
+    var onChartView = ctx.followActiveTf === true ||
       (ctx.followActiveTf !== false && typeof window !== "undefined" && window.location && /^#stock\//i.test(String(window.location.hash || "")));
-    var useTf = !!(onStockPage && tf);
+    var wantP = onChartView ? resolveTargetPeriod(ctx, tf) : "day";
+    var wantNonDay = !!(onChartView && wantP !== "day" && TF_LABELS[wantP]);
+    var tfMatched = !!(wantNonDay && tf && String(tf.timeframe || "").toLowerCase() === wantP);
+    if (wantNonDay && !tfMatched) {
+      var wantLbl = TF_LABELS[wantP];
+      var chartObj = detail && detail.chart && String(detail.chart.view || "").toLowerCase() === wantP ? detail.chart : null;
+      var chartMatchedOk = !!(chartObj && chartObj.status === "ok");
+      var waitBadge = chartMatchedOk ? "数据不足" : "加载中";
+      var waitMsg = chartMatchedOk ? "RTH K 线不足 20 根" : "正在同步周期 K 线";
+      var dayAnchor = (d && d.ok && d.score != null) ? ("日K " + Math.round(num(d.score)) + "分") : "";
+      var waitTip = "跟随当前图表周期：" + wantLbl + "（" + waitBadge + "）";
+      return '<div class="lb-sec lb-sec-row"><span class="ta-insp-ttl" title="' + esc(waitTip) + '">技术面涨跌评估<span class="ta-tf-pill">' + esc(wantLbl) + "</span></span>" +
+        '<span class="ta-insp-badges"><span class="ta-pill is-neut">' + esc(waitBadge) + "</span></span></div>" +
+        '<div class="ta-insp-box num">' +
+          '<div class="ta-insp-cells">' +
+            '<div class="ta-insp-c"><span class="k">RSI(14)</span><b>' + MISSING + "</b></div>" +
+            '<div class="ta-insp-c"><span class="k">布林%B</span><b>' + MISSING + "</b></div>" +
+            '<div class="ta-insp-c"><span class="k">防守位</span><b>' + MISSING + "</b></div>" +
+          "</div>" +
+          '<div class="ta-insp-meta"><span>' + esc(waitMsg) + "</span><span>" + esc(dayAnchor) + "</span></div>" +
+          '<div class="ta-btrack ta-btrack-sm"><span class="ta-bmid"></span><span class="ta-bdot" style="left:50.0%"></span></div>' +
+        "</div>";
+    }
+    var useTf = tfMatched;
     var active = useTf ? tf : d;
     var m = useTf ? {} : mergedMetric(ctx.symbol, ctx.metrics || {});
-    var tfTag = useTf ? (tf.timeframe_zh || tf.timeframe || "") : (onStockPage ? "日K" : "");
+    var tfTag = useTf ? (tf.timeframe_zh || TF_LABELS[wantP] || tf.timeframe || "") : (onChartView ? "日K" : "");
     var tipParts = [];
     if (useTf) {
       tipParts.push("跟随当前图表周期：" + tfTag);
