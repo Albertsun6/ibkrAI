@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`160` 个业务模块（共 `76565` 行） · 前端静态 JS：`55` 个文件（共 `41992` 行）
+- 后端 Python：`160` 个业务模块（共 `76575` 行） · 前端静态 JS：`55` 个文件（共 `41996` 行）
 - HTTP/WS 路由：`157` 条 · SQLite 表：`25` 张 · 自动化测试：`148` 个文件 · 架构 ADR：`20` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -114,7 +114,7 @@
 - `restart/engine/src/ibkr_engine/order_history_store.py` (1078L) — 订单变更追溯存储与聚合查询（回调差分记录、改单计数、4 源时间线与历史归档）。
 - `restart/engine/src/ibkr_engine/order_page.py` (304L) — 下单页和紧凑草稿表。
 - `restart/engine/src/ibkr_engine/order_policy.py` (310L) — 峰哥确认的 9 条挂单默认规则。只校验草稿，不下单。
-- `restart/engine/src/ibkr_engine/order_presets.py` (169L) — 按资产类别（正股 STK / 期权 OPT）存储与校验默认下单预设参数。
+- `restart/engine/src/ibkr_engine/order_presets.py` (179L) — 按资产类别（正股 STK / 期权 OPT）存储与校验默认下单预设参数。
 - `restart/engine/src/ibkr_engine/order_preview.py` (601L) — 服务端下单预览绑定与面板 CSRF 安全守卫（preview_id / digest / 同源 + CSRF token）。
 - `restart/engine/src/ibkr_engine/order_ticket.py` (1672L) — 面板下单区核心校验与核对单组装（二期：直连 API · 全系条件单 · 持仓 OCA · 单腿期权与正股触发）。
 - `restart/engine/src/ibkr_engine/position_protection.py` (206L) — 持仓保护覆盖率纯计算模块（只读，不含任何报单逻辑）。
@@ -259,7 +259,7 @@
 - `restart/engine/src/ibkr_engine/web/static/panel-live.js` (426L) — 面板数据订阅：WebSocket 长连接主通道（/api/ws/panel） + SSE/快照兜底。
 - `restart/engine/src/ibkr_engine/web/static/panel-render.js` (1267L) — 把快照画到 8 页面板。订阅层在 panel-live.js，分页在 dashboard.js。
 - `restart/engine/src/ibkr_engine/web/static/prompts-admin.js` (361L) [`PromptsAdmin`] — 系统状态页：全局提示词热覆写与 IBKR 拒单自定义翻译管理面板（#prompts-admin-box）。
-- `restart/engine/src/ibkr_engine/web/static/status-audit.js` (635L)
+- `restart/engine/src/ibkr_engine/web/static/status-audit.js` (639L)
 - `restart/engine/src/ibkr_engine/web/static/stock-detail-chart.js` (937L) [`StockDetailChart`] — 个股详情与工作台共用 SVG K 线/分时图表引擎（从 stock-detail.js 拆离）。纯渲染，不发请求。
 - `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (1318L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。
 - `restart/engine/src/ibkr_engine/web/static/theme.js` (132L) [`SiteTheme`] — 全站日间 / 夜间。挂在 <html data-theme="light|dark"> 上，各页共用。

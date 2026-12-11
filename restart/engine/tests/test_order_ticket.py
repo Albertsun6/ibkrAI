@@ -682,7 +682,7 @@ global.fetch = (url, opts) => {
         types: [{ code: "LMT", label: "限价", enabled: true }, { code: "STP LMT", label: "止损限价", enabled: true }],
         tifs: [{ id: "DAY", enabled: true }, { id: "GTC", enabled: true }] }
     : (u.indexOf("/presets") >= 0
-      ? { ok: true, presets: { STK: { order_type: "LMT", qty: 100, tif: "DAY", outside_rth: false, price_mode: "ask", price_offset: 0.01 }, OPT: { order_type: "LMT", qty: 1, tif: "DAY", outside_rth: false, price_mode: "mid", price_offset: 0 } } }
+      ? { ok: true, presets: { STK: { order_type: "LMT", default_qty: 100, tif: "GTC", outside_rth: true, use_price_mgmt_algo: true }, OPT: { order_type: "LMT", default_qty: 1, tif: "GTC", outside_rth: false, price_mode: "mid", use_price_mgmt_algo: true } } }
       : { ok: true, placed: false, preview_id: "prv_test_1", margin_states: {}, sheet: { side: "BUY", rows: [["标的", "AAPL"]] }, toast: "已确认", message: "" });
   return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) });
 };
@@ -926,7 +926,7 @@ global.fetch = (url, opts) => {
     return Promise.resolve({
       ok: true,
       status: 200,
-      json: () => Promise.resolve({ ok: true, presets: { STK: { order_type: "LMT", qty: 100, tif: "DAY", outside_rth: false, price_mode: "ask", price_offset: 0.01 }, OPT: { order_type: "LMT", qty: 1, tif: "DAY", outside_rth: false, price_mode: "mid", price_offset: 0 } } })
+      json: () => Promise.resolve({ ok: true, presets: { STK: { order_type: "LMT", default_qty: 100, tif: "GTC", outside_rth: true, use_price_mgmt_algo: true }, OPT: { order_type: "LMT", default_qty: 1, tif: "GTC", outside_rth: false, price_mode: "mid", use_price_mgmt_algo: true } } })
     });
   }
   return Promise.resolve({
@@ -989,25 +989,34 @@ def test_order_presets_api_get_put_reset_and_safety_validation(engine):
     body0 = g0.json()
     assert body0["ok"] is True
     assert body0["presets"]["STK"]["order_type"] == "LMT"
-    assert body0["presets"]["STK"]["outside_rth"] is False
+    assert body0["presets"]["STK"]["tif"] == "GTC"
+    assert body0["presets"]["STK"]["outside_rth"] is True
+    assert body0["presets"]["STK"]["use_price_mgmt_algo"] is True
+    assert body0["presets"]["OPT"]["tif"] == "GTC"
+    assert body0["presets"]["OPT"]["outside_rth"] is False
+    assert body0["presets"]["OPT"]["use_price_mgmt_algo"] is True
 
-    # 安全拒绝 MKT/MOC 及 outside_rth=True 预设
+    # 安全拒绝 MKT/MOC 及 OPT outside_rth=True / OPT STP 预设
     bad_mkt = client.put("/api/order-ticket/presets", json={"STK": {"order_type": "MKT"}})
     assert bad_mkt.status_code == 400
-    bad_rth = client.put("/api/order-ticket/presets", json={"STK": {"outside_rth": True}})
-    assert bad_rth.status_code == 400
+    bad_opt_rth = client.put("/api/order-ticket/presets", json={"OPT": {"outside_rth": True}})
+    assert bad_opt_rth.status_code == 400
     bad_opt = client.put("/api/order-ticket/presets", json={"OPT": {"order_type": "STP"}})
     assert bad_opt.status_code == 400
 
     # 合法更新 + 重置
     ok_put = client.put(
         "/api/order-ticket/presets",
-        json={"STK": {"order_type": "LMT", "default_qty": 25, "tif": "GTC"}},
+        json={"STK": {"order_type": "LMT", "default_qty": 25, "tif": "DAY", "outside_rth": False, "use_price_mgmt_algo": False}},
     )
     assert ok_put.status_code == 200
     assert ok_put.json()["presets"]["STK"]["default_qty"] == 25
-    assert ok_put.json()["presets"]["STK"]["tif"] == "GTC"
+    assert ok_put.json()["presets"]["STK"]["tif"] == "DAY"
+    assert ok_put.json()["presets"]["STK"]["outside_rth"] is False
+    assert ok_put.json()["presets"]["STK"]["use_price_mgmt_algo"] is False
 
     rst = client.post("/api/order-ticket/presets/reset", json={})
     assert rst.status_code == 200
-    assert rst.json()["presets"]["STK"]["tif"] == "DAY"
+    assert rst.json()["presets"]["STK"]["tif"] == "GTC"
+    assert rst.json()["presets"]["STK"]["outside_rth"] is True
+    assert rst.json()["presets"]["STK"]["use_price_mgmt_algo"] is True

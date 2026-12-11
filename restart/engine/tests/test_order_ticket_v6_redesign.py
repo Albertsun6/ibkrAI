@@ -331,7 +331,7 @@ global.fetch = (url, opts) => {
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(ctxState) });
   }
   if (u.indexOf("/api/order-ticket/presets") >= 0) {
-    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, presets: { STK: { default_qty: 100, order_type: "LMT", tif: "DAY" }, OPT: { default_qty: 1, order_type: "LMT", tif: "DAY", price_mode: "mid" } } }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, presets: { STK: { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, use_price_mgmt_algo: true }, OPT: { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, price_mode: "mid", use_price_mgmt_algo: true } } }) });
   }
   if (u.indexOf("/api/order-ticket/preview-record/") >= 0) {
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, preview_id: "prv_ro", readonly: false, can_transmit: false, account_mode: "live", account_mode_zh: "实盘", paper_account_error: "", sheet: { side: "BUY", rows: [["标的", "SNDK"]] }, canonical_payload: { symbol: "SNDK" } }) });
@@ -449,7 +449,7 @@ const qa = (s) => document.querySelectorAll(s);
         "hasGear": False,
         "stkHasRange": False,
         "posBeforeTrade": True,
-        "tifDefault": "DAY_EXT",
+        "tifDefault": "GTC_EXT",
         "afterCloseQty": "600",
         "afterCloseSide": "sell",
         "hasModeBanner": False,
