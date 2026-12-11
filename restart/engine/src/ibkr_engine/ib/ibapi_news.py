@@ -101,7 +101,7 @@ class IbapiNewsMixin:
             self._news_active_codes.clear()
             self._news_discovery_inflight = False
 
-    def _news_on_connected(self) -> None:
+    def _news_on_connected(self, now: float | None = None) -> None:
         if not _ib_news_enabled():
             return
         with self._news_lock:
@@ -111,14 +111,14 @@ class IbapiNewsMixin:
             self._news_degraded.clear()
             self._news_discovery_inflight = True
         try:
-            self._send("reqNewsProviders", skippable=True)
+            self._send("reqNewsProviders", now=now, skippable=True)
         except Exception:
             with self._news_lock:
                 self._news_discovery_inflight = False
 
-    def _news_on_reconnect_1101(self) -> None:
+    def _news_on_reconnect_1101(self, now: float | None = None) -> None:
         """1101 连接恢复且数据丢失：递增 epoch 并限速重新探测与订阅。"""
-        self._news_on_connected()
+        self._news_on_connected(now=now)
 
     def _news_cancel_all(self) -> None:
         with self._news_lock:

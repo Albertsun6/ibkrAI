@@ -186,11 +186,18 @@
     return { Submitted: "已报", PreSubmitted: "预提交", PendingSubmit: "待提交", ApiPending: "待提交", PendingCancel: "待撤", Partial: "部分成交", Inactive: "未生效" }[String(st || "")] || String(st || "已报");
   }
 
+  var _foldedGroups = {};
+  function toggleOrderGroupFold(groupKey) {
+    if (!groupKey) return false;
+    _foldedGroups[groupKey] = !_foldedGroups[groupKey];
+    return !!_foldedGroups[groupKey];
+  }
+
   function ordKeyOf(o, idx) {
     if (!o) return "i_" + idx;
-    if (o.draft_id) return "d_" + o.draft_id;
-    if (Number(o.perm_id || 0) > 0) return "p_" + o.perm_id;
-    if (Number(o.ib_order_id || 0) > 0) return "o_" + o.ib_order_id;
+    if (Number(o.perm_id || 0) > 0) return "p_" + Number(o.perm_id);
+    if (Number(o.ib_order_id || 0) > 0) return "o_" + (o.client_id != null ? String(o.client_id) : "") + "_" + Number(o.ib_order_id);
+    if (o.draft_id) return "d_" + o.draft_id + "_" + (o.leg_role || idx);
     return "i_" + idx;
   }
 
@@ -203,10 +210,19 @@
     return txt ? (txt + " · ") : "";
   }
 
+  function _roleBadgeHtml(role, isOca) {
+    if (role === "parent") return '<span class="ot-ord-role role-parent">主单</span>';
+    if (role === "take_profit") return '<span class="ot-ord-role role-tp">' + (isOca ? "OCA·止盈" : "止盈") + "</span>";
+    if (role === "stop_loss") return '<span class="ot-ord-role role-sl">' + (isOca ? "OCA·止损" : "止损") + "</span>";
+    if (role === "child") return '<span class="ot-ord-role">' + (isOca ? "OCA" : "子单") + "</span>";
+    return "";
+  }
+
   function openOrdersSectionHtml(state, f2) {
     var list = Array.isArray(state && state.openOrders) ? state.openOrders : [];
     if (!list.length) return "";
-    var rows = list.map(function (o, idx) {
+    function renderRow(o, idx, opts) {
+      opts = opts || {};
       var isBuy = String(o.side || "").toUpperCase() === "BUY";
       var qty = Number(o.remaining || o.qty || 0);
       var hasLmt = o.limit_price != null && Number(o.limit_price) > 0;
@@ -223,6 +239,9 @@
       var useManualRoute = !hasDraft || isManual;
       var key = ordKeyOf(o, idx);
       var twsTag = isManual ? '<span class="ot-ord-tws" title="外部 TWS/App 手动单（支持 clientId=0 受控改价与代撤）">TWS</span>' : "";
+      var foldBtn = opts.foldKey
+        ? '<button type="button" class="ot-ord-fold" data-o="ordfold" data-fold-key="' + esc(opts.foldKey) + '" title="' + (opts.folded ? "展开关联子单" : "收起关联子单") + '">' + (opts.folded ? "▸" : "▾") + " " + opts.childCount + "子单</button>"
+        : "";
       var amendBtn = canAmend
         ? '<button type="button" class="ot-ord-btn" data-o="ordamend" data-ord-key="' + esc(key) + '" data-idx="' + idx + '" data-manual="' + (useManualRoute ? "1" : "0") + '">改</button>'
         : "";
@@ -235,19 +254,36 @@
       if (o.outside_rth) metaBits.push("盘外");
       metaBits.push(_statusZhShort(o.status));
       var contractPrefix = (state && state.showContractTag && String(o.sec_type || "STK").toUpperCase() === "OPT") ? _optTagShort(o) : "";
-      return '<div class="ot-ord-row" data-ord-key="' + esc(key) + '">' +
-        '<div class="ot-ord-l">' +
-          '<span class="ot-ord-side ' + (isBuy ? "buy" : "sell") + '">' + (isBuy ? "买" : "卖") + "</span>" +
+      var roleTag = _roleBadgeHtml(opts.role, opts.isOca);
+      var sideLead = opts.isChild ? ('<span class="ot-ord-cside ' + (isBuy ? "buy" : "sell") + '">' + (isBuy ? "买" : "卖") + "</span> ") : "";
+      var sidePill = opts.isChild ? "" : ('<span class="ot-ord-side ' + (isBuy ? "buy" : "sell") + '">' + (isBuy ? "买" : "卖") + "</span>");
+      return '<div class="ot-ord-row' + (opts.rowCls ? " " + opts.rowCls : "") + '" data-ord-key="' + esc(key) + '">' +
+        '<div class="ot-ord-l">' + sidePill + roleTag +
           '<div class="ot-ord-main num">' +
-            '<div class="ot-ord-info">' + esc(contractPrefix) + "<b>" + esc(String(qty)) + "</b> @ <b>" + esc(px) + "</b> · " + esc(_typeZhShort(o.order_type)) + "</div>" +
+            '<div class="ot-ord-info">' + sideLead + esc(contractPrefix) + "<b>" + esc(String(qty)) + "</b> @ <b>" + esc(px) + "</b> · " + esc(_typeZhShort(o.order_type)) + "</div>" +
             '<div class="ot-ord-meta">' + esc(metaBits.join(" · ")) + "</div>" +
-          "</div>" +
-          twsTag +
+          "</div>" + twsTag +
         "</div>" +
-        '<div class="ot-ord-acts">' + amendBtn + cancelBtn + "</div>" +
+        '<div class="ot-ord-acts">' + foldBtn + amendBtn + cancelBtn + "</div>" +
       "</div>";
+    }
+    var groups = (root.IbkrOptionTicket && typeof root.IbkrOptionTicket.groupOpenOrders === "function")
+      ? root.IbkrOptionTicket.groupOpenOrders(list)
+      : list.map(function (o, i) { return { kind: "single", entry: { order: o, idx: i } }; });
+    var html = groups.map(function (g) {
+      if (g.kind === "bracket") {
+        var folded = !!_foldedGroups[g.groupKey];
+        var pHtml = renderRow(g.parent.order, g.parent.idx, { rowCls: "is-parent", role: "parent", foldKey: g.groupKey, folded: folded, childCount: g.children.length });
+        var cHtml = g.children.map(function (c) { return renderRow(c.order, c.idx, { rowCls: "is-child", role: c.role, isChild: true }); }).join("");
+        return '<div class="ot-ord-grp is-bracket" data-ord-grp="' + esc(g.groupKey) + '">' + pHtml + '<div class="ot-ord-children"' + (folded ? " hidden" : "") + ">" + cHtml + "</div></div>";
+      }
+      if (g.kind === "oca") {
+        var ocaRows = g.legs.map(function (c) { return renderRow(c.order, c.idx, { rowCls: "is-oca-leg", role: c.role, isOca: true, isChild: true }); }).join("");
+        return '<div class="ot-ord-grp is-oca" data-ord-grp="' + esc(g.groupKey) + '">' + ocaRows + "</div>";
+      }
+      return renderRow(g.entry.order, g.entry.idx, {});
     }).join("");
-    return '<div class="ot-ord-sec"><div class="ot-ord-list">' + rows + "</div></div>";
+    return '<div class="ot-ord-sec"><div class="ot-ord-list">' + html + "</div></div>";
   }
 
   function patchOpenOrdersDom(el, state, f2) {
@@ -444,7 +480,9 @@
         permId: Number(o.perm_id || o.ib_order_id || 0),
         symbol: o.symbol, side: o.side, qty: o.remaining || o.qty,
         orderType: o.order_type || "LMT", limitPrice: o.limit_price,
-        orderId: o.ib_order_id || o.perm_id || "", onDone: reloadFn,
+        orderId: o.ib_order_id || o.perm_id || "",
+        children: (Number(o.parent_id || 0) === 0 && Array.isArray(o.child_order_ids) && o.child_order_ids.length) ? o.child_order_ids : [],
+        onDone: reloadFn,
       });
     }
   }
@@ -542,6 +580,7 @@
     adaptivePriorityRowHtml: adaptivePriorityRowHtml,
     pmaRowHtml: pmaRowHtml,
     ordKeyOf: ordKeyOf,
+    toggleOrderGroupFold: toggleOrderGroupFold,
     tifRthRowHtml: tifRthRowHtml,
     qtyPresetsHtml: qtyPresetsHtml,
     stockPricingQuickBarHtml: stockPricingQuickBarHtml,

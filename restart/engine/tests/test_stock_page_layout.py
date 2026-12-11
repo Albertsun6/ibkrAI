@@ -417,6 +417,8 @@ vm.runInThisContext(fs.readFileSync(process.env.TICKET_JS, "utf8"), { filename: 
   if (!move || !up) fail("未注册全局 mousemove/mouseup");
   move({ clientX: 680 }); // rightEdge = 1060 -> 1060 - 680 = 380px
   if (detail.style.width !== "380px") fail("拖拽宽度计算错误（未按面板右缘扣除 AI 栏）: " + detail.style.width);
+  move({ clientX: 850 }); // 尝试拖窄至 210px，必须锁定在 380px 最小宽
+  if (detail.style.width !== "380px") fail("右栏最小锁宽 380px 未生效: " + detail.style.width);
   move({ clientX: 100 }); // 超出上限，应夹紧为 stockContent(1000) - minLeft(300) = 700px
   if (detail.style.width !== "700px") fail("拖拽上限夹紧失败: " + detail.style.width);
   up();

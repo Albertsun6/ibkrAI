@@ -799,6 +799,7 @@
         return;
       }
       if (k === "qmax") { onMaxQty(); return; }
+      if (k === "ordfold") { if (v7() && v7().toggleOrderGroupFold) { v7().toggleOrderGroupFold(b.dataset.foldKey); if (v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2); } return; }
       if (k === "ordamend" || k === "ordcancel") { onOpenOrderAction(k, b.dataset.ordKey || b.dataset.idx); return; }
       if (k === "aprio") { state.adaptivePriority = b.dataset.v || "Normal"; invalidatePreview(); render(); return; }
       if (k === "sec") {

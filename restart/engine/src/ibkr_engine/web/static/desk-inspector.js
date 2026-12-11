@@ -5,6 +5,8 @@
 
   var ESC_ID = "inspector-ticket";
   var liveOpenOrders = null;
+  var liveExecutions = null;
+  var fillsExpandedBySym = {};
   var liveSnapSeq = 0;
   var orderSeq = 0;
   var ctxOrdersBySym = {};
@@ -78,13 +80,87 @@
     return "";
   }
 
+  function readInitialExecutions() {
+    if (liveExecutions !== null) return liveExecutions;
+    var snap = root.DeskPanel && typeof root.DeskPanel.latestSnapshot === "function" ? root.DeskPanel.latestSnapshot() : null;
+    if (snap && Array.isArray(snap.executions_today)) {
+      liveExecutions = snap.executions_today;
+      return liveExecutions;
+    }
+    var scriptEl = $("books-executions");
+    if (scriptEl && scriptEl.textContent) {
+      try {
+        var parsed = JSON.parse(scriptEl.textContent);
+        if (Array.isArray(parsed)) { liveExecutions = parsed; return liveExecutions; }
+      } catch (_e) {}
+    }
+    return [];
+  }
+
+  function fillsForSymbol(sym) {
+    var clean = cleanSym(sym);
+    if (!clean) return [];
+    return readInitialExecutions()
+      .filter(function (ex) {
+        if (!ex || cleanSym(ex.symbol) !== clean) return false;
+        var st = String(ex.sec_type || "").trim().toUpperCase();
+        return !st || st === "STK";
+      })
+      .slice()
+      .sort(function (a, b) { return String((b && b.time) || "").localeCompare(String((a && a.time) || "")); });
+  }
+
+  function fmtFillTime(raw) {
+    var s = String(raw == null ? "" : raw).trim();
+    var m = s.match(/(\d{2}:\d{2}:\d{2})/);
+    return m ? m[1] : (s || "--");
+  }
+
+  function isFillBuy(side) {
+    var u = String(side || "").trim().toUpperCase();
+    return u === "BUY" || u === "BOT";
+  }
+
+  function topFillsHtml(sym) {
+    var clean = cleanSym(sym);
+    if (!clean) return "";
+    var list = fillsForSymbol(clean);
+    if (!list.length) return "";
+    var exp = !!fillsExpandedBySym[clean];
+    var latest = list[0];
+    var lBuy = isFillBuy(latest.side);
+    var lQty = fmtSz(latest.qty) || String(latest.qty || "--");
+    var lPx = fmtPx(latest.price);
+    var lTm = fmtFillTime(latest.time);
+    var sumTxt = (lBuy ? "买" : "卖") + " " + lQty + " @ " + lPx + " · " + lTm;
+    var rows = list.map(function (ex) {
+      var b = isFillBuy(ex.side);
+      var q = fmtSz(ex.qty) || String(ex.qty || "--");
+      return '<div class="dh-fill-row">' +
+        '<span class="dh-fill-row-l"><span class="ot-ord-side ' + (b ? "buy" : "sell") + '">' + (b ? "买" : "卖") + "</span>" +
+          "<span><b>" + esc(q) + "</b> @ <b>" + esc(fmtPx(ex.price)) + "</b></span></span>" +
+        '<span class="dh-fill-tm">' + esc(fmtFillTime(ex.time)) + "</span>" +
+      "</div>";
+    }).join("");
+    return '<button type="button" class="dh-fill-bar num" data-dh-fill-toggle="1" title="' + (exp ? "收起当日成交明细" : "展开当日成交明细") + '">' +
+      '<span class="dh-fill-bar-l"><span class="dh-fill-ttl">当日成交</span><span class="dh-fill-cnt">' + list.length + '</span><span class="dh-fill-sum">' + esc(sumTxt) + "</span></span>" +
+      '<span class="dh-fill-chev">' + (exp ? "▾" : "▸") + "</span></button>" +
+      '<div class="dh-fill-list num"' + (exp ? "" : " hidden") + ">" + rows + "</div>";
+  }
+
   function patchPinnedOrdersFor(detailEl, explicitSym) {
     if (!detailEl || !detailEl.querySelector) return;
-    var slot = detailEl.querySelector('[data-dh-slot="orders"]');
-    if (!slot) return;
     var sym = cleanSym(explicitSym || (detailEl.getAttribute && detailEl.getAttribute("data-sym")) || "");
-    var next = topOrdersHtml(sym);
-    if (slot.innerHTML !== next) slot.innerHTML = next;
+    var slot = detailEl.querySelector('[data-dh-slot="orders"]');
+    if (slot) {
+      var next = topOrdersHtml(sym);
+      if (slot.innerHTML !== next) slot.innerHTML = next;
+    }
+    var fillSlot = detailEl.querySelector('[data-dh-slot="fills"]');
+    if (fillSlot) {
+      var nextF = topFillsHtml(sym);
+      if (fillSlot.innerHTML !== nextF) fillSlot.innerHTML = nextF;
+    }
   }
 
   function patchAllPinnedOrders() {
@@ -96,11 +172,19 @@
   }
 
   function onSnapshot(snap) {
-    if (!snap || !Array.isArray(snap.open_orders)) return;
-    liveOpenOrders = snap.open_orders;
-    liveSnapSeq = ++orderSeq;
-    ctxOrdersBySym = {};
-    patchAllPinnedOrders();
+    if (!snap) return;
+    var changed = false;
+    if (Array.isArray(snap.open_orders)) {
+      liveOpenOrders = snap.open_orders;
+      liveSnapSeq = ++orderSeq;
+      ctxOrdersBySym = {};
+      changed = true;
+    }
+    if (Array.isArray(snap.executions_today)) {
+      liveExecutions = snap.executions_today;
+      changed = true;
+    }
+    if (changed) patchAllPinnedOrders();
   }
 
   function ingestSymbolOpenOrders(sym, list) {
@@ -241,6 +325,7 @@
         "</div>" +
         '<div class="dh-pos-slot" data-dh-slot="pos"></div>' +
         '<div class="dh-ord-slot" data-dh-slot="orders"></div>' +
+        '<div class="dh-fill-slot" data-dh-slot="fills"></div>' +
         modeBarHtml(mode);
     }
     var topEl = headEl.querySelector('[data-dh-slot="top"]');
@@ -264,6 +349,11 @@
     if (ordEl && sym) {
       var nextOrd = topOrdersHtml(sym);
       if (ordEl.innerHTML !== nextOrd) ordEl.innerHTML = nextOrd;
+    }
+    var fillEl = headEl.querySelector('[data-dh-slot="fills"]');
+    if (fillEl && sym) {
+      var nextFill = topFillsHtml(sym);
+      if (fillEl.innerHTML !== nextFill) fillEl.innerHTML = nextFill;
     }
     syncModeButtons(headEl, mode);
   }
@@ -708,6 +798,24 @@
       }
       if (ctxState && !(ev && ev.target && ev.target.closest && ev.target.closest("#desk-ctx-menu"))) {
         closeContextMenu();
+      }
+      var foldBtn = ev && ev.target && ev.target.closest ? ev.target.closest('.dh-ord-slot [data-o="ordfold"]') : null;
+      if (foldBtn && root.IbkrTicketV7 && root.IbkrTicketV7.toggleOrderGroupFold) {
+        ev.preventDefault();
+        root.IbkrTicketV7.toggleOrderGroupFold(foldBtn.getAttribute("data-fold-key") || "");
+        patchAllPinnedOrders();
+        return;
+      }
+      var fillBtn = ev && ev.target && ev.target.closest ? ev.target.closest("[data-dh-fill-toggle]") : null;
+      if (fillBtn) {
+        ev.preventDefault();
+        var detF = fillBtn.closest ? fillBtn.closest(".detail") : null;
+        var symF = cleanSym((detF && detF.getAttribute && detF.getAttribute("data-sym")) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "");
+        if (symF) {
+          fillsExpandedBySym[symF] = !fillsExpandedBySym[symF];
+          patchAllPinnedOrders();
+        }
+        return;
       }
       var ordBtn = ev && ev.target && ev.target.closest ? ev.target.closest('.dh-ord-slot [data-o="ordamend"], .dh-ord-slot [data-o="ordcancel"]') : null;
       if (ordBtn && root.IbkrTicketV7 && root.IbkrTicketV7.dispatchOpenOrderAction) {

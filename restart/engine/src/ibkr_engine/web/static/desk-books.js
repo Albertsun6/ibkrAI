@@ -22,7 +22,7 @@
   var booksSideW = 460;
   try {
     var sw = Number(localStorage.getItem("desk.booksDetailW"));
-    if (isFinite(sw) && sw >= 280 && sw <= 720) booksSideW = Math.round(sw);
+    if (isFinite(sw) && sw >= 380 && sw <= 720) booksSideW = Math.round(sw);
   } catch (err) {}
 
   var posDetailOpen = false;
@@ -1812,7 +1812,7 @@
       var startX = event.clientX;
       var startW = side.getBoundingClientRect ? side.getBoundingClientRect().width : booksSideW;
       function onMove(ev) {
-        var next = Math.max(280, Math.min(720, Math.round(startW + (startX - ev.clientX))));
+        var next = Math.max(380, Math.min(720, Math.round(startW + (startX - ev.clientX))));
         booksSideW = next;
         if (side.style) side.style.width = next + "px";
       }

@@ -561,6 +561,101 @@
     if (base > 0) state.lmt = base;
   }
 
+  function _inferLegRole(o, parentOrd, siblings) {
+    var r = String((o && o.leg_role) || "").trim().toLowerCase();
+    if (r === "parent") return "parent";
+    if (r === "take_profit" || r === "tp") return "take_profit";
+    if (r === "stop_loss" || r === "stop" || r === "sl") return "stop_loss";
+    var ot = String((o && o.order_type) || "").toUpperCase();
+    if (ot === "STP" || ot === "STP LMT" || ot === "TRAIL" || ot === "TRAIL LIMIT") return "stop_loss";
+    if (parentOrd) {
+      var pPx = Number(parentOrd.limit_price || parentOrd.stop_price || 0);
+      var cPx = Number(o.limit_price || o.stop_price || 0);
+      if (pPx > 0 && cPx > 0 && Math.abs(cPx - pPx) > 1e-6) {
+        var pBuy = String(parentOrd.side || "").toUpperCase() === "BUY";
+        return (pBuy ? cPx > pPx : cPx < pPx) ? "take_profit" : "stop_loss";
+      }
+      return "take_profit";
+    }
+    if (Array.isArray(siblings) && siblings.length > 1 && (ot === "LMT" || ot === "MIT" || ot === "LIT")) {
+      var hasStp = siblings.some(function (s) {
+        var sot = String((s && s.order_type) || "").toUpperCase();
+        var sr = String((s && s.leg_role) || "").toLowerCase();
+        return sr === "stop_loss" || sr === "stop" || sot === "STP" || sot === "STP LMT" || sot === "TRAIL" || sot === "TRAIL LIMIT";
+      });
+      if (hasStp) return "take_profit";
+    }
+    return "child";
+  }
+
+  function _roleRank(role) {
+    return role === "take_profit" ? 0 : (role === "stop_loss" ? 1 : 2);
+  }
+
+  function groupOpenOrders(list) {
+    var arr = Array.isArray(list) ? list : [];
+    var entries = arr.map(function (o, i) { return { order: o, idx: i, children: [], attachedTo: null, role: "" }; });
+    var byOid = {};
+    var parentByDraft = {};
+    entries.forEach(function (e) {
+      var o = e.order || {};
+      var oid = Number(o.ib_order_id || 0);
+      if (oid > 0) byOid[oid] = e;
+      var did = String(o.draft_id || "");
+      var lr = String(o.leg_role || "").toLowerCase();
+      if (did && (lr === "parent" || (!lr && !o.oca_group && Number(o.parent_id || 0) === 0 && Array.isArray(o.child_order_ids) && o.child_order_ids.length > 0))) {
+        parentByDraft[did] = e;
+      }
+    });
+    entries.forEach(function (e) {
+      var o = e.order || {};
+      var pid = Number(o.parent_id || 0);
+      var p = (pid > 0 && byOid[pid] && byOid[pid] !== e) ? byOid[pid] : null;
+      if (!p && o.draft_id && parentByDraft[o.draft_id] && parentByDraft[o.draft_id] !== e) p = parentByDraft[o.draft_id];
+      if (p) { e.attachedTo = p; p.children.push(e); }
+    });
+    var ocaMap = {};
+    entries.forEach(function (e) {
+      if (e.attachedTo || e.children.length) return;
+      var oca = String((e.order && e.order.oca_group) || "").trim();
+      if (!oca) return;
+      if (!ocaMap[oca]) ocaMap[oca] = [];
+      ocaMap[oca].push(e);
+    });
+    var emitted = {};
+    var groups = [];
+    entries.forEach(function (e) {
+      var rootEntry = e.attachedTo || e;
+      if (emitted[rootEntry.idx]) return;
+      if (rootEntry.children.length) {
+        emitted[rootEntry.idx] = true;
+        rootEntry.role = "parent";
+        var kids = rootEntry.children.map(function (ce) {
+          emitted[ce.idx] = true;
+          ce.role = _inferLegRole(ce.order, rootEntry.order, null);
+          return ce;
+        }).sort(function (a, b) { return (_roleRank(a.role) - _roleRank(b.role)) || (a.idx - b.idx); });
+        var po = rootEntry.order || {};
+        groups.push({ kind: "bracket", groupKey: "brk_" + (Number(po.ib_order_id || 0) || Number(po.perm_id || 0) || po.draft_id || rootEntry.idx), parent: rootEntry, children: kids });
+        return;
+      }
+      var oca = String((e.order && e.order.oca_group) || "").trim();
+      if (oca && ocaMap[oca] && ocaMap[oca].length >= 2) {
+        var rawSibs = ocaMap[oca].map(function (se) { return se.order; });
+        var legs = ocaMap[oca].map(function (se) {
+          emitted[se.idx] = true;
+          se.role = _inferLegRole(se.order, null, rawSibs);
+          return se;
+        }).sort(function (a, b) { return (_roleRank(a.role) - _roleRank(b.role)) || (a.idx - b.idx); });
+        groups.push({ kind: "oca", groupKey: "oca_" + oca, legs: legs });
+        return;
+      }
+      emitted[e.idx] = true;
+      groups.push({ kind: "single", entry: e });
+    });
+    return groups;
+  }
+
   window.IbkrOptionTicket = {
     stepSizeFor: stepSizeFor,
     roundOptionPrice: roundOptionPrice,
@@ -587,6 +682,7 @@
     headerHtml: headerHtml,
     seedOcaPrices: seedOcaPrices,
     enterOcaMode: enterOcaMode,
-    enterCloseMode: enterCloseMode
+    enterCloseMode: enterCloseMode,
+    groupOpenOrders: groupOpenOrders
   };
 })();

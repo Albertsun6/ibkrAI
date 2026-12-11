@@ -861,6 +861,8 @@ html[data-theme="light"] .theme-icon-moon { display: block; }
 .fill-notices-bubble p, .fill-notices-list p { margin: 0 0 4px; font-size: 14px; }
 .fill-notices-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .fill-notices-bar strong { flex: 1; font-size: 14px; font-weight: 600; }
+.top-clocks:empty { display: none; }
+.fn-bar-sw { display: inline-flex; align-items: center; gap: 4px; }
 .fill-notices-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; font-size: 14px; }
 .fill-notices-list li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .fill-notices-list li:first-child { border-top: 0; }

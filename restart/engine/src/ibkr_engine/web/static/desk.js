@@ -1122,7 +1122,6 @@
   function onTicketCommitted(sym) {
     var cur = stockSymbol();
     if (!cur || (sym && sym !== cur)) return;
-    if (!bTab) bTab = "交易";
     paintBottom(cur);
   }
 

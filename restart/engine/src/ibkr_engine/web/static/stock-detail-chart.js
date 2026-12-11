@@ -184,9 +184,9 @@
     }
     var n = bars.length;
     var isLineLike = style === "line" || style === "area";
-    var priceKeys = (baseStyle === "line" || isLineLike) ? ["close", "open", "high", "low"] : ["high", "low", "close", "open"];
-    if (baseStyle === "line" || isLineLike) priceKeys.push("avg");
-    if (baseStyle !== "line") {
+    var priceKeys = isLineLike ? (baseStyle === "line" ? ["close", "avg"] : ["close"]) : ["high", "low", "close", "open"];
+    if (baseStyle === "line" && !isLineLike) priceKeys.push("avg");
+    if (baseStyle !== "line" && !isLineLike) {
       if (overlay === "ma") priceKeys.push("ma5", "ma10", "ma20", "ma60");
       else if (overlay === "ema") priceKeys.push("ema12", "ema26");
       else if (overlay === "boll") priceKeys.push("boll_mid", "boll_up", "boll_dn");
@@ -412,17 +412,17 @@
       };
       return map[key] || "sd-ma";
     }
-    var parts = [];
-    if (hasSession) pushSessionBands(parts, bars, xAt, step, plotL, plotR, subTop + SH);
+    var parts = ['<defs><clipPath id="sd-pclip"><rect x="' + plotL + '" y="0" width="' + plotW + '" height="' + PH + '"/></clipPath></defs>'];
+    if (hasSession) pushSessionBands(parts, bars, xAt, step, plotL, plotR, subTop + SH, isLineLike);
     var yLast = lastPx === null ? null : yPrice(lastPx);
     var yLastShown = yLast === null ? null : (outTop ? Math.max(1, topInset) : (outBot ? Math.max(1, PH - botInset) : Math.max(1, Math.min(PH - 1, yLast))));
-    var yTicks = compact ? 2 : (PH < 110 ? 2 : 4);
+    var yTicks = compact ? 2 : (PH < 110 ? 2 : (isLineLike ? Math.max(6, Math.min(14, Math.round(PH / 38))) : Math.max(4, Math.min(8, Math.round(PH / 64)))));
     var logLo = useLog ? Math.log(lo) : 0;
     var logHi = useLog ? Math.log(hi) : 0;
     for (var t = 0; t <= yTicks; t++) {
       var pv = useLog ? Math.exp(logLo + ((logHi - logLo) * t) / yTicks) : (lo + ((hi - lo) * t) / yTicks);
       var yy = yPrice(pv);
-      var hideTick = yLastShown !== null && Math.abs(yy - yLastShown) < 18;
+      var hideTick = yLastShown !== null && Math.abs(yy - yLastShown) < (isLineLike ? 13 : 18);
       parts.push(
         '<line class="sd-grid" x1="' + plotL + '" x2="' + plotR + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '"/>'
       );
@@ -431,8 +431,10 @@
         '<text class="sd-axis" text-anchor="start" x="' + (plotR + 6).toFixed(1) + '" y="' + (yy + 4).toFixed(1) + '">' + esc(money(pv)) + "</text>"
       );
     }
-    var labelPx = 64;
+    var labelPx = isLineLike ? 78 : 64;
     var labelEvery = Math.max(1, Math.ceil((n * labelPx) / Math.max(plotW, 1)));
+    var hasMultiDay = n > 1 && String(bars[0].date || "") !== String(bars[n - 1].date || "");
+    var clockStepMin = labelEvery >= 45 ? 60 : (labelEvery >= 22 ? 30 : (labelEvery >= 11 ? 15 : (labelEvery >= 6 ? 10 : (labelEvery >= 3 ? 5 : 1))));
     var lastDate = "";
     var lastLabelRight = -Infinity;
     var lastBarW = 0;
@@ -441,12 +443,20 @@
       var lastLbl = lastB.time ? lastB.time : String(lastB.date || "").slice(5);
       lastBarW = Math.ceil(String(lastLbl).length * 7.6) + 12;
     }
+    var vGridBot = SH > 0 ? (subTop + SH) : PH;
     bars.forEach(function (b, i) {
       var date = String(b.date || "");
-      var show = i === 0 || i === n - 1 || i % labelEvery === 0;
-      if (date && date !== lastDate && !isLineLike && step >= labelPx) show = true;
-      var label = b.time ? b.time : date.slice(5);
-      if (!isLineLike && b.time && date !== lastDate) label = date.slice(5) + " " + b.time;
+      var timeStr = String(b.time || "");
+      var show = i === 0 || i === n - 1;
+      if (!show && timeStr && clockStepMin > 1) {
+        var mm = parseInt(timeStr.slice(3, 5), 10);
+        if (!isNaN(mm) && (mm % clockStepMin === 0 || (clockStepMin === 60 && timeStr === "09:30"))) show = true;
+      } else if (!show && i % labelEvery === 0) {
+        show = true;
+      }
+      if (date && date !== lastDate && (hasMultiDay || (!isLineLike && step >= labelPx))) show = true;
+      var label = timeStr ? timeStr : date.slice(5);
+      if (timeStr && date && date !== lastDate && (hasMultiDay || !isLineLike)) label = date.slice(5) + " " + timeStr;
       var estW = Math.ceil(String(label).length * 7.6) + 10;
       var cx = xAt(i);
       if (i !== 0 && i !== n - 1) {
@@ -464,7 +474,7 @@
       var tx = i === n - 1 ? Math.min(plotR - 2, cx) : cx;
       lastLabelRight = i === n - 1 ? plotR : (tx + estW);
       parts.push(
-        (SH > 0 ? '<line class="sd-grid" x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + PH + '" y2="' + (subTop + SH) + '"/>' : "") +
+        '<line class="sd-grid" x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="0" y2="' + vGridBot + '"/>' +
           '<text class="sd-axis" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (H - 4) + '">' + esc(label) + "</text>"
       );
     });
@@ -588,15 +598,16 @@
         areaD += "L" + segLastX + " " + areaBot + " L" + segStartX + " " + areaBot + " Z ";
       }
       if (style === "area" && areaD) {
-        parts.push('<path class="sd-area ' + (upLine ? "sd-area-up" : "sd-area-down") + '" d="' + areaD + '"/>');
+        parts.push('<path class="sd-area sd-area-lb ' + (upLine ? "sd-area-up" : "sd-area-down") + '" d="' + areaD + '"/>');
       }
-      if (d) parts.push('<path class="sd-price ' + (upLine ? "sd-price-up" : "sd-price-down") + '" d="' + d + '"/>');
-      parts.push(pathOf("avg", yPrice));
+      if (d) parts.push('<path class="sd-price sd-price-lb ' + (upLine ? "sd-price-up" : "sd-price-down") + '" d="' + d + '"/>');
+      parts.push('<g clip-path="url(#sd-pclip)">' + pathOf("avg", yPrice));
       if (baseStyle !== "line") {
         if (overlay === "ma") ["ma5", "ma10", "ma20", "ma60"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
         else if (overlay === "ema") ["ema12", "ema26"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
         else if (overlay === "boll") ["boll_up", "boll_mid", "boll_dn"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
       }
+      parts.push("</g>");
     } else {
       bars.forEach(function (b, i) {
         var o = num(b.open);
@@ -726,8 +737,8 @@
       }
     }
     if (!compact) {
-      markExtreme(parts, bars, xAt, yPrice, "high", true, plotL, plotR, PH, topInset, prevLabelY);
-      markExtreme(parts, bars, xAt, yPrice, "low", false, plotL, plotR, PH, topInset, prevLabelY);
+      markExtreme(parts, bars, xAt, yPrice, isLineLike ? "close" : "high", true, plotL, plotR, PH, topInset, prevLabelY);
+      markExtreme(parts, bars, xAt, yPrice, isLineLike ? "close" : "low", false, plotL, plotR, PH, topInset, prevLabelY);
     }
     pushLastPrice(parts, lastPx, dotIdx, yLast, outTop, outBot, topInset, botInset, showPct, liveBase, plotL, plotR, xAt, PH, W);
     parts.push('<line class="sd-cross" id="sd-cross" x1="' + plotL + '" x2="' + plotL + '" y1="0" y2="' + (subTop + SH) + '" visibility="hidden"/>');
@@ -784,7 +795,7 @@
     );
   }
 
-  function pushSessionBands(parts, bars, xAt, step, plotL, plotR, bandH) {
+  function pushSessionBands(parts, bars, xAt, step, plotL, plotR, bandH, isLineLike) {
     var runs = [];
     bars.forEach(function (b, i) {
       var s = b.session || "";
@@ -797,16 +808,18 @@
       var x0 = Math.max(plotL, xAt(run.i0) - step / 2);
       var x1 = Math.min(plotR, xAt(run.i1) + step / 2);
       var cls = run.session === "overnight" ? "sd-band-ovn" : run.session === "rth" ? "sd-band-rth" : "sd-band-ext";
-      parts.push(
-        '<rect class="' + cls + '" x="' + x0.toFixed(1) + '" y="0" width="' + Math.max(0, x1 - x0).toFixed(1) +
-        '" height="' + bandH + '"/>'
-      );
+      if (!isLineLike) {
+        parts.push(
+          '<rect class="' + cls + '" x="' + x0.toFixed(1) + '" y="0" width="' + Math.max(0, x1 - x0).toFixed(1) +
+          '" height="' + bandH + '"/>'
+        );
+      }
       if (idx > 0) {
         parts.push(
           '<line class="sd-band-line" x1="' + x0.toFixed(1) + '" x2="' + x0.toFixed(1) + '" y1="0" y2="' + bandH + '"/>'
         );
       }
-      if (x1 - x0 >= 28 && run.zh) {
+      if (!isLineLike && x1 - x0 >= 28 && run.zh) {
         parts.push(
           '<text class="sd-axis sd-band-label" text-anchor="middle" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="14">' +
           esc(run.zh) + "</text>"
@@ -841,14 +854,21 @@
     if (idx < 0) return;
     var yy = yPrice(best);
     var yLimit = priceH || 246;
-    var xLimit = Math.min(plotR - 54, plotL + Math.max(0, plotR - plotL) * 0.82);
-    var yText = isHigh ? Math.max((topInset || 14) + 2, yy - 3) : Math.min(yy + 14, yLimit - 4);
-    var anchor = xAt(idx) > xLimit ? "end" : "start";
-    if (anchor === "end" && avoidRightY != null && Math.abs(yText - avoidRightY) < 14) {
-      yText = isHigh ? Math.max((topInset || 14) + 2, avoidRightY - 14) : Math.min(yLimit - 4, avoidRightY + 14);
+    var cx = xAt(idx);
+    var xLimit = Math.min(plotR - 64, plotL + Math.max(0, plotR - plotL) * 0.8);
+    var toLeft = cx > xLimit;
+    var anchor = toLeft ? "end" : "start";
+    var yText = Math.max((topInset || 14) + 6, Math.min(yLimit - 8, yy));
+    if (toLeft && avoidRightY != null && Math.abs(yText - avoidRightY) < 14) {
+      yText = isHigh ? Math.max((topInset || 14) + 6, avoidRightY - 14) : Math.min(yLimit - 8, avoidRightY + 14);
     }
-    var x = anchor === "end" ? xAt(idx) - 3 : xAt(idx) + 3;
-    parts.push('<text class="sd-mark" text-anchor="' + anchor + '" x="' + x.toFixed(1) + '" y="' + yText.toFixed(1) + '">' + esc(money(best)) + "</text>");
+    var tx1 = toLeft ? cx - 2 : cx + 2;
+    var tx2 = toLeft ? cx - 9 : cx + 9;
+    var x = toLeft ? cx - 11 : cx + 11;
+    parts.push(
+      '<line class="sd-mark-tick" x1="' + tx1.toFixed(1) + '" x2="' + tx2.toFixed(1) + '" y1="' + yText.toFixed(1) + '" y2="' + yText.toFixed(1) + '"/>' +
+      '<text class="sd-mark" dominant-baseline="middle" text-anchor="' + anchor + '" x="' + x.toFixed(1) + '" y="' + yText.toFixed(1) + '">' + esc(money(best)) + "</text>"
+    );
   }
 
   function chgHtml(b) {

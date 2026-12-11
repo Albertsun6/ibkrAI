@@ -537,3 +537,114 @@
 }
 .ord-amends-btn { border: 0; cursor: pointer; }
 .ord-amends-btn:hover { background: var(--c-trade-buy); color: #fff; }
+/* 右栏 380px 最小锁宽、顶栏防叠印、容器查询单/双栏逐笔与当日成交条 */
+#detail.on, #s-detail.on { min-width: var(--detail-w-min); }
+#books-detail-slot #detail.on { min-width: 0; }
+.dh .dp { flex-wrap: wrap; row-gap: 4px; }
+.dh .dp-l { flex: 1 1 auto; min-width: max-content; }
+.dh .dp .px { font-size: 28px; line-height: 32px; }
+.dscroll { container-type: inline-size; }
+@container (max-width: 448px) {
+  .lb-tape.lb-tape-rows { grid-template-columns: minmax(0, 1fr); }
+}
+.lb-tape-col > span:last-child { max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.dh-fill-slot { margin-top: 6px; }
+.dh-fill-slot:empty { display: none; }
+.dh-fill-bar {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-height: 26px; padding: 3px 8px; border: 1px solid var(--c-line); border-radius: var(--r-sm);
+  background: var(--c-seg); color: var(--c-text); font-size: var(--fs-sm); cursor: pointer; text-align: left;
+}
+.dh-fill-bar:hover { border-color: var(--c-brand); }
+.dh-fill-bar-l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1; overflow: hidden; }
+.dh-fill-ttl { font-weight: var(--fw-semibold); color: var(--c-text); white-space: nowrap; flex: none; }
+.dh-fill-cnt {
+  padding: 0 5px; border-radius: var(--r-pill); background: var(--c-brand-soft);
+  color: var(--c-brand); font-weight: var(--fw-semibold); font-size: var(--fs-sm); flex: none;
+}
+.dh-fill-sum { color: var(--c-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dh-fill-chev { color: var(--c-text-2); flex: none; }
+.dh-fill-list {
+  margin-top: 4px; max-height: 112px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px;
+  padding: 4px 6px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-bg);
+}
+.dh-fill-list[hidden] { display: none; }
+.dh-fill-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--fs-sm); line-height: 1.4; }
+.dh-fill-row-l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.dh-fill-tm { color: var(--c-text-2); white-space: nowrap; flex: none; }
+
+/* 顶栏美东/香港分色醒目时间胶囊 & 消息弹窗头部紧凑开关 */
+.top-clocks {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 2px;
+  flex: 0 0 auto;
+}
+.top-clocks:empty { display: none; }
+.tc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid transparent;
+  font-variant-numeric: var(--lb-num);
+  line-height: 1;
+  white-space: nowrap;
+}
+.tc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.tc-k {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+.tc-v {
+  font-size: 13px;
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.2px;
+}
+.tc-pill.is-us {
+  background: var(--c-trade-buy-soft);
+  border-color: rgba(48, 126, 242, .36);
+  color: var(--c-trade-buy);
+}
+.tc-pill.is-us .tc-dot { background: var(--c-trade-buy); }
+html[data-theme="dark"] .tc-pill.is-us {
+  background: rgba(48, 126, 242, .20);
+  border-color: rgba(142, 180, 255, .42);
+  color: var(--c-market);
+}
+html[data-theme="dark"] .tc-pill.is-us .tc-dot { background: var(--c-market); }
+.tc-pill.is-hk {
+  background: var(--c-warn-soft);
+  border-color: var(--c-warn-border);
+  color: var(--c-warn);
+}
+.tc-pill.is-hk .tc-dot { background: var(--c-premarket); }
+html[data-theme="dark"] .tc-pill.is-hk .tc-dot { background: var(--c-warn); }
+
+.desk-body .fill-notices-bar {
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.desk-body .fn-bar-sw {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.desk-body .fill-notices-bar .news-sw,
+.desk-body .fill-notices-bar .btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+  line-height: 22px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}

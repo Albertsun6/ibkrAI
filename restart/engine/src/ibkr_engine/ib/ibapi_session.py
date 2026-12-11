@@ -724,7 +724,7 @@ class IbapiBroker(
         self._send("reqMarketDataType", MKT_DATA_FROZEN, now=t)
         self._mkt_data_type = MKT_DATA_FROZEN
         self._open_stream_subscriptions(t)
-        self._news_on_connected()
+        self._news_on_connected(now=t)
         self.reconcile(now=t, force=True)
 
     def on_ib_error(self, *args: Any, **kwargs: Any) -> None:
