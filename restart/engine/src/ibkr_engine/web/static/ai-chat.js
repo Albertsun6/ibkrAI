@@ -201,15 +201,19 @@
       }
     }
     if (sheetOpen) scrollBottom();
+    if (root.DeskAIDrag && root.DeskAIDrag.sync) { root.DeskAIDrag.sync(); if (root.requestAnimationFrame) root.requestAnimationFrame(root.DeskAIDrag.sync); }
   }
 
   function toggleWide(force) {
     var mask = $("ai-mask");
     if (!mask) return;
+    var isFloat = mask.getAttribute && mask.getAttribute("data-ai-layout") === "floating";
+    if (force == null && isFloat && root.DeskAIDrag && root.DeskAIDrag.clearSize) root.DeskAIDrag.clearSize();
     wideMode = force == null ? !wideMode : !!force;
     mask.classList.toggle("is-wide", wideMode);
     var btn = $("ai-wide");
     if (btn) btn.textContent = wideMode ? "⤡ 还原" : "⤢ 宽阅";
+    if (root.DeskAIDrag && root.DeskAIDrag.sync) root.DeskAIDrag.sync();
   }
 
   /* ---------------- 自然女声语音播报 (委托 DeskAITts) ---------------- */
@@ -1158,6 +1162,7 @@
   function onOpen() {
     refreshStatusMenu();
     refreshHistoryMenu();
+    if (root.DeskAIDrag && root.DeskAIDrag.sync) root.DeskAIDrag.sync();
   }
 
   function sendVoiceCommand(rawText, ctxSnapshot, opts) {
@@ -1600,6 +1605,7 @@
     if (!drawer || drawer._aiBound) return;
     drawer._aiBound = true;
     initDockVisibility();
+    if (root.DeskAIDrag && root.DeskAIDrag.init) root.DeskAIDrag.init();
     syncProviderUI();
     renderEmptyHint();
     if (root.DeskAITts && root.DeskAITts.syncAutoBtn) root.DeskAITts.syncAutoBtn();
@@ -1631,7 +1637,15 @@
       var mEl = $("ai-model-menu");
       if (!mEl) return;
       mEl.hidden = !open;
-      if (open) refreshStatusMenu();
+      if (open) {
+        refreshStatusMenu();
+        if (mEl.classList) {
+          var maskEl = $("ai-mask");
+          var isFloat = !!(maskEl && maskEl.getAttribute && maskEl.getAttribute("data-ai-layout") === "floating");
+          var mr = isFloat && mEl.parentElement && mEl.parentElement.getBoundingClientRect ? mEl.parentElement.getBoundingClientRect() : null;
+          mEl.classList.toggle("is-below", !!(isFloat && mr && mr.top < 280));
+        }
+      }
       if (root.DeskCore) {
         if (open && root.DeskCore.pushEsc) {
           root.DeskCore.pushEsc("ai-model-menu", function () { setModelMenu(false); });
