@@ -46,7 +46,7 @@ _TTS_CACHE: OrderedDict[tuple[str, str], tuple[bytes, str, str, str]] = OrderedD
 _CODE_FENCE_RE = re.compile(r"```[\s\S]*?```")
 _INLINE_CODE_RE = re.compile(r"`[^`]+`")
 _BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
-_MD_PREFIX_RE = re.compile(r"^[#>*\-\d.]+\s+", re.MULTILINE)
+_MD_PREFIX_RE = re.compile(r"^(?:[#>*\-]+\s+|\d+\.\s+)", re.MULTILINE)
 _EXEC_HASH_RE = re.compile(r"\b[0-9a-f]{6,}\.[0-9a-f]{6,}(?:\.\d+)*\b", re.IGNORECASE)
 _SPACE_RE = re.compile(r"\s+")
 _SENT_SPLIT_RE = re.compile(r"(?<=[。！？!?；;\n])")

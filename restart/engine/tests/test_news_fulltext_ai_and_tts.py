@@ -582,3 +582,71 @@ process.exit(0);
     assert "多空抵消维持中性" in html_out
     assert "展开全文" in html_out
     assert "朗读全文" in html_out
+
+
+def test_t8_dual_review_p1_regressions(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import gzip
+    import zlib
+    from ibkr_engine.news.article import _decompress_bounded
+    from ibkr_engine.news.items import merge_news
+
+    # C-F1: IBKR_ENGINE_LOAD_DOTENV=0（run-paper.sh 生产启动变量）不得阻止 NewsMonitor.start()
+    monkeypatch.setenv("IBKR_ENGINE_LOAD_DOTENV", "0")
+    monkeypatch.delenv("IBKR_ENGINE_NEWS_FIXTURE", raising=False)
+    monkeypatch.delenv("IBKR_ENGINE_NEWS_MONITOR_DISABLE", raising=False)
+    mon_p = NewsMonitor(
+        data_dir=tmp_path,
+        get_readonly_universe=lambda: [],
+        fetcher=lambda _u: ([], []),
+        analyzer=RuleAnalyzer(),
+        translator=SimpleNamespace(apply=lambda items: None, apply_cached=lambda items: []),
+    )
+    mon_p.start()
+    try:
+        assert mon_p._thread is not None and mon_p._thread.is_alive()
+    finally:
+        mon_p.stop()
+
+    # B-F5: 更正稿先于旧稿输入时，旧稿更长正文绝不覆盖更正稿
+    corr_first = merge_news(
+        [
+            NewsItem("Company guidance correction", "feed", "2026-12-11T10:05:00Z", "correction short", "https://example.com/c", content="short corrected"),
+            NewsItem("Company guidance", "feed", "2026-12-11T10:00:00Z", "very long old preliminary summary " * 5, "https://example.com/c", content="very long old preliminary body " * 20),
+        ]
+    )
+    assert len(corr_first) == 1
+    assert corr_first[0].summary == "correction short"
+    assert corr_first[0].content == "short corrected"
+
+    # B-F10: RSS 长 description (>600字) 必须保留完整正文不丢文末
+    tail_mark = "TAIL_FACT_MARKER_999"
+    long_desc = ("Federal Reserve monetary policy report paragraph. " * 20) + tail_mark
+    rss_desc = f"""<?xml version="1.0"?><rss version="2.0"><channel><item>
+      <title>Fed report</title><link>https://www.cnbc.com/fed</link>
+      <description>{long_desc}</description>
+    </item></channel></rss>"""
+    parsed_rss = parse_feed_xml(rss_desc, "CNBC")
+    assert tail_mark in parsed_rss[0].content
+
+    # B-F14: 译文注入催化词不得把本地规则上限从 B 抬升为 S
+    uni = build_universe([{"symbol": "NVDA", "name_zh": "英伟达"}], [], [])
+    plain_item = NewsItem("NVDA holds annual meetup", "CNBC", "2026-12-11T14:00:00Z", "Routine community talk", "https://www.cnbc.com/nvda-talk")
+    plain_item.title_zh = "英伟达业绩大超预期并上调全年指引"
+    match_items([plain_item], uni)
+    assert rule_analysis(plain_item)["severity_tier"] == "B"
+
+    # B-F15: 流式有界解压拦截压缩炸弹
+    bomb = gzip.compress(b"A" * 50000)
+    with pytest.raises(ValueError):
+        _decompress_bounded(bomb, wbits=16 + zlib.MAX_WBITS, max_out=1024)
+
+    # B-F16: 段首年份数字不得被 Markdown 列表清洗抹掉
+    assert clean_tts_text("2026 revenue rose 15%.", max_chars=900, full=True).startswith("2026 revenue rose")
+
+    # B-F17: /api/fill-notices unread 与 snapshot().message_unread 口径完全一致
+    engine.news_monitor = mon_p
+    mon_p.inject_alert_item(
+        NewsItem("NVDA beats estimates", "CNBC", "2026-12-11T14:30:00Z", "Strong quarter", "https://www.cnbc.com/nvda-q")
+    )
+    assert engine.fill_notice_payload()["unread"] == engine.snapshot()["message_unread"]
+

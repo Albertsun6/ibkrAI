@@ -259,7 +259,7 @@
     })
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (data) {
-        if (data && data.ok) newsArticleCache[key] = data;
+        if (data && data.ok && data.full_available) newsArticleCache[key] = data;
         cb(data && data.ok ? data : null);
       })
       .catch(function () { cb(null); });
@@ -314,7 +314,7 @@
         }
         if (mark.length) tagTd.appendChild(document.createTextNode(" " + mark.join(" ")));
       } else {
-        tagTd.appendChild(mkEl("span", "fn-stance is-neutral", "中性"));
+        tagTd.appendChild(mkEl("span", "fn-stance is-neutral", "未评估"));
         if (mark.length) tagTd.appendChild(document.createTextNode(" " + mark.join(" ")));
       }
       row.appendChild(tagTd);
@@ -329,15 +329,19 @@
 
       var stance = document.createElement("p");
       stance.className = "news-stance";
-      var stRow = stanceMeta(analysis);
-      stance.appendChild(mkEl("span", "fn-stance " + stRow.cls, stRow.label));
+      if (analysis) {
+        var stRow = stanceMeta(analysis);
+        stance.appendChild(mkEl("span", "fn-stance " + stRow.cls, stRow.label));
+      } else {
+        stance.appendChild(mkEl("span", "fn-stance is-neutral", "未评估"));
+      }
       if (analysis && analysis.via === "llm") {
         stance.appendChild(document.createTextNode(" "));
         stance.appendChild(mkEl("span", "fn-via is-ai", "AI解读"));
       } else if (analysis && analysis.ai_stage === "pending") {
         stance.appendChild(document.createTextNode(" "));
         stance.appendChild(mkEl("span", "fn-via is-pending", "AI分析中…"));
-      } else {
+      } else if (analysis) {
         stance.appendChild(document.createTextNode(" "));
         stance.appendChild(mkEl("span", "fn-via", "规则"));
       }
@@ -355,7 +359,7 @@
       }
       box.appendChild(stance);
 
-      var reasonText = (analysis && (analysis.reason || analysis.conclusion)) || "属常规市场资讯披露，未见业绩指引、评级或监管实质冲击，暂维持中性判断。";
+      var reasonText = (analysis && (analysis.reason || analysis.conclusion)) || "未命中持仓/关注/宏观自动归因范围，可点击「✨ AI解读」按需分析。";
       var conclusion = document.createElement("p");
       conclusion.className = "news-conclusion";
       conclusion.textContent = "判断理由：" + reasonText;
@@ -509,8 +513,9 @@
           loadBtn.disabled = false;
           if (!fbox) return;
           while (fbox.firstChild) fbox.removeChild(fbox.firstChild);
+          var hasFull = !!(art && art.full_available);
           var txt = (art && (art.content_zh || art.content)) || (findItemByKey(lkey) && (findItemByKey(lkey).summary_zh || findItemByKey(lkey).summary)) || "暂无更多正文，请点右侧原文链接阅读。";
-          fbox.appendChild(mkEl("div", "news-full-hd", "完整全文"));
+          fbox.appendChild(mkEl("div", "news-full-hd", hasFull ? "完整全文" : "当前仅含摘要（源站未开放全文）"));
           fbox.appendChild(mkEl("div", "news-full-body", txt));
           fbox.hidden = false;
           loadBtn.textContent = "收起全文";

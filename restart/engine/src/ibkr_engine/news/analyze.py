@@ -358,7 +358,8 @@ def _conclusion(symbols: list[str], stance: str, *, dim: str = "general", text: 
 
 
 def rule_analysis(item: NewsItem, *, via: str = "rule", ai_stage: str = "done") -> dict:
-    text = f"{item.title}\n{item.summary}\n{item.title_zh}\n{item.summary_zh}"
+    # 安全红线（B-F14）：S/A/B 分级上限严格仅由可信源文本计算，绝不因 LLM 译文改写催化词而被间接抬高
+    text = f"{item.title}\n{item.summary}"
     stance, stance_zh = _stance(text)
     stance_label = stance_label_for(stance)
     symbols = _symbols(item)
@@ -495,7 +496,7 @@ def _normalize_stance(raw: object) -> tuple[str, str]:
 
 
 def _content_digest(item: NewsItem, extra_text: str = "") -> str:
-    body = f"{item.title}\n{item.summary}\n{item.content[:2400]}\n{extra_text[:2400]}"
+    body = f"{item.title}\n{item.summary}\n{item.content}\n{extra_text}"
     return hashlib.sha256(body.encode("utf-8", errors="ignore")).hexdigest()[:16]
 
 
@@ -755,12 +756,13 @@ class LlmAnalyzer:
             symbols = _symbols(item)
             allowed[index] = set(symbols)
             body_text = ft_map.get(index) or item.content_zh or item.content or item.summary_zh or item.summary
+            content_cap = 12000 if index in ft_map else 1800
             payload.append(
                 {
                     "id": index,
                     "title": item.title_zh or item.title,
                     "summary": (item.summary_zh or item.summary)[:400],
-                    "content": body_text[:1800],
+                    "content": body_text[:content_cap],
                     "symbols": symbols,
                     "buckets": list(item.buckets),
                 }

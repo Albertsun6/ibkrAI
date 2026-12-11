@@ -152,15 +152,31 @@
               pendingAiFollowup[id] = now;
             }
           } else {
-            // 已命中缓存或纯规则完成：直接一次播报完整简报+理由，不重复读标题
-            var brief = String(item.spoken_brief || item.title_zh || item.title || "").trim();
-            if (brief) {
-              root.DeskAITts.enqueueAlert(brief, {
-                dedupeKey: id + ":full",
+            // 若在两次快照采样之间已完成 AI 归因且有独立追加稿，仍按两阶段顺序入队（先简明快播，再追加 AI 理由）
+            var quickDone = String(item.quick_spoken_brief || "").trim();
+            var followupDone = String(item.ai_followup_brief || "").trim();
+            if (String(item.via || "") === "llm" && quickDone && followupDone) {
+              root.DeskAITts.enqueueAlert(quickDone, {
+                dedupeKey: id + ":quick",
                 canPlay: isVoiceEnabled,
                 maxAgeMs: 60000,
+              });
+              root.DeskAITts.enqueueAlert(followupDone, {
+                dedupeKey: id + ":ai",
+                canPlay: isVoiceEnabled,
+                maxAgeMs: 90000,
                 full: true,
               });
+            } else {
+              var brief = String(item.spoken_brief || item.title_zh || item.title || "").trim();
+              if (brief) {
+                root.DeskAITts.enqueueAlert(brief, {
+                  dedupeKey: id + ":full",
+                  canPlay: isVoiceEnabled,
+                  maxAgeMs: 60000,
+                  full: true,
+                });
+              }
             }
             seenAiIds[id] = 1;
           }

@@ -190,10 +190,12 @@ def _url_key(url: str) -> str:
 
 
 def _absorb(prev: NewsItem, item: NewsItem) -> None:
-    # 严格更晚时间戳的明确更正稿保留新正文（防止“新时间+旧正文”错配）；普通转载仍保留更长摘要。
-    newer = bool(item.published_at and prev.published_at and item.published_at > prev.published_at)
-    is_correction = bool(newer and _CORRECTION_RE.search(f"{item.title} {item.summary}"))
-    if is_correction:
+    # 严格更晚时间戳的明确更正稿保留新正文（防止“新时间+旧正文”错配，无论合并顺序如何）；普通转载仍保留更长摘要/正文。
+    item_newer = bool(item.published_at and prev.published_at and item.published_at > prev.published_at)
+    prev_newer = bool(prev.published_at and item.published_at and prev.published_at > item.published_at)
+    item_is_correction = bool(item_newer and _CORRECTION_RE.search(f"{item.title} {item.summary}"))
+    prev_is_correction = bool(prev_newer and _CORRECTION_RE.search(f"{prev.title} {prev.summary}"))
+    if item_is_correction:
         prev.published_at = item.published_at
         if item.summary:
             prev.summary = item.summary
@@ -201,10 +203,16 @@ def _absorb(prev: NewsItem, item: NewsItem) -> None:
         if item.content:
             prev.content = item.content
             prev.content_zh = item.content_zh or ""
+        else:
+            prev.content = ""
+            prev.content_zh = ""
         if item.title:
             prev.title = item.title
             if item.title_zh:
                 prev.title_zh = item.title_zh
+    elif prev_is_correction:
+        # prev 本身就是更新时间戳的更正稿，绝不让更早旧稿的更长正文覆盖它
+        pass
     else:
         if len(item.summary) > len(prev.summary):
             prev.summary = item.summary

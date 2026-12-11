@@ -137,6 +137,27 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(raw_sock, server_hostname=self._sni_host)
 
 
+def _decompress_bounded(raw: bytes, *, wbits: int, max_out: int) -> bytes:
+    """流式有界解压（防 gzip/deflate 压缩炸弹耗尽内存）。"""
+    dec = zlib.decompressobj(wbits)
+    out = bytearray()
+    pos = 0
+    step = 32768
+    while pos < len(raw):
+        chunk = raw[pos : pos + step]
+        pos += step
+        remaining = max_out - len(out)
+        piece = dec.decompress(chunk, remaining + 1)
+        out.extend(piece)
+        if len(out) > max_out or dec.unconsumed_tail:
+            raise ValueError("decompressed article too large")
+    tail = dec.flush(max_out - len(out) + 1)
+    out.extend(tail)
+    if len(out) > max_out:
+        raise ValueError("decompressed article too large")
+    return bytes(out)
+
+
 def _read_bounded_response(resp: http.client.HTTPResponse) -> bytes:
     buf = bytearray()
     while True:
@@ -148,10 +169,14 @@ def _read_bounded_response(resp: http.client.HTTPResponse) -> bytes:
             raise ValueError("article payload too large")
     raw = bytes(buf)
     enc = str(resp.getheader("Content-Encoding") or "").lower().strip()
+    max_expanded = MAX_ARTICLE_BYTES * 2
     if enc == "gzip":
-        raw = gzip.decompress(raw)[: MAX_ARTICLE_BYTES * 2]
+        raw = _decompress_bounded(raw, wbits=16 + zlib.MAX_WBITS, max_out=max_expanded)
     elif enc == "deflate":
-        raw = zlib.decompress(raw)[: MAX_ARTICLE_BYTES * 2]
+        try:
+            raw = _decompress_bounded(raw, wbits=zlib.MAX_WBITS, max_out=max_expanded)
+        except zlib.error:
+            raw = _decompress_bounded(raw, wbits=-zlib.MAX_WBITS, max_out=max_expanded)
     return raw
 
 

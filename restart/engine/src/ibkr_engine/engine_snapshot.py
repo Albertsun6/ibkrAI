@@ -136,21 +136,16 @@ class EngineSnapshotMixin:
         self._full_fills_cache = (full_key, wrapped)
         return wrapped
 
+    def _count_total_unread(self, views: list[dict], news_alerts: dict | None) -> int:
+        alerts = (news_alerts.get("alerts") or []) if isinstance(news_alerts, dict) else []
+        return sum(1 for item in views if not item.get("read")) + sum(1 for a in alerts if isinstance(a, dict) and not a.get("read"))
+
     def fill_notice_payload(self) -> dict:
         self._sync_panel_alarms()
         views = self._message_views()
         news_mon = getattr(self, "news_monitor", None)
         news_alerts = news_mon.alerts_snapshot() if news_mon is not None else None
-        news_unread = (
-            sum(1 for a in (news_alerts.get("alerts") or []) if isinstance(a, dict) and not a.get("read"))
-            if isinstance(news_alerts, dict)
-            else 0
-        )
-        out = {
-            "ok": True,
-            "notices": views,
-            "unread": sum(1 for item in views if not item.get("read")) + news_unread,
-        }
+        out = {"ok": True, "notices": views, "unread": self._count_total_unread(views, news_alerts)}
         if news_alerts is not None:
             out["news_alerts"] = news_alerts
         return out
@@ -503,7 +498,10 @@ class EngineSnapshotMixin:
             "fill_notices": fill_notices,
             "fill_notice_unread": sum(1 for item in fill_notices if not item.get("read")),
             "messages": messages,
-            "message_unread": sum(1 for item in messages if not item.get("read")),
+            "message_unread": self._count_total_unread(
+                messages,
+                self.news_monitor.alerts_snapshot() if getattr(self, "news_monitor", None) is not None else None,
+            ),
             "news_alerts": (
                 self.news_monitor.alerts_snapshot()
                 if getattr(self, "news_monitor", None) is not None

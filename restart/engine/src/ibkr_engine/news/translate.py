@@ -194,45 +194,72 @@ class NewsTranslator:
         self.translate_items(pending)
 
     def translate_text(self, text: str) -> str:
-        """按需翻译整篇英文新闻正文为简体中文（保留自然段落）。"""
-        raw = str(text or "").strip()
+        """按需分段翻译整篇英文新闻正文为简体中文（覆盖至 MAX_CONTENT，全部段成功后再返回完整译文）。"""
+        raw = str(text or "").strip()[:MAX_CONTENT]
         if not raw or _mostly_zh(raw):
             return raw
         if not self.enabled():
             return ""
         gem_key = news_gemini_api_key()
-        if gem_key:
-            try:
-                from ibkr_engine.gemini_live import _resolve_external_proxy
+        if not gem_key:
+            return ""
+        from ibkr_engine.gemini_live import _resolve_external_proxy
 
-                req_body = {
-                    "systemInstruction": {
-                        "parts": [{"text": "你是专业美股财经翻译。将以下英文新闻正文完整译为流畅简体中文，保留段落换行、公司名、股票代码与数字，不删减内容，不加评论。"}]
-                    },
-                    "contents": [{"role": "user", "parts": [{"text": raw[:8000]}]}],
-                }
-                proxy_url = _resolve_external_proxy()
-                kw = {"timeout": 10.0}
-                if proxy_url:
-                    kw["proxy"] = proxy_url
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_NEWS_MODELS[0]}:generateContent"
-                headers = {"x-goog-api-key": gem_key, "Content-Type": "application/json"}
-                if self._client is not None:
-                    resp = self._client.post(url, headers=headers, json=req_body, timeout=10.0)
-                else:
-                    with httpx.Client(**kw) as client:
-                        resp = client.post(url, headers=headers, json=req_body)
-                resp.raise_for_status()
-                data = resp.json()
-                cands = data.get("candidates") if isinstance(data, dict) else None
-                if isinstance(cands, list) and cands and isinstance(cands[0], dict):
-                    parts = ((cands[0].get("content") or {}).get("parts")) or []
-                    out = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("text") and not p.get("thought")).strip()
-                    if _usable(out, raw):
-                        return out[:MAX_CONTENT]
-            except Exception:
-                log.debug("Gemini 正文翻译失败", exc_info=True)
-        return ""
+        # 按自然段切分为 <= 5500 字块，确保 8001~12000 字长文末尾不丢失
+        paras = [p.strip() for p in re.split(r"\n{2,}", raw) if p.strip()]
+        chunks: list[str] = []
+        cur = ""
+        for p in paras:
+            if cur and len(cur) + len(p) + 2 > 5500:
+                chunks.append(cur)
+                cur = ""
+            if len(p) > 5500:
+                for pos in range(0, len(p), 5500):
+                    chunks.append(p[pos : pos + 5500])
+            else:
+                cur = f"{cur}\n\n{p}" if cur else p
+        if cur:
+            chunks.append(cur)
+
+        proxy_url = _resolve_external_proxy()
+        kw = {"timeout": 10.0}
+        if proxy_url:
+            kw["proxy"] = proxy_url
+        headers = {"x-goog-api-key": gem_key, "Content-Type": "application/json"}
+        translated_parts: list[str] = []
+        for piece in chunks:
+            req_body = {
+                "systemInstruction": {
+                    "parts": [{"text": "你是专业美股财经翻译。将以下英文新闻正文完整译为流畅简体中文，保留段落换行、公司名、股票代码与数字，不删减内容，不加评论。"}]
+                },
+                "contents": [{"role": "user", "parts": [{"text": piece}]}],
+            }
+            part_out = ""
+            for cand in GEMINI_NEWS_MODELS:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand}:generateContent"
+                try:
+                    if self._client is not None:
+                        resp = self._client.post(url, headers=headers, json=req_body, timeout=10.0)
+                    else:
+                        with httpx.Client(**kw) as client:
+                            resp = client.post(url, headers=headers, json=req_body)
+                    if getattr(resp, "status_code", 200) in {404, 429, 503} and cand != GEMINI_NEWS_MODELS[-1]:
+                        continue
+                    resp.raise_for_status()
+                    data = resp.json()
+                    cands = data.get("candidates") if isinstance(data, dict) else None
+                    if isinstance(cands, list) and cands and isinstance(cands[0], dict):
+                        parts = ((cands[0].get("content") or {}).get("parts")) or []
+                        out = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("text") and not p.get("thought")).strip()
+                        if _usable(out, piece):
+                            part_out = out
+                            break
+                except Exception:
+                    continue
+            if not part_out:
+                return ""
+            translated_parts.append(part_out)
+        return "\n\n".join(translated_parts)[:MAX_CONTENT]
 
     def _translate_gemini(self, items: list[NewsItem]) -> None:
         from ibkr_engine.gemini_live import _resolve_external_proxy

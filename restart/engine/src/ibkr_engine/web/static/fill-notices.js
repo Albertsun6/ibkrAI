@@ -188,7 +188,7 @@
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (data) {
         delete loadingArticles[key];
-        if (data && data.ok) articleCache[key] = data;
+        if (data && data.ok && data.full_available) articleCache[key] = data;
         cb(data && data.ok ? data : null);
       })
       .catch(function () {
@@ -271,16 +271,18 @@
       var reasonRaw = String(n.reason || n.conclusion || "").trim();
       var reasonHtml = reasonRaw ? '<p class="fn-news-reason"><strong>理由：</strong>' + esc(reasonRaw) + "</p>" : "";
       var nid = String(n.id || "");
-      var artKey = String(n.item_key || nid);
+      var artKey = nid || String(n.item_key || "");
       var isExp = !compact && !!expandedNews[nid];
       var fullHtml = "";
       if (isExp) {
         var cached = articleCache[artKey] || articleCache[nid];
+        var hasRealFull = !!(cached && cached.full_available);
+        var fullTitle = hasRealFull ? "完整全文" : (loadingArticles[artKey] ? "正在加载正文…" : "当前仅含摘要（源站未开放全文）");
         var bodyTxt = cached ? String(cached.content_zh || cached.content || sumRaw || titleRaw) : (loadingArticles[artKey] ? "正在加载完整全文…" : (sumRaw || titleRaw));
         var urlLink = (n.url && /^https?:\/\//i.test(n.url))
           ? ' <a class="fn-ext-link" href="' + esc(n.url) + '" target="_blank" rel="noopener noreferrer">源网页 ↗</a>'
           : "";
-        fullHtml = '<div class="fn-news-full"><div class="fn-news-full-hd"><span>完整全文</span>' + urlLink + '</div><div class="fn-news-full-body">' + esc(bodyTxt) + "</div></div>";
+        fullHtml = '<div class="fn-news-full"><div class="fn-news-full-hd"><span>' + fullTitle + "</span>" + urlLink + '</div><div class="fn-news-full-body">' + esc(bodyTxt) + "</div></div>";
       }
       var srcTier = n.source_tier === "paid" ? "付费实时" : "免费实时";
       var foldTxt = Number(n.fold_count || 1) > 1 ? " · 合并" + Number(n.fold_count) + "源" : "";

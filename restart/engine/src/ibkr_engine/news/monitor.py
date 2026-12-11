@@ -62,7 +62,8 @@ def _item_key(item: NewsItem) -> str:
 
 
 def _content_hash(item: NewsItem) -> str:
-    raw = f"{item.title}|{item.summary[:240]}|{item.content[:400]}|{item.published_at}"
+    """源稿版本哈希（仅依赖源标题/摘要/时间，不被按需补拉全文 update_item_content 误改导致后台 AI 跳过）。"""
+    raw = f"{item.title}|{item.summary[:240]}|{item.published_at}"
     return hashlib.sha1(raw.encode("utf-8", errors="ignore")).hexdigest()[:12]
 
 
@@ -99,6 +100,7 @@ class NewsMonitor:
 
         self._lock = threading.Lock()
         self._step_lock = threading.Lock()
+        self._persist_lock = threading.Lock()
         self._stop_ev = threading.Event()
         self._wake_ev = threading.Event()
         self._ai_wake_ev = threading.Event()
@@ -144,14 +146,24 @@ class NewsMonitor:
         except (TypeError, ValueError):
             self._folded_count = 0
 
-    def _save_state_snapshot(self, payload: dict[str, Any]) -> None:
-        try:
-            atomic_write_json(self._state_path(), payload)
-        except Exception:
-            log.debug("新闻预警状态写盘失败", exc_info=True)
+    def _persist_current_state(self, *, updated_at: str = "") -> None:
+        """串行持久化最新内存状态，消除多线程并发写盘时旧快照覆盖新已读/清空状态的竞态。"""
+        with self._persist_lock:
+            with self._lock:
+                payload = {
+                    "alert_seq": self._alert_seq,
+                    "folded_count": self._folded_count,
+                    "seen": dict(self._seen),
+                    "alerts": [dict(a) for a in self._alerts],
+                    "updated_at": updated_at or _now_iso(),
+                }
+            try:
+                atomic_write_json(self._state_path(), payload)
+            except Exception:
+                log.debug("新闻预警状态写盘失败", exc_info=True)
 
     def start(self) -> None:
-        if (os.environ.get("IBKR_ENGINE_NEWS_FIXTURE") or "").strip() or os.environ.get("IBKR_ENGINE_LOAD_DOTENV") == "0":
+        if (os.environ.get("IBKR_ENGINE_NEWS_FIXTURE") or "").strip() or (os.environ.get("IBKR_ENGINE_NEWS_MONITOR_DISABLE") or "").strip() == "1":
             return
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
@@ -432,15 +444,8 @@ class NewsMonitor:
                         self._trans_queue_keys.append(tk)
                         existing_tr.add(tk)
                 self._trans_queue_keys = self._trans_queue_keys[:16]
-            persist_payload = {
-                "alert_seq": self._alert_seq,
-                "folded_count": self._folded_count,
-                "seen": dict(self._seen),
-                "alerts": list(self._alerts),
-                "updated_at": fetched_at,
-            }
 
-        self._save_state_snapshot(persist_payload)
+        self._persist_current_state(updated_at=fetched_at)
         public_items = [it.public() for it in combined]
         write_news_push_cache(self.data_dir, format_news_push(public_items, fetched_at=fetched_at))
         if new_alert_emitted and self._on_news_updated is not None:
@@ -524,20 +529,12 @@ class NewsMonitor:
                         alert["via"] = str(an.get("via") or "llm")
                         alert["analysis_rev"] = int(alert.get("analysis_rev") or 1) + 1
                         changed_alerts = True
-                elif alert.get("ai_stage") == "pending" and any(k == akey for k, _ in ai_pairs):
+                elif alert.get("ai_stage") == "pending" and any(k == akey and h == alert.get("content_hash") for k, h in ai_pairs):
                     alert["ai_stage"] = "done"
                     alert["analysis_rev"] = int(alert.get("analysis_rev") or 1) + 1
                     changed_alerts = True
-            if changed_alerts:
-                persist_payload = {
-                    "alert_seq": self._alert_seq,
-                    "folded_count": self._folded_count,
-                    "seen": dict(self._seen),
-                    "alerts": list(self._alerts),
-                    "updated_at": _now_iso(),
-                }
-        if persist_payload is not None:
-            self._save_state_snapshot(persist_payload)
+        if changed_alerts:
+            self._persist_current_state()
         if changed_alerts and self._on_news_updated is not None:
             try:
                 self._on_news_updated()
@@ -559,22 +556,21 @@ class NewsMonitor:
             for it in self._items:
                 if _item_key(it) == target_key:
                     return it
-            # 兜底：若告警仍在 _alerts 但已滚出 80 条 _items，按告警元数据构造只读条目
-            if needle.startswith("news:"):
-                for a in self._alerts:
-                    if str(a.get("id") or "") == needle:
-                        return NewsItem(
-                            title=str(a.get("title") or ""),
-                            title_zh=str(a.get("title_zh") or ""),
-                            source=str(a.get("source") or ""),
-                            published_at=str(a.get("published_at") or ""),
-                            summary=str(a.get("summary") or ""),
-                            summary_zh=str(a.get("summary_zh") or ""),
-                            url=str(a.get("url") or ""),
-                            source_tier=str(a.get("source_tier") or "free"),
-                            article_id=str(a.get("article_id") or ""),
-                            provider_code=str(a.get("provider_code") or ""),
-                        )
+            # 兜底：若告警仍在 _alerts 但已滚出 80 条 _items（或刚重启恢复），无论按 alert_id 还是 item_key 均可查到
+            for a in self._alerts:
+                if str(a.get("id") or "") == needle or str(a.get("item_key") or "") == needle:
+                    return NewsItem(
+                        title=str(a.get("title") or ""),
+                        title_zh=str(a.get("title_zh") or ""),
+                        source=str(a.get("source") or ""),
+                        published_at=str(a.get("published_at") or ""),
+                        summary=str(a.get("summary") or ""),
+                        summary_zh=str(a.get("summary_zh") or ""),
+                        url=str(a.get("url") or ""),
+                        source_tier=str(a.get("source_tier") or "free"),
+                        article_id=str(a.get("article_id") or ""),
+                        provider_code=str(a.get("provider_code") or ""),
+                    )
         return None
 
     def update_item_content(self, key_or_alert_id: str, *, content: str = "", content_zh: str = "") -> None:
@@ -591,21 +587,31 @@ class NewsMonitor:
         needle = str(key_or_alert_id or "").strip()
         if not needle or not isinstance(analysis, dict):
             return
-        persist_payload: dict[str, Any] | None = None
         changed = False
+        is_alert_id = needle.startswith("news:")
         with self._lock:
             target_key = needle
-            if needle.startswith("news:"):
+            target_hash = ""
+            if is_alert_id:
                 for a in self._alerts:
                     if str(a.get("id") or "") == needle:
                         target_key = str(a.get("item_key") or needle)
+                        target_hash = str(a.get("content_hash") or "")
                         break
             for it in self._items:
                 if _item_key(it) == target_key:
-                    it.analysis = dict(analysis)
+                    if not target_hash or _content_hash(it) == target_hash:
+                        it.analysis = dict(analysis)
+                        if not target_hash:
+                            target_hash = _content_hash(it)
                     break
             for a in self._alerts:
-                if str(a.get("id") or "") == needle or str(a.get("item_key") or "") == target_key:
+                matched = (
+                    (str(a.get("id") or "") == needle)
+                    if is_alert_id
+                    else (str(a.get("item_key") or "") == target_key and (not target_hash or not a.get("content_hash") or a.get("content_hash") == target_hash))
+                )
+                if matched:
                     st = str(analysis.get("stance") or "neutral")
                     a["stance"] = st
                     a["stance_zh"] = str(analysis.get("stance_zh") or "中性")
@@ -618,16 +624,8 @@ class NewsMonitor:
                     a["via"] = str(analysis.get("via") or "llm")
                     a["analysis_rev"] = int(a.get("analysis_rev") or 1) + 1
                     changed = True
-            if changed:
-                persist_payload = {
-                    "alert_seq": self._alert_seq,
-                    "folded_count": self._folded_count,
-                    "seen": dict(self._seen),
-                    "alerts": list(self._alerts),
-                    "updated_at": _now_iso(),
-                }
-        if persist_payload is not None:
-            self._save_state_snapshot(persist_payload)
+        if changed:
+            self._persist_current_state()
         if changed and self._on_news_updated is not None:
             try:
                 self._on_news_updated()
@@ -635,7 +633,6 @@ class NewsMonitor:
                 log.debug("手动 AI 重评回调失败", exc_info=True)
 
     def mark_alerts_read(self, alert_id: str | None) -> bool:
-        persist_payload: dict[str, Any] | None = None
         changed = False
         with self._lock:
             for a in self._alerts:
@@ -643,20 +640,11 @@ class NewsMonitor:
                     if not a.get("read"):
                         a["read"] = True
                         changed = True
-            if changed:
-                persist_payload = {
-                    "alert_seq": self._alert_seq,
-                    "folded_count": self._folded_count,
-                    "seen": dict(self._seen),
-                    "alerts": list(self._alerts),
-                    "updated_at": _now_iso(),
-                }
-        if persist_payload is not None:
-            self._save_state_snapshot(persist_payload)
+        if changed:
+            self._persist_current_state()
         return changed
 
     def clear_alerts(self, alert_id: str | None) -> bool:
-        persist_payload: dict[str, Any] | None = None
         changed = False
         with self._lock:
             before = len(self._alerts)
@@ -665,16 +653,8 @@ class NewsMonitor:
             else:
                 self._alerts = [a for a in self._alerts if str(a.get("id") or "") != alert_id]
             changed = len(self._alerts) != before
-            if changed:
-                persist_payload = {
-                    "alert_seq": self._alert_seq,
-                    "folded_count": self._folded_count,
-                    "seen": dict(self._seen),
-                    "alerts": list(self._alerts),
-                    "updated_at": _now_iso(),
-                }
-        if persist_payload is not None:
-            self._save_state_snapshot(persist_payload)
+        if changed:
+            self._persist_current_state()
         return changed
 
     def inject_alert_item(self, item: NewsItem) -> dict[str, Any]:

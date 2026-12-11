@@ -95,9 +95,13 @@ def parse_feed_xml(payload: bytes | str, source: str, *, limit: int = _PER_FEED)
         if not title:
             continue
         desc = _child_text(node, "description") or _child_text(node, "summary")
+        desc_full = _child_paragraphs(node, "description") or _child_paragraphs(node, "summary")
         encoded = _child_paragraphs(node, "encoded") or _child_paragraphs(node, "content")
-        summary = desc or _summary_from_body(encoded, max_len=280)
-        full_content = encoded if len(encoded) > len(summary) + 16 else ""
+        raw_full = encoded if len(encoded) >= len(desc_full) else desc_full
+        summary = desc[:MAX_SUMMARY] if len(desc) <= MAX_SUMMARY else _summary_from_body(desc, max_len=280)
+        if not summary:
+            summary = _summary_from_body(encoded, max_len=280)
+        full_content = raw_full if len(raw_full) > len(summary) + 16 else ""
         items.append(
             NewsItem(
                 title=title[:300],

@@ -171,6 +171,7 @@
       speak(next.text, {
         auto: true,
         bypassAiAuto: true,
+        keepQueue: true,
         canPlay: next.canPlay,
         provider: "auto",
         full: !!next.full,
@@ -198,6 +199,7 @@
       speak(summary, {
         auto: true,
         bypassAiAuto: true,
+        keepQueue: true,
         canPlay: canPlay,
         provider: "auto",
         full: isFull,
@@ -211,7 +213,7 @@
       .replace(/```[\s\S]*?```/g, "")
       .replace(/`([^`]+)`/g, "$1")
       .replace(/\*\*([^*]+)\*\*/g, "$1")
-      .replace(/^[#>*\-\d.]+\s+/gm, "")
+      .replace(/^(?:[#>*\-]+\s+|\d+\.\s+)/gm, "")
       .replace(/\b[0-9a-f]{6,}\.[0-9a-f]{6,}(?:\.\d+)*\b/gi, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -336,9 +338,8 @@
     btn.textContent = label || saved || "🔈 朗读摘要";
   }
 
-  function stop() {
+  function stopCurrentPlaybackOnly() {
     ttsSeq += 1;
-    alertQueue = [];
     if (ttsAbort) {
       try { ttsAbort.abort(); } catch (_e) {}
       ttsAbort = null;
@@ -362,6 +363,11 @@
     if (root.speechSynthesis) {
       try { root.speechSynthesis.cancel(); } catch (_e) {}
     }
+  }
+
+  function stop() {
+    alertQueue = [];
+    stopCurrentPlaybackOnly();
   }
 
   function pickFemaleZhVoice(voices) {
@@ -435,7 +441,8 @@
       return;
     }
     captureIdleLabel(btnEl, o.idleLabel);
-    stop();
+    if (o.keepQueue) stopCurrentPlaybackOnly();
+    else stop();
     var chunks = isFull ? splitFullChunks(rawMd, 560) : [extractSummary(rawMd)];
     chunks = chunks.filter(function (c) { return !!c; });
     if (!chunks.length) {

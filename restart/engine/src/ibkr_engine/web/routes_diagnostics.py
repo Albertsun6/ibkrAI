@@ -289,7 +289,8 @@ def register_core_aux_routes(
 
     @app.post("/api/news/analyze")
     async def api_news_analyze(request: Request):
-        """按需单条全文深度 AI 归因（面板同源鉴权 + 并发单飞去重 + 每分钟限流）。"""
+        """按需单条全文深度 AI 归因（面板同源鉴权 + 并发单飞去重 + 每分钟限流 + 工作线程卸载防阻塞事件循环）。"""
+        import asyncio as _asyncio
         import time as _time
 
         sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
@@ -307,32 +308,37 @@ def register_core_aux_routes(
             return JSONResponse({"ok": False, "error": "该条新闻正在分析中"}, status_code=409)
         _news_analyze_inflight.add(key)
         _news_analyze_ts.append(now)
-        try:
+
+        def _run_sync() -> tuple[int, dict]:
             from ibkr_engine.news.analyze import LlmAnalyzer
             from ibkr_engine.news.article import resolve_full_article
 
             art = resolve_full_article(engine, news, key)
             if art is None:
-                return JSONResponse({"ok": False, "error": "未找到该新闻条目"}, status_code=404)
+                return 404, {"ok": False, "error": "未找到该新闻条目"}
             mon = getattr(engine, "news_monitor", None)
             item = mon.find_item(key) if (mon is not None and hasattr(mon, "find_item")) else None
             if item is None and hasattr(news, "find_item"):
                 item = news.find_item(key)
             if item is None:
-                return JSONResponse({"ok": False, "error": "未找到该新闻条目"}, status_code=404)
+                return 404, {"ok": False, "error": "未找到该新闻条目"}
             analyzer = getattr(mon, "_analyzer", None) if mon is not None else getattr(news, "analyzer", None)
             if not isinstance(analyzer, LlmAnalyzer):
                 analyzer = LlmAnalyzer(data_dir=engine.cfg.data_dir)
             analysis = analyzer.analyze_single_item(item, full_text=str(art.get("content_zh") or art.get("content") or ""))
             if mon is not None and hasattr(mon, "apply_item_analysis"):
                 mon.apply_item_analysis(key, analysis)
-            return {
+            return 200, {
                 "ok": True,
                 "key": key,
                 "analysis": analysis,
                 "content_zh": art.get("content_zh") or "",
                 "full_available": bool(art.get("full_available")),
             }
+
+        try:
+            code, payload = await _asyncio.to_thread(_run_sync)
+            return JSONResponse(payload, status_code=code)
         finally:
             _news_analyze_inflight.discard(key)
 
