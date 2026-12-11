@@ -864,7 +864,7 @@ def build_stock_detail(
             "pct": (cp_ratio * 100.0) if cp_ratio is not None else (quotes_map.get(sym) or {}).get("pct"),
         }
 
-    from ibkr_engine.tech_analysis import resolve_bars_at
+    from ibkr_engine.tech_analysis import extract_clean_rth_quote_ts, resolve_bars_at
 
     dossier = load_stock_dossiers(dossiers_path(cfg.stock_picks_path)).get(sym)
     daily_bars = state.get("bars") if isinstance(state.get("bars"), list) and state.get("bars") else []
@@ -876,11 +876,22 @@ def build_stock_detail(
         disk_cached = _read_disk(cache_dir_for(cfg.data_dir), sym)
         daily_bars = disk_cached.get("completed_bars") or disk_cached.get("bars") or []
         bars_at = resolve_bars_at(disk_cached)
+    ta_chart_bars = chart.get("bars")
+    if view in _MIN_VIEW_STEP and isinstance(ta_chart_bars, list) and ta_chart_bars and live_px and live_px > 0:
+        if extract_clean_rth_quote_ts(now_et=now_et, quote_block=quote) is not None:
+            live_min = live_chart_bar(ta_chart_bars, live_px, now_et, view=view, use_rth=rth)
+            if live_min is not None:
+                row_min = {k: v for k, v in live_min.items() if k != "append"}
+                ta_chart_bars = list(ta_chart_bars)
+                if live_min.get("append"):
+                    ta_chart_bars.append(row_min)
+                else:
+                    ta_chart_bars[-1] = row_min
     analysis = build_stock_analysis(
         symbol=sym, today_et=now_et.date(), dossier=dossier, metric_row=metrics_map.get(sym),
         live_price=live_px, daily_bars=daily_bars, pick=pick, picks=picks,
         metrics_map=metrics_map, quotes_map=quotes_map, quote_block=quote,
-        now_et=now_et, bars_at=bars_at, chart_view=view, chart_bars=chart.get("bars"),
+        now_et=now_et, bars_at=bars_at, chart_view=view, chart_bars=ta_chart_bars,
     )
 
     return {

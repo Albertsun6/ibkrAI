@@ -244,26 +244,50 @@
   function renderInspectorTechStrip(ctx) {
     ctx = ctx || {};
     var detail = ctx.stockDetail || null;
-    var d = detail && detail.analysis && detail.analysis.technical && detail.analysis.technical.daily
-      ? detail.analysis.technical.daily
-      : null;
-    var m = mergedMetric(ctx.symbol, ctx.metrics || {});
-    var score = d ? num(d.score) : num(m.tech_score);
-    var rating = (d && d.rating) || m.tech_rating || "";
-    var regime = (d && d.regime) || m.tech_regime || "";
-    var regimeZh = (d && d.regime_zh) || m.tech_regime_zh || "";
-    var rsi14 = d ? num(d.rsi14) : num(m.rsi14);
-    var pb = d ? num(d.boll_pb) : num(m.boll_pb);
-    var bwRk = d ? num(d.boll_bw_rank) : num(m.boll_bw_rank);
-    var defPx = (d && d.defense_level && num(d.defense_level.price) != null) ? num(d.defense_level.price) : num(m.tech_defense_px);
-    var head = '<div class="lb-sec lb-sec-row"><span>技术面涨跌评估</span>';
+    var tech = detail && detail.analysis && detail.analysis.technical ? detail.analysis.technical : null;
+    var d = tech && tech.daily ? tech.daily : null;
+    var tf = tech && tech.active_timeframe && tech.active_timeframe.ok && tech.active_timeframe.score != null ? tech.active_timeframe : null;
+    var res = tech && tech.resonance ? tech.resonance : null;
+    var onStockPage = ctx.followActiveTf === true ||
+      (ctx.followActiveTf !== false && typeof window !== "undefined" && window.location && /^#stock\//i.test(String(window.location.hash || "")));
+    var useTf = !!(onStockPage && tf);
+    var active = useTf ? tf : d;
+    var m = useTf ? {} : mergedMetric(ctx.symbol, ctx.metrics || {});
+    var tfTag = useTf ? (tf.timeframe_zh || tf.timeframe || "") : (onStockPage ? "日K" : "");
+    var tipParts = [];
+    if (useTf) {
+      tipParts.push("跟随当前图表周期：" + tfTag);
+      if (tf.as_of) tipParts.push("截止 " + tf.as_of);
+      if (res && res.summary_zh) tipParts.push(res.summary_zh);
+    } else if (d && d.as_of) {
+      tipParts.push("日 K 基准 · " + d.as_of);
+    }
+    var head = '<div class="lb-sec lb-sec-row"><span class="ta-insp-ttl"' +
+      (tipParts.length ? (' title="' + esc(tipParts.join(" · ")) + '"') : "") +
+      '>技术面涨跌评估' + (tfTag ? '<span class="ta-tf-pill">' + esc(tfTag) + "</span>" : "") + "</span>";
+    var score = active ? num(active.score) : num(m.tech_score);
+    var rating = (active && active.rating) || m.tech_rating || "";
+    var regime = (active && active.regime) || m.tech_regime || "";
+    var regimeZh = (active && active.regime_zh) || m.tech_regime_zh || "";
+    var rsi14 = active ? num(active.rsi14) : num(m.rsi14);
+    var pb = active ? num(active.boll_pb) : num(m.boll_pb);
+    var bwRk = active ? num(active.boll_bw_rank) : num(m.boll_bw_rank);
+    var defPx = (active && active.defense_level && num(active.defense_level.price) != null)
+      ? num(active.defense_level.price)
+      : num(m.tech_defense_px);
     if (score == null && !rating) {
       return head + '<span class="lb-sub">--</span></div>';
     }
     var tone = toneOfScore(score);
     var badgeCls = tone === "bull" ? "is-bull" : (tone === "bear" ? "is-bear" : "is-neut");
     var pbPct = pb == null ? 50 : Math.max(0, Math.min(100, pb * 100));
-    var maTxt = (d && d.ma_summary_zh) ? d.ma_summary_zh : (regimeZh || "--");
+    var maTxt = (active && active.ma_summary_zh) ? active.ma_summary_zh : (regimeZh || "--");
+    var rightMeta = "";
+    if (useTf && d && d.ok && d.score != null) {
+      rightMeta = "日K " + Math.round(num(d.score)) + "分" + (res && res.label_zh ? " · " + res.label_zh : "");
+    } else if (bwRk != null) {
+      rightMeta = "带宽分位 " + Math.round(bwRk) + "%";
+    }
     return head +
       '<span class="ta-insp-badges">' +
         (regimeZh ? '<span class="ta-pill ' + regimeCls(regime) + '">' + esc(regimeZh) + "</span>" : "") +
@@ -275,7 +299,7 @@
           '<div class="ta-insp-c"><span class="k">布林%B</span><b class="' + (pb != null ? (pb > 1 ? "up" : (pb < 0 ? "down" : "")) : "") + '">' + esc(pb == null ? MISSING : pb.toFixed(2)) + "</b></div>" +
           '<div class="ta-insp-c"><span class="k">防守位</span><b>' + esc(defPx == null ? MISSING : defPx.toFixed(2)) + "</b></div>" +
         "</div>" +
-        '<div class="ta-insp-meta"><span>' + esc(maTxt) + "</span><span>" + esc(bwRk == null ? "" : ("带宽分位 " + Math.round(bwRk) + "%")) + "</span></div>" +
+        '<div class="ta-insp-meta"><span>' + esc(maTxt) + "</span><span>" + esc(rightMeta) + "</span></div>" +
         '<div class="ta-btrack ta-btrack-sm"><span class="ta-bmid"></span><span class="ta-bdot" style="left:' + pbPct.toFixed(1) + '%"></span></div>' +
       "</div>";
   }

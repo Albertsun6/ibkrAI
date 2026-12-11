@@ -364,14 +364,75 @@ const sampleAn = {
       upper_level: { label: "短线压制位", desc: "布林上轨", price: 148.9, dist_pct: 1.4, kind: "resistance" },
       inputs_basis: "rth_live", as_of: "2026-12-11 10:42 ET"
     },
-    active_timeframe: { ok: true, score: 71, rating: "温和偏多", timeframe: "15min", timeframe_zh: "15 分" },
-    resonance: { code: "aligned_bull", label_zh: "共振偏多", summary_zh: "日 K 与 15 分 多头共振" }
+    active_timeframe: {
+      ok: true, score: 63, rating: "温和偏多", regime: "range", regime_zh: "区间震荡",
+      timeframe: "5min", timeframe_zh: "5 分",
+      rsi14: 55.8, boll_pb: 0.72, boll_bw_rank: 35,
+      ma_summary_zh: "站上 MA20 中轨",
+      defense_level: { price: 140.15 },
+      as_of: "2026-12-11 13:25"
+    },
+    resonance: { code: "aligned_bull", label_zh: "共振偏多", summary_zh: "日 K 与 5 分 多头共振" }
   }
 };
 const cardHtml = win.DeskTech.renderTodayTechCard(sampleAn);
 assert(cardHtml.includes("技术面涨跌评估") && cardHtml.includes("强势偏多") && cardHtml.includes("共振偏多") && cardHtml.includes("138.40"));
 const inspHtml = win.DeskTech.renderInspectorTechStrip({ stockDetail: { analysis: sampleAn }, metrics: {} });
 assert(inspHtml.includes("RSI(14)") && inspHtml.includes("布林%B") && inspHtml.includes("138.40"));
+const tfInspHtml = win.DeskTech.renderInspectorTechStrip({ stockDetail: { analysis: sampleAn }, metrics: {}, followActiveTf: true });
+assert(tfInspHtml.includes("5 分") && tfInspHtml.includes("55.8") && tfInspHtml.includes("140.15") && tfInspHtml.includes("日K 78分 · 共振偏多"), tfInspHtml);
+const listInspHtml = win.DeskTech.renderInspectorTechStrip({ stockDetail: { analysis: sampleAn }, metrics: {}, followActiveTf: false });
+assert(listInspHtml.includes("138.40") && !listInspHtml.includes("5 分"), listInspHtml);
+
+// 2) DeskLongbridge 按容器区分检视栏周期绑定，DeskDetail 防过期 day 覆盖当前分钟周期
+["desk-longbridge.js", "desk-detail.js"].forEach((f) => {
+  vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
+});
+function makeHost(id) {
+  const slots = { tech: { innerHTML: "" }, flow: { innerHTML: "" } };
+  return {
+    id,
+    _attrs: {},
+    setAttribute(k, v) { this._attrs[k] = v; },
+    getAttribute(k) { return this._attrs[k] || null; },
+    querySelector(sel) {
+      const m = sel.match(/\[data-lb-slot="(\w+)"\]/);
+      return m ? slots[m[1]] || null : null;
+    },
+    set innerHTML(v) { this._raw = v; },
+    get innerHTML() { return this._raw || ""; },
+    _slots: slots
+  };
+}
+const sBody = makeHost("s-detail-body");
+win.DeskLongbridge.patchQuoteStream(sBody, { symbol: "SPCX", stockDetail: { analysis: sampleAn }, metrics: {}, quote: {} });
+assert(sBody.innerHTML.includes("5 分") && sBody.innerHTML.includes("140.15"));
+const dBody = makeHost("desk-detail-body");
+win.DeskLongbridge.patchQuoteStream(dBody, { symbol: "SPCX", stockDetail: { analysis: sampleAn }, metrics: {}, quote: {} });
+assert(dBody.innerHTML.includes("138.40") && !dBody.innerHTML.includes("5 分"));
+
+win.DeskChartConfig = { getPeriod() { return "5min"; } };
+const store = {
+  SPCX: { analysis: JSON.parse(JSON.stringify(sampleAn)) }
+};
+const mCtx = {
+  getStockDetails() { return store; },
+  getQuotes() { return {}; },
+  getMetrics() { return {}; },
+  onStockMerged() {}
+};
+win.DeskDetail.mergeStockDetailPayload("SPCX", {
+  chart: { view: "day" },
+  analysis: { technical: { daily: Object.assign({}, sampleAn.technical.daily, { score: 80 }), active_timeframe: null, resonance: null } }
+}, mCtx);
+assert.strictEqual(store.SPCX.analysis.technical.daily.score, 80);
+assert.strictEqual(store.SPCX.analysis.technical.active_timeframe.timeframe, "5min");
+win.DeskChartConfig = { getPeriod() { return "day"; } };
+win.DeskDetail.mergeStockDetailPayload("SPCX", {
+  chart: { view: "day" },
+  analysis: { technical: { daily: Object.assign({}, sampleAn.technical.daily, { score: 81 }), active_timeframe: null, resonance: null } }
+}, mCtx);
+assert.strictEqual(store.SPCX.analysis.technical.active_timeframe, null);
 
 // 2) DeskWorkbench 与 DeskPicksData 共享 5 个技术列
 const wbCell = win.DeskWorkbench.evalSharedMarketField("NVDA", "tech_rating", { tech_score: 78, tech_rating: "强势偏多" }, {});
@@ -559,3 +620,90 @@ def test_p1_regressions_early_close_rsi_parity_volume_cache_and_readonly_board(e
         assert any(row["symbol"] == "OUTX" for row in r_all["rows"])
     finally:
         engine.snapshot = orig_snap
+
+
+def test_short_minute_and_intraday_timeframe_ta(engine, tmp_path):
+    """1/2/3 分与分时纳入纯 RTH 多周期评估，支持尾部截断并让初始 HTTP 明细合成当前分钟末根。"""
+    from ibkr_engine.chart_math import spec_for
+    from ibkr_engine.ib.detail_feed import DetailFeed, _Extra
+    from ibkr_engine.models import Quote
+    from ibkr_engine.stock_detail import build_stock_detail
+    from ibkr_engine.tech_analysis import BOARD_CHART_WHITELIST, RESONANCE_VIEWS
+
+    for v in ("intraday", "d5", "1min", "2min", "3min"):
+        assert v in RESONANCE_VIEWS
+        assert v in BOARD_CHART_WHITELIST
+
+    daily_bars = _make_daily_bars([100.0 + i * 0.4 for i in range(60)], start=date(2026, 6, 1))
+    day_str = "2026-12-11"
+    min_bars = []
+    # 生成 >300 根 1 分钟 RTH 数据，并在首尾混入盘前/盘后插针
+    min_bars.append({"date": day_str, "time": "08:15", "session": "pre", "open": 40.0, "high": 40.0, "low": 40.0, "close": 40.0, "volume": 10})
+    for i in range(320):
+        hh = 9 + (30 + i) // 60
+        mm = (30 + i) % 60
+        px = 135.0 + (i * 0.02 if i < 240 else 4.8 + (i - 240) * 0.08) + ((i % 4) - 1.5) * 0.04
+        min_bars.append(
+            {"date": day_str, "time": f"{hh:02d}:{mm:02d}", "session": "rth", "open": px - 0.01, "high": px + 0.05, "low": px - 0.05, "close": px, "volume": 500}
+        )
+    min_bars.append({"date": day_str, "time": "17:05", "session": "post", "open": 50.0, "high": 50.0, "low": 50.0, "close": 50.0, "volume": 10})
+
+    for view_id, exp_zh in (("1min", "1 分"), ("intraday", "分时")):
+        bundle = build_stock_technical_bundle(
+            symbol="SPCX",
+            daily_bars=daily_bars,
+            bars_at=1_800_000_000.0,
+            now_et=datetime(2026, 12, 11, 14, 50, tzinfo=ET),
+            chart_view=view_id,
+            chart_bars=min_bars,
+        )
+        assert bundle["chart_view"] == view_id
+        assert bundle["chart_view_zh"] == exp_zh
+        tf = bundle["active_timeframe"]
+        assert tf is not None and tf["ok"] is True
+        assert tf["timeframe"] == view_id
+        assert tf["timeframe_zh"] == exp_zh
+        assert tf["bar_count"] == 260
+        assert tf["as_of"] == f"{day_str} 14:49"
+        assert tf["score"] >= 58
+        assert bundle["resonance"] is not None
+
+    # build_stock_detail 切换到 5min 时应融合新鲜 RTH 实时价生成最新末根并反映在 active_timeframe
+    engine.start()
+    feed = DetailFeed(tmp_path / "df_min_live")
+    m5_bars = []
+    for i in range(35):
+        hh = 9 + (30 + i * 5) // 60
+        mm = (30 + i * 5) % 60
+        px = 138.0 + i * 0.05
+        m5_bars.append(
+            {"date": day_str, "time": f"{hh:02d}:{mm:02d}", "session": "rth", "open": px - 0.05, "high": px + 0.1, "low": px - 0.1, "close": px, "volume": 1000}
+        )
+    with feed._lock:
+        st = feed._get("SPCX")
+        st.bars = list(daily_bars)
+        st.bars_at = 1_797_010_000.0
+        st.active_view = "5min"
+        st.active_rth = 1
+        sp5 = spec_for("5min")
+        st.active_key = sp5.key(1)
+        ex5 = _Extra(sp5.key(1), sp5.bar_size, sp5.duration, 1, sp5.label)
+        ex5.bars = list(m5_bars)
+        ex5.bars_at = 1_797_013_400.0
+        st.extras[sp5.key(1)] = ex5
+
+    from datetime import timezone
+    fake_now_et = datetime(2026, 12, 11, 13, 32, tzinfo=ET)
+    engine.clock = type("FakeClock", (), {
+        "now_et": staticmethod(lambda: fake_now_et),
+        "today_et": staticmethod(lambda: fake_now_et.date()),
+        "now_utc": staticmethod(lambda: fake_now_et.astimezone(timezone.utc)),
+    })()
+    engine.broker.detail_state = lambda sym: feed.state(sym)
+    live_ts = int(datetime(2026, 12, 11, 13, 32, tzinfo=ET).timestamp())
+    engine.broker.quotes = lambda: [Quote(symbol="SPCX", con_id=1, last=144.8, close=139.2, market_data_type=1, last_ts=live_ts)]
+    detail = build_stock_detail(engine, "SPCX", chart="5min", use_rth=1)
+    assert detail["ok"] is True
+    tf_live = detail["analysis"]["technical"]["active_timeframe"]
+    assert tf_live is not None and tf_live["timeframe"] == "5min"
+    assert tf_live["as_of"] == f"{day_str} 13:30"

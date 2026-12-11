@@ -689,6 +689,8 @@ html[data-theme="dark"] .tc-pill.is-hk .tc-dot { background: var(--c-warn); }
 .ta-kv .v.down { color: var(--c-down); }
 .ta-sub { font-style: normal; color: var(--c-text-2); font-weight: var(--fw-regular); }
 .ta-conflict { margin-top: 8px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--c-warn-soft); border: 1px solid var(--c-warn-border); color: var(--c-warn); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.ta-insp-ttl { display: inline-flex; align-items: center; gap: 5px; }
+.ta-tf-pill { display: inline-flex; align-items: center; padding: 0 5px; border-radius: var(--r-pill); background: var(--c-brand-soft); color: var(--c-brand); font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: 1.4; }
 .ta-insp-badges { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
 .ta-insp-box { padding: 6px 8px; margin-bottom: 6px; border-radius: var(--r-sm); background: var(--c-seg); border: 1px solid var(--c-line); display: flex; flex-direction: column; gap: 5px; }
 .ta-insp-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
