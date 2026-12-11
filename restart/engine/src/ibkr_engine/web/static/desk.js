@@ -22,8 +22,8 @@
   var gridPage = 0;
   var gridCells = loadJSON("desk.gCells", null);
   var gridSrc = loadJSON("desk.gSrc", null);
-  var _initChartPeriod = (typeof window !== "undefined" && window.DeskChartConfig && window.DeskChartConfig.getPeriod) ? window.DeskChartConfig.getPeriod() : loadJSON("desk.gPeriod", "intraday");
-  if (!PERIODS.some(function (pair) { return pair[0] === _initChartPeriod; })) _initChartPeriod = "intraday";
+  var _initChartPeriod = (typeof window !== "undefined" && window.DeskChartConfig && window.DeskChartConfig.getPeriod) ? window.DeskChartConfig.getPeriod() : loadJSON("desk.gPeriod", "1min");
+  if (!PERIODS.some(function (pair) { return pair[0] === _initChartPeriod; })) _initChartPeriod = "1min";
   var gridPeriod = _initChartPeriod;
   var watch = loadJSON("desk.watch", null);
   if (!watch || !watch.length) watch = (boot.watch || []).slice();

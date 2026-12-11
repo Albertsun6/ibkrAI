@@ -10,7 +10,7 @@
   var MAX_RIGHT_PAD = 16;
   var MAX_DRAWINGS = 30;
   var CFG = (typeof window !== "undefined" && window.DeskChartConfig) || (function () {
-    var d = { ver: 3, period: "intraday", overlay: "ma", sub: "vol", chartStyle: "auto", logScale: false, rthOnly: false, showHoldings: true, showBands: false };
+    var d = { ver: 4, period: "1min", overlay: "ma", sub: "vol", chartStyle: "auto", logScale: false, rthOnly: false, showHoldings: true, showBands: false };
     var extra = [["quarter", "季 K"], ["year", "年 K"], ["2min", "2 分"], ["3min", "3 分"], ["10min", "10 分"], ["30min", "30 分"]];
     var styles = [["auto", "默认图型"], ["candle", "实心蜡烛"], ["hollow", "空心蜡烛"], ["ohlc", "美国线"], ["line", "折线"], ["area", "面积图"]];
     var ranges = [["5d", "5日"], ["1m", "1月"], ["3m", "3月"], ["6m", "6月"], ["ytd", "YTD"], ["1y", "1年"], ["2y", "2年"], ["5y", "5年"], ["all", "全部"], ["custom", "自定义 ▾"]];
@@ -1944,7 +1944,7 @@
     var tip = $("s-rth-tip");
     var pane = $("s-pane");
     if (!tip) return;
-    var view = (el && el._view) || (chromeCtx && chromeCtx.period) || "intraday";
+    var view = (el && el._view) || (chromeCtx && chromeCtx.period) || "1min";
     var show = !DAILY_VIEWS[view] && !!prefs.rthOnly && !!lastSessionExt;
     tip.hidden = !show;
     if (pane && pane.classList) pane.classList.toggle("has-rth-tip", show);
@@ -2044,10 +2044,10 @@
     if (!ctBtn || ctBtn.disabled) return;
     var act = ctBtn.getAttribute("data-ct");
     var fromGrid = !!(ctBtn.closest && ctBtn.closest(".gbar .ctools, #g-ctools, #bg-ctools"));
-    var view = fromGrid ? ((gridChromeCtx && gridChromeCtx.period) || CFG.getPeriod() || "intraday") : ((chartEl && chartEl._view) || (chromeCtx && chromeCtx.period) || CFG.getPeriod() || "intraday");
+    var view = fromGrid ? ((gridChromeCtx && gridChromeCtx.period) || CFG.getPeriod() || "1min") : ((chartEl && chartEl._view) || (chromeCtx && chromeCtx.period) || CFG.getPeriod() || "1min");
     var isLine = view === "intraday" || view === "d5";
     if (act === "ind-menu") {
-      showCustomPopover(ctBtn, "ind-menu", CFG.renderIndMenuHtml(isLine), function (e2) { handleCtoolClick(e2, ctBtn); });
+      showCustomPopover(ctBtn, "ind-menu", CFG.renderIndMenuHtml(isLine, view), function (e2) { handleCtoolClick(e2, ctBtn); });
     } else if (act === "draw-menu") {
       showCustomPopover(ctBtn, "draw-menu", CFG.renderDrawMenuHtml(toolMode), function (e2) { handleCtoolClick(e2, ctBtn); });
     } else if (act === "style") {

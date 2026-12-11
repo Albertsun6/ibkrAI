@@ -462,7 +462,7 @@
       if (typeof window !== "undefined" && window.DeskChartConfig && window.DeskChartConfig.getPeriod) {
         return window.DeskChartConfig.getPeriod();
       }
-      return loadJson("desk.gPeriod", "intraday");
+      return loadJson("desk.gPeriod", "1min");
     }
     function setPeriod(p) {
       if (!p) return;

@@ -94,6 +94,11 @@
       stopGridCharts(host);
       host.innerHTML = "";
       if (!forceOff && ctx.saveJSON) ctx.saveJSON(stKeys.viewMode, "list");
+      var listBody = $("desk-detail-body");
+      var listSym = listBody && listBody.getAttribute ? listBody.getAttribute("data-lb-sym") : "";
+      if (listSym && typeof window !== "undefined" && window.DeskDetail && window.DeskDetail.syncInspectorWsDetail) {
+        window.DeskDetail.syncInspectorWsDetail(listSym, listBody);
+      }
       return;
     }
     var gridLay = ctx.getGridLay();
@@ -151,6 +156,9 @@
     if (selected) {
       var dBody = $("desk-detail-body");
       var onSel = !!(dBody && dBody.getAttribute && dBody.getAttribute("data-lb-sym") === selected);
+      if (onSel && typeof window !== "undefined" && window.DeskDetail && window.DeskDetail.syncInspectorWsDetail) {
+        window.DeskDetail.syncInspectorWsDetail(selected, dBody);
+      }
       if (onSel && typeof window !== "undefined" && window.DeskTech && window.DeskTech.renderInspectorTechStrip) {
         var slot = dBody.querySelector ? dBody.querySelector('[data-lb-slot="tech"]') : null;
         if (slot) {

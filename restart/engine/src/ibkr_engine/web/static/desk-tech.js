@@ -182,7 +182,13 @@
       var tfTone = toneOfScore(tf.score);
       var tfCls = tfTone === "bull" ? "up" : (tfTone === "bear" ? "down" : "");
       var tfExtra = [];
-      if (tf.rsi14 != null) tfExtra.push("RSI " + fmtNum(tf.rsi14, 1));
+      if (tf.rsi14 != null || tf.rsi6 != null) {
+        if (MINUTE_TF_SET[String(tf.timeframe || "").toLowerCase()] && tf.rsi6 != null) {
+          tfExtra.push("RSI6/14 " + fmtNum(tf.rsi6, 1) + "/" + fmtNum(tf.rsi14, 1));
+        } else if (tf.rsi14 != null) {
+          tfExtra.push("RSI " + fmtNum(tf.rsi14, 1));
+        }
+      }
       if (tf.boll_pb != null) tfExtra.push("%B " + fmtNum(tf.boll_pb, 2));
       if (tf.defense_level && tf.defense_level.price != null) tfExtra.push("防守 " + fmtNum(tf.defense_level.price, 2));
       resHtml = '<div class="ta-res num"><span class="ta-res-k">多周期共振</span>' +
@@ -246,6 +252,11 @@
     "</div>";
   }
 
+  var MINUTE_TF_SET = {
+    intraday: 1, d5: 1,
+    "1min": 1, "2min": 1, "3min": 1, "5min": 1,
+    "10min": 1, "15min": 1, "30min": 1, "60min": 1
+  };
   var TF_LABELS = {
     day: "日K", week: "周 K", month: "月 K",
     intraday: "分时", d5: "五日",
@@ -283,11 +294,12 @@
       var waitMsg = chartMatchedOk ? "RTH K 线不足 20 根" : "正在同步周期 K 线";
       var dayAnchor = (d && d.ok && d.score != null) ? ("日K " + Math.round(num(d.score)) + "分") : "";
       var waitTip = "跟随当前图表周期：" + wantLbl + "（" + waitBadge + "）";
+      var waitRsiLbl = MINUTE_TF_SET[wantP] ? "RSI(6)/14" : "RSI(14)";
       return '<div class="lb-sec lb-sec-row"><span class="ta-insp-ttl" title="' + esc(waitTip) + '">技术面涨跌评估<span class="ta-tf-pill">' + esc(wantLbl) + "</span></span>" +
         '<span class="ta-insp-badges"><span class="ta-pill is-neut">' + esc(waitBadge) + "</span></span></div>" +
         '<div class="ta-insp-box num">' +
           '<div class="ta-insp-cells">' +
-            '<div class="ta-insp-c"><span class="k">RSI(14)</span><b>' + MISSING + "</b></div>" +
+            '<div class="ta-insp-c"><span class="k">' + waitRsiLbl + "</span><b>" + MISSING + "</b></div>" +
             '<div class="ta-insp-c"><span class="k">布林%B</span><b>' + MISSING + "</b></div>" +
             '<div class="ta-insp-c"><span class="k">防守位</span><b>' + MISSING + "</b></div>" +
           "</div>" +
@@ -299,13 +311,16 @@
     var active = useTf ? tf : d;
     var m = useTf ? {} : mergedMetric(ctx.symbol, ctx.metrics || {});
     var tfTag = useTf ? (tf.timeframe_zh || TF_LABELS[wantP] || tf.timeframe || "") : (onChartView ? "日K" : "");
+    var isMinDual = !!(useTf && MINUTE_TF_SET[wantP]);
     var tipParts = [];
     if (useTf) {
-      tipParts.push("跟随当前图表周期：" + tfTag);
+      tipParts.push("跟随当前图表周期：" + tfTag + (MINUTE_TF_SET[wantP] ? "（技术评估仅统计 RTH 常规盘 K 线）" : ""));
+      if (isMinDual) tipParts.push("盘中双轨：RSI(6)主导70% + RSI(14)压舱30%");
+      if (active && active.rsi_state_zh) tipParts.push(active.rsi_state_zh);
       if (tf.as_of) tipParts.push("截止 " + tf.as_of);
       if (res && res.summary_zh) tipParts.push(res.summary_zh);
     } else if (d && d.as_of) {
-      tipParts.push("日 K 基准 · " + d.as_of);
+      tipParts.push("日 K 基准（RSI14主导 · RSI6辅助）· " + d.as_of);
     }
     var head = '<div class="lb-sec lb-sec-row"><span class="ta-insp-ttl"' +
       (tipParts.length ? (' title="' + esc(tipParts.join(" · ")) + '"') : "") +
@@ -315,6 +330,7 @@
     var regime = (active && active.regime) || m.tech_regime || "";
     var regimeZh = (active && active.regime_zh) || m.tech_regime_zh || "";
     var rsi14 = active ? num(active.rsi14) : num(m.rsi14);
+    var rsi6 = active ? num(active.rsi6) : null;
     var pb = active ? num(active.boll_pb) : num(m.boll_pb);
     var bwRk = active ? num(active.boll_bw_rank) : num(m.boll_bw_rank);
     var defPx = (active && active.defense_level && num(active.defense_level.price) != null)
@@ -333,6 +349,12 @@
     } else if (bwRk != null) {
       rightMeta = "带宽分位 " + Math.round(bwRk) + "%";
     }
+    var rsiCellLbl = isMinDual && rsi6 != null ? "RSI(6)/14" : (rsi6 != null ? "RSI(14)/6" : "RSI(14)");
+    var rsiCellVal = isMinDual && rsi6 != null
+      ? ("<b>" + esc(rsi6.toFixed(1)) + '</b><span class="ta-rsi-pair">/' + esc(rsi14 == null ? MISSING : rsi14.toFixed(1)) + "</span>")
+      : ("<b>" + esc(rsi14 == null ? MISSING : rsi14.toFixed(1)) + "</b>" +
+        (rsi6 != null ? '<span class="ta-rsi-pair">/' + esc(rsi6.toFixed(1)) + "</span>" : ""));
+    var rsiCellTip = active && active.rsi_state_zh ? (' title="' + esc(active.rsi_state_zh) + '"') : "";
     return head +
       '<span class="ta-insp-badges">' +
         (regimeZh ? '<span class="ta-pill ' + regimeCls(regime) + '">' + esc(regimeZh) + "</span>" : "") +
@@ -340,7 +362,7 @@
       "</span></div>" +
       '<div class="ta-insp-box num">' +
         '<div class="ta-insp-cells">' +
-          '<div class="ta-insp-c"><span class="k">RSI(14)</span><b>' + esc(rsi14 == null ? MISSING : rsi14.toFixed(1)) + "</b></div>" +
+          '<div class="ta-insp-c"' + rsiCellTip + '><span class="k">' + rsiCellLbl + "</span><span>" + rsiCellVal + "</span></div>" +
           '<div class="ta-insp-c"><span class="k">布林%B</span><b class="' + (pb != null ? (pb > 1 ? "up" : (pb < 0 ? "down" : "")) : "") + '">' + esc(pb == null ? MISSING : pb.toFixed(2)) + "</b></div>" +
           '<div class="ta-insp-c"><span class="k">防守位</span><b>' + esc(defPx == null ? MISSING : defPx.toFixed(2)) + "</b></div>" +
         "</div>" +

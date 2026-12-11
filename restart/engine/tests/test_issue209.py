@@ -173,6 +173,7 @@ function stockGets(calls) {
   const { calls, chartEl } = boot();
   const sc = global.PageLifecycle.openView("desk-stock");
   if (mode === "push") {
+    if (global.DeskChartConfig && global.DeskChartConfig.setPeriod) global.DeskChartConfig.setPeriod("intraday");
     global.DeskPanel.onStock({
       symbol: "aapl",
       chart_view: "intraday",

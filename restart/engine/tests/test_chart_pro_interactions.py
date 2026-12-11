@@ -1313,6 +1313,61 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   if (JSON.parse(lsMap["desk.chartPrefs"]).period !== "intraday" || JSON.parse(lsMap["desk.gPeriod"]) !== "intraday") {
     fail("周期未双向写入持久化存储");
   }
+  if (JSON.parse(lsMap["desk.chartPrefs"]).ver !== 4) {
+    fail("setPeriod 后 ver 未保持为 4");
+  }
+  const indHtml1m = global.DeskChartConfig.renderIndMenuHtml(false, "1min");
+  if (indHtml1m.indexOf('data-ct="bands" disabled') < 0 || indHtml1m.indexOf("仅分时周期可用") < 0) {
+    fail("1min 下未置灰 ±1σ波动带按钮: " + indHtml1m);
+  }
+  const indHtmlIntra = global.DeskChartConfig.renderIndMenuHtml(true, "intraday");
+  if (indHtmlIntra.indexOf('data-ct="bands" disabled') >= 0) {
+    fail("分时周期下误禁用了 ±1σ波动带按钮: " + indHtmlIntra);
+  }
+
+  // 独立沙盒验证：(1) 空存储默认 1min；(2) ver:3 + intraday(含改过指标)一次性迁至 1min 并双写 ver:4；
+  // (3) 仅旧 desk.gPeriod=intraday 迁至 1min；(4) ver:4 手动切回 intraday 并改指标，重载后仍保留 intraday
+  const cfgCode = fs.readFileSync(process.env.CFG_JS, "utf8");
+  function bootCfg(initLs) {
+    const store = Object.assign({}, initLs);
+    const w = {
+      window: null,
+      localStorage: {
+        getItem(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+        setItem(k, v) { store[k] = String(v); },
+      },
+      sessionStorage: { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); } },
+    };
+    w.window = w;
+    const ctx = vm.createContext(w);
+    vm.runInContext(cfgCode, ctx, { filename: "desk-chart-config.js" });
+    return { cfg: w.window.DeskChartConfig, store };
+  }
+  const fresh = bootCfg({});
+  if (fresh.cfg.getPeriod() !== "1min" || fresh.cfg.get().ver !== 4) fail("空存储默认周期应为 1min/ver=4");
+  if (!fresh.store["desk.chartPrefs"] || JSON.parse(fresh.store["desk.chartPrefs"]).period !== "1min" || JSON.parse(fresh.store["desk.gPeriod"]) !== "1min") {
+    fail("空存储首次加载未双写 desk.chartPrefs 与 desk.gPeriod");
+  }
+
+  const migV3 = bootCfg({ "desk.chartPrefs": JSON.stringify({ ver: 3, period: "intraday", overlay: "boll" }) });
+  if (migV3.cfg.getPeriod() !== "1min") fail("ver:3 + intraday 未迁至 1min");
+  if (migV3.cfg.get().overlay !== "boll") fail("迁移丢失既有 overlay 偏好");
+  if (JSON.parse(migV3.store["desk.chartPrefs"]).ver !== 4 || JSON.parse(migV3.store["desk.gPeriod"]) !== "1min") {
+    fail("迁移未立即双写入 ver:4 与 1min");
+  }
+
+  const migLegacy = bootCfg({ "desk.gPeriod": JSON.stringify("intraday") });
+  if (migLegacy.cfg.getPeriod() !== "1min" || JSON.parse(migLegacy.store["desk.chartPrefs"]).ver !== 4) {
+    fail("仅旧键 desk.gPeriod=intraday 未迁至 1min");
+  }
+
+  // 在同一 store 上手动切回分时并改指标，再二次重载模拟页面刷新
+  migV3.cfg.setPeriod("intraday");
+  migV3.cfg.update({ overlay: "ema" });
+  const afterReload = bootCfg(migV3.store);
+  if (afterReload.cfg.getPeriod() !== "intraday" || afterReload.cfg.get().ver !== 4) {
+    fail("ver:4 手动切回分时重载后未保留: " + JSON.stringify(afterReload.cfg.get()));
+  }
   console.log(JSON.stringify({ ok: true }));
 })().catch((err) => fail(err && err.stack ? err.stack : String(err)));
 """

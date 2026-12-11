@@ -112,6 +112,8 @@
     return !!(gv && gv.classList && gv.classList.contains("on"));
   }
 
+  var _lastInspDetailKey = "";
+
   function _chartRthForPeriod(period) {
     var p = String(period || "day").toLowerCase();
     if (p === "day" || p === "week" || p === "month" || p === "quarter" || p === "year") return 1;
@@ -119,9 +121,39 @@
     return (prefs && prefs.rthOnly) ? 1 : 0;
   }
 
+  function syncInspectorWsDetail(sym, bodyEl) {
+    if (typeof window === "undefined" || window.__DESK_TEST) return;
+    var live = window.__PANEL_LIVE;
+    if (!live || typeof live.syncView !== "function") return;
+    var clean = String(sym || "").trim().toUpperCase();
+    if (!clean) {
+      var onStock = !!(window.location && /^#stock\//i.test(String(window.location.hash || "")));
+      var hadKey = !!_lastInspDetailKey;
+      // 离开或失活右栏时始终清空本地去重键，避免主图接管 WS detail 槽后回到原右栏跳过重新订阅
+      _lastInspDetailKey = "";
+      if (!onStock && hadKey) {
+        try { live.syncView({ detail: null }); } catch (_e) {}
+      }
+      return;
+    }
+    if (!bodyEl || bodyEl.id !== "desk-detail-body" || bodyEl.isConnected === false) return;
+    var followTf = _isChartFollowBody(bodyEl);
+    var reqChart = followTf && window.DeskChartConfig && typeof window.DeskChartConfig.getPeriod === "function"
+      ? String(window.DeskChartConfig.getPeriod() || "day").toLowerCase()
+      : "day";
+    var reqRth = _chartRthForPeriod(reqChart);
+    var key = clean + "|" + reqChart + "|" + reqRth;
+    if (key === _lastInspDetailKey) return;
+    _lastInspDetailKey = key;
+    try {
+      live.syncView({ detail: { symbol: clean, chart: reqChart, use_rth: reqRth, full: false } });
+    } catch (_e2) {}
+  }
+
   function loadStockEnrich(symbol, row, body, ctx) {
     if (!symbol || !body) return;
     var sym = String(symbol).trim().toUpperCase();
+    if (body.id === "desk-detail-body") syncInspectorWsDetail(sym, body);
     var base = profileFields(row, ctx.getMetrics());
     var cached = ctx.getStockDetails && ctx.getStockDetails()[sym];
     var now = Date.now();
@@ -370,6 +402,7 @@
 
   function paintTabInto(row, body, ctx) {
     if (!body || !row || !window.DeskLongbridge) return;
+    if (body.id === "desk-detail-body") syncInspectorWsDetail(row.symbol, body);
     var baseProf = profileFields(row, ctx.getMetrics());
     var det = ctx.getStockDetails && ctx.getStockDetails()[row.symbol];
     var profMerged = det && det.company && det.company.rows ? mergeProfile(baseProf, det.company.rows) : baseProf;
@@ -384,6 +417,7 @@
 
   function paintTabLocalOnly(row, body, ctx) {
     if (!body || !row || !window.DeskLongbridge) return;
+    if (body.id === "desk-detail-body") syncInspectorWsDetail(row.symbol, body);
     var host = document.getElementById("desk-dtabs");
     if (host) { host.hidden = true; host.innerHTML = ""; }
     var baseProf = profileFields(row, ctx.getMetrics());
@@ -497,6 +531,7 @@
       if (ctx.getDetailOpenSymbol() === symbol) ctx.setDetailOpenSymbol("");
       ctx.abortDetailFetch();
       ctx.releaseDetailWatch();
+      syncInspectorWsDetail("", null);
     });
     if (!window.__DESK_TEST) {
       var mMap = ctx.getMetrics ? ctx.getMetrics() : null;
@@ -736,6 +771,7 @@
     mergeProfile: mergeProfile,
     loadProfile: loadProfile,
     loadNews: loadNews,
+    syncInspectorWsDetail: syncInspectorWsDetail,
     mergeStockDetailPayload: mergeStockDetailPayload,
     paintDetailFacts: paintDetailFacts,
     paintTabInto: paintTabInto,

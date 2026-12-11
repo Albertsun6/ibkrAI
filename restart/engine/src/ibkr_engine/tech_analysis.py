@@ -455,8 +455,11 @@ def evaluate_bars_ta(
         }
 
     closes = [float(r["close"]) for r in rows]
+    highs = [float(_num(r.get("high")) or r["close"]) for r in rows]
     close = closes[-1]
     prev_close = closes[-2]
+    bar_open = _num(rows[-1].get("open"))
+    is_intraday_tf = str(timeframe or "").strip().lower() in _MINUTE_VIEWS
     ma5_l = moving_average(closes, 5)
     ma20_l = moving_average(closes, 20)
     ma50_l = moving_average(closes, 50)
@@ -469,6 +472,7 @@ def evaluate_bars_ta(
     b_mid, b_up, b_dn = boll_mid_l[-1], boll_up_l[-1], boll_dn_l[-1]
     cur_rsi14, prev_rsi14 = rsi14_l[-1], rsi14_l[-2]
     cur_rsi6 = rsi6_l[-1]
+    prev_rsi6 = rsi6_l[-2] if len(rsi6_l) >= 2 else None
 
     bw_series: list[float] = []
     for m_v, u_v, d_v in zip(boll_mid_l, boll_up_l, boll_dn_l):
@@ -476,12 +480,20 @@ def evaluate_bars_ta(
             bw_series.append((u_v - d_v) / m_v * 100.0)
 
     is_flat = b_up is not None and b_dn is not None and abs(b_up - b_dn) < 1e-12
+    band_w: float | None = (b_up - b_dn) if (not is_flat and b_up is not None and b_dn is not None and b_up > b_dn) else None
     if is_flat or b_up is None or b_dn is None or b_mid is None or b_mid <= 0:
         boll_pb: float | None = None
         boll_bw = 0.0 if is_flat else None
     else:
         boll_pb = round((close - b_dn) / (b_up - b_dn), 4)
         boll_bw = round((b_up - b_dn) / b_mid * 100.0, 2)
+    prev_up = boll_up_l[-2] if len(boll_up_l) >= 2 else None
+    prev_dn = boll_dn_l[-2] if len(boll_dn_l) >= 2 else None
+    prev_pb: float | None = (
+        (prev_close - prev_dn) / (prev_up - prev_dn)
+        if (prev_up is not None and prev_dn is not None and abs(prev_up - prev_dn) > 1e-12)
+        else None
+    )
 
     boll_bw_rank: float | None = None
     prior_squeeze = False
@@ -501,19 +513,121 @@ def evaluate_bars_ta(
     c_cnt = len(rows) if completed_count is None else max(0, min(len(rows), int(completed_count)))
     div_code, div_zh = detect_confirmed_rsi_divergence(rows, rsi14_l, c_cnt)
 
-    # 第 1 层：市场状态门禁（区分确认放量突破、缺量突破与缩量假突破）
+    # 盘中短敏回撤与 RSI 高位回落检测：严格锁定在分钟/分时且按当日交易日截断，防止隔夜跳空与日 K 漂移
+    # 同日最高回吐窗口取含末柱共 5 根 (len-5..len-1)；RSI 历史峰值窗口取末柱之前 5 根 (len-6..len-2)
+    cur_day_s = str(rows[-1].get("date") or "").strip()[:10]
+    day_start = len(rows) - 1
+    peak_start = len(rows) - 1
+    if is_intraday_tf:
+        hi_bound = max(0, len(rows) - 5)
+        while day_start > hi_bound:
+            prev_d = str(rows[day_start - 1].get("date") or "").strip()[:10]
+            if cur_day_s and prev_d and prev_d != cur_day_s:
+                break
+            day_start -= 1
+        pk_bound = max(0, len(rows) - 6)
+        while peak_start > pk_bound:
+            prev_d = str(rows[peak_start - 1].get("date") or "").strip()[:10]
+            if cur_day_s and prev_d and prev_d != cur_day_s:
+                break
+            peak_start -= 1
+    same_day_len = len(rows) - day_start
+    same_day_prev_close = closes[-2] if (is_intraday_tf and same_day_len >= 2) else None
+    intraday_bearish = bool(
+        is_intraday_tf
+        and (
+            (bar_open is not None and close < bar_open)
+            or (same_day_prev_close is not None and close < same_day_prev_close)
+        )
+    )
+    r6_peak = (
+        max((rsi6_l[k] for k in range(peak_start, len(rows) - 1) if rsi6_l[k] is not None), default=None)
+        if is_intraday_tf
+        else None
+    )
+    r14_peak = (
+        max((rsi14_l[k] for k in range(peak_start, len(rows) - 1) if rsi14_l[k] is not None), default=None)
+        if is_intraday_tf
+        else None
+    )
+    falling2 = bool(is_intraday_tf and same_day_len >= 3 and closes[-1] < closes[-2] < closes[-3])
+    prev_below_ma5 = bool(is_intraday_tf and same_day_len >= 2 and ma5_l[-2] is not None and closes[-2] < ma5_l[-2])
+    same_day_hi = max(highs[day_start:]) if is_intraday_tf else None
+    retrace_in_band: float | None = (
+        max(0.0, (same_day_hi - close) / band_w)
+        if (is_intraday_tf and same_day_hi is not None and band_w is not None and band_w > 0)
+        else None
+    )
+    pb_falling = bool(is_intraday_tf and boll_pb is not None and prev_pb is not None and boll_pb < prev_pb and intraday_bearish)
+    below_ma5 = ma5 is not None and close < ma5
+    ma5_meaningful_break = bool(
+        is_intraday_tf
+        and below_ma5
+        and (
+            (band_w is not None and band_w > 0 and (ma5 - close) >= 0.08 * band_w)
+            or prev_below_ma5
+            or falling2
+            or (cur_rsi6 is not None and cur_rsi6 < 48.0)
+        )
+    )
+    r6_rollover = bool(
+        is_intraday_tf
+        and r6_peak is not None
+        and cur_rsi6 is not None
+        and r6_peak >= 75.0
+        and cur_rsi6 <= r6_peak - 12.0
+        and prev_rsi6 is not None
+        and cur_rsi6 < prev_rsi6
+    )
+    r14_rollover = bool(
+        is_intraday_tf
+        and r14_peak is not None
+        and cur_rsi14 is not None
+        and r14_peak >= 68.0
+        and cur_rsi14 <= r14_peak - 5.0
+        and prev_rsi14 is not None
+        and cur_rsi14 < prev_rsi14
+    )
+    active_pullback = bool(
+        is_intraday_tf
+        and (
+            (ma5_meaningful_break and (intraday_bearish or falling2 or (cur_rsi6 is not None and cur_rsi6 < 48.0)))
+            or ((r6_rollover or r14_rollover) and intraday_bearish)
+            or (
+                retrace_in_band is not None
+                and ((falling2 and retrace_in_band >= 0.40) or (intraday_bearish and retrace_in_band >= 0.45))
+            )
+        )
+    )
+
+    # 第 1 层：市场状态门禁（区分确认放量突破、缺量突破、分钟急跌回落与缩量假突破）
     ma20_prev5 = ma20_l[-5] if len(ma20_l) >= 5 else None
     ma20_slope_pct = ((ma20 - ma20_prev5) / ma20_prev5 * 100.0) if (ma20 and ma20_prev5 and ma20_prev5 > 0) else 0.0
     rv = _num(rvol)
     vol_confirmed = rv is not None and rv >= 1.2
     vol_weak = rv is not None and rv < 1.2
+    brk_up_ok = (not is_intraday_tf) or (
+        not active_pullback
+        and (same_day_prev_close is None or close >= same_day_prev_close)
+        and (bar_open is None or close >= bar_open)
+    )
+    brk_dn_ok = (not is_intraday_tf) or (
+        (same_day_prev_close is None or close <= same_day_prev_close)
+        and (bar_open is None or close <= bar_open)
+    )
+    intraday_failed_brk_up = False
+    intraday_paused_brk_down = False
 
     if is_flat:
         regime, regime_zh = "range", "区间震荡"
     elif prior_squeeze and boll_pb is not None and boll_pb > 1.0 and not vol_weak:
-        regime = "squeeze_breakout_up"
-        regime_zh = "收口放量上破" if vol_confirmed else "收口上破"
-    elif prior_squeeze and boll_pb is not None and boll_pb < 0.0 and not vol_weak:
+        if brk_up_ok:
+            regime = "squeeze_breakout_up"
+            regime_zh = "收口放量上破" if vol_confirmed else "收口上破"
+        else:
+            intraday_failed_brk_up = True
+            regime, regime_zh = "range", "高位回落"
+    elif prior_squeeze and boll_pb is not None and boll_pb < 0.0 and not vol_weak and brk_dn_ok:
         regime = "squeeze_breakout_down"
         regime_zh = "收口放量下破" if vol_confirmed else "收口下破"
     elif prior_squeeze and boll_pb is not None and (boll_pb > 1.0 or boll_pb < 0.0) and vol_weak:
@@ -521,11 +635,26 @@ def evaluate_bars_ta(
     elif boll_bw_rank is not None and boll_bw_rank <= 15.0 and (boll_pb is None or 0.0 <= boll_pb <= 1.0):
         regime, regime_zh = "squeeze", "布林收口待变盘"
     elif ma20 is not None and close > ma20 and (ma50 is None or ma20 >= ma50 * 0.998) and ma20_slope_pct > 0.12:
-        regime, regime_zh = "trend_up", "多头趋势"
+        if active_pullback:
+            regime = "range"
+            regime_zh = (
+                "高位回落"
+                if (r6_rollover or r14_rollover or (retrace_in_band is not None and retrace_in_band >= 0.40))
+                else "多头回踩"
+            )
+        else:
+            regime, regime_zh = "trend_up", "多头趋势"
     elif ma20 is not None and close < ma20 and (ma50 is None or ma20 <= ma50 * 1.002) and ma20_slope_pct < -0.12:
         regime, regime_zh = "trend_down", "空头趋势"
     else:
-        regime, regime_zh = "range", "区间震荡"
+        if prior_squeeze and boll_pb is not None and boll_pb < 0.0 and not vol_weak and not brk_dn_ok:
+            intraday_paused_brk_down = True
+        regime = "range"
+        regime_zh = (
+            "高位回落"
+            if (is_intraday_tf and (((r6_rollover or r14_rollover) and intraday_bearish) or intraday_failed_brk_up))
+            else "区间震荡"
+        )
 
     # 第 2 层：四维状态自适应打分
     ma_parts: list[float] = []
@@ -538,6 +667,12 @@ def evaluate_bars_ta(
     s_ma = (sum(ma_parts) / len(ma_parts) * 0.7 + _clamp(ma20_slope_pct / 2.5, -0.3, 0.3)) if ma_parts else 0.0
     if regime == "squeeze":
         s_ma *= 0.25
+    elif is_intraday_tf and s_ma > 0 and (
+        regime_zh in {"高位回落", "多头回踩"}
+        or (ma5_meaningful_break and retrace_in_band is not None and retrace_in_band >= 0.45)
+    ):
+        # 仅衰减正向滞后均线贡献，严禁把负向 s_ma 乘小数而变相抬高空头得分
+        s_ma *= 0.45
     s_ma = _clamp(s_ma, -1.0, 1.0)
 
     if ma5 and ma20 and ma50 and close > ma5 > ma20 > ma50:
@@ -573,6 +708,8 @@ def evaluate_bars_ta(
             s_boll = 0.30
         else:
             s_boll = -0.25
+        if pb_falling:
+            s_boll = min(s_boll, 0.10 if boll_pb < 0.55 else 0.15)
     elif regime == "trend_down":
         if boll_pb <= 0.45:
             s_boll = -0.50 - 0.30 * min(1.0, (0.45 - boll_pb) / 0.5)
@@ -581,50 +718,117 @@ def evaluate_bars_ta(
         else:
             s_boll = -0.25
     else:
-        if boll_pb <= 0.15:
+        if intraday_paused_brk_down:
+            s_boll = -0.15
+        elif is_intraday_tf and regime_zh in {"高位回落", "多头回踩"} and intraday_bearish:
+            s_boll = -0.45 if pb_falling else -0.20
+        elif boll_pb <= 0.15:
             s_boll = 0.55 if close >= prev_close else -0.10
         elif boll_pb >= 0.85:
             s_boll = -0.50 if close <= prev_close else 0.05
         else:
             s_boll = _clamp((boll_pb - 0.5) * 0.4, -0.25, 0.25)
 
-    # 3) RSI 动量与背离（0.25）：始终保留 chart_math.rsi 原值，横盘仅温和降权评分
+    # 3) RSI 动量与背离（0.25）：始终保留 chart_math.rsi 原值；分钟/分时启用 RSI(6) 主导 + RSI(14) 压舱共振双轨模型
     rsi_val = 50.0 if cur_rsi14 is None else float(cur_rsi14)
     rsi_rising = prev_rsi14 is not None and rsi_val > float(prev_rsi14) + 0.8
     rsi_falling = prev_rsi14 is not None and rsi_val < float(prev_rsi14) - 0.8
-    rsi_state_zh = "多空均衡"
+    rsi14_state_zh = "多空均衡"
     if cur_rsi14 is None:
-        s_rsi = 0.0
+        s_rsi14 = 0.0
     elif rsi_val < 28.0:
         if div_code == "bullish" or (rsi_rising and regime != "trend_down"):
-            s_rsi = 0.65 if div_code == "bullish" else 0.45
-            rsi_state_zh = "超卖拐头企稳"
+            s_rsi14 = 0.65 if div_code == "bullish" else 0.45
+            rsi14_state_zh = "超卖拐头企稳"
         else:
-            s_rsi = -0.70 if regime == "trend_down" else -0.55
-            rsi_state_zh = "极弱阴跌（未拐头）"
+            s_rsi14 = -0.70 if regime == "trend_down" else -0.55
+            rsi14_state_zh = "极弱阴跌（未拐头）"
     elif rsi_val > 78.0:
         if div_code == "bearish" or rsi_falling:
-            s_rsi = -0.65 if div_code == "bearish" else -0.45
-            rsi_state_zh = "高位衰竭预警"
+            s_rsi14 = -0.65 if div_code == "bearish" else -0.45
+            rsi14_state_zh = "高位衰竭预警"
         elif regime in {"trend_up", "squeeze_breakout_up"}:
-            s_rsi = 0.40
-            rsi_state_zh = "多头强势钝化"
+            s_rsi14 = 0.40
+            rsi14_state_zh = "多头强势钝化"
         else:
-            s_rsi = -0.20
-            rsi_state_zh = "短线超买偏热"
+            s_rsi14 = -0.20
+            rsi14_state_zh = "短线超买偏热"
     elif 55.0 <= rsi_val <= 78.0:
-        s_rsi = 0.30 + 0.35 * ((rsi_val - 55.0) / 23.0)
+        s_rsi14 = 0.30 + 0.35 * ((rsi_val - 55.0) / 23.0)
         if cur_rsi6 is not None and cur_rsi6 > rsi_val:
-            s_rsi += 0.15
-        rsi_state_zh = "多头强势区"
+            s_rsi14 += 0.15
+        if is_intraday_tf and rsi_falling and intraday_bearish:
+            s_rsi14 = min(s_rsi14, 0.10)
+            rsi14_state_zh = "高位回踩"
+        else:
+            rsi14_state_zh = "多头强势区"
     elif 28.0 <= rsi_val <= 45.0:
-        s_rsi = -0.30 - 0.30 * ((45.0 - rsi_val) / 17.0)
+        s_rsi14 = -0.30 - 0.30 * ((45.0 - rsi_val) / 17.0)
         if cur_rsi6 is not None and cur_rsi6 < rsi_val:
-            s_rsi -= 0.15
-        rsi_state_zh = "弱势承压区"
+            s_rsi14 -= 0.15
+        rsi14_state_zh = "弱势承压区"
     else:
-        s_rsi = (rsi_val - 50.0) / 20.0
-        rsi_state_zh = "中性整固"
+        s_rsi14 = (rsi_val - 50.0) / 20.0
+        rsi14_state_zh = "中性整固"
+    if r14_rollover and intraday_bearish and div_code != "bullish" and not (cur_rsi14 is not None and cur_rsi14 < 28.0 and rsi_rising):
+        s_rsi14 = min(s_rsi14, -0.35)
+        rsi14_state_zh = "高位回落转弱"
+
+    if is_intraday_tf and cur_rsi6 is not None:
+        rsi_mode = "dual_intraday"
+        r6 = float(cur_rsi6)
+        r6_rising = prev_rsi6 is not None and r6 > float(prev_rsi6) + 1.5
+        r6_falling = prev_rsi6 is not None and r6 < float(prev_rsi6) - 1.5
+        if r6 < 20.0:
+            if div_code == "bullish" or (r6_rising and regime != "trend_down"):
+                s_rsi6 = 0.65 if div_code == "bullish" else 0.50
+                r6_lbl = "RSI6超卖拐头"
+            else:
+                s_rsi6 = -0.70 if regime == "trend_down" else -0.50
+                r6_lbl = "RSI6极弱下探"
+        elif r6 > 82.0:
+            if div_code == "bearish" or r6_falling:
+                s_rsi6 = -0.65 if div_code == "bearish" else -0.45
+                r6_lbl = "RSI6高位回落"
+            elif regime in {"trend_up", "squeeze_breakout_up"}:
+                s_rsi6 = 0.45
+                r6_lbl = "RSI6强势钝化"
+            else:
+                s_rsi6 = -0.25
+                r6_lbl = "RSI6短线过热"
+        elif 58.0 <= r6 <= 82.0:
+            s_rsi6 = 0.35 + 0.40 * ((r6 - 58.0) / 24.0)
+            if r6_falling and intraday_bearish:
+                s_rsi6 = min(s_rsi6, 0.10)
+                r6_lbl = "RSI6高区回踩"
+            else:
+                r6_lbl = "RSI6短线强势"
+        elif 20.0 <= r6 <= 42.0:
+            s_rsi6 = -0.35 - 0.35 * ((42.0 - r6) / 22.0)
+            r6_lbl = "RSI6短线偏弱"
+        else:
+            s_rsi6 = (r6 - 50.0) / 16.0
+            r6_lbl = "RSI6中性"
+        if r6_rollover and intraday_bearish and div_code != "bullish" and not (r6 < 20.0 and r6_rising):
+            s_rsi6 = min(s_rsi6, -0.40)
+            r6_lbl = "RSI6高位回落"
+
+        s_rsi = 0.70 * s_rsi6 + 0.30 * s_rsi14
+        if s_rsi6 >= 0.25 and s_rsi14 >= 0.20:
+            s_rsi += 0.10
+            rsi_state_zh = "双轨偏多共振"
+        elif s_rsi6 <= -0.25 and s_rsi14 <= -0.20:
+            s_rsi -= 0.10
+            rsi_state_zh = "双轨偏空共振"
+        elif (s_rsi6 >= 0.25 and s_rsi14 <= -0.20) or (s_rsi6 <= -0.25 and s_rsi14 >= 0.20):
+            s_rsi *= 0.65
+            rsi_state_zh = f"{r6_lbl}（与RSI14分歧）"
+        else:
+            rsi_state_zh = f"{r6_lbl} · {rsi14_state_zh}"
+    else:
+        rsi_mode = "dual_daily"
+        s_rsi = s_rsi14
+        rsi_state_zh = rsi14_state_zh
 
     if div_code == "bullish":
         s_rsi = _clamp(s_rsi + 0.40, -1.0, 1.0)
@@ -645,7 +849,7 @@ def evaluate_bars_ta(
     if h0 is not None:
         if h0 > 0:
             expanding = h1 is not None and h0 > h1
-            s_macd = 0.65 if expanding else 0.30
+            s_macd = 0.65 if expanding else (0.10 if active_pullback else 0.30)
             macd_zh = "红柱放大" if expanding else "红柱收敛"
         elif h0 < 0:
             expanding = h1 is not None and h0 < h1
@@ -700,6 +904,7 @@ def evaluate_bars_ta(
         "regime_zh": regime_zh,
         "rsi14": cur_rsi14,
         "rsi6": cur_rsi6,
+        "rsi_mode": rsi_mode,
         "rsi_state_zh": rsi_state_zh,
         "divergence": div_code,
         "divergence_zh": div_zh,
