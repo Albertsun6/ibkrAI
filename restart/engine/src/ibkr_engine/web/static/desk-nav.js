@@ -594,7 +594,7 @@
       if (menu) menu.classList.remove("on");
       ctx.renderList(); return;
     }
-    if (!event.target.closest("#g-src") && !event.target.closest("#g-menu")) {
+    if (!event.target.closest("#g-src, #bg-src, [data-gmenu]") && !event.target.closest("#g-menu")) {
       var open = $("g-menu");
       if (open) open.classList.remove("on");
     }

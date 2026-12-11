@@ -13,6 +13,8 @@
   var postedKey = null;
   var postedAt = 0;
   var activeCtrl = null;
+  var activeScope = null;
+  var posGrid = null;
   var query = "";
   var live = {};
   var lastSnap = null;
@@ -55,6 +57,7 @@
   function $(id) { return document.getElementById(id); }
   function lifecycle() { return window.PageLifecycle; }
   function dt() { return window.DeskTable || null; }
+  function wb() { return typeof window !== "undefined" ? (window.DeskWorkbench || null) : null; }
   function gl() { return typeof window !== "undefined" ? (window.DeskGlossary || (window.DeskCore && window.DeskCore.glossary) || null) : null; }
   function gT(key, fb, isShort) { var g = gl(); return g ? (isShort ? g.s(key, fb) : g.t(key, fb)) : fb; }
 
@@ -150,80 +153,40 @@
   }
 
   function money(value) {
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtMoney) {
-      return window.DeskCore.fmtMoney(value, false, false);
-    }
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.fmtMoney) return window.DeskCore.fmtMoney(value, false, false);
     var n = Number(value);
-    if (value == null || value === "" || isNaN(n)) return MISSING;
-    return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (value == null || value === "" || isNaN(n)) ? MISSING : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-
   function signed(value) {
     var n = Number(value);
     if (value == null || value === "" || isNaN(n)) return MISSING;
     var body = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (n > 0) return "+" + body;
-    if (n < 0) return "-" + body;
-    return body;
+    return n > 0 ? "+" + body : (n < 0 ? "-" + body : body);
   }
-
-  function pct(value) {
-    var n = Number(value);
-    if (value == null || value === "" || isNaN(n)) return MISSING;
-    return signed(n * 100) + "%";
-  }
-
+  function pct(value) { var n = Number(value); return (value == null || value === "" || isNaN(n)) ? MISSING : signed(n * 100) + "%"; }
   function qtyText(value) {
     var n = Number(value);
     if (value == null || value === "" || isNaN(n)) return MISSING;
-    if (Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
-    return String(Math.round(n * 10000) / 10000);
+    return Math.abs(n - Math.round(n)) < 1e-9 ? String(Math.round(n)) : String(Math.round(n * 10000) / 10000);
   }
-
-  function priceText(value) {
-    if (value == null || value === "" || isNaN(Number(value))) return MISSING;
-    return Number(value).toFixed(2);
-  }
-
+  function priceText(value) { return (value == null || value === "" || isNaN(Number(value))) ? MISSING : Number(value).toFixed(2); }
   function chgText(value) {
     if (value == null || value === "" || isNaN(Number(value))) return MISSING;
-    var n = Number(value);
-    var body = Math.abs(n).toFixed(2);
-    if (n > 0) return "+" + body;
-    if (n < 0) return "-" + body;
-    return body;
+    var n = Number(value), body = Math.abs(n).toFixed(2);
+    return n > 0 ? "+" + body : (n < 0 ? "-" + body : body);
   }
-
   function pctPointsText(value) {
     if (value == null || value === "" || isNaN(Number(value))) return MISSING;
     var n = Math.round(Number(value) * 100) / 100;
-    if (n === 0) return "0.00%";
-    return (n > 0 ? "+" : "-") + Math.abs(n).toFixed(2) + "%";
+    return n === 0 ? "0.00%" : (n > 0 ? "+" : "-") + Math.abs(n).toFixed(2) + "%";
   }
-
   function moveClass(quote) {
     if (!quote) return "";
-    var pctValue = quote.pct;
-    var toneCls = "";
-    if (!(pctValue == null || pctValue === "" || isNaN(Number(pctValue)))) {
-      var n = Number(pctValue);
-      if (n > 0) toneCls = "up";
-      else if (n < 0) toneCls = "down";
-    }
-    return (quote.delayed ? "dly " : "") + toneCls;
+    var p = quote.pct, n = Number(p), c = (p == null || p === "" || isNaN(n)) ? "" : (n > 0 ? "up" : (n < 0 ? "down" : ""));
+    return (quote.delayed ? "dly " : "") + c;
   }
-
-  function tone(value) {
-    var n = Number(value);
-    if (isNaN(n) || n === 0) return "";
-    return n > 0 ? "up" : "down";
-  }
-
-  function sideText(side) {
-    if (side === "BUY") return "买";
-    if (side === "SELL") return "卖";
-    return side || MISSING;
-  }
+  function tone(value) { var n = Number(value); return (isNaN(n) || n === 0) ? "" : (n > 0 ? "up" : "down"); }
+  function sideText(side) { return side === "BUY" ? "买" : (side === "SELL" ? "卖" : (side || MISSING)); }
 
   var TYPE_FALLBACK = { MKT: "市价", "STP LMT": "止损限价", STP: "止损市价", LIT: "触及限价", MIT: "触及市价", "TRAIL LIMIT": "追踪止损限价", TRAIL: "追踪止损", MOC: "收盘市价", LOC: "收盘限价", OCA: "止盈止损", LMT: "限价" };
   function typeText(orderType) {
@@ -335,14 +298,17 @@
 
   function pageSymbols() {
     var out = [];
+    if (posDetailOpen && posDetailSym) out.push(posDetailSym);
+    if (openId === "positions" && posGrid && posGrid.isGridOn()) {
+      posGrid.currentSymbols().forEach(function (sym) {
+        if (sym && out.indexOf(sym) < 0) out.push(sym);
+      });
+    }
     filtered(source()).forEach(function (row) {
       if (isOption(row)) return;
       var sym = cleanSymbol(row.symbol);
       if (sym && out.indexOf(sym) < 0) out.push(sym);
     });
-    if (posDetailOpen && posDetailSym && out.indexOf(posDetailSym) < 0) {
-      out.unshift(posDetailSym);
-    }
     return out.slice(0, 40);
   }
 
@@ -415,7 +381,7 @@
 
   var posMetricsLoaded = false;
   var posMetricsLoading = false;
-  var POS_METRIC_COLS = { turn: 1, vr: 1, cap: 1, pe: 1, iv: 1, iv_rank: 1, adr20: 1 };
+  var POS_METRIC_COLS = (wb() && wb().METRIC_BACKED_KEYS) || { turn: 1, vr: 1, cap: 1, pe: 1, iv: 1, iv_rank: 1, adr20: 1 };
 
   function ensurePosMetrics(cols) {
     if (openId !== "positions" || posMetricsLoaded || posMetricsLoading || !window.fetch) return;
@@ -498,6 +464,7 @@
     if (openId === "positions" && (!res || res.anyChanged || flashes.length)) {
       renderBody();
       flashes.forEach(function (item) { flashBooksCell(item.symbol, item.dir); });
+      if (posGrid && posGrid.isGridOn()) posGrid.onQuotes(body.session);
     }
   }
 
@@ -532,25 +499,9 @@
   }
 
   function positionTotal(rows) {
-    var cost = sumOf(rows, "_cost");
-    var pnl = sumOf(rows, "unrealized_pnl");
+    var cost = sumOf(rows, "_cost"), pnl = sumOf(rows, "unrealized_pnl");
     var pnlPct = cost != null && Math.abs(cost) > 1e-9 && pnl != null ? pnl / Math.abs(cost) : null;
-    return {
-      symbol: "合计",
-      display_name: "",
-      qty: sumOf(rows, "qty"),
-      cost_amount: cost,
-      market_value: sumOf(rows, "market_value"),
-      unrealized_pnl: pnl,
-      unrealized_pnl_pct: pnlPct,
-      daily_pnl: sumOf(rows, "daily_pnl"),
-      weight_pct: sumOf(rows, "weight_pct"),
-      _portDelta: sumOf(rows, "_portDelta"),
-      avg_cost: null,
-      market_price: null,
-      sec_type: "STK",
-      is_total: true
-    };
+    return { symbol: "合计", display_name: "", qty: sumOf(rows, "qty"), cost_amount: cost, market_value: sumOf(rows, "market_value"), unrealized_pnl: pnl, unrealized_pnl_pct: pnlPct, daily_pnl: sumOf(rows, "daily_pnl"), weight_pct: sumOf(rows, "weight_pct"), _portDelta: sumOf(rows, "_portDelta"), avg_cost: null, market_price: null, sec_type: "STK", is_total: true };
   }
 
   function orderActions(row) {
@@ -936,24 +887,14 @@
         k: "mult", t: "乘数", group: "期权与衍生品", w: 70, defaultHidden: true,
         sort: function (row) { return isOption(row) && row.multiplier != null ? Number(row.multiplier) : null; },
         html: function (row) { return isOption(row) && row.multiplier != null ? esc(String(row.multiplier)) : MISSING; }
-      },
-      makeSharedCol("vol", "成交量", 100, { absSort: 1 }),
-      makeSharedCol("turn", "换手率", 96),
-      makeSharedCol("vr", "量比", 84),
-      makeSharedCol("open", "今开", 96),
-      makeSharedCol("prev", "昨收", 96),
-      makeSharedCol("pre", "盘前价", 96),
-      makeSharedCol("prePct", "盘前涨跌幅", 112, { absSort: 1 }),
-      makeSharedCol("post", "盘后价", 96),
-      makeSharedCol("postPct", "盘后涨跌幅", 112, { absSort: 1 }),
-      makeSharedCol("night", "夜盘价", 96),
-      makeSharedCol("nightPct", "夜盘涨跌幅", 112, { absSort: 1 }),
-      makeSharedCol("cap", "总市值", 112, { absSort: 1 }),
-      makeSharedCol("pe", "市盈率 TTM", 110),
-      makeSharedCol("iv", "期权IV", 88),
-      makeSharedCol("iv_rank", "IV Rank", 88),
-      makeSharedCol("adr20", "20日ADR%", 96)
-    ];
+      }
+    ].concat(wb() && wb().buildPositionSharedCols ? wb().buildPositionSharedCols({ quoteOf: quoteOf, isOption: isOption }) : [
+      makeSharedCol("vol", "成交量", 100, { absSort: 1 }), makeSharedCol("turn", "换手率", 96), makeSharedCol("vr", "量比", 84),
+      makeSharedCol("open", "今开", 96), makeSharedCol("prev", "昨收", 96), makeSharedCol("pre", "盘前价", 96),
+      makeSharedCol("prePct", "盘前涨跌幅", 112, { absSort: 1 }), makeSharedCol("post", "盘后价", 96), makeSharedCol("postPct", "盘后涨跌幅", 112, { absSort: 1 }),
+      makeSharedCol("night", "夜盘价", 96), makeSharedCol("nightPct", "夜盘涨跌幅", 112, { absSort: 1 }), makeSharedCol("cap", "总市值", 112, { absSort: 1 }),
+      makeSharedCol("pe", "市盈率 TTM", 110), makeSharedCol("iv", "期权IV", 88), makeSharedCol("iv_rank", "IV Rank", 88), makeSharedCol("adr20", "20日ADR%", 96)
+    ]);
   }
 
   function rowKeyOf(row) {
@@ -1197,51 +1138,20 @@
   }
 
   function groupedRows(rows) {
-    var bySym = {};
-    var order = [];
+    var bySym = {}, order = [], out = [];
     rows.forEach(function (row) {
       var sym = cleanSymbol(row.symbol) || String(row.symbol || "");
       if (!bySym[sym]) { bySym[sym] = []; order.push(sym); }
       bySym[sym].push(row);
     });
-    var groups = order.map(function (sym) {
+    order.forEach(function (sym) {
       var list = bySym[sym];
-      if (list.length === 1) return { single: true, row: list[0] };
-      var cost = sumOf(list, "_cost");
-      var pnl = sumOf(list, "unrealized_pnl");
+      if (list.length === 1) { out.push(list[0]); return; }
+      var cost = sumOf(list, "_cost"), pnl = sumOf(list, "unrealized_pnl");
       var pnlPct = cost != null && Math.abs(cost) > 1e-9 && pnl != null ? pnl / Math.abs(cost) : null;
       var stk = list.filter(function (r) { return !isOption(r); })[0] || list[0];
-      return {
-        single: false,
-        parent: {
-          symbol: sym,
-          display_name: stk.display_name || stk.name_zh || sym,
-          cost_amount: cost,
-          market_value: sumOf(list, "market_value"),
-          unrealized_pnl: pnl,
-          unrealized_pnl_pct: pnlPct,
-          daily_pnl: sumOf(list, "daily_pnl"),
-          weight_pct: sumOf(list, "weight_pct"),
-          _portDelta: sumOf(list, "_portDelta"),
-          sec_type: "STK",
-          _isGroup: true,
-          _count: list.length
-        },
-        children: list
-      };
-    });
-    var out = [];
-    groups.forEach(function (g) {
-      if (g.single) {
-        out.push(g.row);
-        return;
-      }
-      out.push(g.parent);
-      if (!collapsedGroups[g.parent.symbol]) {
-        g.children.forEach(function (child) {
-          out.push(Object.assign({ _isChild: true }, child));
-        });
-      }
+      out.push({ symbol: sym, display_name: stk.display_name || stk.name_zh || sym, cost_amount: cost, market_value: sumOf(list, "market_value"), unrealized_pnl: pnl, unrealized_pnl_pct: pnlPct, daily_pnl: sumOf(list, "daily_pnl"), weight_pct: sumOf(list, "weight_pct"), _portDelta: sumOf(list, "_portDelta"), sec_type: "STK", _isGroup: true, _count: list.length });
+      if (!collapsedGroups[sym]) list.forEach(function (child) { out.push(Object.assign({ _isChild: true }, child)); });
     });
     return out;
   }
@@ -1254,12 +1164,18 @@
   function syncToolbar() {
     var colsBtn = $("books-cols");
     var csvBtn = $("books-csv");
+    var gridBtn = $("books-grid-btn");
     var sideBtn = $("books-side-btn");
     var configurableCols = openId === "positions" || (openId === "orders" && ordMode === "active");
     var exportable = openId === "positions" || (openId === "orders" && ordMode !== "archive");
     var hasDrawer = openId === "positions" || openId === "orders";
     if (colsBtn) colsBtn.hidden = !configurableCols;
     if (csvBtn) csvBtn.hidden = !exportable;
+    if (gridBtn) {
+      var gridEnabled = openId === "positions" && (!(wb() && wb().PAGE_CONFIGS && wb().PAGE_CONFIGS.positions) || wb().PAGE_CONFIGS.positions.features.multiChart !== false);
+      gridBtn.hidden = !gridEnabled;
+      if (gridBtn.classList && gridBtn.classList.toggle) gridBtn.classList.toggle("on", gridEnabled && !!(posGrid && posGrid.isGridOn()));
+    }
     if (sideBtn) {
       sideBtn.hidden = !hasDrawer;
       if (sideBtn.classList && sideBtn.classList.add && sideBtn.classList.remove) {
@@ -1448,6 +1364,7 @@
     if (tb && tb.querySelectorAll) tb.querySelectorAll("tr[data-symbol]").forEach(function (tr) {
       if (tr.classList) tr.classList.toggle("sel", !!sym && !tr.classList.contains("tot") && cleanSymbol(tr.getAttribute("data-symbol")) === sym);
     });
+    if (posGrid) posGrid.paintSelection(sym);
   }
 
   function buildPositionSeed(clean) {
@@ -1495,9 +1412,15 @@
     var first = list.filter(function (r) { return r && !r.is_total && cleanSymbol(r.symbol); })[0];
     if (first) openBooksDetail(first.symbol, { symbol: cleanSymbol(first.symbol), name: first.display_name || first.name_zh || first.symbol });
   }
-  function dismissBooksDetail() { posDetailUserClosed = true; closeBooksDetail(); }
+  function dismissBooksDetail() {
+    if (posGrid && posGrid.isGridOn()) posGrid.setGridSideOpen(false);
+    else posDetailUserClosed = true;
+    closeBooksDetail();
+  }
   function autoOpenBooksDetailIfNeeded() {
-    if (openId === "positions" && !posDetailOpen && !posDetailUserClosed) openFirstBooksDetail();
+    if (openId !== "positions" || posDetailOpen) return;
+    if (posGrid && posGrid.isGridOn()) { if (posGrid.isGridSideOpen()) openFirstBooksDetail(); return; }
+    if (!posDetailUserClosed) openFirstBooksDetail();
   }
 
   function closeBooksDetail() {
@@ -1517,12 +1440,15 @@
     if (split) split.hidden = true;
     syncToolbar();
     paintBooksSelection("");
+    if (posGrid && posGrid.isGridOn()) posGrid.scheduleResize();
   }
 
   function toggleBooksDetail() {
     if (posDetailOpen) { dismissBooksDetail(); return; }
-    posDetailUserClosed = false;
+    if (posGrid && posGrid.isGridOn()) posGrid.setGridSideOpen(true);
+    else posDetailUserClosed = false;
     openFirstBooksDetail();
+    if (posGrid && posGrid.isGridOn()) posGrid.scheduleResize();
   }
 
   function setDrawer(on) {
@@ -1619,6 +1545,7 @@
     renderTabs();
     renderHead();
     renderBody();
+    if (posGrid) posGrid.render();
     syncLines();
   }
 
@@ -1645,69 +1572,32 @@
   }
 
   function buildRowSpec(row, action) {
-    var sym = cleanSymbol(row.symbol);
-    var opt = isOption(row);
-    var mult = opt ? Number(row.multiplier || 100) : 1;
-    var rawAvg = Number(row.avg_cost || 0);
-    var avg = opt && mult > 0 ? rawAvg / mult : rawAvg;
-    var exp = String(row.expiry || "").replace(/-/g, "");
-    var st = Number(row.strike || 0);
-    var rt = String(row.right || "").toUpperCase().slice(0, 1);
-    return {
-      symbol: sym,
-      secType: opt ? "OPT" : "STK",
-      conId: Number(row.con_id || 0),
-      marketPrice: Number(row.mark_price || row.last || 0),
-      expiry: opt ? exp : "",
-      strike: opt ? st : 0,
-      right: opt ? rt : "",
-      action: action || "",
-      position: {
-        qty: Number(row.qty || 0),
-        avg: avg,
-        pnl: Number(row.unrealized_pnl || 0),
-        sec_type: opt ? "OPT" : "STK",
-        multiplier: mult,
-        expiry: opt ? exp : "",
-        strike: opt ? st : 0,
-        right: opt ? rt : ""
-      }
-    };
+    if (wb() && wb().buildPositionTicketSpec) return wb().buildPositionTicketSpec(row, action);
+    var sym = cleanSymbol(row.symbol), opt = isOption(row), mult = opt ? Number(row.multiplier || 100) : 1;
+    var rawAvg = Number(row.avg_cost || 0), avg = opt && mult > 0 ? rawAvg / mult : rawAvg;
+    var exp = String(row.expiry || "").replace(/-/g, ""), st = Number(row.strike || 0), rt = String(row.right || "").toUpperCase().slice(0, 1);
+    return { symbol: sym, secType: opt ? "OPT" : "STK", conId: Number(row.con_id || 0), marketPrice: Number(row.mark_price || row.last || 0), expiry: opt ? exp : "", strike: opt ? st : 0, right: opt ? rt : "", action: action || "", position: { qty: Number(row.qty || 0), avg: avg, pnl: Number(row.unrealized_pnl || 0), sec_type: opt ? "OPT" : "STK", multiplier: mult, expiry: opt ? exp : "", strike: opt ? st : 0, right: opt ? rt : "" } };
   }
 
   function openRowTicket(row, action) {
     if (!row) return;
     var sym = cleanSymbol(row.symbol);
     if (!sym) return;
-    var spec = action === "opt"
-      ? { symbol: sym, secType: "OPT", action: "buy" }
-      : buildRowSpec(row, action || "buy");
-    if (window.OrderHub && OrderHub.openGlobalDrawer) {
-      OrderHub.openGlobalDrawer(spec);
-    }
+    var spec = action === "opt" ? { symbol: sym, secType: "OPT", action: "buy" } : buildRowSpec(row, action || "buy");
+    if (spec && window.OrderHub && OrderHub.openGlobalDrawer) OrderHub.openGlobalDrawer(spec);
   }
 
   function openTicketPreset(preset) {
-    var p = preset || {};
-    var sym = cleanSymbol(p.symbol);
+    var p = preset || {}, sym = cleanSymbol(p.symbol);
     if (!sym) return;
-    var found = positions().filter(function (r) {
+    var wantOpt = String(p.secType || "").toUpperCase() === "OPT";
+    var found = (wb() && wb().findPositionForPreset) ? wb().findPositionForPreset(p, positions()) : (positions() || []).filter(function (r) {
       if (!r || cleanSymbol(r.symbol) !== sym) return false;
-      if (String(p.secType || "").toUpperCase() === "OPT") {
-        return isOption(r)
-          && String(r.expiry || "").replace(/-/g, "") === String(p.expiry || "").replace(/-/g, "")
-          && Math.abs(Number(r.strike || 0) - Number(p.strike || 0)) < 1e-4
-          && String(r.right || "").toUpperCase().slice(0, 1) === String(p.right || "").toUpperCase().slice(0, 1);
-      }
+      if (wantOpt) return isOption(r) && String(r.expiry || "").replace(/-/g, "") === String(p.expiry || "").replace(/-/g, "") && Math.abs(Number(r.strike || 0) - Number(p.strike || 0)) < 1e-4 && String(r.right || "").toUpperCase().slice(0, 1) === String(p.right || "").toUpperCase().slice(0, 1);
       return !isOption(r);
     })[0];
-    if (found) {
-      openRowTicket(found, p.mode || p.action || p.side || "buy");
-      return;
-    }
-    if (window.OrderHub && OrderHub.openGlobalDrawer) {
-      OrderHub.openGlobalDrawer(p);
-    }
+    if (found) { openRowTicket(found, p.mode || p.action || p.side || "buy"); return; }
+    if (window.OrderHub && OrderHub.openGlobalDrawer) OrderHub.openGlobalDrawer(p);
   }
 
   function open(id) {
@@ -1726,9 +1616,11 @@
     var lc = lifecycle();
     if (lc) {
       var sc = lc.openView(SCOPES[id]);
+      activeScope = sc;
       ctrl = window.AbortController ? new AbortController() : null;
       activeCtrl = ctrl;
       sc.track(function () {
+        if (activeScope === sc) activeScope = null;
         if (ctrl) ctrl.abort();
         if (activeCtrl === ctrl) activeCtrl = null;
         if (!keepLines) releaseQuotes();
@@ -1753,6 +1645,8 @@
     var id = openId;
     openId = "";
     activeCtrl = null;
+    activeScope = null;
+    if (posGrid) { posGrid.clearTimer(); posGrid.setGridSideOpen(false); posGrid.render(); }
     var vb = $("vBooks");
     if (vb && vb.removeAttribute) vb.removeAttribute("data-book");
     var topSlot = $("books-top-slot");
@@ -1798,6 +1692,7 @@
     if (!(openId === "orders" && ordMode === "archive")) {
       renderBody();
     }
+    if (openId === "positions" && posGrid && posGrid.isGridOn()) posGrid.render({ ifChanged: true });
     if (openId === "positions") autoOpenBooksDetailIfNeeded();
     syncLines();
   }
@@ -1815,12 +1710,14 @@
         var next = Math.max(380, Math.min(720, Math.round(startW + (startX - ev.clientX))));
         booksSideW = next;
         if (side.style) side.style.width = next + "px";
+        if (posGrid && posGrid.isGridOn()) posGrid.scheduleResize();
       }
       function onUp() {
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
         try { localStorage.setItem("desk.booksDetailW", String(booksSideW)); } catch (err) {}
+        if (posGrid && posGrid.isGridOn()) posGrid.scheduleResize();
       }
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
@@ -1950,7 +1847,9 @@
       var btn = event.target.closest("[data-seg]");
       if (!btn) return;
       var mode = btn.getAttribute("data-seg");
-      try { localStorage.setItem("ibkr-list-seg:positions", mode === "stock" || mode === "option" ? mode : "all"); } catch (err) {}
+      var nextSeg = mode === "stock" || mode === "option" ? mode : "all";
+      try { localStorage.setItem("ibkr-list-seg:positions", nextSeg); } catch (err) {}
+      if (posGrid) posGrid.onSegmentChanged(nextSeg);
       render();
     });
 
@@ -1958,6 +1857,7 @@
     if (box) box.addEventListener("input", function () {
       query = box.value || "";
       renderBody();
+      if (openId === "positions" && posGrid && posGrid.isGridOn()) posGrid.render({ ifChanged: true });
       syncLines();
     });
 
@@ -2077,6 +1977,44 @@
       });
     }
 
+    if (wb() && wb().createPositionsGridController) {
+      posGrid = wb().createPositionsGridController({
+        getOpenId: function () { return openId; },
+        getSegment: segment,
+        setSegment: function (mode) { try { localStorage.setItem("ibkr-list-seg:positions", mode === "stock" || mode === "option" ? mode : "all"); } catch (err) {} },
+        getSortedRowsForSegment: function (segMode) {
+          var hideLocked = posTableState().hide_locked !== false;
+          var q = query.trim().toUpperCase();
+          var list = (positions() || []).filter(function (row) {
+            if (!row || row.is_total) return false;
+            if (hideLocked && isLockedStock(row)) return false;
+            if (segMode === "stock" && isOption(row)) return false;
+            if (segMode === "option" && !isOption(row)) return false;
+            if (!q) return true;
+            return [row.symbol, row.display_name, row.name_zh, row.local_symbol, optionName(row)].join(" ").toUpperCase().indexOf(q) >= 0;
+          });
+          return sorted(list);
+        },
+        getLiveQuotes: function () { return live; },
+        getSelectedSymbol: function () { return posDetailSym || ""; },
+        getActiveScope: function () { return activeScope; },
+        openDetail: openBooksDetail,
+        previewDetailIfOpen: function (sym, info) {
+          if (posDetailOpen && posDetailSym !== sym && window.DeskPanel && DeskPanel.previewSharedDetail) {
+            posDetailSym = sym;
+            DeskPanel.previewSharedDetail(sym, info, buildPositionSeed(sym));
+          }
+        },
+        closeDetailSilently: function () { if (posDetailOpen) closeBooksDetail(); },
+        restoreDetailIfAllowed: function () { if (!posDetailUserClosed && !posDetailOpen) openFirstBooksDetail(); },
+        syncToolbar: syncToolbar,
+        renderTabs: renderTabs,
+        renderBody: renderBody,
+        syncLines: syncLines
+      });
+      posGrid.bindEvents();
+    }
+
     bindSplitResize();
   }
 
@@ -2118,6 +2056,11 @@
     },
     collapseSideForNarrow: function () { if (posDetailOpen) closeBooksDetail(); },
     syncLines: syncLines,
+    isGridOn: function () { return !!(posGrid && posGrid.isGridOn()); },
+    toggleGridMode: function () { if (posGrid) posGrid.toggleMode(); },
+    resizeGridCharts: function () { if (posGrid) posGrid.resizeCharts(); },
+    syncProfile: function () { if (openId === "positions") { if (posGrid) posGrid.resetFp(); render(); } },
+    pageConfig: (wb() && wb().PAGE_CONFIGS) ? wb().PAGE_CONFIGS.positions : null,
     posSchema: POS_SCHEMA,
     ordSchema: ORD_SCHEMA
   };

@@ -997,9 +997,8 @@
 
   function redrawAllGridCharts() {
     if (typeof document === "undefined" || !document.querySelectorAll) return;
-    document.querySelectorAll("#grid .gch").forEach(function (gEl) {
-      if (gEl && gEl._fullBars && gEl._fullBars.length) redrawZoomedChart(gEl);
-    });
+    var nodes = (gridChromeCtx && gridChromeCtx.gridEl && gridChromeCtx.gridEl.querySelectorAll) ? gridChromeCtx.gridEl.querySelectorAll(".gch") : null;
+    (nodes && nodes.length ? nodes : document.querySelectorAll("#grid .gch")).forEach(function (gEl) { if (gEl && gEl._fullBars && gEl._fullBars.length) redrawZoomedChart(gEl); });
   }
 
   function etTradeDateFromSec(sec) {
@@ -1028,7 +1027,7 @@
     return true;
   }
   function redrawGridChart(sym, force, q, sess) {
-    var el = document.getElementById("gch-" + sym);
+    var el = ((gridChromeCtx && gridChromeCtx.gridEl && gridChromeCtx.gridEl.querySelector) ? gridChromeCtx.gridEl.querySelector('.gc[data-symbol="' + sym + '"] .gch') : null) || (typeof document !== "undefined" && document.querySelector && document.querySelector('.desk-view.on .gridview.on .gc[data-symbol="' + sym + '"] .gch')) || document.getElementById("gch-" + sym);
     if (!el || !el._bars || !window.StockDetail || !StockDetail.chartSvg) return false;
     var mutated = false;
     if (q && el._fullBars && el._fullBars.length) {
@@ -1962,7 +1961,7 @@
     var view = (el && el._view) || (chromeCtx && chromeCtx.period) || CFG.getPeriod() || "day";
     var isDaily = !!DAILY_VIEWS[view];
     syncCtoolsBar($("s-ctools"), view, true);
-    syncCtoolsBar($("g-ctools"), (gridChromeCtx && gridChromeCtx.period) || CFG.getPeriod() || view, false);
+    syncCtoolsBar((gridChromeCtx && gridChromeCtx.ctoolsEl) || $("g-ctools"), (gridChromeCtx && gridChromeCtx.period) || CFG.getPeriod() || view, false);
     var periods = $("s-periods");
     var resetBtn = periods && periods.querySelector ? periods.querySelector('[data-zoom="reset"]') : null;
     if (resetBtn) {
@@ -2044,7 +2043,7 @@
     var ctBtn = t && t.closest ? t.closest("[data-ct]") : null;
     if (!ctBtn || ctBtn.disabled) return;
     var act = ctBtn.getAttribute("data-ct");
-    var fromGrid = !!(ctBtn.closest && ctBtn.closest("#g-ctools"));
+    var fromGrid = !!(ctBtn.closest && ctBtn.closest(".gbar .ctools, #g-ctools, #bg-ctools"));
     var view = fromGrid ? ((gridChromeCtx && gridChromeCtx.period) || CFG.getPeriod() || "intraday") : ((chartEl && chartEl._view) || (chromeCtx && chromeCtx.period) || CFG.getPeriod() || "intraday");
     var isLine = view === "intraday" || view === "d5";
     if (act === "ind-menu") {

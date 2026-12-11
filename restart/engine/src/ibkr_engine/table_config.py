@@ -25,6 +25,50 @@ PINNED_COLS: dict[str, tuple[str, ...]] = {
     "ledger_attr": ("symbol",),
 }
 
+# 持仓与选股共用同一套「列表 + 多图宫格 + 右侧共享详情」工作台，仅通过声明式页面配置区分字段与特性。
+DESK_WORKBENCH_PROFILES: dict[str, dict[str, Any]] = {
+    "positions": {
+        "page_id": "positions",
+        "title": "持仓",
+        "code_col": "symbol",
+        "default_columns": (
+            "symbol",
+            "name",
+            "qty",
+            "avg",
+            "last",
+            "chg",
+            "pct",
+            "mv",
+            "pnl",
+            "pnlPct",
+            "day",
+            "weight",
+            "protect",
+        ),
+        "multi_chart": True,
+        "right_detail": True,
+        "overview": True,
+        "total_row": True,
+        "group_by_underlying": True,
+        "screener_entry": False,
+        "trailing_act": "positions",
+    },
+    "picks": {
+        "page_id": "picks",
+        "title": "选股",
+        "code_col": "code",
+        "default_columns": ("code", "name", "last", "pct", "chg", "vol", "cap"),
+        "multi_chart": True,
+        "right_detail": True,
+        "overview": False,
+        "total_row": False,
+        "group_by_underlying": False,
+        "screener_entry": True,
+        "trailing_act": "picks",
+    },
+}
+
 
 def desk_tables_path(data_dir: Path) -> Path:
     return Path(data_dir) / FILE_NAME

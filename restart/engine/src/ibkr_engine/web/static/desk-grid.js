@@ -48,30 +48,67 @@
     return '<span class="lg">' + esc(sym ? sym.slice(0, 1) : "?") + "</span>";
   }
 
+  var DEFAULT_DOM = {
+    gridId: "grid",
+    gridViewId: "gridview",
+    tableWrapId: "desk-tablewrap",
+    gridBtnId: "btn-grid",
+    gridLayId: "g-lay",
+    gridSrcId: "g-src",
+    gridPeriodsId: "g-periods",
+    gridCtoolsId: "g-ctools",
+    gridPageId: "g-page",
+    gridPrevId: "g-prev",
+    gridNextId: "g-next",
+    chartCellPrefix: "gch-"
+  };
+  var DEFAULT_STORAGE = {
+    viewMode: "desk.view",
+    gridLay: "desk.gLay",
+    gridCells: "desk.gCells",
+    gridSrc: "desk.gSrc"
+  };
+
+  function domOf(ctx) { return (ctx && ctx.dom) || DEFAULT_DOM; }
+  function storageOf(ctx) { return (ctx && ctx.storage) || DEFAULT_STORAGE; }
+
+  function stopGridCharts(host) {
+    if (!host || !host.querySelectorAll || !window.DeskChart || !DeskChart.stopChartRequest) return;
+    host.querySelectorAll(".gch").forEach(function (node) { DeskChart.stopChartRequest(node); });
+  }
+
   function renderGrid(ctx) {
-    var host = $("grid");
-    var view = $("gridview");
-    var table = $("desk-tablewrap");
+    var d = domOf(ctx);
+    var stKeys = storageOf(ctx);
+    var host = $(d.gridId);
+    var view = $(d.gridViewId);
+    var table = $(d.tableWrapId);
     if (!host || !view) return;
-    var gridOn = ctx.getGridOn();
+    var forceOff = !!(ctx && ctx.forceOff);
+    var gridOn = !forceOff && !!ctx.getGridOn();
     view.classList.toggle("on", gridOn);
-    var gridBtn = $("btn-grid");
+    var gridBtn = $(d.gridBtnId);
     if (gridBtn) gridBtn.classList.toggle("on", gridOn);
     if (table) table.classList.toggle("off", gridOn);
-    if (!gridOn) { host.innerHTML = ""; return; }
+    if (!gridOn) {
+      stopGridCharts(host);
+      host.innerHTML = "";
+      if (!forceOff && ctx.saveJSON) ctx.saveJSON(stKeys.viewMode, "list");
+      return;
+    }
     var gridLay = ctx.getGridLay();
     var n = [1, 2, 4, 6, 9].indexOf(gridLay) >= 0 ? gridLay : 9;
-    var layBtn = $("g-lay");
+    var layBtn = $(d.gridLayId);
     if (layBtn) layBtn.textContent = String(n);
     var dims = { 1: [1, 1], 2: [1, 2], 4: [2, 2], 6: [2, 3], 9: [3, 3] }[n];
     host.style.setProperty("--grows", dims[0]);
     host.style.setProperty("--gcols", dims[1]);
     var pageInfo = ctx.gridPageList();
     var list = pageInfo.list;
-    var srcBtn = $("g-src");
+    var srcBtn = $(d.gridSrcId);
     var srcName = ctx.gridSourceName();
-    if (srcBtn) srcBtn.textContent = srcName === "custom" ? "自定义" : srcName;
-    var periods = $("g-periods");
+    if (srcBtn) srcBtn.textContent = ctx.gridSourceLabel ? ctx.gridSourceLabel(srcName) : (srcName === "custom" ? "自定义" : srcName);
+    var periods = $(d.gridPeriodsId);
     var gridPeriod = ctx.getGridPeriod();
     var cfg = chartCfg();
     if (periods) {
@@ -86,29 +123,32 @@
     }
     if (window.DeskChart && DeskChart.mountGridChartChrome) {
       DeskChart.mountGridChartChrome({
+        gridEl: host,
         periodsEl: periods,
-        ctoolsEl: $("g-ctools"),
+        ctoolsEl: $(d.gridCtoolsId),
         period: gridPeriod,
         scope: ctx.getListScope(),
         onReloadGrid: function () { renderGrid(ctx); }
       });
     }
-    var page = $("g-page");
+    var page = $(d.gridPageId);
     var custom = srcName === "custom";
     if (page) page.textContent = (ctx.getGridPage() + 1) + "/" + pageInfo.pages;
-    ["g-prev", "g-next", "g-page"].forEach(function (id) { var node = $(id); if (node) node.hidden = custom; });
+    [d.gridPrevId, d.gridNextId, d.gridPageId].forEach(function (id) { var node = $(id); if (node) node.hidden = custom; });
     var quotes = ctx.quotes || {};
     var selected = ctx.getSelected();
+    var pfx = d.chartCellPrefix || "gch-";
+    stopGridCharts(host);
     host.innerHTML = list.map(function (row, index) {
       var q = quotes[row.symbol] || {};
       var tone = ctx.priceTone(q);
       return '<div class="gc' + (row.symbol === selected ? " sel" : "") + '" data-symbol="' + esc(row.symbol) + '" data-i="' + index +
         '"><div class="gh">' + logoHtml(row) + '<b data-pick="' + index + '">' + esc(row.name || row.symbol) + '</b><span class="num ' + tone + '" data-gp>' +
-        esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2) + " (" + ctx.fmtPct(q.pct) + ")") + '</span></div><div class="gch" id="gch-' + esc(row.symbol) + '"></div></div>';
+        esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2) + " (" + ctx.fmtPct(q.pct) + ")") + '</span></div><div class="gch" id="' + pfx + esc(row.symbol) + '"></div></div>';
     }).join("");
     var listScope = ctx.getListScope();
-    if (listScope) list.forEach(function (row) { ctx.loadChart(row.symbol, gridPeriod, $("gch-" + row.symbol), listScope); });
-    ctx.saveJSON("desk.view", gridOn ? "grid" : "list");
+    if (listScope) list.forEach(function (row) { ctx.loadChart(row.symbol, gridPeriod, $(pfx + row.symbol), listScope); });
+    if (ctx.saveJSON) ctx.saveJSON(stKeys.viewMode, "grid");
   }
 
   function renderScreener(ctx, opts) {
@@ -449,14 +489,15 @@
       }
       drag.ghost.style.transform = "translate(" + (event.clientX + 10) + "px," + (event.clientY + 8) + "px)";
       var el = document.elementFromPoint(event.clientX, event.clientY);
-      var target = el && el.closest ? el.closest("#grid .gc") : null;
-      document.querySelectorAll("#grid .gdrop").forEach(function (node) { node.classList.remove("gdrop"); });
+      var cand = el && el.closest ? el.closest(".gc") : null;
+      var target = cand && (!grid.contains || grid.contains(cand)) ? cand : null;
+      grid.querySelectorAll(".gdrop").forEach(function (node) { node.classList.remove("gdrop"); });
       if (target && target !== drag.cell) target.classList.add("gdrop");
       drag.to = target ? Number(target.getAttribute("data-i")) : -1;
     });
     window.addEventListener("pointerup", function () {
       if (drag && drag.ghost) drag.ghost.remove();
-      document.querySelectorAll("#grid .gdrag, #grid .gdrop").forEach(function (node) { node.classList.remove("gdrag"); node.classList.remove("gdrop"); });
+      grid.querySelectorAll(".gdrag, .gdrop").forEach(function (node) { node.classList.remove("gdrag"); node.classList.remove("gdrop"); });
       if (!drag || !drag.on || drag.to < 0 || drag.to === drag.i) { drag = null; return; }
       ctx.swapGridCells(drag.i, drag.to);
       drag = null;
@@ -725,11 +766,19 @@
     });
   }
 
+  function gridSourceItems(st) {
+    if (st && typeof st.getGridSources === "function") return st.getGridSources() || [];
+    var groups = (st && st.getBoot && st.getBoot().groups) || [];
+    return ["custom"].concat(["全部"].concat(groups).concat(["关注"])).map(function (name) {
+      return { id: name, label: name === "custom" ? "自定义" : name };
+    });
+  }
+
   function gridSourceName(st) {
     var src = st.getGridSrc();
     if (src === "custom") return "custom";
-    var groups = (st.getBoot && st.getBoot().groups) || [];
-    if (src && (["全部", "关注"].indexOf(src) >= 0 || groups.indexOf(src) >= 0)) return src;
+    var items = gridSourceItems(st);
+    if (src && items.some(function (it) { return it.id === src; })) return src;
     return st.getGroup();
   }
 
@@ -737,17 +786,20 @@
     var src = gridSourceName(st);
     var rows = st.getRows() || [];
     if (src === "custom") {
-      var cells = (st.getGridCells() || []).filter(function (sym) { return rows.some(function (row) { return row.symbol === sym; }); });
+      var cells = (st.getGridCells() || []).filter(function (sym) {
+        return !!sym && (st.allowExternalCustom || rows.some(function (row) { return row.symbol === sym; }));
+      });
       var seen = {};
       cells.forEach(function (sym) { seen[sym] = 1; });
       st.visibleRows().concat(rows).forEach(function (row) {
         if (cells.length >= 9) return;
-        if (!seen[row.symbol]) { cells.push(row.symbol); seen[row.symbol] = 1; }
+        if (row && row.symbol && !seen[row.symbol]) { cells.push(row.symbol); seen[row.symbol] = 1; }
       });
       return cells.slice(0, st.getGridLay()).map(function (sym) {
-        return rows.filter(function (row) { return row.symbol === sym; })[0];
+        return rows.filter(function (row) { return row.symbol === sym; })[0] || (st.lookupRow && st.lookupRow(sym)) || { symbol: sym, name: sym };
       }).filter(Boolean);
     }
+    if (typeof st.rowsForSource === "function") return st.rowsForSource(src) || [];
     var saved = st.getGroup();
     if (src !== saved) st.setGroup(src);
     var list = st.visibleRows();
@@ -768,24 +820,29 @@
 
   function toCustomGrid(st) {
     if (gridSourceName(st) === "custom") return;
+    var stKeys = storageOf(st);
     var page = gridPageList(st);
     var cur = page.list.map(function (row) { return row.symbol; });
     var rest = (st.getGridCells() || []).filter(function (sym) { return cur.indexOf(sym) < 0; });
     var nextCells = cur.concat(rest).slice(0, 9);
     st.setGridCells(nextCells);
     st.setGridSrc("custom");
-    st.saveJSON("desk.gCells", nextCells);
-    st.saveJSON("desk.gSrc", "custom");
+    st.saveJSON(stKeys.gridCells, nextCells);
+    st.saveJSON(stKeys.gridSrc, "custom");
   }
 
   function replaceGridCell(index, sym, st) {
+    var stKeys = storageOf(st);
     toCustomGrid(st);
+    var curVis = gridPageList(st).list.map(function (row) { return row && row.symbol; }).filter(Boolean);
     var cells = (st.getGridCells() || []).slice();
+    curVis.forEach(function (s, i) { if (!cells[i]) cells[i] = s; });
     var found = cells.indexOf(sym);
     if (found >= 0 && found !== index) cells[found] = cells[index];
     cells[index] = sym;
+    cells = cells.filter(Boolean);
     st.setGridCells(cells);
-    st.saveJSON("desk.gCells", cells);
+    st.saveJSON(stKeys.gridCells, cells);
     st.renderGrid();
   }
 
@@ -795,12 +852,22 @@
       menu = document.createElement("div"); menu.id = "g-menu"; menu.className = "pop gmenu"; document.body.appendChild(menu);
     }
     var src = gridSourceName(st);
-    var groups = (st.getBoot && st.getBoot().groups) || [];
-    var names = ["custom"].concat(["全部"].concat(groups).concat(["关注"]));
-    menu.innerHTML = names.map(function (name) {
-      var label = name === "custom" ? "自定义" : name;
-      var on = (name === "custom" && src === "custom") || name === src;
-      return '<button type="button" data-src="' + esc(name) + '"' + (on ? ' class="on"' : "") + ">" + esc(label) + "</button>";
+    var items = gridSourceItems(st);
+    menu._onPickSrc = (st && typeof st.onSelectGridSource === "function") ? st.onSelectGridSource : null;
+    if (!menu._deskGridBound) {
+      menu._deskGridBound = true;
+      menu.addEventListener("click", function (event) {
+        var btn = event.target && event.target.closest ? event.target.closest("[data-src]") : null;
+        if (!btn || typeof menu._onPickSrc !== "function") return;
+        event.stopPropagation();
+        var val = btn.getAttribute("data-src");
+        menu.classList.remove("on");
+        menu._onPickSrc(val);
+      });
+    }
+    menu.innerHTML = items.map(function (item) {
+      var on = (item.id === "custom" && src === "custom") || item.id === src;
+      return '<button type="button" data-src="' + esc(item.id) + '"' + (on ? ' class="on"' : "") + ">" + esc(item.label) + "</button>";
     }).join("");
     menu.classList.add("on");
     var rect = gSrc.getBoundingClientRect();

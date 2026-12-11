@@ -296,6 +296,9 @@
     rawHidden.forEach(function (k) {
       if (known[k] && !pinned[k] && hidden.indexOf(k) < 0) hidden.push(k);
     });
+    if (!isEmptyUntouchedStd && Array.isArray(raw.order) && raw.order.length && Array.isArray(raw.hidden)) {
+      cols.forEach(function (c) { if (c.defaultHidden && !pinned[c.k] && raw.order.indexOf(c.k) < 0 && hidden.indexOf(c.k) < 0) hidden.push(c.k); });
+    }
     var widths = {};
     if (raw.widths && typeof raw.widths === "object") {
       Object.keys(raw.widths).forEach(function (k) {
@@ -345,6 +348,9 @@
         remoteLoading = false;
         if (!body || !body.ok || !body.tables) return;
         remoteLoaded = true;
+        if (body.profiles && window.DeskWorkbench && window.DeskWorkbench.applyRemoteProfiles) {
+          window.DeskWorkbench.applyRemoteProfiles(body.profiles, schemas, { rebuildDefault: function (pid) { if (!dirtyPages[pid] && (!body.tables[pid] || !isCustomized(body.tables[pid], pid)) && schemas && schemas[pid]) { stateCache[pid] = buildDefaultState(pid, schemas[pid]); emit(pid); } } });
+        }
         Object.keys(body.tables).forEach(function (pid) {
           if (dirtyPages[pid]) return;
           var remote = body.tables[pid];
