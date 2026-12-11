@@ -498,12 +498,42 @@
     }).join(""));
   }
 
+  var _clockTimer = 0;
+
+  function tickClocks() {
+    if (document.hidden) return;
+    var scope = document.getElementById("top-clocks") || document.getElementById("desk-status");
+    if (!scope || typeof scope.querySelector !== "function") return;
+    var etNode = scope.querySelector("[data-clock-et]");
+    var hkNode = scope.querySelector("[data-clock-hk]");
+    if (!etNode || !hkNode) return;
+    var now = new Date();
+    etNode.textContent = now.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false });
+    hkNode.textContent = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Hong_Kong", hour12: false });
+  }
+
   function renderStatus() {
     var bar = document.getElementById("desk-status");
     if (!bar) return;
     var now = new Date();
     var et = now.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false });
     var hk = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Hong_Kong", hour12: false });
+    if (!window.__DESK_TEST && !_clockTimer && typeof setInterval === "function") {
+      _clockTimer = setInterval(tickClocks, 1000);
+    }
+    var topClocks = document.getElementById("top-clocks");
+    if (topClocks) {
+      var topEt = typeof topClocks.querySelector === "function" ? topClocks.querySelector("[data-clock-et]") : null;
+      var topHk = typeof topClocks.querySelector === "function" ? topClocks.querySelector("[data-clock-hk]") : null;
+      if (topEt && topHk) {
+        topEt.textContent = et;
+        topHk.textContent = hk;
+      } else {
+        topClocks.innerHTML =
+          '<span class="tc-pill is-us" data-tip="美国东部时间 (ET)"><i class="tc-dot" aria-hidden="true"></i><span class="tc-k">美东</span><span class="tc-v" data-clock-et>' + et + "</span></span>" +
+          '<span class="tc-pill is-hk" data-tip="香港时间 (HKT)"><i class="tc-dot" aria-hidden="true"></i><span class="tc-k">香港</span><span class="tc-v" data-clock-hk>' + hk + "</span></span>";
+      }
+    }
     var on = bar.getAttribute("data-connected") === "1";
     var verDisp = bar.getAttribute("data-version-display") || "";
     if (!verDisp) {
@@ -520,23 +550,27 @@
     var acct = document.getElementById("card-account");
     var acctHead = document.getElementById("acct-head");
     if (acct && acctHead && acct.textContent) acctHead.textContent = acct.textContent.replace(/^账户\s*/, "");
-    var barSig = verDisp + "|" + updHtml + "|" + (on ? "1" : "0");
+    var barSig = verDisp + "|" + updHtml + "|" + (on ? "1" : "0") + "|" + (topClocks ? "top" : "bot");
     if (typeof bar.querySelector === "function" && bar._verSig === barSig) {
-      var etNode = bar.querySelector("[data-clock-et]");
-      var hkNode = bar.querySelector("[data-clock-hk]");
-      if (etNode && hkNode) {
-        etNode.textContent = et;
-        hkNode.textContent = hk;
-        return;
+      if (!topClocks) {
+        var etNode = bar.querySelector("[data-clock-et]");
+        var hkNode = bar.querySelector("[data-clock-hk]");
+        if (etNode && hkNode) {
+          etNode.textContent = et;
+          hkNode.textContent = hk;
+        }
       }
+      return;
     }
     bar._verSig = barSig;
     bar.innerHTML =
       verHtml +
       updHtml +
       '<span class="sp"></span>' +
-      '<span class="ix"><span class="k">美东</span><span data-clock-et>' + et + "</span></span>" +
-      '<span class="ix"><span class="k">香港</span><span data-clock-hk>' + hk + "</span></span>" +
+      (topClocks
+        ? ""
+        : '<span class="ix"><span class="k">美东</span><span data-clock-et>' + et + "</span></span>" +
+          '<span class="ix"><span class="k">香港</span><span data-clock-hk>' + hk + "</span></span>") +
       '<span class="dot' + (on ? "" : " off") + '"></span>';
   }
 

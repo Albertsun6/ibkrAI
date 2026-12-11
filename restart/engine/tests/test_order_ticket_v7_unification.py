@@ -123,6 +123,7 @@ def test_css_single_source_tokens_and_standalone_template():
 
     dash_html = (TEMPLATES / "dashboard.html").read_text(encoding="utf-8")
     assert '/static/order-ticket-v7.js' in dash_html
+    assert 'id="b-tabs"' not in dash_html and 'id="b-panel"' not in dash_html
 
 
 def test_context_embeds_symbol_open_orders_and_manual_cancel_flow(engine, fake):

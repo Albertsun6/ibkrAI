@@ -12,13 +12,14 @@
   }
 
   function clampDetailPaneW(desired, el, minLeft) {
-    var base = Math.max(260, Number(desired) || 440);
+    var minW = 380;
+    var base = Math.max(minW, Number(desired) || 440);
     if (!el) return base;
     var parent = el.parentElement || el.parentNode;
     var parentW = parent && parent.clientWidth ? parent.clientWidth : 0;
     if (parentW <= 0) return base;
-    var maxW = Math.max(260, parentW - (minLeft || 300));
-    return Math.max(260, Math.min(maxW, base));
+    var maxW = Math.max(minW, parentW - (minLeft || 300));
+    return Math.max(minW, Math.min(maxW, base));
   }
 
   function bindDetailGrip(grip, targetId, minLeft, defaultW, onChange, onCommit) {
@@ -107,7 +108,8 @@
     var base = profileFields(row, ctx.getMetrics());
     var cached = ctx.getStockDetails && ctx.getStockDetails()[sym];
     var now = Date.now();
-    if (cached && _stockFetchAt[sym] && (now - _stockFetchAt[sym]) < 90000) {
+    var hasSr = !!(cached && cached.analysis && cached.analysis.today_levels && Array.isArray(cached.analysis.today_levels.ladder) && cached.analysis.today_levels.ladder.length);
+    if (hasSr && _stockFetchAt[sym] && (now - _stockFetchAt[sym]) < 90000) {
       var cLines = ((cached.company || {}).rows || []).filter(function (r) { return r && r.label; });
       if (window.DeskLongbridge && DeskLongbridge.patchQuoteStream) {
         DeskLongbridge.patchQuoteStream(body, ctx.detailCtx(row), { slots: ["sr", "profile"], profileFields: mergeProfile(base, cLines) });
@@ -195,7 +197,18 @@
     var stockDetails = ctx.getStockDetails();
     var quotes = ctx.getQuotes();
     var metrics = ctx.getMetrics();
-    if (data.analysis || data.company || data.picks) stockDetails[sym] = data;
+    if (data.analysis || data.company || data.picks) {
+      var prevDet = stockDetails[sym];
+      var nextDet = Object.assign({}, prevDet || {}, data);
+      var prevTl = prevDet && prevDet.analysis && prevDet.analysis.today_levels;
+      var nextTl = data.analysis && data.analysis.today_levels;
+      var hasPrevLadder = !!(prevTl && Array.isArray(prevTl.ladder) && prevTl.ladder.length);
+      var hasNextLadder = !!(nextTl && Array.isArray(nextTl.ladder) && nextTl.ladder.length);
+      if (hasPrevLadder && !hasNextLadder) {
+        nextDet.analysis = Object.assign({}, data.analysis || {}, { today_levels: prevTl });
+      }
+      stockDetails[sym] = nextDet;
+    }
     var dq = data.quote;
     if (dq && typeof dq === "object") {
       var prevQ = quotes[sym] || {};

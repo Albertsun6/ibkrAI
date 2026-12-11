@@ -282,3 +282,47 @@ def test_wave3_toast_stream_topbar_css_and_ledger_ratchet():
     assert len((STATIC / "ledger.js").read_text(encoding="utf-8").splitlines()) < 1230
     follow_src = (STATIC / "desk-follow.js").read_text(encoding="utf-8")
     assert 'window.DeskCore.toast(msg, "error")' in follow_src
+
+
+def test_top_clocks_and_notices_panel_switches():
+    tpl = (STATIC.parent / "templates" / "fill_notices.html").read_text(encoding="utf-8")
+    before_panel, panel_part = tpl.split('id="fill-notices-panel"', 1)
+    assert 'id="top-clocks"' in before_panel
+    assert 'id="news-popup-toggle"' not in before_panel
+    assert 'id="news-voice-toggle"' not in before_panel
+    assert 'id="news-popup-toggle"' in panel_part
+    assert 'id="news-voice-toggle"' in panel_part
+    out = _run_node(
+        """
+const els = {};
+function mk(id) {
+  els[id] = {
+    id, innerHTML: "", textContent: "", attrs: {},
+    getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    querySelector() { return null; }
+  };
+  return els[id];
+}
+mk("desk-status").setAttribute("data-connected", "1");
+mk("top-clocks");
+global.window = global;
+global.document = {
+  hidden: false,
+  getElementById(id) { return els[id] || null; },
+  querySelector() { return null; },
+  querySelectorAll() { return []; },
+};
+global.__DESK_TEST = true;
+require(process.argv[1]);
+window.DeskPicksData.renderStatus();
+const topHtml = els["top-clocks"].innerHTML;
+const botHtml = els["desk-status"].innerHTML;
+if (!topHtml.includes('tc-pill is-us') || !topHtml.includes('美东')) throw new Error("missing US clock pill: " + topHtml);
+if (!topHtml.includes('tc-pill is-hk') || !topHtml.includes('香港')) throw new Error("missing HK clock pill: " + topHtml);
+if (botHtml.includes('美东') || botHtml.includes('香港')) throw new Error("duplicate clocks in statusbar: " + botHtml);
+console.log("TOP_CLOCKS_OK");
+""",
+        "desk-picks-data.js",
+    )
+    assert "TOP_CLOCKS_OK" in out

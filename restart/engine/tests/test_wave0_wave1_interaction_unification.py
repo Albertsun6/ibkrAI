@@ -514,9 +514,52 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
   const hDenyEng = window.IbkrTicketV7.openOrdersSectionHtml({ symbol: "CRWV", openOrders: [{ perm_id: 404, ib_order_id: 44, symbol: "CRWV", qty: 1, manual: false, draft_id: "d4", allowed_actions: { can_cancel: false, can_amend: false } }] }, String);
   if (hDenyEng.includes('data-o="ordcancel"') || hDenyEng.includes('data-o="ordamend"')) throw new Error("Engine order with can_cancel=false allowed action");
 
-  // 7) 0 笔挂单自动收起
-  window.DeskInspector.onSnapshot({ open_orders: [] });
+  // 7) 0 笔挂单自动收起 + 右栏当日成交摘要条（BOT/SLD 中文化、排除期权 OPT 成交与展开收起）
+  window.DeskInspector.onSnapshot({
+    open_orders: [],
+    executions_today: [
+      { exec_id: "e1", symbol: "CRWV", sec_type: "STK", side: "BOT", qty: 300, price: 46.50, time: "2026-12-11T09:31:05-05:00" },
+      { exec_id: "eopt", symbol: "CRWV", sec_type: "OPT", side: "BOT", qty: 2, price: 3.20, time: "2026-12-11T09:33:00-05:00" },
+      { exec_id: "e2", symbol: "NVDA", sec_type: "STK", side: "SLD", qty: 50, price: 140.00, time: "2026-12-11T09:32:00-05:00" },
+    ],
+  });
   if (dh.querySelector('[data-dh-slot="orders"]').innerHTML !== "") throw new Error("Zero orders did not auto-collapse");
+  const fillSlot = dh.querySelector('[data-dh-slot="fills"]');
+  if (!fillSlot || !fillSlot.innerHTML.includes("当日成交") || !fillSlot.innerHTML.includes("买 300 @ 46.50") || fillSlot.innerHTML.includes("NVDA") || fillSlot.innerHTML.includes("3.20")) {
+    throw new Error("Right pane fills summary missing or leaked OPT/other symbol: " + (fillSlot && fillSlot.innerHTML));
+  }
+  if (!fillSlot.innerHTML.includes('<div class="dh-fill-list num" hidden>')) throw new Error("Fills list should default collapsed");
+  fillSlot.querySelector("[data-dh-fill-toggle]").click();
+  if (fillSlot.innerHTML.includes('<div class="dh-fill-list num" hidden>')) throw new Error("Clicking fill toggle did not expand fills list");
+  window.DeskInspector.onSnapshot({ executions_today: [] });
+  if (fillSlot.innerHTML !== "") throw new Error("Zero fills did not auto-collapse");
+
+  // 7.1) 括号单乱序归组：止盈子单在前、主单在后且共享 draft_id -> 主单置顶 + 子单缩进 + 折叠 + perm_id 优先 / client_id+order_id 兜底独立 data-ord-key
+  const brkOrders = [
+    { ib_order_id: 502, perm_id: 9502, parent_id: 501, leg_role: "take_profit", oca_group: "g1", symbol: "CRWV", side: "SELL", qty: 300, remaining: 300, limit_price: 51.20, order_type: "LMT", tif: "DAY", outside_rth: true, status: "PreSubmitted", manual: false, draft_id: "drf_brk", allowed_actions: { can_amend: true, can_cancel: true } },
+    { ib_order_id: 501, perm_id: 9501, parent_id: 0, leg_role: "parent", child_order_ids: [502], oca_group: "g1", symbol: "CRWV", side: "BUY", qty: 300, remaining: 300, limit_price: 47.90, order_type: "LMT", tif: "DAY", outside_rth: true, status: "Submitted", manual: false, draft_id: "drf_brk", allowed_actions: { can_amend: true, can_cancel: true } },
+  ];
+  const brkHtml = window.IbkrTicketV7.openOrdersSectionHtml({ symbol: "CRWV", openOrders: brkOrders }, (v) => Number(v).toFixed(2));
+  const pPos = brkHtml.indexOf("is-parent");
+  const cPos = brkHtml.indexOf("is-child");
+  if (pPos < 0 || cPos < 0 || pPos > cPos || !brkHtml.includes("主单") || !brkHtml.includes("止盈") || brkHtml.includes("ot-ord-hd")) {
+    throw new Error("Bracket hierarchy order or labels invalid: " + brkHtml);
+  }
+  if (!brkHtml.includes('data-ord-key="p_9501"') || !brkHtml.includes('data-ord-key="p_9502"')) {
+    throw new Error("Bracket legs failed to produce distinct perm_id data-ord-key: " + brkHtml);
+  }
+  const dupIdOrders = [
+    { ib_order_id: 5, perm_id: 0, client_id: 71, symbol: "CRWV", side: "BUY", qty: 100, remaining: 100, limit_price: 45.0, order_type: "LMT", tif: "DAY", status: "Submitted", allowed_actions: { can_amend: true, can_cancel: true } },
+    { ib_order_id: 5, perm_id: 0, client_id: 0, symbol: "CRWV", side: "SELL", qty: 100, remaining: 100, limit_price: 55.0, order_type: "LMT", tif: "DAY", status: "Submitted", manual: true, allowed_actions: { can_amend: false, can_cancel: false } },
+  ];
+  const dupHtml = window.IbkrTicketV7.openOrdersSectionHtml({ symbol: "CRWV", openOrders: dupIdOrders }, (v) => Number(v).toFixed(2));
+  if (!dupHtml.includes('data-ord-key="o_71_5"') || !dupHtml.includes('data-ord-key="o_0_5"')) {
+    throw new Error("Same ib_order_id across client_ids collided: " + dupHtml);
+  }
+  window.IbkrTicketV7.toggleOrderGroupFold("brk_501");
+  const brkFolded = window.IbkrTicketV7.openOrdersSectionHtml({ symbol: "CRWV", openOrders: brkOrders }, (v) => Number(v).toFixed(2));
+  if (!brkFolded.includes('<div class="ot-ord-children" hidden>')) throw new Error("Bracket fold did not hide children");
+  window.IbkrTicketV7.toggleOrderGroupFold("brk_501");
 
   // 8) 选股黑屏回归：CRDO 在 #detail 挂载后，#s-detail 接管导致 #detail 内票据销毁 -> 切回 #picks 后 enterTicketForSymbol("CRDO") 必须重建存活票据而非留黑屏
   window.OrderHub.openGlobalDrawer({ symbol: "CRDO", secType: "STK", action: "buy" });

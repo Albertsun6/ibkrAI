@@ -82,7 +82,7 @@ CHART_SPECS: tuple[ChartSpec, ...] = (
         note="年 K 用同一段 IB 月 K 按自然年合并。没有月 K 时不补 K 线。",
         rollup="year",
     ),
-    ChartSpec("1min", "1分", "min", "candle", "1 min", "1 D", "当日", False),
+    ChartSpec("1min", "1分", "min", "candle", "1 min", "5 D", "近 5 日", False),
     ChartSpec("2min", "2分", "min", "candle", "2 mins", "2 D", "近 2 日", False),
     ChartSpec("3min", "3分", "min", "candle", "3 mins", "1 W", "近 1 周", False),
     ChartSpec("5min", "5分", "min", "candle", "5 mins", "1 W", "近 1 周", False),
@@ -113,8 +113,8 @@ SUBS = (
 # 分时末笔不靠这次重取，走面板 SSE 的 stock 事件（和持仓同一条通道）。
 INTRADAY_TTL_SESSION_SEC = 60.0
 # 单次返回给页面的上限。指标先用全部数据算完再截，避免把均线截断。
-# 四时段 1 分钟大约 960（盘前到盘后）+ 夜盘；周日夜盘更长。3 分钟近一周也会过 1500。
-MAX_BARS_OUT = 3200
+# 1 分钟 5 日含 23×5 全时段最多约 6900 根；3 分钟近一周约 1500+ 根。
+MAX_BARS_OUT = 7200
 
 
 def normalize_view(raw: Any) -> str:

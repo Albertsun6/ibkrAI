@@ -1150,7 +1150,7 @@ tr.sel td.stk.td-flash-down { animation: desk-flash-down-stk-s 0.9s linear; }
 .sleft { flex-direction: column; }
 .spane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .sinfo { flex: none; min-height: 28px; padding: 4px 12px; font-size: var(--fs-base); }
-.spane:not(.off) > .sinfo { position: absolute; top: 38px; left: 74px; z-index: 5; pointer-events: none; min-height: 0; max-width: calc(100% - 160px); padding: 2px 8px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--c-bg) 82%, transparent); backdrop-filter: blur(4px); font-size: var(--fs-detail); overflow: hidden; }
+.spane:not(.off) > .sinfo { position: absolute; top: 32px; left: 10px; z-index: 5; pointer-events: none; min-height: 0; max-width: calc(100% - 160px); padding: 1px 6px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--c-bg) 68%, transparent); font-size: var(--fs-detail); overflow: hidden; }
 .spane:not(.off) > .sinfo .ohlc { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spane:not(.off) > .sinfo .ind-strip { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spane.has-rth-tip:not(.off) > .sinfo { top: 68px; }
@@ -1319,7 +1319,7 @@ tr.sel td.stk.td-flash-down { animation: desk-flash-down-stk-s 0.9s linear; }
 #vBooks .qt .pos-btn.opt { border-color: var(--c-brand); color: var(--c-brand); }
 #vBooks .qt tbody tr[data-row-key] { cursor: pointer; }
 #vBooks .qt form.inline { display: inline-flex; margin: 0; }
-#books-side { width: var(--detail-w); }
+#books-side { width: var(--detail-w); min-width: var(--detail-w-min); }
 #books-side[hidden] { display: none; }
 
 /* 盖掉 app.css 漏进选股页的文字和长条。选择器比 .panel-body .pill、th/td、input:not 更具体。
@@ -3554,7 +3554,7 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
 .dh-bbo-r .sz { font-size: var(--fs-sm); font-weight: var(--fw-regular); text-align: left; font-variant-numeric: var(--lb-num); white-space: nowrap; }
 .dh-ord-slot { margin-top: 6px; }
 .dh-ord-slot .ot-ord-sec { margin: 0; padding: 0; border: 0; background: transparent; }
-.dh-ord-slot .ot-ord-list { max-height: 116px; }
+.dh-ord-slot .ot-ord-list { max-height: 184px; }
 .insp-mode-bar {
   display: flex;
   gap: 4px;
@@ -3577,7 +3577,7 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
   color: #fff;
 }
 .insp-ticket-host {
-  padding: 6px 10px 12px;
+  padding: 4px 0 12px;
   overflow-y: auto;
   flex: 1 1 auto;
   min-height: 0;
@@ -3809,7 +3809,7 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
   z-index: 20;
 }
 .c-edge-top { top: 6px; }
-.c-edge-bot { bottom: 30px; }
+.c-edge-bot { bottom: 30px; right: 168px; }
 .c-edge-pill {
   pointer-events: auto;
   appearance: none;

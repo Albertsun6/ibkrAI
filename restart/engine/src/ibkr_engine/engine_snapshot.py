@@ -994,6 +994,7 @@ def _exec(e) -> dict:
         "price": e.price,
         "time": when,
         "con_id": e.con_id,
+        "sec_type": str(getattr(e, "sec_type", "") or "").upper(),
     }
 
 

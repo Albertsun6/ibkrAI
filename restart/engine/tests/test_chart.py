@@ -70,7 +70,8 @@ def test_periods_match_ib_bars_and_share_caches():
         "1min", "2min", "3min", "5min", "10min", "15min", "30min", "60min",
     ]
     assert by_id["intraday"].style == "line" and by_id["day"].style == "candle"
-    assert by_id["intraday"].key(1) == by_id["1min"].key(1) == "1 min|1 D|1"
+    assert by_id["intraday"].key(1) == "1 min|1 D|1"
+    assert by_id["1min"].key(1) == "1 min|5 D|1"
     assert by_id["d5"].key(1) == by_id["5min"].key(1) == "5 mins|1 W|1"
     # 日 K 不拆盘前盘后；分钟线才拆。
     assert by_id["day"].key(0) == by_id["day"].key(1)
@@ -83,7 +84,7 @@ def test_periods_match_ib_bars_and_share_caches():
         "month": ("1 month", "5 Y"),
         "quarter": ("1 month", "20 Y"),
         "year": ("1 month", "20 Y"),
-        "1min": ("1 min", "1 D"),
+        "1min": ("1 min", "5 D"),
         "2min": ("2 mins", "2 D"),
         "3min": ("3 mins", "1 W"),
         "5min": ("5 mins", "1 W"),
@@ -294,7 +295,9 @@ def test_bar_size_zh_is_display_only():
     assert bar_size_zh("1 week") == "每周"
     assert bar_size_zh("1 month") == "每月"
     # 请求参数和缓存键仍是英文。
-    assert spec_for("1min").bar_size == "1 min" and spec_for("1min").key(1) == "1 min|1 D|1"
+    assert spec_for("1min").bar_size == "1 min" and spec_for("1min").key(1) == "1 min|5 D|1"
+    from ibkr_engine.chart_math import MAX_BARS_OUT
+    assert MAX_BARS_OUT >= 7200
     assert spec_for("2min").key(1) == "2 mins|2 D|1"
     assert spec_for("60min").bar_size == "1 hour" and spec_for("60min").key(1) == "1 hour|1 M|1"
     assert spec_for("day").key(1) == "1 day|1 Y|1"

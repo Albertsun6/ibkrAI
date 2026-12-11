@@ -176,12 +176,12 @@
   function homeSpanFor(view, fullLen) {
     if (!fullLen) return 0;
     if (!view || view === "day") return Math.min(fullLen, 126);
-    if (MIN_VIEWS[view]) return Math.min(fullLen, 120);
+    if (MIN_VIEWS[view]) return Math.min(fullLen, view === "1min" ? 200 : 120);
     return fullLen;
   }
 
   function defaultRightPad(view, fullLen) {
-    if (fullLen >= 10 && view !== "intraday" && view !== "d5") return 3;
+    if (fullLen >= 10 && view !== "intraday" && view !== "d5") return view === "1min" ? 2 : 3;
     return 0;
   }
 

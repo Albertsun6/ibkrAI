@@ -371,7 +371,10 @@
     ctx.paintDetailFacts(row);
     if (ctx.getDTab() === "行情") {
       var market = $("s-detail-body");
-      if (market && window.DeskLongbridge) market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+      if (market && window.DeskLongbridge) {
+        if (DeskLongbridge.patchQuoteStream) DeskLongbridge.patchQuoteStream(market, ctx.detailCtx(row));
+        else market.innerHTML = DeskLongbridge.marketHtml(ctx.detailCtx(row));
+      }
     }
   }
 
