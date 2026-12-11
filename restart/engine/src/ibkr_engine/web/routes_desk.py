@@ -30,6 +30,7 @@ from ibkr_engine import stock_picks
 from ibkr_engine.universe_scanner import load_largecap_universe, merge_universe_with_radar
 from ibkr_engine.table_config import (
     DESK_TABLE_PAGES,
+    DESK_WORKBENCH_PROFILES,
     desk_tables_path,
     load_desk_tables,
     reset_desk_table,
@@ -361,7 +362,11 @@ def register_desk_routes(
     @app.get("/api/desk-tables")
     def api_desk_tables() -> dict[str, Any]:
         """新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。只读。"""
-        return {"ok": True, "tables": load_desk_tables(desk_tables_path(engine.cfg.data_dir))}
+        return {
+            "ok": True,
+            "tables": load_desk_tables(desk_tables_path(engine.cfg.data_dir)),
+            "profiles": DESK_WORKBENCH_PROFILES,
+        }
 
     @app.put("/api/desk-tables/{page_id}")
     async def api_put_desk_table(page_id: str, request: Request):

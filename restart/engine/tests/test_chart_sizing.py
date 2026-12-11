@@ -15,8 +15,8 @@ def test_grid_load_chart_measures_live_container_without_hardcoded_box():
     grid_js = (WEB / "static" / "desk-grid.js").read_text(encoding="utf-8")
     render_grid = grid_js.split("function renderGrid", 1)[1].split("function renderScreener", 1)[0]
     assert "320" not in render_grid and "180" not in render_grid
-    assert 'ctx.loadChart(row.symbol, gridPeriod, $("gch-" + row.symbol), listScope);' in render_grid
-    assert 'var layBtn = $("g-lay");' in render_grid
+    assert "ctx.loadChart(row.symbol, gridPeriod, $(pfx + row.symbol), listScope);" in render_grid
+    assert "var layBtn = $(d.gridLayId);" in render_grid
 
 
 def test_chart_sizing_and_resize_observers_in_node():

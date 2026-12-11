@@ -47,7 +47,20 @@
     { k: "grp", t: "板块", group: "公司概况", w: 100, l: 1, defaultHidden: 1 },
     { k: "hq", t: "总部", group: "公司概况", w: 180, l: 1, defaultHidden: 1 },
     { k: "ceo", t: "CEO", group: "公司概况", w: 120, l: 1, defaultHidden: 1 }
-  ];
+  ].concat((typeof window !== "undefined" && window.DeskWorkbench && window.DeskWorkbench.HOLDING_FIELDS_FOR_PICKS) || []);
+  var HOLDING_KEYS = { pos_qty: 1, pos_mv: 1, pos_pnl: 1, pos_pnl_pct: 1 };
+  function livePositions() {
+    if (typeof window === "undefined") return [];
+    if (window.DeskPanel && typeof window.DeskPanel.getPositions === "function") return window.DeskPanel.getPositions() || [];
+    if (window.DeskBooks && typeof window.DeskBooks.positions === "function") return window.DeskBooks.positions() || [];
+    return [];
+  }
+  function holdingCell(row, key) {
+    if (!row || !row.symbol || typeof window === "undefined" || !window.DeskWorkbench || !window.DeskWorkbench.evalHoldingForPick) {
+      return { text: "--", cls: "", sortVal: null };
+    }
+    return window.DeskWorkbench.evalHoldingForPick(row.symbol, key, livePositions());
+  }
   var PICKS_SCHEMA = {
     columns: COLS,
     presets: [
@@ -206,6 +219,7 @@
     if (col.k === "rvol") return m.rvol == null ? "--" : fmtNum(m.rvol, 2) + "x";
     if (col.k === "grp") return dash(m.grp || row.group);
     if (col.k === "hq") return dash(m.hq);
+    if (HOLDING_KEYS[col.k]) return holdingCell(row, col.k).text;
     if (col.k === "ceo") return dash(m.ceo);
     return "--";
   }
@@ -213,6 +227,7 @@
   function cellClass(row, col, metrics, quotes) {
     var m = (metrics && metrics[row.symbol]) || {};
     var q = (quotes && quotes[row.symbol]) || {};
+    if (HOLDING_KEYS[col.k]) return holdingCell(row, col.k).cls;
     if (RETURN_KEYS[col.k]) return clsOf(m[col.k]);
     if (col.k === "prePct" || col.k === "preChg") return clsOf(q.pre_pct);
     if (col.k === "postPct" || col.k === "postChg") return clsOf(q.post_pct);
@@ -222,6 +237,7 @@
   }
 
   function sortValue(row, key, metrics, quotes) {
+    if (HOLDING_KEYS[key]) return holdingCell(row, key).sortVal;
     if (key === "code") return row.symbol || "";
     if (key === "name") return row.name || "";
     var m = (metrics && metrics[row.symbol]) || {};
