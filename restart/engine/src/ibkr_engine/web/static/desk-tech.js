@@ -1,0 +1,219 @@
+/* 状态自适应技术分析与涨跌评估前端渲染器（window.DeskTech）。
+ * 覆盖：个股「今日」页独立技术评估卡、右侧 380px 检视栏精简技术卡、持仓/选股统一列表技术列格式化。
+ * 严格只读，零常驻帮助散文（口径放 title 悬停提示），100% 复用 desk-tokens.css 变量。
+ */
+(function () {
+  "use strict";
+
+  var MISSING = "--";
+
+  function esc(value) {
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.esc) {
+      return window.DeskCore.esc(value);
+    }
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function num(val) {
+    if (val == null || val === "" || typeof val === "boolean") return null;
+    var n = Number(val);
+    return isFinite(n) ? n : null;
+  }
+
+  function fmtNum(val, digits) {
+    var n = num(val);
+    if (n == null) return MISSING;
+    return n.toFixed(digits == null ? 2 : digits);
+  }
+
+  function fmtSignedPct(val) {
+    var n = num(val);
+    if (n == null) return MISSING;
+    if (Math.abs(n) < 0.005) return "0.00%";
+    return (n > 0 ? "+" : "-") + Math.abs(n).toFixed(2) + "%";
+  }
+
+  function toneOfScore(score) {
+    var s = num(score);
+    if (s == null) return "neut";
+    if (s >= 58) return "bull";
+    if (s <= 42) return "bear";
+    return "neut";
+  }
+
+  function regimeCls(regime) {
+    var r = String(regime || "");
+    if (r === "squeeze" || r === "squeeze_breakout_up" || r === "squeeze_breakout_down") return "is-warn";
+    if (r === "trend_up") return "is-bull";
+    if (r === "trend_down") return "is-bear";
+    return "is-neut";
+  }
+
+  function basisLabel(basis) {
+    if (basis === "rth_live") return "RTH 实时合成";
+    if (basis === "completed_daily") return "已完成日 K";
+    if (basis === "rth_bars" || basis === "cached_rth_bars") return "RTH 周期 K";
+    return basis || "日 K";
+  }
+
+  function evalSharedTechCell(sym, key, m) {
+    m = m || {};
+    if (key === "tech_rating") {
+      var sc = num(m.tech_score);
+      var lbl = m.tech_rating || "";
+      if (sc == null && !lbl) return { text: MISSING, cls: "", sortVal: null };
+      var txt = (lbl ? lbl + " " : "") + (sc != null ? String(Math.round(sc)) : "");
+      var cls = sc != null ? (sc >= 58 ? "up" : (sc <= 42 ? "down" : "")) : "";
+      return { text: txt.trim() || MISSING, cls: cls, sortVal: sc };
+    }
+    if (key === "tech_regime") {
+      var rz = m.tech_regime_zh || "";
+      if (!rz) return { text: MISSING, cls: "", sortVal: "" };
+      var rg = String(m.tech_regime || "");
+      var rcls = (rg === "trend_up" || rg === "squeeze_breakout_up") ? "up" : ((rg === "trend_down" || rg === "squeeze_breakout_down") ? "down" : "");
+      return { text: rz, cls: rcls, sortVal: rz };
+    }
+    if (key === "rsi14") {
+      var r14 = num(m.rsi14);
+      return { text: r14 == null ? MISSING : r14.toFixed(1), cls: "", sortVal: r14 };
+    }
+    if (key === "boll_pb") {
+      var pb = num(m.boll_pb);
+      var pcls = pb != null ? (pb > 1 ? "up" : (pb < 0 ? "down" : "")) : "";
+      return { text: pb == null ? MISSING : pb.toFixed(2), cls: pcls, sortVal: pb };
+    }
+    if (key === "boll_bw_rank") {
+      var bwr = num(m.boll_bw_rank);
+      return { text: bwr == null ? MISSING : Math.round(bwr) + "%", cls: "", sortVal: bwr };
+    }
+    return { text: MISSING, cls: "", sortVal: null };
+  }
+
+  function renderTodayTechCard(an) {
+    var tech = an && an.technical ? an.technical : null;
+    var d = tech && tech.daily ? tech.daily : null;
+    if (!d) return "";
+    if (!d.ok || d.score == null) {
+      return '<div class="ta-card ta-neut"><div class="ta-head"><span class="ta-ttl">技术面涨跌评估</span>' +
+        '<span class="ta-meta">' + esc(d.rsi_state_zh || "历史 K 线不足 20 根，暂不评级") + "</span></div></div>";
+    }
+    var tone = toneOfScore(d.score);
+    var vCls = tone === "bull" ? "v-bull" : (tone === "bear" ? "v-bear" : "v-neut");
+    var pb = num(d.boll_pb);
+    var pbLeft = pb == null ? "50.0" : (((Math.max(-0.15, Math.min(1.15, pb)) + 0.15) / 1.30) * 100).toFixed(1);
+    var bwTxt = d.boll_bw != null ? fmtNum(d.boll_bw, 1) + "%" : MISSING;
+    var bwRkTxt = d.boll_bw_rank != null ? " · 分位 " + fmtNum(d.boll_bw_rank, 0) + "%" : "";
+
+    var resHtml = "";
+    var tf = tech.active_timeframe;
+    var res = tech.resonance;
+    if (tf && tf.ok && tf.score != null && res) {
+      var tfTone = toneOfScore(tf.score);
+      var tfCls = tfTone === "bull" ? "up" : (tfTone === "bear" ? "down" : "");
+      resHtml = '<div class="ta-res num"><span class="ta-res-k">多周期共振</span>' +
+        '<span class="ta-pill ' + (res.code === "aligned_bull" ? "is-bull" : (res.code === "aligned_bear" ? "is-bear" : "is-warn")) + '">' + esc(res.label_zh) + "</span>" +
+        '<span>' + esc(tf.timeframe_zh || tf.timeframe) + ' <b class="' + tfCls + '">' + esc(String(tf.score)) + "分 · " + esc(tf.rating || "") + "</b></span>" +
+        '<span class="ta-meta">' + esc(res.summary_zh || "") + "</span></div>";
+    }
+
+    var factors = Array.isArray(d.factors) ? d.factors : [];
+    var facHtml = factors.map(function (f) {
+      var fv = num(f.v);
+      var fCls = fv != null ? (fv > 0 ? "up" : (fv < 0 ? "down" : "")) : "";
+      var fTxt = fv == null ? MISSING : ((fv > 0 ? "+" : "") + Math.round(fv));
+      return '<div class="ta-fitem"><span>' + esc(f.k) + '</span><b class="num ' + fCls + '">' + esc(fTxt) + "</b></div>";
+    }).join("");
+
+    var def = d.defense_level || null;
+    var upp = d.upper_level || null;
+    var defCls = def && def.kind === "support" ? "up" : (def && def.kind === "resistance" ? "down" : "");
+    var uppCls = upp && upp.kind === "resistance" ? "down" : (upp && upp.kind === "support" ? "up" : "");
+
+    return '<div class="ta-card ' + vCls + '" data-ta-card="1">' +
+      '<div class="ta-head">' +
+        '<div class="ta-head-l">' +
+          '<span class="ta-ttl" title="状态自适应四维模型：均线趋势35% + 布林通道25% + RSI动量25% + MACD/量能15%">技术面涨跌评估</span>' +
+          '<span class="td-vbadge ' + vCls + '">' + esc(d.rating || MISSING) + "</span>" +
+          '<span class="ta-score num ' + vCls + '">' + esc(String(d.score)) + '<span class="an-meta"> / 100</span></span>' +
+          '<span class="ta-pill ' + regimeCls(d.regime) + '" title="先判定趋势/收口/震荡状态，再自适应解读布林带与RSI">' + esc(d.regime_zh || "") + "</span>" +
+        "</div>" +
+        '<span class="ta-basis num" title="仅美东常规盘新鲜实时价才动态合成当日K线，其余一律使用已完成日K">' +
+          esc(basisLabel(d.inputs_basis) + (d.as_of ? " · " + d.as_of : "")) + "</span>" +
+      "</div>" +
+      resHtml +
+      '<div class="ta-grid">' +
+        '<div class="ta-box">' +
+          '<div class="ta-box-h"><span title="BOLL(20,2.0)，%B=(现价-下轨)/(上轨-下轨)">布林带通道 (%B)</span>' +
+            '<span class="num"><b>%B ' + esc(pb == null ? MISSING : pb.toFixed(2)) + "</b> · 带宽 " + esc(bwTxt + bwRkTxt) + "</span></div>" +
+          '<div class="ta-btrack"><span class="ta-bmid"></span><span class="ta-bdot" style="left:' + pbLeft + '%"></span></div>' +
+          '<div class="ta-blbls num"><span>下轨 ' + esc(fmtNum(d.boll_dn, 2)) + "</span><span>中轨 " + esc(fmtNum(d.boll_mid, 2)) + "</span><span>上轨 " + esc(fmtNum(d.boll_up, 2)) + "</span></div>" +
+        "</div>" +
+        '<div class="ta-box">' +
+          '<div class="ta-box-h"><span>四维定量拆分</span><span class="num">rVol ' + esc(d.rvol == null ? MISSING : fmtNum(d.rvol, 2) + "x") + "</span></div>" +
+          '<div class="ta-fgrid">' + facHtml + "</div>" +
+        "</div>" +
+      "</div>" +
+      '<div class="ta-grid">' +
+        '<div class="ta-kv num">' +
+          '<span class="k" title="Wilder RSI(14) 与短敏 RSI(6)">RSI(14) / (6)</span><span class="v">' + esc(fmtNum(d.rsi14, 1) + " / " + fmtNum(d.rsi6, 1)) + ' <em class="ta-sub">' + esc(d.rsi_state_zh || "") + "</em></span>" +
+          '<span class="k" title="基于已收盘K线局部拐点检测，盘中不闪烁">顶/底背离</span><span class="v">' + esc(d.divergence_zh || "无") + "</span>" +
+          '<span class="k">均线 · MACD</span><span class="v">' + esc([d.ma_summary_zh, d.macd_summary_zh].filter(Boolean).join(" · ") || MISSING) + "</span>" +
+        "</div>" +
+        '<div class="ta-kv num">' +
+          '<span class="k">' + esc(def ? def.label : "关键防守位") + '</span><span class="v ' + defCls + '">' +
+            (def ? ("<b>" + esc(fmtNum(def.price, 2)) + "</b> (" + esc(fmtSignedPct(def.dist_pct)) + ') <em class="ta-sub">' + esc(def.desc || "") + "</em>") : MISSING) + "</span>" +
+          '<span class="k">' + esc(upp ? upp.label : "通道参考位") + '</span><span class="v ' + uppCls + '">' +
+            (upp ? ("<b>" + esc(fmtNum(upp.price, 2)) + "</b> (" + esc(fmtSignedPct(upp.dist_pct)) + ') <em class="ta-sub">' + esc(upp.desc || "") + "</em>") : MISSING) + "</span>" +
+          '<span class="k">风控边界</span><span class="v ta-sub">纯只读评估，绝不自动报单</span>' +
+        "</div>" +
+      "</div>" +
+    "</div>";
+  }
+
+  function renderInspectorTechStrip(ctx) {
+    ctx = ctx || {};
+    var detail = ctx.stockDetail || null;
+    var d = detail && detail.analysis && detail.analysis.technical && detail.analysis.technical.daily
+      ? detail.analysis.technical.daily
+      : null;
+    var m = ctx.metrics || {};
+    var score = d ? num(d.score) : num(m.tech_score);
+    var rating = (d && d.rating) || m.tech_rating || "";
+    var regime = (d && d.regime) || m.tech_regime || "";
+    var regimeZh = (d && d.regime_zh) || m.tech_regime_zh || "";
+    var rsi14 = d ? num(d.rsi14) : num(m.rsi14);
+    var pb = d ? num(d.boll_pb) : num(m.boll_pb);
+    var bwRk = d ? num(d.boll_bw_rank) : num(m.boll_bw_rank);
+    var defPx = (d && d.defense_level && num(d.defense_level.price) != null) ? num(d.defense_level.price) : num(m.tech_defense_px);
+    var head = '<div class="lb-sec lb-sec-row"><span>技术面涨跌评估</span>';
+    if (score == null && !rating) {
+      return head + '<span class="lb-sub">--</span></div>';
+    }
+    var tone = toneOfScore(score);
+    var badgeCls = tone === "bull" ? "is-bull" : (tone === "bear" ? "is-bear" : "is-neut");
+    var pbPct = pb == null ? 50 : Math.max(0, Math.min(100, pb * 100));
+    var maTxt = (d && d.ma_summary_zh) ? d.ma_summary_zh : (regimeZh || "--");
+    return head +
+      '<span class="ta-insp-badges">' +
+        (regimeZh ? '<span class="ta-pill ' + regimeCls(regime) + '">' + esc(regimeZh) + "</span>" : "") +
+        '<span class="ta-pill ' + badgeCls + ' num">' + esc((rating ? rating + " " : "") + (score != null ? String(Math.round(score)) : "")) + "</span>" +
+      "</span></div>" +
+      '<div class="ta-insp-box num">' +
+        '<div class="ta-insp-cells">' +
+          '<div class="ta-insp-c"><span class="k">RSI(14)</span><b>' + esc(rsi14 == null ? MISSING : rsi14.toFixed(1)) + "</b></div>" +
+          '<div class="ta-insp-c"><span class="k">布林%B</span><b class="' + (pb != null ? (pb > 1 ? "up" : (pb < 0 ? "down" : "")) : "") + '">' + esc(pb == null ? MISSING : pb.toFixed(2)) + "</b></div>" +
+          '<div class="ta-insp-c"><span class="k">防守位</span><b>' + esc(defPx == null ? MISSING : defPx.toFixed(2)) + "</b></div>" +
+        "</div>" +
+        '<div class="ta-insp-meta"><span>' + esc(maTxt) + "</span><span>" + esc(bwRk == null ? "" : ("带宽分位 " + Math.round(bwRk) + "%")) + "</span></div>" +
+        '<div class="ta-btrack ta-btrack-sm"><span class="ta-bmid"></span><span class="ta-bdot" style="left:' + pbPct.toFixed(1) + '%"></span></div>' +
+      "</div>";
+  }
+
+  window.DeskTech = {
+    evalSharedTechCell: evalSharedTechCell,
+    renderTodayTechCard: renderTodayTechCard,
+    renderInspectorTechStrip: renderInspectorTechStrip
+  };
+})();

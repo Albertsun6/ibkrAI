@@ -201,6 +201,11 @@
     { k: "iv_rank", t: "IV Rank", group: "共享行情与波动", w: 88 },
     { k: "rs", t: "RS强度", group: "共享行情与波动", w: 84 },
     { k: "rvol", t: "相对放量", group: "共享行情与波动", w: 88 },
+    { k: "tech_rating", t: "技术评级", group: "技术分析", w: 116, l: 1 },
+    { k: "tech_regime", t: "技术状态", group: "技术分析", w: 110, l: 1 },
+    { k: "rsi14", t: "RSI(14)", group: "技术分析", w: 84 },
+    { k: "boll_pb", t: "布林%B", group: "技术分析", w: 84 },
+    { k: "boll_bw_rank", t: "带宽分位", group: "技术分析", w: 88 },
     { k: "industry", t: "所属行业", group: "公司概况", w: 136, l: 1 },
     { k: "grp", t: "板块", group: "公司概况", w: 96, l: 1 },
     { k: "hq", t: "总部", group: "公司概况", w: 160, l: 1 },
@@ -212,6 +217,7 @@
     r5: 1, r10: 1, r6m: 1, ytd: 1,
     liq_score: 1, adv_usd: 1, spread_pct: 1,
     adr20: 1, atr20: 1, iv: 1, iv_rank: 1, rs: 1, rvol: 1,
+    tech_rating: 1, tech_regime: 1, rsi14: 1, boll_pb: 1, boll_bw_rank: 1,
     industry: 1, grp: 1, hq: 1, ceo: 1
   };
 
@@ -222,10 +228,44 @@
     { k: "pos_pnl_pct", t: "持仓盈亏%", group: "持仓与盈亏", w: 98, ret: 1, absSort: 1, defaultHidden: 1 }
   ];
 
+  var TECH_KEYS = { tech_rating: 1, tech_regime: 1, rsi14: 1, boll_pb: 1, boll_bw_rank: 1 };
+
+  function evalTechFallback(key, m) {
+    if (key === "tech_rating") {
+      var sc = m.tech_score != null && m.tech_score !== "" && isFinite(Number(m.tech_score)) ? Number(m.tech_score) : null;
+      var lbl = m.tech_rating || "";
+      if (sc == null && !lbl) return { text: MISSING, cls: "", sortVal: null };
+      return { text: ((lbl ? lbl + " " : "") + (sc != null ? String(Math.round(sc)) : "")).trim() || MISSING, cls: sc != null ? (sc >= 58 ? "up" : (sc <= 42 ? "down" : "")) : "", sortVal: sc };
+    }
+    if (key === "tech_regime") {
+      var rz = m.tech_regime_zh || "";
+      return { text: rz || MISSING, cls: (m.tech_regime === "trend_up" || m.tech_regime === "squeeze_breakout_up") ? "up" : ((m.tech_regime === "trend_down" || m.tech_regime === "squeeze_breakout_down") ? "down" : ""), sortVal: rz };
+    }
+    if (key === "rsi14") {
+      var r = m.rsi14 != null && m.rsi14 !== "" && isFinite(Number(m.rsi14)) ? Number(m.rsi14) : null;
+      return { text: r == null ? MISSING : r.toFixed(1), cls: "", sortVal: r };
+    }
+    if (key === "boll_pb") {
+      var p = m.boll_pb != null && m.boll_pb !== "" && isFinite(Number(m.boll_pb)) ? Number(m.boll_pb) : null;
+      return { text: p == null ? MISSING : p.toFixed(2), cls: p != null ? (p > 1 ? "up" : (p < 0 ? "down" : "")) : "", sortVal: p };
+    }
+    if (key === "boll_bw_rank") {
+      var b = m.boll_bw_rank != null && m.boll_bw_rank !== "" && isFinite(Number(m.boll_bw_rank)) ? Number(m.boll_bw_rank) : null;
+      return { text: b == null ? MISSING : Math.round(b) + "%", cls: "", sortVal: b };
+    }
+    return { text: MISSING, cls: "", sortVal: null };
+  }
+
   function evalSharedMarketField(sym, key, m, q, row) {
     var dt = typeof window !== "undefined" ? window.DeskTable : null;
     m = m || (dt && dt.getMetric ? dt.getMetric(sym) : null) || {};
     q = q || (dt && dt.getQuote ? dt.getQuote(sym) : null) || {};
+    if (TECH_KEYS[key]) {
+      if (typeof window !== "undefined" && window.DeskTech && window.DeskTech.evalSharedTechCell) {
+        return window.DeskTech.evalSharedTechCell(sym, key, m);
+      }
+      return evalTechFallback(key, m);
+    }
     if (RETURN_KEYS[key]) {
       var rv = m[key];
       return { text: fmtPctPoints(rv), cls: toneOf(rv), sortVal: rv == null || rv === "" || isNaN(Number(rv)) ? null : Number(rv) };

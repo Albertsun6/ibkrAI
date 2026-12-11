@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  var METRIC_KEYS = ["pb", "dy", "r5", "r10", "r6m", "ytd", "industry", "pe", "eps", "mcap", "shares", "high52", "low52", "bps", "avg_vol", "sector", "hq", "ceo", "grp", "liq_score", "adv_usd", "spread_pct", "spread_src", "adr20", "atr20", "rvol", "rs", "iv", "iv_rank", "iv_pct"];
+  var METRIC_KEYS = ["pb", "dy", "r5", "r10", "r6m", "ytd", "industry", "pe", "eps", "mcap", "shares", "high52", "low52", "bps", "avg_vol", "sector", "hq", "ceo", "grp", "liq_score", "adv_usd", "spread_pct", "spread_src", "adr20", "atr20", "rvol", "rs", "iv", "iv_rank", "iv_pct", "tech_score", "tech_rating", "tech_rating_code", "tech_regime", "tech_regime_zh", "rsi14", "boll_pb", "boll_bw", "boll_bw_rank", "tech_defense_px", "tech_basis"];
   var REPORTS = { reports: 1, returns: 1, risk: 1, pacing: 1, status: 1, help: 1 };
   var PERIODS = (typeof window !== "undefined" && window.DeskChartConfig && window.DeskChartConfig.ALL_PERIODS) || [["intraday", "分时"], ["d5", "5 日"], ["day", "日 K"], ["week", "周 K"], ["month", "月 K"], ["quarter", "季 K"], ["year", "年 K"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["30min", "30 分"], ["60min", "1 小时"]];
   var PD = typeof window !== "undefined" ? window.DeskPicksData : null;

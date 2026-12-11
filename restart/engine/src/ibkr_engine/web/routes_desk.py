@@ -185,8 +185,9 @@ def register_desk_routes(
     def api_picks_metrics() -> dict[str, Any]:
         """选股多维指标（长桥七列 + 大盘高波与交易摩擦指标）。只读本地缓存与内存行情，不报单。缺值是 null。"""
         picks = stock_picks.load_stock_picks(engine.cfg.stock_picks_path)
+        now_et = engine.clock.now_et()
         try:
-            qfacts = quote_facts_map(engine.broker.quotes())
+            qfacts = quote_facts_map(engine.broker.quotes(), now_et=now_et)
         except Exception:
             qfacts = {}
         return build_metrics(
@@ -194,7 +195,7 @@ def register_desk_routes(
             engine.cfg.data_dir,
             lasts=subscribed_lasts(),
             quote_facts=qfacts,
-            moment=engine.clock.now_et(),
+            moment=now_et,
             refresh=True,
             extra_symbols=engine.list_bar_symbols(),
             config_path=engine.cfg.config_path,

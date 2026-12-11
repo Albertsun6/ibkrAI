@@ -42,6 +42,11 @@ from ibkr_engine.picks_volatility import (
     resolve_adr_usd_cap,
 )
 from ibkr_engine.stock_detail import normalize_symbol
+from ibkr_engine.tech_analysis import (
+    build_stock_technical_bundle,
+    clear_tech_analysis_cache,
+    is_clean_rth_live_quote,
+)
 from ibkr_engine.us_session import last_us_equity_session
 
 MISSING = "--"
@@ -75,6 +80,7 @@ def clear_metrics_mem_cache() -> None:
     """人工触发手动扫描时清空基本面与日 K 内存缓存，确保立即读入最新磁盘数据。"""
     _fundamentals_mem_cache.clear()
     _market_disk_mem_cache.clear()
+    clear_tech_analysis_cache()
 
 
 def format_signed_pct(percent: float | None) -> str:
@@ -576,6 +582,16 @@ def build_metrics(
             row=row,
         )
         rs_raw_map[sym] = vol_info["rs_raw"]
+        tech_bundle = build_stock_technical_bundle(
+            symbol=sym,
+            daily_bars=disk.get("completed_bars") or disk["bars"],
+            bars_at=float(disk.get("bars_at") or 0.0),
+            now_et=now,
+            live_price=last,
+            price_is_rth_live=bool(qf.get("rth_live")),
+            rvol=vol_info["rvol"],
+        )
+        ta_day = tech_bundle.get("daily") or {}
         pb = _finite(fund.get("pb"))
         dy = _finite(fund.get("dy"))
         if pb is not None and pb <= 0:
@@ -619,6 +635,17 @@ def build_metrics(
             "iv": vol_info["iv"],
             "iv_rank": vol_info["iv_rank"],
             "iv_pct": vol_info["iv_pct"],
+            "tech_score": ta_day.get("score"),
+            "tech_rating": ta_day.get("rating"),
+            "tech_rating_code": ta_day.get("rating_code"),
+            "tech_regime": ta_day.get("regime"),
+            "tech_regime_zh": ta_day.get("regime_zh"),
+            "rsi14": ta_day.get("rsi14"),
+            "boll_pb": ta_day.get("boll_pb"),
+            "boll_bw": ta_day.get("boll_bw"),
+            "boll_bw_rank": ta_day.get("boll_bw_rank"),
+            "tech_defense_px": (ta_day.get("defense_level") or {}).get("price") if isinstance(ta_day.get("defense_level"), dict) else None,
+            "tech_basis": ta_day.get("inputs_basis"),
             "sources": {
                 "pb": "finnhub" if pb is not None else "",
                 "dy": "finnhub" if dy is not None else "",
@@ -663,9 +690,9 @@ def quote_lasts(quotes: Any) -> dict[str, float]:
     return out
 
 
-def quote_facts_map(quotes: Any) -> dict[str, dict[str, float | None]]:
-    """提取内存中已订阅报价的成交量与期权 IV（不新发请求）。"""
-    out: dict[str, dict[str, float | None]] = {}
+def quote_facts_map(quotes: Any, *, now_et: datetime | None = None) -> dict[str, dict[str, Any]]:
+    """提取内存中已订阅报价的成交量、期权 IV 与当日常规盘新鲜标记（不新发请求）。"""
+    out: dict[str, dict[str, Any]] = {}
     try:
         items = list(quotes or [])
     except TypeError:
@@ -676,8 +703,13 @@ def quote_facts_map(quotes: Any) -> dict[str, dict[str, float | None]]:
             continue
         vol = _finite(getattr(quote, "volume", None))
         iv = _finite(getattr(quote, "implied_vol", None))
-        if (vol is not None and vol > 0) or (iv is not None and iv > 0):
-            out[sym] = {"vol": vol if vol and vol > 0 else None, "iv": iv if iv and iv > 0 else None}
+        rth_live = is_clean_rth_live_quote(now_et=now_et, quote_obj=quote)
+        if (vol is not None and vol > 0) or (iv is not None and iv > 0) or rth_live:
+            out[sym] = {
+                "vol": vol if vol and vol > 0 else None,
+                "iv": iv if iv and iv > 0 else None,
+                "rth_live": rth_live,
+            }
     return out
 
 
@@ -762,7 +794,8 @@ def _read_disk(cache_dir: Path, symbol: str) -> dict[str, Any]:
     ]
     parsed = {
         "bars": bars,
-        "bars_at": raw.get("bars_at"),
+        "completed_bars": completed_bars,
+        "bars_at": bars_at,
         "iv_bars": iv_bars,
         "contract": contract,
         "daily": _daily(completed_bars),

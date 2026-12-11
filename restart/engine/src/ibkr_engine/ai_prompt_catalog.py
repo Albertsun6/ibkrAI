@@ -70,7 +70,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
     {
         "id": "tool_stock_board",
         "category": "stock",
-        "template": "分析 {SYM} 今日 σ 波动带与支撑阻力阶梯",
+        "template": "分析 {SYM} 技术面涨跌评估（布林带/RSI）与今日 σ 支撑阻力",
         "action_mode": "send",
         "capability_type": "tool",
         "capability_id": "stock_decision_board",
@@ -124,7 +124,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
     {
         "id": "tool_picks_rank",
         "category": "acct",
-        "template": "查看大盘高波选股 ADR20 排行前十",
+        "template": "查看大盘高波选股 ADR20 或技术面强势偏多排行前十",
         "action_mode": "send",
         "capability_type": "tool",
         "capability_id": "picks_screener_rank",

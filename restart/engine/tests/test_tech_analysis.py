@@ -1,0 +1,353 @@
+"""状态自适应技术分析与涨跌评估引擎回归测试。"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from ibkr_engine.chart_math import bollinger, rsi
+from ibkr_engine.tech_analysis import (
+    build_stock_technical_bundle,
+    evaluate_bars_ta,
+    is_clean_rth_live_quote,
+    prepare_daily_bars_for_ta,
+)
+
+ET = ZoneInfo("America/New_York")
+
+
+def _make_daily_bars(closes: list[float], *, start: date = date(2026, 6, 1), spread: float = 0.015) -> list[dict]:
+    out = []
+    cur = start
+    for c in closes:
+        while cur.weekday() >= 5:
+            cur += timedelta(days=1)
+        out.append(
+            {
+                "date": cur.isoformat(),
+                "open": round(c * (1.0 - spread * 0.3), 4),
+                "high": round(c * (1.0 + spread), 4),
+                "low": round(c * (1.0 - spread), 4),
+                "close": round(c, 4),
+                "volume": 1_000_000,
+            }
+        )
+        cur += timedelta(days=1)
+    return out
+
+
+def test_chart_math_parity_and_flat_price_edge():
+    closes = [100.0 + i * 0.5 + (1.2 if i % 3 == 0 else -0.6) for i in range(80)]
+    bars = _make_daily_bars(closes)
+    res = evaluate_bars_ta(bars, rvol=1.1)
+    mid, up, dn = bollinger(closes, 20, 2.0)
+    rsi14 = rsi(closes, 14)
+    assert res["ok"] is True
+    assert res["boll_mid"] == pytest.approx(mid[-1], abs=1e-4)
+    assert res["boll_up"] == pytest.approx(up[-1], abs=1e-4)
+    assert res["boll_dn"] == pytest.approx(dn[-1], abs=1e-4)
+    assert res["rsi14"] == pytest.approx(rsi14[-1], abs=1e-4)
+
+    # 恒价边界：std==0 时 boll_pb 为 None，rsi14 为 50.0，绝不除零
+    flat_bars = _make_daily_bars([50.0] * 40, spread=0.0)
+    flat_res = evaluate_bars_ta(flat_bars)
+    assert flat_res["ok"] is True
+    assert flat_res["boll_pb"] is None
+    assert flat_res["boll_bw"] == 0.0
+    assert flat_res["rsi14"] == 50.0
+    assert flat_res["rating_code"] == "neutral"
+
+
+def test_insufficient_bars_and_short_warmup_normalization():
+    short = _make_daily_bars([100.0 + i for i in range(15)])
+    res_short = evaluate_bars_ta(short)
+    assert res_short["ok"] is False
+    assert res_short["status"] == "insufficient_bars"
+    assert res_short["score"] is None
+    assert res_short["rating"] is None
+
+    # 35 根（缺 MA50 与 bw_rank）：仍可正常动态归一化评分，且不把缺失项按 0 计分
+    med = _make_daily_bars([100.0 + i * 0.8 for i in range(35)])
+    res_med = evaluate_bars_ta(med, rvol=None)
+    assert res_med["ok"] is True
+    assert res_med["boll_bw_rank"] is None
+    assert res_med["score"] is not None and res_med["score"] >= 65
+
+
+def test_regime_adaptive_uptrend_squeeze_and_falling_knife():
+    # 1) 主升浪沿上轨爬升：RSI 处于高位(70-85)，不机械判看空
+    up_closes = [100.0 * (1.006 ** i) for i in range(90)]
+    up_res = evaluate_bars_ta(_make_daily_bars(up_closes), rvol=1.35)
+    assert up_res["regime"] == "trend_up"
+    assert up_res["rsi14"] > 70
+    assert up_res["score"] >= 70
+    assert up_res["rating_code"] in {"strong_bull", "bull"}
+
+    # 2) 低波收口未突破：带宽百分位低且现价在轨内 -> squeeze，方向中性不偏置
+    sq_closes = [100.0 + (6.0 if i % 2 == 0 else -6.0) for i in range(70)] + [
+        100.0 + (0.2 if i % 2 == 0 else -0.2) for i in range(25)
+    ]
+    sq_res = evaluate_bars_ta(_make_daily_bars(sq_closes, spread=0.002), rvol=0.95)
+    assert sq_res["regime"] == "squeeze"
+    assert sq_res["boll_bw_rank"] is not None and sq_res["boll_bw_rank"] <= 15.0
+    assert 40 <= sq_res["score"] <= 60
+
+    # 3) 低波收口后放量上破：强看多
+    brk_closes = sq_closes + [103.5]
+    brk_res = evaluate_bars_ta(_make_daily_bars(brk_closes, spread=0.002), rvol=1.8)
+    assert brk_res["regime"] == "squeeze_breakout_up"
+    assert brk_res["score"] >= 75
+    assert brk_res["rating_code"] == "strong_bull"
+
+    # 4) 空头扩口暴跌未拐头：RSI < 28 但严禁按超卖评看涨（防接飞刀）
+    dn_closes = [200.0 - i * 0.4 for i in range(60)] + [176.0 * (0.978 ** i) for i in range(25)]
+    dn_res = evaluate_bars_ta(_make_daily_bars(dn_closes), rvol=1.6)
+    assert dn_res["regime"] == "trend_down"
+    assert dn_res["rsi14"] < 28
+    assert dn_res["score"] <= 35
+    assert dn_res["rating_code"] in {"strong_bear", "bear"}
+
+
+def test_confirmed_divergence_ignores_live_tail_flicker():
+    # 构造两个已确认局部低点：第二低点价格更低，但 RSI 更高（底背离）
+    closes = [120.0] * 25
+    # 第一波急跌到 96 再反弹到 106
+    closes += [118, 114, 110, 105, 100, 96, 99, 103, 106, 105]
+    # 第二波缓跌创新低 94（跌幅慢 -> RSI 高于前低），再确认反弹 2 根
+    closes += [103, 101, 99, 97, 95, 94, 96, 98]
+    bars = _make_daily_bars(closes, spread=0.005)
+    res_completed = evaluate_bars_ta(bars, completed_count=len(bars))
+    assert res_completed["divergence"] == "bullish"
+
+    # 若把最后一根当作盘中合成末根（不计入 completed_count），背离判定仅看已完成部分不闪烁
+    bars_with_live = bars + [
+        {"date": "2026-12-11", "open": 98.0, "high": 99.0, "low": 90.0, "close": 90.5, "volume": 0}
+    ]
+    res_live = evaluate_bars_ta(bars_with_live, completed_count=len(bars), inputs_basis="rth_live")
+    assert res_live["divergence"] == res_completed["divergence"]
+
+
+def test_daily_bar_sanitization_and_rth_live_guard():
+    # 周五 2026-12-11 盘中 11:00 ET
+    now_rth = datetime(2026, 12, 11, 11, 0, tzinfo=ET)
+    raw = _make_daily_bars([100.0 + i for i in range(25)], start=date(2026, 11, 1))
+    # 故意混入当日未收盘 bar 且 bars_at=0（旧缓存）
+    raw_with_today = raw + [{"date": "2026-12-11", "open": 125, "high": 127, "low": 124, "close": 126, "volume": 100}]
+
+    # 非 RTH 新鲜价时：必须剥离当日未收盘 bar，绝不双算，basis=completed_daily
+    bars_off, c_cnt, basis, _ = prepare_daily_bars_for_ta(
+        raw_with_today, bars_at=0.0, now_et=now_rth, live_price=130.0, price_is_rth_live=False
+    )
+    assert all(b["date"] != "2026-12-11" for b in bars_off)
+    assert c_cnt == len(bars_off)
+    assert basis == "completed_daily"
+
+    # RTH 新鲜实时价时：在副本上追加/替换当日 1 根，不改原列表
+    snap_len = len(raw_with_today)
+    bars_live, c_cnt2, basis2, _ = prepare_daily_bars_for_ta(
+        raw_with_today, bars_at=0.0, now_et=now_rth, live_price=131.5, price_is_rth_live=True
+    )
+    assert len(raw_with_today) == snap_len
+    assert basis2 == "rth_live"
+    assert bars_live[-1]["date"] == "2026-12-11"
+    assert bars_live[-1]["close"] == 131.5
+    assert c_cnt2 == len(bars_live) - 1
+
+    # 脏价识别：delayed / stale / position / 盘前均返回 False
+    assert is_clean_rth_live_quote(
+        now_et=now_rth,
+        quote_block={"last": 131.5, "delayed": True, "stale": False, "price_source": "session"},
+    ) is False
+    assert is_clean_rth_live_quote(
+        now_et=now_rth,
+        quote_block={"last": 131.5, "delayed": False, "stale": False, "price_source": "position"},
+    ) is False
+    assert is_clean_rth_live_quote(
+        now_et=datetime(2026, 12, 11, 7, 30, tzinfo=ET),
+        quote_block={"last": 131.5, "delayed": False, "stale": False, "price_source": "session"},
+    ) is False
+    assert is_clean_rth_live_quote(
+        now_et=now_rth,
+        quote_block={"last": 131.5, "delayed": False, "stale": False, "frozen": False, "price_source": "session", "price_date": "2026-12-11"},
+    ) is True
+    # 无盘中成交时间戳(last_ts=0)的 Quote 对象在 RTH 时段不得误判为实时成交价
+    from ibkr_engine.models import Quote as _Quote
+    assert is_clean_rth_live_quote(now_et=now_rth, quote_obj=_Quote(symbol="NVDA", con_id=1, last=131.5, last_ts=0)) is False
+    assert is_clean_rth_live_quote(
+        now_et=now_rth,
+        quote_obj=_Quote(symbol="NVDA", con_id=1, last=131.5, last_ts=int(now_rth.timestamp())),
+    ) is True
+
+
+def test_multitimeframe_resonance_filters_extended_hours_noise():
+    daily_bars = _make_daily_bars([100.0 * (1.006 ** i) for i in range(60)])
+    # 构造 15min bar：25 根 RTH 上涨 + 15 根夜盘暴跌插针噪音
+    rth_15m = [
+        {"date": "2026-12-11", "time": f"{9 + (30 + i * 15) // 60:02d}:{(30 + i * 15) % 60:02d}", "session": "rth", "open": 130 + i * 0.4, "high": 130.5 + i * 0.4, "low": 129.8 + i * 0.4, "close": 130.3 + i * 0.4, "volume": 50000}
+        for i in range(25)
+    ]
+    ext_noise = [
+        {"date": "2026-12-11", "time": f"20:{i:02d}", "session": "overnight", "open": 110 - i, "high": 110 - i, "low": 100 - i, "close": 101 - i, "volume": 10}
+        for i in range(15)
+    ]
+    bundle = build_stock_technical_bundle(
+        symbol="NVDA",
+        daily_bars=daily_bars,
+        bars_at=0.0,
+        now_et=datetime(2026, 12, 11, 16, 30, tzinfo=ET),
+        live_price=None,
+        price_is_rth_live=False,
+        rvol=1.3,
+        chart_view="15min",
+        chart_bars=rth_15m + ext_noise,
+    )
+    assert bundle["daily"]["score"] >= 65
+    assert bundle["active_timeframe"] is not None
+    assert bundle["active_timeframe"]["bar_count"] == 25
+    assert bundle["active_timeframe"]["score"] >= 65
+    assert bundle["resonance"]["code"] == "aligned_bull"
+
+    # 若仅有夜盘 bar（RTH < 20），则 active_timeframe 与 resonance 必须置空
+    bundle_ext_only = build_stock_technical_bundle(
+        symbol="NVDA",
+        daily_bars=daily_bars,
+        bars_at=0.0,
+        now_et=datetime(2026, 12, 11, 21, 0, tzinfo=ET),
+        live_price=None,
+        price_is_rth_live=False,
+        rvol=1.3,
+        chart_view="15min",
+        chart_bars=ext_noise,
+    )
+    assert bundle_ext_only["active_timeframe"] is None
+    assert bundle_ext_only["resonance"] is None
+
+
+def test_build_metrics_stock_detail_and_ai_tools_readonly_integration(engine, tmp_path):
+    import json
+    from ibkr_engine.ai_tools_core import exec_ai_tool
+    from ibkr_engine.ib.detail_feed import cache_dir_for, market_cache_file
+    from ibkr_engine.list_metrics import build_metrics, clear_metrics_mem_cache
+    from ibkr_engine.models import Position
+    from ibkr_engine.stock_detail import build_stock_detail
+
+    clear_metrics_mem_cache()
+    engine.start()
+    cdir = cache_dir_for(engine.cfg.data_dir)
+    cdir.mkdir(parents=True, exist_ok=True)
+    # 写入 NVDA（主升浪）与 OUTP（池外持仓，收口突破）的日 K 缓存
+    nvda_bars = _make_daily_bars([100.0 * (1.006 ** i) for i in range(90)], start=date(2026, 6, 1))
+    sq = [50.0 + (4.0 if i % 2 == 0 else -4.0) for i in range(70)] + [50.0 + (0.15 if i % 2 == 0 else -0.15) for i in range(25)] + [53.0]
+    outp_bars = _make_daily_bars(sq, start=date(2026, 6, 1), spread=0.002)
+    for sym, bars in (("NVDA", nvda_bars), ("OUTP", outp_bars)):
+        p = market_cache_file(cdir, sym)
+        p.write_text(json.dumps({"symbol": sym, "bars_at": 1_800_000_000.0, "bars": bars}), encoding="utf-8")
+
+    # 模拟持有池外标的 OUTP
+    engine.broker._positions = [
+        Position(con_id=99001, symbol="OUTP", qty=100, avg_cost=50.0, market_price=53.0, market_value=5300.0, unrealized_pnl=300.0)
+    ]
+
+    # 1) list_metrics.build_metrics 返回完整技术字段
+    picks_doc = {"ok": True, "rows": [{"symbol": "NVDA", "name": "英伟达", "bucket": "AI"}], "watchlist": []}
+    m_res = build_metrics(picks_doc, engine.cfg.data_dir, extra_symbols=["OUTP"])
+    by_sym = {r["symbol"]: r for r in m_res["rows"]}
+    assert by_sym["NVDA"]["tech_score"] >= 70
+    assert by_sym["NVDA"]["tech_rating"] in {"强势偏多", "温和偏多"}
+    assert by_sym["NVDA"]["rsi14"] is not None
+    assert by_sym["NVDA"]["boll_pb"] is not None
+
+    # 2) stock_detail.build_stock_detail 返回 analysis.technical
+    detail = build_stock_detail(engine, "NVDA", chart="day")
+    ta = detail["analysis"]["technical"]["daily"]
+    assert ta["ok"] is True
+    assert ta["score"] == by_sym["NVDA"]["tech_score"]
+    assert ta["defense_level"] is not None
+
+    # 3) AI stock_decision_board：白名单校验 + 只读缓存不切换 detail_want + 零报单
+    bad = exec_ai_tool(engine, None, None, "run-1", "stock_decision_board", {"symbol": "NVDA", "chart": "99min"})
+    assert bad["ok"] is False
+    ok_board = exec_ai_tool(engine, None, None, "run-2", "stock_decision_board", {"symbol": "NVDA", "chart": "15min"})
+    assert ok_board["analysis"]["technical"]["daily"]["ok"] is True
+    assert ok_board["analysis"]["technical"]["requested_chart_cached"] is False
+
+    # 4) AI picks_screener_rank：positions_only 覆盖池外持仓 OUTP；universe 对技术面参数 fail-closed
+    uni_err = exec_ai_tool(
+        engine, None, None, "run-3", "picks_screener_rank", {"scope": "universe", "sort_by": "tech_score"}
+    )
+    assert uni_err["ok"] is False
+    pos_rank = exec_ai_tool(
+        engine,
+        None,
+        None,
+        "run-4",
+        "picks_screener_rank",
+        {"scope": "picks", "preset": "positions_only", "sort_by": "tech_score", "limit": 10},
+    )
+    assert pos_rank["ok"] is True
+    assert [r["symbol"] for r in pos_rank["rows"]] == ["OUTP"]
+    assert pos_rank["rows"][0]["tech_score"] >= 70
+    # 确认假券商零报单/零撤单调用
+    assert getattr(engine.broker, "placed_orders", []) == []
+
+
+def test_frontend_desk_tech_and_today_conflict_in_node():
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    assert node
+    static_dir = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static"
+    script = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+
+const win = {
+  _sTab: "今日",
+  document: { getElementById() { return null; }, addEventListener() {} },
+  localStorage: { getItem() { return null; }, setItem() {} }
+};
+win.window = win;
+vm.createContext(win);
+const dir = process.argv[1];
+["desk-core.js", "desk-tech.js", "desk-workbench.js", "desk-picks-data.js", "desk-analysis.js"].forEach((f) => {
+  vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), win, { filename: f });
+});
+
+// 1) DeskTech 渲染技术评估卡与右侧 380px 窄检视栏条
+const sampleAn = {
+  technical: {
+    daily: {
+      ok: true, score: 78, rating: "强势偏多", rating_code: "strong_bull",
+      regime: "trend_up", regime_zh: "多头趋势",
+      rsi14: 72.4, rsi6: 76.0, rsi_state_zh: "多头强势区", divergence_zh: "无",
+      boll_pb: 0.88, boll_bw: 13.5, boll_bw_rank: 48, boll_up: 148.9, boll_mid: 138.4, boll_dn: 127.9,
+      ma_summary_zh: "MA5 > MA20 > MA50 多头排列", macd_summary_zh: "红柱放大", rvol: 1.4,
+      factors: [{ k: "均线趋势(35%)", v: 28 }],
+      defense_level: { label: "多头防守位", desc: "MA20 / 布林中轨", price: 138.4, dist_pct: -5.7, kind: "support" },
+      upper_level: { label: "短线压制位", desc: "布林上轨", price: 148.9, dist_pct: 1.4, kind: "resistance" },
+      inputs_basis: "rth_live", as_of: "2026-12-11 10:42 ET"
+    },
+    active_timeframe: { ok: true, score: 71, rating: "温和偏多", timeframe: "15min", timeframe_zh: "15 分" },
+    resonance: { code: "aligned_bull", label_zh: "共振偏多", summary_zh: "日 K 与 15 分 多头共振" }
+  }
+};
+const cardHtml = win.DeskTech.renderTodayTechCard(sampleAn);
+assert(cardHtml.includes("技术面涨跌评估") && cardHtml.includes("强势偏多") && cardHtml.includes("共振偏多") && cardHtml.includes("138.40"));
+const inspHtml = win.DeskTech.renderInspectorTechStrip({ stockDetail: { analysis: sampleAn }, metrics: {} });
+assert(inspHtml.includes("RSI(14)") && inspHtml.includes("布林%B") && inspHtml.includes("138.40"));
+
+// 2) DeskWorkbench 与 DeskPicksData 共享 5 个技术列
+const wbCell = win.DeskWorkbench.evalSharedMarketField("NVDA", "tech_rating", { tech_score: 78, tech_rating: "强势偏多" }, {});
+assert.strictEqual(wbCell.text, "强势偏多 78");
+assert.strictEqual(wbCell.cls, "up");
+assert.strictEqual(win.DeskPicksData.cellText({ symbol: "NVDA" }, { k: "boll_pb" }, { NVDA: { boll_pb: 1.05 } }, {}), "1.05");
+assert(win.DeskPicksData.PICKS_SCHEMA.presets.some((p) => p.id === "technical"));
+"""
+    proc = subprocess.run([node, "-e", script, str(static_dir)], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr or proc.stdout

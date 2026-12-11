@@ -70,7 +70,7 @@ def test_book_is_requested_before_rows_exist_and_flash_follows_redraw():
 
 
 def test_missing_metrics_render_as_dash():
-    assert 'METRIC_KEYS = ["pb", "dy", "r5", "r10", "r6m", "ytd", "industry", "pe", "eps", "mcap", "shares", "high52", "low52", "bps", "avg_vol", "sector", "hq", "ceo", "grp", "liq_score", "adv_usd", "spread_pct", "spread_src", "adr20", "atr20", "rvol", "rs", "iv", "iv_rank", "iv_pct"]' in DESK_JS
+    assert 'METRIC_KEYS = ["pb", "dy", "r5", "r10", "r6m", "ytd", "industry", "pe", "eps", "mcap", "shares", "high52", "low52", "bps", "avg_vol", "sector", "hq", "ceo", "grp", "liq_score", "adv_usd", "spread_pct", "spread_src", "adr20", "atr20", "rvol", "rs", "iv", "iv_rank", "iv_pct", "tech_score", "tech_rating", "tech_rating_code", "tech_regime", "tech_regime_zh", "rsi14", "boll_pb", "boll_bw", "boll_bw_rank", "tech_defense_px", "tech_basis"]' in DESK_JS
     assert 'return value == null || value === "" ? "--"' in DESK_JS
     assert "/api/picks/metrics" in DESK_JS
     assert "DeskDetail.holdingBadgeHtml" in DESK_JS

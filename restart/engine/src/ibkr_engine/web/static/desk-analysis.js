@@ -126,11 +126,18 @@
     return false;
   }
 
-  function computeTodayScore(tl, stockNews, marketNews, urgentEvs) {
+  function computeTodayScore(tl, stockNews, marketNews, urgentEvs, tech) {
     var score = 50;
     var fMom = 0;
+    var fMomLabel = "日内动量(35%)";
     var fMomNote = "待日 K / σ 数据";
-    if (tl && tl.z_score != null && isFinite(Number(tl.z_score))) {
+    var techDay = tech && tech.daily && tech.daily.ok && tech.daily.score != null ? tech.daily : null;
+    if (techDay) {
+      var ts = Number(techDay.score);
+      fMom = Math.max(-18, Math.min(18, Math.round((ts - 50) * 0.36)));
+      fMomLabel = "技术面引擎(35%)";
+      fMomNote = (techDay.rating || "") + " " + ts + "分" + (techDay.regime_zh ? " · " + techDay.regime_zh : "");
+    } else if (tl && tl.z_score != null && isFinite(Number(tl.z_score))) {
       var z = Math.max(-2, Math.min(2, Number(tl.z_score)));
       fMom = Math.round(z * 9);
       fMomNote = "现价 " + (z >= 0 ? "+" : "") + z.toFixed(2) + "σ";
@@ -174,13 +181,24 @@
     var cls = score >= 55 ? "v-bull" : (score <= 45 ? "v-bear" : "v-neut");
     var icon = score >= 55 ? "▲" : (score <= 45 ? "▼" : "●");
     var label = score >= 65 ? "整体偏利好" : (score >= 55 ? "轻微偏多" : (score <= 35 ? "整体偏利空" : (score <= 45 ? "轻微偏空" : "多空均衡 · 中性")));
+    var conflictNote = "";
+    if (techDay) {
+      var tScore = Number(techDay.score);
+      var msgSum = fNews + fEv;
+      if (tScore >= 62 && msgSum <= -6) {
+        conflictNote = "技术与消息分歧：技术面" + (techDay.rating || "偏多") + "(" + tScore + ")，但消息/事件面偏空(" + msgSum + ")，注意盯紧防守位。";
+      } else if (tScore <= 38 && msgSum >= 6) {
+        conflictNote = "技术与消息分歧：技术面" + (techDay.rating || "偏空") + "(" + tScore + ")，但消息面偏多(+" + msgSum + ")，警惕冲高回落。";
+      }
+    }
     return {
       score: score,
       cls: cls,
       icon: icon,
       label: label,
+      conflictNote: conflictNote,
       factors: [
-        { k: "日内动量(35%)", v: fMom, note: fMomNote },
+        { k: fMomLabel, v: fMom, note: fMomNote },
         { k: "支撑阻力空间比(25%)", v: fSpace, note: fSpaceNote },
         { k: "消息面情绪(25%)", v: fNews, note: fNewsNote },
         { k: "事件排雷(15%)", v: fEv, note: fEvNote }
@@ -247,7 +265,7 @@
       rawStockNews.forEach(function (it) { stockSet[it.url || it.title || ""] = true; });
       var rawMarketNews = allItems.filter(function (it) { return !stockSet[it.url || it.title || ""]; }).slice(0, 16);
 
-      var verdict = computeTodayScore(tl, rawStockNews, rawMarketNews, urgentEvs);
+      var verdict = computeTodayScore(tl, rawStockNews, rawMarketNews, urgentEvs, an.technical);
       var tHtml = analysisHeaderHtml(an);
       tHtml += '<div class="td-verdict ' + verdict.cls + '">' +
         '<div class="td-vtop"><div class="td-vmain">' +
@@ -259,7 +277,12 @@
           var vCls = f.v > 0 ? "up" : (f.v < 0 ? "down" : "");
           var vTxt = (f.v > 0 ? "+" : "") + f.v;
           return '<span class="td-vf" title="' + esc(f.note) + '">' + esc(f.k) + ' <b class="' + vCls + '">' + vTxt + "</b> · " + esc(f.note) + "</span>";
-        }).join("") + "</div></div>";
+        }).join("") + "</div>" +
+        (verdict.conflictNote ? '<div class="ta-conflict">⚠ ' + esc(verdict.conflictNote) + "</div>" : "") +
+        "</div>";
+      if (typeof window !== "undefined" && window.DeskTech && window.DeskTech.renderTodayTechCard) {
+        tHtml += window.DeskTech.renderTodayTechCard(an);
+      }
 
       urgentEvs.forEach(function (ev) {
         tHtml += '<div class="an-warn">近期事件排雷：' + esc(ev.date + " · " + ev.title + (ev.badge_zh ? "（" + ev.badge_zh + "）" : "")) + " — " + esc(ev.impact_zh || "") + "</div>";

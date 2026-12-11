@@ -477,9 +477,14 @@ def build_stock_analysis(
     metrics_map: dict[str, dict[str, Any]] | None = None,
     quotes_map: dict[str, dict[str, Any]] | None = None,
     quote_block: dict[str, Any] | None = None,
+    now_et: datetime | None = None,
+    bars_at: float = 0.0,
+    chart_view: str = "day",
+    chart_bars: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """拼装单只股票的双层分析数据包（供 /api/stock/{sym} 与面板各页签消费）。"""
     from ibkr_engine.list_metrics import period_returns
+    from ibkr_engine.tech_analysis import build_stock_technical_bundle, is_clean_rth_live_quote
 
     m = dict(metric_row or {})
     dos = dict(dossier or {})
@@ -536,6 +541,23 @@ def build_stock_analysis(
 
     archetype = str(dos.get("archetype") or "mature")
     archetype_zh = str(dos.get("archetype_zh") or ("常规成熟标的" if not has_dossier else "重点跟踪标的"))
+    today_levels = build_intraday_levels(
+        quote=quote_block,
+        daily_bars=daily_bars,
+        ipo_price=ipo_price,
+    )
+    technical = build_stock_technical_bundle(
+        symbol=symbol,
+        daily_bars=daily_bars,
+        bars_at=bars_at,
+        now_et=now_et,
+        live_price=live_price,
+        price_is_rth_live=is_clean_rth_live_quote(now_et=now_et, quote_block=quote_block),
+        rvol=_num(m.get("rvol")),
+        chart_view=chart_view,
+        chart_bars=chart_bars,
+        today_levels=today_levels,
+    )
 
     return {
         "symbol": symbol,
@@ -587,9 +609,6 @@ def build_stock_analysis(
             self_mcap=effective_mcap,
             daily_bars=daily_bars,
         ),
-        "today_levels": build_intraday_levels(
-            quote=quote_block,
-            daily_bars=daily_bars,
-            ipo_price=ipo_price,
-        ),
+        "today_levels": today_levels,
+        "technical": technical,
     }
