@@ -250,7 +250,10 @@
     var opts = { credentials: "same-origin" };
     if (ctrl) opts.signal = ctrl.signal;
     var curP = (typeof window !== "undefined" && window.DeskChartConfig && typeof window.DeskChartConfig.getPeriod === "function" && window.DeskChartConfig.getPeriod()) || "day";
-    fetch("/api/stock/" + encodeURIComponent(sym) + "?chart=" + encodeURIComponent(curP) + "&rth=1&watch=0", opts).then(function (res) {
+    var isDailyP = curP === "day" || curP === "week" || curP === "month" || curP === "quarter" || curP === "year";
+    var prefs = (typeof window !== "undefined" && window.DeskChart && typeof window.DeskChart.getPrefs === "function") ? window.DeskChart.getPrefs() : null;
+    var rthP = isDailyP ? 1 : ((prefs && prefs.rthOnly) ? 1 : 0);
+    fetch("/api/stock/" + encodeURIComponent(sym) + "?chart=" + encodeURIComponent(curP) + "&rth=" + rthP + "&watch=0&chart_req=1", opts).then(function (res) {
       return res && res.ok ? res.json() : null;
     }).then(function (data) {
       if (data && data.ok) applyStockDetailData(sym, data, ctx);

@@ -646,10 +646,18 @@
     return "";
   }
 
+  function isBodyInMultiChartMode(bodyEl) {
+    if (typeof document === "undefined" || !document.getElementById) return false;
+    var booksSlot = document.getElementById("books-detail-slot");
+    var inBooks = !!(booksSlot && bodyEl && booksSlot.contains && booksSlot.contains(bodyEl));
+    var gv = document.getElementById(inBooks ? "books-gridview" : "gridview");
+    return !!(gv && gv.classList && gv.classList.contains("on"));
+  }
+
   function techCtx(ctx, bodyEl) {
     var bid = bodyEl && bodyEl.id ? String(bodyEl.id) : "";
     if (bid === "s-detail-body") return Object.assign({}, ctx, { followActiveTf: true });
-    if (bid === "desk-detail-body") return Object.assign({}, ctx, { followActiveTf: false });
+    if (bid === "desk-detail-body") return Object.assign({}, ctx, { followActiveTf: isBodyInMultiChartMode(bodyEl) });
     return ctx;
   }
 

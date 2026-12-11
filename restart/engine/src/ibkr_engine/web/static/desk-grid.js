@@ -148,6 +148,37 @@
     }).join("");
     var listScope = ctx.getListScope();
     if (listScope) list.forEach(function (row) { ctx.loadChart(row.symbol, gridPeriod, $(pfx + row.symbol), listScope); });
+    if (selected) {
+      var dBody = $("desk-detail-body");
+      var onSel = !!(dBody && dBody.getAttribute && dBody.getAttribute("data-lb-sym") === selected);
+      if (onSel && typeof window !== "undefined" && window.DeskTech && window.DeskTech.renderInspectorTechStrip) {
+        var slot = dBody.querySelector ? dBody.querySelector('[data-lb-slot="tech"]') : null;
+        if (slot) {
+          var selDet = null;
+          if (window.DeskPanel && window.DeskPanel.onStock) {
+            var inPage = list.some(function (row) { return row && row.symbol === selected; });
+            if (!inPage && typeof window.fetch === "function") {
+              var isDailyG = gridPeriod === "day" || gridPeriod === "week" || gridPeriod === "month" || gridPeriod === "quarter" || gridPeriod === "year";
+              var gPrefs = (window.DeskChart && typeof window.DeskChart.getPrefs === "function") ? window.DeskChart.getPrefs() : null;
+              var gRth = isDailyG ? 1 : ((gPrefs && gPrefs.rthOnly) ? 1 : 0);
+              window.fetch("/api/stock/" + encodeURIComponent(selected) + "?chart=" + encodeURIComponent(gridPeriod) + "&rth=" + gRth + "&watch=0&chart_req=1", { credentials: "same-origin" })
+                .then(function (res) { return res && res.ok ? res.json() : null; })
+                .then(function (data) { if (data && data.ok && window.DeskPanel && window.DeskPanel.onStock) window.DeskPanel.onStock(data); })
+                .catch(function () {});
+            }
+          }
+          if (ctx.getStockDetail && typeof ctx.getStockDetail === "function") selDet = ctx.getStockDetail(selected);
+          var fastHtml = window.DeskTech.renderInspectorTechStrip({
+            symbol: selected,
+            stockDetail: selDet,
+            metrics: (ctx.metrics && ctx.metrics[selected]) || {},
+            followActiveTf: true,
+            chartPeriod: gridPeriod
+          });
+          if (fastHtml && slot.innerHTML !== fastHtml) slot.innerHTML = fastHtml;
+        }
+      }
+    }
     if (ctx.saveJSON) ctx.saveJSON(stKeys.viewMode, "grid");
   }
 

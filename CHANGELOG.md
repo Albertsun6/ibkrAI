@@ -18,6 +18,14 @@
 
 
 
+
+## [1.18.3] - 2026-12-12
+
+### Fixed
+- 修复选股 `#picks` 与持仓 `#positions`「多图」宫格模式下右侧检视栏（`#desk-detail-body`）技术评估卡锁死在日 K 的问题，多图模式自动跟随顶部周期切换，纯列表模式保持日 K 基准。
+- 修复后台资料补全请求（`loadStockEnrich` / `loadStockAnalysis`）硬编码 `chart=day` / `rth=1` 导致劫持 WebSocket 活跃分钟视图或缓存键错配的问题，后端 `/api/stock/{symbol}` 同步补齐 `is_ws_detail_watching` 保护。
+- 修复切换到在途拉取的分钟周期时右侧技术评估误回退显示 `日K` 的问题，改为 0ms 立即展示目标周期胶囊与加载状态，并在个股「今日」页多周期共振横条补充该分钟周期的 `RSI(14)`、`%B` 与防守位。
+
 ## [1.18.2] - 2026-12-12
 
 ### Changed

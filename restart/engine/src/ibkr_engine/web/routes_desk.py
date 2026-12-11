@@ -118,13 +118,24 @@ def register_desk_routes(
         req_chart = chart
         req_rth = use_rth
         req_full = want_full
-        if not want_watch and not want_chart_req and sym_norm and hub.is_detail_watching(sym_norm):
-            info_fn = getattr(hub, "detail_watch_info", None)
-            cur_watch = info_fn(sym_norm) if callable(info_fn) else None
+        if not want_watch and not want_chart_req and sym_norm:
+            cur_watch = None
+            if hub.is_detail_watching(sym_norm):
+                info_fn = getattr(hub, "detail_watch_info", None)
+                cur_watch = info_fn(sym_norm) if callable(info_fn) else None
             if cur_watch:
                 req_chart = str(cur_watch.get("chart") or chart)
                 req_rth = int(cur_watch.get("use_rth", use_rth))
                 req_full = bool(cur_watch.get("full", want_full))
+            elif is_ws_detail_watching(sym_norm):
+                broker = getattr(engine, "broker", None)
+                state_fn = getattr(broker, "detail_state", None)
+                st = (state_fn(sym_norm) if callable(state_fn) else None) or {}
+                if st.get("chart_view"):
+                    req_chart = str(st["chart_view"])
+                    if st.get("chart_use_rth") is not None:
+                        req_rth = int(st["chart_use_rth"])
+                    req_full = req_chart == "day" and want_full
         data = engine.stock_detail(symbol, chart=req_chart, use_rth=req_rth, full=req_full)
         if not data.get("ok"):
             return JSONResponse(data, status_code=404)
