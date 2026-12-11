@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
 
-from ibkr_engine.news.items import MAX_SUMMARY, NewsItem, strip_html, to_utc_iso
+from ibkr_engine.news.items import MAX_CONTENT, MAX_SUMMARY, NewsItem, strip_html, strip_html_paragraphs, to_utc_iso
 
 _PER_FEED = 30
 _SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -49,6 +49,34 @@ def _when(node: ET.Element) -> str:
     return ""
 
 
+def _child_paragraphs(node: ET.Element, name: str) -> str:
+    for child in list(node):
+        if _local(child.tag) == name:
+            return strip_html_paragraphs("".join(child.itertext()))
+    return ""
+
+
+def _headline_from_body(body: str, max_len: int = 72) -> str:
+    text = strip_html(body)
+    if len(text) <= max_len:
+        return text
+    # 优先在首个句末标点截出清爽标题
+    m = re.search(r"[。！？!?；;\n]", text[: max_len + 12])
+    if m and m.start() >= 16:
+        return text[: m.start() + 1].strip()
+    return text[:max_len].rstrip(" ，,;；:：") + "…"
+
+
+def _summary_from_body(body: str, max_len: int = 260) -> str:
+    text = strip_html(body)
+    if len(text) <= max_len:
+        return text
+    m = re.search(r"[。！？!?；;]", text[max_len - 40 : max_len + 20])
+    if m:
+        return text[: max_len - 40 + m.start() + 1].strip()
+    return text[:max_len].rstrip(" ，,;；") + "…"
+
+
 def parse_feed_xml(payload: bytes | str, source: str, *, limit: int = _PER_FEED) -> list[NewsItem]:
     if isinstance(payload, str):
         raw = payload.encode("utf-8")
@@ -66,13 +94,21 @@ def parse_feed_xml(payload: bytes | str, source: str, *, limit: int = _PER_FEED)
         title = _child_text(node, "title")
         if not title:
             continue
-        summary = _child_text(node, "description") or _child_text(node, "summary") or _child_text(node, "content")
+        desc = _child_text(node, "description") or _child_text(node, "summary")
+        desc_full = _child_paragraphs(node, "description") or _child_paragraphs(node, "summary")
+        encoded = _child_paragraphs(node, "encoded") or _child_paragraphs(node, "content")
+        raw_full = encoded if len(encoded) >= len(desc_full) else desc_full
+        summary = desc[:MAX_SUMMARY] if len(desc) <= MAX_SUMMARY else _summary_from_body(desc, max_len=280)
+        if not summary:
+            summary = _summary_from_body(encoded, max_len=280)
+        full_content = raw_full if len(raw_full) > len(summary) + 16 else ""
         items.append(
             NewsItem(
                 title=title[:300],
                 source=source,
                 published_at=_when(node),
                 summary=summary[:MAX_SUMMARY],
+                content=full_content[:MAX_CONTENT],
                 url=_link(node),
             )
         )
@@ -149,10 +185,14 @@ def parse_wscn_lives(payload: object, *, source: str = "7x24快讯", limit: int 
     for row in rows:
         if not isinstance(row, dict):
             continue
-        content = strip_html(row.get("content_text") or row.get("content") or "")
-        title = strip_html(row.get("title") or "") or content[:120]
+        raw_content = row.get("content_text") or row.get("content") or ""
+        full_content = strip_html_paragraphs(raw_content)[:MAX_CONTENT]
+        plain_content = strip_html(raw_content)
+        explicit_title = strip_html(row.get("title") or "")
+        title = explicit_title or _headline_from_body(plain_content, max_len=72)
         if not title:
             continue
+        summary_text = _summary_from_body(plain_content, max_len=260)
         uri = str(row.get("uri") or row.get("url") or "").strip()
         items.append(
             NewsItem(
@@ -160,8 +200,10 @@ def parse_wscn_lives(payload: object, *, source: str = "7x24快讯", limit: int 
                 title_zh=title[:300],
                 source=source,
                 published_at=_cn_time_to_utc(row.get("display_time") or row.get("created_at")),
-                summary=content[:MAX_SUMMARY],
-                summary_zh=content[:MAX_SUMMARY],
+                summary=summary_text[:MAX_SUMMARY],
+                summary_zh=summary_text[:MAX_SUMMARY],
+                content=full_content,
+                content_zh=full_content,
                 url=uri if uri.startswith(("http://", "https://")) else "",
                 source_tier="free",
                 article_id=str(row.get("id") or "").strip(),
@@ -248,7 +290,9 @@ def parse_benzinga_news(payload: object, *, limit: int = _PER_FEED) -> list[News
         if not title:
             continue
         stocks = [str(s.get("name") or "").upper() for s in (row.get("stocks") or []) if isinstance(s, dict) and s.get("name")][:6]
-        teaser = strip_html(row.get("teaser") or row.get("body") or "")
+        raw_teaser = strip_html(row.get("teaser") or "")
+        raw_body = strip_html_paragraphs(row.get("body") or "")[:MAX_CONTENT]
+        teaser = raw_teaser or _summary_from_body(raw_body, max_len=260)
         if stocks and not any(s in title for s in stocks):
             teaser = f"[{' '.join(stocks)}] {teaser}".strip()
         items.append(
@@ -257,6 +301,7 @@ def parse_benzinga_news(payload: object, *, limit: int = _PER_FEED) -> list[News
                 source="Benzinga",
                 published_at=to_utc_iso(row.get("created") or row.get("updated")),
                 summary=teaser[:MAX_SUMMARY],
+                content=raw_body if len(raw_body) > len(teaser) + 16 else "",
                 url=str(row.get("url") or "").strip(),
                 source_tier="paid",
                 article_id=str(row.get("id") or "").strip(),

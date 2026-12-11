@@ -30,9 +30,10 @@ def isolate_from_deployment_env(monkeypatch: pytest.MonkeyPatch) -> None:
     若不隔离，设 paper 的用例会和 4001 冲突。
     """
     for key in list(os.environ):
-        if key.startswith("IBKR_ENGINE_") or key.startswith("IB_"):
+        if key.startswith("IBKR_ENGINE_") or key.startswith("IB_") or key in {"GEMINI_API_KEY", "GOOGLE_API_KEY"}:
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("IBKR_ENGINE_LOAD_DOTENV", "0")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_MONITOR_DISABLE", "1")
     monkeypatch.setattr("ibkr_engine.config.hydrate_keychain_into_environ", lambda *a, **k: None)
     monkeypatch.setattr("ibkr_engine.secrets.read_keychain", lambda *a, **k: None)
     monkeypatch.setattr("ibkr_engine.secrets.hydrate_keychain_into_environ", lambda *a, **k: None)
@@ -53,6 +54,7 @@ def clock() -> FrozenClock:
 @pytest.fixture
 def env_tokens(isolate_from_deployment_env, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("IBKR_ENGINE_LOAD_DOTENV", "0")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_MONITOR_DISABLE", "1")
     monkeypatch.setenv("IBKR_ENGINE_PANEL_AUTH", "token")
     monkeypatch.setenv("IBKR_ENGINE_PANEL_TOKEN", "panel-test-token")
     monkeypatch.setenv("IBKR_ENGINE_ASSISTANT_TOKEN", "asst-test-token")

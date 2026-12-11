@@ -20,9 +20,9 @@ from typing import Any, Callable
 
 from ibkr_engine.atomic_json import atomic_write_json, read_json_safe
 from ibkr_engine.clock import ET
-from ibkr_engine.news.analyze import build_analyzer
+from ibkr_engine.news.analyze import build_analyzer, stance_label_for
 from ibkr_engine.news.fetch import SourceReport, default_fetch
-from ibkr_engine.news.items import MAX_SUMMARY, NewsItem, merge_news
+from ibkr_engine.news.items import MAX_CONTENT, MAX_SUMMARY, NewsItem, compute_item_key, merge_news
 from ibkr_engine.news.match import UniverseName, match_items
 from ibkr_engine.news.push import format_news_push, write_news_push_cache
 from ibkr_engine.news.translate import NewsTranslator
@@ -58,15 +58,11 @@ def _jaccard(a: set[str], b: set[str]) -> float:
 
 
 def _item_key(item: NewsItem) -> str:
-    if item.article_id:
-        return f"{item.source.lower()}:id:{item.article_id}"
-    if item.url:
-        return f"url:{item.url.strip().lower()}"
-    digest = hashlib.sha1(f"{item.source}|{item.title}".encode("utf-8", errors="ignore")).hexdigest()[:16]
-    return f"h:{digest}"
+    return compute_item_key(item)
 
 
 def _content_hash(item: NewsItem) -> str:
+    """源稿版本哈希（仅依赖源标题/摘要/时间，不被按需补拉全文 update_item_content 误改导致后台 AI 跳过）。"""
     raw = f"{item.title}|{item.summary[:240]}|{item.published_at}"
     return hashlib.sha1(raw.encode("utf-8", errors="ignore")).hexdigest()[:12]
 
@@ -98,15 +94,20 @@ class NewsMonitor:
         self._get_universe = get_readonly_universe
         self._drain_ib_news = drain_ib_news
         self._fetcher = fetcher or default_fetch
-        self._analyzer = analyzer or build_analyzer()
+        self._analyzer = analyzer or build_analyzer(self.data_dir)
         self._translator = translator if translator is not None else NewsTranslator(self.data_dir)
         self._on_news_updated = on_news_updated
 
         self._lock = threading.Lock()
         self._step_lock = threading.Lock()
+        self._persist_lock = threading.Lock()
         self._stop_ev = threading.Event()
         self._wake_ev = threading.Event()
+        self._ai_wake_ev = threading.Event()
         self._thread: threading.Thread | None = None
+        self._ai_thread: threading.Thread | None = None
+        self._ai_queue_keys: list[tuple[str, str]] = []  # [(item_key, content_hash)]
+        self._trans_queue_keys: list[str] = []
 
         self._seeded = False
         self._seeded_epoch = 1
@@ -145,30 +146,48 @@ class NewsMonitor:
         except (TypeError, ValueError):
             self._folded_count = 0
 
-    def _save_state_snapshot(self, payload: dict[str, Any]) -> None:
-        try:
-            atomic_write_json(self._state_path(), payload)
-        except Exception:
-            log.debug("新闻预警状态写盘失败", exc_info=True)
+    def _persist_current_state(self, *, updated_at: str = "") -> None:
+        """串行持久化最新内存状态，消除多线程并发写盘时旧快照覆盖新已读/清空状态的竞态。"""
+        with self._persist_lock:
+            with self._lock:
+                payload = {
+                    "alert_seq": self._alert_seq,
+                    "folded_count": self._folded_count,
+                    "seen": dict(self._seen),
+                    "alerts": [dict(a) for a in self._alerts],
+                    "updated_at": updated_at or _now_iso(),
+                }
+            try:
+                atomic_write_json(self._state_path(), payload)
+            except Exception:
+                log.debug("新闻预警状态写盘失败", exc_info=True)
 
     def start(self) -> None:
-        if (os.environ.get("IBKR_ENGINE_NEWS_FIXTURE") or "").strip():
+        if (os.environ.get("IBKR_ENGINE_NEWS_FIXTURE") or "").strip() or (os.environ.get("IBKR_ENGINE_NEWS_MONITOR_DISABLE") or "").strip() == "1":
             return
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return
             self._stop_ev.clear()
             self._wake_ev.clear()
+            self._ai_wake_ev.clear()
             t = threading.Thread(target=self._run_loop, name="news-monitor", daemon=True)
             self._thread = t
             t.start()
+            at = threading.Thread(target=self._ai_worker_loop, name="news-ai-enrich", daemon=True)
+            self._ai_thread = at
+            at.start()
 
     def stop(self) -> None:
         self._stop_ev.set()
         self._wake_ev.set()
+        self._ai_wake_ev.set()
         t = self._thread
         if t is not None and t.is_alive() and t is not threading.current_thread():
             t.join(timeout=2.0)
+        at = self._ai_thread
+        if at is not None and at.is_alive() and at is not threading.current_thread():
+            at.join(timeout=2.0)
 
     def trigger_refresh(self) -> None:
         self._wake_ev.set()
@@ -204,6 +223,7 @@ class NewsMonitor:
             url=str(row.get("url") or "").strip(),
             source_tier=str(row.get("source_tier") or "free"),
             article_id=str(row.get("article_id") or "").strip(),
+            provider_code=str(row.get("provider_code") or "").strip().upper(),
         )
 
     def step_once(
@@ -266,12 +286,20 @@ class NewsMonitor:
 
         # 合并：新拉取 + IB 实时流 + 上轮保留（避免 304 Not Modified 时清空已有列表）
         combined = merge_news(ib_items + list(ext_items) + prev_items)
+        pending_trans: list[NewsItem] = []
         try:
-            self._translator.apply(combined)
+            if hasattr(self._translator, "apply_cached"):
+                pending_trans = list(self._translator.apply_cached(combined) or [])
+            else:
+                self._translator.apply(combined)
         except Exception:
-            log.debug("NewsMonitor 翻译失败", exc_info=True)
+            log.debug("NewsMonitor 译文缓存读取失败", exc_info=True)
         match_items(combined, universe)
-        self._analyzer.annotate(combined)
+        pending_ai: list[NewsItem] = []
+        if hasattr(self._analyzer, "annotate_fast"):
+            pending_ai = list(self._analyzer.annotate_fast(combined) or [])
+        else:
+            self._analyzer.annotate(combined)
 
         fetched_at = _now_iso()
         new_alert_emitted = False
@@ -336,20 +364,45 @@ class NewsMonitor:
 
                 self._alert_seq += 1
                 alert_id = f"news:{self._alert_seq}"
+                stance = str(analysis.get("stance") or "neutral")
+                stance_zh = str(analysis.get("stance_zh") or "中性")
+                stance_label = str(analysis.get("stance_label") or stance_label_for(stance))
+                reason = str(analysis.get("reason") or analysis.get("conclusion") or "")
+                summary_zh = str(item.summary_zh or item.summary or "")[:360]
+                content_eff = str(item.content_zh or item.content or "")
+                has_full = bool(
+                    len(content_eff) > len(summary_zh) + 24
+                    or bool(item.url)
+                    or bool(item.provider_code and item.article_id)
+                )
                 alert_obj = {
                     "id": alert_id,
+                    "item_key": key,
+                    "content_hash": chash,
                     "seq": self._alert_seq,
                     "kind": "news",
                     "tier": tier,
                     "dimension": str(analysis.get("dimension") or "general"),
-                    "stance": str(analysis.get("stance") or "neutral"),
-                    "stance_zh": str(analysis.get("stance_zh") or "中性"),
+                    "stance": stance,
+                    "stance_zh": stance_zh,
+                    "stance_label": stance_label,
                     "symbols": list(analysis.get("symbols") or []),
                     "buckets": list(item.buckets),
                     "title": item.title,
                     "title_zh": item.title_zh or item.title,
-                    "conclusion": str(analysis.get("conclusion") or ""),
+                    "summary": str(item.summary or "")[:360],
+                    "summary_zh": summary_zh,
+                    "reason": reason,
+                    "conclusion": reason,
+                    "quick_spoken_brief": str(analysis.get("quick_spoken_brief") or analysis.get("spoken_brief") or (item.title_zh or item.title)),
                     "spoken_brief": str(analysis.get("spoken_brief") or (item.title_zh or item.title)),
+                    "ai_followup_brief": str(analysis.get("ai_followup_brief") or ""),
+                    "ai_stage": str(analysis.get("ai_stage") or "done"),
+                    "via": str(analysis.get("via") or "rule"),
+                    "analysis_rev": 1,
+                    "has_full_content": has_full,
+                    "provider_code": item.provider_code,
+                    "article_id": item.article_id,
                     "source": item.source,
                     "source_tier": item.source_tier,
                     "published_at": item.published_at or fetched_at,
@@ -375,15 +428,24 @@ class NewsMonitor:
             self._ib_status = dict(ib_status)
             self._fetched_at = fetched_at
             self._last_step_mono = now_m
-            persist_payload = {
-                "alert_seq": self._alert_seq,
-                "folded_count": self._folded_count,
-                "seen": dict(self._seen),
-                "alerts": list(self._alerts),
-                "updated_at": fetched_at,
-            }
+            if pending_ai:
+                existing_ai = {k for k, _ in self._ai_queue_keys}
+                for pit in pending_ai[:24]:
+                    pk = _item_key(pit)
+                    if pk not in existing_ai:
+                        self._ai_queue_keys.append((pk, _content_hash(pit)))
+                        existing_ai.add(pk)
+                self._ai_queue_keys = self._ai_queue_keys[:24]
+            if pending_trans:
+                existing_tr = set(self._trans_queue_keys)
+                for tit in pending_trans[:16]:
+                    tk = _item_key(tit)
+                    if tk not in existing_tr:
+                        self._trans_queue_keys.append(tk)
+                        existing_tr.add(tk)
+                self._trans_queue_keys = self._trans_queue_keys[:16]
 
-        self._save_state_snapshot(persist_payload)
+        self._persist_current_state(updated_at=fetched_at)
         public_items = [it.public() for it in combined]
         write_news_push_cache(self.data_dir, format_news_push(public_items, fetched_at=fetched_at))
         if new_alert_emitted and self._on_news_updated is not None:
@@ -391,7 +453,210 @@ class NewsMonitor:
                 self._on_news_updated()
             except Exception:
                 log.warning("实时新闻告警更新回调失败", exc_info=True)
+        if pending_ai or pending_trans:
+            self._ai_wake_ev.set()
         return self.feed_payload()
+
+    def _ai_worker_loop(self) -> None:
+        while not self._stop_ev.is_set():
+            self._ai_wake_ev.wait(timeout=3.0)
+            self._ai_wake_ev.clear()
+            if self._stop_ev.is_set():
+                break
+            try:
+                self.drain_ai_once()
+            except Exception:
+                log.debug("NewsMonitor 后台 AI 富化异常", exc_info=True)
+
+    def drain_ai_once(self) -> int:
+        """同步消费一批后台待翻译/待 AI 归因队列，按版本回填 _items 与 _alerts 并触发二跳推送。"""
+        with self._lock:
+            tr_keys = list(self._trans_queue_keys[:8])
+            self._trans_queue_keys = self._trans_queue_keys[8:]
+            ai_pairs = list(self._ai_queue_keys[:6])
+            self._ai_queue_keys = self._ai_queue_keys[6:]
+            by_key = {_item_key(it): it for it in self._items}
+
+        tr_targets = [by_key[k] for k in tr_keys if k in by_key]
+        if tr_targets and hasattr(self._translator, "translate_items"):
+            try:
+                self._translator.translate_items(tr_targets)
+            except Exception:
+                log.debug("后台新闻翻译失败", exc_info=True)
+
+        ai_targets: list[tuple[str, str, NewsItem]] = []
+        for k, expected_hash in ai_pairs:
+            it = by_key.get(k)
+            if it is not None and _content_hash(it) == expected_hash:
+                ai_targets.append((k, expected_hash, it))
+
+        enriched: list[NewsItem] = []
+        if ai_targets and hasattr(self._analyzer, "enrich_batch"):
+            enriched = self._analyzer.enrich_batch([t[2] for t in ai_targets], max_items=6)
+
+        changed_alerts = False
+        persist_payload: dict[str, Any] | None = None
+        enriched_by_key = {_item_key(it): it for it in enriched}
+        translated_by_key = {_item_key(it): it for it in tr_targets if it.title_zh}
+        with self._lock:
+            for alert in self._alerts:
+                akey = str(alert.get("item_key") or "")
+                if akey in translated_by_key:
+                    tit = translated_by_key[akey]
+                    if tit.title_zh and tit.title_zh != alert.get("title_zh"):
+                        alert["title_zh"] = tit.title_zh
+                        if tit.summary_zh:
+                            alert["summary_zh"] = tit.summary_zh[:360]
+                        alert["analysis_rev"] = int(alert.get("analysis_rev") or 1) + 1
+                        changed_alerts = True
+                if akey in enriched_by_key:
+                    eit = enriched_by_key[akey]
+                    if alert.get("content_hash") and alert.get("content_hash") != _content_hash(eit):
+                        continue
+                    an = eit.analysis if isinstance(eit.analysis, dict) else {}
+                    if an:
+                        st = str(an.get("stance") or "neutral")
+                        alert["stance"] = st
+                        alert["stance_zh"] = str(an.get("stance_zh") or "中性")
+                        alert["stance_label"] = str(an.get("stance_label") or stance_label_for(st))
+                        alert["reason"] = str(an.get("reason") or an.get("conclusion") or "")
+                        alert["conclusion"] = alert["reason"]
+                        if eit.summary_zh:
+                            alert["summary_zh"] = eit.summary_zh[:360]
+                        alert["spoken_brief"] = str(an.get("spoken_brief") or alert.get("spoken_brief") or "")
+                        alert["ai_followup_brief"] = str(an.get("ai_followup_brief") or "")
+                        alert["ai_stage"] = "done"
+                        alert["via"] = str(an.get("via") or "llm")
+                        alert["analysis_rev"] = int(alert.get("analysis_rev") or 1) + 1
+                        changed_alerts = True
+                elif alert.get("ai_stage") == "pending" and any(k == akey and h == alert.get("content_hash") for k, h in ai_pairs):
+                    alert["ai_stage"] = "done"
+                    alert["analysis_rev"] = int(alert.get("analysis_rev") or 1) + 1
+                    changed_alerts = True
+        if changed_alerts:
+            self._persist_current_state()
+        if changed_alerts and self._on_news_updated is not None:
+            try:
+                self._on_news_updated()
+            except Exception:
+                log.warning("后台 AI 回填更新回调失败", exc_info=True)
+        return len(enriched) + len(translated_by_key)
+
+    def find_item(self, key_or_alert_id: str) -> NewsItem | None:
+        needle = str(key_or_alert_id or "").strip()
+        if not needle:
+            return None
+        with self._lock:
+            target_key = needle
+            if needle.startswith("news:"):
+                for a in self._alerts:
+                    if str(a.get("id") or "") == needle:
+                        target_key = str(a.get("item_key") or needle)
+                        break
+            for it in self._items:
+                if _item_key(it) == target_key:
+                    return it
+            # 兜底：若告警仍在 _alerts 但已滚出 80 条 _items（或刚重启恢复），无论按 alert_id 还是 item_key 均可查到
+            for a in self._alerts:
+                if str(a.get("id") or "") == needle or str(a.get("item_key") or "") == needle:
+                    return NewsItem(
+                        title=str(a.get("title") or ""),
+                        title_zh=str(a.get("title_zh") or ""),
+                        source=str(a.get("source") or ""),
+                        published_at=str(a.get("published_at") or ""),
+                        summary=str(a.get("summary") or ""),
+                        summary_zh=str(a.get("summary_zh") or ""),
+                        url=str(a.get("url") or ""),
+                        source_tier=str(a.get("source_tier") or "free"),
+                        article_id=str(a.get("article_id") or ""),
+                        provider_code=str(a.get("provider_code") or ""),
+                    )
+        return None
+
+    def update_item_content(self, key_or_alert_id: str, *, content: str = "", content_zh: str = "") -> None:
+        item = self.find_item(key_or_alert_id)
+        if item is None:
+            return
+        with self._lock:
+            if content:
+                item.content = content[:MAX_CONTENT]
+            if content_zh:
+                item.content_zh = content_zh[:MAX_CONTENT]
+
+    def apply_item_analysis(self, key_or_alert_id: str, analysis: dict[str, Any], *, expected_hash: str = "") -> None:
+        needle = str(key_or_alert_id or "").strip()
+        if not needle or not isinstance(analysis, dict):
+            return
+        changed = False
+        is_alert_id = needle.startswith("news:")
+        with self._lock:
+            target_key = needle
+            target_hash = str(expected_hash or "")
+            if is_alert_id:
+                for a in self._alerts:
+                    if str(a.get("id") or "") == needle:
+                        target_key = str(a.get("item_key") or needle)
+                        if not target_hash:
+                            target_hash = str(a.get("content_hash") or "")
+                        break
+            for it in self._items:
+                if _item_key(it) == target_key:
+                    if not target_hash or _content_hash(it) == target_hash:
+                        it.analysis = dict(analysis)
+                        if not target_hash:
+                            target_hash = _content_hash(it)
+                    break
+            for a in self._alerts:
+                matched = (
+                    (str(a.get("id") or "") == needle)
+                    if is_alert_id
+                    else (str(a.get("item_key") or "") == target_key and (not target_hash or not a.get("content_hash") or a.get("content_hash") == target_hash))
+                )
+                if matched:
+                    st = str(analysis.get("stance") or "neutral")
+                    a["stance"] = st
+                    a["stance_zh"] = str(analysis.get("stance_zh") or "中性")
+                    a["stance_label"] = str(analysis.get("stance_label") or stance_label_for(st))
+                    a["reason"] = str(analysis.get("reason") or analysis.get("conclusion") or "")
+                    a["conclusion"] = a["reason"]
+                    a["spoken_brief"] = str(analysis.get("spoken_brief") or a.get("spoken_brief") or "")
+                    a["ai_followup_brief"] = str(analysis.get("ai_followup_brief") or "")
+                    a["ai_stage"] = "done"
+                    a["via"] = str(analysis.get("via") or "llm")
+                    a["analysis_rev"] = int(a.get("analysis_rev") or 1) + 1
+                    changed = True
+        if changed:
+            self._persist_current_state()
+        if changed and self._on_news_updated is not None:
+            try:
+                self._on_news_updated()
+            except Exception:
+                log.debug("手动 AI 重评回调失败", exc_info=True)
+
+    def mark_alerts_read(self, alert_id: str | None) -> bool:
+        changed = False
+        with self._lock:
+            for a in self._alerts:
+                if alert_id is None or str(a.get("id") or "") == alert_id:
+                    if not a.get("read"):
+                        a["read"] = True
+                        changed = True
+        if changed:
+            self._persist_current_state()
+        return changed
+
+    def clear_alerts(self, alert_id: str | None) -> bool:
+        changed = False
+        with self._lock:
+            before = len(self._alerts)
+            if alert_id is None:
+                self._alerts = []
+            else:
+                self._alerts = [a for a in self._alerts if str(a.get("id") or "") != alert_id]
+            changed = len(self._alerts) != before
+        if changed:
+            self._persist_current_state()
+        return changed
 
     def inject_alert_item(self, item: NewsItem) -> dict[str, Any]:
         """受控测试/沙盒辅助：把单条新闻直接送入匹配分级与增量告警管线（线程安全，不改写实例 fetcher）。"""

@@ -5,6 +5,7 @@
   var lastChannel = null;
   var bucketFilter = "all";
   var newsQuery = "";
+  var newsArticleCache = {};
   var FILTER_OPTS = [
     { id: "all", label: "全部" },
     { id: "important", label: "重大突发" },
@@ -226,6 +227,44 @@
     return td;
   }
 
+  function stanceMeta(analysis) {
+    var st = String((analysis && analysis.stance) || "neutral").toLowerCase();
+    if (st === "bullish" || (analysis && (analysis.stance_label === "利多" || analysis.stance_zh === "利好"))) {
+      return { cls: "is-bull", label: "利多" };
+    }
+    if (st === "bearish" || (analysis && (analysis.stance_label === "利空" || analysis.stance_zh === "利空"))) {
+      return { cls: "is-bear", label: "利空" };
+    }
+    return { cls: "is-neutral", label: "中性" };
+  }
+
+  function buildNewsSpeech(item, fullText) {
+    var analysis = (item && item.analysis) || null;
+    var st = stanceMeta(analysis);
+    var title = String((item && (item.title_zh || item.title)) || "").trim();
+    var reason = String((analysis && (analysis.reason || analysis.conclusion)) || "").trim();
+    var body = String(fullText || (item && (item.content_zh || item.content || item.summary_zh || item.summary)) || "").trim();
+    var parts = [st.label + "：" + title];
+    if (reason) parts.push("判断理由：" + reason);
+    if (body && body !== title) parts.push("正文：" + body);
+    return parts.join("。");
+  }
+
+  function fetchRowArticle(key, cb) {
+    if (!key) { cb(null); return; }
+    if (newsArticleCache[key]) { cb(newsArticleCache[key]); return; }
+    fetch("/api/news/article?key=" + encodeURIComponent(key), {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" }
+    })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && data.ok && data.full_available) newsArticleCache[key] = data;
+        cb(data && data.ok ? data : null);
+      })
+      .catch(function () { cb(null); });
+  }
+
   function render(items, emptyText) {
     var body = document.getElementById("news-body");
     if (!body) return;
@@ -246,67 +285,103 @@
       var item = items[i] || {};
       var analysis = item.analysis || null;
       var important = analysis && analysis.important;
+      var itemKey = String(item.item_key || item.article_id || item.url || item.title || i);
       var row = document.createElement("tr");
       row.className = "news-row" + (important ? " news-important" : "");
       row.setAttribute("data-news-row", "1");
+      row.setAttribute("data-news-item-key", itemKey);
       row.tabIndex = 0;
       var mark = tags(item.buckets, analysis);
       var titleText = item.title_zh || item.title || "—";
       var translated = !!(item.title_zh || item.summary_zh);
       var summaryText = item.summary_zh || (translated ? "" : (item.summary || ""));
+      var contentText = item.content_zh || item.content || "";
       var showEn = translated && ((item.title && item.title !== item.title_zh) || (item.summary && item.summary !== item.summary_zh));
-      var hasDetail = !!(summaryText || showEn || (analysis && analysis.conclusion) || item.url);
-      if (hasDetail) row.setAttribute("aria-expanded", "false");
+      row.setAttribute("aria-expanded", "false");
       row.appendChild(cell(formatTime(item.published_at), "news-time mono"));
       var srcText = (item.source || "—") + (item.source_tier === "paid" ? " · 付费" : "");
       row.appendChild(cell(srcText, "news-source"));
       row.appendChild(cell(titleText, "news-title"));
-      row.appendChild(cell(mark.join(" ") || "—", "news-tags"));
+
+      var tagTd = document.createElement("td");
+      tagTd.className = "news-tags";
+      if (analysis) {
+        var stInfo = stanceMeta(analysis);
+        tagTd.appendChild(mkEl("span", "fn-stance " + stInfo.cls, stInfo.label));
+        if (analysis.via === "llm") {
+          tagTd.appendChild(document.createTextNode(" "));
+          tagTd.appendChild(mkEl("span", "fn-via is-ai", "AI"));
+        }
+        if (mark.length) tagTd.appendChild(document.createTextNode(" " + mark.join(" ")));
+      } else {
+        tagTd.appendChild(mkEl("span", "fn-stance is-neutral", "未评估"));
+        if (mark.length) tagTd.appendChild(document.createTextNode(" " + mark.join(" ")));
+      }
+      row.appendChild(tagTd);
       body.appendChild(row);
-      if (!hasDetail) continue;
+
       var detail = document.createElement("tr");
       detail.className = "news-detail-row";
       detail.hidden = true;
+      detail.setAttribute("data-detail-key", itemKey);
       var box = document.createElement("td");
       box.colSpan = 4;
-      if (analysis && (analysis.stance_zh || analysis.conclusion)) {
-        var stance = document.createElement("p");
-        stance.className = "news-stance";
-        if (analysis.stance_zh) {
-          stance.appendChild(document.createTextNode(String(analysis.stance_zh)));
-        }
-        var syms = analysis.symbols || [];
-        for (var si = 0; si < syms.length; si++) {
-          var s = String(syms[si] || "").trim().toUpperCase();
-          if (!s) continue;
-          if (stance.childNodes.length) stance.appendChild(document.createTextNode(" "));
-          var a = document.createElement("a");
-          a.className = "an-link";
-          a.href = "#stock/" + encodeURIComponent(s);
-          a.setAttribute("data-open-stock", s);
-          a.textContent = s;
-          stance.appendChild(a);
-        }
-        box.appendChild(stance);
-        if (analysis.conclusion) {
-          var conclusion = document.createElement("p");
-          conclusion.className = "news-conclusion";
-          conclusion.textContent = analysis.conclusion;
-          box.appendChild(conclusion);
-        }
+
+      var stance = document.createElement("p");
+      stance.className = "news-stance";
+      if (analysis) {
+        var stRow = stanceMeta(analysis);
+        stance.appendChild(mkEl("span", "fn-stance " + stRow.cls, stRow.label));
+      } else {
+        stance.appendChild(mkEl("span", "fn-stance is-neutral", "未评估"));
       }
+      if (analysis && analysis.via === "llm") {
+        stance.appendChild(document.createTextNode(" "));
+        stance.appendChild(mkEl("span", "fn-via is-ai", "AI解读"));
+      } else if (analysis && analysis.ai_stage === "pending") {
+        stance.appendChild(document.createTextNode(" "));
+        stance.appendChild(mkEl("span", "fn-via is-pending", "AI分析中…"));
+      } else if (analysis) {
+        stance.appendChild(document.createTextNode(" "));
+        stance.appendChild(mkEl("span", "fn-via", "规则"));
+      }
+      var syms = (analysis && analysis.symbols) || [];
+      for (var si = 0; si < syms.length; si++) {
+        var s = String(syms[si] || "").trim().toUpperCase();
+        if (!s) continue;
+        stance.appendChild(document.createTextNode(" "));
+        var a = document.createElement("a");
+        a.className = "an-link";
+        a.href = "#stock/" + encodeURIComponent(s);
+        a.setAttribute("data-open-stock", s);
+        a.textContent = s;
+        stance.appendChild(a);
+      }
+      box.appendChild(stance);
+
+      var reasonText = (analysis && (analysis.reason || analysis.conclusion)) || "未命中持仓/关注/宏观自动归因范围，可点击「✨ AI解读」按需分析。";
+      var conclusion = document.createElement("p");
+      conclusion.className = "news-conclusion";
+      conclusion.textContent = "判断理由：" + reasonText;
+      box.appendChild(conclusion);
+
       if (summaryText) {
         var summary = document.createElement("p");
         summary.className = "news-summary";
-        summary.textContent = summaryText;
+        summary.textContent = "摘要：" + summaryText;
         box.appendChild(summary);
       }
+
+      var fullBox = mkEl("div", "news-full-box", null, { "data-news-full-box": itemKey });
+      if (contentText && contentText.length > summaryText.length + 24) {
+        fullBox.appendChild(mkEl("div", "news-full-hd", "完整全文"));
+        fullBox.appendChild(mkEl("div", "news-full-body", contentText));
+      } else {
+        fullBox.hidden = true;
+      }
+      box.appendChild(fullBox);
+
       if (showEn) {
-        var enBtn = document.createElement("button");
-        enBtn.type = "button";
-        enBtn.className = "btn news-en-toggle";
-        enBtn.textContent = "英文";
-        box.appendChild(enBtn);
         var en = document.createElement("div");
         en.className = "news-en";
         en.hidden = true;
@@ -324,23 +399,34 @@
         }
         box.appendChild(en);
       }
+
+      var actRow = document.createElement("p");
+      actRow.className = "news-actions-row";
+      if (!contentText || contentText.length <= summaryText.length + 24) {
+        var loadFullBtn = mkEl("button", "btn news-load-full", "展开全文", { type: "button", "data-news-load-full": itemKey });
+        actRow.appendChild(loadFullBtn);
+      }
+      var spkBtn = mkEl("button", "btn news-speak-row", "🔈 朗读全文", {
+        type: "button",
+        "data-news-row-speak-key": itemKey,
+        "data-tts-idle-label": "🔈 朗读全文"
+      });
+      actRow.appendChild(spkBtn);
+      var aiBtn = mkEl("button", "btn news-ai-row", "✨ AI解读", { type: "button", "data-news-ai-key": itemKey });
+      actRow.appendChild(aiBtn);
+      if (showEn) {
+        var enBtn = mkEl("button", "btn news-en-toggle", "英文", { type: "button" });
+        actRow.appendChild(enBtn);
+      }
       if (item.url && /^https?:\/\//i.test(item.url)) {
-        var linkp = document.createElement("p");
         var link = document.createElement("a");
         link.href = item.url;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.textContent = "原文";
-        linkp.appendChild(link);
-        var spkBtn = document.createElement("button");
-        spkBtn.type = "button";
-        spkBtn.className = "btn news-speak-row";
-        spkBtn.style.marginLeft = "8px";
-        spkBtn.setAttribute("data-news-row-speak", (analysis && analysis.spoken_brief) || titleText);
-        spkBtn.textContent = "🔈 朗读";
-        linkp.appendChild(spkBtn);
-        box.appendChild(linkp);
+        link.textContent = "原文 ↗";
+        actRow.appendChild(link);
       }
+      box.appendChild(actRow);
       detail.appendChild(box);
       body.appendChild(detail);
     }
@@ -388,6 +474,15 @@
     detail.hidden = open;
   }
 
+  function findItemByKey(key) {
+    for (var i = 0; i < allItems.length; i++) {
+      var it = allItems[i] || {};
+      var k = String(it.item_key || it.article_id || it.url || it.title || i);
+      if (k === key) return it;
+    }
+    return null;
+  }
+
   var body = document.getElementById("news-body");
   if (body) {
     body.addEventListener("click", function (event) {
@@ -395,20 +490,100 @@
       if (enBtn) {
         event.preventDefault();
         event.stopPropagation();
-        var box = enBtn.parentNode;
-        var block = box && box.querySelector ? box.querySelector(".news-en") : null;
+        var tdBox = enBtn.closest ? enBtn.closest("td") : enBtn.parentNode;
+        var block = tdBox && tdBox.querySelector ? tdBox.querySelector(".news-en") : null;
         if (block) block.hidden = !block.hidden;
         return;
       }
-      var spkRowBtn = event.target && event.target.closest ? event.target.closest("[data-news-row-speak]") : null;
+      var loadBtn = event.target && event.target.closest ? event.target.closest("[data-news-load-full]") : null;
+      if (loadBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var lkey = loadBtn.getAttribute("data-news-load-full") || "";
+        var tdCell = loadBtn.closest ? loadBtn.closest("td") : null;
+        var fbox = tdCell && tdCell.querySelector ? tdCell.querySelector("[data-news-full-box]") : null;
+        if (fbox && !fbox.hidden) {
+          fbox.hidden = true;
+          loadBtn.textContent = "展开全文";
+          return;
+        }
+        loadBtn.disabled = true;
+        loadBtn.textContent = "⏳ 加载全文…";
+        fetchRowArticle(lkey, function (art) {
+          loadBtn.disabled = false;
+          if (!fbox) return;
+          while (fbox.firstChild) fbox.removeChild(fbox.firstChild);
+          var hasFull = !!(art && art.full_available);
+          var txt = (art && (art.content_zh || art.content)) || (findItemByKey(lkey) && (findItemByKey(lkey).summary_zh || findItemByKey(lkey).summary)) || "暂无更多正文，请点右侧原文链接阅读。";
+          fbox.appendChild(mkEl("div", "news-full-hd", hasFull ? "完整全文" : "当前仅含摘要（源站未开放全文）"));
+          fbox.appendChild(mkEl("div", "news-full-body", txt));
+          fbox.hidden = false;
+          loadBtn.textContent = "收起全文";
+        });
+        return;
+      }
+      var aiRowBtn = event.target && event.target.closest ? event.target.closest("[data-news-ai-key]") : null;
+      if (aiRowBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var akey = aiRowBtn.getAttribute("data-news-ai-key") || "";
+        aiRowBtn.disabled = true;
+        aiRowBtn.textContent = "⏳ AI分析中…";
+        var tok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
+        var hdrs = { Accept: "application/json", "Content-Type": "application/json" };
+        if (tok) hdrs["X-CSRF-Token"] = tok;
+        fetch("/api/news/analyze", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: hdrs,
+          body: JSON.stringify({ key: akey })
+        })
+          .then(function (r) { return r && r.ok ? r.json() : null; })
+          .then(function (data) {
+            aiRowBtn.disabled = false;
+            aiRowBtn.textContent = "✨ AI解读";
+            if (data && data.ok && data.analysis) {
+              var targetItem = findItemByKey(akey);
+              if (targetItem) {
+                targetItem.analysis = data.analysis;
+                if (data.content_zh) targetItem.content_zh = data.content_zh;
+              }
+              repaintFiltered("暂无新闻");
+            }
+          })
+          .catch(function () {
+            aiRowBtn.disabled = false;
+            aiRowBtn.textContent = "✨ AI解读";
+          });
+        return;
+      }
+      var spkRowBtn = event.target && event.target.closest ? event.target.closest("[data-news-row-speak-key]") : null;
       if (spkRowBtn) {
         event.preventDefault();
         event.stopPropagation();
-        var spkText = spkRowBtn.getAttribute("data-news-row-speak") || "";
-        if (window.DeskNewsAlerts && window.DeskNewsAlerts.speakText) {
-          window.DeskNewsAlerts.speakText(spkText, spkRowBtn);
-        } else if (window.DeskAITts && window.DeskAITts.speak) {
-          window.DeskAITts.speak(spkText, { btn: spkRowBtn, provider: "auto" });
+        if (window.DeskAITts && typeof window.DeskAITts.isActiveBtn === "function" && window.DeskAITts.isActiveBtn(spkRowBtn) && window.DeskAITts.isPlaying()) {
+          window.DeskAITts.stop();
+          return;
+        }
+        var skey = spkRowBtn.getAttribute("data-news-row-speak-key") || "";
+        var it = findItemByKey(skey);
+        var runSpeak = function (fullTxt) {
+          var spkText = buildNewsSpeech(it, fullTxt);
+          if (window.DeskNewsAlerts && window.DeskNewsAlerts.speakFull) {
+            window.DeskNewsAlerts.speakFull(spkText, spkRowBtn);
+          } else if (window.DeskAITts && window.DeskAITts.speak) {
+            window.DeskAITts.speak(spkText, { btn: spkRowBtn, provider: "auto", full: true, idleLabel: "🔈 朗读全文" });
+          }
+        };
+        if (it && (it.content_zh || it.content) && String(it.content_zh || it.content).length > String(it.summary_zh || it.summary || "").length + 24) {
+          runSpeak(it.content_zh || it.content);
+        } else if (newsArticleCache[skey]) {
+          runSpeak(newsArticleCache[skey].content_zh || newsArticleCache[skey].content || "");
+        } else {
+          spkRowBtn.textContent = "⏳ 拉取全文…";
+          fetchRowArticle(skey, function (art) {
+            runSpeak((art && art.full_available) ? (art.content_zh || art.content || "") : "");
+          });
         }
         return;
       }

@@ -18,14 +18,15 @@ import json
 import logging
 import os
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
 
-from ibkr_engine.news.analyze import llm_settings
+from ibkr_engine.news.analyze import GEMINI_NEWS_MODELS, llm_settings, news_gemini_api_key
 from ibkr_engine.news.fetch import _fixture_mode
-from ibkr_engine.news.items import NewsItem
+from ibkr_engine.news.items import MAX_CONTENT, NewsItem
 
 log = logging.getLogger("ibkr_engine.news")
 
@@ -132,6 +133,7 @@ class NewsTranslator:
         self.data_dir = Path(data_dir)
         self._client = client
         self.cache = cache if cache is not None else TranslationCache(self.data_dir / "news_translations.json")
+        self._down_until = 0.0
 
     def _free_mode(self) -> bool:
         if _fixture_mode():
@@ -148,10 +150,12 @@ class NewsTranslator:
         if flag == "free":
             return True
         key, base, model = llm_settings()
-        return bool(key and base.lower().startswith("https://") and model)
+        if key and base.lower().startswith("https://") and model:
+            return True
+        return bool(news_gemini_api_key())
 
-    def apply(self, items: list[NewsItem]) -> None:
-        """填 title_zh / summary_zh。任何失败都留下英文，不抛到页面。"""
+    def apply_cached(self, items: list[NewsItem]) -> list[NewsItem]:
+        """T+0 零网络快路径：仅应用已有中文与磁盘译文缓存，返回待异步翻译的英文条目列表。"""
         pending: list[NewsItem] = []
         for item in items:
             if (item.title_zh or "").strip():
@@ -159,6 +163,8 @@ class NewsTranslator:
             if _mostly_zh(item.title) and _mostly_zh(item.summary):
                 item.title_zh = item.title
                 item.summary_zh = item.summary
+                if item.content and not item.content_zh and _mostly_zh(item.content):
+                    item.content_zh = item.content
                 continue
             cached = self.cache.get(cache_key(item))
             if cached:
@@ -166,16 +172,166 @@ class NewsTranslator:
                 item.summary_zh = cached["summary_zh"]
                 continue
             pending.append(item)
+        return pending
+
+    def translate_items(self, pending: list[NewsItem]) -> None:
         if not pending or not self.enabled():
             return
         try:
             key, base, model = llm_settings()
             if key and base.lower().startswith("https://") and model:
                 self._translate(pending[: _BATCH * _MAX_BATCHES])
+            elif news_gemini_api_key():
+                self._translate_gemini(pending[: _BATCH * _MAX_BATCHES])
             elif self._free_mode():
                 self._translate_free(pending[: _BATCH * _MAX_BATCHES])
         except Exception:
             log.exception("新闻翻译失败，这些条目仍显示英文")
+
+    def apply(self, items: list[NewsItem]) -> None:
+        """填 title_zh / summary_zh。任何失败都留下英文，不抛到页面。"""
+        pending = self.apply_cached(items)
+        self.translate_items(pending)
+
+    def translate_text(self, text: str) -> str:
+        """按需分段翻译整篇英文新闻正文为简体中文（覆盖至 MAX_CONTENT，全部段成功后再返回完整译文）。"""
+        raw = str(text or "").strip()[:MAX_CONTENT]
+        if not raw or _mostly_zh(raw):
+            return raw
+        if not self.enabled():
+            return ""
+        gem_key = news_gemini_api_key()
+        if not gem_key:
+            return ""
+        from ibkr_engine.gemini_live import _resolve_external_proxy
+
+        # 按自然段切分为 <= 5500 字块，确保 8001~12000 字长文末尾不丢失
+        paras = [p.strip() for p in re.split(r"\n{2,}", raw) if p.strip()]
+        chunks: list[str] = []
+        cur = ""
+        for p in paras:
+            if cur and len(cur) + len(p) + 2 > 5500:
+                chunks.append(cur)
+                cur = ""
+            if len(p) > 5500:
+                for pos in range(0, len(p), 5500):
+                    chunks.append(p[pos : pos + 5500])
+            else:
+                cur = f"{cur}\n\n{p}" if cur else p
+        if cur:
+            chunks.append(cur)
+
+        proxy_url = _resolve_external_proxy()
+        kw = {"timeout": 10.0}
+        if proxy_url:
+            kw["proxy"] = proxy_url
+        headers = {"x-goog-api-key": gem_key, "Content-Type": "application/json"}
+        translated_parts: list[str] = []
+        for piece in chunks:
+            req_body = {
+                "systemInstruction": {
+                    "parts": [{"text": "你是专业美股财经翻译。将以下英文新闻正文完整译为流畅简体中文，保留段落换行、公司名、股票代码与数字，不删减内容，不加评论。"}]
+                },
+                "contents": [{"role": "user", "parts": [{"text": piece}]}],
+            }
+            part_out = ""
+            for cand in GEMINI_NEWS_MODELS:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand}:generateContent"
+                try:
+                    if self._client is not None:
+                        resp = self._client.post(url, headers=headers, json=req_body, timeout=10.0)
+                    else:
+                        with httpx.Client(**kw) as client:
+                            resp = client.post(url, headers=headers, json=req_body)
+                    if getattr(resp, "status_code", 200) in {404, 429, 503} and cand != GEMINI_NEWS_MODELS[-1]:
+                        continue
+                    resp.raise_for_status()
+                    data = resp.json()
+                    cands = data.get("candidates") if isinstance(data, dict) else None
+                    if isinstance(cands, list) and cands and isinstance(cands[0], dict):
+                        parts = ((cands[0].get("content") or {}).get("parts")) or []
+                        out = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("text") and not p.get("thought")).strip()
+                        if _usable(out, piece):
+                            part_out = out
+                            break
+                except Exception:
+                    continue
+            if not part_out:
+                return ""
+            translated_parts.append(part_out)
+        return "\n\n".join(translated_parts)[:MAX_CONTENT]
+
+    def _translate_gemini(self, items: list[NewsItem]) -> None:
+        from ibkr_engine.gemini_live import _resolve_external_proxy
+
+        if time.monotonic() < self._down_until:
+            return
+        gem_key = news_gemini_api_key()
+        if not gem_key:
+            return
+        proxy_url = _resolve_external_proxy()
+        kw = {"timeout": 6.5}
+        if proxy_url:
+            kw["proxy"] = proxy_url
+        for start in range(0, len(items), _BATCH):
+            chunk = items[start : start + _BATCH]
+            payload = [{"id": i, "title": it.title[:300], "summary": it.summary[:500]} for i, it in enumerate(chunk)]
+            req_body = {
+                "systemInstruction": {"parts": [{"text": "你只做财经新闻英译中。只输出合法 JSON 数组。"}]},
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [
+                            {
+                                "text": "把每条 title 和 summary 译成简体中文，保留股票代码与数字。字段：id、title_zh、summary_zh。\n"
+                                + json.dumps(payload, ensure_ascii=False)
+                            }
+                        ],
+                    }
+                ],
+                "generationConfig": {"responseMimeType": "application/json"},
+            }
+            headers = {"x-goog-api-key": gem_key, "Content-Type": "application/json"}
+            rows = None
+            last_exc: Exception | None = None
+            for cand in GEMINI_NEWS_MODELS:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand}:generateContent"
+                try:
+                    if self._client is not None:
+                        resp = self._client.post(url, headers=headers, json=req_body, timeout=6.5)
+                    else:
+                        with httpx.Client(**kw) as client:
+                            resp = client.post(url, headers=headers, json=req_body)
+                    if getattr(resp, "status_code", 200) in {404, 429, 503} and cand != GEMINI_NEWS_MODELS[-1]:
+                        continue
+                    resp.raise_for_status()
+                    data = resp.json()
+                    cands = data.get("candidates") if isinstance(data, dict) else None
+                    content = ""
+                    if isinstance(cands, list) and cands and isinstance(cands[0], dict):
+                        parts = ((cands[0].get("content") or {}).get("parts")) or []
+                        content = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("text") and not p.get("thought"))
+                    rows = _parse_array(content)
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    continue
+            if rows is None:
+                log.debug("Gemini 新闻翻译熔断退回英文: %s", last_exc)
+                self._down_until = time.monotonic() + 120.0
+                return
+            by_id = {row["id"]: row for row in rows if isinstance(row, dict) and isinstance(row.get("id"), int)}
+            for index, item in enumerate(chunk):
+                row = by_id.get(index) or {}
+                title_zh = str(row.get("title_zh") or "").strip()[:300]
+                summary_zh = str(row.get("summary_zh") or "").strip()[:600]
+                if not _usable(title_zh, item.title):
+                    continue
+                if item.summary and summary_zh and not _usable(summary_zh, item.summary):
+                    summary_zh = ""
+                item.title_zh = title_zh
+                item.summary_zh = summary_zh
+                self.cache.put(cache_key(item), title_zh, summary_zh)
 
     def _free_one(self, text: str) -> str:
         raw = (text or "").strip()

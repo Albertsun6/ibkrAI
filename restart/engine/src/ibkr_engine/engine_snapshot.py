@@ -136,16 +136,26 @@ class EngineSnapshotMixin:
         self._full_fills_cache = (full_key, wrapped)
         return wrapped
 
+    def _count_total_unread(self, views: list[dict], news_alerts: dict | None) -> int:
+        alerts = (news_alerts.get("alerts") or []) if isinstance(news_alerts, dict) else []
+        return sum(1 for item in views if not item.get("read")) + sum(1 for a in alerts if isinstance(a, dict) and not a.get("read"))
+
     def fill_notice_payload(self) -> dict:
         self._sync_panel_alarms()
         views = self._message_views()
-        return {
-            "ok": True,
-            "notices": views,
-            "unread": sum(1 for item in views if not item.get("read")),
-        }
+        news_mon = getattr(self, "news_monitor", None)
+        news_alerts = news_mon.alerts_snapshot() if news_mon is not None else None
+        out = {"ok": True, "notices": views, "unread": self._count_total_unread(views, news_alerts)}
+        if news_alerts is not None:
+            out["news_alerts"] = news_alerts
+        return out
 
     def mark_message_read(self, notice_id: str | None) -> None:
+        news_mon = getattr(self, "news_monitor", None)
+        if notice_id and str(notice_id).startswith("news:"):
+            if news_mon is not None and hasattr(news_mon, "mark_alerts_read"):
+                news_mon.mark_alerts_read(str(notice_id))
+            return
         parsed = parse_alarm_message_id(notice_id or "")
         if parsed:
             self.store.mark_alarm_notices_read(parsed[0], parsed[1])
@@ -155,8 +165,15 @@ class EngineSnapshotMixin:
             return
         self.store.mark_fill_notices_read(None)
         self.store.mark_alarm_notices_read(None)
+        if news_mon is not None and hasattr(news_mon, "mark_alerts_read"):
+            news_mon.mark_alerts_read(None)
 
     def clear_message(self, notice_id: str | None) -> None:
+        news_mon = getattr(self, "news_monitor", None)
+        if notice_id and str(notice_id).startswith("news:"):
+            if news_mon is not None and hasattr(news_mon, "clear_alerts"):
+                news_mon.clear_alerts(str(notice_id))
+            return
         parsed = parse_alarm_message_id(notice_id or "")
         if parsed:
             self.store.dismiss_alarm_notices(parsed[0], parsed[1])
@@ -166,6 +183,8 @@ class EngineSnapshotMixin:
             return
         self.store.clear_fill_notices(None)
         self.store.dismiss_alarm_notices(None)
+        if news_mon is not None and hasattr(news_mon, "clear_alerts"):
+            news_mon.clear_alerts(None)
 
     def _message_views(self) -> list[dict]:
         fills = self._fill_notice_views()
@@ -479,7 +498,10 @@ class EngineSnapshotMixin:
             "fill_notices": fill_notices,
             "fill_notice_unread": sum(1 for item in fill_notices if not item.get("read")),
             "messages": messages,
-            "message_unread": sum(1 for item in messages if not item.get("read")),
+            "message_unread": self._count_total_unread(
+                messages,
+                self.news_monitor.alerts_snapshot() if getattr(self, "news_monitor", None) is not None else None,
+            ),
             "news_alerts": (
                 self.news_monitor.alerts_snapshot()
                 if getattr(self, "news_monitor", None) is not None

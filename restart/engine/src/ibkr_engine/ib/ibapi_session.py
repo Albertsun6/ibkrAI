@@ -668,6 +668,9 @@ class IbapiBroker(
             def tickNews(self, tickerId, timeStamp, providerCode, articleId, headline, extraData) -> None:  # noqa: N802
                 broker._on_ib_tick_news(int(tickerId), timeStamp, str(providerCode or ""), str(articleId or ""), str(headline or ""), str(extraData or ""))
 
+            def newsArticle(self, requestId, articleType, articleText) -> None:  # noqa: N802
+                broker._on_ib_news_article(int(requestId), int(articleType or 0), str(articleText or ""))
+
             def error(self, *args, **kwargs) -> None:
                 broker.on_ib_error(*args, **kwargs)
 

@@ -10,6 +10,8 @@
   var voiceEnabled = true;
   var seeded = false;
   var seenAlertIds = {};
+  var seenAiIds = {};
+  var pendingAiFollowup = {};
   var lastStatus = null;
 
   function readPref(key, fallback) {
@@ -93,17 +95,22 @@
     return setVoiceEnabled(!voiceEnabled);
   }
 
-  function speakText(text, btnEl) {
+  function speakText(text, btnEl, opts) {
     var txt = String(text || "").trim();
     if (!txt) return;
     if (root.DeskAITts && typeof root.DeskAITts.speak === "function") {
       unlockTtsIfReady();
-      root.DeskAITts.speak(txt, { btn: btnEl || null, provider: "auto" });
+      var o = opts || {};
+      root.DeskAITts.speak(txt, { btn: btnEl || null, provider: "auto", full: !!o.full, idleLabel: o.idleLabel });
     }
   }
 
+  function speakFull(text, btnEl) {
+    speakText(text, btnEl, { full: true, idleLabel: "🔈 朗读全文" });
+  }
+
   function speakSample(btnEl) {
-    speakText("合天实时新闻播报已就绪，重大宏观冲击或持仓突发将第一时间为您播报。", btnEl);
+    speakText("合天实时新闻播报已就绪，重大宏观冲击或持仓突发将第一时间先简明快播，AI 分析完成后自动追加多空判断与理由。", btnEl);
   }
 
   function applySnapshot(snap) {
@@ -113,25 +120,88 @@
     var alerts = Array.isArray(box.alerts) ? box.alerts : [];
     if (!seeded) {
       for (var i = 0; i < alerts.length; i++) {
-        if (alerts[i] && alerts[i].id) seenAlertIds[String(alerts[i].id)] = 1;
+        if (alerts[i] && alerts[i].id) {
+          var sid = String(alerts[i].id);
+          seenAlertIds[sid] = 1;
+          seenAiIds[sid] = 1;
+        }
       }
       seeded = true;
       return;
     }
-    // 从旧到新处理新到达的告警
+    var now = Date.now();
+    // 从旧到新处理新到达的告警与后台 AI 回填更新
     for (var j = alerts.length - 1; j >= 0; j--) {
       var item = alerts[j];
       if (!item || !item.id) continue;
       var id = String(item.id);
-      if (seenAlertIds[id]) continue;
-      seenAlertIds[id] = 1;
-      if (voiceEnabled && String(item.tier || "") === "S" && root.DeskAITts && typeof root.DeskAITts.enqueueAlert === "function") {
-        var brief = String(item.spoken_brief || item.title_zh || item.title || "").trim();
-        if (brief) {
-          root.DeskAITts.enqueueAlert(brief, {
-            dedupeKey: id,
+      var isS = String(item.tier || "") === "S";
+      var aiStage = String(item.ai_stage || "done");
+      if (!seenAlertIds[id]) {
+        seenAlertIds[id] = 1;
+        if (voiceEnabled && isS && root.DeskAITts && typeof root.DeskAITts.enqueueAlert === "function") {
+          if (aiStage !== "done") {
+            // 第一跳：零等待先播报简明快讯，并登记等待 AI 追加播报
+            var quick = String(item.quick_spoken_brief || item.spoken_brief || item.title_zh || item.title || "").trim();
+            if (quick) {
+              root.DeskAITts.enqueueAlert(quick, {
+                dedupeKey: id + ":quick",
+                canPlay: isVoiceEnabled,
+                maxAgeMs: 60000,
+              });
+              pendingAiFollowup[id] = now;
+            }
+          } else {
+            // 若在两次快照采样之间已完成 AI 归因且有独立追加稿，仍按两阶段顺序入队（先简明快播，再追加 AI 理由）
+            var quickDone = String(item.quick_spoken_brief || "").trim();
+            var followupDone = String(item.ai_followup_brief || "").trim();
+            if (String(item.via || "") === "llm" && quickDone && followupDone) {
+              root.DeskAITts.enqueueAlert(quickDone, {
+                dedupeKey: id + ":quick",
+                canPlay: isVoiceEnabled,
+                maxAgeMs: 60000,
+              });
+              root.DeskAITts.enqueueAlert(followupDone, {
+                dedupeKey: id + ":ai",
+                canPlay: isVoiceEnabled,
+                maxAgeMs: 90000,
+                full: true,
+              });
+            } else {
+              var brief = String(item.spoken_brief || item.title_zh || item.title || "").trim();
+              if (brief) {
+                root.DeskAITts.enqueueAlert(brief, {
+                  dedupeKey: id + ":full",
+                  canPlay: isVoiceEnabled,
+                  maxAgeMs: 60000,
+                  full: true,
+                });
+              }
+            }
+            seenAiIds[id] = 1;
+          }
+        }
+        continue;
+      }
+      // 第二跳：后台 AI 分析完成且在 90s 时效窗内，不打断首跳、无缝排队追加播报 AI 结论与理由
+      if (
+        pendingAiFollowup[id] &&
+        !seenAiIds[id] &&
+        aiStage === "done" &&
+        voiceEnabled &&
+        root.DeskAITts &&
+        typeof root.DeskAITts.enqueueAlert === "function"
+      ) {
+        var age = now - Number(pendingAiFollowup[id] || 0);
+        delete pendingAiFollowup[id];
+        seenAiIds[id] = 1;
+        var followup = String(item.ai_followup_brief || "").trim();
+        if (followup && age <= 90000) {
+          root.DeskAITts.enqueueAlert(followup, {
+            dedupeKey: id + ":ai",
             canPlay: isVoiceEnabled,
-            maxAgeMs: 60000,
+            maxAgeMs: 90000,
+            full: true,
           });
         }
       }
@@ -178,6 +248,7 @@
     togglePopup: togglePopup,
     toggleVoice: toggleVoice,
     speakText: speakText,
+    speakFull: speakFull,
     speakSample: speakSample,
     applySnapshot: applySnapshot,
     syncButtons: syncButtons,
