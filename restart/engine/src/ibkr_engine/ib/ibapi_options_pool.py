@@ -1867,6 +1867,7 @@ class IbapiOptionsPoolMixin:
                         self._iv_extra.pop(symbol, None)
                         if self._req_symbols.get(req_id) == symbol:
                             self._req_symbols.pop(req_id, None)
+                        self._degraded_mkt_reqs.discard(int(req_id))
             for symbol, pos in held.items():
                 if symbol in have or symbol in self._iv_extra:
                     continue
@@ -1876,6 +1877,8 @@ class IbapiOptionsPoolMixin:
                     req_id = self._next_req()
                     self._req_symbols[req_id] = symbol
                     self._iv_extra[symbol] = req_id
+                    if self._is_us_mkt_degraded_locked():
+                        self._degraded_mkt_reqs.add(int(req_id))
                 c = Contract()
                 c.symbol = symbol
                 c.exchange = "SMART"
@@ -1896,6 +1899,7 @@ class IbapiOptionsPoolMixin:
                                 self._iv_extra.pop(symbol, None)
                             if self._req_symbols.get(req_id) == symbol:
                                 self._req_symbols.pop(req_id, None)
+                            self._degraded_mkt_reqs.discard(int(req_id))
         self._sync_overnight_market_data(now)
 
     def _sync_overnight_market_data(self, now: float) -> None:

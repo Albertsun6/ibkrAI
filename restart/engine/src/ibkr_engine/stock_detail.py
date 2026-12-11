@@ -343,33 +343,33 @@ def _merge_unified_quote(
             or bool(quote.get("price_note"))
         )
     )
+    u_prior = bool(uq.get("prior_close"))
+    prior_override = u_prior or (u_src in {"stale_cache", "stale_quote"} and (q_ts <= 0 or bool(quote.get("price_note"))))
     if can_override:
         quote["last"] = u_last
         if u_ts > 0 and u_ts > q_ts:
             quote["last_ts"] = u_ts
-        elif bar_beats_stale_rth and u_ts <= 0:
+        elif (bar_beats_stale_rth or prior_override) and u_ts <= 0:
             quote.pop("last_ts", None)
         if u_src:
             quote["price_source"] = u_src
         if u_day:
             quote["price_date"] = u_day
-        if live_session or bar_beats_stale_rth:
-            quote["price_note"], quote["stale"] = "", bool(uq.get("stale", False))
-            quote["status"], quote["status_zh"] = (
-                ("delayed", "延时") if uq.get("delayed") else (("frozen", "实时（休市，显示收盘时最后报价）") if uq.get("frozen") else ("live", "实时"))
-            )
+        if live_session or bar_beats_stale_rth or prior_override:
+            is_u_stale = bool(uq.get("stale", False))
+            quote["price_note"], quote["stale"] = "", is_u_stale
+            quote["status"], quote["status_zh"] = ("offline", "离线缓存") if is_u_stale else (("close", u_label or "收盘") if u_prior else (("delayed", "延时") if uq.get("delayed") else (("frozen", "实时（休市，显示收盘时最后报价）") if uq.get("frozen") else ("live", "实时"))))
+        quote["prior_close"] = u_prior
     u_prev = _num(uq.get("prev"))
-    if u_prev is not None and u_prev > 0 and (live_session or bar_beats_stale_rth or not _num(quote.get("prev_close"))):
+    if u_prev is not None and u_prev > 0 and (live_session or bar_beats_stale_rth or (can_override and prior_override) or not _num(quote.get("prev_close"))):
         quote["prev_close"] = u_prev
-    cur_last = _num(quote.get("last"))
-    cur_prev = _num(quote.get("prev_close"))
-    if cur_last is not None and cur_prev and cur_prev > 0:
-        quote["change"] = cur_last - cur_prev
-        quote["change_pct"] = (cur_last - cur_prev) / cur_prev
-    if cur_prev and cur_prev > 0:
-        exp = quote.get("expected_range")
-        if isinstance(exp, dict) and _num(exp.get("iv")):
-            quote["expected_range"] = range_view(cur_prev, exp.get("iv"), cur_last)
+    cur_last, cur_prev = _num(quote.get("last")), _num(quote.get("prev_close"))
+    if can_override and uq.get("chg") is None and (u_prior or u_src in {"stale_cache", "stale_quote", "none"}):
+        quote["change"], quote["change_pct"] = None, None
+    elif cur_last is not None and cur_prev and cur_prev > 0:
+        quote["change"], quote["change_pct"] = cur_last - cur_prev, (cur_last - cur_prev) / cur_prev
+    if cur_prev and cur_prev > 0 and isinstance((exp := quote.get("expected_range")), dict) and _num(exp.get("iv")):
+        quote["expected_range"] = range_view(cur_prev, exp.get("iv"), cur_last)
     for src_k, dst_k in (("bid", "bid"), ("ask", "ask"), ("open", "open")):
         val = _num(uq.get(src_k))
         if val is not None and val > 0 and (live_session or quote.get(dst_k) is None):

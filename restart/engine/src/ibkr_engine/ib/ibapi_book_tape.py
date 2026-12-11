@@ -379,6 +379,7 @@ class IbapiBookTapeMixin:
             if not hit:
                 return False
             self._req_symbols.pop(int(req_id), None)
+            self._degraded_mkt_reqs.discard(int(req_id))
             self._clear_pending_for_req_locked(int(req_id))
             for owned in owned_maps:
                 if owned.get(symbol) == int(req_id):
@@ -467,6 +468,7 @@ class IbapiBookTapeMixin:
                             owned.pop(symbol, None)
                         if self._req_symbols.get(req_id) == symbol:
                             self._req_symbols.pop(req_id, None)
+                        self._degraded_mkt_reqs.discard(int(req_id))
                         self._clear_pending_for_req_locked(req_id)
                         self._mkt_resub_cooldown_until[symbol] = now + 2.0
                         self._cleanup_unowned_quote_locked(symbol)
@@ -491,6 +493,8 @@ class IbapiBookTapeMixin:
                     req_id = self._next_req()
                     self._req_symbols[req_id] = symbol
                     owned[symbol] = req_id
+                    if self._is_us_mkt_degraded_locked():
+                        self._degraded_mkt_reqs.add(int(req_id))
                 contract = Contract()
                 contract.symbol = ib_symbol(symbol)
                 contract.secType = plan["sec_type"]
@@ -519,6 +523,7 @@ class IbapiBookTapeMixin:
                                 self._req_symbols.pop(req_id, None)
                             if owned.get(symbol) == req_id:
                                 owned.pop(symbol, None)
+                            self._degraded_mkt_reqs.discard(int(req_id))
                             self._clear_pending_for_req_locked(req_id)
 
     def _book_guard_lock(self) -> threading.RLock:
@@ -587,6 +592,7 @@ class IbapiBookTapeMixin:
                 gen = self._book_tape_gen
                 self._book_tape_req = tape_id
                 self._book_tape_reqs[tape_id] = (gen, symbol, use_hist)
+                self._degraded_book_tape_req = int(tape_id) if self._is_us_mkt_degraded_locked() else None
                 if len(self._book_tape_reqs) > 64:
                     for old_id in list(self._book_tape_reqs.keys())[:-64]:
                         if old_id != tape_id:
@@ -599,6 +605,8 @@ class IbapiBookTapeMixin:
                     with self._lock:
                         if self._book_tape_req == tape_id:
                             self._book_tape_req = None
+                        if self._degraded_book_tape_req == int(tape_id):
+                            self._degraded_book_tape_req = None
                         self._book_tape_reqs.pop(tape_id, None)
             if not tape_ok:
                 self._book_available = False
@@ -655,6 +663,8 @@ class IbapiBookTapeMixin:
                         flow_map[prev_sym]["paused"] = True
                 self._book_tape_gen += 1
                 self._book_tape_req = None
+                if req_id is not None and self._degraded_book_tape_req == int(req_id):
+                    self._degraded_book_tape_req = None
                 self._book_ticks = []
                 self._book_available = False
                 if not self._book_symbol:
@@ -904,6 +914,8 @@ class IbapiBookTapeMixin:
                 gen, sym, _ = meta
                 if gen != self._book_tape_gen or sym != self._book_symbol or req_id != self._book_tape_req:
                     reap_stale = True
+                elif self._degraded_book_tape_req == int(req_id):
+                    self._degraded_book_tape_req = None
             elif req_id != self._book_tape_req:
                 reap_stale = True
             else:
@@ -1046,3 +1058,174 @@ class IbapiBookTapeMixin:
                 cooldown = 60.0 if number == 10197 else 300.0
                 self._book_backoff_until[sym] = t + cooldown
         return True
+
+    @staticmethod
+    def _extract_farm_name(message: Any) -> str:
+        import re as _re
+
+        text = str(message or "").strip()
+        for sep in (":", "："):
+            if sep in text:
+                tail = text.rsplit(sep, 1)[-1].strip().lower()
+                if tail:
+                    return tail.split()[0].rstrip(".")
+        m = _re.search(r"\bupon\s+demand\.([a-z0-9_.-]+)", text, _re.IGNORECASE)
+        if m:
+            return m.group(1).lower().rstrip(".")
+        return ""
+
+    def _is_us_mkt_degraded_locked(self) -> bool:
+        return bool(self._degraded) or any(
+            f == "_unnamed" or f.startswith("usfarm") for f in self._mkt_farms_down
+        )
+
+    def _note_farm_broken_locked(self, code: int, message: Any, now: float) -> None:
+        self._farm_down_since.setdefault(code, now)
+        if int(code) == 2103:
+            self._mkt_farms_down.add(self._extract_farm_name(message) or "_unnamed")
+            self._us_mkt_degraded = self._is_us_mkt_degraded_locked()
+
+    def _clear_farm_down_locked(self, code: int, message: Any, *, broken_override: int | None = None) -> None:
+        broken_code = broken_override if broken_override is not None else int(code) - 1
+        if broken_code == 2103:
+            fname = self._extract_farm_name(message)
+            if fname:
+                self._mkt_farms_down.discard(fname)
+                if fname.startswith("usfarm") or self._mkt_farms_down == {"_unnamed"}:
+                    self._mkt_farms_down.discard("_unnamed")
+            else:
+                self._mkt_farms_down.clear()
+            if not self._mkt_farms_down:
+                self._farm_down_since.pop(2103, None)
+                self.monitor.clear_alarm("farm-down-2103")
+            self._us_mkt_degraded = self._is_us_mkt_degraded_locked()
+        else:
+            self._farm_down_since.pop(broken_code, None)
+            self.monitor.clear_alarm(f"farm-down-{broken_code}")
+
+    def _detail_send(self, method: str, *args: Any, now: float | None = None) -> bool:
+        if method == "reqMktData" and args:
+            rid = int(args[0])
+            if getattr(self, "_us_mkt_degraded", False):
+                with self._detail_deg_lock:
+                    self._degraded_detail_reqs.add(rid)
+            ok = bool(self._send(method, *args, now=now))
+            if not ok:
+                with self._detail_deg_lock:
+                    self._degraded_detail_reqs.discard(rid)
+            return ok
+        if method == "cancelMktData" and args:
+            with self._detail_deg_lock:
+                self._degraded_detail_reqs.discard(int(args[0]))
+        return bool(self._send(method, *args, now=now))
+
+    def _recover_degraded_streams(self, now: float) -> None:
+        if not self.is_connected() or self._session is None:
+            return
+        with self._detail_deg_lock:
+            has_det_work = bool(self._degraded_detail_reqs)
+        with self._lock:
+            if self._is_us_mkt_degraded_locked():
+                return
+            has_work = bool(
+                self._degraded_mkt_reqs
+                or has_det_work
+                or self._degraded_book_tape_req is not None
+            )
+        if not has_work:
+            return
+
+        need_core_resub = False
+        cancelled_mkt = False
+        with self._mkt_sub_guard_lock():
+            with self._lock:
+                if self._is_us_mkt_degraded_locked():
+                    return
+                cand_mkt = sorted(self._degraded_mkt_reqs)
+            for rid in cand_mkt:
+                with self._lock:
+                    if rid not in self._degraded_mkt_reqs:
+                        continue
+                    sym = self._req_symbols.get(rid)
+                    if not sym:
+                        self._degraded_mkt_reqs.discard(rid)
+                        continue
+                if not self._send("cancelMktData", rid, now=now):
+                    continue
+                with self._lock:
+                    self._degraded_mkt_reqs.discard(rid)
+                    if self._req_symbols.get(rid) == sym:
+                        self._req_symbols.pop(rid, None)
+                    self._clear_pending_for_req_locked(rid)
+                    for pool in (self._picks_owned, self._watch_owned, self._index_owned, self._iv_extra):
+                        if pool.get(sym) == rid:
+                            pool.pop(sym, None)
+                    self._mkt_resub_cooldown_until.pop(sym, None)
+                    if any(s.symbol == sym for s in self._subscribed_specs):
+                        need_core_resub = True
+                cancelled_mkt = True
+
+        detail_cancelled = False
+        if not getattr(self, "_us_mkt_degraded", False):
+            with self._detail_deg_lock:
+                cand_det = sorted(self._degraded_detail_reqs)
+        else:
+            cand_det = []
+        for rid in cand_det:
+            with self.detail._lock:
+                entry = self.detail._by_req.get(rid)
+                st = self.detail._syms.get(entry[0]) if (entry and entry[1] == "stream") else None
+                active_det = st is not None and st.stream_req == rid
+            if not active_det:
+                with self._detail_deg_lock:
+                    self._degraded_detail_reqs.discard(rid)
+                continue
+            if not self._send("cancelMktData", rid, now=now):
+                continue
+            with self._detail_deg_lock:
+                self._degraded_detail_reqs.discard(rid)
+            with self.detail._lock:
+                entry2 = self.detail._by_req.get(rid)
+                st2 = self.detail._syms.get(entry2[0]) if (entry2 and entry2[1] == "stream") else None
+                if st2 is not None and st2.stream_req == rid:
+                    self.detail._by_req.pop(rid, None)
+                    st2.stream_req = None
+                    st2.stream_retry_at = 0.0
+                    detail_cancelled = True
+
+        tape_cancelled = False
+        with self._book_guard_lock():
+            with self._lock:
+                orphan_tape = None if self._is_us_mkt_degraded_locked() else self._degraded_book_tape_req
+                cur_tape = self._book_tape_req
+                if orphan_tape is not None and cur_tape != orphan_tape:
+                    self._degraded_book_tape_req = None
+                    orphan_tape = None
+            if orphan_tape is not None:
+                if self._send("cancelTickByTickData", orphan_tape, now=now):
+                    with self._lock:
+                        if self._degraded_book_tape_req == orphan_tape:
+                            self._degraded_book_tape_req = None
+                        if self._book_tape_req == orphan_tape:
+                            self._book_tape_gen += 1
+                            self._book_tape_req = None
+                            self._book_ticks = []
+                            self._book_available = False
+                            zombies = getattr(self, "_book_zombie_cancels", None)
+                            if zombies is None:
+                                zombies = {}
+                                self._book_zombie_cancels = zombies
+                            zombies[int(orphan_tape)] = 0.0
+                            tape_cancelled = True
+
+        if need_core_resub and self._subscribed_specs:
+            self.subscribe(list(self._subscribed_specs), now=now)
+        if cancelled_mkt:
+            self._sync_underlying_market_data(now)
+            if self._watch_active:
+                self._sync_watchlist_market_data(now)
+        if cancelled_mkt or tape_cancelled:
+            if self._picks_active or self._index_active or self._book_symbol:
+                self._sync_desk_market_data(now)
+        if detail_cancelled:
+            self._pump_detail(now)

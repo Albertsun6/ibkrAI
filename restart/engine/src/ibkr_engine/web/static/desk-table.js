@@ -659,7 +659,7 @@
 
   function cellPriceTone(q) {
     q = q || {};
-    if (q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.frozen) return "dly";
+    if (q.stale || q.prior_close || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.frozen) return "dly";
     var tone = cellClsOf(q.pct);
     if (q.delayed) tone = (tone + " dly").trim();
     return tone;
@@ -711,7 +711,7 @@
     var src = String(q.price_source || ""), dt = String(q.price_date || "");
     if (src === "stale_cache") return "离线日 K 缓存" + (dt ? " · " + dt : "") + "（断线）";
     if (src === "stale_quote") return "断线前收盘报价" + (dt ? " · " + dt : "");
-    if (src === "bar_close" || src === "ib_close" || q.label === "收盘") return "官方收盘" + (dt ? " · " + dt : "") + (q.frozen ? "（冻结）" : "");
+    if (src === "bar_close" || src === "ib_close" || /收盘$/.test(String(q.label || ""))) return "官方收盘" + (dt ? " · " + dt : "") + (q.frozen ? "（冻结）" : "");
     var ts = Number(q.last_ts || 0);
     if (ts > 0) {
       var et = formatClockTz(ts, "America/New_York"), hkt = formatClockTz(ts, "Asia/Hong_Kong");
@@ -722,7 +722,7 @@
 
   function cellFmtPriceWithSession(q, fallbackPx) {
     if (q && q.last != null && q.last !== "" && !isNaN(Number(q.last))) {
-      var showTag = (!q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.price_source === "bar_close") && q.label && q.label !== "盘中";
+      var showTag = (!q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.price_source === "bar_close" || q.price_source === "ib_close" || q.prior_close) && q.label && q.label !== "盘中";
       var tag = showTag ? " " + q.label : "";
       return cellFmtNum(q.last, 2) + tag;
     }

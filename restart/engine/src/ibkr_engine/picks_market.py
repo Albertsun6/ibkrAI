@@ -260,6 +260,8 @@ def display_quote(
     from ibkr_engine.us_session import completed_rth_date, equity_trade_date, is_completed_daily_bar, rth_close_dt, session_status
 
     kind = str((session or {}).get("kind") or "")
+    is_rth_open = kind == "rth"
+    prior_close = False
     required_rth_day = str((session or {}).get("completed_rth_date") or (session or {}).get("close_date") or "")
     ib_close = _px(getattr(quote, "close", 0) if quote is not None else 0)
     close_epoch_pre = int(getattr(quote, "close_ts", 0) or 0) if quote is not None else 0
@@ -465,7 +467,8 @@ def display_quote(
             trade_et_day = trade_dt_et.date().isoformat()
             check_close_dt = req_close_dt if has_completed_rth_close else None
             after_close_beat = check_close_dt is None or trade_dt_et >= check_close_dt
-            if after_close_beat and (not required_rth_day or lv_day >= required_rth_day or trade_et_day >= required_rth_day):
+            min_trade_day = (day or required_rth_day) if is_rth_open else required_rth_day
+            if after_close_beat and (not min_trade_day or lv_day >= min_trade_day or trade_et_day >= min_trade_day):
                 price = lv_px
                 last_ts = lv_ts
                 chosen_md = lv_md
@@ -473,15 +476,23 @@ def display_quote(
                 label = _SESSION_LABEL.get(lv_kind, "盘外" if lv_kind == "pause" else "")
                 price_source = "verified_last"
 
-    if price <= 0 and bar_is_fresh:
+    if price <= 0 and bar_is_fresh and not (stale and is_rth_open):
         price = fresh_rth_bar
-        label = "收盘"
         price_date = required_rth_day or clean_bar_date
+        if is_rth_open:
+            label = f"{price_date[5:]} 收盘" if len(price_date) >= 10 else "收盘"
+            prior_close = True
+        else:
+            label = "收盘"
         price_source = "bar_close"
     elif price <= 0 and verified_ib_close:
         price = ib_close
-        label = "收盘"
         price_date = required_rth_day
+        if is_rth_open:
+            label = f"{price_date[5:]} 收盘" if len(price_date) >= 10 else "收盘"
+            prior_close = True
+        else:
+            label = "收盘"
         price_source = "ib_close"
     elif price <= 0 and kind in {"post", "overnight", "pause", "early_close"}:
         for key in ("rth", "pre"):
@@ -496,27 +507,41 @@ def display_quote(
                 break
     if price <= 0 and not stale and ib_close_fresh and not ib_close_is_prior:
         price = ib_close
-        label = "收盘"
         price_date = required_rth_day
+        if is_rth_open:
+            label = f"{price_date[5:]} 收盘" if len(price_date) >= 10 else "收盘"
+            prior_close = True
+        else:
+            label = "收盘"
         price_source = "ib_close"
     elif price <= 0 and stale:
         if shown > 0:
+            eff_bar_day = clean_bar_date or required_rth_day
             price = shown
-            label = f"{clean_bar_date[5:]} 收盘" if clean_bar_date else "收盘"
-            price_date = clean_bar_date
+            label = f"{eff_bar_day[5:]} 收盘" if len(eff_bar_day) >= 10 else "收盘"
+            price_date = eff_bar_day
             price_source = "stale_cache"
+            if is_rth_open:
+                prior_close = True
         elif ib_close > 0:
             price = ib_close
             stale_q_day = q_ts_day if (q_ts_day and (not required_rth_day or q_ts_day <= required_rth_day)) else ""
-            label = f"{stale_q_day[5:]} 收盘" if stale_q_day and stale_q_day != required_rth_day else "收盘"
-            price_date = stale_q_day or required_rth_day
+            eff_stale_day = stale_q_day or required_rth_day
+            if ((stale_q_day and stale_q_day != required_rth_day) or is_rth_open) and len(eff_stale_day) >= 10:
+                label = f"{eff_stale_day[5:]} 收盘"
+            else:
+                label = "收盘"
+            if is_rth_open:
+                prior_close = True
+            price_date = eff_stale_day
             price_source = "stale_quote"
 
     if stale and label == "盘中":
         label = ""
 
     if (
-        ib_close > 0
+        not prior_close
+        and ib_close > 0
         and supplied_prev > 0
         and abs(ib_close - supplied_prev) > 1e-6
         and (
@@ -556,12 +581,17 @@ def display_quote(
         verified_prior = fresh_rth_bar or (_px(bar_close) if bar_is_fresh else 0.0) or _px(prev_close)
         if verified_prior > 0:
             eff_prev = verified_prior
-    if bar_prev_close is not _UNSET_BAR_PREV and price_source == "bar_close" and (ib_close <= 0 or ib_close_is_prior):
+    if prior_close:
+        if fresh_rth_bar > 0:
+            eff_prev = fresh_rth_bar
+        elif eff_prev <= 0 and price > 0:
+            eff_prev = price
+    elif bar_prev_close is not _UNSET_BAR_PREV and price_source == "bar_close" and (ib_close <= 0 or ib_close_is_prior):
         eff_prev = _px(bar_prev_close)
 
     chg = None
     pct = None
-    if price > 0 and eff_prev > 0 and price_source not in {"stale_cache", "stale_quote", "none"}:
+    if price > 0 and eff_prev > 0 and not prior_close and price_source not in {"stale_cache", "stale_quote", "none"}:
         chg = price - eff_prev
         pct = (chg / eff_prev) * 100.0
     close_base_post = rth_close_ref if rth_close_ref > 0 else (rth if rth else None)
@@ -604,6 +634,7 @@ def display_quote(
         "last_ts": last_ts or None,
         "price_date": price_date,
         "price_source": price_source,
+        "prior_close": bool(prior_close),
         "frozen": bool(is_frozen),
         "pre": pre,
         "post": post,

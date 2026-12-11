@@ -291,6 +291,19 @@ class EngineWatchlistMixin:
         self._last_quote_ts_ms = ts
         return ts
 
+    def _is_quote_stream_stale(self, connected: bool) -> bool:
+        if not connected:
+            return True
+        conn_fn = getattr(self.broker, "connectivity_state", None)
+        if callable(conn_fn):
+            try:
+                state = str(conn_fn() or "ok")
+                if state != "ok":
+                    return True
+            except Exception:
+                pass
+        return False
+
     def unified_display_quote(self, symbol: str) -> dict[str, Any] | None:
         """单只标的的全局统一报价口径，与 desk_quotes 100% 同源。"""
         from ibkr_engine.picks_market import (
@@ -325,7 +338,7 @@ class EngineWatchlistMixin:
             marks_detail = {}
         moment = self.clock.now_et()
         session = session_status(moment)
-        stale = not connected
+        stale = self._is_quote_stream_stale(connected)
         if stale:
             session = {**session, "stale": True}
         day = equity_trade_date(moment).isoformat()
@@ -391,7 +404,7 @@ class EngineWatchlistMixin:
             marks_detail = {}
         moment = self.clock.now_et()
         session = session_status(moment)
-        stale = not connected
+        stale = self._is_quote_stream_stale(connected)
         if stale:
             session = {**session, "stale": True}
         day = equity_trade_date(moment).isoformat()
