@@ -13,6 +13,12 @@
 
 
 
+
+## [1.16.5] - 2026-12-12
+
+### Changed
+- 统一交易票据与默认下单预设（order_presets.py / order-ticket.js / status-audit.js）：买卖默认选择改为 GTC（撤前有效）、正股盘外有效（outside_rth=True）与价格管理算法（use_price_mgmt_algo=True）。
+
 ## [1.16.4] - 2026-12-12
 
 ### Changed

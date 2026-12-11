@@ -331,6 +331,9 @@
           }).join("") +
         "</select></label>"
       : "";
+    var rthRow = !isOpt
+      ? '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">盘外有效</span><input type="checkbox" data-preset-sec="STK" data-preset-f="outside_rth"' + (cur.outside_rth !== false ? " checked" : "") + "></label>"
+      : "";
     return (
       '<div class="preset-card" style="padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft,transparent)">' +
         '<div style="font-weight:600;margin-bottom:8px">' + (isOpt ? "期权 (OPT)" : "正股 (STK)") + "</div>" +
@@ -338,6 +341,7 @@
         '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认类型</span><select data-preset-sec="' + sec + '" data-preset-f="order_type" style="min-width:130px">' + typeOpts + "</select></label>" +
         '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认有效期</span><select data-preset-sec="' + sec + '" data-preset-f="tif" style="min-width:130px">' + tifOpts + "</select></label>" +
         pmRow +
+        rthRow +
         '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">价格管理算法</span><input type="checkbox" data-preset-sec="' + sec + '" data-preset-f="use_price_mgmt_algo"' + (cur.use_price_mgmt_algo !== false ? " checked" : "") + "></label>" +
       "</div>"
     );
@@ -348,8 +352,8 @@
     _presetsData = presets || _presetsData;
     var form = $("order-presets-form");
     if (!form || !_presetsData) return;
-    var stk = _presetsData.STK || { default_qty: 100, order_type: "LMT", tif: "DAY" };
-    var opt = _presetsData.OPT || { default_qty: 1, order_type: "LMT", tif: "DAY", price_mode: "mid" };
+    var stk = _presetsData.STK || { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, use_price_mgmt_algo: true };
+    var opt = _presetsData.OPT || { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, price_mode: "mid", use_price_mgmt_algo: true };
     form.innerHTML = _renderPresetCard("STK", stk) + _renderPresetCard("OPT", opt);
   }
 

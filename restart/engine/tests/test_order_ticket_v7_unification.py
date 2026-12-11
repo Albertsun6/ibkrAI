@@ -387,6 +387,7 @@ const ctxData = {
     { code: "MKT", label: "市价", enabled: true },
     { code: "STP", label: "止损", enabled: true },
     { code: "STP LMT", label: "止损限价", enabled: true },
+    { code: "LOC", label: "收盘限价", enabled: true },
     { code: "OCA", label: "止盈止损", enabled: true },
   ],
   tifs: [{ id: "DAY", enabled: true }, { id: "GTC", enabled: true }, { id: "GTD", enabled: true }, { id: "IOC", enabled: true }],
@@ -396,7 +397,7 @@ global.fetch = (url, opts) => {
   const body = opts && opts.body ? JSON.parse(opts.body) : null;
   calls.push({ u, body });
   if (u.indexOf("/api/order-ticket/context") >= 0) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(ctxData) });
-  if (u.indexOf("/api/order-ticket/presets") >= 0) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, presets: { STK: { default_qty: 100, order_type: "LMT", tif: "DAY" }, OPT: { default_qty: 1, order_type: "LMT", tif: "DAY" } } }) });
+  if (u.indexOf("/api/order-ticket/presets") >= 0) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, presets: { STK: { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, use_price_mgmt_algo: true }, OPT: { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, use_price_mgmt_algo: true } } }) });
   if (u.indexOf("/api/order-ticket/max-qty") >= 0) {
     return new Promise((resolve) => {
       maxQtyResolve = () => resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, max_qty: 1250, flatten_qty: 0, open_qty: 1250, per_share_margin: 22.0, margin_rate_pct: 25, avail_at_flat: 38600, ref_price: 86.35, hint: "做多保证金 ~25% · 可用 $38,600，最多可买 1250" }) });
@@ -460,15 +461,20 @@ const qa = (s) => document.querySelectorAll(s);
   q("[data-o='inc'][data-f='qty']").click();
   const qtyFromFloor = q("input[data-f='qty']").value;
 
-  // 3) 分离式 TIF + 盘外胶囊
+  // 3) 分离式 TIF + 盘外胶囊 + 价格管理算法默认全开
   const tifVal = q("select[data-f='tif']").value;
   const rthChecked = !!q("input[data-f='rth']").checked && q(".rth-chk").classList.contains("on");
+  const pmaChecked = !!q("input[data-f='pma']").checked && q(".pma-chk").classList.contains("on");
   const typeSel = q("select[data-f='type']");
   typeSel.value = "MKT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
   const rthDisabledOnMkt = !!q("input[data-f='rth']").disabled && !q("input[data-f='rth']").checked;
+  typeSel.value = "LOC";
+  typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
+  const locTifDay = q("select[data-f='tif']").value === "DAY";
   typeSel.value = "LMT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
+  const restoredAfterLoc = q("select[data-f='tif']").value === "GTC" && !!q("input[data-f='rth']").checked;
 
   // 4) formEpoch 丢弃过期「最多」响应 + 正常「最多」展示 .ot-allin-note
   q("[data-o='qmax']").click();
@@ -505,16 +511,20 @@ const qa = (s) => document.querySelectorAll(s);
   const modalOkText = q("#otMask [data-m='ok']").textContent.trim();
   q("#otMask [data-m='no']").click();
 
-  // 7) 从「平仓」切回「买入」，数量自动恢复默认 100
+  // 7) 从「平仓」切回「买入」与「卖出」，默认恢复 100 / GTC / 盘外 / 价格管理算法
   q("[data-o='side'][data-v='buy']").click();
   const qtyResetAfterFlat = q("input[data-f='qty']").value;
+  const buyDefaultsAfterFlat = q("select[data-f='tif']").value === "GTC" && !!q("input[data-f='rth']").checked && !!q("input[data-f='pma']").checked;
+  q("[data-o='side'][data-v='sell']").click();
+  const sellDefaults = q("select[data-f='tif']").value === "GTC" && !!q("input[data-f='rth']").checked && !!q("input[data-f='pma']").checked;
 
   process.stdout.write(JSON.stringify({
     openedByDefault, hasCloseTab, hasQtyModeBtn, hasOccBanner, noBilingualType, presets, stkQuoteLabels,
-    noAttSub, conciseFoot, qtyInc, qtyFloor, qtyFromFloor, tifVal, rthChecked, rthDisabledOnMkt,
+    noAttSub, conciseFoot, qtyInc, qtyFloor, qtyFromFloor, tifVal, rthChecked, pmaChecked, rthDisabledOnMkt,
+    locTifDay, restoredAfterLoc,
     qtyAfterStaleMax, maxHintShown, ordCount, hasTwsTag, cancelModalOpen, flattenLocked,
     modalHasDirSell, modalHasHero, modalHasAutoCancel, modalFooterBtnCount, modalHasHeaderEdit,
-    modalNoUsd, modalNoDupTif, modalOkText, qtyResetAfterFlat,
+    modalNoUsd, modalNoDupTif, modalOkText, qtyResetAfterFlat, buyDefaultsAfterFlat, sellDefaults,
   }));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -536,9 +546,12 @@ const qa = (s) => document.querySelectorAll(s);
         "qtyInc": "150",
         "qtyFloor": "1",
         "qtyFromFloor": "50",
-        "tifVal": "DAY",
+        "tifVal": "GTC",
         "rthChecked": True,
+        "pmaChecked": True,
         "rthDisabledOnMkt": True,
+        "locTifDay": True,
+        "restoredAfterLoc": True,
         "qtyAfterStaleMax": "200",
         "maxHintShown": True,
         "ordCount": 2,
@@ -554,6 +567,8 @@ const qa = (s) => document.querySelectorAll(s);
         "modalNoDupTif": True,
         "modalOkText": "自动全撤并平仓",
         "qtyResetAfterFlat": "100",
+        "buyDefaultsAfterFlat": True,
+        "sellDefaults": True,
     }
 
 

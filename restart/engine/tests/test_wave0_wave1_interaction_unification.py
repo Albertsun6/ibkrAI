@@ -296,8 +296,10 @@ def test_inspector_dock_layout_keepalive_manual_amend_and_exec_algos_backend(eng
     kind2161, zh2161 = translate_ibkr_error("2161 Limit price was capped to meet regulatory price controls")
     assert kind2161 == "warning" and "价格管理算法" in zh2161
 
-    # 2) order_presets 默认启用 use_price_mgmt_algo 并支持关闭/保存
+    # 2) order_presets 默认启用 GTC + STK 盘外 + use_price_mgmt_algo 并支持关闭/保存
     p0 = load_order_presets(cfg.data_dir)
+    assert p0["STK"]["tif"] == "GTC" and p0["STK"]["outside_rth"] is True
+    assert p0["OPT"]["tif"] == "GTC" and p0["OPT"]["outside_rth"] is False
     assert p0["STK"]["use_price_mgmt_algo"] is True and p0["OPT"]["use_price_mgmt_algo"] is True
     p1 = save_order_presets(cfg.data_dir, {"STK": {"use_price_mgmt_algo": False}})
     assert p1["STK"]["use_price_mgmt_algo"] is False and p1["OPT"]["use_price_mgmt_algo"] is True
@@ -420,7 +422,7 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
       });
     }
     if (u.includes("/api/order-ticket/presets")) {
-      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, presets: { STK: { default_qty: 100, order_type: "LMT", tif: "DAY", use_price_mgmt_algo: true }, OPT: { default_qty: 1, order_type: "LMT", tif: "DAY", use_price_mgmt_algo: true } } }) });
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, presets: { STK: { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, use_price_mgmt_algo: true }, OPT: { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, use_price_mgmt_algo: true } } }) });
     }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
   };

@@ -21,14 +21,14 @@ DEFAULT_ORDER_PRESETS: dict[str, dict[str, Any]] = {
     "STK": {
         "default_qty": 100,
         "order_type": "LMT",
-        "tif": "DAY",
-        "outside_rth": False,
+        "tif": "GTC",
+        "outside_rth": True,
         "use_price_mgmt_algo": True,
     },
     "OPT": {
         "default_qty": 1,
         "order_type": "LMT",
-        "tif": "DAY",
+        "tif": "GTC",
         "outside_rth": False,
         "price_mode": "mid",
         "use_price_mgmt_algo": True,
@@ -54,7 +54,7 @@ def _coerce_bool(value: Any, *, default: bool = False) -> bool:
 
 
 def validate_asset_preset(asset: str, raw: Any) -> dict[str, Any]:
-    """严格校验单个资产预设：禁止市价 MKT/MOC 默认、禁止默认盘前盘后与违禁键。"""
+    """严格校验单个资产预设：禁止市价 MKT/MOC 默认、禁止期权 OPT 开启盘外与违禁键。"""
     sec = str(asset or "").strip().upper()
     if sec not in VALID_ASSETS:
         raise ValueError(f"不支持的预设资产类型：{asset}")
@@ -80,20 +80,30 @@ def validate_asset_preset(asset: str, raw: Any) -> dict[str, Any]:
     if otype not in allowed_types:
         raise ValueError(f"{sec} 不支持将 {otype} 设为默认订单类型")
 
-    tif = str(raw.get("tif", base["tif"]) or "DAY").strip().upper()
+    has_tif = "tif" in raw and raw.get("tif") not in (None, "")
+    tif = str(raw.get("tif", base["tif"]) or base["tif"]).strip().upper()
+    if otype == "LOC":
+        if not has_tif:
+            tif = "DAY"
+        elif tif != "DAY":
+            raise ValueError("STK 收盘限价（LOC）默认有效期仅支持 DAY")
     if tif not in VALID_TIFS:
         raise ValueError(f"{sec} 默认有效期仅支持 DAY / GTC / GTD")
 
-    outside_rth = _coerce_bool(raw.get("outside_rth", False), default=False)
-    if outside_rth:
-        raise ValueError("默认下单预设禁止自动开启盘前盘后（outside_rth）")
+    if sec == "OPT":
+        outside_rth = _coerce_bool(raw.get("outside_rth", False), default=False)
+        if outside_rth:
+            raise ValueError("OPT 默认下单预设禁止开启盘前盘后（outside_rth）")
+    else:
+        raw_rth = _coerce_bool(raw.get("outside_rth", base["outside_rth"]), default=True)
+        outside_rth = raw_rth if otype in {"LMT", "STP LMT"} else False
 
     use_pma = _coerce_bool(raw.get("use_price_mgmt_algo", base.get("use_price_mgmt_algo", True)), default=True)
     cleaned: dict[str, Any] = {
         "default_qty": qty,
         "order_type": otype,
         "tif": tif,
-        "outside_rth": False,
+        "outside_rth": outside_rth,
         "use_price_mgmt_algo": use_pma,
     }
     if sec == "OPT":
