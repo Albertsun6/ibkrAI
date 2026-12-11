@@ -1,0 +1,28 @@
+/* 合天 AI 副驾悬浮对话框拖拽与八向缩放样式（全量继承 desk-tokens.css）。 */
+.ai-mask[data-ai-layout="floating"] .ai-h { cursor: grab; user-select: none; touch-action: none; }
+.ai-mask[data-ai-layout="floating"].is-dragging .ai-h,
+.ai-mask[data-ai-layout="floating"].is-dragging .ai-drag-grip { cursor: grabbing; }
+.ai-mask[data-ai-layout="floating"].is-dragging,
+.ai-mask[data-ai-layout="floating"].is-resizing { user-select: none; }
+.ai-drag-grip { width: 14px; height: 26px; padding: 0; border: 0; background: transparent; color: var(--c-text-3); display: inline-grid; place-items: center; cursor: grab; touch-action: none; flex: none; margin-left: -2px; }
+.ai-drag-grip:hover { color: var(--c-text); }
+.ai-drag-grip svg { width: 10px; height: 14px; }
+.ai-mask:not([data-ai-layout="floating"]) .ai-drag-grip,
+.ai-mask:not([data-ai-layout="floating"]) .ai-rz,
+.ai-mask:has(.ai-sheet[hidden]) .ai-rz-v { display: none; }
+.ai-mask[data-ai-layout="floating"] .ai-mmenu.is-below { bottom: auto; top: calc(100% + 8px); }
+.ai-rz { position: absolute; pointer-events: auto; z-index: 62; touch-action: none; }
+.ai-rz-w { left: -4px; top: 8px; bottom: 8px; width: 8px; cursor: ew-resize; }
+.ai-rz-e { right: -4px; top: 8px; bottom: 8px; width: 8px; cursor: ew-resize; }
+.ai-rz-n { top: -4px; left: 8px; right: 8px; height: 8px; cursor: ns-resize; }
+.ai-rz-s { bottom: -4px; left: 8px; right: 8px; height: 8px; cursor: ns-resize; }
+.ai-rz-nw, .ai-rz-ne, .ai-rz-sw, .ai-rz-se { width: 12px; height: 12px; }
+.ai-rz-nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.ai-rz-ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.ai-rz-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.ai-rz-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.ai-rz-nw::after, .ai-rz-ne::after, .ai-rz-sw::after, .ai-rz-se::after { content: ""; position: absolute; width: 7px; height: 7px; border-color: transparent; border-style: solid; border-width: 0; transition: border-color .12s ease; pointer-events: none; }
+.ai-rz-nw:hover::after, .ai-mask.is-resizing .ai-rz-nw::after { top: 4px; left: 4px; border-top-width: 2px; border-left-width: 2px; border-color: var(--c-brand); border-top-left-radius: 4px; }
+.ai-rz-ne:hover::after, .ai-mask.is-resizing .ai-rz-ne::after { top: 4px; right: 4px; border-top-width: 2px; border-right-width: 2px; border-color: var(--c-brand); border-top-right-radius: 4px; }
+.ai-rz-sw:hover::after, .ai-mask.is-resizing .ai-rz-sw::after { bottom: 4px; left: 4px; border-bottom-width: 2px; border-left-width: 2px; border-color: var(--c-brand); border-bottom-left-radius: 4px; }
+.ai-rz-se:hover::after, .ai-mask.is-resizing .ai-rz-se::after { bottom: 4px; right: 4px; border-bottom-width: 2px; border-right-width: 2px; border-color: var(--c-brand); border-bottom-right-radius: 4px; }

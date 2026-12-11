@@ -3306,7 +3306,7 @@ body.panel-body.desk-body {
 
 /* 2026-12-07 通宵沙箱多视口巡检视觉打磨：委托筛选折行、AI胶囊避让下单抽屉与等宽数值 */
 #vBooks #books-tabs { flex-wrap: wrap; row-gap: 6px; padding: 2px 0; overflow-x: visible; }
-body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"] {
+body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"]:not(.is-moved):not(.is-resized) {
   right: 408px;
   left: auto;
   max-width: calc(100vw - 428px);

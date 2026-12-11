@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/static/stock-detail.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/desk-tokens.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/desk.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/ai-drag.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/desk-ui.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/order-ticket.css?v={{ asset_v() }}">
   <script>
@@ -849,8 +850,9 @@
     <div class="ai-split" id="ai-split" title="拖拽调整宽度"></div>
     <aside class="ai-drawer" id="ai-drawer">
       <div class="ai-sheet" id="ai-sheet" hidden>
-        <div class="ai-h">
+        <div class="ai-h" title="按住拖动位置（双击还原）">
           <div class="ai-hleft">
+            <span class="ai-drag-grip" aria-hidden="true"><svg viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.1"/><circle cx="7" cy="3" r="1.1"/><circle cx="3" cy="7" r="1.1"/><circle cx="7" cy="7" r="1.1"/><circle cx="3" cy="11" r="1.1"/><circle cx="7" cy="11" r="1.1"/></svg></span>
             <span class="ai-htitle">AI 副驾</span>
             <div class="ai-hwrap">
               <button type="button" class="ai-hbtn" id="ai-hist-btn" title="历史会话">历史 ▾</button>
@@ -877,6 +879,7 @@
             <div class="ai-composer" id="ai-composer">
               <div class="ai-cbar">
                 <div class="ai-cleft">
+                  <button type="button" class="ai-drag-grip" id="ai-drag-grip" title="按住拖动位置（双击还原）" aria-label="拖动 AI 副驾位置"><svg viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.1"/><circle cx="7" cy="3" r="1.1"/><circle cx="3" cy="7" r="1.1"/><circle cx="7" cy="7" r="1.1"/><circle cx="3" cy="11" r="1.1"/><circle cx="7" cy="11" r="1.1"/></svg></button>
                   <input type="file" id="ai-img-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
                   <button type="button" class="ai-ibtn" id="ai-attach-btn" title="附带 K 线或研报截图（最多 2 张）">
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
@@ -926,6 +929,14 @@
         </div>
       </div>
     </aside>
+    <div class="ai-rz ai-rz-n ai-rz-v" data-ai-rz="n" title="拖拽调整高度（双击还原大小）"></div>
+    <div class="ai-rz ai-rz-s ai-rz-v" data-ai-rz="s" title="拖拽调整高度（双击还原大小）"></div>
+    <div class="ai-rz ai-rz-w" data-ai-rz="w" title="拖拽调整宽度（双击还原大小）"></div>
+    <div class="ai-rz ai-rz-e" data-ai-rz="e" title="拖拽调整宽度（双击还原大小）"></div>
+    <div class="ai-rz ai-rz-nw ai-rz-v" data-ai-rz="nw" title="拖拽调整大小（双击还原大小）"></div>
+    <div class="ai-rz ai-rz-ne ai-rz-v" data-ai-rz="ne" title="拖拽调整大小（双击还原大小）"></div>
+    <div class="ai-rz ai-rz-sw ai-rz-v" data-ai-rz="sw" title="拖拽调整大小（双击还原大小）"></div>
+    <div class="ai-rz ai-rz-se ai-rz-v" data-ai-rz="se" title="拖拽调整大小（双击还原大小）"></div>
   </div>
   </div>
   <div id="column-config" class="column-config" hidden role="dialog" aria-label="配置列">
@@ -983,6 +994,7 @@
   <script src="/static/news-alerts.js?v={{ asset_v() }}"></script>
   <script src="/static/news.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-prompts.js?v={{ asset_v() }}"></script>
+  <script src="/static/ai-drag.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
   <script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-logos.js?v={{ asset_v() }}"></script>
