@@ -760,3 +760,70 @@ def test_short_minute_and_intraday_timeframe_ta(engine, tmp_path):
     assert feed.state("SPCX")["chart_view"] == "5min"
     assert feed.state("SPCX")["chart_use_rth"] == 0
     assert body["analysis"]["technical"]["active_timeframe"]["timeframe"] == "5min"
+
+
+def test_ws_stock_frame_includes_technical_and_zero_daily_bars(engine, tmp_path):
+    """WS 实时推送保留 technical、指标变化更新指纹，且无日 K 次新股仍可推送 1min 技术评估。"""
+    import asyncio
+    from datetime import timezone
+    from ibkr_engine.chart_math import spec_for
+    from ibkr_engine.ib.detail_feed import DetailFeed, _Extra
+    from ibkr_engine.models import Quote
+    from ibkr_engine.stock_detail import build_stock_push
+    from ibkr_engine.web.push import stock_push_fingerprint
+    from ibkr_engine.web.ws_panel import _WsConn
+
+    engine.start()
+    feed = DetailFeed(tmp_path / "df_ant_ws")
+    day_str = "2026-12-11"
+    m1_bars = []
+    for i in range(65):
+        hh = 13 + (5 + i) // 60
+        mm = (5 + i) % 60
+        px = 118.0 + i * 0.03 + ((i % 3) - 1) * 0.04
+        m1_bars.append(
+            {"date": day_str, "time": f"{hh:02d}:{mm:02d}", "session": "rth", "session_date": day_str, "open": px - 0.02, "high": px + 0.05, "low": px - 0.05, "close": px, "volume": 500}
+        )
+    with feed._lock:
+        st = feed._get("ANT")
+        st.bars = []  # 模拟 IPO 首日零日 K 线
+        st.active_view = "1min"
+        st.active_rth = 0
+        sp1 = spec_for("1min")
+        st.active_key = sp1.key(0)
+        ex1 = _Extra(sp1.key(0), sp1.bar_size, sp1.duration, 0, sp1.label)
+        ex1.bars = list(m1_bars)
+        ex1.bars_at = 1_797_016_100.0
+        st.extras[sp1.key(0)] = ex1
+
+    fake_now_et = datetime(2026, 12, 11, 14, 10, tzinfo=ET)
+    engine.clock = type("FakeClock", (), {
+        "now_et": staticmethod(lambda: fake_now_et),
+        "today_et": staticmethod(lambda: fake_now_et.date()),
+        "now_utc": staticmethod(lambda: fake_now_et.astimezone(timezone.utc)),
+    })()
+    engine.broker.detail_state = lambda sym: feed.state(sym)
+    live_ts = int(fake_now_et.timestamp())
+    engine.broker.quotes = lambda: [Quote(symbol="ANT", con_id=2, last=119.8, close=118.5, market_data_type=1, last_ts=live_ts)]
+
+    p1 = build_stock_push(engine, "ANT", chart="1min", use_rth=0)
+    assert p1 is not None and p1["technical"] is not None
+    atf1 = p1["technical"]["active_timeframe"]
+    assert atf1 is not None and atf1["timeframe"] == "1min"
+    assert atf1["rsi14"] is not None and atf1["defense_level"] is not None
+
+    from ibkr_engine.web.app import create_app
+    hub = create_app(engine).state.ws_hub
+    conn = _WsConn(conn_id="c1", tab_id="t1", conn_gen=1, websocket=None, last_pong_at=0.0)
+    mtype, frame, _, _, _ = hub.prepare_outbound_frame(
+        conn,
+        {"type": "stock", "data": p1, "bars_rev": p1["bars_rev"], "chart_status": p1["chart_status"]},
+    )
+    assert mtype == "stock"
+    assert frame["data"]["technical"] == p1["technical"]
+
+    # 仅 active_timeframe 指标变化也必须引起 stock_push_fingerprint 变化
+    p2 = dict(p1)
+    p2["technical"] = dict(p1["technical"])
+    p2["technical"]["active_timeframe"] = dict(atf1, rsi14=round(float(atf1["rsi14"]) + 2.5, 4))
+    assert stock_push_fingerprint(p1) != stock_push_fingerprint(p2)

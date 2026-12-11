@@ -22,6 +22,7 @@
 ## [1.18.3] - 2026-12-12
 
 ### Fixed
+- 修复 WebSocket `stock` 实时帧（`ws_panel.py`）漏传 `technical` 字段及 `stock_push_fingerprint` 未追踪技术指标变化，导致盘中活跃标的（包括日 K 不足 20 根的次新股如 `ANT`）在 `1 分` 等分钟线上右侧 RSI/布林/防守位停留在初始值不随实时成交刷新的缺陷；同步放开 `build_stock_push` 在仅有分钟 K 线时即可推送分钟级技术评估。
 - 修复选股 `#picks` 与持仓 `#positions`「多图」宫格模式下右侧检视栏（`#desk-detail-body`）技术评估卡锁死在日 K 的问题，多图模式自动跟随顶部周期切换，纯列表模式保持日 K 基准。
 - 修复后台资料补全请求（`loadStockEnrich` / `loadStockAnalysis`）硬编码 `chart=day` / `rth=1` 导致劫持 WebSocket 活跃分钟视图或缓存键错配的问题，后端 `/api/stock/{symbol}` 同步补齐 `is_ws_detail_watching` 保护。
 - 修复切换到在途拉取的分钟周期时右侧技术评估误回退显示 `日K` 的问题，改为 0ms 立即展示目标周期胶囊与加载状态，并在个股「今日」页多周期共振横条补充该分钟周期的 `RSI(14)`、`%B` 与防守位。
