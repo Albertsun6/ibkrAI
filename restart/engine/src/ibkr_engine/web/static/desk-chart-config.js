@@ -7,6 +7,8 @@
 
   var PREFS_KEY = "desk.chartPrefs";
   var LEGACY_GRID_PERIOD_KEY = "desk.gPeriod";
+  var PREFS_VER = 4;
+  var DEFAULT_PERIOD = "1min";
   var DAILY_VIEWS = { day: 1, week: 1, month: 1, quarter: 1, year: 1 };
   var MIN_VIEWS = { "1min": 1, "2min": 1, "3min": 1, "5min": 1, "10min": 1, "15min": 1, "30min": 1, "60min": 1 };
   var ALL_PERIODS = [
@@ -49,30 +51,65 @@
     }
   }
 
+  function persistState(st) {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(st));
+        localStorage.setItem(LEGACY_GRID_PERIOD_KEY, JSON.stringify(st.period));
+      }
+    } catch (err) {}
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        var cur = {};
+        try { cur = JSON.parse(sessionStorage.getItem("ibkr-chart-pref") || "{}"); } catch (e) {}
+        cur.overlay = st.overlay;
+        cur.sub = st.sub;
+        sessionStorage.setItem("ibkr-chart-pref", JSON.stringify(cur));
+      }
+    } catch (err) {}
+  }
+
   function load() {
-    var def = { ver: 3, period: "intraday", overlay: "ma", sub: "vol", chartStyle: "auto", logScale: false, rthOnly: false, showHoldings: true, showBands: false };
+    var def = { ver: PREFS_VER, period: DEFAULT_PERIOD, overlay: "ma", sub: "vol", chartStyle: "auto", logScale: false, rthOnly: false, showHoldings: true, showBands: false };
     var hadPeriod = false;
+    var rawVer = PREFS_VER;
+    var hadRaw = false;
+    var needsPersist = false;
     try {
       if (typeof localStorage !== "undefined") {
         var raw = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
         if (raw && typeof raw === "object") {
+          hadRaw = true;
+          rawVer = Number(raw.ver || 0);
           if (isValidPeriod(raw.period)) { def.period = raw.period; hadPeriod = true; }
           if (["ma", "ema", "boll", "none"].indexOf(raw.overlay) >= 0) def.overlay = raw.overlay;
           if (["vol", "macd", "kdj", "rsi", "none"].indexOf(raw.sub) >= 0) def.sub = raw.sub;
           if (["auto", "candle", "hollow", "ohlc", "line", "area"].indexOf(raw.chartStyle) >= 0) def.chartStyle = raw.chartStyle;
           if (typeof raw.showHoldings === "boolean") def.showHoldings = raw.showHoldings;
-          if (Number(raw.ver) >= 2) {
+          if (rawVer >= 2) {
             def.logScale = !!raw.logScale;
             def.rthOnly = !!raw.rthOnly;
             def.showBands = !!raw.showBands;
           }
+          if (rawVer < PREFS_VER) needsPersist = true;
         }
       }
     } catch (err) {}
     if (!hadPeriod) {
       var legacy = readLegacyPeriod();
-      if (legacy) def.period = legacy;
+      if (legacy) {
+        def.period = legacy;
+        if (!hadRaw || rawVer < PREFS_VER) needsPersist = true;
+      } else {
+        needsPersist = true;
+      }
     }
+    if ((!hadRaw || rawVer < PREFS_VER) && def.period === "intraday") {
+      def.period = DEFAULT_PERIOD;
+      needsPersist = true;
+    }
+    def.ver = PREFS_VER;
+    if (needsPersist) persistState(def);
     return def;
   }
 
@@ -80,21 +117,7 @@
   var listeners = [];
 
   function save() {
-    try {
-      if (typeof localStorage !== "undefined") {
-        localStorage.setItem(PREFS_KEY, JSON.stringify(state));
-        localStorage.setItem(LEGACY_GRID_PERIOD_KEY, JSON.stringify(state.period));
-      }
-    } catch (err) {}
-    try {
-      if (typeof sessionStorage !== "undefined") {
-        var cur = {};
-        try { cur = JSON.parse(sessionStorage.getItem("ibkr-chart-pref") || "{}"); } catch (e) {}
-        cur.overlay = state.overlay;
-        cur.sub = state.sub;
-        sessionStorage.setItem("ibkr-chart-pref", JSON.stringify(cur));
-      }
-    } catch (err) {}
+    persistState(state);
   }
 
   function sanitizePatch(patch) {
@@ -127,7 +150,7 @@
       }
     });
     if (!any) return { changed: changed, needsFetch: false, needsRedraw: false, prefs: Object.assign({}, state) };
-    state.ver = 3;
+    state.ver = PREFS_VER;
     save();
     var ev = { changed: changed, needsFetch: needsFetch, needsRedraw: needsRedraw, prefs: Object.assign({}, state) };
     listeners.slice().forEach(function (fn) { try { fn(ev); } catch (e) {} });
@@ -157,7 +180,9 @@
       (allowDraw ? '<button type="button" class="ct-btn ct-act" data-ct="draw-menu" title="测距、水平线、趋势线、预警线与清线">画线 ▾</button>' : "");
   }
 
-  function renderIndMenuHtml(isLine) {
+  function renderIndMenuHtml(isLine, view) {
+    var curView = view || state.period;
+    var bandsOk = curView === "intraday";
     return '<div class="c-pop-sec"><div class="c-pop-lbl">主图指标</div><div class="c-pop-row">' +
       OVERLAY_ITEMS.map(function (p) { return '<button type="button" class="ct-btn' + (state.overlay === p[0] ? " on" : "") + '" data-ov="' + p[0] + '">' + p[1] + "</button>"; }).join("") +
       '</div></div><div class="c-pop-sec"><div class="c-pop-lbl">副图指标</div><div class="c-pop-row">' +
@@ -166,7 +191,7 @@
       STYLE_ITEMS.map(function (p) { return '<button type="button" class="ct-btn' + (state.chartStyle === p[0] ? " on" : "") + '" data-style="' + p[0] + '">' + p[1] + "</button>"; }).join("") +
       '</div></div><div class="c-pop-sec"><div class="c-pop-row">' +
       '<button type="button" class="ct-btn' + (state.showHoldings ? " on" : "") + '" data-ct="holdings">持仓/挂单线</button>' +
-      '<button type="button" class="ct-btn' + (state.showBands ? " on" : "") + '" data-ct="bands">±1σ波动带</button>' +
+      '<button type="button" class="ct-btn' + (bandsOk && state.showBands ? " on" : "") + '" data-ct="bands"' + (bandsOk ? "" : ' disabled title="仅分时周期可用"') + '>±1σ波动带</button>' +
       (isLine ? "" : '<button type="button" class="ct-btn' + (state.logScale ? " on" : "") + '" data-ct="log">对数坐标</button>') +
       "</div></div>";
   }
@@ -200,7 +225,7 @@
       if (!isLine && state.overlay !== "none") tags.push(state.overlay.toUpperCase());
       if (state.sub !== "none") tags.push(state.sub.toUpperCase());
       indBtn.textContent = (tags.length ? ("指标 " + tags.join("·")) : "指标") + " ▾";
-      indBtn.classList.toggle("on", tags.length > 0 || !!state.showBands);
+      indBtn.classList.toggle("on", tags.length > 0 || (view === "intraday" && !!state.showBands));
     }
     if (isMain) {
       var drawBtn = ctools.querySelector('[data-ct="draw-menu"]');

@@ -159,6 +159,9 @@
       if (el.style) el.style.width = "";
       el.classList.remove("on");
       ctx.closeDetail();
+      if (typeof window !== "undefined" && window.DeskDetail && window.DeskDetail.syncInspectorWsDetail) {
+        window.DeskDetail.syncInspectorWsDetail("", null);
+      }
     }
   }
 

@@ -138,6 +138,7 @@ def stock_push_fingerprint(body: dict[str, Any]) -> str:
                 t_act.get("timeframe"),
                 t_act.get("score"),
                 t_act.get("rsi14"),
+                t_act.get("rsi6"),
                 t_act.get("boll_pb"),
                 t_act.get("as_of"),
             )

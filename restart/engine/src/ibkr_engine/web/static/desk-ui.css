@@ -692,10 +692,51 @@ html[data-theme="dark"] .tc-pill.is-hk .tc-dot { background: var(--c-warn); }
 .ta-insp-ttl { display: inline-flex; align-items: center; gap: 5px; }
 .ta-tf-pill { display: inline-flex; align-items: center; padding: 0 5px; border-radius: var(--r-pill); background: var(--c-brand-soft); color: var(--c-brand); font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: 1.4; }
 .ta-insp-badges { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
-.ta-insp-box { padding: 6px 8px; margin-bottom: 6px; border-radius: var(--r-sm); background: var(--c-seg); border: 1px solid var(--c-line); display: flex; flex-direction: column; gap: 5px; }
+.ta-insp-box { padding: 6px 8px; margin: 0 12px 6px; border-radius: var(--r-sm); background: var(--c-seg); border: 1px solid var(--c-line); display: flex; flex-direction: column; gap: 5px; }
 .ta-insp-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .ta-insp-c { padding: 3px 6px; border-radius: var(--r-xs); background: var(--c-bg); border: 1px solid var(--c-line); display: flex; flex-direction: column; gap: 1px; font-size: var(--fs-sm); }
 .ta-insp-c .k { color: var(--c-text-2); }
+.ta-rsi-pair { font-weight: var(--fw-regular); color: var(--c-text-2); margin-left: 2px; }
 .ta-insp-c b.up { color: var(--c-up); }
 .ta-insp-c b.down { color: var(--c-down); }
 .ta-insp-meta { display: flex; justify-content: space-between; gap: 6px; font-size: var(--fs-sm); color: var(--c-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 右栏行情页签视觉重排：行情顶栏下方优先展示「技术面涨跌评估」与「支撑阻力 · σ 波动带」，「核心指标」紧随其后 */
+.detail:not(.is-ticket-mode) > .dscroll {
+  display: flex;
+  flex-direction: column;
+}
+.detail:not(.is-ticket-mode) > .dscroll > * {
+  flex: none;
+}
+.detail:not(.is-ticket-mode) > .dscroll > .dh { order: 1; }
+.detail:not(.is-ticket-mode) > .dscroll > #desk-ticket-slot { order: 2; }
+.detail:not(.is-ticket-mode) > .dscroll > #desk-detail-body,
+.detail:not(.is-ticket-mode) > .dscroll > #s-detail-body {
+  display: contents;
+}
+.detail:not(.is-ticket-mode) #desk-detail-body > *,
+.detail:not(.is-ticket-mode) #s-detail-body > * {
+  flex: none;
+  order: 20;
+}
+.detail:not(.is-ticket-mode) [data-lb-slot="tech"] {
+  order: 3;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--c-line);
+}
+.detail:not(.is-ticket-mode) [data-lb-slot="sr"] { order: 4; }
+.detail:not(.is-ticket-mode) #desk-detail-facts,
+.detail:not(.is-ticket-mode) #s-detail-facts {
+  order: 5;
+}
+.detail:not(.is-ticket-mode) #desk-detail-facts:not(:empty),
+.detail:not(.is-ticket-mode) #s-detail-facts:not(:empty) {
+  border-bottom: 1px solid var(--c-line);
+}
+.detail:not(.is-ticket-mode) [data-lb-slot="greeks"] { order: 6; }
+.detail:not(.is-ticket-mode) [data-lb-slot="bbo"] { order: 7; }
+.detail:not(.is-ticket-mode) [data-lb-slot="tape"] { order: 8; }
+.detail:not(.is-ticket-mode) [data-lb-slot="flow"] { order: 9; }
+.detail:not(.is-ticket-mode) [data-lb-slot="news"] { order: 10; }
+.detail:not(.is-ticket-mode) [data-lb-slot="profile"] { order: 11; }

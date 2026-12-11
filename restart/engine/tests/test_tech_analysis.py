@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -367,7 +368,7 @@ const sampleAn = {
     active_timeframe: {
       ok: true, score: 63, rating: "温和偏多", regime: "range", regime_zh: "区间震荡",
       timeframe: "5min", timeframe_zh: "5 分",
-      rsi14: 55.8, boll_pb: 0.72, boll_bw_rank: 35,
+      rsi14: 55.8, rsi6: 64.2, boll_pb: 0.72, boll_bw_rank: 35,
       ma_summary_zh: "站上 MA20 中轨",
       defense_level: { price: 140.15 },
       as_of: "2026-12-11 13:25"
@@ -376,11 +377,11 @@ const sampleAn = {
   }
 };
 const cardHtml = win.DeskTech.renderTodayTechCard(sampleAn);
-assert(cardHtml.includes("技术面涨跌评估") && cardHtml.includes("强势偏多") && cardHtml.includes("共振偏多") && cardHtml.includes("138.40") && cardHtml.includes("RSI 55.8") && cardHtml.includes("防守 140.15"));
+assert(cardHtml.includes("技术面涨跌评估") && cardHtml.includes("强势偏多") && cardHtml.includes("共振偏多") && cardHtml.includes("138.40") && cardHtml.includes("RSI6/14 64.2/55.8") && cardHtml.includes("防守 140.15"));
 const inspHtml = win.DeskTech.renderInspectorTechStrip({ stockDetail: { analysis: sampleAn }, metrics: {} });
-assert(inspHtml.includes("RSI(14)") && inspHtml.includes("布林%B") && inspHtml.includes("138.40"));
+assert(inspHtml.includes("RSI(14)/6") && inspHtml.includes("72.4") && inspHtml.includes("/76.0") && inspHtml.includes("布林%B") && inspHtml.includes("138.40"), inspHtml);
 const tfInspHtml = win.DeskTech.renderInspectorTechStrip({ stockDetail: { analysis: sampleAn }, metrics: {}, followActiveTf: true });
-assert(tfInspHtml.includes("5 分") && tfInspHtml.includes("55.8") && tfInspHtml.includes("140.15") && tfInspHtml.includes("日K 78分 · 共振偏多"), tfInspHtml);
+assert(tfInspHtml.includes("5 分") && tfInspHtml.includes("RSI(6)/14") && tfInspHtml.includes("64.2") && tfInspHtml.includes("/55.8") && tfInspHtml.includes("140.15") && tfInspHtml.includes("日K 78分 · 共振偏多"), tfInspHtml);
 const listInspHtml = win.DeskTech.renderInspectorTechStrip({ stockDetail: { analysis: sampleAn }, metrics: {}, followActiveTf: false });
 assert(listInspHtml.includes("138.40") && !listInspHtml.includes("5 分"), listInspHtml);
 
@@ -461,6 +462,35 @@ win.DeskDetail.mergeStockDetailPayload("SPCX", {
 }, mCtx);
 assert.strictEqual(store.SPCX.analysis.technical.active_timeframe, null);
 
+// 2c) DeskDetail.syncInspectorWsDetail 为持仓/选股右栏绑定 WS detail 订阅并去重，关闭时释放
+const syncCalls = [];
+win.__PANEL_LIVE = { syncView(patch) { syncCalls.push(patch); return true; } };
+win.DeskChartConfig = { getPeriod() { return "1min"; } };
+win.location = { hash: "#books" };
+const inspBody = makeHost("desk-detail-body");
+inspBody.isConnected = true;
+win.document.getElementById = function (id) {
+  if (id === "books-gridview") return mockGridOn;
+  if (id === "books-detail-slot") return { contains(el) { return el === inspBody; } };
+  return null;
+};
+win.DeskDetail.syncInspectorWsDetail("SNDK", inspBody);
+win.DeskDetail.syncInspectorWsDetail("SNDK", inspBody); // 同参去重不重复发
+assert.strictEqual(syncCalls.length, 1);
+assert.strictEqual(JSON.stringify(syncCalls[0]), JSON.stringify({ detail: { symbol: "SNDK", chart: "1min", use_rth: 0, full: false } }));
+// 切到 #stock/ANT 后触发右栏清理（不发 detail:null 清主图），但本地去重键必须清空，回到 #books 时能重新订阅 SNDK
+win.location = { hash: "#stock/ANT" };
+win.DeskDetail.syncInspectorWsDetail("", null);
+assert.strictEqual(syncCalls.length, 1);
+win.location = { hash: "#books" };
+win.DeskDetail.syncInspectorWsDetail("SNDK", inspBody);
+assert.strictEqual(syncCalls.length, 2);
+win.DeskDetail.syncInspectorWsDetail("", null);
+assert.strictEqual(syncCalls.length, 3);
+assert.strictEqual(JSON.stringify(syncCalls[2]), JSON.stringify({ detail: null }));
+delete win.__PANEL_LIVE;
+win.document.getElementById = origGetEl;
+
 // 2) DeskWorkbench 与 DeskPicksData 共享 5 个技术列
 const wbCell = win.DeskWorkbench.evalSharedMarketField("NVDA", "tech_rating", { tech_score: 78, tech_rating: "强势偏多" }, {});
 assert.strictEqual(wbCell.text, "强势偏多 78");
@@ -470,6 +500,23 @@ assert(win.DeskPicksData.PICKS_SCHEMA.presets.some((p) => p.id === "technical"))
 """
     proc = subprocess.run([node, "-e", script, str(static_dir)], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+def test_inspector_quote_order_css_places_tech_and_sr_before_core_facts():
+    css = (
+        Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static" / "desk-ui.css"
+    ).read_text(encoding="utf-8")
+    assert ".detail:not(.is-ticket-mode) > .dscroll" in css
+    assert "display: contents;" in css
+    assert "flex: none;" in css
+    for fragment in (
+        '.detail:not(.is-ticket-mode) [data-lb-slot="tech"]',
+        "order: 3;",
+        '.detail:not(.is-ticket-mode) [data-lb-slot="sr"] { order: 4; }',
+        '.detail:not(.is-ticket-mode) #s-detail-facts {\n  order: 5;\n}',
+        '.detail:not(.is-ticket-mode) [data-lb-slot="greeks"] { order: 6; }',
+    ):
+        assert fragment in css, f"missing inspector layout rule: {fragment}"
 
 
 def test_p1_regressions_early_close_rsi_parity_volume_cache_and_readonly_board(engine, tmp_path):
@@ -822,8 +869,222 @@ def test_ws_stock_frame_includes_technical_and_zero_daily_bars(engine, tmp_path)
     assert mtype == "stock"
     assert frame["data"]["technical"] == p1["technical"]
 
-    # 仅 active_timeframe 指标变化也必须引起 stock_push_fingerprint 变化
+    # 仅 active_timeframe 指标（含 rsi6）变化也必须引起 stock_push_fingerprint 变化
     p2 = dict(p1)
     p2["technical"] = dict(p1["technical"])
     p2["technical"]["active_timeframe"] = dict(atf1, rsi14=round(float(atf1["rsi14"]) + 2.5, 4))
     assert stock_push_fingerprint(p1) != stock_push_fingerprint(p2)
+    p3 = dict(p1)
+    p3["technical"] = dict(p1["technical"])
+    p3["technical"]["active_timeframe"] = dict(atf1, rsi6=round(float(atf1["rsi6"]) + 3.0, 4))
+    assert stock_push_fingerprint(p1) != stock_push_fingerprint(p3)
+
+
+def test_dual_rsi_intraday_vs_daily_weighting():
+    """盘中/分钟周期启用 RSI(6) 主导 + RSI(14) 压舱双轨，日 K 保持 RSI(14) 主导。"""
+    day_bars = _make_daily_bars([100.0 + i * 0.25 for i in range(60)], start=date(2026, 6, 1))
+    d_res = evaluate_bars_ta(day_bars, timeframe="day")
+    assert d_res["rsi_mode"] == "dual_daily"
+
+    # 连续阴跌后最后 4 根快速拉起：RSI(6) 转入短线强势 (>62)，RSI(14) 仍在中低区 -> 双轨在分钟线应给出明显更高的 RSI 分
+    closes = [120.0 - i * 0.35 for i in range(45)] + [104.2, 105.0, 105.9, 107.0, 108.2]
+    m_bars = [
+        {"date": "2026-12-11", "time": f"{9 + (30 + i) // 60:02d}:{(30 + i) % 60:02d}", "session": "rth", "open": c - 0.05, "high": c + 0.1, "low": c - 0.1, "close": c, "volume": 1000}
+        for i, c in enumerate(closes)
+    ]
+    r_min = evaluate_bars_ta(m_bars, timeframe="1min")
+    r_day_cmp = evaluate_bars_ta(m_bars, timeframe="day")
+    assert r_min["rsi_mode"] == "dual_intraday"
+    assert r_min["rsi6"] is not None and r_min["rsi14"] is not None
+    assert "RSI6" in r_min["rsi_state_zh"] or "双轨" in r_min["rsi_state_zh"]
+    rsi_factor_min = next(f["score"] for f in r_min["factors"] if f["k"].startswith("RSI"))
+    rsi_factor_day = next(f["score"] for f in r_day_cmp["factors"] if f["k"].startswith("RSI"))
+    assert rsi_factor_min != rsi_factor_day
+
+
+def test_intraday_pullback_rsi_rollover_daily_isolation_and_push_parity(engine, tmp_path):
+    """覆盖分钟急跌脱离多头趋势、RSI6回落单调性、跳空/隔夜边界、日K零漂移及推送准入一致性。"""
+    from ibkr_engine.chart_math import spec_for
+    from ibkr_engine.ib.detail_feed import DetailFeed, _Extra
+    from ibkr_engine.models import Quote
+    from ibkr_engine.stock_detail import build_stock_detail, build_stock_push
+
+    def _mk_min(seq, *, day="2026-12-11", spread=0.05):
+        out = []
+        for i, item in enumerate(seq):
+            hh = 9 + (30 + i) // 60
+            mm = (30 + i) % 60
+            if isinstance(item, dict):
+                row = {"date": day, "time": f"{hh:02d}:{mm:02d}", "session": "rth", "session_date": day}
+                row.update(item)
+                out.append(row)
+            else:
+                out.append(
+                    {
+                        "date": day,
+                        "time": f"{hh:02d}:{mm:02d}",
+                        "session": "rth",
+                        "session_date": day,
+                        "open": round(item - spread * 0.2, 4),
+                        "high": round(item + spread, 4),
+                        "low": round(item - spread, 4),
+                        "close": round(item, 4),
+                        "volume": 1000,
+                    }
+                )
+        return out
+
+    # 1) 稳步上行后冲高回落：峰值处强势偏多，连跌两根后立即脱离「多头趋势/收口上破」，不虚高
+    rally = [100.0 + i * 0.25 + (0.6 if i % 2 == 0 else -0.3) for i in range(75)]
+    pk_seq = rally + [rally[-1] + 1.2, rally[-1] + 2.4]
+    spike_bars = _mk_min(pk_seq, spread=0.05)
+    peak_res = evaluate_bars_ta(spike_bars, timeframe="1min")
+    assert peak_res["rsi6"] is not None and peak_res["rsi6"] > 75.0
+    assert peak_res["regime"] in {"trend_up", "squeeze_breakout_up"}
+
+    pullback_bars = _mk_min(pk_seq + [pk_seq[-1] - 1.1, pk_seq[-1] - 2.0], spread=0.05)
+    pb_res = evaluate_bars_ta(pullback_bars, timeframe="1min")
+    assert pb_res["regime"] == "range"
+    assert pb_res["regime_zh"] in {"高位回落", "多头回踩"}
+    assert pb_res["score"] < peak_res["score"] and pb_res["score"] < 58
+
+    # 2) 防抖滞回：同日未触及 RSI6(>=75降>=12)/RSI14(>=68降>=5) 回落时，稳步上涨末柱微破 MA5 (<0.08*带宽) 保持 trend_up
+    steady = [100.0 + i * 0.05 for i in range(45)] + [102.25 + i * 0.28 + (0.65 if i % 2 == 0 else -0.42) for i in range(46)]
+    dip_px = sum(steady[-4:]) / 4.0 - 0.10
+    steady_tiny_dip = _mk_min(steady + [dip_px], spread=0.04)
+    hyst_res = evaluate_bars_ta(steady_tiny_dip, timeframe="1min")
+    assert hyst_res["regime"] == "trend_up"
+
+    # 3) 日/周/月 K 严禁漂移：同一序列在 1min 触发高位回落，但 day / week / month 保持双日口径与原趋势判断
+    for slow_tf in ("day", "week", "month"):
+        slow_r = evaluate_bars_ta(pullback_bars, timeframe=slow_tf)
+        assert slow_r["rsi_mode"] == "dual_daily"
+        assert slow_r["regime_zh"] not in {"高位回落", "多头回踩"}
+        assert slow_r["regime"] == "trend_up"
+
+    # 4) trend_down 续跌且 < MA5 + 回吐：MA 因子严禁被 *0.45 缩小而反抬高总分
+    dn_seq = [180.0 - i * 0.5 for i in range(60)] + [150.0, 152.5, 149.0, 146.5]
+    dn_r = evaluate_bars_ta(_mk_min(dn_seq, spread=0.2), timeframe="1min")
+    assert dn_r["regime"] == "trend_down"
+    ma_fac = next(f for f in dn_r["factors"] if f["k"].startswith("均线"))
+    assert ma_fac["v"] < 0 and ma_fac["score"] < 35 and dn_r["score"] <= 35
+
+    # 5) 收口下破微反弹：prior_squeeze 且 boll_pb<0，末柱微涨 -> 严禁触发下轨 +0.55 反弹加分 (布林<=50)
+    sq_dn = [100.0 + (6.0 if i % 2 == 0 else -6.0) for i in range(70)] + [
+        100.0 + (0.15 if i % 2 == 0 else -0.15) for i in range(25)
+    ] + [97.0, 97.15]
+    pausing_dn = evaluate_bars_ta(_mk_min(sq_dn, spread=0.02), timeframe="1min", rvol=1.4)
+    assert pausing_dn["boll_pb"] is not None and pausing_dn["boll_pb"] < 0
+    boll_fac = next(f for f in pausing_dn["factors"] if f["k"].startswith("布林"))
+    assert boll_fac["v"] <= 0 and boll_fac["score"] <= 50
+
+    # 6) RSI6 见顶回落单调性：从 >=75 依次落至 ~61 / 56 / 49 / 43 -> RSI 因子始终受压，绝不在跌破 58 后出现断崖反弹
+    base_up = [100.0 + i * 0.1 for i in range(55)] + [105.9, 106.5, 107.3]
+    roll_drops = [106.25, 106.0, 105.6, 105.1]
+    prev_fac_score = 100
+    for drop_px in roll_drops:
+        rr = evaluate_bars_ta(_mk_min(base_up + [drop_px], spread=0.04), timeframe="1min")
+        assert rr["rsi6"] is not None and rr["rsi6"] <= 63.0
+        rsi_fac = next(f for f in rr["factors"] if f["k"].startswith("RSI"))
+        assert rsi_fac["v"] <= -10 and rsi_fac["score"] <= 35 and rsi_fac["score"] <= prev_fac_score
+        prev_fac_score = rsi_fac["score"]
+
+    # 6b) 5-prior-bar 峰值窗口：末柱前第 5 根(len-6)达 75.4 >=75，中间 4 根均 <75，末柱下跌 -> 仍须捕获高位回落
+    base_5 = [100.0 + i * 0.12 + (0.35 if i % 2 == 0 else -0.1) for i in range(55)]
+    seq_5p = base_5 + [base_5[-1] + 0.75, base_5[-1] + 0.50, base_5[-1] + 0.55, base_5[-1] + 0.48, base_5[-1] + 0.45, base_5[-1] - 0.10]
+    r_5p = evaluate_bars_ta(_mk_min(seq_5p, spread=0.05), timeframe="1min")
+    assert r_5p["regime"] == "range" and r_5p["regime_zh"] == "高位回落"
+
+    # 6c) 单柱真收阴 (open > close)、回吐 <0.18 倍带宽但 RSI6 从 >=75 回落 >=12 点 -> 严禁被带宽门槛拦下，必判「高位回落」且 RSI 因子为负
+    wide_w = [110.0 - i * 0.2 for i in range(40)] + [102.0 - 5.0 * (i in (2, 3, 4)) for i in range(10)] + [102.0 + i * 0.55 for i in range(10)]
+    shallow_bar = {
+        "open": round(wide_w[-1], 4),
+        "high": round(wide_w[-1] + 0.02, 4),
+        "low": round(wide_w[-1] - 0.92, 4),
+        "close": round(wide_w[-1] - 0.9, 4),
+        "volume": 1000,
+    }
+    assert shallow_bar["open"] > shallow_bar["close"]
+    r_sr = evaluate_bars_ta(_mk_min(wide_w + [shallow_bar], spread=0.02), timeframe="1min")
+    sr_rsi_fac = next(f for f in r_sr["factors"] if f["k"].startswith("RSI"))
+    assert r_sr["regime"] == "range" and r_sr["regime_zh"] == "高位回落"
+    assert sr_rsi_fac["v"] < 0 and sr_rsi_fac["score"] < 50
+
+    # 7) 跳空高开收阴柱反例：prev_close=100, open=105, high=106, close=104 -> 1min 禁标「收口上破」
+    sq_base = [100.0 + (5.0 if i % 2 == 0 else -5.0) for i in range(70)] + [
+        100.0 + (0.1 if i % 2 == 0 else -0.1) for i in range(25)
+    ]
+    gap_red = _mk_min(sq_base) + [
+        {"date": "2026-12-11", "time": "11:40", "session": "rth", "open": 105.0, "high": 106.0, "low": 103.5, "close": 104.0, "volume": 5000}
+    ]
+    gap_res = evaluate_bars_ta(gap_red, timeframe="1min", rvol=1.6)
+    assert "上破" not in gap_res["regime_zh"] and gap_res["regime"] == "range"
+
+    # 8) 隔夜跳空截断：昨日尾盘高点 115 / RSI 过热，今日 09:30 低开 105 收阳至 108 -> 不得误判「高位回落」
+    yday = _mk_min([100.0 + i * 0.25 for i in range(58)] + [114.8, 115.2], day="2026-12-10", spread=0.05)
+    tday = [
+        {"date": "2026-12-11", "time": "09:30", "session": "rth", "open": 105.0, "high": 108.5, "low": 104.8, "close": 108.2, "volume": 5000}
+    ]
+    ovn_res = evaluate_bars_ta(yday + tday, timeframe="1min")
+    assert ovn_res["regime_zh"] != "高位回落"
+
+    # 9) 仅含 close 字段及波动突变为全平零带宽安全边界
+    close_only = [{"close": 100.0 + i * 0.3} for i in range(45)]
+    co_res = evaluate_bars_ta(close_only, timeframe="1min")
+    assert co_res["ok"] is True and co_res["score"] is not None
+    to_flat = _mk_min([100.0 + (2.0 if i % 2 == 0 else -2.0) for i in range(30)] + [100.0] * 25, spread=0.0)
+    tf_flat = evaluate_bars_ta(to_flat, timeframe="1min")
+    assert tf_flat["ok"] is True and tf_flat["boll_pb"] is None and tf_flat["regime"] == "range"
+
+    # 10) build_stock_push vs build_stock_detail 准入一致性 + 昨日末柱遇今日开盘报价不跨日补柱
+    engine.start()
+    feed = DetailFeed(tmp_path / "df_parity")
+    yday_1m = _mk_min([135.0 + i * 0.05 for i in range(40)], day="2026-12-10", spread=0.05)
+    daily_b = _make_daily_bars([130.0 + i * 0.2 for i in range(60)], start=date(2026, 6, 1))
+    with feed._lock:
+        st = feed._get("NVDA")
+        st.bars = list(daily_b)
+        st.bars_at = 1_797_000_000.0
+        st.active_view = "1min"
+        st.active_rth = 0
+        sp1 = spec_for("1min")
+        st.active_key = sp1.key(0)
+        ex1 = _Extra(sp1.key(0), sp1.bar_size, sp1.duration, 0, sp1.label)
+        ex1.bars = list(yday_1m)
+        ex1.bars_at = 1_797_000_000.0
+        st.extras[sp1.key(0)] = ex1
+
+    open_now = datetime(2026, 12, 11, 9, 31, tzinfo=ET)
+    engine.clock = type("ClkOpen", (), {
+        "now_et": staticmethod(lambda: open_now),
+        "today_et": staticmethod(lambda: open_now.date()),
+        "now_utc": staticmethod(lambda: open_now.astimezone(timezone.utc)),
+    })()
+    engine.broker.detail_state = lambda sym: feed.state(sym)
+    live_open_ts = int(open_now.timestamp())
+    engine.broker.quotes = lambda: [Quote(symbol="NVDA", con_id=1, last=140.0, close=136.95, market_data_type=1, last_ts=live_open_ts)]
+    # 10a) 昨日历史末柱遇到今日开盘首笔成交：不跨日补柱，as_of 停在昨日 10:09
+    p_yday = build_stock_push(engine, "NVDA", chart="1min", use_rth=0)
+    assert p_yday["technical"]["active_timeframe"]["as_of"].startswith("2026-12-10")
+
+    # 10b) 今日首根 1min 历史柱到达后，build_stock_push 与 build_stock_detail 严格同步；且延时报价不污染分钟 TA
+    tday_1m = yday_1m + [
+        {"date": "2026-12-11", "time": "09:30", "session": "rth", "session_date": "2026-12-11", "open": 139.5, "high": 140.1, "low": 139.4, "close": 139.8, "volume": 2000}
+    ]
+    with feed._lock:
+        feed._get("NVDA").extras[sp1.key(0)].bars = list(tday_1m)
+
+    # 先验证延时报价 (market_data_type=3)：build_stock_push 与 build_stock_detail 均不得把 148.0 写入分钟 TA
+    engine.broker.quotes = lambda: [Quote(symbol="NVDA", con_id=1, last=148.0, close=136.95, delayed=True, market_data_type=3, last_ts=live_open_ts)]
+    p_del = build_stock_push(engine, "NVDA", chart="1min", use_rth=0)
+    d_del = build_stock_detail(engine, "NVDA", chart="1min", use_rth=0)
+    assert p_del["technical"]["active_timeframe"]["score"] == d_del["analysis"]["technical"]["active_timeframe"]["score"]
+    assert p_del["technical"]["active_timeframe"]["as_of"] == "2026-12-11 09:30"
+
+    # 再验证新鲜实时报价 (last=137.0 跳水)：两端均合入 09:31 并同步降分
+    engine.broker.quotes = lambda: [Quote(symbol="NVDA", con_id=1, last=137.0, close=136.95, delayed=False, market_data_type=1, last_ts=live_open_ts)]
+    p_live = build_stock_push(engine, "NVDA", chart="1min", use_rth=0)
+    d_live = build_stock_detail(engine, "NVDA", chart="1min", use_rth=0)
+    assert p_live["technical"]["active_timeframe"]["as_of"] == "2026-12-11 09:31"
+    assert d_live["analysis"]["technical"]["active_timeframe"]["as_of"] == "2026-12-11 09:31"
+    assert p_live["technical"]["active_timeframe"]["score"] == d_live["analysis"]["technical"]["active_timeframe"]["score"]

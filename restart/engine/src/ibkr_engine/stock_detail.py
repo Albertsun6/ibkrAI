@@ -1185,22 +1185,14 @@ def build_stock_push(
         ext_px, ext_day, bars_now = _num(quote.get("ext_last")), str(quote.get("ext_date") or "")[:10], chart_block.get("bars") or []
         if ext_px and bars_now and (not ext_day or ext_day == trade_day) and (not q_day or q_day == trade_day) and str(bars_now[-1].get("session_date") or bars_now[-1].get("date") or "")[:10] == trade_day and str(bars_now[-1].get("session") or "") == kind:
             live_px = ext_px
-    if view in _MIN_VIEW_STEP or view == "day":
-        live = live_chart_bar(
-            chart_block.get("bars") or [],
-            live_px,
-            now_et,
-            view=view,
-            use_rth=rth,
-        )
-        if live is not None and chart_block.get("bars"):
-            row = {k: v for k, v in live.items() if k != "append"}
-            if live.get("append"):
-                chart_block["bars"].append(row)
-            else:
-                chart_block["bars"][-1] = row
-    else:
-        live = None
+    raw_bars_before_live = list(chart_block.get("bars") or [])
+    live = live_chart_bar(raw_bars_before_live, live_px, now_et, view=view, use_rth=rth) if (view in _MIN_VIEW_STEP or view == "day") else None
+    if live is not None and chart_block.get("bars"):
+        row = {k: v for k, v in live.items() if k != "append"}
+        if live.get("append"):
+            chart_block["bars"].append(row)
+        else:
+            chart_block["bars"][-1] = row
     from ibkr_engine.picks_volatility import clean_ohlcv_bars, compute_rvol
     from ibkr_engine.stock_dossier import build_intraday_levels
     from ibkr_engine.tech_analysis import build_stock_technical_bundle, extract_clean_rth_quote_ts, resolve_bars_at
@@ -1208,7 +1200,9 @@ def build_stock_push(
     push_rth_ts = extract_clean_rth_quote_ts(now_et=now_et, quote_block=quote)
     push_rvol = compute_rvol(clean_ohlcv_bars(push_daily), as_of=now_et.date(), moment=now_et, live_vol=_num(quote.get("volume"))) if push_daily else None
     push_tl = build_intraday_levels(quote=quote, daily_bars=push_daily, ipo_price=None, ref_trade_date=equity_trade_date(now_et)) if push_daily else None
-    push_tech = build_stock_technical_bundle(symbol=sym, daily_bars=push_daily, bars_at=resolve_bars_at(state), now_et=now_et, live_price=_num(quote.get("last")), price_is_rth_live=push_rth_ts is not None, quote_ts=push_rth_ts, rvol=push_rvol, chart_view=view, chart_bars=chart_block.get("bars"), today_levels=push_tl) if (push_daily or chart_block.get("bars")) else None
+    # 分钟级技术评估严格与 build_stock_detail 共享同一 RTH 新鲜实时价准入契约，阻断非新鲜/延迟报价合入 TA
+    ta_chart_bars = chart_block.get("bars") if (live is None or view == "day" or push_rth_ts is not None) else raw_bars_before_live
+    push_tech = build_stock_technical_bundle(symbol=sym, daily_bars=push_daily, bars_at=resolve_bars_at(state), now_et=now_et, live_price=_num(quote.get("last")), price_is_rth_live=push_rth_ts is not None, quote_ts=push_rth_ts, rvol=push_rvol, chart_view=view, chart_bars=ta_chart_bars, today_levels=push_tl) if (push_daily or chart_block.get("bars")) else None
     return {
         "symbol": sym, "chart_view": view, "use_rth": rth, "quote": quote,
         "holdings": _holdings_block(snap, sym, include_all_fills=False),
