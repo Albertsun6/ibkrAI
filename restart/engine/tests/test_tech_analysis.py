@@ -503,20 +503,379 @@ assert(win.DeskPicksData.PICKS_SCHEMA.presets.some((p) => p.id === "technical"))
 
 
 def test_inspector_quote_order_css_places_tech_and_sr_before_core_facts():
-    css = (
-        Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static" / "desk-ui.css"
-    ).read_text(encoding="utf-8")
-    assert ".detail:not(.is-ticket-mode) > .dscroll" in css
-    assert "display: contents;" in css
-    assert "flex: none;" in css
-    for fragment in (
-        '.detail:not(.is-ticket-mode) [data-lb-slot="tech"]',
-        "order: 3;",
-        '.detail:not(.is-ticket-mode) [data-lb-slot="sr"] { order: 4; }',
-        '.detail:not(.is-ticket-mode) #s-detail-facts {\n  order: 5;\n}',
-        '.detail:not(.is-ticket-mode) [data-lb-slot="greeks"] { order: 6; }',
-    ):
-        assert fragment in css, f"missing inspector layout rule: {fragment}"
+    import re
+    from dataclasses import dataclass, field
+
+    static_dir = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static"
+    combined_css = (
+        (static_dir / "desk.css").read_text(encoding="utf-8")
+        + "\n"
+        + (static_dir / "desk-ui.css").read_text(encoding="utf-8")
+    )
+
+    @dataclass
+    class _Node:
+        tag: str
+        el_id: str = ""
+        classes: tuple[str, ...] = ()
+        attrs: dict[str, str] = field(default_factory=dict)
+        empty: bool = False
+        parent: "_Node | None" = None
+
+    def _split_top(raw: str, seps: str = ",") -> list[str]:
+        out, cur, depth, quote = [], [], 0, ""
+        for ch in raw:
+            if quote:
+                cur.append(ch)
+                if ch == quote:
+                    quote = ""
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+                cur.append(ch)
+            elif ch in "([":
+                depth += 1
+                cur.append(ch)
+            elif ch in ")]":
+                depth = max(0, depth - 1)
+                cur.append(ch)
+            elif depth == 0 and ch in seps:
+                if item := "".join(cur).strip():
+                    out.append(item)
+                cur = []
+            else:
+                cur.append(ch)
+        if tail := "".join(cur).strip():
+            out.append(tail)
+        return out
+
+    def _iter_rules(css_text: str):
+        cleaned = re.sub(r"/\*.*?\*/", "", css_text, flags=re.S)
+        i, n = 0, len(cleaned)
+        while i < n:
+            while i < n and cleaned[i].isspace():
+                i += 1
+            if i >= n:
+                break
+            start = i
+            quote = ""
+            while i < n:
+                ch = cleaned[i]
+                if quote:
+                    if ch == quote:
+                        quote = ""
+                    i += 1
+                    continue
+                if ch in ("'", '"'):
+                    quote = ch
+                elif ch in "{;":
+                    break
+                i += 1
+            if i >= n or cleaned[i] == ";":
+                i += 1
+                continue
+            header = cleaned[start:i].strip()
+            i += 1  # skip '{'
+            depth, bstart, quote = 1, i, ""
+            while i < n and depth > 0:
+                ch = cleaned[i]
+                if quote:
+                    if ch == quote:
+                        quote = ""
+                elif ch in ("'", '"'):
+                    quote = ch
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                i += 1
+            body = cleaned[bstart : i - 1].strip()
+            if header.startswith("@"):
+                if not header.lower().startswith(("@keyframes", "@-webkit-keyframes")):
+                    yield from _iter_rules(body)
+            else:
+                yield header, body
+
+    def _tokenize_complex(sel: str) -> list[tuple[str | None, str]] | None:
+        tokens: list[tuple[str | None, str]] = []
+        cur, depth, quote = [], 0, ""
+        pending_comb: str | None = None
+        i, n = 0, len(sel)
+        while i < n:
+            ch = sel[i]
+            if quote:
+                cur.append(ch)
+                if ch == quote:
+                    quote = ""
+                i += 1
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+                cur.append(ch)
+                i += 1
+            elif ch in "([":
+                depth += 1
+                cur.append(ch)
+                i += 1
+            elif ch in ")]":
+                depth = max(0, depth - 1)
+                cur.append(ch)
+                i += 1
+            elif depth == 0 and ch in ">+~":
+                if cur:
+                    tokens.append((pending_comb, "".join(cur)))
+                    cur = []
+                elif pending_comb in (">", "+", "~"):
+                    return None
+                pending_comb = ch
+                i += 1
+            elif depth == 0 and ch.isspace():
+                if cur:
+                    tokens.append((pending_comb, "".join(cur)))
+                    cur = []
+                    pending_comb = " "
+                i += 1
+            else:
+                cur.append(ch)
+                i += 1
+        if cur:
+            tokens.append((pending_comb, "".join(cur)))
+        return tokens if tokens and tokens[0][0] is None else None
+
+    def _spec_add(a: tuple[int, int, int], b: tuple[int, int, int]) -> tuple[int, int, int]:
+        return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+    def _match_compound(comp: str, node: _Node | None) -> tuple[bool, tuple[int, int, int]]:
+        spec = (0, 0, 0)
+        matched = node is not None
+        i, n = 0, len(comp)
+        if i < n and (comp[i] == "*" or comp[i].isalpha()):
+            if comp[i] == "*":
+                i += 1
+            else:
+                j = i
+                while j < n and (comp[j].isalnum() or comp[j] in "-_"):
+                    j += 1
+                tag = comp[i:j].lower()
+                if not node or node.tag != tag:
+                    matched = False
+                spec = _spec_add(spec, (0, 0, 1))
+                i = j
+        while i < n:
+            ch = comp[i]
+            if ch == "#":
+                j = i + 1
+                while j < n and (comp[j].isalnum() or comp[j] in "-_"):
+                    j += 1
+                el_id = comp[i + 1 : j]
+                if not node or node.el_id != el_id:
+                    matched = False
+                spec = _spec_add(spec, (1, 0, 0))
+                i = j
+            elif ch == ".":
+                j = i + 1
+                while j < n and (comp[j].isalnum() or comp[j] in "-_"):
+                    j += 1
+                cls = comp[i + 1 : j]
+                if not node or cls not in node.classes:
+                    matched = False
+                spec = _spec_add(spec, (0, 1, 0))
+                i = j
+            elif ch == "[":
+                end = comp.find("]", i + 1)
+                if end < 0:
+                    return False, spec
+                inner = comp[i + 1 : end].strip()
+                m = re.match(r'^([A-Za-z0-9_-]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s]+)))?$', inner)
+                if not m:
+                    matched = False
+                elif node:
+                    val = m.group(2) if m.group(2) is not None else (m.group(3) if m.group(3) is not None else m.group(4))
+                    attr = m.group(1)
+                    if attr not in node.attrs or (val is not None and node.attrs[attr] != val):
+                        matched = False
+                spec = _spec_add(spec, (0, 1, 0))
+                i = end + 1
+            elif ch == ":":
+                if comp[i : i + 2] == "::":
+                    return False, spec
+                j = i + 1
+                while j < n and (comp[j].isalnum() or comp[j] in "-_"):
+                    j += 1
+                pseudo = comp[i + 1 : j].lower()
+                if j < n and comp[j] == "(":
+                    depth, k, quote = 1, j + 1, ""
+                    while k < n and depth > 0:
+                        if quote:
+                            if comp[k] == quote:
+                                quote = ""
+                        elif comp[k] in ("'", '"'):
+                            quote = comp[k]
+                        elif comp[k] == "(":
+                            depth += 1
+                        elif comp[k] == ")":
+                            depth -= 1
+                        k += 1
+                    arg_raw = comp[j + 1 : k - 1]
+                    args = _split_top(arg_raw)
+                    sub_specs = [(0, 0, 0)]
+                    any_hit = False
+                    for arg in args:
+                        hit, sub_spec = _match_complex(arg, node)
+                        sub_specs.append(sub_spec)
+                        if hit:
+                            any_hit = True
+                    if pseudo == "where":
+                        if not any_hit:
+                            matched = False
+                    elif pseudo == "is":
+                        if not any_hit:
+                            matched = False
+                        spec = _spec_add(spec, max(sub_specs))
+                    elif pseudo == "not":
+                        if any_hit:
+                            matched = False
+                        spec = _spec_add(spec, max(sub_specs))
+                    else:
+                        matched = False
+                        spec = _spec_add(spec, (0, 1, 0))
+                    i = k
+                else:
+                    if pseudo == "empty":
+                        if not node or not node.empty:
+                            matched = False
+                    else:
+                        matched = False
+                    spec = _spec_add(spec, (0, 1, 0))
+                    i = j
+            else:
+                return False, spec
+        return matched, spec
+
+    def _match_complex(sel: str, node: _Node | None) -> tuple[bool, tuple[int, int, int]]:
+        parts = _tokenize_complex(sel)
+        if not parts:
+            return False, (0, 0, 0)
+        total_spec = (0, 0, 0)
+        part_specs: list[tuple[str | None, str, tuple[int, int, int]]] = []
+        for comb, comp in parts:
+            _, s = _match_compound(comp, None)
+            total_spec = _spec_add(total_spec, s)
+            part_specs.append((comb, comp, s))
+
+        def _rec(idx: int, cur: _Node | None) -> bool:
+            if cur is None:
+                return False
+            comb, comp, _ = part_specs[idx]
+            hit, _ = _match_compound(comp, cur)
+            if not hit:
+                return False
+            if idx == 0:
+                return True
+            if comb == ">":
+                return _rec(idx - 1, cur.parent)
+            if comb == " ":
+                anc = cur.parent
+                while anc is not None:
+                    if _rec(idx - 1, anc):
+                        return True
+                    anc = anc.parent
+                return False
+            return False
+
+        return (_rec(len(part_specs) - 1, node) if node is not None else False), total_spec
+
+    def _build_dom(ticket_mode: bool = False) -> dict[str, dict[str, _Node]]:
+        cls = ("detail", "is-ticket-mode") if ticket_mode else ("detail",)
+        desk_detail = _Node("aside", "detail", cls)
+        desk_scroll = _Node("div", classes=("dscroll",), parent=desk_detail)
+        desk_facts = _Node("div", "desk-detail-facts", parent=desk_scroll)
+        desk_body = _Node("div", "desk-detail-body", parent=desk_scroll)
+
+        stock_detail = _Node("aside", "s-detail", cls)
+        stock_scroll = _Node("div", classes=("dscroll",), parent=stock_detail)
+        stock_facts = _Node("div", "s-detail-facts", parent=stock_scroll)
+        stock_body = _Node("div", "s-detail-body", parent=stock_scroll)
+
+        return {
+            "desk": {
+                "scroll": desk_scroll,
+                "body": desk_body,
+                "tech": _Node("div", attrs={"data-lb-slot": "tech"}, parent=desk_body),
+                "sr": _Node("div", attrs={"data-lb-slot": "sr"}, parent=desk_body),
+                "facts": desk_facts,
+                "greeks": _Node("div", attrs={"data-lb-slot": "greeks"}, parent=desk_body),
+                "plain": _Node("div", classes=("section",), parent=desk_body),
+            },
+            "stock": {
+                "scroll": stock_scroll,
+                "body": stock_body,
+                "tech": _Node("div", attrs={"data-lb-slot": "tech"}, parent=stock_body),
+                "sr": _Node("div", attrs={"data-lb-slot": "sr"}, parent=stock_body),
+                "facts": stock_facts,
+                "greeks": _Node("div", attrs={"data-lb-slot": "greeks"}, parent=stock_body),
+                "plain": _Node("div", classes=("section",), parent=stock_body),
+            },
+        }
+
+    def _computed_prop(
+        css_text: str, dom: dict[str, dict[str, _Node]], prop: str, default: str
+    ) -> dict[str, dict[str, str]]:
+        rules: list[tuple[str, str, int, int]] = []
+        idx = 0
+        pat = re.compile(rf"(?:^|[;\s]){re.escape(prop)}\s*:\s*([^;!]+?)(?:\s*(!important))?\s*(?:;|$)")
+        for header, body in _iter_rules(css_text):
+            m = pat.search(body)
+            if not m:
+                continue
+            val = m.group(1).strip()
+            imp = 1 if m.group(2) else 0
+            for sel in _split_top(header):
+                idx += 1
+                rules.append((sel, val, imp, idx))
+        result: dict[str, dict[str, str]] = {}
+        for view, nodes in dom.items():
+            result[view] = {}
+            for key, node in nodes.items():
+                winner = ((0, 0, 0, 0, 0), default)
+                for sel, val, imp, order_idx in rules:
+                    hit, spec = _match_complex(sel, node)
+                    if hit:
+                        cand_key = (imp, *spec, order_idx)
+                        if cand_key >= winner[0]:
+                            winner = (cand_key, val)
+                result[view][key] = winner[1]
+        return result
+
+    def _computed_orders(css_text: str, dom: dict[str, dict[str, _Node]]) -> dict[str, dict[str, int]]:
+        raw = _computed_prop(css_text, dom, "order", "0")
+        slot_keys = ("tech", "sr", "facts", "greeks", "plain")
+        return {view: {k: int(vals[k]) for k in slot_keys} for view, vals in raw.items()}
+
+    quote_dom = _build_dom(ticket_mode=False)
+    quote_display = _computed_prop(combined_css, quote_dom, "display", "block")
+    quote_dir = _computed_prop(combined_css, quote_dom, "flex-direction", "row")
+    for view in ("desk", "stock"):
+        assert quote_display[view]["scroll"] == "flex", f"{view} .dscroll display mismatch: {quote_display[view]}"
+        assert quote_dir[view]["scroll"] == "column", f"{view} .dscroll flex-direction mismatch: {quote_dir[view]}"
+        assert quote_display[view]["body"] == "contents", f"{view} body display mismatch: {quote_display[view]}"
+
+    orders = _computed_orders(combined_css, quote_dom)
+    expected = {"tech": 3, "sr": 4, "facts": 5, "greeks": 6, "plain": 20}
+    assert orders["desk"] == expected, f"#detail quote order mismatch: {orders['desk']}"
+    assert orders["stock"] == expected, f"#s-detail quote order mismatch: {orders['stock']}"
+
+    ticket_orders = _computed_orders(combined_css, _build_dom(ticket_mode=True))
+    for view in ("desk", "stock"):
+        assert ticket_orders[view] == {k: 0 for k in expected}, (
+            f"ticket mode must stay isolated in {view}: {ticket_orders[view]}"
+        )
+
+    # 负向自证：一旦任意未包 :where(...) 的裸 ID 子通配规则回归，对应容器的 tech 必被压制为 20
+    desk_regressed = _computed_orders(combined_css + "\n#desk-detail-body > * { order: 20; }\n", quote_dom)
+    assert desk_regressed["desk"]["tech"] == 20
+    stock_regressed = _computed_orders(combined_css + "\n#s-detail-body > * { order: 20; }\n", quote_dom)
+    assert stock_regressed["stock"]["tech"] == 20
 
 
 def test_p1_regressions_early_close_rsi_parity_volume_cache_and_readonly_board(engine, tmp_path):

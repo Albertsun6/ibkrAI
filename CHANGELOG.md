@@ -21,6 +21,12 @@
 
 
 
+
+## [1.18.6] - 2026-12-12
+
+### Fixed
+- 修复 `desk-ui.css` 中 `#desk-detail-body > *` / `#s-detail-body > *` 的 ID 选择器权重（`(1,2,0)`）覆盖 `[data-lb-slot="tech"]` 等插槽规则（`(0,3,0)`）导致 `order: 20` 误生效的问题，改用 `:where(#desk-detail-body, #s-detail-body) > *` 降权至 `(0,2,0)`，确保右栏行情页签严格按「技术面涨跌评估 → 支撑阻力 · σ 波动带 → 核心指标 → 期权 Greeks」排序展示；同步补强 CSS 特异性回归单测。
+
 ## [1.18.5] - 2026-12-12
 
 ### Changed
