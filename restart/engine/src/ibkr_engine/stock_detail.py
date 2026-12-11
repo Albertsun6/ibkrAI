@@ -366,6 +366,10 @@ def _merge_unified_quote(
     if cur_last is not None and cur_prev and cur_prev > 0:
         quote["change"] = cur_last - cur_prev
         quote["change_pct"] = (cur_last - cur_prev) / cur_prev
+    if cur_prev and cur_prev > 0:
+        exp = quote.get("expected_range")
+        if isinstance(exp, dict) and _num(exp.get("iv")):
+            quote["expected_range"] = range_view(cur_prev, exp.get("iv"), cur_last)
     for src_k, dst_k in (("bid", "bid"), ("ask", "ask"), ("open", "open")):
         val = _num(uq.get(src_k))
         if val is not None and val > 0 and (live_session or quote.get(dst_k) is None):
@@ -1203,7 +1207,7 @@ def build_stock_push(
     push_daily = state.get("bars") or []
     push_rth_ts = extract_clean_rth_quote_ts(now_et=now_et, quote_block=quote)
     push_rvol = compute_rvol(clean_ohlcv_bars(push_daily), as_of=now_et.date(), moment=now_et, live_vol=_num(quote.get("volume"))) if push_daily else None
-    push_tl = build_intraday_levels(quote=quote, daily_bars=push_daily, ipo_price=None) if push_daily else None
+    push_tl = build_intraday_levels(quote=quote, daily_bars=push_daily, ipo_price=None, ref_trade_date=equity_trade_date(now_et)) if push_daily else None
     push_tech = build_stock_technical_bundle(symbol=sym, daily_bars=push_daily, bars_at=resolve_bars_at(state), now_et=now_et, live_price=_num(quote.get("last")), price_is_rth_live=push_rth_ts is not None, quote_ts=push_rth_ts, rvol=push_rvol, chart_view=view, chart_bars=chart_block.get("bars"), today_levels=push_tl) if push_daily else None
     return {
         "symbol": sym, "chart_view": view, "use_rth": rth, "quote": quote,

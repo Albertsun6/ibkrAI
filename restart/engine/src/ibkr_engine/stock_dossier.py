@@ -243,27 +243,48 @@ def _build_peers(
     return peer_rows
 
 
+def _bar_day(bar: dict[str, Any]) -> str:
+    return str(bar.get("session_date") or bar.get("date") or "")[:10]
+
+
 def build_intraday_levels(
     *,
     quote: dict[str, Any] | None,
     daily_bars: list[dict[str, Any]] | None,
     ipo_price: float | None = None,
+    ref_trade_date: date | None = None,
 ) -> dict[str, Any]:
     """计算今日预期波动带（±0.5σ / ±1σ / ±1.5σ / ±2σ）与多重支撑阻力位阶梯。
 
     优先使用 IBKR 期权隐含波动率（IV）计算日 σ = 昨收 × IV ÷ √252；
-    若无期权 IV（如刚上市新股或未订期权），则用日 K 计算历史波动率 / ATR 估算并显式标明口径。
+    若无期权 IV（如刚上市新股或未订期权），则用已收盘日 K 计算历史波动率 / ATR 估算并显式标明口径。
     """
     q = dict(quote or {})
     bars = [b for b in (daily_bars or []) if isinstance(b, dict) and _num(b.get("close"))]
+    if ref_trade_date is not None:
+        cutoff = ref_trade_date.isoformat()
+        closed_bars = [b for b in bars if not (len(_bar_day(b)) == 10 and _bar_day(b) >= cutoff)]
+    else:
+        closed_bars = list(bars)
     last = _num(q.get("last"))
     prev = _num(q.get("prev_close")) or _num(q.get("prev"))
-    if (prev is None or prev <= 0) and bars:
-        prev = _num(bars[-1].get("close"))
+    if (prev is None or prev <= 0) and closed_bars:
+        prev = _num(closed_bars[-1].get("close"))
     if (last is None or last <= 0) and prev and prev > 0:
         last = prev
 
     anchor = prev if (prev and prev > 0) else last
+    ref_px = last if (last and last > 0) else anchor
+
+    def _kind_vs(val: float, default_kind: str) -> str:
+        if ref_px and ref_px > 0:
+            if val > ref_px + 1e-6:
+                return "resistance"
+            if val < ref_px - 1e-6:
+                return "support"
+            return "pivot"
+        return default_kind
+
     exp = q.get("expected_range") if isinstance(q.get("expected_range"), dict) else {}
     iv = _num(exp.get("iv")) or _num(q.get("implied_vol"))
     sigma = _num(exp.get("sigma"))
@@ -274,9 +295,9 @@ def build_intraday_levels(
         sigma_source_zh = "IBKR 期权隐含波动率 (IV)"
         if iv and iv > 0:
             annual_vol_pct = iv * 100.0 if iv <= 5.0 else iv
-    elif anchor and anchor > 0 and len(bars) >= 5:
-        # 用最近最多 20 根日 K 对数收益率计算年化历史波动率（HV）
-        closes = [_num(b.get("close")) for b in bars[-21:]]
+    elif anchor and anchor > 0 and len(closed_bars) >= 5:
+        # 用最近最多 20 根已收盘日 K 对数收益率计算年化历史波动率（HV）
+        closes = [_num(b.get("close")) for b in closed_bars[-21:]]
         closes = [c for c in closes if c and c > 0]
         rets = [math.log(closes[i] / closes[i - 1]) for i in range(1, len(closes))]
         if len(rets) >= 3:
@@ -287,10 +308,10 @@ def build_intraday_levels(
                 sigma = anchor * daily_std
                 annual_vol_pct = daily_std * math.sqrt(252.0) * 100.0
                 sigma_source_zh = f"近 {len(rets)} 日历史波动率 (HV) 估算（无期权 IV）"
-    if (sigma is None or sigma <= 0) and anchor and anchor > 0 and bars:
-        # 兜底：ATR 粗估
+    if (sigma is None or sigma <= 0) and anchor and anchor > 0 and closed_bars:
+        # 兜底：已收盘日 K 的 ATR 粗估
         trs = []
-        for b in bars[-14:]:
+        for b in closed_bars[-14:]:
             hi, lo = _num(b.get("high")), _num(b.get("low"))
             if hi and lo and hi > lo:
                 trs.append(hi - lo)
@@ -307,7 +328,7 @@ def build_intraday_levels(
     z_score: float | None = None
     zone_zh = "暂无足够波动率数据"
     if anchor and anchor > 0 and sigma and sigma > 0:
-        for mult, label, kind in (
+        for mult, label, role in (
             (2.0, "+2σ 极端强阻", "resistance"),
             (1.5, "+1.5σ 强阻力", "resistance"),
             (1.0, "+1σ 常规上沿", "resistance"),
@@ -324,7 +345,8 @@ def build_intraday_levels(
                 {
                     "mult": mult,
                     "label": label,
-                    "kind": kind,
+                    "role": role,
+                    "kind": _kind_vs(px_val, role),
                     "price": px_val,
                     "dist_pct": round(dist, 2) if dist is not None else None,
                 }
@@ -346,12 +368,12 @@ def build_intraday_levels(
             else:
                 zone_zh = f"现价跌破 -1.5σ（{z_score:+.2f}σ），处于日内极端波动下沿"
 
-    # 经典枢轴支撑阻力位（基于上一完整交易日 H / L / C；若日 K 暂空则回退当日高低与昨收）
+    # 经典枢轴支撑阻力位与昨高/昨低（严格基于上一完整交易日 T-1 的 H / L / C；缺 T-1 时不偷看当日盘中高低）
     pivots: list[dict[str, Any]] = []
-    ref_bar = bars[-1] if bars else None
-    bh = _num(ref_bar.get("high")) if ref_bar else _num(q.get("high"))
-    bl = _num(ref_bar.get("low")) if ref_bar else _num(q.get("low"))
-    bc = _num(ref_bar.get("close")) if ref_bar else prev
+    ref_bar = closed_bars[-1] if closed_bars else None
+    bh = _num(ref_bar.get("high")) if ref_bar else None
+    bl = _num(ref_bar.get("low")) if ref_bar else None
+    bc = _num(ref_bar.get("close")) if ref_bar else None
     if bh and bl and bc and bh >= bl > 0:
         p = (bh + bl + bc) / 3.0
         r1 = 2 * p - bl
@@ -360,7 +382,7 @@ def build_intraday_levels(
         s2 = p - (bh - bl)
         r3 = bh + 2 * (p - bl)
         s3 = bl - 2 * (bh - p)
-        for code, label, val, kind in (
+        for code, label, val, role in (
             ("R3", "枢轴强阻 R3", r3, "resistance"),
             ("R2", "枢轴中阻 R2", r2, "resistance"),
             ("R1", "枢轴一阻 R1", r1, "resistance"),
@@ -370,13 +392,15 @@ def build_intraday_levels(
             ("S3", "枢轴强撑 S3", s3, "support"),
         ):
             if val > 0:
-                dist = ((val / last - 1.0) * 100.0) if (last and last > 0) else None
+                px_r = round(val, 2)
+                dist = ((px_r / last - 1.0) * 100.0) if (last and last > 0) else None
                 pivots.append(
                     {
                         "code": code,
                         "label": label,
-                        "kind": kind,
-                        "price": round(val, 2),
+                        "role": role,
+                        "kind": _kind_vs(px_r, role),
+                        "price": px_r,
                         "dist_pct": round(dist, 2) if dist is not None else None,
                     }
                 )
@@ -407,7 +431,24 @@ def build_intraday_levels(
                     "dist_pct": item["dist_pct"],
                 }
             )
-    # 均线与 IPO 发行价
+    if bh and bl and bh >= bl > 0:
+        for tag, label, raw_val, role in (
+            ("昨高", "昨日最高 PDH", bh, "resistance"),
+            ("昨低", "昨日最低 PDL", bl, "support"),
+        ):
+            px_v = round(raw_val, 2)
+            dist = ((px_v / last - 1.0) * 100.0) if (last and last > 0) else None
+            ladder.append(
+                {
+                    "tag": tag,
+                    "label": label,
+                    "source": "结构位",
+                    "kind": _kind_vs(px_v, role),
+                    "price": px_v,
+                    "dist_pct": round(dist, 2) if dist is not None else None,
+                }
+            )
+    # 均线（含当日最新价的动态均线）与 IPO 发行价
     closes_all = [_num(b.get("close")) for b in bars]
     closes_all = [c for c in closes_all if c and c > 0]
     for win in (5, 20):
@@ -419,20 +460,21 @@ def build_intraday_levels(
                     "tag": f"MA{win}",
                     "label": f"{win} 日均线",
                     "source": "技术位",
-                    "kind": "resistance" if (last and ma > last) else "support",
+                    "kind": _kind_vs(ma, "resistance" if (last and ma > last) else "support"),
                     "price": ma,
                     "dist_pct": round(dist, 2) if dist is not None else None,
                 }
             )
     if ipo_price and ipo_price > 0:
-        dist = ((ipo_price / last - 1.0) * 100.0) if (last and last > 0) else None
+        px_ipo = round(ipo_price, 2)
+        dist = ((px_ipo / last - 1.0) * 100.0) if (last and last > 0) else None
         ladder.append(
             {
                 "tag": "IPO",
                 "label": "IPO 发行价",
                 "source": "发行基准",
-                "kind": "resistance" if (last and ipo_price > last) else "support",
-                "price": round(ipo_price, 2),
+                "kind": _kind_vs(px_ipo, "resistance" if (last and px_ipo > last) else "support"),
+                "price": px_ipo,
                 "dist_pct": round(dist, 2) if dist is not None else None,
             }
         )
@@ -458,6 +500,8 @@ def build_intraday_levels(
         "sigma_source_zh": sigma_source_zh,
         "z_score": z_score,
         "zone_zh": zone_zh,
+        "ref_trade_date": ref_trade_date.isoformat() if ref_trade_date else "",
+        "ref_bar_date": _bar_day(ref_bar) if ref_bar else "",
         "sigma_bands": sigma_bands,
         "pivots": pivots,
         "ladder": ladder,
@@ -539,12 +583,16 @@ def build_stock_analysis(
         if isinstance(last_sp, dict):
             latest_split_note = str(last_sp.get("note_zh") or "")
 
+    from ibkr_engine.us_session import equity_trade_date
+
     archetype = str(dos.get("archetype") or "mature")
     archetype_zh = str(dos.get("archetype_zh") or ("常规成熟标的" if not has_dossier else "重点跟踪标的"))
+    trade_day = equity_trade_date(now_et) if now_et is not None else today_et
     today_levels = build_intraday_levels(
         quote=quote_block,
         daily_bars=daily_bars,
         ipo_price=ipo_price,
+        ref_trade_date=trade_day,
     )
     rth_q_ts = extract_clean_rth_quote_ts(now_et=now_et, quote_block=quote_block)
     technical = build_stock_technical_bundle(

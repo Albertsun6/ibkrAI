@@ -231,7 +231,10 @@
       var nextTl = data.analysis && data.analysis.today_levels;
       var hasPrevLadder = !!(prevTl && Array.isArray(prevTl.ladder) && prevTl.ladder.length);
       var hasNextLadder = !!(nextTl && Array.isArray(nextTl.ladder) && nextTl.ladder.length);
-      if (hasPrevLadder && !hasNextLadder) {
+      var prevDay = (prevTl && prevTl.ref_trade_date) ? String(prevTl.ref_trade_date) : "";
+      var nextDay = (nextTl && nextTl.ref_trade_date) ? String(nextTl.ref_trade_date) : "";
+      var sameTradeDay = !prevDay || !nextDay || prevDay === nextDay;
+      if (hasPrevLadder && !hasNextLadder && sameTradeDay) {
         nextAn.today_levels = prevTl;
       }
       if (nextAn.technical) {
@@ -392,7 +395,7 @@
     paintDetailFacts(row, ctx);
     paintTabLocalOnly(row, document.getElementById("desk-detail-body"), ctx);
     if (typeof window !== "undefined" && window.DeskInspector) {
-      if (window.DeskInspector.enterTicketForSymbol) window.DeskInspector.enterTicketForSymbol(row.symbol, { force: true });
+      if (window.DeskInspector.syncInspectorForSymbol) window.DeskInspector.syncInspectorForSymbol(row.symbol);
       else if (window.DeskInspector.syncActiveSymbol) window.DeskInspector.syncActiveSymbol(row.symbol);
     }
   }

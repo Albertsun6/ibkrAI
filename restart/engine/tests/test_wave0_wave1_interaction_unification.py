@@ -591,6 +591,25 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
     throw new Error("enterTicketForSymbol failed to remount destroyed CRDO ticket on return to #vList");
   }
 
+  // 9) DeskInspector 全局统一状态机：退回 quote 后切换股票保持 quote；显式切 ticket 后换股粘性跟随
+  window.DeskInspector.closeDockedTicket();
+  if (window.DeskInspector.getPreferredMode() !== "quote") throw new Error("closeDockedTicket did not reset preferredMode to quote");
+  window.DeskInspector.syncInspectorForSymbol("NVDA");
+  if (detail.classList.contains("is-ticket-mode")) throw new Error("syncInspectorForSymbol unexpectedly entered ticket mode while preferredMode=quote");
+  window.OrderHub.openGlobalDrawer({ symbol: "NVDA", secType: "STK", action: "buy" });
+  if (window.DeskInspector.getPreferredMode() !== "ticket" || !detail.classList.contains("is-ticket-mode")) {
+    throw new Error("explicit openGlobalDrawer did not set preferredMode=ticket");
+  }
+  window.DeskInspector.syncInspectorForSymbol("SNDK");
+  const stickyTicket = detail.querySelector('[data-insp-ticket="1"] [data-order-ticket]');
+  if (!detail.classList.contains("is-ticket-mode") || !stickyTicket || stickyTicket.getAttribute("data-symbol") !== "SNDK") {
+    throw new Error("syncInspectorForSymbol failed sticky follow to SNDK in ticket mode");
+  }
+  window.DeskInspector.closeDockedTicket();
+  if (window.DeskInspector.getPreferredMode() !== "quote" || detail.classList.contains("is-ticket-mode")) {
+    throw new Error("failed to return to quote mode after sticky test");
+  }
+
   process.stdout.write("ok\n");
 })().catch((e) => { console.error(e); process.exit(1); });
 """

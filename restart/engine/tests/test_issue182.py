@@ -59,7 +59,7 @@ def test_detail_head_drops_close_follow_and_enter():
 def test_side_toggle_follows_the_demo():
     toggle = _slice(DESK_JS, "function toggleSide", "function tipGap")
     assert "visibleRows()" in toggle
-    assert 'saveJSON("desk.sideHidden", sideHidden)' in toggle
+    assert "setInspHidden" in toggle
     assert 'loadJSON("desk.sideHidden", false)' in DESK_JS
     assert 'sideShown() ? "隐藏" : "显示"' in DESK_JS
     assert "setTimeout(function () { showTip(el); }, 150)" in DESK_JS

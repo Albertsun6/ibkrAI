@@ -4,6 +4,11 @@
   "use strict";
 
   var ESC_ID = "inspector-ticket";
+  var SIDE_HIDDEN_KEY = "desk.sideHidden";
+  var WIDTH_KEY = "desk.detailW";
+  var DEFAULT_WIDTH = 460;
+  var MIN_WIDTH = 380;
+  var MAX_WIDTH = 720;
   var liveOpenOrders = null;
   var liveExecutions = null;
   var fillsExpandedBySym = {};
@@ -12,6 +17,61 @@
   var ctxOrdersBySym = {};
   var liveSubscribed = false;
   var lastDefaultTicketSym = "";
+  var preferredMode = "quote";
+
+  function clampWidth(val) {
+    var n = Number(val);
+    if (!isFinite(n)) return DEFAULT_WIDTH;
+    return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(n)));
+  }
+
+  function readStorage(key) {
+    try { return typeof localStorage !== "undefined" ? localStorage.getItem(key) : null; } catch (_e) { return null; }
+  }
+
+  function writeStorage(key, val) {
+    try { if (typeof localStorage !== "undefined") localStorage.setItem(key, String(val)); } catch (_e) {}
+  }
+
+  function isSideHidden() {
+    var raw = readStorage(SIDE_HIDDEN_KEY);
+    if (raw === "true" || raw === "1") return true;
+    if (raw === "false" || raw === "0") return false;
+    return false;
+  }
+
+  function setSideHidden(hidden) {
+    var v = !!hidden;
+    writeStorage(SIDE_HIDDEN_KEY, v ? "true" : "false");
+    return v;
+  }
+
+  function getWidth() {
+    var keys = [WIDTH_KEY, "desk.booksDetailW", "desk.stockDetailW"];
+    for (var i = 0; i < keys.length; i++) {
+      var raw = readStorage(keys[i]);
+      if (raw != null && raw !== "") {
+        var n = Number(raw);
+        if (isFinite(n) && n >= MIN_WIDTH && n <= MAX_WIDTH) return Math.round(n);
+      }
+    }
+    return DEFAULT_WIDTH;
+  }
+
+  function setWidth(px, persist) {
+    var w = clampWidth(px);
+    if (persist !== false) writeStorage(WIDTH_KEY, String(w));
+    return w;
+  }
+
+  function getPreferredMode() {
+    return preferredMode;
+  }
+
+  function setPreferredMode(mode) {
+    preferredMode = mode === "ticket" ? "ticket" : "quote";
+    return preferredMode;
+  }
 
   function $(id) {
     return typeof document !== "undefined" ? document.getElementById(id) : null;
@@ -431,6 +491,8 @@
 
   function closeDockedTicket(opts) {
     var doDestroy = !!(opts && opts.destroy);
+    var keepPref = !!(opts && opts.keepPreference);
+    if (!keepPref) preferredMode = "quote";
     if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(ESC_ID);
     if (typeof document === "undefined") return;
     ["detail", "s-detail"].forEach(function (id) {
@@ -460,20 +522,21 @@
     if (!dock || typeof mountFn !== "function") return null;
     var s = spec || {};
     var sym = cleanSym(s.symbol || (dock.detailEl.getAttribute && dock.detailEl.getAttribute("data-sym")) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "AAPL") || "AAPL";
+    preferredMode = "ticket";
     if (dock.kind === "books" && root.DeskBooks && root.DeskBooks.openBooksDetail) {
       if (!dock.panelEl.classList.contains("on") || dock.detailEl.getAttribute("data-sym") !== sym) {
-        root.DeskBooks.openBooksDetail(sym);
+        root.DeskBooks.openBooksDetail(sym, null, { transient: true });
       }
-    } else if (dock.kind === "list" && !dock.detailEl.classList.contains("on")) {
-      dock.detailEl.classList.add("on");
-      var sp = $("splitD");
-      if (sp) sp.hidden = false;
-    } else if (dock.kind === "stock" && !dock.detailEl.classList.contains("on")) {
-      if (document.documentElement && document.documentElement.classList && document.documentElement.classList.contains("stock-simple") && root.DeskPanel && root.DeskPanel.toggleStockWatch) {
+    } else if ((dock.kind === "list" || dock.kind === "stock") && !dock.detailEl.classList.contains("on")) {
+      if (dock.kind === "stock" && document.documentElement && document.documentElement.classList && document.documentElement.classList.contains("stock-simple") && root.DeskPanel && root.DeskPanel.toggleStockWatch) {
         root.DeskPanel.toggleStockWatch();
       }
-      if (!dock.detailEl.classList.contains("on") && root.DeskPanel && root.DeskPanel.toggleSide) {
-        root.DeskPanel.toggleSide();
+      if (root.DeskPanel && typeof root.DeskPanel.showSideForDock === "function") {
+        root.DeskPanel.showSideForDock(dock.kind);
+      } else {
+        dock.detailEl.classList.add("on");
+        var sp = $(dock.kind === "stock" ? "s-split-d" : "splitD");
+        if (sp) sp.hidden = false;
       }
     }
     var host = ensureTicketHost(dock.detailEl);
@@ -562,6 +625,20 @@
       return null;
     }
     return root.OrderHub.openGlobalDrawer({ symbol: clean });
+  }
+
+  function syncInspectorForSymbol(sym, opts) {
+    var clean = cleanSym(sym);
+    if (!clean) return null;
+    if (preferredMode === "ticket") {
+      return enterTicketForSymbol(clean, opts);
+    }
+    var dock = activeDockContainer();
+    if (dock && dock.detailEl && dock.detailEl.classList && dock.detailEl.classList.contains("is-ticket-mode")) {
+      closeDockedTicket({ keepPreference: true });
+    }
+    syncActiveSymbol(clean);
+    return null;
   }
 
   function bindAmendDiffAndSpread(modalEl, options) {
@@ -873,6 +950,15 @@
   }
 
   root.DeskInspector = {
+    DEFAULT_WIDTH: DEFAULT_WIDTH,
+    MIN_WIDTH: MIN_WIDTH,
+    MAX_WIDTH: MAX_WIDTH,
+    isSideHidden: isSideHidden,
+    setSideHidden: setSideHidden,
+    getWidth: getWidth,
+    setWidth: setWidth,
+    getPreferredMode: getPreferredMode,
+    setPreferredMode: setPreferredMode,
     bboStripHtml: bboStripHtml,
     modeBarHtml: modeBarHtml,
     headerFooterHtml: headerFooterHtml,
@@ -888,6 +974,7 @@
     openDockedTicket: openDockedTicket,
     closeDockedTicket: closeDockedTicket,
     enterTicketForSymbol: enterTicketForSymbol,
+    syncInspectorForSymbol: syncInspectorForSymbol,
     syncActiveSymbol: syncActiveSymbol,
     bindAmendDiffAndSpread: bindAmendDiffAndSpread,
     openContextMenu: openContextMenu,

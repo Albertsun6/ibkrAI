@@ -144,6 +144,47 @@ const stream = lb.quoteStreamHtml({
 });
 must("stream", stream, ["支撑阻力 · σ 波动带", "期权 Greeks", "-30.00/日", "lb-tape-box", "今日累计 120 笔", "重要资讯", "简况", "个股详情 →"]);
 if (stream.indexOf("例行中性消息") >= 0) throw new Error("neutral news leaked into important section");
+
+// 闪迪对称截取 + 近距合并(+2σ 96.23 与 昨高 96.30 合并) + 保留下方 -1σ 与 S1 + 穿价极性实时翻转
+const sndkLadder = [
+  { tag: "R2", label: "枢轴中阻 R2", kind: "resistance", price: 100.68, dist_pct: 17.82 },
+  { tag: "昨高", label: "昨日最高 PDH", kind: "resistance", price: 96.30, dist_pct: 12.70 },
+  { tag: "+2σ", label: "+2σ 极端强阻", kind: "resistance", price: 96.23, dist_pct: 12.62 },
+  { tag: "R1", label: "枢轴一阻 R1", kind: "resistance", price: 93.05, dist_pct: 8.89 },
+  { tag: "+1σ", label: "+1σ 常规上沿", kind: "resistance", price: 90.83, dist_pct: 6.30 },
+  { tag: "P", label: "日内枢轴 P", kind: "resistance", price: 88.68, dist_pct: 3.78 },
+  { tag: "现价", label: "当前实时/参考价", kind: "current", price: 85.45, dist_pct: 0 },
+  { tag: "昨低", label: "昨日最低 PDL", kind: "support", price: 84.30, dist_pct: -1.35 },
+  { tag: "S1", label: "枢轴一撑 S1", kind: "support", price: 81.05, dist_pct: -5.15 },
+  { tag: "-1σ", label: "-1σ 常规下沿", kind: "support", price: 80.03, dist_pct: -6.34 },
+  { tag: "S2", label: "枢轴中撑 S2", kind: "support", price: 76.68, dist_pct: -10.26 },
+  { tag: "-2σ", label: "-2σ 极端强撑", kind: "support", price: 74.63, dist_pct: -12.66 }
+];
+const sndkHtml = lb.quoteStreamHtml({
+  symbol: "SNDK",
+  quote: { last: 85.45 },
+  stockDetail: { analysis: { today_levels: { anchor_price: 85.43, last_price: 85.45, sigma: 5.40, sigma_pct: 6.32, z_score: 0.0, ladder: sndkLadder } } }
+}, {});
+must("sndk-sym", sndkHtml, ["88.68", "90.83", "93.05", "85.45", "84.30", "81.05", "80.03"]);
+const sndkRows = (sndkHtml.match(/<tr class="/g) || []).length;
+if (sndkRows !== 7) throw new Error("expected 7 symmetric rows, got " + sndkRows);
+
+// 现价跌破所有支撑时，现价行仍必须保留，且原下方支撑动态反转为阻力(class down)
+const crashHtml = lb.quoteStreamHtml({
+  symbol: "SNDK",
+  quote: { last: 70.00 },
+  stockDetail: { analysis: { today_levels: { anchor_price: 85.43, last_price: 85.45, sigma: 5.40, sigma_pct: 6.32, ladder: sndkLadder } } }
+}, {});
+must("sndk-crash", crashHtml, ["is-cur", "70.00", "74.63", "76.68"]);
+if (crashHtml.indexOf('class="r down"><b>74.63</b>') < 0) throw new Error("dynamic polarity flip failed on crash");
+
+// 近距点位合并验证（96.23 与 96.30 仅差 0.07%，现价 94.00 时上方应合并为单行含 昨高）
+const mergeHtml = lb.quoteStreamHtml({
+  symbol: "SNDK",
+  quote: { last: 94.00 },
+  stockDetail: { analysis: { today_levels: { anchor_price: 85.43, last_price: 94.00, sigma: 5.40, sigma_pct: 6.32, ladder: sndkLadder } } }
+}, {});
+must("sndk-merge", mergeHtml, ["+2σ 极端强阻 · 昨高", "100.68"]);
 console.log(JSON.stringify({ ok: true }));
 """.replace("__LABELS__", json.dumps(LABELS, ensure_ascii=False))
 

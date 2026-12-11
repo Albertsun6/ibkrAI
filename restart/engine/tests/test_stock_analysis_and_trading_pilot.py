@@ -483,7 +483,7 @@ def test_today_levels_fallback_and_free_news_translation(tmp_path, monkeypatch):
     from ibkr_engine.news.translate import NewsTranslator
     from ibkr_engine.stock_dossier import build_intraday_levels
 
-    # 即使没有 daily_bars，只要有 quote.prev_close + high/low，也能给出 σ 波动带和枢轴位
+    # 无历史日 K 时：盘中振幅估算 σ 波动带仍生效，但绝不偷看当日盘中高低造假经典枢轴
     levels = build_intraday_levels(
         quote={"last": 110.73, "prev_close": 110.76, "high": 114.77, "low": 106.40},
         daily_bars=[],
@@ -491,9 +491,8 @@ def test_today_levels_fallback_and_free_news_translation(tmp_path, monkeypatch):
     )
     assert levels["sigma"] is not None and levels["sigma"] > 0
     assert len(levels["sigma_bands"]) == 9
-    assert len(levels["pivots"]) == 7
-    assert any(row["tag"] == "R1" for row in levels["ladder"])
-    assert any(row["tag"] == "S1" for row in levels["ladder"])
+    assert levels["pivots"] == []
+    assert not any(row["tag"] in ("R1", "S1", "昨高", "昨低") for row in levels["ladder"])
 
     # IBKR_ENGINE_NEWS_TRANSLATE=free 时走免密钥翻译并写入缓存
     monkeypatch.setenv("IBKR_ENGINE_NEWS_TRANSLATE", "free")
@@ -517,6 +516,41 @@ def test_today_levels_fallback_and_free_news_translation(tmp_path, monkeypatch):
     assert item.title_zh.startswith("测试译文：")
     assert item.summary_zh.startswith("测试译文：")
     assert (tmp_path / "news_translations.json").is_file()
+
+
+def test_intraday_levels_strict_t1_prev_day_and_pdh_pdl():
+    from datetime import date
+    from ibkr_engine.stock_dossier import build_intraday_levels
+
+    # 闪迪 SNDK 2026-12-11 盘中复刻：必须剥离当日未收盘日 K，严格用 T-1 (2026-12-10) 计算枢轴与昨高/昨低
+    bars = [
+        {"date": "2026-12-09", "open": 87.9, "high": 94.41, "low": 87.79, "close": 93.42},
+        {"date": "2026-12-10", "open": 91.28, "high": 96.30, "low": 84.30, "close": 85.43},
+        {"date": "2026-12-11", "open": 86.62, "high": 87.56, "low": 82.62, "close": 85.59},
+    ]
+    tl = build_intraday_levels(
+        quote={
+            "last": 85.45,
+            "prev_close": 85.43,
+            "high": 87.56,
+            "low": 82.62,
+            "expected_range": {"iv": 1.0037, "sigma": 5.40},
+        },
+        daily_bars=bars,
+        ref_trade_date=date(2026, 12, 11),
+    )
+    assert tl["ref_trade_date"] == "2026-12-11"
+    assert tl["ref_bar_date"] == "2026-12-10"
+    by_code = {p["code"]: p for p in tl["pivots"]}
+    assert by_code["P"]["price"] == 88.68
+    assert by_code["P"]["kind"] == "resistance"  # P=88.68 > 现价 85.45，动态判定为上方阻力
+    assert by_code["R1"]["price"] == 93.05
+    assert by_code["R2"]["price"] == 100.68
+    assert by_code["S1"]["price"] == 81.05
+    assert by_code["S2"]["price"] == 76.68
+    by_tag = {r["tag"]: r for r in tl["ladder"]}
+    assert by_tag["昨高"]["price"] == 96.30 and by_tag["昨高"]["kind"] == "resistance"
+    assert by_tag["昨低"]["price"] == 84.30 and by_tag["昨低"]["kind"] == "support"
 
 
 def test_news_matcher_sentiment_and_chart_svg_coords():

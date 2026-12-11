@@ -145,13 +145,18 @@
     var fSpace = 0;
     var fSpaceNote = "支撑/阻力待计算";
     var ladder = (tl && tl.ladder) || [];
+    var refPx = Number((tl && (tl.last_price || tl.anchor_price)) || 0);
     var nearRes = null;
     var nearSup = null;
     ladder.forEach(function (lv) {
-      if (!lv || lv.dist_pct == null || !isFinite(Number(lv.dist_pct))) return;
-      var d = Number(lv.dist_pct);
-      if (lv.kind === "resistance" && d > 0 && (nearRes === null || d < nearRes)) nearRes = d;
-      if (lv.kind === "support" && d < 0 && (nearSup === null || Math.abs(d) < nearSup)) nearSup = Math.abs(d);
+      if (!lv || lv.kind === "current" || lv.tag === "现价") return;
+      var px = Number(lv.price);
+      var d = (isFinite(px) && px > 0 && isFinite(refPx) && refPx > 0)
+        ? ((px / refPx - 1) * 100)
+        : Number(lv.dist_pct);
+      if (!isFinite(d)) return;
+      if (d > 0.0001 && (nearRes === null || d < nearRes)) nearRes = d;
+      if (d < -0.0001 && (nearSup === null || Math.abs(d) < nearSup)) nearSup = Math.abs(d);
     });
     if (nearRes != null && nearSup != null && (nearRes + nearSup) > 0.05) {
       var asym = (nearRes - nearSup) / (nearRes + nearSup);
@@ -330,13 +335,20 @@
 
       tHtml += '<div class="td-col"><div class="an-h">' + esc(gT("market.sr_ladder", "支撑阻力梯队")) + "</div>";
       if (ladder.length) {
+        var curRef = Number((detail.quote && detail.quote.last) || tl.last_price || tl.anchor_price || 0);
         tHtml += '<table class="an-tbl num"><thead><tr><th>标识</th><th>价位说明</th><th>来源</th><th>价格</th><th>距现价</th></tr></thead><tbody>' +
           ladder.map(function (lv) {
-            var rCls = lv.kind === "current" ? "td-cur" : "";
-            var pCls = lv.kind === "resistance" ? "down" : (lv.kind === "support" ? "up" : "");
+            var isCur = lv.kind === "current" || lv.tag === "现价";
+            var px = Number(lv.price);
+            var dynKind = isCur ? "current" : (isFinite(px) && isFinite(curRef) && curRef > 0
+              ? (px > curRef + 1e-6 ? "resistance" : (px < curRef - 1e-6 ? "support" : "pivot"))
+              : lv.kind);
+            var dist = isCur ? 0 : (isFinite(px) && isFinite(curRef) && curRef > 0 ? ((px / curRef - 1) * 100) : lv.dist_pct);
+            var rCls = isCur ? "td-cur" : "";
+            var pCls = dynKind === "resistance" ? "down" : (dynKind === "support" ? "up" : "");
             return '<tr class="' + rCls + '"><td><span class="an-tag">' + esc(lv.tag) + "</span></td><td>" + esc(lv.label) +
               "</td><td>" + esc(lv.source) + '</td><td class="' + pCls + '"><b>' + esc(fmtNum(lv.price, 2)) + "</b></td><td>" +
-              esc(lv.kind === "current" ? "当前" : signedPctText(lv.dist_pct)) + "</td></tr>";
+              esc(isCur ? "当前" : signedPctText(dist)) + "</td></tr>";
           }).join("") + "</tbody></table>";
       } else {
         tHtml += '<div class="an-empty">暂无支撑阻力位数据</div>';

@@ -395,14 +395,21 @@
     if (!ctx.isNarrowViewport() || !aiOpen || ctx.isFloatingAI(mask)) {
       if (ctx.getNarrowDetailMuted()) {
         ctx.setNarrowDetailMuted(false);
-        if (ctx.isListHash(ctx.hashPage()) && !ctx.stockSymbol()) ctx.renderDetail();
+        var curSym = ctx.stockSymbol();
+        if (curSym) {
+          var sRow = ctx.getRows().filter(function (item) { return item.symbol === curSym; })[0] || { symbol: curSym, name: curSym };
+          ctx.fillStockSide(sRow);
+          ctx.syncSide();
+        } else if (ctx.isListHash(ctx.hashPage())) {
+          ctx.renderDetail();
+        }
       }
       return;
     }
     if (!preferAI) return;
     var sym = ctx.stockSymbol();
     if (sym && !ctx.getStockSideHidden()) {
-      ctx.setStockSideHidden(true);
+      ctx.setNarrowDetailMuted(true);
       var row = ctx.getRows().filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
       ctx.fillStockSide(row);
       ctx.syncSide();
@@ -465,7 +472,6 @@
     var desk = list || !!sym || screener || books || trades || bookkeeping;
     var nextKey = sym ? "stock:" + sym : (screener ? "screener" : (trades ? "trades" : (bookkeeping ? "bookkeeping" : (books ? "books:" + id : (list ? "list" : id || "legacy")))));
     var viewKey = ctx.getViewKey();
-    if (sym && viewKey !== nextKey) ctx.setStockSideHidden(false);
     if (list && viewKey && viewKey !== "list" && viewKey !== "screener" && !window.__DESK_TEST && ctx.setGroup) ctx.setGroup("关注");
     if (viewKey === "list" && nextKey !== "list") ctx.rememberListScroll();
     if (viewKey && viewKey !== nextKey) ctx.clearDeskCaches(sym);

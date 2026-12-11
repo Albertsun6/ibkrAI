@@ -468,15 +468,74 @@
     if (!ladder.length) {
       return head + '<div class="lb-sr-wrap"><div class="lb-sub">--</div></div>';
     }
-    var curPx = livePx != null && livePx > 0 ? livePx : num(tl.last_price);
-    var keepTags = { "+2σ": 1, "+1σ": 1, "R2": 1, "R1": 1, "现价": 1, "S1": 1, "S2": 1, "-1σ": 1, "-2σ": 1 };
+    var curPx = livePx != null && livePx > 0 ? livePx : (num(tl.last_price) || anchor);
+    var keepTags = { "+2σ": 1, "+1σ": 1, "-1σ": 1, "-2σ": 1, "R2": 1, "R1": 1, "P": 1, "S1": 1, "S2": 1, "昨高": 1, "昨低": 1, "现价": 1 };
+    var prioMap = { "+1σ": 90, "-1σ": 90, "+2σ": 85, "-2σ": 85, "昨高": 80, "昨低": 80, "P": 75, "R1": 70, "S1": 70, "R2": 60, "S2": 60 };
     var filtered = ladder.filter(function (lv) { return lv && (keepTags[lv.tag] || lv.kind === "current"); });
     if (!filtered.length) filtered = ladder.slice(0, 7);
-    var items = filtered.map(function (lv) {
-      var px = lv.kind === "current" && curPx != null ? curPx : num(lv.price);
-      var dist = (lv.kind === "current") ? 0 : (px != null && curPx != null && curPx > 0 ? ((px / curPx - 1) * 100) : num(lv.dist_pct));
-      return { tag: lv.tag, label: lv.label, kind: lv.kind, px: px, dist: dist };
-    }).sort(function (a, b) { return (b.px || 0) - (a.px || 0); }).slice(0, 7);
+    var curItem = null;
+    var above = [];
+    var below = [];
+    filtered.forEach(function (lv) {
+      var isCur = lv.kind === "current" || lv.tag === "现价";
+      var px = isCur && curPx != null ? curPx : num(lv.price);
+      if (px == null || !isFinite(px)) return;
+      if (isCur) {
+        if (!curItem) curItem = { tag: "现价", label: lv.label || "当前实时/参考价", kind: "current", px: px, dist: 0, prio: 100 };
+        return;
+      }
+      var dist = (curPx != null && curPx > 0) ? ((px / curPx - 1) * 100) : num(lv.dist_pct);
+      var dynKind = (curPx != null && curPx > 0)
+        ? (px > curPx + 1e-6 ? "resistance" : (px < curPx - 1e-6 ? "support" : "pivot"))
+        : (lv.kind || "pivot");
+      var entry = { tag: lv.tag, label: lv.label || "", kind: dynKind, px: px, dist: dist, prio: prioMap[lv.tag] || 50 };
+      if (curPx != null && curPx > 0) {
+        if (px > curPx + 1e-6) above.push(entry);
+        else below.push(entry);
+      } else if (dynKind === "resistance") {
+        above.push(entry);
+      } else {
+        below.push(entry);
+      }
+    });
+    if (!curItem && curPx != null && curPx > 0) {
+      curItem = { tag: "现价", label: "当前实时/参考价", kind: "current", px: curPx, dist: 0, prio: 100 };
+    }
+    above.sort(function (a, b) { return a.px - b.px; });
+    below.sort(function (a, b) { return b.px - a.px; });
+    function dedupeNear(list) {
+      var out = [];
+      list.forEach(function (it) {
+        var prev = out.length ? out[out.length - 1] : null;
+        if (prev && curPx != null && curPx > 0 && Math.abs(it.px - prev.px) / curPx < 0.0015) {
+          var keep = it.prio > prev.prio ? it : prev;
+          var drop = keep === it ? prev : it;
+          var nextLbl = keep.label || "";
+          if (drop.tag && nextLbl.indexOf(drop.tag) < 0) nextLbl = nextLbl ? (nextLbl + " · " + drop.tag) : drop.tag;
+          out[out.length - 1] = Object.assign({}, keep, { label: nextLbl });
+          return;
+        }
+        out.push(it);
+      });
+      return out;
+    }
+    var mAbove = dedupeNear(above);
+    var mBelow = dedupeNear(below);
+    var maxSide = curItem ? 3 : 4;
+    var maxTotal = curItem ? 6 : 7;
+    var takeA = mAbove.slice(0, maxSide);
+    var takeB = mBelow.slice(0, maxSide);
+    if (takeA.length < maxSide && mBelow.length > takeB.length) {
+      takeB = mBelow.slice(0, Math.min(mBelow.length, maxTotal - takeA.length));
+    } else if (takeB.length < maxSide && mAbove.length > takeA.length) {
+      takeA = mAbove.slice(0, Math.min(mAbove.length, maxTotal - takeB.length));
+    }
+    var items = takeA.concat(curItem ? [curItem] : [], takeB).sort(function (a, b) {
+      if (Math.abs(b.px - a.px) > 1e-6) return b.px - a.px;
+      var ra = a.kind === "resistance" ? 2 : (a.kind === "current" ? 1 : 0);
+      var rb = b.kind === "resistance" ? 2 : (b.kind === "current" ? 1 : 0);
+      return rb - ra;
+    });
     var rowsHtml = items.map(function (lv) {
       var isCur = lv.kind === "current";
       var pCls = lv.kind === "resistance" ? "down" : (lv.kind === "support" ? "up" : "");
