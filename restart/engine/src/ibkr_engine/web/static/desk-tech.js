@@ -6,6 +6,75 @@
   "use strict";
 
   var MISSING = "--";
+  var TECH_FIELDS = ["tech_score", "tech_rating", "tech_rating_code", "tech_regime", "tech_regime_zh", "rsi14", "boll_pb", "boll_bw", "boll_bw_rank", "tech_defense_px", "tech_basis"];
+  var techBySym = {};
+  var techLoaded = false;
+  var techLoading = false;
+
+  function normSym(raw) {
+    var s = String(raw || "").trim().toUpperCase().replace(/ /g, ".");
+    return /^[A-Z][A-Z0-9.]{0,14}$/.test(s) ? s : "";
+  }
+
+  function ingestRows(rows) {
+    if (!Array.isArray(rows)) return;
+    rows.forEach(function (r) {
+      if (!r || !r.symbol) return;
+      var sym = normSym(r.symbol);
+      if (!sym) return;
+      var item = techBySym[sym] || {};
+      var hit = false;
+      TECH_FIELDS.forEach(function (k) {
+        if (r[k] !== undefined) {
+          item[k] = r[k];
+          hit = true;
+        }
+      });
+      if (hit) techBySym[sym] = item;
+    });
+    if (rows.length) techLoaded = true;
+  }
+
+  function ingestSingle(sym, dailyTa) {
+    var clean = normSym(sym);
+    if (!clean || !dailyTa || typeof dailyTa !== "object") return;
+    techBySym[clean] = {
+      tech_score: dailyTa.score != null ? dailyTa.score : null,
+      tech_rating: dailyTa.rating || null,
+      tech_rating_code: dailyTa.rating_code || null,
+      tech_regime: dailyTa.regime || null,
+      tech_regime_zh: dailyTa.regime_zh || null,
+      rsi14: dailyTa.rsi14 != null ? dailyTa.rsi14 : null,
+      boll_pb: dailyTa.boll_pb != null ? dailyTa.boll_pb : null,
+      boll_bw: dailyTa.boll_bw != null ? dailyTa.boll_bw : null,
+      boll_bw_rank: dailyTa.boll_bw_rank != null ? dailyTa.boll_bw_rank : null,
+      tech_defense_px: dailyTa.defense_level && dailyTa.defense_level.price != null ? dailyTa.defense_level.price : null,
+      tech_basis: dailyTa.inputs_basis || null
+    };
+  }
+
+  function mergedMetric(sym, baseM) {
+    var m = baseM && typeof baseM === "object" ? baseM : {};
+    if (m.tech_regime !== undefined || m.tech_score !== undefined) return m;
+    var clean = normSym(sym);
+    var cached = clean ? techBySym[clean] : null;
+    return cached ? Object.assign({}, m, cached) : m;
+  }
+
+  function ensureTechLoaded() {
+    if (techLoaded || techLoading) return;
+    if (typeof window === "undefined" || typeof window.fetch !== "function") return;
+    techLoading = true;
+    window.fetch("/api/picks/metrics", { credentials: "same-origin" }).then(function (res) {
+      return res && res.ok ? res.json() : null;
+    }).then(function (body) {
+      techLoading = false;
+      if (!body || !Array.isArray(body.rows)) return;
+      ingestRows(body.rows);
+      if (window.DeskTable && window.DeskTable.ingestMetrics) window.DeskTable.ingestMetrics(body.rows);
+      if (window.DeskPanel && typeof window.DeskPanel.syncProfile === "function") window.DeskPanel.syncProfile();
+    }).catch(function () { techLoading = false; });
+  }
 
   function esc(value) {
     if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.esc) {
@@ -59,7 +128,7 @@
   }
 
   function evalSharedTechCell(sym, key, m) {
-    m = m || {};
+    m = mergedMetric(sym, m);
     if (key === "tech_rating") {
       var sc = num(m.tech_score);
       var lbl = m.tech_rating || "";
@@ -178,7 +247,7 @@
     var d = detail && detail.analysis && detail.analysis.technical && detail.analysis.technical.daily
       ? detail.analysis.technical.daily
       : null;
-    var m = ctx.metrics || {};
+    var m = mergedMetric(ctx.symbol, ctx.metrics || {});
     var score = d ? num(d.score) : num(m.tech_score);
     var rating = (d && d.rating) || m.tech_rating || "";
     var regime = (d && d.regime) || m.tech_regime || "";
@@ -212,6 +281,10 @@
   }
 
   window.DeskTech = {
+    ingestRows: ingestRows,
+    ingestSingle: ingestSingle,
+    mergedMetric: mergedMetric,
+    ensureTechLoaded: ensureTechLoaded,
     evalSharedTechCell: evalSharedTechCell,
     renderTodayTechCard: renderTodayTechCard,
     renderInspectorTechStrip: renderInspectorTechStrip

@@ -3,19 +3,21 @@
 严格只读：
 1. 复用 chart_math 基础算子（BOLL/RSI/MACD/MA），保证卡片数字与图表画线 100% 同源。
 2. 零网络 I/O、零新增 IBKR 订阅、绝不触碰任何报单/改撤入口。
-3. 仅在美东当日常规盘（RTH）且报价为新鲜实时价时合成末根日 K，盘外/延迟一律回退已完成日 K。
+3. 仅在美东当日常规盘（RTH）且报价为新鲜实时（IB md_type=1）成交价时合成末根日 K，盘外/延迟/冻结一律回退已完成日 K。
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
+import threading
 from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from ibkr_engine.chart_math import bollinger, macd, moving_average, rsi
-from ibkr_engine.us_session import is_completed_daily_bar, session_status
+from ibkr_engine.chart_math import bollinger, macd, moving_average, rsi, spec_for
+from ibkr_engine.us_session import is_completed_daily_bar, rth_close_dt, session_status
 
 ET = ZoneInfo("America/New_York")
 
@@ -23,6 +25,9 @@ RESONANCE_VIEWS: frozenset[str] = frozenset({"5min", "10min", "15min", "30min", 
 BOARD_CHART_WHITELIST: frozenset[str] = frozenset({"day", "week", "month", "60min", "30min", "15min", "5min"})
 TECH_SORT_FIELDS: frozenset[str] = frozenset({"tech_score", "rsi14", "boll_pb", "boll_bw_rank"})
 _BAD_QUOTE_SOURCES: frozenset[str] = frozenset({"stale_cache", "stale_quote", "none", "bar_close", "ib_close", "position"})
+_BAD_QUOTE_STATUS: frozenset[str] = frozenset({"frozen", "delayed", "offline", "none"})
+_DEFAULT_MAX_QUOTE_AGE_SEC = 900.0
+_FUTURE_SKEW_SEC = 5.0
 _VIEW_LABELS: dict[str, str] = {
     "day": "日 K",
     "week": "周 K",
@@ -33,12 +38,14 @@ _VIEW_LABELS: dict[str, str] = {
     "30min": "30 分",
     "60min": "1 小时",
 }
+_CACHE_LOCK = threading.Lock()
 _COMPLETED_TA_CACHE: OrderedDict[tuple[Any, ...], dict[str, Any]] = OrderedDict()
 _COMPLETED_TA_CACHE_MAX = 1024
 
 
 def clear_tech_analysis_cache() -> None:
-    _COMPLETED_TA_CACHE.clear()
+    with _CACHE_LOCK:
+        _COMPLETED_TA_CACHE.clear()
 
 
 def _num(val: Any) -> float | None:
@@ -65,48 +72,103 @@ def _to_et(moment: datetime | None) -> datetime:
     return moment.astimezone(ET) if moment.tzinfo else moment.replace(tzinfo=ET)
 
 
+def resolve_bars_at(state: dict[str, Any] | None) -> float:
+    """统一提取日 K 抓取时间戳（epoch 秒），兼容数值型 bars_at 与 ISO 字符串 bars_fetched_at。"""
+    if not isinstance(state, dict):
+        return 0.0
+    raw_num = _num(state.get("bars_at"))
+    if raw_num is not None and raw_num > 0:
+        return float(raw_num)
+    iso_s = str(state.get("bars_fetched_at") or "").strip()
+    if not iso_s:
+        return 0.0
+    try:
+        dt = datetime.fromisoformat(iso_s.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return float(dt.timestamp())
+    except ValueError:
+        return 0.0
+
+
+def extract_clean_rth_quote_ts(
+    *,
+    now_et: datetime | None = None,
+    quote_obj: Any = None,
+    quote_block: dict[str, Any] | None = None,
+    max_age_sec: float = _DEFAULT_MAX_QUOTE_AGE_SEC,
+) -> int | None:
+    """校验报价是否为美东当日常规盘（RTH）新鲜实时成交价（IB md_type=1），通过返回成交时间戳，否则 None。"""
+    et = _to_et(now_et)
+    sess = session_status(et)
+    if sess.get("closed") or sess.get("kind") != "rth":
+        return None
+    trade_day = str(sess.get("trade_date") or "")
+    now_ts = et.timestamp()
+    age_lim = max(1.0, float(max_age_sec or _DEFAULT_MAX_QUOTE_AGE_SEC))
+
+    def _valid_ts(q_ts: int) -> int | None:
+        if q_ts <= 0:
+            return None
+        if q_ts > now_ts + _FUTURE_SKEW_SEC:
+            return None
+        if now_ts - q_ts > age_lim:
+            return None
+        q_et = datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET)
+        q_sess = session_status(q_et)
+        if str(q_sess.get("trade_date") or "") != trade_day or str(q_sess.get("kind") or "") != "rth":
+            return None
+        return q_ts
+
+    if quote_block is not None:
+        px = _num(quote_block.get("last"))
+        if px is None or px <= 0:
+            return None
+        if quote_block.get("price_note") or quote_block.get("stale") or quote_block.get("delayed") or quote_block.get("frozen"):
+            return None
+        if str(quote_block.get("status") or "").strip().lower() in _BAD_QUOTE_STATUS:
+            return None
+        md_raw = quote_block.get("md_type") if quote_block.get("md_type") is not None else quote_block.get("market_data_type")
+        if md_raw is not None and int(_num(md_raw) or 1) != 1:
+            return None
+        src = str(quote_block.get("price_source") or "").strip().lower()
+        if src in _BAD_QUOTE_SOURCES:
+            return None
+        q_ts = int(_num(quote_block.get("last_ts")) or 0)
+        return _valid_ts(q_ts)
+
+    if quote_obj is not None:
+        px = _num(getattr(quote_obj, "last", None))
+        if px is None or px <= 0:
+            return None
+        if getattr(quote_obj, "delayed", False) or getattr(quote_obj, "stale", False) or getattr(quote_obj, "frozen", False):
+            return None
+        md_type = getattr(quote_obj, "market_data_type", 1)
+        if md_type is not None and int(_num(md_type) or 1) != 1:
+            return None
+        q_ts = int(_num(getattr(quote_obj, "last_ts", None)) or 0)
+        return _valid_ts(q_ts)
+
+    return None
+
+
 def is_clean_rth_live_quote(
     *,
     now_et: datetime | None = None,
     quote_obj: Any = None,
     quote_block: dict[str, Any] | None = None,
+    max_age_sec: float = _DEFAULT_MAX_QUOTE_AGE_SEC,
 ) -> bool:
-    """判定报价是否为美东当日常规盘（RTH）新鲜实时成交价，阻断盘外/延时/冻结/持仓估价污染。"""
-    et = _to_et(now_et)
-    sess = session_status(et)
-    if sess.get("closed") or sess.get("kind") != "rth":
-        return False
-    trade_day = str(sess.get("trade_date") or "")
-
-    if quote_block is not None:
-        px = _num(quote_block.get("last"))
-        if px is None or px <= 0:
-            return False
-        if quote_block.get("price_note") or quote_block.get("stale") or quote_block.get("delayed") or quote_block.get("frozen"):
-            return False
-        src = str(quote_block.get("price_source") or "").strip().lower()
-        if src in _BAD_QUOTE_SOURCES:
-            return False
-        q_ts = int(_num(quote_block.get("last_ts")) or 0)
-        if q_ts > 0:
-            q_sess = session_status(datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET))
-            return str(q_sess.get("trade_date") or "") == trade_day and str(q_sess.get("kind") or "") == "rth"
-        p_day = str(quote_block.get("price_date") or "")[:10]
-        return src in {"session", "verified_last"} and p_day == trade_day
-
-    if quote_obj is not None:
-        px = _num(getattr(quote_obj, "last", None))
-        if px is None or px <= 0:
-            return False
-        if getattr(quote_obj, "delayed", False) or getattr(quote_obj, "stale", False) or getattr(quote_obj, "frozen", False):
-            return False
-        q_ts = int(_num(getattr(quote_obj, "last_ts", None)) or 0)
-        if q_ts <= 0:
-            return False
-        q_sess = session_status(datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET))
-        return str(q_sess.get("trade_date") or "") == trade_day and str(q_sess.get("kind") or "") == "rth"
-
-    return False
+    """判定报价是否为美东当日常规盘（RTH）新鲜实时成交价，阻断盘外/延时/冻结/陈旧/未来价污染。"""
+    return (
+        extract_clean_rth_quote_ts(
+            now_et=now_et,
+            quote_obj=quote_obj,
+            quote_block=quote_block,
+            max_age_sec=max_age_sec,
+        )
+        is not None
+    )
 
 
 def _clean_bars_copy(raw_bars: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
@@ -140,6 +202,7 @@ def prepare_daily_bars_for_ta(
     now_et: datetime | None = None,
     live_price: float | None = None,
     price_is_rth_live: bool = False,
+    quote_ts: int | None = None,
 ) -> tuple[list[dict[str, Any]], int, str, str]:
     """返回 (bars_copy, completed_count, inputs_basis, as_of)。绝不原地修改入参。"""
     et = _to_et(now_et)
@@ -173,13 +236,18 @@ def prepare_daily_bars_for_ta(
             c_count = max(0, len(out) - 1)
         else:
             out.append({"date": trade_day, "open": px, "high": px, "low": px, "close": px, "volume": 0.0})
-        return out, c_count, "rth_live", et.strftime("%Y-%m-%d %H:%M ET")
+        if quote_ts and int(quote_ts) > 0:
+            as_of_dt = datetime.fromtimestamp(int(quote_ts), tz=timezone.utc).astimezone(ET)
+        else:
+            as_of_dt = et
+        return out, c_count, "rth_live", as_of_dt.strftime("%Y-%m-%d %H:%M ET")
 
     as_of = f"{completed[-1]['date']} 收盘" if completed else ""
     return completed, c_count, "completed_daily", as_of
 
 
 def _filter_rth_minute_bars(bars: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """严格按美股日历（含早收盘日 13:00）与 session 标签过滤分钟 K 线，剔除盘前/盘后/夜盘噪音。"""
     out: list[dict[str, Any]] = []
     for row in bars or []:
         if not isinstance(row, dict):
@@ -188,14 +256,18 @@ def _filter_rth_minute_bars(bars: list[dict[str, Any]] | None) -> list[dict[str,
         if close is None or close <= 0:
             continue
         sess = str(row.get("session") or "").strip().lower()
-        if sess:
-            if sess != "rth":
+        if sess and sess != "rth":
+            continue
+        day_s = str(row.get("session_date") or row.get("date") or "").strip()[:10]
+        tm = str(row.get("time") or "").strip()[:5]
+        if len(tm) == 5 and ":" in tm:
+            close_hm = "16:00"
+            if len(day_s) == 10:
+                close_dt = rth_close_dt(day_s)
+                if close_dt is not None:
+                    close_hm = close_dt.strftime("%H:%M")
+            if tm < "09:30" or tm >= close_hm:
                 continue
-        else:
-            tm = str(row.get("time") or "").strip()[:5]
-            if len(tm) == 5 and ":" in tm:
-                if tm < "09:30" or tm >= "16:00":
-                    continue
         hi = _num(row.get("high"))
         lo = _num(row.get("low"))
         op = _num(row.get("open"))
@@ -389,7 +461,6 @@ def evaluate_bars_ta(
     cur_rsi14, prev_rsi14 = rsi14_l[-1], rsi14_l[-2]
     cur_rsi6 = rsi6_l[-1]
 
-    # 带宽与百分位（近最多 120 根，至少 30 根有效才算 rank）
     bw_series: list[float] = []
     for m_v, u_v, d_v in zip(boll_mid_l, boll_up_l, boll_dn_l):
         if m_v is not None and u_v is not None and d_v is not None and m_v > 0:
@@ -421,17 +492,23 @@ def evaluate_bars_ta(
     c_cnt = len(rows) if completed_count is None else max(0, min(len(rows), int(completed_count)))
     div_code, div_zh = detect_confirmed_rsi_divergence(rows, rsi14_l, c_cnt)
 
-    # 第 1 层：市场状态门禁
+    # 第 1 层：市场状态门禁（区分确认放量突破、缺量突破与缩量假突破）
     ma20_prev5 = ma20_l[-5] if len(ma20_l) >= 5 else None
     ma20_slope_pct = ((ma20 - ma20_prev5) / ma20_prev5 * 100.0) if (ma20 and ma20_prev5 and ma20_prev5 > 0) else 0.0
     rv = _num(rvol)
+    vol_confirmed = rv is not None and rv >= 1.2
+    vol_weak = rv is not None and rv < 1.2
 
     if is_flat:
         regime, regime_zh = "range", "区间震荡"
-    elif prior_squeeze and boll_pb is not None and boll_pb > 1.0 and (rv is None or rv >= 1.15):
-        regime, regime_zh = "squeeze_breakout_up", "收口放量上破"
-    elif prior_squeeze and boll_pb is not None and boll_pb < 0.0 and (rv is None or rv >= 1.15):
-        regime, regime_zh = "squeeze_breakout_down", "收口放量下破"
+    elif prior_squeeze and boll_pb is not None and boll_pb > 1.0 and not vol_weak:
+        regime = "squeeze_breakout_up"
+        regime_zh = "收口放量上破" if vol_confirmed else "收口上破"
+    elif prior_squeeze and boll_pb is not None and boll_pb < 0.0 and not vol_weak:
+        regime = "squeeze_breakout_down"
+        regime_zh = "收口放量下破" if vol_confirmed else "收口下破"
+    elif prior_squeeze and boll_pb is not None and (boll_pb > 1.0 or boll_pb < 0.0) and vol_weak:
+        regime, regime_zh = "range", "突破量能不足"
     elif boll_bw_rank is not None and boll_bw_rank <= 15.0 and (boll_pb is None or 0.0 <= boll_pb <= 1.0):
         regime, regime_zh = "squeeze", "布林收口待变盘"
     elif ma20 is not None and close > ma20 and (ma50 is None or ma20 >= ma50 * 0.998) and ma20_slope_pct > 0.12:
@@ -442,7 +519,6 @@ def evaluate_bars_ta(
         regime, regime_zh = "range", "区间震荡"
 
     # 第 2 层：四维状态自适应打分
-    # 1) 均线趋势（0.35）
     ma_parts: list[float] = []
     if ma5 is not None:
         ma_parts.append(1.0 if close > ma5 else (-1.0 if close < ma5 else 0.0))
@@ -472,9 +548,13 @@ def evaluate_bars_ta(
     elif regime == "squeeze":
         s_boll = 0.0
     elif regime == "squeeze_breakout_up":
-        s_boll = 1.0 if (rv is not None and rv >= 1.4) else 0.90
+        s_boll = (1.0 if (rv is not None and rv >= 1.4) else 0.90) if vol_confirmed else 0.55
     elif regime == "squeeze_breakout_down":
-        s_boll = -1.0 if (rv is not None and rv >= 1.4) else -0.90
+        s_boll = (-1.0 if (rv is not None and rv >= 1.4) else -0.90) if vol_confirmed else -0.55
+    elif prior_squeeze and vol_weak and boll_pb > 1.0:
+        s_boll = 0.15
+    elif prior_squeeze and vol_weak and boll_pb < 0.0:
+        s_boll = -0.15
     elif regime == "trend_up":
         if 0.55 <= boll_pb <= 1.05:
             s_boll = 0.50 + 0.25 * min(1.0, (boll_pb - 0.55) / 0.5)
@@ -492,7 +572,6 @@ def evaluate_bars_ta(
         else:
             s_boll = -0.25
     else:
-        # 区间震荡均值回归
         if boll_pb <= 0.15:
             s_boll = 0.55 if close >= prev_close else -0.10
         elif boll_pb >= 0.85:
@@ -500,12 +579,12 @@ def evaluate_bars_ta(
         else:
             s_boll = _clamp((boll_pb - 0.5) * 0.4, -0.25, 0.25)
 
-    # 3) RSI 动量与背离（0.25）
-    rsi_val = 50.0 if (is_flat or cur_rsi14 is None) else float(cur_rsi14)
+    # 3) RSI 动量与背离（0.25）：始终保留 chart_math.rsi 原值，横盘仅温和降权评分
+    rsi_val = 50.0 if cur_rsi14 is None else float(cur_rsi14)
     rsi_rising = prev_rsi14 is not None and rsi_val > float(prev_rsi14) + 0.8
     rsi_falling = prev_rsi14 is not None and rsi_val < float(prev_rsi14) - 0.8
     rsi_state_zh = "多空均衡"
-    if is_flat:
+    if cur_rsi14 is None:
         s_rsi = 0.0
     elif rsi_val < 28.0:
         if div_code == "bullish" or (rsi_rising and regime != "trend_down"):
@@ -544,6 +623,9 @@ def evaluate_bars_ta(
         s_rsi = _clamp(s_rsi - 0.40, -1.0, 1.0)
     if regime == "squeeze":
         s_rsi *= 0.35
+    if is_flat:
+        s_rsi *= 0.25
+        rsi_state_zh = "横盘无波动"
     s_rsi = _clamp(s_rsi, -1.0, 1.0)
 
     # 4) MACD 与量能确认（0.15）
@@ -607,8 +689,8 @@ def evaluate_bars_ta(
         "rating_code": rating_code,
         "regime": regime,
         "regime_zh": regime_zh,
-        "rsi14": round(rsi_val, 4) if is_flat else cur_rsi14,
-        "rsi6": round(50.0, 4) if is_flat else cur_rsi6,
+        "rsi14": cur_rsi14,
+        "rsi6": cur_rsi6,
         "rsi_state_zh": rsi_state_zh,
         "divergence": div_code,
         "divergence_zh": div_zh,
@@ -629,22 +711,29 @@ def evaluate_bars_ta(
     }
 
 
+def _bars_digest(bars: list[dict[str, Any]]) -> str:
+    h = hashlib.blake2b(digest_size=8)
+    for b in bars:
+        h.update(f"{b.get('date')}|{b.get('open')}|{b.get('high')}|{b.get('low')}|{b.get('close')};".encode("utf-8"))
+    return h.hexdigest()
+
+
 def cached_completed_daily_ta(
     symbol: str,
     completed_bars: list[dict[str, Any]],
     *,
     rvol: float | None = None,
 ) -> dict[str, Any]:
-    """按 (symbol, count, last_date, last_close, rvol_bucket) 缓存已完成日 K 的评估结果，整池 O(1)。"""
+    """线程安全 LRU 缓存已完成日 K 评估：键含全序列内容指纹，防历史回补命中旧值。"""
     n = len(completed_bars)
     last_d = str(completed_bars[-1].get("date") or "") if n else ""
-    last_c = _num(completed_bars[-1].get("close")) if n else None
     rv_key = round(float(rvol), 2) if (_num(rvol) is not None) else None
-    key = (symbol, n, last_d, last_c, rv_key)
-    hit = _COMPLETED_TA_CACHE.get(key)
-    if hit is not None:
-        _COMPLETED_TA_CACHE.move_to_end(key)
-        return dict(hit)
+    key = (symbol, n, _bars_digest(completed_bars), rv_key)
+    with _CACHE_LOCK:
+        hit = _COMPLETED_TA_CACHE.get(key)
+        if hit is not None:
+            _COMPLETED_TA_CACHE.move_to_end(key)
+            return dict(hit)
     res = evaluate_bars_ta(
         completed_bars,
         completed_count=n,
@@ -653,9 +742,11 @@ def cached_completed_daily_ta(
         inputs_basis="completed_daily",
         as_of=f"{last_d} 收盘" if last_d else "",
     )
-    _COMPLETED_TA_CACHE[key] = res
-    if len(_COMPLETED_TA_CACHE) > _COMPLETED_TA_CACHE_MAX:
-        _COMPLETED_TA_CACHE.popitem(last=False)
+    with _CACHE_LOCK:
+        _COMPLETED_TA_CACHE[key] = res
+        _COMPLETED_TA_CACHE.move_to_end(key)
+        while len(_COMPLETED_TA_CACHE) > _COMPLETED_TA_CACHE_MAX:
+            _COMPLETED_TA_CACHE.popitem(last=False)
     return dict(res)
 
 
@@ -686,6 +777,7 @@ def build_stock_technical_bundle(
     now_et: datetime | None = None,
     live_price: float | None = None,
     price_is_rth_live: bool = False,
+    quote_ts: int | None = None,
     rvol: float | None = None,
     chart_view: str = "day",
     chart_bars: list[dict[str, Any]] | None = None,
@@ -698,6 +790,7 @@ def build_stock_technical_bundle(
         now_et=now_et,
         live_price=live_price,
         price_is_rth_live=price_is_rth_live,
+        quote_ts=quote_ts,
     )
     if basis == "completed_daily" and today_levels is None:
         daily_ta = cached_completed_daily_ta(symbol, bars, rvol=rvol)
@@ -735,6 +828,24 @@ def build_stock_technical_bundle(
     }
 
 
+def _lookup_cached_series_bars(state: dict[str, Any], raw_view: str) -> list[dict[str, Any]]:
+    if not isinstance(state, dict):
+        return []
+    spec = spec_for(raw_view)
+    cached_map = state.get("cached_series")
+    if isinstance(cached_map, dict):
+        for use_rth in (1, 0):
+            key = spec.key(use_rth)
+            bars = cached_map.get(key)
+            if isinstance(bars, list) and bars:
+                return bars
+    if str(state.get("chart_view") or "").strip().lower() == spec.id:
+        cb = state.get("chart_bars")
+        if isinstance(cb, list) and cb:
+            return cb
+    return []
+
+
 def enrich_board_with_cached_chart(
     engine: Any,
     symbol: str,
@@ -757,12 +868,7 @@ def enrich_board_with_cached_chart(
     cached_bars: list[dict[str, Any]] = []
     if broker is not None:
         try:
-            st = broker.detail_state(symbol) or {}
-            series_map = st.get("series") if isinstance(st.get("series"), dict) else {}
-            for k, entry in series_map.items():
-                if str(k).startswith(f"{raw}:") and isinstance(entry, dict) and isinstance(entry.get("bars"), list):
-                    cached_bars = entry["bars"]
-                    break
+            cached_bars = _lookup_cached_series_bars(broker.detail_state(symbol) or {}, raw)
         except Exception:
             cached_bars = []
     if cached_bars:
@@ -786,12 +892,41 @@ def enrich_board_with_cached_chart(
             detail_data["analysis"] = analysis
             return detail_data
     tech = dict(tech)
+    tech["active_timeframe"] = None
+    tech["resonance"] = None
     tech["requested_chart_cached"] = False
     analysis = dict(analysis)
     analysis["technical"] = tech
     detail_data = dict(detail_data)
     detail_data["analysis"] = analysis
     return detail_data
+
+
+def build_readonly_stock_board(engine: Any, raw_symbol: Any, requested_chart: Any = None) -> dict[str, Any]:
+    """直调与 MCP 共享的只读决策看板入口：先校验周期白名单，严禁调用 detail_want 或改活动订阅。"""
+    from ibkr_engine.stock_detail import build_stock_detail, normalize_symbol
+
+    sym = normalize_symbol(str(raw_symbol or "")) or ""
+    if not sym:
+        return {"ok": False, "error": "缺少合法股票代码 symbol"}
+    raw = str(requested_chart or "").strip().lower()
+    if raw and raw not in BOARD_CHART_WHITELIST:
+        return {"ok": False, "error": f"不支持的 chart 周期: {raw}（允许: {', '.join(sorted(BOARD_CHART_WHITELIST))}）"}
+    data = build_stock_detail(engine, sym, chart="day", readonly_cache=True)
+    if not data.get("ok"):
+        return data
+    enriched = enrich_board_with_cached_chart(engine, sym, data, raw or "day")
+    if enriched.get("ok") is False:
+        return enriched
+    return {
+        "ok": True,
+        "symbol": enriched.get("symbol") or sym,
+        "connected": enriched.get("connected"),
+        "header": enriched.get("header"),
+        "quote": enriched.get("quote"),
+        "holdings": enriched.get("holdings"),
+        "analysis": enriched.get("analysis"),
+    }
 
 
 def parse_tech_screener_filters(a: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:

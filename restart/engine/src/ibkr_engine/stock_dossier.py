@@ -484,7 +484,7 @@ def build_stock_analysis(
 ) -> dict[str, Any]:
     """拼装单只股票的双层分析数据包（供 /api/stock/{sym} 与面板各页签消费）。"""
     from ibkr_engine.list_metrics import period_returns
-    from ibkr_engine.tech_analysis import build_stock_technical_bundle, is_clean_rth_live_quote
+    from ibkr_engine.tech_analysis import build_stock_technical_bundle, extract_clean_rth_quote_ts
 
     m = dict(metric_row or {})
     dos = dict(dossier or {})
@@ -546,13 +546,15 @@ def build_stock_analysis(
         daily_bars=daily_bars,
         ipo_price=ipo_price,
     )
+    rth_q_ts = extract_clean_rth_quote_ts(now_et=now_et, quote_block=quote_block)
     technical = build_stock_technical_bundle(
         symbol=symbol,
         daily_bars=daily_bars,
         bars_at=bars_at,
         now_et=now_et,
         live_price=live_price,
-        price_is_rth_live=is_clean_rth_live_quote(now_et=now_et, quote_block=quote_block),
+        price_is_rth_live=rth_q_ts is not None,
+        quote_ts=rth_q_ts,
         rvol=_num(m.get("rvol")),
         chart_view=chart_view,
         chart_bars=chart_bars,

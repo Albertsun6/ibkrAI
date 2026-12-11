@@ -208,6 +208,16 @@
         nextDet.analysis = Object.assign({}, data.analysis || {}, { today_levels: prevTl });
       }
       stockDetails[sym] = nextDet;
+      if (data.analysis && data.analysis.technical && data.analysis.technical.daily && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestSingle) {
+        window.DeskTech.ingestSingle(sym, data.analysis.technical.daily);
+      }
+    } else if (data.technical && typeof data.technical === "object") {
+      var prevD2 = stockDetails[sym] || {};
+      var prevAn = prevD2.analysis && typeof prevD2.analysis === "object" ? prevD2.analysis : {};
+      stockDetails[sym] = Object.assign({}, prevD2, { analysis: Object.assign({}, prevAn, { technical: data.technical }) });
+      if (data.technical.daily && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestSingle) {
+        window.DeskTech.ingestSingle(sym, data.technical.daily);
+      }
     }
     var dq = data.quote;
     if (dq && typeof dq === "object") {

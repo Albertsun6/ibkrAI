@@ -577,7 +577,9 @@ def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         req_chart = str((args or {}).get("chart") or "day").strip().lower() or "day"
         if req_chart not in {"day", "week", "month", "60min", "30min", "15min", "5min"}:
             return {"ok": False, "error": f"不支持的 chart 周期: {req_chart}"}
-        data = _get_json(f"/api/stock/{quote(sym)}?chart=day&watch=0", timeout=12.0)
+        data = _get_json(f"/api/stock/{quote(sym)}?readonly_cache=1&watch=0&board_chart={quote(req_chart)}", timeout=12.0)
+        if data.get("ok") is False:
+            return data
         return {
             "symbol": data.get("symbol") or sym,
             "connected": data.get("connected"),

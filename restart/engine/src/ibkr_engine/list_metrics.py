@@ -45,7 +45,7 @@ from ibkr_engine.stock_detail import normalize_symbol
 from ibkr_engine.tech_analysis import (
     build_stock_technical_bundle,
     clear_tech_analysis_cache,
-    is_clean_rth_live_quote,
+    extract_clean_rth_quote_ts,
 )
 from ibkr_engine.us_session import last_us_equity_session
 
@@ -582,13 +582,16 @@ def build_metrics(
             row=row,
         )
         rs_raw_map[sym] = vol_info["rs_raw"]
+        rth_live_ts = qf.get("quote_ts") if qf.get("rth_live") else None
+        rth_live_px = _finite(qf.get("rth_live_price")) if qf.get("rth_live") else None
         tech_bundle = build_stock_technical_bundle(
             symbol=sym,
             daily_bars=disk.get("completed_bars") or disk["bars"],
             bars_at=float(disk.get("bars_at") or 0.0),
             now_et=now,
-            live_price=last,
+            live_price=rth_live_px if rth_live_px is not None else last,
             price_is_rth_live=bool(qf.get("rth_live")),
+            quote_ts=int(rth_live_ts) if rth_live_ts else None,
             rvol=vol_info["rvol"],
         )
         ta_day = tech_bundle.get("daily") or {}
@@ -703,12 +706,16 @@ def quote_facts_map(quotes: Any, *, now_et: datetime | None = None) -> dict[str,
             continue
         vol = _finite(getattr(quote, "volume", None))
         iv = _finite(getattr(quote, "implied_vol", None))
-        rth_live = is_clean_rth_live_quote(now_et=now_et, quote_obj=quote)
+        q_ts = extract_clean_rth_quote_ts(now_et=now_et, quote_obj=quote)
+        rth_live = q_ts is not None
+        live_px = _finite(getattr(quote, "last", None)) if rth_live else None
         if (vol is not None and vol > 0) or (iv is not None and iv > 0) or rth_live:
             out[sym] = {
                 "vol": vol if vol and vol > 0 else None,
                 "iv": iv if iv and iv > 0 else None,
                 "rth_live": rth_live,
+                "quote_ts": q_ts,
+                "rth_live_price": live_px,
             }
     return out
 

@@ -56,12 +56,19 @@
   var HOLDING_KEYS = { pos_qty: 1, pos_mv: 1, pos_pnl: 1, pos_pnl_pct: 1 };
   var TECH_KEYS = { tech_rating: 1, tech_regime: 1, rsi14: 1, boll_pb: 1, boll_bw_rank: 1 };
   function techCell(row, key, metrics) {
-    var m = (metrics && row && metrics[row.symbol]) || {};
+    var sym = row && row.symbol;
+    var baseM = (metrics && sym && metrics[sym]) || {};
+    var m = (typeof window !== "undefined" && window.DeskTech && window.DeskTech.mergedMetric)
+      ? window.DeskTech.mergedMetric(sym, baseM)
+      : baseM;
+    if (m.tech_score === undefined && m.tech_regime === undefined && typeof window !== "undefined" && window.DeskTech && window.DeskTech.ensureTechLoaded) {
+      window.DeskTech.ensureTechLoaded();
+    }
     if (typeof window !== "undefined" && window.DeskTech && window.DeskTech.evalSharedTechCell) {
-      return window.DeskTech.evalSharedTechCell(row && row.symbol, key, m);
+      return window.DeskTech.evalSharedTechCell(sym, key, m);
     }
     if (typeof window !== "undefined" && window.DeskWorkbench && window.DeskWorkbench.evalSharedMarketField) {
-      return window.DeskWorkbench.evalSharedMarketField(row && row.symbol, key, m, {}, row);
+      return window.DeskWorkbench.evalSharedMarketField(sym, key, m, {}, row);
     }
     return { text: "--", cls: "", sortVal: null };
   }

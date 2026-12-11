@@ -391,7 +391,7 @@
     if (engine && engine.getMetrics) {
       var existing = engine.getMetrics() || {};
       var stkSyms = positions().filter(function (r) { return r && !r.is_total && !isOption(r); }).map(function (r) { return cleanSymbol(r.symbol); }).filter(Boolean);
-      if (stkSyms.length > 0 && stkSyms.every(function (s) { return !!existing[s]; })) {
+      if (stkSyms.length > 0 && stkSyms.every(function (s) { return !!(existing[s] && existing[s].tech_regime !== undefined); })) {
         posMetricsLoaded = true;
         return;
       }
@@ -405,6 +405,7 @@
       posMetricsLoading = false;
       if (!body || !Array.isArray(body.rows)) return;
       posMetricsLoaded = true;
+      if (typeof window !== "undefined" && window.DeskTech && window.DeskTech.ingestRows) window.DeskTech.ingestRows(body.rows);
       if (engine && engine.ingestMetrics) engine.ingestMetrics(body.rows);
       if (openId === "positions") renderBody({ force: true });
     }).catch(function () { posMetricsLoading = false; });

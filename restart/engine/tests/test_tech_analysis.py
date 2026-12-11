@@ -168,16 +168,47 @@ def test_daily_bar_sanitization_and_rth_live_guard():
         now_et=datetime(2026, 12, 11, 7, 30, tzinfo=ET),
         quote_block={"last": 131.5, "delayed": False, "stale": False, "price_source": "session"},
     ) is False
+    # 无 last_ts 仅带日期不能证明新鲜度 -> 必须拒绝
     assert is_clean_rth_live_quote(
         now_et=now_rth,
         quote_block={"last": 131.5, "delayed": False, "stale": False, "frozen": False, "price_source": "session", "price_date": "2026-12-11"},
+    ) is False
+    assert is_clean_rth_live_quote(
+        now_et=now_rth,
+        quote_block={
+            "last": 131.5,
+            "status": "live",
+            "md_type": 1,
+            "price_source": "session",
+            "last_ts": int(now_rth.timestamp()) - 30,
+        },
     ) is True
-    # 无盘中成交时间戳(last_ts=0)的 Quote 对象在 RTH 时段不得误判为实时成交价
+    # IB 行情类型 2(冻结)/3(延时)/4(延时冻结) 与 status="frozen"/"delayed" 均拒绝
     from ibkr_engine.models import Quote as _Quote
+    for mdt in (2, 3, 4):
+        assert is_clean_rth_live_quote(
+            now_et=now_rth,
+            quote_obj=_Quote(symbol="NVDA", con_id=1, last=131.5, market_data_type=mdt, last_ts=int(now_rth.timestamp()) - 10),
+        ) is False
+    for st_bad in ("frozen", "delayed"):
+        assert is_clean_rth_live_quote(
+            now_et=now_rth,
+            quote_block={"last": 131.5, "status": st_bad, "price_source": "session", "last_ts": int(now_rth.timestamp()) - 10},
+        ) is False
+    # 数小时前陈旧成交与未来成交时间戳均拒绝
+    assert is_clean_rth_live_quote(
+        now_et=datetime(2026, 12, 11, 15, 50, tzinfo=ET),
+        quote_obj=_Quote(symbol="NVDA", con_id=1, last=131.5, last_ts=int(datetime(2026, 12, 11, 10, 0, tzinfo=ET).timestamp())),
+    ) is False
+    assert is_clean_rth_live_quote(
+        now_et=datetime(2026, 12, 11, 15, 50, tzinfo=ET),
+        quote_obj=_Quote(symbol="NVDA", con_id=1, last=131.5, last_ts=int(datetime(2026, 12, 11, 15, 55, tzinfo=ET).timestamp())),
+    ) is False
+    # 无盘中成交时间戳(last_ts=0)的 Quote 对象在 RTH 时段不得误判为实时成交价
     assert is_clean_rth_live_quote(now_et=now_rth, quote_obj=_Quote(symbol="NVDA", con_id=1, last=131.5, last_ts=0)) is False
     assert is_clean_rth_live_quote(
         now_et=now_rth,
-        quote_obj=_Quote(symbol="NVDA", con_id=1, last=131.5, last_ts=int(now_rth.timestamp())),
+        quote_obj=_Quote(symbol="NVDA", con_id=1, last=131.5, last_ts=int(now_rth.timestamp()) - 15),
     ) is True
 
 
@@ -351,3 +382,180 @@ assert(win.DeskPicksData.PICKS_SCHEMA.presets.some((p) => p.id === "technical"))
 """
     proc = subprocess.run([node, "-e", script, str(static_dir)], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+def test_p1_regressions_early_close_rsi_parity_volume_cache_and_readonly_board(engine, tmp_path):
+    import threading
+    from fastapi.testclient import TestClient
+    from ibkr_engine.ai_tools_core import exec_ai_tool
+    from ibkr_engine.chart_math import spec_for
+    from ibkr_engine.ib.detail_feed import DetailFeed, _Extra, cache_dir_for, market_cache_file
+    from ibkr_engine.models import Position, Quote
+    from ibkr_engine.tech_analysis import (
+        cached_completed_daily_ta,
+        clear_tech_analysis_cache,
+        resolve_bars_at,
+    )
+    from ibkr_engine.web.app import create_app
+
+    # 1) B-F13: 先上涨再 20 根横盘，RSI 必须保持 chart_math.rsi 原值 (100.0)，不篡改为 50
+    up_then_flat = [100.0 + i * 2.0 for i in range(20)] + [138.0] * 25
+    res_uf = evaluate_bars_ta(_make_daily_bars(up_then_flat, spread=0.0))
+    assert res_uf["boll_pb"] is None
+    assert res_uf["rsi14"] == pytest.approx(rsi(up_then_flat, 14)[-1], abs=1e-4)
+    assert res_uf["rsi14"] == 100.0
+
+    # 2) B-F14: 收口突破缺量 (rvol=None) 不得虚标「放量」；缩量 (<1.2) 归入区间震荡
+    sq_closes = [100.0 + (6.0 if i % 2 == 0 else -6.0) for i in range(70)] + [
+        100.0 + (0.2 if i % 2 == 0 else -0.2) for i in range(25)
+    ] + [103.5]
+    brk_no_vol = evaluate_bars_ta(_make_daily_bars(sq_closes, spread=0.002), rvol=None)
+    assert "放量" not in brk_no_vol["regime_zh"]
+    assert brk_no_vol["regime_zh"] == "收口上破"
+    brk_low_vol = evaluate_bars_ta(_make_daily_bars(sq_closes, spread=0.002), rvol=0.7)
+    assert brk_low_vol["regime"] == "range"
+
+    # 3) B-F15: 早收盘日 2026-11-27 (13:00 ET 收盘) 的 14:00 分钟 bar 无论是否标 session='rth' 都必须剔除
+    early_day = "2026-11-27"
+    rth_ok = [
+        {"date": early_day, "time": f"{9 + (30 + i * 10) // 60:02d}:{(30 + i * 10) % 60:02d}", "session": "rth", "open": 100 + i * 0.2, "high": 100.3 + i * 0.2, "low": 99.9 + i * 0.2, "close": 100.2 + i * 0.2, "volume": 1000}
+        for i in range(20)
+    ]
+    post_bad = [
+        {"date": early_day, "time": "14:00", "session": "rth", "open": 50.0, "high": 50.0, "low": 40.0, "close": 41.0, "volume": 10},
+        {"date": early_day, "time": "14:15", "session": "", "open": 41.0, "high": 41.0, "low": 35.0, "close": 36.0, "volume": 10},
+    ]
+    bundle_ec = build_stock_technical_bundle(
+        symbol="NVDA",
+        daily_bars=_make_daily_bars([100.0 + i * 0.5 for i in range(40)]),
+        now_et=datetime(2026, 11, 27, 15, 0, tzinfo=ET),
+        chart_view="10min",
+        chart_bars=rth_ok + post_bad,
+    )
+    assert bundle_ec["active_timeframe"] is not None
+    assert bundle_ec["active_timeframe"]["bar_count"] == 20
+    assert bundle_ec["active_timeframe"]["score"] >= 58
+
+    # 4) B-F7/C-F3: 15:50 ET 抓到的未收盘日 K（仅带 ISO bars_fetched_at）在 16:05 ET 盘后必须被剥离
+    pre_close_iso = datetime(2026, 12, 11, 15, 50, tzinfo=ET).astimezone(timezone.utc).isoformat()
+    bat = resolve_bars_at({"bars_fetched_at": pre_close_iso})
+    assert bat > 1_500_000_000.0
+    raw_bars = _make_daily_bars([100.0 + i for i in range(25)], start=date(2026, 11, 1))
+    raw_bars.append({"date": "2026-12-11", "open": 130, "high": 131, "low": 129, "close": 130, "volume": 100})
+    post_bars, _, _, _ = prepare_daily_bars_for_ta(
+        raw_bars, bars_at=bat, now_et=datetime(2026, 12, 11, 16, 5, tzinfo=ET), price_is_rth_live=False
+    )
+    assert all(b["date"] != "2026-12-11" for b in post_bars)
+
+    # 5) B-F9/B-F10: 历史前序更正（末根不变）必须使缓存失效；并发 clear 与读写零 KeyError
+    clear_tech_analysis_cache()
+    base_b = _make_daily_bars([100.0 + i * 0.5 for i in range(40)])
+    ta1 = cached_completed_daily_ta("HIST", base_b)
+    mutated_b = [dict(x) for x in base_b]
+    for i in range(len(mutated_b) - 1):
+        mutated_b[i]["close"] = 180.0 - i * 1.5
+        mutated_b[i]["high"] = mutated_b[i]["close"] + 1.0
+        mutated_b[i]["low"] = mutated_b[i]["close"] - 1.0
+    ta2 = cached_completed_daily_ta("HIST", mutated_b)
+    assert ta1["score"] != ta2["score"]
+
+    errs: list[Exception] = []
+    def _worker():
+        try:
+            for _ in range(50):
+                cached_completed_daily_ta("CONC", base_b)
+                clear_tech_analysis_cache()
+        except Exception as exc:
+            errs.append(exc)
+    threads = [threading.Thread(target=_worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errs == []
+
+    # 6) B-F1/B-F3/B-F4/C-F2/C-F4: DetailFeed 真实缓存多周期读取 + 零 detail_want + MCP 同源路由
+    engine.start()
+    feed = DetailFeed(tmp_path / "df_cache")
+    wk_bars = _make_daily_bars([100.0 + i * 1.2 for i in range(30)], start=date(2025, 1, 1))
+    day_bars = _make_daily_bars([100.0 + i * 0.6 for i in range(60)], start=date(2026, 6, 1))
+    with feed._lock:
+        st = feed._get("NVDA")
+        st.bars = list(day_bars)
+        st.bars_at = 1_800_000_000.0
+        st.active_view = "5min"
+        st.active_rth = 1
+        wk_spec = spec_for("week")
+        wk_key = wk_spec.key(1)
+        ex = _Extra(wk_key, wk_spec.bar_size, wk_spec.duration, 1, wk_spec.label)
+        ex.bars = list(wk_bars)
+        ex.bars_at = 1_800_000_000.0
+        st.extras[wk_key] = ex
+
+    want_calls: list[tuple] = []
+    orig_want = getattr(engine.broker, "detail_want", None)
+    orig_state = getattr(engine.broker, "detail_state", None)
+    engine.broker.detail_want = lambda *a, **kw: want_calls.append((a, kw))
+    engine.broker.detail_state = lambda sym: feed.state(sym)
+    try:
+        # 非法周期与合法周期均不调用 detail_want，且活动视图保持 5min，week 缓存命中
+        bad_b = exec_ai_tool(engine, None, None, "r1", "stock_decision_board", {"symbol": "NVDA", "chart": "99min"})
+        assert bad_b["ok"] is False
+        assert want_calls == []
+        wk_b = exec_ai_tool(engine, None, None, "r2", "stock_decision_board", {"symbol": "NVDA", "chart": "week"})
+        assert wk_b["analysis"]["technical"]["requested_chart_cached"] is True
+        assert wk_b["analysis"]["technical"]["active_timeframe"]["timeframe"] == "week"
+        assert feed.state("NVDA")["chart_view"] == "5min"
+        assert want_calls == []
+
+        # MCP 走 /api/stock/{sym}?readonly_cache=1&watch=0&board_chart=week 同样不劫持活动周期且命中周线
+        client = TestClient(create_app(engine))
+        resp = client.get("/api/stock/NVDA?readonly_cache=1&watch=0&board_chart=week")
+        assert resp.status_code == 200
+        j = resp.json()
+        assert j["analysis"]["technical"]["requested_chart_cached"] is True
+        assert j["analysis"]["technical"]["active_timeframe"]["timeframe"] == "week"
+        assert want_calls == []
+    finally:
+        if orig_want is not None:
+            engine.broker.detail_want = orig_want
+        if orig_state is not None:
+            engine.broker.detail_state = orig_state
+
+    # 7) B-F16: /api/picks/metrics 单次原子读取 broker.quotes()
+    quote_reads = [0]
+    orig_quotes = engine.broker.quotes
+    def _counting_quotes():
+        quote_reads[0] += 1
+        return [Quote(symbol="NVDA", con_id=1, last=140.0, market_data_type=1, last_ts=0)]
+    engine.broker.quotes = _counting_quotes
+    try:
+        client = TestClient(create_app(engine))
+        r_m = client.get("/api/picks/metrics")
+        assert r_m.status_code == 200
+        assert quote_reads[0] == 1
+    finally:
+        engine.broker.quotes = orig_quotes
+
+    # 8) B-F11/B-F12: picks_screener_rank 不调用 engine.snapshot() 且 preset='all' 包含池外持仓
+    import json
+    cdir = cache_dir_for(engine.cfg.data_dir)
+    cdir.mkdir(parents=True, exist_ok=True)
+    market_cache_file(cdir, "OUTX").write_text(
+        json.dumps({"symbol": "OUTX", "bars_at": 1_800_000_000.0, "bars": day_bars}),
+        encoding="utf-8",
+    )
+    engine.broker._positions = [Position(symbol="OUTX", con_id=777, qty=50, avg_cost=100.0, market_price=135.0)]
+    snap_calls = [0]
+    orig_snap = engine.snapshot
+    def _no_snap(*a, **kw):
+        snap_calls[0] += 1
+        return orig_snap(*a, **kw)
+    engine.snapshot = _no_snap
+    try:
+        r_all = exec_ai_tool(engine, None, None, "r3", "picks_screener_rank", {"scope": "picks", "preset": "all", "sort_by": "tech_score", "limit": 20})
+        assert r_all["ok"] is True
+        assert snap_calls[0] == 0
+        assert any(row["symbol"] == "OUTX" for row in r_all["rows"])
+    finally:
+        engine.snapshot = orig_snap
