@@ -43,7 +43,7 @@ from ibkr_engine.session_bands import extended_last, merge_session_bars, overnig
 from ibkr_engine.stock_dossier import build_stock_analysis, dossiers_path, load_stock_dossiers
 from ibkr_engine.stock_picks import load_stock_picks
 from ibkr_engine.models import _URL_SYMBOL, empty_detail_state, normalize_symbol
-from ibkr_engine.us_session import equity_trade_date, session_status
+from ibkr_engine.us_session import equity_trade_date, rth_close_dt, session_status
 
 log = logging.getLogger("ibkr_engine.stock_detail")
 
@@ -129,26 +129,9 @@ def _num(value: Any) -> float | None:
     return number
 
 
-def _row(
-    label: str,
-    value: Any,
-    *,
-    tag: str = "",
-    note: str = "",
-    href: str = "",
-    kind: str = "text",
-    missing: str = NONE_ZH,
-) -> dict[str, Any]:
+def _row(label: str, value: Any, *, tag: str = "", note: str = "", href: str = "", kind: str = "text", missing: str = NONE_ZH) -> dict[str, Any]:
     text = "" if value is None else str(value).strip()
-    return {
-        "label": label,
-        "value": text or missing,
-        "empty": not text,
-        "tag": tag if text else "",
-        "note": note,
-        "href": href if text else "",
-        "kind": kind,
-    }
+    return {"label": label, "value": text or missing, "empty": not text, "tag": tag if text else "", "note": note, "href": href if text else "", "kind": kind}
 
 
 def _description_body(description: Any, source: Any) -> str:
@@ -229,6 +212,7 @@ def _quote_block(
             "bid": _num(getattr(main_quote, "bid", None)) or None,
             "ask": _num(getattr(main_quote, "ask", None)) or None,
             "close": _num(getattr(main_quote, "close", None)) or None,
+            "last_ts": int(getattr(main_quote, "last_ts", 0) or 0) or None,
         }
         q = {k: v for k, v in q.items() if v}
         if q:
@@ -256,8 +240,9 @@ def _quote_block(
             last = _num(bars[-1].get("close"))
             price_note = f"没有最新成交价（休市或还没开盘），显示最近一根日 K 的收盘价（{bars[-1].get('date')}）"
         else:
-            last = q.get("close") or q.get("bid") or q.get("ask")
-            price_note = "没有最新成交价，显示昨收或买卖价"
+            last = q.get("close")
+            if last is not None:
+                price_note = "没有最新成交价，显示昨收"
     if last is None:
         stock_pos = next((p for p in positions if p.get("sec_type") == "STK" and _num(p.get("market_price"))), None)
         if stock_pos is not None:
@@ -285,7 +270,9 @@ def _quote_block(
     return {
         "status": status,
         "status_zh": status_zh,
+        "stale": (not connected) or bool(price_note and "持仓" not in price_note),
         "last": last,
+        "last_ts": int(q.get("last_ts") or 0) if has_price else None,
         "price_note": price_note,
         "change": change,
         "change_pct": change_pct,
@@ -309,6 +296,7 @@ def _quote_block(
         "ext_session": "" if ext is None else (ext.get("session") or ""),
         "ext_session_zh": "夜盘" if ext is None else (ext.get("session_zh") or "夜盘"),
         "ext_time": "" if ext is None else (ext.get("time") or ""),
+        "ext_date": "" if ext is None else str(ext.get("session_date") or "")[:10],
         # 圆心是昨收。详情流没有 IV 时，用引擎已经订着的行情（generic tick 106）。
         "expected_range": _expected_range(q if has_price else {}, main_quote if connected else None, last),
     }
@@ -321,10 +309,7 @@ def _merge_unified_quote(
     connected: bool,
 ) -> dict[str, Any] | None:
     """将全局统一报价（含逐笔 _on_tape、夜盘流与 _session_marks）合入个股详情报价，消除右栏与图表双轨分裂。"""
-    if not connected:
-        return None
-    fn = getattr(engine, "unified_display_quote", None)
-    if not callable(fn):
+    if not connected or not callable(fn := getattr(engine, "unified_display_quote", None)):
         return None
     try:
         uq = fn(sym)
@@ -332,18 +317,49 @@ def _merge_unified_quote(
         return None
     if not isinstance(uq, dict):
         return None
-    u_last = _num(uq.get("last"))
-    u_label = str(uq.get("label") or "")
-    live_session = u_label in ("盘前", "盘中", "盘后", "夜盘") and not bool(uq.get("stale"))
-    if u_last is not None and u_last > 0 and (live_session or quote.get("last") is None or bool(quote.get("price_note"))):
+    u_last, u_label, u_src, u_day = _num(uq.get("last")), str(uq.get("label") or ""), str(uq.get("price_source") or ""), str(uq.get("price_date") or "")[:10]
+    u_ts, q_ts = int(uq.get("last_ts") or 0), int(quote.get("last_ts") or 0)
+    if u_src == "none" and q_ts > 0:
+        done_rth = str(session_status(_engine_now_et(engine)).get("completed_rth_date") or "")
+        if done_rth and equity_trade_date(datetime.fromtimestamp(q_ts, tz=timezone.utc)).isoformat() < done_rth:
+            quote.update({"last": None, "last_ts": None, "change": None, "change_pct": None, "stale": True, "price_source": "none", "status": "none", "status_zh": "无"})
+            return uq
+    live_session = (
+        u_label in ("盘前", "盘中", "盘后", "夜盘")
+        and u_src not in {"stale_cache", "stale_quote", "none"}
+        and not bool(uq.get("stale"))
+    )
+    bar_beats_stale_rth = False
+    if u_src in {"bar_close", "ib_close"} and u_last is not None and u_last > 0 and len(u_day) == 10:
+        close_dt = None if q_ts <= 0 else rth_close_dt(u_day)
+        bar_beats_stale_rth = (q_ts <= 0) or (close_dt is not None and datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET) < close_dt)
+    can_override = (
+        u_last is not None
+        and u_last > 0
+        and (
+            (live_session and (u_ts >= q_ts or q_ts <= 0))
+            or bar_beats_stale_rth
+            or quote.get("last") is None
+            or bool(quote.get("price_note"))
+        )
+    )
+    if can_override:
         quote["last"] = u_last
-        if live_session:
-            quote["price_note"] = ""
-            if quote.get("status") == "none":
-                quote["status"] = "delayed" if uq.get("delayed") else "live"
-                quote["status_zh"] = "延时" if uq.get("delayed") else "实时"
+        if u_ts > 0 and u_ts > q_ts:
+            quote["last_ts"] = u_ts
+        elif bar_beats_stale_rth and u_ts <= 0:
+            quote.pop("last_ts", None)
+        if u_src:
+            quote["price_source"] = u_src
+        if u_day:
+            quote["price_date"] = u_day
+        if live_session or bar_beats_stale_rth:
+            quote["price_note"], quote["stale"] = "", bool(uq.get("stale", False))
+            quote["status"], quote["status_zh"] = (
+                ("delayed", "延时") if uq.get("delayed") else (("frozen", "实时（休市，显示收盘时最后报价）") if uq.get("frozen") else ("live", "实时"))
+            )
     u_prev = _num(uq.get("prev"))
-    if u_prev is not None and u_prev > 0 and (live_session or not _num(quote.get("prev_close"))):
+    if u_prev is not None and u_prev > 0 and (live_session or bar_beats_stale_rth or not _num(quote.get("prev_close"))):
         quote["prev_close"] = u_prev
     cur_last = _num(quote.get("last"))
     cur_prev = _num(quote.get("prev_close"))
@@ -354,22 +370,27 @@ def _merge_unified_quote(
         val = _num(uq.get(src_k))
         if val is not None and val > 0 and (live_session or quote.get(dst_k) is None):
             quote[dst_k] = val
-    u_high = _num(uq.get("high"))
-    if u_high is not None and u_high > 0:
-        cur_high = _num(quote.get("high"))
-        quote["high"] = u_high if cur_high is None else max(cur_high, u_high)
-    u_low = _num(uq.get("low"))
-    if u_low is not None and u_low > 0:
-        cur_low = _num(quote.get("low"))
-        quote["low"] = u_low if (cur_low is None or cur_low <= 0) else min(cur_low, u_low)
-    u_vol = _num(uq.get("vol"))
-    if u_vol is not None and u_vol > 0:
-        cur_vol = _num(quote.get("volume"))
-        quote["volume"] = u_vol if cur_vol is None else max(cur_vol, u_vol)
-    if uq.get("quote_ts"):
-        quote["quote_ts"] = uq.get("quote_ts")
-    if u_label:
-        quote["display_label"] = u_label
+    for src_k, dst_k, cmp_fn in (("high", "high", max), ("low", "low", min), ("vol", "volume", max)):
+        u_val = _num(uq.get(src_k))
+        if u_val is not None and u_val > 0:
+            cur_val = _num(quote.get(dst_k))
+            quote[dst_k] = u_val if (cur_val is None or (cmp_fn is min and cur_val <= 0)) else cmp_fn(cur_val, u_val)
+    same_price_or_updated = can_override or (
+        u_src not in {"bar_close", "ib_close"}
+        and cur_last is not None
+        and u_last is not None
+        and abs(cur_last - u_last) < 1e-9
+    )
+    if same_price_or_updated:
+        if uq.get("quote_ts"):
+            quote["quote_ts"] = uq.get("quote_ts")
+        if u_label:
+            quote["display_label"] = u_label
+    elif not can_override and q_ts > 0:
+        if u_src in {"bar_close", "ib_close"} and (q_lbl := str(session_status(datetime.fromtimestamp(q_ts, tz=timezone.utc)).get("label") or "")):
+            quote["display_label"] = q_lbl
+        quote.setdefault("price_source", "session")
+        quote.setdefault("price_date", datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET).date().isoformat())
     return uq
 
 
@@ -805,7 +826,7 @@ def build_stock_detail(
     chart = _chart_block(state, connected, view, rth, full=full)
     quote = _quote_block(state, connected, holdings["stocks"], main_quote, bars, _quote_ext_from_chart(chart, state))
     _merge_unified_quote(quote, engine, sym, connected)
-    chart["live_price"] = _num(quote.get("last"))
+    chart["live_price"] = None if quote.get("price_note") else _num(quote.get("last"))
     # 今日 ±1σ 只叠在分时上。其他周期不带这组价格，避免把日 K 的纵轴撑开。
     chart["bands"] = chart_bands(quote.get("expected_range")) if view == "intraday" else None
 
@@ -1135,20 +1156,24 @@ def build_stock_push(
     _merge_unified_quote(quote, engine, sym, connected)
     now_et = _engine_now_et(engine)
     sess = session_status(now_et)
-    quote["session_kind"] = str(sess.get("kind") or "")
-    quote["session_label"] = str(sess.get("label") or "")
+    quote["session_kind"], quote["session_label"] = (kind := str(sess.get("kind") or "")), (sess_lbl := str(sess.get("label") or ""))
     quote["session_extended"] = bool(sess.get("extended") and not sess.get("closed"))
-    chart_block["live_price"] = _num(quote.get("last"))
+    bad_src = bool(quote.get("price_note") or quote.get("stale") or str(quote.get("price_source") or "") in {"stale_cache", "stale_quote", "none"})
+    prior_close_src = str(quote.get("price_source") or "") in {"bar_close", "ib_close", "stale_cache", "stale_quote", "none"}
+    unpaired_raw = bool((state.get("quote") or {}).get("_unpaired") and str(quote.get("price_source") or "") not in {"session", "verified_last"})
+    trade_day, q_ts, q_day, q_lbl = str(sess.get("trade_date") or ""), int(quote.get("last_ts") or 0), str(quote.get("price_date") or "")[:10], str(quote.get("display_label") or quote.get("label") or "")
+    q_sess = session_status(datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET)) if q_ts > 0 else None
+    same_sess = (not bad_src and not prior_close_src and not unpaired_raw) and ((str(q_sess.get("trade_date") or "") == trade_day and (str(q_sess.get("kind") or "") == kind or (view == "day" and str(q_sess.get("kind") or "") == "rth"))) if q_sess else ((not q_day or q_day == trade_day) and (not q_lbl or q_lbl == sess_lbl)))
+    chart_block["live_price"] = _num(quote.get("last")) if same_sess else None
+    if quote.get("quote_ts") is not None:
+        chart_block["quote_ts"] = quote.get("quote_ts")
     if view == "intraday":
         chart_block["bands"] = chart_bands(quote.get("expected_range"))
-    live_px = quote.get("last")
-    if live_px is None and rth == 0 and quote["session_extended"]:
-        ext_px = _num(quote.get("ext_last"))
-        bars_now = chart_block.get("bars") or []
-        if ext_px and bars_now:
-            last_sd = str(bars_now[-1].get("session_date") or bars_now[-1].get("date") or "")[:10]
-            if last_sd == str(sess.get("trade_date") or ""):
-                live_px = ext_px
+    live_px = quote.get("last") if same_sess else None
+    if live_px is None and rth == 0 and quote["session_extended"] and str(quote.get("ext_session") or "") == kind:
+        ext_px, ext_day, bars_now = _num(quote.get("ext_last")), str(quote.get("ext_date") or "")[:10], chart_block.get("bars") or []
+        if ext_px and bars_now and (not ext_day or ext_day == trade_day) and (not q_day or q_day == trade_day) and str(bars_now[-1].get("session_date") or bars_now[-1].get("date") or "")[:10] == trade_day and str(bars_now[-1].get("session") or "") == kind:
+            live_px = ext_px
     if view in _MIN_VIEW_STEP or view == "day":
         live = live_chart_bar(
             chart_block.get("bars") or [],

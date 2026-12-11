@@ -15,43 +15,119 @@
   var activeModal = null;
   var sharedQuotes = {};
   var sharedMetrics = {};
+  var lastTradeDate = "";
+  var quoteViewGen = 1;
+  var clearedQuoteTs = {};
 
   function normSym(sym) {
     return String(sym == null ? "" : sym).trim().toUpperCase().replace(/ /g, ".");
   }
 
-  var NULLABLE_QUOTE_KEYS = { last: 1, chg: 1, pct: 1, label: 1, pre: 1, post: 1, night: 1, rth: 1, pre_chg: 1, pre_pct: 1, post_chg: 1, post_pct: 1, night_chg: 1, night_pct: 1, pre_label: 1, post_label: 1, night_label: 1, rth_label: 1, bid: 1, ask: 1, bid_size: 1, ask_size: 1, stale: 1, delayed: 1 };
+  function keySet(words) {
+    var out = {};
+    words.split(" ").forEach(function (k) { if (k) out[k] = 1; });
+    return out;
+  }
 
+  var NULLABLE_QUOTE_KEYS = keySet(
+    "last chg pct label prev open high low vol amt iv last_ts price_date price_source frozen " +
+    "pre post night rth pre_chg pre_pct post_chg post_pct night_chg night_pct " +
+    "pre_label post_label night_label rth_label bid ask bid_size ask_size stale delayed"
+  );
+  var CHG_KEYS = "last pct chg vol amt open high low prev label pre post night stale delayed iv last_ts price_source price_date frozen".split(" ");
+  var BBO_KEYS = "bid ask bid_size ask_size".split(" ");
+
+  function qTs(r) { return [Number((r && r.quote_ts) || 0), Number((r && r.last_ts) || 0)]; }
+  function isOlderQuote(cand, cur) {
+    if (!cur || !cand) return false;
+    var c = qTs(cand), u = qTs(cur);
+    return (u[0] > 0 && c[0] > 0 && c[0] < u[0]) || ((c[0] === u[0] || !u[0] || !c[0]) && u[1] > 0 && c[1] > 0 && c[1] < u[1]);
+  }
+  function isNewerQuote(cand, cur) {
+    if (!cur) return true;
+    if (!cand) return false;
+    var c = qTs(cand), u = qTs(cur);
+    return c[0] > u[0] || (c[0] === u[0] && c[1] > u[1]);
+  }
+  function pickPrev(sym, mirrorMap) {
+    var sq = sharedQuotes[sym] || null, m = (mirrorMap && mirrorMap[sym]) || null;
+    if (!m) return sq;
+    if (!sq || isNewerQuote(m, sq)) return m;
+    return isOlderQuote(sq, m) ? m : Object.assign({}, m, sq);
+  }
+  function mergeRow(cur, incoming, cand) {
+    if (cur && cur === incoming) return incoming;
+    var base = cur ? Object.assign({}, cur) : {};
+    var keepDepth = !!(cur && !isNewerQuote(cand || incoming, cur) && !incoming.stale);
+    if (cand && (Object.prototype.hasOwnProperty.call(incoming, "price_source") || Object.prototype.hasOwnProperty.call(incoming, "last")) && !Object.prototype.hasOwnProperty.call(incoming, "stale")) base.stale = false;
+    Object.keys(incoming).forEach(function (k) {
+      if (keepDepth && (k === "bid_size" || k === "ask_size") && incoming[k] == null && cur[k] != null) return;
+      if (!cand || NULLABLE_QUOTE_KEYS[k] || (incoming[k] != null && incoming[k] !== "")) base[k] = incoming[k];
+    });
+    return base;
+  }
+  function syncMirror(mirrorMap, changedMap, purgeKeepMap) {
+    if (!mirrorMap) return;
+    if (purgeKeepMap) Object.keys(mirrorMap).forEach(function (k) { if (!purgeKeepMap[k] && !sharedQuotes[k]) delete mirrorMap[k]; });
+    Object.keys(sharedQuotes).forEach(function (k) {
+      var cur = mirrorMap[k], sq = sharedQuotes[k];
+      if (!cur) { mirrorMap[k] = sq; return; }
+      if (!isOlderQuote(sq, cur) && ((changedMap && changedMap[k]) || isNewerQuote(sq, cur)) && cur !== sq) mirrorMap[k] = mergeRow(cur, sq);
+    });
+  }
+  function bumpViewGen() { return ++quoteViewGen; }
+  function getViewGen() { return quoteViewGen; }
+  function clearQuotes(keepSymbols, mirrorMap) {
+    var keep = {};
+    (keepSymbols || []).forEach(function (s) { var u = normSym(s); if (u) keep[u] = 1; });
+    [sharedQuotes, mirrorMap].forEach(function (map) {
+      if (!map) return;
+      Object.keys(map).forEach(function (k) {
+        if (keep[k]) return;
+        var ts = Number((map[k] && map[k].quote_ts) || 0);
+        if (ts > 0 && ts > (clearedQuoteTs[k] || 0)) clearedQuoteTs[k] = ts;
+        delete map[k];
+      });
+    });
+  }
+  function anyFieldDiff(prev, row, keys) {
+    if (!prev) return true;
+    for (var i = 0; i < keys.length; i += 1) if (prev[keys[i]] !== row[keys[i]]) return true;
+    return false;
+  }
   function ingestQuotes(bodyOrRows, mirrorMap, precomputed) {
-    if (precomputed && precomputed._dtBatch) {
-      if (mirrorMap) Object.keys(sharedQuotes).forEach(function (k) { mirrorMap[k] = sharedQuotes[k]; });
-      return precomputed;
-    }
+    if (precomputed && precomputed._dtBatch) { syncMirror(mirrorMap, precomputed.changedSymbols, precomputed.purgeKeep); return precomputed; }
     var rowsList = Array.isArray(bodyOrRows) ? bodyOrRows : (bodyOrRows && Array.isArray(bodyOrRows.rows) ? bodyOrRows.rows : []);
     var indicesList = !Array.isArray(bodyOrRows) && bodyOrRows && Array.isArray(bodyOrRows.indices) ? bodyOrRows.indices : [];
     var batchTs = (!Array.isArray(bodyOrRows) && bodyOrRows && Number(bodyOrRows.quote_ts) > 0) ? Number(bodyOrRows.quote_ts) : 0;
-    var flashes = [], anyChanged = false, bboChanged = false, changedSymbols = {};
+    var batchDay = (!Array.isArray(bodyOrRows) && bodyOrRows && bodyOrRows.session && bodyOrRows.session.trade_date) ? String(bodyOrRows.session.trade_date).slice(0, 10) : "";
+    if (batchDay && lastTradeDate && batchDay < lastTradeDate) {
+      syncMirror(mirrorMap);
+      return { flashes: [], anyChanged: false, bboChanged: false, changedSymbols: {}, quotes: sharedQuotes, staleBatch: true, _dtBatch: true };
+    }
+    var flashes = [], anyChanged = false, bboChanged = false, changedSymbols = {}, purgeKeep = null;
+    if (batchDay && lastTradeDate && batchDay > lastTradeDate) {
+      purgeKeep = {};
+      rowsList.concat(indicesList).forEach(function (r) { var u = r && normSym(r.symbol); if (u) purgeKeep[u] = 1; });
+      Object.keys(sharedQuotes).forEach(function (k) { if (!purgeKeep[k]) { delete sharedQuotes[k]; anyChanged = true; changedSymbols[k] = true; } });
+    }
+    if (batchDay && (!lastTradeDate || batchDay > lastTradeDate)) lastTradeDate = batchDay;
     rowsList.forEach(function (row) {
       if (!row || !row.symbol) return;
       var sym = normSym(row.symbol);
       if (!sym) return;
-      var prev = sharedQuotes[sym] || (mirrorMap && mirrorMap[sym]) || null;
-      var rowTs = Number(row.quote_ts || batchTs || 0), prevTs = prev && Number(prev.quote_ts) > 0 ? Number(prev.quote_ts) : 0;
-      if (prev && prevTs > 0 && rowTs > 0 && rowTs < prevTs) { if (mirrorMap && !mirrorMap[sym]) mirrorMap[sym] = prev; return; }
-      var rowChanged = !prev ||
-        prev.last !== row.last || prev.pct !== row.pct || prev.chg !== row.chg ||
-        prev.vol !== row.vol || prev.amt !== row.amt || prev.open !== row.open ||
-        prev.high !== row.high || prev.low !== row.low || prev.prev !== row.prev ||
-        prev.label !== row.label || prev.pre !== row.pre || prev.post !== row.post ||
-        prev.night !== row.night || prev.stale !== row.stale || prev.delayed !== row.delayed ||
-        prev.iv !== row.iv;
-      var rowBboChanged = !prev || prev.bid !== row.bid || prev.ask !== row.ask || prev.bid_size !== row.bid_size || prev.ask_size !== row.ask_size;
+      var prev = pickPrev(sym, mirrorMap), rowTs = Number(row.quote_ts || batchTs || 0);
+      var floorTs = clearedQuoteTs[sym] || 0;
+      if (floorTs > 0 && rowTs > 0 && rowTs < floorTs) return;
+      var rowCand = { quote_ts: rowTs, last_ts: Number(row.last_ts || 0), stale: row.stale };
+      if (prev && isOlderQuote(rowCand, prev)) { if (mirrorMap && !mirrorMap[sym]) mirrorMap[sym] = prev; return; }
+      if (floorTs > 0 && rowTs >= floorTs) delete clearedQuoteTs[sym];
+      var rowChanged = anyFieldDiff(prev, row, CHG_KEYS), rowBboChanged = anyFieldDiff(prev, row, BBO_KEYS);
       if (rowChanged) anyChanged = true;
       if (rowBboChanged) bboChanged = true;
       if (rowChanged || rowBboChanged) changedSymbols[sym] = true;
       if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
-      var merged = prev ? Object.assign({}, prev) : {};
-      Object.keys(row).forEach(function (k) { if (NULLABLE_QUOTE_KEYS[k] || (row[k] != null && row[k] !== "")) merged[k] = row[k]; });
+      var merged = mergeRow(prev, row, rowCand);
       if (rowTs > 0) merged.quote_ts = rowTs;
       merged.symbol = sym;
       sharedQuotes[sym] = merged;
@@ -61,18 +137,17 @@
       if (!row || !row.symbol) return;
       var sym = normSym(row.symbol);
       if (!sym) return;
-      var prevIdx = sharedQuotes[sym], idxTs = Number(row.quote_ts || batchTs || 0), prevIdxTs = prevIdx && Number(prevIdx.quote_ts) > 0 ? Number(prevIdx.quote_ts) : 0;
-      if (prevIdx && prevIdxTs > 0 && idxTs > 0 && idxTs < prevIdxTs) return;
+      var prevIdx = pickPrev(sym, mirrorMap), idxTs = Number(row.quote_ts || batchTs || 0);
+      var floorIdx = clearedQuoteTs[sym] || 0;
+      if (floorIdx > 0 && idxTs > 0 && idxTs < floorIdx) return;
+      if (prevIdx && isOlderQuote({ quote_ts: idxTs, last_ts: Number(row.last_ts || 0) }, prevIdx)) return;
+      if (floorIdx > 0 && idxTs >= floorIdx) delete clearedQuoteTs[sym];
       var idxRow = idxTs > 0 ? Object.assign({}, row, { quote_ts: idxTs }) : row;
       sharedQuotes[sym] = idxRow;
       if (mirrorMap) mirrorMap[sym] = idxRow;
     });
-    if (mirrorMap) {
-      Object.keys(sharedQuotes).forEach(function (k) {
-        if (!mirrorMap[k]) mirrorMap[k] = sharedQuotes[k];
-      });
-    }
-    return { flashes: flashes, anyChanged: anyChanged, bboChanged: bboChanged, changedSymbols: changedSymbols, quotes: sharedQuotes, _dtBatch: true };
+    syncMirror(mirrorMap, changedSymbols, purgeKeep);
+    return { flashes: flashes, anyChanged: anyChanged, bboChanged: bboChanged, changedSymbols: changedSymbols, purgeKeep: purgeKeep, quotes: sharedQuotes, _dtBatch: true };
   }
 
   function getQuote(sym) {
@@ -578,7 +653,7 @@
 
   function cellPriceTone(q) {
     q = q || {};
-    if (q.stale) return "dly";
+    if (q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.frozen) return "dly";
     var tone = cellClsOf(q.pct);
     if (q.delayed) tone = (tone + " dly").trim();
     return tone;
@@ -619,9 +694,30 @@
     return String(Math.round(n));
   }
 
+  function formatClockTz(tsSec, tz) {
+    try {
+      return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(Number(tsSec) * 1000));
+    } catch (err) { return ""; }
+  }
+
+  function quotePriceTip(q) {
+    if (!q || q.last == null || q.last === "" || isNaN(Number(q.last))) return "待获取实时报价";
+    var src = String(q.price_source || ""), dt = String(q.price_date || "");
+    if (src === "stale_cache") return "离线日 K 缓存" + (dt ? " · " + dt : "") + "（断线）";
+    if (src === "stale_quote") return "断线前收盘报价" + (dt ? " · " + dt : "");
+    if (src === "bar_close" || src === "ib_close" || q.label === "收盘") return "官方收盘" + (dt ? " · " + dt : "") + (q.frozen ? "（冻结）" : "");
+    var ts = Number(q.last_ts || 0);
+    if (ts > 0) {
+      var et = formatClockTz(ts, "America/New_York"), hkt = formatClockTz(ts, "Asia/Hong_Kong");
+      return [(q.label ? q.label + "成交" : "成交") + (q.delayed ? "（延时）" : ""), dt, (et && hkt ? "美东 " + et + " / 香港 " + hkt : "")].filter(Boolean).join(" · ");
+    }
+    return (q.label || "报价") + (q.delayed ? "（延时）" : (q.frozen ? "（冻结）" : ""));
+  }
+
   function cellFmtPriceWithSession(q, fallbackPx) {
     if (q && q.last != null && q.last !== "" && !isNaN(Number(q.last))) {
-      var tag = !q.stale && q.label && q.label !== "盘中" ? " " + q.label : "";
+      var showTag = (!q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.price_source === "bar_close") && q.label && q.label !== "盘中";
+      var tag = showTag ? " " + q.label : "";
       return cellFmtNum(q.last, 2) + tag;
     }
     if (fallbackPx != null && fallbackPx !== "" && isFinite(Number(fallbackPx))) {
@@ -706,35 +802,20 @@
 
   function tradeActionsHtml(mode, opts) {
     opts = opts || {};
-    if (mode === "positions") {
-      var row = opts.row;
-      if (!row || row.is_total) return "";
-      var pSym = esc(normSym(opts.symbol || (row && row.symbol)));
-      if (!pSym) return "";
-      var pStar = !!opts.followed;
-      var pStarBtn = '<button type="button" class="row-star' + (pStar ? " on" : "") + '" data-bstar="' + pSym +
-        '" title="' + (pStar ? "取消关注" : "加入关注") + '" aria-label="' + (pStar ? "取消关注" : "加入关注") + '">' + (pStar ? "★" : "☆") + "</button>";
-      var pMvKey = esc(opts.moveKey || "");
-      var pMvBtns = (opts.showMove !== false && pMvKey)
-        ? '<span class="picks-mv">' +
-          '<button type="button" class="row-mv" data-pos-move="-1" data-pos-mv="' + pMvKey + '" title="上移">↑</button>' +
-          '<button type="button" class="row-mv" data-pos-move="1" data-pos-mv="' + pMvKey + '" title="下移">↓</button>' +
-          "</span>"
-        : "";
-      return '<span class="pos-acts">' + pStarBtn + pMvBtns + "</span>";
-    }
-    var rawSym = String(opts.symbol == null ? "" : opts.symbol).trim();
-    var rawAttr = esc(rawSym);
+    var isPos = mode === "positions";
+    if (isPos && (!opts.row || opts.row.is_total)) return "";
+    var rawSym = String(isPos ? (opts.symbol || (opts.row && opts.row.symbol)) : (opts.symbol == null ? "" : opts.symbol)).trim();
     var sym = esc(normSym(rawSym));
-    var isStar = !!opts.followed;
-    var starBtn = '<button type="button" class="row-star' + (isStar ? " on" : "") + '" data-follow-toggle="' + rawAttr +
-      '" title="' + (isStar ? "取消关注" : "加入关注") + '" aria-label="' + (isStar ? "取消关注" : "加入关注") + '">' + (isStar ? "★" : "☆") + "</button>";
-    var mvBtns = opts.showMove
-      ? '<span class="picks-mv">' +
-        '<button type="button" class="row-mv" data-follow-move="-1" data-mv-sym="' + sym + '" title="上移">↑</button>' +
-        '<button type="button" class="row-mv" data-follow-move="1" data-mv-sym="' + sym + '" title="下移">↓</button>' +
-        "</span>"
-      : "";
+    if (isPos && !sym) return "";
+    var isStar = !!opts.followed, starTitle = isStar ? "取消关注" : "加入关注";
+    var starAttr = isPos ? ('data-bstar="' + sym + '"') : ('data-follow-toggle="' + esc(rawSym) + '"');
+    var starBtn = '<button type="button" class="row-star' + (isStar ? " on" : "") + '" ' + starAttr +
+      ' title="' + starTitle + '" aria-label="' + starTitle + '">' + (isStar ? "★" : "☆") + "</button>";
+    var mvKey = isPos ? esc(opts.moveKey || "") : sym;
+    var showMove = isPos ? (opts.showMove !== false && !!mvKey) : !!opts.showMove;
+    var mvUpAttr = isPos ? ('data-pos-move="-1" data-pos-mv="' + mvKey + '"') : ('data-follow-move="-1" data-mv-sym="' + sym + '"');
+    var mvDnAttr = isPos ? ('data-pos-move="1" data-pos-mv="' + mvKey + '"') : ('data-follow-move="1" data-mv-sym="' + sym + '"');
+    var mvBtns = showMove ? ('<span class="picks-mv"><button type="button" class="row-mv" ' + mvUpAttr + ' title="上移">↑</button><button type="button" class="row-mv" ' + mvDnAttr + ' title="下移">↓</button></span>') : "";
     return '<span class="pos-acts">' + starBtn + mvBtns + "</span>";
   }
 
@@ -746,6 +827,7 @@
     fmtChg: cellFmtChg,
     fmtVol: cellFmtVol,
     fmtPriceWithSession: cellFmtPriceWithSession,
+    quotePriceTip: quotePriceTip,
     derived: cellDerived,
     sharedMarketCell: sharedMarketCell,
     tradeActionsHtml: tradeActionsHtml,
@@ -845,6 +927,31 @@
     var barW = Math.max(0, Math.min(100, Math.abs(pctVal)));
     var text = (pctVal > 0 ? "+" : (pctVal < 0 ? "-" : "")) + Math.abs(pctVal).toFixed(2) + "%";
     return '<div class="wt-cell"><span class="wt-bar" style="width:' + barW.toFixed(1) + '%"></span><span class="wt-tx num">' + esc(text) + "</span></div>";
+  }
+
+  function listenPointerDrag(onMove, onEnd) {
+    function move(ev) { onMove(ev); }
+    function end(ev) {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      onEnd(ev);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+
+  function groupBucketHtml(list, headFn, rowFn) {
+    var groups = [], byGrp = {};
+    list.forEach(function (c) {
+      var g = c.group || "常规";
+      if (!byGrp[g]) { byGrp[g] = []; groups.push(g); }
+      byGrp[g].push(c);
+    });
+    return groups.map(function (g) {
+      return '<div class="dt-grp">' + headFn(g) + byGrp[g].map(rowFn).join("") + "</div>";
+    }).join("");
   }
 
   function modalSwitchesFor(pageId, schema) {
@@ -1019,64 +1126,28 @@
       var html = "";
       if (q) {
         var filtered = allOrdered.filter(function (c) {
-          return String(c.t || "").toLowerCase().indexOf(q) >= 0
-            || String(c.k || "").toLowerCase().indexOf(q) >= 0
-            || String(c.group || "").toLowerCase().indexOf(q) >= 0;
+          return String(c.t || "").toLowerCase().indexOf(q) >= 0 || String(c.k || "").toLowerCase().indexOf(q) >= 0 || String(c.group || "").toLowerCase().indexOf(q) >= 0;
         });
-        if (!filtered.length) {
-          html = '<div class="dt-empty">未找到匹配「' + esc(stateObj.query) + "」的列</div>";
-        } else {
-          var fGroups = [];
-          var fByGrp = {};
-          filtered.forEach(function (c) {
-            var g = c.group || "常规";
-            if (!fByGrp[g]) { fByGrp[g] = []; fGroups.push(g); }
-            fByGrp[g].push(c);
-          });
-          fGroups.forEach(function (g) {
-            html += '<div class="dt-grp"><div class="dt-gt">' + esc(g) + "</div>"
-              + fByGrp[g].map(function (c) {
-                var locked = !!(c.pin || c.stk);
-                return rowMarkup(c, { checked: locked || !hiddenMap[c.k], movable: false, draggable: false, showGroup: false });
-              }).join("")
-              + "</div>";
-          });
-        }
+        html = !filtered.length ? ('<div class="dt-empty">未找到匹配「' + esc(stateObj.query) + "」的列</div>") : groupBucketHtml(filtered, function (g) {
+          return '<div class="dt-gt">' + esc(g) + "</div>";
+        }, function (c) {
+          var locked = !!(c.pin || c.stk);
+          return rowMarkup(c, { checked: locked || !hiddenMap[c.k], movable: false, draggable: false, showGroup: false });
+        });
       } else {
         var movableVis = visList.filter(function (c) { return !(c.pin || c.stk); });
-        html += '<div class="dt-sec">'
-          + '<div class="dt-sec-h"><span>已显示列（' + visList.length + '）</span><span class="dt-sec-sub">可跨组拖拽或 ↑↓ 调序</span></div>'
+        html += '<div class="dt-sec"><div class="dt-sec-h"><span>已显示列（' + visList.length + '）</span><span class="dt-sec-sub">可跨组拖拽或 ↑↓ 调序</span></div>'
           + visList.map(function (c) {
-            var locked = !!(c.pin || c.stk);
-            var mIdx = locked ? -1 : movableVis.indexOf(c);
-            return rowMarkup(c, {
-              checked: true,
-              movable: !locked,
-              draggable: !locked,
-              showGroup: true,
-              upDis: mIdx <= 0,
-              dnDis: mIdx < 0 || mIdx >= movableVis.length - 1,
-            });
-          }).join("")
-          + "</div>";
-
+            var locked = !!(c.pin || c.stk), mIdx = locked ? -1 : movableVis.indexOf(c);
+            return rowMarkup(c, { checked: true, movable: !locked, draggable: !locked, showGroup: true, upDis: mIdx <= 0, dnDis: mIdx < 0 || mIdx >= movableVis.length - 1 });
+          }).join("") + "</div>";
         if (hidList.length) {
-          var hGroups = [];
-          var hByGrp = {};
-          hidList.forEach(function (c) {
-            var g = c.group || "常规";
-            if (!hByGrp[g]) { hByGrp[g] = []; hGroups.push(g); }
-            hByGrp[g].push(c);
-          });
-          html += '<div class="dt-sec"><div class="dt-sec-h"><span>可添加列（' + hidList.length + '）</span><span class="dt-sec-sub">勾选加入表格</span></div>';
-          hGroups.forEach(function (g) {
-            html += '<div class="dt-grp"><div class="dt-gt"><span>' + esc(g) + '</span><button type="button" class="dt-grp-btn" data-dt-grp-show="' + esc(g) + '">全显</button></div>'
-              + hByGrp[g].map(function (c) {
-                return rowMarkup(c, { checked: false, movable: false, draggable: false, showGroup: false });
-              }).join("")
-              + "</div>";
-          });
-          html += "</div>";
+          html += '<div class="dt-sec"><div class="dt-sec-h"><span>可添加列（' + hidList.length + '）</span><span class="dt-sec-sub">勾选加入表格</span></div>'
+            + groupBucketHtml(hidList, function (g) {
+              return '<div class="dt-gt"><span>' + esc(g) + '</span><button type="button" class="dt-grp-btn" data-dt-grp-show="' + esc(g) + '">全显</button></div>';
+            }, function (c) {
+              return rowMarkup(c, { checked: false, movable: false, draggable: false, showGroup: false });
+            }) + "</div>";
         }
       }
 
@@ -1124,28 +1195,17 @@
         if (overRow && overRow.classList) overRow.classList.remove("is-over");
         overRow = null;
       }
-      function rmove(moveEv) {
+      listenPointerDrag(function (moveEv) {
         var hit = document.elementFromPoint ? document.elementFromPoint(moveEv.clientX, moveEv.clientY) : null;
         var cand = hit && hit.closest ? hit.closest("#desk-col-modal [data-dt-row]") : null;
         if (!cand || cand === srcRow || cand.classList.contains("is-lock")) { clearOver(); return; }
-        if (cand !== overRow) {
-          clearOver();
-          overRow = cand;
-          if (overRow.classList) overRow.classList.add("is-over");
-        }
-      }
-      function rup() {
-        window.removeEventListener("pointermove", rmove);
-        window.removeEventListener("pointerup", rup);
-        window.removeEventListener("pointercancel", rup);
+        if (cand !== overRow) { clearOver(); overRow = cand; if (overRow.classList) overRow.classList.add("is-over"); }
+      }, function () {
         if (srcRow && srcRow.classList) srcRow.classList.remove("is-dragging");
         var toKey = overRow ? overRow.getAttribute("data-dt-row") : "";
         clearOver();
         if (toKey && toKey !== fromKey) applyColMove(fromKey, toKey);
-      }
-      window.addEventListener("pointermove", rmove);
-      window.addEventListener("pointerup", rup);
-      window.addEventListener("pointercancel", rup);
+      });
     };
 
     modal.oninput = function (ev) {
@@ -1242,19 +1302,9 @@
         td.style.minWidth = widthPx + "px";
       });
     }
-    var ths = theadEl.querySelectorAll("th[data-k]");
     var total = 0;
-    var stickyLefts = {};
-    ths.forEach(function (item) {
-      var k = item.getAttribute("data-k");
-      var w = item.getBoundingClientRect ? item.getBoundingClientRect().width : (parseFloat(item.style.width) || 100);
-      total += w;
-      if (item.classList.contains("stk")) {
-        stickyLefts[k] = Math.round(Object.keys(stickyLefts).reduce(function (s, sk) {
-          var sth = theadEl.querySelector('th[data-k="' + sk + '"]');
-          return s + (sth && sth.getBoundingClientRect ? sth.getBoundingClientRect().width : (parseFloat(sth && sth.style.width) || 100));
-        }, 0));
-      }
+    theadEl.querySelectorAll("th[data-k]").forEach(function (item) {
+      total += item.getBoundingClientRect ? item.getBoundingClientRect().width : (parseFloat(item.style.width) || 100);
     });
     if (total > 0 && table.style) table.style.width = Math.round(total) + "px";
     var acc = 0;
@@ -1288,28 +1338,17 @@
         var rkey = rth.getAttribute("data-k");
         var startX = event.clientX;
         var startW = rth.getBoundingClientRect ? rth.getBoundingClientRect().width : (parseFloat(rth.style.width) || 100);
-        function rmove(ev) {
+        listenPointerDrag(function (ev) {
           var w = Math.max(44, Math.min(520, Math.round(startW + (ev.clientX - startX))));
-          rth.style.width = w + "px";
-          rth.style.minWidth = w + "px";
+          rth.style.width = w + "px"; rth.style.minWidth = w + "px";
           syncBodyColumnWidth(theadEl, rkey, w);
-        }
-        function rup(ev) {
-          window.removeEventListener("pointermove", rmove);
-          window.removeEventListener("pointerup", rup);
-          window.removeEventListener("pointercancel", rup);
+        }, function (ev) {
           var w = Math.max(44, Math.min(520, Math.round(startW + (ev.clientX - startX))));
-          var st = getState(pageId, schema);
-          var widths = Object.assign({}, st.widths);
-          widths[rkey] = w;
-          suppressClick = true;
-          setTimeout(function () { suppressClick = false; }, 60);
+          var st = getState(pageId, schema), widths = Object.assign({}, st.widths);
+          widths[rkey] = w; suppressClick = true; setTimeout(function () { suppressClick = false; }, 60);
           var next = setState(pageId, { widths: widths }, schema);
           if (opts.onChange) opts.onChange(next);
-        }
-        window.addEventListener("pointermove", rmove);
-        window.addEventListener("pointerup", rup);
-        window.addEventListener("pointercancel", rup);
+        });
         return;
       }
 
@@ -1321,11 +1360,8 @@
         if (drag.over && drag.over.classList) drag.over.classList.remove("dt-th-drop-l", "dt-th-drop-r");
         drag.over = null;
       }
-      function dmove(ev) {
-        if (!drag.on && Math.abs(ev.clientX - drag.x) > 6) {
-          drag.on = true;
-          if (th.classList) th.classList.add("dt-th-drag");
-        }
+      listenPointerDrag(function (ev) {
+        if (!drag.on && Math.abs(ev.clientX - drag.x) > 6) { drag.on = true; if (th.classList) th.classList.add("dt-th-drag"); }
         if (!drag.on || !document.elementFromPoint) return;
         var hit = document.elementFromPoint(ev.clientX, ev.clientY);
         var cand = hit && hit.closest ? hit.closest("th[data-k]") : null;
@@ -1333,16 +1369,10 @@
         var rect = cand.getBoundingClientRect ? cand.getBoundingClientRect() : null;
         var side = rect && ev.clientX > rect.left + rect.width / 2 ? "r" : "l";
         if (cand !== drag.over || side !== drag.side) {
-          clearDrop();
-          drag.over = cand;
-          drag.side = side;
+          clearDrop(); drag.over = cand; drag.side = side;
           if (cand.classList) cand.classList.add(side === "r" ? "dt-th-drop-r" : "dt-th-drop-l");
         }
-      }
-      function dup(ev) {
-        window.removeEventListener("pointermove", dmove);
-        window.removeEventListener("pointerup", dup);
-        window.removeEventListener("pointercancel", dup);
+      }, function (ev) {
         if (th.classList) th.classList.remove("dt-th-drag");
         clearDrop();
         if (!drag.on) return;
@@ -1353,18 +1383,13 @@
         if (!toKey || toKey === drag.k) return;
         var st = getState(pageId, schema);
         var ord = orderedColumns(schema.columns || [], st).map(function (c) { return c.k; });
-        var from = ord.indexOf(drag.k);
-        var to = ord.indexOf(toKey);
+        var from = ord.indexOf(drag.k), to = ord.indexOf(toKey);
         if (from < 0 || to < 0 || from === to) return;
         ord.splice(to, 0, ord.splice(from, 1)[0]);
-        suppressClick = true;
-        setTimeout(function () { suppressClick = false; }, 60);
+        suppressClick = true; setTimeout(function () { suppressClick = false; }, 60);
         var next = setState(pageId, { order: ord, preset: "custom" }, schema);
         if (opts.onChange) opts.onChange(next);
-      }
-      window.addEventListener("pointermove", dmove);
-      window.addEventListener("pointerup", dup);
-      window.addEventListener("pointercancel", dup);
+      });
     });
 
     theadEl.addEventListener("click", function (event) {
@@ -1421,35 +1446,16 @@
   }
 
   window.DeskTable = {
-    register: register,
-    getState: getState,
-    setState: setState,
-    resetState: resetState,
-    applyPreset: applyPreset,
-    subscribe: subscribe,
-    orderedColumns: orderedColumns,
-    visibleColumns: visibleColumns,
-    nextSortState: nextSortState,
-    sortIndicator: sortIndicator,
-    ariaSort: ariaSort,
-    colWidth: colWidth,
-    renderHeaderHtml: renderHeaderHtml,
-    renderBodyHtml: renderBodyHtml,
-    flashPriceCell: flashPriceCell,
-    ingestQuotes: ingestQuotes,
-    getQuote: getQuote,
-    getQuotes: getQuotes,
-    ingestMetrics: ingestMetrics,
-    getMetric: getMetric,
-    getMetrics: getMetrics,
-    cells: CELLS_API,
-    sortRows: sortRows,
-    fmtQty: fmtQty,
-    fmtMoney: fmtMoney,
-    fmtWeightBar: fmtWeightBar,
-    openConfigModal: openConfigModal,
-    closeConfigModal: closeConfigModal,
-    bindHeaderInteractions: bindHeaderInteractions,
-    exportCsv: exportCsv,
+    register: register, getState: getState, setState: setState, resetState: resetState,
+    applyPreset: applyPreset, subscribe: subscribe, orderedColumns: orderedColumns,
+    visibleColumns: visibleColumns, nextSortState: nextSortState, sortIndicator: sortIndicator,
+    ariaSort: ariaSort, colWidth: colWidth, renderHeaderHtml: renderHeaderHtml,
+    renderBodyHtml: renderBodyHtml, flashPriceCell: flashPriceCell, ingestQuotes: ingestQuotes,
+    clearQuotes: clearQuotes, bumpViewGen: bumpViewGen, getViewGen: getViewGen,
+    getQuote: getQuote, getQuotes: getQuotes, ingestMetrics: ingestMetrics,
+    getMetric: getMetric, getMetrics: getMetrics, cells: CELLS_API, sortRows: sortRows,
+    fmtQty: fmtQty, fmtMoney: fmtMoney, fmtWeightBar: fmtWeightBar,
+    openConfigModal: openConfigModal, closeConfigModal: closeConfigModal,
+    bindHeaderInteractions: bindHeaderInteractions, exportCsv: exportCsv,
   };
 })();

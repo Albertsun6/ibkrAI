@@ -789,3 +789,23 @@ def test_tier0_company_aliases_nonexistent_symbol_guard_and_ib478(engine, fake, 
     tracker = ApiHealthTracker(tmp_path)
     rec478 = next(a for a in tracker.snapshot()["anomalies"] if int(a["code"]) == 478)
     assert rec478["category"] == "contract_def" and rec478["severity"] == "warn"
+
+    # 5) lookup_local_quote 离线日 K 兜底必须透出真实 bar 日期而非查询当天
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from zoneinfo import ZoneInfo
+    import pytest
+
+    cache_path = cache_dir_for(tmp_path) / "STALEK.json"
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps({"bars": [{"date": "2026-12-04", "close": 123.45}]}), encoding="utf-8")
+    engine.clock = SimpleNamespace(
+        now_et=lambda: datetime(2026, 12, 10, 18, 0, tzinfo=ZoneInfo("America/New_York")),
+        now_utc=lambda: datetime(2026, 12, 10, 23, 0, tzinfo=timezone.utc),
+    )
+    local_q = ai_tier0.lookup_local_quote(engine, "STALEK")
+    assert local_q is not None
+    assert local_q["last"] == pytest.approx(123.45)
+    assert local_q["price_source"] == "离线日 K 收盘参考"
+    assert local_q["timestamp"] == "2026-12-04"
+

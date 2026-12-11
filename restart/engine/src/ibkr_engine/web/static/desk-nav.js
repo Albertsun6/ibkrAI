@@ -642,10 +642,18 @@
     if (tabs) tabs.addEventListener("click", function (event) {
       var btn = event.target.closest("[data-g]");
       if (!btn) return;
+      var nextGroup = btn.getAttribute("data-g");
+      var curGroup = ctx.getGroup ? ctx.getGroup() : "";
       ctx.getFollowState().ghostOrder = [];
-      ctx.setGroup(btn.getAttribute("data-g"));
+      ctx.setGroup(nextGroup);
+      if (nextGroup && nextGroup !== curGroup) {
+        if (window.DeskTable && DeskTable.bumpViewGen) DeskTable.bumpViewGen();
+        if (ctx.clearDeskCaches) ctx.clearDeskCaches("", true);
+      }
       ctx.renderList();
-      ctx.syncPresence();
+      var syncRes = ctx.syncPresence();
+      var pull = function () { if (ctx.pullQuotes) ctx.pullQuotes(ctx.getListScope ? ctx.getListScope() : null, { force: nextGroup && nextGroup !== curGroup }); };
+      if (syncRes && syncRes.then) syncRes.then(pull); else pull();
     });
     var tb = $("desk-tb");
     if (tb) {

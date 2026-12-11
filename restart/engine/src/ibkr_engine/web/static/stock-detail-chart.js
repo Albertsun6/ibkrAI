@@ -276,7 +276,11 @@
     }
     var boxLivePx = box && num(box.livePrice) !== null && num(box.livePrice) > 0 ? num(box.livePrice) : null;
     var metaLivePx = chart && num(chart.live_price) !== null && num(chart.live_price) > 0 ? num(chart.live_price) : null;
-    var lastPx = boxLivePx !== null ? boxLivePx : (metaLivePx !== null ? metaLivePx : barLastPx);
+    var suppressLive = !!(
+      (box && box.suppressLivePrice)
+      || (chart && Object.prototype.hasOwnProperty.call(chart, "live_price") && chart.live_price == null && boxLivePx === null)
+    );
+    var lastPx = boxLivePx !== null ? boxLivePx : ((box && box.suppressLivePrice) ? null : (metaLivePx !== null ? metaLivePx : (suppressLive ? null : barLastPx)));
     var outTop = lastPx !== null && lastPx > hi;
     var outBot = lastPx !== null && lastPx < lo;
     var tailInView = !(box && box.tailInView === false);

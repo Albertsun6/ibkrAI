@@ -686,13 +686,18 @@
     var dtQ = (sym && typeof window !== "undefined" && window.DeskTable && DeskTable.getQuote) ? DeskTable.getQuote(sym) : null;
     var locQ = el && el._liveQuote && (!el._liveQuote.symbol || el._liveQuote.symbol === sym) ? el._liveQuote : null;
     var q = (dtQ && locQ) ? (Number(locQ.quote_ts || 0) > Number(dtQ.quote_ts || 0) ? locQ : dtQ) : (dtQ || locQ);
-    var px = q && q.last != null && isFinite(Number(q.last)) && Number(q.last) > 0 ? Number(q.last) : null;
+    var hasEmptyMeta = !!(chart && Object.prototype.hasOwnProperty.call(chart, "live_price") && chart.live_price == null);
+    var qIsBlocked = isStaleOrNoneQuote(q);
+    var cTs = Number((chart && chart.quote_ts) || 0), qTs = Number((q && q.quote_ts) || 0);
+    var metaBlocksQ = !!(hasEmptyMeta && (!qTs || !cTs || cTs >= qTs));
+    var px = (!qIsBlocked && !metaBlocksQ && q && q.last != null && isFinite(Number(q.last)) && Number(q.last) > 0) ? Number(q.last) : null;
     var base = q && q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null;
-    if (px === null && chart && chart.live_price != null && isFinite(Number(chart.live_price)) && Number(chart.live_price) > 0) px = Number(chart.live_price);
-    if (px === null && el && el._fullBars && el._fullBars.length) {
+    if (px === null && !qIsBlocked && !hasEmptyMeta && chart && chart.live_price != null && isFinite(Number(chart.live_price)) && Number(chart.live_price) > 0) px = Number(chart.live_price);
+    var suppress = (px === null) && (qIsBlocked || hasEmptyMeta);
+    if (px === null && !suppress && el && el._fullBars && el._fullBars.length) {
       for (var fi = el._fullBars.length - 1; fi >= 0; fi--) { var fc = Number(el._fullBars[fi] && el._fullBars[fi].close); if (isFinite(fc) && fc > 0) { px = fc; break; } }
     }
-    return { price: px, base: base };
+    return { price: px, base: base, suppress: suppress };
   }
 
   function drawChart(el, bars, chart, box, isSubView) {
@@ -752,6 +757,7 @@
     var liveInfo = resolveLiveQuoteFor(el, chart || {});
     var renderBox = { w: size.w, h: size.h, yScale: yScale, tailInView: !isSubView || (el._win ? el._win.end : fullTotal) >= fullTotal };
     if (liveInfo.price !== null) renderBox.livePrice = liveInfo.price;
+    if (liveInfo.suppress) renderBox.suppressLivePrice = true;
     if (liveInfo.base !== null) renderBox.liveBase = liveInfo.base;
     el._drawnLivePx = liveInfo.price;
     var trd = trading();
@@ -996,29 +1002,59 @@
     });
   }
 
+  function etTradeDateFromSec(sec) {
+    var n = Number(sec || 0); if (!isFinite(n) || n <= 0) return "";
+    try {
+      var p = {}, d = new Date(n * 1000);
+      new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false, weekday: "short" }).formatToParts(d).forEach(function (it) { p[it.type] = it.value; });
+      var base = p.year + "-" + p.month + "-" + p.day, hr = Number(p.hour || 0) % 24, wd = String(p.weekday || "").slice(0, 3);
+      var shift = (wd === "Sat") ? 2 : (wd === "Sun" ? 1 : (hr >= 20 ? (wd === "Fri" ? 3 : 1) : 0));
+      if (!shift) return base;
+      var dt = new Date(base + "T12:00:00Z"); dt.setUTCDate(dt.getUTCDate() + shift); return dt.toISOString().slice(0, 10);
+    } catch (_e) { return ""; }
+  }
+  function nextCalDay(s) { if (!s || s.length < 10) return ""; var dt = new Date(s.slice(0, 10) + "T12:00:00Z"); if (isNaN(dt.getTime())) return ""; dt.setUTCDate(dt.getUTCDate() + 1); return dt.toISOString().slice(0, 10); }
+  function isStaleOrNoneQuote(q) { return !!(q && (q.stale || q.price_source === "none" || q.price_source === "stale_cache" || q.price_source === "stale_quote")); }
+  function isLiveCandleQuote(q, sess, kind) {
+    if (!q || isStaleOrNoneQuote(q) || q.price_note) return false;
+    var src = String(q.price_source || ""); if (src === "bar_close" || src === "ib_close") return false;
+    var tDate = String((sess && sess.trade_date) || "").slice(0, 10), qTd = Number(q.last_ts || 0) > 0 ? etTradeDateFromSec(q.last_ts) : "";
+    if (qTd && tDate && qTd !== tDate) return false;
+    if (!qTd && q.price_date && tDate) { var pd = String(q.price_date).slice(0, 10); if (kind === "overnight" ? (pd !== tDate && nextCalDay(pd) !== tDate) : (pd !== tDate)) return false; }
+    if (!((kind === "post" && q.post != null) || (kind === "pre" && q.pre != null) || (kind === "overnight" && q.night != null))) {
+      var dl = String(q.display_label || q.label || "");
+      if (dl && (dl === "收盘" || (kind === "rth" && dl !== "盘中") || (kind === "post" && dl !== "盘后") || (kind === "pre" && dl !== "盘前") || (kind === "overnight" && dl !== "夜盘"))) return false;
+    }
+    return true;
+  }
   function redrawGridChart(sym, force, q, sess) {
     var el = document.getElementById("gch-" + sym);
     if (!el || !el._bars || !window.StockDetail || !StockDetail.chartSvg) return false;
     var mutated = false;
     if (q && el._fullBars && el._fullBars.length) {
       var kind = String((sess && sess.kind) || ""), view = el._view;
-      var px = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
-      if (isFinite(px) && px > 0) {
-        el._liveQuote = { symbol: normSym(sym), last: px, prev: q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null, quote_ts: Number(q.quote_ts || 0) };
-        if (sess && !sess.closed && !(el._rth === 1 && kind && kind !== "rth") && !(DAILY_VIEWS[view] && view !== "day") && !(view === "day" && kind !== "rth")) {
+      var qNoOverlay = isStaleOrNoneQuote(q);
+      var rawPx = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
+      var px = qNoOverlay ? null : (isFinite(rawPx) && rawPx > 0 ? rawPx : null);
+      if (qNoOverlay || px !== null) {
+        el._liveQuote = { symbol: normSym(sym), last: px, prev: q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null, stale: !!q.stale, price_source: String(q.price_source || ""), quote_ts: Number(q.quote_ts || 0) };
+        if (px !== null && isLiveCandleQuote(q, sess, kind) && sess && !sess.closed && !(el._rth === 1 && kind && kind !== "rth") && !(DAILY_VIEWS[view] && view !== "day") && !(view === "day" && kind !== "rth")) {
           var last = el._fullBars[el._fullBars.length - 1];
-          var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String((last && (last.session_date || last.date)) || "").slice(0, 10);
-          if (last && (!tDate || !bSdate || bSdate === tDate || view === "d5") && Number(last.close) !== px) {
+          var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String((last && (last.session_date || last.date)) || "").slice(0, 10), bSess = String((last && last.session) || "");
+          if (last && (!tDate || !bSdate || bSdate === tDate) && (!bSess || !kind || bSess === kind) && Number(last.close) !== px) {
             last.close = px;
             if (last.high == null || px > Number(last.high)) last.high = px;
             if (last.low == null || px < Number(last.low)) last.low = px;
             mutated = true;
           }
         }
+      } else if (q.price_source === "none") {
+        el._liveQuote = { symbol: normSym(sym), last: null, price_source: "none", quote_ts: Number(q.quote_ts || 0) };
+        if (el._chartMeta) el._chartMeta.live_price = null;
       }
     }
     var liveInfo = resolveLiveQuoteFor(el, el._chartMeta || {});
-    var pxChanged = mutated || (liveInfo.price !== null && liveInfo.price !== el._drawnLivePx);
+    var pxChanged = mutated || (liveInfo.price !== el._drawnLivePx);
     return syncChartSize(el, !!force || pxChanged);
   }
 
@@ -1499,17 +1535,9 @@
 
   function mergeTailBars(existing, incoming) {
     if (!existing || !existing.length || !incoming || !incoming.length) return null;
-    var firstKey = barKey(incoming[0]);
-    if (!firstKey) return null;
-    var cut = -1;
-    for (var i = 0; i < existing.length; i++) {
-      if (barKey(existing[i]) === firstKey) {
-        cut = i;
-        break;
-      }
-    }
-    if (cut < 0) return null;
-    return existing.slice(0, cut).concat(incoming);
+    var firstKey = barKey(incoming[0]); if (!firstKey) return null;
+    for (var i = 0, cut = -1; i < existing.length; i++) if (barKey(existing[i]) === firstKey) { cut = i; break; }
+    return cut < 0 ? null : existing.slice(0, cut).concat(incoming);
   }
 
   function paintPushedChart(msg, view) {
@@ -1568,20 +1596,26 @@
     if (!el._fullBars || !el._fullBars.length || (el._ordDragState && el._ordDragState.active)) return false;
     var kind = String((sess && sess.kind) || ""), view = el._view, rth = el._rth;
     var px = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
-    if (isFinite(px) && px > 0) {
-      var prevLive = el._liveQuote, qTs = Number(q.quote_ts || 0), prevTs = (prevLive && Number(prevLive.quote_ts || 0)) || 0;
-      if (!(qTs > 0 && prevTs > 0 && qTs < prevTs)) {
+    var prevLive = el._liveQuote, qTs = Number(q.quote_ts || 0), prevTs = (prevLive && Number(prevLive.quote_ts || 0)) || 0;
+    if (!(qTs > 0 && prevTs > 0 && qTs < prevTs)) {
+      if (isStaleOrNoneQuote(q) || q.last == null || !(isFinite(px) && px > 0)) {
+        var nextNullPrev = q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : (prevLive ? prevLive.prev : null);
+        el._liveQuote = { symbol: sym, last: null, stale: !!q.stale, price_source: String(q.price_source || "none"), prev: nextNullPrev, quote_ts: qTs || prevTs };
+        if (el._chartMeta) el._chartMeta.live_price = null;
+        if (el._drawnLivePx !== null) scheduleLiveRedraw(el, sym, view, rth);
+      } else {
         var nextPrev = q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : (prevLive ? prevLive.prev : null);
-        var overlayChanged = !prevLive || prevLive.last !== px || prevLive.prev !== nextPrev || el._drawnLivePx !== px;
-        el._liveQuote = { symbol: sym, last: px, prev: nextPrev, quote_ts: qTs || prevTs };
+        var nextSrc = String(q.price_source || "");
+        var overlayChanged = !prevLive || prevLive.last !== px || prevLive.prev !== nextPrev || Boolean(prevLive.stale) || String(prevLive.price_source || "") !== nextSrc || el._drawnLivePx !== px;
+        el._liveQuote = { symbol: sym, last: px, prev: nextPrev, stale: false, price_source: nextSrc, quote_ts: qTs || prevTs };
         if (overlayChanged) scheduleLiveRedraw(el, sym, view, rth);
       }
     }
-    if (!sess || sess.closed || (el._rth === 1 && kind && kind !== "rth") || (DAILY_VIEWS[view] && view !== "day") || (view === "day" && kind !== "rth") || !isFinite(px) || px <= 0) return false;
+    if (!sess || sess.closed || (el._rth === 1 && kind && kind !== "rth") || (DAILY_VIEWS[view] && view !== "day") || (view === "day" && kind !== "rth") || !isFinite(px) || px <= 0 || !isLiveCandleQuote(q, sess, kind)) return false;
     var last = el._fullBars[el._fullBars.length - 1];
     if (!last) return false;
-    var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String(last.session_date || last.date || "").slice(0, 10);
-    if (tDate && bSdate && bSdate !== tDate && view !== "d5") return false;
+    var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String(last.session_date || last.date || "").slice(0, 10), bSess = String(last.session || "");
+    if ((tDate && bSdate && bSdate !== tDate) || (bSess && kind && bSess !== kind)) return false;
     var fp = sym + "|" + view + "|" + rth + "|" + barKey(last) + "|" + px.toFixed(4);
     if (el._lastLiveFp === fp && Number(last.close) === px) return false;
     el._lastLiveFp = fp;

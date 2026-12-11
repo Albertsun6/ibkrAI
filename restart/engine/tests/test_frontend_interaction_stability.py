@@ -955,7 +955,7 @@ def test_zero_ms_detail_preview_no_cross_contamination_and_premarket_ttl():
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, symbol: sym, quote: { last: 47.55, open: null, prev_close: 45.23 }, analysis: { valuation: { pe_ttm: 20 } }, company: { rows: [] } }) });
     }
     if (url.includes("/api/picks/metrics")) {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, rows: [{ symbol: "ANT", mcap: 98000000000, pe: 35.5 }] }) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, rows: [{ symbol: "ANT", mcap: 98000000000, pe: 35.5 }, { symbol: "NOK", mcap: 55000000000, pe: 12.3 }] }) });
     }
     return Promise.resolve({ ok: true, json: () => Promise.resolve({ rows: [] }) });
   });
@@ -1027,6 +1027,106 @@ def test_zero_ms_detail_preview_no_cross_contamination_and_premarket_ttl():
   await env.flushMicrotasks();
   const nokHits2 = fetches.filter((u) => u.includes("/api/stock/NOK")).length;
   assert.strictEqual(nokHits2, 1, "premarket open==null caused duplicate /api/stock/NOK within 30s TTL");
+
+  // 4) 选股组切换仅清非持仓报价、保留基本面 metrics；详情 allowLast 覆盖不得保留前日收盘 bar_close/price_date/stale 悬浮提示
+  env.win.DeskTable.ingestMetrics({ ANT: { mcap: 98000000000, pe: 35.5 }, AAPL: { mcap: 3000000000000, pe: 30.0 } });
+  const prevMetrics = { mcap: 3000000000000, pe: 30.0 };
+  const fakeQuotes = { AAPL: { symbol: "AAPL", last: 110, label: "收盘", price_source: "bar_close", price_date: "2026-12-09", stale: true, quote_ts: 100 } };
+  const fakeMetrics = { AAPL: prevMetrics };
+  env.win.DeskDetail.mergeStockDetailPayload("AAPL", { quote: { last: 115, display_label: "盘中", status: "live", quote_ts: 200 } }, {
+    getStockDetails: () => ({}), getQuotes: () => fakeQuotes, getMetrics: () => fakeMetrics, onStockMerged: () => {}
+  });
+  assert.strictEqual(fakeQuotes.AAPL.last, 115);
+  assert.strictEqual(fakeQuotes.AAPL.price_source, "");
+  assert.strictEqual(fakeQuotes.AAPL.price_date, undefined);
+  assert.strictEqual(fakeQuotes.AAPL.stale, false);
+  // 无 display_label 的实时详情 110 覆盖旧“收盘”时必须清空旧收盘 label 与 delayed/frozen 标志；last=null 不得破坏原 110 收盘标记；持仓 5.00 市价兜底允许入场而非变 --
+  const fqNoLbl = { MSFT: { symbol: "MSFT", last: 100, label: "收盘", price_source: "bar_close", price_date: "2026-12-09", delayed: true, frozen: true, quote_ts: 100 } };
+  env.win.DeskDetail.mergeStockDetailPayload("MSFT", { quote: { last: 110, last_ts: 1796944020, status: "live", quote_ts: 200 } }, {
+    getStockDetails: () => ({}), getQuotes: () => fqNoLbl, getMetrics: () => ({}), onStockMerged: () => {}
+  });
+  assert.strictEqual(fqNoLbl.MSFT.label, "");
+  assert.strictEqual(fqNoLbl.MSFT.delayed, false);
+  assert.strictEqual(fqNoLbl.MSFT.frozen, false);
+  assert(!env.win.DeskTable.cells.quotePriceTip(fqNoLbl.MSFT).includes("官方收盘"));
+  const fqNullLast = { NVDA: { symbol: "NVDA", last: 110, label: "收盘", price_source: "bar_close", price_date: "2026-12-09", quote_ts: 100 } };
+  env.win.DeskDetail.mergeStockDetailPayload("NVDA", { quote: { last: null, status: "none", quote_ts: 200 } }, {
+    getStockDetails: () => ({}), getQuotes: () => fqNullLast, getMetrics: () => ({}), onStockMerged: () => {}
+  });
+  assert.strictEqual(fqNullLast.NVDA.last, 110);
+  assert.strictEqual(fqNullLast.NVDA.label, "收盘");
+  assert.strictEqual(fqNullLast.NVDA.price_date, "2026-12-09");
+  const fqPos = {};
+  env.win.DeskDetail.mergeStockDetailPayload("HLD", { quote: { last: 5.00, status: "none", price_note: "没有行情，显示持仓里 IB 给的市价（约 3 分钟更新）", quote_ts: 50 } }, {
+    getStockDetails: () => ({}), getQuotes: () => fqPos, getMetrics: () => ({}), onStockMerged: () => {}
+  });
+  assert.strictEqual(fqPos.HLD.last, 5.00);
+  const fqOff = {};
+  env.win.DeskDetail.mergeStockDetailPayload("OFFC", { quote: { last: 110.0, status: "none", stale: true, price_note: "未连接 IB Gateway，显示最近一根日 K 的收盘价（2026-12-10）", quote_ts: 60 } }, {
+    getStockDetails: () => ({}), getQuotes: () => fqOff, getMetrics: () => ({}), onStockMerged: () => {}
+  });
+  assert.strictEqual(fqOff.OFFC.last, 110.0);
+  const fqExpiredOnline = { CBRS: { symbol: "CBRS", last: null, price_source: "none", quote_ts: 65 } };
+  env.win.DeskDetail.mergeStockDetailPayload("CBRS", { quote: { last: 100.69, status: "none", stale: false, price_note: "没有最新成交价（休市或还没开盘），显示最近一根日 K 的收盘价（2026-12-04）", quote_ts: 70 } }, {
+    getStockDetails: () => ({}), getQuotes: () => fqExpiredOnline, getMetrics: () => ({}), onStockMerged: () => {}
+  });
+  assert.strictEqual(fqExpiredOnline.CBRS.last, null);
+  const fqDropLive = { CBRS: { symbol: "CBRS", last: 101.50, label: "盘中", price_source: "session", stale: false, quote_ts: 7200 } };
+  env.win.DeskDetail.mergeStockDetailPayload("CBRS", { quote: { last: null, price_source: "none", status: "none", quote_ts: 7300 } }, {
+    getStockDetails: () => ({}), getQuotes: () => fqDropLive, getMetrics: () => ({}), onStockMerged: () => {}
+  });
+  assert.strictEqual(fqDropLive.CBRS.last, null, "newer price_source=none must clear live 101.50 in DeskDetail");
+  assert.strictEqual(fqDropLive.CBRS.price_source, "none");
+  const fqFirstLoadCbrs = {};
+  env.win.DeskDetail.mergeStockDetailPayload("CBRS", { quote: { last: 100.69, status: "none", stale: false, price_note: "没有最新成交价（休市或还没开盘），显示最近一根日 K 的收盘价（2026-12-04）", quote_ts: 70 } }, {
+    getStockDetails: () => ({}), getQuotes: () => fqFirstLoadCbrs, getMetrics: () => ({}), onStockMerged: () => {}
+  });
+  assert.strictEqual(fqFirstLoadCbrs.CBRS.last, undefined, "first-load DeskDetail leaked expired online CBRS 100.69");
+  assert.strictEqual(fqFirstLoadCbrs.CBRS.price_source, "none");
+  const fqSvCbrs = {};
+  const savedDD = env.win.DeskDetail;
+  env.win.DeskDetail = null;
+  env.win.DeskStockView.applyStockDetailData("CBRS", { quote: { last: 100.69, status: "none", stale: false, price_note: "没有最新成交价（休市或还没开盘），显示最近一根日 K 的收盘价（2026-12-04）", quote_ts: 70 } }, {
+    getStockDetails: () => ({}), getQuotes: () => fqSvCbrs, detailModuleCtx: () => ({ onStockMerged: () => {} })
+  });
+  env.win.DeskDetail = savedDD;
+  assert.strictEqual(fqSvCbrs.CBRS.last, undefined, "first-load DeskStockView leaked expired online CBRS 100.69");
+  env.win.DeskPanel.syncFollow(["AAPL", "NOK"]);
+  env.win.DeskPanel.onQuotes({ rows: [{ symbol: "AAPL", last: 229.0, quote_ts: 300 }, { symbol: "NOK", last: 5.25, quote_ts: 300 }] });
+  const metricsHitsBefore = fetches.filter((u) => u.includes("/api/picks/metrics")).length;
+  const quoteHitsBefore = fetches.filter((u) => u.includes("/api/picks/quotes")).length;
+  env.win.__PANEL_LIVE = { isWsReady: () => true, syncView: () => true };
+  const clickTab = (g) => {
+    const tabs = env.doc.getElementById("desk-tabs");
+    const b = Array.from(tabs.children).find((x) => x.getAttribute("data-g") === g) || env.doc.querySelector("#desk-tabs [data-g]");
+    assert(b, "missing group tab " + g);
+    b.setAttribute("data-g", g);
+    env.w3cClick(b, b);
+  };
+  clickTab("存储");
+  assert.strictEqual(env.win.DeskTable.getQuote("AAPL"), null, "group switch to 存储 did not clear unheld AAPL quote");
+  env.win.DeskPanel.onQuotes({ rows: [{ symbol: "AAPL", last: 199.0, quote_ts: 299 }] });
+  assert.strictEqual(env.win.DeskTable.getQuote("AAPL"), null, "in-flight older AAPL quote_ts revived cleared quote");
+  await env.flushMicrotasks();
+  assert(fetches.filter((u) => u.includes("/api/picks/quotes")).length > quoteHitsBefore, "WS-active group switch skipped quote refresh");
+  env.win.DeskPanel.onQuotes({ rows: [{ symbol: "AAPL", last: 229.0, quote_ts: 300 }] });
+  clickTab("科技");
+  env.win.DeskPanel.syncFollow(["AAPL", "NOK"]);
+  env.win.DeskPanel.onQuotes({ rows: [{ symbol: "AAPL", last: 230.0, quote_ts: 301 }] });
+  const qHits2 = fetches.filter((u) => u.includes("/api/picks/quotes")).length;
+  clickTab("关注");
+  assert.strictEqual(env.win.DeskTable.getQuote("AAPL").last, 230.0, "shared AAPL lost immediately when switching 科技->关注");
+  await env.flushMicrotasks();
+  assert(fetches.filter((u) => u.includes("/api/picks/quotes")).length > qHits2, "WS-active shared-symbol group switch skipped forced refresh");
+  env.win.__PANEL_LIVE = null;
+  env.win.DeskPanel.onQuotes({ rows: [{ symbol: "NOK", last: 5.30, quote_ts: 301 }] });
+  const nokPickSpan2 = env.doc.getElementById("desk-tb").querySelector('tr[data-symbol="NOK"] .nmc .t');
+  assert(nokPickSpan2, "NOK row missing after group switch back to 关注");
+  env.w3cClick(nokPickSpan2, nokPickSpan2);
+  env.advanceTime(500);
+  await env.flushMicrotasks();
+  assert.strictEqual(fetches.filter((u) => u.includes("/api/picks/metrics")).length, metricsHitsBefore, "group switch unexpectedly re-fetched metrics");
+  assert(env.doc.getElementById("desk-detail-facts").innerHTML.includes("550"), "group switch cleared fundamental metrics");
   console.log("OK_ZERO_MS_AND_TTL");
 """, "OK_ZERO_MS_AND_TTL")
 

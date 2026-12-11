@@ -748,13 +748,26 @@ def _read_disk(cache_dir: Path, symbol: str) -> dict[str, Any]:
     bars = raw.get("bars") if isinstance(raw.get("bars"), list) else []
     iv_bars = raw.get("iv_bars") if isinstance(raw.get("iv_bars"), list) else []
     contract = raw.get("contract") if isinstance(raw.get("contract"), dict) else {}
+    try:
+        bars_at = float(raw.get("bars_at") or 0.0)
+    except (TypeError, ValueError):
+        bars_at = 0.0
+    from ibkr_engine.us_session import is_completed_daily_bar
+
+    completed_bars = [
+        row for row in bars
+        if isinstance(row, dict)
+        and (day_o := _parse_day(row.get("date"))) is not None
+        and is_completed_daily_bar(day_o.isoformat(), bars_at)
+    ]
     parsed = {
         "bars": bars,
+        "bars_at": raw.get("bars_at"),
         "iv_bars": iv_bars,
         "contract": contract,
-        "daily": _daily(bars),
+        "daily": _daily(completed_bars),
         "bar_52w": bar_52w(bars),
-        "last_close": _bar_last_close(bars),
+        "last_close": _bar_last_close(completed_bars),
     }
     if len(_market_disk_mem_cache) > 512:
         _market_disk_mem_cache.clear()

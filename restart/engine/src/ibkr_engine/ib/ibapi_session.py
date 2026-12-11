@@ -51,12 +51,14 @@ from ibkr_engine.constants import (
     TICK_DELAYED_HIGH,
     TICK_DELAYED_LAST,
     TICK_DELAYED_LAST_SIZE,
+    TICK_DELAYED_LAST_TIMESTAMP,
     TICK_DELAYED_LOW,
     TICK_DELAYED_OPEN,
     TICK_DELAYED_VOLUME,
     TICK_HIGH,
     TICK_LAST,
     TICK_LAST_SIZE,
+    TICK_LAST_TIMESTAMP,
     TICK_LOW,
     TICK_OPEN,
     TICK_OPTION_IMPLIED_VOL,
@@ -176,6 +178,7 @@ class IbapiBroker(
         self._saw_502_on_connect = False
         self._lock = threading.Lock()
         self._book_op_lock = threading.RLock()
+        self._mkt_sub_op_lock = threading.RLock()
         self._quotes: dict[str, Quote] = {}
         self._positions: dict[str, Position] = {}
         self._orders: dict[str, ObservedOrder] = {}
@@ -217,8 +220,8 @@ class IbapiBroker(
         self._mkt_line_cap: int | None = None
         self._mkt_line_cap_ts: float | None = None
         self._session_marks: dict[str, dict[str, Any]] = {}
-        self._snap_open: set[int] = set()
-        self._snap_last: dict[str, float] = {}
+        self._session_marks_meta: dict[str, dict[str, Any]] = {}
+        self._quote_commit_gen: dict[str, int] = {}
         self._day_open_qty: dict[int, tuple[str, float]] = {}
         self._mkt_data_type = MKT_DATA_FROZEN
         self._primary_ex = {}
@@ -299,6 +302,7 @@ class IbapiBroker(
         self._overnight_req: dict[int, str] = {}
         self._overnight_by_symbol: dict[str, int] = {}
         self._md_by_req: dict[int, int] = {}
+        self._req_trade_pending: dict[tuple[int, int, bool], dict[str, Any]] = {}
         self._opt_pool_key = None
         self._opt_pool_owner = ""
         self._opt_pool_touched = 0.0
@@ -409,6 +413,15 @@ class IbapiBroker(
                     broker._notify_market_dirty()
                     return
                 broker._on_tick(int(reqId), int(tickType), float(value or 0))
+
+            def tickString(self, reqId, tickType, value) -> None:  # noqa: N802
+                if int(tickType) == TICK_LAST_TIMESTAMP and str(value or "").strip():
+                    md_now = int(broker._md_by_req.get(int(reqId), 0) or broker._mkt_data_type or 0)
+                    broker.api_health.note_stream_activity(is_live=(md_now == MKT_DATA_LIVE))
+                if broker.detail.on_tick_string(int(reqId), int(tickType), value):
+                    broker._notify_market_dirty()
+                    return
+                broker._on_tick_string(int(reqId), int(tickType), value)
 
             def tickSnapshotEnd(self, reqId) -> None:  # noqa: N802
                 broker._on_snapshot_end(int(reqId))
@@ -1250,30 +1263,48 @@ class IbapiBroker(
         return (t - self._last_heartbeat) <= 2.0 * interval
 
 
+    def _mkt_sub_guard_lock(self) -> threading.RLock:
+        lock = getattr(self, "_mkt_sub_op_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            self._mkt_sub_op_lock = lock
+        return lock
+
     def subscribe(self, contracts: list[ContractSpec], now: float | None = None) -> None:
         if not self.is_connected() or self._session is None:
             return
         from ibapi.contract import Contract
 
         t = time.monotonic() if now is None else now
-        self._subscribed_specs = list(contracts)
-        already = set(self._req_symbols.values())
-        for spec in contracts:
-            if spec.symbol in already:
-                continue
-            req_id = self._next_req()
-            self._req_symbols[req_id] = spec.symbol
-            try:
-                c = Contract()
-                c.symbol = spec.symbol
-                c.conId = spec.con_id
-                c.secType = spec.sec_type
-                c.exchange = spec.exchange
-                c.currency = spec.currency
-            except Exception:
-                c = spec
-            self._send("reqMktData", req_id, c, UNDERLYING_IV_GENERIC_TICKS, False, False, [], now=t)
-            already.add(spec.symbol)
+        with self._mkt_sub_guard_lock():
+            with self._lock:
+                self._subscribed_specs = list(contracts)
+                already = set(self._req_symbols.values())
+            for spec in contracts:
+                with self._lock:
+                    if spec.symbol in already:
+                        continue
+                    req_id = self._next_req()
+                    self._req_symbols[req_id] = spec.symbol
+                    already.add(spec.symbol)
+                try:
+                    c = Contract()
+                    c.symbol = spec.symbol
+                    c.conId = spec.con_id
+                    c.secType = spec.sec_type
+                    c.exchange = spec.exchange
+                    c.currency = spec.currency
+                except Exception:
+                    c = spec
+                spec_sent = False
+                try:
+                    spec_sent = bool(self._send("reqMktData", req_id, c, UNDERLYING_IV_GENERIC_TICKS, False, False, [], now=t))
+                finally:
+                    if not spec_sent:
+                        with self._lock:
+                            if self._req_symbols.get(req_id) == spec.symbol:
+                                self._req_symbols.pop(req_id, None)
+                            already.discard(spec.symbol)
 
     def request_refresh(self, now: float | None = None) -> None:
         """tick 可调用：补齐尚未打开的流，并在到期时对账。已打开的流不重发。"""

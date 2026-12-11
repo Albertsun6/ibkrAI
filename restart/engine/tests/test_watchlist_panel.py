@@ -126,9 +126,11 @@ def test_plan_is_smart_and_keeps_position_lines():
 
 
 def test_watchlist_sub_source_does_not_request_overnight():
-    text = inspect.getsource(IbapiBroker._sync_watchlist_market_data)
-    assert "OVERNIGHT" not in text
-    assert "plan[" in text
+    sync_src = inspect.getsource(IbapiBroker._sync_watchlist_market_data)
+    plan_src = inspect.getsource(IbapiBroker._apply_symbol_plan)
+    assert "OVERNIGHT" not in sync_src and "OVERNIGHT" not in plan_src
+    assert "_apply_symbol_plan" in sync_src
+    assert "plan[" in plan_src
 
 
 def test_quote_labels_follow_no_live_rules():

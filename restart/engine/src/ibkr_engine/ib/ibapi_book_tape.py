@@ -161,9 +161,14 @@ class IbapiBookTapeMixin:
         box: dict[str, Any] = {"rows": [], "event": threading.Event(), "error": ""}
         with self._lock:
             self._symbol_search[req] = box
-        if not self._send("reqMatchingSymbols", req, text):
-            with self._lock:
-                self._symbol_search.pop(req, None)
+        search_ok = False
+        try:
+            search_ok = bool(self._send("reqMatchingSymbols", req, text))
+        finally:
+            if not search_ok:
+                with self._lock:
+                    self._symbol_search.pop(req, None)
+        if not search_ok:
             if self.is_connected():
                 return {"rows": [], "error": "empty"}
             return {"rows": [], "error": "disconnected"}
@@ -228,59 +233,57 @@ class IbapiBookTapeMixin:
         self._watch_contracts = mapped
         self._sync_watchlist_market_data(time.monotonic())
 
+    def _cleanup_unowned_quote_locked(self, symbol: str) -> None:
+        from ibkr_engine.picks_market import _norm_set, _symbol_keys
+        from ibkr_engine.stock_detail import normalize_symbol
+
+        norm_sym = normalize_symbol(symbol) or str(symbol or "").strip().upper()
+        if not norm_sym:
+            return
+        held = _norm_set([pos.symbol for pos in self._positions.values() if pos.symbol])
+        strategy = _norm_set([spec.symbol for spec in self._subscribed_specs])
+        active_reqs = _norm_set(list(self._req_symbols.values()))
+        owned_syms = _norm_set(
+            list(self._picks_owned)
+            + list(self._index_owned)
+            + list(self._watch_owned)
+            + list(self._iv_extra)
+        )
+        book_sym = normalize_symbol(self._book_symbol) or ""
+        if norm_sym in (held | strategy | active_reqs | owned_syms) or (book_sym and norm_sym == book_sym):
+            return
+        marks_meta = getattr(self, "_session_marks_meta", None)
+        commit_gens = getattr(self, "_quote_commit_gen", None)
+        for key in _symbol_keys(norm_sym):
+            self._quotes.pop(key, None)
+            self._session_marks.pop(key, None)
+            if isinstance(marks_meta, dict):
+                marks_meta.pop(key, None)
+            if isinstance(commit_gens, dict):
+                commit_gens.pop(key, None)
+
     def _sync_watchlist_market_data(self, now: float) -> None:
+        from ibkr_engine.picks_market import _norm_set
         from ibkr_engine.watchlist_panel import plan_watch_market_data
 
-        with self._lock:
-            held = {pos.symbol for pos in self._positions.values() if pos.symbol}
-            strategy = {spec.symbol for spec in self._subscribed_specs}
-            already = set(self._req_symbols.values())
-            owned = set(self._watch_owned)
-        plan = plan_watch_market_data(
-            active=self._watch_active,
-            wanted=self._watch_wanted,
-            already=already,
-            owned=owned,
-            keep=held | strategy,
-        )
-        for symbol in plan["cancel"]:
-            req_id = self._watch_owned.get(symbol)
-            if req_id is None:
-                continue
-            if self._send("cancelMktData", req_id, now=now):
-                self._watch_owned.pop(symbol, None)
-                if self._req_symbols.get(req_id) == symbol:
-                    self._req_symbols.pop(req_id, None)
-                self._mkt_resub_cooldown_until[symbol] = now + 2.0
-        for symbol in plan["release"]:
-            self._watch_owned.pop(symbol, None)
-        if not self.is_connected() or self._session is None:
-            return
-        try:
-            from ibapi.contract import Contract
-        except ImportError:
-            return
-        for symbol in plan["subscribe"]:
-            if (not self._delayed_switched) and now < self._unsubscribed_354_until.get(symbol, 0.0):
-                continue
-            if now < self._mkt_resub_cooldown_until.get(symbol, 0.0):
-                continue
-            req_id = self._next_req()
-            contract = Contract()
-            contract.symbol = ib_symbol(symbol)
-            contract.secType = plan["sec_type"]
-            contract.exchange = plan["exchange"]
-            contract.currency = "USD"
-            meta = self._watch_contracts.get(symbol) or self._watch_contracts.get(ib_symbol(symbol)) or {}
-            try:
-                con_id = int(meta.get("con_id") or 0)
-            except (TypeError, ValueError):
-                con_id = 0
-            if con_id > 0:
-                contract.conId = con_id
-            if self._send("reqMktData", req_id, contract, UNDERLYING_IV_GENERIC_TICKS, False, False, [], now=now):
-                self._req_symbols[req_id] = symbol
-                self._watch_owned[symbol] = req_id
+        with self._mkt_sub_guard_lock():
+            with self._lock:
+                held = _norm_set([pos.symbol for pos in self._positions.values() if pos.symbol])
+                strategy = _norm_set([spec.symbol for spec in self._subscribed_specs])
+                already = _norm_set(list(self._req_symbols.values()))
+                owned = _norm_set(list(self._watch_owned))
+                picks_keep = _norm_set(list(self._picks_owned) + list(self._index_owned))
+                active = self._watch_active
+                wanted = list(self._watch_wanted)
+                contracts_map = dict(self._watch_contracts)
+            plan = plan_watch_market_data(
+                active=active,
+                wanted=wanted,
+                already=already,
+                owned=owned,
+                keep=held | strategy | picks_keep,
+            )
+            self._apply_symbol_plan(plan, self._watch_owned, now, contracts=contracts_map)
 
     def set_desk_market_data(
         self,
@@ -376,7 +379,7 @@ class IbapiBookTapeMixin:
             if not hit:
                 return False
             self._req_symbols.pop(int(req_id), None)
-            self._snap_open.discard(int(req_id))
+            self._clear_pending_for_req_locked(int(req_id))
             for owned in owned_maps:
                 if owned.get(symbol) == int(req_id):
                     owned.pop(symbol, None)
@@ -386,76 +389,137 @@ class IbapiBookTapeMixin:
         return True
 
     def _sync_desk_market_data(self, now: float) -> None:
-        from ibkr_engine.picks_market import plan_index_market_data, plan_picks_market_data
+        from ibkr_engine.picks_market import _norm_set, plan_index_market_data, plan_picks_market_data
 
-        with self._lock:
-            held = {pos.symbol for pos in self._positions.values() if pos.symbol}
-            strategy = {spec.symbol for spec in self._subscribed_specs}
-            already = set(self._req_symbols.values())
-            picks_owned = set(self._picks_owned)
-            index_owned = set(self._index_owned)
-        keep = held | strategy | index_owned | set(self._watch_owned)
-        picks_plan = plan_picks_market_data(
-            active=self._picks_active,
-            wanted=self._picks_wanted,
-            already=already,
-            owned=picks_owned,
-            keep=keep,
-            budget=self._page_line_budget(already),
-        )
-        self._apply_symbol_plan(picks_plan, self._picks_owned, now)
-        with self._lock:
-            already = set(self._req_symbols.values())
-        index_keep = held | strategy | set(self._picks_owned) | set(self._watch_owned)
-        index_plan = plan_index_market_data(
-            active=self._index_active,
-            already=already,
-            owned=set(self._index_owned),
-            keep=index_keep,
-            budget=self._page_line_budget(already),
-        )
-        self._apply_symbol_plan(index_plan, self._index_owned, now)
+        with self._mkt_sub_guard_lock():
+            with self._lock:
+                held = _norm_set([pos.symbol for pos in self._positions.values() if pos.symbol])
+                strategy = _norm_set([spec.symbol for spec in self._subscribed_specs])
+                already = _norm_set(list(self._req_symbols.values()))
+                picks_owned = _norm_set(list(self._picks_owned))
+                index_owned = _norm_set(list(self._index_owned))
+                watch_owned = _norm_set(list(self._watch_owned))
+            keep = held | strategy | index_owned | watch_owned
+            picks_plan = plan_picks_market_data(
+                active=self._picks_active,
+                wanted=self._picks_wanted,
+                already=already,
+                owned=picks_owned,
+                keep=keep,
+                budget=self._page_line_budget(already),
+            )
+            self._apply_symbol_plan(picks_plan, self._picks_owned, now)
+            with self._lock:
+                already = _norm_set(list(self._req_symbols.values()))
+                picks_owned = _norm_set(list(self._picks_owned))
+                index_owned = _norm_set(list(self._index_owned))
+                watch_owned = _norm_set(list(self._watch_owned))
+            index_keep = held | strategy | picks_owned | watch_owned
+            index_plan = plan_index_market_data(
+                active=self._index_active,
+                already=already,
+                owned=index_owned,
+                keep=index_keep,
+                budget=self._page_line_budget(already),
+            )
+            self._apply_symbol_plan(index_plan, self._index_owned, now)
         self._sync_book(now)
 
-    def _apply_symbol_plan(self, plan: dict[str, Any], owned: dict[str, int], now: float) -> None:
-        for symbol in plan["cancel"]:
-            req_id = owned.get(symbol)
-            if req_id is None:
-                continue
-            if self._send("cancelMktData", req_id, now=now):
-                owned.pop(symbol, None)
-                self._snap_open.discard(req_id)
-                if self._req_symbols.get(req_id) == symbol:
-                    self._req_symbols.pop(req_id, None)
-                self._mkt_resub_cooldown_until[symbol] = now + 2.0
-        for symbol in plan["release"]:
-            owned.pop(symbol, None)
-        if not self.is_connected() or self._session is None:
-            return
-        try:
-            from ibapi.contract import Contract
-        except ImportError:
-            return
-        for symbol in plan["subscribe"]:
-            if (not self._delayed_switched) and now < self._unsubscribed_354_until.get(symbol, 0.0):
-                continue
-            if now < self._mkt_resub_cooldown_until.get(symbol, 0.0):
-                continue
-            req_id = self._next_req()
-            contract = Contract()
-            contract.symbol = ib_symbol(symbol)
-            contract.secType = plan["sec_type"]
-            contract.exchange = plan["exchange"]
-            contract.currency = "USD"
-            generic_ticks = (
-                UNDERLYING_IV_GENERIC_TICKS
-                if plan["sec_type"] == "STK" and plan["exchange"] == "SMART"
-                else ""
-            )
-            if self._send("reqMktData", req_id, contract, generic_ticks, False, False, [], now=now):
-                self._req_symbols[req_id] = symbol
-                owned[symbol] = req_id
-                self._snap_open.add(req_id)
+    def _other_holders_for_locked(self, symbol: str, owned: dict[str, int]) -> bool:
+        from ibkr_engine.picks_market import _norm_set
+        from ibkr_engine.stock_detail import normalize_symbol
+
+        norm_sym = normalize_symbol(symbol) or str(symbol or "").strip().upper()
+        if not norm_sym:
+            return False
+        holders = _norm_set(
+            [pos.symbol for pos in self._positions.values() if pos.symbol]
+            + [spec.symbol for spec in self._subscribed_specs]
+        )
+        for pool in (self._picks_owned, self._index_owned, self._watch_owned, self._iv_extra):
+            if pool is not owned:
+                holders |= _norm_set(list(pool))
+        return norm_sym in holders
+
+    def _apply_symbol_plan(
+        self,
+        plan: dict[str, Any],
+        owned: dict[str, int],
+        now: float,
+        *,
+        contracts: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
+        from ibkr_engine.picks_market import _norm_set
+        from ibkr_engine.stock_detail import normalize_symbol
+
+        with self._mkt_sub_guard_lock():
+            for symbol in plan["cancel"]:
+                with self._lock:
+                    req_id = owned.get(symbol)
+                    if req_id is None:
+                        continue
+                    if self._other_holders_for_locked(symbol, owned):
+                        owned.pop(symbol, None)
+                        continue
+                if self._send("cancelMktData", req_id, now=now):
+                    with self._lock:
+                        if owned.get(symbol) == req_id:
+                            owned.pop(symbol, None)
+                        if self._req_symbols.get(req_id) == symbol:
+                            self._req_symbols.pop(req_id, None)
+                        self._clear_pending_for_req_locked(req_id)
+                        self._mkt_resub_cooldown_until[symbol] = now + 2.0
+                        self._cleanup_unowned_quote_locked(symbol)
+            with self._lock:
+                for symbol in plan["release"]:
+                    owned.pop(symbol, None)
+            if not self.is_connected() or self._session is None:
+                return
+            try:
+                from ibapi.contract import Contract
+            except ImportError:
+                return
+            for symbol in plan["subscribe"]:
+                if (not self._delayed_switched) and now < self._unsubscribed_354_until.get(symbol, 0.0):
+                    continue
+                if now < self._mkt_resub_cooldown_until.get(symbol, 0.0):
+                    continue
+                norm_sym = normalize_symbol(symbol) or symbol
+                with self._lock:
+                    if symbol in owned or norm_sym in _norm_set(list(self._req_symbols.values())):
+                        continue
+                    req_id = self._next_req()
+                    self._req_symbols[req_id] = symbol
+                    owned[symbol] = req_id
+                contract = Contract()
+                contract.symbol = ib_symbol(symbol)
+                contract.secType = plan["sec_type"]
+                contract.exchange = plan["exchange"]
+                contract.currency = "USD"
+                if contracts:
+                    meta = contracts.get(symbol) or contracts.get(ib_symbol(symbol)) or {}
+                    try:
+                        con_id = int(meta.get("con_id") or 0)
+                    except (TypeError, ValueError):
+                        con_id = 0
+                    if con_id > 0:
+                        contract.conId = con_id
+                generic_ticks = (
+                    UNDERLYING_IV_GENERIC_TICKS
+                    if plan["sec_type"] == "STK" and plan["exchange"] == "SMART"
+                    else ""
+                )
+                mkt_sent = False
+                try:
+                    mkt_sent = bool(self._send("reqMktData", req_id, contract, generic_ticks, False, False, [], now=now))
+                finally:
+                    if not mkt_sent:
+                        with self._lock:
+                            if self._req_symbols.get(req_id) == symbol:
+                                self._req_symbols.pop(req_id, None)
+                            if owned.get(symbol) == req_id:
+                                owned.pop(symbol, None)
+                            self._clear_pending_for_req_locked(req_id)
 
     def _book_guard_lock(self) -> threading.RLock:
         lock = getattr(self, "_book_op_lock", None)
@@ -527,12 +591,16 @@ class IbapiBookTapeMixin:
                     for old_id in list(self._book_tape_reqs.keys())[:-64]:
                         if old_id != tape_id:
                             self._book_tape_reqs.pop(old_id, None)
-            tape_ok = self._send("reqTickByTickData", tape_id, contract, "AllLast", num_ticks, False, now=now)
+            tape_ok = False
+            try:
+                tape_ok = bool(self._send("reqTickByTickData", tape_id, contract, "AllLast", num_ticks, False, now=now))
+            finally:
+                if not tape_ok:
+                    with self._lock:
+                        if self._book_tape_req == tape_id:
+                            self._book_tape_req = None
+                        self._book_tape_reqs.pop(tape_id, None)
             if not tape_ok:
-                with self._lock:
-                    if self._book_tape_req == tape_id:
-                        self._book_tape_req = None
-                    self._book_tape_reqs.pop(tape_id, None)
                 self._book_available = False
                 self._book_reason = "逐笔请求未发出"
                 return
@@ -625,15 +693,11 @@ class IbapiBookTapeMixin:
 
     @staticmethod
     def _tape_ts_sec(when: Any) -> int:
+        from ibkr_engine.ib_time import parse_unix_ts_sec
+
         if isinstance(when, datetime):
-            return int(when.timestamp())
-        try:
-            n = float(when)
-        except (TypeError, ValueError):
-            return 0
-        if n > 1e12:
-            n /= 1000.0
-        return int(n) if n > 0 else 0
+            return parse_unix_ts_sec(when.timestamp())
+        return parse_unix_ts_sec(when)
 
     def _accumulate_tape_flow_locked(self, symbol: str, item: dict[str, Any]) -> None:
         if not symbol or not item.get("regular", False):
@@ -731,8 +795,10 @@ class IbapiBookTapeMixin:
                     unreported = bool(getattr(attrib, "unreported", False))
                     past_limit = bool(getattr(attrib, "pastLimit", False))
                     regular = (not unreported) and (not past_limit)
-                    day, text = tape_day_and_clock(when)
                     ts_sec = self._tape_ts_sec(when)
+                    if str(when or "").strip() and ts_sec <= 0:
+                        continue
+                    day, text = tape_day_and_clock(when)
                     parsed.append(
                         {
                             "day": day,
@@ -823,8 +889,10 @@ class IbapiBookTapeMixin:
             return
         from ibkr_engine.picks_market import classify_tape_direction, tape_day_and_clock
 
-        day, text = tape_day_and_clock(when)
         ts_sec = self._tape_ts_sec(when)
+        if str(when or "").strip() and ts_sec <= 0:
+            return
+        day, text = tape_day_and_clock(when)
         unreported = bool(getattr(attrib, "unreported", False))
         past_limit = bool(getattr(attrib, "pastLimit", False))
         regular = (not unreported) and (not past_limit)
@@ -897,19 +965,31 @@ class IbapiBookTapeMixin:
                     if (prev_q is None or not prev_q.delayed) and self._should_tape_update_quote(
                         exchange, special, price, prev_q
                     ):
-                        now_utc = datetime.now(timezone.utc)
-                        base_q = prev_q or Quote(sym, 0, 0.0, market_data_type=MKT_DATA_LIVE)
-                        next_high = max(base_q.high, price) if base_q.high > 0 else base_q.high
-                        next_low = min(base_q.low, price) if base_q.low > 0 else base_q.low
-                        self._quotes[sym] = replace(
-                            base_q,
-                            last=price,
-                            high=next_high,
-                            low=next_low,
-                            ts=now_utc,
+                        md_override = None
+                        delayed_override = None
+                        no_price_placeholder = prev_q is None or (
+                            prev_q.last <= 0 and prev_q.bid <= 0 and prev_q.ask <= 0
                         )
-                        self._stamp_session_locked(sym, price)
-                        self._revalue_positions_locked()
+                        if no_price_placeholder:
+                            sym_md = 0
+                            md_map = getattr(self, "_md_by_req", {})
+                            for rid, s in getattr(self, "_req_symbols", {}).items():
+                                if s == sym and rid in md_map:
+                                    sym_md = int(md_map[rid] or 0)
+                                    break
+                            eff_md = sym_md if sym_md > 0 else MKT_DATA_LIVE
+                            md_override = eff_md
+                            delayed_override = eff_md in (3, 4)
+                        if self._commit_trade_locked(
+                            sym,
+                            float(price),
+                            trade_ts=int(ts_sec or 0),
+                            source="tape",
+                            md_type=md_override,
+                            delayed=delayed_override,
+                            update_hl=True,
+                        ):
+                            self._revalue_positions_locked()
         if reap_stale:
             self._reap_zombie_tape(int(req_id))
             return

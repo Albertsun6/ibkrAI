@@ -109,7 +109,7 @@
 
   function priceTone(q) {
     q = q || {};
-    if (q.stale) return "dly";
+    if (q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.frozen) return "dly";
     var tone = clsOf(q.pct);
     if (q.delayed) tone = (tone + " dly").trim();
     return tone;
@@ -163,7 +163,8 @@
     if (RETURN_KEYS[col.k]) return fmtPct(m[col.k]);
     if (col.k === "last") {
       if (q.last == null) return "--";
-      var tag = !q.stale && q.label && q.label !== "盘中" ? " " + q.label : "";
+      var showTag = (!q.stale || q.price_source === "stale_cache" || q.price_source === "stale_quote" || q.price_source === "bar_close") && q.label && q.label !== "盘中";
+      var tag = showTag ? " " + q.label : "";
       return fmtNum(q.last, 2) + tag;
     }
     if (col.k === "pct") return fmtPct(q.pct);
@@ -429,6 +430,11 @@
         var fullName = row.name || row.symbol;
         var shortNm = shortNameOf(row) || row.symbol;
         text = '<span class="nmc" title="' + esc(fullName) + '">' + ctx.logoHtml(row) + '<span class="t">' + esc(shortNm) + "</span></span>";
+      } else if (col.k === "last") {
+        var qMap = ctx.getQuotes ? ctx.getQuotes() : null;
+        var qRow = qMap && qMap[row.symbol];
+        var tip = (window.DeskTable && DeskTable.cells && DeskTable.cells.quotePriceTip) ? DeskTable.cells.quotePriceTip(qRow) : "";
+        text = tip ? '<span data-tip="' + esc(tip) + '">' + esc(text) + "</span>" : esc(text);
       } else {
         text = esc(text);
       }

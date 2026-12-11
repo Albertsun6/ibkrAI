@@ -691,6 +691,7 @@
       getMetrics: function () { return metrics; },
       getStockDetails: function () { return stockDetails; },
       onStockMerged: function (sym) {
+        if (window.DeskTable && DeskTable.ingestQuotes && quotes[sym]) DeskTable.ingestQuotes({ quote_ts: Number(quotes[sym].quote_ts || 0), rows: [quotes[sym]] }, quotes);
         if (stockSymbol() === sym) {
           paintStockHead(sym);
           var row = rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
@@ -881,13 +882,15 @@
     try { return decodeURIComponent(parts[1]).toUpperCase(); } catch (err) { return ""; }
   }
 
-  function clearDeskCaches(keepSymbol) {
-    var kept = keepSymbol && quotes[keepSymbol] ? quotes[keepSymbol] : null;
-    quotes = {};
-    if (kept) quotes[keepSymbol] = kept;
-    metrics = {};
+  function clearDeskCaches(keepSymbol, quotesOnly) {
+    var keep = keepSymbol ? [keepSymbol] : [];
+    getPositions().forEach(function (p) { if (p && p.symbol) keep.push(p.symbol); });
+    if (quotesOnly) visibleRows().forEach(function (r) { if (r && r.symbol) keep.push(r.symbol); });
+    if (window.DeskTable && DeskTable.clearQuotes) DeskTable.clearQuotes(keep, quotes);
+    else { var kept = keepSymbol && quotes[keepSymbol] ? quotes[keepSymbol] : null; quotes = {}; if (kept) quotes[keepSymbol] = kept; }
+    if (!quotesOnly) metrics = {};
     book = null;
-    ["desk-quotes", "desk-metrics", "desk-book"].forEach(function (name) {
+    (quotesOnly ? ["desk-quotes", "desk-book"] : ["desk-quotes", "desk-metrics", "desk-book"]).forEach(function (name) {
       var cache = lifecycle().cache(name, 12);
       if (cache && cache.clear) cache.clear();
     });
@@ -1004,19 +1007,25 @@
   function pullQuotes(sc, qOpts) {
     if (wsLive() && !(qOpts && qOpts.force)) return;
     if (sc && typeof document !== "undefined" && document.hidden && !window.__DESK_TEST) return;
+    var reqGen = (window.DeskTable && DeskTable.getViewGen) ? DeskTable.getViewGen() : 0;
     var ctrl = window.AbortController ? new AbortController() : null;
     if (ctrl && sc && sc.track) sc.track(function () { ctrl.abort(); });
     var opts = { credentials: "same-origin" };
     if (ctrl) opts.signal = ctrl.signal;
-    fetch("/api/picks/quotes", opts).then(function (res) { return res.ok ? res.json() : null; }).then(applyQuotesPayload).catch(function () {});
+    var syms = (isListHash(hashPage()) && !stockSymbol()) ? viewportSymbols() : [];
+    var url = "/api/picks/quotes" + (syms.length ? "?symbols=" + encodeURIComponent(syms.join(",")) : "");
+    fetch(url, opts).then(function (res) { return res.ok ? res.json() : null; }).then(function (body) {
+      if (window.DeskTable && DeskTable.getViewGen && DeskTable.getViewGen() !== reqGen) return;
+      applyQuotesPayload(body);
+    }).catch(function () {});
   }
 
   function applyQuotesPayload(body, precomputed) {
     if (!body) return;
-    if (body.session) quoteSession = body.session;
     var flashes = [], anyChanged = false, bboChanged = true, chgMap = null;
     if (window.DeskTable && DeskTable.ingestQuotes) {
       var res = DeskTable.ingestQuotes(body, quotes, precomputed);
+      if (res && res.staleBatch) return;
       if (window.DeskChart && DeskChart.checkPriceAlerts) DeskChart.checkPriceAlerts(quotes);
       flashes = res.flashes; anyChanged = res.anyChanged; bboChanged = !!res.bboChanged; chgMap = res.changedSymbols || null;
     } else {
@@ -1030,6 +1039,7 @@
       });
       (body.indices || []).forEach(function (row) { if (row && row.symbol) quotes[row.symbol] = row; });
     }
+    if (body.session) quoteSession = body.session;
     indices = body.indices || indices;
     if (body.book) book = body.book;
     var statusBar = $("desk-status");

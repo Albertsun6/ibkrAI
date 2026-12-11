@@ -791,3 +791,461 @@ def test_api_stock_market_closed_uses_latest_bar_close_not_stale_close_tick(engi
     assert bars[-1]["date"] in q["price_note"] and "休市" in q["price_note"]
     assert q["change"] == pytest.approx(bars[-1]["close"] - 140.0)
     assert q["avg_volume_90d"] == 46_010_000  # 已是股数，不再 ×100
+
+    # BBO-only（无成交、无昨收、无日K）绝不拿买一/卖一充当 last
+    fake.set_detail("CRWD", bars=[], bars_fresh=True, quote={"bid": 233.10, "ask": 233.60}, md_type=1)
+    q_bbo = client.get("/api/stock/CRWD").json()["quote"]
+    assert q_bbo["last"] is None and q_bbo["bid"] == 233.10 and q_bbo["ask"] == 233.60
+
+    # 统一报价已选中官方收盘 110 时，详情内早盘 100 成交不得被贴上“收盘”+新时间戳
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo as _ZI
+    from ibkr_engine.stock_detail import _merge_unified_quote
+
+    ts_1000 = int(_dt(2026, 12, 10, 10, 0, tzinfo=_ZI("America/New_York")).timestamp())
+    det_q = {"last": 100.0, "last_ts": ts_1000, "price_note": "", "status": "live"}
+    _merge_unified_quote(
+        det_q,
+        SimpleNamespace(
+            unified_display_quote=lambda _s: {
+                "last": 110.0,
+                "label": "收盘",
+                "price_source": "bar_close",
+                "price_date": "2026-12-10",
+                "quote_ts": 9999999,
+                "prev": 105.0,
+            }
+        ),
+        "AAPL",
+        True,
+    )
+    assert det_q["last"] == 110.0 and det_q["display_label"] == "收盘" and det_q["price_source"] == "bar_close"
+
+    # 18:00 盘后成交价恰好等于官方收盘价 110 时，display_label 保留“盘后”，不误贴“收盘”；单独 45 无 paired LAST 不虚增 last_ts
+    ts_1800 = int(_dt(2026, 12, 10, 18, 0, tzinfo=_ZI("America/New_York")).timestamp())
+    det_eq = {"last": 110.0, "last_ts": ts_1800, "price_note": "", "status": "live"}
+    _merge_unified_quote(
+        det_eq,
+        SimpleNamespace(
+            unified_display_quote=lambda _s: {
+                "last": 110.0,
+                "label": "收盘",
+                "price_source": "bar_close",
+                "price_date": "2026-12-10",
+                "quote_ts": 9999999,
+            }
+        ),
+        "AAPL",
+        True,
+    )
+    assert det_eq["display_label"] == "盘后"
+
+    from ibkr_engine.ib.detail_feed import DetailFeed
+    from ibkr_engine.constants import TICK_LAST_TIMESTAMP
+
+    df2 = DetailFeed(engine.cfg.data_dir / "df2_cache")
+    df2.want("D45")
+    st2 = df2._syms["D45"]
+    st2.stream_req = 901
+    df2._by_req[901] = ("D45", "stream")
+    st2.quote = {"last": 100.0, "last_ts": ts_1000}
+    st2.quote_at = float(ts_1000)
+    df2.on_tick_string(901, TICK_LAST_TIMESTAMP, str(ts_1800))
+    assert int(st2.quote["last_ts"]) == ts_1000
+
+    # 同 req 上先到 45 后到 4 配对推进到 ts_1800；release + 重订新 stream_req 后，新 req 的单独 45 不得借旧 req 遗留的 LAST 推进到 ts_1900
+    df2.on_tick_price(901, 4, 102.0)
+    assert int(st2.quote["last_ts"]) == ts_1800
+    df2.release("D45")
+    st2.stream_req = 902
+    df2._by_req[902] = ("D45", "stream")
+    df2.on_tick_string(902, TICK_LAST_TIMESTAMP, str(ts_1800 + 3600))
+    assert int(st2.quote["last_ts"]) == ts_1800
+
+    ts_1600_exact = int(_dt(2026, 12, 10, 16, 0, 0, tzinfo=_ZI("America/New_York")).timestamp())
+    for close_src in ("bar_close", "ib_close"):
+        det_1600 = {"last": 110.0, "last_ts": ts_1600_exact, "price_note": "", "status": "live"}
+        _merge_unified_quote(
+            det_1600,
+            SimpleNamespace(unified_display_quote=lambda _s, s=close_src: {"last": 110.0, "label": "收盘", "price_source": s, "price_date": "2026-12-10"}),
+            "AAPL",
+            True,
+        )
+        assert det_1600["display_label"] == "盘后" and int(det_1600["last_ts"]) == ts_1600_exact
+
+    # 详情页 03:00 旧成交 90 在无日 K 时也应被已核验 ib_close 110 覆盖；旧未标时价格 release 后重订不能被新 req 的单独 45 推进 last_ts
+    ts_0300 = int(_dt(2026, 12, 10, 3, 0, 0, tzinfo=_ZI("America/New_York")).timestamp())
+    det_0300 = {"last": 90.0, "last_ts": ts_0300, "price_note": "", "status": "live"}
+    _merge_unified_quote(
+        det_0300,
+        SimpleNamespace(unified_display_quote=lambda _s: {"last": 110.0, "label": "收盘", "price_source": "ib_close", "price_date": "2026-12-10"}),
+        "AAPL",
+        True,
+    )
+    assert det_0300["last"] == 110.0 and det_0300["display_label"] == "收盘"
+
+    df3 = DetailFeed(engine.cfg.data_dir / "df3_cache")
+    df3.want("UNTS")
+    st3 = df3._syms["UNTS"]
+    st3.stream_req = 905
+    df3._by_req[905] = ("UNTS", "stream")
+    df3.on_tick_price(905, 4, 75.0)
+    df3.release("UNTS")
+    st3.stream_req = 906
+    df3._by_req[906] = ("UNTS", "stream")
+    df3.on_tick_string(906, TICK_LAST_TIMESTAMP, str(ts_1800))
+    assert int(st3.quote.get("last_ts") or 0) == 0
+
+    # 已有 100 @ T 时，迟到 LAST=90 搭配旧时间戳 T-10 不得把 90 挂成 T，应保留 100 @ T
+    df4 = DetailFeed(engine.cfg.data_dir / "df4_cache")
+    df4.want("LATEP")
+    st4 = df4._syms["LATEP"]
+    st4.stream_req = 907
+    df4._by_req[907] = ("LATEP", "stream")
+    st4.quote = {"last": 100.0, "last_ts": ts_1800}
+    df4.on_tick_price(907, 4, 90.0)
+    assert st4.quote["last"] == 100.0
+    df4.on_tick_string(907, TICK_LAST_TIMESTAMP, str(ts_1800 - 10))
+    assert st4.quote["last"] == 100.0 and int(st4.quote["last_ts"]) == ts_1800
+    # 随后新成交 LAST=110 配新时间戳 T+10 应正常提交 110 @ T+10；再先到 T+20 后到 LAST=120 应发布 120 @ T+20；延时 LAST=90 切 live 后配 T+30 不得升格成 live 90
+    df4.on_tick_price(907, 4, 110.0)
+    df4.on_tick_string(907, TICK_LAST_TIMESTAMP, str(ts_1800 + 10))
+    assert st4.quote["last"] == 110.0 and int(st4.quote["last_ts"]) == ts_1800 + 10
+    df4.on_tick_string(907, TICK_LAST_TIMESTAMP, str(ts_1800 + 20))
+    df4.on_tick_price(907, 4, 120.0)
+    assert st4.quote["last"] == 120.0 and int(st4.quote["last_ts"]) == ts_1800 + 20
+    df4.on_market_data_type(907, 1)
+    df4.on_tick_price(907, 68, 90.0)
+    df4.on_market_data_type(907, 1)
+    df4.on_tick_string(907, TICK_LAST_TIMESTAMP, str(ts_1800 + 30))
+    assert st4.quote["last"] == 120.0 and int(st4.quote["last_ts"]) == ts_1800 + 20 and st4.md_type == 1
+
+    # 冷流仅收到 68=90 -> 切 live -> 45=T+1 时不得把延迟 90 标成 live；冻结 md_type=2 下 LAST=90 -> 切 live -> 45=T+1 不得推 90
+    df5 = DetailFeed(engine.cfg.data_dir / "df5_cache")
+    df5.want("COLDLIVE")
+    st5 = df5._syms["COLDLIVE"]
+    st5.stream_req = 908
+    df5._by_req[908] = ("COLDLIVE", "stream")
+    df5.on_tick_price(908, 68, 90.0)
+    df5.on_market_data_type(908, 1)
+    df5.on_tick_string(908, TICK_LAST_TIMESTAMP, str(ts_1800 + 10))
+    assert "last" not in st5.quote and int(st5.quote.get("last_ts") or 0) == 0
+
+    df5.want("FRZLIVE")
+    st5f = df5._syms["FRZLIVE"]
+    st5f.stream_req = 909
+    df5._by_req[909] = ("FRZLIVE", "stream")
+    st5f.md_type = 2
+    st5f.quote = {"last": 100.0, "last_ts": ts_1800}
+    df5.on_tick_price(909, 4, 90.0)
+    df5.on_market_data_type(909, 1)
+    df5.on_tick_string(909, TICK_LAST_TIMESTAMP, str(ts_1800 + 10))
+    assert st5f.quote["last"] == 100.0 and int(st5f.quote["last_ts"]) == ts_1800 and st5f.md_type == 1
+
+    # 冻结 md_type=2 下 LAST=90 已先配对 45=T，再切 live md_type=1 时亦不得把冻结 90 当成 live
+    df5.want("FRZPAIR")
+    st5p = df5._syms["FRZPAIR"]
+    st5p.stream_req = 910
+    df5._by_req[910] = ("FRZPAIR", "stream")
+    st5p.md_type = 2
+    df5.on_tick_price(910, 4, 90.0)
+    df5.on_tick_string(910, TICK_LAST_TIMESTAMP, str(ts_1800))
+    assert st5p.quote["last"] == 90.0 and int(st5p.quote["last_ts"]) == ts_1800
+    from ibkr_engine.stock_detail import _quote_block
+
+    df5.reset_requests()
+    interim_blk = _quote_block(df5.state("FRZPAIR"), True, [], None, [])
+    assert st5p.md_type == 0 and interim_blk["last"] is None and interim_blk["status"] == "none"
+    st5p.stream_req = 911
+    df5._by_req[911] = ("FRZPAIR", "stream")
+    df5.on_market_data_type(911, 1)
+    assert "last" not in st5p.quote and int(st5p.quote.get("last_ts") or 0) == 0 and st5p.md_type == 1
+
+    # 迟到 45=T-1 必须一并丢弃排队旧价 110，T+1 到来时绝不先把 110 错挂成 T+1；随后新成交 120 才按 T+1 提交；冷流 LAST=90->md=1->45(T) 不得升格 live
+    df5.want("LATEKEEP2")
+    st5l = df5._syms["LATEKEEP2"]
+    st5l.stream_req = 912
+    df5._by_req[912] = ("LATEKEEP2", "stream")
+    st5l.quote = {"last": 100.0, "last_ts": ts_1800}
+    df5.on_tick_price(912, 4, 110.0)
+    df5.on_tick_string(912, TICK_LAST_TIMESTAMP, str(ts_1800 - 1))
+    df5.on_tick_string(912, TICK_LAST_TIMESTAMP, str(ts_1800 + 1))
+    assert st5l.quote["last"] == 100.0 and int(st5l.quote["last_ts"]) == ts_1800
+    df5.on_tick_price(912, 4, 120.0)
+    assert st5l.quote["last"] == 120.0 and int(st5l.quote["last_ts"]) == ts_1800 + 1
+
+    df5.want("PRELIVE90")
+    st5pl = df5._syms["PRELIVE90"]
+    st5pl.stream_req = 915
+    df5._by_req[915] = ("PRELIVE90", "stream")
+    df5.on_tick_price(915, 4, 90.0)
+    df5.on_market_data_type(915, 1)
+    df5.on_tick_string(915, TICK_LAST_TIMESTAMP, str(ts_1800 + 5))
+    assert "last" not in st5pl.quote and int(st5pl.quote.get("last_ts") or 0) == 0
+
+    # 在线仅靠过期日K price_note 兜底时，详情返回 stale=True 且图表 live_price 必须为空
+    fake.set_detail("CBRS", bars=fake_daily_bars(100.69), bars_fresh=False, quote={}, md_type=1)
+    cbrs_det = client.get("/api/stock/CBRS").json()
+    assert cbrs_det["quote"]["stale"] is True
+    assert cbrs_det["chart"]["live_price"] is None
+
+    # 乱序先收 LAST=90 -> 45=T 再收 md=2 然后断线 reset_requests()，重连回调前绝不把 90 当 live
+    df5.want("REORD")
+    st5r = df5._syms["REORD"]
+    st5r.stream_req = 913
+    df5._by_req[913] = ("REORD", "stream")
+    df5.on_tick_price(913, 4, 90.0)
+    df5.on_tick_string(913, TICK_LAST_TIMESTAMP, str(ts_1800))
+    df5.on_market_data_type(913, 2)
+    assert st5r.last_md == 2
+    df5.reset_requests()
+    interim_reord = _quote_block(df5.state("REORD"), True, [], None, [])
+    assert interim_reord["last"] is None and interim_reord["status"] == "none"
+
+    # _merge_unified_quote 合入 frozen 90 时保留 frozen 状态，且用新鲜成交覆盖旧 stale 兜底时清掉 stale=False
+    det_frz = {"last": None, "status": "none", "stale": True, "price_note": "expired"}
+    _merge_unified_quote(
+        det_frz,
+        SimpleNamespace(
+            unified_display_quote=lambda _s: {
+                "last": 90.0,
+                "last_ts": ts_1800,
+                "label": "盘中",
+                "price_source": "session",
+                "price_date": "2026-12-10",
+                "frozen": True,
+                "delayed": False,
+                "stale": False,
+                "quote_ts": 9999999,
+            }
+        ),
+        "FRZ",
+        True,
+    )
+    assert det_frz["last"] == 90.0 and det_frz["status"] == "frozen" and det_frz["stale"] is False
+
+    # 详情流 75=90 延时昨收切 live md=1 后必须清掉，随后 live LAST=120 不得拿 90 算 +33.33%
+    df5.want("DLYCLSDET")
+    st5c = df5._syms["DLYCLSDET"]
+    st5c.stream_req = 914
+    df5._by_req[914] = ("DLYCLSDET", "stream")
+    df5.on_tick_price(914, 75, 90.0)
+    df5.on_market_data_type(914, 1)
+    df5.on_tick_price(914, 4, 120.0)
+    blk_dc = _quote_block(df5.state("DLYCLSDET"), True, [], None, [])
+    assert blk_dc["status"] == "live" and blk_dc["prev_close"] is None and blk_dc["change_pct"] is None
+
+    # 详情自带过期多日时间戳 12-04 LAST=100.69 但统一报价为 none 时，合并必须清成 None 与 stale=True
+    ts_dec4 = int(_dt(2026, 12, 4, 15, 30, tzinfo=_ZI("America/New_York")).timestamp())
+    det_exp = {"last": 100.69, "last_ts": ts_dec4, "price_note": "", "status": "live", "stale": False}
+    _merge_unified_quote(
+        det_exp,
+        SimpleNamespace(
+            clock=SimpleNamespace(now_et=lambda: _dt(2026, 12, 10, 18, 0, tzinfo=_ZI("America/New_York"))),
+            unified_display_quote=lambda _s: {"last": None, "price_source": "none", "stale": False},
+        ),
+        "CBRS",
+        True,
+    )
+    assert det_exp["last"] is None and det_exp["stale"] is True and det_exp["price_source"] == "none"
+
+    # DetailFeed 同理支持 100@T -> 88 -> T-1 -> T+1 -> 101，终态显示 101@T+1 而非被拒 88@T+1
+    df5.want("RECLMDET")
+    st5rc = df5._syms["RECLMDET"]
+    st5rc.stream_req = 915
+    df5._by_req[915] = ("RECLMDET", "stream")
+    df5.on_tick_price(915, 4, 100.0)
+    df5.on_tick_string(915, TICK_LAST_TIMESTAMP, str(ts_1800))
+    df5.on_tick_price(915, 4, 88.0)
+    df5.on_tick_string(915, TICK_LAST_TIMESTAMP, str(ts_1800 - 1))
+    df5.on_tick_string(915, TICK_LAST_TIMESTAMP, str(ts_1800 + 1))
+    df5.on_tick_price(915, 4, 101.0)
+    assert st5rc.quote["last"] == 101.0 and int(st5rc.quote["last_ts"]) == ts_1800 + 1
+
+    # 同秒推进 100@T -> 45=T -> LAST=110 在 DetailFeed 与 SMART 同口径提交 110@T
+    df5.on_tick_string(915, TICK_LAST_TIMESTAMP, str(ts_1800 + 1))
+    df5.on_tick_price(915, 4, 110.0)
+    assert st5rc.quote["last"] == 110.0 and int(st5rc.quote["last_ts"]) == ts_1800 + 1
+
+    # build_stock_push 仅含昨日 bar_close=90（无今日实盘成交）时，绝不把今日分时 K 线 105..110 压成 low=90/close=90
+    from ibkr_engine.stock_detail import build_stock_push
+    from ibkr_engine.us_session import completed_rth_date as _crth
+
+    push_sym = "PUSHPC"
+    push_eng = SimpleNamespace(
+        clock=SimpleNamespace(now_et=lambda: _dt(2026, 12, 11, 10, 5, tzinfo=_ZI("America/New_York"))),
+        snapshot=lambda: {"status": {"connected": True}, "positions": []},
+        broker=fake,
+        unified_display_quote=lambda _s: {
+            "last": 90.0,
+            "label": "收盘",
+            "price_source": "bar_close",
+            "price_date": _crth(_dt(2026, 12, 11, 10, 5, tzinfo=_ZI("America/New_York"))).isoformat(),
+            "stale": False,
+            "quote_ts": 9999999,
+        },
+    )
+    fake.set_detail(
+        push_sym,
+        bars=fake_daily_bars(90.0, days=5),
+        bars_fresh=True,
+        quote={},
+        md_type=1,
+        chart_view="intraday",
+        chart_use_rth=0,
+        chart_bars=[
+            {
+                "date": "2026-12-11",
+                "time": "10:04",
+                "ts": "2026-12-11 10:04",
+                "open": 106.0,
+                "high": 111.0,
+                "low": 105.0,
+                "close": 110.0,
+                "volume": 1000,
+                "session": "rth",
+                "session_zh": "盘中",
+                "session_date": "2026-12-11",
+            }
+        ],
+        chart_fresh=True,
+    )
+    push_pkg = build_stock_push(push_eng, push_sym, chart="intraday", use_rth=0)
+    assert push_pkg["chart"]["bars"][-1]["low"] == 105.0 and push_pkg["chart"]["bars"][-1]["close"] == 110.0
+
+    # 昨日 18:00 盘后成交 90 不得在今日 10:05 盘中造出 90 分时 K；今日 16:00 收于 110 后，早间 09:29 盘前 90 亦不得在 16:05 盘后造出 90 分时 K
+    yday_1800_ts = int(_dt(2026, 12, 10, 18, 0, tzinfo=_ZI("America/New_York")).timestamp())
+    old_sym = "OLD90PUSH"
+    fake.set_detail(old_sym, bars=[], bars_fresh=True, quote={}, md_type=1, chart_view="intraday", chart_use_rth=0, chart_bars=[], chart_fresh=True)
+    push_eng_old = SimpleNamespace(
+        clock=SimpleNamespace(now_et=lambda: _dt(2026, 12, 11, 10, 5, tzinfo=_ZI("America/New_York"))),
+        snapshot=lambda: {"status": {"connected": True}, "positions": []},
+        broker=fake,
+        unified_display_quote=lambda _s: {
+            "last": 90.0,
+            "last_ts": yday_1800_ts,
+            "price_source": "verified_last",
+            "price_date": "2026-12-10",
+            "label": "盘后",
+        },
+    )
+    pkg_old = build_stock_push(push_eng_old, old_sym, chart="intraday", use_rth=0)
+    assert pkg_old is not None and pkg_old["chart"]["bars"] == []
+
+    post_now = _dt(2026, 12, 11, 16, 5, tzinfo=_ZI("America/New_York"))
+    bars_rth_done = [
+        {
+            "date": "2026-12-11",
+            "time": "09:29",
+            "ts": "2026-12-11 09:29",
+            "open": 90.0,
+            "high": 90.0,
+            "low": 90.0,
+            "close": 90.0,
+            "volume": 500,
+            "session": "pre",
+            "session_zh": "盘前",
+            "session_date": "2026-12-11",
+        },
+        {
+            "date": "2026-12-11",
+            "time": "15:59",
+            "ts": "2026-12-11 15:59",
+            "open": 108.0,
+            "high": 111.0,
+            "low": 108.0,
+            "close": 110.0,
+            "volume": 1000,
+            "session": "rth",
+            "session_zh": "盘中",
+            "session_date": "2026-12-11",
+        },
+    ]
+    pre_sym = "PRE90PUSH"
+    fake.set_detail(pre_sym, bars=[], bars_fresh=True, quote={"close": 110.0}, md_type=1, chart_view="intraday", chart_use_rth=0, chart_bars=bars_rth_done, chart_fresh=True)
+    push_eng_pre = SimpleNamespace(
+        clock=SimpleNamespace(now_et=lambda: post_now),
+        snapshot=lambda: {"status": {"connected": True}, "positions": []},
+        broker=fake,
+        unified_display_quote=lambda _s: {
+            "last": 110.0,
+            "price_source": "bar_close",
+            "price_date": "2026-12-11",
+            "label": "收盘",
+            "ext_last": 90.0,
+            "ext_session": "pre",
+        },
+    )
+    pkg_pre = build_stock_push(push_eng_pre, pre_sym, chart="intraday", use_rth=0)
+    assert pkg_pre is not None and len(pkg_pre["chart"]["bars"]) == 2 and pkg_pre["chart"]["bars"][-1]["close"] == 110.0
+
+    # 末根无 session 标签 + 昨日独立 post 缓存 90 时，16:05 post 不得凭昨日 ext_last 造出 90 分时 K；未打 45 时间戳的 LAST=90 不进 live_price/live_bar
+    yday_ext_sym = "YDAYEXT"
+    fake.set_detail(
+        yday_ext_sym,
+        bars=[{"date": "2026-12-10", "time": "18:00", "ts": "2026-12-10 18:00", "open": 90.0, "high": 90.0, "low": 90.0, "close": 90.0, "volume": 10, "session": "post", "session_zh": "盘后", "session_date": "2026-12-10"}],
+        bars_fresh=True,
+        quote={"last": 90.0, "close": 110.0},
+        md_type=1,
+        chart_view="intraday",
+        chart_use_rth=0,
+        chart_bars=[{"date": "2026-12-11", "time": "15:59", "ts": "2026-12-11 15:59", "open": 109.0, "high": 111.0, "low": 109.0, "close": 110.0, "volume": 1000, "session_date": "2026-12-11"}],
+        chart_fresh=True,
+    )
+    push_eng_yext = SimpleNamespace(
+        clock=SimpleNamespace(now_et=lambda: post_now),
+        snapshot=lambda: {"status": {"connected": True}, "positions": []},
+        broker=fake,
+        unified_display_quote=lambda _s: {"last": 110.0, "price_source": "bar_close", "price_date": "2026-12-11", "label": "收盘"},
+    )
+    pkg_yext = build_stock_push(push_eng_yext, yday_ext_sym, chart="intraday", use_rth=0)
+    assert pkg_yext is not None and len(pkg_yext["chart"]["bars"]) == 1 and pkg_yext["chart"]["bars"][-1]["close"] == 110.0
+    assert pkg_yext["chart"]["live_price"] is None
+
+    df_unp = DetailFeed(engine.cfg.data_dir / "df_unp_cache")
+    df_unp.want("UNP90")
+    st_u = df_unp._syms["UNP90"]
+    st_u.stream_req = 919
+    df_unp._by_req[919] = ("UNP90", "stream")
+    df_unp.on_market_data_type(919, 1)
+    df_unp.on_tick_price(919, 4, 90.0)
+    pkg_unp = build_stock_push(
+        SimpleNamespace(
+            clock=SimpleNamespace(now_et=lambda: post_now),
+            snapshot=lambda: {"status": {"connected": True}, "positions": []},
+            broker=SimpleNamespace(detail_state=lambda s, *a, **k: df_unp.state(s), quotes=lambda: []),
+        ),
+        "UNP90",
+        chart="intraday",
+        use_rth=0,
+    )
+    assert pkg_unp is not None and pkg_unp["live_bar"] is None and pkg_unp["chart"]["live_price"] is None
+
+    # 重开详情流时重置 md_type=0，不允许上一条流的 md_type=1 留存并把 LAST=90->md=1->45(T) 升格为 live
+    df5.want("REOPEN")
+    st_ro = df5._syms["REOPEN"]
+    st_ro.stream_req = 916
+    st_ro.md_type = 1
+    df5._by_req[916] = ("REOPEN", "stream")
+    df5.release("REOPEN")
+    assert st_ro.md_type == 0
+    st_ro.stream_req = 917
+    df5._by_req[917] = ("REOPEN", "stream")
+    df5.on_tick_price(917, 4, 90.0)
+    df5.on_market_data_type(917, 1)
+    df5.on_tick_string(917, TICK_LAST_TIMESTAMP, str(ts_1800 + 25))
+    assert "last" not in st_ro.quote
+
+    # DetailFeed 乱序 100@T -> 45(T-1) -> LAST 88 -> 45(T+1) -> LAST 101 绝不先把 88 挂成 T+1
+    df5.want("OOO45L")
+    st_o3 = df5._syms["OOO45L"]
+    st_o3.stream_req = 918
+    df5._by_req[918] = ("OOO45L", "stream")
+    df5.on_tick_price(918, 4, 100.0)
+    df5.on_tick_string(918, TICK_LAST_TIMESTAMP, str(ts_1800))
+    df5.on_tick_string(918, TICK_LAST_TIMESTAMP, str(ts_1800 - 1))
+    df5.on_tick_price(918, 4, 88.0)
+    df5.on_tick_string(918, TICK_LAST_TIMESTAMP, str(ts_1800 + 1))
+    assert st_o3.quote["last"] == 100.0
+    df5.on_tick_price(918, 4, 101.0)
+    assert st_o3.quote["last"] == 101.0 and int(st_o3.quote["last_ts"]) == ts_1800 + 1

@@ -1044,6 +1044,131 @@ mini._fixedBox = null;
 global.DeskChart.redrawGridChart("AAPL", false);
 if (mini.innerHTML.indexOf("218.25") < 0) fail("多图微图在尺寸未变时未随最新价更新胶囊 218.25");
 
+// 5) trade_date 单调守卫 + 跨日清理非新批次旧行 + clearQuotes 清理且不被 syncMirror 复活 + quotePriceTip
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5100, session: { trade_date: "2026-12-10" }, rows: [{ symbol: "OLDX", last: 100.0, prev: 99.0, vol: 5000, iv: 45.0, last_ts: 1796944020, label: "盘后", price_source: "session", price_date: "2026-12-10" }] }, mirror);
+if (!mirror.OLDX || mirror.OLDX.last !== 100.0) fail("OLDX 应写入 mirror");
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5200, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "AAPL", last: 219.0, prev: null, iv: null }] }, mirror);
+if (mirror.OLDX || global.DeskTable.getQuote("OLDX")) fail("跨日翻转未清理旧日遗留标的 OLDX");
+if (mirror.AAPL.prev !== null || mirror.AAPL.iv !== null) fail("显式 null 未清理 prev/iv");
+const staleRet = global.DeskTable.ingestQuotes({ ok: true, quote_ts: 9999, session: { trade_date: "2026-12-10" }, rows: [{ symbol: "OLDX", last: 999.0 }] }, mirror);
+if (!staleRet || !staleRet.staleBatch) fail("旧 trade_date 批次未返回 staleBatch 标记");
+if (mirror.OLDX || global.DeskTable.getQuote("OLDX")) fail("旧 trade_date 迟到包污染了新日行情");
+if (global.DeskTable.getViewGen() < 1) fail("quoteViewGen 初始必须 >= 1，避免首屏切页绕过代数守卫");
+// syncMirror 在无关标的新批次到来时不得用 sharedQuotes 的旧 quote_ts 覆盖 mirror 中由详情写入的较新 AAPL 报价
+mirror.AAPL = { symbol: "AAPL", last: 225.0, quote_ts: 9000 };
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5500, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "NVDA", last: 140.0 }] }, mirror);
+if (!mirror.AAPL || mirror.AAPL.last !== 225.0 || mirror.AAPL.quote_ts !== 9000) fail("syncMirror 用 sharedQuotes 旧缓存覆盖了 AAPL 较新详情报价");
+// 仅在详情页写入、尚未进入 sharedQuotes 的镜像标的不应在无关标的新批次到来时被误删
+mirror.DETONLY = { symbol: "DETONLY", last: 88.0, quote_ts: 9500 };
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5600, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "NVDA", last: 141.0 }] }, mirror);
+if (!mirror.DETONLY || mirror.DETONLY.last !== 88.0) fail("syncMirror 误删了仅由详情页写入 mirror 的 DETONLY");
+// 等时间戳无关更新不得抹掉 mirror 上的详情扩展字段；precomputed changedMap 不得用更旧 quote_ts 覆盖 mirror 新详情
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5700, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "META", last: 500.0 }] }, mirror);
+mirror.META = { ...mirror.META, bid_size: 75 };
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5701, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "NVDA", last: 142.0 }] }, mirror);
+if (!mirror.META || mirror.META.bid_size !== 75) fail("等时间戳无关批次抹掉了 mirror.META.bid_size");
+mirror.META = { symbol: "META", last: 520.0, quote_ts: 6000, bid_size: 99 };
+const staleMetaBatch = global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5800, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "META", last: 495.0 }] });
+global.DeskTable.ingestQuotes(null, mirror, staleMetaBatch);
+if (!mirror.META || mirror.META.last !== 520.0 || mirror.META.quote_ts !== 6000) fail("changedMap 旧 quote_ts 覆盖了较新 mirror.META");
+// indices 更新不得因 sharedQueries 有旧 quote_ts(100) 而用 102 覆盖 mirror(105)；等时间戳仅 vol 变化经 precomputed 不得将 mirror.bid_size 刷成 null
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 100, session: { trade_date: "2026-12-11" }, rows: [], indices: [{ symbol: "DIA", last: 400.0 }] }, {});
+mirror.DIA = { symbol: "DIA", last: 405.0, quote_ts: 105 };
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 102, session: { trade_date: "2026-12-11" }, rows: [], indices: [{ symbol: "DIA", last: 402.0 }] }, mirror);
+if (!mirror.DIA || mirror.DIA.last !== 405.0 || mirror.DIA.quote_ts !== 105) fail("indices 旧 quote_ts(102) 覆盖了较新 mirror.DIA(105)");
+const eqVol1 = global.DeskTable.ingestQuotes({ ok: true, quote_ts: 6100, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "EQV", last: 50.0, vol: 10, bid_size: null }] });
+mirror.EQV = { ...eqVol1.quotes.EQV, bid_size: 42 };
+const eqVol2 = global.DeskTable.ingestQuotes({ ok: true, quote_ts: 6100, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "EQV", last: 50.0, vol: 20, bid_size: null }] });
+global.DeskTable.ingestQuotes(null, mirror, eqVol2);
+if (!mirror.EQV || mirror.EQV.vol !== 20 || mirror.EQV.bid_size !== 42) fail("等时间戳放量 precomputed 覆盖把 bid_size 抹成 null: " + JSON.stringify(mirror.EQV));
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5300, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "TEMP", last: 50.0 }, { symbol: "HELD", last: 80.0 }] }, mirror);
+global.DeskTable.clearQuotes(["HELD"], mirror);
+if (mirror.TEMP || global.DeskTable.getQuote("TEMP")) fail("clearQuotes 未清除非保留标的 TEMP");
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5299, session: { trade_date: "2026-12-11" }, rows: [], indices: [{ symbol: "TEMP", last: 199.0 }] }, mirror);
+if (mirror.TEMP || global.DeskTable.getQuote("TEMP")) fail("clearQuotes 后在途旧 indices 复活了已清标的 TEMP");
+if (!mirror.HELD || mirror.HELD.last !== 80.0) fail("clearQuotes 误删了保留持仓 HELD");
+const tipLive = global.DeskTable.cells.quotePriceTip({ last: 327.23, label: "盘后", last_ts: 1796944020, price_date: "2026-12-10", price_source: "session" });
+if (tipLive.indexOf("盘后成交") < 0 || tipLive.indexOf("美东") < 0) fail("quotePriceTip 缺少盘后成交美东时间: " + tipLive);
+const tipEmpty = global.DeskTable.cells.quotePriceTip({});
+if (tipEmpty !== "待获取实时报价") fail("空报价提示错误: " + tipEmpty);
+
+// 6) 在线过期 CBRS (price_source="none" & chart.live_price=null)：图表绝不擅自读取末尾日 K 100.69 画实时价蓝线
+const cbrsMirror = {};
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 7000, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "CBRS", last: null, price_source: "none" }] }, cbrsMirror);
+const cbrsBars = [{ date: "2026-12-03", open: 99, high: 101, low: 98, close: 100.0, volume: 100 }, { date: "2026-12-04", open: 100, high: 101, low: 99, close: 100.69, volume: 100 }];
+big._symbol = "CBRS";
+big._liveQuote = null;
+global.DeskChart.drawChart(big, cbrsBars, { view: "day", style: "line", live_price: null, prev_close: 100.0 }, { w: 960, h: 480 });
+if (big.innerHTML.indexOf("sd-last-line") >= 0) fail("在线过期 CBRS 仍绘制了实时价蓝线: " + big.innerHTML);
+
+// 7) 离线 stale_cache=100.69 + 显式 chart.live_price=null 不画蓝线；已有实盘蓝线收到较新 price_source="none" 推送后必须清掉蓝线
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 7100, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "CBRS", last: 100.69, price_source: "stale_cache", stale: true }] }, cbrsMirror);
+global.DeskChart.drawChart(big, cbrsBars, { view: "day", style: "line", live_price: null, prev_close: 100.0 }, { w: 960, h: 480 });
+if (big.innerHTML.indexOf("sd-last-line") >= 0) fail("stale_cache 在显式 live_price=null 下仍画了蓝线: " + big.innerHTML);
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 7200, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "CBRS", last: 101.5, price_source: "session" }] }, cbrsMirror);
+global.DeskChart.drawChart(big, cbrsBars, { view: "day", style: "line", live_price: 101.5, prev_close: 100.0 }, { w: 960, h: 480 });
+if (big.innerHTML.indexOf("sd-last-line") < 0) fail("正常实盘未画蓝线");
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 7300, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "CBRS", last: null, price_source: "none" }] }, cbrsMirror);
+global.DeskChart.ingestLiveQuote("CBRS", { symbol: "CBRS", last: null, price_source: "none", quote_ts: 7300 }, { kind: "post", closed: false, trade_date: "2026-12-11" });
+while (rafQueue.length) rafQueue.shift()();
+if (big.innerHTML.indexOf("sd-last-line") >= 0) fail("收到较新 none 更新后未清除旧实时价蓝线: " + big.innerHTML);
+// 迟到旧图响应携带 live_price=101.50 但最新统一态为 price_source="none" (suppressLivePrice=true) 时不得重画 101.50
+global.DeskChart.drawChart(big, cbrsBars, { view: "day", style: "line", live_price: 101.5, prev_close: 100.0 }, { w: 960, h: 480 });
+if (big.innerHTML.indexOf("sd-last-line") >= 0) fail("迟到 live_price 响应覆盖了较新 price_source=none 状态: " + big.innerHTML);
+
+// 8) 最新统一态为 stale_cache=100.69 时，迟到 live_price=101.50 图响应同样不得以 100.69 或 101.50 重画实时价蓝线；bar_close=90 不得把主图/多图今日分时柱压成 low=90/close=90
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 7400, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "CBRS", last: 100.69, price_source: "stale_cache", stale: true }] }, cbrsMirror);
+global.DeskChart.drawChart(big, cbrsBars, { view: "day", style: "line", live_price: 101.5, prev_close: 100.0 }, { w: 960, h: 480 });
+if (big.innerHTML.indexOf("sd-last-line") >= 0) fail("stale_cache=100.69 下迟到 live_price=101.50 恢复了实时价蓝线: " + big.innerHTML);
+
+const aaplIntraday = [{ date: "2026-12-11", time: "10:04", ts: "2026-12-11 10:04", open: 106, high: 111, low: 105, close: 110, volume: 1000, session: "rth", session_date: "2026-12-11" }];
+big._symbol = "AAPL";
+big._view = "intraday";
+big._rth = 0;
+global.DeskChart.drawChart(big, JSON.parse(JSON.stringify(aaplIntraday)), { view: "intraday", style: "kline", prev_close: 90 }, { w: 960, h: 480 });
+const barClosePayload = { symbol: "AAPL", last: 90, prev: 90, price_source: "bar_close", price_date: "2026-12-10", label: "收盘", quote_ts: 9000 };
+global.DeskChart.ingestLiveQuote("AAPL", barClosePayload, { kind: "rth", closed: false, trade_date: "2026-12-11" });
+while (rafQueue.length) rafQueue.shift()();
+const mainLastBar = big._fullBars[big._fullBars.length - 1];
+if (mainLastBar.low !== 105 || mainLastBar.close !== 110) fail("主图被昨日 bar_close=90 压坏今日分时 K 线: " + JSON.stringify(mainLastBar));
+
+const gridEl = byId["gch-AAPL"];
+gridEl._symbol = "AAPL";
+gridEl._view = "intraday";
+gridEl._rth = 0;
+gridEl._bars = JSON.parse(JSON.stringify(aaplIntraday));
+gridEl._fullBars = JSON.parse(JSON.stringify(aaplIntraday));
+gridEl._chartMeta = { view: "intraday", style: "kline", prev_close: 90 };
+global.DeskChart.redrawGridChart("AAPL", true, barClosePayload, { kind: "rth", closed: false, trade_date: "2026-12-11" });
+const gridLastBar = gridEl._fullBars[gridEl._fullBars.length - 1];
+if (gridLastBar.low !== 105 || gridLastBar.close !== 110) fail("多图被昨日 bar_close=90 压坏今日分时 K 线: " + JSON.stringify(gridLastBar));
+
+// 9) 首笔盘后成交 90 不得篡改末根 RTH 柱；d5 未拉到今日柱时不得篡改昨日柱；周日 21:05 ET 夜盘(日历日周日 vs 周一交易日)必须更新夜盘柱；live_price=null 图推送须压住旧 101.50 蓝线
+global.DeskChart.drawChart(big, JSON.parse(JSON.stringify(aaplIntraday)), { view: "intraday", style: "kline", prev_close: 90 }, { w: 960, h: 480 });
+global.DeskChart.ingestLiveQuote("AAPL", { symbol: "AAPL", last: 90, post: 90, price_source: "verified_last", price_date: "2026-12-11", label: "盘后", quote_ts: 9100 }, { kind: "post", closed: false, trade_date: "2026-12-11" });
+while (rafQueue.length) rafQueue.shift()();
+if (big._fullBars[big._fullBars.length - 1].low !== 105 || big._fullBars[big._fullBars.length - 1].close !== 110) {
+  fail("首笔盘后 90 篡改了末根 RTH 收盘柱: " + JSON.stringify(big._fullBars[big._fullBars.length - 1]));
+}
+big._view = "d5";
+global.DeskChart.drawChart(big, [{ date: "2026-12-10", time: "15:59", open: 108, high: 111, low: 108, close: 110, volume: 1000, session: "rth", session_date: "2026-12-10" }], { view: "d5", style: "kline", prev_close: 100 }, { w: 960, h: 480 });
+global.DeskChart.ingestLiveQuote("AAPL", { symbol: "AAPL", last: 90, price_source: "verified_last", price_date: "2026-12-11", label: "盘中", quote_ts: 9200 }, { kind: "rth", closed: false, trade_date: "2026-12-11" });
+while (rafQueue.length) rafQueue.shift()();
+if (big._fullBars[0].close !== 110) fail("d5 视图昨日末根被今日成交篡改");
+
+const sunOvnBar = [{ date: "2026-12-13", time: "21:05", ts: "2026-12-13 21:05", open: 109, high: 111, low: 108, close: 110, volume: 200, session: "overnight", session_date: "2026-12-14" }];
+const sunTs = Math.floor(new Date("2026-12-14T02:05:00Z").getTime() / 1000);
+big._view = "intraday";
+global.DeskChart.drawChart(big, sunOvnBar, { view: "intraday", style: "kline", prev_close: 105 }, { w: 960, h: 480 });
+const ovnOk = global.DeskChart.ingestLiveQuote("AAPL", { symbol: "AAPL", last: 115, night: 115, last_ts: sunTs, price_source: "verified_last", price_date: "2026-12-13", label: "夜盘", quote_ts: 9300 }, { kind: "overnight", closed: false, trade_date: "2026-12-14" });
+while (rafQueue.length) rafQueue.shift()();
+if (!ovnOk || big._fullBars[big._fullBars.length - 1].close !== 115) fail("周日 21:05 ET 合法夜盘成交未更新夜盘柱");
+
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 9400, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "CBRS", last: 101.5, price_source: "session" }] }, cbrsMirror);
+big._symbol = "CBRS";
+global.DeskChart.drawChart(big, cbrsBars, { view: "day", style: "line", live_price: null, quote_ts: 9500, prev_close: 100.0 }, { w: 960, h: 480 });
+if (big.innerHTML.indexOf("sd-last-line") >= 0) fail("较新 live_price=null 图推送仍画了旧 101.50 蓝线");
+
 console.log(JSON.stringify({ ok: true }));
 """
     env = {

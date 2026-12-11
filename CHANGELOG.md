@@ -9,6 +9,15 @@
 
 
 
+
+## [1.16.1] - 2026-12-11
+
+### Fixed
+- 接入 IB 原生成交时间戳（`tickString` 45/88）驱动单调配对与美东时段归属，对称丢弃迟到与越界未来时间戳及挂起旧价，并拦截 `_on_tape` / `_on_tape_hist` 异常未来时间戳污染当日成交流。
+- 修复冻结/延时切实时（`md=1`）及详情流重开时的盘口、昨收快照与持仓非组合估值残留。
+- 修正 `display_quote` 次日盘中与盘前涨跌分母优先采用已核验 `completed_rth_close`，单根日 K 兜底不自比报 `0.00%`，在线态严禁无提示回退多日过期日 K 缓存。
+- 修复 `build_stock_push`、`desk-chart.js`、`desk-detail.js` 与 `desk-table.js` 跨时段/跨日篡改分时 K 线、周日夜盘日期错配及 `price_source="none"` / `stale_cache` 伪实时蓝线残留。
+
 ## [1.16.0] - 2026-12-11
 
 ### Changed
