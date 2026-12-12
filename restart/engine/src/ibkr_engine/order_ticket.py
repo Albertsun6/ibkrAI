@@ -15,7 +15,7 @@ from typing import Any, Callable
 from ibkr_engine.chat.checks import bracket_side_error, marketable_note, stop_side_error
 from ibkr_engine.clock import ET
 from ibkr_engine.order_algo import describe_algo_sheet_rows, normalize_ticket_algo
-from ibkr_engine.order_policy import GAP_WARNING_ZH, GTC_REMINDER_ZH, apply_order_policy, opg_ticket_warnings, option_tick, round_option_limit, round_stock_limit, round_to_tick, validate_opg_ticket
+from ibkr_engine.order_policy import GAP_WARNING_ZH, apply_order_policy, opg_ticket_warnings, option_tick, round_option_limit, round_stock_limit, round_to_tick, validate_opg_ticket
 from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.trading.conditions import (
     DEFAULT_UNDERLYING_TRIGGER_METHOD,
@@ -1045,8 +1045,6 @@ def prepare_ticket(
                 else (f"正股条件止损限价 {single_lmt:.2f}" if single_otype == "LMT" else f"止损触发 {float(single_stp or 0):.2f} / 限 {single_lmt:.2f}")
             )
             warnings = [
-                GAP_WARNING_ZH if not tp_on else "",
-                GTC_REMINDER_ZH if tif == "GTC" else "",
                 _spread_warning(market),
                 *ext_warns,
             ]
@@ -1140,7 +1138,7 @@ def prepare_ticket(
         all_conds_zh = "；".join(
             part for part in (f"止盈：{tp_conds_zh}" if tp_conds_zh else "", f"止损：{sl_conds_zh}" if sl_conds_zh else "") if part
         )
-        warnings = [GAP_WARNING_ZH, GTC_REMINDER_ZH if tif == "GTC" else "", _spread_warning(market), *ext_warns]
+        warnings = [_spread_warning(market), *ext_warns]
         prepared = PreparedTicket(
             symbol=symbol,
             side=side,
@@ -1410,17 +1408,6 @@ def prepare_ticket(
             legs.append(sl_leg)
         short_opt_no_sl_warn = "期权卖出开仓仅附带止盈单、未设止损保护，若标的逆向波动存在裸空敞口风险" if (sec_type == "OPT" and side == "SELL" and take_on and not stop_on) else ""
         short_stk_no_sl_warn = "正股卖空开仓仅附带止盈单、未设止损保护，若标的上涨存在裸空敞口风险" if (sec_type == "STK" and side == "SELL" and take_on and not stop_on) else ""
-        short_stk_borrow_warn = "正股卖空受券商可借券库存、融券费率及 SSR 卖空限制约束（现金账户不可卖空）" if (sec_type == "STK" and side == "SELL") else ""
-        cond_fill_warn = (
-            "正股触达触发价后按期权限价报出；若盘中 IV 回落或点差扩大，存在触发后未成交风险"
-            if has_any_cond
-            else ""
-        )
-        cond_eod_warn = (
-            "DAY 委托收盘自动失效；若未成交平仓，日终仓位将保留（0DTE 价内合约到期将被自动行权）"
-            if has_any_cond
-            else ""
-        )
         now_et_day = (now.astimezone(ET) if now.tzinfo is not None else now.replace(tzinfo=ET)).strftime("%Y%m%d")
         zero_dte_no_sl_warn = (
             "0DTE 期权未设止损子腿，若标的反向波动可能当日归零"
@@ -1430,14 +1417,9 @@ def prepare_ticket(
         notional = qty * p_px * mult
         commission = estimated_commission(qty, p_px, sec_type=sec_type)
         warnings = [
-            GAP_WARNING_ZH if (stop_on and sl_order_type == "STP LMT") else "",
             short_opt_no_sl_warn,
             short_stk_no_sl_warn,
-            short_stk_borrow_warn,
             zero_dte_no_sl_warn,
-            cond_fill_warn,
-            cond_eod_warn,
-            GTC_REMINDER_ZH if tif == "GTC" else "",
             _spread_warning(market),
             *ext_warns,
         ]
@@ -1604,8 +1586,6 @@ def prepare_ticket(
     notional = abs(qty) * basis_px * mult if basis_px > 0 else 0.0
     commission = estimated_commission(qty, basis_px or 1.0, sec_type=sec_type)
     warnings = [
-        gap_warn,
-        GTC_REMINDER_ZH if tif == "GTC" else "",
         _spread_warning(market),
         *ext_warns,
         *opg_warns,

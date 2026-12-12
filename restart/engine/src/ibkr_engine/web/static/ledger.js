@@ -678,8 +678,8 @@
             '<option value="me"' + (c.default_view_trader === "me" ? " selected" : "") + ">" + esc(c.me_name) + "</option>" +
             '<option value="all"' + (c.default_view_trader === "all" ? " selected" : "") + ">全部</option>" +
           "</select>" +
-          '<label>日结对账单 ID</label><input type="text" inputmode="numeric" data-cfg-k="flex_query_id" value="' + esc(c.flex_query_id || "") + '" placeholder="Activity Flex Query ID">' +
-          '<label>当日确认单 ID</label><input type="text" inputmode="numeric" data-cfg-k="trade_confirm_query_id" value="' + esc(c.trade_confirm_query_id || "") + '" placeholder="Trade Confirm Query ID (T+0补漏)">' +
+          '<label data-tip="IBKR Activity Flex Query ID">日结对账单 ID</label><input type="text" inputmode="numeric" data-cfg-k="flex_query_id" value="' + esc(c.flex_query_id || "") + '">' +
+          '<label data-tip="Trade Confirm Query ID（T+0 补漏）">当日确认单 ID</label><input type="text" inputmode="numeric" data-cfg-k="trade_confirm_query_id" value="' + esc(c.trade_confirm_query_id || "") + '">' +
         "</div>" +
         '<div class="lg-mf"><button type="button" class="lg-linkbtn" data-sb-close-modal>取消</button><button type="button" class="lg-wbtn" data-sb-cfg-save>保存</button></div>' +
       "</div></div>";
@@ -699,7 +699,7 @@
         gapWarn +
         '<div class="sb-form-grid">' +
           '<label>日期</label><input type="date" data-st-k="settle_date" value="' + esc(sm.settle_date) + '">' +
-          '<label>金额</label><div style="display:flex;gap:6px"><input type="number" step="0.01" data-st-k="amount_usd" value="' + esc(sm.amount_usd) + '" placeholder="正数=已分出，负数=补亏">' +
+          '<label data-tip="正数为已分出，负数为补亏">金额</label><div style="display:flex;gap:6px"><input type="number" step="0.01" data-st-k="amount_usd" value="' + esc(sm.amount_usd) + '">' +
             (unsetVal !== null && Math.abs(unsetVal) >= 0.01 ? '<button type="button" class="lg-wbtn" data-sb-fill-unset="' + esc(unsetVal.toFixed(2)) + '" style="white-space:nowrap">填入待结</button>' : "") +
           "</div>" +
           '<label>备注</label><input type="text" data-st-k="note" value="' + esc(sm.note) + '">' +

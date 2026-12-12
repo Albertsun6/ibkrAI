@@ -517,7 +517,7 @@ def test_p0_conditional_bracket_submit_amend_and_parity_guards(engine, fake, mon
     gw.placed.clear()
     apv = engine.order_action_preview({"op": "amend", "ib_order_id": pid_sl, "leg": "stop_loss", "new_limit_price": 0.40})
     assert apv["ok"] is True, apv
-    assert any("原触发条件将原样保留" in w for w in apv["sheet"]["warnings"])
+    assert "AAPL" in apv["sheet"]["conditions_zh"] and not any("原触发条件将原样保留" in w for w in apv["sheet"]["warnings"])
     tbox[0] += 2.0
     acm = engine.commit_order_action_preview(apv["preview_id"], actor="panel", confirmed=True)
     assert acm["ok"] is True, acm

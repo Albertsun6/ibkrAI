@@ -562,7 +562,7 @@ const qa = (s) => document.querySelectorAll(s);
         "modalHasHero": True,
         "modalHasAutoCancel": True,
         "modalFooterBtnCount": 2,
-        "modalHasHeaderEdit": True,
+        "modalHasHeaderEdit": False,
         "modalNoUsd": True,
         "modalNoDupTif": True,
         "modalOkText": "自动全撤并平仓",

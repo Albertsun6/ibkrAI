@@ -238,7 +238,7 @@ console.log(JSON.stringify({{
   customCount: (facts2.match(/class="k"/g) || []).length,
   resetCount: resetFields.length,
   hidesNegId: !sellHtml.includes("-2") && sellHtml.includes("dir-sell") && sellHtml.includes("otok tsell"),
-  ocaDisabledQty: ocaHtml.includes('id="omAmendQty"') && ocaHtml.includes("关联单锁定数量"),
+  ocaDisabledQty: ocaHtml.includes('id="omAmendQty"') && ocaHtml.includes("关联单锁定") && !ocaHtml.includes("ot-amend-guard") && ocaHtml.includes("dlg-close"),
   hasTicketMicFn: typeof ctx.VoicePTT.toggleTicketRecord === "function",
 }}));
 """

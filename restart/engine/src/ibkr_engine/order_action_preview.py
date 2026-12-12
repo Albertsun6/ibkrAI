@@ -766,13 +766,11 @@ def _evaluate_spread_crossing(
     """同时校验新限价与新止损触发价是否穿盘口；非实时/无盘口明确返回无法判断。"""
     notes: list[str] = []
     if quote is None:
-        notes.append("当前无实时L1盘口，无法判断改价后是否穿盘口立即成交，请自行核对最新盘口")
         return "unknown_non_realtime", None, notes
     md = int(getattr(quote, "market_data_type", 1) or 0)
     delayed = bool(getattr(quote, "delayed", False)) or md in {2, 3, 4}
     fresh = quote_is_fresh(quote, now, float(getattr(cfg, "quote_max_age_sec", 60) or 60))
     if delayed or md not in {0, 1} or not fresh:
-        notes.append("当前为非实时或过期行情，无法判断改价后是否穿盘口立即成交，请自行核对实时盘口")
         return "unknown_non_realtime", None, notes
 
     bid = float(getattr(quote, "bid", 0) or 0)
@@ -1162,8 +1160,6 @@ def create_order_action_preview(
             or getattr(selected_order, "conditions_summary", "")
             or ""
         ).strip()
-        if leg_cond_zh:
-            warnings.append(f"改价仅调整限价，原触发条件将原样保留：{leg_cond_zh}")
 
         target_oid_top = int(selected_order.ib_order_id)
         affect_ids = [target_oid_top]

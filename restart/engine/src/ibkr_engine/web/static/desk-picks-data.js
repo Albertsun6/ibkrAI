@@ -543,6 +543,84 @@
 
   var _clockTimer = 0;
 
+  function resolveUsSession(now, scopeEl) {
+    var d = now instanceof Date ? now : new Date();
+    var srvKind = (scopeEl && scopeEl.getAttribute) ? String(scopeEl.getAttribute("data-sess-kind") || "").trim().toLowerCase() : "";
+    var srvLabel = (scopeEl && scopeEl.getAttribute) ? String(scopeEl.getAttribute("data-sess-label") || "").trim() : "";
+    var srvClosed = (scopeEl && scopeEl.getAttribute) ? String(scopeEl.getAttribute("data-sess-closed") || "").trim() === "1" : false;
+    if (srvKind === "holiday") {
+      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 节假日休市" };
+    }
+    if (srvKind === "early_close" || (srvClosed && srvLabel.indexOf("早收盘") >= 0)) {
+      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 早收盘休市" };
+    }
+    var wd = "";
+    var hh = 0;
+    var mm = 0;
+    try {
+      var parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).formatToParts(d);
+      parts.forEach(function (p) {
+        if (p.type === "weekday") wd = p.value;
+        else if (p.type === "hour") hh = Number(p.value) % 24;
+        else if (p.type === "minute") mm = Number(p.value) || 0;
+      });
+    } catch (_e) {
+      if (srvKind === "rth") return { kind: "rth", cls: "is-rth", text: "盘中", tip: "美股盘中 09:30–16:00 ET" };
+      if (srvKind === "pre") return { kind: "pre", cls: "is-pre", text: "盘前", tip: "美股盘前 04:00–09:30 ET" };
+      if (srvKind === "post") return { kind: "post", cls: "is-post", text: "盘后", tip: "美股盘后 16:00–20:00 ET" };
+      if (srvKind === "overnight") return { kind: "overnight", cls: "is-night", text: "夜盘", tip: "美股夜盘 21:00–04:00 ET" };
+      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘" };
+    }
+    var mins = hh * 60 + mm;
+    if (wd === "Sat" || (wd === "Fri" && mins >= 1200) || (wd === "Sun" && mins < 1260)) {
+      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 周末休市" };
+    }
+    if (mins >= 1200 && mins < 1260) {
+      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 20:00–21:00 ET 日切窗口" };
+    }
+    if (wd === "Sun" || mins >= 1260 || mins < 240) {
+      return { kind: "overnight", cls: "is-night", text: "夜盘", tip: "美股夜盘 21:00–04:00 ET" };
+    }
+    if (mins < 570) {
+      return { kind: "pre", cls: "is-pre", text: "盘前", tip: "美股盘前 04:00–09:30 ET" };
+    }
+    var rthEnd = srvLabel.indexOf("早收盘") >= 0 ? 780 : 960;
+    if (mins < rthEnd) {
+      return { kind: "rth", cls: "is-rth", text: "盘中", tip: rthEnd === 780 ? "美股盘中 · 早收盘 09:30–13:00 ET" : "美股盘中 09:30–16:00 ET" };
+    }
+    return { kind: "post", cls: "is-post", text: "盘后", tip: "美股盘后 16:00–20:00 ET" };
+  }
+
+  function _patchSessionPill(now, scope) {
+    if (!scope || typeof scope.querySelector !== "function") return;
+    var pill = scope.querySelector("#desk-session-pill");
+    if (!pill) return;
+    var s = resolveUsSession(now, scope);
+    var nextCls = "tc-pill is-sess " + s.cls;
+    if (pill.className !== nextCls) pill.className = nextCls;
+    if (pill.getAttribute && pill.getAttribute("data-session-kind") !== s.kind) pill.setAttribute("data-session-kind", s.kind);
+    if (pill.getAttribute && pill.getAttribute("data-tip") !== s.tip) pill.setAttribute("data-tip", s.tip);
+    var txt = pill.querySelector("[data-sess-txt]");
+    if (txt && txt.textContent !== s.text) txt.textContent = s.text;
+  }
+
+  function syncSessionPill(sessionObj) {
+    var topClocks = document.getElementById("top-clocks");
+    if (!topClocks) return;
+    if (sessionObj && typeof sessionObj === "object" && topClocks.setAttribute) {
+      topClocks.setAttribute("data-sess-kind", String(sessionObj.kind || ""));
+      topClocks.setAttribute("data-sess-label", String(sessionObj.label || ""));
+      topClocks.setAttribute("data-sess-closed", sessionObj.closed ? "1" : "0");
+    }
+    _patchSessionPill(new Date(), topClocks);
+  }
+
   function tickClocks() {
     if (document.hidden) return;
     var scope = document.getElementById("top-clocks") || document.getElementById("desk-status");
@@ -553,6 +631,7 @@
     var now = new Date();
     etNode.textContent = now.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false });
     hkNode.textContent = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Hong_Kong", hour12: false });
+    _patchSessionPill(now, scope);
   }
 
   function renderStatus() {
@@ -571,8 +650,11 @@
       if (topEt && topHk) {
         topEt.textContent = et;
         topHk.textContent = hk;
+        _patchSessionPill(now, topClocks);
       } else {
+        var sess = resolveUsSession(now, topClocks);
         topClocks.innerHTML =
+          '<span class="tc-pill is-sess ' + sess.cls + '" id="desk-session-pill" data-session-kind="' + sess.kind + '" data-tip="' + esc(sess.tip) + '"><i class="tc-dot" aria-hidden="true"></i><span class="tc-v" data-sess-txt>' + esc(sess.text) + "</span></span>" +
           '<span class="tc-pill is-us" data-tip="美国东部时间 (ET)"><i class="tc-dot" aria-hidden="true"></i><span class="tc-k">美东</span><span class="tc-v" data-clock-et>' + et + "</span></span>" +
           '<span class="tc-pill is-hk" data-tip="香港时间 (HKT)"><i class="tc-dot" aria-hidden="true"></i><span class="tc-k">香港</span><span class="tc-v" data-clock-hk>' + hk + "</span></span>";
       }
@@ -656,6 +738,8 @@
     renderHead: renderHead,
     renderBody: renderBody,
     renderStatus: renderStatus,
+    resolveUsSession: resolveUsSession,
+    syncSessionPill: syncSessionPill,
     flashCell: flashCell
   };
 })();

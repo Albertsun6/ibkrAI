@@ -225,7 +225,7 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
     assert "还剩" in pending_row["expiry_zh"] and "满 15 分钟不能确认" in pending_row["expiry_zh"]
     modal_js = (Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static" / "order-modal.js").read_text(encoding="utf-8")
     assert 'type="checkbox"' not in modal_js
-    assert "没有不再询问" in modal_js
+    assert "没有不再询问" not in modal_js and "reqGlobalCancel" not in modal_js
 
     edited = client.post(
         f"/actions/draft-fields/{draft.id}",

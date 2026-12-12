@@ -1,6 +1,6 @@
 <div class="top-tools">
-  <div class="top-clocks num" id="top-clocks" aria-label="美东与香港时间"></div>
-  <button type="button" class="logout-btn" id="logout-btn">退出</button>
+  <div class="top-clocks num" id="top-clocks" aria-label="美股时段与美东香港时间" data-sess-kind="{{ (snap.session.kind if snap and snap.session else '') or '' }}" data-sess-label="{{ (snap.session.label if snap and snap.session else '') or '' }}" data-sess-closed="{{ '1' if (snap and snap.session and snap.session.closed) else '0' }}"></div>
+  <button type="button" class="logout-btn" id="logout-btn"{% if not status or status.panel_access_zh in ('内网直接打开', 'Tailscale 内网免登录') %} hidden{% endif %}>退出</button>
   <button type="button" class="theme-toggle" id="theme-toggle" aria-label="切换日间或夜间模式" title="切换日间或夜间模式" aria-pressed="false">
     <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
       <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"></circle>
