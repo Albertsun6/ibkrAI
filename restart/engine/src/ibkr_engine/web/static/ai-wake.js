@@ -225,7 +225,8 @@
     if (w === "旺财旺财") {
       var mHom = raw.match(new RegExp("^\\s*[旺汪王网万]" + sep + "[财才材柴]" + sep + "[旺汪王网万]" + sep + "[财才材柴]" + sep));
       if (mHom) return raw.slice(mHom[0].length).trim();
-      var mHalfWc = raw.match(new RegExp("^\\s*[旺汪]" + sep + "[财才]" + sep));
+      if (new RegExp("^\\s*[旺汪]" + sep + "[财才]" + sep + "$").test(raw)) return "";
+      var mHalfWc = raw.match(new RegExp("^\\s*[旺汪]" + sep + "[财才]" + sepReq));
       if (mHalfWc) return raw.slice(mHalfWc[0].length).trim();
     }
     if (w.length === 4 && w.slice(0, 2) === w.slice(2, 4)) {
@@ -1263,7 +1264,7 @@
               state = "awake";
               renderUi();
               playWakeReply(function () {
-                if (myTurnGen === turnGen && !isAvoidanceActive()) beginListening(myTurnGen, [], false);
+                if (myTurnGen === turnGen && !isAvoidanceActive()) beginListening(myTurnGen, [], wasFollowup);
               });
             }
             return;
@@ -1481,6 +1482,31 @@
     return false;
   }
 
+  function hasPostWakeCommandSpeech(frames, arriveSample) {
+    if (!frames || !frames.length) return false;
+    var voicedTotal = 0;
+    var postArriveVoiced = 0;
+    var lastPreRms = 0;
+    var firstPostRms = 0;
+    for (var i = 0; i < frames.length; i++) {
+      var f = frames[i];
+      if (!f || f.rms < VAD_SPEECH_RMS) continue;
+      voicedTotal += 1;
+      if (f.localEnd > arriveSample) {
+        if (postArriveVoiced === 0) firstPostRms = f.rms;
+        postArriveVoiced += 1;
+      } else {
+        lastPreRms = f.rms;
+      }
+    }
+    if (voicedTotal >= 4) return true;
+    if (postArriveVoiced >= 2) return true;
+    if (postArriveVoiced === 1 && voicedTotal >= 2 && (lastPreRms <= 0 || firstPostRms >= lastPreRms * 0.75)) {
+      return true;
+    }
+    return false;
+  }
+
   function handleWakeHit(ev) {
     if (state !== "standby" || isAvoidanceActive() || Date.now() < cooldownUntil) return;
     if (ev && typeof ev.epoch === "number" && ev.epoch !== wsEpoch) return;
@@ -1506,8 +1532,7 @@
         return;
       }
       var res = collectPostWakeFrames(wakeLocalEndSample);
-      var postArrive = collectPostWakeFrames(Math.max(wakeLocalEndSample, wakeHitArriveSample));
-      if (postArrive.peak >= VAD_SPEECH_RMS && res.frames.length > 0) {
+      if (hasPostWakeCommandSpeech(res.frames, Math.max(wakeLocalEndSample, wakeHitArriveSample))) {
         beginListening(myTurnGen, res.frames, false);
       } else {
         playWakeReply(function () {

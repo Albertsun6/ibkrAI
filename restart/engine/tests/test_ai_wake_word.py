@@ -155,6 +155,7 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
     assert voice_wake.strip_leading_wake_phrase("汪财汪财，看看英伟达", "旺财旺财") == "看看英伟达"
     assert voice_wake.strip_leading_wake_phrase("旺才旺才 打开特斯拉", "旺财旺财") == "打开特斯拉"
     assert voice_wake.strip_leading_wake_phrase("旺财，查下苹果", "旺财旺财") == "查下苹果"
+    assert voice_wake.strip_leading_wake_phrase("旺财科技的股价是多少", "旺财旺财") == "旺财科技的股价是多少"
     assert voice_wake.strip_leading_wake_phrase("小金，看看持仓", "小金小金") == "看看持仓"
     assert voice_wake.strip_leading_wake_phrase("万科今天怎么样", "旺财旺财") == "万科今天怎么样"
     assert voice_wake.strip_leading_wake_phrase("理财收益多少", "旺财旺财") == "理财收益多少"
@@ -1733,6 +1734,7 @@ async function run() {
   assert.strictEqual(W.stripLeadingWakePhrase("汪财汪财，看看英伟达", "旺财旺财"), "看看英伟达");
   assert.strictEqual(W.stripLeadingWakePhrase("旺才旺才 打开特斯拉", "旺财旺财"), "打开特斯拉");
   assert.strictEqual(W.stripLeadingWakePhrase("旺财，查下苹果", "旺财旺财"), "查下苹果");
+  assert.strictEqual(W.stripLeadingWakePhrase("旺财科技的股价是多少", "旺财旺财"), "旺财科技的股价是多少");
   assert.strictEqual(W.stripLeadingWakePhrase("小金，看看持仓", "小金小金"), "看看持仓");
   assert.strictEqual(W.stripLeadingWakePhrase("万科今天怎么样", "旺财旺财"), "万科今天怎么样");
   assert.strictEqual(W.stripLeadingWakePhrase("理财收益多少", "旺财旺财"), "理财收益多少");
@@ -1805,6 +1807,86 @@ async function run() {
   assert(lastTranscribeWavBytes > 44, "应已将监听窗录音送交转写");
   assert(replyPlayedCount > repliesBeforeRewake, "聆听窗内二次喊唤醒词必须立即播放应答");
   assert.strictEqual(W.getState(), "listening", "二次喊唤醒词应答后必须留在 listening 等待指令，绝不可退回 standby");
+
+  // 用例 C (F1)：追问窗内单说「旺财」重听后，必须保留 wasFollowup=true 限制，绝不能借半词绕过交易/Live 拦截
+  W._resetForTest();
+  await W.init({ autoStart: false });
+  await W.start();
+  const wsFu = sockets[sockets.length - 1];
+  const wkFu = worklets[worklets.length - 1];
+  wsFu.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  await new Promise(r => setTimeout(r, 20));
+  let fuDispatches = 0;
+  window.DeskAI.sendVoiceCommand = (text, ctx, opts) => {
+    fuDispatches += 1;
+    if (opts && opts.onTurnDone) opts.onTurnDone({ ok: true, hasModal: false });
+  };
+  // 先完成一次只读指令进入 followup
+  nextWakeAsrText = "看看持仓";
+  wkFu.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkFu.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkFu.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(700).buffer, rms: 0.25 } });
+  wsFu.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 1280, epoch: 0 }) });
+  wkFu.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(700).buffer, rms: 0.25 } });
+  await new Promise(r => setTimeout(r, 400));
+  byId["ai-wake-wave-send"].dispatch("click");
+  await new Promise(r => setTimeout(r, 120));
+  assert.strictEqual(W.getState(), "followup", "只读指令完成后应进入追问窗");
+  // 追问窗开口说「旺财」触发二次应答重听
+  nextWakeAsrText = "旺财";
+  wkFu.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(800).buffer, rms: 0.2 } });
+  assert.strictEqual(W.getState(), "listening");
+  byId["ai-wake-wave-send"].dispatch("click");
+  await new Promise(r => setTimeout(r, 80));
+  assert.strictEqual(W.getState(), "listening", "追问窗单说旺财应重开聆听窗");
+  // 重听后立即说交易指令，必须仍被追问门禁拦截，绝不派发 sendVoiceCommand
+  const fuDispatchesBeforeTrade = fuDispatches;
+  nextWakeAsrText = "买入100股英伟达";
+  await new Promise(r => setTimeout(r, 220));
+  wkFu.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(800).buffer, rms: 0.2 } });
+  byId["ai-wake-wave-send"].dispatch("click");
+  await new Promise(r => setTimeout(r, 80));
+  assert.strictEqual(fuDispatches, fuDispatchesBeforeTrade, "追问窗经旺财重听后交易语句必须继续被拦截 (F1)");
+
+  // 用例 D (F2)：延迟到达的 wake（切点后已有 >=4 帧完整连说指令，到达后静音）应保留帧直入 listening 送转写
+  W._resetForTest();
+  await W.init({ autoStart: false });
+  await W.start();
+  const wsDelay = sockets[sockets.length - 1];
+  const wkDelay = worklets[worklets.length - 1];
+  wsDelay.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  await new Promise(r => setTimeout(r, 20));
+  const repliesBeforeDelay = replyPlayedCount;
+  wkDelay.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkDelay.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  // 切点 1280 后已连续说出 4 帧短指令（160ms）才收到 wake
+  for (let k = 0; k < 4; k++) {
+    wkDelay.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(750).buffer, rms: 0.22 } });
+  }
+  wsDelay.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 1280, epoch: 0 }) });
+  wkDelay.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(2).buffer, rms: 0.001 } });
+  await new Promise(r => setTimeout(r, 400));
+  assert.strictEqual(replyPlayedCount, repliesBeforeDelay, "延迟到达的 wake 若切点后已有完整短指令应跳过应答保留帧 (F2)");
+  assert.strictEqual(W.getState(), "listening");
+
+  // 用例 E (F2)：跨越 wake 到达时刻的衰减短余音（0.16 -> 0.05 -> 静音）仍应判定为余音并正常播放应答
+  W._resetForTest();
+  await W.init({ autoStart: false });
+  await W.start();
+  const wsCross = sockets[sockets.length - 1];
+  const wkCross = worklets[worklets.length - 1];
+  wsCross.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  await new Promise(r => setTimeout(r, 20));
+  const repliesBeforeCross = replyPlayedCount;
+  wkCross.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkCross.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkCross.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(450).buffer, rms: 0.16 } });
+  wsCross.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 1280, epoch: 0 }) });
+  wkCross.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(150).buffer, rms: 0.05 } });
+  wkCross.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(3).buffer, rms: 0.001 } });
+  await new Promise(r => setTimeout(r, 420));
+  assert(replyPlayedCount > repliesBeforeCross, "跨越到达时刻的衰减词尾短余音必须播放唤醒应答 (F2)");
+  assert.strictEqual(W.getState(), "listening");
 
   W.stop();
   console.log("WAKE_VM_OK");

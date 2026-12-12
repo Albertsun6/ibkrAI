@@ -144,7 +144,8 @@ _WANGCAI_HOMOPHONE_DUP_RE = re.compile(
     + _WAKE_SEP_PATTERN + r"[旺汪王网万]" + _WAKE_SEP_PATTERN + r"[财才材柴]"
     + _WAKE_SEP_PATTERN
 )
-_WANGCAI_HALF_RE = re.compile(r"^\s*[旺汪]" + _WAKE_SEP_PATTERN + r"[财才]" + _WAKE_SEP_PATTERN)
+_WANGCAI_HALF_ONLY_RE = re.compile(r"^\s*[旺汪]" + _WAKE_SEP_PATTERN + r"[财才]" + _WAKE_SEP_PATTERN + r"$")
+_WANGCAI_HALF_SEP_RE = re.compile(r"^\s*[旺汪]" + _WAKE_SEP_PATTERN + r"[财才]" + _WAKE_SEP_REQ_PATTERN)
 
 
 def strip_leading_wake_phrase(text: str, keyword: str = DEFAULT_WAKE_KEYWORD) -> str:
@@ -161,7 +162,9 @@ def strip_leading_wake_phrase(text: str, keyword: str = DEFAULT_WAKE_KEYWORD) ->
         m_hom = _WANGCAI_HOMOPHONE_DUP_RE.match(raw)
         if m_hom:
             return raw[m_hom.end() :].strip()
-        m_half = _WANGCAI_HALF_RE.match(raw)
+        if _WANGCAI_HALF_ONLY_RE.match(raw):
+            return ""
+        m_half = _WANGCAI_HALF_SEP_RE.match(raw)
         if m_half:
             return raw[m_half.end() :].strip()
     if len(kw) == 4 and kw[:2] == kw[2:]:
