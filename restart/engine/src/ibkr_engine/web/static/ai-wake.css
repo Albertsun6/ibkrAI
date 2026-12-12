@@ -134,6 +134,7 @@
   place-items: center;
   color: var(--c-text-2);
 }
+.ai-wake-mbtn[hidden] { display: none !important; }
 .ai-wake-mbtn:hover,
 .ai-wake-tbtn:hover { color: var(--c-text); }
 .ai-wake-mbtn svg { width: 11px; height: 11px; }
@@ -292,4 +293,150 @@
 }
 @media (max-width: 640px) {
   .ai-wake-pill .ai-wake-label { display: none; }
+}
+
+/* 右下角「小金」悬浮小宠物（100% 继承 desk-tokens.css，零重声明 Token） */
+.ai-wake-pet {
+  position: fixed;
+  right: 18px;
+  bottom: 40px;
+  z-index: 48;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  user-select: none;
+}
+.ai-wake-pet[hidden] { display: none !important; }
+.ai-wake-pet.is-left { flex-direction: row-reverse; }
+.ai-wake-pet-wrap {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  pointer-events: auto;
+}
+.ai-wake-pet-orb {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--c-brand);
+  background: var(--c-bg);
+  color: var(--c-brand);
+  box-shadow: var(--shadow-cmd);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.ai-wake-pet-orb:hover { transform: translateY(-2px) scale(1.04); }
+.ai-wake-pet-orb:active { transform: scale(.96); }
+.ai-wake-pet.is-standby .ai-wake-pet-orb { animation: aiPetFloat 3.4s ease-in-out infinite; }
+.ai-wake-pet.is-paused .ai-wake-pet-orb { border-color: var(--c-warn); color: var(--c-warn); opacity: .88; }
+.ai-wake-pet-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--c-brand);
+  opacity: 0;
+  pointer-events: none;
+}
+.ai-wake-pet.is-standby .ai-wake-pet-ring { animation: aiPetBreath 2.6s ease-in-out infinite; }
+.ai-wake-pet.is-listening .ai-wake-pet-ring,
+.ai-wake-pet.is-followup .ai-wake-pet-ring { animation: aiPetRipple 1.15s ease-out infinite; }
+.ai-wake-pet-svg { width: 42px; height: 42px; display: block; }
+.ai-pet-eyes-listen,
+.ai-pet-eyes-sleep { display: none; }
+.ai-wake-pet.is-listening .ai-pet-eyes-idle,
+.ai-wake-pet.is-paused .ai-pet-eyes-idle { display: none; }
+.ai-wake-pet.is-listening .ai-pet-eyes-listen { display: inline; }
+.ai-wake-pet.is-paused .ai-pet-eyes-sleep { display: inline; }
+.ai-pet-eye { transform-origin: center 26.5px; animation: aiPetBlink 4.4s ease-in-out infinite; }
+.ai-pet-bar { transform-origin: center 27px; animation: aiPetWave .75s ease-in-out infinite; }
+.ai-pet-b2 { animation-delay: .15s; }
+.ai-pet-b3 { animation-delay: .3s; }
+.ai-wake-pet-off {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--c-head-line);
+  background: var(--c-bg);
+  color: var(--c-text-2);
+  font-size: var(--fs-sm);
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(.85);
+  transition: opacity .15s ease, transform .15s ease, color .15s ease, border-color .15s ease;
+  box-shadow: var(--shadow-card);
+}
+.ai-wake-pet-wrap:hover .ai-wake-pet-off,
+.ai-wake-pet-off:focus-visible { opacity: 1; transform: scale(1); }
+.ai-wake-pet-off:hover { color: var(--c-down); border-color: var(--c-down); }
+.ai-wake-pet-bub {
+  pointer-events: auto;
+  cursor: pointer;
+  max-width: 248px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--c-head-line);
+  background: var(--c-bg);
+  color: var(--c-text);
+  box-shadow: var(--shadow-cmd);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  animation: aiPetBubIn .18s ease-out;
+}
+.ai-wake-pet-bub[hidden] { display: none !important; }
+.ai-wake-pet-bub.is-err { border-color: var(--c-down); color: var(--c-down); }
+.ai-wake-pet-txt {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-weight: var(--fw-medium);
+}
+.ai-wake-pet-cd {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--c-brand-soft);
+  color: var(--c-brand);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: var(--lb-num);
+}
+.ai-wake-pet-cd[hidden] { display: none !important; }
+@keyframes aiPetFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes aiPetBreath {
+  0%, 100% { transform: scale(1); opacity: .18; }
+  50% { transform: scale(1.1); opacity: .45; }
+}
+@keyframes aiPetRipple {
+  0% { transform: scale(1); opacity: .6; }
+  100% { transform: scale(1.34); opacity: 0; }
+}
+@keyframes aiPetBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(.12); }
+}
+@keyframes aiPetWave {
+  0%, 100% { transform: scaleY(.55); }
+  50% { transform: scaleY(1.15); }
+}
+@keyframes aiPetBubIn {
+  from { opacity: 0; transform: translateY(4px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }

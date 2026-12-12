@@ -134,15 +134,20 @@ def validate_wake_keyword_format(raw: str) -> str:
     return kw
 
 
+_WAKE_SEP_PATTERN = r"[\s,，、。.!！?？:：;；~～\-]*"
+
+
 def strip_leading_wake_phrase(text: str, keyword: str = DEFAULT_WAKE_KEYWORD) -> str:
     raw = str(text or "").strip()
     kw = str(keyword or "").strip()
     if not raw or not kw:
         return raw
-    if not raw.startswith(kw):
+    # 兼容 ASR 在叠词/多字唤醒词中间插入逗号或空格，如「小金，小金，打开 Space X。」
+    pat = r"^\s*" + _WAKE_SEP_PATTERN.join(re.escape(ch) for ch in kw) + _WAKE_SEP_PATTERN
+    m = re.match(pat, raw)
+    if not m:
         return raw
-    rest = raw[len(kw) :].lstrip(" ,，。.!！?？:：;；、\t\n")
-    return rest.strip()
+    return raw[m.end() :].strip()
 
 
 def is_stop_followup_utterance(text: str) -> bool:

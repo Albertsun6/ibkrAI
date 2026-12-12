@@ -142,14 +142,85 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
         with pytest.raises(ValueError):
             voice_wake.validate_wake_keyword_format(bad)
 
-    # 句首唤醒词剥离与退下识别
+    # 句首唤醒词剥离与退下识别（含 ASR 字间标点/空格变体）
     assert voice_wake.strip_leading_wake_phrase("小金小金，看看英伟达", "小金小金") == "看看英伟达"
+    assert voice_wake.strip_leading_wake_phrase("小金，小金，打开 Space X。", "小金小金") == "打开 Space X。"
+    assert voice_wake.strip_leading_wake_phrase("小金 小金 打开SpaceX。", "小金小金") == "打开SpaceX。"
     assert voice_wake.strip_leading_wake_phrase("小金小金 查下苹果现价", "小金小金") == "查下苹果现价"
+    assert voice_wake.strip_leading_wake_phrase("小金，小金。", "小金小金") == ""
     assert voice_wake.strip_leading_wake_phrase("小金小金", "小金小金") == ""
     assert voice_wake.strip_leading_wake_phrase("看看英伟达", "小金小金") == "看看英伟达"
     assert voice_wake.is_stop_followup_utterance("退下吧") is True
     assert voice_wake.is_stop_followup_utterance("没事了谢谢") is True
     assert voice_wake.is_stop_followup_utterance("看看英伟达") is False
+
+    # 后端意图路由：仅 from_wake=True 时剥离带标点唤醒词并秒跳 SPCX；普通入口绝不剥离（防止两字否定唤醒词绕过安全门 F1）；
+    # 纯唤醒词剥离为空串后直接拒绝且绝不升云（F6）
+    from ibkr_engine.voice_local_intent import dispatch_local_fixed_intent
+
+    for spoken in ("小金，小金，打开 Space X。", "小金，小金，打开SpaceX。"):
+        nav_res = asyncio.run(
+            dispatch_local_fixed_intent(
+                engine,
+                utterance=spoken,
+                context={"page": "positions", "symbol": "NVDA"},
+                allow_cloud_escalate=False,
+                from_wake=True,
+            )
+        )
+        assert nav_res["ok"] is True, nav_res
+        assert nav_res["tier"] == "tier0"
+        assert nav_res["panel_action"]["navigate"] == "#stock/SPCX"
+
+    # F6: 仅含带标点/空格唤醒词时，剥离为空串必须直接拒绝（tier=safety），绝不调用模型或升云
+    for only_wake in ("小金，小金。", "小金 小金"):
+        empty_wake = asyncio.run(
+            dispatch_local_fixed_intent(
+                engine,
+                utterance=only_wake,
+                context={"page": "positions", "symbol": "NVDA"},
+                allow_cloud_escalate=True,
+                from_wake=True,
+            )
+        )
+        assert empty_wake["ok"] is False and empty_wake["status"] == "rejected" and empty_wake["tier"] == "safety"
+
+    # F1: 将唤醒词设为「不要」时，普通入口输入「不要买入 AAPL 10 股限价 100 美元」绝不能剥离否定词生成预览
+    monkeypatch.setattr(
+        voice_wake,
+        "validate_wake_keyword_with_local_stt",
+        lambda kw, sens: {"ok": True, "keyword": kw, "pinyin": "b ù y ào", "sensitivity": sens},
+    )
+    voice_wake.save_wake_config(engine.cfg.data_dir, {"keyword": "不要"})
+    neg_res = asyncio.run(
+        dispatch_local_fixed_intent(
+            engine,
+            utterance="不要买入 AAPL 10 股限价 100 美元",
+            context={"page": "positions", "symbol": "AAPL"},
+            allow_cloud_escalate=False,
+            from_wake=False,
+        )
+    )
+    assert neg_res["ok"] is False and neg_res["status"] == "rejected"
+    assert "preview_ref" not in neg_res
+
+    # 恢复默认唤醒词验证升云泛问答
+    monkeypatch.setattr(
+        voice_wake,
+        "validate_wake_keyword_with_local_stt",
+        lambda kw, sens: {"ok": True, "keyword": kw, "pinyin": "x iǎo j īn x iǎo j īn", "sensitivity": sens},
+    )
+    voice_wake.save_wake_config(engine.cfg.data_dir, {"keyword": "小金小金"})
+    esc_res = asyncio.run(
+        dispatch_local_fixed_intent(
+            engine,
+            utterance="小金，小金，帮我深度分析商业航天赛道估值逻辑",
+            context={"page": "positions", "symbol": "NVDA"},
+            allow_cloud_escalate=True,
+            from_wake=True,
+        )
+    )
+    assert esc_res["ok"] is True and esc_res["status"] == "escalate_cloud"
 
     # 18081 校验自定义词成功保存与持久化
     monkeypatch.setattr(
@@ -624,6 +695,13 @@ const byId = {
   "ai-send": makeEl("BUTTON", "ai-send"),
   "ai-model-main": makeEl("SPAN", "ai-model-main"),
   "ai-model-sub": makeEl("SPAN", "ai-model-sub"),
+  "ai-wake-pet-min": makeEl("BUTTON", "ai-wake-pet-min"),
+  "ai-wake-pet": makeEl("DIV", "ai-wake-pet"),
+  "ai-wake-pet-bub": makeEl("DIV", "ai-wake-pet-bub"),
+  "ai-wake-pet-txt": makeEl("SPAN", "ai-wake-pet-txt"),
+  "ai-wake-pet-cd": makeEl("SPAN", "ai-wake-pet-cd"),
+  "ai-wake-pet-orb": makeEl("BUTTON", "ai-wake-pet-orb"),
+  "ai-wake-pet-off": makeEl("BUTTON", "ai-wake-pet-off"),
 };
 byId["ai-live-bar"].setAttribute("data-worklet-url", "/static/ai-live-worklet.js?v=1");
 byId["ai-wake-wave-canvas"].getContext = () => ({ clearRect() {}, fillRect() {} });
@@ -703,6 +781,7 @@ const window = {
   document: {
     readyState: "complete",
     hidden: false,
+    body: makeEl("BODY", "body"),
     getElementById: id => byId[id] || null,
     querySelector: sel => sel === 'meta[name="ibkr-csrf"]' ? { getAttribute: () => "csrf-1" } : null,
     querySelectorAll: () => [],
@@ -1018,6 +1097,74 @@ async function run() {
   assert.strictEqual(releasedNotified, true, "被抢占的旧标签应广播 released 通知 (B-F7)");
 
   W.stop();
+
+  // 11) 标点唤醒词剥离 + 联动底部「智能路由 Auto」升云 + 小宠物免弹窗静默模式回归
+  assert.strictEqual(W.stripLeadingWakePhrase("小金，小金，打开 Space X。", "小金小金"), "打开 Space X。");
+  assert.strictEqual(W.stripLeadingWakePhrase("小金 小金 打开SpaceX。", "小金小金"), "打开SpaceX。");
+  let mockProv = "auto";
+  let petCollapsedCalls = [];
+  window.DeskAI.getActiveProvider = () => mockProv;
+  window.DeskAI.setPetCollapsed = (c, s) => { petCollapsedCalls.push({ collapsed: !!c, openSheet: !!s }); };
+  await W.start();
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready" }) });
+  assert.strictEqual(W.enterPetMode("小金待命中", 2000), true);
+  assert.strictEqual(W.isPetMode(), true);
+  assert.strictEqual(byId["ai-wake-pet"].hidden, false);
+  assert.strictEqual(byId["ai-wake-pet-txt"].textContent, "小金待命中");
+  assert(petCollapsedCalls.some(x => x.collapsed === true), "进入小宠物态必须收起大面板");
+
+  let lastPetDispatch = null;
+  window.DeskAI.sendVoiceCommand = (text, ctx, opts) => {
+    lastPetDispatch = { text, ctx, opts };
+    if (opts && opts.onTurnDone) opts.onTurnDone({ ok: true, hasModal: false, isPureNav: true, reply: "已切换至 SPCX 个股详情" });
+  };
+  window.fetch = (url) => {
+    if (String(url).includes("local-transcribe")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "小金，小金，打开 Space X。" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(lastPetDispatch.text, "打开 Space X。", "唤醒前带逗号的「小金，小金，」必须完整剥离");
+  assert.strictEqual(lastPetDispatch.opts.allowCloudEscalate, true, "底部选智能路由 Auto 时首轮唤醒必须允许升云");
+  assert.strictEqual(lastPetDispatch.opts.requireBackendEscalate, true, "唤醒请求必须声明仅由后端决定升云 (F2)");
+  assert.strictEqual(lastPetDispatch.opts.quietLocal, true, "小宠物模式下必须静默执行不弹大窗");
+  assert.strictEqual(W.isPetMode(), true, "纯本地跳页后必须保持小宠物悬浮态");
+  assert.strictEqual(byId["ai-wake-pet-txt"].textContent, "已切换至 SPCX 个股详情");
+
+  // F4: 即使唤醒配置 allow_cloud_escalate=true，底部切到 local-fast 时必须以底部纯本地为准严禁升云
+  await W.saveConfig({ allow_cloud_escalate: true });
+  mockProv = "local-fast";
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(lastPetDispatch.opts.allowCloudEscalate, false, "底部切纯本地模式时严禁升云 (F4)");
+
+  // F3: 小宠物态下收到 WS error 故障停止时，必须展开副驾面板并 toast 提示，绝不静默吞掉错误
+  let errToasts = [];
+  window.DeskCore.toast = (m) => { errToasts.push(m); };
+  petCollapsedCalls = [];
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "error", message: "本地 KWS 模型崩溃" }) });
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(W.isPetMode(), false);
+  assert(petCollapsedCalls.some(x => x.collapsed === false), "小宠物态故障停止必须展开面板显示错误 (F3)");
+  assert(errToasts.some(m => String(m).includes("本地 KWS 模型崩溃")), "小宠物态故障停止必须 toast 提示原因 (F3)");
+
+  // 重新启动进宠物态，点击小宠物本体应退出小宠物态并展开面板
+  window.fetch = (url) => {
+    if (String(url).includes("wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_pet_2" }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W.start();
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready" }) });
+  W.enterPetMode("待命", 2000);
+  petCollapsedCalls = [];
+  byId["ai-wake-pet-orb"].dispatch("click");
+  assert.strictEqual(W.isPetMode(), false);
+  assert.strictEqual(byId["ai-wake-pet"].hidden, true);
+  assert(petCollapsedCalls.some(x => x.collapsed === false), "点击小宠物必须展开完整副驾");
+
+  W.stop();
   console.log("WAKE_VM_OK");
   process.exit(0);
 }
@@ -1036,6 +1183,10 @@ const chatSrc = fs.readFileSync(process.argv[1], "utf8");
 assert(chatSrc.includes("read_only: readOnly"), "ai-chat.js 必须透传 read_only 给 local-dispatch (B-F1)");
 assert(chatSrc.includes("signal: o.signal || undefined"), "ai-chat.js 必须把 AbortSignal 传给 local-dispatch fetch (B-F8)");
 assert(chatSrc.includes("if (stale()) { abortCleanup(); return; }"), "ai-chat.js 在处理响应与应用 UI 动作前必须校验 stale() (B-F8)");
+assert(chatSrc.includes("!o.requireBackendEscalate"), "ai-chat.js 唤醒网络异常分支必须禁止静默升云 (F2)");
+assert(chatSrc.includes("context: reqCtx"), "ai-chat.js 升云派发必须沿用冻结上下文 reqCtx (F5)");
+assert(chatSrc.includes("context: opts.context || currentContext()"), "ai-chat.js 流式请求体必须优先使用冻结上下文 opts.context (F5)");
+assert(chatSrc.includes('pushEsc("ai-dock"'), "ai-chat.js setPetCollapsed 展开副驾时必须重新注册 ai-dock Esc (F7)");
 console.log("CHAT_GUARD_OK");
 """
     proc2 = subprocess.run([node, "-e", chat_script, str(chat_js)], capture_output=True, text=True)

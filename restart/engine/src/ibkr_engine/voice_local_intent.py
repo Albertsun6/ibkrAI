@@ -556,9 +556,15 @@ async def dispatch_local_fixed_intent(
     allow_cloud_escalate: bool = False,
     ai_broker: Any = None,
     read_only: bool = False,
+    from_wake: bool = False,
 ) -> dict[str, Any]:
     """执行 Tier-0 -> Tier-1(18082) -> Tier-2 三级本地语音指令路由。"""
     text = (utterance or "").strip()
+    if from_wake and text:
+        from ibkr_engine.voice_wake import DEFAULT_WAKE_KEYWORD, load_wake_config, strip_leading_wake_phrase
+
+        wake_kw = str(load_wake_config(getattr(getattr(engine, "cfg", None), "data_dir", None)).get("keyword") or DEFAULT_WAKE_KEYWORD)
+        text = strip_leading_wake_phrase(text, wake_kw)
     eff_run_id = str(ai_run_id or "").strip() or "voice_panel_active"
     frozen_ctx = sanitize_ui_context(context or {})
     frozen_symbol = str(frozen_ctx.get("symbol") or "").strip().upper()

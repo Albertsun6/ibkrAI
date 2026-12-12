@@ -4,6 +4,7 @@
 
   var MASTER_CH = "hetian_wake_master";
   var MASTER_LS_KEY = "desk.aiWakeMaster";
+  var PET_POS_LS_KEY = "desk.aiWakePetPos";
   var SAMPLE_RATE = 16000;
   var FRAME_SAMPLES = 640;
   var MAX_RING_FRAMES = 95;
@@ -40,6 +41,14 @@
   var escPushed = false;
   var peerPreempted = false;
   var resumeAfterLive = false;
+  var petMode = false;
+  var petAutoMinimizeNext = false;
+  var petBubbleTimer = null;
+  var petBubbleText = "";
+  var petBubbleIsErr = false;
+  var petPos = null;
+  var petDragState = null;
+  var petDragMoved = false;
 
   var ws = null;
   var audioCtx = null;
@@ -173,11 +182,21 @@
     return TRADE_FOLLOWUP_RE.test(String(text || "").trim());
   }
 
+  function escapeRegExp(s) {
+    return String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
   function stripLeadingWakePhrase(text, kw) {
     var raw = String(text || "").trim();
     var w = String(kw || config.keyword || "").trim();
-    if (!raw || !w || raw.indexOf(w) !== 0) return raw;
-    return raw.slice(w.length).replace(/^[\s,，。.!！?？:：;；、]+/, "").trim();
+    if (!raw || !w) return raw;
+    var sep = "[\\s,，、。.!！?？:：;；~～\\-]*";
+    var parts = [];
+    for (var i = 0; i < w.length; i++) parts.push(escapeRegExp(w.charAt(i)));
+    var re = new RegExp("^\\s*" + parts.join(sep) + sep);
+    var m = raw.match(re);
+    if (!m) return raw;
+    return raw.slice(m[0].length).trim();
   }
 
   function isStopPhrase(text) {
@@ -252,6 +271,9 @@
           '<span class="ai-wake-label" id="ai-wake-label">唤醒</span>' +
         "</button>" +
         '<span class="ai-wake-sep" aria-hidden="true"></span>' +
+        '<button type="button" class="ai-wake-mbtn" id="ai-wake-pet-min" title="收起面板，缩为右下角小金悬浮小宠物" hidden>' +
+          '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="10" height="9" rx="2.5"/><circle cx="9.2" cy="8.7" r="1.4" fill="currentColor" stroke="none"/></svg>' +
+        "</button>" +
         '<button type="button" class="ai-wake-mbtn" id="ai-wake-menu-btn" title="配置唤醒词、模式与灵敏度">' +
           '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L6 4.5l3 3"/></svg>' +
         "</button>";
@@ -321,6 +343,169 @@
         '<button type="button" class="ai-wbtn ai-wsend" id="ai-wake-wave-send" title="结束并立即发送">↑</button>';
       shell.appendChild(wave);
     }
+    var petHost = (typeof document !== "undefined" && document.body) || (dock && dock.parentNode) || shell;
+    if (petHost && !$("ai-wake-pet")) {
+      var pet = document.createElement("div");
+      pet.id = "ai-wake-pet";
+      pet.className = "ai-wake-pet";
+      pet.hidden = true;
+      pet.innerHTML =
+        '<div class="ai-wake-pet-bub" id="ai-wake-pet-bub" hidden role="status">' +
+          '<span class="ai-wake-pet-txt" id="ai-wake-pet-txt"></span>' +
+          '<span class="ai-wake-pet-cd" id="ai-wake-pet-cd" hidden>8s</span>' +
+        "</div>" +
+        '<div class="ai-wake-pet-wrap">' +
+          '<button type="button" class="ai-wake-pet-orb" id="ai-wake-pet-orb" title="小金语音助手（点击展开副驾，按住拖动位置）" aria-label="小金悬浮语音助手">' +
+            '<span class="ai-wake-pet-ring" aria-hidden="true"></span>' +
+            '<svg class="ai-wake-pet-svg" viewBox="0 0 52 52" fill="none" aria-hidden="true">' +
+              '<path d="M15 17L11 7.5C10.6 6.6 11.7 5.8 12.5 6.4L21 12.5Z" fill="#F5A623"/>' +
+              '<path d="M37 17L41 7.5C41.4 6.6 40.3 5.8 39.5 6.4L31 12.5Z" fill="#F5A623"/>' +
+              '<circle cx="26" cy="27" r="16.5" fill="currentColor"/>' +
+              '<rect x="13.5" y="18.5" width="25" height="16.5" rx="8.25" fill="#0A1921"/>' +
+              '<g class="ai-pet-eyes-idle">' +
+                '<ellipse class="ai-pet-eye" cx="21" cy="26.5" rx="2.3" ry="2.8" fill="#5FFBF1"/>' +
+                '<ellipse class="ai-pet-eye" cx="31" cy="26.5" rx="2.3" ry="2.8" fill="#5FFBF1"/>' +
+                '<circle cx="21.8" cy="25.5" r="0.8" fill="#FFFFFF"/>' +
+                '<circle cx="31.8" cy="25.5" r="0.8" fill="#FFFFFF"/>' +
+                '<path d="M23.6 31.2C24.5 32.1 27.5 32.1 28.4 31.2" stroke="#5FFBF1" stroke-width="1.4" stroke-linecap="round"/>' +
+              "</g>" +
+              '<g class="ai-pet-eyes-listen">' +
+                '<rect class="ai-pet-bar ai-pet-b1" x="19" y="23.5" width="2.6" height="7" rx="1.3" fill="#5FFBF1"/>' +
+                '<rect class="ai-pet-bar ai-pet-b2" x="24.7" y="21" width="2.6" height="12" rx="1.3" fill="#F5A623"/>' +
+                '<rect class="ai-pet-bar ai-pet-b3" x="30.4" y="23.5" width="2.6" height="7" rx="1.3" fill="#5FFBF1"/>' +
+              "</g>" +
+              '<g class="ai-pet-eyes-sleep">' +
+                '<path d="M18.5 27.2Q21 29.2 23.5 27.2" stroke="#FFA61F" stroke-width="1.6" stroke-linecap="round"/>' +
+                '<path d="M28.5 27.2Q31 29.2 33.5 27.2" stroke="#FFA61F" stroke-width="1.6" stroke-linecap="round"/>' +
+              "</g>" +
+            "</svg>" +
+          "</button>" +
+          '<button type="button" class="ai-wake-pet-off" id="ai-wake-pet-off" title="关闭小金语音唤醒" aria-label="关闭小金语音唤醒">×</button>' +
+        "</div>";
+      petHost.appendChild(pet);
+    }
+  }
+
+  function loadPetPos() {
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(PET_POS_LS_KEY);
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      if (p && typeof p.left === "number" && isFinite(p.left) && typeof p.bottom === "number" && isFinite(p.bottom)) {
+        return { left: Math.round(p.left), bottom: Math.round(p.bottom) };
+      }
+    } catch (_e) {}
+    return null;
+  }
+
+  function applyPetPos(petEl) {
+    if (!petEl || !petEl.style) return;
+    if (!petPos) petPos = loadPetPos();
+    if (!petPos) {
+      petEl.style.left = "";
+      petEl.style.bottom = "";
+      petEl.style.right = "";
+      petEl.style.top = "";
+      if (petEl.classList) petEl.classList.remove("is-left");
+      return;
+    }
+    var vw = Number(root.innerWidth) || 0;
+    var vh = Number(root.innerHeight) || 0;
+    var margin = 10;
+    var size = 56;
+    var left = vw > 0 ? Math.min(Math.max(margin, petPos.left), Math.max(margin, vw - size - margin)) : petPos.left;
+    var bottom = vh > 0 ? Math.min(Math.max(margin, petPos.bottom), Math.max(margin, vh - size - margin)) : petPos.bottom;
+    petPos = { left: Math.round(left), bottom: Math.round(bottom) };
+    petEl.style.left = petPos.left + "px";
+    petEl.style.bottom = petPos.bottom + "px";
+    petEl.style.right = "auto";
+    petEl.style.top = "auto";
+    if (petEl.classList && vw > 0) petEl.classList.toggle("is-left", petPos.left < vw * 0.42);
+  }
+
+  function showPetBubble(text, ms, isErr) {
+    if (petBubbleTimer) { clearTimeout(petBubbleTimer); petBubbleTimer = null; }
+    var clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (clean.length > 72) clean = clean.slice(0, 72) + "…";
+    petBubbleText = clean;
+    petBubbleIsErr = !!isErr;
+    renderPetUi();
+    if (clean && ms && ms > 0) {
+      petBubbleTimer = setTimeout(function () {
+        petBubbleTimer = null;
+        petBubbleText = "";
+        petBubbleIsErr = false;
+        renderPetUi();
+      }, ms);
+    }
+  }
+
+  function renderPetUi(barMsg) {
+    var pet = $("ai-wake-pet");
+    if (!pet) return;
+    var visible = petMode && state !== "off";
+    pet.hidden = !visible;
+    if (!visible) return;
+    applyPetPos(pet);
+    if (pet.classList) {
+      pet.classList.remove("is-standby", "is-listening", "is-followup", "is-paused");
+      if (state === "paused") pet.classList.add("is-paused");
+      else if (state === "awake" || state === "listening" || state === "transcribing" || state === "dispatching") pet.classList.add("is-listening");
+      else if (state === "followup" || state === "live_handoff") pet.classList.add("is-followup");
+      else pet.classList.add("is-standby");
+    }
+    var bub = $("ai-wake-pet-bub");
+    var txtEl = $("ai-wake-pet-txt");
+    var cdEl = $("ai-wake-pet-cd");
+    var liveTxt = barMsg || "";
+    var isErr = false;
+    var showCd = false;
+    if (!liveTxt) {
+      if (state === "awake") liveTxt = "我在，请说…";
+      else if (state === "listening") liveTxt = listeningFromFollowup ? "请继续说…" : "正在聆听…";
+      else if (state === "transcribing") liveTxt = "识别中…";
+      else if (state === "dispatching") liveTxt = "处理中…";
+      else if (state === "followup") { liveTxt = petBubbleText || "可继续追问"; showCd = true; }
+      else if (state === "paused") liveTxt = "已暂停监听";
+      else if (petBubbleText) { liveTxt = petBubbleText; isErr = petBubbleIsErr; }
+    }
+    if (bub) {
+      bub.hidden = !liveTxt;
+      if (bub.classList) bub.classList.toggle("is-err", isErr);
+    }
+    if (txtEl && liveTxt) txtEl.textContent = liveTxt;
+    if (cdEl) {
+      cdEl.hidden = !showCd;
+      if (showCd) cdEl.textContent = Math.max(0, followupSecLeft) + "s";
+    }
+  }
+
+  function enterPetMode(welcomeMsg, ms) {
+    if (state === "off") return false;
+    ensureMountedDom();
+    closePopover();
+    petMode = true;
+    if (root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
+      root.DeskAI.setPetCollapsed(true, false);
+    }
+    if (welcomeMsg) showPetBubble(welcomeMsg, ms || 2800, false);
+    else renderPetUi();
+    return true;
+  }
+
+  function exitPetMode(openPanel) {
+    petMode = false;
+    if (petBubbleTimer) { clearTimeout(petBubbleTimer); petBubbleTimer = null; }
+    petBubbleText = "";
+    petBubbleIsErr = false;
+    renderPetUi();
+    if (openPanel && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
+      root.DeskAI.setPetCollapsed(false, false);
+    }
+  }
+
+  function onPanelOpened() {
+    if (petMode) exitPetMode(false);
   }
 
   function renderUi(barMsg) {
@@ -457,6 +642,9 @@
         sensBtns[j].classList.toggle("on", sensBtns[j].getAttribute("data-wake-sens") === config.sensitivity);
       }
     }
+    var minBtn = $("ai-wake-pet-min");
+    if (minBtn) minBtn.hidden = (state === "off");
+    renderPetUi(barMsg);
   }
 
   function clearTimers() {
@@ -835,15 +1023,23 @@
           dispatchTimer = setTimeout(function () {
             if (myTurnGen === turnGen && state === "dispatching") resumeStandby();
           }, 15000);
+          var curProv = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
+          var allowEsc = !wasFollowup && (curProv ? (curProv !== "local-fast" && curProv !== "local-llm") : !!config.allow_cloud_escalate);
           root.DeskAI.sendVoiceCommand(cleanText, snapCtx, {
-            allowCloudEscalate: !wasFollowup && !!config.allow_cloud_escalate,
+            allowCloudEscalate: allowEsc,
+            requireBackendEscalate: true,
             readOnly: !!wasFollowup,
+            quietLocal: !!petMode,
             skipClearInput: true,
             signal: dispatchAbort ? dispatchAbort.signal : undefined,
             isStale: function () { return myTurnGen !== turnGen || state === "off" || state === "paused"; },
             onTurnDone: function (outcome) {
               if (dispatchTimer) { clearTimeout(dispatchTimer); dispatchTimer = null; }
               dispatchAbort = null;
+              if (petMode && outcome) {
+                if (outcome.ok && outcome.reply) showPetBubble(outcome.reply, 3800, false);
+                else if (!outcome.ok && outcome.error) showPetBubble(outcome.error, 4800, true);
+              }
               if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) {
                 ownTurnSpeaking = false;
                 syncAvoidance();
@@ -896,6 +1092,7 @@
       clearTimers();
       releaseAudioAndWs();
       resumeAfterLive = true;
+      if (petMode) exitPetMode(true);
       state = "live_handoff";
       renderUi();
       root.DeskAI.startGeminiLive();
@@ -1029,6 +1226,8 @@
     kwsSamplesSent = 0;
     wsEpoch = 0;
     state = "off";
+    petAutoMinimizeNext = false;
+    if (petMode) exitPetMode(false);
     renderUi();
   }
 
@@ -1174,9 +1373,16 @@
             if (msg.pinyin) config.pinyin = String(msg.pinyin);
             renderUi();
           } else if (msg.type === "error") {
+            var wasPetOnErr = petMode;
             kwsStatus.ready = false;
             kwsStatus.error = String(msg.message || "本机唤醒引擎不可用");
             stop();
+            if (wasPetOnErr && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
+              root.DeskAI.setPetCollapsed(false, false);
+            }
+            if (root.DeskCore && typeof root.DeskCore.toast === "function") {
+              try { root.DeskCore.toast(kwsStatus.error, "err"); } catch (_eToast) {}
+            }
             popoverOpen = true;
             renderUi(kwsStatus.error);
           }
@@ -1201,12 +1407,26 @@
           if (!avoidTimer) avoidTimer = setInterval(syncAvoidance, 250);
           if (state === "starting") state = isAvoidanceActive() ? "paused" : "standby";
           renderUi();
+          if (petAutoMinimizeNext && state === "standby" && !popoverOpen && !(root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy())) {
+            petAutoMinimizeNext = false;
+            enterPetMode("小金待命中 · 喊「" + config.keyword + "」或点我展开", 2600);
+          } else {
+            petAutoMinimizeNext = false;
+          }
           return true;
         });
       })
       .catch(function (err) {
+        var wasPetOnCatch = petMode;
+        var errMsg = (err && err.message) || "麦克风或本地唤醒服务不可用";
         stop();
-        renderUi((err && err.message) || "麦克风或本地唤醒服务不可用");
+        if (wasPetOnCatch && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
+          root.DeskAI.setPetCollapsed(false, false);
+        }
+        if (root.DeskCore && typeof root.DeskCore.toast === "function") {
+          try { root.DeskCore.toast(errMsg, "err"); } catch (_eToast2) {}
+        }
+        renderUi(errMsg);
         return false;
       });
   }
@@ -1330,9 +1550,76 @@
     var tbtn = $("ai-wake-toggle");
     if (tbtn) {
       tbtn.addEventListener("click", function () {
-        if (state === "off") start();
+        if (state === "off") { petAutoMinimizeNext = true; start(); }
         else stop();
       });
+    }
+    var minBtn = $("ai-wake-pet-min");
+    if (minBtn) {
+      minBtn.addEventListener("click", function (ev) {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        enterPetMode("小金已缩至右下角 · 点我随时展开", 2400);
+      });
+    }
+    var petOrb = $("ai-wake-pet-orb");
+    if (petOrb) {
+      petOrb.addEventListener("pointerdown", function (ev) {
+        if (ev.button != null && ev.button !== 0) return;
+        var petEl = $("ai-wake-pet");
+        var rect = petEl && petEl.getBoundingClientRect ? petEl.getBoundingClientRect() : null;
+        var vh = Number(root.innerHeight) || 0;
+        if (!rect || !vh) return;
+        petDragMoved = false;
+        petDragState = {
+          pid: ev.pointerId,
+          startX: ev.clientX,
+          startY: ev.clientY,
+          baseLeft: rect.left,
+          baseBottom: vh - rect.bottom,
+        };
+        if (petOrb.setPointerCapture && ev.pointerId != null) {
+          try { petOrb.setPointerCapture(ev.pointerId); } catch (_e) {}
+        }
+      });
+      petOrb.addEventListener("pointermove", function (ev) {
+        if (!petDragState || (ev.pointerId != null && ev.pointerId !== petDragState.pid)) return;
+        var dx = ev.clientX - petDragState.startX;
+        var dy = ev.clientY - petDragState.startY;
+        if (!petDragMoved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) petDragMoved = true;
+        if (!petDragMoved) return;
+        petPos = { left: Math.round(petDragState.baseLeft + dx), bottom: Math.round(petDragState.baseBottom - dy) };
+        applyPetPos($("ai-wake-pet"));
+      });
+      var finishPetDrag = function (ev) {
+        if (!petDragState) return;
+        if (petOrb.releasePointerCapture && ev && ev.pointerId != null) {
+          try { petOrb.releasePointerCapture(ev.pointerId); } catch (_e) {}
+        }
+        petDragState = null;
+        if (petDragMoved && petPos) {
+          try { if (root.localStorage) root.localStorage.setItem(PET_POS_LS_KEY, JSON.stringify(petPos)); } catch (_e) {}
+        }
+      };
+      petOrb.addEventListener("pointerup", finishPetDrag);
+      petOrb.addEventListener("pointercancel", finishPetDrag);
+      petOrb.addEventListener("click", function () {
+        if (petDragMoved) { petDragMoved = false; return; }
+        exitPetMode(true);
+      });
+    }
+    var petBub = $("ai-wake-pet-bub");
+    if (petBub) {
+      petBub.addEventListener("click", function () { exitPetMode(true); });
+    }
+    var petOff = $("ai-wake-pet-off");
+    if (petOff) {
+      petOff.addEventListener("click", function (ev) {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        stop();
+      });
+    }
+    if (root.addEventListener) {
+      root.addEventListener("resize", function () { if (petMode) applyPetPos($("ai-wake-pet")); });
     }
     var mbtn = $("ai-wake-menu-btn");
     if (mbtn) {
@@ -1410,6 +1697,12 @@
     stop: stop,
     saveConfig: saveConfig,
     getState: function () { return state; },
+    isActive: function () { return state !== "off"; },
+    isPetMode: function () { return petMode; },
+    enterPetMode: enterPetMode,
+    exitPetMode: exitPetMode,
+    onPanelOpened: onPanelOpened,
+    showPetBubble: showPetBubble,
     isLoopbackOrigin: isLoopbackOrigin,
     syncAvoidance: syncAvoidance,
     isTradeUtteranceBlockedInFollowup: isTradeUtteranceBlockedInFollowup,

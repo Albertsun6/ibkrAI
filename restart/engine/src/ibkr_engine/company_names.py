@@ -294,6 +294,9 @@ COMMON_COMPANY_ALIASES: dict[str, str] = {
     "标普": "SPY",
     "NASDAQ": "QQQ",
     "纳指": "QQQ",
+    "SPACEX": "SPCX",
+    "太空探索": "SPCX",
+    "太空探索技术": "SPCX",
 }
 
 
