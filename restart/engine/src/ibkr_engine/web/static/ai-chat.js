@@ -1192,16 +1192,27 @@
     var spkBtn = turnEl ? turnEl.querySelector("[data-ai-speak]") : null;
     if (statusEl) { statusEl.hidden = false; statusEl.textContent = "本地固定意图解析中..."; }
     var allowEsc = o.allowCloudEscalate !== undefined ? !!o.allowCloudEscalate : activeProvider !== "local-fast";
+    var readOnly = !!o.readOnly;
+    function stale() { return !!((o.signal && o.signal.aborted) || (typeof o.isStale === "function" && o.isStale())); }
+    function abortCleanup() {
+      if (statusEl) statusEl.hidden = true;
+      if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
+      fireDone({ ok: false, aborted: true });
+    }
     function doDispatch(retried) {
+      if (stale()) { abortCleanup(); return; }
       fetch("/api/voice-order/local-dispatch", {
         method: "POST",
         credentials: "same-origin",
         headers: csrfHeaders(),
-        body: JSON.stringify({ text: text, context: ctxSnapshot || currentContext(), allow_cloud_escalate: allowEsc }),
+        signal: o.signal || undefined,
+        body: JSON.stringify({ text: text, context: ctxSnapshot || currentContext(), allow_cloud_escalate: allowEsc, read_only: readOnly }),
       })
         .then(function (r) {
+          if (stale()) return null;
           if (r && r.status === 403 && !retried) {
             return refreshCsrfToken().then(function (tok) {
+              if (stale()) return null;
               if (tok) { doDispatch(true); return null; }
               return r.json().catch(function () { return { ok: false, status: "rejected", message: "CSRF 校验失败，请刷新页面后重试" }; });
             });
@@ -1209,9 +1220,10 @@
           return r.json().catch(function () { return { ok: false, status: "rejected", message: "本地意图请求失败" }; });
         })
         .then(function (res) {
+          if (stale()) { abortCleanup(); return; }
           if (res === null) return;
           if (statusEl) statusEl.hidden = true;
-          if (res && res.status === "escalate_cloud" && allowEsc) {
+          if (res && res.status === "escalate_cloud" && allowEsc && !readOnly) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
             var nextCb = doneCb; doneCb = null;
             sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, onTurnDone: nextCb });
@@ -1238,9 +1250,10 @@
           scrollBottom();
         })
         .catch(function () {
+          if (stale()) { abortCleanup(); return; }
           if (statusEl) statusEl.hidden = true;
-          var hasTradeCue = /(?:买|卖|平仓|清仓|全平|下单|撤|改价|改单|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|cancel|amend|mkt|lmt)/i.test(text);
-          if (allowEsc && !hasTradeCue) {
+          var hasTradeCue = /(?:买|卖|平仓|清仓|全平|下单|撤|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|cancel|amend|mkt|lmt)/i.test(text);
+          if (allowEsc && !readOnly && !hasTradeCue) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
             var nextCb = doneCb; doneCb = null;
             sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, onTurnDone: nextCb });

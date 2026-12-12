@@ -311,8 +311,10 @@ def check_wake_loopback_request(conn: Any) -> tuple[bool, str]:
     if tailscale_login_from(None, raw_get=headers.get):
         return False, "语音唤醒仅限本机浏览器访问时启用（Tailscale 远端面板禁止回传待机音频）"
 
-    for proxy_hdr in ("x-forwarded-for", "x-forwarded-host", "x-real-ip"):
-        if str(headers.get(proxy_hdr) or "").strip():
+    hdr_items = headers.items() if hasattr(headers, "items") else [(k, headers.get(k)) for k in headers.keys()]
+    for raw_k, raw_v in hdr_items:
+        hk = str(raw_k or "").strip().lower()
+        if (hk.startswith("x-forwarded-") or hk == "x-real-ip") and str(raw_v or "").strip():
             return False, "语音唤醒仅限直连本机浏览器访问（禁止代理穿透页回传音频）"
 
     allowed_hosts = set(_LOOPBACK_HOSTNAMES)
@@ -494,7 +496,8 @@ async def run_wake_ws_proxy(
                             if blen < 2 or (blen % 2) != 0:
                                 continue
                             if not audio_bucket.allow(float(blen)):
-                                continue
+                                await websocket.close(code=4429)
+                                return
                             await up_ws.send(bytes(raw_bytes))
                             continue
 
@@ -512,7 +515,10 @@ async def run_wake_ws_proxy(
                             continue
                         etype = str(ev.get("type") or "").strip().lower()
                         if etype in {"reset", "ping"}:
-                            await up_ws.send(json.dumps({"type": etype}))
+                            out_ev: dict[str, Any] = {"type": etype}
+                            if etype == "reset" and isinstance(ev.get("epoch"), int):
+                                out_ev["epoch"] = int(ev["epoch"])
+                            await up_ws.send(json.dumps(out_ev))
                         elif etype == "config":
                             try:
                                 kw = validate_wake_keyword_format(str(ev.get("keyword") or wake_cfg["keyword"]))
@@ -522,9 +528,10 @@ async def run_wake_ws_proxy(
                             sens = str(ev.get("sensitivity") or wake_cfg["sensitivity"]).strip().lower()
                             if sens not in WAKE_SENSITIVITIES:
                                 sens = DEFAULT_WAKE_SENSITIVITY
-                            await up_ws.send(
-                                json.dumps({"type": "config", "keyword": kw, "sensitivity": sens}, ensure_ascii=False)
-                            )
+                            cfg_ev: dict[str, Any] = {"type": "config", "keyword": kw, "sensitivity": sens}
+                            if isinstance(ev.get("epoch"), int):
+                                cfg_ev["epoch"] = int(ev["epoch"])
+                            await up_ws.send(json.dumps(cfg_ev, ensure_ascii=False))
 
                 async def _upstream_to_browser() -> None:
                     async for raw in up_ws:

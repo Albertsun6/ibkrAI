@@ -15,12 +15,13 @@
   var ECHO_GUARD_MS = 180;
   var VAD_SPEECH_RMS = 0.022;
 
-  var TRADE_FOLLOWUP_RE = /(?:买|卖|做多|做空|开仓|建仓|平仓|清仓|全平|加仓|减仓|下单|发单|报单|撤单|撤销|撤掉|全撤|取消(?:挂单|委托|订单|第)?|改价|改单|修改(?:挂单|委托|订单|第)?|止盈|止损|市价|限价|\d+(?:\.\d+)?\s*(?:股|张|手)|buy|sell|cancel|amend|mkt|lmt|oca)/i;
+  var TRADE_FOLLOWUP_RE = /(?:买|卖|做多|做空|开仓|建仓|平仓|清仓|全平|加仓|减仓|下单|发单|报单|撤单|撤销|撤掉|全撤|取消(?:挂单|委托|订单|第)?|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+(?:\.\d+)?\s*(?:股|张|手)|buy|sell|cancel|amend|mkt|lmt|oca)/i;
   var STOP_PHRASE_RE = /^(?:退下|没事了|不用了|算了|闭嘴|结束对话|结束唤醒)[吧啊呀嘛呢\s,，。.!！?？~～]*$/;
 
   var tabId = "tab_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now();
   var state = "off"; // off | starting | standby | paused | awake | listening | transcribing | dispatching | followup | live_handoff
-  var wakeGen = 0;
+  var sessionGen = 0;
+  var turnGen = 0;
   var config = {
     keyword: "小金小金",
     pinyin: "x iǎo j īn x iǎo j īn",
@@ -49,20 +50,24 @@
   var zeroGain = null;
   var downsampler = null;
 
-  var sentSamplesTotal = 0;
+  var localSamplesTotal = 0;
+  var kwsSamplesSent = 0;
+  var wsEpoch = 0;
   var ringFrames = [];
   var captureFrames = [];
   var captureStartAt = 0;
   var captureSpeechSeen = false;
   var captureLastSpeechAt = 0;
   var captureMuteUntil = 0;
-  var wakeEndSample = 0;
+  var wakeLocalEndSample = 0;
   var listeningFromFollowup = false;
   var frozenCtx = null;
   var cooldownUntil = 0;
   var ttsCooldownUntil = 0;
   var prevTtsPlaying = false;
+  var ownTurnSpeaking = false;
   var transcribeAbort = null;
+  var dispatchAbort = null;
 
   var replyAudioUrl = "";
   var replyAudioEl = null;
@@ -70,10 +75,14 @@
   var splitTimer = null;
   var listenTickTimer = null;
   var followupTimer = null;
+  var followupWaitTimer = null;
+  var noticeTimer = null;
   var followupSecLeft = 0;
   var dispatchTimer = null;
   var avoidTimer = null;
   var liveWatchTimer = null;
+  var retry4429Timer = null;
+  var retry4429Count = 0;
   var waveRaf = 0;
   var waveLevels = [];
 
@@ -147,9 +156,16 @@
     return state !== "live_handoff" && !!(root.DeskAI && typeof root.DeskAI.isLiveOn === "function" && root.DeskAI.isLiveOn());
   }
 
-  function isAvoidanceActive() {
-    if (isOrderModalOpen() || isTtsBusy() || isPttBusy() || isManualLiveBusy() || peerPreempted) return true;
+  function isExternalAvoidanceActive() {
+    if (isOrderModalOpen() || isPttBusy() || isManualLiveBusy() || peerPreempted) return true;
     if (typeof document !== "undefined" && document.hidden === true) return true;
+    return false;
+  }
+
+  function isAvoidanceActive() {
+    var ttsNow = isTtsBusy();
+    if (isExternalAvoidanceActive()) return true;
+    if (!ownTurnSpeaking && ttsNow) return true;
     return false;
   }
 
@@ -447,6 +463,8 @@
     if (splitTimer) { clearTimeout(splitTimer); splitTimer = null; }
     if (listenTickTimer) { clearInterval(listenTickTimer); listenTickTimer = null; }
     if (followupTimer) { clearInterval(followupTimer); followupTimer = null; }
+    if (followupWaitTimer) { clearTimeout(followupWaitTimer); followupWaitTimer = null; }
+    if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
     if (dispatchTimer) { clearTimeout(dispatchTimer); dispatchTimer = null; }
     if (waveRaf && typeof root.cancelAnimationFrame === "function") {
       root.cancelAnimationFrame(waveRaf);
@@ -580,6 +598,56 @@
       try { transcribeAbort.abort(); } catch (_e) {}
       transcribeAbort = null;
     }
+    if (dispatchAbort) {
+      try { dispatchAbort.abort(); } catch (_e2) {}
+      dispatchAbort = null;
+    }
+  }
+
+  function sendKwsReset() {
+    wsEpoch += 1;
+    kwsSamplesSent = 0;
+    ringFrames = [];
+    if (ws && ws.readyState === 1) {
+      try { ws.send(JSON.stringify({ type: "reset", epoch: wsEpoch })); } catch (_e) {}
+    }
+  }
+
+  function mapKwsEndSampleToLocal(kwsEnd) {
+    var target = Number(kwsEnd);
+    if (!isFinite(target) || target <= 0) return localSamplesTotal;
+    var lastMappedLocal = null;
+    for (var i = 0; i < ringFrames.length; i++) {
+      var f = ringFrames[i];
+      if (f.kwsStart == null || f.kwsEnd == null) continue;
+      lastMappedLocal = f.localEnd;
+      if (target <= f.kwsStart) return f.localStart;
+      if (target <= f.kwsEnd) return f.localStart + (target - f.kwsStart);
+    }
+    return lastMappedLocal !== null ? lastMappedLocal : localSamplesTotal;
+  }
+
+  function collectPostWakeFrames(boundaryLocal) {
+    var post = [];
+    var peak = 0;
+    for (var i = 0; i < ringFrames.length; i++) {
+      var f = ringFrames[i];
+      if (f.localEnd <= boundaryLocal) continue;
+      if (f.localStart < boundaryLocal) {
+        var cut = boundaryLocal - f.localStart;
+        var sub = f.int16.subarray(cut);
+        if (!sub.length) continue;
+        var sumSq = 0;
+        for (var k = 0; k < sub.length; k++) { var v = sub[k] / 32768; sumSq += v * v; }
+        var subRms = Math.sqrt(sumSq / sub.length);
+        post.push({ localStart: boundaryLocal, localEnd: f.localEnd, kwsStart: null, kwsEnd: null, int16: new Int16Array(sub), rms: subRms });
+        if (subRms > peak) peak = subRms;
+      } else {
+        post.push(f);
+        if (f.rms > peak) peak = f.rms;
+      }
+    }
+    return { frames: post, peak: peak };
   }
 
   function drawListenWave() {
@@ -609,6 +677,8 @@
   }
 
   function resumeStandby() {
+    turnGen += 1;
+    ownTurnSpeaking = false;
     clearTimers();
     abortInFlight();
     captureFrames = [];
@@ -619,14 +689,12 @@
       return;
     }
     state = "standby";
-    if (ws && ws.readyState === 1) {
-      try { ws.send(JSON.stringify({ type: "reset" })); } catch (_e) {}
-    }
+    sendKwsReset();
     renderUi();
   }
 
-  function enterFollowup(myGen) {
-    if (myGen !== wakeGen || state === "off" || isAvoidanceActive() || !config.followup_enabled) {
+  function enterFollowup(myTurnGen) {
+    if (myTurnGen !== turnGen || state === "off" || isAvoidanceActive() || !config.followup_enabled) {
       resumeStandby();
       return;
     }
@@ -635,7 +703,7 @@
     followupSecLeft = Math.max(3, Number(config.followup_sec) || 8);
     renderUi();
     followupTimer = setInterval(function () {
-      if (myGen !== wakeGen || state !== "followup") {
+      if (myTurnGen !== turnGen || state !== "followup") {
         clearTimers();
         return;
       }
@@ -652,8 +720,8 @@
     }, 1000);
   }
 
-  function beginListening(myGen, preFrames, fromFollowup) {
-    if (myGen !== wakeGen || isAvoidanceActive()) {
+  function beginListening(myTurnGen, preFrames, fromFollowup) {
+    if (myTurnGen !== turnGen || isAvoidanceActive()) {
       syncAvoidance();
       return;
     }
@@ -669,7 +737,7 @@
     if (typeof root.requestAnimationFrame === "function") waveRaf = root.requestAnimationFrame(drawListenWave);
 
     listenTickTimer = setInterval(function () {
-      if (myGen !== wakeGen || state !== "listening") return;
+      if (myTurnGen !== turnGen || state !== "listening") return;
       if (isAvoidanceActive()) { syncAvoidance(); return; }
       var now = Date.now();
       if (now < captureMuteUntil) {
@@ -682,17 +750,17 @@
         return;
       }
       if (captureSpeechSeen && (now - captureLastSpeechAt) >= SILENCE_STOP_MS) {
-        transcribeAndDispatch(myGen);
+        transcribeAndDispatch(myTurnGen);
         return;
       }
       if ((now - captureStartAt) >= MAX_LISTEN_MS) {
-        transcribeAndDispatch(myGen);
+        transcribeAndDispatch(myTurnGen);
       }
     }, 120);
   }
 
-  function transcribeAndDispatch(myGen) {
-    if (myGen !== wakeGen || isAvoidanceActive()) { syncAvoidance(); return; }
+  function transcribeAndDispatch(myTurnGen) {
+    if (myTurnGen !== turnGen || isAvoidanceActive()) { syncAvoidance(); return; }
     clearTimers();
     var framesCopy = captureFrames.slice();
     captureFrames = [];
@@ -709,7 +777,7 @@
     var wasFollowup = listeningFromFollowup;
 
     function doUpload(retried) {
-      if (myGen !== wakeGen || isAvoidanceActive()) return Promise.resolve();
+      if (myTurnGen !== turnGen || isAvoidanceActive()) return Promise.resolve();
       transcribeAbort = typeof root.AbortController === "function" ? new root.AbortController() : null;
       var hdrs = {};
       var tok = csrfToken();
@@ -722,7 +790,7 @@
         signal: transcribeAbort ? transcribeAbort.signal : undefined,
       })
         .then(function (r) {
-          if (myGen !== wakeGen || isAvoidanceActive()) return null;
+          if (myTurnGen !== turnGen || isAvoidanceActive()) return null;
           if (r && r.status === 403 && !retried) {
             return refreshCsrf().then(function (nt) { return nt ? doUpload(true) : null; });
           }
@@ -730,11 +798,11 @@
         })
         .then(function (res) {
           transcribeAbort = null;
-          if (!res || myGen !== wakeGen || isAvoidanceActive()) return;
+          if (!res || myTurnGen !== turnGen || isAvoidanceActive()) return;
           var curCtx = root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : null;
           if (snapCtx && snapCtx.symbol && curCtx && curCtx.symbol && curCtx.symbol !== snapCtx.symbol) {
             renderUi("页面标的已切换，已取消旧语音指令");
-            setTimeout(resumeStandby, 1200);
+            noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 1200);
             return;
           }
           if (!res.ok || !String(res.text || "").trim()) {
@@ -753,7 +821,7 @@
           }
           if (wasFollowup && isTradeUtteranceBlockedInFollowup(cleanText)) {
             renderUi("涉及下单或改撤，请重新喊「" + config.keyword + "」确认");
-            setTimeout(resumeStandby, 2000);
+            noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 2000);
             return;
           }
           if (!root.DeskAI || typeof root.DeskAI.sendVoiceCommand !== "function") {
@@ -761,22 +829,43 @@
             return;
           }
           state = "dispatching";
+          ownTurnSpeaking = true;
+          dispatchAbort = typeof root.AbortController === "function" ? new root.AbortController() : null;
           renderUi();
           dispatchTimer = setTimeout(function () {
-            if (myGen === wakeGen && state === "dispatching") resumeStandby();
+            if (myTurnGen === turnGen && state === "dispatching") resumeStandby();
           }, 15000);
           root.DeskAI.sendVoiceCommand(cleanText, snapCtx, {
             allowCloudEscalate: !wasFollowup && !!config.allow_cloud_escalate,
+            readOnly: !!wasFollowup,
             skipClearInput: true,
+            signal: dispatchAbort ? dispatchAbort.signal : undefined,
+            isStale: function () { return myTurnGen !== turnGen || state === "off" || state === "paused"; },
             onTurnDone: function (outcome) {
               if (dispatchTimer) { clearTimeout(dispatchTimer); dispatchTimer = null; }
-              if (myGen !== wakeGen || isAvoidanceActive() || isOrderModalOpen()) {
+              dispatchAbort = null;
+              if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) {
+                ownTurnSpeaking = false;
                 syncAvoidance();
                 return;
               }
               if (outcome && outcome.ok && !outcome.hasModal && config.followup_enabled) {
-                enterFollowup(myGen);
+                (function waitTtsThenFollowup() {
+                  if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) {
+                    ownTurnSpeaking = false;
+                    syncAvoidance();
+                    return;
+                  }
+                  if (isTtsBusy()) {
+                    followupWaitTimer = setTimeout(waitTtsThenFollowup, 80);
+                    return;
+                  }
+                  followupWaitTimer = null;
+                  ownTurnSpeaking = false;
+                  enterFollowup(myTurnGen);
+                })();
               } else {
+                ownTurnSpeaking = false;
                 resumeStandby();
               }
             },
@@ -784,7 +873,7 @@
         })
         .catch(function () {
           transcribeAbort = null;
-          if (myGen === wakeGen && state === "transcribing") resumeStandby();
+          if (myTurnGen === turnGen && state === "transcribing") resumeStandby();
         });
     }
     return doUpload(false);
@@ -792,12 +881,18 @@
 
   function handleWakeHit(ev) {
     if (state !== "standby" || isAvoidanceActive() || Date.now() < cooldownUntil) return;
+    if (ev && typeof ev.epoch === "number" && ev.epoch !== wsEpoch) return;
+    var hitKw = String((ev && ev.keyword) || "").trim();
+    var expectedKw = String(config.keyword || "").trim();
+    if (hitKw && expectedKw && hitKw !== expectedKw) return;
+
     cooldownUntil = Date.now() + COOLDOWN_MS;
-    var myGen = ++wakeGen;
+    var myTurnGen = ++turnGen;
     frozenCtx = root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : { page: "positions", symbol: "" };
-    wakeEndSample = Number(ev && ev.end_sample) || sentSamplesTotal;
+    wakeLocalEndSample = mapKwsEndSampleToLocal(ev && ev.end_sample);
 
     if (config.mode === "live" && root.DeskAI && typeof root.DeskAI.startGeminiLive === "function") {
+      sessionGen += 1;
       clearTimers();
       releaseAudioAndWs();
       resumeAfterLive = true;
@@ -826,23 +921,16 @@
     state = "awake";
     renderUi();
     splitTimer = setTimeout(function () {
-      if (myGen !== wakeGen || state !== "awake" || isAvoidanceActive()) {
+      if (myTurnGen !== turnGen || state !== "awake" || isAvoidanceActive()) {
         syncAvoidance();
         return;
       }
-      var post = [];
-      var peak = 0;
-      for (var i = 0; i < ringFrames.length; i++) {
-        if (ringFrames[i].endSample > wakeEndSample) {
-          post.push(ringFrames[i]);
-          if (ringFrames[i].rms > peak) peak = ringFrames[i].rms;
-        }
-      }
-      if (peak >= VAD_SPEECH_RMS && post.length > 0) {
-        beginListening(myGen, post, false);
+      var res = collectPostWakeFrames(wakeLocalEndSample);
+      if (res.peak >= VAD_SPEECH_RMS && res.frames.length > 0) {
+        beginListening(myTurnGen, res.frames, false);
       } else {
         playWakeReply(function () {
-          if (myGen === wakeGen && !isAvoidanceActive()) beginListening(myGen, [], false);
+          if (myTurnGen === turnGen && !isAvoidanceActive()) beginListening(myTurnGen, [], false);
         });
       }
     }, POST_WAKE_WINDOW_MS);
@@ -852,23 +940,35 @@
     if (!buf || state === "off" || state === "paused" || isAvoidanceActive()) return;
     var nSamples = buf.byteLength >> 1;
     if (nSamples <= 0) return;
-    var startSample = sentSamplesTotal;
-    var endSample = sentSamplesTotal + nSamples;
-    sentSamplesTotal = endSample;
+    var localStart = localSamplesTotal;
+    var localEnd = localSamplesTotal + nSamples;
+    localSamplesTotal = localEnd;
 
-    var frame = { startSample: startSample, endSample: endSample, int16: new Int16Array(buf), rms: Number(rms) || 0 };
+    var frame = {
+      localStart: localStart,
+      localEnd: localEnd,
+      kwsStart: null,
+      kwsEnd: null,
+      int16: new Int16Array(buf),
+      rms: Number(rms) || 0,
+    };
     ringFrames.push(frame);
     if (ringFrames.length > MAX_RING_FRAMES) ringFrames.shift();
 
     if (state === "standby") {
       if (ws && ws.readyState === 1) {
-        try { ws.send(buf); } catch (_e) {}
+        try {
+          ws.send(buf);
+          frame.kwsStart = kwsSamplesSent;
+          frame.kwsEnd = kwsSamplesSent + nSamples;
+          kwsSamplesSent += nSamples;
+        } catch (_e) {}
       }
       return;
     }
     if (state === "followup" && frame.rms >= VAD_SPEECH_RMS && Date.now() >= captureMuteUntil) {
       frozenCtx = root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : { page: "positions", symbol: "" };
-      beginListening(++wakeGen, [frame], true);
+      beginListening(++turnGen, [frame], true);
       return;
     }
     if (state === "listening") {
@@ -887,7 +987,8 @@
     if (state === "off" || state === "live_handoff") return;
     if (isAvoidanceActive()) {
       if (state !== "paused") {
-        wakeGen += 1;
+        turnGen += 1;
+        ownTurnSpeaking = false;
         clearTimers();
         abortInFlight();
         captureFrames = [];
@@ -897,9 +998,7 @@
     } else if (state === "paused") {
       captureMuteUntil = Date.now() + 300;
       state = "standby";
-      if (ws && ws.readyState === 1) {
-        try { ws.send(JSON.stringify({ type: "reset" })); } catch (_e) {}
-      }
+      sendKwsReset();
       renderUi();
     }
   }
@@ -913,21 +1012,27 @@
   }
 
   function stop() {
-    wakeGen += 1;
+    sessionGen += 1;
+    turnGen += 1;
+    ownTurnSpeaking = false;
     resumeAfterLive = false;
     clearTimers();
+    if (retry4429Timer) { clearTimeout(retry4429Timer); retry4429Timer = null; }
+    retry4429Count = 0;
     abortInFlight();
     if (avoidTimer) { clearInterval(avoidTimer); avoidTimer = null; }
     if (liveWatchTimer) { clearInterval(liveWatchTimer); liveWatchTimer = null; }
     releaseAudioAndWs();
     ringFrames = [];
     captureFrames = [];
-    sentSamplesTotal = 0;
+    localSamplesTotal = 0;
+    kwsSamplesSent = 0;
+    wsEpoch = 0;
     state = "off";
     renderUi();
   }
 
-  function setupAudioCapture(myGen) {
+  function setupAudioCapture(mySessionGen) {
     var nav = root.navigator || (typeof navigator !== "undefined" ? navigator : null);
     if (!nav || !nav.mediaDevices || !nav.mediaDevices.getUserMedia || !audioCtx) {
       return Promise.reject(new Error("当前浏览器不支持麦克风音频采集"));
@@ -935,14 +1040,14 @@
     var barEl = $("ai-live-bar");
     var workletUrl = (barEl && barEl.getAttribute && barEl.getAttribute("data-worklet-url")) || "/static/ai-live-worklet.js";
     return nav.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
-      if (myGen !== wakeGen || state === "off") {
+      if (mySessionGen !== sessionGen || state === "off") {
         try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_e) {}
         return;
       }
       micStream = stream;
       var tracks = stream.getAudioTracks ? stream.getAudioTracks() : [];
       if (tracks[0]) {
-        tracks[0].onended = function () { if (myGen === wakeGen && state !== "off") stop(); };
+        tracks[0].onended = function () { if (mySessionGen === sessionGen && state !== "off") stop(); };
       }
       micSource = audioCtx.createMediaStreamSource(stream);
       zeroGain = audioCtx.createGain();
@@ -954,7 +1059,7 @@
           return Promise.reject(new Error("no_worklet"));
         }
         return audioCtx.audioWorklet.addModule(workletUrl).then(function () {
-          if (myGen !== wakeGen || state === "off") return;
+          if (mySessionGen !== sessionGen || state === "off") return;
           captureNode = new AWN(audioCtx, "hetian-capture-processor", {
             numberOfInputs: 1,
             numberOfOutputs: 1,
@@ -963,7 +1068,7 @@
           });
           captureNode.port.onmessage = function (ev) {
             var m = ev && ev.data;
-            if (!m || m.type !== "pcm" || myGen !== wakeGen) return;
+            if (!m || m.type !== "pcm" || mySessionGen !== sessionGen) return;
             handleIncomingPcm(m.buffer, m.rms);
           };
           micSource.connect(captureNode);
@@ -973,14 +1078,14 @@
       }
 
       return bindWorklet().catch(function () {
-        if (myGen !== wakeGen || state === "off") return;
+        if (mySessionGen !== sessionGen || state === "off") return;
         if (!root.DeskAILiveAudio || !root.DeskAILiveAudio._dsp || !audioCtx.createScriptProcessor) {
           throw new Error("缺少音频重采样处理器");
         }
         downsampler = new root.DeskAILiveAudio._dsp.StatefulDownsampler(audioCtx.sampleRate, SAMPLE_RATE, FRAME_SAMPLES);
         scriptNode = audioCtx.createScriptProcessor(2048, 1, 1);
         scriptNode.onaudioprocess = function (ev) {
-          if (myGen !== wakeGen || state === "off") return;
+          if (mySessionGen !== sessionGen || state === "off") return;
           var ch = ev.inputBuffer.getChannelData(0);
           var frames = downsampler.push(ch);
           for (var i = 0; i < frames.length; i++) handleIncomingPcm(frames[i].buffer, frames[i].rms);
@@ -992,7 +1097,7 @@
     });
   }
 
-  function start() {
+  function start(isRetry) {
     if (state !== "off") return Promise.resolve(true);
     if (!isLoopbackOrigin()) {
       renderUi("语音唤醒仅限本机浏览器访问时启用");
@@ -1010,9 +1115,14 @@
       return Promise.resolve(false);
     }
 
-    var myGen = ++wakeGen;
+    if (!isRetry) retry4429Count = 0;
+    var mySessionGen = ++sessionGen;
+    turnGen += 1;
+    ownTurnSpeaking = false;
     state = "starting";
-    sentSamplesTotal = 0;
+    localSamplesTotal = 0;
+    kwsSamplesSent = 0;
+    wsEpoch = 0;
     ringFrames = [];
     captureFrames = [];
     claimMasterTab();
@@ -1038,7 +1148,7 @@
         return r.json().catch(function () { return { ok: false, error: "票据获取失败" }; });
       })
       .then(function (tkRes) {
-        if (myGen !== wakeGen || state === "off") return false;
+        if (mySessionGen !== sessionGen || state === "off") return false;
         if (!tkRes || !tkRes.ok || !tkRes.ticket) {
           stop();
           renderUi((tkRes && tkRes.error) || "无法建立本机语音唤醒通道");
@@ -1049,11 +1159,12 @@
         ws = new root.WebSocket(wsUrl);
         ws.binaryType = "arraybuffer";
         ws.onmessage = function (ev) {
-          if (myGen !== wakeGen) return;
+          if (mySessionGen !== sessionGen) return;
           var msg = null;
           try { msg = JSON.parse(ev.data); } catch (_e) { return; }
           if (!msg || !msg.type) return;
           if (msg.type === "ready") {
+            retry4429Count = 0;
             kwsStatus.ready = true;
             state = isAvoidanceActive() ? "paused" : "standby";
             renderUi();
@@ -1070,11 +1181,23 @@
             renderUi(kwsStatus.error);
           }
         };
-        ws.onclose = function () {
-          if (myGen === wakeGen && state !== "off" && state !== "live_handoff") stop();
+        ws.onclose = function (closeEv) {
+          if (mySessionGen !== sessionGen || state === "off" || state === "live_handoff") return;
+          var code = closeEv && closeEv.code;
+          if (code === 4429 && retry4429Count < 2) {
+            retry4429Count += 1;
+            releaseAudioAndWs();
+            state = "off";
+            retry4429Timer = setTimeout(function () {
+              retry4429Timer = null;
+              start(true);
+            }, 220);
+            return;
+          }
+          stop();
         };
-        return setupAudioCapture(myGen).then(function () {
-          if (myGen !== wakeGen || state === "off") return false;
+        return setupAudioCapture(mySessionGen).then(function () {
+          if (mySessionGen !== sessionGen || state === "off") return false;
           if (!avoidTimer) avoidTimer = setInterval(syncAvoidance, 250);
           if (state === "starting") state = isAvoidanceActive() ? "paused" : "standby";
           renderUi();
@@ -1139,7 +1262,10 @@
         var inp = $("ai-wake-word");
         if (inp) inp.value = config.keyword;
         if (ws && ws.readyState === 1) {
-          try { ws.send(JSON.stringify({ type: "config", keyword: config.keyword, sensitivity: config.sensitivity })); } catch (_e) {}
+          wsEpoch += 1;
+          kwsSamplesSent = 0;
+          ringFrames = [];
+          try { ws.send(JSON.stringify({ type: "config", keyword: config.keyword, sensitivity: config.sensitivity, epoch: wsEpoch })); } catch (_e) {}
         }
         renderUi();
         return true;
@@ -1166,7 +1292,20 @@
           var d = ev && ev.data;
           if (d && d.type === "claim" && d.tabId && d.tabId !== tabId) {
             peerPreempted = true;
-            syncAvoidance();
+            if (state !== "off") {
+              sessionGen += 1;
+              turnGen += 1;
+              ownTurnSpeaking = false;
+              clearTimers();
+              abortInFlight();
+              releaseAudioAndWs();
+              captureFrames = [];
+              ringFrames = [];
+              kwsSamplesSent = 0;
+              state = "paused";
+              renderUi("已由其他标签页接管语音唤醒");
+              try { bc.postMessage({ type: "released", tabId: tabId }); } catch (_e2) {}
+            }
           }
         };
       }
@@ -1245,7 +1384,7 @@
     var wCancel = $("ai-wake-wave-cancel");
     if (wCancel) wCancel.addEventListener("click", resumeStandby);
     var wSend = $("ai-wake-wave-send");
-    if (wSend) wSend.addEventListener("click", function () { if (state === "listening") transcribeAndDispatch(wakeGen); });
+    if (wSend) wSend.addEventListener("click", function () { if (state === "listening") transcribeAndDispatch(turnGen); });
     var barAct = $("ai-wake-bar-act");
     if (barAct) {
       barAct.addEventListener("click", function () {
@@ -1278,16 +1417,14 @@
     _buildWavBlob: buildWavBlob,
     _feedTestPcm: handleIncomingPcm,
     _getCapturedFramesSinceWake: function () {
-      var out = [];
-      for (var i = 0; i < ringFrames.length; i++) {
-        if (ringFrames[i].endSample > wakeEndSample) out.push(ringFrames[i]);
-      }
-      return out;
+      return collectPostWakeFrames(wakeLocalEndSample).frames;
     },
     _resetForTest: function () {
       stop();
       peerPreempted = false;
-      sentSamplesTotal = 0;
+      localSamplesTotal = 0;
+      kwsSamplesSent = 0;
+      wsEpoch = 0;
       ringFrames = [];
       captureFrames = [];
       cooldownUntil = 0;
@@ -1296,8 +1433,8 @@
     _triggerTestTranscribeWithFrozenCtx: function (ctx) {
       frozenCtx = ctx;
       state = "listening";
-      captureFrames = [{ startSample: 0, endSample: 640, int16: new Int16Array(640), rms: 0.2 }];
-      return transcribeAndDispatch(wakeGen);
+      captureFrames = [{ localStart: 0, localEnd: 640, kwsStart: null, kwsEnd: null, int16: new Int16Array(640), rms: 0.2 }];
+      return transcribeAndDispatch(turnGen);
     },
   };
 })(window);

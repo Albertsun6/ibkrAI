@@ -206,14 +206,14 @@ def _ensure_kws() -> tuple[Any, set[str]]:
                 for line in tokens_p.read_text(encoding="utf-8").splitlines()
                 if line.strip()
             }
-            if not kw_p.is_file():
-                kw_p.write_text("x iǎo j īn x iǎo j īn :1.50 #0.25 @小金小金\n", encoding="utf-8")
+            empty_kw_p = Path(tempfile.gettempdir()) / "ibkr_kws_empty_keywords.txt"
+            empty_kw_p.write_text("", encoding="utf-8")
             spotter = sherpa_onnx.KeywordSpotter(
                 tokens=str(tokens_p),
                 encoder=str(enc_p),
                 decoder=str(dec_p),
                 joiner=str(joi_p),
-                keywords_file=str(kw_p),
+                keywords_file=str(empty_kw_p),
                 num_threads=1,
                 provider="cpu",
             )
@@ -555,11 +555,15 @@ async def wake_ws_endpoint(websocket: WebSocket) -> None:
         await websocket.close(code=4403)
         return
 
+    over_cap = False
     with _KWS_CONN_LOCK:
         if _KWS_ACTIVE_CONNS >= MAX_KWS_WS_CONNS:
-            await websocket.close(code=4429)
-            return
-        _KWS_ACTIVE_CONNS += 1
+            over_cap = True
+        else:
+            _KWS_ACTIVE_CONNS += 1
+    if over_cap:
+        await websocket.close(code=4429)
+        return
 
     try:
         await websocket.accept()
@@ -594,32 +598,63 @@ async def wake_ws_endpoint(websocket: WebSocket) -> None:
         import numpy as np
 
         total_samples = 0
+        stream_base_sample = 0
+        cur_epoch = 0
         started_at = time.monotonic()
 
-        def _feed_pcm(samples_f32: Any) -> str:
+        def _read_spotter_hit(st: Any) -> tuple[str, list[float]]:
+            inner = getattr(spotter, "keyword_spotter", None)
+            if inner is not None and hasattr(inner, "get_result"):
+                res_obj = inner.get_result(st)
+                kw = str(getattr(res_obj, "keyword", "") or "").lstrip("@").strip()
+                ts_raw = getattr(res_obj, "timestamps", None) or []
+                return kw, [float(x) for x in ts_raw]
+            kw = str(spotter.get_result(st) or "").lstrip("@").strip()
+            ts_fn = getattr(spotter, "timestamps", None)
+            ts_raw = ts_fn(st) if callable(ts_fn) else []
+            return kw, [float(x) for x in (ts_raw or [])]
+
+        def _compute_hit_end(ts_list: list[float], cur_total: int) -> int:
+            if ts_list:
+                rel_end = int(round((float(ts_list[-1]) + 0.08) * 16000))
+                return min(cur_total, max(stream_base_sample, stream_base_sample + rel_end))
+            return cur_total
+
+        def _feed_pcm(samples_f32: Any, cur_total: int, expected_kw: str, line_to_recreate: str) -> tuple[str, int]:
+            nonlocal stream, stream_base_sample
             stream.accept_waveform(16000, samples_f32)
             matched = ""
+            hit_end = cur_total
             while spotter.is_ready(stream):
                 spotter.decode_stream(stream)
-                res = spotter.get_result(stream)
-                if res:
-                    matched = str(res).strip()
+                kw, ts_list = _read_spotter_hit(stream)
+                if kw:
+                    if kw == expected_kw:
+                        matched = kw
+                        hit_end = _compute_hit_end(ts_list, cur_total)
+                        stream = spotter.create_stream(line_to_recreate)
+                        stream_base_sample = cur_total
+                        break
                     spotter.reset_stream(stream)
-                    break
-            return matched
+            return matched, hit_end
 
-        def _flush_stream(line_to_recreate: str) -> str:
-            nonlocal stream
+        def _flush_stream(cur_total: int, expected_kw: str, line_to_recreate: str) -> tuple[str, int]:
+            nonlocal stream, stream_base_sample
             stream.input_finished()
             matched = ""
+            hit_end = cur_total
             while spotter.is_ready(stream):
                 spotter.decode_stream(stream)
-                res = spotter.get_result(stream)
-                if res:
-                    matched = str(res).strip()
-                    break
+                kw, ts_list = _read_spotter_hit(stream)
+                if kw:
+                    if kw == expected_kw:
+                        matched = kw
+                        hit_end = _compute_hit_end(ts_list, cur_total)
+                        break
+                    spotter.reset_stream(stream)
             stream = spotter.create_stream(line_to_recreate)
-            return matched
+            stream_base_sample = cur_total
+            return matched, hit_end
 
         while (time.monotonic() - started_at) < MAX_KWS_CONN_SEC:
             msg = await websocket.receive()
@@ -633,13 +668,14 @@ async def wake_ws_endpoint(websocket: WebSocket) -> None:
                     break
                 arr = np.frombuffer(raw_bytes, dtype="<i2").astype(np.float32) / 32768.0
                 total_samples += blen // 2
-                hit = await loop.run_in_executor(_KWS_EXECUTOR, _feed_pcm, arr)
+                hit, hit_end = await loop.run_in_executor(_KWS_EXECUTOR, _feed_pcm, arr, total_samples, cur_kw, kws_line)
                 if hit:
                     await websocket.send_json(
                         {
                             "type": "wake",
                             "keyword": hit,
-                            "end_sample": total_samples,
+                            "end_sample": hit_end,
+                            "epoch": cur_epoch,
                             "ts": time.time(),
                         }
                     )
@@ -660,16 +696,21 @@ async def wake_ws_endpoint(websocket: WebSocket) -> None:
                 if etype == "ping":
                     await websocket.send_json({"type": "pong"})
                 elif etype == "reset":
-                    await loop.run_in_executor(_KWS_EXECUTOR, spotter.reset_stream, stream)
-                    await websocket.send_json({"type": "reset_ok"})
+                    if isinstance(ev.get("epoch"), int):
+                        cur_epoch = int(ev["epoch"])
+                    stream = await loop.run_in_executor(_KWS_EXECUTOR, spotter.create_stream, kws_line)
+                    total_samples = 0
+                    stream_base_sample = 0
+                    await websocket.send_json({"type": "reset_ok", "epoch": cur_epoch})
                 elif etype == "flush":
-                    hit = await loop.run_in_executor(_KWS_EXECUTOR, _flush_stream, kws_line)
+                    hit, hit_end = await loop.run_in_executor(_KWS_EXECUTOR, _flush_stream, total_samples, cur_kw, kws_line)
                     if hit:
                         await websocket.send_json(
                             {
                                 "type": "wake",
                                 "keyword": hit,
-                                "end_sample": total_samples,
+                                "end_sample": hit_end,
+                                "epoch": cur_epoch,
                                 "ts": time.time(),
                             }
                         )
@@ -681,14 +722,19 @@ async def wake_ws_endpoint(websocket: WebSocket) -> None:
                     except ValueError as exc:
                         await websocket.send_json({"type": "error", "message": str(exc)})
                         continue
+                    if isinstance(ev.get("epoch"), int):
+                        cur_epoch = int(ev["epoch"])
                     cur_kw, cur_py, kws_line, cur_sens = next_kw, next_py, next_line, norm_sens
                     stream = await loop.run_in_executor(_KWS_EXECUTOR, spotter.create_stream, kws_line)
+                    total_samples = 0
+                    stream_base_sample = 0
                     await websocket.send_json(
                         {
                             "type": "config_ok",
                             "keyword": cur_kw,
                             "pinyin": cur_py,
                             "sensitivity": cur_sens,
+                            "epoch": cur_epoch,
                         }
                     )
     except WebSocketDisconnect:

@@ -555,6 +555,7 @@ async def dispatch_local_fixed_intent(
     ai_run_id: str = "",
     allow_cloud_escalate: bool = False,
     ai_broker: Any = None,
+    read_only: bool = False,
 ) -> dict[str, Any]:
     """执行 Tier-0 -> Tier-1(18082) -> Tier-2 三级本地语音指令路由。"""
     text = (utterance or "").strip()
@@ -658,6 +659,17 @@ async def dispatch_local_fixed_intent(
                 elif ev.get("type") == "ui_action":
                     ev.pop("type", None)
                     panel_actions.append(ev)
+            first_action = panel_actions[0] if panel_actions else {}
+            if read_only and isinstance(first_action, dict) and (
+                first_action.get("open_order_modal") or first_action.get("open_order_action_preview")
+            ):
+                return {
+                    "ok": False,
+                    "tier": "safety",
+                    "status": "rejected",
+                    "utterance": text,
+                    "message": "追问窗口仅支持只读查询与界面导航，交易或改撤指令请重新喊唤醒词",
+                }
             return {
                 "ok": True,
                 "tier": "tier0",
@@ -665,10 +677,18 @@ async def dispatch_local_fixed_intent(
                 "utterance": text,
                 "placed_to_broker": False,
                 "reply": "".join(reply_parts).strip(),
-                "panel_action": panel_actions[0] if panel_actions else {},
+                "panel_action": first_action,
             }
 
         # 0b) 纯非交易问句/对话：绝不进入下单槽位解析器，按授权直通云端 AI 副驾回答
+        if read_only:
+            return {
+                "ok": False,
+                "tier": "safety",
+                "status": "rejected",
+                "utterance": text,
+                "message": "追问窗口仅支持本地只读查询与界面导航，交易或深度问答请重新喊唤醒词",
+            }
         if allow_cloud_escalate is True:
             return {
                 "ok": True,
@@ -683,6 +703,15 @@ async def dispatch_local_fixed_intent(
             "status": "rejected",
             "utterance": text,
             "message": "当前为纯本地离线模式，本地缓存暂无该数据；请切换「智能路由 / Gemini 4」查询实时行情与深度分析",
+        }
+
+    if read_only:
+        return {
+            "ok": False,
+            "tier": "safety",
+            "status": "rejected",
+            "utterance": text,
+            "message": "追问窗口仅支持只读查询与界面导航，交易或改撤指令请重新喊唤醒词",
         }
 
     # 1) 凡含任何交易/改撤/数量/期权线索，强制前置确定性安全门（被拒指令直接返回，绝不上云）
