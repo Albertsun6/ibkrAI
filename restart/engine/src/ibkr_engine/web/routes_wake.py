@@ -117,7 +117,7 @@ def register_wake_routes(
         sid = f"wk_{secrets.token_hex(8)}"
         ok_cap, cap_err = wake_broker.acquire_wake_session(sid, actor=actor)
         if not ok_cap:
-            await websocket.send_json({"type": "error", "message": cap_err})
+            await websocket.send_json({"type": "error", "code": 4429, "message": cap_err})
             await websocket.close(code=4429)
             return
 

@@ -572,6 +572,7 @@
   }
 
   function onPanelOpened() {
+    petAutoMinimizeNext = false;
     if (petMode) exitPetMode(false);
   }
 
@@ -1418,15 +1419,42 @@
     });
   }
 
+  function queryMicPermissionState() {
+    var nav = root.navigator || (typeof navigator !== "undefined" ? navigator : null);
+    if (!nav || !nav.permissions || typeof nav.permissions.query !== "function") {
+      return Promise.resolve("unknown");
+    }
+    try {
+      return Promise.resolve(nav.permissions.query({ name: "microphone" }))
+        .then(function (st) { return (st && st.state) ? String(st.state) : "unknown"; })
+        .catch(function () { return "unknown"; });
+    } catch (_e) {
+      return Promise.resolve("unknown");
+    }
+  }
+
   function runAutoStart() {
     if (userStoppedManually || state !== "off") return Promise.resolve(false);
     if (!isLoopbackOrigin() || !loopbackOk || !kwsStatus.ready || config.auto_start === false) {
       return Promise.resolve(false);
     }
-    var mask = $("ai-mask");
-    var shouldPet = !mask || !!mask.hidden;
-    petAutoMinimizeNext = shouldPet;
-    return start(false, { auto: true });
+    var myGen = sessionGen;
+    return queryMicPermissionState().then(function (permState) {
+      if (myGen !== sessionGen || userStoppedManually || state !== "off") return false;
+      if (!isLoopbackOrigin() || !loopbackOk || !kwsStatus.ready || config.auto_start === false) return false;
+      if (typeof document !== "undefined" && document.hidden) {
+        autoStartDeferred = true;
+        return false;
+      }
+      if (permState !== "granted") {
+        enterDormantPetIfEligible("点我开启小金语音待命");
+        return false;
+      }
+      var mask = $("ai-mask");
+      var shouldPet = !mask || !!mask.hidden;
+      petAutoMinimizeNext = shouldPet;
+      return start(false, { auto: true });
+    });
   }
 
   function start(isRetry, opts) {
@@ -1498,6 +1526,7 @@
         }
         var proto = root.location && root.location.protocol === "https:" ? "wss:" : "ws:";
         var wsUrl = proto + "//" + root.location.host + "/api/ai/wake-ws?ticket=" + encodeURIComponent(tkRes.ticket);
+        var wsCapacityError = "";
         ws = new root.WebSocket(wsUrl);
         ws.binaryType = "arraybuffer";
         ws.onmessage = function (ev) {
@@ -1507,6 +1536,7 @@
           if (!msg || !msg.type) return;
           if (msg.type === "ready") {
             retry4429Count = 0;
+            wsCapacityError = "";
             wsReadyReceived = true;
             currentStartIsAuto = false;
             kwsStatus.ready = true;
@@ -1518,10 +1548,16 @@
             if (msg.pinyin) config.pinyin = String(msg.pinyin);
             renderUi();
           } else if (msg.type === "error") {
+            var errMsg = String(msg.message || "本机唤醒引擎不可用");
+            var isCapErr = msg.code === 4429 || /(?:并发上限|连接数已达上限)/.test(errMsg);
+            if (isCapErr) {
+              wsCapacityError = errMsg;
+              return;
+            }
             var wasAutoStartupErr = currentStartIsAuto && !wsReadyReceived;
             var wasPetOnErr = petMode;
             kwsStatus.ready = false;
-            kwsStatus.error = String(msg.message || "本机唤醒引擎不可用");
+            kwsStatus.error = errMsg;
             stop();
             if (wasAutoStartupErr) {
               enterDormantPetIfEligible("点我开启小金语音待命");
@@ -1543,17 +1579,32 @@
           if (code === 4429 && retry4429Count < 2) {
             retry4429Count += 1;
             var retryAuto = currentStartIsAuto;
+            var keepMinimize = petAutoMinimizeNext;
+            sessionGen += 1;
             releaseAudioAndWs();
             state = "off";
             retry4429Timer = setTimeout(function () {
               retry4429Timer = null;
+              petAutoMinimizeNext = keepMinimize;
               start(true, retryAuto ? { auto: true } : undefined);
             }, 220);
             return;
           }
           var wasAutoStartupClose = currentStartIsAuto && !wsReadyReceived;
+          var capErrText = wsCapacityError || (code === 4429 ? "本机语音唤醒通道暂忙，请稍后重试" : "");
+          var wasPetOnClose = petMode;
           stop();
-          if (wasAutoStartupClose) enterDormantPetIfEligible("点我开启小金语音待命");
+          if (wasAutoStartupClose) {
+            enterDormantPetIfEligible(capErrText ? "通道暂忙 · 点我重试小金待命" : "点我开启小金语音待命");
+          } else if (capErrText) {
+            if (wasPetOnClose && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
+              root.DeskAI.setPetCollapsed(false, false);
+            }
+            if (root.DeskCore && typeof root.DeskCore.toast === "function") {
+              try { root.DeskCore.toast(capErrText, "err"); } catch (_eToastCap) {}
+            }
+            renderUi(capErrText);
+          }
         };
         return setupAudioCapture(mySessionGen).then(function () {
           if (mySessionGen !== sessionGen || state === "off") return false;
@@ -1561,7 +1612,9 @@
           if (state === "starting") state = isAvoidanceActive() ? "paused" : "standby";
           renderUi();
           if (audioCtx && audioCtx.state === "suspended") bindAudioUnlock();
-          if (petAutoMinimizeNext && (state === "standby" || state === "paused") && !popoverOpen && !(root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy())) {
+          var maskEl = $("ai-mask");
+          var panelVisibleNow = !!(maskEl && !maskEl.hidden);
+          if (petAutoMinimizeNext && !panelVisibleNow && (state === "standby" || state === "paused") && !popoverOpen && !(root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy())) {
             petAutoMinimizeNext = false;
             if (audioCtx && audioCtx.state === "suspended") {
               enterPetMode("点页面任意处激活小金收音", 0);
@@ -1579,6 +1632,7 @@
         return ok;
       }, function (err) {
         if (startPromise === p) startPromise = null;
+        if (mySessionGen !== sessionGen || state === "off") return false;
         var wasAutoStartupCatch = isAuto || (currentStartIsAuto && !wsReadyReceived);
         var wasPetOnCatch = petMode;
         var errMsg = (err && err.message) || "麦克风或本地唤醒服务不可用";

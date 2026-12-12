@@ -470,6 +470,8 @@ def test_topbar_five_session_pill_clean_buttons_and_enlarged_quote(tmp_path):
     assert ".dh-top .n { order: 2; font-size: 18px;" in desk_css
     assert 'html[data-market-closed="1"] .desk-app .shead [data-head-px]' in ui_css
     assert 'html[data-market-closed="1"] .dh-bbo-r .ask' in ui_css
+    assert 'html[data-market-closed="1"] .lb-tape-col .up' in ui_css
+    assert 'html[data-market-closed="1"] .lb-tape-col .down' in ui_css
     assert 'html[data-market-closed="1"] .qt tbody td[data-k="last"]' in ui_css
 
     js = f"""

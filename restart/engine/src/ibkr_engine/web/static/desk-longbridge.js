@@ -146,7 +146,8 @@
     var toIdx = order.indexOf(toKey);
     if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return order;
     var item = order.splice(fromIdx, 1)[0];
-    order.splice(toIdx, 0, item);
+    var nextToIdx = order.indexOf(toKey);
+    order.splice(nextToIdx, 0, item);
     return setQuoteFieldOrder(order);
   }
 
@@ -434,7 +435,10 @@
         });
       }
       var targetKey = row.getAttribute("data-qg-row") || "";
-      if (row.classList && targetKey && targetKey !== _dragFieldKey) {
+      var orderNow = getQuoteFieldOrder();
+      var srcIdx = orderNow.indexOf(_dragFieldKey);
+      var dstIdx = orderNow.indexOf(targetKey);
+      if (row.classList && targetKey && targetKey !== _dragFieldKey && !(srcIdx >= 0 && dstIdx === srcIdx + 1)) {
         row.classList.add("is-drop-over");
       }
     });

@@ -224,6 +224,16 @@ const movedOrderRendered = factsMoved.indexOf(">市净率<") < factsMoved.indexO
 lb.reorderQuoteField("昨收", "今开");
 const reorderedCfg = lb.getQuoteFieldConfig();
 const reorderedBeforeOpen = reorderedCfg.indexOf("昨收") < reorderedCfg.indexOf("今开");
+lb.resetQuoteFieldConfig();
+// F6: 拖拽前3项 ["今开", "最高", "最低"]：向下非相邻拖、向下相邻拖、向上相邻拖、向上非相邻拖
+lb.reorderQuoteField("今开", "最低");
+const downNonAdjTop3 = lb.getQuoteFieldConfig().slice(0, 3);
+lb.reorderQuoteField("最高", "今开");
+const downAdjTop3 = lb.getQuoteFieldConfig().slice(0, 3);
+lb.reorderQuoteField("今开", "最高");
+const upAdjTop3 = lb.getQuoteFieldConfig().slice(0, 3);
+lb.reorderQuoteField("最低", "今开");
+const upNonAdjTop3 = lb.getQuoteFieldConfig().slice(0, 3);
 const resetFields = lb.resetQuoteFieldConfig();
 
 // 4) 新版修改委托弹窗：隐藏负单号 -2、卖出用 dir-sell/tsell、括号单禁改量
@@ -250,6 +260,10 @@ console.log(JSON.stringify({{
   movedFirst,
   movedOrderRendered,
   reorderedBeforeOpen,
+  downNonAdjTop3,
+  downAdjTop3,
+  upAdjTop3,
+  upNonAdjTop3,
   resetCount: resetFields.length,
   resetAfterSetCount: resetAfterSet.length,
   hidesNegId: !sellHtml.includes("-2") && sellHtml.includes("dir-sell") && sellHtml.includes("otok tsell"),
@@ -270,6 +284,10 @@ console.log(JSON.stringify({{
     assert res["customCount"] == 2
     assert res["pbFirst"] is True and res["movedFirst"] == "市净率" and res["movedOrderRendered"] is True
     assert res["reorderedBeforeOpen"] is True
+    assert res["downNonAdjTop3"] == ["最高", "今开", "最低"]
+    assert res["downAdjTop3"] == ["最高", "今开", "最低"]
+    assert res["upAdjTop3"] == ["今开", "最高", "最低"]
+    assert res["upNonAdjTop3"] == ["最低", "今开", "最高"]
     assert res["hidesNegId"] is True and res["ocaDisabledQty"] is True and res["hasTicketMicFn"] is True
 
 
