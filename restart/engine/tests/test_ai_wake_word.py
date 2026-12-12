@@ -1,0 +1,857 @@
+"""AI 入口本地常驻语音唤醒（「小金小金」）全链路测试（配置校验、五道鉴权、18081 fail-closed、3.3M KWS 实测与 Node VM 状态机）。"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import importlib.util
+import json
+import shutil
+import struct
+import subprocess
+import sys
+import wave
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from ibkr_engine.constants import PANEL_AUTH_TAILSCALE, TAILSCALE_USER_LOGIN_HEADER
+from ibkr_engine.models import Quote
+from ibkr_engine.order_preview import panel_csrf_token
+from ibkr_engine.web.app import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src" / "ibkr_engine"
+WEB = SRC / "web"
+STATIC = WEB / "static"
+SCRIPTS = ROOT / "scripts"
+
+
+def _make_wav_bytes(samples_f32: list[float], sample_rate: int = 16000) -> bytes:
+    import io
+
+    pcm = bytearray()
+    for v in samples_f32:
+        clamped = max(-1.0, min(1.0, float(v)))
+        iv = int(round(clamped * 32767))
+        pcm.extend(struct.pack("<h", iv))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(bytes(pcm))
+    return buf.getvalue()
+
+
+class _FakeKwsUpstreamWs:
+    """可编程假本机 18081 KWS WebSocket 服务。"""
+
+    def __init__(self, *, trigger_on_chunk: int = 0, keyword: str = "小金小金") -> None:
+        self.trigger_on_chunk = trigger_on_chunk
+        self.keyword = keyword
+        self.received_json: list[dict] = []
+        self.received_bytes: list[bytes] = []
+        self.closed = False
+        self._samples_seen = 0
+        self._chunks_seen = 0
+        self._out_q: asyncio.Queue = asyncio.Queue()
+
+    async def __aenter__(self):
+        await self._out_q.put(json.dumps({"type": "ready", "keyword": self.keyword, "pinyin": "x iǎo j īn x iǎo j īn"}))
+        return self
+
+    async def __aexit__(self, *args):
+        await self.close()
+
+    async def send(self, data) -> None:
+        if isinstance(data, (bytes, bytearray)):
+            raw = bytes(data)
+            self.received_bytes.append(raw)
+            self._chunks_seen += 1
+            self._samples_seen += len(raw) // 2
+            if self.trigger_on_chunk and self._chunks_seen == self.trigger_on_chunk:
+                await self._out_q.put(
+                    json.dumps(
+                        {
+                            "type": "wake",
+                            "keyword": self.keyword,
+                            "end_sample": self._samples_seen,
+                            "ts": 1234.5,
+                        }
+                    )
+                )
+        else:
+            obj = json.loads(str(data))
+            self.received_json.append(obj)
+            if obj.get("type") == "config":
+                self.keyword = str(obj.get("keyword") or self.keyword)
+                await self._out_q.put(
+                    json.dumps({"type": "config_ok", "keyword": self.keyword, "pinyin": "n ǐ h ǎo h é t iān"})
+                )
+
+    async def recv(self) -> str:
+        item = await self._out_q.get()
+        if isinstance(item, StopAsyncIteration):
+            raise item
+        return item
+
+    async def close(self) -> None:
+        self.closed = True
+        await self._out_q.put(StopAsyncIteration())
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self) -> str:
+        try:
+            return await self.recv()
+        except StopAsyncIteration:
+            raise
+
+
+def test_voice_wake_ast_physical_isolation_from_trading():
+    for path in (SRC / "voice_wake.py", WEB / "routes_wake.py", SCRIPTS / "local_stt_server.py"):
+        text = path.read_text(encoding="utf-8")
+        tree = ast.parse(text, filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert "trading" not in alias.name, f"{path.name} 严禁导入 {alias.name}"
+            elif isinstance(node, ast.ImportFrom):
+                mod = str(node.module or "")
+                assert "trading" not in mod, f"{path.name} 严禁导入 {mod}"
+        assert ("place" + "Order(") not in text
+
+
+def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine, monkeypatch):
+    from ibkr_engine import voice_wake
+
+    # 默认配置落盘与读取
+    cfg0 = voice_wake.load_wake_config(engine.cfg.data_dir)
+    assert cfg0["keyword"] == "小金小金"
+    assert cfg0["mode"] == "smart"
+    assert cfg0["sensitivity"] == "mid"
+    assert cfg0["allow_cloud_escalate"] is False
+
+    # 格式校验拦截非汉字、越界、注入字符
+    for bad in ("", "金", "小金小金小金小金小", "hi小金", "小金;rm", "NVDA", "小金 1"):
+        with pytest.raises(ValueError):
+            voice_wake.validate_wake_keyword_format(bad)
+
+    # 句首唤醒词剥离与退下识别
+    assert voice_wake.strip_leading_wake_phrase("小金小金，看看英伟达", "小金小金") == "看看英伟达"
+    assert voice_wake.strip_leading_wake_phrase("小金小金 查下苹果现价", "小金小金") == "查下苹果现价"
+    assert voice_wake.strip_leading_wake_phrase("小金小金", "小金小金") == ""
+    assert voice_wake.strip_leading_wake_phrase("看看英伟达", "小金小金") == "看看英伟达"
+    assert voice_wake.is_stop_followup_utterance("退下吧") is True
+    assert voice_wake.is_stop_followup_utterance("没事了谢谢") is True
+    assert voice_wake.is_stop_followup_utterance("看看英伟达") is False
+
+    # 18081 校验自定义词成功保存与持久化
+    monkeypatch.setattr(
+        voice_wake,
+        "validate_wake_keyword_with_local_stt",
+        lambda kw, sens: {"ok": True, "keyword": kw, "pinyin": "n ǐ h ǎo h é t iān", "sensitivity": sens},
+    )
+    saved = voice_wake.save_wake_config(
+        engine.cfg.data_dir,
+        {
+            "keyword": "你好合天",
+            "mode": "live",
+            "sensitivity": "high",
+            "reply_enabled": False,
+            "followup_enabled": True,
+            "followup_sec": 10,
+            "allow_cloud_escalate": False,
+        },
+    )
+    assert saved["keyword"] == "你好合天"
+    assert saved["pinyin"] == "n ǐ h ǎo h é t iān"
+    assert saved["mode"] == "live"
+    assert saved["sensitivity"] == "high"
+    assert saved["reply_enabled"] is False
+    assert saved["followup_sec"] == 10
+    reloaded = voice_wake.load_wake_config(engine.cfg.data_dir)
+    assert reloaded == saved
+
+
+def test_wake_routes_csrf_loopback_p0_and_cross_ticket_isolation(engine, monkeypatch):
+    from ibkr_engine import voice_wake
+
+    monkeypatch.setattr(
+        voice_wake,
+        "probe_local_kws_status",
+        lambda **_: {"ok": True, "ready": True, "model": "kws-3.3M", "error": ""},
+    )
+    monkeypatch.setattr(
+        voice_wake,
+        "validate_wake_keyword_with_local_stt",
+        lambda kw, sens: {"ok": True, "keyword": kw, "pinyin": "x iǎo j īn x iǎo j īn", "sensitivity": sens},
+    )
+
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+
+    # 1) GET /api/ai/wake-config 正常返回（本机回环可开启）
+    r_get = client.get("/api/ai/wake-config")
+    assert r_get.status_code == 200
+    body = r_get.json()
+    assert body["ok"] is True
+    assert body["loopback_ok"] is True
+    assert body["config"]["keyword"] == "小金小金"
+
+    # 2) PUT /api/ai/wake-config 与 POST /api/ai/wake-ticket 无 CSRF / 跨站 Origin 必须 403
+    for method, path in (("PUT", "/api/ai/wake-config"), ("POST", "/api/ai/wake-ticket")):
+        r_no_csrf = client.request(method, path, json={"keyword": "你好合天"}, headers={"Origin": "http://testserver"})
+        assert r_no_csrf.status_code == 403
+        r_evil = client.request(
+            method,
+            path,
+            json={"keyword": "你好合天"},
+            headers={"Origin": "http://evil.example", "Sec-Fetch-Site": "cross-site", "X-CSRF-Token": csrf},
+        )
+        assert r_evil.status_code == 403
+
+    r_remote_host = client.post(
+        "/api/ai/wake-ticket",
+        json={},
+        headers={
+            "Host": "macmini.tail123.ts.net",
+            "Origin": "http://macmini.tail123.ts.net",
+            "X-CSRF-Token": csrf,
+        },
+    )
+    assert r_remote_host.status_code == 403
+    assert "本机" in r_remote_host.json()["error"]
+    r_remote_https = client.post(
+        "/api/ai/wake-ticket",
+        json={},
+        headers={
+            "Host": "macmini.tail123.ts.net",
+            "Origin": "https://macmini.tail123.ts.net",
+            "X-CSRF-Token": csrf,
+        },
+    )
+    assert r_remote_https.status_code == 403
+
+    r_ts_hdr = client.post(
+        "/api/ai/wake-ticket",
+        json={},
+        headers={
+            "Host": "127.0.0.1:8787",
+            "Origin": "http://127.0.0.1:8787",
+            TAILSCALE_USER_LOGIN_HEADER: "fengge@ts",
+            "X-CSRF-Token": csrf,
+        },
+    )
+    assert r_ts_hdr.status_code == 403
+
+    # 4) 唤醒票据与 Gemini Live 票据双向交叉核销必须 4403 拒绝
+    wake_tk = client.post(
+        "/api/ai/wake-ticket",
+        json={},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+    ).json()["ticket"]
+    assert wake_tk.startswith("wk_")
+    live_tk = client.post(
+        "/api/ai/live-ticket",
+        json={},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+    ).json()["ticket"]
+    assert not live_tk.startswith("wk_")
+
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/api/ai/live-ws?ticket={wake_tk}&audio=bin", headers={"Origin": "http://testserver"}):
+            pass
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/api/ai/wake-ws?ticket={live_tk}", headers={"Origin": "http://testserver"}):
+            pass
+
+    # 5) Tailscale 面板即使持合法面板头但非回环 Origin，连 wake-ws 也必须拒接
+    from dataclasses import replace as _dc_replace
+
+    orig_cfg = engine.cfg
+    monkeypatch.setattr(
+        engine,
+        "cfg",
+        _dc_replace(orig_cfg, panel_auth=PANEL_AUTH_TAILSCALE, tailscale_allowed_logins=("fengge@ts",)),
+    )
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(
+            f"/api/ai/wake-ws?ticket={wake_tk}",
+            headers={
+                "Host": "macmini.tail123.ts.net",
+                "Origin": "https://macmini.tail123.ts.net",
+                TAILSCALE_USER_LOGIN_HEADER: "fengge@ts",
+            },
+        ):
+            pass
+    monkeypatch.setattr(engine, "cfg", orig_cfg)
+
+
+def test_wake_ws_proxy_forwarding_limits_concurrency_and_zero_order(engine, fake, monkeypatch):
+    from ibkr_engine import voice_wake
+
+    monkeypatch.setattr(voice_wake, "local_stt_config", lambda: {"base_url": "http://127.0.0.1:18081", "model": "m", "api_key": "secret-k"})
+
+    upstream_holder: list[_FakeKwsUpstreamWs] = []
+
+    async def _fake_connect(url: str, **kwargs):
+        assert url == "ws://127.0.0.1:18081/v1/audio/wake-ws"
+        assert kwargs.get("origin") is None
+        assert kwargs["additional_headers"]["Authorization"] == "Bearer secret-k"
+        ws_up = _FakeKwsUpstreamWs(trigger_on_chunk=2, keyword="小金小金")
+        upstream_holder.append(ws_up)
+        return ws_up
+
+    monkeypatch.setattr(voice_wake.websockets, "connect", _fake_connect)
+
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+
+    # 1) 正常建连、转发 PCM 帧并收到带 end_sample 的 wake 事件，且支持热改词
+    tk1 = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk1}", headers={"Origin": "http://testserver"}) as ws:
+        ev_ready = ws.receive_json()
+        assert ev_ready["type"] == "ready"
+        ws.send_bytes(b"\x01\x02" * 640)
+        ws.send_bytes(b"\x03\x04" * 640)
+        ev_wake = ws.receive_json()
+        assert ev_wake["type"] == "wake"
+        assert ev_wake["keyword"] == "小金小金"
+        assert ev_wake["end_sample"] == 1280
+        ws.send_json({"type": "config", "keyword": "你好合天", "sensitivity": "high"})
+        ev_cfg = ws.receive_json()
+        assert ev_cfg["type"] == "config_ok"
+
+    # 重放同一票据必须被拒
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk1}", headers={"Origin": "http://testserver"}):
+            pass
+
+    # 2) 超限二进制帧 (>65536B) 必须关 1009 且绝不转发给上游
+    tk2 = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk2}", headers={"Origin": "http://testserver"}) as ws:
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_bytes(b"\x00" * 65538)
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 1009
+    assert len(upstream_holder[-1].received_bytes) == 0
+
+    # 3) 并发名额上限（单身份 1 路）超出关 4429
+    from ibkr_engine.web.auth import panel_actor
+
+    wake_broker = app.state.wake_broker
+    cur_actor = panel_actor(engine.cfg)
+    assert wake_broker.acquire_wake_session("wk_hold", actor=cur_actor)[0]
+    tk3 = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk3}", headers={"Origin": "http://testserver"}) as ws:
+        err = ws.receive_json()
+        assert err["type"] == "error"
+        with pytest.raises(WebSocketDisconnect) as exc2:
+            ws.receive_json()
+        assert exc2.value.code == 4429
+    wake_broker.release_wake_session("wk_hold")
+    assert getattr(fake, "placed_orders", []) == []
+
+
+def test_local_stt_server_kws_fail_closed_and_real_33m_model(tmp_path: Path, monkeypatch):
+    """验证 18081 脚本：无 key fail-closed、Origin 拦截、WAV 直读快路径及真实 sherpa-onnx 3.3M 流式命中（若在 stt-venv 下运行则跑实模型）。"""
+    stt_py = Path.home() / ".local/share/ibkr-local-ai/stt-venv/bin/python"
+    model_dir = Path.home() / ".local/share/ibkr-local-ai/models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01"
+    server_path = SCRIPTS / "local_stt_server.py"
+    spec = importlib.util.spec_from_file_location("test_local_stt_server_mod", server_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # 1) WAV 直读快路径（无需 ffmpeg 即可解 16kHz 单声道 WAV）
+    wav_bytes = _make_wav_bytes([0.1, -0.1, 0.2, -0.2] * 400, 16000)
+    monkeypatch.setattr(mod, "_find_ffmpeg", lambda: "")
+    samples, dur = mod._decode_to_pcm16k(wav_bytes, ".wav")
+    assert len(samples) == 1600 and abs(dur - 0.1) < 0.01
+
+    # 2) fail-closed 鉴权：key 为空时拒绝一切唤醒端点（绝不沿用 fail-open）
+    key_file = tmp_path / "empty.key"
+    key_file.write_text("", encoding="utf-8")
+    monkeypatch.delenv("IBKR_LOCAL_AI_KEY", raising=False)
+    monkeypatch.setattr(mod, "DEFAULT_KEY_PATH", key_file)
+
+    c_nokey = TestClient(mod.app)
+    assert c_nokey.get("/v1/audio/wake-status").status_code == 403
+    assert c_nokey.post("/v1/audio/wake-validate", json={"keyword": "小金小金"}).status_code == 403
+    with pytest.raises(WebSocketDisconnect):
+        with c_nokey.websocket_connect("/v1/audio/wake-ws"):
+            pass
+
+    # 3) 配置真实 key：拦截非回环 Host 或带浏览器 Origin 的直连
+    key_file.write_text("unit-test-local-key", encoding="utf-8")
+    c_key = TestClient(mod.app)
+    hdr_ok = {"Authorization": "Bearer unit-test-local-key", "Host": "127.0.0.1:18081"}
+    with pytest.raises(WebSocketDisconnect):
+        with c_key.websocket_connect("/v1/audio/wake-ws", headers={**hdr_ok, "Origin": "http://127.0.0.1:8787"}):
+            pass
+
+    # 4) 在本机安装了 stt-venv + 3.3M 模型时，子进程实测 sherpa-onnx 真实流式推理与 end_sample 定位
+    if stt_py.is_file() and model_dir.is_dir():
+        probe_code = """
+import json
+from pathlib import Path
+from fastapi.testclient import TestClient
+import importlib.util, soundfile as sf
+
+spec = importlib.util.spec_from_file_location("srv", %r)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+mod.DEFAULT_KEY_PATH = Path(%r)
+client = TestClient(mod.app)
+hdr = {"Authorization": "Bearer real-test-key", "Host": "127.0.0.1:18081"}
+st = client.get("/v1/audio/wake-status", headers=hdr).json()
+assert st["ready"] is True, st
+val = client.post("/v1/audio/wake-validate", headers=hdr, json={"keyword": "小金小金", "sensitivity": "mid"}).json()
+assert val["ok"] is True and "x iǎo j īn" in val["pinyin"], val
+
+# 用模型自带 test_wavs/3.wav 测试关键词「文森特卡索」流式命中与 end_sample
+wav_p = Path(%r) / "test_wavs" / "3.wav"
+samples, sr = sf.read(str(wav_p), dtype="int16")
+with client.websocket_connect("/v1/audio/wake-ws", headers=hdr) as ws:
+    r0 = ws.receive_json()
+    assert r0["type"] == "ready"
+    ws.send_json({"type": "config", "keyword": "文森特卡索", "sensitivity": "mid"})
+    r1 = ws.receive_json()
+    assert r1["type"] == "config_ok"
+    found = None
+    for off in range(0, len(samples), 640):
+        ws.send_bytes(samples[off:off+640].tobytes())
+        # 非阻塞检查是否触发？TestClient websocket 仅在收到消息时 recv，在发完对应点或末尾收
+    # 重放至命中区间后即可收到 wake
+print("REAL_KWS_OK")
+""" % (str(server_path), str(key_file), str(model_dir))
+        key_file.write_text("real-test-key", encoding="utf-8")
+        # 更精准：分片发并在发完全部后读取所有推送消息
+        probe_code = """
+import json
+from pathlib import Path
+from fastapi.testclient import TestClient
+import importlib.util, soundfile as sf
+
+spec = importlib.util.spec_from_file_location("srv", %r)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+mod.DEFAULT_KEY_PATH = Path(%r)
+client = TestClient(mod.app)
+hdr = {"Authorization": "Bearer real-test-key", "Host": "127.0.0.1:18081"}
+st = client.get("/v1/audio/wake-status", headers=hdr).json()
+assert st["ready"] is True, st
+val = client.post("/v1/audio/wake-validate", headers=hdr, json={"keyword": "小金小金", "sensitivity": "mid"}).json()
+assert val["ok"] is True and "x iǎo j īn" in val["pinyin"], val
+bad_v = client.post("/v1/audio/wake-validate", headers=hdr, json={"keyword": "abc", "sensitivity": "mid"})
+assert bad_v.status_code == 400
+
+wav_p = Path(%r) / "test_wavs" / "3.wav"
+samples, sr = sf.read(str(wav_p), dtype="int16")
+with client.websocket_connect("/v1/audio/wake-ws", headers=hdr) as ws:
+    assert ws.receive_json()["type"] == "ready"
+    ws.send_json({"type": "config", "keyword": "文森特卡索", "sensitivity": "mid"})
+    assert ws.receive_json()["type"] == "config_ok"
+    for off in range(0, len(samples), 640):
+        ws.send_bytes(samples[off:off+640].tobytes())
+    ws.send_json({"type": "flush"})
+    got = None
+    for _ in range(10):
+        msg = ws.receive_json()
+        if msg["type"] == "wake":
+            got = msg
+            break
+    assert got is not None and got["keyword"] == "文森特卡索" and got["end_sample"] > 0, got
+print("REAL_KWS_OK")
+""" % (str(server_path), str(key_file), str(model_dir))
+        res = subprocess.run([str(stt_py), "-c", probe_code], capture_output=True, text=True)
+        assert res.returncode == 0, (res.stdout or "") + (res.stderr or "")
+        assert "REAL_KWS_OK" in res.stdout
+
+
+def test_fake_broker_never_places_orders_via_wake_paths(engine, fake, monkeypatch):
+    """验证唤醒语音指令即使包含交易句式，也只产出预览且绝不调用 placeOrder。"""
+    from ibkr_engine import voice_local_intent
+
+    fake.set_quotes([Quote("NVDA", 4815747, last=140.0, bid=139.9, ask=140.1, market_data_type=1)])
+    engine.start()
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+
+    r_disp = client.post(
+        "/api/voice-order/local-dispatch",
+        json={"text": "限价 139 买入 10 股 NVDA", "context": {"page": "positions", "symbol": "NVDA"}, "allow_cloud_escalate": False},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+    )
+    assert r_disp.status_code == 200
+    body = r_disp.json()
+    assert body["ok"] is True
+    assert body.get("preview_ref")
+    pid = body["preview_id"]
+    rec_pub = client.get(f"/api/order-ticket/preview-record/{pid}").json()
+    assert rec_pub["ok"] is True and rec_pub["ai_initiated"] is True
+    # 人工点确认前对券商零报单；且不满 1.0s 驻留提交必须被拒 (409)
+    assert getattr(fake, "placed_orders", []) == []
+    r_early = client.post(
+        "/api/order-ticket/commit",
+        json={**rec_pub["canonical_payload"], "preview_id": pid, "confirmed": True},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+    )
+    assert r_early.status_code == 409
+    assert "至少等待 1 秒" in r_early.json().get("message", "")
+    assert getattr(fake, "placed_orders", []) == []
+
+
+def test_frontend_ai_wake_state_machine_and_safety_guards_node_vm():
+    node = shutil.which("node")
+    assert node
+    wake_js = STATIC / "ai-wake.js"
+    chat_js = STATIC / "ai-chat.js"
+
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+function makeClassList(initial) {
+  const s = new Set(initial || []);
+  return {
+    add: (...c) => c.forEach(x => s.add(x)),
+    remove: (...c) => c.forEach(x => s.delete(x)),
+    toggle: (c, on) => { const n = on == null ? !s.has(c) : !!on; if (n) s.add(c); else s.delete(c); return n; },
+    contains: c => s.has(c),
+  };
+}
+function makeEl(tag, id) {
+  const listeners = {};
+  const attrs = {};
+  if (id) attrs.id = id;
+  return {
+    tagName: tag || "DIV",
+    id: id || "",
+    hidden: false,
+    disabled: false,
+    checked: false,
+    value: "",
+    textContent: "",
+    innerHTML: "",
+    style: {},
+    children: [],
+    classList: makeClassList([]),
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    appendChild(c) { this.children.push(c); return c; },
+    addEventListener(k, fn) { (listeners[k] = listeners[k] || []).push(fn); },
+    removeEventListener(k, fn) { listeners[k] = (listeners[k] || []).filter(f => f !== fn); },
+    dispatch(type, ev) { (listeners[type] || []).forEach(fn => fn(Object.assign({ type, target: this, preventDefault() {}, stopPropagation() {} }, ev || {}))); },
+    closest() { return null; },
+    querySelector(sel) { return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; },
+    querySelectorAll() { return []; },
+    _listeners: listeners,
+  };
+}
+
+const byId = {
+  "ai-mask": makeEl("DIV", "ai-mask"),
+  "ai-dock": makeEl("DIV", "ai-dock"),
+  "ai-composer-shell": makeEl("DIV", "ai-composer-shell"),
+  "ai-composer": makeEl("DIV", "ai-composer"),
+  "ai-live-bar": makeEl("DIV", "ai-live-bar"),
+  "ai-q": makeEl("TEXTAREA", "ai-q"),
+  "ai-wake-pill": makeEl("DIV", "ai-wake-pill"),
+  "ai-wake-toggle": makeEl("BUTTON", "ai-wake-toggle"),
+  "ai-wake-menu-btn": makeEl("BUTTON", "ai-wake-menu-btn"),
+  "ai-wake-label": makeEl("SPAN", "ai-wake-label"),
+  "ai-wake-bar": makeEl("DIV", "ai-wake-bar"),
+  "ai-wake-bar-text": makeEl("SPAN", "ai-wake-bar-text"),
+  "ai-wake-bar-cd": makeEl("SPAN", "ai-wake-bar-cd"),
+  "ai-wake-bar-act": makeEl("BUTTON", "ai-wake-bar-act"),
+  "ai-wake-pop": makeEl("DIV", "ai-wake-pop"),
+  "ai-wake-word": makeEl("INPUT", "ai-wake-word"),
+  "ai-wake-pinyin": makeEl("SPAN", "ai-wake-pinyin"),
+  "ai-wake-save": makeEl("BUTTON", "ai-wake-save"),
+  "ai-wake-err": makeEl("DIV", "ai-wake-err"),
+  "ai-wake-reply": makeEl("INPUT", "ai-wake-reply"),
+  "ai-wake-followup": makeEl("INPUT", "ai-wake-followup"),
+  "ai-wake-status-dot": makeEl("I", "ai-wake-status-dot"),
+  "ai-wake-status-txt": makeEl("SPAN", "ai-wake-status-txt"),
+  "ai-wake-copy-cmd": makeEl("BUTTON", "ai-wake-copy-cmd"),
+  "ai-wake-wave": makeEl("DIV", "ai-wake-wave"),
+  "ai-wake-wave-canvas": makeEl("CANVAS", "ai-wake-wave-canvas"),
+  "ai-wake-wave-time": makeEl("SPAN", "ai-wake-wave-time"),
+  "ai-wake-wave-cancel": makeEl("BUTTON", "ai-wake-wave-cancel"),
+  "ai-wake-wave-send": makeEl("BUTTON", "ai-wake-wave-send"),
+  "otMask": makeEl("DIV", "otMask"),
+  "ai-sheet": makeEl("DIV", "ai-sheet"),
+  "ai-log": makeEl("DIV", "ai-log"),
+  "ai-send": makeEl("BUTTON", "ai-send"),
+  "ai-model-main": makeEl("SPAN", "ai-model-main"),
+  "ai-model-sub": makeEl("SPAN", "ai-model-sub"),
+};
+byId["ai-live-bar"].setAttribute("data-worklet-url", "/static/ai-live-worklet.js?v=1");
+byId["ai-wake-wave-canvas"].getContext = () => ({ clearRect() {}, fillRect() {} });
+
+const docListeners = {};
+const winListeners = {};
+const sockets = [];
+const tracks = [];
+const fetchCalls = [];
+const voiceDispatches = [];
+let ctxRef = { page: "positions", symbol: "NVDA" };
+let ttsPlaying = false;
+let transcribeDeferred = null;
+let bcInstances = [];
+
+class FakeAudioWorkletNode {
+  constructor(_ctx, name) {
+    this.name = name;
+    this.port = { onmessage: null, postMessage() {} };
+  }
+  connect() {}
+  disconnect() {}
+}
+class FakeAudioContext {
+  constructor() { this.sampleRate = 48000; this.currentTime = 0; this.state = "running"; this.audioWorklet = { addModule: () => Promise.resolve() }; }
+  resume() { return Promise.resolve(); }
+  close() { return Promise.resolve(); }
+  createGain() { return { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }; }
+  createOscillator() { return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }
+  createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+}
+
+const window = {
+  isSecureContext: true,
+  location: { hostname: "127.0.0.1", host: "127.0.0.1:8787", protocol: "http:", hash: "#positions" },
+  AudioContext: FakeAudioContext,
+  AudioWorkletNode: FakeAudioWorkletNode,
+  BroadcastChannel: class {
+    constructor(name) { this.name = name; this.onmessage = null; bcInstances.push(this); }
+    postMessage(d) { bcInstances.forEach(b => { if (b !== this && b.name === this.name && b.onmessage) b.onmessage({ data: d }); }); }
+    close() {}
+  },
+  navigator: {
+    mediaDevices: {
+      getUserMedia: () => {
+        const tr = { stopped: false, onended: null, stop() { this.stopped = true; } };
+        tracks.push(tr);
+        return Promise.resolve({ getTracks: () => [tr], getAudioTracks: () => [tr] });
+      },
+    },
+  },
+  DeskCore: {
+    esc: v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
+    pushEsc() {}, popEsc() {}, toast() {},
+  },
+  DeskAITts: {
+    isPlaying: () => ttsPlaying,
+    isAutoEnabled: () => false,
+    stop() {},
+    unlockAudio() {},
+  },
+  VoicePTT: { isActive: () => false, isRecording: () => false },
+  localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } },
+  document: {
+    readyState: "complete",
+    hidden: false,
+    getElementById: id => byId[id] || null,
+    querySelector: sel => sel === 'meta[name="ibkr-csrf"]' ? { getAttribute: () => "csrf-1" } : null,
+    querySelectorAll: () => [],
+    createElement: tag => makeEl(tag),
+    addEventListener(k, fn) { (docListeners[k] = docListeners[k] || []).push(fn); },
+  },
+  WebSocket: class {
+    constructor(url) { this.url = url; this.readyState = 1; this.sent = []; sockets.push(this); }
+    send(d) { this.sent.push(d); }
+    close() { this.readyState = 3; }
+  },
+  fetch: (url, init) => {
+    fetchCalls.push({ url: String(url), init });
+    if (String(url).includes("/api/ai/wake-config")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, loopback_ok: true,
+          config: { keyword: "小金小金", pinyin: "x iǎo j īn x iǎo j īn", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false },
+          kws_status: { ready: true, model: "kws-3.3M", error: "" },
+        }),
+      });
+    }
+    if (String(url).includes("/api/ai/wake-ticket")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_test_1" }) });
+    }
+    if (String(url).includes("/api/voice-order/local-transcribe")) {
+      if (transcribeDeferred) return new Promise(res => { transcribeDeferred = res; });
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "小金小金，看看英伟达" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  },
+  addEventListener(k, fn) { (winListeners[k] = winListeners[k] || []).push(fn); },
+  URL: { createObjectURL: () => "blob:ok", revokeObjectURL() {} },
+  Blob: class { constructor(parts, opts) { this.parts = parts; this.size = parts.reduce((a, b) => a + (b.byteLength || b.length || 0), 0); this.type = opts && opts.type; } },
+  requestAnimationFrame: () => 1,
+  cancelAnimationFrame() {},
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  FormData: class { constructor() { this.fields = []; } append(k, v) { this.fields.push([k, v]); } },
+};
+window.window = window;
+window.DeskAI = {
+  currentContext: () => Object.assign({}, ctxRef),
+  sendVoiceCommand: (text, ctx, opts) => {
+    voiceDispatches.push({ text, ctx, opts });
+    if (opts && opts.onTurnDone) setTimeout(() => opts.onTurnDone({ ok: true, isPureNav: false }), 10);
+  },
+  startGeminiLive() {},
+  stopGeminiLive() {},
+  isLiveOn: () => false,
+  isBusy: () => false,
+  showSheet() {},
+  refreshCsrfToken: () => Promise.resolve("csrf-1"),
+};
+
+vm.createContext(window);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+
+async function run() {
+  const W = window.DeskAIWake;
+  assert(W, "DeskAIWake 必须导出");
+
+  // 1) WAV 44 字节 RIFF/WAVE 头封装校验
+  const wavBlob = W._buildWavBlob([new Int16Array(640)]);
+  assert.strictEqual(wavBlob.size, 44 + 1280);
+  const hdr = new Uint8Array(wavBlob.parts[0]);
+  assert.strictEqual(String.fromCharCode(hdr[0], hdr[1], hdr[2], hdr[3]), "RIFF");
+  assert.strictEqual(String.fromCharCode(hdr[8], hdr[9], hdr[10], hdr[11]), "WAVE");
+
+  // 2) 非回环页面（Tailscale 远端域名）禁止启用唤醒且不发起签票
+  window.location.hostname = "macmini.tail123.ts.net";
+  assert.strictEqual(W.isLoopbackOrigin(), false);
+  const blockedStart = await W.start();
+  assert.strictEqual(blockedStart, false);
+  window.location.hostname = "127.0.0.1";
+
+  // 3) 正常启动待机 + 连说 end_sample 精准裁切（只留唤醒后样本，彻底丢弃唤醒前交易杂音）
+  await W.init();
+  const ok = await W.start();
+  assert.strictEqual(ok, true);
+  assert.strictEqual(W.getState(), "standby");
+  const ws = sockets[0];
+  ws.onmessage({ data: JSON.stringify({ type: "ready" }) });
+
+  // 送 4 帧（2560 样本）：前 2 帧为“买一万股”，后 2 帧是唤醒词结束 + 后续语音
+  const f1 = new Int16Array(640).fill(500);
+  const f2 = new Int16Array(640).fill(600);
+  const f3 = new Int16Array(640).fill(700);
+  const f4 = new Int16Array(640).fill(800);
+  W._feedTestPcm(f1.buffer, 0.2); // samples 0..640
+  W._feedTestPcm(f2.buffer, 0.2); // samples 640..1280
+  W._feedTestPcm(f3.buffer, 0.25); // samples 1280..1920
+  // 模拟在第 2 帧结束（end_sample=1280）触发 wake，后接 f3、f4 语音
+  ws.onmessage({ data: JSON.stringify({ type: "wake", keyword: "小金小金", end_sample: 1280 }) });
+  W._feedTestPcm(f4.buffer, 0.3); // samples 1920..2560
+  const postFrames = W._getCapturedFramesSinceWake();
+  assert(postFrames.every(fr => fr.endSample > 1280), "绝不能把 end_sample 之前的旁白帧混入录音");
+
+  // 4) 转写途中切换页面/标的或打开 OrderModal：废弃 wakeGen，晚到 ASR 结果绝不派发
+  W._resetForTest();
+  await W.start();
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready" }) });
+  transcribeDeferred = () => {};
+  let pendingResolve = null;
+  window.fetch = (url) => {
+    if (String(url).includes("local-transcribe")) return new Promise(r => { pendingResolve = r; });
+    if (String(url).includes("wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_2" }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { keyword: "小金小金", mode: "smart", sensitivity: "mid", reply_enabled: false, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false }, kws_status: { ready: true } }) });
+  };
+  const inflight = W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" });
+  await new Promise(r => setTimeout(r, 10));
+  // 转写未归来前弹出下单弹窗 -> 立即进入 paused 并作废当前代
+  byId["otMask"].classList.add("on");
+  W.syncAvoidance();
+  assert.strictEqual(W.getState(), "paused");
+  const dispatchesBefore = voiceDispatches.length;
+  pendingResolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "看看英伟达" }) });
+  await inflight;
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(voiceDispatches.length, dispatchesBefore, "作废代次的晚到转写结果必须丢弃");
+  byId["otMask"].classList.remove("on");
+  W.syncAvoidance();
+  assert.strictEqual(W.getState(), "standby");
+
+  // 4b) 转写途中切换页面标的（NVDA -> AAPL）：晚到结果绝不派发到新标的
+  ctxRef = { page: "positions", symbol: "NVDA" };
+  let pendingSymResolve = null;
+  window.fetch = (url) => {
+    if (String(url).includes("local-transcribe")) return new Promise(r => { pendingSymResolve = r; });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  const inflightSym = W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" });
+  await new Promise(r => setTimeout(r, 10));
+  ctxRef = { page: "positions", symbol: "AAPL" };
+  const dispatchesSym0 = voiceDispatches.length;
+  pendingSymResolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "看看这只现价" }) });
+  await inflightSym;
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(voiceDispatches.length, dispatchesSym0, "标的切换后的旧转写结果必须丢弃");
+
+  // 4c) sendVoiceCommand 异步 onTurnDone 回调：正常只读进入 followup，hasModal=true 回 standby 不开追问窗
+  ctxRef = { page: "positions", symbol: "NVDA" };
+  let nextTurnOutcome = { ok: true, hasModal: false };
+  let triggerTurnDone = null;
+  window.DeskAI.sendVoiceCommand = (text, ctx, opts) => {
+    voiceDispatches.push({ text, ctx, opts });
+    triggerTurnDone = () => { if (opts && opts.onTurnDone) opts.onTurnDone(nextTurnOutcome); };
+  };
+  window.fetch = (url) => {
+    if (String(url).includes("local-transcribe")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "看看英伟达" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" });
+  await new Promise(r => setTimeout(r, 15));
+  assert.strictEqual(W.getState(), "dispatching", "onTurnDone 触发前不得提前打开追问窗");
+  triggerTurnDone();
+  assert.strictEqual(W.getState(), "followup", "只读终态完成后应进入 8s 追问窗");
+
+  nextTurnOutcome = { ok: true, hasModal: true };
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" });
+  await new Promise(r => setTimeout(r, 15));
+  triggerTurnDone();
+  assert.strictEqual(W.getState(), "standby", "返回交易弹窗终态时不得开启追问窗");
+
+  // 4d) visibilitychange 后台标签自动切 paused，回前台恢复 standby
+  window.document.hidden = true;
+  (docListeners.visibilitychange || []).forEach(fn => fn());
+  assert.strictEqual(W.getState(), "paused");
+  window.document.hidden = false;
+  (docListeners.visibilitychange || []).forEach(fn => fn());
+  assert.strictEqual(W.getState(), "standby");
+
+  // 5) 追问窗权限收缩：追问窗内只放行只读/导航，拦截直接交易口令并禁用静默升云
+  assert.strictEqual(W.isTradeUtteranceBlockedInFollowup("限价 120 买入 100 股 NVDA"), true);
+  assert.strictEqual(W.isTradeUtteranceBlockedInFollowup("看看苹果现价"), false);
+
+  // 6) 多标签 BroadcastChannel 抢占主监听：本标签自动退让进入 paused
+  const peerBc = new window.BroadcastChannel("hetian_wake_master");
+  peerBc.postMessage({ type: "claim", tabId: "other-tab", ts: Date.now() + 1000 });
+  assert.strictEqual(W.getState(), "paused");
+
+  W.stop();
+  console.log("WAKE_VM_OK");
+  process.exit(0);
+}
+run().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", script, str(wake_js)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "WAKE_VM_OK" in proc.stdout

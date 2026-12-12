@@ -1171,22 +1171,18 @@
 
   function sendVoiceCommand(rawText, ctxSnapshot, opts) {
     var text = String(rawText || "").trim();
-    if (!text) return;
     var o = opts || {};
+    var doneCb = typeof o.onTurnDone === "function" ? o.onTurnDone : null;
+    function fireDone(info) { if (doneCb) { var cb = doneCb; doneCb = null; cb(info || {}); } }
+    if (!text) { fireDone({ ok: false }); return; }
     stopSpeaking();
     unlockTtsAudio();
     if (busy) {
       streamReqSeq += 1;
-      if (abortCtrl) {
-        try { abortCtrl.abort(); } catch (_e) {}
-        abortCtrl = null;
-      }
+      if (abortCtrl) { try { abortCtrl.abort(); } catch (_e) {} abortCtrl = null; }
       setBusy(false);
     }
-    if (!o.skipClearInput) {
-      var inp = $("ai-q");
-      if (inp) { inp.value = ""; resizeComposerInput(); }
-    }
+    if (!o.skipClearInput) { var inp = $("ai-q"); if (inp) { inp.value = ""; resizeComposerInput(); } }
     showSheet(true);
     appendUserBubble(text, 0);
     var turnEl = createAssistantTurn();
@@ -1194,29 +1190,19 @@
     var bubEl = turnEl ? turnEl.querySelector(".ai-bub") : null;
     var cardsEl = turnEl ? turnEl.querySelector(".ai-cards") : null;
     var spkBtn = turnEl ? turnEl.querySelector("[data-ai-speak]") : null;
-    if (statusEl) {
-      statusEl.hidden = false;
-      statusEl.textContent = "本地固定意图解析中...";
-    }
+    if (statusEl) { statusEl.hidden = false; statusEl.textContent = "本地固定意图解析中..."; }
     var allowEsc = o.allowCloudEscalate !== undefined ? !!o.allowCloudEscalate : activeProvider !== "local-fast";
     function doDispatch(retried) {
       fetch("/api/voice-order/local-dispatch", {
         method: "POST",
         credentials: "same-origin",
         headers: csrfHeaders(),
-        body: JSON.stringify({
-          text: text,
-          context: ctxSnapshot || currentContext(),
-          allow_cloud_escalate: allowEsc,
-        }),
+        body: JSON.stringify({ text: text, context: ctxSnapshot || currentContext(), allow_cloud_escalate: allowEsc }),
       })
         .then(function (r) {
           if (r && r.status === 403 && !retried) {
             return refreshCsrfToken().then(function (tok) {
-              if (tok) {
-                doDispatch(true);
-                return null;
-              }
+              if (tok) { doDispatch(true); return null; }
               return r.json().catch(function () { return { ok: false, status: "rejected", message: "CSRF 校验失败，请刷新页面后重试" }; });
             });
           }
@@ -1227,35 +1213,28 @@
           if (statusEl) statusEl.hidden = true;
           if (res && res.status === "escalate_cloud" && allowEsc) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true });
+            var nextCb = doneCb; doneCb = null;
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, onTurnDone: nextCb });
             return;
           }
           if (res && res.ok) {
             var tierTag = res.tier ? '<div class="ai-route-pill" data-target="local">' + esc(res.tier === "tier0" ? "本地规则 · 极速" : "本地语义 · Qwen3.5") + "</div>" : "";
             var bodyMd = res.reply || res.message || "已受理";
             if (res.preview_ref) bodyMd += "\n\n预览编号 `" + res.preview_ref + "`";
-            if (bubEl) {
-              bubEl.hidden = false;
-              bubEl.innerHTML = tierTag + renderMarkdown(bodyMd);
-            }
-            if (spkBtn) {
-              spkBtn.hidden = false;
-              spkBtn.setAttribute("data-raw-md", bodyMd);
-            }
+            if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = tierTag + renderMarkdown(bodyMd); }
+            if (spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", bodyMd); }
             if (res.confirm_card) appendConfirmCard(cardsEl, res.confirm_card);
             if (res.panel_action) applyUiAction(res.panel_action, cardsEl);
             var isPureNavLocal = !!(res.panel_action && res.panel_action.navigate && !res.preview_ref);
-            if (shouldAutoSpeak(bodyMd, isPureNavLocal)) {
-              speakText(bodyMd, spkBtn, null, { auto: true });
-            }
+            var hasModal = !!(res.panel_action && (res.panel_action.open_order_modal || res.panel_action.open_order_action_preview));
+            if (shouldAutoSpeak(bodyMd, isPureNavLocal)) speakText(bodyMd, spkBtn, function () { fireDone({ ok: true, hasModal: hasModal }); }, { auto: true });
+            else fireDone({ ok: true, hasModal: hasModal });
             scrollBottom();
             return;
           }
           var errMsg = (res && (res.message || res.error)) || "未能识别或已被安全门禁拦截";
-          if (bubEl) {
-            bubEl.hidden = false;
-            bubEl.innerHTML = '<span class="lg-down">' + esc(errMsg) + "</span>";
-          }
+          if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = '<span class="lg-down">' + esc(errMsg) + "</span>"; }
+          fireDone({ ok: false });
           scrollBottom();
         })
         .catch(function () {
@@ -1263,13 +1242,12 @@
           var hasTradeCue = /(?:买|卖|平仓|清仓|全平|下单|撤|改价|改单|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|cancel|amend|mkt|lmt)/i.test(text);
           if (allowEsc && !hasTradeCue) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true });
+            var nextCb = doneCb; doneCb = null;
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, onTurnDone: nextCb });
             return;
           }
-          if (bubEl) {
-            bubEl.hidden = false;
-            bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>';
-          }
+          if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>'; }
+          fireDone({ ok: false });
         });
     }
     doDispatch(false);
@@ -1284,16 +1262,14 @@
       return { mime_type: img.mime_type, data: img.data };
     });
 
-    if (!text && !audioPayload && !imagesPayload.length) return;
+    if (!text && !audioPayload && !imagesPayload.length) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
 
     if (isLiveReadyWs() && text && !audioPayload && !imagesPayload.length) {
       showSheet(true);
       if (!opts.skipUserBubble) appendUserBubble(text);
       liveSession.ws.send(JSON.stringify({ type: "text", text: text }));
-      if (!opts.skipClearInput) {
-        var qIn = $("ai-q");
-        if (qIn) { qIn.value = ""; resizeComposerInput(); }
-      }
+      if (!opts.skipClearInput) { var qIn = $("ai-q"); if (qIn) { qIn.value = ""; resizeComposerInput(); } }
+      if (opts.onTurnDone) opts.onTurnDone({ ok: true });
       return;
     }
 
@@ -1317,7 +1293,7 @@
         abortCtrl = null;
       }
       setBusy(false);
-      if (!opts.skipUserBubble) return;
+      if (!opts.skipUserBubble) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
     }
 
     stopSpeaking();
@@ -1422,7 +1398,7 @@
 
     startStream(false)
       .then(function (res) {
-        if (!res || mySeq !== streamReqSeq) return;
+        if (!res || mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
         if (!res || !res.ok || !res.body) {
           if (res && typeof res.json === "function") {
             return res.json().catch(function () { return null; }).then(function (errBody) {
@@ -1437,22 +1413,16 @@
         var buf = "";
 
         function finishTurn() {
-          if (mySeq !== streamReqSeq) return;
+          if (mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
           if (streamBuf) flushStreamPaint();
           if (statusEl) statusEl.hidden = true;
           setBusy(false);
           var fullMd = combinedMarkdown();
-          if (fullMd && spkBtn) {
-            spkBtn.hidden = false;
-            spkBtn.setAttribute("data-raw-md", fullMd);
-          }
-          var isPureNavStream = sawUiNavigate && (
-            sawToolNames.length === 0 ||
-            sawToolNames.every(function (t) { return t === "ui_navigate"; })
-          );
-          if (shouldAutoSpeak(fullMd, isPureNavStream)) {
-            speakText(fullMd, spkBtn, null, { auto: true });
-          }
+          if (fullMd && spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", fullMd); }
+          var isPureNavStream = sawUiNavigate && (sawToolNames.length === 0 || sawToolNames.every(function (t) { return t === "ui_navigate"; }));
+          var hasModal = sawToolNames.indexOf("prepare_order_preview") >= 0 || sawToolNames.indexOf("prepare_order_action_preview") >= 0;
+          if (shouldAutoSpeak(fullMd, isPureNavStream)) speakText(fullMd, spkBtn, function () { if (opts.onTurnDone) opts.onTurnDone({ ok: true, hasModal: hasModal }); }, { auto: true });
+          else if (opts.onTurnDone) opts.onTurnDone({ ok: true, hasModal: hasModal });
         }
 
         function handleEvent(ev) {
@@ -1562,16 +1532,15 @@
         return pump();
       })
       .catch(function (err) {
-        if (mySeq !== streamReqSeq) return;
+        if (mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
         if (statusEl) statusEl.hidden = true;
         if (err && err.name === "AbortError") {
-          if (bubEl && !msgChunks.length && !streamBuf) {
-            renderBubHtml('<span class="an-meta">已中止本次指令</span>');
-          }
+          if (bubEl && !msgChunks.length && !streamBuf) renderBubHtml('<span class="an-meta">已中止本次指令</span>');
         } else if (bubEl) {
           renderBubHtml('<span class="lg-down">' + esc((err && err.message) || "AI 连接异常") + "</span>");
         }
         setBusy(false);
+        if (opts.onTurnDone) opts.onTurnDone({ ok: false });
       });
   }
 
@@ -1922,6 +1891,7 @@
     resetChat: resetChat,
     applyUiAction: applyUiAction,
     startGeminiLive: startGeminiLive,
+    isBusy: function () { return busy; },
     onOpen: onOpen,
     showSheet: showSheet,
     toggleWide: toggleWide,

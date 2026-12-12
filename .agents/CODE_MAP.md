@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`164` 个业务模块（共 `81373` 行） · 前端静态 JS：`57` 个文件（共 `44152` 行）
-- HTTP/WS 路由：`159` 条 · SQLite 表：`25` 张 · 自动化测试：`152` 个文件 · 架构 ADR：`22` 篇
+- 后端 Python：`166` 个业务模块（共 `82063` 行） · 前端静态 JS：`58` 个文件（共 `45425` 行）
+- HTTP/WS 路由：`163` 条 · SQLite 表：`25` 张 · 自动化测试：`153` 个文件 · 架构 ADR：`23` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -154,7 +154,7 @@
 - `restart/engine/src/ibkr_engine/ib/safe_client.py` (522L) — 向 IBKR 报单的守卫。
 
 ### Web 路由与页面 (`web/`)
-- `restart/engine/src/ibkr_engine/web/app.py` (435L) — 合天 FastAPI Web 应用工厂、纯 ASGI 鉴权与选择性 GZip 中间件及核心根路由。
+- `restart/engine/src/ibkr_engine/web/app.py` (437L) — 合天 FastAPI Web 应用工厂、纯 ASGI 鉴权与选择性 GZip 中间件及核心根路由。
 - `restart/engine/src/ibkr_engine/web/auth.py` (131L) — 面板 Tailscale/Token 访问门禁、助手 Bearer/HMAC 鉴权与请求速率限制器。
 - `restart/engine/src/ibkr_engine/web/desk_boot.py` (144L) — 新面板列表的启动数据。只带代码、名称、分组，不带说明文字。
 - `restart/engine/src/ibkr_engine/web/http_helpers.py` (103L) — Web 路由层公共请求守卫、JSON 解析与 CSV 下载辅助模块。
@@ -172,6 +172,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (994L) — 统一订单与交易安全路由模块（从 app.py 与 routes_desk.py 收口合并）。
 - `restart/engine/src/ibkr_engine/web/routes_prompts.py` (207L) — 全局提示词与 IBKR 拒单自定义翻译受控配置路由。
 - `restart/engine/src/ibkr_engine/web/routes_traders.py` (197L) — 双人子账本（我 / 合作）报告、归属切换、分账配置与利润结算台账路由模块（严格只读计算与本地记账）。
+- `restart/engine/src/ibkr_engine/web/routes_wake.py` (124L) — AI 入口本地常驻语音唤醒 HTTP 配置、票据签发与 WS 安全代理路由模块。
 - `restart/engine/src/ibkr_engine/web/tailscale.py` (60L) — 探测 Tailscale Funnel 是否开着。探测不到就当没开，只在文档里警告。
 - `restart/engine/src/ibkr_engine/web/ws_panel.py` (955L) — 面板只读 WebSocket 推送集线器（ADR-0012）。
 
@@ -193,6 +194,7 @@
 - `restart/engine/src/ibkr_engine/voice_order/normalize.py` (134L) — 中文口语数字、金额、期权方向与日期规范化。
 - `restart/engine/src/ibkr_engine/voice_order/parser.py` (651L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
 - `restart/engine/src/ibkr_engine/voice_order/transcribe.py` (44L) — 可选服务端音频转写兜底（Whisper 兼容 HTTP 接口）。
+- `restart/engine/src/ibkr_engine/voice_wake.py` (564L) — AI 入口本地常驻语音唤醒配置、回环门禁、独立票据池与 18081 WS 安全代理。
 
 ### 分析、信号、新闻与对话子包
 - `restart/engine/src/ibkr_engine/chat/checks.py` (261L) — 价格在不在参考价的正确一侧。限价单只提示可能马上成交，不因此拒绝。
@@ -215,12 +217,13 @@
 
 ## 4. 前端静态 JS 模块索引（`restart/engine/src/ibkr_engine/web/static/`）
 
-- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1929L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
+- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1899L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
 - `restart/engine/src/ibkr_engine/web/static/ai-drag.js` (540L) [`removeEventListener, addEventListener, ResizeObserver`] — 合天 AI 副驾悬浮对话框自由拖拽、八向缩放与视口钳位控制器（双态可拖可缩、位置尺寸持久化、双击复位）。
 - `restart/engine/src/ibkr_engine/web/static/ai-live-audio.js` (583L) [`DeskAILiveAudio`] — 合天 Gemini 4 Live 主线程音频控制器：优先 AudioWorklet 独立线程，异常或旧环境平滑降级；严格隔离代际与静音 epo…
 - `restart/engine/src/ibkr_engine/web/static/ai-live-worklet.js` (419L) — 合天 Gemini 4 Live 独立音频线程处理器（仅通过 AudioWorklet.addModule 加载，严禁当普通 script 引…
 - `restart/engine/src/ibkr_engine/web/static/ai-prompts.js` (253L) [`DeskAIPrompts`] — 合天 AI 副驾「指令库」收纳抽屉（消费后端 ai_prompt_catalog 单一真源，支持分类过滤、/ 唤起与 send/fill 双模…
 - `restart/engine/src/ibkr_engine/web/static/ai-tts.js` (615L) [`BroadcastChannel, DeskAITts`] — 合天全局统一自然女声朗读播放器（首选服务端 Gemini Aoede / edge-tts 晓晓神经女声，支持自动 CSRF、跨标签原子认领、…
+- `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (1303L) [`isSecureContext, cancelAnimationFrame, Audio`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「小金小金」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频…
 - `restart/engine/src/ibkr_engine/web/static/auto-update.js` (436L) [`DeskUpdater, setTimeout`] — 合天自动升级与人工检测升级前端控制器（window.DeskUpdater）。
 - `restart/engine/src/ibkr_engine/web/static/bookkeeping.js` (530L) [`BookkeepingPage`] — 独立多人记账管理工具（#bookkeeping，window.BookkeepingPage，ADR-0019）。100% 经由 window…
 - `restart/engine/src/ibkr_engine/web/static/dashboard.js` (462L) [`PanelPages`]
@@ -286,6 +289,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (`45` 条)：`/actions/chat`, `/actions/confirm`, `/actions/confirm-amend`, `/actions/confirm-cancel`, `/actions/confirm-token`, `/actions/draft-fields`, `/actions/mark-placed`, `/actions/snooze`
 - `restart/engine/src/ibkr_engine/web/routes_prompts.py` (`5` 条)：`/api/prompts`
 - `restart/engine/src/ibkr_engine/web/routes_traders.py` (`9` 条)：`/api/reports`
+- `restart/engine/src/ibkr_engine/web/routes_wake.py` (`4` 条)：`/api/ai`
 
 ## 6. SQLite 表定义与引用归属（`db.py`）
 
@@ -339,5 +343,6 @@
 - `docs/adr/0020-realtime-news-ladder-and-unified-neural-tts.md` [Accepted] — ADR-0020：实时股市突发新闻付费/免费自动降级阶梯与全局统一自然神经语音架构
 - `docs/adr/0021-news-fulltext-chunked-tts-and-gemini-sentiment-attribution.md` [Accepted] — ADR-0021：实时新闻摘要与全文分层、双阶段实效播报、分段无截断朗读与 Gemini 多空归因架构
 - `docs/adr/0022-unified-order-preview-and-local-ai-toolset.md` [Accepted] — ADR-0022：下单预检与确认页面单源合一、全栈本机受控工具（26 项）与防幻觉动态裁剪路由架构
+- `docs/adr/0023-ai-local-voice-wake-word.md` [Accepted] — ADR-0023：AI 入口本机常驻自定义语音唤醒（「小金小金」）架构
 
 <!-- AUTO-GENERATED:END -->

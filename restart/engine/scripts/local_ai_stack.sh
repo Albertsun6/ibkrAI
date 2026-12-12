@@ -129,8 +129,37 @@ uninstall_launchd_one() {
   echo "已卸载 LaunchAgent: ${label}"
 }
 
+install_kws() {
+  local venv_py="$BASE_DIR/stt-venv/bin/python"
+  local models_dir="$BASE_DIR/models"
+  local kws_dir="$models_dir/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01"
+  local url="https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01.tar.bz2"
+  if [[ ! -x "$venv_py" ]]; then
+    echo "缺少本地 STT 虚拟环境：$venv_py" >&2
+    return 1
+  fi
+  if command -v uv >/dev/null 2>&1; then
+    uv pip install --python "$venv_py" sherpa-onnx pypinyin websockets
+  else
+    "$venv_py" -m pip install -U sherpa-onnx pypinyin websockets
+  fi
+  mkdir -p "$models_dir"
+  if [[ ! -f "$kws_dir/tokens.txt" || ! -f "$kws_dir/encoder-epoch-12-avg-2-chunk-16-left-64.onnx" ]]; then
+    local tmp_tbz
+    tmp_tbz="$(mktemp "${TMPDIR:-/tmp}/kws33m.XXXXXX.tar.bz2")"
+    trap 'rm -f "$tmp_tbz"' RETURN
+    curl -fsSL "$url" -o "$tmp_tbz"
+    tar -xjf "$tmp_tbz" -C "$models_dir"
+    rm -f "$tmp_tbz"
+  fi
+  echo "已就绪 sherpa-onnx 3.3M 唤醒模型：$kws_dir"
+}
+
 cmd="${1:-status}"
 case "$cmd" in
+  install-kws)
+    install_kws
+    ;;
   start)
     start_one "local-stt" "$SCRIPT_DIR/local_stt.sh"
     start_one "local-intent" "$SCRIPT_DIR/local_intent_llm.sh"
@@ -157,10 +186,11 @@ case "$cmd" in
     ;;
   status)
     check_http "STT(18081)" "http://127.0.0.1:18081/health"
+    check_http "KWS(18081)" "http://127.0.0.1:18081/v1/audio/wake-status"
     check_http "INTENT(18082)" "http://127.0.0.1:18082/v1/models"
     ;;
   *)
-    echo "用法: $0 {start|stop|restart|install-launchd|uninstall-launchd|status}" >&2
+    echo "用法: $0 {start|stop|restart|install-kws|install-launchd|uninstall-launchd|status}" >&2
     exit 1
     ;;
 esac

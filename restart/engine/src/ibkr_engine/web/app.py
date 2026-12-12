@@ -418,6 +418,8 @@ def create_app(engine: Engine) -> FastAPI:
     register_diagnostics_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
     from ibkr_engine.web.routes_prompts import register_prompts_routes
     register_prompts_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
+    from ibkr_engine.web.routes_wake import register_wake_routes
+    register_wake_routes(app, engine, deny_panel_api=deny_panel_api)
 
     return app
 

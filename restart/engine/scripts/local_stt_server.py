@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import io
+import json
 import logging
 import os
+import re
 import resource
 import shutil
 import subprocess
@@ -19,13 +22,14 @@ import sys
 import tempfile
 import threading
 import time
+import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
-import numpy as np
-import soundfile as sf
 import uvicorn
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 
 log = logging.getLogger("ibkr_local_stt")
@@ -34,13 +38,36 @@ MAX_AUDIO_BYTES = 2 * 1024 * 1024
 MAX_DURATION_SEC = 15
 FFMPEG_TIMEOUT_SEC = 5.0
 DEFAULT_MODEL_DIR = str(Path.home() / ".local/share/ibkr-local-ai/models/qwen3-asr-1.7b-4bit")
+DEFAULT_KWS_DIR = str(
+    Path.home() / ".local/share/ibkr-local-ai/models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01"
+)
 DEFAULT_KEY_PATH = Path.home() / ".local/share/ibkr-local-ai/local_ai.key"
+
+_WAKE_WORD_RE = re.compile(r"^[\u4e00-\u9fff]{2,8}$")
+_KWS_SENSITIVITY_MAP: dict[str, tuple[float, float]] = {
+    "low": (1.2, 0.35),
+    "mid": (1.5, 0.25),
+    "high": (1.8, 0.18),
+}
+MAX_KWS_WS_CONNS = 2
+MAX_KWS_PCM_BYTES = 65536
+MAX_KWS_TEXT_BYTES = 4096
+MAX_KWS_CONN_SEC = 12 * 3600
 
 _MODEL_LOCK = threading.Lock()
 _INFER_SEM = asyncio.Semaphore(1)
 _MODEL: Any = None
 _MODEL_NAME: str = ""
 _LOAD_ERR: str = ""
+
+_KWS_LOCK = threading.Lock()
+_KWS_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ibkr_kws")
+_KWS_SPOTTER: Any = None
+_KWS_TOKENS: set[str] | None = None
+_KWS_MODEL_NAME: str = ""
+_KWS_LOAD_ERR: str = ""
+_KWS_ACTIVE_CONNS: int = 0
+_KWS_CONN_LOCK = threading.Lock()
 
 
 def _read_api_key() -> str:
@@ -147,7 +174,120 @@ def _ensure_model() -> Any:
             raise
 
 
-def _decode_to_pcm16k(raw_bytes: bytes, suffix: str) -> tuple[np.ndarray, float]:
+def _kws_dir() -> Path:
+    raw = (os.environ.get("IBKR_LOCAL_KWS_DIR") or DEFAULT_KWS_DIR).strip()
+    return Path(raw)
+
+
+def _ensure_kws() -> tuple[Any, set[str]]:
+    global _KWS_SPOTTER, _KWS_TOKENS, _KWS_MODEL_NAME, _KWS_LOAD_ERR
+    with _KWS_LOCK:
+        if _KWS_SPOTTER is not None and _KWS_TOKENS is not None:
+            return _KWS_SPOTTER, _KWS_TOKENS
+        mdir = _kws_dir()
+        tokens_p = mdir / "tokens.txt"
+        enc_p = mdir / "encoder-epoch-12-avg-2-chunk-16-left-64.onnx"
+        dec_p = mdir / "decoder-epoch-12-avg-2-chunk-16-left-64.onnx"
+        joi_p = mdir / "joiner-epoch-12-avg-2-chunk-16-left-64.onnx"
+        kw_p = mdir / "keywords.txt"
+        missing = [p.name for p in (tokens_p, enc_p, dec_p, joi_p) if not p.is_file()]
+        if missing:
+            _KWS_LOAD_ERR = f"未安装 3.3M 唤醒模型或缺少文件：{', '.join(missing)}"
+            raise RuntimeError(_KWS_LOAD_ERR)
+        try:
+            import pypinyin  # noqa: F401
+            import sherpa_onnx
+        except ImportError as exc:
+            _KWS_LOAD_ERR = f"缺少唤醒依赖库（{exc}），请运行 local_ai_stack.sh install-kws"
+            raise RuntimeError(_KWS_LOAD_ERR) from exc
+        try:
+            tok_set = {
+                line.split()[0]
+                for line in tokens_p.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            }
+            if not kw_p.is_file():
+                kw_p.write_text("x iǎo j īn x iǎo j īn :1.50 #0.25 @小金小金\n", encoding="utf-8")
+            spotter = sherpa_onnx.KeywordSpotter(
+                tokens=str(tokens_p),
+                encoder=str(enc_p),
+                decoder=str(dec_p),
+                joiner=str(joi_p),
+                keywords_file=str(kw_p),
+                num_threads=1,
+                provider="cpu",
+            )
+            _KWS_SPOTTER = spotter
+            _KWS_TOKENS = tok_set
+            _KWS_MODEL_NAME = mdir.name
+            _KWS_LOAD_ERR = ""
+            log.info("Loaded KWS model %s (tokens=%d)", _KWS_MODEL_NAME, len(tok_set))
+            return _KWS_SPOTTER, _KWS_TOKENS
+        except Exception as exc:
+            _KWS_LOAD_ERR = str(exc)
+            raise
+
+
+def _word_to_ppinyin(keyword: str, sensitivity: str, tokens_set: set[str]) -> tuple[str, str, str]:
+    kw = str(keyword or "").strip()
+    if not _WAKE_WORD_RE.match(kw):
+        raise ValueError("唤醒词必须为 2–8 个常用汉字")
+    sens = str(sensitivity or "mid").strip().lower()
+    if sens not in _KWS_SENSITIVITY_MAP:
+        sens = "mid"
+    score, threshold = _KWS_SENSITIVITY_MAP[sens]
+    from pypinyin import pinyin
+    from pypinyin.contrib.tone_convert import to_finals_tone, to_initials
+
+    parts: list[str] = []
+    for item in pinyin(kw):
+        syl = str(item[0] or "").strip()
+        ini = to_initials(syl, strict=False)
+        fin = to_finals_tone(syl, strict=False)
+        if ini:
+            parts.append(ini)
+        if fin:
+            parts.append(fin)
+    if not parts:
+        raise ValueError("无法解析唤醒词发音")
+    bad = [p for p in parts if p not in tokens_set]
+    if bad:
+        raise ValueError(f"唤醒词发音单元不在词表内（{' '.join(bad)}），请换用常用汉字")
+    py_str = " ".join(parts)
+    kws_line = f"{py_str} :{score:.2f} #{threshold:.2f} @{kw}"
+    return py_str, kws_line, sens
+
+
+def _decode_to_pcm16k(raw_bytes: bytes, suffix: str) -> tuple[Any, float]:
+    # 16kHz 单声道 16-bit WAV 直读快路径（跳过 ffmpeg 子进程延迟）
+    if suffix == ".wav" and len(raw_bytes) >= 44 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WAVE":
+        try:
+            with wave.open(io.BytesIO(raw_bytes), "rb") as wf:
+                if wf.getnchannels() == 1 and wf.getsampwidth() == 2 and wf.getframerate() == 16000:
+                    nframes = wf.getnframes()
+                    if 0 < nframes <= 16000 * (MAX_DURATION_SEC + 1):
+                        pcm_raw = wf.readframes(min(nframes, 16000 * MAX_DURATION_SEC))
+                        try:
+                            import numpy as np
+
+                            samples = np.frombuffer(pcm_raw, dtype="<i2").astype(np.float32) / 32768.0
+                            if len(samples) > 0:
+                                return np.ascontiguousarray(samples, dtype=np.float32), float(len(samples)) / 16000.0
+                        except ImportError:
+                            import array
+
+                            arr = array.array("h")
+                            arr.frombytes(pcm_raw)
+                            if sys.byteorder != "little":
+                                arr.byteswap()
+                            if len(arr) > 0:
+                                return [s / 32768.0 for s in arr], float(len(arr)) / 16000.0
+        except Exception:
+            pass
+
+    import numpy as np
+    import soundfile as sf
+
     ffmpeg_bin = _find_ffmpeg()
     if not ffmpeg_bin:
         raise RuntimeError("未找到 ffmpeg，无法解码浏览器音频")
@@ -219,6 +359,41 @@ def _check_auth(request: Request) -> JSONResponse | None:
     return None
 
 
+def _is_loopback_host(host_header: str, peer_host: str) -> bool:
+    peer = (peer_host or "").strip().lower().split("%")[0]
+    if peer not in {"127.0.0.1", "::1", "localhost", "testclient"}:
+        return False
+    h_raw = (host_header or "").strip().lower()
+    if not h_raw:
+        return True
+    parsed = urlsplit(f"//{h_raw}")
+    hn = (parsed.hostname or "").strip().lower()
+    allowed = {"127.0.0.1", "localhost", "::1"}
+    if peer == "testclient":
+        allowed = allowed | {"testserver", "testclient"}
+    return hn in allowed
+
+
+def _check_auth_strict(conn: Any, *, require_no_origin: bool = False) -> tuple[bool, int, str]:
+    """Fail-closed 鉴权：未配置 local_ai.key、非回环 Host 或带浏览器 Origin 时一律拒接。"""
+    expected = _read_api_key()
+    if not expected:
+        return False, 403, "未配置 local_ai.key，拒绝启动本机唤醒服务"
+    headers = getattr(conn, "headers", None) or {}
+    client = getattr(conn, "client", None)
+    peer = str(getattr(client, "host", "") or "")
+    host_hdr = str(headers.get("host") or "")
+    if not _is_loopback_host(host_hdr, peer):
+        return False, 403, "仅允许本机回环连接"
+    if require_no_origin and str(headers.get("origin") or "").strip():
+        return False, 403, "仅允许引擎内部代理连接唤醒引擎"
+    auth = str(headers.get("authorization") or "").strip()
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not token or not hmac.compare_digest(token, expected):
+        return False, 403, "local_ai.key 鉴权失败"
+    return True, 200, ""
+
+
 app = FastAPI(title="ibkrAI Local STT", docs_url=None, redoc_url=None)
 
 
@@ -228,6 +403,10 @@ def _warmup_on_boot() -> None:
         _ensure_model()
     except Exception as exc:
         log.warning("STT startup warmup skipped: %s", exc)
+    try:
+        _ensure_kws()
+    except Exception as exc:
+        log.info("KWS startup warmup skipped: %s", exc)
 
 
 @app.get("/health")
@@ -307,6 +486,216 @@ async def transcribe_endpoint(
             )
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)[:180]}, status_code=500)
+
+
+@app.get("/v1/audio/wake-status")
+def wake_status_endpoint(request: Request) -> JSONResponse:
+    ok_auth, code, err = _check_auth_strict(request)
+    if not ok_auth:
+        return JSONResponse({"ok": False, "ready": False, "error": err}, status_code=code)
+    ready = False
+    err_msg = ""
+    try:
+        _, tok_set = _ensure_kws()
+        ready = True
+        tok_cnt = len(tok_set)
+    except Exception as exc:
+        err_msg = str(exc)
+        tok_cnt = 0
+    with _KWS_CONN_LOCK:
+        active = _KWS_ACTIVE_CONNS
+    return JSONResponse(
+        {
+            "ok": True,
+            "ready": ready,
+            "model": _KWS_MODEL_NAME or _kws_dir().name,
+            "tokens_loaded": tok_cnt,
+            "active_ws": active,
+            "error": err_msg,
+        }
+    )
+
+
+@app.post("/v1/audio/wake-validate")
+async def wake_validate_endpoint(request: Request) -> JSONResponse:
+    ok_auth, code, err = _check_auth_strict(request)
+    if not ok_auth:
+        return JSONResponse({"ok": False, "error": err}, status_code=code)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "JSON 无效"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "error": "JSON 无效"}, status_code=400)
+    kw = str(body.get("keyword") or "").strip()
+    sens = str(body.get("sensitivity") or "mid").strip().lower()
+    try:
+        _, tok_set = await asyncio.to_thread(_ensure_kws)
+        py_str, kws_line, norm_sens = _word_to_ppinyin(kw, sens, tok_set)
+        return JSONResponse(
+            {
+                "ok": True,
+                "keyword": kw,
+                "pinyin": py_str,
+                "kws_line": kws_line,
+                "sensitivity": norm_sens,
+            }
+        )
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=503)
+
+
+@app.websocket("/v1/audio/wake-ws")
+async def wake_ws_endpoint(websocket: WebSocket) -> None:
+    global _KWS_ACTIVE_CONNS
+    ok_auth, _, _ = _check_auth_strict(websocket, require_no_origin=True)
+    if not ok_auth:
+        await websocket.close(code=4403)
+        return
+
+    with _KWS_CONN_LOCK:
+        if _KWS_ACTIVE_CONNS >= MAX_KWS_WS_CONNS:
+            await websocket.close(code=4429)
+            return
+        _KWS_ACTIVE_CONNS += 1
+
+    try:
+        await websocket.accept()
+        try:
+            spotter, tok_set = await asyncio.get_running_loop().run_in_executor(_KWS_EXECUTOR, _ensure_kws)
+        except Exception as exc:
+            await websocket.send_json({"type": "error", "message": str(exc)})
+            await websocket.close(code=1011)
+            return
+
+        cur_kw = str(websocket.query_params.get("keyword") or "小金小金").strip() or "小金小金"
+        cur_sens = str(websocket.query_params.get("sensitivity") or "mid").strip().lower()
+        try:
+            cur_py, kws_line, cur_sens = _word_to_ppinyin(cur_kw, cur_sens, tok_set)
+        except ValueError as exc:
+            await websocket.send_json({"type": "error", "message": str(exc)})
+            await websocket.close(code=4400)
+            return
+
+        loop = asyncio.get_running_loop()
+        stream = await loop.run_in_executor(_KWS_EXECUTOR, spotter.create_stream, kws_line)
+        await websocket.send_json(
+            {
+                "type": "ready",
+                "keyword": cur_kw,
+                "pinyin": cur_py,
+                "sensitivity": cur_sens,
+                "sample_rate": 16000,
+            }
+        )
+
+        import numpy as np
+
+        total_samples = 0
+        started_at = time.monotonic()
+
+        def _feed_pcm(samples_f32: Any) -> str:
+            stream.accept_waveform(16000, samples_f32)
+            matched = ""
+            while spotter.is_ready(stream):
+                spotter.decode_stream(stream)
+                res = spotter.get_result(stream)
+                if res:
+                    matched = str(res).strip()
+                    spotter.reset_stream(stream)
+                    break
+            return matched
+
+        def _flush_stream(line_to_recreate: str) -> str:
+            nonlocal stream
+            stream.input_finished()
+            matched = ""
+            while spotter.is_ready(stream):
+                spotter.decode_stream(stream)
+                res = spotter.get_result(stream)
+                if res:
+                    matched = str(res).strip()
+                    break
+            stream = spotter.create_stream(line_to_recreate)
+            return matched
+
+        while (time.monotonic() - started_at) < MAX_KWS_CONN_SEC:
+            msg = await websocket.receive()
+            if msg.get("type") == "websocket.disconnect":
+                break
+            raw_bytes = msg.get("bytes")
+            if raw_bytes is not None:
+                blen = len(raw_bytes)
+                if blen < 2 or blen > MAX_KWS_PCM_BYTES or (blen % 2) != 0:
+                    await websocket.close(code=1009)
+                    break
+                arr = np.frombuffer(raw_bytes, dtype="<i2").astype(np.float32) / 32768.0
+                total_samples += blen // 2
+                hit = await loop.run_in_executor(_KWS_EXECUTOR, _feed_pcm, arr)
+                if hit:
+                    await websocket.send_json(
+                        {
+                            "type": "wake",
+                            "keyword": hit,
+                            "end_sample": total_samples,
+                            "ts": time.time(),
+                        }
+                    )
+                continue
+
+            raw_text = msg.get("text")
+            if raw_text is not None:
+                if len(raw_text.encode("utf-8", errors="ignore")) > MAX_KWS_TEXT_BYTES:
+                    await websocket.close(code=1009)
+                    break
+                try:
+                    ev = json.loads(raw_text)
+                except Exception:
+                    continue
+                if not isinstance(ev, dict):
+                    continue
+                etype = str(ev.get("type") or "").strip().lower()
+                if etype == "ping":
+                    await websocket.send_json({"type": "pong"})
+                elif etype == "reset":
+                    await loop.run_in_executor(_KWS_EXECUTOR, spotter.reset_stream, stream)
+                    await websocket.send_json({"type": "reset_ok"})
+                elif etype == "flush":
+                    hit = await loop.run_in_executor(_KWS_EXECUTOR, _flush_stream, kws_line)
+                    if hit:
+                        await websocket.send_json(
+                            {
+                                "type": "wake",
+                                "keyword": hit,
+                                "end_sample": total_samples,
+                                "ts": time.time(),
+                            }
+                        )
+                elif etype == "config":
+                    next_kw = str(ev.get("keyword") or cur_kw).strip()
+                    next_sens = str(ev.get("sensitivity") or cur_sens).strip().lower()
+                    try:
+                        next_py, next_line, norm_sens = _word_to_ppinyin(next_kw, next_sens, tok_set)
+                    except ValueError as exc:
+                        await websocket.send_json({"type": "error", "message": str(exc)})
+                        continue
+                    cur_kw, cur_py, kws_line, cur_sens = next_kw, next_py, next_line, norm_sens
+                    stream = await loop.run_in_executor(_KWS_EXECUTOR, spotter.create_stream, kws_line)
+                    await websocket.send_json(
+                        {
+                            "type": "config_ok",
+                            "keyword": cur_kw,
+                            "pinyin": cur_py,
+                            "sensitivity": cur_sens,
+                        }
+                    )
+    except WebSocketDisconnect:
+        pass
+    finally:
+        with _KWS_CONN_LOCK:
+            _KWS_ACTIVE_CONNS = max(0, _KWS_ACTIVE_CONNS - 1)
 
 
 if __name__ == "__main__":
