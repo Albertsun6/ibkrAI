@@ -78,8 +78,8 @@ tags:
 ## 7. 可证伪的验证门禁（Verification & Gates）
 
 - [x] `test_ai_wake_word.py` 全绿：AST 无 `trading.*` 物理隔离、配置原子读写、Tailscale 远端 P0 拦截、`wk_*` 与 Live 票据双向 `4403` 隔离、帧超限 `1009` 与并发 `4429`、`18081` `fail-closed` 与真实 3.3M 模型 `test_wavs` 命中、`FakeBroker` 零报单与 1 秒驻留锁、Node VM 全状态机（连说/切标/弹窗/后台/多标签抢占/追问门禁）。
-- [ ] 全仓 `node --check`、`scripts/code_index.py sync --check`、全量 `pytest` 及隔离沙盒真实浏览器视觉 E2E 全绿。
-- [ ] L 级写后并发双盲审（`triad_review.py dual`）与 `check-gate` 通过。
+- [x] 全仓 `node --check`、`scripts/code_index.py sync --check`、全量 `pytest` 及隔离沙盒真实浏览器视觉 E2E 全绿。
+- [x] L 级写后并发双盲审（`triad_review.py dual`）与 `check-gate` 通过。
 
 ---
 
