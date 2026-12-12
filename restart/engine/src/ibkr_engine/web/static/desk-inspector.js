@@ -670,30 +670,40 @@
           errMsg = filledQty > 0 ? ("新总数量必须严格大于已成交 " + filledQty) : "新委托数量必须大于 0";
         } else if (origQty > 0) {
           var dq = nextQty - origQty;
-          var qNote = filledQty > 0 ? ("（已成 " + filledQty + " · 剩余 " + (nextQty - filledQty) + "）") : "";
-          parts.push("数量：" + origQty + " → " + nextQty + (dq ? " (" + (dq > 0 ? "+" : "") + dq + ")" : " (不变)") + qNote);
+          if (dq !== 0) {
+            var qNote = filledQty > 0 ? ("（剩余 " + (nextQty - filledQty) + "）") : "";
+            parts.push("数量 " + origQty + " → " + nextQty + " (" + (dq > 0 ? "+" : "") + dq + ")" + qNote);
+          }
         }
       }
       if (isFinite(origLmt) && origLmt > 0 && isFinite(nextLmt) && nextLmt > 0) {
         var delta = nextLmt - origLmt;
-        var pct = (delta / origLmt) * 100;
-        var sign = delta > 0 ? "+" : "";
-        parts.push("限价：" + origLmt.toFixed(2) + " → " + nextLmt.toFixed(2) + " (" + sign + delta.toFixed(2) + " / " + sign + pct.toFixed(2) + "%)");
+        if (Math.abs(delta) >= 1e-6) {
+          var pct = (delta / origLmt) * 100;
+          var sign = delta > 0 ? "+" : "";
+          parts.push("限价 " + origLmt.toFixed(2) + " → " + nextLmt.toFixed(2) + " (" + sign + pct.toFixed(2) + "%)");
+        }
       }
       var crossWarn = "";
       if (isFinite(nextLmt) && nextLmt > 0) {
         if (sideUp === "BUY" && l1.ask > 0 && nextLmt >= l1.ask) {
-          crossWarn = "⚠ 新限价已触及/穿过卖一 (" + l1.ask.toFixed(2) + ")，提交后可能立即成交";
+          crossWarn = "新限价已触及/穿过卖一 (" + l1.ask.toFixed(2) + ")，提交后可能立即成交";
         } else if (sideUp === "SELL" && l1.bid > 0 && nextLmt <= l1.bid) {
-          crossWarn = "⚠ 新限价已触及/穿过买一 (" + l1.bid.toFixed(2) + ")，提交后可能立即成交";
-        } else if (l1.bid > 0 || l1.ask > 0) {
-          parts.push("L1 盘口：" + fmtPx(l1.bid) + " / " + fmtPx(l1.ask) + (l1.delayed ? "（延时）" : ""));
+          crossWarn = "新限价已触及/穿过买一 (" + l1.bid.toFixed(2) + ")，提交后可能立即成交";
+        } else if (parts.length && (l1.bid > 0 || l1.ask > 0)) {
+          parts.push("盘口 " + fmtPx(l1.bid) + " / " + fmtPx(l1.ask) + (l1.delayed ? "（延时）" : ""));
         }
       }
-      diffEl.innerHTML =
-        (errMsg ? '<div class="ot-amend-err">' + esc(errMsg) + "</div>" : "") +
-        (parts.length ? "<div>" + esc(parts.join(" · ")) + "</div>" : "") +
-        (crossWarn ? '<div class="ot-amend-cross">' + esc(crossWarn) + "</div>" : "");
+      if (!errMsg && !parts.length && !crossWarn) {
+        diffEl.innerHTML = "";
+        diffEl.hidden = true;
+      } else {
+        diffEl.hidden = false;
+        diffEl.innerHTML =
+          (errMsg ? '<div class="ot-amend-err">' + esc(errMsg) + "</div>" : "") +
+          (parts.length ? "<div>" + esc(parts.join(" · ")) + "</div>" : "") +
+          (crossWarn ? '<div class="ot-amend-cross">' + esc(crossWarn) + "</div>" : "");
+      }
       var okBtn = modalEl.querySelector('[data-ma="ok"]');
       if (okBtn && options.canAmend !== false && !modalEl._busy) {
         okBtn.disabled = !!errMsg;

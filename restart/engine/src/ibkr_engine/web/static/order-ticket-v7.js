@@ -330,13 +330,17 @@
     return "$" + s;
   }
 
+  function _closeBtnHtml(attrName, val) {
+    return '<button type="button" class="dlg-close" ' + attrName + '="' + (val || "no") + '" aria-label="关闭" title="关闭">×</button>';
+  }
+
   function buildModalWhatIfHtml(w, trialOnly) {
     var st = w && w.margin_states;
     var warns = (w && Array.isArray(w.warnings) ? w.warnings : []).filter(Boolean);
     var warnHtml = warns.length ? '<div class="otack" style="display:block;margin-top:6px">' + esc(warns.join("；")) + "</div>" : "";
     if (!w || (!w.ok && !st)) {
       var errTxt = (w && w.warnings && w.warnings.length) ? w.warnings.join("；") : ((w && (w.message || w.margin)) || "试算未获通过");
-      return '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">试算未通过</span><button type="button" class="dlg-link" data-m="whatif" title="重新试算">↻</button></div><div class="otack otack-err" style="display:block;margin-top:6px">' + esc(errTxt) + "</div>";
+      return '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">试算未通过</span><button type="button" class="ot-ghost-btn" data-m="whatif" title="重新试算">↻</button></div><div class="otack otack-err" style="display:block;margin-top:6px">' + esc(errTxt) + "</div>";
     }
     var defs = st && typeof st === "object" ? [["初始保证金", st.init_margin], ["维持保证金", st.maint_margin], ["含贷权益", st.equity_with_loan]] : [];
     var trs = defs.map(function (pair) {
@@ -351,15 +355,15 @@
       return (tblHtml || ('<div>' + esc((w && (w.margin || w.message)) || "拿不到") + "</div>")) + commRow + warnHtml;
     }
     var imChg = st && st.init_margin && st.init_margin.change ? String(st.init_margin.change).replace(/\s*USD\s*$/i, "") : ((w && w.margin) || "--");
-    var summary = "预计初始保证金变化 <b class=\"num\">" + esc(imChg) + "</b>" + (commStr ? (" · 预估佣金 <b class=\"num\">" + esc(commStr) + "</b>") : "");
-    var detHtml = tblHtml ? ("<details><summary>展开保证金明细</summary>" + tblHtml + "</details>") : "";
-    return '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">' + summary + '</span><button type="button" class="dlg-link" data-m="whatif" title="重新试算">↻</button></div>' + detHtml + warnHtml;
+    var summary = "保证金变化 <b class=\"num\">" + esc(imChg) + "</b>" + (commStr ? (" · 佣金 <b class=\"num\">" + esc(commStr) + "</b>") : "");
+    var detHtml = tblHtml ? ('<details class="ot-wi-det"><summary>明细</summary>' + tblHtml + "</details>") : "";
+    return '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">' + summary + '</span><span class="ot-wi-acts"><button type="button" class="ot-ghost-btn" data-m="whatif" title="重新试算">↻</button></span></div>' + detHtml + warnHtml;
   }
 
-  function buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge, editBtnHtml) {
+  function buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge) {
     if (trialOnly) {
       return {
-        headerHtml: '<div class="otdh"><span>保证金与佣金试算（不发单）</span><div class="dlg-hd-r"><button type="button" class="dlg-link" data-m="whatif">重算</button>' + envBadge + "</div></div>",
+        headerHtml: '<div class="otdh"><span>保证金与佣金试算（不发单）</span><div class="dlg-hd-r"><button type="button" class="dlg-link" data-m="whatif">重算</button>' + envBadge + _closeBtnHtml("data-m", "no") + "</div></div>",
         heroHtml: "",
         autoCancelHtml: "",
         okLabel: "",
@@ -376,7 +380,7 @@
       '<span class="dlg-badge ' + (isBuy ? "buy" : "sell") + '">' + esc(badgeText) + "</span>" +
       '<span class="dlg-sym">' + esc(sym) + "</span>" +
       (dispName ? '<span class="dlg-name">' + esc(dispName) + "</span>" : "") +
-      '</div><div class="dlg-hd-r">' + (editBtnHtml || "") + envBadge + "</div></div>";
+      '</div><div class="dlg-hd-r">' + envBadge + _closeBtnHtml("data-m", "no") + "</div></div>";
 
     var qtyStr = sheet.qty != null ? String(sheet.qty) : "--";
     var pxStr = String(sheet.price_zh || "--");
@@ -388,6 +392,8 @@
     } else if (sheet.outside_rth) {
       subParts.push("含盘外");
     }
+    var hasPmaOn = Array.isArray(sheet.rows) && sheet.rows.some(function (r) { return r && r[0] === "价格管理" && r[1] === "开启"; });
+    if (hasPmaOn) subParts.push("价格管理");
     var amtNum = Number(sheet.notional || 0);
     var cleanNotional = sheet.notional_zh ? _fmtUsdClean(sheet.notional_zh) : "";
     var amtStr = amtNum > 0
@@ -529,23 +535,21 @@
     var legRoleZh = o.legRole ? ({ parent: "主单", take_profit: "止盈", stop_loss: "止损", child: "子单" }[String(o.legRole)] || String(o.legRole)) : "";
     var metaLine = helpers.typeZh(otype) + (amendTifZh ? " · " + esc(amendTifZh) : "") + ((o.outsideRth || o.outside_rth) ? " · 盘外" : "") + (legRoleZh ? " · " + esc(legRoleZh) : "");
     var origPx = o.limitPrice != null && o.limitPrice !== "" && isFinite(Number(o.limitPrice)) ? Number(o.limitPrice).toFixed(2) : "--";
-    var guardHtml = isLinked
-      ? '<div class="ot-amend-guard">' + esc(o.amendQtyBlockReason || "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配") + "</div>"
-      : (filled > 0 ? '<div class="ot-amend-guard">该笔已部分成交 ' + esc(String(filled)) + "：新总数量须严格大于 " + esc(String(filled)) + "，改量将重置交易所排队优先级。</div>" : "");
     var initLmt = o.nextLimitPrice != null && o.nextLimitPrice !== "" ? o.nextLimitPrice : o.limitPrice;
     var initStop = o.nextStopPrice != null && o.nextStopPrice !== "" ? o.nextStopPrice : o.stopPrice;
-    var qtyHint = isLinked ? "关联单锁定数量" : (filled > 0 ? ("已成 " + filled + "，须 > " + filled) : "总委托数量");
+    var qtyBadge = isLinked
+      ? '<span class="ot-lock-pill" data-tip="' + esc(o.amendQtyBlockReason || "括号/OCA 关联单仅支持改价，防保护敞口错配") + '">关联单锁定</span>'
+      : (filled > 0 ? '<span class="ot-lock-pill" data-tip="新总数量须严格大于已成交数量">已成 ' + esc(String(filled)) + "</span>" : "");
     var qStep = isOpt ? 1 : 10;
     return '<div class="otdlg ' + (isBuy ? "dir-buy" : "dir-sell") + '" role="dialog" aria-modal="true">' +
-      '<div class="otdh"><div class="ot-amend-hd-l"><span>修改委托</span>' + srcTag + "</div></div>" +
+      '<div class="otdh"><div class="dlg-hd-l"><span class="dlg-badge ' + (isBuy ? "buy" : "sell") + '">' + esc(helpers.sideZh(o.side)) + '</span><span class="dlg-sym">' + esc(symText) + '</span><span class="dlg-name">修改委托</span>' + srcTag + '</div><div class="dlg-hd-r">' + _closeBtnHtml("data-ma", "no") + "</div></div>" +
       '<div class="otdb">' +
         '<div class="ot-amend-hero">' +
-          '<div class="ot-amend-hero-l"><span class="ot-ord-side ' + (isBuy ? "buy" : "sell") + '">' + esc(helpers.sideZh(o.side)) + '</span><b class="ot-amend-sym">' + esc(symText) + '</b><span class="ot-amend-meta">' + metaLine + "</span></div>" +
-          '<div class="ot-amend-hero-r num"><span class="k">原委托</span><b>' + esc(String(totalQty || "--")) + " @ " + esc(origPx) + "</b></div>" +
+          '<div class="ot-amend-hero-l"><span class="ot-amend-meta">' + metaLine + "</span></div>" +
+          '<div class="ot-amend-hero-r num"><span class="k">原</span><b>' + esc(String(totalQty || "--")) + " @ " + esc(origPx) + "</b></div>" +
         "</div>" +
-        guardHtml +
         '<div class="ot-amend-box">' +
-          '<div class="ot-amend-row"><div class="ot-amend-lbl"><label for="omAmendQty">委托数量</label><span class="sub">' + esc(qtyHint) + '</span></div>' +
+          '<div class="ot-amend-row"><div class="ot-amend-lbl"><label for="omAmendQty">委托数量</label>' + qtyBadge + '</div>' +
             '<div class="ostep ot-amend-step"><button type="button" data-amend-step="qty" data-delta="-' + qStep + '"' + qtyDis + '>−</button><input id="omAmendQty" class="num" type="number" step="1" min="' + (filled + 1) + '" value="' + esc(totalQty > 0 ? String(Math.round(totalQty)) : "") + '"' + qtyDis + '><button type="button" data-amend-step="qty" data-delta="' + qStep + '"' + qtyDis + ">+</button></div></div>" +
           (needLmt
             ? '<div class="ot-amend-row"><div class="ot-amend-lbl"><label for="omAmendLmt">委托限价</label></div>' +
@@ -557,7 +561,7 @@
             : "") +
           '<div id="omAmendOptQ" class="ot-opt-q" hidden></div>' +
         "</div>" +
-        (isBlocked ? '<div class="otack" style="display:block">' + esc(o.blockReason || "当前订单不可改单") + "</div>" : "") +
+        (isBlocked ? '<div class="otack otack-err" style="display:block">' + esc(o.blockReason || "当前订单不可改单") + "</div>" : "") +
         '<div id="omAmendErr" class="otack otack-err" style="display:none"></div>' +
       "</div>" +
       '<div class="otdf">' +

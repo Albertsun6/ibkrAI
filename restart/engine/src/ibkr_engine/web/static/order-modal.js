@@ -129,6 +129,16 @@
     return '<table class="ot-wi-tbl"><thead><tr><th>保证金项</th><th>前</th><th>变化</th><th>后</th></tr></thead><tbody>' + trs + "</tbody></table>" + comm + warnHtml;
   }
 
+  function _closeBtn(attr, val) {
+    return '<button type="button" class="dlg-close" ' + attr + '="' + (val || "no") + '" aria-label="关闭" title="关闭">×</button>';
+  }
+
+  function _ticketCardHtml(isBuy, badgeTxt, symTxt, subTxt, rightHtml, footerHtml) {
+    return '<div class="ot-ticket-card"><div class="dlg-hero num"><div class="dlg-hero-l">' +
+      '<div class="dlg-hd-l"><span class="dlg-badge ' + (isBuy ? "buy" : "sell") + '">' + esc(badgeTxt) + '</span><span class="dlg-sym">' + esc(symTxt) + "</span></div>" +
+      '<div class="dlg-hero-sub">' + esc(subTxt) + "</div></div>" + (rightHtml || "") + "</div>" + (footerHtml || "") + "</div>";
+  }
+
   function renderKvRows(rows, isBuy) {
     return (rows || []).map(function (pair) {
       var k = String(pair[0] || "");
@@ -208,39 +218,60 @@
     var isReadonlyMode = !!(options.readonly || sheet.readonly);
     var accMode = String(options.accountMode || sheet.account_mode || "paper").toLowerCase();
     var paperGuardErr = String(options.paperAccountError || "");
-    var aiBadge = aiMode ? '<div class="ot-ai-badge">' + esc(_m("modal.ai_badge", "由 AI 发起 — 请核对后确认")) + "</div>" : "";
     var roBanner = isReadonlyMode ? '<div class="ot-ro-banner">' + esc(_m("modal.readonly_banner", "只读守护状态：禁止真实下单")) + "</div>" : "";
     var guardBanner = paperGuardErr ? '<div class="otack otack-err" style="display:block">' + esc(paperGuardErr) + "</div>" : "";
     var envBadge = accMode === "live" ? "" : '<span class="otenv paper">模拟盘</span>';
     var submitBlocked = isReadonlyMode || !!paperGuardErr;
-    var uttBanner = uttText ? '<div class="ot-ai-utterance">指令原话：' + esc(uttText) + "</div>" : "";
     var trialOnly = !!options.previewMode;
     var title = trialOnly ? "保证金与佣金试算（不发单）" : (sheet.intent === "oca_tp_sl" ? "持仓止盈止损确认" : (isBuy ? "买入订单确认" : "卖出订单确认"));
-    var editBtnHtml = !trialOnly && pid && Object.keys(frozenBody).length
-      ? '<button type="button" class="dlg-link" data-m="edit">' + (aiMode ? "微调" : "修改") + "</button>"
+    var aiEditHtml = (aiMode && !trialOnly && pid && Object.keys(frozenBody).length)
+      ? '<button type="button" class="ot-ai-edit" data-m="edit">微调 ↗</button>'
+      : "";
+    var aiStripHtml = (aiMode || uttText)
+      ? '<div class="ot-ai-strip"><span class="ot-ai-strip-txt">' +
+          (uttText ? ("AI 发起 · 指令原话：" + esc(uttText)) : esc(_m("modal.ai_badge", "由 AI 发起 — 请核对后确认"))) +
+        "</span>" + aiEditHtml + "</div>"
       : "";
     var v7Hero = (root.IbkrTicketV7 && root.IbkrTicketV7.buildModalHeroHtml)
-      ? root.IbkrTicketV7.buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge, editBtnHtml)
+      ? root.IbkrTicketV7.buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge)
       : null;
     var dlgDirCls = v7Hero && v7Hero.dirCls ? (" " + v7Hero.dirCls) : "";
-    var headerHtml = v7Hero ? v7Hero.headerHtml : ('<div class="otdh"><span>' + esc(title) + '</span><div class="dlg-hd-r">' + editBtnHtml + envBadge + "</div></div>");
-    var heroHtml = v7Hero ? (v7Hero.heroHtml + v7Hero.autoCancelHtml) : "";
+    var headerHtml = v7Hero ? v7Hero.headerHtml : ('<div class="otdh"><span>' + esc(title) + '</span><div class="dlg-hd-r">' + envBadge + _closeBtn("data-m", "no") + "</div></div>");
+    var heroOnlyHtml = v7Hero ? v7Hero.heroHtml : "";
+    var autoCancelHtml = v7Hero ? v7Hero.autoCancelHtml : "";
     var canSkipTif = !!(sheet.tif_zh || String(sheet.tif || "DAY").toUpperCase() !== "GTD");
     var skipKeys = v7Hero && !trialOnly ? { "标的": 1, "方向": 1, "开平": 1, "数量": 1, "类型": 1, "价格": 1, "有效期": canSkipTif ? 1 : 0, "预估金额": 1, "预估权利金": 1, "预估佣金": 1, "提示": 1, "语音指令": uttText ? 1 : 0 } : null;
-    var filteredRows = skipKeys ? (sheet.rows || []).filter(function (pair) { return !skipKeys[String(pair[0] || "")]; }) : (sheet.rows || []);
+    var filteredRows = skipKeys
+      ? (sheet.rows || []).filter(function (pair) {
+          var k = String((pair && pair[0]) || "");
+          var v = String((pair && pair[1]) || "");
+          if (skipKeys[k]) return false;
+          if (k === "价格管理" && v === "开启") return false;
+          return true;
+        })
+      : (sheet.rows || []);
     var rowsHtml = renderKvRows(filteredRows, isBuy);
     var sheetWarns = Array.isArray(sheet.warnings) ? sheet.warnings.filter(Boolean) : [];
     var sheetWarnHtml = !trialOnly && sheetWarns.length ? '<div class="otack" style="display:block">' + esc(sheetWarns.join("；")) + "</div>" : "";
     var okText = (v7Hero && v7Hero.okLabel) || "确认提交";
     var submitBtnHtml = trialOnly ? "" : '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-m="ok"' + ((aiMode || submitBlocked) ? " disabled" : "") + ">" + (submitBlocked ? "只读/禁下单" : (aiMode ? "请核对 (1s)" : esc(okText))) + "</button>";
+    var skipInitLbl = isReadonlyMode ? "只读跳过" : "已拦截";
     var wiBoxHtml = trialOnly
-      ? '<div class="ot-wi-box" id="otWhatIfRow"><div class="ot-wi-hd"><span>IBKR 保证金与佣金试算</span><span class="num" id="otWhatIfShort">' + (submitBlocked ? "已跳过" : "试算中...") + '</span></div><div id="otWhatIfVal" class="ot-wi-body"></div></div>'
-      : '<div class="ot-wi-compact" id="otWhatIfRow"><div id="otWhatIfVal"><div class="ot-wi-compact-hd"><span>' + (submitBlocked ? "保证金试算已跳过" : "保证金试算中...") + "</span></div></div></div>";
+      ? '<div class="ot-wi-box" id="otWhatIfRow"><div class="ot-wi-hd"><span>IBKR 保证金与佣金试算</span><span class="num" id="otWhatIfShort">' + (submitBlocked ? skipInitLbl : "试算中...") + '</span></div><div id="otWhatIfVal" class="ot-wi-body"></div></div>'
+      : '<div class="ot-wi-compact" id="otWhatIfRow"><div id="otWhatIfVal"><div class="ot-wi-compact-hd"><span id="otWhatIfShort">' + (submitBlocked ? skipInitLbl : "保证金试算中...") + "</span></div></div></div>";
+    var bodyContentHtml = trialOnly
+      ? (aiStripHtml + roBanner + guardBanner + rowsHtml + wiBoxHtml)
+      : (aiStripHtml + roBanner + guardBanner +
+          '<div class="ot-ticket-card">' +
+            heroOnlyHtml +
+            (rowsHtml ? '<div class="ot-card-rows">' + rowsHtml + "</div>" : "") +
+            wiBoxHtml +
+          "</div>" +
+          autoCancelHtml + sheetWarnHtml);
     m.innerHTML =
       '<div class="otdlg ot-dlg-wide' + dlgDirCls + '" role="dialog" aria-modal="true">' +
         headerHtml +
-        '<div class="otdb">' + aiBadge + roBanner + guardBanner + uttBanner + heroHtml + rowsHtml + sheetWarnHtml +
-          wiBoxHtml +
+        '<div class="otdb">' + bodyContentHtml +
           '<div id="otAckWarn" class="otack" style="display:none"></div>' +
         "</div>" +
         '<div class="otdf"><button type="button" class="otcancel" data-m="no">' + (trialOnly ? "关闭" : "取消") + "</button>" + submitBtnHtml + "</div>" +
@@ -439,28 +470,24 @@
     clearTimers();
 
     var isBlocked = options.canCancel === false;
-    var pairs = [
-      ["标的", options.symbol || "--"],
-      ["方向 / 数量", _sideZh(options.side) + " " + String(options.qty || "--")],
-      ["订单类型", _typeZh(options.orderType || "LMT")],
-      ["价格", options.limitPrice != null && options.limitPrice !== "" ? String(options.limitPrice) : "--"],
-      ["订单号", options.orderId ? String(options.orderId) : (options.shortId || "--")],
-    ];
-    if (options.children && options.children.length) {
-      pairs.push(["关联子单", options.children.join("、") + "（主单及仍在活动子单将一并撤单）"]);
-    }
+    var isBuyC = String(options.side || "").toUpperCase() === "BUY";
+    var idTag = options.orderId ? ("#" + String(options.orderId)) : (options.shortId || "");
+    var sideQtyStr = _sideZh(options.side) + " " + String(options.qty || "--");
+    var pxStr = options.limitPrice != null && options.limitPrice !== "" ? String(options.limitPrice) : "市价";
+    var childHtml = (options.children && options.children.length)
+      ? '<div class="ot-wi-compact"><div class="ot-wi-compact-hd"><span>连带撤销关联子单 <b class="num">' + esc(options.children.join("、")) + "</b></span></div></div>"
+      : "";
     var warnHtml = isBlocked
-      ? '<div class="otack" style="display:block">' + esc(options.blockReason || "当前状态不可撤单") + "</div>"
+      ? '<div class="otack otack-err" style="display:block">' + esc(options.blockReason || "当前状态不可撤单") + "</div>"
       : "";
 
+    var cardRight = '<div class="dlg-hero-r"><div class="dlg-hero-amt">' + esc(pxStr) + '</div><div class="dlg-hero-sub">委托价</div></div>';
     m.innerHTML =
-      '<div class="otdlg" role="dialog" aria-modal="true">' +
-        '<div class="otdh">确认撤销委托</div>' +
-        '<div class="otdb">' + renderKvRows(pairs, false) + warnHtml + '<div id="omCancelErr" class="otack otack-err" style="display:none"></div></div>' +
-        '<div class="otdf">' +
-          '<button type="button" class="otcancel" data-mc="no">取消</button>' +
-          '<button type="button" class="otok tsell" data-mc="ok"' + (isBlocked ? " disabled" : "") + ">确认撤单</button>" +
-        "</div>" +
+      '<div class="otdlg dir-sell" role="dialog" aria-modal="true">' +
+        '<div class="otdh"><div class="dlg-hd-l"><span>撤销委托</span>' + (idTag ? '<span class="dlg-name num">' + esc(idTag) + "</span>" : "") + '</div><div class="dlg-hd-r">' + _closeBtn("data-mc", "no") + "</div></div>" +
+        '<div class="otdb">' + _ticketCardHtml(isBuyC, sideQtyStr, options.symbol || "--", _typeZh(options.orderType || "LMT"), cardRight, childHtml) +
+          warnHtml + '<div id="omCancelErr" class="otack otack-err" style="display:none"></div></div>' +
+        '<div class="otdf"><button type="button" class="otcancel" data-mc="no">取消</button><button type="button" class="otok tsell" data-mc="ok"' + (isBlocked ? " disabled" : "") + ">确认撤单</button></div>" +
       "</div>";
     m._busy = false;
     m.classList.add("on");
@@ -535,7 +562,7 @@
       var isBuyFb = String(options.side || "").toUpperCase() === "BUY";
       m.innerHTML =
         '<div class="otdlg ' + (isBuyFb ? "dir-buy" : "dir-sell") + '" role="dialog" aria-modal="true">' +
-          '<div class="otdh">修改委托</div>' +
+          '<div class="otdh"><span>修改委托</span>' + _closeBtn("data-ma", "no") + "</div>" +
           '<div class="otdb"><div class="ot-amend-box">' +
             '<div class="ot-amend-row"><label for="omAmendQty">委托数量</label><input id="omAmendQty" class="num" type="number" step="1" min="' + (filledQty + 1) + '" value="' + esc(origQty || "") + '"></div>' +
             (needLmt ? '<div class="ot-amend-row"><label for="omAmendLmt">委托限价</label><input id="omAmendLmt" class="num" type="number" step="0.01" min="0.01" value="' + esc(options.limitPrice != null ? options.limitPrice : "") + '"></div>' : "") +
@@ -696,10 +723,10 @@
     clearTimers();
 
     m.innerHTML =
-      '<div class="otdlg" role="dialog" aria-modal="true">' +
-        '<div class="otdh">危险操作：一键全撤</div>' +
+      '<div class="otdlg dir-warn" role="dialog" aria-modal="true">' +
+        '<div class="otdh"><span>一键全撤</span>' + _closeBtn("data-mg", "no") + "</div>" +
         '<div class="otdb">' +
-          '<div class="otack" style="display:block">确认向 IB Gateway 发送 reqGlobalCancel()，撤销账户内全部活动挂单（含 TWS / App 手工单）？</div>' +
+          '<div class="otack" style="display:block">将撤销账户内全部活动委托（含 TWS 与移动端手工挂单），此操作不可恢复。</div>' +
         "</div>" +
         '<div class="otdf">' +
           '<button type="button" class="otcancel" data-mg="no">取消</button>' +
@@ -759,30 +786,32 @@
     var myEpoch = ++modalEpoch;
     clearTimers();
     var isBuy = String(options.side || "").toUpperCase() === "BUY";
-    var pairs = [
-      ["标的", options.symbol || "--"],
-      ["方向 / 数量", _sideZh(options.side) + " " + String(options.qty || "--")],
-      ["类型 / 价格", _typeZh(options.orderType || "LMT") + " " + String(options.limitPrice || "--")],
-      ["有效期", options.tif || "DAY"],
-    ];
-    if (options.notional != null && options.notional !== "") pairs.push(["预计金额", String(options.notional)]);
-    if (options.margin) pairs.push(["保证金影响", String(options.margin)]);
+    var sideQtyStr = _sideZh(options.side) + " " + String(options.qty || "--");
+    var typePxStr = _typeZh(options.orderType || "LMT") + " " + String(options.limitPrice || "--");
+    var extraRows = [];
+    if (options.margin) extraRows.push(["保证金影响", String(options.margin)]);
     var needOver = !!options.overLimit;
     var overHtml = needOver
-      ? '<div class="otack" style="display:block">' + esc((options.limitReasons || []).join("；") || "超过账户硬限制") + " · 没有不再询问</div>"
+      ? '<div class="otack" style="display:block">' + esc((options.limitReasons || []).join("；") || "超过账户硬限制") + "</div>"
       : "";
-    var warnHtml = (options.warnings && options.warnings.length)
-      ? '<div class="otack" style="display:block">' + esc(options.warnings.join("；")) + "</div>"
+    var ruleWarns = (Array.isArray(options.warnings) ? options.warnings : []).filter(function (w) {
+      var s = String(w || "").trim();
+      return s && s.indexOf("GTC 自动撤销提醒") < 0 && s.indexOf("跳空时止损限价单") < 0;
+    });
+    var warnHtml = ruleWarns.length
+      ? '<div class="otack" style="display:block">' + esc(ruleWarns.join("；")) + "</div>"
       : "";
 
+    var ruleRight = options.notional != null && options.notional !== ""
+      ? '<div class="dlg-hero-r"><div class="dlg-hero-amt">' + esc(String(options.notional)) + '</div><div class="dlg-hero-sub">预估金额</div></div>'
+      : "";
+    var ruleFoot = extraRows.length ? '<div class="ot-card-rows">' + renderKvRows(extraRows, isBuy) + "</div>" : "";
     m.innerHTML =
-      '<div class="otdlg" role="dialog" aria-modal="true">' +
-        '<div class="otdh">' + esc(needOver ? "超过硬限制，需二次确认" : "确认策略待办下单") + "</div>" +
-        '<div class="otdb">' + renderKvRows(pairs, isBuy) + overHtml + warnHtml + '<div id="otRuleAck" class="otack" style="display:none"></div></div>' +
-        '<div class="otdf">' +
-          '<button type="button" class="otcancel" data-mr="no">取消</button>' +
-          '<button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-mr="ok">' + (needOver ? "确认已知超限风险" : "确认提交") + "</button>" +
-        "</div>" +
+      '<div class="otdlg ' + (isBuy ? "dir-buy" : "dir-sell") + '" role="dialog" aria-modal="true">' +
+        '<div class="otdh"><div class="dlg-hd-l"><span>' + esc(needOver ? "超过硬限制，需二次确认" : "确认策略待办下单") + '</span></div><div class="dlg-hd-r">' + _closeBtn("data-mr", "no") + "</div></div>" +
+        '<div class="otdb">' + _ticketCardHtml(isBuy, sideQtyStr, options.symbol || "--", typePxStr + " · " + String(options.tif || "DAY"), ruleRight, ruleFoot) +
+          overHtml + warnHtml + '<div id="otRuleAck" class="otack" style="display:none"></div></div>' +
+        '<div class="otdf"><button type="button" class="otcancel" data-mr="no">取消</button><button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-mr="ok">' + (needOver ? "确认已知超限风险" : "确认提交") + "</button></div>" +
       "</div>";
     m._busy = false;
     m.classList.add("on");
@@ -847,27 +876,23 @@
   function _spreadStatusText(sheet) {
     if (sheet.op !== "amend") return "";
     if (sheet.crosses_spread === true || sheet.spread_check_status === "checked_crossing") {
-      return '<span class="ot-apv-cross">已穿盘口（报出可能立即成交）</span>';
+      return "新限价已穿盘口，提交后可能立即成交";
     }
-    if (sheet.crosses_spread === false && sheet.spread_check_status === "checked_ok") {
-      return "未穿盘口（实时L1已检）";
-    }
-    return "无法判断（当前无实时L1盘口）";
+    return "";
   }
 
   function _renderActionDiffHtml(sheet) {
     if (sheet.op === "amend") {
       var b = sheet.before || {};
       var a = sheet.after || {};
-      var rows = '<tr><td>限价</td><td class="num">' + esc(_fmtOptPx(b.limit_price)) + '</td><td class="num"><b>' + esc(_fmtOptPx(a.limit_price)) + "</b></td></tr>";
+      var rows = [];
       if (b.stop_price != null || a.stop_price != null) {
-        rows += '<tr><td>止损触发价</td><td class="num">' + esc(_fmtOptPx(b.stop_price)) + '</td><td class="num"><b>' + esc(_fmtOptPx(a.stop_price)) + "</b></td></tr>";
+        rows.push(["止损触发价", _fmtOptPx(b.stop_price) + " → " + _fmtOptPx(a.stop_price)]);
       }
-      var spreadText = _spreadStatusText(sheet);
-      if (spreadText) {
-        rows += '<tr><td>穿盘口检查</td><td colspan="2">' + spreadText + "</td></tr>";
+      if (sheet.conditions_zh) {
+        rows.push(["保留触发条件", String(sheet.conditions_zh)]);
       }
-      return '<table class="ot-wi-tbl"><thead><tr><th>条款</th><th>原挂单</th><th>修改后</th></tr></thead><tbody>' + rows + "</tbody></table>";
+      return rows.length ? '<div class="ot-card-rows">' + renderKvRows(rows, false) + "</div>" : "";
     }
     var legs = Array.isArray(sheet.legs) ? sheet.legs : [];
     if (!legs.length) return "";
@@ -877,7 +902,7 @@
       return '<tr><td class="num">#' + esc(item.ib_order_id) + "</td><td>" + esc(item.leg_role_zh || item.leg_role || "--") +
         "</td><td>" + esc(_typeZh(item.order_type)) + '</td><td class="num">' + esc(pxStr) + "</td><td>" + esc(item.status || "--") + "</td></tr>";
     }).join("");
-    return '<table class="ot-wi-tbl"><thead><tr><th>单号</th><th>腿角色</th><th>类型</th><th>价格</th><th>状态</th></tr></thead><tbody>' + legRows + "</tbody></table>";
+    return '<div class="ot-wi-compact"><table class="ot-wi-tbl"><thead><tr><th>单号</th><th>腿角色</th><th>类型</th><th>价格</th><th>状态</th></tr></thead><tbody>' + legRows + "</tbody></table></div>";
   }
 
   function openActionPreview(opts) {
@@ -930,46 +955,40 @@
 
     var isBuy = String(sheet.side || "BUY").toUpperCase() === "BUY";
     var isCancel = sheet.op === "cancel";
-    var kv = [
-      ["操作", String(sheet.op_zh || (isCancel ? "撤单" : "改价")) + (sheet.leg_role_zh ? " · " + String(sheet.leg_role_zh) : "")],
-      ["目标单号", "#" + String(sheet.target_order_id || "--")],
-      ["标的", String(sheet.contract_label || sheet.symbol || "--")],
-      ["方向 / 数量", _sideZh(sheet.side) + " " + String(sheet.qty || "--")],
-      ["单型 / 有效期", _typeZh(sheet.order_type) + " · " + String(sheet.tif || "DAY")],
-    ];
-    if (isCancel && Array.isArray(sheet.affected_order_ids) && sheet.affected_order_ids.length > 1) {
-      kv.push(["整组单号", sheet.affected_order_ids.map(function (id) { return "#" + String(id); }).join("、")]);
-    }
-    var aiBadge = aiMode ? '<div class="ot-ai-badge">' + esc(_m("modal.ai_action_badge", "由 AI 发起 — 挂单改撤核对")) + "</div>" : "";
+    var sideQtyStr = _sideZh(sheet.side) + " " + String(sheet.qty || "--");
+    var subLine = _typeZh(sheet.order_type) + " · " + String(sheet.tif || "DAY") + (sheet.leg_role_zh ? " · " + String(sheet.leg_role_zh) : "");
+    var noteStr = String(sheet.ai_note || "").trim().slice(0, 160);
+    var aiStripText = noteStr
+      ? ("AI 说明：" + esc(noteStr))
+      : (aiMode ? esc(_m("modal.ai_action_badge", "由 AI 发起 — 挂单改撤核对")) : "");
+    var aiStripHtml = aiStripText ? '<div class="ot-ai-strip"><span class="ot-ai-strip-txt">' + aiStripText + "</span></div>" : "";
     var roBanner = (options.readonly || sheet.readonly)
       ? '<div class="ot-ro-banner">' + esc(_m("modal.readonly_action_banner", "只读守护状态：仅模拟预检，不真实改撤")) + "</div>"
       : "";
     var diffHtml = _renderActionDiffHtml(sheet);
-    var noteStr = String(sheet.ai_note || "").trim().slice(0, 160);
-    var noteHtml = noteStr
-      ? '<div class="ot-apv-note"><b>AI 说明（只读）：</b><span>' + esc(noteStr) + "</span></div>"
-      : "";
+    var rightHeroHtml = "";
+    if (!isCancel && sheet.before && sheet.after) {
+      var amendSub = sheet.spread_check_status === "unknown_non_realtime" ? "修改限价 · 无实时盘口" : "修改限价";
+      rightHeroHtml = '<div class="dlg-hero-r"><div class="dlg-hero-amt"><span class="ot-old-px">' + esc(_fmtOptPx(sheet.before.limit_price)) + "</span>" + esc(_fmtOptPx(sheet.after.limit_price)) + '</div><div class="dlg-hero-sub">' + amendSub + "</div></div>";
+    } else if (isCancel && Array.isArray(sheet.affected_order_ids) && sheet.affected_order_ids.length > 1) {
+      rightHeroHtml = '<div class="dlg-hero-r"><div class="dlg-hero-amt">' + sheet.affected_order_ids.length + ' 笔</div><div class="dlg-hero-sub">整组撤单</div></div>';
+    }
     var warns = Array.isArray(sheet.warnings) ? sheet.warnings.filter(Boolean) : [];
+    var spreadWarn = _spreadStatusText(sheet);
+    if (spreadWarn && warns.join("；").indexOf("穿盘口") < 0) warns.push(spreadWarn);
     var warnHtml = '<div id="otApvAck" class="otack"' + (warns.length ? ' style="display:block"' : ' style="display:none"') + ">" +
       esc(warns.join("；")) + "</div>";
     var btnText = String(sheet.button_label || (isCancel ? "确认撤单" : "确认改价"));
     var okCls = isCancel ? "tsell" : (isBuy ? "tbuy" : "tsell");
+    var dlgDir = isCancel ? "dir-sell" : (isBuy ? "dir-buy" : "dir-sell");
 
     m.innerHTML =
-      '<div class="otdlg ot-dlg-wide" role="dialog" aria-modal="true">' +
-        '<div class="otdh">' + esc(sheet.title || "既有挂单改撤核对") + "</div>" +
-        '<div class="otdb">' +
-          aiBadge +
-          roBanner +
-          renderKvRows(kv, isBuy) +
-          diffHtml +
-          noteHtml +
-          warnHtml +
-        "</div>" +
-        '<div class="otdf">' +
-          '<button type="button" class="otcancel" data-apv="no">取消</button>' +
-          '<button type="button" class="otok ' + okCls + '" data-apv="ok" disabled>请核对 (1s)</button>' +
-        "</div>" +
+      '<div class="otdlg ot-dlg-wide ' + dlgDir + '" role="dialog" aria-modal="true">' +
+        '<div class="otdh"><div class="dlg-hd-l"><span>' + esc(sheet.title || "既有挂单改撤核对") + '</span><span class="dlg-name num">#' + esc(String(sheet.target_order_id || "--")) + '</span></div><div class="dlg-hd-r">' + _closeBtn("data-apv", "close") + "</div></div>" +
+        '<div class="otdb">' + aiStripHtml + roBanner +
+          _ticketCardHtml(isBuy, sideQtyStr, String(sheet.contract_label || sheet.symbol || "--"), subLine, rightHeroHtml, diffHtml) +
+          warnHtml + "</div>" +
+        '<div class="otdf"><button type="button" class="otcancel" data-apv="no">取消</button><button type="button" class="otok ' + okCls + '" data-apv="ok" disabled>请核对 (1s)</button></div>' +
       "</div>";
 
     m._busy = false;
@@ -1000,7 +1019,7 @@
     };
     m.onclick = function (e) {
       var b = e.target && e.target.closest ? e.target.closest("[data-apv]") : null;
-      if (e.target === m || (b && b.getAttribute("data-apv") === "no")) {
+      if (e.target === m || (b && (b.getAttribute("data-apv") === "no" || b.getAttribute("data-apv") === "close"))) {
         close({ dismissPreview: !m._commitStarted });
         return;
       }

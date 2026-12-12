@@ -446,3 +446,58 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
         "ruleZh": True,
         "actZh": True,
     }
+
+
+def test_topbar_five_session_pill_clean_buttons_and_enlarged_quote(tmp_path):
+    """顶栏 5 态美股时段胶囊（盘中/盘前/盘后/夜盘/停盘）、隐藏无用刷新/免密退出、图表右上角放大。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not found")
+    web = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web"
+    dash_html = (web / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    fill_html = (web / "templates" / "fill_notices.html").read_text(encoding="utf-8")
+    desk_css = (web / "static" / "desk.css").read_text(encoding="utf-8")
+    picks_js = str(web / "static" / "desk-picks-data.js")
+
+    assert 'id="btn-refresh"' in dash_html and 'aria-label="刷新" hidden>' in dash_html
+    assert 'id="logout-btn"{% if not status or status.panel_access_zh in' in fill_html
+    assert "font-size: 40px;" in desk_css
+    assert ".dh-top .c { order: 1; font-size: var(--fs-lg);" in desk_css
+    assert ".dh-top .n { order: 2; font-size: 18px;" in desk_css
+
+    js = f"""
+const fs = require("fs");
+const vm = require("vm");
+const ctx = {{ window: {{}}, document: {{}}, Intl, Date, Number, String, Array, Object, Math }};
+ctx.window = ctx;
+vm.runInNewContext(fs.readFileSync({json.dumps(picks_js)}, "utf8"), ctx);
+const fn = ctx.DeskPicksData.resolveUsSession;
+const mkScope = (k, l, c) => ({{ getAttribute: (a) => a === "data-sess-kind" ? k : (a === "data-sess-label" ? l : (a === "data-sess-closed" ? (c ? "1" : "0") : "")) }});
+const out = {{
+  rth: fn(new Date("2026-06-10T14:30:00Z"), mkScope("", "", false)).text,
+  pre: fn(new Date("2026-06-10T11:15:00Z"), mkScope("", "", false)).text,
+  post: fn(new Date("2026-06-10T21:30:00Z"), mkScope("", "", false)).text,
+  night: fn(new Date("2026-06-11T02:30:00Z"), mkScope("", "", false)).text,
+  pause: fn(new Date("2026-06-11T00:30:00Z"), mkScope("", "", false)).text,
+  weekend: fn(new Date("2026-06-13T16:00:00Z"), mkScope("", "", false)).text,
+  holiday: fn(new Date("2026-06-10T14:30:00Z"), mkScope("holiday", "休市·假日", true)).text,
+  earlyRth: fn(new Date("2026-06-10T16:59:00Z"), mkScope("rth", "盘中", false)).text,
+  earlyClosed: fn(new Date("2026-06-10T17:00:00Z"), mkScope("early_close", "早收盘", true)).text,
+}};
+process.stdout.write(JSON.stringify(out));
+"""
+    script = tmp_path / "session_pill_test.js"
+    script.write_text(js, encoding="utf-8")
+    proc = subprocess.run([node, str(script)], capture_output=True, text=True, timeout=15, check=False)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert json.loads(proc.stdout) == {
+        "rth": "盘中",
+        "pre": "盘前",
+        "post": "盘后",
+        "night": "夜盘",
+        "pause": "停盘",
+        "weekend": "停盘",
+        "holiday": "停盘",
+        "earlyRth": "盘中",
+        "earlyClosed": "停盘",
+    }

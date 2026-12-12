@@ -630,7 +630,7 @@ def test_option_tick_stplmt_crossing_upgrade_and_outbound_parity(engine, fake, m
     assert pv_opt["ok"] is True
     assert pv_opt["sheet"]["after"]["limit_price"] == 1.00
     assert pv_opt["sheet"]["crosses_spread"] is None
-    assert "无法判断" in "".join(pv_opt["sheet"]["warnings"])
+    assert pv_opt["sheet"]["spread_check_status"] == "unknown_non_realtime" and not any("无法判断" in w for w in pv_opt["sheet"]["warnings"])
     tnow[0] += 1.5
     c_opt = engine.commit_order_action_preview(pv_opt["preview_id"], actor="panel", confirmed=True)
     assert c_opt["ok"] is True

@@ -77,7 +77,7 @@ def test_stk_short_bracket_preview_submit_and_guards(engine, fake):
     assert prep.legs[0]["side"] == "SELL"
     assert prep.legs[1]["role"] == "take_profit" and prep.legs[1]["side"] == "BUY" and prep.legs[1]["limit_price"] == 90.0
     assert prep.legs[2]["role"] == "stop" and prep.legs[2]["side"] == "BUY" and prep.legs[2]["stop_price"] == 105.0
-    assert any("SSR" in w or "可借券" in w for w in prep.sheet["warnings"])
+    assert prep.sheet["warnings"] == []
 
     # 2) 仅勾止盈未设止损 -> 追加裸空风险提示
     prep_tp, err_tp = prepare_ticket(
@@ -559,7 +559,7 @@ assert.strictEqual(capturedAmendOpts.canAmendQty, false);
 assert.strictEqual(capturedAmendOpts.legRole, "take_profit");
 assert.strictEqual(capturedAmendOpts.parentId, 42);
 const enrichedHtml = V7.buildAmendModalHtml(capturedAmendOpts, { sideZh: () => "卖出", typeZh: () => "限价" });
-assert.ok(enrichedHtml.includes('id="omAmendQty"') && enrichedHtml.includes(" disabled") && enrichedHtml.includes("关联单锁定数量") && enrichedHtml.includes("ot-amend-guard") && enrichedHtml.includes("止盈") && !enrichedHtml.includes("take_profit"), enrichedHtml);
+assert.ok(enrichedHtml.includes('id="omAmendQty"') && enrichedHtml.includes(" disabled") && enrichedHtml.includes("关联单锁定") && !enrichedHtml.includes("ot-amend-guard") && enrichedHtml.includes("dlg-close") && enrichedHtml.includes("止盈") && !enrichedHtml.includes("take_profit"), enrichedHtml);
 """
     proc = subprocess.run([node, "-e", script, json.dumps(payload), str(STATIC)], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr or proc.stdout

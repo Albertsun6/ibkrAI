@@ -154,7 +154,7 @@ def test_single_tp_and_single_sl_brackets_stk_and_opt(engine, fake, clock):
         },
     )
     assert sl_res["placed"] is True, sl_res
-    assert "止损限价单可能不成交" in json.dumps(sl_res["sheet"], ensure_ascii=False)
+    assert "止损限价单可能不成交" not in json.dumps(sl_res["sheet"], ensure_ascii=False)
     live_sl = [p for p in gw.placed if not getattr(p["order"], "whatIf", False)]
     assert len(live_sl) == 2
     assert [bool(p["order"].transmit) for p in live_sl] == [False, True]

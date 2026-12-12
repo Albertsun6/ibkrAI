@@ -1727,6 +1727,9 @@
     if (et) et.textContent = session.et ? "美东 " + session.et : "";
     var hk = root.document.getElementById("clock-hk");
     if (hk) hk.textContent = session.hkt ? "香港 " + session.hkt : "";
+    if (root.DeskPicksData && typeof root.DeskPicksData.syncSessionPill === "function") {
+      root.DeskPicksData.syncSessionPill(session);
+    }
   }
 
   function applyPositions(snap) {
