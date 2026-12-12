@@ -1,0 +1,135 @@
+"""Gemini 多轮会话历史清洗、成对工具滑窗与内存载荷压缩。"""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def _strip_thoughts_from_contents(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """跨模型切换或降级时剥离旧模型的 thought / thoughtSignature，避免上游 HTTP 400。"""
+    cleaned: list[dict[str, Any]] = []
+    for msg in contents:
+        if not isinstance(msg, dict):
+            continue
+        role = str(msg.get("role") or "user")
+        parts_out: list[dict[str, Any]] = []
+        for p in (msg.get("parts") or []):
+            if not isinstance(p, dict):
+                continue
+            if p.get("thought"):
+                continue
+            p_copy = {k: v for k, v in p.items() if k not in {"thought", "thoughtSignature"}}
+            if p_copy.get("text") == "" and len(p_copy) == 1:
+                continue
+            if p_copy:
+                parts_out.append(p_copy)
+        if parts_out:
+            cleaned.append({"role": role, "parts": parts_out})
+    return cleaned
+
+
+def _msg_has_fn_call(msg: Any) -> bool:
+    if not isinstance(msg, dict):
+        return False
+    return any(isinstance(p, dict) and isinstance(p.get("functionCall"), dict) for p in (msg.get("parts") or []))
+
+
+def _msg_has_fn_resp(msg: Any) -> bool:
+    if not isinstance(msg, dict):
+        return False
+    return any(isinstance(p, dict) and isinstance(p.get("functionResponse"), dict) for p in (msg.get("parts") or []))
+
+
+def _sanitize_gemini_contents(
+    contents: list[dict[str, Any]],
+    *,
+    max_messages: int = 24,
+    allow_trailing_fn_resp: bool = False,
+) -> list[dict[str, Any]]:
+    """保证发往 Gemini 的 contents 满足成对工具调用与角色轮次不变量，绝不因滑窗截断产出孤儿 functionResponse。"""
+    if not isinstance(contents, list) or not contents:
+        return []
+    raw_slice = list(contents[-max_messages:]) if (max_messages > 0 and len(contents) > max_messages) else list(contents)
+
+    start_idx = 0
+    while start_idx < len(raw_slice):
+        m = raw_slice[start_idx]
+        if isinstance(m, dict) and str(m.get("role") or "") == "user" and not _msg_has_fn_resp(m) and (m.get("parts") or []):
+            break
+        start_idx += 1
+    aligned = raw_slice[start_idx:]
+
+    out: list[dict[str, Any]] = []
+    for msg in aligned:
+        if not isinstance(msg, dict):
+            continue
+        parts = msg.get("parts") or []
+        if not isinstance(parts, list) or not parts:
+            continue
+        role = str(msg.get("role") or "user")
+        has_resp = _msg_has_fn_resp(msg)
+
+        if has_resp:
+            if role == "user" and out and out[-1].get("role") == "model" and _msg_has_fn_call(out[-1]):
+                out.append(msg)
+            continue
+
+        if out and out[-1].get("role") == "model" and _msg_has_fn_call(out[-1]):
+            out.pop()
+
+        if out and out[-1].get("role") == role and role == "user" and not _msg_has_fn_resp(out[-1]):
+            out[-1] = msg
+            continue
+
+        out.append(msg)
+
+    while out:
+        tail = out[-1]
+        if tail.get("role") == "model" and _msg_has_fn_call(tail):
+            out.pop()
+            continue
+        if not allow_trailing_fn_resp and tail.get("role") == "user" and _msg_has_fn_resp(tail):
+            out.pop()
+            continue
+        break
+
+    return out
+
+
+def _compact_thread_for_ram(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """内存缓存中剥离多 MB 音频/图片 inlineData 载荷，防止进程内存膨胀。"""
+    sanitized = _sanitize_gemini_contents(contents, max_messages=24, allow_trailing_fn_resp=False)
+    compacted: list[dict[str, Any]] = []
+    for msg in sanitized:
+        if not isinstance(msg, dict):
+            continue
+        new_parts: list[dict[str, Any]] = []
+        for p in (msg.get("parts") or []):
+            if isinstance(p, dict) and "inlineData" in p:
+                mime = str((p.get("inlineData") or {}).get("mimeType") or "")
+                tag = "[已附原生音频]" if mime.startswith("audio/") else "[已附截图]"
+                new_parts.append({"text": tag})
+            else:
+                new_parts.append(p)
+        if new_parts:
+            compacted.append({"role": msg.get("role", "user"), "parts": new_parts})
+    return _sanitize_gemini_contents(compacted, max_messages=24, allow_trailing_fn_resp=False)
+
+
+def _load_sqlite_text_history(tid: str, engine: Any, limit: int = 12) -> list[dict[str, Any]]:
+    store = getattr(engine, "store", None)
+    getter = getattr(store, "get_ai_session_messages", None)
+    if callable(getter):
+        try:
+            rows = getter(tid, limit=limit)
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                role = "model" if r.get("role") == "assistant" else "user"
+                txt = str(r.get("content") or "").strip()
+                if txt:
+                    out.append({"role": role, "parts": [{"text": txt}]})
+            if out:
+                return _sanitize_gemini_contents(out, max_messages=limit, allow_trailing_fn_resp=False)
+        except Exception:
+            pass
+    return []

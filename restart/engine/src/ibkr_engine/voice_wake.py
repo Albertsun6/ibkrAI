@@ -16,7 +16,7 @@ import secrets
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 import httpx
@@ -30,8 +30,8 @@ from ibkr_engine.web.auth import is_loopback_client, socket_peer_host, tailscale
 
 log = logging.getLogger("ibkr_voice_wake")
 
-DEFAULT_WAKE_KEYWORD = "小金小金"
-DEFAULT_WAKE_PINYIN = "x iǎo j īn x iǎo j īn"
+DEFAULT_WAKE_KEYWORD = "旺财旺财"
+DEFAULT_WAKE_PINYIN = "w àng c ái w àng c ái"
 DEFAULT_WAKE_MODE = "smart"
 DEFAULT_WAKE_SENSITIVITY = "mid"
 DEFAULT_FOLLOWUP_SEC = 8
@@ -145,7 +145,7 @@ def strip_leading_wake_phrase(text: str, keyword: str = DEFAULT_WAKE_KEYWORD) ->
     kw = str(keyword or "").strip()
     if not raw or not kw:
         return raw
-    # 兼容 ASR 在叠词/多字唤醒词中间插入逗号或空格，如「小金，小金，打开 Space X。」
+    # 兼容 ASR 在叠词/多字唤醒词中间插入逗号或空格，如「旺财，旺财，打开 Space X。」
     pat = r"^\s*" + _WAKE_SEP_PATTERN.join(re.escape(ch) for ch in kw) + _WAKE_SEP_PATTERN
     m = re.match(pat, raw)
     if not m:
@@ -350,7 +350,7 @@ class WakeTicketBroker:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._tickets: dict[str, dict[str, Any]] = {}
-        self._sessions: dict[str, str] = {}
+        self._sessions: dict[str, dict[str, Any]] = {}
 
     def _gc_locked(self, now: float) -> None:
         dead = [tk for tk, rec in self._tickets.items() if now > float(rec.get("expires_at") or 0.0)]
@@ -412,11 +412,60 @@ class WakeTicketBroker:
                 return True, ""
             if len(self._sessions) >= max_global:
                 return False, f"本机语音唤醒连接数已达上限（最多 {max_global} 路）"
-            actor_cnt = sum(1 for v in self._sessions.values() if v == who)
+            actor_cnt = sum(1 for rec in self._sessions.values() if rec.get("actor") == who)
             if actor_cnt >= max_per_actor:
-                return False, "仅保留当前标签页的唤醒监听（已达并发上限）"
-            self._sessions[sid] = who
+                return False, "其他页面的唤醒通道正忙，请稍后重试"
+            self._sessions[sid] = {"actor": who, "preempt": None, "done": None}
             return True, ""
+
+    def acquire_wake_session_with_preempt(
+        self,
+        session_id: str,
+        *,
+        actor: str,
+        preempt_cb: Callable[[], Any] | None = None,
+        done_event: asyncio.Event | None = None,
+        allow_preempt: bool = True,
+        max_per_actor: int = MAX_WAKE_WS_PER_ACTOR,
+        max_global: int = MAX_WAKE_WS_GLOBAL,
+    ) -> tuple[bool, str, list[tuple[Callable[[], Any], asyncio.Event | None]]]:
+        """登记新唤醒会话；allow_preempt=True 时原子弹出最早可抢占旧会话，allow_preempt=False（自动待命）时不打断旧页。"""
+        sid = str(session_id or "").strip()
+        who = str(actor or "panel").strip() or "panel"
+        if not sid:
+            return False, "缺少唤醒会话编号", []
+        with self._lock:
+            if sid in self._sessions:
+                self._sessions[sid] = {"actor": who, "preempt": preempt_cb, "done": done_event}
+                return True, "", []
+
+            actor_sids = [k for k, rec in self._sessions.items() if rec.get("actor") == who]
+            evictable_actor_sids = (
+                [k for k in actor_sids if callable(self._sessions[k].get("preempt"))]
+                if allow_preempt
+                else []
+            )
+            need_actor = max(0, len(actor_sids) - max_per_actor + 1)
+            if need_actor > len(evictable_actor_sids):
+                return False, "其他页面的唤醒通道正忙，请稍后重试", []
+
+            evict_sids = list(evictable_actor_sids[:need_actor])
+            remaining_global = len(self._sessions) - len(evict_sids)
+            if remaining_global >= max_global:
+                need_more = remaining_global - max_global + 1
+                extra_actor = evictable_actor_sids[need_actor:]
+                if need_more > len(extra_actor):
+                    return False, f"本机语音唤醒连接数已达上限（最多 {max_global} 路）", []
+                evict_sids.extend(extra_actor[:need_more])
+
+            evicted: list[tuple[Callable[[], Any], asyncio.Event | None]] = []
+            for old_sid in evict_sids:
+                rec = self._sessions.pop(old_sid, None)
+                if rec and callable(rec.get("preempt")):
+                    evicted.append((rec["preempt"], rec.get("done")))
+
+            self._sessions[sid] = {"actor": who, "preempt": preempt_cb, "done": done_event}
+            return True, "", evicted
 
     def release_wake_session(self, session_id: str) -> None:
         sid = str(session_id or "").strip()
@@ -438,8 +487,10 @@ async def run_wake_ws_proxy(
     engine: Any,
     wake_broker: WakeTicketBroker,
     session_id: str,
+    preempt_event: asyncio.Event | None = None,
 ) -> None:
     """将已通过五道鉴权的浏览器唤醒 WS 流安全桥接至本机回环 18081 KWS 端点。"""
+    preempted = False
     try:
         stt_cfg = local_stt_config()
         base = stt_cfg["base_url"]
@@ -451,6 +502,15 @@ async def run_wake_ws_proxy(
         if not api_key:
             await websocket.send_json({"type": "error", "message": "缺少本机 local_ai.key，拒绝启动唤醒引擎"})
             await websocket.close(code=4403)
+            return
+
+        if preempt_event is not None and preempt_event.is_set():
+            preempted = True
+            try:
+                await websocket.send_json({"type": "preempted", "code": 4409, "message": "已由新打开的页面接管语音唤醒"})
+                await websocket.close(code=4409)
+            except Exception:
+                pass
             return
 
         upstream_url = _http_to_ws_url(base)
@@ -555,16 +615,30 @@ async def run_wake_ws_proxy(
 
                 t_in = asyncio.create_task(_browser_to_upstream())
                 t_out = asyncio.create_task(_upstream_to_browser())
-                done, pending = await asyncio.wait([t_in, t_out], return_when=asyncio.FIRST_COMPLETED)
+                tasks: list[asyncio.Task[Any]] = [t_in, t_out]
+                t_pre: asyncio.Task[Any] | None = None
+                if preempt_event is not None:
+                    t_pre = asyncio.create_task(preempt_event.wait())
+                    tasks.append(t_pre)
+                done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                 closing.set()
                 for t in pending:
                     t.cancel()
                 if pending:
                     await asyncio.gather(*pending, return_exceptions=True)
-                for t in done:
-                    exc = t.exception()
-                    if exc is not None:
-                        raise exc
+                if t_pre is not None and (t_pre in done or preempt_event.is_set()):
+                    preempted = True
+                else:
+                    for t in done:
+                        exc = t.exception()
+                        if exc is not None:
+                            raise exc
+            if preempted:
+                try:
+                    await _ws_send_json({"type": "preempted", "code": 4409, "message": "已由新打开的页面接管语音唤醒"})
+                    await websocket.close(code=4409)
+                except Exception:
+                    pass
         except WebSocketDisconnect:
             pass
         except Exception as exc:
@@ -575,7 +649,8 @@ async def run_wake_ws_proxy(
                 pass
     finally:
         wake_broker.release_wake_session(session_id)
-        try:
-            await websocket.close()
-        except Exception:
-            pass
+        if not preempted:
+            try:
+                await websocket.close()
+            except Exception:
+                pass

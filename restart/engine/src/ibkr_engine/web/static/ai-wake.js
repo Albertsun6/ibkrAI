@@ -1,4 +1,4 @@
-/* 合天 AI 入口本地常驻语音唤醒控制器（默认「小金小金」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频）。 */
+/* 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频）。 */
 (function (root) {
   "use strict";
 
@@ -18,14 +18,16 @@
 
   var TRADE_FOLLOWUP_RE = /(?:买|卖|做多|做空|开仓|建仓|平仓|清仓|全平|加仓|减仓|下单|发单|报单|撤单|撤销|撤掉|全撤|取消(?:挂单|委托|订单|第)?|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+(?:\.\d+)?\s*(?:股|张|手)|buy|sell|cancel|amend|mkt|lmt|oca)/i;
   var STOP_PHRASE_RE = /^(?:退下|没事了|不用了|算了|闭嘴|结束对话|结束唤醒)[吧啊呀嘛呢\s,，。.!！?？~～]*$/;
+  var OPEN_LIVE_NEG_RE = /(?:不要|不用|别|勿|没|关|退|停|挂|结束)/;
+  var OPEN_LIVE_PHRASE_RE = /^(?:请|帮我|给我|我要|想)?\s*(?:打开|开启|启动|进入|唤醒|切到|切换(?:到|至|成)?|连上|连接)?\s*(?:gemini\s*)?(?:实时(?:语音)?(?:对话|通话|聊天)|实时语音|语音通话|live\s*(?:对话|通话|模式)?)[吧啊呀嘛呢哈咯\s,，。.!！?？~～]*$/i;
 
   var tabId = "tab_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now();
   var state = "off"; // off | starting | standby | paused | awake | listening | transcribing | dispatching | followup | live_handoff
   var sessionGen = 0;
   var turnGen = 0;
   var config = {
-    keyword: "小金小金",
-    pinyin: "x iǎo j īn x iǎo j īn",
+    keyword: "旺财旺财",
+    pinyin: "w àng c ái w àng c ái",
     mode: "smart",
     sensitivity: "mid",
     reply_enabled: true,
@@ -42,6 +44,8 @@
   var escPushed = false;
   var peerPreempted = false;
   var resumeAfterLive = false;
+  var restorePetAfterLive = false;
+  var customPetWelcome = "";
   var petMode = false;
   var petAutoMinimizeNext = false;
   var petDormantReady = false;
@@ -59,6 +63,8 @@
   var petPos = null;
   var petDragState = null;
   var petDragMoved = false;
+  var stickyBarMsg = "";
+  var stickyBarKind = "";
 
   var ws = null;
   var audioCtx = null;
@@ -214,6 +220,12 @@
     return !!clean && STOP_PHRASE_RE.test(clean);
   }
 
+  function isOpenLivePhrase(text) {
+    var clean = String(text || "").trim();
+    if (!clean || clean.length > 24 || OPEN_LIVE_NEG_RE.test(clean)) return false;
+    return OPEN_LIVE_PHRASE_RE.test(clean);
+  }
+
   function buildWavBlob(int16Arrays) {
     var totalSamples = 0;
     for (var i = 0; i < int16Arrays.length; i++) {
@@ -281,7 +293,7 @@
           '<span class="ai-wake-label" id="ai-wake-label">唤醒</span>' +
         "</button>" +
         '<span class="ai-wake-sep" aria-hidden="true"></span>' +
-        '<button type="button" class="ai-wake-mbtn" id="ai-wake-pet-min" title="收起面板，缩为右下角小金悬浮小宠物" hidden>' +
+        '<button type="button" class="ai-wake-mbtn" id="ai-wake-pet-min" title="收起面板，缩为右下角旺财悬浮小宠物" hidden>' +
           '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7c.3-2.4 1.4-3.4 3-3.4s2.7 1 3 3.4"/><path d="M2 7.2c2.2.8 4.1 1 6 1s3.8-.2 6-1c-.9 2.9-2.2 5.3-4 5.8H6c-1.8-.5-3.1-2.9-4-5.8z"/></svg>' +
         "</button>" +
         '<button type="button" class="ai-wake-mbtn" id="ai-wake-menu-btn" title="配置唤醒词、模式与灵敏度">' +
@@ -307,7 +319,7 @@
             '<span class="ai-wake-pinyin" id="ai-wake-pinyin"></span>' +
           "</div>" +
           '<div class="ai-wake-wrow">' +
-            '<input id="ai-wake-word" type="text" maxlength="8" autocomplete="off" spellcheck="false" placeholder="小金小金" />' +
+            '<input id="ai-wake-word" type="text" maxlength="8" autocomplete="off" spellcheck="false" placeholder="旺财旺财" />' +
             '<button type="button" class="ai-wake-save" id="ai-wake-save">保存</button>' +
           "</div>" +
           '<div class="ai-wake-err" id="ai-wake-err" hidden></div>' +
@@ -333,7 +345,7 @@
         '<label class="ai-wake-chk" title="指令完成后保留免唤醒连续追问窗（仅只读/导航）">' +
           '<span>连续追问</span><input id="ai-wake-followup" type="checkbox" checked />' +
         "</label>" +
-        '<label class="ai-wake-chk" title="打开页面时自动开启小金并在右下角待命">' +
+        '<label class="ai-wake-chk" title="打开页面时自动开启旺财并在右下角待命">' +
           '<span>打开默认待命</span><input id="ai-wake-autostart" type="checkbox" checked />' +
         "</label>" +
         '<div class="ai-wake-foot">' +
@@ -368,7 +380,7 @@
           '<span class="ai-wake-pet-cd" id="ai-wake-pet-cd" hidden>8s</span>' +
         "</div>" +
         '<div class="ai-wake-pet-wrap">' +
-          '<button type="button" class="ai-wake-pet-orb" id="ai-wake-pet-orb" title="小金语音助手（点击展开副驾，按住拖动位置）" aria-label="小金悬浮语音助手">' +
+          '<button type="button" class="ai-wake-pet-orb" id="ai-wake-pet-orb" title="旺财语音助手（点击展开副驾，按住拖动位置）" aria-label="旺财悬浮语音助手">' +
             '<span class="ai-wake-pet-ring" aria-hidden="true"></span>' +
             '<svg class="ai-wake-pet-svg" viewBox="0 0 56 56" fill="none" aria-hidden="true">' +
               "<defs>" +
@@ -424,7 +436,7 @@
               "</g>" +
             "</svg>" +
           "</button>" +
-          '<button type="button" class="ai-wake-pet-off" id="ai-wake-pet-off" title="关闭小金语音唤醒" aria-label="关闭小金语音唤醒">×</button>' +
+          '<button type="button" class="ai-wake-pet-off" id="ai-wake-pet-off" title="关闭旺财语音唤醒" aria-label="关闭旺财语音唤醒">×</button>' +
         "</div>";
       petHost.appendChild(pet);
     }
@@ -502,7 +514,7 @@
     }
     var orbEl = $("ai-wake-pet-orb");
     if (orbEl && orbEl.setAttribute) {
-      orbEl.setAttribute("title", dormant ? "小金语音助手（点击开启语音待命，按住拖动位置）" : "小金语音助手（点击展开副驾，按住拖动位置）");
+      orbEl.setAttribute("title", dormant ? "旺财语音助手（点击开启语音待命，按住拖动位置）" : "旺财语音助手（点击展开副驾，按住拖动位置）");
     }
     var bub = $("ai-wake-pet-bub");
     var txtEl = $("ai-wake-pet-txt");
@@ -576,7 +588,12 @@
     if (petMode) exitPetMode(false);
   }
 
-  function renderUi(barMsg) {
+  function clearBarNotice() {
+    stickyBarMsg = "";
+    stickyBarKind = "";
+  }
+
+  function renderUi(barMsg, barKind) {
     var pill = $("ai-wake-pill");
     var lbl = $("ai-wake-label");
     var bar = $("ai-wake-bar");
@@ -614,14 +631,24 @@
     if (shell && shell.classList) shell.classList.toggle("is-wake-recording", isRecUi);
     if (wave) wave.hidden = !isRecUi;
 
+    if (typeof barMsg === "string" && barMsg) {
+      stickyBarMsg = String(barMsg);
+      stickyBarKind = barKind || (state === "off" ? "err" : "");
+    }
+    var effMsg = barMsg || (state === "off" ? stickyBarMsg : "");
+    var effKind = barKind || (state === "off" ? stickyBarKind : "");
+
     if (bar) {
       bar.classList.remove("is-paused", "is-error");
       var showBar = false;
-      var txt = barMsg || "";
+      var txt = effMsg || "";
       var actLabel = "结束";
       var showCd = false;
-      if (barMsg) {
+      if (effMsg) {
         showBar = true;
+        if (effKind === "err") bar.classList.add("is-error");
+        else if (effKind === "warn") bar.classList.add("is-paused");
+        if (state === "off") actLabel = "关闭";
       } else if (state === "awake") {
         showBar = true;
         txt = "已唤醒「" + config.keyword + "」...";
@@ -835,7 +862,7 @@
       if (!audioCtx || audioCtx.state !== "running") return;
       unbindAudioUnlock();
       if (petMode && state === "standby") {
-        showPetBubble("小金待命中 · 喊「" + config.keyword + "」", 2200, false);
+        showPetBubble("旺财待命中 · 喊「" + config.keyword + "」", 2200, false);
       }
     };
     audioUnlockHandler = function () {
@@ -1112,6 +1139,15 @@
             resumeStandby();
             return;
           }
+          if (isOpenLivePhrase(cleanText)) {
+            if (wasFollowup) {
+              renderUi("开启实时对话请重新喊「" + config.keyword + "」");
+              noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 2000);
+              return;
+            }
+            handoffToGeminiLive();
+            return;
+          }
           if (wasFollowup && isTradeUtteranceBlockedInFollowup(cleanText)) {
             renderUi("涉及下单或改撤，请重新喊「" + config.keyword + "」确认");
             noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 2000);
@@ -1180,6 +1216,73 @@
     return doUpload(false);
   }
 
+  function handoffToGeminiLive() {
+    if (!root.DeskAI || typeof root.DeskAI.startGeminiLive !== "function") return false;
+    if (typeof root.DeskAI.isLiveOn === "function" && root.DeskAI.isLiveOn()) return true;
+    restorePetAfterLive = state === "off" ? true : !!petMode;
+    sessionGen += 1;
+    turnGen += 1;
+    ownTurnSpeaking = false;
+    clearTimers();
+    abortInFlight();
+    releaseAudioAndWs();
+    resumeAfterLive = true;
+    if (petMode) exitPetMode(true);
+    else if (typeof root.DeskAI.setPetCollapsed === "function") root.DeskAI.setPetCollapsed(false, false);
+    state = "live_handoff";
+    renderUi();
+    root.DeskAI.startGeminiLive();
+    var liveStartedSeen = false;
+    var startAt = Date.now();
+    if (liveWatchTimer) clearInterval(liveWatchTimer);
+    liveWatchTimer = setInterval(function () {
+      var on = !!(root.DeskAI && root.DeskAI.isLiveOn && root.DeskAI.isLiveOn());
+      if (on) liveStartedSeen = true;
+      if ((!on && liveStartedSeen) || (!on && Date.now() - startAt > 3000)) {
+        clearInterval(liveWatchTimer);
+        liveWatchTimer = null;
+        resumeFromLive({ switchToWake: false });
+      }
+    }, 300);
+    return true;
+  }
+
+  function resumeFromLive(opts) {
+    var forceWakePet = !!(opts && opts.switchToWake);
+    if (liveWatchTimer) {
+      clearInterval(liveWatchTimer);
+      liveWatchTimer = null;
+    }
+    if (forceWakePet) {
+      resumeAfterLive = false;
+      playChime("stop");
+      if (state === "paused") {
+        syncAvoidance();
+        enterPetMode("已挂断实时对话 · 旺财待命中", 2800);
+        return true;
+      }
+      if (state === "live_handoff" || state === "off") {
+        if (!isLoopbackOrigin()) return false;
+        state = "off";
+        petAutoMinimizeNext = true;
+        customPetWelcome = "已挂断实时对话 · 旺财待命中";
+        start();
+        return true;
+      }
+      if (!petMode) enterPetMode("已挂断实时对话 · 旺财待命中", 2800);
+      return true;
+    }
+    if (resumeAfterLive && state === "live_handoff") {
+      resumeAfterLive = false;
+      state = "off";
+      petAutoMinimizeNext = !!restorePetAfterLive;
+      customPetWelcome = restorePetAfterLive ? "已挂断实时对话 · 旺财待命中" : "";
+      start();
+      return true;
+    }
+    return false;
+  }
+
   function handleWakeHit(ev) {
     if (state !== "standby" || isAvoidanceActive() || Date.now() < cooldownUntil) return;
     if (ev && typeof ev.epoch === "number" && ev.epoch !== wsEpoch) return;
@@ -1192,31 +1295,7 @@
     frozenCtx = root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : { page: "positions", symbol: "" };
     wakeLocalEndSample = mapKwsEndSampleToLocal(ev && ev.end_sample);
 
-    if (config.mode === "live" && root.DeskAI && typeof root.DeskAI.startGeminiLive === "function") {
-      sessionGen += 1;
-      clearTimers();
-      releaseAudioAndWs();
-      resumeAfterLive = true;
-      if (petMode) exitPetMode(true);
-      state = "live_handoff";
-      renderUi();
-      root.DeskAI.startGeminiLive();
-      var liveStartedSeen = false;
-      var startAt = Date.now();
-      if (liveWatchTimer) clearInterval(liveWatchTimer);
-      liveWatchTimer = setInterval(function () {
-        var on = !!(root.DeskAI && root.DeskAI.isLiveOn && root.DeskAI.isLiveOn());
-        if (on) liveStartedSeen = true;
-        if ((!on && liveStartedSeen) || (!on && Date.now() - startAt > 3000)) {
-          clearInterval(liveWatchTimer);
-          liveWatchTimer = null;
-          if (resumeAfterLive && state === "live_handoff") {
-            resumeAfterLive = false;
-            state = "off";
-            start();
-          }
-        }
-      }, 300);
+    if (config.mode === "live" && handoffToGeminiLive()) {
       return;
     }
 
@@ -1345,6 +1424,7 @@
   }
 
   function manualStop() {
+    clearBarNotice();
     userStoppedManually = true;
     petDormantReady = false;
     autoStartDeferred = false;
@@ -1447,7 +1527,7 @@
         return false;
       }
       if (permState !== "granted") {
-        enterDormantPetIfEligible("点我开启小金语音待命");
+        enterDormantPetIfEligible("点我开启旺财语音待命");
         return false;
       }
       var mask = $("ai-mask");
@@ -1474,11 +1554,12 @@
       audioCtx = new AC({ latencyHint: "interactive" });
       if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") audioCtx.resume().catch(function () {});
     } catch (_e) {
-      if (isAuto) enterDormantPetIfEligible("点我开启小金语音待命");
+      if (isAuto) enterDormantPetIfEligible("点我开启旺财语音待命");
       return Promise.resolve(false);
     }
 
     if (!isRetry) retry4429Count = 0;
+    clearBarNotice();
     var mySessionGen = ++sessionGen;
     turnGen += 1;
     ownTurnSpeaking = false;
@@ -1491,7 +1572,7 @@
     wsEpoch = 0;
     ringFrames = [];
     captureFrames = [];
-    claimMasterTab();
+    if (!isAuto) claimMasterTab();
     prewarmReplyTts();
     renderUi();
 
@@ -1518,15 +1599,16 @@
         if (!tkRes || !tkRes.ok || !tkRes.ticket) {
           stop();
           if (isAuto) {
-            enterDormantPetIfEligible("点我开启小金语音待命");
+            enterDormantPetIfEligible("点我开启旺财语音待命");
           } else {
             renderUi((tkRes && tkRes.error) || "无法建立本机语音唤醒通道");
           }
           return false;
         }
         var proto = root.location && root.location.protocol === "https:" ? "wss:" : "ws:";
-        var wsUrl = proto + "//" + root.location.host + "/api/ai/wake-ws?ticket=" + encodeURIComponent(tkRes.ticket);
+        var wsUrl = proto + "//" + root.location.host + "/api/ai/wake-ws?ticket=" + encodeURIComponent(tkRes.ticket) + "&preempt=" + (isAuto ? "0" : "1");
         var wsCapacityError = "";
+        var wsPreempted = false;
         ws = new root.WebSocket(wsUrl);
         ws.binaryType = "arraybuffer";
         ws.onmessage = function (ev) {
@@ -1537,11 +1619,16 @@
           if (msg.type === "ready") {
             retry4429Count = 0;
             wsCapacityError = "";
+            wsPreempted = false;
+            clearBarNotice();
             wsReadyReceived = true;
             currentStartIsAuto = false;
             kwsStatus.ready = true;
             state = isAvoidanceActive() ? "paused" : "standby";
             renderUi();
+          } else if (msg.type === "preempted" || msg.code === 4409) {
+            wsPreempted = true;
+            peerPreempted = true;
           } else if (msg.type === "wake") {
             handleWakeHit(msg);
           } else if (msg.type === "config_ok") {
@@ -1560,7 +1647,7 @@
             kwsStatus.error = errMsg;
             stop();
             if (wasAutoStartupErr) {
-              enterDormantPetIfEligible("点我开启小金语音待命");
+              enterDormantPetIfEligible("点我开启旺财语音待命");
               return;
             }
             if (wasPetOnErr && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
@@ -1576,6 +1663,17 @@
         ws.onclose = function (closeEv) {
           if (mySessionGen !== sessionGen || state === "off" || state === "live_handoff") return;
           var code = closeEv && closeEv.code;
+          if (wsPreempted || code === 4409) {
+            peerPreempted = true;
+            stop();
+            var preMask = $("ai-mask");
+            if (!preMask || preMask.hidden) {
+              enterDormantPetIfEligible("已在其他页面接管 · 点我切回本页");
+            } else {
+              renderUi("已在其他页面接管语音唤醒（点「唤醒」切回本页）", "warn");
+            }
+            return;
+          }
           if (code === 4429 && retry4429Count < 2) {
             retry4429Count += 1;
             var retryAuto = currentStartIsAuto;
@@ -1595,7 +1693,7 @@
           var wasPetOnClose = petMode;
           stop();
           if (wasAutoStartupClose) {
-            enterDormantPetIfEligible(capErrText ? "通道暂忙 · 点我重试小金待命" : "点我开启小金语音待命");
+            enterDormantPetIfEligible(capErrText ? "通道暂忙 · 点我重试旺财待命" : "点我开启旺财语音待命");
           } else if (capErrText) {
             if (wasPetOnClose && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
               root.DeskAI.setPetCollapsed(false, false);
@@ -1614,15 +1712,20 @@
           if (audioCtx && audioCtx.state === "suspended") bindAudioUnlock();
           var maskEl = $("ai-mask");
           var panelVisibleNow = !!(maskEl && !maskEl.hidden);
-          if (petAutoMinimizeNext && !panelVisibleNow && (state === "standby" || state === "paused") && !popoverOpen && !(root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy())) {
+          var blockMinimizeByPanel = isAuto && panelVisibleNow;
+          if (petAutoMinimizeNext && !blockMinimizeByPanel && (state === "standby" || state === "paused") && !popoverOpen && !(root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy())) {
             petAutoMinimizeNext = false;
             if (audioCtx && audioCtx.state === "suspended") {
-              enterPetMode("点页面任意处激活小金收音", 0);
+              customPetWelcome = "";
+              enterPetMode("点页面任意处激活旺财收音", 0);
             } else {
-              enterPetMode("小金待命中 · 喊「" + config.keyword + "」或点我展开", 2600);
+              var msgWelcome = customPetWelcome || ("旺财待命中 · 喊「" + config.keyword + "」或点我展开");
+              customPetWelcome = "";
+              enterPetMode(msgWelcome, 2600);
             }
           } else {
             petAutoMinimizeNext = false;
+            customPetWelcome = "";
           }
           return true;
         });
@@ -1638,7 +1741,7 @@
         var errMsg = (err && err.message) || "麦克风或本地唤醒服务不可用";
         stop();
         if (wasAutoStartupCatch) {
-          enterDormantPetIfEligible("点我开启小金语音待命");
+          enterDormantPetIfEligible("点我开启旺财语音待命");
           return false;
         }
         if (wasPetOnCatch && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
@@ -1670,7 +1773,7 @@
         loopbackOk = data.loopback_ok !== false;
         loopbackReason = String(data.loopback_reason || "");
         var inp = $("ai-wake-word");
-        if (inp) inp.value = config.keyword || "小金小金";
+        if (inp) inp.value = config.keyword || "旺财旺财";
         renderUi();
         if (opts && opts.autoStart && !autoStartAttempted && !userStoppedManually && state === "off" && isLoopbackOrigin() && loopbackOk && kwsStatus.ready && config.auto_start !== false) {
           autoStartAttempted = true;
@@ -1795,7 +1898,7 @@
     if (minBtn) {
       minBtn.addEventListener("click", function (ev) {
         if (ev && ev.stopPropagation) ev.stopPropagation();
-        enterPetMode("小金已缩至右下角 · 点我随时展开", 2400);
+        enterPetMode("旺财已缩至右下角 · 点我随时展开", 2400);
       });
     }
     var petOrb = $("ai-wake-pet-orb");
@@ -1930,8 +2033,16 @@
     var barAct = $("ai-wake-bar-act");
     if (barAct) {
       barAct.addEventListener("click", function () {
-        if (state === "paused") manualStop();
-        else resumeStandby();
+        if (state === "off") {
+          clearBarNotice();
+          renderUi();
+        } else if (state === "paused") {
+          clearBarNotice();
+          manualStop();
+        } else {
+          clearBarNotice();
+          resumeStandby();
+        }
       });
     }
     if (root.addEventListener) {
@@ -1962,12 +2073,16 @@
     syncAvoidance: syncAvoidance,
     isTradeUtteranceBlockedInFollowup: isTradeUtteranceBlockedInFollowup,
     stripLeadingWakePhrase: stripLeadingWakePhrase,
+    isOpenLivePhrase: isOpenLivePhrase,
+    handoffToGeminiLive: handoffToGeminiLive,
+    resumeFromLive: resumeFromLive,
     _buildWavBlob: buildWavBlob,
     _feedTestPcm: handleIncomingPcm,
     _getCapturedFramesSinceWake: function () {
       return collectPostWakeFrames(wakeLocalEndSample).frames;
     },
     _resetForTest: function () {
+      clearBarNotice();
       stop();
       peerPreempted = false;
       autoStartAttempted = false;

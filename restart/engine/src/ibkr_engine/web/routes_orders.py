@@ -791,6 +791,7 @@ def register_orders_routes(
             ai_run_id=str(payload.get("ai_run_id") or "").strip(),
             allow_cloud_escalate=payload.get("allow_cloud_escalate") is True,
             ai_broker=getattr(request.app.state, "ai_broker", None),
+            news_service=getattr(request.app.state, "news", None),
             read_only=payload.get("read_only") is True,
         )
 

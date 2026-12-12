@@ -809,3 +809,188 @@ def test_tier0_company_aliases_nonexistent_symbol_guard_and_ib478(engine, fake, 
     assert local_q["price_source"] == "离线日 K 收盘参考"
     assert local_q["timestamp"] == "2026-12-04"
 
+
+def test_tier0_all_stock_local_quotes_and_ui_control_commands(engine, fake, tmp_path, monkeypatch):
+    import asyncio
+    from ibkr_engine import ai_tier0, voice_local_intent
+    from ibkr_engine.company_names import cached_company_names
+    from ibkr_engine.picks_market import cache_dir_for
+
+    names = cached_company_names(engine.cfg.company_names_path)
+    cache_path = cache_dir_for(engine.cfg.data_dir) / "SPCX.json"
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps({"bars": [{"date": "2026-12-11", "close": 158.96}]}), encoding="utf-8")
+    fake.set_quotes(
+        [
+            Quote("NVDA", 1, last=148.32, close=145.0, market_data_type=1),
+            Quote("TSM", 2, last=205.50, close=200.0, market_data_type=1),
+        ]
+    )
+    fake.connect()
+    engine.start()
+
+    # 1) 多字母/含空格英文公司名与中文全别名查价 100% 命中 Tier-0 本地缓存（零 Gemini 调用）
+    for q_text, expect_sym, expect_px in (
+        ("SpaceX 现在多少钱？", "SPCX", "158.96"),
+        ("Space X 多少钱？", "SPCX", "158.96"),
+        ("Nvidia 股价多少？", "NVDA", "148.32"),
+        ("台积电多少钱？", "TSM", "205.50"),
+    ):
+        res = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                engine, utterance=q_text, context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+            )
+        )
+        assert res["ok"] is True and res["tier"] == "tier0" and res["status"] == "answered", (q_text, res)
+        assert expect_sym in res["reply"] and expect_px in res["reply"], (q_text, res)
+
+    # 2) 已知美股但本地尚无任何缓存时，语音通道直接跳个股页触发 IBKR 实时拉取，绝不 escalate_cloud 去调 Gemini
+    res_cold = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="阿里巴巴现在多少钱？", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert res_cold["ok"] is True and res_cold["tier"] == "tier0" and res_cold["status"] == "answered", res_cold
+    assert res_cold["panel_action"].get("navigate") == "#stock/BABA", res_cold
+
+    # 3) 全界面 UI 操控口令与全别名「打开 XX 股票」
+    cases = [
+        ("打开 AI 对话", {"ai_panel": "open"}),
+        ("关闭 AI 对话", {"ai_panel": "close"}),
+        ("新对话", {"ai_panel": "new_chat"}),
+        ("打开指令库", {"ai_panel": "open_prompts"}),
+        ("关闭自动朗读", {"ai_panel": "tts_off"}),
+        ("打开实时对话", {"live_dialog": "start"}),
+        ("切到 15 分钟线", {"chart_period": "15min"}),
+        ("切换到分时", {"chart_period": "intraday"}),
+        ("打开全局搜索", {"chrome_action": "open_search"}),
+        ("刷新页面", {"chrome_action": "refresh_page"}),
+        ("打开提示词与翻译", {"navigate": "#status", "focus_box": "prompts-admin-box"}),
+    ]
+    for cmd, expected_act in cases:
+        m = ai_tier0.match_tier0_command(cmd, company_names=names, allow_natural_quote=True)
+        assert m is not None and m.kind == "nav" and m.ui_action == expected_act, (cmd, m)
+
+    for nav_cmd, expected_target in (
+        ("打开 SpaceX 股票。", "#stock/SPCX"),
+        ("打开特斯拉股票", "#stock/TSLA"),
+        ("打开报告", "#returns"),
+        ("打开历史", "#trades"),
+        ("打开设置", "#status"),
+    ):
+        m_nav = ai_tier0.match_tier0_command(nav_cmd, company_names=names, allow_natural_quote=True)
+        assert m_nav is not None and m_nav.target == expected_target, (nav_cmd, m_nav)
+
+    # 4) 非交易口语变体激活 Tier-1 本机 18082 Qwen3.5，不再直接跳过升云
+    async def _fake_tier1_llm(utterance, *, frozen_ctx=None, timeout_sec=2.5):
+        return {"ok": True, "data": {"intent_kind": "ui_navigate", "page": "risk", "symbol": ""}}
+
+    monkeypatch.setattr(voice_local_intent, "_call_local_intent_llm", _fake_tier1_llm)
+    res_t1 = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="带我去瞧一眼今天有啥风控报警", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert res_t1["ok"] is True and res_t1["tier"] == "tier1" and res_t1["panel_action"].get("navigate") == "#risk", res_t1
+
+    # 5) F1 回归：未知合法代码在 18082 离线且 allow_cloud_escalate=True 时也必须在本地终结，绝不升云
+    async def _offline_llm(*a, **kw):
+        return {"ok": False, "error": "offline"}
+
+    monkeypatch.setattr(voice_local_intent, "_call_local_intent_llm", _offline_llm)
+    res_unk = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="QZXW 现在多少钱？", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert res_unk["ok"] is False and res_unk["status"] == "rejected" and res_unk.get("local_only_tts") is True, res_unk
+
+    # 6) F3 回归：只读追问窗口拒绝 live_dialog=start
+    res_ro_live = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="打开实时对话", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True, read_only=True
+        )
+    )
+    assert res_ro_live["ok"] is False and res_ro_live["status"] == "rejected", res_ro_live
+
+    # 7) F5 回归：detail_state 跨日缓存读取 last_ts / quote_at 而非伪造当天日期
+    monkeypatch.setattr(
+        fake,
+        "detail_state",
+        lambda s: {"quote": {"last": 88.5, "last_ts": 0}, "quote_at": "2026-12-10T21:00:00Z"} if s == "OLDQ" else {},
+    )
+    q_old = ai_tier0.lookup_local_quote(engine, "OLDQ")
+    assert q_old is not None and q_old["timestamp"] == "2026-12-10T21:00:00Z" and "缓存更新时间" in q_old["price_source"], q_old
+
+    # 8) F8 回归：Tier-1 risk_and_alarms 摘要仅统计 active=True 且从 margin.cushion 读取安全垫
+    s_hist = voice_local_intent._summarize_readonly_query(
+        "risk_and_alarms", {"alarms": [{"active": False, "title": "旧告警"}], "margin": {"cushion": 0.35, "available": True}}
+    )
+    assert "无活动风控告警" in s_hist and "35.0%" in s_hist, s_hist
+    s_unavail = voice_local_intent._summarize_readonly_query(
+        "risk_and_alarms", {"alarms": [{"active": True, "title": "保证金偏低"}], "margin": {"available": False}}
+    )
+    assert "1 条活动风控告警" in s_unavail and "暂未就绪" in s_unavail, s_unavail
+
+    # 9) F9 回归：侧边栏定向口令区分收起/展开/切换
+    assert ai_tier0.match_tier0_command("收起侧边栏", company_names=names, allow_natural_quote=True).ui_action == {"chrome_action": "collapse_sidebar"}
+    assert ai_tier0.match_tier0_command("展开侧边栏", company_names=names, allow_natural_quote=True).ui_action == {"chrome_action": "expand_sidebar"}
+    assert ai_tier0.match_tier0_command("切换侧边栏", company_names=names, allow_natural_quote=True).ui_action == {"chrome_action": "toggle_sidebar"}
+
+    # 10) Round-1 F2 回归：「AAPL 现在多少」在本地意图模型不可用且允许升云时仍必须在 Tier-0 结束，绝不升云
+    res_now = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="AAPL 现在多少",
+            context={"page": "positions", "symbol": ""},
+            allow_cloud_escalate=True,
+            from_wake=True,
+        )
+    )
+    assert res_now["ok"] is True and res_now["tier"] == "tier0" and res_now["status"] == "answered", res_now
+    assert "AAPL" in res_now["reply"] and "190" in res_now["reply"], res_now
+
+    # 11) Round-1 F4 回归：负安全垫(-0.20 -> -20.0%)与账户未就绪中文 status 播报正确
+    s_neg = voice_local_intent._summarize_readonly_query(
+        "risk_and_alarms",
+        {"connected": True, "account_ready": True, "alarms": [], "margin": {"cushion": -0.20, "status": "ok", "values_trustworthy": True}},
+    )
+    assert "-20.0%" in s_neg, s_neg
+    s_disc = voice_local_intent._summarize_readonly_query(
+        "risk_and_alarms",
+        {"connected": False, "account_ready": False, "alarms": [], "margin": {"cushion": None, "status": "未知（未连接或账户未就绪）", "values_trustworthy": False}},
+    )
+    assert "保证金数据暂未就绪" in s_disc, s_disc
+
+    # 12) Round-1 F6 回归：Tier-1 market_news 透传真实 news_service 返回新闻；缺失时返回明确不可用而非伪造 0 条成功
+    class _FakeNews:
+        def feed(self, eng, force=False):
+            return {"items": [{"title": "AAPL 发布新品超预期", "symbol": "AAPL", "symbols": ["AAPL"]}]}
+
+    async def _fake_news_llm(utterance, *, frozen_ctx=None, timeout_sec=2.5):
+        return {"ok": True, "data": {"intent_kind": "readonly_query", "query_tool": "market_news", "symbol": "AAPL"}}
+
+    monkeypatch.setattr(voice_local_intent, "_call_local_intent_llm", _fake_news_llm)
+    res_news_ok = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="查一下苹果最新新闻",
+            context={"page": "positions", "symbol": ""},
+            allow_cloud_escalate=False,
+            news_service=_FakeNews(),
+        )
+    )
+    assert res_news_ok["ok"] is True and "AAPL 发布新品超预期" in res_news_ok["reply"], res_news_ok
+    res_news_none = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="查一下苹果最新新闻",
+            context={"page": "positions", "symbol": ""},
+            allow_cloud_escalate=False,
+            news_service=None,
+        )
+    )
+    assert res_news_none["ok"] is False and res_news_none["status"] == "unavailable", res_news_none
+
+
+

@@ -589,6 +589,13 @@ async function run() {
   assert(escMap.has("ai-sheet"));
   escMap.get("ai-sheet")();
   assert.strictEqual(byId["ai-sheet"].hidden, true);
+  // 验证 Live 告别口令正负语料（防误挂）
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("拜拜"), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("好的，再见！"), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("先这样吧，切回旺财"), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("Bye bye."), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("拜拜用英语怎么说"), false);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("如果我说拜拜你会挂断吗"), false);
   console.log("ok");
 }
 run().catch(e => { console.error(e); process.exit(1); });
@@ -596,3 +603,147 @@ run().catch(e => { console.error(e); process.exit(1); });
     proc = subprocess.run([node, "-e", script, str(ai_js)], capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "ok" in proc.stdout
+
+
+def test_gemini_sanitize_contents_prevents_orphan_function_response_400(engine, monkeypatch):
+    from ibkr_engine import gemini_live
+
+    # 1) 模拟 22 条历史按 -20 切片恰好把 model(functionCall) 切掉、首条变成孤儿 user(functionResponse: stock_decision_board)
+    history = [
+        {"role": "user", "parts": [{"text": "看下 NVDA"}]},
+        {"role": "model", "parts": [{"functionCall": {"name": "stock_decision_board", "args": {"symbol": "NVDA"}}}]},
+        {"role": "user", "parts": [{"functionResponse": {"name": "stock_decision_board", "response": {"result": {"ok": True}}}}]},
+        {"role": "model", "parts": [{"text": "NVDA 分析完成"}]},
+    ]
+    for i in range(9):
+        history.append({"role": "user", "parts": [{"text": f"追问 {i}"}]})
+        history.append({"role": "model", "parts": [{"text": f"回答 {i}"}]})
+    assert len(history) == 22
+
+    sanitized = gemini_live._sanitize_gemini_contents(history, max_messages=20, allow_trailing_fn_resp=False)
+    assert sanitized, "裁剪后不应为空"
+    assert sanitized[0]["role"] == "user"
+    assert not gemini_live._msg_has_fn_resp(sanitized[0]), f"首条绝不能为孤儿 functionResponse: {sanitized[0]}"
+
+    # 2) 尾部悬空 functionCall 或孤儿 functionResponse 必须被剥离
+    broken = [
+        {"role": "user", "parts": [{"text": "问1"}]},
+        {"role": "model", "parts": [{"functionCall": {"name": "stock_decision_board", "args": {"symbol": "SPCX"}}}]},
+        {"role": "user", "parts": [{"text": "用户中途直接发了新问题"}]},
+    ]
+    fixed = gemini_live._sanitize_gemini_contents(broken, max_messages=24, allow_trailing_fn_resp=True)
+    assert all(not gemini_live._msg_has_fn_call(m) for m in fixed)
+    assert fixed[-1]["parts"][0]["text"] == "用户中途直接发了新问题"
+
+    # 3) 上游偶发 HTTP 400 时自动 invalidate_gemini_thread 并用干净纯文本历史无感重试一次成功
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSyTestKey1234567890")
+    tid = "gm_heal400_test"
+    gemini_live._GEMINI_THREADS[tid] = {
+        "model": "gemini-4-hydrogen",
+        "messages": [
+            {"role": "user", "parts": [{"text": "旧问题"}]},
+            {"role": "model", "parts": [{"text": "旧回答"}]},
+        ],
+    }
+
+    calls: list[list[dict]] = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, lines: list[str], err: bytes = b""):
+            self.status_code = status_code
+            self._lines = lines
+            self._err = err
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return self._err
+
+        def iter_lines(self):
+            yield from self._lines
+
+    class _FakeClient:
+        def __init__(self, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def stream(self, method, url, params=None, json=None):
+            calls.append(json["contents"])
+            if len(calls) == 1:
+                return _FakeResp(400, [], b'{"error":{"code":400,"message":"function response turn"}}')
+            return _FakeResp(
+                200,
+                ['data: {"candidates":[{"content":{"parts":[{"text":"自愈重试成功"}]}}]}'],
+            )
+
+    monkeypatch.setattr(gemini_live.httpx, "Client", _FakeClient)
+    evs = _parse_sse("".join(gemini_live.stream_gemini_ask("继续问答", model_id="gemini-4-hydrogen", session_id=tid, engine=engine)))
+    assert len(calls) == 2, f"应触发 1 次 HTTP 400 洗库重试，实际请求次数: {len(calls)}"
+    assert any(e.get("type") == "delta" and "自愈重试成功" in e.get("text", "") for e in evs), evs
+    assert not any(e.get("type") == "error" for e in evs), evs
+
+    # 4) F6 回归：并发新轮次已更新版本时，迟到旧请求的 400 不得清除新缓存或覆盖版本号
+    tid_conc = "gm_heal400_conc"
+    v0 = gemini_live.get_gemini_thread_version(tid_conc)
+    gemini_live._GEMINI_THREADS[tid_conc] = {"model": "gemini-4-hydrogen", "messages": [{"role": "user", "parts": [{"text": "最新轮"}]}]}
+    v1 = gemini_live.invalidate_gemini_thread(tid_conc)
+    gemini_live._GEMINI_THREADS[tid_conc] = {"model": "gemini-4-hydrogen", "messages": [{"role": "user", "parts": [{"text": "并发新轮缓存"}]}]}
+    inv_ok, ret_v = gemini_live._invalidate_gemini_thread_if_fresh(tid_conc, v0)
+    assert inv_ok is False and ret_v == v0
+    assert gemini_live._GEMINI_THREADS[tid_conc]["messages"][0]["parts"][0]["text"] == "并发新轮缓存"
+    assert gemini_live.get_gemini_thread_version(tid_conc) == v1
+
+    # 5) F7 回归：工具执行后携带 functionResponse 再次请求遇 HTTP 400，保留工具结果重试总结且工具仅执行 1 次
+    tid_tool = "gm_heal400_tool"
+    tool_exec_count = 0
+    tool_calls_seen: list[list[dict]] = []
+
+    def _fake_exec_tool(eng, ns, brk, rid, fname, fargs):
+        nonlocal tool_exec_count
+        tool_exec_count += 1
+        return {"ok": True, "symbol": "SPCX", "last": 158.96}
+
+    class _FakeTool400Client:
+        def __init__(self, **kw):
+            pass
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def stream(self, method, url, params=None, json=None):
+            tool_calls_seen.append(json["contents"])
+            n = len(tool_calls_seen)
+            if n == 1:
+                return _FakeResp(200, ['data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"stock_decision_board","args":{"symbol":"SPCX"}}}]}}]}'])
+            if n == 2:
+                return _FakeResp(400, [], b'{"error":{"code":400,"message":"bad tool turn"}}')
+            return _FakeResp(200, ['data: {"candidates":[{"content":{"parts":[{"text":"基于已执行工具结果总结完成"}]}}]}'])
+
+    monkeypatch.setattr(gemini_live, "_exec_tool_inproc", _fake_exec_tool)
+    monkeypatch.setattr(gemini_live.httpx, "Client", _FakeTool400Client)
+    evs_t = _parse_sse("".join(gemini_live.stream_gemini_ask("分析一下 SpaceX", model_id="gemini-4-hydrogen", session_id=tid_tool, engine=engine)))
+    assert tool_exec_count == 1, f"工具只应执行 1 次，实际: {tool_exec_count}"
+    assert len(tool_calls_seen) == 3, f"应经历首调+400+带结果总结重试，实际: {len(tool_calls_seen)}"
+    assert any(e.get("type") == "delta" and "基于已执行工具结果总结完成" in e.get("text", "") for e in evs_t), evs_t
+    assert not any(e.get("type") == "error" for e in evs_t), evs_t
+
+    # 6) Round-1 F5 回归：A/B 并发读取同版本 v，B 先成功写入推进版本号后，A 迟到 400 洗库绝不能删除 B 的历史
+    tid_ab = "gm_heal400_ab_race"
+    v_shared = gemini_live.get_gemini_thread_version(tid_ab)
+    payload_b = {"model": "gemini-4-hydrogen", "messages": [{"role": "user", "parts": [{"text": "请求B已完成工具上下文"}]}]}
+    assert gemini_live._store_gemini_thread_if_fresh(tid_ab, v_shared, payload_b) is True
+    assert gemini_live.get_gemini_thread_version(tid_ab) == v_shared + 1
+    inv_a, _ = gemini_live._invalidate_gemini_thread_if_fresh(tid_ab, v_shared)
+    assert inv_a is False, "B 写入推进版本后，A 持旧版本 400 洗库绝不得删除 B 的缓存 (F5)"
+    assert gemini_live._GEMINI_THREADS[tid_ab]["messages"][0]["parts"][0]["text"] == "请求B已完成工具上下文"
+
+

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from typing import Any, Callable
 
@@ -115,10 +116,37 @@ def register_wake_routes(
 
         await websocket.accept()
         sid = f"wk_{secrets.token_hex(8)}"
-        ok_cap, cap_err = wake_broker.acquire_wake_session(sid, actor=actor)
+        raw_preempt = str(websocket.query_params.get("preempt") or "1").strip().lower()
+        allow_preempt = raw_preempt not in {"0", "false", "no", "off"}
+        preempt_ev = asyncio.Event()
+        done_ev = asyncio.Event()
+        ok_cap, cap_err, evicted = wake_broker.acquire_wake_session_with_preempt(
+            sid,
+            actor=actor,
+            preempt_cb=preempt_ev.set,
+            done_event=done_ev,
+            allow_preempt=allow_preempt,
+        )
         if not ok_cap:
             await websocket.send_json({"type": "error", "code": 4429, "message": cap_err})
             await websocket.close(code=4429)
             return
 
-        await run_wake_ws_proxy(websocket, engine=engine, wake_broker=wake_broker, session_id=sid)
+        for evict_cb, evict_done in evicted:
+            try:
+                evict_cb()
+                if evict_done is not None:
+                    await asyncio.wait_for(evict_done.wait(), timeout=0.8)
+            except Exception:
+                pass
+
+        try:
+            await run_wake_ws_proxy(
+                websocket,
+                engine=engine,
+                wake_broker=wake_broker,
+                session_id=sid,
+                preempt_event=preempt_ev,
+            )
+        finally:
+            done_ev.set()

@@ -606,7 +606,7 @@ html.nav-collapsed #btn-side { background: var(--c-seg-on); color: var(--c-text)
   left: auto;
   transform: none;
   bottom: 34px;
-  width: min(440px, calc(100vw - 80px));
+  width: min(580px, calc(100vw - 80px));
   max-width: calc(100vw - 24px);
   height: auto;
   min-height: 0;
@@ -984,7 +984,7 @@ html[data-theme="light"] .ai-mask[data-ai-layout="floating"] .ai-composer-shell 
   padding: 2px 6px;
 }
 .ai-composer textarea::placeholder { color: var(--c-text-3); }
-.ai-cbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.ai-cbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .ai-cleft, .ai-cright { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
 .ai-mdiv {
   margin: 4px 6px 2px;
@@ -1467,16 +1467,8 @@ tr.sel td.stk.td-flash-down { animation: desk-flash-down-stk-s 0.9s linear; }
   letter-spacing: 0;
 }
 #cmdq { font-size: var(--fs-base); line-height: var(--cmd-head-h); }
-#ai-q {
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
-  background: var(--c-bg);
-  line-height: 34px;
-  font-size: var(--fs-base);
-}
+.ai-composer #ai-q { flex: 1 0 100%; order: -1; width: 100%; min-height: 24px; max-height: 112px; height: auto; padding: 2px 4px; border: 0; border-radius: 0; background: transparent; font-size: var(--fs-base); line-height: 1.45; }
+.ai-mask[data-ai-layout="floating"] .ai-composer #ai-q { order: 0; flex: 1 1 132px; width: auto; min-width: 112px; padding: 4px 6px; }
 
 .desk-app .desk-filter label {
   display: flex;
