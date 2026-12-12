@@ -1166,7 +1166,16 @@
   function onOpen() {
     refreshStatusMenu();
     refreshHistoryMenu();
+    if (root.DeskAIWake && root.DeskAIWake.onPanelOpened) root.DeskAIWake.onPanelOpened();
     if (root.DeskAIDrag && root.DeskAIDrag.sync) root.DeskAIDrag.sync();
+  }
+  function setPetCollapsed(collapsed, openSheet) {
+    var mask = $("ai-mask"), btn = $("btn-ai"), navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
+    if (mask) mask.hidden = !!collapsed;
+    if (collapsed) { showSheet(false); if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-dock"); }
+    else { if (root.DeskCore && root.DeskCore.pushEsc) root.DeskCore.pushEsc("ai-dock", function () { setPetCollapsed(true, false); if (root.DeskAIWake && root.DeskAIWake.isActive && root.DeskAIWake.isActive()) root.DeskAIWake.enterPetMode(); }); if (openSheet) showSheet(true); onOpen(); }
+    if (btn) btn.classList.toggle("on", !collapsed); if (navAi) navAi.classList.toggle("on", !collapsed);
+    try { localStorage.setItem("desk.aiOpen", collapsed ? "0" : "1"); } catch (_e) {}
   }
 
   function sendVoiceCommand(rawText, ctxSnapshot, opts) {
@@ -1183,7 +1192,8 @@
       setBusy(false);
     }
     if (!o.skipClearInput) { var inp = $("ai-q"); if (inp) { inp.value = ""; resizeComposerInput(); } }
-    showSheet(true);
+    var quiet = !!o.quietLocal, reqCtx = ctxSnapshot || currentContext();
+    if (!quiet) showSheet(true);
     appendUserBubble(text, 0);
     var turnEl = createAssistantTurn();
     var statusEl = turnEl ? turnEl.querySelector(".ai-status") : null;
@@ -1206,7 +1216,7 @@
         credentials: "same-origin",
         headers: csrfHeaders(),
         signal: o.signal || undefined,
-        body: JSON.stringify({ text: text, context: ctxSnapshot || currentContext(), allow_cloud_escalate: allowEsc, read_only: readOnly }),
+        body: JSON.stringify({ text: text, context: reqCtx, allow_cloud_escalate: allowEsc, read_only: readOnly }),
       })
         .then(function (r) {
           if (stale()) return null;
@@ -1225,8 +1235,9 @@
           if (statusEl) statusEl.hidden = true;
           if (res && res.status === "escalate_cloud" && allowEsc && !readOnly) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
+            if (quiet) setPetCollapsed(false, true);
             var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, onTurnDone: nextCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, onTurnDone: nextCb });
             return;
           }
           if (res && res.ok) {
@@ -1235,32 +1246,34 @@
             if (res.preview_ref) bodyMd += "\n\n预览编号 `" + res.preview_ref + "`";
             if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = tierTag + renderMarkdown(bodyMd); }
             if (spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", bodyMd); }
-            if (res.confirm_card) appendConfirmCard(cardsEl, res.confirm_card);
+            if (res.confirm_card) { if (quiet) setPetCollapsed(false, true); appendConfirmCard(cardsEl, res.confirm_card); }
             if (res.panel_action) applyUiAction(res.panel_action, cardsEl);
             var isPureNavLocal = !!(res.panel_action && res.panel_action.navigate && !res.preview_ref);
             var hasModal = !!(res.panel_action && (res.panel_action.open_order_modal || res.panel_action.open_order_action_preview));
-            if (shouldAutoSpeak(bodyMd, isPureNavLocal)) speakText(bodyMd, spkBtn, function () { fireDone({ ok: true, hasModal: hasModal }); }, { auto: true });
-            else fireDone({ ok: true, hasModal: hasModal });
+            var doneInfo = { ok: true, hasModal: hasModal, isPureNav: isPureNavLocal, reply: bodyMd };
+            if (shouldAutoSpeak(bodyMd, isPureNavLocal)) speakText(bodyMd, spkBtn, function () { fireDone(doneInfo); }, { auto: true });
+            else fireDone(doneInfo);
             scrollBottom();
             return;
           }
           var errMsg = (res && (res.message || res.error)) || "未能识别或已被安全门禁拦截";
           if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = '<span class="lg-down">' + esc(errMsg) + "</span>"; }
-          fireDone({ ok: false });
+          fireDone({ ok: false, error: errMsg });
           scrollBottom();
         })
         .catch(function () {
           if (stale()) { abortCleanup(); return; }
           if (statusEl) statusEl.hidden = true;
-          var hasTradeCue = /(?:买|卖|平仓|清仓|全平|下单|撤|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|cancel|amend|mkt|lmt)/i.test(text);
-          if (allowEsc && !readOnly && !hasTradeCue) {
+          var hasTradeCue = /(?:买|卖|做多|做空|平仓|清仓|全平|下单|撤|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|short|cancel|amend|mkt|lmt)/i.test(text);
+          if (allowEsc && !readOnly && !o.requireBackendEscalate && !hasTradeCue) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
+            if (quiet) setPetCollapsed(false, true);
             var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, onTurnDone: nextCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, onTurnDone: nextCb });
             return;
           }
           if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>'; }
-          fireDone({ ok: false });
+          fireDone({ ok: false, error: "本地语义服务请求失败" });
         });
     }
     doDispatch(false);
@@ -1378,7 +1391,7 @@
       provider: reqProv,
       thread_id: activeTid,
       session_id: isAutoReq ? (autoSessionId || autoThreads.gemini || "") : activeTid,
-      context: currentContext(),
+      context: opts.context || currentContext(),
     };
     if (isAutoReq) {
       reqBody.auto_threads = Object.assign({}, autoThreads);
@@ -1691,6 +1704,7 @@
         if (btn) btn.classList.remove("on");
         var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
         if (navAi) navAi.classList.remove("on");
+        if (root.DeskAIWake && root.DeskAIWake.isActive && root.DeskAIWake.isActive()) root.DeskAIWake.enterPetMode();
         return;
       }
       if (ev.target.closest("#ai-hist-btn")) {
@@ -1905,6 +1919,8 @@
     applyUiAction: applyUiAction,
     startGeminiLive: startGeminiLive,
     isBusy: function () { return busy; },
+    getActiveProvider: function () { return activeProvider; },
+    setPetCollapsed: setPetCollapsed,
     onOpen: onOpen,
     showSheet: showSheet,
     toggleWide: toggleWide,
