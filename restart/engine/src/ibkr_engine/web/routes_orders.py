@@ -791,6 +791,7 @@ def register_orders_routes(
             ai_run_id=str(payload.get("ai_run_id") or "").strip(),
             allow_cloud_escalate=payload.get("allow_cloud_escalate") is True,
             ai_broker=getattr(request.app.state, "ai_broker", None),
+            read_only=payload.get("read_only") is True,
         )
 
     # --- 兼容表单接口（全部强制 CSRF；原 /actions/place-order 已下线） ---
