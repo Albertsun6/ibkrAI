@@ -50,7 +50,7 @@ def _make_wav_bytes(samples_f32: list[float], sample_rate: int = 16000) -> bytes
 class _FakeKwsUpstreamWs:
     """可编程假本机 18081 KWS WebSocket 服务。"""
 
-    def __init__(self, *, trigger_on_chunk: int = 0, keyword: str = "小金小金") -> None:
+    def __init__(self, *, trigger_on_chunk: int = 0, keyword: str = "旺财旺财") -> None:
         self.trigger_on_chunk = trigger_on_chunk
         self.keyword = keyword
         self.received_json: list[dict] = []
@@ -61,7 +61,7 @@ class _FakeKwsUpstreamWs:
         self._out_q: asyncio.Queue = asyncio.Queue()
 
     async def __aenter__(self):
-        await self._out_q.put(json.dumps({"type": "ready", "keyword": self.keyword, "pinyin": "x iǎo j īn x iǎo j īn"}))
+        await self._out_q.put(json.dumps({"type": "ready", "keyword": self.keyword, "pinyin": "w àng c ái w àng c ái"}))
         return self
 
     async def __aexit__(self, *args):
@@ -132,7 +132,7 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
 
     # 默认配置落盘与读取
     cfg0 = voice_wake.load_wake_config(engine.cfg.data_dir)
-    assert cfg0["keyword"] == "小金小金"
+    assert cfg0["keyword"] == "旺财旺财"
     assert cfg0["mode"] == "smart"
     assert cfg0["sensitivity"] == "mid"
     assert cfg0["allow_cloud_escalate"] is False
@@ -144,13 +144,14 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
             voice_wake.validate_wake_keyword_format(bad)
 
     # 句首唤醒词剥离与退下识别（含 ASR 字间标点/空格变体）
-    assert voice_wake.strip_leading_wake_phrase("小金小金，看看英伟达", "小金小金") == "看看英伟达"
+    assert voice_wake.strip_leading_wake_phrase("旺财旺财，看看英伟达", "旺财旺财") == "看看英伟达"
+    assert voice_wake.strip_leading_wake_phrase("旺财，旺财，打开 Space X。", "旺财旺财") == "打开 Space X。"
     assert voice_wake.strip_leading_wake_phrase("小金，小金，打开 Space X。", "小金小金") == "打开 Space X。"
     assert voice_wake.strip_leading_wake_phrase("小金 小金 打开SpaceX。", "小金小金") == "打开SpaceX。"
-    assert voice_wake.strip_leading_wake_phrase("小金小金 查下苹果现价", "小金小金") == "查下苹果现价"
-    assert voice_wake.strip_leading_wake_phrase("小金，小金。", "小金小金") == ""
-    assert voice_wake.strip_leading_wake_phrase("小金小金", "小金小金") == ""
-    assert voice_wake.strip_leading_wake_phrase("看看英伟达", "小金小金") == "看看英伟达"
+    assert voice_wake.strip_leading_wake_phrase("旺财旺财 查下苹果现价", "旺财旺财") == "查下苹果现价"
+    assert voice_wake.strip_leading_wake_phrase("旺财，旺财。", "旺财旺财") == ""
+    assert voice_wake.strip_leading_wake_phrase("旺财旺财", "旺财旺财") == ""
+    assert voice_wake.strip_leading_wake_phrase("看看英伟达", "旺财旺财") == "看看英伟达"
     assert voice_wake.is_stop_followup_utterance("退下吧") is True
     assert voice_wake.is_stop_followup_utterance("没事了谢谢") is True
     assert voice_wake.is_stop_followup_utterance("看看英伟达") is False
@@ -159,7 +160,7 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
     # 纯唤醒词剥离为空串后直接拒绝且绝不升云（F6）
     from ibkr_engine.voice_local_intent import dispatch_local_fixed_intent
 
-    for spoken in ("小金，小金，打开 Space X。", "小金，小金，打开SpaceX。"):
+    for spoken in ("旺财，旺财，打开 Space X。", "旺财，旺财，打开SpaceX。"):
         nav_res = asyncio.run(
             dispatch_local_fixed_intent(
                 engine,
@@ -174,7 +175,7 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
         assert nav_res["panel_action"]["navigate"] == "#stock/SPCX"
 
     # F6: 仅含带标点/空格唤醒词时，剥离为空串必须直接拒绝（tier=safety），绝不调用模型或升云
-    for only_wake in ("小金，小金。", "小金 小金"):
+    for only_wake in ("旺财，旺财。", "旺财 旺财"):
         empty_wake = asyncio.run(
             dispatch_local_fixed_intent(
                 engine,
@@ -209,13 +210,13 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
     monkeypatch.setattr(
         voice_wake,
         "validate_wake_keyword_with_local_stt",
-        lambda kw, sens: {"ok": True, "keyword": kw, "pinyin": "x iǎo j īn x iǎo j īn", "sensitivity": sens},
+        lambda kw, sens: {"ok": True, "keyword": kw, "pinyin": "w àng c ái w àng c ái", "sensitivity": sens},
     )
-    voice_wake.save_wake_config(engine.cfg.data_dir, {"keyword": "小金小金"})
+    voice_wake.save_wake_config(engine.cfg.data_dir, {"keyword": "旺财旺财"})
     esc_res = asyncio.run(
         dispatch_local_fixed_intent(
             engine,
-            utterance="小金，小金，帮我深度分析商业航天赛道估值逻辑",
+            utterance="旺财，旺财，帮我深度分析商业航天赛道估值逻辑",
             context={"page": "positions", "symbol": "NVDA"},
             allow_cloud_escalate=True,
             from_wake=True,
@@ -264,7 +265,7 @@ def test_wake_routes_csrf_loopback_p0_and_cross_ticket_isolation(engine, monkeyp
     monkeypatch.setattr(
         voice_wake,
         "validate_wake_keyword_with_local_stt",
-        lambda kw, sens: {"ok": True, "keyword": kw, "pinyin": "x iǎo j īn x iǎo j īn", "sensitivity": sens},
+        lambda kw, sens: {"ok": True, "keyword": kw, "pinyin": "w àng c ái w àng c ái", "sensitivity": sens},
     )
 
     app = create_app(engine)
@@ -277,7 +278,7 @@ def test_wake_routes_csrf_loopback_p0_and_cross_ticket_isolation(engine, monkeyp
     body = r_get.json()
     assert body["ok"] is True
     assert body["loopback_ok"] is True
-    assert body["config"]["keyword"] == "小金小金"
+    assert body["config"]["keyword"] == "旺财旺财"
 
     # 2) PUT /api/ai/wake-config 与 POST /api/ai/wake-ticket 无 CSRF / 跨站 Origin 必须 403
     for method, path in (("PUT", "/api/ai/wake-config"), ("POST", "/api/ai/wake-ticket")):
@@ -404,7 +405,7 @@ def test_wake_ws_proxy_forwarding_limits_concurrency_and_zero_order(engine, fake
         assert url == "ws://127.0.0.1:18081/v1/audio/wake-ws"
         assert kwargs.get("origin") is None
         assert kwargs["additional_headers"]["Authorization"] == "Bearer secret-k"
-        ws_up = _FakeKwsUpstreamWs(trigger_on_chunk=2, keyword="小金小金")
+        ws_up = _FakeKwsUpstreamWs(trigger_on_chunk=2, keyword="旺财旺财")
         upstream_holder.append(ws_up)
         return ws_up
 
@@ -423,7 +424,7 @@ def test_wake_ws_proxy_forwarding_limits_concurrency_and_zero_order(engine, fake
         ws.send_bytes(b"\x03\x04" * 640)
         ev_wake = ws.receive_json()
         assert ev_wake["type"] == "wake"
-        assert ev_wake["keyword"] == "小金小金"
+        assert ev_wake["keyword"] == "旺财旺财"
         assert ev_wake["end_sample"] == 1280
         ws.send_json({"type": "config", "keyword": "你好合天", "sensitivity": "high"})
         ev_cfg = ws.receive_json()
@@ -524,8 +525,8 @@ client = TestClient(mod.app)
 hdr = {"Authorization": "Bearer real-test-key", "Host": "127.0.0.1:18081"}
 st = client.get("/v1/audio/wake-status", headers=hdr).json()
 assert st["ready"] is True, st
-val = client.post("/v1/audio/wake-validate", headers=hdr, json={"keyword": "小金小金", "sensitivity": "mid"}).json()
-assert val["ok"] is True and "x iǎo j īn" in val["pinyin"], val
+val = client.post("/v1/audio/wake-validate", headers=hdr, json={"keyword": "旺财旺财", "sensitivity": "mid"}).json()
+assert val["ok"] is True and "w àng c ái" in val["pinyin"], val
 bad_v = client.post("/v1/audio/wake-validate", headers=hdr, json={"keyword": "abc", "sensitivity": "mid"})
 assert bad_v.status_code == 400
 
@@ -811,7 +812,7 @@ const window = {
         ok: true, status: 200,
         json: () => Promise.resolve({
           ok: true, loopback_ok: true,
-          config: { keyword: "小金小金", pinyin: "x iǎo j īn x iǎo j īn", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false },
+          config: { keyword: "旺财旺财", pinyin: "w àng c ái w àng c ái", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false },
           kws_status: { ready: true, model: "kws-3.3M", error: "" },
         }),
       });
@@ -821,7 +822,7 @@ const window = {
     }
     if (String(url).includes("/api/voice-order/local-transcribe")) {
       if (transcribeDeferred) return new Promise(res => { transcribeDeferred = res; });
-      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "小金小金，看看英伟达" }) });
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "旺财旺财，看看英伟达" }) });
     }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
   },
@@ -887,7 +888,7 @@ async function run() {
   W._feedTestPcm(f2.buffer, 0.2); // samples 640..1280
   W._feedTestPcm(f3.buffer, 0.25); // samples 1280..1920
   // 模拟在第 2 帧结束（end_sample=1280）触发 wake，后接 f3、f4 语音
-  ws.onmessage({ data: JSON.stringify({ type: "wake", keyword: "小金小金", end_sample: 1280 }) });
+  ws.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 1280 }) });
   W._feedTestPcm(f4.buffer, 0.3); // samples 1920..2560
   const postFrames = W._getCapturedFramesSinceWake();
   assert(postFrames.every(fr => fr.localEnd > 1280), "绝不能把 end_sample 之前的旁白帧混入录音");
@@ -901,7 +902,7 @@ async function run() {
   window.fetch = (url) => {
     if (String(url).includes("local-transcribe")) return new Promise(r => { pendingResolve = r; });
     if (String(url).includes("wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_2" }) });
-    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { keyword: "小金小金", mode: "smart", sensitivity: "mid", reply_enabled: false, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false }, kws_status: { ready: true } }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { keyword: "旺财旺财", mode: "smart", sensitivity: "mid", reply_enabled: false, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false }, kws_status: { ready: true } }) });
   };
   const inflight = W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" });
   await new Promise(r => setTimeout(r, 10));
@@ -988,7 +989,7 @@ async function run() {
     }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
   };
-  await W.saveConfig({ mode: "live", keyword: "小金小金" });
+  await W.saveConfig({ mode: "live", keyword: "旺财旺财" });
   const liveOk = await W.start();
   assert.strictEqual(liveOk, true);
   const wsLive = sockets[sockets.length - 1];
@@ -997,7 +998,7 @@ async function run() {
   wsLive.onmessage({ data: JSON.stringify({ type: "wake", keyword: "小爱同学", end_sample: 640, epoch: 0 }) });
   assert.strictEqual(liveStartCalls, 0, "非配置词绝不能在 Live 模式触发 Gemini Live");
   assert.strictEqual(W.getState(), "standby");
-  await W.saveConfig({ mode: "smart", keyword: "小金小金", reply_enabled: true, followup_enabled: true });
+  await W.saveConfig({ mode: "smart", keyword: "旺财旺财", reply_enabled: true, followup_enabled: true });
 
   // 7) B-F4 + B-F6 + C-F1 + B-F9：用真实注册的 Worklet.port.onmessage 与 WS.onmessage 跑通连续三轮唤醒
   W._resetForTest();
@@ -1031,7 +1032,7 @@ async function run() {
   realWorklet.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
   realWorklet.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
   realWorklet.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(700).buffer, rms: 0.25 } });
-  realWs.onmessage({ data: JSON.stringify({ type: "wake", keyword: "小金小金", end_sample: 1280, epoch: 0 }) });
+  realWs.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 1280, epoch: 0 }) });
   realWorklet.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(700).buffer, rms: 0.25 } });
   // 等 350ms splitTimer -> 进入 listening
   await new Promise(r => setTimeout(r, 400));
@@ -1057,7 +1058,7 @@ async function run() {
   realWorklet.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.25 } });
   realWorklet.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.25 } });
   const repliesBefore = replyPlayedCount;
-  realWs.onmessage({ data: JSON.stringify({ type: "wake", keyword: "小金小金", end_sample: 1280, epoch: epoch2 }) });
+  realWs.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 1280, epoch: epoch2 }) });
   realWorklet.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(0).buffer, rms: 0.001 } });
   await new Promise(r => setTimeout(r, 420));
   assert(replyPlayedCount > repliesBefore, "第 2 轮停顿唤醒必须准确播放唤醒应答，绝不能把唤醒前旧帧误当连说 (B-F6/C-F1)");
@@ -1092,7 +1093,7 @@ async function run() {
   const epoch3 = JSON.parse(reset3).epoch;
   await new Promise(r => setTimeout(r, 1850));
   wk3.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(600).buffer, rms: 0.25 } });
-  ws3.onmessage({ data: JSON.stringify({ type: "wake", keyword: "小金小金", end_sample: 640, epoch: epoch3 }) });
+  ws3.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: epoch3 }) });
   assert.strictEqual(W.getState(), "awake", "暂停恢复后真实 Worklet/WS 回调仍必须能正常唤醒 (B-F4)");
 
   // 10) B-F7：多标签 BroadcastChannel 抢占时旧标签必须释放麦克风与 WS（归还 1 路并发配额）
@@ -1110,6 +1111,7 @@ async function run() {
   W.stop();
 
   // 11) 标点唤醒词剥离 + 联动底部「智能路由 Auto」升云 + 小宠物免弹窗静默模式回归
+  assert.strictEqual(W.stripLeadingWakePhrase("旺财，旺财，打开 Space X。", "旺财旺财"), "打开 Space X。");
   assert.strictEqual(W.stripLeadingWakePhrase("小金，小金，打开 Space X。", "小金小金"), "打开 Space X。");
   assert.strictEqual(W.stripLeadingWakePhrase("小金 小金 打开SpaceX。", "小金小金"), "打开SpaceX。");
   let mockProv = "auto";
@@ -1131,7 +1133,7 @@ async function run() {
   };
   window.fetch = (url) => {
     if (String(url).includes("local-transcribe")) {
-      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "小金，小金，打开 Space X。" }) });
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "旺财，旺财，打开 Space X。" }) });
     }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
   };
@@ -1174,6 +1176,38 @@ async function run() {
   assert.strictEqual(W.isPetMode(), false);
   assert.strictEqual(byId["ai-wake-pet"].hidden, true);
   assert(petCollapsedCalls.some(x => x.collapsed === false), "点击小宠物必须展开完整副驾");
+
+  // 12) 旺财 smart 模式下说「打开实时对话。」直入 live_handoff，且 resumeFromLive({ switchToWake: true }) 切回旺财悬浮球
+  assert.strictEqual(W.isOpenLivePhrase("打开实时对话。"), true);
+  assert.strictEqual(W.isOpenLivePhrase("开启实时通话"), true);
+  assert.strictEqual(W.isOpenLivePhrase("不要打开实时对话"), false);
+  assert.strictEqual(W.isOpenLivePhrase("关闭实时对话"), false);
+  let liveStartedCount = 0;
+  let liveIsOnFlag = false;
+  window.DeskAI.startGeminiLive = () => { liveStartedCount += 1; liveIsOnFlag = true; };
+  window.DeskAI.isLiveOn = () => liveIsOnFlag;
+  await W.saveConfig({ mode: "smart", keyword: "旺财旺财" });
+  W.enterPetMode("旺财待命中", 2000);
+  window.fetch = (url) => {
+    if (String(url).includes("local-transcribe")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "旺财，旺财，打开实时对话。" }) });
+    }
+    if (String(url).includes("wake-ticket")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_after_bye" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(liveStartedCount, 1, "smart 模式下说「打开实时对话。」必须零云端直接启动 Gemini Live");
+  assert.strictEqual(W.getState(), "live_handoff", "交接给 Live 后必须进入 live_handoff 状态");
+  liveIsOnFlag = false;
+  assert.strictEqual(W.resumeFromLive({ switchToWake: true }), true, "拜拜挂断后必须立即切回旺财");
+  await new Promise(r => setTimeout(r, 30));
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready" }) });
+  assert.strictEqual(W.getState(), "standby", "切回旺财后必须恢复待命监听");
+  assert.strictEqual(W.isPetMode(), true, "拜拜挂断后必须自动缩回右下角旺财悬浮球");
+  assert(byId["ai-wake-pet-txt"].textContent.includes("旺财待命中"), "气泡必须提示旺财待命中");
 
   W.stop();
 
@@ -1419,6 +1453,10 @@ assert(chatSrc.includes("!o.requireBackendEscalate"), "ai-chat.js 唤醒网络�
 assert(chatSrc.includes("context: reqCtx"), "ai-chat.js 升云派发必须沿用冻结上下文 reqCtx (F5)");
 assert(chatSrc.includes("context: opts.context || currentContext()"), "ai-chat.js 流式请求体必须优先使用冻结上下文 opts.context (F5)");
 assert(chatSrc.includes('pushEsc("ai-dock"'), "ai-chat.js setPetCollapsed 展开副驾时必须重新注册 ai-dock Esc (F7)");
+assert(chatSrc.includes("isLiveGoodbyeTranscript"), "ai-chat.js 必须导出 Live 告别口令判定函数");
+assert(chatSrc.includes("switchToWake: true"), "ai-chat.js 说拜拜挂断时必须传 switchToWake: true 切回旺财");
+assert(chatSrc.includes("act.ai_panel"), "ai-chat.js applyUiAction 必须支持 ai_panel 面板控制");
+assert(chatSrc.includes("act.chart_period"), "ai-chat.js applyUiAction 必须支持 chart_period 周期切换");
 console.log("CHAT_GUARD_OK");
 """
     proc2 = subprocess.run([node, "-e", chat_script, str(chat_js)], capture_output=True, text=True)

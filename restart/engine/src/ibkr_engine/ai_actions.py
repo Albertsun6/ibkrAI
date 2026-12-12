@@ -32,6 +32,7 @@ from ibkr_engine.watchlist_panel import parse_watch_symbol
 
 ALLOWED_PAGES = frozenset(
     {
+        "overview",
         "positions",
         "picks",
         "screener",

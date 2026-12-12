@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from ibkr_engine.ai_actions import build_ai_order_preview
-from ibkr_engine.ai_tier0 import can_handle_tier0_match, match_tier0_command, stream_tier0_reply
+from ibkr_engine.ai_tier0 import can_handle_tier0_match, is_locally_known_symbol, match_tier0_command, stream_tier0_reply
 from ibkr_engine.ai_tools_core import sanitize_ui_context
 from ibkr_engine.company_names import cached_company_names
 from ibkr_engine.local_stt import local_stt_config
@@ -75,9 +75,13 @@ _TRADE_OR_ORDER_CUE_RE = re.compile(
 _TICKER_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9.])([A-Za-z]{1,5}(?:\.[A-Z])?)(?![A-Za-z0-9])")
 
 _QTY_UNIT_NUM_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*(?:股|张|手|份)")
-_OPEN_TICKET_RE = re.compile(r"^(?:打开|弹出|唤起|呼出)\s*([A-Za-z]{1,5}(?:\.[A-Z])?|[\u4e00-\u9fff]{2,8})?\s*(?:的)?(?:下单|交易)?(?:票据|窗口|表单|抽屉)$")
-_WATCHLIST_ADD_RE = re.compile(r"^(?:把|将)?\s*([A-Za-z]{1,5}(?:\.[A-Z])?|[\u4e00-\u9fff]{2,8})\s*(?:加入|添加到|加进|放进)(?:我的)?(?:自选|关注)(?:列表|池)?$")
-_WATCHLIST_REM_RE = re.compile(r"^(?:把|将)?\s*([A-Za-z]{1,5}(?:\.[A-Z])?|[\u4e00-\u9fff]{2,8})\s*(?:从(?:自选|关注)(?:列表|池)?(?:里|中)?)?(?:移除|删掉|删除|取消关注|移出自选|移出关注)$")
+_VOICE_ENTITY_PAT = r"\$?[A-Za-z][A-Za-z0-9 .&-]{0,24}|[\u4e00-\u9fff]{2,10}"
+_OPEN_TICKET_RE = re.compile(rf"^(?:打开|弹出|唤起|呼出)\s*({_VOICE_ENTITY_PAT})?\s*(?:的)?(?:下单|交易)?(?:票据|窗口|表单|抽屉)$")
+_WATCHLIST_ADD_RE = re.compile(rf"^(?:把|将)?\s*({_VOICE_ENTITY_PAT})\s*(?:加入|添加到|加进|放进)(?:我的)?(?:自选|关注)(?:列表|池)?$")
+_WATCHLIST_REM_RE = re.compile(rf"^(?:把|将)?\s*({_VOICE_ENTITY_PAT})\s*(?:从(?:自选|关注)(?:列表|池)?(?:里|中)?)?(?:移除|删掉|删除|取消关注|移出自选|移出关注)$")
+_DEEP_ANALYSIS_CUE_RE = re.compile(
+    r"分析|估值|逻辑|财报|怎么看|为什么|策略|对比|比较|复盘|研判|评估|预测|推荐|解读|建议|机会|风险|赛道|前景|适合"
+)
 
 _INTENT_JSON_SCHEMA: dict[str, Any] = {
     "type": "json_schema",
@@ -529,6 +533,42 @@ def _handle_range_result(engine: Any, range_q: dict[str, Any], *, utterance: str
     }
 
 
+def _summarize_readonly_query(q_tool: str, q_res: dict[str, Any]) -> str:
+    """将 Tier-1 本地只读工具结果整理为简洁中文播报，避免语音朗读原始 JSON。"""
+    if not isinstance(q_res, dict):
+        return str(q_res or "已查询完成")[:260]
+    if q_tool == "risk_and_alarms":
+        alarms = q_res.get("alarms") or q_res.get("active_alarms") or []
+        buf = q_res.get("margin_buffer_pct")
+        buf_txt = f"，保证金安全垫 {float(buf):.1f}%" if isinstance(buf, (int, float)) else ""
+        if not alarms:
+            return f"当前无活动风控告警{buf_txt}。"
+        titles = [str(a.get("title") or a.get("message") or a.get("code") or "告警")[:40] for a in alarms[:3] if isinstance(a, dict)]
+        return f"当前共有 {len(alarms)} 条风控告警{buf_txt}：{'；'.join(titles)}。"
+    if q_tool == "open_orders":
+        ords = q_res.get("open_orders") or []
+        return f"当前共有 {len(ords)} 笔活动挂单。" if ords else "当前无未成交活动挂单。"
+    if q_tool == "picks_and_watchlist":
+        syms = q_res.get("watchlist_symbols") or []
+        return f"当前自选关注共 {len(syms)} 只：{'、'.join(syms[:12])}。" if syms else "当前自选关注列表为空。"
+    if q_tool == "account_overview":
+        nlv = q_res.get("net_liquidation") or (q_res.get("account") or {}).get("net_liquidation")
+        pos_cnt = len(q_res.get("positions") or [])
+        nlv_txt = f"净值 ${float(nlv):,.2f}，" if isinstance(nlv, (int, float)) else ""
+        return f"账户概览：{nlv_txt}当前持仓 {pos_cnt} 项。"
+    if q_tool == "stock_decision_board":
+        sym = str(q_res.get("symbol") or "").strip()
+        q = q_res.get("quote") or {}
+        px = q.get("last")
+        if sym and isinstance(px, (int, float)) and px > 0:
+            return f"{sym} 本地最新参考价 ${float(px):.2f}。"
+        if sym:
+            return f"已读取 {sym} 本地看板数据。"
+    if q_res.get("message"):
+        return str(q_res["message"])[:260]
+    return json.dumps(q_res, ensure_ascii=False)[:320]
+
+
 def _pack_order_preview_resp(prev_out: dict[str, Any], action_ev: dict[str, Any] | None, *, tier: str, utterance: str) -> dict[str, Any]:
     pid = str(prev_out["preview_id"])
     pa = dict(action_ev or {})
@@ -686,7 +726,20 @@ async def dispatch_local_fixed_intent(
                 "panel_action": first_action,
             }
 
-        # 0b) 纯非交易问句/对话：绝不进入下单槽位解析器，按授权直通云端 AI 副驾回答
+        # 0a-2) 全量股票查价零上云闭环：已知美股若本地暂无缓存，直接跳转个股页触发前端实时拉取行情，绝不送往 Gemini
+        if t0_match is not None and t0_match.kind == "quote" and is_locally_known_symbol(engine, t0_match.symbol):
+            sym_q = t0_match.symbol
+            return {
+                "ok": True,
+                "tier": "tier0",
+                "status": "answered",
+                "utterance": text,
+                "placed_to_broker": False,
+                "reply": f"本地暂无 {sym_q} 报价缓存，已为您打开 {sym_q} 个股页面实时拉取最新行情。",
+                "panel_action": {"navigate": f"#stock/{sym_q}"},
+            }
+
+        # 0b) 纯非交易问句/对话：追问窗口拒升云；口语化界面/只读查询先尝试本机 18082 Tier-1，深度分析或 18082 未就绪时再按授权升云
         if read_only:
             return {
                 "ok": False,
@@ -695,6 +748,69 @@ async def dispatch_local_fixed_intent(
                 "utterance": text,
                 "message": "追问窗口仅支持本地只读查询与界面导航，交易或深度问答请重新喊唤醒词",
             }
+        if not _DEEP_ANALYSIS_CUE_RE.search(text):
+            llm_non_trade = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx, timeout_sec=2.5)
+            if llm_non_trade.get("ok") and isinstance(llm_non_trade.get("data"), dict):
+                nt_slots = llm_non_trade["data"]
+                nt_kind = str(nt_slots.get("intent_kind") or "").strip()
+                if nt_kind == "ui_navigate":
+                    from ibkr_engine.ai_actions import validate_ui_route
+
+                    target_hash, nav_err = validate_ui_route(
+                        str(nt_slots.get("page") or ""), symbol=str(nt_slots.get("symbol") or "")
+                    )
+                    if not nav_err and target_hash:
+                        return {
+                            "ok": True,
+                            "tier": "tier1",
+                            "status": "answered",
+                            "utterance": text,
+                            "placed_to_broker": False,
+                            "reply": f"已切至 `{target_hash}`。",
+                            "panel_action": {"navigate": target_hash},
+                        }
+                elif nt_kind == "readonly_query":
+                    q_tool = str(nt_slots.get("query_tool") or "").strip()
+                    if q_tool:
+                        from ibkr_engine.ai_tools_core import exec_ai_tool
+
+                        q_args: dict[str, Any] = {}
+                        if nt_slots.get("symbol"):
+                            q_args["symbol"] = str(nt_slots["symbol"]).strip().upper()
+                        q_res = exec_ai_tool(
+                            engine, None, None, eff_run_id, q_tool, q_args, provider="voice_local", allowed_tools={q_tool}
+                        )
+                        if q_res.get("ok", True):
+                            return {
+                                "ok": True,
+                                "tier": "tier1",
+                                "status": "answered",
+                                "utterance": text,
+                                "placed_to_broker": False,
+                                "reply": _summarize_readonly_query(q_tool, q_res),
+                                "data": q_res,
+                                "panel_action": {},
+                            }
+                elif nt_kind == "watchlist_action" and ai_broker is not None:
+                    w_op = str(nt_slots.get("watchlist_op") or "").strip().lower()
+                    sym_w = str(nt_slots.get("symbol") or "").strip().upper()
+                    if w_op in {"add", "remove", "clear_all"} and (w_op == "clear_all" or sym_w):
+                        rid, _ = ai_broker.start_run(provider="voice_local", require_confirm_for_writes=True)
+                        try:
+                            wl_res = ai_broker.dispatch(engine, rid, "manage_watchlist", {"op": w_op, "symbol": sym_w})
+                        finally:
+                            ai_broker.finish_run(rid)
+                        if wl_res.get("ok") and wl_res.get("confirm_card"):
+                            return {
+                                "ok": True,
+                                "tier": "tier1",
+                                "status": "confirm_card",
+                                "utterance": text,
+                                "placed_to_broker": False,
+                                "confirm_card": wl_res["confirm_card"],
+                                "reply": wl_res.get("message") or "已弹出自选确认卡片，请点击「确认执行」。",
+                                "panel_action": {},
+                            }
         if allow_cloud_escalate is True:
             return {
                 "ok": True,
@@ -911,7 +1027,7 @@ async def dispatch_local_fixed_intent(
             "status": "answered",
             "utterance": text,
             "placed_to_broker": False,
-            "reply": json.dumps(q_res, ensure_ascii=False)[:600],
+            "reply": _summarize_readonly_query(q_tool, q_res),
             "data": q_res,
             "panel_action": {},
         }

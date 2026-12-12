@@ -471,9 +471,18 @@
     } catch (_e) {}
   }
 
-  function stopGeminiLive(targetSession) {
+  var LIVE_GOODBYE_RE = /^(?:嗯+|好(?:的|吧|嘞|呀|啦)?|行(?:吧|了)?|那(?:就)?|先这样(?:吧|了)?|没事了|不用了|可以了|谢谢(?:你|啦|旺财|小金)?|多谢)*[\s,，、。.!！?？~～\-]*(?:拜拜|掰掰|白白|再见|挂断(?:通话|实时对话|语音)?|挂了|结束(?:实时)?(?:对话|通话|语音)|关闭(?:实时)?(?:对话|通话|语音)|退出(?:实时)?(?:对话|通话|语音)|切(?:换)?(?:回|成|到)(?:旺财|小金)|回到(?:旺财|小金)|bye(?:\s*[-\s]\s*bye)?|goodbye)[吧啦呀啊嘛呢哈咯噢哦\s,，、。.!！?？~～\-]*$/i;
+
+  function isLiveGoodbyeTranscript(raw) {
+    var clean = String(raw || "").trim();
+    if (!clean || clean.length > 28) return false;
+    return LIVE_GOODBYE_RE.test(clean);
+  }
+
+  function stopGeminiLive(targetSession, opts) {
     var sess = liveSession;
     if (targetSession && sess !== targetSession) {
+      if (targetSession.byeTimer) { clearTimeout(targetSession.byeTimer); targetSession.byeTimer = null; }
       if (targetSession.state !== "stopped") {
         targetSession.state = "stopped";
         if (targetSession.audio) {
@@ -493,6 +502,7 @@
       syncVoiceButtons();
       return;
     }
+    if (sess.byeTimer) { clearTimeout(sess.byeTimer); sess.byeTimer = null; }
     liveSession = null;
     sess.state = "stopped";
     if (sess.audio) {
@@ -511,6 +521,9 @@
     liveUserBuf = "";
     renderLiveBar("");
     syncVoiceButtons();
+    if (root.DeskAIWake && typeof root.DeskAIWake.resumeFromLive === "function") {
+      root.DeskAIWake.resumeFromLive({ switchToWake: !!(opts && opts.switchToWake) });
+    }
   }
 
   function startGeminiLive() {
@@ -548,6 +561,7 @@
       capRms: 0,
       playRms: 0,
       playActive: false,
+      byeTimer: null,
     };
     liveSession = sess;
 
@@ -688,6 +702,15 @@
               if (ub) ub.textContent = liveUserBuf;
             }
             scrollBottom();
+            if (sess.byeTimer) { clearTimeout(sess.byeTimer); sess.byeTimer = null; }
+            if (isLiveGoodbyeTranscript(liveUserBuf)) {
+              sess.byeTimer = setTimeout(function () {
+                sess.byeTimer = null;
+                if (liveSession === sess && sess.state !== "stopped" && isLiveGoodbyeTranscript(liveUserBuf)) {
+                  stopGeminiLive(sess, { switchToWake: true });
+                }
+              }, 420);
+            }
           } else if (msg.type === "bot_transcript" && msg.text) {
             liveUserTurn = null;
             liveUserBuf = "";
@@ -724,6 +747,12 @@
             showSheet(true);
             appendConfirmCard(cardsEl, msg);
           } else if (msg.type === "turn_complete") {
+            if (sess.byeTimer && isLiveGoodbyeTranscript(liveUserBuf)) {
+              clearTimeout(sess.byeTimer);
+              sess.byeTimer = null;
+              stopGeminiLive(sess, { switchToWake: true });
+              return;
+            }
             audio.drainPlayback();
             liveUserTurn = null;
             liveUserBuf = "";
@@ -1007,6 +1036,34 @@
         root.PanelPages.show(nextHash.split(/[?&/]/)[0]);
       }
     }
+
+    if (act.focus_box && typeof act.focus_box === "string") {
+      var focusId = act.focus_box;
+      setTimeout(function () { var fEl = $(focusId); if (fEl && fEl.scrollIntoView) fEl.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80);
+    }
+    if (act.live_dialog === "start" && !isLiveOn()) {
+      if (root.DeskAIWake && root.DeskAIWake.isActive && root.DeskAIWake.isActive() && root.DeskAIWake.handoffToGeminiLive) root.DeskAIWake.handoffToGeminiLive();
+      else startGeminiLive();
+    } else if ((act.live_dialog === "stop" || act.live_dialog === "stop_to_wake") && isLiveOn()) {
+      stopGeminiLive(null, { switchToWake: act.live_dialog === "stop_to_wake" });
+    }
+    if (act.ai_panel) {
+      var ap = act.ai_panel, wk = root.DeskAIWake;
+      if (ap === "open") { if (wk && wk.isPetMode && wk.isPetMode() && wk.exitPetMode) wk.exitPetMode(true); setPetCollapsed(false, true); }
+      else if (ap === "close" || ap === "minimize_to_pet") { if (wk && wk.isActive && wk.isActive() && wk.enterPetMode) wk.enterPetMode("已收起 AI 对话 · 旺财待命中", 2400); else setPetCollapsed(true, false); }
+      else if (ap === "new_chat") { setPetCollapsed(false, true); resetChat(); }
+      else if (ap === "wide_on" || ap === "wide_off" || ap === "toggle_wide") { setPetCollapsed(false, true); toggleWide(ap === "wide_on" ? true : (ap === "wide_off" ? false : undefined)); }
+      else if (ap === "open_prompts") { setPetCollapsed(false, true); if (root.DeskAIPrompts && root.DeskAIPrompts.open) root.DeskAIPrompts.open(); else if (root.DeskAIPrompts && root.DeskAIPrompts.toggle) root.DeskAIPrompts.toggle(); }
+      else if (ap === "close_prompts") { if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close(); }
+      else if (ap === "tts_on" || ap === "tts_off") { if (root.DeskAITts && root.DeskAITts.setAutoEnabled) root.DeskAITts.setAutoEnabled(ap === "tts_on"); }
+    }
+    if (act.chart_period && typeof act.chart_period === "string") {
+      if (root.DeskChartConfig && root.DeskChartConfig.setPeriod) root.DeskChartConfig.setPeriod(act.chart_period);
+      if (root.DeskPanel && root.DeskPanel.sync) root.DeskPanel.sync();
+    }
+    if (act.chrome_action === "open_search") { if (root.DeskPanel && root.DeskPanel.openCmd) root.DeskPanel.openCmd(); else { var hBtn = $("btn-hist"); if (hBtn && hBtn.click) hBtn.click(); } }
+    else if (act.chrome_action === "refresh_page") { var rBtn = $("btn-refresh"); if (rBtn && rBtn.click) rBtn.click(); }
+    else if (act.chrome_action === "toggle_sidebar") { var sBtn = $("btn-side"); if (sBtn && sBtn.click) sBtn.click(); }
   }
 
   function appendConfirmCard(cardsEl, ev) {
@@ -1059,108 +1116,35 @@
     renderQuickBar();
   }
 
-  /* ---------------- 引擎状态绿点与 SQLite 历史恢复 ---------------- */
+  /* ---------------- 引擎状态绿点与 SQLite 历史恢复（委托 DeskAIHistory） ---------------- */
   function refreshStatusMenu() {
-    if (!root.fetch) return;
-    fetch("/api/ai/status", { credentials: "same-origin" })
-      .then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (st) {
-        if (!st) return;
-        if (st.csrf_token) syncCsrfMeta(st.csrf_token);
-        if (st.prompt_catalog && root.DeskAIPrompts && root.DeskAIPrompts.setCatalog) {
-          root.DeskAIPrompts.setCatalog(st.prompt_catalog);
-        }
-        var menu = $("ai-model-menu");
-        if (!menu) return;
-        var opts = menu.querySelectorAll("[data-ai-prov]");
-        for (var i = 0; i < opts.length; i++) {
-          var p = opts[i].getAttribute("data-ai-prov");
-          var b = opts[i].querySelector("b");
-          if (!b) continue;
-          var oldDot = b.querySelector(".ai-dot");
-          if (oldDot) oldDot.remove();
-          var ready = false;
-          if (p.indexOf("gemini") === 0) ready = !!(st.gemini_ready || st.gemini_live_ready);
-          else if (p === "codex") ready = !!(st.codex_found && st.auth_present);
-          else if (p === "local-fast") ready = !!(st.local_stt && st.local_stt.ready && st.local_intent && st.local_intent.ready);
-          else if (p === "local-llm") ready = !!(st.local_llm && st.local_llm.ready);
-          else if (p === "auto") ready = !!(st.gemini_ready || st.gemini_live_ready || (st.codex_found && st.auth_present) || (st.local_llm && st.local_llm.ready));
-          var dot = document.createElement("span");
-          dot.className = "ai-dot " + (ready ? "is-on" : "is-off");
-          b.insertBefore(dot, b.firstChild);
-        }
-      })
-      .catch(function () {});
+    if (root.DeskAIHistory && root.DeskAIHistory.refreshStatusMenu) {
+      root.DeskAIHistory.refreshStatusMenu({ syncCsrfMeta: syncCsrfMeta });
+    }
   }
 
   function refreshHistoryMenu() {
-    var menu = $("ai-hist-menu");
-    if (!menu || !root.fetch) return;
-    fetch("/api/ai/sessions?limit=15", { credentials: "same-origin" })
-      .then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (d) {
-        var list = (d && Array.isArray(d.sessions)) ? d.sessions : [];
-        if (!list.length) {
-          menu.innerHTML = '<div class="ai-hist-item"><span>暂无历史会话记录</span></div>';
-          return;
-        }
-        menu.innerHTML = list.map(function (s) {
-          return (
-            '<button type="button" class="ai-hist-item" data-ai-sid="' + esc(s.session_id) + '" data-ai-sprov="' + esc(s.provider || "") + '">' +
-              "<b>" + esc(s.title || "未命名会话") + "</b>" +
-              "<span>" + esc((s.provider || "") + " · " + (s.msg_count || 0) + " 条") + "</span>" +
-            "</button>"
-          );
-        }).join("");
-      })
-      .catch(function () {});
+    if (root.DeskAIHistory && root.DeskAIHistory.refreshHistoryMenu) {
+      root.DeskAIHistory.refreshHistoryMenu();
+    }
   }
 
   function loadSessionMessages(sid, provHint) {
-    if (!sid || !root.fetch) return;
-    stopSpeaking();
-    if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close();
-    fetch("/api/ai/sessions/" + encodeURIComponent(sid) + "?limit=40", { credentials: "same-origin" })
-      .then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (d) {
-        var msgs = (d && Array.isArray(d.messages)) ? d.messages : [];
-        var log = $("ai-log");
-        if (!log) return;
-        log.innerHTML = "";
-        if (!msgs.length) renderEmptyHint();
-        for (var i = 0; i < msgs.length; i++) {
-          var m = msgs[i];
-          if (m.role === "user") {
-            appendUserBubble(m.content || "");
-          } else {
-            var turn = createAssistantTurn();
-            if (!turn) continue;
-            var st = turn.querySelector(".ai-status");
-            if (st) st.hidden = true;
-            var toolsEl = turn.querySelector(".ai-tools");
-            if (toolsEl && Array.isArray(m.tools)) {
-              for (var j = 0; j < m.tools.length; j++) {
-                var tl = m.tools[j];
-                var tname = tl.tool || "";
-                var tag = document.createElement("span");
-                var isAct = !!ACTION_TOOLS[tname];
-                tag.className = "ai-tbadge" + (isAct ? " is-act" : "");
-                tag.textContent = (isAct ? "⚡ 已执行 " : "✓ 已读取 ") + (tl.label || tname);
-                toolsEl.appendChild(tag);
-              }
-            }
-            var bub = turn.querySelector(".ai-bub");
-            if (bub && m.content) {
-              bub.hidden = false;
-              bub.innerHTML = renderMarkdown(m.content);
-            }
-          }
-        }
-        threadMap[activeProvider] = sid;
-        if (provHint && PROVIDER_META[provHint]) threadMap[provHint] = sid;
-        showSheet(true);
-      })
-      .catch(function () {});
+    if (root.DeskAIHistory && root.DeskAIHistory.loadSessionMessages) {
+      root.DeskAIHistory.loadSessionMessages(sid, provHint, {
+        stopSpeaking: stopSpeaking,
+        renderEmptyHint: renderEmptyHint,
+        appendUserBubble: appendUserBubble,
+        createAssistantTurn: createAssistantTurn,
+        renderMarkdown: renderMarkdown,
+        actionTools: ACTION_TOOLS,
+        onLoaded: function (loadedSid, hint) {
+          threadMap[activeProvider] = loadedSid;
+          if (hint && PROVIDER_META[hint]) threadMap[hint] = loadedSid;
+          showSheet(true);
+        },
+      });
+    }
   }
 
   function onOpen() {
@@ -1248,7 +1232,7 @@
             if (spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", bodyMd); }
             if (res.confirm_card) { if (quiet) setPetCollapsed(false, true); appendConfirmCard(cardsEl, res.confirm_card); }
             if (res.panel_action) applyUiAction(res.panel_action, cardsEl);
-            var isPureNavLocal = !!(res.panel_action && res.panel_action.navigate && !res.preview_ref);
+            var isPureNavLocal = !!(res.panel_action && (res.panel_action.navigate || res.panel_action.ai_panel || res.panel_action.live_dialog || res.panel_action.chart_period || res.panel_action.chrome_action) && !res.preview_ref);
             var hasModal = !!(res.panel_action && (res.panel_action.open_order_modal || res.panel_action.open_order_action_preview));
             var doneInfo = { ok: true, hasModal: hasModal, isPureNav: isPureNavLocal, reply: bodyMd };
             if (shouldAutoSpeak(bodyMd, isPureNavLocal)) speakText(bodyMd, spkBtn, function () { fireDone(doneInfo); }, { auto: true });
@@ -1915,6 +1899,7 @@
     stopSpeaking: stopSpeaking,
     stopGeminiLive: stopGeminiLive,
     isLiveOn: isLiveOn,
+    isLiveGoodbyeTranscript: isLiveGoodbyeTranscript,
     resetChat: resetChat,
     applyUiAction: applyUiAction,
     startGeminiLive: startGeminiLive,

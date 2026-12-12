@@ -574,7 +574,7 @@ async def wake_ws_endpoint(websocket: WebSocket) -> None:
             await websocket.close(code=1011)
             return
 
-        cur_kw = str(websocket.query_params.get("keyword") or "小金小金").strip() or "小金小金"
+        cur_kw = str(websocket.query_params.get("keyword") or "旺财旺财").strip() or "旺财旺财"
         cur_sens = str(websocket.query_params.get("sensitivity") or "mid").strip().lower()
         try:
             cur_py, kws_line, cur_sens = _word_to_ppinyin(cur_kw, cur_sens, tok_set)

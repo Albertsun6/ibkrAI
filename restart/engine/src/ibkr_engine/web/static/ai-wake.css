@@ -295,7 +295,7 @@
   .ai-wake-pill .ai-wake-label { display: none; }
 }
 
-/* 右下角「小金」悬浮招财金元宝宠物（100% 继承 desk-tokens.css，零重声明 Token） */
+/* 右下角「旺财」悬浮招财金元宝宠物（100% 继承 desk-tokens.css，零重声明 Token） */
 .ai-wake-pet {
   position: fixed;
   right: 18px;

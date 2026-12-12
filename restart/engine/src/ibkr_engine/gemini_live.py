@@ -38,6 +38,14 @@ from ibkr_engine.ai_tools_core import (
     exec_ai_tool,
     format_context_banner,
 )
+from ibkr_engine.gemini_history import (
+    _compact_thread_for_ram,
+    _load_sqlite_text_history,
+    _msg_has_fn_call,
+    _msg_has_fn_resp,
+    _sanitize_gemini_contents,
+    _strip_thoughts_from_contents,
+)
 from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, TOOLS
 
 log = logging.getLogger("ibkr_engine.gemini_live")
@@ -885,72 +893,19 @@ def _sse_json(payload: dict[str, Any]) -> str:
     return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
 
 
-def _strip_thoughts_from_contents(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """跨模型切换或降级时剥离旧模型的 thought / thoughtSignature，避免上游 HTTP 400。"""
-    cleaned: list[dict[str, Any]] = []
-    for msg in contents:
-        if not isinstance(msg, dict):
-            continue
-        role = str(msg.get("role") or "user")
-        parts_out: list[dict[str, Any]] = []
-        for p in (msg.get("parts") or []):
-            if not isinstance(p, dict):
-                continue
-            if p.get("thought"):
-                continue
-            p_copy = {k: v for k, v in p.items() if k not in {"thought", "thoughtSignature"}}
-            if p_copy.get("text") == "" and len(p_copy) == 1:
-                continue
-            if p_copy:
-                parts_out.append(p_copy)
-        if parts_out:
-            cleaned.append({"role": role, "parts": parts_out})
-    return cleaned
-
-
-def _compact_thread_for_ram(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """内存缓存中剥离多 MB 音频/图片 inlineData 载荷，防止进程内存膨胀。"""
-    compacted: list[dict[str, Any]] = []
-    for msg in contents[-24:]:
-        if not isinstance(msg, dict):
-            continue
-        new_parts: list[dict[str, Any]] = []
-        for p in (msg.get("parts") or []):
-            if isinstance(p, dict) and "inlineData" in p:
-                mime = str((p.get("inlineData") or {}).get("mimeType") or "")
-                tag = "[已附原生音频]" if mime.startswith("audio/") else "[已附截图]"
-                new_parts.append({"text": tag})
-            else:
-                new_parts.append(p)
-        if new_parts:
-            compacted.append({"role": msg.get("role", "user"), "parts": new_parts})
-    return compacted
-
-
 def _load_gemini_history(tid: str, model_id: str, engine: Any) -> list[dict[str, Any]]:
     with _GEMINI_THREADS_LOCK:
         cached = copy.deepcopy(_GEMINI_THREADS.get(tid))
     if cached and cached.get("model") == model_id and isinstance(cached.get("messages"), list):
-        return list(cached["messages"][-20:])
+        return _sanitize_gemini_contents(list(cached["messages"]), max_messages=20, allow_trailing_fn_resp=False)
 
-    store = getattr(engine, "store", None)
-    getter = getattr(store, "get_ai_session_messages", None)
-    if callable(getter):
-        try:
-            rows = getter(tid, limit=12)
-            out: list[dict[str, Any]] = []
-            for r in rows:
-                role = "model" if r.get("role") == "assistant" else "user"
-                txt = str(r.get("content") or "").strip()
-                if txt:
-                    out.append({"role": role, "parts": [{"text": txt}]})
-            if out:
-                return out
-        except Exception:
-            pass
+    sql_hist = _load_sqlite_text_history(tid, engine, limit=12)
+    if sql_hist:
+        return sql_hist
 
     if cached and isinstance(cached.get("messages"), list):
-        return _strip_thoughts_from_contents(list(cached["messages"][-12:]))
+        stripped = _strip_thoughts_from_contents(list(cached["messages"]))
+        return _sanitize_gemini_contents(stripped, max_messages=12, allow_trailing_fn_resp=False)
     return []
 
 
@@ -1024,6 +979,7 @@ def stream_gemini_ask(
     assistant_full_chunks: list[str] = []
     tools_used: list[dict[str, str]] = []
     completed_ok = False
+    healed_400_once = False
 
     try:
         with httpx.Client(**client_kwargs) as client:
@@ -1037,64 +993,94 @@ def stream_gemini_ask(
                 last_err_text = ""
 
                 for cand_mid in cand_list:
-                    req_contents = (
-                        turn_messages[-24:]
-                        if cand_mid == active_mid
-                        else _strip_thoughts_from_contents(turn_messages[-24:])
-                    )
-                    req_body: dict[str, Any] = {
-                        "systemInstruction": {"parts": [{"text": sys_guide}]},
-                        "contents": req_contents,
-                        "tools": [{"functionDeclarations": decls}],
-                    }
-                    tlevel = _THINKING_LEVEL_BY_MODEL.get(cand_mid)
-                    if tlevel:
-                        req_body["generationConfig"] = {"thinkingConfig": {"thinkingLevel": tlevel}}
+                    while True:
+                        if cand_mid == active_mid:
+                            req_contents = _sanitize_gemini_contents(
+                                turn_messages, max_messages=24, allow_trailing_fn_resp=True
+                            )
+                        else:
+                            req_contents = _sanitize_gemini_contents(
+                                _strip_thoughts_from_contents(
+                                    _sanitize_gemini_contents(
+                                        turn_messages, max_messages=24, allow_trailing_fn_resp=True
+                                    )
+                                ),
+                                max_messages=24,
+                                allow_trailing_fn_resp=True,
+                            )
+                        req_body: dict[str, Any] = {
+                            "systemInstruction": {"parts": [{"text": sys_guide}]},
+                            "contents": req_contents,
+                            "tools": [{"functionDeclarations": decls}],
+                        }
+                        tlevel = _THINKING_LEVEL_BY_MODEL.get(cand_mid)
+                        if tlevel:
+                            req_body["generationConfig"] = {"thinkingConfig": {"thinkingLevel": tlevel}}
 
-                    cand_url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand_mid}:streamGenerateContent"
-                    step_parts = []
-                    fcalls = []
-                    with client.stream("POST", cand_url, params={"key": api_key, "alt": "sse"}, json=req_body) as resp:
-                        if resp.status_code in (429, 503, 404) and not emitted_any_output and cand_mid != cand_list[-1]:
-                            _ = resp.read()
-                            log.warning("Gemini 模型 %s 返回 HTTP %s，降级切换下一备选模型", cand_mid, resp.status_code)
+                        cand_url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand_mid}:streamGenerateContent"
+                        step_parts = []
+                        fcalls = []
+                        retry_clean_400 = False
+                        continue_next_cand = False
+                        with client.stream("POST", cand_url, params={"key": api_key, "alt": "sse"}, json=req_body) as resp:
+                            if resp.status_code in (429, 503, 404) and not emitted_any_output and cand_mid != cand_list[-1]:
+                                _ = resp.read()
+                                log.warning("Gemini 模型 %s 返回 HTTP %s，降级切换下一备选模型", cand_mid, resp.status_code)
+                                continue_next_cand = True
+                            elif resp.status_code == 400 and not emitted_any_output and not healed_400_once and len(turn_messages) > 1:
+                                err_bytes = resp.read()
+                                log.warning(
+                                    "Gemini 会话 %s 返回 HTTP 400，自动洗库重置为纯文本历史并重试一次：%s",
+                                    tid,
+                                    err_bytes.decode("utf-8", errors="replace")[:160],
+                                )
+                                healed_400_once = True
+                                start_ver = invalidate_gemini_thread(tid)
+                                cur_user_msg = turn_messages[-1]
+                                clean_sql = _load_sqlite_text_history(tid, engine, limit=12)
+                                turn_messages = clean_sql + [cur_user_msg]
+                                retry_clean_400 = True
+                            elif resp.status_code != 200:
+                                err_bytes = resp.read()
+                                last_err_text = f"Gemini 接口返回 HTTP {resp.status_code}：{err_bytes.decode('utf-8', errors='replace')[:200]}"
+                            else:
+                                active_mid = cand_mid
+                                stream_ok = True
+                                for raw_line in resp.iter_lines():
+                                    line = raw_line.strip()
+                                    if not line.startswith("data:"):
+                                        continue
+                                    payload_str = line[5:].strip()
+                                    if not payload_str or payload_str == "[DONE]":
+                                        continue
+                                    try:
+                                        chunk_obj = json.loads(payload_str)
+                                    except json.JSONDecodeError:
+                                        continue
+                                    cands = chunk_obj.get("candidates") or []
+                                    if not cands:
+                                        continue
+                                    parts = ((cands[0].get("content") or {}).get("parts")) or []
+                                    for p in parts:
+                                        if not isinstance(p, dict):
+                                            continue
+                                        if "text" in p and p.get("text") and not p.get("thought"):
+                                            txt = str(p["text"])
+                                            emitted_any_output = True
+                                            assistant_full_chunks.append(txt)
+                                            yield _sse_json({"type": "delta", "text": txt})
+                                        if "functionCall" in p and isinstance(p["functionCall"], dict):
+                                            fcalls.append(p["functionCall"])
+                                        if set(p.keys()) == {"text"} and step_parts and set(step_parts[-1].keys()) == {"text"}:
+                                            step_parts[-1]["text"] += str(p.get("text") or "")
+                                        else:
+                                            step_parts.append(copy.deepcopy(p))
+                        if retry_clean_400:
                             continue
-                        if resp.status_code != 200:
-                            err_bytes = resp.read()
-                            last_err_text = f"Gemini 接口返回 HTTP {resp.status_code}：{err_bytes.decode('utf-8', errors='replace')[:200]}"
-                            break
-                        active_mid = cand_mid
-                        stream_ok = True
-                        for raw_line in resp.iter_lines():
-                            line = raw_line.strip()
-                            if not line.startswith("data:"):
-                                continue
-                            payload_str = line[5:].strip()
-                            if not payload_str or payload_str == "[DONE]":
-                                continue
-                            try:
-                                chunk_obj = json.loads(payload_str)
-                            except json.JSONDecodeError:
-                                continue
-                            cands = chunk_obj.get("candidates") or []
-                            if not cands:
-                                continue
-                            parts = ((cands[0].get("content") or {}).get("parts")) or []
-                            for p in parts:
-                                if not isinstance(p, dict):
-                                    continue
-                                if "text" in p and p.get("text") and not p.get("thought"):
-                                    txt = str(p["text"])
-                                    emitted_any_output = True
-                                    assistant_full_chunks.append(txt)
-                                    yield _sse_json({"type": "delta", "text": txt})
-                                if "functionCall" in p and isinstance(p["functionCall"], dict):
-                                    fcalls.append(p["functionCall"])
-                                if set(p.keys()) == {"text"} and step_parts and set(step_parts[-1].keys()) == {"text"}:
-                                    step_parts[-1]["text"] += str(p.get("text") or "")
-                                else:
-                                    step_parts.append(copy.deepcopy(p))
                         break
+                    if continue_next_cand:
+                        continue
+                    break
 
                 if not stream_ok:
                     yield _sse_json({"type": "error", "error": last_err_text or "Gemini 未返回有效候选结果"})

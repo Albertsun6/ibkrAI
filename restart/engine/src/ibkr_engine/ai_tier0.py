@@ -79,6 +79,8 @@ _NON_TICKER_WORDS = frozenset(
 )
 
 _PAGE_NAV_SPECS: tuple[tuple[str, str, str, str], ...] = (
+    ("账户概览", "overview", "", "账户概览页"),
+    ("概览", "overview", "", "账户概览页"),
     ("持仓", "positions", "", "持仓页"),
     ("选股器", "screener", "", "选股筛选器"),
     ("筛选器", "screener", "", "选股筛选器"),
@@ -88,6 +90,7 @@ _PAGE_NAV_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ("自选", "picks", "", "选股与关注页"),
     ("交易历史", "trades", "", "交易历史页"),
     ("历史成交", "trades", "", "交易历史页"),
+    ("历史", "trades", "", "交易历史页"),
     ("多人记账", "bookkeeping", "", "多人记账页"),
     ("记账", "bookkeeping", "", "多人记账页"),
     ("挂单", "orders", "", "活动挂单页"),
@@ -96,10 +99,12 @@ _PAGE_NAV_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ("资讯", "news", "", "新闻全景页"),
     ("最佳时间", "returns", "best_time", "报告 · 最佳时间分析"),
     ("盈亏报告", "returns", "pnl", "账本 · 盈亏报告"),
+    ("收益曲线", "returns", "nav", "报告 · 收益曲线"),
     ("标的归因", "returns", "attr", "账本 · 标的归因"),
     ("归因", "returns", "attr", "账本 · 标的归因"),
     ("成交记录", "returns", "fills", "报告 · 成交记录"),
     ("操作报告", "returns", "fills", "报告 · 成交记录"),
+    ("报告", "returns", "", "复盘报告页"),
     ("账本", "returns", "", "复盘账本页"),
     ("日报", "reports", "", "每日日报页"),
     ("保证金提醒", "risk", "", "保证金风控页"),
@@ -107,39 +112,97 @@ _PAGE_NAV_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ("风控", "risk", "", "保证金风控页"),
     ("出站节奏", "pacing", "", "出站节奏监控页"),
     ("节奏", "pacing", "", "出站节奏监控页"),
+    ("提示词与翻译", "status", "", "系统设置 · 提示词与翻译"),
+    ("提示词", "status", "", "系统设置 · 提示词与翻译"),
+    ("翻译设置", "status", "", "系统设置 · 提示词与翻译"),
+    ("系统设置", "status", "", "系统设置与状态页"),
+    ("设置", "status", "", "系统设置与状态页"),
     ("系统状态", "status", "", "系统状态页"),
     ("状态", "status", "", "系统状态页"),
     ("说明", "help", "", "合天使用说明"),
     ("帮助", "help", "", "合天使用说明"),
 )
 
+_PROMPTS_FOCUS_KEYS = frozenset({"提示词与翻译", "提示词", "翻译设置"})
+
 _DIRECT_HASH_PAGE_RE = re.compile(
-    r"^[#/]?(positions|picks|screener|watchlist|follow|desk|orders|trades|bookkeeping|news|returns|ledger|pnl|attr|ops|fills|best_time|reports|risk|pacing|status|help)$",
+    r"^[#/]?(overview|positions|picks|screener|watchlist|follow|desk|orders|trades|bookkeeping|news|returns|ledger|pnl|attr|ops|fills|best_time|reports|risk|pacing|status|help)$",
     re.IGNORECASE,
 )
 _DIRECT_HASH_STOCK_RE = re.compile(r"^[#/]?stock/([A-Za-z][A-Za-z0-9.]{0,9})$", re.IGNORECASE)
 _NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|跳到|跳转到|进入|去)\s*(.+)$")
+_VOICE_NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|跳到|跳转到|进入|去|看看|看下|查看|调出|显示)\s*(.+)$")
 _NAV_SUFFIX_RE = re.compile(r"(?:页|页面|看板|面板|列表)$")
-_STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)(?:\s*(?:个股|详情|K线|k线|页面?))?$")
-_NAME_STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z][A-Za-z .&]{1,22}|[\u4e00-\u9fff]{2,8}?)(?:\s*(?:个股|详情|K线|k线|页面?))?$")
-_ZH_STOCK_NAV_BODY_RE = re.compile(r"^([\u4e00-\u9fff]{2,8}?)(?:\s*(?:个股|详情|K线|k线|页面?))?$")
+_STOCK_TAIL_SUFFIX_RE = r"(?:\s*(?:的)?\s*(?:股票|行情|走势|图表|盘口|个股|详情|K线|k线|页面?))?$"
+_STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)" + _STOCK_TAIL_SUFFIX_RE)
+_NAME_STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z][A-Za-z0-9 .&-]{1,24}|[\u4e00-\u9fff]{2,10}?)" + _STOCK_TAIL_SUFFIX_RE)
+_ZH_STOCK_NAV_BODY_RE = re.compile(r"^([\u4e00-\u9fff]{2,10}?)" + _STOCK_TAIL_SUFFIX_RE)
 
+_ENTITY_TOKEN_PAT = r"(?:[A-Za-z][A-Za-z0-9 .&-]{0,24}?|[\u4e00-\u9fff]{2,10}?)"
 _QUOTE_RE_A = re.compile(
-    r"^(?:查下?|查一下|报下?)?\s*\$?([A-Za-z]{1,16}(?:\.[A-Za-z])?|[\u4e00-\u9fff]{2,8}?)\s*(?:现价|报价|股价|最新价)$"
+    rf"^(?:查下?|查一下|报下?)?\s*\$?({_ENTITY_TOKEN_PAT})\s*(?:现价|报价|股价|最新价)$"
 )
 _QUOTE_RE_B = re.compile(
-    r"^(?:现价|报价|查价)\s*\$?([A-Za-z]{1,16}(?:\.[A-Za-z])?|[\u4e00-\u9fff]{2,8}?)$"
+    rf"^(?:现价|报价|查价)\s*\$?({_ENTITY_TOKEN_PAT})$"
 )
 _QUOTE_NATURAL_A = re.compile(
-    r"^(?:请问|帮我(?:查下|查一下|看下|看看)|查下|查一下|报下)?\s*"
-    r"\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?|[\u4e00-\u9fff]{2,8}?)\s*"
+    rf"^(?:请问|帮我(?:查下|查一下|看下|看看)|查下|查一下|报下)?\s*"
+    rf"\$?({_ENTITY_TOKEN_PAT})\s*"
     r"(?:现在|当前|目前|今天|最新)?(?:的)?(?:现价|股价|报价|最新价|价格)"
     r"(?:是多少|多少(?:钱|块|美金|美元)?|呢|啊|呀)?[?？。!！]*$"
 )
 _QUOTE_NATURAL_B = re.compile(
-    r"^(?:请问|帮我(?:查下|查一下|看下|看看))?\s*"
-    r"\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?|[\u4e00-\u9fff]{2,8}?)\s*"
-    r"(?:现在|当前|目前)\s*多少(?:钱|块|美金|美元)?[?？。!！]*$"
+    rf"^(?:请问|帮我(?:查下|查一下|看下|看看))?\s*"
+    rf"\$?({_ENTITY_TOKEN_PAT})\s*"
+    r"(?:现在|当前|目前|今天|最新)?\s*多少(?:钱|块|美金|美元)[?？。!！]*$"
+)
+
+_UI_OPEN_LIVE_RE = re.compile(
+    r"^(?:打开|开启|启动|进入|唤醒|切到|切换到)\s*(?:gemini\s*)?(?:实时(?:语音)?(?:对话|通话|聊天)|实时语音|语音通话|live\s*(?:对话|通话)?)$",
+    re.IGNORECASE,
+)
+_UI_STOP_LIVE_RE = re.compile(
+    r"^(?:关闭|关掉|挂断|结束|退出|停止)\s*(?:gemini\s*)?(?:实时(?:语音)?(?:对话|通话|聊天)|实时语音|语音通话|live\s*(?:对话|通话)?)$",
+    re.IGNORECASE,
+)
+_UI_OPEN_AI_RE = re.compile(
+    r"^(?:打开|展开|显示|呼出|调出)\s*(?:ai\s*(?:对话|副驾|助手|聊天|面板)|对话(?:框|面板|窗口)?|聊天(?:框|面板|窗口)?|副驾(?:面板)?)$",
+    re.IGNORECASE,
+)
+_UI_OPEN_AI_VOICE_SHORT_RE = re.compile(r"^(?:打开|展开)\s*ai$", re.IGNORECASE)
+_UI_CLOSE_AI_RE = re.compile(
+    r"^(?:(?:关闭|关掉|关上|收起|隐藏|退出|最小化)\s*(?:ai\s*(?:对话|副驾|助手|聊天|面板)?|对话(?:框|面板|窗口)?|聊天(?:框|面板|窗口)?|副驾(?:面板)?|旺财|小金)|(?:收起为|切回|切换成|回到)(?:旺财|小金))$",
+    re.IGNORECASE,
+)
+_UI_NEW_CHAT_RE = re.compile(r"^(?:开启|开始|新建|打开)?\s*(?:新对话|新会话|清空对话)$")
+_UI_OPEN_PROMPTS_RE = re.compile(r"^(?:打开|展开|调出)\s*(?:ai\s*)?指令库$", re.IGNORECASE)
+_UI_CLOSE_PROMPTS_RE = re.compile(r"^(?:关闭|关掉|收起)\s*(?:ai\s*)?指令库$", re.IGNORECASE)
+_UI_TTS_ON_RE = re.compile(r"^(?:打开|开启|启用)\s*(?:自动朗读|自动读|语音播报|语音朗读)$")
+_UI_TTS_OFF_RE = re.compile(r"^(?:关闭|关掉|停止|禁用)\s*(?:自动朗读|自动读|语音播报|语音朗读)$")
+_UI_WIDE_ON_RE = re.compile(r"^(?:打开|开启|切换|进入)\s*(?:宽阅|宽屏对话|宽屏视图|宽屏模式)$")
+_UI_WIDE_OFF_RE = re.compile(r"^(?:关闭|退出)\s*(?:宽阅|宽屏对话|宽屏视图|宽屏模式)$")
+_UI_SEARCH_RE = re.compile(r"^(?:打开|唤起|调出)\s*(?:全局搜索|股票搜索|搜索框|搜索面板|搜索)$")
+_UI_REFRESH_RE = re.compile(r"^(?:刷新页面|刷新当前页面|刷新当前视图|刷新数据)$")
+_UI_SIDEBAR_RE = re.compile(r"^(?:收起|折叠|隐藏|展开|切换)\s*(?:左侧栏|侧边栏|导航栏)$")
+_UI_CHART_PERIOD_RE = re.compile(
+    r"^(?:切到|切换到|换到|换成|看|查看|打开)\s*"
+    r"(分时(?:图)?|1\s*分钟?(?:线|图|k线)?|3\s*分钟?(?:线|图|k线)?|5\s*分钟?(?:线|图|k线)?|"
+    r"15\s*分钟?(?:线|图|k线)?|30\s*分钟?(?:线|图|k线)?|60\s*分钟?(?:线|图|k线)?|1\s*小时(?:线|图|k线)?|"
+    r"日\s*[kK线](?:图)?|日线|周\s*[kK线](?:图)?|周线|月\s*[kK线](?:图)?|月线)$",
+    re.IGNORECASE,
+)
+_CHART_PERIOD_ALIASES: tuple[tuple[str, str, str], ...] = (
+    ("分时", "intraday", "分时图"),
+    ("15", "15min", "15 分钟 K 线"),
+    ("30", "30min", "30 分钟 K 线"),
+    ("60", "60min", "60 分钟 K 线"),
+    ("1小时", "60min", "60 分钟 K 线"),
+    ("1分", "1min", "1 分钟 K 线"),
+    ("3分", "3min", "3 分钟 K 线"),
+    ("5分", "5min", "5 分钟 K 线"),
+    ("日", "day", "日 K"),
+    ("周", "week", "周 K"),
+    ("月", "month", "月 K"),
 )
 _QUOTE_FORBID_CN_RE = re.compile(
     r"买|卖|下单|挂单|委托|撤单|改单|改价|平仓|开仓|建仓|止盈|止损|草稿|预览|"
@@ -168,6 +231,7 @@ class Tier0Match:
     tab: str = ""
     target: str = ""
     page_label: str = ""
+    ui_action: dict[str, Any] | None = None
 
 
 def _valid_ticker(raw: str) -> str:
@@ -178,7 +242,8 @@ def _valid_ticker(raw: str) -> str:
 
 
 def _resolve_quote_symbol(raw_token: str, company_names: dict[str, Any] | None = None) -> str:
-    tok = str(raw_token or "").strip()
+    tok = str(raw_token or "").strip().lstrip("$").strip()
+    tok = re.sub(r"(?:的)?\s*(?:股票|个股|公司|股份)$", "", tok).strip()
     if not tok:
         return ""
     alias_sym = resolve_company_alias(tok, company_names)
@@ -189,6 +254,55 @@ def _resolve_quote_symbol(raw_token: str, company_names: dict[str, Any] | None =
     if re.fullmatch(r"[A-Za-z]{1,5}(?:\.[A-Za-z])?", tok):
         return _valid_ticker(tok)
     return ""
+
+
+def _match_ui_control_command(clean: str, *, allow_natural_quote: bool) -> Tier0Match | None:
+    def _mk(label: str, action: dict[str, Any]) -> Tier0Match:
+        return Tier0Match(
+            kind="nav",
+            reason="tier0_nav",
+            tool_name="ui_navigate",
+            label="切换前端视图",
+            page_label=label,
+            ui_action=action,
+        )
+
+    if _UI_OPEN_LIVE_RE.match(clean):
+        return _mk("开启 Gemini 4 Live 实时对话", {"live_dialog": "start"})
+    if _UI_STOP_LIVE_RE.match(clean):
+        return _mk("挂断实时对话并切回旺财", {"live_dialog": "stop_to_wake"})
+    if _UI_OPEN_AI_RE.match(clean) or (allow_natural_quote and _UI_OPEN_AI_VOICE_SHORT_RE.match(clean)):
+        return _mk("AI 对话面板", {"ai_panel": "open"})
+    if _UI_CLOSE_AI_RE.match(clean):
+        return _mk("收起 AI 对话", {"ai_panel": "close"})
+    if _UI_NEW_CHAT_RE.match(clean):
+        return _mk("开启新对话", {"ai_panel": "new_chat"})
+    if _UI_OPEN_PROMPTS_RE.match(clean):
+        return _mk("指令库", {"ai_panel": "open_prompts"})
+    if _UI_CLOSE_PROMPTS_RE.match(clean):
+        return _mk("收起指令库", {"ai_panel": "close_prompts"})
+    if _UI_TTS_ON_RE.match(clean):
+        return _mk("开启自动朗读", {"ai_panel": "tts_on"})
+    if _UI_TTS_OFF_RE.match(clean):
+        return _mk("关闭自动朗读", {"ai_panel": "tts_off"})
+    if _UI_WIDE_ON_RE.match(clean):
+        return _mk("宽阅视图", {"ai_panel": "wide_on"})
+    if _UI_WIDE_OFF_RE.match(clean):
+        return _mk("退出宽阅视图", {"ai_panel": "wide_off"})
+    if _UI_SEARCH_RE.match(clean):
+        return _mk("全局搜索", {"chrome_action": "open_search"})
+    if _UI_REFRESH_RE.match(clean):
+        return _mk("刷新当前页面", {"chrome_action": "refresh_page"})
+    if _UI_SIDEBAR_RE.match(clean):
+        return _mk("切换侧边栏", {"chrome_action": "toggle_sidebar"})
+
+    m_cp = _UI_CHART_PERIOD_RE.match(clean)
+    if m_cp:
+        raw_p = re.sub(r"\s+", "", m_cp.group(1)).lower()
+        for key, pid, desc in _CHART_PERIOD_ALIASES:
+            if raw_p.startswith(key):
+                return _mk(f"切换图表周期至 {desc}", {"chart_period": pid})
+    return None
 
 
 def match_tier0_command(
@@ -217,13 +331,18 @@ def match_tier0_command(
                         symbol=sym,
                     )
     if allow_natural_quote:
-        clean = re.sub(r"[。.]+$", "", clean).strip()
+        clean = re.sub(r"^(?:请|帮我|给我|麻烦)\s*", "", clean).strip()
+        clean = re.sub(r"[。.!！?？~～吧啊呀嘛呢哈]+$", "", clean).strip()
         if not clean:
             return None
     if _BLOCK_PUNCT_RE.search(clean):
         return None
     if _NEG_RE.search(clean) or _HARD_PASS_CN_RE.search(clean) or _HARD_PASS_EN_RE.search(clean):
         return None
+
+    ui_ctrl = _match_ui_control_command(clean, allow_natural_quote=allow_natural_quote)
+    if ui_ctrl is not None:
+        return ui_ctrl
 
     m_hash_page = _DIRECT_HASH_PAGE_RE.match(clean)
     if m_hash_page:
@@ -260,7 +379,7 @@ def match_tier0_command(
             )
         return None
 
-    m_nav = _NAV_VERB_RE.match(clean)
+    m_nav = (_VOICE_NAV_VERB_RE if allow_natural_quote else _NAV_VERB_RE).match(clean)
     if m_nav:
         body = m_nav.group(1).strip()
         stripped_body = _NAV_SUFFIX_RE.sub("", body).strip()
@@ -270,6 +389,7 @@ def match_tier0_command(
                     return None
                 target, err = validate_ui_route(page_name, tab=tab_name)
                 if not err and target:
+                    extra_act = {"navigate": target, "focus_box": "prompts-admin-box"} if key in _PROMPTS_FOCUS_KEYS else None
                     return Tier0Match(
                         kind="nav",
                         reason="tier0_nav",
@@ -279,6 +399,7 @@ def match_tier0_command(
                         tab=tab_name,
                         target=target,
                         page_label=desc,
+                        ui_action=extra_act,
                     )
                 return None
 
@@ -470,25 +591,46 @@ def lookup_local_quote(engine: Any, symbol: str) -> dict[str, Any] | None:
             price_source = "夜盘报价" if connected else "断线前夜盘缓存"
             ts_str = _fmt_ts(getattr(ovn_obj, "ts", None))
         else:
-            bar_px_raw, bar_dt = cached_last_close_with_date(data_dir, sym)
-            bar_px = _finite(bar_px_raw)
-            if bar_px is not None and bar_px > 0:
-                last_px = bar_px
-                price_source = "离线日 K 收盘参考"
-                ts_str = bar_dt or "日期未知"
+            # 3) 优先检查 broker.detail_state(sym) 内存个股详情缓存（零网络）
+            detail_px = None
+            detail_ts = ""
+            try:
+                d_state = engine.broker.detail_state(sym) if callable(getattr(engine.broker, "detail_state", None)) else None
+                if isinstance(d_state, dict):
+                    dq = d_state.get("quote") or {}
+                    detail_px = _finite(dq.get("last"))
+                    detail_ts = _fmt_ts(dq.get("ts") or dq.get("updated_at"))
+                    if detail_px is None or detail_px <= 0:
+                        dbars = d_state.get("bars") or []
+                        if dbars and isinstance(dbars[-1], dict):
+                            detail_px = _finite(dbars[-1].get("close"))
+                            detail_ts = _fmt_ts(dbars[-1].get("date") or dbars[-1].get("time"))
+            except Exception:
+                detail_px = None
+            if detail_px is not None and detail_px > 0:
+                last_px = detail_px
+                price_source = "个股详情缓存"
+                ts_str = detail_ts or day_str
             else:
-                try:
-                    pos_list = list(engine.broker.positions()) if connected else []
-                except Exception:
-                    pos_list = []
-                for pos in pos_list:
-                    if (normalize_symbol(getattr(pos, "symbol", None)) or "") == sym:
-                        p_px = _finite(getattr(pos, "market_price", None))
-                        if p_px is not None and p_px > 0:
-                            last_px = p_px
-                            price_source = "持仓市价缓存"
-                            ts_str = _fmt_ts(getattr(pos, "updated_at", None)) or day_str
-                            break
+                bar_px_raw, bar_dt = cached_last_close_with_date(data_dir, sym)
+                bar_px = _finite(bar_px_raw)
+                if bar_px is not None and bar_px > 0:
+                    last_px = bar_px
+                    price_source = "离线日 K 收盘参考"
+                    ts_str = bar_dt or "日期未知"
+                else:
+                    try:
+                        pos_list = list(engine.broker.positions()) if connected else []
+                    except Exception:
+                        pos_list = []
+                    for pos in pos_list:
+                        if (normalize_symbol(getattr(pos, "symbol", None)) or "") == sym:
+                            p_px = _finite(getattr(pos, "market_price", None))
+                            if p_px is not None and p_px > 0:
+                                last_px = p_px
+                                price_source = "持仓市价缓存"
+                                ts_str = _fmt_ts(getattr(pos, "updated_at", None)) or day_str
+                                break
 
     if last_px is None or last_px <= 0:
         return None
@@ -680,6 +822,7 @@ def stream_tier0_reply(
     run_id = "t0_" + secrets.token_hex(8)
 
     ui_nav_target = ""
+    ui_action_payload: dict[str, Any] | None = None
     reply_md = ""
     tool_ok = True
     tool_args: dict[str, Any] = {}
@@ -687,9 +830,21 @@ def stream_tier0_reply(
 
     if match.kind == "nav":
         ui_nav_target = match.target
-        tool_args = {"page": match.page, "symbol": match.symbol, "tab": match.tab}
-        tool_res = {"ok": True, "navigated_to": ui_nav_target}
-        reply_md = f"已切至 **{match.page_label}**（`{ui_nav_target}`）。"
+        if isinstance(match.ui_action, dict) and match.ui_action:
+            ui_action_payload = dict(match.ui_action)
+            if ui_nav_target and "navigate" not in ui_action_payload:
+                ui_action_payload["navigate"] = ui_nav_target
+            tool_args = dict(ui_action_payload)
+            tool_res = {"ok": True, **ui_action_payload}
+            reply_md = (
+                f"已切至 **{match.page_label}**（`{ui_nav_target}`）。"
+                if ui_nav_target
+                else f"已执行：**{match.page_label}**。"
+            )
+        else:
+            tool_args = {"page": match.page, "symbol": match.symbol, "tab": match.tab}
+            tool_res = {"ok": True, "navigated_to": ui_nav_target}
+            reply_md = f"已切至 **{match.page_label}**（`{ui_nav_target}`）。"
         record_tool_audit(
             engine,
             run_id=run_id,
@@ -850,7 +1005,9 @@ def stream_tier0_reply(
     )
     yield _sse_json({"type": "thread", "thread_id": sid, "session_id": sid, "target": "tier0"})
     yield _sse_json({"type": "tool_done", "tool": match.tool_name, "label": match.label})
-    if ui_nav_target and tool_ok:
+    if ui_action_payload and tool_ok:
+        yield _sse_json({"type": "ui_action", **ui_action_payload})
+    elif ui_nav_target and tool_ok:
         yield _sse_json({"type": "ui_action", "navigate": ui_nav_target})
     yield _sse_json({"type": "message", "text": reply_md})
     yield _sse_json({"type": "done"})

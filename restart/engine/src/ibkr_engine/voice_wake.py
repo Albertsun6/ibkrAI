@@ -30,8 +30,8 @@ from ibkr_engine.web.auth import is_loopback_client, socket_peer_host, tailscale
 
 log = logging.getLogger("ibkr_voice_wake")
 
-DEFAULT_WAKE_KEYWORD = "小金小金"
-DEFAULT_WAKE_PINYIN = "x iǎo j īn x iǎo j īn"
+DEFAULT_WAKE_KEYWORD = "旺财旺财"
+DEFAULT_WAKE_PINYIN = "w àng c ái w àng c ái"
 DEFAULT_WAKE_MODE = "smart"
 DEFAULT_WAKE_SENSITIVITY = "mid"
 DEFAULT_FOLLOWUP_SEC = 8
@@ -145,7 +145,7 @@ def strip_leading_wake_phrase(text: str, keyword: str = DEFAULT_WAKE_KEYWORD) ->
     kw = str(keyword or "").strip()
     if not raw or not kw:
         return raw
-    # 兼容 ASR 在叠词/多字唤醒词中间插入逗号或空格，如「小金，小金，打开 Space X。」
+    # 兼容 ASR 在叠词/多字唤醒词中间插入逗号或空格，如「旺财，旺财，打开 Space X。」
     pat = r"^\s*" + _WAKE_SEP_PATTERN.join(re.escape(ch) for ch in kw) + _WAKE_SEP_PATTERN
     m = re.match(pat, raw)
     if not m:
