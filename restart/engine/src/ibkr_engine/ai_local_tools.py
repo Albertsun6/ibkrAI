@@ -16,6 +16,7 @@ from ibkr_engine.bookkeeping import (
     add_bookkeeping_entry,
     build_bookkeeping_summary,
     delete_bookkeeping_entry,
+    fetch_live_positions_safe,
     list_bookkeeping_entries,
     list_people,
 )
@@ -64,8 +65,10 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
         return {"ok": False, "error": f"不支持的 mode：{mode}（仅支持 trades | best_time）"}
     raw_execs, manual = _raw_execs_and_pairings(engine)
     people = list_people(engine.store, include_inactive=True)
-    assignments = engine.store.list_exec_trader_assignments()
+    assignments = engine.store.list_ledger_owner_assignments()
     default_trader = engine.store.get_default_trade_person()
+    default_history = engine.store.get_owner_default_history()
+    trader_config = engine.store.get_trader_config()
     nmap = _company_name_map(engine)
     preset = str(a.get("preset") or "").strip()
     start_str = str(a.get("start_date") or "").strip()
@@ -90,6 +93,8 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
             trader_filter=trader,
             symbol_filter=symbol,
             time_basis=time_basis,
+            default_history=default_history,
+            trader_config=trader_config,
         )
         ta = rep.get("time_analytics") or {}
         return {
@@ -124,6 +129,8 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
         side_filter=side_f,
         trader_filter=trader,
         symbol_filter=symbol,
+        default_history=default_history,
+        trader_config=trader_config,
     )
     orders = list(rep.get("orders") or [])[:limit]
     stats = rep.get("stats") or {}
@@ -139,6 +146,8 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
         end_str=str(rep.get("end_date") or ""),
         trader_filter=trader,
         symbol_filter=symbol,
+        default_history=default_history,
+        trader_config=trader_config,
     )
     pnl_sm = pnl_rep.get("summary") or {}
     return {
@@ -196,6 +205,7 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
     start_str = str(a.get("start_date") or "").strip()
     end_str = str(a.get("end_date") or "").strip()
 
+    positions, val_ok, val_err = fetch_live_positions_safe(engine)
     if mode == "bookkeeping":
         person = str(a.get("person") or "all").strip() or "all"
         kind = str(a.get("kind") or "all").strip().lower() or "all"
@@ -207,22 +217,32 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
             raw_executions=raw_execs,
             manual_pairings=manual,
             borrow_fees=engine.store.list_flex_borrow_fees(),
+            flex_dividends=engine.store.list_flex_dividends(),
+            interest_vouchers=engine.store.list_flex_interest_vouchers(),
+            live_positions=positions,
             preset=preset,
             start_str=start_str,
             end_str=end_str,
             person_filter=person,
             kind_filter=kind,
             query=q,
+            valuation_available=val_ok,
+            valuation_error=val_err,
         )
         return {
             "ok": True,
             "mode": "bookkeeping",
             "start_date": rep.get("start_date"),
             "end_date": rep.get("end_date"),
+            "valuation_available": val_ok,
+            "valuation_error": val_err,
+            "general_ledger": rep.get("general_ledger") or {},
             "summary": rep.get("summary") or {},
-            "people_summary": rep.get("people_summary") or [],
+            "by_person": rep.get("by_person") or [],
             "entries_count": len(rep.get("entries") or []),
             "entries": (rep.get("entries") or [])[:25],
+            "journal_count": len(rep.get("journal") or []),
+            "journal": (rep.get("journal") or [])[:25],
             "people": rep.get("people") or [],
         }
 
@@ -249,12 +269,17 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
     sub = build_subbook_report(
         raw_executions=raw_execs,
         manual_pairings=manual,
-        assignments=engine.store.list_exec_trader_assignments(),
+        assignments=engine.store.list_ledger_owner_assignments(),
         trader_config=engine.store.get_trader_config(),
         settlements=engine.store.list_trader_settlements(),
         borrow_fees=engine.store.list_flex_borrow_fees(),
         interest_summary=engine.store.get_interest_summary(),
-        live_positions=list(snap.get("positions") or []),
+        interest_vouchers=engine.store.list_flex_interest_vouchers(),
+        flex_dividends=engine.store.list_flex_dividends(),
+        people=list_people(engine.store, include_inactive=True),
+        default_history=engine.store.get_owner_default_history(),
+        default_owner=engine.store.get_default_trade_person(),
+        live_positions=positions,
         nav_rows=navs,
         flow_rows=flows,
         start_str=start_str or None,

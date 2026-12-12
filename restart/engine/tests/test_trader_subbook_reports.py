@@ -8,8 +8,13 @@ from fastapi.testclient import TestClient
 
 from ibkr_engine.flex import parse_flex_statement
 from ibkr_engine.models import ObservedExecution
+from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.trader_reports import infer_us_trade_date
 from ibkr_engine.web.app import create_app
+
+
+def _csrf_headers(engine) -> dict[str, str]:
+    return {"Origin": "http://testserver", "X-CSRF-Token": panel_csrf_token(engine)}
 
 
 def test_us_trade_date_rollover_on_overnight_and_weekend():
@@ -74,7 +79,11 @@ def test_switching_trader_preserves_total_and_never_creates_fake_short(engine):
     # 把 12-04 的 SNDK 合并行切给「我」-> 合计必须纹丝不动，且 合作 + 我 == 合计！
     rt_1204 = next(rt for rt in r0["round_trips"] if rt["trade_date"] == "2026-12-04")
     assert rt_1204["qty"] == 600.0
-    sw = client.post("/api/reports/traders/assign", json={"exec_ids": rt_1204["switch_exec_ids"], "trader_id": "me"}).json()
+    sw = client.post(
+        "/api/reports/traders/assign",
+        json={"exec_ids": rt_1204["switch_exec_ids"], "trader_id": "me"},
+        headers=_csrf_headers(engine),
+    ).json()
     assert sw["ok"] is True
 
     r1 = client.get("/api/reports/subbook").json()
@@ -88,7 +97,11 @@ def test_switching_trader_preserves_total_and_never_creates_fake_short(engine):
     assert round(r_hk["cards"]["me"]["net_pnl_usd"], 2) == 122.88
 
     # 利润结算台账
-    st = client.post("/api/reports/traders/settlements", json={"trader_id": "partner", "settle_date": "2026-12-01", "amount_usd": 200, "note": "结算"}).json()
+    st = client.post(
+        "/api/reports/traders/settlements",
+        json={"trader_id": "partner", "settle_date": "2026-12-01", "amount_usd": 200, "note": "结算"},
+        headers=_csrf_headers(engine),
+    ).json()
     assert st["ok"] is True
     r2 = client.get("/api/reports/subbook").json()
     assert round(r2["cards"]["partner"]["unsettled_usd"], 2) == round(386.0 - 200.0, 2)
@@ -184,6 +197,7 @@ def test_positions_standalone_ibkr_to_me_and_reconcile_states(engine):
     sw_pos = client.post(
         "/api/reports/traders/assign",
         json={"exec_ids": [], "position_symbol": "CRWV", "trader_id": "me"},
+        headers=_csrf_headers(engine),
     ).json()
     assert sw_pos["ok"] is True
     rep2 = client.get("/api/reports/subbook?trader=all").json()
@@ -204,6 +218,7 @@ def test_positions_standalone_ibkr_to_me_and_reconcile_states(engine):
     cfg_put = client.put(
         "/api/reports/traders/config",
         json={"flex_query_id": "1729877", "trade_confirm_query_id": "2888999"},
+        headers=_csrf_headers(engine),
     ).json()
     assert cfg_put["ok"] is True
     rep3 = client.get("/api/reports/subbook").json()

@@ -1,4 +1,4 @@
-"""挂单级交易历史、美东最佳时间分析与独立多人记账路由模块（ADR-0019）。"""
+"""统一总账/明细账、多归属管理、交易流水与时段分析路由模块（ADR-0024 v11）。"""
 
 from __future__ import annotations
 
@@ -9,14 +9,20 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from ibkr_engine.bookkeeping import (
+    IdempotencyConflictError,
     add_bookkeeping_entry,
     add_person,
+    batch_update_entry_owners,
     build_bookkeeping_summary,
     delete_bookkeeping_entry,
+    delete_person,
     export_bookkeeping_csv,
+    fetch_live_positions_safe,
     list_people,
+    set_default_person,
     update_person,
 )
+from ibkr_engine.db import transaction
 from ibkr_engine.trade_time_analytics import (
     build_pnl_time_report,
     build_trades_history,
@@ -79,7 +85,7 @@ def register_bookkeeping_routes(
         people = list_people(engine.store, include_inactive=True)
         return build_trades_history(
             raw_executions=raw_execs,
-            assignments=engine.store.list_exec_trader_assignments(),
+            assignments=engine.store.list_ledger_owner_assignments(),
             default_trader=engine.store.get_default_trade_person(),
             people=people,
             name_lookup=_company_name_map(),
@@ -92,6 +98,8 @@ def register_bookkeeping_routes(
             side_filter=side,
             trader_filter=trader,
             symbol_filter=symbol,
+            default_history=engine.store.get_owner_default_history(),
+            trader_config=engine.store.get_trader_config(),
         )
 
     @app.get("/api/trades/history.csv")
@@ -130,22 +138,20 @@ def register_bookkeeping_routes(
             return err
         try:
             changed = 0
-            if "default_person_id" in body and body.get("default_person_id") is not None:
-                pid = str(body.get("default_person_id") or "").strip()
-                valid_ids = {p["id"] for p in list_people(engine.store, include_inactive=False)}
-                if pid not in valid_ids:
-                    raise ValueError("默认交易人不存在或已停用")
-                engine.store.set_default_trade_person(pid)
-                _audit(request, "trades.default_trader", f"default={pid}")
-            if "exec_ids" in body:
-                eids = [str(x).strip() for x in (body.get("exec_ids") or []) if str(x).strip()]
-                tid = str(body.get("person_id") or "").strip()
-                if tid:
-                    valid_ids = {p["id"] for p in list_people(engine.store, include_inactive=False)}
-                    if tid not in valid_ids:
-                        raise ValueError("指定交易人不存在或已停用")
-                changed = engine.store.assign_exec_traders(eids, tid)
-                _audit(request, "trades.assign_trader", f"count={len(eids)} person={tid or 'default'}")
+            with transaction(engine.store.conn):
+                if "default_person_id" in body and body.get("default_person_id") is not None:
+                    pid = str(body.get("default_person_id") or "").strip()
+                    set_default_person(engine.store, pid)
+                    _audit(request, "trades.default_trader", f"default={pid}")
+                if "exec_ids" in body:
+                    eids = [str(x).strip() for x in (body.get("exec_ids") or []) if str(x).strip()]
+                    tid = str(body.get("person_id") or "").strip()
+                    if tid:
+                        valid_ids = {p["id"] for p in list_people(engine.store, include_inactive=False)}
+                        if tid not in valid_ids:
+                            raise ValueError("指定归属不存在或已停用")
+                    changed = engine.store.assign_exec_traders(eids, tid)
+                    _audit(request, "trades.assign_trader", f"count={len(eids)} person={tid or 'default'}")
             return {
                 "ok": True,
                 "changed": changed,
@@ -168,7 +174,7 @@ def register_bookkeeping_routes(
         return build_pnl_time_report(
             raw_executions=raw_execs,
             manual_pairings=manual,
-            assignments=engine.store.list_exec_trader_assignments(),
+            assignments=engine.store.list_ledger_owner_assignments(),
             default_trader=engine.store.get_default_trade_person(),
             people=people,
             name_lookup=_company_name_map(),
@@ -178,6 +184,8 @@ def register_bookkeeping_routes(
             trader_filter=trader,
             symbol_filter=symbol,
             time_basis=time_basis,
+            default_history=engine.store.get_owner_default_history(),
+            trader_config=engine.store.get_trader_config(),
         )
 
     @app.get("/api/bookkeeping/summary")
@@ -190,17 +198,23 @@ def register_bookkeeping_routes(
         q: str = "",
     ) -> dict[str, Any]:
         raw_execs, manual = _raw_execs_and_pairings()
+        positions, val_ok, val_err = fetch_live_positions_safe(engine)
         return build_bookkeeping_summary(
             store=engine.store,
             raw_executions=raw_execs,
             manual_pairings=manual,
             borrow_fees=engine.store.list_flex_borrow_fees(),
+            flex_dividends=engine.store.list_flex_dividends(),
+            interest_vouchers=engine.store.list_flex_interest_vouchers(),
+            live_positions=positions,
             preset=preset,
             start_str=start,
             end_str=end,
             person_filter=person,
             kind_filter=kind,
             query=q,
+            valuation_available=val_ok,
+            valuation_error=val_err,
         )
 
     @app.get("/api/bookkeeping/entries.csv")
@@ -225,6 +239,7 @@ def register_bookkeeping_routes(
         if err is not None or body is None:
             return err
         try:
+            idem = str(body.get("idempotency_key") or request.headers.get("Idempotency-Key") or "")
             rec = add_bookkeeping_entry(
                 engine.store,
                 entry_date=str(body.get("entry_date") or ""),
@@ -236,10 +251,36 @@ def register_bookkeeping_routes(
                 fx_rate=float(body.get("fx_rate") if body.get("fx_rate") is not None else 1.0),
                 raw_amount=body.get("raw_amount"),
                 note=str(body.get("note") or ""),
+                idempotency_key=idem,
             )
-            _audit(request, "bookkeeping.entry_add", f"id={rec['id']} kind={rec['kind']} amt={rec['amount_usd']}")
+            if not rec.get("idempotent_replay"):
+                _audit(request, "bookkeeping.entry_add", f"id={rec['id']} kind={rec['kind']} amt={rec['amount_usd']}")
             return {"ok": True, "entry": rec}
+        except IdempotencyConflictError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
         except (ValueError, TypeError) as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    @app.post("/api/bookkeeping/entries/batch-owner")
+    async def api_bookkeeping_batch_owner(request: Request) -> Any:
+        denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=True)
+        if denied is not None:
+            return denied
+        body, err = await require_json_dict(request)
+        if err is not None or body is None:
+            return err
+        try:
+            raw_execs, manual = _raw_execs_and_pairings()
+            res = batch_update_entry_owners(
+                engine.store,
+                targets=body.get("targets") or [],
+                owner_id=str(body.get("owner_id") or ""),
+                raw_executions=raw_execs,
+                manual_pairings=manual,
+            )
+            _audit(request, "bookkeeping.batch_owner", f"count={res['updated_count']} owner={res['owner_id']}")
+            return res
+        except ValueError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.delete("/api/bookkeeping/entries/{entry_id}")
@@ -254,10 +295,12 @@ def register_bookkeeping_routes(
 
     @app.get("/api/bookkeeping/people")
     def api_bookkeeping_people_list() -> dict[str, Any]:
+        default_owner = engine.store.get_default_trade_person()
         return {
             "ok": True,
             "people": list_people(engine.store, include_inactive=True),
-            "default_trader": engine.store.get_default_trade_person(),
+            "default_owner": default_owner,
+            "default_trader": default_owner,
         }
 
     @app.post("/api/bookkeeping/people")
@@ -271,7 +314,14 @@ def register_bookkeeping_routes(
         try:
             person = add_person(engine.store, name=str(body.get("name") or ""), role=str(body.get("role") or ""))
             _audit(request, "bookkeeping.person_add", f"id={person['id']}")
-            return {"ok": True, "person": person, "people": list_people(engine.store, include_inactive=True)}
+            default_owner = engine.store.get_default_trade_person()
+            return {
+                "ok": True,
+                "person": person,
+                "people": list_people(engine.store, include_inactive=True),
+                "default_owner": default_owner,
+                "default_trader": default_owner,
+            }
         except ValueError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
@@ -290,13 +340,64 @@ def register_bookkeeping_routes(
                 name=body.get("name") if "name" in body else None,
                 role=body.get("role") if "role" in body else None,
                 active=body.get("active") if "active" in body else None,
+                successor_id=str(body.get("successor_id") or "") if "successor_id" in body else None,
             )
             _audit(request, "bookkeeping.person_update", f"id={person_id} active={person['active']}")
+            default_owner = engine.store.get_default_trade_person()
             return {
                 "ok": True,
                 "person": person,
                 "people": list_people(engine.store, include_inactive=True),
-                "default_trader": engine.store.get_default_trade_person(),
+                "default_owner": default_owner,
+                "default_trader": default_owner,
+            }
+        except KeyError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    @app.delete("/api/bookkeeping/people/{person_id}")
+    def api_bookkeeping_person_delete(person_id: str, request: Request) -> JSONResponse:
+        denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=False)
+        if denied is not None:
+            return denied
+        try:
+            ok = delete_person(engine.store, person_id)
+            if ok:
+                _audit(request, "bookkeeping.person_delete", f"id={person_id}")
+            default_owner = engine.store.get_default_trade_person()
+            return JSONResponse(
+                {
+                    "ok": ok,
+                    "people": list_people(engine.store, include_inactive=True),
+                    "default_owner": default_owner,
+                    "default_trader": default_owner,
+                },
+                status_code=200 if ok else 404,
+            )
+        except KeyError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    @app.put("/api/bookkeeping/default-owner")
+    async def api_bookkeeping_default_owner(request: Request) -> Any:
+        denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=True)
+        if denied is not None:
+            return denied
+        body, err = await require_json_dict(request)
+        if err is not None or body is None:
+            return err
+        try:
+            pid = str(body.get("person_id") or "").strip()
+            person = set_default_person(engine.store, pid)
+            _audit(request, "bookkeeping.default_owner", f"default={pid}")
+            return {
+                "ok": True,
+                "person": person,
+                "people": list_people(engine.store, include_inactive=True),
+                "default_owner": pid,
+                "default_trader": pid,
             }
         except KeyError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)

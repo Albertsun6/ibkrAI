@@ -916,3 +916,117 @@ html[data-market-closed="1"] .sq-dot.down {
   opacity: .32;
   cursor: default;
 }
+
+/* ADR-0024 v11：通用模态弹窗、批量条、独立详情页与折叠总账 */
+.dui-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.dui-modal-card {
+  width: min(520px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--c-bg);
+  border: 1px solid var(--c-card-border);
+  border-radius: var(--r-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+.dui-modal-card.is-wide { width: min(820px, 100%); }
+.dui-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--c-line);
+}
+.dui-modal-title { font-size: var(--fs-base); font-weight: var(--fw-semibold); }
+.dui-modal-body { padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.dui-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--c-line);
+}
+.dui-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.dui-form-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.dui-form-field.is-full { grid-column: 1 / -1; }
+.dui-form-lbl { color: var(--c-text-2); }
+.dui-form-field .dui-inp, .dui-form-field .dui-sel { width: 100%; height: 28px; }
+.dui-chk { width: 14px; height: 14px; cursor: pointer; accent-color: var(--c-brand); }
+.dui-batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-brand);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+.dui-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--c-line);
+  font-size: var(--fs-sm);
+  color: var(--c-text-2);
+}
+.dui-badge.is-ok { color: var(--c-up); border-color: var(--c-line); }
+.dui-badge.is-warn { color: var(--c-down); border-color: var(--c-line); }
+.dui-tbl tr.is-click { cursor: pointer; }
+.dui-tbl tr.is-gl-sec td {
+  background: var(--c-body);
+  font-weight: var(--fw-semibold);
+}
+.dui-tbl tr.is-gl-total td {
+  background: var(--c-seg);
+  font-weight: var(--fw-semibold);
+}
+.dui-gl-toggle {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--c-text);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dui-detail-box {
+  background: var(--c-bg);
+  border: 1px solid var(--c-card-border);
+  border-radius: var(--r-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dui-toast-bar {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 98;
+  padding: 7px 12px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-brand);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+}

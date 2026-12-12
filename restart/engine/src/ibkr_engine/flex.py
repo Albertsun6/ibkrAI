@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+import hashlib
 import logging
 import re
 import time
@@ -75,6 +77,45 @@ class FlexBorrowFee:
     fee_usd: float = 0.0
     fee_rate: float = 0.0
     currency: str = "USD"
+    account_masked: str = ""
+
+
+@dataclass(frozen=True)
+class FlexDividend:
+    div_key: str
+    action_id: str
+    pay_date: str
+    ex_date: str
+    report_date: str
+    symbol: str
+    con_id: int = 0
+    tx_type: str = "dividend"
+    category_zh: str = "股息分红"
+    description: str = ""
+    account_masked: str = ""
+    currency: str = "USD"
+    fx_rate: float | None = 1.0
+    raw_amount: float = 0.0
+    amount_usd: float = 0.0
+    level_of_detail: str = "DETAIL"
+    pending_reconcile: bool = False
+    fingerprint: str = ""
+
+
+@dataclass(frozen=True)
+class FlexInterestVoucher:
+    interest_key: str
+    from_date: str
+    to_date: str
+    post_date: str
+    account_masked: str = ""
+    currency: str = "USD"
+    interest_accrued: float = 0.0
+    accrual_reversal: float = 0.0
+    ending_balance: float = 0.0
+    amount_usd: float = 0.0
+    is_period_accrual: bool = True
+    pending_reconcile: bool = False
 
 
 @dataclass(frozen=True)
@@ -87,7 +128,10 @@ class FlexParseResult:
     raw_redacted: str = ""
     trades: tuple[FlexTrade, ...] = ()
     borrow_fees: tuple[FlexBorrowFee, ...] = ()
+    dividends: tuple[FlexDividend, ...] = ()
+    interest_vouchers: tuple[FlexInterestVoucher, ...] = ()
     interest_summary: dict[str, Any] | None = None
+    has_cash_tx_section: bool = False
 
 
 def redact_account_ids(text: str) -> str:
@@ -226,7 +270,16 @@ def _parse_flex_trade(attrs: dict[str, str]) -> FlexTrade | None:
     )
 
 
-def _parse_flex_borrow_fee(attrs: dict[str, str]) -> FlexBorrowFee | None:
+def _mask_account_id(raw_acct: str) -> str:
+    s = str(raw_acct or "").strip()
+    if not s:
+        return ""
+    if "***" in s or s == "U00000000":
+        return s
+    return "***" if len(s) <= 4 else f"{s[:2]}***{s[-2:]}"
+
+
+def _parse_flex_borrow_fee(attrs: dict[str, str], *, stmt_acct: str = "") -> FlexBorrowFee | None:
     symbol = (attrs.get("symbol") or "").strip().upper()
     vday = _parse_flex_date(attrs.get("valueDate") or attrs.get("reportDate"))
     raw_fee = _float(attrs.get("borrowFee") or attrs.get("totalBorrowFee"))
@@ -241,6 +294,7 @@ def _parse_flex_borrow_fee(attrs: dict[str, str]) -> FlexBorrowFee | None:
     rate = _float(attrs.get("borrowFeeRate")) or 0.0
     vstr = vday.isoformat()
     fee_key = f"{vstr}:{symbol}:{qty:g}:{fee_usd:.4f}"
+    acct_masked = _mask_account_id(attrs.get("accountId") or attrs.get("acctAlias") or stmt_acct)
     return FlexBorrowFee(
         fee_key=fee_key,
         value_date=vstr,
@@ -251,6 +305,112 @@ def _parse_flex_borrow_fee(attrs: dict[str, str]) -> FlexBorrowFee | None:
         fee_usd=fee_usd,
         fee_rate=rate,
         currency=ccy,
+        account_masked=acct_masked,
+    )
+
+
+def _classify_dividend_cash_tx(type_str: str, desc_str: str, symbol: str) -> tuple[str, str] | None:
+    t = (type_str or "").strip().lower()
+    d = (desc_str or "").strip().lower()
+    if "payment in lieu" in t or "pil" in t:
+        return ("pil", "股息分红")
+    if "dividend" in t:
+        return ("dividend", "股息分红")
+    if "withhold" in t and ("tax" in t or "div" in d or symbol):
+        return ("withholding_tax", "股息预扣税")
+    return None
+
+
+def _parse_flex_dividend(
+    attrs: dict[str, str],
+    *,
+    stmt_acct: str,
+    ex_by_action: dict[str, str],
+    ex_by_sym_pay: dict[tuple[str, str], str],
+    fp_counter: Counter[str],
+) -> FlexDividend | None:
+    lod = (attrs.get("levelOfDetail") or "").strip().upper()
+    if lod in {"SYMBOL_SUMMARY", "ASSET_SUMMARY", "SUMMARY"}:
+        return None
+    raw_type = attrs.get("type") or attrs.get("transactionType") or ""
+    symbol = (attrs.get("symbol") or "").strip().upper()
+    desc = (attrs.get("description") or "").strip()
+    classified = _classify_dividend_cash_tx(raw_type, desc, symbol)
+    if classified is None:
+        return None
+    tx_type, cat_zh = classified
+    raw_amt = _float(attrs.get("amount"))
+    if raw_amt is None or abs(raw_amt) <= 1e-9:
+        return None
+    report_d = _parse_flex_date(attrs.get("reportDate"))
+    settle_d = _parse_flex_date(attrs.get("settleDate"))
+    dt_d = _parse_flex_date(attrs.get("dateTime"))
+    pay_d = settle_d or report_d or dt_d
+    if pay_d is None:
+        return None
+    pay_iso = pay_d.isoformat()
+    rep_iso = report_d.isoformat() if report_d else pay_iso
+    con_id = _int_safe(attrs.get("conid") or attrs.get("conId"))
+    ccy = (attrs.get("currency") or "USD").strip().upper() or "USD"
+    fx_raw = _float(attrs.get("fxRateToBase"))
+    if ccy == "USD":
+        fx_rate: float | None = 1.0
+        pending = False
+        usd_amt = float(raw_amt)
+    elif fx_raw is not None and fx_raw > 0:
+        fx_rate = float(fx_raw)
+        pending = False
+        usd_amt = float(raw_amt) * fx_rate
+    else:
+        fx_rate = None
+        pending = True
+        usd_amt = 0.0
+    acct_masked = _mask_account_id(attrs.get("accountId") or attrs.get("acctAlias") or stmt_acct)
+    action_id = (attrs.get("actionID") or "").strip()
+    tx_id = (attrs.get("transactionID") or "").strip()
+    ex_d = _parse_flex_date(attrs.get("exDate"))
+    ex_iso = ex_d.isoformat() if ex_d else (
+        ex_by_action.get(action_id)
+        or ex_by_sym_pay.get((symbol, pay_iso))
+        or ""
+    )
+    desc_norm = " ".join(desc.upper().split())
+    fp_raw = "|".join((
+        acct_masked,
+        rep_iso,
+        settle_d.isoformat() if settle_d else "",
+        (attrs.get("dateTime") or "").strip(),
+        symbol,
+        str(con_id),
+        tx_type,
+        ccy,
+        f"{float(raw_amt):.6f}",
+        desc_norm,
+    ))
+    fp_hash = hashlib.sha256(fp_raw.encode("utf-8")).hexdigest()[:16]
+    fp_counter[fp_hash] += 1
+    occ = fp_counter[fp_hash]
+    fp_key = f"fp_{fp_hash}_{occ}"
+    div_key = f"tx_{tx_id}" if tx_id else fp_key
+    return FlexDividend(
+        div_key=div_key,
+        action_id=action_id,
+        pay_date=pay_iso,
+        ex_date=ex_iso,
+        report_date=rep_iso,
+        symbol=symbol,
+        con_id=con_id,
+        tx_type=tx_type,
+        category_zh=cat_zh,
+        description=desc,
+        account_masked=acct_masked,
+        currency=ccy,
+        fx_rate=fx_rate,
+        raw_amount=float(raw_amt),
+        amount_usd=float(usd_amt),
+        level_of_detail=lod or "DETAIL",
+        pending_reconcile=pending,
+        fingerprint=fp_key,
     )
 
 
@@ -332,15 +492,46 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
             envelope["error_code"],
         )
 
+    raw_real_accts: set[str] = set()
+    for el in _walk(root):
+        if _local(el.tag) == "FlexStatement":
+            aid = str(el.attrib.get("accountId") or "").strip()
+            if aid and aid != "U00000000" and "***" not in aid:
+                raw_real_accts.add(aid)
+    if len(raw_real_accts) > 1:
+        raise FlexError("error", "暂不支持单份 Flex 报文导入多个 IBKR 账户，请保持单账户配置")
+
+    ex_by_action: dict[str, str] = {}
+    ex_by_sym_pay: dict[tuple[str, str], str] = {}
+    for el in _walk(root):
+        if _local(el.tag) in {"OpenDividendAccrual", "ChangeInDividendAccrual"}:
+            ea = el.attrib
+            ex_d = _parse_flex_date(ea.get("exDate"))
+            if not ex_d:
+                continue
+            ex_s = ex_d.isoformat()
+            act_id = (ea.get("actionID") or "").strip()
+            if act_id:
+                ex_by_action[act_id] = ex_s
+            esym = (ea.get("symbol") or "").strip().upper()
+            epay = _parse_flex_date(ea.get("payDate"))
+            if esym and epay:
+                ex_by_sym_pay[(esym, epay.isoformat())] = ex_s
+
     nav_map: dict[date, float] = {}
     flow_map: dict[date, float] = {}
     trades_map: dict[str, FlexTrade] = {}
     borrow_map: dict[str, FlexBorrowFee] = {}
+    div_map: dict[str, FlexDividend] = {}
+    div_fp_counter: Counter[str] = Counter()
+    interest_vouchers: dict[str, FlexInterestVoucher] = {}
     interest_base: dict[str, Any] | None = None
     interest_usd: dict[str, Any] | None = None
     from_date = None
     to_date = None
     generated_at = ""
+    stmt_acct = ""
+    has_cash_tx_section = False
 
     for el in _walk(root):
         name = _local(el.tag)
@@ -349,6 +540,9 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
             from_date = _parse_flex_date(attrs.get("fromDate")) or from_date
             to_date = _parse_flex_date(attrs.get("toDate")) or to_date
             generated_at = str(attrs.get("whenGenerated") or generated_at)
+            stmt_acct = str(attrs.get("accountId") or stmt_acct).strip()
+        elif name == "CashTransactions":
+            has_cash_tx_section = True
         elif name == "EquitySummaryByReportDateInBase":
             day = _parse_flex_date(attrs.get("reportDate"))
             total = _float(attrs.get("total"))
@@ -374,40 +568,78 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
             if day and dep:
                 flow_map[day] = flow_map.get(day, 0.0) + dep
         elif name == "CashTransaction":
-            if not _is_external_cash(attrs.get("type") or attrs.get("transactionType") or ""):
-                continue
-            day = _parse_flex_date(attrs.get("reportDate") or attrs.get("dateTime") or attrs.get("settleDate"))
-            amount = _float(attrs.get("amount"))
-            if day and amount:
-                flow_map[day] = flow_map.get(day, 0.0) + amount
+            has_cash_tx_section = True
+            t_type_raw = attrs.get("type") or attrs.get("transactionType") or ""
+            if _is_external_cash(t_type_raw):
+                day = _parse_flex_date(attrs.get("reportDate") or attrs.get("dateTime") or attrs.get("settleDate"))
+                amount = _float(attrs.get("amount"))
+                if day and amount:
+                    flow_map[day] = flow_map.get(day, 0.0) + amount
+            else:
+                div = _parse_flex_dividend(
+                    attrs,
+                    stmt_acct=stmt_acct,
+                    ex_by_action=ex_by_action,
+                    ex_by_sym_pay=ex_by_sym_pay,
+                    fp_counter=div_fp_counter,
+                )
+                if div is not None:
+                    div_map[div.div_key] = div
         elif name in {"Trade", "TradeConfirm"}:
             trade = _parse_flex_trade(attrs)
             if trade is not None:
                 trades_map[trade.exec_id] = trade
         elif name == "HardToBorrowDetail":
-            bf = _parse_flex_borrow_fee(attrs)
+            bf = _parse_flex_borrow_fee(attrs, stmt_acct=stmt_acct)
             if bf is not None:
                 borrow_map[bf.fee_key] = bf
         elif name == "InterestAccrualsCurrency":
             iccy = (attrs.get("currency") or "").strip().upper()
-            accrued = _float(attrs.get("interestAccrued")) or 0.0
-            reversal = _float(attrs.get("accrualReversal")) or 0.0
+            raw_acc = _float(attrs.get("interestAccrued"))
+            raw_rev = _float(attrs.get("accrualReversal"))
+            accrued = raw_acc or 0.0
+            reversal = raw_rev or 0.0
             ending = _float(attrs.get("endingAccrualBalance")) or 0.0
-            f_d = _parse_flex_date(attrs.get("fromDate"))
-            t_d = _parse_flex_date(attrs.get("toDate"))
+            f_d = _parse_flex_date(attrs.get("fromDate")) or from_date
+            t_d = _parse_flex_date(attrs.get("toDate")) or to_date
+            f_iso = f_d.isoformat() if f_d else ""
+            t_iso = t_d.isoformat() if t_d else ""
+            has_period = ((raw_acc is not None) or (raw_rev is not None)) and (abs(accrued) > 1e-9 or abs(reversal) > 1e-9)
+            period_amt = (accrued + reversal) if has_period else ending
             rec = {
                 "currency": iccy,
                 "interest_accrued_usd": accrued,
                 "accrual_reversal_usd": reversal,
                 "ending_balance_usd": ending,
                 "net_usd": ending if abs(ending) > 1e-9 else (accrued + reversal),
-                "from_date": f_d.isoformat() if f_d else "",
-                "to_date": t_d.isoformat() if t_d else "",
+                "from_date": f_iso,
+                "to_date": t_iso,
             }
             if iccy == "BASE_SUMMARY":
                 interest_base = rec
             elif iccy == "USD":
                 interest_usd = rec
+            if iccy in {"BASE_SUMMARY", "USD"} and (abs(period_amt) > 1e-9 or abs(ending) > 1e-9) and t_iso:
+                acct_m = _mask_account_id(attrs.get("accountId") or attrs.get("acctAlias") or stmt_acct)
+                ikey = f"{acct_m or 'default'}|{iccy}|{f_iso or t_iso}|{t_iso}|{'P' if has_period else 'B'}"
+                voucher = FlexInterestVoucher(
+                    interest_key=ikey,
+                    from_date=f_iso or t_iso,
+                    to_date=t_iso,
+                    post_date=t_iso,
+                    account_masked=acct_m,
+                    currency=iccy,
+                    interest_accrued=accrued,
+                    accrual_reversal=reversal,
+                    ending_balance=ending,
+                    amount_usd=float(period_amt),
+                    is_period_accrual=has_period,
+                    pending_reconcile=not has_period,
+                )
+                if iccy == "BASE_SUMMARY" or not any(v.currency == "BASE_SUMMARY" for v in interest_vouchers.values()):
+                    if iccy == "BASE_SUMMARY":
+                        interest_vouchers = {k: v for k, v in interest_vouchers.items() if v.currency != "USD"}
+                    interest_vouchers[ikey] = voucher
 
     nav = sorted(nav_map.items())
     flows = sorted((d, a) for d, a in flow_map.items() if abs(a) > 1e-9)
@@ -423,7 +655,10 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
         raw_redacted=redact_account_ids(text),
         trades=tuple(trades_map.values()),
         borrow_fees=tuple(borrow_map.values()),
+        dividends=tuple(div_map.values()),
+        interest_vouchers=tuple(interest_vouchers.values()),
         interest_summary=interest_base or interest_usd,
+        has_cash_tx_section=has_cash_tx_section,
     )
 
 

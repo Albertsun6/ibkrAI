@@ -71,5 +71,6 @@
 | [ADR-0021](0021-news-fulltext-chunked-tts-and-gemini-sentiment-attribution.md) | 实时新闻摘要与全文分层、双阶段实效播报、分段无截断朗读与 Gemini 多空归因架构 | `Accepted` | 2026-12-11 | 新闻全文提取 / 双阶段 AI 播报 / 全局分段神经语音 | 承接 [ADR-0020](0020-realtime-news-ladder-and-unified-neural-tts.md) · [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) |
 | [ADR-0022](0022-unified-order-preview-and-local-ai-toolset.md) | 下单预检与确认页面单源合一、全栈本机受控工具（26 项）与防幻觉动态裁剪路由架构 | `Accepted` | 2026-12-12 | AI 横切层 / 模块 3（交易）/ 本地路由与指令库 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0009](0009-local-stt-and-fixed-intent-voice-order.md) · [ADR-0019](0019-desk-ui-kit-trades-time-analytics-and-bookkeeping.md) · 局部演进替代 [ADR-0005](0005-ai-tier0-fastpath-and-readonly-tools.md) 与 [ADR-0007](0007-ai-engine-order-action-preview.md) 本地白名单条款 |
 | [ADR-0023](0023-ai-local-voice-wake-word.md) | AI 入口本机常驻自定义语音唤醒（「小金小金」）架构 | `Accepted` | 2026-12-12 | AI 副驾 / 本机语音 KWS / 回环安全门禁 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0006](0006-gemini-live-audioworklet-pipeline.md) · [ADR-0009](0009-local-stt-and-fixed-intent-voice-order.md) |
+| [ADR-0024](0024-reports-history-bookkeeping-3to2-consolidation.md) | 报告 / 历史 / 记账 3 合 2 重构、多归属 FIFO 分账与标准财务总账/明细账架构（v11） | `Accepted` | 2026-12-12 | 报告 / 成交明细 / 记账 / 归属设置 | 局部演进替代 [ADR-0019](0019-desk-ui-kit-trades-time-analytics-and-bookkeeping.md)（合拢 `#trades` 并升级总账/明细账及多归属） |
 
-> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0024`。
+> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0025`。

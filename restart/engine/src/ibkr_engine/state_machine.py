@@ -80,7 +80,7 @@ class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin, EngineExec
         self._nav_stamp_cache: tuple[int, int, str, float] = (0, 0, "", 0.0)
         self._trader_method_rev = 0
         self._trader_checked_tc = -1
-        self._trader_stamp_cache: tuple[int, int, int, int] = (0, 0, 0, 0)
+        self._trader_stamp_cache: tuple[int, ...] = ()
         self._last_live_nav: tuple[str, float, float] | None = None
 
     def _total_changes(self) -> int:

@@ -361,11 +361,11 @@ for (const fn of ["desk-core.js", "desk-ui.js", "ledger-time.js", "ledger.js", "
 
 setTimeout(() => {
   const countRows = (html) => (html.match(/class="dui-top-row"/g) || []).length;
-  // 1) #returns 常规 pnl 页签：严格 2 行顶栏，无旧三卡片
+  // 1) #returns 常规 pnl 页签：严格 2 行顶栏，无旧三卡片，按 ADR-0024 v11 挂全部归属/时段/同步控件
   const pnlHtml = hostLedger.innerHTML;
   if (countRows(pnlHtml) !== 2) throw new Error("returns pnl top rows != 2: " + countRows(pnlHtml));
   if (pnlHtml.includes("sb-cards")) throw new Error("returns still renders legacy sb-cards");
-  for (const attr of ["data-sb-settle", "data-sb-config", "data-sb-sync", "data-sb-sync-flex"]) {
+  for (const attr of ["data-sb-owner", "data-sb-session", "data-sb-sync", "data-sb-sync-flex"]) {
     if (!pnlHtml.includes(attr)) throw new Error("returns missing control: " + attr);
   }
   if (pnlHtml.includes("USD") || pnlHtml.includes("$")) throw new Error("returns contains redundant currency");
