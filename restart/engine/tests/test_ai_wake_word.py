@@ -445,7 +445,7 @@ def test_wake_ws_proxy_forwarding_limits_concurrency_and_zero_order(engine, fake
         assert exc.value.code == 1009
     assert len(upstream_holder[-1].received_bytes) == 0
 
-    # 3) 并发名额上限（单身份 1 路）超出关 4429
+    # 3) 并发名额上限（不可抢占合成锁）超出关 4429
     from ibkr_engine.web.auth import panel_actor
 
     wake_broker = app.state.wake_broker
@@ -459,6 +459,21 @@ def test_wake_ws_proxy_forwarding_limits_concurrency_and_zero_order(engine, fake
             ws.receive_json()
         assert exc2.value.code == 4429
     wake_broker.release_wake_session("wk_hold")
+
+    # 3b) 同身份双真实 WS：新页面连入自动抢占旧页面（旧 WS 收 preempted/4409 并释放，新 WS 直接 ready）
+    tk_old = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    tk_new = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk_old}", headers={"Origin": "http://testserver"}) as ws_old:
+        assert ws_old.receive_json()["type"] == "ready"
+        with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk_new}", headers={"Origin": "http://testserver"}) as ws_new:
+            assert ws_new.receive_json()["type"] == "ready"
+            pre_ev = ws_old.receive_json()
+            assert pre_ev["type"] == "preempted"
+            assert pre_ev["code"] == 4409
+            with pytest.raises(WebSocketDisconnect) as exc_pre:
+                ws_old.receive_json()
+            assert exc_pre.value.code == 4409
+    assert wake_broker._sessions == {}
     assert getattr(fake, "placed_orders", []) == []
 
 
@@ -1294,12 +1309,12 @@ async function run() {
   };
   await W.init({ autoStart: true });
   await new Promise(r => setTimeout(r, 30));
-  assert.strictEqual(byId["ai-wake-pet-txt"].textContent, "点页面任意处激活小金收音");
+  assert.strictEqual(byId["ai-wake-pet-txt"].textContent, "点页面任意处激活旺财收音");
   allowAudioResume = true;
   (docListeners.pointerdown || []).slice().forEach(fn => fn({ type: "pointerdown" }));
   await new Promise(r => setTimeout(r, 20));
   assert(resumedCount >= 1, "首次 pointerdown 必须自动调用 AudioContext.resume()");
-  assert(byId["ai-wake-pet-txt"].textContent.includes("小金待命中"), "解锁后气泡应恢复待命提示");
+  assert(byId["ai-wake-pet-txt"].textContent.includes("旺财待命中"), "解锁后气泡应恢复待命提示");
   window.AudioContext = OrigAC;
 
   // 12f) auto_start=false 时不自启
@@ -1429,6 +1444,50 @@ async function run() {
   assert.strictEqual(W.isPetMode(), false, "初始化期间已打开面板时绝不能强行缩回宠物态 (F4)");
   assert.strictEqual(byId["ai-mask"].hidden, false, "初始化期间用户刚打开的面板绝不能被强行折叠 (F4)");
   assert(!petCollapsedCalls.some(x => x.collapsed === true), "不得调用 setPetCollapsed(true) 关闭用户面板 (F4)");
+
+  // 12l) 错误横幅（state === "off"）红点着色与「关闭」按钮点击必须能收起横幅，不再卡死
+  W._resetForTest();
+  byId["ai-mask"].hidden = false;
+  errToasts = [];
+  await W.start();
+  await new Promise(r => setTimeout(r, 20));
+  const wsErrBar = sockets[sockets.length - 1];
+  wsErrBar.onmessage({ data: JSON.stringify({ type: "error", code: 4429, message: "其他页面的唤醒通道正忙，请稍后重试" }) });
+  wsErrBar.onclose({ code: 4429 });
+  await new Promise(r => setTimeout(r, 260));
+  const wsErrBar2 = sockets[sockets.length - 1];
+  wsErrBar2.onmessage({ data: JSON.stringify({ type: "error", code: 4429, message: "其他页面的唤醒通道正忙，请稍后重试" }) });
+  wsErrBar2.onclose({ code: 4429 });
+  await new Promise(r => setTimeout(r, 260));
+  const wsErrBar3 = sockets[sockets.length - 1];
+  wsErrBar3.onmessage({ data: JSON.stringify({ type: "error", code: 4429, message: "其他页面的唤醒通道正忙，请稍后重试" }) });
+  wsErrBar3.onclose({ code: 4429 });
+  await new Promise(r => setTimeout(r, 25));
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(byId["ai-wake-bar"].hidden, false, "手动启动失败后应展示错误提示条");
+  assert(byId["ai-wake-bar"].classList.contains("is-error"), "错误提示条必须挂 is-error 红点类");
+  assert.strictEqual(byId["ai-wake-bar-act"].textContent, "关闭", "state===off 时横幅按钮文案必须为关闭");
+  byId["ai-wake-bar-act"].dispatch("click");
+  assert.strictEqual(byId["ai-wake-bar"].hidden, true, "点击关闭按钮必须立即隐藏错误提示条，绝不卡死");
+
+  // 12m) 收到后端 preempted/4409 时静默释放，不弹红 toast、不重试、面板收起态退回休眠金元宝
+  W._resetForTest();
+  byId["ai-mask"].hidden = true;
+  errToasts = [];
+  petCollapsedCalls = [];
+  await W.start();
+  await new Promise(r => setTimeout(r, 20));
+  const sockBeforePreempt = sockets.length;
+  const wsPre = sockets[sockets.length - 1];
+  wsPre.onmessage({ data: JSON.stringify({ type: "ready" }) });
+  wsPre.onmessage({ data: JSON.stringify({ type: "preempted", code: 4409, message: "已由新打开的页面接管语音唤醒" }) });
+  wsPre.onclose({ code: 4409 });
+  await new Promise(r => setTimeout(r, 260));
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(sockets.length, sockBeforePreempt, "被 4409 抢占后不得自动重连");
+  assert.strictEqual(errToasts.length, 0, "被 4409 抢占不得弹红色错误 toast");
+  assert(!petCollapsedCalls.some(x => x.collapsed === false), "被 4409 抢占不得强行展开后台副驾面板");
+  assert(byId["ai-wake-pet"].classList.contains("is-dormant"), "后台态被 4409 抢占应静默退回休眠金元宝");
 
   W.stop();
   console.log("WAKE_VM_OK");

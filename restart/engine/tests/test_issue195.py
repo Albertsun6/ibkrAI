@@ -1,5 +1,6 @@
 """选股页文字和长条回到 8790 演示。列表仍是 14px。不改 app.css。"""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +56,10 @@ def test_search_inputs_reset_app_css_box():
     assert "font-size: var(--fs-search)" in box
     cmd = _block("#cmdq")
     assert "font-size: var(--fs-base)" in cmd
+    ai_q = _block(".ai-composer #ai-q")
+    assert "border: 0" in ai_q
+    assert "background: transparent" in ai_q
+    assert re.search(r"}\s*#ai-q\s*\{", CSS) is None, "desk.css 不得保留覆盖 .ai-composer #ai-q 的独立边框规则"
     filt = _block(".desk-app .desk-filter input")
     assert "width: 72px" in filt
     assert "height: 24px" in filt

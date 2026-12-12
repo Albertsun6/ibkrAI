@@ -63,6 +63,8 @@
   var petPos = null;
   var petDragState = null;
   var petDragMoved = false;
+  var stickyBarMsg = "";
+  var stickyBarKind = "";
 
   var ws = null;
   var audioCtx = null;
@@ -586,7 +588,12 @@
     if (petMode) exitPetMode(false);
   }
 
-  function renderUi(barMsg) {
+  function clearBarNotice() {
+    stickyBarMsg = "";
+    stickyBarKind = "";
+  }
+
+  function renderUi(barMsg, barKind) {
     var pill = $("ai-wake-pill");
     var lbl = $("ai-wake-label");
     var bar = $("ai-wake-bar");
@@ -624,14 +631,24 @@
     if (shell && shell.classList) shell.classList.toggle("is-wake-recording", isRecUi);
     if (wave) wave.hidden = !isRecUi;
 
+    if (typeof barMsg === "string" && barMsg) {
+      stickyBarMsg = String(barMsg);
+      stickyBarKind = barKind || (state === "off" ? "err" : "");
+    }
+    var effMsg = barMsg || (state === "off" ? stickyBarMsg : "");
+    var effKind = barKind || (state === "off" ? stickyBarKind : "");
+
     if (bar) {
       bar.classList.remove("is-paused", "is-error");
       var showBar = false;
-      var txt = barMsg || "";
+      var txt = effMsg || "";
       var actLabel = "结束";
       var showCd = false;
-      if (barMsg) {
+      if (effMsg) {
         showBar = true;
+        if (effKind === "err") bar.classList.add("is-error");
+        else if (effKind === "warn") bar.classList.add("is-paused");
+        if (state === "off") actLabel = "关闭";
       } else if (state === "awake") {
         showBar = true;
         txt = "已唤醒「" + config.keyword + "」...";
@@ -1407,6 +1424,7 @@
   }
 
   function manualStop() {
+    clearBarNotice();
     userStoppedManually = true;
     petDormantReady = false;
     autoStartDeferred = false;
@@ -1541,6 +1559,7 @@
     }
 
     if (!isRetry) retry4429Count = 0;
+    clearBarNotice();
     var mySessionGen = ++sessionGen;
     turnGen += 1;
     ownTurnSpeaking = false;
@@ -1589,6 +1608,7 @@
         var proto = root.location && root.location.protocol === "https:" ? "wss:" : "ws:";
         var wsUrl = proto + "//" + root.location.host + "/api/ai/wake-ws?ticket=" + encodeURIComponent(tkRes.ticket);
         var wsCapacityError = "";
+        var wsPreempted = false;
         ws = new root.WebSocket(wsUrl);
         ws.binaryType = "arraybuffer";
         ws.onmessage = function (ev) {
@@ -1599,11 +1619,16 @@
           if (msg.type === "ready") {
             retry4429Count = 0;
             wsCapacityError = "";
+            wsPreempted = false;
+            clearBarNotice();
             wsReadyReceived = true;
             currentStartIsAuto = false;
             kwsStatus.ready = true;
             state = isAvoidanceActive() ? "paused" : "standby";
             renderUi();
+          } else if (msg.type === "preempted" || msg.code === 4409) {
+            wsPreempted = true;
+            peerPreempted = true;
           } else if (msg.type === "wake") {
             handleWakeHit(msg);
           } else if (msg.type === "config_ok") {
@@ -1638,6 +1663,17 @@
         ws.onclose = function (closeEv) {
           if (mySessionGen !== sessionGen || state === "off" || state === "live_handoff") return;
           var code = closeEv && closeEv.code;
+          if (wsPreempted || code === 4409) {
+            peerPreempted = true;
+            stop();
+            var preMask = $("ai-mask");
+            if (!preMask || preMask.hidden) {
+              enterDormantPetIfEligible("已在其他页面接管 · 点我切回本页");
+            } else {
+              renderUi("已在其他页面接管语音唤醒（点「唤醒」切回本页）", "warn");
+            }
+            return;
+          }
           if (code === 4429 && retry4429Count < 2) {
             retry4429Count += 1;
             var retryAuto = currentStartIsAuto;
@@ -1676,7 +1712,8 @@
           if (audioCtx && audioCtx.state === "suspended") bindAudioUnlock();
           var maskEl = $("ai-mask");
           var panelVisibleNow = !!(maskEl && !maskEl.hidden);
-          if (petAutoMinimizeNext && !panelVisibleNow && (state === "standby" || state === "paused") && !popoverOpen && !(root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy())) {
+          var blockMinimizeByPanel = isAuto && panelVisibleNow;
+          if (petAutoMinimizeNext && !blockMinimizeByPanel && (state === "standby" || state === "paused") && !popoverOpen && !(root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy())) {
             petAutoMinimizeNext = false;
             if (audioCtx && audioCtx.state === "suspended") {
               customPetWelcome = "";
@@ -1996,8 +2033,16 @@
     var barAct = $("ai-wake-bar-act");
     if (barAct) {
       barAct.addEventListener("click", function () {
-        if (state === "paused") manualStop();
-        else resumeStandby();
+        if (state === "off") {
+          clearBarNotice();
+          renderUi();
+        } else if (state === "paused") {
+          clearBarNotice();
+          manualStop();
+        } else {
+          clearBarNotice();
+          resumeStandby();
+        }
       });
     }
     if (root.addEventListener) {
@@ -2037,6 +2082,7 @@
       return collectPostWakeFrames(wakeLocalEndSample).frames;
     },
     _resetForTest: function () {
+      clearBarNotice();
       stop();
       peerPreempted = false;
       autoStartAttempted = false;
