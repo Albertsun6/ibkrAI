@@ -691,3 +691,49 @@ def test_gemini_sanitize_contents_prevents_orphan_function_response_400(engine, 
     assert any(e.get("type") == "delta" and "自愈重试成功" in e.get("text", "") for e in evs), evs
     assert not any(e.get("type") == "error" for e in evs), evs
 
+    # 4) F6 回归：并发新轮次已更新版本时，迟到旧请求的 400 不得清除新缓存或覆盖版本号
+    tid_conc = "gm_heal400_conc"
+    v0 = gemini_live.get_gemini_thread_version(tid_conc)
+    gemini_live._GEMINI_THREADS[tid_conc] = {"model": "gemini-4-hydrogen", "messages": [{"role": "user", "parts": [{"text": "最新轮"}]}]}
+    v1 = gemini_live.invalidate_gemini_thread(tid_conc)
+    gemini_live._GEMINI_THREADS[tid_conc] = {"model": "gemini-4-hydrogen", "messages": [{"role": "user", "parts": [{"text": "并发新轮缓存"}]}]}
+    inv_ok, ret_v = gemini_live._invalidate_gemini_thread_if_fresh(tid_conc, v0)
+    assert inv_ok is False and ret_v == v0
+    assert gemini_live._GEMINI_THREADS[tid_conc]["messages"][0]["parts"][0]["text"] == "并发新轮缓存"
+    assert gemini_live.get_gemini_thread_version(tid_conc) == v1
+
+    # 5) F7 回归：工具执行后携带 functionResponse 再次请求遇 HTTP 400，保留工具结果重试总结且工具仅执行 1 次
+    tid_tool = "gm_heal400_tool"
+    tool_exec_count = 0
+    tool_calls_seen: list[list[dict]] = []
+
+    def _fake_exec_tool(eng, ns, brk, rid, fname, fargs):
+        nonlocal tool_exec_count
+        tool_exec_count += 1
+        return {"ok": True, "symbol": "SPCX", "last": 158.96}
+
+    class _FakeTool400Client:
+        def __init__(self, **kw):
+            pass
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def stream(self, method, url, params=None, json=None):
+            tool_calls_seen.append(json["contents"])
+            n = len(tool_calls_seen)
+            if n == 1:
+                return _FakeResp(200, ['data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"stock_decision_board","args":{"symbol":"SPCX"}}}]}}]}'])
+            if n == 2:
+                return _FakeResp(400, [], b'{"error":{"code":400,"message":"bad tool turn"}}')
+            return _FakeResp(200, ['data: {"candidates":[{"content":{"parts":[{"text":"基于已执行工具结果总结完成"}]}}]}'])
+
+    monkeypatch.setattr(gemini_live, "_exec_tool_inproc", _fake_exec_tool)
+    monkeypatch.setattr(gemini_live.httpx, "Client", _FakeTool400Client)
+    evs_t = _parse_sse("".join(gemini_live.stream_gemini_ask("分析一下 SpaceX", model_id="gemini-4-hydrogen", session_id=tid_tool, engine=engine)))
+    assert tool_exec_count == 1, f"工具只应执行 1 次，实际: {tool_exec_count}"
+    assert len(tool_calls_seen) == 3, f"应经历首调+400+带结果总结重试，实际: {len(tool_calls_seen)}"
+    assert any(e.get("type") == "delta" and "基于已执行工具结果总结完成" in e.get("text", "") for e in evs_t), evs_t
+    assert not any(e.get("type") == "error" for e in evs_t), evs_t
+
+

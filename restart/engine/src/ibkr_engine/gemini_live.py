@@ -879,6 +879,21 @@ def invalidate_gemini_thread(tid: str) -> int:
         return nxt
 
 
+def _invalidate_gemini_thread_if_fresh(tid: str, expected_ver: int) -> tuple[bool, int]:
+    """仅当会话版本未变化时在锁内清缓存并递增版本，防止迟到旧请求覆盖并发新轮历史。"""
+    key = str(tid or "").strip()
+    if not key:
+        return False, expected_ver
+    with _GEMINI_THREADS_LOCK:
+        cur = int(_GEMINI_THREAD_VERSIONS.get(key, 0))
+        if cur != expected_ver:
+            return False, expected_ver
+        nxt = cur + 1
+        _GEMINI_THREAD_VERSIONS[key] = nxt
+        _GEMINI_THREADS.pop(key, None)
+        return True, nxt
+
+
 def _store_gemini_thread_if_fresh(tid: str, expected_ver: int, payload: dict[str, Any]) -> bool:
     with _GEMINI_THREADS_LOCK:
         if int(_GEMINI_THREAD_VERSIONS.get(tid, 0)) != expected_ver:
@@ -976,8 +991,11 @@ def stream_gemini_ask(
 
     active_mid = primary_mid
     emitted_any_output = False
+    emitted_text_output = False
     assistant_full_chunks: list[str] = []
     tools_used: list[dict[str, str]] = []
+    executed_tool_summaries: list[str] = []
+    initial_user_msg = copy.deepcopy(turn_messages[-1])
     completed_ok = False
     healed_400_once = False
 
@@ -1027,7 +1045,7 @@ def stream_gemini_ask(
                                 _ = resp.read()
                                 log.warning("Gemini 模型 %s 返回 HTTP %s，降级切换下一备选模型", cand_mid, resp.status_code)
                                 continue_next_cand = True
-                            elif resp.status_code == 400 and not emitted_any_output and not healed_400_once and len(turn_messages) > 1:
+                            elif resp.status_code == 400 and not emitted_text_output and not healed_400_once and len(turn_messages) > 1:
                                 err_bytes = resp.read()
                                 log.warning(
                                     "Gemini 会话 %s 返回 HTTP 400，自动洗库重置为纯文本历史并重试一次：%s",
@@ -1035,10 +1053,19 @@ def stream_gemini_ask(
                                     err_bytes.decode("utf-8", errors="replace")[:160],
                                 )
                                 healed_400_once = True
-                                start_ver = invalidate_gemini_thread(tid)
-                                cur_user_msg = turn_messages[-1]
+                                fresh_inv, next_ver = _invalidate_gemini_thread_if_fresh(tid, start_ver)
+                                if fresh_inv:
+                                    start_ver = next_ver
                                 clean_sql = _load_sqlite_text_history(tid, engine, limit=12)
-                                turn_messages = clean_sql + [cur_user_msg]
+                                if executed_tool_summaries:
+                                    tool_ctx = "\n".join(executed_tool_summaries[-6:])
+                                    retry_user = {
+                                        "role": "user",
+                                        "parts": [{"text": f"{ctx_line}{prompt_body}\n\n[已执行的工具结果，请直接总结回答，勿重复调用工具]\n{tool_ctx}"}],
+                                    }
+                                    turn_messages = clean_sql + [retry_user]
+                                else:
+                                    turn_messages = clean_sql + [initial_user_msg]
                                 retry_clean_400 = True
                             elif resp.status_code != 200:
                                 err_bytes = resp.read()
@@ -1067,6 +1094,7 @@ def stream_gemini_ask(
                                         if "text" in p and p.get("text") and not p.get("thought"):
                                             txt = str(p["text"])
                                             emitted_any_output = True
+                                            emitted_text_output = True
                                             assistant_full_chunks.append(txt)
                                             yield _sse_json({"type": "delta", "text": txt})
                                         if "functionCall" in p and isinstance(p["functionCall"], dict):
@@ -1111,6 +1139,7 @@ def stream_gemini_ask(
                     yield _sse_json({"type": "status", "text": f"{verb}：{zh}..."})
                     res_obj = _exec_tool_inproc(engine, news_service, action_broker, run_id, fname, fargs)
                     tools_used.append({"tool": fname, "label": zh})
+                    executed_tool_summaries.append(f"- {fname}: {json.dumps(res_obj, ensure_ascii=False)[:600]}")
                     yield _sse_json({"type": "tool_done", "tool": fname, "label": zh})
                     if action_broker is not None and run_id:
                         for ui_ev in action_broker.drain_events(run_id):

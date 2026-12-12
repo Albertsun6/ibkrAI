@@ -183,7 +183,9 @@ _UI_WIDE_ON_RE = re.compile(r"^(?:打开|开启|切换|进入)\s*(?:宽阅|宽�
 _UI_WIDE_OFF_RE = re.compile(r"^(?:关闭|退出)\s*(?:宽阅|宽屏对话|宽屏视图|宽屏模式)$")
 _UI_SEARCH_RE = re.compile(r"^(?:打开|唤起|调出)\s*(?:全局搜索|股票搜索|搜索框|搜索面板|搜索)$")
 _UI_REFRESH_RE = re.compile(r"^(?:刷新页面|刷新当前页面|刷新当前视图|刷新数据)$")
-_UI_SIDEBAR_RE = re.compile(r"^(?:收起|折叠|隐藏|展开|切换)\s*(?:左侧栏|侧边栏|导航栏)$")
+_UI_SIDEBAR_COLLAPSE_RE = re.compile(r"^(?:收起|折叠|隐藏)\s*(?:左侧栏|侧边栏|导航栏)$")
+_UI_SIDEBAR_EXPAND_RE = re.compile(r"^(?:展开|显示|打开)\s*(?:左侧栏|侧边栏|导航栏)$")
+_UI_SIDEBAR_TOGGLE_RE = re.compile(r"^切换\s*(?:左侧栏|侧边栏|导航栏)$")
 _UI_CHART_PERIOD_RE = re.compile(
     r"^(?:切到|切换到|换到|换成|看|查看|打开)\s*"
     r"(分时(?:图)?|1\s*分钟?(?:线|图|k线)?|3\s*分钟?(?:线|图|k线)?|5\s*分钟?(?:线|图|k线)?|"
@@ -293,7 +295,11 @@ def _match_ui_control_command(clean: str, *, allow_natural_quote: bool) -> Tier0
         return _mk("全局搜索", {"chrome_action": "open_search"})
     if _UI_REFRESH_RE.match(clean):
         return _mk("刷新当前页面", {"chrome_action": "refresh_page"})
-    if _UI_SIDEBAR_RE.match(clean):
+    if _UI_SIDEBAR_COLLAPSE_RE.match(clean):
+        return _mk("收起侧边栏", {"chrome_action": "collapse_sidebar"})
+    if _UI_SIDEBAR_EXPAND_RE.match(clean):
+        return _mk("展开侧边栏", {"chrome_action": "expand_sidebar"})
+    if _UI_SIDEBAR_TOGGLE_RE.match(clean):
         return _mk("切换侧边栏", {"chrome_action": "toggle_sidebar"})
 
     m_cp = _UI_CHART_PERIOD_RE.match(clean)
@@ -594,23 +600,40 @@ def lookup_local_quote(engine: Any, symbol: str) -> dict[str, Any] | None:
             # 3) 优先检查 broker.detail_state(sym) 内存个股详情缓存（零网络）
             detail_px = None
             detail_ts = ""
+            detail_src = "个股详情缓存"
             try:
                 d_state = engine.broker.detail_state(sym) if callable(getattr(engine.broker, "detail_state", None)) else None
                 if isinstance(d_state, dict):
                     dq = d_state.get("quote") or {}
                     detail_px = _finite(dq.get("last"))
-                    detail_ts = _fmt_ts(dq.get("ts") or dq.get("updated_at"))
+                    raw_last_ts = dq.get("last_ts")
+                    if isinstance(raw_last_ts, (int, float)) and raw_last_ts > 0:
+                        detail_ts = datetime.fromtimestamp(float(raw_last_ts)).strftime("%Y-%m-%d %H:%M:%S")
+                    elif raw_last_ts:
+                        detail_ts = _fmt_ts(raw_last_ts)
+                    else:
+                        detail_ts = _fmt_ts(dq.get("ts") or dq.get("updated_at"))
+                    if not detail_ts and d_state.get("quote_at"):
+                        qa = d_state.get("quote_at")
+                        detail_ts = (
+                            datetime.fromtimestamp(float(qa)).strftime("%Y-%m-%d %H:%M:%S")
+                            if isinstance(qa, (int, float)) and qa > 0
+                            else _fmt_ts(qa)
+                        )
+                        if detail_ts:
+                            detail_src = "个股详情缓存（缓存更新时间）"
                     if detail_px is None or detail_px <= 0:
                         dbars = d_state.get("bars") or []
                         if dbars and isinstance(dbars[-1], dict):
                             detail_px = _finite(dbars[-1].get("close"))
                             detail_ts = _fmt_ts(dbars[-1].get("date") or dbars[-1].get("time"))
+                            detail_src = "个股详情缓存"
             except Exception:
                 detail_px = None
             if detail_px is not None and detail_px > 0:
                 last_px = detail_px
-                price_source = "个股详情缓存"
-                ts_str = detail_ts or day_str
+                price_source = detail_src
+                ts_str = detail_ts or "时点未知"
             else:
                 bar_px_raw, bar_dt = cached_last_close_with_date(data_dir, sym)
                 bar_px = _finite(bar_px_raw)

@@ -893,4 +893,49 @@ def test_tier0_all_stock_local_quotes_and_ui_control_commands(engine, fake, tmp_
     )
     assert res_t1["ok"] is True and res_t1["tier"] == "tier1" and res_t1["panel_action"].get("navigate") == "#risk", res_t1
 
+    # 5) F1 回归：未知合法代码在 18082 离线且 allow_cloud_escalate=True 时也必须在本地终结，绝不升云
+    async def _offline_llm(*a, **kw):
+        return {"ok": False, "error": "offline"}
+
+    monkeypatch.setattr(voice_local_intent, "_call_local_intent_llm", _offline_llm)
+    res_unk = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="QZXW 现在多少钱？", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True
+        )
+    )
+    assert res_unk["ok"] is False and res_unk["status"] == "rejected" and res_unk.get("local_only_tts") is True, res_unk
+
+    # 6) F3 回归：只读追问窗口拒绝 live_dialog=start
+    res_ro_live = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="打开实时对话", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True, read_only=True
+        )
+    )
+    assert res_ro_live["ok"] is False and res_ro_live["status"] == "rejected", res_ro_live
+
+    # 7) F5 回归：detail_state 跨日缓存读取 last_ts / quote_at 而非伪造当天日期
+    monkeypatch.setattr(
+        fake,
+        "detail_state",
+        lambda s: {"quote": {"last": 88.5, "last_ts": 0}, "quote_at": "2026-12-10T21:00:00Z"} if s == "OLDQ" else {},
+    )
+    q_old = ai_tier0.lookup_local_quote(engine, "OLDQ")
+    assert q_old is not None and q_old["timestamp"] == "2026-12-10T21:00:00Z" and "缓存更新时间" in q_old["price_source"], q_old
+
+    # 8) F8 回归：Tier-1 risk_and_alarms 摘要仅统计 active=True 且从 margin.cushion 读取安全垫
+    s_hist = voice_local_intent._summarize_readonly_query(
+        "risk_and_alarms", {"alarms": [{"active": False, "title": "旧告警"}], "margin": {"cushion": 0.35, "available": True}}
+    )
+    assert "无活动风控告警" in s_hist and "35.0%" in s_hist, s_hist
+    s_unavail = voice_local_intent._summarize_readonly_query(
+        "risk_and_alarms", {"alarms": [{"active": True, "title": "保证金偏低"}], "margin": {"available": False}}
+    )
+    assert "1 条活动风控告警" in s_unavail and "暂未就绪" in s_unavail, s_unavail
+
+    # 9) F9 回归：侧边栏定向口令区分收起/展开/切换
+    assert ai_tier0.match_tier0_command("收起侧边栏", company_names=names, allow_natural_quote=True).ui_action == {"chrome_action": "collapse_sidebar"}
+    assert ai_tier0.match_tier0_command("展开侧边栏", company_names=names, allow_natural_quote=True).ui_action == {"chrome_action": "expand_sidebar"}
+    assert ai_tier0.match_tier0_command("切换侧边栏", company_names=names, allow_natural_quote=True).ui_action == {"chrome_action": "toggle_sidebar"}
+
+
 

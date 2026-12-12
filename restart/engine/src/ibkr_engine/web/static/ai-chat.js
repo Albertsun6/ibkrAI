@@ -239,7 +239,7 @@
         btn: btnEl,
         onDone: onDone,
         auto: !!ex.auto,
-        provider: "auto",
+        provider: ex.provider || "auto",
         headers: csrfHeaders,
         refreshCsrf: refreshCsrfToken,
       });
@@ -562,6 +562,7 @@
       playRms: 0,
       playActive: false,
       byeTimer: null,
+      byePending: false,
     };
     liveSession = sess;
 
@@ -703,10 +704,12 @@
             }
             scrollBottom();
             if (sess.byeTimer) { clearTimeout(sess.byeTimer); sess.byeTimer = null; }
-            if (isLiveGoodbyeTranscript(liveUserBuf)) {
+            sess.byePending = isLiveGoodbyeTranscript(liveUserBuf);
+            if (sess.byePending) {
               sess.byeTimer = setTimeout(function () {
                 sess.byeTimer = null;
-                if (liveSession === sess && sess.state !== "stopped" && isLiveGoodbyeTranscript(liveUserBuf)) {
+                if (liveSession === sess && sess.state !== "stopped" && sess.byePending) {
+                  sess.byePending = false;
                   stopGeminiLive(sess, { switchToWake: true });
                 }
               }, 420);
@@ -747,9 +750,9 @@
             showSheet(true);
             appendConfirmCard(cardsEl, msg);
           } else if (msg.type === "turn_complete") {
-            if (sess.byeTimer && isLiveGoodbyeTranscript(liveUserBuf)) {
-              clearTimeout(sess.byeTimer);
-              sess.byeTimer = null;
+            if (sess.byePending) {
+              if (sess.byeTimer) { clearTimeout(sess.byeTimer); sess.byeTimer = null; }
+              sess.byePending = false;
               stopGeminiLive(sess, { switchToWake: true });
               return;
             }
@@ -1063,7 +1066,13 @@
     }
     if (act.chrome_action === "open_search") { if (root.DeskPanel && root.DeskPanel.openCmd) root.DeskPanel.openCmd(); else { var hBtn = $("btn-hist"); if (hBtn && hBtn.click) hBtn.click(); } }
     else if (act.chrome_action === "refresh_page") { var rBtn = $("btn-refresh"); if (rBtn && rBtn.click) rBtn.click(); }
-    else if (act.chrome_action === "toggle_sidebar") { var sBtn = $("btn-side"); if (sBtn && sBtn.click) sBtn.click(); }
+    else if (act.chrome_action === "toggle_sidebar" || act.chrome_action === "collapse_sidebar" || act.chrome_action === "expand_sidebar") {
+      var sBtn = $("btn-side");
+      if (sBtn && sBtn.click) {
+        var exp = sBtn.getAttribute && sBtn.getAttribute("aria-expanded");
+        if (act.chrome_action === "toggle_sidebar" || (act.chrome_action === "collapse_sidebar" && exp !== "false") || (act.chrome_action === "expand_sidebar" && exp === "false")) sBtn.click();
+      }
+    }
   }
 
   function appendConfirmCard(cardsEl, ev) {
@@ -1229,13 +1238,13 @@
             var bodyMd = res.reply || res.message || "已受理";
             if (res.preview_ref) bodyMd += "\n\n预览编号 `" + res.preview_ref + "`";
             if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = tierTag + renderMarkdown(bodyMd); }
-            if (spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", bodyMd); }
+            if (spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", bodyMd); if (res.local_only_tts) spkBtn.setAttribute("data-local-tts", "1"); }
             if (res.confirm_card) { if (quiet) setPetCollapsed(false, true); appendConfirmCard(cardsEl, res.confirm_card); }
             if (res.panel_action) applyUiAction(res.panel_action, cardsEl);
             var isPureNavLocal = !!(res.panel_action && (res.panel_action.navigate || res.panel_action.ai_panel || res.panel_action.live_dialog || res.panel_action.chart_period || res.panel_action.chrome_action) && !res.preview_ref);
             var hasModal = !!(res.panel_action && (res.panel_action.open_order_modal || res.panel_action.open_order_action_preview));
             var doneInfo = { ok: true, hasModal: hasModal, isPureNav: isPureNavLocal, reply: bodyMd };
-            if (shouldAutoSpeak(bodyMd, isPureNavLocal)) speakText(bodyMd, spkBtn, function () { fireDone(doneInfo); }, { auto: true });
+            if (shouldAutoSpeak(bodyMd, isPureNavLocal)) speakText(bodyMd, spkBtn, function () { fireDone(doneInfo); }, { auto: true, provider: res.local_only_tts ? "local-fast" : "auto" });
             else fireDone(doneInfo);
             scrollBottom();
             return;
@@ -1777,7 +1786,7 @@
         if (root.DeskAITts && root.DeskAITts.isActiveBtn && root.DeskAITts.isActiveBtn(spk)) {
           stopSpeaking();
         } else {
-          speakText(spk.getAttribute("data-raw-md") || "", spk);
+          speakText(spk.getAttribute("data-raw-md") || "", spk, null, spk.getAttribute("data-local-tts") === "1" ? { provider: "local-fast" } : null);
         }
         return;
       }

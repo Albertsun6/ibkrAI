@@ -538,13 +538,20 @@ def _summarize_readonly_query(q_tool: str, q_res: dict[str, Any]) -> str:
     if not isinstance(q_res, dict):
         return str(q_res or "已查询完成")[:260]
     if q_tool == "risk_and_alarms":
-        alarms = q_res.get("alarms") or q_res.get("active_alarms") or []
-        buf = q_res.get("margin_buffer_pct")
-        buf_txt = f"，保证金安全垫 {float(buf):.1f}%" if isinstance(buf, (int, float)) else ""
-        if not alarms:
+        raw_alarms = q_res.get("active_alarms") if isinstance(q_res.get("active_alarms"), list) else (q_res.get("alarms") or [])
+        active_alarms = [a for a in raw_alarms if isinstance(a, dict) and a.get("active", True)]
+        margin = q_res.get("margin") if isinstance(q_res.get("margin"), dict) else {}
+        cush = margin.get("cushion")
+        buf_txt = ""
+        if margin.get("available") is False or margin.get("status") in {"unavailable", "stale", "disconnected"}:
+            buf_txt = "，保证金数据暂未就绪"
+        elif isinstance(cush, (int, float)):
+            pct = float(cush) * 100.0 if 0.0 <= float(cush) <= 1.0 else float(cush)
+            buf_txt = f"，保证金安全垫 {pct:.1f}%"
+        if not active_alarms:
             return f"当前无活动风控告警{buf_txt}。"
-        titles = [str(a.get("title") or a.get("message") or a.get("code") or "告警")[:40] for a in alarms[:3] if isinstance(a, dict)]
-        return f"当前共有 {len(alarms)} 条风控告警{buf_txt}：{'；'.join(titles)}。"
+        titles = [str(a.get("title") or a.get("message") or a.get("code") or "告警")[:40] for a in active_alarms[:3]]
+        return f"当前共有 {len(active_alarms)} 条活动风控告警{buf_txt}：{'；'.join(titles)}。"
     if q_tool == "open_orders":
         ords = q_res.get("open_orders") or []
         return f"当前共有 {len(ords)} 笔活动挂单。" if ords else "当前无未成交活动挂单。"
@@ -707,14 +714,16 @@ async def dispatch_local_fixed_intent(
                     panel_actions.append(ev)
             first_action = panel_actions[0] if panel_actions else {}
             if read_only and isinstance(first_action, dict) and (
-                first_action.get("open_order_modal") or first_action.get("open_order_action_preview")
+                first_action.get("open_order_modal")
+                or first_action.get("open_order_action_preview")
+                or first_action.get("live_dialog") == "start"
             ):
                 return {
                     "ok": False,
                     "tier": "safety",
                     "status": "rejected",
                     "utterance": text,
-                    "message": "追问窗口仅支持只读查询与界面导航，交易或改撤指令请重新喊唤醒词",
+                    "message": "追问窗口仅支持本地只读查询与界面导航，交易、改撤或开启实时对话请重新喊唤醒词",
                 }
             return {
                 "ok": True,
@@ -722,21 +731,33 @@ async def dispatch_local_fixed_intent(
                 "status": "answered",
                 "utterance": text,
                 "placed_to_broker": False,
+                "local_only_tts": bool(t0_match is not None and t0_match.kind == "quote"),
                 "reply": "".join(reply_parts).strip(),
                 "panel_action": first_action,
             }
 
-        # 0a-2) 全量股票查价零上云闭环：已知美股若本地暂无缓存，直接跳转个股页触发前端实时拉取行情，绝不送往 Gemini
-        if t0_match is not None and t0_match.kind == "quote" and is_locally_known_symbol(engine, t0_match.symbol):
+        # 0a-2) 全量股票查价零上云闭环：所有已识别查价均在本地终结，绝不送往 Gemini
+        if t0_match is not None and t0_match.kind == "quote":
             sym_q = t0_match.symbol
+            if is_locally_known_symbol(engine, sym_q):
+                return {
+                    "ok": True,
+                    "tier": "tier0",
+                    "status": "answered",
+                    "utterance": text,
+                    "placed_to_broker": False,
+                    "local_only_tts": True,
+                    "reply": f"本地暂无 {sym_q} 报价缓存，已为您打开 {sym_q} 个股页面实时拉取最新行情。",
+                    "panel_action": {"navigate": f"#stock/{sym_q}"},
+                }
             return {
-                "ok": True,
+                "ok": False,
                 "tier": "tier0",
-                "status": "answered",
+                "status": "rejected",
                 "utterance": text,
                 "placed_to_broker": False,
-                "reply": f"本地暂无 {sym_q} 报价缓存，已为您打开 {sym_q} 个股页面实时拉取最新行情。",
-                "panel_action": {"navigate": f"#stock/{sym_q}"},
+                "local_only_tts": True,
+                "message": f"本地暂无 {sym_q} 报价与标的数据，请先在选股或搜索中打开该股拉取行情",
             }
 
         # 0b) 纯非交易问句/对话：追问窗口拒升云；口语化界面/只读查询先尝试本机 18082 Tier-1，深度分析或 18082 未就绪时再按授权升云
@@ -777,6 +798,8 @@ async def dispatch_local_fixed_intent(
                         q_args: dict[str, Any] = {}
                         if nt_slots.get("symbol"):
                             q_args["symbol"] = str(nt_slots["symbol"]).strip().upper()
+                        if q_tool == "risk_and_alarms":
+                            q_args["only_active"] = True
                         q_res = exec_ai_tool(
                             engine, None, None, eff_run_id, q_tool, q_args, provider="voice_local", allowed_tools={q_tool}
                         )
@@ -1011,6 +1034,8 @@ async def dispatch_local_fixed_intent(
         q_args: dict[str, Any] = {}
         if slots.get("symbol"):
             q_args["symbol"] = str(slots["symbol"]).strip().upper()
+        if q_tool == "risk_and_alarms":
+            q_args["only_active"] = True
         if q_tool == "order_budget_estimate":
             if slots.get("side"):
                 q_args["side"] = slots["side"]

@@ -1123,6 +1123,11 @@
             return;
           }
           if (isOpenLivePhrase(cleanText)) {
+            if (wasFollowup) {
+              renderUi("开启实时对话请重新喊「" + config.keyword + "」");
+              noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 2000);
+              return;
+            }
             handoffToGeminiLive();
             return;
           }

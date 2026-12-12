@@ -1457,6 +1457,9 @@ assert(chatSrc.includes("isLiveGoodbyeTranscript"), "ai-chat.js 必须导出 Liv
 assert(chatSrc.includes("switchToWake: true"), "ai-chat.js 说拜拜挂断时必须传 switchToWake: true 切回旺财");
 assert(chatSrc.includes("act.ai_panel"), "ai-chat.js applyUiAction 必须支持 ai_panel 面板控制");
 assert(chatSrc.includes("act.chart_period"), "ai-chat.js applyUiAction 必须支持 chart_period 周期切换");
+assert(chatSrc.includes("sess.byePending"), "ai-chat.js 必须用 sess.byePending 防 bot_transcript 清空导致拜拜挂断失效 (F4)");
+assert(chatSrc.includes('res.local_only_tts ? "local-fast" : "auto"'), "ai-chat.js 本地查价自动朗读必须强制 local-fast 禁发云端 TTS (F2)");
+assert(chatSrc.includes("collapse_sidebar") && chatSrc.includes("expand_sidebar"), "ai-chat.js 必须支持定向收起/展开侧边栏 (F9)");
 console.log("CHAT_GUARD_OK");
 """
     proc2 = subprocess.run([node, "-e", chat_script, str(chat_js)], capture_output=True, text=True)
