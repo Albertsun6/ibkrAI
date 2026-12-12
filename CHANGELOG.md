@@ -7,26 +7,12 @@
 
 ## [Unreleased]
 
+## [1.21.1] - 2026-12-12
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+### Fixed
+- **修复「旺财旺财」跨进程唤醒词脑裂死锁**：`voice_wake.py` 建连 `18081` 时 URL 显式携带 `?keyword=...&sensitivity=...`，握手期间追踪浏览器最新目标词/灵敏度/epoch 并隔离未对齐前 PCM，首帧 `ready` 与目标不一致时自动下发 `config` 对齐后再发布 `ready`。
+- **加固前端唤醒自愈与弹窗状态展示**：`ai-wake.js` 收到不匹配 `ready` 时保持启动中直至匹配 `config_ok` 到达；修复 `saveConfig` 403 CSRF 重试后误判失败的 Bug；配置弹窗右上角胶囊精确区分未开启/启动中/待激活/待命中/聆听中/转写中/处理中/已暂停，点击「保存」时在关闭态自动拉起收音。
+- **沉淀双服务同步重启防复发规则**：在 `.agents/rules/branch-hygiene-and-evolution.md` 明确涉及 `local_stt*` 或语音唤醒协议变更时同步重启 `com.fengge.ibkr-local-stt`（`18081`）。
 
 ## [1.21.0] - 2026-12-12
 

@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 import websockets
@@ -475,10 +475,16 @@ class WakeTicketBroker:
             self._sessions.pop(sid, None)
 
 
-def _http_to_ws_url(base_url: str) -> str:
+def _http_to_ws_url(base_url: str, *, keyword: str = "", sensitivity: str = "") -> str:
     parsed = urlsplit(base_url.strip())
     scheme = "wss" if parsed.scheme == "https" else "ws"
-    return f"{scheme}://{parsed.netloc}/v1/audio/wake-ws"
+    params: dict[str, str] = {}
+    if keyword:
+        params["keyword"] = keyword
+    if sensitivity:
+        params["sensitivity"] = sensitivity
+    qs = f"?{urlencode(params)}" if params else ""
+    return f"{scheme}://{parsed.netloc}/v1/audio/wake-ws{qs}"
 
 
 async def run_wake_ws_proxy(
@@ -513,11 +519,16 @@ async def run_wake_ws_proxy(
                 pass
             return
 
-        upstream_url = _http_to_ws_url(base)
         wake_cfg = load_wake_config(getattr(getattr(engine, "cfg", None), "data_dir", None))
+        upstream_url = _http_to_ws_url(
+            base,
+            keyword=wake_cfg["keyword"],
+            sensitivity=wake_cfg["sensitivity"],
+        )
         audio_bucket = _TokenBucket(WAKE_PCM_BYTES_PER_SEC, WAKE_PCM_BURST_BYTES)
         ctrl_bucket = _TokenBucket(WAKE_CTRL_RATE_PER_SEC, WAKE_CTRL_BURST)
         ws_send_lock = asyncio.Lock()
+        up_send_lock = asyncio.Lock()
         closing = asyncio.Event()
 
         async def _ws_send_json(payload: dict[str, Any]) -> None:
@@ -534,22 +545,19 @@ async def run_wake_ws_proxy(
                 max_size=262144,
             )
             async with upstream_conn as up_ws:
-                if (
-                    wake_cfg["keyword"] != DEFAULT_WAKE_KEYWORD
-                    or wake_cfg["sensitivity"] != DEFAULT_WAKE_SENSITIVITY
-                ):
-                    await up_ws.send(
-                        json.dumps(
-                            {
-                                "type": "config",
-                                "keyword": wake_cfg["keyword"],
-                                "sensitivity": wake_cfg["sensitivity"],
-                            },
-                            ensure_ascii=False,
-                        )
-                    )
+                target_kw = wake_cfg["keyword"]
+                target_sens = wake_cfg["sensitivity"]
+                target_epoch: int | None = None
+                pending_browser_config = False
+                ready_published = False
+                awaiting_sync_ready = False
+
+                async def _up_send(payload: bytes | str) -> None:
+                    async with up_send_lock:
+                        await up_ws.send(payload)
 
                 async def _browser_to_upstream() -> None:
+                    nonlocal target_kw, target_sens, target_epoch, pending_browser_config
                     while not closing.is_set():
                         try:
                             pkt = await websocket.receive()
@@ -568,7 +576,10 @@ async def run_wake_ws_proxy(
                             if not audio_bucket.allow(float(blen)):
                                 await websocket.close(code=4429)
                                 return
-                            await up_ws.send(bytes(raw_bytes))
+                            # 握手对齐发布 ready 前不向上游灌入 PCM，防止上游重配清零导致 end_sample 偏移
+                            if not ready_published:
+                                continue
+                            await _up_send(bytes(raw_bytes))
                             continue
 
                         raw_text = pkt.get("text")
@@ -588,30 +599,87 @@ async def run_wake_ws_proxy(
                             out_ev: dict[str, Any] = {"type": etype}
                             if etype == "reset" and isinstance(ev.get("epoch"), int):
                                 out_ev["epoch"] = int(ev["epoch"])
-                            await up_ws.send(json.dumps(out_ev))
+                            await _up_send(json.dumps(out_ev))
                         elif etype == "config":
                             try:
-                                kw = validate_wake_keyword_format(str(ev.get("keyword") or wake_cfg["keyword"]))
+                                kw = validate_wake_keyword_format(str(ev.get("keyword") or target_kw))
                             except ValueError as exc:
                                 await _ws_send_json({"type": "error", "message": str(exc)})
                                 continue
-                            sens = str(ev.get("sensitivity") or wake_cfg["sensitivity"]).strip().lower()
+                            sens = str(ev.get("sensitivity") or target_sens).strip().lower()
                             if sens not in WAKE_SENSITIVITIES:
                                 sens = DEFAULT_WAKE_SENSITIVITY
+                            target_kw = kw
+                            target_sens = sens
                             cfg_ev: dict[str, Any] = {"type": "config", "keyword": kw, "sensitivity": sens}
                             if isinstance(ev.get("epoch"), int):
-                                cfg_ev["epoch"] = int(ev["epoch"])
-                            await up_ws.send(json.dumps(cfg_ev, ensure_ascii=False))
+                                target_epoch = int(ev["epoch"])
+                                cfg_ev["epoch"] = target_epoch
+                            else:
+                                target_epoch = None
+                            if not ready_published:
+                                pending_browser_config = True
+                            await _up_send(json.dumps(cfg_ev, ensure_ascii=False))
 
                 async def _upstream_to_browser() -> None:
+                    nonlocal awaiting_sync_ready, ready_published, pending_browser_config
                     async for raw in up_ws:
                         txt = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
                         try:
                             ev = json.loads(txt)
                         except Exception:
                             continue
-                        if isinstance(ev, dict):
-                            await _ws_send_json(ev)
+                        if not isinstance(ev, dict):
+                            continue
+                        etype = str(ev.get("type") or "").strip().lower()
+                        if etype == "ready" and not ready_published:
+                            up_kw = str(ev.get("keyword") or "").strip()
+                            up_sens = str(ev.get("sensitivity") or "").strip().lower()
+                            needs_sync = (
+                                (up_kw and up_kw != target_kw)
+                                or (up_sens and up_sens != target_sens)
+                                or (target_epoch is not None)
+                            )
+                            if needs_sync:
+                                awaiting_sync_ready = True
+                                if not pending_browser_config:
+                                    sync_ev: dict[str, Any] = {
+                                        "type": "config",
+                                        "keyword": target_kw,
+                                        "sensitivity": target_sens,
+                                    }
+                                    if target_epoch is not None:
+                                        sync_ev["epoch"] = target_epoch
+                                    await _up_send(json.dumps(sync_ev, ensure_ascii=False))
+                                continue
+                            ready_published = True
+                        elif etype == "config_ok" and awaiting_sync_ready:
+                            ok_kw = str(ev.get("keyword") or "").strip()
+                            ok_sens = str(ev.get("sensitivity") or "").strip().lower()
+                            ok_epoch = ev.get("epoch")
+                            kw_match = not ok_kw or ok_kw == target_kw
+                            sens_match = not ok_sens or ok_sens == target_sens
+                            epoch_match = target_epoch is None or ok_epoch is None or ok_epoch == target_epoch
+                            if not (kw_match and sens_match and epoch_match):
+                                continue
+                            pending_browser_config = False
+                            awaiting_sync_ready = False
+                            ready_published = True
+                            out_ready: dict[str, Any] = {
+                                "type": "ready",
+                                "keyword": ok_kw or target_kw,
+                                "pinyin": str(ev.get("pinyin") or (wake_cfg.get("pinyin") if target_kw == wake_cfg["keyword"] else "") or ""),
+                                "sensitivity": ok_sens or target_sens,
+                                "sample_rate": 16000,
+                            }
+                            if isinstance(ok_epoch, int):
+                                out_ready["epoch"] = ok_epoch
+                            await _ws_send_json(out_ready)
+                            continue
+                        elif etype == "error" and awaiting_sync_ready:
+                            pending_browser_config = False
+                            awaiting_sync_ready = False
+                        await _ws_send_json(ev)
 
                 t_in = asyncio.create_task(_browser_to_upstream())
                 t_out = asyncio.create_task(_upstream_to_browser())
