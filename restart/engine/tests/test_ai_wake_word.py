@@ -251,18 +251,19 @@ def test_wake_routes_csrf_loopback_p0_and_cross_ticket_isolation(engine, monkeyp
     )
     assert r_ts_hdr.status_code == 403
 
-    # 3b) 任意 X-Forwarded-* 头（如 X-Forwarded-Proto）在签票与 WS 握手两端均必须拒接（B-F2）
-    r_xfp = client.post(
-        "/api/ai/wake-ticket",
-        json={},
-        headers={
-            "Host": "127.0.0.1:8787",
-            "Origin": "http://127.0.0.1:8787",
-            "X-Forwarded-Proto": "https",
-            "X-CSRF-Token": csrf,
-        },
-    )
-    assert r_xfp.status_code == 403
+    # 3b) 任意 X-Forwarded-* 头（含空/纯空白值）在签票与 WS 握手两端均必须拒接（B-F2）
+    for xfp_val in ("https", "   ", ""):
+        r_xfp = client.post(
+            "/api/ai/wake-ticket",
+            json={},
+            headers={
+                "Host": "127.0.0.1:8787",
+                "Origin": "http://127.0.0.1:8787",
+                "X-Forwarded-Proto": xfp_val,
+                "X-CSRF-Token": csrf,
+            },
+        )
+        assert r_xfp.status_code == 403
     wake_tk_xfp = client.post(
         "/api/ai/wake-ticket",
         json={},
@@ -271,7 +272,7 @@ def test_wake_routes_csrf_loopback_p0_and_cross_ticket_isolation(engine, monkeyp
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect(
             f"/api/ai/wake-ws?ticket={wake_tk_xfp}",
-            headers={"Origin": "http://testserver", "X-Forwarded-Proto": "https"},
+            headers={"Origin": "http://testserver", "X-Forwarded-Proto": ""},
         ):
             pass
 

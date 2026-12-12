@@ -311,10 +311,10 @@ def check_wake_loopback_request(conn: Any) -> tuple[bool, str]:
     if tailscale_login_from(None, raw_get=headers.get):
         return False, "语音唤醒仅限本机浏览器访问时启用（Tailscale 远端面板禁止回传待机音频）"
 
-    hdr_items = headers.items() if hasattr(headers, "items") else [(k, headers.get(k)) for k in headers.keys()]
-    for raw_k, raw_v in hdr_items:
+    hdr_keys = list(headers.keys()) if hasattr(headers, "keys") else [k for k, _ in headers.items()]
+    for raw_k in hdr_keys:
         hk = str(raw_k or "").strip().lower()
-        if (hk.startswith("x-forwarded-") or hk == "x-real-ip") and str(raw_v or "").strip():
+        if hk.startswith("x-forwarded-") or hk == "x-real-ip":
             return False, "语音唤醒仅限直连本机浏览器访问（禁止代理穿透页回传音频）"
 
     allowed_hosts = set(_LOOPBACK_HOSTNAMES)
