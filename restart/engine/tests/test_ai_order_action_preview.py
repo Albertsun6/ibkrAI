@@ -306,12 +306,12 @@ def test_static_isolation_router_and_ai_preview_policy_gates():
         for banned in banned_tokens:
             assert banned not in code, f"{rel} leaked {banned}"
 
-    # 2. 工具边界与路由隔离
+    # 2. 工具边界与路由隔离（ADR-0022：26 项全栈工具；engine_control 排除出 Auto；改撤预览仅产出 preview_id，永不进 Tier-0/只读直连）
     names = [t["name"] for t in mcp_readonly.TOOLS]
-    assert len(names) == 21
+    assert len(names) == 26
     assert "prepare_order_action_preview" in names
     assert "prepare_order_action_preview" in mcp_readonly.ACTION_TOOL_NAMES
-    assert "prepare_order_action_preview" not in ai_router.AUTO_LOCAL_ALLOWED_TOOLS
+    assert "engine_control" not in ai_router.AUTO_LOCAL_ALLOWED_TOOLS
     assert "prepare_order_action_preview" not in ai_tier0.TIER0_ALLOWED_TOOLS
     assert "prepare_order_action_preview" not in ai_tools_core.CORE_DIRECT_READONLY_TOOLS
 

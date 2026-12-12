@@ -29,7 +29,18 @@ from ibkr_engine.stock_picks import load_stock_picks
 from ibkr_engine.voice_order.parser import _COMMON_ZH
 
 _MAX_TIER0_LEN = 36
-TIER0_KINDS: tuple[str, ...] = ("nav", "quote", "account", "alarms", "picks_rank")
+TIER0_KINDS: tuple[str, ...] = (
+    "nav",
+    "quote",
+    "account",
+    "open_orders",
+    "watchlist",
+    "alarms",
+    "picks_rank",
+    "trades_summary",
+    "bookkeeping_summary",
+    "system_pacing",
+)
 
 # 明确排除的导航页（涉及下单与草稿确认台绝不走零模型快跳，留给模型安全确认流程）
 _FORBIDDEN_NAV_PAGES = frozenset({"place", "drafts", "ai-drafts"})
@@ -137,8 +148,13 @@ _QUOTE_FORBID_CN_RE = re.compile(
     r"然后|顺便|顺手|接着|并且|同时|另外|以及|并|再|之后|后"
 )
 _ACCOUNT_RE = re.compile(r"^(?:查下?|查一下)?(?:账户)?(?:净值|余额|保证金|安全垫|缓冲)$")
+_OPEN_ORDERS_RE = re.compile(r"^(?:查下?|查一下|列出)?(?:当前|全部)?(?:活动挂单|未成交挂单|未成交委托)$")
+_WATCHLIST_RE = re.compile(r"^(?:查下?|查一下|列出)?(?:我的)?(?:自选列表|关注列表|自选股列表)$")
 _ALARMS_RE = re.compile(r"^(?:查下?|查一下)?(?:当前|最新)?(?:保证金告警|风控告警|系统告警|告警|预警)(?:列表)?$")
 _PICKS_RANK_RE = re.compile(r"^(?:查下?|查一下)?(?:大盘高波|选股高波|高波选股|选股活跃|高波|选股)(?:排行|排名|榜单?)$")
+_TRADES_SUMMARY_RE = re.compile(r"^(?:查下?|查一下)?(?:今日|近期)?(?:交易历史汇总|最佳交易时间|最佳时间统计)$")
+_BOOKKEEPING_SUMMARY_RE = re.compile(r"^(?:查下?|查一下)?(?:多人记账汇总|记账汇总|双人分账汇总)$")
+_SYSTEM_PACING_RE = re.compile(r"^(?:查下?|查一下)?(?:行情线配额|系统健康体检|出站节奏状态)$")
 
 
 @dataclass(frozen=True)
@@ -309,6 +325,22 @@ def match_tier0_command(
             symbol=sym,
         )
 
+    if _OPEN_ORDERS_RE.match(clean):
+        return Tier0Match(
+            kind="open_orders",
+            reason="tier0_open_orders",
+            tool_name="open_orders",
+            label="挂单与草稿",
+        )
+
+    if _WATCHLIST_RE.match(clean):
+        return Tier0Match(
+            kind="watchlist",
+            reason="tier0_watchlist",
+            tool_name="picks_and_watchlist",
+            label="自选关注列表",
+        )
+
     if _ALARMS_RE.match(clean):
         return Tier0Match(
             kind="alarms",
@@ -331,6 +363,30 @@ def match_tier0_command(
             reason="tier0_picks_rank",
             tool_name="picks_screener_rank",
             label="大盘高波选股排行",
+        )
+
+    if _TRADES_SUMMARY_RE.match(clean):
+        return Tier0Match(
+            kind="trades_summary",
+            reason="tier0_trades_summary",
+            tool_name="trades_and_time_analytics",
+            label="交易历史与最佳时间",
+        )
+
+    if _BOOKKEEPING_SUMMARY_RE.match(clean):
+        return Tier0Match(
+            kind="bookkeeping_summary",
+            reason="tier0_bookkeeping_summary",
+            tool_name="bookkeeping_and_subbook",
+            label="多人记账与双人分账",
+        )
+
+    if _SYSTEM_PACING_RE.match(clean):
+        return Tier0Match(
+            kind="system_pacing",
+            reason="tier0_system_pacing",
+            tool_name="system_health_and_pacing",
+            label="系统健康与行情线配额",
         )
 
     return None
@@ -691,6 +747,63 @@ def stream_tier0_reply(
         )
         tool_ok = bool(res.get("ok", True))
         reply_md = _format_alarms_md(res) if tool_ok else str(res.get("error") or "读取告警失败")
+    elif match.kind == "open_orders":
+        res = exec_ai_tool(engine, news_service, None, run_id, "open_orders", {}, session_id=sid, provider="tier0", allowed_tools=TIER0_ALLOWED_TOOLS)
+        tool_ok = bool(res.get("ok", True))
+        ords = res.get("open_orders") or []
+        if not ords:
+            reply_md = "当前无未成交活动挂单。"
+        else:
+            lines = [f"**当前活动挂单（{len(ords)} 笔）**"]
+            for o in ords[:12]:
+                lines.append(f"- #{o.get('ib_order_id') or o.get('perm_id')} `{o.get('symbol')}` {o.get('side')} {o.get('remaining') or o.get('qty')} @ {o.get('limit_price') or o.get('order_type')}（{o.get('status')}）")
+            reply_md = "\n".join(lines)
+    elif match.kind == "watchlist":
+        res = exec_ai_tool(engine, news_service, None, run_id, "picks_and_watchlist", {}, session_id=sid, provider="tier0", allowed_tools=TIER0_ALLOWED_TOOLS)
+        tool_ok = bool(res.get("ok", True))
+        syms = res.get("watchlist_symbols") or []
+        reply_md = f"**自选关注（{len(syms)} 只）**：{'、'.join(syms[:30])}" if syms else "当前自选关注列表为空。"
+    elif match.kind == "trades_summary":
+        is_best = "最佳" in clean_prompt
+        if "今日" in clean_prompt or "今天" in clean_prompt or "当天" in clean_prompt:
+            preset_q = "today"
+        elif "本周" in clean_prompt or "这周" in clean_prompt:
+            preset_q = "week"
+        elif "本月" in clean_prompt or "这月" in clean_prompt:
+            preset_q = "month"
+        else:
+            preset_q = "month"
+        res = exec_ai_tool(engine, news_service, None, run_id, "trades_and_time_analytics", {"mode": "best_time" if is_best else "trades", "preset": preset_q}, session_id=sid, provider="tier0", allowed_tools=TIER0_ALLOWED_TOOLS)
+        tool_ok = bool(res.get("ok", True))
+        sm = res.get("summary") or {}
+        st = res.get("stats") or {}
+        cnt = res.get("total_orders", st.get("order_count", sm.get("total_trades", 0)))
+        pnl_v = sm.get("net_pnl_usd") if sm.get("net_pnl_usd") is not None else sm.get("realized_pnl_usd")
+        pnl_txt = f"${_fmt_num(pnl_v)}" if pnl_v is not None else "不可用"
+        reply_md = f"**{'美东最佳交易时间' if is_best else '交易历史汇总'}**（{res.get('start_date')} ~ {res.get('end_date')}）：共 {cnt} 笔，已实现净盈亏 {pnl_txt}。" if tool_ok else str(res.get("error") or "查询失败")
+    elif match.kind == "bookkeeping_summary":
+        is_sub = "分账" in clean_prompt
+        res = exec_ai_tool(engine, news_service, None, run_id, "bookkeeping_and_subbook", {"mode": "subbook" if is_sub else "bookkeeping"}, session_id=sid, provider="tier0", allowed_tools=TIER0_ALLOWED_TOOLS)
+        tool_ok = bool(res.get("ok", True))
+        if is_sub:
+            tot = res.get("total") or {}
+            rpnl = tot.get("net_pnl_usd") if tot.get("net_pnl_usd") is not None else tot.get("trade_net_pnl_usd")
+            rpnl_txt = f"${_fmt_num(rpnl)}" if rpnl is not None else "不可用"
+            reply_md = f"**双人分账子账本**（{res.get('start_date')} ~ {res.get('end_date')}）：整户净盈亏 {rpnl_txt}，结算记录 {res.get('settlements_count', 0)} 笔。"
+        else:
+            sm = res.get("summary") or {}
+            net_v = sm.get("combined_net_usd") if sm.get("combined_net_usd") is not None else sm.get("manual_net_usd")
+            net_txt = f"${_fmt_num(net_v)}" if net_v is not None else "不可用"
+            reply_md = f"**独立多人记账汇总**（{res.get('start_date')} ~ {res.get('end_date')}）：记录 {res.get('entries_count', 0)} 笔，综合净额 {net_txt}。"
+    elif match.kind == "system_pacing":
+        res = exec_ai_tool(engine, news_service, None, run_id, "system_health_and_pacing", {}, session_id=sid, provider="tier0", allowed_tools=TIER0_ALLOWED_TOOLS)
+        tool_ok = bool(res.get("ok", True))
+        ml = res.get("market_lines") or {}
+        ah = res.get("api_health") or {}
+        ver = res.get("version") or {}
+        ah_status = str(ah.get("status") or "").strip() or "未知"
+        pause_txt = "已暂停" if res.get("paused") else "运行中"
+        reply_md = f"**系统健康与行情线配额**（{ver.get('display') or ver.get('version') or '--'}）：Gateway `{'已连接' if res.get('connected') else '未连接'}` · 引擎 `{pause_txt}` · 行情线占用 `{ml.get('used', ml.get('total', '--'))}` · API 状态 `{ah_status}`。"
     elif match.kind == "picks_rank":
         res = exec_ai_tool(
             engine,

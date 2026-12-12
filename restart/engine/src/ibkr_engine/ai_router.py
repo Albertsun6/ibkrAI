@@ -1,122 +1,188 @@
-"""AI 副驾确定性本地/云端智能路由器（只读+导航走本地，交易/期权/分析/多意图严格锁定云端）。"""
+"""AI 副驾确定性本地优先智能路由器（ADR-0022：按业务域动态裁剪 4–9 个受控工具防小模型幻觉，深度投研与多模态锁定云端）。"""
 
 from __future__ import annotations
 
 import re
 from typing import Any
 
-# Auto 模式下本地模型物理允许的最小工具集（对应 mcp_readonly.TOOLS 中的纯只读 + 纯页面导航）：
-# 严格排除 prepare_order_preview / manage_draft / manage_watchlist / manage_op_report /
-# manage_lot_pairing / manage_notices_and_sync / engine_control / option_chain_lookup /
-# option_range_strategy / pnl_and_pairings / ops_and_daily_reports。
+# Auto 模式下本地模型物理允许的日常受控工具全集（25 项：16 只读 + 1 导航 + 8 确认弹窗/确认卡写工具）。
+# 低频高敏系统开关 engine_control 排除在 Auto 本地白名单外；所有本地写工具在网关层 100% 强制走 OrderModal 或冻结 confirm_card。
 AUTO_LOCAL_ALLOWED_TOOLS: frozenset[str] = frozenset(
     {
         "account_overview",
         "open_orders",
         "picks_and_watchlist",
-        "market_news",
+        "picks_screener_rank",
         "stock_decision_board",
+        "option_chain_lookup",
+        "option_range_strategy",
+        "market_news",
+        "risk_and_alarms",
+        "order_history_trace",
+        "pnl_and_pairings",
+        "ops_and_daily_reports",
+        "trades_and_time_analytics",
+        "bookkeeping_and_subbook",
+        "order_budget_estimate",
+        "system_health_and_pacing",
         "ui_navigate",
+        "prepare_order_preview",
+        "prepare_order_action_preview",
+        "manage_watchlist",
+        "manage_bookkeeping",
+        "manage_op_report",
+        "manage_lot_pairing",
+        "manage_draft",
+        "manage_notices_and_sync",
     }
 )
 
-_MAX_LOCAL_PROMPT_LEN = 60
+_MAX_LOCAL_PROMPT_LEN = 160
+MAX_LOCAL_TOOLS_PER_TURN = 9
 
-# 硬云端关键词（中文；“挂单”单独结合纯读/导航语义判定，以免误伤“查看当前挂单”同时拦截“帮我挂单”）
-_CLOUD_CN_KEYWORDS: tuple[str, ...] = (
-    "买",
-    "卖",
-    "下单",
-    "撤单",
-    "改单",
-    "改价",
-    "平仓",
-    "开仓",
-    "建仓",
-    "止盈",
-    "止损",
-    "滚",
-    "展期",
-    "期权",
-    "行权",
-    "指派",
-    "备兑",
-    "价差",
-    "高低点",
-    "选权",
-    "选优",
-    "预览",
-    "草稿",
-    "配对",
-    "归因",
-    "报告",
-    "盈亏",
-    "策略",
+# 按业务域划分的受控工具桶（单轮动态裁剪至 4–9 个，防止本地 4B/14B 模型多工具参数幻觉）
+DOMAIN_TOOL_BUCKETS: dict[str, tuple[str, ...]] = {
+    "stock_picks_news": (
+        "stock_decision_board",
+        "picks_screener_rank",
+        "picks_and_watchlist",
+        "manage_watchlist",
+        "market_news",
+        "ui_navigate",
+    ),
+    "options_budget": (
+        "option_chain_lookup",
+        "option_range_strategy",
+        "order_budget_estimate",
+        "prepare_order_preview",
+        "stock_decision_board",
+        "ui_navigate",
+    ),
+    "orders_trade": (
+        "open_orders",
+        "order_history_trace",
+        "order_budget_estimate",
+        "prepare_order_preview",
+        "prepare_order_action_preview",
+        "manage_draft",
+        "ui_navigate",
+    ),
+    "ledger_bookkeeping": (
+        "trades_and_time_analytics",
+        "bookkeeping_and_subbook",
+        "manage_bookkeeping",
+        "pnl_and_pairings",
+        "manage_lot_pairing",
+        "ops_and_daily_reports",
+        "manage_op_report",
+        "ui_navigate",
+    ),
+    "account_risk_system": (
+        "account_overview",
+        "risk_and_alarms",
+        "system_health_and_pacing",
+        "manage_notices_and_sync",
+        "open_orders",
+        "ui_navigate",
+    ),
+}
+
+# 主观深度投研 / 咨询推理 / 开放式分析关键词（命中即强制路由云端并锁定 pinned_cloud=True）
+_CLOUD_REASONING_CN_KEYWORDS: tuple[str, ...] = (
+    "深度分析",
     "分析",
     "建议",
-    "复盘",
-    "回测",
-    "对比",
     "为什么",
     "怎么看",
-    "风险",
-    "保证金",
-    "试算",
-    "条件单",
-    "括号单",
+    "能不能买",
+    "能不能卖",
+    "值得买",
+    "要不要",
+    "策略建议",
+    "复盘总结",
+    "回测",
+    "宏观",
+    "估值逻辑",
+    "研报",
+    "长文",
+    "对比",
+    "预测",
+    "研判",
+    "怎么操作",
+    "帮我制定",
+    "暂停策略",
+    "恢复策略",
+    "暂停引擎",
+    "恢复引擎",
 )
-
-# 英文交易/期权/分析关键词（用 ASCII 字母边界，兼容中文紧贴如 "查delta" / "140call" 且避免误匹配 "output"/"five"）
-_CLOUD_EN_RE = re.compile(
-    r"(?<![a-zA-Z])(?:"
-    r"oca|calls?|puts?|options?|opt|delta|iv|gamma|theta|"
-    r"strikes?|expir(?:y|ies)|brackets?|stops?|limits?|"
-    r"buys?|sells?|orders?|amends?|cancels?|rolls?|spreads?|covered"
-    r")(?![a-zA-Z])",
+_CLOUD_REASONING_EN_RE = re.compile(
+    r"(?<![a-zA-Z])(?:why|should\s+i|recommend|advise|backtest|macro|valuation|compare|thesis|strategy\s+advice)(?![a-zA-Z])",
     re.IGNORECASE,
 )
 
-# 期权合约描述模式：Sep18'26 / 10.5 PUT / 20261207 350C / 140C
-_OPT_MON_RE = re.compile(
-    r"(?<![a-zA-Z])(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s*\d{1,2}\s*['’]\s*\d{2,4}(?![0-9])",
-    re.IGNORECASE,
+# 明确属于确定性工具查询而非主观长文分析的短语白名单（用于豁免如“最佳时间分析”“技术面看板”）
+_DETERMINISTIC_ANALYSIS_PHRASES: tuple[str, ...] = (
+    "最佳时间分析",
+    "最佳交易时间",
+    "技术面看板",
+    "技术面评分",
+    "决策看板",
+    "区间测算",
+    "高低点选权",
+    "选权测算",
 )
-_OPT_DATE_STRIKE_RE = re.compile(r"(?<!\d)20\d{6}\s+\d+(?:\.\d+)?\s*[CPcp](?![a-zA-Z0-9])")
-_OPT_STRIKE_CP_RE = re.compile(r"(?<![a-zA-Z0-9.])\d+(?:\.\d+)?\s*(?:[CP]|CALL|PUT)(?![a-zA-Z0-9])", re.IGNORECASE)
 
-# 复合多意图连接词或连动句式
-_COMPOUND_RE = re.compile(
-    r"然后|顺便|顺手|接着|并且|同时|另外|以及|先.+再|再(?:打开|切|跳|查|看|买|卖|下|挂|撤|改|平|开|建|算|问|帮)"
-)
+# 多动作复合串联连接词（仅当串联 >= 2 个不同写/交易动词时升云端）
+_COMPOUND_RE = re.compile(r"然后|顺便|顺手|接着|并且|同时|另外|以及|先.+再")
+_WRITE_ACTION_RE = re.compile(r"买|卖|下单|平仓|清仓|撤单|撤销|改单|改价|加入自选|移出自选|清空自选|记账|删除|归属|同步|配对")
 _CLAUSE_SPLIT_RE = re.compile(r"[，,;；。！？!?]+")
 
-# 显式简单只读/导航意图词
-_LOCAL_READ_NAV_VERBS: tuple[str, ...] = (
-    "打开",
-    "切到",
-    "切换",
-    "跳到",
-    "查看",
-    "看看",
-    "看下",
-    "查一下",
+# 业务域关键词匹配表
+_DOMAIN_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "options_budget",
+        re.compile(
+            r"期权|行权|到期日|高低点|选权|选优|看涨|看跌|认购|认沽|波动率|保证金|购买力|最多能买|最多可买|最多可卖|估算|成本|佣金|"
+            r"(?<![a-zA-Z])(?:call|calls|put|puts|opt|option|options|iv|delta|gamma|theta|strike|expiry|dte|whatif|budget)(?![a-zA-Z])|"
+            r"(?<!\d)\d+(?:\.\d+)?\s*[CPcp](?![a-zA-Z0-9])",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "orders_trade",
+        re.compile(
+            r"买|卖|下单|挂单|委托|撤单|撤销|改单|改价|平仓|清仓|全平|开仓|建仓|止盈|止损|括号单|条件单|草稿|预览|轨迹|归档|"
+            r"(?<![a-zA-Z])(?:buy|sell|lmt|limit|stop|oca|bracket|order|orders|cancel|amend)(?![a-zA-Z])",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "ledger_bookkeeping",
+        re.compile(
+            r"记账|分账|子账本|合作|结算|分红|费用|交易历史|历史成交|最佳时间|盈亏|收益|归因|配对|操作报告|日报|账本|成交记录|复盘|"
+            r"(?<![a-zA-Z])(?:pnl|twr|fifo|bookkeeping|subbook|trades|ledger)(?![a-zA-Z])",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "stock_picks_news",
+        re.compile(
+            r"自选|关注|选股|高波|排行|榜单|底池|百亿|筛选|新闻|资讯|快讯|催化|现价|报价|股价|技术面|布林|支撑|阻力|看板|个股|档案|"
+            r"(?<![a-zA-Z])(?:adr|atr|rsi|macd|rvol|boll|sec|news|picks|screener|watchlist)(?![a-zA-Z])",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "account_risk_system",
+        re.compile(
+            r"持仓|账户|净值|余额|安全垫|缓冲|风控|告警|预警|提醒|已读|同步|行情线|配额|出站|节奏|健康|诊断|预设|状态|版本|打开|切到|切换|跳到|查看|看看|看下|查一下|"
+            r"(?<![a-zA-Z])(?:positions|risk|alarms|pacing|status|health|presets|flex)(?![a-zA-Z])",
+            re.IGNORECASE,
+        ),
+    ),
 )
-_LOCAL_READ_NOUNS: tuple[str, ...] = (
-    "持仓",
-    "余额",
-    "净值",
-    "挂单",
-    "成交",
-    "自选",
-    "关注",
-    "新闻",
-    "消息",
-    "状态",
-    "现价",
-    "报价",
-    "多少",
-)
-_LOCAL_ELIGIBLE_TOKENS: tuple[str, ...] = _LOCAL_READ_NAV_VERBS + _LOCAL_READ_NOUNS
+
+_LOCAL_NAV_VERBS: tuple[str, ...] = ("打开", "切到", "切换", "跳到", "查看", "看看", "看下", "查一下", "列出", "盘点", "查下", "汇总", "帮我")
 
 
 def _local_ready_model(local_status: dict[str, Any] | None) -> str:
@@ -146,40 +212,55 @@ def pick_cloud_provider(
     return (None, None)
 
 
-def _is_pure_open_orders_read(clean: str) -> bool:
-    """仅当显式为简单读取/切页“挂单”（如“查看挂单”“打开挂单页”）且无数字/下单动词时放行本地。"""
-    if "挂单" not in clean:
-        return False
-    if re.search(r"\d", clean):
-        return False
-    if any(w in clean for w in ("帮我", "来一单", "想", "要", "准备", "打算")):
-        return False
-    return any(v in clean for v in _LOCAL_READ_NAV_VERBS)
-
-
 def _has_cloud_only_trigger(clean: str) -> str | None:
     if len(clean) > _MAX_LOCAL_PROMPT_LEN:
         return "prompt_too_long"
-    if any(kw in clean for kw in _CLOUD_CN_KEYWORDS):
+    # 先剥离确定性工具固定短语（如“最佳时间分析”），再检查主观推理词
+    stripped = clean
+    for phrase in _DETERMINISTIC_ANALYSIS_PHRASES:
+        stripped = stripped.replace(phrase, "")
+    if any(kw in stripped for kw in _CLOUD_REASONING_CN_KEYWORDS):
         return "cloud_only_trigger"
-    if "挂单" in clean and not _is_pure_open_orders_read(clean):
+    if _CLOUD_REASONING_EN_RE.search(stripped):
         return "cloud_only_trigger"
-    if _CLOUD_EN_RE.search(clean):
-        return "cloud_only_trigger"
-    if _OPT_MON_RE.search(clean) or _OPT_DATE_STRIKE_RE.search(clean) or _OPT_STRIKE_CP_RE.search(clean):
-        return "cloud_only_trigger"
-    if _COMPOUND_RE.search(clean):
-        return "cloud_only_trigger"
+    # 串联多动作：如果包含连接词或 >=3 个子句，且涉及 >=2 个写/交易动作，升级云端
     clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(clean) if c.strip()]
-    if len(clauses) >= 2:
+    write_hits = _WRITE_ACTION_RE.findall(clean)
+    if _COMPOUND_RE.search(clean) and (len(write_hits) >= 2 or len(clauses) >= 2):
+        return "cloud_only_trigger"
+    if len(clauses) >= 3:
         return "cloud_only_trigger"
     return None
 
 
-def _is_local_eligible(clean: str) -> bool:
-    if not clean or len(clean) > _MAX_LOCAL_PROMPT_LEN:
-        return False
-    return any(tok in clean for tok in _LOCAL_ELIGIBLE_TOKENS)
+def select_local_tools_for_prompt(prompt: str) -> list[str]:
+    """按业务域动态裁剪本地受控工具列表（严格 <= MAX_LOCAL_TOOLS_PER_TURN = 9 个，防小模型幻觉）。"""
+    clean = (prompt or "").strip()
+    if not clean:
+        return []
+    matched_domains: list[str] = []
+    for dom, pat in _DOMAIN_CUES:
+        if pat.search(clean):
+            matched_domains.append(dom)
+    if not matched_domains:
+        if any(v in clean for v in _LOCAL_NAV_VERBS):
+            return sorted(DOMAIN_TOOL_BUCKETS["account_risk_system"])
+        return []
+
+    # 优先取前 1–2 个高相关域并集，超过 MAX_LOCAL_TOOLS_PER_TURN 时按首域裁剪保精简
+    ordered: list[str] = []
+    for dom in matched_domains[:2]:
+        for t in DOMAIN_TOOL_BUCKETS[dom]:
+            if t in AUTO_LOCAL_ALLOWED_TOOLS and t not in ordered:
+                ordered.append(t)
+    if len(ordered) > MAX_LOCAL_TOOLS_PER_TURN:
+        # 首域工具全保 + 补齐至上限
+        primary = [t for t in DOMAIN_TOOL_BUCKETS[matched_domains[0]] if t in AUTO_LOCAL_ALLOWED_TOOLS]
+        for t in ordered:
+            if t not in primary and len(primary) < MAX_LOCAL_TOOLS_PER_TURN:
+                primary.append(t)
+        ordered = primary[:MAX_LOCAL_TOOLS_PER_TURN]
+    return sorted(ordered)
 
 
 def route_ai_provider(
@@ -192,8 +273,8 @@ def route_ai_provider(
     pinned_cloud: bool = False,
     preferred_cloud: str = "gemini-3-flash-preview",
 ) -> dict[str, Any]:
-    """确定性路由：短只读/导航且本地就绪且未锁定云端时走 local，否则走云端并锁定会话。"""
-    del context  # 保留参数位以便后续按上下文扩展
+    """确定性本地优先路由：日常查数/切页/自选/记账/期权试算/下单改撤预览走本地按域裁剪，深度投研与多模态锁定云端。"""
+    del context
     clean = (prompt or "").strip()
     if not clean:
         return {"ok": False, "error": "指令不能为空"}
@@ -237,19 +318,20 @@ def route_ai_provider(
             return {"ok": False, "error": "本地模型未就绪且未配置可用云端引擎 (Gemini / Codex)"}
         return {
             "ok": False,
-            "error": "未配置可用云端引擎 (Gemini / Codex)，当前交易/分析指令无法交由 Auto 本地只读模式处理",
+            "error": "未配置可用云端引擎 (Gemini / Codex)，当前深度分析/复杂指令无法交由 Auto 本地模式处理",
         }
 
-    if _is_local_eligible(clean):
+    domain_tools = select_local_tools_for_prompt(clean)
+    if domain_tools:
         if local_model:
             prov_id = "local-llm" if local_model == "local-model" else f"local:{local_model}"
             return {
                 "ok": True,
                 "provider": prov_id,
                 "target": "local",
-                "reason": "local_fast_read_nav",
+                "reason": "local_domain_tools",
                 "pinned_cloud": False,
-                "allowed_tools": sorted(AUTO_LOCAL_ALLOWED_TOOLS),
+                "allowed_tools": domain_tools,
             }
         if cloud_provider and cloud_target:
             return {
@@ -262,7 +344,7 @@ def route_ai_provider(
             }
         return {"ok": False, "error": "本地模型未就绪且未配置可用云端引擎 (Gemini / Codex)"}
 
-    # 未命中显式简单只读/导航意图的短句（如“帮我弄一下”“这个行吗”）统一路由云端防误判
+    # 未命中任何明确业务域的开放式短句（如“帮我弄一下”“这个行吗”）走云端防误判
     if cloud_provider and cloud_target:
         return {
             "ok": True,
@@ -276,5 +358,5 @@ def route_ai_provider(
         return {"ok": False, "error": "本地模型未就绪且未配置可用云端引擎 (Gemini / Codex)"}
     return {
         "ok": False,
-        "error": "未配置可用云端引擎 (Gemini / Codex)，无法将非标准只读指令交由 Auto 本地模式处理",
+        "error": "未配置可用云端引擎 (Gemini / Codex)，无法将开放式非标准指令交由 Auto 本地模式处理",
     }

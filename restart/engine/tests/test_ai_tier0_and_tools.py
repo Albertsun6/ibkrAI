@@ -85,10 +85,10 @@ def test_tier0_physical_isolation_and_mcp_20_tools_boundary(engine, fake, monkey
     assert ".dispatch(" not in src_text
     assert "reqMktData(" not in src_text
 
-    # 2. 工具目录共 21 个唯一工具，3 个新只读工具 readOnlyHint=True 且不在 ACTION_TOOL_NAMES
+    # 2. 工具目录共 26 个唯一工具，只读工具 readOnlyHint=True 且不在 ACTION_TOOL_NAMES
     names = [t["name"] for t in mcp_readonly.TOOLS]
-    assert len(names) == 21
-    assert len(set(names)) == 21
+    assert len(names) == 26
+    assert len(set(names)) == 26
     for new_tool in ("picks_screener_rank", "risk_and_alarms", "order_history_trace"):
         assert new_tool in names
         assert new_tool not in mcp_readonly.ACTION_TOOL_NAMES

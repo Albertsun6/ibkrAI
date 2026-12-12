@@ -122,6 +122,7 @@
 | **A.2.1** | 悬浮交互 | 底部悬浮命令胶囊与上浮结果卡 | `#ai-mask` 改为底栏上方 `44px` 居中悬浮胶囊，按需上浮可宽阅结果卡，支持 Markdown 表格、可点击标的胶囊与 `Esc` 逐层收起 | **已上线（一期）** |
 | **A.2.2** | 悬浮交互 | Gemini 4 Live 灵动条与上下文同步 | 实时双向语音通话就地化为胶囊灵动条（静音/电平/模式/挂断/字幕），采用独立 `AudioWorklet` 音频线程 + 二进制 WS + 上下文滑动压缩，并在切换页面/个股时自动注入清洗后上下文 | **已上线（二期 · [ADR-0006](adr/0006-gemini-live-audioworklet-pipeline.md)）**：完成 `AudioWorklet` 采集播放、二进制帧、防串话与降级闭环（MacBook 外放回声/自打断待实机通话抽检） |
 | **A.2.3** | 悬浮交互 | Tier-0 零模型瞬时指令层 | 纯确定性正则识别极简切页/查报价指令，`< 50ms` 离线瞬时响应 | **已上线（二期 · [ADR-0005](adr/0005-ai-tier0-fastpath-and-readonly-tools.md)）**（严格整句白名单直通本地引擎；高波排行首次冷缓存读盘除外） |
+| **A.2.4** | 悬浮交互 | 待机模式与本机离线唤醒词「小金小金」 | 低功耗浏览器 AudioWorklet VAD + 本地离线自定义唤醒词「小金小金」，唤醒后播短提示音并自动唤出 AI 副驾切入 18081 本机录音（严禁待机音频上云，弹窗打开自动静音防误触） | **缺口·待补**（已拆出交独立新会话实施） |
 | **A.3.1** | 受控工具 | 单源 20 项工具核与统一 Prompt | `ai_tools_core.py` 合并进程内与 MCP 双轨，补齐 `greeks` / `fill_notices` / 新闻时间摘要与统一 System Prompt | **已上线（一期底座 + 二期 17→20 扩容）** |
 | **A.3.2** | 受控工具 | 交易台深度只读与预览扩展 | 补入选股活跃排行、`alarm_notices` 保证金告警、`order_change_log` 挂单轨迹及引擎既有挂单改撤预览（严禁碰外部手工单） | **已落地（二期 · [ADR-0005](adr/0005-ai-tier0-fastpath-and-readonly-tools.md) + [ADR-0007](adr/0007-ai-engine-order-action-preview.md)）**：`picks_screener_rank`、`risk_and_alarms`、`order_history_trace` 三项只读工具与第 21 项工具 `prepare_order_action_preview`（方案 A，仅限 `client_id=71` 引擎单，物理隔离外部手工单） |
 | **A.4.1** | 安全审计 | WS 握手强鉴权与媒体防线 | 新增 `/api/ai/live-ticket` 签发一次性票据，`/api/ai/live-ws` 升级前强验鉴权/同源/票据；`/api/ai/stream` 前置 20MB 拦截与解码魔数校验 | **已上线（一期）** |

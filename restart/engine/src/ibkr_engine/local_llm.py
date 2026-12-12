@@ -174,8 +174,11 @@ def stream_local_llm_ask(
     messages.append({"role": "user", "content": f"{ctx_line}{clean_prompt}"})
 
     run_id = ""
-    if action_broker is not None and (not restricted_mode or "ui_navigate" in effective_allowed):
-        run_id, _ = action_broker.start_run()
+    if action_broker is not None:
+        try:
+            run_id, _ = action_broker.start_run(provider="local", require_confirm_for_writes=True)
+        except TypeError:
+            run_id, _ = action_broker.start_run()
 
     tools_payload = build_openai_tools(allowed_tools=effective_allowed if restricted_mode else None)
     headers = {"Authorization": f"Bearer {cfg['api_key']}"}
@@ -242,8 +245,9 @@ def stream_local_llm_ask(
                         if fargs is not None:
                             zh = _TOOL_LABELS.get(fname, fname or "系统功能")
                             verb = "正在执行" if fname in ACTION_TOOL_NAMES else "正在读取"
+                            yield _sse_json({"type": "tool_start", "tool": fname, "label": zh})
                             yield _sse_json({"type": "status", "text": f"{verb}：{zh}..."})
-                            call_broker = action_broker if (not restricted_mode or fname == "ui_navigate") else None
+                            call_broker = action_broker if (fname in effective_allowed) else None
                             res_obj = _exec_tool_inproc(engine, news_service, call_broker, run_id, fname, fargs)
                             yield _sse_json({"type": "tool_done", "tool": fname, "label": zh})
                             if call_broker is not None and run_id:

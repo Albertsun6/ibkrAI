@@ -570,7 +570,7 @@ def register_ai_routes(
                     for chunk in prim_iter:
                         ev = _parse_sse_event(chunk)
                         ev_type = str(ev.get("type") or "") if ev else ""
-                        if ev_type in {"message", "delta", "tool", "tool_done", "tool_call", "ui_action", "confirm_card"}:
+                        if ev_type in {"message", "delta", "tool", "tool_start", "tool_done", "tool_call", "ui_action", "confirm_card"}:
                             emitted_content_or_tool = True
                         if target == "local" and not emitted_content_or_tool and ev_type == "error":
                             fb_prov, fb_target = pick_cloud_provider(
@@ -715,7 +715,9 @@ def register_ai_routes(
         except Exception:
             body = {}
         pid = str((body or {}).get("proposal_id") or "").strip()
-        res = ai_broker.confirm_proposal(engine, pid)
+        ok_gate, actor_val = check_panel_connection_gate(engine.cfg, request)
+        actor = actor_val if ok_gate and actor_val else "panel"
+        res = await asyncio.to_thread(ai_broker.confirm_proposal, engine, pid, actor=actor, ip=client_host_fn(request))
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
     @app.post("/api/ai/tts")

@@ -155,6 +155,7 @@
       tier0_alarms: "风控告警",
       tier0_picks_rank: "大盘高波排行",
       local_fast_read_nav: "极速只读 / 导航",
+      local_domain_tools: "本地按域受控工具",
       local_offline_fallback_cloud: "本地离线 → 云端",
       local_error_fallback_cloud: "本地异常 → 云端",
       pinned_cloud_thread: "云端会话锁定",
@@ -986,6 +987,9 @@
         .catch(function () {});
     }
 
+    if (act.open_order_ticket && root.OrderHub && root.OrderHub.openTicketFromPreview) {
+      root.OrderHub.openTicketFromPreview(act.open_order_ticket);
+    }
     if (act.open_order_action_preview && act.open_order_action_preview.preview_id) {
       var actionPreviewId = act.open_order_action_preview.preview_id;
       if (root.OrderHub && root.OrderHub.openActionPreview) {
@@ -1238,6 +1242,7 @@
               spkBtn.hidden = false;
               spkBtn.setAttribute("data-raw-md", bodyMd);
             }
+            if (res.confirm_card) appendConfirmCard(cardsEl, res.confirm_card);
             if (res.panel_action) applyUiAction(res.panel_action, cardsEl);
             var isPureNavLocal = !!(res.panel_action && res.panel_action.navigate && !res.preview_ref);
             if (shouldAutoSpeak(bodyMd, isPureNavLocal)) {

@@ -697,7 +697,28 @@ def register_orders_routes(
             return JSONResponse({"ok": False, "message": "JSON 无效"}, status_code=400)
         text = str(payload.get("text") or "").strip()
         sym = str(payload.get("symbol") or "").strip().upper()
-        return engine.parse_voice_order_ticket(text, default_symbol=sym)
+        out = engine.parse_voice_order_ticket(text, default_symbol=sym)
+        if not out.get("ok") and not out.get("kind"):
+            from ibkr_engine.voice_local_intent import dispatch_local_fixed_intent, local_intent_status
+
+            if local_intent_status().get("ready"):
+                t1 = await dispatch_local_fixed_intent(
+                    engine,
+                    utterance=text,
+                    context={"page": "stock" if sym else "", "symbol": sym},
+                    allow_cloud_escalate=False,
+                )
+                if t1.get("ok") and t1.get("status") == "order_preview" and t1.get("preview_id"):
+                    pub = engine.order_preview_public(str(t1["preview_id"])) or {}
+                    return {
+                        "ok": True,
+                        "utterance": text,
+                        "preview_id": t1["preview_id"],
+                        "payload": dict(pub.get("canonical_payload") or {}),
+                        "sheet": t1.get("sheet") or pub.get("sheet") or {},
+                        "message": "",
+                    }
+        return out
 
     @app.post("/api/voice-order/transcribe")
     async def api_voice_order_transcribe(request: Request):
@@ -769,6 +790,7 @@ def register_orders_routes(
             context=context,
             ai_run_id=str(payload.get("ai_run_id") or "").strip(),
             allow_cloud_escalate=payload.get("allow_cloud_escalate") is True,
+            ai_broker=getattr(request.app.state, "ai_broker", None),
         )
 
     # --- 兼容表单接口（全部强制 CSRF；原 /actions/place-order 已下线） ---

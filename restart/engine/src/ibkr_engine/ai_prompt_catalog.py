@@ -1,4 +1,4 @@
-"""AI 副驾「指令库」单一真源注册表（能力 ID 1:1 绑定 mcp_readonly.TOOLS 与 ai_tier0.TIER0_KINDS）。
+"""AI 副驾「指令库」单一真源注册表（能力 ID 1:1 绑定 mcp_readonly.TOOLS 与 ai_tier0.TIER0_KINDS，ADR-0022）。
 
 安全与工程标准：
 1. 纯静态只读数据声明，绝不导入 trading.* 或触发任何发单通道。
@@ -16,11 +16,11 @@ PROMPT_CATEGORIES: tuple[dict[str, str], ...] = (
     {"id": "stock", "label": "个股·期权"},
     {"id": "order", "label": "下单·改撤"},
     {"id": "acct", "label": "账户·风控"},
-    {"id": "ledger", "label": "复盘·秒切"},
+    {"id": "ledger", "label": "复盘·记账"},
 )
 
 AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
-    # ---------------- 5 类 Tier-0 零模型 0ms 快车道 ----------------
+    # ---------------- 10 类 Tier-0 零模型 0ms 本机快车道 ----------------
     {
         "id": "t0_quote",
         "category": "stock",
@@ -29,6 +29,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tier0",
         "capability_id": "quote",
         "badge": "0ms 秒查",
+        "local_tier": "0ms",
     },
     {
         "id": "t0_nav",
@@ -38,6 +39,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tier0",
         "capability_id": "nav",
         "badge": "0ms 秒切",
+        "local_tier": "0ms",
     },
     {
         "id": "t0_account",
@@ -47,6 +49,27 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tier0",
         "capability_id": "account",
         "badge": "0ms 快照",
+        "local_tier": "0ms",
+    },
+    {
+        "id": "t0_open_orders",
+        "category": "order",
+        "template": "当前活动挂单",
+        "action_mode": "send",
+        "capability_type": "tier0",
+        "capability_id": "open_orders",
+        "badge": "0ms 挂单",
+        "local_tier": "0ms",
+    },
+    {
+        "id": "t0_watchlist",
+        "category": "stock",
+        "template": "我的自选列表",
+        "action_mode": "send",
+        "capability_type": "tier0",
+        "capability_id": "watchlist",
+        "badge": "0ms 自选",
+        "local_tier": "0ms",
     },
     {
         "id": "t0_alarms",
@@ -56,6 +79,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tier0",
         "capability_id": "alarms",
         "badge": "0ms 告警",
+        "local_tier": "0ms",
     },
     {
         "id": "t0_picks_rank",
@@ -65,16 +89,48 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tier0",
         "capability_id": "picks_rank",
         "badge": "0ms 榜单",
+        "local_tier": "0ms",
     },
-    # ---------------- 12 个只读工具 + ui_navigate ----------------
+    {
+        "id": "t0_trades_summary",
+        "category": "ledger",
+        "template": "今日交易历史汇总",
+        "action_mode": "send",
+        "capability_type": "tier0",
+        "capability_id": "trades_summary",
+        "badge": "0ms 交易",
+        "local_tier": "0ms",
+    },
+    {
+        "id": "t0_bookkeeping_summary",
+        "category": "ledger",
+        "template": "多人记账汇总",
+        "action_mode": "send",
+        "capability_type": "tier0",
+        "capability_id": "bookkeeping_summary",
+        "badge": "0ms 记账",
+        "local_tier": "0ms",
+    },
+    {
+        "id": "t0_system_pacing",
+        "category": "acct",
+        "template": "行情线配额",
+        "action_mode": "send",
+        "capability_type": "tier0",
+        "capability_id": "system_pacing",
+        "badge": "0ms 体检",
+        "local_tier": "0ms",
+    },
+    # ---------------- 16 个只读工具 + ui_navigate（全部支持本机 18080/Auto） ----------------
     {
         "id": "tool_stock_board",
         "category": "stock",
-        "template": "分析 {SYM} 技术面涨跌评估（布林带/RSI）与今日 σ 支撑阻力",
+        "template": "查看 {SYM} 技术面看板（布林带/RSI）与今日 σ 支撑阻力",
         "action_mode": "send",
         "capability_type": "tool",
         "capability_id": "stock_decision_board",
         "badge": "决策看板",
+        "local_tier": "local",
     },
     {
         "id": "tool_option_range",
@@ -84,6 +140,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "option_range_strategy",
         "badge": "区间测算",
+        "local_tier": "local",
     },
     {
         "id": "tool_option_chain",
@@ -93,6 +150,17 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "option_chain_lookup",
         "badge": "期权链",
+        "local_tier": "local",
+    },
+    {
+        "id": "tool_budget_estimate",
+        "category": "order",
+        "template": "估算限价 118 买 100 股 {SYM} 的成本、佣金与最多可买股数",
+        "action_mode": "fill",
+        "capability_type": "tool",
+        "capability_id": "order_budget_estimate",
+        "badge": "资金估算",
+        "local_tier": "local",
     },
     {
         "id": "tool_market_news",
@@ -102,6 +170,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "market_news",
         "badge": "新闻催化",
+        "local_tier": "local",
     },
     {
         "id": "tool_account_overview",
@@ -111,6 +180,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "account_overview",
         "badge": "账户总览",
+        "local_tier": "local",
     },
     {
         "id": "tool_risk_alarms",
@@ -120,6 +190,17 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "risk_and_alarms",
         "badge": "风控告警",
+        "local_tier": "local",
+    },
+    {
+        "id": "tool_system_health",
+        "category": "acct",
+        "template": "体检系统健康度、出站行情线配额与默认下单预设",
+        "action_mode": "send",
+        "capability_type": "tool",
+        "capability_id": "system_health_and_pacing",
+        "badge": "系统体检",
+        "local_tier": "local",
     },
     {
         "id": "tool_picks_rank",
@@ -129,6 +210,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "picks_screener_rank",
         "badge": "高波选股",
+        "local_tier": "local",
     },
     {
         "id": "tool_picks_watchlist",
@@ -138,6 +220,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "picks_and_watchlist",
         "badge": "关注池",
+        "local_tier": "local",
     },
     {
         "id": "tool_open_orders",
@@ -147,6 +230,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "open_orders",
         "badge": "活动挂单",
+        "local_tier": "local",
     },
     {
         "id": "tool_order_trace",
@@ -156,15 +240,37 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "order_history_trace",
         "badge": "委托轨迹",
+        "local_tier": "local",
+    },
+    {
+        "id": "tool_trades_history",
+        "category": "ledger",
+        "template": "查看近一周挂单级交易历史与美东最佳时间分析",
+        "action_mode": "send",
+        "capability_type": "tool",
+        "capability_id": "trades_and_time_analytics",
+        "badge": "交易/时段",
+        "local_tier": "local",
+    },
+    {
+        "id": "tool_bookkeeping_subbook",
+        "category": "ledger",
+        "template": "查看独立多人记账汇总与双人分账子账本待结利润",
+        "action_mode": "send",
+        "capability_type": "tool",
+        "capability_id": "bookkeeping_and_subbook",
+        "badge": "记账/分账",
+        "local_tier": "local",
     },
     {
         "id": "tool_pnl_pairings",
         "category": "ledger",
-        "template": "复盘近一周盈亏报告与待核对配对缺口",
+        "template": "查看近一周盈亏报告与待核对配对缺口",
         "action_mode": "send",
         "capability_type": "tool",
         "capability_id": "pnl_and_pairings",
         "badge": "盈亏配对",
+        "local_tier": "local",
     },
     {
         "id": "tool_ops_daily",
@@ -174,17 +280,19 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "ops_and_daily_reports",
         "badge": "日报报告",
+        "local_tier": "local",
     },
     {
         "id": "tool_ui_nav",
         "category": "ledger",
-        "template": "打开盈亏报告页面",
+        "template": "打开多人记账页面",
         "action_mode": "send",
         "capability_type": "tool",
         "capability_id": "ui_navigate",
         "badge": "切换视图",
+        "local_tier": "0ms",
     },
-    # ---------------- 8 个受控写动作工具（强制 action_mode="fill"，绝不一键直发） ----------------
+    # ---------------- 9 个受控写动作工具（强制 action_mode="fill"，本地 100% 走核对窗/确认卡） ----------------
     {
         "id": "act_order_preview",
         "category": "order",
@@ -193,6 +301,27 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "prepare_order_preview",
         "badge": "下单预览",
+        "local_tier": "local",
+    },
+    {
+        "id": "act_order_preview_bbo",
+        "category": "order",
+        "template": "现价买入 100 股 {SYM}，止盈 130 止损 110",
+        "action_mode": "fill",
+        "capability_type": "tool",
+        "capability_id": "prepare_order_preview",
+        "badge": "括号预览",
+        "local_tier": "local",
+    },
+    {
+        "id": "act_order_preview_close",
+        "category": "order",
+        "template": "限价 125 卖出平仓 50 股 {SYM}",
+        "action_mode": "fill",
+        "capability_type": "tool",
+        "capability_id": "prepare_order_preview",
+        "badge": "平仓预览",
+        "local_tier": "local",
     },
     {
         "id": "act_order_amend",
@@ -202,6 +331,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "prepare_order_action_preview",
         "badge": "改撤预览",
+        "local_tier": "local",
     },
     {
         "id": "act_manage_draft",
@@ -211,6 +341,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "manage_draft",
         "badge": "草稿管理",
+        "local_tier": "local",
     },
     {
         "id": "act_manage_watchlist",
@@ -219,7 +350,18 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "action_mode": "fill",
         "capability_type": "tool",
         "capability_id": "manage_watchlist",
-        "badge": "自选管理",
+        "badge": "自选确认",
+        "local_tier": "local",
+    },
+    {
+        "id": "act_manage_bookkeeping",
+        "category": "ledger",
+        "template": "记一笔分红收入：我 500 美元 {SYM}（弹确认卡）",
+        "action_mode": "fill",
+        "capability_type": "tool",
+        "capability_id": "manage_bookkeeping",
+        "badge": "记账确认",
+        "local_tier": "local",
     },
     {
         "id": "act_manage_op_report",
@@ -229,6 +371,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "manage_op_report",
         "badge": "操作报告",
+        "local_tier": "local",
     },
     {
         "id": "act_manage_lot_pairing",
@@ -238,15 +381,17 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "manage_lot_pairing",
         "badge": "批次配对",
+        "local_tier": "local",
     },
     {
         "id": "act_notices_sync",
         "category": "acct",
-        "template": "刷新 {SYM} 最新 SEC 财报档案并清理已读提醒",
+        "template": "触发成交对账与 Flex 历史同步并清理已读提醒",
         "action_mode": "fill",
         "capability_type": "tool",
         "capability_id": "manage_notices_and_sync",
         "badge": "数据同步",
+        "local_tier": "local",
     },
     {
         "id": "act_engine_control",
@@ -256,6 +401,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "capability_type": "tool",
         "capability_id": "engine_control",
         "badge": "引擎开关",
+        "local_tier": "cloud",
     },
 )
 

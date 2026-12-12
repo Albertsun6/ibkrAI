@@ -14,11 +14,16 @@ from ibkr_engine.web.app import create_app
 
 def test_mcp_tool_catalog_and_codex_approval_flags():
     names = [t["name"] for t in TOOLS]
-    assert len(names) == 21
+    assert len(names) == 26
     assert "option_chain_lookup" in names
     assert "option_range_strategy" in names
     assert "prepare_order_preview" in names
     assert "prepare_order_action_preview" in names
+    assert "trades_and_time_analytics" in names
+    assert "bookkeeping_and_subbook" in names
+    assert "order_budget_estimate" in names
+    assert "system_health_and_pacing" in names
+    assert "manage_bookkeeping" in names
     for act_name in ACTION_TOOL_NAMES:
         assert act_name in names
         tool_def = next(t for t in TOOLS if t["name"] == act_name)
@@ -36,7 +41,7 @@ def test_mcp_tool_catalog_and_codex_approval_flags():
 
     rpc_res = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     assert rpc_res is not None
-    assert len(rpc_res["result"]["tools"]) == 21
+    assert len(rpc_res["result"]["tools"]) == 26
 
 
 def test_run_token_isolation_and_revocation(engine):
@@ -237,10 +242,10 @@ def test_gemini_live_schema_and_ws_guard(engine, monkeypatch):
     from ibkr_engine.order_preview import panel_csrf_token
 
     decls = build_gemini_function_declarations()
-    assert len(decls) == 21
+    assert len(decls) == 26
     assert all(d.get("behavior") == "NON_BLOCKING" for d in decls)
     rest_decls = build_gemini_function_declarations(for_live=False)
-    assert len(rest_decls) == 21
+    assert len(rest_decls) == 26
     assert all("behavior" not in d for d in rest_decls)
     dumped = str(decls)
     assert "additionalProperties" not in dumped
