@@ -32,6 +32,7 @@
     followup_enabled: true,
     followup_sec: 8,
     allow_cloud_escalate: false,
+    auto_start: true,
   };
   var kwsStatus = { ok: false, ready: false, model: "", error: "" };
   var installCmd = "bash restart/engine/scripts/local_ai_stack.sh install-kws";
@@ -43,6 +44,15 @@
   var resumeAfterLive = false;
   var petMode = false;
   var petAutoMinimizeNext = false;
+  var petDormantReady = false;
+  var autoStartAttempted = false;
+  var autoStartDeferred = false;
+  var userStoppedManually = false;
+  var startPromise = null;
+  var currentStartIsAuto = false;
+  var wsReadyReceived = false;
+  var audioUnlockBound = false;
+  var audioUnlockHandler = null;
   var petBubbleTimer = null;
   var petBubbleText = "";
   var petBubbleIsErr = false;
@@ -272,7 +282,7 @@
         "</button>" +
         '<span class="ai-wake-sep" aria-hidden="true"></span>' +
         '<button type="button" class="ai-wake-mbtn" id="ai-wake-pet-min" title="收起面板，缩为右下角小金悬浮小宠物" hidden>' +
-          '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="10" height="9" rx="2.5"/><circle cx="9.2" cy="8.7" r="1.4" fill="currentColor" stroke="none"/></svg>' +
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7c.3-2.4 1.4-3.4 3-3.4s2.7 1 3 3.4"/><path d="M2 7.2c2.2.8 4.1 1 6 1s3.8-.2 6-1c-.9 2.9-2.2 5.3-4 5.8H6c-1.8-.5-3.1-2.9-4-5.8z"/></svg>' +
         "</button>" +
         '<button type="button" class="ai-wake-mbtn" id="ai-wake-menu-btn" title="配置唤醒词、模式与灵敏度">' +
           '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L6 4.5l3 3"/></svg>' +
@@ -323,6 +333,9 @@
         '<label class="ai-wake-chk" title="指令完成后保留免唤醒连续追问窗（仅只读/导航）">' +
           '<span>连续追问</span><input id="ai-wake-followup" type="checkbox" checked />' +
         "</label>" +
+        '<label class="ai-wake-chk" title="打开页面时自动开启小金并在右下角待命">' +
+          '<span>打开默认待命</span><input id="ai-wake-autostart" type="checkbox" checked />' +
+        "</label>" +
         '<div class="ai-wake-foot">' +
           '<span id="ai-wake-foot-msg">本机 sherpa-onnx 3.3M</span>' +
           '<button type="button" class="ai-wake-copy" id="ai-wake-copy-cmd" hidden>复制安装命令</button>' +
@@ -357,26 +370,57 @@
         '<div class="ai-wake-pet-wrap">' +
           '<button type="button" class="ai-wake-pet-orb" id="ai-wake-pet-orb" title="小金语音助手（点击展开副驾，按住拖动位置）" aria-label="小金悬浮语音助手">' +
             '<span class="ai-wake-pet-ring" aria-hidden="true"></span>' +
-            '<svg class="ai-wake-pet-svg" viewBox="0 0 52 52" fill="none" aria-hidden="true">' +
-              '<path d="M15 17L11 7.5C10.6 6.6 11.7 5.8 12.5 6.4L21 12.5Z" fill="#F5A623"/>' +
-              '<path d="M37 17L41 7.5C41.4 6.6 40.3 5.8 39.5 6.4L31 12.5Z" fill="#F5A623"/>' +
-              '<circle cx="26" cy="27" r="16.5" fill="currentColor"/>' +
-              '<rect x="13.5" y="18.5" width="25" height="16.5" rx="8.25" fill="#0A1921"/>' +
+            '<svg class="ai-wake-pet-svg" viewBox="0 0 56 56" fill="none" aria-hidden="true">' +
+              "<defs>" +
+                '<linearGradient id="xiaojin-crown-grad" x1="20%" y1="0%" x2="80%" y2="100%">' +
+                  '<stop offset="0%" stop-color="#FFF9DB"/>' +
+                  '<stop offset="36%" stop-color="#FFE066"/>' +
+                  '<stop offset="76%" stop-color="#F59E0B"/>' +
+                  '<stop offset="100%" stop-color="#B45309"/>' +
+                "</linearGradient>" +
+                '<linearGradient id="xiaojin-body-grad" x1="15%" y1="10%" x2="85%" y2="95%">' +
+                  '<stop offset="0%" stop-color="#FFF0A8"/>' +
+                  '<stop offset="32%" stop-color="#FBBF24"/>' +
+                  '<stop offset="78%" stop-color="#D97706"/>' +
+                  '<stop offset="100%" stop-color="#92400E"/>' +
+                "</linearGradient>" +
+                '<linearGradient id="xiaojin-rim-grad" x1="0%" y1="0%" x2="100%" y2="0%">' +
+                  '<stop offset="0%" stop-color="#E5A00D"/>' +
+                  '<stop offset="50%" stop-color="#FFFBEB"/>' +
+                  '<stop offset="100%" stop-color="#E5A00D"/>' +
+                "</linearGradient>" +
+                '<linearGradient id="xiaojin-visor-grad" x1="0%" y1="0%" x2="0%" y2="100%">' +
+                  '<stop offset="0%" stop-color="#3D2406"/>' +
+                  '<stop offset="100%" stop-color="#1E1103"/>' +
+                "</linearGradient>" +
+              "</defs>" +
+              '<ellipse cx="28" cy="46.2" rx="16.5" ry="2.6" fill="rgba(146,64,14,.22)"/>' +
+              '<path d="M16.5 23.8 C16.8 14.8, 21.8 11.2, 28 11.2 C34.2 11.2, 39.2 14.8, 39.5 23.8 Z" fill="url(#xiaojin-crown-grad)" stroke="#B45309" stroke-width="1"/>' +
+              '<path d="M20.5 16.2 C23 13.5, 29.5 13.2, 33.8 15.2" stroke="#FFFBEB" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>' +
+              '<circle cx="28" cy="17.6" r="3.4" stroke="#B45309" stroke-width="0.95" fill="rgba(255,251,235,0.28)" opacity="0.82"/>' +
+              '<rect x="26.7" y="16.3" width="2.6" height="2.6" rx="0.4" fill="#92400E" opacity="0.72"/>' +
+              '<path d="M5.5 20.8 C12.5 23.2, 19.5 23.8, 28 23.8 C36.5 23.8, 43.5 23.2, 50.5 20.8 C52.4 20.1, 53.3 22.6, 51.6 25.4 C48.4 31.2, 44.8 41.2, 37.8 43.2 C34.2 44.2, 21.8 44.2, 18.2 43.2 C11.2 41.2, 7.6 31.2, 4.4 25.4 C2.7 22.6, 3.6 20.1, 5.5 20.8 Z" fill="url(#xiaojin-body-grad)" stroke="#92400E" stroke-width="1.05" stroke-linejoin="round"/>' +
+              '<path d="M6.4 21.5 C13.2 23.7, 20 24.3, 28 24.3 C36 24.3, 42.8 23.7, 49.6 21.5" stroke="url(#xiaojin-rim-grad)" stroke-width="1.6" stroke-linecap="round"/>' +
+              '<path d="M18.8 40.8 C24.5 42, 31.5 42, 37.2 40.8" stroke="#FDE68A" stroke-width="1.1" stroke-linecap="round" opacity="0.6"/>' +
+              '<path class="ai-pet-sparkle" d="M46.5 8.5 L47.6 11.4 L50.5 12.5 L47.6 13.6 L46.5 16.5 L45.4 13.6 L42.5 12.5 L45.4 11.4 Z" fill="#FDE047" stroke="#D97706" stroke-width="0.4"/>' +
+              '<circle class="ai-pet-sparkle-dot" cx="10.8" cy="13.8" r="1.4" fill="#FDE047" opacity="0.85"/>' +
+              '<rect x="15.5" y="25.8" width="25" height="13.4" rx="6.7" fill="url(#xiaojin-visor-grad)" stroke="#FCD34D" stroke-width="1.15"/>' +
               '<g class="ai-pet-eyes-idle">' +
-                '<ellipse class="ai-pet-eye" cx="21" cy="26.5" rx="2.3" ry="2.8" fill="#5FFBF1"/>' +
-                '<ellipse class="ai-pet-eye" cx="31" cy="26.5" rx="2.3" ry="2.8" fill="#5FFBF1"/>' +
-                '<circle cx="21.8" cy="25.5" r="0.8" fill="#FFFFFF"/>' +
-                '<circle cx="31.8" cy="25.5" r="0.8" fill="#FFFFFF"/>' +
-                '<path d="M23.6 31.2C24.5 32.1 27.5 32.1 28.4 31.2" stroke="#5FFBF1" stroke-width="1.4" stroke-linecap="round"/>' +
+                '<ellipse class="ai-pet-eye" cx="22.8" cy="31.5" rx="2.1" ry="2.5" fill="#FDE68A"/>' +
+                '<ellipse class="ai-pet-eye" cx="33.2" cy="31.5" rx="2.1" ry="2.5" fill="#FDE68A"/>' +
+                '<circle cx="23.5" cy="30.6" r="0.75" fill="#FFFFFF"/>' +
+                '<circle cx="33.9" cy="30.6" r="0.75" fill="#FFFFFF"/>' +
+                '<path d="M25.5 35.4 C26.6 36.4, 29.4 36.4, 30.5 35.4" stroke="#FCD34D" stroke-width="1.35" stroke-linecap="round"/>' +
               "</g>" +
               '<g class="ai-pet-eyes-listen">' +
-                '<rect class="ai-pet-bar ai-pet-b1" x="19" y="23.5" width="2.6" height="7" rx="1.3" fill="#5FFBF1"/>' +
-                '<rect class="ai-pet-bar ai-pet-b2" x="24.7" y="21" width="2.6" height="12" rx="1.3" fill="#F5A623"/>' +
-                '<rect class="ai-pet-bar ai-pet-b3" x="30.4" y="23.5" width="2.6" height="7" rx="1.3" fill="#5FFBF1"/>' +
+                '<rect class="ai-pet-bar ai-pet-b1" x="21.2" y="29" width="2.4" height="6.8" rx="1.2" fill="#FEF08A"/>' +
+                '<rect class="ai-pet-bar ai-pet-b2" x="26.8" y="27.2" width="2.4" height="10.4" rx="1.2" fill="#FACC15"/>' +
+                '<rect class="ai-pet-bar ai-pet-b3" x="32.4" y="29" width="2.4" height="6.8" rx="1.2" fill="#FEF08A"/>' +
               "</g>" +
               '<g class="ai-pet-eyes-sleep">' +
-                '<path d="M18.5 27.2Q21 29.2 23.5 27.2" stroke="#FFA61F" stroke-width="1.6" stroke-linecap="round"/>' +
-                '<path d="M28.5 27.2Q31 29.2 33.5 27.2" stroke="#FFA61F" stroke-width="1.6" stroke-linecap="round"/>' +
+                '<path d="M20.4 32.2 Q22.8 34.2 25.2 32.2" stroke="#FBBF24" stroke-width="1.5" stroke-linecap="round"/>' +
+                '<path d="M30.8 32.2 Q33.2 34.2 35.6 32.2" stroke="#FBBF24" stroke-width="1.5" stroke-linecap="round"/>' +
+                '<path d="M26.2 35.6 Q28 36.6 29.8 35.6" stroke="#F59E0B" stroke-width="1.2" stroke-linecap="round"/>' +
               "</g>" +
             "</svg>" +
           "</button>" +
@@ -443,16 +487,22 @@
   function renderPetUi(barMsg) {
     var pet = $("ai-wake-pet");
     if (!pet) return;
-    var visible = petMode && state !== "off";
+    var dormant = petDormantReady && state === "off";
+    var visible = petMode && (state !== "off" || dormant);
     pet.hidden = !visible;
     if (!visible) return;
     applyPetPos(pet);
     if (pet.classList) {
-      pet.classList.remove("is-standby", "is-listening", "is-followup", "is-paused");
-      if (state === "paused") pet.classList.add("is-paused");
+      pet.classList.remove("is-standby", "is-listening", "is-followup", "is-paused", "is-dormant");
+      if (dormant) pet.classList.add("is-dormant");
+      else if (state === "paused") pet.classList.add("is-paused");
       else if (state === "awake" || state === "listening" || state === "transcribing" || state === "dispatching") pet.classList.add("is-listening");
       else if (state === "followup" || state === "live_handoff") pet.classList.add("is-followup");
       else pet.classList.add("is-standby");
+    }
+    var orbEl = $("ai-wake-pet-orb");
+    if (orbEl && orbEl.setAttribute) {
+      orbEl.setAttribute("title", dormant ? "小金语音助手（点击开启语音待命，按住拖动位置）" : "小金语音助手（点击展开副驾，按住拖动位置）");
     }
     var bub = $("ai-wake-pet-bub");
     var txtEl = $("ai-wake-pet-txt");
@@ -461,7 +511,9 @@
     var isErr = false;
     var showCd = false;
     if (!liveTxt) {
-      if (state === "awake") liveTxt = "我在，请说…";
+      if (dormant) {
+        if (petBubbleText) { liveTxt = petBubbleText; isErr = petBubbleIsErr; }
+      } else if (state === "awake") liveTxt = "我在，请说…";
       else if (state === "listening") liveTxt = listeningFromFollowup ? "请继续说…" : "正在聆听…";
       else if (state === "transcribing") liveTxt = "识别中…";
       else if (state === "dispatching") liveTxt = "处理中…";
@@ -480,21 +532,36 @@
     }
   }
 
+  function enterDormantPetIfEligible(msg) {
+    if (userStoppedManually || state !== "off") return false;
+    if (!isLoopbackOrigin() || !loopbackOk || !kwsStatus.ready || config.auto_start === false) return false;
+    var mask = $("ai-mask");
+    if (mask && !mask.hidden) return false;
+    ensureMountedDom();
+    petDormantReady = true;
+    petMode = true;
+    if (msg) showPetBubble(msg, 3200, false);
+    else renderPetUi();
+    return true;
+  }
+
   function enterPetMode(welcomeMsg, ms) {
     if (state === "off") return false;
     ensureMountedDom();
     closePopover();
+    petDormantReady = false;
     petMode = true;
     if (root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
       root.DeskAI.setPetCollapsed(true, false);
     }
-    if (welcomeMsg) showPetBubble(welcomeMsg, ms || 2800, false);
+    if (welcomeMsg) showPetBubble(welcomeMsg, ms != null ? ms : 2800, false);
     else renderPetUi();
     return true;
   }
 
   function exitPetMode(openPanel) {
     petMode = false;
+    petDormantReady = false;
     if (petBubbleTimer) { clearTimeout(petBubbleTimer); petBubbleTimer = null; }
     petBubbleText = "";
     petBubbleIsErr = false;
@@ -628,8 +695,10 @@
     if (pyEl) pyEl.textContent = config.pinyin || "";
     var replyChk = $("ai-wake-reply");
     var fuChk = $("ai-wake-followup");
+    var autoChk = $("ai-wake-autostart");
     if (replyChk) replyChk.checked = !!config.reply_enabled;
     if (fuChk) fuChk.checked = !!config.followup_enabled;
+    if (autoChk) autoChk.checked = config.auto_start !== false;
 
     var popEl = $("ai-wake-pop");
     if (popEl && popEl.querySelectorAll) {
@@ -746,7 +815,42 @@
     if (onDone) onDone();
   }
 
+  function unbindAudioUnlock() {
+    if (!audioUnlockBound) return;
+    audioUnlockBound = false;
+    var h = audioUnlockHandler;
+    audioUnlockHandler = null;
+    if (typeof document !== "undefined" && document.removeEventListener && h) {
+      document.removeEventListener("pointerdown", h, true);
+      document.removeEventListener("keydown", h, true);
+    }
+  }
+
+  function bindAudioUnlock() {
+    if (audioUnlockBound || !audioCtx || audioCtx.state !== "suspended") return;
+    if (typeof document === "undefined" || !document.addEventListener) return;
+    audioUnlockBound = true;
+    var onUnlocked = function () {
+      if (!audioCtx || audioCtx.state !== "running") return;
+      unbindAudioUnlock();
+      if (petMode && state === "standby") {
+        showPetBubble("小金待命中 · 喊「" + config.keyword + "」", 2200, false);
+      }
+    };
+    audioUnlockHandler = function () {
+      if (!audioCtx) { unbindAudioUnlock(); return; }
+      if (audioCtx.state === "running") { onUnlocked(); return; }
+      if (typeof audioCtx.resume === "function") {
+        audioCtx.resume().then(onUnlocked).catch(function () {});
+      }
+    };
+    try { audioCtx.onstatechange = onUnlocked; } catch (_e) {}
+    document.addEventListener("pointerdown", audioUnlockHandler, true);
+    document.addEventListener("keydown", audioUnlockHandler, true);
+  }
+
   function releaseAudioAndWs() {
+    unbindAudioUnlock();
     if (ws) {
       try { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; ws.close(); } catch (_e) {}
       ws = null;
@@ -1181,6 +1285,11 @@
   }
 
   function syncAvoidance() {
+    if (autoStartDeferred && typeof document !== "undefined" && !document.hidden && !userStoppedManually && state === "off") {
+      autoStartDeferred = false;
+      runAutoStart();
+      return;
+    }
     if (state === "off" || state === "live_handoff") return;
     if (isAvoidanceActive()) {
       if (state !== "paused") {
@@ -1213,6 +1322,9 @@
     turnGen += 1;
     ownTurnSpeaking = false;
     resumeAfterLive = false;
+    currentStartIsAuto = false;
+    wsReadyReceived = false;
+    startPromise = null;
     clearTimers();
     if (retry4429Timer) { clearTimeout(retry4429Timer); retry4429Timer = null; }
     retry4429Count = 0;
@@ -1231,6 +1343,13 @@
     renderUi();
   }
 
+  function manualStop() {
+    userStoppedManually = true;
+    petDormantReady = false;
+    autoStartDeferred = false;
+    stop();
+  }
+
   function setupAudioCapture(mySessionGen) {
     var nav = root.navigator || (typeof navigator !== "undefined" ? navigator : null);
     if (!nav || !nav.mediaDevices || !nav.mediaDevices.getUserMedia || !audioCtx) {
@@ -1242,6 +1361,9 @@
       if (mySessionGen !== sessionGen || state === "off") {
         try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_e) {}
         return;
+      }
+      if (audioCtx && audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+        audioCtx.resume().catch(function () {});
       }
       micStream = stream;
       var tracks = stream.getAudioTracks ? stream.getAudioTracks() : [];
@@ -1296,21 +1418,35 @@
     });
   }
 
-  function start(isRetry) {
+  function runAutoStart() {
+    if (userStoppedManually || state !== "off") return Promise.resolve(false);
+    if (!isLoopbackOrigin() || !loopbackOk || !kwsStatus.ready || config.auto_start === false) {
+      return Promise.resolve(false);
+    }
+    var mask = $("ai-mask");
+    var shouldPet = !mask || !!mask.hidden;
+    petAutoMinimizeNext = shouldPet;
+    return start(false, { auto: true });
+  }
+
+  function start(isRetry, opts) {
+    if (state === "starting" && startPromise) return startPromise;
     if (state !== "off") return Promise.resolve(true);
+    var isAuto = !!(opts && opts.auto);
     if (!isLoopbackOrigin()) {
-      renderUi("语音唤醒仅限本机浏览器访问时启用");
+      if (!isAuto) renderUi("语音唤醒仅限本机浏览器访问时启用");
       return Promise.resolve(false);
     }
     var AC = root.AudioContext || root.webkitAudioContext;
     if (!AC || !root.fetch || typeof root.WebSocket !== "function") {
-      renderUi("当前浏览器不支持语音唤醒");
+      if (!isAuto) renderUi("当前浏览器不支持语音唤醒");
       return Promise.resolve(false);
     }
     try {
       audioCtx = new AC({ latencyHint: "interactive" });
       if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") audioCtx.resume().catch(function () {});
     } catch (_e) {
+      if (isAuto) enterDormantPetIfEligible("点我开启小金语音待命");
       return Promise.resolve(false);
     }
 
@@ -1318,6 +1454,9 @@
     var mySessionGen = ++sessionGen;
     turnGen += 1;
     ownTurnSpeaking = false;
+    currentStartIsAuto = isAuto;
+    wsReadyReceived = false;
+    petDormantReady = false;
     state = "starting";
     localSamplesTotal = 0;
     kwsSamplesSent = 0;
@@ -1342,7 +1481,7 @@
       });
     }
 
-    return fetchTicket(false)
+    var p = fetchTicket(false)
       .then(function (r) {
         return r.json().catch(function () { return { ok: false, error: "票据获取失败" }; });
       })
@@ -1350,7 +1489,11 @@
         if (mySessionGen !== sessionGen || state === "off") return false;
         if (!tkRes || !tkRes.ok || !tkRes.ticket) {
           stop();
-          renderUi((tkRes && tkRes.error) || "无法建立本机语音唤醒通道");
+          if (isAuto) {
+            enterDormantPetIfEligible("点我开启小金语音待命");
+          } else {
+            renderUi((tkRes && tkRes.error) || "无法建立本机语音唤醒通道");
+          }
           return false;
         }
         var proto = root.location && root.location.protocol === "https:" ? "wss:" : "ws:";
@@ -1364,6 +1507,8 @@
           if (!msg || !msg.type) return;
           if (msg.type === "ready") {
             retry4429Count = 0;
+            wsReadyReceived = true;
+            currentStartIsAuto = false;
             kwsStatus.ready = true;
             state = isAvoidanceActive() ? "paused" : "standby";
             renderUi();
@@ -1373,10 +1518,15 @@
             if (msg.pinyin) config.pinyin = String(msg.pinyin);
             renderUi();
           } else if (msg.type === "error") {
+            var wasAutoStartupErr = currentStartIsAuto && !wsReadyReceived;
             var wasPetOnErr = petMode;
             kwsStatus.ready = false;
             kwsStatus.error = String(msg.message || "本机唤醒引擎不可用");
             stop();
+            if (wasAutoStartupErr) {
+              enterDormantPetIfEligible("点我开启小金语音待命");
+              return;
+            }
             if (wasPetOnErr && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
               root.DeskAI.setPetCollapsed(false, false);
             }
@@ -1392,34 +1542,51 @@
           var code = closeEv && closeEv.code;
           if (code === 4429 && retry4429Count < 2) {
             retry4429Count += 1;
+            var retryAuto = currentStartIsAuto;
             releaseAudioAndWs();
             state = "off";
             retry4429Timer = setTimeout(function () {
               retry4429Timer = null;
-              start(true);
+              start(true, retryAuto ? { auto: true } : undefined);
             }, 220);
             return;
           }
+          var wasAutoStartupClose = currentStartIsAuto && !wsReadyReceived;
           stop();
+          if (wasAutoStartupClose) enterDormantPetIfEligible("点我开启小金语音待命");
         };
         return setupAudioCapture(mySessionGen).then(function () {
           if (mySessionGen !== sessionGen || state === "off") return false;
           if (!avoidTimer) avoidTimer = setInterval(syncAvoidance, 250);
           if (state === "starting") state = isAvoidanceActive() ? "paused" : "standby";
           renderUi();
-          if (petAutoMinimizeNext && state === "standby" && !popoverOpen && !(root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy())) {
+          if (audioCtx && audioCtx.state === "suspended") bindAudioUnlock();
+          if (petAutoMinimizeNext && (state === "standby" || state === "paused") && !popoverOpen && !(root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy())) {
             petAutoMinimizeNext = false;
-            enterPetMode("小金待命中 · 喊「" + config.keyword + "」或点我展开", 2600);
+            if (audioCtx && audioCtx.state === "suspended") {
+              enterPetMode("点页面任意处激活小金收音", 0);
+            } else {
+              enterPetMode("小金待命中 · 喊「" + config.keyword + "」或点我展开", 2600);
+            }
           } else {
             petAutoMinimizeNext = false;
           }
           return true;
         });
       })
-      .catch(function (err) {
+      .then(function (ok) {
+        if (startPromise === p) startPromise = null;
+        return ok;
+      }, function (err) {
+        if (startPromise === p) startPromise = null;
+        var wasAutoStartupCatch = isAuto || (currentStartIsAuto && !wsReadyReceived);
         var wasPetOnCatch = petMode;
         var errMsg = (err && err.message) || "麦克风或本地唤醒服务不可用";
         stop();
+        if (wasAutoStartupCatch) {
+          enterDormantPetIfEligible("点我开启小金语音待命");
+          return false;
+        }
         if (wasPetOnCatch && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
           root.DeskAI.setPetCollapsed(false, false);
         }
@@ -1429,9 +1596,11 @@
         renderUi(errMsg);
         return false;
       });
+    startPromise = p;
+    return p;
   }
 
-  function init() {
+  function init(opts) {
     ensureMountedDom();
     if (!root.fetch) {
       renderUi();
@@ -1449,6 +1618,14 @@
         var inp = $("ai-wake-word");
         if (inp) inp.value = config.keyword || "小金小金";
         renderUi();
+        if (opts && opts.autoStart && !autoStartAttempted && !userStoppedManually && state === "off" && isLoopbackOrigin() && loopbackOk && kwsStatus.ready && config.auto_start !== false) {
+          autoStartAttempted = true;
+          if (typeof document !== "undefined" && document.hidden) {
+            autoStartDeferred = true;
+          } else {
+            runAutoStart();
+          }
+        }
         return data;
       })
       .catch(function () { renderUi(); return null; });
@@ -1550,8 +1727,14 @@
     var tbtn = $("ai-wake-toggle");
     if (tbtn) {
       tbtn.addEventListener("click", function () {
-        if (state === "off") { petAutoMinimizeNext = true; start(); }
-        else stop();
+        if (state === "off") {
+          userStoppedManually = false;
+          petDormantReady = false;
+          petAutoMinimizeNext = true;
+          start();
+        } else {
+          manualStop();
+        }
       });
     }
     var minBtn = $("ai-wake-pet-min");
@@ -1604,18 +1787,34 @@
       petOrb.addEventListener("pointercancel", finishPetDrag);
       petOrb.addEventListener("click", function () {
         if (petDragMoved) { petDragMoved = false; return; }
+        if (state === "off" && petDormantReady) {
+          petDormantReady = false;
+          userStoppedManually = false;
+          petAutoMinimizeNext = true;
+          start();
+          return;
+        }
         exitPetMode(true);
       });
     }
     var petBub = $("ai-wake-pet-bub");
     if (petBub) {
-      petBub.addEventListener("click", function () { exitPetMode(true); });
+      petBub.addEventListener("click", function () {
+        if (state === "off" && petDormantReady) {
+          petDormantReady = false;
+          userStoppedManually = false;
+          petAutoMinimizeNext = true;
+          start();
+          return;
+        }
+        exitPetMode(true);
+      });
     }
     var petOff = $("ai-wake-pet-off");
     if (petOff) {
       petOff.addEventListener("click", function (ev) {
         if (ev && ev.stopPropagation) ev.stopPropagation();
-        stop();
+        manualStop();
       });
     }
     if (root.addEventListener) {
@@ -1658,6 +1857,8 @@
     if (rChk) rChk.addEventListener("change", function () { saveConfig({ reply_enabled: !!rChk.checked }); });
     var fChk = $("ai-wake-followup");
     if (fChk) fChk.addEventListener("change", function () { saveConfig({ followup_enabled: !!fChk.checked }); });
+    var aChk = $("ai-wake-autostart");
+    if (aChk) aChk.addEventListener("change", function () { saveConfig({ auto_start: !!aChk.checked }); });
     var cpBtn = $("ai-wake-copy-cmd");
     if (cpBtn) {
       cpBtn.addEventListener("click", function () {
@@ -1675,7 +1876,7 @@
     var barAct = $("ai-wake-bar-act");
     if (barAct) {
       barAct.addEventListener("click", function () {
-        if (state === "paused") stop();
+        if (state === "paused") manualStop();
         else resumeStandby();
       });
     }
@@ -1683,7 +1884,7 @@
       root.addEventListener("pagehide", stop);
       root.addEventListener("beforeunload", stop);
     }
-    init();
+    init({ autoStart: true });
   }
 
   if (typeof document !== "undefined") {
@@ -1715,6 +1916,14 @@
     _resetForTest: function () {
       stop();
       peerPreempted = false;
+      autoStartAttempted = false;
+      autoStartDeferred = false;
+      userStoppedManually = false;
+      petDormantReady = false;
+      startPromise = null;
+      currentStartIsAuto = false;
+      wsReadyReceived = false;
+      unbindAudioUnlock();
       localSamplesTotal = 0;
       kwsSamplesSent = 0;
       wsEpoch = 0;

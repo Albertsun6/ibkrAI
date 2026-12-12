@@ -597,11 +597,18 @@
     return { kind: "post", cls: "is-post", text: "盘后", tip: "美股盘后 16:00–20:00 ET" };
   }
 
+  function _syncMarketClosedAttr(isClosed) {
+    if (typeof document !== "undefined" && document.documentElement && document.documentElement.setAttribute) {
+      document.documentElement.setAttribute("data-market-closed", isClosed ? "1" : "0");
+    }
+  }
+
   function _patchSessionPill(now, scope) {
     if (!scope || typeof scope.querySelector !== "function") return;
     var pill = scope.querySelector("#desk-session-pill");
     if (!pill) return;
     var s = resolveUsSession(now, scope);
+    _syncMarketClosedAttr(s.kind === "closed");
     var nextCls = "tc-pill is-sess " + s.cls;
     if (pill.className !== nextCls) pill.className = nextCls;
     if (pill.getAttribute && pill.getAttribute("data-session-kind") !== s.kind) pill.setAttribute("data-session-kind", s.kind);
@@ -612,7 +619,10 @@
 
   function syncSessionPill(sessionObj) {
     var topClocks = document.getElementById("top-clocks");
-    if (!topClocks) return;
+    if (!topClocks) {
+      if (sessionObj && typeof sessionObj === "object") _syncMarketClosedAttr(!!sessionObj.closed);
+      return;
+    }
     if (sessionObj && typeof sessionObj === "object" && topClocks.setAttribute) {
       topClocks.setAttribute("data-sess-kind", String(sessionObj.kind || ""));
       topClocks.setAttribute("data-sess-label", String(sessionObj.label || ""));
@@ -653,6 +663,7 @@
         _patchSessionPill(now, topClocks);
       } else {
         var sess = resolveUsSession(now, topClocks);
+        _syncMarketClosedAttr(sess.kind === "closed");
         topClocks.innerHTML =
           '<span class="tc-pill is-sess ' + sess.cls + '" id="desk-session-pill" data-session-kind="' + sess.kind + '" data-tip="' + esc(sess.tip) + '"><i class="tc-dot" aria-hidden="true"></i><span class="tc-v" data-sess-txt>' + esc(sess.text) + "</span></span>" +
           '<span class="tc-pill is-us" data-tip="美国东部时间 (ET)"><i class="tc-dot" aria-hidden="true"></i><span class="tc-k">美东</span><span class="tc-v" data-clock-et>' + et + "</span></span>" +

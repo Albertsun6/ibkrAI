@@ -440,8 +440,8 @@ html.nav-collapsed #btn-side { background: var(--c-seg-on); color: var(--c-text)
 .tipx.on { display: flex; }
 .dp { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
 .dp-l { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; }
-.dp .px { font-size: 40px; font-weight: var(--fw-bold); line-height: 44px; letter-spacing: -0.8px; white-space: nowrap; }
-.dp .ch { display: flex; flex-direction: column; gap: 1px; font-size: 15px; font-weight: var(--fw-semibold); line-height: 19px; white-space: nowrap; }
+.dp .px { font-size: var(--fs-price); font-weight: var(--fw-bold); line-height: 36px; letter-spacing: -0.5px; white-space: nowrap; }
+.dp .ch { display: flex; flex-direction: column; gap: 1px; font-size: var(--fs-sm); line-height: 1.25; white-space: nowrap; }
 .dp .up, .qg .up { color: var(--c-up); }
 .dp .down, .qg .down { color: var(--c-down); }
 .dh-pos-slot:empty, .dh-ord-slot:empty { display: none; }
@@ -1509,10 +1509,10 @@ tr.sel td.stk.td-flash-down { animation: desk-flash-down-stk-s 0.9s linear; }
   margin-top: 4px;
 }
 .desk-app .dp .px {
-  font-size: 40px;
+  font-size: var(--fs-price);
   font-weight: var(--fw-bold);
-  line-height: 44px;
-  letter-spacing: -0.8px;
+  line-height: 36px;
+  letter-spacing: -0.5px;
 }
 .desk-app .dp .ch {
   display: flex;
@@ -1520,14 +1520,14 @@ tr.sel td.stk.td-flash-down { animation: desk-flash-down-stk-s 0.9s linear; }
   align-items: flex-start;
   justify-content: center;
   gap: 0;
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: var(--fw-semibold);
-  line-height: 19px;
+  line-height: 17px;
   letter-spacing: 0;
 }
 .desk-app .dp .ch > span {
   display: block;
-  line-height: 19px;
+  line-height: 17px;
   letter-spacing: 0;
 }
 .desk-app .dsess {
@@ -1695,15 +1695,12 @@ tr.sel td.stk.td-flash-down { animation: desk-flash-down-stk-s 0.9s linear; }
   letter-spacing: 0;
 }
 .desk-app .shead .sym {
-  font-size: 18px;
+  font-size: 24px;
   font-weight: var(--fw-bold);
   line-height: calc(var(--search-h) + 4px);
   letter-spacing: .2px;
 }
-.desk-app .shead [data-head-px] {
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-}
+.desk-app .shead [data-head-px] { font-size: 24px; font-weight: var(--fw-bold); letter-spacing: -0.3px; }
 .desk-app .stabs {
   display: flex;
   gap: 22px;
@@ -1986,12 +1983,12 @@ html.stock-simple #vStock .shead .snm {
   flex: 0 1 16em;
 }
 html.stock-simple #vStock .shead .sq {
-  font-size: 18px;
+  font-size: 24px;
   font-weight: var(--fw-bold);
   flex: none;
 }
 html.stock-simple #vStock .shead .schg,
-html.stock-simple #vStock .shead .spct { flex: none; }
+html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weight: var(--fw-semibold); }
 
 /* 个股双层分析页签与底栏挂单操作 */
 .an-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0 8px; border-bottom: 1px solid var(--c-line); margin-bottom: 8px; }

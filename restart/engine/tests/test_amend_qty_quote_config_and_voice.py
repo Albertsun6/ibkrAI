@@ -209,12 +209,21 @@ const afterEmpty = d.ordersForSymbol("XYZ");
 const bboHtml = d.bboStripHtml({{ bid: 46.62, bid_size: 500, ask: 46.64, ask_size: 2700 }});
 const barHtml = d.modeBarHtml();
 
-// 3) 行情指标可配置：默认 16 项、无大笔/业绩披露/货币，支持定制与恢复默认
+// 3) 行情指标可配置与自定义排序：默认 16 项、无大笔/业绩披露/货币，支持上下移动/拖拽排序、勾选保留顺序与恢复默认
 const lb = ctx.DeskLongbridge;
 const defFields = lb.getQuoteFieldConfig();
 const facts1 = lb.factsHtml({{ quote: {{ open: 88.03, prev: 89.6 }}, metrics: {{}} }});
-lb.setQuoteFieldConfig(["今开", "市净率"]);
+lb.setQuoteFieldConfig(["市净率", "今开"]);
 const facts2 = lb.factsHtml({{ quote: {{ open: 88.03, prev: 89.6 }}, metrics: {{ pb: 5.84 }} }});
+const pbFirst = facts2.indexOf(">市净率<") < facts2.indexOf(">今开<");
+const resetAfterSet = lb.resetQuoteFieldConfig();
+lb.moveQuoteField("市净率", -15);
+const factsMoved = lb.factsHtml({{ quote: {{ open: 88.03, prev: 89.6 }}, metrics: {{ pb: 5.84 }} }});
+const movedFirst = lb.getQuoteFieldConfig()[0];
+const movedOrderRendered = factsMoved.indexOf(">市净率<") < factsMoved.indexOf(">今开<");
+lb.reorderQuoteField("昨收", "今开");
+const reorderedCfg = lb.getQuoteFieldConfig();
+const reorderedBeforeOpen = reorderedCfg.indexOf("昨收") < reorderedCfg.indexOf("今开");
 const resetFields = lb.resetQuoteFieldConfig();
 
 // 4) 新版修改委托弹窗：隐藏负单号 -2、卖出用 dir-sell/tsell、括号单禁改量
@@ -235,8 +244,14 @@ console.log(JSON.stringify({{
   defCount: defFields.length,
   noDeadRows: !facts1.includes("大笔") && !facts1.includes("业绩披露") && !facts1.includes("货币"),
   hasCfgBtn: facts1.includes("data-qg-cfg-toggle"),
+  hasMoveBtns: facts1.includes('data-qg-move="up"') && facts1.includes('data-qg-row='),
   customCount: (facts2.match(/class="k"/g) || []).length,
+  pbFirst,
+  movedFirst,
+  movedOrderRendered,
+  reorderedBeforeOpen,
   resetCount: resetFields.length,
+  resetAfterSetCount: resetAfterSet.length,
   hidesNegId: !sellHtml.includes("-2") && sellHtml.includes("dir-sell") && sellHtml.includes("otok tsell"),
   ocaDisabledQty: ocaHtml.includes('id="omAmendQty"') && ocaHtml.includes("关联单锁定") && !ocaHtml.includes("ot-amend-guard") && ocaHtml.includes("dlg-close"),
   hasTicketMicFn: typeof ctx.VoicePTT.toggleTicketRecord === "function",
@@ -250,9 +265,11 @@ console.log(JSON.stringify({{
     assert res["afterEmptyLen"] == 0
     assert res["hasPxV"] is True
     assert res["ticketFirst"] is True
-    assert res["defCount"] == 16 and res["resetCount"] == 16
-    assert res["noDeadRows"] is True and res["hasCfgBtn"] is True
+    assert res["defCount"] == 16 and res["resetCount"] == 16 and res["resetAfterSetCount"] == 16
+    assert res["noDeadRows"] is True and res["hasCfgBtn"] is True and res["hasMoveBtns"] is True
     assert res["customCount"] == 2
+    assert res["pbFirst"] is True and res["movedFirst"] == "市净率" and res["movedOrderRendered"] is True
+    assert res["reorderedBeforeOpen"] is True
     assert res["hidesNegId"] is True and res["ocaDisabledQty"] is True and res["hasTicketMicFn"] is True
 
 

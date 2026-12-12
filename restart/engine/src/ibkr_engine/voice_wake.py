@@ -78,6 +78,7 @@ def default_wake_config() -> dict[str, Any]:
         "followup_enabled": True,
         "followup_sec": DEFAULT_FOLLOWUP_SEC,
         "allow_cloud_escalate": False,
+        "auto_start": True,
     }
 
 
@@ -116,6 +117,8 @@ def _normalize_loaded_config(raw: Any) -> dict[str, Any]:
         pass
     if "allow_cloud_escalate" in raw:
         cfg["allow_cloud_escalate"] = bool(raw.get("allow_cloud_escalate"))
+    if "auto_start" in raw:
+        cfg["auto_start"] = bool(raw.get("auto_start"))
     return cfg
 
 
@@ -278,6 +281,7 @@ def save_wake_config(data_dir: Any, updates: dict[str, Any]) -> dict[str, Any]:
     if followup_sec < 3 or followup_sec > 15:
         raise ValueError("追问超时时间仅支持 3–15 秒")
     allow_cloud = bool(updates.get("allow_cloud_escalate", cur["allow_cloud_escalate"]))
+    auto_start = bool(updates.get("auto_start", cur.get("auto_start", True)))
 
     clean = {
         "keyword": val_res["keyword"],
@@ -288,6 +292,7 @@ def save_wake_config(data_dir: Any, updates: dict[str, Any]) -> dict[str, Any]:
         "followup_enabled": followup_enabled,
         "followup_sec": followup_sec,
         "allow_cloud_escalate": allow_cloud,
+        "auto_start": auto_start,
     }
     path = _config_path(data_dir)
     if path is not None:

@@ -9,6 +9,7 @@
 
   var TABS = ["行情", "资讯", "简况"];
   var QUOTE_CFG_KEY = "desk.quoteFields.v1";
+  var QUOTE_ORDER_KEY = "desk.quoteFieldsOrder.v1";
   var QUOTE_FIELD_CATALOG = [
     { k: "今开", def: true },
     { k: "最高", def: true },
@@ -45,11 +46,38 @@
   var PROFILE_KEYS = ["公司名称", "英文名", "行业", "总部", "CEO", "主交易所", "公司介绍"];
   var _lastFactsCtx = null;
   var _cfgOpen = false;
+  var _dragFieldKey = "";
 
   function _validFieldSet() {
     var set = {};
     QUOTE_FIELD_CATALOG.forEach(function (f) { set[f.k] = 1; });
     return set;
+  }
+
+  function _dedupValid(keys) {
+    var valid = _validFieldSet();
+    var seen = {};
+    var out = [];
+    (Array.isArray(keys) ? keys : []).forEach(function (k) {
+      if (valid[k] && !seen[k]) {
+        seen[k] = 1;
+        out.push(k);
+      }
+    });
+    return out;
+  }
+
+  function _completeOrder(orderKeys) {
+    var out = _dedupValid(orderKeys);
+    var seen = {};
+    out.forEach(function (k) { seen[k] = 1; });
+    QUOTE_FIELD_CATALOG.forEach(function (f) {
+      if (!seen[f.k]) {
+        seen[f.k] = 1;
+        out.push(f.k);
+      }
+    });
+    return out;
   }
 
   function getQuoteFieldConfig() {
@@ -58,20 +86,30 @@
         var raw = localStorage.getItem(QUOTE_CFG_KEY);
         if (raw) {
           var arr = JSON.parse(raw);
-          if (Array.isArray(arr) && arr.length) {
-            var valid = _validFieldSet();
-            var filtered = arr.filter(function (k) { return valid[k]; });
-            if (filtered.length) return filtered;
-          }
+          var filtered = _dedupValid(arr);
+          if (filtered.length) return filtered;
         }
       }
     } catch (_e) {}
     return DEFAULT_QUOTE_FIELDS.slice();
   }
 
+  function getQuoteFieldOrder() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        var raw = localStorage.getItem(QUOTE_ORDER_KEY);
+        if (raw) {
+          var arr = JSON.parse(raw);
+          var filtered = _dedupValid(arr);
+          if (filtered.length) return _completeOrder(filtered);
+        }
+      }
+    } catch (_e) {}
+    return _completeOrder(getQuoteFieldConfig());
+  }
+
   function setQuoteFieldConfig(keys) {
-    var valid = _validFieldSet();
-    var next = (Array.isArray(keys) ? keys : []).filter(function (k) { return valid[k]; });
+    var next = _dedupValid(keys);
     if (!next.length) next = DEFAULT_QUOTE_FIELDS.slice();
     try {
       if (typeof localStorage !== "undefined") localStorage.setItem(QUOTE_CFG_KEY, JSON.stringify(next));
@@ -79,9 +117,45 @@
     return next;
   }
 
+  function setQuoteFieldOrder(orderKeys) {
+    var nextOrder = _completeOrder(orderKeys);
+    try {
+      if (typeof localStorage !== "undefined") localStorage.setItem(QUOTE_ORDER_KEY, JSON.stringify(nextOrder));
+    } catch (_e) {}
+    var activeSet = {};
+    getQuoteFieldConfig().forEach(function (k) { activeSet[k] = 1; });
+    var nextActive = nextOrder.filter(function (k) { return !!activeSet[k]; });
+    setQuoteFieldConfig(nextActive);
+    return nextOrder;
+  }
+
+  function moveQuoteField(key, delta) {
+    var order = getQuoteFieldOrder();
+    var idx = order.indexOf(key);
+    var dir = Number(delta) || 0;
+    var target = idx + dir;
+    if (idx < 0 || !dir || target < 0 || target >= order.length) return order;
+    var item = order.splice(idx, 1)[0];
+    order.splice(target, 0, item);
+    return setQuoteFieldOrder(order);
+  }
+
+  function reorderQuoteField(fromKey, toKey) {
+    var order = getQuoteFieldOrder();
+    var fromIdx = order.indexOf(fromKey);
+    var toIdx = order.indexOf(toKey);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return order;
+    var item = order.splice(fromIdx, 1)[0];
+    order.splice(toIdx, 0, item);
+    return setQuoteFieldOrder(order);
+  }
+
   function resetQuoteFieldConfig() {
     try {
-      if (typeof localStorage !== "undefined") localStorage.removeItem(QUOTE_CFG_KEY);
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem(QUOTE_CFG_KEY);
+        localStorage.removeItem(QUOTE_ORDER_KEY);
+      }
     } catch (_e) {}
     return DEFAULT_QUOTE_FIELDS.slice();
   }
@@ -230,23 +304,33 @@
     var active = getQuoteFieldConfig();
     var activeSet = {};
     active.forEach(function (k) { activeSet[k] = 1; });
-    var ordered = QUOTE_FIELD_CATALOG.filter(function (f) { return activeSet[f.k]; }).map(function (f) { return f.k; });
+    var ordered = active.slice();
     if (ordered.length % 2 === 1) ordered.push("");
     var cells = ordered.map(function (label) {
       if (!label) return cell("", "", "");
       var item = map[label] || { text: "--", cls: "" };
       return cell(label, item.text, item.cls);
     }).join("");
-    var cfgItems = QUOTE_FIELD_CATALOG.map(function (f) {
-      var chk = activeSet[f.k] ? " checked" : "";
-      return '<label class="qg-cfg-item"><input type="checkbox" data-qg-field="' + esc(f.k) + '"' + chk + '><span>' + esc(f.k) + "</span></label>";
+    var allOrder = getQuoteFieldOrder();
+    var cfgItems = allOrder.map(function (key, idx) {
+      var chk = activeSet[key] ? " checked" : "";
+      var upDis = idx === 0 ? " disabled" : "";
+      var dnDis = idx === allOrder.length - 1 ? " disabled" : "";
+      return '<div class="qg-cfg-row" draggable="true" data-qg-row="' + esc(key) + '">' +
+        '<span class="qg-cfg-grip" title="拖动调整顺序" aria-hidden="true">⋮⋮</span>' +
+        '<label class="qg-cfg-item"><input type="checkbox" data-qg-field="' + esc(key) + '"' + chk + '><span>' + esc(key) + "</span></label>" +
+        '<span class="qg-cfg-acts">' +
+          '<button type="button" class="qg-cfg-mv" data-qg-move="up" data-qg-key="' + esc(key) + '" title="上移"' + upDis + ">↑</button>" +
+          '<button type="button" class="qg-cfg-mv" data-qg-move="down" data-qg-key="' + esc(key) + '" title="下移"' + dnDis + ">↓</button>" +
+        "</span>" +
+      "</div>";
     }).join("");
     return '<div class="qg-hd">' +
       '<span class="qg-ttl">核心指标</span>' +
       '<button type="button" class="qg-cfg-btn' + (_cfgOpen ? " on" : "") + '" data-qg-cfg-toggle="1" aria-expanded="' + (_cfgOpen ? "true" : "false") + '">⚙ 字段 (' + active.length + ")</button>" +
       "</div>" +
       '<div class="qg-cfg-pop"' + (_cfgOpen ? "" : " hidden") + '>' +
-        '<div class="qg-cfg-top"><span>展示字段</span><button type="button" class="qg-cfg-rst" data-qg-reset="1">恢复默认</button></div>' +
+        '<div class="qg-cfg-top"><span title="勾选显示，拖拽或点 ↑↓ 调整顺序">展示与排序</span><button type="button" class="qg-cfg-rst" data-qg-reset="1">恢复默认</button></div>' +
         '<div class="qg-cfg-grid">' + cfgItems + "</div>" +
       "</div>" +
       '<div class="qg-lb num">' + cells + "</div>";
@@ -257,7 +341,23 @@
     var html = factsHtml(_lastFactsCtx);
     ["desk-detail-facts", "s-detail-facts"].forEach(function (id) {
       var el = document.getElementById(id);
-      if (el && el.innerHTML) el.innerHTML = html;
+      if (el && el.innerHTML) {
+        var prevGrid = el.querySelector ? el.querySelector(".qg-cfg-grid") : null;
+        var prevScroll = prevGrid ? prevGrid.scrollTop : 0;
+        el.innerHTML = html;
+        if (prevScroll > 0 && el.querySelector) {
+          var nextGrid = el.querySelector(".qg-cfg-grid");
+          if (nextGrid) nextGrid.scrollTop = prevScroll;
+        }
+      }
+    });
+  }
+
+  function _clearDragClasses() {
+    _dragFieldKey = "";
+    if (typeof document === "undefined" || !document.querySelectorAll) return;
+    document.querySelectorAll(".qg-cfg-row.is-dragging, .qg-cfg-row.is-drop-over").forEach(function (n) {
+      n.classList.remove("is-dragging", "is-drop-over");
     });
   }
 
@@ -269,6 +369,17 @@
         ev.preventDefault();
         _cfgOpen = !_cfgOpen;
         _repaintMountedFacts();
+        return;
+      }
+      var mv = ev.target && ev.target.closest ? ev.target.closest("[data-qg-move]") : null;
+      if (mv) {
+        ev.preventDefault();
+        var mKey = mv.getAttribute("data-qg-key");
+        var dir = mv.getAttribute("data-qg-move") === "up" ? -1 : 1;
+        if (mKey) {
+          moveQuoteField(mKey, dir);
+          _repaintMountedFacts();
+        }
         return;
       }
       var rst = ev.target && ev.target.closest ? ev.target.closest("[data-qg-reset]") : null;
@@ -284,18 +395,67 @@
       var key = cb.getAttribute("data-qg-field");
       if (!key) return;
       var cur = getQuoteFieldConfig();
-      if (cb.checked) {
-        if (cur.indexOf(key) < 0) cur.push(key);
-      } else {
-        cur = cur.filter(function (k) { return k !== key; });
-      }
-      if (!cur.length) {
+      var activeSet = {};
+      cur.forEach(function (k) { activeSet[k] = 1; });
+      if (cb.checked) activeSet[key] = 1;
+      else delete activeSet[key];
+      var next = getQuoteFieldOrder().filter(function (k) { return !!activeSet[k]; });
+      if (!next.length) {
         cb.checked = true;
         return;
       }
-      setQuoteFieldConfig(cur);
+      setQuoteFieldConfig(next);
       _repaintMountedFacts();
     });
+    document.addEventListener("dragstart", function (ev) {
+      var row = ev.target && ev.target.closest ? ev.target.closest("[data-qg-row]") : null;
+      if (!row) return;
+      _dragFieldKey = row.getAttribute("data-qg-row") || "";
+      if (!_dragFieldKey) return;
+      if (row.classList) row.classList.add("is-dragging");
+      try {
+        if (ev.dataTransfer) {
+          ev.dataTransfer.effectAllowed = "move";
+          ev.dataTransfer.setData("text/plain", _dragFieldKey);
+        }
+      } catch (_e) {}
+    });
+    document.addEventListener("dragover", function (ev) {
+      if (!_dragFieldKey) return;
+      var row = ev.target && ev.target.closest ? ev.target.closest("[data-qg-row]") : null;
+      if (!row) return;
+      ev.preventDefault();
+      if (ev.dataTransfer) {
+        try { ev.dataTransfer.dropEffect = "move"; } catch (_e) {}
+      }
+      if (document.querySelectorAll) {
+        document.querySelectorAll(".qg-cfg-row.is-drop-over").forEach(function (n) {
+          if (n !== row) n.classList.remove("is-drop-over");
+        });
+      }
+      var targetKey = row.getAttribute("data-qg-row") || "";
+      if (row.classList && targetKey && targetKey !== _dragFieldKey) {
+        row.classList.add("is-drop-over");
+      }
+    });
+    document.addEventListener("dragleave", function (ev) {
+      var row = ev.target && ev.target.closest ? ev.target.closest("[data-qg-row]") : null;
+      if (row && row.classList && (!ev.relatedTarget || !row.contains(ev.relatedTarget))) {
+        row.classList.remove("is-drop-over");
+      }
+    });
+    document.addEventListener("drop", function (ev) {
+      if (!_dragFieldKey) return;
+      var row = ev.target && ev.target.closest ? ev.target.closest("[data-qg-row]") : null;
+      var srcKey = _dragFieldKey;
+      var targetKey = row ? (row.getAttribute("data-qg-row") || "") : "";
+      _clearDragClasses();
+      if (!row || !targetKey || targetKey === srcKey) return;
+      ev.preventDefault();
+      reorderQuoteField(srcKey, targetKey);
+      _repaintMountedFacts();
+    });
+    document.addEventListener("dragend", _clearDragClasses);
   }
 
   function sessionHtml(quote, session) {
@@ -785,6 +945,10 @@
     PROFILE_KEYS: PROFILE_KEYS,
     getQuoteFieldConfig: getQuoteFieldConfig,
     setQuoteFieldConfig: setQuoteFieldConfig,
+    getQuoteFieldOrder: getQuoteFieldOrder,
+    setQuoteFieldOrder: setQuoteFieldOrder,
+    moveQuoteField: moveQuoteField,
+    reorderQuoteField: reorderQuoteField,
     resetQuoteFieldConfig: resetQuoteFieldConfig,
     factsHtml: factsHtml,
     sessionHtml: sessionHtml,

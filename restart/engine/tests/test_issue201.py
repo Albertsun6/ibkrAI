@@ -88,13 +88,13 @@ def test_quote_grid_is_eight_columns_with_4px_gap():
 
 def test_price_change_letter_and_depth_metrics():
     price = _block(".desk-app .dp .px")
-    assert "font-size: 40px" in price
-    assert "line-height: 44px" in price
-    assert "letter-spacing: -0.8px" in price
+    assert "font-size: var(--fs-price)" in price
+    assert "line-height: 36px" in price
+    assert "letter-spacing: -0.5px" in price
     change = _block(".desk-app .dp .ch")
-    assert "font-size: 15px" in change
+    assert "font-size: var(--fs-base)" in change
     assert "font-weight: var(--fw-semibold)" in change
-    assert "line-height: 19px" in change
+    assert "line-height: 17px" in change
     assert "--fs-base: 14px" in TOKENS
     assert "--fw-semibold: 600" in TOKENS
     cells = _block("#desk-tbl th,\n#desk-tbl td")

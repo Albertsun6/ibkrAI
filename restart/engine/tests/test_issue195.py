@@ -70,16 +70,16 @@ def test_search_inputs_reset_app_css_box():
 def test_change_is_stacked_and_bbo_tags_are_marked():
     ch = _block(".desk-app .dp .ch")
     assert "flex-direction: column" in ch
-    assert "font-size: 15px" in ch
+    assert "font-size: var(--fs-base)" in ch
     assert "font-weight: var(--fw-semibold)" in ch
-    assert "line-height: 19px" in ch
+    assert "line-height: 17px" in ch
     assert "gap: 0" in ch
     assert "letter-spacing: 0" in ch
     px = _block(".desk-app .dp .px")
-    assert "font-size: 40px" in px
+    assert "font-size: var(--fs-price)" in px
     assert "font-weight: var(--fw-bold)" in px
-    assert "line-height: 44px" in px
-    assert "letter-spacing: -0.8px" in px
+    assert "line-height: 36px" in px
+    assert "letter-spacing: -0.5px" in px
     assert 'class="ch-amt"' in JS
     assert 'class="ch-pct"' in JS
     lb = (WEB / "static" / "desk-longbridge.js").read_text(encoding="utf-8")
