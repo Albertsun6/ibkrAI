@@ -186,7 +186,7 @@
     dom.mask.classList.add("on");
     dom.mask.classList.add("is-light");
     dom.drawer.classList.add("on");
-    if (root.DeskCore && root.DeskCore.pushEsc) {
+    if (!s.skipEsc && root.DeskCore && root.DeskCore.pushEsc) {
       root.DeskCore.pushEsc(ESC_ID, closeGlobalDrawer);
     }
     return mountTicketInto(host, Object.assign({}, s, { symbol: sym }));
@@ -198,12 +198,14 @@
 
   function openTicketFromPreview(payload, opts) {
     var p = Object.assign({}, payload || {});
+    var o = opts || {};
     delete p.preview_id;
     var sym = cleanSym(p.symbol || currentDetailSymbol() || "AAPL") || "AAPL";
     return openGlobalDrawer({
       symbol: sym,
+      skipEsc: !!o.skipEsc,
       previewPayload: p,
-      previewOpts: Object.assign({ aiInitiated: !!p.ai_initiated }, opts || {}),
+      previewOpts: Object.assign({ aiInitiated: !!p.ai_initiated }, o),
     });
   }
 
@@ -223,18 +225,26 @@
   function openPreview(opts) {
     var o = Object.assign({}, opts || {});
     if (root.OrderModal && root.OrderModal.openPreview) {
-      root.OrderModal.openPreview(o);
-      return true;
+      return root.OrderModal.openPreview(o) !== false;
     }
     return false;
   }
 
   function openPreviewFromServer(rec) {
     if (!rec || !rec.sheet) return false;
+    var isAi = !!rec.ai_initiated;
+    var modalBusy = !!(isAi && root.OrderModal && root.OrderModal.isOpen && root.OrderModal.isOpen());
+    if (!modalBusy && rec.canonical_payload && typeof rec.canonical_payload === "object" && root.IbkrOrderTicket) {
+      openTicketFromPreview(rec.canonical_payload, {
+        aiInitiated: isAi,
+        skipEsc: true,
+        utterance: (rec.sheet && rec.sheet.utterance) || rec.canonical_payload.utterance || "",
+      });
+    }
     return openPreview({
       sheet: rec.sheet,
       previewId: rec.preview_id || "",
-      aiInitiated: !!rec.ai_initiated,
+      aiInitiated: isAi,
       readonly: !!(rec.readonly || rec.can_transmit === false),
       accountMode: rec.account_mode || "",
       accountModeZh: rec.account_mode_zh || "",
@@ -244,7 +254,7 @@
         {},
         rec.canonical_payload || {},
         rec.preview_id ? { preview_id: rec.preview_id } : {},
-        rec.ai_initiated ? { ai_initiated: true } : {}
+        isAi ? { ai_initiated: true } : {}
       ),
     });
   }

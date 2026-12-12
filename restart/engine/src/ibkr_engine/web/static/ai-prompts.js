@@ -23,6 +23,7 @@
   var categories = DEFAULT_CATEGORIES.slice();
   var items = DEFAULT_ITEMS.slice();
   var activeCat = "all";
+  var localOnly = false;
   var searchText = "";
   var opened = false;
   var hooks = {
@@ -70,6 +71,7 @@
       var it = items[i];
       if (!it || !it.template) continue;
       if (activeCat !== "all" && it.category !== activeCat) continue;
+      if (localOnly && it.local_tier === "cloud") continue;
       var text = resolveTemplate(it.template);
       if (q) {
         var hay = (text + " " + (it.badge || "") + " " + (it.capability_id || "")).toLowerCase();
@@ -101,26 +103,28 @@
     }).join("");
 
     var rows = filteredItems();
-    var listHtml = rows.length
-      ? rows.map(function (row) {
-          var it = row.item;
-          var mode = it.action_mode === "fill" ? "fill" : "send";
-          var actTxt = mode === "fill" ? "填入 ✎" : "直发 ↵";
-          return (
-            '<button type="button" class="ai-prow" data-ai-pmode="' + esc(mode) + '" data-ai-ptext="' + esc(row.text) + '" data-ai-pcap="' + esc(it.capability_id || "") + '">' +
-              '<span class="ai-ptext">' + esc(row.text) + "</span>" +
-              '<span class="ai-pmeta">' +
-                (it.badge ? '<span class="ai-pbadge">' + esc(it.badge) + "</span>" : "") +
-                '<span class="ai-pact' + (mode === "fill" ? " is-fill" : "") + '">' + esc(actTxt) + "</span>" +
-              "</span>" +
-            "</button>"
-          );
-        }).join("")
-      : '<div class="ai-pempty">无匹配指令</div>';
+    function rowHtml(row) {
+      var it = row.item;
+      var mode = it.action_mode === "fill" ? "fill" : "send";
+      var actTxt = mode === "fill" ? "填入 ✎" : "直发 ↵";
+      var locTag = it.local_tier === "0ms" ? "本机0ms" : (it.local_tier === "local" ? "本机" : "");
+      return (
+        '<button type="button" class="ai-prow" data-ai-pmode="' + esc(mode) + '" data-ai-ptext="' + esc(row.text) + '" data-ai-pcap="' + esc(it.capability_id || "") + '">' +
+          '<span class="ai-ptext">' + esc(row.text) + "</span>" +
+          '<span class="ai-pmeta">' +
+            (locTag ? '<span class="ai-pbadge">' + esc(locTag) + "</span>" : "") +
+            (it.badge ? '<span class="ai-pbadge">' + esc(it.badge) + "</span>" : "") +
+            '<span class="ai-pact' + (mode === "fill" ? " is-fill" : "") + '">' + esc(actTxt) + "</span>" +
+          "</span>" +
+        "</button>"
+      );
+    }
+    var listHtml = rows.length ? rows.map(rowHtml).join("") : '<div class="ai-pempty">无匹配指令</div>';
 
     panel.innerHTML =
       '<div class="ai-pbar">' +
         '<div class="ai-ptabs">' + tabsHtml + "</div>" +
+        '<button type="button" class="ai-ptab' + (localOnly ? " on" : "") + '" style="flex:0 0 auto" data-ai-plocal="1" title="仅显示可直接在本地执行的语音与文字指令">🎙 本机可说</button>' +
         '<input type="text" class="ai-psearch" id="ai-prompts-q" value="' + esc(searchText) + '" placeholder="筛选" autocomplete="off" spellcheck="false">' +
       "</div>" +
       '<div class="ai-plist">' + listHtml + "</div>";
@@ -168,6 +172,12 @@
 
   function handlePanelClick(target) {
     if (!target || !target.closest) return false;
+    var locBtn = target.closest("[data-ai-plocal]");
+    if (locBtn) {
+      localOnly = !localOnly;
+      render();
+      return true;
+    }
     var catBtn = target.closest("[data-ai-pcat]");
     if (catBtn) {
       activeCat = catBtn.getAttribute("data-ai-pcat") || "all";

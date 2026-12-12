@@ -74,6 +74,11 @@ _TRADE_OR_ORDER_CUE_RE = re.compile(
 )
 _TICKER_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9.])([A-Za-z]{1,5}(?:\.[A-Z])?)(?![A-Za-z0-9])")
 
+_QTY_UNIT_NUM_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*(?:股|张|手|份)")
+_OPEN_TICKET_RE = re.compile(r"^(?:打开|弹出|唤起|呼出)\s*([A-Za-z]{1,5}(?:\.[A-Z])?|[\u4e00-\u9fff]{2,8})?\s*(?:的)?(?:下单|交易)?(?:票据|窗口|表单|抽屉)$")
+_WATCHLIST_ADD_RE = re.compile(r"^(?:把|将)?\s*([A-Za-z]{1,5}(?:\.[A-Z])?|[\u4e00-\u9fff]{2,8})\s*(?:加入|添加到|加进|放进)(?:我的)?(?:自选|关注)(?:列表|池)?$")
+_WATCHLIST_REM_RE = re.compile(r"^(?:把|将)?\s*([A-Za-z]{1,5}(?:\.[A-Z])?|[\u4e00-\u9fff]{2,8})\s*(?:从(?:自选|关注)(?:列表|池)?(?:里|中)?)?(?:移除|删掉|删除|取消关注|移出自选|移出关注)$")
+
 _INTENT_JSON_SCHEMA: dict[str, Any] = {
     "type": "json_schema",
     "json_schema": {
@@ -104,12 +109,24 @@ _INTENT_JSON_SCHEMA: dict[str, Any] = {
                 "new_limit_price",
                 "low_price",
                 "high_price",
+                "query_tool",
+                "page",
+                "watchlist_op",
                 "reason",
             ],
             "properties": {
                 "intent_kind": {
                     "type": "string",
-                    "enum": ["order_create", "order_action", "range_query", "unsupported_complex"],
+                    "enum": [
+                        "order_create",
+                        "order_action",
+                        "range_query",
+                        "open_ticket",
+                        "readonly_query",
+                        "ui_navigate",
+                        "watchlist_action",
+                        "unsupported_complex",
+                    ],
                 },
                 "symbol": {"type": "string"},
                 "sec_type": {"type": "string", "enum": ["STK", "OPT", ""]},
@@ -131,6 +148,29 @@ _INTENT_JSON_SCHEMA: dict[str, Any] = {
                 "new_limit_price": {"type": ["number", "null"]},
                 "low_price": {"type": ["number", "null"]},
                 "high_price": {"type": ["number", "null"]},
+                "query_tool": {
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "account_overview",
+                        "open_orders",
+                        "picks_and_watchlist",
+                        "picks_screener_rank",
+                        "stock_decision_board",
+                        "option_chain_lookup",
+                        "market_news",
+                        "risk_and_alarms",
+                        "order_history_trace",
+                        "pnl_and_pairings",
+                        "ops_and_daily_reports",
+                        "trades_and_time_analytics",
+                        "bookkeeping_and_subbook",
+                        "order_budget_estimate",
+                        "system_health_and_pacing",
+                    ],
+                },
+                "page": {"type": "string"},
+                "watchlist_op": {"type": "string", "enum": ["", "add", "remove", "clear_all"]},
                 "reason": {"type": "string"},
             },
         },
@@ -301,6 +341,29 @@ def _trace_slots_or_error(
     lmt = slots.get("limit_price")
     if lmt not in (None, "", 0) and not allow_bbo_limit and not _num_in_spoken(lmt, spoken_nums):
         return f"本地识别到的限价（{lmt}）未出现在原口令中，已按幻觉拦截"
+    # 单位邻接绑定防数量/价格对调幻觉：若原话显式带“N 股/张/手/份”，qty 必须命中带数量单位的数字
+    qty_tagged = [float(x) for x in _QTY_UNIT_NUM_RE.findall(norm)]
+    if qty_tagged and slots.get("qty") not in (None, "", 0):
+        try:
+            qf = float(slots["qty"])
+            if not any(abs(qf - x) <= 1e-4 for x in qty_tagged):
+                return f"本地识别到的数量（{slots['qty']}）与原口令数量单位不匹配，已按槽位错位拦截"
+        except (TypeError, ValueError):
+            return "本地识别到的数量格式异常，已拦截"
+    # 止盈/限价/止损方向单调性防对调
+    side_u = str(slots.get("side") or "").strip().upper()
+    tp_v = slots.get("take_profit_price")
+    sl_v = slots.get("stop_loss_price")
+    if side_u == "BUY" and lmt not in (None, "", 0):
+        if tp_v not in (None, "", 0) and float(tp_v) <= float(lmt):
+            return "买入单止盈价必须高于限价，检测到止盈/限价错位已拦截"
+        if sl_v not in (None, "", 0) and float(sl_v) >= float(lmt):
+            return "买入单止损价必须低于限价，检测到止损/限价错位已拦截"
+    elif side_u == "SELL" and lmt not in (None, "", 0) and str(slots.get("sec_type") or "STK").upper() == "STK":
+        if tp_v not in (None, "", 0) and float(tp_v) >= float(lmt):
+            return "卖出单止盈价必须低于限价，检测到止盈/限价错位已拦截"
+        if sl_v not in (None, "", 0) and float(sl_v) <= float(lmt):
+            return "卖出单止损价必须高于限价，检测到止损/限价错位已拦截"
     intent = str(slots.get("intent") or "open").strip().lower()
     if intent == "close" and slots.get("qty") in (None, "", 0) and not _CLOSE_ALL_RE.search(utterance):
         return "平仓未明确数量，请说出具体股/张数或明确说「全平 / 全部清仓」"
@@ -491,6 +554,7 @@ async def dispatch_local_fixed_intent(
     context: dict[str, Any] | None = None,
     ai_run_id: str = "",
     allow_cloud_escalate: bool = False,
+    ai_broker: Any = None,
 ) -> dict[str, Any]:
     """执行 Tier-0 -> Tier-1(18082) -> Tier-2 三级本地语音指令路由。"""
     text = (utterance or "").strip()
@@ -516,6 +580,62 @@ async def dispatch_local_fixed_intent(
             "utterance": text,
             "message": "单条语音固定指令超过 400 字上限，请拆分或改用文字对话",
         }
+
+    # 0a-1) Tier-0 显式打开预填下单票据或自选增删确认卡（零静默写盘）
+    m_open_tk = _OPEN_TICKET_RE.match(text.rstrip("。!！"))
+    if m_open_tk:
+        raw_sym_tok = (m_open_tk.group(1) or "").strip()
+        sym_tk = ""
+        if raw_sym_tok:
+            from ibkr_engine.ai_tier0 import _resolve_quote_symbol
+
+            sym_tk = _resolve_quote_symbol(raw_sym_tok, company_names=names)
+            if not sym_tk:
+                return {
+                    "ok": False,
+                    "tier": "tier0",
+                    "status": "rejected",
+                    "utterance": text,
+                    "placed_to_broker": False,
+                    "message": f"无法识别股票「{raw_sym_tok}」，请补充明确美股代码后再打开交易票据",
+                }
+        else:
+            sym_tk = frozen_symbol
+        if sym_tk:
+            return {
+                "ok": True,
+                "tier": "tier0",
+                "status": "open_ticket",
+                "utterance": text,
+                "placed_to_broker": False,
+                "reply": f"已为您打开 {sym_tk} 统一下单票据，请核对并补充要素后点击「提交」。",
+                "panel_action": {"open_order_ticket": {"symbol": sym_tk, "source": "voice_ticket", "utterance": text[:120]}},
+            }
+
+    m_wl_add = _WATCHLIST_ADD_RE.match(text.rstrip("。!！"))
+    m_wl_rem = _WATCHLIST_REM_RE.match(text.rstrip("。!！") if not m_wl_add else "")
+    if (m_wl_add or m_wl_rem) and ai_broker is not None:
+        from ibkr_engine.ai_tier0 import _resolve_quote_symbol
+
+        raw_tok = (m_wl_add or m_wl_rem).group(1).strip()
+        sym_wl = _resolve_quote_symbol(raw_tok, company_names=names)
+        if sym_wl:
+            rid, _ = ai_broker.start_run(provider="voice_local", require_confirm_for_writes=True)
+            try:
+                wl_res = ai_broker.dispatch(engine, rid, "manage_watchlist", {"op": "add" if m_wl_add else "remove", "symbol": sym_wl})
+            finally:
+                ai_broker.finish_run(rid)
+            if wl_res.get("ok") and wl_res.get("confirm_card"):
+                return {
+                    "ok": True,
+                    "tier": "tier0",
+                    "status": "confirm_card",
+                    "utterance": text,
+                    "placed_to_broker": False,
+                    "confirm_card": wl_res["confirm_card"],
+                    "reply": wl_res.get("message") or "已弹出自选确认卡片，请点击「确认执行」。",
+                    "panel_action": {},
+                }
 
     has_trade_cue = _has_trade_or_order_cue(text, norm, names=names, frozen_symbol=frozen_symbol)
 
@@ -681,6 +801,108 @@ async def dispatch_local_fixed_intent(
             "utterance": text,
             "message": str(slots.get("reason") or "本地模型仅处理固定下单/改撤/查询口令；复杂分析请手动切换云端模型"),
         }
+
+    if kind == "open_ticket":
+        sym_t = str(slots.get("symbol") or frozen_symbol or "").strip().upper()
+        if not sym_t:
+            return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": "打开下单票据需指定股票代码或先在右侧详情栏选中标的"}
+        tk_slots = dict(slots)
+        tk_slots["symbol"] = sym_t
+        trace_err = _trace_slots_or_error(text, tk_slots, names=names, frozen_symbol=frozen_symbol)
+        if trace_err:
+            return {
+                "ok": False,
+                "tier": "safety",
+                "status": "rejected",
+                "utterance": text,
+                "placed_to_broker": False,
+                "message": trace_err,
+            }
+        partial_tk: dict[str, Any] = {"symbol": sym_t, "source": "voice_ticket", "utterance": text[:120]}
+        if slots.get("side") in {"BUY", "SELL"}:
+            partial_tk["side"] = slots["side"]
+        if slots.get("qty"):
+            partial_tk["qty"] = slots["qty"]
+        if slots.get("limit_price"):
+            partial_tk["limit_price"] = slots["limit_price"]
+        return {
+            "ok": True,
+            "tier": "tier1",
+            "status": "open_ticket",
+            "utterance": text,
+            "placed_to_broker": False,
+            "reply": f"已为您打开 {sym_t} 统一下单票据，请核对并补全要素后手工提交。",
+            "panel_action": {"open_order_ticket": partial_tk},
+        }
+
+    if kind == "ui_navigate":
+        from ibkr_engine.ai_actions import validate_ui_route
+
+        target_hash, nav_err = validate_ui_route(str(slots.get("page") or ""), symbol=str(slots.get("symbol") or ""))
+        if nav_err or not target_hash:
+            return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": nav_err or "目标页面无效"}
+        return {
+            "ok": True,
+            "tier": "tier1",
+            "status": "answered",
+            "utterance": text,
+            "placed_to_broker": False,
+            "reply": f"已切至 `{target_hash}`。",
+            "panel_action": {"navigate": target_hash},
+        }
+
+    if kind == "readonly_query":
+        q_tool = str(slots.get("query_tool") or "").strip()
+        if not q_tool:
+            return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": "未识别到具体查询工具"}
+        from ibkr_engine.ai_tools_core import exec_ai_tool
+
+        q_args: dict[str, Any] = {}
+        if slots.get("symbol"):
+            q_args["symbol"] = str(slots["symbol"]).strip().upper()
+        if q_tool == "order_budget_estimate":
+            if slots.get("side"):
+                q_args["side"] = slots["side"]
+            if slots.get("qty"):
+                q_args["qty"] = slots["qty"]
+            if slots.get("limit_price"):
+                q_args["limit_price"] = slots["limit_price"]
+        q_res = exec_ai_tool(engine, None, None, eff_run_id, q_tool, q_args, provider="voice_local", allowed_tools={q_tool})
+        if not q_res.get("ok", True):
+            return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": str(q_res.get("error") or "本地查询失败")}
+        return {
+            "ok": True,
+            "tier": "tier1",
+            "status": "answered",
+            "utterance": text,
+            "placed_to_broker": False,
+            "reply": json.dumps(q_res, ensure_ascii=False)[:600],
+            "data": q_res,
+            "panel_action": {},
+        }
+
+    if kind == "watchlist_action":
+        w_op = str(slots.get("watchlist_op") or "").strip().lower()
+        sym_w = str(slots.get("symbol") or "").strip().upper()
+        if ai_broker is None or w_op not in {"add", "remove", "clear_all"} or (w_op != "clear_all" and not sym_w):
+            return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": "自选操作缺少明确代码或动作"}
+        rid, _ = ai_broker.start_run(provider="voice_local", require_confirm_for_writes=True)
+        try:
+            wl_res = ai_broker.dispatch(engine, rid, "manage_watchlist", {"op": w_op, "symbol": sym_w})
+        finally:
+            ai_broker.finish_run(rid)
+        if wl_res.get("ok") and wl_res.get("confirm_card"):
+            return {
+                "ok": True,
+                "tier": "tier1",
+                "status": "confirm_card",
+                "utterance": text,
+                "placed_to_broker": False,
+                "confirm_card": wl_res["confirm_card"],
+                "reply": wl_res.get("message") or "已弹出自选确认卡片，请点击「确认执行」。",
+                "panel_action": {},
+            }
+        return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": str(wl_res.get("error") or "自选操作失败")}
 
     if kind == "order_action" and not _ORDER_ACTION_CUE_RE.search(text):
         has_trade_cue = (

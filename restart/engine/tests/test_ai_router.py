@@ -29,32 +29,37 @@ def _offline_local() -> dict:
 def test_auto_local_allowed_tools_strictly_subset_of_mcp_and_excludes_writes():
     all_tool_names = {t["name"] for t in TOOLS}
     assert AUTO_LOCAL_ALLOWED_TOOLS <= all_tool_names
-    forbidden = {
-        "prepare_order_preview",
-        "manage_draft",
-        "manage_watchlist",
-        "manage_op_report",
-        "manage_lot_pairing",
-        "manage_notices_and_sync",
-        "engine_control",
-        "option_chain_lookup",
-        "option_range_strategy",
-        "pnl_and_pairings",
-        "ops_and_daily_reports",
-    }
-    assert AUTO_LOCAL_ALLOWED_TOOLS.isdisjoint(forbidden)
+    # ADR-0022：高敏系统开关 engine_control 严禁进入 Auto 本地白名单；其余 25 项日常受控工具纳入并受按域动态裁剪与确认卡门禁约束
+    assert "engine_control" not in AUTO_LOCAL_ALLOWED_TOOLS
+    assert len(AUTO_LOCAL_ALLOWED_TOOLS) == 25
 
 
 def test_route_ai_provider_all_decision_branches():
-    # 1. 本地就绪 + 简单只读/导航短指令 -> 走本地，pinned_cloud=False
-    for q in ("打开持仓页", "切到自选", "看下 NVDA 现价", "账户净值多少", "查看今日新闻", "查看挂单"):
+    # 1. 本地就绪 + 日常查数/切页/自选/期权试算/下单改撤预览 -> 优先走本地并按业务域动态裁剪 <= 9 个工具
+    for q in (
+        "打开持仓页",
+        "切到自选",
+        "看下 NVDA 现价",
+        "账户净值多少",
+        "查看今日新闻",
+        "查看挂单",
+        "帮我买 100 股 NVDA 限价 135",
+        "平仓 AAPL",
+        "改价到 145",
+        "看下期权链",
+        "测算 NVDA 高低点选权策略",
+        "查看近一周盈亏报告",
+        "查看多人记账汇总",
+        "估算限价 120 买 100 股 NVDA 成本",
+    ):
         res = route_ai_provider(q, local_status=_ready_local(), gemini_ready=True, codex_ready=True)
-        assert res["ok"] is True
-        assert res["target"] == "local"
-        assert res["provider"] == "local:qwen2.5-14b-instruct"
-        assert res["reason"] == "local_fast_read_nav"
-        assert res["pinned_cloud"] is False
-        assert res["allowed_tools"] == sorted(AUTO_LOCAL_ALLOWED_TOOLS)
+        assert res["ok"] is True, q
+        assert res["target"] == "local", q
+        assert res["provider"] == "local:qwen2.5-14b-instruct", q
+        assert res["reason"] == "local_domain_tools", q
+        assert res["pinned_cloud"] is False, q
+        assert 1 <= len(res["allowed_tools"]) <= 9, (q, res["allowed_tools"])
+        assert set(res["allowed_tools"]) <= AUTO_LOCAL_ALLOWED_TOOLS, q
 
     # default local-model 别名保持 local-llm
     res_def = route_ai_provider("看看持仓", local_status=_ready_local("local-model"))
@@ -76,22 +81,14 @@ def test_route_ai_provider_all_decision_branches():
         assert res["reason"] == "pinned_cloud_thread"
         assert res["pinned_cloud"] is True
 
-    # 3. 中文硬云端触发词（交易/下单/期权/分析/归因/报告/挂单动作）
+    # 3. 主观深度分析 / 投资建议 / 引擎开关 / 多动作串联 / 超长句严格锁定云端
     cn_cloud_cases = [
-        "帮我买 100 股 NVDA",
-        "平仓 AAPL",
-        "帮我挂单",
-        "挂单",
-        "帮我撤单",
-        "改价到 145",
-        "看下期权链",
-        "测算 NVDA 高低点选权策略",
-        "复盘近一周盈亏报告",
+        "帮我分析要不要买 NVDA",
         "分析为什么今天下跌",
         "怎么看保证金风险",
-        "查看手动配对归因",
-        "生成挂单草稿",
-        "来一个括号单止盈止损",
+        "给一个美股宏观估值逻辑建议",
+        "暂停策略引擎自动生成草稿",
+        "先买 100 股 NVDA 然后再把 TSLA 加入自选",
     ]
     for q in cn_cloud_cases:
         res = route_ai_provider(q, local_status=_ready_local(), gemini_ready=True, codex_ready=True)
@@ -99,17 +96,10 @@ def test_route_ai_provider_all_decision_branches():
         assert res["target"] == "gemini", q
         assert res["pinned_cloud"] is True, q
 
-    # 4. 英文硬云端触发词与边界（包含紧贴中文、大小写无关）
     en_cloud_cases = [
-        "buy 10 NVDA",
-        "SELL AAPL limit",
-        "check delta and iv",
-        "查iv",
-        "gamma theta risk",
-        "bracket stop order",
-        "covered call roll",
-        "amend or cancel oca",
-        "strike expiry spread",
+        "why did NVDA drop today",
+        "should i buy AAPL now",
+        "compare NVDA and AMD valuation thesis",
     ]
     for q in en_cloud_cases:
         res = route_ai_provider(q, local_status=_ready_local(), gemini_ready=True, codex_ready=True)
@@ -117,14 +107,8 @@ def test_route_ai_provider_all_decision_branches():
         assert res["target"] == "gemini", q
         assert res["pinned_cloud"] is True, q
 
-    # 5. 期权合约模式 / 复合多意图 / >60字符
-    for q in ("Sep18'26", "10.5 PUT", "20261207 350C", "查报价再平仓", "看看持仓再打开新闻", "打开持仓，查看新闻"):
-        res = route_ai_provider(q, local_status=_ready_local(), gemini_ready=True, codex_ready=True)
-        assert res["target"] == "gemini", q
-        assert res["pinned_cloud"] is True, q
-
-    long_read = "看看持仓" + "啊" * 60
-    assert len(long_read) > 60
+    long_read = "看看持仓" + "啊" * 165
+    assert len(long_read) > 160
     res_long = route_ai_provider(long_read, local_status=_ready_local(), gemini_ready=True, codex_ready=True)
     assert res_long["target"] == "gemini"
     assert res_long["reason"] == "prompt_too_long"
@@ -158,22 +142,23 @@ def test_route_ai_provider_all_decision_branches():
     assert res_codex_fb["provider"] == "codex"
     assert res_codex_fb["target"] == "codex"
 
-    # 8. 无本地且无云端 -> ok=False；云端指令在无云端时即使本地在线也不能泄露给本地
+    # 8. 无本地且无云端 -> ok=False；云端深度分析指令在无云端时即使本地在线也不能泄露给本地
     res_none = route_ai_provider("看看持仓", local_status=_offline_local(), gemini_ready=False, codex_ready=False)
     assert res_none["ok"] is False
     assert "本地模型未就绪且未配置可用云端引擎" in res_none["error"]
 
-    res_no_cloud_trade = route_ai_provider("买入 10 股 NVDA", local_status=_ready_local(), gemini_ready=False, codex_ready=False)
+    res_no_cloud_trade = route_ai_provider("帮我分析要不要买 NVDA", local_status=_ready_local(), gemini_ready=False, codex_ready=False)
     assert res_no_cloud_trade["ok"] is False
 
 
 def test_local_llm_enforces_allowed_tools_schema_and_blocks_unauthorized_calls(engine, monkeypatch):
-    # 1. Schema 严格过滤
-    filtered = local_llm.build_openai_tools(allowed_tools=AUTO_LOCAL_ALLOWED_TOOLS)
+    # 1. Schema 严格按传入白名单（如账户域裁剪集）过滤，未授权工具不可见
+    subset = {"account_overview", "picks_and_watchlist", "ui_navigate"}
+    filtered = local_llm.build_openai_tools(allowed_tools=subset)
     names = {item["function"]["name"] for item in filtered}
-    assert names == set(AUTO_LOCAL_ALLOWED_TOOLS)
+    assert names == subset
     assert "prepare_order_preview" not in names
-    assert "manage_draft" not in names
+    assert "engine_control" not in names
 
     captured_requests: list[dict] = []
     exec_calls: list[tuple[str, object]] = []
@@ -268,14 +253,14 @@ def test_local_llm_enforces_allowed_tools_schema_and_blocks_unauthorized_calls(e
             "看看持仓并切到持仓页",
             engine=engine,
             action_broker=broker,
-            allowed_tools=AUTO_LOCAL_ALLOWED_TOOLS,
+            allowed_tools=subset,
         )
     )
     joined = "".join(sse_events)
 
-    # 下发给 llama-server 的 tools 声明只有白名单 6 个
+    # 下发给 llama-server 的 tools 声明严格等于裁剪子集
     sent_tool_names = {t["function"]["name"] for t in captured_requests[0]["tools"]}
-    assert sent_tool_names == set(AUTO_LOCAL_ALLOWED_TOOLS)
+    assert sent_tool_names == subset
 
     # 未授权工具从未进入 _exec_tool_inproc，也未创建草稿或预览弹窗
     called_names = [name for name, _ in exec_calls]
@@ -283,12 +268,9 @@ def test_local_llm_enforces_allowed_tools_schema_and_blocks_unauthorized_calls(e
     assert "manage_draft" not in called_names
     assert called_names == ["account_overview", "picks_and_watchlist", "ui_navigate"]
 
-    # 安全边界：除 ui_navigate 外，传入 _exec_tool_inproc 的 action_broker 必须为 None
-    for name, passed_broker in exec_calls:
-        if name == "ui_navigate":
-            assert passed_broker is broker
-        else:
-            assert passed_broker is None
+    # 授权工具均以 require_confirm_for_writes=True 的本地受控 broker 传入
+    for _name, passed_broker in exec_calls:
+        assert passed_broker is broker
 
     # 工具拒绝回传给模型明确错误文案
     second_msgs = captured_requests[1]["messages"]
@@ -392,12 +374,13 @@ def test_ai_stream_status_validation_csrf_and_auto_routing(engine, monkeypatch):
     assert evs_loc[0]["pinned_cloud"] is False
     assert evs_loc[1]["type"] == "thread"
     assert seen_calls[-1]["thread_id"] == "lc_old"
-    assert seen_calls[-1]["allowed_tools"] == sorted(AUTO_LOCAL_ALLOWED_TOOLS)
+    assert 1 <= len(seen_calls[-1]["allowed_tools"]) <= 9
+    assert set(seen_calls[-1]["allowed_tools"]) <= AUTO_LOCAL_ALLOWED_TOOLS
 
     r_cld = client.post(
         "/api/ai/stream",
         json={
-            "prompt": "买 10 股 NVDA",
+            "prompt": "帮我深度分析要不要买 NVDA",
             "provider": "auto",
             "auto_threads": {"local": "lc_old", "gemini": "gm_old", "codex": "cdx_old"},
             "auto_pinned_cloud": False,
@@ -461,7 +444,7 @@ def test_ai_stream_status_validation_csrf_and_auto_routing(engine, monkeypatch):
     )
     evs_no_replay = _parse_events(r_no_replay.text)
     assert [e for e in evs_no_replay if e.get("type") == "route"] == [
-        {"type": "route", "provider": "local:qwen2.5-7b", "target": "local", "reason": "local_fast_read_nav", "pinned_cloud": False}
+        {"type": "route", "provider": "local:qwen2.5-7b", "target": "local", "reason": "local_domain_tools", "pinned_cloud": False}
     ]
     assert any(e.get("type") == "error" and "midstream crash" in e.get("error", "") for e in evs_no_replay)
     assert len(seen_calls) == 1

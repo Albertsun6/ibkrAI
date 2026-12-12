@@ -1090,6 +1090,7 @@
     openAmend: openAmend,
     openGlobalCancel: openGlobalCancel,
     openRuleDraftConfirm: openRuleDraftConfirm,
+    isOpen: function () { return isModalOpen(typeof document !== "undefined" ? document.getElementById(MASK_ID) : null); },
     close: close,
   };
 })(typeof window !== "undefined" ? window : globalThis);

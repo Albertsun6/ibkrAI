@@ -317,7 +317,7 @@ def _fetch_opt_single_quote(
     return {}
 
 
-def prepare_order_ticket(rt: Any, raw: dict):
+def prepare_order_ticket(rt: Any, raw: dict, *, resolved_opt: dict[str, Any] | None = None):
     from ibkr_engine.order_ticket import TicketMarket, clean_symbol, prepare_ticket
 
     data = dict(raw or {})
@@ -343,16 +343,19 @@ def prepare_order_ticket(rt: Any, raw: dict):
             strike = 0.0
         if not expiry or right not in {"C", "P"} or strike <= 0:
             return None, "期权单必须填写到期日、行权价和方向（C/P）"
-        resolver = getattr(rt.broker, "resolve_option_contract", None)
-        if not callable(resolver):
-            return None, "当前连接不支持期权合约查询"
-        try:
-            looked = resolver(symbol, expiry, strike, right, con_id=want_con)
-        except TypeError:
-            looked = resolver(symbol, expiry, strike, right)
-        if not looked.get("ok") or not isinstance(looked.get("contract"), dict):
-            return None, str(looked.get("error") or f"查不到 {symbol} {expiry} {strike:g}{right} 期权合约")
-        opt = looked["contract"]
+        if isinstance(resolved_opt, dict) and resolved_opt.get("con_id"):
+            opt = resolved_opt
+        else:
+            resolver = getattr(rt.broker, "resolve_option_contract", None)
+            if not callable(resolver):
+                return None, "当前连接不支持期权合约查询"
+            try:
+                looked = resolver(symbol, expiry, strike, right, con_id=want_con)
+            except TypeError:
+                looked = resolver(symbol, expiry, strike, right)
+            if not looked.get("ok") or not isinstance(looked.get("contract"), dict):
+                return None, str(looked.get("error") or f"查不到 {symbol} {expiry} {strike:g}{right} 期权合约")
+            opt = looked["contract"]
         con_id = int(opt.get("con_id") or 0)
         side_q = _fetch_opt_single_quote(rt, symbol, expiry, strike, right, con_id=con_id)
         opt_bid = float(side_q.get("bid") or 0)
@@ -775,66 +778,61 @@ def order_ticket_preview(
     ai_initiated: bool = False,
     ai_run_id: str = "",
     draft_id: str = "",
+    require_realtime_bbo: bool = False,
 ) -> dict:
-    prepared, err = prepare_order_ticket(rt, raw or {})
-    if prepared is None:
-        return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": err}
-    is_ai = bool(ai_initiated) or str((raw or {}).get("source") or "").strip().lower() == "ai_preview"
-    raw_src = str((raw or {}).get("source") or prepared.source or "").strip().lower()
-    if prepared.intent == "flatten" and (is_ai or raw_src in {"ai_preview", "voice", "voice_ticket"}):
-        from ibkr_engine.prompts import msg as _pmsg
+    from ibkr_engine.order_ticket_unifier import (
+        check_restricted_order_guards,
+        normalize_unified_ticket_request,
+    )
 
-        return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": _pmsg("ticket.flatten_panel_only")}
-    if is_ai and prepared.order_type in {"MKT", "MOC", "LOC", "STP", "TRAIL"}:
-        from ibkr_engine.prompts import msg as _pmsg
-
-        return {
+    norm = normalize_unified_ticket_request(
+        rt,
+        raw or {},
+        ai_initiated=ai_initiated,
+        require_realtime_bbo=require_realtime_bbo,
+    )
+    if not norm.get("ok"):
+        err_resp: dict[str, Any] = {
             "ok": False,
             "placed": False,
             "confirmation_waived": False,
             "draft_id": "",
-            "message": _pmsg("ticket.ai_no_unprotected", order_type=prepared.order_type),
+            "message": str(norm.get("error") or "无法生成下单预览"),
         }
+        if norm.get("ambiguous"):
+            err_resp["ambiguous"] = True
+            err_resp["choices"] = list(norm.get("choices") or [])
+        return err_resp
+
+    norm_ticket = norm["ticket"]
+    prepared, err = prepare_order_ticket(rt, norm_ticket, resolved_opt=norm.get("opt_contract"))
+    if prepared is None:
+        return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": err}
+    restricted = bool(norm.get("is_restricted"))
+    guard_err = check_restricted_order_guards(intent=prepared.intent, order_type=prepared.order_type, restricted=restricted)
+    if guard_err:
+        return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": guard_err}
     if prepared.intent == "flatten":
         from ibkr_engine.trading.flatten_max import attach_flatten_preview_orders
 
         attach_flatten_preview_orders(rt, prepared)
+    issue_src = "ai_preview" if ai_initiated else (str(norm_ticket.get("source") or prepared.source or "ticket"))
+    issue_raw = norm_ticket if (ai_initiated or require_realtime_bbo) else (raw or {})
+    resolved_draft_id = draft_id if ai_initiated else (draft_id or str(norm_ticket.get("draft_id") or ""))
     if ai_initiated and ai_run_id:
         from ibkr_engine.order_action_preview import _CROSS_STORE_LOCK
 
         with _CROSS_STORE_LOCK:
             action_store = getattr(rt, "_order_action_previews", None)
             if action_store is not None and action_store.has_active_ai_run(ai_run_id):
-                return {
-                    "ok": False,
-                    "placed": False,
-                    "confirmation_waived": False,
-                    "draft_id": "",
-                    "message": "本轮对话已有一张未消费的改撤核对弹窗，请先处理当前核对窗后再发起下一条预览",
-                }
+                return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": "本轮对话已有一张未消费的改撤核对弹窗，请先处理当前核对窗后再发起下一条预览"}
             try:
-                issued = _previews_store(rt).issue(
-                    raw or {},
-                    prepared,
-                    source="ai_preview" if ai_initiated else (prepared.source or "ticket"),
-                    ai_initiated=ai_initiated,
-                    ai_run_id=ai_run_id,
-                    draft_id=draft_id or str((raw or {}).get("draft_id") or ""),
-                    extra_sheet=prepared.sheet,
-                )
+                issued = _previews_store(rt).issue(issue_raw, prepared, source=issue_src, ai_initiated=ai_initiated, ai_run_id=ai_run_id, draft_id=resolved_draft_id, extra_sheet=prepared.sheet)
             except ValueError as exc:
                 return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": str(exc)}
     else:
         try:
-            issued = _previews_store(rt).issue(
-                raw or {},
-                prepared,
-                source="ai_preview" if ai_initiated else (prepared.source or "ticket"),
-                ai_initiated=ai_initiated,
-                ai_run_id=ai_run_id,
-                draft_id=draft_id or str((raw or {}).get("draft_id") or ""),
-                extra_sheet=prepared.sheet,
-            )
+            issued = _previews_store(rt).issue(issue_raw, prepared, source=issue_src, ai_initiated=ai_initiated, ai_run_id=ai_run_id, draft_id=resolved_draft_id, extra_sheet=prepared.sheet)
         except ValueError as exc:
             return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": str(exc)}
     return {
@@ -1116,8 +1114,18 @@ def order_ticket_commit(
             frozen_qty = int(commit_source_raw.get("qty") or 0)
             if frozen_qty > 0 and int(round(float(prepared.qty or 0))) != frozen_qty:
                 return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "message": "可用可平仓数量自预览后已发生变化，请重新预览核对"}
-    if prepared.intent == "flatten" and (consumed_ai or str(commit_source_raw.get("source") or "").strip().lower() in {"ai_preview", "voice", "voice_ticket"}):
-        return {"ok": False, "placed": False, "status": "rejected", "status_code": 403, "confirmation_waived": False, "draft_id": "", "message": "独立平仓自动全撤仅允许在面板由本人二次确认触发"}
+    from ibkr_engine.order_ticket_unifier import check_restricted_order_guards, is_restricted_source
+
+    commit_restricted = is_restricted_source(commit_source_raw, ai_initiated=consumed_ai) or is_restricted_source(
+        {"source": consumed.get("source")}
+    )
+    commit_guard_err = check_restricted_order_guards(
+        intent=prepared.intent,
+        order_type=prepared.order_type,
+        restricted=commit_restricted,
+    )
+    if commit_guard_err:
+        return {"ok": False, "placed": False, "status": "rejected", "status_code": 403, "confirmation_waived": False, "draft_id": "", "message": commit_guard_err}
     raw = commit_source_raw
     block = owner_confirmation_error(
         {
@@ -1710,9 +1718,13 @@ def confirm_global_cancel(rt: Any, token: str, *, actor: str = "panel", channel:
 
 
 def parse_voice_order_ticket(rt: Any, text: str, *, default_symbol: str = "") -> dict:
-    """语音口令 → 标准化下单载荷 → 直接生成极简核对单（不自动报单）。"""
+    """语音口令 → 统一安全门 + 标准化下单载荷 → 经单源 order_ticket_preview 生成核对单（不自动报单）。"""
+    from ibkr_engine.voice_local_intent import _apply_explicit_bbo_flag, validate_utterance_safety
     from ibkr_engine.voice_order.parser import parse_voice_order
 
+    safety_err = validate_utterance_safety(text)
+    if safety_err:
+        return {"ok": False, "utterance": text, "partial": {}, "message": safety_err}
     parsed = parse_voice_order(
         text,
         names=cached_company_names(rt.cfg.company_names_path),
@@ -1734,28 +1746,20 @@ def parse_voice_order_ticket(rt: Any, text: str, *, default_symbol: str = "") ->
     payload = dict(parsed["payload"])
     payload["source"] = "voice_ticket"
     payload["utterance"] = text.strip()
-    prepared, err = prepare_order_ticket(rt, payload)
-    if prepared is None:
+    require_bbo = _apply_explicit_bbo_flag(text, payload)
+    preview = order_ticket_preview(rt, payload, ai_initiated=False, require_realtime_bbo=require_bbo)
+    if not preview.get("ok"):
         return {
             "ok": False,
             "utterance": text,
             "partial": payload,
-            "message": err,
+            "message": str(preview.get("message") or "无法生成下单预览"),
         }
-    if prepared.limit_price > 0 and payload.get("limit_price") in (None, "", 0):
-        payload["limit_price"] = prepared.limit_price
-    issued = _previews_store(rt).issue(
-        payload,
-        prepared,
-        source="voice_ticket",
-        ai_initiated=False,
-        extra_sheet=prepared.sheet,
-    )
     return {
         "ok": True,
         "utterance": text.strip(),
-        "preview_id": issued["preview_id"],
-        "payload": dict(issued["canonical_payload"]),
-        "sheet": prepared.sheet,
+        "preview_id": preview["preview_id"],
+        "payload": dict(preview["canonical_payload"]),
+        "sheet": preview["sheet"],
         "message": "",
     }

@@ -24,6 +24,16 @@
 
 
 
+## [1.19.0] - 2026-12-12
+
+### 新增
+- **ADR-0022 全栈受控本地 AI 工具扩展（21 → 26）**：新增 `ai_local_tools.py`，补齐挂单级交易历史与美东最佳时间分析（`trades_and_time_analytics`）、多人记账与双人分账只读查询（`bookkeeping_and_subbook`）、多人记账/交易归属受控确认卡写操作（`manage_bookkeeping`）、纯本机内存下单预算与可买/可平估算（`order_budget_estimate`，零 `submit.py` / What-If 接触）及系统健康与行情线配额体检（`system_health_and_pacing`）。
+- **本机优先防幻觉路由与 1:1 语音/文字指令库**：`ai_router.py` 开放 25 项日常工具至 `Auto` 本地路由（`engine_control` 排除在外）并按 5 域裁剪单轮 `<= 9` 工具 Schema；`ai_tier0.py` 扩展至 10 类 0ms 零幻觉直答；`ai_prompt_catalog.py` 与 `ai-prompts.js` 新增「🎙 本机可说」筛选（窄屏固定不裁剪）及 CI 1:1 覆盖守门。
+
+### 统一与安全加固
+- **下单预检与确认弹窗彻底合一**：新增 `order_ticket_unifier.py` 统一手动票据、语音解析（`/api/voice-order/parse`）与 AI 下单预览（`build_ai_order_preview` / `manage_draft`）的单源预检、受限来源五类无保护单/`flatten` 封禁、单次期权合约解析与实时 BBO 锁定；前端 `OrderHub` + `OrderModal` 在不覆盖忙碌弹窗的前提下镜像同步底层票据。
+- **本地写操作零静默落盘与并发防阻塞**：本地模式所有写操作强制走一次性冻结确认卡（含自选清空冻结标的、成交提醒单事务冻结键、外币非法汇率拦截与 USD 汇率对齐、`/api/ai/confirm-proposal` 异步 `to_thread` 防阻塞）与审计留痕；`18082` 语音槽位新增数量/价格单位防对调与未识别标的不回退校验。
+
 ## [1.18.8] - 2026-12-12
 
 ### Changed

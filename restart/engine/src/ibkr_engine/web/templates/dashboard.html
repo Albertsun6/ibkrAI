@@ -770,7 +770,7 @@
         <section class="help-section" id="help-ai">
           <h3>AI 副驾与 Gemini 4 原生多模态</h3>
           <p class="small">按 Cmd/Ctrl+J 或点击左栏「AI」唤出底栏上方的悬浮命令胶囊（完全不挤压 K 线与右侧下单票据），按需上浮结果卡并支持一键宽阅、表格渲染、标的胶囊直达与 Esc 逐层收起。默认主力引擎为 Gemini 4 Hydrogen（快速真流式），可切换 Gemini 4 Carbon（深度投研）、Codex CLI（ChatGPT 订阅兜底），高级折叠区保留智能路由 Auto 与本地模型。</p>
-          <p class="small">多模态与安全边界：支持直接粘贴 K 线/研报截图（最多 2 张）、按住麦克风按钮或长按 Option+Space 录制原生音频直传 Gemini 4（零中间 STT 转写误差），以及点击声波星标进入 Gemini 4 Live 全双工实时通话（自动同步当前页面与标的上下文）。全路径统一 17 项受控工具，物理隔离实盘下单，所有委托仅生成服务端摘要锁预览弹窗待人工确认，历史会话与审计日志写入 SQLite。</p>
+          <p class="small">多模态与安全边界：支持直接粘贴 K 线/研报截图（最多 2 张）、按住麦克风按钮或长按 Space 录制本机 18081 语音直通 18082/18080 本地优先执行，以及点击声波星标进入 Gemini 4 Live 全双工实时通话。全路径统一 26 项受控工具（Auto 按业务域动态裁剪 ≤9 个 Schema 防幻觉），物理隔离实盘下单，所有委托统一同步底层票据并弹出服务端摘要锁核对窗，本地其余写操作 100% 强制走一次性确认卡，历史会话与审计日志写入 SQLite。</p>
         </section>
         <section class="help-section" id="help-news">
           <h3>新闻</h3>

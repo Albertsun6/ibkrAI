@@ -289,7 +289,7 @@ def test_live_ws_endpoint_headers_redaction_and_tool_catalog():
     )
     decls = gemini_live.build_gemini_function_declarations()
     assert {d["name"] for d in decls} == {t["name"] for t in TOOLS}
-    assert len(decls) == 21
+    assert len(decls) == 26
 
     leak = "https://x.test/ws?key=AIzaSySecret123456789&ticket=tk_abc987"
     redacted = gemini_live._redact_live_err(leak)
@@ -333,7 +333,7 @@ def test_live_ws_handshake_compression_fallback_and_binary_json_parity(engine, m
         ready = ws.receive_json()
         assert ready["type"] == "ready"
         assert ready["audio_fmt"] == "bin"
-        assert ready["tools_count"] == 21
+        assert ready["tools_count"] == 26
         assert ready["compression"] is False
         assert ready["input_sample_rate"] == 16000
         assert ready["output_sample_rate"] == 24000

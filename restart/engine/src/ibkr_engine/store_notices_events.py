@@ -220,6 +220,36 @@ class EngineNoticesEventsMixin:
                 )
             return int(cur.rowcount)
 
+    def mark_fill_notices_read_keys(self, notice_keys: list[str]) -> int:
+        """单事务按冻结 notice_key 集合批量标记已读，避免影响后续新到达的成交提醒。"""
+        keys = [str(k).strip() for k in (notice_keys or []) if str(k).strip()]
+        if not keys:
+            return 0
+        now = self._now()
+        placeholders = ",".join("?" for _ in keys)
+        with transaction(self.conn):
+            cur = self.conn.execute(
+                f"UPDATE fill_notices SET read_at = ? "
+                f"WHERE notice_key IN ({placeholders}) AND read_at IS NULL AND cleared_at IS NULL",
+                (now, *keys),
+            )
+            return int(cur.rowcount)
+
+    def clear_fill_notices_keys(self, notice_keys: list[str]) -> int:
+        """单事务按冻结 notice_key 集合批量归档清空提醒气泡，避免误清后续新到提醒。"""
+        keys = [str(k).strip() for k in (notice_keys or []) if str(k).strip()]
+        if not keys:
+            return 0
+        now = self._now()
+        placeholders = ",".join("?" for _ in keys)
+        with transaction(self.conn):
+            cur = self.conn.execute(
+                f"UPDATE fill_notices SET cleared_at = ?, read_at = COALESCE(read_at, ?) "
+                f"WHERE notice_key IN ({placeholders}) AND cleared_at IS NULL",
+                (now, now, *keys),
+            )
+            return int(cur.rowcount)
+
     def _sync_fill_notice(self, ex: ObservedExecution, *, now: datetime, kind: str, from_request: bool) -> None:
         key = exec_family(ex.exec_id)
         if not key:

@@ -42,7 +42,7 @@ def _parse_sse(raw_text: str) -> list[dict]:
 
 def test_tool_catalog_safety_and_single_source_fields(engine, fake):
     names = [t["name"] for t in TOOLS]
-    assert len(names) == 21
+    assert len(names) == 26
     for n in names:
         low = n.lower()
         assert not low.startswith(("confirm_", "place_order", "submit_", "cancel_order", "amend_order"))
