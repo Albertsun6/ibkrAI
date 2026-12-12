@@ -39,9 +39,9 @@ DEFAULT_FOLLOWUP_SEC = 8
 WAKE_MODES = frozenset({"smart", "live"})
 WAKE_SENSITIVITIES = frozenset({"low", "mid", "high"})
 WAKE_SENSITIVITY_PARAMS: dict[str, tuple[float, float]] = {
-    "low": (1.2, 0.35),
-    "mid": (1.5, 0.25),
-    "high": (1.8, 0.18),
+    "low": (1.40, 0.30),
+    "mid": (1.80, 0.18),
+    "high": (2.10, 0.13),
 }
 
 _WAKE_WORD_RE = re.compile(r"^[\u4e00-\u9fff]{2,8}$")
@@ -138,6 +138,13 @@ def validate_wake_keyword_format(raw: str) -> str:
 
 
 _WAKE_SEP_PATTERN = r"[\s,，、。.!！?？:：;；~～\-]*"
+_WAKE_SEP_REQ_PATTERN = r"[\s,，、。.!！?？:：;；~～\-]+"
+_WANGCAI_HOMOPHONE_DUP_RE = re.compile(
+    r"^\s*[旺汪王网万]" + _WAKE_SEP_PATTERN + r"[财才材柴]"
+    + _WAKE_SEP_PATTERN + r"[旺汪王网万]" + _WAKE_SEP_PATTERN + r"[财才材柴]"
+    + _WAKE_SEP_PATTERN
+)
+_WANGCAI_HALF_RE = re.compile(r"^\s*[旺汪]" + _WAKE_SEP_PATTERN + r"[财才]" + _WAKE_SEP_PATTERN)
 
 
 def strip_leading_wake_phrase(text: str, keyword: str = DEFAULT_WAKE_KEYWORD) -> str:
@@ -148,9 +155,24 @@ def strip_leading_wake_phrase(text: str, keyword: str = DEFAULT_WAKE_KEYWORD) ->
     # 兼容 ASR 在叠词/多字唤醒词中间插入逗号或空格，如「旺财，旺财，打开 Space X。」
     pat = r"^\s*" + _WAKE_SEP_PATTERN.join(re.escape(ch) for ch in kw) + _WAKE_SEP_PATTERN
     m = re.match(pat, raw)
-    if not m:
-        return raw
-    return raw[m.end() :].strip()
+    if m:
+        return raw[m.end() :].strip()
+    if kw == "旺财旺财":
+        m_hom = _WANGCAI_HOMOPHONE_DUP_RE.match(raw)
+        if m_hom:
+            return raw[m_hom.end() :].strip()
+        m_half = _WANGCAI_HALF_RE.match(raw)
+        if m_half:
+            return raw[m_half.end() :].strip()
+    if len(kw) == 4 and kw[:2] == kw[2:]:
+        half_pat = _WAKE_SEP_PATTERN.join(re.escape(ch) for ch in kw[:2])
+        m_only = re.match(r"^\s*" + half_pat + _WAKE_SEP_PATTERN + r"$", raw)
+        if m_only:
+            return ""
+        m_sep = re.match(r"^\s*" + half_pat + _WAKE_SEP_REQ_PATTERN, raw)
+        if m_sep:
+            return raw[m_sep.end() :].strip()
+    return raw
 
 
 def is_stop_followup_utterance(text: str) -> bool:

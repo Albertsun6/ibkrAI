@@ -12,7 +12,7 @@
   var SILENCE_STOP_MS = 1100;
   var NO_SPEECH_TIMEOUT_MS = 5500;
   var MAX_LISTEN_MS = 12000;
-  var COOLDOWN_MS = 1800;
+  var COOLDOWN_MS = 650;
   var ECHO_GUARD_MS = 180;
   var VAD_SPEECH_RMS = 0.022;
 
@@ -93,6 +93,7 @@
   var captureLastSpeechAt = 0;
   var captureMuteUntil = 0;
   var wakeLocalEndSample = 0;
+  var wakeHitArriveSample = 0;
   var listeningFromFollowup = false;
   var frozenCtx = null;
   var cooldownUntil = 0;
@@ -215,12 +216,25 @@
     var w = String(kw || config.keyword || "").trim();
     if (!raw || !w) return raw;
     var sep = "[\\s,，、。.!！?？:：;；~～\\-]*";
+    var sepReq = "[\\s,，、。.!！?？:：;；~～\\-]+";
     var parts = [];
     for (var i = 0; i < w.length; i++) parts.push(escapeRegExp(w.charAt(i)));
     var re = new RegExp("^\\s*" + parts.join(sep) + sep);
     var m = raw.match(re);
-    if (!m) return raw;
-    return raw.slice(m[0].length).trim();
+    if (m) return raw.slice(m[0].length).trim();
+    if (w === "旺财旺财") {
+      var mHom = raw.match(new RegExp("^\\s*[旺汪王网万]" + sep + "[财才材柴]" + sep + "[旺汪王网万]" + sep + "[财才材柴]" + sep));
+      if (mHom) return raw.slice(mHom[0].length).trim();
+      var mHalfWc = raw.match(new RegExp("^\\s*[旺汪]" + sep + "[财才]" + sep));
+      if (mHalfWc) return raw.slice(mHalfWc[0].length).trim();
+    }
+    if (w.length === 4 && w.slice(0, 2) === w.slice(2, 4)) {
+      var halfPat = escapeRegExp(w.charAt(0)) + sep + escapeRegExp(w.charAt(1));
+      if (new RegExp("^\\s*" + halfPat + sep + "$").test(raw)) return "";
+      var mHalf = raw.match(new RegExp("^\\s*" + halfPat + sepReq));
+      if (mHalf) return raw.slice(mHalf[0].length).trim();
+    }
+    return raw;
   }
 
   function isStopPhrase(text) {
@@ -826,7 +840,7 @@
         osc.frequency.setValueAtTime(freqs[i], now + i * 0.08);
         gain.gain.setValueAtTime(0.0001, now + i * 0.08);
         if (gain.gain.exponentialRampToValueAtTime) {
-          gain.gain.exponentialRampToValueAtTime(0.07, now + i * 0.08 + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.08 + 0.015);
           gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.13);
         }
         osc.connect(gain);
@@ -839,6 +853,8 @@
 
   function prewarmReplyTts() {
     if (replyAudioUrl || !config.reply_enabled || !root.fetch) return;
+    var curProv = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
+    if (curProv === "local-fast" || curProv === "local-llm") return;
     root.fetch("/api/ai/tts", {
       method: "POST",
       credentials: "same-origin",
@@ -1233,15 +1249,23 @@
             noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 1200);
             return;
           }
-          if (!res.ok || !String(res.text || "").trim()) {
+          var rawText = String(res.text || "").trim();
+          if (!res.ok || !rawText) {
             if (activeProbeId) handleProbeSilenceOrEmpty(myTurnGen);
             else resumeStandby();
             return;
           }
-          var cleanText = stripLeadingWakePhrase(res.text, config.keyword);
+          var cleanText = stripLeadingWakePhrase(rawText, config.keyword);
           if (!cleanText) {
-            if (activeProbeId) handleProbeSilenceOrEmpty(myTurnGen);
-            else resumeStandby();
+            if (activeProbeId) {
+              handleProbeSilenceOrEmpty(myTurnGen);
+            } else {
+              state = "awake";
+              renderUi();
+              playWakeReply(function () {
+                if (myTurnGen === turnGen && !isAvoidanceActive()) beginListening(myTurnGen, [], false);
+              });
+            }
             return;
           }
           if (isStopPhrase(cleanText)) {
@@ -1468,6 +1492,7 @@
     var myTurnGen = ++turnGen;
     frozenCtx = root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : { page: "positions", symbol: "" };
     wakeLocalEndSample = mapKwsEndSampleToLocal(ev && ev.end_sample);
+    wakeHitArriveSample = localSamplesTotal;
 
     if (config.mode === "live" && handoffToGeminiLive()) {
       return;
@@ -1481,7 +1506,8 @@
         return;
       }
       var res = collectPostWakeFrames(wakeLocalEndSample);
-      if (res.peak >= VAD_SPEECH_RMS && res.frames.length > 0) {
+      var postArrive = collectPostWakeFrames(Math.max(wakeLocalEndSample, wakeHitArriveSample));
+      if (postArrive.peak >= VAD_SPEECH_RMS && res.frames.length > 0) {
         beginListening(myTurnGen, res.frames, false);
       } else {
         playWakeReply(function () {
@@ -1592,6 +1618,8 @@
     captureFrames = [];
     localSamplesTotal = 0;
     kwsSamplesSent = 0;
+    wakeLocalEndSample = 0;
+    wakeHitArriveSample = 0;
     wsEpoch = 0;
     state = "off";
     petAutoMinimizeNext = false;
@@ -1746,6 +1774,8 @@
     state = "starting";
     localSamplesTotal = 0;
     kwsSamplesSent = 0;
+    wakeLocalEndSample = 0;
+    wakeHitArriveSample = 0;
     wsEpoch = 0;
     ringFrames = [];
     captureFrames = [];
@@ -2323,6 +2353,8 @@
       unbindAudioUnlock();
       localSamplesTotal = 0;
       kwsSamplesSent = 0;
+      wakeLocalEndSample = 0;
+      wakeHitArriveSample = 0;
       wsEpoch = 0;
       ringFrames = [];
       captureFrames = [];

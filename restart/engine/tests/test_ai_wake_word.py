@@ -152,6 +152,13 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
     assert voice_wake.strip_leading_wake_phrase("旺财旺财 查下苹果现价", "旺财旺财") == "查下苹果现价"
     assert voice_wake.strip_leading_wake_phrase("旺财，旺财。", "旺财旺财") == ""
     assert voice_wake.strip_leading_wake_phrase("旺财旺财", "旺财旺财") == ""
+    assert voice_wake.strip_leading_wake_phrase("汪财汪财，看看英伟达", "旺财旺财") == "看看英伟达"
+    assert voice_wake.strip_leading_wake_phrase("旺才旺才 打开特斯拉", "旺财旺财") == "打开特斯拉"
+    assert voice_wake.strip_leading_wake_phrase("旺财，查下苹果", "旺财旺财") == "查下苹果"
+    assert voice_wake.strip_leading_wake_phrase("小金，看看持仓", "小金小金") == "看看持仓"
+    assert voice_wake.strip_leading_wake_phrase("万科今天怎么样", "旺财旺财") == "万科今天怎么样"
+    assert voice_wake.strip_leading_wake_phrase("理财收益多少", "旺财旺财") == "理财收益多少"
+    assert voice_wake.strip_leading_wake_phrase("小金融股怎么看", "小金小金") == "小金融股怎么看"
     assert voice_wake.strip_leading_wake_phrase("看看英伟达", "旺财旺财") == "看看英伟达"
     assert voice_wake.is_stop_followup_utterance("退下吧") is True
     assert voice_wake.is_stop_followup_utterance("没事了谢谢") is True
@@ -625,7 +632,12 @@ hdr = {"Authorization": "Bearer real-test-key", "Host": "127.0.0.1:18081"}
 st = client.get("/v1/audio/wake-status", headers=hdr).json()
 assert st["ready"] is True, st
 val = client.post("/v1/audio/wake-validate", headers=hdr, json={"keyword": "旺财旺财", "sensitivity": "mid"}).json()
-assert val["ok"] is True and "w àng c ái" in val["pinyin"], val
+assert val["ok"] is True and val["pinyin"] == "w àng c ái w àng c ái", val
+kws_lines = [ln.strip() for ln in str(val.get("kws_line") or "").splitlines() if ln.strip()]
+assert len(kws_lines) >= 8 and all(ln.endswith("@旺财旺财") for ln in kws_lines), kws_lines
+assert any("w āng c ái" in ln for ln in kws_lines), kws_lines
+assert any("w àn c ái" in ln for ln in kws_lines), kws_lines
+assert any("uàng c ái" in ln for ln in kws_lines), kws_lines
 bad_v = client.post("/v1/audio/wake-validate", headers=hdr, json={"keyword": "abc", "sensitivity": "mid"})
 assert bad_v.status_code == 400
 
@@ -1716,6 +1728,83 @@ async function run() {
   assert.strictEqual(W.getState(), "standby");
   assert.strictEqual(byId["ai-wake-status-txt"].textContent, "待命中", "18081 恢复建连 ready 后应显示待命中 (F5)");
   assert.strictEqual(byId["ai-wake-stpill"].classList.contains("is-ready"), true);
+
+  // 13) 灵敏度修复回归：同音/半词前缀剥离防误剥 + 词尾余音不吞「我在」应答 + 聆听窗内二次呼唤立即应答重听
+  assert.strictEqual(W.stripLeadingWakePhrase("汪财汪财，看看英伟达", "旺财旺财"), "看看英伟达");
+  assert.strictEqual(W.stripLeadingWakePhrase("旺才旺才 打开特斯拉", "旺财旺财"), "打开特斯拉");
+  assert.strictEqual(W.stripLeadingWakePhrase("旺财，查下苹果", "旺财旺财"), "查下苹果");
+  assert.strictEqual(W.stripLeadingWakePhrase("小金，看看持仓", "小金小金"), "看看持仓");
+  assert.strictEqual(W.stripLeadingWakePhrase("万科今天怎么样", "旺财旺财"), "万科今天怎么样");
+  assert.strictEqual(W.stripLeadingWakePhrase("理财收益多少", "旺财旺财"), "理财收益多少");
+  assert.strictEqual(W.stripLeadingWakePhrase("小金融股怎么看", "小金小金"), "小金融股怎么看");
+
+  // 用例 A：end_sample 与 wake 到达时刻之间残留词尾余音(rms=0.12)，wake 到达后 350ms 为静音(rms=0.002) -> 必须播应答而非误判连说
+  W._resetForTest();
+  mockKwsReady = true;
+  failFirstPut403 = false;
+  let lastTranscribeWavBytes = 0;
+  let nextWakeAsrText = "汪财汪财";
+  window.fetch = (url, opts) => {
+    const u = String(url);
+    if (u.includes("wake-config")) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          ok: true,
+          loopback_ok: true,
+          config: { keyword: "旺财旺财", pinyin: "w àng c ái w àng c ái", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true },
+          kws_status: { ok: true, ready: true },
+        }),
+      });
+    }
+    if (u.includes("wake-ticket")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_sens_1" }) });
+    }
+    if (u.includes("/api/ai/tts")) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: { get: (k) => (String(k).toLowerCase() === "content-type" ? "audio/wav" : "") },
+        blob: () => Promise.resolve(new Blob([new Uint8Array(64)], { type: "audio/wav" })),
+      });
+    }
+    if (u.includes("local-transcribe")) {
+      const fd = opts && opts.body;
+      const pair = fd && Array.isArray(fd.fields) ? fd.fields.find(p => p[0] === "file") : null;
+      const f = pair ? pair[1] : null;
+      lastTranscribeWavBytes = f && f.size ? f.size : 0;
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: nextWakeAsrText }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W.init({ autoStart: false });
+  await W.start();
+  const wsSens = sockets[sockets.length - 1];
+  const wkSens = worklets[worklets.length - 1];
+  wsSens.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  await new Promise(r => setTimeout(r, 20));
+  const repliesBeforeTail = replyPlayedCount;
+  // 送 2 帧唤醒词(0..1280) + 1 帧词尾韵母余音(1280..1920, rms=0.12)，随后 wake 到达(end_sample=1280)
+  wkSens.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkSens.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkSens.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(400).buffer, rms: 0.12 } });
+  wsSens.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 1280, epoch: 0 }) });
+  // wake 到达后送静音帧(1920..2560, rms=0.002)
+  wkSens.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(5).buffer, rms: 0.002 } });
+  await new Promise(r => setTimeout(r, 420));
+  assert(replyPlayedCount > repliesBeforeTail, "词尾余音在 wake 到达前、到达后静音时必须播放唤醒应答，绝不能误判连说吞掉应答");
+  assert.strictEqual(W.getState(), "listening", "播放完唤醒应答后应进入干净 listening");
+
+  // 用例 B：在 listening 窗内用户再次喊出同音唤醒词「汪财汪财」，必须立即应答并重新进入 listening，绝不静默退回 standby
+  await new Promise(r => setTimeout(r, 220));
+  const repliesBeforeRewake = replyPlayedCount;
+  wkSens.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(900).buffer, rms: 0.22 } });
+  byId["ai-wake-wave-send"].dispatch("click");
+  await new Promise(r => setTimeout(r, 80));
+  assert(lastTranscribeWavBytes > 44, "应已将监听窗录音送交转写");
+  assert(replyPlayedCount > repliesBeforeRewake, "聆听窗内二次喊唤醒词必须立即播放应答");
+  assert.strictEqual(W.getState(), "listening", "二次喊唤醒词应答后必须留在 listening 等待指令，绝不可退回 standby");
 
   W.stop();
   console.log("WAKE_VM_OK");
