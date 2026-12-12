@@ -370,10 +370,14 @@
     stopCurrentPlaybackOnly();
   }
 
-  function pickFemaleZhVoice(voices) {
+  function pickFemaleZhVoice(voices, localOnly) {
     var preferred = ["Xiaoxiao", "Xiaoyi", "Meijia", "Sinji", "Shanshan", "Lili", "Tingting"];
     var list = Array.isArray(voices) ? voices : [];
-    var zhList = list.filter(function (v) { return v && v.lang && v.lang.toLowerCase().indexOf("zh") === 0; });
+    var zhList = list.filter(function (v) {
+      if (!v || !v.lang || v.lang.toLowerCase().indexOf("zh") !== 0) return false;
+      if (localOnly && v.localService !== true) return false;
+      return true;
+    });
     if (!zhList.length) return null;
     for (var p = 0; p < preferred.length; p++) {
       var key = preferred[p].toLowerCase();
@@ -390,9 +394,16 @@
     return zhList[0];
   }
 
-  function speakBrowser(summary, mySeq, btnEl, onDone, isAuto, canPlay) {
+  function speakBrowser(summary, mySeq, btnEl, onDone, isAuto, canPlay, localOnly) {
     if (mySeq !== ttsSeq || (isAuto && canPlay && !canPlay()) || (isAuto && isMicBusy())) return;
     if (!root.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
+      if (ttsActiveBtn === btnEl) { resetBtn(btnEl); ttsActiveBtn = null; }
+      if (onDone) onDone();
+      return;
+    }
+    var voices = root.speechSynthesis.getVoices ? root.speechSynthesis.getVoices() : [];
+    var chosen = pickFemaleZhVoice(voices, !!localOnly);
+    if (localOnly && !chosen) {
       if (ttsActiveBtn === btnEl) { resetBtn(btnEl); ttsActiveBtn = null; }
       if (onDone) onDone();
       return;
@@ -400,8 +411,6 @@
     var utt = new SpeechSynthesisUtterance(summary);
     utt.lang = "zh-CN";
     utt.rate = 1.02;
-    var voices = root.speechSynthesis.getVoices ? root.speechSynthesis.getVoices() : [];
-    var chosen = pickFemaleZhVoice(voices);
     if (chosen) utt.voice = chosen;
     if (btnEl) {
       if (btnEl.classList) btnEl.classList.add("is-on");
@@ -452,7 +461,7 @@
     var mySeq = ttsSeq;
     ttsActiveBtn = btnEl;
     if (provider === "local-fast" || !root.fetch || typeof Audio === "undefined") {
-      speakBrowser(chunks.join(" "), mySeq, btnEl, onDone, isAuto, canPlay);
+      speakBrowser(chunks.join(" "), mySeq, btnEl, onDone, isAuto, canPlay, provider === "local-fast");
       return;
     }
 

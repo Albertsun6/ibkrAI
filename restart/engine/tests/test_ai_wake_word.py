@@ -460,12 +460,20 @@ def test_wake_ws_proxy_forwarding_limits_concurrency_and_zero_order(engine, fake
         assert exc2.value.code == 4429
     wake_broker.release_wake_session("wk_hold")
 
-    # 3b) 同身份双真实 WS：新页面连入自动抢占旧页面（旧 WS 收 preempted/4409 并释放，新 WS 直接 ready）
+    # 3b) 同身份双真实 WS：自动启动(preempt=0)不得中断正在收音的旧页面；用户主动接管(preempt=1)才驱逐旧页面(4409)并立即 ready
     tk_old = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    tk_auto = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
     tk_new = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
-    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk_old}", headers={"Origin": "http://testserver"}) as ws_old:
+    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk_old}&preempt=1", headers={"Origin": "http://testserver"}) as ws_old:
         assert ws_old.receive_json()["type"] == "ready"
-        with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk_new}", headers={"Origin": "http://testserver"}) as ws_new:
+        with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk_auto}&preempt=0", headers={"Origin": "http://testserver"}) as ws_auto:
+            err_auto = ws_auto.receive_json()
+            assert err_auto["type"] == "error" and err_auto["code"] == 4429
+            with pytest.raises(WebSocketDisconnect) as exc_auto:
+                ws_auto.receive_json()
+            assert exc_auto.value.code == 4429
+        # 旧连接未被自动启动打断，此时主动接管(preempt=1)才释放旧连接
+        with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk_new}&preempt=1", headers={"Origin": "http://testserver"}) as ws_new:
             assert ws_new.receive_json()["type"] == "ready"
             pre_ev = ws_old.receive_json()
             assert pre_ev["type"] == "preempted"
@@ -1489,6 +1497,19 @@ async function run() {
   assert(!petCollapsedCalls.some(x => x.collapsed === false), "被 4409 抢占不得强行展开后台副驾面板");
   assert(byId["ai-wake-pet"].classList.contains("is-dormant"), "后台态被 4409 抢占应静默退回休眠金元宝");
 
+  // 12n) F3 回归：自动启动(auto:true)不得发 claim 广播且 WS URL 带 preempt=0；用户手动启动带 preempt=1
+  W._resetForTest();
+  byId["ai-mask"].hidden = true;
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 25));
+  const wsAutoUrl = sockets[sockets.length - 1].url || "";
+  assert(wsAutoUrl.includes("preempt=0"), "自动启动必须带 preempt=0，不得打断已活跃页面 (F3)");
+  W.stop();
+  await W.start();
+  await new Promise(r => setTimeout(r, 25));
+  const wsManUrl = sockets[sockets.length - 1].url || "";
+  assert(wsManUrl.includes("preempt=1"), "用户主动开启必须带 preempt=1 接管唤醒通道 (F3)");
+
   W.stop();
   console.log("WAKE_VM_OK");
   process.exit(0);
@@ -1524,3 +1545,34 @@ console.log("CHAT_GUARD_OK");
     proc2 = subprocess.run([node, "-e", chat_script, str(chat_js)], capture_output=True, text=True)
     assert proc2.returncode == 0, (proc2.stdout or "") + (proc2.stderr or "")
     assert "CHAT_GUARD_OK" in proc2.stdout
+
+    # F1 回归：local-fast 模式下仅有远程语音(localService===false)时绝不调用 speechSynthesis.speak
+    tts_js = STATIC / "ai-tts.js"
+    tts_script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+const src = fs.readFileSync(process.argv[1], "utf8");
+let speakCalls = 0;
+let doneCalls = 0;
+const sandbox = {
+  window: null,
+  document: { querySelector: () => null, addEventListener() {} },
+  SpeechSynthesisUtterance: function (t) { this.text = t; },
+  speechSynthesis: {
+    getVoices: () => [{ name: "Google 普通话（中国大陆）", lang: "zh-CN", localService: false }],
+    speak: () => { speakCalls += 1; },
+    cancel() {},
+  },
+  setTimeout, clearTimeout,
+};
+sandbox.window = sandbox;
+vm.runInNewContext(src, sandbox);
+sandbox.DeskAITts.speak("AAPL 最新参考价 190 美元", { provider: "local-fast", onDone: () => { doneCalls += 1; } });
+assert.strictEqual(speakCalls, 0, "local-fast 仅有远程语音时绝不得调用 speechSynthesis.speak (F1)");
+assert.strictEqual(doneCalls, 1, "无本地语音时必须正常触发 onDone 结束朗读 (F1)");
+console.log("TTS_LOCAL_ONLY_OK");
+"""
+    proc3 = subprocess.run([node, "-e", tts_script, str(tts_js)], capture_output=True, text=True)
+    assert proc3.returncode == 0, (proc3.stdout or "") + (proc3.stderr or "")
+    assert "TTS_LOCAL_ONLY_OK" in proc3.stdout

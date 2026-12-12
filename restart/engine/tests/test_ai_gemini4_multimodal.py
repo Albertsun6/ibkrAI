@@ -736,4 +736,14 @@ def test_gemini_sanitize_contents_prevents_orphan_function_response_400(engine, 
     assert any(e.get("type") == "delta" and "基于已执行工具结果总结完成" in e.get("text", "") for e in evs_t), evs_t
     assert not any(e.get("type") == "error" for e in evs_t), evs_t
 
+    # 6) Round-1 F5 回归：A/B 并发读取同版本 v，B 先成功写入推进版本号后，A 迟到 400 洗库绝不能删除 B 的历史
+    tid_ab = "gm_heal400_ab_race"
+    v_shared = gemini_live.get_gemini_thread_version(tid_ab)
+    payload_b = {"model": "gemini-4-hydrogen", "messages": [{"role": "user", "parts": [{"text": "请求B已完成工具上下文"}]}]}
+    assert gemini_live._store_gemini_thread_if_fresh(tid_ab, v_shared, payload_b) is True
+    assert gemini_live.get_gemini_thread_version(tid_ab) == v_shared + 1
+    inv_a, _ = gemini_live._invalidate_gemini_thread_if_fresh(tid_ab, v_shared)
+    assert inv_a is False, "B 写入推进版本后，A 持旧版本 400 洗库绝不得删除 B 的缓存 (F5)"
+    assert gemini_live._GEMINI_THREADS[tid_ab]["messages"][0]["parts"][0]["text"] == "请求B已完成工具上下文"
+
 

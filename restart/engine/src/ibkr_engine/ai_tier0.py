@@ -154,7 +154,7 @@ _QUOTE_NATURAL_A = re.compile(
 _QUOTE_NATURAL_B = re.compile(
     rf"^(?:请问|帮我(?:查下|查一下|看下|看看))?\s*"
     rf"\$?({_ENTITY_TOKEN_PAT})\s*"
-    r"(?:现在|当前|目前|今天|最新)?\s*多少(?:钱|块|美金|美元)[?？。!！]*$"
+    r"(?:(?:现在|当前|目前|今天|最新)\s*多少(?:钱|块|美金|美元)?|多少(?:钱|块|美金|美元))[?？。!！]*$"
 )
 
 _UI_OPEN_LIVE_RE = re.compile(

@@ -1572,7 +1572,7 @@
     wsEpoch = 0;
     ringFrames = [];
     captureFrames = [];
-    claimMasterTab();
+    if (!isAuto) claimMasterTab();
     prewarmReplyTts();
     renderUi();
 
@@ -1606,7 +1606,7 @@
           return false;
         }
         var proto = root.location && root.location.protocol === "https:" ? "wss:" : "ws:";
-        var wsUrl = proto + "//" + root.location.host + "/api/ai/wake-ws?ticket=" + encodeURIComponent(tkRes.ticket);
+        var wsUrl = proto + "//" + root.location.host + "/api/ai/wake-ws?ticket=" + encodeURIComponent(tkRes.ticket) + "&preempt=" + (isAuto ? "0" : "1");
         var wsCapacityError = "";
         var wsPreempted = false;
         ws = new root.WebSocket(wsUrl);

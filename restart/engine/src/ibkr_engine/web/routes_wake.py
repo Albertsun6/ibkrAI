@@ -116,6 +116,8 @@ def register_wake_routes(
 
         await websocket.accept()
         sid = f"wk_{secrets.token_hex(8)}"
+        raw_preempt = str(websocket.query_params.get("preempt") or "1").strip().lower()
+        allow_preempt = raw_preempt not in {"0", "false", "no", "off"}
         preempt_ev = asyncio.Event()
         done_ev = asyncio.Event()
         ok_cap, cap_err, evicted = wake_broker.acquire_wake_session_with_preempt(
@@ -123,6 +125,7 @@ def register_wake_routes(
             actor=actor,
             preempt_cb=preempt_ev.set,
             done_event=done_ev,
+            allow_preempt=allow_preempt,
         )
         if not ok_cap:
             await websocket.send_json({"type": "error", "code": 4429, "message": cap_err})

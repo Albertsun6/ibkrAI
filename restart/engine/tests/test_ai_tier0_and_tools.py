@@ -937,5 +937,60 @@ def test_tier0_all_stock_local_quotes_and_ui_control_commands(engine, fake, tmp_
     assert ai_tier0.match_tier0_command("展开侧边栏", company_names=names, allow_natural_quote=True).ui_action == {"chrome_action": "expand_sidebar"}
     assert ai_tier0.match_tier0_command("切换侧边栏", company_names=names, allow_natural_quote=True).ui_action == {"chrome_action": "toggle_sidebar"}
 
+    # 10) Round-1 F2 回归：「AAPL 现在多少」在本地意图模型不可用且允许升云时仍必须在 Tier-0 结束，绝不升云
+    res_now = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="AAPL 现在多少",
+            context={"page": "positions", "symbol": ""},
+            allow_cloud_escalate=True,
+            from_wake=True,
+        )
+    )
+    assert res_now["ok"] is True and res_now["tier"] == "tier0" and res_now["status"] == "answered", res_now
+    assert "AAPL" in res_now["reply"] and "190" in res_now["reply"], res_now
+
+    # 11) Round-1 F4 回归：负安全垫(-0.20 -> -20.0%)与账户未就绪中文 status 播报正确
+    s_neg = voice_local_intent._summarize_readonly_query(
+        "risk_and_alarms",
+        {"connected": True, "account_ready": True, "alarms": [], "margin": {"cushion": -0.20, "status": "ok", "values_trustworthy": True}},
+    )
+    assert "-20.0%" in s_neg, s_neg
+    s_disc = voice_local_intent._summarize_readonly_query(
+        "risk_and_alarms",
+        {"connected": False, "account_ready": False, "alarms": [], "margin": {"cushion": None, "status": "未知（未连接或账户未就绪）", "values_trustworthy": False}},
+    )
+    assert "保证金数据暂未就绪" in s_disc, s_disc
+
+    # 12) Round-1 F6 回归：Tier-1 market_news 透传真实 news_service 返回新闻；缺失时返回明确不可用而非伪造 0 条成功
+    class _FakeNews:
+        def feed(self, eng, force=False):
+            return {"items": [{"title": "AAPL 发布新品超预期", "symbol": "AAPL", "symbols": ["AAPL"]}]}
+
+    async def _fake_news_llm(utterance, *, frozen_ctx=None, timeout_sec=2.5):
+        return {"ok": True, "data": {"intent_kind": "readonly_query", "query_tool": "market_news", "symbol": "AAPL"}}
+
+    monkeypatch.setattr(voice_local_intent, "_call_local_intent_llm", _fake_news_llm)
+    res_news_ok = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="查一下苹果最新新闻",
+            context={"page": "positions", "symbol": ""},
+            allow_cloud_escalate=False,
+            news_service=_FakeNews(),
+        )
+    )
+    assert res_news_ok["ok"] is True and "AAPL 发布新品超预期" in res_news_ok["reply"], res_news_ok
+    res_news_none = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="查一下苹果最新新闻",
+            context={"page": "positions", "symbol": ""},
+            allow_cloud_escalate=False,
+            news_service=None,
+        )
+    )
+    assert res_news_none["ok"] is False and res_news_none["status"] == "unavailable", res_news_none
+
 
 

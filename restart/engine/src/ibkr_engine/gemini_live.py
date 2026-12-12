@@ -896,11 +896,13 @@ def _invalidate_gemini_thread_if_fresh(tid: str, expected_ver: int) -> tuple[boo
 
 def _store_gemini_thread_if_fresh(tid: str, expected_ver: int, payload: dict[str, Any]) -> bool:
     with _GEMINI_THREADS_LOCK:
-        if int(_GEMINI_THREAD_VERSIONS.get(tid, 0)) != expected_ver:
+        cur = int(_GEMINI_THREAD_VERSIONS.get(tid, 0))
+        if cur != expected_ver:
             return False
         if tid not in _GEMINI_THREADS and len(_GEMINI_THREADS) > 50:
             _GEMINI_THREADS.pop(next(iter(_GEMINI_THREADS)), None)
         _GEMINI_THREADS[tid] = payload
+        _GEMINI_THREAD_VERSIONS[tid] = cur + 1
         return True
 
 

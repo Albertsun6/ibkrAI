@@ -425,10 +425,11 @@ class WakeTicketBroker:
         actor: str,
         preempt_cb: Callable[[], Any] | None = None,
         done_event: asyncio.Event | None = None,
+        allow_preempt: bool = True,
         max_per_actor: int = MAX_WAKE_WS_PER_ACTOR,
         max_global: int = MAX_WAKE_WS_GLOBAL,
     ) -> tuple[bool, str, list[tuple[Callable[[], Any], asyncio.Event | None]]]:
-        """登记新唤醒会话；同一身份超限时原子弹出最早可抢占旧会话（锁外再 await 关闭），实现最新页面接管。"""
+        """登记新唤醒会话；allow_preempt=True 时原子弹出最早可抢占旧会话，allow_preempt=False（自动待命）时不打断旧页。"""
         sid = str(session_id or "").strip()
         who = str(actor or "panel").strip() or "panel"
         if not sid:
@@ -439,7 +440,11 @@ class WakeTicketBroker:
                 return True, "", []
 
             actor_sids = [k for k, rec in self._sessions.items() if rec.get("actor") == who]
-            evictable_actor_sids = [k for k in actor_sids if callable(self._sessions[k].get("preempt"))]
+            evictable_actor_sids = (
+                [k for k in actor_sids if callable(self._sessions[k].get("preempt"))]
+                if allow_preempt
+                else []
+            )
             need_actor = max(0, len(actor_sids) - max_per_actor + 1)
             if need_actor > len(evictable_actor_sids):
                 return False, "其他页面的唤醒通道正忙，请稍后重试", []

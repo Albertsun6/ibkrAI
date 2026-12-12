@@ -542,16 +542,35 @@ def _summarize_readonly_query(q_tool: str, q_res: dict[str, Any]) -> str:
         active_alarms = [a for a in raw_alarms if isinstance(a, dict) and a.get("active", True)]
         margin = q_res.get("margin") if isinstance(q_res.get("margin"), dict) else {}
         cush = margin.get("cushion")
+        m_status = str(margin.get("status") or "").strip().lower()
+        data_unready = (
+            q_res.get("connected") is False
+            or q_res.get("account_ready") is False
+            or margin.get("available") is False
+            or margin.get("values_trustworthy") is False
+            or (m_status not in {"", "ok"})
+        )
         buf_txt = ""
-        if margin.get("available") is False or margin.get("status") in {"unavailable", "stale", "disconnected"}:
+        if data_unready:
             buf_txt = "，保证金数据暂未就绪"
         elif isinstance(cush, (int, float)):
-            pct = float(cush) * 100.0 if 0.0 <= float(cush) <= 1.0 else float(cush)
+            pct = float(cush) * 100.0
             buf_txt = f"，保证金安全垫 {pct:.1f}%"
         if not active_alarms:
             return f"当前无活动风控告警{buf_txt}。"
         titles = [str(a.get("title") or a.get("message") or a.get("code") or "告警")[:40] for a in active_alarms[:3]]
         return f"当前共有 {len(active_alarms)} 条活动风控告警{buf_txt}：{'；'.join(titles)}。"
+    if q_tool == "market_news":
+        items = q_res.get("items") or []
+        if not items:
+            return "当前暂无匹配的最新资讯。"
+        titles = [
+            str(it.get("title_zh") or it.get("title") or it.get("title_en") or "").strip()[:48]
+            for it in items[:2]
+            if isinstance(it, dict) and str(it.get("title_zh") or it.get("title") or it.get("title_en") or "").strip()
+        ]
+        head = f"：{'；'.join(titles)}" if titles else ""
+        return f"共查到 {len(items)} 条相关资讯{head}。"
     if q_tool == "open_orders":
         ords = q_res.get("open_orders") or []
         return f"当前共有 {len(ords)} 笔活动挂单。" if ords else "当前无未成交活动挂单。"
@@ -602,6 +621,7 @@ async def dispatch_local_fixed_intent(
     ai_run_id: str = "",
     allow_cloud_escalate: bool = False,
     ai_broker: Any = None,
+    news_service: Any = None,
     read_only: bool = False,
     from_wake: bool = False,
 ) -> dict[str, Any]:
@@ -800,8 +820,17 @@ async def dispatch_local_fixed_intent(
                             q_args["symbol"] = str(nt_slots["symbol"]).strip().upper()
                         if q_tool == "risk_and_alarms":
                             q_args["only_active"] = True
+                        if q_tool == "market_news" and news_service is None:
+                            return {
+                                "ok": False,
+                                "tier": "tier1",
+                                "status": "unavailable",
+                                "utterance": text,
+                                "placed_to_broker": False,
+                                "message": "本地新闻服务当前未就绪，暂无法查询最新资讯",
+                            }
                         q_res = exec_ai_tool(
-                            engine, None, None, eff_run_id, q_tool, q_args, provider="voice_local", allowed_tools={q_tool}
+                            engine, news_service, None, eff_run_id, q_tool, q_args, provider="voice_local", allowed_tools={q_tool}
                         )
                         if q_res.get("ok", True):
                             return {
