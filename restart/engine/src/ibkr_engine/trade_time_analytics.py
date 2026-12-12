@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 from ibkr_engine.atomic_json import safe_csv_cell
 from ibkr_engine.lot_pairing import EPS, compute_lot_pairings
 from ibkr_engine.pnl_reports import _normalize_all_fills
+from ibkr_engine.trader_reports import resolve_trader_id
 from ibkr_engine.us_session import equity_trade_date, is_early_close
 
 ET = ZoneInfo("America/New_York")
@@ -163,11 +164,19 @@ def _order_group_key(fill: dict[str, Any], date_et: str) -> str:
 
 def _prepare_enriched_fills(
     raw_executions: list[Any] | tuple[Any, ...],
-    assignments: dict[str, str],
+    assignments: dict[Any, str],
     default_trader: str,
     people_names: dict[str, str],
     name_lookup: dict[str, str],
+    *,
+    default_history: list[dict[str, Any]] | None = None,
+    trader_config: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    eff_cfg = (
+        dict(trader_config)
+        if trader_config is not None
+        else {"default_trader": default_trader, "pre_start_trader": default_trader}
+    )
     raw_by_id: dict[str, dict[str, Any]] = {}
     for item in raw_executions or ():
         d = dict(item) if not isinstance(item, dict) else item
@@ -216,9 +225,34 @@ def _prepare_enriched_fills(
         rpnl_raw = f.get("realized_pnl")
         rpnl_usd = (float(rpnl_raw) * fx) if rpnl_raw is not None else None
 
-        manual_tid = str(assignments.get(eid) or "").strip()
-        eff_tid = manual_tid or default_trader
+        sym_u = str(f.get("symbol") or "").upper()
+        utc_ts_s = str(f.get("utc_ts") or "")
+        tid, is_man = resolve_trader_id(
+            exec_id=eid,
+            symbol=sym_u,
+            trade_date=date_et,
+            assignments=assignments,
+            cfg=eff_cfg,
+            utc_ts=utc_ts_s,
+            leg_kind="exec",
+            default_history=default_history,
+            default_owner=default_trader,
+        )
+        close_tid, close_is_man = resolve_trader_id(
+            exec_id=eid,
+            symbol=sym_u,
+            trade_date=date_et,
+            assignments=assignments,
+            cfg=eff_cfg,
+            utc_ts=utc_ts_s,
+            leg_kind="close_leg",
+            default_history=default_history,
+            default_owner=default_trader,
+        )
+        manual_tid = tid if is_man else ""
+        eff_tid = tid or default_trader
         t_name = people_names.get(eff_tid) or (f"已归档({eff_tid})" if eff_tid else "")
+        close_t_name = people_names.get(close_tid) or (f"已归档({close_tid})" if close_tid else "")
 
         ef = dict(f)
         ef.update(
@@ -244,7 +278,10 @@ def _prepare_enriched_fills(
                 "manual_trader_id": manual_tid,
                 "trader_id": eff_tid,
                 "trader_name": t_name,
-                "name_zh": name_lookup.get(str(f.get("symbol") or "").upper(), ""),
+                "close_trader_id": close_tid or eff_tid,
+                "close_trader_name": close_t_name or t_name,
+                "is_manual_close_trader": close_is_man,
+                "name_zh": name_lookup.get(sym_u, ""),
                 "exchange": str((raw or {}).get("exchange") or f.get("exchange") or "").strip(),
             }
         )
@@ -256,7 +293,7 @@ def _prepare_enriched_fills(
 def build_trades_history(
     *,
     raw_executions: list[Any] | tuple[Any, ...],
-    assignments: dict[str, str],
+    assignments: dict[Any, str],
     default_trader: str,
     people: list[dict[str, Any]],
     name_lookup: dict[str, str] | None = None,
@@ -270,11 +307,21 @@ def build_trades_history(
     trader_filter: str = "all",
     symbol_filter: str = "",
     now_utc: datetime | None = None,
+    default_history: list[dict[str, Any]] | None = None,
+    trader_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """构造极简挂单级可折叠交易历史（#trades 专用：零盈亏列、仅美东时间、笔数按挂单计）。"""
     people_names = {str(p["id"]): str(p["name"]) for p in people if p.get("id")}
     nl = name_lookup or {}
-    enriched, _ = _prepare_enriched_fills(raw_executions, assignments, default_trader, people_names, nl)
+    enriched, _ = _prepare_enriched_fills(
+        raw_executions,
+        assignments,
+        default_trader,
+        people_names,
+        nl,
+        default_history=default_history,
+        trader_config=trader_config,
+    )
 
     all_dates = sorted({ef["date_et"] for ef in enriched if ef["date_et"]})
     now_et_day = (now_utc or datetime.now(timezone.utc)).astimezone(ET).date()
@@ -313,7 +360,7 @@ def build_trades_history(
         exch_label = exchanges[0] if len(exchanges) == 1 else ("SMART" if exchanges else "")
         manual_tids = [x["manual_trader_id"] for x in items_s if x["manual_trader_id"]]
         manual_tid = manual_tids[-1] if manual_tids else ""
-        eff_tid = manual_tid or default_trader
+        eff_tid = manual_tid or last["trader_id"]
         t_name = people_names.get(eff_tid) or (f"已归档({eff_tid})" if eff_tid else "")
 
         child_fills = [
@@ -476,7 +523,7 @@ def build_pnl_time_report(
     *,
     raw_executions: list[Any] | tuple[Any, ...],
     manual_pairings: list[dict[str, Any]] | None,
-    assignments: dict[str, str],
+    assignments: dict[Any, str],
     default_trader: str,
     people: list[dict[str, Any]],
     name_lookup: dict[str, str] | None = None,
@@ -487,11 +534,21 @@ def build_pnl_time_report(
     symbol_filter: str = "",
     time_basis: str = "entry",
     now_utc: datetime | None = None,
+    default_history: list[dict[str, Any]] | None = None,
+    trader_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """构造报告页专用「盈利/亏损分开统计 + 美东最佳交易时间分析」（按账户与合约严格隔离配对）。"""
     people_names = {str(p["id"]): str(p["name"]) for p in people if p.get("id")}
     nl = name_lookup or {}
-    enriched, by_exec_id = _prepare_enriched_fills(raw_executions, assignments, default_trader, people_names, nl)
+    enriched, by_exec_id = _prepare_enriched_fills(
+        raw_executions,
+        assignments,
+        default_trader,
+        people_names,
+        nl,
+        default_history=default_history,
+        trader_config=trader_config,
+    )
     pairing_map = compute_lot_pairings(enriched, manual_pairings)
 
     all_dates = sorted({ef["date_et"] for ef in enriched if ef["date_et"]})
@@ -598,8 +655,8 @@ def build_pnl_time_report(
                 "net_pnl_usd": net_pnl_usd,
                 "win_usd": net_pnl_usd if net_pnl_usd > 1e-9 else 0.0,
                 "loss_usd": net_pnl_usd if net_pnl_usd < -1e-9 else 0.0,
-                "trader_id": ef["trader_id"],
-                "trader_name": ef["trader_name"],
+                "trader_id": ef["close_trader_id"],
+                "trader_name": ef["close_trader_name"],
                 "open_coverage": round(open_coverage, 4),
                 "entry_has_time": entry_has_time,
                 "exit_has_time": exit_has_time,

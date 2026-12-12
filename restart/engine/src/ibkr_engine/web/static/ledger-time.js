@@ -137,7 +137,7 @@
           tip: "美东 " + s.range_et + " · 盈 " + U.fmtNum(s.gross_win_usd, true) + " / 亏 " + U.fmtNum(s.gross_loss_usd, true),
           leftAttr: 'data-lt-jump-sess="' + U.esc(s.id) + '"',
           metricsHtml: mHtml,
-          rightHtml: '<button type="button" class="dui-link" data-lt-jump-sess="' + U.esc(s.id) + '">明细 →</button>'
+          rightHtml: '<button type="button" class="dui-link" data-lt-jump-sess="' + U.esc(s.id) + '">明细</button>'
         };
       });
 
@@ -154,7 +154,7 @@
           tip: "美东 " + h.label + " · 盈 " + U.fmtNum(h.gross_win_usd, true) + " / 亏 " + U.fmtNum(h.gross_loss_usd, true),
           leftAttr: 'data-lt-jump-hour="' + U.esc(hh) + '"',
           metricsHtml: mHtml,
-          rightHtml: '<button type="button" class="dui-link" data-lt-jump-hour="' + U.esc(hh) + '">明细 →</button>'
+          rightHtml: '<button type="button" class="dui-link" data-lt-jump-hour="' + U.esc(hh) + '">明细</button>'
         };
       });
 
@@ -319,22 +319,24 @@
       }
 
       var jsBtn = t.closest("[data-lt-jump-sess]");
-      if (jsBtn && root.TradesHistory && root.TradesHistory.openWithFilter) {
-        root.TradesHistory.openWithFilter({
+      if (jsBtn) {
+        var sOpts = {
           preset: state.preset,
           start: state.start,
           end: state.end,
           session: jsBtn.getAttribute("data-lt-jump-sess") || "all",
           trader: state.trader,
           symbol: state.symbol
-        });
+        };
+        if (root.LedgerPage && root.LedgerPage.openWithFilter) root.LedgerPage.openWithFilter(sOpts);
+        else if (root.TradesHistory && root.TradesHistory.openWithFilter) root.TradesHistory.openWithFilter(sOpts);
         return;
       }
 
       var jhBtn = t.closest("[data-lt-jump-hour]");
-      if (jhBtn && root.TradesHistory && root.TradesHistory.openWithFilter) {
+      if (jhBtn) {
         var hh = jhBtn.getAttribute("data-lt-jump-hour") || "09";
-        root.TradesHistory.openWithFilter({
+        var hOpts = {
           preset: state.preset,
           start: state.start,
           end: state.end,
@@ -343,7 +345,9 @@
           timeTo: hh + ":59",
           trader: state.trader,
           symbol: state.symbol
-        });
+        };
+        if (root.LedgerPage && root.LedgerPage.openWithFilter) root.LedgerPage.openWithFilter(hOpts);
+        else if (root.TradesHistory && root.TradesHistory.openWithFilter) root.TradesHistory.openWithFilter(hOpts);
       }
     });
 

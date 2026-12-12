@@ -292,18 +292,18 @@ def test_flex_live_cross_source_pairing_attribution_and_csv(engine):
 
 
 def test_ledger_js_renders_all_tabs_and_modals_cleanly():
-    """在 Node VM 中加载并运行 ledger.js，校验概览 Hero、三页签切换、曲线/日历与改配弹窗无运行期异常。"""
+    """在 Node VM 中加载并运行 ledger.js (v11)，校验 4 页签切换、独立详情页、归属切换与成交明细弹窗无运行期异常。"""
     node = shutil.which("node")
     assert node
     script = r"""
 const fs = require("fs");
+const path = require("path");
 const vm = require("vm");
-const code = fs.readFileSync(process.argv[1], "utf8");
+const staticDir = process.argv[1];
 
 let listeners = {};
 const host = {
   innerHTML: "",
-  _lgBound: false,
   addEventListener: function(t, fn) { listeners[t] = fn; },
   querySelectorAll: function() { return []; },
   querySelector: function() { return null; },
@@ -316,12 +316,18 @@ const fakeSubbook = {
   config: {
     traders: [{ id: "partner", name: "合作" }, { id: "me", name: "我" }],
     default_trader: "partner",
-    default_view_trader: "partner",
+    default_view_trader: "all",
     coop_start_date: "2026-11-27",
     pre_start_trader: "me",
     symbol_defaults: {},
   },
-  active_trader: "partner",
+  people: [{ id: "partner", name: "合作", active: true, is_default: true }, { id: "me", name: "我", active: true }],
+  owners: [
+    { id: "partner", name: "合作", trade_net_pnl_usd: 898.8, dividend_usd: 0, net_pnl_usd: 898.8, unrealized_pnl_usd: 452.34 },
+    { id: "me", name: "我", trade_net_pnl_usd: 499, dividend_usd: 0, net_pnl_usd: 497, unrealized_pnl_usd: 0 },
+  ],
+  default_owner: "partner",
+  active_trader: "all",
   start_date: "2026-11-27",
   end_date: "2026-12-02",
   default_start: "2026-11-27",
@@ -329,74 +335,96 @@ const fakeSubbook = {
   earliest_date: "2026-11-25",
   account: { net_liquidation_usd: 125000, daily_pnl_usd: 1850 },
   cards: {
-    partner: { trader_id: "partner", name: "合作", trade_net_pnl_usd: 898.8, borrow_fee_usd: 0, net_pnl_usd: 898.8, trade_count: 1, win_rate_pct: 100, unrealized_pnl_usd: 452.34, cum_since_coop_usd: 898.8, settled_usd: 0, unsettled_usd: 898.8 },
-    me: { trader_id: "me", name: "我", trade_net_pnl_usd: 499, borrow_fee_usd: -2, net_pnl_usd: 497, trade_count: 1, win_rate_pct: 100, unrealized_pnl_usd: 0, cum_since_coop_usd: 497, settled_usd: 0, unsettled_usd: 497 },
-    all: { trader_id: "all", name: "账户合计", trade_net_pnl_usd: 1397.8, borrow_fee_usd: -2, net_pnl_usd: 1395.8, trade_count: 2, win_rate_pct: 100, unrealized_pnl_usd: 452.34 },
+    partner: { trader_id: "partner", name: "合作", trade_net_pnl_usd: 898.8, borrow_fee_usd: 0, net_pnl_usd: 898.8, trade_count: 1, win_rate_pct: 100, unrealized_pnl_usd: 452.34 },
+    me: { trader_id: "me", name: "我", trade_net_pnl_usd: 499, borrow_fee_usd: -2, net_pnl_usd: 497, trade_count: 1, win_rate_pct: 100, unrealized_pnl_usd: 0 },
+    all: { trader_id: "all", name: "合计", trade_net_pnl_usd: 1397.8, borrow_fee_usd: -2, net_pnl_usd: 1395.8, trade_count: 2, win_rate_pct: 100, unrealized_pnl_usd: 452.34 },
   },
-  margin_interest: { net_usd: -7, ending_balance_usd: -7 },
+  margin_interest: { net_usd: -7 },
   reconcile: { ok: true, has_gap: false, gap_usd: 0 },
   round_trips: [{
-    round_trip_id: "partner|U2***08|perm:1", order_key: "U2***08|perm:1", trade_date: "2026-12-02",
-    open_date: "2026-11-27", close_date: "2026-12-02", hold_days: 5, symbol: "NVDA", name_zh: "英伟达",
-    trader_id: "partner", trader_name: "合作", direction: "long", direction_zh: "多",
-    qty: 60, open_avg_price: 120, close_avg_price: 135, net_pnl_usd: 898.8, spread_usd: 900, comm_usd: 1.2,
-    broker_rpnl_usd: 898.8, ret_pct: 0.1248, needs_review: false, close_exec_ids: ["e1"], switch_exec_ids: ["e1"],
-    primary_exec_id: "e1", currency: "USD", fx_rate: 1.0, pairs: [], fills: [],
+    round_trip_id: "2026-12-02|NVDA|STK|long|partner", trade_date: "2026-12-02",
+    symbol: "NVDA", name_zh: "英伟达", trader_id: "partner", trader_name: "合作", direction: "long", direction_zh: "多",
+    qty: 60, open_avg_price: 120, close_avg_price: 135, net_pnl_usd: 898.8, comm_usd: 1.2,
+    switch_targets: [{ kind: "exec", id: "e2" }],
+    linked_orders: [
+      { order_key: "2026-11-27|o1|partner", trade_date: "2026-11-27", time_hkt: "22:30:00", leg_role_zh: "开仓", side: "BOT", side_zh: "买入", qty: 60, avg_price: 120, comm_usd: 1.0, source_kind: "verified", trader_name: "合作", exec_ids: ["e1"] },
+      { order_key: "2026-12-02|o2|partner", trade_date: "2026-12-02", time_hkt: "22:40:00", leg_role_zh: "平仓", side: "SLD", side_zh: "卖出", qty: 60, avg_price: 135, comm_usd: 1.2, source_kind: "verified", trader_name: "合作", exec_ids: ["e2"] },
+    ],
   }],
-  open_lots: [],
-  by_symbol: [{ symbol: "NVDA", name_zh: "英伟达", partner_pnl_usd: 898.8, me_pnl_usd: 0, net_pnl_usd: 898.8, borrow_fee_usd: 0, trade_count: 1, win_rate_pct: 100, open_qty: 40, default_trader: "" }],
-  daily_calendar: [{ date: "2026-12-02", partner_usd: 898.8, me_usd: 0, all_usd: 898.8, count: 1 }],
-  nav_series: [
-    { date: "2026-12-01", nav: 102000, daily_twr: 0.02, cum_twr: 0.02 },
-    { date: "2026-12-02", nav: 105060, daily_twr: 0.03, cum_twr: 0.0506 },
-  ],
+  open_lots: [{ lot_key: "MSFT|long|me", symbol: "MSFT", name_zh: "微软", direction_zh: "多", qty: 10, cost_price: 400, market_price: 445.23, market_value_usd: 4452.3, unrealized_pnl_usd: 452.34, unrealized_pct: 11.31, trader_id: "me", trader_name: "我", linked_orders: [] }],
+  fills: [{
+    order_key: "2026-12-02|o2|partner", trade_date: "2026-12-02", time_hkt: "22:40:00", symbol: "NVDA", name_zh: "英伟达",
+    side: "SLD", side_zh: "卖出", qty: 60, avg_price: 135, amount_usd: 8100, comm_usd: 1.2,
+    source_kind: "live_pending", reconcile_zh: "待结单", position_status: "closed", position_status_zh: "已平仓",
+    trader_id: "partner", trader_name: "合作", exec_ids: ["e2a", "e2b"],
+    fills_detail: [
+      { exec_id: "e2a", time_hkt: "22:39:00", side_zh: "卖出", qty: 20, price: 134.5, comm_usd: 0.4, broker_rpnl_usd: 290, source_kind: "verified", position_status_zh: "已平仓", trader_name: "合作" },
+      { exec_id: "e2b", time_hkt: "22:40:00", side_zh: "卖出", qty: 40, price: 135.25, comm_usd: 0.8, broker_rpnl_usd: 608.8, source_kind: "live_pending", position_status_zh: "已平仓", trader_name: "合作" },
+    ],
+  }],
   settlements: [],
 };
 
 function mockFetch(url) {
-  let body = { ok: true, reports: [{ id: 1, name: "波段A", fill_count: 1 }] };
-  if (url.indexOf("/api/reports/subbook") === 0) body = fakeSubbook;
-  else if (url.indexOf("/api/reports/ops/1") === 0) body = { ok: true, report: { id: 1, name: "波段A", fill_count: 1, order_count: 1 }, realized_by_ccy: { USD: 898.8 }, orders: [{ utc_date: "2026-12-02", symbol: "NVDA", side: "SLD", side_zh: "卖出", qty: 60, avg_price: 135, realized_pnl: 898.8, exec_ids: ["e1"] }] };
-  return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+  return Promise.resolve({ ok: true, json: () => Promise.resolve(url.indexOf("pnl-time") >= 0 ? { ok: true, time_analytics: { by_session: [], by_hour: [] }, summary: {} } : fakeSubbook) });
 }
 
 const ctx = {
-  window: { addEventListener: function() {}, location: { hash: "#returns" } },
+  window: {},
   location: { hash: "#returns" },
   localStorage: { getItem: () => null, setItem: () => {} },
   document: {
     readyState: "complete",
     getElementById: (id) => id === "ledger-root" ? host : (id === "history-panel" ? histPanel : null),
     addEventListener: function() {},
+    querySelector: function() { return null; },
+    querySelectorAll: function() { return []; },
   },
   fetch: mockFetch,
-  setTimeout: setTimeout,
-  clearTimeout: clearTimeout,
-  Promise: Promise,
-  Number: Number, String: String, Object: Object, Math: Math, Date: Date, JSON: JSON, isFinite: isFinite, encodeURIComponent: encodeURIComponent,
+  setTimeout, clearTimeout, Promise, Number, String, Object, Math, Date, JSON, isFinite, encodeURIComponent,
 };
-ctx.window.document = ctx.document;
-vm.runInNewContext(code, ctx);
+ctx.window = ctx;
+ctx.globalThis = ctx;
+
+for (const fn of ["desk-core.js", "desk-ui.js", "ledger-time.js", "ledger-detail.js", "ledger.js"]) {
+  vm.runInNewContext(fs.readFileSync(path.join(staticDir, fn), "utf8"), ctx);
+}
 
 setTimeout(() => {
-  if (!host.innerHTML.includes("合计") || !host.innerHTML.includes("按股票汇总") || !host.innerHTML.includes("合作") || !host.innerHTML.includes("+898") || !host.innerHTML.includes("trunc-num") || !host.innerHTML.includes("+898.80") || !host.innerHTML.includes("精确浮盈 +452.34") || !host.innerHTML.includes("-1.20")) {
-    console.error("missing cards/integer-with-tip/decimal-detail", host.innerHTML.slice(0, 900));
+  const html0 = host.innerHTML;
+  if (!html0.includes("全部归属") || !html0.includes("+1,397.80") || !html0.includes("+452.34") || !html0.includes("英伟达")) {
+    console.error("missing v11 topbar/round_trip row", html0.slice(0, 900));
     process.exit(1);
   }
-  if (host.innerHTML.includes("USD") || host.innerHTML.includes("$")) {
-    console.error("unexpected currency label in report UI");
+  if (html0.includes("USD") || html0.includes("$") || html0.includes("→")) {
+    console.error("unexpected USD/$/arrow in report UI");
     process.exit(1);
   }
-  // 切到按股票汇总页签
-  listeners.click({ target: { closest: (sel) => sel === "[data-lg-tab]" ? { getAttribute: () => "attr" } : null }, stopPropagation: () => {} });
-  if (!host.innerHTML.includes("英伟达") || !host.innerHTML.includes("默认归属")) {
-    console.error("missing attribution view");
+  // 1) 点击已实现行进入独立详情页（含归属标签，绝不含「归属人」）
+  listeners.click({ target: { closest: (sel) => sel === "[data-lg-rt]" ? { getAttribute: () => "2026-12-02|NVDA|STK|long|partner" } : null }, stopPropagation: () => {} });
+  const detHtml = host.innerHTML;
+  if (!detHtml.includes("已实现明细") || !detHtml.includes("data-ld-owner") || detHtml.includes("归属人")) {
+    console.error("detail subpage check failed", detHtml.slice(0, 900));
+    process.exit(1);
+  }
+  listeners.click({ target: { closest: (sel) => sel === "[data-ld-back]" ? {} : null }, stopPropagation: () => {} });
+
+  // 2) 切到成交明细，校验 待结单 + 已平仓，并弹出 2 行拆单弹窗
+  listeners.click({ target: { closest: (sel) => sel === "[data-lg-tab]" ? { getAttribute: () => "fills" } : null }, stopPropagation: () => {} });
+  const fillsHtml = host.innerHTML;
+  if (!fillsHtml.includes("待结单") || !fillsHtml.includes("已平仓") || fillsHtml.includes("→")) {
+    console.error("fills tab check failed", fillsHtml.slice(0, 900));
+    process.exit(1);
+  }
+  listeners.click({ target: { closest: (sel) => sel === "[data-lg-fill]" ? { getAttribute: () => "2026-12-02|o2|partner" } : null }, stopPropagation: () => {} });
+  if (!host.innerHTML.includes("共 2 笔") || !host.innerHTML.includes("e2a") || !host.innerHTML.includes("e2b")) {
+    console.error("fills modal check failed", host.innerHTML.slice(0, 900));
     process.exit(1);
   }
   process.exit(0);
 }, 50);
 """
-    proc = subprocess.run([node, "-e", script, str(WEB / "static" / "ledger.js")], capture_output=True, text=True)
+    proc = subprocess.run([node, "-e", script, str(WEB / "static")], capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
 
 

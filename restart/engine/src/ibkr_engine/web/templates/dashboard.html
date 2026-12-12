@@ -44,7 +44,6 @@
     <button type="button" class="nv" data-nav="overview" title="报告"><svg viewBox="0 0 20 20"><path d="M3 16V9M8 16V4M13 16v-6M17 16V7"/></svg><span class="nvl">报告</span></button>
     <button type="button" class="nv" data-nav="ai" title="AI 投研助手 (Cmd+J)"><svg viewBox="0 0 20 20"><path d="M10 3l1.7 4.3L16 9l-4.3 1.7L10 15l-1.7-4.3L4 9l4.3-1.7z"/><path d="M15.5 14l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="nvl">AI</span></button>
     <button type="button" class="nv" data-nav="orders" title="挂单"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/></svg><span class="nvl">挂单</span></button>
-    <button type="button" class="nv" data-nav="trades" title="交易历史"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.8"/></svg><span class="nvl">历史</span></button>
     <button type="button" class="nv" data-nav="bookkeeping" title="记账"><svg viewBox="0 0 20 20"><rect x="4" y="3.5" width="12" height="13" rx="1.5"/><path d="M7 7.5h6M7 10.5h6M7 13.5h4"/></svg><span class="nvl">记账</span></button>
     <button type="button" class="nv" data-nav="news" title="新闻"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/><path d="M10 3.5v13M10 9h6.5"/></svg><span class="nvl">新闻</span></button>
     <div class="nv-sp"></div>
@@ -53,6 +52,7 @@
       <a href="#reports" data-page="reports">日报</a>
       <a href="#risk" data-page="risk">保证金提醒</a>
       <a href="#status" data-page="status">状态</a>
+      <a href="#status" data-page="status" data-focus-box="owner-settings-box">归属管理</a>
       <a href="#pacing" data-page="pacing">出站节奏</a>
       <a href="#status" data-page="status" data-focus-box="prompts-admin-box">提示词与翻译</a>
       <a href="#help" data-page="help">说明</a>
@@ -659,6 +659,13 @@
           <div class="small" id="order-presets-status" style="margin-top:4px;color:var(--muted)"></div>
           <div id="order-presets-form" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"></div>
         </div>
+        <div class="grokbot-box" id="owner-settings-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <h3 style="margin:0">归属管理与对账配置</h3>
+            <span class="pill" id="owner-settings-badge">—</span>
+          </div>
+          <div id="owner-settings-body" style="margin-top:8px"></div>
+        </div>
         <div class="grokbot-box" id="prompts-admin-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <h3 style="margin:0">提示词与拒单翻译设置</h3>
@@ -987,9 +994,11 @@
   <script src="/static/desk-longbridge.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-ui.js?v={{ asset_v() }}"></script>
   <script src="/static/ledger-time.js?v={{ asset_v() }}"></script>
+  <script src="/static/ledger-detail.js?v={{ asset_v() }}"></script>
   <script src="/static/ledger.js?v={{ asset_v() }}"></script>
   <script src="/static/trades-history.js?v={{ asset_v() }}"></script>
   <script src="/static/bookkeeping.js?v={{ asset_v() }}"></script>
+  <script src="/static/owner-settings.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-tts.js?v={{ asset_v() }}"></script>
   <script src="/static/news-alerts.js?v={{ asset_v() }}"></script>

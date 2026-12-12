@@ -41,6 +41,11 @@
     const raw = rawPage();
     if (raw === "names") return "help";
     if (raw === "options") return "positions";
+    if (raw === "settings") {
+      window.__deskFocusBox = "owner-settings-box";
+      return "status";
+    }
+    if (raw === "trades") return "returns";
     if (raw === "drafts" || raw === "ai-drafts" || raw === "place") return "orders";
     return known(raw) ? raw : "";
   }
@@ -80,6 +85,25 @@
     if (rawPage() === "names") {
       location.replace("#help?s=names");
       return;
+    }
+    if (rawPage() === "trades") {
+      var rawHash = (location.hash || "");
+      var qPart = rawHash.indexOf("?") >= 0 ? rawHash.slice(rawHash.indexOf("?") + 1) : "";
+      var cleanQ = qPart.split("&").filter(function (kv) { return kv && kv.indexOf("tab=") !== 0; }).join("&");
+      var nextHash = "#returns?tab=fills" + (cleanQ ? "&" + cleanQ : "");
+      if (typeof history !== "undefined" && history.replaceState) {
+        history.replaceState(null, "", nextHash);
+      } else {
+        location.replace(nextHash);
+        return;
+      }
+      id = "returns";
+    }
+    if (rawPage() === "settings") {
+      window.__deskFocusBox = "owner-settings-box";
+      if (typeof history !== "undefined" && history.replaceState) history.replaceState(null, "", "#status");
+      else if (location.replace) { location.replace("#status"); return; }
+      id = "status";
     }
     if (rawPage() === "options") {
       openLegacyOptions();
@@ -122,6 +146,14 @@
     if (id === "status") {
       if (window.PanelRender && PanelRender.refreshStatusDiagnostics) PanelRender.refreshStatusDiagnostics(true);
       if (window.StatusAudit && StatusAudit.onPage) StatusAudit.onPage(id);
+      if (window.OwnerSettings && OwnerSettings.onPage) OwnerSettings.onPage(id);
+      if (window.__deskFocusBox) {
+        var fbox = document.getElementById(window.__deskFocusBox);
+        window.__deskFocusBox = "";
+        if (fbox && fbox.scrollIntoView) {
+          setTimeout(function () { fbox.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
+        }
+      }
     }
     if (id === "help") {
       // #help?s=picks 直接跳到说明页对应小节。

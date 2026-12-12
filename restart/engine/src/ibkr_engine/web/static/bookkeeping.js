@@ -1,33 +1,36 @@
-/* 独立多人记账管理工具（#bookkeeping，window.BookkeepingPage，ADR-0019）。100% 经由 window.DeskUI 装配。 */
+/* 统一记账总账与明细账（#bookkeeping，ADR-0024 v11）：总账默认纯只读折叠汇总，明细账支持 + 记一笔弹窗与批量改归属。 */
 (function (root) {
   "use strict";
 
   var state = {
-    tab: "entries",
+    tab: "gl", // gl | journal
     preset: "month",
     start: "",
     end: "",
     person: "all",
+    kind: "all",
     query: "",
     data: null,
     loading: false,
     error: "",
     reqSeq: 0,
     bound: false,
+    collapsed: {},
+    selectedKeys: {},
+    batchOwnerId: "",
+    addModalOpen: false,
+    submitting: false,
     form: {
       entry_date: "",
-      kind: "expense",
-      category: "",
+      type_choice: "operating_expense", // operating_expense | broker_cost | payout
       person_id: "",
       symbol: "",
       currency: "USD",
+      fx_rate: "1",
       raw_amount: "",
-      note: ""
-    },
-    newPerson: { name: "", role: "" },
-    editPersonId: "",
-    editPersonName: "",
-    editPersonRole: ""
+      note: "",
+      idempotency_key: ""
+    }
   };
 
   function ui() { return root.DeskUI; }
@@ -43,18 +46,14 @@
       o.json = o.body;
       delete o.body;
     }
-    if (root.DeskCore && typeof root.DeskCore.apiJson === "function") {
-      return root.DeskCore.apiJson(url, o);
-    }
+    if (root.DeskCore && typeof root.DeskCore.apiJson === "function") return root.DeskCore.apiJson(url, o);
     var headers = Object.assign({ Accept: "application/json" }, o.headers || {});
     var method = String(o.method || "GET").toUpperCase();
     var payload = o.json !== undefined ? o.json : o.body;
     if (method !== "GET" && method !== "HEAD") {
       var tok = csrfToken();
       if (tok) headers["X-CSRF-Token"] = tok;
-      if (payload !== undefined && !headers["Content-Type"]) {
-        headers["Content-Type"] = "application/json";
-      }
+      if (payload !== undefined && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
     }
     return fetch(url, {
       method: method,
@@ -67,9 +66,11 @@
   }
 
   function toast(msg, kind) {
-    if (root.DeskCore && typeof root.DeskCore.toast === "function") {
-      root.DeskCore.toast(msg, kind || "info");
-    }
+    if (root.DeskCore && typeof root.DeskCore.toast === "function") root.DeskCore.toast(msg, kind || "info");
+  }
+
+  function genIdemKey() {
+    return "bk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
   }
 
   function buildQuery() {
@@ -80,7 +81,8 @@
       if (state.end) qs.push("end=" + encodeURIComponent(state.end));
     }
     if (state.person && state.person !== "all") qs.push("person=" + encodeURIComponent(state.person));
-    if (state.query) qs.push("q=" + encodeURIComponent(state.query));
+    if (state.tab === "journal" && state.kind && state.kind !== "all") qs.push("kind=" + encodeURIComponent(state.kind));
+    if (state.tab === "journal" && state.query) qs.push("q=" + encodeURIComponent(state.query));
     return qs.join("&");
   }
 
@@ -92,393 +94,405 @@
     return (state.data && state.data.people) || [];
   }
 
-  function syncPeopleConsumers() {
-    if (root.TradesHistory && typeof root.TradesHistory.refresh === "function") {
-      root.TradesHistory.refresh();
-    }
+  function notifyOtherViews() {
+    if (root.LedgerPage && typeof root.LedgerPage.refresh === "function") root.LedgerPage.refresh();
   }
 
-  function render() {
-    var host = typeof document !== "undefined" ? document.getElementById("bookkeeping-root") : null;
-    var U = ui();
-    if (!host || !U) return;
+  function renderGlBody(d, U) {
+    var gl = (d && d.general_ledger) || {};
+    var valAvail = gl.valuation_available !== false;
+    function fmtGlAmt(val, naText) {
+      if (val === null || val === undefined) return naText || "暂不可用";
+      return U.fmtNum(val, true);
+    }
+    var alerts = [];
+    if (!valAvail) alerts.push(U.esc(gl.valuation_error || "实盘持仓读取失败，未实现估值暂不可用"));
+    var pCount = (gl.pending_reconcile_count || 0) + (gl.needs_review_count || 0);
+    if (pCount > 0) {
+      var pendInt = Number(gl.pending_interest_usd || 0);
+      var pendHint = Math.abs(pendInt) > 0.005 ? "（含待复核重叠期间利息 " + U.fmtNum(pendInt, true) + " 暂未计入净利润）" : "";
+      alerts.push("存在 " + pCount + " 项待结单或迁移待复核记录" + pendHint + "，待美股收盘对账单核平或复核。");
+    }
+    var banner = alerts.length ? '<div class="dui-batch-bar"><span>' + alerts.join(" · ") + "</span></div>" : "";
 
-    var d = state.data || {};
-    var sum = d.summary || { trade_realized_usd: 0, dividend_income_usd: 0, expense_usd: 0, payout_usd: 0, combined_net_usd: 0 };
-    var actP = activePeople();
-    var allP = allPeople();
-    var q = buildQuery();
-    var csvUrl = "/api/bookkeeping/entries.csv" + (q ? "?" + q : "");
+    var statsHtml = U.inlineStats([
+      { label: "股票已实现", value: U.fmtNum(gl.stocks_realized_usd || 0, true), cls: U.pnlCls(gl.stocks_realized_usd), tip: "与报告页股票已实现净盈亏完全同源（不重复计提借券费）" },
+      { label: "未实现持仓", value: fmtGlAmt(valAvail ? (gl.stock_unrealized_usd != null ? gl.stock_unrealized_usd : 0) : null, "估值暂不可用"), cls: valAvail ? U.pnlCls(gl.stock_unrealized_usd) : "dui-muted", tip: "当前实盘未平仓浮动盈亏" },
+      { label: "当期净利润", value: fmtGlAmt(valAvail ? (gl.net_profit_usd != null ? gl.net_profit_usd : 0) : null, "暂不可用"), cls: valAvail ? U.pnlCls(gl.net_profit_usd) : "dui-muted", tip: "已实现净利润 + 未实现持仓" },
+      { label: "未分配利润", value: fmtGlAmt(valAvail ? (gl.undistributed_profit_usd != null ? gl.undistributed_profit_usd : 0) : null, "暂不可用"), cls: valAvail ? U.pnlCls(gl.undistributed_profit_usd) : "dui-muted", tip: "当期净利润减已分配分润" }
+    ]);
 
-    if (!state.form.entry_date) {
-      state.form.entry_date = d.cutoff_date || new Date().toISOString().slice(0, 10);
+    var sections = gl.sections || [];
+    var rowsHtml = sections.map(function (sec) {
+      var isCol = !!state.collapsed[sec.key];
+      var secCls = sec.is_total ? "is-gl-total" : "is-gl-sec";
+      var caret = isCol ? "▸" : "▾";
+      var secRow = '<tr class="' + secCls + '">' +
+        '<td><button type="button" class="dui-gl-toggle" data-bk-sec="' + U.esc(sec.key) + '"><span>' + caret + "</span><span>" + U.esc(sec.title) + "</span></button></td>" +
+        '<td class="num ' + (sec.amount_usd === null ? "dui-muted" : U.pnlCls(sec.amount_usd)) + '">' + fmtGlAmt(sec.amount_usd, "暂不可用") + "</td>" +
+        '<td class="num"></td>' +
+      "</tr>";
+      if (isCol) return secRow;
+      var kids = (sec.rows || []).map(function (r) {
+        return '<tr class="dui-subrow">' +
+          "<td>" + U.esc(r.label) + "</td>" +
+          '<td class="num ' + (r.amount_usd === null ? "dui-muted" : U.pnlCls(r.amount_usd)) + '">' + fmtGlAmt(r.amount_usd, "估值暂不可用") + "</td>" +
+          '<td class="num"><button type="button" class="dui-link" data-bk-drill="' + U.esc(r.drill_kind || "all") + '">' + U.esc(r.drill_label || "明细") + "</button></td>" +
+        "</tr>";
+      }).join("");
+      return secRow + kids;
+    }).join("");
+
+    return banner +
+      '<div class="dui-detail-box" style="padding:8px 12px">' + statsHtml + "</div>" +
+      '<div class="dui-tablewrap"><table class="dui-tbl"><thead><tr>' +
+        '<th>总账科目</th><th class="num">折算金额</th><th class="num">操作</th>' +
+      "</tr></thead><tbody>" + (rowsHtml || '<tr><td colspan="3" class="dui-empty">暂无总账数据</td></tr>') + "</tbody></table></div>";
+  }
+
+  function renderJournalBody(d, U) {
+    var rows = (d && (d.journal || d.entries)) || [];
+    var actPeople = activePeople();
+    if (!state.batchOwnerId && actPeople.length) {
+      state.batchOwnerId = (d && d.default_owner) || actPeople[0].id;
+    }
+    var selRows = Object.keys(state.selectedKeys).filter(function (k) { return state.selectedKeys[k]; });
+    var batchBar = "";
+    if (selRows.length > 0 && actPeople.length) {
+      batchBar = '<div class="dui-batch-bar">' +
+        "<span>已选 " + selRows.length + " 笔，批量改归属为：</span>" +
+        U.select({ dataAttr: 'data-bk-batch-sel="1"', value: state.batchOwnerId, options: actPeople.map(function (p) { return { id: p.id, label: p.name }; }) }) +
+        U.button({ label: "应用改归属", primary: true, attr: 'data-bk-batch-apply="1"' }) +
+        U.button({ label: "清空", attr: 'data-bk-batch-clear="1"' }) +
+      "</div>";
     }
 
-    var personFilterOpts = [{ id: "all", label: "全部人员" }].concat(
-      allP.map(function (p) { return { id: p.id, label: p.active === false ? (p.name + " (停用)") : p.name }; })
-    );
+    var selectable = rows.filter(function (r) { return r.can_change_owner; });
+    var allChk = selectable.length > 0 && selectable.every(function (r) { return !!state.selectedKeys[r.row_id]; });
 
-    var row1 =
-      U.inlineStats([
-        { label: "交易已实现", value: U.fmtNum(sum.trade_realized_usd || 0, true), cls: U.pnlCls(sum.trade_realized_usd), tip: "只读联动同期交易历史已实现净盈亏" },
-        { label: "分红收入", value: U.fmtNum(sum.dividend_income_usd || 0, true), cls: "dui-up", tip: "现金分红与其他收入合计" },
-        { label: "费用", value: U.fmtNum(sum.expense_usd || 0, true), cls: "dui-down", tip: "手动登记费用支出合计" },
-        { label: "净收益", value: U.fmtNum(sum.combined_net_usd || 0, true), cls: U.pnlCls(sum.combined_net_usd), tip: "交易已实现 + 分红收入 + 费用（结算发放不重复扣减）" }
-      ]) +
-      '<div class="dui-spacer">' +
-        U.segmented({
-          attr: "data-bk-tab",
-          value: state.tab,
-          items: [
-            { id: "entries", label: "流水" },
-            { id: "people", label: "人员" }
-          ]
-        }) +
-        U.dateQuick({
-          preset: state.preset,
-          presetAttr: "data-bk-preset",
-          startId: "bk-start",
-          endId: "bk-end",
-          start: state.start || d.start_date || "",
-          end: state.end || d.end_date || ""
-        }) +
-        U.select({
-          id: "bk-person-filter",
-          value: state.person,
-          tip: "按人员筛选流水",
-          options: personFilterOpts
-        }) +
-        U.input({
-          id: "bk-q",
-          cls: "dui-inp-sym",
-          placeholder: "备注",
-          value: state.query,
-          tip: "搜索分类、标的或备注"
-        }) +
-        U.button({
-          label: "导出",
-          href: csvUrl,
-          tip: "导出记账流水 CSV"
-        }) +
+    var body = rows.length ? rows.map(function (r) {
+      var chk = r.can_change_owner
+        ? '<input type="checkbox" class="dui-chk" data-bk-chk="' + U.esc(r.row_id) + '"' + (state.selectedKeys[r.row_id] ? " checked" : "") + ">"
+        : '<span class="dui-muted" data-tip="自动汇总/未实现项目只读">—</span>';
+      var delBtn = r.can_delete
+        ? '<button type="button" class="dui-link" data-bk-del="' + U.esc(r.id) + '" data-tip="删除此条手工记录">删除</button>'
+        : '<span class="dui-muted">只读</span>';
+      return "<tr>" +
+        "<td>" + chk + "</td>" +
+        "<td>" + U.esc(r.entry_date || "--") + "</td>" +
+        "<td>" + U.esc(r.kind_zh || r.kind) + (r.category && r.category !== r.kind_zh ? (' <span class="dui-muted">· ' + U.esc(r.category) + "</span>") : "") + "</td>" +
+        "<td>" + U.esc(r.person_name || r.person_id) + "</td>" +
+        "<td>" + U.esc(r.symbol || "—") + "</td>" +
+        '<td class="num">' + U.fmtNum(r.raw_amount || 0, false) + " " + U.esc(r.currency || "") + "</td>" +
+        '<td class="num ' + U.pnlCls(r.amount_usd) + '">' + U.fmtNum(r.amount_usd || 0, true) + "</td>" +
+        "<td>" + U.esc(r.note || "—") + (r.needs_review ? ' <span class="dui-badge is-warn">待复核</span>' : "") + "</td>" +
+        '<td class="num">' + delBtn + "</td>" +
+      "</tr>";
+    }).join("") : '<tr><td colspan="9" class="dui-empty">当前筛选条件下暂无明细流水</td></tr>';
+
+    return batchBar +
+      '<div class="dui-tablewrap"><table class="dui-tbl"><thead><tr>' +
+        '<th><input type="checkbox" class="dui-chk" data-bk-chk-all="1"' + (allChk ? " checked" : "") + ' title="全选可改属行"></th>' +
+        '<th>日期</th><th>科目/类型</th><th>归属</th><th>代码</th><th class="num">原币</th><th class="num">折算</th><th>备注</th><th class="num">操作</th>' +
+      "</tr></thead><tbody>" + body + "</tbody></table></div>";
+  }
+
+  function renderAddModal(d, U) {
+    if (!state.addModalOpen) return "";
+    var actPeople = activePeople();
+    if (!state.form.person_id && actPeople.length) state.form.person_id = (d && d.default_owner) || actPeople[0].id;
+    if (!state.form.entry_date) state.form.entry_date = (d && d.cutoff_date) || new Date().toISOString().slice(0, 10);
+    var ccyOptions = [{ id: "USD", label: "USD" }, { id: "HKD", label: "HKD" }, { id: "CNY", label: "CNY" }];
+    var needFx = state.form.currency && state.form.currency !== "USD";
+
+    var bodyHtml =
+      '<div class="dui-form-grid">' +
+        '<label class="dui-form-field"><span class="dui-form-lbl">日期（美东日历含周末）</span>' +
+          U.input({ type: "date", dataAttr: 'data-bk-f="entry_date"', value: state.form.entry_date }) +
+        "</label>" +
+        '<label class="dui-form-field"><span class="dui-form-lbl">记账类别（股息分红由对账单自动同步）</span>' +
+          U.select({
+            dataAttr: 'data-bk-f="type_choice"',
+            value: state.form.type_choice,
+            options: [
+              { id: "operating_expense", label: "订阅与运营费用" },
+              { id: "broker_cost", label: "资金与借券成本" },
+              { id: "payout", label: "已分配分润" }
+            ]
+          }) +
+        "</label>" +
+        '<label class="dui-form-field"><span class="dui-form-lbl">归属（必填）</span>' +
+          U.select({
+            dataAttr: 'data-bk-f="person_id"',
+            value: state.form.person_id,
+            options: actPeople.map(function (p) { return { id: p.id, label: p.name }; })
+          }) +
+        "</label>" +
+        '<label class="dui-form-field"><span class="dui-form-lbl">关联代码（选填）</span>' +
+          U.input({ type: "text", dataAttr: 'data-bk-f="symbol"', placeholder: "代码", value: state.form.symbol }) +
+        "</label>" +
+        '<label class="dui-form-field"><span class="dui-form-lbl">币种</span>' +
+          U.select({ dataAttr: 'data-bk-f="currency"', value: state.form.currency, options: ccyOptions }) +
+        "</label>" +
+        '<label class="dui-form-field"><span class="dui-form-lbl">原币金额</span>' +
+          U.input({ type: "number", step: "0.01", dataAttr: 'data-bk-f="raw_amount"', placeholder: "金额", value: state.form.raw_amount }) +
+        "</label>" +
+        (needFx ? '<label class="dui-form-field"><span class="dui-form-lbl">折算汇率</span>' + U.input({ type: "number", step: "0.0001", dataAttr: 'data-bk-f="fx_rate"', placeholder: "汇率", value: state.form.fx_rate }) + "</label>" : "") +
+        '<label class="dui-form-field is-full"><span class="dui-form-lbl">备注说明</span>' +
+          U.input({ type: "text", dataAttr: 'data-bk-f="note"', placeholder: "备注", value: state.form.note }) +
+        "</label>" +
       "</div>";
 
-    var row2 = "";
-    if (state.tab === "entries") {
-      var entryPersonOpts = [{ id: "", label: "公共" }].concat(
-        actP.map(function (p) { return { id: p.id, label: p.name }; })
-      );
-      row2 =
-        U.input({ id: "bk-f-date", type: "date", cls: "dui-inp-date", value: state.form.entry_date, tip: "记账日期" }) +
-        U.select({
-          id: "bk-f-kind",
-          value: state.form.kind,
-          tip: "记账类型",
-          options: [
-            { id: "expense", label: "费用支出" },
-            { id: "dividend", label: "现金分红" },
-            { id: "income", label: "其他收入" },
-            { id: "payout", label: "人员结算" }
-          ]
-        }) +
-        U.input({ id: "bk-f-cat", cls: "dui-inp-sym", placeholder: "分类", value: state.form.category, tip: "费用或收入分类" }) +
-        U.select({ id: "bk-f-person", value: state.form.person_id, tip: "关联人员（与交易人互通）", options: entryPersonOpts }) +
-        U.input({ id: "bk-f-sym", cls: "dui-inp-sym", placeholder: "代码", value: state.form.symbol, tip: "关联标的（可选）" }) +
-        U.select({
-          id: "bk-f-ccy",
-          value: state.form.currency,
-          tip: "入账币种",
-          options: [
-            { id: "USD", label: "美元" },
-            { id: "HKD", label: "港元" }
-          ]
-        }) +
-        U.input({ id: "bk-f-amt", type: "number", step: "0.01", cls: "dui-inp-amt", placeholder: "金额", value: state.form.raw_amount, tip: "输入正数，系统按类型自动记正负" }) +
-        U.input({ id: "bk-f-note", cls: "dui-inp-note", placeholder: "备注", value: state.form.note }) +
-        U.button({ id: "bk-f-submit", label: "记一笔", primary: true });
+    var foot =
+      U.button({ label: "取消", attr: 'data-dui-close="1"' }) +
+      U.button({ label: state.submitting ? "保存中…" : "确认记账", primary: true, attr: 'data-bk-submit="1"' });
+
+    return U.modal({ title: "明细账 · 记一笔", bodyHtml: bodyHtml, footerHtml: foot });
+  }
+
+  function paint() {
+    var host = typeof document !== "undefined" && document.getElementById("bookkeeping-root");
+    var U = ui();
+    if (!host || !U) return;
+    var d = state.data || {};
+    var personOpts = [{ id: "all", label: "全部归属" }].concat(
+      allPeople().map(function (p) { return { id: p.id, label: p.name + (p.active === false ? " (已停用)" : "") }; })
+    );
+
+    var row1Acts = state.tab === "journal"
+      ? (U.button({ label: "+ 记一笔", primary: true, attr: 'data-bk-open-add="1"', tip: "录入运营费用、资金成本或已分配分润" }) +
+         U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间记账 CSV" }))
+      : U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间台账 CSV" });
+
+    var row1 =
+      U.segmented({
+        attr: "data-bk-tab",
+        value: state.tab,
+        items: [
+          { id: "gl", label: "总账", tip: "只读利润总账（点击科目查看对应明细）" },
+          { id: "journal", label: "明细账", tip: "手工补录、券商同步分红与借券费用逐笔流水" }
+        ]
+      }) +
+      U.dateQuick({
+        preset: state.preset,
+        presetAttr: "data-bk-preset",
+        startId: "bk-start",
+        endId: "bk-end",
+        start: state.start || d.start_date || "",
+        end: state.end || d.end_date || ""
+      }) +
+      U.select({
+        dataAttr: 'data-bk-person="1"',
+        value: state.person,
+        tip: "按归属汇总或过滤",
+        options: personOpts
+      }) +
+      '<div class="dui-spacer">' + row1Acts + "</div>";
+
+    var row2 = state.tab === "journal" ? (
+      U.select({
+        dataAttr: 'data-bk-kind="1"',
+        value: state.kind,
+        tip: "按科目筛选明细流水",
+        options: [
+          { id: "all", label: "全部科目" },
+          { id: "realized", label: "股票已实现盈亏" },
+          { id: "unrealized", label: "股票未实现盈亏" },
+          { id: "dividend", label: "股息分红" },
+          { id: "broker_cost", label: "资金与借券成本" },
+          { id: "expense", label: "订阅与运营费用" },
+          { id: "payout", label: "已分配分润" }
+        ]
+      }) +
+      U.input({ type: "text", dataAttr: 'data-bk-q="1"', placeholder: "代码或备注", value: state.query, tip: "按代码、科目或备注搜索" }) +
+      U.button({ label: "重置", attr: 'data-bk-reset="1"', tip: "重置过滤条件" })
+    ) : null;
+
+    var topHtml = U.topPanel(row2 ? [row1, row2] : [row1]);
+    var bodyHtml = "";
+    if (state.error) {
+      bodyHtml = U.errorBlock({ message: state.error, retryAttr: 'data-bk-retry="1"' });
+    } else if (state.loading && !state.data) {
+      bodyHtml = '<div class="dui-empty">加载中…</div>';
+    } else if (state.tab === "journal") {
+      bodyHtml = renderJournalBody(d, U);
     } else {
-      row2 =
-        U.input({ id: "bk-p-name", cls: "dui-inp-amt", placeholder: "姓名", value: state.newPerson.name, tip: "新增成员姓名" }) +
-        U.input({ id: "bk-p-role", cls: "dui-inp-note", placeholder: "角色", value: state.newPerson.role, tip: "成员角色标签" }) +
-        U.button({ id: "bk-p-add", label: "+ 添加人员", primary: true });
+      bodyHtml = renderGlBody(d, U);
     }
 
-    var tableHtml = "";
-    if (state.loading && !state.data) {
-      tableHtml = '<div class="dui-empty">加载中...</div>';
-    } else if (state.error) {
-      tableHtml = U.errorBlock({ message: state.error, retryAttr: 'data-bk-retry="1"' });
-    } else if (state.tab === "entries") {
-      var eRows = (d.entries || []).map(function (e) {
-        var amtCls = e.kind === "payout" ? "dui-muted" : U.pnlCls(e.amount_usd);
-        var amtTip = e.currency && e.currency !== "USD"
-          ? ("原币 " + U.fmtNum(e.raw_amount, false) + " · 汇率 " + e.fx_rate)
-          : "";
-        return {
-          cells: [
-            { html: U.esc(e.entry_date || "") },
-            { html: U.esc(e.kind_zh || "") },
-            { html: U.esc(e.category || "") },
-            { html: U.esc(e.person_name || "公共") },
-            { html: U.esc(e.symbol || "--") },
-            { html: '<span class="' + amtCls + '">' + U.fmtNum(e.amount_usd, true) + "</span>", tip: amtTip },
-            { html: U.esc(e.note || "") },
-            { html: '<button type="button" class="dui-link is-danger" data-bk-del="' + U.esc(String(e.id)) + '">删除</button>' }
-          ]
-        };
-      });
-      tableHtml = U.expandableTable({
-        columns: [
-          { label: "日期" },
-          { label: "类型" },
-          { label: "分类" },
-          { label: "人员" },
-          { label: "股票" },
-          { label: "金额", align: "right" },
-          { label: "备注" },
-          { label: "操作", align: "right" }
-        ],
-        rows: eRows,
-        emptyText: "暂无记账流水"
-      });
-    } else {
-      var pRows = (d.by_person || []).map(function (p) {
-        var editing = state.editPersonId && state.editPersonId === p.id;
-        var nameCell = editing
-          ? U.input({ id: "bk-edit-name", cls: "dui-inp-amt", placeholder: "姓名", value: state.editPersonName })
-          : '<span class="dui-sym-main">' + U.esc(p.name) + (p.active === false ? " (停用)" : "") + "</span>";
-        var roleCell = editing
-          ? U.input({ id: "bk-edit-role", cls: "dui-inp-amt", placeholder: "角色", value: state.editPersonRole })
-          : U.esc(p.role || "--");
-        var actHtml = "";
-        if (p.id) {
-          if (editing) {
-            actHtml = '<button type="button" class="dui-link" data-bk-psave="' + U.esc(p.id) + '">保存</button>' +
-              '<button type="button" class="dui-link" data-bk-pcancel="1">取消</button>';
-          } else {
-            actHtml = '<button type="button" class="dui-link" data-bk-pview="' + U.esc(p.id) + '">查账</button>' +
-              '<button type="button" class="dui-link" data-bk-pedit="' + U.esc(p.id) + '">改名</button>' +
-              '<button type="button" class="dui-link' + (p.active !== false ? " is-danger" : "") + '" data-bk-ptoggle="' + U.esc(p.id) + '">' +
-                (p.active !== false ? "停用" : "启用") +
-              "</button>";
-          }
-        }
-        return {
-          rowCls: p.active === false ? "is-dim" : "",
-          cells: [
-            { html: nameCell },
-            { html: roleCell },
-            { html: String(p.entry_count || 0) },
-            { html: '<span class="dui-down">' + U.fmtNum(p.expense_usd || 0, true) + "</span>" },
-            { html: '<span class="dui-up">' + U.fmtNum(p.dividend_income_usd || 0, true) + "</span>" },
-            { html: U.fmtNum(p.payout_usd || 0, false) },
-            { html: actHtml }
-          ]
-        };
-      });
-      tableHtml = U.expandableTable({
-        columns: [
-          { label: "姓名" },
-          { label: "角色" },
-          { label: "笔数", align: "right" },
-          { label: "费用支出", align: "right" },
-          { label: "分红收入", align: "right" },
-          { label: "结算发放", align: "right" },
-          { label: "操作", align: "right" }
-        ],
-        rows: pRows,
-        emptyText: "暂无人员"
-      });
-    }
-
-    host.innerHTML = U.topPanel([row1, row2]) + tableHtml;
+    host.innerHTML = topHtml + bodyHtml + renderAddModal(d, U);
+    bindOnce(host);
   }
 
   function load() {
     var seq = ++state.reqSeq;
     state.loading = true;
     state.error = "";
-    if (!state.data) render();
-    var q = buildQuery();
-    return apiJson("/api/bookkeeping/summary" + (q ? "?" + q : "")).then(function (res) {
+    paint();
+    return apiJson("/api/bookkeeping/summary?" + buildQuery()).then(function (res) {
       if (seq !== state.reqSeq) return;
       state.loading = false;
-      if (res && res.ok) {
-        state.data = res;
-        if (!state.start && res.start_date) state.start = res.start_date;
-        if (!state.end && res.end_date) state.end = res.end_date;
-      } else {
-        state.error = (res && (res.error || res.message)) || "记账数据加载失败";
-        toast(state.error, "error");
+      if (!res || res.ok === false) {
+        state.error = (res && res.error) || "加载记账数据失败";
+        paint();
+        return;
       }
-      render();
+      state.data = res;
+      if (!state.start && res.start_date) state.start = res.start_date;
+      if (!state.end && res.end_date) state.end = res.end_date;
+      paint();
     }).catch(function () {
       if (seq !== state.reqSeq) return;
       state.loading = false;
-      state.error = "网络异常，记账数据未刷新";
-      toast(state.error, "error");
-      render();
+      state.error = "网络异常，加载记账数据失败";
+      paint();
     });
   }
 
-  var qTimer = null;
-
-  function submitEntry() {
-    var amt = Number(state.form.raw_amount);
-    if (!isFinite(amt) || amt <= 0) {
-      toast("请输入大于 0 的金额", "error");
-      return;
-    }
-    var fx = state.form.currency === "HKD" ? 0.1282 : 1.0;
+  function submitAdd() {
+    if (state.submitting) return;
+    var f = state.form;
+    var kind = f.type_choice === "payout" ? "payout" : "expense";
+    var cat = f.type_choice === "broker_cost" ? "资金与借券成本" : (f.type_choice === "payout" ? "利润分配" : "订阅与运营费用");
+    if (!f.idempotency_key) f.idempotency_key = genIdemKey();
+    state.submitting = true;
+    paint();
     apiJson("/api/bookkeeping/entries", {
       method: "POST",
       json: {
-        entry_date: state.form.entry_date,
-        kind: state.form.kind,
-        category: state.form.category,
-        person_id: state.form.person_id,
-        symbol: state.form.symbol,
-        currency: state.form.currency,
-        fx_rate: fx,
-        raw_amount: amt,
-        note: state.form.note
+        entry_date: f.entry_date,
+        kind: kind,
+        category: cat,
+        person_id: f.person_id,
+        symbol: (f.symbol || "").trim().toUpperCase(),
+        currency: f.currency || "USD",
+        fx_rate: f.currency === "USD" ? 1 : Number(f.fx_rate || 1),
+        raw_amount: Number(f.raw_amount),
+        note: (f.note || "").trim(),
+        idempotency_key: f.idempotency_key
       }
-    }).then(function (res) {
-      if (res && res.ok) {
+    }).then(function (r) {
+      state.submitting = false;
+      if (r && r.ok) {
+        state.addModalOpen = false;
         state.form.raw_amount = "";
         state.form.note = "";
         state.form.symbol = "";
-        toast("已记账");
+        state.form.idempotency_key = "";
+        toast("已入账明细流水并汇总总账");
         load();
+        notifyOtherViews();
       } else {
-        toast((res && res.error) || "记账失败", "error");
+        toast((r && r.error) || "保存失败", "error");
+        paint();
       }
+    }).catch(function () {
+      state.submitting = false;
+      toast("保存失败", "error");
+      paint();
     });
   }
 
-  function submitPerson() {
-    var name = (state.newPerson.name || "").trim();
-    if (!name) { toast("请输入姓名", "error"); return; }
-    apiJson("/api/bookkeeping/people", {
-      method: "POST",
-      json: { name: name, role: (state.newPerson.role || "").trim() }
-    }).then(function (res) {
-      if (res && res.ok) {
-        state.newPerson.name = "";
-        state.newPerson.role = "";
-        toast("已添加人员");
-        load();
-        syncPeopleConsumers();
-      } else {
-        toast((res && res.error) || "添加失败", "error");
-      }
-    });
-  }
-
-  function bindHost() {
-    var host = typeof document !== "undefined" ? document.getElementById("bookkeeping-root") : null;
-    if (!host || state.bound) return;
+  function bindOnce(host) {
+    if (state.bound) return;
     state.bound = true;
 
     host.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!t || !t.closest) return;
-
+      if (t.hasAttribute && t.hasAttribute("data-dui-mask")) {
+        state.addModalOpen = false;
+        paint();
+        return;
+      }
+      if (t.closest("[data-dui-close]")) {
+        state.addModalOpen = false;
+        paint();
+        return;
+      }
       if (t.closest("[data-bk-retry]")) { load(); return; }
-
       var tabBtn = t.closest("[data-bk-tab]");
       if (tabBtn) {
-        state.tab = tabBtn.getAttribute("data-bk-tab") || "entries";
-        render();
-        return;
-      }
-
-      var pBtn = t.closest("[data-bk-preset]");
-      if (pBtn) {
-        var nextP = pBtn.getAttribute("data-bk-preset") || "month";
-        state.preset = nextP;
-        if (nextP === "custom" && state.data) {
-          state.start = state.start || state.data.start_date || "";
-          state.end = state.end || state.data.end_date || "";
-          render();
-          return;
-        }
+        var nextTab = tabBtn.getAttribute("data-bk-tab");
+        state.tab = nextTab === "entries" ? "journal" : (nextTab || "gl");
         load();
         return;
       }
-
-      if (t.closest("#bk-f-submit")) { submitEntry(); return; }
-      if (t.closest("#bk-p-add")) { submitPerson(); return; }
-
+      var preBtn = t.closest("[data-bk-preset]");
+      if (preBtn) {
+        var p = preBtn.getAttribute("data-bk-preset") || "month";
+        state.preset = p;
+        if (p === "custom") { paint(); return; }
+        load();
+        return;
+      }
+      var secBtn = t.closest("[data-bk-sec]");
+      if (secBtn) {
+        var sk = secBtn.getAttribute("data-bk-sec");
+        state.collapsed[sk] = !state.collapsed[sk];
+        paint();
+        return;
+      }
+      var drillBtn = t.closest("[data-bk-drill]");
+      if (drillBtn) {
+        state.kind = drillBtn.getAttribute("data-bk-drill") || "all";
+        state.tab = "journal";
+        load();
+        return;
+      }
+      if (t.closest("[data-bk-open-add]")) {
+        state.addModalOpen = true;
+        state.form.idempotency_key = genIdemKey();
+        paint();
+        return;
+      }
+      if (t.closest("[data-bk-submit]")) { submitAdd(); return; }
+      if (t.closest("[data-bk-reset]")) {
+        state.kind = "all";
+        state.query = "";
+        state.selectedKeys = {};
+        load();
+        return;
+      }
       var delBtn = t.closest("[data-bk-del]");
       if (delBtn) {
-        var eid = delBtn.getAttribute("data-bk-del");
-        apiJson("/api/bookkeeping/entries/" + encodeURIComponent(eid), { method: "DELETE" }).then(function (res) {
-          if (res && res.ok) { toast("已删除"); load(); }
-          else toast((res && res.error) || "删除失败", "error");
-        });
-        return;
-      }
-
-      var viewBtn = t.closest("[data-bk-pview]");
-      if (viewBtn) {
-        state.person = viewBtn.getAttribute("data-bk-pview") || "all";
-        state.tab = "entries";
-        load();
-        return;
-      }
-
-      var editBtn = t.closest("[data-bk-pedit]");
-      if (editBtn) {
-        var pid = editBtn.getAttribute("data-bk-pedit");
-        var found = allPeople().filter(function (x) { return x.id === pid; })[0];
-        if (!found) return;
-        state.editPersonId = pid;
-        state.editPersonName = found.name || "";
-        state.editPersonRole = found.role || "";
-        render();
-        return;
-      }
-
-      if (t.closest("[data-bk-pcancel]")) {
-        state.editPersonId = "";
-        render();
-        return;
-      }
-
-      var saveBtn = t.closest("[data-bk-psave]");
-      if (saveBtn) {
-        var spid = saveBtn.getAttribute("data-bk-psave");
-        apiJson("/api/bookkeeping/people/" + encodeURIComponent(spid), {
-          method: "PUT",
-          json: { name: state.editPersonName, role: state.editPersonRole }
-        }).then(function (res) {
-          if (res && res.ok) {
-            state.editPersonId = "";
-            toast("已更新人员");
+        var did = delBtn.getAttribute("data-bk-del");
+        apiJson("/api/bookkeeping/entries/" + encodeURIComponent(did), { method: "DELETE" }).then(function (r) {
+          if (r && r.ok) {
+            toast("已删除记账分录");
             load();
-            syncPeopleConsumers();
+            notifyOtherViews();
           } else {
-            toast((res && res.error) || "更新失败", "error");
+            toast((r && r.error) || "删除失败", "error");
           }
         });
         return;
       }
-
-      var togBtn = t.closest("[data-bk-ptoggle]");
-      if (togBtn) {
-        var tpid = togBtn.getAttribute("data-bk-ptoggle");
-        var target = allPeople().filter(function (x) { return x.id === tpid; })[0];
-        if (!target) return;
-        apiJson("/api/bookkeeping/people/" + encodeURIComponent(tpid), {
-          method: "PUT",
-          json: { active: target.active === false }
-        }).then(function (res) {
-          if (res && res.ok) {
-            toast(target.active === false ? "已启用" : "已停用");
+      if (t.closest("[data-bk-batch-clear]")) {
+        state.selectedKeys = {};
+        paint();
+        return;
+      }
+      if (t.closest("[data-bk-batch-apply]")) {
+        var rows = (state.data && (state.data.journal || [])) || [];
+        var tgts = [];
+        rows.forEach(function (r) {
+          if (state.selectedKeys[r.row_id] && r.can_change_owner) {
+            tgts.push({ kind: r.target_kind, id: r.target_id });
+          }
+        });
+        if (!tgts.length || !state.batchOwnerId) return;
+        apiJson("/api/bookkeeping/entries/batch-owner", {
+          method: "POST",
+          json: { targets: tgts, owner_id: state.batchOwnerId }
+        }).then(function (r) {
+          if (r && r.ok) {
+            state.selectedKeys = {};
+            toast("已批量更新 " + r.updated_count + " 条归属");
             load();
-            syncPeopleConsumers();
+            notifyOtherViews();
           } else {
-            toast((res && res.error) || "操作失败", "error");
+            toast((r && r.error) || "批量改属失败", "error");
           }
         });
       }
@@ -486,45 +500,56 @@
 
     host.addEventListener("change", function (ev) {
       var t = ev.target;
-      if (!t) return;
-      if (t.id === "bk-start") { state.start = t.value; state.preset = "custom"; load(); return; }
-      if (t.id === "bk-end") { state.end = t.value; state.preset = "custom"; load(); return; }
-      if (t.id === "bk-person-filter") { state.person = t.value || "all"; load(); return; }
-      if (t.id === "bk-f-date") { state.form.entry_date = t.value; return; }
-      if (t.id === "bk-f-kind") { state.form.kind = t.value; return; }
-      if (t.id === "bk-f-person") { state.form.person_id = t.value; return; }
-      if (t.id === "bk-f-ccy") { state.form.currency = t.value; return; }
+      if (!t || !t.getAttribute) return;
+      if (t.id === "bk-start") { state.preset = "custom"; state.start = t.value; load(); return; }
+      if (t.id === "bk-end") { state.preset = "custom"; state.end = t.value; load(); return; }
+      if (t.hasAttribute("data-bk-person")) { state.person = t.value || "all"; load(); return; }
+      if (t.hasAttribute("data-bk-kind")) { state.kind = t.value || "all"; load(); return; }
+      if (t.hasAttribute("data-bk-batch-sel")) { state.batchOwnerId = t.value; return; }
+      if (t.hasAttribute("data-bk-chk-all")) {
+        var on = !!t.checked;
+        var rows = (state.data && (state.data.journal || [])) || [];
+        rows.forEach(function (r) {
+          if (r.can_change_owner) {
+            if (on) state.selectedKeys[r.row_id] = true;
+            else delete state.selectedKeys[r.row_id];
+          }
+        });
+        paint();
+        return;
+      }
+      if (t.hasAttribute("data-bk-chk")) {
+        var rk = t.getAttribute("data-bk-chk");
+        if (t.checked) state.selectedKeys[rk] = true;
+        else delete state.selectedKeys[rk];
+        paint();
+        return;
+      }
+      if (t.hasAttribute("data-bk-f")) {
+        var fk = t.getAttribute("data-bk-f");
+        state.form[fk] = t.value;
+        if (fk === "currency") paint();
+      }
     });
 
     host.addEventListener("input", function (ev) {
       var t = ev.target;
-      if (!t) return;
-      if (t.id === "bk-q") {
+      if (!t || !t.getAttribute) return;
+      if (t.hasAttribute("data-bk-q")) {
         state.query = (t.value || "").trim();
-        clearTimeout(qTimer);
-        qTimer = setTimeout(load, 220);
+        load();
         return;
       }
-      if (t.id === "bk-f-cat") { state.form.category = t.value; return; }
-      if (t.id === "bk-f-sym") { state.form.symbol = (t.value || "").toUpperCase(); return; }
-      if (t.id === "bk-f-amt") { state.form.raw_amount = t.value; return; }
-      if (t.id === "bk-f-note") { state.form.note = t.value; return; }
-      if (t.id === "bk-p-name") { state.newPerson.name = t.value; return; }
-      if (t.id === "bk-p-role") { state.newPerson.role = t.value; return; }
-      if (t.id === "bk-edit-name") { state.editPersonName = t.value; return; }
-      if (t.id === "bk-edit-role") { state.editPersonRole = t.value; return; }
+      if (t.hasAttribute("data-bk-f")) {
+        state.form[t.getAttribute("data-bk-f")] = t.value;
+      }
     });
   }
 
-  function open() {
-    bindHost();
-    return load();
-  }
-
   root.BookkeepingPage = {
-    open: open,
+    open: function () { return load(); },
     refresh: load,
-    render: render,
+    render: paint,
     _state: state
   };
 })(typeof window !== "undefined" ? window : globalThis);

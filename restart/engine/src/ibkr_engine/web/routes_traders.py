@@ -1,12 +1,14 @@
-"""双人子账本（我 / 合作）报告、归属切换、分账配置与利润结算台账路由模块（严格只读计算与本地记账）。"""
+"""多归属分账报告（我 / 合作 / 成员）、归属切换、分账配置与分润台账路由模块（ADR-0024 v11）。"""
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from ibkr_engine.bookkeeping import fetch_live_positions_safe, list_people
 from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
 
 
@@ -18,6 +20,18 @@ def register_trader_routes(
     company_name_map: Callable[[], dict[str, str]],
     execs_and_cache_key: Callable[[], tuple[Any, list[dict[str, Any]], tuple | None]],
 ) -> None:
+    def _audit(request: Request, action: str, detail: str) -> None:
+        audit_fn = getattr(engine.store, "audit", None)
+        rec_fn = getattr(engine.store, "record_panel_audit", None)
+        host = request.client.host if getattr(request, "client", None) else ""
+        try:
+            if callable(audit_fn):
+                audit_fn("panel", action, detail=detail, ip=host)
+            elif callable(rec_fn):
+                rec_fn(actor="panel", ip=host, action=action, detail=detail)
+        except Exception:
+            logging.getLogger("ibkr_engine").warning("记录分账报告审计失败: %s", action, exc_info=True)
+
     def _build_subbook(start: str = "", end: str = "", symbol: str = "", trader: str = "") -> dict[str, Any]:
         from ibkr_engine.trader_reports import build_subbook_report
 
@@ -29,7 +43,6 @@ def register_trader_routes(
         acct_rpnl = None
         nlv = None
         daily_pnl = None
-        positions = []
         if hasattr(engine, "broker") and engine.broker.is_connected():
             try:
                 pnl_obj = engine.broker.pnl()
@@ -38,17 +51,13 @@ def register_trader_routes(
                 daily_pnl = getattr(pnl_obj, "daily_pnl", None)
             except Exception:
                 pass
-            try:
-                positions = list(engine.broker.positions() or ())
-            except Exception:
-                positions = []
         elif callable(getattr(engine, "snapshot", None)):
             snap = engine.snapshot() or {}
             sp = snap.get("pnl") or {}
             acct_rpnl = sp.get("realized")
             nlv = sp.get("net_liquidation")
             daily_pnl = sp.get("daily")
-            positions = list(snap.get("positions") or ())
+        positions, val_ok, val_err = fetch_live_positions_safe(engine)
 
         cov_from = engine.store.get_meta("flex.coverage_from") or ""
         cov_to = engine.store.get_meta("flex.coverage_to") or ""
@@ -56,11 +65,16 @@ def register_trader_routes(
         res = build_subbook_report(
             raw_executions=raw_execs,
             manual_pairings=manual,
-            assignments=engine.store.list_exec_trader_assignments(),
+            assignments=engine.store.list_ledger_owner_assignments(),
             trader_config=engine.store.get_trader_config(),
             settlements=engine.store.list_trader_settlements(),
             borrow_fees=engine.store.list_flex_borrow_fees(),
             interest_summary=engine.store.get_interest_summary(),
+            interest_vouchers=engine.store.list_flex_interest_vouchers(),
+            flex_dividends=engine.store.list_flex_dividends(),
+            people=list_people(engine.store, include_inactive=True),
+            default_history=engine.store.get_owner_default_history(),
+            default_owner=engine.store.get_default_trade_person(),
             live_positions=positions,
             nav_rows=navs,
             flow_rows=flows,
@@ -76,6 +90,8 @@ def register_trader_routes(
             daily_pnl_usd=daily_pnl,
             cache_key=cache_key,
         )
+        res["valuation_available"] = val_ok
+        res["valuation_error"] = val_err
         res["flex_meta"]["last_ok_at"] = engine.store.get_meta("flex.last_ok_at") or ""
         res["flex_meta"]["nav_count"] = int(engine.store.get_meta("flex.nav_count") or len(navs) or 0)
         qid_fn = getattr(engine, "_flex_query_id", None)
@@ -121,7 +137,7 @@ def register_trader_routes(
 
     @app.put("/api/reports/traders/config")
     async def api_traders_config_put(request: Request):
-        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
         if sec is not None:
             return sec
         body = await read_json_dict(request)
@@ -139,24 +155,28 @@ def register_trader_routes(
                     raise ValueError("成交确认 Flex Query ID 需为 4–12 位数字")
                 engine.store.set_meta("flex.trade_confirm_query_id", tcqid)
             updated = engine.store.save_trader_config(body)
+            _audit(request, "traders.config_put", "updated trader config")
             return {"ok": True, "config": updated}
         except ValueError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.post("/api/reports/traders/assign")
     async def api_traders_assign(request: Request):
-        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
         if sec is not None:
             return sec
         body = await read_json_dict(request)
         exec_ids = [str(x).strip() for x in (body.get("exec_ids") or []) if str(x).strip()]
+        raw_targets = body.get("targets") or []
         trader_id = str(body.get("trader_id") or "").strip()
         symbol_default = body.get("symbol_default")
         position_symbol = str(body.get("position_symbol") or "").strip().upper()
         try:
             changed = 0
-            if exec_ids:
-                changed = engine.store.assign_exec_traders(exec_ids, trader_id)
+            if raw_targets:
+                changed += engine.store.assign_ledger_owners(raw_targets, trader_id)
+            elif exec_ids:
+                changed += engine.store.assign_exec_traders(exec_ids, trader_id)
             cfg = None
             if isinstance(symbol_default, dict) and symbol_default.get("symbol"):
                 cfg = engine.store.save_trader_config({"symbol_default": symbol_default})
@@ -164,13 +184,14 @@ def register_trader_routes(
                 cfg = engine.store.save_trader_config(
                     {"position_override": {"symbol": position_symbol, "trader_id": trader_id}}
                 )
+            _audit(request, "traders.assign", f"changed={changed} trader={trader_id}")
             return {"ok": True, "changed": changed, "config": cfg or engine.store.get_trader_config()}
         except ValueError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.post("/api/reports/traders/settlements")
     async def api_traders_settlement_add(request: Request):
-        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
         if sec is not None:
             return sec
         body = await read_json_dict(request)
@@ -181,16 +202,19 @@ def register_trader_routes(
                 amount_usd=float(body.get("amount_usd") or 0.0),
                 note=str(body.get("note") or ""),
             )
+            _audit(request, "traders.settlement_add", f"id={rec.get('id')} amt={rec.get('amount_usd')}")
             return {"ok": True, "settlement": rec, "settlements": engine.store.list_trader_settlements()}
         except (ValueError, TypeError) as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.delete("/api/reports/traders/settlements/{settlement_id}")
-    def api_traders_settlement_delete(settlement_id: int, request: Request):
-        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+    def api_traders_settlement_delete(settlement_id: str, request: Request):
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=False)
         if sec is not None:
             return sec
         ok = engine.store.delete_trader_settlement(settlement_id)
+        if ok:
+            _audit(request, "traders.settlement_delete", f"id={settlement_id}")
         return JSONResponse(
             {"ok": ok, "settlements": engine.store.list_trader_settlements()},
             status_code=200 if ok else 404,

@@ -232,6 +232,23 @@
     return '<div class="dui-error" role="alert"><span>' + esc(o.message || "加载失败") + "</span>" + btn + "</div>";
   }
 
+  function modal(opts) {
+    var o = opts || {};
+    var maskAttr = o.maskAttr || 'data-dui-mask="1"';
+    var closeAttr = o.closeAttr || 'data-dui-close="1"';
+    var footHtml = o.footerHtml ? ('<div class="dui-modal-foot">' + o.footerHtml + "</div>") : "";
+    return '<div class="dui-modal-mask" ' + maskAttr + ">" +
+      '<div class="dui-modal-card' + (o.wide ? " is-wide" : "") + '" role="dialog" aria-modal="true">' +
+        '<div class="dui-modal-head">' +
+          '<strong class="dui-modal-title">' + esc(o.title || "") + "</strong>" +
+          '<button type="button" class="dui-chip-x" ' + closeAttr + ' aria-label="关闭">×</button>' +
+        "</div>" +
+        '<div class="dui-modal-body">' + (o.bodyHtml || "") + "</div>" +
+        footHtml +
+      "</div>" +
+    "</div>";
+  }
+
   root.DeskUI = {
     esc: esc,
     fmtNum: fmtNum,
@@ -249,6 +266,7 @@
     button: button,
     expandableTable: expandableTable,
     barList: barList,
-    errorBlock: errorBlock
+    errorBlock: errorBlock,
+    modal: modal
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -339,7 +339,12 @@
       var fly = $(fid);
       if (!fly) return;
       fly.addEventListener("click", function (event) {
-        if (event.target.closest("a")) closeFlyouts(false);
+        var link = event.target.closest("a");
+        if (link) {
+          var fb = link.getAttribute("data-focus-box") || "";
+          if (fb) window.__deskFocusBox = fb;
+          closeFlyouts(false);
+        }
       });
     });
     document.addEventListener("mousedown", function (event) {
@@ -464,6 +469,31 @@
     }
     var id = ctx.hashPage();
     var sym = ctx.stockSymbol();
+    if (!sym && id === "trades") {
+      var rawHash = (typeof location !== "undefined" && location.hash) || "";
+      var qPart = rawHash.indexOf("?") >= 0 ? rawHash.slice(rawHash.indexOf("?") + 1) : "";
+      var cleanQ = qPart.split("&").filter(function (kv) { return kv && kv.indexOf("tab=") !== 0; }).join("&");
+      var nextHash = "#returns?tab=fills" + (cleanQ ? "&" + cleanQ : "");
+      if (typeof history !== "undefined" && history.replaceState) {
+        history.replaceState(null, "", nextHash);
+      } else if (typeof location !== "undefined") {
+        location.replace(nextHash);
+        return;
+      }
+      if (window.LedgerPage && LedgerPage.openWithFilter) {
+        LedgerPage.openWithFilter({ fromQuery: cleanQ, skipHashWrite: true });
+      }
+      id = "returns";
+    } else if (!sym && id === "settings") {
+      window.__deskFocusBox = "owner-settings-box";
+      if (typeof history !== "undefined" && history.replaceState) {
+        history.replaceState(null, "", "#status");
+      } else if (typeof location !== "undefined") {
+        location.replace("#status");
+        return;
+      }
+      id = "status";
+    }
     if (!sym && id && ctx.setOriginHash) ctx.setOriginHash(id);
     var list = ctx.isListHash(id) && !sym;
     var screener = id === "screener";

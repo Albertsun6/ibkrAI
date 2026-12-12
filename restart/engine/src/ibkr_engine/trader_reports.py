@@ -1,16 +1,14 @@
-"""双人分账报告核心引擎（我 / 合作）：整户真账先核算、切归属不改总账、借券费按卖空分配、融资利息单列。
+"""多归属分账报告核心引擎（ADR-0024 v11）：整户 FIFO 先核算、多归属动态分账、借券/分红/利息同源对齐。
 
 核心铁律：
 1. 交易日统一按美东交易日（trade_date）：优先取 Flex 官方 tradeDate；实时成交按 America/New_York 推算
    （周末顺延至周一，美东 20:00 及之后夜盘顺延至下一美股工作日）。
 2. 全美金（USD）统一折算：非 USD 成交按 Flex fxRateToBase 折算为 USD（HKD 缺省兜底 0.1282）。
 3. 切归属绝不改变总账（恒等式保证）：
-   - 先在整户层统一完成买卖配对，并严格以 IBKR 券商已实现盈亏（realized_pnl × fx_rate）为准锚定每笔平仓净盈亏；
-   - 仅当单笔成交属于真实平仓（券商回报非零 realized_pnl，或无券商回报时的明确平仓）才计入已实现；
-     带有 realized_pnl == 0 的普通买入开仓绝不因缺历史买单而被错算为「平空」。
-   - 操盘人归属（合作 / 我）只决定该笔真实盈亏归谁，因此「合作 + 我」永远 100% 恒等于账户合计。
-4. 同日同标的同操盘人的平仓成交自动合并为一行，展示加权买均价 → 卖均价、数量、佣金、净盈亏与一键切换归属。
-5. 借券费（HardToBorrow）按 value_date 当日卖空持仓归属；融资利息（InterestAccruals）单独列示。
+   - 先在整户层按 (account_key, contract_key) 统一完成全局跨日 FIFO 配对；
+   - 仅当单笔成交属于真实平仓（cqty_pair > EPS 或 券商回报非零 realized_pnl）才计入已实现，含 0 盈亏真实平仓；
+   - 反手成交按 close_qty / open_qty 拆分平仓腿 (close_leg) 与开仓腿 (exec)，按数量等比切分佣金与归属。
+   - 归属人（含已停用但有历史成员）决定盈亏归属，sum(owners) 永远 100% 恒等于账户合计。
 """
 
 from __future__ import annotations
@@ -26,6 +24,7 @@ from zoneinfo import ZoneInfo
 from ibkr_engine.atomic_json import safe_csv_cell
 from ibkr_engine.lot_pairing import EPS, _simulate_contract, contract_key_for_fill
 from ibkr_engine.pnl_reports import _normalize_all_fills
+from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
 ET = ZoneInfo("America/New_York")
 HKT = ZoneInfo("Asia/Hong_Kong")
@@ -101,12 +100,147 @@ def _default_trader_cfg(cfg: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
-def _trader_name_map(cfg: dict[str, Any]) -> dict[str, str]:
-    names = {"partner": "合作", "me": "我"}
+def _build_owner_catalog(
+    people: list[dict[str, Any]] | None,
+    cfg: dict[str, Any],
+    default_owner_id: str | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, str], str]:
+    """构建完整归属名录（含停用历史归属），确保 sum(owners) 恒等于合计。"""
+    catalog: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    names: dict[str, str] = {"partner": "合作", "me": "我"}
     for item in cfg.get("traders") or []:
-        if isinstance(item, dict) and item.get("id") in names and str(item.get("name") or "").strip():
-            names[item["id"]] = str(item["name"]).strip()
-    return names
+        if isinstance(item, dict) and str(item.get("id") or "") and str(item.get("name") or "").strip():
+            names[str(item["id"])] = str(item["name"]).strip()
+
+    if people:
+        for p in people:
+            pid = str(p.get("id") or "").strip()
+            if not pid or pid in seen:
+                continue
+            seen.add(pid)
+            nm = str(p.get("name") or "").strip() or names.get(pid, pid)
+            names[pid] = nm
+            catalog.append(
+                {
+                    "id": pid,
+                    "name": nm,
+                    "role": str(p.get("role") or ""),
+                    "active": bool(p.get("active", True)),
+                    "is_default": bool(p.get("is_default", False)),
+                    "builtin": bool(p.get("builtin", pid in {"me", "partner"})),
+                }
+            )
+    else:
+        for item in cfg.get("traders") or []:
+            if not isinstance(item, dict):
+                continue
+            pid = str(item.get("id") or "").strip()
+            if not pid or pid in seen:
+                continue
+            seen.add(pid)
+            nm = str(item.get("name") or "").strip() or pid
+            names[pid] = nm
+            catalog.append(
+                {
+                    "id": pid,
+                    "name": nm,
+                    "role": "",
+                    "active": True,
+                    "is_default": pid == cfg.get("default_trader", "partner"),
+                    "builtin": pid in {"me", "partner"},
+                }
+            )
+
+    def_id = str(default_owner_id or "").strip()
+    if not def_id or def_id not in seen:
+        def_cands = [o["id"] for o in catalog if o["is_default"] and o["active"]]
+        if def_cands:
+            def_id = def_cands[0]
+        else:
+            cfg_def = str(cfg.get("default_trader") or "partner")
+            def_id = cfg_def if cfg_def in seen else (catalog[0]["id"] if catalog else "partner")
+
+    return catalog, names, def_id
+
+
+def _lookup_assignment(assignments: dict[Any, str], exec_id: str, leg_kind: str = "exec") -> str | None:
+    if not assignments:
+        return None
+    if leg_kind == "close_leg":
+        val = assignments.get(("close_leg", exec_id))
+        if val and _VALID_PERSON_ID_RE.match(str(val)):
+            return str(val)
+    val = assignments.get(("exec", exec_id))
+    if val and _VALID_PERSON_ID_RE.match(str(val)):
+        return str(val)
+    val = assignments.get(exec_id)
+    if val and _VALID_PERSON_ID_RE.match(str(val)):
+        return str(val)
+    return None
+
+
+def _resolve_from_default_history(
+    *,
+    symbol: str,
+    trade_date: str,
+    utc_ts: str,
+    cfg: dict[str, Any],
+    default_history: list[dict[str, Any]] | None,
+    default_owner: str,
+) -> str:
+    coop_start = str(cfg.get("coop_start_date") or "2026-11-27")
+    pre_trader = str(cfg.get("pre_start_trader") or "me")
+    if not _VALID_PERSON_ID_RE.match(pre_trader):
+        pre_trader = "me"
+    sym_u = str(symbol or "").upper()
+    ts_utc = ""
+    if utc_ts:
+        try:
+            ts_utc = normalize_utc_iso(utc_ts)
+        except Exception:
+            ts_utc = ""
+    if not ts_utc and trade_date:
+        try:
+            ts_utc = normalize_utc_iso(trade_date)
+        except Exception:
+            ts_utc = ""
+
+    if default_history:
+        # 1) 标的专属规则（按生效时间戳取最近一条，空白表示清除覆盖）
+        sym_rule_owner: str | None = None
+        for h in default_history:
+            rk = str(h.get("rule_kind") or h.get("scope") or "")
+            rsym = str(h.get("rule_key") or h.get("symbol") or "").upper()
+            eff = str(h.get("effective_from_ts") or "")
+            if rk == "symbol_default" and rsym == sym_u and (not ts_utc or eff <= ts_utc):
+                sym_rule_owner = str(h.get("owner_id") or "").strip()
+        if sym_rule_owner and _VALID_PERSON_ID_RE.match(sym_rule_owner):
+            return sym_rule_owner
+
+        if sym_u in SELF_DEFAULT_SYMBOLS and not (sym_rule_owner == ""):
+            return "me"
+
+        # 2) 按成交/记账时刻有效默认归属（不随未来改默认而回溯篡改历史！）
+        hist_default: str | None = None
+        for h in default_history:
+            rk = str(h.get("rule_kind") or h.get("scope") or "")
+            eff = str(h.get("effective_from_ts") or "")
+            oid = str(h.get("owner_id") or "").strip()
+            if rk == "default" and _VALID_PERSON_ID_RE.match(oid) and (not ts_utc or eff <= ts_utc):
+                hist_default = oid
+        if hist_default:
+            return hist_default
+
+    if trade_date and coop_start and trade_date < coop_start:
+        return pre_trader
+    sym_def = (cfg.get("symbol_defaults") or {}).get(sym_u)
+    if sym_def and _VALID_PERSON_ID_RE.match(str(sym_def)):
+        return str(sym_def)
+    if sym_u in SELF_DEFAULT_SYMBOLS:
+        return "me"
+    def_trader = str(cfg.get("default_trader") or default_owner or "partner")
+    return def_trader if _VALID_PERSON_ID_RE.match(def_trader) else "partner"
 
 
 def resolve_trader_id(
@@ -114,34 +248,38 @@ def resolve_trader_id(
     exec_id: str,
     symbol: str,
     trade_date: str,
-    assignments: dict[str, str],
+    assignments: dict[Any, str],
     cfg: dict[str, Any],
+    utc_ts: str = "",
+    leg_kind: str = "exec",
+    default_history: list[dict[str, Any]] | None = None,
+    default_owner: str = "partner",
 ) -> tuple[str, bool]:
-    explicit = assignments.get(exec_id)
-    if explicit in {"partner", "me"}:
+    explicit = _lookup_assignment(assignments, exec_id, leg_kind=leg_kind)
+    if explicit:
         return explicit, True
-    coop_start = str(cfg.get("coop_start_date") or "2026-11-27")
-    pre_trader = cfg.get("pre_start_trader") if cfg.get("pre_start_trader") in {"partner", "me"} else "me"
-    if trade_date and coop_start and trade_date < coop_start:
-        return pre_trader, False
-    sym_u = str(symbol or "").upper()
-    sym_def = (cfg.get("symbol_defaults") or {}).get(sym_u)
-    if sym_def in {"partner", "me"}:
-        return sym_def, False
-    if sym_u in SELF_DEFAULT_SYMBOLS:
-        return "me", False
-    def_trader = cfg.get("default_trader") if cfg.get("default_trader") in {"partner", "me"} else "partner"
-    return def_trader, False
+    resolved = _resolve_from_default_history(
+        symbol=symbol,
+        trade_date=trade_date,
+        utc_ts=utc_ts,
+        cfg=cfg,
+        default_history=default_history,
+        default_owner=default_owner,
+    )
+    return resolved, False
 
 
 def _enrich_fills_with_traders(
     fills: list[dict[str, Any]],
     raw_by_id: dict[str, dict[str, Any]],
-    assignments: dict[str, str],
+    assignments: dict[Any, str],
     cfg: dict[str, Any],
     names: dict[str, str],
+    *,
+    default_history: list[dict[str, Any]] | None = None,
+    default_owner: str = "partner",
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
-    """为标准化成交补齐美东交易日、汇率折算、归属人及来源状态。"""
+    """为标准化成交补齐美东交易日、汇率折算、默认/显式归属与对账状态。"""
     enriched: list[dict[str, Any]] = []
     by_exec_id: dict[str, dict[str, Any]] = {}
     for f in fills:
@@ -165,19 +303,39 @@ def _enrich_fills_with_traders(
             trade_date=ef["trade_date"],
             assignments=assignments,
             cfg=cfg,
+            utc_ts=str(ef.get("utc_ts") or ""),
+            leg_kind="exec",
+            default_history=default_history,
+            default_owner=default_owner,
         )
         ef["trader_id"] = tid
         ef["trader_name"] = names.get(tid, tid)
         ef["is_manual_trader"] = is_man
+        close_tid, close_is_man = resolve_trader_id(
+            exec_id=ef["exec_id"],
+            symbol=ef["symbol"],
+            trade_date=ef["trade_date"],
+            assignments=assignments,
+            cfg=cfg,
+            utc_ts=str(ef.get("utc_ts") or ""),
+            leg_kind="close_leg",
+            default_history=default_history,
+            default_owner=default_owner,
+        )
+        ef["close_trader_id"] = close_tid
+        ef["close_trader_name"] = names.get(close_tid, close_tid)
+        ef["is_manual_close_trader"] = close_is_man
         ef["contract_key"] = contract_key_for_fill(ef)
+
         has_flex_td = bool(str(raw.get("trade_date") or "").strip())
         is_flex_only = str(raw.get("order_ref") or "").strip().lower() == "flex"
         if is_flex_only:
-            ef["reconciled"], ef["source_kind"], ef["source_zh"] = True, "flex_backfill", "Flex补齐"
+            ef["reconciled"], ef["source_kind"], ef["source_zh"], ef["reconcile_zh"] = True, "flex_backfill", "Flex补齐", "补齐"
         elif has_flex_td:
-            ef["reconciled"], ef["source_kind"], ef["source_zh"] = True, "verified", "已对账"
+            ef["reconciled"], ef["source_kind"], ef["source_zh"], ef["reconcile_zh"] = True, "verified", "已对账", "已对账"
         else:
-            ef["reconciled"], ef["source_kind"], ef["source_zh"] = False, "live_pending", "实时·待核"
+            ef["reconciled"], ef["source_kind"], ef["source_zh"], ef["reconcile_zh"] = False, "live_pending", "实时·待核", "待结单"
+
         time_hkt = ""
         if ef.get("utc_ts"):
             try:
@@ -193,50 +351,77 @@ def _enrich_fills_with_traders(
     return enriched, by_exec_id
 
 
+def _fill_leg_status(ef: dict[str, Any], pairing_map: dict[str, dict[str, Any]]) -> tuple[str, str]:
+    pinfo = pairing_map.get(ef["exec_id"]) or {}
+    cqty = float(pinfo.get("close_qty") or 0.0)
+    oqty = float(pinfo.get("open_qty") or 0.0)
+    rem = float(pinfo.get("remaining_open_qty") or 0.0)
+    consumed_open = max(0.0, oqty - rem) if oqty > EPS else 0.0
+    rpnl = ef.get("broker_rpnl_usd")
+    has_closed = (cqty > EPS) or (consumed_open > EPS) or (rpnl is not None and abs(float(rpnl)) > 1e-9)
+    has_open_rem = rem > EPS
+    if has_closed and has_open_rem:
+        return "partial", "已平仓 · 持仓中"
+    if has_closed:
+        return "closed", "已平仓"
+    if has_open_rem or oqty > EPS:
+        return "open", "持仓中"
+    return "none", "—"
+
+
 def _build_close_round_trips(
     enriched: list[dict[str, Any]],
     by_exec_id: dict[str, dict[str, Any]],
     pairing_map: dict[str, dict[str, Any]],
     names: dict[str, str],
+    merged_fills_by_exec: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """甄别真实平仓成交并按 (trade_date, symbol, sec_type, direction, trader_id) 合并交易行。"""
+    """甄别真实平仓（含反手平仓腿与 0 盈亏平仓）并合并展示。"""
     close_fill_records: list[dict[str, Any]] = []
     for ef in enriched:
         pinfo = pairing_map.get(ef["exec_id"]) or {}
         rpnl = ef["broker_rpnl_usd"]
         has_nonzero_broker = rpnl is not None and abs(rpnl) > 1e-9
         cqty_pair = float(pinfo.get("close_qty") or 0.0)
-        if rpnl is not None and not has_nonzero_broker:
-            continue
-        if not has_nonzero_broker and cqty_pair <= EPS:
-            continue
-        qty = float(ef["qty"] or 0.0)
-        if qty <= EPS:
+        oqty_pair = float(pinfo.get("open_qty") or 0.0)
+        unmatched_close = float(pinfo.get("unmatched_close_qty") or 0.0)
+        if cqty_pair <= EPS and not has_nonzero_broker:
             continue
 
+        raw_qty = float(ef["qty"] or 0.0)
+        if raw_qty <= EPS:
+            continue
+
+        is_reversing = cqty_pair > EPS and oqty_pair > EPS
+        leg_qty = cqty_pair if is_reversing else raw_qty
+        leg_ratio = min(1.0, max(0.0, leg_qty / raw_qty)) if raw_qty > EPS else 1.0
         direction = "long" if ef["side"] == "SLD" else "short"
         mult = float(ef.get("multiplier") or 1.0)
         fx = ef["fx_rate"] or 1.0
-        close_comm = float(ef["comm_usd"])
+        close_comm = float(ef["comm_usd"]) * leg_ratio
+
         open_comm_alloc = 0.0
         matched_qty = 0.0
         open_px_weighted = 0.0
         spread_usd_sum = 0.0
+        open_eids: list[str] = []
         for pair in pinfo.get("close_pairings") or ():
             pq = float(pair.get("qty") or 0.0)
             if pq <= EPS:
                 continue
-            of = by_exec_id.get(str(pair["open_exec_id"]))
+            oid = str(pair["open_exec_id"])
+            open_eids.append(oid)
+            of = by_exec_id.get(oid)
             matched_qty += pq
             open_px_weighted += pq * float(pair["open_price"])
             spread_usd_sum += float(pair.get("spread_pnl") or 0.0) * fx
             if of is not None and float(of["qty"]) > EPS:
                 open_comm_alloc += float(of["comm_usd"]) * (pq / float(of["qty"]))
 
-        if has_nonzero_broker:
+        if rpnl is not None and (has_nonzero_broker or cqty_pair > EPS):
             net_pnl_usd = float(rpnl)
-            if max(0.0, qty - matched_qty) > EPS:
-                denom = qty * mult * fx
+            if max(0.0, leg_qty - matched_qty) > EPS and has_nonzero_broker:
+                denom = leg_qty * mult * fx
                 if denom > EPS:
                     implied_all = (
                         float(ef["price"]) - ((net_pnl_usd + close_comm) / denom)
@@ -244,10 +429,12 @@ def _build_close_round_trips(
                         else float(ef["price"]) + ((net_pnl_usd + close_comm) / denom)
                     )
                     if implied_all > 0:
-                        open_px_weighted = qty * implied_all
+                        open_px_weighted = leg_qty * implied_all
         else:
             net_pnl_usd = spread_usd_sum - open_comm_alloc - close_comm
 
+        eff_tid = ef["close_trader_id"]
+        target_kind = "close_leg" if is_reversing else "exec"
         close_fill_records.append(
             {
                 "exec_id": ef["exec_id"],
@@ -256,17 +443,20 @@ def _build_close_round_trips(
                 "sort_ts": ef["utc_ts"],
                 "symbol": ef["symbol"],
                 "sec_type": ef["sec_type"],
-                "trader_id": ef["trader_id"],
-                "trader_name": ef["trader_name"],
+                "trader_id": eff_tid,
+                "trader_name": names.get(eff_tid, eff_tid),
                 "direction": direction,
-                "qty": qty,
-                "open_px": (open_px_weighted / qty) if open_px_weighted > EPS else None,
+                "qty": leg_qty,
+                "open_px": (open_px_weighted / leg_qty) if open_px_weighted > EPS else None,
                 "close_px": float(ef["price"]),
-                "comm_usd": close_comm + open_comm_alloc,
+                "comm_usd": close_comm,
                 "net_pnl_usd": net_pnl_usd,
                 "multiplier": mult,
                 "fx_rate": fx,
                 "currency": ef["currency"],
+                "target_kind": target_kind,
+                "open_eids": open_eids,
+                "pairing_flag": "pending_reconcile" if (unmatched_close > EPS or max(0.0, leg_qty - matched_qty) > EPS) else "ok",
             }
         )
 
@@ -287,9 +477,31 @@ def _build_close_round_trips(
         first, last = items_sorted[0], items_sorted[-1]
         cost_usd = (tot_qty * open_px_avg * first["multiplier"] * first["fx_rate"]) if open_px_avg else 0.0
         eids = [x["exec_id"] for x in items_sorted]
+        sw_targets = [{"kind": x["target_kind"], "id": x["exec_id"]} for x in items_sorted]
+        has_pending = any(x["pairing_flag"] == "pending_reconcile" for x in items_sorted)
+
+        # 收集非截断完整关联挂单（开仓挂单 + 平仓挂单），按时间升序去重
+        linked_seen: set[tuple[str, str]] = set()
+        linked_orders: list[dict[str, Any]] = []
+        for x in items_sorted:
+            for oeid in x["open_eids"]:
+                mo = merged_fills_by_exec.get(oeid)
+                key = ("open", mo["order_key"] if mo else oeid)
+                if key not in linked_seen and mo is not None:
+                    linked_seen.add(key)
+                    linked_orders.append(dict(mo, leg_role="open", leg_role_zh="开仓"))
+        for x in items_sorted:
+            mo = merged_fills_by_exec.get(x["exec_id"])
+            key = ("close", mo["order_key"] if mo else x["exec_id"])
+            if key not in linked_seen and mo is not None:
+                linked_seen.add(key)
+                linked_orders.append(dict(mo, leg_role="close", leg_role_zh="平仓"))
+        linked_orders.sort(key=lambda lo: (lo.get("trade_date", ""), lo.get("sort_ts", ""), lo.get("order_key", "")))
+
+        rt_id = f"{td}|{sym}|{st}|{direction}|{tid}"
         round_trips.append(
             {
-                "round_trip_id": f"{td}|{sym}|{st}|{direction}|{tid}",
+                "round_trip_id": rt_id,
                 "trade_date": td,
                 "sort_ts": last["sort_ts"],
                 "symbol": sym,
@@ -307,6 +519,9 @@ def _build_close_round_trips(
                 "fill_count": len(items_sorted),
                 "close_exec_ids": eids,
                 "switch_exec_ids": eids,
+                "switch_targets": sw_targets,
+                "linked_orders": linked_orders,
+                "pairing_flag": "pending_reconcile" if has_pending else "ok",
                 "currency": first["currency"],
                 "fx_rate": first["fx_rate"],
             }
@@ -315,49 +530,287 @@ def _build_close_round_trips(
     return round_trips
 
 
+def _short_owners_on_value_date(
+    short_intervals_by_sym: dict[str, list[dict[str, Any]]],
+    symbol: str,
+    value_date: str,
+) -> dict[str, float]:
+    out: dict[str, float] = defaultdict(float)
+    sym_u = str(symbol or "").upper()
+    vdate = str(value_date or "")[:10]
+    if not vdate or not sym_u:
+        return out
+    for iv in short_intervals_by_sym.get(sym_u, ()):
+        if iv["open_date"] <= vdate <= iv["close_date"]:
+            qty = float(iv["qty"])
+            if qty > EPS:
+                out[iv["trader_id"]] += qty
+    return out
+
+
+def _long_owners_on_ex_date(
+    long_intervals_by_sym: dict[str, list[dict[str, Any]]],
+    symbol: str,
+    ex_date: str,
+) -> dict[str, float]:
+    """统计除息日开盘前仍持有多头仓位的归属分布（open_date < ex_date <= close_date）。"""
+    out: dict[str, float] = defaultdict(float)
+    sym_u = str(symbol or "").upper()
+    ex_d = str(ex_date or "")[:10]
+    if not ex_d or not sym_u:
+        return out
+    for iv in long_intervals_by_sym.get(sym_u, ()):
+        if iv["open_date"] < ex_d <= iv["close_date"]:
+            qty = float(iv["qty"])
+            if qty > EPS:
+                out[iv["trader_id"]] += qty
+    return out
+
+
 def _allocate_borrow_fees(
     borrow_fees: list[dict[str, Any]] | None,
     short_intervals_by_sym: dict[str, list[dict[str, Any]]],
     cfg: dict[str, Any],
+    assignments: dict[Any, str],
+    default_history: list[dict[str, Any]] | None,
+    default_owner: str,
 ) -> list[dict[str, Any]]:
-    """按 value_date 当日卖空持仓比例分配借券费。"""
+    """按 value_date 当日卖空持仓比例分配借券费，支持显式覆写 ('bf', fee_key)。"""
     allocated: list[dict[str, Any]] = []
-    coop_start = str(cfg.get("coop_start_date") or "2026-11-27")
-    pre_trader = cfg.get("pre_start_trader") if cfg.get("pre_start_trader") in {"partner", "me"} else "me"
-    def_trader = cfg.get("default_trader") if cfg.get("default_trader") in {"partner", "me"} else "partner"
-    sym_defs = cfg.get("symbol_defaults") or {}
-
     for bf in borrow_fees or ():
         vdate = str(bf.get("value_date") or "")[:10]
         sym = str(bf.get("symbol") or "").upper()
+        fkey = str(bf.get("fee_key") or "").strip()
         fee_usd = float(bf.get("fee_usd") or 0.0)
         if not vdate or not sym or abs(fee_usd) <= 1e-9:
             continue
-        short_qty_by_trader: dict[str, float] = defaultdict(float)
-        for iv in short_intervals_by_sym.get(sym, ()):
-            if iv["open_date"] <= vdate <= iv["close_date"]:
-                short_qty_by_trader[iv["trader_id"]] += float(iv["qty"])
+
+        short_qty_by_trader = _short_owners_on_value_date(short_intervals_by_sym, sym, vdate)
+        active_owners = [tid for tid, sq in short_qty_by_trader.items() if sq > EPS]
+        is_shared = len(active_owners) > 1
+
+        explicit = assignments.get(("bf", fkey)) if fkey else None
+        if not is_shared and explicit and _VALID_PERSON_ID_RE.match(str(explicit)):
+            allocated.append(
+                {
+                    "fee_key": fkey,
+                    "value_date": vdate,
+                    "symbol": sym,
+                    "trader_id": str(explicit),
+                    "fee_usd": fee_usd,
+                    "is_split_shared": False,
+                }
+            )
+            continue
+
         tot_sq = sum(short_qty_by_trader.values())
         if tot_sq > EPS:
             for tid, sq in short_qty_by_trader.items():
                 if sq > EPS:
-                    allocated.append({"value_date": vdate, "symbol": sym, "trader_id": tid, "fee_usd": fee_usd * (sq / tot_sq)})
+                    allocated.append(
+                        {
+                            "fee_key": fkey,
+                            "value_date": vdate,
+                            "symbol": sym,
+                            "trader_id": tid,
+                            "fee_usd": fee_usd * (sq / tot_sq),
+                            "is_split_shared": is_shared,
+                        }
+                    )
         else:
-            fb_tid = pre_trader if vdate < coop_start else sym_defs.get(sym, def_trader)
-            allocated.append({"value_date": vdate, "symbol": sym, "trader_id": fb_tid, "fee_usd": fee_usd})
+            fb_tid = _resolve_from_default_history(
+                symbol=sym,
+                trade_date=vdate,
+                utc_ts="",
+                cfg=cfg,
+                default_history=default_history,
+                default_owner=default_owner,
+            )
+            allocated.append(
+                {
+                    "fee_key": fkey,
+                    "value_date": vdate,
+                    "symbol": sym,
+                    "trader_id": fb_tid,
+                    "fee_usd": fee_usd,
+                    "is_split_shared": False,
+                }
+            )
     return allocated
+
+
+def _round_cents_largest_remainder(shares: list[tuple[str, float]], total_usd: float) -> dict[str, float]:
+    tot_cents = int(round(float(total_usd) * 100.0))
+    if not shares:
+        return {}
+    weight_sum = sum(w for _, w in shares)
+    if weight_sum <= EPS:
+        return {shares[0][0]: round(tot_cents / 100.0, 2)}
+    exact = [(tid, tot_cents * (w / weight_sum)) for tid, w in shares]
+    floors = [(tid, int(val)) for tid, val in exact]
+    rem = tot_cents - sum(c for _, c in floors)
+    by_frac = sorted(
+        [(idx, exact[idx][1] - floors[idx][1]) for idx in range(len(exact))],
+        key=lambda x: (-x[1], exact[x[0]][0]),
+    )
+    step = 1 if rem >= 0 else -1
+    for i in range(abs(rem)):
+        idx = by_frac[i % len(by_frac)][0]
+        floors[idx] = (floors[idx][0], floors[idx][1] + step)
+    out: dict[str, float] = {}
+    for tid, cents in floors:
+        out[tid] = round(out.get(tid, 0.0) + cents / 100.0, 2)
+    return out
+
+
+def _allocate_flex_dividends(
+    flex_dividends: list[dict[str, Any]] | None,
+    long_intervals_by_sym: dict[str, list[dict[str, Any]]],
+    cfg: dict[str, Any],
+    assignments: dict[Any, str],
+    default_history: list[dict[str, Any]] | None,
+    default_owner: str,
+) -> list[dict[str, Any]]:
+    """按除息日（exDate 前一日收盘仍持有：open_date < exDate <= close_date）FIFO 多头份额分摊股息；无 exDate 或无实盘持仓按默认规则归属。"""
+    out: list[dict[str, Any]] = []
+    for dv in flex_dividends or ():
+        dkey = str(dv.get("div_key") or "").strip()
+        sym = str(dv.get("symbol") or "").upper()
+        ex_d = str(dv.get("ex_date") or "").strip()[:10]
+        pay_d = str(dv.get("pay_date") or dv.get("report_date") or "").strip()[:10]
+        amt = float(dv.get("amount_usd") or 0.0)
+        if not dkey or abs(amt) < 1e-9:
+            continue
+
+        long_by_trader = _long_owners_on_ex_date(long_intervals_by_sym, sym, ex_d) if ex_d else defaultdict(float)
+        active_owners = [tid for tid, lq in long_by_trader.items() if lq > EPS]
+        is_shared = len(active_owners) > 1
+
+        explicit = assignments.get(("div", dkey))
+        if not is_shared and explicit and _VALID_PERSON_ID_RE.match(str(explicit)):
+            out.append(dict(dv, trader_id=str(explicit), amount_usd=round(amt, 2), entry_date=pay_d or ex_d, is_split_shared=False))
+            continue
+
+        tot_lq = sum(long_by_trader.values())
+        if ex_d and tot_lq > EPS:
+            split = _round_cents_largest_remainder(sorted(long_by_trader.items()), amt)
+            emitted = [(tid, part_usd) for tid, part_usd in split.items() if abs(part_usd) >= 0.01 or len(split) == 1]
+            for tid, part_usd in emitted:
+                out.append(dict(dv, trader_id=tid, amount_usd=part_usd, entry_date=pay_d or ex_d, is_split_shared=is_shared))
+        else:
+            fb_tid = _resolve_from_default_history(
+                symbol=sym,
+                trade_date=pay_d or ex_d,
+                utc_ts="",
+                cfg=cfg,
+                default_history=default_history,
+                default_owner=default_owner,
+            )
+            out.append(dict(dv, trader_id=fb_tid, amount_usd=round(amt, 2), entry_date=pay_d or ex_d, is_split_shared=False))
+    return out
+
+
+def _simulate_intervals_from_store(store: Any) -> dict[str, Any]:
+    cached_fn = getattr(store, "cached_observed_executions", None)
+    raw_execs = cached_fn() if callable(cached_fn) else [dict(r) for r in store.list_observed_executions()]
+    return _simulate_all_subbooks(
+        raw_execs,
+        store.list_manual_pairings(),
+        store.list_ledger_owner_assignments(),
+        store.get_trader_config(),
+        None,
+        default_history=store.get_owner_default_history(),
+        default_owner=store.get_default_trade_person(),
+    )
+
+
+def resolve_single_dividend_owner(
+    store: Any,
+    *,
+    div_key: str,
+    symbol: str,
+    ex_date: str = "",
+    pay_date: str = "",
+) -> str:
+    """判定 Flex 股息是否唯一归属单一成员；多归属按持仓拆分的股息返回空串以避免误吞并手工分红。"""
+    assignments = store.list_ledger_owner_assignments()
+    cfg = store.get_trader_config()
+    default_history = store.get_owner_default_history()
+    default_owner = store.get_default_trade_person()
+    sym = str(symbol or "").strip().upper()
+    ex_d = str(ex_date or "").strip()[:10]
+    pay_d = str(pay_date or "").strip()[:10]
+
+    sim = _simulate_intervals_from_store(store)
+    if ex_d and sym:
+        owners = _long_owners_on_ex_date(sim.get("long_intervals_by_sym") or {}, sym, ex_d)
+        active = [tid for tid, qty in owners.items() if qty > EPS]
+        if len(active) > 1:
+            return ""
+        if len(active) == 1:
+            explicit = assignments.get(("div", str(div_key or "").strip()))
+            if explicit and _VALID_PERSON_ID_RE.match(str(explicit)):
+                return str(explicit)
+            return active[0]
+
+    explicit = assignments.get(("div", str(div_key or "").strip()))
+    if explicit and _VALID_PERSON_ID_RE.match(str(explicit)):
+        return str(explicit)
+    return _resolve_from_default_history(
+        symbol=sym,
+        trade_date=pay_d or ex_d,
+        utc_ts="",
+        cfg=cfg,
+        default_history=default_history,
+        default_owner=default_owner,
+    )
+
+
+def find_split_shared_targets(store: Any, items: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """检查批量改属目标中属于多归属按持仓拆分的 (div/bf) 记录。"""
+    div_targets = {tid for tk, tid in items if tk == "div" and tid}
+    bf_targets = {tid for tk, tid in items if tk == "bf" and tid}
+    if not div_targets and not bf_targets:
+        return []
+    sim = _simulate_intervals_from_store(store)
+    long_iv = sim.get("long_intervals_by_sym") or {}
+    short_iv = sim.get("short_intervals_by_sym") or {}
+    div_map = {str(d.get("div_key") or "").strip(): d for d in store.list_flex_dividends()} if div_targets else {}
+    bf_map = {str(b.get("fee_key") or "").strip(): b for b in store.list_flex_borrow_fees()} if bf_targets else {}
+
+    blocked: list[tuple[str, str]] = []
+    for tk, tid in items:
+        if tk == "div":
+            dv = div_map.get(tid)
+            if dv:
+                ex_d = str(dv.get("ex_date") or "").strip()[:10]
+                sym = str(dv.get("symbol") or "").upper()
+                owners = _long_owners_on_ex_date(long_iv, sym, ex_d) if ex_d else {}
+                if sum(1 for q in owners.values() if q > EPS) > 1:
+                    blocked.append((tk, tid))
+        elif tk == "bf":
+            bf = bf_map.get(tid)
+            if bf:
+                vdate = str(bf.get("value_date") or "")[:10]
+                sym = str(bf.get("symbol") or "").upper()
+                owners = _short_owners_on_value_date(short_iv, sym, vdate)
+                if sum(1 for q in owners.values() if q > EPS) > 1:
+                    blocked.append((tk, tid))
+    return blocked
 
 
 def _merge_order_fills_view(
     enriched: list[dict[str, Any]],
     names: dict[str, str],
-) -> list[dict[str, Any]]:
-    """按 (trade_date, order_key, trader_id) 合并成交记录供核账视图展示。"""
+    pairing_map: dict[str, dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """按 (trade_date, order_key, trader_id) 合并成交记录供核账与弹窗展示，并映射 position_status。"""
     order_fill_groups: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for ef in enriched:
         order_fill_groups[(ef["trade_date"], ef["order_key"], ef["trader_id"])].append(ef)
 
     merged_fills: list[dict[str, Any]] = []
+    by_exec: dict[str, dict[str, Any]] = {}
     for (td, okey, tid), items in order_fill_groups.items():
         items_s = sorted(items, key=lambda x: (x["utc_ts"], x["exec_id"]))
         first, last = items_s[0], items_s[-1]
@@ -372,46 +825,94 @@ def _merge_order_fills_view(
         rpnls = [float(x["broker_rpnl_usd"]) for x in items_s if x["broker_rpnl_usd"] is not None]
         rpnl_usd = sum(rpnls) if rpnls else None
         if any(not x.get("reconciled") for x in items_s):
-            rec_ok, skind, szh = False, "live_pending", "实时·待核"
+            rec_ok, skind, szh, rzh = False, "live_pending", "实时·待核", "待结单"
         elif all(x.get("source_kind") == "flex_backfill" for x in items_s):
-            rec_ok, skind, szh = True, "flex_backfill", "Flex补齐"
+            rec_ok, skind, szh, rzh = True, "flex_backfill", "Flex补齐", "补齐"
         else:
-            rec_ok, skind, szh = True, "verified", "已对账"
-        merged_fills.append(
-            {
-                "order_key": f"{td}|{okey}|{tid}",
-                "trade_date": td,
-                "time_hkt": last.get("time_hkt") or "",
-                "sort_ts": last.get("utc_ts") or "",
-                "symbol": first["symbol"],
-                "sec_type": first["sec_type"],
-                "side": first["side"],
-                "side_zh": "买入" if first["side"] == "BOT" else "卖出",
-                "qty": tot_qty,
-                "avg_price": avg_px,
-                "amount_usd": amt_usd,
-                "comm_usd": comm_usd,
-                "broker_rpnl_usd": rpnl_usd,
-                "reconciled": rec_ok,
-                "source_kind": skind,
-                "source_zh": szh,
-                "trader_id": tid,
-                "trader_name": names.get(tid, tid),
-                "fill_count": len(items_s),
-                "exec_ids": [x["exec_id"] for x in items_s],
-            }
-        )
+            rec_ok, skind, szh, rzh = True, "verified", "已对账", "已对账"
+
+        statuses = {_fill_leg_status(x, pairing_map)[0] for x in items_s}
+        if "partial" in statuses or ("closed" in statuses and "open" in statuses):
+            pstat, pstat_zh = "partial", "已平仓 · 持仓中"
+        elif "open" in statuses:
+            pstat, pstat_zh = "open", "持仓中"
+        elif "closed" in statuses:
+            pstat, pstat_zh = "closed", "已平仓"
+        else:
+            pstat, pstat_zh = "none", "—"
+
+        fills_detail = []
+        for x in items_s:
+            pst, pst_zh = _fill_leg_status(x, pairing_map)
+            fills_detail.append(
+                {
+                    "exec_id": x["exec_id"],
+                    "trade_date": x["trade_date"],
+                    "time_hkt": x.get("time_hkt") or "",
+                    "utc_ts": x.get("utc_ts") or "",
+                    "symbol": x["symbol"],
+                    "side": x["side"],
+                    "side_zh": "买入" if x["side"] == "BOT" else "卖出",
+                    "qty": float(x["qty"]),
+                    "price": float(x["price"]),
+                    "comm_usd": float(x["comm_usd"]),
+                    "broker_rpnl_usd": x["broker_rpnl_usd"],
+                    "source_kind": x["source_kind"],
+                    "source_zh": x["source_zh"],
+                    "reconcile_zh": x["reconcile_zh"],
+                    "trader_id": x["trader_id"],
+                    "trader_name": names.get(x["trader_id"], x["trader_id"]),
+                    "position_status": pst,
+                    "position_status_zh": pst_zh,
+                }
+            )
+
+        obj = {
+            "order_key": f"{td}|{okey}|{tid}",
+            "raw_order_key": okey,
+            "trade_date": td,
+            "time_hkt": last.get("time_hkt") or "",
+            "sort_ts": last.get("utc_ts") or "",
+            "symbol": first["symbol"],
+            "sec_type": first["sec_type"],
+            "side": first["side"],
+            "side_zh": "买入" if first["side"] == "BOT" else "卖出",
+            "qty": tot_qty,
+            "avg_price": avg_px,
+            "amount_usd": amt_usd,
+            "comm_usd": comm_usd,
+            "broker_rpnl_usd": rpnl_usd,
+            "reconciled": rec_ok,
+            "source_kind": skind,
+            "source_zh": szh,
+            "reconcile_zh": rzh,
+            "position_status": pstat,
+            "position_status_zh": pstat_zh,
+            "trader_id": tid,
+            "trader_name": names.get(tid, tid),
+            "fill_count": len(items_s),
+            "exec_ids": [x["exec_id"] for x in items_s],
+            "fills_detail": fills_detail,
+        }
+        merged_fills.append(obj)
+        for eid in obj["exec_ids"]:
+            by_exec[eid] = obj
     merged_fills.sort(key=lambda x: (x["trade_date"], x["sort_ts"], x["symbol"]), reverse=True)
-    return merged_fills
+    return merged_fills, by_exec
 
 
 def _simulate_all_subbooks(
     raw_executions: list[Any] | tuple[Any, ...],
     manual_pairings: list[dict[str, Any]] | None,
-    assignments: dict[str, str],
+    assignments: dict[Any, str],
     cfg: dict[str, Any],
     borrow_fees: list[dict[str, Any]] | None,
     cache_key: tuple | None = None,
+    *,
+    default_history: list[dict[str, Any]] | None = None,
+    people: list[dict[str, Any]] | None = None,
+    default_owner: str | None = None,
+    flex_dividends: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     if cache_key is not None:
         with _SUBBOOK_CACHE_LOCK:
@@ -419,6 +920,8 @@ def _simulate_all_subbooks(
             if hit is not None:
                 _SUBBOOK_CACHE.move_to_end(cache_key)
                 return hit
+
+    catalog, names, eff_default_owner = _build_owner_catalog(people, cfg, default_owner)
 
     raw_by_id: dict[str, dict[str, Any]] = {}
     for r in raw_executions or ():
@@ -428,10 +931,16 @@ def _simulate_all_subbooks(
             raw_by_id[eid] = d
 
     fills = _normalize_all_fills(list(raw_executions or ()))
-    names = _trader_name_map(cfg)
-    enriched, by_exec_id = _enrich_fills_with_traders(fills, raw_by_id, assignments, cfg, names)
+    enriched, by_exec_id = _enrich_fills_with_traders(
+        fills,
+        raw_by_id,
+        assignments,
+        cfg,
+        names,
+        default_history=default_history,
+        default_owner=eff_default_owner,
+    )
 
-    # 1. 整户按 contract_key 统一配对（只为推算参考开仓价与空头区间，绝不因切换归属人导致总账跳变）
     manual_by_ck: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for rule in manual_pairings or ():
         cid = str(rule.get("close_exec_id") or "").strip()
@@ -449,18 +958,23 @@ def _simulate_all_subbooks(
         res, _err = _simulate_contract(ordered, manual_by_ck.get(ck, []), strict_manual=False)
         pairing_map.update(res)
 
-    # 2. 收集未平仓开仓批次与空头借券区间
     open_lots_all: list[dict[str, Any]] = []
     short_intervals_by_sym: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    long_intervals_by_sym: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for ef in enriched:
         pinfo = pairing_map.get(ef["exec_id"]) or {}
         rem = float(pinfo.get("remaining_open_qty") or 0.0)
-        if rem > EPS:
+        oqty = float(pinfo.get("open_qty") or 0.0)
+        if rem > EPS and oqty > EPS:
             open_lots_all.append(
                 {
                     "exec_id": ef["exec_id"],
+                    "contract_key": ef["contract_key"],
+                    "con_id": int(ef.get("con_id") or 0),
                     "symbol": ef["symbol"],
                     "sec_type": ef["sec_type"],
+                    "currency": ef["currency"],
+                    "multiplier": float(ef.get("multiplier") or 1.0),
                     "trader_id": ef["trader_id"],
                     "trader_name": ef["trader_name"],
                     "is_manual_trader": bool(ef.get("is_manual_trader")),
@@ -475,30 +989,64 @@ def _simulate_all_subbooks(
                 short_intervals_by_sym[ef["symbol"]].append(
                     {"trader_id": ef["trader_id"], "open_date": ef["trade_date"], "close_date": "9999-12-31", "qty": rem}
                 )
+            else:
+                long_intervals_by_sym[ef["symbol"]].append(
+                    {"trader_id": ef["trader_id"], "open_date": ef["trade_date"], "close_date": "9999-12-31", "qty": rem}
+                )
         for pair in pinfo.get("close_pairings") or ():
+            of = by_exec_id.get(pair["open_exec_id"])
+            od = of["trade_date"] if of else pair.get("open_date", "")
+            pq = float(pair.get("qty") or 0.0)
+            if pq <= EPS:
+                continue
             if pair.get("direction") == "short":
-                of = by_exec_id.get(pair["open_exec_id"])
                 short_intervals_by_sym[ef["symbol"]].append(
-                    {
-                        "trader_id": ef["trader_id"],
-                        "open_date": of["trade_date"] if of else pair.get("open_date", ""),
-                        "close_date": ef["trade_date"],
-                        "qty": float(pair.get("qty") or 0.0),
-                    }
+                    {"trader_id": ef["close_trader_id"], "open_date": od, "close_date": ef["trade_date"], "qty": pq}
+                )
+            elif pair.get("direction") == "long":
+                lot_owner = of["trader_id"] if of else ef["close_trader_id"]
+                long_intervals_by_sym[ef["symbol"]].append(
+                    {"trader_id": lot_owner, "open_date": od, "close_date": ef["trade_date"], "qty": pq}
                 )
 
-    round_trips = _build_close_round_trips(enriched, by_exec_id, pairing_map, names)
-    allocated_borrows = _allocate_borrow_fees(borrow_fees, short_intervals_by_sym, cfg)
+    merged_fills, merged_by_exec = _merge_order_fills_view(enriched, names, pairing_map)
+    round_trips = _build_close_round_trips(enriched, by_exec_id, pairing_map, names, merged_by_exec)
+    allocated_borrows = _allocate_borrow_fees(borrow_fees, short_intervals_by_sym, cfg, assignments, default_history, eff_default_owner)
+    allocated_dividends = _allocate_flex_dividends(flex_dividends, long_intervals_by_sym, cfg, assignments, default_history, eff_default_owner)
     all_trade_dates = sorted({ef["trade_date"] for ef in enriched if ef["trade_date"]})
-    merged_fills = _merge_order_fills_view(enriched, names)
+
+    # 反向索引：每笔成交关联的 round_trip_id
+    rt_by_exec: dict[str, list[str]] = defaultdict(list)
+    for rt in round_trips:
+        for eid in rt.get("close_exec_ids") or ():
+            rt_by_exec[eid].append(rt["round_trip_id"])
+        for lo in rt.get("linked_orders") or ():
+            for oeid in lo.get("exec_ids") or ():
+                rt_by_exec[oeid].append(rt["round_trip_id"])
+    for mf in merged_fills:
+        ids = []
+        seen_ids = set()
+        for eid in mf.get("exec_ids") or ():
+            for rid in rt_by_exec.get(eid, ()):
+                if rid not in seen_ids:
+                    seen_ids.add(rid)
+                    ids.append(rid)
+        mf["linked_round_trip_ids"] = ids
 
     result = {
         "enriched": enriched,
         "round_trips": round_trips,
         "merged_fills": merged_fills,
+        "merged_by_exec": merged_by_exec,
         "open_lots": open_lots_all,
+        "long_intervals_by_sym": dict(long_intervals_by_sym),
+        "short_intervals_by_sym": dict(short_intervals_by_sym),
         "allocated_borrows": allocated_borrows,
+        "allocated_dividends": allocated_dividends,
         "all_trade_dates": all_trade_dates,
+        "owner_catalog": catalog,
+        "owner_names": names,
+        "default_owner": eff_default_owner,
     }
     if cache_key is not None:
         with _SUBBOOK_CACHE_LOCK:
@@ -513,11 +1061,16 @@ def build_subbook_report(
     *,
     raw_executions: list[Any] | tuple[Any, ...],
     manual_pairings: list[dict[str, Any]] | None,
-    assignments: dict[str, str],
+    assignments: dict[Any, str],
     trader_config: dict[str, Any] | None,
     settlements: list[dict[str, Any]] | None = None,
     borrow_fees: list[dict[str, Any]] | None = None,
     interest_summary: dict[str, Any] | None = None,
+    interest_vouchers: list[dict[str, Any]] | None = None,
+    flex_dividends: list[dict[str, Any]] | None = None,
+    people: list[dict[str, Any]] | None = None,
+    default_history: list[dict[str, Any]] | None = None,
+    default_owner: str | None = None,
     live_positions: list[Any] | None = None,
     nav_rows: list[tuple[date, float]] | None = None,
     flow_rows: list[tuple[date, float]] | None = None,
@@ -534,7 +1087,6 @@ def build_subbook_report(
     cache_key: tuple | None = None,
 ) -> dict[str, Any]:
     cfg = _default_trader_cfg(trader_config)
-    names = _trader_name_map(cfg)
     coop_start = str(cfg.get("coop_start_date") or "2026-11-27")
     sim = _simulate_all_subbooks(
         raw_executions=raw_executions,
@@ -543,11 +1095,22 @@ def build_subbook_report(
         cfg=cfg,
         borrow_fees=borrow_fees,
         cache_key=cache_key,
+        default_history=default_history,
+        people=people,
+        default_owner=default_owner,
+        flex_dividends=flex_dividends,
     )
+
+    catalog: list[dict[str, Any]] = sim["owner_catalog"]
+    names: dict[str, str] = dict(sim["owner_names"])
+    eff_default_owner: str = sim["default_owner"]
+    known_owner_ids = {o["id"] for o in catalog}
 
     all_rts: list[dict[str, Any]] = sim["round_trips"]
     all_borrows: list[dict[str, Any]] = sim["allocated_borrows"]
+    all_divs: list[dict[str, Any]] = sim["allocated_dividends"]
     all_dates: list[str] = sim["all_trade_dates"]
+    merged_by_exec: dict[str, dict[str, Any]] = sim["merged_by_exec"]
     nav_list = list(nav_rows or ())
 
     cand_ends: list[date] = []
@@ -571,11 +1134,12 @@ def build_subbook_report(
     start_iso = req_start.isoformat()
     end_iso = req_end.isoformat()
 
-    active_trader = (
-        trader_filter
-        if trader_filter in {"partner", "me", "all"}
-        else cfg.get("default_view_trader", "partner")
-    )
+    tf_clean = str(trader_filter or "").strip()
+    if tf_clean == "all" or tf_clean in known_owner_ids:
+        active_trader = tf_clean
+    else:
+        dv = str(cfg.get("default_view_trader") or "partner")
+        active_trader = dv if (dv == "all" or dv in known_owner_ids) else "partner"
     sym_clean = str(symbol_filter or "").strip().upper()
     nl = name_lookup or {}
 
@@ -588,16 +1152,22 @@ def build_subbook_report(
         zh = str(nl.get(su, "") or "").upper()
         return bool(zh and sym_clean in zh)
 
-    # 1. 实盘持仓独立核算浮盈浮亏（IBKR 默认归「我」，支持含无成交记录持仓在内的一键切换归属）
+    # 1. 实盘持仓未实现浮盈浮亏归因与关联开仓挂单
     pos_ovr = cfg.get("position_overrides") or {}
     sym_defs = cfg.get("symbol_defaults") or {}
-    def_trader = cfg.get("default_trader") if cfg.get("default_trader") in {"partner", "me"} else "partner"
 
-    pos_by_sym: dict[str, dict[str, Any]] = {}
+    pos_by_ck: dict[str, dict[str, Any]] = {}
     for p in live_positions or ():
-        pd = p if isinstance(p, dict) else {
+        pd = dict(p) if isinstance(p, dict) else {
             "symbol": getattr(p, "symbol", ""),
             "sec_type": getattr(p, "sec_type", "STK"),
+            "con_id": getattr(p, "con_id", 0),
+            "currency": getattr(p, "currency", "USD"),
+            "contract_desc": getattr(p, "contract_desc", "") or getattr(p, "local_symbol", ""),
+            "local_symbol": getattr(p, "local_symbol", ""),
+            "expiry": getattr(p, "expiry", ""),
+            "strike": getattr(p, "strike", 0.0),
+            "right": getattr(p, "right", ""),
             "qty": getattr(p, "qty", 0.0),
             "avg_cost": getattr(p, "avg_cost", 0.0),
             "market_price": getattr(p, "market_price", 0.0),
@@ -610,19 +1180,47 @@ def build_subbook_report(
         raw_q = float(pd.get("qty") or 0.0)
         if abs(raw_q) <= EPS:
             continue
-        pos_by_sym[sym] = pd
+        sec_t = str(pd.get("sec_type") or "STK").strip().upper() or "STK"
+        ccy_p = str(pd.get("currency") or "USD").strip().upper() or "USD"
+        con_p = int(pd.get("con_id") or 0)
+        desc_p = str(pd.get("contract_desc") or pd.get("local_symbol") or "").strip()
+        if not desc_p and sec_t != "STK":
+            exp_p = str(pd.get("expiry") or "").strip()
+            strike_p = str(pd.get("strike") or "").strip()
+            right_p = str(pd.get("right") or "").strip()
+            desc_p = f"{sym} {exp_p} {strike_p}{right_p}".strip() if (exp_p or strike_p or right_p) else f"{sym} ({sec_t})"
+        ck = contract_key_for_fill({
+            "symbol": sym,
+            "sec_type": sec_t,
+            "currency": ccy_p,
+            "con_id": con_p,
+            "contract_desc": desc_p or sym,
+        })
+        pd["symbol"] = sym
+        pd["sec_type"] = sec_t
+        pd["currency"] = ccy_p
+        pd["con_id"] = con_p
+        pd["contract_key"] = ck
+        pos_by_ck[ck] = pd
 
     open_lots_out: list[dict[str, Any]] = []
-    unreal_by_trader: dict[str, float] = {"partner": 0.0, "me": 0.0}
-    unreal_by_sym: dict[str, dict[str, float]] = defaultdict(lambda: {"all": 0.0, "partner": 0.0, "me": 0.0})
+    unreal_by_trader: dict[str, float] = defaultdict(float)
+    unreal_by_sym: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     open_qty_by_sym: dict[str, float] = defaultdict(float)
 
-    lots_grouped_sym: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    lots_grouped_ck: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    lots_grouped_sym_type: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    pos_sym_type_counts: dict[tuple[str, str], int] = defaultdict(int)
+    for pd in pos_by_ck.values():
+        pos_sym_type_counts[(pd["symbol"], pd["sec_type"])] += 1
     for lot in sim["open_lots"]:
-        if lot["symbol"] in pos_by_sym:
-            lots_grouped_sym[lot["symbol"]].append(lot)
+        l_ck = str(lot.get("contract_key") or contract_key_for_fill(lot))
+        lots_grouped_ck[l_ck].append(lot)
+        lots_grouped_sym_type[(lot["symbol"], str(lot.get("sec_type") or "STK").upper())].append(lot)
 
-    for sym, pd in pos_by_sym.items():
+    for ck, pd in pos_by_ck.items():
+        sym = pd["symbol"]
+        sec_t = pd["sec_type"]
         raw_qty = float(pd.get("qty") or 0.0)
         live_qty = abs(raw_qty)
         if live_qty <= EPS:
@@ -633,17 +1231,28 @@ def build_subbook_report(
         live_px = float(pd.get("market_price") or 0.0)
         live_cost = float(pd.get("avg_cost") or 0.0)
         mult = float(pd.get("multiplier") or 1.0) or 1.0
+        ovr_raw = pos_ovr.get(ck) or pos_ovr.get(sym)
         fb_tid = (
-            pos_ovr.get(sym)
-            if pos_ovr.get(sym) in {"partner", "me"}
-            else (
-                sym_defs.get(sym)
-                if sym_defs.get(sym) in {"partner", "me"}
-                else ("me" if sym in SELF_DEFAULT_SYMBOLS else def_trader)
+            str(ovr_raw)
+            if ovr_raw and _VALID_PERSON_ID_RE.match(str(ovr_raw))
+            else _resolve_from_default_history(
+                symbol=sym,
+                trade_date=cutoff.isoformat(),
+                utc_ts="",
+                cfg=cfg,
+                default_history=default_history,
+                default_owner=eff_default_owner,
             )
         )
 
-        matched_lots = [x for x in (lots_grouped_sym.get(sym) or ()) if x.get("direction") == live_dir]
+        ck_lots = lots_grouped_ck.get(ck) or []
+        if not ck_lots and pos_sym_type_counts[(sym, sec_t)] == 1:
+            pd_con = int(pd.get("con_id") or 0)
+            ck_lots = [
+                x for x in (lots_grouped_sym_type.get((sym, sec_t)) or ())
+                if pd_con == 0 or int(x.get("con_id") or 0) in (0, pd_con)
+            ]
+        matched_lots = [x for x in ck_lots if x.get("direction") == live_dir]
         lot_qty_sum = sum(float(x["qty"]) for x in matched_lots)
         slices: list[dict[str, Any]] = []
         if matched_lots and lot_qty_sum > EPS:
@@ -652,62 +1261,30 @@ def build_subbook_report(
                 for lot in matched_lots:
                     eff_tid = (
                         lot["trader_id"]
-                        if lot.get("is_manual_trader") or pos_ovr.get(sym) not in {"partner", "me"}
-                        else pos_ovr[sym]
+                        if lot.get("is_manual_trader") or not ovr_raw
+                        else str(ovr_raw)
                     )
                     q_part = float(lot["qty"]) * scale
                     u_part = live_unreal * (float(lot["qty"]) / lot_qty_sum)
                     slices.append(
-                        {
-                            "trader_id": eff_tid,
-                            "qty": q_part,
-                            "cost": float(lot["price"]),
-                            "unreal": u_part,
-                            "exec_id": lot["exec_id"],
-                            "trade_date": lot["trade_date"],
-                        }
+                        {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"]}
                     )
             else:
                 for lot in matched_lots:
                     eff_tid = (
                         lot["trader_id"]
-                        if lot.get("is_manual_trader") or pos_ovr.get(sym) not in {"partner", "me"}
-                        else pos_ovr[sym]
+                        if lot.get("is_manual_trader") or not ovr_raw
+                        else str(ovr_raw)
                     )
                     q_part = float(lot["qty"])
                     u_part = live_unreal * (q_part / live_qty)
                     slices.append(
-                        {
-                            "trader_id": eff_tid,
-                            "qty": q_part,
-                            "cost": float(lot["price"]),
-                            "unreal": u_part,
-                            "exec_id": lot["exec_id"],
-                            "trade_date": lot["trade_date"],
-                        }
+                        {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"]}
                     )
                 rem_q = live_qty - lot_qty_sum
-                slices.append(
-                    {
-                        "trader_id": fb_tid,
-                        "qty": rem_q,
-                        "cost": live_cost,
-                        "unreal": live_unreal * (rem_q / live_qty),
-                        "exec_id": "",
-                        "trade_date": "",
-                    }
-                )
+                slices.append({"trader_id": fb_tid, "qty": rem_q, "cost": live_cost, "unreal": live_unreal * (rem_q / live_qty), "exec_id": "", "trade_date": ""})
         else:
-            slices.append(
-                {
-                    "trader_id": fb_tid,
-                    "qty": live_qty,
-                    "cost": live_cost,
-                    "unreal": live_unreal,
-                    "exec_id": "",
-                    "trade_date": "",
-                }
-            )
+            slices.append({"trader_id": fb_tid, "qty": live_qty, "cost": live_cost, "unreal": live_unreal, "exec_id": "", "trade_date": ""})
 
         by_tid: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for sl in slices:
@@ -727,15 +1304,31 @@ def build_subbook_report(
             tdates = sorted({x["trade_date"] for x in items if x.get("trade_date")})
             tdate_str = tdates[-1] if tdates else ""
 
+            linked_orders: list[dict[str, Any]] = []
+            seen_lo: set[str] = set()
+            for eid in eids:
+                mo = merged_by_exec.get(eid)
+                if mo is not None and mo["order_key"] not in seen_lo:
+                    seen_lo.add(mo["order_key"])
+                    linked_orders.append(dict(mo, leg_role="open", leg_role_zh="建仓"))
+            linked_orders.sort(key=lambda lo: (lo.get("trade_date", ""), lo.get("sort_ts", "")))
+
             unreal_by_trader[tid] += u_sum
             unreal_by_sym[sym]["all"] += u_sum
             unreal_by_sym[sym][tid] += u_sum
             open_qty_by_sym[sym] += q_sum * (-1.0 if live_dir == "short" else 1.0)
+            known_owner_ids.add(tid)
+            if tid not in names:
+                names[tid] = tid
             open_lots_out.append(
                 {
-                    "lot_key": f"{sym}|{live_dir}|{tid}",
+                    "lot_key": f"{ck}|{live_dir}|{tid}",
+                    "contract_key": ck,
+                    "sec_type": sec_t,
                     "exec_id": eids[0] if eids else "",
                     "exec_ids": eids,
+                    "switch_targets": [{"kind": "exec", "id": eid} for eid in eids],
+                    "linked_orders": linked_orders,
                     "trade_date": tdate_str,
                     "symbol": sym,
                     "name_zh": nl.get(sym, ""),
@@ -755,68 +1348,128 @@ def build_subbook_report(
 
     open_lots_out.sort(key=lambda x: abs(float(x.get("unrealized_pnl_usd") or 0.0)), reverse=True)
 
-    # 2. 结算台账与累计待结
+    # 2. 统一已分配分润（排除待复核重复项）
     settle_list = list(settlements or ())
-    settled_by_trader: dict[str, float] = {"partner": 0.0, "me": 0.0}
+    settled_by_trader: dict[str, float] = defaultdict(float)
     for s in settle_list:
-        tid = s.get("trader_id")
-        if tid in settled_by_trader:
+        if s.get("needs_review"):
+            continue
+        tid = str(s.get("trader_id") or "").strip()
+        if tid:
             settled_by_trader[tid] += float(s.get("amount_usd") or 0.0)
 
-    cum_since_coop: dict[str, float] = {"partner": 0.0, "me": 0.0}
+    cum_since_coop: dict[str, float] = defaultdict(float)
     for rt in all_rts:
-        if rt["trade_date"] >= coop_start and rt["trader_id"] in cum_since_coop:
+        if rt["trade_date"] >= coop_start:
             cum_since_coop[rt["trader_id"]] += float(rt["net_pnl_usd"])
     for bf in all_borrows:
-        if bf["value_date"] >= coop_start and bf["trader_id"] in cum_since_coop:
+        if bf["value_date"] >= coop_start:
             cum_since_coop[bf["trader_id"]] += float(bf["fee_usd"])
 
-    # 3. 区间切片與融资利息（融资利息归「我」单独列示，不改变交易盈亏恒等式）
-    int_raw = interest_summary or {}
-    mi_usd = float(int_raw.get("net_usd") or 0.0)
+    # 3. 融资利息凭证（优先新凭证表，严格过滤待复核重叠期间以免重复/错配，兜底旧 summary）
+    has_voucher_ledger = bool(interest_vouchers)
+    active_vouchers = [v for v in (interest_vouchers or ()) if not v.get("superseded") and not v.get("pending_reconcile")]
+    pending_vouchers = [v for v in (interest_vouchers or ()) if not v.get("superseded") and v.get("pending_reconcile")]
+    pending_mi_usd = 0.0
+    for pv in pending_vouchers:
+        v_end = str(pv.get("to_date") or pv.get("post_date") or "")[:10]
+        if v_end and not (start_iso <= v_end <= end_iso):
+            continue
+        pending_mi_usd += float(pv.get("amount_usd") or 0.0)
+    int_by_trader: dict[str, float] = defaultdict(float)
+    if has_voucher_ledger:
+        mi_usd = 0.0
+        for v in active_vouchers:
+            vkey = str(v.get("interest_key") or "")
+            v_end = str(v.get("to_date") or v.get("post_date") or "")[:10]
+            if v_end and not (start_iso <= v_end <= end_iso):
+                continue
+            v_amt = float(v.get("amount_usd") or 0.0)
+            mi_usd += v_amt
+            explicit = assignments.get(("int", vkey))
+            tid = str(explicit) if (explicit and _VALID_PERSON_ID_RE.match(str(explicit))) else (
+                "me" if "me" in known_owner_ids else eff_default_owner
+            )
+            int_by_trader[tid] += v_amt
+    else:
+        int_raw = interest_summary or {}
+        mi_usd = float(int_raw.get("net_usd") or 0.0)
+        int_by_trader["me" if "me" in known_owner_ids else eff_default_owner] = mi_usd
     margin_interest = {
         "net_usd": mi_usd,
+        "pending_interest_usd": round(pending_mi_usd, 2),
         "trader_id": "me",
         "trader_name": names.get("me", "我"),
-        "from_date": str(int_raw.get("from_date") or ""),
-        "to_date": str(int_raw.get("to_date") or ""),
+        "from_date": str((interest_summary or {}).get("from_date") or ""),
+        "to_date": str((interest_summary or {}).get("to_date") or ""),
     }
 
     win_rts_all = [rt for rt in all_rts if start_iso <= rt["trade_date"] <= end_iso and _match_sym(rt["symbol"])]
     win_borrows_all = [bf for bf in all_borrows if start_iso <= bf["value_date"] <= end_iso and _match_sym(bf["symbol"])]
+    win_divs_all = [
+        dv
+        for dv in all_divs
+        if start_iso <= str(dv.get("entry_date") or dv.get("pay_date") or dv.get("report_date") or "")[:10] <= end_iso
+        and _match_sym(dv.get("symbol", ""))
+    ]
+
+    # 补充流水里出现的已停用/历史归属 ID
+    for r in win_rts_all:
+        known_owner_ids.add(r["trader_id"])
+    for b in win_borrows_all:
+        known_owner_ids.add(b["trader_id"])
+    for d in win_divs_all:
+        known_owner_ids.add(d["trader_id"])
+    for tid in set(settled_by_trader) | set(cum_since_coop):
+        if tid:
+            known_owner_ids.add(tid)
+
+    ordered_owner_ids = [o["id"] for o in catalog]
+    for tid in sorted(known_owner_ids):
+        if tid not in ordered_owner_ids:
+            ordered_owner_ids.append(tid)
+            catalog.append({"id": tid, "name": names.get(tid, tid), "role": "", "active": False, "is_default": False, "builtin": tid in {"me", "partner"}})
 
     def _build_card(tid: str) -> dict[str, Any]:
         rts = win_rts_all if tid == "all" else [r for r in win_rts_all if r["trader_id"] == tid]
         bfs = win_borrows_all if tid == "all" else [b for b in win_borrows_all if b["trader_id"] == tid]
+        dvs = win_divs_all if tid == "all" else [d for d in win_divs_all if d["trader_id"] == tid]
         trade_net = sum(float(r["net_pnl_usd"]) for r in rts)
         borrow_sum = sum(float(b["fee_usd"]) for b in bfs)
+        div_sum = sum(float(d["amount_usd"]) for d in dvs)
         total_net = trade_net + borrow_sum
-        mi_part = mi_usd if tid in {"me", "all"} else 0.0
+        mi_part = mi_usd if tid == "all" else int_by_trader.get(tid, 0.0)
         wins = sum(1 for r in rts if float(r["net_pnl_usd"]) > 1e-9)
         losses = sum(1 for r in rts if float(r["net_pnl_usd"]) < -1e-9)
         win_rate = round(wins / (wins + losses) * 100.0, 1) if (wins + losses) > 0 else None
-        unreal = (unreal_by_trader["partner"] + unreal_by_trader["me"]) if tid == "all" else unreal_by_trader.get(tid, 0.0)
+        unreal = sum(unreal_by_trader.values()) if tid == "all" else unreal_by_trader.get(tid, 0.0)
         out = {
             "trader_id": tid,
             "name": "合计" if tid == "all" else names.get(tid, tid),
             "trade_net_pnl_usd": trade_net,
             "borrow_fee_usd": borrow_sum,
+            "dividend_usd": div_sum,
             "margin_interest_usd": mi_part,
             "net_pnl_usd": total_net,
-            "net_after_interest_usd": total_net + mi_part,
+            "net_after_interest_usd": total_net + mi_part + div_sum,
             "trade_count": len(rts),
             "win_rate_pct": win_rate,
             "unrealized_pnl_usd": unreal,
         }
-        if tid in {"partner", "me"}:
-            cum_net = cum_since_coop[tid]
-            settled = settled_by_trader[tid]
+        if tid != "all":
+            cum_net = cum_since_coop.get(tid, 0.0)
+            settled = settled_by_trader.get(tid, 0.0)
             out["cum_since_coop_usd"] = cum_net
             out["settled_usd"] = settled
             out["unsettled_usd"] = cum_net - settled
         return out
 
-    cards = {"partner": _build_card("partner"), "me": _build_card("me"), "all": _build_card("all")}
+    cards: dict[str, dict[str, Any]] = {"all": _build_card("all")}
+    owners_out: list[dict[str, Any]] = []
+    for o in catalog:
+        c = _build_card(o["id"])
+        cards[o["id"]] = c
+        owners_out.append({**o, **c})
 
     view_rts = win_rts_all if active_trader == "all" else [r for r in win_rts_all if r["trader_id"] == active_trader]
     view_rts_out = [dict(r, name_zh=nl.get(r["symbol"], "")) for r in view_rts]
@@ -830,7 +1483,9 @@ def build_subbook_report(
     view_fills = win_fills_all if active_trader == "all" else [f for f in win_fills_all if f["trader_id"] == active_trader]
     view_fills_out = [dict(f, name_zh=nl.get(f["symbol"], "")) for f in view_fills]
 
-    # 4. 按股票汇总（覆盖区间已实现 + 当前未平仓持仓）
+    # 4. 按股票汇总（动态归属字典）
+    sym_bucket: dict[str, dict[str, Any]] = {}
+
     def _ensure_sym_bucket(s: str) -> dict[str, Any]:
         return sym_bucket.setdefault(
             s,
@@ -841,23 +1496,24 @@ def build_subbook_report(
                 "partner_pnl_usd": 0.0,
                 "me_pnl_usd": 0.0,
                 "borrow_fee_usd": 0.0,
-                "unrealized_pnl_usd": unreal_by_sym[s]["all"],
-                "partner_unreal_usd": unreal_by_sym[s]["partner"],
-                "me_unreal_usd": unreal_by_sym[s]["me"],
+                "unrealized_pnl_usd": unreal_by_sym[s].get("all", 0.0),
+                "partner_unreal_usd": unreal_by_sym[s].get("partner", 0.0),
+                "me_unreal_usd": unreal_by_sym[s].get("me", 0.0),
+                "by_owner_pnl": defaultdict(float),
                 "trade_count": 0,
                 "open_qty": open_qty_by_sym.get(s, 0.0),
                 "default_trader": sym_defs.get(s, ""),
             },
         )
 
-    sym_bucket: dict[str, dict[str, Any]] = {}
     for rt in win_rts_all:
         b = _ensure_sym_bucket(rt["symbol"])
         val = float(rt["net_pnl_usd"])
         b["net_pnl_usd"] += val
+        b["by_owner_pnl"][rt["trader_id"]] += val
         if rt["trader_id"] == "partner":
             b["partner_pnl_usd"] += val
-        else:
+        elif rt["trader_id"] == "me":
             b["me_pnl_usd"] += val
         b["trade_count"] += 1
     for bf in win_borrows_all:
@@ -865,12 +1521,15 @@ def build_subbook_report(
         fee = float(bf["fee_usd"])
         b["borrow_fee_usd"] += fee
         b["net_pnl_usd"] += fee
+        b["by_owner_pnl"][bf["trader_id"]] += fee
         if bf["trader_id"] == "partner":
             b["partner_pnl_usd"] += fee
-        else:
+        elif bf["trader_id"] == "me":
             b["me_pnl_usd"] += fee
     for lot in matched_open_lots:
         _ensure_sym_bucket(lot["symbol"])
+    for b in sym_bucket.values():
+        b["by_owner_pnl"] = dict(b["by_owner_pnl"])
 
     by_symbol = sorted(
         sym_bucket.values(),
@@ -878,7 +1537,6 @@ def build_subbook_report(
         reverse=True,
     )
 
-    # 5. 总账核对灯
     reconcile: dict[str, Any] = {"ok": True, "has_gap": False, "gap_usd": 0.0, "date": ""}
     if broker_daily_realized_usd is not None and all_dates:
         latest_day = all_dates[-1]
@@ -907,6 +1565,8 @@ def build_subbook_report(
     return {
         "ok": True,
         "config": cfg,
+        "people": catalog,
+        "default_owner": eff_default_owner,
         "active_trader": active_trader,
         "start_date": start_iso,
         "end_date": end_iso,
@@ -916,6 +1576,7 @@ def build_subbook_report(
         "symbol_filter": sym_clean,
         "account": {"net_liquidation_usd": net_liquidation_usd, "daily_pnl_usd": daily_pnl_usd},
         "cards": cards,
+        "owners": owners_out,
         "margin_interest": margin_interest,
         "reconcile": reconcile,
         "round_trips": view_rts_out,
@@ -924,6 +1585,8 @@ def build_subbook_report(
         "open_summary": open_summary,
         "by_symbol": by_symbol,
         "settlements": settle_list,
+        "allocated_dividends": win_divs_all,
+        "allocated_borrows": win_borrows_all,
         "flex_meta": {"coverage_from": coverage_from, "coverage_to": coverage_to},
     }
 
@@ -953,7 +1616,7 @@ def export_subbook_csv(report: dict[str, Any]) -> str:
 def export_fills_csv(report: dict[str, Any]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["美东交易日", "时间(香港)", "股票", "名称", "方向", "数量", "成交价", "成交额", "佣金", "券商盈亏", "来源", "归属"])
+    writer.writerow(["美东交易日", "时间(香港)", "股票", "名称", "方向", "数量", "成交价", "成交额", "佣金", "券商盈亏", "来源", "归属", "状态"])
     for fl in report.get("fills") or ():
         rpnl = "" if fl.get("broker_rpnl_usd") is None else f"{float(fl['broker_rpnl_usd']):.2f}"
         row = [
@@ -967,8 +1630,9 @@ def export_fills_csv(report: dict[str, Any]) -> str:
             f"{float(fl.get('amount_usd') or 0.0):.2f}",
             f"{-abs(float(fl.get('comm_usd') or 0.0)):.2f}",
             rpnl,
-            fl.get("source_zh", ""),
+            fl.get("reconcile_zh") or fl.get("source_zh", ""),
             fl.get("trader_name", ""),
+            fl.get("position_status_zh", "—"),
         ]
         writer.writerow([safe_csv_cell(x) for x in row])
     return "\ufeff" + buf.getvalue()

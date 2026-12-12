@@ -288,6 +288,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping_people (
     name TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    row_version INTEGER NOT NULL DEFAULT 1,
     sort_order INTEGER NOT NULL DEFAULT 100,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -305,8 +307,82 @@ CREATE TABLE IF NOT EXISTS bookkeeping_entries (
     raw_amount REAL NOT NULL DEFAULT 0,
     amount_usd REAL NOT NULL,
     note TEXT NOT NULL DEFAULT '',
+    legacy_settlement_id INTEGER,
+    idempotency_key TEXT NOT NULL DEFAULT '',
+    superseded_by_key TEXT NOT NULL DEFAULT '',
+    needs_review INTEGER NOT NULL DEFAULT 0,
+    row_version INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ledger_owner_assignments (
+    target_kind TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (target_kind, target_id)
+);
+
+CREATE TABLE IF NOT EXISTS owner_default_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    effective_from_ts TEXT NOT NULL,
+    rule_kind TEXT NOT NULL,
+    rule_key TEXT NOT NULL DEFAULT '',
+    owner_id TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS owner_migration_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT NOT NULL,
+    migrated_at TEXT NOT NULL,
+    table_name TEXT NOT NULL,
+    record_key TEXT NOT NULL,
+    prev_owner_id TEXT NOT NULL DEFAULT '',
+    next_owner_id TEXT NOT NULL DEFAULT '',
+    post_row_version INTEGER NOT NULL DEFAULT 1,
+    snapshot_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS flex_dividends (
+    div_key TEXT PRIMARY KEY,
+    action_id TEXT NOT NULL DEFAULT '',
+    pay_date TEXT NOT NULL,
+    ex_date TEXT NOT NULL DEFAULT '',
+    report_date TEXT NOT NULL DEFAULT '',
+    symbol TEXT NOT NULL,
+    con_id INTEGER NOT NULL DEFAULT 0,
+    tx_type TEXT NOT NULL DEFAULT 'dividend',
+    category_zh TEXT NOT NULL DEFAULT '股息分红',
+    description TEXT NOT NULL DEFAULT '',
+    account_masked TEXT NOT NULL DEFAULT '',
+    currency TEXT NOT NULL DEFAULT 'USD',
+    fx_rate REAL,
+    raw_amount REAL NOT NULL,
+    amount_usd REAL NOT NULL,
+    level_of_detail TEXT NOT NULL DEFAULT 'DETAIL',
+    pending_reconcile INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'flex',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS flex_interest_vouchers (
+    interest_key TEXT PRIMARY KEY,
+    from_date TEXT NOT NULL,
+    to_date TEXT NOT NULL,
+    post_date TEXT NOT NULL,
+    account_masked TEXT NOT NULL DEFAULT '',
+    currency TEXT NOT NULL DEFAULT 'USD',
+    interest_accrued REAL NOT NULL DEFAULT 0,
+    accrual_reversal REAL NOT NULL DEFAULT 0,
+    ending_balance REAL NOT NULL DEFAULT 0,
+    amount_usd REAL NOT NULL,
+    is_period_accrual INTEGER NOT NULL DEFAULT 1,
+    pending_reconcile INTEGER NOT NULL DEFAULT 0,
+    superseded INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT ''
 );
 """
 
@@ -613,9 +689,17 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE TABLE IF NOT EXISTS bookkeeping_people ("
         "id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '', "
-        "active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 100, "
+        "active INTEGER NOT NULL DEFAULT 1, is_default INTEGER NOT NULL DEFAULT 0, "
+        "row_version INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 100, "
         "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
     )
+    people_cols = {row[1] for row in conn.execute("PRAGMA table_info(bookkeeping_people)")}
+    if "is_default" not in people_cols:
+        conn.execute("ALTER TABLE bookkeeping_people ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0")
+    if "row_version" not in people_cols:
+        conn.execute("ALTER TABLE bookkeeping_people ADD COLUMN row_version INTEGER NOT NULL DEFAULT 1")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_bk_people_default ON bookkeeping_people(is_default) WHERE is_default = 1")
+
     conn.execute(
         "CREATE TABLE IF NOT EXISTS bookkeeping_entries ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT, entry_date TEXT NOT NULL, kind TEXT NOT NULL, "
@@ -623,10 +707,77 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "symbol TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT 'USD', "
         "fx_rate REAL NOT NULL DEFAULT 1.0, raw_amount REAL NOT NULL DEFAULT 0, "
         "amount_usd REAL NOT NULL, note TEXT NOT NULL DEFAULT '', "
-        "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+        "legacy_settlement_id INTEGER, idempotency_key TEXT NOT NULL DEFAULT '', "
+        "superseded_by_key TEXT NOT NULL DEFAULT '', needs_review INTEGER NOT NULL DEFAULT 0, "
+        "row_version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
     )
+    entry_cols = {row[1] for row in conn.execute("PRAGMA table_info(bookkeeping_entries)")}
+    for name, decl in (
+        ("legacy_settlement_id", "INTEGER"),
+        ("idempotency_key", "TEXT NOT NULL DEFAULT ''"),
+        ("superseded_by_key", "TEXT NOT NULL DEFAULT ''"),
+        ("needs_review", "INTEGER NOT NULL DEFAULT 0"),
+        ("row_version", "INTEGER NOT NULL DEFAULT 1"),
+    ):
+        if name not in entry_cols:
+            conn.execute(f"ALTER TABLE bookkeeping_entries ADD COLUMN {name} {decl}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_bk_entries_date ON bookkeeping_entries(entry_date DESC, id DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_bk_entries_person ON bookkeeping_entries(person_id)")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_bk_legacy_settle ON bookkeeping_entries(legacy_settlement_id) WHERE legacy_settlement_id IS NOT NULL"
+    )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_bk_idemp ON bookkeeping_entries(idempotency_key) WHERE idempotency_key != ''"
+    )
+
+    bf_cols = {row[1] for row in conn.execute("PRAGMA table_info(flex_borrow_fees)")}
+    if "account_masked" not in bf_cols:
+        conn.execute("ALTER TABLE flex_borrow_fees ADD COLUMN account_masked TEXT NOT NULL DEFAULT ''")
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS ledger_owner_assignments ("
+        "target_kind TEXT NOT NULL, target_id TEXT NOT NULL, owner_id TEXT NOT NULL, "
+        "updated_at TEXT NOT NULL, row_version INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (target_kind, target_id))"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ledger_assign_owner ON ledger_owner_assignments(owner_id)")
+    conn.execute(
+        "INSERT OR IGNORE INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) "
+        "SELECT 'exec', exec_id, trader_id, updated_at, 1 FROM exec_trader_assignments"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS owner_default_history ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, effective_from_ts TEXT NOT NULL, rule_kind TEXT NOT NULL, "
+        "rule_key TEXT NOT NULL DEFAULT '', owner_id TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_owner_def_hist ON owner_default_history(rule_kind, rule_key, effective_from_ts DESC, id DESC)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS owner_migration_log ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, batch_id TEXT NOT NULL, migrated_at TEXT NOT NULL, "
+        "table_name TEXT NOT NULL, record_key TEXT NOT NULL, prev_owner_id TEXT NOT NULL DEFAULT '', "
+        "next_owner_id TEXT NOT NULL DEFAULT '', post_row_version INTEGER NOT NULL DEFAULT 1, snapshot_json TEXT NOT NULL DEFAULT '{}')"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS flex_dividends ("
+        "div_key TEXT PRIMARY KEY, action_id TEXT NOT NULL DEFAULT '', pay_date TEXT NOT NULL, "
+        "ex_date TEXT NOT NULL DEFAULT '', report_date TEXT NOT NULL DEFAULT '', symbol TEXT NOT NULL, "
+        "con_id INTEGER NOT NULL DEFAULT 0, tx_type TEXT NOT NULL DEFAULT 'dividend', "
+        "category_zh TEXT NOT NULL DEFAULT '股息分红', description TEXT NOT NULL DEFAULT '', "
+        "account_masked TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT 'USD', fx_rate REAL, "
+        "raw_amount REAL NOT NULL, amount_usd REAL NOT NULL, level_of_detail TEXT NOT NULL DEFAULT 'DETAIL', "
+        "pending_reconcile INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'flex', updated_at TEXT NOT NULL DEFAULT '')"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_flex_div_date ON flex_dividends(pay_date DESC, symbol)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS flex_interest_vouchers ("
+        "interest_key TEXT PRIMARY KEY, from_date TEXT NOT NULL, to_date TEXT NOT NULL, post_date TEXT NOT NULL, "
+        "account_masked TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT 'USD', "
+        "interest_accrued REAL NOT NULL DEFAULT 0, accrual_reversal REAL NOT NULL DEFAULT 0, "
+        "ending_balance REAL NOT NULL DEFAULT 0, amount_usd REAL NOT NULL, "
+        "is_period_accrual INTEGER NOT NULL DEFAULT 1, pending_reconcile INTEGER NOT NULL DEFAULT 0, "
+        "superseded INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT '')"
+    )
 
 
 def init_db(path: Path) -> SerializedConnection:
@@ -637,18 +788,46 @@ def init_db(path: Path) -> SerializedConnection:
     return conn
 
 
+_TX_LOCAL = threading.local()
+
+
 @contextmanager
 def transaction(conn: sqlite3.Connection | SerializedConnection) -> Iterator[sqlite3.Connection | SerializedConnection]:
     lock = getattr(conn, "lock", None)
     if lock is not None:
         lock.acquire()
+    raw_conn = getattr(conn, "_conn", conn)
+    depths: dict[int, int] | None = getattr(_TX_LOCAL, "depths", None)
+    if depths is None:
+        depths = {}
+        _TX_LOCAL.depths = depths
+    conn_key = id(raw_conn)
+    depth = int(depths.get(conn_key, 0))
+    sp_name = f"tx_sp_{depth}" if depth > 0 else ""
+    depths[conn_key] = depth + 1
     try:
+        if depth > 0:
+            conn.execute(f"SAVEPOINT {sp_name}")
         yield conn
-        conn.commit()
+        if depth > 0:
+            conn.execute(f"RELEASE SAVEPOINT {sp_name}")
+        else:
+            conn.commit()
     except Exception:
-        conn.rollback()
+        if depth > 0:
+            try:
+                conn.execute(f"ROLLBACK TO SAVEPOINT {sp_name}")
+                conn.execute(f"RELEASE SAVEPOINT {sp_name}")
+            except Exception:
+                pass
+        else:
+            conn.rollback()
         raise
     finally:
+        if depth <= 0:
+            depths.pop(conn_key, None)
+        else:
+            depths[conn_key] = depth
         if lock is not None:
             lock.release()
 
