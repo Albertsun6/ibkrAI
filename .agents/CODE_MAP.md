@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`167` 个业务模块（共 `82726` 行） · 前端静态 JS：`59` 个文件（共 `46567` 行）
+- 后端 Python：`167` 个业务模块（共 `82794` 行） · 前端静态 JS：`59` 个文件（共 `46637` 行）
 - HTTP/WS 路由：`163` 条 · SQLite 表：`25` 张 · 自动化测试：`153` 个文件 · 架构 ADR：`23` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -195,7 +195,7 @@
 - `restart/engine/src/ibkr_engine/voice_order/normalize.py` (134L) — 中文口语数字、金额、期权方向与日期规范化。
 - `restart/engine/src/ibkr_engine/voice_order/parser.py` (651L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
 - `restart/engine/src/ibkr_engine/voice_order/transcribe.py` (44L) — 可选服务端音频转写兜底（Whisper 兼容 HTTP 接口）。
-- `restart/engine/src/ibkr_engine/voice_wake.py` (656L) — AI 入口本地常驻语音唤醒配置、回环门禁、独立票据池与 18081 WS 安全代理。
+- `restart/engine/src/ibkr_engine/voice_wake.py` (724L) — AI 入口本地常驻语音唤醒配置、回环门禁、独立票据池与 18081 WS 安全代理。
 
 ### 分析、信号、新闻与对话子包
 - `restart/engine/src/ibkr_engine/chat/checks.py` (261L) — 价格在不在参考价的正确一侧。限价单只提示可能马上成交，不因此拒绝。
@@ -225,7 +225,7 @@
 - `restart/engine/src/ibkr_engine/web/static/ai-live-worklet.js` (419L) — 合天 Gemini 4 Live 独立音频线程处理器（仅通过 AudioWorklet.addModule 加载，严禁当普通 script 引…
 - `restart/engine/src/ibkr_engine/web/static/ai-prompts.js` (253L) [`DeskAIPrompts`] — 合天 AI 副驾「指令库」收纳抽屉（消费后端 ai_prompt_catalog 单一真源，支持分类过滤、/ 唤起与 send/fill 双模…
 - `restart/engine/src/ibkr_engine/web/static/ai-tts.js` (624L) [`BroadcastChannel, DeskAITts`] — 合天全局统一自然女声朗读播放器（首选服务端 Gemini Aoede / edge-tts 晓晓神经女声，支持自动 CSRF、跨标签原子认领、…
-- `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (2111L) [`isSecureContext, cancelAnimationFrame, Audio`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频…
+- `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (2181L) [`isSecureContext, cancelAnimationFrame, Audio`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频…
 - `restart/engine/src/ibkr_engine/web/static/auto-update.js` (436L) [`DeskUpdater, setTimeout`] — 合天自动升级与人工检测升级前端控制器（window.DeskUpdater）。
 - `restart/engine/src/ibkr_engine/web/static/bookkeeping.js` (530L) [`BookkeepingPage`] — 独立多人记账管理工具（#bookkeeping，window.BookkeepingPage，ADR-0019）。100% 经由 window…
 - `restart/engine/src/ibkr_engine/web/static/dashboard.js` (462L) [`PanelPages`]

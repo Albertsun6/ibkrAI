@@ -13,6 +13,7 @@ import sys
 import wave
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -402,7 +403,9 @@ def test_wake_ws_proxy_forwarding_limits_concurrency_and_zero_order(engine, fake
     upstream_holder: list[_FakeKwsUpstreamWs] = []
 
     async def _fake_connect(url: str, **kwargs):
-        assert url == "ws://127.0.0.1:18081/v1/audio/wake-ws"
+        parsed = urlsplit(url)
+        assert f"{parsed.scheme}://{parsed.netloc}{parsed.path}" == "ws://127.0.0.1:18081/v1/audio/wake-ws"
+        assert parse_qs(parsed.query) == {"keyword": ["旺财旺财"], "sensitivity": ["mid"]}
         assert kwargs.get("origin") is None
         assert kwargs["additional_headers"]["Authorization"] == "Bearer secret-k"
         ws_up = _FakeKwsUpstreamWs(trigger_on_chunk=2, keyword="旺财旺财")
@@ -481,6 +484,79 @@ def test_wake_ws_proxy_forwarding_limits_concurrency_and_zero_order(engine, fake
             with pytest.raises(WebSocketDisconnect) as exc_pre:
                 ws_old.receive_json()
             assert exc_pre.value.code == 4409
+    # 4) 上游 18081 旧进程忽略 URL 参数、首帧 ready 返回旧词「小金小金」时，代理必须拦截过期 ready、
+    #    自动下发 config 对齐为「旺财旺财」，并将对齐后的 config_ok 转为 ready 下发浏览器
+    stale_upstreams: list[_FakeKwsUpstreamWs] = []
+
+    async def _fake_stale_connect(url: str, **kwargs):
+        parsed = urlsplit(url)
+        assert parse_qs(parsed.query) == {"keyword": ["旺财旺财"], "sensitivity": ["mid"]}
+        ws_up = _FakeKwsUpstreamWs(trigger_on_chunk=1, keyword="小金小金")
+        stale_upstreams.append(ws_up)
+        return ws_up
+
+    monkeypatch.setattr(voice_wake.websockets, "connect", _fake_stale_connect)
+    tk_stale = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk_stale}", headers={"Origin": "http://testserver"}) as ws_stale:
+        ev_ready_aligned = ws_stale.receive_json()
+        assert ev_ready_aligned["type"] == "ready"
+        assert ev_ready_aligned["keyword"] == "旺财旺财"
+        assert {"type": "config", "keyword": "旺财旺财", "sensitivity": "mid"} in stale_upstreams[-1].received_json
+        ws_stale.send_bytes(b"\x05\x06" * 640)
+        ev_wake_aligned = ws_stale.receive_json()
+        assert ev_wake_aligned["type"] == "wake"
+        assert ev_wake_aligned["keyword"] == "旺财旺财"
+
+    # 5) F1 回归：旧版 18081 首帧 ready 延迟到达期间，浏览器已发送新词 config(B, epoch=1)，
+    #    代理必须按最新目标 B 对齐并忽略过期回执，最终以新词 B 发布 ready 且 PCM 命中新词 B
+    class _DelayedStaleUpstream(_FakeKwsUpstreamWs):
+        async def __aenter__(self):
+            return self
+
+        async def send(self, data) -> None:
+            if isinstance(data, (bytes, bytearray)):
+                await super().send(data)
+                return
+            obj = json.loads(str(data))
+            self.received_json.append(obj)
+            if obj.get("type") == "config":
+                # 模拟先收到旧默认词 ready，再收到本次 config 的 config_ok
+                if len(self.received_json) == 1:
+                    await self._out_q.put(
+                        json.dumps({"type": "ready", "keyword": "小金小金", "sensitivity": "mid"})
+                    )
+                self.keyword = str(obj.get("keyword") or self.keyword)
+                sens_out = str(obj.get("sensitivity") or "mid")
+                resp = {"type": "config_ok", "keyword": self.keyword, "sensitivity": sens_out, "pinyin": "n ǐ h ǎo h é t iān"}
+                if isinstance(obj.get("epoch"), int):
+                    resp["epoch"] = obj["epoch"]
+                await self._out_q.put(json.dumps(resp))
+
+    delayed_upstreams: list[_DelayedStaleUpstream] = []
+
+    async def _fake_delayed_connect(url: str, **kwargs):
+        ws_up = _DelayedStaleUpstream(trigger_on_chunk=1, keyword="小金小金")
+        delayed_upstreams.append(ws_up)
+        return ws_up
+
+    monkeypatch.setattr(voice_wake.websockets, "connect", _fake_delayed_connect)
+    tk_f1 = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk_f1}", headers={"Origin": "http://testserver"}) as ws_f1:
+        # 握手未完成前发出的 PCM 不得转发给上游（F2）
+        ws_f1.send_bytes(b"\x01\x01" * 640)
+        ws_f1.send_json({"type": "config", "keyword": "你好合天", "sensitivity": "high", "epoch": 1})
+        ev_ready_f1 = ws_f1.receive_json()
+        assert ev_ready_f1["type"] == "ready"
+        assert ev_ready_f1["keyword"] == "你好合天"
+        assert ev_ready_f1["sensitivity"] == "high"
+        assert ev_ready_f1.get("epoch") == 1
+        assert len(delayed_upstreams[-1].received_bytes) == 0, "ready 发布前的 PCM 绝不能转发给上游 (F2)"
+        ws_f1.send_bytes(b"\x07\x08" * 640)
+        ev_wake_f1 = ws_f1.receive_json()
+        assert ev_wake_f1["type"] == "wake"
+        assert ev_wake_f1["keyword"] == "你好合天"
+        assert ev_wake_f1["end_sample"] == 640
+
     assert wake_broker._sessions == {}
     assert getattr(fake, "placed_orders", []) == []
 
@@ -708,6 +784,7 @@ const byId = {
   "ai-wake-err": makeEl("DIV", "ai-wake-err"),
   "ai-wake-reply": makeEl("INPUT", "ai-wake-reply"),
   "ai-wake-followup": makeEl("INPUT", "ai-wake-followup"),
+  "ai-wake-stpill": makeEl("SPAN", "ai-wake-stpill"),
   "ai-wake-status-dot": makeEl("I", "ai-wake-status-dot"),
   "ai-wake-status-txt": makeEl("SPAN", "ai-wake-status-txt"),
   "ai-wake-copy-cmd": makeEl("BUTTON", "ai-wake-copy-cmd"),
@@ -1509,6 +1586,136 @@ async function run() {
   await new Promise(r => setTimeout(r, 25));
   const wsManUrl = sockets[sockets.length - 1].url || "";
   assert(wsManUrl.includes("preempt=1"), "用户主动开启必须带 preempt=1 接管唤醒通道 (F3)");
+
+  // 12o) F2+F3+F4+F5+F6：延迟 ready 不发 PCM、不匹配 ready 等待 config_ok、403 CSRF 重试保存自动拉起、
+  //      18081 恢复后点保存拉起、启动/转写/处理状态胶囊精确展示
+  W._resetForTest();
+  let mockKwsReady = true;
+  let putAttempt = 0;
+  let failFirstPut403 = false;
+  window.DeskAI.refreshCsrfToken = () => Promise.resolve("csrf-refreshed");
+  window.fetch = (url, init) => {
+    const u = String(url);
+    if (u.includes("/api/ai/wake-config") && init && init.method === "PUT") {
+      putAttempt += 1;
+      if (failFirstPut403 && putAttempt === 1) {
+        return Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve({ ok: false, error: "csrf" }) });
+      }
+      const cfg = JSON.parse(init.body || "{}");
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, config: cfg }) });
+    }
+    if (u.includes("/api/ai/wake-config")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, loopback_ok: true,
+          config: { keyword: "旺财旺财", pinyin: "w àng c ái w àng c ái", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true },
+          kws_status: { ready: mockKwsReady, model: "kws-3.3M", error: mockKwsReady ? "" : "未就绪" },
+        }),
+      });
+    }
+    if (u.includes("/api/ai/wake-ticket")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_12o" }) });
+    }
+    if (u.includes("/api/voice-order/local-transcribe")) {
+      return new Promise(res => { pending12oTranscribe = () => res({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "看看苹果" }) }); });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  let pending12oTranscribe = null;
+
+  await W.init({ autoStart: false });
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(byId["ai-wake-status-txt"].textContent, "未开启", "state===off 时弹窗状态不得误报为已开启/就绪");
+  assert.strictEqual(byId["ai-wake-stpill"].classList.contains("is-ready"), false, "state===off 不得亮绿点");
+
+  // F2 + F6: 启动未收到 ready 前显示「启动中」（灰点），且持续喂入 PCM 不发送也不计入 KWS 样本
+  await W.start();
+  await new Promise(r => setTimeout(r, 20));
+  const wsMismatch = sockets[sockets.length - 1];
+  assert.strictEqual(byId["ai-wake-status-txt"].textContent, "启动中", "未收到 ready 前不得显示待命中 (F6)");
+  assert.strictEqual(byId["ai-wake-stpill"].classList.contains("is-ready"), false, "未收到 ready 前不得亮绿点 (F6)");
+  const preReadyFrame = new Int16Array(640).fill(111);
+  W._feedTestPcm(preReadyFrame.buffer, 0.2);
+  assert.strictEqual(wsMismatch.sent.length, 0, "收到对齐 ready 前禁止向 WS 发送 PCM (F2)");
+
+  // F3: 收到不匹配 ready 后保持 starting 且下发 config，收到过期 config_ok 不放行，收到匹配 config_ok 才进入 standby
+  wsMismatch.onmessage({ data: JSON.stringify({ type: "ready", keyword: "小金小金", sensitivity: "low" }) });
+  assert.strictEqual(W.getState(), "starting", "不匹配 ready 对齐完成前不得提前进入 standby (F3)");
+  assert.strictEqual(byId["ai-wake-status-txt"].textContent, "启动中", "对齐中胶囊必须显示启动中 (F3/F6)");
+  const syncFrames = wsMismatch.sent
+    .filter(x => typeof x === "string")
+    .map(x => JSON.parse(x))
+    .filter(x => x.type === "config");
+  assert(
+    syncFrames.some(x => x.keyword === "旺财旺财" && x.sensitivity === "mid" && x.epoch === 1),
+    "前端收到与配置不一致的 ready 帧必须立即下发 config 自愈对齐"
+  );
+  wsMismatch.onmessage({ data: JSON.stringify({ type: "config_ok", keyword: "小金小金", sensitivity: "low", epoch: 0 }) });
+  assert.strictEqual(W.getState(), "starting", "不匹配的旧 config_ok 不得放行待命 (F3)");
+  wsMismatch.onmessage({ data: JSON.stringify({ type: "config_ok", keyword: "旺财旺财", sensitivity: "mid", epoch: 1 }) });
+  assert.strictEqual(W.getState(), "standby", "匹配目标的 config_ok 到达后应进入 standby (F3)");
+  assert.strictEqual(byId["ai-wake-status-txt"].textContent, "待命中", "对齐后 standby 应显示待命中");
+  assert.strictEqual(byId["ai-wake-stpill"].classList.contains("is-ready"), true, "真正待命中应亮绿点");
+
+  // F2: 验证对齐后首帧 PCM 从 0 起算，end_sample=640 精准映射到对齐后的本地帧而非握手前的 preReadyFrame
+  const post1 = new Int16Array(640).fill(222);
+  const post2 = new Int16Array(640).fill(333);
+  W._feedTestPcm(post1.buffer, 0.2); // local 640..1280, kws 0..640
+  W._feedTestPcm(post2.buffer, 0.3); // local 1280..1920, kws 640..1280
+  wsMismatch.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: 1 }) });
+  const mappedPost = W._getCapturedFramesSinceWake();
+  assert.strictEqual(mappedPost.length, 1, "end_sample=640 必须精准切分出 post2 (F2)");
+  assert.strictEqual(mappedPost[0].localStart, 1280, "不得因握手前 PCM 造成 end_sample 漂移 (F2)");
+
+  // F3 重配失败覆盖：对齐期间收到 error 应退回 off
+  W._resetForTest();
+  await W.start();
+  await new Promise(r => setTimeout(r, 20));
+  const wsAlignErr = sockets[sockets.length - 1];
+  wsAlignErr.onmessage({ data: JSON.stringify({ type: "ready", keyword: "小金小金", sensitivity: "mid" }) });
+  assert.strictEqual(W.getState(), "starting");
+  wsAlignErr.onmessage({ data: JSON.stringify({ type: "error", message: "词表不支持" }) });
+  assert.strictEqual(W.getState(), "off", "重配失败收到 error 必须退回 off (F3)");
+
+  // F6: 转写中与处理中状态胶囊文案与颜色
+  W._resetForTest();
+  await W.init({ autoStart: false });
+  await W.start();
+  await new Promise(r => setTimeout(r, 20));
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  let releaseDispatch12o = null;
+  window.DeskAI.sendVoiceCommand = (_t, _c, opts) => { releaseDispatch12o = () => opts.onTurnDone && opts.onTurnDone({ ok: true, hasModal: true }); };
+  const pTr = W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" });
+  assert.strictEqual(W.getState(), "transcribing");
+  assert.strictEqual(byId["ai-wake-status-txt"].textContent, "转写中", "转写阶段应显示转写中 (F6)");
+  assert.strictEqual(byId["ai-wake-stpill"].classList.contains("is-ready"), false, "转写阶段不得亮绿点 (F6)");
+  pending12oTranscribe();
+  await pTr;
+  await new Promise(r => setTimeout(r, 15));
+  assert.strictEqual(W.getState(), "dispatching");
+  assert.strictEqual(byId["ai-wake-status-txt"].textContent, "处理中", "分发处理阶段应显示处理中 (F6)");
+  assert.strictEqual(byId["ai-wake-stpill"].classList.contains("is-ready"), false, "处理阶段不得亮绿点 (F6)");
+  releaseDispatch12o();
+
+  // F4 + F5: 初始 18081 未就绪(kwsStatus.ready=false) + 首次 PUT 403 CSRF 重试成功 -> 一次点击保存即拉起收音
+  W._resetForTest();
+  mockKwsReady = false;
+  failFirstPut403 = true;
+  putAttempt = 0;
+  await W.init({ autoStart: false });
+  assert.strictEqual(W.getState(), "off");
+  const sockBeforeSave = sockets.length;
+  byId["ai-wake-word"].value = "旺财旺财";
+  byId["ai-wake-save"].dispatch("click");
+  await new Promise(r => setTimeout(r, 40));
+  assert.strictEqual(putAttempt, 2, "403 后应自动刷新 CSRF 并完成第二次 PUT (F4)");
+  assert(sockets.length > sockBeforeSave, "403 重试成功且旧 kwsStatus.ready=false 时点击保存仍应尝试拉起收音 (F4/F5)");
+  const wsAfterSave = sockets[sockets.length - 1];
+  wsAfterSave.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  assert.strictEqual(W.getState(), "standby");
+  assert.strictEqual(byId["ai-wake-status-txt"].textContent, "待命中", "18081 恢复建连 ready 后应显示待命中 (F5)");
+  assert.strictEqual(byId["ai-wake-stpill"].classList.contains("is-ready"), true);
 
   W.stop();
   console.log("WAKE_VM_OK");

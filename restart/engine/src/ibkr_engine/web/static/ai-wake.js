@@ -55,6 +55,7 @@
   var startPromise = null;
   var currentStartIsAuto = false;
   var wsReadyReceived = false;
+  var wsConfigAligning = false;
   var audioUnlockBound = false;
   var audioUnlockHandler = null;
   var petBubbleTimer = null;
@@ -706,8 +707,24 @@
       if (footMsg) footMsg.textContent = loopbackReason || "仅限本机浏览器访问时启用";
       if (copyBtn) copyBtn.hidden = true;
     } else if (kwsStatus.ready) {
-      if (stPill) { stPill.classList.add("is-ready"); stPill.classList.remove("is-down"); }
-      if (stTxt) stTxt.textContent = "就绪";
+      var isActListening = (state === "awake" || state === "listening" || state === "followup");
+      var isReadyStandby = (state === "standby" && wsReadyReceived && !wsConfigAligning && (!audioCtx || audioCtx.state === "running"));
+      var isGreen = (isReadyStandby || isActListening || state === "live_handoff");
+      if (stPill) {
+        stPill.classList.toggle("is-ready", isGreen);
+        stPill.classList.remove("is-down");
+      }
+      if (stTxt) {
+        if (state === "off") stTxt.textContent = "未开启";
+        else if (state === "paused") stTxt.textContent = "已暂停";
+        else if (state === "live_handoff") stTxt.textContent = "通话中";
+        else if (state === "transcribing") stTxt.textContent = "转写中";
+        else if (state === "dispatching") stTxt.textContent = "处理中";
+        else if (isActListening) stTxt.textContent = "聆听中";
+        else if (state === "starting" || wsConfigAligning || !wsReadyReceived) stTxt.textContent = "启动中";
+        else if (audioCtx && audioCtx.state === "suspended") stTxt.textContent = "待激活";
+        else stTxt.textContent = "待命中";
+      }
       if (footMsg) footMsg.textContent = "本机 sherpa-onnx 3.3M";
       if (copyBtn) copyBtn.hidden = true;
     } else {
@@ -861,6 +878,7 @@
     var onUnlocked = function () {
       if (!audioCtx || audioCtx.state !== "running") return;
       unbindAudioUnlock();
+      renderUi();
       if (petMode && state === "standby") {
         showPetBubble("旺财待命中 · 喊「" + config.keyword + "」", 2200, false);
       }
@@ -1337,7 +1355,7 @@
     if (ringFrames.length > MAX_RING_FRAMES) ringFrames.shift();
 
     if (state === "standby") {
-      if (ws && ws.readyState === 1) {
+      if (wsReadyReceived && !wsConfigAligning && ws && ws.readyState === 1) {
         try {
           ws.send(buf);
           frame.kwsStart = kwsSamplesSent;
@@ -1404,6 +1422,7 @@
     resumeAfterLive = false;
     currentStartIsAuto = false;
     wsReadyReceived = false;
+    wsConfigAligning = false;
     startPromise = null;
     clearTimers();
     if (retry4429Timer) { clearTimeout(retry4429Timer); retry4429Timer = null; }
@@ -1565,6 +1584,7 @@
     ownTurnSpeaking = false;
     currentStartIsAuto = isAuto;
     wsReadyReceived = false;
+    wsConfigAligning = false;
     petDormantReady = false;
     state = "starting";
     localSamplesTotal = 0;
@@ -1621,18 +1641,56 @@
             wsCapacityError = "";
             wsPreempted = false;
             clearBarNotice();
-            wsReadyReceived = true;
-            currentStartIsAuto = false;
             kwsStatus.ready = true;
-            state = isAvoidanceActive() ? "paused" : "standby";
-            renderUi();
+            var readyKw = String(msg.keyword || "").trim();
+            var readySens = String(msg.sensitivity || "").trim().toLowerCase();
+            if (msg.pinyin && (!readyKw || readyKw === config.keyword)) {
+              config.pinyin = String(msg.pinyin);
+            }
+            if ((readyKw && readyKw !== config.keyword) || (readySens && readySens !== config.sensitivity)) {
+              wsConfigAligning = true;
+              wsReadyReceived = false;
+              wsEpoch += 1;
+              kwsSamplesSent = 0;
+              ringFrames = [];
+              state = "starting";
+              try {
+                ws.send(JSON.stringify({ type: "config", keyword: config.keyword, sensitivity: config.sensitivity, epoch: wsEpoch }));
+              } catch (_eSync) {}
+              renderUi();
+            } else {
+              wsConfigAligning = false;
+              wsReadyReceived = true;
+              currentStartIsAuto = false;
+              kwsSamplesSent = 0;
+              ringFrames = [];
+              state = isAvoidanceActive() ? "paused" : "standby";
+              renderUi();
+            }
           } else if (msg.type === "preempted" || msg.code === 4409) {
             wsPreempted = true;
             peerPreempted = true;
           } else if (msg.type === "wake") {
             handleWakeHit(msg);
           } else if (msg.type === "config_ok") {
-            if (msg.pinyin) config.pinyin = String(msg.pinyin);
+            var okKw = String(msg.keyword || "").trim();
+            var okSens = String(msg.sensitivity || "").trim().toLowerCase();
+            var okEpoch = typeof msg.epoch === "number" ? msg.epoch : null;
+            if (msg.pinyin && (!okKw || okKw === config.keyword)) config.pinyin = String(msg.pinyin);
+            if (
+              wsConfigAligning &&
+              (!okKw || okKw === config.keyword) &&
+              (!okSens || okSens === config.sensitivity) &&
+              (okEpoch === null || okEpoch === wsEpoch)
+            ) {
+              wsConfigAligning = false;
+              wsReadyReceived = true;
+              currentStartIsAuto = false;
+              kwsStatus.ready = true;
+              kwsSamplesSent = 0;
+              ringFrames = [];
+              state = isAvoidanceActive() ? "paused" : "standby";
+            }
             renderUi();
           } else if (msg.type === "error") {
             var errMsg = String(msg.message || "本机唤醒引擎不可用");
@@ -1707,7 +1765,7 @@
         return setupAudioCapture(mySessionGen).then(function () {
           if (mySessionGen !== sessionGen || state === "off") return false;
           if (!avoidTimer) avoidTimer = setInterval(syncAvoidance, 250);
-          if (state === "starting") state = isAvoidanceActive() ? "paused" : "standby";
+          if (state === "starting" && !wsConfigAligning) state = isAvoidanceActive() ? "paused" : "standby";
           renderUi();
           if (audioCtx && audioCtx.state === "suspended") bindAudioUnlock();
           var maskEl = $("ai-mask");
@@ -1792,16 +1850,21 @@
     var payload = Object.assign({}, config, updates || {});
     var errEl = $("ai-wake-err");
     if (errEl) errEl.hidden = true;
-    return root.fetch("/api/ai/wake-config", {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: csrfHeaders(),
-      body: JSON.stringify(payload),
-    })
-      .then(function (r) {
-        if (r && r.status === 403 && !retried) {
-          return refreshCsrf().then(function (nt) { return nt ? saveConfig(updates, true) : r.json(); });
+    function doPut(alreadyRetried) {
+      return root.fetch("/api/ai/wake-config", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: csrfHeaders(),
+        body: JSON.stringify(payload),
+      }).then(function (r) {
+        if (r && r.status === 403 && !alreadyRetried) {
+          return refreshCsrf().then(function (nt) { return nt ? doPut(true) : r; });
         }
+        return r;
+      });
+    }
+    return doPut(!!retried)
+      .then(function (r) {
         return r.json().catch(function () { return { ok: false, error: "保存失败" }; });
       })
       .then(function (res) {
@@ -1997,7 +2060,13 @@
     if (saveBtn) {
       saveBtn.addEventListener("click", function () {
         var inp = $("ai-wake-word");
-        saveConfig({ keyword: inp ? inp.value : config.keyword });
+        saveConfig({ keyword: inp ? inp.value : config.keyword }).then(function (ok) {
+          if (ok && state === "off" && isLoopbackOrigin() && loopbackOk) {
+            userStoppedManually = false;
+            petDormantReady = false;
+            start();
+          }
+        });
       });
     }
     var popEl = $("ai-wake-pop");
@@ -2092,6 +2161,7 @@
       startPromise = null;
       currentStartIsAuto = false;
       wsReadyReceived = false;
+      wsConfigAligning = false;
       unbindAudioUnlock();
       localSamplesTotal = 0;
       kwsSamplesSent = 0;

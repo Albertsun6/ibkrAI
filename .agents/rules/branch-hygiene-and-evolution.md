@@ -20,6 +20,7 @@ Before starting feature or bugfix work (and before creating or reusing a git wor
    - Stash tracked diffs only (`git stash push -m "pre-unify-backup"` — never `-u`, to leave untracked runtime `state/*.db` and `.env` untouched).
    - Fast-forward/checkout `main` to `origin/main`.
    - Restart local live engine: `launchctl kickstart -k "gui/$(id -u)/com.fengge.ibkr-engine"` and verify `http://127.0.0.1:8787/healthz`.
+   - 凡涉及 `restart/engine/scripts/local_stt*` 或语音唤醒协议变更时，同步重启 `launchctl kickstart -k "gui/$(id -u)/com.fengge.ibkr-local-stt"` 并校验 `127.0.0.1:18081` 唤醒词就绪状态。
    - Prune merged local branches and obsolete worktrees safely.
 
 ## 3. Repository Structural & Safety Gates
