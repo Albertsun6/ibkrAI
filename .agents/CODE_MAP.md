@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`166` 个业务模块（共 `82114` 行） · 前端静态 JS：`58` 个文件（共 `45885` 行）
+- 后端 Python：`166` 个业务模块（共 `82119` 行） · 前端静态 JS：`58` 个文件（共 `46327` 行）
 - HTTP/WS 路由：`163` 条 · SQLite 表：`25` 张 · 自动化测试：`153` 个文件 · 架构 ADR：`23` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -194,7 +194,7 @@
 - `restart/engine/src/ibkr_engine/voice_order/normalize.py` (134L) — 中文口语数字、金额、期权方向与日期规范化。
 - `restart/engine/src/ibkr_engine/voice_order/parser.py` (651L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
 - `restart/engine/src/ibkr_engine/voice_order/transcribe.py` (44L) — 可选服务端音频转写兜底（Whisper 兼容 HTTP 接口）。
-- `restart/engine/src/ibkr_engine/voice_wake.py` (576L) — AI 入口本地常驻语音唤醒配置、回环门禁、独立票据池与 18081 WS 安全代理。
+- `restart/engine/src/ibkr_engine/voice_wake.py` (581L) — AI 入口本地常驻语音唤醒配置、回环门禁、独立票据池与 18081 WS 安全代理。
 
 ### 分析、信号、新闻与对话子包
 - `restart/engine/src/ibkr_engine/chat/checks.py` (261L) — 价格在不在参考价的正确一侧。限价单只提示可能马上成交，不因此拒绝。
@@ -223,7 +223,7 @@
 - `restart/engine/src/ibkr_engine/web/static/ai-live-worklet.js` (419L) — 合天 Gemini 4 Live 独立音频线程处理器（仅通过 AudioWorklet.addModule 加载，严禁当普通 script 引…
 - `restart/engine/src/ibkr_engine/web/static/ai-prompts.js` (253L) [`DeskAIPrompts`] — 合天 AI 副驾「指令库」收纳抽屉（消费后端 ai_prompt_catalog 单一真源，支持分类过滤、/ 唤起与 send/fill 双模…
 - `restart/engine/src/ibkr_engine/web/static/ai-tts.js` (615L) [`BroadcastChannel, DeskAITts`] — 合天全局统一自然女声朗读播放器（首选服务端 Gemini Aoede / edge-tts 晓晓神经女声，支持自动 CSRF、跨标签原子认领、…
-- `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (1733L) [`isSecureContext, cancelAnimationFrame, Audio`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「小金小金」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频…
+- `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (1996L) [`isSecureContext, cancelAnimationFrame, Audio`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「小金小金」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频…
 - `restart/engine/src/ibkr_engine/web/static/auto-update.js` (436L) [`DeskUpdater, setTimeout`] — 合天自动升级与人工检测升级前端控制器（window.DeskUpdater）。
 - `restart/engine/src/ibkr_engine/web/static/bookkeeping.js` (530L) [`BookkeepingPage`] — 独立多人记账管理工具（#bookkeeping，window.BookkeepingPage，ADR-0019）。100% 经由 window…
 - `restart/engine/src/ibkr_engine/web/static/dashboard.js` (462L) [`PanelPages`]
@@ -240,10 +240,10 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-grid.js` (1047L) [`fetch, DeskGrid`] — 多图宫格（1/2/4/6/9 联动与拖拽换位）及选股筛选器（#vScreener + DeskTable）（window.DeskGrid）。
 - `restart/engine/src/ibkr_engine/web/static/desk-inspector.js` (993L) [`fetch, _sTab, DeskInspector`] — 合天右侧统一无遮挡检视与内嵌交易坞（window.DeskInspector）及人工改价 Diff/穿盘口提示。
 - `restart/engine/src/ibkr_engine/web/static/desk-logos.js` (96L) [`DeskLogos`] — 公司徽标与官网图标解析（window.DeskLogos）。
-- `restart/engine/src/ibkr_engine/web/static/desk-longbridge.js` (805L) [`DeskLongbridge`] — 个股右边详情的长桥版式。只拼已经拿到的行情和财务缓存。
+- `restart/engine/src/ibkr_engine/web/static/desk-longbridge.js` (973L) [`DeskLongbridge`] — 个股右边详情的长桥版式。只拼已经拿到的行情和财务缓存。
 - `restart/engine/src/ibkr_engine/web/static/desk-nav.js` (742L) [`dispatchEvent, scrollTo, _bookForce`] — 侧栏导航与飞出层定位（fixed 防裁剪）、顶部导航按钮、快捷键与选股外围事件绑定（window.DeskNav）。
 - `restart/engine/src/ibkr_engine/web/static/desk-options.js` (697L) [`addEventListener, _sTab, DeskOptions`]
-- `restart/engine/src/ibkr_engine/web/static/desk-picks-data.js` (745L) [`DeskPicksData`] — 选股列表列定义、派生指标计算与表头排序工具（window.DeskPicksData）。
+- `restart/engine/src/ibkr_engine/web/static/desk-picks-data.js` (756L) [`DeskPicksData`] — 选股列表列定义、派生指标计算与表头排序工具（window.DeskPicksData）。
 - `restart/engine/src/ibkr_engine/web/static/desk-range-pricer.js` (530L) [`DeskRangePricer`] — 日内高低点期权选优策略卡片、参数输入条与受保护预览联动。
 - `restart/engine/src/ibkr_engine/web/static/desk-stock-view.js` (568L) [`_sTab, DeskStockView`] — 个股详情壳层编排与跨页共享右侧迷你详情（window.DeskStockView）。
 - `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1467L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。

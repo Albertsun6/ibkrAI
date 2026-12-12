@@ -542,7 +542,7 @@
 #books-detail-slot #detail.on { min-width: 0; }
 .dh .dp { flex-wrap: wrap; row-gap: 4px; }
 .dh .dp-l { flex: 1 1 auto; min-width: max-content; }
-.dh .dp .px { font-size: 40px; line-height: 44px; }
+.dh .dp .px { font-size: var(--fs-price); line-height: 36px; }
 .dscroll { container-type: inline-size; }
 @container (max-width: 448px) {
   .lb-tape.lb-tape-rows { grid-template-columns: minmax(0, 1fr); }
@@ -775,3 +775,144 @@ html[data-theme="dark"] .tc-pill.is-night .tc-dot { background: var(--c-market);
 .detail:not(.is-ticket-mode) [data-lb-slot="flow"] { order: 9; }
 .detail:not(.is-ticket-mode) [data-lb-slot="news"] { order: 10; }
 .detail:not(.is-ticket-mode) [data-lb-slot="profile"] { order: 11; }
+
+/* 美股停盘（周末/假日/早收盘/日切 20:00–21:00 ET）时，全站实时价格、涨跌与盘口文字自动灰显，开盘即恢复 */
+html[data-market-closed="1"] .desk-app .shead [data-head-px],
+html[data-market-closed="1"] .desk-app .shead [data-head-px].up,
+html[data-market-closed="1"] .desk-app .shead [data-head-px].down,
+html[data-market-closed="1"] #vStock .shead .sq,
+html[data-market-closed="1"] #vStock .shead .sq.up,
+html[data-market-closed="1"] #vStock .shead .sq.down,
+html[data-market-closed="1"] #vStock .shead .schg,
+html[data-market-closed="1"] #vStock .shead .schg.up,
+html[data-market-closed="1"] #vStock .shead .schg.down,
+html[data-market-closed="1"] #vStock .shead .spct,
+html[data-market-closed="1"] #vStock .shead .spct.up,
+html[data-market-closed="1"] #vStock .shead .spct.down,
+html[data-market-closed="1"] .desk-app .dp .px,
+html[data-market-closed="1"] .desk-app .dp .px.up,
+html[data-market-closed="1"] .desk-app .dp .px.down,
+html[data-market-closed="1"] .desk-app .dp .ch,
+html[data-market-closed="1"] .desk-app .dp .ch.up,
+html[data-market-closed="1"] .desk-app .dp .ch.down,
+html[data-market-closed="1"] .desk-app .dp .ch > span,
+html[data-market-closed="1"] .dp .px,
+html[data-market-closed="1"] .dp .ch,
+html[data-market-closed="1"] .dh-bbo-r .ask,
+html[data-market-closed="1"] .dh-bbo-r .bid,
+html[data-market-closed="1"] .desk-app .bbo .up,
+html[data-market-closed="1"] .desk-app .bbo .down,
+html[data-market-closed="1"] .desk-app .lb-bbo .up,
+html[data-market-closed="1"] .desk-app .lb-bbo .down,
+html[data-market-closed="1"] .desk-app .lb-depth .up,
+html[data-market-closed="1"] .desk-app .lb-depth .down,
+html[data-market-closed="1"] .desk-app .lb-tape-col .up,
+html[data-market-closed="1"] .desk-app .lb-tape-col .down,
+html[data-market-closed="1"] .lb-tape-col .up,
+html[data-market-closed="1"] .lb-tape-col .down,
+html[data-market-closed="1"] .qg .up,
+html[data-market-closed="1"] .qg .down,
+html[data-market-closed="1"] .qg-lb .up,
+html[data-market-closed="1"] .qg-lb .down,
+html[data-market-closed="1"] .gc .gh [data-gp],
+html[data-market-closed="1"] .gc .gh [data-gp].up,
+html[data-market-closed="1"] .gc .gh [data-gp].down,
+html[data-market-closed="1"] .qt tbody td.quote-last,
+html[data-market-closed="1"] .qt tbody td[data-k="last"],
+html[data-market-closed="1"] .qt tbody td[data-k="chg"],
+html[data-market-closed="1"] .qt tbody td[data-k="pct"],
+html[data-market-closed="1"] .qt tbody td[data-k="pre"],
+html[data-market-closed="1"] .qt tbody td[data-k="post"],
+html[data-market-closed="1"] .qt tbody td[data-k="night"],
+html[data-market-closed="1"] .qt tbody td[data-k="preChg"],
+html[data-market-closed="1"] .qt tbody td[data-k="postChg"],
+html[data-market-closed="1"] .qt tbody td[data-k="nightChg"],
+html[data-market-closed="1"] .qt tbody td[data-k="prePct"],
+html[data-market-closed="1"] .qt tbody td[data-k="postPct"],
+html[data-market-closed="1"] .qt tbody td[data-k="nightPct"],
+html[data-market-closed="1"] .qt tbody td[data-k="change"],
+html[data-market-closed="1"] .qt tbody td[data-k="change_pct"],
+html[data-market-closed="1"] .qt tbody td[data-k="last"] .up,
+html[data-market-closed="1"] .qt tbody td[data-k="last"] .down,
+html[data-market-closed="1"] .qt tbody td[data-k="chg"] .up,
+html[data-market-closed="1"] .qt tbody td[data-k="chg"] .down,
+html[data-market-closed="1"] .qt tbody td[data-k="pct"] .up,
+html[data-market-closed="1"] .qt tbody td[data-k="pct"] .down,
+html[data-market-closed="1"] .qt tbody td[data-k="prePct"] .up,
+html[data-market-closed="1"] .qt tbody td[data-k="prePct"] .down,
+html[data-market-closed="1"] .qt tbody td[data-k="postPct"] .up,
+html[data-market-closed="1"] .qt tbody td[data-k="postPct"] .down,
+html[data-market-closed="1"] .qt tbody td[data-k="nightPct"] .up,
+html[data-market-closed="1"] .qt tbody td[data-k="nightPct"] .down {
+  color: var(--c-text-meta);
+}
+html[data-market-closed="1"] .dh-bbo-r .sz {
+  color: var(--c-text-3);
+}
+html[data-market-closed="1"] .desk-app .bbo .tg-bid,
+html[data-market-closed="1"] .desk-app .bbo .tg-ask,
+html[data-market-closed="1"] .desk-app .lb-bbo .tg-bid,
+html[data-market-closed="1"] .desk-app .lb-bbo .tg-ask,
+html[data-market-closed="1"] .sq-dot.up,
+html[data-market-closed="1"] .sq-dot.down {
+  background: var(--c-text-3);
+}
+
+/* 核心指标「⚙ 字段」支持拖拽与上下键自定义排序 */
+.qg-cfg-grid {
+  grid-template-columns: 1fr;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.qg-cfg-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 4px;
+  border-radius: var(--r-xs);
+  transition: background .12s ease, opacity .12s ease;
+}
+.qg-cfg-row:hover { background: var(--c-hover); }
+.qg-cfg-row.is-dragging { opacity: .45; }
+.qg-cfg-row.is-drop-over { box-shadow: inset 0 2px 0 var(--c-brand); background: var(--c-brand-soft); }
+.qg-cfg-grip {
+  flex: none;
+  cursor: grab;
+  color: var(--c-text-3);
+  font-size: var(--fs-sm);
+  line-height: 1;
+  user-select: none;
+}
+.qg-cfg-row:active .qg-cfg-grip { cursor: grabbing; }
+.qg-cfg-row .qg-cfg-item { flex: 1; min-width: 0; }
+.qg-cfg-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.qg-cfg-mv {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-xs);
+  background: var(--c-bg);
+  color: var(--c-text-2);
+  font-size: var(--fs-sm);
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.qg-cfg-mv:hover:not(:disabled) {
+  border-color: var(--c-brand);
+  color: var(--c-brand);
+}
+.qg-cfg-mv:disabled {
+  opacity: .32;
+  cursor: default;
+}

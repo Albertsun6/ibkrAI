@@ -136,6 +136,7 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
     assert cfg0["mode"] == "smart"
     assert cfg0["sensitivity"] == "mid"
     assert cfg0["allow_cloud_escalate"] is False
+    assert cfg0["auto_start"] is True
 
     # 格式校验拦截非汉字、越界、注入字符
     for bad in ("", "金", "小金小金小金小金小", "hi小金", "小金;rm", "NVDA", "小金 1"):
@@ -238,6 +239,7 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
             "followup_enabled": True,
             "followup_sec": 10,
             "allow_cloud_escalate": False,
+            "auto_start": False,
         },
     )
     assert saved["keyword"] == "你好合天"
@@ -246,6 +248,7 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
     assert saved["sensitivity"] == "high"
     assert saved["reply_enabled"] is False
     assert saved["followup_sec"] == 10
+    assert saved["auto_start"] is False
     reloaded = voice_wake.load_wake_config(engine.cfg.data_dir)
     assert reloaded == saved
 
@@ -747,6 +750,9 @@ class FakeAudioContext {
   createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
 }
 
+let micPermState = "granted";
+let gumCalls = 0;
+
 const window = {
   isSecureContext: true,
   location: { hostname: "127.0.0.1", host: "127.0.0.1:8787", protocol: "http:", hash: "#positions" },
@@ -758,8 +764,12 @@ const window = {
     close() {}
   },
   navigator: {
+    permissions: {
+      query: () => Promise.resolve({ state: micPermState }),
+    },
     mediaDevices: {
       getUserMedia: () => {
+        gumCalls += 1;
         const tr = { stopped: false, onended: null, stop() { this.stopped = true; } };
         tracks.push(tr);
         return Promise.resolve({ getTracks: () => [tr], getAudioTracks: () => [tr] });
@@ -787,6 +797,7 @@ const window = {
     querySelectorAll: () => [],
     createElement: tag => makeEl(tag),
     addEventListener(k, fn) { (docListeners[k] = docListeners[k] || []).push(fn); },
+    removeEventListener(k, fn) { docListeners[k] = (docListeners[k] || []).filter(f => f !== fn); },
   },
   WebSocket: class {
     constructor(url) { this.url = url; this.readyState = 1; this.sent = []; sockets.push(this); }
@@ -1163,6 +1174,227 @@ async function run() {
   assert.strictEqual(W.isPetMode(), false);
   assert.strictEqual(byId["ai-wake-pet"].hidden, true);
   assert(petCollapsedCalls.some(x => x.collapsed === false), "点击小宠物必须展开完整副驾");
+
+  W.stop();
+
+  // 12) 默认开启待命（autoStart）、无手势 AudioContext 解锁、受阻静默金元宝降级、后台页签延迟、手动关闭不自启、金元宝 SVG 验收
+  byId["ai-mask"].hidden = true;
+  window.fetch = (url) => {
+    if (String(url).includes("/api/ai/wake-config")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, loopback_ok: true,
+          config: { keyword: "小金小金", pinyin: "x iǎo j īn x iǎo j īn", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true },
+          kws_status: { ready: true, model: "kws-3.3M", error: "" },
+        }),
+      });
+    }
+    if (String(url).includes("/api/ai/wake-ticket")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_auto_1" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+
+  // 12a) autoStart=true 且未阻断：自动进入 standby 并缩为右下角小宠物
+  W._resetForTest();
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(W.getState(), "standby", "打开默认待命应自动进入 standby");
+  assert.strictEqual(W.isPetMode(), true, "ai-mask 隐藏时默认待命应缩为悬浮小宠物");
+
+  // 12b) getUserMedia 受阻时的静默金元宝降级（不弹 toast、不展面板），且点击金元宝可手动激活
+  W._resetForTest();
+  errToasts = [];
+  petCollapsedCalls = [];
+  const origGum = window.navigator.mediaDevices.getUserMedia;
+  window.navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error("Permission denied"));
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(W.isPetMode(), true, "自启受阻应保留可点击金元宝休眠态");
+  assert(byId["ai-wake-pet"].classList.contains("is-dormant"), "受阻降级必须加 is-dormant 类");
+  assert.strictEqual(errToasts.length, 0, "静默自启受阻绝不弹错误 toast");
+  assert(!petCollapsedCalls.some(x => x.collapsed === false), "静默自启受阻绝不强行展开副驾面板");
+  window.navigator.mediaDevices.getUserMedia = origGum;
+  byId["ai-wake-pet-orb"].dispatch("click");
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(W.getState(), "standby", "点击休眠金元宝必须发起用户手势启动");
+  assert(!byId["ai-wake-pet"].classList.contains("is-dormant"));
+
+  // 12c) 手动点 × 关闭后不再因 visibilitychange 触发自启
+  byId["ai-wake-pet-off"].dispatch("click");
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(W.isPetMode(), false);
+  window.document.hidden = false;
+  (docListeners.visibilitychange || []).forEach(fn => fn());
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.getState(), "off", "手动关闭后切回前台不得违背用户意图重开");
+
+  // 12d) 后台页签打开（document.hidden=true）延迟到切回前台时再自启
+  W._resetForTest();
+  window.document.hidden = true;
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.getState(), "off", "后台标签页打开时不得提前抢占麦克风");
+  window.document.hidden = false;
+  (docListeners.visibilitychange || []).forEach(fn => fn());
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(W.getState(), "standby", "切回前台后应自动恢复延迟待命");
+
+  // 12e) AudioContext suspended 时首击自动 resume 解锁
+  W._resetForTest();
+  let resumedCount = 0;
+  let allowAudioResume = false;
+  const OrigAC = window.AudioContext;
+  window.AudioContext = class extends OrigAC {
+    constructor() { super(); this.state = "suspended"; }
+    resume() {
+      resumedCount += 1;
+      if (allowAudioResume) {
+        this.state = "running";
+        if (this.onstatechange) this.onstatechange();
+      }
+      return Promise.resolve();
+    }
+  };
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(byId["ai-wake-pet-txt"].textContent, "点页面任意处激活小金收音");
+  allowAudioResume = true;
+  (docListeners.pointerdown || []).slice().forEach(fn => fn({ type: "pointerdown" }));
+  await new Promise(r => setTimeout(r, 20));
+  assert(resumedCount >= 1, "首次 pointerdown 必须自动调用 AudioContext.resume()");
+  assert(byId["ai-wake-pet-txt"].textContent.includes("小金待命中"), "解锁后气泡应恢复待命提示");
+  window.AudioContext = OrigAC;
+
+  // 12f) auto_start=false 时不自启
+  W._resetForTest();
+  window.fetch = (url) => {
+    if (String(url).includes("/api/ai/wake-config")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, loopback_ok: true,
+          config: { keyword: "小金小金", pinyin: "x iǎo j īn x iǎo j īn", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: false },
+          kws_status: { ready: true, model: "kws-3.3M", error: "" },
+        }),
+      });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(W.isPetMode(), false);
+
+  // 12g) 金元宝图标与配置面板 DOM 断言
+  const wakeSrc = fs.readFileSync(process.argv[1], "utf8");
+  assert(wakeSrc.includes("xiaojin-crown-grad") && wakeSrc.includes("xiaojin-body-grad"), "必须采用招财金元宝渐变 SVG");
+  assert(wakeSrc.includes("ai-pet-sparkle") && wakeSrc.includes("ai-wake-autostart"), "必须包含金色星芒与打开默认待命开关");
+
+  // 12h) F1：权限为 prompt 或不支持 permissions.query 时不得弹 getUserMedia，直接展现休眠元宝，点按再授权启动
+  window.fetch = (url) => {
+    if (String(url).includes("/api/ai/wake-config")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, loopback_ok: true,
+          config: { keyword: "小金小金", pinyin: "x iǎo j īn x iǎo j īn", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true },
+          kws_status: { ready: true, model: "kws-3.3M", error: "" },
+        }),
+      });
+    }
+    if (String(url).includes("/api/ai/wake-ticket")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_perm_1" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  W._resetForTest();
+  byId["ai-mask"].hidden = true;
+  micPermState = "prompt";
+  const gum0 = gumCalls;
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(gumCalls, gum0, "mic 权限为 prompt 时不得在页面打开瞬间弹 getUserMedia (F1)");
+  assert.strictEqual(W.getState(), "off");
+  assert(byId["ai-wake-pet"].classList.contains("is-dormant"), "prompt 态应先展现休眠金元宝 (F1)");
+  byId["ai-wake-pet-orb"].dispatch("click");
+  await new Promise(r => setTimeout(r, 30));
+  assert(gumCalls > gum0, "点击休眠元宝后必须发起 getUserMedia (F1)");
+  assert.strictEqual(W.getState(), "standby");
+  micPermState = "granted";
+
+  // 12i) F2：自动启动 A 的异步 getUserMedia 在用户重开 B 之后才失败，绝不能关停 B
+  W._resetForTest();
+  let rejectA = null;
+  const origGum2 = window.navigator.mediaDevices.getUserMedia;
+  window.navigator.mediaDevices.getUserMedia = () => new Promise((_res, rej) => { rejectA = rej; });
+  const pA = W.start(false, { auto: true });
+  await new Promise(r => setTimeout(r, 20));
+  W.stop();
+  window.navigator.mediaDevices.getUserMedia = origGum2;
+  await W.start();
+  const wsB = sockets[sockets.length - 1];
+  const trB = tracks[tracks.length - 1];
+  wsB.onmessage({ data: JSON.stringify({ type: "ready" }) });
+  assert.strictEqual(W.getState(), "standby");
+  rejectA(new Error("late A fail"));
+  await pA;
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.getState(), "standby", "过期启动 A 失败绝不能关闭已就绪的新会话 B (F2)");
+  assert.strictEqual(wsB.readyState, 1, "过期失败回调绝不能关闭 B 的 WS (F2)");
+  assert.strictEqual(trB.stopped, false, "过期失败回调绝不能停掉 B 的音频轨 (F2)");
+
+  // 12j) F3：4429 容量报错先发 error 再关 4429 时进入有界重试，重试耗尽保留休眠元宝可点击重试
+  W._resetForTest();
+  byId["ai-mask"].hidden = true;
+  errToasts = [];
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 25));
+  // 模拟前 2 次均先收后端 error 再收 close(4429)，第 3 次成功 ready
+  const ws4429_1 = sockets[sockets.length - 1];
+  ws4429_1.onmessage({ data: JSON.stringify({ type: "error", code: 4429, message: "本机语音唤醒连接数已达上限（最多 2 路）" }) });
+  ws4429_1.onclose({ code: 4429 });
+  await new Promise(r => setTimeout(r, 260));
+  assert(sockets.length > 0 && sockets[sockets.length - 1] !== ws4429_1, "收到 4429 error+close 后必须进入有界重试 (F3)");
+  const ws4429_2 = sockets[sockets.length - 1];
+  ws4429_2.onmessage({ data: JSON.stringify({ type: "error", code: 4429, message: "本机语音唤醒连接数已达上限（最多 2 路）" }) });
+  ws4429_2.onclose({ code: 4429 });
+  await new Promise(r => setTimeout(r, 260));
+  const ws4429_3 = sockets[sockets.length - 1];
+  ws4429_3.onmessage({ data: JSON.stringify({ type: "error", code: 4429, message: "本机语音唤醒连接数已达上限（最多 2 路）" }) });
+  ws4429_3.onclose({ code: 4429 });
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(W.getState(), "off");
+  assert(byId["ai-wake-pet"].classList.contains("is-dormant"), "4429 重试耗尽后仍必须保留可点击重试的休眠金元宝 (F3)");
+  assert.strictEqual(errToasts.length, 0, "自动启动 4429 重试耗尽不弹误报 toast (F3)");
+  byId["ai-wake-pet-orb"].dispatch("click");
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(W.getState(), "standby", "名额释放后点击休眠元宝必须能立即恢复待命 (F3)");
+
+  // 12k) F4：初始化期间用户打开副驾面板，启动完成后不得强行把副驾收起
+  W._resetForTest();
+  byId["ai-mask"].hidden = true;
+  petCollapsedCalls = [];
+  let resolveGumOpen = null;
+  window.navigator.mediaDevices.getUserMedia = () => new Promise(res => {
+    const tr = { stopped: false, onended: null, stop() { this.stopped = true; } };
+    tracks.push(tr);
+    resolveGumOpen = () => res({ getTracks: () => [tr], getAudioTracks: () => [tr] });
+  });
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 20));
+  // 麦克风初始化尚在进行时，用户主动展开副驾面板
+  byId["ai-mask"].hidden = false;
+  W.onPanelOpened();
+  resolveGumOpen();
+  await new Promise(r => setTimeout(r, 30));
+  window.navigator.mediaDevices.getUserMedia = origGum2;
+  assert.strictEqual(W.getState(), "standby");
+  assert.strictEqual(W.isPetMode(), false, "初始化期间已打开面板时绝不能强行缩回宠物态 (F4)");
+  assert.strictEqual(byId["ai-mask"].hidden, false, "初始化期间用户刚打开的面板绝不能被强行折叠 (F4)");
+  assert(!petCollapsedCalls.some(x => x.collapsed === true), "不得调用 setPetCollapsed(true) 关闭用户面板 (F4)");
 
   W.stop();
   console.log("WAKE_VM_OK");
