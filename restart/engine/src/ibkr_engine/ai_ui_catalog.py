@@ -907,6 +907,19 @@ def validate_and_authorize_ui_control(
             return {"ok": False, "code": "invalid_symbol", "error": err or "目标股票代码无效"}, None
         clean_params["symbol"] = target_hash.split("/", 1)[1]
         navigate_first = target_hash
+    elif target_pages == ("stock",) and cur_page != "stock":
+        ctx_sym = normalize_symbol(str((context or {}).get("symbol") or "")) or ""
+        if not ctx_sym:
+            return {
+                "ok": False,
+                "code": "missing_param",
+                "error": f"当前不在个股详情页，执行 {aid} 需指定股票代码 symbol",
+            }, None
+        target_hash, err = ai_actions.resolve_and_validate_ui_navigation(engine, "stock", raw_sym=ctx_sym)
+        if err or not target_hash:
+            return {"ok": False, "code": "invalid_symbol", "error": err or "目标股票代码无效"}, None
+        clean_params["symbol"] = target_hash.split("/", 1)[1]
+        navigate_first = target_hash
     elif "symbol" in clean_params:
         sym_norm = normalize_symbol(str(clean_params["symbol"])) or ""
         if not sym_norm or not _SYM_RE.match(sym_norm):

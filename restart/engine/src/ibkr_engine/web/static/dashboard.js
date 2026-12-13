@@ -182,7 +182,7 @@
     if (
       window.DeskAIUIRegistry &&
       typeof window.DeskAIUIRegistry.notifyReady === "function" &&
-      ["overview", "risk", "pacing", "reports", "fills", "help", "watch", "status"].indexOf(id) >= 0
+      ["overview", "risk", "pacing", "reports", "fills", "help", "watch"].indexOf(id) >= 0
     ) {
       window.DeskAIUIRegistry.notifyReady(id);
     }

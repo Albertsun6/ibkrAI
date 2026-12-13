@@ -24,15 +24,40 @@
     return false;
   }
 
-  function tradeNavigationGuard(targetHash) {
+  function normalizeRouteHash(h, isCurrent) {
+    var raw = String(h || "").trim().replace(/^#/, "").toLowerCase();
+    if (raw) return raw;
+    if (isCurrent && typeof document !== "undefined" && document.body && document.body.getAttribute) {
+      var initP = String(document.body.getAttribute("data-initial-page") || "").trim().toLowerCase();
+      if (initP) return initP;
+    }
+    return "positions";
+  }
+
+  function tradeNavigationGuard(targetHash, meta) {
     if (root.OrderModal && typeof root.OrderModal.isOpen === "function" && root.OrderModal.isOpen()) {
-      return { blocked: true, reason: "当前正在核对交易确认弹窗，已阻止自动切页以免中断确认" };
+      return { blocked: true, reason: "当前正在核对交易确认弹窗，已阻止界面切换以免中断确认" };
     }
     if (hasActiveTicketInDom()) {
-      var curHash = String((root.location && root.location.hash) || "").replace(/^#/, "");
-      var nextHash = String(targetHash || "").replace(/^#/, "");
-      if (curHash !== nextHash) {
-        return { blocked: true, reason: "当前正在编辑交易票据，已阻止自动切页以免丢失内容" };
+      var m = meta || {};
+      if (m.samePageAction) {
+        var aid = String(m.action_id || "");
+        var p = m.params || {};
+        if (
+          (aid === "global.set_layout" && p.target === "inspector") ||
+          aid === "list.set_view_mode" ||
+          aid === "stock.switch_tab" ||
+          aid === "options.set_filter"
+        ) {
+          return { blocked: true, reason: "当前正在编辑交易票据，已阻止收起或切换票据所在视图以免丢失内容" };
+        }
+      }
+      if (targetHash) {
+        var curHash = normalizeRouteHash(root.location && root.location.hash, true);
+        var nextHash = normalizeRouteHash(targetHash, false);
+        if (curHash !== nextHash) {
+          return { blocked: true, reason: "当前正在编辑交易票据，已阻止自动切页以免丢失内容" };
+        }
       }
     }
     return { blocked: false };

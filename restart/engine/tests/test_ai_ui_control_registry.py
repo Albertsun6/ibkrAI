@@ -631,3 +631,314 @@ console.log(JSON.stringify({
     assert out["orderSpy"].get("fetchMutate", 0) == 0
     assert out["modalHasDataAiAction"] is False
     assert out["confirmHasDataAiAction"] is False
+
+
+def test_non_stock_page_missing_symbol_and_context_fallback(monkeypatch):
+    from ibkr_engine import ai_actions, ai_ui_catalog
+
+    dummy_engine = SimpleNamespace(cfg=SimpleNamespace(company_names_path=None), broker=None)
+    monkeypatch.setattr(
+        ai_actions,
+        "resolve_and_validate_ui_navigation",
+        lambda eng, page, raw_sym="": (f"#stock/{raw_sym.upper()}", "") if page == "stock" and raw_sym else (f"#{page}", ""),
+    )
+
+    # 非个股页且既无入参 symbol 也无上下文 symbol -> 明确返回 missing_param，不静默空转
+    res_miss, ev_miss = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine, "options.set_filter", {"side": "call"}, context={"page": "positions", "symbol": ""}, channel="sse"
+    )
+    assert res_miss["ok"] is False and res_miss["code"] == "missing_param" and ev_miss is None
+
+    # 非个股页但上下文有合法 symbol -> 自动补全 symbol 并签发 navigate_first
+    res_ctx, ev_ctx = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine, "options.set_filter", {"side": "call"}, context={"page": "positions", "symbol": "nvda"}, channel="sse"
+    )
+    assert res_ctx["ok"] is True and res_ctx["navigate_first"] == "#stock/NVDA"
+    assert ev_ctx is not None and ev_ctx["ui_control"]["params"]["symbol"] == "NVDA"
+    assert ev_ctx["ui_control"]["navigate_first"] == "#stock/NVDA"
+
+    # 已在个股页且无入参 symbol -> 直接在当前个股页执行，无需 navigate_first
+    res_st, ev_st = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine, "options.set_filter", {"side": "call"}, context={"page": "stock", "symbol": "NVDA"}, channel="sse"
+    )
+    assert res_st["ok"] is True and "navigate_first" not in res_st
+    assert ev_st is not None and "navigate_first" not in ev_st["ui_control"]
+
+
+def test_voice_ui_control_tier0_tier1_and_followup_safety(monkeypatch):
+    import asyncio
+
+    from ibkr_engine import ai_actions, voice_local_intent
+
+    dummy_engine = SimpleNamespace(cfg=SimpleNamespace(company_names_path=None), broker=None)
+    monkeypatch.setattr(
+        ai_actions,
+        "resolve_and_validate_ui_navigation",
+        lambda eng, page, raw_sym="": (f"#stock/{raw_sym.upper()}", "") if page == "stock" and raw_sym else (f"#{page}", ""),
+    )
+
+    # 1) 4 类曾被交易词正则劫持的官方口令在常规态与 read_only 追问态均走 tier0 秒通
+    cases = [
+        ("期权链只看call", {"page": "stock", "symbol": "NVDA"}, "options.set_filter", {"side": "call"}),
+        ("期权链只看看跌", {"page": "stock", "symbol": "NVDA"}, "options.set_filter", {"side": "put"}),
+        ("查看挂单历史归档委托", {"page": "positions", "symbol": ""}, "orders.set_view", {"order_mode": "archive"}),
+        ("只看活动挂单", {"page": "positions", "symbol": ""}, "orders.set_view", {"order_mode": "active"}),
+    ]
+    for ro in (False, True):
+        for text, ctx, exp_aid, exp_params in cases:
+            res = asyncio.run(
+                voice_local_intent.dispatch_local_fixed_intent(
+                    dummy_engine, utterance=text, context=ctx, allow_cloud_escalate=False, read_only=ro
+                )
+            )
+            assert res["ok"] is True and res["tier"] == "tier0" and res["placed_to_broker"] is False, (text, ro, res)
+            uc = (res.get("panel_action") or {}).get("ui_control") or {}
+            assert uc.get("action_id") == exp_aid and uc.get("params") == exp_params, (text, ro, res)
+
+    # 2) 真交易与改撤口令在 read_only=True 追问态严禁放行
+    for trade_cmd in ("买100股NVDA限价140", "买1张NVDA看涨期权", "调整挂单123到120"):
+        res_tr = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                dummy_engine, utterance=trade_cmd, context={"page": "orders", "symbol": "NVDA"}, allow_cloud_escalate=False, read_only=True
+            )
+        )
+        assert res_tr["ok"] is False and res_tr["status"] == "rejected", (trade_cmd, res_tr)
+        assert not (res_tr.get("panel_action") or {}).get("ui_control")
+
+    # 3) Mock 18082 Tier-1 返回 ui_control（常规/追问放行纯视图；追问拒 export；伪造 action_id 拦截）
+    async def _fake_ui_llm(utterance, *, frozen_ctx=None, timeout_sec=2.5):
+        if "截断" in utterance:
+            return {"ok": True, "data": {"intent_kind": "ui_control", "ui_action_id": "list.export_csv", "ui_params_json": '{"page":'}}
+        if "数组" in utterance:
+            return {"ok": True, "data": {"intent_kind": "ui_control", "ui_action_id": "list.export_csv", "ui_params_json": '["positions"]'}}
+        if "导出" in utterance:
+            return {"ok": True, "data": {"intent_kind": "ui_control", "ui_action_id": "list.export_csv", "ui_params_json": '{"page":"positions"}'}}
+        if "非法" in utterance:
+            return {"ok": True, "data": {"intent_kind": "ui_control", "ui_action_id": "order.submit_now", "ui_params_json": "{}"}}
+        return {"ok": True, "data": {"intent_kind": "ui_control", "ui_action_id": "global.set_theme", "ui_params_json": '{"palette":"warm"}'}}
+
+    monkeypatch.setattr(voice_local_intent, "_call_local_intent_llm", _fake_ui_llm)
+    res_t1 = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            dummy_engine, utterance="帮我把界面调成护眼一点的色调", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=False, read_only=True
+        )
+    )
+    assert res_t1["ok"] is True and res_t1["tier"] == "tier1" and res_t1["panel_action"]["ui_control"]["action_id"] == "global.set_theme"
+
+    # F1 回归：畸形截断 JSON 与数组 JSON 即使对可选参数动作 list.export_csv 也必须立即拒绝，严禁回退 {} 触发导出
+    for bad_utt in ("导出截断参数测试", "导出数组参数测试"):
+        res_bad_json = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                dummy_engine, utterance=bad_utt, context={"page": "positions", "symbol": ""}, allow_cloud_escalate=False, read_only=False
+            )
+        )
+        assert res_bad_json["ok"] is False and res_bad_json["status"] == "rejected"
+        assert not (res_bad_json.get("panel_action") or {}).get("ui_control")
+
+    res_exp_ro = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            dummy_engine, utterance="把持仓导出表格", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=False, read_only=True
+        )
+    )
+    assert res_exp_ro["ok"] is False and res_exp_ro["status"] == "rejected"
+
+    res_evil = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            dummy_engine, utterance="执行非法动作", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=False, read_only=False
+        )
+    )
+    assert res_evil["ok"] is False and not (res_evil.get("panel_action") or {}).get("ui_control")
+
+
+def test_same_page_active_ticket_guard_fifo_queue_and_wake_followup_node_vm():
+    js = r"""
+const fs = require("fs");
+const vm = require("vm");
+const path = require("path");
+const staticDir = path.resolve("restart/engine/src/ibkr_engine/web/static");
+
+function makeClassList(initial) {
+  const s = new Set(initial || []);
+  return {
+    add: (...c) => c.forEach((x) => s.add(x)),
+    remove: (...c) => c.forEach((x) => s.delete(x)),
+    contains: (c) => s.has(c),
+  };
+}
+const drawerEl = { id: "global-order-drawer", classList: makeClassList() };
+const listeners = {};
+let modalOpen = false;
+const callOrder = [];
+
+const sandbox = {
+  console,
+  setTimeout,
+  clearTimeout,
+  location: { hash: "#Stock/NVDA", protocol: "http:", hostname: "127.0.0.1" },
+  addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+  document: {
+    body: { getAttribute: () => "positions" },
+    getElementById: (id) => (id === "global-order-drawer" ? drawerEl : null),
+    querySelector: () => null,
+    addEventListener: () => {},
+  },
+  OrderModal: { isOpen: () => modalOpen },
+  DeskCore: { toast: () => {}, esc: (s) => String(s || "") },
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-ui-registry.js"), "utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-order-bridge.js"), "utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake.js"), "utf8"), sandbox);
+
+const reg = sandbox.DeskAIUIRegistry;
+reg.register("global.set_layout", (p) => { callOrder.push("layout:" + p.target); return { ok: true }; });
+reg.register("global.set_theme", (p) => { callOrder.push("theme:" + p.palette); return { ok: true }; });
+reg.register("list.set_view_mode", () => { callOrder.push("view_mode"); return { ok: true }; });
+reg.register("stock.switch_tab", () => { callOrder.push("stock_tab"); return { ok: true }; });
+reg.register("options.set_filter", () => { callOrder.push("options_filter"); return { ok: true }; });
+reg.register("orders.set_view", () => { callOrder.push("orders_view"); return { ok: true }; });
+reg.register("returns.set_view", () => { callOrder.push("returns_view"); return { ok: true }; });
+reg.register("status.control_card", (p) => { callOrder.push("status:" + (p.box_id || "none")); return { ok: true }; });
+
+// 1) 活跃票据下同页 inspector / list.set_view_mode / stock.switch_tab / options.set_filter 被拦截，theme 放行，同页大小写哈希不误拦
+drawerEl.classList.add("on");
+const sameCaseGuard = sandbox.DeskAIOrderBridge.tradeNavigationGuard("#stock/nvda", {});
+const sameInsp = reg.applyPureUiEvent({ ui_control: { action_id: "global.set_layout", params: { target: "inspector", mode: "close" }, action_instance_id: "sp1", seq: 1 } });
+const sameVm = reg.applyPureUiEvent({ ui_control: { action_id: "list.set_view_mode", params: { view_mode: "grid" }, action_instance_id: "sp2", seq: 1 } });
+const sameTab = reg.applyPureUiEvent({ ui_control: { action_id: "stock.switch_tab", params: { tab: "chart" }, action_instance_id: "sp3", seq: 1 } });
+const sameOpt = reg.applyPureUiEvent({ ui_control: { action_id: "options.set_filter", params: { side: "call" }, action_instance_id: "sp3b", seq: 1 } });
+const sameTheme = reg.applyPureUiEvent({ ui_control: { action_id: "global.set_theme", params: { palette: "warm" }, action_instance_id: "sp4", seq: 1 } });
+drawerEl.classList.remove("on");
+
+// 2) OrderModal 打开时连同页 theme 一并拦截
+modalOpen = true;
+const modalTheme = reg.applyPureUiEvent({ ui_control: { action_id: "global.set_theme", params: { palette: "dark" }, action_instance_id: "sp5", seq: 1 } });
+modalOpen = false;
+
+// 3) [跨页动作1, 同页无跳转动作2] FIFO 串行等待 notifyReady，且中途切页双中止
+callOrder.length = 0;
+sandbox.location.hash = "#positions";
+let s1 = null, s2 = null;
+reg.applyPureUiEvent({ ui_control: { action_id: "status.control_card", params: { box_id: "a" }, navigate_first: "#status", action_instance_id: "q1", seq: 1 } }, (r) => { s1 = r; });
+reg.applyPureUiEvent({ ui_control: { action_id: "global.set_theme", params: { palette: "slate" }, action_instance_id: "q2", seq: 2 } }, (r) => { s2 = r; });
+const ranBeforeReady = callOrder.slice();
+reg.notifyReady("status");
+const ranAfterReady = callOrder.slice();
+
+let ab1 = null, ab2 = null;
+sandbox.location.hash = "#positions";
+reg.applyPureUiEvent({ ui_control: { action_id: "status.control_card", params: { box_id: "b" }, navigate_first: "#status", action_instance_id: "q3", seq: 1 } }, (r) => { ab1 = r; });
+reg.applyPureUiEvent({ ui_control: { action_id: "global.set_theme", params: { palette: "sage" }, action_instance_id: "q4", seq: 2 } }, (r) => { ab2 = r; });
+sandbox.location.hash = "#news";
+(listeners.hashchange || []).forEach((fn) => fn());
+
+// 3b) F2 回归：连续两个不同 navigate_first（#orders -> #returns）严格串行，不互相覆盖中止
+callOrder.length = 0;
+sandbox.location.hash = "#positions";
+let nav1 = null, nav2 = null;
+reg.applyPureUiEvent({ ui_control: { action_id: "orders.set_view", params: { order_mode: "active" }, navigate_first: "#orders", action_instance_id: "n1", seq: 1 } }, (r) => { nav1 = r; });
+reg.applyPureUiEvent({ ui_control: { action_id: "returns.set_view", params: { tab: "best_time" }, navigate_first: "#returns", action_instance_id: "n2", seq: 2 } }, (r) => { nav2 = r; });
+const hashWhileFirstPending = sandbox.location.hash;
+reg.notifyReady("orders");
+const hashAfterFirstReady = sandbox.location.hash;
+reg.notifyReady("returns");
+const multiNavOrder = callOrder.slice();
+
+// 3b-2) 用户手动切页中止队列级联：[#orders, #returns] 排队期间用户切 #news，两项均中止且不劫持跳回 #returns
+sandbox.location.hash = "#positions";
+let qAb1 = null, qAb2 = null;
+reg.applyPureUiEvent({ ui_control: { action_id: "orders.set_view", params: { order_mode: "active" }, navigate_first: "#orders", action_instance_id: "na1", seq: 1 } }, (r) => { qAb1 = r; });
+reg.applyPureUiEvent({ ui_control: { action_id: "returns.set_view", params: { tab: "best_time" }, navigate_first: "#returns", action_instance_id: "na2", seq: 2 } }, (r) => { qAb2 = r; });
+sandbox.location.hash = "#news";
+(listeners.hashchange || []).forEach((fn) => fn());
+const hashAfterUserAbort = sandbox.location.hash;
+
+// 3c) F3 回归：已在 #stock/NVDA 且当前代际已 ready，先下发 navigate_first=#stock/NVDA 再同步下发无导航动作，保持严格 FIFO
+callOrder.length = 0;
+sandbox.location.hash = "#stock/NVDA";
+(listeners.hashchange || []).forEach((fn) => fn());
+reg.notifyReady("stock");
+let rdy1 = null, rdy2 = null;
+reg.applyPureUiEvent({ ui_control: { action_id: "stock.switch_tab", params: { tab: "chart" }, navigate_first: "#stock/NVDA", action_instance_id: "f3_1", seq: 1 } }, (r) => { rdy1 = r; });
+reg.applyPureUiEvent({ ui_control: { action_id: "options.set_filter", params: { side: "call" }, action_instance_id: "f3_2", seq: 2 } }, (r) => { rdy2 = r; });
+const f3OrderBeforeTick = callOrder.slice();
+
+setTimeout(() => {
+  const f3OrderAfterTick = callOrder.slice();
+  // 4) ai-wake.js 追问窗正则：放行纯查看挂单，继续拦截真改撤
+  const W = sandbox.DeskAIWake;
+  console.log(JSON.stringify({
+    sameCaseBlocked: sameCaseGuard.blocked,
+    sameInsp,
+    sameVm,
+    sameTab,
+    sameOpt,
+    sameTheme,
+    modalTheme,
+    ranBeforeReady,
+    ranAfterReady,
+    s1,
+    s2,
+    ab1,
+    ab2,
+    hashWhileFirstPending,
+    hashAfterFirstReady,
+    nav1,
+    nav2,
+    multiNavOrder,
+    qAb1,
+    qAb2,
+    hashAfterUserAbort,
+    f3OrderBeforeTick,
+    f3OrderAfterTick,
+    rdy1,
+    rdy2,
+    fuActive: W.isTradeUtteranceBlockedInFollowup("只看活动挂单"),
+    fuArchive: W.isTradeUtteranceBlockedInFollowup("查看挂单历史归档委托"),
+    fuAmend: W.isTradeUtteranceBlockedInFollowup("调整挂单123到120"),
+    fuCancel: W.isTradeUtteranceBlockedInFollowup("取消挂单"),
+  }));
+}, 20);
+"""
+    out = _run_node(js)
+    assert out["sameCaseBlocked"] is False
+    assert out["sameInsp"]["ok"] is False and out["sameInsp"]["code"] == "blocked_by_active_trade"
+    assert out["sameVm"]["ok"] is False and out["sameVm"]["code"] == "blocked_by_active_trade"
+    assert out["sameTab"]["ok"] is False and out["sameTab"]["code"] == "blocked_by_active_trade"
+    assert out["sameOpt"]["ok"] is False and out["sameOpt"]["code"] == "blocked_by_active_trade"
+    assert out["sameTheme"]["ok"] is True
+    assert out["modalTheme"]["ok"] is False and out["modalTheme"]["code"] == "blocked_by_active_trade"
+    assert out["ranBeforeReady"] == []
+    assert out["ranAfterReady"] == ["status:a", "theme:slate"]
+    assert out["s1"]["ok"] is True and out["s2"]["ok"] is True
+    assert out["ab1"]["code"] == "aborted_by_user_navigation"
+    assert out["ab2"]["code"] == "aborted_by_user_navigation"
+    assert out["hashWhileFirstPending"] == "orders"
+    assert out["hashAfterFirstReady"] == "returns"
+    assert out["nav1"]["ok"] is True and out["nav2"]["ok"] is True
+    assert out["multiNavOrder"] == ["orders_view", "returns_view"]
+    assert out["qAb1"]["code"] == "aborted_by_user_navigation"
+    assert out["qAb2"]["code"] == "aborted_by_user_navigation"
+    assert out["hashAfterUserAbort"] == "#news"
+    assert out["f3OrderBeforeTick"] == []
+    assert out["f3OrderAfterTick"] == ["stock_tab", "options_filter"]
+    assert out["rdy1"]["ok"] is True and out["rdy2"]["ok"] is True
+    assert out["fuActive"] is False and out["fuArchive"] is False
+    assert out["fuAmend"] is True and out["fuCancel"] is True
+
+
+def test_audit_e2e_mutating_git_probe_handles_dash_c_flags():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("audit_ai_ui_coverage_mod", str(ROOT / "scripts" / "audit_ai_ui_coverage.py"))
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod._is_mutating_git_cmd(["git", "-C", "/tmp/repo", "fetch", "origin"]) is True
+    assert mod._is_mutating_git_cmd(["/usr/bin/git", "-C", "/tmp/repo", "merge", "--ff-only", "origin/main"]) is True
+    assert mod._is_mutating_git_cmd(["git", "-c", "core.autocrlf=false", "reset", "--hard", "HEAD"]) is True
+    assert mod._is_mutating_git_cmd(["git", "-C", "/tmp/repo", "rev-parse", "HEAD"]) is False
+    assert mod._is_mutating_git_cmd(["git", "-C", "/tmp/repo", "log", "-n", "5"]) is False
