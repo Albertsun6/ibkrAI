@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`179` 个业务模块（共 `89391` 行） · 前端静态 JS：`71` 个文件（共 `49555` 行）
+- 后端 Python：`179` 个业务模块（共 `89398` 行） · 前端静态 JS：`71` 个文件（共 `49555` 行）
 - HTTP/WS 路由：`167` 条 · SQLite 表：`30` 张 · 自动化测试：`160` 个文件 · 架构 ADR：`25` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -122,7 +122,7 @@
 - `restart/engine/src/ibkr_engine/order_page.py` (312L) — 下单页和紧凑草稿表。
 - `restart/engine/src/ibkr_engine/order_policy.py` (310L) — 峰哥确认的 9 条挂单默认规则。只校验草稿，不下单。
 - `restart/engine/src/ibkr_engine/order_presets.py` (179L) — 按资产类别（正股 STK / 期权 OPT）存储与校验默认下单预设参数。
-- `restart/engine/src/ibkr_engine/order_preview.py` (596L) — 服务端下单预览绑定与面板 CSRF 安全守卫（preview_id / digest / 同源 + CSRF token）。
+- `restart/engine/src/ibkr_engine/order_preview.py` (603L) — 服务端下单预览绑定与面板 CSRF 安全守卫（preview_id / digest / 同源 + CSRF token）。
 - `restart/engine/src/ibkr_engine/order_ticket.py` (1652L) — 面板下单区核心校验与核对单组装（二期：直连 API · 全系条件单 · 持仓 OCA · 单腿期权与正股触发）。
 - `restart/engine/src/ibkr_engine/order_ticket_unifier.py` (365L) — 单源下单预检与载荷归一化模块（ADR-0022）。
 - `restart/engine/src/ibkr_engine/position_protection.py` (206L) — 持仓保护覆盖率纯计算模块（只读，不含任何报单逻辑）。

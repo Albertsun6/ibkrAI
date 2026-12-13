@@ -173,6 +173,20 @@ def test_http_helpers_json_csrf_and_csv(engine):
             return err
         return {"ok": True}
 
+    @app.post("/t/form")
+    async def _form(request: Request):
+        form = await request.form()
+        err = guard_panel_write(
+            request,
+            engine,
+            require_json=False,
+            form_token=str(form.get("csrf_token") or ""),
+            allow_form_token=True,
+        )
+        if err is not None:
+            return err
+        return {"ok": True}
+
     @app.get("/t/csv")
     def _csv():
         return csv_attachment_response("a,b\n1,2\n", "demo.csv")
@@ -221,6 +235,12 @@ def test_http_helpers_json_csrf_and_csv(engine):
     # 开启 allow_body_token 后：无 Origin 且无令牌仍 403，合法 body_token 放行 200
     assert client.post("/t/beacon", json={}).status_code == 403
     assert client.post("/t/beacon", json={"csrf_token": expected_csrf}).status_code == 200
+    # 非 ASCII 令牌（body / form / 多来源冲突）必须稳定返回 403 而绝不抛 TypeError 500
+    assert client.post("/t/beacon", json={"csrf_token": "中文令牌"}).status_code == 403
+    assert client.post("/t/beacon", json={"csrf_token": "中文令牌"}, headers={"X-CSRF-Token": expected_csrf}).status_code == 403
+    assert client.post("/t/form", data={"csrf_token": "中文令牌"}).status_code == 403
+    assert client.post("/t/form", data={"csrf_token": "中文令牌"}, headers={"X-CSRF-Token": expected_csrf}).status_code == 403
+    assert client.post("/t/form", data={"csrf_token": expected_csrf}).status_code == 200
 
     # csv_attachment_response
     r_csv = client.get("/t/csv")

@@ -90,7 +90,7 @@ def guard_panel_write(
         return sec
     if strict_csrf and not allow_form_token and not allow_body_token:
         provided = str(request.headers.get("x-csrf-token") or "").strip()
-        if not expected or not provided or not secrets.compare_digest(provided, expected):
+        if not expected or not provided or not secrets.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
             payload: dict[str, Any] = {"ok": False, "placed": False, "message": "缺少或无效的 X-CSRF-Token"}
             if csrf_err_key and csrf_err_key != "message":
                 payload[csrf_err_key] = "缺少或无效的 X-CSRF-Token"

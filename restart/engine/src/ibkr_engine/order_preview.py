@@ -527,6 +527,13 @@ def panel_csrf_token(engine: Any) -> str:
     return tok
 
 
+def _safe_token_eq(a: str, b: str) -> bool:
+    """常量时间令牌比较；使用 UTF-8 字节避免非 ASCII 输入触发 compare_digest TypeError。"""
+    if not a or not b:
+        return False
+    return secrets.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
 def csrf_headers_error(
     request: Request,
     *,
@@ -578,15 +585,15 @@ def csrf_headers_error(
         if not ref_host or scheme_mismatch or (host and ref_host != host):
             return _err("跨站 Referer 禁止下单操作", 403)
 
-    if hdr_csrf and clean_form and not secrets.compare_digest(hdr_csrf, clean_form):
+    if hdr_csrf and clean_form and not _safe_token_eq(hdr_csrf, clean_form):
         return _err("CSRF 校验失败，请刷新页面后重试", 403)
-    if hdr_csrf and clean_body and not secrets.compare_digest(hdr_csrf, clean_body):
+    if hdr_csrf and clean_body and not _safe_token_eq(hdr_csrf, clean_body):
         return _err("CSRF 校验失败，请刷新页面后重试", 403)
 
     provided = hdr_csrf or clean_form or clean_body
     has_browser_origin = bool(origin or referer or sec_site)
     if strict_csrf or has_browser_origin or provided:
-        if not expected_token or not provided or not secrets.compare_digest(provided, expected_token):
+        if not _safe_token_eq(provided, expected_token):
             msg = (
                 "缺少或无效的 X-CSRF-Token"
                 if (strict_csrf and not allow_form_token and not allow_body_token and not clean_form and not clean_body)
