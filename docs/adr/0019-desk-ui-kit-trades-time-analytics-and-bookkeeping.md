@@ -4,7 +4,8 @@ date: 2026-12-10
 decision-makers:
   - 峰哥
 supersedes: []
-superseded-by: []
+superseded-by:
+  - ADR-0024 (局部演进替代)
 tags:
   - ui-kit
   - trades-history

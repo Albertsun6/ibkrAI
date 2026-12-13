@@ -1,5 +1,7 @@
 # 合天（峰哥 Mac mini）
 
+> **现行权威规程提示（`v1.28.0`）**：本文保留早期启动基线说明；最新全模块架构、双环境隔离与操作规程请以 [docs/现行架构.md](../../docs/现行架构.md)、[docs/合天功能规格_WBS.md](../../docs/合天功能规格_WBS.md) 与 [docs/合天操作手册.md](../../docs/合天操作手册.md) 为准。
+
 > 名字：给人看的名字统一叫「合天」（峰哥 2026-10-05 定，旧称「炒股助手」「IBKR 引擎」），后台英文名**不变**：目录 `restart/engine`、MacBook 上的 `~/ibkr-engine`、后台服务 `com.fengge.ibkr-engine`、钥匙串项 `ibkr-engine.*`、命令 `ibkr-engine`、Python 包 `ibkr_engine`、环境变量 `IBKR_ENGINE_*`。
 
 常驻目标是办公室 Mac mini 上的 Python 服务。现役进程在 MacBook 的 `~/code/ibkrAI/restart/engine`（数据目录 `restart/engine/data`；迁到 Mac mini 之前以 MacBook 为准，见仓库 [`docs/现行架构.md`](../../docs/现行架构.md) 与 [`docs/合天操作手册.md`](../../docs/合天操作手册.md)）。它连本机的 IB Gateway / TWS。
@@ -208,7 +210,7 @@ tailscale serve --bg 8787
 tailscale serve status
 ```
 
-浏览器在 Tailscale 网内打开 `https://alberts-mac-mini.tailcf3ccf.ts.net/`。
+浏览器在 Tailscale 网内打开 `https://<your-machine>.<tailnet>.ts.net/`。
 **不要**把 Funnel 和 `panel_auth=tailscale` 一起用。Funnel 不会加身份头，请求会 403。
 
 ### 附录：Cloudflare Tunnel / Tailscale Funnel（不推荐）
@@ -255,7 +257,7 @@ curl -sS "https://mac-mini.ts.net/assistant/v1/hist?symbol=AAPL&start=2026-09-01
 
 ### curl 示例
 
-把 `https://mac-mini.ts.net` 换成 Funnel 给出的主机名。
+把 `https://mac-mini.ts.net` 换成你的 Tailscale Serve 内网主机名（如 `https://<your-machine>.<tailnet>.ts.net`，严禁开启 Funnel 公网暴露）。
 
 ```bash
 # 状态

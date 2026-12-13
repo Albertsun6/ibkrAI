@@ -37,6 +37,7 @@
   function ui() { return root.DeskUI; }
 
   function csrfToken() {
+    if (root.DeskCore && typeof root.DeskCore.csrfToken === "function") return root.DeskCore.csrfToken();
     var m = typeof document !== "undefined" && document.querySelector && document.querySelector('meta[name="ibkr-csrf"]');
     return m ? (m.getAttribute("content") || "") : "";
   }

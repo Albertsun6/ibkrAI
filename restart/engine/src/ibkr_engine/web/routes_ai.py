@@ -681,7 +681,8 @@ def register_ai_routes(
         args = body.get("args") if isinstance(body.get("args"), dict) else {}
         meta = ai_broker.get_run_meta(run_id) if callable(getattr(ai_broker, "get_run_meta", None)) else {}
         if tool in CORE_DIRECT_READONLY_TOOLS:
-            res = exec_ai_tool(
+            res = await asyncio.to_thread(
+                exec_ai_tool,
                 engine,
                 news,
                 None,
@@ -693,17 +694,22 @@ def register_ai_routes(
                 allowed_tools=CORE_DIRECT_READONLY_TOOLS,
             )
             return JSONResponse(res, status_code=200 if res.get("ok", True) else 400)
-        res = ai_broker.dispatch(engine, run_id, tool, args)
-        record_tool_audit(
-            engine,
-            run_id=run_id,
-            session_id=str(meta.get("session_id") or ""),
-            provider=str(meta.get("provider") or "codex"),
-            tool_name=tool,
-            ok=bool(res.get("ok", True)) if isinstance(res, dict) else True,
-            args=args,
-            result=res,
-        )
+
+        def _dispatch_and_audit() -> Any:
+            dispatched = ai_broker.dispatch(engine, run_id, tool, args)
+            record_tool_audit(
+                engine,
+                run_id=run_id,
+                session_id=str(meta.get("session_id") or ""),
+                provider=str(meta.get("provider") or "codex"),
+                tool_name=tool,
+                ok=bool(dispatched.get("ok", True)) if isinstance(dispatched, dict) else True,
+                args=args,
+                result=dispatched,
+            )
+            return dispatched
+
+        res = await asyncio.to_thread(_dispatch_and_audit)
         return JSONResponse(res, status_code=200 if res.get("ok", True) else 400)
 
     @app.post("/api/ai/confirm-proposal")

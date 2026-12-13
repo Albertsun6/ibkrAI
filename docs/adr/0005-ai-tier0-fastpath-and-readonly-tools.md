@@ -4,7 +4,8 @@ date: 2026-12-06
 decision-makers:
   - 峰哥
 supersedes: []
-superseded-by: []
+superseded-by:
+  - ADR-0022 (本地白名单条款局部演进替代)
 tags:
   - ai-copilot
   - tier-0

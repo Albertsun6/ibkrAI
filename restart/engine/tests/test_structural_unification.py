@@ -1006,4 +1006,132 @@ def test_docs_html_single_source_and_no_obsolete_board(tmp_path: Path):
     assert p_drift.returncode == 1
 
 
+def test_static_js_forbids_wrong_csrf_meta_selector():
+    """全站静态 JS 必须使用权威 meta[name="ibkr-csrf"]，严禁误写不存在的 meta[name="csrf-token"]。"""
+    offenders: list[str] = []
+    for js_path in sorted((WEB / "static").glob("*.js")):
+        txt = js_path.read_text(encoding="utf-8")
+        if 'meta[name="csrf-token"]' in txt or "meta[name='csrf-token']" in txt:
+            offenders.append(js_path.name)
+    assert not offenders, f"存在错误 CSRF meta 选择器 meta[name=\"csrf-token\"]: {offenders}"
+
+
+def test_top_level_imports_have_zero_circular_dependencies():
+    """锁死 ibkr_engine 包模块顶层 import 零循环依赖（排除 TYPE_CHECKING 与函数内延迟导入）。"""
+    import ast
+
+    def _is_type_checking(test: ast.expr) -> bool:
+        if isinstance(test, ast.Name):
+            return test.id == "TYPE_CHECKING"
+        if isinstance(test, ast.Attribute):
+            return test.attr == "TYPE_CHECKING"
+        return False
+
+    mod_files: dict[str, Path] = {}
+    for py_path in sorted(SRC.rglob("*.py")):
+        rel_parts = list(py_path.relative_to(SRC.parent).parts)
+        if rel_parts[-1] == "__init__.py":
+            rel_parts = rel_parts[:-1]
+        else:
+            rel_parts[-1] = Path(rel_parts[-1]).stem
+        mod_files[".".join(rel_parts)] = py_path
+
+    known = set(mod_files.keys())
+    adj: dict[str, set[str]] = {m: set() for m in known}
+
+    def _collect_top(stmts: list[ast.stmt], out: list[tuple[int, str, list[str]]]) -> None:
+        for node in stmts:
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    out.append((0, a.name, []))
+            elif isinstance(node, ast.ImportFrom):
+                out.append((node.level, node.module or "", [a.name for a in node.names if a.name != "*"]))
+            elif isinstance(node, ast.ClassDef):
+                _collect_top(node.body, out)
+            elif isinstance(node, ast.Try):
+                _collect_top(node.body, out)
+                for h in node.handlers:
+                    _collect_top(h.body, out)
+                _collect_top(node.orelse, out)
+                _collect_top(node.finalbody, out)
+            elif isinstance(node, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
+                if isinstance(node, ast.If) and _is_type_checking(node.test):
+                    if node.orelse:
+                        _collect_top(node.orelse, out)
+                    continue
+                _collect_top(node.body, out)
+                orelse = getattr(node, "orelse", None)
+                if orelse:
+                    _collect_top(orelse, out)
+
+    for src_mod, py_path in mod_files.items():
+        tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+        imports: list[tuple[int, str, list[str]]] = []
+        _collect_top(tree.body, imports)
+        is_init = py_path.name == "__init__.py"
+        pkg_parts = src_mod.split(".") if is_init else src_mod.split(".")[:-1]
+        for level, mod, names in imports:
+            cands: list[str] = []
+            if level > 0:
+                up = level - 1
+                if up <= len(pkg_parts):
+                    base_parts = pkg_parts[: len(pkg_parts) - up] if up > 0 else list(pkg_parts)
+                    base = ".".join(base_parts)
+                    if mod:
+                        full = f"{base}.{mod}" if base else mod
+                        sub_hits = [f"{full}.{n}" for n in names if f"{full}.{n}" in known]
+                        cands.extend(sub_hits)
+                        if not names or len(sub_hits) < len(names):
+                            cands.append(full)
+                    else:
+                        cands.extend(f"{base}.{n}" if base else n for n in names)
+            elif mod:
+                sub_hits = [f"{mod}.{n}" for n in names if f"{mod}.{n}" in known]
+                cands.extend(sub_hits)
+                if not names or len(sub_hits) < len(names):
+                    cands.append(mod)
+            for cand in cands:
+                target = cand
+                while target and target not in known and "." in target:
+                    target = target.rsplit(".", 1)[0]
+                if target in known and target != src_mod:
+                    adj[src_mod].add(target)
+
+    idx_c = 0
+    indices: dict[str, int] = {}
+    lowlink: dict[str, int] = {}
+    stack: list[str] = []
+    on_stack: set[str] = set()
+    sccs: list[list[str]] = []
+
+    def _strongconnect(v: str) -> None:
+        nonlocal idx_c
+        indices[v] = lowlink[v] = idx_c
+        idx_c += 1
+        stack.append(v)
+        on_stack.add(v)
+        for w in sorted(adj.get(v, ())):
+            if w not in indices:
+                _strongconnect(w)
+                lowlink[v] = min(lowlink[v], lowlink[w])
+            elif w in on_stack:
+                lowlink[v] = min(lowlink[v], indices[w])
+        if lowlink[v] == indices[v]:
+            comp: list[str] = []
+            while True:
+                w = stack.pop()
+                on_stack.remove(w)
+                comp.append(w)
+                if w == v:
+                    break
+            if len(comp) >= 2:
+                sccs.append(sorted(comp))
+
+    for node in sorted(known):
+        if node not in indices:
+            _strongconnect(node)
+    assert not sccs, f"检测到 ibkr_engine 顶层模块级循环依赖环: {sccs}"
+
+
+
 

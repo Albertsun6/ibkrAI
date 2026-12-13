@@ -7,7 +7,12 @@
 
 ## [Unreleased]
 
+### Added & Changed
+- **全仓模块化防膨胀拆分与单向棘轮门禁（PR `#95`–`#99`）**：拆分 `ibapi_session`、`runtime`、`state_machine`、`ai-wake` 等核心大文件并接入 `IbapiBroker`/`Engine`/`EngineStore` Mixin 防重名动态反射门禁、单向行数棘轮及 `engine.db` 账本高频复合索引。
 
+### Fixed & Security
+- **`paper` 模式代码级硬禁用 Flex 隔离（闭环 `7.1.1`，PR `#103`）**：模拟盘跳过 Keychain `flex-token` 注入与解析，硬拦截自动/手动 Flex 同步、本地 `last.xml` 回填与非空 Query ID 写入，消除实盘对账串扰。
+- **全站面板写路由无条件 CSRF 强校验收口（闭环 `7.2.1`，PR `#104`）**：`guard_panel_write` 与 `csrf_headers_error` 默认 `strict_csrf=True` 且改用 UTF-8 bytes 比较防非 ASCII Header `500`，补齐 `/api/options/range-pricer` 与 `/logout` 守卫及前端请求头，落地运行时全写路由 + AST 路由级绑定防漂移双门禁。
 
 ## [1.28.0] - 2026-12-13
 

@@ -94,8 +94,19 @@ def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
         time.sleep(0.25)
         return {"ok": True, "text": "买100股NVDA", "content_type": content_type}
 
+    def _slow_range_pricer(*_args, **_kwargs):
+        time.sleep(0.25)
+        return {"ok": True, "candidates": []}
+
+    def _slow_ai_tool(*_args, **_kwargs):
+        time.sleep(0.25)
+        return {"ok": True, "data": {}}
+
     monkeypatch.setattr(engine, "sync_flex_now", _slow_sync_flex)
     monkeypatch.setattr("ibkr_engine.voice_order.transcribe.transcribe_audio", _slow_transcribe)
+    monkeypatch.setattr(engine, "analyze_intraday_option_range", _slow_range_pricer)
+    monkeypatch.setattr("ibkr_engine.web.routes_ai.exec_ai_tool", _slow_ai_tool)
+    run_id, run_token = app.state.ai_broker.start_run(session_id="test-nonblock", provider="codex")
 
     async def _measure_max_loop_stall(coro_fn) -> float:
         max_gap = 0.0
@@ -136,11 +147,31 @@ def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
                     headers={**headers, "Content-Type": "audio/webm"},
                 )
             )
-        return gap_flex, gap_stt
+            gap_range = await _measure_max_loop_stall(
+                lambda: ac.post(
+                    "/api/options/range-pricer",
+                    json={"symbol": "NVDA", "low": 100.0, "high": 120.0},
+                    headers={**headers, "Content-Type": "application/json"},
+                )
+            )
+            gap_ai_act = await _measure_max_loop_stall(
+                lambda: ac.post(
+                    "/api/ai/act",
+                    json={"tool": "account_snapshot", "args": {}},
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-AI-Run-Id": run_id,
+                        "X-AI-Run-Token": run_token,
+                    },
+                )
+            )
+        return gap_flex, gap_stt, gap_range, gap_ai_act
 
-    gap_flex, gap_stt = asyncio.run(_run_checks())
+    gap_flex, gap_stt, gap_range, gap_ai_act = asyncio.run(_run_checks())
     assert gap_flex < 0.12, f"/api/ledger/sync-flex 阻塞主事件循环 {gap_flex:.3f}s"
     assert gap_stt < 0.12, f"/api/voice-order/transcribe 阻塞主事件循环 {gap_stt:.3f}s"
+    assert gap_range < 0.12, f"/api/options/range-pricer 阻塞主事件循环 {gap_range:.3f}s"
+    assert gap_ai_act < 0.12, f"/api/ai/act 阻塞主事件循环 {gap_ai_act:.3f}s"
 
 
 def test_repo_pulse_ast_false_positive_guards(tmp_path):
@@ -193,6 +224,47 @@ def test_repo_pulse_ast_false_positive_guards(tmp_path):
     assert test_health["weak_test_candidates_count"] == 0, (
         f"同文件断言 helper 被误判为弱断言: {test_health['weak_test_candidates']}"
     )
+
+    # 4) 函数体内延迟导入不误报为顶层冷启动循环依赖
+    lazy_texts = {
+        "src/pkg/x.py": "from pkg import y\n",
+        "src/pkg/y.py": "def helper():\n    from pkg import x\n    return x\n",
+    }
+    lazy_infos = {rel: rp.analyze_python_ast(rel, txt) for rel, txt in lazy_texts.items()}
+    lazy_arch = rp.analyze_architecture(lazy_infos, lazy_texts)
+    assert lazy_arch["circular_dependencies_count"] == 0, (
+        f"函数内延迟导入被误判为顶层循环依赖: {lazy_arch['circular_dependencies']}"
+    )
+
+    # 5) 纯 import try...except Exception 归入可选依赖（如 cursor_sdk 降级）
+    opt_info = rp.analyze_python_ast(
+        "src/pkg/opt.py",
+        "def f():\n    try:\n        from cursor_sdk import Client\n    except Exception:\n        return None\n",
+    )
+    assert "cursor_sdk" in opt_info["optional_top_imports"]
+    assert "cursor_sdk" not in opt_info["regular_top_imports"]
+
+    # 6) 子工程嵌套 vendor/ 目录识别（如 restart/engine/vendor/ibapi-10.50.02）
+    (tmp_path / "restart" / "engine" / "vendor" / "ibapi-10.50.02" / "ibapi").mkdir(parents=True)
+    (tmp_path / "restart" / "engine" / "vendor" / "ibapi-10.50.02" / "ibapi" / "__init__.py").write_text("", encoding="utf-8")
+    assert "ibapi" in rp._discover_vendor_modules(tmp_path)
+
+    # 7) CSS Token 仅对设计系统前缀告警，不把跨子工程普通 --bg 误报为违规
+    cons = rp.analyze_consistency(
+        ["static/desk-tokens.css", "a/app.css", "b/app.css", "static/bad.css"],
+        {
+            "static/desk-tokens.css": ":root { --c-bg: #000; }\n",
+            "a/app.css": ":root { --bg: #111; }\n",
+            "b/app.css": ":root { --bg: #222; }\n",
+            "static/bad.css": ".x { --c-bg: #fff; }\n",
+        },
+    )
+    bad_files = [item["file"] for item in cons["css_token_redeclarations"]]
+    assert bad_files == ["static/bad.css"], f"CSS Token 检测误报或漏报: {cons['css_token_redeclarations']}"
+
+    # 8) _adr_is_settled 仅解析状态元数据行，正文含 manage_draft 不误判为未定稿
+    assert rp._adr_is_settled("---\nstatus: Accepted\n---\n\n正文提及 manage_draft(create)\n") is True
+    assert rp._adr_is_settled("---\nstatus: Proposed\n---\n\n正文\n") is False
 
 
 def test_ai_navigation_and_tier0_support_new_adr0019_routes(engine):

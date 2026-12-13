@@ -40,6 +40,7 @@
   }
 
   function csrfToken() {
+    if (typeof window !== "undefined" && window.DeskCore && typeof window.DeskCore.csrfToken === "function") return window.DeskCore.csrfToken();
     if (typeof document === "undefined" || !document.querySelector) return "";
     var meta = document.querySelector('meta[name="ibkr-csrf"]');
     return meta ? String(meta.getAttribute("content") || "").trim() : "";
