@@ -840,6 +840,53 @@ def test_api_stock_market_closed_uses_latest_bar_close_not_stale_close_tick(engi
     )
     assert det_eq["display_label"] == "盘后"
 
+    # 停盘（周六）下带 clock 的引擎：主价统一对齐周五常规收盘、status_zh 为「已休市」、陈旧盘前 ext_last 自动校准为盘后价
+    ts_fri_post = int(_dt(2026, 12, 11, 19, 59, tzinfo=_ZI("America/New_York")).timestamp())
+    det_closed = {
+        "last": 128.29,
+        "last_ts": ts_fri_post,
+        "prev_close": 125.57,
+        "price_note": "",
+        "status": "live",
+        "status_zh": "实时",
+        "ext_last": 125.29,
+        "ext_session": "pre",
+        "ext_session_zh": "盘前",
+        "ext_time": "09:29",
+        "ext_date": "2026-12-11",
+    }
+    sat_clock = SimpleNamespace(now_et=lambda: _dt(2026, 12, 12, 4, 36, tzinfo=_ZI("America/New_York")))
+    _merge_unified_quote(
+        det_closed,
+        SimpleNamespace(
+            clock=sat_clock,
+            unified_display_quote=lambda _s: {
+                "last": 127.53,
+                "prev": 125.57,
+                "chg": 1.96,
+                "pct": 1.56,
+                "label": "收盘",
+                "price_source": "bar_close",
+                "price_date": "2026-12-11",
+                "post": 128.29,
+                "stale": False,
+                "frozen": False,
+                "prior_close": False,
+                "quote_ts": 9999999,
+            },
+        ),
+        "NVDA",
+        True,
+    )
+    assert det_closed["last"] == pytest.approx(127.53)
+    assert det_closed["prev_close"] == pytest.approx(125.57)
+    assert det_closed["change"] == pytest.approx(1.96)
+    assert det_closed["display_label"] == "收盘"
+    assert det_closed["status"] == "frozen" and det_closed["status_zh"] == "已休市"
+    assert det_closed["ext_last"] == pytest.approx(128.29)
+    assert det_closed["ext_session"] == "post" and det_closed["ext_session_zh"] == "盘后"
+    assert det_closed["ext_time"] == "19:59"
+
     from ibkr_engine.ib.detail_feed import DetailFeed
     from ibkr_engine.constants import TICK_LAST_TIMESTAMP
 

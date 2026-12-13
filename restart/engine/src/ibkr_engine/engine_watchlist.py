@@ -343,6 +343,7 @@ class EngineWatchlistMixin:
             session = {**session, "stale": True}
         day = equity_trade_date(moment).isoformat()
         done_rth_day = str(session.get("completed_rth_date") or session.get("close_date") or "")
+        prev_lookup_day = done_rth_day if (bool(session.get("closed")) and done_rth_day) else day
         bar_close, bar_date = cached_last_close_with_date(self.cfg.data_dir, sym)
         row = display_quote(
             symbol=sym,
@@ -354,7 +355,7 @@ class EngineWatchlistMixin:
             bar_date=bar_date,
             marks_detail=lookup_marks(marks_detail, sym),
             completed_rth_close=cached_close_on_date(self.cfg.data_dir, sym, done_rth_day),
-            prev_close=cached_bar_close(self.cfg.data_dir, sym, day),
+            prev_close=cached_bar_close(self.cfg.data_dir, sym, prev_lookup_day),
             bar_prev_close=cached_bar_close(self.cfg.data_dir, sym, bar_date) if bar_date else None,
             day=day,
             stale=stale,
@@ -409,6 +410,7 @@ class EngineWatchlistMixin:
             session = {**session, "stale": True}
         day = equity_trade_date(moment).isoformat()
         done_rth_day = str(session.get("completed_rth_date") or session.get("close_date") or "")
+        prev_lookup_day = done_rth_day if (bool(session.get("closed")) and done_rth_day) else day
         quote_ts = self._next_quote_ts_ms()
         board: dict[str, dict] = {}
         for symbol in symbols:
@@ -423,7 +425,7 @@ class EngineWatchlistMixin:
                 bar_date=bar_date,
                 marks_detail=lookup_marks(marks_detail, symbol),
                 completed_rth_close=cached_close_on_date(self.cfg.data_dir, symbol, done_rth_day),
-                prev_close=cached_bar_close(self.cfg.data_dir, symbol, day),
+                prev_close=cached_bar_close(self.cfg.data_dir, symbol, prev_lookup_day),
                 bar_prev_close=cached_bar_close(self.cfg.data_dir, symbol, bar_date) if bar_date else None,
                 day=day,
                 stale=stale,

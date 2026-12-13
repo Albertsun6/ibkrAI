@@ -469,7 +469,9 @@
     if (quote.stale || session.stale) {
       return '<div class="dsess"><span class="num">' + esc(clock) + "</span></div>";
     }
-    var label = quote.label || session.label || "--";
+    var label = session.closed
+      ? (session.label || "已休市") + (quote.label && quote.label !== session.label && quote.label === "收盘" ? " · 收盘" : "")
+      : (quote.label || session.label || "--");
     return '<div class="dsess"><span class="ss">' + esc(label) + '</span><span class="num">' + esc(clock) + "</span></div>";
   }
 
@@ -523,9 +525,14 @@
     if (!list.length) {
       var hasBook = !!(ctx && ctx.book);
       var matchedBook = hasBook && String(ctx.book.symbol || "").trim().toUpperCase() === sym;
-      var reason = matchedBook
-        ? (ctx.book.reason || ((ctx.book.pending || matchedBook) ? "实时逐笔已就绪，等待新成交..." : ""))
-        : "";
+      var isClosed = !!(ctx && ctx.session && ctx.session.closed) ||
+        (typeof document !== "undefined" && document.documentElement && document.documentElement.getAttribute && document.documentElement.getAttribute("data-market-closed") === "1");
+      var reason = "";
+      if (isClosed) {
+        reason = (matchedBook && ctx.book.reason) ? ctx.book.reason : "已休市，暂无实时逐笔";
+      } else if (matchedBook) {
+        reason = ctx.book.reason || ((ctx.book.pending || matchedBook) ? "实时逐笔已就绪，等待新成交..." : "");
+      }
       var hint = reason ? '<div class="lb-tape-hint">' + esc(reason) + "</div>" : "";
       return head + '<div class="lb-tape-box" data-lb-tape-box="1"><div class="lb-tape lb-tape-empty"><div class="lb-tape-col"><span>--</span></div></div>' + hint + "</div>";
     }

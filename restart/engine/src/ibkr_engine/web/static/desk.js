@@ -721,9 +721,8 @@
   function paintTabs(row) { if (window.DeskDetail && DeskDetail.paintTabs) DeskDetail.paintTabs(row, deskBridge()); }
 
   function bookWanted() {
-    // 深度摆盘仍关闭；仅在行情详情可见时为当前焦点的正股请求逐笔成交。
-    if (stockSymbol()) return true;
-    if (sharedDetailSym) return true;
+    if ((quoteSession && quoteSession.closed) || (document.documentElement && document.documentElement.getAttribute("data-market-closed") === "1")) return false;
+    if (stockSymbol() || sharedDetailSym) return true;
     return !!(isListHash(hashPage()) && selected && !effectiveListSideHidden());
   }
 
@@ -816,30 +815,29 @@
 
   function renderStatus() { if (PD && PD.renderStatus) PD.renderStatus(); }
 
+  var metricsSig = "";
   function loadMetrics(sc) {
     if (!window.fetch) return;
     var ctrl = window.AbortController ? new AbortController() : null;
     if (ctrl && sc && sc.track) sc.track(function () { ctrl.abort(); });
-    var opts = { credentials: "same-origin" };
-    if (ctrl) opts.signal = ctrl.signal;
-    fetch("/api/picks/metrics", opts).then(function (res) {
-      if (!res.ok) return null;
-      return res.json();
-    }).then(function (body) {
+    var opts = ctrl ? { credentials: "same-origin", signal: ctrl.signal } : { credentials: "same-origin" };
+    fetch("/api/picks/metrics", opts).then(function (res) { return res.ok ? res.json() : null; }).then(function (body) {
       if (!body || !body.rows) return;
-      if (body.screening && typeof body.screening === "object") {
-        screeningCfg = Object.assign({}, screeningCfg, body.screening);
-      }
-      metrics = {};
+      if (body.screening && typeof body.screening === "object") screeningCfg = Object.assign({}, screeningCfg, body.screening);
+      var nextM = {};
       body.rows.forEach(function (row) {
         if (!row || !row.symbol) return;
         var item = {};
         METRIC_KEYS.forEach(function (key) { item[key] = row[key] == null ? null : row[key]; });
-        metrics[row.symbol] = item;
+        nextM[row.symbol] = item;
       });
+      var sig = ""; try { sig = JSON.stringify(nextM); } catch (_e) {}
+      var unchanged = !!(sig && sig === metricsSig && Object.keys(metrics).length);
+      metrics = nextM; metricsSig = sig;
       var cache = lifecycle().cache("desk-metrics", 12);
       Object.keys(metrics).forEach(function (sym) { cache.set(sym, metrics[sym]); });
       if (window.DeskTable && DeskTable.ingestMetrics) DeskTable.ingestMetrics(metrics);
+      if (unchanged) return;
       renderBody();
       if (hashPage() === "screener") renderScreener({ liveOnly: true });
       if (selected) renderDetail();
@@ -870,17 +868,15 @@
   }
 
   function clearDeskCaches(keepSymbol, quotesOnly) {
+    book = null;
+    if (quotesOnly === "nav") { var bc = lifecycle().cache("desk-book", 12); if (bc && bc.clear) bc.clear(); return; }
     var keep = keepSymbol ? [keepSymbol] : [];
     getPositions().forEach(function (p) { if (p && p.symbol) keep.push(p.symbol); });
     if (quotesOnly) visibleRows().forEach(function (r) { if (r && r.symbol) keep.push(r.symbol); });
     if (window.DeskTable && DeskTable.clearQuotes) DeskTable.clearQuotes(keep, quotes);
     else { var kept = keepSymbol && quotes[keepSymbol] ? quotes[keepSymbol] : null; quotes = {}; if (kept) quotes[keepSymbol] = kept; }
-    if (!quotesOnly) metrics = {};
-    book = null;
-    (quotesOnly ? ["desk-quotes", "desk-book"] : ["desk-quotes", "desk-metrics", "desk-book"]).forEach(function (name) {
-      var cache = lifecycle().cache(name, 12);
-      if (cache && cache.clear) cache.clear();
-    });
+    if (!quotesOnly) { metrics = {}; metricsSig = ""; }
+    (quotesOnly ? ["desk-quotes", "desk-book"] : ["desk-quotes", "desk-metrics", "desk-book"]).forEach(function (n) { var c = lifecycle().cache(n, 12); if (c && c.clear) c.clear(); });
   }
 
   function syncChrome() { if (window.DeskNav && DeskNav.syncChrome) DeskNav.syncChrome(deskBridge()); }
@@ -936,7 +932,10 @@
   function syncPresence(expireGrace) {
     var sym = stockSymbol();
     if (!sym && isBooksHash(hashPage())) {
-      clearPicksGrace(); lastListSymbols = [];
+      if (expireGrace || window.__DESK_TEST) { clearPicksGrace(); lastListSymbols = []; }
+      else if (lastListSymbols.length && !picksGraceTimer) {
+        picksGraceTimer = setTimeout(function () { picksGraceTimer = null; lastListSymbols = []; syncPresence(true); }, PICKS_GRACE_MS);
+      }
       return (window.DeskBooks && typeof DeskBooks.syncLines === "function" && DeskBooks.syncLines()) || Promise.resolve(null);
     }
     var list = isListHash(hashPage()) && !sym;
@@ -1020,7 +1019,9 @@
         if (!row || !row.symbol) return;
         var prev = quotes[row.symbol];
         if (!prev || prev.last !== row.last || prev.pct !== row.pct || prev.vol !== row.vol || prev.pre !== row.pre || prev.post !== row.post || prev.night !== row.night || prev.stale !== row.stale || prev.iv !== row.iv) anyChanged = true;
-        if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: row.symbol, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
+        var pStat = { bar_close: 1, ib_close: 1, stale_cache: 1, stale_quote: 1, none: 1 };
+        var canF = !(body.session && body.session.closed) && prev && !prev.stale && !row.stale && !prev.prior_close && !row.prior_close && !pStat[prev.price_source || ""] && !pStat[row.price_source || ""];
+        if (canF && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: row.symbol, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
         if (!prev) quotes[row.symbol] = row;
         else { var m = Object.assign({}, prev); Object.keys(row).forEach(function (k) { if (row[k] != null && row[k] !== "") m[k] = row[k]; }); quotes[row.symbol] = m; }
       });
@@ -1476,7 +1477,7 @@
     updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI, showSideForDock: showSideForDock,
     isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },
     toggleFollow: toggleFollowSymbol, isWatched: function (sym) { return watch.indexOf(sym) >= 0; }, toggleWatch: toggleWatch, logoHtml: logoHtml,
-    getPositions: getPositions, openCmd: openCmd, loadChart: loadChart, syncProfile: function () { if (isListHash(hashPage())) renderList(); },
+    getPositions: getPositions, graceSymbols: function () { return lastListSymbols.slice(); }, openCmd: openCmd, loadChart: loadChart, syncProfile: function () { if (isListHash(hashPage())) renderList(); },
     pageConfig: (typeof window !== "undefined" && window.DeskWorkbench && window.DeskWorkbench.PAGE_CONFIGS) ? window.DeskWorkbench.PAGE_CONFIGS.picks : null
   };
   if (window.__DESK_TEST) {

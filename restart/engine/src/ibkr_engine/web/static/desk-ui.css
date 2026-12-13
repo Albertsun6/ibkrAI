@@ -843,8 +843,23 @@ html[data-market-closed="1"] .qt tbody td[data-k="prePct"] .down,
 html[data-market-closed="1"] .qt tbody td[data-k="postPct"] .up,
 html[data-market-closed="1"] .qt tbody td[data-k="postPct"] .down,
 html[data-market-closed="1"] .qt tbody td[data-k="nightPct"] .up,
-html[data-market-closed="1"] .qt tbody td[data-k="nightPct"] .down {
+html[data-market-closed="1"] .qt tbody td[data-k="nightPct"] .down,
+html[data-market-closed="1"] .desk-app .bs .b,
+html[data-market-closed="1"] .desk-app .bs .s,
+html[data-market-closed="1"] .bs .b,
+html[data-market-closed="1"] .bs .s,
+html[data-market-closed="1"] #books-tbl tbody td[data-k="day"],
+html[data-market-closed="1"] #books-tbl tbody td[data-k="day"] .up,
+html[data-market-closed="1"] #books-tbl tbody td[data-k="day"] .down,
+html[data-market-closed="1"] #pos-overview .pos-ov-day .up,
+html[data-market-closed="1"] #pos-overview .pos-ov-day .down,
+html[data-market-closed="1"] #pos-overview [data-ov-k="daily"] .up,
+html[data-market-closed="1"] #pos-overview [data-ov-k="daily"] .down {
   color: var(--c-text-meta);
+}
+html[data-market-closed="1"] .desk-app .bs::after,
+html[data-market-closed="1"] .bs::after {
+  background: var(--c-line);
 }
 html[data-market-closed="1"] .dh-bbo-r .sz {
   color: var(--c-text-3);

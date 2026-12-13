@@ -505,7 +505,7 @@
     var viewKey = ctx.getViewKey();
     if (list && viewKey && viewKey !== "list" && viewKey !== "screener" && !window.__DESK_TEST && ctx.setGroup) ctx.setGroup("关注");
     if (viewKey === "list" && nextKey !== "list") ctx.rememberListScroll();
-    if (viewKey && viewKey !== nextKey) ctx.clearDeskCaches(sym);
+    if (viewKey && viewKey !== nextKey) ctx.clearDeskCaches(sym, "nav");
     ctx.setViewKey(nextKey);
     if (window.OrderHub && OrderHub.onPageSwitch) OrderHub.onPageSwitch(sym ? "stock" : id);
     document.body.classList.toggle("desk-legacy", !desk);

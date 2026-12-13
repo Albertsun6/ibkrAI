@@ -260,6 +260,7 @@ def display_quote(
     from ibkr_engine.us_session import completed_rth_date, equity_trade_date, is_completed_daily_bar, rth_close_dt, session_status
 
     kind = str((session or {}).get("kind") or "")
+    closed_session = bool((session or {}).get("closed"))
     is_rth_open = kind == "rth"
     prior_close = False
     required_rth_day = str((session or {}).get("completed_rth_date") or (session or {}).get("close_date") or "")
@@ -270,7 +271,7 @@ def display_quote(
     prev = ib_close if ib_close > 0 else _px(prev_close)
     stored = session_marks_for_day(marks, day)
     prev_stored: dict[str, float] = {}
-    if kind in {"overnight", "pause"} and required_rth_day and required_rth_day != day:
+    if (kind in {"overnight", "pause"} or closed_session) and required_rth_day and required_rth_day != day:
         prev_stored = session_marks_for_day(marks, required_rth_day)
         prev_day_meta = (marks_detail or {}).get("prev_day") if isinstance(marks_detail, dict) else None
         if isinstance(prev_day_meta, dict) and str(prev_day_meta.get("day") or "") == required_rth_day:
@@ -298,7 +299,7 @@ def display_quote(
                     return int(item[1] or 0)
                 except (TypeError, ValueError):
                     return 0
-        if kind in {"overnight", "pause"} and required_rth_day and key in ("pre", "rth", "post"):
+        if (kind in {"overnight", "pause"} or closed_session) and required_rth_day and key in ("pre", "rth", "post"):
             if meta_day == required_rth_day:
                 item = detail_slots.get(key)
                 if isinstance(item, (tuple, list)) and len(item) >= 2:
@@ -322,7 +323,7 @@ def display_quote(
                 val = int(detail_slot_md.get(key) or 0)
                 if val > 0:
                     return val
-            if kind in {"overnight", "pause"} and required_rth_day and key in ("pre", "rth", "post"):
+            if (kind in {"overnight", "pause"} or closed_session) and required_rth_day and key in ("pre", "rth", "post"):
                 if meta_day == required_rth_day:
                     val = int(detail_slot_md.get(key) or 0)
                     if val > 0:
@@ -360,8 +361,41 @@ def display_quote(
         fresh_rth_bar = shown
     bar_is_fresh = fresh_rth_bar > 0
 
+    lv_px = 0.0
+    lv_ts = 0
+    lv_day = ""
+    lv_kind = ""
+    lv_md = 0
+    lv_trade_dt_et: datetime | None = None
+    lv_trade_et_day = ""
+    if not stale:
+        lv = (marks_detail or {}).get("last_verified") if isinstance(marks_detail, dict) else None
+        lv_px = _px(lv.get("price")) if isinstance(lv, dict) else 0.0
+        lv_ts = int(lv.get("ts") or 0) if isinstance(lv, dict) else 0
+        lv_day = str(lv.get("day") or "") if isinstance(lv, dict) else ""
+        lv_kind = str(lv.get("kind") or "") if isinstance(lv, dict) else ""
+        lv_md = int(lv.get("md_type") or 0) if isinstance(lv, dict) else 0
+        if lv_px <= 0 and quote is not None:
+            q_last = _px(getattr(quote, "last", 0))
+            q_ts = int(getattr(quote, "last_ts", 0) or 0)
+            if q_last > 0 and q_ts > 0:
+                trade_dt = datetime.fromtimestamp(q_ts, tz=timezone.utc)
+                lv_px = q_last
+                lv_ts = q_ts
+                lv_day = equity_trade_date(trade_dt).isoformat()
+                lv_kind = str(session_status(trade_dt).get("kind") or "")
+                lv_md = int(getattr(quote, "market_data_type", 0) or 0)
+        if lv_px > 0 and lv_ts > 0:
+            lv_trade_dt_et = datetime.fromtimestamp(lv_ts, tz=timezone.utc).astimezone(ET)
+            lv_trade_et_day = lv_trade_dt_et.date().isoformat()
+            if not required_rth_day or lv_day == required_rth_day or lv_trade_et_day == required_rth_day:
+                if lv_kind == "post" and not post:
+                    post = lv_px
+                elif lv_kind == "pre" and not pre and (not required_rth_day or required_rth_day == day):
+                    pre = lv_px
+
     current = {"pre": pre, "rth": rth, "post": post, "overnight": night}.get(slot or "")
-    if current:
+    if current and not closed_session:
         price, label = current, _SESSION_LABEL[slot]
         last_ts = _slot_ts(slot or "")
         chosen_md = _slot_md(slot or "")
@@ -370,15 +404,15 @@ def display_quote(
         price_date = _et_date_for(last_ts, day)
         price_source = "session"
     elif kind in {"post", "overnight", "pause", "early_close"}:
-        # 盘后/夜盘尚无当段成交：优先更高时效的已收盘时段(post)，其次已完成官方日 K 收盘，最后才退回盘前/盘中未结标记
-        if kind in {"overnight", "pause"} and post:
+        # 仅开市夜盘尚无当段成交时沿用盘后价；停盘时段（pause/early_close/weekend/holiday）主列优先已完成常规收盘
+        if kind == "overnight" and post:
             price, label = post, _SESSION_LABEL["post"]
             last_ts = _slot_ts("post")
             chosen_md = _slot_md("post")
             fallback_d = required_rth_day if (not stored.get("post") and required_rth_day) else day
             price_date = _et_date_for(last_ts, fallback_d)
             price_source = "session"
-    else:
+    elif not closed_session:
         for key in _EARLIER.get(slot or "", ()):
             earlier = {"pre": pre, "rth": rth, "post": post, "overnight": night}.get(key)
             if earlier:
@@ -445,34 +479,16 @@ def display_quote(
     )
     has_completed_rth_close = bar_is_fresh or verified_ib_close
 
-    if price <= 0 and not stale:
-        lv = (marks_detail or {}).get("last_verified") if isinstance(marks_detail, dict) else None
-        lv_px = _px(lv.get("price")) if isinstance(lv, dict) else 0.0
-        lv_ts = int(lv.get("ts") or 0) if isinstance(lv, dict) else 0
-        lv_day = str(lv.get("day") or "") if isinstance(lv, dict) else ""
-        lv_kind = str(lv.get("kind") or "") if isinstance(lv, dict) else ""
-        lv_md = int(lv.get("md_type") or 0) if isinstance(lv, dict) else 0
-        if lv_px <= 0 and quote is not None:
-            q_last = _px(getattr(quote, "last", 0))
-            q_ts = int(getattr(quote, "last_ts", 0) or 0)
-            if q_last > 0 and q_ts > 0:
-                trade_dt = datetime.fromtimestamp(q_ts, tz=timezone.utc)
-                lv_px = q_last
-                lv_ts = q_ts
-                lv_day = equity_trade_date(trade_dt).isoformat()
-                lv_kind = str(session_status(trade_dt).get("kind") or "")
-                lv_md = int(getattr(quote, "market_data_type", 0) or 0)
-        if lv_px > 0 and lv_ts > 0:
-            trade_dt_et = datetime.fromtimestamp(lv_ts, tz=timezone.utc).astimezone(ET)
-            trade_et_day = trade_dt_et.date().isoformat()
+    if price <= 0 and not stale and not closed_session:
+        if lv_px > 0 and lv_ts > 0 and lv_trade_dt_et is not None:
             check_close_dt = req_close_dt if has_completed_rth_close else None
-            after_close_beat = check_close_dt is None or trade_dt_et >= check_close_dt
+            after_close_beat = check_close_dt is None or lv_trade_dt_et >= check_close_dt
             min_trade_day = (day or required_rth_day) if is_rth_open else required_rth_day
-            if after_close_beat and (not min_trade_day or lv_day >= min_trade_day or trade_et_day >= min_trade_day):
+            if after_close_beat and (not min_trade_day or lv_day >= min_trade_day or lv_trade_et_day >= min_trade_day):
                 price = lv_px
                 last_ts = lv_ts
                 chosen_md = lv_md
-                price_date = trade_et_day or lv_day
+                price_date = lv_trade_et_day or lv_day
                 label = _SESSION_LABEL.get(lv_kind, "盘外" if lv_kind == "pause" else "")
                 price_source = "verified_last"
 
@@ -494,11 +510,13 @@ def display_quote(
         else:
             label = "收盘"
         price_source = "ib_close"
-    elif price <= 0 and kind in {"post", "overnight", "pause", "early_close"}:
-        for key in ("rth", "pre"):
+    elif price <= 0 and (kind in {"post", "overnight", "pause", "early_close"} or closed_session):
+        fallback_keys = ("rth",) if closed_session else ("rth", "pre")
+        for key in fallback_keys:
             earlier = {"rth": rth, "pre": pre}.get(key)
             if earlier:
-                price, label = earlier, _SESSION_LABEL[key]
+                price = earlier
+                label = "收盘" if (closed_session and key == "rth") else _SESSION_LABEL[key]
                 last_ts = _slot_ts(key)
                 chosen_md = _slot_md(key)
                 fallback_d = required_rth_day if (key in prev_stored and not stored.get(key) and required_rth_day) else day
@@ -514,6 +532,23 @@ def display_quote(
         else:
             label = "收盘"
         price_source = "ib_close"
+    elif price <= 0 and not stale and closed_session:
+        # 停盘且无任何常规收盘源时，才兜底显示已验证的盘后/末笔成交，保留真实时段标签
+        if post:
+            price, label = post, _SESSION_LABEL["post"]
+            last_ts = _slot_ts("post")
+            chosen_md = _slot_md("post")
+            fallback_d = required_rth_day if (not stored.get("post") and required_rth_day) else day
+            price_date = _et_date_for(last_ts, fallback_d)
+            price_source = "session"
+        elif lv_px > 0 and lv_ts > 0 and lv_trade_dt_et is not None:
+            if not required_rth_day or lv_day >= required_rth_day or lv_trade_et_day >= required_rth_day:
+                price = lv_px
+                last_ts = lv_ts
+                chosen_md = lv_md
+                price_date = lv_trade_et_day or lv_day
+                label = _SESSION_LABEL.get(lv_kind, "盘外" if lv_kind == "pause" else "")
+                price_source = "verified_last"
     elif price <= 0 and stale:
         if shown > 0:
             eff_bar_day = clean_bar_date or required_rth_day
@@ -570,12 +605,13 @@ def display_quote(
     )
 
     eff_prev = prev
-    if kind in {"overnight", "pause"} and rth_close_ref > 0 and price_source in {"session", "verified_last"}:
+    if (kind == "overnight" or label in {"盘后", "夜盘", "盘外"}) and rth_close_ref > 0 and price_source in {"session", "verified_last"}:
         eff_prev = rth_close_ref
     elif (
         required_rth_day
         and required_rth_day != day
         and price_source in {"session", "verified_last"}
+        and not (closed_session and label == "收盘")
         and (ib_close_prior_ts or eff_prev <= 0 or (close_epoch_pre > 0 and fresh_rth_bar > 0 and not has_pib_flip))
     ):
         verified_prior = fresh_rth_bar or (_px(bar_close) if bar_is_fresh else 0.0) or _px(prev_close)
@@ -586,8 +622,21 @@ def display_quote(
             eff_prev = fresh_rth_bar
         elif eff_prev <= 0 and price > 0:
             eff_prev = price
-    elif bar_prev_close is not _UNSET_BAR_PREV and price_source == "bar_close" and (ib_close <= 0 or ib_close_is_prior):
-        eff_prev = _px(bar_prev_close)
+    elif bar_prev_close is not _UNSET_BAR_PREV and price_source == "bar_close":
+        bp = _px(bar_prev_close)
+        if bp > 0 and (not clean_bar_date or not price_date or clean_bar_date == price_date):
+            eff_prev = bp
+        elif ib_close <= 0 or ib_close_is_prior:
+            eff_prev = bp
+    if (
+        not prior_close
+        and (price_source in {"bar_close", "ib_close"} or (closed_session and label == "收盘"))
+        and price > 0
+        and abs(eff_prev - price) < 1e-6
+        and supplied_prev > 0
+        and abs(supplied_prev - price) > 1e-6
+    ):
+        eff_prev = supplied_prev
 
     chg = None
     pct = None

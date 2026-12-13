@@ -365,11 +365,14 @@
   function releaseQuotes() {
     postedKey = null;
     postedAt = 0;
+    var grace = (window.DeskPanel && DeskPanel.graceSymbols) ? DeskPanel.graceSymbols() : [];
+    var keepSyms = (Array.isArray(grace) && grace.length) ? grace : [];
+    var keepActive = keepSyms.length > 0;
     if (wsLive()) {
-      window.__PANEL_LIVE.syncView({ desk: { active: false, symbols: [], indices: false, book: "" } });
+      window.__PANEL_LIVE.syncView({ desk: { active: keepActive, symbols: keepSyms, indices: false, book: "" } });
       return;
     }
-    var payload = { active: false, symbols: [], indices: false, book: "", tab_id: deskTabId() };
+    var payload = { active: keepActive, symbols: keepSyms, indices: false, book: "", tab_id: deskTabId() };
     var json = JSON.stringify(payload);
     if (navigator.sendBeacon) {
       try {
@@ -384,8 +387,13 @@
 
   function syncLines() {
     if (!openId) return Promise.resolve(null);
-    var symbols = pageSymbols();
-    var bookSym = posDetailOpen && posDetailSym ? posDetailSym : "";
+    var symbols = pageSymbols().slice();
+    var grace = (window.DeskPanel && DeskPanel.graceSymbols) ? DeskPanel.graceSymbols() : [];
+    if (Array.isArray(grace) && grace.length) {
+      grace.forEach(function (s) { if (s && symbols.indexOf(s) < 0) symbols.push(s); });
+    }
+    var closed = typeof document !== "undefined" && document.documentElement && document.documentElement.getAttribute && document.documentElement.getAttribute("data-market-closed") === "1";
+    var bookSym = (!closed && posDetailOpen && posDetailSym) ? posDetailSym : "";
     var key = symbols.join(",") + "|book:" + bookSym;
     var nowMs = Date.now();
     if (key === postedKey && nowMs - postedAt < 25000) return Promise.resolve(null);
@@ -833,8 +841,10 @@
         sort: function (row) { return row.daily_pnl == null ? null : Number(row.daily_pnl); },
         csv: function (row) { return row.daily_pnl == null ? "" : Number(row.daily_pnl).toFixed(2); },
         html: function (row) {
-          var extra = row && row.is_total ? " · 当前在仓标的当日盈亏合计（账户顶部当日盈亏另含已平仓盈亏）" : "";
-          return fmtMoneyCell(row.daily_pnl, truncInt, true, { cls: "num", autoTone: true, tipSuffix: extra, alwaysTip: !!(row && row.is_total) });
+          var extra = row && row.is_total
+            ? " · 当前在仓标的当日盈亏合计（账户顶部当日盈亏另含已平仓盈亏）"
+            : ((row && row.daily_pnl_stale && row.stale_hint) ? " · " + String(row.stale_hint) : "");
+          return fmtMoneyCell(row.daily_pnl, truncInt, true, { cls: "num", autoTone: true, tipSuffix: extra, alwaysTip: !!((row && row.is_total) || (row && row.daily_pnl_stale && row.stale_hint)) });
         }
       },
       {

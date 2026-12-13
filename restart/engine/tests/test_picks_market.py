@@ -1242,6 +1242,90 @@ def test_rth_prior_close_fallback_and_degraded_stale(engine, fake, tmp_path):
     assert det_wknd["status"] == "frozen" and det_wknd["change"] == pytest_approx(10.0)
 
 
+def test_closed_session_prefers_rth_close_and_keeps_post_accurate():
+    """周末/节假日/日切停盘时，主列统一展示最近交易日常规收盘价与当日涨跌，盘后价归入 post 列且基准严格对齐当日收盘。"""
+    from datetime import datetime
+    from ibkr_engine.clock import ET
+    from ibkr_engine.us_session import equity_trade_date, session_status
+
+    ts_fri_post = int(datetime(2026, 12, 11, 19, 59, 45, tzinfo=ET).timestamp())
+    for moment in (
+        datetime(2026, 12, 12, 4, 36, tzinfo=ET),   # 周六休市 (weekend)
+        datetime(2026, 12, 11, 20, 30, tzinfo=ET),  # 周五日切/周末
+        datetime(2026, 12, 10, 20, 30, tzinfo=ET),  # 周四日切休市 (pause)
+    ):
+        sess = session_status(moment)
+        assert sess["closed"] is True
+        done_day = sess["completed_rth_date"]
+        post_ts = int(datetime.fromisoformat(f"{done_day}T19:59:45").replace(tzinfo=ET).timestamp())
+        day = equity_trade_date(moment).isoformat()
+
+        # 1) 复现线上 GOOGL：IB 冻结流 quote.close 仍停在周四 271.98（close_ts=0），last 为周五盘后 270.20，官方日 K 周五收 268.85
+        row_googl = display_quote(
+            symbol="GOOGL",
+            quote=Quote("GOOGL", 1, last=270.20, last_ts=post_ts, close=271.98, market_data_type=2),
+            overnight=None,
+            session=sess,
+            marks={},
+            bar_close=268.85,
+            bar_date=done_day,
+            completed_rth_close=268.85,
+            prev_close=271.98,
+            bar_prev_close=271.98,
+            day=day,
+            stale=False,
+        )
+        assert row_googl["last"] == pytest_approx(268.85)
+        assert row_googl["label"] == "收盘"
+        assert row_googl["price_source"] == "bar_close"
+        assert row_googl["prev"] == pytest_approx(271.98)
+        assert row_googl["chg"] == pytest_approx(268.85 - 271.98)
+        assert row_googl["post"] == pytest_approx(270.20)
+        assert row_googl["post_chg"] == pytest_approx(270.20 - 268.85)
+        assert row_googl["post_pct"] == pytest_approx(((270.20 - 268.85) / 268.85) * 100.0)
+
+        # 2) 复现线上 NVDA：IB 冻结流 quote.close 已翻为周五 127.53，last 为周五盘后 128.29，不得自减得 0.00%
+        row_nvda = display_quote(
+            symbol="NVDA",
+            quote=Quote("NVDA", 2, last=128.29, last_ts=post_ts, close=127.53, market_data_type=2),
+            overnight=None,
+            session=sess,
+            marks={},
+            bar_close=127.53,
+            bar_date=done_day,
+            completed_rth_close=127.53,
+            prev_close=125.57,
+            bar_prev_close=125.57,
+            day=day,
+            stale=False,
+        )
+        assert row_nvda["last"] == pytest_approx(127.53)
+        assert row_nvda["label"] == "收盘"
+        assert row_nvda["prev"] == pytest_approx(125.57)
+        assert row_nvda["chg"] == pytest_approx(1.96)
+        assert row_nvda["pct"] == pytest_approx((1.96 / 125.57) * 100.0)
+        assert row_nvda["post"] == pytest_approx(128.29)
+        assert row_nvda["post_chg"] == pytest_approx(0.76)
+
+    # 3) 无日 K 与 IB 收盘、仅兜底显示盘后价时，基准也必须取 rth_close_ref 而非跨日错减
+    sat_sess = session_status(datetime(2026, 12, 12, 4, 36, tzinfo=ET))
+    row_fallback = display_quote(
+        symbol="FBK",
+        quote=Quote("FBK", 3, last=270.20, last_ts=ts_fri_post, close=271.98, market_data_type=2),
+        overnight=None,
+        session=sat_sess,
+        marks={"_day": "2026-12-11", "rth": 268.85, "post": 270.20},
+        bar_close=None,
+        day="2026-12-14",
+        stale=False,
+    )
+    assert row_fallback["last"] == pytest_approx(268.85)
+    assert row_fallback["label"] == "收盘"
+    assert row_fallback["post"] == pytest_approx(270.20)
+    assert row_fallback["post_chg"] == pytest_approx(1.35)
+
+
+
 
 
 
