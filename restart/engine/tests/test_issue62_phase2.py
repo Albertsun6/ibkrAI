@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.list_layout import (
     default_layout,
@@ -55,7 +56,7 @@ def test_normalize_drops_unknown_and_keeps_one_column():
 
 def test_save_roundtrip_and_page_uses_it(engine, tmp_path):
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     assert client.put("/api/list-columns/orders", json={"order": [], "hidden": []}).status_code == 404
     keys = [col["key"] for col in LIST_COLUMNS["positions"]]
     order = [keys[1], keys[0], *keys[2:]]
@@ -90,7 +91,7 @@ def test_save_roundtrip_and_page_uses_it(engine, tmp_path):
 
 def test_picks_default_page_and_shared_menu(engine):
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     text = client.get("/picks").text
     assert text.count('id="column-config"') == 1
     assert "配置列" in text and "恢复默认" in text

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.db import init_db
 from ibkr_engine.lot_pairing import compute_lot_pairings, validate_and_preview_manual_pairing
@@ -56,7 +57,7 @@ def test_spec_acceptance_fifo_manual_overalloc_reset_and_persistence(engine):
     store.observe_execution(_mk_exec("C1", ts="2026-12-02T15:00:00Z", side="SLD", qty=150, price=15.0, realized_pnl=640.0, perm_id=3))
 
     app = create_app(engine)
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     # 1. 仅查看 2026-12-02 单日时，仍可看到跨区间开仓 O1(11-20) 与 O2(11-25) 的 FIFO 配对
     r_pnl = client.get("/api/reports/pnl?start=2026-12-02&end=2026-12-02")
@@ -118,7 +119,7 @@ def test_spec_acceptance_fifo_manual_overalloc_reset_and_persistence(engine):
     store2 = EngineStore(init_db(engine.cfg.data_dir / "engine.db"))
     assert len(store2.list_manual_pairings()) == 2
     engine.store = store2
-    client2 = TestClient(create_app(engine))
+    client2 = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     assert client2.get("/api/reports/pairings/C1").json()["pairing"]["spread_pnl_total"] == 550.0
 
     # 7. 恢复自动 FIFO 配对 → 回到 650

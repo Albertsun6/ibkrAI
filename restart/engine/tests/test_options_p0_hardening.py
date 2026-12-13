@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.ib.ibapi_session import IbapiBroker
@@ -153,7 +154,7 @@ def test_opt_quote_isolated_by_con_id_and_never_falls_back_to_stock(engine, fake
 
 def test_single_leg_quote_does_not_steal_chain_pool_and_owner_release(engine, fake):
     _setup_nvda_options(engine, fake)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     r1 = client.get("/api/options/chain?symbol=NVDA&expiry=20261218&owner=chain_tab&takeover=true").json()
     assert r1["ok"] is True
@@ -260,7 +261,7 @@ def test_available_close_qty_deducts_open_orders_dedupes_oca_and_supports_partia
             status="Submitted",
         )
     )
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     ctx = client.get("/api/order-ticket/context?symbol=NVDA&sec_type=OPT&expiry=20261218&strike=140&right=C").json()
     assert ctx["position"]["qty"] == 5
@@ -336,7 +337,7 @@ def _preview_and_commit(client, payload):
 
 def test_commit_idempotent_nonce_and_over_limit_uses_draft_confirm(engine, fake):
     _setup_nvda_options(engine, fake)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     payload1 = {
         "symbol": "NVDA",
@@ -418,7 +419,7 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
             )
         ]
     )
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     ok_oca = _preview_and_commit(
         client,
@@ -674,7 +675,7 @@ def test_voice_parser_bid_ask_side_close_intent_and_opt_stop_trail():
 
 def test_opt_seller_bracket_post_rounding_and_rejects_conditions(engine, fake):
     gw = _setup_nvda_options(engine, fake)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     # 期权卖出限价允许附带止盈（买回低价）+ 止损（买回高触发/高限价）括号单
     sell_brk = _preview_and_commit(
@@ -775,7 +776,7 @@ def test_option_chain_paging_held_map_and_zero_spot_fallback(engine, fake):
         ]
     )
     fake.set_quotes([])
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     # 正股现价缺失时退回中间行权价居中，不取最深实值头部 16 档；并带有翻页标志与 held_map
     res = client.get("/api/options/chain?symbol=NVDA&expiry=20261218").json()

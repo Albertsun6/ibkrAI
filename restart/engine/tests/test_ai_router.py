@@ -302,7 +302,11 @@ def test_ai_stream_status_validation_csrf_and_auto_routing(engine, monkeypatch):
 
     # 2. 未知 provider 必须返回 400（禁止静默回退 Codex）
     for bad_prov in ("gpt-4o", "claude", "local:", ""):
-        r_bad = client.post("/api/ai/stream", json={"prompt": "hi", "provider": bad_prov})
+        r_bad = client.post(
+            "/api/ai/stream",
+            json={"prompt": "hi", "provider": bad_prov},
+            headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+        )
         assert r_bad.status_code == 400
         assert r_bad.json()["ok"] is False
 
@@ -414,6 +418,7 @@ def test_ai_stream_status_validation_csrf_and_auto_routing(engine, monkeypatch):
             "auto_threads": {"local": "lc_old", "gemini": "gm_old"},
             "auto_pinned_cloud": False,
         },
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
     )
     assert r_fb.status_code == 200
     evs_fb = _parse_events(r_fb.text)
@@ -441,6 +446,7 @@ def test_ai_stream_status_validation_csrf_and_auto_routing(engine, monkeypatch):
     r_no_replay = client.post(
         "/api/ai/stream",
         json={"prompt": "看看持仓", "provider": "auto", "auto_threads": {"local": "lc_old", "gemini": "gm_old"}},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
     )
     evs_no_replay = _parse_events(r_no_replay.text)
     assert [e for e in evs_no_replay if e.get("type") == "route"] == [
@@ -461,6 +467,7 @@ def test_ai_stream_status_validation_csrf_and_auto_routing(engine, monkeypatch):
     r_no_replay_tool = client.post(
         "/api/ai/stream",
         json={"prompt": "看看持仓", "provider": "auto", "auto_threads": {"local": "lc_old", "gemini": "gm_old"}},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
     )
     evs_no_replay_tool = _parse_events(r_no_replay_tool.text)
     assert len([e for e in evs_no_replay_tool if e.get("type") == "route"]) == 1
@@ -484,6 +491,7 @@ def test_ai_stream_status_validation_csrf_and_auto_routing(engine, monkeypatch):
             "preferred_cloud": "codex",
             "auto_threads": {"local": "lc_old", "gemini": "gm_old", "codex": "cdx_old"},
         },
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
     )
     assert r_cdx.status_code == 200
     assert seen_calls == [{"target": "codex", "thread_id": "cdx_old"}]
@@ -492,7 +500,11 @@ def test_ai_stream_status_validation_csrf_and_auto_routing(engine, monkeypatch):
     monkeypatch.setattr(local_llm, "local_llm_status", lambda **kw: _offline_local())
     monkeypatch.setattr(gemini_live, "gemini_live_configured", lambda: False)
     monkeypatch.setattr(codex_ai, "codex_status", lambda: {"ok": False, "codex_found": False, "auth_present": False})
-    r_503 = client.post("/api/ai/stream", json={"prompt": "看看持仓", "provider": "auto"})
+    r_503 = client.post(
+        "/api/ai/stream",
+        json={"prompt": "看看持仓", "provider": "auto"},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+    )
     assert r_503.status_code == 503
     assert r_503.json()["ok"] is False
 

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from ibkr_engine.atomic_json import atomic_update_json, atomic_write_json, read_json_safe, safe_csv_cell
 from ibkr_engine.fills import CachedFillsList
+from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.pnl_reports import _format_fills_csv, build_pnl_report
 from ibkr_engine.table_config import DESK_TABLE_PAGES
 from ibkr_engine.web.app import create_app
@@ -105,7 +106,7 @@ def test_backend_csv_formula_injection_protection():
 
 def test_all_six_desk_table_pages_api_supported(engine):
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     expected_pages = {
         "positions",
         "picks",
@@ -572,6 +573,117 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
     for path in form_routes:
         resp = client.post(path, data={"text": "x"}, headers=same_origin, follow_redirects=False)
         assert resp.status_code == 403, f"POST {path} did not reject missing form csrf_token: {resp.status_code}"
+        resp_bare = client.post(path, data={"text": "x"}, follow_redirects=False)
+        assert resp_bare.status_code == 403, f"POST {path} did not reject bare form without Origin/csrf_token: {resp_bare.status_code}"
+
+    # 运行时真实路由表 + 全子目录 AST 路由级绑定守门（WBS 7.2.1 零分层差异防回流）
+    import ast
+    from fastapi.routing import APIRoute
+
+    app = create_app(engine)
+    client = TestClient(app)
+    valid_csrf = panel_csrf_token(engine)
+
+    runtime_mutating: set[tuple[str, str]] = set()
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        for m in sorted(route.methods or set()):
+            m_up = m.upper()
+            if m_up in {"POST", "PUT", "DELETE", "PATCH"}:
+                runtime_mutating.add((m_up, route.path))
+
+    allow_body_owners: set[tuple[str, str]] = set()
+    allow_form_owners: set[tuple[str, str]] = set()
+    for py_path in sorted(WEB.rglob("*.py")):
+        text = py_path.read_text(encoding="utf-8")
+        tree = ast.parse(text, filename=str(py_path))
+
+        class _GuardVisitor(ast.NodeVisitor):
+            def __init__(self, fname: str) -> None:
+                self.fname = fname
+                self.stack: list[str] = []
+
+            def visit_FunctionDef(self, n: ast.FunctionDef) -> None:
+                self.stack.append(n.name)
+                self.generic_visit(n)
+                self.stack.pop()
+
+            def visit_AsyncFunctionDef(self, n: ast.AsyncFunctionDef) -> None:
+                self.stack.append(n.name)
+                self.generic_visit(n)
+                self.stack.pop()
+
+            def visit_Call(self, n: ast.Call) -> None:
+                fn_name = (
+                    n.func.id
+                    if isinstance(n.func, ast.Name)
+                    else (n.func.attr if isinstance(n.func, ast.Attribute) else "")
+                )
+                if self.fname != "http_helpers.py" and fn_name == "csrf_headers_error":
+                    raise AssertionError(f"{self.fname} 必须统一经 guard_panel_write 而非直调 csrf_headers_error")
+                if fn_name in {"guard_panel_write", "csrf_headers_error"}:
+                    for kw in n.keywords:
+                        if kw.arg == "strict_csrf" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
+                            raise AssertionError(f"{self.fname} 禁止回流 strict_csrf=False")
+                if self.fname != "http_helpers.py" and fn_name == "guard_panel_write":
+                    owner = self.stack[-1] if self.stack else "<module>"
+                    for kw in n.keywords:
+                        if kw.arg == "allow_body_token" and not (
+                            isinstance(kw.value, ast.Constant) and kw.value.value is False
+                        ):
+                            allow_body_owners.add((self.fname, owner))
+                        if kw.arg == "allow_form_token" and not (
+                            isinstance(kw.value, ast.Constant) and kw.value.value is False
+                        ):
+                            allow_form_owners.add((self.fname, owner))
+                self.generic_visit(n)
+
+        _GuardVisitor(py_path.name).visit(tree)
+
+    assert allow_body_owners == {
+        ("routes_desk.py", "api_picks_presence"),
+        ("routes_desk.py", "api_watchlist_presence"),
+        ("routes_options.py", "api_options_chain_release"),
+    }, f"allow_body_token 仅允许绑定在 3 条 sendBeacon 离页路由函数: {allow_body_owners}"
+    assert allow_form_owners == {
+        ("app.py", "_sec_action"),
+        ("routes_orders.py", "_sec_action"),
+    }, f"allow_form_token 仅允许绑定在 /actions/* 表单守卫: {allow_form_owners}"
+
+    independent_auth_whitelist = {("POST", "/assistant/v1/command"), ("POST", "/api/ai/act")}
+    beacon_paths = {"/api/picks/presence", "/api/watchlist/presence", "/api/options/chain/release"}
+    panel_mutating = sorted(
+        (m, p) for (m, p) in runtime_mutating if (m, p) not in independent_auth_whitelist
+    )
+    assert len(panel_mutating) >= 70, f"运行时扫描到的面板写路由数量异常偏低: {len(panel_mutating)}"
+    for method, raw_path in panel_mutating:
+        concrete_path = re.sub(r"\{[^}]+\}", "12345", raw_path)
+        if raw_path.startswith("/actions/"):
+            r_bare = client.request(method, concrete_path, data={"text": "x"}, follow_redirects=False)
+        else:
+            r_bare = client.request(
+                method,
+                concrete_path,
+                content=b'{"symbol":"AAPL"}',
+                headers={"Content-Type": "application/json"},
+                follow_redirects=False,
+            )
+        assert r_bare.status_code == 403, (
+            f"无 Origin/CSRF 裸请求未被无条件拦截: {method} {raw_path} -> {r_bare.status_code}"
+        )
+        # 反向门禁：非 sendBeacon、非 /actions/* 标准 API 即使在 JSON body 传入合法 csrf_token，缺 X-CSRF-Token 头也必须 403
+        if not raw_path.startswith("/actions/") and raw_path not in beacon_paths:
+            r_body_only = client.request(
+                method,
+                concrete_path,
+                content=f'{{"symbol":"AAPL","csrf_token":"{valid_csrf}"}}'.encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                follow_redirects=False,
+            )
+            assert r_body_only.status_code == 403, (
+                f"标准 API 写路由严禁接受仅 body csrf_token 绕过 X-CSRF-Token 头: {method} {raw_path} -> {r_body_only.status_code}"
+            )
 
 
 def test_selective_gzip_and_static_cache_headers(engine):

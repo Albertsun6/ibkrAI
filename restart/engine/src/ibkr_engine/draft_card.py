@@ -592,14 +592,16 @@ def _confirm_button(d: dict, *, action: str, label: str, danger: bool) -> str:
     )
 
 
-def render_pending_card(d: dict) -> Markup:
+def render_pending_card(d: dict, csrf_token: str = "") -> Markup:
     """待确认卡片。服务端首屏和实时刷新用同一套字段。"""
+    tok = str(csrf_token or d.get("csrf_token") or "").strip()
+    csrf_in = f'<input type="hidden" name="csrf_token" value="{esc(tok)}">' if tok else ""
     legs = _legs_html(list(d.get("card_legs") or []), editable=not d.get("expired"))
     edit = ""
     if not d.get("expired"):
         edit = (
             f'<form method="post" action="/actions/draft-fields/{esc(d.get("id"))}" class="draft-legs">'
-            f"{legs}<button class=\"btn\" type=\"submit\">保存修改</button></form>"
+            f"{csrf_in}{legs}<button class=\"btn\" type=\"submit\">保存修改</button></form>"
         )
     else:
         edit = f'<div class="draft-legs">{legs}</div>'
@@ -626,6 +628,7 @@ def render_pending_card(d: dict) -> Markup:
         warn = (
             f'<p class="small">whatIf 警告：{esc(joined)}。保证金影响：{esc(d.get("whatif_margin") or "拿不到")}</p>'
             f'<form method="post" action="/actions/confirm/{esc(d.get("id"))}" class="js-confirm-token" data-over-limit="{over}">'
+            f'{csrf_in}'
             f'<input type="hidden" name="ack_warnings" value="1">'
             f'<input type="hidden" name="ack_over_limit" value="0">'
             f'<input type="hidden" name="confirm_token" value="">'
@@ -635,14 +638,15 @@ def render_pending_card(d: dict) -> Markup:
     if d.get("source") != "chat" and not d.get("expired"):
         snooze = (
             f'<form method="post" action="/actions/snooze/{esc(d.get("id"))}" class="inline">'
+            f'{csrf_in}'
             f'<input type="number" name="minutes" min="1" max="240" value="30" aria-label="延后分钟">'
             f'<button class="btn" type="submit">延后</button></form>'
         )
     actions = (
         f'<div class="draft-actions">{_confirm_button(d, action="submit", label="确认下单", danger=False)}'
-        f'<form method="post" action="/actions/veto/{esc(d.get("id"))}"><button class="btn danger" type="submit">否决</button></form>'
+        f'<form method="post" action="/actions/veto/{esc(d.get("id"))}">{csrf_in}<button class="btn danger" type="submit">否决</button></form>'
         f"{snooze}"
-        f'<form method="post" action="/actions/mark-placed/{esc(d.get("id"))}"><button class="btn" type="submit">我已下单</button></form>'
+        f'<form method="post" action="/actions/mark-placed/{esc(d.get("id"))}">{csrf_in}<button class="btn" type="submit">我已下单</button></form>'
         f"</div>"
     )
     if d.get("over_hard_limit"):

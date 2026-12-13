@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.picks_manual import add_member, load_members, manual_path
 from ibkr_engine.stock_picks import load_stock_picks
@@ -135,7 +136,7 @@ def test_pick_script_warns_and_does_not_write_manual_store():
 def test_api_add_shows_on_picks_page_and_leaves_script_file(engine):
     script = engine.cfg.stock_picks_path.read_bytes()
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     added = client.post("/api/picks/groups", json={"symbol": "orcl", "group": "科技"})
     assert added.status_code == 200, added.text
     body = added.json()

@@ -11,6 +11,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.models import AccountPnL, ObservedOrder
@@ -170,7 +171,7 @@ def test_api_stock_returns_pilot_analysis_for_ant_spcx_sndk(engine, fake):
     fake.set_detail("SPCX", quote={"last": 162.0, "close": 160.0}, md_type=1)
     fake.set_detail("SNDK", quote={"last": 190.0, "close": 185.0}, md_type=1)
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     ant = client.get("/api/stock/ANT").json()
     assert ant["ok"] is True
@@ -200,7 +201,7 @@ def test_all_eight_order_types_commit_and_bottom_order_actions(engine, fake):
     engine.cfg = replace(engine.cfg, trading_enabled=True)
     fake.set_readonly(confirmed=False)
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     cases = [
         ({"symbol": "AAPL", "side": "BUY", "qty": 10, "order_type": "MKT", "confirmed": True}, "MKT"),

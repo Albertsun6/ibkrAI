@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.config import load_config
 from ibkr_engine.constants import DraftState
@@ -489,7 +490,7 @@ def test_preview_preserves_child_outside_rth_and_snapshot_action_reasons(engine,
     engine.cfg = replace(engine.cfg, trading_enabled=True)
     engine.start()
     fake.set_quotes([Quote(symbol="AAPL", con_id=265598, last=190.0, bid=189.9, ask=190.1, market_data_type=1, ts=clock.now_utc())])
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     resp = client.post(
         "/api/order-ticket/preview",
         json={

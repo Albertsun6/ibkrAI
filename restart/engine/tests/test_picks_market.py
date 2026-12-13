@@ -6,6 +6,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.models import Quote
 from ibkr_engine.picks_market import (
@@ -277,7 +278,7 @@ def pytest_approx(value):
 
 def test_presence_subscribes_then_clears(engine, fake):
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     on = client.post("/api/picks/presence", json={"active": True, "symbols": ["nok", "AAPL"], "indices": True, "book": "NOK"})
     assert on.status_code == 200
     body = on.json()
@@ -368,7 +369,7 @@ def test_tape_midpoint_neutral_bbo_freshness_and_persistent_flow(cfg):
 
 def test_presence_multitab_leases_merge_without_evicting_other_tab_book(engine, fake):
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     r1 = client.post(
         "/api/picks/presence",
         json={"active": True, "symbols": ["NVDA", "TSM"], "indices": True, "book": "TSM", "tab_id": "tab-a"},

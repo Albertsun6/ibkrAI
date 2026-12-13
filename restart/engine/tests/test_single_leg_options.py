@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 from ibapi.order_condition import PriceCondition
 
 from ibkr_engine.models import Quote
@@ -53,7 +54,7 @@ def _setup_nvda_options(engine, fake):
 
 def test_option_chain_endpoint_slices_atm_strikes_and_returns_mid(engine, fake):
     _setup_nvda_options(engine, fake)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     res = client.get("/api/options/chain?symbol=NVDA&expiry=20261218").json()
     assert res["ok"] is True
     assert res["selected_expiry"] == "20261218"
@@ -64,7 +65,7 @@ def test_option_chain_endpoint_slices_atm_strikes_and_returns_mid(engine, fake):
 
 def test_option_rejects_market_and_outside_rth_and_warns_wide_spread(engine, fake):
     _setup_nvda_options(engine, fake)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     mkt = client.post(
         "/api/order-ticket/preview",
@@ -90,7 +91,7 @@ def test_option_rejects_market_and_outside_rth_and_warns_wide_spread(engine, fak
 
 def test_underlying_stock_price_triggers_single_leg_option_order(engine, fake):
     gw = _setup_nvda_options(engine, fake)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     body = {
         "symbol": "NVDA",
         "sec_type": "OPT",

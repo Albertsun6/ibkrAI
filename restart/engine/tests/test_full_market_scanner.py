@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.ai_tools_core import _tool_picks_screener_rank
 from ibkr_engine.constants import ALLOWED_ECLIENT_METHODS, FORBIDDEN_SUBMIT_METHODS, WRITE_ACCESS_METHODS
@@ -381,7 +382,7 @@ def test_http_universe_routes_ai_tool_and_manual_watch_isolation(engine, fake):
     )
     engine.cfg = replace(engine.cfg, stock_picks_path=REAL_PICKS, universe_largecap_path=u_file)
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     # 1) 在线态：GET 只读 L0，POST universe-scan 合流 L1 雷达标签，不触发 detail_feed
     fake.set_scanner_results(

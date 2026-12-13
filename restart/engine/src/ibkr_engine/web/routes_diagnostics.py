@@ -253,8 +253,11 @@ def register_core_aux_routes(
         return key or None
 
     @app.post("/logout")
-    def logout() -> dict[str, object]:
+    def logout(request: Request):
         """退掉这一页的行情线和新闻缓存。没有登录会话。不下单、不改账户。"""
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=False, allow_during_upgrade=True)
+        if sec is not None:
+            return sec
         hub.clear_detail()
         lines = release_page_streams("")
         return {"ok": True, "lines": lines}
@@ -293,7 +296,7 @@ def register_core_aux_routes(
         import asyncio as _asyncio
         import time as _time
 
-        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=True)
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
         if sec is not None:
             return sec
         body = await read_json_dict(request)
@@ -350,7 +353,7 @@ def register_core_aux_routes(
 
     @app.post("/api/fill-notices/read")
     async def api_fill_notices_read(request: Request):
-        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=False)
         if sec is not None:
             return sec
         engine.mark_message_read(_notice_key(await read_json_dict(request)))
@@ -358,7 +361,7 @@ def register_core_aux_routes(
 
     @app.post("/api/fill-notices/clear")
     async def api_fill_notices_clear(request: Request):
-        sec = guard_panel_write(request, engine, strict_csrf=False, require_json=False)
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=False)
         if sec is not None:
             return sec
         engine.clear_message(_notice_key(await read_json_dict(request)))

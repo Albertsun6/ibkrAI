@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.ib.safe_client import OrderSubmitForbidden, SafeBroker, arm_submit, clear_submit
@@ -348,7 +349,7 @@ def test_panel_token_is_single_use(cfg, store, clock, fake):
     eng = _engine(cfg, store, clock, gateway, fake, enabled=True)
     draft = _pending(store, clock)
     _arm_quote(fake, clock)
-    client = TestClient(create_app(eng))
+    client = TestClient(create_app(eng), headers={"X-CSRF-Token": panel_csrf_token(eng)})
     missing = client.post(f"/actions/confirm/{draft.id}", data={"ack_warnings": "0"}, follow_redirects=False)
     assert missing.status_code == 303
     assert store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
@@ -529,7 +530,7 @@ def test_panel_cancel_and_amend_need_second_confirm(cfg, store, clock, fake):
     draft = _pending(store, clock)
     _arm_quote(fake, clock)
     assert eng.confirm_and_submit(draft.id, _voice(draft, clock))["status"] == "submitted"
-    client = TestClient(create_app(eng))
+    client = TestClient(create_app(eng), headers={"X-CSRF-Token": panel_csrf_token(eng)})
     snap = client.get("/api/snapshot").json()
     books_src = (Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static" / "desk-books.js").read_text(encoding="utf-8")
     assert 'data-action="cancel"' in books_src and "撤单" in books_src and 'data-action="amend"' in books_src and "改价" in books_src

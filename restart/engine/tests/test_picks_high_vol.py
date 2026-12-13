@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import TICK_OPTION_IMPLIED_VOL, UNDERLYING_IV_GENERIC_TICKS
 from ibkr_engine.ib.detail_feed import DetailFeed, cache_dir_for, market_cache_file
@@ -181,7 +182,7 @@ def test_screening_config_yaml_override_and_manual_scan_api(engine, tmp_path):
     assert cleaned["min_liquidity_score"] == 6
 
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     r_get = client.get("/api/picks/screening-config")
     assert r_get.status_code == 200

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.decision.engine import decide
@@ -257,7 +258,7 @@ def test_tick_pushes_one_notice_and_panel_api(engine, fake, clock):
         "SELECT 1 FROM observed_executions WHERE exec_id = 'aged-tick'"
     ).fetchone()
 
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     assert client.get("/api/fill-notices").status_code == 200
     page = client.get("/").text
     top = page.split("<header", 1)[1].split("</header>", 1)[0]

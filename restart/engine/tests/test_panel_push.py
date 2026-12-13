@@ -371,8 +371,9 @@ def test_stock_push_shares_holdings_stream(engine, fake):
         bars_fetched_at="2026-10-03T15:00:00+00:00",
     )
     engine.start()
+    from ibkr_engine.order_preview import panel_csrf_token
     app = create_app(engine)
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
     assert client.delete("/api/stock/watch").status_code == 200
     opened = client.get("/api/stock/AAPL?chart=intraday")
     assert opened.status_code == 200

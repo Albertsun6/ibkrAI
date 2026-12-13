@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.models import Position, Quote
 from ibkr_engine.web.app import create_app
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _client(engine) -> TestClient:
     engine.start()
-    return TestClient(create_app(engine))
+    return TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
 
 def test_dashboard_opens_without_cookie_or_token(engine, monkeypatch):
@@ -166,7 +167,7 @@ def test_pause_resume_veto_audit(engine):
     engine.tick()
     drafts = engine.store.list_drafts()
     assert drafts
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     client.post("/actions/pause")
     assert engine.store.is_paused()
     client.post("/actions/resume")

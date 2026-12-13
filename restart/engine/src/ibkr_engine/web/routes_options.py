@@ -22,9 +22,17 @@ def register_options_routes(
 
     @router.post("/api/options/range-pricer")
     async def api_options_range_pricer(request: Request):
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
+        sec = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+            allow_during_upgrade=True,
+        )
+        if sec is not None:
+            return sec
         body, err = await require_json_dict(request, err_key="error", err_msg="JSON 无效")
         if err is not None:
             return err
@@ -34,7 +42,7 @@ def register_options_routes(
 
     @router.post("/api/options/range-preview")
     async def api_options_range_preview(request: Request):
-        sec = guard_panel_write(request, engine, deny_panel_api, require_json=True)
+        sec = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=True)
         if sec is not None:
             return sec
         body, err = await require_json_dict(request, err_key="message", err_msg="JSON 无效")
@@ -82,9 +90,10 @@ def register_options_routes(
             request,
             engine,
             deny_panel_api,
-            strict_csrf=False,
+            strict_csrf=True,
             require_json=False,
             body_token=str(parsed.get("csrf_token") or ""),
+            allow_body_token=True,
             allow_during_upgrade=True,
         )
         if sec is not None:

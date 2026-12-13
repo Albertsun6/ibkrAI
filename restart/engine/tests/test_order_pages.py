@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.order_page import (
@@ -108,7 +109,7 @@ def test_trading_off_and_readonly_refuse_without_placing(engine, fake):
     gateway = MockGateway()
     engine.order_client = gateway
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     assert client.post("/actions/place-order", data={"symbol": "AAPL"}).status_code == 404
     before = len(engine.store.list_drafts())
     prv = client.post(
@@ -161,7 +162,7 @@ def test_direct_place_when_enabled_and_not_readonly(engine, fake):
     engine.cfg = replace(engine.cfg, trading_enabled=True)
     fake.set_readonly(confirmed=False)
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     prv = client.post(
         "/api/order-ticket/preview",
         json={"symbol": "AAPL", "side": "BUY", "qty": 2, "order_type": "LMT", "limit_price": 180},
@@ -226,7 +227,7 @@ def test_chat_still_only_creates_a_draft(engine):
     draft = engine.store.list_drafts()[-1]
     assert draft.state == DraftState.PENDING_CONFIRM
     assert "草稿" in message or draft.symbol == "AAPL"
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     snap = client.get("/api/snapshot").json()
     assert any(item["id"] == draft.id for item in snap["drafts_pending"])
     filled = client.get("/api/order-form", params={"draft_id": draft.id})

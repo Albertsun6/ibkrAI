@@ -56,10 +56,13 @@
   }
 
   function requestRangePricer(params) {
+    var headers = { "Content-Type": "application/json" };
+    var tok = csrfToken();
+    if (tok) headers["X-CSRF-Token"] = tok;
     return fetch("/api/options/range-pricer", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: headers,
       body: JSON.stringify(params || {}),
     }).then(function (r) {
       return r.json().catch(function () {

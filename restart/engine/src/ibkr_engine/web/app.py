@@ -251,13 +251,16 @@ def create_app(engine: Engine) -> FastAPI:
         return engine.page_market_lines()
 
     def _sec_action(request: Request, form_token: str = ""):
-        from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
+        from ibkr_engine.web.http_helpers import guard_panel_write
 
-        return csrf_headers_error(
+        return guard_panel_write(
             request,
-            expected_token=panel_csrf_token(engine),
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
             require_json=False,
             form_token=form_token,
+            allow_form_token=True,
         )
 
     def ctx(request: Request, **extra):

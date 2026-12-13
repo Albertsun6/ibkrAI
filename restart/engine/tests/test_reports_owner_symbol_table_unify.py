@@ -44,7 +44,7 @@ def test_desk_table_pages_include_reports_and_journal_and_roundtrip(engine) -> N
     }
     assert expected.issubset(set(DESK_TABLE_PAGES))
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     r0 = client.get("/api/desk-tables")
     assert r0.status_code == 200
     assert expected.issubset(set(r0.json()["tables"].keys()))

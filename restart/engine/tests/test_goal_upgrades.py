@@ -56,8 +56,9 @@ def test_preview_store_digest_replay_expiry_and_ai_run_limit(engine, fake, clock
     fake.set_readonly(confirmed=False)
     engine.cfg = engine.cfg.__class__(**{**engine.cfg.__dict__, "trading_enabled": True})
     engine.start()
+    from ibkr_engine.order_preview import panel_csrf_token
     app = create_app(engine)
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     base_order = {
         "symbol": "AAPL",
@@ -166,6 +167,7 @@ def test_csrf_and_content_type_order_security_gates(engine, fake):
     pv_off = client.post(
         "/api/order-ticket/preview",
         json={"symbol": "AAPL", "side": "BUY", "qty": 5, "order_type": "LMT", "limit_price": 190.0},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
     ).json()
     blocked_off = client.post(
         "/api/order-ticket/commit",
@@ -189,6 +191,7 @@ def test_csrf_and_content_type_order_security_gates(engine, fake):
     pv = client.post(
         "/api/order-ticket/preview",
         json={"symbol": "AAPL", "side": "BUY", "qty": 5, "order_type": "LMT", "limit_price": 190.0},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
     ).json()
     ok = client.post(
         "/api/order-ticket/commit",

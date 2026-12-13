@@ -1066,7 +1066,9 @@
     if (logoutBtn) {
       logoutBtn.addEventListener("click", function () {
         if (window.PageLifecycle) PageLifecycle.releaseAll();
-        fetch("/logout", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json" } }).finally(function () {
+        var lTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
+        var lHdrs = lTok ? { Accept: "application/json", "X-CSRF-Token": lTok } : { Accept: "application/json" };
+        fetch("/logout", { method: "POST", credentials: "same-origin", headers: lHdrs }).finally(function () {
           location.href = "/";
         });
       });
