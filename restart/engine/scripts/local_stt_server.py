@@ -45,9 +45,25 @@ DEFAULT_KEY_PATH = Path.home() / ".local/share/ibkr-local-ai/local_ai.key"
 
 _WAKE_WORD_RE = re.compile(r"^[\u4e00-\u9fff]{2,8}$")
 _KWS_SENSITIVITY_MAP: dict[str, tuple[float, float]] = {
-    "low": (1.2, 0.35),
-    "mid": (1.5, 0.25),
-    "high": (1.8, 0.18),
+    "low": (1.40, 0.30),
+    "mid": (1.80, 0.18),
+    "high": (2.10, 0.13),
+}
+_KWS_TONE_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("ā", "á", "ǎ", "à"),
+    ("ō", "ó", "ǒ", "ò"),
+    ("ē", "é", "ě", "è"),
+    ("ī", "í", "ǐ", "ì"),
+    ("ū", "ú", "ǔ", "ù"),
+    ("ǖ", "ǘ", "ǚ", "ǜ"),
+)
+_KWS_INI_SWAPS: dict[str, str] = {
+    "c": "ch",
+    "ch": "c",
+    "s": "sh",
+    "sh": "s",
+    "z": "zh",
+    "zh": "z",
 }
 MAX_KWS_WS_CONNS = 2
 MAX_KWS_PCM_BYTES = 65536
@@ -228,6 +244,130 @@ def _ensure_kws() -> tuple[Any, set[str]]:
             raise
 
 
+def _shift_final_tones(fin: str, tokens_set: set[str]) -> list[str]:
+    out: list[str] = []
+    for grp in _KWS_TONE_GROUPS:
+        for ch in grp:
+            if ch in fin:
+                for alt in grp:
+                    if alt != ch:
+                        cand = fin.replace(ch, alt, 1)
+                        if cand in tokens_set and cand not in out:
+                            out.append(cand)
+                return out
+    return out
+
+
+def _swap_final_nasal(fin: str, tokens_set: set[str]) -> str:
+    if fin.endswith("ng"):
+        cand = fin[:-1]
+        return cand if cand in tokens_set else ""
+    if fin.endswith("n"):
+        cand = fin + "g"
+        return cand if cand in tokens_set else ""
+    return ""
+
+
+def _build_kws_variant_lines(
+    kw: str,
+    syls: list[tuple[str, str, list[str]]],
+    base_score: float,
+    base_thr: float,
+    tokens_set: set[str],
+) -> list[str]:
+    canon = " ".join(t for _, _, ts in syls for t in ts)
+    variants: list[tuple[str, float, float]] = [(canon, base_score, base_thr)]
+    seen: set[str] = {canon}
+
+    def _add_v(seq_str: str, sc_delta: float, th_delta: float) -> None:
+        if seq_str and seq_str not in seen and all(t in tokens_set for t in seq_str.split()):
+            seen.add(seq_str)
+            variants.append((seq_str, max(1.05, base_score + sc_delta), min(0.45, base_thr + th_delta)))
+
+    n = len(syls)
+    is_abab = n == 4 and syls[0] == syls[2] and syls[1] == syls[3]
+    if is_abab:
+        i0, f0, _ = syls[0]
+        i1, f1, _ = syls[1]
+        t0_orig = " ".join(x for x in (i0, f0) if x)
+        t1_orig = " ".join(x for x in (i1, f1) if x)
+        for tf0 in _shift_final_tones(f0, tokens_set):
+            t0 = " ".join(x for x in (i0, tf0) if x)
+            _add_v(f"{t0} {t1_orig} {t0} {t1_orig}", -0.08, 0.02)
+            _add_v(f"{t0_orig} {t1_orig} {t0} {t1_orig}", -0.08, 0.02)
+        for tf1 in _shift_final_tones(f1, tokens_set)[:2]:
+            t1 = " ".join(x for x in (i1, tf1) if x)
+            _add_v(f"{t0_orig} {t1_orig} {t0_orig} {t1}", -0.10, 0.02)
+        nf0 = _swap_final_nasal(f0, tokens_set)
+        if nf0:
+            t0_n = " ".join(x for x in (i0, nf0) if x)
+            _add_v(f"{t0_n} {t1_orig} {t0_n} {t1_orig}", -0.12, 0.03)
+            _add_v(f"{t0_n} {t1_orig} {t0_orig} {t1_orig}", -0.12, 0.03)
+        nf1 = _swap_final_nasal(f1, tokens_set)
+        if nf1:
+            t1_n = " ".join(x for x in (i1, nf1) if x)
+            _add_v(f"{t0_orig} {t1_n} {t0_orig} {t1_n}", -0.12, 0.03)
+        for idx_ab in (0, 1):
+            ia, fa, _ = syls[idx_ab]
+            alt_i = _KWS_INI_SWAPS.get(ia, "")
+            if alt_i:
+                new_syls = [list(s[2]) for s in syls]
+                new_syls[idx_ab] = [x for x in (alt_i, fa) if x]
+                new_syls[idx_ab + 2] = [x for x in (alt_i, fa) if x]
+                _add_v(" ".join(t for ts in new_syls for t in ts), -0.10, 0.02)
+    elif n >= 3:
+        for idx in range(n):
+            ia, fa, _ = syls[idx]
+            nf = _swap_final_nasal(fa, tokens_set)
+            if nf:
+                ns = [list(s[2]) for s in syls]
+                ns[idx] = [x for x in (ia, nf) if x]
+                _add_v(" ".join(t for ts in ns for t in ts), -0.12, 0.03)
+            alt_i = _KWS_INI_SWAPS.get(ia, "")
+            if alt_i:
+                ns = [list(s[2]) for s in syls]
+                ns[idx] = [x for x in (alt_i, fa) if x]
+                _add_v(" ".join(t for ts in ns for t in ts), -0.10, 0.02)
+    elif n == 2:
+        short_added = 0
+        for idx in range(n):
+            if short_added >= 2:
+                break
+            ia, fa, _ = syls[idx]
+            alt_i = _KWS_INI_SWAPS.get(ia, "")
+            if alt_i and short_added < 2:
+                ns = [list(s[2]) for s in syls]
+                ns[idx] = [x for x in (alt_i, fa) if x]
+                before = len(variants)
+                _add_v(" ".join(t for ts in ns for t in ts), -0.15, 0.04)
+                if len(variants) > before:
+                    short_added += 1
+            nf = _swap_final_nasal(fa, tokens_set)
+            if nf and short_added < 2:
+                ns = [list(s[2]) for s in syls]
+                ns[idx] = [x for x in (ia, nf) if x]
+                before = len(variants)
+                _add_v(" ".join(t for ts in ns for t in ts), -0.15, 0.04)
+                if len(variants) > before:
+                    short_added += 1
+
+    if n >= 3:
+        i0, f0, _ = syls[0]
+        rest = " ".join(t for _, _, ts in syls[1:] for t in ts)
+        if i0 == "w":
+            u_cand = ("u" + f0) if not f0.startswith("u") else f0
+            if u_cand in tokens_set:
+                _add_v(f"{u_cand} {rest}", -0.10, 0.02)
+            if f0 in tokens_set:
+                _add_v(f"{f0} {rest}", -0.15, 0.03)
+        elif i0 == "y":
+            i_cand = ("i" + f0) if not f0.startswith(("i", "ü")) else f0
+            if i_cand in tokens_set:
+                _add_v(f"{i_cand} {rest}", -0.10, 0.02)
+
+    return [f"{seq} :{sc:.2f} #{th:.2f} @{kw}" for seq, sc, th in variants[:14]]
+
+
 def _word_to_ppinyin(keyword: str, sensitivity: str, tokens_set: set[str]) -> tuple[str, str, str]:
     kw = str(keyword or "").strip()
     if not _WAKE_WORD_RE.match(kw):
@@ -240,21 +380,27 @@ def _word_to_ppinyin(keyword: str, sensitivity: str, tokens_set: set[str]) -> tu
     from pypinyin.contrib.tone_convert import to_finals_tone, to_initials
 
     parts: list[str] = []
+    syls: list[tuple[str, str, list[str]]] = []
     for item in pinyin(kw):
         syl = str(item[0] or "").strip()
         ini = to_initials(syl, strict=False)
         fin = to_finals_tone(syl, strict=False)
+        toks: list[str] = []
         if ini:
             parts.append(ini)
+            toks.append(ini)
         if fin:
             parts.append(fin)
+            toks.append(fin)
+        syls.append((ini, fin, toks))
     if not parts:
         raise ValueError("无法解析唤醒词发音")
     bad = [p for p in parts if p not in tokens_set]
     if bad:
         raise ValueError(f"唤醒词发音单元不在词表内（{' '.join(bad)}），请换用常用汉字")
     py_str = " ".join(parts)
-    kws_line = f"{py_str} :{score:.2f} #{threshold:.2f} @{kw}"
+    kws_lines = _build_kws_variant_lines(kw, syls, score, threshold, tokens_set)
+    kws_line = "\n".join(kws_lines)
     return py_str, kws_line, sens
 
 
@@ -616,7 +762,7 @@ async def wake_ws_endpoint(websocket: WebSocket) -> None:
 
         def _compute_hit_end(ts_list: list[float], cur_total: int) -> int:
             if ts_list:
-                rel_end = int(round((float(ts_list[-1]) + 0.08) * 16000))
+                rel_end = int(round((float(ts_list[-1]) + 0.16) * 16000))
                 return min(cur_total, max(stream_base_sample, stream_base_sample + rel_end))
             return cur_total
 
