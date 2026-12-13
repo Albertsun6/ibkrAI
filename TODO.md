@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-10 · 基线版本：`v1.14.0`（覆盖 `31ce98a`+ / PR `#2`–`#56` 与 `ADR-0001`–`ADR-0020`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-13 · 基线版本：`v1.28.0`（覆盖 PR `#2`–`#99` 与 `ADR-0001`–`ADR-0025`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -35,9 +35,11 @@
 - [x] `[P2]` 三栏账本「标的归因」表在窄屏展开 AI 抽屉时支持自定义列隐藏（已接入 `DeskTable` `ledger_attr` 与紧凑预设）
 - [x] `[P1]` **模块 `1.3.2` 全市场百亿高波双轨扫描与原 65 只主池无偏重构**（[ADR-0014](docs/adr/0014-full-market-largecap-highvol-scanner-and-unbiased-pool-reset.md)，PR `#33`）：新增 `universe_scanner.py`、`scripts/build_largecap_universe.py` 与 `ibapi_scanner.py` 4 路只读雷达（L0 899 只百亿底池 × L1 瞬时扫描 + 离线降级）；取消历史豁免特权重建 45 只新版常驻主池（留 20 汰 44 纳 25，保留只读 `watchlist` `NOK`）
 - [ ] `[P2]` **按五层 WBS 模板续写模块 3–8 功能规格并逐条查漏补缺**（[合天功能规格_WBS.md](docs/合天功能规格_WBS.md)：模块 1 选股、模块 2 机会与 AI 横切层已定稿；模块 3 交易、模块 4 跟踪、模块 5 调仓、模块 6 报告及支撑 7–8 待按五层模板展开）
-- [ ] `[P2]` **新版 45 只百亿高波主池 SEC 档案批量扩面**：当前 `stock_dossiers.json` 覆盖 8 只，基于现有 `scripts/build_sec_dossiers.py` 批量补齐 PR `#33` 新吸纳 25 只核心标的的结构化档案
+- [x] `[P2]` **新版 45 只百亿高波主池 SEC 档案批量扩面**：`restart/engine/config/stock_dossiers.json` 已批量扩面至 **47 只**核心标的，完整覆盖 45 只新版大盘高波主池与实盘持仓/关注池
 
 ## 5. 明确搁置 / 远期项
+
+- `ADR-0025` 三期「一源四用」离线 Demo 剧本引擎、自动图文手册、配音短视频教程与应用内 AI 实景领航（2026-12-13 拍板暂缓，一/二期底座元数据已预留就绪）
 
 - `#32` 网格交易（10-05 峰哥拍板以后再做，当前不实现）
 - `#97` 多屏监控：5–6 块外接屏各开一只股票详情（标签：`状态:搁置`）
@@ -62,7 +64,15 @@
 
 ---
 
-## 7. 近期已完成里程碑（2026-12-04 ~ 12-10，已合入 `origin/main`）
+## 7. 近期已完成里程碑（2026-12-04 ~ 12-13，已合入 `origin/main`）
+
+- **语音唤醒、账本三并二收敛、声明式界面控制总线与定向 4 维健康清债（`v1.14.0`–`v1.28.0`，`ADR-0021`–`ADR-0025`，PR `#57`–`#99`）**：
+  - `ADR-0021`：上线新闻全文分块神经 TTS 连续朗读与 Gemini 情绪归因
+  - `ADR-0022`：落地统一委托预览契约与本地 AI 26 工具按域动态裁剪（单轮 `≤ 9` 工具防幻觉，全站共 27 项受控工具）
+  - `ADR-0023`：落地本机离线唤醒词「旺财旺财」（`com.fengge.ibkr-local-stt` `127.0.0.1:18081`，Sherpa-ONNX KWS + Qwen3-ASR，待机音频零上云）
+  - `ADR-0024`：完成报告/历史/记账「三并二」信息架构收敛（`#trades` 并入 `#orders` 挂单/成交历史切换，`#returns` 5 子页签 + `#bookkeeping` 双账本，`DeskTable` 覆盖 10 张核心表）与 5 套护眼主题色板
+  - `ADR-0025`（一/二期，`v1.26.0`–`v1.28.0`）：上线全站非下单界面声明式注册总线 `ui_control`（20 项幂等动作）、`ai-ui-registry.js`/`ai-order-bridge.js` 双轨物理隔离、存量未分类控件清零至 `0` 与 `audit_ai_ui_coverage.py --check/--e2e` 防漂移门禁；纳管 IB `165`/`10326` 消除 `api_health` 假降级；SEC 档案扩面至 47 只核心标的
+  - 定向 4 维健康清债（PR `#95`–`#99`）：补齐 `ui_control` 同页改单守卫与 `--e2e` 真 DOM 断言、拆解 `ai-wake*.js` 与 `store_*` 账本热点并补齐 4 组 SQLite 复合索引、零行为拆解前后端 10 个贴线大文件、破除 15 节点循环依赖并收紧全仓单向棘轮与 5 条写路由 `strict_csrf=True` 门禁
 
 - **单笔 `clientId=0` 受控改撤、自动快进升级、`DeskUI` 记账历史、实时新闻预警与统一神经女声（`v1.1.0`–`v1.13.0`，`ADR-0015`–`ADR-0020`）**：
   - `ADR-0020`（`v1.13.0`，PR `#55`）：上线实时股市突发新闻付费/免费自动降级阶梯（IBKR 原生新闻流 / Finnhub / RSS）、盯盘弹窗与全站统一自然女声朗读（Gemini `Aoede` / `edge-tts` 晓晓回退）

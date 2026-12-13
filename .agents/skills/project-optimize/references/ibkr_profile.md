@@ -11,7 +11,7 @@
    - `placeOrder(`：生产代码仅限 `trading/submit.py`（仅 `ib/fake.py` 抛错桩与 `test_no_place_order.py` 例外）。
    - `reqGlobalCancel(`：生产代码仅限 `trading/submit.py`（仅 `test_no_place_order.py`、`test_confirmed_submit.py`、`test_conditions_and_oca.py` 例外）。
 2. **环境隔离**：
-   - `8787` 为实盘守护服务（`com.fengge.ibkr-engine`），浏览器巡检在 `8787` 上**绝对只读**，严禁点击提交、确认、改价或撤单；
+   - `8787` 为实盘守护服务（`com.fengge.ibkr-engine`），`18081` 为本机离线唤醒词「旺财旺财」与 ASR 守护（`com.fengge.ibkr-local-stt`）；浏览器巡检在 `8787` 上**绝对只读**，严禁点击提交、确认、改价或撤单；
    - 任何带交互写入的端到端试单/改撤验证必须使用独立目录与 `8788` 模拟盘/沙箱端口。
 3. **受保护文件与 Routine 禁令**：
    - `.mcp.json` **永不进入本仓库**（存在即违规，防止未受控 MCP 工具绕过 S2 结构门）；严禁修改根目录 `CLAUDE.md`；
@@ -25,14 +25,14 @@
 
 ### 2.1 硬性自动化守门（来自 `test_structural_unification.py`）
 - 索引同步与规则预算：`python3 scripts/code_index.py sync --check` 必须返回 0；`.agents/rules/*.md` 总行数 `< 160`
-- 后端核心文件单向棘轮上限：`runtime.py < 2100`、`web/app.py < 480`、`ib/ibapi_session.py < 1500`、`state_machine.py < 1150`、`order_action_preview.py < 1750`，以及全量超千行后端模块均锁单向棘轮上限
-- 前端核心文件单向棘轮上限：`desk.js < 1500`、`order-ticket.js < 1200`，以及全量超千行前端模块（`list-table.js`、`desk-books.js`、`stock-detail.js`、`desk-chart.js`、`ai-chat.js` 等）均锁单向棘轮上限
+- 后端核心文件单向棘轮上限：`runtime.py < 2100`（当前棘轮 `< 1780`）、`web/app.py < 480`、`ib/ibapi_session.py < 1260`、`state_machine.py < 845`、`order_action_preview.py < 1685`，以及全量超千行后端模块均锁单向棘轮上限；`IbapiBroker.__bases__`（`≥ 8`）与 `Engine.__bases__`（`≥ 4`）均受动态 Mixin 防重名反射门禁守护
+- 前端核心文件单向棘轮上限：`desk.js < 1390`、`order-ticket.js < 960`、`order-modal.js < 760`、`desk-table.js < 1155`、`ai-wake.js < 1350`，以及全量超千行前端模块（`list-table.js`、`desk-chart.js`、`desk-books.js`、`ai-chat.js`、`stock-detail.js` 等）均锁单向棘轮上限；同时受 `scripts/audit_ai_ui_coverage.py --check` 零未分类控件与 `FORBIDDEN_ORDER_JS_FILES` 禁挂 `data-ai-action` 硬门禁保护
 - `restart/engine/src/ibkr_engine/web/static/desk.css` 禁止 `font-size: 11px`/`12px`，`font-size: 10px` 仅允许出现 `1` 次
 - 首页主入口新增静态 `.js` 须同步加入 `dashboard.html` 与 `test_structural_unification.py` 的 `node --check` 列表；独立子页脚本与 AudioWorklet 按实际入口挂载，验收必须对 `web/static/*.js` 全量执行 `node --check`；所有 HTML 模板引用的 `/static/*` 文件必须在磁盘真实存在
 
 ### 2.2 AI 上下文过载文件拆解候选（超千行大文件优先用 `code_index.py outline` 局部切片，重构须先拍板方案）
-- 后端：`runtime.py`（~1930 行）、`ib/detail_feed.py`（~1760 行）、`web/pages/lists.py`（~1650 行）、`order_ticket.py`（~1630 行）、`engine_order_ticket.py`（~1580 行）；注：`trading/submit.py` 受唯一报单物理隔离红线保护，不做拆分
-- 前端：`list-table.js`（~2640 行）、`desk-books.js`（~2180 行）、`stock-detail.js`（~2080 行）、`desk-chart.js`（~2010 行）、`ai-chat.js`（~1870 行）、`desk.css`（>3000 行）
+- 后端：`ib/ibapi_options_pool.py`（~1915 行）、`voice_local_intent.py`（~1838 行）、`ib/detail_feed.py`（~1821 行）、`trader_reports.py`（~1766 行）、`runtime.py`（~1705 行）、`web/pages/lists.py`（~1653 行）、`order_ticket.py`（~1652 行）、`order_action_preview.py`（~1644 行）；注：`trading/submit.py`（~1933 行）受唯一报单物理隔离红线保护，不做拆分
+- 前端：`list-table.js`（~2643 行）、`desk-chart.js`（~2201 行）、`desk-books.js`（~2114 行）、`ai-chat.js`（~1885 行）、`desk.js`（~1358 行）、`ai-wake.js`（~1331 行）、`stock-detail.js`（~1318 行）、`desk.css`（>3000 行）
 - 文档索引：`.agents/CODE_MAP.md` 已由 `scripts/code_index.py sync` 自动维护并受 `pytest` 门禁守护；变更后同步核验 `TODO.md`、`docs/合天操作手册.md` 与 `docs/adr/README.md`。
 
 ---
@@ -41,11 +41,11 @@
 
 ### 3.1 对标标杆与设计语言
 - 对标：**Longbridge Pro**、**TradingView**、**富途牛牛桌面端**、**Koyfin**。
-- 审美基调：**专业克制交易台**——高信息密度而不杂乱、深浅双主题 Token（`desk-tokens.css`）统一、数值等宽右对齐（`tabular-nums`）、缺值统一 `--`、多空红绿语义一致、业务页面零解释性散文废话。
+- 审美基调：**专业克制交易台**——高信息密度而不杂乱、**5 套主题色板 Token（`desk-tokens.css` 单一真源）**统一、数值等宽右对齐（`tabular-nums`）、缺值统一 `--`、多空红绿语义一致、业务页面零解释性散文废话。
 
 ### 3.2 右侧浏览器 E2E 必测路由与细节清单
 只读视觉/布局巡检可在只读模式（`IBKR_ENGINE_TRADING_ENABLED=false`）或独立临时目录 + 模拟盘/沙箱端口（如 `8788` 或临时空闲端口，使用 `FakeBroker`，设 `IBKR_ENGINE_LOAD_DOTENV=0` + `IBKR_ENGINE_PANEL_AUTH=token` 避免本机浏览器缺 Tailscale 头报 `403`）下执行；在 `8787` 实盘页面上**严禁点击任何提交、确认、改价、撤单或状态变更按钮**。指派 `browser` subagent 按以下清单逐页巡检（截图 + Console + Network 检查）：
-1. **必覆盖路由**：`#positions`、`#picks`、`#screener`、`#orders`、`#returns`、`#stock/IBKR`（或关注池标的）、`#news`、`#help` + AI 副驾抽屉 & `Shift+T` 交易抽屉。
+1. **必覆盖路由**：`#positions`、`#picks`、`#screener`、`#orders`（含挂单/成交历史切换）、`#returns`（5 子页签）、`#bookkeeping`、`#stock/IBKR`（或关注池标的）、`#news`、`#status`、`#help`、独立页 `/order-ticket?symbol=AAPL` + AI 副驾抽屉 & `Shift+T` 交易抽屉。
 2. **多视口检验**：常规宽屏（`1280px+`）与偏窄分栏（如 `1100px` 下展开右详情或 AI 抽屉）。
 3. **重点抓取视觉瑕疵**：
    - Console error / HTTP `>= 400` 静态资源或接口报错；
@@ -59,8 +59,10 @@
 ## 四、统一验收命令（Phase 3 必跑）
 
 ```bash
-# 1. JS 语法全检
+# 1. JS 语法、索引同步与 UI 控件防漂移门禁
 for f in restart/engine/src/ibkr_engine/web/static/*.js; do node --check "$f" || exit 1; done
+python3 scripts/code_index.py sync --check
+python3 scripts/audit_ai_ui_coverage.py --check  # 涉及 UI 控件变更时加跑 --e2e
 
 # 2. 全量单测与结构门禁（0 失败）
 PYTHONPATH="$PWD/restart/engine/src" ~/code/ibkrAI/restart/engine/.venv/bin/pytest restart/engine/tests -q --tb=short

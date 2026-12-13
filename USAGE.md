@@ -1,5 +1,7 @@
 # ibkrAI · 使用手册
 
+> **历史归档提示（2026-09-11 旧云端 routine 方案留档）**：本文件为早期 Claude 云端 routine + 官方 MCP 巡检方案保留记录（供云端 routine 按原路径读取，正文不迁移）。现行在跑系统为合天（`restart/engine`，`v1.28.0`，`ADR-0001`–`ADR-0025`），实时操作与运维请以 [docs/合天操作手册.md](docs/合天操作手册.md) 与 [docs/现行架构.md](docs/现行架构.md) 为准。
+
 > **最近更新：2026-09-11**（三条巡检 routine 上线并实跑；F3 选股、F5 期权组合 skill 实跑；结构门改为 routine 级 `disallowed_tools`；用户开通 usage credits）
 
 > **网页版手册**：https://claude.ai/code/artifact/57464ee8-bc0c-4d3e-bf4b-5fe164aec9d9

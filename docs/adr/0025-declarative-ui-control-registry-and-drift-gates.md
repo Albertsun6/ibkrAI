@@ -81,9 +81,9 @@ tags:
 
 ## 7. 可证伪的验证门禁（Verification & Gates）
 
-- [ ] `test_ai_ui_control_registry.py` 全绿：16 项元数据完备、前后端 Node 1:1 双向对齐与零重注册、AST/Node 资金黑名单（零 `OrderHub`/`OrderModal`/`.click()`）与动态弹窗零 `data-ai-action`、交易中导航守卫、`action_instance_id` 去重、全 6 通道总开关与注入防线全绿。
-- [ ] `test_structural_unification.py` 与 `test_ai_router.py` 全绿：`PURE_UI_TOOL_NAMES` 与 `AUTO_LOCAL_ALLOWED_TOOLS=26` 同步、`ai-chat.js < 1930`、`ai_tools_core.py < 1120`、`scripts/audit_ai_ui_coverage.py --check` 新增未分类控件为 `∅`、`code_index.py sync --check` 零漂移。
-- [ ] 全量 `node --check`、全量 `pytest` 全绿，且经右栏沙盒浏览器 E2E 验真与 `triad_review.py dual` + `check-gate` 放行。
+- [x] `test_ai_ui_control_registry.py` 全绿：16 项元数据完备、前后端 Node 1:1 双向对齐与零重注册、AST/Node 资金黑名单（零 `OrderHub`/`OrderModal`/`.click()`）与动态弹窗零 `data-ai-action`、交易中导航守卫、`action_instance_id` 去重、全 6 通道总开关与注入防线全绿。
+- [x] `test_structural_unification.py` 与 `test_ai_router.py` 全绿：`PURE_UI_TOOL_NAMES` 与 `AUTO_LOCAL_ALLOWED_TOOLS=26` 同步、`ai-chat.js < 1930`、`ai_tools_core.py < 1120`、`scripts/audit_ai_ui_coverage.py --check` 新增未分类控件为 `∅`、`code_index.py sync --check` 零漂移。
+- [x] 全量 `node --check`、全量 `pytest` 全绿，且经右栏沙盒浏览器 E2E 验真与 `triad_review.py dual` + `check-gate` 放行。
 
 ---
 

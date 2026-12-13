@@ -1,6 +1,6 @@
 # 合天（Hetian）功能规格书 · WBS × MECE 架构版
 
-> **所属全册**：《合天全栈架构与业务操作规程 · 功能规格篇》｜ **更新日期**：2026-12-08  
+> **所属全册**：《合天全栈架构与业务操作规程 · 功能规格篇》｜ **更新日期**：2026-12-13 ｜ **基线版本**：`v1.28.0`（`ADR-0001`–`ADR-0025`）  
 > **方法论**：先调研再发展（Research-First） · 功能与操作物理分离 · 自顶向下 5 层逐条确认（WBS × MECE）  
 > **可视化交互看板**：[独立功能看板 (`docs/hetian-function-board.html`)](hetian-function-board.html) ｜ **网页全规程**：[网页版规程 (`docs/hetian-manual.html`)](hetian-manual.html#sec-wbs-picks) ｜ **操作手册篇**：[合天操作手册 (`docs/合天操作手册.md`)](合天操作手册.md) ｜ **工程实现准则**：[架构与前端统一设计准则 (`docs/架构与前端统一设计准则.md`)](架构与前端统一设计准则.md)
 
@@ -28,7 +28,7 @@
 | **模块 4** | **跟踪**（持仓 / 保证金 / 新闻 / 追溯） | `Capability` *(横切风控面)* | 待按五层模板展开 |
 | **模块 5** | **调仓**（平仓 / OCA / 展期 / 批次回配） | `Value Stream` | 待按五层模板展开 |
 | **模块 6** | **报告**（双人分账 / TWR / 日报） | `Value Stream` | 待按五层模板展开 |
-| **AI 横切** | **AI 副驾与语音**（Gemini 4 多模态 / 悬浮胶囊） | `Business Role & Service` | **一期底座 + 二期（Tier-0 + `AudioWorklet` 双工音频管线 [ADR-0006](adr/0006-gemini-live-audioworklet-pipeline.md) + 引擎挂单改撤预览 [ADR-0007](adr/0007-ai-engine-order-action-preview.md)）已立项落地** |
+| **AI 横切** | **AI 副驾与语音**（Gemini 4 多模态 / 悬浮胶囊） | `Business Role & Service` | **一期底座 + 二期 + `ADR-0022`–`ADR-0025` 已闭环（27 项受控工具、本机「旺财旺财」离线唤醒、`ui_control` 20 项声明式界面总线与 `--e2e` 巡检；`ADR-0025` 三期暂缓）** |
 | **支撑 7–8** | **基础配置 & 数据系统支撑** | `Support Node` | 待按五层模板展开 |
 
 ---
@@ -91,7 +91,7 @@
 
 ## 3. AI 横切层 · AI 副驾与原生多模态语音（`#ai-mask` 底部悬浮命令胶囊）
 
-> **架构决策依据**：[ADR-0004（全线 Gemini 4 原生多模态与底部悬浮命令胶囊）](adr/0004-ai-copilot-gemini4-multimodal-dock.md) · [ADR-0005（Tier-0 确定性快车道与只读工具扩展）](adr/0005-ai-tier0-fastpath-and-readonly-tools.md) · [ADR-0006（Gemini Live AudioWorklet 全双工音频管线）](adr/0006-gemini-live-audioworklet-pipeline.md) · [ADR-0007（AI 引擎既有挂单改撤预览）](adr/0007-ai-engine-order-action-preview.md) · 安全隔离继承 [ADR-0002](adr/0002-physical-order-isolation-and-four-gate-safety.md)
+> **架构决策依据**：[ADR-0004（全线 Gemini 4 原生多模态与底部悬浮命令胶囊）](adr/0004-ai-copilot-gemini4-multimodal-dock.md) · [ADR-0005（Tier-0 确定性快车道与只读工具扩展）](adr/0005-ai-tier0-fastpath-and-readonly-tools.md) · [ADR-0006（Gemini Live AudioWorklet 全双工音频管线）](adr/0006-gemini-live-audioworklet-pipeline.md) · [ADR-0007（AI 引擎既有挂单改撤预览）](adr/0007-ai-engine-order-action-preview.md) · [ADR-0022（统一委托预览与本地 AI 工具裁剪）](adr/0022-unified-order-preview-and-local-ai-toolset.md) · [ADR-0023（本机离线唤醒词「旺财旺财」）](adr/0023-ai-local-voice-wake-word.md) · [ADR-0025（声明式界面控制总线 `ui_control` 与防漂移门禁）](adr/0025-declarative-ui-control-registry-and-drift-gates.md) · 安全隔离继承 [ADR-0002](adr/0002-physical-order-isolation-and-four-gate-safety.md)
 
 ### L1 · 业务目标（定稿）
 > 在**完全不挤压 K 线画布、不遮挡右侧长桥详情与下单票据**的前提下，把跨页面查数、期权区间测算、账本操作与合规填单压缩成 **“文字 / 贴图 / 按住说话 / 实时语音”** 一体化多模态意图入口，并保证物理上绝不直接拥有发单权。
@@ -110,7 +110,7 @@
 ### L3 · 核心能力（MECE 4 项）
 - **`A.1` 全线 Gemini 4 多模态流式推理能力**：支持 `gemini-4-hydrogen`（主力）、`gemini-4-carbon`（深度）、`Codex CLI`（兜底）真流式逐字输出，以及截图粘贴与原生音频直传。
 - **`A.2` 底部悬浮命令胶囊与多态语音交互能力**：提供非侵入式命令胶囊、Markdown 表格/可点击标的胶囊渲染、`Option+Space` 按住说话及 `Gemini 4 Live` 实时双工灵动条（含页面上下文实时注入）。
-- **`A.3` 单源受控工具执行与业务闭环能力**：统一 21 项受控工具内核（12 读 + 9 受控操控），补齐选股排行、保证金告警、挂单时域轨迹与仅限引擎自建挂单的防 TOCTOU 改撤预览。
+- **`A.3` 单源受控工具执行与业务闭环能力**：统一 **27 项受控工具内核**（16 只读 + 11 受控操控），涵盖选股排行、保证金告警、挂单时域轨迹、仅限引擎自建挂单的防 TOCTOU 改撤预览、本地 26 工具按域动态裁剪（单轮 `≤ 9` 工具，`ADR-0022`）及唯一纯视图界面总线 `ui_control`（20 项幂等动作，`ADR-0025`）。
 - **`A.4` 跨轮记忆持久化、鉴权与全链路审计能力**：提供 WS 升级前强鉴权 + 一次性票据、多模态载荷体积/魔数防线、SQLite 跨重启记忆恢复与无敏工具审计留痕。
 
 ### L4 · WBS 功能拆解（`A.1.1`–`A.4.3`，含一期/二期进度）
@@ -122,9 +122,9 @@
 | **A.2.1** | 悬浮交互 | 底部悬浮命令胶囊与上浮结果卡 | `#ai-mask` 改为底栏上方 `44px` 居中悬浮胶囊，按需上浮可宽阅结果卡，支持 Markdown 表格、可点击标的胶囊与 `Esc` 逐层收起 | **已上线（一期）** |
 | **A.2.2** | 悬浮交互 | Gemini 4 Live 灵动条与上下文同步 | 实时双向语音通话就地化为胶囊灵动条（静音/电平/模式/挂断/字幕），采用独立 `AudioWorklet` 音频线程 + 二进制 WS + 上下文滑动压缩，并在切换页面/个股时自动注入清洗后上下文 | **已上线（二期 · [ADR-0006](adr/0006-gemini-live-audioworklet-pipeline.md)）**：完成 `AudioWorklet` 采集播放、二进制帧、防串话与降级闭环（MacBook 外放回声/自打断待实机通话抽检） |
 | **A.2.3** | 悬浮交互 | Tier-0 零模型瞬时指令层 | 纯确定性正则识别极简切页/查报价指令，`< 50ms` 离线瞬时响应 | **已上线（二期 · [ADR-0005](adr/0005-ai-tier0-fastpath-and-readonly-tools.md)）**（严格整句白名单直通本地引擎；高波排行首次冷缓存读盘除外） |
-| **A.2.4** | 悬浮交互 | 待机模式与本机离线唤醒词「小金小金」 | 低功耗浏览器 AudioWorklet VAD + 本地离线自定义唤醒词「小金小金」，唤醒后播短提示音并自动唤出 AI 副驾切入 18081 本机录音（严禁待机音频上云，弹窗打开自动静音防误触） | **缺口·待补**（已拆出交独立新会话实施） |
-| **A.3.1** | 受控工具 | 单源 20 项工具核与统一 Prompt | `ai_tools_core.py` 合并进程内与 MCP 双轨，补齐 `greeks` / `fill_notices` / 新闻时间摘要与统一 System Prompt | **已上线（一期底座 + 二期 17→20 扩容）** |
-| **A.3.2** | 受控工具 | 交易台深度只读与预览扩展 | 补入选股活跃排行、`alarm_notices` 保证金告警、`order_change_log` 挂单轨迹及引擎既有挂单改撤预览（严禁碰外部手工单） | **已落地（二期 · [ADR-0005](adr/0005-ai-tier0-fastpath-and-readonly-tools.md) + [ADR-0007](adr/0007-ai-engine-order-action-preview.md)）**：`picks_screener_rank`、`risk_and_alarms`、`order_history_trace` 三项只读工具与第 21 项工具 `prepare_order_action_preview`（方案 A，仅限 `client_id=71` 引擎单，物理隔离外部手工单） |
+| **A.2.4** | 悬浮交互 | 待机模式与本机离线唤醒词「旺财旺财」 | 低功耗浏览器 AudioWorklet VAD + 本地离线自定义唤醒词「旺财旺财」，唤醒后播短提示音并自动唤出 AI 副驾切入 18081 本机录音（严禁待机音频上云，弹窗打开自动静音防误触） | **已上线（[ADR-0023](adr/0023-ai-local-voice-wake-word.md) + PR `#96` 三模块拆分加固）**：落地 `com.fengge.ibkr-local-stt`（`127.0.0.1:18081`）Sherpa-ONNX KWS 离线唤醒 + Qwen3-ASR 本机转写与 `ai-wake.js`/`ai-wake-ui.js`/`ai-wake-audio.js` 状态机，待机音频零上云 |
+| **A.3.1** | 受控工具 | 单源 27 项工具核与声明式界面总线 | `ai_tools_core.py` + `ai_ui_catalog.py` 统一进程内与 MCP 双轨，补齐 `greeks` / `fill_notices` / 新闻摘要、统一 System Prompt、本地 26 工具按域裁剪（`≤ 9`/轮）与纯视图工具 `ui_control`（20 项幂等动作） | **已上线（[ADR-0022](adr/0022-unified-order-preview-and-local-ai-toolset.md) + [ADR-0025](adr/0025-declarative-ui-control-registry-and-drift-gates.md) 一/二期闭环，三期暂缓）**：存量未分类控件已清零，`audit_ai_ui_coverage.py --check/--e2e` 守门 |
+| **A.3.2** | 受控工具 | 交易台深度只读与预览扩展 | 补入选股活跃排行、`alarm_notices` 保证金告警、`order_change_log` 挂单轨迹及引擎既有挂单改撤预览（严禁碰外部手工单） | **已上线（[ADR-0005](adr/0005-ai-tier0-fastpath-and-readonly-tools.md) + [ADR-0007](adr/0007-ai-engine-order-action-preview.md) + [ADR-0022](adr/0022-unified-order-preview-and-local-ai-toolset.md)）**：`picks_screener_rank`、`risk_and_alarms`、`order_history_trace`、`prepare_order_preview` 与 `prepare_order_action_preview`（仅限 `client_id=71` 引擎单，物理隔离外部手工单） |
 | **A.4.1** | 安全审计 | WS 握手强鉴权与媒体防线 | 新增 `/api/ai/live-ticket` 签发一次性票据，`/api/ai/live-ws` 升级前强验鉴权/同源/票据；`/api/ai/stream` 前置 20MB 拦截与解码魔数校验 | **已上线（一期）** |
 | **A.4.2** | 安全审计 | SQLite 会话持久化与无敏审计表 | 在 `engine.db` 落盘 `ai_sessions` / `ai_messages` / `ai_tool_audit`，重启保留记录、切引擎继承近 6 轮摘要且禁存原始媒体与账号 | **已上线（一期 + 二期原子整轮写库）** |
 
