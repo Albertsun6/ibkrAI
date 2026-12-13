@@ -480,7 +480,7 @@ def _build_close_round_trips(
         sw_targets = [{"kind": x["target_kind"], "id": x["exec_id"]} for x in items_sorted]
         has_pending = any(x["pairing_flag"] == "pending_reconcile" for x in items_sorted)
 
-        # 收集非截断完整关联挂单（开仓挂单 + 平仓挂单），按时间升序去重
+        # 收集非截断完整关联挂单（开仓挂单 + 平仓挂单），并显式标注每个挂单的改属目标与归属（F2）
         linked_seen: set[tuple[str, str]] = set()
         linked_orders: list[dict[str, Any]] = []
         for x in items_sorted:
@@ -489,13 +489,33 @@ def _build_close_round_trips(
                 key = ("open", mo["order_key"] if mo else oeid)
                 if key not in linked_seen and mo is not None:
                     linked_seen.add(key)
-                    linked_orders.append(dict(mo, leg_role="open", leg_role_zh="开仓"))
+                    lo_targets = [{"kind": "exec", "id": eid} for eid in (mo.get("exec_ids") or ())]
+                    linked_orders.append(
+                        dict(
+                            mo,
+                            leg_role="open",
+                            leg_role_zh="开仓",
+                            leg_target_kind="exec",
+                            leg_switch_targets=lo_targets,
+                        )
+                    )
         for x in items_sorted:
             mo = merged_fills_by_exec.get(x["exec_id"])
             key = ("close", mo["order_key"] if mo else x["exec_id"])
             if key not in linked_seen and mo is not None:
                 linked_seen.add(key)
-                linked_orders.append(dict(mo, leg_role="close", leg_role_zh="平仓"))
+                lo_targets = [{"kind": x["target_kind"], "id": eid} for eid in (mo.get("exec_ids") or ())]
+                linked_orders.append(
+                    dict(
+                        mo,
+                        leg_role="close",
+                        leg_role_zh="平仓",
+                        leg_target_kind=x["target_kind"],
+                        leg_trader_id=x["trader_id"],
+                        leg_trader_name=x["trader_name"],
+                        leg_switch_targets=lo_targets,
+                    )
+                )
         linked_orders.sort(key=lambda lo: (lo.get("trade_date", ""), lo.get("sort_ts", ""), lo.get("order_key", "")))
 
         rt_id = f"{td}|{sym}|{st}|{direction}|{tid}"
@@ -1142,11 +1162,17 @@ def build_subbook_report(
         active_trader = dv if (dv == "all" or dv in known_owner_ids) else "partner"
     sym_clean = str(symbol_filter or "").strip().upper()
     nl = name_lookup or {}
+    sym_exact = False
+    if sym_clean.startswith("="):
+        sym_exact = True
+        sym_clean = sym_clean[1:].strip()
 
     def _match_sym(sym: str) -> bool:
         if not sym_clean:
             return True
         su = str(sym or "").upper()
+        if sym_exact:
+            return su == sym_clean
         if sym_clean in su:
             return True
         zh = str(nl.get(su, "") or "").upper()
@@ -1154,6 +1180,7 @@ def build_subbook_report(
 
     # 1. 实盘持仓未实现浮盈浮亏归因与关联开仓挂单
     pos_ovr = cfg.get("position_overrides") or {}
+    pos_ovr_upper = {str(k).upper(): v for k, v in pos_ovr.items()}
     sym_defs = cfg.get("symbol_defaults") or {}
 
     pos_by_ck: dict[str, dict[str, Any]] = {}
@@ -1231,7 +1258,7 @@ def build_subbook_report(
         live_px = float(pd.get("market_price") or 0.0)
         live_cost = float(pd.get("avg_cost") or 0.0)
         mult = float(pd.get("multiplier") or 1.0) or 1.0
-        ovr_raw = pos_ovr.get(ck) or pos_ovr.get(sym)
+        ovr_raw = pos_ovr.get(ck) or pos_ovr_upper.get(ck.upper()) or pos_ovr.get(sym) or pos_ovr_upper.get(sym.upper())
         fb_tid = (
             str(ovr_raw)
             if ovr_raw and _VALID_PERSON_ID_RE.match(str(ovr_raw))
@@ -1259,11 +1286,7 @@ def build_subbook_report(
             if lot_qty_sum >= live_qty - EPS:
                 scale = live_qty / lot_qty_sum
                 for lot in matched_lots:
-                    eff_tid = (
-                        lot["trader_id"]
-                        if lot.get("is_manual_trader") or not ovr_raw
-                        else str(ovr_raw)
-                    )
+                    eff_tid = lot["trader_id"]
                     q_part = float(lot["qty"]) * scale
                     u_part = live_unreal * (float(lot["qty"]) / lot_qty_sum)
                     slices.append(
@@ -1271,20 +1294,16 @@ def build_subbook_report(
                     )
             else:
                 for lot in matched_lots:
-                    eff_tid = (
-                        lot["trader_id"]
-                        if lot.get("is_manual_trader") or not ovr_raw
-                        else str(ovr_raw)
-                    )
+                    eff_tid = lot["trader_id"]
                     q_part = float(lot["qty"])
                     u_part = live_unreal * (q_part / live_qty)
                     slices.append(
                         {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"]}
                     )
                 rem_q = live_qty - lot_qty_sum
-                slices.append({"trader_id": fb_tid, "qty": rem_q, "cost": live_cost, "unreal": live_unreal * (rem_q / live_qty), "exec_id": "", "trade_date": ""})
+                slices.append({"trader_id": fb_tid, "qty": rem_q, "cost": live_cost, "unreal": live_unreal * (rem_q / live_qty), "exec_id": "", "trade_date": "", "has_unmatched": True})
         else:
-            slices.append({"trader_id": fb_tid, "qty": live_qty, "cost": live_cost, "unreal": live_unreal, "exec_id": "", "trade_date": ""})
+            slices.append({"trader_id": fb_tid, "qty": live_qty, "cost": live_cost, "unreal": live_unreal, "exec_id": "", "trade_date": "", "has_unmatched": True})
 
         by_tid: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for sl in slices:
@@ -1301,6 +1320,10 @@ def build_subbook_report(
             cost_basis = q_sum * c_avg * mult
             u_pct = (u_sum / cost_basis * 100.0) if cost_basis > EPS else None
             eids = [x["exec_id"] for x in items if x.get("exec_id")]
+            has_unmatched_slice = any(x.get("has_unmatched") for x in items)
+            sw_targets = [{"kind": "exec", "id": eid} for eid in eids]
+            if has_unmatched_slice:
+                sw_targets.append({"kind": "pos", "id": ck})
             tdates = sorted({x["trade_date"] for x in items if x.get("trade_date")})
             tdate_str = tdates[-1] if tdates else ""
 
@@ -1310,7 +1333,8 @@ def build_subbook_report(
                 mo = merged_by_exec.get(eid)
                 if mo is not None and mo["order_key"] not in seen_lo:
                     seen_lo.add(mo["order_key"])
-                    linked_orders.append(dict(mo, leg_role="open", leg_role_zh="建仓"))
+                    lo_targets = [{"kind": "exec", "id": xid} for xid in (mo.get("exec_ids") or ())]
+                    linked_orders.append(dict(mo, leg_role="open", leg_role_zh="建仓", leg_target_kind="exec", leg_switch_targets=lo_targets))
             linked_orders.sort(key=lambda lo: (lo.get("trade_date", ""), lo.get("sort_ts", "")))
 
             unreal_by_trader[tid] += u_sum
@@ -1327,7 +1351,7 @@ def build_subbook_report(
                     "sec_type": sec_t,
                     "exec_id": eids[0] if eids else "",
                     "exec_ids": eids,
-                    "switch_targets": [{"kind": "exec", "id": eid} for eid in eids],
+                    "switch_targets": sw_targets,
                     "linked_orders": linked_orders,
                     "trade_date": tdate_str,
                     "symbol": sym,
@@ -1483,7 +1507,7 @@ def build_subbook_report(
     view_fills = win_fills_all if active_trader == "all" else [f for f in win_fills_all if f["trader_id"] == active_trader]
     view_fills_out = [dict(f, name_zh=nl.get(f["symbol"], "")) for f in view_fills]
 
-    # 4. 按股票汇总（动态归属字典）
+    # 4. 按股票汇总（动态归属字典，含笔数/胜率/总盈利/总亏损/总盈亏供「个股」图表与统一表格使用）
     sym_bucket: dict[str, dict[str, Any]] = {}
 
     def _ensure_sym_bucket(s: str) -> dict[str, Any]:
@@ -1500,36 +1524,74 @@ def build_subbook_report(
                 "partner_unreal_usd": unreal_by_sym[s].get("partner", 0.0),
                 "me_unreal_usd": unreal_by_sym[s].get("me", 0.0),
                 "by_owner_pnl": defaultdict(float),
+                "by_owner_total_pnl": defaultdict(float),
                 "trade_count": 0,
+                "closed_count": 0,
+                "win_count": 0,
+                "loss_count": 0,
+                "gross_win_usd": 0.0,
+                "gross_loss_usd": 0.0,
                 "open_qty": open_qty_by_sym.get(s, 0.0),
                 "default_trader": sym_defs.get(s, ""),
             },
         )
 
-    for rt in win_rts_all:
+    for rt in view_rts:
         b = _ensure_sym_bucket(rt["symbol"])
         val = float(rt["net_pnl_usd"])
         b["net_pnl_usd"] += val
         b["by_owner_pnl"][rt["trader_id"]] += val
+        b["by_owner_total_pnl"][rt["trader_id"]] += val
         if rt["trader_id"] == "partner":
             b["partner_pnl_usd"] += val
         elif rt["trader_id"] == "me":
             b["me_pnl_usd"] += val
         b["trade_count"] += 1
-    for bf in win_borrows_all:
+        b["closed_count"] += 1
+        if val > 1e-9:
+            b["win_count"] += 1
+            b["gross_win_usd"] += val
+        elif val < -1e-9:
+            b["loss_count"] += 1
+            b["gross_loss_usd"] += val
+    view_borrows = (
+        win_borrows_all
+        if active_trader == "all"
+        else [bf for bf in win_borrows_all if bf["trader_id"] == active_trader]
+    )
+    for bf in view_borrows:
         b = _ensure_sym_bucket(bf["symbol"])
         fee = float(bf["fee_usd"])
         b["borrow_fee_usd"] += fee
         b["net_pnl_usd"] += fee
         b["by_owner_pnl"][bf["trader_id"]] += fee
+        b["by_owner_total_pnl"][bf["trader_id"]] += fee
         if bf["trader_id"] == "partner":
             b["partner_pnl_usd"] += fee
         elif bf["trader_id"] == "me":
             b["me_pnl_usd"] += fee
-    for lot in matched_open_lots:
-        _ensure_sym_bucket(lot["symbol"])
+    for lot in view_open_lots:
+        b = _ensure_sym_bucket(lot["symbol"])
+        uval = float(lot.get("unrealized_pnl_usd") or 0.0)
+        b["by_owner_total_pnl"][lot["trader_id"]] += uval
     for b in sym_bucket.values():
-        b["by_owner_pnl"] = dict(b["by_owner_pnl"])
+        b["by_owner_pnl"] = {k: round(v, 2) for k, v in b["by_owner_pnl"].items()}
+        b["by_owner_total_pnl"] = {k: round(v, 2) for k, v in b["by_owner_total_pnl"].items()}
+        b["unrealized_pnl_usd"] = round(
+            sum(
+                float(lot.get("unrealized_pnl_usd") or 0.0)
+                for lot in view_open_lots
+                if lot["symbol"] == b["symbol"]
+            ),
+            2,
+        )
+        b["total_pnl_usd"] = round(float(b["net_pnl_usd"]) + float(b["unrealized_pnl_usd"]), 2)
+        decided = int(b["win_count"]) + int(b["loss_count"])
+        b["win_rate_pct"] = round(b["win_count"] / decided * 100.0, 1) if decided > 0 else None
+        b["owners_summary"] = " · ".join(
+            f"{names.get(oid, oid)} {amt:+.2f}"
+            for oid, amt in sorted(b["by_owner_total_pnl"].items(), key=lambda kv: abs(kv[1]), reverse=True)
+        )
 
     by_symbol = sorted(
         sym_bucket.values(),
@@ -1657,6 +1719,30 @@ def export_positions_csv(report: dict[str, Any]) -> str:
             lot.get("trade_date", ""),
             lot.get("source_zh", ""),
             lot.get("trader_name", ""),
+        ]
+        writer.writerow([safe_csv_cell(x) for x in row])
+    return "\ufeff" + buf.getvalue()
+
+
+def export_symbols_csv(report: dict[str, Any]) -> str:
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["股票", "名称", "平仓笔数", "胜率", "总盈利", "总亏损", "借券费", "已实现", "未实现", "总盈亏", "归属分布"])
+    for s in report.get("by_symbol") or ():
+        wr = "" if s.get("win_rate_pct") is None else f"{float(s['win_rate_pct']):.1f}%"
+        tot = float(s["total_pnl_usd"]) if s.get("total_pnl_usd") is not None else (float(s.get("net_pnl_usd") or 0.0) + float(s.get("unrealized_pnl_usd") or 0.0))
+        row = [
+            s.get("symbol", ""),
+            s.get("name_zh", ""),
+            str(s.get("closed_count") if s.get("closed_count") is not None else s.get("trade_count", 0)),
+            wr,
+            f"{float(s.get('gross_win_usd') or 0.0):.2f}",
+            f"{float(s.get('gross_loss_usd') or 0.0):.2f}",
+            f"{float(s.get('borrow_fee_usd') or 0.0):.2f}",
+            f"{float(s.get('net_pnl_usd') or 0.0):.2f}",
+            f"{float(s.get('unrealized_pnl_usd') or 0.0):.2f}",
+            f"{tot:.2f}",
+            s.get("owners_summary", ""),
         ]
         writer.writerow([safe_csv_cell(x) for x in row])
     return "\ufeff" + buf.getvalue()

@@ -131,6 +131,14 @@ def register_trader_routes(
         fname = f"hetian-positions-{rep['active_trader']}-{rep['cutoff_date']}.csv"
         return csv_attachment_response(export_positions_csv(rep), fname)
 
+    @app.get("/api/reports/symbols.csv")
+    def api_reports_symbols_csv(start: str = "", end: str = "", symbol: str = "", trader: str = ""):
+        from ibkr_engine.trader_reports import export_symbols_csv
+
+        rep = _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
+        fname = f"hetian-symbols-{rep['active_trader']}-{rep['start_date']}-{rep['end_date']}.csv"
+        return csv_attachment_response(export_symbols_csv(rep), fname)
+
     @app.get("/api/reports/traders/config")
     def api_traders_config_get() -> dict[str, Any]:
         return {"ok": True, "config": engine.store.get_trader_config()}

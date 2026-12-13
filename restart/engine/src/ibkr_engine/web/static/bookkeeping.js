@@ -17,6 +17,7 @@
     bound: false,
     collapsed: {},
     selectedKeys: {},
+    journalSort: { key: "", dir: 0, mode: "val" },
     batchOwnerId: "",
     addModalOpen: false,
     submitting: false,
@@ -150,6 +151,15 @@
       "</tr></thead><tbody>" + (rowsHtml || '<tr><td colspan="3" class="dui-empty">暂无总账数据</td></tr>') + "</tbody></table></div>";
   }
 
+  function rowOwnerTargets(r) {
+    if (!r || !r.can_change_owner) return [];
+    if (r.switch_targets && r.switch_targets.length) return r.switch_targets;
+    if (r.target_kind && r.target_kind !== "readonly" && r.target_kind !== "multi" && r.target_id) {
+      return [{ kind: r.target_kind, id: r.target_id }];
+    }
+    return [];
+  }
+
   function renderJournalBody(d, U) {
     var rows = (d && (d.journal || d.entries)) || [];
     var actPeople = activePeople();
@@ -169,32 +179,68 @@
 
     var selectable = rows.filter(function (r) { return r.can_change_owner; });
     var allChk = selectable.length > 0 && selectable.every(function (r) { return !!state.selectedKeys[r.row_id]; });
+    var chkAllHtml = '<input type="checkbox" class="dui-chk" data-bk-chk-all="1"' + (allChk ? " checked" : "") + ' title="全选可改属行">';
+    var schema = (root.LedgerSchemas && root.LedgerSchemas.getSchema("bk_journal")) || { columns: [] };
+    var tbl = U.renderDeskTableBlock({
+      pageId: "bk_journal",
+      theadId: "bk-journal-thead",
+      schema: schema,
+      rows: rows,
+      sort: state.journalSort,
+      tieKey: function (r) { return r.row_id || String(r.id || ""); },
+      chkAllHtml: chkAllHtml,
+      emptyText: "当前筛选条件下暂无明细流水",
+      rowAttr: function (r) {
+        return 'data-bk-row="' + U.esc(r.row_id || String(r.id || "")) + '"';
+      },
+      renderCell: function (r, col) {
+        if (col.k === "chk") {
+          return {
+            html: r.can_change_owner
+              ? '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-bk-chk="' + U.esc(r.row_id) + '"' + (state.selectedKeys[r.row_id] ? " checked" : "") + ">"
+              : '<span class="dui-muted" data-tip="按持仓自动分摊记录只读">—</span>'
+          };
+        }
+        if (col.k === "entry_date") return { html: U.esc(r.entry_date || "--") };
+        if (col.k === "kind_zh") {
+          return {
+            html: U.esc(r.kind_zh || r.kind) + (r.category && r.category !== r.kind_zh ? (' <span class="dui-muted">· ' + U.esc(r.category) + "</span>") : "")
+          };
+        }
+        if (col.k === "symbol") return { html: U.esc(r.symbol || "—") };
+        if (col.k === "raw_amount") {
+          return { html: U.fmtNum(r.raw_amount || 0, false) + " " + U.esc(r.currency || "") };
+        }
+        if (col.k === "amount_usd") {
+          return { html: U.fmtNum(r.amount_usd || 0, true), cls: U.pnlCls(r.amount_usd) };
+        }
+        if (col.k === "note") {
+          return { html: U.esc(r.note || "—") + (r.needs_review ? ' <span class="dui-badge is-warn">待复核</span>' : "") };
+        }
+        if (col.k === "person_name") {
+          var canEdit = rowOwnerTargets(r).length > 0;
+          return canEdit ? {
+            html: U.ownerInlineSelect({
+              people: allPeople(),
+              value: r.person_id || "",
+              fallbackName: r.person_name || r.person_id || "--",
+              dataAttr: 'data-bk-inline-owner="' + U.esc(r.row_id) + '"',
+              tip: "行内切换此笔归属并同步报告页"
+            })
+          } : { html: U.esc(r.person_name || r.person_id || "--") };
+        }
+        if (col.k === "act") {
+          return {
+            html: r.can_delete
+              ? '<button type="button" class="dui-link" data-bk-del="' + U.esc(r.id) + '" data-tip="删除此条手工记录">删除</button>'
+              : '<span class="dui-muted">只读</span>'
+          };
+        }
+        return { html: "" };
+      }
+    });
 
-    var body = rows.length ? rows.map(function (r) {
-      var chk = r.can_change_owner
-        ? '<input type="checkbox" class="dui-chk" data-bk-chk="' + U.esc(r.row_id) + '"' + (state.selectedKeys[r.row_id] ? " checked" : "") + ">"
-        : '<span class="dui-muted" data-tip="自动汇总/未实现项目只读">—</span>';
-      var delBtn = r.can_delete
-        ? '<button type="button" class="dui-link" data-bk-del="' + U.esc(r.id) + '" data-tip="删除此条手工记录">删除</button>'
-        : '<span class="dui-muted">只读</span>';
-      return "<tr>" +
-        "<td>" + chk + "</td>" +
-        "<td>" + U.esc(r.entry_date || "--") + "</td>" +
-        "<td>" + U.esc(r.kind_zh || r.kind) + (r.category && r.category !== r.kind_zh ? (' <span class="dui-muted">· ' + U.esc(r.category) + "</span>") : "") + "</td>" +
-        "<td>" + U.esc(r.person_name || r.person_id) + "</td>" +
-        "<td>" + U.esc(r.symbol || "—") + "</td>" +
-        '<td class="num">' + U.fmtNum(r.raw_amount || 0, false) + " " + U.esc(r.currency || "") + "</td>" +
-        '<td class="num ' + U.pnlCls(r.amount_usd) + '">' + U.fmtNum(r.amount_usd || 0, true) + "</td>" +
-        "<td>" + U.esc(r.note || "—") + (r.needs_review ? ' <span class="dui-badge is-warn">待复核</span>' : "") + "</td>" +
-        '<td class="num">' + delBtn + "</td>" +
-      "</tr>";
-    }).join("") : '<tr><td colspan="9" class="dui-empty">当前筛选条件下暂无明细流水</td></tr>';
-
-    return batchBar +
-      '<div class="dui-tablewrap"><table class="dui-tbl"><thead><tr>' +
-        '<th><input type="checkbox" class="dui-chk" data-bk-chk-all="1"' + (allChk ? " checked" : "") + ' title="全选可改属行"></th>' +
-        '<th>日期</th><th>科目/类型</th><th>归属</th><th>代码</th><th class="num">原币</th><th class="num">折算</th><th>备注</th><th class="num">操作</th>' +
-      "</tr></thead><tbody>" + body + "</tbody></table></div>";
+    return batchBar + tbl;
   }
 
   function renderAddModal(d, U) {
@@ -260,7 +306,8 @@
     );
 
     var row1Acts = state.tab === "journal"
-      ? (U.button({ label: "+ 记一笔", primary: true, attr: 'data-bk-open-add="1"', tip: "录入运营费用、资金成本或已分配分润" }) +
+      ? (U.button({ label: "列设置", attr: 'data-bk-cols-btn="1" data-dt-cols-btn="1"', tip: "自定义显示列、列序与恢复默认" }) +
+         U.button({ label: "+ 记一笔", primary: true, attr: 'data-bk-open-add="1"', tip: "录入运营费用、资金成本或已分配分润" }) +
          U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间记账 CSV" }))
       : U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间台账 CSV" });
 
@@ -321,6 +368,12 @@
     }
 
     host.innerHTML = topHtml + bodyHtml + renderAddModal(d, U);
+    if (state.tab === "journal" && root.LedgerSchemas) {
+      root.LedgerSchemas.bindTable("bk-journal-thead", "bk_journal", state.journalSort, function (nextSort) {
+        state.journalSort = nextSort;
+        paint();
+      }, paint);
+    }
     bindOnce(host);
   }
 
@@ -468,6 +521,10 @@
         });
         return;
       }
+      if (t.closest("[data-bk-cols-btn]") && root.LedgerSchemas) {
+        root.LedgerSchemas.openColsModal("bk_journal", t.closest("[data-bk-cols-btn]"), paint);
+        return;
+      }
       if (t.closest("[data-bk-batch-clear]")) {
         state.selectedKeys = {};
         paint();
@@ -477,8 +534,8 @@
         var rows = (state.data && (state.data.journal || [])) || [];
         var tgts = [];
         rows.forEach(function (r) {
-          if (state.selectedKeys[r.row_id] && r.can_change_owner) {
-            tgts.push({ kind: r.target_kind, id: r.target_id });
+          if (state.selectedKeys[r.row_id]) {
+            rowOwnerTargets(r).forEach(function (tg) { tgts.push(tg); });
           }
         });
         if (!tgts.length || !state.batchOwnerId) return;
@@ -501,6 +558,27 @@
     host.addEventListener("change", function (ev) {
       var t = ev.target;
       if (!t || !t.getAttribute) return;
+      if (t.hasAttribute("data-bk-inline-owner")) {
+        var rid = t.getAttribute("data-bk-inline-owner");
+        var jRows = (state.data && (state.data.journal || state.data.entries)) || [];
+        var found = jRows.find(function (x) { return x.row_id === rid; });
+        var tgts2 = rowOwnerTargets(found);
+        if (!tgts2.length || !t.value) return;
+        apiJson("/api/bookkeeping/entries/batch-owner", {
+          method: "POST",
+          json: { targets: tgts2, owner_id: t.value }
+        }).then(function (r) {
+          if (r && r.ok) {
+            toast("归属已更新并同步");
+            load();
+            notifyOtherViews();
+          } else {
+            toast((r && r.error) || "改属失败", "error");
+            paint();
+          }
+        });
+        return;
+      }
       if (t.id === "bk-start") { state.preset = "custom"; state.start = t.value; load(); return; }
       if (t.id === "bk-end") { state.preset = "custom"; state.end = t.value; load(); return; }
       if (t.hasAttribute("data-bk-person")) { state.person = t.value || "all"; load(); return; }

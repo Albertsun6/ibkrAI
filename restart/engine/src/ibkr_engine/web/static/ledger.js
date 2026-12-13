@@ -1,9 +1,9 @@
-/* 多归属分账报告工作台（#returns，ADR-0024 v11）：已实现 / 未实现独立详情页、成交明细拆单弹窗、时段聚合联动。 */
+/* 多归属分账报告工作台（#returns，ADR-0024 v11）：已实现 / 未实现 / 个股 / 成交明细 / 时段，统一 DeskTable 与行内归属管理。 */
 (function (root) {
   "use strict";
 
   var subData = null;
-  var activeTab = "pnl"; // pnl | positions | fills | best_time
+  var activeTab = "pnl"; // pnl | positions | symbol | fills | best_time
   var traderFilter = "all";
   var datePreset = "custom"; // today | month | quarter | all | custom
   var startDate = "";
@@ -12,10 +12,18 @@
   var timeFrom = "";
   var timeTo = "";
   var symbolFilter = "";
+  var symChartMode = "total"; // total | realized
   var symTimer = null;
+  var reqSeq = 0;
   var detailView = null; // null | { kind: "realized"|"unrealized", id: string }
   var modalFill = null;
-  var selectedOrderKeys = {};
+  var selectedByTab = { pnl: {}, positions: {}, fills: {} };
+  var sortByTab = {
+    pnl: { key: "", dir: 0, mode: "val" },
+    positions: { key: "", dir: 0, mode: "val" },
+    symbol: { key: "", dir: 0, mode: "val" },
+    fills: { key: "", dir: 0, mode: "val" }
+  };
   var batchOwnerId = "";
   var highlightSym = "";
   var loading = false;
@@ -24,7 +32,15 @@
   var loadError = "";
   var bound = false;
 
+  var TAB_TO_PID = {
+    pnl: "ledger_pnl",
+    positions: "ledger_pos",
+    symbol: "ledger_symbol",
+    fills: "ledger_fills"
+  };
+
   function ui() { return root.DeskUI; }
+  function LS() { return root.LedgerSchemas; }
 
   function csrfHdr(extra) {
     var tok = "";
@@ -59,20 +75,29 @@
     });
   }
 
+  function notifyOtherViews() {
+    if (root.BookkeepingPage && typeof root.BookkeepingPage.refresh === "function") {
+      root.BookkeepingPage.refresh();
+    }
+  }
+
   function buildSubbookQs() {
     var qs = [];
     if (startDate) qs.push("start=" + encodeURIComponent(startDate));
     if (endDate) qs.push("end=" + encodeURIComponent(endDate));
-    if (symbolFilter) qs.push("symbol=" + encodeURIComponent(symbolFilter));
+    var symQ = symbolFilter ? symbolFilter.replace(/^=/, "") : "";
+    if (symQ) qs.push("symbol=" + encodeURIComponent(symbolFilter));
     qs.push("trader=" + encodeURIComponent(traderFilter || "all"));
     return qs.join("&");
   }
 
   function loadSubbook() {
+    var seq = ++reqSeq;
     loading = true;
     loadError = "";
     paint();
     return apiJson("/api/reports/subbook?" + buildSubbookQs()).then(function (res) {
+      if (seq !== reqSeq) return;
       loading = false;
       if (!res || res.ok === false) {
         loadError = (res && res.error) || "加载分账报告失败";
@@ -88,6 +113,7 @@
       }
       paint();
     }).catch(function () {
+      if (seq !== reqSeq) return;
       loading = false;
       loadError = "网络异常，无法加载分账报告";
       paint();
@@ -131,8 +157,7 @@
   }
 
   function visibleFills() {
-    var all = (subData && subData.fills) || [];
-    return all.filter(matchSession);
+    return ((subData && subData.fills) || []).filter(matchSession);
   }
 
   function ownerDropdownOptions(d) {
@@ -175,6 +200,10 @@
 
   function renderTop(d, U) {
     var cutoff = (d && d.cutoff_date) || "";
+    var curPid = TAB_TO_PID[activeTab] || "";
+    var colsBtnHtml = curPid
+      ? U.button({ label: "列设置", attr: 'data-lg-cols-btn="1" data-dt-cols-btn="1"', tip: "自定义显示列、列序与恢复默认" })
+      : "";
     var row1 =
       U.dateQuick({
         preset: datePreset,
@@ -199,11 +228,12 @@
         dataAttr: 'data-sb-sym="1"',
         cls: "dui-inp-sym",
         placeholder: "代码",
-        value: symbolFilter,
+        value: symbolFilter.replace(/^=/, ""),
         tip: "按代码或公司中文简称筛选"
       }) +
       U.button({ label: "重置", attr: 'data-sb-reset="1"', tip: "清空筛选条件" }) +
       '<div class="dui-spacer">' +
+        colsBtnHtml +
         U.button({ label: syncing ? "对账中…" : "对账", attr: 'data-sb-sync="1"', tip: "同步当前会话实时成交" }) +
         U.button({ label: flexSyncing ? "同步中…" : "同步", attr: 'data-sb-sync-flex="1"', tip: "拉取 IBKR Flex 日结对账单" }) +
         U.button({ label: "导出", href: csvHref(), tip: "导出当前视图 CSV" }) +
@@ -231,6 +261,7 @@
         items: [
           { id: "pnl", label: "已实现", tip: "按日按标的合并后的 FIFO 已实现盈亏" },
           { id: "positions", label: "未实现", tip: "当前实盘未平仓浮动盈亏" },
+          { id: "symbol", label: "个股", tip: "按个股盈亏排行图与多维汇总表" },
           { id: "fills", label: "成交明细", tip: "按挂单折叠的美东交易明细与对账状态" },
           { id: "best_time", label: "时段", tip: "按美东时段统计胜率与净盈亏" }
         ]
@@ -256,131 +287,276 @@
     var qs = buildSubbookQs();
     if (activeTab === "fills") return "/api/reports/fills.csv?" + qs;
     if (activeTab === "positions") return "/api/reports/positions.csv?" + qs;
+    if (activeTab === "symbol") return "/api/reports/symbols.csv?" + qs;
     return "/api/reports/subbook.csv?" + qs;
   }
 
-  function renderPnlTable(d, U) {
-    var rows = ((d && d.round_trips) || []).map(function (rt) {
-      var cls = "is-click" + (highlightSym && rt.symbol === highlightSym ? " is-marked" : "");
-      return {
-        rowCls: cls,
-        rowAttr: 'data-lg-rt="' + U.esc(rt.round_trip_id) + '"',
-        tip: "点击进入已实现独立详情页（含归属设置与完整成交明细）",
-        cells: [
-          { html: U.esc(rt.trade_date || "--") },
-          { html: '<div class="dui-sym-main">' + U.esc(rt.symbol) + "</div>" + (rt.name_zh ? '<div class="dui-sym-sub">' + U.esc(rt.name_zh) + "</div>" : "") },
-          { html: U.esc(rt.direction_zh || "--") },
-          { html: U.fmtQty(rt.qty) },
-          { html: rt.open_avg_price != null ? Number(rt.open_avg_price).toFixed(2) : "--" },
-          { html: rt.close_avg_price != null ? Number(rt.close_avg_price).toFixed(2) : "--" },
-          { html: U.fmtNum(-Math.abs(rt.comm_usd || 0), true), cls: "dui-muted" },
-          { html: U.fmtNum(rt.net_pnl_usd, true), cls: U.pnlCls(rt.net_pnl_usd) },
-          { html: U.esc(rt.trader_name || rt.trader_id || "--") }
-        ]
-      };
-    });
-    return U.expandableTable({
-      columns: [
-        { label: "日期" }, { label: "股票" }, { label: "方向" },
-        { label: "数量", align: "right" }, { label: "买均价", align: "right" }, { label: "卖均价", align: "right" },
-        { label: "佣金", align: "right" }, { label: "净盈亏", align: "right" }, { label: "归属" }
+  function renderBatchBar(tabKey, d, U) {
+    var selMap = selectedByTab[tabKey] || {};
+    var selKeys = Object.keys(selMap).filter(function (k) { return selMap[k]; });
+    var activePeople = ((d && d.people) || []).filter(function (p) { return p && p.active !== false; });
+    if (!selKeys.length || !activePeople.length) return "";
+    return '<div class="dui-batch-bar">' +
+      "<span>已勾选 " + selKeys.length + " 项，批量改归属为：</span>" +
+      U.select({
+        dataAttr: 'data-sb-batch-sel="1"',
+        value: batchOwnerId,
+        options: activePeople.map(function (p) { return { id: p.id, label: p.name }; })
+      }) +
+      U.button({ label: "应用改归属", primary: true, attr: 'data-sb-batch-apply="1"' }) +
+      U.button({ label: "清空选择", attr: 'data-sb-batch-clear="1"' }) +
+    "</div>";
+  }
+
+  function getSchemaFor(pid) {
+    if (LS() && typeof LS().getSchema === "function") return LS().getSchema(pid);
+    var fallback = {
+      ledger_pnl: [
+        { k: "chk", t: "", w: 34, pin: true, chk: true },
+        { k: "trade_date", t: "日期", w: 96, l: true },
+        { k: "symbol", t: "股票", w: 146, l: true },
+        { k: "direction_zh", t: "方向", w: 58, l: true },
+        { k: "qty", t: "数量", w: 72 },
+        { k: "open_avg_price", t: "买均价", w: 84 },
+        { k: "close_avg_price", t: "卖均价", w: 84 },
+        { k: "comm_usd", t: "佣金", w: 74, absSort: true },
+        { k: "net_pnl_usd", t: "净盈亏", w: 100, absSort: true },
+        { k: "trader_name", t: "归属", w: 112, l: true }
       ],
+      ledger_pos: [
+        { k: "chk", t: "", w: 34, pin: true, chk: true },
+        { k: "symbol", t: "股票", w: 146, l: true },
+        { k: "direction_zh", t: "方向", w: 58, l: true },
+        { k: "qty", t: "数量", w: 72 },
+        { k: "cost_price", t: "成本价", w: 84 },
+        { k: "market_price", t: "现价", w: 84 },
+        { k: "market_value_usd", t: "市值", w: 102, absSort: true },
+        { k: "unrealized_pnl_usd", t: "浮动盈亏", w: 100, absSort: true },
+        { k: "unrealized_pct", t: "浮盈%", w: 82, absSort: true },
+        { k: "trader_name", t: "归属", w: 112, l: true }
+      ],
+      ledger_symbol: [
+        { k: "symbol", t: "股票", w: 146, l: true, pin: true },
+        { k: "closed_count", t: "笔数", w: 68 },
+        { k: "win_rate_pct", t: "胜率", w: 74 },
+        { k: "gross_win_usd", t: "总盈利", w: 96 },
+        { k: "gross_loss_usd", t: "总亏损", w: 96, absSort: true },
+        { k: "borrow_fee_usd", t: "借券费", w: 82, absSort: true },
+        { k: "net_pnl_usd", t: "已实现", w: 98, absSort: true },
+        { k: "unrealized_pnl_usd", t: "未实现", w: 96, absSort: true },
+        { k: "total_pnl_usd", t: "总盈亏", w: 102, absSort: true },
+        { k: "owners_summary", t: "归属分布", w: 184, l: true }
+      ],
+      ledger_fills: [
+        { k: "chk", t: "", w: 34, pin: true, chk: true },
+        { k: "trade_date", t: "美东交易日", w: 98, l: true },
+        { k: "time_hkt", t: "时间(香港)", w: 118, l: true },
+        { k: "symbol", t: "代码", w: 146, l: true },
+        { k: "side_zh", t: "方向", w: 58, l: true },
+        { k: "qty", t: "数量", w: 70 },
+        { k: "avg_price", t: "成交价", w: 82 },
+        { k: "amount_usd", t: "成交额", w: 102, absSort: true },
+        { k: "comm_usd", t: "佣金", w: 70, absSort: true },
+        { k: "reconcile_zh", t: "对账", w: 76, l: true },
+        { k: "position_status_zh", t: "状态", w: 106, l: true },
+        { k: "trader_name", t: "归属", w: 112, l: true }
+      ]
+    };
+    return { columns: fallback[pid] || [] };
+  }
+
+  function renderPnlTable(d, U) {
+    var rows = (d && d.round_trips) || [];
+    var selMap = selectedByTab.pnl || {};
+    var allChk = rows.length > 0 && rows.every(function (rt) { return !!selMap[rt.round_trip_id]; });
+    var schema = getSchemaFor("ledger_pnl");
+    var tbl = U.renderDeskTableBlock({
+      pageId: "ledger_pnl",
+      theadId: "lg-pnl-thead",
+      schema: schema,
       rows: rows,
-      emptyText: "当前筛选条件下暂无已实现平仓记录"
+      sort: sortByTab.pnl,
+      tieKey: function (r) { return r.round_trip_id || ""; },
+      chkAllHtml: '<input type="checkbox" class="dui-chk" data-sb-chk-all="pnl"' + (allChk ? " checked" : "") + ' title="全选">',
+      emptyText: "当前筛选条件下暂无已实现平仓记录",
+      rowAttr: function (rt) {
+        var cls = "is-click" + (highlightSym && rt.symbol === highlightSym ? " is-marked" : "");
+        return 'class="' + cls + '" data-lg-rt="' + U.esc(rt.round_trip_id) + '" data-tip="点击进入已实现详情页；右侧下拉可直接修改归属"';
+      },
+      renderCell: function (rt, col) {
+        if (col.k === "chk") {
+          return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="pnl" data-sb-chk-id="' + U.esc(rt.round_trip_id) + '"' + (selMap[rt.round_trip_id] ? " checked" : "") + ">" };
+        }
+        if (col.k === "trade_date") return { html: U.esc(rt.trade_date || "--") };
+        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(rt.symbol) + "</div>" + (rt.name_zh ? '<div class="dui-sym-sub">' + U.esc(rt.name_zh) + "</div>" : "") };
+        if (col.k === "direction_zh") return { html: U.esc(rt.direction_zh || "--") };
+        if (col.k === "qty") return { html: U.fmtQty(rt.qty) };
+        if (col.k === "open_avg_price") return { html: rt.open_avg_price != null ? Number(rt.open_avg_price).toFixed(2) : "--" };
+        if (col.k === "close_avg_price") return { html: rt.close_avg_price != null ? Number(rt.close_avg_price).toFixed(2) : "--" };
+        if (col.k === "comm_usd") return { html: U.fmtNum(-Math.abs(rt.comm_usd || 0), true), cls: "dui-muted" };
+        if (col.k === "net_pnl_usd") return { html: U.fmtNum(rt.net_pnl_usd, true), cls: U.pnlCls(rt.net_pnl_usd) };
+        if (col.k === "trader_name") {
+          var canEdit = (rt.switch_targets && rt.switch_targets.length) || (rt.close_exec_ids && rt.close_exec_ids.length);
+          return canEdit ? {
+            html: U.ownerInlineSelect({
+              people: d.people || [],
+              value: rt.trader_id || "",
+              fallbackName: rt.trader_name || rt.trader_id || "--",
+              dataAttr: 'data-lg-owner-rt="' + U.esc(rt.round_trip_id) + '"',
+              tip: "行内切换此笔已实现归属并同步明细账"
+            })
+          } : { html: U.esc(rt.trader_name || rt.trader_id || "--") };
+        }
+        return { html: "" };
+      }
     });
+    return renderBatchBar("pnl", d, U) + tbl;
   }
 
   function renderPositionsTable(d, U) {
-    var rows = ((d && d.open_lots) || []).map(function (lot) {
-      var cls = "is-click" + (highlightSym && lot.symbol === highlightSym ? " is-marked" : "");
-      return {
-        rowCls: cls,
-        rowAttr: 'data-lg-lot="' + U.esc(lot.lot_key) + '"',
-        tip: "点击进入未实现持仓独立详情页",
-        cells: [
-          { html: '<div class="dui-sym-main">' + U.esc(lot.symbol) + "</div>" + (lot.name_zh ? '<div class="dui-sym-sub">' + U.esc(lot.name_zh) + "</div>" : "") },
-          { html: U.esc(lot.direction_zh || "多") },
-          { html: U.fmtQty(lot.qty) },
-          { html: lot.cost_price != null ? Number(lot.cost_price).toFixed(2) : "--" },
-          { html: lot.market_price != null ? Number(lot.market_price).toFixed(2) : "--" },
-          { html: U.fmtNum(lot.market_value_usd, false) },
-          { html: U.fmtNum(lot.unrealized_pnl_usd, true), cls: U.pnlCls(lot.unrealized_pnl_usd) },
-          { html: lot.unrealized_pct != null ? Number(lot.unrealized_pct).toFixed(2) + "%" : "--", cls: U.pnlCls(lot.unrealized_pct) },
-          { html: U.esc(lot.trader_name || lot.trader_id || "--") }
-        ]
-      };
-    });
-    return U.expandableTable({
-      columns: [
-        { label: "股票" }, { label: "方向" }, { label: "数量", align: "right" },
-        { label: "成本价", align: "right" }, { label: "现价", align: "right" }, { label: "市值", align: "right" },
-        { label: "浮动盈亏", align: "right" }, { label: "浮盈%", align: "right" }, { label: "归属" }
-      ],
+    var rows = (d && d.open_lots) || [];
+    var selMap = selectedByTab.positions || {};
+    var allChk = rows.length > 0 && rows.every(function (lot) { return !!selMap[lot.lot_key]; });
+    var schema = getSchemaFor("ledger_pos");
+    var tbl = U.renderDeskTableBlock({
+      pageId: "ledger_pos",
+      theadId: "lg-pos-thead",
+      schema: schema,
       rows: rows,
-      emptyText: "当前无未实现持仓"
+      sort: sortByTab.positions,
+      tieKey: function (r) { return r.lot_key || ""; },
+      chkAllHtml: '<input type="checkbox" class="dui-chk" data-sb-chk-all="positions"' + (allChk ? " checked" : "") + ' title="全选">',
+      emptyText: "当前无未实现持仓",
+      rowAttr: function (lot) {
+        var cls = "is-click" + (highlightSym && lot.symbol === highlightSym ? " is-marked" : "");
+        return 'class="' + cls + '" data-lg-lot="' + U.esc(lot.lot_key) + '" data-tip="点击进入未实现持仓详情页；右侧下拉可直接修改归属"';
+      },
+      renderCell: function (lot, col) {
+        if (col.k === "chk") {
+          return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="positions" data-sb-chk-id="' + U.esc(lot.lot_key) + '"' + (selMap[lot.lot_key] ? " checked" : "") + ">" };
+        }
+        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(lot.symbol) + "</div>" + (lot.name_zh ? '<div class="dui-sym-sub">' + U.esc(lot.name_zh) + "</div>" : "") };
+        if (col.k === "direction_zh") return { html: U.esc(lot.direction_zh || "多") };
+        if (col.k === "qty") return { html: U.fmtQty(lot.qty) };
+        if (col.k === "cost_price") return { html: lot.cost_price != null ? Number(lot.cost_price).toFixed(2) : "--" };
+        if (col.k === "market_price") return { html: lot.market_price != null ? Number(lot.market_price).toFixed(2) : "--" };
+        if (col.k === "market_value_usd") return { html: U.fmtNum(lot.market_value_usd, false) };
+        if (col.k === "unrealized_pnl_usd") return { html: U.fmtNum(lot.unrealized_pnl_usd, true), cls: U.pnlCls(lot.unrealized_pnl_usd) };
+        if (col.k === "unrealized_pct") return { html: lot.unrealized_pct != null ? Number(lot.unrealized_pct).toFixed(2) + "%" : "--", cls: U.pnlCls(lot.unrealized_pct) };
+        if (col.k === "trader_name") {
+          return {
+            html: U.ownerInlineSelect({
+              people: d.people || [],
+              value: lot.trader_id || "",
+              fallbackName: lot.trader_name || lot.trader_id || "--",
+              dataAttr: 'data-lg-owner-lot="' + U.esc(lot.lot_key) + '"',
+              tip: "行内切换此持仓归属并同步明细账"
+            })
+          };
+        }
+        return { html: "" };
+      }
     });
+    return renderBatchBar("positions", d, U) + tbl;
+  }
+
+  function renderSymbolTab(d, U) {
+    var rows = (d && d.by_symbol) || [];
+    var schema = getSchemaFor("ledger_symbol");
+    var chartHtml = U.symbolPnlChart({ rows: rows, mode: symChartMode, modeAttr: "data-lg-sym-mode" });
+    var tbl = U.renderDeskTableBlock({
+      pageId: "ledger_symbol",
+      theadId: "lg-sym-thead",
+      schema: schema,
+      rows: rows,
+      sort: sortByTab.symbol,
+      tieKey: function (r) { return r.symbol || ""; },
+      emptyText: "当前筛选条件下暂无个股盈亏数据",
+      rowAttr: function (s) {
+        return 'class="is-click" data-lg-sym-drill="' + U.esc(s.symbol || "") + '" data-tip="点击筛选该股已实现明细"';
+      },
+      renderCell: function (s, col) {
+        var tot = s.total_pnl_usd != null ? s.total_pnl_usd : (Number(s.net_pnl_usd || 0) + Number(s.unrealized_pnl_usd || 0));
+        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(s.symbol) + "</div>" + (s.name_zh ? '<div class="dui-sym-sub">' + U.esc(s.name_zh) + "</div>" : "") };
+        if (col.k === "closed_count") return { html: String(s.closed_count != null ? s.closed_count : (s.trade_count || 0)) };
+        if (col.k === "win_rate_pct") return { html: s.win_rate_pct == null ? "--" : (Number(s.win_rate_pct).toFixed(1) + "%") };
+        if (col.k === "gross_win_usd") return { html: Number(s.gross_win_usd || 0) > 0 ? U.fmtNum(s.gross_win_usd, true) : "--", cls: Number(s.gross_win_usd || 0) > 0 ? "dui-up" : "dui-muted" };
+        if (col.k === "gross_loss_usd") return { html: Number(s.gross_loss_usd || 0) < 0 ? U.fmtNum(s.gross_loss_usd, true) : "--", cls: Number(s.gross_loss_usd || 0) < 0 ? "dui-down" : "dui-muted" };
+        if (col.k === "borrow_fee_usd") return { html: Math.abs(Number(s.borrow_fee_usd || 0)) > 0.004 ? U.fmtNum(s.borrow_fee_usd, true) : "--", cls: Math.abs(Number(s.borrow_fee_usd || 0)) > 0.004 ? "dui-down" : "dui-muted" };
+        if (col.k === "net_pnl_usd") return { html: U.fmtNum(s.net_pnl_usd || 0, true), cls: U.pnlCls(s.net_pnl_usd || 0) };
+        if (col.k === "unrealized_pnl_usd") return { html: Math.abs(Number(s.unrealized_pnl_usd || 0)) > 0.004 ? U.fmtNum(s.unrealized_pnl_usd, true) : "--", cls: Math.abs(Number(s.unrealized_pnl_usd || 0)) > 0.004 ? U.pnlCls(s.unrealized_pnl_usd) : "dui-muted" };
+        if (col.k === "total_pnl_usd") return { html: U.fmtNum(tot, true), cls: U.pnlCls(tot) };
+        if (col.k === "owners_summary") return { html: '<span class="dui-muted">' + U.esc(s.owners_summary || "--") + "</span>" };
+        return { html: "" };
+      }
+    });
+    return chartHtml + tbl;
   }
 
   function renderFillsTable(d, U) {
     var fills = visibleFills();
-    var selKeys = Object.keys(selectedOrderKeys).filter(function (k) { return selectedOrderKeys[k]; });
-    var activePeople = ((d && d.people) || []).filter(function (p) { return p && p.active !== false; });
-    var batchHtml = "";
-    if (selKeys.length > 0 && activePeople.length) {
-      batchHtml =
-        '<div class="dui-batch-bar">' +
-          "<span>已勾选 " + selKeys.length + " 笔挂单，批量改归属为：</span>" +
-          U.select({
-            dataAttr: 'data-sb-batch-sel="1"',
-            value: batchOwnerId,
-            options: activePeople.map(function (p) { return { id: p.id, label: p.name }; })
-          }) +
-          U.button({ label: "应用改归属", primary: true, attr: 'data-sb-batch-apply="1"' }) +
-          U.button({ label: "清空选择", attr: 'data-sb-batch-clear="1"' }) +
-        "</div>";
-    }
-
-    var allChecked = fills.length > 0 && fills.every(function (f) { return !!selectedOrderKeys[f.order_key]; });
-    var rows = fills.map(function (f) {
-      var chk = '<input type="checkbox" class="dui-chk" data-sb-chk="' + U.esc(f.order_key) + '"' + (selectedOrderKeys[f.order_key] ? " checked" : "") + ">";
-      return {
-        rowCls: "is-click",
-        rowAttr: 'data-lg-fill="' + U.esc(f.order_key) + '"',
-        tip: "点击弹窗查看挂单拆单执行明细（1..N 笔）",
-        cells: [
-          { html: chk },
-          { html: U.esc(f.trade_date || "--") },
-          { html: U.esc(f.time_hkt || "--") },
-          { html: '<div class="dui-sym-main">' + U.esc(f.symbol) + "</div>" + (f.name_zh ? '<div class="dui-sym-sub">' + U.esc(f.name_zh) + "</div>" : "") },
-          { html: '<span class="' + (f.side === "BOT" ? "dui-buy" : "dui-sell") + '">' + U.esc(f.side_zh || f.side) + "</span>" },
-          { html: U.fmtQty(f.qty) },
-          { html: f.avg_price != null ? Number(f.avg_price).toFixed(2) : "--" },
-          { html: U.fmtNum(f.amount_usd, false) },
-          { html: U.fmtNum(-Math.abs(f.comm_usd || 0), true), cls: "dui-muted" },
-          { html: renderReconcileText(f, U) },
-          { html: renderStatusAction(f, U) },
-          { html: U.esc(f.trader_name || f.trader_id || "--") }
-        ]
-      };
+    var selMap = selectedByTab.fills || {};
+    var allChecked = fills.length > 0 && fills.every(function (f) { return !!selMap[f.order_key]; });
+    var schema = getSchemaFor("ledger_fills");
+    var tbl = U.renderDeskTableBlock({
+      pageId: "ledger_fills",
+      theadId: "lg-fills-thead",
+      schema: schema,
+      rows: fills,
+      sort: sortByTab.fills,
+      tieKey: function (r) { return r.order_key || ""; },
+      chkAllHtml: '<input type="checkbox" class="dui-chk" data-sb-chk-all="fills"' + (allChecked ? " checked" : "") + ' title="全选">',
+      emptyText: "当前筛选条件下暂无成交记录",
+      rowAttr: function (f) {
+        return 'class="is-click" data-lg-fill="' + U.esc(f.order_key) + '" data-tip="点击弹窗查看挂单拆单明细；右侧下拉可直接修改归属"';
+      },
+      renderCell: function (f, col) {
+        if (col.k === "chk") {
+          return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="fills" data-sb-chk-id="' + U.esc(f.order_key) + '"' + (selMap[f.order_key] ? " checked" : "") + ">" };
+        }
+        if (col.k === "trade_date") return { html: U.esc(f.trade_date || "--") };
+        if (col.k === "time_hkt") return { html: U.esc(f.time_hkt || "--") };
+        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(f.symbol) + "</div>" + (f.name_zh ? '<div class="dui-sym-sub">' + U.esc(f.name_zh) + "</div>" : "") };
+        if (col.k === "side_zh") return { html: '<span class="' + (f.side === "BOT" ? "dui-buy" : "dui-sell") + '">' + U.esc(f.side_zh || f.side) + "</span>" };
+        if (col.k === "qty") return { html: U.fmtQty(f.qty) };
+        if (col.k === "avg_price") return { html: f.avg_price != null ? Number(f.avg_price).toFixed(2) : "--" };
+        if (col.k === "amount_usd") return { html: U.fmtNum(f.amount_usd, false) };
+        if (col.k === "comm_usd") return { html: U.fmtNum(-Math.abs(f.comm_usd || 0), true), cls: "dui-muted" };
+        if (col.k === "reconcile_zh") return { html: renderReconcileText(f, U) };
+        if (col.k === "position_status_zh") return { html: renderStatusAction(f, U) };
+        if (col.k === "trader_name") {
+          var eids = f.exec_ids || [];
+          return eids.length ? {
+            html: U.ownerInlineSelect({
+              people: d.people || [],
+              value: f.trader_id || "",
+              fallbackName: f.trader_name || f.trader_id || "--",
+              dataAttr: 'data-lg-owner-fill="' + U.esc(f.order_key) + '"',
+              tip: "行内修改本笔成交归属并同步报告与记账"
+            })
+          } : { html: U.esc(f.trader_name || f.trader_id || "--") };
+        }
+        return { html: "" };
+      }
     });
+    return renderBatchBar("fills", d, U) + tbl;
+  }
 
-    var chkHead = '<input type="checkbox" class="dui-chk" data-sb-chk-all="1"' + (allChecked ? " checked" : "") + ' title="全选">';
-    var headCols = [chkHead, "美东交易日", "时间(香港)", "代码", "方向", "数量", "成交价", "成交额", "佣金", "对账", "状态", "归属"];
-    var tblBody = rows.length ? rows.map(function (r) {
-      return '<tr class="' + U.esc(r.rowCls) + '" ' + r.rowAttr + ' data-tip="' + U.esc(r.tip) + '">' +
-        r.cells.map(function (c, idx) {
-          var cls = (idx >= 5 && idx <= 8 ? "num " : "") + (c.cls || "");
-          return "<td" + (cls.trim() ? ' class="' + U.esc(cls.trim()) + '"' : "") + ">" + c.html + "</td>";
-        }).join("") +
-      "</tr>";
-    }).join("") : '<tr><td colspan="12" class="dui-empty">当前筛选条件下暂无成交记录</td></tr>';
-
-    return batchHtml + '<div class="dui-tablewrap"><table class="dui-tbl"><thead id="lg-fills-thead"><tr>' +
-      headCols.map(function (lbl, idx) {
-        var rz = idx > 0 ? '<span class="rz" data-rz="' + idx + '"></span>' : "";
-        return "<th" + (idx >= 5 && idx <= 8 ? ' class="num"' : "") + ">" + (idx === 0 ? lbl : U.esc(lbl)) + rz + "</th>";
-      }).join("") +
-    "</tr></thead><tbody>" + tblBody + "</tbody></table></div>";
+  function bindCurrentTable() {
+    var pid = TAB_TO_PID[activeTab];
+    var theadMap = { pnl: "lg-pnl-thead", positions: "lg-pos-thead", symbol: "lg-sym-thead", fills: "lg-fills-thead" };
+    if (!pid || !theadMap[activeTab]) return;
+    if (LS()) {
+      LS().bindTable(theadMap[activeTab], pid, sortByTab[activeTab], function (nextSort) {
+        sortByTab[activeTab] = nextSort;
+        paint();
+      }, paint);
+      return;
+    }
+    var thead = typeof document !== "undefined" && document.getElementById(theadMap[activeTab]);
+    if (thead && root.DeskTable && root.DeskTable.bindHeaderInteractions) {
+      root.DeskTable.bindHeaderInteractions(thead, { pageId: pid, schema: getSchemaFor(pid) });
+    }
   }
 
   function paint() {
@@ -399,7 +575,7 @@
       }
       if (item) {
         if (!loading) detailView.fallbackId = "";
-        var modalHtml = modalFill ? root.LedgerDetail.renderFillsModal(modalFill, U) : "";
+        var modalHtml = modalFill ? root.LedgerDetail.renderFillsModal(modalFill, U, subData.people || []) : "";
         host.innerHTML = root.LedgerDetail.renderDetailView({
           kind: detailView.kind,
           item: item,
@@ -427,61 +603,91 @@
       });
     } else if (activeTab === "positions") {
       bodyHtml = renderPositionsTable(d, U);
+    } else if (activeTab === "symbol") {
+      bodyHtml = renderSymbolTab(d, U);
     } else if (activeTab === "fills") {
       bodyHtml = renderFillsTable(d, U);
     } else {
       bodyHtml = renderPnlTable(d, U);
     }
 
-    var modalHtml2 = (modalFill && root.LedgerDetail) ? root.LedgerDetail.renderFillsModal(modalFill, U) : "";
+    var modalHtml2 = (modalFill && root.LedgerDetail) ? root.LedgerDetail.renderFillsModal(modalFill, U, d.people || []) : "";
     host.innerHTML = topHtml + bodyHtml + modalHtml2;
-    var fillsThead = typeof document !== "undefined" && document.getElementById("lg-fills-thead");
-    if (fillsThead && root.DeskTable && root.DeskTable.bindHeaderInteractions) {
-      root.DeskTable.bindHeaderInteractions(fillsThead, { pageId: "ledger_fills" });
-    }
+    bindCurrentTable();
     if (activeTab === "best_time" && root.LedgerTimeView && root.LedgerTimeView.afterMount) {
       root.LedgerTimeView.afterMount(host, paint);
     }
   }
 
-  function applyDetailOwnerChange(nextOwner) {
-    if (!detailView || !subData) return;
-    var list = detailView.kind === "realized" ? (subData.round_trips || []) : (subData.open_lots || []);
-    var keyProp = detailView.kind === "realized" ? "round_trip_id" : "lot_key";
-    var item = list.find(function (x) { return x[keyProp] === detailView.id; });
-    if (!item || !nextOwner) return;
-
-    var req;
-    if (item.switch_targets && item.switch_targets.length) {
-      req = apiJson("/api/bookkeeping/entries/batch-owner", {
-        method: "POST",
-        json: { targets: item.switch_targets, owner_id: nextOwner }
-      });
-    } else if (detailView.kind === "unrealized" && item.symbol) {
-      req = apiJson("/api/reports/traders/assign", {
-        method: "POST",
-        json: { exec_ids: [], position_symbol: item.symbol, trader_id: nextOwner }
-      });
-    } else {
-      return;
-    }
-    req.then(function (r) {
+  function submitOwnerTargets(targets, ownerId, onDone) {
+    if (!targets.length || !ownerId) return;
+    apiJson("/api/bookkeeping/entries/batch-owner", {
+      method: "POST",
+      json: { targets: targets, owner_id: ownerId }
+    }).then(function (r) {
       if (r && r.ok) {
-        detailView.fallbackId = detailView.id;
-        if (detailView.kind === "realized" && item.round_trip_id) {
-          var parts = item.round_trip_id.split("|");
-          parts[parts.length - 1] = nextOwner;
-          detailView.id = parts.join("|");
-        } else if (detailView.kind === "unrealized" && item.lot_key) {
-          var p2 = item.lot_key.split("|");
-          p2[p2.length - 1] = nextOwner;
-          detailView.id = p2.join("|");
-        }
-        toast("归属已更新");
+        toast("归属已更新并同步");
+        if (typeof onDone === "function") onDone(r);
         loadSubbook();
+        notifyOtherViews();
       } else {
         toast((r && r.error) || "改属失败", "error");
         paint();
+      }
+    });
+  }
+
+  function applyBatchOwner() {
+    var reqTab = activeTab;
+    var selMap = selectedByTab[reqTab] || {};
+    var submittedKeys = [];
+    var targets = [];
+    if (reqTab === "pnl") {
+      ((subData && subData.round_trips) || []).forEach(function (rt) {
+        if (!selMap[rt.round_trip_id]) return;
+        submittedKeys.push(rt.round_trip_id);
+        (rt.switch_targets || []).forEach(function (tg) { targets.push(tg); });
+      });
+    } else if (reqTab === "positions") {
+      ((subData && subData.open_lots) || []).forEach(function (lot) {
+        if (!selMap[lot.lot_key]) return;
+        submittedKeys.push(lot.lot_key);
+        if (lot.switch_targets && lot.switch_targets.length) lot.switch_targets.forEach(function (tg) { targets.push(tg); });
+        else if (lot.contract_key || lot.symbol) targets.push({ kind: "pos", id: lot.contract_key || lot.symbol });
+      });
+    } else if (reqTab === "fills") {
+      visibleFills().forEach(function (f) {
+        if (!selMap[f.order_key]) return;
+        submittedKeys.push(f.order_key);
+        (f.exec_ids || []).forEach(function (eid) { targets.push({ kind: "exec", id: eid }); });
+      });
+    }
+    submitOwnerTargets(targets, batchOwnerId, function () {
+      var map = selectedByTab[reqTab];
+      if (map) {
+        submittedKeys.forEach(function (k) { delete map[k]; });
+      }
+    });
+  }
+
+  function applyDetailOwnerChange(nextOwner) {
+    if (!detailView || !subData) return;
+    var snapDetail = { kind: detailView.kind, id: detailView.id };
+    var list = snapDetail.kind === "realized" ? (subData.round_trips || []) : (subData.open_lots || []);
+    var keyProp = snapDetail.kind === "realized" ? "round_trip_id" : "lot_key";
+    var item = list.find(function (x) { return x[keyProp] === snapDetail.id; });
+    if (!item || !nextOwner) return;
+    var targets = (item.switch_targets && item.switch_targets.length)
+      ? item.switch_targets
+      : (snapDetail.kind === "unrealized" && (item.contract_key || item.symbol) ? [{ kind: "pos", id: item.contract_key || item.symbol }] : []);
+    submitOwnerTargets(targets, nextOwner, function () {
+      if (detailView && detailView.kind === snapDetail.kind && detailView.id === snapDetail.id) {
+        detailView.fallbackId = snapDetail.id;
+        var parts = String(snapDetail.id || "").split("|");
+        if (parts.length > 1) {
+          parts[parts.length - 1] = nextOwner;
+          detailView.id = parts.join("|");
+        }
       }
     });
   }
@@ -492,37 +698,36 @@
     host.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!t || !t.closest) return;
-      if (t.hasAttribute && t.hasAttribute("data-dui-mask")) {
-        modalFill = null;
-        paint();
-        return;
-      }
-      if (t.closest("[data-dui-close]")) {
-        modalFill = null;
-        paint();
-        return;
-      }
+      if (t.closest("[data-dui-stop]")) return;
+      if (t.hasAttribute && t.hasAttribute("data-dui-mask")) { modalFill = null; paint(); return; }
+      if (t.closest("[data-dui-close]")) { modalFill = null; paint(); return; }
       if (t.closest("[data-sb-retry]")) { loadSubbook(); return; }
       if (t.closest("[data-ld-back]")) { detailView = null; modalFill = null; paint(); return; }
 
-      var jpRt = t.closest("[data-ld-jump-rt]");
-      if (jpRt) {
-        modalFill = null;
-        detailView = null;
-        highlightSym = jpRt.getAttribute("data-ld-jump-rt") || "";
+      var colsBtn = t.closest("[data-lg-cols-btn]");
+      if (colsBtn && LS()) {
+        var pid = TAB_TO_PID[activeTab];
+        if (pid) LS().openColsModal(pid, colsBtn, paint);
+        return;
+      }
+
+      var symModeBtn = t.closest("[data-lg-sym-mode]");
+      if (symModeBtn) { symChartMode = symModeBtn.getAttribute("data-lg-sym-mode") || "total"; paint(); return; }
+
+      var symDrill = t.closest("[data-lg-sym-drill]");
+      if (symDrill) {
+        var exactSym = (symDrill.getAttribute("data-lg-sym-drill") || "").trim().toUpperCase();
+        symbolFilter = exactSym ? ("=" + exactSym) : "";
         activeTab = "pnl";
-        paint();
-        return;
-      }
-      var jpPos = t.closest("[data-ld-jump-pos]");
-      if (jpPos) {
-        modalFill = null;
         detailView = null;
-        highlightSym = jpPos.getAttribute("data-ld-jump-pos") || "";
-        activeTab = "positions";
-        paint();
+        loadSubbook();
         return;
       }
+
+      var jpRt = t.closest("[data-ld-jump-rt]");
+      if (jpRt) { modalFill = null; detailView = null; highlightSym = jpRt.getAttribute("data-ld-jump-rt") || ""; activeTab = "pnl"; paint(); return; }
+      var jpPos = t.closest("[data-ld-jump-pos]");
+      if (jpPos) { modalFill = null; detailView = null; highlightSym = jpPos.getAttribute("data-ld-jump-pos") || ""; activeTab = "positions"; paint(); return; }
 
       var jumpSt = t.closest("[data-lg-jump-status]");
       if (jumpSt) {
@@ -569,73 +774,33 @@
       }
 
       if (t.closest("[data-sb-reset]")) {
-        datePreset = "month";
-        startDate = "";
-        endDate = "";
-        sessionFilter = "all";
-        timeFrom = "";
-        timeTo = "";
-        symbolFilter = "";
-        traderFilter = "all";
-        highlightSym = "";
-        selectedOrderKeys = {};
+        datePreset = "month"; startDate = ""; endDate = ""; sessionFilter = "all";
+        timeFrom = ""; timeTo = ""; symbolFilter = ""; traderFilter = "all"; highlightSym = "";
+        selectedByTab = { pnl: {}, positions: {}, fills: {} };
         loadSubbook();
         return;
       }
 
       if (t.closest("[data-sb-sync]")) {
         if (syncing) return;
-        syncing = true;
-        paint();
+        syncing = true; paint();
         apiJson("/api/ledger/sync-fills", { method: "POST" }).finally(function () {
-          syncing = false;
-          toast("已同步当前会话成交");
-          loadSubbook();
+          syncing = false; toast("已同步当前会话成交"); loadSubbook(); notifyOtherViews();
         });
         return;
       }
 
       if (t.closest("[data-sb-sync-flex]")) {
         if (flexSyncing) return;
-        flexSyncing = true;
-        paint();
+        flexSyncing = true; paint();
         apiJson("/api/ledger/sync-flex", { method: "POST" }).then(function (r) {
           toast((r && r.ok) ? "Flex 对账单已同步" : ((r && r.error) || "Flex 同步失败"), (r && r.ok) ? "info" : "error");
-        }).finally(function () {
-          flexSyncing = false;
-          loadSubbook();
-        });
+        }).finally(function () { flexSyncing = false; loadSubbook(); notifyOtherViews(); });
         return;
       }
 
-      if (t.closest("[data-sb-batch-clear]")) {
-        selectedOrderKeys = {};
-        paint();
-        return;
-      }
-
-      if (t.closest("[data-sb-batch-apply]")) {
-        var targets = [];
-        visibleFills().forEach(function (f) {
-          if (selectedOrderKeys[f.order_key]) {
-            (f.exec_ids || []).forEach(function (eid) { targets.push({ kind: "exec", id: eid }); });
-          }
-        });
-        if (!targets.length || !batchOwnerId) return;
-        apiJson("/api/bookkeeping/entries/batch-owner", {
-          method: "POST",
-          json: { targets: targets, owner_id: batchOwnerId }
-        }).then(function (r) {
-          if (r && r.ok) {
-            selectedOrderKeys = {};
-            toast("已批量更新 " + r.updated_count + " 笔归属");
-            loadSubbook();
-          } else {
-            toast((r && r.error) || "批量改属失败", "error");
-          }
-        });
-        return;
-      }
+      if (t.closest("[data-sb-batch-clear]")) { selectedByTab[activeTab] = {}; paint(); return; }
+      if (t.closest("[data-sb-batch-apply]")) { applyBatchOwner(); return; }
 
       var loRow = t.closest("[data-ld-open-order]");
       if (loRow && detailView && subData) {
@@ -649,20 +814,10 @@
       }
 
       var rtRow = t.closest("[data-lg-rt]");
-      if (rtRow) {
-        detailView = { kind: "realized", id: rtRow.getAttribute("data-lg-rt") || "" };
-        paint();
-        return;
-      }
-
+      if (rtRow) { detailView = { kind: "realized", id: rtRow.getAttribute("data-lg-rt") || "" }; paint(); return; }
       var lotRow = t.closest("[data-lg-lot]");
-      if (lotRow) {
-        detailView = { kind: "unrealized", id: lotRow.getAttribute("data-lg-lot") || "" };
-        paint();
-        return;
-      }
+      if (lotRow) { detailView = { kind: "unrealized", id: lotRow.getAttribute("data-lg-lot") || "" }; paint(); return; }
 
-      if (t.type === "checkbox" || t.closest("input[type=checkbox]")) return;
       var fillRow = t.closest("[data-lg-fill]");
       if (fillRow) {
         var fk = fillRow.getAttribute("data-lg-fill");
@@ -675,42 +830,79 @@
       var t = ev.target;
       if (!t || !t.getAttribute) return;
       if (t.hasAttribute("data-sb-chk-all")) {
+        var tab = t.getAttribute("data-sb-chk-all");
+        if (tab === "1") tab = "fills";
         var on = !!t.checked;
-        visibleFills().forEach(function (f) {
-          if (on) selectedOrderKeys[f.order_key] = true;
-          else delete selectedOrderKeys[f.order_key];
-        });
+        var map = selectedByTab[tab] || (selectedByTab[tab] = {});
+        if (tab === "pnl") {
+          ((subData && subData.round_trips) || []).forEach(function (r) { if (on) map[r.round_trip_id] = true; else delete map[r.round_trip_id]; });
+        } else if (tab === "positions") {
+          ((subData && subData.open_lots) || []).forEach(function (l) { if (on) map[l.lot_key] = true; else delete map[l.lot_key]; });
+        } else {
+          visibleFills().forEach(function (f) { if (on) map[f.order_key] = true; else delete map[f.order_key]; });
+        }
         paint();
         return;
       }
-      if (t.hasAttribute("data-sb-chk")) {
-        var k = t.getAttribute("data-sb-chk");
-        if (t.checked) selectedOrderKeys[k] = true;
-        else delete selectedOrderKeys[k];
+      if (t.hasAttribute("data-sb-chk-id") || t.hasAttribute("data-sb-chk")) {
+        var chkTab = t.getAttribute("data-sb-chk-tab") || "fills";
+        var cid = t.getAttribute("data-sb-chk-id") || t.getAttribute("data-sb-chk");
+        var m = selectedByTab[chkTab] || (selectedByTab[chkTab] = {});
+        if (t.checked) m[cid] = true; else delete m[cid];
         paint();
         return;
       }
       if (t.hasAttribute("data-sb-owner")) {
         traderFilter = t.value || "all";
-        selectedOrderKeys = {};
+        selectedByTab = { pnl: {}, positions: {}, fills: {} };
         loadSubbook();
         return;
       }
-      if (t.hasAttribute("data-sb-batch-sel")) {
-        batchOwnerId = t.value || "";
-        return;
-      }
-      if (t.hasAttribute("data-sb-session")) {
-        sessionFilter = t.value || "all";
-        paint();
-        return;
-      }
+      if (t.hasAttribute("data-sb-batch-sel")) { batchOwnerId = t.value || ""; return; }
+      if (t.hasAttribute("data-sb-session")) { sessionFilter = t.value || "all"; paint(); return; }
       if (t.id === "lg-start") { datePreset = "custom"; startDate = t.value || ""; loadSubbook(); return; }
       if (t.id === "lg-end") { datePreset = "custom"; endDate = t.value || ""; loadSubbook(); return; }
       if (t.id === "lg-tfrom") { timeFrom = t.value || ""; paint(); return; }
       if (t.id === "lg-tto") { timeTo = t.value || ""; paint(); return; }
-      if (t.hasAttribute("data-ld-owner")) {
-        applyDetailOwnerChange(t.value || "");
+      if (t.hasAttribute("data-ld-owner")) { applyDetailOwnerChange(t.value || ""); return; }
+      if (t.hasAttribute("data-lg-owner-rt")) {
+        var rtid = t.getAttribute("data-lg-owner-rt");
+        var rt = ((subData && subData.round_trips) || []).find(function (x) { return x.round_trip_id === rtid; });
+        var rtTargets = rt ? ((rt.switch_targets && rt.switch_targets.length) ? rt.switch_targets : (rt.close_exec_ids || []).map(function (eid) { return { kind: "exec", id: eid }; })) : [];
+        submitOwnerTargets(rtTargets, t.value || "");
+        return;
+      }
+      if (t.hasAttribute("data-lg-owner-lot")) {
+        var lid = t.getAttribute("data-lg-owner-lot");
+        var lot = ((subData && subData.open_lots) || []).find(function (x) { return x.lot_key === lid; });
+        var lotTargets = lot ? ((lot.switch_targets && lot.switch_targets.length) ? lot.switch_targets : ((lot.contract_key || lot.symbol) ? [{ kind: "pos", id: lot.contract_key || lot.symbol }] : [])) : [];
+        submitOwnerTargets(lotTargets, t.value || "");
+        return;
+      }
+      if (t.hasAttribute("data-lg-owner-fill")) {
+        var ok = t.getAttribute("data-lg-owner-fill");
+        var fl = visibleFills().find(function (x) { return x.order_key === ok; });
+        var fTargets = fl ? (fl.exec_ids || []).map(function (eid) { return { kind: "exec", id: eid }; }) : [];
+        submitOwnerTargets(fTargets, t.value || "");
+        return;
+      }
+      if (t.hasAttribute("data-ld-linked-owner")) {
+        var legKind = t.getAttribute("data-ld-leg-kind") || "exec";
+        var eids = String(t.getAttribute("data-ld-linked-owner") || "").split(",").filter(Boolean);
+        submitOwnerTargets(eids.map(function (eid) { return { kind: legKind, id: eid }; }), t.value || "");
+        return;
+      }
+      if (t.hasAttribute("data-ld-exec-owner")) {
+        var eid1 = t.getAttribute("data-ld-exec-owner") || "";
+        var ekind = t.getAttribute("data-ld-exec-kind") || "exec";
+        if (eid1) {
+          submitOwnerTargets([{ kind: ekind, id: eid1 }], t.value || "", function () {
+            if (modalFill && modalFill.fills_detail) {
+              if (ekind === "close_leg") modalFill.leg_trader_id = t.value || "";
+              modalFill.fills_detail.forEach(function (fd) { if (fd.exec_id === eid1 && ekind === "exec") fd.trader_id = t.value || ""; });
+            }
+          });
+        }
       }
     });
 
@@ -728,6 +920,7 @@
   function applyHashTab() {
     var h = (root.location && root.location.hash) || "";
     if (h.indexOf("tab=fills") >= 0) activeTab = "fills";
+    else if (h.indexOf("tab=symbol") >= 0) activeTab = "symbol";
     else if (h.indexOf("tab=best_time") >= 0) activeTab = "best_time";
     else if (h.indexOf("tab=positions") >= 0 || h.indexOf("tab=lots") >= 0) activeTab = "positions";
     else if (h === "#returns" || h.indexOf("tab=pnl") >= 0) activeTab = "pnl";
