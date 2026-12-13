@@ -25,7 +25,7 @@
   };
 
   var TOOL_LABELS_ZH = {
-    account_overview: "账户总览", picks_and_watchlist: "自选选股", stock_decision_board: "个股看板", option_chain_lookup: "期权链查询", option_range_strategy: "区间期权测算", market_news: "市场新闻", open_orders: "活动挂单", picks_screener_rank: "选股排行", risk_and_alarms: "风控告警", order_history_trace: "委托历史", pnl_and_pairings: "盈亏配对", ops_and_daily_reports: "操作与日报", trades_and_time_analytics: "成交统计", bookkeeping_and_subbook: "账本记账", order_budget_estimate: "预算估算", system_health_and_pacing: "系统状态", ui_navigate: "页面跳转", manage_watchlist: "自选管理", manage_op_report: "操作报告", manage_lot_pairing: "批次配对", manage_draft: "草稿管理", prepare_order_preview: "下单核对单", prepare_order_action_preview: "改撤核对单", manage_bookkeeping: "账本管理", manage_notices_and_sync: "通知同步", engine_control: "引擎控制", con_id: "合约编号", ib_order_id: "委托单号", attached_legs_zh: "附带保护单", manual_order: "外部手工单",
+    account_overview: "账户总览", picks_and_watchlist: "自选选股", stock_decision_board: "个股看板", option_chain_lookup: "期权链查询", option_range_strategy: "区间期权测算", market_news: "市场新闻", open_orders: "活动挂单", picks_screener_rank: "选股排行", risk_and_alarms: "风控告警", order_history_trace: "委托历史", pnl_and_pairings: "盈亏配对", ops_and_daily_reports: "操作与日报", trades_and_time_analytics: "成交统计", bookkeeping_and_subbook: "账本记账", order_budget_estimate: "预算估算", system_health_and_pacing: "系统状态", ui_navigate: "页面跳转", manage_watchlist: "自选管理", manage_op_report: "操作报告", manage_lot_pairing: "批次配对", manage_draft: "草稿管理", prepare_order_preview: "下单核对单", prepare_order_action_preview: "改撤核对单", manage_bookkeeping: "账本管理", manage_notices_and_sync: "通知同步", engine_control: "引擎控制", end_live_session: "结束实时通话", con_id: "合约编号", ib_order_id: "委托单号", attached_legs_zh: "附带保护单", manual_order: "外部手工单",
   };
   var TOOL_KEYS = Object.keys(TOOL_LABELS_ZH);
   var TOOL_NAME_RE = new RegExp("\\b(" + TOOL_KEYS.join("|") + ")(?:=(?:true|false))?\\b", "g");
@@ -374,49 +374,15 @@
   }
 
   /* ---------------- Gemini 4 Live 全双工实时双向语音流（AudioWorklet + 二进制帧） ---------------- */
-  function clampMeter(v) {
-    var n = Number(v);
-    if (!isFinite(n) || n <= 0) return 0;
-    return n >= 1 ? 1 : n;
-  }
-
   function ensureLiveBarDom(bar) {
-    if (bar.querySelector && bar.querySelector("#ai-live-status")) return;
-    bar.innerHTML =
-      '<span class="ai-drag-grip" aria-hidden="true"><svg viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.1"/><circle cx="7" cy="3" r="1.1"/><circle cx="3" cy="7" r="1.1"/><circle cx="7" cy="7" r="1.1"/><circle cx="3" cy="11" r="1.1"/><circle cx="7" cy="11" r="1.1"/></svg></span>' +
-      '<span class="ai-live-dot" id="ai-live-dot">●</span>' +
-      '<span class="ai-live-status" id="ai-live-status"></span>' +
-      '<span class="ai-live-meter" id="ai-live-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' +
-      '<div class="ai-live-cap" id="ai-live-cap" hidden></div>' +
-      '<span class="ai-live-mode" id="ai-live-mode" hidden></span>' +
-      '<span class="ai-live-drop" id="ai-live-drop" hidden></span>' +
-      '<div class="ai-live-acts">' +
-        '<button type="button" id="ai-live-mute">静音</button>' +
-        '<button type="button" id="ai-live-expand">记录</button>' +
-        '<button type="button" id="ai-live-stop" class="is-hang">挂断</button>' +
-      '</div>';
+    if (root.DeskAILiveAudio && typeof root.DeskAILiveAudio.ensureBarDom === "function") {
+      root.DeskAILiveAudio.ensureBarDom(bar);
+    }
   }
 
   function updateLiveMeters() {
-    var bar = $("ai-live-bar");
-    if (!bar || bar.hidden || !liveSession) return;
-    var meter = $("ai-live-meter");
-    if (meter) {
-      var botTalking = !!liveSession.playActive;
-      var rms = clampMeter(botTalking ? liveSession.playRms : (liveSession.muted ? 0 : liveSession.capRms));
-      if (meter.classList) meter.classList.toggle("is-bot", botTalking);
-      var bars = meter.children || [];
-      var weights = [0.55, 0.85, 1.0, 0.8, 0.5];
-      var gain = Math.min(1, rms * 5.2);
-      for (var i = 0; i < bars.length; i++) {
-        var scale = 0.16 + Math.min(0.84, gain * weights[i % weights.length]);
-        if (bars[i] && bars[i].style) bars[i].style.transform = "scaleY(" + scale.toFixed(3) + ")";
-      }
-    }
-    var dropEl = $("ai-live-drop");
-    if (dropEl) {
-      dropEl.hidden = true;
-      dropEl.textContent = "";
+    if (root.DeskAILiveAudio && typeof root.DeskAILiveAudio.updateMeters === "function") {
+      root.DeskAILiveAudio.updateMeters($("ai-live-bar"), $("ai-live-meter"), $("ai-live-drop"), liveSession);
     }
   }
 
@@ -463,24 +429,40 @@
     } catch (_e) {}
   }
 
-  var LIVE_GOODBYE_RE = /^(?:嗯+|好(?:的|吧|嘞|呀|啦)?|行(?:吧|了)?|那(?:就)?|先这样(?:吧|了)?|没事了|不用了|可以了|谢谢(?:你|啦|旺财|小金)?|多谢)*[\s,，、。.!！?？~～\-]*(?:拜拜|掰掰|白白|再见|挂断(?:通话|实时对话|语音)?|挂了|结束(?:实时)?(?:对话|通话|语音)|关闭(?:实时)?(?:对话|通话|语音)|退出(?:实时)?(?:对话|通话|语音)|切(?:换)?(?:回|成|到)(?:旺财|小金)|回到(?:旺财|小金)|bye(?:\s*[-\s]\s*bye)?|goodbye)[吧啦呀啊嘛呢哈咯噢哦\s,，、。.!！?？~～\-]*$/i;
+  var LIVE_GOODBYE_GUARD_RE = /(?:如果|假如|要是|万一|怎么说|怎么讲|英文|英语|翻译|什么意思|意思是|会不会|你会|为什么|为啥|[吗呢]\s*[?？]?$|止损|止盈|挂单|委托|订单|单子|仓位|持仓|平仓|清仓|股票|期权|合约|自选|提醒|通知|告警|引擎|策略|草稿|弹窗|侧边栏|边栏|图表|表格|报告|日报|记录|菜单|设置|历史|提示词|搜索|朗读|播报|(?:不要|别|勿|先别|暂不|不用|不是要)\s*(?:关|退|挂|结束|退出|切|回|停))/i;
+  var LIVE_GOODBYE_RE = /^(?:(?:嗯+|噢+|哦+|好(?:的|吧|嘞|呀|啦|了)?|行(?:吧|了)?|可以(?:了|吧)?|那(?:就|先)?|先这样(?:吧|了)?|就先这样(?:吧|了)?|没事(?:了|儿了)?|不用了|聊完了|操作完了|看完了|查完了|谢谢(?:你|啦|旺财|小金)?|多谢|辛苦(?:了|啦)?|旺财(?:旺财)?)[\s,，、。.!！?？~～\-]*)*(?:拜拜|掰掰|白白|再见|bye(?:\s*[-\s]\s*bye)?|goodbye|(?:请|帮我|麻烦)?(?:把)?(?:这个|当前)?(?:实时(?:语音)?(?:对话|通话|聊天|模式)?|语音(?:对话|通话|助手)?|通话|对话)\s*(?:给\s*)?(?:关掉|关闭|关了|挂断|挂掉|挂了|结束|退出|停掉|停止)|(?:请|帮我|麻烦)?(?:关掉|关闭|关了|挂断|挂掉|挂了|结束|退出|停掉)(?:当前|这个)?(?:实时(?:语音)?(?:对话|通话|聊天|模式)?|语音(?:对话|通话)?|通话|对话)?|退下|去休息|休息去|回待命|退回待命|(?:切(?:换)?|退|转|回)(?:回|成|到|去)?\s*(?:(?:旺财|小金)(?:\s*(?:待命|等待|standby|状态))?|(?:待命|standby)(?:\s*状态)?))[吧啦呀啊嘛呢哈咯噢哦了\s,，、。.!！?？~～\-]*$/i;
 
   function isLiveGoodbyeTranscript(raw) {
     var clean = String(raw || "").trim();
-    if (!clean || clean.length > 28) return false;
+    if (!clean || clean.length > 36) return false;
+    if (LIVE_GOODBYE_GUARD_RE.test(clean)) return false;
     return LIVE_GOODBYE_RE.test(clean);
   }
 
+  function touchLiveActivity(sess) {
+    if (!sess || liveSession !== sess || sess.state === "stopped") return;
+    sess.lastActivityAt = Date.now();
+    if (sess.idleWarnSec > 0 && !sess.byePending) {
+      sess.idleWarnSec = 0;
+      sess.statusText = "实时通话";
+      renderLiveBar();
+    }
+  }
+
+  var liveLoopCb = {
+    isCurrent: function (s) { return liveSession === s; },
+    renderBar: function () { renderLiveBar(); },
+    stop: function (s, o) { stopGeminiLive(s, o); },
+  };
+
   function stopGeminiLive(targetSession, opts) {
     var sess = liveSession;
+    var la = root.DeskAILiveAudio;
     if (targetSession && sess !== targetSession) {
-      if (targetSession.byeTimer) { clearTimeout(targetSession.byeTimer); targetSession.byeTimer = null; }
+      if (la && la.clearLoopTimers) la.clearLoopTimers(targetSession);
       if (targetSession.state !== "stopped") {
         targetSession.state = "stopped";
-        if (targetSession.audio) {
-          try { targetSession.audio.stop(); } catch (_e) {}
-          targetSession.audio = null;
-        }
+        if (targetSession.audio) { try { targetSession.audio.stop(); } catch (_e) {} targetSession.audio = null; }
         if (targetSession.ws) {
           var staleWs = targetSession.ws;
           targetSession.ws = null;
@@ -489,32 +471,23 @@
       }
       return;
     }
-    if (!sess) {
-      renderLiveBar("");
-      syncVoiceButtons();
-      return;
-    }
-    if (sess.byeTimer) { clearTimeout(sess.byeTimer); sess.byeTimer = null; }
+    if (!sess) { renderLiveBar(""); syncVoiceButtons(); return; }
+    var hadAudio = !!sess.hadAudioStarted;
+    if (la && la.clearLoopTimers) la.clearLoopTimers(sess);
     liveSession = null;
     sess.state = "stopped";
-    if (sess.audio) {
-      try { sess.audio.stop(); } catch (_e3) {}
-      sess.audio = null;
-    }
+    if (sess.audio) { try { sess.audio.stop(); } catch (_e3) {} sess.audio = null; }
     if (sess.ws) {
       var ws = sess.ws;
       sess.ws = null;
       try { ws.onmessage = null; ws.onerror = null; ws.onclose = null; ws.close(); } catch (_e4) {}
     }
-    liveCaption = "";
-    liveUserTurn = null;
-    liveBotTurn = null;
-    liveBotBuf = "";
-    liveUserBuf = "";
+    liveCaption = ""; liveUserTurn = null; liveBotTurn = null; liveBotBuf = ""; liveUserBuf = "";
     renderLiveBar("");
     syncVoiceButtons();
     if (root.DeskAIWake && typeof root.DeskAIWake.resumeFromLive === "function") {
-      root.DeskAIWake.resumeFromLive({ switchToWake: !!(opts && opts.switchToWake) });
+      var cdMs = opts && typeof opts.cooldownMs === "number" ? opts.cooldownMs : (hadAudio ? 200 : 0);
+      root.DeskAIWake.resumeFromLive({ switchToWake: !!(opts && opts.switchToWake), cooldownMs: cdMs, reason: (opts && opts.reason) || "" });
     }
   }
 
@@ -540,26 +513,34 @@
     var barEl = $("ai-live-bar");
     var workletUrl = (barEl && barEl.getAttribute && barEl.getAttribute("data-worklet-url")) || "/static/ai-live-worklet.js";
     var sess = {
-      gen: myGen,
-      state: "starting",
-      ws: null,
-      audio: null,
-      audioFmt: "json",
-      muted: false,
-      mode: "",
-      toolsCount: 20,
-      statusText: "连接中...",
-      droppedFrames: 0,
-      capRms: 0,
-      playRms: 0,
-      playActive: false,
-      byeTimer: null,
-      byePending: false,
+      gen: myGen, state: "starting", ws: null, audio: null, audioFmt: "json", muted: false, mode: "",
+      toolsCount: 20, statusText: "连接中...", droppedFrames: 0, capRms: 0, playRms: 0, playActive: false,
+      byeTimer: null, byeDebounceTimer: null, byeNoReplyTimer: null, byeDrainTimer: null,
+      byePending: false, deferredBareBye: false, byeBotResponded: false, byeTurnComplete: false, endingMuted: false,
+      streamEndSentOnBye: false, endSwitchToWake: false, prePcmQueue: [], preDrainTimer: null, preConsumed: false,
+      lastActivityAt: Date.now(), idleTimer: null, idleWarnSec: 0, activeTools: 0, hadAudioStarted: false,
     };
     liveSession = sess;
 
+    function finalizePreBufferHandoff() {
+      if (sess.preConsumed || liveSession !== sess || sess.state === "stopped") return;
+      sess.preConsumed = true;
+      var prePcmList = (root.DeskAIWake && typeof root.DeskAIWake.consumeLivePreBuffer === "function") ? root.DeskAIWake.consumeLivePreBuffer() : [];
+      if (sess.muted || sess.endingMuted) return;
+      if (prePcmList && prePcmList.length) {
+        sess.prePcmQueue = prePcmList.concat(sess.prePcmQueue || []);
+        touchLiveActivity(sess);
+        if (root.DeskAILiveAudio && root.DeskAILiveAudio.startPrePcmDrain) {
+          root.DeskAILiveAudio.startPrePcmDrain(sess, liveLoopCb.isCurrent, LIVE_WS_BACKPRESSURE_BYTES, updateLiveMeters);
+        }
+      } else if (root.DeskAILiveAudio && root.DeskAILiveAudio.playReadyChime) {
+        root.DeskAILiveAudio.playReadyChime();
+      }
+    }
+
     var audio = root.DeskAILiveAudio.createSession({
       workletUrl: workletUrl,
+      onCaptureReady: finalizePreBufferHandoff,
       onModeChange: function (m) {
         if (liveSession !== sess || sess.state === "stopped") return;
         sess.mode = m;
@@ -568,31 +549,28 @@
       onCaptureLevel: function (rms) {
         if (liveSession !== sess || sess.state === "stopped") return;
         sess.capRms = rms;
+        if (!sess.muted && !sess.endingMuted && rms >= 0.022) touchLiveActivity(sess);
         updateLiveMeters();
       },
       onPlaybackLevel: function (info) {
         if (liveSession !== sess || sess.state === "stopped") return;
         sess.playActive = !!(info && info.active);
         sess.playRms = info ? info.rms : 0;
+        if (sess.playActive) {
+          touchLiveActivity(sess);
+          if (sess.byePending && root.DeskAILiveAudio && root.DeskAILiveAudio.markByeBotResponded) root.DeskAILiveAudio.markByeBotResponded(sess, liveLoopCb);
+        }
         updateLiveMeters();
       },
       onPcmChunk: function (buf) {
-        if (liveSession !== sess || sess.state !== "active" || sess.muted) return;
-        var ws = sess.ws;
-        if (!ws || ws.readyState !== 1) return;
-        if (typeof ws.bufferedAmount === "number" && ws.bufferedAmount >= LIVE_WS_BACKPRESSURE_BYTES) {
-          sess.droppedFrames++;
-          updateLiveMeters();
+        if (liveSession !== sess || sess.state !== "active" || sess.muted || sess.endingMuted) return;
+        if (sess.prePcmQueue && sess.prePcmQueue.length > 0) {
+          if (sess.prePcmQueue.length < 150) sess.prePcmQueue.push(buf);
           return;
         }
-        try {
-          if (sess.audioFmt === "bin") {
-            ws.send(buf);
-          } else {
-            var b64 = root.DeskAILiveAudio._dsp.arrayBufferToBase64(buf);
-            if (b64) ws.send(JSON.stringify({ type: "audio", data: b64 }));
-          }
-        } catch (_e) {}
+        if (root.DeskAILiveAudio && root.DeskAILiveAudio.sendPcmFrame) {
+          root.DeskAILiveAudio.sendPcmFrame(sess, buf, LIVE_WS_BACKPRESSURE_BYTES, updateLiveMeters);
+        }
       },
       onStreamEnd: function () {
         if (liveSession !== sess || sess.state !== "active") return;
@@ -649,6 +627,8 @@
         ws.onmessage = function (ev) {
           if (liveSession !== sess || sess.state === "stopped") return;
           if (ev.data instanceof ArrayBuffer || (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView && ArrayBuffer.isView(ev.data))) {
+            touchLiveActivity(sess);
+            if (sess.byePending && root.DeskAILiveAudio && root.DeskAILiveAudio.markByeBotResponded) root.DeskAILiveAudio.markByeBotResponded(sess, liveLoopCb);
             audio.enqueuePcm24k(ev.data);
             return;
           }
@@ -663,12 +643,12 @@
             sess.statusText = "实时通话";
             renderLiveBar();
             pushLiveContext();
+            if (root.DeskAILiveAudio && root.DeskAILiveAudio.startIdleWatch) root.DeskAILiveAudio.startIdleWatch(sess, liveLoopCb);
             audio.start().then(function (res) {
               if (liveSession !== sess || sess.state === "stopped") return;
-              if (res && res.mode) {
-                sess.mode = res.mode;
-                renderLiveBar();
-              }
+              sess.hadAudioStarted = true;
+              if (res && res.mode) { sess.mode = res.mode; renderLiveBar(); }
+              finalizePreBufferHandoff();
             }).catch(function () {
               if (liveSession !== sess || sess.state === "stopped") return;
               appendSysNotice("无法访问麦克风，请检查系统与浏览器麦克风权限。");
@@ -677,12 +657,19 @@
           } else if (msg.type === "audio_meta") {
             if (msg.sample_rate) audio.setOutputSampleRate(msg.sample_rate);
           } else if (msg.type === "audio" && msg.data) {
+            touchLiveActivity(sess);
+            if (sess.byePending && root.DeskAILiveAudio && root.DeskAILiveAudio.markByeBotResponded) root.DeskAILiveAudio.markByeBotResponded(sess, liveLoopCb);
             audio.enqueuePcm24k(msg.data, msg.sample_rate);
+          } else if (msg.type === "session_end") {
+            if (root.DeskAILiveAudio && root.DeskAILiveAudio.scheduleGracefulEnd) {
+              root.DeskAILiveAudio.scheduleGracefulEnd(sess, { switchToWake: msg.switch_to_wake !== false, maxWaitMs: 2200 }, liveLoopCb);
+            }
           } else if (msg.type === "interrupted") {
             audio.clearPlayback();
             liveBotTurn = null;
             liveBotBuf = "";
           } else if (msg.type === "user_transcript" && msg.text) {
+            touchLiveActivity(sess);
             liveUserBuf += msg.text;
             liveCaption = "你: " + liveUserBuf.slice(-48);
             renderLiveBar();
@@ -695,18 +682,28 @@
               if (ub) ub.textContent = liveUserBuf;
             }
             scrollBottom();
-            if (sess.byeTimer) { clearTimeout(sess.byeTimer); sess.byeTimer = null; }
-            sess.byePending = isLiveGoodbyeTranscript(liveUserBuf);
-            if (sess.byePending) {
-              sess.byeTimer = setTimeout(function () {
-                sess.byeTimer = null;
-                if (liveSession === sess && sess.state !== "stopped" && sess.byePending) {
-                  sess.byePending = false;
-                  stopGeminiLive(sess, { switchToWake: true });
-                }
-              }, 420);
+            if (!sess.endingMuted) {
+              if (sess.byeDebounceTimer) { clearTimeout(sess.byeDebounceTimer); sess.byeDebounceTimer = null; }
+              var matchedBye = isLiveGoodbyeTranscript(liveUserBuf);
+              var bareClose = matchedBye && !!(root.DeskAILiveAudio && root.DeskAILiveAudio.isAmbiguousBareCloseTranscript && root.DeskAILiveAudio.isAmbiguousBareCloseTranscript(liveUserBuf));
+              sess.deferredBareBye = bareClose;
+              sess.byePending = matchedBye && !bareClose;
+              if (sess.byePending) {
+                sess.byeDebounceTimer = setTimeout(function () {
+                  sess.byeDebounceTimer = null;
+                  if (liveSession === sess && sess.state !== "stopped" && sess.byePending && !sess.endingMuted && root.DeskAILiveAudio && root.DeskAILiveAudio.scheduleGracefulEnd) {
+                    root.DeskAILiveAudio.scheduleGracefulEnd(sess, { switchToWake: true, maxWaitMs: 2200, noReplyMs: 900 }, liveLoopCb);
+                  }
+                }, 380);
+              }
             }
           } else if (msg.type === "bot_transcript" && msg.text) {
+            touchLiveActivity(sess);
+            if (sess.deferredBareBye && !sess.endingMuted && isLiveGoodbyeTranscript(liveUserBuf) && root.DeskAILiveAudio && root.DeskAILiveAudio.scheduleGracefulEnd) {
+              root.DeskAILiveAudio.scheduleGracefulEnd(sess, { switchToWake: true, maxWaitMs: 2200 }, liveLoopCb);
+            }
+            sess.deferredBareBye = false;
+            if (sess.byePending && root.DeskAILiveAudio && root.DeskAILiveAudio.markByeBotResponded) root.DeskAILiveAudio.markByeBotResponded(sess, liveLoopCb);
             liveUserTurn = null;
             liveUserBuf = "";
             liveBotBuf += msg.text;
@@ -722,6 +719,8 @@
             if (bb) { bb.hidden = false; bb.innerHTML = renderMarkdown(cleanBotBuf); }
             scrollBottom();
           } else if (msg.type === "tool_call" && msg.tool) {
+            touchLiveActivity(sess);
+            if (msg.tool !== "end_live_session") sess.activeTools += 1;
             if (!liveBotTurn) liveBotTurn = createAssistantTurn();
             var toolsEl = liveBotTurn ? liveBotTurn.querySelector(".ai-tools") : null;
             if (toolsEl) {
@@ -731,21 +730,22 @@
               toolsEl.appendChild(tag);
             }
           } else if (msg.type === "ui_action") {
+            touchLiveActivity(sess);
             if (!liveBotTurn) liveBotTurn = createAssistantTurn();
             var liveCardsEl = liveBotTurn ? liveBotTurn.querySelector(".ai-cards") : null;
             applyUiAction(msg, liveCardsEl);
           } else if (msg.type === "confirm_card") {
+            touchLiveActivity(sess);
             if (!liveBotTurn) liveBotTurn = createAssistantTurn();
             var cardsEl = liveBotTurn ? liveBotTurn.querySelector(".ai-cards") : null;
             showSheet(true);
             appendConfirmCard(cardsEl, msg);
           } else if (msg.type === "turn_complete") {
-            if (sess.byePending) {
-              if (sess.byeTimer) { clearTimeout(sess.byeTimer); sess.byeTimer = null; }
-              sess.byePending = false;
-              stopGeminiLive(sess, { switchToWake: true });
-              return;
+            sess.activeTools = 0;
+            if (sess.deferredBareBye && !sess.endingMuted && isLiveGoodbyeTranscript(liveUserBuf) && root.DeskAILiveAudio && root.DeskAILiveAudio.scheduleGracefulEnd) {
+              root.DeskAILiveAudio.scheduleGracefulEnd(sess, { switchToWake: true, maxWaitMs: 2200 }, liveLoopCb);
             }
+            sess.deferredBareBye = false;
             audio.drainPlayback();
             liveUserTurn = null;
             liveUserBuf = "";
@@ -757,6 +757,12 @@
               renderLiveBar();
               liveBotTurn = null;
               liveBotBuf = "";
+            }
+            if (sess.byePending) {
+              if (root.DeskAILiveAudio && root.DeskAILiveAudio.handleTurnCompleteByeDrain) {
+                root.DeskAILiveAudio.handleTurnCompleteByeDrain(sess, liveLoopCb);
+              }
+              return;
             }
           } else if (msg.type === "go_away") {
             var tl = msg.time_left ? "（剩余 " + msg.time_left + "）" : "";
@@ -1768,6 +1774,7 @@
       if (ev.target.closest("#ai-live-mute")) {
         if (liveSession) {
           liveSession.muted = !liveSession.muted;
+          if (liveSession.muted && root.DeskAILiveAudio && root.DeskAILiveAudio.purgePrePcm) root.DeskAILiveAudio.purgePrePcm(liveSession);
           if (liveSession.audio) liveSession.audio.setMuted(liveSession.muted);
           renderLiveBar();
         }

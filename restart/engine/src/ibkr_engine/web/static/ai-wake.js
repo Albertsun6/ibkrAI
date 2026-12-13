@@ -8,6 +8,7 @@
   var SAMPLE_RATE = 16000;
   var FRAME_SAMPLES = 640;
   var MAX_RING_FRAMES = 95;
+  var MAX_LIVE_PRE_FRAMES = 75;
   var POST_WAKE_WINDOW_MS = 350;
   var SILENCE_STOP_MS = 1100;
   var NO_SPEECH_TIMEOUT_MS = 5500;
@@ -28,13 +29,14 @@
   var config = {
     keyword: "旺财旺财",
     pinyin: "w àng c ái w àng c ái",
-    mode: "smart",
+    mode: "live",
     sensitivity: "mid",
     reply_enabled: true,
     followup_enabled: true,
     followup_sec: 8,
     allow_cloud_escalate: false,
     auto_start: true,
+    live_idle_timeout_sec: 90,
   };
   var kwsStatus = { ok: false, ready: false, model: "", error: "" };
   var installCmd = "bash restart/engine/scripts/local_ai_stack.sh install-kws";
@@ -115,6 +117,13 @@
   var dispatchTimer = null;
   var avoidTimer = null;
   var liveWatchTimer = null;
+  var liveResumeTimer = null;
+  var livePreBufferActive = false;
+  var livePreCapturing = false;
+  var livePreCaptureGen = -1;
+  var livePreFrames = [];
+  var livePreVoicedCount = 0;
+  var livePreSafetyTimer = null;
   var retry4429Timer = null;
   var retry4429Count = 0;
   var waveRaf = 0;
@@ -958,12 +967,21 @@
     document.addEventListener("keydown", audioUnlockHandler, true);
   }
 
-  function releaseAudioAndWs() {
-    unbindAudioUnlock();
+  function closeWakeWsOnly() {
     if (ws) {
       try { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; ws.close(); } catch (_e) {}
       ws = null;
     }
+  }
+
+  function isCaptureGenAlive(gen) {
+    return gen === sessionGen || (livePreCapturing && state === "live_handoff" && gen === livePreCaptureGen);
+  }
+
+  function releaseAudioOnly() {
+    unbindAudioUnlock();
+    livePreCapturing = false;
+    livePreCaptureGen = -1;
     if (captureNode) {
       try { if (captureNode.port) captureNode.port.postMessage({ type: "stop" }); captureNode.disconnect(); } catch (_e2) {}
       captureNode = null;
@@ -992,6 +1010,54 @@
       audioCtx = null;
     }
     downsampler = null;
+  }
+
+  function clearLivePreBuffer(releaseAudio) {
+    if (livePreSafetyTimer) {
+      clearTimeout(livePreSafetyTimer);
+      livePreSafetyTimer = null;
+    }
+    livePreBufferActive = false;
+    livePreCapturing = false;
+    livePreCaptureGen = -1;
+    livePreFrames = [];
+    livePreVoicedCount = 0;
+    if (releaseAudio) releaseAudioAndWs();
+  }
+
+  function discardLivePreBuffer() {
+    clearLivePreBuffer(state === "live_handoff");
+  }
+
+  function consumeLivePreBuffer() {
+    if (!livePreBufferActive) {
+      if (state === "live_handoff") releaseAudioAndWs();
+      return [];
+    }
+    var out = [];
+    var firstIdx = -1;
+    for (var i = 0; i < livePreFrames.length; i++) {
+      if (livePreFrames[i] && livePreFrames[i].rms >= VAD_SPEECH_RMS) {
+        firstIdx = i;
+        break;
+      }
+    }
+    if (livePreVoicedCount >= 1 && firstIdx >= 0) {
+      var startIdx = Math.max(0, firstIdx - 2);
+      for (var j = startIdx; j < livePreFrames.length; j++) {
+        var fr = livePreFrames[j];
+        if (fr && fr.int16 && fr.int16.length > 0) {
+          out.push(fr.int16.slice().buffer);
+        }
+      }
+    }
+    clearLivePreBuffer(true);
+    return out;
+  }
+
+  function releaseAudioAndWs() {
+    closeWakeWsOnly();
+    releaseAudioOnly();
   }
 
   function abortInFlight() {
@@ -1426,17 +1492,55 @@
     return doUpload(false);
   }
 
-  function handoffToGeminiLive() {
+  function handoffToGeminiLive(opts) {
     if (!root.DeskAI || typeof root.DeskAI.startGeminiLive !== "function") return false;
     if (typeof root.DeskAI.isLiveOn === "function" && root.DeskAI.isLiveOn()) return true;
+    var o = opts || {};
+    var keepCapture = !!(o.fromWakeHit && (micStream || captureNode || scriptNode));
+    var prevCaptureGen = sessionGen;
     clearProbeState();
     restorePetAfterLive = state === "off" ? true : !!petMode;
     sessionGen += 1;
     turnGen += 1;
     ownTurnSpeaking = false;
     clearTimers();
+    if (liveResumeTimer) { clearTimeout(liveResumeTimer); liveResumeTimer = null; }
     abortInFlight();
-    releaseAudioAndWs();
+    if (keepCapture) {
+      clearLivePreBuffer(false);
+      closeWakeWsOnly();
+      if (o.skipWakeChime) {
+        captureMuteUntil = 0;
+        var seed = Array.isArray(o.preFrames) ? o.preFrames : [];
+        for (var i = 0; i < seed.length; i++) {
+          var sf = seed[i];
+          if (!sf || !sf.int16) continue;
+          livePreFrames.push({ int16: sf.int16, rms: Number(sf.rms) || 0 });
+          if ((Number(sf.rms) || 0) >= VAD_SPEECH_RMS) livePreVoicedCount += 1;
+        }
+        while (livePreFrames.length > MAX_LIVE_PRE_FRAMES) {
+          var drp = livePreFrames.shift();
+          if (drp && drp.rms >= VAD_SPEECH_RMS && livePreVoicedCount > 0) livePreVoicedCount -= 1;
+        }
+      } else {
+        playChime("wake");
+        captureMuteUntil = Date.now() + 220;
+      }
+      livePreBufferActive = true;
+      livePreCapturing = true;
+      livePreCaptureGen = prevCaptureGen;
+      var myPreGen = sessionGen;
+      var safetyMs = (Number(root.__DESK_WAKE_PRE_SAFETY_MS) > 0) ? Number(root.__DESK_WAKE_PRE_SAFETY_MS) : 5000;
+      livePreSafetyTimer = setTimeout(function () {
+        livePreSafetyTimer = null;
+        if (myPreGen === sessionGen && livePreCapturing) {
+          releaseAudioOnly();
+        }
+      }, safetyMs);
+    } else {
+      if (o.fromWakeHit && !o.skipWakeChime) playChime("wake");
+      clearLivePreBuffer(true);
+    }
     resumeAfterLive = true;
     if (petMode) exitPetMode(true);
     else if (typeof root.DeskAI.setPetCollapsed === "function") root.DeskAI.setPetCollapsed(false, false);
@@ -1460,35 +1564,61 @@
 
   function resumeFromLive(opts) {
     var forceWakePet = !!(opts && opts.switchToWake);
+    var delayMs = Math.max(0, Number(opts && opts.cooldownMs) || 0);
+    var welcomeMsg = (opts && opts.reason === "idle") ? "静音超时 · 旺财待命中" : "已挂断实时对话 · 旺财待命中";
     if (liveWatchTimer) {
       clearInterval(liveWatchTimer);
       liveWatchTimer = null;
     }
+    if (liveResumeTimer) {
+      clearTimeout(liveResumeTimer);
+      liveResumeTimer = null;
+    }
+    clearLivePreBuffer(state === "live_handoff");
+    cooldownUntil = Date.now() + 900;
+    captureMuteUntil = Date.now() + 450;
+
+    function launchWakeStart() {
+      if (delayMs > 0) {
+        var expectedGen = sessionGen;
+        liveResumeTimer = setTimeout(function () {
+          liveResumeTimer = null;
+          if (expectedGen === sessionGen && state === "off" && !userStoppedManually) {
+            start();
+          }
+        }, delayMs);
+      } else {
+        start();
+      }
+    }
+
     if (forceWakePet) {
       resumeAfterLive = false;
+      closePopover();
       playChime("stop");
       if (state === "paused") {
         syncAvoidance();
-        enterPetMode("已挂断实时对话 · 旺财待命中", 2800);
+        enterPetMode(welcomeMsg, 2800);
         return true;
       }
       if (state === "live_handoff" || state === "off") {
         if (!isLoopbackOrigin()) return false;
         state = "off";
         petAutoMinimizeNext = true;
-        customPetWelcome = "已挂断实时对话 · 旺财待命中";
-        start();
+        customPetWelcome = welcomeMsg;
+        launchWakeStart();
         return true;
       }
-      if (!petMode) enterPetMode("已挂断实时对话 · 旺财待命中", 2800);
+      if (!petMode) enterPetMode(welcomeMsg, 2800);
       return true;
     }
     if (resumeAfterLive && state === "live_handoff") {
       resumeAfterLive = false;
+      if (restorePetAfterLive) playChime("stop");
       state = "off";
       petAutoMinimizeNext = !!restorePetAfterLive;
-      customPetWelcome = restorePetAfterLive ? "已挂断实时对话 · 旺财待命中" : "";
-      start();
+      customPetWelcome = restorePetAfterLive ? welcomeMsg : "";
+      launchWakeStart();
       return true;
     }
     return false;
@@ -1532,8 +1662,12 @@
     wakeLocalEndSample = mapKwsEndSampleToLocal(ev && ev.end_sample);
     wakeHitArriveSample = localSamplesTotal;
 
-    if (config.mode === "live" && handoffToGeminiLive()) {
-      return;
+    if (config.mode === "live") {
+      var livePostRes = collectPostWakeFrames(wakeLocalEndSample);
+      var hasImmediate = hasPostWakeCommandSpeech(livePostRes.frames, Math.max(wakeLocalEndSample, wakeHitArriveSample));
+      if (handoffToGeminiLive({ fromWakeHit: true, preFrames: livePostRes.frames, skipWakeChime: hasImmediate })) {
+        return;
+      }
     }
 
     state = "awake";
@@ -1573,7 +1707,19 @@
     ringFrames.push(frame);
     if (ringFrames.length > MAX_RING_FRAMES) ringFrames.shift();
 
+    if (state === "live_handoff" && livePreBufferActive && livePreCapturing) {
+      if (Date.now() < captureMuteUntil) return;
+      livePreFrames.push({ int16: frame.int16, rms: frame.rms });
+      if (frame.rms >= VAD_SPEECH_RMS) livePreVoicedCount += 1;
+      if (livePreFrames.length > MAX_LIVE_PRE_FRAMES) {
+        var dropped = livePreFrames.shift();
+        if (dropped && dropped.rms >= VAD_SPEECH_RMS && livePreVoicedCount > 0) livePreVoicedCount -= 1;
+      }
+      return;
+    }
+
     if (state === "standby") {
+      if (Date.now() < captureMuteUntil) return;
       if (wsReadyReceived && !wsConfigAligning && ws && ws.readyState === 1) {
         try {
           ws.send(buf);
@@ -1650,9 +1796,11 @@
     abortInFlight();
     if (avoidTimer) { clearInterval(avoidTimer); avoidTimer = null; }
     if (liveWatchTimer) { clearInterval(liveWatchTimer); liveWatchTimer = null; }
-    releaseAudioAndWs();
+    if (liveResumeTimer) { clearTimeout(liveResumeTimer); liveResumeTimer = null; }
+    clearLivePreBuffer(true);
     ringFrames = [];
     captureFrames = [];
+    captureMuteUntil = 0;
     localSamplesTotal = 0;
     kwsSamplesSent = 0;
     wakeLocalEndSample = 0;
@@ -1690,7 +1838,7 @@
       micStream = stream;
       var tracks = stream.getAudioTracks ? stream.getAudioTracks() : [];
       if (tracks[0]) {
-        tracks[0].onended = function () { if (mySessionGen === sessionGen && state !== "off") stop(); };
+        tracks[0].onended = function () { if (isCaptureGenAlive(mySessionGen) && state !== "off") stop(); };
       }
       micSource = audioCtx.createMediaStreamSource(stream);
       zeroGain = audioCtx.createGain();
@@ -1711,7 +1859,7 @@
           });
           captureNode.port.onmessage = function (ev) {
             var m = ev && ev.data;
-            if (!m || m.type !== "pcm" || mySessionGen !== sessionGen) return;
+            if (!m || m.type !== "pcm" || !isCaptureGenAlive(mySessionGen)) return;
             handleIncomingPcm(m.buffer, m.rms);
           };
           micSource.connect(captureNode);
@@ -1728,7 +1876,7 @@
         downsampler = new root.DeskAILiveAudio._dsp.StatefulDownsampler(audioCtx.sampleRate, SAMPLE_RATE, FRAME_SAMPLES);
         scriptNode = audioCtx.createScriptProcessor(2048, 1, 1);
         scriptNode.onaudioprocess = function (ev) {
-          if (mySessionGen !== sessionGen || state === "off") return;
+          if (!isCaptureGenAlive(mySessionGen) || state === "off") return;
           var ch = ev.inputBuffer.getChannelData(0);
           var frames = downsampler.push(ch);
           for (var i = 0; i < frames.length; i++) handleIncomingPcm(frames[i].buffer, frames[i].rms);
@@ -2362,6 +2510,7 @@
     start: start,
     stop: stop,
     saveConfig: saveConfig,
+    getConfig: function () { return Object.assign({}, config); },
     getState: function () { return state; },
     getActiveProbeId: function () { return activeProbeId; },
     isActive: function () { return state !== "off"; },
@@ -2377,6 +2526,8 @@
     isOpenLivePhrase: isOpenLivePhrase,
     handoffToGeminiLive: handoffToGeminiLive,
     resumeFromLive: resumeFromLive,
+    consumeLivePreBuffer: consumeLivePreBuffer,
+    discardLivePreBuffer: discardLivePreBuffer,
     _buildWavBlob: buildWavBlob,
     _feedTestPcm: handleIncomingPcm,
     _getCapturedFramesSinceWake: function () {

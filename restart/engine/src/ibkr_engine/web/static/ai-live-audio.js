@@ -346,6 +346,9 @@
         captureNode.port.postMessage({ type: "mute", muted: true, epoch: muteEpoch });
       }
       mode = "worklet";
+      if (typeof opts.onCaptureReady === "function") {
+        try { opts.onCaptureReady("worklet"); } catch (_eCap) {}
+      }
       if (typeof opts.onModeChange === "function") opts.onModeChange("worklet");
       flushPendingChunks();
     }
@@ -392,6 +395,9 @@
       scriptNode.connect(zeroGain);
       zeroGain.connect(audioCtx.destination);
       mode = "fallback";
+      if (typeof opts.onCaptureReady === "function") {
+        try { opts.onCaptureReady("fallback"); } catch (_eCapFb) {}
+      }
       if (typeof opts.onModeChange === "function") opts.onModeChange("fallback");
       flushPendingChunks();
     }
@@ -518,6 +524,9 @@
           src.onended = function () {
             var idx = playNodes.indexOf(src);
             if (idx >= 0) playNodes.splice(idx, 1);
+            if (playNodes.length === 0 && !stopped && typeof opts.onPlaybackLevel === "function") {
+              opts.onPlaybackLevel({ active: false, rms: 0, queuedMs: 0, overflowDropped: 0 });
+            }
           };
           if (typeof opts.onPlaybackLevel === "function") {
             var s2 = 0;
@@ -571,8 +580,334 @@
     };
   }
 
+  function ensureBarDom(bar) {
+    if (!bar || (bar.querySelector && bar.querySelector("#ai-live-status"))) return;
+    bar.innerHTML =
+      '<span class="ai-drag-grip" aria-hidden="true"><svg viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.1"/><circle cx="7" cy="3" r="1.1"/><circle cx="3" cy="7" r="1.1"/><circle cx="7" cy="7" r="1.1"/><circle cx="3" cy="11" r="1.1"/><circle cx="7" cy="11" r="1.1"/></svg></span>' +
+      '<span class="ai-live-dot" id="ai-live-dot">●</span>' +
+      '<span class="ai-live-status" id="ai-live-status"></span>' +
+      '<span class="ai-live-meter" id="ai-live-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' +
+      '<div class="ai-live-cap" id="ai-live-cap" hidden></div>' +
+      '<span class="ai-live-mode" id="ai-live-mode" hidden></span>' +
+      '<span class="ai-live-drop" id="ai-live-drop" hidden></span>' +
+      '<div class="ai-live-acts">' +
+        '<button type="button" id="ai-live-mute">静音</button>' +
+        '<button type="button" id="ai-live-expand">记录</button>' +
+        '<button type="button" id="ai-live-stop" class="is-hang">挂断</button>' +
+      '</div>';
+  }
+
+  function updateMeters(bar, meter, dropEl, sess) {
+    if (!bar || bar.hidden || !sess) return;
+    if (meter) {
+      var botTalking = !!sess.playActive;
+      var rms = clampUnit(botTalking ? sess.playRms : (sess.muted ? 0 : sess.capRms));
+      if (meter.classList) meter.classList.toggle("is-bot", botTalking);
+      var bars = meter.children || [];
+      var weights = [0.55, 0.85, 1.0, 0.8, 0.5];
+      var gain = Math.min(1, rms * 5.2);
+      for (var i = 0; i < bars.length; i++) {
+        var scale = 0.16 + Math.min(0.84, gain * weights[i % weights.length]);
+        if (bars[i] && bars[i].style) bars[i].style.transform = "scaleY(" + scale.toFixed(3) + ")";
+      }
+    }
+    if (dropEl) {
+      dropEl.hidden = true;
+      dropEl.textContent = "";
+    }
+  }
+
+  function playReadyChime() {
+    try {
+      var AC = root.AudioContext || root.webkitAudioContext;
+      if (!AC) return;
+      var ctx = new AC();
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") ctx.resume().catch(function () {});
+      var now = ctx.currentTime || 0;
+      var freqs = [523.25, 659.25];
+      for (var i = 0; i < freqs.length; i++) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freqs[i], now + i * 0.055);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.055);
+        if (gain.gain.exponentialRampToValueAtTime) {
+          gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.055 + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.055 + 0.11);
+        }
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.055);
+        osc.stop(now + i * 0.055 + 0.12);
+      }
+      if (typeof setTimeout === "function") {
+        setTimeout(function () { try { ctx.close(); } catch (_e) {} }, 260);
+      }
+    } catch (_e2) {}
+  }
+
+  function resolveIdleTimeoutMs() {
+    var overrideMs = Number(root.__DESK_LIVE_IDLE_MS);
+    if (isFinite(overrideMs) && overrideMs > 0) return overrideMs;
+    if (root.DeskAIWake && typeof root.DeskAIWake.getConfig === "function") {
+      try {
+        var cfg = root.DeskAIWake.getConfig();
+        if (cfg && typeof cfg.live_idle_timeout_sec === "number") {
+          return cfg.live_idle_timeout_sec <= 0 ? 0 : cfg.live_idle_timeout_sec * 1000;
+        }
+      } catch (_e) {}
+    }
+    return 90000;
+  }
+
+  function isOrderModalOpen() {
+    var m = typeof document !== "undefined" && document.getElementById ? document.getElementById("otMask") : null;
+    return !!(m && m.classList && m.classList.contains("on"));
+  }
+
+  var LIVE_RESUME_COOLDOWN_MS = 200;
+  var EXPLICIT_LIVE_EXIT_TARGET_RE = /(?:拜拜|掰掰|白白|再见|bye(?:\s*[-\s]\s*bye)?|goodbye|实时|语音对话|语音通话|语音聊天|语音助手|通话|挂断|挂掉|挂了|退下|去休息|休息去|旺财|小金|待命|standby)/i;
+
+  function isAmbiguousBareCloseTranscript(raw) {
+    var clean = String(raw || "").trim();
+    if (!clean) return false;
+    return !EXPLICIT_LIVE_EXIT_TARGET_RE.test(clean);
+  }
+
+  function purgePrePcm(sess) {
+    if (!sess) return;
+    if (sess.preDrainTimer && typeof clearInterval === "function") {
+      clearInterval(sess.preDrainTimer);
+      sess.preDrainTimer = null;
+    }
+    if (sess.prePcmQueue) sess.prePcmQueue = [];
+    if (root.DeskAIWake && typeof root.DeskAIWake.discardLivePreBuffer === "function") {
+      try { root.DeskAIWake.discardLivePreBuffer(); } catch (_e) {}
+    }
+  }
+
+  function sendPcmFrame(sess, buf, maxBackpressure, onDrop) {
+    if (!sess || sess.muted || sess.endingMuted) {
+      if (sess && (sess.muted || sess.endingMuted)) purgePrePcm(sess);
+      return false;
+    }
+    var ws = sess && sess.ws;
+    if (!ws || ws.readyState !== 1) return false;
+    if (typeof ws.bufferedAmount === "number" && ws.bufferedAmount >= maxBackpressure) {
+      sess.droppedFrames++;
+      if (typeof onDrop === "function") onDrop();
+      return false;
+    }
+    try {
+      if (sess.audioFmt === "bin") {
+        ws.send(buf);
+      } else {
+        var b64 = arrayBufferToBase64(buf);
+        if (b64) ws.send(JSON.stringify({ type: "audio", data: b64 }));
+      }
+      return true;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function startPrePcmDrain(sess, isCurrentFn, maxBackpressure, onDrop) {
+    if (!sess || sess.preDrainTimer) return;
+    if (sess.muted || sess.endingMuted) {
+      purgePrePcm(sess);
+      return;
+    }
+    if (typeof setInterval !== "function") {
+      while (sess.prePcmQueue && sess.prePcmQueue.length > 0) {
+        if (sess.muted || sess.endingMuted) { purgePrePcm(sess); return; }
+        var b = sess.prePcmQueue.shift();
+        if (b) sendPcmFrame(sess, b, maxBackpressure, onDrop);
+      }
+      return;
+    }
+    sess.preDrainTimer = setInterval(function () {
+      if (!isCurrentFn(sess) || sess.state !== "active" || sess.muted || sess.endingMuted) {
+        purgePrePcm(sess);
+        return;
+      }
+      var ws = sess.ws;
+      if (!ws || ws.readyState !== 1) return;
+      var sent = 0;
+      while (sess.prePcmQueue.length > 0 && sent < 8) {
+        if (sess.muted || sess.endingMuted) { purgePrePcm(sess); return; }
+        if (typeof ws.bufferedAmount === "number" && ws.bufferedAmount >= maxBackpressure) break;
+        var nextBuf = sess.prePcmQueue.shift();
+        if (nextBuf) sendPcmFrame(sess, nextBuf, maxBackpressure, onDrop);
+        sent += 1;
+      }
+      if (sess.prePcmQueue.length === 0) {
+        clearInterval(sess.preDrainTimer);
+        sess.preDrainTimer = null;
+      }
+    }, 25);
+  }
+
+  function clearLoopTimers(sess) {
+    if (!sess) return;
+    var clrTo = typeof clearTimeout === "function" ? clearTimeout : function () {};
+    var clrIv = typeof clearInterval === "function" ? clearInterval : function () {};
+    if (sess.byeTimer) { clrTo(sess.byeTimer); sess.byeTimer = null; }
+    if (sess.byeDebounceTimer) { clrTo(sess.byeDebounceTimer); sess.byeDebounceTimer = null; }
+    if (sess.byeNoReplyTimer) { clrTo(sess.byeNoReplyTimer); sess.byeNoReplyTimer = null; }
+    if (sess.byeDrainTimer) { clrIv(sess.byeDrainTimer); sess.byeDrainTimer = null; }
+    if (sess.preDrainTimer) { clrIv(sess.preDrainTimer); sess.preDrainTimer = null; }
+    if (sess.idleTimer) { clrIv(sess.idleTimer); sess.idleTimer = null; }
+    if (sess.prePcmQueue) sess.prePcmQueue = [];
+  }
+
+  function markByeBotResponded(sess, cb) {
+    if (!sess || !sess.byePending) return;
+    if (sess.byeBotResponded) return;
+    sess.byeBotResponded = true;
+    var clrTo = typeof clearTimeout === "function" ? clearTimeout : function () {};
+    if (sess.byeNoReplyTimer) { clrTo(sess.byeNoReplyTimer); sess.byeNoReplyTimer = null; }
+    if (sess.byeTimer) { clrTo(sess.byeTimer); sess.byeTimer = null; }
+    // 告别语音已开始，仅保留 12s 极端硬件卡死兜底，绝不在 2200ms 截断正在播报的尾音
+    if (cb && typeof setTimeout === "function") {
+      sess.byeTimer = setTimeout(function () {
+        sess.byeTimer = null;
+        if (cb.isCurrent(sess) && sess.state !== "stopped") {
+          sess.byePending = false;
+          cb.stop(sess, { switchToWake: sess.endSwitchToWake !== false, cooldownMs: sess.hadAudioStarted ? LIVE_RESUME_COOLDOWN_MS : 0 });
+        }
+      }, 12000);
+    }
+  }
+
+  function scheduleGracefulEnd(sess, opts, cb) {
+    if (!sess || !cb || !cb.isCurrent(sess) || sess.state === "stopped") return;
+    var o = opts || {};
+    var switchWake = o.switchToWake !== false;
+    var maxWaitMs = Math.max(200, Number(o.maxWaitMs) || 2200);
+    sess.byePending = true;
+    sess.deferredBareBye = false;
+    sess.endSwitchToWake = switchWake;
+    sess.endingMuted = true;
+    purgePrePcm(sess);
+    if (sess.byeDebounceTimer && typeof clearTimeout === "function") {
+      clearTimeout(sess.byeDebounceTimer);
+      sess.byeDebounceTimer = null;
+    }
+    sess.statusText = "正在切回待命...";
+    if (typeof cb.renderBar === "function") cb.renderBar();
+    if (sess.ws && sess.ws.readyState === 1 && !sess.streamEndSentOnBye) {
+      sess.streamEndSentOnBye = true;
+      try { sess.ws.send(JSON.stringify({ type: "audio_stream_end" })); } catch (_e) {}
+    }
+    if (sess.byeBotResponded || sess.playActive) {
+      markByeBotResponded(sess, cb);
+      return;
+    }
+    if (!sess.byeTimer && typeof setTimeout === "function") {
+      sess.byeTimer = setTimeout(function () {
+        sess.byeTimer = null;
+        if (cb.isCurrent(sess) && sess.state !== "stopped" && !sess.byeBotResponded && !sess.playActive) {
+          sess.byePending = false;
+          cb.stop(sess, { switchToWake: sess.endSwitchToWake, cooldownMs: sess.hadAudioStarted ? LIVE_RESUME_COOLDOWN_MS : 0 });
+        }
+      }, maxWaitMs);
+    }
+    if (o.noReplyMs && !sess.byeNoReplyTimer && !sess.byeBotResponded && typeof setTimeout === "function") {
+      sess.byeNoReplyTimer = setTimeout(function () {
+        sess.byeNoReplyTimer = null;
+        if (cb.isCurrent(sess) && sess.state !== "stopped" && sess.byePending && !sess.byeBotResponded && !sess.playActive) {
+          sess.byePending = false;
+          cb.stop(sess, { switchToWake: sess.endSwitchToWake, cooldownMs: sess.hadAudioStarted ? LIVE_RESUME_COOLDOWN_MS : 0 });
+        }
+      }, o.noReplyMs);
+    }
+  }
+
+  function handleTurnCompleteByeDrain(sess, cb) {
+    if (!sess || !cb) return;
+    sess.byeTurnComplete = true;
+    if (sess.byeDebounceTimer && typeof clearTimeout === "function") { clearTimeout(sess.byeDebounceTimer); sess.byeDebounceTimer = null; }
+    if (sess.byeNoReplyTimer && typeof clearTimeout === "function") { clearTimeout(sess.byeNoReplyTimer); sess.byeNoReplyTimer = null; }
+    if (!sess.playActive) {
+      sess.byePending = false;
+      cb.stop(sess, { switchToWake: sess.endSwitchToWake !== false, cooldownMs: sess.hadAudioStarted ? LIVE_RESUME_COOLDOWN_MS : 0 });
+      return;
+    }
+    if (!sess.byeDrainTimer && typeof setInterval === "function") {
+      sess.byeDrainTimer = setInterval(function () {
+        if (!cb.isCurrent(sess) || sess.state === "stopped") {
+          clearInterval(sess.byeDrainTimer);
+          sess.byeDrainTimer = null;
+          return;
+        }
+        if (!sess.playActive) {
+          clearInterval(sess.byeDrainTimer);
+          sess.byeDrainTimer = null;
+          sess.byePending = false;
+          cb.stop(sess, { switchToWake: sess.endSwitchToWake !== false, cooldownMs: sess.hadAudioStarted ? LIVE_RESUME_COOLDOWN_MS : 0 });
+        }
+      }, 40);
+    } else if (typeof setInterval !== "function") {
+      sess.byePending = false;
+      cb.stop(sess, { switchToWake: sess.endSwitchToWake !== false, cooldownMs: sess.hadAudioStarted ? LIVE_RESUME_COOLDOWN_MS : 0 });
+    }
+  }
+
+  function startIdleWatch(sess, cb) {
+    var idleMs = resolveIdleTimeoutMs();
+    if (!sess || !cb || idleMs <= 0 || typeof setInterval !== "function") return;
+    if (sess.idleTimer) { clearInterval(sess.idleTimer); sess.idleTimer = null; }
+    sess.lastActivityAt = Date.now();
+    sess.idleWarnSec = 0;
+    var warnWindowMs = Math.min(10000, Math.max(80, Math.floor(idleMs * 0.25)));
+    var tickMs = Math.min(1000, Math.max(40, Math.floor(idleMs / 10)));
+    sess.idleTimer = setInterval(function () {
+      if (!cb.isCurrent(sess) || sess.state !== "active") {
+        if (sess.idleTimer) { clearInterval(sess.idleTimer); sess.idleTimer = null; }
+        return;
+      }
+      var now = Date.now();
+      if (sess.playActive || sess.activeTools > 0 || sess.byePending || isOrderModalOpen()) {
+        sess.lastActivityAt = now;
+        if (sess.idleWarnSec > 0) {
+          sess.idleWarnSec = 0;
+          sess.statusText = "实时通话";
+          if (typeof cb.renderBar === "function") cb.renderBar();
+        }
+        return;
+      }
+      var remMs = idleMs - (now - sess.lastActivityAt);
+      if (remMs <= 0) {
+        clearInterval(sess.idleTimer);
+        sess.idleTimer = null;
+        cb.stop(sess, { switchToWake: true, cooldownMs: sess.hadAudioStarted ? LIVE_RESUME_COOLDOWN_MS : 0, reason: "idle" });
+        return;
+      }
+      if (remMs <= warnWindowMs) {
+        var secLeft = Math.max(1, Math.ceil(remMs / 1000));
+        if (secLeft !== sess.idleWarnSec) {
+          sess.idleWarnSec = secLeft;
+          sess.statusText = secLeft + "s 后回待命";
+          if (typeof cb.renderBar === "function") cb.renderBar();
+        }
+      }
+    }, tickMs);
+  }
+
   root.DeskAILiveAudio = {
     createSession: createSession,
+    ensureBarDom: ensureBarDom,
+    updateMeters: updateMeters,
+    playReadyChime: playReadyChime,
+    isAmbiguousBareCloseTranscript: isAmbiguousBareCloseTranscript,
+    purgePrePcm: purgePrePcm,
+    sendPcmFrame: sendPcmFrame,
+    startPrePcmDrain: startPrePcmDrain,
+    clearLoopTimers: clearLoopTimers,
+    markByeBotResponded: markByeBotResponded,
+    scheduleGracefulEnd: scheduleGracefulEnd,
+    handleTurnCompleteByeDrain: handleTurnCompleteByeDrain,
+    startIdleWatch: startIdleWatch,
     _dsp: {
       StatefulDownsampler: StatefulDownsampler,
       decodeInt16LEToFloat32: decodeInt16LEToFloat32,
