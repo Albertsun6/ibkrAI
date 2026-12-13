@@ -43,7 +43,12 @@
       if (m.samePageAction) {
         var aid = String(m.action_id || "");
         var p = m.params || {};
-        if ((aid === "global.set_layout" && p.target === "inspector") || aid === "list.set_view_mode" || aid === "stock.switch_tab") {
+        if (
+          (aid === "global.set_layout" && p.target === "inspector") ||
+          aid === "list.set_view_mode" ||
+          aid === "stock.switch_tab" ||
+          aid === "options.set_filter"
+        ) {
           return { blocked: true, reason: "当前正在编辑交易票据，已阻止收起或切换票据所在视图以免丢失内容" };
         }
       }

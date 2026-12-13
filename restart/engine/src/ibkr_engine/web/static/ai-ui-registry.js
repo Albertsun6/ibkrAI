@@ -16,6 +16,8 @@
   var readySeq = 0;
   var readyStateByScope = Object.create(null);
   var readyListeners = [];
+  var activeDeferredEntry = null;
+  var pendingNavQueue = [];
   var liveDialogHandler = null;
   var aiPanelHandler = null;
 
@@ -217,6 +219,7 @@
       done = true;
       if (timer) clearTimeout(timer);
       removeListener(listenerEntry);
+      if (activeDeferredEntry === listenerEntry) activeDeferredEntry = null;
       var chained = listenerEntry.chained || [];
       listenerEntry.chained = [];
       if (ok) {
@@ -230,11 +233,19 @@
             ch.settle(dispatch(ch.actionId, ch.params, { seq: ch.seq }));
           }
         }
+        drainPendingNavQueue();
       } else {
         var abortObj = { ok: false, code: code, error: errMsg || "页面尚未就绪，已取消后续操作" };
         onAbort(abortObj);
         for (var ai = 0; ai < chained.length; ai++) {
           chained[ai].settle(abortObj);
+        }
+        var queuedNavs = pendingNavQueue.slice();
+        pendingNavQueue.length = 0;
+        for (var qi = 0; qi < queuedNavs.length; qi++) {
+          queuedNavs[qi].settle(abortObj);
+          var qCh = queuedNavs[qi].chained || [];
+          for (var qci = 0; qci < qCh.length; qci++) qCh[qci].settle(abortObj);
         }
       }
     }
@@ -255,9 +266,10 @@
       },
     };
 
-    // 仅当原本已在目标哈希、且该域已在当前代际 viewGen 发射过显式 ready 时，才允许微任务放行（执行前二次核对目标与代际）
+    // 仅当原本已在目标哈希、且该域已在当前代际 viewGen 发射过显式 ready 时，才允许微任务放行（纳入 activeDeferredEntry 保持 FIFO）
     var existing = readyStateByScope[targetPage];
     if (alreadyAtTarget && sameTarget() && existing && existing.hash === wantHash && existing.gen === expectedGen) {
+      activeDeferredEntry = listenerEntry;
       if (typeof setTimeout === "function") {
         timer = setTimeout(function () {
           if (sameTarget() && viewGen === expectedGen) finish(true, "ready", "");
@@ -269,6 +281,7 @@
       return;
     }
 
+    activeDeferredEntry = listenerEntry;
     readyListeners.push(listenerEntry);
     if (typeof setTimeout === "function") {
       timer = setTimeout(function () {
@@ -308,6 +321,47 @@
     }
   }
 
+  function startDeferredNavigation(uc, settle) {
+    var navRes = performSafeNavigate(uc.navigate_first, { source: "ui_control", action_id: uc.action_id });
+    if (!navRes.ok) {
+      settle(navRes);
+      return navRes;
+    }
+    var expectedGen = viewGen;
+    waitForTargetReady(
+      uc.navigate_first,
+      expectedGen,
+      function () {
+        var postGuard = checkSamePageGuard(uc.action_id, uc.params || {}, "ui_control");
+        if (postGuard.blocked) {
+          settle({ ok: false, code: "blocked_by_active_trade", error: postGuard.reason });
+          return;
+        }
+        var res = dispatch(uc.action_id, uc.params || {}, { navigate_first: uc.navigate_first, seq: uc.seq || 1 });
+        settle(res);
+      },
+      function (abortRes) {
+        settle(abortRes);
+      },
+      { alreadyAtTarget: !!navRes.alreadyAtTarget }
+    );
+    return { ok: true, deferred: true, action_id: uc.action_id, navigate_first: uc.navigate_first };
+  }
+
+  function drainPendingNavQueue() {
+    while (!activeDeferredEntry && !readyListeners.length && pendingNavQueue.length > 0) {
+      var nextItem = pendingNavQueue.shift();
+      var res = startDeferredNavigation(nextItem.uc, nextItem.settle);
+      if (res && res.deferred && nextItem.chained && nextItem.chained.length && activeDeferredEntry) {
+        activeDeferredEntry.chained = (activeDeferredEntry.chained || []).concat(nextItem.chained);
+      } else if ((!res || !res.ok) && nextItem.chained && nextItem.chained.length) {
+        for (var k = 0; k < nextItem.chained.length; k++) {
+          nextItem.chained[k].settle(res || { ok: false, code: "nav_failed" });
+        }
+      }
+    }
+  }
+
   function applyPureUiEvent(act, onSettled) {
     var settle = typeof onSettled === "function" ? onSettled : function () {};
     if (!act || typeof act !== "object") return { ok: false, code: "invalid_event" };
@@ -330,37 +384,35 @@
       if (uc.action_instance_id && rememberInstanceId(uc.action_instance_id)) {
         return { ok: true, deduplicated: true, action_id: uc.action_id };
       }
+      var activePending = activeDeferredEntry || (readyListeners.length > 0 ? readyListeners[readyListeners.length - 1] : null);
       if (uc.navigate_first) {
-        var navRes = performSafeNavigate(uc.navigate_first, { source: "ui_control", action_id: uc.action_id });
-        if (!navRes.ok) return navRes;
-        var expectedGen = viewGen;
-        waitForTargetReady(
-          uc.navigate_first,
-          expectedGen,
-          function () {
-            var postGuard = checkSamePageGuard(uc.action_id, uc.params || {}, "ui_control");
-            if (postGuard.blocked) {
-              settle({ ok: false, code: "blocked_by_active_trade", error: postGuard.reason });
-              return;
-            }
-            var res = dispatch(uc.action_id, uc.params || {}, { navigate_first: uc.navigate_first, seq: uc.seq || 1 });
-            settle(res);
-          },
-          function (abortRes) {
-            settle(abortRes);
-          },
-          { alreadyAtTarget: !!navRes.alreadyAtTarget }
-        );
-        return { ok: true, deferred: true, action_id: uc.action_id, navigate_first: uc.navigate_first };
+        var wantLower = String(uc.navigate_first || "").trim().toLowerCase();
+        if (activePending && activePending.wantHash && activePending.wantHash !== wantLower) {
+          pendingNavQueue.push({ uc: uc, settle: settle, chained: [] });
+          return { ok: true, deferred: true, queued: true, action_id: uc.action_id, navigate_first: uc.navigate_first };
+        }
+        if (pendingNavQueue.length > 0) {
+          pendingNavQueue.push({ uc: uc, settle: settle, chained: [] });
+          return { ok: true, deferred: true, queued: true, action_id: uc.action_id, navigate_first: uc.navigate_first };
+        }
+        return startDeferredNavigation(uc, settle);
       }
       var sameGuard = checkSamePageGuard(uc.action_id, uc.params || {}, "ui_control");
       if (sameGuard.blocked) {
         return { ok: false, code: "blocked_by_active_trade", error: sameGuard.reason };
       }
-      if (readyListeners.length > 0) {
-        var tail = readyListeners[readyListeners.length - 1];
-        tail.chained = tail.chained || [];
-        tail.chained.push({
+      if (pendingNavQueue.length > 0) {
+        pendingNavQueue[pendingNavQueue.length - 1].chained.push({
+          actionId: uc.action_id,
+          params: uc.params || {},
+          seq: uc.seq || 1,
+          settle: settle,
+        });
+        return { ok: true, deferred: true, queued: true, action_id: uc.action_id };
+      }
+      if (activePending) {
+        activePending.chained = activePending.chained || [];
+        activePending.chained.push({
           actionId: uc.action_id,
           params: uc.params || {},
           seq: uc.seq || 1,

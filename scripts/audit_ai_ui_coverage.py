@@ -152,6 +152,39 @@ def _resolve_engine_python() -> str:
     return sys.executable
 
 
+_MUTATING_GIT_SUBCMDS = frozenset(
+    {"fetch", "pull", "merge", "checkout", "reset", "rebase", "clean", "commit", "push", "tag", "stash", "switch", "restore", "cherry-pick", "revert", "am", "apply"}
+)
+_GIT_OPTS_WITH_VALUE = frozenset(
+    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"}
+)
+
+
+def _is_mutating_git_cmd(args: Any) -> bool:
+    """识别含 -C 等带值参数的真实 git 写操作子命令（如 ['git', '-C', repo, 'fetch', ...]）。"""
+    toks: list[str] = []
+    if isinstance(args, (list, tuple)) and args:
+        toks = [str(x) for x in args]
+    elif isinstance(args, str):
+        toks = args.strip().split()
+    if not toks or Path(toks[0]).name.lower() != "git":
+        return False
+    i = 1
+    while i < len(toks):
+        t = toks[i]
+        if t in _GIT_OPTS_WITH_VALUE:
+            i += 2
+            continue
+        if any(t.startswith(opt + "=") for opt in _GIT_OPTS_WITH_VALUE if opt.startswith("--")):
+            i += 1
+            continue
+        if t.startswith("-"):
+            i += 1
+            continue
+        return t.lower() in _MUTATING_GIT_SUBCMDS
+    return False
+
+
 def _run_e2e_sandbox_server(port: int, db_dir: str) -> int:
     """内部子进程：在隔离临时目录中启动 paper FakeBroker FastAPI 沙盒（绝不触碰 8787 或真实钥匙串）。"""
     sys.path.insert(0, str(ROOT / "restart" / "engine" / "src"))
@@ -186,35 +219,21 @@ def _run_e2e_sandbox_server(port: int, db_dir: str) -> int:
     sec_mod.read_keychain = lambda *a, **k: None
     sec_mod.hydrate_keychain_into_environ = lambda *a, **k: None
 
-    # F1 防线：完全离线 AutoUpdater 替身 + subprocess git 调用计数探针，物理阻断 /api/system/update/* 触发任何真实 git fetch / merge / pip
+    # F1 防线：完全离线 AutoUpdater 替身 + subprocess 真实 git 写命令拦截探针，物理阻断 /api/system/update/* 触发任何真实 git fetch / merge / pip
     updater_git_ops = {"count": 0}
     _orig_sp_run = subprocess.run
     _orig_sp_popen = subprocess.Popen
 
-    _MUTATING_GIT_SUBCMDS = frozenset({"fetch", "pull", "merge", "checkout", "reset", "rebase", "clean", "commit", "push", "tag", "stash"})
-
-    def _is_git_cmd(args: Any) -> bool:
-        toks: list[str] = []
-        if isinstance(args, (list, tuple)) and args:
-            toks = [str(x) for x in args]
-        elif isinstance(args, str):
-            toks = args.strip().split()
-        if not toks or Path(toks[0]).name.lower() != "git":
-            return False
-        for t in toks[1:]:
-            if t.startswith("-"):
-                continue
-            return t.lower() in _MUTATING_GIT_SUBCMDS
-        return False
-
     def _wrapped_sp_run(args: Any, *a: Any, **kw: Any) -> Any:
-        if _is_git_cmd(args):
+        if _is_mutating_git_cmd(args):
             updater_git_ops["count"] += 1
+            raise RuntimeError(f"e2e_sandbox_blocked_mutating_git: {args!r}")
         return _orig_sp_run(args, *a, **kw)
 
     def _wrapped_sp_popen(args: Any, *a: Any, **kw: Any) -> Any:
-        if _is_git_cmd(args):
+        if _is_mutating_git_cmd(args):
             updater_git_ops["count"] += 1
+            raise RuntimeError(f"e2e_sandbox_blocked_mutating_git: {args!r}")
         return _orig_sp_popen(args, *a, **kw)
 
     subprocess.run = _wrapped_sp_run  # type: ignore[assignment]
@@ -479,7 +498,24 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                         }
                     }"""
                 )
+                page.evaluate(
+                    """() => {
+                        window.__e2eRefreshFetchCount = 0;
+                        if (window.fetch && !window.__e2eOrigFetch) {
+                            window.__e2eOrigFetch = window.fetch.bind(window);
+                            window.fetch = (...args) => {
+                                const u = String(args[0] || "");
+                                if (u.includes("/api/snapshot") || u.includes("/api/books") || u.includes("/api/picks")) {
+                                    window.__e2eRefreshFetchCount += 1;
+                                }
+                                return window.__e2eOrigFetch(...args);
+                            };
+                        }
+                    }"""
+                )
                 ref_res = dispatch_uc("global.refresh_view", {})
+                page.wait_for_timeout(120)
+                ref_fetch_cnt = page.evaluate("() => Number(window.__e2eRefreshFetchCount || 0)")
                 ref_rows = page.evaluate("() => document.querySelectorAll('#books-tb tr[data-symbol]:not(.tot)').length")
                 report["checks"]["global"] = {
                     "theme": th_res,
@@ -488,6 +524,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     "sidebar_reopened": side_reopened,
                     "same_page_guard": same_page_guard_res,
                     "refresh": ref_res,
+                    "refresh_fetch_count": ref_fetch_cnt,
                     "refresh_rows": ref_rows,
                 }
                 if not (
@@ -500,6 +537,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     and same_page_guard_res.get("ok") is False
                     and same_page_guard_res.get("code") == "blocked_by_active_trade"
                     and ref_res.get("ok")
+                    and ref_fetch_cnt >= 1
                     and ref_rows >= 2
                 ):
                     failures.append(f"global 动作或同页票据守卫 DOM 校验异常: {report['checks']['global']}")
@@ -515,7 +553,10 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                 pos_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('positions')")
                 col_modal_res = dispatch_uc("list.set_columns", {"page": "positions", "open_modal": True})
                 col_modal_open = page.evaluate(
-                    "() => Boolean(document.querySelector('.dt-cols-modal, .dt-modal, #dt-cols-modal, [data-dt-modal]'))"
+                    """() => {
+                        const m = document.getElementById("desk-col-modal");
+                        return Boolean(m && getComputedStyle(m).display !== "none" && m.querySelectorAll("input[data-dt-col]").length > 0);
+                    }"""
                 )
                 page.evaluate("() => { if (window.DeskTable && window.DeskTable.closeConfigModal) window.DeskTable.closeConfigModal(); }")
                 col_res = dispatch_uc("list.set_columns", {"page": "positions", "preset": "default"})
@@ -523,12 +564,19 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                 vm_res = dispatch_uc("list.set_view_mode", {"page": "positions", "view_mode": "grid"})
                 grid_active = page.evaluate(
                     """() => {
-                        const b = document.getElementById("books-grid-btn");
-                        const g = document.getElementById("books-grid-wrap") || document.getElementById("books-grid");
-                        return Boolean((b && (b.classList.contains("on") || b.classList.contains("is-on") || b.getAttribute("aria-pressed") === "true")) || (g && !g.hidden));
+                        const g = document.getElementById("books-gridview");
+                        const w = document.getElementById("books-wrap");
+                        return Boolean(g && w && getComputedStyle(g).display !== "none" && getComputedStyle(w).display === "none");
                     }"""
                 )
                 dispatch_uc("list.set_view_mode", {"page": "positions", "view_mode": "table"})
+                table_restored = page.evaluate(
+                    """() => {
+                        const g = document.getElementById("books-gridview");
+                        const w = document.getElementById("books-wrap");
+                        return Boolean(g && w && getComputedStyle(g).display === "none" && getComputedStyle(w).display !== "none");
+                    }"""
+                )
                 flt_q_res = dispatch_uc("list.set_filter", {"page": "positions", "query": "NVDA"})
                 flt_q_rows = page.evaluate("() => document.querySelectorAll('#books-tb tr[data-symbol]:not(.tot)').length")
                 flt_res = dispatch_uc("list.set_filter", {"page": "positions", "clear": True})
@@ -554,6 +602,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     "th_count": col_th_cnt,
                     "view_mode": vm_res,
                     "grid_active": grid_active,
+                    "table_restored": table_restored,
                     "filter_query_rows": flt_q_rows,
                     "filter_clear_rows": flt_clear_rows,
                     "export_csv": exp_res,
@@ -564,10 +613,12 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     and pos_first_sym == "NVDA"
                     and pos_ready
                     and col_modal_res.get("ok")
+                    and col_modal_open
                     and col_res.get("ok")
                     and col_th_cnt > 3
                     and vm_res.get("ok")
                     and grid_active
+                    and table_restored
                     and flt_q_res.get("ok")
                     and flt_q_rows == 1
                     and flt_res.get("ok")
@@ -577,13 +628,14 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                 ):
                     failures.append(f"持仓列表 5 项动作或真实 DOM 校验异常: {report['checks']['positions_list']}")
 
-                # 2c) orders_view 域（1 项：orders.set_view）+ 真实 DOM 筛选与模式切换断言
+                # 2c) orders_view 域（1 项：orders.set_view）+ 真实 #books-tb DOM 筛选与模式切换断言
                 ord_res = dispatch_uc("orders.set_view", {"order_mode": "active", "order_status": "submitted"}, nav="#orders")
                 ord_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('orders')")
-                ord_has_aapl = page.evaluate("() => (document.getElementById('orders-tb') || document.getElementById('vBooks') || document.body).textContent.includes('AAPL')")
+                ord_has_aapl = page.evaluate("() => { const tb = document.getElementById('books-tb'); return Boolean(tb && tb.textContent.includes('AAPL')); }")
                 ord_q_none = dispatch_uc("orders.set_view", {"order_mode": "active", "query": "MSFT"})
-                ord_after_msft = page.evaluate("() => (document.getElementById('orders-tb') ? document.getElementById('orders-tb').textContent.includes('AAPL') : false)")
+                ord_after_msft = page.evaluate("() => { const tb = document.getElementById('books-tb'); return Boolean(tb && tb.textContent.includes('AAPL')); }")
                 dispatch_uc("orders.set_view", {"clear": True})
+                ord_after_clear = page.evaluate("() => { const tb = document.getElementById('books-tb'); return Boolean(tb && tb.textContent.includes('AAPL')); }")
                 ord_arch = dispatch_uc("orders.set_view", {"order_mode": "archive"})
                 page.wait_for_timeout(100)
                 ord_arch_on = page.evaluate(
@@ -595,9 +647,19 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     "ready": bool(ord_ready),
                     "has_aapl": ord_has_aapl,
                     "msft_filtered_out_aapl": not ord_after_msft,
+                    "clear_restored_aapl": ord_after_clear,
                     "archive_mode_active": ord_arch_on,
                 }
-                if not (ord_res.get("ok") and ord_ready and ord_has_aapl and ord_q_none.get("ok") and not ord_after_msft and ord_arch.get("ok") and ord_arch_on):
+                if not (
+                    ord_res.get("ok")
+                    and ord_ready
+                    and ord_has_aapl
+                    and ord_q_none.get("ok")
+                    and not ord_after_msft
+                    and ord_after_clear
+                    and ord_arch.get("ok")
+                    and ord_arch_on
+                ):
                     failures.append(f"挂单筛选或真实 DOM 校验异常: {report['checks']['orders_view']}")
 
                 # 2d) stock_chart + options 域（3 项：stock.switch_tab / options.set_filter / chart.set_config）
@@ -642,14 +704,23 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     "() => { const b = document.querySelector('#page-returns [data-lg-tab=\"best_time\"]'); return Boolean(b && (b.classList.contains('is-on') || b.classList.contains('on') || b.classList.contains('active') || b.getAttribute('aria-selected') === 'true')); }"
                 )
                 ret_d = dispatch_uc("returns.inspect_deep", {"time_basis": "exit"})
+                try:
+                    page.wait_for_function(
+                        "() => { const b = document.querySelector('#page-returns [data-lt-basis=\"exit\"]'); return Boolean(b && (b.classList.contains('is-on') || b.classList.contains('on') || b.classList.contains('is-active') || b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-selected') === 'true')); }",
+                        timeout=3000,
+                    )
+                    ret_basis_dom_on = True
+                except Exception:
+                    ret_basis_dom_on = False
                 ret_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('returns')")
                 report["checks"]["returns_deep"] = {
                     "set_view": ret_v,
                     "best_time_tab_on": ret_tab_on,
                     "inspect_deep": ret_d,
+                    "exit_basis_dom_on": ret_basis_dom_on,
                     "ready": bool(ret_ready),
                 }
-                if not (ret_v.get("ok") and ret_tab_on and ret_d.get("ok") and ret_d.get("time_basis") == "exit" and ret_ready):
+                if not (ret_v.get("ok") and ret_tab_on and ret_d.get("ok") and ret_d.get("time_basis") == "exit" and ret_basis_dom_on and ret_ready):
                     failures.append(f"报告视图/深层操控或真实 DOM 校验异常: {report['checks']['returns_deep']}")
 
                 # 2f) bookkeeping + bookkeeping_modal 域（2 项：bookkeeping.set_view / bookkeeping.prefill_entry）+ 零写盘校验
@@ -737,6 +808,17 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     {"box_id": "version-info-box", "changelog": "open", "audit_tab": "routes", "prompts_tab": "ibkr"},
                     nav="#status",
                 )
+                page.evaluate(
+                    """() => {
+                        window.__e2eScrolledId = "";
+                        const el = document.getElementById("owner-settings-box");
+                        if (el && !el.__e2eScrollSpied) {
+                            const orig = el.scrollIntoView.bind(el);
+                            el.scrollIntoView = (...a) => { window.__e2eScrolledId = el.id; return orig(...a); };
+                            el.__e2eScrollSpied = true;
+                        }
+                    }"""
+                )
                 foc_res = dispatch_uc("global.focus_section", {"box_id": "owner-settings-box"})
                 status_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('status')")
                 status_dom = page.evaluate(
@@ -748,6 +830,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                         return {
                             changelog_visible: Boolean(cl && !cl.hidden),
                             owner_box_exists: Boolean(ownerBox),
+                            scrolled_id: String(window.__e2eScrolledId || ""),
                             prompts_ibkr_on: paOn,
                         };
                     }"""
@@ -758,6 +841,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     "ready": bool(status_ready),
                     "changelog_visible": status_dom["changelog_visible"],
                     "owner_box_exists": status_dom["owner_box_exists"],
+                    "scrolled_id": status_dom["scrolled_id"],
                     "audit_tab": status_res.get("audit_tab"),
                     "prompts_ibkr_on": status_dom["prompts_ibkr_on"],
                 }
@@ -769,6 +853,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     and status_ready
                     and status_dom["changelog_visible"]
                     and status_dom["owner_box_exists"]
+                    and status_dom["scrolled_id"] == "owner-settings-box"
                     and status_dom["prompts_ibkr_on"]
                 ):
                     failures.append(f"状态卡片只读操控或子页签 DOM 校验异常: {report['checks']['status_card']}")

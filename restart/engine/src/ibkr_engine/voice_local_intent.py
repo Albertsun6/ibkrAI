@@ -1283,10 +1283,25 @@ async def dispatch_local_fixed_intent(
                     if raw_pj:
                         try:
                             obj_p = json.loads(raw_pj)
-                            if isinstance(obj_p, dict):
-                                parsed_ui_params = obj_p
                         except Exception:
-                            parsed_ui_params = {}
+                            return {
+                                "ok": False,
+                                "tier": "tier1",
+                                "status": "rejected",
+                                "utterance": text,
+                                "placed_to_broker": False,
+                                "message": "本地模型输出的界面操控参数 JSON 无效，已拒绝执行",
+                            }
+                        if not isinstance(obj_p, dict):
+                            return {
+                                "ok": False,
+                                "tier": "tier1",
+                                "status": "rejected",
+                                "utterance": text,
+                                "placed_to_broker": False,
+                                "message": "本地模型输出的界面操控参数必须为 JSON 对象，已拒绝执行",
+                            }
+                        parsed_ui_params = obj_p
                     if raw_aid:
                         ui_res, ui_ev = ai_ui_catalog.validate_and_authorize_ui_control(
                             engine, raw_aid, parsed_ui_params, context=frozen_ctx, channel="voice_18082", seq=1
