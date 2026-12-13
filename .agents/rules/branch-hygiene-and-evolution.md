@@ -26,7 +26,7 @@ Before starting feature or bugfix work (and before creating or reusing a git wor
 ## 3. Repository Structural & Safety Gates
 - **Protected root files**: Never modify root `CLAUDE.md` or `.mcp.json`. Put Antigravity customizations in `.agents/rules/` and `.agents/skills/`.
 - **Order boundary**: `placeOrder(`, `.transmit = True`, and `reqGlobalCancel(` may ONLY appear in `restart/engine/src/ibkr_engine/trading/submit.py`.
-- **File size gates**: Keep `runtime.py < 2100` lines, `web/app.py < 650` lines, `web/static/desk.js < 1500` lines. Extract new route/runtime cohesive groups into `web/routes_*.py` and `engine_*.py`.
+- **File size gates**: Keep `runtime.py < 2100` lines (ratchet `< 1780`), `web/app.py < 480` lines, `web/static/desk.js < 1390` lines. Extract new route/runtime cohesive groups into `web/routes_*.py` and `engine_*.py`.
 - **Frontend gates**: Every JS `esc()` must delegate to `window.DeskCore.esc` or escape `'` as `&#39;`; `desk.css` forbids `font-size: 11px`/`12px` and keeps `10px` count == 1; business pages contain no prose paragraphs; 持仓（`#books-tbl`）与选股（`#desk-tbl`）共用 `DeskTable` 统一列表规范，涉及「列表页」列/行操作调整时须同步核查两处及 `table_config.py`。
   - **主题 Token 单一真源**：所有子样式表必须 100% 继承 `desk-tokens.css`，严禁在其它 `.css` 的任何选择器中重声明 `--c-*`、`--fs-*`、`--fw-*`、`--lb-*` 变量。
   - **商业软件零冗余与零常驻帮助原则**：禁止重复自明单位（如 `笔数 5 笔`、`[股]`、`USD` 后缀）、中英叠词及业务单据上的常驻说明副标题/教程提示/举例式长 `placeholder`；所有口径与操作帮助一律收敛为 `data-tip` 鼠标悬停提示或 `#help` 说明页。
