@@ -683,6 +683,7 @@ function makeEl(tag, id) {
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
     appendChild(ch) { this.children.push(ch); return ch; },
+    remove() {},
     addEventListener() {},
     closest() { return null; },
     querySelector(sel) {
@@ -718,6 +719,8 @@ const byId = {
   "ai-sheet": makeEl("DIV", "ai-sheet"),
   "ai-log": makeEl("DIV", "ai-log"),
   "ai-q": makeEl("TEXTAREA", "ai-q"),
+  "ai-attach": makeEl("DIV", "ai-attach"),
+  "ai-composer-shell": makeEl("DIV", "ai-composer-shell"),
   "ai-live-bar": makeEl("DIV", "ai-live-bar"),
   "ai-live-btn": makeEl("BUTTON", "ai-live-btn"),
   "ai-send": makeEl("BUTTON", "ai-send"),
@@ -841,11 +844,26 @@ async function run() {
   const wsB = allSockets[0];
   assert(wsB.url.includes("audio=bin"));
 
-  wsB.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 21, output_sample_rate: 24000 }) });
+  wsB.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 26, output_sample_rate: 24000 }) });
   await new Promise((r) => setTimeout(r, 15));
   const stopBtnBefore = byId["ai-live-stop"];
   const capNode = createdNodes.find((n) => n.name === "hetian-capture-processor");
   assert(capNode, "应建立 capture worklet 节点");
+  assert(byId["ai-composer-shell"].classList.contains("is-live-on"), "Live 开启后必须原地变形隐藏底栏");
+  assert.strictEqual(byId["ai-live-status"].textContent, "实时通话", "Live 状态文案严禁暴露受控工具数等工程术语");
+  assert.strictEqual(byId["ai-live-mode"].hidden, true, "Worklet 内部模式徽章必须隐藏");
+  wsB.onmessage({ data: JSON.stringify({ type: "bot_transcript", text: "我可以调用 option_chain_" }) });
+  assert(!byId["ai-live-cap"].textContent.includes("option_chain"), "流式中间帧严禁泄露工具名前缀 (F5)");
+  wsB.onmessage({ data: JSON.stringify({ type: "bot_transcript", text: "lookup、option_range_strategy 以及 manual_order=true" }) });
+  assert(!byId["ai-live-cap"].textContent.includes("option_chain_lookup"), "Live 字幕严禁泄露英文工具名");
+  assert(!byId["ai-live-cap"].textContent.includes("manual_order"), "Live 字幕严禁泄露 manual_order (F6)");
+  assert(byId["ai-live-cap"].textContent.includes("期权链查询") && byId["ai-live-cap"].textContent.includes("区间期权测算") && byId["ai-live-cap"].textContent.includes("外部手工单"), "Live 字幕应自动转译为中文业务名");
+  assert(byId["ai-attach"].classList.contains("is-live-hidden"), "进入 Live 通话必须隐藏待发附件条保持严格单行 (F2)");
+  byId["ai-mask"].setAttribute("data-ai-layout", "floating");
+  byId["ai-q"].value = "第一行\n第二行\n第三行";
+  byId["ai-q"].scrollHeight = 96;
+  window.DeskAI.resizeComposerInput();
+  assert.strictEqual(byId["ai-q"].style.height, "28px", "悬浮态粘贴多行指令时输入区可视高度必须锁死单行 (F1)");
 
   // 2) 严格静音时序：发 1 帧 PCM -> 触发静音 -> 投递滞后旧 epoch 0 的 PCM -> 重复静音 -> 解静音发新 epoch 1 的 PCM
   const audioSess = window.DeskAILiveAudio;

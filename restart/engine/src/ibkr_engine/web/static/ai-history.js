@@ -41,6 +41,9 @@
           var dot = document.createElement("span");
           dot.className = "ai-dot " + (ready ? "is-on" : "is-off");
           b.insertBefore(dot, b.firstChild);
+          if (p === "local-llm") {
+            opts[i].hidden = !ready;
+          }
         }
       })
       .catch(function () {});

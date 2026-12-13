@@ -754,9 +754,9 @@ vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), w);
 vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), w);
 
 async function run() {
-  // 旧默认 gemini-4-hydrogen 自动迁移为智能路由 auto
+  // 旧默认 gemini-4-hydrogen 自动迁移为智能路由 auto（去 Auto 叠词）
   assert.strictEqual(byId["ai-model-main"].textContent, "智能路由");
-  assert.strictEqual(byId["ai-model-sub"].textContent, "Auto");
+  assert.strictEqual(byId["ai-model-sub"].textContent, "");
   assert.strictEqual(ls["desk.aiProvider"], "auto");
 
   // 触发 PTT 录音并松手填入：首请求 403 -> 自动拉 /api/ai/status 刷新 meta -> 重试成功填入

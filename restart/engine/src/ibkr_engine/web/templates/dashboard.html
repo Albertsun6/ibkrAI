@@ -880,10 +880,10 @@
         <div class="ai-b" id="ai-log"></div>
       </div>
       <div class="ai-dock" id="ai-dock">
-        <div class="ai-live-bar" id="ai-live-bar" data-worklet-url="/static/ai-live-worklet.js?v={{ asset_v() }}" hidden></div>
         <div class="ai-attach" id="ai-attach" hidden></div>
         <div class="ai-f-wrap">
           <div class="ai-composer-shell" id="ai-composer-shell">
+            <div class="ai-live-bar" id="ai-live-bar" data-worklet-url="/static/ai-live-worklet.js?v={{ asset_v() }}" hidden></div>
             <div class="ai-composer" id="ai-composer">
               <div class="ai-cbar">
                 <div class="ai-cleft">
@@ -895,17 +895,16 @@
                   <div class="ai-mwrap">
                     <button type="button" class="ai-mbtn" id="ai-model-btn" title="切换对话引擎">
                       <span class="ai-mmain" id="ai-model-main">智能路由</span>
-                      <span class="ai-msub" id="ai-model-sub">Auto</span>
+                      <span class="ai-msub" id="ai-model-sub"></span>
                       <svg class="ai-mchev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L6 4.5l3 3"/></svg>
                     </button>
                     <div class="ai-mmenu" id="ai-model-menu" hidden>
-                      <button type="button" class="ai-mopt on" data-ai-prov="auto"><b>智能路由</b><span>Auto · 本地秒回 / 云端投研</span></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-hydrogen"><b>Gemini 4 Hydrogen</b><span>原生多模态真流式</span></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-carbon"><b>Gemini 4 Carbon</b><span>复杂期权与 SEC 投研</span></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="codex"><b>Codex CLI</b><span>ChatGPT 订阅 · 跨厂商兜底</span></button>
-                      <div class="ai-mdiv">高级与本地</div>
-                      <button type="button" class="ai-mopt" data-ai-prov="local-fast"><b>本地</b><span>18081+18082 · 纯本机不升云</span></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="local-llm"><b>本地对话</b><span>18080 · llama.cpp</span></button>
+                      <button type="button" class="ai-mopt on" data-ai-prov="auto" title="简单查价与跳页本地秒回，复杂投研自动升云"><b>智能路由</b></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-hydrogen" title="高速多模态日常对话与看图"><b>Gemini 4 Hydrogen</b></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-carbon" title="深度期权策略与财报投研"><b>Gemini 4 Carbon</b></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="codex" title="OpenAI 跨模型备选通道"><b>Codex</b></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="local-fast" title="仅使用本机离线语音与指令，不联网升云"><b>纯本地</b></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="local-llm" title="本机离线大模型自由对话" hidden><b>本地对话</b></button>
                     </div>
                   </div>
                 </div>
