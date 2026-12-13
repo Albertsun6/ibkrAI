@@ -309,7 +309,7 @@ def test_frontend_modal_family_zero_redundancy_and_single_error(tmp_path):
 
     bundle = "\n".join(
         (STATIC / name).read_text(encoding="utf-8")
-        for name in ("desk-core.js", "order-ticket-v7.js", "order-modal.js")
+        for name in ("desk-core.js", "order-modal-views.js", "order-ticket-v7.js", "order-modal.js")
     )
     js = _VM_DOM + r"""
 let whatifCalls = 0;
@@ -553,7 +553,7 @@ def test_closed_ui_copy_graying_and_picks_switch_no_false_flash(tmp_path):
     desk_table_js = (STATIC / "desk-table.js").read_text(encoding="utf-8")
     desk_lb_js = (STATIC / "desk-longbridge.js").read_text(encoding="utf-8")
     desk_nav_js = (STATIC / "desk-nav.js").read_text(encoding="utf-8")
-    desk_js = (STATIC / "desk.js").read_text(encoding="utf-8")
+    desk_js = (STATIC / "desk.js").read_text(encoding="utf-8") + "\n" + (STATIC / "desk-screener-data.js").read_text(encoding="utf-8")
     desk_ui_css = (STATIC / "desk-ui.css").read_text(encoding="utf-8")
 
     # 1) 静态源码守卫：跨页切换保留热缓存；metrics 空响应去重以 null 区分首次加载；停盘灰显覆盖买卖比条与持仓当日盈亏

@@ -487,6 +487,7 @@ vm.createContext(ctx);
 
 vm.runInContext(fs.readFileSync(staticDir + "/desk-core.js", "utf8"), ctx);
 vm.runInContext(fs.readFileSync(staticDir + "/desk-books-orders.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(staticDir + "/order-modal-views.js", "utf8"), ctx);
 vm.runInContext(fs.readFileSync(staticDir + "/order-ticket-v7.js", "utf8"), ctx);
 
 assert.strictEqual(ctx.DeskGlossary.tif("OPG"), "开盘竞价");

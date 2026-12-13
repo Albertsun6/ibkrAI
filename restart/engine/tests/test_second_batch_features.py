@@ -101,9 +101,7 @@ const assert = require("assert");
 const ctx = { window: null, document: { addEventListener() {}, getElementById() { return null; } } };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
-vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), ctx);
-vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), ctx);
+process.argv.slice(1).forEach((p) => { vm.runInContext(fs.readFileSync(p, "utf8"), ctx); });
 
 // DeskCore.shortName
 assert.strictEqual(ctx.DeskCore.shortName("NVIDIA Corporation（英伟达）", "NVDA"), "英伟达");
@@ -387,9 +385,7 @@ const ctx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
-vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), ctx);
-vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), ctx);
+process.argv.slice(1).forEach((p) => { vm.runInContext(fs.readFileSync(p, "utf8"), ctx); });
 
 (async () => {
   await new Promise((r) => setTimeout(r, 15));
@@ -435,6 +431,7 @@ vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), ctx);
             ticket_script,
             str(STATIC / "order-ticket-opt.js"),
             str(STATIC / "desk-range-pricer.js"),
+            str(STATIC / "order-ticket-form.js"),
             str(STATIC / "order-ticket.js"),
         ],
         capture_output=True,

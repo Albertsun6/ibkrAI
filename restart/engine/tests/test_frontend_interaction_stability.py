@@ -671,7 +671,7 @@ def test_click_and_dblclick_survive_quote_ticks_in_dom():
   loadScripts(env, [
     "page-lifecycle.js", "desk-core.js", "desk-table.js", "desk-logos.js",
     "desk-longbridge.js", "desk-detail.js", "desk-picks-data.js", "desk-follow.js",
-    "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-books.js", "desk.js"
+    "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-screener-data.js", "desk-books.js", "desk.js"
   ]);
 
   // 1) 持仓页：mousedown 落在 CRWV 内层 span -> 高频 quotes + snapshot 推送 -> mouseup -> 原节点仍存活且 click 必达
@@ -894,7 +894,7 @@ def test_single_ingest_and_single_paint_per_tick():
   loadScripts(env, [
     "page-lifecycle.js", "desk-core.js", "desk-table.js", "desk-logos.js",
     "desk-longbridge.js", "desk-detail.js", "desk-picks-data.js", "desk-follow.js",
-    "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-books.js", "desk.js"
+    "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-screener-data.js", "desk-books.js", "desk.js"
   ]);
 
   env.win.location.hash = "#positions";
@@ -968,7 +968,7 @@ def test_zero_ms_detail_preview_no_cross_contamination_and_premarket_ttl():
   loadScripts(env, [
     "page-lifecycle.js", "desk-core.js", "desk-table.js", "desk-logos.js",
     "desk-longbridge.js", "desk-detail.js", "desk-picks-data.js", "desk-follow.js",
-    "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-books.js", "desk.js"
+    "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-screener-data.js", "desk-books.js", "desk.js"
   ]);
 
   // 1) 持仓页右侧默认展开 CRWV -> 点击 ANT：0ms 本地切详情且清掉 CRWV 盘口 reason/pending，260ms 内零 fetch
@@ -1293,7 +1293,7 @@ def test_sitewide_audit_races_and_stability():
     loadScripts(env, [
       "page-lifecycle.js", "desk-core.js", "desk-table.js", "desk-logos.js",
       "desk-longbridge.js", "desk-detail.js", "desk-picks-data.js", "desk-follow.js",
-      "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-books.js", "desk.js"
+      "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-screener-data.js", "desk-books.js", "desk.js"
     ]);
     env.win.location.hash = "#positions";
     env.win.DeskPanel.sync();

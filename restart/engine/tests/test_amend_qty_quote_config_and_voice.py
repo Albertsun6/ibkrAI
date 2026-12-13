@@ -192,7 +192,7 @@ const ctx = {{
 ctx.window = ctx;
 ctx.globalThis = ctx;
 vm.createContext(ctx);
-for (const name of ["desk-inspector.js", "desk-longbridge.js", "order-ticket-v7.js", "voice-ptt.js"]) {{
+for (const name of ["desk-inspector.js", "desk-longbridge.js", "order-modal-views.js", "order-ticket-v7.js", "voice-ptt.js"]) {{
   vm.runInContext(fs.readFileSync({json.dumps(str(STATIC))} + "/" + name, "utf8"), ctx);
 }}
 // 1) Codex 探针回归：新单标的列表（含空数组）必须覆盖旧快照，且 0ms 乐观更新立即生效

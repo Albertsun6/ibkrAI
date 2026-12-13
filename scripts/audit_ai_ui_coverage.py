@@ -35,7 +35,9 @@ FORBIDDEN_ORDER_CONTROL_IDS = frozenset(
 )
 FORBIDDEN_ORDER_JS_FILES = (
     "order-modal.js",
+    "order-modal-views.js",
     "order-ticket.js",
+    "order-ticket-form.js",
     "order-ticket-opt.js",
     "order-ticket-v7.js",
     "draft-card.js",

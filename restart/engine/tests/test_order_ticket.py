@@ -693,7 +693,7 @@ def _ticket_bundle() -> str:
     sdir = ROOT / "src" / "ibkr_engine" / "web" / "static"
     return "\n".join(
         (sdir / name).read_text(encoding="utf-8")
-        for name in ("desk-core.js", "order-ticket-opt.js", "order-modal.js", "order-hub.js", "order-ticket.js")
+        for name in ("desk-core.js", "order-modal-views.js", "order-modal.js", "order-hub.js", "order-ticket-opt.js", "order-ticket-form.js", "order-ticket.js")
     )
 
 

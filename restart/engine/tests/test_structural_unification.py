@@ -256,8 +256,8 @@ def test_architecture_invariants_across_repo():
         if css_path.name == "desk-tokens.css":
             continue
         assert not css_token_re.search(css_path.read_text(encoding="utf-8")), f"{css_path.name} 违规重声明基础主题 Token"
-    assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 1500
-    assert len((WEB / "static" / "order-ticket.js").read_text(encoding="utf-8").splitlines()) < 1080
+    assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 1390
+    assert len((WEB / "static" / "order-ticket.js").read_text(encoding="utf-8").splitlines()) < 960
     assert len((SRC / "runtime.py").read_text(encoding="utf-8").splitlines()) < 2100
     assert len((SRC / "ib" / "ibapi_session.py").read_text(encoding="utf-8").splitlines()) < 1260
     assert len((SRC / "state_machine.py").read_text(encoding="utf-8").splitlines()) < 845
@@ -276,11 +276,15 @@ def test_architecture_invariants_across_repo():
         WEB / "static" / "ai-wake.js": 1350,
         WEB / "static" / "ai-wake-ui.js": 850,
         WEB / "static" / "ai-wake-audio.js": 600,
-        WEB / "static" / "desk-table.js": 1470,
+        WEB / "static" / "desk-screener-data.js": 250,
+        WEB / "static" / "desk-table.js": 1155,
+        WEB / "static" / "desk-table-modal.js": 460,
         WEB / "static" / "panel-render.js": 1300,
         WEB / "static" / "ledger.js": 1115,
-        WEB / "static" / "order-modal.js": 1100,
-        WEB / "static" / "order-ticket-v7.js": 600,
+        WEB / "static" / "order-modal.js": 760,
+        WEB / "static" / "order-modal-views.js": 635,
+        WEB / "static" / "order-ticket-form.js": 260,
+        WEB / "static" / "order-ticket-v7.js": 500,
         WEB / "static" / "order-ticket-opt.js": 700,
         WEB / "static" / "desk-ui.css": 1200,
         WEB / "static" / "app.css": 1190,

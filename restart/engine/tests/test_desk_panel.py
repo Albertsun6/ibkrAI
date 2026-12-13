@@ -15,7 +15,7 @@ from ibkr_engine.web.desk_boot import desk_boot
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
 HTML = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
-DESK_JS = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+DESK_JS = (WEB / "static" / "desk.js").read_text(encoding="utf-8") + "\n" + (WEB / "static" / "desk-screener-data.js").read_text(encoding="utf-8")
 DESK_CMD = (WEB / "static" / "desk-cmd.js").read_text(encoding="utf-8")
 DESK_STOCK_VIEW = (WEB / "static" / "desk-stock-view.js").read_text(encoding="utf-8")
 DESK_PICKS_DATA = (WEB / "static" / "desk-picks-data.js").read_text(encoding="utf-8")

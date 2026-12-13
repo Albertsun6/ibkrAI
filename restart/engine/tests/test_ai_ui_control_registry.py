@@ -561,8 +561,8 @@ const retDeepRes = reg.applyPureUiEvent({
   ui_control: { action_id: "returns.inspect_deep", params: { column: "symbol" }, action_instance_id: "uic_p2_ret", seq: 1 }
 });
 
-// 5) 动态渲染确认卡与 OrderModal 源码不含 data-ai-action
-const modalSrc = fs.readFileSync(path.join(staticDir, "order-modal.js"), "utf8");
+// 5) 动态渲染确认卡与 OrderModal / OrderModalViews 源码不含 data-ai-action
+const modalSrc = fs.readFileSync(path.join(staticDir, "order-modal.js"), "utf8") + "\n" + fs.readFileSync(path.join(staticDir, "order-modal-views.js"), "utf8");
 const chatSrc = fs.readFileSync(path.join(staticDir, "ai-chat.js"), "utf8");
 const modalHasDataAiAction = modalSrc.includes("data-ai-action");
 const confirmCardBlock = chatSrc.slice(chatSrc.indexOf("function appendConfirmCard"), chatSrc.indexOf("function appendConfirmCard") + 1000);

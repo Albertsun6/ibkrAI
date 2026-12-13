@@ -628,7 +628,9 @@ win.window = win;
 vm.createContext(win);
 const dir = process.env.STATIC_DIR;
 vm.runInContext(fs.readFileSync(path.join(dir, "order-ticket-opt.js"), "utf8"), win);
+vm.runInContext(fs.readFileSync(path.join(dir, "order-ticket-form.js"), "utf8"), win);
 vm.runInContext(fs.readFileSync(path.join(dir, "order-ticket.js"), "utf8"), win);
+vm.runInContext(fs.readFileSync(path.join(dir, "order-modal-views.js"), "utf8"), win);
 vm.runInContext(fs.readFileSync(path.join(dir, "order-modal.js"), "utf8"), win);
 
 async function run() {

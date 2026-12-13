@@ -443,6 +443,7 @@ const assert = require("assert");
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), ctx);
   vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), ctx);
+  vm.runInContext(fs.readFileSync(process.argv[4], "utf8"), ctx);
   setTimeout(async () => {
     const ticket = rootEl._orderTicket;
     ticket.selectContract({ symbol: "AAPL", secType: "OPT", expiry: "20261218", strike: 220, right: "C", action: "buy" });
@@ -462,7 +463,7 @@ const assert = require("assert");
 }
 """
     proc = subprocess.run(
-        [node, "-e", script, str(STATIC / "desk-options.js"), str(STATIC / "order-ticket-opt.js"), str(STATIC / "order-ticket.js")],
+        [node, "-e", script, str(STATIC / "desk-options.js"), str(STATIC / "order-ticket-opt.js"), str(STATIC / "order-ticket-form.js"), str(STATIC / "order-ticket.js")],
         capture_output=True,
         text=True,
         check=False,

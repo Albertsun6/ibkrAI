@@ -305,7 +305,7 @@ def test_ticket_v6_ui_interactions_and_trial_submit_separation(tmp_path):
     assert node
     bundle = "\n".join(
         (STATIC / name).read_text(encoding="utf-8")
-        for name in ("desk-core.js", "order-ticket-opt.js", "order-ticket-v7.js", "order-modal.js", "order-hub.js", "order-ticket.js")
+        for name in ("desk-core.js", "order-modal-views.js", "order-ticket-opt.js", "order-ticket-v7.js", "order-modal.js", "order-hub.js", "order-ticket-form.js", "order-ticket.js")
     )
     js = _VM_DOM + r"""
 const calls = [];
