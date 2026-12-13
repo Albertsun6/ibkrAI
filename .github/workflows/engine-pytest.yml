@@ -31,6 +31,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Setup Node.js for frontend VM gates
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - name: Install engine and test dependencies
         working-directory: restart/engine
         run: |

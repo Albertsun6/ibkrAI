@@ -18,6 +18,7 @@
   var VAD_SPEECH_RMS = 0.022;
 
   var TRADE_FOLLOWUP_RE = /(?:买|卖|做多|做空|开仓|建仓|平仓|清仓|全平|加仓|减仓|下单|发单|报单|撤单|撤销|撤掉|全撤|取消(?:挂单|委托|订单|第)?|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+(?:\.\d+)?\s*(?:股|张|手)|buy|sell|cancel|amend|mkt|lmt|oca)/i;
+  var PURE_VIEW_FOLLOWUP_ALLOW_RE = /^(?:请|帮我)?(?:(?:查看|看看|看下|打开|切到|切换到?|跳到)(?:我的)?(?:挂单|委托|订单)(?:页|页面|列表)?|(?:查看|切到|切换)(?:挂单)?历史归档(?:委托)?|(?:只看|切到|切换)活动(?:挂单|委托))[。！？!?\s]*$/;
   var STOP_PHRASE_RE = /^(?:退下|没事了|不用了|算了|闭嘴|结束对话|结束唤醒)[吧啊呀嘛呢\s,，。.!！?？~～]*$/;
   var OPEN_LIVE_NEG_RE = /(?:不要|不用|别|勿|没|关|退|停|挂|结束)/;
   var OPEN_LIVE_PHRASE_RE = /^(?:请|帮我|给我|我要|想)?\s*(?:打开|开启|启动|进入|唤醒|切到|切换(?:到|至|成)?|连上|连接)?\s*(?:gemini\s*)?(?:实时(?:语音)?(?:对话|通话|聊天)|实时语音|语音通话|live\s*(?:对话|通话|模式)?)[吧啊呀嘛呢哈咯\s,，。.!！?？~～]*$/i;
@@ -213,7 +214,9 @@
   }
 
   function isTradeUtteranceBlockedInFollowup(text) {
-    return TRADE_FOLLOWUP_RE.test(String(text || "").trim());
+    var s = String(text || "").trim();
+    if (!s || PURE_VIEW_FOLLOWUP_ALLOW_RE.test(s)) return false;
+    return TRADE_FOLLOWUP_RE.test(s);
   }
 
   function escapeRegExp(s) {

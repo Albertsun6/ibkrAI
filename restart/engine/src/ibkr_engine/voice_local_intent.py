@@ -133,6 +133,8 @@ _INTENT_JSON_SCHEMA: dict[str, Any] = {
                 "high_price",
                 "query_tool",
                 "page",
+                "ui_action_id",
+                "ui_params_json",
                 "watchlist_op",
                 "reason",
             ],
@@ -146,6 +148,7 @@ _INTENT_JSON_SCHEMA: dict[str, Any] = {
                         "open_ticket",
                         "readonly_query",
                         "ui_navigate",
+                        "ui_control",
                         "watchlist_action",
                         "unsupported_complex",
                     ],
@@ -192,6 +195,8 @@ _INTENT_JSON_SCHEMA: dict[str, Any] = {
                     ],
                 },
                 "page": {"type": "string"},
+                "ui_action_id": {"type": "string"},
+                "ui_params_json": {"type": "string"},
                 "watchlist_op": {"type": "string", "enum": ["", "add", "remove", "clear_all"]},
                 "reason": {"type": "string"},
             },
@@ -435,6 +440,7 @@ async def _call_local_intent_llm(
         "禁止猜数字或自创股票代码；若用户原话未指定股票代码/名称（或说「这只/当前」）且上下文提供非空 symbol，则填该上下文 symbol，否则留空。"
         "intent_kind='order_action' 仅限明确包含「撤单/取消/改价/改单/修改委托」的既有挂单操作；凡是新建买入/卖出/平仓口令（含「五十块卖一百股CRWV」这类口语报价）一律设 intent_kind='order_create' 并填入 limit_price。"
         "若用户说「现价买入/卖出」且未给出具体金额，设 use_realtime_bbo=true, limit_price=null。"
+        "纯界面视图操控（切换主题、列表/网格、排序、挂单视图、期权链过滤、个股子页签、图表指标、报告/记账/新闻筛选）设 intent_kind='ui_control'，填 ui_action_id 与 JSON 字符串 ui_params_json（如 '{\"palette\":\"warm\"}'）。"
         "非固定交易/行权测算/改撤指令（如行情分析、比较、新闻、闲聊）设 intent_kind='unsupported_complex'。"
     )
     user_msg = json.dumps(
@@ -1131,6 +1137,51 @@ async def dispatch_local_fixed_intent(
                 )
                 return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt(wl_kind, wl_slots, wl_miss))
 
+    # 0) 0ms 确定性纯视图 ui_control 优先放行（严防期权链/挂单筛选被交易线索词误拦；含明确交易动词/数量/单号时跳过）
+    if (
+        not _PRIMARY_ACT_RE.search(text)
+        and not _QTY_UNIT_NUM_RE.search(norm)
+        and not _CANCEL_ID_RE.search(norm)
+        and not _AMEND_ID_RE.search(norm)
+    ):
+        from ibkr_engine import ai_ui_catalog
+
+        t0_ui = ai_ui_catalog.match_tier0_ui_control(text, context=frozen_ctx)
+        if t0_ui is not None:
+            ui_aid, ui_params, ui_label = t0_ui
+            ui_res, ui_ev = ai_ui_catalog.validate_and_authorize_ui_control(
+                engine, ui_aid, ui_params, context=frozen_ctx, channel="voice_18082", seq=1
+            )
+            if read_only and ui_res.get("ui_side_effect") in {"export", "tts_network"}:
+                return {
+                    "ok": False,
+                    "tier": "safety",
+                    "status": "rejected",
+                    "utterance": text,
+                    "placed_to_broker": False,
+                    "message": "追问窗口仅支持本地只读查询与纯视图界面操控，外发或导出操作请重新喊唤醒词",
+                }
+            if ui_res.get("ok") and isinstance(ui_ev, dict):
+                ev_body = {k: v for k, v in ui_ev.items() if k != "type"}
+                return {
+                    "ok": True,
+                    "tier": "tier0",
+                    "status": "answered",
+                    "utterance": text,
+                    "placed_to_broker": False,
+                    "reply": f"已为您{ui_label}。",
+                    "panel_action": ev_body,
+                    "panel_actions": [ev_body],
+                }
+            return {
+                "ok": False,
+                "tier": "tier0",
+                "status": "rejected",
+                "utterance": text,
+                "placed_to_broker": False,
+                "message": str(ui_res.get("error") or "界面操控参数不足"),
+            }
+
     has_trade_cue = _has_trade_or_order_cue(text, norm, names=names, frozen_symbol=frozen_symbol)
 
     # 0a) 纯只读查询与界面导航（不含任何交易/改撤/数量/期权线索时优先毫秒级本地回答）
@@ -1201,15 +1252,7 @@ async def dispatch_local_fixed_intent(
                 "message": f"本地暂无 {sym_q} 报价与标的数据，请先在选股或搜索中打开该股拉取行情",
             }
 
-        # 0b) 纯非交易问句/对话：追问窗口拒升云；口语化界面/只读查询先尝试本机 18082 Tier-1，深度分析或 18082 未就绪时再按授权升云
-        if read_only:
-            return {
-                "ok": False,
-                "tier": "safety",
-                "status": "rejected",
-                "utterance": text,
-                "message": "追问窗口仅支持本地只读查询与界面导航，交易或深度问答请重新喊唤醒词",
-            }
+        # 0b) 纯非交易问句/对话：口语化界面/只读查询先尝试本机 18082 Tier-1（追问窗仅放行只读与纯视图操控，绝不升云/写自选）
         if not _DEEP_ANALYSIS_CUE_RE.search(text):
             llm_non_trade = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx, timeout_sec=2.5)
             if llm_non_trade.get("ok") and isinstance(llm_non_trade.get("data"), dict):
@@ -1231,6 +1274,36 @@ async def dispatch_local_fixed_intent(
                             "reply": f"已切至 `{target_hash}`。",
                             "panel_action": {"navigate": target_hash},
                         }
+                elif nt_kind == "ui_control":
+                    from ibkr_engine import ai_ui_catalog
+
+                    raw_aid = str(nt_slots.get("ui_action_id") or "").strip()
+                    raw_pj = str(nt_slots.get("ui_params_json") or "").strip()
+                    parsed_ui_params: dict[str, Any] = {}
+                    if raw_pj:
+                        try:
+                            obj_p = json.loads(raw_pj)
+                            if isinstance(obj_p, dict):
+                                parsed_ui_params = obj_p
+                        except Exception:
+                            parsed_ui_params = {}
+                    if raw_aid:
+                        ui_res, ui_ev = ai_ui_catalog.validate_and_authorize_ui_control(
+                            engine, raw_aid, parsed_ui_params, context=frozen_ctx, channel="voice_18082", seq=1
+                        )
+                        if ui_res.get("ok") and isinstance(ui_ev, dict):
+                            if not (read_only and ui_res.get("ui_side_effect") in {"export", "tts_network"}):
+                                ev_body = {k: v for k, v in ui_ev.items() if k != "type"}
+                                return {
+                                    "ok": True,
+                                    "tier": "tier1",
+                                    "status": "answered",
+                                    "utterance": text,
+                                    "placed_to_broker": False,
+                                    "reply": str(ui_res.get("message") or "已执行界面操作。"),
+                                    "panel_action": ev_body,
+                                    "panel_actions": [ev_body],
+                                }
                 elif nt_kind == "readonly_query":
                     q_tool = str(nt_slots.get("query_tool") or "").strip()
                     if q_tool:
@@ -1264,7 +1337,7 @@ async def dispatch_local_fixed_intent(
                                 "data": q_res,
                                 "panel_action": {},
                             }
-                elif nt_kind == "watchlist_action" and ai_broker is not None:
+                elif nt_kind == "watchlist_action" and not read_only and ai_broker is not None:
                     w_op = str(nt_slots.get("watchlist_op") or "").strip().lower()
                     sym_w = str(nt_slots.get("symbol") or "").strip().upper()
                     if w_op in {"add", "remove", "clear_all"} and (w_op == "clear_all" or sym_w):
@@ -1284,6 +1357,14 @@ async def dispatch_local_fixed_intent(
                                 "reply": wl_res.get("message") or "已弹出自选确认卡片，请点击「确认执行」。",
                                 "panel_action": {},
                             }
+        if read_only:
+            return {
+                "ok": False,
+                "tier": "safety",
+                "status": "rejected",
+                "utterance": text,
+                "message": "追问窗口仅支持本地只读查询与界面导航，交易或深度问答请重新喊唤醒词",
+            }
         if allow_cloud_escalate is True:
             return {
                 "ok": True,

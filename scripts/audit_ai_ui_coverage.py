@@ -186,8 +186,39 @@ def _run_e2e_sandbox_server(port: int, db_dir: str) -> int:
     sec_mod.read_keychain = lambda *a, **k: None
     sec_mod.hydrate_keychain_into_environ = lambda *a, **k: None
 
-    # F1 防线：完全离线 AutoUpdater 替身，物理阻断 /api/system/update/* 触发任何真实 git fetch / merge / pip
+    # F1 防线：完全离线 AutoUpdater 替身 + subprocess git 调用计数探针，物理阻断 /api/system/update/* 触发任何真实 git fetch / merge / pip
     updater_git_ops = {"count": 0}
+    _orig_sp_run = subprocess.run
+    _orig_sp_popen = subprocess.Popen
+
+    _MUTATING_GIT_SUBCMDS = frozenset({"fetch", "pull", "merge", "checkout", "reset", "rebase", "clean", "commit", "push", "tag", "stash"})
+
+    def _is_git_cmd(args: Any) -> bool:
+        toks: list[str] = []
+        if isinstance(args, (list, tuple)) and args:
+            toks = [str(x) for x in args]
+        elif isinstance(args, str):
+            toks = args.strip().split()
+        if not toks or Path(toks[0]).name.lower() != "git":
+            return False
+        for t in toks[1:]:
+            if t.startswith("-"):
+                continue
+            return t.lower() in _MUTATING_GIT_SUBCMDS
+        return False
+
+    def _wrapped_sp_run(args: Any, *a: Any, **kw: Any) -> Any:
+        if _is_git_cmd(args):
+            updater_git_ops["count"] += 1
+        return _orig_sp_run(args, *a, **kw)
+
+    def _wrapped_sp_popen(args: Any, *a: Any, **kw: Any) -> Any:
+        if _is_git_cmd(args):
+            updater_git_ops["count"] += 1
+        return _orig_sp_popen(args, *a, **kw)
+
+    subprocess.run = _wrapped_sp_run  # type: ignore[assignment]
+    subprocess.Popen = _wrapped_sp_popen  # type: ignore[assignment]
 
     class _OfflineSandboxUpdater:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -309,6 +340,7 @@ def _run_e2e_sandbox_server(port: int, db_dir: str) -> int:
         return {
             "ok": True,
             "probe_verified": True,
+            "updater_sandbox_offline": True,
             "bookkeeping_entries": len(bk_rows),
             "broker_placed_orders": broker_write_attempts["placeOrder"],
             "order_drafts": len(drafts),
@@ -416,14 +448,61 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                         executed_actions.add(action_id)
                     return res
 
-                # 2) 全站 20/20 动作可执行巡检（覆盖全部 9 大业务域）
-                # 2a) global 域（4 项：set_theme / set_layout / refresh_view / focus_section）
+                # 2) 全站 20/20 动作可执行与真实 DOM/状态变更巡检（覆盖全部 9 大业务域）
+                # 2a) global 域（4 项：set_theme / set_layout / refresh_view / focus_section）+ 同页票据守卫实测
                 th_res = dispatch_uc("global.set_theme", {"palette": "warm"})
-                lay_res = dispatch_uc("global.set_layout", {"target": "sidebar", "mode": "toggle"})
-                dispatch_uc("global.set_layout", {"target": "sidebar", "mode": "open"})
+                th_dom_palette = page.evaluate("() => document.documentElement.getAttribute('data-palette') || ''")
+                lay_close = dispatch_uc("global.set_layout", {"target": "sidebar", "mode": "close"})
+                side_closed = page.evaluate("() => document.documentElement.classList.contains('nav-collapsed')")
+                lay_open = dispatch_uc("global.set_layout", {"target": "sidebar", "mode": "open"})
+                side_reopened = page.evaluate("() => !document.documentElement.classList.contains('nav-collapsed')")
+                # 同页活跃交易票据守卫：#global-order-drawer.on 时必须拦截同页 inspector 收起
+                page.evaluate(
+                    """() => {
+                        let d = document.getElementById("global-order-drawer");
+                        if (!d) {
+                            d = document.createElement("div");
+                            d.id = "global-order-drawer";
+                            d.setAttribute("data-e2e-temp", "1");
+                            document.body.appendChild(d);
+                        }
+                        d.classList.add("on");
+                    }"""
+                )
+                same_page_guard_res = dispatch_uc("global.set_layout", {"target": "inspector", "mode": "close"})
+                page.evaluate(
+                    """() => {
+                        const d = document.getElementById("global-order-drawer");
+                        if (d) {
+                            d.classList.remove("on");
+                            if (d.getAttribute("data-e2e-temp") === "1") d.remove();
+                        }
+                    }"""
+                )
                 ref_res = dispatch_uc("global.refresh_view", {})
-                if not (th_res.get("ok") and lay_res.get("ok") and ref_res.get("ok")):
-                    failures.append(f"global 动作异常: theme={th_res} layout={lay_res} refresh={ref_res}")
+                ref_rows = page.evaluate("() => document.querySelectorAll('#books-tb tr[data-symbol]:not(.tot)').length")
+                report["checks"]["global"] = {
+                    "theme": th_res,
+                    "dom_palette": th_dom_palette,
+                    "sidebar_closed": side_closed,
+                    "sidebar_reopened": side_reopened,
+                    "same_page_guard": same_page_guard_res,
+                    "refresh": ref_res,
+                    "refresh_rows": ref_rows,
+                }
+                if not (
+                    th_res.get("ok")
+                    and th_dom_palette == "warm"
+                    and lay_close.get("ok")
+                    and side_closed
+                    and lay_open.get("ok")
+                    and side_reopened
+                    and same_page_guard_res.get("ok") is False
+                    and same_page_guard_res.get("code") == "blocked_by_active_trade"
+                    and ref_res.get("ok")
+                    and ref_rows >= 2
+                ):
+                    failures.append(f"global 动作或同页票据守卫 DOM 校验异常: {report['checks']['global']}")
 
                 # 2b) list 域（5 项：set_sort / set_columns / set_view_mode / set_filter / export_csv）
                 pos_sort = dispatch_uc("list.set_sort", {"page": "positions", "column": "pnl", "direction": "asc"})
@@ -434,90 +513,181 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     }"""
                 )
                 pos_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('positions')")
+                col_modal_res = dispatch_uc("list.set_columns", {"page": "positions", "open_modal": True})
+                col_modal_open = page.evaluate(
+                    "() => Boolean(document.querySelector('.dt-cols-modal, .dt-modal, #dt-cols-modal, [data-dt-modal]'))"
+                )
+                page.evaluate("() => { if (window.DeskTable && window.DeskTable.closeConfigModal) window.DeskTable.closeConfigModal(); }")
                 col_res = dispatch_uc("list.set_columns", {"page": "positions", "preset": "default"})
+                col_th_cnt = page.evaluate("() => document.querySelectorAll('#books-tbl thead th').length")
                 vm_res = dispatch_uc("list.set_view_mode", {"page": "positions", "view_mode": "grid"})
+                grid_active = page.evaluate(
+                    """() => {
+                        const b = document.getElementById("books-grid-btn");
+                        const g = document.getElementById("books-grid-wrap") || document.getElementById("books-grid");
+                        return Boolean((b && (b.classList.contains("on") || b.classList.contains("is-on") || b.getAttribute("aria-pressed") === "true")) || (g && !g.hidden));
+                    }"""
+                )
                 dispatch_uc("list.set_view_mode", {"page": "positions", "view_mode": "table"})
-                flt_res = dispatch_uc("list.set_filter", {"page": "positions", "segment": "stock"})
-                dispatch_uc("list.set_filter", {"page": "positions", "clear": True})
+                flt_q_res = dispatch_uc("list.set_filter", {"page": "positions", "query": "NVDA"})
+                flt_q_rows = page.evaluate("() => document.querySelectorAll('#books-tb tr[data-symbol]:not(.tot)').length")
+                flt_res = dispatch_uc("list.set_filter", {"page": "positions", "clear": True})
+                flt_clear_rows = page.evaluate("() => document.querySelectorAll('#books-tb tr[data-symbol]:not(.tot)').length")
+                page.evaluate(
+                    """() => {
+                        window.__e2eExportBlobCount = 0;
+                        if (window.URL && typeof window.URL.createObjectURL === "function" && !window.__e2eOrigCreateObjUrl) {
+                            window.__e2eOrigCreateObjUrl = window.URL.createObjectURL.bind(window.URL);
+                            window.URL.createObjectURL = (b) => { window.__e2eExportBlobCount += 1; return window.__e2eOrigCreateObjUrl(b); };
+                        }
+                    }"""
+                )
                 exp_res = dispatch_uc("list.export_csv", {"page": "positions"})
+                exp_blob_cnt = page.evaluate("() => Number(window.__e2eExportBlobCount || 0)")
                 report["checks"]["positions_list"] = {
                     "sort": pos_sort,
                     "first_symbol": pos_first_sym,
                     "ready": bool(pos_ready),
+                    "columns_modal": col_modal_res,
+                    "columns_modal_open": col_modal_open,
                     "columns": col_res,
+                    "th_count": col_th_cnt,
                     "view_mode": vm_res,
-                    "filter": flt_res,
+                    "grid_active": grid_active,
+                    "filter_query_rows": flt_q_rows,
+                    "filter_clear_rows": flt_clear_rows,
                     "export_csv": exp_res,
+                    "export_blob_count": exp_blob_cnt,
                 }
                 if not (
                     pos_sort.get("ok")
                     and pos_first_sym == "NVDA"
                     and pos_ready
+                    and col_modal_res.get("ok")
                     and col_res.get("ok")
+                    and col_th_cnt > 3
                     and vm_res.get("ok")
+                    and grid_active
+                    and flt_q_res.get("ok")
+                    and flt_q_rows == 1
                     and flt_res.get("ok")
+                    and flt_clear_rows >= 2
                     and exp_res.get("ok")
+                    and exp_blob_cnt >= 1
                 ):
-                    failures.append(f"持仓列表 5 项动作或显式 ready 异常: {report['checks']['positions_list']}")
+                    failures.append(f"持仓列表 5 项动作或真实 DOM 校验异常: {report['checks']['positions_list']}")
 
-                # 2c) orders_view 域（1 项：orders.set_view）
+                # 2c) orders_view 域（1 项：orders.set_view）+ 真实 DOM 筛选与模式切换断言
                 ord_res = dispatch_uc("orders.set_view", {"order_mode": "active", "order_status": "submitted"}, nav="#orders")
                 ord_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('orders')")
-                report["checks"]["orders_view"] = {"result": ord_res, "ready": bool(ord_ready)}
-                if not ord_res.get("ok") or not ord_ready:
-                    failures.append(f"挂单筛选或显式 ready 异常: {report['checks']['orders_view']}")
+                ord_has_aapl = page.evaluate("() => (document.getElementById('orders-tb') || document.getElementById('vBooks') || document.body).textContent.includes('AAPL')")
+                ord_q_none = dispatch_uc("orders.set_view", {"order_mode": "active", "query": "MSFT"})
+                ord_after_msft = page.evaluate("() => (document.getElementById('orders-tb') ? document.getElementById('orders-tb').textContent.includes('AAPL') : false)")
+                dispatch_uc("orders.set_view", {"clear": True})
+                ord_arch = dispatch_uc("orders.set_view", {"order_mode": "archive"})
+                page.wait_for_timeout(100)
+                ord_arch_on = page.evaluate(
+                    "() => Array.from(document.querySelectorAll('[data-ord-mode=\"archive\"]')).some((b) => b.classList.contains('on') || b.classList.contains('is-on') || b.classList.contains('is-active') || b.getAttribute('aria-pressed') === 'true')"
+                )
+                dispatch_uc("orders.set_view", {"order_mode": "active"})
+                report["checks"]["orders_view"] = {
+                    "result": ord_res,
+                    "ready": bool(ord_ready),
+                    "has_aapl": ord_has_aapl,
+                    "msft_filtered_out_aapl": not ord_after_msft,
+                    "archive_mode_active": ord_arch_on,
+                }
+                if not (ord_res.get("ok") and ord_ready and ord_has_aapl and ord_q_none.get("ok") and not ord_after_msft and ord_arch.get("ok") and ord_arch_on):
+                    failures.append(f"挂单筛选或真实 DOM 校验异常: {report['checks']['orders_view']}")
 
                 # 2d) stock_chart + options 域（3 项：stock.switch_tab / options.set_filter / chart.set_config）
                 st_res = dispatch_uc("stock.switch_tab", {"tab": "options", "symbol": "AAPL"}, nav="#stock/AAPL")
+                st_hash_ok = page.evaluate("() => location.hash.toLowerCase() === '#stock/aapl'")
+                st_tab_is_opt = page.evaluate("() => window._sTab === '期权链'")
                 opt_res = dispatch_uc("options.set_filter", {"side": "call"})
-                ch_res = dispatch_uc("chart.set_config", {"period": "5min", "simple_mode": True})
+                opt_dom_side = page.evaluate("() => Boolean(document.querySelector('#vStock [data-oc-view-side=\"call\"]'))")
+                ch_res = dispatch_uc("chart.set_config", {"period": "5min", "overlay": "boll", "sub": "macd", "simple_mode": True})
+                ch_cfg_state = page.evaluate(
+                    "() => (window.DeskChartConfig && window.DeskChartConfig.get ? window.DeskChartConfig.get() : {})"
+                )
                 dispatch_uc("chart.set_config", {"simple_mode": False})
                 st_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('stock')")
                 report["checks"]["stock_and_options"] = {
                     "stock_tab": st_res,
+                    "hash_ok": st_hash_ok,
+                    "tab_is_opt": st_tab_is_opt,
                     "options": opt_res,
+                    "opt_dom_side": opt_dom_side,
                     "chart": ch_res,
+                    "chart_overlay": ch_cfg_state.get("overlay"),
+                    "chart_sub": ch_cfg_state.get("sub"),
                     "ready": bool(st_ready),
                 }
-                if not (st_res.get("ok") and opt_res.get("ok") and ch_res.get("ok") and st_ready):
-                    failures.append(f"个股/期权链操控或显式 ready 异常: {report['checks']['stock_and_options']}")
+                if not (
+                    st_res.get("ok")
+                    and st_hash_ok
+                    and st_tab_is_opt
+                    and opt_res.get("ok")
+                    and opt_dom_side
+                    and ch_res.get("ok")
+                    and ch_cfg_state.get("overlay") == "boll"
+                    and ch_cfg_state.get("sub") == "macd"
+                    and st_ready
+                ):
+                    failures.append(f"个股/期权链/图表操控或真实 DOM 校验异常: {report['checks']['stock_and_options']}")
 
                 # 2e) returns + returns_deep 域（2 项：returns.set_view / returns.inspect_deep）
                 ret_v = dispatch_uc("returns.set_view", {"tab": "best_time"}, nav="#returns")
+                ret_tab_on = page.evaluate(
+                    "() => { const b = document.querySelector('#page-returns [data-lg-tab=\"best_time\"]'); return Boolean(b && (b.classList.contains('is-on') || b.classList.contains('on') || b.classList.contains('active') || b.getAttribute('aria-selected') === 'true')); }"
+                )
                 ret_d = dispatch_uc("returns.inspect_deep", {"time_basis": "exit"})
                 ret_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('returns')")
-                report["checks"]["returns_deep"] = {"set_view": ret_v, "inspect_deep": ret_d, "ready": bool(ret_ready)}
-                if not (ret_v.get("ok") and ret_d.get("ok") and ret_ready):
-                    failures.append(f"报告视图/深层操控或显式 ready 异常: {report['checks']['returns_deep']}")
+                report["checks"]["returns_deep"] = {
+                    "set_view": ret_v,
+                    "best_time_tab_on": ret_tab_on,
+                    "inspect_deep": ret_d,
+                    "ready": bool(ret_ready),
+                }
+                if not (ret_v.get("ok") and ret_tab_on and ret_d.get("ok") and ret_d.get("time_basis") == "exit" and ret_ready):
+                    failures.append(f"报告视图/深层操控或真实 DOM 校验异常: {report['checks']['returns_deep']}")
 
                 # 2f) bookkeeping + bookkeeping_modal 域（2 项：bookkeeping.set_view / bookkeeping.prefill_entry）+ 零写盘校验
                 bk_v = dispatch_uc("bookkeeping.set_view", {"tab": "journal"}, nav="#bookkeeping")
+                bk_tab_on = page.evaluate(
+                    "() => { const b = document.querySelector('#bookkeeping-root [data-bk-tab=\"journal\"], #vBookkeeping [data-bk-tab=\"journal\"]'); return Boolean(b && (b.classList.contains('is-on') || b.classList.contains('on') || b.classList.contains('active') || b.getAttribute('aria-selected') === 'true')); }"
+                )
                 bk_res = dispatch_uc(
                     "bookkeeping.prefill_entry",
                     {"open_modal": True, "entry_type": "operating_expense", "amount": 99.5, "note": "E2E沙盒巡检"},
                 )
                 bk_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('bookkeeping')")
-                bk_modal_note = page.evaluate(
+                bk_modal_fields = page.evaluate(
                     """() => {
-                        const inp = document.querySelector('#bookkeeping-root [data-bk-f="note"]');
-                        return inp ? inp.value : "";
+                        const note = document.querySelector('#bookkeeping-root [data-bk-f="note"]');
+                        const amt = document.querySelector('#bookkeeping-root [data-bk-f="raw_amount"]');
+                        return { note: note ? note.value : "", amount: amt ? amt.value : "" };
                     }"""
                 )
                 probe = json.loads(urllib.request.urlopen(f"{base_url}/api/e2e/audit-probe", timeout=3.0).read().decode("utf-8"))
                 bk_entries_cnt = int(probe["bookkeeping_entries"])
                 report["checks"]["bookkeeping_prefill"] = {
                     "set_view": bk_v,
+                    "journal_tab_on": bk_tab_on,
                     "prefill": bk_res,
                     "ready": bool(bk_ready),
-                    "modal_note": bk_modal_note,
+                    "modal_note": bk_modal_fields["note"],
+                    "modal_amount": bk_modal_fields["amount"],
                     "sqlite_entries": bk_entries_cnt,
                     "probe_verified": bool(probe.get("probe_verified")),
                 }
                 if not (
                     bk_v.get("ok")
+                    and bk_tab_on
                     and bk_res.get("ok")
                     and bk_ready
-                    and bk_modal_note == "E2E沙盒巡检"
+                    and bk_modal_fields["note"] == "E2E沙盒巡检"
+                    and str(bk_modal_fields["amount"]) == "99.5"
                     and bk_entries_cnt == 0
                     and probe.get("probe_verified") is True
                 ):
@@ -525,11 +695,41 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
 
                 # 2g) news 域（2 项：news.set_filter / news.control_broadcast）
                 news_res = dispatch_uc("news.set_filter", {"bucket": "important"}, nav="#news")
+                news_bucket_on = page.evaluate(
+                    "() => { const b = document.querySelector('#page-news [data-news-bucket=\"important\"]'); return Boolean(b && (b.classList.contains('is-on') || b.classList.contains('on'))); }"
+                )
                 news_bc = dispatch_uc("news.control_broadcast", {"popup_enabled": False, "voice_enabled": False})
+                news_bc_state = page.evaluate(
+                    """() => {
+                        const a = window.DeskNewsAlerts;
+                        if (a && typeof a.isPopupEnabled === "function" && typeof a.isVoiceEnabled === "function") {
+                            return { popup: a.isPopupEnabled(), voice: a.isVoiceEnabled() };
+                        }
+                        const p = document.querySelector('#page-news [data-news-popup-toggle]');
+                        const v = document.querySelector('#page-news [data-news-voice-toggle]');
+                        return {
+                            popup: p ? (p.classList.contains("is-on") || p.classList.contains("on")) : false,
+                            voice: v ? (v.classList.contains("is-on") || v.classList.contains("on")) : false,
+                        };
+                    }"""
+                )
                 news_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('news')")
-                report["checks"]["news_filter"] = {"filter": news_res, "broadcast": news_bc, "ready": bool(news_ready)}
-                if not (news_res.get("ok") and news_bc.get("ok") and news_ready):
-                    failures.append(f"新闻筛选/播报或显式 ready 异常: {report['checks']['news_filter']}")
+                report["checks"]["news_filter"] = {
+                    "filter": news_res,
+                    "bucket_important_on": news_bucket_on,
+                    "broadcast": news_bc,
+                    "broadcast_state": news_bc_state,
+                    "ready": bool(news_ready),
+                }
+                if not (
+                    news_res.get("ok")
+                    and news_bucket_on
+                    and news_bc.get("ok")
+                    and news_bc_state.get("popup") is False
+                    and news_bc_state.get("voice") is False
+                    and news_ready
+                ):
+                    failures.append(f"新闻筛选/播报或真实 DOM 校验异常: {report['checks']['news_filter']}")
 
                 # 2h) status_cards + global.focus_section（2 项）
                 status_res = dispatch_uc(
@@ -539,17 +739,91 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                 )
                 foc_res = dispatch_uc("global.focus_section", {"box_id": "owner-settings-box"})
                 status_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('status')")
-                changelog_visible = page.evaluate(
-                    "() => { const el = document.getElementById('version-changelog-list'); return Boolean(el && !el.hidden); }"
+                status_dom = page.evaluate(
+                    """() => {
+                        const cl = document.getElementById("version-changelog-list");
+                        const ownerBox = document.getElementById("owner-settings-box");
+                        const paTab = document.querySelector('#prompts-admin-box [data-pa-tab="ibkr"], [data-pa-tab="ibkr"]');
+                        const paOn = Boolean(paTab && (paTab.classList.contains("is-active") || paTab.classList.contains("is-on") || paTab.classList.contains("on") || paTab.getAttribute("aria-pressed") === "true" || paTab.getAttribute("aria-selected") === "true"));
+                        return {
+                            changelog_visible: Boolean(cl && !cl.hidden),
+                            owner_box_exists: Boolean(ownerBox),
+                            prompts_ibkr_on: paOn,
+                        };
+                    }"""
                 )
                 report["checks"]["status_card"] = {
                     "result": status_res,
                     "focus_section": foc_res,
                     "ready": bool(status_ready),
-                    "changelog_visible": changelog_visible,
+                    "changelog_visible": status_dom["changelog_visible"],
+                    "owner_box_exists": status_dom["owner_box_exists"],
+                    "audit_tab": status_res.get("audit_tab"),
+                    "prompts_ibkr_on": status_dom["prompts_ibkr_on"],
                 }
-                if not (status_res.get("ok") and foc_res.get("ok") and status_ready and changelog_visible):
-                    failures.append(f"状态卡片只读操控异常: {report['checks']['status_card']}")
+                if not (
+                    status_res.get("ok")
+                    and status_res.get("audit_tab") == "routes"
+                    and foc_res.get("ok")
+                    and foc_res.get("box_id") == "owner-settings-box"
+                    and status_ready
+                    and status_dom["changelog_visible"]
+                    and status_dom["owner_box_exists"]
+                    and status_dom["prompts_ibkr_on"]
+                ):
+                    failures.append(f"状态卡片只读操控或子页签 DOM 校验异常: {report['checks']['status_card']}")
+
+                # 2i) 经后端 HTTP 全链路端到端验真：POST /api/voice-order/local-dispatch -> ui_control -> 前端真实执行
+                voice_e2e = page.evaluate(
+                    """async () => {
+                        const csrf = (window.DeskCore && window.DeskCore.csrfToken) ? window.DeskCore.csrfToken() : "";
+                        const resp = await fetch("/api/voice-order/local-dispatch", {
+                            method: "POST",
+                            credentials: "same-origin",
+                            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+                            body: JSON.stringify({
+                                text: "只看活动挂单",
+                                context: { page: "positions", symbol: "" },
+                                allow_cloud_escalate: false,
+                                read_only: true
+                            })
+                        });
+                        const data = await resp.json();
+                        let applyOut = null;
+                        if (data && data.ok && data.panel_action && data.panel_action.ui_control) {
+                            applyOut = await new Promise((resolve) => {
+                                let done = false;
+                                const t = setTimeout(() => { if (!done) { done = true; resolve({ ok: false, code: "timeout" }); } }, 3500);
+                                const r = window.DeskAIUIRegistry.applyPureUiEvent(data.panel_action, (settled) => {
+                                    if (!done) { done = true; clearTimeout(t); resolve(settled || { ok: true }); }
+                                });
+                                if (!r || !r.deferred) {
+                                    if (!done) { done = true; clearTimeout(t); resolve(r || { ok: false }); }
+                                }
+                            });
+                        }
+                        return {
+                            status: resp.status,
+                            ok: Boolean(data && data.ok),
+                            tier: data && data.tier,
+                            action_id: data && data.panel_action && data.panel_action.ui_control && data.panel_action.ui_control.action_id,
+                            navigate_first: data && data.panel_action && data.panel_action.ui_control && data.panel_action.ui_control.navigate_first,
+                            apply_ok: Boolean(applyOut && applyOut.ok),
+                            final_hash: location.hash.toLowerCase(),
+                        };
+                    }"""
+                )
+                report["checks"]["backend_voice_ui_control_e2e"] = voice_e2e
+                if not (
+                    voice_e2e.get("status") == 200
+                    and voice_e2e.get("ok") is True
+                    and voice_e2e.get("tier") == "tier0"
+                    and voice_e2e.get("action_id") == "orders.set_view"
+                    and voice_e2e.get("navigate_first") == "#orders"
+                    and voice_e2e.get("apply_ok") is True
+                    and voice_e2e.get("final_hash") == "#orders"
+                ):
+                    failures.append(f"后端 HTTP 语音 ui_control 端到端链路异常: {voice_e2e}")
 
                 # 确认 20/20 注册动作全部实际派发并成功返回
                 missing_exec = sorted(set(be_ids) - executed_actions)
