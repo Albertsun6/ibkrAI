@@ -364,5 +364,8 @@ console.log("L2_CMD_CTX_OK");
     )
     assert "L2_CMD_CTX_OK" in out
     ledger_src = (STATIC / "ledger.js").read_text(encoding="utf-8")
+    ledger_schemas_src = (STATIC / "ledger-schemas.js").read_text(encoding="utf-8")
+    desk_ui_src = (STATIC / "desk-ui.js").read_text(encoding="utf-8")
     assert 'DeskTable.bindHeaderInteractions(' in ledger_src
-    assert 'data-rz="' in ledger_src
+    assert 'DT.bindHeaderInteractions(' in ledger_schemas_src
+    assert 'DT.renderHeaderHtml(' in desk_ui_src

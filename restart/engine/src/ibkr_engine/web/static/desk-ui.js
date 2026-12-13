@@ -232,6 +232,123 @@
     return '<div class="dui-error" role="alert"><span>' + esc(o.message || "加载失败") + "</span>" + btn + "</div>";
   }
 
+  function ownerInlineSelect(opts) {
+    var o = opts || {};
+    var people = o.people || [];
+    var curId = String(o.value || "");
+    var active = people.filter(function (p) { return p && (p.active !== false || p.id === curId); });
+    if (curId && !active.some(function (p) { return p.id === curId; })) {
+      active.push({ id: curId, name: o.fallbackName || curId, active: false });
+    }
+    var options = active.map(function (p) {
+      return { id: p.id, label: (p.name || p.id) + (p.active === false ? " (停用)" : "") };
+    });
+    return select({
+      dataAttr: (o.dataAttr || "") + ' data-dui-stop="1"',
+      cls: "dui-inline-sel" + (o.cls ? (" " + o.cls) : ""),
+      value: curId,
+      tip: o.tip || "直接切换归属",
+      options: options
+    });
+  }
+
+  function renderDeskTableBlock(opts) {
+    var o = opts || {};
+    var DT = root.DeskTable;
+    var schema = o.schema || { columns: [] };
+    var rows = o.rows || [];
+    var st = (DT && typeof DT.getState === "function")
+      ? DT.getState(o.pageId, schema)
+      : { order: (schema.columns || []).map(function (c) { return c.k; }), hidden: [], widths: {} };
+    var cols = (DT && typeof DT.visibleColumns === "function")
+      ? DT.visibleColumns(schema.columns || [], st)
+      : (schema.columns || []);
+    var sorted = (DT && typeof DT.sortRows === "function" && o.sort && o.sort.key && o.sort.dir)
+      ? DT.sortRows(rows, (schema.columns || []).find(function (c) { return c.k === o.sort.key; }), o.sort, o.tieKey)
+      : rows;
+    var tableElStyle = { width: "" };
+    var headHtml = (DT && typeof DT.renderHeaderHtml === "function")
+      ? DT.renderHeaderHtml(cols, st, o.sort || { key: "", dir: 0, mode: "val" }, { tableEl: tableElStyle, rightCol: null })
+      : ("<tr>" + cols.map(function (col) {
+          var cls = col.chk ? "chk" : (col.l ? "l" : "");
+          return '<th data-k="' + esc(col.k) + '"' + (cls ? ' class="' + cls + '"' : "") + ">" + esc(col.t || "") + '<span class="rz"></span></th>';
+        }).join("") + "</tr>");
+    if (o.chkAllHtml) {
+      headHtml = headHtml.replace(/(<th data-k="chk"[^>]*>)([\s\S]*?)(<\/th>)/, "$1" + o.chkAllHtml + "$3");
+    }
+    var bodyHtml = sorted.length ? sorted.map(function (row, idx) {
+      var rAttr = typeof o.rowAttr === "function" ? (o.rowAttr(row, idx) || "") : "";
+      var cellsHtml = cols.map(function (col) {
+        var w = (DT && typeof DT.colWidth === "function") ? DT.colWidth(col, st) : (col.w || 100);
+        var style = "width:" + w + "px;min-width:" + w + "px";
+        var cell = typeof o.renderCell === "function" ? o.renderCell(row, col) : null;
+        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
+        var inner = cell && typeof cell === "object" ? (cell.html != null ? cell.html : "") : (cell != null ? String(cell) : "");
+        var ctip = cell && cell.tip ? tipAttr(cell.tip) : "";
+        return '<td data-k="' + esc(col.k) + '" class="' + esc(cls) + '" style="' + style + '"' + ctip + ">" + inner + "</td>";
+      }).join("");
+      return "<tr " + rAttr + ">" + cellsHtml + "</tr>";
+    }).join("") : '<tr><td colspan="' + Math.max(1, cols.length) + '" class="dui-empty">' + esc(o.emptyText || "暂无数据") + "</td></tr>";
+
+    var wAttr = tableElStyle.width ? (' style="min-width:' + esc(tableElStyle.width) + '"') : "";
+    return '<div class="dui-tablewrap"><table class="qt dui-dt"' + (o.tableId ? (' id="' + esc(o.tableId) + '"') : "") + wAttr + ">" +
+      '<thead' + (o.theadId ? (' id="' + esc(o.theadId) + '"') : "") + ">" + headHtml + "</thead>" +
+      "<tbody>" + bodyHtml + "</tbody></table></div>";
+  }
+
+  function symbolPnlChart(opts) {
+    var o = opts || {};
+    var rows = o.rows || [];
+    var mode = o.mode === "realized" ? "realized" : "total";
+    var key = mode === "realized" ? "net_pnl_usd" : "total_pnl_usd";
+    var valOf = function (r) {
+      if (mode === "realized") return Number(r.net_pnl_usd || 0);
+      return Number(r.total_pnl_usd != null ? r.total_pnl_usd : (Number(r.net_pnl_usd || 0) + Number(r.unrealized_pnl_usd || 0)));
+    };
+    var winners = rows.filter(function (r) { return valOf(r) > 0.004; }).sort(function (a, b) { return valOf(b) - valOf(a); }).slice(0, 8);
+    var losers = rows.filter(function (r) { return valOf(r) < -0.004; }).sort(function (a, b) { return valOf(a) - valOf(b); }).slice(0, 8);
+    var maxAbs = Math.max.apply(null, [1].concat(winners.concat(losers).map(function (r) { return Math.abs(valOf(r)); })));
+
+    function itemHtml(r, isUp) {
+      var val = valOf(r);
+      var pct = Math.max(5, Math.round(Math.abs(val) / maxAbs * 100));
+      var wr = r.win_rate_pct == null ? "--" : (Number(r.win_rate_pct).toFixed(1) + "%");
+      var tip = (r.symbol || "") + (r.name_zh ? " " + r.name_zh : "") +
+        " · 胜率 " + wr + " · " + (r.closed_count || r.trade_count || 0) + "笔" +
+        (r.owners_summary ? (" · " + r.owners_summary) : "");
+      return '<button type="button" class="dui-sym-bar-row" data-lg-sym-drill="' + esc(r.symbol || "") + '" data-tip="' + esc(tip) + '">' +
+        '<span class="dui-sym-main">' + esc(r.symbol || "") + "</span>" +
+        '<span class="dui-sym-track"><span class="' + (isUp ? "dui-sym-fill-up" : "dui-sym-fill-dn") + '" style="width:' + pct + '%"></span></span>' +
+        '<span class="dui-sym-amt ' + (isUp ? "dui-up" : "dui-down") + '">' + fmtNum(val, true) + "</span>" +
+      "</button>";
+    }
+
+    var toggleHtml = segmented({
+      attr: o.modeAttr || "data-lg-sym-mode",
+      value: mode,
+      tip: "切换排行口径",
+      items: [
+        { id: "total", label: "含未实现总盈亏" },
+        { id: "realized", label: "仅已实现" }
+      ]
+    });
+
+    return '<div class="dui-sym-chart" data-sym-key="' + esc(key) + '">' +
+      '<div class="dui-sym-chart-head">' +
+        '<span class="dui-sym-chart-title">按个股盈亏排行</span>' +
+        toggleHtml +
+      "</div>" +
+      '<div class="dui-sym-grid">' +
+        '<div class="dui-sym-col"><div class="dui-sym-col-hd"><span>盈利排行</span><span class="dui-up">' + winners.length + "</span></div>" +
+          (winners.length ? winners.map(function (r) { return itemHtml(r, true); }).join("") : '<div class="dui-muted">暂无盈利标的</div>') +
+        "</div>" +
+        '<div class="dui-sym-col"><div class="dui-sym-col-hd"><span>亏损排行</span><span class="dui-down">' + losers.length + "</span></div>" +
+          (losers.length ? losers.map(function (r) { return itemHtml(r, false); }).join("") : '<div class="dui-muted">暂无亏损标的</div>') +
+        "</div>" +
+      "</div>" +
+    "</div>";
+  }
+
   function modal(opts) {
     var o = opts || {};
     var maskAttr = o.maskAttr || 'data-dui-mask="1"';
@@ -267,6 +384,9 @@
     expandableTable: expandableTable,
     barList: barList,
     errorBlock: errorBlock,
-    modal: modal
+    modal: modal,
+    ownerInlineSelect: ownerInlineSelect,
+    renderDeskTableBlock: renderDeskTableBlock,
+    symbolPnlChart: symbolPnlChart
   };
 })(typeof window !== "undefined" ? window : globalThis);

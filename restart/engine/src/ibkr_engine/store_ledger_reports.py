@@ -99,13 +99,13 @@ class EngineLedgerReportsMixin:
         return stamp
 
     def _bump_ledger_rev(self) -> None:
-        self._trader_method_rev += 1
-        self._trader_checked_tc = -1
         with transaction(self.conn):
             self.conn.execute(
                 "INSERT INTO engine_meta(key, value) VALUES ('ledger.seq', '1') "
                 "ON CONFLICT(key) DO UPDATE SET value = CAST(COALESCE(NULLIF(value, ''), '0') AS INTEGER) + 1"
             )
+        self._trader_method_rev += 1
+        self._trader_checked_tc = -1
 
     def trader_report_stamp(self) -> tuple[int, ...]:
         tc = self._total_changes()
@@ -784,58 +784,62 @@ class EngineLedgerReportsMixin:
         if "me_name" in patch and str(patch.get("me_name") or "").strip():
             names["me"] = str(patch["me_name"]).strip()[:16]
         now = self._now_utc_z()
-        if patch.get("default_trader") in active_ids:
-            cur["default_trader"] = patch["default_trader"]
-            self.set_default_trade_person(str(patch["default_trader"]))
-        if patch.get("default_view_trader") in (all_ids | {"all"}):
-            cur["default_view_trader"] = patch["default_view_trader"]
-        if patch.get("pre_start_trader") in all_ids:
-            cur["pre_start_trader"] = patch["pre_start_trader"]
-            self.record_owner_rule_history("default", str(patch["pre_start_trader"]), effective_from_ts="1900-01-01T00:00:00Z")
-        if "coop_start_date" in patch:
-            sd = str(patch.get("coop_start_date") or "").strip()[:10]
-            if len(sd) == 10 and sd[4] == "-" and sd[7] == "-":
-                cur["coop_start_date"] = sd
-        if isinstance(patch.get("symbol_defaults"), dict):
-            cleaned: dict[str, str] = {}
-            for k, v in patch["symbol_defaults"].items():
-                sk = str(k or "").strip().upper()
-                if sk and str(v) in active_ids:
-                    cleaned[sk] = str(v)
-                    self.record_owner_rule_history("symbol_default", str(v), symbol=sk, effective_from_ts=now)
-            cur["symbol_defaults"] = cleaned
-        if "symbol_default" in patch and isinstance(patch["symbol_default"], dict):
-            sym = str(patch["symbol_default"].get("symbol") or "").strip().upper()
-            tid = str(patch["symbol_default"].get("trader_id") or "").strip()
-            if sym:
-                if tid in active_ids:
-                    cur["symbol_defaults"][sym] = tid
-                    self.record_owner_rule_history("symbol_default", tid, symbol=sym, effective_from_ts=now)
-                else:
-                    cur["symbol_defaults"].pop(sym, None)
-                    self.record_owner_rule_history("symbol_default", "", symbol=sym, effective_from_ts=now)
-        if isinstance(patch.get("position_overrides"), dict):
-            cleaned_pos: dict[str, str] = {}
-            for k, v in patch["position_overrides"].items():
-                sk = str(k or "").strip().upper()
-                if sk and str(v) in all_ids:
-                    cleaned_pos[sk] = str(v)
-            cur["position_overrides"] = cleaned_pos
-        if "position_override" in patch and isinstance(patch["position_override"], dict):
-            sym = str(patch["position_override"].get("symbol") or "").strip().upper()
-            tid = str(patch["position_override"].get("trader_id") or "").strip()
-            if sym:
-                cur.setdefault("position_overrides", {})
-                if tid in all_ids:
-                    cur["position_overrides"][sym] = tid
-                else:
-                    cur["position_overrides"].pop(sym, None)
-        cur["traders"] = [
-            {"id": "partner", "name": names["partner"]},
-            {"id": "me", "name": names["me"]},
-        ]
-        self.set_meta("trader.config", dumps(cur))
-        self._bump_ledger_rev()
+        with transaction(self.conn):
+            if patch.get("default_trader") in active_ids:
+                cur["default_trader"] = patch["default_trader"]
+                self.set_default_trade_person(str(patch["default_trader"]))
+            if patch.get("default_view_trader") in (all_ids | {"all"}):
+                cur["default_view_trader"] = patch["default_view_trader"]
+            if patch.get("pre_start_trader") in all_ids:
+                cur["pre_start_trader"] = patch["pre_start_trader"]
+                self.record_owner_rule_history("default", str(patch["pre_start_trader"]), effective_from_ts="1900-01-01T00:00:00Z")
+            if "coop_start_date" in patch:
+                sd = str(patch.get("coop_start_date") or "").strip()[:10]
+                if len(sd) == 10 and sd[4] == "-" and sd[7] == "-":
+                    cur["coop_start_date"] = sd
+            if isinstance(patch.get("symbol_defaults"), dict):
+                cleaned: dict[str, str] = {}
+                for k, v in patch["symbol_defaults"].items():
+                    sk = str(k or "").strip().upper()
+                    if sk and str(v) in active_ids:
+                        cleaned[sk] = str(v)
+                        self.record_owner_rule_history("symbol_default", str(v), symbol=sk, effective_from_ts=now)
+                cur["symbol_defaults"] = cleaned
+            if "symbol_default" in patch and isinstance(patch["symbol_default"], dict):
+                sym = str(patch["symbol_default"].get("symbol") or "").strip().upper()
+                tid = str(patch["symbol_default"].get("trader_id") or "").strip()
+                if sym:
+                    if tid in active_ids:
+                        cur["symbol_defaults"][sym] = tid
+                        self.record_owner_rule_history("symbol_default", tid, symbol=sym, effective_from_ts=now)
+                    else:
+                        cur["symbol_defaults"].pop(sym, None)
+                        self.record_owner_rule_history("symbol_default", "", symbol=sym, effective_from_ts=now)
+            if isinstance(patch.get("position_overrides"), dict):
+                cleaned_pos: dict[str, str] = {}
+                for k, v in patch["position_overrides"].items():
+                    sk = str(k or "").strip()
+                    if sk and str(v) in all_ids:
+                        cleaned_pos[sk] = str(v)
+                cur["position_overrides"] = cleaned_pos
+            if "position_override" in patch and isinstance(patch["position_override"], dict):
+                sym = str(patch["position_override"].get("symbol") or "").strip()
+                tid = str(patch["position_override"].get("trader_id") or "").strip()
+                if sym:
+                    cur.setdefault("position_overrides", {})
+                    # 清理历史遗留的大小写键（如 OPT:CONID:123）避免旧键冲突
+                    for old_k in [k for k in list(cur["position_overrides"].keys()) if str(k).upper() == sym.upper() and k != sym]:
+                        cur["position_overrides"].pop(old_k, None)
+                    if tid in all_ids:
+                        cur["position_overrides"][sym] = tid
+                    else:
+                        cur["position_overrides"].pop(sym, None)
+            cur["traders"] = [
+                {"id": "partner", "name": names["partner"]},
+                {"id": "me", "name": names["me"]},
+            ]
+            self.set_meta("trader.config", dumps(cur))
+            self._bump_ledger_rev()
         return cur
 
     def list_ledger_owner_assignments(self, target_kind: str | None = None) -> dict[Any, str]:

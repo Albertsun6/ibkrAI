@@ -560,7 +560,7 @@ def batch_update_entry_owners(
             tid = str(item[1] or "").strip()
         else:
             raise ValueError("批量改归属目标格式错误")
-        if tk not in {"bk", "exec", "close_leg", "div", "bf", "int"} or not tid:
+        if tk not in {"bk", "exec", "close_leg", "div", "bf", "int", "pos"} or not tid:
             raise ValueError(f"只读汇总或不支持改归属的项目：{tk}:{tid}")
         parsed.append((tk, tid))
 
@@ -574,53 +574,68 @@ def batch_update_entry_owners(
     }
     now = _now_iso(store)
     updated_bk = 0
+    updated_pos = 0
     ledger_targets: list[tuple[str, str]] = []
 
     with transaction(store.conn):
         blocked_split = find_split_shared_targets(store, [(tk, tid) for tk, tid in parsed if tk in {"div", "bf"}])
         if blocked_split:
             raise ValueError("跨多归属按持仓拆分的分红或借券费不支持单腿改属")
-        for tk, tid in parsed:
-            if tk == "bk":
-                num_str = tid[3:] if tid.startswith("bk:") else tid
-                if not num_str.isdigit():
-                    raise ValueError(f"非法的手工分录主键：{tid}")
-                rid = int(num_str)
-                cur = store.conn.execute(
-                    "UPDATE bookkeeping_entries SET person_id = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
-                    (oid, now, rid),
-                )
-                if not cur.rowcount:
-                    raise ValueError(f"记账分录不存在：{rid}")
-                updated_bk += 1
-            elif tk == "div":
-                if store.conn.execute("SELECT 1 FROM flex_dividends WHERE div_key = ?", (tid,)).fetchone() is None:
-                    raise ValueError(f"分红凭证不存在：{tid}")
-                ledger_targets.append((tk, tid))
-            elif tk == "bf":
-                if store.conn.execute("SELECT 1 FROM flex_borrow_fees WHERE fee_key = ?", (tid,)).fetchone() is None:
-                    raise ValueError(f"借券费凭证不存在：{tid}")
-                ledger_targets.append((tk, tid))
-            elif tk == "int":
-                if store.conn.execute("SELECT 1 FROM flex_interest_vouchers WHERE interest_key = ? AND superseded = 0", (tid,)).fetchone() is None:
-                    raise ValueError(f"利息凭证不存在或已被覆盖：{tid}")
-                ledger_targets.append((tk, tid))
-            elif tk in {"exec", "close_leg"}:
-                if exec_set and tid not in exec_set:
-                    raise ValueError(f"成交记录不存在：{tid}")
-                ledger_targets.append((tk, tid))
+        # 仅在整批全部校验并落表成功后才递增内存账本版本，避免中途抛错污染 _trader_method_rev
+        prev_rev = getattr(store, "_trader_method_rev", 0)
+        try:
+            for tk, tid in parsed:
+                if tk == "bk":
+                    num_str = tid[3:] if tid.startswith("bk:") else tid
+                    if not num_str.isdigit():
+                        raise ValueError(f"非法的手工分录主键：{tid}")
+                    rid = int(num_str)
+                    cur = store.conn.execute(
+                        "UPDATE bookkeeping_entries SET person_id = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
+                        (oid, now, rid),
+                    )
+                    if not cur.rowcount:
+                        raise ValueError(f"记账分录不存在：{rid}")
+                    updated_bk += 1
+                elif tk == "pos":
+                    if not hasattr(store, "save_trader_config"):
+                        raise ValueError("不支持持仓覆写归属")
+                    store.save_trader_config({"position_override": {"symbol": tid, "trader_id": oid}})
+                    updated_pos += 1
+                elif tk == "div":
+                    if store.conn.execute("SELECT 1 FROM flex_dividends WHERE div_key = ?", (tid,)).fetchone() is None:
+                        raise ValueError(f"分红凭证不存在：{tid}")
+                    ledger_targets.append((tk, tid))
+                elif tk == "bf":
+                    if store.conn.execute("SELECT 1 FROM flex_borrow_fees WHERE fee_key = ?", (tid,)).fetchone() is None:
+                        raise ValueError(f"借券费凭证不存在：{tid}")
+                    ledger_targets.append((tk, tid))
+                elif tk == "int":
+                    if store.conn.execute("SELECT 1 FROM flex_interest_vouchers WHERE interest_key = ? AND superseded = 0", (tid,)).fetchone() is None:
+                        raise ValueError(f"利息凭证不存在或已被覆盖：{tid}")
+                    ledger_targets.append((tk, tid))
+                elif tk in {"exec", "close_leg"}:
+                    if exec_set and tid not in exec_set:
+                        raise ValueError(f"成交记录不存在：{tid}")
+                    ledger_targets.append((tk, tid))
 
-        if ledger_targets:
-            store.assign_ledger_owners(ledger_targets, oid)
+            if ledger_targets:
+                store.assign_ledger_owners(ledger_targets, oid)
+        except Exception:
+            if hasattr(store, "_trader_method_rev"):
+                store._trader_method_rev = prev_rev
+            if hasattr(store, "_trader_checked_tc"):
+                store._trader_checked_tc = -1
+            raise
 
-    if updated_bk and not ledger_targets and hasattr(store, "_bump_ledger_rev"):
+    if updated_bk and not ledger_targets and not updated_pos and hasattr(store, "_bump_ledger_rev"):
         store._bump_ledger_rev()
 
     return {
         "ok": True,
         "owner_id": oid,
         "owner_name": str(prow["name"]),
-        "updated_count": updated_bk + len(ledger_targets),
+        "updated_count": updated_bk + updated_pos + len(ledger_targets),
     }
 
 
@@ -881,14 +896,15 @@ def build_bookkeeping_summary(
             }
         )
     for rt in sub.get("round_trips") or ():
-        sw = rt.get("switch_targets") or ()
-        can_chg = len(sw) == 1
+        sw = list(rt.get("switch_targets") or ())
+        can_chg = len(sw) >= 1
         journal.append(
             {
                 "row_id": f"rt:{rt['round_trip_id']}",
                 "id": None,
-                "target_kind": sw[0]["kind"] if can_chg else "readonly",
-                "target_id": sw[0]["id"] if can_chg else rt["round_trip_id"],
+                "target_kind": sw[0]["kind"] if len(sw) == 1 else ("multi" if can_chg else "readonly"),
+                "target_id": sw[0]["id"] if len(sw) == 1 else rt["round_trip_id"],
+                "switch_targets": sw,
                 "entry_date": rt["trade_date"],
                 "kind": "realized",
                 "filter_kind": "realized",
@@ -910,12 +926,19 @@ def build_bookkeeping_summary(
             }
         )
     for lot in sub.get("open_lots") or ():
+        sw_lot = list(lot.get("switch_targets") or ())
+        if not sw_lot and lot.get("contract_key"):
+            sw_lot = [{"kind": "pos", "id": str(lot.get("contract_key") or lot.get("symbol") or "")}]
+        elif not sw_lot and lot.get("symbol"):
+            sw_lot = [{"kind": "pos", "id": str(lot.get("symbol") or "")}]
+        can_chg_lot = len(sw_lot) >= 1
         journal.append(
             {
                 "row_id": f"lot:{lot['lot_key']}",
                 "id": None,
-                "target_kind": "readonly",
-                "target_id": lot["lot_key"],
+                "target_kind": sw_lot[0]["kind"] if len(sw_lot) == 1 else ("multi" if can_chg_lot else "readonly"),
+                "target_id": sw_lot[0]["id"] if len(sw_lot) == 1 else lot["lot_key"],
+                "switch_targets": sw_lot,
                 "entry_date": lot.get("trade_date") or end_iso,
                 "kind": "unrealized",
                 "filter_kind": "unrealized",
@@ -931,8 +954,8 @@ def build_bookkeeping_summary(
                 "note": f"持仓 {lot.get('qty', 0):g} 股 · 成本 {lot.get('cost_price', 0):.2f}",
                 "needs_review": False,
                 "can_delete": False,
-                "can_change_owner": False,
-                "readonly": True,
+                "can_change_owner": can_chg_lot,
+                "readonly": not can_chg_lot,
                 "lot_key": lot["lot_key"],
             }
         )

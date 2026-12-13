@@ -11,9 +11,20 @@ from typing import Any
 
 from ibkr_engine.atomic_json import atomic_update_json, read_json_safe
 
-DESK_TABLE_PAGES = ("positions", "picks", "orders", "screener", "ledger_attr")
+DESK_TABLE_PAGES = (
+    "positions",
+    "picks",
+    "orders",
+    "screener",
+    "ledger_attr",
+    "ledger_pnl",
+    "ledger_pos",
+    "ledger_symbol",
+    "ledger_fills",
+    "bk_journal",
+)
 FILE_NAME = "desk_tables.json"
-MIN_COL_WIDTH = 44
+MIN_COL_WIDTH = 34
 MAX_COL_WIDTH = 520
 CURRENT_TRUNC_V = 2
 
@@ -23,6 +34,11 @@ PINNED_COLS: dict[str, tuple[str, ...]] = {
     "orders": ("id", "symbol"),
     "screener": ("sel", "name"),
     "ledger_attr": ("symbol",),
+    "ledger_pnl": ("chk",),
+    "ledger_pos": ("chk",),
+    "ledger_symbol": ("symbol",),
+    "ledger_fills": ("chk",),
+    "bk_journal": ("chk",),
 }
 
 # 持仓与选股共用同一套「列表 + 多图宫格 + 右侧共享详情」工作台，仅通过声明式页面配置区分字段与特性。

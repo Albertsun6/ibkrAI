@@ -53,6 +53,17 @@
       { label: "归属" }
     ];
     var rows = linked.map(function (lo) {
+      var legKind = lo.leg_target_kind || (lo.leg_role === "close" ? "exec" : "exec");
+      var eids = lo.exec_ids || [];
+      var curTid = lo.leg_trader_id || lo.trader_id || "";
+      var curName = lo.leg_trader_name || lo.trader_name || curTid || "--";
+      var ownerHtml = eids.length ? U.ownerInlineSelect({
+        people: o.people || [],
+        value: curTid,
+        fallbackName: curName,
+        dataAttr: 'data-ld-linked-owner="' + U.esc(eids.join(",")) + '" data-ld-leg-kind="' + U.esc(legKind) + '"',
+        tip: "直接修改本笔挂单归属"
+      }) : U.esc(curName);
       return {
         rowCls: "is-click",
         rowAttr: 'data-ld-open-order="' + U.esc(lo.order_key || "") + '"',
@@ -66,7 +77,7 @@
           { html: lo.avg_price != null ? Number(lo.avg_price).toFixed(2) : "--" },
           { html: U.fmtNum(-Math.abs(lo.comm_usd || 0), true), cls: "dui-muted" },
           { html: renderReconcileTag(lo.source_kind, U) },
-          { html: U.esc(lo.trader_name || lo.trader_id || "--") }
+          { html: ownerHtml }
         ]
       };
     });
@@ -91,7 +102,7 @@
     "</div>";
   }
 
-  function renderFillsModal(fill, U) {
+  function renderFillsModal(fill, U, people) {
     if (!fill || !U) return "";
     var details = (fill.fills_detail && fill.fills_detail.length) ? fill.fills_detail : [{
       exec_id: (fill.exec_ids && fill.exec_ids[0]) || fill.order_key || "--",
@@ -102,6 +113,7 @@
       comm_usd: fill.comm_usd,
       broker_rpnl_usd: fill.broker_rpnl_usd,
       source_kind: fill.source_kind,
+      trader_id: fill.trader_id,
       trader_name: fill.trader_name,
       position_status: fill.position_status,
       position_status_zh: fill.position_status_zh
@@ -121,6 +133,17 @@
     var rows = details.map(function (d) {
       var eidShort = String(d.exec_id || "--");
       if (eidShort.length > 18) eidShort = eidShort.slice(0, 8) + ".." + eidShort.slice(-6);
+      var hasEid = d.exec_id && String(d.exec_id).indexOf("|") < 0 && d.exec_id !== "--";
+      var legKind = fill.leg_target_kind || "exec";
+      var curTid = (legKind === "close_leg" && fill.leg_trader_id) ? fill.leg_trader_id : (d.trader_id || fill.trader_id || "");
+      var curName = (legKind === "close_leg" && fill.leg_trader_name) ? fill.leg_trader_name : (d.trader_name || fill.trader_name || "--");
+      var ownerHtml = (hasEid && people && people.length) ? U.ownerInlineSelect({
+        people: people,
+        value: curTid,
+        fallbackName: curName,
+        dataAttr: 'data-ld-exec-owner="' + U.esc(d.exec_id) + '" data-ld-exec-kind="' + U.esc(legKind) + '"',
+        tip: "修改此笔拆单成交归属"
+      }) : U.esc(curName);
       return {
         cells: [
           { html: '<span class="mono">' + U.esc(eidShort) + "</span>", tip: String(d.exec_id || "") },
@@ -132,7 +155,7 @@
           { html: d.broker_rpnl_usd != null ? U.fmtNum(d.broker_rpnl_usd, true) : "--", cls: d.broker_rpnl_usd != null ? U.pnlCls(d.broker_rpnl_usd) : "" },
           { html: renderReconcileTag(d.source_kind || fill.source_kind, U) },
           { html: U.esc(d.position_status_zh || fill.position_status_zh || "—") },
-          { html: U.esc(d.trader_name || fill.trader_name || "--") }
+          { html: ownerHtml }
         ]
       };
     });

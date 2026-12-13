@@ -808,6 +808,9 @@ def transaction(conn: sqlite3.Connection | SerializedConnection) -> Iterator[sql
     try:
         if depth > 0:
             conn.execute(f"SAVEPOINT {sp_name}")
+        else:
+            if not getattr(raw_conn, "in_transaction", False):
+                conn.execute("BEGIN IMMEDIATE")
         yield conn
         if depth > 0:
             conn.execute(f"RELEASE SAVEPOINT {sp_name}")

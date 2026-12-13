@@ -24,7 +24,18 @@ def test_desk_tables_api_roundtrip_and_reset(engine):
     assert r0.status_code == 200
     body0 = r0.json()
     assert body0["ok"] is True
-    assert set(body0["tables"].keys()) == {"positions", "picks", "orders", "screener", "ledger_attr"}
+    assert set(body0["tables"].keys()) == {
+        "positions",
+        "picks",
+        "orders",
+        "screener",
+        "ledger_attr",
+        "ledger_pnl",
+        "ledger_pos",
+        "ledger_symbol",
+        "ledger_fills",
+        "bk_journal",
+    }
     assert body0["tables"]["positions"]["trunc_int"] is True
     assert body0["tables"]["positions"]["trunc_v"] == 2
     assert body0["tables"]["positions"]["group_by"] == "flat"
