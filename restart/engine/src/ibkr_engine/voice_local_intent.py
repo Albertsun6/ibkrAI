@@ -22,13 +22,31 @@ from urllib.parse import urlsplit
 import httpx
 
 from ibkr_engine.ai_actions import build_ai_order_preview
-from ibkr_engine.ai_tier0 import can_handle_tier0_match, is_locally_known_symbol, match_tier0_command, stream_tier0_reply
+from ibkr_engine.ai_tier0 import (
+    can_handle_tier0_match,
+    is_locally_known_symbol,
+    lookup_local_quote,
+    match_tier0_command,
+    stream_tier0_reply,
+)
 from ibkr_engine.ai_tools_core import sanitize_ui_context
 from ibkr_engine.company_names import cached_company_names
 from ibkr_engine.local_stt import local_stt_config
 from ibkr_engine.order_action_preview import mask_preview_id
 from ibkr_engine.voice_order.normalize import normalize_spoken_text
 from ibkr_engine.voice_order.parser import _COMMON_ZH, _SKIP_TICKERS, parse_range_voice_query, parse_voice_order
+from ibkr_engine.voice_slot_probing import (
+    PROBE_MAX_TURNS,
+    ProbeDraft,
+    all_spoken_numbers_accounted,
+    compute_missing_slots,
+    extract_initial_partial_draft,
+    extract_probe_turn_delta,
+    format_clarify_prompt,
+    get_probe_store,
+    is_probe_cancel_utterance,
+    validate_and_merge_delta,
+)
 
 DEFAULT_LOCAL_INTENT_URL = "http://127.0.0.1:18082"
 _INTENT_PROBE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
@@ -323,12 +341,17 @@ def _trace_slots_or_error(
     names: dict[str, Any],
     frozen_symbol: str,
     allow_bbo_limit: bool = False,
+    allow_empty_symbol: bool = False,
+    allow_empty_close_qty: bool = False,
 ) -> str:
     norm = normalize_spoken_text(utterance)
     spoken_nums = _numbers_in_text(norm)
     sym = str(slots.get("symbol") or "").strip().upper()
-    if not _symbol_mentioned_in_text(utterance, sym, names, frozen_symbol):
-        return "未指定股票代码，且当前右侧详情栏未显示具体股票，请说出代码或先点选股票"
+    if not sym:
+        if not allow_empty_symbol or _explicit_symbols_in_text(utterance, names):
+            return "未指定股票代码，且当前右侧详情栏未显示具体股票，请说出代码或先点选股票"
+    elif not _symbol_mentioned_in_text(utterance, sym, names, frozen_symbol):
+        return f"本地识别到的股票代码（{sym}）与原口令不匹配，已按幻觉拦截"
     for field, label in (
         ("qty", "数量"),
         ("stop_price", "触发价"),
@@ -338,6 +361,8 @@ def _trace_slots_or_error(
         ("stop_loss_limit", "止损限价"),
         ("ib_order_id", "委托号"),
         ("new_limit_price", "改价金额"),
+        ("low_price", "低点价"),
+        ("high_price", "高点价"),
     ):
         val = slots.get(field)
         if val not in (None, "", 0) and not _num_in_spoken(val, spoken_nums):
@@ -369,7 +394,7 @@ def _trace_slots_or_error(
         if sl_v not in (None, "", 0) and float(sl_v) <= float(lmt):
             return "卖出单止损价必须高于限价，检测到止损/限价错位已拦截"
     intent = str(slots.get("intent") or "open").strip().lower()
-    if intent == "close" and slots.get("qty") in (None, "", 0) and not _CLOSE_ALL_RE.search(utterance):
+    if not allow_empty_close_qty and intent == "close" and slots.get("qty") in (None, "", 0) and not _CLOSE_ALL_RE.search(utterance):
         return "平仓未明确数量，请说出具体股/张数或明确说「全平 / 全部清仓」"
     return ""
 
@@ -613,6 +638,180 @@ def _pack_order_preview_resp(prev_out: dict[str, Any], action_ev: dict[str, Any]
     }
 
 
+def _make_clarify_resp(draft: ProbeDraft, *, tier: str, utterance: str, reply: str) -> dict[str, Any]:
+    return {
+        "ok": True,
+        "tier": tier,
+        "status": "need_clarify",
+        "probe_id": draft.probe_id,
+        "missing_slots": list(draft.missing_slots),
+        "utterance": utterance,
+        "placed_to_broker": False,
+        "local_only_tts": True,
+        "reply": reply,
+        "panel_action": {},
+    }
+
+
+def _finalize_completed_probe_draft(
+    engine: Any,
+    draft: ProbeDraft,
+    *,
+    eff_run_id: str,
+    ai_broker: Any,
+    store: Any,
+    utterance: str,
+    tier: str = "tier0",
+) -> dict[str, Any]:
+    """当多轮追问槽位已全部补齐时，原子消费草稿并生成只读核对预览或确认卡（绝不自动报单）。"""
+    claimed = store.consume_if_match(draft.probe_id, actor=draft.actor, expected_version=draft.version)
+    if claimed is None:
+        return {
+            "ok": False,
+            "tier": "safety",
+            "status": "rejected",
+            "probe_cleared": True,
+            "utterance": utterance,
+            "message": "该笔追问草稿已变更或已取消",
+        }
+    draft = claimed
+    joined_utt = " · ".join(draft.utterance_history)[-120:] or utterance[:120]
+    s = dict(draft.slots or {})
+    kind = draft.intent_kind
+
+    if kind == "open_ticket":
+        sym_t = str(s.get("symbol") or "").strip().upper()
+        partial_tk: dict[str, Any] = {"symbol": sym_t, "source": "voice_ticket", "utterance": joined_utt}
+        for k in ("side", "qty", "limit_price"):
+            if s.get(k):
+                partial_tk[k] = s[k]
+        return {
+            "ok": True,
+            "tier": tier,
+            "status": "open_ticket",
+            "probe_cleared": True,
+            "utterance": joined_utt,
+            "placed_to_broker": False,
+            "reply": f"已为您打开 {sym_t} 统一下单票据，请核对并补全要素后手工提交。",
+            "panel_action": {"open_order_ticket": partial_tk},
+        }
+
+    if kind == "watchlist_action":
+        w_op = str(s.get("watchlist_op") or "add").strip().lower()
+        sym_w = str(s.get("symbol") or "").strip().upper()
+        if ai_broker is None or w_op not in {"add", "remove", "clear_all"} or (w_op != "clear_all" and not sym_w):
+            return {"ok": False, "tier": tier, "status": "rejected", "probe_cleared": True, "utterance": joined_utt, "message": "自选操作缺少明确代码或动作"}
+        rid, _ = ai_broker.start_run(provider="voice_local", require_confirm_for_writes=True)
+        try:
+            wl_res = ai_broker.dispatch(engine, rid, "manage_watchlist", {"op": w_op, "symbol": sym_w})
+        finally:
+            ai_broker.finish_run(rid)
+        if wl_res.get("ok") and wl_res.get("confirm_card"):
+            return {
+                "ok": True,
+                "tier": tier,
+                "status": "confirm_card",
+                "probe_cleared": True,
+                "utterance": joined_utt,
+                "placed_to_broker": False,
+                "confirm_card": wl_res["confirm_card"],
+                "reply": wl_res.get("message") or "已弹出自选确认卡片，请点击「确认执行」。",
+                "panel_action": {},
+            }
+        return {"ok": False, "tier": tier, "status": "rejected", "probe_cleared": True, "utterance": joined_utt, "message": str(wl_res.get("error") or "自选操作失败")}
+
+    if kind == "range_query":
+        res_r = _handle_range_result(
+            engine,
+            {
+                "symbol": str(s.get("symbol") or "").strip().upper(),
+                "low_price": float(s["low_price"]),
+                "high_price": float(s["high_price"]),
+                "direction": "both",
+            },
+            utterance=joined_utt,
+        )
+        res_r["probe_cleared"] = True
+        return res_r
+
+    if kind == "order_action":
+        raw_act = {
+            "op": str(s.get("op") or "").strip().lower(),
+            "ib_order_id": s.get("ib_order_id"),
+            "symbol": str(s.get("symbol") or "").strip().upper(),
+            "new_limit_price": s.get("new_limit_price"),
+            "note": joined_utt,
+        }
+        res_a = _handle_action_preview(engine, raw_act, ai_run_id=eff_run_id, utterance=joined_utt)
+        res_a["probe_cleared"] = True
+        return res_a
+
+    # order_create
+    sec_eff = str(s.get("sec_type") or "STK").strip().upper() or "STK"
+    use_bbo = bool(s.get("use_realtime_bbo")) or bool(str(s.get("price_mode") or "").strip())
+    price_mode = str(s.get("price_mode") or "").strip().lower()
+    if use_bbo and not price_mode and s.get("limit_price") in (None, "", 0):
+        price_mode = "natural"
+    order_req: dict[str, Any] = {
+        "symbol": str(s.get("symbol") or "").strip().upper(),
+        "sec_type": sec_eff,
+        "side": str(s.get("side") or "").strip().upper(),
+        "intent": str(s.get("intent") or "open").strip().lower() or "open",
+        "qty": None if (str(s.get("intent") or "") == "close" and s.get("close_all") and not s.get("qty")) else s.get("qty"),
+        "order_type": str(s.get("order_type") or "LMT").strip().upper() or "LMT",
+        "limit_price": None if (use_bbo and s.get("limit_price") in (None, "", 0)) else s.get("limit_price"),
+        "price_mode": price_mode if s.get("limit_price") in (None, "", 0) else "",
+        "tif": str(s.get("tif") or "DAY").strip().upper() or "DAY",
+        "outside_rth": bool(s.get("outside_rth") and sec_eff == "STK"),
+        "stop_price": s.get("stop_price"),
+        "take_profit_price": s.get("take_profit_price"),
+        "stop_loss_price": s.get("stop_loss_price"),
+        "stop_loss_limit": s.get("stop_loss_limit"),
+        "trailing_percent": s.get("trailing_percent"),
+        "trail_amount": s.get("trail_amount"),
+        "lmt_price_offset": s.get("lmt_price_offset"),
+        "trail_stop_price": s.get("trail_stop_price"),
+        "expiry": str(s.get("expiry") or "").strip(),
+        "strike": s.get("strike"),
+        "right": str(s.get("right") or "").strip().upper(),
+        "note": joined_utt,
+        "utterance": joined_utt,
+    }
+    if isinstance(s.get("conditions"), list) and s["conditions"]:
+        order_req["conditions"] = list(s["conditions"])
+    if isinstance(s.get("underlying_trigger"), dict):
+        order_req["underlying_trigger"] = dict(s["underlying_trigger"])
+    prev_out, action_ev = build_ai_order_preview(
+        engine, order_req, run_id=eff_run_id, require_realtime_bbo=bool(use_bbo and order_req["limit_price"] is None)
+    )
+    if not prev_out.get("ok"):
+        err_txt = str(prev_out.get("error") or "无法生成下单预览")
+        # 若因「现价」无实时 L1 盘口失败，恢复草稿并回退追问具体限价，不中断对话
+        if use_bbo and order_req["limit_price"] is None and any(k in err_txt for k in ("非实时", "L1", "盘口", "买一", "卖一")):
+            draft.slots["use_realtime_bbo"] = False
+            draft.slots["price_mode"] = ""
+            draft.slots["limit_price"] = None
+            draft.missing_slots = compute_missing_slots("order_create", draft.slots)
+            store.restore(draft)
+            return _make_clarify_resp(
+                draft,
+                tier=tier,
+                utterance=utterance,
+                reply="当前暂无实时 L1 盘口，无法按现价转换，请直接报出具体限价金额。",
+            )
+        return {
+            "ok": False,
+            "tier": tier,
+            "status": "rejected",
+            "probe_cleared": True,
+            "utterance": joined_utt,
+            "message": err_txt,
+        }
+    packed = _pack_order_preview_resp(prev_out, action_ev, tier=tier, utterance=joined_utt)
+    packed["probe_cleared"] = True
+    return packed
+
+
 async def dispatch_local_fixed_intent(
     engine: Any,
     *,
@@ -624,8 +823,11 @@ async def dispatch_local_fixed_intent(
     news_service: Any = None,
     read_only: bool = False,
     from_wake: bool = False,
+    interactive_probe: bool = False,
+    probe_id: str = "",
+    actor: str = "panel",
 ) -> dict[str, Any]:
-    """执行 Tier-0 -> Tier-1(18082) -> Tier-2 三级本地语音指令路由。"""
+    """执行 Tier-0 -> Tier-1(18082) -> Tier-2 三级本地语音指令路由（支持多轮缺参追问补槽）。"""
     text = (utterance or "").strip()
     if from_wake and text:
         from ibkr_engine.voice_wake import DEFAULT_WAKE_KEYWORD, load_wake_config, strip_leading_wake_phrase
@@ -637,12 +839,204 @@ async def dispatch_local_fixed_intent(
     frozen_symbol = str(frozen_ctx.get("symbol") or "").strip().upper()
     names = cached_company_names(getattr(getattr(engine, "cfg", None), "company_names_path", None))
     norm = normalize_spoken_text(text)
+    now_utc = engine.clock.now_utc() if hasattr(engine, "clock") else None
+    probe_store = get_probe_store(engine)
+    clean_pid = str(probe_id or "").strip()
+
+    # 0) 多轮缺参追问续轮分支（允许单字答复如「5」「买」，严控 TTL/actor 隔离、语义安全门与并发版本锁）
+    if clean_pid:
+        active_draft = probe_store.get(clean_pid, actor=actor)
+        if active_draft is None:
+            # F6：凡携带非空 probe_id 却查不到该 actor 有效草稿（过期/淘汰/已取消/已消费），无条件拦截，严禁跌落按首轮新单执行
+            return {
+                "ok": False,
+                "tier": "safety",
+                "status": "rejected",
+                "probe_cleared": True,
+                "utterance": text,
+                "message": "追问已超时或已结束，请重新唤醒后再下达指令",
+            }
+        if True:
+            if not text:
+                return _make_clarify_resp(
+                    active_draft,
+                    tier="tier0",
+                    utterance=text,
+                    reply=format_clarify_prompt(active_draft.intent_kind, active_draft.slots, active_draft.missing_slots),
+                )
+            if len(text) > 400:
+                probe_store.delete(active_draft.probe_id)
+                return {
+                    "ok": False,
+                    "tier": "safety",
+                    "status": "rejected",
+                    "probe_cleared": True,
+                    "utterance": text,
+                    "message": "单条语音固定指令超过 400 字上限，请拆分或改用文字对话",
+                }
+            if active_draft.symbol_was_implicit and frozen_symbol and active_draft.frozen_symbol and frozen_symbol != active_draft.frozen_symbol:
+                probe_store.delete(active_draft.probe_id)
+                return {
+                    "ok": False,
+                    "tier": "safety",
+                    "status": "rejected",
+                    "probe_cleared": True,
+                    "utterance": text,
+                    "message": "页面标的已切换，已取消上一笔未完成指令",
+                }
+            if is_probe_cancel_utterance(text):
+                probe_store.delete(active_draft.probe_id)
+                return {
+                    "ok": False,
+                    "tier": "safety",
+                    "status": "probe_cancelled",
+                    "probe_cleared": True,
+                    "utterance": text,
+                    "placed_to_broker": False,
+                    "local_only_tts": True,
+                    "message": "好的，已取消本次指令。",
+                }
+
+            # 追问中途查现价不丢草稿；若明确切页导航则清草稿转切页
+            mid_t0 = match_tier0_command(text, context=frozen_ctx, company_names=names, allow_natural_quote=True)
+            if mid_t0 is not None and mid_t0.kind == "quote":
+                sym_q = mid_t0.symbol or str(active_draft.slots.get("symbol") or "").strip().upper()
+                q_obj = lookup_local_quote(engine, sym_q) if sym_q else None
+                probe_store.touch(active_draft)
+                re_ask = format_clarify_prompt(active_draft.intent_kind, active_draft.slots, active_draft.missing_slots)
+                if isinstance(q_obj, dict) and q_obj.get("last"):
+                    b_s = f"，买一 {float(q_obj['bid']):.2f}" if q_obj.get("bid") else ""
+                    a_s = f"，卖一 {float(q_obj['ask']):.2f}" if q_obj.get("ask") else ""
+                    q_brief = f"{sym_q} 最新参考价 {float(q_obj['last']):.2f}{b_s}{a_s}。"
+                else:
+                    q_brief = f"本地暂无 {sym_q or '该股'} 报价缓存。"
+                return _make_clarify_resp(
+                    active_draft,
+                    tier="tier0",
+                    utterance=text,
+                    reply=f"{q_brief} 继续刚才的指令：{re_ask}",
+                )
+            if mid_t0 is not None and mid_t0.kind in {"navigate", "ui_control"} and can_handle_tier0_match(engine, mid_t0):
+                probe_store.delete(active_draft.probe_id)
+            else:
+                if active_draft.turn_count >= PROBE_MAX_TURNS:
+                    probe_store.delete(active_draft.probe_id)
+                    return {
+                        "ok": False,
+                        "tier": "safety",
+                        "status": "rejected",
+                        "probe_cleared": True,
+                        "utterance": text,
+                        "message": "连续追问轮次已达上限，已取消草稿，请重新说出完整指令",
+                    }
+                # F2：续轮前置语义门禁（拦截犹豫/二选一、疑问试探与多动作，绝不合并生成预览）
+                cleaned_acts = re.sub(r"止盈\s*(?:买入|卖出)?[^,，。;；]*|止损\s*(?:买入|卖出)?[^,，。;；]*", "", text)
+                if (
+                    _ALT_RE.search(text)
+                    or _QUESTION_RE.search(text)
+                    or _COMPOUND_CONN_RE.search(text)
+                    or len(_PRIMARY_ACT_RE.findall(cleaned_acts)) > 1
+                ):
+                    probe_store.touch(active_draft)
+                    return _make_clarify_resp(
+                        active_draft,
+                        tier="safety",
+                        utterance=text,
+                        reply="检测到犹豫、疑问或多动作表述，请直接明确说出单一确定参数。",
+                    )
+                delta, ack, soft_warn = extract_probe_turn_delta(
+                    text, draft=active_draft, names=names, frozen_symbol=frozen_symbol, now=now_utc
+                )
+                if soft_warn:
+                    probe_store.touch(active_draft)
+                    return _make_clarify_resp(active_draft, tier="tier0", utterance=text, reply=soft_warn)
+                if not delta:
+                    # 规则未提取到增量且本机 18082 在线时，尝试本地语义补槽并严格校验 await 前后草稿版本（F7）
+                    if local_intent_status().get("ready"):
+                        expected_ver = active_draft.version
+                        llm_probe = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx, timeout_sec=3.0)
+                        latest_draft = probe_store.get(clean_pid, actor=actor)
+                        if latest_draft is None or latest_draft.version != expected_ver:
+                            return {
+                                "ok": False,
+                                "tier": "safety",
+                                "status": "rejected",
+                                "probe_cleared": True,
+                                "utterance": text,
+                                "message": "该笔追问草稿已变更或已取消",
+                            }
+                        active_draft = latest_draft
+                        if llm_probe.get("ok") and isinstance(llm_probe.get("data"), dict):
+                            ld = llm_probe["data"]
+                            cand_delta: dict[str, Any] = {}
+                            for k in (
+                                "symbol",
+                                "side",
+                                "qty",
+                                "limit_price",
+                                "stop_price",
+                                "take_profit_price",
+                                "stop_loss_price",
+                                "stop_loss_limit",
+                                "expiry",
+                                "strike",
+                                "right",
+                                "ib_order_id",
+                                "op",
+                                "new_limit_price",
+                                "low_price",
+                                "high_price",
+                            ):
+                                v = ld.get(k)
+                                if v not in (None, "", 0) and (k not in active_draft.slots or active_draft.slots.get(k) in (None, "", 0)):
+                                    cand_delta[k] = v
+                            if ld.get("use_realtime_bbo") and "limit_price" in active_draft.missing_slots:
+                                cand_delta["use_realtime_bbo"] = True
+                                cand_delta["price_mode"] = "natural"
+                            delta = cand_delta
+                ok_merge, merge_err = validate_and_merge_delta(
+                    active_draft, delta, utterance=text, names=names, frozen_symbol=frozen_symbol
+                )
+                if not ok_merge:
+                    probe_store.touch(active_draft)
+                    return _make_clarify_resp(active_draft, tier="tier0", utterance=text, reply=merge_err)
+                probe_store.touch(active_draft)
+                if active_draft.missing_slots:
+                    if not delta:
+                        re_ask = format_clarify_prompt(active_draft.intent_kind, active_draft.slots, active_draft.missing_slots)
+                        return _make_clarify_resp(
+                            active_draft,
+                            tier="tier0",
+                            utterance=text,
+                            reply=f"没太听清，{re_ask}",
+                        )
+                    return _make_clarify_resp(
+                        active_draft,
+                        tier="tier0",
+                        utterance=text,
+                        reply=format_clarify_prompt(
+                            active_draft.intent_kind,
+                            active_draft.slots,
+                            active_draft.missing_slots,
+                            acknowledged=ack,
+                        ),
+                    )
+                return _finalize_completed_probe_draft(
+                    engine,
+                    active_draft,
+                    eff_run_id=eff_run_id,
+                    ai_broker=ai_broker,
+                    store=probe_store,
+                    utterance=text,
+                    tier="tier0",
+                )
 
     if len(text) < 2:
         return {
             "ok": False,
             "tier": "safety",
             "status": "rejected",
+            "too_short": True,
             "utterance": text,
             "message": "语音指令过短，请重说具体指令",
         }
@@ -685,6 +1079,16 @@ async def dispatch_local_fixed_intent(
                 "reply": f"已为您打开 {sym_tk} 统一下单票据，请核对并补充要素后点击「提交」。",
                 "panel_action": {"open_order_ticket": {"symbol": sym_tk, "source": "voice_ticket", "utterance": text[:120]}},
             }
+        if interactive_probe and not read_only:
+            draft = probe_store.create(
+                actor=actor,
+                intent_kind="open_ticket",
+                slots={},
+                missing_slots=["symbol"],
+                utterance=text,
+                frozen_symbol=frozen_symbol,
+            )
+            return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt("open_ticket", {}, ["symbol"]))
 
     m_wl_add = _WATCHLIST_ADD_RE.match(text.rstrip("。!！"))
     m_wl_rem = _WATCHLIST_REM_RE.match(text.rstrip("。!！") if not m_wl_add else "")
@@ -710,6 +1114,22 @@ async def dispatch_local_fixed_intent(
                     "reply": wl_res.get("message") or "已弹出自选确认卡片，请点击「确认执行」。",
                     "panel_action": {},
                 }
+    if interactive_probe and not read_only and ai_broker is not None:
+        wl_init = extract_initial_partial_draft(text, parsed_vo=None, names=names, frozen_symbol=frozen_symbol, now=now_utc)
+        if wl_init is not None and wl_init[0] == "watchlist_action":
+            wl_kind, wl_slots, wl_imp = wl_init
+            wl_miss = compute_missing_slots(wl_kind, wl_slots)
+            if wl_miss:
+                draft = probe_store.create(
+                    actor=actor,
+                    intent_kind=wl_kind,
+                    slots=wl_slots,
+                    missing_slots=wl_miss,
+                    utterance=text,
+                    frozen_symbol=frozen_symbol,
+                    symbol_was_implicit=wl_imp,
+                )
+                return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt(wl_kind, wl_slots, wl_miss))
 
     has_trade_cue = _has_trade_or_order_cue(text, norm, names=names, frozen_symbol=frozen_symbol)
 
@@ -895,6 +1315,7 @@ async def dispatch_local_fixed_intent(
             "ok": False,
             "tier": "safety",
             "status": "rejected",
+            "safety_block": True,
             "utterance": text,
             "message": safety_err,
         }
@@ -955,6 +1376,23 @@ async def dispatch_local_fixed_intent(
         payload["note"] = text[:120]
         require_bbo = _apply_explicit_bbo_flag(text, payload)
         if str(payload.get("intent") or "") == "close" and payload.get("qty") in (None, "", 0) and not _CLOSE_ALL_RE.search(text):
+            if interactive_probe:
+                c_slots = dict(payload)
+                c_slots["intent"] = "close"
+                if require_bbo:
+                    c_slots["use_realtime_bbo"] = True
+                c_miss = compute_missing_slots("order_create", c_slots)
+                if c_miss:
+                    draft = probe_store.create(
+                        actor=actor,
+                        intent_kind="order_create",
+                        slots=c_slots,
+                        missing_slots=c_miss,
+                        utterance=text,
+                        frozen_symbol=frozen_symbol,
+                        symbol_was_implicit=bool(frozen_symbol and c_slots.get("symbol") == frozen_symbol and not _explicit_symbols_in_text(text, names)),
+                    )
+                    return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt("order_create", c_slots, c_miss))
             return {
                 "ok": False,
                 "tier": "tier0",
@@ -964,18 +1402,73 @@ async def dispatch_local_fixed_intent(
             }
         prev_out, action_ev = build_ai_order_preview(engine, payload, run_id=eff_run_id, require_realtime_bbo=require_bbo)
         if not prev_out.get("ok"):
+            err_txt = str(prev_out.get("error") or "无法生成下单预览")
+            if interactive_probe and require_bbo and payload.get("limit_price") in (None, "", 0) and any(k in err_txt for k in ("非实时", "L1", "盘口", "买一", "卖一")):
+                b_slots = dict(payload)
+                b_slots["use_realtime_bbo"] = False
+                b_slots["price_mode"] = ""
+                b_slots["limit_price"] = None
+                if str(b_slots.get("intent") or "") == "close" and _CLOSE_ALL_RE.search(text):
+                    b_slots["close_all"] = True
+                b_miss = compute_missing_slots("order_create", b_slots)
+                if b_miss:
+                    draft = probe_store.create(
+                        actor=actor,
+                        intent_kind="order_create",
+                        slots=b_slots,
+                        missing_slots=b_miss,
+                        utterance=text,
+                        frozen_symbol=frozen_symbol,
+                        symbol_was_implicit=bool(frozen_symbol and b_slots.get("symbol") == frozen_symbol and not _explicit_symbols_in_text(text, names)),
+                    )
+                    return _make_clarify_resp(draft, tier="tier0", utterance=text, reply="当前暂无实时 L1 盘口，无法按现价转换，请直接报出具体限价金额。")
             return {
                 "ok": False,
                 "tier": "tier0",
                 "status": "rejected",
                 "utterance": text,
-                "message": str(prev_out.get("error") or "无法生成下单预览"),
+                "message": err_txt,
             }
         return _pack_order_preview_resp(prev_out, action_ev, tier="tier0", utterance=text)
+
+    # 1e) 交互式多轮追问快车道：若 Tier-0 已明确识别出残缺槽位且句中数字全部归位（或 18082 未启动），毫秒级直接追问
+    t0_probe_cand = (
+        extract_initial_partial_draft(text, parsed_vo=parsed, names=names, frozen_symbol=frozen_symbol, now=now_utc)
+        if interactive_probe
+        else None
+    )
+    if t0_probe_cand is not None:
+        p_kind, p_slots, p_imp = t0_probe_cand
+        p_miss = compute_missing_slots(p_kind, p_slots)
+        if p_miss and (all_spoken_numbers_accounted(text, p_slots) or not local_intent_status().get("ready")):
+            draft = probe_store.create(
+                actor=actor,
+                intent_kind=p_kind,
+                slots=p_slots,
+                missing_slots=p_miss,
+                utterance=text,
+                frozen_symbol=frozen_symbol,
+                symbol_was_implicit=p_imp,
+            )
+            return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt(p_kind, p_slots, p_miss))
 
     # 如果 Tier-0 已命中局部下单要素，且缺字段属于关键数量/代码/行权价等明确提示，先尝试本地 18082 归一化；仅限 18082 在线
     llm_res = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx)
     if not llm_res.get("ok"):
+        if t0_probe_cand is not None:
+            p_kind, p_slots, p_imp = t0_probe_cand
+            p_miss = compute_missing_slots(p_kind, p_slots)
+            if p_miss:
+                draft = probe_store.create(
+                    actor=actor,
+                    intent_kind=p_kind,
+                    slots=p_slots,
+                    missing_slots=p_miss,
+                    utterance=text,
+                    frozen_symbol=frozen_symbol,
+                    symbol_was_implicit=p_imp,
+                )
+                return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt(p_kind, p_slots, p_miss))
         # Tier-1 本地模型未启动/故障：若 Tier-0 已给出了清晰的缺字段说明，返回该提示；绝不把含交易音频失败静默升云
         fallback_msg = parsed.get("message") if isinstance(parsed, dict) and parsed.get("partial") else ""
         return {
@@ -1008,6 +1501,16 @@ async def dispatch_local_fixed_intent(
     if kind == "open_ticket":
         sym_t = str(slots.get("symbol") or frozen_symbol or "").strip().upper()
         if not sym_t:
+            if interactive_probe:
+                draft = probe_store.create(
+                    actor=actor,
+                    intent_kind="open_ticket",
+                    slots={k: slots.get(k) for k in ("side", "qty", "limit_price") if slots.get(k)},
+                    missing_slots=["symbol"],
+                    utterance=text,
+                    frozen_symbol=frozen_symbol,
+                )
+                return _make_clarify_resp(draft, tier="tier1", utterance=text, reply=format_clarify_prompt("open_ticket", draft.slots, ["symbol"]))
             return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": "打开下单票据需指定股票代码或先在右侧详情栏选中标的"}
         tk_slots = dict(slots)
         tk_slots["symbol"] = sym_t
@@ -1136,7 +1639,10 @@ async def dispatch_local_fixed_intent(
             }
 
     if kind == "order_action":
-        trace_err = _trace_slots_or_error(text, slots, names=names, frozen_symbol=frozen_symbol)
+        allow_emp_sym_act = bool(interactive_probe and not str(slots.get("symbol") or "").strip())
+        trace_err = _trace_slots_or_error(
+            text, slots, names=names, frozen_symbol=frozen_symbol, allow_empty_symbol=allow_emp_sym_act
+        )
         if trace_err and not slots.get("ib_order_id"):
             return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": trace_err}
         raw_act = {
@@ -1146,13 +1652,37 @@ async def dispatch_local_fixed_intent(
             "new_limit_price": slots.get("new_limit_price"),
             "note": text[:120],
         }
+        if interactive_probe:
+            act_miss = compute_missing_slots("order_action", raw_act)
+            if act_miss:
+                draft = probe_store.create(
+                    actor=actor,
+                    intent_kind="order_action",
+                    slots=raw_act,
+                    missing_slots=act_miss,
+                    utterance=text,
+                    frozen_symbol=frozen_symbol,
+                    symbol_was_implicit=bool(frozen_symbol and raw_act.get("symbol") == frozen_symbol and not _explicit_symbols_in_text(text, names)),
+                )
+                return _make_clarify_resp(draft, tier="tier1", utterance=text, reply=format_clarify_prompt("order_action", raw_act, act_miss))
         return _handle_action_preview(engine, raw_act, ai_run_id=eff_run_id, utterance=text)
 
     if kind == "range_query":
         if slots.get("low_price") and slots.get("high_price"):
-            trace_err = _trace_slots_or_error(text, {"symbol": slots.get("symbol")}, names=names, frozen_symbol=frozen_symbol)
+            allow_emp_sym_rq = bool(interactive_probe and not str(slots.get("symbol") or "").strip())
+            trace_err = _trace_slots_or_error(
+                text,
+                {"symbol": slots.get("symbol"), "low_price": slots.get("low_price"), "high_price": slots.get("high_price")},
+                names=names,
+                frozen_symbol=frozen_symbol,
+                allow_empty_symbol=allow_emp_sym_rq,
+            )
             if trace_err:
                 return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": trace_err}
+            if allow_emp_sym_rq:
+                rq_s = {"low_price": float(slots["low_price"]), "high_price": float(slots["high_price"])}
+                draft = probe_store.create(actor=actor, intent_kind="range_query", slots=rq_s, missing_slots=["symbol"], utterance=text, frozen_symbol=frozen_symbol)
+                return _make_clarify_resp(draft, tier="tier1", utterance=text, reply=format_clarify_prompt("range_query", rq_s, ["symbol"]))
             return _handle_range_result(
                 engine,
                 {
@@ -1163,16 +1693,31 @@ async def dispatch_local_fixed_intent(
                 },
                 utterance=text,
             )
+        if interactive_probe:
+            rq_s = {"symbol": str(slots.get("symbol") or frozen_symbol or "").strip().upper()}
+            rq_miss = compute_missing_slots("range_query", rq_s)
+            if rq_miss:
+                draft = probe_store.create(actor=actor, intent_kind="range_query", slots=rq_s, missing_slots=rq_miss, utterance=text, frozen_symbol=frozen_symbol)
+                return _make_clarify_resp(draft, tier="tier1", utterance=text, reply=format_clarify_prompt("range_query", rq_s, rq_miss))
         return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": "未完整识别区间高低点价格"}
 
-    # kind == "order_create": 严格对每个关键槽位做原话溯源 + 实时盘口检查 + AI 预览窗
+    # kind == "order_create": F4 严格区分空标的与冲突标的，始终对全部数字槽位做原话溯源
     use_bbo = bool(slots.get("use_realtime_bbo")) or bool(_HAS_REALTIME_NOW_PX_RE.search(norm))
-    trace_err = _trace_slots_or_error(text, slots, names=names, frozen_symbol=frozen_symbol, allow_bbo_limit=use_bbo)
+    trace_err = _trace_slots_or_error(
+        text,
+        slots,
+        names=names,
+        frozen_symbol=frozen_symbol,
+        allow_bbo_limit=use_bbo,
+        allow_empty_symbol=bool(interactive_probe and not str(slots.get("symbol") or "").strip()),
+        allow_empty_close_qty=bool(interactive_probe),
+    )
     if trace_err:
         return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": trace_err}
 
     spoken_ext = any(k in norm for k in ("夜盘", "盘前", "盘后", "盘外", "全时段"))
     sec_eff = str(slots.get("sec_type") or "STK").strip().upper() or "STK"
+    parsed_part = parsed.get("partial") if isinstance(parsed, dict) and isinstance(parsed.get("partial"), dict) else {}
     order_req: dict[str, Any] = {
         "symbol": str(slots.get("symbol") or "").strip().upper(),
         "sec_type": sec_eff,
@@ -1182,6 +1727,8 @@ async def dispatch_local_fixed_intent(
         "order_type": str(slots.get("order_type") or "LMT").strip().upper() or "LMT",
         "limit_price": None if use_bbo and slots.get("limit_price") in (None, "", 0) else slots.get("limit_price"),
         "price_mode": "natural" if use_bbo and slots.get("limit_price") in (None, "", 0) else "",
+        "use_realtime_bbo": bool(use_bbo),
+        "close_all": bool(str(slots.get("intent") or "").strip().lower() == "close" and _CLOSE_ALL_RE.search(text)),
         "outside_rth": bool(spoken_ext and sec_eff == "STK"),
         "stop_price": slots.get("stop_price"),
         "take_profit_price": slots.get("take_profit_price"),
@@ -1193,13 +1740,47 @@ async def dispatch_local_fixed_intent(
         "note": text[:120],
         "utterance": text[:120],
     }
+    if isinstance(parsed_part.get("conditions"), list) and parsed_part["conditions"]:
+        order_req["conditions"] = list(parsed_part["conditions"])
+    if isinstance(parsed_part.get("underlying_trigger"), dict):
+        order_req["underlying_trigger"] = dict(parsed_part["underlying_trigger"])
+    if interactive_probe:
+        t1_miss = compute_missing_slots("order_create", order_req)
+        if t1_miss:
+            draft = probe_store.create(
+                actor=actor,
+                intent_kind="order_create",
+                slots=order_req,
+                missing_slots=t1_miss,
+                utterance=text,
+                frozen_symbol=frozen_symbol,
+                symbol_was_implicit=bool(frozen_symbol and order_req.get("symbol") == frozen_symbol and not _explicit_symbols_in_text(text, names)),
+            )
+            return _make_clarify_resp(draft, tier="tier1", utterance=text, reply=format_clarify_prompt("order_create", order_req, t1_miss))
     prev_out, action_ev = build_ai_order_preview(engine, order_req, run_id=eff_run_id, require_realtime_bbo=use_bbo)
     if not prev_out.get("ok"):
+        err_txt = str(prev_out.get("error") or "无法生成下单预览")
+        if interactive_probe and use_bbo and order_req.get("limit_price") in (None, "", 0) and any(k in err_txt for k in ("非实时", "L1", "盘口", "买一", "卖一")):
+            order_req["use_realtime_bbo"] = False
+            order_req["price_mode"] = ""
+            order_req["limit_price"] = None
+            b_miss = compute_missing_slots("order_create", order_req)
+            if b_miss:
+                draft = probe_store.create(
+                    actor=actor,
+                    intent_kind="order_create",
+                    slots=order_req,
+                    missing_slots=b_miss,
+                    utterance=text,
+                    frozen_symbol=frozen_symbol,
+                    symbol_was_implicit=bool(frozen_symbol and order_req.get("symbol") == frozen_symbol and not _explicit_symbols_in_text(text, names)),
+                )
+                return _make_clarify_resp(draft, tier="tier1", utterance=text, reply="当前暂无实时 L1 盘口，无法按现价转换，请直接报出具体限价金额。")
         return {
             "ok": False,
             "tier": "tier1",
             "status": "rejected",
             "utterance": text,
-            "message": str(prev_out.get("error") or "无法生成下单预览"),
+            "message": err_txt,
         }
     return _pack_order_preview_resp(prev_out, action_ev, tier="tier1", utterance=text)
