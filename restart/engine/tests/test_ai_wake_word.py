@@ -790,6 +790,8 @@ const byId = {
   "ai-wake-bar-text": makeEl("SPAN", "ai-wake-bar-text"),
   "ai-wake-bar-cd": makeEl("SPAN", "ai-wake-bar-cd"),
   "ai-wake-bar-act": makeEl("BUTTON", "ai-wake-bar-act"),
+  "ai-wake-followup-exit": makeEl("BUTTON", "ai-wake-followup-exit"),
+  "ai-wake-wave-status": makeEl("SPAN", "ai-wake-wave-status"),
   "ai-wake-pop": makeEl("DIV", "ai-wake-pop"),
   "ai-wake-word": makeEl("INPUT", "ai-wake-word"),
   "ai-wake-pinyin": makeEl("SPAN", "ai-wake-pinyin"),
@@ -1078,6 +1080,9 @@ async function run() {
   window.document.hidden = true;
   (docListeners.visibilitychange || []).forEach(fn => fn());
   assert.strictEqual(W.getState(), "paused");
+  assert.strictEqual(byId["ai-wake-bar"].hidden, true, "paused 自动避让态严禁弹出 ai-wake-bar 顶条");
+  assert.strictEqual(byId["ai-wake-label"].textContent, "已避让");
+  assert.strictEqual(W.getState(), "paused");
   window.document.hidden = false;
   (docListeners.visibilitychange || []).forEach(fn => fn());
   assert.strictEqual(W.getState(), "standby");
@@ -1150,10 +1155,14 @@ async function run() {
   // 等 350ms splitTimer -> 进入 listening
   await new Promise(r => setTimeout(r, 400));
   assert.strictEqual(W.getState(), "listening", "第 1 轮连说经由真实 Worklet 回调必须进入 listening");
+  assert.strictEqual(byId["ai-wake-bar"].hidden, true, "listening 态必须原地用声波胶囊展示，严禁弹出 ai-wake-bar 叠罗汉");
   // 送静音帧，并直接点击发送（模拟静默结束）进入转写 -> dispatching -> 自动朗读 -> 冷却后进入 followup
   byId["ai-wake-wave-send"].dispatch("click");
   await new Promise(r => setTimeout(r, 420));
   assert.strictEqual(W.getState(), "followup", "本轮自动朗读及 300ms 冷却结束后必须成功打开 8s 追问窗 (B-F9)");
+  assert.strictEqual(byId["ai-wake-bar"].hidden, true, "followup 态必须内聚至主胶囊微标，严禁弹出 ai-wake-bar 叠罗汉");
+  assert(byId["ai-wake-label"].textContent.includes("追问"), "followup 态微胶囊应直接显示追问倒计时");
+  assert.strictEqual(byId["ai-wake-followup-exit"].hidden, false, "followup 态应显示快捷退回按钮");
 
   // 追问期间塞入大量非 standby PCM 帧（不发给 18081），然后回到 standby（触发 reset epoch=1）
   for (let i = 0; i < 6; i++) {
@@ -1198,6 +1207,9 @@ async function run() {
   ws3.onmessage({ data: JSON.stringify({ type: "ready" }) });
   window.document.hidden = true;
   (docListeners.visibilitychange || []).forEach(fn => fn());
+  assert.strictEqual(W.getState(), "paused");
+  assert.strictEqual(byId["ai-wake-bar"].hidden, true, "paused 自动避让态严禁弹出 ai-wake-bar 顶条");
+  assert.strictEqual(byId["ai-wake-label"].textContent, "已避让");
   assert.strictEqual(W.getState(), "paused");
   window.document.hidden = false;
   (docListeners.visibilitychange || []).forEach(fn => fn());

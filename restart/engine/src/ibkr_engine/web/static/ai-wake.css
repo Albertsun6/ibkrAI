@@ -6,12 +6,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 10px;
-  border-radius: var(--r-pill);
+  height: 44px;
+  padding: 0 10px 0 14px;
+  border-radius: 20px;
   border: 1px solid var(--c-head-line);
   background: var(--c-bg);
-  box-shadow: var(--shadow-card);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-detail);
   color: var(--c-text);
 }
 .ai-wake-bar[hidden] { display: none !important; }
@@ -280,8 +280,23 @@
 }
 .ai-wake-copy[hidden] { display: none !important; }
 
-.ai-composer-shell.is-wake-recording .ai-composer { display: none !important; }
+.ai-composer-shell.is-wake-recording .ai-composer,
+.ai-composer-shell.has-wake-notice .ai-composer { display: none !important; }
+.ai-composer-shell.is-live-on .ai-wake-wave,
+.ai-composer-shell.is-live-on .ai-wake-bar { display: none !important; }
 .ai-wake-wave[hidden] { display: none !important; }
+.ai-wake-wstatus {
+  flex: none;
+  font-size: var(--fs-detail);
+  font-weight: var(--fw-medium);
+  color: var(--c-brand);
+  white-space: nowrap;
+}
+.ai-wake-fexit {
+  font-size: var(--fs-base);
+  line-height: 1;
+  padding: 0 5px;
+}
 
 @keyframes aiWakePulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(0, 184, 184, .28); }

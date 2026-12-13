@@ -454,6 +454,16 @@ def test_frontend_floating_dock_tables_ticker_pills_and_esc_vm():
     assert 'data-ai-layout="floating"' in tpl
     assert 'data-ai-prov="gemini-4-hydrogen"' in tpl
     assert 'data-ai-prov="gemini-4-carbon"' in tpl
+    # 单行胶囊与商业化模型菜单守门：#ai-live-bar 位于 #ai-composer-shell 内，模型菜单零端口与常驻副标题
+    shell_block = tpl.split('id="ai-composer-shell"', 1)[1].split('id="ai-wave-pill"', 1)[0]
+    assert 'id="ai-live-bar"' in shell_block
+    menu_block = tpl.split('id="ai-model-menu"', 1)[1].split("</div>", 1)[0]
+    for banned in ("18081+18082", "18080", "llama.cpp", "原生多模态真流式", "跨厂商兜底", "<span>", "高级与本地"):
+        assert banned not in menu_block, f"模型菜单不应暴露工程细节或常驻副标题: {banned}"
+    from ibkr_engine.ai_tools_core import build_system_prompt
+    for mode_kw in (("live", False), ("text", False), ("local", True)):
+        prompt_txt = build_system_prompt(mode_kw[0], restricted_local=mode_kw[1])
+        assert "严禁在面向用户的" in prompt_txt and "自然中文业务词汇" in prompt_txt
 
     script = r"""
 const fs = require("fs");

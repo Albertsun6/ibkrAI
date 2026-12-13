@@ -18,11 +18,28 @@
   var PROVIDER_META = {
     "gemini-4-hydrogen": { main: "Gemini 4 Hydrogen", sub: "" },
     "gemini-4-carbon": { main: "Gemini 4 Carbon", sub: "" },
-    codex: { main: "Codex CLI", sub: "" },
-    "local-fast": { main: "本地", sub: "" },
-    auto: { main: "智能路由", sub: "Auto" },
+    codex: { main: "Codex", sub: "" },
+    "local-fast": { main: "纯本地", sub: "" },
+    auto: { main: "智能路由", sub: "" },
     "local-llm": { main: "本地对话", sub: "" },
   };
+
+  var TOOL_LABELS_ZH = {
+    account_overview: "账户总览", picks_and_watchlist: "自选选股", stock_decision_board: "个股看板",
+    option_chain_lookup: "期权链查询", option_range_strategy: "区间期权测算", market_news: "市场新闻",
+    open_orders: "活动挂单", picks_screener_rank: "选股排行", risk_and_alarms: "风控告警",
+    order_history_trace: "委托历史", pnl_and_pairings: "盈亏配对", ops_and_daily_reports: "操作与日报",
+    trades_and_time_analytics: "成交统计", bookkeeping_and_subbook: "账本记账", order_budget_estimate: "预算估算",
+    system_health_and_pacing: "系统状态", ui_navigate: "页面跳转", manage_watchlist: "自选管理",
+    manage_op_report: "操作报告", manage_lot_pairing: "批次配对", manage_draft: "草稿管理",
+    prepare_order_preview: "下单核对单", prepare_order_action_preview: "改撤核对单", manage_bookkeeping: "账本管理",
+    manage_notices_and_sync: "通知同步", engine_control: "引擎控制", con_id: "合约编号", ib_order_id: "委托单号",
+    attached_legs_zh: "附带保护单",
+  };
+  var TOOL_NAME_RE = new RegExp("\\b(" + Object.keys(TOOL_LABELS_ZH).join("|") + ")\\b", "g");
+  function humanizeToolIdentifiers(text) {
+    return text ? String(text).replace(TOOL_NAME_RE, function (m) { return TOOL_LABELS_ZH[m] || m; }) : "";
+  }
 
   var NON_TICKERS = {
     AI: 1, US: 1, UK: 1, EU: 1, HK: 1, ETF: 1, SEC: 1, API: 1, CLI: 1, TTS: 1, STT: 1, SSE: 1,
@@ -364,19 +381,16 @@
   function ensureLiveBarDom(bar) {
     if (bar.querySelector && bar.querySelector("#ai-live-status")) return;
     bar.innerHTML =
-      '<div class="ai-live-meta">' +
-        '<div class="ai-live-row">' +
-          '<span class="ai-live-dot" id="ai-live-dot">●</span>' +
-          '<span class="ai-live-status" id="ai-live-status"></span>' +
-          '<span class="ai-live-mode" id="ai-live-mode" hidden></span>' +
-          '<span class="ai-live-meter" id="ai-live-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' +
-          '<span class="ai-live-drop" id="ai-live-drop" hidden></span>' +
-        '</div>' +
-        '<div class="ai-live-cap" id="ai-live-cap" hidden></div>' +
-      '</div>' +
+      '<span class="ai-drag-grip" aria-hidden="true"><svg viewBox="0 0 10 14" fill="currentColor"><circle cx="3" cy="3" r="1.1"/><circle cx="7" cy="3" r="1.1"/><circle cx="3" cy="7" r="1.1"/><circle cx="7" cy="7" r="1.1"/><circle cx="3" cy="11" r="1.1"/><circle cx="7" cy="11" r="1.1"/></svg></span>' +
+      '<span class="ai-live-dot" id="ai-live-dot">●</span>' +
+      '<span class="ai-live-status" id="ai-live-status"></span>' +
+      '<span class="ai-live-meter" id="ai-live-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' +
+      '<div class="ai-live-cap" id="ai-live-cap" hidden></div>' +
+      '<span class="ai-live-mode" id="ai-live-mode" hidden></span>' +
+      '<span class="ai-live-drop" id="ai-live-drop" hidden></span>' +
       '<div class="ai-live-acts">' +
         '<button type="button" id="ai-live-mute">静音</button>' +
-        '<button type="button" id="ai-live-expand">展开记录</button>' +
+        '<button type="button" id="ai-live-expand">记录</button>' +
         '<button type="button" id="ai-live-stop" class="is-hang">挂断</button>' +
       '</div>';
   }
@@ -399,48 +413,44 @@
     }
     var dropEl = $("ai-live-drop");
     if (dropEl) {
-      var dropped = Number(liveSession.droppedFrames) || 0;
-      dropEl.hidden = dropped <= 0;
-      dropEl.textContent = dropped > 0 ? "丢帧 " + dropped : "";
+      dropEl.hidden = true;
+      dropEl.textContent = "";
     }
   }
 
   function renderLiveBar(statusText) {
     var bar = $("ai-live-bar");
+    var shell = $("ai-composer-shell");
     if (!bar) return;
     var sess = liveSession;
     var active = isLiveOn();
     if (!active && !statusText) {
       bar.hidden = true;
+      if (shell && shell.classList) shell.classList.remove("is-live-on");
       return;
     }
     bar.hidden = false;
+    if (shell && shell.classList) shell.classList.add("is-live-on");
     ensureLiveBarDom(bar);
     var statusEl = $("ai-live-status");
-    if (statusEl) {
-      var txt = statusText || (sess && sess.statusText) || "Gemini 4 Live 通话中（随时开口打断）";
-      statusEl.textContent = txt;
-    }
+    if (statusEl) statusEl.textContent = statusText || (sess && sess.statusText) || "实时通话";
     var modeEl = $("ai-live-mode");
-    if (modeEl) {
-      var mode = sess && sess.mode;
-      if (mode === "worklet") {
-        modeEl.hidden = false;
-        modeEl.textContent = "Worklet";
-        if (modeEl.classList) modeEl.classList.remove("is-fb");
-      } else if (mode === "fallback") {
-        modeEl.hidden = false;
-        modeEl.textContent = "兼容模式";
-        if (modeEl.classList) modeEl.classList.add("is-fb");
-      } else {
-        modeEl.hidden = true;
-        modeEl.textContent = "";
-      }
-    }
+    if (modeEl) { modeEl.hidden = true; modeEl.textContent = ""; }
     var capEl = $("ai-live-cap");
     if (capEl) {
-      capEl.hidden = !liveCaption;
-      capEl.textContent = liveCaption || "";
+      var cleanCap = liveCaption ? humanizeToolIdentifiers(liveCaption) : "";
+      if (cleanCap) {
+        capEl.hidden = false;
+        if (capEl.classList) capEl.classList.remove("is-hint");
+        capEl.textContent = cleanCap;
+      } else if (sess && sess.state === "active") {
+        capEl.hidden = false;
+        if (capEl.classList) capEl.classList.add("is-hint");
+        capEl.textContent = "随时开口打断";
+      } else {
+        capEl.hidden = true;
+        capEl.textContent = "";
+      }
     }
     var muteBtn = $("ai-live-mute");
     if (muteBtn) {
@@ -449,7 +459,7 @@
       if (muteBtn.classList) muteBtn.classList.toggle("is-muted", muted);
     }
     var expBtn = $("ai-live-expand");
-    if (expBtn) expBtn.textContent = sheetOpen ? "收起记录" : "展开记录";
+    if (expBtn) expBtn.textContent = sheetOpen ? "收起" : "记录";
     updateLiveMeters();
   }
 
@@ -546,7 +556,7 @@
       muted: false,
       mode: "",
       toolsCount: 20,
-      statusText: "正在请求安全票据并连接 Gemini 4 Live...",
+      statusText: "连接中...",
       droppedFrames: 0,
       capRms: 0,
       playRms: 0,
@@ -640,7 +650,7 @@
         );
         ws.binaryType = "arraybuffer";
         sess.ws = ws;
-        sess.statusText = "正在建立双工通道...";
+        sess.statusText = "连接中...";
         syncVoiceButtons();
         renderLiveBar();
 
@@ -658,7 +668,7 @@
             sess.audioFmt = msg.audio_fmt === "bin" ? "bin" : "json";
             sess.toolsCount = Number(msg.tools_count) || 20;
             if (msg.output_sample_rate) audio.setOutputSampleRate(msg.output_sample_rate);
-            sess.statusText = "Gemini 4 Live 通话中（直连 " + sess.toolsCount + " 项受控工具）";
+            sess.statusText = "实时通话";
             renderLiveBar();
             pushLiveContext();
             audio.start().then(function (res) {
@@ -708,7 +718,8 @@
             liveUserTurn = null;
             liveUserBuf = "";
             liveBotBuf += msg.text;
-            liveCaption = liveBotBuf.slice(-56);
+            var cleanBotBuf = humanizeToolIdentifiers(liveBotBuf);
+            liveCaption = cleanBotBuf.slice(-56);
             renderLiveBar();
             if (!liveBotTurn) {
               liveBotTurn = createAssistantTurn();
@@ -718,7 +729,7 @@
             var bb = liveBotTurn ? liveBotTurn.querySelector(".ai-bub") : null;
             if (bb) {
               bb.hidden = false;
-              bb.innerHTML = renderMarkdown(liveBotBuf);
+              bb.innerHTML = renderMarkdown(cleanBotBuf);
             }
             scrollBottom();
           } else if (msg.type === "tool_call" && msg.tool) {
@@ -727,7 +738,7 @@
             if (toolsEl) {
               var tag = document.createElement("span");
               tag.className = "ai-tbadge is-act";
-              tag.textContent = "⚡ " + msg.tool;
+              tag.textContent = "⚡ " + (TOOL_LABELS_ZH[msg.tool] || msg.tool);
               toolsEl.appendChild(tag);
             }
           } else if (msg.type === "ui_action") {
@@ -1908,6 +1919,7 @@
     getActiveProvider: function () { return activeProvider; }, setPetCollapsed: setPetCollapsed,
     clearVoiceProbe: function () { pendingVoiceProbeId = ""; },
     getPendingVoiceProbeId: function () { return pendingVoiceProbeId; },
+    humanizeToolIdentifiers: humanizeToolIdentifiers,
     onOpen: onOpen, showSheet: showSheet, toggleWide: toggleWide,
   };
 })(window);

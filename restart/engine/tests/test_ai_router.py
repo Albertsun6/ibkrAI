@@ -620,9 +620,9 @@ vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
 
 async function run() {
-  // 1) UI 显示智能路由
+  // 1) UI 显示智能路由（无中英叠词 Auto 后缀）
   assert.strictEqual(byId["ai-model-main"].textContent, "智能路由");
-  assert.strictEqual(byId["ai-model-sub"].textContent, "Auto");
+  assert.strictEqual(byId["ai-model-sub"].textContent, "");
 
   // 2) 第一轮本地只读路由 + thread 记录 + route pill 保留在消息上方
   nextSseQueue.push([

@@ -289,7 +289,8 @@
     var comp = $("ai-composer");
     var cright = comp ? comp.querySelector(".ai-cright") : null;
     var liveBar = $("ai-live-bar");
-    if (dock && !$("ai-wake-bar")) {
+    var barHost = shell || dock;
+    if (barHost && !$("ai-wake-bar")) {
       var bar = document.createElement("div");
       bar.id = "ai-wake-bar";
       bar.className = "ai-wake-bar";
@@ -303,8 +304,7 @@
           '<span class="ai-wake-bar-cd" id="ai-wake-bar-cd" hidden>8s</span>' +
           '<button type="button" class="ai-wake-bar-act" id="ai-wake-bar-act">结束</button>' +
         "</div>";
-      if (liveBar && liveBar.parentNode === dock) dock.insertBefore(bar, liveBar);
-      else dock.insertBefore(bar, dock.firstChild);
+      barHost.appendChild(bar);
     }
     if (cright && !$("ai-wake-pill")) {
       var pill = document.createElement("div");
@@ -316,6 +316,7 @@
           '<span class="ai-wake-label" id="ai-wake-label">唤醒</span>' +
         "</button>" +
         '<span class="ai-wake-sep" aria-hidden="true"></span>' +
+        '<button type="button" class="ai-wake-mbtn ai-wake-fexit" id="ai-wake-followup-exit" title="结束连续追问" hidden>×</button>' +
         '<button type="button" class="ai-wake-mbtn" id="ai-wake-pet-min" title="收起面板，缩为右下角旺财悬浮小宠物" hidden>' +
           '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7c.3-2.4 1.4-3.4 3-3.4s2.7 1 3 3.4"/><path d="M2 7.2c2.2.8 4.1 1 6 1s3.8-.2 6-1c-.9 2.9-2.2 5.3-4 5.8H6c-1.8-.5-3.1-2.9-4-5.8z"/></svg>' +
         "</button>" +
@@ -372,7 +373,7 @@
           '<span>打开默认待命</span><input id="ai-wake-autostart" type="checkbox" checked />' +
         "</label>" +
         '<div class="ai-wake-foot">' +
-          '<span id="ai-wake-foot-msg">本机 sherpa-onnx 3.3M</span>' +
+          '<span id="ai-wake-foot-msg">本机离线语音已就绪</span>' +
           '<button type="button" class="ai-wake-copy" id="ai-wake-copy-cmd" hidden>复制安装命令</button>' +
         "</div>";
       shell.appendChild(pop);
@@ -384,6 +385,7 @@
       wave.hidden = true;
       wave.innerHTML =
         '<button type="button" class="ai-wbtn ai-wcancel" id="ai-wake-wave-cancel" title="取消当前语音 (Esc)">×</button>' +
+        '<span class="ai-wake-wstatus" id="ai-wake-wave-status">聆听中</span>' +
         '<div class="ai-wcanvas-wrap">' +
           '<canvas id="ai-wake-wave-canvas" height="28"></canvas>' +
           '<span class="ai-wtime num" id="ai-wake-wave-time">0:00</span>' +
@@ -669,15 +671,34 @@
     if (lbl) {
       if (remoteBlocked) lbl.textContent = "仅本机";
       else if (state === "paused") lbl.textContent = "已避让";
-      else if (state === "followup") lbl.textContent = activeProbeId ? "待补充" : "追问中";
-      else if (state === "live_handoff") lbl.textContent = "Live";
+      else if (state === "followup") lbl.textContent = (activeProbeId ? "待补充 " : "追问 ") + Math.max(0, followupSecLeft) + "s";
+      else if (state === "live_handoff") lbl.textContent = "实时通话";
       else if (state === "off") lbl.textContent = "唤醒";
       else lbl.textContent = config.keyword || "唤醒";
     }
-
-    var isRecUi = state === "listening";
-    if (shell && shell.classList) shell.classList.toggle("is-wake-recording", isRecUi);
-    if (wave) wave.hidden = !isRecUi;
+    var tbtn = $("ai-wake-toggle");
+    if (tbtn) {
+      if (remoteBlocked) tbtn.title = "仅限本机浏览器访问时启用语音唤醒";
+      else if (state === "paused") tbtn.title = "弹窗、播报、通话或后台时自动暂停唤醒（点击关闭唤醒）";
+      else if (state === "followup") tbtn.title = "免唤醒连续追问中（点击关闭唤醒，点 × 退回待命）";
+      else if (state === "off") tbtn.title = "点击开启本机常驻语音唤醒";
+      else tbtn.title = "语音唤醒待命中，点击关闭";
+    }
+    var fuExit = $("ai-wake-followup-exit");
+    if (fuExit) fuExit.hidden = (state !== "followup");
+    var qInp = $("ai-q");
+    if (qInp) {
+      if (state === "followup") {
+        var ph = (activeProbeId && lastProbePrompt)
+          ? String(lastProbePrompt).slice(0, 28)
+          : "直接开口追问，或输入指令";
+        qInp.placeholder = ph;
+        if (qInp.setAttribute) qInp.setAttribute("data-wake-ph", "1");
+      } else if (qInp.getAttribute && qInp.getAttribute("data-wake-ph") === "1") {
+        qInp.placeholder = "输入指令";
+        if (qInp.removeAttribute) qInp.removeAttribute("data-wake-ph");
+      }
+    }
 
     if (typeof barMsg === "string" && barMsg) {
       stickyBarMsg = String(barMsg);
@@ -686,54 +707,34 @@
     var effMsg = barMsg || (state === "off" ? stickyBarMsg : "");
     var effKind = barKind || (state === "off" ? stickyBarKind : "");
 
+    var showBar = Boolean(effMsg);
     if (bar) {
       bar.classList.remove("is-paused", "is-error");
-      var showBar = false;
       var txt = effMsg || "";
-      var actLabel = "结束";
-      var showCd = false;
-      if (effMsg) {
-        showBar = true;
+      var actLabel = state === "off" ? "关闭" : "结束";
+      if (showBar) {
         if (effKind === "err") bar.classList.add("is-error");
         else if (effKind === "warn") bar.classList.add("is-paused");
-        if (state === "off") actLabel = "关闭";
-      } else if (state === "awake") {
-        showBar = true;
-        txt = "已唤醒「" + config.keyword + "」...";
-        actLabel = "取消";
-      } else if (state === "listening") {
-        showBar = true;
-        txt = activeProbeId ? "正在聆听补充参数（静音自动发送）" : (listeningFromFollowup ? "连续追问聆听中..." : "正在聆听指令（静音自动发送）");
-        actLabel = "取消";
-      } else if (state === "transcribing") {
-        showBar = true;
-        txt = "本机语音转写中...";
-        actLabel = "取消";
-      } else if (state === "dispatching") {
-        showBar = true;
-        txt = "正在执行语音指令...";
-        actLabel = "取消";
-      } else if (state === "followup") {
-        showBar = true;
-        txt = activeProbeId
-          ? ((lastProbePrompt || "请补充参数") + "（直接开口回答，说「算了」取消）")
-          : "连续追问窗 · 可直接开口（说「退下」关闭）";
-        actLabel = activeProbeId ? "取消" : "退下";
-        showCd = true;
-      } else if (state === "paused") {
-        showBar = true;
-        bar.classList.add("is-paused");
-        txt = "⏸ 已暂停唤醒监听（弹窗 / 播报 / 按住空格 / 后台避让）";
-        actLabel = "停止";
       }
       bar.hidden = !showBar;
       if (barTxt && txt) barTxt.textContent = txt;
-      if (barCd) {
-        barCd.hidden = !showCd;
-        if (showCd) barCd.textContent = Math.max(0, followupSecLeft) + "s";
-      }
+      if (barCd) barCd.hidden = true;
       if (barAct) barAct.textContent = actLabel;
     }
+    if (shell && shell.classList) shell.classList.toggle("has-wake-notice", showBar);
+
+    var isRecUi = !showBar && (state === "awake" || state === "listening" || state === "transcribing" || state === "dispatching");
+    if (shell && shell.classList) shell.classList.toggle("is-wake-recording", isRecUi);
+    if (wave) wave.hidden = !isRecUi;
+    var wStatus = $("ai-wake-wave-status");
+    if (wStatus && isRecUi) {
+      if (state === "awake") wStatus.textContent = "已唤醒";
+      else if (state === "listening") wStatus.textContent = activeProbeId ? "补充参数" : "聆听中";
+      else if (state === "transcribing") wStatus.textContent = "转写中...";
+      else if (state === "dispatching") wStatus.textContent = "执行中...";
+    }
+    var wSendBtn = $("ai-wake-wave-send");
+    if (wSendBtn) wSendBtn.hidden = (state !== "listening");
 
     var pop = $("ai-wake-pop");
     if (pop) {
@@ -774,12 +775,12 @@
         else if (audioCtx && audioCtx.state === "suspended") stTxt.textContent = "待激活";
         else stTxt.textContent = "待命中";
       }
-      if (footMsg) footMsg.textContent = "本机 sherpa-onnx 3.3M";
+      if (footMsg) footMsg.textContent = "本机离线语音已就绪";
       if (copyBtn) copyBtn.hidden = true;
     } else {
       if (stPill) { stPill.classList.remove("is-ready"); stPill.classList.add("is-down"); }
       if (stTxt) stTxt.textContent = "未就绪";
-      if (footMsg) footMsg.textContent = kwsStatus.error || "缺少 3.3M 唤醒模型";
+      if (footMsg) footMsg.textContent = kwsStatus.error || "离线语音模型未安装";
       if (copyBtn) copyBtn.hidden = false;
     }
 
@@ -2174,6 +2175,13 @@
       minBtn.addEventListener("click", function (ev) {
         if (ev && ev.stopPropagation) ev.stopPropagation();
         enterPetMode("旺财已缩至右下角 · 点我随时展开", 2400);
+      });
+    }
+    var fuExitBtn = $("ai-wake-followup-exit");
+    if (fuExitBtn) {
+      fuExitBtn.addEventListener("click", function (ev) {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        resumeStandby();
       });
     }
     var petOrb = $("ai-wake-pet-orb");
