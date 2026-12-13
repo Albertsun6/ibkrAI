@@ -292,6 +292,10 @@ def test_architecture_invariants_across_repo():
         SRC / "order_history_store.py": 1120,
         SRC / "order_archive_query.py": 450,
         SRC / "store_executions.py": 450,
+        SRC / "store_ledger_reports.py": 480,
+        SRC / "store_owner_ledger.py": 720,
+        SRC / "store_flex_vouchers.py": 460,
+        SRC / "ai_store.py": 650,
         WEB / "static" / "desk.css": 4000,
         WEB / "static" / "desk-chart-trading.js": 1100,
         SRC / "stock_detail.py": 1220,
@@ -331,7 +335,10 @@ def test_architecture_invariants_across_repo():
         for b in ib_mixins[i + 1 :]:
             overlap = _own_methods(a) & _own_methods(b)
             assert not overlap, f"{a.__name__} 与 {b.__name__} 存在同名方法冲突: {overlap}"
-    store_mixins = [EngineNoticesEventsMixin, EngineLedgerReportsMixin, EngineExecutionsMixin]
+    from ibkr_engine.state_machine import EngineStore
+
+    store_mixins = [c for c in EngineStore.__bases__ if c is not object]
+    assert len(store_mixins) >= 6, f"EngineStore 拆解 Mixin 数量异常: {store_mixins}"
     for i, a in enumerate(store_mixins):
         for b in store_mixins[i + 1 :]:
             store_overlap = _own_methods(a) & _own_methods(b)

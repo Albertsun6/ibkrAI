@@ -25,9 +25,12 @@ from ibkr_engine.fill_notices import (
     notice_is_fresh,
 )
 from ibkr_engine.models import Draft, ObservedExecution, ObservedOrder, OrderIntent, is_manual_order, mask_account
+from ibkr_engine.ai_store import EngineAIStoreMixin
 from ibkr_engine.store_executions import EngineExecutionsMixin
+from ibkr_engine.store_flex_vouchers import EngineFlexVouchersMixin
 from ibkr_engine.store_ledger_reports import EngineLedgerReportsMixin
 from ibkr_engine.store_notices_events import EngineNoticesEventsMixin
+from ibkr_engine.store_owner_ledger import EngineOwnerLedgerMixin
 
 
 class IllegalTransition(RuntimeError):
@@ -61,7 +64,14 @@ def _row_to_draft(row: sqlite3.Row) -> Draft:
     )
 
 
-class EngineStore(EngineNoticesEventsMixin, EngineLedgerReportsMixin, EngineExecutionsMixin):
+class EngineStore(
+    EngineNoticesEventsMixin,
+    EngineLedgerReportsMixin,
+    EngineOwnerLedgerMixin,
+    EngineFlexVouchersMixin,
+    EngineAIStoreMixin,
+    EngineExecutionsMixin,
+):
     _row_to_draft = staticmethod(_row_to_draft)
 
     def __init__(self, conn: sqlite3.Connection, clock: Clock | None = None) -> None:
