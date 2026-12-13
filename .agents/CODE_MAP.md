@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`168` 个业务模块（共 `87425` 行） · 前端静态 JS：`62` 个文件（共 `47242` 行）
-- HTTP/WS 路由：`167` 条 · SQLite 表：`30` 张 · 自动化测试：`156` 个文件 · 架构 ADR：`24` 篇
+- 后端 Python：`168` 个业务模块（共 `87425` 行） · 前端静态 JS：`62` 个文件（共 `47350` 行）
+- HTTP/WS 路由：`167` 条 · SQLite 表：`30` 张 · 自动化测试：`157` 个文件 · 架构 ADR：`24` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -275,9 +275,9 @@
 - `restart/engine/src/ibkr_engine/web/static/panel-render.js` (1267L) — 把快照画到 8 页面板。订阅层在 panel-live.js，分页在 dashboard.js。
 - `restart/engine/src/ibkr_engine/web/static/prompts-admin.js` (361L) [`PromptsAdmin`] — 系统状态页：全局提示词热覆写与 IBKR 拒单自定义翻译管理面板（#prompts-admin-box）。
 - `restart/engine/src/ibkr_engine/web/static/status-audit.js` (639L)
-- `restart/engine/src/ibkr_engine/web/static/stock-detail-chart.js` (937L) [`StockDetailChart`] — 个股详情与工作台共用 SVG K 线/分时图表引擎（从 stock-detail.js 拆离）。纯渲染，不发请求。
+- `restart/engine/src/ibkr_engine/web/static/stock-detail-chart.js` (949L) [`StockDetailChart`] — 个股详情与工作台共用 SVG K 线/分时图表引擎（从 stock-detail.js 拆离）。纯渲染，不发请求。
 - `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (1318L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。
-- `restart/engine/src/ibkr_engine/web/static/theme.js` (132L) [`SiteTheme`] — 全站日间 / 夜间。挂在 <html data-theme="light|dark"> 上，各页共用。
+- `restart/engine/src/ibkr_engine/web/static/theme.js` (228L) [`SiteTheme`] — 全站日间 / 夜间及多配色方案。挂在 <html data-theme="light|dark" data-palette="..."> 上，…
 - `restart/engine/src/ibkr_engine/web/static/trades-history.js` (51L) [`TradesHistory`] — 兼容层（#trades -> #returns?tab=fills，ADR-0024 v11）：旧链接/函数统一转发至报告页「成交明细」。
 - `restart/engine/src/ibkr_engine/web/static/voice-ptt.js` (617L) [`VoicePTT`] — 全局裸空格 / 麦克风 Push-to-Talk 本机语音输入条（127.0.0.1:18081 Qwen3-ASR，严禁音频上云）。
 - `restart/engine/src/ibkr_engine/web/static/watchlist.js` (809L) — 导航「关注」页。和选股「峰哥关注」（#watch）不是同一份名单。
