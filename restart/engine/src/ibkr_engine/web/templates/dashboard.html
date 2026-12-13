@@ -72,12 +72,12 @@
       </div>
     </div>
     <div class="topbar">
-      <button type="button" class="ib" id="btn-side" data-tip="收起" aria-label="收起" aria-expanded="true" aria-controls="sidenav"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path class="nav-bar" d="M7.5 4v12"/></svg></button>
-      <button type="button" class="ib" id="btn-hist" title="搜索 / 最近"><svg viewBox="0 0 20 20"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5"/></svg></button>
+      <button type="button" class="ib" id="btn-side" data-ai-action="global.set_layout" data-tip="收起" aria-label="收起" aria-expanded="true" aria-controls="sidenav"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path class="nav-bar" d="M7.5 4v12"/></svg></button>
+      <button type="button" class="ib" id="btn-hist" data-ai-action="global.set_layout" title="搜索 / 最近"><svg viewBox="0 0 20 20"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5"/></svg></button>
       <div class="top-quick" id="top-quick" aria-label="关注快捷切票"></div>
       <div class="tb-sp"></div>
-      <button type="button" class="ib" id="btn-refresh" title="刷新当前页面" aria-label="刷新" hidden><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.7-4.2M16 4v3.5h-3.5"/></svg></button>
-      <button type="button" class="ai-btn" id="btn-ai" title="AI" hidden>AI</button>
+      <button type="button" class="ib" id="btn-refresh" data-ai-action="global.refresh_view" title="刷新当前页面" aria-label="刷新" hidden><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.7-4.2M16 4v3.5h-3.5"/></svg></button>
+      <button type="button" class="ai-btn" id="btn-ai" data-ai-action="global.set_layout" title="AI" hidden>AI</button>
     </div>
 <header class="top">
     <div class="brand">
@@ -308,7 +308,7 @@
       <div class="list-head">
         <h2>挂单</h2>
         {{ lists.toolbar_orders }}
-        <button type="button" class="btn danger" id="orders-global-cancel">一键全撤</button>
+        <button type="button" class="btn danger" id="orders-global-cancel" data-ai-exempt="order-boundary">一键全撤</button>
       </div>
       <div class="list-scroll" id="orders-scroll">
         {{ lists.orders_table }}
@@ -964,6 +964,7 @@
   <script type="application/json" id="desk-boot">{{ desk_boot | tojson }}</script>
   <script src="/static/page-lifecycle.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-core.js?v={{ asset_v() }}"></script>
+  <script src="/static/ai-ui-registry.js?v={{ asset_v() }}"></script>
   <script src="/static/draft-card.js?v={{ asset_v() }}"></script>
   <script src="/static/order-page.js?v={{ asset_v() }}"></script>
   <script src="/static/dashboard.js?v={{ asset_v() }}"></script>
@@ -1006,6 +1007,7 @@
   <script src="/static/ai-prompts.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-history.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-drag.js?v={{ asset_v() }}"></script>
+  <script src="/static/ai-order-bridge.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-wake.js?v={{ asset_v() }}"></script>
   <script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>
@@ -1023,6 +1025,7 @@
   <script src="/static/desk-cmd.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-stock-view.js?v={{ asset_v() }}"></script>
   <script src="/static/desk.js?v={{ asset_v() }}"></script>
+  <script src="/static/ai-ui-handlers.js?v={{ asset_v() }}"></script>
   <script>
     var panelStream = PanelLive.connect({
       onSnapshot: function (snap) {

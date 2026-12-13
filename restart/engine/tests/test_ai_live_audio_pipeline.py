@@ -289,10 +289,10 @@ def test_live_ws_endpoint_headers_redaction_and_tool_catalog():
     )
     decls = gemini_live.build_gemini_function_declarations()
     assert {d["name"] for d in decls} == ({t["name"] for t in TOOLS} | {gemini_live.LIVE_END_SESSION_TOOL_NAME})
-    assert len(decls) == 27
+    assert len(decls) == 28
     rest_decls = gemini_live.build_gemini_function_declarations(for_live=False)
     assert gemini_live.LIVE_END_SESSION_TOOL_NAME not in {d["name"] for d in rest_decls}
-    assert len(rest_decls) == 26
+    assert len(rest_decls) == 27
 
     leak = "https://x.test/ws?key=AIzaSySecret123456789&ticket=tk_abc987"
     redacted = gemini_live._redact_live_err(leak)
@@ -336,7 +336,7 @@ def test_live_ws_handshake_compression_fallback_and_binary_json_parity(engine, m
         ready = ws.receive_json()
         assert ready["type"] == "ready"
         assert ready["audio_fmt"] == "bin"
-        assert ready["tools_count"] == 27
+        assert ready["tools_count"] == 28
         assert ready["compression"] is False
         assert ready["input_sample_rate"] == 16000
         assert ready["output_sample_rate"] == 24000
@@ -982,7 +982,7 @@ def test_live_ws_end_live_session_tool_interception(engine, monkeypatch):
     with client.websocket_connect(f"/api/ai/live-ws?ticket={tk}&audio=bin", headers={"Origin": "http://testserver"}) as ws:
         ready = ws.receive_json()
         assert ready["type"] == "ready"
-        assert ready["tools_count"] == 27
+        assert ready["tools_count"] == 28
         for _ in range(2):
             events.append(ws.receive_json())
 

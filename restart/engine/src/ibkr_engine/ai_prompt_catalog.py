@@ -292,6 +292,26 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
         "badge": "切换视图",
         "local_tier": "0ms",
     },
+    {
+        "id": "tool_ui_control_theme",
+        "category": "acct",
+        "template": "切换暖纸护眼主题",
+        "action_mode": "send",
+        "capability_type": "tool",
+        "capability_id": "ui_control",
+        "badge": "界面操控",
+        "local_tier": "0ms",
+    },
+    {
+        "id": "tool_ui_control_chart",
+        "category": "stock",
+        "template": "把 {SYM} 图表主图切布林带、副图切 MACD",
+        "action_mode": "send",
+        "capability_type": "tool",
+        "capability_id": "ui_control",
+        "badge": "图表指标",
+        "local_tier": "local",
+    },
     # ---------------- 9 个受控写动作工具（强制 action_mode="fill"，本地 100% 走核对窗/确认卡） ----------------
     {
         "id": "act_order_preview",

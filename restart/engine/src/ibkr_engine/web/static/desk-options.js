@@ -15,6 +15,7 @@
   var state = {
     symbol: "",
     expiry: "",
+    sideFilter: "all",
     centerStrike: 0,
     windowSize: 10,
     data: null,
@@ -292,22 +293,30 @@
       var pHasBbo = Number(p.bid || 0) > 0 && Number(p.ask || 0) > 0 && Number(p.ask || 0) >= Number(p.bid || 0);
       var cMeta = ' data-sym="' + esc(dSym) + '" data-exp="' + esc(dExp) + '" data-cid="' + esc(Number(c.con_id || 0) > 0 ? c.con_id : "") + '"';
       var pMeta = ' data-sym="' + esc(dSym) + '" data-exp="' + esc(dExp) + '" data-cid="' + esc(Number(p.con_id || 0) > 0 ? p.con_id : "") + '"';
-      return '<tr data-row-key="OPT_ROW|' + esc(stVal) + '"' + (trCls.length ? ' class="' + trCls.join(" ") + '"' : "") + ">" +
+      var showC = state.sideFilter !== "put";
+      var showP = state.sideFilter !== "call";
+      var callCells = showC ? (
         '<td class="c' + cItm + '">' + cHeld + "</td>" +
         '<td class="num oc-muted' + cItm + '">' + esc((c.volume != null ? Math.round(c.volume) : "--") + "/" + (c.oi != null ? Math.round(c.oi) : "--")) + "</td>" +
         '<td class="num' + cItm + '">' + esc(ivText(c.iv)) + "</td>" +
         '<td class="num' + cItm + '">' + esc(greek(c.delta, 2)) + "</td>" +
         '<td class="num oc-pick mid' + cWide + cItm + '" data-oc-pick' + cMeta + ' data-r="C" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(cHasBbo && c.mid ? c.mid : "") + '" title="点击带入 Call 中间价">' + legMidCellHtml(c) + "</td>" +
         '<td class="num oc-pick sell' + cItm + '" data-oc-pick' + cMeta + ' data-r="C" data-st="' + esc(stVal) + '" data-oc-side="sell" data-px="' + esc(Number(c.bid || 0) > 0 ? c.bid : "") + '" title="点击按买价卖出 Call">' + esc(num(c.bid)) + "</td>" +
-        '<td class="num oc-pick buy' + cItm + '" data-oc-pick' + cMeta + ' data-r="C" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(Number(c.ask || 0) > 0 ? c.ask : "") + '" title="点击按卖价买入 Call">' + esc(num(c.ask)) + "</td>" +
-        '<td class="oc-st num"><span class="oc-st-val">' + esc(fmtStrike(stVal, stDec)) + "</span>" + (isAtm ? '<em class="oc-atm-tag">ATM</em>' : "") + "</td>" +
+        '<td class="num oc-pick buy' + cItm + '" data-oc-pick' + cMeta + ' data-r="C" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(Number(c.ask || 0) > 0 ? c.ask : "") + '" title="点击按卖价买入 Call">' + esc(num(c.ask)) + "</td>"
+      ) : "";
+      var putCells = showP ? (
         '<td class="num oc-pick sell' + pItm + '" data-oc-pick' + pMeta + ' data-r="P" data-st="' + esc(stVal) + '" data-oc-side="sell" data-px="' + esc(Number(p.bid || 0) > 0 ? p.bid : "") + '" title="点击按买价卖出 Put">' + esc(num(p.bid)) + "</td>" +
         '<td class="num oc-pick buy' + pItm + '" data-oc-pick' + pMeta + ' data-r="P" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(Number(p.ask || 0) > 0 ? p.ask : "") + '" title="点击按卖价买入 Put">' + esc(num(p.ask)) + "</td>" +
         '<td class="num oc-pick mid' + pWide + pItm + '" data-oc-pick' + pMeta + ' data-r="P" data-st="' + esc(stVal) + '" data-oc-side="buy" data-px="' + esc(pHasBbo && p.mid ? p.mid : "") + '" title="点击带入 Put 中间价">' + legMidCellHtml(p) + "</td>" +
         '<td class="num' + pItm + '">' + esc(greek(p.delta, 2)) + "</td>" +
         '<td class="num' + pItm + '">' + esc(ivText(p.iv)) + "</td>" +
         '<td class="num oc-muted' + pItm + '">' + esc((p.volume != null ? Math.round(p.volume) : "--") + "/" + (p.oi != null ? Math.round(p.oi) : "--")) + "</td>" +
-        '<td class="c' + pItm + '">' + pHeld + "</td>" +
+        '<td class="c' + pItm + '">' + pHeld + "</td>"
+      ) : "";
+      return '<tr data-row-key="OPT_ROW|' + esc(stVal) + '"' + (trCls.length ? ' class="' + trCls.join(" ") + '"' : "") + ">" +
+        callCells +
+        '<td class="oc-st num"><span class="oc-st-val">' + esc(fmtStrike(stVal, stDec)) + "</span>" + (isAtm ? '<em class="oc-atm-tag">ATM</em>' : "") + "</td>" +
+        putCells +
         "</tr>";
     }).join("");
 
@@ -324,7 +333,7 @@
       bannerHtml = '<div class="oc-banner"><span>' + esc(d.message || "部分远端行权价受限暂未展开") + "</span></div>";
     }
 
-    var ctxKey = [d.symbol || "", d.selected_expiry || "", state.ownerConflict ? "1" : "0", state.rangeOpen ? "1" : "0", String(state.windowSize || 10), bannerHtml].join("|");
+    var ctxKey = [d.symbol || "", d.selected_expiry || "", state.ownerConflict ? "1" : "0", state.rangeOpen ? "1" : "0", String(state.windowSize || 10), state.sideFilter || "all", bannerHtml].join("|");
     var existingTbody = host.querySelector ? host.querySelector(".oc-tbl tbody") : null;
     if (existingTbody && host._ocCtxKey === ctxKey && window.DeskCore && DeskCore.patchTableBody) {
       DeskCore.patchTableBody(existingTbody, tbody);
@@ -356,10 +365,14 @@
     var keepSlot = !!(prevSlot && prevCalc && prevCalc.getAttribute("data-sym") === String(d.symbol || ""));
     var colgroupHtml =
       '<colgroup>' +
-      '<col style="width:4.5%"><col style="width:8.5%"><col style="width:6%"><col style="width:5.5%"><col style="width:6.5%"><col style="width:7%"><col style="width:7%">' +
+      (state.sideFilter !== "put" ? '<col style="width:4.5%"><col style="width:8.5%"><col style="width:6%"><col style="width:5.5%"><col style="width:6.5%"><col style="width:7%"><col style="width:7%">' : "") +
       '<col style="width:10%">' +
-      '<col style="width:7%"><col style="width:7%"><col style="width:6.5%"><col style="width:5.5%"><col style="width:6%"><col style="width:8.5%"><col style="width:4.5%">' +
+      (state.sideFilter !== "call" ? '<col style="width:7%"><col style="width:7%"><col style="width:6.5%"><col style="width:5.5%"><col style="width:6%"><col style="width:8.5%"><col style="width:4.5%">' : "") +
       "</colgroup>";
+    var callGrpTh = state.sideFilter !== "put" ? '<th colspan="7" class="oc-grp-c" title="点击买价按买一卖出 Call · 点击卖价按卖一买入 Call">CALL 看涨</th>' : "";
+    var putGrpTh = state.sideFilter !== "call" ? '<th colspan="7" class="oc-grp-p" title="点击买价按买一卖出 Put · 点击卖价按卖一买入 Put">PUT 看跌</th>' : "";
+    var callSubTh = state.sideFilter !== "put" ? '<th class="c">持仓</th><th>量/OI</th><th>IV</th><th>Δ</th><th>中价</th><th class="oc-th-bid" title="点击按买价卖出 Call">买价</th><th class="oc-th-ask" title="点击按卖价买入 Call">卖价</th>' : "";
+    var putSubTh = state.sideFilter !== "call" ? '<th class="oc-th-bid" title="点击按买价卖出 Put">买价</th><th class="oc-th-ask" title="点击按卖价买入 Put">卖价</th><th>中价</th><th>Δ</th><th>IV</th><th>量/OI</th><th class="c">持仓</th>' : "";
     host.innerHTML =
       '<div class="oc-wrap">' +
       '<div class="oc-head">' +
@@ -385,8 +398,8 @@
       '<div class="oc-exps">' + pills + "</div>" +
       '<div class="oc-tbl-wrap"><table class="oc-tbl num">' +
       colgroupHtml +
-      '<thead><tr class="oc-grp"><th colspan="7" class="oc-grp-c" title="点击买价按买一卖出 Call · 点击卖价按卖一买入 Call">CALL 看涨</th><th class="oc-grp-st">行权价</th><th colspan="7" class="oc-grp-p" title="点击买价按买一卖出 Put · 点击卖价按卖一买入 Put">PUT 看跌</th></tr>' +
-      '<tr class="oc-sub"><th class="c">持仓</th><th>量/OI</th><th>IV</th><th>Δ</th><th>中价</th><th class="oc-th-bid" title="点击按买价卖出 Call">买价</th><th class="oc-th-ask" title="点击按卖价买入 Call">卖价</th><th class="oc-th-st">行权价</th><th class="oc-th-bid" title="点击按买价卖出 Put">买价</th><th class="oc-th-ask" title="点击按卖价买入 Put">卖价</th><th>中价</th><th>Δ</th><th>IV</th><th>量/OI</th><th class="c">持仓</th></tr></thead>' +
+      '<thead><tr class="oc-grp">' + callGrpTh + '<th class="oc-grp-st">行权价</th>' + putGrpTh + '</tr>' +
+      '<tr class="oc-sub">' + callSubTh + '<th class="oc-th-st">行权价</th>' + putSubTh + '</tr></thead>' +
       "<tbody>" + tbody + "</tbody></table></div>" +
       "</div>";
     host._ocCtxKey = ctxKey;
@@ -679,11 +692,45 @@
     return true;
   }
 
+  function setChainFilter(opts) {
+    opts = opts || {};
+    var needFetch = false;
+    if (opts.side && (opts.side === "all" || opts.side === "call" || opts.side === "put")) {
+      state.sideFilter = opts.side;
+    }
+    if (opts.center_atm) {
+      state.centerStrike = 0;
+      needFetch = true;
+    } else if (typeof opts.strike === "number" && opts.strike > 0) {
+      state.centerStrike = opts.strike;
+      needFetch = true;
+    }
+    if (typeof opts.window_size === "number" && opts.window_size >= 6 && opts.window_size <= 30) {
+      state.windowSize = Math.round(opts.window_size);
+      needFetch = true;
+    }
+    if (opts.expiry) {
+      var ex = String(opts.expiry).replace(/-/g, "").toLowerCase();
+      var exps = (state.data && Array.isArray(state.data.expirations)) ? state.data.expirations : [];
+      if (ex === "nearest" && exps.length) state.expiry = exps[0];
+      else if (ex === "next" && exps.length > 1) state.expiry = exps[1];
+      else if (/^20\d{6}$/.test(ex)) state.expiry = ex;
+      needFetch = true;
+    }
+    if (state.hostEl) {
+      state.hostEl.setAttribute("data-oc-view-side", state.sideFilter);
+      if (needFetch && state.symbol) fetchChain({ force: true, takeover: true });
+      else paint();
+    }
+    return true;
+  }
+
   window.DeskOptions = {
     renderInto: renderInto,
     release: release,
     releaseIfOwned: releaseIfOwned,
     seedRangePricer: seedRangePricer,
+    setChainFilter: setChainFilter,
     getRangeDraft: function () { return state.rangeDraft ? Object.assign({}, state.rangeDraft) : null; },
     openStockChain: function (sym, opts) {
       if (!sym) return;

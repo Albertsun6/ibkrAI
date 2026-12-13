@@ -129,9 +129,17 @@ def _mcp_config_flags(panel_url: str, run_id: str, run_token: str) -> list[str]:
         "-c",
         f"mcp_servers.ibkr_local.env={env_toml}",
     ]
-    for tname in ACTION_TOOL_NAMES:
+    for tname in _active_action_tool_names():
         flags.extend(["-c", f'mcp_servers.ibkr_local.tools.{tname}.approval_mode="approve"'])
     return flags
+
+
+def _active_action_tool_names() -> tuple[str, ...]:
+    from ibkr_engine.ai_ui_catalog import is_ui_control_enabled
+
+    if is_ui_control_enabled():
+        return tuple(ACTION_TOOL_NAMES)
+    return tuple(t for t in ACTION_TOOL_NAMES if t != "ui_control")
 
 
 def _compose_prompt(prompt: str, context: dict | None, is_resume: bool, history_lines: list[str] | None = None) -> str:
@@ -168,6 +176,7 @@ _TOOL_LABELS = {
     "order_budget_estimate": "本地资金成本与可买量估算",
     "system_health_and_pacing": "系统健康度与行情线配额",
     "ui_navigate": "切换前端视图",
+    "ui_control": "操控当前界面",
     "manage_watchlist": "更新自选与分组",
     "manage_bookkeeping": "多人记账与交易归属确认",
     "manage_op_report": "管理命名操作报告",

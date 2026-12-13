@@ -659,7 +659,37 @@
     ensureNewsToolbar();
     if (document.body && document.body.getAttribute("data-page") === "news") onPage("news");
   }
-  window.NewsPage = { onPage: onPage, render: render, ensureNewsToolbar: ensureNewsToolbar };
+  function setFilter(p) {
+    var o = p || {};
+    if (o.clear) { bucketFilter = "all"; newsQuery = ""; }
+    if (o.bucket && ["all", "important", "macro", "position", "watch"].indexOf(o.bucket) >= 0) bucketFilter = o.bucket;
+    if (o.symbol) newsQuery = String(o.symbol).trim().toUpperCase();
+    else if (o.query !== undefined) newsQuery = String(o.query || "").trim();
+    renderDeskUiBar();
+    repaintFiltered();
+    return true;
+  }
+
+  function readArticleByIndex(idx, opts) {
+    var list = filterItems(allItems);
+    var n = Math.max(1, Number(idx || 1)) - 1;
+    var item = list[n];
+    if (!item) return false;
+    var body = typeof document !== "undefined" && document.getElementById ? document.getElementById("news-body") : null;
+    if (body && body.querySelectorAll) {
+      var cards = body.querySelectorAll(".news-item, article");
+      if (cards[n] && typeof cards[n].scrollIntoView === "function") {
+        cards[n].scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+    if (opts && opts.speak && window.DeskNewsAlerts && typeof window.DeskNewsAlerts.speakFull === "function") {
+      var spkText = buildNewsSpeech(item, "");
+      if (spkText) window.DeskNewsAlerts.speakFull(spkText);
+    }
+    return true;
+  }
+
+  window.NewsPage = { onPage: onPage, render: render, ensureNewsToolbar: ensureNewsToolbar, setFilter: setFilter, readArticleByIndex: readArticleByIndex };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootNews);
   else bootNews();
 })();

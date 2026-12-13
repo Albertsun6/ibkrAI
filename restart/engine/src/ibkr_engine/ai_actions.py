@@ -102,6 +102,59 @@ def validate_ui_route(
     return f"#{p}", None
 
 
+def resolve_and_validate_ui_navigation(
+    engine: Any,
+    raw_page: str,
+    *,
+    raw_sym: str = "",
+    tab: str = "",
+    report_id: int | None = None,
+) -> tuple[str | None, str | None]:
+    """统一服务端路由与标的合法性校验链（ui_navigate 与 ui_control 跨页 navigate_first 共用）。"""
+    page_l = str(raw_page or "").strip().lower().lstrip("#")
+    sym_s = str(raw_sym or "").strip()
+    if page_l == "stock" and sym_s:
+        cpath = getattr(getattr(engine, "cfg", None), "company_names_path", None)
+        alias_sym = resolve_company_alias(sym_s, cached_company_names(cpath) or {})
+        if alias_sym:
+            sym_s = alias_sym
+    target, err = validate_ui_route(page_l, symbol=sym_s, tab=tab, report_id=report_id)
+    if err or not target:
+        return None, err or "目标路由无效"
+    if page_l == "stock":
+        from ibkr_engine.ai_tier0 import is_locally_known_symbol
+
+        norm_sym = normalize_symbol(sym_s) or ""
+        if not is_locally_known_symbol(engine, norm_sym):
+            broker = getattr(engine, "broker", None)
+            if broker is not None and callable(getattr(broker, "detail_state", None)):
+                try:
+                    st = broker.detail_state(norm_sym) or {}
+                    if "No security definition" in str(st.get("contract_error") or ""):
+                        return None, f"不存在美股代码 {norm_sym}（IBKR 无此证券定义），未打开该页面"
+                except Exception:
+                    pass
+            if (
+                broker is not None
+                and broker.is_connected()
+                and callable(getattr(broker, "search_contracts", None))
+                and callable(getattr(engine, "watchlist_search", None))
+            ):
+                sr = engine.watchlist_search(norm_sym) or {}
+                if sr.get("ok") and isinstance(sr.get("rows"), list):
+                    rows = sr["rows"]
+                    exact = any((normalize_symbol(r.get("symbol")) or "") == norm_sym for r in rows if isinstance(r, dict))
+                    if not exact:
+                        cands = [
+                            str(r.get("symbol") or "").strip().upper()
+                            for r in rows[:5]
+                            if isinstance(r, dict) and str(r.get("symbol") or "").strip()
+                        ]
+                        hint = f"（相近候选：{', '.join(cands)}）" if cands else ""
+                        return None, f"IBKR 未找到股票代码 {norm_sym}，已阻止打开无效页面{hint}"
+    return target, None
+
+
 class AIActionBroker:
     """管理本机 AI 对话轮次的短期授权令牌、前端联动事件队列与破坏性动作二次确认提案。"""
 
@@ -420,54 +473,32 @@ class AIActionBroker:
 
         # ---------------- 受控写操作与界面联动 ----------------
         if tool == "ui_navigate":
-            raw_page = str(a.get("page") or "").strip().lower().lstrip("#")
-            raw_sym = str(a.get("symbol") or "").strip()
-            if raw_page == "stock" and raw_sym:
-                cpath = getattr(getattr(engine, "cfg", None), "company_names_path", None)
-                alias_sym = resolve_company_alias(raw_sym, cached_company_names(cpath) or {})
-                if alias_sym:
-                    raw_sym = alias_sym
-            target, err = validate_ui_route(
-                raw_page,
-                symbol=raw_sym,
+            target, err = resolve_and_validate_ui_navigation(
+                engine,
+                str(a.get("page") or ""),
+                raw_sym=str(a.get("symbol") or ""),
                 tab=str(a.get("tab") or ""),
                 report_id=int(a["report_id"]) if a.get("report_id") not in (None, "") else None,
             )
             if err or not target:
                 return {"ok": False, "error": err or "目标路由无效"}
-            if raw_page == "stock":
-                from ibkr_engine.ai_tier0 import is_locally_known_symbol
-
-                norm_sym = normalize_symbol(raw_sym) or ""
-                if not is_locally_known_symbol(engine, norm_sym):
-                    broker = getattr(engine, "broker", None)
-                    if broker is not None and callable(getattr(broker, "detail_state", None)):
-                        try:
-                            st = broker.detail_state(norm_sym) or {}
-                            if "No security definition" in str(st.get("contract_error") or ""):
-                                return {"ok": False, "error": f"不存在美股代码 {norm_sym}（IBKR 无此证券定义），未打开该页面"}
-                        except Exception:
-                            pass
-                    if (
-                        broker is not None
-                        and broker.is_connected()
-                        and callable(getattr(broker, "search_contracts", None))
-                        and callable(getattr(engine, "watchlist_search", None))
-                    ):
-                        sr = engine.watchlist_search(norm_sym) or {}
-                        if sr.get("ok") and isinstance(sr.get("rows"), list):
-                            rows = sr["rows"]
-                            exact = any((normalize_symbol(r.get("symbol")) or "") == norm_sym for r in rows if isinstance(r, dict))
-                            if not exact:
-                                cands = [
-                                    str(r.get("symbol") or "").strip().upper()
-                                    for r in rows[:5]
-                                    if isinstance(r, dict) and str(r.get("symbol") or "").strip()
-                                ]
-                                hint = f"（相近候选：{', '.join(cands)}）" if cands else ""
-                                return {"ok": False, "error": f"IBKR 未找到股票代码 {norm_sym}，已阻止打开无效页面{hint}"}
             self.push_event(run_id, {"type": "ui_action", "navigate": target})
             return {"ok": True, "navigated_to": target}
+
+        if tool == "ui_control":
+            from ibkr_engine.ai_ui_catalog import validate_and_authorize_ui_control
+
+            meta = self.get_run_meta(run_id)
+            res, ev = validate_and_authorize_ui_control(
+                engine,
+                str(a.get("action_id") or ""),
+                a.get("params") if isinstance(a.get("params"), dict) else ({} if a.get("params") is None else a.get("params")),
+                channel=meta.get("provider") or "broker",
+                context=a.get("_context") if isinstance(a.get("_context"), dict) else None,
+            )
+            if res.get("ok") and ev is not None:
+                self.push_event(run_id, ev)
+            return res
 
         if tool == "manage_watchlist":
             op = str(a.get("op") or "").strip().lower()

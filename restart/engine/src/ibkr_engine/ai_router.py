@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-# Auto 模式下本地模型物理允许的日常受控工具全集（25 项：16 只读 + 1 导航 + 8 确认弹窗/确认卡写工具）。
+# Auto 模式下本地模型物理允许的日常受控工具全集（26 项：16 只读 + 2 纯视图导航/操控 + 8 确认弹窗/确认卡写工具）。
 # 低频高敏系统开关 engine_control 排除在 Auto 本地白名单外；所有本地写工具在网关层 100% 强制走 OrderModal 或冻结 confirm_card。
 AUTO_LOCAL_ALLOWED_TOOLS: frozenset[str] = frozenset(
     {
@@ -26,6 +26,7 @@ AUTO_LOCAL_ALLOWED_TOOLS: frozenset[str] = frozenset(
         "order_budget_estimate",
         "system_health_and_pacing",
         "ui_navigate",
+        "ui_control",
         "prepare_order_preview",
         "prepare_order_action_preview",
         "manage_watchlist",
@@ -49,6 +50,7 @@ DOMAIN_TOOL_BUCKETS: dict[str, tuple[str, ...]] = {
         "manage_watchlist",
         "market_news",
         "ui_navigate",
+        "ui_control",
     ),
     "options_budget": (
         "option_chain_lookup",
@@ -57,6 +59,7 @@ DOMAIN_TOOL_BUCKETS: dict[str, tuple[str, ...]] = {
         "prepare_order_preview",
         "stock_decision_board",
         "ui_navigate",
+        "ui_control",
     ),
     "orders_trade": (
         "open_orders",
@@ -66,6 +69,7 @@ DOMAIN_TOOL_BUCKETS: dict[str, tuple[str, ...]] = {
         "prepare_order_action_preview",
         "manage_draft",
         "ui_navigate",
+        "ui_control",
     ),
     "ledger_bookkeeping": (
         "trades_and_time_analytics",
@@ -76,6 +80,7 @@ DOMAIN_TOOL_BUCKETS: dict[str, tuple[str, ...]] = {
         "ops_and_daily_reports",
         "manage_op_report",
         "ui_navigate",
+        "ui_control",
     ),
     "account_risk_system": (
         "account_overview",
@@ -84,6 +89,7 @@ DOMAIN_TOOL_BUCKETS: dict[str, tuple[str, ...]] = {
         "manage_notices_and_sync",
         "open_orders",
         "ui_navigate",
+        "ui_control",
     ),
 }
 
@@ -183,6 +189,12 @@ _DOMAIN_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 _LOCAL_NAV_VERBS: tuple[str, ...] = ("打开", "切到", "切换", "跳到", "查看", "看看", "看下", "查一下", "列出", "盘点", "查下", "汇总", "帮我")
+_UI_CONTROL_CUE_RE = re.compile(
+    r"主题|夜间|日间|深色|浅色|暖纸|灰蓝|浅绿|浅白|护眼|侧边栏|侧栏|左栏|右栏|检视坞|搜索框|排序|升序|降序|"
+    r"列预设|列管理|多图|宫格|网格|列表视图|页签|简况|主图|副图|均线|布林|蜡烛|折线|面积图|对数|周期|分时|"
+    r"只看\s*(?:call|put|看涨|看跌|认购|认沽)|平值居中|总账|明细账|弹窗提醒|语音播报|朗读新闻|导出\s*csv",
+    re.IGNORECASE,
+)
 
 
 def _local_ready_model(local_status: dict[str, Any] | None) -> str:
@@ -235,31 +247,46 @@ def _has_cloud_only_trigger(clean: str) -> str | None:
 
 def select_local_tools_for_prompt(prompt: str) -> list[str]:
     """按业务域动态裁剪本地受控工具列表（严格 <= MAX_LOCAL_TOOLS_PER_TURN = 9 个，防小模型幻觉）。"""
+    from ibkr_engine.ai_ui_catalog import is_ui_control_enabled
+
     clean = (prompt or "").strip()
     if not clean:
         return []
+    ui_on = is_ui_control_enabled()
+    has_ui_cue = bool(ui_on and _UI_CONTROL_CUE_RE.search(clean))
     matched_domains: list[str] = []
     for dom, pat in _DOMAIN_CUES:
         if pat.search(clean):
             matched_domains.append(dom)
     if not matched_domains:
-        if any(v in clean for v in _LOCAL_NAV_VERBS):
-            return sorted(DOMAIN_TOOL_BUCKETS["account_risk_system"])
+        if has_ui_cue or any(v in clean for v in _LOCAL_NAV_VERBS):
+            base = [t for t in DOMAIN_TOOL_BUCKETS["account_risk_system"] if ui_on or t != "ui_control"]
+            return sorted(base)
         return []
 
     # 优先取前 1–2 个高相关域并集，超过 MAX_LOCAL_TOOLS_PER_TURN 时按首域裁剪保精简
     ordered: list[str] = []
     for dom in matched_domains[:2]:
         for t in DOMAIN_TOOL_BUCKETS[dom]:
+            if not ui_on and t == "ui_control":
+                continue
             if t in AUTO_LOCAL_ALLOWED_TOOLS and t not in ordered:
                 ordered.append(t)
     if len(ordered) > MAX_LOCAL_TOOLS_PER_TURN:
-        # 首域工具全保 + 补齐至上限
-        primary = [t for t in DOMAIN_TOOL_BUCKETS[matched_domains[0]] if t in AUTO_LOCAL_ALLOWED_TOOLS]
+        # 首域工具全保 + 补齐至上限；命中界面操控触发词时置顶保留 ui_control
+        primary = [
+            t
+            for t in DOMAIN_TOOL_BUCKETS[matched_domains[0]]
+            if t in AUTO_LOCAL_ALLOWED_TOOLS and (ui_on or t != "ui_control")
+        ]
+        if has_ui_cue and "ui_control" not in primary:
+            primary = (primary[: MAX_LOCAL_TOOLS_PER_TURN - 1]) + ["ui_control"]
         for t in ordered:
             if t not in primary and len(primary) < MAX_LOCAL_TOOLS_PER_TURN:
                 primary.append(t)
         ordered = primary[:MAX_LOCAL_TOOLS_PER_TURN]
+    elif has_ui_cue and "ui_control" not in ordered and len(ordered) < MAX_LOCAL_TOOLS_PER_TURN:
+        ordered.append("ui_control")
     return sorted(ordered)
 
 

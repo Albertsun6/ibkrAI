@@ -2007,6 +2007,8 @@ const fs = require("fs");
 const vm = require("vm");
 const assert = require("assert");
 const chatSrc = fs.readFileSync(process.argv[1], "utf8");
+const regSrc = fs.readFileSync(process.argv[2], "utf8");
+const combinedUiSrc = chatSrc + "\n" + regSrc;
 assert(chatSrc.includes("read_only: readOnly"), "ai-chat.js 必须透传 read_only 给 local-dispatch (B-F1)");
 assert(chatSrc.includes("signal: o.signal || undefined"), "ai-chat.js 必须把 AbortSignal 传给 local-dispatch fetch (B-F8)");
 assert(chatSrc.includes("if (stale()) { abortCleanup(); return; }"), "ai-chat.js 在处理响应与应用 UI 动作前必须校验 stale() (B-F8)");
@@ -2016,14 +2018,14 @@ assert(chatSrc.includes("context: opts.context || currentContext()"), "ai-chat.j
 assert(chatSrc.includes('pushEsc("ai-dock"'), "ai-chat.js setPetCollapsed 展开副驾时必须重新注册 ai-dock Esc (F7)");
 assert(chatSrc.includes("isLiveGoodbyeTranscript"), "ai-chat.js 必须导出 Live 告别口令判定函数");
 assert(chatSrc.includes("switchToWake: true"), "ai-chat.js 说拜拜挂断时必须传 switchToWake: true 切回旺财");
-assert(chatSrc.includes("act.ai_panel"), "ai-chat.js applyUiAction 必须支持 ai_panel 面板控制");
-assert(chatSrc.includes("act.chart_period"), "ai-chat.js applyUiAction 必须支持 chart_period 周期切换");
+assert(combinedUiSrc.includes("act.ai_panel"), "ai-chat.js/ai-ui-registry.js applyUiAction 必须支持 ai_panel 面板控制");
+assert(combinedUiSrc.includes("act.chart_period"), "ai-chat.js/ai-ui-registry.js applyUiAction 必须支持 chart_period 周期切换");
 assert(chatSrc.includes("sess.byePending"), "ai-chat.js 必须用 sess.byePending 防 bot_transcript 清空导致拜拜挂断失效 (F4)");
 assert(chatSrc.includes('res.local_only_tts ? "local-fast" : "auto"'), "ai-chat.js 本地查价自动朗读必须强制 local-fast 禁发云端 TTS (F2)");
-assert(chatSrc.includes("collapse_sidebar") && chatSrc.includes("expand_sidebar"), "ai-chat.js 必须支持定向收起/展开侧边栏 (F9)");
+assert(combinedUiSrc.includes("collapse_sidebar") && combinedUiSrc.includes("expand_sidebar"), "ai-chat.js/ai-ui-registry.js 必须支持定向收起/展开侧边栏 (F9)");
 console.log("CHAT_GUARD_OK");
 """
-    proc2 = subprocess.run([node, "-e", chat_script, str(chat_js)], capture_output=True, text=True)
+    proc2 = subprocess.run([node, "-e", chat_script, str(chat_js), str(STATIC / "ai-ui-registry.js")], capture_output=True, text=True)
     assert proc2.returncode == 0, (proc2.stdout or "") + (proc2.stderr or "")
     assert "CHAT_GUARD_OK" in proc2.stdout
 

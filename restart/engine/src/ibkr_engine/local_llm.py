@@ -15,7 +15,7 @@ import httpx
 
 from ibkr_engine.ai_tools_core import build_system_prompt, format_context_banner
 from ibkr_engine.gemini_live import _exec_tool_inproc, _sse_json
-from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, TOOLS
+from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, PURE_UI_TOOL_NAMES, TOOLS, active_tools
 
 DEFAULT_LOCAL_LLM_URL = "http://127.0.0.1:18080/v1"
 DEFAULT_LOCAL_LLM_MODEL = "local-model"
@@ -99,23 +99,39 @@ def local_llm_status(*, probe_timeout: float = 0.25) -> dict[str, Any]:
     }
 
 
-def build_openai_tools(allowed_tools: Collection[str] | None = None) -> list[dict[str, Any]]:
+def build_openai_tools(
+    allowed_tools: Collection[str] | None = None,
+    *,
+    context: dict | None = None,
+    prompt: str = "",
+) -> list[dict[str, Any]]:
+    from ibkr_engine.ai_ui_catalog import build_ui_control_tool_schema, is_ui_control_enabled
+
     allowed_set = set(allowed_tools) if allowed_tools is not None else None
+    ui_on = is_ui_control_enabled()
+    cur_page = str((context or {}).get("page") or "")
     out: list[dict[str, Any]] = []
-    for t in TOOLS:
-        if allowed_set is not None and t["name"] not in allowed_set:
+    for t in active_tools():
+        tname = t["name"]
+        if tname == "ui_control" and not ui_on:
             continue
+        if allowed_set is not None and tname not in allowed_set:
+            continue
+        spec = build_ui_control_tool_schema(page=cur_page, prompt=prompt, scoped=True) if tname == "ui_control" else t
         out.append(
             {
                 "type": "function",
                 "function": {
-                    "name": t["name"],
-                    "description": t["description"],
-                    "parameters": t.get("inputSchema") or {"type": "object", "properties": {}},
+                    "name": spec["name"],
+                    "description": spec["description"],
+                    "parameters": spec.get("inputSchema") or {"type": "object", "properties": {}},
                 },
             }
         )
     return out
+
+
+_openai_tools = build_openai_tools
 
 
 def stream_local_llm_ask(
@@ -180,7 +196,11 @@ def stream_local_llm_ask(
         except TypeError:
             run_id, _ = action_broker.start_run()
 
-    tools_payload = build_openai_tools(allowed_tools=effective_allowed if restricted_mode else None)
+    tools_payload = build_openai_tools(
+        allowed_tools=effective_allowed if restricted_mode else None,
+        context=context,
+        prompt=clean_prompt,
+    )
     headers = {"Authorization": f"Bearer {cfg['api_key']}"}
 
     try:
@@ -244,10 +264,13 @@ def stream_local_llm_ask(
                             fargs = {}
                         if fargs is not None:
                             zh = _TOOL_LABELS.get(fname, fname or "系统功能")
-                            verb = "正在执行" if fname in ACTION_TOOL_NAMES else "正在读取"
+                            verb = "正在切换" if fname in PURE_UI_TOOL_NAMES else ("正在执行" if fname in ACTION_TOOL_NAMES else "正在读取")
                             yield _sse_json({"type": "tool_start", "tool": fname, "label": zh})
                             yield _sse_json({"type": "status", "text": f"{verb}：{zh}..."})
                             call_broker = action_broker if (fname in effective_allowed) else None
+                            if fname == "ui_control" and isinstance(context, dict):
+                                fargs = dict(fargs)
+                                fargs["_context"] = context
                             res_obj = _exec_tool_inproc(engine, news_service, call_broker, run_id, fname, fargs)
                             yield _sse_json({"type": "tool_done", "tool": fname, "label": zh})
                             if call_broker is not None and run_id:

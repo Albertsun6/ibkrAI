@@ -49,7 +49,7 @@ from ibkr_engine.gemini_history import (
     _strip_thoughts_from_contents,
     build_end_live_session_packets,
 )
-from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, TOOLS
+from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, PURE_UI_TOOL_NAMES, TOOLS, active_tools
 
 log = logging.getLogger("ibkr_engine.gemini_live")
 
@@ -148,7 +148,7 @@ def _clean_json_schema_for_gemini(schema: Any) -> Any:
 
 def build_gemini_function_declarations(*, for_live: bool = True) -> list[dict[str, Any]]:
     decls: list[dict[str, Any]] = []
-    for t in TOOLS:
+    for t in active_tools():
         raw_schema = copy.deepcopy(t.get("inputSchema") or {"type": "object", "properties": {}})
         clean_schema = _clean_json_schema_for_gemini(raw_schema)
         params: dict[str, Any] = {"type": "OBJECT", "properties": {}}
@@ -168,6 +168,9 @@ def build_gemini_function_declarations(*, for_live: bool = True) -> list[dict[st
     if for_live:
         decls.append(copy.deepcopy(LIVE_END_SESSION_DECL))
     return decls
+
+
+_live_function_declarations = build_gemini_function_declarations
 
 
 def _redact_live_err(raw: Any) -> str:
@@ -1147,7 +1150,7 @@ def stream_gemini_ask(
                     fname = str(fc.get("name") or "")
                     fargs = fc.get("args") if isinstance(fc.get("args"), dict) else {}
                     zh = _TOOL_LABELS.get(fname, fname or "系统功能")
-                    verb = "正在执行" if fname in ACTION_TOOL_NAMES else "正在读取"
+                    verb = "正在切换" if fname in PURE_UI_TOOL_NAMES else ("正在执行" if fname in ACTION_TOOL_NAMES else "正在读取")
                     emitted_any_output = True
                     yield _sse_json({"type": "status", "text": f"{verb}：{zh}..."})
                     res_obj = _exec_tool_inproc(engine, news_service, action_broker, run_id, fname, fargs)

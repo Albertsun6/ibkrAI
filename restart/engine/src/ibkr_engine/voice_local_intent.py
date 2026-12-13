@@ -1174,6 +1174,7 @@ async def dispatch_local_fixed_intent(
                 "local_only_tts": bool(t0_match is not None and t0_match.kind == "quote"),
                 "reply": "".join(reply_parts).strip(),
                 "panel_action": first_action,
+                "panel_actions": panel_actions,
             }
 
         # 0a-2) 全量股票查价零上云闭环：所有已识别查价均在本地终结，绝不送往 Gemini
