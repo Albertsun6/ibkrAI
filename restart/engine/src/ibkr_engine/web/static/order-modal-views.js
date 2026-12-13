@@ -14,7 +14,7 @@
   }
 
   function _typeZhShort(code) {
-    var m = { LMT: "限价", MKT: "市价", STP: "止损", "STP LMT": "止损限价", LIT: "触及限价", MIT: "触及市价", LOC: "收盘限价", MOC: "收盘市价", TRAIL: "追踪", "TRAIL LIMIT": "追踪限价", OCA: "止盈止损" };
+    var m = { LMT: "限价", MKT: "市价", STP: "止损", "STP LMT": "止损限价", LIT: "触及限价", MIT: "触及市价", TRAIL: "追踪止损", "TRAIL LIMIT": "追踪限价", MOC: "收盘市价", LOC: "收盘限价", OCA: "止盈止损" };
     return m[String(code || "").toUpperCase()] || String(code || "限价");
   }
 

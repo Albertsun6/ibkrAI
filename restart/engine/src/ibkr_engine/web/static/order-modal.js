@@ -117,7 +117,10 @@
   }
 
   function marginStatesHtml(w) {
-    if (root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml) return root.IbkrTicketV7.buildModalWhatIfHtml(w, true);
+    var v7Html = (root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml)
+      ? root.IbkrTicketV7.buildModalWhatIfHtml(w, true)
+      : null;
+    if (v7Html != null) return v7Html;
     var st = w && w.margin_states;
     if (!st || typeof st !== "object") return esc((w && (w.margin || w.message)) || "拿不到");
     var trs = [["初始保证金", st.init_margin], ["维持保证金", st.maint_margin], ["含贷权益", st.equity_with_loan]].map(function (p) {
@@ -307,8 +310,11 @@
       else if (valEl) valEl.innerHTML = '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">' + esc(runLbl) + "</span></div>";
       reqJson("/api/order-ticket/whatif", { method: "POST", json: frozenBody }).then(function (w) {
         if (seq !== whatifSeq || myEpoch !== modalEpoch || !m.classList.contains("on")) return;
-        if (!trialOnly && root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml) {
-          if (valEl) valEl.innerHTML = root.IbkrTicketV7.buildModalWhatIfHtml(w, false);
+        var v7Wi = (!trialOnly && root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml)
+          ? root.IbkrTicketV7.buildModalWhatIfHtml(w, false)
+          : null;
+        if (v7Wi != null) {
+          if (valEl) valEl.innerHTML = v7Wi;
           return;
         }
         if (w && !w.ok) {
@@ -480,10 +486,18 @@
     };
   }
 
-  function openCancel(opts) { if (root.OrderModalViews && root.OrderModalViews.openCancel) root.OrderModalViews.openCancel(opts, _modalEnv()); }
-  function openAmend(opts) { if (root.OrderModalViews && root.OrderModalViews.openAmend) root.OrderModalViews.openAmend(opts, _modalEnv()); }
-  function openGlobalCancel(opts) { if (root.OrderModalViews && root.OrderModalViews.openGlobalCancel) root.OrderModalViews.openGlobalCancel(opts, _modalEnv()); }
-  function openRuleDraftConfirm(opts) { if (root.OrderModalViews && root.OrderModalViews.openRuleDraftConfirm) root.OrderModalViews.openRuleDraftConfirm(opts, _modalEnv()); }
+  function _delegateView(fnName, opts) {
+    if (root.OrderModalViews && typeof root.OrderModalViews[fnName] === "function") {
+      return root.OrderModalViews[fnName](opts, _modalEnv());
+    }
+    toast("弹窗视图模块未加载，请刷新页面后重试（本次操作未执行）", "error");
+    return false;
+  }
+
+  function openCancel(opts) { return _delegateView("openCancel", opts); }
+  function openAmend(opts) { return _delegateView("openAmend", opts); }
+  function openGlobalCancel(opts) { return _delegateView("openGlobalCancel", opts); }
+  function openRuleDraftConfirm(opts) { return _delegateView("openRuleDraftConfirm", opts); }
 
   function _fmtOptPx(v) {
     if (v == null || v === "") return "--";

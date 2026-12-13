@@ -469,7 +469,9 @@
 
     function html() {
       const formMod = typeof window !== "undefined" ? window.IbkrTicketForm : null;
-      if (!formMod || !formMod.buildTicketBodyHtml) return "";
+      if (!formMod || !formMod.buildTicketBodyHtml) {
+        return '<div class="otack otack-err" style="display:block">交易表单模块未加载，请刷新页面后重试</div>';
+      }
       const built = formMod.buildTicketBodyHtml({
         state, rootEl: root, initialSymbol, OPT_ALLOWED,
         h: optHelper(), vh: v7(), avail: availClose(), optMid, closingDir, refPrice,

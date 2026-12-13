@@ -324,13 +324,15 @@
   }
 
   function buildModalWhatIfHtml(w, trialOnly) {
-    return root.OrderModalViews && root.OrderModalViews.buildModalWhatIfHtml ? root.OrderModalViews.buildModalWhatIfHtml(w, trialOnly) : "";
+    return root.OrderModalViews && root.OrderModalViews.buildModalWhatIfHtml
+      ? root.OrderModalViews.buildModalWhatIfHtml(w, trialOnly)
+      : null;
   }
 
   function buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge) {
     return root.OrderModalViews && root.OrderModalViews.buildModalHeroHtml
       ? root.OrderModalViews.buildModalHeroHtml(sheet, isBuy, trialOnly, envBadge)
-      : { headerHtml: "", heroHtml: "", autoCancelHtml: "", okLabel: "", dirCls: "" };
+      : null;
   }
 
   function condHtml(state, COND_KINDS, COND_OPS, f2) {
@@ -423,7 +425,7 @@
   function buildAmendModalHtml(options, helpers) {
     return root.OrderModalViews && root.OrderModalViews.buildAmendModalHtml
       ? root.OrderModalViews.buildAmendModalHtml(options, helpers)
-      : "";
+      : null;
   }
 
   root.IbkrTicketV7 = {
