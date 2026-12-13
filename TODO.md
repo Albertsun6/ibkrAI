@@ -70,7 +70,7 @@
   - `ADR-0021`：上线新闻全文分块神经 TTS 连续朗读与 Gemini 情绪归因
   - `ADR-0022`：落地统一委托预览契约与本地 AI 26 工具按域动态裁剪（单轮 `≤ 9` 工具防幻觉，全站共 27 项受控工具）
   - `ADR-0023`：落地本机离线唤醒词「旺财旺财」（`com.fengge.ibkr-local-stt` `127.0.0.1:18081`，Sherpa-ONNX KWS + Qwen3-ASR，待机音频零上云）
-  - `ADR-0024`：完成报告/历史/记账「三并二」信息架构收敛（`#trades` 并入 `#orders` 挂单/成交历史切换，`#returns` 5 子页签 + `#bookkeeping` 双账本，`DeskTable` 覆盖 10 张核心表）与 5 套护眼主题色板
+  - `ADR-0024`：完成报告/历史/记账「三并二」信息架构收敛（`#trades` 并入 `#returns?tab=fills` 成交明细页签并保留自动重定向，`#returns` 5 页签 `已实现/未实现/个股/成交明细/时段` + `#bookkeeping` 双账本，`DeskTable` 覆盖 10 张核心表）与 5 套护眼主题色板
   - `ADR-0025`（一/二期，`v1.26.0`–`v1.28.0`）：上线全站非下单界面声明式注册总线 `ui_control`（20 项幂等动作）、`ai-ui-registry.js`/`ai-order-bridge.js` 双轨物理隔离、存量未分类控件清零至 `0` 与 `audit_ai_ui_coverage.py --check/--e2e` 防漂移门禁；纳管 IB `165`/`10326` 消除 `api_health` 假降级；SEC 档案扩面至 47 只核心标的
   - 定向 4 维健康清债（PR `#95`–`#99`）：补齐 `ui_control` 同页改单守卫与 `--e2e` 真 DOM 断言、拆解 `ai-wake*.js` 与 `store_*` 账本热点并补齐 4 组 SQLite 复合索引、零行为拆解前后端 10 个贴线大文件、破除 15 节点循环依赖并收紧全仓单向棘轮与 5 条写路由 `strict_csrf=True` 门禁
 

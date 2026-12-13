@@ -11,7 +11,7 @@
    - `placeOrder(`：生产代码仅限 `trading/submit.py`（仅 `ib/fake.py` 抛错桩与 `test_no_place_order.py` 例外）。
    - `reqGlobalCancel(`：生产代码仅限 `trading/submit.py`（仅 `test_no_place_order.py`、`test_confirmed_submit.py`、`test_conditions_and_oca.py` 例外）。
 2. **环境隔离**：
-   - `8787` 为实盘守护服务（`com.fengge.ibkr-engine`），`18081` 为本机离线唤醒词「旺财旺财」与 ASR 守护（`com.fengge.ibkr-local-stt`）；浏览器巡检在 `8787` 上**绝对只读**，严禁点击提交、确认、改价或撤单；
+   - `8787` 为实盘守护服务（`com.fengge.ibkr-engine`），本机语音栈另含 `18081` 离线唤醒/ASR（`com.fengge.ibkr-local-stt`）与按需启用的 `18082` 固定意图模型（`com.fengge.ibkr-local-intent`）；浏览器巡检在 `8787` 上**绝对只读**，严禁点击提交、确认、改价或撤单；
    - 任何带交互写入的端到端试单/改撤验证必须使用独立目录与 `8788` 模拟盘/沙箱端口。
 3. **受保护文件与 Routine 禁令**：
    - `.mcp.json` **永不进入本仓库**（存在即违规，防止未受控 MCP 工具绕过 S2 结构门）；严禁修改根目录 `CLAUDE.md`；
@@ -45,7 +45,7 @@
 
 ### 3.2 右侧浏览器 E2E 必测路由与细节清单
 只读视觉/布局巡检可在只读模式（`IBKR_ENGINE_TRADING_ENABLED=false`）或独立临时目录 + 模拟盘/沙箱端口（如 `8788` 或临时空闲端口，使用 `FakeBroker`，设 `IBKR_ENGINE_LOAD_DOTENV=0` + `IBKR_ENGINE_PANEL_AUTH=token` 避免本机浏览器缺 Tailscale 头报 `403`）下执行；在 `8787` 实盘页面上**严禁点击任何提交、确认、改价、撤单或状态变更按钮**。指派 `browser` subagent 按以下清单逐页巡检（截图 + Console + Network 检查）：
-1. **必覆盖路由**：`#positions`、`#picks`、`#screener`、`#orders`（含挂单/成交历史切换）、`#returns`（5 子页签）、`#bookkeeping`、`#stock/IBKR`（或关注池标的）、`#news`、`#status`、`#help`、独立页 `/order-ticket?symbol=AAPL` + AI 副驾抽屉 & `Shift+T` 交易抽屉。
+1. **必覆盖路由**：`#positions`、`#picks`、`#screener`、`#orders`（活动委托/历史归档/成交明细三页签）、`#returns`（5 页签：`已实现`/`未实现`/`个股`/`成交明细`/`时段`，含 `#trades` 重定向兼容）、`#bookkeeping`、`#stock/IBKR`（或关注池标的）、`#news`、`#status`、`#help`、独立页 `/order-ticket?symbol=AAPL` + AI 副驾抽屉 & `Shift+T` 交易抽屉。
 2. **多视口检验**：常规宽屏（`1280px+`）与偏窄分栏（如 `1100px` 下展开右详情或 AI 抽屉）。
 3. **重点抓取视觉瑕疵**：
    - Console error / HTTP `>= 400` 静态资源或接口报错；
