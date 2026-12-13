@@ -24,12 +24,12 @@
 |---|---|---|---|
 | **模块 1** | **选股** | `Value Stream` | **已上线（含 `1.3.2` 全市场百亿高波双轨扫描与无偏主池重构，见 [ADR-0014](adr/0014-full-market-largecap-highvol-scanner-and-unbiased-pool-reset.md)）** |
 | **模块 2** | **机会**（`#stock/代码`） | `Value Stream` | **已定稿（L1–L4 五层规格 + `fstat/deepcopy` 缓存加固 + 今日 ±1σ 带入 `Range Pricer` 已闭环）** |
-| **模块 3** | **交易**（票据 / 条件单 / 挂单） | `Value Stream` *(可独立直入)* | 待按五层模板展开 |
-| **模块 4** | **跟踪**（持仓 / 保证金 / 新闻 / 追溯） | `Capability` *(横切风控面)* | 待按五层模板展开 |
-| **模块 5** | **调仓**（平仓 / OCA / 展期 / 批次回配） | `Value Stream` | 待按五层模板展开 |
-| **模块 6** | **报告**（双人分账 / TWR / 日报） | `Value Stream` | 待按五层模板展开 |
+| **模块 3** | **交易**（票据 / 条件单 / 挂单） | `Value Stream` *(可独立直入)* | **已定稿上线（L1–L4 五层规格 + 单源预检摘要锁、原生算法与 `clientId=0` 面板单笔受控改撤已闭环；仅剩 `8788` 接 `4002` 开盘端到端复测 `#orders`）** |
+| **模块 4** | **跟踪**（持仓 / 保证金 / 新闻 / 追溯） | `Capability` *(横切风控面)* | **已定稿上线（L1–L4 五层规格 + 安全垫三色预警、实时新闻自动降级阶梯与 4 源委托追溯已闭环）** |
+| **模块 5** | **调仓**（平仓 / OCA / 展期 / 批次回配） | `Value Stream` | **已定稿上线（L1–L4 五层规格 + 7 态保护覆盖率、在途扣减平仓、期权两步安全展期与跨日 FIFO/原子改配已闭环）** |
+| **模块 6** | **报告**（双人分账 / TWR / 日报） | `Value Stream` | **已定稿上线（L1–L4 五层规格 + `ADR-0024` 三并二 5 页签、整户 FIFO 多归属恒等分账与统一总账/明细账已闭环）** |
 | **AI 横切** | **AI 副驾与语音**（Gemini 4 多模态 / 悬浮胶囊） | `Business Role & Service` | **一期底座 + 二期 + `ADR-0022`–`ADR-0025` 已闭环（27 项受控工具、本机「旺财旺财」离线唤醒、`ui_control` 20 项声明式界面总线与 `--e2e` 巡检；`ADR-0025` 三期暂缓）** |
-| **支撑 7–8** | **基础配置 & 数据系统支撑** | `Support Node` | 待按五层模板展开 |
+| **支撑 7–8** | **基础配置 & 数据系统支撑** | `Support Node` | **已定稿上线（L1–L4 五层规格 + 双环境 Fail-Closed 隔离、网关防死锁四层加固、只读 WS 总线、双层限流与排空自动升级回滚已闭环）** |
 
 ---
 
@@ -67,7 +67,7 @@
 | **1.1.2** | 标的池构建 | 流动性与真实买卖价差评分 | **严格不含市值**；基于正股日均成交额/股数/真实点差与期权链 OI/价差打分 | **已上线（全百亿统一尺子 + 实测点差无损保留）**：`universe_scanner.py` 以全美股百亿有效池按 `60% 成交额 + 30% 点差 + 10% 股数` 十分位打 1–10 分；已有 IBKR 盘中实测点差无损保留，其余标的用 `picks_volatility.py` 同口径 Corwin-Schultz 估算兜底 |
 | **1.1.3** | 标的池构建 | **大盘高波量化指标引擎** | 执行大市值硬门槛（`≥ 100 亿美元`，缺值不放行），计算 `20 日 ADR%`、`5 日 ADR%`、`ATR%`、期权 `IV Rank`、`RS` 与 `rVol` | **已上线**：`picks_volatility.py` + `universe_scanner.py` 提供 `20日ADR%`（Qullamaggie）、`5日ADR%`（防现金收购横盘死水锁）、`20日ATR%`（含隔夜跳空）、`rVol`（盘中折算 + 剔除未收完日 K）、横截面 `RS`（0–100）、`TSM` ADR 美元市值兜底；补齐 `ibapi_session.py` `tickGeneric(24)` + 选股 generic tick `106` 与 `detail_feed.py` 1Y `OPTION_IMPLIED_VOLATILITY` 低优回填（离线缺 IV 时诚实显示 `--`，绝不用 HV 冒充） |
 | **1.1.4** | 标的池构建 | 人工自选与快捷池隔离管理 | 维护独立「关注」池（上限 30 只）与顶栏快捷池（上限 10 只），经合约校验写入，不被脚本重跑覆盖；另保留只读「峰哥关注」 | **已上线**（`watchlist_panel.json` + `picks_manual.py` + Gateway `reqMatchingSymbols` 校验） |
-| **1.2.1** | 多维看板 | 43 列高密度看板与预设视图 | 集中展示行情、盘前/盘后/夜盘、市值/PE/PB/股息、流动性/价差与波动动能指标，支持排序与导出（渲染能力，具体操作见 L5） | **已上线**：已上表 `流动性分` / `日均成交额` / `买卖点差` 与 6 项波动动能列（`20日ADR%`/`20日ATR%`/`期权IV`/`IV Rank`/`RS强度`/`相对放量`），新增「大盘高波」「期权看盘」列预设 |
+| **1.2.1** | 多维看板 | 52 列高密度看板与预设视图 | 集中展示行情、盘前/盘后/夜盘、市值/PE/PB/股息、流动性/价差、波动动能、状态自适应技术分析与跨页共享持仓指标，支持排序与导出（渲染能力，具体操作见 L5） | **已上线**：`desk-picks-data.js` 48 基础列（含流动性/价差 3 列、波动动能 6 列及状态自适应技术分析 5 列：`tech_rating`/`tech_regime`/`rsi14`/`boll_pb`/`boll_bw_rank`，`tech_analysis.py` + `desk-tech.js`）叠加 `desk-workbench.js` 跨页共享持仓 4 列（`pos_qty`/`pos_mv`/`pos_pnl`/`pos_pnl_pct`），合计 **52 列**，并提供「大盘高波 / 期权看盘」等列预设 |
 | **1.2.2** | 多维看板 | 全时段行情与断线过时标识 | 实时展示盘前、盘中、盘后、夜盘价量；Gateway 断线或超时自动灰化标示过时，防误判 | **已上线**（PR #224 已闭环） |
 | **1.3.1** | 动态筛选 | 池内多维筛选与策略存档 | 提供「大盘高波 + 窄价差 / 大市值 / 超大市值 / 今日大涨 / 低估值 / 高股息」预设、人工「手动扫描」按钮、「阈值设置」双端持久化（`engine.yaml` + `screening_config.json`）、板块与 8 维区间组合及策略保存（入池写入依赖 `1.1.4`） | **已上线**：已修复 `desk-grid.js` 缺值穿透（`inRange` / `f.up` / `sectors` 启用条件时缺值一律淘汰），新增「手动扫描」人工按钮与「阈值设置」（大盘下限/超大盘/高波 `ADR%`/点差上限/流动性分随时可配，不做后台自动扫描） |
 | **1.3.2** | 动态筛选 | 全市场大盘高波双轨扫描扩展 | **三级漏斗双轨合流（[ADR-0014](adr/0014-full-market-largecap-highvol-scanner-and-unbiased-pool-reset.md)）**：L0 离线构建全美股普通股 + ADR 百亿底池（剔除 ETF/优先股/权证/双层副股与 `5 日 ADR% < 1.5%` 收购死水股）× L1 人工触发 IBKR 4 路只读瞬时雷达（`HOT_BY_VOLUME` / `TOP_PERC_GAIN` / `TOP_PERC_LOSE` / `OPT_VOLUME_MOST_ACTIVE`，收到 `scannerDataEnd` 或超时即撤、0 常驻流、0 历史请求排队），在 `#screener` 提供「当前主池 / 全市场百亿」切换与一键 `+ 关注` 单向晋升 | **已上线（[ADR-0014](adr/0014-full-market-largecap-highvol-scanner-and-unbiased-pool-reset.md)）**：落地 `universe_scanner.py`、`scripts/build_largecap_universe.py`、`ib/ibapi_scanner.py`、只读接口 `/api/picks/universe` 与人工扫描 `/api/picks/universe-scan`（离线自动降级纯 L0）、AI `picks_screener_rank(scope="universe")` 及 `#screener` 双数据源切换 |
@@ -163,12 +163,280 @@
 |---|---|---|---|---|
 | **2.1.1** | 图表与微结构 | 四时段多周期 K 线与指标画线 | 分时/5 日/日周月季年 K 与分钟 K，叠加 `MA/EMA/BOLL` 与 `VOL/MACD/KDJ/RSI`、四时段底色与画线测距 | **已上线**（`chart_math.py` + `session_bands.py` + `desk-chart.js`） |
 | **2.1.2** | 图表与微结构 | 右侧长桥盘口、逐笔与成交统计 | 实时 BBO、`<1s` 精确逐笔买卖方向（`B/S/N`）与资金流向环图；`10190` 并发上限冷却与自动释放 | **已上线**（`ib/ibapi_book_tape.py` + `desk-longbridge.js`） |
-| **2.2.1** | 今日波动与情绪 | 今日 `±σ` 波动带、支撑阻力梯队与新闻情绪 | 计算日 `σ`、Z-Score 位置、枢轴/均线梯队、多因子综合评分与中文翻译利好/利空筛选 | **已上线**（`expected_range.py` + `desk-analysis.js`） |
+| **2.2.1** | 今日波动与情绪 | 今日 `±σ` 波动带、支撑阻力梯队与新闻情绪 | 计算日 `σ`、Z-Score 位置、枢轴/均线梯队、状态自适应技术诊断、多因子综合评分与中文翻译利好/利空筛选 | **已上线**（`expected_range.py` + `tech_analysis.py` + `desk-tech.js` + `desk-analysis.js`） |
 | **2.2.2** | 今日波动与情绪 | **今日 `±1σ` 一键带入高低点选权** | 将今日 `-1σ / +1σ` 价位经标的核验后预填至期权链 `Range Pricer` 输入框并附来源/延时提示，绝不自动测算或发单 | **已上线**（`desk-analysis.js` + `desk-options.js` + `desk-range-pricer.js`） |
 | **2.3.1** | 财务与档案 | 自动定量估值、同行对比与拆股校准 | 汇总营收/EPS/ROE/PE/PB/股息率及拆股后股本与每股指标校准，市值偏差 `≥10%` 显式提醒 | **已上线**（`stock_dossier.py` + `stock_detail.py`） |
-| **2.3.2** | 财务与档案 | SEC 结构化深度档案与安全缓存 | 展示股权结构、核心业务、近期高危事件排雷与多空事实；`fstat(ino, mtime_ns, size)` + `deepcopy` 缓存防并发污染 | **已上线**（`stock_detail.py` + `stock_dossier.py`） |
+| **2.3.2** | 财务与档案 | SEC 结构化深度档案与安全缓存 | 展示股权结构、核心业务、近期高危事件排雷与多空事实；`fstat(ino, mtime_ns, size)` + `deepcopy` 缓存防并发污染 | **已上线**（`stock_detail.py` + `stock_dossier.py` + `sec_edgar_dossier.py`；`stock_dossiers.json` 已扩面至 **47 只**核心标的，完整覆盖新版 45 只大盘高波主池及实盘持仓/关注池） |
 | **2.4.1** | 期权链与选优 | 宽屏 T 型期权链与单池配额治理 | 24 到期日、中心 16 档行权价翻页、持仓角标、点 Bid/Ask/Mid 联入右侧票据与 `pagehide` 自动释放 | **已上线**（`ib/ibapi_options_pool.py` + `desk-options.js`） |
 | **2.4.2** | 期权链与选优 | `Range Pricer v2` 高低点选权与条件括号预览 | 支持 `0DTE`–`≤21D` 与指定行权价直算、Top 5 候选、双障碍概率及双向正股触发括号联单受保护预览 | **已上线**（`ADR-0008`，`option_range_pricer.py` + `engine_options_range.py` + `desk-range-pricer.js`） |
 
 ### L5 · 独立操作手册指针
 - 7 大页签切换、画线缩放、今日 `±1σ` 带入高低选权、期权链点价与右侧票据联动步骤见：[合天操作手册 · 5.3 个股深度详情（#stock/代码）](合天操作手册.md#53-个股深度详情stock代码机会研判核心页)。
+
+---
+
+## 5. 模块 3 · 交易（统一票据 / 条件与算法单 / 预览锁与活动委托改撤）
+
+> **行业标杆依据**：对标 **Bloomberg EMSX / FlexTrade EMS**（单源交易总线与确定性盘前风控门禁 Pre-Trade Risk Gate）、**IBKR TWS BookTrader & Native Algos**（服务器端 `OrderCondition`、`PMA` 价格管理与 `Adaptive` 自适应算法），承接 [ADR-0002](adr/0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0007](adr/0007-ai-engine-order-action-preview.md) · [ADR-0008](adr/0008-range-pricer-v2-and-underlying-triggered-bracket.md) · [ADR-0009](adr/0009-local-stt-and-fixed-intent-voice-order.md) · [ADR-0015](adr/0015-single-symbol-flatten-bind-cancel-and-ticket-v7.md)–[ADR-0017](adr/0017-order-amend-qty-sync-and-local-voice-daemons.md) · [ADR-0022](adr/0022-unified-order-preview-and-local-ai-toolset.md)。
+
+### L1 · 业务目标（定稿）
+> 在全站任意页面可独立直入的单一票据内，以 **「去草稿化单源预检 → 交易前/中/后三态 `whatIf` 保证金冲击可视 → 单次摘要锁人工拍板 1-RTT 直发」** 完成正股与单腿期权的精准报单、改价改量与撤单，杜绝乌龙指、非实时价盲下与越权自动成交。
+
+### L2 · 核心原则与 MECE 边界（定稿）
+- **四大 MECE 原则（物理唯一出口 × 无状态摘要锁 × 品种实时护栏 × 手工单双轨隔离）**：
+  1. **物理唯一出口与三重报单锁（Single Exit & Triple Lock）**：全仓 `placeOrder(`、`.transmit = True`、`reqGlobalCancel(` 物理唯一限制在 `trading/submit.py`，必须同时满足环境变量 `IBKR_ENGINE_TRADING_ENABLED` 开启、人工一次性确认令牌/摘要锁（`confirm_token` + `preview_id` + 同源 CSRF）与网关未勾 `Read-Only API`。
+  2. **去草稿化单源预检与防 TOCTOU 摘要锁（Stateless Preview & Digest Lock）**：表单、主图挂单线拖拽、本机固定语音与 AI 副驾统一收敛至 `order_ticket_unifier.py` 同一校验核；签发 180s TTL SHA-256 摘要锁（新单 `prv_*`、改撤 `apv_*`）与 `client_nonce` 幂等防重，开关关闭或网关只读直接阻断，绝不落库幽灵草稿。
+  3. **品种分级护栏与实时价刚性拦截（Asset Guardrails & Realtime Gate）**：正股开放 11 类订单，单腿期权仅开放 5 类受保护限价类型（物理禁用期权 `MKT/MOC/STP/TRAIL` 与 `outside_rth=True`）；实盘遇冻结（`md_type=2`）/延时（`3/4`）行情或现价偏离超 `trading.price_deviation_pct`（默认 `1.0%`）硬性拒单。
+  4. **引擎单与 TWS 手工单双轨权限隔离（Engine vs `clientId=0` Boundary）**：主连接固定非零 `client_id=71`；AI 通道（`prepare_order_action_preview`）物理仅限引擎自建单，人工面板通道允许经一次性绑定令牌 + `OrderModal` 二次核对对 `clientId=0` 手工单执行单笔受控绑定撤单、改价与原地改量。
+- **MECE 职责边界**：
+  - 下单参数归一化、预设带入、条件/算法编译、`whatIf` 预检、摘要锁提交及活动委托改撤/全撤 → 归 **模块 3 交易**；
+  - 盘前个股走势研判与 `Range Pricer` 候选测算（点击预览前）→ 归 **模块 2 机会**；
+  - 活动/历史委托状态监控、保证金安全垫告警与 4 源变更时间线审计 → 归 **模块 4 跟踪**；
+  - 既有持仓可平量扣减、保护覆盖率诊断与期权两步安全展期编排 → 归 **模块 5 调仓**（实盘发单仍经模块 3 唯一出口）。
+
+### L3 · 核心能力（MECE 4 项）
+- **`3.1` 全站单实例交易票据与多入口意图归一化能力**：维持全页唯一可编辑交易票据，把表单、主图拖拽、固定语音与 AI 副驾意图收敛至同一校验核。
+- **`3.2` 全系条件单、括号联单与 IBKR 原生算法编译能力**：支持正股/期权分级订单类型、5 类有效期、IB 云端 5 类条件单、括号联单与 `PMA`/`Adaptive` 原生算法。
+- **`3.3` 三态 `whatIf` 保证金预检、摘要锁与三重门禁提交能力**：提供 180s 摘要锁、交易前/中/后三态保证金冲击对比、实时价/偏离拦截与唯一出口 1-RTT 直发。
+- **`3.4` 活动委托受控改价/原地改量、手工单单笔绑定与全账户全撤能力**：按后端权威 `allowed_actions` 执行安全改撤与 0ms 状态同步，隔离 AI 与人工面板对 `clientId=0` 手工单的权限边界。
+
+### L4 · WBS 功能拆解（`3.1.1`–`3.4.2`，经代码交叉核验）
+
+| WBS 编号 | 所属能力 | 功能点 | 功能描述（仅定义做什么，不含操作步骤） | 现状与开发缺口（经代码交叉核验） |
+|---|---|---|---|---|
+| **3.1.1** | 票据与归一化 | 单实例滑出/内嵌票据与资产预设 | 全页唯一可编辑票据实例，支持正股/期权切换、按股数或目标金额换算、买卖双向「最多」整单 `whatIf` 测算、期权 Penny Pilot 步进与 `STK`/`OPT` 安全预设 | **已上线**（`order-hub.js` + `order-ticket.js` + `order-ticket-v7.js` + `order-ticket-form.js` + `order-ticket-opt.js` + `order_presets.py` + `trading/flatten_max.py`） |
+| **3.1.2** | 票据与归一化 | 多模态与主图拖拽单源预检归一化 | 将表单、主图挂单线拖拽改价（不绕过确认）、本地固定句式语音与 AI 副驾预览统一收敛至单源预检与载荷归一化内核 | **已上线**（`ADR-0009` + `ADR-0022`，`order_ticket_unifier.py` + `desk-chart-trading.js` + `voice_local_intent.py` + `voice_slot_probing.py`） |
+| **3.2.1** | 条件与算法 | 正股 11 类 / 期权 5 类订单、多有效期与括号联单 | 正股支持 `LMT/MKT/STP/STP LMT/LIT/MIT/TRAIL/TRAIL LIMIT/MOC/LOC/OCA`，单腿期权仅开放 5 类带保护类型；支持 `DAY/GTC/IOC/GTD/OPG` 及正股多空括号联单 | **已上线**（`order_ticket.py` + `order_policy.py` + `trading/bracket.py`） |
+| **3.2.2** | 条件与算法 | IB 云端 5 类条件单与原生执行算法（`PMA` / `Adaptive`） | 支持价格、涨跌幅、成交量、时间、保证金缓冲 5 类服务器端 `OrderCondition`（`AND/OR` 及正股触价期权括号）与 IBKR `PMA`/`Adaptive`（耐心/正常/紧急）算法校验 | **已上线**（`ADR-0008` + `ADR-0016`，`trading/conditions.py` + `order_algo.py`） |
+| **3.2.3** | 条件与算法 | YAML 策略规则触发待确认草稿 | 读取经 `owner_confirmed_at` 签字确认的 `order_rules.yaml` 生成带 TTL 待确认草稿卡，零自动发单，统一经 `OrderModal` 人工核对 | **已上线底座 · 待填参激活（`#18`）**：`signal/order_rules.py` + `draft_card.py` 已就绪；`config/order_rules.yaml` 已预置 `ANT`/`CRWV`/`SNDK` 真实 `con_id` 禁用模板（`enabled: false`），待操盘人按需填触发价激活 |
+| **3.3.1** | 预检与提交 | 服务端 SHA-256 摘要锁与三态 `whatIf` 试算 | 签发 180s 一次性 `preview_id`（AI 发起附加 1s 冷静倒计时与来源高亮），展示交易前/变更/交易后保证金与佣金两位小数精度对比 | **已上线 · 待 `8788` 开盘复测**：`order_preview.py` + `ib/ibapi_whatif_contracts.py` + `order-modal.js` + `order-modal-views.js` 单测全绿，待 `4002` Paper Gateway 开盘复测 `whatIf` 两位小数实盘展示 |
+| **3.3.2** | 预检与提交 | 唯一报单口三重安全锁、实时价与纸盘防呆 | 在 `trading/submit.py` 执行三重锁、实盘冻结/延时行情硬阻断、`1.0%` 价格偏离拦截、纸盘账号实名核验及拒单中文映射（保留英文原文） | **已上线**（`ADR-0002`，`trading/submit.py` + `trading/order_checks.py` + `trading/order_ack.py` + `trading/ib_error_zh.py`） |
+| **3.4.1** | 委托改撤 | 引擎活动委托改价、原地改量与 0ms 状态同步 | 服从后端权威 `allowed_actions`，支持限价/触发价双改与原地改量、`risk_digest` 二阶段风险校验、穿盘口 Diff 提示及回执 0ms 状态同步 | **已上线 · 待 `8788` 开盘复测**：`ADR-0007` + `ADR-0017`（`order_action_preview.py` + `desk-inspector.js`）；待 `8788` 模拟盘接 `4002` 开盘复测 `#orders` 改价/撤单及操作列防遮挡 |
+| **3.4.2** | 委托改撤 | TWS 手工单面板单笔受控绑定改撤与全账户全撤 | 人工面板通过一次性令牌对 `clientId=0` 手工单执行单笔绑定撤单/改价/改量（AI 接口物理拒绝），并提供 120s 令牌保护的 `reqGlobalCancel` 全账户全撤 | **已上线**（`ADR-0015`–`ADR-0017`，`trading/manual_amend.py` + `trading/flatten_max.py` + `web/routes_orders.py`） |
+
+### L5 · 独立操作手册指针
+- 三重报单安全锁、双环境隔离启动命令、4 道安全门流与统一交易票据/订单改撤步骤见：[合天操作手册 · 二、安全红线与双环境隔离 SOP](合天操作手册.md#二安全红线与双环境隔离-sop) 与 [5.4 统一交易总线与全生命周期订单工作台](合天操作手册.md#54-统一交易总线shiftt与全生命周期订单工作台orders)。
+
+---
+
+## 6. 模块 4 · 跟踪（持仓风控 / 保证金安全垫 / 实时新闻预警 / 委托全生命周期追溯）
+
+> **行业标杆依据**：对标 **IBKR Risk Navigator**（实时净清算、超额流动性安全垫 Cushion 与组合 Greeks 敞口）、**Bloomberg Launchpad / StreetAccount**（分级突发新闻流、事件指纹冷却与情绪归因）及机构 **OMS Order Audit Trail**（多源不可篡改委托轨迹），承接 [ADR-0010](adr/0010-us-equity-23x5-and-api-contract-watchdog.md) · [ADR-0020](adr/0020-realtime-news-ladder-and-unified-neural-tts.md) · [ADR-0021](adr/0021-news-fulltext-chunked-tts-and-gemini-sentiment-attribution.md)。
+
+### L1 · 业务目标（定稿）
+> 作为贯穿盘前、盘中、盘后的**全天候横切风控雷达**，把 **「账户保证金安全垫与持仓 Greeks 敞口 → 活动/归档委托每一笔状态跃迁 → 持仓/关注突发新闻冲击」** 实时推到眼前并分级降噪预警，杜绝保证金静默逼近强平、外部终端改单失察与突发利空漏看。
+
+### L2 · 核心原则与 MECE 边界（定稿）
+- **四大 MECE 原则（只读观测 × 流主推定时兜底 × 分级降噪自愈 × 四源不可篡改轨迹）**：
+  1. **纯只读观测与零自动平仓（Read-Only Risk Radar）**：所有持仓重估、保证金缓冲、新闻监控与委托对账均为纯只读状态采集与告警投递，绝不因跌破阈值或突发利空自动触发减仓、撤单或强平。
+  2. **实时流主推与定时水位对账兜底（Stream First + Periodic Reconcile）**：账户净值/持仓/PnL 与期权模型帧 Greeks（`tick 13/83` 优先防覆盖）流式常驻，辅以 60s `reqAllOpenOrders + reqExecutions` 水位对账与 `reqCompletedOrders` 归档合流，确保外部 TWS/移动端手工操作零漏账。
+  3. **分级降噪与自愈消警（Tiered Denoising & Auto-Retirement）**：保证金安全垫按黄 `5%` / 橙 `2.5%` / 红 `1.25%` 分级，IB `2148` 保证金缓冲提醒脱敏去重且不误标 `api_health` 降级；实时新闻按 `S/A/B` 与 15 分钟事件指纹冷却防刷屏；瞬态农场恢复后自动退役僵尸告警。
+  4. **四源不可篡改委托轨迹（4-Source Immutable Order Trace）**：合流 `order_change_log`、`draft_transitions`、`submit_log` 与 `observed_executions`，精确区分本机提交与外部终端改撤。
+- **MECE 职责边界**：
+  - 实时持仓/Greeks 看板、保证金安全垫预警、订单三页签状态监控与 4 源追溯、实时新闻监控播报与消息中心 → 归 **模块 4 跟踪**；
+  - 发起新单、改价改量或撤单提交 → 归 **模块 3 交易**；
+  - 持仓保护缺口补挂、可平量扣减平仓、展期与批次回配 → 归 **模块 5 调仓**；
+  - 跨日已实现盈亏分账、TWR 净值曲线与财务总账 → 归 **模块 6 报告**。
+
+### L3 · 核心能力（MECE 4 项）
+- **`4.1` 组合净值、持仓全时段估值与期权 Greeks 敞口监控能力**：实时呈现账户净清算、权重分布、持仓跨页共享行情/技术列及模型帧 Greeks 敞口。
+- **`4.2` 保证金安全垫分级预警、临期提醒与统一消息中心投递能力**：按三色阈值监控保证金与期权临期，统一汇聚成交与告警消息并按需外推。
+- **`4.3` 委托全生命周期状态看板（活动/归档/成交）与 4 源变更追溯能力**：覆盖活动委托多态筛选、历史归档分块查询及每笔委托完整变更时间线。
+- **`4.4` 付费/免费自动降级实时新闻雷达、多空归因与神经女声播报能力**：常驻单写入者采集降噪，提供双语对照、Gemini 情绪归因与全文分块自然女声朗读。
+
+### L4 · WBS 功能拆解（`4.1.1`–`4.4.2`，经代码交叉核验）
+
+| WBS 编号 | 所属能力 | 功能点 | 功能描述（仅定义做什么，不含操作步骤） | 现状与开发缺口（经代码交叉核验） |
+|---|---|---|---|---|
+| **4.1.1** | 持仓与净值 | 投资组合概览、权重分布条与持仓 `DeskTable` 看板 | 实时展示 USD 净清算、今日/未实现/当日已实现盈亏、剩余流动性与权重色条；持仓表支持 25 基础列（融合跨页共享行情/技术列）、4 套预设（标准/技术分析/风控/Greeks）、按标的聚合、总额取整与默认隐藏未解禁赠股（`IBKR`） | **已上线**（`ib/ibapi_portfolio.py` + `quote_display.py` + `account_cards.py` + `desk-workbench.js` + `desk-books.js`） |
+| **4.1.2** | 持仓与净值 | 持仓期权模型帧 Greeks（`tick 13/83`）同源跟踪 | 在 `greeks_max_subs`（默认 12 路）预算内以模型帧（`13/83`）优先维护持仓 `Delta/Gamma/Theta/Vega/IV`，防止非模型帧或 `None` 覆盖 | **已上线**（闭环 `#21`，`ib/ibapi_session.py` + `ib/ibapi_portfolio.py`） |
+| **4.1.3** | 持仓与净值 | 主图本地价格预警线与成交/挂单浮层 | 在个股主图叠加去重历史成交标记、活动挂单胶囊/远端边缘浮标及本地自定义价格触达预警提示 | **已上线**（`desk-chart-trading.js`） |
+| **4.2.1** | 安全垫与消息 | 保证金安全垫三色预警、临期提醒与 `2148` 治理 | 按 `超额流动性 ÷ 净清算价值` 执行黄 `5%` / 橙 `2.5%` / 红 `1.25%` 三级告警与 `option_expiry_alert_days`（3 天）临期提醒，纳管脱敏 IB `2148` 并与 `margin:*` 去重 | **已上线**（`ib/ibapi_errors_alarms.py` + `alarm_notices.py`） |
+| **4.2.2** | 安全垫与消息 | 顶栏下方分级消息中心与可选 Webhook 冲刷 | 统一汇聚成交通知（按 `execId` 家族去重）与三级语义色条告警（分类筛选 + 标的直达）；保留可选 GrokBot HTTPS Webhook 重试冲刷（`#69` 拍板暂不接 Telegram） | **已上线**（PR `#24`，`fill_notices.py` + `alarm_notices.py` + `fill-notices.js` + `grokbot.py` + `notify.py`） |
+| **4.3.1** | 委托追踪 | 全生命周期订单三页签看板与 7 态 OR 筛选 | 承载活动委托（17 列 `ORD_SCHEMA` + 3 套预设 + 7 态多选胶囊）、历史归档（合并 `reqCompletedOrders` 分块预取与 CSV 导出）及当日成交明细 | **已上线**（`ib/ibapi_orders_execs.py` + `order_archive_query.py` + `desk-books.js` + `desk-books-orders.js`） |
+| **4.3.2** | 委托追踪 | 委托 4 源变更追溯时间线抽屉 | 聚合 `order_change_log`、`draft_transitions`、`submit_log` 与 `observed_executions`，还原改价计数、状态跃迁与外部 TWS/App 干预 | **已上线**（`order_history_store.py` + `store_executions.py` + `desk-books-orders.js`） |
+| **4.4.1** | 实时新闻 | 付费/免费降级新闻监控与 `S/A/B` 15m 指纹降噪 | 常驻单写入者按 `IBKR 原生新闻流 / Finnhub → 公开 RSS / SEC 8-K` 自动降级拉取，独立持久化 `news_alerts_state.json` 零争抢 SQLite 锁，支持静默建水位、15 分钟事件指纹折叠、`A→S` 升级与双语对照 | **已上线**（`ADR-0020`，`ib/ibapi_news.py` + `news/monitor.py` + `news/fetch.py` + `news/translate.py` + `news.js`） |
+| **4.4.2** | 实时新闻 | Gemini 多空情绪归因、盯盘弹窗与全文分块神经播报 | 按需提取完整正文并输出利好/利空/中性归因，支持重要突发新闻盯盘弹窗及跨标签原子认领的全文分块自然女声朗读（Gemini `Aoede` / `edge-tts` 晓晓回退） | **已上线**（`ADR-0020` + `ADR-0021`，`news/analyze.py` + `news/article.py` + `ai_tts.py` + `news-alerts.js` + `ai-tts.js`） |
+
+### L5 · 独立操作手册指针
+- 持仓列开关、消息中心、订单三页签追溯、实时新闻播报与保证金告警面板操作见：[合天操作手册 · 5.1 持仓](合天操作手册.md#51-持仓positions默认首页跟踪--调仓主阵地)、[5.4 订单工作台](合天操作手册.md#54-统一交易总线shiftt与全生命周期订单工作台orders) 与 [5.6 新闻与系统运维](合天操作手册.md#56-新闻news与系统运维risk--status--pacing)。
+
+---
+
+## 7. 模块 5 · 调仓（持仓保护 / 一键平仓 / OCA / 两步期权展期 / 批次回配）
+
+> **行业标杆依据**：对标 **IBKR TWS Close Position & Option Rollover**（在途挂单扣减、OCA 一成一撤保护组、展期裸仓防控）与机构 **PMS Tax-Lot / Specific-Lot Accounting**（全局跨日 FIFO 默认核算 + 特定开仓批次原子指定 Specific Identification），承接 [ADR-0008](adr/0008-range-pricer-v2-and-underlying-triggered-bracket.md) · [ADR-0015](adr/0015-single-symbol-flatten-bind-cancel-and-ticket-v7.md) · [ADR-0024](adr/0024-reports-history-bookkeeping-3to2-consolidation.md)。
+
+### L1 · 业务目标（定稿）
+> 围绕既有持仓的风险收敛与仓位新陈代谢，实现 **「保护缺口与超额残腿一眼看清 → 平仓自动扣在途防反手裸卖 → 期权两步成交门控防双倍敞口 → 盘后开平仓批次可按真实意图原子回配」**。
+
+### L2 · 核心原则与 MECE 边界（定稿）
+- **四大 MECE 原则（防超额裸卖 × 协同先撤后平 × 展期两步串行锁 × 批次守恒可逆）**：
+  1. **防超额反手裸卖硬约束（Zero Over-Closing & Over-Coverage Alert）**：计算可平与可保护数量时必须扣减同合约反向活动单占用（同一非空 `OCA` 组仅计 `max(remaining)` 一次）；部分平仓导致存量保护单大于剩余持仓（`over_covered_qty > 0`）时显式标红告警。
+  2. **单标的独立平仓先撤后平可预期（Deterministic Flatten & Bind-Cancel）**：单标的一键独立平仓支持在同一受控流程中清理同标的冲突活动单（含经人工确认绑定代撤 `clientId=0` 手工单，`ADR-0015`），防止冲突挂单与平仓单撞车。
+  3. **期权展期物理两步串行锁（Two-Step Sequential Roll Lock）**：单腿期权展期严禁并发双发；强制第 1 步先平旧腿，仅当旧腿真实累计成交回报 `> 0` 后按实际成交张数解锁第 2 步开新腿，物理杜绝双倍裸仓。
+  4. **批次改配全局守恒与可逆恢复（Conservation-Guaranteed Lot Re-Pairing）**：跨日开平仓默认按整户全局 FIFO 自动配对；人工手动改配必须在单事务内通过数量守恒、开仓不晚于平仓与防超配全局校验，且支持无损一键恢复 FIFO。
+- **MECE 职责边界**：
+  - 既有持仓保护覆盖率诊断、可平量核算、单标的平仓/OCA 保护编排、期权两步展期门控及历史开平仓批次 FIFO/手动回配 → 归 **模块 5 调仓**；
+  - 新开仓参数组装、底层 `OrderModal` 摘要锁与 `trading/submit.py` 唯一报单提交 → 归 **模块 3 交易**（模块 5 一切实盘调仓均经模块 3 提交）；
+  - 批次改配重算后的多归属盈亏分账与总账呈现 → 归 **模块 6 报告**。
+
+### L3 · 核心能力（MECE 4 项）
+- **`5.1` 持仓保护覆盖率实时诊断与超额挂单排雷能力**：实时计算每笔持仓的止盈/止损覆盖状态与超额挂单风险。
+- **`5.2` 在途扣减一键平仓与同标的冲突挂单协同清理能力**：精确核算可平数量，支持按比例平仓与同标的冲突在途单协同清理。
+- **`5.3` 持仓单/双腿 `OCA` 止盈止损与正股触发期权保护能力**：对既有持仓灵活补挂单腿或双腿二选一保护，支持多头期权正股触价条件平仓。
+- **`5.4` 单腿期权两步安全展期与跨日开平仓批次原子回配能力**：提供成交门控期权展期及盘后全历史 FIFO/手动特定批次原子改配。
+
+### L4 · WBS 功能拆解（`5.1.1`–`5.4.2`，经代码交叉核验）
+
+| WBS 编号 | 所属能力 | 功能点 | 功能描述（仅定义做什么，不含操作步骤） | 现状与开发缺口（经代码交叉核验） |
+|---|---|---|---|---|
+| **5.1.1** | 保护诊断 | 持仓 7 态保护覆盖率计算与超额排雷 | 按合约匹配反向活动平仓单，精准识别 `全保护 / 仅止损 / 仅止盈 / 部分保护 / 未保护 / 超额挂单 / 未知` 7 态，同 `OCA` 组防双计，超额挂单标红直引 `#orders` 排雷 | **已上线**（`position_protection.py` + `engine_snapshot.py` + `desk-books.js`） |
+| **5.2.1** | 一键平仓 | 在途扣减可平量与单标的独立平仓协同代撤 | 自动扣减同合约反向活动单计算真实可平数量（`25% / 50% / 全平`），支持单标的独立平仓协同清理同标的冲突挂单（含人工确认绑定代撤 `clientId=0` 手工单） | **已上线**（`ADR-0015`，`engine_ticket_queries.py` + `trading/flatten_max.py` + `order-ticket.js`） |
+| **5.3.1** | `OCA` 保护 | 持仓单/双腿 `OCA` 与多头期权正股触价保护 | 支持对既有持仓补挂单腿（仅止盈/仅止损）或双腿 `OCA` 保护组；多头期权持仓支持开启「正股触发」条件止盈/条件止损 `LMT` 规避期权盘口虚线误触 | **已上线**（`ADR-0008`，`order_ticket.py` + `trading/conditions.py` + `order-ticket-opt.js`） |
+| **5.4.1** | 展期与回配 | 单腿期权两步成交门控安全展期 | 第 1 步先平旧期权合约，实时跟踪旧腿真实累计成交张数，仅在成交 `> 0` 后按已成张数解锁第 2 步新合约开仓预览，物理防双倍裸仓 | **已上线**（`order-ticket-opt.js` + `engine_order_ticket.py`） |
+| **5.4.2** | 展期与回配 | 全历史跨日 FIFO 自动配对与原子手动批次回配 | 按 `(account_key, contract_key)` 执行全局跨日 FIFO 配对（反手单按 `close_qty / open_qty` 等比拆腿分佣），支持人工指定特定开仓批次（原子防超配校验）或一键恢复默认 FIFO | **已上线**（`lot_pairing.py` + `store_ledger_reports.py` + `web/routes_ledger.py`） |
+
+### L5 · 独立操作手册指针
+- 持仓保护徽章联动、行内快捷平仓/OCA/展期与成交明细手动批次回配操作见：[合天操作手册 · 5.1 持仓](合天操作手册.md#51-持仓positions默认首页跟踪--调仓主阵地)、[5.4 统一交易总线](合天操作手册.md#54-统一交易总线shiftt与全生命周期订单工作台orders) 与 [5.5 账本归因、FIFO/手工配对与报告](合天操作手册.md#55-账本归因fifo手工配对与报告returns--bookkeeping--reports)。
+
+---
+
+## 8. 模块 6 · 报告（多归属分账 / 5 页签收益账本 / 独立总账明细账 / 收盘日报）
+
+> **行业标杆依据**：对标 **GIPS（全球投资业绩标准）时间加权收益率（TWR）**、**IBKR PortfolioAnalyst & Activity Flex v3** 官方清算对账体系与标准财务分类总账/明细账（General Ledger & Sub-Ledger），承接 [ADR-0019](adr/0019-desk-ui-kit-trades-time-analytics-and-bookkeeping.md) · [ADR-0024](adr/0024-reports-history-bookkeeping-3to2-consolidation.md)。
+
+### L1 · 业务目标（定稿）
+> 以券商清算数据为唯一真值底账，实现 **「整户总账分毫不差、多人合作分账恒等透明、标的/美东时段/波段策略盈亏归因清晰、场外分润费用统一入账」** 的投后复盘与合伙对账闭环。
+
+### L2 · 核心原则与 MECE 边界（定稿）
+- **四大 MECE 原则（整户恒等分账 × 美东 USD 单一口径 × 实时 Flex 双轨追平 × 三并二高密度收敛）**：
+  1. **整户 FIFO 先行与分账总账恒等铁律（Whole-Account Conservation Invariant）**：永远先在整户层按 `(account_key, contract_key)` 完成全局跨日 FIFO 配对，再按归属汇总；切换或批量改归属（含已停用历史成员零毁坏保留）绝不改变整户真实已实现总账（`sum(owners) ≡ 100% 账户合计`）。
+  2. **美东交易日与 USD 折算单一口径（Unified ET Trade-Date & USD Base）**：交易日优先取 Flex 官方 `tradeDate`，实时成交按美东时区推算（周末及美东 `20:00` 后夜盘顺延至下一美股工作日）；非 USD 成交按 Flex `fxRateToBase` 统一折算 USD，全精度核算仅在展示层舍入。
+  3. **盘中实时采集与盘后 Flex 官方追平双轨合流（Realtime + Flex Reconciliation）**：盘中由 `ibapi` 实时记账，每日美东 `21:30` 自动（或手动）拉取 IBKR Activity Flex v3 追平历史净值、出入金、离线成交、做空借券费、股息分红与融资利息，同源驱动收益报告与财务总账。
+  4. **报告/历史/记账「三并二」高密度收敛（3-to-2 IA & `DeskTable` Unification）**：原 `#trades` 并入 `#returns?tab=fills` 成交明细页签（保留旧路由自动重定向兼容），收敛为 `#returns` 5 页签与 `#bookkeeping` 总账/明细账双工作台，全量接入 `DeskTable` 且顶部统计筛选严控 `≤ 2` 紧凑行。
+- **MECE 职责边界**：
+  - 5 页签收益归因、TWR 净值曲线与盈亏日历、美东最佳交易时段、命名操作报告、多归属分账、财务总账/明细账、Flex 追平与收盘日报 → 归 **模块 6 报告**；
+  - 盘中实时浮动持仓盯盘与保证金预警 → 归 **模块 4 跟踪**；
+  - 开平仓批次配对关系的底层规则修改动作 → 归 **模块 5 调仓**（改配后实时驱动模块 6 重算）。
+
+### L3 · 核心能力（MECE 4 项）
+- **`6.1` 整户恒等多归属分账引擎与 `ADR-0024` 五页签收益归因能力**：保障多成员分账总账恒等，并在单一 5 页签工作台内完成多维收益钻取。
+- **`6.2` TWR 净值绩效、美东最佳交易时段与自定义命名操作报告能力**：剔除出入金干扰衡量真实投资回报，定位高胜率时段并支持跨日波段独立复盘。
+- **`6.3` 同源标准财务总账 / 明细账与合作分润结算台账能力**：在统一财务账本中合并股票盈亏、券商息费与场外收支/分润结算，零偏差对齐收益报表。
+- **`6.4` Activity Flex 官方清算追平、防注入导出与本地收盘日报能力**：定时追平券商官方底账，提供本地 Markdown 复盘日报与全站防公式注入 CSV 导出。
+
+### L4 · WBS 功能拆解（`6.1.1`–`6.4.2`，经代码交叉核验）
+
+| WBS 编号 | 所属能力 | 功能点 | 功能描述（仅定义做什么，不含操作步骤） | 现状与开发缺口（经代码交叉核验） |
+|---|---|---|---|---|
+| **6.1.1** | 分账与归因 | 整户 FIFO 多归属恒等分账与成员零毁坏治理 | 支持 `我 / 合作 / p_*` 多归属成员管理（停用成员保留历史账目，`IBKR` 赠股默认归「我」）、借券费按空头持仓归属、融资利息归「我」单列及批量改归属，严格保证 `sum(owners) ≡ 100% 账户合计` | **已上线**（`ADR-0024` v11，`trader_reports.py` + `store_owner_ledger.py` + `web/routes_traders.py` + `owner-settings.js`） |
+| **6.1.2** | 分账与归因 | `#returns` 五页签收益工作台与 `DeskTable` 大一统 | 统一承载 `已实现 / 未实现 / 个股 / 成交明细 / 时段` 5 大页签（吸收原 `#trades` 挂单级可折叠成交历史并保留旧路由自动重定向），全量复用 `DeskUI` 两行顶栏与 `DeskTable` 统一表格 | **已上线**（`ADR-0019` + `ADR-0024`，`pnl_reports.py` + `ledger.py` + `ledger.js` + `ledger-detail.js` + `ledger-schemas.js` + `trades-history.js`） |
+| **6.2.1** | 绩效与时段 | TWR 净值收益曲线、回撤/夏普与每日盈亏日历 | 基于本地每日净值与出入金计算时间加权收益率（TWR）、最大回撤与夏普比率，提供 SVG 净值曲线、每日盈亏日历与「日期 → 订单 → 成交」三层钻取 | **已上线**（`analytics.py` + `pnl_reports.py` + `ledger.js`） |
+| **6.2.2** | 绩效与时段 | 美东时段盈亏归因与跨日命名策略「操作报告」 | 按美东交易钟点/盘段统计最佳与高亏时段分布；支持将跨日多笔关联成交归入自定义命名操作报告独立复盘波段（删除整份报告受二次确认保护） | **已上线**（`ADR-0019`，`trade_time_analytics.py` + `ledger-time.js` + `store_ledger_reports.py`） |
+| **6.3.1** | 财务记账 | 统一财务总账与明细账（`#bookkeeping`） | 总账默认纯只读折叠汇总股票已实现/未实现盈亏、资金与借券成本、股息分红、费用/收入与已分配分润（与 `#returns` 同源零偏差）；明细账支持 `+ 记一笔`、分润登记与批量改归属 | **已上线**（`ADR-0024` v11，`bookkeeping.py` + `web/routes_bookkeeping.py` + `bookkeeping.js`） |
+| **6.4.1** | 清算与导出 | Activity Flex v3 自动/手动追平与凭证入库 | 每日美东 `21:30` 自动（或人工触发）执行 `SendRequest → GetStatement` 拉取官方清算报表，幂等合并净值、出入金、离线成交、借券费、股息与利息凭证 | **已上线**（`flex.py` + `engine_flex.py` + `store_flex_vouchers.py`） |
+| **6.4.2** | 清算与导出 | 本地收盘 Markdown 日报与防公式注入 CSV 导出 | 美东 `16:00` 后在本地生成当日复盘 Markdown 日报（`#reports` 只读查阅，不自动外发）；全站报告、归档与记账 CSV 导出经 `safe_csv_cell` 拦截 `=+-@` 公式注入 | **已上线**（`runtime.py` + `atomic_json.py` + `web/http_helpers.py`） |
+
+### L5 · 独立操作手册指针
+- 5 页签切换、多归属视角、Flex 同步、操作报告归集与独立记账步骤见：[合天操作手册 · 5.5 账本归因、FIFO/手工配对与报告](合天操作手册.md#55-账本归因fifo手工配对与报告returns--bookkeeping--reports)。
+
+---
+
+## 9. 支撑域 7 · 基础配置（双环境隔离 / 密钥与鉴权 / 阈值策略与热覆写词库）
+
+> **行业标杆依据**：对标 **12-Factor App Config & Secrets Separation**（配置与机密物理分离、环境变量最高优先）、**Fail-Closed 安全默认设计** 与 **OWASP 同源 CSRF / HMAC 防重放零信任门禁**。
+
+### L1 · 业务目标（定稿）
+> 用确定性配置门禁锁死 **「机密绝不入库、少配错配一律安全回落模拟盘与零报单、实盘 `8787` 与模拟盘 `8788` 物理零串盘、提示词与拒单翻译免重启热生效」**。
+
+### L2 · 核心原则与 MECE 边界（定稿）
+- **四大 MECE 原则（Fail-Closed 默认安全 × 双环境硬隔离 × 零明文多层鉴权 × 按目录原子热覆写）**：
+  1. **Fail-Closed 默认模拟与报单开关硬解耦（Fail-Closed Paper & Env-Only Switch）**：仅当 `engine.yaml` 与环境变量同时显式声明 `live` 时才连实盘 `4001`，缺一即回落 `paper`（`4002`）；加载器强制忽略 YAML `trading.enabled`（唯一软件开关仅认环境变量 `IBKR_ENGINE_TRADING_ENABLED`），且拒绝 `client_id / master_client_id = 0`。
+  2. **双环境数据目录与外联物理硬隔离（Dual-Environment Isolation）**：`8787` 实盘（`restart/engine/data/` + `4001` + `clientId=71`）与 `8788` 模拟盘（`~/.ibkr-engine-paper` + `4002` + `clientId=72` + `IBKR_ENGINE_LOAD_DOTENV=0` + 禁用 Flex/GrokBot）状态库与外部推送彻底隔离。
+  3. **零明文机密与多层鉴权守卫（Zero-Repo Secrets & Layered Auth）**：全部 Token / API Key 仅读环境变量或 macOS Keychain（`ibkr-engine.*`），全链路自动脱敏真实账户号（如 `U2***08`）；面板支持 `Tailscale` 身份头鉴权（禁开 Funnel）或本机 `token`，写路由强制同源 + `strict_csrf=True`，外部 `/assistant/v1/*` 强制 Bearer + HMAC 300s 防重放与 `60/min` 限流。
+  4. **运行时配置按 `data_dir` 原子热覆写（Atomic Runtime Overrides）**：选股阈值（`screening_config.json`）、列配置与提示词/拒单翻译（`prompts_override.json`）均存于各自 `data_dir`，基于原子替换与 `mtime_ns` 缓存实现零重启热生效，升级不丢失且不污染 Git。
+- **MECE 职责边界**：
+  - 静态/动态配置校验、双环境隔离、密钥与脱敏、Web/Assistant 鉴权与 CSRF、术语/提示词/拒单翻译热存储、5 套护眼色板与 `#help` 规程承载 → 归 **支撑域 7 基础配置**；
+  - 运行期网关连接守护、WS/SSE 推送、限流调度、SQLite WAL 存储引擎与自动升级守护 → 归 **支撑域 8 数据与系统支撑**。
+
+### L3 · 核心能力（MECE 3 项）
+- **`7.1` 双环境 Fail-Closed 配置加载与密钥安全隔离能力**：强制实盘/模拟盘开关一致性与非零 `clientId` 校验，统一通过环境变量与 Keychain 加载机密并脱敏账号。
+- **`7.2` Tailscale / CSRF / HMAC 分层访问控制与写接口防伪能力**：保护本机/内网面板写接口与外部助手 API，防范跨站伪造、重放攻击与公网误暴露。
+- **`7.3` 术语真源、提示词/拒单翻译热覆写与多主题视觉个性化能力**：维护全局统一名词库、运行时零重启提示词/拒单翻译覆写与单一令牌多色板主题体系。
+
+### L4 · WBS 功能拆解（`7.1.1`–`7.3.2`，经代码交叉核验）
+
+| WBS 编号 | 所属能力 | 功能点 | 功能描述（仅定义做什么，不含操作步骤） | 现状与开发缺口（经代码交叉核验） |
+|---|---|---|---|---|
+| **7.1.1** | 配置与隔离 | Fail-Closed 双环境配置校验与非零 `clientId` 守门 | 合并 `engine.yaml` 与环境变量，强制校验双 `live` 一致性、`client_id/master_client_id != 0`、忽略 YAML `trading.enabled` 并支持 `--data-dir` 物理隔离实盘 `8787` 与模拟盘 `8788` | **已上线**（`config.py` + `constants.py` + `ib/readonly.py`） |
+| **7.1.2** | 配置与隔离 | macOS Keychain / `.env` 机密加载与全链路账号脱敏 | 通过 `secrets.py` 统一加载 Gemini/Flex/Finnhub/Assistant/GrokBot 密钥（严禁入 Git），快照、告警（如 `2148`）与未译收件箱全程脱敏券商账户号 | **已上线**（`secrets.py` + `prompts_store.py` + `ib/ibapi_errors_alarms.py`） |
+| **7.2.1** | 鉴权与防伪 | Tailscale 身份门禁、Funnel 告警与全站 `strict_csrf` | 提供纯 ASGI 鉴权中间件、登录限速、Tailscale Funnel 风险探测告警，以及全站表单/JSON 写路由同源 + `X-CSRF-Token` 强校验（含 PR `#99` 收紧 5 条写路由 `strict_csrf=True`） | **已上线**（`web/app.py` + `web/auth.py` + `web/http_helpers.py` + `web/tailscale.py`） |
+| **7.2.2** | 鉴权与防伪 | 外部助手 `/assistant/v1/*` Bearer + HMAC 防重放网关 | 对外部受控命令接口强制校验 Bearer Token、HMAC-SHA256 签名、`300s` 防重放 Nonce 与 `60/min` 速率限制 | **已上线**（`web/routes_assistant.py` + `web/auth.py` + `store_notices_events.py`） |
+| **7.3.1** | 词库与热覆写 | 全局精简名词库、提示词热覆写与拒单翻译收件箱 | 提供 `glossary.py` 单一术语真源，支持在 `#status` 零重启热覆写全局提示词与最多 50 条自定义 IBKR 拒单中文规则（附带最多 30 条脱敏未译收件箱） | **已上线**（`glossary.py` + `prompts.py` + `prompts_store.py` + `web/routes_prompts.py` + `prompts-admin.js`） |
+| **7.3.2** | 词库与热覆写 | 单一设计令牌、5 套护眼主题色板与 `#help` 收敛 | 基于 `desk-tokens.css` 单一令牌真源提供 5 套色板（夜间深色 / 暖纸护眼 / 柔雾灰蓝 / 豆沙浅绿 / 纯净浅白）持久化切换，并将业务口径说明统一收敛至 `data-tip` 与 `#help` | **已上线**（`ADR-0019` + `ADR-0024`，`theme.js` + `desk-ui.js` + `desk-tokens.css`） |
+
+### L5 · 独立操作手册指针
+- 双环境隔离启动命令、配置文件路径与 Keychain 密钥规范见：[合天操作手册 · 2.2 双环境硬隔离规范](合天操作手册.md#22-双环境硬隔离规范8787-实盘只读-vs-8788-模拟试单) 与 [6.2 配置文件与密钥安全规范](合天操作手册.md#62-配置文件与密钥安全规范)。
+
+---
+
+## 10. 支撑域 8 · 数据与系统支撑（网关防死锁 / 只读 WS 总线 / 双层限流 / 自动升级与持久化）
+
+> **行业标杆依据**：对标券商网关高可用接入工程实践（**L7 应用层假死探针、双层令牌桶 Pacing、按视口引用计数租约、排空闸门热快进升级与冷启动崩溃自动回滚**），承接 [ADR-0001](adr/0001-local-engine-and-ib-gateway-runtime.md) · [ADR-0010](adr/0010-us-equity-23x5-and-api-contract-watchdog.md)–[ADR-0013](adr/0013-option-catalog-viewport-diff-stream-and-pacer-ledger.md) · [ADR-0018](adr/0018-auto-upgrade-drain-gate-and-rollback-guard.md) · [ADR-0023](adr/0023-ai-local-voice-wake-word.md) · [ADR-0025](adr/0025-declarative-ui-control-registry-and-drift-gates.md)。
+
+### L1 · 业务目标（定稿）
+> 在单台 Mac 本机常驻形态下，面对 **IB Gateway 断线/周末维护/L7 假死、多标签页高频切票与代码热更新** 时，始终做到 **「不超限被踢、不死锁假活、不丢成交底账、在途有单绝不重启、启动崩溃自动回滚」**。
+
+### L2 · 核心原则与 MECE 边界（定稿）
+- **四大 MECE 原则（只读会话防死锁 × 双层限流与租约账本 × 只读推送与 WAL 原子落盘 × 排空升级崩溃回滚）**：
+  1. **只读会话白名单封死与防死锁四层加固（Read-Only Allowlist & Anti-Deadlock）**：常驻 `ibapi_session.py` 受 `allowlist.py` 物理封死 `placeOrder`；通过回调锁解耦、L7 握手假死探针熔断（`gateway_freeze.py`）、北美日切/周六维护窗退避（`maintenance.py`）与活跃时段 `0-Tick` 断流自愈（`api_health.py`）消除假活死锁。
+  2. **双层出站限流与 95 线原子行情账本（Dual-Bucket Pacer & Line Ledger）**：严格卡住每秒 `40 条` 总出站硬顶（低于 IB 官方 `50/s` 红线）与每分钟 `360 条` 新开行情保险丝（退订与心跳永不阻塞、不占分钟预算）；多标签页按租约与视口差分订阅，离页自动释放零泄漏。
+  3. **只读推送总线与 SQLite WAL 短事务持久化（Read-Only WS/SSE & WAL Persistence）**：面板采用 `/api/ws/panel` 只读 WebSocket 长连接主通道（防 Ping 饥饿 + SSE/快照兜底），物理不承载任何写交易；`engine.db` 启用 SQLite WAL 串行短事务与高频复合索引，所有 JSON 状态经 `atomic_json.py` `fsync + os.replace` 原子写盘。
+  4. **交易排空闸门与冷启动崩溃自动回滚（Drain-Gated Upgrade & Crash Rollback）**：自动/手动快进升级前必须在离体临时工作树通过子进程 `import` 预检，并在 503 排空闸门下校验 4 项服务端交易空闲真值；新进程冷启动若崩溃则自动 `git reset --keep` 回滚，绝不触碰 `data/*.db` 与 `.env`。
+- **MECE 职责边界**：
+  - `ibapi` 会话守护、23×5 时段与协议自愈、双层限流与行情线账本、WS/SSE 推送集线器、SQLite WAL、自动升级、本机 `launchd` 多守护与仓库防漂移门禁 → 归 **支撑域 8 数据与系统支撑**；
+  - 静态配置、密钥、鉴权规则与主题词库 → 归 **支撑域 7 基础配置**；
+  - 上层选股打分、K 线指标、期权定价与 FIFO 分账业务逻辑 → 归 **模块 1–6 对应业务域**。
+
+### L3 · 核心能力（MECE 4 项）
+- **`8.1` IB Gateway 防死锁会话守护、23×5 时段与 API 契约漂移自愈能力**：隔离非只读调用、探活熔断 L7 假死、统一美股 23×5 盘段并持续纳管/自愈 API 异常码。
+- **`8.2` `40/s · 360/m` 双层令牌桶限流与多标签页视口行情租约治理能力**：严控出站节奏与 95 线并发配额，保障多标签切票与期权链视口差分流零泄漏。
+- **`8.3` 只读 WebSocket/SSE 实时推送集线器与 SQLite WAL 原子持久化能力**：提供高吞吐只读增量推送、30 表 WAL 短事务存储与原子 JSON 持久化底座。
+- **`8.4` 交易排空自动快进升级、版本单一真源与 `launchd` 多守护运维能力**：贯通 `VERSION` 版本真源、安全热升级自动回滚、本机多守护进程与工程防漂移门禁。
+
+### L4 · WBS 功能拆解（`8.1.1`–`8.4.2`，经代码交叉核验）
+
+| WBS 编号 | 所属能力 | 功能点 | 功能描述（仅定义做什么，不含操作步骤） | 现状与开发缺口（经代码交叉核验） |
+|---|---|---|---|---|
+| **8.1.1** | 网关与自愈 | `ibapi` 只读白名单会话、L7 假死熔断与维护窗退避 | 运行时 `allowlist.py` 硬拦截非只读调用，具备指数退避重连、北美日切/周六 2FA 维护窗识别及 TCP 通但 API 握手无响应的 L7 假死探针与无阻塞留证 | **已上线**（`ADR-0001` + `ADR-0011`，`ib/ibapi_session.py` + `ib/allowlist.py` + `ib/gateway_freeze.py` + `ib/maintenance.py`） |
+| **8.1.2** | 网关与自愈 | 美股 `23×5` 时段、Form-T 异价过滤与 API 契约自愈 | 统一 `SMART` 单轨 `23×5` 盘段计算，过滤盘外 `FINRA/ADF` Form-T 偏离 NBBO 异价污染；实时嗅探 `serverVersion`、纳管良性/已知错误码（`165/2104-2119/2148/2150/2151/10326` 等，现网 `unknown_code_count: 0`）并自动退役恢复后的 `farm-down-*` 与过时断流告警 | **已上线**（`ADR-0010` + PR `#28`–`#29`/`#93`，`us_session.py` + `api_health.py` + `ib/ibapi_errors_alarms.py` + `web/routes_diagnostics.py`） |
+| **8.2.1** | 限流与租约 | `40/s · 360/m` 双层令牌桶限流与错码退避 | 限制全局出站 `≤ 40/s`、新开行情订阅 `≤ 360/m`（退订与心跳豁免分钟配额），对 `162`（权限 30m / 限流 10m 退避 + 迟到回执压制）与 `10190`（逐笔 15s 冷却）自动退避并在 `#pacing` 可视化 | **已上线**（`ADR-0011` + `ADR-0013` + PR `#29`，`ib/pacing.py` + `ib/detail_feed.py`） |
+| **8.2.2** | 限流与租约 | 多标签页租约隔离、95 线原子账本与视口差分流 | 按标签页租约与 95 线并发配额管理选股、个股详情与两阶段期权链中心 16 档视口差分订阅，切页或 `pagehide` 自动释放防止僵尸流泄漏 | **已上线**（`ADR-0011` + `ADR-0013`，`ib/ibapi_options_pool.py` + `ib/option_catalog.py` + `engine_option_chain.py` + `page-lifecycle.js`） |
+| **8.3.1** | 推送与存储 | 面板只读 WebSocket 主通道与 SSE 平滑兜底 | 通过 `/api/ws/panel` 增量推送快照、视口期权与状态事件，消除 Ping 饥饿与停机协程泄漏，断连平滑降级至 SSE/HTTP 快照 | **已上线**（`ADR-0012` + PR `#28`，`web/ws_panel.py` + `web/push.py` + `panel-live.js`） |
+| **8.3.2** | 推送与存储 | SQLite WAL 30 表渐进迁移、复合索引与原子 JSON | 通过 `db.py` 管理 `engine.db` 30 张表渐进迁移（含 PR `#96` 4 组账本高频复合索引），全部本地 JSON 状态经 `atomic_json.py` 同目录临时文件 `fsync + os.replace` 原子写盘 | **已上线**（`db.py` + `state_machine.py` + `store_*.py` + `atomic_json.py`） |
+| **8.4.1** | 升级与运维 | 单一版本真源与双时机排空快进升级/崩溃回滚 | 以根目录 `VERSION` 驱动 `/healthz`、`/api/version`、底栏徽标与 `#status` 更新日志；`auto_updater.py` 执行离体 `import` 预检、503 排空闸门与冷启动崩溃 `git reset --keep` 自动回滚 | **已上线**（`ADR-0018`，`version_info.py` + `auto_updater.py` + `scripts/release.py` + `auto-update.js`） |
+| **8.4.2** | 升级与运维 | 本机 `launchd` 多守护与全仓防漂移工程门禁 | 提供主引擎 `com.fengge.ibkr-engine`（`8787`）、本机唤醒/ASR `com.fengge.ibkr-local-stt`（`18081`）常驻守护与 `18082` 按需意图服务；仓库内置 `code_index.py` 零漂移、零循环依赖、单向行数棘轮与 `audit_ai_ui_coverage.py --check/--e2e` 守门 | **已上线**（`ADR-0001` + `ADR-0017` + `ADR-0023` + `ADR-0025` + PR `#95`–`#99`） |
+
+### L5 · 独立操作手册指针
+- 系统状态、出站节奏监控、`launchd` 启停重启命令与常见报错 FAQ 见：[合天操作手册 · 5.6 新闻与系统运维](合天操作手册.md#56-新闻news与系统运维risk--status--pacing) 与 [六、日常运维命令、密钥管理与故障排查](合天操作手册.md#六日常运维命令密钥管理与故障排查faq)。
+
+---
+
+## 11. 全模块代码交叉对账与查漏补缺结论（`v1.28.0` 基线）
+
+2026-12-13 对照 `v1.28.0` 现网代码库（**179 个 Python 业务模块、71 个前端静态 JS、167 条 HTTP/WS 路由、30 张 SQLite 表、`ADR-0001`–`ADR-0025`**）完成全系统 8 大模块 + AI 横切层逐条交叉核验，结论如下：
+
+1. **全量规格与代码覆盖闭环**：8 大模块 + AI 横切层共 **35 项 L3 核心能力、72 项 L4 WBS 功能点** 均已在现网代码与测试中有唯一明确落点，**未发现未登记的孤儿核心业务模块，代码级新增功能缺口 `缺口·待补 = 0`**。
+2. **本次对账已同步校准的 3 处活文档微漂移**：
+   - **选股看板列数**：由旧口径 `34 列` / `43 列` 校准为 **`52 列`**（`desk-picks-data.js` 48 基础列含状态自适应技术分析 5 列 + `desk-workbench.js` 4 跨页持仓共享列）；
+   - **持仓看板预设**：由旧口径 `3 套预设` 校准为 **`25 基础持仓列（融合跨页共享行情/技术列）+ 4 套预设`**（补齐「技术分析」预设）；
+   - **SEC 结构化档案覆盖面**：在 `2.3.2` 补注 `stock_dossiers.json` 经 `sec_edgar_dossier.py` 已扩面至 **47 只**核心标的。
+3. **剩余非阻塞待实测 / 待人工激活 / 已拍板暂缓台账（唯一真值对账）**：
+
+| 类别 | 关联 WBS / 编号 | 事项说明 | 当前状态与触发条件 |
+|---|---|---|---|
+| **待开盘实测** | `3.3.1` / `3.4.1` | 独立 `8788` 模拟盘（`~/.ibkr-engine-paper`）接 `4002` Paper Gateway 端到端复测 `#orders` 改价/撤单、`whatIf` 两位小数显示及操作列防遮挡 | 美股周中开盘时段且开启 `4002` Paper Gateway 后执行（严禁在 `8787` 实盘试单） |
+| **待实机顺带抽检** | `A.2.2` | MacBook 外放场景下 Gemini Live 全双工语音回声抑制与自打断抽检 | 下次实机开启语音通话时顺带核验 |
+| **已上线·待填参激活** | `3.2.3`（`#18`） | `config/order_rules.yaml` 已预置 `ANT`/`CRWV`/`SNDK` 真实 `con_id` 禁用模板（`enabled: false`） | 留待操盘人按需填入触发价与 `owner_confirmed_at` 后激活 |
+| **已拍板暂缓 / 搁置** | `ADR-0025` 三期 / `#69` / `#32` / `#97` | `ADR-0025` 三期「一源四用」离线 Demo 剧本与自动手册/视频/领航；`#69` Telegram 推送 / IBC 自动重登 / Mac mini 迁移；`#32` 网格交易；`#97` 5–6 屏多屏监控 | 明确暂缓/搁置，当前迭代不纳入开发范围 |
