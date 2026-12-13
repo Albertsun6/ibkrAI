@@ -25,7 +25,7 @@
   };
   var kwsStatus = { ok: false, ready: false, model: "", error: "" };
   var installCmd = "bash restart/engine/scripts/local_ai_stack.sh install-kws";
-  var loopbackOk = true, loopbackReason = "", popoverOpen = false, escPushed = false, peerPreempted = false;
+  var loopbackOk = true, loopbackReason = "", popoverOpen = false, escPushed = false, peerPreempted = false, lastClaimTs = 0;
   var resumeAfterLive = false, restorePetAfterLive = false, customPetWelcome = "";
   var petMode = false, petAutoMinimizeNext = false, petDormantReady = false;
   var autoStartAttempted = false, autoStartDeferred = false, userStoppedManually = false;
@@ -841,9 +841,10 @@
 
   function claimMasterTab() {
     peerPreempted = false;
+    lastClaimTs = Date.now();
     try { if (root.localStorage) root.localStorage.setItem(MASTER_LS_KEY, tabId); } catch (_e) {}
     if (bc) {
-      try { bc.postMessage({ type: "claim", tabId: tabId, ts: Date.now() }); } catch (_e2) {}
+      try { bc.postMessage({ type: "claim", tabId: tabId, ts: lastClaimTs }); } catch (_e2) {}
     }
   }
 
@@ -867,7 +868,7 @@
     livePreBuf.clear(true);
     ringFrames = []; captureFrames = []; captureMuteUntil = 0;
     localSamplesTotal = 0; kwsSamplesSent = 0; wakeLocalEndSample = 0; wakeHitArriveSample = 0; wsEpoch = 0;
-    state = "off"; petAutoMinimizeNext = false;
+    state = "off"; petAutoMinimizeNext = false; lastClaimTs = 0;
     if (petMode) exitPetMode(false);
     renderUi();
   }
@@ -1216,9 +1217,16 @@
         bc.onmessage = function (ev) {
           var d = ev && ev.data;
           if (d && d.type === "claim" && d.tabId && d.tabId !== tabId) {
+            var theirTs = typeof d.ts === "number" ? d.ts : Infinity;
+            if (state !== "off" && lastClaimTs > 0 && (theirTs < lastClaimTs || (theirTs === lastClaimTs && String(d.tabId) < tabId))) {
+              try { if (root.localStorage) root.localStorage.setItem(MASTER_LS_KEY, tabId); } catch (_eLs) {}
+              return;
+            }
             peerPreempted = true;
+            lastClaimTs = 0;
             if (state !== "off") {
               sessionGen += 1; turnGen += 1; ownTurnSpeaking = false;
+              clearProbeState();
               clearTimers();
               if (avoidTimer) { clearInterval(avoidTimer); avoidTimer = null; }
               abortInFlight(); releaseAudioAndWs();
@@ -1305,7 +1313,7 @@
     },
     _resetForTest: function () {
       clearBarNotice(); stop();
-      peerPreempted = false; autoStartAttempted = false; autoStartDeferred = false;
+      peerPreempted = false; lastClaimTs = 0; autoStartAttempted = false; autoStartDeferred = false;
       userStoppedManually = false; petDormantReady = false; startPromise = null;
       currentStartIsAuto = false; wsReadyReceived = false; wsConfigAligning = false;
       audioUnlock.unbind();

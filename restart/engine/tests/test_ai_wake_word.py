@@ -2437,3 +2437,319 @@ def test_pr2_local_stt_wangcai_kws_variants_pure_python():
     assert "w áng c ái" in joined or "w ǎng c ái" in joined, "应包含声调偏移变体"
     assert "w àn c ái" in joined, "应包含前后鼻音互换变体 (àng -> àn)"
     assert "ch ái" in joined, "应包含平翘舌互换变体 (c -> ch)"
+
+
+def test_pr2_review_round1_f1_to_f7_regressions(engine, monkeypatch):
+    """PR-2 Round 1 F1-F7 专项回归：403 刷新失败恢复待命、独立 AbortController 不误杀并发请求、抢占清 probeId、双页并发 claim 唯一胜出、交错 config A/B 握手自愈、playChime 同步异常回收、reply 超时后忽略迟到 reject。"""
+    node = shutil.which("node")
+    assert node
+    js = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+const staticDir = process.argv[1];
+
+// ── F6: playChime 创建临时 AudioContext 后若 createOscillator 同步抛错，仍必须 close() 1 次 ──
+let f6Closed = 0;
+const s6 = {
+  window: null,
+  AudioContext: function () {
+    this.state = "running"; this.currentTime = 0; this.destination = {};
+    this.createOscillator = () => { throw new Error("osc_boom"); };
+    this.close = () => { f6Closed += 1; return Promise.resolve(); };
+  },
+  setTimeout, clearTimeout,
+};
+s6.window = s6;
+vm.createContext(s6);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"), s6);
+s6.DeskAIWakeAudio.playChime("wake", null);
+assert.strictEqual(f6Closed, 1, "F6: 临时 AudioContext 同步异常分支必须回收 1 次");
+
+// ── F7: replyPlayer.play() 1600ms 超时调用 pause() 导致 play() Promise reject 时不得补播提示音且 onDone 只执行 1 次 ──
+let f7ChimeOsc = 0;
+let f7DoneCount = 0;
+let f7RejectPlay = null;
+let f7TimeoutCb = null;
+const s7 = {
+  window: null,
+  URL: { createObjectURL: () => "blob:reply", revokeObjectURL() {} },
+  Audio: function () {
+    this.play = () => new Promise((_res, rej) => { f7RejectPlay = rej; });
+    this.pause = () => { if (f7RejectPlay) { const e = new Error("aborted"); e.name = "AbortError"; f7RejectPlay(e); f7RejectPlay = null; } };
+  },
+  AudioContext: function () {
+    this.state = "running"; this.currentTime = 0; this.destination = {};
+    this.createOscillator = () => { f7ChimeOsc += 1; return { type: "", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; };
+    this.createGain = () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} });
+    this.close = () => Promise.resolve();
+  },
+  fetch: () => Promise.resolve({ ok: true, status: 200, headers: { get: () => "audio/mpeg" }, blob: () => Promise.resolve({ size: 12 }) }),
+  setTimeout: (fn, ms) => { if (ms === 1600) f7TimeoutCb = fn; return 1; },
+  clearTimeout() {},
+};
+s7.window = s7;
+vm.createContext(s7);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"), s7);
+const rp = s7.DeskAIWakeAudio.createReplyPlayer({
+  isReplyEnabled: () => true, getCsrf: () => "t", refreshCsrf: () => Promise.resolve("t"),
+  getAudioCtx: () => null, setMuteUntil() {}, echoGuardMs: 180,
+});
+
+(async () => {
+  await rp.prewarm(false);
+  await new Promise(r => setImmediate(r));
+  rp.play(() => { f7DoneCount += 1; });
+  assert(typeof f7TimeoutCb === "function", "F7: 应注册 1600ms 超时保护");
+  f7TimeoutCb();
+  await new Promise(r => setImmediate(r));
+  assert.strictEqual(f7DoneCount, 1, "F7: onDone 仅允许执行 1 次");
+  assert.strictEqual(f7ChimeOsc, 0, "F7: 超时 pause 引起的迟到 reject 绝不得补播提示音");
+
+  // ── F1: uploadLocalTranscribe 403 且 refreshCsrf 返回空时必须 reject（不得解析为 null 卡死 transcribing） ──
+  const s1 = {
+    window: null,
+    FormData: class { append() {} },
+    AbortController: global.AbortController,
+    fetch: () => Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve({ ok: false }) }),
+  };
+  s1.window = s1;
+  vm.createContext(s1);
+  vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"), s1);
+  let f1Rejected = false;
+  try {
+    await s1.DeskAIWakeAudio.uploadLocalTranscribe(new Blob([]), {
+      isCancelled: () => false, getCsrf: () => "old", refreshCsrf: () => Promise.resolve(""),
+    });
+  } catch (e) {
+    f1Rejected = /csrf_refresh_failed/.test(String(e && e.message));
+  }
+  assert.strictEqual(f1Rejected, true, "F1: 403 后 refreshCsrf 返回空必须 reject 交由 catch 恢复待命");
+
+  // ── F3 + F4: 抢占清理 probeId + 双标签页并发 claim 确定性唯一胜出 ──
+  function makeTab(idSeed, sharedBus) {
+    const elMap = {};
+    ["ai-wake-toggle", "ai-wake-pill", "ai-wake-label", "ai-wake-menu", "ai-wake-pop", "ai-wake-word",
+     "ai-wake-bar", "ai-wake-bar-text", "ai-wake-bar-cd", "ai-wake-bar-act", "ai-composer-shell",
+     "ai-wake-wave", "ai-mask", "ai-wake-pet", "ai-wake-pet-orb", "ai-wake-pet-bub", "ai-wake-pet-txt", "ai-wake-pet-cd"
+    ].forEach(id => {
+      const cls = new Set();
+      elMap[id] = {
+        id, hidden: false, disabled: false, value: "", textContent: "", innerHTML: "", style: {},
+        classList: { add: (...c) => c.forEach(x => cls.add(x)), remove: (...c) => c.forEach(x => cls.delete(x)), toggle: (c, on) => { const n = on == null ? !cls.has(c) : !!on; if (n) cls.add(c); else cls.delete(c); return n; }, contains: c => cls.has(c) },
+        setAttribute() {}, getAttribute() { return ""; }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], appendChild() {},
+      };
+    });
+    const socks = [];
+    const seenProbeIds = [];
+    const tabWin = {
+      Math: Object.assign(Object.create(Math), { random: () => idSeed }),
+      Date: { now: () => 500000 },
+      location: { hostname: "127.0.0.1", host: "127.0.0.1:8787", protocol: "http:" },
+      isSecureContext: true,
+      BroadcastChannel: class {
+        constructor() { this.onmessage = null; sharedBus.push(this); }
+        postMessage(m) { sharedBus.lastMsgs.push({ from: this, data: m }); }
+      },
+      WebSocket: class { constructor() { this.readyState = 1; socks.push(this); } send() {} close() { this.readyState = 3; } },
+      AudioWorkletNode: function () { this.port = { onmessage: null }; this.connect = () => {}; this.disconnect = () => {}; },
+      AudioContext: function () {
+        this.state = "running"; this.sampleRate = 16000; this.currentTime = 0; this.destination = {};
+        this.audioWorklet = { addModule: () => Promise.resolve() };
+        this.createMediaStreamSource = () => ({ connect() {}, disconnect() {} });
+        this.createGain = () => ({ gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} });
+        this.createOscillator = () => ({ type: "", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} });
+        this.close = () => Promise.resolve();
+      },
+      navigator: { mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop() {}, onended: null }] }) } },
+      localStorage: { getItem: () => null, setItem() {} },
+      Blob: class { constructor(p, o) { this.parts = p; this.type = o && o.type; } },
+      FormData: class { append() {} },
+      AbortController: global.AbortController,
+      Int16Array, Uint8Array, ArrayBuffer, DataView, console,
+      setTimeout, clearTimeout, setInterval, clearInterval,
+      DeskCore: { esc: s => String(s || ""), csrfToken: () => "t" },
+      DeskAI: {
+        currentContext: () => ({ page: "positions", symbol: "" }),
+        isBusy: () => false, getActiveProvider: () => "local-fast", setPetCollapsed() {},
+        sendVoiceCommand: (_t, _c, o) => {
+          seenProbeIds.push(o.probeId || "");
+          if (seenProbeIds.length === 1) o.onTurnDone({ ok: true, needClarify: true, probeId: "vp_stale_1", missingSlots: ["qty"], reply: "多少股？" });
+          else o.onTurnDone({ ok: true, reply: "ok" });
+        },
+      },
+      fetch: (url) => {
+        if (String(url).includes("/api/ai/wake-config")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, config: { keyword: "旺财旺财", mode: "local", sensitivity: "mid", reply_enabled: false, auto_start: false }, kws_status: { ok: true, ready: true }, loopback_ok: true }) });
+        if (String(url).includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "tk" }) });
+        if (String(url).includes("/api/voice-order/local-transcribe")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "买入苹果" }) });
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+      },
+      document: { readyState: "complete", hidden: false, getElementById: id => elMap[id] || null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} },
+    };
+    tabWin.window = tabWin; tabWin.globalThis = tabWin;
+    vm.createContext(tabWin);
+    vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"), tabWin);
+    vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-ui.js"), "utf8"), tabWin);
+    vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake.js"), "utf8"), tabWin);
+    return { win: tabWin, socks, seenProbeIds };
+  }
+  const bus = []; bus.lastMsgs = [];
+  const tA = makeTab(0.111111, bus);
+  const tB = makeTab(0.888888, bus);
+  await tA.win.DeskAIWake.init({ autoStart: false });
+  await tB.win.DeskAIWake.init({ autoStart: false });
+  // 并发同时启动并广播同时间戳 claim，再交叉投递
+  const pA = tA.win.DeskAIWake.start();
+  const pB = tB.win.DeskAIWake.start();
+  await Promise.all([pA, pB]);
+  tA.socks[tA.socks.length - 1].onmessage({ data: JSON.stringify({ type: "ready" }) });
+  tB.socks[tB.socks.length - 1].onmessage({ data: JSON.stringify({ type: "ready" }) });
+  const claims = bus.lastMsgs.filter(m => m.data && m.data.type === "claim");
+  assert.strictEqual(claims.length, 2, "F4: 双页并发启动应各发出 1 条 claim");
+  for (const c of claims) {
+    for (const ch of bus) { if (ch !== c.from && ch.onmessage) ch.onmessage({ data: c.data }); }
+  }
+  const activeStates = [tA.win.DeskAIWake.getState(), tB.win.DeskAIWake.getState()];
+  assert.strictEqual(activeStates.filter(s => s === "standby").length, 1, "F4: 并发交叉 claim 后必须有且仅有一个活动监听页");
+  assert.strictEqual(activeStates.filter(s => s === "paused").length, 1, "F4: 并发交叉 claim 后仅败方进入 paused");
+
+  // F3: 胜方进入追问态产生 probeId 后被更高时间戳 claim 抢占，再切回重新发问时 probeId 必须为空
+  const winner = tA.win.DeskAIWake.getState() === "standby" ? tA : tB;
+  await winner.win.DeskAIWake._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "" }, false);
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(winner.win.DeskAIWake.getActiveProbeId(), "vp_stale_1");
+  const winCh = winner === tA ? bus[0] : bus[1];
+  winCh.onmessage({ data: { type: "claim", tabId: "tab_zzz", ts: 999999 } });
+  assert.strictEqual(winner.win.DeskAIWake.getActiveProbeId(), "", "F3: 抢占释放后必须清空 activeProbeId");
+  winner.win.DeskAIWake.stop();
+
+  // ── F2: ai-chat.js 轮次 A 完成后发起新请求 B，再 abort A 的 signal 绝不得中断 B ──
+  let reqAborted = [false, false];
+  let fetchIdx = 0;
+  const chatEls = {};
+  ["ai-in", "ai-send", "ai-body", "ai-msg-list", "ai-provider", "ai-mask"].forEach(id => {
+    chatEls[id] = {
+      id, value: "", hidden: false, disabled: false, textContent: "", innerHTML: "", scrollTop: 0, scrollHeight: 0,
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      addEventListener() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [], appendChild() {},
+    };
+  });
+  chatEls["ai-provider"].value = "gemini";
+  const chatWin = {
+    location: { hostname: "127.0.0.1", hash: "" },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    AbortController: global.AbortController,
+    TextDecoder: global.TextDecoder,
+    setTimeout, clearTimeout, console,
+    DeskCore: { esc: s => String(s || ""), csrfToken: () => "tok" },
+    DeskAITts: { isAutoEnabled: () => true, speak: (_t, _o) => {} },
+    document: {
+      readyState: "complete",
+      getElementById: id => chatEls[id] || null,
+      querySelector: () => null, querySelectorAll: () => [],
+      createElement: () => ({ className: "", innerHTML: "", textContent: "", appendChild() {}, classList: { add() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [] }),
+      addEventListener() {},
+    },
+    fetch: (url, init) => {
+      if (String(url).includes("/api/voice-order/local-dispatch")) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, status: "escalate_cloud" }) });
+      }
+      if (String(url).includes("/api/ai/stream")) {
+        const myIdx = fetchIdx++;
+        if (init && init.signal) init.signal.addEventListener("abort", () => { reqAborted[myIdx] = true; }, { once: true });
+        if (myIdx === 0) {
+          let readOnce = false;
+          return Promise.resolve({
+            ok: true, status: 200,
+            body: { getReader: () => ({ read: () => readOnce ? Promise.resolve({ done: true }) : (readOnce = true, Promise.resolve({ done: false, value: Buffer.from('data: {"type":"message","text":"A回答"}\n\n') })) }) },
+          });
+        }
+        return new Promise(() => {});
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+    },
+  };
+  chatWin.window = chatWin; chatWin.globalThis = chatWin;
+  vm.createContext(chatWin);
+  vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-chat.js"), "utf8"), chatWin);
+  const ctrlA = new global.AbortController();
+  chatWin.DeskAI.sendVoiceCommand("问题A", { page: "positions", symbol: "" }, { allowCloudEscalate: true, requireBackendEscalate: true, signal: ctrlA.signal, onTurnDone() {} });
+  await new Promise(r => setTimeout(r, 30));
+  chatWin.DeskAI.sendPrompt("问题B", true);
+  await new Promise(r => setTimeout(r, 20));
+  ctrlA.abort();
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(reqAborted[1], false, "F2: 中止旧语音轮次 A 的 AbortSignal 绝不得误杀新请求 B");
+  console.log("PR2_ROUND1_JS_OK");
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", js, str(STATIC)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "PR2_ROUND1_JS_OK" in proc.stdout
+
+    # ── F5: voice_wake.py 握手交错顺序 config(A) -> config(B) -> error(A) -> config_ok(B) 必须补发 ready ──
+    from ibkr_engine import voice_wake
+
+    monkeypatch.setattr(voice_wake, "local_stt_config", lambda: {"base_url": "http://127.0.0.1:18081", "model": "m", "api_key": "k"})
+
+    class _InterleavedUpstreamWs:
+        def __init__(self):
+            self._q: asyncio.Queue[str | None] = asyncio.Queue()
+            self.received_bytes: list[bytes] = []
+            self._cfgs: list[dict] = []
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            await self.close()
+            return False
+
+        async def send(self, data):
+            if isinstance(data, bytes):
+                self.received_bytes.append(data)
+                return
+            ev = json.loads(data)
+            if ev.get("type") == "config":
+                self._cfgs.append(ev)
+                if len(self._cfgs) == 2:
+                    self._q.put_nowait(json.dumps({"type": "error", "message": "stale config A failed"}))
+                    b = self._cfgs[1]
+                    self._q.put_nowait(json.dumps({
+                        "type": "config_ok", "keyword": b["keyword"], "sensitivity": b["sensitivity"],
+                        "epoch": b.get("epoch"), "pinyin": "w àng c ái w àng c ái",
+                    }))
+
+        async def close(self, code: int = 1000, reason: str = ""):
+            self._q.put_nowait(None)
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            item = await self._q.get()
+            if item is None:
+                raise StopAsyncIteration
+            return item
+
+    up = _InterleavedUpstreamWs()
+
+    async def _fake_connect(url: str, **kwargs):
+        return up
+
+    monkeypatch.setattr(voice_wake.websockets, "connect", _fake_connect)
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+    tk = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk}", headers={"Origin": "http://testserver"}) as ws:
+        ws.send_json({"type": "config", "keyword": "旧词测试", "sensitivity": "low", "epoch": 1})
+        ws.send_json({"type": "config", "keyword": "旺财旺财", "sensitivity": "mid", "epoch": 2})
+        ev_err = ws.receive_json()
+        assert ev_err["type"] == "error"
+        ev_ready = ws.receive_json()
+        assert ev_ready["type"] == "ready" and ev_ready["epoch"] == 2
+        ws.send_bytes(b"\x01\x02" * 320)
+        ws.send_json({"type": "config", "keyword": "旺财旺财", "sensitivity": "high", "epoch": 3})
+    assert len(up.received_bytes) >= 1, "F5: A 失败不得清除 B 的握手等待态，B 成功后必须补发 ready 并转发音频"

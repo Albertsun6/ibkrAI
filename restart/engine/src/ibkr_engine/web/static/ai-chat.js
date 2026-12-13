@@ -1343,14 +1343,23 @@
     if (imagesPayload.length) reqBody.images = imagesPayload;
 
     setBusy(true);
-    abortCtrl = window.AbortController ? new AbortController() : null;
-    if (opts.signal && abortCtrl) {
+    var myCtrl = window.AbortController ? new AbortController() : null;
+    abortCtrl = myCtrl;
+    var onExtAbort = null;
+    function detachExtAbort() {
+      if (onExtAbort && opts.signal && typeof opts.signal.removeEventListener === "function") {
+        try { opts.signal.removeEventListener("abort", onExtAbort); } catch (_eRm) {}
+      }
+      onExtAbort = null;
+    }
+    if (opts.signal && myCtrl) {
       if (opts.signal.aborted) {
-        abortCtrl.abort();
+        myCtrl.abort();
       } else if (typeof opts.signal.addEventListener === "function") {
-        opts.signal.addEventListener("abort", function () {
-          if (abortCtrl) { try { abortCtrl.abort(); } catch (_eSig) {} }
-        }, { once: true });
+        onExtAbort = function () {
+          try { myCtrl.abort(); } catch (_eSig) {}
+        };
+        opts.signal.addEventListener("abort", onExtAbort, { once: true });
       }
     }
 
@@ -1360,7 +1369,7 @@
         credentials: "same-origin",
         headers: csrfHeaders(),
         body: JSON.stringify(reqBody),
-        signal: abortCtrl ? abortCtrl.signal : undefined,
+        signal: myCtrl ? myCtrl.signal : undefined,
       }).then(function (res) {
         if (mySeq !== streamReqSeq) return null;
         if (res && res.status === 403 && !retried) {
@@ -1375,7 +1384,7 @@
 
     startStream(false)
       .then(function (res) {
-        if (!res || mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
+        if (!res || mySeq !== streamReqSeq) { detachExtAbort(); if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
         if (!res || !res.ok || !res.body) {
           if (res && typeof res.json === "function") {
             return res.json().catch(function () { return null; }).then(function (errBody) {
@@ -1390,6 +1399,7 @@
         var buf = "";
 
         function finishTurn() {
+          detachExtAbort();
           if (mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
           if (streamBuf) flushStreamPaint();
           if (statusEl) statusEl.hidden = true;
@@ -1511,6 +1521,7 @@
         return pump();
       })
       .catch(function (err) {
+        detachExtAbort();
         if (mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
         if (statusEl) statusEl.hidden = true;
         if (err && err.name === "AbortError") {

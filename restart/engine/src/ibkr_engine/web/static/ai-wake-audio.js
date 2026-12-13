@@ -94,9 +94,22 @@
   }
 
   function playChime(kind, existingCtx) {
+    var ctx = existingCtx || null;
+    var createdTemp = false;
+    var tempClosed = false;
+    var closeTimer = null;
+    function closeTempCtx() {
+      if (!createdTemp || tempClosed) return;
+      tempClosed = true;
+      if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+      if (ctx && typeof ctx.close === "function") {
+        try {
+          var cp = ctx.close();
+          if (cp && typeof cp.catch === "function") cp.catch(function () {});
+        } catch (_eClose) {}
+      }
+    }
     try {
-      var ctx = existingCtx || null;
-      var createdTemp = false;
       if (!ctx) {
         var AC = root.AudioContext || root.webkitAudioContext;
         if (!AC) return;
@@ -106,19 +119,6 @@
       if (ctx.state === "suspended" && typeof ctx.resume === "function") ctx.resume().catch(function () {});
       var now = ctx.currentTime || 0;
       var freqs = kind === "stop" ? [523, 392] : [660, 880];
-      var tempClosed = false;
-      var closeTimer = null;
-      function closeTempCtx() {
-        if (!createdTemp || tempClosed) return;
-        tempClosed = true;
-        if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
-        if (ctx && typeof ctx.close === "function") {
-          try {
-            var cp = ctx.close();
-            if (cp && typeof cp.catch === "function") cp.catch(function () {});
-          } catch (_eClose) {}
-        }
-      }
       var lastOsc = null;
       for (var i = 0; i < freqs.length; i++) {
         var osc = ctx.createOscillator();
@@ -140,7 +140,9 @@
         if (lastOsc) lastOsc.onended = closeTempCtx;
         if (typeof setTimeout === "function") closeTimer = setTimeout(closeTempCtx, 420);
       }
-    } catch (_e) {}
+    } catch (_e) {
+      closeTempCtx();
+    }
   }
 
   function mapKwsEndSampleToLocal(kwsEnd, ringFrames, localSamplesTotal) {
@@ -390,10 +392,10 @@
           }
           opts.setMuteUntil(Date.now() + 2500);
           el.onended = done;
-          el.onerror = function () { playChime("wake", opts.getAudioCtx()); done(); };
+          el.onerror = function () { if (finished) return; playChime("wake", opts.getAudioCtx()); done(); };
           var p = el.play();
           if (p && typeof p.catch === "function") {
-            p.catch(function () { playChime("wake", opts.getAudioCtx()); done(); });
+            p.catch(function () { if (finished) return; playChime("wake", opts.getAudioCtx()); done(); });
           }
           setTimeout(function () {
             if (!finished) {
@@ -467,7 +469,11 @@
       }).then(function (r) {
         if (opts.isCancelled && opts.isCancelled()) return null;
         if (r && r.status === 403 && !retried && opts.refreshCsrf) {
-          return opts.refreshCsrf().then(function (nt) { return nt ? attempt(true) : null; });
+          return opts.refreshCsrf().then(function (nt) {
+            if (opts.isCancelled && opts.isCancelled()) return null;
+            if (!nt) throw new Error("csrf_refresh_failed");
+            return attempt(true);
+          });
         }
         return r.json().catch(function () { return { ok: false, text: "" }; });
       });
