@@ -134,7 +134,8 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
     # 默认配置落盘与读取
     cfg0 = voice_wake.load_wake_config(engine.cfg.data_dir)
     assert cfg0["keyword"] == "旺财旺财"
-    assert cfg0["mode"] == "smart"
+    assert cfg0["mode"] == "live"
+    assert cfg0["live_idle_timeout_sec"] == 90
     assert cfg0["sensitivity"] == "mid"
     assert cfg0["allow_cloud_escalate"] is False
     assert cfg0["auto_start"] is True
@@ -1899,6 +1900,68 @@ async function run() {
   await new Promise(r => setTimeout(r, 420));
   assert(replyPlayedCount > repliesBeforeCross, "跨越到达时刻的衰减词尾短余音必须播放唤醒应答 (F2)");
   assert.strictEqual(W.getState(), "listening");
+
+  // 用例 F：mode="live" 完整循环（停顿唤醒播提示音 + 握手期首句缓冲 + 连说免提示音 + 冷却防回声与静音回退待命）
+  W._resetForTest();
+  let liveStartCountF = 0;
+  let liveOnF = false;
+  window.DeskAI.startGeminiLive = () => { liveStartCountF += 1; liveOnF = true; };
+  window.DeskAI.isLiveOn = () => liveOnF;
+  window.fetch = (url) => {
+    if (String(url).includes("/api/ai/wake-config")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, loopback_ok: true,
+          config: { keyword: "旺财旺财", pinyin: "w àng c ái w àng c ái", mode: "live", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true, live_idle_timeout_sec: 90 },
+          kws_status: { ready: true, model: "kws-3.3M", error: "" },
+        }),
+      });
+    }
+    if (String(url).includes("/api/ai/wake-ticket")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_live_loop" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W.init({ autoStart: false });
+  assert.strictEqual(W.getConfig().mode, "live");
+  assert.strictEqual(W.getConfig().live_idle_timeout_sec, 90);
+  await W.start();
+  const wsLoop = sockets[sockets.length - 1];
+  const wkLoop = worklets[worklets.length - 1];
+  const trLoop = tracks[tracks.length - 1];
+  wsLoop.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  // 喊「旺财旺财」并紧跟 4 帧连说语音 -> 直接交接 Live，且把连说帧暂存到 preBuffer
+  wkLoop.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkLoop.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  for (let k = 0; k < 4; k++) {
+    wkLoop.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(780 + k).buffer, rms: 0.24 } });
+  }
+  wsLoop.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 1280, epoch: 0 }) });
+  assert.strictEqual(liveStartCountF, 1, "live 模式命中唤醒词必须立即拉起 Gemini Live");
+  assert.strictEqual(W.getState(), "live_handoff");
+  assert.strictEqual(wsLoop.readyState, 3, "交接期间必须先释放 18081 唤醒 WS 配额");
+  // 握手期间再录 2 帧首句语音
+  wkLoop.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(810).buffer, rms: 0.26 } });
+  wkLoop.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(820).buffer, rms: 0.25 } });
+  const preBufs = W.consumeLivePreBuffer();
+  assert(preBufs.length >= 4, "consumeLivePreBuffer 必须返回握手期有效首句 PCM 帧: " + preBufs.length);
+  assert.strictEqual(trLoop.stopped, true, "consumeLivePreBuffer 必须同步释放本地麦克风防双麦抢占");
+  // 模拟静音超时带冷却回切旺财待命
+  liveOnF = false;
+  assert.strictEqual(W.resumeFromLive({ switchToWake: true, cooldownMs: 80, reason: "idle" }), true);
+  assert.strictEqual(W.getState(), "off", "冷却期内不得提前抢占麦克风");
+  await new Promise(r => setTimeout(r, 120));
+  const wsAfterIdle = sockets[sockets.length - 1];
+  const wkAfterIdle = worklets[worklets.length - 1];
+  wsAfterIdle.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  assert.strictEqual(W.getState(), "standby", "冷却结束后必须恢复待命监听");
+  assert.strictEqual(W.isPetMode(), true, "静音超时挂断后必须自动缩回旺财悬浮球");
+  assert(byId["ai-wake-pet-txt"].textContent.includes("旺财待命中"), "静音超时气泡必须提示旺财待命中");
+  // 冷却回声窗内向 standby 喂音频帧不得透传给 18081 KWS
+  const sentBeforeEcho = wsAfterIdle.sent.length;
+  wkAfterIdle.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(900).buffer, rms: 0.3 } });
+  assert.strictEqual(wsAfterIdle.sent.length, sentBeforeEcho, "退出提示音回声保护窗内严禁向 18081 透传音频帧");
 
   W.stop();
   console.log("WAKE_VM_OK");

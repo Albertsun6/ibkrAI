@@ -288,8 +288,11 @@ def test_live_ws_endpoint_headers_redaction_and_tool_catalog():
         "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
     )
     decls = gemini_live.build_gemini_function_declarations()
-    assert {d["name"] for d in decls} == {t["name"] for t in TOOLS}
-    assert len(decls) == 26
+    assert {d["name"] for d in decls} == ({t["name"] for t in TOOLS} | {gemini_live.LIVE_END_SESSION_TOOL_NAME})
+    assert len(decls) == 27
+    rest_decls = gemini_live.build_gemini_function_declarations(for_live=False)
+    assert gemini_live.LIVE_END_SESSION_TOOL_NAME not in {d["name"] for d in rest_decls}
+    assert len(rest_decls) == 26
 
     leak = "https://x.test/ws?key=AIzaSySecret123456789&ticket=tk_abc987"
     redacted = gemini_live._redact_live_err(leak)
@@ -333,7 +336,7 @@ def test_live_ws_handshake_compression_fallback_and_binary_json_parity(engine, m
         ready = ws.receive_json()
         assert ready["type"] == "ready"
         assert ready["audio_fmt"] == "bin"
-        assert ready["tools_count"] == 26
+        assert ready["tools_count"] == 27
         assert ready["compression"] is False
         assert ready["input_sample_rate"] == 16000
         assert ready["output_sample_rate"] == 24000
@@ -929,3 +932,69 @@ run().catch((e) => { console.error(e); process.exit(1); });
     proc = subprocess.run([node, "-e", script, str(audio_js), str(chat_js)], capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "ok" in proc.stdout
+
+
+def test_live_ws_end_live_session_tool_interception(engine, monkeypatch):
+    monkeypatch.setattr(gemini_live, "get_gemini_api_key", lambda: "AIzaSecretLiveEndTestKey999")
+    monkeypatch.setattr(gemini_live, "_CACHED_LIVE_MODEL", "")
+
+    async def _fake_resolve(_k: str) -> str:
+        return "models/gemini-4-live"
+
+    monkeypatch.setattr(gemini_live, "resolve_live_model", _fake_resolve)
+
+    inproc_calls: list[str] = []
+
+    def _forbid_inproc(_engine, _news, _broker, _run_id, fname, _fargs):
+        inproc_calls.append(fname)
+        return {"ok": True}
+
+    monkeypatch.setattr(gemini_live, "_exec_tool_inproc", _forbid_inproc)
+
+    gws = _FakeGws(
+        setup_responses=[{"setupComplete": {}}],
+        incoming=[
+            {
+                "toolCall": {
+                    "functionCalls": [
+                        {
+                            "id": "fc_end_1",
+                            "name": "end_live_session",
+                            "args": {"return_to_wake": True, "reason": "用户要求关闭实时语音"},
+                        }
+                    ]
+                }
+            }
+        ],
+    )
+
+    async def _fake_connect(_url: str, **_kwargs):
+        return gws
+
+    monkeypatch.setattr(gemini_live.websockets, "connect", _fake_connect)
+
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+    tk = client.post("/api/ai/live-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+
+    events = []
+    with client.websocket_connect(f"/api/ai/live-ws?ticket={tk}&audio=bin", headers={"Origin": "http://testserver"}) as ws:
+        ready = ws.receive_json()
+        assert ready["type"] == "ready"
+        assert ready["tools_count"] == 27
+        for _ in range(2):
+            events.append(ws.receive_json())
+
+    assert inproc_calls == [], "end_live_session 必须由 Live 桥接层进程内拦截，绝不透传给业务工具执行器"
+    assert any(e.get("type") == "tool_call" and e.get("tool") == "end_live_session" for e in events)
+    end_evs = [e for e in events if e.get("type") == "session_end"]
+    assert len(end_evs) == 1
+    assert end_evs[0]["switch_to_wake"] is True
+    assert "关闭实时语音" in end_evs[0]["reason"]
+    tool_resps = [m for m in gws.sent if isinstance(m.get("toolResponse"), dict)]
+    assert len(tool_resps) == 1
+    fr0 = tool_resps[0]["toolResponse"]["functionResponses"][0]
+    assert fr0["id"] == "fc_end_1"
+    assert fr0["name"] == "end_live_session"
+    assert fr0["response"]["result"]["ending_session"] is True

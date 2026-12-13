@@ -242,10 +242,12 @@ def test_gemini_live_schema_and_ws_guard(engine, monkeypatch):
     from ibkr_engine.order_preview import panel_csrf_token
 
     decls = build_gemini_function_declarations()
-    assert len(decls) == 26
+    assert len(decls) == 27
+    assert any(d["name"] == "end_live_session" for d in decls)
     assert all(d.get("behavior") == "NON_BLOCKING" for d in decls)
     rest_decls = build_gemini_function_declarations(for_live=False)
     assert len(rest_decls) == 26
+    assert all(d["name"] != "end_live_session" for d in rest_decls)
     assert all("behavior" not in d for d in rest_decls)
     dumped = str(decls)
     assert "additionalProperties" not in dumped

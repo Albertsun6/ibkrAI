@@ -39,12 +39,15 @@ from ibkr_engine.ai_tools_core import (
     format_context_banner,
 )
 from ibkr_engine.gemini_history import (
+    LIVE_END_SESSION_DECL,
+    LIVE_END_SESSION_TOOL_NAME,
     _compact_thread_for_ram,
     _load_sqlite_text_history,
     _msg_has_fn_call,
     _msg_has_fn_resp,
     _sanitize_gemini_contents,
     _strip_thoughts_from_contents,
+    build_end_live_session_packets,
 )
 from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, TOOLS
 
@@ -162,6 +165,8 @@ def build_gemini_function_declarations(*, for_live: bool = True) -> list[dict[st
         if for_live:
             entry["behavior"] = "NON_BLOCKING"
         decls.append(entry)
+    if for_live:
+        decls.append(copy.deepcopy(LIVE_END_SESSION_DECL))
     return decls
 
 
@@ -582,6 +587,12 @@ async def run_gemini_live_ws(
             try:
                 async with tool_sem:
                     if closing.is_set():
+                        return
+                    if fname == LIVE_END_SESSION_TOOL_NAME:
+                        tool_resp, browser_ev = build_end_live_session_packets(fid, fargs)
+                        await _ws_send_json({"type": "tool_call", "tool": fname})
+                        await _gws_send_json(gws_conn, tool_resp)
+                        await _ws_send_json(browser_ev)
                         return
                     await _ws_send_json({"type": "tool_call", "tool": fname})
                     res_obj = await asyncio.to_thread(

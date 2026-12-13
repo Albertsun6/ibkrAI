@@ -133,3 +133,46 @@ def _load_sqlite_text_history(tid: str, engine: Any, limit: int = 12) -> list[di
         except Exception:
             pass
     return []
+
+
+LIVE_END_SESSION_TOOL_NAME = "end_live_session"
+LIVE_END_SESSION_DECL: dict[str, Any] = {
+    "name": LIVE_END_SESSION_TOOL_NAME,
+    "description": (
+        "当用户明确要求关闭、结束或挂断当前实时语音对话，或要求退下、回到旺财待命状态时调用。"
+        "仅用于结束当前实时语音通话；若用户在讨论撤销交易挂单、关闭止损止盈、关闭界面弹窗/菜单或进行假设性提问，严禁调用。"
+    ),
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {
+            "return_to_wake": {
+                "type": "BOOLEAN",
+                "description": "挂断后是否切回旺财语音唤醒待命状态，默认 true",
+            },
+            "reason": {
+                "type": "STRING",
+                "description": "简短中文结束原因（可选）",
+            },
+        },
+    },
+    "behavior": "NON_BLOCKING",
+}
+
+
+def build_end_live_session_packets(fid: Any, fargs: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """构造 end_live_session 的上游 toolResponse 与浏览器端 session_end 事件。"""
+    ret_raw = fargs.get("return_to_wake")
+    switch_wake = True if ret_raw is None else bool(ret_raw)
+    reason_txt = str(fargs.get("reason") or "").strip()[:80]
+    end_res = {
+        "ok": True,
+        "ending_session": True,
+        "return_to_wake": switch_wake,
+        "instruction": "请用一句简短自然中文道别（如：好的，已切回旺财待命），不要反问或暴露工具名。",
+    }
+    entry: dict[str, Any] = {"name": LIVE_END_SESSION_TOOL_NAME, "response": {"result": end_res}}
+    if fid is not None:
+        entry["id"] = fid
+    tool_resp = {"toolResponse": {"functionResponses": [entry]}}
+    browser_ev = {"type": "session_end", "switch_to_wake": switch_wake, "reason": reason_txt}
+    return tool_resp, browser_ev

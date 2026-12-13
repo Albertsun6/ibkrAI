@@ -32,9 +32,10 @@ log = logging.getLogger("ibkr_voice_wake")
 
 DEFAULT_WAKE_KEYWORD = "旺财旺财"
 DEFAULT_WAKE_PINYIN = "w àng c ái w àng c ái"
-DEFAULT_WAKE_MODE = "smart"
+DEFAULT_WAKE_MODE = "live"
 DEFAULT_WAKE_SENSITIVITY = "mid"
 DEFAULT_FOLLOWUP_SEC = 8
+DEFAULT_LIVE_IDLE_TIMEOUT_SEC = 90
 
 WAKE_MODES = frozenset({"smart", "live"})
 WAKE_SENSITIVITIES = frozenset({"low", "mid", "high"})
@@ -79,6 +80,7 @@ def default_wake_config() -> dict[str, Any]:
         "followup_sec": DEFAULT_FOLLOWUP_SEC,
         "allow_cloud_escalate": False,
         "auto_start": True,
+        "live_idle_timeout_sec": DEFAULT_LIVE_IDLE_TIMEOUT_SEC,
     }
 
 
@@ -119,6 +121,12 @@ def _normalize_loaded_config(raw: Any) -> dict[str, Any]:
         cfg["allow_cloud_escalate"] = bool(raw.get("allow_cloud_escalate"))
     if "auto_start" in raw:
         cfg["auto_start"] = bool(raw.get("auto_start"))
+    if "live_idle_timeout_sec" in raw:
+        try:
+            idle_sec = int(raw.get("live_idle_timeout_sec", DEFAULT_LIVE_IDLE_TIMEOUT_SEC))
+            cfg["live_idle_timeout_sec"] = 0 if idle_sec <= 0 else max(30, min(600, idle_sec))
+        except (TypeError, ValueError):
+            pass
     return cfg
 
 
@@ -307,6 +315,14 @@ def save_wake_config(data_dir: Any, updates: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("追问超时时间仅支持 3–15 秒")
     allow_cloud = bool(updates.get("allow_cloud_escalate", cur["allow_cloud_escalate"]))
     auto_start = bool(updates.get("auto_start", cur.get("auto_start", True)))
+    try:
+        live_idle_sec = int(updates.get("live_idle_timeout_sec", cur.get("live_idle_timeout_sec", DEFAULT_LIVE_IDLE_TIMEOUT_SEC)))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("实时语音静音超时必须为 0 或 30–600 秒整数") from exc
+    if live_idle_sec <= 0:
+        live_idle_sec = 0
+    elif live_idle_sec < 30 or live_idle_sec > 600:
+        raise ValueError("实时语音静音超时仅支持 0（关闭）或 30–600 秒")
 
     clean = {
         "keyword": val_res["keyword"],
@@ -318,6 +334,7 @@ def save_wake_config(data_dir: Any, updates: dict[str, Any]) -> dict[str, Any]:
         "followup_sec": followup_sec,
         "allow_cloud_escalate": allow_cloud,
         "auto_start": auto_start,
+        "live_idle_timeout_sec": live_idle_sec,
     }
     path = _config_path(data_dir)
     if path is not None:

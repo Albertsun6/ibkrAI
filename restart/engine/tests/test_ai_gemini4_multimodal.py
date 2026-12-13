@@ -604,8 +604,19 @@ async function run() {
   assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("好的，再见！"), true);
   assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("先这样吧，切回旺财"), true);
   assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("Bye bye."), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("把实时语音关掉"), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("好了，帮我把实时语音关掉吧"), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("关掉"), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("关了吧"), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("退下吧"), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("回到旺财待命"), true);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("回待命状态"), true);
   assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("拜拜用英语怎么说"), false);
   assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("如果我说拜拜你会挂断吗"), false);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("把英伟达的止损单关掉"), false);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("不要关掉实时语音"), false);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("关闭提示词菜单"), false);
+  assert.strictEqual(window.DeskAI.isLiveGoodbyeTranscript("如果我说关掉你会挂断吗"), false);
   console.log("ok");
 }
 run().catch(e => { console.error(e); process.exit(1); });
@@ -613,6 +624,142 @@ run().catch(e => { console.error(e); process.exit(1); });
     proc = subprocess.run([node, "-e", script, str(ai_js)], capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "ok" in proc.stdout
+
+
+def test_live_graceful_session_end_and_idle_timeout_vm():
+    node = shutil.which("node")
+    assert node
+    audio_js = WEB / "static" / "ai-live-audio.js"
+    ai_js = WEB / "static" / "ai-chat.js"
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+function makeClassList(init) {
+  const s = new Set(init || []);
+  return {
+    add: (...c) => c.forEach(x => s.add(x)),
+    remove: (...c) => c.forEach(x => s.delete(x)),
+    toggle: (c, on) => { const n = on == null ? !s.has(c) : !!on; if (n) s.add(c); else s.delete(c); return n; },
+    contains: c => s.has(c),
+  };
+}
+function makeEl(id) {
+  return {
+    id, hidden: true, value: "", textContent: "", innerHTML: "", style: {}, children: [],
+    classList: makeClassList([]),
+    setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
+    addEventListener() {}, appendChild(c) { this.children.push(c); return c; },
+    querySelector(sel) { return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; },
+    querySelectorAll() { return []; },
+  };
+}
+const byId = {};
+["ai-mask","ai-dock","ai-composer-shell","ai-live-bar","ai-live-status","ai-live-mode","ai-live-cap","ai-live-meter","ai-live-drop","ai-live-mute","ai-live-expand","ai-live-stop","ai-attach","ai-log","ai-q","ai-send","ai-live-btn","ai-sheet","ai-model-main","otMask"].forEach(k => { byId[k] = makeEl(k); });
+
+const sockets = [];
+const resumeCalls = [];
+let audioOpts = null;
+let preBufToConsume = [new Int16Array(640).fill(321).buffer];
+
+const window = {
+  isSecureContext: true,
+  __DESK_LIVE_IDLE_MS: 320,
+  location: { protocol: "http:", host: "127.0.0.1:8787", hash: "#positions" },
+  localStorage: { getItem() { return null; }, setItem() {} },
+  navigator: { mediaDevices: { getUserMedia: () => Promise.resolve({}) } },
+  AudioContext: class { constructor() { this.state = "running"; this.currentTime = 0; } createOscillator() { return { type: "", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; } createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } close() {} },
+  WebSocket: class {
+    constructor(url) { this.url = url; this.readyState = 1; this.bufferedAmount = 0; this.sent = []; sockets.push(this); }
+    send(d) { this.sent.push(d); }
+    close() { this.readyState = 3; }
+  },
+  fetch: (url) => {
+    if (String(url).includes("/api/ai/live-ticket")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "tk_vm" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  },
+  document: {
+    readyState: "complete",
+    getElementById: id => byId[id] || null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    createElement: tag => makeEl(tag),
+    addEventListener() {},
+  },
+  DeskCore: { esc: s => String(s == null ? "" : s), pushEsc() {}, popEsc() {} },
+  DeskAIWake: {
+    getConfig: () => ({ mode: "live", live_idle_timeout_sec: 90 }),
+    consumeLivePreBuffer: () => { const r = preBufToConsume; preBufToConsume = []; return r; },
+    resumeFromLive: (opts) => { resumeCalls.push(opts); },
+  },
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  requestAnimationFrame: () => 1,
+  addEventListener() {},
+};
+window.window = window;
+vm.createContext(window);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+window.DeskAILiveAudio.createSession = (opts) => {
+  audioOpts = opts;
+  return {
+    unlockAudioContext: () => true,
+    setOutputSampleRate() {},
+    start: () => Promise.resolve({ mode: "worklet" }),
+    enqueuePcm24k() {},
+    clearPlayback() {},
+    drainPlayback() {},
+    stop() {},
+  };
+};
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
+
+async function run() {
+  // 1) session_end 优雅等待告别音频播完再切回旺财，且首句前导 PCM 正确灌入 Live WS
+  window.DeskAI.startGeminiLive();
+  await new Promise(r => setTimeout(r, 20));
+  const ws1 = sockets[sockets.length - 1];
+  ws1.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 27, output_sample_rate: 24000 }) });
+  await new Promise(r => setTimeout(r, 45));
+  assert(ws1.sent.some(x => x instanceof ArrayBuffer), "Live ready 后必须将握手期首句 PCM 灌入 WS");
+
+  // 触发 session_end，并模拟 AI 正在播报告别语（playActive=true）
+  ws1.onmessage({ data: JSON.stringify({ type: "session_end", switch_to_wake: true, reason: "用户说关掉" }) });
+  audioOpts.onPlaybackLevel({ active: true, rms: 0.2 });
+  ws1.onmessage({ data: JSON.stringify({ type: "turn_complete" }) });
+  await new Promise(r => setTimeout(r, 80));
+  assert.strictEqual(window.DeskAI.isLiveOn(), true, "告别语音仍在播报期间绝不能拦腰截断连接");
+  // 播报结束 -> playActive=false -> 应迅速优雅挂断并切回旺财
+  audioOpts.onPlaybackLevel({ active: false, rms: 0 });
+  await new Promise(r => setTimeout(r, 180));
+  assert.strictEqual(window.DeskAI.isLiveOn(), false, "告别语音播完后必须立即挂断");
+  assert.strictEqual(resumeCalls.length, 1);
+  assert.strictEqual(resumeCalls[0].switchToWake, true);
+  assert.strictEqual(resumeCalls[0].cooldownMs, 180);
+
+  // 2) 静音超时保护：下单确认窗打开期间绝不误挂，关闭后超时自动切回旺财
+  window.DeskAI.startGeminiLive();
+  await new Promise(r => setTimeout(r, 20));
+  const ws2 = sockets[sockets.length - 1];
+  byId["otMask"].classList.add("on");
+  ws2.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 27, output_sample_rate: 24000 }) });
+  await new Promise(r => setTimeout(r, 420));
+  assert.strictEqual(window.DeskAI.isLiveOn(), true, "下单核对弹窗打开期间绝不能触发静音自动挂断");
+  byId["otMask"].classList.remove("on");
+  await new Promise(r => setTimeout(r, 420));
+  assert.strictEqual(window.DeskAI.isLiveOn(), false, "静音超时后必须自动挂断 Live");
+  assert.strictEqual(resumeCalls[resumeCalls.length - 1].switchToWake, true);
+  assert.strictEqual(resumeCalls[resumeCalls.length - 1].reason, "idle");
+
+  console.log("LIVE_LOOP_VM_OK");
+}
+run().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", script, str(audio_js), str(ai_js)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "LIVE_LOOP_VM_OK" in proc.stdout
 
 
 def test_gemini_sanitize_contents_prevents_orphan_function_response_400(engine, monkeypatch):
