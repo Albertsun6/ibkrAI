@@ -25,20 +25,18 @@
   };
 
   var TOOL_LABELS_ZH = {
-    account_overview: "账户总览", picks_and_watchlist: "自选选股", stock_decision_board: "个股看板",
-    option_chain_lookup: "期权链查询", option_range_strategy: "区间期权测算", market_news: "市场新闻",
-    open_orders: "活动挂单", picks_screener_rank: "选股排行", risk_and_alarms: "风控告警",
-    order_history_trace: "委托历史", pnl_and_pairings: "盈亏配对", ops_and_daily_reports: "操作与日报",
-    trades_and_time_analytics: "成交统计", bookkeeping_and_subbook: "账本记账", order_budget_estimate: "预算估算",
-    system_health_and_pacing: "系统状态", ui_navigate: "页面跳转", manage_watchlist: "自选管理",
-    manage_op_report: "操作报告", manage_lot_pairing: "批次配对", manage_draft: "草稿管理",
-    prepare_order_preview: "下单核对单", prepare_order_action_preview: "改撤核对单", manage_bookkeeping: "账本管理",
-    manage_notices_and_sync: "通知同步", engine_control: "引擎控制", con_id: "合约编号", ib_order_id: "委托单号",
-    attached_legs_zh: "附带保护单",
+    account_overview: "账户总览", picks_and_watchlist: "自选选股", stock_decision_board: "个股看板", option_chain_lookup: "期权链查询", option_range_strategy: "区间期权测算", market_news: "市场新闻", open_orders: "活动挂单", picks_screener_rank: "选股排行", risk_and_alarms: "风控告警", order_history_trace: "委托历史", pnl_and_pairings: "盈亏配对", ops_and_daily_reports: "操作与日报", trades_and_time_analytics: "成交统计", bookkeeping_and_subbook: "账本记账", order_budget_estimate: "预算估算", system_health_and_pacing: "系统状态", ui_navigate: "页面跳转", manage_watchlist: "自选管理", manage_op_report: "操作报告", manage_lot_pairing: "批次配对", manage_draft: "草稿管理", prepare_order_preview: "下单核对单", prepare_order_action_preview: "改撤核对单", manage_bookkeeping: "账本管理", manage_notices_and_sync: "通知同步", engine_control: "引擎控制", con_id: "合约编号", ib_order_id: "委托单号", attached_legs_zh: "附带保护单", manual_order: "外部手工单",
   };
-  var TOOL_NAME_RE = new RegExp("\\b(" + Object.keys(TOOL_LABELS_ZH).join("|") + ")\\b", "g");
-  function humanizeToolIdentifiers(text) {
-    return text ? String(text).replace(TOOL_NAME_RE, function (m) { return TOOL_LABELS_ZH[m] || m; }) : "";
+  var TOOL_KEYS = Object.keys(TOOL_LABELS_ZH);
+  var TOOL_NAME_RE = new RegExp("\\b(" + TOOL_KEYS.join("|") + ")(?:=(?:true|false))?\\b", "g");
+  function humanizeToolIdentifiers(text, isStreaming) {
+    if (!text) return "";
+    var out = String(text).replace(TOOL_NAME_RE, function (_m, k) { return TOOL_LABELS_ZH[k] || _m; });
+    if (isStreaming) {
+      var tail = out.match(/[a-z][a-z0-9_]*$/);
+      if (tail && tail[0].length >= 2 && TOOL_KEYS.some(function (k) { return k.indexOf(tail[0]) === 0 && k.length > tail[0].length; })) out = out.slice(0, out.length - tail[0].length);
+    }
+    return out;
   }
 
   var NON_TICKERS = {
@@ -298,9 +296,13 @@
   function resizeComposerInput() {
     var inp = $("ai-q");
     if (!inp) return;
-    inp.style.height = "auto";
-    var nextH = inp.value ? Math.min(112, Math.max(24, inp.scrollHeight)) : 24;
-    inp.style.height = nextH + "px";
+    var mask = $("ai-mask");
+    if (mask && mask.getAttribute && mask.getAttribute("data-ai-layout") === "floating") {
+      inp.style.height = "28px";
+    } else {
+      inp.style.height = "auto";
+      inp.style.height = (inp.value ? Math.min(112, Math.max(24, inp.scrollHeight)) : 24) + "px";
+    }
     syncSendButton();
   }
 
@@ -421,16 +423,19 @@
   function renderLiveBar(statusText) {
     var bar = $("ai-live-bar");
     var shell = $("ai-composer-shell");
+    var att = $("ai-attach");
     if (!bar) return;
     var sess = liveSession;
     var active = isLiveOn();
     if (!active && !statusText) {
       bar.hidden = true;
       if (shell && shell.classList) shell.classList.remove("is-live-on");
+      if (att && att.classList) att.classList.remove("is-live-hidden");
       return;
     }
     bar.hidden = false;
     if (shell && shell.classList) shell.classList.add("is-live-on");
+    if (att && att.classList) att.classList.add("is-live-hidden");
     ensureLiveBarDom(bar);
     var statusEl = $("ai-live-status");
     if (statusEl) statusEl.textContent = statusText || (sess && sess.statusText) || "实时通话";
@@ -439,25 +444,12 @@
     var capEl = $("ai-live-cap");
     if (capEl) {
       var cleanCap = liveCaption ? humanizeToolIdentifiers(liveCaption) : "";
-      if (cleanCap) {
-        capEl.hidden = false;
-        if (capEl.classList) capEl.classList.remove("is-hint");
-        capEl.textContent = cleanCap;
-      } else if (sess && sess.state === "active") {
-        capEl.hidden = false;
-        if (capEl.classList) capEl.classList.add("is-hint");
-        capEl.textContent = "随时开口打断";
-      } else {
-        capEl.hidden = true;
-        capEl.textContent = "";
-      }
+      if (cleanCap) { capEl.hidden = false; if (capEl.classList) capEl.classList.remove("is-hint"); capEl.textContent = cleanCap; }
+      else if (sess && sess.state === "active") { capEl.hidden = false; if (capEl.classList) capEl.classList.add("is-hint"); capEl.textContent = "随时开口打断"; }
+      else { capEl.hidden = true; capEl.textContent = ""; }
     }
     var muteBtn = $("ai-live-mute");
-    if (muteBtn) {
-      var muted = !!(sess && sess.muted);
-      muteBtn.textContent = muted ? "已静音" : "静音";
-      if (muteBtn.classList) muteBtn.classList.toggle("is-muted", muted);
-    }
+    if (muteBtn) { var muted = !!(sess && sess.muted); muteBtn.textContent = muted ? "已静音" : "静音"; if (muteBtn.classList) muteBtn.classList.toggle("is-muted", muted); }
     var expBtn = $("ai-live-expand");
     if (expBtn) expBtn.textContent = sheetOpen ? "收起" : "记录";
     updateLiveMeters();
@@ -718,7 +710,7 @@
             liveUserTurn = null;
             liveUserBuf = "";
             liveBotBuf += msg.text;
-            var cleanBotBuf = humanizeToolIdentifiers(liveBotBuf);
+            var cleanBotBuf = humanizeToolIdentifiers(liveBotBuf, true);
             liveCaption = cleanBotBuf.slice(-56);
             renderLiveBar();
             if (!liveBotTurn) {
@@ -727,10 +719,7 @@
               if (st) st.hidden = true;
             }
             var bb = liveBotTurn ? liveBotTurn.querySelector(".ai-bub") : null;
-            if (bb) {
-              bb.hidden = false;
-              bb.innerHTML = renderMarkdown(cleanBotBuf);
-            }
+            if (bb) { bb.hidden = false; bb.innerHTML = renderMarkdown(cleanBotBuf); }
             scrollBottom();
           } else if (msg.type === "tool_call" && msg.tool) {
             if (!liveBotTurn) liveBotTurn = createAssistantTurn();
@@ -761,6 +750,11 @@
             liveUserTurn = null;
             liveUserBuf = "";
             if (liveBotBuf) {
+              var finalBotBuf = humanizeToolIdentifiers(liveBotBuf, false);
+              liveCaption = finalBotBuf.slice(-56);
+              var finalBb = liveBotTurn ? liveBotTurn.querySelector(".ai-bub") : null;
+              if (finalBb) finalBb.innerHTML = renderMarkdown(finalBotBuf);
+              renderLiveBar();
               liveBotTurn = null;
               liveBotBuf = "";
             }

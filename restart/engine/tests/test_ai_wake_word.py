@@ -1937,6 +1937,11 @@ console.log("CHAT_GUARD_OK");
     assert "CHAT_GUARD_OK" in proc2.stdout
 
     # F1 回归：local-fast 模式下仅有远程语音(localService===false)时绝不调用 speechSynthesis.speak
+    # 同时验证 F3（ai-history.js 离线 local-llm 即使带 on 也必须隐藏）与 F4（ai-wake.js 离线错误不得泄露 18081/本地路径）
+    hist_src = (STATIC / "ai-history.js").read_text(encoding="utf-8")
+    assert 'if (p === "local-llm") {\n            opts[i].hidden = !ready;' in hist_src, "离线 local-llm 必须严格按 ready 隐藏 (F3)"
+    wake_src = (STATIC / "ai-wake.js").read_text(encoding="utf-8")
+    assert 'footMsg.textContent = "本机语音服务未启动"' in wake_src and 'footMsg.textContent = "本机语音凭证未就绪"' in wake_src, "唤醒页脚必须脱敏映射端口与文件路径错误 (F4)"
     tts_js = STATIC / "ai-tts.js"
     tts_script = r"""
 const fs = require("fs");

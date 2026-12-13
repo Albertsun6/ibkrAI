@@ -754,6 +754,10 @@ html.nav-collapsed #btn-side { background: var(--c-seg-on); color: var(--c-text)
 }
 .ai-live-bar[hidden] { display: none !important; }
 .ai-composer-shell.is-live-on .ai-composer { display: none !important; }
+.ai-attach.is-live-hidden,
+#ai-dock:has(.ai-composer-shell.is-live-on) .ai-attach,
+#ai-dock:has(.ai-composer-shell.is-wake-recording) .ai-attach,
+#ai-dock:has(.ai-composer-shell.has-wake-notice) .ai-attach { display: none !important; }
 .ai-live-dot { flex: none; }
 .ai-live-status { flex: none; font-weight: var(--fw-semibold); white-space: nowrap; }
 .ai-live-mode { display: none !important; }
@@ -984,6 +988,7 @@ html[data-theme="light"] .ai-mask[data-ai-layout="floating"] .ai-composer-shell 
 }
 .ai-composer textarea::placeholder { color: var(--c-text-3); }
 .ai-cbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.ai-mask[data-ai-layout="floating"] .ai-cbar { flex-wrap: nowrap; }
 .ai-cleft, .ai-cright { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
 .ai-mdiv {
   margin: 4px 6px 2px;
@@ -1471,7 +1476,7 @@ tr.sel td.stk.td-flash-down { animation: desk-flash-down-stk-s 0.9s linear; }
 }
 #cmdq { font-size: var(--fs-base); line-height: var(--cmd-head-h); }
 .ai-composer #ai-q { flex: 1 0 100%; order: -1; width: 100%; min-height: 24px; max-height: 112px; height: auto; padding: 2px 4px; border: 0; border-radius: 0; background: transparent; font-size: var(--fs-base); line-height: 1.45; }
-.ai-mask[data-ai-layout="floating"] .ai-composer #ai-q { order: 0; flex: 1 1 132px; width: auto; min-width: 112px; padding: 4px 6px; }
+.ai-mask[data-ai-layout="floating"] .ai-composer #ai-q { order: 0; flex: 1 1 64px; width: auto; min-width: 64px; height: 28px; max-height: 28px; overflow-y: auto; padding: 4px 6px; }
 
 .desk-app .desk-filter label {
   display: flex;

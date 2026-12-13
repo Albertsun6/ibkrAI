@@ -780,7 +780,18 @@
     } else {
       if (stPill) { stPill.classList.remove("is-ready"); stPill.classList.add("is-down"); }
       if (stTxt) stTxt.textContent = "未就绪";
-      if (footMsg) footMsg.textContent = kwsStatus.error || "离线语音模型未安装";
+      if (footMsg) {
+        var rawErr = String(kwsStatus.error || "").toLowerCase();
+        if (rawErr.indexOf("18081") >= 0 || rawErr.indexOf("连接") >= 0 || rawErr.indexOf("refused") >= 0 || rawErr.indexOf("timeout") >= 0) {
+          footMsg.textContent = "本机语音服务未启动";
+        } else if (rawErr.indexOf("key") >= 0 || rawErr.indexOf("密钥") >= 0 || rawErr.indexOf("/") >= 0 || rawErr.indexOf("401") >= 0 || rawErr.indexOf("403") >= 0) {
+          footMsg.textContent = "本机语音凭证未就绪";
+        } else if (rawErr.indexOf("model") >= 0 || rawErr.indexOf("模型") >= 0 || rawErr.indexOf("sherpa") >= 0) {
+          footMsg.textContent = "离线语音模型未安装";
+        } else {
+          footMsg.textContent = "离线语音暂不可用";
+        }
+      }
       if (copyBtn) copyBtn.hidden = false;
     }
 
