@@ -21,6 +21,7 @@ from ibkr_engine.bookkeeping import (
     list_people,
 )
 from ibkr_engine.company_names import cached_company_names, display_company_name
+from ibkr_engine.engine_flex import effective_flex_report_meta
 from ibkr_engine.order_presets import load_order_presets
 from ibkr_engine.order_ticket import clean_symbol, estimated_commission
 from ibkr_engine.picks_manual import add_member, manual_path
@@ -266,6 +267,7 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
             continue
     snap = engine.snapshot() if callable(getattr(engine, "snapshot", None)) else {}
     sp = snap.get("pnl") or {}
+    flex_meta = effective_flex_report_meta(engine)
     sub = build_subbook_report(
         raw_executions=raw_execs,
         manual_pairings=manual,
@@ -287,8 +289,8 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
         trader_filter=str(a.get("trader") or "").strip() or None,
         symbol_filter=clean_symbol(str(a.get("symbol") or "")) or None,
         name_lookup=_company_name_map(engine),
-        coverage_from=engine.store.get_meta("flex.coverage_from") or "",
-        coverage_to=engine.store.get_meta("flex.coverage_to") or "",
+        coverage_from=flex_meta["coverage_from"],
+        coverage_to=flex_meta["coverage_to"],
         broker_daily_realized_usd=sp.get("realized"),
         net_liquidation_usd=sp.get("net_liquidation"),
         daily_pnl_usd=sp.get("daily"),
@@ -559,6 +561,69 @@ def prepare_bookkeeping_proposal(broker: Any, engine: Any, run_id: str, a: dict[
     return {"ok": False, "error": f"未知 manage_bookkeeping 操作：{op}"}
 
 
+def run_notices_sync_data(engine: Any) -> dict[str, Any]:
+    """统一执行网关会话成交回放与 Flex 历史同步，paper 模式下无可用对账动作时明确返回失败。"""
+    broker = getattr(engine, "broker", None)
+    is_conn_fn = getattr(broker, "is_connected", None)
+    connected = bool(is_conn_fn()) if callable(is_conn_fn) else False
+    rec_fn = getattr(broker, "reconcile", None)
+    reconcile_ok = False
+    reconcile_err = ""
+    if callable(rec_fn) and connected:
+        try:
+            try:
+                rec_fn(force=True, full_replay=True)
+            except TypeError:
+                rec_fn(force=True)
+            reconcile_ok = True
+        except Exception as exc:
+            reconcile_err = str(exc) or exc.__class__.__name__
+            log.warning("AI sync_data 触发 reconcile 失败", exc_info=True)
+    elif not connected:
+        reconcile_err = "网关未连接，无法执行会话成交对账"
+    else:
+        reconcile_err = "当前网关不支持会话成交对账"
+
+    flex_res = engine.sync_flex_now()
+    paper_disabled = isinstance(flex_res, dict) and bool(flex_res.get("disabled_in_paper"))
+    flex_ok = isinstance(flex_res, dict) and bool(flex_res.get("ok"))
+    if paper_disabled:
+        if reconcile_ok:
+            return {
+                "ok": True,
+                "reconcile_ok": True,
+                "flex_sync": flex_res,
+                "message": "已触发当前会话成交对账（模拟盘模式已禁用 Flex 历史同步）",
+            }
+        return {
+            "ok": False,
+            "reconcile_ok": False,
+            "flex_sync": flex_res,
+            "error": f"{reconcile_err}，且模拟盘模式已硬禁用 Flex 历史同步",
+        }
+    if not reconcile_ok and not flex_ok:
+        flex_err = (flex_res.get("error") if isinstance(flex_res, dict) else "") or "Flex 同步未执行"
+        return {
+            "ok": False,
+            "reconcile_ok": False,
+            "flex_sync": flex_res,
+            "error": f"{reconcile_err}；{flex_err}",
+        }
+    if reconcile_ok and flex_ok:
+        msg = "已触发成交对账与 Flex 历史同步"
+    elif reconcile_ok:
+        flex_err = (flex_res.get("error") if isinstance(flex_res, dict) else "") or ""
+        msg = f"已触发当前会话成交对账（Flex 未同步：{flex_err}）" if flex_err else "已触发当前会话成交对账"
+    else:
+        msg = f"已完成 Flex 历史同步（{reconcile_err}）"
+    return {
+        "ok": True,
+        "reconcile_ok": reconcile_ok,
+        "flex_sync": flex_res,
+        "message": msg,
+    }
+
+
 def execute_confirmed_proposal(
     engine: Any,
     act: str,
@@ -740,15 +805,11 @@ def execute_confirmed_proposal(
         return {"ok": True, "cleared": cleared, "message": "已归档清空提醒列表（底层成交完好保留）", "ui_action": {"refresh": ["notices"]}}
 
     if act == "notices_sync_data":
-        fn = getattr(engine.broker, "reconcile", None)
-        if callable(fn):
-            try:
-                fn(force=True, full_replay=True)
-            except Exception:
-                log.warning("AI confirm sync_data 触发 reconcile 失败", exc_info=True)
-        flex_res = engine.sync_flex_now()
-        _record_panel_audit(engine, actor, "ai_confirm.notices_sync_data", "sync", ip)
-        return {"ok": True, "flex_sync": flex_res, "message": "已触发成交对账与 Flex 历史同步", "ui_action": {"refresh": ["reports", "positions", "orders"]}}
+        res = run_notices_sync_data(engine)
+        _record_panel_audit(engine, actor, "ai_confirm.notices_sync_data", "ok" if res.get("ok") else "failed", ip)
+        if res.get("ok"):
+            res["ui_action"] = {"refresh": ["reports", "positions", "orders"]}
+        return res
 
     if act == "notices_scan_picks":
         from ibkr_engine import stock_picks

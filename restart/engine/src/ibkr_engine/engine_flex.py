@@ -5,14 +5,51 @@ from __future__ import annotations
 import logging
 import os
 from datetime import datetime, timedelta
+from typing import Any
 
 from ibkr_engine.flex import FlexClient, FlexError, FlexNotConfigured, redact_account_ids
 from ibkr_engine.models import ObservedExecution
 
 log = logging.getLogger("ibkr_engine")
 
+PAPER_FLEX_DISABLED_REASON = "模拟盘（paper）模式已硬禁用 Flex 同步，防止误拉实盘账单。"
+
+
+def effective_flex_report_meta(engine: Any, *, nav_count_fallback: int = 0) -> dict[str, Any]:
+    """返回报表与账本使用的 Flex 覆盖与同步元数据；paper 模式下强制清空历史残留字段。"""
+    is_paper = bool(getattr(getattr(engine, "cfg", None), "is_paper", True))
+    if is_paper:
+        return {
+            "coverage_from": "",
+            "coverage_to": "",
+            "last_ok_at": "",
+            "nav_count": 0,
+            "query_id": "",
+            "trade_confirm_query_id": "",
+            "tc_last_ok_at": "",
+            "disabled_in_paper": True,
+        }
+    store = engine.store
+    qid_fn = getattr(engine, "_flex_query_id", None)
+    tc_fn = getattr(engine, "_flex_trade_confirm_query_id", None)
+    return {
+        "coverage_from": store.get_meta("flex.coverage_from") or "",
+        "coverage_to": store.get_meta("flex.coverage_to") or "",
+        "last_ok_at": store.get_meta("flex.last_ok_at") or "",
+        "nav_count": int(store.get_meta("flex.nav_count") or nav_count_fallback or 0),
+        "query_id": qid_fn() if callable(qid_fn) else (store.get_meta("flex.query_id") or ""),
+        "trade_confirm_query_id": (
+            tc_fn() if callable(tc_fn) else (store.get_meta("flex.trade_confirm_query_id") or "")
+        ),
+        "tc_last_ok_at": store.get_meta("flex.tc_last_ok_at") or "",
+        "disabled_in_paper": False,
+    }
+
 
 class EngineFlexMixin:
+    def _flex_blocked_in_paper(self) -> bool:
+        return bool(getattr(self.cfg, "is_paper", True))
+
     def _after_hhmm(self, raw: str, default: tuple[int, int]) -> bool:
         now = self.clock.now_et()
         try:
@@ -23,18 +60,24 @@ class EngineFlexMixin:
         return (now.hour, now.minute) >= threshold
 
     def _flex_query_id(self) -> str:
+        if self._flex_blocked_in_paper():
+            return ""
         env_qid = str(self.cfg.flex_query_id or "").strip()
         if env_qid:
             return env_qid
         return str(self.store.get_meta("flex.query_id") or "").strip()
 
     def _flex_trade_confirm_query_id(self) -> str:
+        if self._flex_blocked_in_paper():
+            return ""
         env_qid = str(os.environ.get("IBKR_ENGINE_FLEX_TRADE_CONFIRM_QUERY_ID") or "").strip()
         if env_qid:
             return env_qid
         return str(self.store.get_meta("flex.trade_confirm_query_id") or "").strip()
 
     def _flex(self) -> FlexClient:
+        if self._flex_blocked_in_paper():
+            return FlexClient("", "")
         if self._flex_client is None:
             self._flex_client = FlexClient(
                 self.cfg.flex_token,
@@ -99,6 +142,8 @@ class EngineFlexMixin:
 
     def _hydrate_local_flex_if_needed(self) -> None:
         """若本地已有 flex/last.xml 且尚未回填 v2 元数据（trade_date/汇率/借券费/股息分红/利息），启动时幂等回填一次。"""
+        if self._flex_blocked_in_paper():
+            return
         try:
             xml_path = self.cfg.data_dir / "flex" / "last.xml"
             if not xml_path.exists():
@@ -122,6 +167,14 @@ class EngineFlexMixin:
             log.exception("本地 Flex 元数据回填失败（不影响主流程）")
 
     def sync_flex_now(self, query_id: str = "", trade_confirm_query_id: str = "") -> dict:
+        if self._flex_blocked_in_paper():
+            return {
+                "ok": False,
+                "disabled_in_paper": True,
+                "kind": "paper_disabled",
+                "error": PAPER_FLEX_DISABLED_REASON,
+                "flex": self._flex_snapshot(),
+            }
         qid = str(query_id or "").strip()
         if qid:
             if not qid.isdigit() or len(qid) < 4 or len(qid) > 12:
@@ -252,6 +305,8 @@ class EngineFlexMixin:
             return False
 
     def _should_fetch_flex(self) -> bool:
+        if self._flex_blocked_in_paper():
+            return False
         client = self._flex()
         if not client.configured():
             return False
@@ -304,7 +359,7 @@ class EngineFlexMixin:
                             rec_fn(force=True, full_replay=True)
                         except TypeError:
                             pass
-            if not self._should_fetch_flex():
+            if self._flex_blocked_in_paper() or not self._should_fetch_flex():
                 return
             now = self.clock.now_utc().isoformat()
             self.store.set_meta("flex.last_try_at", now)
@@ -368,6 +423,25 @@ class EngineFlexMixin:
         (folder / "last.xml").write_text(redacted, encoding="utf-8")
 
     def _flex_snapshot(self) -> dict:
+        if self._flex_blocked_in_paper():
+            return {
+                "enabled": False,
+                "configured": False,
+                "disabled_in_paper": True,
+                "query_id": "",
+                "trade_confirm_query_id": "",
+                "has_token": False,
+                "tc_last_ok_at": "",
+                "tc_trade_count": "",
+                "last_ok_at": "",
+                "last_try_at": "",
+                "last_result": "disabled_paper",
+                "last_error": "",
+                "coverage_from": "",
+                "coverage_to": "",
+                "nav_count": "",
+                "note": PAPER_FLEX_DISABLED_REASON,
+            }
         status = self._flex().status()
         last_result = self.store.get_meta("flex.last_result")
         last_error = self.store.get_meta("flex.last_error")

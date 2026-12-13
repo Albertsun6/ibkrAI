@@ -895,7 +895,7 @@
               <div class="sop-body">
                 <ul>
                   <li><strong>8787 实盘只读台</strong>：连接 <code>127.0.0.1:4001</code>（仅当 yaml 与 env 同时为 <code>live</code>），数据目录 <code>restart/engine/data/</code>，保持 <code>TRADING_ENABLED=false</code> + Gateway <code>Read-Only API</code> 勾选，示例账号 <code>U2***08</code>。</li>
-                  <li><strong>8788 模拟试单台</strong>：连接 <code>127.0.0.1:4002</code>，必须使用独立数据目录 <code>~/.ibkr-engine-paper</code>（示例账号 <code>DU***39</code>），设 <code>LOAD_DOTENV=0</code> 并显式关闭 GrokBot 与 Flex。</li>
+                  <li><strong>8788 模拟试单台</strong>：连接 <code>127.0.0.1:4002</code>，必须使用独立数据目录 <code>~/.ibkr-engine-paper</code>（示例账号 <code>DU***39</code>），设 <code>LOAD_DOTENV=0</code>、关闭 GrokBot，且代码层在 <code>paper</code> 模式已自动跳过 Keychain <code>flex-token</code> 并硬禁用 Flex。</li>
                   <li><strong>严禁泄露</strong>：任何文档、脚本、测试均只允许出现脱敏账号示例，绝不写入真实账户号、Token 或私钥。</li>
                 </ul>
               </div>
@@ -1070,7 +1070,7 @@
           <!-- Copyable Command Cards -->
           <div class="panel cmd-card" data-mod="safety" data-tags="8788 模拟盘 启动命令 paper 4002 ibkr-engine-paper GrokBot Flex 禁用">
             <div class="cmd-top">
-              <span class="cmd-title">① 8788 隔离模拟盘（Paper Trading）安全启动命令（禁用 GrokBot 与 Flex）</span>
+              <span class="cmd-title">① 8788 隔离模拟盘（Paper Trading）安全启动命令（禁用 GrokBot，代码层硬禁 Flex）</span>
               <button type="button" class="copy-btn" data-copy-target="cmd-paper">复制命令</button>
             </div>
             <pre id="cmd-paper">mkdir -p "$HOME/.ibkr-engine-paper"
@@ -1087,6 +1087,7 @@ IBKR_ENGINE_TRADING_ENABLED=true \
 IBKR_ENGINE_GROKBOT_WEBHOOK_URL=disabled \
 IBKR_ENGINE_GROKBOT_WEBHOOK_KEY=disabled \
 IBKR_ENGINE_FLEX_QUERY_ID="" \
+IBKR_ENGINE_FLEX_TRADE_CONFIRM_QUERY_ID="" \
 .venv/bin/python -m ibkr_engine --data-dir "$HOME/.ibkr-engine-paper"</pre>
           </div>
 

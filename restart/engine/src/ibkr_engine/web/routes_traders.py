@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from ibkr_engine.bookkeeping import fetch_live_positions_safe, list_people
+from ibkr_engine.engine_flex import effective_flex_report_meta
 from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
 
 
@@ -59,8 +60,7 @@ def register_trader_routes(
             daily_pnl = sp.get("daily")
         positions, val_ok, val_err = fetch_live_positions_safe(engine)
 
-        cov_from = engine.store.get_meta("flex.coverage_from") or ""
-        cov_to = engine.store.get_meta("flex.coverage_to") or ""
+        flex_meta = effective_flex_report_meta(engine, nav_count_fallback=len(navs))
 
         res = build_subbook_report(
             raw_executions=raw_execs,
@@ -83,8 +83,8 @@ def register_trader_routes(
             trader_filter=trader or None,
             symbol_filter=symbol or None,
             name_lookup=company_name_map(),
-            coverage_from=cov_from,
-            coverage_to=cov_to,
+            coverage_from=flex_meta["coverage_from"],
+            coverage_to=flex_meta["coverage_to"],
             broker_daily_realized_usd=acct_rpnl,
             net_liquidation_usd=nlv,
             daily_pnl_usd=daily_pnl,
@@ -92,15 +92,12 @@ def register_trader_routes(
         )
         res["valuation_available"] = val_ok
         res["valuation_error"] = val_err
-        res["flex_meta"]["last_ok_at"] = engine.store.get_meta("flex.last_ok_at") or ""
-        res["flex_meta"]["nav_count"] = int(engine.store.get_meta("flex.nav_count") or len(navs) or 0)
-        qid_fn = getattr(engine, "_flex_query_id", None)
-        tc_fn = getattr(engine, "_flex_trade_confirm_query_id", None)
-        res["flex_meta"]["query_id"] = qid_fn() if callable(qid_fn) else (engine.store.get_meta("flex.query_id") or "")
-        res["flex_meta"]["trade_confirm_query_id"] = (
-            tc_fn() if callable(tc_fn) else (engine.store.get_meta("flex.trade_confirm_query_id") or "")
-        )
-        res["flex_meta"]["tc_last_ok_at"] = engine.store.get_meta("flex.tc_last_ok_at") or ""
+        res["flex_meta"]["last_ok_at"] = flex_meta["last_ok_at"]
+        res["flex_meta"]["nav_count"] = flex_meta["nav_count"]
+        res["flex_meta"]["query_id"] = flex_meta["query_id"]
+        res["flex_meta"]["trade_confirm_query_id"] = flex_meta["trade_confirm_query_id"]
+        res["flex_meta"]["tc_last_ok_at"] = flex_meta["tc_last_ok_at"]
+        res["flex_meta"]["disabled_in_paper"] = flex_meta["disabled_in_paper"]
         return res
 
     @app.get("/api/reports/subbook")
@@ -153,19 +150,28 @@ def register_trader_routes(
             from ibkr_engine.db import transaction
 
             reset_flex = False
+            is_paper = bool(getattr(getattr(engine, "cfg", None), "is_paper", False))
             with transaction(engine.store.conn):
                 if "flex_query_id" in body:
                     fqid = str(body.get("flex_query_id") or "").strip()
-                    if fqid and (not fqid.isdigit() or not (4 <= len(fqid) <= 12)):
-                        raise ValueError("Activity Flex Query ID 需为 4–12 位数字")
-                    if fqid:
-                        engine.store.set_meta("flex.query_id", fqid)
-                        reset_flex = True
+                    if is_paper:
+                        if fqid:
+                            raise ValueError("模拟盘（paper）模式已硬禁用 Flex，不可保存 Flex Query ID")
+                    else:
+                        if fqid and (not fqid.isdigit() or not (4 <= len(fqid) <= 12)):
+                            raise ValueError("Activity Flex Query ID 需为 4–12 位数字")
+                        if fqid:
+                            engine.store.set_meta("flex.query_id", fqid)
+                            reset_flex = True
                 if "trade_confirm_query_id" in body:
                     tcqid = str(body.get("trade_confirm_query_id") or "").strip()
-                    if tcqid and (not tcqid.isdigit() or not (4 <= len(tcqid) <= 12)):
-                        raise ValueError("成交确认 Flex Query ID 需为 4–12 位数字")
-                    engine.store.set_meta("flex.trade_confirm_query_id", tcqid)
+                    if is_paper:
+                        if tcqid:
+                            raise ValueError("模拟盘（paper）模式已硬禁用 Flex，不可保存 Flex Query ID")
+                    else:
+                        if tcqid and (not tcqid.isdigit() or not (4 <= len(tcqid) <= 12)):
+                            raise ValueError("成交确认 Flex Query ID 需为 4–12 位数字")
+                        engine.store.set_meta("flex.trade_confirm_query_id", tcqid)
                 updated = engine.store.save_trader_config(body)
             if reset_flex:
                 engine._flex_client = None

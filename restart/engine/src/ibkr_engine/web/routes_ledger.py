@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
+from ibkr_engine.engine_flex import effective_flex_report_meta
 from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
 
 
@@ -104,8 +105,11 @@ def register_ledger_routes(
             return res, build_ledger(engine.snapshot())
 
         sync, ledger_data = await asyncio.to_thread(_run_sync)
+        payload: dict[str, Any] = {"ok": bool(sync.get("ok")), "sync": sync, "ledger": ledger_data}
+        if not sync.get("ok") and sync.get("error"):
+            payload["error"] = sync["error"]
         return JSONResponse(
-            {"ok": bool(sync.get("ok")), "sync": sync, "ledger": ledger_data},
+            payload,
             status_code=200 if sync.get("ok") else 400,
         )
 
@@ -146,6 +150,7 @@ def register_ledger_routes(
 
         navs, flows = _nav_and_flow_dates()
         raw_execs, manual, cache_key = _execs_and_cache_key()
+        flex_meta = effective_flex_report_meta(engine)
         csv_text = export_pnl_csv(
             raw_executions=raw_execs,
             nav_rows=navs,
@@ -156,8 +161,8 @@ def register_ledger_routes(
             end_str=end or None,
             symbol_filter=symbol or None,
             name_lookup=_company_name_map(),
-            coverage_from=engine.store.get_meta("flex.coverage_from") or "",
-            coverage_to=engine.store.get_meta("flex.coverage_to") or "",
+            coverage_from=flex_meta["coverage_from"],
+            coverage_to=flex_meta["coverage_to"],
             cache_key=cache_key,
         )
         safe_start = "".join(ch for ch in str(start or "") if ch.isalnum() or ch in ("_", "-")) or "recent"
@@ -181,8 +186,7 @@ def register_ledger_routes(
         elif callable(getattr(engine, "snapshot", None)):
             snap = engine.snapshot()
             acct_rpnl = ((snap.get("pnl") or {}).get("realized")) if isinstance(snap, dict) else None
-        cov_from = engine.store.get_meta("flex.coverage_from") or ""
-        cov_to = engine.store.get_meta("flex.coverage_to") or ""
+        flex_meta = effective_flex_report_meta(engine, nav_count_fallback=len(navs))
         res = build_pnl_report(
             raw_executions=raw_execs,
             nav_rows=navs,
@@ -193,18 +197,18 @@ def register_ledger_routes(
             end_str=end or None,
             symbol_filter=symbol or None,
             name_lookup=_company_name_map(),
-            coverage_from=cov_from,
-            coverage_to=cov_to,
+            coverage_from=flex_meta["coverage_from"],
+            coverage_to=flex_meta["coverage_to"],
             broker_daily_realized_usd=acct_rpnl,
             cache_key=cache_key,
         )
-        tc_fn = getattr(engine, "_flex_trade_confirm_query_id", None)
-        res["trade_confirm_configured"] = bool(tc_fn()) if callable(tc_fn) else False
+        res["trade_confirm_configured"] = bool(flex_meta["trade_confirm_query_id"])
         res["flex_meta"] = {
-            "coverage_from": cov_from,
-            "coverage_to": cov_to,
-            "last_ok_at": engine.store.get_meta("flex.last_ok_at") or "",
-            "nav_count": int(engine.store.get_meta("flex.nav_count") or len(navs) or 0),
+            "coverage_from": flex_meta["coverage_from"],
+            "coverage_to": flex_meta["coverage_to"],
+            "last_ok_at": flex_meta["last_ok_at"],
+            "nav_count": flex_meta["nav_count"],
+            "disabled_in_paper": flex_meta["disabled_in_paper"],
         }
         return res
 

@@ -19,6 +19,7 @@ import time
 from typing import Any
 
 from ibkr_engine.company_names import cached_company_names, display_company_name, resolve_company_alias
+from ibkr_engine.engine_flex import effective_flex_report_meta
 from ibkr_engine.picks_manual import add_member, load_members, manual_path
 from ibkr_engine.pnl_reports import (
     build_op_report_detail,
@@ -421,6 +422,7 @@ class AIActionBroker:
                 if cpath
                 else {}
             )
+            flex_meta = effective_flex_report_meta(engine)
             return build_pnl_report(
                 raw_executions=raw_execs,
                 nav_rows=navs,
@@ -431,8 +433,8 @@ class AIActionBroker:
                 end_str=str(a.get("end_date") or "").strip() or None,
                 symbol_filter=str(a.get("symbol") or "").strip() or None,
                 name_lookup=nmap,
-                coverage_from=engine.store.get_meta("flex.coverage_from") or "",
-                coverage_to=engine.store.get_meta("flex.coverage_to") or "",
+                coverage_from=flex_meta["coverage_from"],
+                coverage_to=flex_meta["coverage_to"],
                 broker_daily_realized_usd=acct_rpnl,
             )
 
@@ -819,16 +821,23 @@ class AIActionBroker:
                 return {"ok": True, "message": "已归档清空提醒列表（底层成交记录完好保留）"}
             if op == "sync_data":
                 if force_confirm:
+                    is_paper = bool(getattr(getattr(engine, "cfg", None), "is_paper", True))
+                    if is_paper:
+                        return self._emit_confirm_card(
+                            run_id,
+                            action="notices_sync_data",
+                            params={},
+                            title="确认触发当前模拟盘会话成交对账？",
+                            detail="仅只读回放当前模拟盘网关会话成交，不报单（模拟盘模式已硬禁用 Flex 历史同步）。",
+                            msg="已在聊天框弹出对账确认卡片，请点击「确认执行」。",
+                        )
                     return self._emit_confirm_card(run_id, action="notices_sync_data", params={}, title="确认触发成交对账与 Flex 历史同步？", detail="只读拉取券商会话成交与历史净值，不报单。", msg="已在聊天框弹出同步确认卡片，请点击「确认执行」。")
-                fn = getattr(engine.broker, "reconcile", None)
-                if callable(fn):
-                    try:
-                        fn(force=True, full_replay=True)
-                    except Exception:
-                        logging.getLogger("ibkr_engine").warning("AI sync_data 触发 reconcile 失败", exc_info=True)
-                flex_res = engine.sync_flex_now()
-                self.push_event(run_id, {"type": "ui_action", "refresh": ["reports", "positions", "orders"]})
-                return {"ok": True, "flex_sync": flex_res}
+                from ibkr_engine.ai_local_tools import run_notices_sync_data
+
+                sync_res = run_notices_sync_data(engine)
+                if sync_res.get("ok"):
+                    self.push_event(run_id, {"type": "ui_action", "refresh": ["reports", "positions", "orders"]})
+                return sync_res
             if op == "scan_picks":
                 if force_confirm:
                     return self._emit_confirm_card(run_id, action="notices_scan_picks", params={}, title="确认刷新选股池本地指标缓存？", detail="清理并重算选股缓存，不发起额外交易。", msg="已在聊天框弹出刷新确认卡片，请点击「确认执行」。")
