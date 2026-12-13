@@ -310,7 +310,7 @@
     var step = plotW / slots;
     var bodyW = Math.max(1, Math.min(9, step * 0.62));
     var hasSession = bars.some(function (b) { return b.session; });
-    var topInset = compact ? (hasSession ? 16 : 6) : (isLineLike ? 36 : (hasSession ? 22 : 10));
+    var topInset = compact ? (hasSession ? 16 : 6) : (hasSession ? 40 : (isLineLike ? 36 : 10));
     var botInset = compact ? 6 : 10;
     var yMetric = { ph: PH, topInset: topInset, botInset: botInset, lo: lo, hi: hi, log: useLog };
     function yPrice(v) {
@@ -413,7 +413,7 @@
       return map[key] || "sd-ma";
     }
     var parts = ['<defs><clipPath id="sd-pclip"><rect x="' + plotL + '" y="0" width="' + plotW + '" height="' + PH + '"/></clipPath></defs>'];
-    if (hasSession) pushSessionBands(parts, bars, xAt, step, plotL, plotR, subTop + SH, isLineLike);
+    if (hasSession) pushSessionBands(parts, bars, xAt, step, plotL, plotR, subTop + SH, compact);
     var yLast = lastPx === null ? null : yPrice(lastPx);
     var yLastShown = yLast === null ? null : (outTop ? Math.max(1, topInset) : (outBot ? Math.max(1, PH - botInset) : Math.max(1, Math.min(PH - 1, yLast))));
     var yTicks = compact ? 2 : (PH < 110 ? 2 : (isLineLike ? Math.max(6, Math.min(14, Math.round(PH / 38))) : Math.max(4, Math.min(8, Math.round(PH / 64)))));
@@ -795,7 +795,7 @@
     );
   }
 
-  function pushSessionBands(parts, bars, xAt, step, plotL, plotR, bandH, isLineLike) {
+  function pushSessionBands(parts, bars, xAt, step, plotL, plotR, bandH, compact) {
     var runs = [];
     bars.forEach(function (b, i) {
       var s = b.session || "";
@@ -807,21 +807,33 @@
     runs.forEach(function (run, idx) {
       var x0 = Math.max(plotL, xAt(run.i0) - step / 2);
       var x1 = Math.min(plotR, xAt(run.i1) + step / 2);
-      var cls = run.session === "overnight" ? "sd-band-ovn" : run.session === "rth" ? "sd-band-rth" : "sd-band-ext";
-      if (!isLineLike) {
-        parts.push(
-          '<rect class="' + cls + '" x="' + x0.toFixed(1) + '" y="0" width="' + Math.max(0, x1 - x0).toFixed(1) +
-          '" height="' + bandH + '"/>'
-        );
-      }
+      var cls = run.session === "overnight"
+        ? "sd-band-ovn"
+        : run.session === "pre"
+          ? "sd-band-pre sd-band-ext"
+          : run.session === "rth"
+            ? "sd-band-rth"
+            : "sd-band-post sd-band-ext";
+      var lblCls = run.session === "overnight"
+        ? "sd-band-label-ovn"
+        : run.session === "pre"
+          ? "sd-band-label-pre"
+          : run.session === "rth"
+            ? "sd-band-label-rth"
+            : "sd-band-label-post";
+      parts.push(
+        '<rect class="' + cls + '" x="' + x0.toFixed(1) + '" y="0" width="' + Math.max(0, x1 - x0).toFixed(1) +
+        '" height="' + bandH + '"/>'
+      );
       if (idx > 0) {
         parts.push(
           '<line class="sd-band-line" x1="' + x0.toFixed(1) + '" x2="' + x0.toFixed(1) + '" y1="0" y2="' + bandH + '"/>'
         );
       }
-      if (!isLineLike && x1 - x0 >= 28 && run.zh) {
+      if (x1 - x0 >= 32 && run.zh) {
+        var lblY = compact ? 13 : 32;
         parts.push(
-          '<text class="sd-axis sd-band-label" text-anchor="middle" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="14">' +
+          '<text class="sd-axis sd-band-label ' + lblCls + '" text-anchor="middle" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + lblY + '">' +
           esc(run.zh) + "</text>"
         );
       }

@@ -125,12 +125,18 @@ html[data-theme="light"] .stock-detail {
 .sd-chart .sd-last-dot,
 .sd-chart .sd-last-pill,
 .sd-chart .sd-last-pill-t { pointer-events: none; }
-/* 盘中沿用图的原背景。盘前、盘后浅灰。夜盘灰蓝。颜色跟 html[data-theme]。 */
-.sd-chart .sd-band-rth { fill: transparent; }
+/* 四时段背景区分：夜盘（暮靛蓝）、盘前（晨琥珀）、盘中（聚光主底）、盘后（暮青蓝），随 html[data-theme/data-palette] 联动。 */
+.sd-chart .sd-band-rth { fill: var(--chart-band-rth, transparent); }
 .sd-chart .sd-band-ext { fill: var(--chart-band-ext); }
+.sd-chart .sd-band-pre { fill: var(--chart-band-pre, var(--chart-band-ext)); }
+.sd-chart .sd-band-post { fill: var(--chart-band-post, var(--chart-band-ext)); }
 .sd-chart .sd-band-ovn { fill: var(--chart-band-ovn); }
-.sd-chart .sd-band-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.55; }
-.sd-chart .sd-band-label { font-size: 13px; }
+.sd-chart .sd-band-line { stroke: var(--c-border, var(--muted)); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.75; }
+.sd-chart .sd-band-label { font-size: 13px; font-weight: 600; }
+.sd-chart .sd-band-label-ovn { fill: var(--chart-band-ovn-ink, var(--chart-axis, var(--muted))); }
+.sd-chart .sd-band-label-pre { fill: var(--chart-band-pre-ink, var(--chart-axis, var(--muted))); }
+.sd-chart .sd-band-label-rth { fill: var(--chart-band-rth-ink, var(--chart-axis, var(--muted))); }
+.sd-chart .sd-band-label-post { fill: var(--chart-band-post-ink, var(--chart-axis, var(--muted))); }
 .sd-chart rect.sd-up.sd-hollow { fill: var(--c-bg, var(--chart-bg, #ffffff)); stroke-width: 1.3; }
 .sd-chart line.sd-ohlc { stroke-width: 1.35; }
 .sd-chart .sd-area { stroke: none; }

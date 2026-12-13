@@ -945,7 +945,7 @@ html[data-theme="light"] .ai-wsend { background: var(--c-brand); color: #fff; }
   -webkit-backdrop-filter: blur(16px);
 }
 html[data-theme="light"] .ai-mask[data-ai-layout="floating"] .ai-composer-shell {
-  background: rgba(255, 255, 255, .92);
+  background: color-mix(in srgb, var(--c-tip-bg) 94%, transparent);
 }
 .ai-composer {
   border-radius: 20px;
@@ -3655,6 +3655,7 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"]:not(.is-mo
   display: inline-grid;
   place-items: center;
 }
+.desk-body .top-tools .theme-toggle { width: auto; min-width: 24px; padding: 0 7px; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); border: 1px solid var(--c-line); background: var(--c-seg); color: var(--c-text); }
 .desk-body .top-tools .theme-toggle:hover,
 .desk-body .top-tools .fill-notices-bell:hover {
   background: var(--c-hover);
@@ -3665,6 +3666,11 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"]:not(.is-mo
 .desk-body .top-tools .theme-toggle .theme-icon-moon { display: none; }
 html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-sun { display: none; }
 html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { display: block; }
+.desk-body .theme-menu { background: var(--c-bg); color: var(--c-text); border-color: var(--c-border); box-shadow: var(--shadow-dropdown); }
+.desk-body .theme-opt { color: var(--c-text); font-size: var(--fs-sm); }
+.desk-body .theme-opt:hover { background: var(--c-hover); }
+.desk-body .theme-opt.is-on { background: var(--c-active); color: var(--c-brand); }
+.desk-body .theme-swatch { border-color: var(--c-border); }
 .desk-body #stream-status {
   left: calc(var(--nav-w) + 12px);
   right: auto;
@@ -3904,9 +3910,9 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
   min-width: 184px;
   padding: 8px 10px;
   border-radius: var(--r);
-  background: #ffffff;
-  color: #070a13;
-  border: 1px solid #cbd5e1;
+  background: var(--c-tip-bg);
+  color: var(--c-tip-text);
+  border: 1px solid var(--c-border);
   border-left-width: 4px;
   box-shadow: 0 8px 24px rgba(7, 10, 19, 0.18);
   font-size: var(--fs-detail);
@@ -3920,11 +3926,11 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
 .c-ft-badge { display: inline-block; padding: 1px 6px; border-radius: var(--r-sm); font-weight: var(--fw-bold); color: #ffffff; }
 .c-ft-badge.is-buy { background: #059669; }
 .c-ft-badge.is-sell { background: #dc2626; }
-.c-ft-title { font-weight: var(--fw-semibold); color: #070a13; }
-.c-ft-main { color: #070a13; }
-.c-ft-main b.up { color: #047857; }
-.c-ft-main b.down { color: #b91c1c; }
-.c-ft-sub { color: #475569; }
+.c-ft-title { font-weight: var(--fw-semibold); color: var(--c-tip-text); }
+.c-ft-main { color: var(--c-tip-text); }
+.c-ft-main b.up { color: var(--c-up); }
+.c-ft-main b.down { color: var(--c-down); }
+.c-ft-sub { color: var(--c-text-2); }
 
 /* ---- 自动升级与人工检测升级样式（仅复用既有主题 Token） ---- */
 .upd-boot-banner {

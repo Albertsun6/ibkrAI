@@ -17,50 +17,50 @@
   --fs-price: 32px;  /* 详情大价格（W --font-size-s1 2rem；A 截图 333.630 与之相符） */
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
 
-  /* 文字色 —— W --lb-text-* / computed color */
-  --c-text: #070A13;        /* W --foreground 225 46% 5%；A #090E19 */
-  --c-text-2: #696E77;      /* W --lb-text-secondary 219 6% 44%；A 表头 #707279 */
-  --c-text-meta: #81888D;   /* W --lb-text-meta 205 5% 53% */
-  --c-text-3: #A8AAAD;      /* W --lb-text-tertiary 223 4% 66%（延时报价置灰也用它） */
-  --c-placeholder: #BCBDC1; /* W --lb-text-placeholder 228 4% 75% */
-  --c-market: #6C9BFF;      /* A 代码前「US」蓝 */
+  /* 文字色 —— 纯净浅白（classic）基底，升级至 WCAG AA/AAA 高对比度 */
+  --c-text: #0B101B;        /* 主文字 AAA >= 18:1 */
+  --c-text-2: #434B59;      /* 次文字 AAA >= 8.5:1 */
+  --c-text-meta: #555E6D;   /* 元信息 AA >= 6.2:1 */
+  --c-text-3: #667080;      /* 弱文字/停盘灰显 AA >= 4.8:1 */
+  --c-placeholder: #727C8C; /* 占位符 */
+  --c-market: #1D5BD6;      /* 代码前「US」蓝 AA >= 5.9:1 */
 
-  /* 涨跌色（绿涨红跌）—— W --theme-up 176 100% 34% / --theme-down 342 100% 61%；A 转 sRGB #02ADA2 / #FF3974 */
-  --c-up: #00ADA2;
-  --c-down: #FF3874;
-  --c-flat: #070A13;
-  --c-up-bg: rgba(0, 173, 162, .10);   /* W bg rgba(0,173,162,.1) */
-  --c-down-bg: rgba(255, 56, 116, .10);/* W bg rgba(255,56,116,.1) */
-  --c-flash-up: #DDF5F3;     /* 推测（按 A 跌闪烁色对称补） */
-  --c-flash-down: #FEE3EB;   /* A 盘前列闪烁底色 */
+  /* 涨跌色（绿涨红跌）—— 日间高对比 AA+ (>= 5.2:1) */
+  --c-up: #00736A;
+  --c-down: #C41B48;
+  --c-flat: #0B101B;
+  --c-up-bg: rgba(0, 115, 106, .11);
+  --c-down-bg: rgba(196, 27, 72, .11);
+  --c-flash-up: #DDF5F3;     /* 涨闪烁底色 */
+  --c-flash-down: #FEE3EB;   /* 跌闪烁底色 */
 
-  /* 品牌色 —— W --primary 180 100% 36% = #00B8B8；computed 保存按钮 */
-  --c-brand: #00B8B8;
-  --c-brand-hover: #24C7C7;  /* W --primary-hover 180 69% 45% */
-  --c-brand-soft: rgba(0, 184, 184, .12); /* W 「已应用的筛选器」bg */
-  --c-brand-tint: #E0FFFF;   /* W --lb-brand-secondary 180 100% 94% */
+  /* 品牌色 —— 日间高对比 AA+ (>= 5.4:1，白字对比度 >= 5.4:1) */
+  --c-brand: #00727A;
+  --c-brand-hover: #005E65;
+  --c-brand-soft: rgba(0, 114, 122, .13);
+  --c-brand-tint: #D7F0EE;
 
   /* 背景 / 分割线 */
-  --c-bg: #FFFFFF;           /* W --background；A 列表底 */
-  --c-body: #F9FAFB;         /* W body bg */
-  --c-nav: #F4F4F6;          /* A 左侧图标栏 */
-  --c-head: #F9F9FA;         /* A 表头底 */
-  --c-head-line: #E5E7E8;    /* A 表头上下线；W --border 220 9% 87% = #DBDDE1 */
-  --c-line: #EDEDED;         /* A 行分隔线 */
-  --c-border: #DBDDE1;       /* W --border */
-  --c-card-border: #E5E6E8;  /* W --lb-border-card 220 6% 90% */
-  --c-muted: #F0F2F4;        /* W --muted 210 15% 95%（未选胶囊 bg） */
-  --c-hover: #F4F4F6;        /* A 悬停行 */
-  --c-active: #EAF9F9;       /* A 选中行底；W --list-active-background 180 56% 94% */
-  --c-active-line: #17BDBD;  /* A 选中行上下边线；W --list-active-border 181 45% 64% */
-  --c-seg: #FAFAFA;          /* W 周期按钮组 bg */
-  --c-seg-on: #E7E8E9;       /* A 周期选中灰底（推测取值，W rgb(231,232,233)） */
+  --c-bg: #FFFFFF;           /* 纯净浅白主底 */
+  --c-body: #F5F7FA;         /* 页面灰底 */
+  --c-nav: #EEF1F5;          /* 左侧图标栏 */
+  --c-head: #F2F5F8;         /* 表头底 */
+  --c-head-line: #D2D8E0;    /* 表头上下线 */
+  --c-line: #E1E5EB;         /* 行分隔线 */
+  --c-border: #C2CAD4;       /* 边框线 */
+  --c-card-border: #D5DCE4;  /* 卡片细边 */
+  --c-muted: #EBEEF3;        /* 未选胶囊 bg */
+  --c-hover: #EEF2F6;        /* 悬停行 */
+  --c-active: #E0F4F3;       /* 选中行底 */
+  --c-active-line: #17BDBD;  /* 选中行上下边线 */
+  --c-seg: #F2F4F7;          /* 周期按钮组 bg */
+  --c-seg-on: #DFE4EC;       /* 周期选中灰底 */
 
-  /* 图表 —— A 多图/个股主页取色 */
-  --c-chart-line: #2D98FE;
-  --c-chart-area: rgba(45, 152, 254, .08); /* 推测 */
-  --c-chart-grid: #F4F4F4;
-  --c-chart-ref: #74CFCF;    /* 参考价虚线 */
+  /* 图表 —— 高对比走势与清晰网格 */
+  --c-chart-line: #1463D6;
+  --c-chart-area: rgba(20, 99, 214, .09);
+  --c-chart-grid: #E4E8EE;
+  --c-chart-ref: #2F8B8F;    /* 参考价虚线 */
   --c-chart-vol-label: #07B6FF;
   --c-premarket: #FFA61F;    /* W --wl-session-premarket-bg */
   --c-warn: #B45309;         /* 浅色告警琥珀（WCAG AA >= 4.5:1） */
@@ -149,8 +149,149 @@
   --shadow-cmd: 0 8px 28px rgba(0, 0, 0, .14); /* 推测（截图外沿约 30dp 的柔和阴影） */
 }
 
+/* 日间护眼高对比度方案 A：暖纸护眼（象牙纸底，去蓝光眩光，默认日间主题） */
+html[data-theme="light"][data-palette="warm"] {
+  --c-bg: #F4F1EA;
+  --c-body: #EAE5DA;
+  --c-nav: #E4DFD3;
+  --c-head: #ECE7DC;
+  --c-head-line: #C4BDB0;
+  --c-line: #D6D0C4;
+  --c-border: #B7AFA0;
+  --c-card-border: #C9C2B5;
+  --c-muted: #E6E1D5;
+  --c-hover: #E9E4D9;
+  --c-active: #D9EEEB;
+  --c-active-line: #007378;
+  --c-seg: #EAE5DA;
+  --c-seg-on: #D8D2C5;
+  --c-chart-grid: #DDD7CA;
+  --c-chart-line: #145FD1;
+  --c-chart-ref: #2F8B8F;
+  --c-text: #11141B;
+  --c-text-2: #3E4552;
+  --c-text-meta: #525A68;
+  --c-text-3: #646C7A;
+  --c-placeholder: #707885;
+  --c-market: #1D5BD6;
+  --c-up: #006E63;
+  --c-down: #C21846;
+  --c-flat: #11141B;
+  --c-up-bg: rgba(0, 110, 99, .12);
+  --c-down-bg: rgba(194, 24, 70, .12);
+  --c-flash-up: #CFECE8;
+  --c-flash-down: #F8D2DC;
+  --c-brand: #006E75;
+  --c-brand-hover: #005B61;
+  --c-brand-soft: rgba(0, 110, 117, .14);
+  --c-brand-tint: #D5ECEA;
+  --c-split: #007378;
+  --c-split-active: #005B61;
+  --c-tip-bg: #F8F6F0;
+  --c-tip-text: #11141B;
+  --c-tip-border: #C4BDB0;
+  --c-side-hover: #D4CEC0;
+  --c-cmd-hl: #E6E1D6;
+  --c-cmd-border: #BDB5A6;
+  --c-cmd-code: #4A5260;
+}
+
+/* 日间护眼高对比度方案 B：柔雾灰蓝（金融终端冷灰底，线条锐利） */
+html[data-theme="light"][data-palette="slate"] {
+  --c-bg: #EEF2F6;
+  --c-body: #E2E8F0;
+  --c-nav: #DAE2EC;
+  --c-head: #E5ECF3;
+  --c-head-line: #B8C5D4;
+  --c-line: #CCD6E2;
+  --c-border: #A8B8CA;
+  --c-card-border: #C0CCD9;
+  --c-muted: #DFE6EF;
+  --c-hover: #E3EAF2;
+  --c-active: #D7ECEE;
+  --c-active-line: #006D7A;
+  --c-seg: #E3E9F0;
+  --c-seg-on: #CFD9E5;
+  --c-chart-grid: #D6DFEA;
+  --c-chart-line: #135CCB;
+  --c-chart-ref: #2D868E;
+  --c-text: #0D1526;
+  --c-text-2: #374355;
+  --c-text-meta: #4B596C;
+  --c-text-3: #5D6B7E;
+  --c-placeholder: #6B798B;
+  --c-market: #1B56CF;
+  --c-up: #006D64;
+  --c-down: #C01844;
+  --c-flat: #0D1526;
+  --c-up-bg: rgba(0, 109, 100, .12);
+  --c-down-bg: rgba(192, 24, 68, .12);
+  --c-flash-up: #CDEBE8;
+  --c-flash-down: #F7D1DB;
+  --c-brand: #006B78;
+  --c-brand-hover: #005863;
+  --c-brand-soft: rgba(0, 107, 120, .14);
+  --c-brand-tint: #D2EBEF;
+  --c-split: #006D7A;
+  --c-split-active: #005863;
+  --c-tip-bg: #F4F7FA;
+  --c-tip-text: #0D1526;
+  --c-tip-border: #B8C5D4;
+  --c-side-hover: #CBD6E3;
+  --c-cmd-hl: #E1E8F0;
+  --c-cmd-border: #AEBDCE;
+  --c-cmd-code: #435063;
+}
+
+/* 日间护眼高对比度方案 C：豆沙浅绿（经典护眼淡绿底，久看舒缓） */
+html[data-theme="light"][data-palette="sage"] {
+  --c-bg: #ECF2EC;
+  --c-body: #E0E9E1;
+  --c-nav: #D6E3D8;
+  --c-head: #E3ECE4;
+  --c-head-line: #B3C6B7;
+  --c-line: #C8D7CB;
+  --c-border: #A3B9A8;
+  --c-card-border: #BACBBF;
+  --c-muted: #DCE7DD;
+  --c-hover: #E0EBE1;
+  --c-active: #D3ECE5;
+  --c-active-line: #006E6B;
+  --c-seg: #DFE9E0;
+  --c-seg-on: #C9DACB;
+  --c-chart-grid: #D2DFD4;
+  --c-chart-line: #135CCB;
+  --c-chart-ref: #2D867E;
+  --c-text: #0F1813;
+  --c-text-2: #36483E;
+  --c-text-meta: #4A5D52;
+  --c-text-3: #5B6E63;
+  --c-placeholder: #697B70;
+  --c-market: #1B56CF;
+  --c-up: #006B58;
+  --c-down: #C01943;
+  --c-flat: #0F1813;
+  --c-up-bg: rgba(0, 107, 88, .12);
+  --c-down-bg: rgba(192, 25, 67, .12);
+  --c-flash-up: #CBEBE3;
+  --c-flash-down: #F7D1DA;
+  --c-brand: #006B70;
+  --c-brand-hover: #00575C;
+  --c-brand-soft: rgba(0, 107, 112, .14);
+  --c-brand-tint: #D1ECE7;
+  --c-split: #006E6B;
+  --c-split-active: #00575C;
+  --c-tip-bg: #F3F7F3;
+  --c-tip-text: #0F1813;
+  --c-tip-border: #B3C6B7;
+  --c-side-hover: #C5D7C8;
+  --c-cmd-hl: #DDE8DF;
+  --c-cmd-border: #A7BDAE;
+  --c-cmd-code: #405348;
+}
+
 /* 深色占位。长桥深色模式还没取色（规格 R-12），下面不是实测值。
-   浅色变量来自 longbridge-tokens；深色只换同一批变量，方便以后换成实测色。 */
+   浅色变量来自 longbridge-tokens；深色显式锁定自身变量，不随日间方案漂移。 */
 html[data-theme="dark"] {
   color-scheme: dark;
   --c-text: #E8EAED;
@@ -159,9 +300,13 @@ html[data-theme="dark"] {
   --c-text-3: #6E747C;
   --c-placeholder: #5C6168;
   --c-market: #8EB4FF;
+  --c-up: #00ADA2;
+  --c-down: #FF3874;
   --c-flat: #E8EAED;
   --c-up-bg: rgba(0, 173, 162, .18);
   --c-down-bg: rgba(255, 56, 116, .18);
+  --c-brand: #00B8B8;
+  --c-brand-hover: #24C7C7;
   --c-warn: #FBBF24;
   --c-warn-solid: #B45309;
   --c-warn-solid-hover: #92400E;
@@ -183,9 +328,14 @@ html[data-theme="dark"] {
   --c-hover: #262A32;
   --c-active: #14302E;
   --c-active-line: #17BDBD;
+  --c-split: #17BDBD;
+  --c-split-active: #00B8B8;
   --c-seg: #1A1D23;
   --c-seg-on: #2E333C;
+  --c-chart-line: #2D98FE;
+  --c-chart-area: rgba(45, 152, 254, .08);
   --c-chart-grid: #22262C;
+  --c-chart-ref: #74CFCF;
   --c-tip-bg: #1C1F26;
   --c-tip-text: #E8EAED;
   --c-tip-border: #343841;
