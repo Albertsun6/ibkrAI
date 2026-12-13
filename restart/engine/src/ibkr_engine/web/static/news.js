@@ -653,6 +653,7 @@
     ensureNewsToolbar();
     armNews();
     load(false);
+    if (window.DeskAIUIRegistry && DeskAIUIRegistry.notifyReady) DeskAIUIRegistry.notifyReady("news");
   }
 
   function bootNews() {

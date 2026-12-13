@@ -4,6 +4,8 @@
 
   var flyAnchor = null;
   var openFlyId = "";
+  var _lastChromeCtx = null;
+  var _lastBridgeCtx = null;
 
   function $(id) {
     return typeof document !== "undefined" ? document.getElementById(id) : null;
@@ -214,6 +216,7 @@
   }
 
   function bindChromeEvents(ctx) {
+    _lastChromeCtx = ctx || _lastChromeCtx;
     var colsBtn = $("btn-cols");
     if (colsBtn) colsBtn.addEventListener("click", function () { openCols(ctx); });
     var picksCsvBtn = $("btn-picks-csv");
@@ -574,6 +577,7 @@
       ctx.restoreListScroll();
       if (ctx.getSelected() && !ctx.effectiveListSideHidden() && ctx.getDetailOpenSymbol() !== ctx.getSelected() && !ctx.getRowClickTimer()) ctx.renderDetail();
       ctx.syncPresence();
+      if (window.DeskAIUIRegistry && DeskAIUIRegistry.notifyReady) DeskAIUIRegistry.notifyReady(id || "picks");
     } else if (screener) {
       if (ctx.getListScope()) { lc.closeView("desk-list"); ctx.setListScope(null); }
       lc.closeView("desk-stock");
@@ -581,6 +585,7 @@
       ctx.closeDetail();
       ctx.renderScreener();
       ctx.syncPresence().then(function () { ctx.pullQuotes(null); });
+      if (window.DeskAIUIRegistry && DeskAIUIRegistry.notifyReady) DeskAIUIRegistry.notifyReady("screener");
     } else if (sym) {
       if (ctx.getListScope()) { lc.closeView("desk-list"); ctx.setListScope(null); }
       lc.closeView("desk-legacy");
@@ -618,6 +623,7 @@
     ctx.renderStatus();
     ctx.syncSide();
     ctx.applyStockWatch();
+    _lastBridgeCtx = ctx || _lastBridgeCtx;
   }
 
   function handleDocumentClick(event, ctx) {
@@ -753,6 +759,43 @@
     });
   }
 
+  function controlListGrid(opts) {
+    var p = opts || {};
+    var c = _lastChromeCtx;
+    if (!c) return { ok: false, error: "选股网格控制器未就绪" };
+    if (p.grid_layout && c.setGridLayout) c.setGridLayout(Number(p.grid_layout));
+    else if (p.grid_step === "cycle_layout" && c.cycleGridLayout) c.cycleGridLayout();
+    if (p.grid_step === "prev" && c.stepGridPage) c.stepGridPage(-1);
+    else if (p.grid_step === "next" && c.stepGridPage) c.stepGridPage(1);
+    if (p.grid_source && c.setGridSrc) {
+      if (p.grid_source === "custom" && c.toCustomGrid) { c.toCustomGrid(); c.setGridSrc("custom"); }
+      else { c.setGridSrc(String(p.grid_source)); if (c.setGridPage) c.setGridPage(0); if (c.setGroup) c.setGroup(String(p.grid_source)); if (c.renderTabs) c.renderTabs(); }
+      if (c.saveJSON) c.saveJSON("desk.gSrc", c.getGridSrc ? c.getGridSrc() : String(p.grid_source));
+      if (c.renderList) c.renderList();
+    }
+    return { ok: true };
+  }
+
+  function setStockSimpleMode(wantSimple) {
+    var c = _lastChromeCtx || _lastBridgeCtx;
+    var btn = $("s-watch");
+    var isOn = !!(btn && btn.getAttribute && btn.getAttribute("aria-pressed") === "true");
+    if (Boolean(wantSimple) !== isOn && c && typeof c.toggleStockWatch === "function") {
+      c.toggleStockWatch();
+    }
+    return { ok: true, simple_mode: Boolean(wantSimple) };
+  }
+
+  function resetBigChartZoom() {
+    var c = _lastChromeCtx || _lastBridgeCtx;
+    var chartEl = $("big-chart");
+    if (c && typeof c.resetChartZoom === "function" && chartEl) {
+      c.resetChartZoom(chartEl);
+      return { ok: true };
+    }
+    return { ok: false, error: "图表缩放复位未就绪" };
+  }
+
   window.DeskNav = {
     applyNav: applyNav,
     closeFlyouts: closeFlyouts,
@@ -767,6 +810,9 @@
     toggleAI: toggleAI,
     syncChrome: syncChrome,
     handleDocumentClick: handleDocumentClick,
-    bindListAndGridEvents: bindListAndGridEvents
+    bindListAndGridEvents: bindListAndGridEvents,
+    controlListGrid: controlListGrid,
+    setStockSimpleMode: setStockSimpleMode,
+    resetBigChartZoom: resetBigChartZoom
   };
 })();

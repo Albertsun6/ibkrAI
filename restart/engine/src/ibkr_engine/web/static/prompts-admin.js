@@ -357,5 +357,15 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();
   }
-  root.PromptsAdmin = { reload: reload, render: render };
+  function setFilterView(p) {
+    var o = p || {};
+    if (o.prompts_tab === "prompts" || o.prompts_tab === "ibkr") state.tab = o.prompts_tab;
+    if (o.prompts_domain !== undefined) state.domain = String(o.prompts_domain || "all");
+    if (typeof o.only_modified === "boolean") state.onlyModified = o.only_modified;
+    if (o.query !== undefined) state.query = String(o.query || "");
+    render();
+    return { ok: true, tab: state.tab, domain: state.domain, only_modified: state.onlyModified, query: state.query };
+  }
+
+  root.PromptsAdmin = { reload: reload, render: render, setFilterView: setFilterView };
 })(typeof window !== "undefined" ? window : globalThis);

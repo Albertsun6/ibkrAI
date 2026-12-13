@@ -1,4 +1,4 @@
-/* 合天全站一期 5 大高频业务域（16 项幂等纯视图动作）声明式处理器注册（ADR-0025）。
+/* 合天全站 9 大业务域（20 项幂等纯视图动作）声明式处理器注册（ADR-0025 一二期全量）。
  * 严守安全红线：零交易句柄引用，零模拟点击，仅调用业务模块显式公开 API。
  */
 (function (root) {
@@ -12,6 +12,42 @@
     valuation: "估值",
     profile: "档案",
     summary: "简况",
+  };
+  var BOX_ALIAS_MAP = {
+    "presets-box": "order-presets-box",
+    "version-box": "version-info-box",
+  };
+  var POS_COL_ALIAS = {
+    market_value: "mv",
+    unrealized_pnl: "pnl",
+    upnl: "pnl",
+    unrealized_pnl_pct: "pnlPct",
+    pnl_pct: "pnlPct",
+    daily_pnl: "day",
+    dpnl: "day",
+    change: "pct",
+    change_pct: "pct",
+    price: "last",
+    market_price: "last",
+    weight_pct: "weight",
+    code: "symbol",
+  };
+  var PICKS_COL_ALIAS = {
+    symbol: "code",
+    change: "pct",
+    change_pct: "pct",
+    price: "last",
+  };
+  var ORDER_STATUS_CANON = {
+    all: "all",
+    submitted: "Submitted",
+    presubmitted: "PreSubmitted",
+    pendingsubmit: "PendingSubmit",
+    pendingcancel: "PendingCancel",
+    inactive: "Inactive",
+    partial: "Partial",
+    filled: "Filled",
+    cancelled: "Cancelled",
   };
 
   function reg(id, fn) {
@@ -63,6 +99,10 @@
     }
     if (target === "inspector") {
       // 严守纯视图边界：展开检视坞始终锁定只读行情态，绝不切入交易票据态
+      var curP = currentPageId();
+      if ((curP === "positions" || curP === "orders") && root.DeskBooks && typeof root.DeskBooks.setListControl === "function") {
+        root.DeskBooks.setListControl({ detailMode: mode });
+      }
       if (root.DeskInspector && typeof root.DeskInspector.setSideHidden === "function") {
         var hide = mode === "close" ? true : (mode === "open" ? false : !root.DeskInspector.isSideHidden());
         root.DeskInspector.setSideHidden(hide);
@@ -73,6 +113,10 @@
       return { ok: false, error: "右侧检视坞控制器未就绪" };
     }
     if (target === "search") {
+      if (mode === "clear_recent" && root.DeskCmd && typeof root.DeskCmd.clearRecent === "function") {
+        root.DeskCmd.clearRecent();
+        return { ok: true, target: target, cleared_recent: true };
+      }
       if (mode === "close" && root.DeskCmd && typeof root.DeskCmd.closeCmd === "function") {
         root.DeskCmd.closeCmd();
         return { ok: true, target: target, open: false };
@@ -118,7 +162,8 @@
   });
 
   reg("global.focus_section", function (p) {
-    var boxId = String((p && p.box_id) || "");
+    var rawId = String((p && p.box_id) || "");
+    var boxId = BOX_ALIAS_MAP[rawId] || rawId;
     if (!boxId || typeof document === "undefined" || !document.getElementById) return { ok: false };
     var el = document.getElementById(boxId);
     if (el && typeof el.scrollIntoView === "function") {
@@ -131,21 +176,36 @@
   // ---------------- 域 2：list（5 项） ----------------
   reg("list.set_sort", function (p) {
     var tid = resolveListTableId(p && p.page);
-    var col = String((p && p.column) || "");
+    var rawCol = String((p && p.column) || "");
     var dir = String((p && p.direction) || "desc");
     var dirVal = dir === "asc" ? 1 : (dir === "desc" ? -1 : 0);
+    if (tid === "positions") {
+      var posCol = POS_COL_ALIAS[rawCol.toLowerCase()] || rawCol;
+      if (root.DeskBooks && typeof root.DeskBooks.setListControl === "function") {
+        root.DeskBooks.setListControl({ sortCol: posCol, sortDir: dirVal });
+        return { ok: true, table: tid, column: posCol, direction: dir };
+      }
+      return { ok: false, error: "持仓排序控制器未就绪" };
+    }
+    var pickCol = PICKS_COL_ALIAS[rawCol.toLowerCase()] || rawCol;
     if (root.DeskPanel && typeof root.DeskPanel.setListSort === "function") {
-      root.DeskPanel.setListSort(col, dirVal);
-      return { ok: true, table: tid, column: col, direction: dir };
+      root.DeskPanel.setListSort(pickCol, dirVal);
+      return { ok: true, table: tid, column: pickCol, direction: dir };
     }
     return { ok: false, error: "列表排序控制器未就绪" };
   });
 
   reg("list.set_columns", function (p) {
     var tid = resolveListTableId(p && p.page);
-    if (p && p.open_modal && root.DeskPanel && typeof root.DeskPanel.openColsModal === "function") {
-      root.DeskPanel.openColsModal();
-      return { ok: true, open_modal: true };
+    if (p && p.open_modal) {
+      if (tid === "positions" && root.DeskBooks && typeof root.DeskBooks.openColsModal === "function") {
+        root.DeskBooks.openColsModal();
+        return { ok: true, table: tid, open_modal: true };
+      }
+      if (root.DeskPanel && typeof root.DeskPanel.openColsModal === "function") {
+        root.DeskPanel.openColsModal();
+        return { ok: true, table: tid, open_modal: true };
+      }
     }
     if (p && p.preset && root.DeskTable) {
       if (p.preset === "default" && typeof root.DeskTable.resetState === "function") {
@@ -153,36 +213,75 @@
       } else if (typeof root.DeskTable.applyPreset === "function") {
         root.DeskTable.applyPreset(tid, String(p.preset));
       }
-      if (root.DeskPanel && root.DeskPanel.syncProfile) root.DeskPanel.syncProfile();
+      if (tid === "positions" && root.DeskBooks && root.DeskBooks.syncProfile) root.DeskBooks.syncProfile();
+      else if (root.DeskPanel && root.DeskPanel.syncProfile) root.DeskPanel.syncProfile();
       return { ok: true, table: tid, preset: p.preset };
     }
     return { ok: false, error: "列配置操作未就绪" };
   });
 
   reg("list.set_view_mode", function (p) {
-    var vm = String((p && p.view_mode) || "table");
+    var tid = resolveListTableId(p && p.page);
     if (p && p.period && root.DeskChartConfig && typeof root.DeskChartConfig.setPeriod === "function") {
       root.DeskChartConfig.setPeriod(String(p.period));
     }
-    if (root.DeskPanel && typeof root.DeskPanel.setListViewMode === "function") {
-      root.DeskPanel.setListViewMode(vm);
-      return { ok: true, view_mode: vm };
+    if (tid === "positions") {
+      if (root.DeskBooks && typeof root.DeskBooks.setListControl === "function") {
+        root.DeskBooks.setListControl({
+          view_mode: p && p.view_mode,
+          grid_layout: p && p.grid_layout,
+          grid_step: p && p.grid_step,
+          grid_source: p && p.grid_source,
+        });
+        return { ok: true, table: tid, view_mode: (p && p.view_mode) || "" };
+      }
+      return { ok: false, error: "持仓视图切换器未就绪" };
+    }
+    if (p && p.view_mode && root.DeskPanel && typeof root.DeskPanel.setListViewMode === "function") {
+      root.DeskPanel.setListViewMode(String(p.view_mode));
+    }
+    if (p && (p.grid_layout || p.grid_step || p.grid_source) && root.DeskNav && typeof root.DeskNav.controlListGrid === "function") {
+      root.DeskNav.controlListGrid(p);
+    }
+    if (root.DeskPanel || root.DeskNav) {
+      return { ok: true, table: tid, view_mode: (p && p.view_mode) || "" };
     }
     return { ok: false, error: "列表/网格视图切换器未就绪" };
   });
 
   reg("list.set_filter", function (p) {
+    var tid = resolveListTableId(p && p.page);
+    if (tid === "positions") {
+      if (root.DeskBooks && typeof root.DeskBooks.setListControl === "function") {
+        root.DeskBooks.setListControl({
+          clearFilter: !!(p && p.clear),
+          query: p && p.query !== undefined ? p.query : undefined,
+          segment: p && p.segment,
+          group_by: p && p.group_by,
+        });
+        return { ok: true, table: tid };
+      }
+      return { ok: false, error: "持仓筛选器未就绪" };
+    }
     if (root.DeskPanel && typeof root.DeskPanel.setListFilter === "function") {
       root.DeskPanel.setListFilter(p || {});
-      return { ok: true };
+      return { ok: true, table: tid };
     }
     return { ok: false, error: "列表筛选器未就绪" };
   });
 
-  reg("list.export_csv", function () {
+  reg("list.export_csv", function (p) {
+    var cur = String((p && p.page) || currentPageId()).toLowerCase();
+    if (cur === "positions" || cur === "orders") {
+      if (root.DeskBooks && typeof root.DeskBooks.exportCsv === "function") {
+        root.DeskBooks.exportCsv();
+        return { ok: true, page: cur };
+      }
+      return { ok: false, error: "持仓/挂单导出控制器未就绪" };
+    }
     if (root.DeskPanel && typeof root.DeskPanel.exportCurrentCsv === "function") {
       root.DeskPanel.exportCurrentCsv();
-      return { ok: true };
+      return { ok: true, page: cur };
     }
     return { ok: false, error: "导出控制器未就绪" };
   });
@@ -213,6 +312,12 @@
     if (typeof p.show_holdings === "boolean") patch.showHoldings = p.show_holdings;
     if (Object.keys(patch).length && typeof cfg.update === "function") {
       cfg.update(patch);
+    }
+    if (typeof p.simple_mode === "boolean" && root.DeskNav && typeof root.DeskNav.setStockSimpleMode === "function") {
+      root.DeskNav.setStockSimpleMode(p.simple_mode);
+    }
+    if (p.reset_zoom && root.DeskNav && typeof root.DeskNav.resetBigChartZoom === "function") {
+      root.DeskNav.resetBigChartZoom();
     }
     if (root.DeskPanel && typeof root.DeskPanel.sync === "function") root.DeskPanel.sync();
     return { ok: true, applied: patch };
@@ -273,5 +378,70 @@
       root.NewsPage.readArticleByIndex(p.read_index, { speak: !!p.speak });
     }
     return { ok: true };
+  });
+
+  // ---------------- 域 6：orders_view（挂单视图筛选与排序，1 项） ----------------
+  reg("orders.set_view", function (p) {
+    if (!root.DeskBooks || typeof root.DeskBooks.setOrdersView !== "function") {
+      return { ok: false, error: "挂单视图控制器未就绪" };
+    }
+    var o = p || {};
+    var mapped = {};
+    if (o.clear) mapped.clear = true;
+    if (o.order_mode) mapped.order_mode = String(o.order_mode);
+    if (o.order_status !== undefined) {
+      var stKey = String(o.order_status).toLowerCase();
+      mapped.order_status = ORDER_STATUS_CANON[stKey] || String(o.order_status);
+    }
+    if (o.order_source !== undefined) mapped.order_source = String(o.order_source);
+    if (o.query !== undefined) mapped.query = String(o.query);
+    if (o.column) {
+      mapped.sortCol = String(o.column);
+      mapped.sortDir = o.direction === "asc" ? 1 : (o.direction === "none" ? 0 : -1);
+    }
+    return root.DeskBooks.setOrdersView(mapped);
+  });
+
+  // ---------------- 域 7：returns_deep（报告深层下钻与归桶，1 项） ----------------
+  reg("returns.inspect_deep", function (p) {
+    if (root.LedgerPage && typeof root.LedgerPage.inspectDeep === "function") {
+      return root.LedgerPage.inspectDeep(p || {});
+    }
+    return { ok: false, error: "报告深层控制器未就绪" };
+  });
+
+  // ---------------- 域 8：bookkeeping_modal（记账录入弹窗纯视图预填，1 项） ----------------
+  reg("bookkeeping.prefill_entry", function (p) {
+    if (root.BookkeepingPage && typeof root.BookkeepingPage.prefillEntry === "function") {
+      return root.BookkeepingPage.prefillEntry(p || {});
+    }
+    return { ok: false, error: "记账预填控制器未就绪" };
+  });
+
+  // ---------------- 域 9：status_cards（状态设置页卡片只读操控，1 项） ----------------
+  reg("status.control_card", function (p) {
+    var o = p || {};
+    var out = { ok: true };
+    if (o.box_id && typeof document !== "undefined" && document.getElementById) {
+      var targetId = BOX_ALIAS_MAP[String(o.box_id)] || String(o.box_id);
+      var el = document.getElementById(targetId);
+      if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "start" });
+      out.box_id = targetId;
+    }
+    if (
+      (o.audit_tab || o.changelog || o.refresh_only) &&
+      root.StatusAudit &&
+      typeof root.StatusAudit.controlCard === "function"
+    ) {
+      Object.assign(out, root.StatusAudit.controlCard(o));
+    }
+    if (
+      (o.prompts_tab || o.prompts_domain !== undefined || typeof o.only_modified === "boolean" || o.query !== undefined) &&
+      root.PromptsAdmin &&
+      typeof root.PromptsAdmin.setFilterView === "function"
+    ) {
+      out.prompts = root.PromptsAdmin.setFilterView(o);
+    }
+    return out;
   });
 })(typeof window !== "undefined" ? window : globalThis);

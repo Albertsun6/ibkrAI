@@ -156,6 +156,7 @@
         cancelBtn.id = "books-global-cancel";
         cancelBtn.className = "pill pill-danger";
         cancelBtn.setAttribute("data-global-cancel", "1");
+        cancelBtn.setAttribute("data-ai-exempt", "order-boundary");
         cancelBtn.title = cancelTip;
         cancelBtn.setAttribute("data-tip", cancelTip);
         cancelBtn.textContent = gT("order_lifecycle.global_cancel_all", "全账户撤单");
@@ -236,7 +237,7 @@
     var cancelTip = "撤销当前 IBKR 账户全部活动委托（跨筛选条件与标的全部撤销，含 TWS 手工挂单）";
     var globalBtn = split ? "" : (
       '<span class="pill-sep"></span>'
-      + '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1" title="' + esc(cancelTip) + '" data-tip="' + esc(cancelTip) + '">' + esc(gT("order_lifecycle.global_cancel_all", "全账户撤单")) + "</button>"
+      + '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1" data-ai-exempt="order-boundary" title="' + esc(cancelTip) + '" data-tip="' + esc(cancelTip) + '">' + esc(gT("order_lifecycle.global_cancel_all", "全账户撤单")) + "</button>"
     );
     return modeSwitch + pills + globalBtn;
   }
@@ -826,6 +827,7 @@
     openOrderHistoryDrawer: openOrderHistoryDrawer,
     closeHistoryDrawer: closeHistoryDrawer,
     toggleModeSort: toggleModeSort,
+    setModeSort: function (mode, key, dir) { var st = modeSort[mode]; if (st && key !== "act") { st.key = dir ? String(key || "") : ""; st.dir = dir ? Number(dir) : 0; } },
     getModeSort: function (mode) { return modeSort[mode] ? Object.assign({}, modeSort[mode]) : { key: "", dir: 0 }; },
     exportModeCsv: exportModeCsv,
     archiveHeadHtml: archiveHeadHtml,

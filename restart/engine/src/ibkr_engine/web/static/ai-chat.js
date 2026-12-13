@@ -966,6 +966,8 @@
     else if (ap === "open_prompts") { setPetCollapsed(false, true); if (root.DeskAIPrompts && root.DeskAIPrompts.open) root.DeskAIPrompts.open(); else if (root.DeskAIPrompts && root.DeskAIPrompts.toggle) root.DeskAIPrompts.toggle(); }
     else if (ap === "close_prompts") { if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close(); }
     else if (ap === "tts_on" || ap === "tts_off") { if (root.DeskAITts && root.DeskAITts.setAutoEnabled) root.DeskAITts.setAutoEnabled(ap === "tts_on"); }
+    else if (ap === "collapse_sheet") { showSheet(false); }
+    else if (ap === "open_history" || ap === "close_history" || ap === "toggle_history") { var hm = $("ai-hist-menu"); if (hm) { var openH = ap === "open_history" ? true : (ap === "close_history" ? false : !!hm.hidden); if (openH) { setPetCollapsed(false, true); refreshHistoryMenu(); } hm.hidden = !openH; } }
   }
 
   function handleLiveDialogMode(mode) {
