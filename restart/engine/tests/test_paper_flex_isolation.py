@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -124,6 +125,11 @@ def test_run_paper_script_overrides_inherited_live_dirs_and_blocks_live_cli(tmp_
     script = engine_root / "scripts" / "run-paper.sh"
     fake_home = tmp_path / "home"
     fake_home.mkdir()
+    # CI 环境（如 GitHub Actions）无 .venv 目录，在隔离 HOME 中提供指向当前 Python 的可执行垫片，不削弱生产脚本校验。
+    ci_venv_py = fake_home / "code" / "ibkrAI" / "restart" / "engine" / ".venv" / "bin" / "python"
+    ci_venv_py.parent.mkdir(parents=True, exist_ok=True)
+    ci_venv_py.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    ci_venv_py.chmod(0o755)
 
     env = dict(os.environ)
     env.update(
