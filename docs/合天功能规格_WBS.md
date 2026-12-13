@@ -184,8 +184,8 @@
 
 ### L2 · 核心原则与 MECE 边界（定稿）
 - **四大 MECE 原则（物理唯一出口 × 无状态摘要锁 × 品种实时护栏 × 手工单双轨隔离）**：
-  1. **物理唯一出口与三重报单锁（Single Exit & Triple Lock）**：全仓 `placeOrder(`、`.transmit = True`、`reqGlobalCancel(` 物理唯一限制在 `trading/submit.py`，必须同时满足环境变量 `IBKR_ENGINE_TRADING_ENABLED` 开启、人工一次性确认令牌/摘要锁（`confirm_token` + `preview_id` + 同源 CSRF）与网关未勾 `Read-Only API`。
-  2. **去草稿化单源预检与防 TOCTOU 摘要锁（Stateless Preview & Digest Lock）**：表单、主图挂单线拖拽、本机固定语音与 AI 副驾统一收敛至 `order_ticket_unifier.py` 同一校验核；签发 180s TTL SHA-256 摘要锁（新单 `prv_*`、改撤 `apv_*`）与 `client_nonce` 幂等防重，开关关闭或网关只读直接阻断，绝不落库幽灵草稿。
+  1. **物理唯一出口与三重报单锁（Single Exit & Triple Lock）**：全仓 `placeOrder(`、`.transmit = True`、`reqGlobalCancel(` 物理唯一限制在 `trading/submit.py`，必须同时满足环境变量 `IBKR_ENGINE_TRADING_ENABLED` 开启、按路径签发的人工确认凭证及同源/CSRF 校验、与网关未勾 `Read-Only API`。四类写路径凭证严格分治：① **普通新单提交**（`/api/order-ticket/commit`）消费 `prv_*` 摘要锁（`preview_id`）+ `confirmed=true` + 可选 `client_nonce`；② **策略草稿确认**消费一次性 `confirm_token`；③ **既有引擎单改撤**（`/api/order-ticket/action-preview/{id}/commit`）消费 `apv_*` 摘要锁 + 1s 冷静锁；④ **TWS 手工单单笔绑定改撤 / 全账户 `reqGlobalCancel`** 消费各自独立的一次性绑定/全撤令牌（全撤 120s 有效）。
+  2. **去草稿化单源预检与防 TOCTOU 摘要锁（Stateless Preview & Digest Lock）**：表单、主图挂单线拖拽、本机固定语音与 AI 副驾统一收敛至 `order_ticket_unifier.py` 同一校验核；按场景签发不同 TTL 的 SHA-256 摘要锁——新单 `prv_*` 为 **180s**、改撤 `apv_*` 为 **60s**（`ACTION_PREVIEW_TTL_SEC`）、挂起等待券商回报动作超时为 **120s**（`PENDING_ACTION_MAX_SEC`），并支持 `client_nonce` 幂等防重；开关关闭或网关只读直接阻断，绝不落库幽灵草稿。
   3. **品种分级护栏与实时价刚性拦截（Asset Guardrails & Realtime Gate）**：正股开放 11 类订单，单腿期权仅开放 5 类受保护限价类型（物理禁用期权 `MKT/MOC/STP/TRAIL` 与 `outside_rth=True`）；实盘遇冻结（`md_type=2`）/延时（`3/4`）行情或现价偏离超 `trading.price_deviation_pct`（默认 `1.0%`）硬性拒单。
   4. **引擎单与 TWS 手工单双轨权限隔离（Engine vs `clientId=0` Boundary）**：主连接固定非零 `client_id=71`；AI 通道（`prepare_order_action_preview`）物理仅限引擎自建单，人工面板通道允许经一次性绑定令牌 + `OrderModal` 二次核对对 `clientId=0` 手工单执行单笔受控绑定撤单、改价与原地改量。
 - **MECE 职责边界**：
@@ -197,7 +197,7 @@
 ### L3 · 核心能力（MECE 4 项）
 - **`3.1` 全站单实例交易票据与多入口意图归一化能力**：维持全页唯一可编辑交易票据，把表单、主图拖拽、固定语音与 AI 副驾意图收敛至同一校验核。
 - **`3.2` 全系条件单、括号联单与 IBKR 原生算法编译能力**：支持正股/期权分级订单类型、5 类有效期、IB 云端 5 类条件单、括号联单与 `PMA`/`Adaptive` 原生算法。
-- **`3.3` 三态 `whatIf` 保证金预检、摘要锁与三重门禁提交能力**：提供 180s 摘要锁、交易前/中/后三态保证金冲击对比、实时价/偏离拦截与唯一出口 1-RTT 直发。
+- **`3.3` 三态 `whatIf` 保证金预检、摘要锁与三重门禁提交能力**：提供分场景 TTL 摘要锁（新单 180s / 改撤 60s）、交易前/中/后三态保证金冲击对比、实时价/偏离拦截与唯一出口 1-RTT 直发。
 - **`3.4` 活动委托受控改价/原地改量、手工单单笔绑定与全账户全撤能力**：按后端权威 `allowed_actions` 执行安全改撤与 0ms 状态同步，隔离 AI 与人工面板对 `clientId=0` 手工单的权限边界。
 
 ### L4 · WBS 功能拆解（`3.1.1`–`3.4.2`，经代码交叉核验）
@@ -353,8 +353,8 @@
 ### L2 · 核心原则与 MECE 边界（定稿）
 - **四大 MECE 原则（Fail-Closed 默认安全 × 双环境硬隔离 × 零明文多层鉴权 × 按目录原子热覆写）**：
   1. **Fail-Closed 默认模拟与报单开关硬解耦（Fail-Closed Paper & Env-Only Switch）**：仅当 `engine.yaml` 与环境变量同时显式声明 `live` 时才连实盘 `4001`，缺一即回落 `paper`（`4002`）；加载器强制忽略 YAML `trading.enabled`（唯一软件开关仅认环境变量 `IBKR_ENGINE_TRADING_ENABLED`），且拒绝 `client_id / master_client_id = 0`。
-  2. **双环境数据目录与外联物理硬隔离（Dual-Environment Isolation）**：`8787` 实盘（`restart/engine/data/` + `4001` + `clientId=71`）与 `8788` 模拟盘（`~/.ibkr-engine-paper` + `4002` + `clientId=72` + `IBKR_ENGINE_LOAD_DOTENV=0` + 禁用 Flex/GrokBot）状态库与外部推送彻底隔离。
-  3. **零明文机密与多层鉴权守卫（Zero-Repo Secrets & Layered Auth）**：全部 Token / API Key 仅读环境变量或 macOS Keychain（`ibkr-engine.*`），全链路自动脱敏真实账户号（如 `U2***08`）；面板支持 `Tailscale` 身份头鉴权（禁开 Funnel）或本机 `token`，写路由强制同源 + `strict_csrf=True`，外部 `/assistant/v1/*` 强制 Bearer + HMAC 300s 防重放与 `60/min` 限流。
+  2. **双环境数据目录强制隔离与外联部署约定（Dual-Environment Isolation）**：`8787` 实盘（`restart/engine/data/` + `4001` + `clientId=71`）与 `8788` 模拟盘（`~/.ibkr-engine-paper` + `4002` + `clientId=72`）在代码层通过 `--data-dir` 与双 `live` 校验强制隔离数据库和端口；外部推送/Flex 隔离当前依赖启动约定（`IBKR_ENGINE_LOAD_DOTENV=0`、禁用 GrokBot、覆盖 `IBKR_ENGINE_FLEX_TOKEN=""` 与 `IBKR_ENGINE_FLEX_QUERY_ID=""` 且不复用含 `flex.query_id` 的旧库，避免从本机 Keychain 或模拟盘库中解析出实盘 Flex 凭证）。
+  3. **零明文机密与多层鉴权守卫（Zero-Repo Secrets & Layered Auth）**：全部 Token / API Key 仅读环境变量或 macOS Keychain（`ibkr-engine.*`），全链路自动脱敏真实账户号（如 `U2***08`）；面板支持 `Tailscale` 身份头鉴权（禁开 Funnel）或本机 `token`；写路由统一经 `guard_panel_write` 执行同源 + `Content-Type`/条件式 CSRF 校验（其中表单路径允许表单令牌，高敏及 PR `#99` 收紧的写路由显式启用 `strict_csrf=True` 无条件强制校验 `X-CSRF-Token` 请求头）；外部 `/assistant/v1/*` 强制 Bearer + HMAC 300s 防重放与 `60/min` 限流。
   4. **运行时配置按 `data_dir` 原子热覆写（Atomic Runtime Overrides）**：选股阈值（`screening_config.json`）、列配置与提示词/拒单翻译（`prompts_override.json`）均存于各自 `data_dir`，基于原子替换与 `mtime_ns` 缓存实现零重启热生效，升级不丢失且不污染 Git。
 - **MECE 职责边界**：
   - 静态/动态配置校验、双环境隔离、密钥与脱敏、Web/Assistant 鉴权与 CSRF、术语/提示词/拒单翻译热存储、5 套护眼色板与 `#help` 规程承载 → 归 **支撑域 7 基础配置**；
@@ -369,9 +369,9 @@
 
 | WBS 编号 | 所属能力 | 功能点 | 功能描述（仅定义做什么，不含操作步骤） | 现状与开发缺口（经代码交叉核验） |
 |---|---|---|---|---|
-| **7.1.1** | 配置与隔离 | Fail-Closed 双环境配置校验与非零 `clientId` 守门 | 合并 `engine.yaml` 与环境变量，强制校验双 `live` 一致性、`client_id/master_client_id != 0`、忽略 YAML `trading.enabled` 并支持 `--data-dir` 物理隔离实盘 `8787` 与模拟盘 `8788` | **已上线**（`config.py` + `constants.py` + `ib/readonly.py`） |
+| **7.1.1** | 配置与隔离 | Fail-Closed 双环境配置校验与非零 `clientId` 守门 | 合并 `engine.yaml` 与环境变量，强制校验双 `live` 一致性、`client_id/master_client_id != 0`、忽略 YAML `trading.enabled` 并通过 `--data-dir` 隔离实盘 `8787` 与模拟盘 `8788` 状态库 | **已上线 · 存在低风险加固项**：`config.py` + `constants.py` + `ib/readonly.py`；`paper` 模式尚未在代码层强制跳过本机 Keychain `flex-token` 与库内 `flex.query_id` 解析，当前依赖启动环境变量覆盖（见 §11） |
 | **7.1.2** | 配置与隔离 | macOS Keychain / `.env` 机密加载与全链路账号脱敏 | 通过 `secrets.py` 统一加载 Gemini/Flex/Finnhub/Assistant/GrokBot 密钥（严禁入 Git），快照、告警（如 `2148`）与未译收件箱全程脱敏券商账户号 | **已上线**（`secrets.py` + `prompts_store.py` + `ib/ibapi_errors_alarms.py`） |
-| **7.2.1** | 鉴权与防伪 | Tailscale 身份门禁、Funnel 告警与全站 `strict_csrf` | 提供纯 ASGI 鉴权中间件、登录限速、Tailscale Funnel 风险探测告警，以及全站表单/JSON 写路由同源 + `X-CSRF-Token` 强校验（含 PR `#99` 收紧 5 条写路由 `strict_csrf=True`） | **已上线**（`web/app.py` + `web/auth.py` + `web/http_helpers.py` + `web/tailscale.py`） |
+| **7.2.1** | 鉴权与防伪 | Tailscale 身份门禁、Funnel 告警与分级 CSRF 校验 | 提供纯 ASGI 鉴权中间件、登录限速、Tailscale Funnel 风险探测告警，以及 `guard_panel_write` 分级写保护（默认 `strict_csrf=False` 执行同源 + JSON/表单条件式 CSRF 校验；高敏及 PR `#99` 收紧的写路由显式启用 `strict_csrf=True` 强制验 `X-CSRF-Token` 头） | **已上线 · 存在校验分层差异**：`web/app.py` + `web/auth.py` + `web/http_helpers.py` + `web/tailscale.py` + `order_preview.py`（普通票据/表单写路由尚未全量收敛至 `strict_csrf=True`，见 §11） |
 | **7.2.2** | 鉴权与防伪 | 外部助手 `/assistant/v1/*` Bearer + HMAC 防重放网关 | 对外部受控命令接口强制校验 Bearer Token、HMAC-SHA256 签名、`300s` 防重放 Nonce 与 `60/min` 速率限制 | **已上线**（`web/routes_assistant.py` + `web/auth.py` + `store_notices_events.py`） |
 | **7.3.1** | 词库与热覆写 | 全局精简名词库、提示词热覆写与拒单翻译收件箱 | 提供 `glossary.py` 单一术语真源，支持在 `#status` 零重启热覆写全局提示词与最多 50 条自定义 IBKR 拒单中文规则（附带最多 30 条脱敏未译收件箱） | **已上线**（`glossary.py` + `prompts.py` + `prompts_store.py` + `web/routes_prompts.py` + `prompts-admin.js`） |
 | **7.3.2** | 词库与热覆写 | 单一设计令牌、5 套护眼主题色板与 `#help` 收敛 | 基于 `desk-tokens.css` 单一令牌真源提供 5 套色板（夜间深色 / 暖纸护眼 / 柔雾灰蓝 / 豆沙浅绿 / 纯净浅白）持久化切换，并将业务口径说明统一收敛至 `data-tip` 与 `#help` | **已上线**（`ADR-0019` + `ADR-0024`，`theme.js` + `desk-ui.js` + `desk-tokens.css`） |
@@ -386,14 +386,14 @@
 > **行业标杆依据**：对标券商网关高可用接入工程实践（**L7 应用层假死探针、双层令牌桶 Pacing、按视口引用计数租约、排空闸门热快进升级与冷启动崩溃自动回滚**），承接 [ADR-0001](adr/0001-local-engine-and-ib-gateway-runtime.md) · [ADR-0010](adr/0010-us-equity-23x5-and-api-contract-watchdog.md)–[ADR-0013](adr/0013-option-catalog-viewport-diff-stream-and-pacer-ledger.md) · [ADR-0018](adr/0018-auto-upgrade-drain-gate-and-rollback-guard.md) · [ADR-0023](adr/0023-ai-local-voice-wake-word.md) · [ADR-0025](adr/0025-declarative-ui-control-registry-and-drift-gates.md)。
 
 ### L1 · 业务目标（定稿）
-> 在单台 Mac 本机常驻形态下，面对 **IB Gateway 断线/周末维护/L7 假死、多标签页高频切票与代码热更新** 时，始终做到 **「不超限被踢、不死锁假活、不丢成交底账、在途有单绝不重启、启动崩溃自动回滚」**。
+> 在单台 Mac 本机常驻形态下，面对 **IB Gateway 断线/周末维护/L7 假死、多标签页高频切票与代码热更新** 时，始终做到 **「不超限被踢、不死锁假活、不丢成交底账、提交/预览或过渡态委托绝不中断重启、启动崩溃自动回滚」**。
 
 ### L2 · 核心原则与 MECE 边界（定稿）
 - **四大 MECE 原则（只读会话防死锁 × 双层限流与租约账本 × 只读推送与 WAL 原子落盘 × 排空升级崩溃回滚）**：
   1. **只读会话白名单封死与防死锁四层加固（Read-Only Allowlist & Anti-Deadlock）**：常驻 `ibapi_session.py` 受 `allowlist.py` 物理封死 `placeOrder`；通过回调锁解耦、L7 握手假死探针熔断（`gateway_freeze.py`）、北美日切/周六维护窗退避（`maintenance.py`）与活跃时段 `0-Tick` 断流自愈（`api_health.py`）消除假活死锁。
-  2. **双层出站限流与 95 线原子行情账本（Dual-Bucket Pacer & Line Ledger）**：严格卡住每秒 `40 条` 总出站硬顶（低于 IB 官方 `50/s` 红线）与每分钟 `360 条` 新开行情保险丝（退订与心跳永不阻塞、不占分钟预算）；多标签页按租约与视口差分订阅，离页自动释放零泄漏。
+  2. **双层出站限流与 95 线原子行情账本（Dual-Bucket Pacer & Line Ledger）**：严格卡住每秒 `40 条` 总出站硬顶（新开行情预留 5 条余量，上限 `35/s`）与每分钟 `360 条` 新开行情保险丝；退订与心跳**仅豁免每分钟新开行情预算**，仍受每秒 `40 条` 硬顶约束（高负载每秒耗尽时退订直接返回 `False` 交调用方重试，非节流核心请求短暂 `sleep ≤ 1s` 等待窗口恢复后复核）；多标签页按租约与视口差分订阅，离页自动释放零泄漏。
   3. **只读推送总线与 SQLite WAL 短事务持久化（Read-Only WS/SSE & WAL Persistence）**：面板采用 `/api/ws/panel` 只读 WebSocket 长连接主通道（防 Ping 饥饿 + SSE/快照兜底），物理不承载任何写交易；`engine.db` 启用 SQLite WAL 串行短事务与高频复合索引，所有 JSON 状态经 `atomic_json.py` `fsync + os.replace` 原子写盘。
-  4. **交易排空闸门与冷启动崩溃自动回滚（Drain-Gated Upgrade & Crash Rollback）**：自动/手动快进升级前必须在离体临时工作树通过子进程 `import` 预检，并在 503 排空闸门下校验 4 项服务端交易空闲真值；新进程冷启动若崩溃则自动 `git reset --keep` 回滚，绝不触碰 `data/*.db` 与 `.env`。
+  4. **交易排空闸门与冷启动崩溃自动回滚（Drain-Gated Upgrade & Crash Rollback）**：自动/手动快进升级前必须在离体临时工作树通过子进程 `import` 预检，并在 503 排空闸门下校验 4 项服务端交易空闲真值（① 无执行中草稿互斥锁 `has_inflight_draft_actions()`；② 无未关闭下单预览 `_order_previews.has_active()`；③ 无活跃改撤预览或挂起回报指令 `_order_action_previews.has_active_or_pending()`；④ 无处于 `PendingSubmit / PendingCancel / ApiPending` 三种过渡中间态的委托；普通已托管挂单如 `Submitted / PreSubmitted` 不阻断重启）；新进程冷启动若崩溃则自动 `git reset --keep` 回滚，绝不触碰 `data/*.db` 与 `.env`。
 - **MECE 职责边界**：
   - `ibapi` 会话守护、23×5 时段与协议自愈、双层限流与行情线账本、WS/SSE 推送集线器、SQLite WAL、自动升级、本机 `launchd` 多守护与仓库防漂移门禁 → 归 **支撑域 8 数据与系统支撑**；
   - 静态配置、密钥、鉴权规则与主题词库 → 归 **支撑域 7 基础配置**；
@@ -411,7 +411,7 @@
 |---|---|---|---|---|
 | **8.1.1** | 网关与自愈 | `ibapi` 只读白名单会话、L7 假死熔断与维护窗退避 | 运行时 `allowlist.py` 硬拦截非只读调用，具备指数退避重连、北美日切/周六 2FA 维护窗识别及 TCP 通但 API 握手无响应的 L7 假死探针与无阻塞留证 | **已上线**（`ADR-0001` + `ADR-0011`，`ib/ibapi_session.py` + `ib/allowlist.py` + `ib/gateway_freeze.py` + `ib/maintenance.py`） |
 | **8.1.2** | 网关与自愈 | 美股 `23×5` 时段、Form-T 异价过滤与 API 契约自愈 | 统一 `SMART` 单轨 `23×5` 盘段计算，过滤盘外 `FINRA/ADF` Form-T 偏离 NBBO 异价污染；实时嗅探 `serverVersion`、纳管良性/已知错误码（`165/2104-2119/2148/2150/2151/10326` 等，现网 `unknown_code_count: 0`）并自动退役恢复后的 `farm-down-*` 与过时断流告警 | **已上线**（`ADR-0010` + PR `#28`–`#29`/`#93`，`us_session.py` + `api_health.py` + `ib/ibapi_errors_alarms.py` + `web/routes_diagnostics.py`） |
-| **8.2.1** | 限流与租约 | `40/s · 360/m` 双层令牌桶限流与错码退避 | 限制全局出站 `≤ 40/s`、新开行情订阅 `≤ 360/m`（退订与心跳豁免分钟配额），对 `162`（权限 30m / 限流 10m 退避 + 迟到回执压制）与 `10190`（逐笔 15s 冷却）自动退避并在 `#pacing` 可视化 | **已上线**（`ADR-0011` + `ADR-0013` + PR `#29`，`ib/pacing.py` + `ib/detail_feed.py`） |
+| **8.2.1** | 限流与租约 | `40/s · 360/m` 双层令牌桶限流与错码退避 | 限制全局出站 `≤ 40/s`（新开行情上限 `35/s` 留余量）、新开行情订阅 `≤ 360/m`（退订与心跳仅豁免分钟预算，每秒满载时退订返 `False` 重试、非节流请求短暂等待 `≤ 1s`），对 `162`/`10190` 自动退避并在 `#pacing` 可视化 | **已上线**（`ADR-0011` + `ADR-0013` + PR `#29`，`ib/pacing.py` + `ib/detail_feed.py`） |
 | **8.2.2** | 限流与租约 | 多标签页租约隔离、95 线原子账本与视口差分流 | 按标签页租约与 95 线并发配额管理选股、个股详情与两阶段期权链中心 16 档视口差分订阅，切页或 `pagehide` 自动释放防止僵尸流泄漏 | **已上线**（`ADR-0011` + `ADR-0013`，`ib/ibapi_options_pool.py` + `ib/option_catalog.py` + `engine_option_chain.py` + `page-lifecycle.js`） |
 | **8.3.1** | 推送与存储 | 面板只读 WebSocket 主通道与 SSE 平滑兜底 | 通过 `/api/ws/panel` 增量推送快照、视口期权与状态事件，消除 Ping 饥饿与停机协程泄漏，断连平滑降级至 SSE/HTTP 快照 | **已上线**（`ADR-0012` + PR `#28`，`web/ws_panel.py` + `web/push.py` + `panel-live.js`） |
 | **8.3.2** | 推送与存储 | SQLite WAL 30 表渐进迁移、复合索引与原子 JSON | 通过 `db.py` 管理 `engine.db` 30 张表渐进迁移（含 PR `#96` 4 组账本高频复合索引），全部本地 JSON 状态经 `atomic_json.py` 同目录临时文件 `fsync + os.replace` 原子写盘 | **已上线**（`db.py` + `state_machine.py` + `store_*.py` + `atomic_json.py`） |
@@ -427,16 +427,17 @@
 
 2026-12-13 对照 `v1.28.0` 现网代码库（**179 个 Python 业务模块、71 个前端静态 JS、167 条 HTTP/WS 路由、30 张 SQLite 表、`ADR-0001`–`ADR-0025`**）完成全系统 8 大模块 + AI 横切层逐条交叉核验，结论如下：
 
-1. **全量规格与代码覆盖闭环**：8 大模块 + AI 横切层共 **35 项 L3 核心能力、72 项 L4 WBS 功能点** 均已在现网代码与测试中有唯一明确落点，**未发现未登记的孤儿核心业务模块，代码级新增功能缺口 `缺口·待补 = 0`**。
+1. **全量规格与代码覆盖闭环**：8 大模块 + AI 横切层共 **35 项 L3 核心能力、72 项 L4 WBS 功能点** 均已在现网代码与测试中有唯一明确落点，**未发现未登记的孤儿核心业务模块，无业务功能级空白**；经源码交叉核验识别出 **2 项非阻塞边界加固项**（见下表）。
 2. **本次对账已同步校准的 3 处活文档微漂移**：
    - **选股看板列数**：由旧口径 `34 列` / `43 列` 校准为 **`52 列`**（`desk-picks-data.js` 48 基础列含状态自适应技术分析 5 列 + `desk-workbench.js` 4 跨页持仓共享列）；
    - **持仓看板预设**：由旧口径 `3 套预设` 校准为 **`25 基础持仓列（融合跨页共享行情/技术列）+ 4 套预设`**（补齐「技术分析」预设）；
    - **SEC 结构化档案覆盖面**：在 `2.3.2` 补注 `stock_dossiers.json` 经 `sec_edgar_dossier.py` 已扩面至 **47 只**核心标的。
-3. **剩余非阻塞待实测 / 待人工激活 / 已拍板暂缓台账（唯一真值对账）**：
+3. **剩余非阻塞待实测 / 边界加固 / 待人工激活 / 已拍板暂缓台账（唯一真值对账）**：
 
 | 类别 | 关联 WBS / 编号 | 事项说明 | 当前状态与触发条件 |
 |---|---|---|---|
 | **待开盘实测** | `3.3.1` / `3.4.1` | 独立 `8788` 模拟盘（`~/.ibkr-engine-paper`）接 `4002` Paper Gateway 端到端复测 `#orders` 改价/撤单、`whatIf` 两位小数显示及操作列防遮挡 | 美股周中开盘时段且开启 `4002` Paper Gateway 后执行（严禁在 `8787` 实盘试单） |
+| **低风险边界加固** | `7.1.1` / `7.2.1` | ① `paper` 模式当前仍可能从本机 Keychain 解析 `flex-token` 或读取模拟盘库中既有 `flex.query_id`（需靠启动覆写双环境变量规避）；② 普通票据/表单写路由仍走默认 `guard_panel_write(strict_csrf=False)` 分层校验，尚未全站统一至 `strict_csrf=True` | 非阻塞；待下轮安全加固迭代在 `config.py`/`engine_flex.py` 增加 `paper` 禁 Flex 硬门禁并按需收敛剩余写路由 |
 | **待实机顺带抽检** | `A.2.2` | MacBook 外放场景下 Gemini Live 全双工语音回声抑制与自打断抽检 | 下次实机开启语音通话时顺带核验 |
 | **已上线·待填参激活** | `3.2.3`（`#18`） | `config/order_rules.yaml` 已预置 `ANT`/`CRWV`/`SNDK` 真实 `con_id` 禁用模板（`enabled: false`） | 留待操盘人按需填入触发价与 `owner_confirmed_at` 后激活 |
 | **已拍板暂缓 / 搁置** | `ADR-0025` 三期 / `#69` / `#32` / `#97` | `ADR-0025` 三期「一源四用」离线 Demo 剧本与自动手册/视频/领航；`#69` Telegram 推送 / IBC 自动重登 / Mac mini 迁移；`#32` 网格交易；`#97` 5–6 屏多屏监控 | 明确暂缓/搁置，当前迭代不纳入开发范围 |
