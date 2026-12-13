@@ -41,6 +41,11 @@ JQ
 BODY="$(gh issue list -R "$REPO" --label "需求" --state all --limit 500 \
   --json number,title,state,labels,url --jq "$JQ_PROG")"
 
+if [[ "$BODY" == *"| **合计** | **0** |"* && "$OUT" != "-" && "${FORCE_EMPTY:-0}" != "1" && -f "$OUT" ]]; then
+  echo "跳过覆盖：$REPO 当前标签「需求」的 GitHub Issues 为 0 条；历史归档快照保持不变（现行唯一待办真源见仓库根目录 TODO.md）。如需强制覆写空表请设 FORCE_EMPTY=1。" >&2
+  exit 0
+fi
+
 NOW="$(TZ=Asia/Hong_Kong date '+%Y-%m-%d %H:%M')"
 CONTENT="# 需求状态总表（快照）
 

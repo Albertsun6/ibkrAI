@@ -2,7 +2,7 @@
 
 > **所属全册**：《合天全栈架构与业务操作规程 · 功能规格篇》｜ **更新日期**：2026-12-13 ｜ **基线版本**：`v1.28.0`（`ADR-0001`–`ADR-0025`）  
 > **方法论**：先调研再发展（Research-First） · 功能与操作物理分离 · 自顶向下 5 层逐条确认（WBS × MECE）  
-> **可视化交互看板**：[独立功能看板 (`docs/hetian-function-board.html`)](hetian-function-board.html) ｜ **网页全规程**：[网页版规程 (`docs/hetian-manual.html`)](hetian-manual.html#sec-wbs-picks) ｜ **操作手册篇**：[合天操作手册 (`docs/合天操作手册.md`)](合天操作手册.md) ｜ **工程实现准则**：[架构与前端统一设计准则 (`docs/架构与前端统一设计准则.md`)](架构与前端统一设计准则.md)
+> **网页全规程**：[网页版规程 (`docs/hetian-manual.html`)](hetian-manual.html) ｜ **架构可视化**：[ArchiMate 3.2 业务架构图 (`docs/hetian-business-archimate.html`)](hetian-business-archimate.html) ｜ **操作手册篇**：[合天操作手册 (`docs/合天操作手册.md`)](合天操作手册.md) ｜ **工程实现准则**：[架构与前端统一设计准则 (`docs/架构与前端统一设计准则.md`)](架构与前端统一设计准则.md)
 
 ---
 
@@ -432,13 +432,4 @@
    - **选股看板列数**：由旧口径 `34 列` / `43 列` 校准为 **`52 列`**（`desk-picks-data.js` 48 基础列含状态自适应技术分析 5 列 + `desk-workbench.js` 4 跨页持仓共享列）；
    - **持仓看板预设**：由旧口径 `3 套预设` 校准为 **`25 基础持仓列（融合跨页共享行情/技术列）+ 4 套预设`**（补齐「技术分析」预设）；
    - **SEC 结构化档案与报单/模拟盘手册口径**：在 `2.3.2` 补注 `stock_dossiers.json` 覆盖 **47 只**核心标的，并同步在 `合天操作手册.md` 校准 6 类报单写路径凭证分治与 `8788` 模拟盘 Flex 部署隔离边界。
-3. **剩余非阻塞待实测 / 代码缺口与加固 / 待人工激活 / 已拍板暂缓台账（唯一真值对账）**：
-
-| 类别 | 关联 WBS / 编号 | 事项说明 | 当前状态与触发条件 |
-|---|---|---|---|
-| **待开盘实测** | `3.3.1` / `3.4.1` | 独立 `8788` 模拟盘（`~/.ibkr-engine-paper`）接 `4002` Paper Gateway 端到端复测 `#orders` 改价/撤单、`whatIf` 两位小数显示及操作列防遮挡 | 美股周中开盘时段且开启 `4002` Paper Gateway 后执行（严禁在 `8787` 实盘试单） |
-| **已闭环（代码级硬隔离）** | `7.1.1` | `paper` 模式代码级硬禁用 Flex 与跳过 Keychain `flex-token` 解析（覆盖 `config.py`、`engine_flex.py`、`web/routes_ledger.py`、`web/routes_traders.py` 与 AI 同步入口，并阻断本地 `flex/last.xml` 回填及非空 Query ID 保存） | 已修复闭环（含 `test_paper_flex_isolation.py` 全链路回归） |
-| **安全校验分层差异** | `7.2.1` | 普通票据/表单写路由仍走默认 `guard_panel_write(strict_csrf=False)`（同源 + JSON/表单条件式 CSRF 校验），高敏与 PR `#99` 收紧的写路由启用 `strict_csrf=True` 强制验 `X-CSRF-Token` 头，尚未全站统一 | 非阻塞；按需在后续安全迭代统一收敛剩余写路由 |
-| **待实机顺带抽检** | `A.2.2` | MacBook 外放场景下 Gemini Live 全双工语音回声抑制与自打断抽检 | 下次实机开启语音通话时顺带核验 |
-| **已上线·待填参激活** | `3.2.3`（`#18`） | `config/order_rules.yaml` 已预置 `ANT`/`CRWV`/`SNDK` 真实 `con_id` 禁用模板（`enabled: false`） | 留待操盘人按需填入触发价与 `owner_confirmed_at` 后激活 |
-| **已拍板暂缓 / 搁置** | `ADR-0025` 三期 / `#69` / `#32` / `#97` | `ADR-0025` 三期「一源四用」离线 Demo 剧本与自动手册/视频/领航；`#69` Telegram 推送 / IBC 自动重登 / Mac mini 迁移；`#32` 网格交易；`#97` 5–6 屏多屏监控 | 明确暂缓/搁置，当前迭代不纳入开发范围 |
+3. **单一待办与搁置真源指针**：所有动态待开盘实测项（独立 `8788` 模拟盘接 `4002` Paper Gateway 复测 `#orders` 改撤与 `whatIf` 两位小数、MacBook 外放 Live 通话回声抽检）、待人工填参激活项（`3.2.3` / `#18` `order_rules.yaml` 禁用模板）及明确暂缓/搁置项（`ADR-0025` 三期、`#69`、`#32`、`#97`）统一以 [../TODO.md](../TODO.md) 为唯一追踪真源，本规格书不再重复维护第二份动态待办台账；`7.2.1` 普通票据/表单写路由（`strict_csrf=False`）与高敏收紧写路由（`strict_csrf=True`）的分层差异属已知架构现状，按需在后续安全迭代统一收敛。

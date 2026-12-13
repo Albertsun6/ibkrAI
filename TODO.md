@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-13 · 基线版本：`v1.28.0`（覆盖 PR `#2`–`#99` 与 `ADR-0001`–`ADR-0025`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-13 · 基线版本：`v1.28.0`（覆盖 PR `#2`–`#102` 与 `ADR-0001`–`ADR-0025`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -65,42 +65,9 @@
 
 ---
 
-## 7. 近期已完成里程碑（2026-12-04 ~ 12-13，已合入 `origin/main`）
+## 7. 已完成里程碑索引（单一真源指针，不再重复流水账）
 
-- **语音唤醒、账本三并二收敛、声明式界面控制总线与定向 4 维健康清债（`v1.14.0`–`v1.28.0`，`ADR-0021`–`ADR-0025`，PR `#57`–`#99`）**：
-  - `ADR-0021`：上线新闻全文分块神经 TTS 连续朗读与 Gemini 情绪归因
-  - `ADR-0022`：落地统一委托预览契约与本地 AI 26 工具按域动态裁剪（单轮 `≤ 9` 工具防幻觉，全站共 27 项受控工具）
-  - `ADR-0023`：落地本机离线唤醒词「旺财旺财」（`com.fengge.ibkr-local-stt` `127.0.0.1:18081`，Sherpa-ONNX KWS + Qwen3-ASR，待机音频零上云）
-  - `ADR-0024`：完成报告/历史/记账「三并二」信息架构收敛（`#trades` 并入 `#returns?tab=fills` 成交明细页签并保留自动重定向，`#returns` 5 页签 `已实现/未实现/个股/成交明细/时段` + `#bookkeeping` 双账本，`DeskTable` 覆盖 10 张核心表）与 5 套护眼主题色板
-  - `ADR-0025`（一/二期，`v1.26.0`–`v1.28.0`）：上线全站非下单界面声明式注册总线 `ui_control`（20 项幂等动作）、`ai-ui-registry.js`/`ai-order-bridge.js` 双轨物理隔离、存量未分类控件清零至 `0` 与 `audit_ai_ui_coverage.py --check/--e2e` 防漂移门禁；纳管 IB `165`/`10326` 消除 `api_health` 假降级；SEC 档案扩面至 47 只核心标的
-  - 定向 4 维健康清债（PR `#95`–`#99`）：补齐 `ui_control` 同页改单守卫与 `--e2e` 真 DOM 断言、拆解 `ai-wake*.js` 与 `store_*` 账本热点并补齐 4 组 SQLite 复合索引、零行为拆解前后端 10 个贴线大文件、破除 15 节点循环依赖并收紧全仓单向棘轮与 5 条写路由 `strict_csrf=True` 门禁
-
-- **单笔 `clientId=0` 受控改撤、自动快进升级、`DeskUI` 记账历史、实时新闻预警与统一神经女声（`v1.1.0`–`v1.13.0`，`ADR-0015`–`ADR-0020`）**：
-  - `ADR-0020`（`v1.13.0`，PR `#55`）：上线实时股市突发新闻付费/免费自动降级阶梯（IBKR 原生新闻流 / Finnhub / RSS）、盯盘弹窗与全站统一自然女声朗读（Gemini `Aoede` / `edge-tts` 晓晓回退）
-  - `ADR-0019`（PR `#51`–`#52`）：落地公共 UI 组件库 `DeskUI`（`desk-ui.js`/`desk-ui.css`，顶部 `≤ 2` 紧凑行）、挂单级可折叠交易历史（`#trades`）、美东最佳时间盈亏分析（`#returns?tab=best_time`）与独立多人记账工具（`#bookkeeping`）
-  - `ADR-0018`：落地双时机自动快进升级引擎（`auto_updater.py`）、原子排空闸门（503 写保护）与冷启动崩溃自动回滚守卫
-  - `ADR-0015`–`ADR-0017`（PR `#54` 等）：落地单标的独立平仓与 TWS 手动单（`clientId=0`）单笔一次性令牌受控绑定撤单/改价/原地改量、IBKR 原生执行算法（PMA / Adaptive）、正股卖空括号单、OPG 开盘竞价与本机语音常驻守护（`18081+18082`）
-  - 工程治理（PR `#53`）：升级 `project-optimize` 至 v2.0/v2.1 十维 MECE 全栈体检与 AST 精度守门
-- **全市场百亿高波双轨扫描、8 股投研档案与盘中点差校准（PR `#30`、`#32`–`#33`，`ADR-0014`）**：
-  - `ADR-0014`（PR `#33`）：落地 `universe_scanner.py`、`scripts/build_largecap_universe.py` 与 `ibapi_scanner.py`（L0 899 只百亿底池 × L1 4 路只读 IBKR Scanner + 离线降级）；打破历史留存特权无偏重评原 64 只主池，留 20 汰 44 纳 25 重建 45 只新版大盘高波常驻主池
-  - PR `#32`：新增 SEC EDGAR 半自动档案脚本 `sec_edgar_dossier.py` / `scripts/build_sec_dossiers.py`，将 `stock_dossiers.json` 扩面至 8 只（补齐 `CRWV`/`NVDA`/`GOOGL`/`TSLA`），持仓页标题精简单行并从主池剔除退市股 `AES`
-  - PR `#30`：升级盘中直采 IBKR `8787` 实时 NBBO 刷新选股点差（`65/66` 无损刷新），调整银行分组展示顺序
-- **AI 审计与代码定位引擎、期权链真值架构及消息中心升级（PR `#24`–`#29`，`ADR-0013`）**：
-  - PR `#27`–`#29`：状态页上线 AI 工具调用与 `Auto` 路由审计摘要（`#ai-audit-box`），自动退役僵尸农场与过时 `STREAM_SILENT_STALL` 告警，修复 WS 停机协程泄漏、FINRA Form-T 异价污染，并将限流对齐至 `360/min`
-  - PR `#26`：落地零依赖代码定位引擎 `scripts/code_index.py`（`locate` / `outline` / `impact` / `sync`）、自动同步 `.agents/CODE_MAP.md`、后端 `web/http_helpers.py` 与前端 `window.DeskCore` 公共底座去重，以及索引零漂移与大文件单向棘轮门禁
-  - `ADR-0013`（PR `#25`）：落地期权链两阶段真值合约目录（`reqSecDefOptParams` + 单到期日 `reqContractDetails`）、按 `conId` 隔离的视口差分流与只读 WS 推送、`-1` 撤盘安全门及双层令牌桶限流（`360/min` 仅计新开）与 95 线原子账本
-  - PR `#24`：纳管 IB `2148`/`2150` 与账户号脱敏、升级分级消息中心（顶栏下方防遮挡/三级色条/分类筛选）、临界文件瘦身及图表成交量均线与归因紧凑列增强
-- **实时架构、网关防死锁与桌面表格大一统（PR `#12`–`#21`，`ADR-0009`–`ADR-0012`）**：
-  - `ADR-0009`（PR `#12`–`#16`）：24GB 本机回环语音下单（`18081+18082`）、统一右侧交易抽屉、免填行权价复用与逐笔僵尸流治理
-  - `ADR-0010`（PR `#17`）：美股 `23×5` 全时段架构升级（`us_session.py`）与 API 协议契约漂移自愈（`api_health.py`）
-  - `ADR-0011`（PR `#18`）：IB Gateway 防死锁四层加固、多标签页租约隔离与 L7 假死熔断
-  - `ADR-0012`（PR `#19`–`#21`）：只读面板 WebSocket Hub（`ws_panel.py`）、零轮询按需期权、消除 WS Ping 饥饿与选股/持仓统一表格引擎（`desk-table.js`）
-- **AI 副驾全线演进与工程自完善（PR `#2`–`#9`，`ADR-0004`–`ADR-0008`）**：
-  - `ADR-0004` / `ADR-0005`（PR `#3` / `#4`）：全线升级 Gemini 4 原生多模态与底部悬浮命令胶囊、上线 Tier-0 确定性零模型快车道、受控 MCP 工具扩充至 21 项（12 只读 + 9 受控动作）
-  - `ADR-0006`（PR `#5`）：升级 Gemini Live `AudioWorklet` 全双工二进制音频管线并治理 `detail-200` 退避
-  - `ADR-0007`（PR `#6`）：落地既有引擎挂单改撤预览锁（`order_action_preview.py`，仅限引擎自建单，防 TOCTOU 与并发重放）
-  - 统一交易总线与括号联单（PR `#2` / `#7` / `#8`，`ADR-0008`）：落地单/双附带括号单与全生命周期订单归档、Range Pricer v2 日内短周期选权与双向正股触发期权括号联单
-  - 工程治理（PR `#9`）：新增 `project-optimize` 八维全栈体检与自完善技能（含定量脚本 `repo_pulse.py`）
-- **二期下单与期权底座（PR `#233` / `#234` / `#238` / `#240` / `#241`）**：1-RTT 直连 `ibapi 10.50.02`、全系条件单与持仓 `OCA`、单腿期权与 32 路期权链 T 型报价、日内高低点期权选优、语音下单、挂单历史 4 源时间线追溯、全路径表单/JSON CSRF 校验、`whatIf` 两位小数及 `#orders` 操作列防遮挡
-- **统一桌面工作台与投研档案（PR `#235` / `#236` / `#237`）**：持仓与选股统一表格组件与列配置弹窗、多图网格硬刷新与尺寸同步修复、三栏交易账本与 Flex 追平、FIFO 配对、双层 SEC 投研档案（`ANT`/`SPCX`/`SNDK`/`IBKR`）
-- **运维、工程规范与架构文档（PR `#239` / `#243`）**：`launchd` 常驻守护（`com.fengge.ibkr-engine`）、`session-wrapup` 与免手动建分支规范、《[合天操作手册](docs/合天操作手册.md)》、[离线交互式网页手册](docs/hetian-manual.html) 及 [ArchiMate 3.2 业务架构图](docs/hetian-business-archimate.html)（旧初稿 `restart/plan-v1.16.md` 已归档）
+- **版本发布与 PR 变更明细**（`v1.0.0`–`v1.28.0`+）：见 [CHANGELOG.md](CHANGELOG.md)
+- **架构演进与关键取舍记录**（`ADR-0001`–`ADR-0025`）：见 [docs/adr/README.md](docs/adr/README.md)
+- **全系统 8 模块 + AI 横切 L1–L4 功能规格**：见 [docs/合天功能规格_WBS.md](docs/合天功能规格_WBS.md)
+- **操作规程 SOP、离线网页全规程与架构图**：见 [docs/合天操作手册.md](docs/合天操作手册.md) · [docs/hetian-manual.html](docs/hetian-manual.html) · [docs/hetian-business-archimate.html](docs/hetian-business-archimate.html)

@@ -10,6 +10,7 @@ import sys
 import threading
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from ibkr_engine.atomic_json import atomic_update_json, atomic_write_json, read_json_safe, safe_csv_cell
@@ -802,5 +803,95 @@ def test_ai_prompt_catalog_bidirectional_capability_gate(engine):
     assert 'id="ai-prompts-btn"' in tpl_html
     assert 'id="ai-prompts-panel"' in tpl_html
     assert 'id="ai-tts-btn"' in tpl_html
+
+
+def test_docs_html_single_source_and_no_obsolete_board(tmp_path: Path):
+    """文档单源构建与防漂移 CI 硬门禁：禁回流 hetian-function-board.html、校验单源 HTML 一致性与内嵌 JS/锚点完整性。"""
+    repo_root = ROOT.parent.parent
+    if not (repo_root / ".gitignore").is_file() or not (repo_root / "docs").is_dir():
+        pytest.skip("独立部署目录无仓库根文档体系")
+    builder = repo_root / "scripts" / "build_docs_html.py"
+    assert builder.is_file(), "完整仓库缺失单源文档构建脚本 scripts/build_docs_html.py"
+
+    docs_dir = repo_root / "docs"
+    assert not (docs_dir / "hetian-function-board.html").exists(), "过时冗余看板 hetian-function-board.html 不得回流"
+
+    # 1) 活文档零 hetian-function-board.html 残留引用
+    scan_targets = [repo_root / "PROJECT.md", repo_root / "TODO.md"]
+    scan_targets.extend(sorted(docs_dir.glob("*.md")))
+    scan_targets.extend(sorted(docs_dir.glob("*.html")))
+    for path in scan_targets:
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            assert "hetian-function-board.html" not in text, f"{path.name} 仍残留过时看板链接"
+
+    # 2) 单源构建 --check 必须字节级一致
+    proc = subprocess.run(
+        [sys.executable, str(builder), "--root", str(repo_root), "--check"],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert proc.returncode == 0, f"docs/hetian-manual.html 已漂移:\n{proc.stdout}\n{proc.stderr}"
+
+    # 3) 校验两个离线 HTML 文档内嵌 <script> 语法零错误，且 hetian-manual.html 页内锚点 100% 命中
+    node = shutil.which("node")
+    assert node
+    for html_name in ("hetian-manual.html", "hetian-business-archimate.html"):
+        html_text = (docs_dir / html_name).read_text(encoding="utf-8")
+        scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html_text)
+        assert scripts, f"{html_name} 缺少内嵌脚本"
+        for idx, js_body in enumerate(scripts):
+            js_tmp = tmp_path / f"{html_name}.{idx}.js"
+            js_tmp.write_text(js_body, encoding="utf-8")
+            chk = subprocess.run([node, "--check", str(js_tmp)], capture_output=True, text=True)
+            assert chk.returncode == 0, f"{html_name} 内嵌 JS 语法错误:\n{chk.stderr}"
+
+    manual_text = (docs_dir / "hetian-manual.html").read_text(encoding="utf-8")
+    all_id_list = re.findall(r'\bid="([^"]+)"', manual_text)
+    dup_ids = sorted({i for i in all_id_list if all_id_list.count(i) > 1})
+    assert not dup_ids, f"docs/hetian-manual.html 存在重复 id: {dup_ids}"
+    all_ids = set(all_id_list)
+    missing_anchors = sorted({h for h in re.findall(r'href="#([^"]+)"', manual_text) if h not in all_ids})
+    assert not missing_anchors, f"docs/hetian-manual.html 存在悬空页内锚点: {missing_anchors}"
+    # 运维命令代码块物理隔离守门：干跑预览绝不与安装/重启/卸载共用同一复制目标
+    pre_blocks = re.findall(r'<pre id="code-blk-\d+">([\s\S]*?)</pre>', manual_text)
+    assert pre_blocks, "docs/hetian-manual.html 缺少命令代码块"
+    for blk in pre_blocks:
+        if "install-launchd.sh --dry-run" in blk:
+            assert "uninstall.sh" not in blk, "干跑预览命令不得与 uninstall.sh 共用复制框"
+            assert "launchctl kickstart" not in blk, "干跑预览命令不得与热重启命令共用复制框"
+            assert re.search(r"install-launchd\.sh(?!\s+--dry-run)", blk) is None, "干跑预览不得与正式安装共用复制框"
+
+    # 4) tmp_path 夹具验证：--write / --check / 漂移拦截 / 行内代码转义与跨文档锚点改写
+    fx = tmp_path / "repo"
+    (fx / "docs").mkdir(parents=True)
+    (fx / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+    (fx / "docs" / "合天功能规格_WBS.md").write_text(
+        "# WBS\n\n> 更新日期：2026-12-13\n\n## 1. 模块 1 · 选股\n\n"
+        "- 示例脱敏 `U2***08` 与 `<1s` 延迟；操作见 [操作手册](合天操作手册.md#51-测试小节)。\n",
+        encoding="utf-8",
+    )
+    (fx / "docs" / "合天操作手册.md").write_text(
+        "# SOP\n\n> 版本日期：2026-12-13\n\n## 五、核心操作\n\n### 5.1 测试小节\n\n```bash\necho ok\n```\n",
+        encoding="utf-8",
+    )
+    p_w = subprocess.run([sys.executable, str(builder), "--root", str(fx), "--write"], capture_output=True, text=True)
+    assert p_w.returncode == 0, p_w.stderr
+    p_c = subprocess.run([sys.executable, str(builder), "--root", str(fx), "--check"], capture_output=True, text=True)
+    assert p_c.returncode == 0, p_c.stderr
+    built = (fx / "docs" / "hetian-manual.html").read_text(encoding="utf-8")
+    assert "<code>U2***08</code>" in built
+    assert "<code>&lt;1s</code>" in built
+    assert 'href="#51-测试小节"' in built and 'id="51-测试小节"' in built
+
+    # 修改源 Markdown 未重编必须触发 --check 失败
+    (fx / "docs" / "合天操作手册.md").write_text(
+        "# SOP\n\n> 版本日期：2026-12-13\n\n## 五、核心操作\n\n### 5.1 测试小节\n\n新增漂移正文。\n",
+        encoding="utf-8",
+    )
+    p_drift = subprocess.run([sys.executable, str(builder), "--root", str(fx), "--check"], capture_output=True, text=True)
+    assert p_drift.returncode == 1
+
 
 

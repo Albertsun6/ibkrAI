@@ -1,5 +1,7 @@
 # 需求 bot：IBKR AI 需求看板
 
+> **2026-12-13 现状提示**：现仓 GitHub Open Issues 已清零，现行待办、待激活模板与搁置项统一收敛至仓库根目录 [TODO.md](../TODO.md)（[STATUS.md](STATUS.md) 保留迁仓前历史快照供溯源）。
+
 这是 ibkrAI 仓库里的「需求 bot」项目分区，跟旧方案（根目录的 CLAUDE.md、prompts/ 等）和重启版 `restart/` 完全分开，只管一件事：**把峰哥提的所有需求放到 GitHub 上，状态一目了然**，不用再靠语音和聊天逐条对。
 
 ## 在哪看
