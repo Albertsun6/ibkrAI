@@ -1963,6 +1963,34 @@ async function run() {
   wkAfterIdle.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(900).buffer, rms: 0.3 } });
   assert.strictEqual(wsAfterIdle.sent.length, sentBeforeEcho, "退出提示音回声保护窗内严禁向 18081 透传音频帧");
 
+  // 用例 G (F2 + F6 回归)：无预存语音时，唤醒后保留的 Worklet 仍能跨 sessionGen 采集握手期首句样本；且 5s 安全定时器仅停麦不清空已录快照
+  W._resetForTest();
+  window.__DESK_WAKE_PRE_SAFETY_MS = 320;
+  liveOnF = false;
+  await W.init({ autoStart: false });
+  await W.start();
+  const wsG = sockets[sockets.length - 1];
+  const wkG = worklets[worklets.length - 1];
+  const trG = tracks[tracks.length - 1];
+  wsG.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  // 仅送 2 帧唤醒词（无预存连说语音）
+  wkG.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkG.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wsG.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 1280, epoch: 0 }) });
+  assert.strictEqual(W.getState(), "live_handoff");
+  // 等待 220ms 唤醒提示音静音窗过去，再经由原 Worklet 注入 3 帧编号样本 [101, 102, 103]
+  await new Promise(r => setTimeout(r, 240));
+  wkG.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(101).buffer, rms: 0.22 } });
+  wkG.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(102).buffer, rms: 0.23 } });
+  wkG.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(103).buffer, rms: 0.24 } });
+  // 等待安全定时器到期（模拟握手耗时超过 5s，第 6s 才 ready）
+  await new Promise(r => setTimeout(r, 140));
+  assert.strictEqual(trG.stopped, true, "安全定时器到期必须释放硬件麦克风 (F6)");
+  const preSnapG = W.consumeLivePreBuffer();
+  const sampleValsG = preSnapG.map(b => new Int16Array(b)[0]);
+  assert.strictEqual(JSON.stringify(sampleValsG), "[101,102,103]", "安全定时器释放麦克风后仍须完整保留握手期首句编号样本 (F2+F6): " + JSON.stringify(sampleValsG));
+  delete window.__DESK_WAKE_PRE_SAFETY_MS;
+
   W.stop();
   console.log("WAKE_VM_OK");
   process.exit(0);

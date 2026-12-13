@@ -646,23 +646,27 @@ function makeClassList(init) {
   };
 }
 function makeEl(id) {
+  const listeners = {};
   return {
     id, hidden: true, value: "", textContent: "", innerHTML: "", style: {}, children: [],
     classList: makeClassList([]),
     setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
-    addEventListener() {}, appendChild(c) { this.children.push(c); return c; },
+    addEventListener(k, fn) { (listeners[k] = listeners[k] || []).push(fn); },
+    dispatch(k, ev) { (listeners[k] || []).forEach(fn => fn(ev)); },
+    appendChild(c) { this.children.push(c); return c; },
     querySelector(sel) { return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; },
     querySelectorAll() { return []; },
   };
 }
 const byId = {};
-["ai-mask","ai-dock","ai-composer-shell","ai-live-bar","ai-live-status","ai-live-mode","ai-live-cap","ai-live-meter","ai-live-drop","ai-live-mute","ai-live-expand","ai-live-stop","ai-attach","ai-log","ai-q","ai-send","ai-live-btn","ai-sheet","ai-model-main","otMask"].forEach(k => { byId[k] = makeEl(k); });
+["ai-mask","ai-drawer","ai-dock","ai-composer-shell","ai-live-bar","ai-live-status","ai-live-mode","ai-live-cap","ai-live-meter","ai-live-drop","ai-live-mute","ai-live-expand","ai-live-stop","ai-attach","ai-log","ai-q","ai-send","ai-live-btn","ai-sheet","ai-model-main","otMask"].forEach(k => { byId[k] = makeEl(k); });
 
 const sockets = [];
 const resumeCalls = [];
 let audioOpts = null;
 let preBufToConsume = [new Int16Array(640).fill(321).buffer];
 
+const docListeners = {};
 const window = {
   isSecureContext: true,
   __DESK_LIVE_IDLE_MS: 320,
@@ -687,7 +691,7 @@ const window = {
     querySelector: () => null,
     querySelectorAll: () => [],
     createElement: tag => makeEl(tag),
-    addEventListener() {},
+    addEventListener(k, fn) { (docListeners[k] = docListeners[k] || []).push(fn); },
   },
   DeskCore: { esc: s => String(s == null ? "" : s), pushEsc() {}, popEsc() {} },
   DeskAIWake: {
@@ -702,11 +706,13 @@ const window = {
 window.window = window;
 vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+const realCreateSession = window.DeskAILiveAudio.createSession;
 window.DeskAILiveAudio.createSession = (opts) => {
   audioOpts = opts;
   return {
     unlockAudioContext: () => true,
     setOutputSampleRate() {},
+    setMuted() { return true; },
     start: () => Promise.resolve({ mode: "worklet" }),
     enqueuePcm24k() {},
     clearPlayback() {},
@@ -737,7 +743,7 @@ async function run() {
   assert.strictEqual(window.DeskAI.isLiveOn(), false, "告别语音播完后必须立即挂断");
   assert.strictEqual(resumeCalls.length, 1);
   assert.strictEqual(resumeCalls[0].switchToWake, true);
-  assert.strictEqual(resumeCalls[0].cooldownMs, 180);
+  assert.strictEqual(resumeCalls[0].cooldownMs, 200);
 
   // 2) 静音超时保护：下单确认窗打开期间绝不误挂，关闭后超时自动切回旺财
   window.DeskAI.startGeminiLive();
@@ -751,6 +757,136 @@ async function run() {
   await new Promise(r => setTimeout(r, 420));
   assert.strictEqual(window.DeskAI.isLiveOn(), false, "静音超时后必须自动挂断 Live");
   assert.strictEqual(resumeCalls[resumeCalls.length - 1].switchToWake, true);
+  assert.strictEqual(resumeCalls[resumeCalls.length - 1].reason, "idle");
+
+  // 3) F1 回归：背压下点击静音必须作废待发 prePcmQueue，解除背压与解除静音后旧语音绝不补发
+  window.__DESK_LIVE_IDLE_MS = 60000;
+  preBufToConsume = [new Int16Array(640).fill(777).buffer, new Int16Array(640).fill(778).buffer];
+  let muteClicks = [];
+  window.DeskAI.startGeminiLive();
+  await new Promise(r => setTimeout(r, 20));
+  const wsF1 = sockets[sockets.length - 1];
+  wsF1.bufferedAmount = 70000; // 制造 WS 背压
+  wsF1.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 27, output_sample_rate: 24000 }) });
+  await new Promise(r => setTimeout(r, 40));
+  const binBeforeMute = wsF1.sent.filter(x => x instanceof ArrayBuffer).length;
+  assert.strictEqual(binBeforeMute, 0, "背压下旧帧应暂留在队列中");
+  // 模拟点击静音（触发 ai-drawer 上的 #ai-live-mute 委托）
+  const fireMuteClick = () => {
+    const ev = { target: { closest: (sel) => sel === "#ai-live-mute" ? byId["ai-live-mute"] : null } };
+    byId["ai-drawer"].dispatch("click", ev);
+  };
+  fireMuteClick();
+  wsF1.bufferedAmount = 0; // 解除背压
+  await new Promise(r => setTimeout(r, 60));
+  assert.strictEqual(wsF1.sent.filter(x => x instanceof ArrayBuffer).length, 0, "静音后即使背压解除也严禁发出积压旧帧 (F1)");
+  // 解除静音
+  fireMuteClick();
+  await new Promise(r => setTimeout(r, 60));
+  assert.strictEqual(wsF1.sent.filter(x => x instanceof ArrayBuffer).length, 0, "解除静音后被作废的旧队列帧严禁补发 (F1)");
+  window.DeskAI.stopGeminiLive();
+
+  // 4) F3 回归：可带宾语的裸词「关掉」与后半句「英伟达的止损单」/「提示词菜单」间隔 >380ms 时不得提前静音或误挂断
+  window.DeskAI.startGeminiLive();
+  await new Promise(r => setTimeout(r, 20));
+  const wsF3 = sockets[sockets.length - 1];
+  wsF3.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 27, output_sample_rate: 24000 }) });
+  await new Promise(r => setTimeout(r, 20));
+  wsF3.onmessage({ data: JSON.stringify({ type: "user_transcript", text: "关掉" }) });
+  await new Promise(r => setTimeout(r, 460)); // 超过 380ms
+  assert.strictEqual(window.DeskAI.isLiveOn(), true, "裸词「关掉」在话轮未结束前严禁提前挂断 (F3)");
+  const binBeforeF3Chunk = wsF3.sent.filter(x => x instanceof ArrayBuffer).length;
+  audioOpts.onPcmChunk(new Int16Array(640).fill(42).buffer);
+  assert.strictEqual(wsF3.sent.filter(x => x instanceof ArrayBuffer).length, binBeforeF3Chunk + 1, "裸词等待宾语期间严禁提前静音阻断麦上传 (F3)");
+  wsF3.onmessage({ data: JSON.stringify({ type: "user_transcript", text: "英伟达的止损单" }) });
+  wsF3.onmessage({ data: JSON.stringify({ type: "turn_complete" }) });
+  await new Promise(r => setTimeout(r, 80));
+  assert.strictEqual(window.DeskAI.isLiveOn(), true, "完整句为「关掉英伟达的止损单」绝不能误挂断 (F3)");
+  window.DeskAI.stopGeminiLive();
+
+  // 5) F4 回归：session_end 后第 1800ms 才开始播报并跨越 2200ms 边界，绝不能在 2200ms 截断，且播完后冷却 >=200ms
+  const resumeBeforeF4 = resumeCalls.length;
+  window.DeskAI.startGeminiLive();
+  await new Promise(r => setTimeout(r, 20));
+  const wsF4 = sockets[sockets.length - 1];
+  wsF4.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 27, output_sample_rate: 24000 }) });
+  await new Promise(r => setTimeout(r, 20));
+  wsF4.onmessage({ data: JSON.stringify({ type: "session_end", switch_to_wake: true, reason: "道别" }) });
+  await new Promise(r => setTimeout(r, 1800));
+  wsF4.onmessage({ data: JSON.stringify({ type: "bot_transcript", text: "好的，已切回旺财待命。" }) });
+  audioOpts.onPlaybackLevel({ active: true, rms: 0.25 });
+  wsF4.onmessage({ data: JSON.stringify({ type: "turn_complete" }) });
+  await new Promise(r => setTimeout(r, 500)); // 已到 ~2300ms，跨越 2200ms 边界
+  assert.strictEqual(window.DeskAI.isLiveOn(), true, "告别语音在播报中跨越 2200ms 时绝不能被截断 (F4)");
+  audioOpts.onPlaybackLevel({ active: false, rms: 0 });
+  await new Promise(r => setTimeout(r, 100));
+  assert.strictEqual(window.DeskAI.isLiveOn(), false, "播完告别尾音后应立即挂断 (F4)");
+  assert.strictEqual(resumeCalls.length, resumeBeforeF4 + 1);
+  assert(resumeCalls[resumeCalls.length - 1].cooldownMs >= 200, "挂断回待命冷却必须满 200ms (F4)");
+
+  // 6) F7 回归：ready 后新采集节点延迟挂载期间，跨 ready 的连续编号样本 1..6 必须无缺口、无重复
+  let delayedFrames = [new Int16Array(640).fill(1).buffer, new Int16Array(640).fill(2).buffer];
+  let resolveDelayedStart = null;
+  let delayedCaptureCb = null;
+  const origCreate = window.DeskAILiveAudio.createSession;
+  window.DeskAIWake.consumeLivePreBuffer = () => { const out = delayedFrames.slice(); delayedFrames = []; return out; };
+  window.DeskAILiveAudio.createSession = (opts) => {
+    audioOpts = opts;
+    delayedCaptureCb = opts.onCaptureReady;
+    return {
+      unlockAudioContext: () => true, setOutputSampleRate() {},
+      start: () => new Promise(res => { resolveDelayedStart = () => { if (delayedCaptureCb) delayedCaptureCb("worklet"); res({ mode: "worklet" }); }; }),
+      enqueuePcm24k() {}, clearPlayback() {}, drainPlayback() {}, stop() {},
+    };
+  };
+  window.DeskAI.startGeminiLive();
+  await new Promise(r => setTimeout(r, 20));
+  const wsF7 = sockets[sockets.length - 1];
+  wsF7.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 27, output_sample_rate: 24000 }) });
+  // ready 到达但新采集节点尚未挂载期间，旧节点继续产出 3, 4
+  delayedFrames.push(new Int16Array(640).fill(3).buffer, new Int16Array(640).fill(4).buffer);
+  resolveDelayedStart();
+  await new Promise(r => setTimeout(r, 15));
+  // 新节点挂载后产出 5, 6
+  audioOpts.onPcmChunk(new Int16Array(640).fill(5).buffer);
+  audioOpts.onPcmChunk(new Int16Array(640).fill(6).buffer);
+  await new Promise(r => setTimeout(r, 60));
+  const sentSeqF7 = wsF7.sent.filter(x => x instanceof ArrayBuffer).map(b => new Int16Array(b)[0]);
+  assert.strictEqual(JSON.stringify(sentSeqF7), "[1,2,3,4,5,6]", "跨 ready 延迟切麦必须无缺口、无重复保序发送 (F7): " + JSON.stringify(sentSeqF7));
+  window.DeskAI.stopGeminiLive();
+  window.DeskAILiveAudio.createSession = origCreate;
+
+  // 7) F5 回归：真实 fallback 播放路径最后一个 AudioBufferSourceNode.onended 必须回落 active=false，随后静音超时准确触发 1 次回待命
+  window.__DESK_LIVE_IDLE_MS = 260;
+  const createdBufSources = [];
+  window.AudioContext = class {
+    constructor() { this.state = "running"; this.currentTime = 0; this.sampleRate = 48000; this.destination = {}; }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect() {}, disconnect() {} }; }
+    createScriptProcessor() { return { connect() {}, disconnect() {} }; }
+    createBuffer(_ch, len, rate) { return { duration: len / rate, getChannelData: () => new Float32Array(len) }; }
+    createBufferSource() { const n = { buffer: null, connect() {}, disconnect() {}, start() {}, stop() {}, onended: null }; createdBufSources.push(n); return n; }
+    close() {}
+  };
+  const resumeBeforeF5 = resumeCalls.length;
+  // 还原真实的 createSession（强制无 AudioWorkletNode 走 fallback）
+  window.AudioWorkletNode = undefined;
+  window.navigator.mediaDevices.getUserMedia = () => Promise.resolve({ getAudioTracks: () => [{ onended: null, stop() {} }], getTracks: () => [{ onended: null, stop() {} }] });
+  window.DeskAIWake.consumeLivePreBuffer = () => [];
+  window.DeskAILiveAudio.createSession = realCreateSession;
+  window.DeskAI.startGeminiLive();
+  await new Promise(r => setTimeout(r, 20));
+  const wsF5 = sockets[sockets.length - 1];
+  wsF5.onmessage({ data: JSON.stringify({ type: "ready", audio_fmt: "bin", tools_count: 27, output_sample_rate: 24000 }) });
+  await new Promise(r => setTimeout(r, 30));
+  // 推送一段二进制音频走 fallback 播放（在 VM 域创建 ArrayBuffer 以满足 instanceof ArrayBuffer）
+  wsF5.onmessage({ data: vm.runInContext("new Int16Array(480).fill(500).buffer", window) });
+  assert(createdBufSources.length >= 1, "fallback 播放必须创建 AudioBufferSourceNode (F5)");
+  // 触发最后一个节点播放结束
+  createdBufSources[createdBufSources.length - 1].onended();
+  await new Promise(r => setTimeout(r, 360));
+  assert.strictEqual(window.DeskAI.isLiveOn(), false, "fallback 播放结束后静音超时必须恢复生效 (F5)");
+  assert.strictEqual(resumeCalls.length, resumeBeforeF5 + 1, "fallback 静音超时应只触发一次回待命 (F5)");
   assert.strictEqual(resumeCalls[resumeCalls.length - 1].reason, "idle");
 
   console.log("LIVE_LOOP_VM_OK");
