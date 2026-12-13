@@ -22,8 +22,9 @@ from ibkr_engine.ai_tier0 import can_handle_tier0_match, match_tier0_command, st
 from ibkr_engine.ai_tools_core import CORE_DIRECT_READONLY_TOOLS, exec_ai_tool, record_tool_audit
 from ibkr_engine.company_names import cached_company_names
 from ibkr_engine.constants import PANEL_AUTH_TAILSCALE
-from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
+from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.web.auth import check_panel_connection_gate
+from ibkr_engine.web.http_helpers import guard_panel_write
 
 MAX_STREAM_BODY_BYTES = 20 * 1024 * 1024
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
@@ -260,16 +261,16 @@ def register_ai_routes(
     @app.post("/api/ai/live-ticket")
     async def api_ai_live_ticket(request: Request):
         """为 Gemini Live WebSocket 签发绑定面板身份与 Origin 的一次性 60s 票据。"""
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        sec = csrf_headers_error(request, expected_token=panel_csrf_token(engine), require_json=True)
+        sec = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+        )
         if sec is not None:
             return sec
-        expected_csrf = panel_csrf_token(engine)
-        hdr_csrf = str(request.headers.get("x-csrf-token") or "").strip()
-        if not expected_csrf or not hdr_csrf or not secrets.compare_digest(hdr_csrf, expected_csrf):
-            return JSONResponse({"ok": False, "error": "缺少或无效的 X-CSRF-Token"}, status_code=403)
 
         ok_gate, actor = check_panel_connection_gate(engine.cfg, request)
         if not ok_gate:
@@ -318,10 +319,14 @@ def register_ai_routes(
     @app.post("/api/ai/stream")
     async def api_ai_stream(request: Request):
         """流式调用 Gemini 4 原生多模态 / Auto 路由 / Codex CLI / 本地模型。"""
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        sec = csrf_headers_error(request, expected_token=panel_csrf_token(engine), require_json=True)
+        sec = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+        )
         if sec is not None:
             return sec
 
@@ -704,10 +709,14 @@ def register_ai_routes(
     @app.post("/api/ai/confirm-proposal")
     async def api_ai_confirm_proposal(request: Request):
         """前端用户人工点击「确认执行」一次性破坏性动作提案（删整份操作报告 / 清空自选）。"""
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        sec = csrf_headers_error(request, expected_token=panel_csrf_token(engine), require_json=True)
+        sec = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+        )
         if sec is not None:
             return sec
         try:
@@ -723,10 +732,15 @@ def register_ai_routes(
     @app.post("/api/ai/tts")
     async def api_ai_tts(request: Request):
         """AI 副驾自然女声朗读合成（面板鉴权 + CSRF 后才允许调用 Gemini Aoede / edge-tts 晓晓）。"""
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        sec = csrf_headers_error(request, expected_token=panel_csrf_token(engine), require_json=True)
+        sec = guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=True,
+            csrf_err_key="error",
+            allow_during_upgrade=True,
+        )
         if sec is not None:
             return sec
         try:

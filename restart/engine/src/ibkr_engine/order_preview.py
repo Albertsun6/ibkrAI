@@ -534,68 +534,63 @@ def csrf_headers_error(
     require_json: bool = True,
     form_token: str = "",
     body_token: str = "",
+    allow_form_token: bool = False,
+    allow_body_token: bool = False,
+    strict_csrf: bool = True,
+    err_key: str = "message",
 ) -> JSONResponse | None:
-    """对写操作路由执行 Content-Type + 同源（Origin/Referer/Sec-Fetch-Site）+ CSRF token 校验。"""
+    """对写操作路由执行 Content-Type + 同源（Origin/Referer/Sec-Fetch-Site）+ 无条件 CSRF token 校验。"""
+
+    def _err(msg: str, status_code: int) -> JSONResponse:
+        payload: dict[str, Any] = {"ok": False, "placed": False, "message": msg}
+        if err_key and err_key != "message":
+            payload[err_key] = msg
+        return JSONResponse(payload, status_code=status_code)
+
     if require_json:
         ctype = str(request.headers.get("content-type") or "").lower()
         if "application/json" not in ctype:
-            return JSONResponse(
-                {"ok": False, "placed": False, "message": "Content-Type 必须为 application/json"},
-                status_code=415,
-            )
+            return _err("Content-Type 必须为 application/json", 415)
 
     origin = str(request.headers.get("origin") or "").strip()
     referer = str(request.headers.get("referer") or "").strip()
     sec_site = str(request.headers.get("sec-fetch-site") or "").strip().lower()
     hdr_csrf = str(request.headers.get("x-csrf-token") or "").strip()
-    clean_form = "" if require_json else str(form_token or "").strip()
-    clean_body = str(body_token or "").strip()
+    clean_form = "" if require_json else (str(form_token or "").strip() if (allow_form_token or bool(form_token)) else "")
+    clean_body = str(body_token or "").strip() if (allow_body_token or bool(body_token)) else ""
     host = str(request.headers.get("host") or request.url.netloc or "").strip().lower()
     req_scheme = str(getattr(request.url, "scheme", "") or "").strip().lower()
 
     if sec_site and sec_site not in {"same-origin", "none"}:
-        return JSONResponse(
-            {"ok": False, "placed": False, "message": "禁止跨站请求下单接口"},
-            status_code=403,
-        )
+        return _err("禁止跨站请求下单接口", 403)
     if origin:
         parsed = urlsplit(origin)
         origin_host = str(parsed.netloc or "").strip().lower()
         origin_scheme = str(parsed.scheme or "").strip().lower()
         scheme_mismatch = bool(req_scheme and origin_scheme and origin_scheme != req_scheme)
         if not origin_host or scheme_mismatch or (host and origin_host != host):
-            return JSONResponse(
-                {"ok": False, "placed": False, "message": "跨站 Origin 禁止下单操作"},
-                status_code=403,
-            )
+            return _err("跨站 Origin 禁止下单操作", 403)
     elif referer:
         parsed = urlsplit(referer)
         ref_host = str(parsed.netloc or "").strip().lower()
         ref_scheme = str(parsed.scheme or "").strip().lower()
         scheme_mismatch = bool(req_scheme and ref_scheme and ref_scheme != req_scheme)
         if not ref_host or scheme_mismatch or (host and ref_host != host):
-            return JSONResponse(
-                {"ok": False, "placed": False, "message": "跨站 Referer 禁止下单操作"},
-                status_code=403,
-            )
+            return _err("跨站 Referer 禁止下单操作", 403)
 
     if hdr_csrf and clean_form and not secrets.compare_digest(hdr_csrf, clean_form):
-        return JSONResponse(
-            {"ok": False, "placed": False, "message": "CSRF 校验失败，请刷新页面后重试"},
-            status_code=403,
-        )
+        return _err("CSRF 校验失败，请刷新页面后重试", 403)
     if hdr_csrf and clean_body and not secrets.compare_digest(hdr_csrf, clean_body):
-        return JSONResponse(
-            {"ok": False, "placed": False, "message": "CSRF 校验失败，请刷新页面后重试"},
-            status_code=403,
-        )
+        return _err("CSRF 校验失败，请刷新页面后重试", 403)
 
     provided = hdr_csrf or clean_form or clean_body
     has_browser_origin = bool(origin or referer or sec_site)
-    if has_browser_origin or provided:
+    if strict_csrf or has_browser_origin or provided:
         if not expected_token or not provided or not secrets.compare_digest(provided, expected_token):
-            return JSONResponse(
-                {"ok": False, "placed": False, "message": "CSRF 校验失败，请刷新页面后重试"},
-                status_code=403,
+            msg = (
+                "缺少或无效的 X-CSRF-Token"
+                if (strict_csrf and not allow_form_token and not allow_body_token and not clean_form and not clean_body)
+                else "CSRF 校验失败，请刷新页面后重试"
             )
+            return _err(msg, 403)
     return None

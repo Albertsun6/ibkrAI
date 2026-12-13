@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DEFAULT_CLIENT_ID, RECONCILE_SEC_MAX, RECONCILE_SEC_MIN, DraftState
 from ibkr_engine.ib.ibapi_session import IbapiBroker
@@ -311,7 +312,7 @@ def test_orders_page_hides_buttons_on_manual_and_shows_source(engine, fake, cloc
         )
     )
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     page = client.get("/")
     assert "立即刷新" in page.text
     assert "来源" in page.text
@@ -328,7 +329,7 @@ def test_orders_page_hides_buttons_on_manual_and_shows_source(engine, fake, cloc
 
 def test_refresh_endpoint_is_open_and_rate_limited(engine, fake):
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     bad_ctype = client.post("/api/orders/refresh")
     assert bad_ctype.status_code == 415
     first = client.post("/api/orders/refresh", json={})

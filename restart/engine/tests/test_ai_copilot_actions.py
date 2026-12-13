@@ -130,11 +130,13 @@ def test_destructive_proposals_require_human_confirm_and_prevent_replay(engine):
     pid = evs[0]["proposal_id"]
 
     # 人工点击确认 -> 删除成功；二次重放 -> 400 拒绝
-    r_conf = client.post("/api/ai/confirm-proposal", json={"proposal_id": pid})
+    from ibkr_engine.order_preview import panel_csrf_token
+    csrf_hdr = {"X-CSRF-Token": panel_csrf_token(engine)}
+    r_conf = client.post("/api/ai/confirm-proposal", json={"proposal_id": pid}, headers=csrf_hdr)
     assert r_conf.status_code == 200
     assert engine.store.get_op_report(rid) is None
 
-    r_replay = client.post("/api/ai/confirm-proposal", json={"proposal_id": pid})
+    r_replay = client.post("/api/ai/confirm-proposal", json={"proposal_id": pid}, headers=csrf_hdr)
     assert r_replay.status_code == 400
 
 

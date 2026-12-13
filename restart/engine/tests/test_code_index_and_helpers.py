@@ -141,7 +141,34 @@ def test_http_helpers_json_csrf_and_csv(engine):
 
     @app.post("/t/strict")
     async def _strict(request: Request):
-        err = guard_panel_write(request, engine, strict_csrf=True, require_json=True, csrf_err_key="error")
+        err = guard_panel_write(request, engine, require_json=True, csrf_err_key="error")
+        if err is not None:
+            return err
+        return {"ok": True}
+
+    @app.post("/t/beacon")
+    async def _beacon(request: Request):
+        body = await read_json_dict(request)
+        err = guard_panel_write(
+            request,
+            engine,
+            require_json=False,
+            body_token=str(body.get("csrf_token") or ""),
+            allow_body_token=True,
+        )
+        if err is not None:
+            return err
+        return {"ok": True}
+
+    @app.post("/t/no-body-allow")
+    async def _no_body_allow(request: Request):
+        body = await read_json_dict(request)
+        err = guard_panel_write(
+            request,
+            engine,
+            require_json=False,
+            body_token=str(body.get("csrf_token") or ""),
+        )
         if err is not None:
             return err
         return {"ok": True}
@@ -188,6 +215,12 @@ def test_http_helpers_json_csrf_and_csv(engine):
         headers={"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin", "X-CSRF-Token": expected_csrf},
     )
     assert r_ok.status_code == 200 and r_ok.json() == {"ok": True}
+
+    # 未显式开启 allow_body_token 时，仅传 body_token 仍必须 403
+    assert client.post("/t/no-body-allow", json={"csrf_token": expected_csrf}).status_code == 403
+    # 开启 allow_body_token 后：无 Origin 且无令牌仍 403，合法 body_token 放行 200
+    assert client.post("/t/beacon", json={}).status_code == 403
+    assert client.post("/t/beacon", json={"csrf_token": expected_csrf}).status_code == 200
 
     # csv_attachment_response
     r_csv = client.get("/t/csv")

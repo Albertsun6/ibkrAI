@@ -9,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.ib.ibapi_session import _merge_order
@@ -100,7 +101,7 @@ def test_single_tp_and_single_sl_brackets_stk_and_opt(engine, fake, clock):
     gw = _MockGateway()
     engine.order_client = gw
     engine.cfg = engine.cfg.__class__(**{**engine.cfg.__dict__, "trading_enabled": True})
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     # 1) STK BUY LMT + 单附止盈（2 腿，含 outside_rth=True 仅传父单，不写 1 元素 child_order_ids）
     tp_res = _preview_and_commit(
@@ -387,7 +388,7 @@ def test_ai_preview_strict_qty_close_drift_409_and_oca_policy(engine, fake, cloc
     assert res_close["ok"] is True, res_close
     assert any("卖出平仓" in " ".join(r) for r in res_close["sheet"]["rows"])
     fake.set_positions([Position("AAPL", 265598, qty=-5, avg_cost=190.0, market_price=190.0)])
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
     engine._order_previews._records[res_close["preview_id"]]["created_mono"] -= 1.2
     commit_drift = client.post(
         "/api/order-ticket/commit",

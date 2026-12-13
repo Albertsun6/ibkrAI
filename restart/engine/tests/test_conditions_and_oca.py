@@ -6,6 +6,7 @@ from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibapi.const import UNSET_DOUBLE
 from ibapi.order_condition import (
@@ -105,7 +106,7 @@ def _preview_and_commit(client, body):
 
 def test_direct_1rtt_submit_skips_blocking_whatif_and_async_whatif_works(engine, fake):
     gw = _arm(engine, fake)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     # 1) 旁路异步 whatIf 试算：只发 whatIf，不发正式单
     wi = client.post(
@@ -143,7 +144,7 @@ def test_direct_1rtt_submit_skips_blocking_whatif_and_async_whatif_works(engine,
 
 def test_trail_limit_uses_unset_double_exclusively(engine, fake):
     gw = _arm(engine, fake)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     res = _preview_and_commit(
         client,
         {
@@ -169,7 +170,7 @@ def test_trail_limit_uses_unset_double_exclusively(engine, fake):
 def test_holding_standalone_oca_tp_sl_submits_two_legs_with_oca_type_1(engine, fake):
     gw = _arm(engine, fake)
     fake.set_positions([Position("AAPL", 265598, qty=50, avg_cost=170, market_price=190, sec_type="STK", multiplier=1)])
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     res = _preview_and_commit(
         client,
         {
@@ -197,7 +198,7 @@ def test_holding_standalone_oca_tp_sl_submits_two_legs_with_oca_type_1(engine, f
 
 def test_global_cancel_panel_only_with_token_and_voice_rejected(engine, fake):
     gw = _arm(engine, fake)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     # 1) 语音/机器人渠道直接拒绝
     denied = global_cancel_confirmed(

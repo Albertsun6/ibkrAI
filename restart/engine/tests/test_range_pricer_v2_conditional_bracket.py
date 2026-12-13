@@ -349,6 +349,7 @@ def test_p0_conditional_bracket_submit_amend_and_parity_guards(engine, fake, mon
     r1 = client.post(
         "/api/options/range-pricer",
         json={"symbol": "AAPL", "low_price": 100.0, "high_price": 105.0, "qty": 1, "max_dte": 5, "target_strike": 102.0},
+        headers=headers,
     )
     assert r1.status_code == 200, r1.json()
     b = r1.json()
@@ -571,6 +572,7 @@ def test_p0_monotonicity_0dte_cutoff_and_ai_attribution_isolation(engine, fake):
     r0 = client.post(
         "/api/options/range-pricer",
         json={"symbol": "AAPL", "low_price": 100.0, "high_price": 105.0, "qty": 1, "max_dte": 0, "target_strike": 102.0},
+        headers=headers,
     )
     assert r0.status_code == 200, r0.json()
     b0 = r0.json()

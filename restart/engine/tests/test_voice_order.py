@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.company_names import CompanyName
 from ibkr_engine.models import Position, Quote
@@ -97,7 +98,7 @@ def test_voice_parse_endpoint_builds_sheet_with_mid_price_and_never_auto_places(
     fake.set_positions([Position("AAPL", 265598, qty=100, avg_cost=170, market_price=190, sec_type="STK", multiplier=1)])
     engine.cfg = replace(engine.cfg, trading_enabled=True)
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     res = client.post(
         "/api/voice-order/parse",

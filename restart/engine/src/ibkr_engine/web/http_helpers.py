@@ -53,35 +53,48 @@ def guard_panel_write(
     engine: Any,
     deny_panel_api: Callable[[Request], Any] | None = None,
     *,
-    strict_csrf: bool = False,
+    strict_csrf: bool = True,
     require_json: bool = True,
     form_token: str = "",
     body_token: str = "",
+    allow_form_token: bool = False,
+    allow_body_token: bool = False,
     csrf_err_key: str = "message",
     allow_during_upgrade: bool = False,
 ) -> JSONResponse | None:
-    """统一执行面板连接门禁 + 同源/CSRF 校验 + 升级排空 503 拦截；strict_csrf=True 时无条件强制校验 X-CSRF-Token。"""
+    """统一执行面板连接门禁 + 同源/无条件 CSRF 校验 + 升级排空 503 拦截。
+
+    默认 strict_csrf=True：标准 API 写路由仅接受 X-CSRF-Token 请求头；
+    仅原生 HTML 表单 (/actions/*) 可显式开启 allow_form_token=True，
+    仅 navigator.sendBeacon 离页卸载路由可显式开启 allow_body_token=True。
+    """
     if deny_panel_api is not None:
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
     expected = str(panel_csrf_token(engine) or "").strip()
+    eff_form = form_token if allow_form_token else ""
+    eff_body = body_token if allow_body_token else ""
     sec = csrf_headers_error(
         request,
         expected_token=expected,
         require_json=require_json,
-        form_token=form_token,
-        body_token=body_token,
+        form_token=eff_form,
+        body_token=eff_body,
+        allow_form_token=allow_form_token,
+        allow_body_token=allow_body_token,
+        strict_csrf=strict_csrf,
+        err_key=csrf_err_key,
     )
     if sec is not None:
         return sec
-    if strict_csrf:
+    if strict_csrf and not allow_form_token and not allow_body_token:
         provided = str(request.headers.get("x-csrf-token") or "").strip()
         if not expected or not provided or not secrets.compare_digest(provided, expected):
-            return JSONResponse(
-                {"ok": False, csrf_err_key: "缺少或无效的 X-CSRF-Token"},
-                status_code=403,
-            )
+            payload: dict[str, Any] = {"ok": False, "placed": False, "message": "缺少或无效的 X-CSRF-Token"}
+            if csrf_err_key and csrf_err_key != "message":
+                payload[csrf_err_key] = "缺少或无效的 X-CSRF-Token"
+            return JSONResponse(payload, status_code=403)
     if not allow_during_upgrade:
         from ibkr_engine.auto_updater import is_upgrade_draining
 

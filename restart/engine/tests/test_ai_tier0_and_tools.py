@@ -380,7 +380,7 @@ def test_tier0_atomic_turn_persistence_and_concurrent_version_guard(engine, monk
 
     monkeypatch.setattr(ai_tier0, "append_ai_turn", _fail_turn)
     app = create_app(engine)
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
     r_err = client.post("/api/ai/stream", json={"prompt": "打开持仓页", "provider": "gemini-4-hydrogen"})
     evs = _parse_sse(r_err.text)
     assert any(e.get("type") == "error" and "持久化失败" in e.get("error", "") for e in evs)

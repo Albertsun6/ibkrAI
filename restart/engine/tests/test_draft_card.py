@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.draft_card import (
@@ -216,7 +217,7 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
     )
     assert "三条腿" in message
     draft = engine.store.list_drafts()[-1]
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     snap = client.get("/api/snapshot").json()
     pending_row = next(row for row in snap["drafts_pending"] if row["id"] == draft.id)
     assert pending_row["short_id"] == draft.id[:8].upper()
@@ -316,7 +317,7 @@ def test_expired_draft_cannot_be_confirmed(engine, clock):
     engine.accept_chat_sentence("卖出 AAPL 5 股 限价 200", actor="fengge")
     draft = engine.store.list_drafts()[-1]
     clock.advance(16 * 60)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     snap = client.get("/api/snapshot").json()
     exp_row = next(row for row in snap["drafts_pending"] if row["id"] == draft.id)
     assert "已过期，不能确认" in exp_row["expiry_zh"]

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from ibkr_engine.atomic_json import atomic_update_json, atomic_write_json, read_json_safe, safe_csv_cell
 from ibkr_engine.fills import CachedFillsList
+from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.pnl_reports import _format_fills_csv, build_pnl_report
 from ibkr_engine.table_config import DESK_TABLE_PAGES
 from ibkr_engine.web.app import create_app
@@ -105,7 +106,7 @@ def test_backend_csv_formula_injection_protection():
 
 def test_all_six_desk_table_pages_api_supported(engine):
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     expected_pages = {
         "positions",
         "picks",
@@ -572,6 +573,75 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
     for path in form_routes:
         resp = client.post(path, data={"text": "x"}, headers=same_origin, follow_redirects=False)
         assert resp.status_code == 403, f"POST {path} did not reject missing form csrf_token: {resp.status_code}"
+        resp_bare = client.post(path, data={"text": "x"}, follow_redirects=False)
+        assert resp_bare.status_code == 403, f"POST {path} did not reject bare form without Origin/csrf_token: {resp_bare.status_code}"
+
+    # AST + 运行时全写路由无条件 CSRF 守门（WBS 7.2.1 零分层差异防回流）
+    import ast
+
+    body_token_files: dict[str, int] = {}
+    form_token_files: dict[str, int] = {}
+    discovered_mutating: set[tuple[str, str]] = set()
+    for py_path in sorted(WEB.glob("*.py")):
+        text = py_path.read_text(encoding="utf-8")
+        assert "strict_csrf=False" not in text, f"{py_path.name} 禁止回流 strict_csrf=False"
+        if py_path.name != "http_helpers.py":
+            assert "csrf_headers_error(" not in text, f"{py_path.name} 必须统一经 guard_panel_write 而非直调 csrf_headers_error"
+            bt_cnt = text.count("allow_body_token=True")
+            if bt_cnt:
+                body_token_files[py_path.name] = bt_cnt
+            ft_cnt = text.count("allow_form_token=True")
+            if ft_cnt:
+                form_token_files[py_path.name] = ft_cnt
+        tree = ast.parse(text, filename=str(py_path))
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for dec in node.decorator_list:
+                if not isinstance(dec, ast.Call) or not isinstance(dec.func, ast.Attribute):
+                    continue
+                attr = dec.func.attr.lower()
+                if not dec.args or not isinstance(dec.args[0], ast.Constant) or not isinstance(dec.args[0].value, str):
+                    continue
+                rpath = dec.args[0].value
+                if attr in {"post", "put", "delete", "patch"}:
+                    discovered_mutating.add((attr.upper(), rpath))
+                elif attr == "api_route":
+                    for kw in dec.keywords:
+                        if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple, ast.Set)):
+                            for elt in kw.value.elts:
+                                if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                                    m_up = elt.value.upper()
+                                    if m_up in {"POST", "PUT", "DELETE", "PATCH"}:
+                                        discovered_mutating.add((m_up, rpath))
+
+    assert body_token_files == {"routes_desk.py": 2, "routes_options.py": 1}, (
+        f"allow_body_token=True 仅允许用于 3 条 sendBeacon 离页路由: {body_token_files}"
+    )
+    assert form_token_files == {"app.py": 1, "routes_orders.py": 1}, (
+        f"allow_form_token=True 仅允许用于 /actions/* 表单守卫: {form_token_files}"
+    )
+
+    independent_auth_whitelist = {"/assistant/v1/command", "/api/ai/act"}
+    panel_mutating = sorted(
+        (m, p) for (m, p) in discovered_mutating if p not in independent_auth_whitelist
+    )
+    assert len(panel_mutating) >= 70, f"AST 扫描到的面板写路由数量异常偏低: {len(panel_mutating)}"
+    for method, raw_path in panel_mutating:
+        concrete_path = re.sub(r"\{[^}]+\}", "12345", raw_path)
+        if raw_path.startswith("/actions/"):
+            r_bare = client.request(method, concrete_path, data={"text": "x"}, follow_redirects=False)
+        else:
+            r_bare = client.request(
+                method,
+                concrete_path,
+                content=b'{"symbol":"AAPL"}',
+                headers={"Content-Type": "application/json"},
+                follow_redirects=False,
+            )
+        assert r_bare.status_code == 403, (
+            f"无 Origin/CSRF 裸请求未被无条件拦截: {method} {raw_path} -> {r_bare.status_code}"
+        )
 
 
 def test_selective_gzip_and_static_cache_headers(engine):

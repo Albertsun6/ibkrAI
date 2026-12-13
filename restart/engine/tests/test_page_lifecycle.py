@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.ib.detail_feed import DetailFeed
 from ibkr_engine.ib.ibapi_session import IbapiBroker
@@ -197,7 +198,7 @@ def test_ibapi_detail_release_sends_cancel(cfg):
 
 
 def test_leave_stock_and_watchlist_drop_lines(engine):
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     before = client.get("/api/market-lines")
     assert before.status_code == 200
     assert before.json()["detail"] == 0
@@ -223,7 +224,7 @@ def test_leave_stock_and_watchlist_drop_lines(engine):
 
 
 def test_logout_clears_page_lines_without_login(engine):
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     client.get("/api/stock/AAPL")
     engine.watchlist.add_contract({"symbol": "MSFT", "con_id": 272093, "sec_type": "STK"})
     client.post("/api/watchlist/presence", json={"active": True})

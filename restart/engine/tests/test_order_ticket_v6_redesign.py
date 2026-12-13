@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.models import Position
 from ibkr_engine.web.app import create_app
@@ -22,7 +23,7 @@ def test_backend_v6_ioc_close_outside_rth_oca_buffer_and_available_funds(engine,
     fake._positions = [Position("AAPL", 265598, qty=100.0, avg_cost=175.0, market_price=190.0)]
     fake._account_extra = {"AvailableFunds": 38600.0, "BuyingPower": 180000.0}
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     ctx = client.get("/api/order-ticket/context?symbol=AAPL")
     assert ctx.status_code == 200
@@ -101,7 +102,7 @@ def test_backend_v6_ioc_close_outside_rth_oca_buffer_and_available_funds(engine,
 def test_dashboard_status_presets_migration_and_cache_bust(engine):
     """#page-status 承载交易默认预设卡片，ticket 去掉齿轮，order-ticket-opt.js 带版本参数。"""
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     html = client.get("/").text
     assert 'id="order-presets-box"' in html
     assert 'id="preset-save-btn"' in html

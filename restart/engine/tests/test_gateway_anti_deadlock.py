@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import EVENT_GATEWAY_FROZEN
 from ibkr_engine.ib.gateway_freeze import FREEZE_BACKOFF_INITIAL_SEC, FREEZE_BACKOFF_MAX_SEC, GatewayFreezeDetector
@@ -46,7 +47,7 @@ def test_multitab_watchlist_lease_prevents_cancel_storm_and_354_negative_cache(c
     for idx, sym in enumerate(["NVDA", "ANT", "CRWV", "GOOGL", "TSLA", "SPCX", "SNDK"]):
         engine.watchlist.add_contract({"symbol": sym, "con_id": 1000 + idx, "sec_type": "STK"})
 
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     # 模拟 5 个标签页：tab_1 打开关注页，tab_2..tab_5 在其它页面发送 active=False
     r1 = client.post("/api/watchlist/presence", json={"active": True, "tab_id": "tab_1"})
     assert r1.status_code == 200 and r1.json()["active"] is True

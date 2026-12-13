@@ -560,9 +560,10 @@ def test_ws_panel_cswsh_auth_and_protocol_boundaries(tmp_path, monkeypatch, cloc
         assert "quotes" in seen_types
 
         # HTTP beacon tab_id 保护：WS 持有的 t_alpha 不被迟到的 HTTP active=false 误清
+        from ibkr_engine.order_preview import panel_csrf_token
         resp = client.post(
             "/api/picks/presence",
-            json={"active": False, "symbols": [], "indices": False, "book": "", "tab_id": "t_alpha"},
+            json={"active": False, "symbols": [], "indices": False, "book": "", "tab_id": "t_alpha", "csrf_token": panel_csrf_token(eng)},
             headers=ts_hdr,
         )
         assert resp.status_code == 200

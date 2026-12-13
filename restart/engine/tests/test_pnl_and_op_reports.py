@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.models import ObservedExecution
 from ibkr_engine.pnl_reports import build_pnl_report, compute_twr_series
@@ -109,7 +110,7 @@ def test_op_reports_dedup_partial_selection_and_isolation(engine):
             )
         )
 
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     # 0. 验证 /api/reports/pnl 端点可正常返回 SPCX 400 股汇总
     pnl_resp = client.get("/api/reports/pnl?start=2026-12-02&end=2026-12-02")
@@ -262,7 +263,7 @@ def test_flex_live_cross_source_pairing_attribution_and_csv(engine):
     assert rows_by_id["live_sell_1"]["perm_id"] == 987654321
     assert rows_by_id["live_sell_1"]["order_ref"] == "manual_ui"
 
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     pnl = client.get("/api/reports/pnl?start=2026-12-01&end=2026-12-02").json()
     assert pnl["ok"] is True
     # TWR: 105060 / 100000 - 1 = +5.06%

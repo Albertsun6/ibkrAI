@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.table_config import desk_tables_path, load_desk_tables
 from ibkr_engine.web.app import create_app
@@ -18,7 +19,7 @@ WEB = ROOT / "src" / "ibkr_engine" / "web"
 
 def test_desk_tables_api_roundtrip_and_reset(engine):
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     r0 = client.get("/api/desk-tables")
     assert r0.status_code == 200

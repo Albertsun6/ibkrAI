@@ -101,11 +101,14 @@ def test_tailscale_allowlist(tmp_path, fake, clock, monkeypatch):
 
 
 def test_tailscale_audit_uses_login(tmp_path, fake, clock, monkeypatch):
+    from ibkr_engine.order_preview import panel_csrf_token
+
     eng = _engine(tmp_path, fake, clock, monkeypatch)
     eng.start()
     eng.tick()
     client = _client(eng)
-    client.post("/actions/pause", headers=TS_HEADERS)
+    r = client.post("/actions/pause", headers={**TS_HEADERS, "X-CSRF-Token": panel_csrf_token(eng)}, follow_redirects=False)
+    assert r.status_code == 303
     actors = {a["actor"] for a in eng.store.list_audit() if a["action"] == "pause"}
     assert LOGIN in actors
 

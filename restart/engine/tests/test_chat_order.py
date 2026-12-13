@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.chat.service import handle_sentence
 from ibkr_engine.company_names import CompanyName
@@ -245,7 +246,7 @@ def test_engine_writes_chat_draft_without_placing(engine):
 
 
 def test_panel_has_input_and_no_daily_loss_pill(engine):
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     page = client.get("/")
     assert "日内熔断" not in page.text
     sent = client.post("/actions/chat", data={"text": "卖出 AAPL 5 股 限价 200"}, follow_redirects=False)

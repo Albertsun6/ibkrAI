@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.models import OrderIntent, Position
@@ -233,7 +234,7 @@ def test_bracket_close_and_stop_limit_shapes():
 
 def test_preview_and_unconfirmed_commit_do_not_place(engine, fake):
     gateway = _arm(engine, fake, enabled=True)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     before = len(engine.store.list_drafts())
     body = {"symbol": "AAPL", "side": "BUY", "qty": 1, "order_type": "LMT", "limit_price": 1}
     preview = client.post("/api/order-ticket/preview", json=body)
@@ -259,7 +260,7 @@ def _preview_commit(client, body):
 
 def test_trading_off_and_readonly_only_draft(engine, fake):
     gateway = _arm(engine, fake, enabled=False)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     body = {"symbol": "AAPL", "side": "BUY", "qty": 2, "order_type": "LMT", "limit_price": 180, "confirmed": True}
     # 拒绝缺少 preview_id 的直接 commit
     no_pv = client.post("/api/order-ticket/commit", json=body)
@@ -291,7 +292,7 @@ def test_trading_off_and_readonly_only_draft(engine, fake):
 
 def test_confirmed_panel_places_limit_stop_bracket_and_close(engine, fake, clock):
     gateway = _arm(engine, fake, enabled=True)
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     limit = _preview_commit(
         client,
         {"symbol": "AAPL", "side": "BUY", "qty": 2, "order_type": "LMT", "limit_price": 180, "confirmed": True},
@@ -806,7 +807,7 @@ def test_option_context_and_draft_commit_supersedes_pending(engine, fake):
     engine.cfg = replace(engine.cfg, trading_enabled=True)
     fake.set_readonly(confirmed=False)
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
     ctx = client.get(
         "/api/order-ticket/context",
@@ -983,7 +984,7 @@ async function tick() { await new Promise((r) => setTimeout(r, 0)); }
 
 def test_order_presets_api_get_put_reset_and_safety_validation(engine):
     engine.start()
-    client = TestClient(create_app(engine))
+    client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     g0 = client.get("/api/order-ticket/presets")
     assert g0.status_code == 200
     body0 = g0.json()

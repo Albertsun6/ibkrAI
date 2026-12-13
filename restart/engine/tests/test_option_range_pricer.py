@@ -255,6 +255,7 @@ def test_range_routes_preview_commit_compiles_condition_and_guards_duplicates(en
     r1 = client.post(
         "/api/options/range-pricer",
         json={"symbol": "NVDA", "low_price": 135.0, "high_price": 145.0, "qty": 2},
+        headers=headers,
     )
     assert r1.status_code == 200
     body = r1.json()
@@ -451,7 +452,11 @@ def test_explicit_bracket_auto_exit_with_range_pricer_submits_three_legs(engine,
     csrf = panel_csrf_token(engine)
     headers = {"X-CSRF-Token": csrf}
 
-    r1 = client.post("/api/options/range-pricer", json={"symbol": "NVDA", "low_price": 135.0, "high_price": 145.0, "qty": 1})
+    r1 = client.post(
+        "/api/options/range-pricer",
+        json={"symbol": "NVDA", "low_price": 135.0, "high_price": 145.0, "qty": 1},
+        headers=headers,
+    )
     assert r1.status_code == 200
     b = r1.json()
     cand = b["scenarios"]["call_current_spot"]["best_roi"]
@@ -635,7 +640,7 @@ def test_voice_parse_api_preserves_range_strategy_and_coexists_with_chain_tab(en
 
     app = create_app(engine)
     client = TestClient(app)
-    headers = {"X-IBKR-Token": panel_csrf_token(engine), "Content-Type": "application/json"}
+    headers = {"X-CSRF-Token": panel_csrf_token(engine), "Content-Type": "application/json"}
 
     r_voice = client.post(
         "/api/voice-order/parse",

@@ -38,10 +38,18 @@ def register_orders_routes(
     ip_of: Callable[[Request], str],
 ) -> None:
     def _sec_json(request: Request, *, require_json: bool = True) -> JSONResponse | None:
-        return guard_panel_write(request, engine, require_json=require_json)
+        return guard_panel_write(request, engine, strict_csrf=True, require_json=require_json)
 
     def _sec_action(request: Request, form_token: str = "") -> JSONResponse | None:
-        return guard_panel_write(request, engine, require_json=False, form_token=form_token)
+        return guard_panel_write(
+            request,
+            engine,
+            deny_panel_api,
+            strict_csrf=True,
+            require_json=False,
+            form_token=form_token,
+            allow_form_token=True,
+        )
 
     def _sec_strict_csrf(request: Request, *, require_json: bool = True) -> JSONResponse | None:
         return guard_panel_write(request, engine, strict_csrf=True, require_json=require_json)

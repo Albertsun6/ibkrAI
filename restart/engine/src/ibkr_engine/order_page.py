@@ -222,13 +222,16 @@ def _remain_cell(row: dict) -> str:
     return text or "—"
 
 
-def _pending_actions(row: dict, *, return_page: str) -> str:
+def _pending_actions(row: dict, *, return_page: str, csrf_token: str = "") -> str:
     draft_id = esc(row.get("id"))
     if str(row.get("state") or "") not in _PENDING_STATES:
         return "—"
+    tok = str(csrf_token or row.get("csrf_token") or "").strip()
+    csrf_in = f'<input type="hidden" name="csrf_token" value="{esc(tok)}">' if tok else ""
     open_link = f'<a class="btn" href="#place?draft={draft_id}">打开</a>'
     veto = (
         f'<form method="post" action="/actions/veto/{draft_id}" class="inline">'
+        f"{csrf_in}"
         f'<input type="hidden" name="return_page" value="{esc(return_page)}">'
         f'<button class="btn" type="submit">否决</button></form>'
     )
@@ -258,11 +261,11 @@ def _open_actions(row: dict) -> str:
     return f'<div class="draft-row-actions">{cancel}{amend}</div>'
 
 
-def _row_html(row: dict, *, mode: str, return_page: str) -> str:
+def _row_html(row: dict, *, mode: str, return_page: str, csrf_token: str = "") -> str:
     if mode == "open":
         actions = _open_actions(row)
     else:
-        actions = _pending_actions(row, return_page=return_page)
+        actions = _pending_actions(row, return_page=return_page, csrf_token=csrf_token)
     cells = (
         esc(row.get("short_id")),
         esc(row.get("symbol")),
@@ -286,9 +289,14 @@ def render_compact_table(
     empty: str,
     mode: str = "pending",
     return_page: str = "drafts",
+    csrf_token: str = "",
 ) -> Markup:
     """一行一条。字号用列表表的 14px，不在这里改小。"""
-    body_rows = [_row_html(row, mode=mode, return_page=return_page) for row in (rows or []) if isinstance(row, dict)]
+    body_rows = [
+        _row_html(row, mode=mode, return_page=return_page, csrf_token=csrf_token)
+        for row in (rows or [])
+        if isinstance(row, dict)
+    ]
     if not body_rows:
         body = f'<tr class="empty-row"><td colspan="{len(_COLUMNS)}" class="muted">{esc(empty)}</td></tr>'
     else:
