@@ -14,10 +14,13 @@ from typing import Any
 
 from ibkr_engine.order_ticket import clean_symbol, estimated_commission
 from ibkr_engine.prompts import msg as _pmsg
+from ibkr_engine.trading.locks import (  # noqa: F401
+    _CONTRACT_LOCKS,
+    _CONTRACT_LOCKS_GUARD,
+    _contract_lock,
+    flatten_contract_lock,
+)
 from ibkr_engine.trading.order_ack import _unwrap_broker, is_real_ibapi_broker
-
-_CONTRACT_LOCKS_GUARD = threading.Lock()
-_CONTRACT_LOCKS: dict[tuple[str, int, str], threading.Lock] = {}
 
 _MANUAL_TOKENS_LOCK = threading.Lock()
 _MANUAL_TOKENS: dict[str, dict[str, Any]] = {}
@@ -26,16 +29,6 @@ _MANUAL_TOKEN_TTL_SEC = 60.0
 _MAX_QTY_CACHE_LOCK = threading.Lock()
 _MAX_QTY_CACHE: dict[tuple, tuple[float, dict[str, Any]]] = {}
 _MAX_QTY_CACHE_TTL_SEC = 3.0
-
-
-def _contract_lock(account_mode: str, con_id: int, symbol: str) -> threading.Lock:
-    key = (str(account_mode or "paper").lower(), int(con_id or 0), str(symbol or "").upper())
-    with _CONTRACT_LOCKS_GUARD:
-        lk = _CONTRACT_LOCKS.get(key)
-        if lk is None:
-            lk = threading.Lock()
-            _CONTRACT_LOCKS[key] = lk
-        return lk
 
 
 def _order_key(order: Any) -> str:
@@ -202,12 +195,6 @@ def attach_flatten_preview_orders(rt: Any, prepared: Any) -> None:
     prepared.sheet["auto_cancel_orders"] = items
 
 
-def flatten_contract_lock(rt: Any, prepared: Any) -> threading.Lock:
-    """供 order_ticket_commit 在整段先撤后平 + 发单临界区持有的按合约串行锁。"""
-    acc_mode = str(getattr(rt.cfg, "account_mode", "paper") or "paper")
-    return _contract_lock(acc_mode, int(getattr(prepared, "con_id", 0) or 0), str(getattr(prepared, "symbol", "") or ""))
-
-
 def orchestrate_flatten_pre_submit(
     rt: Any,
     prepared: Any,
@@ -218,7 +205,7 @@ def orchestrate_flatten_pre_submit(
 ) -> tuple[Any | None, dict[str, Any] | None]:
     """独立平仓提交前串行清场：验集合 → 全撤引擎单与 clientId=0 手动单 → 重读净持仓收敛防反手。"""
     from contextlib import nullcontext
-    from ibkr_engine.engine_order_ticket import ticket_position
+    from ibkr_engine.engine_ticket_queries import ticket_position
     from ibkr_engine.trading.submit import execute_panel_bind_cancel
 
     ctx_mgr = nullcontext() if lock_held else flatten_contract_lock(rt, prepared)
@@ -483,7 +470,7 @@ def _probe_whatif(
 
 def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel") -> dict[str, Any]:
     """买卖双向「最多」整单 What-If 校准（选项 A 跨零轴反手 + 3s 缓存 + 禁空安全降级）。"""
-    from ibkr_engine.engine_order_ticket import order_ticket_status, ticket_position
+    from ibkr_engine.engine_ticket_queries import order_ticket_status, ticket_position
 
     data = dict(raw or {})
     symbol = clean_symbol(data.get("symbol"))

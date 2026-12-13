@@ -259,12 +259,12 @@ def test_architecture_invariants_across_repo():
     assert len((WEB / "static" / "desk.js").read_text(encoding="utf-8").splitlines()) < 1500
     assert len((WEB / "static" / "order-ticket.js").read_text(encoding="utf-8").splitlines()) < 1080
     assert len((SRC / "runtime.py").read_text(encoding="utf-8").splitlines()) < 2100
-    assert len((SRC / "ib" / "ibapi_session.py").read_text(encoding="utf-8").splitlines()) < 1500
-    assert len((SRC / "state_machine.py").read_text(encoding="utf-8").splitlines()) < 880
-    assert len((SRC / "order_action_preview.py").read_text(encoding="utf-8").splitlines()) < 1750
+    assert len((SRC / "ib" / "ibapi_session.py").read_text(encoding="utf-8").splitlines()) < 1260
+    assert len((SRC / "state_machine.py").read_text(encoding="utf-8").splitlines()) < 845
+    assert len((SRC / "order_action_preview.py").read_text(encoding="utf-8").splitlines()) < 1685
     assert len((WEB / "app.py").read_text(encoding="utf-8").splitlines()) < 480
 
-    # 3.1) 其余超千行大文件单向棘轮上限（防止 AI 上下文黑洞继续膨胀）
+    # 3.1) 其余超千行大文件与新建子模块单向棘轮上限（防止 AI 上下文黑洞继续膨胀）
     ratchet_limits = {
         WEB / "static" / "list-table.js": 2700,
         WEB / "static" / "desk-books.js": 2130,
@@ -278,64 +278,81 @@ def test_architecture_invariants_across_repo():
         WEB / "static" / "ai-wake-audio.js": 600,
         WEB / "static" / "desk-table.js": 1470,
         WEB / "static" / "panel-render.js": 1300,
-        WEB / "static" / "ledger.js": 1230,
+        WEB / "static" / "ledger.js": 1115,
         WEB / "static" / "order-modal.js": 1100,
         WEB / "static" / "order-ticket-v7.js": 600,
         WEB / "static" / "order-ticket-opt.js": 700,
+        WEB / "static" / "desk-ui.css": 1200,
+        WEB / "static" / "app.css": 1190,
+        WEB / "templates" / "dashboard.html": 1120,
+        WEB / "static" / "desk-grid.js": 1085,
+        WEB / "routes_orders.py": 1035,
+        SRC / "runtime.py": 1780,
+        SRC / "engine_chat_draft.py": 440,
+        SRC / "ib" / "ibapi_errors_alarms.py": 390,
         SRC / "ib" / "ibapi_options_pool.py": 1950,
+        SRC / "ib" / "ibapi_portfolio.py": 1415,
+        SRC / "ib" / "ibapi_book_tape.py": 1270,
         SRC / "trading" / "submit.py": 1950,
         SRC / "trading" / "flatten_max.py": 700,
+        SRC / "trading" / "locks.py": 70,
         SRC / "ib" / "detail_feed.py": 1830,
-        SRC / "engine_order_ticket.py": 1790,
+        SRC / "engine_order_ticket.py": 1360,
+        SRC / "engine_ticket_queries.py": 250,
+        SRC / "engine_option_chain.py": 400,
         SRC / "web" / "pages" / "lists.py": 1720,
         SRC / "order_ticket.py": 1690,
         SRC / "order_history_store.py": 1120,
         SRC / "order_archive_query.py": 450,
-        SRC / "store_executions.py": 450,
+        SRC / "store_executions.py": 405,
         SRC / "store_ledger_reports.py": 480,
         SRC / "store_owner_ledger.py": 720,
         SRC / "store_flex_vouchers.py": 460,
         SRC / "ai_store.py": 650,
         WEB / "static" / "desk.css": 4000,
         WEB / "static" / "desk-chart-trading.js": 1100,
-        SRC / "stock_detail.py": 1220,
-        SRC / "gemini_live.py": 1200,
+        SRC / "stock_detail.py": 990,
+        SRC / "stock_detail_live.py": 360,
+        SRC / "gemini_live.py": 940,
+        SRC / "gemini_stream.py": 400,
         SRC / "engine_snapshot.py": 1170,
-        SRC / "ai_actions.py": 1140,
+        SRC / "ai_actions.py": 1065,
         SRC / "ai_tools_core.py": 1120,
+        SRC / "ai_tier0.py": 1105,
+        SRC / "ai_ui_catalog.py": 1095,
         SRC / "pnl_reports.py": 1030,
+        SRC / "voice_local_intent.py": 1880,
+        SRC / "voice_order" / "safety.py": 120,
+        SRC / "voice_slot_probing.py": 1050,
+        SRC / "trader_reports.py": 1805,
+        SRC / "tech_analysis.py": 1240,
+        SRC / "bookkeeping.py": 1215,
     }
     for fpath, limit in ratchet_limits.items():
         actual = len(fpath.read_text(encoding="utf-8").splitlines())
         assert actual < limit, f"{fpath.name} 行数 {actual} 超过单向棘轮上限 {limit}"
 
-    # 3a) Mixin 拆解方法名互不静默覆盖守门
-    from ibkr_engine.ib.ibapi_book_tape import IbapiBookTapeMixin
-    from ibkr_engine.ib.ibapi_options_pool import IbapiOptionsPoolMixin
-    from ibkr_engine.ib.ibapi_orders_execs import IbapiOrdersExecsMixin
-    from ibkr_engine.ib.ibapi_portfolio import IbapiPortfolioMixin
-    from ibkr_engine.ib.ibapi_scanner import IbapiScannerMixin
-    from ibkr_engine.ib.ibapi_whatif_contracts import IbapiWhatIfContractsMixin
-    from ibkr_engine.store_executions import EngineExecutionsMixin
-    from ibkr_engine.store_ledger_reports import EngineLedgerReportsMixin
-    from ibkr_engine.store_notices_events import EngineNoticesEventsMixin
+    # 3a) Mixin 拆解方法名互不静默覆盖守门（动态读取 __bases__，防止新拆 Mixin 漏检）
+    from ibkr_engine.ib.ibapi_session import IbapiBroker
+    from ibkr_engine.runtime import Engine
+    from ibkr_engine.state_machine import EngineStore
 
     def _own_methods(cls) -> set[str]:
         return {k for k, v in cls.__dict__.items() if callable(v) and not k.startswith("__")}
 
-    ib_mixins = [
-        IbapiPortfolioMixin,
-        IbapiOrdersExecsMixin,
-        IbapiOptionsPoolMixin,
-        IbapiBookTapeMixin,
-        IbapiWhatIfContractsMixin,
-        IbapiScannerMixin,
-    ]
+    ib_mixins = [c for c in IbapiBroker.__bases__ if c is not object and "Mixin" in c.__name__]
+    assert len(ib_mixins) >= 8, f"IbapiBroker 拆解 Mixin 数量异常: {ib_mixins}"
     for i, a in enumerate(ib_mixins):
         for b in ib_mixins[i + 1 :]:
             overlap = _own_methods(a) & _own_methods(b)
             assert not overlap, f"{a.__name__} 与 {b.__name__} 存在同名方法冲突: {overlap}"
-    from ibkr_engine.state_machine import EngineStore
+
+    engine_mixins = [c for c in Engine.__bases__ if c is not object and "Mixin" in c.__name__]
+    assert len(engine_mixins) >= 4, f"Engine 拆解 Mixin 数量异常: {engine_mixins}"
+    for i, a in enumerate(engine_mixins):
+        for b in engine_mixins[i + 1 :]:
+            eng_overlap = _own_methods(a) & _own_methods(b)
+            assert not eng_overlap, f"{a.__name__} 与 {b.__name__} 存在同名方法冲突: {eng_overlap}"
 
     store_mixins = [c for c in EngineStore.__bases__ if c is not object]
     assert len(store_mixins) >= 6, f"EngineStore 拆解 Mixin 数量异常: {store_mixins}"
@@ -467,6 +484,12 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/watchlist/reorder"),
         ("POST", "/api/watchlist/toggle"),
         ("POST", "/api/watchlist/presence"),
+        # PR-4a 补齐漏检写路由 CSRF 回归
+        ("PUT", "/api/ai/wake-config"),
+        ("POST", "/api/ai/wake-ticket"),
+        ("POST", "/api/bookkeeping/entries/batch-owner"),
+        ("DELETE", "/api/bookkeeping/people/p_fake"),
+        ("PUT", "/api/bookkeeping/default-owner"),
     ]
     for method, path in json_routes:
         req_kwargs = {"content": b'{"symbol":"AAPL"}'} if method == "DELETE" else {"json": {"symbol": "AAPL"}}

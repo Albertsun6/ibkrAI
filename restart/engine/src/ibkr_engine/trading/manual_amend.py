@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 from ibkr_engine.order_ticket import clean_symbol
-from ibkr_engine.trading.flatten_max import _contract_lock
+from ibkr_engine.trading.locks import _contract_lock
 from ibkr_engine.trading.order_checks import (
     check_amend_qty_eligibility,
     patch_broker_open_order_after_amend,
