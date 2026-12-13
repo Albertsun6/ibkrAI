@@ -1,12 +1,19 @@
 <script>
 (function () {
   var theme = "dark";
+  var palette = "dark";
+  var lightPalettes = ["warm", "slate", "sage", "classic"];
   try {
     var saved = localStorage.getItem("ibkr-theme");
     if (saved !== "light" && saved !== "dark") saved = localStorage.getItem("ibkr-fills-theme");
     if (saved === "light" || saved === "dark") theme = saved;
     else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) theme = "light";
+    if (theme === "light") {
+      var savedPal = localStorage.getItem("ibkr-palette");
+      palette = lightPalettes.indexOf(savedPal) >= 0 ? savedPal : "warm";
+    }
   } catch (err) { /* 隐私模式没有 localStorage 时用深色 */ }
   document.documentElement.setAttribute("data-theme", theme);
+  document.documentElement.setAttribute("data-palette", palette);
 })();
 </script>
