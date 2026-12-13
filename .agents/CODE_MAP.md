@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`168` 个业务模块（共 `87499` 行） · 前端静态 JS：`62` 个文件（共 `47871` 行）
-- HTTP/WS 路由：`167` 条 · SQLite 表：`30` 张 · 自动化测试：`157` 个文件 · 架构 ADR：`24` 篇
+- 后端 Python：`169` 个业务模块（共 `88468` 行） · 前端静态 JS：`65` 个文件（共 `48665` 行）
+- HTTP/WS 路由：`167` 条 · SQLite 表：`30` 张 · 自动化测试：`158` 个文件 · 架构 ADR：`25` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -177,21 +177,22 @@
 - `restart/engine/src/ibkr_engine/web/ws_panel.py` (955L) — 面板只读 WebSocket 推送集线器（ADR-0012）。
 
 ### AI 副驾、MCP 与语音
-- `restart/engine/src/ibkr_engine/ai_actions.py` (991L) — 合天全功能 AI 受控动作网关（严格物理隔离真实发单/撤单/改单，绑定短期 run_id 凭证 + 破坏性操作二次确认）。
+- `restart/engine/src/ibkr_engine/ai_actions.py` (1022L) — 合天全功能 AI 受控动作网关（严格物理隔离真实发单/撤单/改单，绑定短期 run_id 凭证 + 破坏性操作二次确认）。
 - `restart/engine/src/ibkr_engine/ai_local_tools.py` (770L) — 本机全栈受控 AI 工具与冻结确认卡执行器（ADR-0022）。
-- `restart/engine/src/ibkr_engine/ai_prompt_catalog.py` (414L) — AI 副驾「指令库」单一真源注册表（能力 ID 1:1 绑定 mcp_readonly.TOOLS 与 ai_tier0.TIER0_KIND…
-- `restart/engine/src/ibkr_engine/ai_router.py` (362L) — AI 副驾确定性本地优先智能路由器（ADR-0022：按业务域动态裁剪 4–9 个受控工具防小模型幻觉，深度投研与多模态锁定云端）。
+- `restart/engine/src/ibkr_engine/ai_prompt_catalog.py` (434L) — AI 副驾「指令库」单一真源注册表（能力 ID 1:1 绑定 mcp_readonly.TOOLS 与 ai_tier0.TIER0_KIND…
+- `restart/engine/src/ibkr_engine/ai_router.py` (389L) — AI 副驾确定性本地优先智能路由器（ADR-0022：按业务域动态裁剪 4–9 个受控工具防小模型幻觉，深度投研与多模态锁定云端）。
 - `restart/engine/src/ibkr_engine/ai_store.py` (546L) — AI 副驾会话记忆与受控动作无敏审计持久化模块（复用 SerializedConnection 短事务）。
-- `restart/engine/src/ibkr_engine/ai_tier0.py` (1036L) — AI 副驾 Tier-0 零模型确定性快车道。
-- `restart/engine/src/ibkr_engine/ai_tools_core.py` (1098L) — 合天 AI 副驾单源受控工具内核、统一 System Prompt 与界面上下文防注入清洗模块。
+- `restart/engine/src/ibkr_engine/ai_tier0.py` (1068L) — AI 副驾 Tier-0 零模型确定性快车道。
+- `restart/engine/src/ibkr_engine/ai_tools_core.py` (1101L) — 合天 AI 副驾单源受控工具内核、统一 System Prompt 与界面上下文防注入清洗模块。
 - `restart/engine/src/ibkr_engine/ai_tts.py` (331L) — AI 副驾自然女声朗读合成器（首选 Gemini 3.8 Flash-Lite TTS `Aoede` 同源女声，失败回退 `edge-tts…
-- `restart/engine/src/ibkr_engine/codex_ai.py` (329L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
+- `restart/engine/src/ibkr_engine/ai_ui_catalog.py` (804L) — 合天全站非下单界面操作单一真源注册表与统一校验网关（ADR-0025）。
+- `restart/engine/src/ibkr_engine/codex_ai.py` (338L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
 - `restart/engine/src/ibkr_engine/gemini_history.py` (178L) — Gemini 多轮会话历史清洗、成对工具滑窗与内存载荷压缩。
-- `restart/engine/src/ibkr_engine/gemini_live.py` (1194L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
-- `restart/engine/src/ibkr_engine/local_llm.py` (284L) — 本机 OpenAI 兼容大模型客户端（对接 llama-server --jinja 等本地服务），输出与 Codex / Gemini 统一…
+- `restart/engine/src/ibkr_engine/gemini_live.py` (1197L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
+- `restart/engine/src/ibkr_engine/local_llm.py` (307L) — 本机 OpenAI 兼容大模型客户端（对接 llama-server --jinja 等本地服务），输出与 Codex / Gemini 统一…
 - `restart/engine/src/ibkr_engine/local_stt.py` (259L) — 本机回环语音转写客户端（仅连 127.0.0.1:18081 Qwen3-ASR / whisper-server，严禁静默上云）。
-- `restart/engine/src/ibkr_engine/mcp_readonly.py` (823L) — 本机合天全功能受控 MCP 服务（JSON-RPC 2.0 over stdio，供 Codex CLI 按需调用）。
-- `restart/engine/src/ibkr_engine/voice_local_intent.py` (1786L) — 本地语音固定指令三级漏斗与安全拦截门（Tier-0 规则 -> Tier-1 18082 Qwen3.5-4B -> Tier-2 云端显式提…
+- `restart/engine/src/ibkr_engine/mcp_readonly.py` (839L) — 本机合天全功能受控 MCP 服务（JSON-RPC 2.0 over stdio，供 Codex CLI 按需调用）。
+- `restart/engine/src/ibkr_engine/voice_local_intent.py` (1787L) — 本地语音固定指令三级漏斗与安全拦截门（Tier-0 规则 -> Tier-1 18082 Qwen3.5-4B -> Tier-2 云端显式提…
 - `restart/engine/src/ibkr_engine/voice_order/normalize.py` (134L) — 中文口语数字、金额、期权方向与日期规范化。
 - `restart/engine/src/ibkr_engine/voice_order/parser.py` (651L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
 - `restart/engine/src/ibkr_engine/voice_order/transcribe.py` (44L) — 可选服务端音频转写兜底（Whisper 兼容 HTTP 接口）。
@@ -219,16 +220,19 @@
 
 ## 4. 前端静态 JS 模块索引（`restart/engine/src/ibkr_engine/web/static/`）
 
-- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1926L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
+- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1863L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
 - `restart/engine/src/ibkr_engine/web/static/ai-drag.js` (540L) [`removeEventListener, addEventListener, ResizeObserver`] — 合天 AI 副驾悬浮对话框自由拖拽、八向缩放与视口钳位控制器（双态可拖可缩、位置尺寸持久化、双击复位）。
 - `restart/engine/src/ibkr_engine/web/static/ai-history.js` (125L) [`DeskAIHistory`] — 合天 AI 副驾引擎状态绿点与 SQLite 历史会话菜单控制器（window.DeskAIHistory）。
 - `restart/engine/src/ibkr_engine/web/static/ai-live-audio.js` (918L) [`DeskAILiveAudio`] — 合天 Gemini 4 Live 主线程音频控制器：优先 AudioWorklet 独立线程，异常或旧环境平滑降级；严格隔离代际与静音 epo…
 - `restart/engine/src/ibkr_engine/web/static/ai-live-worklet.js` (419L) — 合天 Gemini 4 Live 独立音频线程处理器（仅通过 AudioWorklet.addModule 加载，严禁当普通 script 引…
+- `restart/engine/src/ibkr_engine/web/static/ai-order-bridge.js` (142L) [`DeskAIOrderBridge`] — 合天 AI 交易预览与数据刷新独立桥接层（window.DeskAIOrderBridge，ADR-0025）。
 - `restart/engine/src/ibkr_engine/web/static/ai-prompts.js` (253L) [`DeskAIPrompts`] — 合天 AI 副驾「指令库」收纳抽屉（消费后端 ai_prompt_catalog 单一真源，支持分类过滤、/ 唤起与 send/fill 双模…
 - `restart/engine/src/ibkr_engine/web/static/ai-tts.js` (624L) [`BroadcastChannel, DeskAITts`] — 合天全局统一自然女声朗读播放器（首选服务端 Gemini Aoede / edge-tts 晓晓神经女声，支持自动 CSRF、跨标签原子认领、…
+- `restart/engine/src/ibkr_engine/web/static/ai-ui-handlers.js` (277L) [`_sTab`] — 合天全站一期 5 大高频业务域（16 项幂等纯视图动作）声明式处理器注册（ADR-0025）。
+- `restart/engine/src/ibkr_engine/web/static/ai-ui-registry.js` (318L) [`DeskAIUIRegistry`] — 合天全站非下单纯视图声明式注册总线（window.DeskAIUIRegistry，ADR-0025）。
 - `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (2571L) [`isSecureContext, cancelAnimationFrame, Audio`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频…
 - `restart/engine/src/ibkr_engine/web/static/auto-update.js` (436L) [`DeskUpdater, setTimeout`] — 合天自动升级与人工检测升级前端控制器（window.DeskUpdater）。
-- `restart/engine/src/ibkr_engine/web/static/bookkeeping.js` (633L) [`BookkeepingPage`] — 统一记账总账与明细账（#bookkeeping，ADR-0024 v11）：总账默认纯只读折叠汇总，明细账支持 + 记一笔弹窗与批量改归属。
+- `restart/engine/src/ibkr_engine/web/static/bookkeeping.js` (646L) [`BookkeepingPage`] — 统一记账总账与明细账（#bookkeeping，ADR-0024 v11）：总账默认纯只读折叠汇总，明细账支持 + 记一笔弹窗与批量改归属。
 - `restart/engine/src/ibkr_engine/web/static/dashboard.js` (494L) [`PanelPages`]
 - `restart/engine/src/ibkr_engine/web/static/desk-analysis.js` (824L) [`_sTab, DeskAnalysis`] — 个股深度分析面板（今日/财务/估值/档案/简况）与底部交易/持仓/订单面板（window.DeskAnalysis）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books-orders.js` (838L) [`DeskOrdersHelper`] — 订单状态多选筛选、改单追溯时间线抽屉、历史归档与成交明细视图（window.DeskOrdersHelper）。
@@ -245,7 +249,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-logos.js` (96L) [`DeskLogos`] — 公司徽标与官网图标解析（window.DeskLogos）。
 - `restart/engine/src/ibkr_engine/web/static/desk-longbridge.js` (980L) [`DeskLongbridge`] — 个股右边详情的长桥版式。只拼已经拿到的行情和财务缓存。
 - `restart/engine/src/ibkr_engine/web/static/desk-nav.js` (772L) [`dispatchEvent, scrollTo, _bookForce`] — 侧栏导航与飞出层定位（fixed 防裁剪）、顶部导航按钮、快捷键与选股外围事件绑定（window.DeskNav）。
-- `restart/engine/src/ibkr_engine/web/static/desk-options.js` (697L) [`addEventListener, _sTab, DeskOptions`]
+- `restart/engine/src/ibkr_engine/web/static/desk-options.js` (744L) [`addEventListener, _sTab, DeskOptions`]
 - `restart/engine/src/ibkr_engine/web/static/desk-picks-data.js` (756L) [`DeskPicksData`] — 选股列表列定义、派生指标计算与表头排序工具（window.DeskPicksData）。
 - `restart/engine/src/ibkr_engine/web/static/desk-range-pricer.js` (530L) [`DeskRangePricer`] — 日内高低点期权选优策略卡片、参数输入条与受保护预览联动。
 - `restart/engine/src/ibkr_engine/web/static/desk-stock-view.js` (568L) [`_sTab, DeskStockView`] — 个股详情壳层编排与跨页共享右侧迷你详情（window.DeskStockView）。
@@ -253,16 +257,16 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-tech.js` (383L) [`DeskTech`] — 状态自适应技术分析与涨跌评估前端渲染器（window.DeskTech）。
 - `restart/engine/src/ibkr_engine/web/static/desk-ui.js` (392L) [`DeskUI`] — 合天公共 UI 组件库（window.DeskUI，ADR-0019）：统一高密度紧凑顶栏（≤2行）、零常驻帮助、data-tip 悬停提示。
 - `restart/engine/src/ibkr_engine/web/static/desk-workbench.js` (869L) [`DeskWorkbench`] — 持仓与选股统一工作台配置（列表 + 多图宫格 + 右侧共享详情）及跨页共享字段目录（window.DeskWorkbench）。
-- `restart/engine/src/ibkr_engine/web/static/desk.js` (1496L) [`_sTab, DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
+- `restart/engine/src/ibkr_engine/web/static/desk.js` (1498L) [`_sTab, DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
 - `restart/engine/src/ibkr_engine/web/static/draft-card.js` (347L) — 挂单草稿卡片。字段来自快照里的 card_legs / short_id / max_loss_zh，和服务器渲染同一套。
-- `restart/engine/src/ibkr_engine/web/static/fill-notices.js` (992L) — 右上角消息。铃铛和列表面板是消息中心；新消息另起固定在视口右上角的一条条提示。
+- `restart/engine/src/ibkr_engine/web/static/fill-notices.js` (994L) — 右上角消息。铃铛和列表面板是消息中心；新消息另起固定在视口右上角的一条条提示。
 - `restart/engine/src/ibkr_engine/web/static/ledger-detail.js` (187L) [`LedgerDetail`] — 报告独立详情页（已实现/未实现）与成交明细弹窗（window.LedgerDetail，ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/static/ledger-schemas.js` (129L) [`LedgerSchemas`] — 报告与记账统一 DeskTable 列定义与跨页渲染辅助（window.LedgerSchemas）。
 - `restart/engine/src/ibkr_engine/web/static/ledger-time.js` (424L) [`LedgerTimeView`] — 报告页「最佳时间 & 盈亏分析」子模块（window.LedgerTimeView，ADR-0019）。100% 经由 window.Desk…
-- `restart/engine/src/ibkr_engine/web/static/ledger.js` (993L) [`LedgerPage, LedgerBoard`] — 多归属分账报告工作台（#returns，ADR-0024 v11）：已实现 / 未实现 / 个股 / 成交明细 / 时段，统一 DeskTab…
+- `restart/engine/src/ibkr_engine/web/static/ledger.js` (1019L) [`LedgerPage, LedgerBoard`] — 多归属分账报告工作台（#returns，ADR-0024 v11）：已实现 / 未实现 / 个股 / 成交明细 / 时段，统一 DeskTab…
 - `restart/engine/src/ibkr_engine/web/static/list-table.js` (2643L) [`ListTable`] — 统一列表：排序（含绝对值）、各页分开的排序状态、搜索、盈亏筛选、导出 CSV、分组、合计行、千分位、数量 / 成本金额 / 市值 / 未实现盈…
 - `restart/engine/src/ibkr_engine/web/static/news-alerts.js` (257L) [`DeskNewsAlerts`] — 合天实时股市新闻预警前端控制器（window.DeskNewsAlerts，ADR-0020）：
-- `restart/engine/src/ibkr_engine/web/static/news.js` (665L) [`NewsPage`] — 新闻页（ADR-0020）。100% 复用 window.DeskUI 紧凑两行顶栏，支持付费/免费源状态、S/A/B 分级筛选与统一自然女声…
+- `restart/engine/src/ibkr_engine/web/static/news.js` (695L) [`NewsPage`] — 新闻页（ADR-0020）。100% 复用 window.DeskUI 紧凑两行顶栏，支持付费/免费源状态、S/A/B 分级筛选与统一自然女声…
 - `restart/engine/src/ibkr_engine/web/static/order-hub.js` (394L) [`OrderHub`] — 合天全站统一交易调度总线与右侧滑出式下单抽屉（window.OrderHub）。
 - `restart/engine/src/ibkr_engine/web/static/order-modal.js` (1096L) [`OrderModal`] — 合天全站统一订单核对与风控确认弹窗（window.OrderModal）。
 - `restart/engine/src/ibkr_engine/web/static/order-page.js` (201L) [`OrderPage`]
@@ -356,5 +360,6 @@
 - `docs/adr/0022-unified-order-preview-and-local-ai-toolset.md` [Accepted] — ADR-0022：下单预检与确认页面单源合一、全栈本机受控工具（26 项）与防幻觉动态裁剪路由架构
 - `docs/adr/0023-ai-local-voice-wake-word.md` [Accepted] — ADR-0023：AI 入口本机常驻自定义语音唤醒（「小金小金」）架构
 - `docs/adr/0024-reports-history-bookkeeping-3to2-consolidation.md` [Proposed] — ADR-0024：「报告 / 历史 / 记账」三合二收敛与统一归属核算架构（v11）
+- `docs/adr/0025-declarative-ui-control-registry-and-drift-gates.md` [Accepted] — ADR-0025：全站非下单界面操作统一声明式注册总线（`ui_control`）、三层防漂移门禁与「一源四用」手册/领航演进架构
 
 <!-- AUTO-GENERATED:END -->

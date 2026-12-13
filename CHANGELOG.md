@@ -8,12 +8,12 @@
 ## [Unreleased]
 
 
+## [1.27.0] - 2026-12-13
 
-
-
-
-
-
+### Added
+- **ADR-0025 全站非下单界面操作统一声明式注册总线（一期）**：新建后端单一真源 `ai_ui_catalog.py`（16 项高内聚幂等纯视图动作，预留三期图文/视频/领航元数据，统一打通 SSE / Codex / 本地 18080 按页裁剪 / Gemini 4 Live / Tier-0 / 18082 全 6 条通道与 `IBKR_AI_UI_CONTROL_ENABLED` 总开关）。
+- **前端双轨物理隔离与 5 大高频域覆盖**：拆离纯视图总线 `ai-ui-registry.js`、独立交易桥接 `ai-order-bridge.js`（含真实交易编辑前置守卫、`action_instance_id` 幂等去重与跨标的代际中止）及 5 大域注册处理器 `ai-ui-handlers.js`（覆盖全局 5 套主题/布局/刷新、列表排序/列管理/多图网格/筛选/导出、个股 7 页签与 K 线主副图指标、期权链单双边过滤、报告/记账/新闻筛选与播报），`ai-chat.js` 瘦身至 1863 行。
+- **提交期 4 项防漂移 CI 硬门禁**：新增 `scripts/audit_ai_ui_coverage.py`、`scripts/ai_ui_unclassified_baseline.json` 与 `test_ai_ui_control_registry.py`，覆盖前后端 Node 1:1 双向对齐、资金黑名单与禁模拟点击、元数据完备性及存量未分类控件 ID 快照防扩张。
 
 ## [1.26.0] - 2026-12-13
 

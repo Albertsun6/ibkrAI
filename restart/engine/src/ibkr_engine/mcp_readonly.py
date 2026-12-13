@@ -35,8 +35,14 @@ _ACT_ANNOTATIONS = {
     "openWorldHint": False,
 }
 
+PURE_UI_TOOL_NAMES = (
+    "ui_navigate",
+    "ui_control",
+)
+
 ACTION_TOOL_NAMES = (
     "ui_navigate",
+    "ui_control",
     "manage_watchlist",
     "manage_bookkeeping",
     "manage_op_report",
@@ -336,6 +342,7 @@ TOOLS: list[dict[str, Any]] = [
         },
         "annotations": _ACT_ANNOTATIONS,
     },
+    __import__("ibkr_engine.ai_ui_catalog", fromlist=["build_ui_control_tool_schema"]).build_ui_control_tool_schema(scoped=False),
     {
         "name": "manage_watchlist",
         "description": "管理自选关注与选股分组：添加自选(add)、移除自选(remove)、调整自选顺序(reorder)、加入选股自定义分组(add_to_group)、清空全部自选(clear_all，会弹确认卡)。",
@@ -747,6 +754,15 @@ def _write_msg(payload: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
+def active_tools() -> list[dict[str, Any]]:
+    """按全局开关返回当前启用的 MCP 工具清单（IBKR_AI_UI_CONTROL_ENABLED=0 时移除 ui_control）。"""
+    from ibkr_engine.ai_ui_catalog import is_ui_control_enabled
+
+    if is_ui_control_enabled():
+        return list(TOOLS)
+    return [t for t in TOOLS if t.get("name") != "ui_control"]
+
+
 def handle_rpc(msg: dict[str, Any]) -> dict[str, Any] | None:
     method = msg.get("method")
     msg_id = msg.get("id")
@@ -771,7 +787,7 @@ def handle_rpc(msg: dict[str, Any]) -> dict[str, Any] | None:
         return {"jsonrpc": "2.0", "id": msg_id, "result": {}}
 
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": TOOLS}}
+        return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": active_tools()}}
 
     if method == "tools/call":
         t_name = str(params.get("name") or "")

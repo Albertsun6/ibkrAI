@@ -986,6 +986,8 @@
     onSnapshot: onSnapshot,
     isSticky: isSticky,
     visibleSlice: visibleSlice,
+    setPanel: setPanel,
+    isPanelOpen: function () { return !!panelOpen; },
     TOAST_MAX: TOAST_MAX,
     TOAST_AUTO_MS: TOAST_AUTO_MS,
   };

@@ -259,6 +259,20 @@ def _resolve_quote_symbol(raw_token: str, company_names: dict[str, Any] | None =
 
 
 def _match_ui_control_command(clean: str, *, allow_natural_quote: bool) -> Tier0Match | None:
+    from ibkr_engine.ai_ui_catalog import match_tier0_ui_control
+
+    hit_uc = match_tier0_ui_control(clean)
+    if hit_uc is not None:
+        uc_aid, uc_params, uc_label = hit_uc
+        return Tier0Match(
+            kind="nav",
+            reason="tier0_ui_control",
+            tool_name="ui_control",
+            label="操控当前界面",
+            page_label=uc_label,
+            ui_action={"_ui_control_req": {"action_id": uc_aid, "params": uc_params}},
+        )
+
     def _mk(label: str, action: dict[str, Any]) -> Tier0Match:
         return Tier0Match(
             kind="nav",
@@ -853,7 +867,25 @@ def stream_tier0_reply(
 
     if match.kind == "nav":
         ui_nav_target = match.target
-        if isinstance(match.ui_action, dict) and match.ui_action:
+        if isinstance(match.ui_action, dict) and "_ui_control_req" in match.ui_action:
+            from ibkr_engine.ai_ui_catalog import validate_and_authorize_ui_control
+
+            req = match.ui_action["_ui_control_req"]
+            res, ev = validate_and_authorize_ui_control(
+                engine,
+                str(req.get("action_id") or ""),
+                req.get("params") if isinstance(req.get("params"), dict) else {},
+                channel="tier0",
+            )
+            tool_ok = bool(res.get("ok"))
+            tool_args = dict(req)
+            tool_res = dict(res)
+            if tool_ok and ev is not None:
+                ui_action_payload = {k: v for k, v in ev.items() if k != "type"}
+                reply_md = f"已执行：**{match.page_label}**。"
+            else:
+                reply_md = str(res.get("error") or "界面操控未执行")
+        elif isinstance(match.ui_action, dict) and match.ui_action:
             ui_action_payload = dict(match.ui_action)
             if ui_nav_target and "navigate" not in ui_action_payload:
                 ui_action_payload["navigate"] = ui_nav_target
@@ -873,8 +905,8 @@ def stream_tier0_reply(
             run_id=run_id,
             session_id=sid,
             provider="tier0",
-            tool_name="ui_navigate",
-            ok=True,
+            tool_name=match.tool_name or "ui_navigate",
+            ok=tool_ok,
             args=tool_args,
             result=tool_res,
         )

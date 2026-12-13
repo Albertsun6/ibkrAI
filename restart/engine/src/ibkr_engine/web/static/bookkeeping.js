@@ -624,10 +624,23 @@
     });
   }
 
+  function setViewFilter(p) {
+    var o = p || {};
+    if (o.tab === "gl" || o.tab === "journal") state.tab = o.tab;
+    if (o.preset) state.preset = String(o.preset);
+    if (o.start !== undefined) state.start = String(o.start || "");
+    if (o.end !== undefined) state.end = String(o.end || "");
+    if (o.person !== undefined) state.person = String(o.person || "all");
+    if (o.kind !== undefined) state.kind = String(o.kind || "all");
+    if (o.query !== undefined) state.query = String(o.query || "");
+    return load();
+  }
+
   root.BookkeepingPage = {
     open: function () { return load(); },
     refresh: load,
     render: paint,
+    setViewFilter: setViewFilter,
     _state: state
   };
 })(typeof window !== "undefined" ? window : globalThis);

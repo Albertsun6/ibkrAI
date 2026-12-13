@@ -1478,6 +1478,8 @@
     isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },
     toggleFollow: toggleFollowSymbol, isWatched: function (sym) { return watch.indexOf(sym) >= 0; }, toggleWatch: toggleWatch, logoHtml: logoHtml,
     getPositions: getPositions, graceSymbols: function () { return lastListSymbols.slice(); }, openCmd: openCmd, loadChart: loadChart, syncProfile: function () { if (isListHash(hashPage())) renderList(); },
+    openColsModal: openCols, exportCurrentCsv: exportPicksCsv, refreshCurrentPage: refreshCurrentPage, setSidebarMode: function (m) { var want = m === "close" ? true : (m === "open" ? false : !document.documentElement.classList.contains("nav-collapsed")); document.documentElement.classList.toggle("nav-collapsed", want); saveJSON("desk.navCollapsed", want); syncChrome(); },
+    setListViewMode: function (vm) { gridOn = vm === "grid"; saveJSON("desk.gridOn", gridOn); renderList(); }, setListSort: function (k, d) { sort = { key: d ? String(k || "") : "", dir: d ? Number(d) : 0, mode: "val" }; renderBody(); }, setListFilter: function (p) { if (p && p.clear) filters = {}; if (p && p.query != null) filters.q = String(p.query); saveJSON("desk.filters", filters); renderFilter(); renderBody(); }, switchStockTabByName: switchStockTab,
     pageConfig: (typeof window !== "undefined" && window.DeskWorkbench && window.DeskWorkbench.PAGE_CONFIGS) ? window.DeskWorkbench.PAGE_CONFIGS.picks : null
   };
   if (window.__DESK_TEST) {

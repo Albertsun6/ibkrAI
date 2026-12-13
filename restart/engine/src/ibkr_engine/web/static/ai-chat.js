@@ -25,7 +25,7 @@
   };
 
   var TOOL_LABELS_ZH = {
-    account_overview: "账户总览", picks_and_watchlist: "自选选股", stock_decision_board: "个股看板", option_chain_lookup: "期权链查询", option_range_strategy: "区间期权测算", market_news: "市场新闻", open_orders: "活动挂单", picks_screener_rank: "选股排行", risk_and_alarms: "风控告警", order_history_trace: "委托历史", pnl_and_pairings: "盈亏配对", ops_and_daily_reports: "操作与日报", trades_and_time_analytics: "成交统计", bookkeeping_and_subbook: "账本记账", order_budget_estimate: "预算估算", system_health_and_pacing: "系统状态", ui_navigate: "页面跳转", manage_watchlist: "自选管理", manage_op_report: "操作报告", manage_lot_pairing: "批次配对", manage_draft: "草稿管理", prepare_order_preview: "下单核对单", prepare_order_action_preview: "改撤核对单", manage_bookkeeping: "账本管理", manage_notices_and_sync: "通知同步", engine_control: "引擎控制", end_live_session: "结束实时通话", con_id: "合约编号", ib_order_id: "委托单号", attached_legs_zh: "附带保护单", manual_order: "外部手工单",
+    account_overview: "账户总览", picks_and_watchlist: "自选选股", stock_decision_board: "个股看板", option_chain_lookup: "期权链查询", option_range_strategy: "区间期权测算", market_news: "市场新闻", open_orders: "活动挂单", picks_screener_rank: "选股排行", risk_and_alarms: "风控告警", order_history_trace: "委托历史", pnl_and_pairings: "盈亏配对", ops_and_daily_reports: "操作与日报", trades_and_time_analytics: "成交统计", bookkeeping_and_subbook: "账本记账", order_budget_estimate: "预算估算", system_health_and_pacing: "系统状态", ui_navigate: "页面跳转", ui_control: "界面操控", manage_watchlist: "自选管理", manage_op_report: "操作报告", manage_lot_pairing: "批次配对", manage_draft: "草稿管理", prepare_order_preview: "下单核对单", prepare_order_action_preview: "改撤核对单", manage_bookkeeping: "账本管理", manage_notices_and_sync: "通知同步", engine_control: "引擎控制", end_live_session: "结束实时通话", con_id: "合约编号", ib_order_id: "委托单号", attached_legs_zh: "附带保护单", manual_order: "外部手工单",
   };
   var TOOL_KEYS = Object.keys(TOOL_LABELS_ZH);
   var TOOL_NAME_RE = new RegExp("\\b(" + TOOL_KEYS.join("|") + ")(?:=(?:true|false))?\\b", "g");
@@ -89,7 +89,7 @@
   } catch (_e) {}
 
   var ACTION_TOOLS = {
-    ui_navigate: 1, manage_watchlist: 1, manage_op_report: 1, manage_lot_pairing: 1, manage_draft: 1,
+    ui_navigate: 1, ui_control: 1, manage_watchlist: 1, manage_op_report: 1, manage_lot_pairing: 1, manage_draft: 1,
     prepare_order_preview: 1, prepare_order_action_preview: 1, manage_notices_and_sync: 1, engine_control: 1,
   };
 
@@ -141,7 +141,13 @@
     } else if (root.DeskPanel && typeof root.DeskPanel.rightPaneSymbol === "function") {
       sym = String(root.DeskPanel.rightPaneSymbol() || "").trim().toUpperCase();
     }
-    return { page: page, symbol: sym };
+    var ctx = { page: page, symbol: sym };
+    if (root._sTab) ctx.stock_tab = String(root._sTab);
+    if (root.DeskChartConfig && typeof root.DeskChartConfig.getPeriod === "function") ctx.chart_period = String(root.DeskChartConfig.getPeriod() || "");
+    if (root.SiteTheme && typeof root.SiteTheme.readPalette === "function") ctx.palette = String(root.SiteTheme.readPalette() || "");
+    if (root.DeskInspector && typeof root.DeskInspector.isSideHidden === "function") ctx.inspector_open = !root.DeskInspector.isSideHidden();
+    if (root.BookkeepingPage && root.BookkeepingPage._state && root.BookkeepingPage._state.tab) ctx.bookkeeping_tab = String(root.BookkeepingPage._state.tab);
+    return ctx;
   }
 
   function collectKnownTickers() {
@@ -951,129 +957,59 @@
     return div;
   }
 
-  function applyUiAction(act, cardsEl) {
-    if (!act || typeof act !== "object") return;
-    var ref = Array.isArray(act.refresh) ? act.refresh : [];
+  function handleAiPanelMode(ap) {
+    var wk = root.DeskAIWake;
+    if (ap === "open") { if (wk && wk.isPetMode && wk.isPetMode() && wk.exitPetMode) wk.exitPetMode(true); setPetCollapsed(false, true); }
+    else if (ap === "close" || ap === "minimize_to_pet") { if (wk && wk.isActive && wk.isActive() && wk.enterPetMode) wk.enterPetMode("已收起 AI 对话 · 旺财待命中", 2400); else setPetCollapsed(true, false); }
+    else if (ap === "new_chat") { setPetCollapsed(false, true); resetChat(); }
+    else if (ap === "wide_on" || ap === "wide_off" || ap === "toggle_wide") { setPetCollapsed(false, true); toggleWide(ap === "wide_on" ? true : (ap === "wide_off" ? false : undefined)); }
+    else if (ap === "open_prompts") { setPetCollapsed(false, true); if (root.DeskAIPrompts && root.DeskAIPrompts.open) root.DeskAIPrompts.open(); else if (root.DeskAIPrompts && root.DeskAIPrompts.toggle) root.DeskAIPrompts.toggle(); }
+    else if (ap === "close_prompts") { if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close(); }
+    else if (ap === "tts_on" || ap === "tts_off") { if (root.DeskAITts && root.DeskAITts.setAutoEnabled) root.DeskAITts.setAutoEnabled(ap === "tts_on"); }
+  }
 
-    if (ref.indexOf("watchlist") >= 0 || ref.indexOf("picks") >= 0) {
-      fetch("/api/watchlist", { credentials: "same-origin" })
-        .then(function (r) { return r && r.ok ? r.json() : null; })
-        .then(function (d) {
-          if (d && Array.isArray(d.symbols) && root.DeskPanel && root.DeskPanel.syncFollow) {
-            root.DeskPanel.syncFollow(d.symbols);
-          }
-        })
-        .catch(function () {});
-    }
-
-    if (act.select_op_id && root.LedgerBoard && root.LedgerBoard.selectOp) {
-      root.LedgerBoard.selectOp(act.select_op_id);
-    } else if (ref.indexOf("reports") >= 0) {
-      if (root.LedgerPage && root.LedgerPage.refresh) root.LedgerPage.refresh();
-      else if (root.LedgerBoard && root.LedgerBoard.load) root.LedgerBoard.load(true);
-    }
-
-    if (
-      ref.indexOf("drafts") >= 0 ||
-      ref.indexOf("positions") >= 0 ||
-      ref.indexOf("orders") >= 0 ||
-      ref.indexOf("notices") >= 0 ||
-      ref.indexOf("status") >= 0
-    ) {
-      fetch("/api/snapshot", { credentials: "same-origin" })
-        .then(function (r) { return r && r.ok ? r.json() : null; })
-        .then(function (snap) {
-          if (!snap) return;
-          if (root.DeskPanel && root.DeskPanel.onSnapshot) root.DeskPanel.onSnapshot(snap);
-          if (root.PanelRender && root.PanelRender.apply) root.PanelRender.apply(snap);
-        })
-        .catch(function () {});
-    }
-
-    if (act.range_strategy && root.DeskRangePricer && root.DeskRangePricer.appendToAiTurn) {
-      showSheet(true);
-      var targetCards = cardsEl;
-      if (!targetCards) {
-        var fallbackTurn = createAssistantTurn();
-        targetCards = fallbackTurn ? fallbackTurn.querySelector(".ai-cards") : null;
-      }
-      if (targetCards) root.DeskRangePricer.appendToAiTurn(targetCards, act.range_strategy);
-    }
-
-    if (act.open_order_preview && act.open_order_preview.preview_id) {
-      var previewId = act.open_order_preview.preview_id;
-      fetch("/api/order-ticket/preview-record/" + encodeURIComponent(previewId), { credentials: "same-origin" })
-        .then(function (r) { return r && r.ok ? r.json() : null; })
-        .then(function (rec) {
-          if (!rec || !rec.ok) return;
-          if (root.OrderHub && root.OrderHub.openPreviewFromServer) {
-            root.OrderHub.openPreviewFromServer(rec);
-          } else if (root.OrderModal && root.OrderModal.openPreview) {
-            root.OrderModal.openPreview({
-              sheet: rec.sheet,
-              previewId: rec.preview_id,
-              aiInitiated: !!rec.ai_initiated,
-              payload: rec.canonical_payload,
-            });
-          }
-        })
-        .catch(function () {});
-    }
-
-    if (act.open_order_ticket && root.OrderHub && root.OrderHub.openTicketFromPreview) {
-      root.OrderHub.openTicketFromPreview(act.open_order_ticket);
-    }
-    if (act.open_order_action_preview && act.open_order_action_preview.preview_id) {
-      var actionPreviewId = act.open_order_action_preview.preview_id;
-      if (root.OrderHub && root.OrderHub.openActionPreview) {
-        root.OrderHub.openActionPreview({ previewId: actionPreviewId, aiInitiated: true });
-      } else if (root.OrderModal && root.OrderModal.openActionPreview) {
-        root.OrderModal.openActionPreview({ previewId: actionPreviewId, aiInitiated: true });
-      }
-    }
-
-    if (act.navigate && typeof act.navigate === "string" && act.navigate.charAt(0) === "#") {
-      var nextHash = act.navigate.slice(1);
-      if (location.hash.replace(/^#/, "") !== nextHash) {
-        location.hash = nextHash;
-      } else if (root.PanelPages && root.PanelPages.show) {
-        root.PanelPages.show(nextHash.split(/[?&/]/)[0]);
-      }
-    }
-
-    if (act.focus_box && typeof act.focus_box === "string") {
-      var focusId = act.focus_box;
-      setTimeout(function () { var fEl = $(focusId); if (fEl && fEl.scrollIntoView) fEl.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80);
-    }
-    if (act.live_dialog === "start" && !isLiveOn()) {
+  function handleLiveDialogMode(mode) {
+    if (mode === "start" && !isLiveOn()) {
       if (root.DeskAIWake && root.DeskAIWake.isActive && root.DeskAIWake.isActive() && root.DeskAIWake.handoffToGeminiLive) root.DeskAIWake.handoffToGeminiLive();
       else startGeminiLive();
-    } else if ((act.live_dialog === "stop" || act.live_dialog === "stop_to_wake") && isLiveOn()) {
-      stopGeminiLive(null, { switchToWake: act.live_dialog === "stop_to_wake" });
+    } else if ((mode === "stop" || mode === "stop_to_wake") && isLiveOn()) {
+      stopGeminiLive(null, { switchToWake: mode === "stop_to_wake" });
     }
-    if (act.ai_panel) {
-      var ap = act.ai_panel, wk = root.DeskAIWake;
-      if (ap === "open") { if (wk && wk.isPetMode && wk.isPetMode() && wk.exitPetMode) wk.exitPetMode(true); setPetCollapsed(false, true); }
-      else if (ap === "close" || ap === "minimize_to_pet") { if (wk && wk.isActive && wk.isActive() && wk.enterPetMode) wk.enterPetMode("已收起 AI 对话 · 旺财待命中", 2400); else setPetCollapsed(true, false); }
-      else if (ap === "new_chat") { setPetCollapsed(false, true); resetChat(); }
-      else if (ap === "wide_on" || ap === "wide_off" || ap === "toggle_wide") { setPetCollapsed(false, true); toggleWide(ap === "wide_on" ? true : (ap === "wide_off" ? false : undefined)); }
-      else if (ap === "open_prompts") { setPetCollapsed(false, true); if (root.DeskAIPrompts && root.DeskAIPrompts.open) root.DeskAIPrompts.open(); else if (root.DeskAIPrompts && root.DeskAIPrompts.toggle) root.DeskAIPrompts.toggle(); }
-      else if (ap === "close_prompts") { if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close(); }
-      else if (ap === "tts_on" || ap === "tts_off") { if (root.DeskAITts && root.DeskAITts.setAutoEnabled) root.DeskAITts.setAutoEnabled(ap === "tts_on"); }
-    }
-    if (act.chart_period && typeof act.chart_period === "string") {
-      if (root.DeskChartConfig && root.DeskChartConfig.setPeriod) root.DeskChartConfig.setPeriod(act.chart_period);
-      if (root.DeskPanel && root.DeskPanel.sync) root.DeskPanel.sync();
-    }
-    if (act.chrome_action === "open_search") { if (root.DeskPanel && root.DeskPanel.openCmd) root.DeskPanel.openCmd(); else { var hBtn = $("btn-hist"); if (hBtn && hBtn.click) hBtn.click(); } }
-    else if (act.chrome_action === "refresh_page") { var rBtn = $("btn-refresh"); if (rBtn && rBtn.click) rBtn.click(); }
-    else if (act.chrome_action === "toggle_sidebar" || act.chrome_action === "collapse_sidebar" || act.chrome_action === "expand_sidebar") {
-      var sBtn = $("btn-side");
-      if (sBtn && sBtn.click) {
-        var exp = sBtn.getAttribute && sBtn.getAttribute("aria-expanded");
-        if (act.chrome_action === "toggle_sidebar" || (act.chrome_action === "collapse_sidebar" && exp !== "false") || (act.chrome_action === "expand_sidebar" && exp === "false")) sBtn.click();
+  }
+
+  if (root.DeskAIUIRegistry) {
+    if (root.DeskAIUIRegistry.setAiPanelHandler) root.DeskAIUIRegistry.setAiPanelHandler(handleAiPanelMode);
+    if (root.DeskAIUIRegistry.setLiveDialogHandler) root.DeskAIUIRegistry.setLiveDialogHandler(handleLiveDialogMode);
+  }
+
+  function applyUiAction(act, cardsEl) {
+    if (!act || typeof act !== "object") return { ok: false, code: "invalid_event" };
+    // 物理双轨互斥隔离（ADR-0025 B-F1）：含 ui_control 的事件严禁进入交易桥，仅入纯视图总线并做混合载荷整包拒绝
+    function handleUiSettlement(res) {
+      if (res && res.ok === false && res.error) {
+        appendSysNotice("界面操控未执行：" + res.error);
       }
     }
+    if (act.ui_control) {
+      if (root.DeskAIUIRegistry && typeof root.DeskAIUIRegistry.applyPureUiEvent === "function") {
+        var ucRes = root.DeskAIUIRegistry.applyPureUiEvent(act, handleUiSettlement);
+        if (ucRes && !ucRes.deferred) handleUiSettlement(ucRes);
+        return ucRes;
+      }
+      return { ok: false, code: "registry_unavailable" };
+    }
+    if (root.DeskAIOrderBridge && typeof root.DeskAIOrderBridge.applyOrderOrDataEvent === "function") {
+      root.DeskAIOrderBridge.applyOrderOrDataEvent(act, cardsEl, {
+        showSheet: showSheet,
+        createAssistantTurn: createAssistantTurn,
+      });
+    }
+    if (root.DeskAIUIRegistry && typeof root.DeskAIUIRegistry.applyPureUiEvent === "function") {
+      var legRes = root.DeskAIUIRegistry.applyPureUiEvent(act, handleUiSettlement);
+      if (legRes && !legRes.deferred) handleUiSettlement(legRes);
+      return legRes;
+    }
+    return { ok: true };
   }
 
   function appendConfirmCard(cardsEl, ev) {
@@ -1239,8 +1175,9 @@
             if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = tierTag + renderMarkdown(bodyMd); }
             if (spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", bodyMd); if (res.local_only_tts) spkBtn.setAttribute("data-local-tts", "1"); }
             if (res.confirm_card) { if (quiet) setPetCollapsed(false, true); appendConfirmCard(cardsEl, res.confirm_card); }
-            if (res.panel_action) applyUiAction(res.panel_action, cardsEl);
-            var isPureNavLocal = !!(res.panel_action && (res.panel_action.navigate || res.panel_action.ai_panel || res.panel_action.live_dialog || res.panel_action.chart_period || res.panel_action.chrome_action) && !res.preview_ref);
+            var seqActs = Array.isArray(res.panel_actions) && res.panel_actions.length ? res.panel_actions : (res.panel_action ? [res.panel_action] : []);
+            for (var ai = 0; ai < seqActs.length; ai++) applyUiAction(seqActs[ai], cardsEl);
+            var isPureNavLocal = !!(res.panel_action && (res.panel_action.navigate || res.panel_action.ui_control || res.panel_action.ai_panel || res.panel_action.live_dialog || res.panel_action.chart_period || res.panel_action.chrome_action) && !res.preview_ref);
             var hasModal = !!(res.panel_action && (res.panel_action.open_order_modal || res.panel_action.open_order_action_preview));
             var doneInfo = { ok: true, needClarify: isClarify, probeId: pendingVoiceProbeId, missingSlots: res.missing_slots || [], hasModal: hasModal, isPureNav: isPureNavLocal, reply: bodyMd };
             if ((isClarify && o.forceSpeakClarify) || shouldAutoSpeak(bodyMd, isPureNavLocal)) {
@@ -1448,7 +1385,7 @@
           setBusy(false);
           var fullMd = combinedMarkdown();
           if (fullMd && spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", fullMd); }
-          var isPureNavStream = sawUiNavigate && (sawToolNames.length === 0 || sawToolNames.every(function (t) { return t === "ui_navigate"; }));
+          var isPureNavStream = sawUiNavigate && (sawToolNames.length === 0 || sawToolNames.every(function (t) { return t === "ui_navigate" || t === "ui_control"; }));
           var hasModal = sawToolNames.indexOf("prepare_order_preview") >= 0 || sawToolNames.indexOf("prepare_order_action_preview") >= 0;
           var isCloudTurn = reqProv !== "local-fast" && reqProv !== "local-llm" && lastRouteTarget !== "local" && lastRouteTarget !== "tier0";
           var donePayload = { ok: true, hasModal: hasModal, escalatedCloud: isCloudTurn, reply: fullMd };
@@ -1510,7 +1447,7 @@
               toolsEl.appendChild(tag);
             }
           } else if (ev.type === "ui_action") {
-            if (ev.navigate) sawUiNavigate = true;
+            if (ev.navigate || ev.ui_control) sawUiNavigate = true;
             applyUiAction(ev, cardsEl);
           } else if (ev.type === "confirm_card") {
             appendConfirmCard(cardsEl, ev);
@@ -1920,7 +1857,7 @@
     getActiveProvider: function () { return activeProvider; }, setPetCollapsed: setPetCollapsed,
     clearVoiceProbe: function () { pendingVoiceProbeId = ""; },
     getPendingVoiceProbeId: function () { return pendingVoiceProbeId; },
-    humanizeToolIdentifiers: humanizeToolIdentifiers,
+    humanizeToolIdentifiers: humanizeToolIdentifiers, setPanelMode: handleAiPanelMode,
     onOpen: onOpen, showSheet: showSheet, toggleWide: toggleWide,
   };
 })(window);

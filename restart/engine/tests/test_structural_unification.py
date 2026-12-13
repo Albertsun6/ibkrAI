@@ -692,7 +692,7 @@ def test_ai_prompt_catalog_bidirectional_capability_gate(engine):
 
     real_tools = {t["name"] for t in mcp_readonly.TOOLS}
     real_tier0 = set(ai_tier0.TIER0_KINDS)
-    mutating_actions = set(mcp_readonly.ACTION_TOOL_NAMES) - {"ui_navigate"}
+    mutating_actions = set(mcp_readonly.ACTION_TOOL_NAMES) - set(mcp_readonly.PURE_UI_TOOL_NAMES)
 
     seen_ids: set[str] = set()
     covered_tools: set[str] = set()
@@ -726,6 +726,17 @@ def test_ai_prompt_catalog_bidirectional_capability_gate(engine):
     missing_tier0 = sorted(real_tier0 - covered_tier0)
     assert not missing_tools, f"正向全覆盖门禁拦截：新增工具未在 ai_prompt_catalog.py 补齐指令示例: {missing_tools}"
     assert not missing_tier0, f"正向全覆盖门禁拦截：新增 Tier-0 能力未在 ai_prompt_catalog.py 补齐指令示例: {missing_tier0}"
+
+    # ADR-0025：交互控件存量未分类 ID 快照门禁（新增未分类控件必须为 ∅）
+    repo_root = ROOT.parent.parent
+    audit_proc = subprocess.run(
+        [sys.executable, str(repo_root / "scripts" / "audit_ai_ui_coverage.py"), "--check"],
+        capture_output=True,
+        text=True,
+        timeout=20,
+        cwd=str(repo_root),
+    )
+    assert audit_proc.returncode == 0, f"AI-UI 控件覆盖门禁失败:\n{audit_proc.stdout}\n{audit_proc.stderr}"
 
     # /api/ai/status 必须下发同源 prompt_catalog 且静态模板不含旧 #ai-quick
     engine.start()

@@ -29,9 +29,9 @@ def _offline_local() -> dict:
 def test_auto_local_allowed_tools_strictly_subset_of_mcp_and_excludes_writes():
     all_tool_names = {t["name"] for t in TOOLS}
     assert AUTO_LOCAL_ALLOWED_TOOLS <= all_tool_names
-    # ADR-0022：高敏系统开关 engine_control 严禁进入 Auto 本地白名单；其余 25 项日常受控工具纳入并受按域动态裁剪与确认卡门禁约束
+    # ADR-0022/0025：高敏系统开关 engine_control 严禁进入 Auto 本地白名单；其余 26 项日常受控工具纳入并受按域动态裁剪与确认卡门禁约束
     assert "engine_control" not in AUTO_LOCAL_ALLOWED_TOOLS
-    assert len(AUTO_LOCAL_ALLOWED_TOOLS) == 25
+    assert len(AUTO_LOCAL_ALLOWED_TOOLS) == 26
 
 
 def test_route_ai_provider_all_decision_branches():

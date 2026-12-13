@@ -984,7 +984,33 @@
     });
   }
 
-  root.LedgerPage = { refresh: loadSubbook, boot: boot, openWithFilter: openWithFilter };
+  function setViewFilter(p) {
+    var o = p || {};
+    if (o.tab && ["pnl", "positions", "symbol", "fills", "best_time"].indexOf(o.tab) >= 0) activeTab = o.tab;
+    if (o.preset && ["today", "month", "quarter", "all", "custom"].indexOf(o.preset) >= 0) {
+      datePreset = o.preset;
+      var U = ui();
+      if (o.preset === "all") {
+        startDate = (subData && subData.earliest_date) || "2020-01-01";
+        endDate = (subData && subData.cutoff_date) || "";
+      } else if (o.preset !== "custom" && U && typeof U.computeDatePreset === "function") {
+        var rng = U.computeDatePreset(o.preset, (subData && subData.cutoff_date) || "");
+        startDate = rng.start;
+        endDate = rng.end;
+      }
+    }
+    if (o.start !== undefined) startDate = String(o.start || "");
+    if (o.end !== undefined) endDate = String(o.end || "");
+    if (o.session && ["all", "pre", "open_1h", "midday", "power_hour", "after", "overnight"].indexOf(o.session) >= 0) {
+      sessionFilter = o.session;
+    }
+    if (o.trader !== undefined) traderFilter = String(o.trader || "all");
+    if (o.symbol !== undefined) symbolFilter = String(o.symbol || "");
+    if (o.chart_mode === "total" || o.chart_mode === "realized") symChartMode = o.chart_mode;
+    return loadSubbook();
+  }
+
+  root.LedgerPage = { refresh: loadSubbook, boot: boot, openWithFilter: openWithFilter, setViewFilter: setViewFilter };
   root.LedgerBoard = { load: loadSubbook, refresh: loadSubbook };
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
