@@ -1,9 +1,10 @@
 ---
-status: Proposed
+status: Accepted
 date: 2026-12-12
 decision-makers:
   - 峰哥
-supersedes: []
+supersedes:
+  - ADR-0019 (局部演进替代)
 superseded-by: []
 tags:
   - reports

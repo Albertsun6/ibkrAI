@@ -36,7 +36,7 @@ def register_options_routes(
         body, err = await require_json_dict(request, err_key="error", err_msg="JSON 无效")
         if err is not None:
             return err
-        result = engine.analyze_intraday_option_range(body)
+        result = await asyncio.to_thread(engine.analyze_intraday_option_range, body)
         status = 200 if result.get("ok") else 400
         return JSONResponse(result, status_code=status)
 

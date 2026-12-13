@@ -186,12 +186,16 @@
   var _apiHealthLastFetch = 0;
 
   function _csrfToken() {
+    if (global && global.DeskCore && typeof global.DeskCore.csrfToken === "function") {
+      var ct = global.DeskCore.csrfToken();
+      if (ct) return ct;
+    }
     var doc = global.document;
-    if (!doc) return "";
-    var meta = doc.querySelector('meta[name="csrf-token"]');
-    if (meta && meta.content) return meta.content;
+    if (!doc || !doc.querySelector) return "";
+    var meta = doc.querySelector('meta[name="ibkr-csrf"]');
+    if (meta && meta.getAttribute) return String(meta.getAttribute("content") || "").trim();
     var inp = doc.querySelector('input[name="csrf_token"]');
-    return inp ? String(inp.value || "") : "";
+    return inp ? String(inp.value || "").trim() : "";
   }
 
   function renderApiHealthDetails(data) {

@@ -402,33 +402,54 @@ class EngineLedgerReportsMixin:
             for r in rows
         ]
 
+    def _write_manual_pairings_in_tx(
+        self, *, account_key: str, contract_key: str, close_exec_id: str, allocations: list[dict[str, Any]]
+    ) -> None:
+        now = self._now()
+        self.conn.execute("DELETE FROM manual_lot_pairings WHERE close_exec_id = ?", (close_exec_id,))
+        for item in allocations:
+            oid, qty = str(item.get("open_exec_id") or "").strip(), float(item.get("qty") or 0.0)
+            if not oid or qty <= 1e-9:
+                continue
+            self.conn.execute(
+                "INSERT INTO manual_lot_pairings(account_key, contract_key, close_exec_id, open_exec_id, qty, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (account_key, contract_key, close_exec_id, oid, qty, now),
+            )
+
     def replace_manual_pairings_for_close(
-        self,
-        *,
-        account_key: str,
-        contract_key: str,
-        close_exec_id: str,
-        allocations: list[dict[str, Any]],
+        self, *, account_key: str, contract_key: str, close_exec_id: str, allocations: list[dict[str, Any]]
     ) -> None:
         cid = str(close_exec_id or "").strip()
         if not cid:
             raise ValueError("平仓成交标识不能为空")
-        now = self._now()
         with transaction(self.conn):
-            self.conn.execute("DELETE FROM manual_lot_pairings WHERE close_exec_id = ?", (cid,))
-            for item in allocations:
-                oid = str(item.get("open_exec_id") or "").strip()
-                qty = float(item.get("qty") or 0.0)
-                if not oid or qty <= 1e-9:
-                    continue
-                self.conn.execute(
-                    "INSERT INTO manual_lot_pairings("
-                    "account_key, contract_key, close_exec_id, open_exec_id, qty, updated_at"
-                    ") VALUES (?, ?, ?, ?, ?, ?)",
-                    (account_key, contract_key, cid, oid, qty, now),
-                )
-        self._pair_method_rev += 1
-        self._bump_ledger_rev()
+            self._write_manual_pairings_in_tx(
+                account_key=account_key, contract_key=contract_key, close_exec_id=cid, allocations=allocations
+            )
+            self._pair_method_rev += 1
+            self._bump_ledger_rev()
+
+    def save_validated_manual_pairings(self, *, close_exec_id: str, allocations: list[dict[str, Any]]) -> dict[str, Any]:
+        """在同一连接互斥锁与写事务内读取最新成交/人工配对、执行全局冲突校验并原子落盘。"""
+        from ibkr_engine.pnl_reports import preview_fill_manual_pairing
+
+        cid = str(close_exec_id or "").strip()
+        if not cid:
+            return {"ok": False, "error": "缺少平仓成交标识 close_exec_id"}
+        with transaction(self.conn):
+            raw_execs = [dict(r) for r in self.list_observed_executions()]
+            pv = preview_fill_manual_pairing(
+                raw_executions=raw_execs, manual_pairings=self.list_manual_pairings(), close_exec_id=cid, allocations=allocations
+            )
+            if not pv.get("ok"):
+                return pv
+            self._write_manual_pairings_in_tx(
+                account_key=pv["account_key"], contract_key=pv["contract_key"], close_exec_id=cid, allocations=pv["allocations"]
+            )
+            self._pair_method_rev += 1
+            self._bump_ledger_rev()
+        return {"ok": True, "saved": True, "preview": pv}
 
     def reset_manual_pairings_for_close(self, close_exec_id: str) -> int:
         cid = str(close_exec_id or "").strip()

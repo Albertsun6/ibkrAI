@@ -36,7 +36,7 @@ tailscale serve status
 
 浏览器在 Tailscale 网内打开：
 
-`https://alberts-mac-mini.tailcf3ccf.ts.net/`
+`https://<your-machine>.<tailnet>.ts.net/`
 
 应直接进面板，顶栏有小灰标 **真实**（live，下单开关关着；打开后是 **真实·可下单**）和 **Tailscale 内网免登录**，没有登录页。
 

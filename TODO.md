@@ -1,12 +1,13 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-13 · 基线版本：`v1.28.0`（覆盖 PR `#2`–`#102` 与 `ADR-0001`–`ADR-0025`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-14 · 基线版本：`v1.28.0`（覆盖 PR `#2`–`#104` 与 `ADR-0001`–`ADR-0025`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
 
 ## 1. 立即可做（无需等开盘 / 无需拍板）
 
+- [x] **全站面板写路由无条件 CSRF 收口（闭环 `7.2.1` 分层差异，PR `#104`）**：`guard_panel_write` / `csrf_headers_error` 默认 `strict_csrf=True` 并改用 UTF-8 bytes 常量时间比较防非 ASCII Header `500`，补齐 `/api/options/range-pricer` 与 `/logout` 守卫及前端请求头，新增运行时全写路由 + AST 路由级防漂移双门禁
 - [x] **补齐 `paper` 模式代码级 Flex 硬隔离（闭环 `7.1.1` 缺口）**：`config.py` 在 `paper` 模式下跳过 Keychain `flex-token` 注入与解析并强制置空 `flex_token`/`flex_query_id`；`engine_flex.py` 全面拦截自动/手动 Flex 同步、本地 `flex/last.xml` 回填与持久化 `flex.*` Query ID 读取；`routes_ledger.py` / `routes_traders.py` / AI 同步动作透出模拟盘拦截提示并禁止保存非空 Query ID，新增 `test_paper_flex_isolation.py` 全链路回归并同步更新脚本与活文档
 - [x] **全链路版本管理体系落地（`v1.0.0`）**：确立仓库根目录 `VERSION` 单一真相源并同步 `pyproject.toml` / `__init__.py` / `CHANGELOG.md`，新增零依赖发版脚本 `scripts/release.py`（`check` / `current` / `bump` / `tag`）、运行时 `version_info.py`（透出 `/healthz`、`GET /api/version` 与快照）、底部状态栏版本徽标及 `#status` 可折叠更新日志卡片，并将版本校验与发版打标接入 `session-wrapup` 流水线
 - [x] **实测 AI Tier-0 快车道与 Gemini 4 悬浮胶囊 / 受控只读工具**：2026-12-07 实盘 `8787` 只读面板 E2E 验收通过（`#ai-q` 发送 `NVDA 报价` 经 `Tier-0` 秒回实时买一/卖一、`#status` 审计卡片实时落盘 `local_quote_snapshot`，0 console error / 0 HTTP >= 400；MacBook 外放回声/自打断留待实机语音通话抽检；离线本地备选按需启动 `restart/engine/scripts/local_llm.sh`）
@@ -35,7 +36,7 @@
 - [x] `[P2]` 盘中分时图叠加成交量均线（`VOL MA5 / MA20`）与自定义价格预警线
 - [x] `[P2]` 三栏账本「标的归因」表在窄屏展开 AI 抽屉时支持自定义列隐藏（已接入 `DeskTable` `ledger_attr` 与紧凑预设）
 - [x] `[P1]` **模块 `1.3.2` 全市场百亿高波双轨扫描与原 65 只主池无偏重构**（[ADR-0014](docs/adr/0014-full-market-largecap-highvol-scanner-and-unbiased-pool-reset.md)，PR `#33`）：新增 `universe_scanner.py`、`scripts/build_largecap_universe.py` 与 `ibapi_scanner.py` 4 路只读雷达（L0 899 只百亿底池 × L1 瞬时扫描 + 离线降级）；取消历史豁免特权重建 45 只新版常驻主池（留 20 汰 44 纳 25，保留只读 `watchlist` `NOK`）
-- [x] `[P2]` **按五层 WBS 模板续写模块 3–8 功能规格并逐条查漏补缺**（2026-12-13 已完成 [合天功能规格_WBS.md](docs/合天功能规格_WBS.md) 模块 3 交易、模块 4 跟踪、模块 5 调仓、模块 6 报告及支撑域 7–8 全量 L1–L5 规格定稿与 `v1.28.0` 代码逐条对账：校准选股 52 列、持仓 4 套预设、47 只 SEC 档案与 6 类报单/改撤凭证契约，并登记 `paper` 模式代码级硬禁用 Flex 缺口及写路由 `strict_csrf` 分层差异）
+- [x] `[P2]` **按五层 WBS 模板续写模块 3–8 功能规格并逐条查漏补缺**（2026-12-13 已完成 [合天功能规格_WBS.md](docs/合天功能规格_WBS.md) 模块 3 交易、模块 4 跟踪、模块 5 调仓、模块 6 报告及支撑域 7–8 全量 L1–L5 规格定稿与 `v1.28.0` 代码逐条对账：校准选股 52 列、持仓 4 套预设、47 只 SEC 档案与 6 类报单/改撤凭证契约，并登记 `paper` 模式代码级硬禁用 Flex 缺口及写路由 `strict_csrf` 分层差异（两项均已随 PR `#103` / `#104` 全量闭环））
 - [x] `[P2]` **新版 45 只百亿高波主池 SEC 档案批量扩面**：`restart/engine/config/stock_dossiers.json` 已批量扩面至 **47 只**核心标的，完整覆盖 45 只新版大盘高波主池与实盘持仓/关注池
 
 ## 5. 明确搁置 / 远期项

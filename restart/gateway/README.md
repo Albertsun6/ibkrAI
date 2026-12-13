@@ -129,7 +129,7 @@ bash scripts/status.sh
 
 1. 两台都在同一个 Tailscale 网里。在 MacBook 上执行 `tailscale ip -4`，记下这台的 Tailscale 地址。
 2. 在 Mac mini 的 Gateway 里，API 的 Trusted IPs 保留 `127.0.0.1`，再只加上 MacBook 的那个 Tailscale 地址。不要写成 `0.0.0.0`，不要加上局域网网段。IBC 的 `TrustedTwsApiClientIPs` 在普通 Gateway（`FIX=no`）上不生效，所以这一项要峰哥在 Gateway 界面里改。脚本不改。`AcceptIncomingConnectionAction=reject` 会拒绝不在信任列表里的连接。
-3. 只改 MacBook 上合天的本机 `.env`（这个文件不进仓库）：`IBKR_ENGINE_IB_HOST` 写成 Mac mini 的 Tailscale 地址或 MagicDNS 名字（现有面板用的是 `alberts-mac-mini.tailcf3ccf.ts.net`），`IBKR_ENGINE_IB_PORT` 仍是 `4001`。然后重启 MacBook 上的合天。
+3. 只改 MacBook 上合天的本机 `.env`（这个文件不进仓库）：`IBKR_ENGINE_IB_HOST` 写成 Mac mini 的 Tailscale 地址或 MagicDNS 名字（例如 `<your-machine>.<tailnet>.ts.net`），`IBKR_ENGINE_IB_PORT` 仍是 `4001`。然后重启 MacBook 上的合天。
 4. 在 MacBook 上 `curl -sS http://127.0.0.1:8787/healthz`，确认 `connected` 为 true。通的是 Tailscale 上的 4001，不是公网。
 
 面板本身仍然只绑各台自己的 `127.0.0.1:8787`，对外用已有的 `tailscale serve`。不要为了 Gateway 再开 Funnel。

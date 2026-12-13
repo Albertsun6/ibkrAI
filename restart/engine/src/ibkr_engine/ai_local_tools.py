@@ -748,11 +748,9 @@ def execute_confirmed_proposal(
     if act == "lot_pairing_save":
         cid = str(params["close_exec_id"])
         allocs = list(params.get("allocations") or [])
-        raw_execs = [dict(r) for r in engine.store.list_observed_executions()]
-        pv = preview_fill_manual_pairing(raw_executions=raw_execs, manual_pairings=engine.store.list_manual_pairings(), close_exec_id=cid, allocations=allocs)
-        if not pv.get("ok"):
-            return pv
-        engine.store.replace_manual_pairings_for_close(account_key=pv["account_key"], contract_key=pv["contract_key"], close_exec_id=cid, allocations=pv["allocations"])
+        saved = engine.store.save_validated_manual_pairings(close_exec_id=cid, allocations=allocs)
+        if not saved.get("ok"):
+            return saved
         _record_panel_audit(engine, actor, "ai_confirm.lot_pairing_save", f"close_exec_id={cid}", ip)
         return {"ok": True, "saved": True, "message": f"已保存平仓成交 {cid} 的手动配对", "ui_action": {"refresh": ["reports"]}}
 

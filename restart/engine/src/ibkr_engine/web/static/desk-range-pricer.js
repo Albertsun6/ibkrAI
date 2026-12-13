@@ -33,6 +33,7 @@
   }
 
   function csrfToken() {
+    if (root.DeskCore && typeof root.DeskCore.csrfToken === "function") return root.DeskCore.csrfToken();
     var m = document.querySelector ? document.querySelector('meta[name="ibkr-csrf"]') : null;
     return m ? String(m.getAttribute("content") || "").trim() : "";
   }

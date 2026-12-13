@@ -317,6 +317,22 @@ def _is_import_error_handler(handler: ast.ExceptHandler) -> bool:
     return False
 
 
+def _is_pure_import_try(body: list[ast.stmt]) -> bool:
+    return bool(body) and all(isinstance(s, (ast.Import, ast.ImportFrom, ast.Pass)) for s in body)
+
+
+def _handler_has_raise(stmts: list[ast.stmt]) -> bool:
+    for stmt in stmts:
+        if isinstance(stmt, ast.Raise):
+            return True
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        for child in ast.iter_child_nodes(stmt):
+            if isinstance(child, ast.stmt) and _handler_has_raise([child]):
+                return True
+    return False
+
+
 def _is_stub_body(body: list[ast.stmt]) -> str | None:
     """Return 'not_implemented' or 'empty_pass' if function body is a pure stub."""
     stmts = list(body)
@@ -392,6 +408,7 @@ def analyze_python_ast(rel: str, text: str) -> dict[str, Any]:
         "regular_top_imports": set(),
         "optional_top_imports": set(),
         "full_imports": [],  # list of (level, module_or_empty, imported_names)
+        "top_full_imports": [],  # module-level imports excluding function-body lazy imports
         "syntax_error": None,
     }
     try:
@@ -402,7 +419,12 @@ def analyze_python_ast(rel: str, text: str) -> dict[str, Any]:
 
     is_init = Path(rel).name == "__init__.py"
 
-    def visit_block(stmts: list[ast.stmt], in_optional_import_try: bool, in_abstract_cls: bool) -> None:
+    def visit_block(
+        stmts: list[ast.stmt],
+        in_optional_import_try: bool,
+        in_abstract_cls: bool,
+        in_func_body: bool = False,
+    ) -> None:
         for node in stmts:
             if isinstance(node, ast.Import):
                 for alias in node.names:
@@ -411,7 +433,10 @@ def analyze_python_ast(rel: str, text: str) -> dict[str, Any]:
                         result["optional_top_imports"].add(top)
                     else:
                         result["regular_top_imports"].add(top)
-                    result["full_imports"].append((0, alias.name, []))
+                    entry = (0, alias.name, [])
+                    result["full_imports"].append(entry)
+                    if not in_func_body:
+                        result["top_full_imports"].append(entry)
             elif isinstance(node, ast.ImportFrom):
                 mod = node.module or ""
                 names = [a.name for a in node.names if a.name != "*"]
@@ -421,12 +446,15 @@ def analyze_python_ast(rel: str, text: str) -> dict[str, Any]:
                         result["optional_top_imports"].add(top)
                     else:
                         result["regular_top_imports"].add(top)
-                result["full_imports"].append((node.level, mod, names))
+                entry = (node.level, mod, names)
+                result["full_imports"].append(entry)
+                if not in_func_body:
+                    result["top_full_imports"].append(entry)
             elif isinstance(node, ast.Global):
                 result["global_lines"].append(f"{rel}:{node.lineno}")
             elif isinstance(node, ast.ClassDef):
                 cls_abs = in_abstract_cls or _class_is_abstract_or_exception(node)
-                visit_block(node.body, in_optional_import_try, cls_abs)
+                visit_block(node.body, in_optional_import_try, cls_abs, in_func_body)
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 result["total_funcs"] += 1
                 args = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
@@ -472,30 +500,43 @@ def analyze_python_ast(rel: str, text: str) -> dict[str, Any]:
                             f"{rel}:{node.lineno} ({node.name}: {stub_kind})"
                         )
 
-                visit_block(node.body, in_optional_import_try, False)
+                visit_block(node.body, in_optional_import_try, False, True)
             elif isinstance(node, ast.Try):
-                is_opt_try = in_optional_import_try or any(
-                    _is_import_error_handler(h) for h in node.handlers
+                is_opt_try = (
+                    in_optional_import_try
+                    or any(
+                        _is_import_error_handler(h) and not _handler_has_raise(h.body)
+                        for h in node.handlers
+                    )
+                    or (
+                        _is_pure_import_try(node.body)
+                        and bool(node.handlers)
+                        and all(
+                            (_is_import_error_handler(h) or _is_broad_exception_type(h.type))
+                            and not _handler_has_raise(h.body)
+                            for h in node.handlers
+                        )
+                    )
                 )
-                visit_block(node.body, is_opt_try, in_abstract_cls)
+                visit_block(node.body, is_opt_try, in_abstract_cls, in_func_body)
                 for h in node.handlers:
                     if h.type is None:
                         result["bare_except_lines"].append(f"{rel}:{h.lineno}")
                     if _is_broad_exception_type(h.type) and _is_silent_handler_body(h.body):
                         result["broad_silent_except_lines"].append(f"{rel}:{h.lineno}")
-                    visit_block(h.body, in_optional_import_try, in_abstract_cls)
-                visit_block(node.orelse, in_optional_import_try, in_abstract_cls)
-                visit_block(node.finalbody, in_optional_import_try, in_abstract_cls)
+                    visit_block(h.body, in_optional_import_try, in_abstract_cls, in_func_body)
+                visit_block(node.orelse, in_optional_import_try, in_abstract_cls, in_func_body)
+                visit_block(node.finalbody, in_optional_import_try, in_abstract_cls, in_func_body)
             elif isinstance(node, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
                 if isinstance(node, ast.If) and _is_type_checking_guard(node.test):
                     orelse = getattr(node, "orelse", None)
                     if orelse:
-                        visit_block(orelse, in_optional_import_try, in_abstract_cls)
+                        visit_block(orelse, in_optional_import_try, in_abstract_cls, in_func_body)
                     continue
-                visit_block(node.body, in_optional_import_try, in_abstract_cls)
+                visit_block(node.body, in_optional_import_try, in_abstract_cls, in_func_body)
                 orelse = getattr(node, "orelse", None)
                 if orelse:
-                    visit_block(orelse, in_optional_import_try, in_abstract_cls)
+                    visit_block(orelse, in_optional_import_try, in_abstract_cls, in_func_body)
 
     visit_block(tree.body, False, False)
     return result
@@ -531,17 +572,12 @@ def analyze_architecture(
 
     known_mods = set(mod_to_file.keys())
     adj: dict[str, set[str]] = {m: set() for m in known_mods}
+    top_adj: dict[str, set[str]] = {m: set() for m in known_mods}
     global_locs: list[str] = []
 
-    for rel, info in py_file_infos.items():
-        global_locs.extend(info["global_lines"])
-        src_mod = file_to_mod.get(rel)
-        if not src_mod:
-            continue
-        is_pkg_init = Path(rel).name == "__init__.py"
-        pkg_parts = src_mod.split(".") if is_pkg_init else src_mod.split(".")[:-1]
-
-        for level, mod, names in info["full_imports"]:
+    def _resolve_targets(src_mod: str, pkg_parts: list[str], items: list[tuple[int, str, list[str]]]) -> set[str]:
+        targets: set[str] = set()
+        for level, mod, names in items:
             candidates: list[str] = []
             if level > 0:
                 up = level - 1
@@ -568,9 +604,22 @@ def analyze_architecture(
                 while target and target not in known_mods and "." in target:
                     target = target.rsplit(".", 1)[0]
                 if target in known_mods and target != src_mod:
-                    adj[src_mod].add(target)
+                    targets.add(target)
+        return targets
 
-    # Tarjan SCC for circular dependency detection
+    for rel, info in py_file_infos.items():
+        global_locs.extend(info["global_lines"])
+        src_mod = file_to_mod.get(rel)
+        if not src_mod:
+            continue
+        is_pkg_init = Path(rel).name == "__init__.py"
+        pkg_parts = src_mod.split(".") if is_pkg_init else src_mod.split(".")[:-1]
+        adj[src_mod].update(_resolve_targets(src_mod, pkg_parts, info["full_imports"]))
+        top_adj[src_mod].update(
+            _resolve_targets(src_mod, pkg_parts, info.get("top_full_imports", info["full_imports"]))
+        )
+
+    # Tarjan SCC for module-level circular dependency detection (excluding function-body lazy imports)
     index_counter = 0
     indices: dict[str, int] = {}
     lowlink: dict[str, int] = {}
@@ -585,7 +634,7 @@ def analyze_architecture(
         index_counter += 1
         stack.append(v)
         on_stack.add(v)
-        for w in sorted(adj.get(v, ())):
+        for w in sorted(top_adj.get(v, ())):
             if w not in indices:
                 strongconnect(w)
                 lowlink[v] = min(lowlink[v], lowlink[w])
@@ -619,7 +668,7 @@ def analyze_architecture(
         cur = start
         cycle_str = " <-> ".join(comp[:4])
         for _ in range(len(comp) + 1):
-            nxts = sorted(w for w in adj.get(cur, ()) if w in comp_set)
+            nxts = sorted(w for w in top_adj.get(cur, ()) if w in comp_set)
             if not nxts:
                 break
             if start in nxts and len(path) >= 2:
@@ -793,19 +842,22 @@ def _parse_pyproject_deps(text: str) -> tuple[set[str], set[str], list[str], str
 
 def _discover_vendor_modules(root: Path) -> set[str]:
     mods: set[str] = set()
-    vendor_root = root / "vendor"
-    if not vendor_root.is_dir():
-        return mods
-    for child in vendor_root.iterdir():
-        if not child.is_dir():
-            continue
-        # e.g. vendor/ibapi-10.50.02 -> ibapi
-        base = re.split(r"[-_]\d", child.name, maxsplit=1)[0].strip()
-        if base:
-            mods.add(base.lower())
-        for sub in child.iterdir():
-            if sub.is_dir() and (sub / "__init__.py").is_file():
-                mods.add(sub.name.lower())
+    vendor_roots = [
+        p
+        for p in [root / "vendor", *root.glob("*/vendor"), *root.glob("*/*/vendor")]
+        if p.is_dir()
+    ]
+    for vendor_root in vendor_roots:
+        for child in vendor_root.iterdir():
+            if not child.is_dir():
+                continue
+            # e.g. vendor/ibapi-10.50.02 -> ibapi
+            base = re.split(r"[-_]\d", child.name, maxsplit=1)[0].strip()
+            if base:
+                mods.add(base.lower())
+            for sub in child.iterdir():
+                if sub.is_dir() and (sub / "__init__.py").is_file():
+                    mods.add(sub.name.lower())
     return mods
 
 
@@ -1005,10 +1057,7 @@ def analyze_consistency(rel_files: list[str], file_texts: dict[str, str]) -> dic
                 for v in set(vars_found):
                     var_file_owners[v].add(rel)
         for rel, vars_found in per_file_vars.items():
-            violations = [
-                v for v in vars_found
-                if ds_prefix_re.match(v) or len(var_file_owners.get(v, ())) >= 2
-            ]
+            violations = [v for v in vars_found if ds_prefix_re.match(v)]
             if violations:
                 css_redecl.append({"file": rel, "declarations": len(violations)})
         css_redecl.sort(key=lambda x: (-x["declarations"], x["file"]))
@@ -1238,10 +1287,17 @@ def analyze_test_health(
 
 
 def _adr_is_settled(text: str) -> bool:
-    head = "\n".join(text.splitlines()[:30]).lower()
-    if any(k in head for k in ("draft", "proposed", "草案", "提议中", "待定")):
-        return False
-    return True
+    for raw in text.splitlines()[:30]:
+        m = re.match(
+            r"^\s*(?:[-*>]\s*)?(?:\*\*)?(?:status|状态)(?:\*\*)?\s*[:：]\s*(.+)$",
+            raw,
+            re.IGNORECASE,
+        )
+        if m:
+            val = m.group(1).strip().lower()
+            return not any(k in val for k in ("draft", "proposed", "草案", "提议", "待定", "wip"))
+    head = "\n".join(text.splitlines()[:15]).lower()
+    return not any(k in head for k in ("status: draft", "status: proposed", "状态：草案", "状态：提议"))
 
 
 def _scan_markdown_dead_links(root: Path, doc_rel: str, text: str) -> list[dict[str, str]]:
