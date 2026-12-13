@@ -879,10 +879,12 @@ def test_farm_down_2103_2105_cleared_on_2104_2106_2107_hist_end_and_reconnect(cf
     broker.on_ib_error(-1, 2107, "HMDS data farm connection is inactive but should be available upon demand.apachmds")
     broker.on_ib_error(-1, 2108, "Market data farm connection is inactive but should be available upon demand.usopt")
     broker.on_ib_error(-1, 2119, "Market data farm is connecting:usfarm")
+    broker.on_ib_error(1074, 165, "历史市场数据服务查询消息:HMDS server connection was successful.")
     assert not any(a.get("key") in {"farm-down-2105", "farm-down-2103"} for a in broker.ib_alarms())
     retired = set(broker.monitor.take_retired_alarms())
     assert {"farm-down-2105", "farm-down-2103"}.issubset(retired)
     assert broker.api_health.snapshot()["anomalies"] == []
+    assert 1074 not in broker._order_messages
 
     # 4) 实际收到 historicalDataEnd 回调时，自动清除残留的 farm-down-2105
     broker._farm_down_since[2105] = now - 65.0

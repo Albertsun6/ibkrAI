@@ -59,6 +59,7 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     100: ("pacing_or_cap", "alarm", "触发每秒消息节奏上限（50 msg/s），检查订阅风暴"),
     101: ("pacing_or_cap", "warn", "触发账户同时行情线数上限，已自动裁剪选股/关注订阅线"),
     162: ("pacing_or_cap", "warn", "历史 K 线服务异常或 Pacing 限流，已按退避窗口延后重试"),
+    165: ("connectivity", "hint", "历史行情服务（HMDS）查询/连接状态通知，网关自动重连恢复"),
     322: ("pacing_or_cap", "alarm", "触发账户摘要并发上限（max 2），检查长订阅泄漏"),
     365: ("pacing_or_cap", "hint", "扫描器订阅已取消或过期，忽略迟到回报"),
     366: ("pacing_or_cap", "hint", "历史请求已取消或过期，忽略迟到回报"),
@@ -73,6 +74,7 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     2110: ("connectivity", "warn", "IB Gateway 与 IBKR 服务器连接短暂中断，将自动恢复"),
     2157: ("connectivity", "warn", "合约定义农场（secdef）短暂断开，恢复（2158）前暂停写入合约负缓存"),
     10106: ("deprecated_or_invalid_param", "hint", "新版 IB Gateway/TWS 不支持登录态设置 readonly，请以网关 UI Read-Only API 勾选为准"),
+    10326: ("exchange_rule_reject", "warn", "IBKR 不允许直接修改已有挂单的 OCA 分组属性，请保持原 OCA 组号或撤单重挂"),
 }
 
 _SPAN_RE = re.compile(r"(\d{8}):(\d{4})-(?:(\d{8}):)?(\d{4})")
@@ -90,6 +92,14 @@ def _is_hist_query_cancelled(code: int, message: str) -> bool:
         return False
     low = str(message or "").lower()
     return "historical data query cancelled" in low or "query cancelled" in low
+
+
+def _is_hmds_connected_notice(code: int, message: str) -> bool:
+    """识别 HMDS 历史行情服务连接成功的正常回执 165，避免误入异常台账。"""
+    if int(code) != 165:
+        return False
+    low = str(message or "").lower()
+    return "connection was successful" in low or "连接成功" in low
 
 
 def _is_recent_iso(iso_text: str, *, ttl_sec: float = _IB2148_TTL_SEC, now_utc: datetime | None = None) -> bool:
@@ -197,7 +207,11 @@ class ApiHealthTracker:
                 code_str = str(rec.get("code") or "").strip()
                 if rec.get("source") == "ibkr" and code_str.isdigit():
                     code_i = int(code_str)
-                    if code_i in _INFO_CODES or _is_hist_query_cancelled(code_i, str(rec.get("sample_message") or "")):
+                    if (
+                        code_i in _INFO_CODES
+                        or _is_hist_query_cancelled(code_i, str(rec.get("sample_message") or ""))
+                        or _is_hmds_connected_notice(code_i, str(rec.get("sample_message") or ""))
+                    ):
                         migrated = True
                         continue
                     known = _CODE_TAXONOMY.get(code_i)
@@ -456,7 +470,7 @@ class ApiHealthTracker:
         auto_fix_applied: str = "",
     ) -> dict[str, Any] | None:
         code_i = int(code or 0)
-        if code_i in _INFO_CODES or _is_hist_query_cancelled(code_i, message):
+        if code_i in _INFO_CODES or _is_hist_query_cancelled(code_i, message) or _is_hmds_connected_notice(code_i, message):
             return None
         sym = str(symbol or "").strip().upper()
         known = _CODE_TAXONOMY.get(code_i)

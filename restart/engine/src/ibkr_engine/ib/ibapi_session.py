@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from typing import Any
 
 from ibkr_engine.account_cards import ACCOUNT_NUMBER_TAGS, ACCOUNT_TEXT_TAGS
-from ibkr_engine.api_health import ApiHealthTracker
+from ibkr_engine.api_health import ApiHealthTracker, _is_hmds_connected_notice
 from ibkr_engine.config import EngineConfig
 from ibkr_engine.constants import (
     ACCOUNT_SUMMARY_HARD_CAP,
@@ -930,8 +930,8 @@ class IbapiBroker(
                 self._recover_degraded_streams(now)
             log.info("ibapi farm on-demand code=%s %s", code, message)
             return
-        if int(code) == 2119:
-            log.info("ibapi farm connecting code=2119 %s", message)
+        if int(code) == 2119 or _is_hmds_connected_notice(code, message):
+            log.info("ibapi farm/hmds connecting or restored code=%s %s", code, message)
             return
         if int(code) == IB_ERR_SECDEF_FARM_BROKEN:
             with self._lock:
