@@ -8,6 +8,15 @@
 ## [Unreleased]
 
 
+
+## [1.28.0] - 2026-12-13
+
+### Added & Changed
+- **ADR-0025 全站非下单界面操作统一声明式注册总线（二期全量闭环，PR #93）**：补齐持仓页（`desk-books.js`）独立排序接入、跨页组件显式 `ready` 就绪信号，完成挂单筛选/报表深层/记账弹窗预填/状态设置卡片 4 大长尾域注册（全站 83 项控件中 42 项接入 / 41 项豁免，存量未分类控件 `78 -> 0` 清零），并落地 `scripts/audit_ai_ui_coverage.py --e2e` 定期沙盒巡检。
+
+### Fixed
+- **API 健康度状态码纳管与冷启动自愈**：`api_health.py` 与 `ibapi_session.py` 纳管 IB `165`（HMDS 连接成功通知静默放行，其余状态归类为 `connectivity/hint`）与 `10326`（禁改已有挂单 OCA 分组属性归类为 `exchange_rule_reject/warn`），冷启动自动清洗迁移历史 `unknown_new_code` 记录并退役 `api-unknown:165/10326` 告警，消除 `api_health: degraded` 误报。
+
 ## [1.27.0] - 2026-12-13
 
 ### Added

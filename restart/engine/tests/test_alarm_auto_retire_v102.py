@@ -385,3 +385,78 @@ def test_maintenance_window_boundaries_and_flush_alarm_dedup_on_exit_and_recurre
     eng2._in_maintenance = False
     eng2._flush_ib_alarms()
     assert store2.conn.execute("SELECT COUNT(*) FROM outbound_events").fetchone()[0] == 0
+
+
+def test_cold_start_migrates_165_hmds_connected_and_10326_oca_amend_to_ok(cfg):
+    old_iso = "2026-12-11T13:56:56+00:00"
+    (cfg.data_dir / "api_anomalies.json").write_text(
+        json.dumps(
+            {
+                "updated_at": old_iso,
+                "anomalies": [
+                    {
+                        "key": "ib:165:global",
+                        "source": "ibkr",
+                        "category": "unknown_new_code",
+                        "severity": "alarm",
+                        "code": "165",
+                        "req_id": 1074,
+                        "count": 2,
+                        "first_at": old_iso,
+                        "last_at": old_iso,
+                        "sample_message": "历史市场数据服务查询消息:HMDS server connection was successful.",
+                    },
+                    {
+                        "key": "ib:10326:global",
+                        "source": "ibkr",
+                        "category": "unknown_new_code",
+                        "severity": "alarm",
+                        "code": "10326",
+                        "req_id": 35,
+                        "count": 1,
+                        "first_at": old_iso,
+                        "last_at": old_iso,
+                        "sample_message": "不允许一取消全（OCA）分组修改。",
+                    },
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    tracker = ApiHealthTracker(cfg.data_dir)
+    snap = tracker.snapshot()
+    by_key = {row["key"]: row for row in snap["anomalies"]}
+
+    # 1) 165 连接成功通知自动剔除；10326 自动迁移为已知规则拒单（warn）
+    assert "ib:165:global" not in by_key
+    assert "ib:10326:global" in by_key
+    assert by_key["ib:10326:global"]["category"] == "exchange_rule_reject"
+    assert by_key["ib:10326:global"]["severity"] == "warn"
+    assert snap["summary"]["unknown_code_count"] == 0
+    assert snap["summary"]["status"] == "ok"
+
+    # 2) 重启自动退役键包含 api-unknown:165 与 api-unknown:10326
+    retired = set(tracker.known_retired_unknown_keys())
+    assert {"api-unknown:165", "api-unknown:10326"}.issubset(retired)
+
+    # 3) 实时收到 165 成功通知直接忽略；非成功类 165 归为 connectivity/hint 而非 unknown_new_code
+    assert (
+        tracker.record_ib_error(
+            165,
+            "Historical Market Data Service query message:HMDS server connection was successful.",
+            req_id=1075,
+        )
+        is None
+    )
+    hmds_disc = tracker.record_ib_error(
+        165,
+        "Historical Market Data Service query message:HMDS server disconnect occurred.",
+        req_id=1076,
+    )
+    assert hmds_disc is not None
+    assert hmds_disc["category"] == "connectivity"
+    assert hmds_disc["severity"] == "hint"
+    assert tracker.summary()["unknown_code_count"] == 0
+    assert tracker.summary()["status"] == "ok"
