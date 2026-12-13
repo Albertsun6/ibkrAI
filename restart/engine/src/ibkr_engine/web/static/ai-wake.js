@@ -61,6 +61,13 @@
   var petBubbleTimer = null;
   var petBubbleText = "";
   var petBubbleIsErr = false;
+  var petBubbleKind = "";
+  var activeProbeId = "";
+  var lastProbePrompt = "";
+  var lastMissingKey = "";
+  var probeSilenceRetries = 0;
+  var probeStallCount = 0;
+  var cloudFollowupActive = false;
   var petPos = null;
   var petDragState = null;
   var petDragMoved = false;
@@ -480,18 +487,36 @@
     if (petEl.classList && vw > 0) petEl.classList.toggle("is-left", petPos.left < vw * 0.42);
   }
 
+  function clearProbeState() {
+    activeProbeId = "";
+    lastProbePrompt = "";
+    lastMissingKey = "";
+    probeSilenceRetries = 0;
+    probeStallCount = 0;
+    cloudFollowupActive = false;
+    if (petBubbleKind === "probe") {
+      petBubbleKind = "";
+      petBubbleText = "";
+    }
+    if (root.DeskAI && typeof root.DeskAI.clearVoiceProbe === "function") {
+      try { root.DeskAI.clearVoiceProbe(); } catch (_e) {}
+    }
+  }
+
   function showPetBubble(text, ms, isErr) {
     if (petBubbleTimer) { clearTimeout(petBubbleTimer); petBubbleTimer = null; }
     var clean = String(text || "").replace(/\s+/g, " ").trim();
     if (clean.length > 72) clean = clean.slice(0, 72) + "…";
     petBubbleText = clean;
-    petBubbleIsErr = !!isErr;
+    petBubbleKind = isErr === "probe" ? "probe" : (isErr ? "err" : "");
+    petBubbleIsErr = petBubbleKind === "err";
     renderPetUi();
     if (clean && ms && ms > 0) {
       petBubbleTimer = setTimeout(function () {
         petBubbleTimer = null;
         petBubbleText = "";
         petBubbleIsErr = false;
+        petBubbleKind = "";
         renderPetUi();
       }, ms);
     }
@@ -522,21 +547,27 @@
     var cdEl = $("ai-wake-pet-cd");
     var liveTxt = barMsg || "";
     var isErr = false;
+    var isProbe = false;
     var showCd = false;
     if (!liveTxt) {
       if (dormant) {
-        if (petBubbleText) { liveTxt = petBubbleText; isErr = petBubbleIsErr; }
+        if (petBubbleText) { liveTxt = petBubbleText; isErr = petBubbleIsErr; isProbe = petBubbleKind === "probe"; }
       } else if (state === "awake") liveTxt = "我在，请说…";
-      else if (state === "listening") liveTxt = listeningFromFollowup ? "请继续说…" : "正在聆听…";
+      else if (state === "listening") liveTxt = activeProbeId ? "正在听您补充…" : (listeningFromFollowup ? "请继续说…" : "正在聆听…");
       else if (state === "transcribing") liveTxt = "识别中…";
-      else if (state === "dispatching") liveTxt = "处理中…";
-      else if (state === "followup") { liveTxt = petBubbleText || "可继续追问"; showCd = true; }
+      else if (state === "dispatching") { liveTxt = activeProbeId && petBubbleText ? petBubbleText : "处理中…"; isProbe = !!activeProbeId; }
+      else if (state === "followup") { liveTxt = activeProbeId ? (lastProbePrompt || petBubbleText || "请补充参数…") : (petBubbleText || "可继续追问"); isProbe = !!activeProbeId; showCd = true; }
       else if (state === "paused") liveTxt = "已暂停监听";
-      else if (petBubbleText) { liveTxt = petBubbleText; isErr = petBubbleIsErr; }
+      else if (petBubbleText) { liveTxt = petBubbleText; isErr = petBubbleIsErr; isProbe = petBubbleKind === "probe"; }
+    } else if (activeProbeId && petBubbleKind === "probe") {
+      isProbe = true;
     }
     if (bub) {
       bub.hidden = !liveTxt;
-      if (bub.classList) bub.classList.toggle("is-err", isErr);
+      if (bub.classList) {
+        bub.classList.toggle("is-err", isErr);
+        bub.classList.toggle("is-probe", !isErr && isProbe);
+      }
     }
     if (txtEl && liveTxt) txtEl.textContent = liveTxt;
     if (cdEl) {
@@ -578,6 +609,7 @@
     if (petBubbleTimer) { clearTimeout(petBubbleTimer); petBubbleTimer = null; }
     petBubbleText = "";
     petBubbleIsErr = false;
+    petBubbleKind = "";
     renderPetUi();
     if (openPanel && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
       root.DeskAI.setPetCollapsed(false, false);
@@ -622,7 +654,7 @@
     if (lbl) {
       if (remoteBlocked) lbl.textContent = "仅本机";
       else if (state === "paused") lbl.textContent = "已避让";
-      else if (state === "followup") lbl.textContent = "追问中";
+      else if (state === "followup") lbl.textContent = activeProbeId ? "待补充" : "追问中";
       else if (state === "live_handoff") lbl.textContent = "Live";
       else if (state === "off") lbl.textContent = "唤醒";
       else lbl.textContent = config.keyword || "唤醒";
@@ -656,7 +688,7 @@
         actLabel = "取消";
       } else if (state === "listening") {
         showBar = true;
-        txt = listeningFromFollowup ? "连续追问聆听中..." : "正在聆听指令（静音自动发送）";
+        txt = activeProbeId ? "正在聆听补充参数（静音自动发送）" : (listeningFromFollowup ? "连续追问聆听中..." : "正在聆听指令（静音自动发送）");
         actLabel = "取消";
       } else if (state === "transcribing") {
         showBar = true;
@@ -668,8 +700,10 @@
         actLabel = "取消";
       } else if (state === "followup") {
         showBar = true;
-        txt = "连续追问窗 · 可直接开口（说「退下」关闭）";
-        actLabel = "退下";
+        txt = activeProbeId
+          ? ((lastProbePrompt || "请补充参数") + "（直接开口回答，说「算了」取消）")
+          : "连续追问窗 · 可直接开口（说「退下」关闭）";
+        actLabel = activeProbeId ? "取消" : "退下";
         showCd = true;
       } else if (state === "paused") {
         showBar = true;
@@ -1017,6 +1051,7 @@
   function resumeStandby() {
     turnGen += 1;
     ownTurnSpeaking = false;
+    clearProbeState();
     clearTimers();
     abortInFlight();
     captureFrames = [];
@@ -1031,14 +1066,67 @@
     renderUi();
   }
 
-  function enterFollowup(myTurnGen) {
-    if (myTurnGen !== turnGen || state === "off" || isAvoidanceActive() || !config.followup_enabled) {
+  function handleProbeSilenceOrEmpty(myTurnGen) {
+    if (myTurnGen !== turnGen || state === "off") return;
+    if (isExternalAvoidanceActive() || isOrderModalOpen()) {
+      ownTurnSpeaking = false;
+      clearProbeState();
+      syncAvoidance();
+      return;
+    }
+    if (activeProbeId && probeSilenceRetries < 1) {
+      probeSilenceRetries += 1;
+      clearTimers();
+      var retryTxt = "还在听，" + (lastProbePrompt || "请补充参数");
+      state = "dispatching";
+      ownTurnSpeaking = true;
+      if (petMode) showPetBubble(retryTxt, 0, "probe");
+      renderUi(retryTxt);
+      function afterSpeak() {
+        if (myTurnGen !== turnGen || state === "off" || isExternalAvoidanceActive() || isOrderModalOpen()) {
+          ownTurnSpeaking = false;
+          syncAvoidance();
+          return;
+        }
+        if (isTtsBusy()) {
+          followupWaitTimer = setTimeout(afterSpeak, 80);
+          return;
+        }
+        followupWaitTimer = null;
+        ownTurnSpeaking = false;
+        enterFollowup(myTurnGen, true);
+      }
+      if (config.reply_enabled && root.DeskAITts && typeof root.DeskAITts.speak === "function") {
+        root.DeskAITts.speak(retryTxt, {
+          auto: true,
+          bypassAiAuto: true,
+          provider: "local-fast",
+          headers: csrfHeaders,
+          refreshCsrf: refreshCsrf,
+          onDone: afterSpeak,
+        });
+      } else {
+        playChime("wake");
+        captureMuteUntil = Date.now() + ECHO_GUARD_MS;
+        afterSpeak();
+      }
+      return;
+    }
+    var wasPet = !!petMode;
+    resumeStandby();
+    if (wasPet) showPetBubble("未收到补充，已返回待命", 2600, false);
+  }
+
+  function enterFollowup(myTurnGen, forceForProbe) {
+    var forProbe = !!(forceForProbe || activeProbeId);
+    if (myTurnGen !== turnGen || state === "off" || isAvoidanceActive() || (!forProbe && !config.followup_enabled)) {
       resumeStandby();
       return;
     }
     clearTimers();
     state = "followup";
-    followupSecLeft = Math.max(3, Number(config.followup_sec) || 8);
+    followupSecLeft = Math.max(forProbe ? 8 : 3, Number(config.followup_sec) || 8);
+    if (forProbe && petMode && lastProbePrompt) showPetBubble(lastProbePrompt, 0, "probe");
     renderUi();
     followupTimer = setInterval(function () {
       if (myTurnGen !== turnGen || state !== "followup") {
@@ -1051,7 +1139,8 @@
       }
       followupSecLeft -= 1;
       if (followupSecLeft <= 0) {
-        resumeStandby();
+        if (activeProbeId) handleProbeSilenceOrEmpty(myTurnGen);
+        else resumeStandby();
       } else {
         renderUi();
       }
@@ -1084,7 +1173,8 @@
         return;
       }
       if (!captureSpeechSeen && (now - captureStartAt) >= NO_SPEECH_TIMEOUT_MS) {
-        resumeStandby();
+        if (activeProbeId) handleProbeSilenceOrEmpty(myTurnGen);
+        else resumeStandby();
         return;
       }
       if (captureSpeechSeen && (now - captureLastSpeechAt) >= SILENCE_STOP_MS) {
@@ -1144,17 +1234,21 @@
             return;
           }
           if (!res.ok || !String(res.text || "").trim()) {
-            resumeStandby();
+            if (activeProbeId) handleProbeSilenceOrEmpty(myTurnGen);
+            else resumeStandby();
             return;
           }
           var cleanText = stripLeadingWakePhrase(res.text, config.keyword);
           if (!cleanText) {
-            resumeStandby();
+            if (activeProbeId) handleProbeSilenceOrEmpty(myTurnGen);
+            else resumeStandby();
             return;
           }
           if (isStopPhrase(cleanText)) {
             playChime("stop");
+            var hadProbe = !!activeProbeId;
             resumeStandby();
+            if (hadProbe && petMode) showPetBubble("已取消本次指令", 2400, false);
             return;
           }
           if (isOpenLivePhrase(cleanText)) {
@@ -1166,7 +1260,9 @@
             handoffToGeminiLive();
             return;
           }
-          if (wasFollowup && isTradeUtteranceBlockedInFollowup(cleanText)) {
+          var isProbing = !!activeProbeId;
+          var isCloudFu = !isProbing && !!cloudFollowupActive && !!wasFollowup;
+          if (wasFollowup && !isProbing && !isCloudFu && isTradeUtteranceBlockedInFollowup(cleanText)) {
             renderUi("涉及下单或改撤，请重新喊「" + config.keyword + "」确认");
             noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 2000);
             return;
@@ -1183,11 +1279,16 @@
             if (myTurnGen === turnGen && state === "dispatching") resumeStandby();
           }, 15000);
           var curProv = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
-          var allowEsc = !wasFollowup && (curProv ? (curProv !== "local-fast" && curProv !== "local-llm") : !!config.allow_cloud_escalate);
+          var baseAllowEsc = curProv ? (curProv !== "local-fast" && curProv !== "local-llm") : !!config.allow_cloud_escalate;
+          var allowEsc = isProbing ? false : (isCloudFu ? true : (!wasFollowup && baseAllowEsc));
           root.DeskAI.sendVoiceCommand(cleanText, snapCtx, {
             allowCloudEscalate: allowEsc,
             requireBackendEscalate: true,
-            readOnly: !!wasFollowup,
+            readOnly: !!(wasFollowup && !isProbing && !isCloudFu),
+            interactiveProbe: true,
+            probeId: activeProbeId,
+            cloudFollowup: isCloudFu,
+            forceSpeakClarify: !!config.reply_enabled,
             quietLocal: !!petMode,
             skipClearInput: true,
             signal: dispatchAbort ? dispatchAbort.signal : undefined,
@@ -1195,34 +1296,88 @@
             onTurnDone: function (outcome) {
               if (dispatchTimer) { clearTimeout(dispatchTimer); dispatchTimer = null; }
               dispatchAbort = null;
-              if (petMode && outcome) {
-                if (outcome.ok && outcome.reply) showPetBubble(outcome.reply, 3800, false);
-                else if (!outcome.ok && outcome.error) showPetBubble(outcome.error, 4800, true);
-              }
               if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) {
                 ownTurnSpeaking = false;
+                if (isOrderModalOpen()) clearProbeState();
                 syncAvoidance();
                 return;
               }
-              if (outcome && outcome.ok && !outcome.hasModal && config.followup_enabled) {
-                (function waitTtsThenFollowup() {
+              if (outcome && outcome.ok && outcome.needClarify && outcome.probeId) {
+                var missKey = Array.isArray(outcome.missingSlots) ? outcome.missingSlots.join(",") : "";
+                if (activeProbeId && missKey && missKey === lastMissingKey) {
+                  probeStallCount += 1;
+                  if (probeStallCount > 2) {
+                    var wasPetStall = !!petMode;
+                    resumeStandby();
+                    if (wasPetStall) showPetBubble("多次未识别到有效参数，已返回待命", 3200, true);
+                    return;
+                  }
+                } else {
+                  probeSilenceRetries = 0;
+                  probeStallCount = 0;
+                  lastMissingKey = missKey;
+                }
+                activeProbeId = String(outcome.probeId);
+                lastProbePrompt = String(outcome.reply || "请补充参数");
+                cloudFollowupActive = false;
+                if (petMode) showPetBubble(lastProbePrompt, 0, "probe");
+                (function waitTtsThenProbe() {
                   if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) {
                     ownTurnSpeaking = false;
                     syncAvoidance();
                     return;
                   }
                   if (isTtsBusy()) {
-                    followupWaitTimer = setTimeout(waitTtsThenFollowup, 80);
+                    followupWaitTimer = setTimeout(waitTtsThenProbe, 80);
                     return;
                   }
                   followupWaitTimer = null;
                   ownTurnSpeaking = false;
-                  enterFollowup(myTurnGen);
+                  enterFollowup(myTurnGen, true);
                 })();
-              } else {
-                ownTurnSpeaking = false;
-                resumeStandby();
+                return;
               }
+              if (outcome && outcome.cancelled) {
+                var cancelMsg = outcome.reply || "已取消本次指令";
+                var wasPetCancel = !!petMode;
+                resumeStandby();
+                if (wasPetCancel) showPetBubble(cancelMsg, 2400, false);
+                return;
+              }
+              if (outcome && outcome.ok && !outcome.hasModal) {
+                activeProbeId = "";
+                lastProbePrompt = "";
+                lastMissingKey = "";
+                probeSilenceRetries = 0;
+                probeStallCount = 0;
+                cloudFollowupActive = !!outcome.escalatedCloud;
+                if (petMode && outcome.reply) showPetBubble(outcome.reply, 3800, false);
+                if (config.followup_enabled) {
+                  (function waitTtsThenFollowup() {
+                    if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) {
+                      ownTurnSpeaking = false;
+                      syncAvoidance();
+                      return;
+                    }
+                    if (isTtsBusy()) {
+                      followupWaitTimer = setTimeout(waitTtsThenFollowup, 80);
+                      return;
+                    }
+                    followupWaitTimer = null;
+                    ownTurnSpeaking = false;
+                    enterFollowup(myTurnGen, false);
+                  })();
+                } else {
+                  ownTurnSpeaking = false;
+                  resumeStandby();
+                }
+                return;
+              }
+              var errTxt = (outcome && !outcome.ok && outcome.error) ? outcome.error : "";
+              var wasPetErr = !!petMode;
+              ownTurnSpeaking = false;
+              resumeStandby();
+              if (wasPetErr && errTxt) showPetBubble(errTxt, 4800, true);
             },
           });
         })
@@ -1237,6 +1392,7 @@
   function handoffToGeminiLive() {
     if (!root.DeskAI || typeof root.DeskAI.startGeminiLive !== "function") return false;
     if (typeof root.DeskAI.isLiveOn === "function" && root.DeskAI.isLiveOn()) return true;
+    clearProbeState();
     restorePetAfterLive = state === "off" ? true : !!petMode;
     sessionGen += 1;
     turnGen += 1;
@@ -1419,6 +1575,7 @@
     sessionGen += 1;
     turnGen += 1;
     ownTurnSpeaking = false;
+    clearProbeState();
     resumeAfterLive = false;
     currentStartIsAuto = false;
     wsReadyReceived = false;
@@ -2132,6 +2289,7 @@
     stop: stop,
     saveConfig: saveConfig,
     getState: function () { return state; },
+    getActiveProbeId: function () { return activeProbeId; },
     isActive: function () { return state !== "off"; },
     isPetMode: function () { return petMode; },
     enterPetMode: enterPetMode,
@@ -2170,10 +2328,15 @@
       captureFrames = [];
       cooldownUntil = 0;
       ttsCooldownUntil = 0;
+      clearProbeState();
     },
-    _triggerTestTranscribeWithFrozenCtx: function (ctx) {
+    _triggerTestProbeSilenceTimeout: function () {
+      return handleProbeSilenceOrEmpty(turnGen);
+    },
+    _triggerTestTranscribeWithFrozenCtx: function (ctx, fromFollowup) {
       frozenCtx = ctx;
       state = "listening";
+      listeningFromFollowup = !!fromFollowup;
       captureFrames = [{ localStart: 0, localEnd: 640, kwsStart: null, kwsEnd: null, int16: new Int16Array(640), rms: 0.2 }];
       return transcribeAndDispatch(turnGen);
     },

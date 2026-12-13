@@ -931,7 +931,8 @@ def build_ai_order_preview(
         "expiry", "strike", "right", "con_id",
         "take_profit", "take_profit_price", "take_profit_underlying_price",
         "stop_loss", "stop_loss_price", "stop_loss_limit", "stop_loss_underlying_price",
-        "underlying_trigger", "planned_take_profit_price", "note", "utterance",
+        "stop_price", "trailing_percent", "trail_amount", "lmt_price_offset", "trail_stop_price",
+        "conditions", "underlying_trigger", "planned_take_profit_price", "note", "utterance",
     )
     clean_req = {k: a[k] for k in _ALLOWED_AI_ORDER_FIELDS if k in (a or {})}
     preview = engine.order_ticket_preview(

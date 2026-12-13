@@ -243,7 +243,11 @@ def test_verify_readonly_script_never_binds():
 def test_local_voice_modules_never_import_trading():
     import ast
 
-    for rel in ("src/ibkr_engine/local_stt.py", "src/ibkr_engine/voice_local_intent.py"):
+    for rel in (
+        "src/ibkr_engine/local_stt.py",
+        "src/ibkr_engine/voice_local_intent.py",
+        "src/ibkr_engine/voice_slot_probing.py",
+    ):
         src = (ROOT / rel).read_text(encoding="utf-8")
         tree = ast.parse(src, filename=rel)
         for node in ast.walk(tree):

@@ -793,6 +793,9 @@ def register_orders_routes(
             ai_broker=getattr(request.app.state, "ai_broker", None),
             news_service=getattr(request.app.state, "news", None),
             read_only=payload.get("read_only") is True,
+            interactive_probe=payload.get("interactive_probe") is True,
+            probe_id=str(payload.get("probe_id") or "").strip(),
+            actor=actor_of(request),
         )
 
     # --- 兼容表单接口（全部强制 CSRF；原 /actions/place-order 已下线） ---

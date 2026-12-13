@@ -427,6 +427,7 @@ html[data-theme="dark"] .ai-wake-pet.is-followup .ai-wake-pet-orb {
 }
 .ai-wake-pet-bub[hidden] { display: none !important; }
 .ai-wake-pet-bub.is-err { border-color: var(--c-down); color: var(--c-down); }
+.ai-wake-pet-bub.is-probe { border-color: var(--c-brand); }
 .ai-wake-pet-txt {
   overflow: hidden;
   display: -webkit-box;
