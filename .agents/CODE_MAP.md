@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`171` 个业务模块（共 `88993` 行） · 前端静态 JS：`67` 个文件（共 `49292` 行）
+- 后端 Python：`171` 个业务模块（共 `88992` 行） · 前端静态 JS：`67` 个文件（共 `49292` 行）
 - HTTP/WS 路由：`167` 条 · SQLite 表：`30` 张 · 自动化测试：`159` 个文件 · 架构 ADR：`25` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -94,7 +94,7 @@
 - `restart/engine/src/ibkr_engine/store_flex_vouchers.py` (427L) — EngineStore Flex 借券费、股息分红与利息凭证合并持久化 Mixin。
 - `restart/engine/src/ibkr_engine/store_ledger_reports.py` (440L) — EngineStore 账本缓存版本、每日净值/出入金、每日报告、操作报告与手动批次配对 Mixin。
 - `restart/engine/src/ibkr_engine/store_notices_events.py` (382L) — EngineStore 告警通知、成交通知、事件投递、Nonce 与面板审计持久化 Mixin。
-- `restart/engine/src/ibkr_engine/store_owner_ledger.py` (714L) — EngineStore 多人分账配置、v11 账本迁移、归属指派、规则历史与分润结算 Mixin。
+- `restart/engine/src/ibkr_engine/store_owner_ledger.py` (713L) — EngineStore 多人分账配置、v11 账本迁移、归属指派、规则历史与分润结算 Mixin。
 - `restart/engine/src/ibkr_engine/table_config.py` (198L) — 新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。
 - `restart/engine/src/ibkr_engine/tech_analysis.py` (1202L) — 状态自适应技术分析与涨跌评估纯计算引擎（布林带 · RSI · 均线趋势 · MACD/量能）。
 - `restart/engine/src/ibkr_engine/trade_time_analytics.py` (779L) — 挂单级可折叠交易历史与美东时段最佳时间盈亏分析引擎（ADR-0019，严格只读纯计算）。

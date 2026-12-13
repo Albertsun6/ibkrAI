@@ -314,6 +314,13 @@ def test_pr3_round1_f2_f3_f4_f5_f7_f8_regressions(engine, monkeypatch) -> None:
             commission=1.0, realized_pnl=0.0, currency="USD", sec_type="STK", trade_date="2026-12-08",
         )
     )
+    engine.store.observe_execution(
+        ObservedExecution(
+            "f3_e3", 303, "MSFT", "BOT", 10, 420.0,
+            datetime(2026, 12, 20, 15, 0, tzinfo=timezone.utc),
+            commission=1.0, realized_pnl=0.0, currency="USD", sec_type="STK", trade_date="2026-12-20",
+        )
+    )
     app = create_app(engine)
     client = TestClient(app)
 
@@ -321,11 +328,13 @@ def test_pr3_round1_f2_f3_f4_f5_f7_f8_regressions(engine, monkeypatch) -> None:
         rep = client.get("/api/reports/subbook?start=2026-11-01&end=2026-12-31&trader=all").json()
         return {f["trade_date"]: f["trader_id"] for f in rep["fills"] if f["symbol"] == "MSFT"}
 
-    assert _msft_owners() == {"2026-12-01": "partner", "2026-12-08": "me"}
-    engine.store.save_trader_config({"coop_start_date": "2026-12-15"})
-    assert _msft_owners() == {"2026-12-01": "me", "2026-12-08": "me"}
-    engine.store.save_trader_config({"coop_start_date": "2026-11-27"})
-    assert _msft_owners() == {"2026-12-01": "partner", "2026-12-08": "me"}
+    assert _msft_owners() == {"2026-12-01": "partner", "2026-12-08": "me", "2026-12-20": "me"}
+    # 后移合作起始日至 12-15 并将合作前默认设为 partner：12-01/12-08 归 partner，但 12-20 仍严格归当前有效默认 me（R2-P0-NEW-1）
+    engine.store.save_trader_config({"coop_start_date": "2026-12-15", "pre_start_trader": "partner"})
+    assert _msft_owners() == {"2026-12-01": "partner", "2026-12-08": "partner", "2026-12-20": "me"}
+    # 恢复原合作起始日 11-27 与合作前默认 me：三笔成交历史分账无损还原
+    engine.store.save_trader_config({"coop_start_date": "2026-11-27", "pre_start_trader": "me"})
+    assert _msft_owners() == {"2026-12-01": "partner", "2026-12-08": "me", "2026-12-20": "me"}
 
     # F4: fp_* 已绑定手工分红 1 后新增同条件手工分红 2，升级 tx_* 时只迁移旧绑定、不得吞并第 2 条
     b1 = add_bookkeeping_entry(

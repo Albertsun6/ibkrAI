@@ -400,22 +400,21 @@ class EngineOwnerLedgerMixin:
                 new_coop_utc = normalize_utc_iso(sd)
                 cur["coop_start_date"] = sd
                 if new_coop_utc and new_coop_utc != old_coop_utc:
-                    anchor = self.conn.execute(
-                        "SELECT id FROM owner_default_history "
-                        "WHERE rule_kind = 'default' AND rule_key = '' AND effective_from_ts = ? "
-                        "ORDER BY id ASC LIMIT 1",
-                        (old_coop_utc,),
+                    earliest = self.conn.execute(
+                        "SELECT id, effective_from_ts FROM owner_default_history "
+                        "WHERE rule_kind = 'default' AND rule_key = '' AND effective_from_ts > '1900-01-01T00:00:00Z' "
+                        "ORDER BY effective_from_ts ASC, id ASC LIMIT 1"
                     ).fetchone()
-                    if anchor is not None:
-                        self.conn.execute(
-                            "UPDATE owner_default_history SET effective_from_ts = ?, updated_at = ? WHERE id = ?",
-                            (new_coop_utc, now, int(anchor["id"])),
-                        )
-                    else:
+                    if earliest is None:
                         self.conn.execute(
                             "INSERT INTO owner_default_history(effective_from_ts, rule_kind, rule_key, owner_id, updated_at) "
                             "VALUES (?, 'default', '', ?, ?)",
                             (new_coop_utc, str(cur.get("default_trader") or "partner"), now),
+                        )
+                    elif new_coop_utc < str(earliest["effective_from_ts"]):
+                        self.conn.execute(
+                            "UPDATE owner_default_history SET effective_from_ts = ?, updated_at = ? WHERE id = ?",
+                            (new_coop_utc, now, int(earliest["id"])),
                         )
             if isinstance(patch.get("symbol_defaults"), dict):
                 prev_syms = dict(cur.get("symbol_defaults") or {})
