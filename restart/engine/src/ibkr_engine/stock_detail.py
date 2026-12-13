@@ -393,16 +393,16 @@ def _merge_unified_quote(
         quote.setdefault("price_source", "session")
         quote.setdefault("price_date", datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET).date().isoformat())
 
-    ext_cand = (("overnight", "夜盘", _num(uq.get("night"))) if _num(uq.get("night")) else (("post", "盘后", _num(uq.get("post"))) if _num(uq.get("post")) else (("pre", "盘前", _num(uq.get("pre"))) if (_num(uq.get("pre")) and not is_mkt_closed and sess_now.get("kind") == "pre") else None)))
+    s_kind = str(sess_now.get("kind") or "")
+    ext_cand = (("overnight", "夜盘", _num(uq.get("night"))) if (s_kind == "overnight" and _num(uq.get("night"))) else (("post", "盘后", _num(uq.get("post"))) if _num(uq.get("post")) else (("overnight", "夜盘", _num(uq.get("night"))) if _num(uq.get("night")) else (("pre", "盘前", _num(uq.get("pre"))) if (_num(uq.get("pre")) and not is_mkt_closed and s_kind == "pre") else None))))
     if ext_cand and ext_cand[2] and ext_cand[2] > 0:
         c_sess, c_zh, c_px = ext_cand
-        rank = {"": 0, "pre": 1, "post": 2, "overnight": 3}
-        cur_ext_sess, cur_ext_date = str(quote.get("ext_session") or ""), str(quote.get("ext_date") or "")[:10]
-        if quote.get("ext_last") is None or (u_day and (not cur_ext_date or u_day > cur_ext_date)) or rank.get(c_sess, 0) > rank.get(cur_ext_sess, 0) or (c_sess == cur_ext_sess and abs(float(quote.get("ext_last") or 0.0) - float(c_px)) > 1e-6):
+        rank, cur_ext_sess, cur_ext_date = {"": 0, "overnight": 1, "pre": 2, "post": 3}, str(quote.get("ext_session") or ""), str(quote.get("ext_date") or "")[:10]
+        newer_day, same_day = bool(u_day and (not cur_ext_date or u_day > cur_ext_date)), (not u_day) or (not cur_ext_date) or (u_day == cur_ext_date)
+        if quote.get("ext_last") is None or newer_day or (same_day and (rank.get(c_sess, 0) > rank.get(cur_ext_sess, 0) or (c_sess == cur_ext_sess and abs(float(quote.get("ext_last") or 0.0) - float(c_px)) > 1e-6))):
             q_dt = datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET) if q_ts > 0 else None
-            quote.update({"ext_last": float(c_px), "ext_session": c_sess, "ext_session_zh": c_zh, "ext_time": q_dt.strftime("%H:%M") if (q_dt and session_status(q_dt).get("kind") == c_sess) else ""})
-            if u_day:
-                quote["ext_date"] = u_day
+            next_t = q_dt.strftime("%H:%M") if (q_dt and session_status(q_dt).get("kind") == c_sess) else (str(quote.get("ext_time") or "") if (c_sess == cur_ext_sess and not newer_day) else "")
+            quote.update({"ext_last": float(c_px), "ext_session": c_sess, "ext_session_zh": c_zh, "ext_time": next_t, **({"ext_date": u_day} if u_day else {})})
     return uq
 
 

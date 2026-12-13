@@ -887,6 +887,43 @@ def test_api_stock_market_closed_uses_latest_bar_close_not_stale_close_tick(engi
     assert det_closed["ext_session"] == "post" and det_closed["ext_session_zh"] == "盘后"
     assert det_closed["ext_time"] == "19:59"
 
+    # F4 回归：同一交易日既有凌晨 night 又有当晚 19:59 post 时，不得将最新盘后倒退为凌晨夜盘或清空 19:59
+    det_same_day = {
+        "last": 127.53,
+        "last_ts": ts_fri_post,
+        "prev_close": 125.57,
+        "price_note": "",
+        "status": "frozen",
+        "ext_last": 128.29,
+        "ext_session": "post",
+        "ext_session_zh": "盘后",
+        "ext_time": "19:59",
+        "ext_date": "2026-12-11",
+    }
+    _merge_unified_quote(
+        det_same_day,
+        SimpleNamespace(
+            clock=sat_clock,
+            unified_display_quote=lambda _s: {
+                "last": 127.53,
+                "prev": 125.57,
+                "label": "收盘",
+                "price_source": "bar_close",
+                "price_date": "2026-12-11",
+                "night": 126.10,
+                "post": 128.29,
+                "stale": False,
+                "frozen": False,
+                "prior_close": False,
+                "quote_ts": 9999999,
+            },
+        ),
+        "NVDA",
+        True,
+    )
+    assert det_same_day["ext_session"] == "post" and det_same_day["ext_last"] == pytest.approx(128.29)
+    assert det_same_day["ext_time"] == "19:59"
+
     from ibkr_engine.ib.detail_feed import DetailFeed
     from ibkr_engine.constants import TICK_LAST_TIMESTAMP
 

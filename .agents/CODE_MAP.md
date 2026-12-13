@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`168` 个业务模块（共 `87258` 行） · 前端静态 JS：`61` 个文件（共 `46699` 行）
+- 后端 Python：`168` 个业务模块（共 `87285` 行） · 前端静态 JS：`61` 个文件（共 `46699` 行）
 - HTTP/WS 路由：`166` 条 · SQLite 表：`30` 张 · 自动化测试：`155` 个文件 · 架构 ADR：`24` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -75,7 +75,7 @@
 - `restart/engine/src/ibkr_engine/models.py` (384L) — 核心不可变领域数据模型（行情、持仓、委托、成交、账户盈亏与草稿信号）。
 - `restart/engine/src/ibkr_engine/notify.py` (80L) — Webhook 告警投递器与未送达事件的重试冲刷逻辑。
 - `restart/engine/src/ibkr_engine/picks_manual.py` (183L) — 选股页手动加进分组的股票。
-- `restart/engine/src/ibkr_engine/picks_market.py` (833L) — 选股页行情：只订 SMART，离开页面退订。盘口另算，权限不够就空着。
+- `restart/engine/src/ibkr_engine/picks_market.py` (860L) — 选股页行情：只订 SMART，离开页面退订。盘口另算，权限不够就空着。
 - `restart/engine/src/ibkr_engine/picks_volatility.py` (608L) — 模块 1「选股 · 大盘高波」量化指标与交易摩擦纯计算引擎（WBS 1.1.3 / 1.1.2）。
 - `restart/engine/src/ibkr_engine/pnl_reports.py` (1001L) — 盈亏报告、标的归因与命名操作报告核心引擎（严格只读、全精度计算、原币分加、严格按券商订单 ID 合并）。
 - `restart/engine/src/ibkr_engine/prompts.py` (142L) — 全局提示词单一真源（SSOT Prompts）只读加载、运行时热覆写与占位符格式化模块。

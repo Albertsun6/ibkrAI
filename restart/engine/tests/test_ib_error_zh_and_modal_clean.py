@@ -553,10 +553,13 @@ def test_closed_ui_copy_graying_and_picks_switch_no_false_flash(tmp_path):
     desk_table_js = (STATIC / "desk-table.js").read_text(encoding="utf-8")
     desk_lb_js = (STATIC / "desk-longbridge.js").read_text(encoding="utf-8")
     desk_nav_js = (STATIC / "desk-nav.js").read_text(encoding="utf-8")
+    desk_js = (STATIC / "desk.js").read_text(encoding="utf-8")
     desk_ui_css = (STATIC / "desk-ui.css").read_text(encoding="utf-8")
 
-    # 1) 静态源码守卫：跨页切换保留热缓存；停盘灰显覆盖买卖比条与持仓当日盈亏
+    # 1) 静态源码守卫：跨页切换保留热缓存；metrics 空响应去重以 null 区分首次加载；停盘灰显覆盖买卖比条与持仓当日盈亏
     assert 'ctx.clearDeskCaches(sym, "nav")' in desk_nav_js
+    assert "var metricsSig = null;" in desk_js
+    assert "metricsSig !== null && sig === metricsSig" in desk_js
     assert 'html[data-market-closed="1"] .desk-app .bs .b' in desk_ui_css
     assert 'html[data-market-closed="1"] .desk-app .bs::after' in desk_ui_css
     assert 'html[data-market-closed="1"] #books-tbl tbody td[data-k="day"]' in desk_ui_css

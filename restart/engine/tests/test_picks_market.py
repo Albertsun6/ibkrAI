@@ -1307,22 +1307,89 @@ def test_closed_session_prefers_rth_close_and_keeps_post_accurate():
         assert row_nvda["post"] == pytest_approx(128.29)
         assert row_nvda["post_chg"] == pytest_approx(0.76)
 
-    # 3) 无日 K 与 IB 收盘、仅兜底显示盘后价时，基准也必须取 rth_close_ref 而非跨日错减
+    # 3) F1 回归：周六无日 K 与 IB 收盘，仅有周五 14:00 盘中末笔兜底时保留「盘中」标签与时间戳，不冒充官方「收盘」
     sat_sess = session_status(datetime(2026, 12, 12, 4, 36, tzinfo=ET))
+    ts_fri_1400 = int(datetime(2026, 12, 11, 14, 0, 0, tzinfo=ET).timestamp())
     row_fallback = display_quote(
         symbol="FBK",
         quote=Quote("FBK", 3, last=270.20, last_ts=ts_fri_post, close=271.98, market_data_type=2),
         overnight=None,
         session=sat_sess,
         marks={"_day": "2026-12-11", "rth": 268.85, "post": 270.20},
+        marks_detail={"_day": "2026-12-11", "slots": {"rth": (268.85, ts_fri_1400), "post": (270.20, ts_fri_post)}},
         bar_close=None,
         day="2026-12-14",
         stale=False,
     )
     assert row_fallback["last"] == pytest_approx(268.85)
-    assert row_fallback["label"] == "收盘"
+    assert row_fallback["label"] == "盘中"
+    assert row_fallback["last_ts"] == ts_fri_1400
     assert row_fallback["post"] == pytest_approx(270.20)
     assert row_fallback["post_chg"] == pytest_approx(1.35)
+
+    # 4) F2 回归：周六仅有周五盘后成交 105 与周四收盘 100（缺少周五收盘/rth/IB close）-> 主列保留 105 盘后但涨跌留空，与 post_pct 一致
+    row_post_only = display_quote(
+        symbol="PONLY",
+        quote=Quote("PONLY", 4, last=105.0, last_ts=ts_fri_post, close=0.0, market_data_type=2),
+        overnight=None,
+        session=sat_sess,
+        marks={},
+        bar_close=None,
+        prev_close=100.0,
+        day="2026-12-14",
+        stale=False,
+    )
+    assert row_post_only["last"] == pytest_approx(105.0)
+    assert row_post_only["label"] == "盘后"
+    assert row_post_only["last_ts"] == ts_fri_post
+    assert row_post_only["chg"] is None and row_post_only["pct"] is None
+    assert row_post_only["post_pct"] is None
+
+    # 5) F3 回归：开市盘后 post 槽为空但 last_verified 有带时间成交 -> 主列沿用 lv_ts / lv_md，合并个股旧详情时价格与时间均推进
+    post_open_sess = session_status(datetime(2026, 12, 11, 18, 30, tzinfo=ET))
+    ts_1700 = int(datetime(2026, 12, 11, 17, 0, 0, tzinfo=ET).timestamp())
+    ts_1820 = int(datetime(2026, 12, 11, 18, 20, 0, tzinfo=ET).timestamp())
+    row_lv_post = display_quote(
+        symbol="LVPOST",
+        quote=None,
+        overnight=None,
+        session=post_open_sess,
+        marks={},
+        marks_detail={"last_verified": {"price": 130.5, "ts": ts_1820, "day": "2026-12-11", "kind": "post", "md_type": 1}},
+        bar_close=128.0,
+        bar_date="2026-12-11",
+        completed_rth_close=128.0,
+        day="2026-12-11",
+        stale=False,
+    )
+    assert row_lv_post["last"] == pytest_approx(130.5)
+    assert row_lv_post["last_ts"] == ts_1820
+    assert row_lv_post["price_source"] == "verified_last"
+    from types import SimpleNamespace as _NS
+    from ibkr_engine.stock_detail import _merge_unified_quote
+
+    det_old = {"last": 129.0, "last_ts": ts_1700, "prev_close": 128.0, "price_note": "", "status": "live"}
+    _merge_unified_quote(det_old, _NS(unified_display_quote=lambda _s: row_lv_post), "LVPOST", True)
+    assert det_old["last"] == pytest_approx(130.5) and det_old["last_ts"] == ts_1820
+
+    # 6) F5 回归：周一盘中已有周一 rth，尚无周一 post，但 last_verified 残留周五盘后 -> 绝不回填进周一 post 槽
+    mon_rth_sess = session_status(datetime(2026, 12, 14, 11, 0, tzinfo=ET))
+    ts_mon_1050 = int(datetime(2026, 12, 14, 10, 50, 0, tzinfo=ET).timestamp())
+    row_mon = display_quote(
+        symbol="MON",
+        quote=Quote("MON", 5, last=131.0, last_ts=ts_mon_1050, close=127.53, market_data_type=1),
+        overnight=None,
+        session=mon_rth_sess,
+        marks={"_day": "2026-12-14", "rth": 131.0},
+        marks_detail={"_day": "2026-12-14", "slots": {"rth": (131.0, ts_mon_1050)}, "last_verified": {"price": 128.29, "ts": ts_fri_post, "day": "2026-12-11", "kind": "post", "md_type": 1}},
+        bar_close=127.53,
+        bar_date="2026-12-11",
+        completed_rth_close=127.53,
+        day="2026-12-14",
+        stale=False,
+    )
+    assert row_mon["last"] == pytest_approx(131.0) and row_mon["post"] is None
+
 
 
 

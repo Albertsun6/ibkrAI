@@ -815,7 +815,7 @@
 
   function renderStatus() { if (PD && PD.renderStatus) PD.renderStatus(); }
 
-  var metricsSig = "";
+  var metricsSig = null;
   function loadMetrics(sc) {
     if (!window.fetch) return;
     var ctrl = window.AbortController ? new AbortController() : null;
@@ -832,7 +832,7 @@
         nextM[row.symbol] = item;
       });
       var sig = ""; try { sig = JSON.stringify(nextM); } catch (_e) {}
-      var unchanged = !!(sig && sig === metricsSig && Object.keys(metrics).length);
+      var unchanged = !!(sig && metricsSig !== null && sig === metricsSig);
       metrics = nextM; metricsSig = sig;
       var cache = lifecycle().cache("desk-metrics", 12);
       Object.keys(metrics).forEach(function (sym) { cache.set(sym, metrics[sym]); });
@@ -875,7 +875,7 @@
     if (quotesOnly) visibleRows().forEach(function (r) { if (r && r.symbol) keep.push(r.symbol); });
     if (window.DeskTable && DeskTable.clearQuotes) DeskTable.clearQuotes(keep, quotes);
     else { var kept = keepSymbol && quotes[keepSymbol] ? quotes[keepSymbol] : null; quotes = {}; if (kept) quotes[keepSymbol] = kept; }
-    if (!quotesOnly) { metrics = {}; metricsSig = ""; }
+    if (!quotesOnly) { metrics = {}; metricsSig = null; }
     (quotesOnly ? ["desk-quotes", "desk-book"] : ["desk-quotes", "desk-metrics", "desk-book"]).forEach(function (n) { var c = lifecycle().cache(n, 12); if (c && c.clear) c.clear(); });
   }
 
