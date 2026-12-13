@@ -16,13 +16,13 @@ log = logging.getLogger("ibkr_engine.stock_detail")
 
 
 def _num(value: Any) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
     try:
-        n = float(value)
+        number = float(value)
     except (TypeError, ValueError):
         return None
-    return n if n == n else None
+    if number != number:
+        return None
+    return number
 
 
 def _engine_now_et(engine: Any) -> datetime:

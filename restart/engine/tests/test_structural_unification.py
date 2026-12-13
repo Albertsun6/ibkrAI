@@ -536,6 +536,22 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         )
         assert resp_no_hdr.status_code == 403, f"strict CSRF missed without Origin headers: {strict_path}"
 
+    for strict_method, strict_path in (
+        ("PUT", "/api/ai/wake-config"),
+        ("POST", "/api/ai/wake-ticket"),
+        ("POST", "/api/bookkeeping/entries/batch-owner"),
+        ("DELETE", "/api/bookkeeping/people/p_fake"),
+        ("PUT", "/api/bookkeeping/default-owner"),
+    ):
+        req_kwargs = {"content": b'{"confirmed":true}'} if strict_method == "DELETE" else {"json": {"confirmed": True}}
+        resp_no_hdr = client.request(
+            strict_method,
+            strict_path,
+            headers={"Content-Type": "application/json"},
+            **req_kwargs,
+        )
+        assert resp_no_hdr.status_code == 403, f"strict CSRF missed without Origin headers: {strict_method} {strict_path}"
+
     form_routes = [
         "/actions/chat",
         "/actions/pause",
