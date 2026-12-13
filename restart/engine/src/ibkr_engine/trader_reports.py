@@ -221,6 +221,11 @@ def _resolve_from_default_history(
         if sym_u in SELF_DEFAULT_SYMBOLS and not (sym_rule_owner == ""):
             return "me"
 
+        # 1.5) 合作起始日前区间恒走合作前默认归属（往返调整 coop_start_date 时无需删除历史默认变更记录）
+        coop_utc = normalize_utc_iso(coop_start) if coop_start else ""
+        if (trade_date and coop_start and trade_date < coop_start) or (ts_utc and coop_utc and ts_utc < coop_utc):
+            return pre_trader
+
         # 2) 按成交/记账时刻有效默认归属（不随未来改默认而回溯篡改历史！）
         hist_default: str | None = None
         for h in default_history:

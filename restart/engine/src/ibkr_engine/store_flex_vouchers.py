@@ -159,6 +159,11 @@ class EngineFlexVouchersMixin:
                             if div_owner_ctx is not None:
                                 div_owner_ctx["assignments"].setdefault(("div", dkey), owner_str)
                                 div_owner_ctx["assignments"].pop(("div", old_k), None)
+                        self.conn.execute(
+                            "UPDATE bookkeeping_entries SET superseded_by_key = ?, updated_at = ? "
+                            "WHERE superseded_by_key = ?",
+                            (dkey, now, old_k),
+                        )
                         upgraded = True
 
                 if not upgraded:

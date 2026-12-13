@@ -150,19 +150,25 @@ def register_trader_routes(
             return sec
         body = await read_json_dict(request)
         try:
-            if "flex_query_id" in body:
-                fqid = str(body.get("flex_query_id") or "").strip()
-                if fqid and (not fqid.isdigit() or not (4 <= len(fqid) <= 12)):
-                    raise ValueError("Activity Flex Query ID 需为 4–12 位数字")
-                if fqid:
-                    engine.store.set_meta("flex.query_id", fqid)
-                    engine._flex_client = None
-            if "trade_confirm_query_id" in body:
-                tcqid = str(body.get("trade_confirm_query_id") or "").strip()
-                if tcqid and (not tcqid.isdigit() or not (4 <= len(tcqid) <= 12)):
-                    raise ValueError("成交确认 Flex Query ID 需为 4–12 位数字")
-                engine.store.set_meta("flex.trade_confirm_query_id", tcqid)
-            updated = engine.store.save_trader_config(body)
+            from ibkr_engine.db import transaction
+
+            reset_flex = False
+            with transaction(engine.store.conn):
+                if "flex_query_id" in body:
+                    fqid = str(body.get("flex_query_id") or "").strip()
+                    if fqid and (not fqid.isdigit() or not (4 <= len(fqid) <= 12)):
+                        raise ValueError("Activity Flex Query ID 需为 4–12 位数字")
+                    if fqid:
+                        engine.store.set_meta("flex.query_id", fqid)
+                        reset_flex = True
+                if "trade_confirm_query_id" in body:
+                    tcqid = str(body.get("trade_confirm_query_id") or "").strip()
+                    if tcqid and (not tcqid.isdigit() or not (4 <= len(tcqid) <= 12)):
+                        raise ValueError("成交确认 Flex Query ID 需为 4–12 位数字")
+                    engine.store.set_meta("flex.trade_confirm_query_id", tcqid)
+                updated = engine.store.save_trader_config(body)
+            if reset_flex:
+                engine._flex_client = None
             _audit(request, "traders.config_put", "updated trader config")
             return {"ok": True, "config": updated}
         except ValueError as exc:
@@ -180,18 +186,21 @@ def register_trader_routes(
         symbol_default = body.get("symbol_default")
         position_symbol = str(body.get("position_symbol") or "").strip().upper()
         try:
+            from ibkr_engine.db import transaction
+
             changed = 0
-            if raw_targets:
-                changed += engine.store.assign_ledger_owners(raw_targets, trader_id)
-            elif exec_ids:
-                changed += engine.store.assign_exec_traders(exec_ids, trader_id)
             cfg = None
-            if isinstance(symbol_default, dict) and symbol_default.get("symbol"):
-                cfg = engine.store.save_trader_config({"symbol_default": symbol_default})
-            if position_symbol:
-                cfg = engine.store.save_trader_config(
-                    {"position_override": {"symbol": position_symbol, "trader_id": trader_id}}
-                )
+            with transaction(engine.store.conn):
+                if raw_targets:
+                    changed += engine.store.assign_ledger_owners(raw_targets, trader_id)
+                elif exec_ids:
+                    changed += engine.store.assign_exec_traders(exec_ids, trader_id)
+                if isinstance(symbol_default, dict) and symbol_default.get("symbol"):
+                    cfg = engine.store.save_trader_config({"symbol_default": symbol_default})
+                if position_symbol:
+                    cfg = engine.store.save_trader_config(
+                        {"position_override": {"symbol": position_symbol, "trader_id": trader_id}}
+                    )
             _audit(request, "traders.assign", f"changed={changed} trader={trader_id}")
             return {"ok": True, "changed": changed, "config": cfg or engine.store.get_trader_config()}
         except ValueError as exc:

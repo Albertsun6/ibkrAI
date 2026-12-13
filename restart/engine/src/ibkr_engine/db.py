@@ -384,11 +384,6 @@ CREATE TABLE IF NOT EXISTS flex_interest_vouchers (
     superseded INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL DEFAULT ''
 );
-
-CREATE INDEX IF NOT EXISTS idx_bk_superseded ON bookkeeping_entries(superseded_by_key) WHERE superseded_by_key != '';
-CREATE INDEX IF NOT EXISTS idx_bk_kind_sym ON bookkeeping_entries(kind, symbol, entry_date);
-CREATE INDEX IF NOT EXISTS idx_flex_div_acct_sym ON flex_dividends(account_masked, symbol, pay_date);
-CREATE INDEX IF NOT EXISTS idx_flex_int_lookup ON flex_interest_vouchers(account_masked, currency, superseded, is_period_accrual, from_date, to_date);
 """
 
 

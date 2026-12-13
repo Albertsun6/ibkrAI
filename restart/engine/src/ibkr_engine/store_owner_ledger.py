@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 import uuid
 from datetime import datetime
@@ -14,6 +15,7 @@ from ibkr_engine.db import dumps, loads, transaction
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
 logger = logging.getLogger(__name__)
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class EngineOwnerLedgerMixin:
@@ -47,8 +49,9 @@ class EngineOwnerLedgerMixin:
                 pnm = str(r["name"] or "").strip()[:16]
                 if pid in names and pnm:
                     names[pid] = pnm
-        except sqlite3.OperationalError:
-            pass
+        except sqlite3.OperationalError as exc:
+            if "no such table" not in str(exc).lower():
+                raise
         if not raw:
             default_cfg["traders"] = [
                 {"id": "partner", "name": names["partner"]},
@@ -116,13 +119,18 @@ class EngineOwnerLedgerMixin:
         rows = self.conn.execute("SELECT id FROM bookkeeping_people").fetchall()
         return {str(r["id"]) for r in rows}
 
+    def _in_outer_transaction(self) -> bool:
+        raw_conn = getattr(self.conn, "_conn", self.conn)
+        return bool(getattr(raw_conn, "in_transaction", False))
+
     def ensure_ledger_v11_migrated(self) -> None:
         """幂等执行 ADR-0024 (v11) 账本迁移、基线备份与旧结算只读冻结。"""
         if getattr(self, "_v11_migrated_cache", False):
             return
         if self.get_meta("ledger.v11_migrated", "") == "1":
             self._ensure_settlement_freeze_triggers()
-            self._v11_migrated_cache = True
+            if not self._in_outer_transaction():
+                self._v11_migrated_cache = True
             return
 
         bdir = self._db_backups_dir()
@@ -147,7 +155,6 @@ class EngineOwnerLedgerMixin:
 
         with transaction(self.conn):
             if self.get_meta("ledger.v11_migrated", "") == "1":
-                self._v11_migrated_cache = True
                 return
 
             n_people = int(self.conn.execute("SELECT COUNT(*) FROM bookkeeping_people").fetchone()[0] or 0)
@@ -309,7 +316,8 @@ class EngineOwnerLedgerMixin:
                 "INSERT INTO engine_meta(key, value) VALUES ('ledger.v11_migrated', '1') "
                 "ON CONFLICT(key) DO UPDATE SET value = '1'"
             )
-        self._v11_migrated_cache = True
+        if not self._in_outer_transaction():
+            self._v11_migrated_cache = True
         self._bump_ledger_rev()
 
     def _ensure_settlement_freeze_triggers_in_tx(self) -> None:
@@ -333,31 +341,31 @@ class EngineOwnerLedgerMixin:
 
     def save_trader_config(self, patch: dict[str, Any]) -> dict[str, Any]:
         self.ensure_ledger_v11_migrated()
-        cur = self.get_trader_config()
-        raw_all = self._all_owner_ids()
-        all_ids = raw_all if raw_all else {"partner", "me"}
-        active_ids = self._active_owner_ids() if raw_all else {"partner", "me"}
-        names = {t["id"]: t["name"] for t in cur["traders"]}
-        renamed_ids: set[str] = set()
-        if isinstance(patch.get("traders"), list):
-            for item in patch["traders"]:
-                if isinstance(item, dict) and item.get("id") in names:
-                    nm = str(item.get("name") or "").strip()[:16]
-                    if nm and nm != names[item["id"]]:
-                        names[item["id"]] = nm
-                        renamed_ids.add(str(item["id"]))
-        if "partner_name" in patch and str(patch.get("partner_name") or "").strip():
-            nm_p = str(patch["partner_name"]).strip()[:16]
-            if nm_p != names["partner"]:
-                names["partner"] = nm_p
-                renamed_ids.add("partner")
-        if "me_name" in patch and str(patch.get("me_name") or "").strip():
-            nm_m = str(patch["me_name"]).strip()[:16]
-            if nm_m != names["me"]:
-                names["me"] = nm_m
-                renamed_ids.add("me")
         now = self._now_utc_z()
         with transaction(self.conn):
+            cur = self.get_trader_config()
+            raw_all = self._all_owner_ids()
+            all_ids = raw_all if raw_all else {"partner", "me"}
+            active_ids = self._active_owner_ids() if raw_all else {"partner", "me"}
+            names = {t["id"]: t["name"] for t in cur["traders"]}
+            renamed_ids: set[str] = set()
+            if isinstance(patch.get("traders"), list):
+                for item in patch["traders"]:
+                    if isinstance(item, dict) and item.get("id") in names:
+                        nm = str(item.get("name") or "").strip()[:16]
+                        if nm and nm != names[item["id"]]:
+                            names[item["id"]] = nm
+                            renamed_ids.add(str(item["id"]))
+            if "partner_name" in patch and str(patch.get("partner_name") or "").strip():
+                nm_p = str(patch["partner_name"]).strip()[:16]
+                if nm_p != names["partner"]:
+                    names["partner"] = nm_p
+                    renamed_ids.add("partner")
+            if "me_name" in patch and str(patch.get("me_name") or "").strip():
+                nm_m = str(patch["me_name"]).strip()[:16]
+                if nm_m != names["me"]:
+                    names["me"] = nm_m
+                    renamed_ids.add("me")
             if "default_trader" in patch:
                 dt = str(patch.get("default_trader") or "").strip()
                 if dt:
@@ -381,39 +389,33 @@ class EngineOwnerLedgerMixin:
                     if not upd_pre.rowcount:
                         self.record_owner_rule_history("default", pre_t, effective_from_ts="1900-01-01T00:00:00Z")
             if "coop_start_date" in patch:
-                sd = str(patch.get("coop_start_date") or "").strip()[:10]
-                if len(sd) == 10 and sd[4] == "-" and sd[7] == "-":
-                    try:
-                        datetime.strptime(sd, "%Y-%m-%d")
-                    except ValueError as exc:
-                        raise ValueError(f"非法的合作起始日：{sd}") from exc
-                    old_coop_utc = normalize_utc_iso(cur.get("coop_start_date") or "2026-11-27")
-                    new_coop_utc = normalize_utc_iso(sd)
-                    cur["coop_start_date"] = sd
-                    if new_coop_utc and new_coop_utc != old_coop_utc:
-                        post_rows = self.conn.execute(
-                            "SELECT id, effective_from_ts, owner_id FROM owner_default_history "
-                            "WHERE rule_kind = 'default' AND rule_key = '' AND effective_from_ts > '1900-01-01T00:00:00Z' "
-                            "ORDER BY effective_from_ts ASC, id ASC"
-                        ).fetchall()
-                        le_new = [r for r in post_rows if str(r["effective_from_ts"]) <= new_coop_utc]
-                        if le_new:
-                            anchor_owner = str(le_new[-1]["owner_id"])
-                        elif post_rows:
-                            anchor_owner = str(post_rows[0]["owner_id"])
-                        else:
-                            anchor_owner = str(cur.get("default_trader") or "partner")
+                sd = str(patch.get("coop_start_date") or "").strip()
+                if not _ISO_DATE_RE.match(sd):
+                    raise ValueError(f"非法的合作起始日：{sd}")
+                try:
+                    datetime.strptime(sd, "%Y-%m-%d")
+                except ValueError as exc:
+                    raise ValueError(f"非法的合作起始日：{sd}") from exc
+                old_coop_utc = normalize_utc_iso(cur.get("coop_start_date") or "2026-11-27")
+                new_coop_utc = normalize_utc_iso(sd)
+                cur["coop_start_date"] = sd
+                if new_coop_utc and new_coop_utc != old_coop_utc:
+                    anchor = self.conn.execute(
+                        "SELECT id FROM owner_default_history "
+                        "WHERE rule_kind = 'default' AND rule_key = '' AND effective_from_ts = ? "
+                        "ORDER BY id ASC LIMIT 1",
+                        (old_coop_utc,),
+                    ).fetchone()
+                    if anchor is not None:
                         self.conn.execute(
-                            "DELETE FROM owner_default_history "
-                            "WHERE rule_kind = 'default' AND rule_key = '' AND ("
-                            "(effective_from_ts > '1900-01-01T00:00:00Z' AND effective_from_ts <= ?) "
-                            "OR effective_from_ts = ?)",
-                            (new_coop_utc, old_coop_utc),
+                            "UPDATE owner_default_history SET effective_from_ts = ?, updated_at = ? WHERE id = ?",
+                            (new_coop_utc, now, int(anchor["id"])),
                         )
+                    else:
                         self.conn.execute(
                             "INSERT INTO owner_default_history(effective_from_ts, rule_kind, rule_key, owner_id, updated_at) "
                             "VALUES (?, 'default', '', ?, ?)",
-                            (new_coop_utc, anchor_owner, now),
+                            (new_coop_utc, str(cur.get("default_trader") or "partner"), now),
                         )
             if isinstance(patch.get("symbol_defaults"), dict):
                 prev_syms = dict(cur.get("symbol_defaults") or {})
@@ -506,9 +508,8 @@ class EngineOwnerLedgerMixin:
         self.ensure_ledger_v11_migrated()
         oid = str(owner_id or "").strip()
         is_reset = oid in {"", "auto", "default"}
-        if not is_reset:
-            if not _VALID_PERSON_ID_RE.match(oid) or oid not in self._active_owner_ids():
-                raise ValueError(f"无效或已停用的归属标识：{oid}")
+        if not is_reset and not _VALID_PERSON_ID_RE.match(oid):
+            raise ValueError(f"无效或已停用的归属标识：{oid}")
         cleaned: list[tuple[str, str]] = []
         valid_kinds = {"exec", "close_leg", "div", "bf", "int"}
         for item in targets or []:
@@ -525,6 +526,8 @@ class EngineOwnerLedgerMixin:
         now = self._now_utc_z()
         changed = 0
         with transaction(self.conn):
+            if not is_reset and oid not in self._active_owner_ids():
+                raise ValueError(f"无效或已停用的归属标识：{oid}")
             if not is_reset:
                 split_cands = [(tk, tid) for tk, tid in cleaned if tk in {"div", "bf"}]
                 if split_cands:
