@@ -128,8 +128,14 @@ console.log("PROMPTS_VM_OK");
 
 
 def test_order_modal_inline_fallbacks_match_prompts_ssot():
-    """确保 order-modal.js 中所有 _m("key", "fallback") 的回退字面量与 prompts.json 100% 字节级一致。"""
-    src = (STATIC / "order-modal.js").read_text(encoding="utf-8")
+    """确保 order-modal.js、order-modal-views.js 与 order-ticket-form.js 中所有 _m("key", "fallback") 的回退字面量与 prompts.json 100% 字节级一致。"""
+    src = (
+        (STATIC / "order-modal.js").read_text(encoding="utf-8")
+        + "\n"
+        + (STATIC / "order-modal-views.js").read_text(encoding="utf-8")
+        + "\n"
+        + (STATIC / "order-ticket-form.js").read_text(encoding="utf-8")
+    )
     fe = prompts.export_frontend_prompts()
     calls = re.findall(r'_m\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)', src)
     assert len(calls) >= 10

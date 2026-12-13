@@ -171,7 +171,7 @@ def test_wave1_inspector_dock_stale_preview_guard_amend_diff_and_manual_cancel()
 
     script = _VM_DOM + "\n" + "\n".join(
         (STATIC / name).read_text(encoding="utf-8")
-        for name in ("desk-core.js", "desk-inspector.js", "order-hub.js", "order-ticket-opt.js", "order-ticket-v7.js", "order-ticket.js", "desk-analysis.js")
+        for name in ("desk-core.js", "desk-inspector.js", "order-hub.js", "order-modal-views.js", "order-ticket-opt.js", "order-ticket-v7.js", "order-ticket-form.js", "order-ticket.js", "desk-analysis.js")
     ) + r"""
 (async () => {
   // 1) Setup #vList.on + #detail for InspectorDock in-place ticket mounting
@@ -392,7 +392,7 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
 
     script = _VM_DOM + "\n" + "\n".join(
         (STATIC / name).read_text(encoding="utf-8")
-        for name in ("desk-core.js", "desk-detail.js", "desk-inspector.js", "order-hub.js", "order-ticket-opt.js", "order-ticket-v7.js", "order-ticket.js")
+        for name in ("desk-core.js", "desk-detail.js", "desk-inspector.js", "order-hub.js", "order-modal-views.js", "order-ticket-opt.js", "order-ticket-v7.js", "order-ticket-form.js", "order-ticket.js")
     ) + r"""
 (async () => {
   document.body.parentNode = document;

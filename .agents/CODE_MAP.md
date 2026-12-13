@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`179` 个业务模块（共 `89160` 行） · 前端静态 JS：`67` 个文件（共 `49292` 行）
+- 后端 Python：`179` 个业务模块（共 `89160` 行） · 前端静态 JS：`71` 个文件（共 `49552` 行）
 - HTTP/WS 路由：`167` 条 · SQLite 表：`30` 张 · 自动化测试：`159` 个文件 · 架构 ADR：`25` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -264,12 +264,14 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-options.js` (744L) [`addEventListener, _sTab, DeskOptions`]
 - `restart/engine/src/ibkr_engine/web/static/desk-picks-data.js` (756L) [`DeskPicksData`] — 选股列表列定义、派生指标计算与表头排序工具（window.DeskPicksData）。
 - `restart/engine/src/ibkr_engine/web/static/desk-range-pricer.js` (530L) [`DeskRangePricer`] — 日内高低点期权选优策略卡片、参数输入条与受保护预览联动。
+- `restart/engine/src/ibkr_engine/web/static/desk-screener-data.js` (202L) [`_sTab, DeskScreenerData`] — 选股全市场雷达、指标拉取、自选同步与个股简洁看盘切换（window.DeskScreenerData，从 desk.js 拆出）。
 - `restart/engine/src/ibkr_engine/web/static/desk-stock-view.js` (569L) [`_sTab, DeskStockView`] — 个股详情壳层编排与跨页共享右侧迷你详情（window.DeskStockView）。
-- `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1467L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。
+- `restart/engine/src/ibkr_engine/web/static/desk-table-modal.js` (413L) [`DeskTableModal`] — 统一超级表格引擎：列配置弹窗与 CSV 导出模块（window.DeskTableModal，从 desk-table.js 拆出）。
+- `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1111L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。
 - `restart/engine/src/ibkr_engine/web/static/desk-tech.js` (383L) [`DeskTech`] — 状态自适应技术分析与涨跌评估前端渲染器（window.DeskTech）。
 - `restart/engine/src/ibkr_engine/web/static/desk-ui.js` (392L) [`DeskUI`] — 合天公共 UI 组件库（window.DeskUI，ADR-0019）：统一高密度紧凑顶栏（≤2行）、零常驻帮助、data-tip 悬停提示。
 - `restart/engine/src/ibkr_engine/web/static/desk-workbench.js` (898L) [`DeskWorkbench`] — 持仓与选股统一工作台配置（列表 + 多图宫格 + 右侧共享详情）及跨页共享字段目录（window.DeskWorkbench）。
-- `restart/engine/src/ibkr_engine/web/static/desk.js` (1498L) [`_sTab, DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
+- `restart/engine/src/ibkr_engine/web/static/desk.js` (1358L) [`DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
 - `restart/engine/src/ibkr_engine/web/static/draft-card.js` (347L) — 挂单草稿卡片。字段来自快照里的 card_legs / short_id / max_loss_zh，和服务器渲染同一套。
 - `restart/engine/src/ibkr_engine/web/static/fill-notices.js` (994L) — 右上角消息。铃铛和列表面板是消息中心；新消息另起固定在视口右上角的一条条提示。
 - `restart/engine/src/ibkr_engine/web/static/ledger-detail.js` (187L) [`LedgerDetail`] — 报告独立详情页（已实现/未实现）与成交明细弹窗（window.LedgerDetail，ADR-0024 v11）。
@@ -280,11 +282,13 @@
 - `restart/engine/src/ibkr_engine/web/static/news-alerts.js` (257L) [`DeskNewsAlerts`] — 合天实时股市新闻预警前端控制器（window.DeskNewsAlerts，ADR-0020）：
 - `restart/engine/src/ibkr_engine/web/static/news.js` (696L) [`NewsPage`] — 新闻页（ADR-0020）。100% 复用 window.DeskUI 紧凑两行顶栏，支持付费/免费源状态、S/A/B 分级筛选与统一自然女声…
 - `restart/engine/src/ibkr_engine/web/static/order-hub.js` (394L) [`OrderHub`] — 合天全站统一交易调度总线与右侧滑出式下单抽屉（window.OrderHub）。
-- `restart/engine/src/ibkr_engine/web/static/order-modal.js` (1096L) [`OrderModal`] — 合天全站统一订单核对与风控确认弹窗（window.OrderModal）。
+- `restart/engine/src/ibkr_engine/web/static/order-modal-views.js` (588L) [`OrderModalViews`] — 订单核对弹窗视图拼装与非预览类确认弹窗（window.OrderModalViews，从 order-ticket-v7.js 与 order…
+- `restart/engine/src/ibkr_engine/web/static/order-modal.js` (728L) [`OrderModal`] — 合天全站统一订单核对与风控确认弹窗（window.OrderModal）。
 - `restart/engine/src/ibkr_engine/web/static/order-page.js` (201L) [`OrderPage`]
+- `restart/engine/src/ibkr_engine/web/static/order-ticket-form.js` (214L) [`IbkrTicketForm`] — 交易票据表单模板拼装、实时金额/止盈止损 DOM 刷新与语音解析（window.IbkrTicketForm，从 order-ticket.j…
 - `restart/engine/src/ibkr_engine/web/static/order-ticket-opt.js` (688L) [`IbkrOptionTicket`]
-- `restart/engine/src/ibkr_engine/web/static/order-ticket-v7.js` (598L) [`IbkrTicketV7`] — v7 股票交易票据精简视图、分离式有效期/盘外、内嵌挂单与高醒目弹窗辅助模块（window.IbkrTicketV7）。
-- `restart/engine/src/ibkr_engine/web/static/order-ticket.js` (1078L) [`_orderTicket, IbkrOrderTicket`] — 详情栏与滑出式全局下单抽屉统一交易票据（去草稿化：强制 preview → OrderModal 核对提交）。
+- `restart/engine/src/ibkr_engine/web/static/order-ticket-v7.js` (455L) [`IbkrTicketV7`] — v7 股票交易票据精简视图、分离式有效期/盘外、内嵌挂单与高醒目弹窗辅助模块（window.IbkrTicketV7）。
+- `restart/engine/src/ibkr_engine/web/static/order-ticket.js` (928L) [`_orderTicket, IbkrOrderTicket`] — 详情栏与滑出式全局下单抽屉统一交易票据（去草稿化：强制 preview → OrderModal 核对提交）。
 - `restart/engine/src/ibkr_engine/web/static/owner-settings.js` (388L) [`OwnerSettings`] — 设置页 -> 归属管理与对账配置面板（#owner-settings-box，ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/static/page-lifecycle.js` (378L) — 页面数据生命周期（C-13）。切页、关掉详情栏 / 多图 / 个股主页时释放这一页的数据。
 - `restart/engine/src/ibkr_engine/web/static/panel-live.js` (426L) — 面板数据订阅：WebSocket 长连接主通道（/api/ws/panel） + SSE/快照兜底。

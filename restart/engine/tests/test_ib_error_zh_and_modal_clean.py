@@ -309,7 +309,7 @@ def test_frontend_modal_family_zero_redundancy_and_single_error(tmp_path):
 
     bundle = "\n".join(
         (STATIC / name).read_text(encoding="utf-8")
-        for name in ("desk-core.js", "order-ticket-v7.js", "order-modal.js")
+        for name in ("desk-core.js", "order-modal-views.js", "order-ticket-v7.js", "order-modal.js")
     )
     js = _VM_DOM + r"""
 let whatifCalls = 0;
@@ -553,7 +553,7 @@ def test_closed_ui_copy_graying_and_picks_switch_no_false_flash(tmp_path):
     desk_table_js = (STATIC / "desk-table.js").read_text(encoding="utf-8")
     desk_lb_js = (STATIC / "desk-longbridge.js").read_text(encoding="utf-8")
     desk_nav_js = (STATIC / "desk-nav.js").read_text(encoding="utf-8")
-    desk_js = (STATIC / "desk.js").read_text(encoding="utf-8")
+    desk_js = (STATIC / "desk.js").read_text(encoding="utf-8") + "\n" + (STATIC / "desk-screener-data.js").read_text(encoding="utf-8")
     desk_ui_css = (STATIC / "desk-ui.css").read_text(encoding="utf-8")
 
     # 1) 静态源码守卫：跨页切换保留热缓存；metrics 空响应去重以 null 区分首次加载；停盘灰显覆盖买卖比条与持仓当日盈亏
@@ -634,4 +634,93 @@ process.stdout.write(JSON.stringify({{
     assert got["f1"] == 0 and got["f2"] == 0 and got["f3"] == 1 and got["f4"] == 0
     assert "休市·周末" in got["sessHtml"] and "盘后" not in got["sessHtml"]
     assert "已休市，暂无实时逐笔" in got["tapeHtml"] and "等待新成交" not in got["tapeHtml"]
+
+
+def test_pr4b_modal_views_missing_fallback_and_trail_mapping(tmp_path):
+    """PR-4b 评审回归：OrderModalViews 缺失时预览安全回退完整表格、四类操作不静默丢弃、TRAIL 映射保持追踪止损。"""
+    node = shutil.which("node")
+    assert node
+    from test_order_ticket_v6_redesign import _VM_DOM
+
+    # 1) 场景 A：仅加载 desk-core.js + order-ticket-v7.js + order-modal.js（故意缺失 order-modal-views.js）
+    bundle_missing = "\n".join(
+        (STATIC / name).read_text(encoding="utf-8")
+        for name in ("desk-core.js", "order-ticket-v7.js", "order-modal.js")
+    )
+    js_a = _VM_DOM + r"""
+global.fetch = (url) => {
+  if (String(url).includes("/api/order-ticket/whatif")) {
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, margin: "$1,234", margin_states: { init_margin: { before: "100", change: "+20", after: "120" } }, warnings: [] }) });
+  }
+  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+};
+""" + bundle_missing + r"""
+(async () => {
+  const toasts = [];
+  if (window.DeskCore) {
+    window.DeskCore.toast = (msg, kind) => toasts.push({ msg: String(msg || ""), kind: String(kind || "") });
+  }
+  window.OrderModal.openPreview({
+    sheet: {
+      symbol: "AAPL",
+      side: "BUY",
+      qty: 10,
+      order_type: "LMT",
+      rows: [["标的", "AAPL"], ["数量", "10 股"], ["价格", "$220.50"]],
+    },
+    payload: { symbol: "AAPL" },
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  const mask = document.getElementById("otMask");
+  const html = mask ? (mask.textContent || mask.innerHTML || "") : "";
+  if (!html.includes("AAPL") || !html.includes("10 股") || !html.includes("$220.50")) {
+    throw new Error("missing fallback key rows when OrderModalViews absent: " + html);
+  }
+  const wi = document.getElementById("otWhatIfVal");
+  const wiTxt = wi ? (wi.textContent || wi.innerHTML || "") : "";
+  if (!wi || wiTxt === "null" || !wiTxt.includes("初始保证金")) {
+    throw new Error("whatif did not fall back to marginStatesHtml: " + wiTxt);
+  }
+  const r1 = window.OrderModal.openCancel({ draftId: "d1" });
+  const r2 = window.OrderModal.openAmend({ draftId: "d1" });
+  const r3 = window.OrderModal.openGlobalCancel({});
+  const r4 = window.OrderModal.openRuleDraftConfirm({ draftId: "d1" });
+  if (r1 !== false || r2 !== false || r3 !== false || r4 !== false) {
+    throw new Error("expected false when OrderModalViews absent: " + [r1, r2, r3, r4].join(","));
+  }
+  if (toasts.length !== 4 || !toasts.every((t) => t.msg.includes("未加载") && t.kind === "error")) {
+    throw new Error("expected 4 explicit error toasts when OrderModalViews absent, got: " + JSON.stringify(toasts));
+  }
+  console.log("FALLBACK_OK");
+})();
+"""
+    script_a = tmp_path / "pr4b_missing_views.js"
+    script_a.write_text(js_a, encoding="utf-8")
+    proc_a = subprocess.run([node, str(script_a)], capture_output=True, text=True, timeout=15, check=False)
+    assert proc_a.returncode == 0, proc_a.stderr or proc_a.stdout
+    assert "FALLBACK_OK" in proc_a.stdout
+
+    # 2) 场景 B：加载 order-modal-views.js 后，TRAIL 无 order_type_zh 保持原始映射「追踪止损」
+    bundle_views = "\n".join(
+        (STATIC / name).read_text(encoding="utf-8")
+        for name in ("desk-core.js", "order-modal-views.js", "order-ticket-v7.js")
+    )
+    js_b = _VM_DOM + bundle_views + r"""
+const hero = window.IbkrTicketV7.buildModalHeroHtml(
+  { symbol: "NVDA", side: "SELL", qty: 20, order_type: "TRAIL", tif: "DAY", price_zh: "追踪 2%" },
+  false,
+  false,
+  ""
+);
+if (!hero || !hero.heroHtml || !hero.heroHtml.includes("追踪止损")) {
+  throw new Error("TRAIL fallback label drifted: " + JSON.stringify(hero));
+}
+console.log("TRAIL_OK");
+"""
+    script_b = tmp_path / "pr4b_trail_mapping.js"
+    script_b.write_text(js_b, encoding="utf-8")
+    proc_b = subprocess.run([node, str(script_b)], capture_output=True, text=True, timeout=15, check=False)
+    assert proc_b.returncode == 0, proc_b.stderr or proc_b.stdout
+    assert "TRAIL_OK" in proc_b.stdout
+
 

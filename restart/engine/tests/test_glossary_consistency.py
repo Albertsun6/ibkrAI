@@ -346,12 +346,26 @@ def test_migrated_ui_files_block_deprecated_terms():
             "预览卖出",
             "预览止盈止损",
         ],
+        "order-ticket-form.js": [
+            "高低选权",
+            "移动止损限价",
+            "恢复默认平仓",
+            "剩余流动",
+            "预览买入",
+            "预览卖出",
+            "预览止盈止损",
+        ],
         "order-ticket-opt.js": [
             "高低选权",
             "剩余流动",
             "全平",
         ],
         "order-modal.js": [
+            "净清算/含贷资产",
+            "买入下单预览",
+            "卖出下单预览",
+        ],
+        "order-modal-views.js": [
             "净清算/含贷资产",
             "买入下单预览",
             "卖出下单预览",

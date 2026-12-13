@@ -367,7 +367,7 @@ def test_frontend_v7_ui_zero_redundancy_three_way_and_modal(tmp_path):
 
     bundle = "\n".join(
         (STATIC / name).read_text(encoding="utf-8")
-        for name in ("desk-core.js", "order-ticket-opt.js", "order-ticket-v7.js", "order-modal.js", "order-hub.js", "order-ticket.js")
+        for name in ("desk-core.js", "order-modal-views.js", "order-ticket-opt.js", "order-ticket-v7.js", "order-modal.js", "order-hub.js", "order-ticket-form.js", "order-ticket.js")
     )
     js = _VM_DOM + r"""
 const calls = [];

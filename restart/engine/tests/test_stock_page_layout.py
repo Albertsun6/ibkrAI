@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "ibkr_engine" / "web"
-JS = (WEB / "static" / "desk.js").read_text(encoding="utf-8")
+JS = (WEB / "static" / "desk.js").read_text(encoding="utf-8") + "\n" + (WEB / "static" / "desk-screener-data.js").read_text(encoding="utf-8")
 NAV_JS = (WEB / "static" / "desk-nav.js").read_text(encoding="utf-8")
 STOCK_VIEW_JS = (WEB / "static" / "desk-stock-view.js").read_text(encoding="utf-8")
 CHART_JS = (WEB / "static" / "desk-chart.js").read_text(encoding="utf-8")
@@ -260,7 +260,7 @@ vm.runInThisContext(fs.readFileSync(process.env.FOLLOW_JS, "utf8"), { filename: 
 const path = require("path");
 const staticDir = path.dirname(process.env.DESK_JS);
 vm.runInThisContext(fs.readFileSync(process.env.DETAIL_JS, "utf8"), { filename: "desk-detail.js" });
-["desk-picks-data.js", "desk-nav.js", "desk-cmd.js", "desk-stock-view.js"].forEach((f) => {
+["desk-picks-data.js", "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-screener-data.js", "order-ticket-form.js"].forEach((f) => {
   vm.runInThisContext(fs.readFileSync(path.join(staticDir, f), "utf8"), { filename: f });
 });
 vm.runInThisContext(fs.readFileSync(process.env.DESK_JS, "utf8"), { filename: "desk.js" });

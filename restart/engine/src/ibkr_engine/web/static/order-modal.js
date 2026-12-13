@@ -117,7 +117,10 @@
   }
 
   function marginStatesHtml(w) {
-    if (root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml) return root.IbkrTicketV7.buildModalWhatIfHtml(w, true);
+    var v7Html = (root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml)
+      ? root.IbkrTicketV7.buildModalWhatIfHtml(w, true)
+      : null;
+    if (v7Html != null) return v7Html;
     var st = w && w.margin_states;
     if (!st || typeof st !== "object") return esc((w && (w.margin || w.message)) || "拿不到");
     var trs = [["初始保证金", st.init_margin], ["维持保证金", st.maint_margin], ["含贷权益", st.equity_with_loan]].map(function (p) {
@@ -307,8 +310,11 @@
       else if (valEl) valEl.innerHTML = '<div class="ot-wi-compact-hd"><span id="otWhatIfShort">' + esc(runLbl) + "</span></div>";
       reqJson("/api/order-ticket/whatif", { method: "POST", json: frozenBody }).then(function (w) {
         if (seq !== whatifSeq || myEpoch !== modalEpoch || !m.classList.contains("on")) return;
-        if (!trialOnly && root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml) {
-          if (valEl) valEl.innerHTML = root.IbkrTicketV7.buildModalWhatIfHtml(w, false);
+        var v7Wi = (!trialOnly && root.IbkrTicketV7 && root.IbkrTicketV7.buildModalWhatIfHtml)
+          ? root.IbkrTicketV7.buildModalWhatIfHtml(w, false)
+          : null;
+        if (v7Wi != null) {
+          if (valEl) valEl.innerHTML = v7Wi;
           return;
         }
         if (w && !w.ok) {
@@ -461,411 +467,37 @@
     };
   }
 
-  function openCancel(opts) {
-    var options = opts || {};
-    var m = ensureMask();
-    var isManual = !!(options.manual && Number(options.permId || 0) > 0 && !options.draftId);
-    if (!m || (!options.draftId && !isManual)) return;
-    var myEpoch = ++modalEpoch;
-    clearTimers();
-
-    var isBlocked = options.canCancel === false;
-    var isBuyC = String(options.side || "").toUpperCase() === "BUY";
-    var idTag = options.orderId ? ("#" + String(options.orderId)) : (options.shortId || "");
-    var sideQtyStr = _sideZh(options.side) + " " + String(options.qty || "--");
-    var pxStr = options.limitPrice != null && options.limitPrice !== "" ? String(options.limitPrice) : "市价";
-    var childHtml = (options.children && options.children.length)
-      ? '<div class="ot-wi-compact"><div class="ot-wi-compact-hd"><span>连带撤销关联子单 <b class="num">' + esc(options.children.join("、")) + "</b></span></div></div>"
-      : "";
-    var warnHtml = isBlocked
-      ? '<div class="otack otack-err" style="display:block">' + esc(options.blockReason || "当前状态不可撤单") + "</div>"
-      : "";
-
-    var cardRight = '<div class="dlg-hero-r"><div class="dlg-hero-amt">' + esc(pxStr) + '</div><div class="dlg-hero-sub">委托价</div></div>';
-    m.innerHTML =
-      '<div class="otdlg dir-sell" role="dialog" aria-modal="true">' +
-        '<div class="otdh"><div class="dlg-hd-l"><span>撤销委托</span>' + (idTag ? '<span class="dlg-name num">' + esc(idTag) + "</span>" : "") + '</div><div class="dlg-hd-r">' + _closeBtn("data-mc", "no") + "</div></div>" +
-        '<div class="otdb">' + _ticketCardHtml(isBuyC, sideQtyStr, options.symbol || "--", _typeZh(options.orderType || "LMT"), cardRight, childHtml) +
-          warnHtml + '<div id="omCancelErr" class="otack otack-err" style="display:none"></div></div>' +
-        '<div class="otdf"><button type="button" class="otcancel" data-mc="no">取消</button><button type="button" class="otok tsell" data-mc="ok"' + (isBlocked ? " disabled" : "") + ">确认撤单</button></div>" +
-      "</div>";
-    m._busy = false;
-    m.classList.add("on");
-    pushEsc(function () { close(); });
-
-    m.onclick = function (e) {
-      var b = e.target && e.target.closest ? e.target.closest("[data-mc]") : null;
-      if (e.target === m || (b && b.getAttribute("data-mc") === "no")) {
-        close();
-        return;
-      }
-      if (!b || b.getAttribute("data-mc") !== "ok" || b.disabled || m._busy) return;
-      m._busy = true;
-      b.disabled = true;
-      var tokUrl = isManual
-        ? ("/api/order-ticket/manual-order/" + encodeURIComponent(String(options.permId)) + "/cancel-token")
-        : ("/api/order-ticket/confirm-token/" + encodeURIComponent(options.draftId));
-      var cancelUrl = isManual
-        ? ("/api/order-ticket/manual-order/" + encodeURIComponent(String(options.permId)) + "/cancel")
-        : ("/api/order-ticket/order/" + encodeURIComponent(options.draftId) + "/cancel");
-      reqJson(tokUrl, {
-        method: "POST",
-        json: isManual ? {} : { action: "cancel", order_id: options.orderId || "" },
-      }).then(function (tok) {
-        if (myEpoch !== modalEpoch) return null;
-        if (!tok || !tok.ok || !tok.token) {
-          throw new Error((tok && (tok.error || tok.message)) || "无法签发撤单确认令牌");
-        }
-        return reqJson(cancelUrl, {
-          method: "POST",
-          json: { confirmed: true, confirm_token: tok.token, order_id: options.orderId || "" },
-        });
-      }).then(function (out) {
-        if (!out || myEpoch !== modalEpoch) return;
-        m._busy = false;
-        if (!out.ok) {
-          var errBox = document.getElementById("omCancelErr");
-          if (errBox) { errBox.style.display = "block"; errBox.textContent = out.message || "撤单未成功"; }
-          b.disabled = false;
-          b.textContent = "重试撤单";
-          toast(out.message || "撤单未成功", "error");
-          afterDone(options, out);
-          return;
-        }
-        close();
-        toast(out.message || "已提交撤单", "info");
-        afterDone(options, out);
-      }).catch(function (err) {
-        if (myEpoch !== modalEpoch) return;
-        m._busy = false;
-        b.disabled = false;
-        toast((err && err.message) || "撤单请求失败", "error");
-      });
+  function _modalEnv() {
+    return {
+      ensureMask: ensureMask,
+      clearTimers: clearTimers,
+      close: close,
+      pushEsc: pushEsc,
+      afterDone: afterDone,
+      reqJson: reqJson,
+      toast: toast,
+      sideZh: _sideZh,
+      typeZh: _typeZh,
+      closeBtn: _closeBtn,
+      ticketCardHtml: _ticketCardHtml,
+      renderKvRows: renderKvRows,
+      nextEpoch: function () { return ++modalEpoch; },
+      getEpoch: function () { return modalEpoch; },
     };
   }
 
-  function openAmend(opts) {
-    var options = opts || {};
-    var m = ensureMask();
-    var isManual = !!(options.manual || !options.draftId);
-    if (!m || (!options.draftId && !(isManual && Number(options.permId) > 0))) return;
-    var myEpoch = ++modalEpoch;
-    clearTimers();
-
-    var otype = String(options.orderType || "LMT").toUpperCase();
-    var needLmt = otype !== "STP" && otype !== "MIT";
-    var origQty = Number(options.totalQty || options.qty || 0);
-    var filledQty = Math.max(0, Number(options.filled || 0));
-    if (root.IbkrTicketV7 && root.IbkrTicketV7.buildAmendModalHtml) {
-      m.innerHTML = root.IbkrTicketV7.buildAmendModalHtml(options, { sideZh: _sideZh, typeZh: _typeZh });
-    } else {
-      var isBuyFb = String(options.side || "").toUpperCase() === "BUY";
-      m.innerHTML =
-        '<div class="otdlg ' + (isBuyFb ? "dir-buy" : "dir-sell") + '" role="dialog" aria-modal="true">' +
-          '<div class="otdh"><span>修改委托</span>' + _closeBtn("data-ma", "no") + "</div>" +
-          '<div class="otdb"><div class="ot-amend-box">' +
-            '<div class="ot-amend-row"><label for="omAmendQty">委托数量</label><input id="omAmendQty" class="num" type="number" step="1" min="' + (filledQty + 1) + '" value="' + esc(origQty || "") + '"></div>' +
-            (needLmt ? '<div class="ot-amend-row"><label for="omAmendLmt">委托限价</label><input id="omAmendLmt" class="num" type="number" step="0.01" min="0.01" value="' + esc(options.limitPrice != null ? options.limitPrice : "") + '"></div>' : "") +
-          '</div><div id="omAmendErr" class="otack otack-err" style="display:none"></div></div>' +
-          '<div class="otdf"><button type="button" class="otcancel" data-ma="no">取消</button><button type="button" class="otok ' + (isBuyFb ? "tbuy" : "tsell") + '" data-ma="ok">确认修改</button></div>' +
-        "</div>";
+  function _delegateView(fnName, opts) {
+    if (root.OrderModalViews && typeof root.OrderModalViews[fnName] === "function") {
+      return root.OrderModalViews[fnName](opts, _modalEnv());
     }
-    m._busy = false;
-    m.classList.add("on");
-    pushEsc(function () { close(); });
-    if (root.DeskInspector && root.DeskInspector.bindAmendDiffAndSpread) root.DeskInspector.bindAmendDiffAndSpread(m, options);
-    if ((options.nextLimitPrice != null && options.nextLimitPrice !== "") || (options.nextStopPrice != null && options.nextStopPrice !== "")) {
-      var trigInp = document.getElementById("omAmendLmt") || document.getElementById("omAmendStop");
-      if (trigInp && typeof trigInp.dispatchEvent === "function" && typeof Event === "function") {
-        try { trigInp.dispatchEvent(new Event("input", { bubbles: true })); } catch (_e) {}
-      }
-    }
-
-    m.onclick = function (e) {
-      var stepBtn = e.target && e.target.closest ? e.target.closest("[data-amend-step]") : null;
-      if (stepBtn && !stepBtn.disabled) {
-        var kind = stepBtn.getAttribute("data-amend-step");
-        var delta = parseFloat(stepBtn.getAttribute("data-delta") || "0");
-        var targetId = kind === "qty" ? "omAmendQty" : (kind === "stop" ? "omAmendStop" : "omAmendLmt");
-        var inpStep = document.getElementById(targetId);
-        if (inpStep && !inpStep.disabled && isFinite(delta)) {
-          var cur = parseFloat(inpStep.value);
-          var base = isFinite(cur) ? cur : (kind === "qty" ? origQty : 0);
-          var nextV = base + delta;
-          if (kind === "qty") inpStep.value = String(Math.max(filledQty + 1, Math.round(nextV)));
-          else inpStep.value = Math.max(0.01, nextV).toFixed(2);
-          try { inpStep.dispatchEvent(new Event("input", { bubbles: true })); } catch (_e) {}
-        }
-        return;
-      }
-      var fillBtn = e.target && e.target.closest ? e.target.closest("[data-fill-lmt]") : null;
-      if (fillBtn && !fillBtn.disabled) {
-        var inp = document.getElementById("omAmendLmt");
-        if (inp) {
-          inp.value = fillBtn.getAttribute("data-fill-lmt") || "";
-          try { inp.dispatchEvent(new Event("input", { bubbles: true })); } catch (_e) {}
-        }
-        return;
-      }
-      var b = e.target && e.target.closest ? e.target.closest("[data-ma]") : null;
-      if (e.target === m || (b && b.getAttribute("data-ma") === "no")) {
-        close();
-        return;
-      }
-      if (!b || b.getAttribute("data-ma") !== "ok" || b.disabled || m._busy) return;
-      var qtyIn = document.getElementById("omAmendQty");
-      var newQty = null;
-      if (qtyIn && !qtyIn.disabled && qtyIn.value !== "") {
-        var parsedQ = parseFloat(qtyIn.value);
-        if (!isFinite(parsedQ) || parsedQ <= 0 || Math.abs(parsedQ - Math.round(parsedQ)) > 1e-6) {
-          toast("新委托数量必须为大于 0 的整数", "error");
-          return;
-        }
-        var intQ = Math.round(parsedQ);
-        if (filledQty > 0 && intQ <= filledQty) {
-          toast("新总数量必须严格大于已成交数量 (" + filledQty + ")", "error");
-          return;
-        }
-        if (!(origQty > 0 && Math.abs(intQ - origQty) < 1e-6)) newQty = intQ;
-      }
-      var lmtIn = document.getElementById("omAmendLmt");
-      var newLmt = null;
-      if (needLmt) {
-        newLmt = lmtIn ? parseFloat(lmtIn.value) : NaN;
-        if (!isFinite(newLmt) || newLmt <= 0) {
-          toast("请输入大于 0 的新限价", "error");
-          return;
-        }
-      }
-      var stopIn = document.getElementById("omAmendStop");
-      var newStop = null;
-      if (stopIn && (stopIn.value !== "" || !needLmt)) {
-        newStop = parseFloat(stopIn.value);
-        if (!isFinite(newStop) || newStop <= 0) {
-          toast("止损触发价必须大于 0", "error");
-          return;
-        }
-      }
-      m._busy = true;
-      b.disabled = true;
-      var tokUrl = isManual
-        ? ("/api/order-ticket/manual-order/" + encodeURIComponent(String(options.permId)) + "/amend-token")
-        : ("/api/order-ticket/confirm-token/" + encodeURIComponent(options.draftId));
-      var amendUrl = isManual
-        ? ("/api/order-ticket/manual-order/" + encodeURIComponent(String(options.permId)) + "/amend")
-        : ("/api/order-ticket/order/" + encodeURIComponent(options.draftId) + "/amend");
-      reqJson(tokUrl, {
-        method: "POST",
-        json: isManual
-          ? { limit_price: newLmt, stop_price: newStop, qty: newQty }
-          : { action: "amend", order_id: options.orderId || "", limit_price: newLmt, stop_price: newStop, qty: newQty },
-      }).then(function (tok) {
-        if (myEpoch !== modalEpoch) return null;
-        if (!tok || !tok.ok || !tok.token) {
-          throw new Error((tok && (tok.error || tok.message)) || "无法签发改单确认令牌");
-        }
-        return reqJson(amendUrl, {
-          method: "POST",
-          json: {
-            confirmed: true,
-            confirm_token: tok.token,
-            order_id: options.orderId || "",
-            limit_price: newLmt,
-            stop_price: newStop,
-            qty: newQty,
-          },
-        });
-      }).then(function (out) {
-        if (!out || myEpoch !== modalEpoch) return;
-        m._busy = false;
-        if (!out.ok) {
-          var errBox = document.getElementById("omAmendErr");
-          if (errBox) { errBox.style.display = "block"; errBox.textContent = out.message || "改单未成功"; }
-          b.disabled = false;
-          b.textContent = "重试修改";
-          toast(out.message || "改单未成功", "error");
-          afterDone(options, out);
-          return;
-        }
-        close();
-        if (root.DeskInspector && root.DeskInspector.applyOptimisticAmend) {
-          root.DeskInspector.applyOptimisticAmend({
-            symbol: options.symbol,
-            permId: options.permId,
-            draftId: options.draftId,
-            orderId: options.orderId,
-            limitPrice: out.limit_price != null ? out.limit_price : newLmt,
-            stopPrice: out.stop_price != null ? out.stop_price : newStop,
-            qty: out.qty != null ? out.qty : newQty,
-          });
-        }
-        if (root.OrderHub && root.OrderHub.refreshSnapshot) root.OrderHub.refreshSnapshot();
-        toast(out.message || "已提交修改委托", "info");
-        afterDone(options, out);
-      }).catch(function (err) {
-        if (myEpoch !== modalEpoch) return;
-        m._busy = false;
-        b.disabled = false;
-        var msg = (err && err.message) || "改单请求失败";
-        var errBox = document.getElementById("omAmendErr");
-        if (errBox) { errBox.style.display = "block"; errBox.textContent = msg; }
-        b.textContent = "重试修改";
-        toast(msg, "error");
-      });
-    };
+    toast("弹窗视图模块未加载，请刷新页面后重试（本次操作未执行）", "error");
+    return false;
   }
 
-  function openGlobalCancel(opts) {
-    var options = opts || {};
-    var m = ensureMask();
-    if (!m) return;
-    var myEpoch = ++modalEpoch;
-    clearTimers();
-
-    m.innerHTML =
-      '<div class="otdlg dir-warn" role="dialog" aria-modal="true">' +
-        '<div class="otdh"><span>一键全撤</span>' + _closeBtn("data-mg", "no") + "</div>" +
-        '<div class="otdb">' +
-          '<div class="otack" style="display:block">将撤销账户内全部活动委托（含 TWS 与移动端手工挂单），此操作不可恢复。</div>' +
-        "</div>" +
-        '<div class="otdf">' +
-          '<button type="button" class="otcancel" data-mg="no">取消</button>' +
-          '<button type="button" class="otok tsell" data-mg="ok" disabled>加载安全令牌...</button>' +
-        "</div>" +
-      "</div>";
-    m._busy = false;
-    m.classList.add("on");
-    pushEsc(function () { close(); });
-
-    var tokenVal = "";
-    reqJson("/api/orders/global-cancel-token").then(function (tok) {
-      if (myEpoch !== modalEpoch || !m.classList.contains("on")) return;
-      var okBtn = m.querySelector("[data-mg='ok']");
-      if (!tok || !tok.ok || !tok.token) {
-        if (okBtn) okBtn.textContent = "令牌失效";
-        return;
-      }
-      tokenVal = tok.token;
-      if (okBtn) {
-        okBtn.disabled = false;
-        okBtn.textContent = "确认一键全撤";
-      }
-    }).catch(function () {});
-
-    m.onclick = function (e) {
-      var b = e.target && e.target.closest ? e.target.closest("[data-mg]") : null;
-      if (e.target === m || (b && b.getAttribute("data-mg") === "no")) {
-        close();
-        return;
-      }
-      if (!b || b.getAttribute("data-mg") !== "ok" || b.disabled || m._busy || !tokenVal) return;
-      m._busy = true;
-      b.disabled = true;
-      reqJson("/api/orders/global-cancel", {
-        method: "POST",
-        json: { token: tokenVal },
-      }).then(function (out) {
-        if (myEpoch !== modalEpoch) return;
-        m._busy = false;
-        close();
-        toast((out && out.message) || "已执行一键全撤", out && out.ok ? "info" : "error");
-        afterDone(options, out);
-      }).catch(function () {
-        if (myEpoch !== modalEpoch) return;
-        m._busy = false;
-        b.disabled = false;
-        toast("一键全撤失败", "error");
-      });
-    };
-  }
-
-  function openRuleDraftConfirm(opts) {
-    var options = opts || {};
-    var m = ensureMask();
-    if (!m || !options.draftId) return;
-    var myEpoch = ++modalEpoch;
-    clearTimers();
-    var isBuy = String(options.side || "").toUpperCase() === "BUY";
-    var sideQtyStr = _sideZh(options.side) + " " + String(options.qty || "--");
-    var typePxStr = _typeZh(options.orderType || "LMT") + " " + String(options.limitPrice || "--");
-    var extraRows = [];
-    if (options.margin) extraRows.push(["保证金影响", String(options.margin)]);
-    var needOver = !!options.overLimit;
-    var overHtml = needOver
-      ? '<div class="otack" style="display:block">' + esc((options.limitReasons || []).join("；") || "超过账户硬限制") + "</div>"
-      : "";
-    var ruleWarns = (Array.isArray(options.warnings) ? options.warnings : []).filter(function (w) {
-      var s = String(w || "").trim();
-      return s && s.indexOf("GTC 自动撤销提醒") < 0 && s.indexOf("跳空时止损限价单") < 0;
-    });
-    var warnHtml = ruleWarns.length
-      ? '<div class="otack" style="display:block">' + esc(ruleWarns.join("；")) + "</div>"
-      : "";
-
-    var ruleRight = options.notional != null && options.notional !== ""
-      ? '<div class="dlg-hero-r"><div class="dlg-hero-amt">' + esc(String(options.notional)) + '</div><div class="dlg-hero-sub">预估金额</div></div>'
-      : "";
-    var ruleFoot = extraRows.length ? '<div class="ot-card-rows">' + renderKvRows(extraRows, isBuy) + "</div>" : "";
-    m.innerHTML =
-      '<div class="otdlg ' + (isBuy ? "dir-buy" : "dir-sell") + '" role="dialog" aria-modal="true">' +
-        '<div class="otdh"><div class="dlg-hd-l"><span>' + esc(needOver ? "超过硬限制，需二次确认" : "确认策略待办下单") + '</span></div><div class="dlg-hd-r">' + _closeBtn("data-mr", "no") + "</div></div>" +
-        '<div class="otdb">' + _ticketCardHtml(isBuy, sideQtyStr, options.symbol || "--", typePxStr + " · " + String(options.tif || "DAY"), ruleRight, ruleFoot) +
-          overHtml + warnHtml + '<div id="otRuleAck" class="otack" style="display:none"></div></div>' +
-        '<div class="otdf"><button type="button" class="otcancel" data-mr="no">取消</button><button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-mr="ok">' + (needOver ? "确认已知超限风险" : "确认提交") + "</button></div>" +
-      "</div>";
-    m._busy = false;
-    m.classList.add("on");
-    pushEsc(function () { close(); });
-
-    var overAcked = false;
-    m.onclick = function (e) {
-      var b = e.target && e.target.closest ? e.target.closest("[data-mr]") : null;
-      if (e.target === m || (b && b.getAttribute("data-mr") === "no")) {
-        close();
-        return;
-      }
-      if (!b || b.getAttribute("data-mr") !== "ok" || b.disabled || m._busy) return;
-      if (needOver && !overAcked) {
-        overAcked = true;
-        b.textContent = "最终确认提交";
-        var ruleAck = document.getElementById("otRuleAck");
-        if (ruleAck) {
-          ruleAck.style.display = "block";
-          ruleAck.textContent = "已确认超限条件。再点击一次正式向 Gateway 发单。";
-        }
-        return;
-      }
-      m._busy = true;
-      b.disabled = true;
-      reqJson("/api/order-ticket/confirm-token/" + encodeURIComponent(options.draftId), {
-        method: "POST",
-        json: { action: "submit" },
-      }).then(function (tok) {
-        if (myEpoch !== modalEpoch) return null;
-        if (!tok || !tok.ok || !tok.token) throw new Error((tok && (tok.error || tok.message)) || "获取令牌失败");
-        return reqJson("/api/order-ticket/draft/" + encodeURIComponent(options.draftId) + "/confirm", {
-          method: "POST",
-          json: {
-            confirmed: true,
-            confirm_token: tok.token,
-            ack_over_limit: overAcked,
-            ack_warnings: !!(options.warnings && options.warnings.length),
-          },
-        });
-      }).then(function (out) {
-        if (!out || myEpoch !== modalEpoch) return;
-        m._busy = false;
-        close();
-        toast(out.message || (out.ok ? "已提交" : "提交失败"), out.ok ? "info" : "error");
-        afterDone(options, out);
-      }).catch(function (err) {
-        if (myEpoch !== modalEpoch) return;
-        m._busy = false;
-        b.disabled = false;
-        toast((err && err.message) || "提交失败", "error");
-      });
-    };
-  }
+  function openCancel(opts) { return _delegateView("openCancel", opts); }
+  function openAmend(opts) { return _delegateView("openAmend", opts); }
+  function openGlobalCancel(opts) { return _delegateView("openGlobalCancel", opts); }
+  function openRuleDraftConfirm(opts) { return _delegateView("openRuleDraftConfirm", opts); }
 
   function _fmtOptPx(v) {
     if (v == null || v === "") return "--";

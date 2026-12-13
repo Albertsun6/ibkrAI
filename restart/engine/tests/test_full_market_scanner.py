@@ -523,7 +523,7 @@ def test_real_universe_and_unbiased_rebuilt_pool_integrity():
 def test_desk_bridge_exposes_universe_hooks_and_preset_cleanup():
     """防止 screenerCtx 调用 deskBridge() 时漏掉全市场雷达回调（18789 浏览器端到端回归）。"""
     static_dir = ROOT / "src" / "ibkr_engine" / "web" / "static"
-    desk_js = (static_dir / "desk.js").read_text(encoding="utf-8")
+    desk_js = (static_dir / "desk.js").read_text(encoding="utf-8") + "\n" + (static_dir / "desk-screener-data.js").read_text(encoding="utf-8")
     bridge_body = desk_js.split("function deskBridge()", 1)[1].split("function visibleRows()", 1)[0]
     for required in (
         "getUniverseDoc:",
