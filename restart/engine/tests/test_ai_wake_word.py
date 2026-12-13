@@ -1,4 +1,4 @@
-"""AI 入口本地常驻语音唤醒（「小金小金」）全链路测试（配置校验、五道鉴权、18081 fail-closed、3.3M KWS 实测与 Node VM 状态机）。"""
+"""AI 入口本地常驻语音唤醒（「旺财旺财」）全链路测试（配置校验、五道鉴权、18081 fail-closed、3.3M KWS 实测与 Node VM 状态机）。"""
 
 from __future__ import annotations
 
@@ -967,6 +967,10 @@ window.DeskAI = {
 };
 
 vm.createContext(window);
+const path = require("path");
+const wakeDir = path.dirname(process.argv[1]);
+vm.runInContext(fs.readFileSync(path.join(wakeDir, "ai-wake-audio.js"), "utf8"), window);
+vm.runInContext(fs.readFileSync(path.join(wakeDir, "ai-wake-ui.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
 
 async function run() {
@@ -1449,7 +1453,7 @@ async function run() {
   assert.strictEqual(W.isPetMode(), false);
 
   // 12g) 金元宝图标与配置面板 DOM 断言
-  const wakeSrc = fs.readFileSync(process.argv[1], "utf8");
+  const wakeSrc = fs.readFileSync(path.join(wakeDir, "ai-wake-ui.js"), "utf8") + "\n" + fs.readFileSync(process.argv[1], "utf8");
   assert(wakeSrc.includes("xiaojin-crown-grad") && wakeSrc.includes("xiaojin-body-grad"), "必须采用招财金元宝渐变 SVG");
   assert(wakeSrc.includes("ai-pet-sparkle") && wakeSrc.includes("ai-wake-autostart"), "必须包含金色星芒与打开默认待命开关");
 
@@ -2033,7 +2037,7 @@ console.log("CHAT_GUARD_OK");
     # 同时验证 F3（ai-history.js 离线 local-llm 即使带 on 也必须隐藏）与 F4（ai-wake.js 离线错误不得泄露 18081/本地路径）
     hist_src = (STATIC / "ai-history.js").read_text(encoding="utf-8")
     assert 'if (p === "local-llm") {\n            opts[i].hidden = !ready;' in hist_src, "离线 local-llm 必须严格按 ready 隐藏 (F3)"
-    wake_src = (STATIC / "ai-wake.js").read_text(encoding="utf-8")
+    wake_src = (STATIC / "ai-wake-ui.js").read_text(encoding="utf-8") + "\n" + (STATIC / "ai-wake.js").read_text(encoding="utf-8")
     assert 'footMsg.textContent = "本机语音服务未启动"' in wake_src and 'footMsg.textContent = "本机语音凭证未就绪"' in wake_src, "唤醒页脚必须脱敏映射端口与文件路径错误 (F4)"
     tts_js = STATIC / "ai-tts.js"
     tts_script = r"""
@@ -2064,3 +2068,372 @@ console.log("TTS_LOCAL_ONLY_OK");
     proc3 = subprocess.run([node, "-e", tts_script, str(tts_js)], capture_output=True, text=True)
     assert proc3.returncode == 0, (proc3.stdout or "") + (proc3.stderr or "")
     assert "TTS_LOCAL_ONLY_OK" in proc3.stdout
+
+
+def test_pr2_playchime_close_bc_reclaim_watchdog_and_cloud_abort_node_vm():
+    """PR-2 回归：playChime 临时 AudioContext 回收、BroadcastChannel 抢占清 avoidTimer + 接管重连、15s 活跃续期与 AbortSignal 云端取消。"""
+    node = shutil.which("node")
+    assert node
+    script = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+
+const staticDir = process.argv[1];
+
+// ── T1: playChime 在无共享 AudioContext 时必须自动 close() 临时上下文 ──
+let tempCtxClosed = 0;
+const oscList = [];
+function FakeTempAudioContext() {
+  this.currentTime = 0;
+  this.state = "running";
+  this.destination = {};
+  this.createOscillator = () => {
+    const o = { type: "", frequency: { value: 0, setValueAtTime() {} }, connect() {}, start() {}, stop() {}, onended: null };
+    oscList.push(o);
+    return o;
+  };
+  this.createGain = () => ({
+    gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+    connect() {},
+  });
+  this.close = () => { tempCtxClosed += 1; return Promise.resolve(); };
+}
+const s1 = { window: null, AudioContext: FakeTempAudioContext, setTimeout: (fn) => { return 1; }, clearTimeout() {} };
+s1.window = s1;
+vm.createContext(s1);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"), s1);
+s1.DeskAIWakeAudio.playChime("wake", null);
+assert(oscList.length >= 2, "wake chime 应创建 2 个 oscillator");
+oscList[oscList.length - 1].onended();
+assert.strictEqual(tempCtxClosed, 1, "临时 AudioContext 必须在最后一个 oscillator 结束后 close() 1 次");
+
+// ── T2 + T3a: BroadcastChannel 抢占清 avoidTimer + 单击/resumeFromLive 接管 + 15s 云端活跃续期 ──
+let nowMs = 100000;
+let nextTid = 1;
+const timers = new Map();
+function fakeSetTimeout(fn, ms) {
+  const id = nextTid++;
+  timers.set(id, { fn, at: nowMs + Math.max(0, ms || 0), interval: null });
+  return id;
+}
+function fakeSetInterval(fn, ms) {
+  const id = nextTid++;
+  timers.set(id, { fn, at: nowMs + Math.max(1, ms || 1), interval: Math.max(1, ms || 1) });
+  return id;
+}
+function fakeClearTimer(id) { timers.delete(id); }
+function advanceTime(deltaMs) {
+  const target = nowMs + deltaMs;
+  while (true) {
+    let pickId = null, pick = null;
+    for (const [id, t] of timers.entries()) {
+      if (t.at <= target && (!pick || t.at < pick.at)) { pickId = id; pick = t; }
+    }
+    if (!pick) break;
+    nowMs = pick.at;
+    if (pick.interval != null) pick.at = nowMs + pick.interval;
+    else timers.delete(pickId);
+    pick.fn();
+  }
+  nowMs = target;
+}
+
+const elMap = {};
+function makeEl(id) {
+  const listeners = {};
+  const cls = new Set();
+  const el = {
+    id: id || "", hidden: false, disabled: false, value: "", textContent: "", innerHTML: "", style: {},
+    classList: {
+      add: (...c) => c.forEach(x => cls.add(x)),
+      remove: (...c) => c.forEach(x => cls.delete(x)),
+      toggle: (c, on) => { const n = on == null ? !cls.has(c) : !!on; if (n) cls.add(c); else cls.delete(c); return n; },
+      contains: c => cls.has(c),
+    },
+    setAttribute() {}, getAttribute() { return ""; },
+    addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+    click() { (listeners.click || []).forEach(fn => fn({ stopPropagation() {}, preventDefault() {} })); },
+    querySelector() { return null; }, querySelectorAll() { return []; }, appendChild() {},
+  };
+  if (id) elMap[id] = el;
+  return el;
+}
+["ai-wake-toggle", "ai-wake-pill", "ai-wake-label", "ai-wake-menu", "ai-wake-pop", "ai-wake-word",
+ "ai-wake-bar", "ai-wake-bar-text", "ai-wake-bar-cd", "ai-wake-bar-act", "ai-composer-shell",
+ "ai-wake-wave", "ai-mask", "ai-wake-pet", "ai-wake-pet-orb", "ai-wake-pet-bub", "ai-wake-pet-txt", "ai-wake-pet-cd"
+].forEach(makeEl);
+elMap["ai-mask"].hidden = false;
+
+const bcSent = [];
+let bcInstance = null;
+class FakeBC {
+  constructor() { bcInstance = this; this.onmessage = null; }
+  postMessage(m) { bcSent.push(m); }
+}
+const sockets = [];
+class FakeWS {
+  constructor(url) { this.url = url; this.readyState = 1; this.sent = []; sockets.push(this); }
+  send(d) { this.sent.push(d); }
+  close() { this.readyState = 3; }
+}
+let aiBusy = false;
+let capturedSignal = null;
+let ticketCount = 0;
+
+const win = {
+  Date: { now: () => nowMs },
+  location: { hostname: "127.0.0.1", host: "127.0.0.1:8787", protocol: "http:" },
+  isSecureContext: true,
+  BroadcastChannel: FakeBC,
+  WebSocket: FakeWS,
+  AudioWorkletNode: function () { this.port = { onmessage: null }; this.connect = () => {}; this.disconnect = () => {}; },
+  AudioContext: function () {
+    this.state = "running"; this.sampleRate = 16000; this.currentTime = 0; this.destination = {};
+    this.audioWorklet = { addModule: () => Promise.resolve() };
+    this.createMediaStreamSource = () => ({ connect() {}, disconnect() {} });
+    this.createScriptProcessor = () => ({ connect() {}, disconnect() {}, onaudioprocess: null });
+    this.createOscillator = () => ({ type: "", frequency: { value: 0, setValueAtTime() {} }, connect() {}, start() {}, stop() {} });
+    this.createGain = () => ({ gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} });
+    this.close = () => Promise.resolve();
+  },
+  navigator: { mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop() {}, onended: null }] }) } },
+  localStorage: { getItem: () => null, setItem() {} },
+  Blob: class { constructor(p, o) { this.parts = p; this.type = o && o.type; } },
+  FormData: class { append() {} },
+  AbortController: global.AbortController,
+  Int16Array, Uint8Array, ArrayBuffer, DataView, console,
+  setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimer,
+  setInterval: fakeSetInterval, clearInterval: fakeClearTimer,
+  DeskCore: { esc: s => String(s || ""), csrfToken: () => "tok1" },
+  DeskAI: {
+    currentContext: () => ({ page: "positions", symbol: "" }),
+    isBusy: () => aiBusy,
+    getActiveProvider: () => "gemini",
+    setPetCollapsed() {},
+    sendVoiceCommand: (_t, _c, opts) => { capturedSignal = opts.signal; },
+  },
+  fetch: (url) => {
+    if (String(url).includes("/api/ai/wake-config")) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, config: { keyword: "旺财旺财", mode: "local", sensitivity: "mid", reply_enabled: false, auto_start: false }, kws_status: { ok: true, ready: true }, loopback_ok: true }) });
+    }
+    if (String(url).includes("/api/ai/wake-ticket")) {
+      ticketCount += 1;
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "tk_" + ticketCount }) });
+    }
+    if (String(url).includes("/api/voice-order/local-transcribe")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "帮我深度分析一下英伟达财报" }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  },
+  document: {
+    readyState: "complete", hidden: false,
+    getElementById: (id) => elMap[id] || null,
+    querySelector: () => null, querySelectorAll: () => [],
+    addEventListener() {}, removeEventListener() {},
+  },
+};
+win.window = win; win.globalThis = win;
+vm.createContext(win);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"), win);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-ui.js"), "utf8"), win);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake.js"), "utf8"), win);
+
+(async () => {
+  const W = win.DeskAIWake;
+  await W.init({ autoStart: false });
+  await W.start();
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready" }) });
+  assert.strictEqual(W.getState(), "standby");
+  const tkBeforeClaim = ticketCount;
+
+  // 异页 claim 抢占：进入 paused + 广播 released + 清理 avoidTimer（推进 2s 不误恢复 standby）
+  bcInstance.onmessage({ data: { type: "claim", tabId: "other_tab" } });
+  assert.strictEqual(W.getState(), "paused");
+  assert(bcSent.some(m => m && m.type === "released"), "抢占后必须广播 released 兼容 B-F7");
+  advanceTime(2000);
+  assert.strictEqual(W.getState(), "paused", "清理 avoidTimer 后绝不得在无 ws 时自动恢复 standby");
+
+  // 单击 #ai-wake-toggle 应立即接管重连
+  const flush = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
+  elMap["ai-wake-toggle"].click();
+  await flush();
+  assert(ticketCount > tkBeforeClaim, "单击 #ai-wake-toggle 必须重新签票重连");
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready" }) });
+  assert.strictEqual(W.getState(), "standby");
+
+  // 再次被抢占后，resumeFromLive({switchToWake:true}) 也应重连
+  const tkBeforeResume = ticketCount;
+  bcInstance.onmessage({ data: { type: "claim", tabId: "other_tab_2" } });
+  assert.strictEqual(W.getState(), "paused");
+  W.resumeFromLive({ switchToWake: true });
+  await flush();
+  assert(ticketCount > tkBeforeResume, "resumeFromLive(switchToWake) 在 paused && !ws 时必须重连");
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready" }) });
+
+  // T3a: 15s 云端活跃续期 + stop() 触发 AbortSignal
+  aiBusy = true;
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "" }, false);
+  await new Promise(r => setImmediate(r));
+  assert.strictEqual(W.getState(), "dispatching");
+  assert(capturedSignal && !capturedSignal.aborted, "dispatching 应透传未中断的 AbortSignal");
+  advanceTime(20000);
+  assert.strictEqual(W.getState(), "dispatching", "DeskAI.isBusy() 为真时跨过 15s 不得误掐断回待命");
+  W.stop();
+  assert.strictEqual(capturedSignal.aborted, true, "主动 stop() 必须触发 dispatchAbort.abort() 通知云端取消");
+
+  // T3b: ai-chat.js sendVoiceCommand 透传 AbortSignal 到云端 fetch 并回传 cancelled=true
+  let cloudFetchAborted = false;
+  let chatDoneOutcome = null;
+  const chatEls = {};
+  ["ai-in", "ai-send", "ai-body", "ai-msg-list", "ai-provider", "ai-mask"].forEach(id => {
+    chatEls[id] = {
+      id, value: "", hidden: false, disabled: false, textContent: "", innerHTML: "", scrollTop: 0, scrollHeight: 0,
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      addEventListener() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [], appendChild() {},
+    };
+  });
+  chatEls["ai-provider"].value = "gemini";
+  const chatWin = {
+    location: { hostname: "127.0.0.1", hash: "" },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    AbortController: global.AbortController,
+    setTimeout, clearTimeout, console,
+    DeskCore: { esc: s => String(s || ""), csrfToken: () => "tok2" },
+    document: {
+      readyState: "complete",
+      getElementById: id => chatEls[id] || null,
+      querySelector: () => null, querySelectorAll: () => [],
+      createElement: () => ({ className: "", innerHTML: "", textContent: "", appendChild() {}, classList: { add() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [] }),
+      addEventListener() {},
+    },
+    fetch: (url, init) => {
+      if (String(url).includes("/api/voice-order/local-dispatch")) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, status: "escalate_cloud" }) });
+      }
+      if (String(url).includes("/api/ai/stream")) {
+        return new Promise((_resolve, reject) => {
+          const sig = init && init.signal;
+          const onAb = () => { cloudFetchAborted = true; const e = new Error("aborted"); e.name = "AbortError"; reject(e); };
+          if (sig && sig.aborted) onAb();
+          else if (sig) sig.addEventListener("abort", onAb, { once: true });
+        });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+    },
+  };
+  chatWin.window = chatWin; chatWin.globalThis = chatWin;
+  vm.createContext(chatWin);
+  vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-chat.js"), "utf8"), chatWin);
+  const ctrl = new global.AbortController();
+  chatWin.DeskAI.sendVoiceCommand("分析英伟达", { page: "positions", symbol: "" }, {
+    allowCloudEscalate: true, requireBackendEscalate: true, signal: ctrl.signal,
+    onTurnDone: (o) => { chatDoneOutcome = o; },
+  });
+  await new Promise(r => setTimeout(r, 25));
+  ctrl.abort();
+  await new Promise(r => setTimeout(r, 25));
+  assert.strictEqual(cloudFetchAborted, true, "外部 AbortSignal 必须真正中断 ai-chat.js 云端 fetch");
+  assert(chatDoneOutcome && chatDoneOutcome.cancelled === true, "中断后 onTurnDone 必须回传 cancelled: true");
+  console.log("PR2_NODE_VM_OK");
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", script, str(STATIC)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "PR2_NODE_VM_OK" in proc.stdout
+
+
+def test_pr2_voice_wake_handshake_error_config_recovery(engine, monkeypatch):
+    """PR-2 T4 回归：握手阶段上游先返 error 时，浏览器下发 config 必须拉起 awaiting_sync_ready，收到 config_ok 后补发 ready 并解除音频门禁。"""
+    from ibkr_engine import voice_wake
+
+    monkeypatch.setattr(voice_wake, "local_stt_config", lambda: {"base_url": "http://127.0.0.1:18081", "model": "m", "api_key": "k"})
+
+    class _ErrThenRecoverUpstreamWs:
+        def __init__(self):
+            self._q: asyncio.Queue[str | None] = asyncio.Queue()
+            self.received_bytes: list[bytes] = []
+            self._q.put_nowait(json.dumps({"type": "error", "message": "init kw failed"}))
+
+        async def send(self, data):
+            if isinstance(data, bytes):
+                self.received_bytes.append(data)
+                return
+            ev = json.loads(data)
+            if ev.get("type") == "config":
+                self._q.put_nowait(json.dumps({
+                    "type": "config_ok",
+                    "keyword": ev.get("keyword", "旺财旺财"),
+                    "sensitivity": ev.get("sensitivity", "mid"),
+                    "epoch": ev.get("epoch"),
+                    "pinyin": "w àng c ái w àng c ái",
+                }))
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            await self.close()
+            return False
+
+        async def close(self, code: int = 1000, reason: str = ""):
+            self._q.put_nowait(None)
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            item = await self._q.get()
+            if item is None:
+                raise StopAsyncIteration
+            return item
+
+    up = _ErrThenRecoverUpstreamWs()
+
+    async def _fake_connect(url: str, **kwargs):
+        return up
+
+    monkeypatch.setattr(voice_wake.websockets, "connect", _fake_connect)
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+    tk = client.post("/api/ai/wake-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/wake-ws?ticket={tk}", headers={"Origin": "http://testserver"}) as ws:
+        ev1 = ws.receive_json()
+        assert ev1["type"] == "error" and ev1["message"] == "init kw failed"
+        ws.send_json({"type": "config", "keyword": "旺财旺财", "sensitivity": "mid", "epoch": 1})
+        ev2 = ws.receive_json()
+        assert ev2["type"] == "ready"
+        assert ev2["keyword"] == "旺财旺财"
+        assert ev2["epoch"] == 1
+        ws.send_bytes(b"\x01\x02" * 320)
+        ws.send_json({"type": "config", "keyword": "旺财旺财", "sensitivity": "high", "epoch": 2})
+        ev3 = ws.receive_json()
+        assert ev3["type"] == "config_ok"
+    assert len(up.received_bytes) >= 1, "补发 ready 后必须解除音频转发门禁"
+
+
+def test_pr2_local_stt_wangcai_kws_variants_pure_python():
+    """PR-2 T5 回归：CI 常跑纯 Python 测试，不依赖本地模型/pypinyin 验证「旺财旺财」KWS 音素变体生成。"""
+    stt_script = Path(__file__).resolve().parents[1] / "scripts" / "local_stt_server.py"
+    spec = importlib.util.spec_from_file_location("local_stt_server_pr2_pure", str(stt_script))
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    syls = [
+        ("w", "àng", ["w", "àng"]),
+        ("c", "ái", ["c", "ái"]),
+        ("w", "àng", ["w", "àng"]),
+        ("c", "ái", ["c", "ái"]),
+    ]
+    tokens_set = {"w", "àng", "āng", "áng", "ǎng", "àn", "c", "ch", "ái", "āi", "ǎi", "ài"}
+    lines = mod._build_kws_variant_lines("旺财旺财", syls, 1.80, 0.18, tokens_set)
+    assert len(lines) >= 5, f"旺财旺财应生成标准序列 + 声调/鼻音/平翘舌变体，实际 {lines}"
+    assert lines[0].startswith("w àng c ái w àng c ái :1.80 #0.18 @旺财旺财")
+    assert all(line.endswith("@旺财旺财") for line in lines)
+    joined = "\n".join(lines)
+    assert "w áng c ái" in joined or "w ǎng c ái" in joined, "应包含声调偏移变体"
+    assert "w àn c ái" in joined, "应包含前后鼻音互换变体 (àng -> àn)"
+    assert "ch ái" in joined, "应包含平翘舌互换变体 (c -> ch)"

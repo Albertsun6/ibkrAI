@@ -1165,7 +1165,7 @@
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
             if (quiet) setPetCollapsed(false, true);
             var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, onTurnDone: nextCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
             return;
           }
           if (res && res.ok) {
@@ -1193,7 +1193,7 @@
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
             if (quiet) setPetCollapsed(false, true);
             var cfCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, onTurnDone: cfCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, signal: o.signal, onTurnDone: cfCb });
             return;
           }
           if (!res || res.probe_cleared || res.status === "probe_cancelled" || res.status === "rejected") pendingVoiceProbeId = "";
@@ -1211,7 +1211,7 @@
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
             if (quiet) setPetCollapsed(false, true);
             var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, onTurnDone: nextCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
             return;
           }
           if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>'; }
@@ -1344,6 +1344,15 @@
 
     setBusy(true);
     abortCtrl = window.AbortController ? new AbortController() : null;
+    if (opts.signal && abortCtrl) {
+      if (opts.signal.aborted) {
+        abortCtrl.abort();
+      } else if (typeof opts.signal.addEventListener === "function") {
+        opts.signal.addEventListener("abort", function () {
+          if (abortCtrl) { try { abortCtrl.abort(); } catch (_eSig) {} }
+        }, { once: true });
+      }
+    }
 
     function startStream(retried) {
       return fetch("/api/ai/stream", {
@@ -1510,7 +1519,7 @@
           renderBubHtml('<span class="lg-down">' + esc((err && err.message) || "AI 连接异常") + "</span>");
         }
         setBusy(false);
-        if (opts.onTurnDone) opts.onTurnDone({ ok: false });
+        if (opts.onTurnDone) opts.onTurnDone({ ok: false, cancelled: !!(err && err.name === "AbortError") });
       });
   }
 

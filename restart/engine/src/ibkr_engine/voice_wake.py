@@ -599,7 +599,7 @@ async def run_wake_ws_proxy(
                         await up_ws.send(payload)
 
                 async def _browser_to_upstream() -> None:
-                    nonlocal target_kw, target_sens, target_epoch, pending_browser_config
+                    nonlocal awaiting_sync_ready, target_kw, target_sens, target_epoch, pending_browser_config
                     while not closing.is_set():
                         try:
                             pkt = await websocket.receive()
@@ -661,6 +661,7 @@ async def run_wake_ws_proxy(
                                 target_epoch = None
                             if not ready_published:
                                 pending_browser_config = True
+                                awaiting_sync_ready = True
                             await _up_send(json.dumps(cfg_ev, ensure_ascii=False))
 
                 async def _upstream_to_browser() -> None:

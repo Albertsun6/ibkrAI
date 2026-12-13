@@ -474,6 +474,8 @@ const ctx = vm.createContext({
 });
 
 vm.runInContext(fs.readFileSync(process.env.STATIC_DIR + "/ai-chat.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(process.env.STATIC_DIR + "/ai-wake-audio.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync(process.env.STATIC_DIR + "/ai-wake-ui.js", "utf8"), ctx);
 vm.runInContext(fs.readFileSync(process.env.STATIC_DIR + "/ai-wake.js", "utf8"), ctx);
 
 (async () => {
